@@ -920,7 +920,7 @@ function onEvent(ev: GameEvent): void {
     case 'burst': {
       const [, id, x, z, y, special] = ev;
       sfx.at(y).doorBurst(x, z, special === 1);
-      hud.banner(t('Burst room!'), true);
+      hud.banner(t('BURST ROOM!'), true);
       // world.ts's door-break visual; optional until the renderer lands it, so this stays safe without it.
       const door = L.def.bursts[id]?.door;
       if (door !== undefined) world.breakDoor(door, id);

@@ -698,7 +698,6 @@ export function buildDressing(ctx: Ctx, batchFor: (x: number, z: number) => Batc
       // ...and nothing under a slab outdoors (a skybridge, a balcony), where trees, poles and wall signs would poke through it.
       if (lv + 1 < levels) for (let i = 0; i < n; i++) if (floor[i] !== F.NONE && !isIndoor(floor[i]) && (def.floor[o + WH + i] !== F.NONE || SW[o + WH + i])) mask[i] |= NO_FLOOR | NO_WALL;
     }
-    for (const p of def.pickups) if (onGround(p)) stamp(p.x / T, p.z / T, 2.0, p.kind === 'obj' ? NO_FLOOR | NO_WALL : NO_FLOOR);
     for (const p of def.notes) if (onGround(p)) stamp(p.x / T, p.z / T, 2.0, NO_FLOOR);
     for (const s of def.steps) if (onGround(s.at)) stamp(s.at.x / T, s.at.z / T, 2.0, NO_FLOOR);
     for (const s of def.spawns) if (onGround(s)) stamp(s.x / T, s.z / T, 1.2, NO_FLOOR);
@@ -717,6 +716,9 @@ export function buildDressing(ctx: Ctx, batchFor: (x: number, z: number) => Batc
     // Upstairs, every place the quest sends the team to (a helipad, a holdout deck) stays clear of rooftop plant.
     if (upper) for (const st of def.steps) if (st.area && (st.area.lv ?? 0) === lv) rectMask(st.area.x0, st.area.z0, st.area.x1, st.area.z1, NO_PLANT);
     if (last?.area && (last.area.lv ?? 0) === lv) rectMask(last.area.x0 - 1, last.area.z0 - 1, last.area.x1 + 1, last.area.z1 + 1, NO_FLOOR);
+    // The masks without the supplies' own wide clearings, for the burst rooms below (they keep a smaller one).
+    const maskBare = mask.slice();
+    for (const p of def.pickups) if (onGround(p)) stamp(p.x / T, p.z / T, 2.0, p.kind === 'obj' ? NO_FLOOR | NO_WALL : NO_FLOOR);
 
     // Free run lengths through each cell (walls and props both narrow a passage).
     const runX = new Uint8Array(n), runZ = new Uint8Array(n);
@@ -943,6 +945,63 @@ export function buildDressing(ctx: Ctx, batchFor: (x: number, z: number) => Batc
         else if (k < 0.91 && chap !== 3) bags.f(0.6 + q * 0.4);
         else for (let b = 0; b < 3; b++) sheet(pick(R(b), PASTEL), (R(b + 2) - 0.5) * 0.7, (R(b + 5) - 0.5) * 0.7, 0.16, 0.11, R(b + 8) * 6);
       }
+    }
+
+    // ------------------------------------------------------------ burst rooms
+    // A burst room (docs/burst-rooms.html) is a few tiles with supplies along its back wall, and those keep all
+    // other clutter two tiles off: it stood bare. So each gets up to three things of its chapter against its side
+    // walls or beside its door, clear of the supplies and of the lane from the door to the back wall. Seen only
+    // once the door is off: nothing here is as tall as the room's walls, and nothing glows.
+    {
+      const triB = triCount;
+      const kit = (f: number): Item[] => {
+        if (chap === 2) return f === F.TILES || f === F.INTERIOR || f === F.WOOD ? [supplyBoxes, cabinet, linenCart, medBin, o2, supplyBoxes, boxes] : [drum, toolbox, boxes, gasCyl, jerry, cabinet];
+        if (chap === 3) return [drum, sacks, toolbox, lockers, gasCyl, boxes, palletGoods, jerry];
+        if (chap === 4) return isIndoor(f) ? [lockers, stackChairs, bookStack, boxes, cabinet, backpack] : [boxes, woodpile, hoseCoil, toolbox, cabinet, wheelie];
+        return [boxes, cabinet, bottleCrate, stackChairs, boxes, mopBucket];
+      };
+      for (const b of def.bursts ?? []) {
+        if (b.lv !== lv) continue;
+        const d = def.doors.find((q) => q.id === b.door);
+        if (!d) continue;
+        const fx = b.face === '+x' ? 1 : b.face === '-x' ? -1 : 0, fz = b.face === '+z' ? 1 : b.face === '-z' ? -1 : 0;
+        const { x0, z0, x1, z1 } = b.room;
+        const cands: { x: number; z: number; di: number; k: number }[] = [];
+        for (let z = Math.max(0, z0); z <= Math.min(H - 1, z1); z++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+          const i = z * W + x, f = floor[i];
+          if (f === F.NONE || f === F.WATER || solid[i] || propCell[i] || doorCell[i] >= 0 || maskBare[i] & NO_FLOOR) continue;
+          // The lane the crowd leaves by: straight in from the door's tiles.
+          if (fx ? z >= d.z0 && z <= d.z1 : x >= d.x0 && x <= d.x1) continue;
+          for (let di = 0; di < 4; di++) {
+            const [dx, dz] = DIRS[di], wx = x - dx, wz = z - dz;
+            if (dx === fx && dz === fz) continue; // the back wall is the supplies'
+            if (wx < 0 || wz < 0 || wx >= W || wz >= H || !isWallC(wz * W + wx) || faceKind(wx, wz, di, f) !== PLAIN) continue;
+            cands.push({ x, z, di, k: hash2(x * 23 + di * 5 + 9, z * 37 + di * 11 + 2) });
+          }
+        }
+        cands.sort((p, q) => p.k - q.k);
+        const want = Math.max(1, Math.min(3, Math.floor(((x1 - x0 + 1) * (z1 - z0 + 1)) / 5)));
+        const took: { x: number; z: number }[] = [];
+        for (const c of cands) {
+          if (took.length >= want) break;
+          if (took.some((q) => Math.abs(q.x - c.x) + Math.abs(q.z - c.z) < 2)) continue;
+          const { x, z, di } = c, [dx, dz] = DIRS[di], i = z * W + x, f = floor[i];
+          const room = (isIndoor(f) ? CEIL_H : wallTop((z - dz) * W + x - dx)) - 0.5;
+          const list = kit(f).filter((q) => q.h <= room);
+          if (!list.length) continue;
+          const item = list[Math.floor(hash2(x * 29 + 7, z * 31 + 17) * list.length)];
+          const off = 1 - item.d / 2 - 0.09, u = (hash2(x * 3 + 9, z * 5 + 1) - 0.5) * 0.3;
+          const px = (x + 0.5) * T - dx * off - dz * u, pz = (z + 0.5) * T - dz * off + dx * u;
+          let clear = true;
+          for (const p of def.pickups) if (onGround(p) && Math.hypot(p.x - px, p.z - pz) < 1.5) clear = false;
+          if (!clear) continue;
+          begin(px, pz, Math.atan2(dx, dz));
+          item.f(hash2(x * 41 + 1, z * 43 + 3));
+          faceItem.set(i * 4 + di, item.h); mask[i] |= NO_FLOOR; stats.items++;
+          took.push(c);
+        }
+      }
+      stats.trisItems += triCount - triB;
     }
 
     // --------------------------------------------------------- pass 1: floors
