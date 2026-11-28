@@ -60,6 +60,26 @@ export interface Zombie {
   sit: boolean; anger: number;
   /** Running straight at its target (the line there is clear, see FOCUS), and seconds until that is tested again. */
   run: boolean; runT: number; /** Survivor `run` was tested toward. */ runTgt: number;
+  /** Walk velocity (m/s) steered toward where it wants to go (Room.steer), and the tick it last walked. Separate from `vx`/`vz` (stagger, skids). */
+  wvx: number; wvz: number; wt: number;
+  /** Look-ahead point it heads for (WALK), its node (-1 = none cached) and the field it was found on. */
+  gx: number; gz: number; gn: number; gf: Int16Array | null;
+  /** Salt for breaking ties between equally good neighbours (bumped when it is stuck). */ tie: number;
+  /**
+   * Stuck check (WALK): best field value reached, seconds since, where it stood then, the tick it last
+   * walked the field and which field (`skF`: the check starts over on another), the rescue stage, and
+   * `alt`: taking the second-best neighbour.
+   */
+  bestF: number; stuckT: number; spx: number; spz: number; sk: number; skF: Int16Array | null; stage: number; alt: boolean;
+  /**
+   * Position search (POS, Room.posSearch): the node it is heading for (-1 = none), seconds to the next
+   * search, what it is searching for (0 none, 1 a kiting spot, 2 a launch spot), the BFS field toward
+   * the node (bounded, a buffer lent by Room.posBuf; `posL`/`posK`: the nodes that field set, reset
+   * before the next fill), seconds on the current launch hunt, the room time until which it doesn't
+   * hunt for one, and the survivor (id) the spot was picked against.
+   */
+  pos: number; posT: number; posMode: number; posF: Int16Array | null; posL: Int32Array | null; posK: number; posAge: number; posNo: number; posTgt: number;
+  /** Holding (Room.lurk): seconds it has waited to step into a node a survivor can see. */ lurkT: number;
   /** What the last snapshot sent of it in full (undefined: never sent). */ sent?: ZombieSnap;
 }
 

@@ -6,7 +6,7 @@ import { TILE, STOREY, LADDER_SPEED, ZOMBIE_LADDER, TICK_HZ, SNAP_EVERY, SNAP_FA
 import { F, cellOf, type HoldStage, type Level, type Mount, type Pos3, type Rect, type Step, type Trap, type Vec2 } from '../shared/level';
 import { chapterCount } from '../shared/chapters';
 import type { ClientMsg, GameEvent, PlayerSnap, ServerMsg, ZombieSnap, ZombieWire } from '../shared/protocol';
-import { INF, rand, r2, HOLD_SCALE, DIRS8, EYE, REACH_DY, WANDERERS, MIN_SPAWN_DIST, ZONE_MIN, ZONE_GUN_GAP, CLUSTER, FLANK_CHANCE, FLANK_MIN, NOISE_REACH, GOO_HUNT, DIRECTOR, DIFFICULTY, BRUTE_HP, BRUTE_PAIR, BRUTE_CATCHUP, HORDE, LOOT, DIRECTOR_DEBUG, roll, defaultHoldScript, AMBUSHER, MAX_LIFT, TP_GRACE, SLOTTED, GRABBER, FOCUS, BIG_HOLD, GATE_NAG, TRAP_HORDE, TRAP_TEAM, type Side } from './tuning';
+import { INF, rand, r2, HOLD_SCALE, DIRS8, EYE, REACH_DY, WANDERERS, MIN_SPAWN_DIST, ZONE_MIN, ZONE_GUN_GAP, CLUSTER, FLANK_CHANCE, FLANK_MIN, NOISE_REACH, GOO_HUNT, DIRECTOR, DIFFICULTY, BRUTE_HP, BRUTE_PAIR, BRUTE_CATCHUP, HORDE, LOOT, DIRECTOR_DEBUG, roll, defaultHoldScript, AMBUSHER, MAX_LIFT, TP_GRACE, SLOTTED, GRABBER, FOCUS, BIG_HOLD, GATE_NAG, TRAP_HORDE, TRAP_TEAM, WALK, PICK, POS, AVOID, CROWD, COVER, WS_RING, WS_EXTRA_MAX, type Side } from './tuning';
 import type { Player, Zombie, Wave, Glob, Puddle, Fire, Lure, Checkpoint } from './types';
 import { dataFor, objectiveCells, type ChapterData } from './chapterdata';
 import { onFire, onBlast, onShove, applyBlast, type CombatHost } from './combat';
@@ -46,6 +46,9 @@ export class Room implements CombatHost, TrapHost {
   private cd!: ChapterData;
   L!: Level;
   private flow = new Int16Array(1);
+  /** Which survivor (id, by `flowOwner[node]` index into `flowSrc`) each node of `flow` leads to: the nearest by walking. */
+  private flowOwner = new Int8Array(1);
+  private flowSrc: number[] = [];
   private tickN = 0;
   /** Snapshots sent (paces far zombies, SNAP_FAR_EVERY). */
   private snapN = 0;
@@ -148,6 +151,46 @@ export class Room implements CombatHost, TrapHost {
   private marks = new Map<number, number>();
   private markFlow = new Int16Array(1);
   private noiseField = new Int16Array(1);
+  /** Source nodes of the last `flow` and node of the last focus field (-1 = none): the crowd fields start from the same ones. */
+  private flowNodes: number[] = []; private focusNode = -1;
+  /**
+   * Crowd-aware walk fields (CROWD) for commons on `flow` / `focusField`, valid while `crowdOk`
+   * (`crowdFocusOn`: the focus one was built, not the flow one); `crowdIn`: ticks until the next rebuild.
+   * `dens`: smoothed zombies per node on the nodes in `densList` (`inDens` marks them); `crowdCost`: its extra step cost.
+   */
+  private crowdFlow = new Int16Array(1); private crowdFocus = new Int16Array(1); private crowdOk = false; private crowdIn = 0; private crowdFocusOn = false;
+  private dens = new Float32Array(1); private crowdCost = new Uint8Array(1); private inDens = new Uint8Array(1); private densList: number[] = [];
+  /** Nodes with a walking common on them at the last crowd rebuild (the search stops past the last). */
+  private need = new Uint8Array(1); private needList: number[] = [];
+  /** Bucket queue for wsearch: WS_RING buckets, so a step may cost at most WS_RING - 1 (extra costs clamped to WS_EXTRA_MAX). */
+  private wq: number[][] = Array.from({ length: WS_RING }, () => []);
+  /** Scratch for wsearch's stop set when holders or Puffers bound it (stealthField, coverField). */
+  private wNeed = new Uint8Array(1); private wNeedList: number[] = [];
+  /** Tick that rebuilt the flow or crowd fields (heavy: the sight map and cover fields wait a tick), and the last tick a cover field was searched. */
+  private heavyTick = -1; private coverTick = -1;
+  /** Doors the caches (look-ahead points, spot fields, crowd, sight and cover fields) were built with. */
+  private doorsSeen = -1;
+  /** Per-tick spatial hash of zombies by tile cell (buildHash): indices into `hZs` grouped by bucket in `hIdx`, bucket b's run hStart[b]..hStart[b + 1]; `hCell`/`hB`: each one's cell (-1: dead) and bucket. */
+  private hStart = new Int32Array(1); private hB = new Int32Array(64); private hMask = 0; private hIdx = new Int32Array(64); private hCell = new Int32Array(64); private hZs: Zombie[] = []; private hTick = -1;
+  /**
+   * Approach through cover (COVER): what standing survivors can see (`visMap` 0/1/2 on the nodes in
+   * `visList`; the latest pass tracing it started at room time `visAt`), the extra step cost of seen nodes for holders and the Puffer, and
+   * per base field the holders' hidden-spot field and the Puffer's covered field (null: no target).
+   */
+  private visMap = new Uint8Array(1); private visList: number[] = []; private visAt = -Infinity;
+  private stealthCost = new Uint8Array(1); private pufferCost = new Uint8Array(1); private mark = new Uint8Array(1);
+  /**
+   * The sight map being traced (stepVisibility), swapped into `visMap` when done: survivors to trace
+   * (x, floor y, z, storey, 4 numbers each), cursor (survivor index, tile index into its storeys x rows
+   * x columns), rays it took (the room time it started is `visAt`), the last full pass's ray count,
+   * whether a pass is running, whether a finished map exists (`visOk`), and the room time anything last
+   * asked for it.
+   */
+  private visNext = new Uint8Array(1); private visNextList: number[] = [];
+  private visSrc: number[] = []; private visI = 0; private visK = 0;
+  private visRays = 0; private visEst = 0; private visRun = false; private visOk = false; private visWant = -Infinity;
+  private stealth = new Map<Int16Array, { at: number; f: Int16Array; ok: boolean }>();
+  private covered = new Map<Int16Array, { at: number; f: Int16Array; ok: boolean }>();
 
   /**
    * `startAt`: step index of a checkpoint (gather) step to begin the chapter in that safe room,
@@ -196,6 +239,8 @@ export class Room implements CombatHost, TrapHost {
     this.cd = dataFor(this.ch);
     this.L = this.cd.L;
     this.flow = new Int16Array(this.L.N);
+    this.crowdOk = false; this.stealth.clear(); this.covered.clear(); this.visAt = -Infinity; this.visOk = false; this.visRun = false;
+    this.posBufs.length = 0; this.doorsSeen = -1;
     this.checkpoint = null;
   }
 
@@ -785,18 +830,23 @@ export class Room implements CombatHost, TrapHost {
     if (!dormant && this.holdout >= 0 && this.hs.big && isCommon(type)) this.hs.stat.spawned++;
     // Where in each flow-field tile it heads: off centre so a horde fans out, but never so far that its
     // body would overlap the next tile over (collision is per tile), or a big one jams on corners.
-    const off = Math.max(0, Math.min(0.55, TILE / 2 - T.radius - 0.05));
+    const off = this.offMax(type);
     const zb: Zombie = {
       id: this.nextZid++, type, x, y, z, ry: rand(0, Math.PI * 2), st: dormant ? ZSTATE.IDLE : ZSTATE.RUN,
       hp: type === ZT.BRUTE ? this.bruteHp(1)
         : isCommon(type) ? T.hp : Math.round(T.hp * this.diff.spHp),
       speed: T.speed * rand(0.86, 1.14), offX: rand(-1, 1) * off, offZ: rand(-1, 1) * off,
       t: 0, hitDone: true, target: 0, dormant, stun: 0, vx: 0, vz: 0, leapCd: rand(1, 3), lx: 0, lz: 0,
-      sp: rand(1.5, 3), flee: 0, pinT: 0, acc: 0, pinHit: 0, hunt: 0, gunner: 0, hold: 0, wave: 0, region: -1, sit: false, anger: 0, run: false, runT: 0, runTgt: 0,
+      sp: rand(1.5, 3), flee: 0, pinT: 0, acc: 0, pinHit: 0, hunt: 0, gunner: 0, hold: 0, lurkT: 0, wave: 0, region: -1, sit: false, anger: 0, run: false, runT: 0, runTgt: 0,
+      wvx: 0, wvz: 0, wt: -9, gx: 0, gz: 0, gn: -1, gf: null, tie: 0, bestF: INF, stuckT: 0, spx: x, spz: z, sk: -9, skF: null, stage: 0, alt: false,
+      pos: -1, posT: rand(0, POS.every), posMode: 0, posF: null, posL: null, posK: 0, posAge: 0, posNo: 0, posTgt: 0,
     };
     this.zombies.set(zb.id, zb);
     return zb;
   }
+
+  /** Furthest a zombie of this type aims off a node's centre (its offX/offZ range). */
+  private offMax(type: number): number { return Math.max(0, Math.min(0.55, TILE / 2 - ZTYPES[type].radius - 0.05)); }
 
   /** A fresh attempt: roll every region's budget; nothing placed or spent yet. */
   private resetWanderers(): void {
@@ -1148,38 +1198,203 @@ export class Room implements CombatHost, TrapHost {
     this.walkTo(z, to, mult, dt);
   }
 
-  /** Walk straight toward `to` at `mult` x its speed (slower on ladders). */
+  /** Walk toward `to` at `mult` x its speed (slower on ladders), steering (Room.steer). */
   private walkTo(z: Zombie, to: Vec2, mult: number, dt: number): void {
-    const dx = to.x - z.x, dz = to.z - z.z, len = Math.hypot(dx, dz);
-    if (len > 0.01) {
-      const sp = z.speed * mult * this.L.speedAt(z.x, z.y, z.z, LADDER_SPEED * ZOMBIE_LADDER) * dt;
-      this.L.moveSlide(z, (dx / len) * sp, (dz / len) * sp, ZTYPES[z.type].radius, this.doors);
-      z.ry = Math.atan2(-dx, -dz);
-    }
+    const sp = z.speed * mult * this.L.speedAt(z.x, z.y, z.z, LADDER_SPEED * ZOMBIE_LADDER);
+    this.steer(z, this.nodeOf(z), to.x - z.x, to.z - z.z, sp, ZTYPES[z.type].radius, this.doors, dt);
     z.st = ZSTATE.RUN;
   }
 
   /**
-   * Next flow-field node centre (plus the zombie's own offset) toward (dir = -1) or away from (dir = 1)
-   * the survivors, or null if stuck. Steps along the walk graph (Level.neighbors8: no cutting wall
-   * corners; up and down stairs and ladders), so a zombie in the street finds the way up to the roof.
+   * Move `z` one tick toward (dx, dz) at up to `sp` m/s. The walk velocity (wvx, wvz) turns toward the
+   * wanted one at most sp / WALK.accelTime m/s², so a zombie rounds a turn instead of snapping, and it
+   * faces where it is going. A walk that didn't run last tick starts at WALK.startFrac of the wanted
+   * velocity. On stairs and ladders the velocity snaps to the wanted one (as before steering).
+   */
+  private steer(z: Zombie, zn: number, dx: number, dz: number, sp: number, r: number, go: number, dt: number): void {
+    const len = Math.hypot(dx, dz);
+    // Ease in on a spot it is settling on, so it doesn't circle it.
+    const want = len > 0.01 ? Math.min(sp, len * 6) / len : 0;
+    let wx = dx * want, wz = dz * want, px = 0, pz = 0;
+    const L = this.L, flat = this.flatNode(zn);
+    // Avoidance (AVOID): the slow-down goes into the walk velocity; the push is added to this tick's
+    // move only, so the walk (and the facing) stays steady while bodies jostle.
+    if (flat && want > 0 && this.hTick === this.tickN && !this.anchored(z)) {
+      const av = this.avoidV, m = want * len;
+      this.avoid(z, r, dx / len, dz / len, m, sp);
+      if (av.cap < m) { wx *= av.cap / m; wz *= av.cap / m; }
+      px = av.x; pz = av.z;
+    }
+    if (z.wt !== this.tickN - 1 && z.wt !== this.tickN) { z.wvx = wx * WALK.startFrac; z.wvz = wz * WALK.startFrac; }
+    if (!flat) { z.wvx = wx; z.wvz = wz; }
+    else {
+      const ax = wx - z.wvx, az = wz - z.wvz, al = Math.hypot(ax, az), cap = Math.max(sp, z.speed * 0.5) / WALK.accelTime * dt;
+      if (al > cap) { z.wvx += (ax / al) * cap; z.wvz += (az / al) * cap; } else { z.wvx = wx; z.wvz = wz; }
+    }
+    z.wt = this.tickN;
+    const mx = z.wvx + px, mz = z.wvz + pz;
+    if (mx * mx + mz * mz < 1e-6) return;
+    L.moveSlide(z, mx * dt, mz * dt, r, go);
+    if (z.wvx * z.wvx + z.wvz * z.wvz > 0.09) z.ry = Math.atan2(-z.wvx, -z.wvz);
+  }
+
+  /**
+   * Neighbour avoidance (AVOID) for z (radius r) wanting to walk along unit (ux, uz) at `mag` m/s
+   * (top speed `sp`): bodies close by push it away, and one straight ahead caps its speed at its
+   * own forward speed. Neighbours from this tick's spatial hash (buildHash), on its own floor.
+   * Writes the push velocity and the speed cap into `avoidV`.
+   */
+  private avoid(z: Zombie, r: number, ux: number, uz: number, mag: number, sp: number): void {
+    const L = this.L, W = L.W, H = L.H, st = this.hStart, idx = this.hIdx, cell = this.hCell, zs = this.hZs, A = AVOID;
+    const ax = Math.min(W - 1, Math.max(0, Math.floor(z.x / TILE))), az = Math.min(H - 1, Math.max(0, Math.floor(z.z / TILE)));
+    let sx = 0, sz = 0, cap = mag;
+    for (let cz = Math.max(0, az - 1); cz <= Math.min(H - 1, az + 1); cz++) {
+      for (let cx = Math.max(0, ax - 1); cx <= Math.min(W - 1, ax + 1); cx++) {
+        const c = cz * W + cx, b = this.hBucket(c, this.hMask + 1);
+        for (let k = st[b], e = st[b + 1]; k < e; k++) {
+          if (cell[idx[k]] !== c) continue;
+          const o = zs[idx[k]];
+          if (o === z || o.hp <= 0 || Math.abs(o.y - z.y) > REACH_DY) continue;
+          const ox = z.x - o.x, oz = z.z - o.z, min = r + ZTYPES[o.type].radius, range = min * A.range, d2 = ox * ox + oz * oz;
+          if (d2 >= range * range || d2 < 1e-8) continue;
+          const dd = Math.sqrt(d2), w = Math.min(1, (range - dd) / (range - min * 0.5));
+          sx += (ox / dd) * w; sz += (oz / dd) * w;
+          // Straight ahead and close: no faster than it is going (a standing one: slowMin).
+          if (dd < min * A.close && -(ox * ux + oz * uz) / dd > A.ahead) {
+            const ov = o.wt >= this.tickN - 1 ? Math.max(0, o.wvx * ux + o.wvz * uz) : 0;
+            cap = Math.min(cap, Math.max(A.slowMin * sp, ov + A.slowAdd * sp));
+          }
+        }
+      }
+    }
+    // Push scales with how hard it wants to walk (one settling on its spot leaves it to separate()),
+    // and a crowd all round pushes no harder than one body: it stays a nudge, not a shove.
+    // Only sideways (and forward): pushing it back would just stall the queue; the cap does the waiting.
+    const back = sx * ux + sz * uz;
+    if (back < 0) { sx -= back * ux; sz -= back * uz; }
+    const sl = Math.hypot(sx, sz), g = A.gain * mag / Math.max(1, sl), av = this.avoidV;
+    av.x = sx * g; av.z = sz * g; av.cap = cap;
+  }
+  /** avoid()'s result: push velocity (x, z) and the speed cap. */
+  private avoidV = { x: 0, z: 0, cap: 0 };
+
+  /** Stable per-zombie score for node m: the lowest wins a tie between equally good neighbours. */
+  private tieScore(z: Zombie, m: number): number {
+    let h = Math.imul(m ^ Math.imul(z.id, 0x9e3779b1) ^ Math.imul(z.tie + 1, 0x85ebca6b), 0x45d9f3b);
+    h ^= h >>> 16;
+    return Math.imul(h, 0x45d9f3b) >>> 0;
+  }
+
+  /**
+   * Best neighbour of n on `field`: strictly lower (dir -1) or higher (dir 1), ties broken per zombie
+   * (tieScore) instead of scan order so a crowd spreads over equal routes. `skip`: a neighbour to leave
+   * out; `eq`: also take one level with n. Returns n when there is none.
+   */
+  private bestNb(z: Zombie, n: number, dir: 1 | -1, field: Int16Array, skip = -1, eq = false): number {
+    const nb = this.nb, k = this.L.neighbors8(n, this.doors, nb);
+    let best = field[n] + (eq ? -dir : 0), bn = n, bs = 0;
+    for (let i = 0; i < k; i++) {
+      const m = nb[i], v = field[m];
+      if (v >= INF || m === skip) continue;
+      if (dir < 0 ? v < best : v > best) { best = v; bn = m; bs = this.tieScore(z, m); }
+      else if (v === best && bn !== n) { const sc = this.tieScore(z, m); if (sc < bs) { bn = m; bs = sc; } }
+    }
+    return bn;
+  }
+
+  /** Flat floor node (no stairs or ladder): where the look-ahead may run. */
+  private flatNode(n: number): boolean { return !this.L.def.ramp[n] && !this.L.isLadder(n); }
+
+  /**
+   * Node m's centre plus z's offset into `this.stepPt`. The offset shrinks to WALK.cornerOff at a turn
+   * (prev -> m -> next change direction) or in a narrow gap (fewer than 8 ways on), so a zombie aiming
+   * off centre doesn't clip the corner it is rounding. `next` < 0: none known.
+   */
+  private aimAt(z: Zombie, prev: number, m: number, next: number): Pos3 {
+    const L = this.L, c = L.centre(m), pt = this.stepPt;
+    let s = 1;
+    if (next >= 0 && (L.nodeX(m) - L.nodeX(prev) !== L.nodeX(next) - L.nodeX(m) || L.nodeZ(m) - L.nodeZ(prev) !== L.nodeZ(next) - L.nodeZ(m))) s = WALK.cornerOff;
+    else if (L.neighbors8(m, this.doors, this.nb2) < 8) s = WALK.cornerOff;
+    pt.x = c.x + z.offX * s; pt.y = c.y; pt.z = c.z + z.offZ * s;
+    return pt;
+  }
+  private stepPt: Pos3 = { x: 0, y: 0, z: 0 };
+  private nb2: number[] = [0, 0, 0, 0, 0, 0, 0, 0];
+  private chain = new Int32Array(WALK.ahead + 1);
+
+  /**
+   * Next flow-field point (a node centre plus the zombie's own offset) toward (dir = -1) or away from
+   * (dir = 1) the survivors, or null if stuck. Steps along the walk graph (Level.neighbors8: no cutting
+   * wall corners; up and down stairs and ladders), so a zombie in the street finds the way up to the
+   * roof. Toward: see pathStep. Returns a shared scratch point: read it before the next call.
    */
   private flowStep(z: Zombie, dir: 1 | -1, field: Int16Array = this.flow): Pos3 | null {
-    const L = this.L, here = this.nodeOf(z);
-    let best = field[here], bn = here;
+    const here = this.nodeOf(z);
+    if (dir < 0) return this.pathStep(z, here, field, false);
     this.stepNode = here;
-    if (best >= INF) return null;
-    const nb = this.nb, k = L.neighbors8(here, this.doors, nb);
-    for (let i = 0; i < k; i++) {
-      const v = field[nb[i]];
-      if (v >= INF) continue;
-      if (dir < 0 ? v < best : v > best) { best = v; bn = nb[i]; }
-    }
+    if (field[here] >= INF) return null;
+    const bn = this.bestNb(z, here, 1, field);
     if (bn === here) return null;
     this.stepNode = bn;
-    const c = L.centre(bn);
-    c.x += z.offX; c.z += z.offZ;
-    return c;
+    return this.aimAt(z, here, bn, -1);
+  }
+
+  /**
+   * Where z heads next on `field` (downhill), or null in the field's bottom node or off it. Sets
+   * `stepNode` to the immediate next node (the ladder gate in moveZombie reads it). With `ahead` on
+   * flat floor it looks along the downhill chain (WALK.ahead nodes, stopping at stairs, ladders and
+   * storey changes) and aims at the furthest point its body can walk straight to, cached in gx/gz/gn
+   * and re-checked every WALK.recheck ticks or on reaching it. `z.alt` (stuck rescue): the second-best
+   * neighbour instead, one node at a time.
+   */
+  private pathStep(z: Zombie, zn: number, field: Int16Array, ahead: boolean): Pos3 | null {
+    const L = this.L;
+    this.stepNode = zn;
+    if (field[zn] >= INF) return null;
+    // The cached point: still ahead on the same field, not reached, walked to without a break. The line
+    // there was tested flat, so no ladder or stairs lie before it.
+    const pt = this.stepPt;
+    if (ahead && z.gn >= 0 && !z.alt && z.gf === field && z.wt === this.tickN - 1 && (this.tickN + z.id) % WALK.recheck !== 0
+      && field[z.gn] < field[zn] && Math.hypot(z.gx - z.x, z.gz - z.z) > WALK.reach) {
+      this.stepNode = z.gn;
+      pt.x = z.gx; pt.y = z.y; pt.z = z.gz;
+      return pt;
+    }
+    let n1 = this.bestNb(z, zn, -1, field);
+    if (n1 === zn) { z.gn = -1; return null; }
+    if (z.alt) {
+      let a = this.bestNb(z, zn, -1, field, n1);
+      if (a === zn) a = this.bestNb(z, zn, -1, field, n1, true);
+      if (a !== zn) n1 = a;
+    }
+    this.stepNode = n1;
+    const lv = L.lvOf(zn);
+    if (!ahead || z.alt || !this.flatNode(zn) || !this.flatNode(n1) || L.lvOf(n1) !== lv) {
+      z.gn = -1;
+      return this.aimAt(z, zn, n1, z.alt ? -1 : this.bestNb(z, n1, -1, field));
+    }
+    // Follow the downhill chain on this storey's flat floor.
+    const ch = this.chain;
+    let k = 0, n = n1;
+    ch[k++] = n1;
+    while (k < WALK.ahead) {
+      const m = this.bestNb(z, n, -1, field);
+      if (m === n || !this.flatNode(m) || L.lvOf(m) !== lv) break;
+      ch[k++] = m; n = m;
+    }
+    // Furthest first: in the open the first try usually succeeds.
+    const r = ZTYPES[z.type].radius;
+    // The point it was already walking to stays good (the line there was clear), so stop at it.
+    const keep = z.gn >= 0 && z.gf === field && z.wt === this.tickN - 1 && !z.alt ? z.gn : -1;
+    for (let i = k - 1; i >= 0; i--) {
+      if (ch[i] === keep && Math.hypot(z.gx - z.x, z.gz - z.z) > WALK.reach) { pt.x = z.gx; pt.y = z.y; pt.z = z.gz; return pt; }
+      this.aimAt(z, i > 0 ? ch[i - 1] : zn, ch[i], i + 1 < k ? ch[i + 1] : -1);
+      if (i === 0 || this.bodyLine(z, pt.x, pt.z, r, this.doors, true)) {
+        z.gx = pt.x; z.gz = pt.z; z.gn = ch[i]; z.gf = field;
+        return pt;
+      }
+    }
+    return pt;
   }
 
   private explode(z: Zombie): void {
@@ -1502,13 +1717,17 @@ export class Room implements CombatHost, TrapHost {
   }
 
   /**
-   * A holding special stalks `target` on `field` (path tiles): closes to holdFar without stepping
-   * into anyone's sight, backs off inside holdNear or while seen, else waits facing them. Returns
-   * false when it stops holding (spotted or walked up on) and should attack this tick.
+   * A holding special stalks `target` on `field` (path tiles): it heads for a spot no survivor can
+   * see holdNear..holdFar path tiles out, round cover (stealthField: seen nodes cost more to cross),
+   * stepping into sight only when there is no way round (after COVER.patience s) and never into a
+   * view cone; seen on its spot, it steps to an unseen neighbour; settled, it waits facing them.
+   * With no hidden spot: closes to holdFar without stepping into anyone's sight, backs off inside
+   * holdNear or while seen. Returns false when it stops holding (spotted or walked up on) and
+   * should attack this tick.
    */
   private lurk(z: Zombie, target: Player, field: Int16Array, dt: number): boolean {
-    const S = DIRECTOR.specials;
-    const here = field[this.nodeOf(z)];
+    const S = DIRECTOR.specials, zn = this.nodeOf(z);
+    const here = field[zn];
     // Perception at 10 Hz, staggered by id.
     if ((this.tickN + z.id) % 3 === 0) {
       if (here <= S.closeTiles) { this.blowAmbush(z, 'walked up on'); return false; }
@@ -1517,6 +1736,25 @@ export class Room implements CombatHost, TrapHost {
       z.hold = seen ? 2 : 1;
     }
     if (here >= INF) { z.st = ZSTATE.IDLE; return true; }
+    const sf = this.stealthField(field);
+    if (sf && sf[zn] < INF) {
+      let to: Pos3 | null = null;
+      // One node at a time: a look-ahead line cuts corners, and a cut corner is where it gets seen.
+      if (sf[zn] > 0) to = this.pathStep(z, zn, sf, false);
+      else if (z.hold === 2) to = this.hideStep(z, zn, field);
+      if (to) {
+        // Seen already: keep moving. Else into a seen node only after waiting COVER.patience s for a
+        // way round, and never into a view cone (one sight ray).
+        const nn = this.stepNode, nx = this.L.centre(nn);
+        if (!this.visMap[nn]) z.lurkT = 0; else z.lurkT += dt;
+        if (z.hold === 2 || !this.visMap[nn] || (z.lurkT > COVER.patience && this.seenAt(nx.x, nx.y, nx.z) < 2)) {
+          this.walkTo(z, to, z.hold === 2 ? 0.9 : 0.85, dt);
+          return true;
+        }
+      }
+      z.st = ZSTATE.IDLE; z.ry = Math.atan2(-(target.x - z.x), -(target.z - z.z));
+      return true;
+    }
     if (z.hold === 2 || here < S.holdNear) { this.backOff(z, 0.9, dt, field); return true; }
     if (here > S.holdFar) {
       const to = this.flowStep(z, -1, field);
@@ -1524,6 +1762,18 @@ export class Room implements CombatHost, TrapHost {
     }
     z.st = ZSTATE.IDLE; z.ry = Math.atan2(-(target.x - z.x), -(target.z - z.z));
     return true;
+  }
+
+  /** Neighbour of zn no survivor sees (COVER), the furthest out on `field`, or null; for a holder seen on its spot. */
+  private hideStep(z: Zombie, zn: number, field: Int16Array): Pos3 | null {
+    const vm = this.visibility();
+    if (!vm) return null;
+    const nb = this.nb, k = this.L.neighbors8(zn, this.doors, nb);
+    let bn = -1, bv = -1;
+    for (let i = 0; i < k; i++) { const m = nb[i], v = field[m]; if (v < INF && !vm[m] && v > bv) { bv = v; bn = m; } }
+    if (bn < 0) return null;
+    this.stepNode = bn;
+    return this.aimAt(z, zn, bn, -1);
   }
 
   /** The singled-out lone wolf, if still standing. */
@@ -2229,8 +2479,12 @@ export class Room implements CombatHost, TrapHost {
     const src: number[] = [];
     let targets = this.standing();
     if (!targets.length) targets = [...this.players.values()].filter((p) => p.st === PSTATE.DOWN);
-    for (const p of targets) if (!this.L.blocked(p.node, this.doors)) src.push(p.node);
-    this.L.distanceField(src, this.doors, this.flow);
+    const ids = this.flowSrc;
+    ids.length = 0;
+    for (const p of targets) if (!this.L.blocked(p.node, this.doors)) { src.push(p.node); ids.push(p.id); }
+    if (this.flowOwner.length !== this.flow.length) this.flowOwner = new Int8Array(this.flow.length);
+    this.L.distanceField(src, this.doors, this.flow, this.flowOwner);
+    this.flowNodes = src;
   }
 
   /**
@@ -2239,6 +2493,7 @@ export class Room implements CombatHost, TrapHost {
    */
   private recomputeFocus(): void {
     let stand = this.standing();
+    this.focusNode = -1;
     if (stand.length < 2) { this.focus = 0; return; }
     // Someone hanging back in a safe room doesn't draw the horde while a teammate is out in it.
     const out = stand.filter((p) => this.L.floorAt(p.x, p.y, p.z) !== F.SAFE);
@@ -2256,7 +2511,7 @@ export class Room implements CombatHost, TrapHost {
     const cur = this.players.get(this.focus);
     const ok = !!cur && cur.st === PSTATE.ALIVE && stand.includes(cur) && !this.L.blocked(cur.node, this.doors);
     if (this.focusField.length !== this.flow.length) this.focusField = new Int16Array(this.flow.length);
-    if (ok && this.time - this.focusAt < FOCUS.reconsider) { this.L.distanceField([cur.node], this.doors, this.focusField); return; }
+    if (ok && this.time - this.focusAt < FOCUS.reconsider) { this.L.distanceField([cur.node], this.doors, this.focusField); this.focusNode = cur.node; return; }
     let best: Player | null = null, bs = -1;
     for (const p of stand) {
       if (this.L.blocked(p.node, this.doors)) continue;
@@ -2270,6 +2525,267 @@ export class Room implements CombatHost, TrapHost {
     if (best.id !== this.focus) { this.focus = best.id; if (DIRECTOR_DEBUG) console.log(`[director ${this.code}] t=${this.time.toFixed(1)} horde focus -> ${best.name}`); }
     this.focusAt = this.time;
     this.L.distanceField([best.node], this.doors, this.focusField);
+    this.focusNode = best.node;
+  }
+
+  /**
+   * Weighted search over the walk graph from `src` into `out` (INF = unreachable): the moves a zombie
+   * makes (Level.neighbors8: stairs, ladders, open doors, no cutting wall corners), in half tiles:
+   * a straight step 2, a diagonal 3, plus extra[m] for stepping onto m (at most WS_EXTRA_MAX). Dial's bucket
+   * queue, so it costs about as much as the BFS. Values are not path-tile counts: movement only.
+   * `need` (with `needN` nodes marked): stop CROWD.margin half tiles past the last of them; nodes
+   * beyond are left INF (or an upper bound that still leads downhill).
+   */
+  private wsearch(src: number[], extra: Uint8Array, out: Int16Array, need?: Uint8Array, needN = 0): void {
+    const L = this.L, N = L.N, go = this.doors, q = this.wq, adj = L.adj, solid = L.def.solid, door = L.def.doorCell;
+    // Level.blocked and Level.neighbors8, inlined: this runs over every reachable node a few times a second.
+    const blk = (m: number): boolean => solid[m] === 1 || (door[m] >= 0 && !(go & (1 << door[m])));
+    out.fill(INF);
+    for (const b of q) b.length = 0;
+    let left = 0;
+    for (const s of src) if (s >= 0 && s < N && out[s] !== 0 && !L.blocked(s, go)) { out[s] = 0; q[0].push(s); left++; }
+    let stop = INF - 1;
+    const M = WS_RING - 1;
+    for (let d = 0; left > 0 && d <= stop; d++) {
+      // Every step costs 2..WS_RING - 1 (extra costs are clamped to WS_EXTRA_MAX where they are written),
+      // so nothing lands back in this bucket or wraps onto it.
+      const b = q[d & M];
+      for (let i = 0; i < b.length; i++) {
+        const c = b[i];
+        left--;
+        if (out[c] !== d) continue;
+        if (need && need[c] && --needN === 0) stop = Math.min(stop, d + CROWD.margin);
+        const c4 = c * 4;
+        for (let k = 0; k < 4; k++) {
+          const m = adj[c4 + k];
+          if (m < 0 || blk(m)) continue;
+          const nd = d + 2 + extra[m];
+          if (nd < out[m]) { out[m] = nd; q[nd & M].push(m); left++; }
+        }
+        // Diagonals where both orthogonal steps are open and lead to the same node.
+        for (let a = 0; a < 2; a++) {
+          const ma = adj[c4 + a];
+          if (ma < 0 || blk(ma)) continue;
+          for (let bb = 2; bb < 4; bb++) {
+            const mb = adj[c4 + bb];
+            if (mb < 0 || blk(mb)) continue;
+            const m = adj[ma * 4 + bb];
+            if (m < 0 || m !== adj[mb * 4 + a] || blk(m)) continue;
+            const nd = d + 3 + extra[m];
+            if (nd < out[m]) { out[m] = nd; q[nd & M].push(m); left++; }
+          }
+        }
+      }
+      b.length = 0;
+    }
+  }
+
+  /**
+   * Smooth the head count per node (CROWD) and rebuild the commons' crowd-aware walk fields from the
+   * same sources as `flow` and the focus field. Skipped while no common walks.
+   */
+  private recomputeCrowd(): void {
+    const N = this.L.N;
+    if (this.dens.length !== N) {
+      this.dens = new Float32Array(N); this.crowdCost = new Uint8Array(N); this.inDens = new Uint8Array(N); this.densList.length = 0;
+      this.crowdFlow = new Int16Array(N); this.crowdFocus = new Int16Array(N); this.need = new Uint8Array(N); this.needList.length = 0;
+    }
+    const dens = this.dens, cost = this.crowdCost, inD = this.inDens, list = this.densList;
+    const a = 1 - Math.exp(-0.25 / CROWD.smooth);
+    let k = 0;
+    for (const n of list) {
+      const v = dens[n] * (1 - a);
+      if (v < 0.02) { dens[n] = 0; cost[n] = 0; inD[n] = 0; } else { dens[n] = v; list[k++] = n; }
+    }
+    list.length = k;
+    let commons = 0;
+    const need = this.need, needList = this.needList;
+    for (const n of needList) need[n] = 0;
+    needList.length = 0;
+    for (const z of this.zombies.values()) {
+      if (z.hp <= 0) continue;
+      const n = this.nodeOf(z);
+      if (n < 0 || n >= N) continue;
+      if (isCommon(z.type) && !z.dormant) {
+        commons++;
+        if (!need[n]) { need[n] = 1; needList.push(n); }
+      }
+      // A jam is bodies standing or shuffling, not a stream walking freely: one counts by how slowly it moves.
+      const v = z.wt >= this.tickN - 1 ? Math.hypot(z.wvx, z.wvz) / Math.max(0.1, z.speed) : 0;
+      const w = 1 - Math.min(1, v / CROWD.free);
+      if (w <= 0) continue;
+      if (!inD[n]) { inD[n] = 1; list.push(n); }
+      dens[n] += a * w;
+    }
+    for (const n of list) cost[n] = Math.min(CROWD.cap, WS_EXTRA_MAX, Math.round(dens[n] * CROWD.per));
+    this.crowdOk = commons > 0 && this.flowNodes.length > 0;
+    if (!this.crowdOk) return;
+    // With a focus nearly every common walks the focus field; the few by another survivor keep the plain flow.
+    // Only as far out as the commons are (plus a margin): a common beyond it walks the plain field (walkField).
+    if (this.focus && this.focusNode >= 0) { this.wsearch([this.focusNode], cost, this.crowdFocus, need, needList.length); this.crowdFocusOn = true; }
+    else { this.wsearch(this.flowNodes, cost, this.crowdFlow, need, needList.length); this.crowdFocusOn = false; }
+  }
+
+  /**
+   * The field `z` (on node zn) walks on when its target's field is `field`: crowd-aware for commons
+   * (CROWD), round cover for the Puffer (COVER); the plain one where that doesn't reach zn.
+   */
+  private walkField(z: Zombie, zn: number, field: Int16Array): Int16Array {
+    let f = field;
+    if (isCommon(z.type)) {
+      if (!this.crowdOk) return field;
+      if (field === this.flow && !this.crowdFocusOn) f = this.crowdFlow;
+      else if (field === this.focusField && this.crowdFocusOn && this.focus) f = this.crowdFocus;
+    } else if (z.type === ZT.PUFFER) f = this.coverField(field) ?? field;
+    return f[zn] < INF ? f : field;
+  }
+
+  /**
+   * What standing survivors can see (COVER): the last finished sight map, or null while there is none
+   * yet (callers fall back to the plain fields). Nodes within spotR of one with eye-to-eye sight are 1
+   * (2 inside spotClose). Asking keeps stepVisibility tracing it.
+   */
+  private visibility(): Uint8Array | null {
+    this.visWant = this.time;
+    return this.visOk && this.visMap.length === this.L.N ? this.visMap : null;
+  }
+
+  /**
+   * Trace a slice of the sight map (COVER) while something asked for it in the last second. A pass
+   * starts at most every COVER.every s from the survivors standing then (one of a huddle), covers the
+   * storeys within one of each one's, and takes at least COVER.rays sight rays a tick (more when the
+   * last pass needed them to finish in about COVER.every s). Skipped on a heavy tick. A finished pass
+   * replaces `visMap` and the seen-node step costs.
+   */
+  private stepVisibility(): void {
+    if (this.time - this.visWant > 1 || this.heavyTick === this.tickN) return;
+    const L = this.L, N = L.N, S = DIRECTOR.specials;
+    if (this.visMap.length !== N || this.visNext.length !== N) {
+      this.visMap = new Uint8Array(N); this.visNext = new Uint8Array(N); this.stealthCost = new Uint8Array(N); this.pufferCost = new Uint8Array(N); this.mark = new Uint8Array(N);
+      this.visList.length = 0; this.visNextList.length = 0; this.visRun = false; this.visOk = false;
+    }
+    const src = this.visSrc;
+    if (!this.visRun) {
+      if (this.visOk && this.time - this.visAt < COVER.every) return;
+      this.visAt = this.time; this.visRun = true; this.visRays = 0; this.visI = 0; this.visK = 0;
+      src.length = 0;
+      for (const p of this.players.values()) {
+        if (p.st !== PSTATE.ALIVE) continue;
+        // A survivor right by one already listed sees about the same: a huddled team costs one trace.
+        let dup = false;
+        for (let i = 0; i < src.length; i += 4) if (Math.abs(src[i] - p.x) < COVER.same && Math.abs(src[i + 2] - p.z) < COVER.same && Math.abs(src[i + 1] - p.gy) < 1) { dup = true; break; }
+        if (!dup) src.push(p.x, p.gy, p.z, L.storeyOf(p.gy));
+      }
+    }
+    const vm = this.visNext, list = this.visNextList, go = this.doors;
+    const R = Math.ceil(S.spotR / TILE), R2 = S.spotR * S.spotR, C2 = S.spotClose * S.spotClose, D = 2 * R + 1, DD = D * D;
+    // Heavy ticks (about a third) trace nothing, so the rest share a pass's rays.
+    const per = Math.max(1, Math.round(COVER.every * TICK_HZ * 0.6));
+    let budget = Math.max(COVER.rays, Math.ceil(this.visEst / per)), i = this.visI, k = this.visK;
+    while (i < src.length) {
+      const sx = src[i], sy = src[i + 1], sz = src[i + 2], slv = src[i + 3], px = cellOf(sx), pz = cellOf(sz);
+      const lv0 = Math.max(0, slv - 1), nk = (Math.min(L.levels - 1, slv + 1) - lv0 + 1) * DD;
+      for (; k < nk && budget > 0; k++) {
+        const rem = k % DD, tz = pz - R + ((rem / D) | 0), tx = px - R + (rem % D);
+        if (tx < 0 || tz < 0 || tx >= L.W || tz >= L.H) continue;
+        const n = L.node(tx, tz, lv0 + ((k / DD) | 0));
+        if (vm[n] === 2 || L.blocked(n, go)) continue;
+        const x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE, y = L.heightAt(n, x, z);
+        const d2 = (x - sx) ** 2 + (z - sz) ** 2 + (y - sy) ** 2;
+        if (d2 > R2) continue;
+        const v = d2 < C2 ? 2 : 1;
+        if (vm[n] >= v) continue;
+        budget--; this.visRays++;
+        if (!this.sight(sx, sy, sz, x, y, z)) continue;
+        if (!vm[n]) list.push(n);
+        vm[n] = v;
+      }
+      if (k < nk) break;
+      i += 4; k = 0;
+    }
+    this.visI = i; this.visK = k;
+    if (i < src.length) return;
+    // Done: swap it in, clear the old map for the next pass, and rebuild the step costs.
+    const old = this.visMap, oldList = this.visList, sc = this.stealthCost, pc = this.pufferCost;
+    for (const n of oldList) { old[n] = 0; sc[n] = 0; pc[n] = 0; }
+    oldList.length = 0;
+    this.visMap = vm; this.visList = list; this.visNext = old; this.visNextList = oldList;
+    const seen = Math.min(WS_EXTRA_MAX, COVER.seen), close = Math.min(WS_EXTRA_MAX, COVER.close), puff = Math.min(WS_EXTRA_MAX, COVER.puffer);
+    for (const n of list) { sc[n] = vm[n] === 2 ? close : seen; pc[n] = puff; }
+    this.visEst = this.visRays; this.visRun = false; this.visOk = true;
+  }
+
+  /** A cover field (stealthField, coverField) may be searched this tick: not a heavy one, and none searched yet. */
+  private coverFree(): boolean { return this.heavyTick !== this.tickN && this.coverTick !== this.tickN; }
+
+  /** Mark the nodes of the live holders (or Puffers) in `wNeed` for a bounded wsearch; returns how many. */
+  private coverNeed(puffer: boolean): number {
+    const N = this.L.N;
+    if (this.wNeed.length !== N) { this.wNeed = new Uint8Array(N); this.wNeedList.length = 0; }
+    const need = this.wNeed, list = this.wNeedList;
+    for (const n of list) need[n] = 0;
+    list.length = 0;
+    for (const z of this.zombies.values()) {
+      if (z.hp <= 0 || z.dormant || (puffer ? z.type !== ZT.PUFFER : !z.hold)) continue;
+      const n = this.nodeOf(z);
+      if (n >= 0 && n < N && !need[n]) { need[n] = 1; list.push(n); }
+    }
+    return list.length;
+  }
+
+  /**
+   * Holders' field toward hidden spots (COVER) for target field `field`: goals are unseen nodes
+   * holdNear..holdFar path tiles out on it, seen nodes cost more to cross; searched only as far as the
+   * holders stand. Rebuilt at most every COVER.every s, only when asked, and not on a heavy tick or one
+   * that already searched a cover field (the old one serves meanwhile). Null when there is no hidden
+   * spot or no sight map yet.
+   */
+  private stealthField(field: Int16Array): Int16Array | null {
+    const N = this.L.N, vm = this.visibility();
+    if (!vm) return null;
+    let e = this.stealth.get(field);
+    if (e && e.f.length === N && (this.time - e.at < COVER.every || !this.coverFree())) return e.ok ? e.f : null;
+    if (!this.coverFree()) return null;
+    if (!e || e.f.length !== N) { e = { at: 0, f: new Int16Array(N), ok: false }; this.stealth.set(field, e); }
+    e.at = this.time; this.coverTick = this.tickN;
+    const L = this.L, mk = this.mark, go = this.doors, S = DIRECTOR.specials, goals: number[] = [];
+    // Nodes within holdFar path tiles lie within holdFar tiles of a survivor (the field's sources).
+    for (const p of this.players.values()) {
+      if (p.st === PSTATE.DEAD) continue;
+      const px = cellOf(p.x), pz = cellOf(p.z), R = S.holdFar;
+      for (let lv = 0; lv < L.levels; lv++) {
+        for (let tz = Math.max(0, pz - R); tz <= Math.min(L.H - 1, pz + R); tz++) {
+          for (let tx = Math.max(0, px - R); tx <= Math.min(L.W - 1, px + R); tx++) {
+            const n = L.node(tx, tz, lv), v = field[n];
+            if (mk[n] || v < S.holdNear || v > S.holdFar || vm[n] || L.blocked(n, go)) continue;
+            mk[n] = 1; goals.push(n);
+          }
+        }
+      }
+    }
+    for (const n of goals) mk[n] = 0;
+    e.ok = goals.length > 0;
+    if (e.ok) { const k = this.coverNeed(false); this.wsearch(goals, this.stealthCost, e.f, k ? this.wNeed : undefined, k); }
+    return e.ok ? e.f : null;
+  }
+
+  /**
+   * The Puffer's field (COVER) toward the sources of `field` (survivor nodes), seen nodes costing more,
+   * searched only as far as the Puffers stand; rebuilt as stealthField is. Null if none (or no sight map yet).
+   */
+  private coverField(field: Int16Array): Int16Array | null {
+    const N = this.L.N;
+    if (!this.visibility()) return null;
+    let e = this.covered.get(field);
+    if (e && e.f.length === N && (this.time - e.at < COVER.every || !this.coverFree())) return e.ok ? e.f : null;
+    if (!this.coverFree()) return null;
+    if (!e || e.f.length !== N) { e = { at: 0, f: new Int16Array(N), ok: false }; this.covered.set(field, e); }
+    e.at = this.time; this.coverTick = this.tickN;
+    const src: number[] = [];
+    for (const p of this.players.values()) if (p.st !== PSTATE.DEAD && p.node >= 0 && p.node < N && field[p.node] === 0) src.push(p.node);
+    e.ok = src.length > 0;
+    if (e.ok) { const k = this.coverNeed(true); this.wsearch(src, this.pufferCost, e.f, k ? this.wNeed : undefined, k); }
+    return e.ok ? e.f : null;
   }
 
   /** Zombies the soft separation never pushes: the Brute, and Chargers mid-rush or pinning. */
@@ -2277,11 +2793,28 @@ export class Room implements CombatHost, TrapHost {
     return z.type === ZT.BRUTE || z.sit || z.st === ZSTATE.PIN || (z.type === ZT.CHARGER && z.st === ZSTATE.CHARGE);
   }
 
+  /**
+   * A door opened or closed: drop what was built with the old doors, so nothing walks into a closed
+   * one or keeps walking round an open one. The BFS and crowd fields rebuild now, look-ahead points
+   * and spot fields on the next walk, the cover fields on the next ask, and the sight map starts over
+   * (the last one serves meanwhile).
+   */
+  private doorsChanged(): void {
+    const first = this.doorsSeen < 0;
+    this.doorsSeen = this.doors;
+    if (first) return;
+    this.t.flow = 0; this.crowdOk = false;
+    this.stealth.clear(); this.covered.clear();
+    this.visRun = false; this.visAt = -Infinity;
+    for (const z of this.zombies.values()) { z.gn = -1; z.posT = 0; z.sk = -9; }
+  }
+
   private updateZombies(dt: number): void {
     const players = [...this.players.values()].filter((p) => p.st !== PSTATE.DEAD);
     const zs = [...this.zombies.values()];
     const go = this.doors, L = this.L;
     const loner = this.lonerP();
+    this.trackPlayers(players, dt);
     this.checkPins();
     const ladders = this.onLadder;
     ladders.clear();
@@ -2289,7 +2822,9 @@ export class Room implements CombatHost, TrapHost {
 
     const c = this.zc;
     c.dt = dt; c.go = go; c.players = players; c.zs = zs;
+    this.buildHash(zs);
     for (const z of zs) if (z.hp > 0) this.updateZombie(z, c, loner);
+    this.buildHash(zs);
     this.separate(zs, go);
 
     // Cull stragglers that are hopelessly far behind so the director can reuse them.
@@ -2320,6 +2855,7 @@ export class Room implements CombatHost, TrapHost {
       z.vx *= 0.86; z.vz *= 0.86;
       z.st = ZSTATE.STAGGER;
       if (z.type === ZT.ALARM) z.sp = Math.max(z.sp, 6); // a shove cuts a ring short
+      z.posT = 0; // the spot it was heading for (POS) is looked for again once it recovers
       return;
     }
     if (z.st === ZSTATE.STAGGER) z.st = ZSTATE.RUN;
@@ -2331,6 +2867,8 @@ export class Room implements CombatHost, TrapHost {
     c.z = z; c.T = T; c.zn = zn; c.tgt = tgt; c.d = d; c.field = field;
     c.hd = Math.hypot(tgt.x - z.x, tgt.z - z.z); c.level = Math.abs(tgt.gy - z.y) < REACH_DY; c.seen = -1;
     z.leapCd -= dt;
+    // Busy (a swing, windup, charge, pin, ring or leap): it looks for a spot (POS) afresh once free.
+    if (z.st !== ZSTATE.RUN && z.st !== ZSTATE.IDLE) z.posT = 0;
 
     switch (z.st) {
       case ZSTATE.ATTACK: this.tickAttack(c); return;
@@ -2354,6 +2892,12 @@ export class Room implements CombatHost, TrapHost {
     for (const p of players) {
       const pd = Math.hypot(p.x - z.x, p.z - z.z, p.gy - z.y);
       if (p.st === PSTATE.ALIVE) { if (pd < d) { d = pd; tgt = p; } } else if (pd < dDown) { dDown = pd; tgtDown = p; }
+    }
+    // The survivor the flow field leads to (nearest by walking), not one just through a wall, unless the
+    // straight-line nearest is right here on its floor (PICK).
+    if (tgt && this.flow[zn] < INF && !(d < PICK.near && Math.abs(tgt.gy - z.y) < REACH_DY)) {
+      const own = this.players.get(this.flowSrc[this.flowOwner[zn]]);
+      if (own && own !== tgt && own.st === PSTATE.ALIVE) { tgt = own; d = Math.hypot(own.x - z.x, own.z - z.z, own.gy - z.y); }
     }
     // Commons and the Brute go for the horde's focus (FOCUS), unless another survivor is right in their way.
     let field = this.flow;
@@ -2396,7 +2940,9 @@ export class Room implements CombatHost, TrapHost {
     const ld = Math.hypot(lure.x - z.x, lure.z - z.z, lure.y - z.y);
     z.hitDone = true; z.t = 0;
     if (ld < 1.4) { z.st = ZSTATE.ATTACK; z.ry = Math.atan2(-(lure.x - z.x), -(lure.z - z.z)); return true; }
-    const to = ld < 5 && Math.abs(lure.y - z.y) < REACH_DY && this.sight(z.x, z.y, z.z, lure.x, lure.y, lure.z) ? lure : this.flowStep(z, -1, lure.field);
+    // No stuck check on a lure walk, so no stuck rescue's second-best neighbour either.
+    z.alt = false;
+    const to = ld < 5 && Math.abs(lure.y - z.y) < REACH_DY && this.sight(z.x, z.y, z.z, lure.x, lure.y, lure.z) ? lure : this.pathStep(z, zn, lure.field, true);
     if (to) this.walkTo(z, to, 1.15, dt); else z.st = ZSTATE.IDLE;
     return true;
   }
@@ -2565,6 +3111,295 @@ export class Room implements CombatHost, TrapHost {
     if (done) { z.st = ZSTATE.RUN; z.leapCd = z.type === ZT.PIGGYBACK ? PIGGY.leapCd : 4.5; }
   }
 
+  // ------------------------------------------------------------- position search (POS)
+  /** Smoothed walk velocity (m/s) of each survivor by id, for `predict`. */
+  private pvel = new Map<number, { x: number; z: number; vx: number; vz: number }>();
+  /** Update `pvel` from this tick's positions (players: not dead). */
+  private trackPlayers(players: Player[], dt: number): void {
+    const k = Math.min(1, dt / 0.25);
+    for (const p of players) {
+      const e = this.pvel.get(p.id);
+      if (!e) { this.pvel.set(p.id, { x: p.x, z: p.z, vx: 0, vz: 0 }); continue; }
+      let vx = (p.x - e.x) / dt, vz = (p.z - e.z) / dt;
+      if (vx * vx + vz * vz > 625) { vx = 0; vz = 0; } // a teleport (respawn, a hold letting go), not a walk
+      e.vx += (vx - e.vx) * k; e.vz += (vz - e.vz) * k; e.x = p.x; e.z = p.z;
+    }
+    if (this.pvel.size > players.length) for (const id of this.pvel.keys()) if (!this.players.has(id)) this.pvel.delete(id);
+  }
+  private predPt: Pos3 = { x: 0, y: 0, z: 0 };
+  /** Where survivor `p` will be (floor height in y) in `lead` s at their walk velocity, slid along walls. Shared scratch point. */
+  private predict(p: Player, lead: number): Pos3 {
+    const q = this.predPt, e = this.pvel.get(p.id);
+    q.x = p.x; q.y = p.gy; q.z = p.z;
+    if (!e || p.pinned || p.st !== PSTATE.ALIVE) return q;
+    const dx = e.vx * lead, dz = e.vz * lead, steps = Math.ceil(Math.hypot(dx, dz) / 0.5);
+    for (let i = 0; i < steps; i++) this.L.moveSlide(q, dx / steps, dz / steps, PLAYER.radius, this.doors);
+    return q;
+  }
+
+  /**
+   * BFS over the walk graph (4-way, as Level.distanceField) from `src` out to `maxD` tiles into `out`,
+   * which is INF everywhere else. `list` holds the `prev` nodes the last fill of `out` set (reset
+   * first), and then this fill's, in BFS order; returns how many.
+   */
+  private localField(src: number, maxD: number, out: Int16Array, list: Int32Array, prev: number): number {
+    const L = this.L, adj = L.adj, go = this.doors, cap = list.length;
+    for (let i = 0; i < prev; i++) out[list[i]] = INF;
+    if (L.blocked(src, go)) return 0;
+    let head = 0, tail = 0;
+    out[src] = 0; list[tail++] = src;
+    while (head < tail) {
+      const c = list[head++], d = out[c] + 1;
+      if (d > maxD) continue;
+      for (let k = 0; k < 4 && tail < cap; k++) {
+        const m = adj[c * 4 + k];
+        if (m < 0 || out[m] <= d || L.blocked(m, go)) continue;
+        out[m] = d; list[tail++] = m;
+      }
+    }
+    return tail;
+  }
+  /** Room for every node within `maxD` tiles (a diamond per storey). */
+  private listCap(maxD: number): number { return (2 * maxD * maxD + 2 * maxD + 1) * this.L.levels; }
+
+  /** What `posSearch` looks for: the band (m) around the predicted target, sight weight, whether it needs a clear run, lead (s), radius (tiles). */
+  private spec = { near: 0, far: 0, see: 0, run: false, lead: 0, tiles: 0 };
+  /** Search scratch: field from the searcher, its node list, candidates and their cheap scores. */
+  private posReach = new Int16Array(0); private posList = new Int32Array(0); private posK = 0;
+  private candN = new Int32Array(0); private candS = new Float64Array(0); private candI: number[] = [];
+  private picked: number[] = [];
+  private posPt: Pos3 = { x: 0, y: 0, z: 0 };
+
+  /**
+   * Scored position search (POS) for `c.z`, per `this.spec`; `mode`: 1 kiting, 2 launch spot. Every
+   * POS.every s (or at once if it strayed off its field or changed mode) it scores the flat nodes
+   * within spec.tiles path tiles on its storey against where its target will be in spec.lead s:
+   * cheap terms for all of them, sight tests for the best few (POS.cand, POS.tests at most), keeping
+   * away from other specials' spots (POS.spaceR). It takes another node only when that beats its
+   * current one by POS.margin, and keeps `z.posF` (a bounded field toward it, in a lent buffer) fresh.
+   * A new target searches at once. Returns z.pos (-1: nowhere worth going; the buffer goes back).
+   */
+  private posSearch(c: ZCtx, mode: number): number {
+    const z = c.z, zn = c.zn, S = this.spec, L = this.L;
+    if (z.posMode !== mode) { z.posMode = mode; z.pos = -1; z.posT = 0; }
+    if (z.posTgt !== c.tgt.id) { z.posTgt = c.tgt.id; z.posT = 0; }
+    const lost = z.pos >= 0 && (!z.posF || z.posF[zn] >= INF);
+    if ((z.posT -= c.dt) > 0 && !lost) return z.pos;
+    z.posT = POS.every;
+    const t = c.tgt, q = this.predict(t, S.lead);
+    const cap = this.listCap(Math.max(POS.tiles, POS.launchTiles) + 4), N = L.N;
+    if (this.posReach.length !== N || this.posList.length < cap) {
+      this.posReach = new Int16Array(N).fill(INF); this.posList = new Int32Array(cap); this.posK = 0;
+      this.candN = new Int32Array(cap); this.candS = new Float64Array(cap);
+    }
+    const reach = this.posReach, list = this.posList, lv = L.lvOf(zn);
+    this.posK = this.localField(zn, S.tiles, reach, list, this.posK);
+    const ideal = (S.near + S.far) / 2;
+    // Other specials on this storey: where they stand and where they are heading (POS.spaceR).
+    const claims = this.claims, y0 = L.heightAt(zn, z.x, z.z);
+    claims.length = 0;
+    for (const o of this.zombies.values()) {
+      if (o === z || o.hp <= 0 || o.dormant || isCommon(o.type) || Math.abs(o.y - y0) > REACH_DY) continue;
+      claims.push(o.x, o.z);
+      if (o.pos >= 0 && o.posMode) claims.push((L.nodeX(o.pos) + 0.5) * TILE, (L.nodeZ(o.pos) + 0.5) * TILE);
+    }
+    const crowded = (cx: number, cz: number): number => {
+      let s = 0;
+      for (let i = 0; i < claims.length; i += 2) {
+        const dd = Math.hypot(cx - claims[i], cz - claims[i + 1]);
+        if (dd < POS.spaceR) s += (POS.spaceR - dd) * POS.spaceW;
+      }
+      return s;
+    };
+    // Distance band, cover, the walk there and other specials' spots: no sight test needed.
+    const cheap = (n: number): number => {
+      const r = reach[n];
+      if (r >= INF) return -Infinity;
+      const cx = (L.nodeX(n) + 0.5) * TILE, cz = (L.nodeZ(n) + 0.5) * TILE, dq = Math.hypot(cx - q.x, cz - q.z, L.heightAt(n, cx, cz) - q.y);
+      if (S.run) return dq < S.near || dq > S.far ? -Infinity : -r * POS.travel - Math.abs(dq - ideal) * POS.mid - crowded(cx, cz);
+      // Getting there shouldn't mean walking past them: the straight way there, from the target now.
+      const sx = cx - z.x, sz = cz - z.z, sl = sx * sx + sz * sz;
+      const k = sl > 0 ? Math.max(0, Math.min(1, ((t.x - z.x) * sx + (t.z - z.z) * sz) / sl)) : 0;
+      const pass = Math.hypot(z.x + sx * k - t.x, z.z + sz * k - t.z), half = S.near / 2;
+      return -(dq < S.near ? (S.near - dq) * POS.inW : dq > S.far ? (dq - S.far) * POS.outW : 0) + this.coverAt(n) * POS.cover - r * POS.travel
+        - (pass < half ? (half - pass) * POS.inW : 0) - crowded(cx, cz);
+    };
+    let tests = POS.tests;
+    const spot = this.posPt, sp = DIRECTOR.specials, r = ZTYPES[z.type].radius;
+    // The rest: sight to the predicted spot, view cones; for a launch, a clear run there too.
+    const full = (n: number, base: number): number => {
+      // The node's own floor height: the sight and body-line tests start where it would stand.
+      const cx = (L.nodeX(n) + 0.5) * TILE, cz = (L.nodeZ(n) + 0.5) * TILE, y0 = L.heightAt(n, cx, cz);
+      if (S.run) {
+        if (tests < 2) return -Infinity;
+        tests -= 2;
+        if (!this.sight(cx, y0, cz, q.x, q.y, q.z)) return -Infinity;
+        spot.x = cx; spot.y = y0; spot.z = cz;
+        return this.bodyLine(spot, q.x, q.z, r, this.doors, false) && Math.abs(this.runProbe.y - q.y) < REACH_DY ? base : -Infinity;
+      }
+      tests--;
+      const see = this.sight(cx, y0, cz, q.x, q.y, q.z);
+      saw = see;
+      let s = base + (see ? S.see : 0);
+      for (const p of c.players) {
+        if (p.st !== PSTATE.ALIVE) continue;
+        const dx = cx - p.x, dz = cz - p.z, dd = Math.hypot(dx, dz, y0 - p.gy);
+        if (dd > sp.spotR || (-Math.sin(p.ry) * dx - Math.cos(p.ry) * dz) / (dd || 1) <= sp.spotCone) continue;
+        if (p === t) { if (see) s -= POS.cone; continue; }
+        if (tests <= 0) break;
+        tests--;
+        if (this.sight(p.x, p.gy, p.z, cx, y0, cz)) s -= POS.cone;
+      }
+      return s;
+    };
+    let cur = -Infinity;
+    let saw = false, curSaw = false, bestSaw = false;
+    if (z.pos >= 0) { const b = cheap(z.pos); if (b > -Infinity) { cur = full(z.pos, b); curSaw = saw; } }
+    const cn = this.candN, cs = this.candS, ci = this.candI;
+    let m = 0;
+    for (let i = 0; i < this.posK; i++) {
+      const n = list[i];
+      if (n === z.pos || L.lvOf(n) !== lv || !this.flatNode(n)) continue;
+      const s = cheap(n);
+      if (s > -Infinity) { cn[m] = n; cs[m] = s; m++; }
+    }
+    ci.length = m;
+    for (let i = 0; i < m; i++) ci[i] = i;
+    ci.sort((a, b) => cs[b] - cs[a]);
+    // The best few by the cheap terms, spread out (two tiles apart while kiting), get the sight tests.
+    let best = -Infinity, bn = -1, tried = 0;
+    const gap = S.run ? 1 : 2, picked = this.picked;
+    picked.length = 0;
+    for (let k = 0; k < m && tried < POS.cand && tests > 0; k++) {
+      const n = cn[ci[k]], base = cs[ci[k]];
+      if (base + Math.max(0, S.see) <= best) break; // sorted: nothing further can win
+      const x = L.nodeX(n), zz = L.nodeZ(n);
+      let near = false;
+      for (const o of picked) if (Math.max(Math.abs(L.nodeX(o) - x), Math.abs(L.nodeZ(o) - zz)) < gap) { near = true; break; }
+      if (near) continue;
+      picked.push(n); tried++;
+      const s = full(n, base);
+      if (s > best) { best = s; bn = n; bestSaw = saw; }
+    }
+    const was = z.pos;
+    if (bn >= 0 && best > cur + POS.margin) { z.pos = bn; curSaw = bestSaw; }
+    else if (cur === -Infinity) z.pos = -1;
+    // A kiter with no shot from anywhere near walks in on the field instead of waiting blind.
+    if (!S.run && S.see > 0 && !curSaw) z.pos = -1;
+    if (z.pos < 0) { this.posFree(z); return -1; }
+    // A new spot: the look-ahead point and the stuck check were for the old one.
+    if (z.pos !== was) { z.gn = -1; z.sk = -9; }
+    this.posBuf(z, cap);
+    z.posK = this.localField(z.pos, S.tiles + 4, z.posF!, z.posL!, z.posK);
+    if (z.posF![zn] >= INF) { z.pos = -1; this.posFree(z); }
+    return z.pos;
+  }
+  /** posSearch scratch: other specials' positions and spots (x, z pairs). */
+  private claims: number[] = [];
+
+  /**
+   * Spot-field buffers (POS, N entries, INF off the nodes their holder's fill listed), lent to the
+   * specials heading for a spot: one is free when no live special holds it, so there are only as many
+   * as specials ever searched at once. Dropped with the chapter.
+   */
+  private posBufs: { f: Int16Array; l: Int32Array; z: Zombie | null }[] = [];
+  /** Lend `z` a spot-field buffer (z.posF/z.posL) with room for `cap` listed nodes, unless it has one. */
+  private posBuf(z: Zombie, cap: number): void {
+    const N = this.L.N;
+    if (z.posF && z.posF.length === N && z.posL && z.posL.length >= cap) return;
+    this.posFree(z);
+    let b: { f: Int16Array; l: Int32Array; z: Zombie | null } | null = null;
+    for (const o of this.posBufs) {
+      const h = o.z;
+      if (h && h.posF === o.f) {
+        if (h.hp > 0 && this.zombies.get(h.id) === h) continue;
+        this.posFree(h); // its holder died or was removed with it
+      }
+      if (o.f.length === N && o.l.length >= cap) { b = o; break; }
+    }
+    if (!b) { b = { f: new Int16Array(N).fill(INF), l: new Int32Array(cap), z: null }; this.posBufs.push(b); }
+    b.z = z; z.posF = b.f; z.posL = b.l; z.posK = 0;
+  }
+  /** Give back z's spot-field buffer, cleared (INF again where its fill set values). */
+  private posFree(z: Zombie): void {
+    const f = z.posF, l = z.posL;
+    if (!f) return;
+    if (l) for (let i = 0; i < z.posK; i++) f[l[i]] = INF;
+    for (const o of this.posBufs) if (o.f === f) o.z = null;
+    z.posF = null; z.posL = null; z.posK = 0; z.gn = -1;
+  }
+
+  /** Walk `c.z` toward its chosen node (z.pos) on z.posF at `mult` x its speed; once in it, wait there facing the target. */
+  private goPos(c: ZCtx, mult: number): void {
+    const z = c.z, f = z.posF!, zn = c.zn;
+    if (f[zn] === 0) {
+      // Settle near the centre: that is where the sight and run tests were made.
+      const ctr = this.L.centre(zn);
+      if (Math.hypot(ctr.x - z.x, ctr.z - z.z) > 0.35) { this.walkTo(z, ctr, mult * 0.7, c.dt); return; }
+      z.st = ZSTATE.IDLE; this.face(c);
+      return;
+    }
+    if (this.stuckCheck(z, zn, f, c.dt)) return;
+    const to = this.pathStep(z, zn, f, true);
+    z.sk = this.tickN;
+    if (!to) { z.st = ZSTATE.IDLE; this.face(c); return; }
+    this.walkTo(z, to, mult, c.dt);
+  }
+
+  /**
+   * Kiters (Drooler, Snatcher, Alarm Clock): pick a spot in the type's band from where the target will
+   * be, with a shot at them (out of their sight while an Alarm Clock flees after ringing), and go
+   * there or wait in it. False when the target is too far for that (walk in on the field instead).
+   */
+  private kite(c: ZCtx): boolean {
+    const { z, d } = c, S = this.spec;
+    let mult = 1;
+    S.see = POS.see; S.run = false; S.lead = POS.lead; S.tiles = POS.tiles;
+    if (z.type === ZT.DROOLER) { S.near = DROOLER.keepAway; S.far = DROOLER.maxRange - 6; mult = 0.9; }
+    else if (z.type === ZT.SNATCHER) {
+      // Well back while the lasso recovers, just out of arm's reach otherwise.
+      S.near = z.sp > 0 ? SNATCHER.keepAway : SNATCHER.minRange + 1; S.far = SNATCHER.maxRange - (z.sp > 0 ? 4 : 6); mult = 0.95;
+    } else if (z.type === ZT.ALARM) {
+      if (z.flee > 0) { S.near = ALARM.keepAway + 7; S.far = ALARM.ringRange; S.see = -POS.see; mult = 1.15; }
+      else { S.near = ALARM.keepAway; S.far = ALARM.keepAway + 7; }
+    } else return false;
+    if (S.see > 0 && d > S.far + POS.engage) { if (z.posMode === 1) { z.pos = -1; this.posFree(z); } return false; }
+    // Waiting at its spot without the shot it came for: look again sooner.
+    if (S.see > 0 && z.posMode === 1 && z.pos >= 0 && z.st === ZSTATE.IDLE && z.posT < POS.every / 2 && z.posF && z.posF[c.zn] === 0 && !this.sees(c)) z.posT = 0;
+    if (this.posSearch(c, 1) < 0) return false;
+    this.goPos(c, mult);
+    // Its run line (FOCUS) isn't kept fresh while it kites: the next field walk tests it again first.
+    z.run = false; z.runT = 0;
+    return true;
+  }
+
+  /**
+   * Launch spot (Charger, Leaper, Piggyback): within reach with the attack (nearly) ready but no clear
+   * run at the target, walk to a nearby node that has one to where they will be. The windup still
+   * starts in decide once it stands there with a clear run. False when this doesn't apply (or it has
+   * hunted too long: it walks in for POS.rest s).
+   */
+  private launch(c: ZCtx): boolean {
+    const { z, tgt: t, d } = c, S = this.spec;
+    let ready: number;
+    if (z.type === ZT.CHARGER) { S.near = CHARGER.minRange + 1; S.far = CHARGER.maxRange - 4; ready = z.sp; }
+    else if (z.type === ZT.LEAPER) { S.near = 5.5; S.far = 10.5; ready = z.leapCd; }
+    else if (z.type === ZT.PIGGYBACK) { S.near = PIGGY.leapMin + 1; S.far = PIGGY.leapMax - 1.5; ready = z.leapCd; }
+    else return false;
+    const bodyLine = z.run && z.runTgt === t.id;
+    if (t.st !== PSTATE.ALIVE || t.pinned || !c.level || bodyLine || ready > POS.ready || d > S.far + POS.reach || this.time < z.posNo) {
+      z.posAge = 0;
+      if (z.posMode === 2) { z.pos = -1; this.posFree(z); }
+      return false;
+    }
+    if ((z.posAge += c.dt) > POS.giveUp) { z.posNo = this.time + POS.rest; z.posAge = 0; z.pos = -1; this.posFree(z); return false; }
+    S.see = 0; S.run = true; S.lead = POS.launchLead; S.tiles = POS.launchTiles;
+    if (this.posSearch(c, 2) < 0) return false;
+    this.goPos(c, 1);
+    this.runCheck(c);
+    return true;
+  }
+
   /**
    * Free-state decisions: lurk, burst, start a windup or ring, keep away, hold position or start a
    * melee swing. True if one took the tick (no movement this tick).
@@ -2572,7 +3407,7 @@ export class Room implements CombatHost, TrapHost {
   private decide(c: ZCtx): boolean {
     const { z, T, tgt: target, d, field, dt, level } = c;
     // Holding for a coordinated attack: stalk out of sight, no attack triggers until released.
-    if (z.hold && this.lurk(z, target, field, dt)) return true;
+    if (z.hold && this.lurk(z, target, field, dt)) { z.posT = 0; return true; }
     if (z.type === ZT.PUFFER && target.st === PSTATE.ALIVE && d < T.range) { this.damageZombie(z, 9999, null, false); return true; }
     z.sp -= dt;
     // Charges and leaps need a line its body can travel, not just sight: over a counter, a bed or a low
@@ -2588,8 +3423,8 @@ export class Room implements CombatHost, TrapHost {
         z.st = ZSTATE.WINDUP; z.t = SNATCHER.windup; this.face(c);
         return true;
       }
-      // Keeps its distance: well back while the lasso recovers, just out of arm's reach otherwise.
-      if (d > T.range && d < (z.sp > 0 ? SNATCHER.keepAway : SNATCHER.minRange + 1) && this.sees(c)) { this.backOff(z, 0.95, dt, field); return true; }
+      // Keeps its distance (well back while the lasso recovers) at a spot with a shot (Room.kite).
+      if (d > T.range && this.kite(c)) return true;
     }
     if (z.type === ZT.PIGGYBACK && target.st === PSTATE.ALIVE && !target.pinned && z.leapCd <= 0 && d > PIGGY.leapMin && d < PIGGY.leapMax && level && bodyLine && this.sees(c)) {
       z.st = ZSTATE.WINDUP; z.t = PIGGY.windup; this.face(c);
@@ -2609,17 +3444,11 @@ export class Room implements CombatHost, TrapHost {
         return true;
       }
       z.flee -= dt;
-      // Keep its distance: back off when close or after ringing, creep closer when it can't see anyone.
-      const away = z.flee > 0 || (d < ALARM.keepAway && near);
-      if (!away && near && d < ALARM.keepAway + 7) { z.st = ZSTATE.IDLE; this.face(c); return true; }
-      if (away) { this.backOff(z, 1.15, dt); return true; }
+      // Keep its distance at a spot in sight (out of it after ringing), creep closer when far (Room.kite).
+      if (this.kite(c)) return true;
     }
-    if (z.type === ZT.DROOLER && d < DROOLER.keepAway && d > T.range && this.sees(c)) {
-      this.backOff(z, 0.9, dt, field); return true;
-    }
-    if (z.type === ZT.DROOLER && d < DROOLER.maxRange - 6 && d >= DROOLER.keepAway && this.sees(c)) {
-      z.st = ZSTATE.IDLE; this.face(c); return true; // in its comfort band: wait for the next spit
-    }
+    // Out of arm's reach: a spot in its comfort band with a shot, where it waits for the next spit (Room.kite).
+    if (z.type === ZT.DROOLER && d > T.range && this.kite(c)) return true;
     if (z.type === ZT.LEAPER && target.st === PSTATE.ALIVE && z.leapCd <= 0 && d > 4.5 && d < 12 && level && bodyLine && this.sees(c)) {
       z.st = ZSTATE.WINDUP; z.t = 0.6; this.face(c);
       return true;
@@ -2628,7 +3457,23 @@ export class Room implements CombatHost, TrapHost {
       z.st = ZSTATE.ATTACK; z.t = T.cd; z.hitDone = false; z.target = target.id; this.face(c);
       return true;
     }
-    return false;
+    // In reach but no clear run: walk to a spot that has one (Room.launch).
+    return this.launch(c);
+  }
+
+  /** Keep `z.run` fresh: a straight line its body can run to the target (FOCUS), re-tested a few times a second. */
+  private runCheck(c: ZCtx): void {
+    const { z, T, tgt: target, d, dt } = c;
+    // The Puffer keeps to cover (COVER) until it is nearly on them.
+    if (c.level && d < (z.type === ZT.PUFFER ? COVER.pufferRun : FOCUS.beeline)) {
+      // A new target: the clear line was tested toward the old one.
+      if (z.runTgt !== target.id) { z.run = false; z.runT = 0; }
+      if ((z.runT -= dt) <= 0) {
+        z.runT = FOCUS.recheck * rand(0.8, 1.2);
+        z.run = this.sees(c) && (d < 1.5 || this.clearRun(z, target, T.radius, c.go));
+        z.runTgt = target.id;
+      }
+    } else z.run = false;
   }
 
   /**
@@ -2638,22 +3483,15 @@ export class Room implements CombatHost, TrapHost {
   private moveZombie(c: ZCtx): void {
     const { z, T, tgt: target, d, field, zn, dt } = c, L = this.L;
     let dx = 0, dz = 0;
-    // Run straight at the target while the line there is clear for its body (FOCUS), re-tested a few times a second.
-    if (c.level && d < FOCUS.beeline) {
-      // A new target: the clear line was tested toward the old one.
-      if (z.runTgt !== target.id) { z.run = false; z.runT = 0; }
-      if ((z.runT -= dt) <= 0) {
-        z.runT = FOCUS.recheck * rand(0.8, 1.2);
-        z.run = this.sees(c) && (d < 1.5 || this.clearRun(z, target, T.radius, c.go));
-        z.runTgt = target.id;
-      }
-    } else z.run = false;
+    this.runCheck(c);
     // Only along a line its body can walk: seeing them over a barrier or past a corner isn't enough.
     if (z.run) { dx = target.x - z.x; dz = target.z - z.z; }
     else {
       if (field[zn] >= INF) { z.st = ZSTATE.IDLE; return; }
+      // Progress (stuck rescue) counts on the plain field; the walk itself may take a crowd- or cover-aware one.
+      if (this.stuckCheck(z, zn, field, dt)) return;
       // No better neighbour (it is in the target's node): settle on its own spot in this one.
-      let to = this.flowStep(z, -1, field);
+      let to = this.pathStep(z, zn, this.walkField(z, zn, field), true);
       // A ladder takes `diff.ladder` climbers at a time: the rest wait at its foot (or its top).
       const rung = this.stepNode, ladders = this.onLadder;
       if (to && rung !== zn && L.isLadder(rung)) {
@@ -2661,17 +3499,47 @@ export class Room implements CombatHost, TrapHost {
         if (on >= this.diff.ladder) { z.st = ZSTATE.IDLE; this.face(c); return; }
         ladders.set(rung, on + 1);
       }
+      z.sk = this.tickN;
       if (!to) { to = L.centre(zn); to.x += z.offX; to.z += z.offZ; }
       dx = to.x - z.x; dz = to.z - z.z;
     }
-    const len = Math.hypot(dx, dz);
-    if (len > 0.01) {
-      const sp = z.speed * (this.holdout >= 0 || d > 16 ? 1.12 : 1) * (z.type === ZT.BRUTE && d > BRUTE_CATCHUP.far ? BRUTE_CATCHUP.mult : 1)
-        * L.speedAt(z.x, z.y, z.z, LADDER_SPEED * ZOMBIE_LADDER) * dt;
-      L.moveSlide(z, (dx / len) * sp, (dz / len) * sp, T.radius, c.go);
-      z.ry = Math.atan2(-dx, -dz);
-    }
+    const sp = z.speed * (this.holdout >= 0 || d > 16 ? 1.12 : 1) * (z.type === ZT.BRUTE && d > BRUTE_CATCHUP.far ? BRUTE_CATCHUP.mult : 1)
+      * L.speedAt(z.x, z.y, z.z, LADDER_SPEED * ZOMBIE_LADDER);
+    this.steer(z, zn, dx, dz, sp, T.radius, c.go, dt);
     z.st = ZSTATE.RUN;
+  }
+
+  /**
+   * Stuck rescue (WALK) for a zombie walking the field: no lower field value for WALK.stuckT s while
+   * it moved less than WALK.stuckMove m. Stage 1 re-rolls its offset and tie choice, stage 2 takes the
+   * second-best neighbour, stage 3 nudges it toward its node centre (then the cycle starts over).
+   * Waiting by design (attacks, ladder queues, holding, stagger, dormant) never runs this, and the
+   * clock restarts when its field walk is interrupted or it walks another field. True if the nudge took the tick.
+   */
+  private stuckCheck(z: Zombie, zn: number, field: Int16Array, dt: number): boolean {
+    const f = field[zn];
+    // A fresh walk, another field (the plain one vs a spot field: their values don't compare), the
+    // target's node, or progress: start the clock over.
+    if (z.sk !== this.tickN - 1 || z.skF !== field || f === 0 || f < z.bestF) {
+      z.bestF = f; z.stuckT = 0; z.spx = z.x; z.spz = z.z; z.stage = 0; z.alt = false; z.skF = field;
+      return false;
+    }
+    if ((z.stuckT += dt) < WALK.stuckT) return false;
+    const moved = Math.hypot(z.x - z.spx, z.z - z.spz);
+    z.stuckT = 0; z.spx = z.x; z.spz = z.z;
+    if (moved >= WALK.stuckMove) return false;
+    z.gn = -1;
+    if (++z.stage === 1) {
+      const off = this.offMax(z.type);
+      z.offX = rand(-1, 1) * off; z.offZ = rand(-1, 1) * off; z.tie++;
+      return false;
+    }
+    if (z.stage === 2) { z.alt = true; return false; }
+    z.stage = 0; z.alt = false;
+    const c = this.L.centre(zn);
+    this.L.moveSlide(z, (c.x - z.x) * 0.5, (c.z - z.z) * 0.5, ZTYPES[z.type].radius, this.doors);
+    z.sk = this.tickN; z.st = ZSTATE.RUN;
+    return true;
   }
 
   /**
@@ -2680,38 +3548,84 @@ export class Room implements CombatHost, TrapHost {
    * ledges count, unlike a sight test.
    */
   private clearRun(z: Zombie, t: Player, r: number, go: number): boolean {
-    const L = this.L, dx = t.x - z.x, dz = t.z - z.z, len = Math.hypot(dx, dz);
-    if (len < 0.01) return true;
-    const steps = Math.ceil(len / 0.9), sx = dx / steps, sz = dz / steps, w = this.runProbe;
+    return this.bodyLine(z, t.x, t.z, r, go, false) && Math.abs(this.runProbe.y - t.gy) < REACH_DY;
+  }
+  /**
+   * Dry run of z's own slide (radius r) straight to (tx, tz) in steps of about a metre: false if it
+   * stops short or slides sideways along something (a wall, a prop, a closed door), or with `flat` if
+   * its floor height changes on the way (stairs, a ladder). Ends with `runProbe` where it got to.
+   */
+  private bodyLine(z: Pos3, tx: number, tz: number, r: number, go: number, flat: boolean): boolean {
+    const L = this.L, dx = tx - z.x, dz = tz - z.z, len = Math.hypot(dx, dz), w = this.runProbe;
     w.x = z.x; w.y = z.y; w.z = z.z;
+    if (len < 0.01) return true;
+    const steps = Math.ceil(len / 0.9), sx = dx / steps, sz = dz / steps, y0 = z.y;
     for (let i = 0; i < steps; i++) {
       const px = w.x, pz = w.z;
       L.moveSlide(w, sx, sz, r, go);
-      // Stopped short (a wall, a prop, a closed door) or slid sideways along something.
       if (Math.abs(w.x - (px + sx)) > 0.05 || Math.abs(w.z - (pz + sz)) > 0.05) return false;
+      if (flat && Math.abs(w.y - y0) > 0.05) return false;
     }
-    return Math.abs(w.y - t.gy) < REACH_DY;
+    return true;
   }
   private runProbe: Pos3 = { x: 0, y: 0, z: 0 };
 
-  /** Soft separation so the horde doesn't collapse into one blob. */
+  /**
+   * Spatial hash of the live zombies in `zs` by tile cell (TILE m, every storey together), for
+   * neighbour lookups (steer, separate) without checking all pairs. Cells share a power-of-two
+   * bucket table (hBucket); a lookup keeps only the zombies whose own cell it asked for. Bodies never
+   * span more than a cell apart (largest radii sum 1.6 m < TILE), so the 3 x 3 cells round one hold
+   * all it touches.
+   */
+  private buildHash(zs: Zombie[]): void {
+    const L = this.L, W = L.W, H = L.H, n = zs.length;
+    let B = 1024;
+    while (B < n * 2) B *= 2;
+    if (this.hStart.length !== B + 1) this.hStart = new Int32Array(B + 1);
+    if (this.hIdx.length < n) { this.hIdx = new Int32Array(n * 2); this.hCell = new Int32Array(n * 2); this.hB = new Int32Array(n * 2); }
+    const st = this.hStart, idx = this.hIdx, cell = this.hCell, hb = this.hB;
+    st.fill(0);
+    for (let i = 0; i < n; i++) {
+      const z = zs[i];
+      if (z.hp <= 0) { cell[i] = -1; continue; }
+      const cx = Math.min(W - 1, Math.max(0, Math.floor(z.x / TILE))), cz = Math.min(H - 1, Math.max(0, Math.floor(z.z / TILE)));
+      const c = cz * W + cx, b = this.hBucket(c, B);
+      cell[i] = c; hb[i] = b; st[b]++;
+    }
+    for (let b = 1; b < B; b++) st[b] += st[b - 1];
+    st[B] = st[B - 1];
+    // st[b] is the end of bucket b; filling back to front leaves it at the start (and st[B] the total).
+    for (let i = n - 1; i >= 0; i--) if (cell[i] >= 0) idx[--st[hb[i]]] = i;
+    this.hMask = B - 1; this.hZs = zs; this.hTick = this.tickN;
+  }
+  /** Bucket of cell c in a table of B (a power of two). */
+  private hBucket(c: number, B: number): number { return Math.imul(c, 0x9e3779b1) >>> 0 & (B - 1); }
+
+  /** Soft separation so the horde doesn't collapse into one blob (pairs from the spatial hash, buildHash). */
   private separate(zs: Zombie[], go: number): void {
-    const L = this.L;
+    const L = this.L, W = L.W, H = L.H, st = this.hStart, idx = this.hIdx, cell = this.hCell;
     for (let i = 0; i < zs.length; i++) {
       const a = zs[i];
-      if (a.dormant || a.hp <= 0) continue;
-      const ra = ZTYPES[a.type].radius;
-      for (let j = i + 1; j < zs.length; j++) {
-        const b = zs[j];
-        if (b.hp <= 0) continue;
-        const rb = ZTYPES[b.type].radius, min = ra + rb;
-        const dx = b.x - a.x, dz = b.z - a.z;
-        if (Math.abs(dx) > min || Math.abs(dz) > min || Math.abs(b.y - a.y) > REACH_DY) continue;
-        const d = Math.hypot(dx, dz);
-        if (d >= min) continue;
-        const push = (min - d) * 0.5, nx = d > 0.001 ? dx / d : 1, nz = d > 0.001 ? dz / d : 0;
-        if (!this.anchored(a)) L.moveSlide(a, -nx * push, -nz * push, ra, go);
-        if (!this.anchored(b) && !b.dormant) L.moveSlide(b, nx * push, nz * push, rb, go);
+      if (a.dormant || a.hp <= 0 || cell[i] < 0) continue;
+      const ra = ZTYPES[a.type].radius, ac = cell[i], ax = ac % W, az = (ac / W) | 0;
+      for (let cz = Math.max(0, az - 1); cz <= Math.min(H - 1, az + 1); cz++) {
+        for (let cx = Math.max(0, ax - 1); cx <= Math.min(W - 1, ax + 1); cx++) {
+          const c = cz * W + cx, hb = this.hBucket(c, this.hMask + 1);
+          for (let k = st[hb], e = st[hb + 1]; k < e; k++) {
+            const j = idx[k];
+            if (j <= i || cell[j] !== c) continue;
+            const b = zs[j];
+            if (b.hp <= 0) continue;
+            const rb = ZTYPES[b.type].radius, min = ra + rb;
+            const dx = b.x - a.x, dz = b.z - a.z;
+            if (Math.abs(dx) > min || Math.abs(dz) > min || Math.abs(b.y - a.y) > REACH_DY) continue;
+            const d = Math.hypot(dx, dz);
+            if (d >= min) continue;
+            const push = (min - d) * 0.5, nx = d > 0.001 ? dx / d : 1, nz = d > 0.001 ? dz / d : 0;
+            if (!this.anchored(a)) L.moveSlide(a, -nx * push, -nz * push, ra, go);
+            if (!this.anchored(b) && !b.dormant) L.moveSlide(b, nx * push, nz * push, rb, go);
+          }
+        }
       }
     }
     // A gunner can't step back out of the crowd: zombies are kept out of a manned seat instead.
@@ -2854,8 +3768,12 @@ export class Room implements CombatHost, TrapHost {
       this.updatePlayers(dt);
       this.updateHazards(dt);
       this.traps.update(dt, this.fires);
+      if (this.doors !== this.doorsSeen) this.doorsChanged();
       this.t.flow -= dt;
-      if (this.t.flow <= 0) { this.t.flow = 0.25; this.recomputeFlow(); this.recomputeFocus(); this.recomputeMarks(); this.recomputeWeeper(); this.updateLoner(0.25); }
+      if (this.t.flow <= 0) { this.t.flow = 0.25; this.recomputeFlow(); this.recomputeFocus(); this.recomputeMarks(); this.recomputeWeeper(); this.updateLoner(0.25); this.crowdIn = 4; this.heavyTick = this.tickN; }
+      // The crowd fields a few ticks later, so their cost doesn't land on the same tick as the BFS fields.
+      if (this.crowdIn > 0 && --this.crowdIn === 0) { this.recomputeCrowd(); this.heavyTick = this.tickN; }
+      this.stepVisibility();
       this.director(dt);
       this.updateZombies(dt);
       if (this.state === 'play') this.updateQuest(dt);

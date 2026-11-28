@@ -231,6 +231,59 @@ export const DIFFICULTY: Record<DifficultyId, {
  */
 export const FOCUS = { near: 18, reconsider: 12, margin: 6, block: 2.4, beeline: 32, recheck: 0.3 };
 /**
+ * Walk path along the flow field (docs/zombie-walk-path.html). Look-ahead: a zombie follows the
+ * downhill chain up to `ahead` nodes and heads for the furthest one (centre + its offset) its body
+ * can walk straight to, re-checked every `recheck` ticks (staggered by id) and when within `reach` m
+ * of it; the chain stops at stairs, ladders and storey changes, which are taken one node at a time.
+ * At a turn or a narrow gap the offset shrinks to `cornerOff` of itself. Steering: the walk velocity
+ * turns toward the wanted one at most speed / `accelTime` m/s² (standing to full speed in that
+ * long); a walk that starts fresh (after an attack, a stagger, a wait) starts at `startFrac` of it.
+ * Stuck: walking on the field without reaching a lower value for `stuckT` s while moving less than
+ * `stuckMove` m re-rolls its offset and tie choice, then takes the second-best neighbour, then
+ * nudges it toward its node centre.
+ */
+export const WALK = { ahead: 6, recheck: 8, reach: 0.5, accelTime: 0.22, startFrac: 0.5, cornerOff: 0.25, stuckT: 1.5, stuckMove: 1 };
+/**
+ * Neighbour avoidance inside the walk steering (Room.steer), looked up in a per-tick spatial hash of
+ * 1-tile cells. Another body within `range` x the two radii pushes the wanted velocity away from it
+ * (up to `gain` x speed, strongest at half the touching distance). One straight ahead (within
+ * acos(`ahead`) of the walk direction, closer than `close` x the two radii) caps its speed at that
+ * one's own forward speed plus `slowAdd` x its speed, never below `slowMin` x its speed: a crowd
+ * files through a door instead of piling into it. Anchored zombies (Room.anchored) don't avoid.
+ */
+export const AVOID = { range: 1.4, gain: 0.5, ahead: 0.75, close: 1.35, slowMin: 0.75, slowAdd: 0.25 };
+/**
+ * Crowd-aware walk fields for commons (movement only: the director, spawner and culler read the
+ * plain BFS fields). A weighted search over the same walk graph (Level.neighbors8) in half tiles:
+ * straight steps 2, diagonals 3, plus `per` x the zombies standing on the node stepped onto (at
+ * most `cap`), the head count smoothed over `smooth` s so routes don't flip every refresh. A zombie
+ * counts by how slowly it walks (0 at `free` x its speed or faster): a jam, not a stream. The
+ * search stops `margin` half tiles past the furthest walking common. Rebuilt
+ * with the flow field (4 Hz). When the main lane jams, later commons spill into side routes.
+ */
+export const CROWD = { per: 3, cap: 24, smooth: 1, free: 0.8, margin: 24 };
+/**
+ * Approach through cover (holding specials and the Puffer). At most every `every` s, nodes within
+ * DIRECTOR.specials.spotR of a standing survivor that one can see are marked (closer than spotClose:
+ * close). A holder routes to unseen nodes holdNear..holdFar path tiles out, crossing a seen node
+ * costing `seen` extra half tiles (`close` for a close one); it waits `patience` s before stepping
+ * from cover into sight (never into a view cone). The Puffer walks a field toward the
+ * survivors where a seen node costs `puffer` extra, and only runs straight at them inside `pufferRun` m.
+ * A survivor within `same` m (x and z) of one already traced is skipped: about the same view.
+ * The sight map is traced a slice at a time (Room.stepVisibility) while a holder or Puffer wants it:
+ * storeys within one of each survivor's, at least `rays` sight rays a tick, more if the last pass needed
+ * them to finish in `every` s, never on a tick that rebuilt the flow or crowd fields. Holders' and
+ * the Puffer's fields search only as far as the holders and Puffers stand (plus CROWD.margin).
+ */
+export const COVER = { every: 0.5, seen: 30, close: 60, puffer: 8, pufferRun: 9, same: 1.5, patience: 3, rays: 250 };
+/**
+ * Room.wsearch's bucket queue: a ring of `WS_RING` buckets holds every pending distance, which is
+ * only sound while one step costs less than the ring (a diagonal 3 plus the extra cost of the node
+ * stepped onto). Every extra cost (CROWD.cap, COVER.seen/close/puffer) is clamped to WS_EXTRA_MAX.
+ */
+export const WS_RING = 64;
+export const WS_EXTRA_MAX = WS_RING - 4;
+/**
  * A Big Hold On (a step with `big: true`, shared/level.ts), the finale of each chapter. Hordes are
  * budgets, not multipliers: a stage's commons are `base[n - 1]` (n survivors) x its `horde` fraction
  * (wave 1 by default; wave 2 and the final 1.5), `open` of them as the stage's opening horde and the
@@ -307,6 +360,35 @@ export const TP_GRACE = 0.3;
 export const SLOTTED = (type: number) => !isCommon(type) && type !== ZT.BRUTE && type !== ZT.WEEPER;
 /** Zombies that hold a survivor without a wall (freed by shoving the victim, too). */
 export const GRABBER = (type: number) => type === ZT.SNATCHER || type === ZT.PIGGYBACK;
+/**
+ * Default target (Room.pickTarget): whoever the flow field leads to (nearest by walking), unless the
+ * straight-line nearest standing survivor is within `near` m on the zombie's floor.
+ */
+export const PICK = { near: 3 };
+/**
+ * Specials' scored position search (Room.posSearch, docs/zombie-walk-path.html C/D). Every `every` s
+ * (staggered by id) a kiter (Drooler, Snatcher, Alarm Clock) scores the nodes within `tiles` path tiles
+ * on its storey: distance to where its target will be in `lead` s, inside the type's band (minus
+ * `inW` per m too close, `outW` per m too far), `cover` per solid neighbour, `travel` per path tile, and `inW` per m the straight way there
+ * passes inside half the band's near edge of the target;
+ * then the best `cand` of those (at least two tiles apart) get sight tests (at most `tests` per
+ * search): `see` for a line to the predicted spot (negative while it hides), minus `cone` for each
+ * survivor whose view cone (DIRECTOR.specials.spotCone/spotR) it would stand in. It moves only when
+ * another node beats its current one by `margin`. Kiters search while within the band's far edge +
+ * `engage` m, else (or when no node in reach has a shot) they walk in on the flow field.
+ * Launch spot (Charger, Leaper, Piggyback): within the type's range + `reach` m of its target, attack
+ * ready within `ready` s, but no clear body line: the same search keeps only nodes with sight and a
+ * clear run to the target's spot in `launchLead` s, preferring short walks (`travel`) and the middle of
+ * the range (`mid` per m off it). It gives up after `giveUp` s on one hunt and walks in for `rest` s.
+ * Both keep apart: a node within `spaceR` m of where another special stands or is heading on that
+ * storey scores `spaceW` less per m closer (specials spawned together pick different spots).
+ */
+export const POS = {
+  every: 0.5, tiles: 8, lead: 1, inW: 3, outW: 1.5, cover: 0.2, travel: 0.1, cand: 10, tests: 24,
+  see: 20, cone: 1.5, margin: 3, engage: 8,
+  reach: 6, ready: 1, launchLead: 1, launchTiles: 6, mid: 0.3, giveUp: 5, rest: 3,
+  spaceR: 4, spaceW: 2.5,
+};
 
 /**
  * Booby-trap hordes per difficulty (docs/booby-traps.html): an alarm car brings `car` x a full horde
