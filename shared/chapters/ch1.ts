@@ -967,5 +967,43 @@ export function build() {
       ['Taro', 'Then I\'ll drive. I\'ve never driven one either, but I\'m older.'],
     ],
   });
+  // ------------------------------------------------------------------
+  // 18. Burst rooms (docs/burst-rooms.html): closed side doors along the route
+  // ------------------------------------------------------------------
+  // Each candidate is a 5x5 back room hollowed out of a building that was already solid, behind a 2-tile
+  // side door onto the route. The server picks which are live each run; the rest are duds. Three
+  // look-alike doors on the same walls round each one so a live door never stands out. Authored after the quest
+  // so nothing paints over the pockets and every earlier door and pickup keeps its id.
+  const R = (x0: number, z0: number, x1: number, z1: number) => ({ x0, z0, x1, z1 });
+  // Marshmallow Avenue: the teaching door, wide street, burst from behind, no special.
+  b.burstRoom(R(10, 21, 14, 25), R(15, 23, 15, 24), '+x', { trigger: 'behind', size: 16 });
+  b.fakeDoor(15, 38, 15, 39, '+x'); b.fakeDoor(15, 15, 15, 16, '+x'); b.fakeDoor(12, 27, 13, 27, '+z');
+  // City Hall Square, off the stair-tower foot.
+  b.burstRoom(R(79, 128, 83, 132), R(84, 131, 84, 132), '+x', { trigger: 'behind', size: 16 });
+  b.fakeDoor(84, 124, 84, 125, '+x'); b.fakeDoor(85, 140, 85, 141, '+x'); b.fakeDoor(85, 146, 85, 147, '+x');
+  // Library Row back alley: a long rifle lane to backpedal down.
+  b.burstRoom(R(148, 68, 152, 72), R(147, 70, 147, 71), '-x', { trigger: 'behind', size: 16 });
+  b.fakeDoor(147, 64, 147, 65, '-x'); b.fakeDoor(147, 77, 147, 78, '-x'); b.fakeDoor(147, 85, 147, 86, '-x');
+  // Clocktower Corner kerb, beside the diner door.
+  b.burstRoom(R(80, 28, 84, 32), R(81, 33, 82, 33), '+z', { trigger: 'fuse', size: 12 });
+  b.fakeDoor(70, 40, 71, 40, '-z'); b.fakeDoor(85, 23, 85, 24, '+x'); b.fakeDoor(90, 24, 90, 25, '-x');
+  // Night-market yard turn: lands mid-group, with a leaper.
+  b.burstRoom(R(40, 18, 44, 22), R(41, 23, 42, 23), '+z', { trigger: 'fuse', size: 12, special: 'leaper' });
+  b.fakeDoor(46, 23, 47, 23, '+z'); b.fakeDoor(34, 18, 34, 19, '+x'); b.fakeDoor(33, 24, 33, 25, '+x');
+  // Lantern Canal, south kerb: empties across the street onto the team's backs.
+  b.burstRoom(R(74, 18, 78, 22), R(76, 17, 77, 17), '-z', { trigger: 'behind', size: 16 });
+  b.fakeDoor(66, 17, 67, 17, '-z'); b.fakeDoor(81, 17, 82, 17, '-z'); b.fakeDoor(72, 17, 73, 17, '-z');   // same kerb wall as the room
+  // East canal kerb: a Charger with a ten-tile run across the street.
+  b.burstRoom(R(180, 18, 184, 22), R(181, 17, 182, 17), '-z', { trigger: 'either', size: 16, special: 'charger' });
+  b.fakeDoor(166, 17, 167, 17, '-z'); b.fakeDoor(196, 17, 197, 17, '-z'); b.fakeDoor(172, 17, 173, 17, '-z');
+  // Bayfront Promenade: out of the warehouse wall, pinning the team to the river rail.
+  b.burstRoom(R(206, 49, 210, 53), R(211, 50, 211, 51), '+x', { trigger: 'fuse', size: 12, special: 'piggyback' });
+  b.fakeDoor(211, 60, 211, 61, '+x'); b.fakeDoor(211, 35, 211, 36, '+x'); b.fakeDoor(211, 41, 211, 42, '+x');
+  // Mallow Junction yard, behind the team on the way north to the signal box.
+  b.burstRoom(R(112, 90, 116, 94), R(117, 92, 117, 93), '+x', { trigger: 'behind', size: 16, special: 'charger' });
+  // A brick yard hut tucked against the stalled train's tail car, its door onto the east side of the yard.
+  b.fill(131, 92, 132, 95); b.walls(131, 92, 132, 95, WALL.BUILDING, 3.2);
+  b.fakeDoor(132, 93, 132, 94, '+x'); b.fakeDoor(117, 79, 117, 80, '+x'); b.fakeDoor(117, 85, 117, 86, '+x');
+
   return b.done({ id: META.id, title: META.title, subtitle: META.subtitle, intro: INTRO, theme: THEME });
 }

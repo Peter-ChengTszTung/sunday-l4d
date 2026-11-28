@@ -1029,6 +1029,68 @@ export function build() {
   for (const [x, z] of [[6, 5], [60, 5], [6, 35], [33, 35], [56, 25], [32, 10], [32, 30], [60, 26.5]]) b.lamp(x, z);
   b.arrow(54, 24.5, WEST); b.arrow(44, 18, WEST); b.arrow(52, 26.5, E); b.arrow(59, 26.5, E);
 
+  // ==================================================================
+  // BURST ROOMS (docs/burst-rooms.html): side-door pockets, any of which may be live on a run.
+  // Authored last so no layout above carves over them. Each sits among plain look-alike doors.
+  // ==================================================================
+  // ------------------------------------------------------------------
+  // B1. ER waiting room: three "exam room" doors on the south wall; the middle one is real
+  // ------------------------------------------------------------------
+  b.level(0);
+  b.burstRoom({ x0: 47, z0: 52, x1: 51, z1: 56 }, { x0: 48, z0: 51, x1: 49, z1: 51 }, '-z', { trigger: 'either', size: 16, special: 'charger' });
+  b.paint(47, 51, 51, 56, F.TILES);
+  b.fakeDoor(40, 51, 41, 51, '-z'); b.fakeDoor(55, 51, 56, 51, '-z');
+  // ------------------------------------------------------------------
+  // B2. Main lobby: a store-room door between the gift shop and the pharmacy (keycard detour)
+  // ------------------------------------------------------------------
+  b.burstRoom({ x0: 76, z0: 54, x1: 80, z1: 58 }, { x0: 78, z0: 53, x1: 79, z1: 53 }, '-z', { trigger: 'either', size: 16 });
+  b.paint(76, 53, 80, 58, F.TILES);
+  b.fakeDoor(72, 53, 73, 53, '-z'); b.fakeDoor(83, 53, 84, 53, '-z');
+  // ------------------------------------------------------------------
+  // B3. Floor 2, ward 2F: its old doorway now leads into a shut side room; the ward wraps round it
+  //     as a U with a new doorway further west, so its beds and medkit stay reachable
+  // ------------------------------------------------------------------
+  b.level(1);
+  b.fill(67, 25, 73, 30);
+  b.burstRoom({ x0: 68, z0: 25, x1: 72, z1: 29 }, { x0: 70, z0: 24, x1: 71, z1: 24 }, '-z', { trigger: 'either', size: 16, special: 'piggyback' });
+  b.paint(68, 24, 72, 29, F.TILES);
+  b.carve(65, 24, 66, 24, F.TILES);
+  b.label('WARD 2F', 70, 32.5, 12, MINT);
+  b.fakeDoor(64, 19, 65, 19, '+z'); b.fakeDoor(77, 24, 78, 24, '-z'); b.fakeDoor(60, 24, 61, 24, '-z');
+  // ------------------------------------------------------------------
+  // B4. Plumley's ground: stock doors on the west wall past the staff corridor
+  // ------------------------------------------------------------------
+  b.level(0);
+  b.burstRoom({ x0: 162, z0: 18, x1: 165, z1: 22 }, { x0: 166, z0: 19, x1: 166, z1: 20 }, '+x', { trigger: 'behind', size: 16, special: 'leaper' });
+  b.fakeDoor(166, 8, 166, 9, '+x'); b.fakeDoor(158, 14, 159, 14, '+z');
+  // ------------------------------------------------------------------
+  // B5. Plumley's first floor: a stockroom door by the escalator, next to the "before the cinema" supplies
+  // ------------------------------------------------------------------
+  b.level(1);
+  b.burstRoom({ x0: 204, z0: 43, x1: 208, z1: 47 }, { x0: 203, z0: 46, x1: 203, z1: 47 }, '-x', { trigger: 'fuse', size: 12 });
+  b.fakeDoor(203, 35, 203, 36, '-x'); b.fakeDoor(195, 49, 196, 49, '-z');
+  // ------------------------------------------------------------------
+  // B6. Dark Screen 2: projection-store doors along the west side aisle
+  // ------------------------------------------------------------------
+  b.level(2);
+  b.burstRoom({ x0: 181, z0: 18, x1: 184, z1: 22 }, { x0: 185, z0: 20, x1: 185, z1: 21 }, '+x', { trigger: 'behind', size: 16 });
+  b.fakeDoor(185, 8, 185, 9, '+x'); b.fakeDoor(185, 26, 185, 27, '+x');
+  // ------------------------------------------------------------------
+  // B7. Car park roof: a stair-core hut beside the diagonal across the rifle deck (door on three faces)
+  // ------------------------------------------------------------------
+  b.fill(188, 81, 194, 87);
+  b.burstRoom({ x0: 189, z0: 82, x1: 193, z1: 86 }, { x0: 188, z0: 84, x1: 188, z1: 85 }, '-x', { trigger: 'either', size: 16, special: 'charger' });
+  b.fakeDoor(191, 81, 192, 81, '-z'); b.fakeDoor(190, 87, 191, 87, '+z');
+  b.label('STAIR CORE 3', 191, 79.6, 9, CREAM);
+  // ------------------------------------------------------------------
+  // B8. Car park level 1 (dark): a pay-booth store between the parked cars on the south row
+  // ------------------------------------------------------------------
+  b.level(1);
+  b.fill(187, 99, 192, 104);
+  b.burstRoom({ x0: 188, z0: 100, x1: 191, z1: 103 }, { x0: 189, z0: 99, x1: 190, z1: 99 }, '-z', { trigger: 'fuse', size: 12 });
+  b.fakeDoor(192, 101, 192, 102, '+x'); b.fakeDoor(196, 106, 197, 106, '-z');
+  b.label('PAY BOOTH', 189.5, 105.4, 9, CREAM);
+
   b.level(0);
   // ------------------------------------------------------------------
   // Quest

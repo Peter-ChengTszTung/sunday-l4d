@@ -48,7 +48,7 @@
 // the camp store) → the army field post (checkpoint) → fuel its generator → THE BIG HOLD ON at the
 // boom gate, on the army's mounted guns → aboard Dot's No. 9 bus on the far span.
 // Tile coordinates: x grows east, z grows south. Arrow rot 0 points south (+z).
-import { LevelBuilder, F, WALL, hash2, type PropType, type Theme } from '../level';
+import { LevelBuilder, F, WALL, hash2, type BurstSpecial, type BurstTrigger, type PropType, type RampDir, type Theme } from '../level';
 import { STOREY } from '../constants';
 
 export const META = { id: 'ch4', title: 'Morning Bell', subtitle: 'Pinecone Hollow & Pinecone Hill' };
@@ -455,8 +455,10 @@ export function build() {
   b.carve(38, 70, 39, 70, F.TILES); b.carve(50, 70, 51, 70, F.TILES);
   b.carve(33, 71, 56, 73, F.TILES);                                           // hallway (west and east doors)
   b.carve(44, 74, 46, 74, F.TILES); b.carve(34, 75, 55, 80, F.WOOD); b.carve(44, 81, 46, 81, F.WOOD);
-  for (const [x0, z0] of [[35, 65], [47, 65]]) for (let i = 0; i < 3; i++) b.prop('desk', x0 + i * 3, z0 + 2, 2, 1);
-  b.prop('counter', 34, 64, 1, 2, { color: 0xc9a8ff }); b.prop('shelf', 55, 64, 1, 3, { color: 0x8fe3c0 });
+  // CLASS 3A gives its east end to a store cupboard (a burst room, section 15): two desk rows, the shelf on the new wall.
+  for (const [x0, z0, n] of [[35, 65, 3], [47, 65, 2]]) for (let i = 0; i < n; i++) b.prop('desk', x0 + i * 3, z0 + 2, 2, 1);
+  b.prop('desk', 48, 64, 2, 1);                                                // teacher's desk
+  b.prop('counter', 34, 64, 1, 2, { color: 0xc9a8ff }); b.prop('shelf', 51, 64, 1, 3, { color: 0x8fe3c0 });
   b.prop('bench', 36, 79, 6, 1); b.prop('bench', 48, 79, 6, 1); b.prop('pillar', 40, 76, 1, 1, { color: 0xffd43b });
   b.pick('ammo', 42, 64); b.pick('medkit', 54, 68); b.pick('ammo', 35, 77); b.pick('smg', 53, 76); b.pick('autoshotgun', 52, 76); b.pick('rifle', 54, 76);
   b.label('CLASS 2B', 38.5, 66.6, 10, CREAM); b.label('CLASS 3A', 50.5, 66.6, 10, CREAM);
@@ -870,7 +872,7 @@ export function build() {
   b.fill(120, 230, 125, 230); b.fill(120, 231, 120, 235); b.carve(120, 232, 120, 233, F.WOOD);   // the office
   b.prop('counter', 111, 222, 1, 6, { color: 0x8f93a8 });                        // the saw line conveyor
   b.prop('tank', 113, 224, 5, 1, { color: LOGS }); b.prop('desk', 115, 227, 2, 1); b.prop('pillar', 113, 230); b.prop('pillar', 117, 230);
-  b.prop('shelf', 124, 221, 1, 3); b.prop('crate', 109, 234); b.prop('pallet', 116, 234, 2, 1);
+  b.prop('shelf', 124, 221, 1, 3); b.prop('pallet', 116, 234, 2, 1);        // (the back store's crate is placed with its burst room)
   b.prop('desk', 123, 235, 2, 1); b.prop('shelf', 121, 231);
   b.note(122, 231, 'Sawmill office whiteboard', 'MON: Dreamwell order, 400 bed frames. TUE: Dreamwell order, 400 more. WED: who is buying all these beds??');
   b.item('fuel', 'fuel', 124, 233, 'fuel can');
@@ -885,7 +887,7 @@ export function build() {
   b.pick('ammo', 121, 213); b.pick('medkit', 131, 210); b.pick('launcher', 127, 213);
   b.label('LOG LOADER', 125, 217.4, 9, CREAM, N);
   // South yard: lumber stacks.
-  b.prop('pallet', 103, 235, 3, 2); b.prop('crate', 110, 243, 2, 2); b.prop('pallet', 116, 239, 3, 2); b.prop('crate', 124, 244, 2, 2); b.prop('tank', 129, 241, 1, 5, { color: LOGS });
+  b.prop('pallet', 103, 235, 3, 2); b.prop('crate', 109, 243, 2, 2); b.prop('pallet', 116, 239, 3, 2); b.prop('crate', 124, 244, 2, 2); b.prop('tank', 129, 241, 1, 5, { color: LOGS });
   b.pick('ammo', 107, 246);
   for (const [x, z] of [[103, 226.6], [130.6, 227], [112, 218.6], [130.6, 238], [104, 246.6], [101.4, 238]]) b.lamp(x, z);
   b.arrow(104, 240, N); b.arrow(105, 229, E); b.arrow(121, 232.5, E); b.arrow(130.5, 230, S); b.arrow(132, 238, E);
@@ -1086,6 +1088,73 @@ export function build() {
   b.density(86, 147, 132, 179, 0.25);
   b.density(98, 180, 158, 272, 1.4);
   b.density(132, 148, 158, 192, 0.5);
+
+  // ------------------------------------------------------------------
+  // 15. Burst rooms (docs/burst-rooms.html): closed side rooms, a few live per run, picked by the
+  //     server. Each candidate sits among plain look-alike doors (fakeDoor) so none stands out.
+  //     Authored last so nothing above carves over them; all on the ground storey.
+  // ------------------------------------------------------------------
+  /** A burst room, then its floor repainted to suit the building it is cut from. */
+  const burst = (x0: number, z0: number, x1: number, z1: number, dx0: number, dz0: number, dx1: number, dz1: number,
+    face: RampDir, o: { trigger: BurstTrigger; special?: BurstSpecial }, floor: number) => {
+    const id = b.burstRoom({ x0, z0, x1, z1 }, { x0: dx0, z0: dz0, x1: dx1, z1: dz1 }, face, o);
+    b.paint(x0, z0, x1, z1, floor); b.paint(dx0, dz0, dx1, dz1, floor);
+    return id;
+  };
+  /** A small timber building set into the treeline (already solid): log walls, low roofline. */
+  const timber = (x0: number, z0: number, x1: number, z1: number) => b.walls(x0, z0, x1, z1, WALL.BUILDING, 3.6);
+  // Maple Loop: lot 74's front room (the solid west half of the house beside its garage) empties onto
+  // the lawn behind the team. Look-alikes: lot 88's front door, the side doors of lots 74 and 60.
+  burst(76, 17, 79, 21, 77, 22, 78, 22, '+z', { trigger: 'behind' }, F.INTERIOR);
+  b.fakeDoor(90, 22, 91, 22, '+z'); b.fakeDoor(84, 19, 84, 20, '+x'); b.fakeDoor(70, 18, 70, 19, '+x');
+  // Birch Court: the first west-side house's front door, on its own front path.
+  burst(113, 44, 116, 48, 117, 45, 117, 46, '+x', { trigger: 'either' }, F.INTERIOR);
+  b.fakeDoor(117, 59, 117, 60, '+x'); b.fakeDoor(113, 52, 114, 52, '+z');
+  // Pinecone Elementary: a store cupboard walled off the east end of CLASS 3A, door on the hallway.
+  // Look-alikes: CLASS 2B's second door, the gym's second door, the east wall's yard door.
+  b.fill(52, 64, 52, 69); b.fill(53, 64, 55, 64);
+  burst(53, 65, 55, 69, 54, 70, 55, 70, '+z', { trigger: 'fuse' }, F.TILES);
+  b.fakeDoor(41, 70, 42, 70, '+z'); b.fakeDoor(50, 74, 51, 74, '-z'); b.fakeDoor(56, 65, 56, 66, '+x');
+  // The culvert: a poured-concrete maintenance bay off the horizontal leg; more bay doors up the legs.
+  b.walls(39, 121, 45, 125, WALL.BUILDING, 4.5);
+  burst(40, 122, 44, 124, 41, 121, 42, 121, '-z', { trigger: 'fuse' }, F.CONCRETE);
+  b.walls(36, 114, 36, 117, WALL.BUILDING, 4.5); b.fakeDoor(36, 115, 36, 116, '-x');
+  b.walls(51, 121, 51, 124, WALL.BUILDING, 4.5); b.fakeDoor(51, 122, 51, 123, '-x');
+  // Pine trail: a trapper's shed on the south side of F3 past the slipper pile (a Piggyback inside).
+  // Look-alikes: a second shed across F3, a woodshed west along it, the hunters' blind's store.
+  timber(26, 144, 32, 149);
+  burst(27, 145, 31, 148, 28, 144, 29, 144, '-z', { trigger: 'behind', special: 'piggyback' }, F.WOOD);
+  timber(39, 137, 42, 139); b.fakeDoor(40, 139, 41, 139, '+z');
+  timber(10, 144, 13, 146); b.fakeDoor(12, 144, 13, 144, '-z');
+  timber(28, 135, 30, 138); b.fakeDoor(28, 136, 28, 137, '-x');
+  // Logging camp: the tool store beside the south exit to the dam (a Charger: 8 clear tiles north).
+  // Look-alikes: a woodshed on the other side of the exit, doors on its north and east walls.
+  timber(45, 223, 51, 229);
+  burst(46, 224, 50, 228, 47, 223, 48, 223, '-z', { trigger: 'behind', special: 'charger' }, F.WOOD);
+  timber(35, 223, 39, 228); b.fakeDoor(36, 223, 37, 223, '-z'); b.fakeDoor(39, 226, 39, 227, '+x');
+  // Old flume path: the flume pump house on the path's east side, after the dam deck.
+  timber(84, 191, 89, 197);
+  burst(85, 192, 88, 196, 84, 193, 84, 194, '-x', { trigger: 'either' }, F.WOOD);
+  timber(84, 200, 86, 203); b.fakeDoor(84, 201, 84, 202, '-x');
+  timber(75, 183, 78, 185); b.fakeDoor(76, 185, 77, 185, '+z');
+  // Mill Road, west verge: a tool shed under the hill (a Leaper inside), more sheds along the verge.
+  timber(85, 223, 90, 229);
+  burst(86, 224, 89, 228, 90, 225, 90, 226, '+x', { trigger: 'behind', special: 'leaper' }, F.WOOD);
+  timber(88, 209, 90, 212); b.fakeDoor(90, 210, 90, 211, '+x');
+  timber(88, 235, 90, 238); b.fakeDoor(90, 236, 90, 237, '+x');
+  // Sawmill: a back store walled off the shed's south-west corner, door onto the south-yard lane (a
+  // Charger: the crate in the yard sits one tile west, so the lane south is clear two wide).
+  b.fill(113, 231, 113, 235); b.fill(109, 231, 112, 231);
+  burst(109, 232, 112, 235, 111, 236, 112, 236, '+z', { trigger: 'fuse', special: 'charger' }, F.WOOD);
+  b.prop('crate', 109, 234);
+  b.fakeDoor(116, 236, 117, 236, '+z'); b.fakeDoor(122, 236, 123, 236, '+z');
+  // Campground: the camp office in the treeline west of the south loop (a Piggyback inside), passed on
+  // the way to the camp store and back. Look-alikes: two more cabins in the treeline, the store's side door.
+  timber(128, 253, 134, 259);
+  burst(129, 254, 133, 258, 134, 255, 134, 256, '+x', { trigger: 'either', special: 'piggyback' }, F.WOOD);
+  timber(132, 262, 134, 265); b.fakeDoor(134, 263, 134, 264, '+x');
+  timber(132, 249, 134, 251); b.fakeDoor(134, 249, 134, 250, '+x');
+  b.fakeDoor(138, 268, 138, 269, '-x');
 
   // ------------------------------------------------------------------
   // Quest

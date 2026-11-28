@@ -297,6 +297,7 @@ export function build() {
   put('v', 10, 18, 10, 20); put('v', 42, 18, 42, 20); put('h', 29, 22, 31, 22); put('v', 18, 27, 18, 29);
   put('h', 5, 13, 7, 13); put('v', 26, 18, 26, 20); put('h', 37, 4, 39, 4);
   put('h', 21, 24, 23, 24); put('v', 50, 9, 50, 11); put('v', 50, 27, 50, 29);
+  put('X', 24, 21, 28, 26);   // the 40 ft box at x 30-34, z 99-104 is built with walls (a burst room, section 18)
   const split = (n: number) => { const out: number[] = []; let left = n; for (let k = Math.ceil(n / 6); k > 0; k--) { const s = Math.ceil(left / k); out.push(s); left -= s; } return out; };
   for (let z = 0; z < MH; z++) for (let x = 0; x < MW;) {
     const c = grid[z][x];
@@ -567,11 +568,11 @@ export function build() {
   b.label('LOADING YARD', 167.5, 92, 18, SODIUM, 0); b.label('PIER GATE', 168, 114.4, 12, GOLD, 0);
   b.prop('truck', 160, 90, 2, 6, { color: 0xe8e0f4 }); b.label('HX-9', 161, 97.4, 11, LAV, 0);   // a tanker trailer that never left
   b.prop('truck', 174, 96, 2, 4, { color: YELLOW });                       // forklift
-  for (const [x, z] of [[164, 100], [169, 104], [162, 108], [173, 108]]) b.prop('pallet', x, z, 2, 2);
+  for (const [x, z] of [[164, 92], [169, 104], [162, 108], [173, 108]]) b.prop('pallet', x, z, 2, 2);
   for (const [x, z] of [[166, 96], [167, 96], [176, 104], [159, 102]]) b.prop('barrel', x, z, 1, 1, { color: LAVTANK });   // HX-9 drums
   b.prop('crate', 171, 100); b.prop('crate', 160, 113);
   b.pick('ammo', 176, 112); b.pick('medkit', 159, 112);
-  for (const [x, z] of [[166, 88], [175, 94], [160, 104], [170, 112]]) b.lamp(x, z);
+  for (const [x, z] of [[166, 88], [175, 94], [159, 106.6], [170, 112]]) b.lamp(x, z);
   b.arrow(170.5, 87.5, S); b.arrow(168, 106, S); b.arrow(168, 115.5, S);
   for (const z of [90, 100, 110]) fog(168, z, 0);
   zz(170, 98, S);
@@ -1011,6 +1012,52 @@ export function build() {
   const missionExit = b.door(10, 181, 13, 181, 'shutter', 'SIDING DOOR');
   b.label('TO BERTHA', 11.5, 179, 10, GOLD, 0); b.lamp(13.6, 179.4);
   b.density(87, 182, 147, 211, 1.5); b.density(85, 214, 177, 248, 1.3);
+
+  // ------------------------------------------------------------------
+  // 18. Burst rooms (docs/burst-rooms.html): closed side rooms along the route, any of which may
+  // be packed. The server picks the live ones per run; plain look-alike doors keep them honest.
+  // Appended after everything else so the doors above keep their ids.
+  // ------------------------------------------------------------------
+  // Lineside relay hut at the freight-train gap (fuse: goes off as the team bunches up to squeeze through).
+  b.fill(38, 49, 42, 54); b.fill(43, 50, 43, 54); b.walls(38, 49, 43, 54, WALL.BUILDING, STOREY);
+  b.burstRoom({ x0: 39, z0: 50, x1: 42, z1: 53 }, { x0: 40, z0: 49, x1: 41, z1: 49 }, '-z', { trigger: 'fuse', size: 12 });
+  b.label('RELAY HUT', 37.2, 50.6, 9, CREAM, WEST);
+  // Look-alikes: the signal box, the last boxcar's sliding door, and the hut's own west wall.
+  b.fakeDoor(24, 52, 24, 53, '+x').fakeDoor(44, 37, 44, 38, '-x').fakeDoor(38, 52, 38, 53, '-x');
+  // Store room in the yard wall on the terminal road (behind: bursts at the team's backs heading for the maze).
+  b.burstRoom({ x0: 55, z0: 68, x1: 59, z1: 72 }, { x0: 56, z0: 73, x1: 57, z1: 73 }, '+z', { trigger: 'behind', size: 16 });
+  b.fakeDoor(46, 73, 47, 73, '+z').fakeDoor(66, 73, 67, 73, '+z');
+  // A 40 ft box in the maze with its doors shut (piggyback inside), between the reefer and stack B.
+  b.fill(30, 99, 34, 104); b.walls(30, 99, 34, 104, WALL.BUILDING, STOREY);
+  b.burstRoom({ x0: 31, z0: 100, x1: 33, z1: 103 }, { x0: 31, z0: 104, x1: 32, z1: 104 }, '+z', { trigger: 'fuse', size: 12, special: 'piggyback' });
+  b.fakeDoor(30, 100, 30, 101, '-x').fakeDoor(34, 102, 34, 103, '+x');   // side doors on the same box (the stacks round it are props)
+  // Crane-yard plant room (behind, a Charger with the long rifle lane to run down).
+  b.burstRoom({ x0: 92, z0: 102, x1: 96, z1: 106 }, { x0: 93, z0: 101, x1: 94, z1: 101 }, '-z', { trigger: 'behind', size: 16, special: 'charger' });
+  b.fakeDoor(86, 101, 87, 101, '-z').fakeDoor(100, 101, 101, 101, '-z');
+  // Works store in the Hush Works wall, across Dock Road from the terminal gate (fuse).
+  b.burstRoom({ x0: 113, z0: 83, x1: 117, z1: 87 }, { x0: 112, z0: 83, x1: 112, z1: 84 }, '-x', { trigger: 'fuse', size: 12 });
+  b.fakeDoor(112, 76, 112, 77, '-x').fakeDoor(112, 95, 112, 96, '-x');
+  // Dock foreman's hut in the loading yard (either, a Leaper inside).
+  b.fill(160, 99, 165, 105); b.walls(160, 99, 165, 105, WALL.BUILDING, STOREY);
+  b.burstRoom({ x0: 161, z0: 100, x1: 164, z1: 104 }, { x0: 165, z0: 101, x1: 165, z1: 102 }, '+x', { trigger: 'either', size: 16, special: 'leaper' });
+  b.label('FOREMAN', 162.5, 98.4, 10, CREAM, 0);
+  b.fakeDoor(157, 92, 157, 93, '+x').fakeDoor(178, 104, 178, 105, '-x');
+  // Bosun's store on Pier 4, just past the pier gate (fuse).
+  b.burstRoom({ x0: 148, z0: 111, x1: 152, z1: 115 }, { x0: 149, z0: 116, x1: 150, z1: 116 }, '+z', { trigger: 'fuse', size: 12 });
+  b.fakeDoor(141, 116, 142, 116, '+z').fakeDoor(155, 116, 156, 116, '+z');
+  // Crane drivers' lockers beside the net shed (behind: once the team is heading for the tower).
+  b.burstRoom({ x0: 113, z0: 111, x1: 116, z1: 115 }, { x0: 114, z0: 116, x1: 115, z1: 116 }, '+z', { trigger: 'behind', size: 16 });
+  b.fakeDoor(102, 116, 103, 116, '+z').fakeDoor(108, 116, 109, 116, '+z');
+  // Guard quartermaster's hut in the middle of the railhead (either, a Charger inside).
+  b.fill(120, 238, 126, 244); b.walls(120, 238, 126, 244, WALL.BUILDING, STOREY);
+  b.burstRoom({ x0: 121, z0: 239, x1: 125, z1: 243 }, { x0: 122, z0: 238, x1: 123, z1: 238 }, '-z', { trigger: 'either', size: 16, special: 'charger' });
+  b.label('QM STORES', 123, 245.4, 10, CREAM, 0);
+  b.fakeDoor(120, 240, 120, 241, '-x').fakeDoor(126, 241, 126, 242, '+x');   // the hut's side walls (the boxcars are props)
+  // The old depot sand house over the level crossing (behind: joins the siren chase back west).
+  b.fill(61, 232, 67, 238); b.walls(61, 232, 67, 238, WALL.BUILDING, STOREY);
+  b.burstRoom({ x0: 62, z0: 233, x1: 66, z1: 237 }, { x0: 64, z0: 238, x1: 65, z1: 238 }, '+z', { trigger: 'behind', size: 16 });
+  b.label('SAND HOUSE', 64, 231.4, 10, CREAM, 0);
+  b.fakeDoor(61, 234, 61, 235, '-x').fakeDoor(73, 230, 73, 231, '-x');
 
   // ------------------------------------------------------------------
   // Quest
