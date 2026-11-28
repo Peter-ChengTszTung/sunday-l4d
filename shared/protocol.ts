@@ -28,6 +28,9 @@ export type GameEvent =
   | ['loot', pickupIds: number[]]
   | ['use', pid: number, pickupId: number]
   | ['door', doorId: number, open: number]
+  // Burst room `id` (ChapterDef.bursts) just burst: its side door came off (a 'door' open event for that door comes with it).
+  // Sent only at the burst: nothing before it tells a live room from a dud. (x, z, y): the door's middle; `special`: 1 if a special came out.
+  | ['burst', id: number, x: number, z: number, y: number, special: number]
   | ['step', index: number]
   | ['item', pid: number, pickupId: number, have: number, need: number]
   | ['checkpoint']
@@ -144,6 +147,9 @@ export type ClientMsg =
   // Dev-server only: test switches for the whole room. `god`: survivors take no damage. `calm`: every
   // zombie the director makes is removed at once (ones spawned with 'dbgz' stay). Omitted = unchanged.
   | { t: 'dbgf'; god?: 0 | 1; calm?: 0 | 1 }
+  // Dev (debug rooms only): force burst room `id` live as 'fuse' / 'behind', a 'dud', or back to the run's own pick ('auto'); `go`: burst it now;
+  // `all`: the same for every room. The server answers with the live list as a 'msg' event (server/room.ts debugBurst).
+  | { t: 'dbgb'; id?: number; mode?: string; go?: number; all?: string }
   // Man mounted gun `id` (ChapterDef.mounts index; -1 = let go of the one you are on).
   | { t: 'm'; id: number }
   // Launcher grenade impact claim for the oldest grenade this player fired ('f' with a blast weapon).

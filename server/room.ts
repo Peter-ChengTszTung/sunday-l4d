@@ -11,6 +11,7 @@ import type { Player, Zombie, Wave, Glob, Puddle, Fire, Lure, Checkpoint } from 
 import { dataFor, objectiveCells, type ChapterData } from './chapterdata';
 import { onFire, onBlast, onShove, applyBlast, type CombatHost } from './combat';
 import { Traps, type TrapHost } from './traps';
+import { Bursts, type BurstHost, type BurstMode } from './bursts';
 
 const enum Phase { BUILD_UP, SUSTAIN, FADE, RELAX }
 const PHASE_NAMES = ['BUILD_UP', 'SUSTAIN', 'FADE', 'RELAX'];
@@ -22,6 +23,9 @@ const waveAhead = (w: Wave) => (w.side < 0 ? -1 : w.side > 0 ? 0.75 : 0);
 const SLOT_OFFS: [number, number][] = [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [0.85, 0.85], [-0.85, 0.85], [0.85, -0.85], [-0.85, -0.85]];
 
 export type { Player } from './types';
+
+/** The dev 'dbgb' message (see Room.debugBurst). */
+type DbgBurst = Extract<ClientMsg, { t: 'dbgb' }>;
 
 /** `pickTarget`'s result: who a zombie goes for, how far (floor to floor), and the field it paths on. */
 interface Pick { tgt: Player | null; d: number; field: Int16Array }
@@ -37,7 +41,7 @@ interface ZCtx {
   z: Zombie; T: ZombieDef; zn: number; tgt: Player; d: number; hd: number; level: boolean; field: Int16Array; seen: number;
 }
 
-export class Room implements CombatHost, TrapHost {
+export class Room implements CombatHost, TrapHost, BurstHost {
   players = new Map<number, Player>();
   zombies = new Map<number, Zombie>();
   private nextPid = 1;
@@ -95,6 +99,8 @@ export class Room implements CombatHost, TrapHost {
   private lures: Lure[] = [];
   /** Booby traps (server/traps.ts). */
   readonly traps = new Traps(this);
+  /** Burst rooms (server/bursts.ts): which are live is never sent to a client before one bursts. */
+  readonly bursts = new Bursts(this);
   /** Route point where this attempt's Weeper sits (-1 = none/placed). */
   private weeperAt = -1;
   /** Earliest `time` the director may send another Alarm Clock. */
@@ -219,7 +225,7 @@ export class Room implements CombatHost, TrapHost {
   /** Most specials alive at once this early in the campaign (INTRO.slots); Infinity later on. */
   private slotCap(): number { const pos = this.pos; for (const [at, cap] of INTRO.slots) if (pos < at) return cap; return Infinity; }
   /** The type for a new common: a walker, or (rarely, once introduced) an uncommon variant. */
-  private commonType(): number {
+  commonType(): number {
     const pos = this.pos;
     let r = Math.random();
     for (const [type, chance] of Object.entries(DIRECTOR.uncommon)) { if (introduced(+type, pos) && (r -= chance) < 0) return +type; }
@@ -236,7 +242,12 @@ export class Room implements CombatHost, TrapHost {
 
   private loadChapter(ch: number): void {
     this.ch = ((ch % chapterCount()) + chapterCount()) % chapterCount();
-    this.cd = dataFor(this.ch);
+    this.useData(dataFor(this.ch));
+  }
+  /** Dev scripts: play a level built in place (scripts/check-bursts.ts), as chapter `ch` for pacing, from its start. */
+  loadTestLevel(cd: ChapterData): void { this.useData(cd); this.reset(false); }
+  private useData(cd: ChapterData): void {
+    this.cd = cd;
     this.L = this.cd.L;
     this.flow = new Int16Array(this.L.N);
     this.crowdOk = false; this.stealth.clear(); this.covered.clear(); this.visAt = -Infinity; this.visOk = false; this.visRun = false;
@@ -302,7 +313,9 @@ export class Room implements CombatHost, TrapHost {
     this.alarmAt = 0;
     this.waves = []; this.marks.clear();
     this.t = { flow: 0, ambient: 3, horde: roll(DIRECTOR.mobFirst) * this.diff.mobEvery, special: roll(DIRECTOR.specials.first) * this.diff.spCd, hordeTick: 0, wander: 0 };
-    this.doors = cp ? cp.doors : 0;
+    // Burst rooms all start shut and are picked afresh: a checkpoint's mask never keeps a side door open.
+    this.doors = cp ? cp.doors & ~this.sideDoors() : 0;
+    this.bursts.reset();
     this.taken = new Set(cp ? cp.taken : []);
     this.thinLoot();
     this.step = cp ? cp.step + 1 : 0;
@@ -500,7 +513,7 @@ export class Room implements CombatHost, TrapHost {
     if (s.checkpoint) {
       // Only objective pickups stay taken across a checkpoint restart; loot respawns.
       const keep = [...this.taken].filter((id) => { const k = this.def.pickups[id]?.kind; return k === 'obj' || k === 'item'; });
-      this.checkpoint = { step: this.step, doors: this.doors, taken: keep };
+      this.checkpoint = { step: this.step, doors: this.doors & ~this.sideDoors(), taken: keep };
       this.events.push(['checkpoint']);
       // A safe room rescues the dead (beside whoever made it) and clears everyone's downs.
       const mate = this.standing()[0];
@@ -593,6 +606,7 @@ export class Room implements CombatHost, TrapHost {
     this.zombies = new Map();
     this.clearHazards();
     this.doors = this.L.doorsAfter(step);
+    this.bursts.reset();
     this.escape = null;
     this.step = step;
     this.started = step > 0;
@@ -682,6 +696,7 @@ export class Room implements CombatHost, TrapHost {
       }
       case 'r': p.reviving = p.pinned ? 0 : m.id | 0; break;
       case 'dbg': if (this.allowDebug && this.state === 'play') this.debugJump(m.step); break;
+      case 'dbgb': this.debugBurst(m); break;
       case 'dbgf':
         if (!this.allowDebug) break;
         if (m.god !== undefined) this.dbgGod = !!m.god;
@@ -725,6 +740,56 @@ export class Room implements CombatHost, TrapHost {
     const from = this.spawnWave(n, { noise: node });
     this.events.push(from ? ['horde', r2(from.x), r2(from.z)] : ['horde']);
     this.t.horde = Math.max(this.t.horde, roll(DIRECTOR.mobEvery) * this.diff.mobEvery);
+  }
+
+  // ------------------------------------------------- burst rooms (BurstHost; server/bursts.ts)
+  /** Door bits of the chapter's burst rooms. */
+  private sideDoors(): number { return this.bursts.sideMask; }
+  routeAt(n: number): number { return this.cd.progress[n] ?? INF; }
+  /** No burst room goes during a holdout or the escape after a Big Hold On, with a Brute up, or while any survivor is down or held. */
+  burstsBlocked(): boolean {
+    if (this.trapsDark() || this.escape) return true;
+    for (const p of this.players.values()) if (p.st === PSTATE.DOWN || (p.st === PSTATE.ALIVE && p.pinned)) return true;
+    return false;
+  }
+  openSideDoor(id: number): void {
+    if (this.doors & (1 << id)) return;
+    this.doors |= 1 << id;
+    this.events.push(['door', id, 1]);
+  }
+  /** With the dev `calm` switch on, a room's zombies stay (like 'dbgz' ones): a playtester forcing a burst wants to see it. */
+  burstZombie(type: number, x: number, y: number, z: number): Zombie { const zb = this.spawnZombie(type, x, y, z); if (this.dbgCalm) zb.dbg = true; return zb; }
+  /** A special of `type` may come out of a burst room: introduced by now, a special slot free, and under its type's cap (specialCap). Not a horde: no timers move. */
+  specialFree(type: number): boolean {
+    if (!introduced(type, this.pos)) return false;
+    const n = this.players.size;
+    let specials = 0, same = 0;
+    for (const z of this.zombies.values()) {
+      if (z.dormant || isCommon(z.type) || z.type === ZT.BRUTE || z.type === ZT.WEEPER) continue;
+      specials++;
+      if (z.type === type) same++;
+    }
+    return specials < this.specialSlots(n) && same < this.specialCap(type, n);
+  }
+  /**
+   * Dev tool ('dbgb', debug rooms only; send it from the console with `__game.net.send({ t: 'dbgb', ... })`):
+   * `{ id, mode: 'fuse' | 'behind' | 'dud' }` forces room `id` (kept across restarts in this room; `mode: 'auto'` drops it),
+   * `{ id, go: 1 }` bursts it now, `{ all: 'fuse' | 'behind' | 'dud' | 'auto' }` forces every room. Each answers with
+   * the live list in the kill feed (`{}` alone just lists).
+   */
+  private debugBurst(m: DbgBurst): void {
+    if (!this.allowDebug || this.state !== 'play') return;
+    const n = this.def.bursts?.length ?? 0;
+    const mode = (v: unknown): BurstMode | null | undefined => (v === 'fuse' || v === 'behind' || v === 'dud' ? v : v === 'auto' ? null : undefined);
+    if (m.all !== undefined) { const md = mode(m.all); if (md !== undefined) for (let i = 0; i < n; i++) this.bursts.setForce(i, md); }
+    if (Number.isInteger(m.id)) {
+      const md = mode(m.mode);
+      if (md !== undefined) this.bursts.setForce(m.id!, md);
+      if (m.go) this.bursts.fire(m.id!);
+    }
+    const line = this.bursts.describe();
+    console.log(`[bursts ${this.code}] ${line}`);
+    this.events.push(['msg', line]);
   }
 
   addFire(x: number, y: number, z: number, by: Player): void {
@@ -774,6 +839,7 @@ export class Room implements CombatHost, TrapHost {
     const pk = this.def.pickups[id];
     if (!pk || p.st !== PSTATE.ALIVE || this.state !== 'play') return;
     if (Math.hypot(pk.x - p.x, pk.z - p.z) > PLAYER.useRange + 1 || Math.abs(pk.y - p.gy) > REACH_DY) return;
+    if (this.bursts.locked(id)) return; // a shut burst room's supplies (no reaching through its wall)
     const s = this.cur;
     const mk = medIndex(pk.kind);
     if (mk >= 0) {
@@ -2450,20 +2516,29 @@ export class Room implements CombatHost, TrapHost {
    * holdouts) respawn cooldowns (-1 = none). While someone is down (the team is struggling) no
    * Chargers or Alarm Clocks join in.
    */
+  /** Most of special `type` alive at once with `n` survivors (pickSpecial's table; burst rooms obey it too). */
+  private specialCap(type: number, n: number): number {
+    const big = n >= 3 ? 1 : 0;
+    switch (type) {
+      case ZT.LEAPER: case ZT.DROOLER: return 1 + big;
+      case ZT.CHARGER: return 1 + (n >= 4 ? 1 : 0);
+      default: return 1;
+    }
+  }
   private pickSpecial(byType: number[], holdout: boolean): number {
     const n = this.players.size;
     const struggling = [...this.players.values()].some((p) => p.st !== PSTATE.ALIVE);
-    const big = n >= 3 ? 1 : 0;
+    const cap = (t: number) => this.specialCap(t, n);
     // [type, weight, cap]
     const table: [number, number, number][] = [
-      [ZT.LEAPER, 3, 1 + big],
-      [ZT.PUFFER, holdout ? 1.5 : 2.5, 1],
-      [ZT.CHARGER, struggling ? 0 : 2, 1 + (n >= 4 ? 1 : 0)],
-      [ZT.DROOLER, holdout ? 2.5 : 2, 1 + big],
-      [ZT.ALARM, holdout || struggling || this.time < ALARM.minChapterTime || this.time < this.alarmAt ? 0 : 1.3, 1],
+      [ZT.LEAPER, 3, cap(ZT.LEAPER)],
+      [ZT.PUFFER, holdout ? 1.5 : 2.5, cap(ZT.PUFFER)],
+      [ZT.CHARGER, struggling ? 0 : 2, cap(ZT.CHARGER)],
+      [ZT.DROOLER, holdout ? 2.5 : 2, cap(ZT.DROOLER)],
+      [ZT.ALARM, holdout || struggling || this.time < ALARM.minChapterTime || this.time < this.alarmAt ? 0 : 1.3, cap(ZT.ALARM)],
       // Grabbers need a teammate to break them: none while someone is already down, and never two holds on a solo player.
-      [ZT.SNATCHER, struggling ? 0 : 2, 1],
-      [ZT.PIGGYBACK, struggling ? 0 : 2, 1],
+      [ZT.SNATCHER, struggling ? 0 : 2, cap(ZT.SNATCHER)],
+      [ZT.PIGGYBACK, struggling ? 0 : 2, cap(ZT.PIGGYBACK)],
     ];
     let sum = 0;
     const pos = this.pos;
@@ -3768,6 +3843,7 @@ export class Room implements CombatHost, TrapHost {
       this.updatePlayers(dt);
       this.updateHazards(dt);
       this.traps.update(dt, this.fires);
+      this.bursts.update(dt);
       if (this.doors !== this.doorsSeen) this.doorsChanged();
       this.t.flow -= dt;
       if (this.t.flow <= 0) { this.t.flow = 0.25; this.recomputeFlow(); this.recomputeFocus(); this.recomputeMarks(); this.recomputeWeeper(); this.updateLoner(0.25); this.crowdIn = 4; this.heavyTick = this.tickN; }

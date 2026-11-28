@@ -20,7 +20,8 @@
     "check:order": "tsx scripts/check-order.ts",
     "check:i18n": "tsx scripts/i18n.ts",
     "check:traps": "tsx scripts/check-traps.ts",
-    "check:gates": "tsx scripts/check-gates.ts"
+    "check:gates": "tsx scripts/check-gates.ts",
+    "check:bursts": "tsx scripts/check-bursts.ts"
   },
   "dependencies": {
     "ws": "^8.23.0"

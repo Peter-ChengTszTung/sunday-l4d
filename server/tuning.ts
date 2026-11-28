@@ -403,3 +403,30 @@ export const TRAP_HORDE: Record<DifficultyId, { car: number; base: number; per: 
 };
 /** A car's horde scale by survivors in the room (index = team size): 1.2x on Normal becomes 0.8x for one or two. */
 export const TRAP_TEAM = [2 / 3, 2 / 3, 2 / 3, 5 / 6, 1];
+
+/**
+ * Burst rooms (docs/burst-rooms.html, server/bursts.ts). Per run the server makes about `live` of a chapter's
+ * candidates live (at least one), each at least `apart` m of walk (ChapterData.progress) from the others;
+ * an `either` room rolls fuse or behind. Nothing tells a live room from a dud until it bursts.
+ * - fuse: a standing survivor within `fuse.near` m of the door (same storey, in sight) lights a fuse of
+ *   `fuse.delay` s; it burns on wherever they go.
+ * - behind: once a survivor has come within `behind.near` m, it goes when every standing survivor is further
+ *   along the route than the door and at least `behind.past` m from it, as long as the nearest is within
+ *   `behind.far` m (a team already long gone doesn't get a room chasing it).
+ * Size: BurstRoom.size is for four survivors (a behind room's size x `eitherFuse` when an `either` room rolls fuse);
+ * it scales by survivors / 4 (never under the solo size, never over `max`), times `diff`. Solo: `solo` x `diff`,
+ * at most `soloCap`, fuse only, no special. A special inside counts as `special` of the size, takes a director
+ * special slot (none free, or not yet introduced: commons instead) and can't use its ability for `lock` s.
+ * The burst: the first `stumblers` (the special among them) stand in the doorway and stumble out for `stumble` s at
+ * `stumbleSpeed` m/s; standing survivors within `kbRadius` m of the door are knocked back at `kb` m/s ('kb').
+ */
+export const BURST = {
+  live: 0.25, apart: 40,
+  fuse: { near: 4, delay: [0.6, 1.4] as [number, number] },
+  behind: { near: 8, past: 3, far: 18 },
+  eitherFuse: 0.75, max: 24, solo: 8, soloCap: 10,
+  diff: { easy: 0.75, normal: 1, hard: 1.15, nightmare: 1.3 } as Record<DifficultyId, number>,
+  special: 4, lock: 1,
+  stumblers: 2, stumble: 0.4, stumbleSpeed: 2.5,
+  kbRadius: 2.6, kb: 9,
+};

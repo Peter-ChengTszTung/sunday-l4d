@@ -79,8 +79,21 @@ export interface Pickup {
   /** obj: the use prompt ("Start the generator"). item: its name ("fuel can"). */ label?: string;
   /** item: collect-step group key. */ group?: string;
 }
-export interface Door extends Rect { id: number; /** `bridge`: a drawbridge leaf standing up across an upstairs deck; it folds down flat when opened. `boom`: a striped checkpoint barrier. `lift`: steel elevator doors. */
-  kind: 'shutter' | 'barricade' | 'fence' | 'bridge' | 'boom' | 'lift'; label?: string; lv: number }
+export interface Door extends Rect { id: number; /** `bridge`: a drawbridge leaf standing up across an upstairs deck; it folds down flat when opened. `boom`: a striped checkpoint barrier. `lift`: steel elevator doors. `side`: a plain closed side door of a burst room (BurstRoom); no step opens it, it only bursts. */
+  kind: 'shutter' | 'barricade' | 'fence' | 'bridge' | 'boom' | 'lift' | 'side'; label?: string; lv: number }
+/** When a live burst room goes (docs/burst-rooms.html): `fuse` 0.6–1.4 s after a survivor comes within 4 m of its door, `behind` once the whole team has walked past it, `either`: the server rolls one per run. */
+export type BurstTrigger = 'fuse' | 'behind' | 'either';
+export type BurstSpecial = 'charger' | 'leaper' | 'piggyback';
+/**
+ * A burst-room candidate (docs/burst-rooms.html, LevelBuilder.burstRoom): a closed pocket room `room` (tile rect, storey `lv`)
+ * behind side door `door` (a Door of kind 'side'), opening toward `face`. The server picks which candidates are live each run
+ * and never tells the client until one bursts, so nothing here may differ between a live room and a dud.
+ * `size`: zombies for a team of four (the server scales it); `special`: a special that waits inside (counts as 4 of `size`);
+ * `supplies`: pickup ids inside the room (always `keep`).
+ */
+export interface BurstRoom { id: number; door: number; lv: number; room: Rect; face: RampDir; trigger: BurstTrigger; size: number; special?: BurstSpecial; supplies: number[] }
+/** A look-alike side door that never opens: drawn exactly like a closed burst-room door on the `face` side of wall tiles (x0..x1, z0..z1) on storey `lv`. Client only. */
+export interface FakeDoor extends Rect { lv: number; face: RampDir }
 export interface Note { id: number; x: number; z: number; y: number; title: string; text: string }
 /**
  * A mounted support gun (shared/constants.ts MOUNT): its pivot at (x, z) on the floor at height y
@@ -206,6 +219,7 @@ export interface ChapterDef {
   /** Door id per node, -1 where there is none. */ doorCell: Int8Array;
   props: Prop[]; pickups: Pickup[]; lamps: Vec2[]; arrows: Arrow[]; mounts: Mount[];
   /** Booby traps (alarm cars, nightlights); index = Trap.id. */ traps: Trap[];
+  /** Burst-room candidates (index = BurstRoom.id) and the look-alike side doors around them. */ bursts: BurstRoom[]; fakeDoors: FakeDoor[];
   labels: Label[]; doors: Door[]; notes: Note[]; steps: Step[];
   spawns: Vec2[]; startCell: { x: number; z: number; lv: number };
   /** Per step index: where the team respawns if it wipes after that checkpoint. */ checkpointSpawns: Record<number, Vec2[]>;
@@ -214,6 +228,17 @@ export interface ChapterDef {
   theme: Theme;
 }
 export interface DensityRect extends Rect { mult: number }
+
+/**
+ * What a burst room holds (docs/burst-rooms.html): every room an ammo pile and a med; a fuse room (12 zombies) adds Gummy Vitamins;
+ * a behind room (16, or `either`) adds Gummy Vitamins and a throwable (Hot Sauce and Rattle Bomb in turn by room id). A room with
+ * a special inside has a medkit in place of the plaster.
+ */
+export function burstSupplies(trigger: BurstTrigger, special: boolean, id: number): LootKind[] {
+  const out: LootKind[] = ['ammo', special ? 'medkit' : 'plaster', 'vitamins'];
+  if (trigger !== 'fuse') out.push(id % 2 ? 'rattle' : 'firebomb');
+  return out;
+}
 
 export function hash2(x: number, z: number): number {
   let h = (x * 374761393 + z * 668265263) ^ 0x5bd1e995;
@@ -262,6 +287,7 @@ export class LevelBuilder {
   readonly ramps: Ramp[] = [];
   readonly props: Prop[] = []; readonly pickups: Pickup[] = []; readonly lamps: Vec2[] = [];
   readonly arrows: Arrow[] = []; readonly labels: Label[] = []; readonly mounts: Mount[] = []; readonly traps: Trap[] = [];
+  readonly bursts: BurstRoom[] = []; readonly fakeDoors: FakeDoor[] = [];
   readonly doors: Door[] = []; readonly notes: Note[] = []; readonly steps: Step[] = [];
   readonly checkpointSpawns: Record<number, Vec2[]> = {};
   readonly densityRects: DensityRect[] = [];
@@ -431,6 +457,35 @@ export class LevelBuilder {
     this.notes.push({ id: this.notes.length, x: (x + 0.5) * TILE, z: (z + 0.5) * TILE, y: this.baseY, title, text });
     return this;
   }
+  /**
+   * A burst-room candidate on this storey (docs/burst-rooms.html): carves the pocket `room` (inclusive tile rect) as indoor floor,
+   * puts a closed 'side' door over `door` (a 2-tile strip in the pocket's wall, opening toward `face`), and stocks the room with
+   * BURST_SUPPLIES (all `keep`). The walls round the pocket must already be solid (author them first); scripts/check-bursts.ts
+   * checks the room is sealed except through its door. `size` defaults to 12 for a fuse room and 16 otherwise. Returns the id.
+   */
+  burstRoom(room: Rect, door: Rect, face: RampDir, o: { trigger: BurstTrigger; size?: number; special?: BurstSpecial }): number {
+    const id = this.bursts.length;
+    this.carve(room.x0, room.z0, room.x1, room.z1, F.INTERIOR);
+    const d = this.door(door.x0, door.z0, door.x1, door.z1, 'side');
+    const x0 = Math.min(room.x0, room.x1), x1 = Math.max(room.x0, room.x1), z0 = Math.min(room.z0, room.z1), z1 = Math.max(room.z0, room.z1);
+    // Supplies along the back wall (the side away from the door), spread out so the zombies inside don't hide them.
+    const kinds = burstSupplies(o.trigger, !!o.special, id);
+    const fx = RAMP_DX[RAMP_OF[face]], fz = RAMP_DZ[RAMP_OF[face]];
+    const back: [number, number][] = [];
+    if (fx) { const x = fx > 0 ? x0 : x1; for (let z = z0; z <= z1; z++) back.push([x, z]); }
+    else { const z = fz > 0 ? z0 : z1; for (let x = x0; x <= x1; x++) back.push([x, z]); }
+    const supplies = kinds.map((k, i) => {
+      const [x, z] = back[Math.min(back.length - 1, Math.round(((i + 0.5) / kinds.length) * back.length - 0.5))];
+      const pid = this.pick(k, x, z); this.pickups[pid].keep = true; return pid;
+    });
+    this.bursts.push({ id, door: d, lv: this.lv, room: { x0, z0, x1, z1, lv: this.lv }, face, trigger: o.trigger, size: o.size ?? (o.trigger === 'fuse' ? 12 : 16), special: o.special, supplies });
+    return id;
+  }
+  /** A look-alike side door that never opens, on the `face` side of wall tiles (x0..x1, z0..z1) of this storey (the tiles stay solid). */
+  fakeDoor(x0: number, z0: number, x1: number, z1: number, face: RampDir): this {
+    this.fakeDoors.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), lv: this.lv, face });
+    return this;
+  }
   /** A closed door/barricade over a tile rect of this storey; opened by a step's `opens`. Returns the door id. */
   door(x0: number, z0: number, x1: number, z1: number, kind: Door['kind'] = 'shutter', label?: string): number {
     const id = this.doors.length;
@@ -593,7 +648,9 @@ export class LevelBuilder {
     for (const p of this.pickups) used.add(nodeOf(p));
     for (const n of this.notes) used.add(nodeOf(n));
     const authored = this.pickups.filter((p) => small.has(p.kind));
-    const piles = this.pickups.filter((p) => p.kind === 'ammo');
+    // Not beside a burst room's own ammo: the room is stocked by burstSupplies, and a med on a dud's floor would be a tell.
+    const inBurst = new Set(this.bursts.flatMap((b) => b.supplies));
+    const piles = this.pickups.filter((p) => p.kind === 'ammo' && !inBurst.has(p.id));
     let n = 0;
     const keep = this.lv;
     piles.forEach((p, k) => {
@@ -694,7 +751,7 @@ export class LevelBuilder {
       ...meta, theme: meta.theme ?? this.theme, W: this.W, H: this.H, levels: this.levels,
       floor: this.floor, solid: this.solid, opaque: this.opaque, propCell: this.propCell, wallH: this.wallH, wallKind: this.wallKind,
       air: this.air, ramp: this.ramp, ladder: this.ladderCell, rampLo: this.rampLo, rampHi: this.rampHi, ramps: this.ramps,
-      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps,
+      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps, bursts: this.bursts, fakeDoors: this.fakeDoors,
       doors: this.doors, notes: this.notes, steps: this.steps, spawns: this.spawns, startCell: this.startCell, checkpointSpawns: this.checkpointSpawns,
       density: this.densityRects,
     };
