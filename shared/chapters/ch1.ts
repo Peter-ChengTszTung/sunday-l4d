@@ -1002,7 +1002,8 @@ export function build() {
   // Mallow Junction yard, behind the team on the way north to the signal box.
   b.burstRoom(R(112, 90, 116, 94), R(117, 92, 117, 93), '+x', { trigger: 'behind', size: 16, special: 'charger' });
   // A brick yard hut tucked against the stalled train's tail car, its door onto the east side of the yard.
-  b.fill(131, 92, 132, 95); b.walls(131, 92, 132, 95, WALL.BUILDING, 3.2);
+  // Full height (over a room's roof), so its door stands as tall as the real one's (scripts/check-bursts.ts).
+  b.fill(131, 92, 132, 95); b.walls(131, 92, 132, 95, WALL.BUILDING, 5);
   b.fakeDoor(132, 93, 132, 94, '+x'); b.fakeDoor(117, 79, 117, 80, '+x'); b.fakeDoor(117, 85, 117, 86, '+x');
 
   return b.done({ id: META.id, title: META.title, subtitle: META.subtitle, intro: INTRO, theme: THEME });

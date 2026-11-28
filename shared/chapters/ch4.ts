@@ -1101,8 +1101,10 @@ export function build() {
     b.paint(x0, z0, x1, z1, floor); b.paint(dx0, dz0, dx1, dz1, floor);
     return id;
   };
-  /** A small timber building set into the treeline (already solid): log walls, low roofline. */
-  const timber = (x0: number, z0: number, x1: number, z1: number) => b.walls(x0, z0, x1, z1, WALL.BUILDING, 3.6);
+  /** A small timber building set into the treeline (already solid): log walls, a loft under the roofline. Full
+   *  height (over a room's roof, CEIL_H + 0.3), so no ceiling shows over a side door and every door, real or
+   *  look-alike, stands full height (scripts/check-bursts.ts). */
+  const timber = (x0: number, z0: number, x1: number, z1: number) => b.walls(x0, z0, x1, z1, WALL.BUILDING, 5);
   // Maple Loop: lot 74's front room (the solid west half of the house beside its garage) empties onto
   // the lawn behind the team. Look-alikes: lot 88's front door, the side doors of lots 74 and 60.
   burst(76, 17, 79, 21, 77, 22, 78, 22, '+z', { trigger: 'behind' }, F.INTERIOR);

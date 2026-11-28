@@ -2,21 +2,23 @@
 // level built here with LevelBuilder, then on every chapter that has burst rooms:
 //   static: each room is sealed with its door shut (flood fill), its door is a 'side' door on the room's storey
 //     that opens onto walkable floor the team can reach, it isn't in a safe room, a holdout's area or lanes,
-//     door ids fit the door mask (<= 30), and its supplies lie inside it (kept);
+//     door ids fit the door mask (<= 30), and its supplies lie inside it (kept); every side door, real or
+//     look-alike, sits in a full-height wall, no lower than the ceiling of any room behind it (no tell by height);
 //   headless: a survivor pair walks past a forced-live fuse room and a forced-live behind room and each bursts
 //     ('burst' and 'door' events, the door bit, its zombies spawned inside, the first ones stumbling, nothing
 //     before); a room forced dud never bursts; a holdout holds a lit room shut; a checkpoint restore shuts and
 //     re-picks every room; the live pick is never empty.
 // Exit code 1 on failure. Usage: npx tsx scripts/check-bursts.ts
 import { CHAPTERS, getLevel } from '../shared/chapters';
-import { PSTATE, TICK_HZ, TILE, ZSTATE, ZT } from '../shared/constants';
-import { ALL_OPEN, F, Level, LevelBuilder, type BurstRoom, type Rect } from '../shared/level';
+import { CEIL_H, PSTATE, STOREY, TICK_HZ, TILE, ZSTATE, ZT } from '../shared/constants';
+import { ALL_OPEN, F, isIndoor, Level, LevelBuilder, type BurstRoom, type Rect } from '../shared/level';
 import { wandererRegions } from '../shared/regions';
 import type { GameEvent, ServerMsg } from '../shared/protocol';
 import type { ChapterData } from '../server/chapterdata';
 import { Room } from '../server/room';
 import { INF } from '../server/tuning';
 import type { Player } from '../server/types';
+import { sideDoorStyle } from '../client/src/sidedoor-style';
 
 /** Least distance (tiles) from a burst-room door to a safe-room door (docs/burst-rooms.html: 25 m). */
 const SAFE_GAP = 13;
@@ -143,6 +145,80 @@ function fakeDoorChecks(name: string, L: Level): void {
     }
   });
   if ((def.fakeDoors ?? []).length && !bad) console.log(`ok: ${name}: ${def.fakeDoors.length} look-alike door(s) sit in walls facing floor`);
+  // No tell by paint: every door style (client/src/sidedoor-style.ts) the chapter shows is worn by real doors and by look-alikes.
+  const worn = new Map<string, [number, number]>();
+  const wear = (key: string, i: number) => { const w = worn.get(key) ?? [0, 0]; w[i]++; worn.set(key, w); };
+  for (const b of def.bursts ?? []) { const d = def.doors[b.door]; if (d) wear(sideDoorStyle(def, d, b.lv, b.face).key, 0); }
+  for (const f of def.fakeDoors ?? []) wear(sideDoorStyle(def, f, f.lv ?? 0, f.face).key, 1);
+  let odd = 0;
+  for (const [key, [real, fake]] of worn) if (!real || !fake) { fail(`${name}: door style '${key}' is on ${real} real door(s) and ${fake} look-alike(s): it gives them away`); odd++; }
+  if (worn.size && !odd) console.log(`ok: ${name}: door styles ${[...worn].map(([k, [r, f]]) => `${k} (${r} real, ${f} fake)`).join(', ')}`);
+}
+
+/**
+ * No tell by height: a side door (real or look-alike) must sit in a full-height wall. Its own wall column reaches the
+ * ceiling (so every door gets the same leaves and header, client/src/sidedoors.ts topOf), and every wall tile of its
+ * run with an indoor floor right behind it is at least as tall as that room's ceiling (else the room's ceiling and
+ * roof show over the wall behind a real door, and nothing does behind a look-alike).
+ * The run checked: a real door's whole front wall (the room's extent along the wall, +-1), a look-alike's tiles +-2.
+ * (A wall exactly CEIL_H tall still shows the 0.3 m roof slab of a room with nothing built on it, as every wall of a
+ * storey-high hut does all round: the doors of such huts have look-alikes on the same hut.)
+ */
+function wallHeightChecks(name: string, L: Level): void {
+  const def = L.def, W = def.W, WH = W * def.H, levels = def.levels ?? 1;
+  const side = new Uint8Array(WH * levels);
+  for (const d of def.doors) if (d.kind === 'side') for (let z = d.z0; z <= d.z1; z++) for (let x = d.x0; x <= d.x1; x++) side[(d.lv ?? 0) * WH + z * W + x] = 1;
+  const solid = (n: number) => side[n] === 1 || (def.floor[n] === F.NONE && !def.air[n]);
+  /** Top (absolute m) of the wall stack node (x,z,lv) stands in, as client/src/sidedoors.ts closedStoreys draws it; -1 if not a wall. */
+  const stackTop = (x: number, z: number, lv: number): number => {
+    const c = z * W + x;
+    for (let k = 0; k < levels;) {
+      const n = k * WH + c;
+      if (!(solid(n) && (k === 0 || def.wallH[n] > 0 || side[n]))) { k++; continue; }
+      let j = k + 1;
+      while (j < levels && solid(j * WH + c) && (def.wallH[j * WH + c] === 0 || side[j * WH + c] || side[(j - 1) * WH + c])) j++;
+      if (lv >= k && lv < j) {
+        let h = 0;
+        for (let i = k; i < j; i++) {
+          const m = i * WH + c, own = def.wallH[m];
+          if (!side[m]) { if (own > 0) h = own; } else if (i === j - 1) h = own > i * STOREY ? own : (i + 1) * STOREY;
+        }
+        return j < levels ? Math.min(h, j * STOREY) : h;
+      }
+      k = j;
+    }
+    return -1;
+  };
+  let bad = 0, checked = 0;
+  const all = [
+    ...(def.bursts ?? []).map((b) => ({ tag: `real door (burst ${b.id})`, r: def.doors[b.door] as Rect, lv: b.lv, face: b.face, room: b.room as Rect | null })),
+    ...(def.fakeDoors ?? []).map((f, i) => ({ tag: `look-alike ${i}`, r: f as Rect, lv: f.lv ?? 0, face: f.face, room: null as Rect | null })),
+  ];
+  for (const { tag, r, lv, face, room } of all) {
+    if (!r) continue;
+    checked++;
+    const fx = face === '+x' ? 1 : face === '-x' ? -1 : 0, fz = face === '+z' ? 1 : face === '-z' ? -1 : 0, ax = fz ? 1 : 0, az = fx ? 1 : 0;
+    const where = `${name} ${tag} at tiles (${r.x0},${r.z0})-(${r.x1},${r.z1}) storey ${lv} face ${face}, world (${r.x0 + r.x1 + 1},${r.z0 + r.z1 + 1})`;
+    const base = lv * STOREY, low: string[] = [];
+    // (a) The door's own column reaches the ceiling.
+    for (let z = r.z0; z <= r.z1; z++) for (let x = r.x0; x <= r.x1; x++) {
+      const t = stackTop(x, z, lv);
+      if (t - base < CEIL_H - 0.001) low.push(`door tile ${x},${z} wall top ${(t - base).toFixed(2)} m < ceiling ${CEIL_H}`);
+    }
+    // (b) Every wall tile of the run with an indoor floor right behind it is as tall as that room's ceiling.
+    const a0 = room ? (ax ? room.x0 : room.z0) - 1 : (ax ? r.x0 : r.z0) - 2, a1 = room ? (ax ? room.x1 : room.z1) + 1 : (ax ? r.x1 : r.z1) + 2;
+    const line = fx > 0 ? r.x1 : fx < 0 ? r.x0 : fz > 0 ? r.z1 : r.z0;
+    for (let a = a0; a <= a1; a++) {
+      const x = ax ? a : line, z = ax ? line : a, bx = x - fx, bz = z - fz;
+      if (!L.inBounds(x, z) || !L.inBounds(bx, bz) || !solid(lv * WH + z * W + x)) continue;
+      const nb = lv * WH + bz * W + bx;
+      if (!isIndoor(def.floor[nb]) || def.ramp[nb]) continue;
+      const t = stackTop(x, z, lv) - base;
+      if (t < CEIL_H - 0.001) low.push(`wall ${x},${z} top ${t.toFixed(2)} m under the ceiling (${CEIL_H} m) of the room behind it at ${bx},${bz}`);
+    }
+    if (low.length) { bad++; fail(`${where}: wall too low (the room behind shows over it, or the door is short): ${low.join('; ')}`); }
+  }
+  if (checked && !bad) console.log(`ok: ${name}: all ${checked} side door(s) sit in full-height walls (nothing shows over them)`);
 }
 
 // ------------------------------------------------------------------ headless runs
@@ -309,6 +385,7 @@ function headless(name: string, L: Level | number): void {
   const L = tinyLevel();
   staticChecks('tiny', L);
   fakeDoorChecks('tiny', L);
+  wallHeightChecks('tiny', L);
   headless('tiny', L);
   // The special room with four survivors: a Charger in the doorway, ability locked, the first two stumbling.
   const run = setup(L, 4), { room } = run;
@@ -375,6 +452,7 @@ let tested = 0;
 for (let ch = 0; ch < CHAPTERS.length; ch++) {
   const L = getLevel(ch), name = `ch${ch + 1}`;
   fakeDoorChecks(name, L);
+  wallHeightChecks(name, L);
   if (!(L.def.bursts ?? []).length) { console.log(`${name}: no burst rooms`); continue; }
   staticChecks(name, L);
   headless(name, ch);

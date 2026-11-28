@@ -63,6 +63,8 @@ const OLIVE = 0x5a6b3a, KHAKI = 0x9a8f62, COAL = 0x26242c;
 const OLIVE_L = '#b8c77a';
 /** Rust-red and teal boxes, with a few ochre, navy and grey ones. */
 const BOX = [0xb5523b, 0x2f8f8a, 0x8a3a32, 0x3f6f8a, 0xc98a3a, 0x2a6a66, 0xa84a5a, 0x5a6478];
+/** The Pier 4 shed row and the walls it meets (m): over a room's roof (CEIL_H + 0.3), so side doors in it stand full height. */
+const PIER_SHEDS_H = 5;
 
 /** 5:20 a.m.: an orange sodium glow under a bruised sky, thick lavender fog, black water. */
 const THEME: Theme = {
@@ -371,7 +373,9 @@ export function build() {
   // 5. Dock Road (north to the Hush Works gate)
   // ------------------------------------------------------------------
   b.carve(106, 28, 111, 112, F.ASPHALT);
-  b.walls(104, 3, 105, 116, WALL.FENCE, 3); b.walls(106, 113, 111, 116, WALL.FENCE, 3);
+  b.walls(104, 3, 105, 112, WALL.FENCE, 3);
+  // The road ends at the back of the Pier 4 shed row (district 10), as tall as its frontage.
+  b.walls(104, 113, 111, 116, WALL.BUILDING, PIER_SHEDS_H);
   b.paint(106, 28, 106, 112, F.SIDEWALK); b.paint(111, 36, 111, 112, F.SIDEWALK);
   b.prop('truck', 107, 44, 2, 6, { color: 0xe8e3f0 }); b.prop('truck', 109, 62, 2, 6, { color: 0xa8503c, rot: N });
   b.prop('truck', 107, 78, 2, 6, { color: 0x3f6f8a }); b.prop('van', 110, 52, 1, 3, { color: 0xc9a8ff });
@@ -563,7 +567,9 @@ export function build() {
   // 9b. Loading yard (south of the plant) to the pier gate
   // ------------------------------------------------------------------
   b.carve(158, 86, 177, 115, F.CONCRETE);
-  b.walls(157, 82, 157, 116, WALL.FENCE, 4);
+  // West side: the loading-dock fence, then the plant's back wall, as tall as the Pier 4 shed row it meets
+  // (a side-door look-alike stands in it: full height, so it matches the real ones).
+  b.walls(157, 82, 157, 85, WALL.FENCE, 4); b.walls(157, 86, 157, 116, WALL.BUILDING, PIER_SHEDS_H);
   b.carve(165, 116, 171, 116, F.SIDEWALK);
   b.label('LOADING YARD', 167.5, 92, 18, SODIUM, 0); b.label('PIER GATE', 168, 114.4, 12, GOLD, 0);
   b.prop('truck', 160, 90, 2, 6, { color: 0xe8e0f4 }); b.label('HX-9', 161, 97.4, 11, LAV, 0);   // a tanker trailer that never left
@@ -582,7 +588,10 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(0, 123, 179, 139, F.WATER); b.carve(131, 140, 179, 179, F.WATER);
   b.carve(76, 117, 178, 122, F.SIDEWALK);
-  b.walls(86, 116, 179, 116, WALL.FENCE, 3);
+  // The pier's landward side: from the control tower to the pier gate, the shed row's frontage (net shed,
+  // lockers, harbour office, bosun's store), full height so no room's ceiling shows over it and its side
+  // doors, real and look-alike, all stand full height; past the gate, the yard fence.
+  b.walls(86, 116, 97, 116, WALL.FENCE, 3); b.walls(98, 116, 164, 116, WALL.BUILDING, PIER_SHEDS_H); b.walls(165, 116, 179, 116, WALL.FENCE, 3);
   b.label('PIER 4', 160, 120, 22, SODIUM, 0); b.label('NO MOORING', 130, 122.4, 10, RED, 0);
   // Dock cranes straddling the walkway (legs at the edges).
   for (const x0 of [100, 138]) {
@@ -1057,7 +1066,7 @@ export function build() {
   b.fill(61, 232, 67, 238); b.walls(61, 232, 67, 238, WALL.BUILDING, STOREY);
   b.burstRoom({ x0: 62, z0: 233, x1: 66, z1: 237 }, { x0: 64, z0: 238, x1: 65, z1: 238 }, '+z', { trigger: 'behind', size: 16 });
   b.label('SAND HOUSE', 64, 231.4, 10, CREAM, 0);
-  b.fakeDoor(61, 234, 61, 235, '-x').fakeDoor(73, 230, 73, 231, '-x');
+  b.fakeDoor(61, 234, 61, 235, '-x').fakeDoor(67, 234, 67, 235, '+x');   // its west and east walls
 
   // ------------------------------------------------------------------
   // Quest
