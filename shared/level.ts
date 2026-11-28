@@ -726,11 +726,20 @@ export class Level {
   readonly adj: Int32Array;
   /** Per cell column: solid y-intervals [a, b] that block sight and bullets (doors excluded). */
   private readonly colN: Uint8Array; private readonly col: Float32Array;
+  /** Per cell column: 1 if some storey has a door cell (colDoor) or a stair or ladder below the top (colRamp), so a ray skips those tests elsewhere. */
+  private readonly colDoor: Uint8Array; private readonly colRamp: Uint8Array;
 
   constructor(readonly def: ChapterDef) {
     this.W = def.W; this.H = def.H; this.WH = def.W * def.H; this.levels = def.levels ?? 1; this.N = this.WH * this.levels;
     this.adj = new Int32Array(this.N * 4).fill(-1);
     this.colN = new Uint8Array(this.WH); this.col = new Float32Array(this.WH * MAXI * 2);
+    this.colDoor = new Uint8Array(this.WH); this.colRamp = new Uint8Array(this.WH);
+    for (let c = 0; c < this.WH; c++) {
+      for (let k = 0; k < this.levels; k++) {
+        if (def.doorCell[k * this.WH + c] >= 0) this.colDoor[c] = 1;
+        if (k < this.levels - 1 && def.ramp[k * this.WH + c]) this.colRamp[c] = 1;
+      }
+    }
     this.buildGraph();
     this.buildColumns();
   }
@@ -940,25 +949,32 @@ export class Level {
       tIn = tOut;
     }
   }
+  /** Earliest t in [t0, t1] where a ray at height oy + dy * t is inside [a, b], or -1. */
+  private ivHit(a: number, b: number, oy: number, dy: number, t0: number, t1: number): number {
+    if (dy === 0) return oy < a || oy > b || t0 > t1 ? -1 : t0;
+    const ta = (a - oy) / dy, tb = (b - oy) / dy, s = Math.max(t0, Math.min(ta, tb)), e = Math.min(t1, Math.max(ta, tb));
+    return s <= e ? s : -1;
+  }
   /** Earliest t in [t0, t1] where the ray's height is inside a solid interval of tile (tx,tz), or -1. */
   private cellHit(tx: number, tz: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t0: number, t1: number, open: number): number {
-    const c = tz * this.W + tx, n = this.colN[c], o = c * MAXI * 2;
+    const c = tz * this.W + tx, n = this.colN[c], o = c * MAXI * 2, col = this.col;
     let best = -1;
-    const test = (a: number, b: number) => {
-      let s: number, e: number;
-      if (dy === 0) { if (oy < a || oy > b) return; s = t0; e = t1; }
-      else { const ta = (a - oy) / dy, tb = (b - oy) / dy; s = Math.max(t0, Math.min(ta, tb)); e = Math.min(t1, Math.max(ta, tb)); }
-      if (s <= e && (best < 0 || s < best)) best = s;
-    };
     // Intervals are half-open at the top, so a point lying exactly on a floor is not inside it.
-    for (let k = 0; k < n; k++) test(this.col[o + k * 2], this.col[o + k * 2 + 1] - 1e-4);
-    for (let k = 0; k < this.levels; k++) {
-      const d = this.def.doorCell[k * this.WH + c];
-      if (d >= 0 && !(open & (1 << d))) test(k * STOREY, (k + 1) * STOREY);
+    for (let k = 0; k < n; k++) {
+      const s = this.ivHit(col[o + k * 2], col[o + k * 2 + 1] - 1e-4, oy, dy, t0, t1);
+      if (s >= 0 && (best < 0 || s < best)) best = s;
+    }
+    if (this.colDoor[c]) {
+      for (let k = 0; k < this.levels; k++) {
+        const d = this.def.doorCell[k * this.WH + c];
+        if (d < 0 || (open & (1 << d))) continue;
+        const s = this.ivHit(k * STOREY, (k + 1) * STOREY, oy, dy, t0, t1);
+        if (s >= 0 && (best < 0 || s < best)) best = s;
+      }
     }
     // Stair flights and ladders are solid under their sloping floor: the ray's height minus the
     // ramp's is linear across the tile, so it dips under where that goes negative.
-    if (this.levels > 1) {
+    if (this.levels > 1 && this.colRamp[c]) {
       for (let k = 0; k < this.levels - 1; k++) {
         const nd = k * this.WH + c;
         if (!this.def.ramp[nd]) continue;
@@ -984,20 +1000,28 @@ export class Level {
   /** Eye-to-eye sight between two things standing at floor heights a.y and b.y (eyes `eye` m up). */
   sees(a: Pos3, b: Pos3, open: number, eye = 1.2): boolean { return this.hasLOS(a.x, a.y + eye, a.z, b.x, b.y + eye, b.z, open); }
 
-  /** BFS distance (tiles) over the walk graph from source nodes; 32767 = unreachable. `out` must have N entries. */
-  distanceField(sources: number[], open: number, out?: Int16Array): Int16Array {
+  /**
+   * BFS distance (tiles) over the walk graph from source nodes; 32767 = unreachable. `out` must have N
+   * entries. `owner` (N entries): index into `sources` of the source each reached node is nearest to
+   * (the first listed on a tie); unreached nodes keep stale values.
+   */
+  distanceField(sources: number[], open: number, out?: Int16Array, owner?: Int8Array): Int16Array {
     const N = this.N, adj = this.adj;
     const dist = out || new Int16Array(N);
     dist.fill(32767);
     const queue = new Int32Array(N);
     let head = 0, tail = 0;
-    for (const s of sources) if (s >= 0 && s < N && dist[s] !== 0) { dist[s] = 0; queue[tail++] = s; }
+    for (let i = 0; i < sources.length; i++) {
+      const s = sources[i];
+      if (s >= 0 && s < N && dist[s] !== 0) { dist[s] = 0; queue[tail++] = s; if (owner) owner[s] = i; }
+    }
     while (head < tail) {
       const c = queue[head++], d = dist[c] + 1;
       for (let k = 0; k < 4; k++) {
         const m = adj[c * 4 + k];
         if (m < 0 || dist[m] <= d || this.blocked(m, open)) continue;
         dist[m] = d; queue[tail++] = m;
+        if (owner) owner[m] = owner[c];
       }
     }
     return dist;
