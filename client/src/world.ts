@@ -14,6 +14,7 @@ import { buildArchitecture } from './arch';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
+import { buildSideDoors } from './sidedoors';
 
 const T = TILE;
 
@@ -27,6 +28,11 @@ export interface World {
   pickups: PickupView[];
   notes: NoteView[];
   setDoors(mask: number, instant?: boolean): void;
+  /**
+   * Burst room `burstId`'s side door `doorId` comes off its frame (the 'burst' event). `setDoors` does the same when that
+   * door's bit turns on, so the break plays once, whichever of the two comes first.
+   */
+  breakDoor(doorId: number, burstId: number): void;
   setTaken(id: number, taken: boolean): void;
   /** Shows the active step's items / objective marker. */
   setStep(step: number): void;
@@ -68,6 +74,7 @@ export function buildWorld(L: Level): World {
   buildArchitecture(ctx, glowSpots); // walls, door frames, ceilings
   const ground = buildGround(ctx, batchFor); // ground textures, curbs, lane paint, water
   if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
+  const sideDoors = buildSideDoors(ctx, batchFor); // burst-room doors and their look-alikes
 
   // ------------------------------------------------------------------ props
   const cube = box(), cyl = cylinder(14), cone = cylinder(10, 0, 1), ball = sphere(10, 7), shade = cylinder(12, 0.4, 1);
@@ -448,7 +455,8 @@ export function buildWorld(L: Level): World {
     }
     return out;
   };
-  const doorViews = def.doors.map((d) => {
+  // (Burst-room side doors are not here: sidedoors.ts draws them, with their look-alikes.)
+  const doorViews = def.doors.filter((d) => d.kind !== 'side').map((d) => {
     const w = (d.x1 - d.x0 + 1) * T, dd = (d.z1 - d.z0 + 1) * T;
     const sx = w >= dd ? w : 0.4, sz = w >= dd ? 0.4 : dd;
     if (d.kind === 'bridge' || d.kind === 'boom') {
@@ -599,11 +607,13 @@ export function buildWorld(L: Level): World {
   const world: World = {
     L, dressing, pickups, notes, culled: cull.stats, cull,
     setDoors(mask, instant) {
+      for (const d of def.doors) if (d.kind === 'side') sideDoors.set(d.id, !!(mask & (1 << d.id)), instant);
       for (const v of doorViews) {
         v.open = !!(mask & (1 << v.d.id));
         if (instant) { if (v.hinges.length) { v.p = v.open ? 1 : 0; swingDoor(v); } else { v.y = doorTarget(v); placeDoor(v); } }
       }
     },
+    breakDoor(doorId) { sideDoors.set(doorId, true); },
     setTaken(id, taken) { const p = pickups[id]; if (p) { if (p.taken !== taken) basesDirty = true; p.taken = taken; p.group.enabled = p.shown && !taken; } },
     setStep(step) {
       const s = def.steps[step];
@@ -622,6 +632,7 @@ export function buildWorld(L: Level): World {
     setNoteRead(id) { const n = notes[id]; if (n) n.read = true; },
     update(t, dt, camX, camY, camZ) {
       if (basesDirty) rebuildBases();
+      sideDoors.update(dt);
       for (const v of doorViews) {
         if (v.hinges.length) {
           const goal = v.open ? 1 : 0;
@@ -651,6 +662,7 @@ export function buildWorld(L: Level): World {
     },
     dispose() {
       atmo.dispose();
+      sideDoors.dispose();
       ground.dispose();
       cull.dispose();
       root.destroy();

@@ -113,6 +113,7 @@ export default {
   "Back on your feet!": "重新站起來了！",
   "{who} was helped up": "{who}被扶起來了",
   "HORDE INCOMING!": "屍潮來襲！",
+  "Burst room!": "爆門房間！",
   "A BRUTE approaches…": "巨漢逼近中…",
   "Two BRUTES approach…": "兩個巨漢逼近中…",
   "PINNED! Hang on…": "被壓制了！撐住…",

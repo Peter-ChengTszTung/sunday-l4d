@@ -671,6 +671,8 @@ export function buildDressing(ctx: Ctx, batchFor: (x: number, z: number) => Batc
     const rectMask = (x0: number, z0: number, x1: number, z1: number, bits: number) => {
       for (let z = Math.max(0, Math.floor(z0)); z <= Math.min(H - 1, Math.floor(z1)); z++) for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W - 1, Math.floor(x1)); x++) mask[z * W + x] |= bits;
     };
+    // (A burst-room door's look-alikes keep the same clear tiles round them as the doors themselves, below.)
+    for (const f of def.fakeDoors ?? []) if ((f.lv ?? 0) === lv) rectMask(f.x0 - 1, f.z0 - 1, f.x1 + 1, f.z1 + 1, NO_FLOOR | NO_WALL);
     for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
       const i = z * W + x, f = floor[i];
       if (doorCell[i] >= 0) rectMask(x - 1, z - 1, x + 1, z + 1, NO_FLOOR | NO_WALL);

@@ -8,6 +8,7 @@ import { type Geo } from './geo';
 import { Batch, DRAW, drawAs, device, meshEntity, toonTexMat, canvasTexture, freeTexture, whiteTex, pixelAngle, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import { t } from './i18n';
+import { closedStoreys } from './sidedoors';
 
 const T = TILE;
 const PX = 32; // ground texture pixels per tile (6 cm texels)
@@ -70,6 +71,7 @@ const waterFS = /* glsl */ `
 export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch): Ground {
   const { def, W, H, theme } = ctx, { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
+  const sideDoor = closedStoreys(ctx).door;
   const rainy = (theme.floors?.[F.ASPHALT] ?? 0x5a5d84) < 0x404060; // dark wet asphalt: more puddles
   let hasWater = false;
   for (let i = 0; i < WH && !hasWater; i++) hasWater = def.floor[i] === F.WATER;
@@ -98,7 +100,8 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const paintTiles = (g: CanvasRenderingContext2D, lv: number, cx0: number, cz0: number, cx1: number, cz1: number): void => {
     const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv), o = lv * WH;
     // What casts a contact shadow: walls (upstairs, open air does not).
-    const wallish = (x: number, z: number) => (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE);
+    // (A shut burst-room door's tile too: it has to look like the wall its look-alikes are.)
+    const wallish = (x: number, z: number) => (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) || (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1);
     const s = PX / 40; // signage strokes were authored for 40 px tiles
     const hl = (x0: number, y: number, x1: number) => g.fillRect(x0, y, x1 - x0, 1);
     const vl = (x: number, y0: number, y1: number) => g.fillRect(x, y0, 1, y1 - y0);
@@ -235,8 +238,8 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.fillStyle = INKC + '0.08)'; g.beginPath(); g.ellipse(px + PX / 2, pz + PX / 2, PX * 0.42, PX * 0.28, q * 6, 0, 7); g.fill(); // scuffed patch
       }
     }
-    // Hazard stripes under every door.
-    for (const d of def.doors) if ((d.lv ?? 0) === lv) for (let z = d.z0; z <= d.z1; z++) for (let x = d.x0; x <= d.x1; x++) for (let i = 0; i < 4; i++) {
+    // Hazard stripes under every door that a step opens (a burst-room door is no way forward, and has none).
+    for (const d of def.doors) if ((d.lv ?? 0) === lv && d.kind !== 'side') for (let z = d.z0; z <= d.z1; z++) for (let x = d.x0; x <= d.x1; x++) for (let i = 0; i < 4; i++) {
       g.fillStyle = i % 2 ? '#1a1226' : '#ffd43b';
       g.fillRect(x * PX + (i * PX) / 4, z * PX, PX / 4, PX);
     }

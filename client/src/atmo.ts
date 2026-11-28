@@ -6,6 +6,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import { type Geo, sphere, ring, make, merge } from './geo';
 import { app, device, DRAW, drawAs, meshEntity, makeUnlit, makeGlow, rgb, setFog, setAtmosphere, setLightMap, setTime, type V3 } from './gfx';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
+import { closedStoreys } from './sidedoors';
 
 const T = TILE;
 const LM = 4; // light map texels per tile
@@ -21,7 +22,9 @@ const RAINY: Record<string, boolean> = { ch1: true };
  * the next room, and every lamp on the map lights the scene at a fixed cost.
  */
 function bakeLightMap(ctx: Ctx): pc.Texture {
-  const { W, H, def } = ctx, { levels, WH, wall, look } = ctx.S, w = W * LM, h = H * LM, n = w * h;
+  // Walls as they stand with every burst-room door shut (sidedoors.ts): a real one's tile is wall here, as a look-alike's
+  // is, or the light on the two would differ. (Once it breaks open, its passage keeps the light of the wall it was.)
+  const { W, H, def } = ctx, { S: { levels, WH, wall, look }, door: sideDoor } = closedStoreys(ctx), w = W * LM, h = H * LM, n = w * h;
   const px = T / LM, data = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
   const layers: { sky: Float32Array; warm: Float32Array; cool: Float32Array; open: Uint8Array; down: Uint8Array }[] = [];
@@ -39,7 +42,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
       kind[z * W + x] = f === F.NONE ? 2 : 1;
       for (let j = 0; j < LM; j++) for (let i = 0; i < LM; i++) { const k = (z * LM + j) * w + x * LM + i; sky[k] = v; open[k] = 1; }
     }
-    const wallAt = (tx: number, tz: number) => ctx.isWall(tx, tz, lv);
+    const wallAt = (tx: number, tz: number) => ctx.isWall(tx, tz, lv) || (tx >= 0 && tz >= 0 && tx < W && tz < H && sideDoor[lv * WH + tz * W + tx] === 1);
     for (const l of def.lamps) {
       if (storeyOfY(l.y, levels) !== lv) continue;
       const indoor = lampIndoor(ctx, l), R = indoor ? 9.5 : 11, ch = indoor ? cool : warm;

@@ -662,6 +662,11 @@ type Target = { kind: 'revive'; mate: Mate } | { kind: 'pickup'; pv: PickupView;
   | { kind: 'mount'; id: number; usable: boolean; text: string } | null;
 let target: Target = null;
 
+/** Supplies inside a burst room whose side door is still shut: no use prompt through its wall (the server refuses them anyway; the same for live rooms and duds). */
+function shutInBurst(pickupId: number): boolean {
+  for (const b of L.def.bursts) if (!(doors & (1 << b.door)) && b.supplies.includes(pickupId)) return true;
+  return false;
+}
 function findTarget(): Target {
   if (me.st !== PSTATE.ALIVE) return null;
   let best: Target = null, bestD = PLAYER.useRange;
@@ -684,7 +689,7 @@ function findTarget(): Target {
     if (d < bestD) { bestD = d; best = { kind: 'note', nv }; }
   }
   for (const pv of world.pickups) {
-    if (pv.taken || !pv.shown) continue;
+    if (pv.taken || !pv.shown || shutInBurst(pv.def.id)) continue;
     const d = Math.hypot(pv.def.x - me.x, (pv.def.y ?? 0) - me.gy, pv.def.z - me.z);
     if (d >= bestD) continue;
     const k = pv.def.kind;
@@ -908,7 +913,17 @@ function onEvent(ev: GameEvent): void {
       const d = L.def.doors[ev[1]], dx = d ? ((d.x0 + d.x1 + 1) / 2) * TILE : 0, dz = d ? ((d.z0 + d.z1 + 1) / 2) * TILE : 0, dy = (d?.lv ?? 0) * STOREY;
       if (d?.kind === 'bridge' && ev[2]) sfx.at(dy).drawbridge(dx, dz);
       else if (d?.kind === 'boom' && ev[2]) sfx.at(dy).boomGate(dx, dz);
-      else sfx.gate();
+      else if (d?.kind !== 'side') sfx.gate(); // a burst-room door is heard through its 'burst' event
+      break;
+    }
+    // A burst room just burst (nothing before this tells a live room from a dud): the door comes off, the crowd spills out.
+    case 'burst': {
+      const [, id, x, z, y, special] = ev;
+      sfx.at(y).doorBurst(x, z, special === 1);
+      hud.banner(t('Burst room!'), true);
+      // world.ts's door-break visual; optional until the renderer lands it, so this stays safe without it.
+      const door = L.def.bursts[id]?.door;
+      if (door !== undefined) world.breakDoor(door, id);
       break;
     }
     case 'step': enterStep(ev[1], true); break;

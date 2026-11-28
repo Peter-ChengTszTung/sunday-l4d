@@ -393,6 +393,17 @@ const INST_ATTR = { aI0: pc.SEMANTIC_ATTR11, aI1: pc.SEMANTIC_ATTR12, aI2: pc.SE
 export const toonInstMat = new pc.ShaderMaterial({ uniqueName: 'ToonInst', attributes: { ...ATTR, ...INST_ATTR }, vertexGLSL: toonVS(false, false, false, true), fragmentGLSL: toonFS(false, false, true) });
 toonInstMat.setParameter('uFogOn', 1); toonInstMat.setParameter('uTorchUse', 1); toonInstMat.setParameter('uCeil', 0); toonInstMat.setParameter('uNear', NEAR_PUFF); toonInstMat.update();
 drawAs(DRAW.PUFF, toonInstMat);
+/**
+ * `toonMat` and `inkBack` drawn instanced at full size (no shrink near the eye), in their rows of the draw order: rigid
+ * scenery that moves (sidedoors.ts: the leaves of the burst-room doors), shaded exactly like the static batches beside it.
+ */
+export const toonInstSolid = new pc.ShaderMaterial({ uniqueName: 'ToonInst', attributes: { ...ATTR, ...INST_ATTR }, vertexGLSL: toonVS(false, false, false, true), fragmentGLSL: toonFS(false, false, true) });
+toonInstSolid.setParameter('uFogOn', 1); toonInstSolid.setParameter('uTorchUse', 1); toonInstSolid.setParameter('uCeil', 0); toonInstSolid.setParameter('uNear', NEAR_OFF); toonInstSolid.update();
+drawAs(DRAW.DOOR, toonInstSolid); // burst-room door leaves (sidedoors.ts): doors have their own row of the draw order
+/** The ink goes in the hull mesh's vertex colours (the instance tint stays white, so both draws share one instance buffer). */
+export const inkBackInst = new pc.ShaderMaterial({ uniqueName: 'UnlitInst', attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR }, vertexGLSL: unlitVS(false, true), fragmentGLSL: unlitFS(false, true) });
+inkBackInst.setParameter('uAlpha', 1); inkBackInst.setParameter('uFogOn', 1); inkBackInst.cull = pc.CULLFACE_FRONT; inkBackInst.update();
+drawAs(DRAW.DOOR, inkBackInst);
 /** Double-sided fogged unlit vertex colour, drawn instanced (comic stars). */
 export const unlitInstMat = new pc.ShaderMaterial({ uniqueName: 'UnlitInstNear', attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR }, vertexGLSL: unlitVS(false, true, true), fragmentGLSL: unlitFS(false, true) });
 unlitInstMat.setParameter('uAlpha', 1); unlitInstMat.setParameter('uFogOn', 1); unlitInstMat.setParameter('uNear', NEAR_SPARK); unlitInstMat.cull = pc.CULLFACE_NONE; unlitInstMat.update();

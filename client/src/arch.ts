@@ -13,6 +13,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import { toonMat, ceilMat, flatMat, inkLineMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import type { GlowSpot } from './atmo';
+import { closedStoreys } from './sidedoors';
 
 const T = TILE;
 const SAFE_WALL = 0xe0884f;
@@ -46,6 +47,8 @@ interface Piece {
   /** It stands on a floor (not hanging over air or a lower roof). */ ground: boolean;
   /** Its top is the top of the wall (a roofline), not the underside of something. */ roof: boolean;
   /** The wall's node at the piece's base. */ n: number;
+  /** A side door hangs on it: nothing of it is drawn below this height (absolute). */ cut?: number;
+  /** A wall of a shut side door's passage: no ink (strokes would stand out of the wall round the door). */ plain?: boolean;
 }
 const NO_PIECES: Piece[] = [];
 
@@ -66,7 +69,11 @@ function ceilingTexture(): HTMLCanvasElement {
 
 export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   const { def, W, H, theme, night } = ctx;
-  const { levels, WH, wall, look, top: segTop, base: segBase } = ctx.S, N = WH * levels, multi = levels > 1;
+  // Walls as they stand while every burst-room door is shut (sidedoors.ts): a real door's tiles are wall here,
+  // like its look-alikes', so the two get the same facade, roofline and lintel. What those tiles keep of an
+  // open tile: their ceiling, and the walls of the passage through them (all behind the shut door).
+  const { S: { wall, top: segTop, base: segBase }, door: doorNode, cut: cutOf, topOf: doorTop } = closedStoreys(ctx);
+  const { levels, WH, look } = ctx.S, N = WH * levels, multi = levels > 1;
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
   /** Wall (or off the map) at tile (x,z) of storey k. */
   const wallAt = (x: number, z: number, k: number) => !inb(x, z) || wall[k * WH + z * W + x] === 1;
@@ -115,6 +122,14 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       if (!wall[nA]) continue;
       const yb = k * STOREY, aTop = k === levels - 1 ? segTop[nA] : Math.min(segTop[nA], yb + STOREY), nB = k * WH + cb;
       let p: Piece;
+      if (wall[nB] && doorNode[nB] && !doorNode[nA]) {
+        // Beside a side door's tile: the wall of its passage, up to its ceiling.
+        // (No higher than the door's own top: in a wall lower than a storey it would stand up over the wall.)
+        const f = look[nB], y1 = Math.min(isIndoor(f) ? yb + CEIL_H : Math.min(aTop, yb + CEIL_H), yb + doorTop({ x0: bx, z0: bz, x1: bx, z1: bz }, k));
+        if (y1 <= yb) continue;
+        out.push({ y0: yb, y1, nf: f, indoor: isIndoor(f), ground: true, roof: false, n: nA, plain: true });
+        continue;
+      }
       if (wall[nB]) {
         // Wall against wall: only the taller one's face above the lower one's top (maps with storeys).
         if (!multi || segTop[nB] >= aTop - 0.05) continue;
@@ -127,10 +142,11 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       }
       // Open air straight above an outdoor stretch of the same wall: one tall facade.
       const last = out[out.length - 1];
-      if (last && !last.indoor && !p.indoor && !p.ground && p.y0 === yb && Math.abs(last.y1 - yb) < 0.01 && segBase[last.n] === segBase[nA]) last.y1 = p.y1;
+      if (cutOf[nA * 4 + di]) p.cut = yb + cutOf[nA * 4 + di];
+      if (last && !p.cut && !last.plain && !last.indoor && !p.indoor && !p.ground && p.y0 === yb && Math.abs(last.y1 - yb) < 0.01 && segBase[last.n] === segBase[nA]) last.y1 = p.y1;
       else out.push(p);
     }
-    for (const p of out) p.roof = p.y1 >= segTop[p.n] - 0.01;
+    for (const p of out) p.roof = !p.plain && p.y1 >= segTop[p.n] - 0.01;
     pieceCache.set(key, out);
     return out;
   };
@@ -157,26 +173,35 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       let anyWall = false;
       for (let k = 0; k < levels; k++) {
         const nd = k * WH + c;
-        if (wall[nd]) anyWall = true; else if (look[nd] !== F.NONE) openCell(x, z, k, nd);
+        if (wall[nd]) { anyWall = true; if (doorNode[nd]) openCell(x, z, k, nd); } else if (look[nd] !== F.NONE) openCell(x, z, k, nd);
       }
       if (!anyWall) continue;
       if (multi) roofTops(x, z);
       for (let di = 0; di < 4; di++) for (const piece of pieces(x, z, di)) {
         const [dx, dz] = DIRS[di];
         const yb = piece.y0, h = piece.y1 - yb, nf = piece.nf, kind = def.wallKind[piece.n], ground = piece.ground;
+        // Behind a side door: everything below `cut` (from the stretch's base) is left out, cut off where it crosses.
+        const cut = piece.cut ? piece.cut - yb : 0, plain = !!piece.plain;
+        if (cut >= h - 1e-3) continue;
         const tx = -dz, tz = dx, n: V3 = [dx, 0, dz];
         const mx = (x + 0.5 + dx * 0.5) * T, mz = (z + 0.5 + dz * 0.5) * T;
         // Face-local frame: u along the wall (-1..1 m), y up from the stretch's base, o out of the wall.
         const P = (u: number, y: number, o: number) => [mx + tx * u + dx * o, yb + y, mz + tz * u + dz * o];
-        const rect = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0, c2: V3 = c) => quad(walls, c, n, [...P(u1, y0, o), ...P(u0, y0, o), ...P(u0, y1, o), ...P(u1, y1, o)], c2);
-        const lit = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => quad(flat, c, null, [...P(u1, y0, o), ...P(u0, y0, o), ...P(u0, y1, o), ...P(u1, y1, o)]);
-        const lbox = (c: V3, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number) => { const a = P(u0, y0, o0), b = P(u1, y1, o1); aabb(walls, c, a[0], a[1], a[2], b[0], b[1], b[2]); };
+        const rect = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0, c2: V3 = c) => {
+          if (y1 <= cut) return;
+          if (y0 < cut) { c = mix3(c, c2, (cut - y0) / (y1 - y0)); y0 = cut; }
+          quad(walls, c, n, [...P(u1, y0, o), ...P(u0, y0, o), ...P(u0, y1, o), ...P(u1, y1, o)], c2);
+        };
+        const lit = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => { if (y1 > cut) { y0 = Math.max(y0, cut); quad(flat, c, null, [...P(u1, y0, o), ...P(u0, y0, o), ...P(u0, y1, o), ...P(u1, y1, o)]); } };
+        const lbox = (c: V3, u0: number, u1: number, y0: number, y1: number, o0: number, o1: number) => { if (y1 <= cut) return; const a = P(u0, Math.max(y0, cut), o0), b = P(u1, y1, o1); aabb(walls, c, a[0], a[1], a[2], b[0], b[1], b[2]); };
         // Ink strokes are beams with thickness: where this stretch stands on a slab or ends under one, keep them
         // inside it, or they show as stray lines on the ceiling below and the floor above. (Never on a flat map.)
         // Under one, 1.5 cm short of it: 2 mm was closer than the depth buffer resolves at range, and the
         // strokes flickered through the floor upstairs.
         const inkLo = yb > 0 ? 0.003 : -1e9, inkHi = multi && (piece.indoor || !piece.roof) ? h - 0.015 : 1e9;
         const line = (u0: number, y0: number, u1: number, y1: number, o = 0.02, t = 0.016) => {
+          if (plain || (cut && Math.max(y0, y1) < cut)) return;
+          if (cut) { y0 = Math.max(y0, cut); y1 = Math.max(y1, cut); }
           const a = P(u0, Math.min(Math.max(y0, inkLo + t), inkHi - t), o), b = P(u1, Math.min(Math.max(y1, inkLo + t), inkHi - t), o);
           beam(ink, a[0], a[1], a[2], b[0], b[1], b[2], t);
         };
@@ -267,12 +292,12 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             lit(glass, -0.82, 0.82, 0.6, 2.5); lit(mul(glass, 0.82), -0.82, 0.82, 0.6, 0.95, 0.035);
             frame(-0.82, 0.82, 0.6, 2.5); line(0, 0.6, 0, 2.5, 0.035, 0.012);
             lbox(mix3(c, WHITE, 0.25), -0.9, 0.9, 0.5, 0.6, 0, 0.09);
-            if (shopK < 0.42 && along === 0 && night > 0.3) glows.push({ x: P(0, 1.6, 0.3)[0], y: yb + 1.6, z: P(0, 1.6, 0.3)[2], size: 1.7, color: 0xffe2a0, k: 0.35 });
+            if (!cut && shopK < 0.42 && along === 0 && night > 0.3) glows.push({ x: P(0, 1.6, 0.3)[0], y: yb + 1.6, z: P(0, 1.6, 0.3)[2], size: 1.7, color: 0xffe2a0, k: 0.35 });
           }
           // Fascia band, then a striped awning on most shops.
           rect(mul(c, 0.45), -1, 1, 3.0, 3.55, 0.012);
           line(-1, 3.55, 1, 3.55, 0.02, 0.012);
-          if (shopK < 0.45) {
+          if (shopK < 0.45 && !cut) {
             const out = 0.85, ya = 3.0, yb = 2.68, up: V3 = [dx * 0.35, 0.94, dz * 0.35];
             for (let sIdx = 0; sIdx < 2; sIdx++) {
               const u0 = sIdx - 1, u1 = sIdx, col = sIdx ? rgb(0xfff1e0) : accent;
@@ -289,7 +314,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             lit(rgb(0x1d1733), -0.78, 0.78, 3.08, 3.48, 0.05);
             for (let i = 0, u = -0.66; i < 5 && u < 0.6; i++) { const wd = 0.14 + hash2(bx + i, bz * 3 + di) * 0.2; lit(col, u, Math.min(0.68, u + wd), 3.15, 3.41, 0.07); u += wd + 0.07; }
             const gp = P(0, 3.28, 0.25);
-            glows.push({ x: gp[0], y: gp[1], z: gp[2], size: 1.5, color: NEON[Math.floor(hash2(bx * 3 + di, bz + 9) * NEON.length)], k: 0.6 });
+            if (!cut) glows.push({ x: gp[0], y: gp[1], z: gp[2], size: 1.5, color: NEON[Math.floor(hash2(bx * 3 + di, bz + 9) * NEON.length)], k: 0.6 });
           }
         } else if (ground && h >= 4 && along === 1 && hash2(bx * 5 + di, bz * 3 + 1) < 0.35 && nf !== F.WATER) {
           // Plain back door with a little lamp-lit step.
@@ -326,7 +351,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
     /** An open node: its ceiling (and, with storeys, the roof over that), and door frames towards +x / +z. */
     function openCell(x: number, z: number, k: number, nd: number): void {
       const f = look[nd], yb = k * STOREY, yc = yb + CEIL_H, ramp = def.ramp[nd] !== 0;
-      const indoor = isIndoor(f);
+      const indoor = isIndoor(f), sideDoor = doorNode[nd] === 1; // (a side door's tile: its ceiling, and nothing else)
       // Stairs and ladders have the hole above them instead of a ceiling.
       // (cull.ts counts on these: a ceiling over every indoor tile that is not a stair, a roof over the `roofed` ones.)
       if (indoor && !ramp) {
@@ -334,13 +359,15 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         const b = ceil.pos.length / 3, x0 = x * T, x1 = x0 + T, z0 = z * T, z1 = z0 + T;
         // Under another storey the ceiling hangs a hair below the slab line: props and clutter upstairs stand
         // exactly on that line, and their undersides would z-fight with it.
-        const yq = multi && k + 1 < levels ? yc - 0.03 : yc;
+        // (Over a side door's tile in a wall lower than a storey, no higher than the door: it would show over the wall.)
+        const yq = Math.min(multi && k + 1 < levels ? yc - 0.03 : yc, sideDoor ? yb + doorTop({ x0: x, z0: z, x1: x, z1: z }, k) : 1e9);
         ceil.pos.push(x0, yq, z0, x1, yq, z0, x1, yq, z1, x0, yq, z1);
         ceil.uv.push(x, z, x + 1, z, x + 1, z + 1, x, z + 1);
         for (let i = 0; i < 4; i++) { ceil.nor.push(0, -1, 0); ceil.col.push(c[0], c[1], c[2]); }
         ceil.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
         // Structural beams: concrete every 4 tiles in plain interiors, timber every 3 in wooden rooms. Up to the
         // ceiling (yq), not the slab line: under another storey their tops were the floor above, and flickered.
+        if (sideDoor) return;
         if (f === F.INTERIOR && x % 4 === 0) aabb(walls, mul(c, 0.72), x0 - 0.16, yc - 0.3, z0, x0 + 0.16, yq, z1);
         if (f === F.WOOD && z % 3 === 0) aabb(walls, rgb(0x8a5f3f), x0, yc - 0.22, z0 - 0.1, x1, yq, z0 + 0.1);
         // An upstairs room with open air beside it (a lookout, a treehouse deck, a covered bridge) is a canopy:
@@ -387,11 +414,11 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           }
         }
       }
-      if (def.floor[nd] === F.NONE || f === F.WATER || ramp) return;
+      if (def.floor[nd] === F.NONE || f === F.WATER || ramp || sideDoor) return;
       // Door frames and headers where the floor type changes (room thresholds, building entrances).
       for (const [ox, oz] of [[1, 0], [0, 1]]) {
         if (!inb(x + ox, z + oz)) continue;
-        const md = nd + oz * W + ox, g = def.floor[md] === F.NONE || def.ramp[md] ? F.NONE : look[md];
+        const md = nd + oz * W + ox, g = def.floor[md] === F.NONE || def.ramp[md] || doorNode[md] ? F.NONE : look[md];
         if (g === F.NONE || g === F.WATER || g === f || !(indoor || isIndoor(g))) continue;
         const entrance = indoor !== isIndoor(g);
         const ix = indoor ? x : x + ox, iz = indoor ? z : z + oz; // the indoor side
@@ -403,7 +430,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           const px = hx - oz, pz = hz - ox, qx = px + (indoor ? ox : -ox), qz = pz + (indoor ? oz : -oz);
           if (!inb(px, pz) || !inb(qx, qz)) break;
           const pn = k * WH + pz * W + px, qn = k * WH + qz * W + qx;
-          if (def.floor[pn] === F.NONE || def.ramp[pn] || look[pn] !== look[k * WH + iz * W + ix] || def.floor[qn] === F.NONE || def.ramp[qn] || isIndoor(look[qn])) break;
+          if (doorNode[pn] || doorNode[qn] || def.floor[pn] === F.NONE || def.ramp[pn] || look[pn] !== look[k * WH + iz * W + ix] || def.floor[qn] === F.NONE || def.ramp[qn] || isIndoor(look[qn])) break;
           hx = px; hz = pz;
         }
         const col = entrance ? mix3(rgb(theme.buildings[Math.floor(hash2(Math.floor(hx / 3) + 91, Math.floor(hz / 3) + 17) * theme.buildings.length)]), WHITE, 0.2) : mul(mix3(wallC, WHITE, 0.25), 0.8);

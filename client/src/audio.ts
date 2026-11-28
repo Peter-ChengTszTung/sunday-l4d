@@ -1012,6 +1012,37 @@ export class Sfx {
     this.emit([x, z], { reach: 2, wet: 0.5, prio: true, jit: 0.05 }, () => { this.hiss('lowpass', 1800, 90, 0.4, 1, 0.004, 0.6); this.tone('sine', 110, 30, 0.9, 0.004, 0.45); });
     this.dip(0.5, 0.4); this.shellshock(d, 4);
   }
+  /**
+   * A burst-room door coming off (call `at(y)` first). A low body thump and a dark crash, two dry wood cracks,
+   * splinters ticking out, planks clonking on the floor, then the room's crowd spills out moaning, a couple of
+   * them yelling. `special`: a heavier hit with a throaty roar under the crowd. Played only on the server's 'burst' event.
+   */
+  doorBurst(x: number, z: number, special: boolean): void {
+    const l = this.lis, d = Math.hypot(x - l.x, (this.srcY ?? 0) - (l.y ?? 0), z - l.z), k = special ? 1.2 : 1;
+    this.emit([x, z], { reach: 2, wet: 0.45, prio: true, jit: 0.04 }, () => {
+      // The hit: chest-deep thump plus a crash of noise closing down fast.
+      this.tone('sine', 95, 32, 0.75 * k, 0.003, 0.35);
+      this.hiss('lowpass', 2400, 120, 0.6, 0.55 * k, 0.003, 0.32);
+      // Wood giving way: two dry midrange cracks and the door's hollow knock.
+      this.hiss('bandpass', 1900, 900, 1.3, 0.45, 0.001, 0.05);
+      this.hiss('bandpass', 1300, 700, 1.6, 0.35, 0.001, 0.06, rnd(0.03, 0.06));
+      this.tone('triangle', 210, 165, 0.3, 0.002, 0.12);
+      // Splinters flying and planks hitting the floor.
+      for (let i = 0, w = 0.02; i < 6; i++, w += rnd(0.02, 0.06)) this.hiss('highpass', rnd(2600, 5000), 2200, 0.9, 0.12 * (1 - i * 0.12), 0.001, rnd(0.015, 0.04), w);
+      for (let i = 0, w = rnd(0.22, 0.3); i < 3; i++, w += rnd(0.08, 0.16)) {
+        this.tone('triangle', rnd(240, 420), rnd(200, 300), 0.16 - i * 0.04, 0.002, 0.08, w);
+        this.hiss('bandpass', rnd(900, 1600), 600, 2, 0.08, 0.001, 0.05, w);
+      }
+      // The crowd: two yells, then ragged moans overlapping behind them.
+      for (let i = 0; i < 2; i++) { const [a, b] = pick(VOWELS); this.vocal(rnd(165, 240), rnd(100, 135), a, b, 0.35, 0.06, rnd(0.5, 0.8), rnd(0.12, 0.3) + i * 0.15); }
+      for (let i = 0; i < 3; i++) { const [a, b] = pick(VOWELS); this.vocal(rnd(85, 140), rnd(60, 95), a, b, 0.3, rnd(0.08, 0.2), rnd(0.6, 1.1), 0.45 + i * rnd(0.18, 0.32)); }
+      if (special) {
+        this.growl(80, 46, 0.5, 0.08, 0.9, 0.18);
+        this.vocal(62, 40, 315, 560, 0.45, 0.1, 0.9, 0.2);
+      }
+    });
+    this.dip(special ? 0.45 : 0.35, 0.35); this.shellshock(d, special ? 3.2 : 2.6);
+  }
   /** One burst of a twin-bell alarm clock (call every ~0.3 s while it rings). */
   ring(x: number, z: number): void {
     this.emit([x, z], { reach: 2.9, wet: 0.4, prio: true }, () => { for (let i = 0; i < 8; i++) this.tone('square', i % 2 ? 2350 : 1980, i % 2 ? 2300 : 1950, 0.32, 0.002, 0.03, i * 0.036); });
