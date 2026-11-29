@@ -10,7 +10,9 @@ import { type Ctx, CHUNK, newGeo, quad, sideQuad, aabb, mul, mix3, SLAB_T } from
 import { floorColors } from './ground';
 
 const T = TILE;
-const EDGE = 0xb4b1c8, UNDER = 0x6f6c88, INKY = 0x1a1226;
+const EDGE = 0xb4b1c8, UNDER = 0x8a87a6, INKY = 0x1a1226;
+/** Under a slab: a downstand beam every BEAM_EVERY tiles (4 m), and one along each edge that ends in the open. */
+const BEAM_EVERY = 2, BEAM_W = 0.3, BEAM_D = 0.22, EDGE_BEAM = 0.3;
 const RAIL = 0xd4d1e2, POST = 0x54506e;
 const STRINGER = 0x4a4662;
 const LADDER = 0xffb84a, RUNG = 0xfff1c9;
@@ -92,8 +94,58 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
   // stands over one. Over a room, the room's ceiling is the underside.
   // (cull.ts repeats this test to know where a sight line from below is stopped: keep the two in step.)
   const underC = rgb(UNDER);
+  /**
+   * A floor of storey `lv` over tile (x,z): where the beams run. (A wall that starts on that storey gets its underside
+   * in the loop further down, but no beams: they stop at it, with an edge beam along it.)
+   */
+  const slabAt = (x: number, z: number, lv: number): boolean => def.floor[lv * WH + z * W + x] !== F.NONE;
+  /** ...and its underside shows (the test of the loop below). */
+  const underAt = (x: number, z: number, lv: number): boolean => { const n = lv * WH + z * W + x; return inb(x, z) && slabAt(x, z, lv) && !wall[n - WH] && !isIndoor(look[n - WH]); };
+  // The structure under it, so it reads as a deck overhead and not as a patch of dark sky: beams across it every
+  // 4 m, and a deeper one along every edge where the slab ends in the open. Runs of tiles are one box each (broken
+  // at chunk borders), with an ink hull; all of it hangs under the underside, inside the slab's own footprint.
+  for (let lv = 1; lv < levels; lv++) {
+    const yu = lv * STOREY - SLAB_T, beamC = mul(underC, 0.8), edgeBeamC = mul(rgb(EDGE), 0.8), t = 0.018;
+    const box = (c: V3, x0: number, z0: number, x1: number, z1: number, d: number) => {
+      const solid = newGeo(), hull = newGeo();
+      aabb(solid, c, x0, yu - d, z0, x1, yu, z1);
+      aabb(hull, [1, 1, 1], x0 - t, yu - d - t, z0 - t, x1 + t, yu + t, z1 + t);
+      batchFor((x0 + x1) / 2, (z0 + z1) / 2).raw(solid, hull);
+    };
+    for (let x = 0; x < W; x += BEAM_EVERY) {
+      let start = -1;
+      for (let z = 0; z <= H; z++) {
+        const on = z < H && underAt(x, z, lv);
+        if (start >= 0 && (!on || z % CHUNK === 0)) { box(beamC, (x + 0.5) * T - BEAM_W / 2, start * T, (x + 0.5) * T + BEAM_W / 2, z * T, BEAM_D); start = -1; }
+        if (on && start < 0) start = z;
+      }
+    }
+    // Open edges: the slab stops there (nothing of this storey beside it), and no wall comes up from below to meet it.
+    for (const horiz of [true, false]) {
+      const NJ = horiz ? H : W, NI = horiz ? W : H;
+      for (let j = 0; j < NJ; j++) for (const side of [-1, 1]) {
+        let start = -1;
+        for (let i = 0; i <= NI; i++) {
+          let on = false;
+          if (i < NI) {
+            const x = horiz ? i : j, z = horiz ? j : i, ax = horiz ? x : x + side, az = horiz ? z + side : z;
+            if (underAt(x, z, lv)) {
+              const m = lv * WH + az * W + ax;
+              on = !inb(ax, az) || (!slabAt(ax, az, lv) && !(wall[m - WH] && top[m - WH] >= yu - 0.01));
+            }
+          }
+          if (start >= 0 && (!on || i % CHUNK === 0)) {
+            const e = (side > 0 ? j + 1 : j) * T, c0 = Math.min(e, e - side * EDGE_BEAM), c1 = Math.max(e, e - side * EDGE_BEAM);
+            if (horiz) box(edgeBeamC, start * T, c0, i * T, c1, EDGE_BEAM); else box(edgeBeamC, c0, start * T, c1, i * T, EDGE_BEAM);
+            start = -1;
+          }
+          if (on && start < 0) start = i;
+        }
+      }
+    }
+  }
   for (let lv = 1; lv < levels; lv++) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    const n = lv * WH + z * W + x, yb = lv * STOREY, upWall = wall[n] === 1 && base[n] === yb;
+    const n = lv * WH + z * W + x, yb = lv * STOREY, upWall = wall[n] === 1 && Math.abs(base[n] - yb) < 0.01; // (base is float32: never === yb)
     if (!(def.floor[n] !== F.NONE || upWall) || wall[n - WH] || isIndoor(look[n - WH])) continue;
     const g = newGeo(), x0 = x * T, z0 = z * T, yu = yb - SLAB_T;
     quad(g, underC, [0, -1, 0], [x0, yu, z0, x0 + T, yu, z0, x0 + T, yu, z0 + T, x0, yu, z0 + T]);

@@ -49,6 +49,7 @@ import type { Geo } from './geo';
 import { meshEntity } from './gfx';
 import { type Storeys, SLAB_T } from './worldkit';
 import { PVS } from './pvs';
+import { wallCaps, ceilingUnder } from './areas';
 
 const T = TILE;
 /** Tiles per side of a part, and of one of the boxes a part's triangles are sorted into (the boxes are what is tested). */
@@ -392,13 +393,15 @@ export function buildCull(L: Level, S: Storeys, fogFar: number, add: (e: pc.Enti
     }
     // These mirror what is drawn across each plane: ceilings (arch.ts), slab undersides (storeys.ts), upper
     // floors (ground.ts), roofs and wall tops (arch.ts). Anything not listed there leaves the tile open.
+    // An open-topped room (a flatcar's low sides) has no ceiling: arch.ts skips it where ceilingUnder() is 0.
+    const caps = wallCaps(def, S);
     for (let p = 0; p <= levels; p++) {
       const a = new Uint8Array(WH), b = new Uint8Array(WH), dn = new Uint8Array(WH);
       if (p > 0) for (let c = 0; c < WH; c++) {
         const lo = (p - 1) * WH + c, hi = p < levels ? p * WH + c : -1, yp = p * STOREY;
-        const wallLo = wall[lo] === 1, massLo = wallLo && top[lo] >= yp - 1e-3, roomLo = !wallLo && isIndoor(look[lo]) && !def.ramp[lo];
+        const wallLo = wall[lo] === 1, massLo = wallLo && top[lo] >= yp - 1e-3, roomLo = !wallLo && isIndoor(look[lo]) && !def.ramp[lo] && ceilingUnder(caps[lo]) > 0;
         const floorHi = hi >= 0 && def.floor[hi] !== F.NONE, wallHi = hi >= 0 && wall[hi] === 1;
-        const under = !wallLo && !isIndoor(look[lo]) && (floorHi || (wallHi && base[hi] === yp));
+        const under = !wallLo && !isIndoor(look[lo]) && (floorHi || (wallHi && Math.abs(base[hi] - yp) < 0.01));
         const solid = massLo && !hollow[p - 1][c];
         a[c] = solid || under ? 0 : 1;
         b[c] = solid || roomLo ? 0 : 1;
