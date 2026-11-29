@@ -99,7 +99,8 @@ export default [
       const z = getSwallowed(t);
       t.cmd('bot add Buddy stand');
       const buddy = t.player('Buddy');
-      t.cmd(`tp ${AT.x},${AT.z - 6} Buddy`);
+      // In front of it, where the belly shows (server/combat.ts claimPart: a belly claim from behind its body is a body hit).
+      t.cmd(`tp ${AT.x},${AT.z + 6} Buddy`);
       const hp0 = z.hp;
       // A body shot is not a belly shot.
       t.fire(buddy, z); t.ticks(4);
@@ -119,6 +120,24 @@ export default [
       t.log(`belly break in ${shots} rifle shots; hp ${hp0} -> ${Math.round(z.hp)}`);
       t.ticks(1);
       t.eq(z.st, ZSTATE.STAGGER, 'staggering');
+    },
+  }),
+  scenario({
+    name: 'snacker-belly-from-behind',
+    about: 'A belly claim from behind its body counts as a body hit (server/combat.ts claimPart); from in front it is a belly hit. One feed line for the swallow',
+    run(t) {
+      t.cmd('god on all');
+      const z = getSwallowed(t);
+      t.expect(!t.events('msg').some((e) => /swallowed/i.test(String(e[1]))), "no server feed line for the swallow (clients write their own on 'pin')");
+      t.cmd('bot add Buddy stand');
+      const buddy = t.player('Buddy');
+      // Straight behind it (it faces (-sin ry, -cos ry)), then straight in front; each shot right after the move.
+      const at = (k: number) => { buddy.x = z.x + Math.sin(z.ry) * 6 * k; buddy.z = z.z + Math.cos(z.ry) * 6 * k; };
+      at(1); t.fire(buddy, z, { part: BPART.BELLY }); t.ticks(4);
+      at(1); t.fire(buddy, z, { part: BPART.BELLY }); t.ticks(4);
+      t.eq(bfx(t, BFX.BELLY_HIT).length, 0, 'belly hits claimed from behind it');
+      at(-1); t.fire(buddy, z, { part: BPART.BELLY }); t.ticks(4);
+      t.eq(bfx(t, BFX.BELLY_HIT).length, 1, 'belly hits claimed from in front');
     },
   }),
   scenario({

@@ -305,11 +305,12 @@ export const SNATCHER = {
   /** Damage it takes while holding someone before it lets go and reels back (about a third of its 170 hp: two pistol or rifle shots, one shotgun blast, magnum or bat swing). */
   breakDmg: 50,
   /**
-   * Self-clear: for `selfClear` s after the grab the victim may still fire and shove (server allows
-   * `lag` s more for the trip to it). Their shove frees them whenever it reaches the Snatcher
-   * (shoveReaches; always true for one facing it once reeled within chokeDist).
+   * Self-clear: for `selfClear` s after the grab the victim may still fire and shove. The server allows
+   * `lag` s more: the 'pin' event's trip out plus the shot's trip back (about one round trip, so 0.35 s
+   * covers pings up to ~300 ms with a tick of slack). Their shove frees them whenever it reaches the
+   * Snatcher (shoveReaches; always true for one facing it once reeled within chokeDist).
    */
-  selfClear: 0.35, lag: 0.2,
+  selfClear: 0.35, lag: 0.35,
 };
 /**
  * A shove from someone facing yaw `ry` reaches a zombie of radius `r` that is (dx, dz) m from them

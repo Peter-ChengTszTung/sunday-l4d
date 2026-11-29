@@ -130,4 +130,9 @@ export interface BossDef {
   reviveMul?(z: Zombie): number;
   /** It no longer holds `p` (any cause: its h.unpin, a stun, its death, their down). */
   released?(z: Zombie, p: Player, h: BossHost): void;
+  /**
+   * Testing Room AI freeze ('freeze', 'spawn ... frozen'): runs instead of `tick` while frozen. Finish only what can't
+   * wait for the AI (the Pillow Pile's pending split); no moving or attacking.
+   */
+  frozen?(z: Zombie, h: BossHost): void;
 }

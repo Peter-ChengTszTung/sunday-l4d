@@ -7,12 +7,12 @@
 import { ZTYPES, ZT, ZSTATE, PSTATUS, WEAPONS, MEDS, ARMOR, THROW_MAX, MAX_PLAYERS, DROOLER, TICK_HZ, SNAP_EVERY, DIFFICULTIES, medIndex, isSignature, type DifficultyId } from '../shared/constants';
 import { BOSS_TYPE, type BossId } from '../shared/bosses';
 import { BAYS, BENCH, HUB, RACK, bayById, spotM } from '../shared/testroom';
-import { COMMANDS, DSHAPE, parseLine, type ArgValue, type Command } from '../shared/testcmd';
+import { COMMANDS, DSHAPE, argValue, parseLine, type ArgValue, type Command } from '../shared/testcmd';
 import type { ClientMsg, GameEvent, ServerMsg } from '../shared/protocol';
 import { cellOf } from '../shared/level';
 import { yawFromTo, fwdX, fwdZ } from '../shared/geom';
 import { HORDE, r2 } from './tuning';
-import { BOT_MODES, NO_SOCKET, botStep, newBot, type Bot, type BotMode } from './testbots';
+import { BOT_MODES, NO_SOCKET, botEvent, botStep, newBot, type Bot, type BotMode } from './testbots';
 import type { Room } from './room';
 import type { Player, Zombie } from './types';
 
@@ -78,7 +78,10 @@ export class Sandbox {
     const evs = this.room.events;
     if (evs !== this.logArr) { this.logArr = evs; this.logAt = 0; }
     for (; this.logAt < evs.length; this.logAt++) {
-      this.log.push({ t: r2(this.room.time), k: this.steps_, ev: evs[this.logAt] });
+      const ev = evs[this.logAt];
+      this.log.push({ t: r2(this.room.time), k: this.steps_, ev });
+      // A knockback or pull aimed at a bot: it has no client to apply it, so the bot does (testbots.ts botPush).
+      if ((ev[0] === 'kb' || ev[0] === 'pull') && this.bots.size) { const b = this.bots.get(ev[1]); if (b) botEvent(b, ev); }
     }
     if (this.log.length > RECORD_MAX) this.log.splice(0, this.log.length - RECORD_MAX);
   }
@@ -90,6 +93,17 @@ export class Sandbox {
     if (f !== undefined) { const p = players.find((q) => q.id === f); if (p) return [p]; }
     return this.bench.size ? players.filter((p) => !this.bench.has(p.id)) : players;
   }
+  /** A piece `child` split off `parent` keeps its per-spawn freeze and forced target. */
+  inherit(child: Zombie, parent: Zombie): void {
+    if (this.frozenIds.has(parent.id)) this.frozenIds.add(child.id);
+    const f = this.forced.get(parent.id);
+    if (f !== undefined) { this.forced.set(child.id, f); child.target = f; }
+  }
+  /** Zombie `z`'s forced target ('spawn ... target=WHO') if it is among `players`; else null. */
+  forcedOf(z: Zombie, players: Player[]): Player | null {
+    const f = this.forced.get(z.id);
+    return f === undefined ? null : players.find((q) => q.id === f) ?? null;
+  }
   isGod(p: Player): boolean { return this.gods.has(p.id) || this.bench.has(p.id); }
   isBench(p: Player): boolean { return this.bench.has(p.id); }
   private get bench(): Set<number> { const s = new Set<number>(); for (const b of this.bots.values()) if (b.bench) s.add(b.p.id); return s; }
@@ -100,7 +114,13 @@ export class Sandbox {
     const id = typeof m.id === 'number' ? m.id : 0;
     let c: Command | null = null;
     if (typeof m.line === 'string') c = parseLine(m.line.slice(0, 300));
-    else if (typeof m.cmd === 'string') c = { cmd: m.cmd.toLowerCase(), pos: Array.isArray(m.pos) ? (m.pos as ArgValue[]) : [], opt: m.opt && typeof m.opt === 'object' ? (m.opt as Record<string, ArgValue>) : {} };
+    else if (typeof m.cmd === 'string') {
+      // window.__test / __test.call: strings are read as the console reads a token ('107,40' is metres, 'on' is true).
+      const val = (v: unknown): ArgValue => (typeof v === 'string' ? argValue(v) : v as ArgValue);
+      const opt: Record<string, ArgValue> = {};
+      if (m.opt && typeof m.opt === 'object') for (const [k, v] of Object.entries(m.opt)) opt[k.toLowerCase()] = val(v);
+      c = { cmd: m.cmd.toLowerCase(), pos: Array.isArray(m.pos) ? m.pos.map(val) : [], opt };
+    }
     if (!c) return { t: 'sbx', id, ok: false, err: 'Empty command' };
     try { return { t: 'sbx', id, ok: true, out: this.run(c, from) }; }
     catch (e) {
@@ -319,7 +339,8 @@ export class Sandbox {
     },
     freeze(this: Sandbox, c: Command) {
       const on = c.pos[0] !== false, ids = c.pos.filter((v): v is number => typeof v === 'number');
-      if (!ids.length) { this.aiFrozen = on; return { msg: `AI ${on ? 'frozen' : 'running'}` }; }
+      // No ids: all AI. `freeze off` also lifts every per-zombie freeze ('spawn ... frozen', 'freeze on ZID').
+      if (!ids.length) { this.aiFrozen = on; if (!on) this.frozenIds.clear(); return { msg: `AI ${on ? 'frozen' : 'running'}` }; }
       for (const i of ids) { if (on) this.frozenIds.add(i); else this.frozenIds.delete(i); }
       return { msg: `${on ? 'Froze' : 'Unfroze'} ${ids.join(', ')}` };
     },

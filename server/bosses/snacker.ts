@@ -172,7 +172,7 @@ function swallow(z: Zombie, h: BossHost, s: S, p: Player): void {
   s.act = A.CHEW; s.victim = p.id; s.held = 0; s.dig = 0; s.belly = 0; s.broke = false;
   h.fx(z, BFX.SWALLOW, z.x, z.y, z.z, p.id, 0);
   h.bumpIntensity(p, 0.3);
-  h.msg(`${p.name} was swallowed by the Midnight Snacker!`);
+  // No feed line here: every client writes its own on the 'pin' event (main.ts), with the victim's banner.
   setAux(z, s);
 }
 

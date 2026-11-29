@@ -4,7 +4,7 @@ import * as pc from 'playcanvas';
 import { TILE, STOREY, PLAYER } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import { type Geo, sphere, ring, make, merge } from './geo';
-import { app, device, DRAW, drawAs, meshEntity, makeUnlit, makeGlow, rgb, setFog, setAtmosphere, setLightMap, setTime, type V3 } from './gfx';
+import { app, device, DRAW, drawAs, meshEntity, makeUnlit, makeGlow, rgb, setFog, setAtmosphere, setLightMap, setShade, setTime, type V3 } from './gfx';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
 import { closedStoreys } from './sidedoors';
 
@@ -19,9 +19,13 @@ const RAINY: Record<string, boolean> = { ch1: true };
  *   amb    scale on the hemisphere ambient; warm / cool: gains on the street lamps and the ceiling fixtures;
  *   warmR  reach of a street lamp's pool in metres (default 11; its bright middle band ends at 2/3 of that);
  *   zones  rectangles (metres, one storey) whose lamps are baked dimmer: `k` scales their light;
- *   sun    a low sun on the east horizon (+x), a dip in the skyline for it, and the light coming from that side.
+ *   sun    a low sun on the east horizon (+x), a dip in the skyline for it, and the light coming from that side;
+ *   shade  one rectangle (metres) where all the world light but the flashlight drops to `k` (gfx.ts setShade): a room kept dark.
  */
-interface Look { torch: number; amb?: number; warm?: number; cool?: number; warmR?: number; zones?: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[]; sun?: boolean }
+interface Look {
+  torch: number; amb?: number; warm?: number; cool?: number; warmR?: number; zones?: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[]; sun?: boolean;
+  shade?: { x0: number; z0: number; x1: number; z1: number; k: number };
+}
 const LOOK: Record<string, Look> = {
   ch1: { torch: 0.9 },
   // Visiting Hours: pastel walls, so a weaker beam. The Dreamwell Sleep Clinic (storey 2) keeps its lights low.
@@ -30,6 +34,9 @@ const LOOK: Record<string, Look> = {
   ch3: { torch: 0.8, amb: 0.85, warm: 1.2, warmR: 13.5 },
   // Morning Bell: daylight. The beam is a hint on the wall, and the sun is up.
   ch4: { torch: 0.35, sun: true },
+  // The Testing Room's dark bay (shared/testroom.ts, tiles x 91-106, z 6-29 with its dog-leg): no lamps and a deep
+  // shade, so a torch and the Weeper read as they would in a dark chapter; every other bay keeps its lamps.
+  testroom: { torch: 0.9, shade: { x0: 182, z0: 12, x1: 214, z1: 60, k: 0.28 } },
 };
 const DEFAULT_LOOK: Look = { torch: 0.85 };
 const lookOf = (ctx: Ctx): Look => LOOK[ctx.def.id] ?? DEFAULT_LOOK;
@@ -332,6 +339,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
   setAtmosphere(up(tint([0.4, 0.34, 0.5], fog, 0.4), 0.15), up(tint([0.56, 0.58, 0.72], mix3(s1, s0, 0.35), 0.4), 0.12), mul(up(tint([0.4, 0.34, 0.3], s0, 0.25), 0.45), 1 / amb), tint([1, 1, 1], mix3(fog, s0, 0.5), 0.1), 0.25 + 0.75 * ctx.night,
     // With the sun up the light comes from the east, as high as the moon's did (floors keep their band).
     { warm: lk.warm, cool: lk.cool, torch: lk.torch, sunDir: lk.sun ? [0.75, 1, 0.3] : undefined });
+  setShade(lk.shade ? [lk.shade.x0, lk.shade.z0, lk.shade.x1, lk.shade.z1] : null, lk.shade?.k);
 
   const light = bakeLightMap(ctx);
   ctx.textures.push(light);

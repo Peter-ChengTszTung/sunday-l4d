@@ -150,6 +150,7 @@ interface BossDef {
   shoved?(z, p, h): void;                        // a survivor's shove reached it
   reviveMul?(z): number;                         // revive speed x for everyone while alive (0 = no revives)
   released?(z, p, h): void;                      // it no longer holds p, for any reason
+  frozen?(z, h): void;                           // Testing Room AI freeze: instead of tick (finish a pending split only)
 }
 ```
 

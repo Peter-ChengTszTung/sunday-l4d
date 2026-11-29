@@ -22,10 +22,13 @@ doors before they go into a chapter. People, browser agents and headless scripts
 
 - **Dev server:** `npm run dev`. In the lobby, press **TESTING ROOM**. The button shows on Vite dev builds or with
   `?debug`. You can also open `http://localhost:3000/?testroom`, or `?debug&testroom` to keep the mouse free.
-- Each press makes a fresh, unlisted room. Others can join it by its code.
-- **Production:** it cannot open. `Room` only gets a sandbox when the server allows debug (`!PROD` or
-  `ALLOW_DEBUG=1`). Otherwise chapter 99 falls back to chapter 1, and every `'sbx'` command is refused with
-  "Not a Testing Room".
+- Each press makes a fresh room. A Testing Room is never listed (even when joined by a made-up code with chapter 99)
+  and quick play never puts anyone in one. Others can join it by its code.
+- **Production:** it cannot open. `Room` only gets a sandbox when the server allows the Testing Room: `!PROD` or
+  `ALLOW_TESTROOM=1` (its own flag; `ALLOW_DEBUG=1` keeps only the older debug features: step jumps, `dbgz`,
+  `dbgf`). Otherwise chapter 99 falls back to chapter 1, and every `'sbx'` command is refused with "Not a Testing
+  Room".
+- **Closing:** the room closes when its last real survivor leaves; bots (no socket) don't keep it open.
 - **What it leaves out:** no director, no wanderers, no roaming Brute or Weeper, no objectives, no wipe. Every burst
   room is a dud until you arm it. What still runs on its own: queued hordes (from `horde`, traps, a Puffer's goo,
   an Alarm Clock) and a step's Brute or boss.
@@ -43,7 +46,7 @@ at the spawn spot. `scripts/scenarios/testroom.ts` checks that every spot is ope
 | `corridor` | 42 m corridor ending in a wall bay: Charger rush and wall pin (stand has the wall 1 m behind) | 69, 7 | 69, 23 | 77, 15, yaw 2.55, pitch -0.2 |
 | `pillars` | 2x2 pillars that break line of sight: inhale, lasso | 107, 53 | 107, 21 | 125, 55, yaw 0.54, pitch -0.12 |
 | `cover` | 1.1 m knee walls, and a raised platform on storey 1 (stairs at x 168-171, z 24-31): shockwaves, cover | 155, 53 | 155, 25 | 141, 57, yaw -0.41, pitch -0.12 |
-| `dark` | Indoors, no lamps, dog-leg entrance: Weeper, torch | 197, 47 | 197, 21 | 197, 49, yaw 0, pitch -0.1 |
+| `dark` | Indoors, no lamps, dog-leg entrance, a deep shade (`client/src/atmo.ts` LOOK.testroom; the torch is not dimmed): Weeper, torch | 197, 47 | 197, 21 | 197, 49, yaw 0, pitch -0.1 |
 | `hazard` | Goo and fire (`hazard`), Piggyback steering; GOO and FIRE marks on the floor | 237, 41 | 237, 25 | 237, 57, yaw 0, pitch -0.2 |
 | `stairs` | Stairs (+x), a ladder (-z) and a deck on storey 1 | 13, 101 | 35, 4.2, 105 | 11, 81, yaw -2.45, pitch 0.05 |
 | `traps` | Alarm cars (traps 0-2) and nightlights on the south wall (traps 3-5) | 75, 79 | 75, 105 | 75, 77, yaw 3.14, pitch -0.15 |
@@ -87,7 +90,7 @@ be numbers, `x,z` or `x,y,z` lists, `on`/`off`/`true`/`false`, or words.
 | `trigger step [boss=ID] [at=WHERE] [brute] [horde]` | Begins the step again with those fields, exactly as a chapter's step would (`Room.runStep`). |
 | `trigger boss ID [WHERE]` | Shorthand for `step boss=ID at=WHERE`: the `Step.boss` path, `pendingBoss` then `spawnStepBoss`. |
 | `hazard goo\|fire [WHERE] [r=M] [life=S]` | A goo puddle (default r 3, 30 s), or a fire patch thrown by you. |
-| `freeze [on\|off] [ZID...]` | Freezes all AI, or the listed zombies. Frozen zombies still take damage. |
+| `freeze [on\|off] [ZID...]` | Freezes all AI, or the listed zombies. Frozen zombies still take damage, and a boss still finishes what can't wait (`BossDef.frozen`: a Pillow Pile hit past its threshold splits; its pieces stay frozen). `freeze off` with no ids also lifts every per-zombie freeze (`frozen` spawns included). |
 | `time SCALE` | 0.1 to 4. Steps stay fixed at 1/30 s; the scale changes how many run per real tick. |
 | `pause` / `resume` / `tick N` | `tick N` runs N fixed steps and leaves the world paused. |
 | `events [TYPE] [since=S] [limit=N]` / `events clear` | The recorded event log: every `GameEvent` with room time and step count (last 20 000). |
@@ -138,6 +141,8 @@ await __test.cmd('trigger boss bell arena');           // any console line
 await __test.call('spawn', ['walker', 'arena'], { count: 5, frozen: true });
 ```
 
+- Strings are read as console tokens: `__test.spawn('snacker', '107,40')`, `__test.tp('109,49')` and
+  `__test.god('on')` work as the console lines do.
 - Last argument as an object: every command (`spawn`, `clear`, `reset`, `god`, `give`, `tp`, `hp`, `difficulty`,
   `survivors`, `horde`, `trigger`, `hazard`, `freeze`, `time`, `pause`, `resume`, `tick`, `events`, `state`, `bot`,
   `bays`, `help`) takes positional arguments, and a final plain object becomes the named options.
@@ -165,7 +170,9 @@ npm run test:scenarios -- --list
 ## Bots
 
 A bot is a `Player` with no socket. It acts only through the messages a client sends (`'p'`, `'f'`, `'v'`, `'r'`), so
-the server checks it like anyone else. Dev rooms let it fire weapons it never picked up (rifle by default,
+the server checks it like anyone else. What a client does to itself on the server's say-so the bot does too: a `'kb'`
+hop and a `'pull'` move it (`testbots.ts` botPush, eased out as `main.ts` updateMe does), so bots can be bowled,
+slapped, inhaled and swallowed. Dev rooms let it fire weapons it never picked up (rifle by default,
 `weapon=ID`).
 
 | Mode | What it does |
@@ -247,6 +254,11 @@ Scenarios so far (all pass):
 | `burst-fuse` | An armed fuse room bursts by its trigger. |
 | `knockdown-gating` | No firing or shoving while flat. |
 | `step-boss-snacker`, `-nurse`, `-pillow`, `-bell` | `Step.boss` brings each boss at `bossAt` with scaled health and a `'boss'` event. |
+| `bot-knockback`, `bot-inhaled-swallowed` | Bots are moved by `'kb'` and `'pull'`; a Snacker inhales and swallows one. |
+| `bell-summon-count` | The third slam calls exactly `BELL.summonSize` commons. |
+| `piggyback-client-hands-off`, `piggyback-stale-keys` | A real leap and the client's 20 Hz `'p'` pattern ride at `PIGGY.steer`; keys not heard for 0.3 s count as hands off. |
+| `snacker-belly-from-behind` | A belly claim from behind its body is a body hit; one feed line for a swallow. |
+| `review-*` | Bots don't keep a room open, Testing Rooms are unlisted, a grab ends a knockdown, per-player maps are pruned, late joiners hear the boss, `__test` strings, forced targets for every special, frozen pillow splits and `freeze off`. |
 
 ## Debug shapes from your code
 
@@ -274,6 +286,11 @@ debugShape(h, `inhale${z.id}`, DSHAPE.CONE, [z.x, z.y + 0.1, z.z, z.ry, SNACKER.
 - **Behind room:** solo survivors always use the fuse rule (that is the real game's rule). To test a behind room,
   add a bot first.
 - **Snapshots** go out at the real-time cadence. At a slowed time scale the client sees steps arrive in bursts.
+- **Timers under `time` and `pause`:** the server's timers (`pinT`, `kdT`, `sheetT`, pulls, cooldowns) run on room
+  time, so `time 0.5` doubles them in real seconds and `pause` stops them. The client's own clocks run in real time:
+  its knockdown daze, sheet and pull timers (`me.kdT`, `me.sheetT`, `me.pullT`), the Snatcher self-clear window it
+  shows, reloads and fire rates. At a scale other than 1 the two disagree (the client lets you up, or stops the pull,
+  before or after the server does); the server's `state` is the truth. Test timing at `time 1`.
 - **Waves:** `horde` and trap waves come from hidden cells. In the Testing Room that is often another bay.
 - **Bosses:** a dormant (`asleep`) boss still runs its module's `tick`; modules decide for themselves.
 - **No cull bake** for the map: the client works visibility out live and logs a warning. `npm run bake:cull` does

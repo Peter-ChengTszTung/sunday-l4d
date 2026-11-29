@@ -562,6 +562,9 @@ function updateThrowAim(on: boolean): boolean {
 function fire(): void {
   const wi = me.weapon, w = WEAPONS[wi];
   if (me.fireCd > 0 || me.reloadT > 0 || me.healT > 0) return;
+  // Held (swallowed, or in a lasso's self-clear window): no launcher or throw, as server/combat.ts onFire refuses
+  // them. A dry click, no ammo spent, no shell or belly hit faked.
+  if (me.pinned && (w.blast || w.slot === 'throw')) { sfx.dryFire(); me.fireCd = 0.3; return; }
   if (w.melee) { swing(wi); return; }
   if (me.mag[wi] <= 0) {
     if (me.reserve[wi] > 0 && !me.pinned) startReload(); else { sfx.dryFire(); me.fireCd = 0.3; }
@@ -614,7 +617,7 @@ function fire(): void {
         hits.set(key, e);
         hit.zed.chibi.punch = 1;
         bossView.localHit(hit.zed, hit.part, p);
-        if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff (throttled in audio.ts)
+        if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
         fx.burst(p, 0xb4f05a, 2, 3, 0.07);
         if (hit.head) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
       }

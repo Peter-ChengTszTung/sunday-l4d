@@ -90,6 +90,22 @@ export default [
     },
   }),
   scenario({
+    name: 'bell-summon-count',
+    about: 'The third slam calls exactly BELL.summonSize commons (Normal), whatever mix of walkers and uncommons',
+    run(t) {
+      t.cmd('god on');
+      t.cmd(`tp ${OPEN_A}`);
+      const [bell] = t.spawn(`bell ${BELL_AT}`);
+      t.until(() => bfx(t, BFX.BELL_SLAM).length >= 3, BELL.first + 3 * BELL.every + 2, 'the third slam');
+      // Every common that shows up in the next 10 s (before the sixth slam's summon), by id.
+      const ids = new Set<number>();
+      for (let i = 0; i < 300; i++) { t.ticks(1); for (const z of t.room.zombies.values()) if (z !== bell) ids.add(z.id); }
+      t.eq(bfx(t, BFX.SUMMON).length, 1, 'one summon so far');
+      t.eq(bfx(t, BFX.SUMMON)[0].ev[6], BELL.summonSize, 'SUMMON a = BELL.summonSize');
+      t.eq(ids.size, BELL.summonSize, 'commons that came');
+    },
+  }),
+  scenario({
     name: 'bell-clapper-raised-only',
     about: 'A clapper claim before the raise is a body hit; during the raise it is x3 with CLAPPER_HIT',
     run(t) {

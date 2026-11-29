@@ -37,6 +37,8 @@ export interface Player {
   kdT: number; sheetT: number;
   /** While held: the way their movement keys push (world space, -1..1 each; the 'p' message's `mv`), else 0. */
   mvx: number; mvz: number;
+  /** Room time of the 'p' that set mvx/mvz: older than MV_STALE s, they count as hands off (a throttled tab stops sending). */
+  mvAt: number;
 }
 
 /** What kind of harm a zombie took (HitInfo.kind). */

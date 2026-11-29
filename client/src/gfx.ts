@@ -175,6 +175,8 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   // height, half a texel in u); alpha says how many storeys down the lit floor is (1 = this one).
   uniform sampler2D uLightMap; uniform vec2 uLightScale; uniform vec3 uLightLv;
   uniform float uCeil; uniform vec3 uCeilLight;
+  // A dark zone (setShade): metres x0, z0, x1, z1, and what the world light (not the torch) is scaled by inside it.
+  uniform vec4 uShade; uniform float uShadeK;
   ${FOG}
   // Four hard steps: the whole "cel" look lives in this function.
   float band(float x) { return x < 0.25 ? 0.37 : x < 0.5 ? 0.65 : x < 0.75 ? 0.9 : 1.0; }
@@ -202,6 +204,9 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     light += lamps * facing;
     // Ceilings take one flat neutral light (no floor-style pools), plus a tight halo right at each fixture.
     light = mix(light, uCeilLight + uLampCool * 0.5 * edge(0.86, 0.025, lm.b), uCeil);
+    // Inside the dark zone everything but the flashlight dims (an empty zone, the default, touches nothing).
+    vec2 inZone = step(uShade.xy, vW.xz) * step(vW.xz, uShade.zw);
+    light *= mix(1.0, uShadeK, inZone.x * inZone.y * uTorchUse);
     // Flashlight: a tight cone of three flat rings with slightly softened edges.
     vec3 toFrag = vW - uTorchPos; float d = length(toFrag); toFrag /= max(d, 0.001);
     float cone = dot(toFrag, uTorchDir);
@@ -451,6 +456,15 @@ scope.resolve('uLampWarm').setValue([0.64, 0.45, 0.22]);
 scope.resolve('uLampCool').setValue([0.36, 0.44, 0.5]);
 sTime.setValue(0);
 scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
+/**
+ * A dark zone: inside the rect (metres, x0, z0, x1, z1) all the world light (ambient, moonlight, lamps, ceiling light) is
+ * scaled by `k`; the flashlight is untouched. Null: none. Set per world (atmo.ts Look.shade).
+ */
+export function setShade(rect: [number, number, number, number] | null, k = 1): void {
+  scope.resolve('uShade').setValue(rect ?? [0, 0, -1, -1]);
+  scope.resolve('uShadeK').setValue(rect ? k : 1);
+}
+setShade(null);
 // Until a world bakes its own, a 1x1 "open sky, no lamps" light map.
 const blankLight = new pc.Texture(device, { width: 1, height: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, minFilter: pc.FILTER_NEAREST, magFilter: pc.FILTER_NEAREST, levels: [new Uint8Array([255, 0, 0, 255])] });
 /**

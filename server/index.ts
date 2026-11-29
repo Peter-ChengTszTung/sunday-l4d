@@ -67,24 +67,30 @@ function newCode(): string {
 
 // Dev servers accept the step-jump debug message (map testing).
 const ALLOW_DEBUG = !PROD || process.env.ALLOW_DEBUG === '1';
+// The Testing Room (its whole sandbox: spawns, god mode, teleports) has its own flag, so ALLOW_DEBUG=1 on a
+// production server does not open it too.
+const ALLOW_TESTROOM = !PROD || process.env.ALLOW_TESTROOM === '1';
 
 function findRoom(requested: unknown, chapter: unknown, create = false, cp: unknown = -1, priv = false, diff: unknown = undefined): Room {
   const code = String(requested ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-  const ch = Number.isInteger(chapter) ? (chapter as number) : -1;
-  // The Testing Room (docs/testing-room.md): dev servers only (elsewhere the Room falls back to chapter 1), always a fresh unlisted room.
+  let ch = Number.isInteger(chapter) ? (chapter as number) : -1;
+  // The Testing Room (docs/testing-room.md): dev servers or ALLOW_TESTROOM=1 only (elsewhere chapter 1), and always
+  // unlisted: made fresh by `create` (the lobby button, ?testroom) or joined by its code. Quick play (no code, no
+  // create) never puts anyone in one, not even when it asks for chapter 99.
+  if (isTestRoom(ch) && (!ALLOW_TESTROOM || (!create && !code))) ch = -1;
   const test = isTestRoom(ch);
-  if (create || (test && !code)) {
-    const r = new Room(newCode(), Math.max(0, ch), ALLOW_DEBUG, Number.isInteger(cp) ? (cp as number) : -1, !priv && !test, parseDifficulty(diff));
+  if (create) {
+    const r = new Room(newCode(), Math.max(0, ch), ALLOW_DEBUG, Number.isInteger(cp) ? (cp as number) : -1, !priv && !test, parseDifficulty(diff), ALLOW_TESTROOM);
     rooms.set(r.code, r);
     return r;
   }
   if (code) {
     let r = rooms.get(code);
-    if (!r) { r = new Room(code, Math.max(0, ch), ALLOW_DEBUG); rooms.set(code, r); }
+    if (!r) { r = new Room(code, Math.max(0, ch), ALLOW_DEBUG, -1, !test, 'normal', ALLOW_TESTROOM); rooms.set(code, r); }
     return r;
   }
   // Quick play: any listed Normal room on the requested chapter (or any, if none asked) with a free seat, otherwise a fresh (Normal) one.
-  for (const r of rooms.values()) if (r.listed && r.difficulty === 'normal' && r.players.size < MAX_PLAYERS && (ch < 0 || r.chapter === ch)) return r;
+  for (const r of rooms.values()) if (r.listed && !r.sandbox && r.difficulty === 'normal' && r.players.size < MAX_PLAYERS && (ch < 0 || r.chapter === ch)) return r;
   const fresh = new Room(newCode(), Math.max(0, ch), ALLOW_DEBUG);
   rooms.set(fresh.code, fresh);
   return fresh;
@@ -125,7 +131,8 @@ wss.on('connection', (ws: WebSocket) => {
   ws.on('close', () => {
     if (!player || !room) return;
     room.removePlayer(player);
-    if (room.players.size === 0) { room.destroy(); rooms.delete(room.code); }
+    // Testing Room bots have no socket: once no real survivor is left, the room goes (bots and all).
+    if (room.abandoned()) { room.destroy(); rooms.delete(room.code); }
   });
   ws.on('error', () => {});
 });

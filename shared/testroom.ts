@@ -94,7 +94,8 @@ function build() {
   b.carve(2, 31, 129, 34, F.SIDEWALK);
   label('TESTING ROOM', 9, 33, 30, GOLD);
   label('DEV ONLY', 9, 34.2, 16, PINK);
-  for (let x = 8; x < 130; x += 12) b.lamp(x, 31.2);
+  // Spine lamps, but none in front of the dark room's doorway (x 103-105): its pool reached up the dog-leg.
+  for (let x = 8; x < 130; x += 12) if (Math.abs(x - 104) > 2) b.lamp(x, 31.2);
   /** A doorway from a bay to the spine (rows z0..z1 at columns x0..x1). */
   const gap = (x0: number, z0: number, x1: number, z1: number) => b.carve(x0, z0, x1, z1, F.SIDEWALK);
 
@@ -115,7 +116,8 @@ function build() {
   b.stairs(84, 12, 85, 15, '-z');
   b.level(1).carve(82, 7, 87, 11, F.WOOD).level(0);
   label('PLATFORM', 84.5, 16.4, 14, TEAL);
-  // Dark room: indoors, entered round a dog-leg so the spine's light stays out. No lamps.
+  // Dark room: indoors, entered round a dog-leg so the spine's light stays out. No lamps, and a deep shade over it
+  // (client/src/atmo.ts LOOK.testroom: ambient and moonlight scaled down; the flashlight is not).
   b.carve(91, 6, 106, 25, F.INTERIOR); b.carve(103, 26, 105, 29, F.INTERIOR); gap(103, 30, 105, 30);
   // Hazard floor.
   b.carve(108, 6, 129, 29, F.ASPHALT); gap(116, 30, 121, 30);

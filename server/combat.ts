@@ -2,7 +2,7 @@
 // hit; these checks keep the claims honest (weapon owned, shot clock, range, sight, cone) before
 // the room applies damage. Free functions over the narrow CombatHost the Room implements.
 import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, SNATCHER, LEAPER, PUFFER, PIGGY, FEAT, shoveReaches, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, isBoss, type BlastDef, type WeaponDef } from '../shared/constants';
-import { partLive, BPART } from '../shared/bosses';
+import { partLive, partWorld, bossParts, BPART } from '../shared/bosses';
 import type { Level } from '../shared/level';
 import type { ClientMsg, GameEvent } from '../shared/protocol';
 import { r2, EYE, REACH_DY, BLAST_FF, GRABBER } from './tuning';
@@ -19,8 +19,8 @@ export interface CombatHost {
   readonly zombies: Map<number, Zombie>;
   readonly players: Map<number, Player>;
   readonly events: GameEvent[];
-  /** Dev server: weapons may be fired without having been picked up (debug gives). */
-  readonly allowDebug: boolean;
+  /** Dev server or Testing Room: weapons may be fired without having been picked up (debug gives, bots). */
+  readonly anyWeapon: boolean;
   /** Eye-to-eye sight between things standing at floor heights ay and by. */
   sight(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
   /** `hit`: how (HitInfo: kind, weak-spot part, source, from inside); bosses and specials scale damage by it. */
@@ -67,7 +67,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   if (p.pinned && (wp.slot === 'throw' || wp.blast || !(gut || selfClear(room, p, false)))) return;
   // A mounted gun only from its seat; otherwise the pistol and weapons this player actually picked up (dev servers allow debug gives).
   if (wp.slot === 'mount') { if (room.L.def.mounts[p.mount]?.kind !== wp.id) return; }
-  else if (wi !== 0 && wi !== p.primary && wi !== p.sidearm && wi !== p.melee && !(p.thr[wi] > 0) && !room.allowDebug) return;
+  else if (wi !== 0 && wi !== p.primary && wi !== p.sidearm && wi !== p.melee && !(p.thr[wi] > 0) && !room.anyWeapon) return;
   const e = Array.isArray(m.e) && m.e.length === 3 && m.e.every(Number.isFinite) ? m.e : null;
   /** Remember a thrown or launched grenade until its landing claim ('g'): where, when and with what it left. */
   const pushNade = () => {
@@ -110,7 +110,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
     if (!Array.isArray(h) || budget <= 0) continue;
     const z = room.zombies.get(h[0] | 0);
     if (!z || (gut && z !== gut)) continue;
-    const part = claimPart(z, h[3]);
+    const part = gut ? 0 : claimPart(room, p, z, h[3], wp.range);
     if (part) { h[2] = 0; } // a weak-spot entry carries body hits only
     const nb = Math.max(0, Math.min(budget, h[1] | 0)); budget -= nb;
     const nh = Math.max(0, Math.min(budget, h[2] | 0)); budget -= nh;
@@ -128,10 +128,32 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   }
 }
 
-/** The weak-spot part a hit claim names (its 4th entry), if that part of `z` can be hit now (shared/bosses.ts partLive); else 0. */
-function claimPart(z: Zombie, v: unknown): number {
+const partAt = { x: 0, y: 0, z: 0 }, partHs = { headY: 0, headR: 0, bodyY: 0, bodyR: 0 };
+/**
+ * The weak-spot part a hit claim names (its 4th entry), if that part of `z` can be hit now (shared/bosses.ts partLive)
+ * and `p` could plausibly have hit it: its sphere (partWorld) within `range` (plus slack) and in sight of their eye,
+ * and not hidden behind the boss's own body or head from where they stand (the client's hitscan takes the nearest
+ * sphere; the server's are shrunk and given 0.5 m for lag). Else 0: the hits count as body hits. A swallowed
+ * shooter's belly hits never come here (onFire).
+ */
+function claimPart(room: CombatHost, p: Player, z: Zombie, v: unknown, range: number): number {
   const part = typeof v === 'number' ? v | 0 : 0;
-  return part > 0 && partLive(z.type, z.aux, part) ? part : 0;
+  if (part <= 0 || !partLive(z.type, z.aux, part)) return 0;
+  const ps = bossParts(z.type, z.aux).find((q) => q.part === part);
+  if (!ps) return 0;
+  const w = partWorld(ps, z.x, z.y, z.z, z.ry, partAt), ey = p.gy + EYE;
+  const dx = w.x - p.x, dy = w.y - ey, dz = w.z - p.z, d = Math.hypot(dx, dy, dz);
+  if (d > range + 4) return 0;
+  if (d > 0.01) {
+    const hs = zedHitSpheres(z.type, z.st, partHs), ux = dx / d, uy = dy / d, uz = dz / d;
+    /** Where the ray from the eye toward the part enters a sphere (Infinity if it misses). */
+    const enter = (cy: number, r: number): number => {
+      const ox = z.x - p.x, oy = cy - ey, oz = z.z - p.z, tc = ox * ux + oy * uy + oz * uz, d2 = ox * ox + oy * oy + oz * oz - tc * tc;
+      return tc < 0 || d2 > r * r ? Infinity : tc - Math.sqrt(r * r - d2);
+    };
+    if (Math.min(enter(z.y + hs.bodyY, hs.bodyR * 0.8), enter(z.y + hs.headY, hs.headR * 0.8)) < d - ps.rad - 0.5) return 0;
+  }
+  return room.L.hasLOS(p.x, ey, p.z, w.x, w.y, w.z, room.doors) ? part : 0;
 }
 
 /**
@@ -149,7 +171,7 @@ function pierceHits(room: CombatHost, p: Player, wi: number, claims: unknown[], 
     const nb = Math.max(0, h[1] | 0), nh = Math.max(0, h[2] | 0);
     if (!z || seen.has(z.id) || nb + nh === 0) continue;
     seen.add(z.id);
-    const part = claimPart(z, h[3]);
+    const part = claimPart(room, p, z, h[3], wp.range);
     hits.push({ z, head: nh > 0 && !part, d: Math.hypot(z.x - p.x, z.z - p.z, z.y - p.gy), part });
   }
   hits.sort((a, b) => a.d - b.d);
@@ -191,7 +213,7 @@ function meleeHits(room: CombatHost, p: Player, wp: WeaponDef, claims: unknown[]
     const z = room.zombies.get(h[0] | 0);
     if (!z || seen.has(z.id) || (gut && z !== gut)) continue;
     seen.add(z.id);
-    const part = gut ? BPART.BELLY : claimPart(z, h[3]);
+    const part = gut ? BPART.BELLY : claimPart(room, p, z, h[3], M.reach + ZTYPES[z.type].radius + 1);
     // From inside, whatever swallowed you is all around you: no reach or cone to check.
     if (gut) { room.damageZombie(z, meleeDamage(wp, z.type), p, false, { kind: 'melee', part, sx: p.x, sz: p.z, inside: true, w: wi }); continue; }
     const T = ZTYPES[z.type], dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);

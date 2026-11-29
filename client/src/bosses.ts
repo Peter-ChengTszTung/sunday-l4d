@@ -10,7 +10,7 @@
 // Everything is built in code, pooled, and costs nothing while unused (entities are made on first use and parked).
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
-import { BRUTE, PSTATUS, ZSTATE, ZT, ZTYPES, isPillow } from '../../shared/constants';
+import { BRUTE, DROOLER, PSTATUS, ZSTATE, ZT, ZTYPES, isPillow } from '../../shared/constants';
 import { BACT, BFLAG, BFX, BPART, SNACKER, BELL, auxAct, auxFlags, bossParts, packAux } from '../../shared/bosses';
 import type { Level } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, make, merge, toMesh, trs, insideOut } from './geo';
@@ -290,6 +290,8 @@ export class BossView {
   private gutFlash = 0;
   private gutBreak = 0;
   private acid = 0;
+  /** The acid vignette's level for the last sizzle's ramp, and how long it holds there (a little over one sizzle tick). */
+  private acidTo = 0; private acidHold = 0;
   private belly: pc.Entity | null = null;
   private readonly bellyTint = new Float32Array([1, 1, 1]);
   /** DOM overlays inside #hud, and the last values written to them (styles are only touched on change). */
@@ -498,7 +500,9 @@ export class BossView {
   /** A Drooler's puddle is burning survivor `pid`: `ramp` 0..1 = how far its damage has built up (the 'sizzle' event). */
   sizzle(pid: number, ramp: number): void {
     const m = this.d.mates.get(pid), F = this.d.fx;
-    if (pid === this.myId) { this.acid = Math.max(this.acid, 0.25 + ramp * 0.75); return; }
+    // Yours: the vignette eases up to the ramp's level and holds there until the next sizzle (update), so it builds
+    // over a long stand in the goo instead of flashing once a tick.
+    if (pid === this.myId) { this.acidTo = 0.25 + ramp * 0.75; this.acidHold = DROOLER.tick + 0.25; return; }
     if (!m) return;
     // The longer they stand in it the harder it boils: more bubbles, then steam.
     for (let i = 0, n = 1 + Math.round(ramp * 4); i < n; i++) F.puff(m.x + rnd(-0.3, 0.3), m.y + 0.1, m.z + rnd(-0.3, 0.3), 0, rnd(1, 2 + ramp * 2), 0, Math.random() < 0.5 ? GOO : 0xd8ffc0, 0.09 + ramp * 0.06, 0.45, -0.4, 1.2);
@@ -909,7 +913,8 @@ export class BossView {
     const bellyA = inside ? 0.75 + Math.sin(t * 5.5) * 0.2 - this.gutFlash * 0.4 : 0;
     if (Math.abs(bellyA - S.belly) > 0.01) { S.belly = bellyA; D.belly.style.opacity = bellyA.toFixed(2); }
 
-    this.acid = Math.max(0, this.acid - dt * 1.6);
+    if (this.acidHold > 0) { this.acidHold -= dt; this.acid += (this.acidTo - this.acid) * Math.min(1, dt * 5); }
+    else this.acid = Math.max(0, this.acid - dt * 0.9); // out of it: fades over about a second
     const acidA = Math.min(1, this.acid);
     if (Math.abs(acidA - S.acid) > 0.01) { S.acid = acidA; D.acid.style.opacity = acidA.toFixed(2); }
 
@@ -939,7 +944,7 @@ export class BossView {
     while (this.flights.length) this.endFlight(0, false);
     for (const [pid, c] of [...this.cloths]) this.dropCloth(pid, c);
     this.pulls.clear(); this.dazed.clear(); this.arriving.clear();
-    this.inside = 0; this.gutFlash = this.gutBreak = this.acid = 0;
+    this.inside = 0; this.gutFlash = this.gutBreak = this.acid = this.acidTo = this.acidHold = 0;
     if (this.belly) this.belly.enabled = false;
     const D = this.dom, S = this.shown;
     D.belly.style.opacity = D.acid.style.opacity = D.kd.style.opacity = '0'; D.sheet.className = 'sheet';

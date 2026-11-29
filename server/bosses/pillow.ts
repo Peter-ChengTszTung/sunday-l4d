@@ -195,6 +195,9 @@ export const pillow: BossDef = {
     return d;
   },
 
+  // Frozen in the Testing Room: a split already owed still happens (damage holds it at the threshold until then).
+  frozen(z, h) { if (state<PileState>(z).split) split(z, h); },
+
   died(z, _by, h) {
     if (z.type === ZT.PILLOW_S) {
       const [lo, hi] = PILLOW.release;

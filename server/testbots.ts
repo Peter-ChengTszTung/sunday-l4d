@@ -6,6 +6,7 @@ import { PLAYER, PSTATE, WEAPONS, ZSTATE, ZT, ZTYPES, LADDER_SPEED, zedHitSphere
 import { yawFromTo } from '../shared/geom';
 import type { Room } from './room';
 import type { Player, Zombie } from './types';
+import type { GameEvent } from '../shared/protocol';
 import { REACH_DY } from './tuning';
 
 export type BotMode = 'stand' | 'follow' | 'shove' | 'shoot' | 'goto';
@@ -25,13 +26,48 @@ export interface Bot {
   nextShot: number; nextShove: number; nextRevive: number;
   /** Walk field toward its current goal node, the node, and when it was worked out. */
   field: Int16Array | null; fieldNode: number; fieldAt: number;
+  /**
+   * What a client does to itself on the server's say-so, done here for the bot (botPush): knockback velocity ('kb',
+   * easing out as main.ts updateMe does) and a pull toward (pullX, pullZ) at pullV m/s for pullT s ('pull').
+   */
+  kx: number; kz: number; pullX: number; pullZ: number; pullV: number; pullT: number;
 }
 
 /** A socket that never sends: the room skips sockets that are not open. */
 export const NO_SOCKET = { readyState: 3, send() {}, close() {}, terminate() {} };
 
 export function newBot(p: Player, bench: boolean): Bot {
-  return { p, mode: 'stand', who: 0, goal: null, weapon: WEAPONS.findIndex((w) => w.id === 'rifle'), bench, nextShot: 0, nextShove: 0, nextRevive: 0, field: null, fieldNode: -1, fieldAt: -9 };
+  return { p, mode: 'stand', who: 0, goal: null, weapon: WEAPONS.findIndex((w) => w.id === 'rifle'), bench, nextShot: 0, nextShove: 0, nextRevive: 0, field: null, fieldNode: -1, fieldAt: -9,
+    kx: 0, kz: 0, pullX: 0, pullZ: 0, pullV: 0, pullT: 0 };
+}
+
+/** A room event aimed at bot `b`'s client: 'kb' and 'pull' move it (botPush), as they would a person's client. */
+export function botEvent(b: Bot, ev: GameEvent): void {
+  if (ev[0] === 'kb') { b.kx = ev[2]; b.kz = ev[3]; }
+  else if (ev[0] === 'pull') { b.pullX = ev[2]; b.pullZ = ev[3]; b.pullV = ev[4]; b.pullT = ev[5]; }
+}
+
+/**
+ * Knockback and a pull move the bot (a person's client does this in main.ts updateMe and sends where it ended up),
+ * knocked flat or not; held or not standing, they stop. True if it moved (the step's 'p' already went out).
+ */
+function botPush(room: Room, b: Bot, dt: number): boolean {
+  const p = b.p;
+  if (p.st !== PSTATE.ALIVE || p.pinned || p.mount >= 0) { b.kx = b.kz = 0; b.pullT = 0; return false; }
+  let vx = b.kx, vz = b.kz;
+  if (b.pullT > 0) {
+    b.pullT = Math.max(0, b.pullT - dt);
+    const dx = b.pullX - p.x, dz = b.pullZ - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.3) { vx += (dx / d) * b.pullV; vz += (dz / d) * b.pullV; }
+  }
+  const ease = Math.max(0, 1 - dt * 5);
+  b.kx *= ease; b.kz *= ease;
+  if (Math.abs(b.kx) + Math.abs(b.kz) < 0.05) b.kx = b.kz = 0;
+  if (Math.hypot(vx, vz) * dt < 1e-4) return false;
+  tmp.x = p.x; tmp.y = p.gy; tmp.z = p.z;
+  room.L.moveSlide(tmp, vx * dt, vz * dt, PLAYER.radius, room.doors);
+  send(room, p, tmp.x, tmp.y, tmp.z, p.ry);
+  return true;
 }
 
 const tmp = { x: 0, y: 0, z: 0 };
@@ -39,7 +75,10 @@ const tmp = { x: 0, y: 0, z: 0 };
 /** One fixed step of bot `b` (before the room's own step). */
 export function botStep(room: Room, b: Bot, dt: number): void {
   const p = b.p;
-  if (b.bench || p.st !== PSTATE.ALIVE || p.pinned || p.kdT > 0) return;
+  if (b.bench) return;
+  // Shoved about by the world first (knocked flat too); it walks again once that has eased off.
+  if (botPush(room, b, dt) && (b.kx || b.kz || b.pullT > 0)) return;
+  if (p.st !== PSTATE.ALIVE || p.pinned || p.kdT > 0) return;
   const mates = [...room.players.values()].filter((q) => q !== p && !room.sandbox?.isBench(q));
   // Anyone may help a downed teammate up who is right there (all modes but stand).
   if (b.mode !== 'stand') {
