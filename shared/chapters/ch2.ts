@@ -25,7 +25,8 @@
 // Route (storey in brackets): triage [0] → ER → waiting room → main lobby → two staff keycards (the
 // pharmacy, the nurses' station) → staff elevator lobby (crescendo 1; the car arrives and faults,
 // which unlocks the fire stairs) → fire stairs up [0→1] → 2F east hall, corridor A west to the day
-// room and the soup → day-room stairs up [1→2] into the pod ward → 3F Sleep Clinic → observation
+// room and the soup → day-room stairs up [1→2] into the pod ward → 3F Sleep Clinic: across the ward to the
+// front desk's door release (the Night Nurse, the signature boss) and back → observation
 // room (checkpoint) → stairwell up [2→3] → helipad (no helicopter) → flight down to the skybridge terrace [3→2] (crescendo 2: the horde boils up the roof-access
 // huts and the ladders from the lobby roof) → glass skybridge over the bay inlet [2] → Galleria
 // upper concourse, ballroom → escalator down into Bun Bun Toys [2→1] → stockroom (checkpoint) →
@@ -627,6 +628,7 @@ export function build() {
   b.fill(42, 14, 42, 16);
   b.stairs(40, 14, 41, 16, '-z', F.TILES);
   b.label('STAIRS UP', 40.5, 18.2, 12, GOLD, N); b.label('FLOOR 3: SLEEP CLINIC', 44.5, 17.4, 8, LAV, N);
+  b.pick('ammo', 45, 16); b.pick('medkit', 46, 16);                // a dressing trolley before the clinic (the Night Nurse)
   // A Snoozle nightlight at the foot of the stairs, on the day room's west wall: its cone lies across
   // the bottom step, glowing at the team all the way in from the door. Shoot it before you climb.
   b.nightlight(40, 17, '+x');
@@ -796,7 +798,10 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(4, 5, 20, 35, F.TILES);                                         // clinic reception
   b.label('FLOOR 3', 6.5, 7, 16, GOLD, S);
-  b.prop('counter', 10, 16, 8, 1, { color: 0xc9b8ff }); b.prop('terminal', 17, 15);
+  b.prop('counter', 10, 16, 8, 1, { color: 0xc9b8ff });
+  // The front desk's door release for observation (step 2.5a): the team crosses the pod ward to it and back,
+  // with the Night Nurse doing her rounds (she starts here, at the far end from the day-room stairs).
+  const obsRelease = b.obj('terminal', 17, 15, 'Release the observation door');
   b.prop('bench', 4, 20, 1, 4); b.prop('bench', 8, 26, 4, 1); b.prop('bush', 19, 6);
   b.pick('ammo', 9, 6); b.pick('medkit', 19, 34);
   b.label('DREAMWELL SLEEP CLINIC', 12, 11, 18, LAV);
@@ -1138,11 +1143,23 @@ export function build() {
     ],
   });
   b.reach({ x0: 24, z0: 6, x1: 48, z1: 32, lv: 2 }, {
-    objective: 'Search the Sleep Clinic', opens: [obsEntry],
+    objective: 'Search the Sleep Clinic',
     radio: [
       ['Mochi', 'It came all the way down just to get stuck. Relatable.'],
       ['Dot', 'Fault mode unlocks the fire stairs. Sleep Clinic\'s on three, sweet peas.'],
       ['Nori', 'Dreamwell\'s sleep trials. I filled their prescriptions. \'Hush,\' every night.'],
+    ],
+  });
+  // 2.5a, the signature boss: the Night Nurse, at the reception end of the pod ward. Observation opens from the
+  // front desk, so the team crosses the ward to her end and back (beds are see-over low cover, aisles 2+ tiles).
+  b.use(obsRelease, {
+    objective: 'Unlock observation at the front desk', opens: [obsEntry], boss: 'nurse', bossAt: [9.5, 24.5, 2],
+    radio: [
+      ['Nori', 'Observation\'s locked. The release is on the front desk, far end of the ward.'],
+      ['Taro', 'Someone\'s still doing her rounds down there. Pushing a cart, tucking them in.'],
+      ['Nori', 'That\'s Sister Agnes. She wrote the no-napping rule.'],
+      ['Pip', 'She\'s tucking zombies back IN! Nurse Lights-Out. Pop her drip bags!'],
+      ['Mochi', 'Bags first, then her. And if she throws a sheet, shove it off each other!'],
     ],
   });
   b.gather({ x0: 52, z0: 5, x1: 60, z1: 15, lv: 2 }, {

@@ -9,7 +9,8 @@
 //   fire escape by ladder; optional rooftops by ladder) → Cherry Street tram stop (crescendo 2,
 //   footbridge perch) → rail underpass →
 //   Clocktower Corner → Kettle Corner Diner (checkpoint) → the Guard has fenced Depot Square off
-//   from the diner, so the long way round: Kettle Lane and the Butterwick Night Market → Lantern
+//   from the diner, so the long way round: Kettle Lane and the Butterwick Night Market (its food
+//   court: the Midnight Snacker, the chapter's signature boss) → Lantern
 //   Canal east, through the towpath arch under the railway → Gumdrop Street and the Snoozle Sleep
 //   Shop → the river promenade → Night Ferry Terminal (alarmed freight stairs) → Wharf Halt and the
 //   freight bridge west over the Library Row alleys (storey 1) → Mallow Junction yard → signal box
@@ -597,6 +598,13 @@ export function build() {
   stalls(34, 52, 43); stalls(39, 57, 37); stalls(34, 52, 32);
   b.prop('crate', 44, 40); b.prop('barrel', 50, 35); b.prop('crate', 40, 27); b.prop('pallet', 47, 45);
   b.pick('medkit', 35, 40); b.pick('ammo', 56, 35);
+  // The food court (the market's north lane, 17x8 plus the east connector): the Midnight Snacker's arena
+  // (step 1.11a). Lantern posts are full-height pillars that break its inhale; the stall counters are
+  // see-over, so they don't. Every band between posts is 2+ tiles. Supplies wait at the connector.
+  for (const [x, z] of [[38, 26], [38, 29], [47, 26], [47, 29]]) b.prop('pillar', x, z, 1, 1, { color: 0xc8324b });
+  b.pick('medkit', 57, 33); b.pick('ammo', 53, 36);
+  b.label('FOOD COURT', 42.5, 24.6, 14, GOLD, 0);
+  b.lamp(38.5, 28); b.lamp(47.5, 28);
   b.label('BUTTERWICK NIGHT MARKET', 46, 45.3, 16, PINK, E);
   for (const [x, z] of [[46, 44.4], [48, 40], [44, 34.6], [45, 27]]) b.lamp(x, z);
   b.arrow(44, 45, E); b.arrow(55, 43.5, N); b.arrow(47, 40, WEST); b.arrow(36.5, 37.5, N);
@@ -871,13 +879,24 @@ export function build() {
       ['Mochi', 'The depot\'s right behind this place. Easy delivery!'],
     ],
   });
-  b.reach({ x0: 35, z0: 17, x1: 38, z1: 23 }, {
+  // Ends at the connector into the food court (the serpentine done), so the Snacker step begins there.
+  b.reach({ x0: 53, z0: 30, x1: 57, z1: 32 }, {
     objective: 'Cut through the night market',
     radio: [
       ['Dot', 'Hold up, sweet pea. The Guard fenced Depot Square off at ten past three.'],
       ['Dot', 'You\'ll have to go round. Through the night market, then along the canal.'],
       ['Pip', 'The scenic route. Love a scenic route.'],
       ['Mochi', 'Long delivery. Still a delivery!'],
+    ],
+  });
+  // 1.11a, the signature boss: the Midnight Snacker at the Lantern Alley end of the food court.
+  b.reach({ x0: 35, z0: 17, x1: 38, z1: 23 }, {
+    objective: 'Get through the food court', boss: 'snacker', bossAt: [35.5, 27.5],
+    radio: [
+      ['Dot', 'Sweet pea, something\'s raiding the food stalls. Something big, and still hungry.'],
+      ['Pip', 'He\'s hugging a FRIDGE DOOR. That\'s the Fridge Raider. I don\'t make the rules.'],
+      ['Nori', 'When its belly puffs up, it inhales. Get behind a post. Not a counter, a post.'],
+      ['Mochi', 'If it eats somebody, shoot the glowing belly! Returned to sender!'],
     ],
   });
   b.reach({ x0: 118, z0: 7, x1: 123, z1: 16 }, {

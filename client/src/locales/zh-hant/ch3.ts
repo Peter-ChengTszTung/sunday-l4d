@@ -268,4 +268,12 @@ export default {
   "GUARD SUPPLY": "國民兵補給",
   "LADDER": "梯子",
   "BERTHA STALLED! Crank her!": "伯莎熄火了！快搖曲柄！",
+  // Signature boss (3.9c): the Pillow Pile in the loading yard.
+  "Cross the loading yard": "穿過裝卸場",
+  "Sweet peas, something under a duvet is crawling round that yard. Lots of slippers.": "小豌豆們，有個東西蓋著棉被在那個場子裡爬來爬去。底下好多拖鞋。",
+  "It's a sleepover under one big duvet. Mount Fluffmore. Respect the mountain.": "一大群人擠在同一條棉被底下開睡衣派對。就叫它蓬鬆山。要尊重這座山。",
+  "Shoot it and it splits, and the little ones are faster. Bedding burns.": "打它就會分裂，小的跑得更快。寢具很好燒喔。",
+  "Firebombs at the fire point by the stairs! Grab them and spread out!": "樓梯旁的消防點有火焰瓶！拿了就散開！",
+  "FIRE POINT": "消防點",
+  "PILLOWS FOR PLUMLEY'S": "普朗利百貨的枕頭",
 } satisfies Record<string, string>;

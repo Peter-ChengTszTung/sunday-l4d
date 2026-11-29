@@ -41,7 +41,8 @@
 // container terminal diesel sweep (fuel point, crane base, two stack tops by ladder, the
 // reefer) → terminal gate → Dock Road north → Hush Works gate → tank farm → mixing floor
 // (Hank) → main stairs up to the labs (2F) → Wren's lab, terminal four (crescendo 2: zombies
-// come up both stairwells) → break room (checkpoint, 2F) → fire escape down → loading yard →
+// come up both stairwells) → break room (checkpoint, 2F) → fire escape down → loading yard (the
+// Pillow Pile, the signature boss) →
 // pier west → control tower: up two flights to the control room → back down and over the
 // drawbridge (Bertha in sight, requisitioned by the Guard, cab padlocked) → south down Fish Dock
 // Road → through the fish market to the quay → Guard railhead, command post upstairs for the cab
@@ -574,6 +575,13 @@ export function build() {
   for (const [x, z] of [[166, 96], [167, 96], [176, 104], [159, 102]]) b.prop('barrel', x, z, 1, 1, { color: 0xb89ae8 });   // HX-9 drums
   b.prop('crate', 171, 100); b.prop('crate', 160, 113);
   b.pick('ammo', 176, 112); b.pick('medkit', 159, 112);
+  // The Pillow Pile's arena (step 3.9c): the whole yard, 20 x 30 tiles of open concrete so the split can spread,
+  // 2+ tiles past every trailer and forklift. The plant's fire point at the foot of the fire escape rewards
+  // fire and blasts (x1.5 on the bedding): firebombs and a launcher, with ammo and a medkit, before the fight.
+  b.pick('firebomb', 177, 87); b.pick('firebomb', 177, 88); b.pick('launcher', 177, 89); b.pick('ammo', 176, 87);
+  b.pick('ammo', 158, 87); b.pick('medkit', 158, 88);
+  b.label('FIRE POINT', 176.4, 88, 11, RED, WEST);
+  b.label('PILLOWS FOR PLUMLEY\'S', 164.5, 94.6, 9, CREAM, 0);
   for (const [x, z] of [[166, 88], [175, 94], [159, 106.6], [170, 112]]) b.lamp(x, z);
   b.arrow(170.5, 87.5, S); b.arrow(168, 106, S); b.arrow(168, 115.5, S);
   for (const z of [90, 100, 110]) fog(168, z, 0);
@@ -1153,6 +1161,17 @@ export function build() {
     radio: [
       ['Nori', 'Fire escape\'s past the vending machines. Take a snack. Doctor\'s orders.'],
       ['Mochi', 'Pier, bridge, Bertha. Three more stops, team.'],
+    ],
+  });
+  // 3.9c, the signature boss: the Pillow Pile in the loading yard, straight after the fire-escape lever (like a
+  // Brute step after a safe-room exit), far enough south that the team is down the stairs before it gets there.
+  b.reach({ x0: 165, z0: 113, x1: 171, z1: 116 }, {
+    objective: 'Cross the loading yard', boss: 'pillow', bossAt: [166.5, 109.5],
+    radio: [
+      ['Dot', 'Sweet peas, something under a duvet is crawling round that yard. Lots of slippers.'],
+      ['Pip', 'It\'s a sleepover under one big duvet. Mount Fluffmore. Respect the mountain.'],
+      ['Nori', 'Shoot it and it splits, and the little ones are faster. Bedding burns.'],
+      ['Mochi', 'Firebombs at the fire point by the stairs! Grab them and spread out!'],
     ],
   });
   b.reach({ x0: 87, z0: 109, x1: 96, z1: 115 }, {

@@ -298,4 +298,12 @@ export default {
   "LIFT STOPPED! Bring a power cell!": "電梯停了！快拿電池來！",
   "MIND THE GLASS": "小心玻璃",
   "STAIRS TO FLOOR 3: DAY ROOM": "往三樓樓梯：交誼廳",
+  // Signature boss (2.5a): the Night Nurse in the Sleep Clinic.
+  "Unlock observation at the front desk": "到櫃台解鎖觀察室",
+  "Release the observation door": "解開觀察室門鎖",
+  "Observation's locked. The release is on the front desk, far end of the ward.": "觀察室鎖住了。解鎖開關在櫃台，就在病房另一頭。",
+  "Someone's still doing her rounds down there. Pushing a cart, tucking them in.": "那頭還有人在巡房。推著推車，一個一個幫他們蓋被子。",
+  "That's Sister Agnes. She wrote the no-napping rule.": "那是艾格妮絲護理長。「禁止打盹」那條規定就是她寫的。",
+  "She's tucking zombies back IN! Nurse Lights-Out. Pop her drip bags!": "她在把殭屍「蓋回去」啦！熄燈護士。快打爆她的點滴袋！",
+  "Bags first, then her. And if she throws a sheet, shove it off each other!": "先打點滴袋，再打她。她要是丟被單，就互相推一下幫忙扯掉！",
 } satisfies Record<string, string>;

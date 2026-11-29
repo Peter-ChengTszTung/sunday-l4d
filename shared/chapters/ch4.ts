@@ -42,7 +42,8 @@
 // schoolyard (Brute) → creek flood gate (crescendo 1) → culvert → pine trail with the slipper
 // fork → ranger cabin (checkpoint) → rockslide on the hill trail: the old logging road, the logging
 // camp and over the Pinecone Dam (storey 1), back up the flume path → switchbacks, up the hill steps
-// (storey 1) → transmitter compound, up the deck stairs (storey 2) to ring the Bell (crescendo 2) →
+// (storey 1) → transmitter compound (the Bell Ringer, the signature boss; knee walls, the deck as the raised
+// platform) → the control shed → up the deck stairs (storey 2) to ring the Bell (crescendo 2) →
 // down the downhill road among the sleepers and the stone steps (storey 0) → the convoy's tail truck
 // blocks the bridge road: fuel sweep round the river flats (a Mill Row garage, the sawmill office,
 // the camp store) → the army field post (checkpoint) → fuel its generator → THE BIG HOLD ON at the
@@ -752,6 +753,13 @@ export function build() {
   b.prop('pallet', 121, 144, 2, 1);
   b.pick('ammo', 120, 140); b.pick('ammo', 121, 140); b.pick('ammo', 142, 125); b.pick('ammo', 142, 126);
   b.pick('medkit', 112, 145); b.pick('rifle', 118, 124);
+  // The Bell Ringer's arena (step 4.10a): knee walls (1.1 m: see and shoot over them, his slam's shockwave
+  // doesn't pass) scattered round the yard in both orientations, so cover from one side is never cover from
+  // all of them. The raised platform is the transmitter deck (stairs west, ladders north and east). Every
+  // gap round them is 2+ tiles, and the three ways up stay clear.
+  for (const [x0, z0, x1, z1] of [[114, 129, 117, 129], [119, 141, 122, 141], [133, 126, 136, 126], [123, 133, 123, 136], [136, 130, 139, 130]] as const) {
+    b.fill(x0, z0, x1, z1); b.walls(x0, z0, x1, z1, WALL.BUILDING, 1.1);
+  }
   for (const [x, z] of [[113, 126], [113, 143], [123, 125], [143, 126], [145, 144], [125.5, 137]]) b.lamp(x, z);
   b.arrow(106, 134.5, E); b.arrow(118, 134.5, E);
   // Outer ring: boulders and pines (spawn cover on three sides), the river lookout on the cliff edge.
@@ -760,6 +768,9 @@ export function build() {
   b.label('LOOKOUT', 154, 130, 12, SKY, E); b.label('OLD BRIDGE: SOUTH', 154, 140, 10, CREAM, 0);
   b.pick('ammo', 155, 144); b.pick('medkit', 157, 120);
   b.lamp(154, 136); b.lamp(104, 125);
+  // Ranger cache outside the west gap: supplies before the Bell Ringer.
+  b.pick('ammo', 101, 130); b.pick('ammo', 102, 130); b.pick('medkit', 101, 131);
+  b.label('RANGER CACHE', 101.5, 128.6, 9, OLIVE, 0); b.lamp(103, 130);
   b.carve(124, 147, 128, 147, F.ASPHALT);
   const compoundGate = b.door(124, 147, 128, 147, 'fence', 'COMPOUND GATE');
   // Storey 2: the transmitter deck on the shed roof, the mast rising from its middle.
@@ -1242,6 +1253,18 @@ export function build() {
     radio: [
       ['Wren', 'I can see you on the dam! The flume path climbs back up to the hill steps.'],
       ['Mochi', 'Ten-minute delivery to the top of the hill. Keep the porch light on!'],
+    ],
+  });
+  // 4.10a, the signature boss: the Bell Ringer in the compound yard, the Bell's dark twin. The step ends in the
+  // control shed (supplies inside), so the team rests and restocks before it rings the Bell itself.
+  b.reach({ x0: 131, z0: 135, x1: 137, z1: 145, lv: 1 }, {
+    objective: 'Get to the control shed', boss: 'bell', bossAt: [139.5, 127.5, 1],
+    radio: [
+      ['Wren', 'Oh no. Someone carried the old chapel bell up here. Every ring puts them deeper under.'],
+      ['Taro', 'That\'s the Pinecone Chapel bell. It rang me to sleep every Sunday for forty years.'],
+      ['Pip', 'Huge guy, huge bell. That\'s Big Ben. Big Ben is NOT happy.'],
+      ['Nori', 'When he lifts it, get behind a low wall or jump. Shoot the clapper while it\'s up.'],
+      ['Wren', 'Jam the clapper and he can\'t ring. Then come to the shed. There are supplies inside.'],
     ],
   });
   b.use(bellConsole, {

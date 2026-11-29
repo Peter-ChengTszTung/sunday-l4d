@@ -8,10 +8,12 @@ Campaign brief for level design. Four chapters, each 30–60 minutes for a 4-pla
 - **Where** says which storey a step is on when it isn't street level. Every chapter has real stacked storeys (storey 0 is the ground, storey 1 the first floor up, and so on; see `docs/storeys.md`), joined by stairs, ramps, escalators and ladders. Areas, objectives and perches can sit on upper storeys, and the horde climbs the same stairs and ladders you do.
 - **HUD** is the objective line (max 40 chars). For `collect`, the engine appends the count, so it isn't in the text.
 - **Radio** lines play when the step begins (max 90 chars each). Speaker names are what the subtitle shows. Until chapter 4 step 8, Wren's subtitle is **Voice**.
-- **Flags** say what happens with the step: `horde` / `brute` when it begins, `holdout N s`, `big` (a Big Hold On, see below), `checkpoint` (the team respawns here after a wipe), `opens: X` (a door or barrier that opens when the step completes), `closes: X` (a door that shuts behind the team when the step completes, sealing a safe room), `chapter end` (the last step). The start safe room needs no `checkpoint` flag: the team respawns there until it reaches the first checkpoint.
+- **Flags** say what happens with the step: `horde` / `brute` / `boss: X` when it begins, `holdout N s`, `big` (a Big Hold On, see below), `checkpoint` (the team respawns here after a wipe), `opens: X` (a door or barrier that opens when the step completes), `closes: X` (a door that shuts behind the team when the step completes, sealing a safe room), `chapter end` (the last step). The start safe room needs no `checkpoint` flag: the team respawns there until it reaches the first checkpoint.
 - **Safe-room exits** are their own short `use` step after each checkpoint (a switch or lever by the back door), numbered with a "b" (for example 1.6b), so the main step numbers stay put.
+- **Steps added later** take the number of the step before them plus the next free letter (1.11a after 1.11, 3.9c after 3.9b), for the same reason. The signature-boss steps are these, and unlike the "b" exits they are main steps that count for pacing (a boss fight is about one step's three minutes).
 - **Pacing target:** about 3 minutes per main step including fighting, which puts 13–14 steps at roughly 40–50 minutes. The "b" exit steps take seconds and don't count. Reach legs should be long, winding street or interior runs, not short hops.
 - **Brute:** one per chapter, each with a nickname the radio uses. The finale's script adds its own (two in chapter 4), and they have no nickname.
+- **Signature boss:** one per chapter, a one-time event on its own step, never the Brute's step (`docs/boss-contract.md`, spec in `docs/specials-review.zh-hant.html` part 3): the Midnight Snacker (1.11a), the Night Nurse (2.5a), the Pillow Pile (3.9c) and the Bell Ringer (4.10a). It appears at an authored spot (`bossAt`) in an arena built for it the moment the step begins, so the step begins as the team reaches the arena's mouth. Pip gives each one a nickname. Every arena has supplies (ammo and a medkit) just before it, Brute-size room (2 tiles) on every way through, imperfect cover, and no spot the boss can't reach (`npm run test:scenarios -- 'chapter-boss-*'` checks the placement, the walk to the team and the reach over every arena tile).
 
 ### Big Hold On: the finale rules
 
@@ -107,7 +109,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 **Intro card:**
 > 3:00 a.m. A sweet lavender fog rolled through Mallow Bay, and everyone asleep got out of bed and kept walking. You four were awake. Lucky you. Now the radio is crackling: a night dispatcher called Dot says there's a way out of town, and she'll talk you there. First, you have to get out of the laundromat.
 
-**Requirements check:** start safe room 1.1 · checkpoints 1.6, 1.10, 1.16 · crescendos 1.4, 1.8, 1.15 · collect 1.7 · Brute 1.17 · Big Hold On (finale, teaching: Popcorn Gatling, Brute from the flank) 1.19 · escape 1.20
+**Requirements check:** start safe room 1.1 · checkpoints 1.6, 1.10, 1.16 · crescendos 1.4, 1.8, 1.15 · collect 1.7 · Brute 1.17 · signature boss 1.11a (Midnight Snacker, the night market's food court) · Big Hold On (finale, teaching: Popcorn Gatling, Brute from the flank) 1.19 · escape 1.20
 
 **1.1 · `use` · Start safe room**
 - **Where:** Suds & Bubbles 24h Laundromat. A row of dryers, a folding table with a CB radio, and a front roller shutter onto Marshmallow Avenue.
@@ -219,7 +221,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 - **Flags:** opens: diner back door
 
 **1.11 · `reach` · The long way round**
-- **Where:** The diner's back lot ends at a Mallow Bay Guard roadblock: a chain-link fence, jersey barriers and two olive trucks, with Depot Square right there on the other side. The only way out is a gap west into Kettle Lane, then the Butterwick Night Market: three solid rows of shuttered stalls make a serpentine of four lanes (tight, shotgun range) under paper lanterns. Optional: the market office in the north-east corner has a Desert Eagle, a firebomb and the manager's chalkboard. Out through Lantern Alley at the market's north-west corner.
+- **Where:** The diner's back lot ends at a Mallow Bay Guard roadblock: a chain-link fence, jersey barriers and two olive trucks, with Depot Square right there on the other side. The only way out is a gap west into Kettle Lane, then the Butterwick Night Market: three solid rows of shuttered stalls make a serpentine of four lanes (tight, shotgun range) under paper lanterns. Optional: the market office in the north-east corner has a Desert Eagle, a firebomb and the manager's chalkboard. The step ends at the connector into the last lane, the food court (a medkit and ammo wait there).
 - **HUD:** `Cut through the night market`
 - **Radio:**
   - Dot: "Hold up, sweet pea. The Guard fenced Depot Square off at ten past three."
@@ -227,6 +229,16 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
   - Pip: "The scenic route. Love a scenic route."
   - Mochi: "Long delivery. Still a delivery!"
 - **Flags:** none
+
+**1.11a · `reach` · Signature boss: the Midnight Snacker**
+- **Where:** The night market's food court, its widest lane (17 x 8 tiles plus the connector), with Lantern Alley, the way out, at its far west end. Something has been raiding the stalls: the **Midnight Snacker**, a round sleeper in sauce-stained pyjamas and a napkin, hugging an empty fridge door, stands by the Lantern Alley mouth when the team comes round the corner. Four red lantern posts (full height) are the cover against its inhale; the stall counters along the south side are see-over and don't help. Crates and the market office wall break the rest of the lane. Pip names it the **Fridge Raider**.
+- **HUD:** `Get through the food court`
+- **Radio:**
+  - Dot: "Sweet pea, something's raiding the food stalls. Something big, and still hungry."
+  - Pip: "He's hugging a FRIDGE DOOR. That's the Fridge Raider. I don't make the rules."
+  - Nori: "When its belly puffs up, it inhales. Get behind a post. Not a counter, a post."
+  - Mochi: "If it eats somebody, shoot the glowing belly! Returned to sender!"
+- **Flags:** boss: snacker (at the Lantern Alley end of the food court)
 
 **1.12 · `reach` · Canal**
 - **Where:** Lantern Canal: a long, straight canal street east under strings of festival lanterns, barges moored along the water (rifle range). Optional: two footbridges cross to the north towpath, which has a rifle, ammo and a medkit. At the railway embankment the street ends and the towpath ducks through a dark, three-wide arch under the tracks (no lamps, the chokepoint), coming out on Gumdrop Street.
@@ -348,7 +360,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 | 10 | Whiteboard in the depot maintenance bay | NIGHT ROTA: Dispatch, Dot. Gate, Gerald. Shuttle 4 battery is moody, warm her up! Birthday card for Dot's girl Wren by the kettle. SIGN IT. |
 | 11 | Birthday card on the depot table | Happy birthday, Wren! Love from your mum and the whole night shift. (Signed: Dot, Gerald, and a very smudged thermos ring.) |
 
-**Map designer notes:** Snoozle billboard at the 1.2 crosswalk as the first landmark. A slipper-and-pillow trail runs from the laundromat toward Tony's, and again along Lantern Canal. Lit windows appear only where someone was awake (a gamer bedroom, the diner). The garage is dark: lamps only mark the ramps. City Hall's fog machines should be visible from the viewpoint pier and keep emitting particles. Put a stopped 3:00 clock in Clocktower Corner. The towpath arch and Mallow Junction are dark stretches for the flashlight. Dot's Dispatch Tower is a pale column with a red beacon on the far bank of the river, seen from the promenade and the pier. The Guard's roadblock should be readable from the diner lot (fence, olive trucks, "ROAD CLOSED"), so the detour makes sense before Dot explains it. Leave a signed birthday card on the depot table next to the whiteboard. In the maintenance bay, each lane mouth is signed and lit (DEPOT GATE, FREIGHT SPUR, ROLLER DOOR), so the stage banners ("Gate and tunnel!") match what players see. Keep the gun's view north clear: nothing taller than the sandbags between the nest and the two gates. The roller door's lamp and red sign should be the one thing the gunner can't see, which is why somebody else watches it.
+**Map designer notes:** Snoozle billboard at the 1.2 crosswalk as the first landmark. A slipper-and-pillow trail runs from the laundromat toward Tony's, and again along Lantern Canal. Lit windows appear only where someone was awake (a gamer bedroom, the diner). The garage is dark: lamps only mark the ramps. City Hall's fog machines should be visible from the viewpoint pier and keep emitting particles. Put a stopped 3:00 clock in Clocktower Corner. The towpath arch and Mallow Junction are dark stretches for the flashlight. The food court's four lantern posts are lit and painted cherry red, so they read as the inhale cover from the connector; a FOOD COURT sign hangs on its north wall. Dot's Dispatch Tower is a pale column with a red beacon on the far bank of the river, seen from the promenade and the pier. The Guard's roadblock should be readable from the diner lot (fence, olive trucks, "ROAD CLOSED"), so the detour makes sense before Dot explains it. Leave a signed birthday card on the depot table next to the whiteboard. In the maintenance bay, each lane mouth is signed and lit (DEPOT GATE, FREIGHT SPUR, ROLLER DOOR), so the stage banners ("Gate and tunnel!") match what players see. Keep the gun's view north clear: nothing taller than the sandbags between the nest and the two gates. The roller door's lamp and red sign should be the one thing the gunner can't see, which is why somebody else watches it.
 
 ---
 
@@ -361,7 +373,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 **Intro card:**
 > 4:40 a.m. The shuttle got you to St. Marigold Hospital, mostly in one piece. Dot says a helicopter is waiting on the roof. Nori used to work nights here and swears the second floor always smells like soup. The beds are empty. Every one of them is neatly made.
 
-**Requirements check:** start safe room 2.1 · checkpoints 2.6, 2.10, 2.17 · crescendos 2.4, 2.8 · Big Hold On 2.18 (scavenge, 4 power cells; Fizzbang Pod; Brute from the police corridor) · collect 2.3 · Brute 2.11 · finale 2.19
+**Requirements check:** start safe room 2.1 · checkpoints 2.6, 2.10, 2.17 · crescendos 2.4, 2.8 · Big Hold On 2.18 (scavenge, 4 power cells; Fizzbang Pod; Brute from the police corridor) · collect 2.3 · Brute 2.11 · signature boss 2.5a (Night Nurse, the Sleep Clinic pod ward) · finale 2.19
 
 **2.1 · `use` · Start safe room**
 - **Where:** Triage station in the ambulance bay. Shuttle No. 4 is parked nose-first through the bay doors, and the triage radio sits on the nurse's desk. Optional: two fire-escape ladders up the bay's south wall lead onto the ER roof (storey 1), Larry's smoke-break ledge, a rifle perch over the bay with a note.
@@ -398,13 +410,24 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 - **Flags:** horde · holdout 60 s · opens: elevator doors, fire stairs
 
 **2.5 · `reach` · Clue room**
-- **Where:** Up the fire stairs to the Floor 2 east hall (storey 1), where the elevator sits stuck. West along corridor A to the day room where the soup is, then up its stairs to Floor 3 (storey 2). They come up among the pods of the Dreamwell Sleep Clinic. The rest of the floor (the west wards, the patient rooms and the west stair hall, which also climbs to the clinic's reception) is an optional loop. The clinic has rows of empty, perfectly made sleep pods (one gap where bed 20 got up and left), sheep murals on the walls, and a wall clock stopped at 3:00.
+- **Where:** Up the fire stairs to the Floor 2 east hall (storey 1), where the elevator sits stuck. West along corridor A to the day room where the soup is (a medkit and ammo by the stairs), then up its stairs to Floor 3 (storey 2). They come up among the pods of the Dreamwell Sleep Clinic. The rest of the floor (the west wards, the patient rooms and the west stair hall, which also climbs to the clinic's reception) is an optional loop. The clinic has rows of empty, perfectly made sleep pods (one gap where bed 20 got up and left), sheep murals on the walls, and a wall clock stopped at 3:00.
 - **HUD:** `Search the Sleep Clinic`
 - **Radio:**
   - Mochi: "It came all the way down just to get stuck. Relatable."
   - Dot: "Fault mode unlocks the fire stairs. Sleep Clinic's on three, sweet peas."
   - Nori: "Dreamwell's sleep trials. I filled their prescriptions. 'Hush,' every night."
-- **Flags:** opens: observation room door
+- **Flags:** none (the observation door now opens at 2.5a)
+
+**2.5a · `use` · Signature boss: the Night Nurse**
+- **Where:** The observation room is locked, and its door release is on the clinic's front desk in the reception, at the far west end of the pod ward. The team crosses the ward to it and back. Doing her rounds between them is the **Night Nurse**: Sister Agnes, who wrote the no-napping rule on the handover sheet and then, at the end of a double shift, dozed off anyway. She pushes a linen cart with three glowing Hush drip bags and tucks the fallen sleepers back in. The pod beds are see-over low cover in 2-wide aisles, with 4-wide cross aisles between the rows; the ward's own sleepers are the commons she revives. Pip names her **Nurse Lights-Out**.
+- **HUD:** `Unlock observation at the front desk`
+- **Radio:**
+  - Nori: "Observation's locked. The release is on the front desk, far end of the ward."
+  - Taro: "Someone's still doing her rounds down there. Pushing a cart, tucking them in."
+  - Nori: "That's Sister Agnes. She wrote the no-napping rule."
+  - Pip: "She's tucking zombies back IN! Nurse Lights-Out. Pop her drip bags!"
+  - Mochi: "Bags first, then her. And if she throws a sheet, shove it off each other!"
+- **Flags:** boss: nurse (in the reception) · opens: observation room door
 
 **2.6 · `gather` · Checkpoint safe room**
 - **Where:** The clinic's observation room on Floor 3: one-way glass onto the pod ward, a monitoring desk, a lanyard on the desk.
@@ -584,7 +607,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 | 9 | Usher's clipboard, Cineplex lobby | Midnight Marathon, Screen 2: 212 tickets. Everybody dozed off in part 2. I stayed up on pick-n-mix. At 3 they all stood up at once, humming. Benji |
 | 10 | MBPD clipboard, parking office | EVAC POINT 2, Galleria dock. 61 awake folks down the freight lift to the rail yard. Last car 4:15. Lift cells flat, spares stashed round the dock. Pod in the nest by the lift, leave it. The lift CHIMES all the way up. They come for the chime. Face the bays, mind the corridor. Sgt. Tuttle |
 
-**Map designer notes:** Drag IV stands and wheelchairs along corridor A toward the day-room stairs as direction arrows. Make the helicopter tail in the skylight visible from the skybridge so it works as a landmark pulling players to the food court. Stack Snoozle plush displays in the toy store. Give the arcade "INSERT COIN" glow a strong colour so it leads to Security. Use soup-coloured lighting on the Floor 2 sign. In Screen 2 only the exit signs are lit; the house is packed (double sleeper density). Keep the evacuation point's sandbags low and broken, and the middle of the dock clear for the pod, which sits in the south-east corner facing south-west over the bays and the dock. Light each bay from the yard side so the lanes read from the nest. The police corridor gets a red POLICE CORRIDOR sign and a lamp: it's the team's to watch, not the pod's. Each spare cell has a gold SPARE CELL label and a lamp in its pocket, and the lift wall says NEEDS 4 POWER CELLS.
+**Map designer notes:** Drag IV stands and wheelchairs along corridor A toward the day-room stairs as direction arrows. The front desk's door release glows from across the pod ward, and Sister Agnes's handover sheet (lore 1) is the setup for the Night Nurse. Make the helicopter tail in the skylight visible from the skybridge so it works as a landmark pulling players to the food court. Stack Snoozle plush displays in the toy store. Give the arcade "INSERT COIN" glow a strong colour so it leads to Security. Use soup-coloured lighting on the Floor 2 sign. In Screen 2 only the exit signs are lit; the house is packed (double sleeper density). Keep the evacuation point's sandbags low and broken, and the middle of the dock clear for the pod, which sits in the south-east corner facing south-west over the bays and the dock. Light each bay from the yard side so the lanes read from the nest. The police corridor gets a red POLICE CORRIDOR sign and a lamp: it's the team's to watch, not the pod's. Each spare cell has a gold SPARE CELL label and a lamp in its pocket, and the lift wall says NEEDS 4 POWER CELLS.
 
 ---
 
@@ -597,7 +620,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 **Intro card:**
 > 5:20 a.m. No helicopter, but Dot knows trains. Old Bertha, a diesel locomotive older than Taro, sits dry on the dock siding, and the hill line runs straight out of town. Between you and her: a rail yard, a lot of fog, and the factory where the fog comes from. Someone else is on the radio now. Humming.
 
-**Requirements check:** start safe room 3.1 · checkpoints 3.4, 3.9, 3.15 · crescendos 3.3, 3.8 · collect 3.5, 3.14 · Brute 3.7 · horde run 3.15 · finale (Big Hold On, restart: Bertha stalls twice; Thump Cannon; Brute from the back gate) 3.17 · escape 3.18
+**Requirements check:** start safe room 3.1 · checkpoints 3.4, 3.9, 3.15 · crescendos 3.3, 3.8 · collect 3.5, 3.14 · Brute 3.7 · signature boss 3.9c (Pillow Pile, the loading yard) · horde run 3.15 · finale (Big Hold On, restart: Bertha stalls twice; Thump Cannon; Brute from the back gate) 3.17 · escape 3.18
 
 **3.1 · `use` · Start safe room**
 - **Where:** Switchman's hut at the service tunnel mouth, with a wall radio and a lantern.
@@ -695,8 +718,18 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
   - Mochi: "Pier, bridge, Bertha. Three more stops, team."
 - **Flags:** opens: fire escape
 
+**3.9c · `reach` · Signature boss: the Pillow Pile**
+- **Where:** Down the fire escape into the Hush Works loading yard, 20 x 30 tiles of open concrete between the plant and the pier gate, with the HX-9 tanker trailer, a forklift and pallets of pillows for Plumley's. Half the night shift fell asleep in a pyjama party under one big duvet on the pallets, and now the whole heap walks: the **Pillow Pile**, a mountain of bedding on a dozen slippered feet, waiting at the south end of the yard. Shot, it splits into two smaller piles, then four, each faster and each picking its own survivor, and the last ones let out the sleepers underneath. The yard is wide so the split can spread. The plant's fire point at the foot of the fire escape has two firebombs and a launcher (fire and blasts hurt the bedding most), with ammo and a medkit; the break room upstairs has more. Pip names it **Mount Fluffmore**. Like the Brute steps after a safe-room exit, it begins at the lever, and the pile starts far enough south that the team is down the stairs before it gets there.
+- **HUD:** `Cross the loading yard`
+- **Radio:**
+  - Dot: "Sweet peas, something under a duvet is crawling round that yard. Lots of slippers."
+  - Pip: "It's a sleepover under one big duvet. Mount Fluffmore. Respect the mountain."
+  - Nori: "Shoot it and it splits, and the little ones are faster. Bedding burns."
+  - Mochi: "Firebombs at the fire point by the stairs! Grab them and spread out!"
+- **Flags:** boss: pillow (south end of the loading yard)
+
 **3.10 · `reach` · Pier run**
-- **Where:** Down the fire escape, south across the loading yard to the pier gate, then west along the pier walkway past moored barges and dock cranes into the hall of the drawbridge control tower.
+- **Where:** From the pier gate, west along the pier walkway past moored barges and dock cranes into the hall of the drawbridge control tower.
 - **HUD:** `Follow the pier to the drawbridge`
 - **Radio:**
   - Dot: "The hill line crosses the drawbridge. It's up. Controls are top of the tower."
@@ -807,7 +840,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 | 8 | Requisition order on the sergeant's desk (Guard command post, upstairs) | 2:45 a.m. GUARD RAILHEAD. Loco No. 9 BERTHA taken for the hill line run. Escort gun on the flatcar beside her. Cab locked, key in the CP. Night watch: STAY AWAKE. |
 | 9 | Noticeboard in the Seafarers' Mission | Seafarers welcome! Tea all night, bunks free. Please do NOT ring the ship's bell after ten. It brings the whole wharf over. |
 
-**Map designer notes:** Twelve empty tanker cars on a siding labelled HX-9, with one bay left bare. Put a "DAYS SINCE INCIDENT: 0" sign on the Hush Works gate. Run a fog-leak trail from the tanks to the river. Pin sound-wave charts and a child's drawing ("To Wren, from Mum") in the lab. Make the tower's lit window visible across the water from the pier so the destination reads before the radio line plays. South of the river, Bertha and the Guard flatcar should be lit and in view from the bridge foot, so the team sees the cannon (and the reason for the detour) before the radio explains it. The Guard checkpoint on Fish Dock Road is see-through, so the railhead reads as the goal from the road. The mission's ship's bell is a quiet nod to the Morning Bell: bells bring the sleepers. On the apron, sign both lane mouths for the gunner (BRIDGE in teal, ROAD GATE in gold) and keep the two lanes clear of clutter, so the cannon looks straight down each. The crank on Bertha's nose gets a big gold CRANK label and its own lamp: it has to read from the cannon in two seconds when she stalls. Dock Shed 3, off the connector, keeps the chapter's best guns and is lit and signed from the bridge foot.
+**Map designer notes:** Twelve empty tanker cars on a siding labelled HX-9, with one bay left bare. Put a "DAYS SINCE INCIDENT: 0" sign on the Hush Works gate. Run a fog-leak trail from the tanks to the river. Pin sound-wave charts and a child's drawing ("To Wren, from Mum") in the lab. Make the tower's lit window visible across the water from the pier so the destination reads before the radio line plays. South of the river, Bertha and the Guard flatcar should be lit and in view from the bridge foot, so the team sees the cannon (and the reason for the detour) before the radio explains it. The Guard checkpoint on Fish Dock Road is see-through, so the railhead reads as the goal from the road. The mission's ship's bell is a quiet nod to the Morning Bell: bells bring the sleepers. In the loading yard, a red FIRE POINT sign and its pickups sit at the foot of the fire escape, and the pallets are labelled PILLOWS FOR PLUMLEY'S (the Sweet Dreams Night Sale from chapter 2). On the apron, sign both lane mouths for the gunner (BRIDGE in teal, ROAD GATE in gold) and keep the two lanes clear of clutter, so the cannon looks straight down each. The crank on Bertha's nose gets a big gold CRANK label and its own lamp: it has to read from the cannon in two seconds when she stalls. Dock Shed 3, off the connector, keeps the chapter's best guns and is lit and signed from the bridge foot.
 
 ---
 
@@ -820,7 +853,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 **Intro card:**
 > 6:05 a.m. Bertha ran out of track at Pinecone Hollow. Dot is driving the No. 9 bus to the old bridge to meet the last convoy at sunrise. But the voice on the radio says the sleepers will follow you all the way out, unless someone rings the Morning Bell from the top of the hill.
 
-**Requirements check:** start safe room 4.1 · checkpoints 4.4, 4.8, 4.14 · crescendos 4.6, 4.11 · Big Hold On 4.15 (grand finale: three guns, two Brutes from the motor pool) · collects 4.3, 4.13 · Brute 4.5 · finale 4.15–4.16 (bridge run to the bus)
+**Requirements check:** start safe room 4.1 · checkpoints 4.4, 4.8, 4.14 · crescendos 4.6, 4.11 · Big Hold On 4.15 (grand finale: three guns, two Brutes from the motor pool) · collects 4.3, 4.13 · Brute 4.5 · signature boss 4.10a (Bell Ringer, the transmitter compound) · finale 4.15–4.16 (bridge run to the bus)
 
 **4.1 · `use` · Start safe room**
 - **Where:** Pinecone Hollow station waiting room, with the ticket-office radio inside. Bertha has stopped outside against a fallen pine across the track.
@@ -923,6 +956,17 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
   - Mochi: "Ten-minute delivery to the top of the hill. Keep the porch light on!"
 - **Flags:** none
 
+**4.10a · `reach` · Signature boss: the Bell Ringer**
+- **Where:** The transmitter compound's concrete yard (storey 1). As the team comes in through the fence, the **Bell Ringer** is already there: a giant sleeper who carried the old Pinecone Chapel bell up the hill on his back, dreaming that the whole valley must stay hushed. He is the Morning Bell's dark twin: every slam of his bell sends a shockwave across the yard and puts the sleepers deeper under, and every third one calls a wave. Five knee walls (1.1 m, concrete, in both orientations) are scattered round the yard: duck behind one, or jump, as the ring passes, and cover from one side is never cover from all of them. The raised platform is the transmitter deck on the shed roof (the steel stair flight from the west yard and the ladders on the north and east walls). When he raises the bell, the clapper shows: shoot it and the bell jams. A ranger cache with ammo and a medkit sits just outside the west gap. The step ends in the control shed, where Wren's supplies are, so the team catches its breath and restocks before ringing the real Bell (4.11 starts only when someone uses the console). Pip names him **Big Ben**.
+- **HUD:** `Get to the control shed`
+- **Radio:**
+  - Wren: "Oh no. Someone carried the old chapel bell up here. Every ring puts them deeper under."
+  - Taro: "That's the Pinecone Chapel bell. It rang me to sleep every Sunday for forty years."
+  - Pip: "Huge guy, huge bell. That's Big Ben. Big Ben is NOT happy."
+  - Nori: "When he lifts it, get behind a low wall or jump. Shoot the clapper while it's up."
+  - Wren: "Jam the clapper and he can't ring. Then come to the shed. There are supplies inside."
+- **Flags:** boss: bell (north-east yard)
+
 **4.11 · `use` · Crescendo 2 (the Bell)**
 - **Where:** The transmitter console on the transmitter deck, the control shed's roof (storey 2), round the foot of the mast. The way up is a steel stair flight from the west yard plus two ladders on the shed's north and east walls: the horde's three routes up. Cable drums and sandbags give imperfect cover, with a firing lane on every route. Ringing the Bell sends a slow, warm chime across the valley.
 - **HUD:** `Ring the Morning Bell`
@@ -1010,7 +1054,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 | 9 | Sawmill office whiteboard, Pinecone Lumber Co. | MON: Dreamwell order, 400 bed frames. TUE: Dreamwell order, 400 more. WED: who is buying all these beds?? |
 | 10 | Field orders on the desk, army field post | Hold the bridge until the convoy is clear. 0430: convoy pulled back across the river. Guns stay on the sandbags for whoever comes next. Keep the generator fed. Sgt. Okafor |
 
-**Map designer notes:** Snoozle billboards here are graffitied "WAKE UP" (the station green, the logging camp, the campground, the far bank). The Bell's chime should read visually as soft gold rings expanding from the mast during 4.11. After 4.11 the downhill road is a quiet stretch of sleeping props; the river flats are crowded again because the chime doesn't reach them. The rockslide and the jackknifed convoy truck are both visible dead ends, each signposted to its detour. Pell's limo sits on the verge just before the bridge, on the plaza side of the truck, so players find it during or after the finale. The No. 9 bus on the far side of the bridge should be visible from the boom gate, so the goal is on screen during the Big Hold On. In the plaza, label the nest (ARMY NEST), the supplies and the diner road, and keep the motor pool lit and signed (MOTOR POOL in olive) so the flank reads when the banner says "Turn round!". The washed-out weir is signed (OLD WEIR, WASHED OUT) so nobody tries it as a way over. The midpoint sandbags on the deck are the gauntlet's one stop; keep them low and on both sides of the span.
+**Map designer notes:** Snoozle billboards here are graffitied "WAKE UP" (the station green, the logging camp, the campground, the far bank). The Bell's chime should read visually as soft gold rings expanding from the mast during 4.11; the Bell Ringer's slam rings at 4.10a are its opposite (low, lavender, along the ground), so the two never read alike. The compound's knee walls are plain concrete, clearly lower than the fence, with the RANGER CACHE lit outside the west gap. After 4.11 the downhill road is a quiet stretch of sleeping props; the river flats are crowded again because the chime doesn't reach them. The rockslide and the jackknifed convoy truck are both visible dead ends, each signposted to its detour. Pell's limo sits on the verge just before the bridge, on the plaza side of the truck, so players find it during or after the finale. The No. 9 bus on the far side of the bridge should be visible from the boom gate, so the goal is on screen during the Big Hold On. In the plaza, label the nest (ARMY NEST), the supplies and the diner road, and keep the motor pool lit and signed (MOTOR POOL in olive) so the flank reads when the banner says "Turn round!". The washed-out weir is signed (OLD WEIR, WASHED OUT) so nobody tries it as a way over. The midpoint sandbags on the deck are the gauntlet's one stop; keep them low and on both sides of the span.
 
 ---
 

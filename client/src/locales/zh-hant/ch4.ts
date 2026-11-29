@@ -267,4 +267,12 @@ export default {
   "SERVICE LANE": "勤務通道",
   "RIVER PATH": "河濱小徑",
   "DINER ROAD": "餐館路",
+  // Signature boss (4.10a): the Bell Ringer in the transmitter compound.
+  "Get to the control shed": "前往控制室小屋",
+  "Oh no. Someone carried the old chapel bell up here. Every ring puts them deeper under.": "糟了。有人把舊禮拜堂的鐘扛上山了。每敲一下，他們就睡得更沉。",
+  "That's the Pinecone Chapel bell. It rang me to sleep every Sunday for forty years.": "那是松果禮拜堂的鐘。四十年來，每個星期天它都把我敲進夢鄉。",
+  "Huge guy, huge bell. That's Big Ben. Big Ben is NOT happy.": "超大隻配超大鐘。那就是大笨鐘。大笨鐘「很不爽」。",
+  "When he lifts it, get behind a low wall or jump. Shoot the clapper while it's up.": "他一舉起鐘，就躲到矮牆後面或跳起來。鐘舉著的時候打鐘舌。",
+  "Jam the clapper and he can't ring. Then come to the shed. There are supplies inside.": "把鐘舌卡住，他就敲不了鐘。然後到小屋來，裡面有補給。",
+  "RANGER CACHE": "巡山員補給箱",
 } satisfies Record<string, string>;

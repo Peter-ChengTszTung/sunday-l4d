@@ -222,4 +222,10 @@ export default {
   "WHARF HALT": "碼頭招呼站",
   "FREIGHT LINE": "貨運線",
   "MALLOW JUNCTION": "棉花糖調車場",
+  // Signature boss (1.11a): the Midnight Snacker in the night market's food court.
+  "Get through the food court": "穿過美食廣場",
+  "Sweet pea, something's raiding the food stalls. Something big, and still hungry.": "小豌豆，有東西在洗劫那些小吃攤。是個大傢伙，而且還沒吃飽。",
+  "He's hugging a FRIDGE DOOR. That's the Fridge Raider. I don't make the rules.": "他抱著一扇「冰箱門」耶。那就叫冰箱大盜。規矩不是我定的。",
+  "When its belly puffs up, it inhales. Get behind a post. Not a counter, a post.": "它肚子一鼓起來就要吸氣了。躲到柱子後面。不是櫃台，是柱子。",
+  "If it eats somebody, shoot the glowing belly! Returned to sender!": "要是它吞了誰，就打那個發光的肚子！退貨退回寄件人！",
 } satisfies Record<string, string>;
