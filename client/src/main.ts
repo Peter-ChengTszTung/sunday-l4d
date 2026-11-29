@@ -25,6 +25,7 @@ import { rangePanelHtml } from './rangepanel';
 import { rangeLevel } from '../../shared/range';
 import { t, tMsg, translatePage } from './i18n';
 import { initGraphicsUi } from './gfxui';
+import { TouchControls } from './touch';
 
 translatePage();
 
@@ -189,29 +190,55 @@ const keys = new Set<string>();
 const mouse = { left: false };
 
 // --------------------------------------------------------------------- input
-const active = () => inGame && (locked || DEBUG) && !ended;
+/** Touch mode (client/src/touch.ts) stands in for the pointer lock: paused only by its pause button. */
+let touchPaused = false;
+/** Taking input: the mouse is locked, or touch controls are on and not paused (or ?debug). */
+const playing = () => locked || DEBUG || (touch.enabled && !touchPaused);
+const active = () => inGame && playing() && !ended;
+/** A mouse event the browser made up from a recent tap (ignored: touch has its own handlers). */
+const fromTouch = () => performance.now() - touch.lastTouch < 800;
+/** Open or close the pause card in touch mode. */
+function touchPause(on: boolean): void {
+  touchPaused = on;
+  if (on) { keys.clear(); mouse.left = false; touch.release(); }
+  hud.pause(inGame && !playing() && !ended);
+  touch.show(inGame && !on);
+}
 document.addEventListener('keydown', (e) => {
   if (!inGame || e.repeat) return;
+  // Esc on the pause card closes it. Browsers won't re-grab the mouse from an Esc press (it isn't a user
+  // gesture), so try, and fold the card down to a "click to resume" hint; Esc again opens it out. Ignore the Esc that
+  // just released the mouse in browsers that also deliver it to the page.
+  if (e.code === 'Escape') {
+    // Touch mode with a keyboard attached: Esc just pauses and resumes.
+    if (touch.enabled && !locked && !ended) { touchPause(!touchPaused); return; }
+    if (hud.paused && !ended && performance.now() - hud.pauseAt > 250) { e.preventDefault(); if (hud.pauseToggleMini()) lockPointer(); }
+    return;
+  }
   keys.add(e.code);
   if (!active()) return;
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
-  if (e.code === 'Space' && me.mount < 0) jumpBuf = JUMP_BUFFER;
+  pressKey(e.code);
+});
+/** A key (or the touch button standing for it) went down while taking input. */
+function pressKey(code: string): void {
+  if (code === 'Space' && me.mount < 0) jumpBuf = JUMP_BUFFER;
   // Range: X clears the numbers. Weapons come off the rack; the number keys are the same slots as in a room.
-  if (range && e.code === 'KeyX') { range.resetStats(); hud.feed(t('Stats cleared')); return; }
+  if (range && code === 'KeyX') { range.resetStats(); hud.feed(t('Stats cleared')); return; }
   // Manning a mounted gun: E or Space lets go; the gun overheats instead of reloading, and nothing else is in reach.
   if (me.mount >= 0) {
-    if (e.code === 'KeyE' || e.code === 'Space') letGo();
-    else if (e.code === 'KeyF') { torchOn = !torchOn; sfx.dryFire(); }
-    else if (e.code === 'KeyM') { sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); }
+    if (code === 'KeyE' || code === 'Space') letGo();
+    else if (code === 'KeyF') { torchOn = !torchOn; sfx.dryFire(); }
+    else if (code === 'KeyM') { sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); }
     return;
   }
-  switch (e.code) {
+  switch (code) {
     case 'KeyR': startReload(); break;
     case 'Digit1': if (me.primary >= 0) switchWeapon(me.primary); break;
     case 'Digit2': switchWeapon(me.sidearm); break;
     case 'Digit3': if (me.melee >= 0) switchWeapon(me.melee); break;
     // 4 / 5: take a throwable in hand (hold left mouse to aim, release to throw). G throws one straight away.
-    case 'Digit4': case 'Digit5': { const k = Number(e.code.slice(5)) - 4; if (me.thr[k] > 0) { me.thrSel = k; switchWeapon(THROWABLES[k]); } break; }
+    case 'Digit4': case 'Digit5': { const k = Number(code.slice(5)) - 4; if (me.thr[k] > 0) { me.thrSel = k; switchWeapon(THROWABLES[k]); } break; }
     case 'KeyG': throwIt(); break;
     case 'KeyZ': {
       // Next medical item for Q (not while one is half used).
@@ -224,9 +251,10 @@ document.addEventListener('keydown', (e) => {
     case 'KeyE': interact(); break;
     case 'KeyV': shove(); break;
   }
-});
-document.addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyQ') me.healLatch = false; });
-window.addEventListener('blur', () => { keys.clear(); mouse.left = false; });
+}
+document.addEventListener('keyup', (e) => releaseKey(e.code));
+function releaseKey(code: string): void { keys.delete(code); if (code === 'KeyQ') me.healLatch = false; }
+window.addEventListener('blur', () => { keys.clear(); mouse.left = false; touch.release(); });
 document.addEventListener('mousemove', (e) => {
   if (!locked || me.st === PSTATE.DEAD) return;
   const sens = 0.0023;
@@ -235,26 +263,52 @@ document.addEventListener('mousemove', (e) => {
   lookDX += e.movementX; lookDY += e.movementY;
 });
 document.addEventListener('mousedown', (e) => {
-  if (!inGame) return;
+  if (!inGame || fromTouch()) return;
   sfx.unlock();
   if (!locked && !DEBUG) { if (!ended) lockPointer(); return; }
   if (e.button === 0) mouse.left = true;
   // Right mouse (or V): shove.
   if (e.button === 2 && me.mount < 0) shove();
 });
-document.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.left = false; });
+document.addEventListener('mouseup', (e) => { if (e.button === 0 && !fromTouch()) mouse.left = false; });
 document.addEventListener('contextmenu', (e) => { if (inGame) e.preventDefault(); });
 document.addEventListener('wheel', (e) => {
-  if (!active() || me.mount >= 0) return;
-  // Cycle through what you carry: primary, sidearm, close-in, throwables.
-  const have = [me.primary, me.sidearm, me.melee, ...THROWABLES.filter((_, k) => me.thr[k] > 0)].filter((w) => w >= 0), i = have.indexOf(me.weapon);
-  if (have.length > 1) switchWeapon(have[(i + (e.deltaY > 0 ? 1 : have.length - 1)) % have.length]);
+  if (active()) cycleWeapon(e.deltaY > 0 ? 1 : -1);
 }, { passive: true });
+/** Next (dir 1) or previous (-1) of what you carry: primary, sidearm, close-in, throwables. */
+function cycleWeapon(dir: 1 | -1): void {
+  if (me.mount >= 0) return;
+  const have = [me.primary, me.sidearm, me.melee, ...THROWABLES.filter((_, k) => me.thr[k] > 0)].filter((w) => w >= 0), i = have.indexOf(me.weapon);
+  if (have.length > 1) switchWeapon(have[(i + (dir > 0 ? 1 : have.length - 1)) % have.length]);
+}
+
+// Touch: buttons stand for keys ('Fire' for the left mouse button), drags turn the view.
+const touch = new TouchControls({
+  down(code) {
+    sfx.unlock();
+    if (code === 'Pause') { if (inGame && !ended) touchPause(true); return; }
+    if (!active()) return;
+    if (code === 'Fire') { mouse.left = true; return; }
+    if (code === 'Cycle') { cycleWeapon(1); return; }
+    keys.add(code);
+    pressKey(code);
+  },
+  up(code) {
+    if (code === 'Fire') mouse.left = false;
+    else releaseKey(code);
+  },
+  look(dx, dy) {
+    if (!active() || me.st === PSTATE.DEAD) return;
+    me.yaw -= dx;
+    me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy));
+    lookDX += dx / 0.0023; lookDY += dy / 0.0023; // the view model sways as for the same turn by mouse
+  },
+});
 
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked) { keys.clear(); mouse.left = false; }
-  hud.pause(inGame && !locked && !ended && !DEBUG);
+  hud.pause(inGame && !playing() && !ended);
 });
 
 // ------------------------------------------------------------------- weapons
@@ -844,7 +898,7 @@ function onEvent(ev: GameEvent): void {
       if (!keep || newChapter) showIntro();
       else { hud.banner(t('Back to the checkpoint!')); hud.radio([], true); }
       hud.hideEnd();
-      hud.pause(inGame && !locked && !DEBUG);
+      hud.pause(inGame && !playing());
       break;
     }
     case 'tp': if (ev[1] === me.id) { placeMe(ev[2], ev[5] ?? 0, ev[3]); me.yaw = ev[4]; me.vx = me.vz = 0; } break;
@@ -1090,7 +1144,7 @@ net.onClose = () => {
   if (!inGame) { lobby.setButtons(true); return; }
   inGame = false;
   document.exitPointerLock();
-  hud.show(false); hud.pause(false);
+  hud.show(false); hud.pause(false); touch.show(false);
   $('lobby').hidden = false;
   lobby.message(t('Disconnected from the server.'));
   lobby.setButtons(true);
@@ -1099,7 +1153,11 @@ net.onClose = () => {
 
 // --------------------------------------------------------------------- lobby
 const lobby = initLobby({ net, sfx, params, chapter: () => chapter, level: () => L, loadChapter, inGame: () => inGame });
-$('pause').addEventListener('mousedown', () => { lockPointer(); });
+$('pause').addEventListener('mousedown', () => { if (!fromTouch()) lockPointer(); });
+// Touch mode: a tap on the dimmed backdrop (not the card) resumes.
+$('pause').addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && e.target === $('pause')) touchPause(false); });
+// The × and Resume buttons: a mouse press already bubbles up to the card's lockPointer; taps and keyboard activation land here.
+for (const id of ['pauseclose', 'resume']) $(id).addEventListener('click', () => { if (touch.enabled && fromTouch()) touchPause(false); else if (!locked) lockPointer(); });
 // Graphics settings: the same section on the lobby card and (open) on the pause card.
 initGraphicsUi([{ host: $('lobbygfx') }, { host: $('pausegfx'), open: true, leaves: true }]);
 
@@ -1107,8 +1165,10 @@ function enterGame(): void {
   inGame = true; ended = false; vm.visible = me.st === PSTATE.ALIVE || me.st === PSTATE.DOWN;
   $('lobby').hidden = true;
   hud.show(true);
-  hud.pause(!locked && !DEBUG);
-  if (!DEBUG) lockPointer();
+  touchPaused = false;
+  touch.show(true);
+  hud.pause(!playing());
+  if (!DEBUG && !(touch.enabled && fromTouch())) lockPointer();
 }
 // ------------------------------------------------------------- shooting range
 /** Shooting range: health still trickling back from Gummy Vitamins, and the rate (per second). The range has no server to do it. */
@@ -1165,7 +1225,7 @@ function leaveRange(): void {
   clearZeds();
   me.id = 0;
   loadChapter(lobby.pickedChapter());
-  hud.show(false); hud.pause(false);
+  hud.show(false); hud.pause(false); touch.show(false);
   $('rangepanel').hidden = true;
   $('leaverange').hidden = true;
   $('lobby').hidden = false;
@@ -1281,7 +1341,10 @@ function updateMe(dt: number): void {
   // Movement.
   let f = 0, s = 0;
   const manned = me.mount >= 0 && !!L.def.mounts[me.mount];
-  if (on && !manned) { f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0); s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0); }
+  if (on && !manned) {
+    f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + touch.moveY;
+    s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + touch.moveX;
+  }
   if (manned) {
     // At a mounted gun you turn within its arc and tilt within its limits.
     const m = L.def.mounts[me.mount];
@@ -1290,7 +1353,7 @@ function updateMe(dt: number): void {
     me.yaw = m.yaw + Math.max(-MOUNT.arc, Math.min(MOUNT.arc, rel));
     me.pitch = Math.max(MOUNT.pitchDown, Math.min(MOUNT.pitchUp, me.pitch));
   }
-  const len = Math.hypot(f, s) || 1;
+  const len = Math.max(1, Math.hypot(f, s)); // the touch stick can ask for less than full speed
   // Slow on a ladder: the one you're on, or the one this frame's step would put you on.
   const ladder = Math.min(L.speedAt(me.x, me.gy, me.z, LADDER_SPEED), L.speedAt(me.x + me.vx * dt, me.gy, me.z + me.vz * dt, LADDER_SPEED));
   const speed = PLAYER.speed * WEAPONS[me.weapon].move * (me.hp < 40 ? 0.82 : 1) * (me.slowT > 0 ? 0.55 : 1) * (me.healT > 0 ? MEDS[me.medSel]?.move ?? 0.35 : 1) * ladder;

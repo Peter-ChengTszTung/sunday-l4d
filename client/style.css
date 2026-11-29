@@ -190,11 +190,19 @@ label.check input { width: 18px; height: 18px; }
 #rangepanel { position: absolute; left: 14px; top: 64px; max-width: min(440px, calc(100vw - 28px)); background: rgba(21, 18, 46, 0.72);
   color: var(--cream); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
 #rangepanel b { color: var(--yellow); margin-right: 6px; }
-#leaverange { margin-top: 12px; }
 
 
 /* Graphics settings: a fold-out section on the lobby card and the pause card. */
-#pause .card { max-height: calc(100vh - 32px); overflow: auto; }
+#pause .card { max-height: calc(100vh - 32px); overflow: auto; position: relative; }
+/* Pause card: close (×) in the corner, Resume / Leave range in a row. Esc folds the card down to the hint. */
+.xclose { position: absolute; top: 10px; right: 12px; width: 40px; height: 40px; font: inherit; font-size: 26px; line-height: 1; border: 3px solid var(--ink); border-radius: 50%; background: var(--yellow); color: var(--ink); cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+.xclose:active { transform: translate(2px, 2px); box-shadow: none; }
+.xclose:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+.pausebtns { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
+#resumehint { display: none; position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; background: var(--cream); color: var(--ink); box-shadow: 4px 4px 0 var(--ink); font-size: 18px; white-space: nowrap; pointer-events: none; }
+#pause.mini { background: transparent; }
+#pause.mini .card { display: none; }
+#pause.mini #resumehint { display: block; }
 .gfxset { margin-top: 14px; text-align: left; background: rgba(26, 18, 38, 0.06); border: 3px solid var(--ink); border-radius: 16px; padding: 8px 14px; }
 .gfxset summary { cursor: pointer; font-size: 18px; border-radius: 8px; }
 .gfxset .gfxbody { display: grid; gap: 8px; padding: 10px 0 4px; }
@@ -206,3 +214,41 @@ label.check input { width: 18px; height: 18px; }
 .gfxset .gfxnote { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; font-weight: 700; }
 .gfxset .gfxnote .btn { font-size: 15px; padding: 4px 12px; }
 .gfxset summary:focus-visible, .gfxset select:focus-visible, .gfxset input:focus-visible, .gfxset .btn:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+
+/* Touch controls (client/src/touch.ts). The layer sits under the HUD (which lets touches through) and
+   above the canvas; a floating move stick on the left, drag anywhere else to look, buttons on the right
+   in two rings around FIRE. */
+body.touch { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; overscroll-behavior: none; }
+#touch { position: fixed; inset: 0; touch-action: none; z-index: 1; }
+#hud { z-index: 2; }
+#lobby, #pause, #end { z-index: 3; }
+#touch .tbtn { position: absolute; width: 56px; height: 56px; padding: 0; border-radius: 50%; border: 3px solid var(--ink); background: rgba(255, 246, 224, 0.78); color: var(--ink);
+  font: inherit; font-size: 11px; letter-spacing: 0.5px; box-shadow: 3px 3px 0 var(--ink); touch-action: none; -webkit-user-select: none; user-select: none; }
+#touch .tbtn.on { background: var(--yellow); transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+/* Positions: FIRE's centre is 78px from the right and 98px up; the inner ring 122px out, the outer 196px. */
+#tfire { right: calc(28px + env(safe-area-inset-right)); bottom: calc(48px + env(safe-area-inset-bottom)); width: 100px !important; height: 100px !important; font-size: 18px !important; background: rgba(255, 93, 143, 0.85) !important; color: #fff !important; text-shadow: 0 2px 0 var(--ink); }
+#tfire.on { background: var(--pink) !important; }
+#tjump { right: calc(172px + env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); }
+#tshove { right: calc(156px + env(safe-area-inset-right)); bottom: calc(131px + env(safe-area-inset-bottom)); }
+#treload { right: calc(111px + env(safe-area-inset-right)); bottom: calc(176px + env(safe-area-inset-bottom)); }
+#tuse { right: calc(50px + env(safe-area-inset-right)); bottom: calc(192px + env(safe-area-inset-bottom)); }
+#touch .tout { width: 52px; height: 52px; font-size: 10px; background: rgba(57, 197, 187, 0.8); }
+#theal { right: calc(241px + env(safe-area-inset-right)); bottom: calc(123px + env(safe-area-inset-bottom)); }
+#tswap { right: calc(191px + env(safe-area-inset-right)); bottom: calc(211px + env(safe-area-inset-bottom)); }
+#tthrow { right: calc(103px + env(safe-area-inset-right)); bottom: calc(261px + env(safe-area-inset-bottom)); }
+#touch .tsmall { width: 44px; height: 44px; font-size: 16px; top: calc(14px + env(safe-area-inset-top)); }
+#tpause { right: calc(14px + env(safe-area-inset-right)); }
+#ttorch { right: calc(66px + env(safe-area-inset-right)); }
+/* The move stick: resting faintly above the health bar, it jumps to wherever the left thumb lands. */
+#tstick { position: absolute; left: calc(110px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: 124px; height: 124px; margin: -62px 0 0 -62px;
+  border-radius: 50%; border: 3px solid rgba(255, 246, 224, 0.5); background: rgba(26, 18, 38, 0.25); opacity: 0.55; pointer-events: none; }
+#tstick:not(.on) { transform: translateY(62px); }
+#tstick.on { opacity: 1; }
+#tknob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255, 246, 224, 0.85); border: 3px solid var(--ink); }
+/* Make room for the buttons: the room chip and ammo panel move to the top right, under pause / flashlight. */
+body.touch #room { top: calc(66px + env(safe-area-inset-top)); }
+body.touch #ammo { bottom: auto; top: calc(110px + env(safe-area-inset-top)); min-width: 0; }
+body.touch #ammo #slots { display: none; }
+body.touch #feed { bottom: calc(230px + env(safe-area-inset-bottom)); }
+/* Keyboard hints mean nothing on a touchscreen: drop the key badge from prompts and the lobby key list. */
+body.touch #prompt kbd, body.touch #lobby .keys { display: none; }

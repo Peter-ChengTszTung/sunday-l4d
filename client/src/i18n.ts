@@ -69,7 +69,7 @@ export function setLang(l: Lang): void {
   location.replace(u.href);
 }
 
-/** Translate the static page: every text node, plus `title` and `placeholder` attributes. */
+/** Translate the static page: every text node, plus `title`, `placeholder` and `aria-label` attributes. */
 export function translatePage(): void {
   document.documentElement.lang = LANGS.find((l) => l.id === lang)!.html;
   if (lang === 'en') return;
@@ -79,7 +79,7 @@ export function translatePage(): void {
     const raw = n.nodeValue ?? '', key = raw.trim();
     if (key && key in dict) n.nodeValue = raw.replace(key, dict[key]);
   }
-  for (const el of document.querySelectorAll<HTMLElement>('[title], [placeholder]')) {
-    for (const a of ['title', 'placeholder']) { const v = el.getAttribute(a); if (v && v in dict) el.setAttribute(a, dict[v]); }
+  for (const el of document.querySelectorAll<HTMLElement>('[title], [placeholder], [aria-label]')) {
+    for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v && v in dict) el.setAttribute(a, dict[v]); }
   }
 }

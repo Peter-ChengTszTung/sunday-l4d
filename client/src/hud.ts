@@ -34,7 +34,20 @@ export class Hud {
   }
 
   show(on: boolean): void { this.el.hud.hidden = !on; }
-  pause(on: boolean): void { this.el.pause.hidden = !on; }
+  /** Show or hide the pause card (always opens full size). */
+  pause(on: boolean): void {
+    if (on && this.el.pause.hidden) this.pauseAt = performance.now();
+    this.el.pause.hidden = !on;
+    this.el.pause.classList.remove('mini');
+  }
+  /** When the pause card last opened (performance.now() ms). */
+  pauseAt = 0;
+  get paused(): boolean { return !this.el.pause.hidden; }
+  /**
+   * Esc on the open pause card: fold it down to a "click to resume" hint (Esc can't grab the mouse back,
+   * browsers need a click), or open it out again if it was folded. Returns true when it folded.
+   */
+  pauseToggleMini(): boolean { return this.el.pause.classList.toggle('mini'); }
 
   /** `diff`: difficulty label (English), shown unless Normal. */
   setRoom(code: string, diff = 'Normal'): void {

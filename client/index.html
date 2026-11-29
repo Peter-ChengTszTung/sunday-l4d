@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Chibi Outbreak</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>" />
   <link rel="stylesheet" href="/style.css" />
@@ -49,6 +49,21 @@
     <div id="notecard" hidden><div class="card small"><h2 id="notetitle"></h2><p id="notetext"></p><p class="dim">Press E or walk away to close</p></div></div>
   </div>
 
+  <!-- Touch controls (client/src/touch.ts): shown in game on touch devices. -->
+  <div id="touch" hidden>
+    <div id="tstick"><div id="tknob"></div></div>
+    <button type="button" class="tbtn tsmall" id="tpause" data-code="Pause" aria-label="Pause">❚❚</button>
+    <button type="button" class="tbtn tsmall" id="ttorch" data-code="KeyF" aria-label="Flashlight">🔦</button>
+    <button type="button" class="tbtn" id="tfire" data-code="Fire">FIRE</button>
+    <button type="button" class="tbtn" id="tjump" data-code="Space">JUMP</button>
+    <button type="button" class="tbtn" id="tshove" data-code="KeyV">SHOVE</button>
+    <button type="button" class="tbtn" id="treload" data-code="KeyR">RELOAD</button>
+    <button type="button" class="tbtn" id="tuse" data-code="KeyE">USE</button>
+    <button type="button" class="tbtn tout" id="theal" data-code="KeyQ">HEAL</button>
+    <button type="button" class="tbtn tout" id="tswap" data-code="Cycle">SWAP</button>
+    <button type="button" class="tbtn tout" id="tthrow" data-code="KeyG">THROW</button>
+  </div>
+
   <div id="lobby">
     <div class="card">
       <select id="lang" class="langpick" aria-label="Language"></select>
@@ -86,11 +101,16 @@
 
   <div id="pause" hidden>
     <div class="card small">
+      <button type="button" id="pauseclose" class="xclose" aria-label="Resume" title="Resume (Esc)">×</button>
       <h2>Paused</h2>
       <p>Click to jump back in. The horde does not wait.</p>
-      <button type="button" id="leaverange" class="btn pink" hidden>LEAVE RANGE</button>
+      <div class="pausebtns">
+        <button type="button" id="resume" class="btn">RESUME</button>
+        <button type="button" id="leaverange" class="btn pink" hidden>LEAVE RANGE</button>
+      </div>
       <div id="pausegfx"></div>
     </div>
+    <div id="resumehint">Click to resume</div>
   </div>
 
   <div id="end" hidden>
