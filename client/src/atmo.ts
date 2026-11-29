@@ -13,6 +13,28 @@ const LM = 4; // light map texels per tile
 const SKY_K = 1.7; // sky dome scale: the skyline ring must sit beyond the far side of the biggest map
 /** Chapters with rain. (The level data has no weather flag; the campaign brief does.) */
 const RAINY: Record<string, boolean> = { ch1: true };
+/**
+ * Each chapter's trims on the shared light (the level data only carries colours and fog):
+ *   torch  how much the flashlight adds (gfx.ts `uTorchK`): pale hospital walls and daylight want less of it;
+ *   amb    scale on the hemisphere ambient; warm / cool: gains on the street lamps and the ceiling fixtures;
+ *   warmR  reach of a street lamp's pool in metres (default 11; its bright middle band ends at 2/3 of that);
+ *   zones  rectangles (metres, one storey) whose lamps are baked dimmer: `k` scales their light;
+ *   sun    a low sun on the east horizon (+x), a dip in the skyline for it, and the light coming from that side.
+ */
+interface Look { torch: number; amb?: number; warm?: number; cool?: number; warmR?: number; zones?: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[]; sun?: boolean }
+const LOOK: Record<string, Look> = {
+  ch1: { torch: 0.9 },
+  // Visiting Hours: pastel walls, so a weaker beam. The Dreamwell Sleep Clinic (storey 2) keeps its lights low.
+  ch2: { torch: 0.75, zones: [{ x0: 40, z0: 12, x1: 100, z1: 64, lv: 2, k: 0.6 }] },
+  // Night Freight: darker dusk, wider and stronger sodium pools (bright band out to 9 m): islands of light in the fog.
+  ch3: { torch: 0.8, amb: 0.85, warm: 1.2, warmR: 13.5 },
+  // Morning Bell: daylight. The beam is a hint on the wall, and the sun is up.
+  ch4: { torch: 0.35, sun: true },
+};
+const DEFAULT_LOOK: Look = { torch: 0.85 };
+const lookOf = (ctx: Ctx): Look => LOOK[ctx.def.id] ?? DEFAULT_LOOK;
+/** The low sun: 8 degrees up, a touch south of east (x grows east, z south). */
+const SUN_EL = (8 * Math.PI) / 180, SUN_AZ = 0.12;
 
 // --------------------------------------------------------------- light map
 /**
@@ -25,6 +47,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
   // Walls as they stand with every burst-room door shut (sidedoors.ts): a real one's tile is wall here, as a look-alike's
   // is, or the light on the two would differ. (Once it breaks open, its passage keeps the light of the wall it was.)
   const { W, H, def } = ctx, { S: { levels, WH, wall, look }, door: sideDoor } = closedStoreys(ctx), w = W * LM, h = H * LM, n = w * h;
+  const { warmR = 11, zones = [] } = lookOf(ctx);
   const px = T / LM, data = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
   const layers: { sky: Float32Array; warm: Float32Array; cool: Float32Array; open: Uint8Array; down: Uint8Array }[] = [];
@@ -45,7 +68,9 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     const wallAt = (tx: number, tz: number) => ctx.isWall(tx, tz, lv) || (tx >= 0 && tz >= 0 && tx < W && tz < H && sideDoor[lv * WH + tz * W + tx] === 1);
     for (const l of def.lamps) {
       if (storeyOfY(l.y, levels) !== lv) continue;
-      const indoor = lampIndoor(ctx, l), R = indoor ? 9.5 : 11, ch = indoor ? cool : warm;
+      const indoor = lampIndoor(ctx, l), R = indoor ? 9.5 : warmR, ch = indoor ? cool : warm;
+      let dim = 1;
+      for (const zn of zones) if (zn.lv === lv && l.x >= zn.x0 && l.x <= zn.x1 && l.z >= zn.z0 && l.z <= zn.z1) dim = zn.k;
       const lcx = Math.floor(l.x / T), lcz = Math.floor(l.z / T), los = !wallAt(lcx, lcz);
       const x0 = Math.max(0, Math.floor((l.x - R) / px)), x1 = Math.min(w - 1, Math.ceil((l.x + R) / px));
       const z0 = Math.max(0, Math.floor((l.z - R) / px)), z1 = Math.min(h - 1, Math.ceil((l.z + R) / px));
@@ -60,7 +85,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
           for (let s = 1; s < steps && !hit; s++) { const q = s / steps; hit = wallAt(Math.floor((l.x + (wx - l.x) * q) / T), Math.floor((l.z + (wz - l.z) * q) / T)); }
           if (hit) continue;
         }
-        const a = 1 - d / R;
+        const a = (1 - d / R) * dim;
         ch[k] = 1 - (1 - ch[k]) * (1 - a);
       }
     }
@@ -113,19 +138,29 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
 }
 
 // --------------------------------------------------------------------- sky
-const disc = (dir: pc.Vec3, dist: number, size: number): Geo => {
+/** `wide` stretches it along the horizon (an ellipse). */
+const disc = (dir: pc.Vec3, dist: number, size: number, wide = 1): Geo => {
   const n = dir.clone().normalize(), u = new pc.Vec3().cross(pc.Vec3.UP, n).normalize(), v = new pc.Vec3().cross(n, u);
   const g = make(ring(0, size, 28));
   for (let i = 0; i < g.pos.length; i += 3) {
-    const x = g.pos[i], z = g.pos[i + 2];
+    const x = g.pos[i] * wide, z = g.pos[i + 2];
     g.pos[i] = n.x * dist + u.x * x + v.x * z; g.pos[i + 1] = n.y * dist + u.y * x + v.y * z; g.pos[i + 2] = n.z * dist + u.z * x + v.z * z;
   }
   return g;
 };
 
-/** Distant silhouettes on a ring that follows the camera: towers in town, rolling hills in the country. */
-function skyline(ctx: Ctx, near: V3, far: V3, lit: V3): Geo {
+/**
+ * Distant silhouettes on a ring that follows the camera: towers in town, rolling hills in the country.
+ * `dipAt`: the skyline sinks to a fifth of its height round this bearing (radians from +x), so a low sun shows over it.
+ */
+function skyline(ctx: Ctx, near: V3, far: V3, lit: V3, dipAt?: number): Geo {
   const g = newGeo(), R = 250 * SKY_K, Y = SKY_K;
+  const dip = (a: number): number => {
+    if (dipAt === undefined) return 1;
+    let da = Math.abs(a - dipAt) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
+    const k = Math.max(0, 1 - da / 0.6);
+    return 1 - 0.8 * k * k * (3 - 2 * k);
+  };
   let rural = 0, total = 0;
   for (let i = 0; i < ctx.W * ctx.H; i++) if (ctx.def.floor[i] === F.NONE) { total++; if (ctx.def.wallKind[i] === WALL.ROCK || ctx.def.wallKind[i] === WALL.HEDGE) rural++; }
   const hills = rural > total * 0.5;
@@ -138,12 +173,12 @@ function skyline(ctx: Ctx, near: V3, far: V3, lit: V3): Geo {
     base + amp * (0.5 + 0.5 * Math.sin(i * 0.21 + s)) + amp * 0.5 * (0.5 + 0.5 * Math.sin(i * 0.53 + s * 2.3)) + amp * 0.25 * Math.sin(i * 1.3 + s);
   for (let i = 0; i < N; i++) {
     const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
-    panel(far, a0, a1, R + 20, -30, ridge(i, hills ? 34 : 16, hills ? 16 : 10, seed), ridge((i + 1) % N, hills ? 34 : 16, hills ? 16 : 10, seed));
+    panel(far, a0, a1, R + 20, -30, ridge(i, hills ? 34 : 16, hills ? 16 : 10, seed) * dip(a0), ridge((i + 1) % N, hills ? 34 : 16, hills ? 16 : 10, seed) * dip(a1));
   }
   if (hills) {
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
-      panel(near, a0, a1, R, -30, ridge(i, 16, 6, seed + 9), ridge((i + 1) % N, 16, 6, seed + 9));
+      panel(near, a0, a1, R, -30, ridge(i, 16, 6, seed + 9) * dip(a0), ridge((i + 1) % N, 16, 6, seed + 9) * dip(a1));
     }
     return g;
   }
@@ -152,7 +187,7 @@ function skyline(ctx: Ctx, near: V3, far: V3, lit: V3): Geo {
   for (let i = 0; i < B;) {
     const wdt = 1 + Math.floor(hash2(i + seed, 5) * 3), r1 = hash2(i + seed, 11), r2 = hash2(i + seed, 23);
     const a0 = (i / B) * Math.PI * 2, a1 = (Math.min(B, i + wdt) / B) * Math.PI * 2;
-    const hgt = r1 < 0.12 ? 0 : 14 + r1 * r1 * 62;
+    const hgt = r1 < 0.12 ? 0 : (14 + r1 * r1 * 62) * dip((a0 + a1) / 2);
     if (hgt) {
       panel(near, a0, a1, R, -30, hgt);
       if (r2 < 0.3) panel(near, a0 + (a1 - a0) * 0.3, a0 + (a1 - a0) * 0.7, R, hgt, hgt + 5); // rooftop block
@@ -170,7 +205,7 @@ function skyline(ctx: Ctx, near: V3, far: V3, lit: V3): Geo {
 }
 
 function buildSky(ctx: Ctx, fog: V3): pc.Entity {
-  const night = ctx.night;
+  const night = ctx.night, sunUp = !!lookOf(ctx).sun;
   const cols = ctx.theme.sky, sky = new pc.Entity('sky');
   const mat = ctx.mat(new pc.ShaderMaterial({
     uniqueName: 'Sky', attributes: { aPosition: pc.SEMANTIC_POSITION },
@@ -195,12 +230,22 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
   const skyLayer = app.scene.layers.getLayerByName('Skybox')!.id;
   parts.push(meshEntity(ctx.mesh(make(sphere(24, 16), undefined, new pc.Mat4().setScale(300 * SKY_K, 300 * SKY_K, 300 * SKY_K))), mat, skyLayer));
   const h0 = rgb(cols[0]);
-  parts.push(meshEntity(ctx.mesh(skyline(ctx, mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(fog, h0, 0.22), mix3(mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(rgb(0xffd98a), h0, 0.2), night))), ctx.mat(drawAs(DRAW.SKY, makeUnlit({ fog: false, cull: 'none' })))));
+  parts.push(meshEntity(ctx.mesh(skyline(ctx, mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(fog, h0, 0.22), mix3(mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(rgb(0xffd98a), h0, 0.2), night), sunUp ? SUN_AZ : undefined)), ctx.mat(drawAs(DRAW.SKY, makeUnlit({ fog: false, cull: 'none' })))));
 
   const moonDir = new pc.Vec3(-90, 150, 230);
   const flatSky = (g: Geo, color: number, alpha = 1) => parts.push(meshEntity(ctx.mesh(g), ctx.mat(makeUnlit({ color, fog: false, cull: 'none', alpha, blend: 'normal' }))));
   flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
-  flatSky(disc(moonDir, 285 * SKY_K, 22 * SKY_K), 0xfff6d6, 0.35 + 0.65 * night); // a pale day moon at dawn
+  // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
+  flatSky(disc(moonDir, 285 * SKY_K, (11 + 11 * night) * SKY_K), 0xfff6d6, 0.14 + 0.86 * night);
+  if (sunUp) {
+    // Sunrise: a 6 degree disc just clear of the hills, in two flat halo bands stretched along the horizon. All three
+    // sit on one bearing just beyond the far ridge (270), the sun nearest, so the blended draws sort halo first, sun last.
+    const sunDir = new pc.Vec3(Math.cos(SUN_EL) * Math.cos(SUN_AZ), Math.sin(SUN_EL), Math.cos(SUN_EL) * Math.sin(SUN_AZ));
+    const deg = (d: number, dist: number) => Math.tan((d * Math.PI) / 180) * dist * SKY_K;
+    flatSky(disc(sunDir, 279 * SKY_K, deg(7, 279), 3), 0xffc98a, 0.26);
+    flatSky(disc(sunDir, 276 * SKY_K, deg(4.6, 276), 1.5), 0xffc98a, 0.4);
+    flatSky(disc(sunDir, 271.5 * SKY_K, deg(3, 271.5)), 0xfff1c9);
+  }
   const stars: Geo[] = [];
   for (let i = 0; i < 260; i++) {
     const a = hash2(i, 7) * Math.PI * 2, e = 0.3 + hash2(i, 31) * 1.15;
@@ -282,8 +327,11 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
     return [(base[0] * m[0]) / avg, (base[1] * m[1]) / avg, (base[2] * m[2]) / avg];
   };
   setFog(theme.fog, theme.fogNear, theme.fogFar);
-  const day = 1 - ctx.night, up = (c: V3, k: number): V3 => [c[0] * (1 + k * day), c[1] * (1 + k * day), c[2] * (1 + k * day)];
-  setAtmosphere(up(tint([0.4, 0.34, 0.5], fog, 0.4), 0.15), up(tint([0.56, 0.58, 0.72], mix3(s1, s0, 0.35), 0.4), 0.12), up(tint([0.4, 0.34, 0.3], s0, 0.25), 0.45), tint([1, 1, 1], mix3(fog, s0, 0.5), 0.1), 0.25 + 0.75 * ctx.night);
+  const lk = lookOf(ctx), amb = lk.amb ?? 1;
+  const day = 1 - ctx.night, up = (c: V3, k: number): V3 => [c[0] * (1 + k * day) * amb, c[1] * (1 + k * day) * amb, c[2] * (1 + k * day) * amb];
+  setAtmosphere(up(tint([0.4, 0.34, 0.5], fog, 0.4), 0.15), up(tint([0.56, 0.58, 0.72], mix3(s1, s0, 0.35), 0.4), 0.12), mul(up(tint([0.4, 0.34, 0.3], s0, 0.25), 0.45), 1 / amb), tint([1, 1, 1], mix3(fog, s0, 0.5), 0.1), 0.25 + 0.75 * ctx.night,
+    // With the sun up the light comes from the east, as high as the moon's did (floors keep their band).
+    { warm: lk.warm, cool: lk.cool, torch: lk.torch, sunDir: lk.sun ? [0.75, 1, 0.3] : undefined });
 
   const light = bakeLightMap(ctx);
   ctx.textures.push(light);

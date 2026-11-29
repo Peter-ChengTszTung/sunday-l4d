@@ -168,7 +168,7 @@ const toonVS = (uv: boolean, parts = false, ink = false, inst = false, horde = f
   }`;
 const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying vec3 vC; ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''} ${ink ? 'varying float vInk; uniform vec3 uInk;' : ''}
-  ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'} uniform vec3 uSunDir; uniform vec3 uTorchPos; uniform vec3 uTorchDir; uniform float uTorchOn; uniform float uTorchUse;
+  ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'} uniform vec3 uSunDir; uniform vec3 uTorchPos; uniform vec3 uTorchDir; uniform float uTorchOn; uniform float uTorchUse; uniform float uTorchK;
   uniform vec3 uAmbLo; uniform vec3 uAmbHi; uniform vec3 uSunCol; uniform vec3 uGrade; uniform vec3 uLampWarm; uniform vec3 uLampCool;
   // World light map (see atmo.ts): r = open sky, g = warm street lamps, b = cool ceiling fixtures.
   // With storeys the map holds one copy per storey side by side along u (uLightLv: storeys, storey
@@ -205,14 +205,21 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     // Flashlight: a tight cone of three flat rings with slightly softened edges.
     vec3 toFrag = vW - uTorchPos; float d = length(toFrag); toFrag /= max(d, 0.001);
     float cone = dot(toFrag, uTorchDir);
-    float ringv = 0.2 * edge(0.930, 0.004, cone) + 0.32 * edge(0.957, 0.003, cone) + 0.48 * edge(0.978, 0.002, cone);
+    // On a wall at arm's length the three rings were a bullseye with a hot orange core: inside 3 m the two inner
+    // rings give most of their step away, every edge is three times as soft, and the tint goes near neutral.
+    float tfar = smoothstep(1.0, 3.0, d), soft = mix(3.0, 1.0, tfar);
+    float ringv = 0.2 * edge(0.930, 0.004 * soft, cone) + 0.32 * mix(0.75, 1.0, tfar) * edge(0.957, 0.003 * soft, cone) + 0.48 * mix(0.3, 1.0, tfar) * edge(0.978, 0.002 * soft, cone);
     float reach = 1.0 - 0.3 * smoothstep(8.0, 10.0, d) - 0.35 * smoothstep(16.0, 19.0, d) - 0.35 * smoothstep(25.0, 30.0, d);
-    light += vec3(0.36, 0.33, 0.22) * ringv * reach * step(0.05, dot(n, -toFrag)) * uTorchOn * uTorchUse;
+    // uTorchK: how much the beam counts in this chapter's light (atmo.ts): next to nothing in daylight.
+    vec3 torch = mix(vec3(0.31, 0.30, 0.26), vec3(0.36, 0.33, 0.22), tfar) * ringv * reach * step(0.05, dot(n, -toFrag)) * uTorchOn * uTorchUse * uTorchK;
+    // The beam lights a surface as if it were no paler than 0.92 (hue kept), so white paint and glass do not burn out.
+    float bm = max(base.r, max(base.g, base.b));
     // A little of the lamp colour is added outright so warm pools still show on dark, cool asphalt.
-    vec3 c = (base * light + lamps * 0.09) * uGrade;
-    // Soft shoulder instead of a hard clip, so pastel floors keep their hue under several lights.
+    vec3 c = (base * light + base * min(1.0, 0.92 / max(bm, 0.001)) * torch + lamps * 0.09) * uGrade;
+    // Soft shoulder instead of a hard clip, so pastel floors keep their hue under several lights: it starts at
+    // 0.92 with the slope it always had (about 0.3) and flattens out just short of 1, so nothing clips to white.
     float m = max(c.r, max(c.g, c.b));
-    c *= m > 0.92 ? (0.92 + (m - 0.92) * 0.3) / m : 1.0;
+    c *= m > 0.92 ? (0.92 + 0.08 * (m - 0.92) / (m - 0.67)) / m : 1.0;
     gl_FragColor = vec4(fogged(c, vW), 1.0);
   }`;
 
@@ -425,7 +432,9 @@ export function makeUnlitInst(alpha: number): pc.ShaderMaterial {
 // Scene-wide lighting/fog uniforms shared by every shader above.
 const scope = device.scope;
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
-scope.resolve('uSunDir').setValue([sun.x, sun.y, sun.z]);
+const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
+scope.resolve('uSunDir').setValue(SUN_DIR);
+scope.resolve('uTorchK').setValue(1);
 scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
 scope.resolve('uFogRange').setValue([24, 105]);
 // Set every frame: keep the scope ids and reuse the value arrays.
@@ -460,16 +469,22 @@ export function setFog(color: number, near: number, far: number): void {
   scope.resolve('uFogRange').setValue([near, far]);
 }
 export type V3 = [number, number, number];
-/** Per-chapter light colours: hemisphere ambient (ground, sky), moonlight and a final colour grade. */
-export function setAtmosphere(ambLo: V3, ambHi: V3, sunCol: V3, grade: V3, lampK = 1): void {
+/** A chapter's own trims on the shared light (all optional): gains on the warm street lamps, the cool fixtures and the flashlight, and where the sun or moon stands. */
+export interface LightTrim { warm?: number; cool?: number; torch?: number; /** Towards the light, any length. */ sunDir?: V3 }
+/** Per-chapter light colours: hemisphere ambient (ground, sky), moonlight and a final colour grade. Call once per world: what `trim` leaves out goes back to the default. */
+export function setAtmosphere(ambLo: V3, ambHi: V3, sunCol: V3, grade: V3, lampK = 1, trim: LightTrim = {}): void {
   scope.resolve('uAmbLo').setValue(ambLo); scope.resolve('uAmbHi').setValue(ambHi);
   scope.resolve('uSunCol').setValue(sunCol); scope.resolve('uGrade').setValue(grade);
   // Ceilings: near-neutral, with only a hint of the sky tint, so mint wards do not go lilac.
   const l = (ambLo[0] + ambLo[1] + ambLo[2] + ambHi[0] + ambHi[1] + ambHi[2]) / 6 + 0.1;
   scope.resolve('uCeilLight').setValue([l + (ambHi[0] - l) * 0.15, l + (ambHi[1] - l) * 0.15, l + (ambHi[2] - l) * 0.15]);
   // Lamps fade as the sky brightens (dawn chapters).
-  scope.resolve('uLampWarm').setValue([0.64 * lampK, 0.45 * lampK, 0.22 * lampK]);
-  scope.resolve('uLampCool').setValue([0.36 * lampK, 0.44 * lampK, 0.5 * lampK]);
+  const wk = lampK * (trim.warm ?? 1), ck = lampK * (trim.cool ?? 1);
+  scope.resolve('uLampWarm').setValue([0.64 * wk, 0.45 * wk, 0.22 * wk]);
+  scope.resolve('uLampCool').setValue([0.36 * ck, 0.44 * ck, 0.5 * ck]);
+  scope.resolve('uTorchK').setValue(trim.torch ?? 1);
+  const sd = trim.sunDir, sl = sd ? Math.hypot(sd[0], sd[1], sd[2]) : 0;
+  scope.resolve('uSunDir').setValue(sd && sl > 0 ? [sd[0] / sl, sd[1] / sl, sd[2] / sl] : SUN_DIR);
 }
 export function setTime(t: number): void { sTime.setValue(t % 3600); }
 export function setTorch(on: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number): void {
