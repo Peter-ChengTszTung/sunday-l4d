@@ -23,9 +23,11 @@ const PICK_COL: Record<string, string> = { medkit: '#ff6b8a', ammo: '#a9e34b', o
 /** Any other pickup kind is a weapon. */
 const WEAPON_COL = '#74c0fc';
 const PICK_LETTER: Record<string, string> = { medkit: '+', ammo: 'a', smg: 'S', shotgun: 'G', rifle: 'R', autoshotgun: 'D', launcher: 'L', magnum: 'M', deagle: 'E', bat: 'b', machete: 'm', firebomb: 'F', rattle: 'R', armor: 'V', obj: '!', item: '★', plaster: 'p', vitamins: 'v', cocoa: 'c' };
+/** Burst rooms (docs/burst-rooms.html), by trigger. */
+const BURST_COL: Record<string, string> = { fuse: '#e03131', behind: '#b784e0', either: '#f59f00' };
 const KIND_COL: Record<string, string> = { reach: '#74c0fc', gather: '#7ddc6a', use: '#ffd43b', collect: '#ff922b', holdout: '#ff5d8f' };
 
-const LAYERS = { grid: false, props: true, loot: true, lamps: true, paint: true, quest: true, route: true, heat: false, items: true, regions: false };
+const LAYERS = { grid: false, props: true, loot: true, lamps: true, paint: true, quest: true, route: true, heat: false, items: true, regions: false, bursts: true };
 type LayerKey = keyof typeof LAYERS;
 
 let chIndex = Math.max(0, Number(new URLSearchParams(location.search).get('ch') ?? 0) || 0);
@@ -235,6 +237,27 @@ function draw(): void {
     g.strokeStyle = '#000'; g.lineWidth = 2 * px; g.strokeRect(d.x0, d.z0, d.x1 - d.x0 + 1, d.z1 - d.z0 + 1);
     if (scale >= 4) { g.fillStyle = '#000'; g.font = `bold ${Math.max(0.6, 11 * px)}px sans-serif`; g.fillText(`D${d.id}`, d.x0 + 0.1, d.z0 + 0.75); }
   }
+  // Burst rooms: the pocket outlined and tinted by trigger, its door ringed, the trigger's
+  // initial (F/B/E) plus size and special in the room. Look-alike doors: dashed grey.
+  if (LAYERS.bursts) {
+    for (const b of def.bursts) {
+      if (b.lv !== lv) continue;
+      const r = b.room, col = BURST_COL[b.trigger] ?? '#ff5d8f', w = r.x1 - r.x0 + 1, h = r.z1 - r.z0 + 1;
+      g.fillStyle = col; g.globalAlpha = 0.22; g.fillRect(r.x0, r.z0, w, h); g.globalAlpha = 1;
+      g.strokeStyle = col; g.lineWidth = 2.5 * px; g.setLineDash([5 * px, 3 * px]); g.strokeRect(r.x0, r.z0, w, h); g.setLineDash([]);
+      const d = def.doors[b.door];
+      if (d) { g.strokeStyle = col; g.lineWidth = 3.5 * px; g.strokeRect(d.x0 - 0.15, d.z0 - 0.15, d.x1 - d.x0 + 1.3, d.z1 - d.z0 + 1.3); }
+      if (scale >= 3) {
+        g.font = `bold ${Math.max(0.55, 11 * px)}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const txt = `B${b.id} ${b.trigger[0].toUpperCase()}${b.size}${b.special ? ' +' + b.special[0].toUpperCase() : ''}`;
+        g.lineWidth = 3 * px; g.strokeStyle = '#1a1226'; g.strokeText(txt, r.x0 + w / 2, r.z0 + h / 2); g.fillStyle = '#fff'; g.fillText(txt, r.x0 + w / 2, r.z0 + h / 2);
+        g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+      }
+    }
+    g.strokeStyle = '#c6ccd8'; g.lineWidth = 2 * px; g.setLineDash([3 * px, 2 * px]);
+    for (const f of def.fakeDoors) if (f.lv === lv) g.strokeRect(f.x0 + 0.1, f.z0 + 0.1, f.x1 - f.x0 + 0.8, f.z1 - f.z0 + 0.8);
+    g.setLineDash([]);
+  }
   // Paint: labels + arrows
   if (LAYERS.paint) {
     for (const a of def.arrows) {
@@ -422,6 +445,7 @@ $('fit').onclick = fit;
 $('legend').innerHTML = [
   ...Object.entries(KIND_COL).map(([k, c]) => `<span style="--c:${c}">${esc(t(`step: ${k}`).replace(/^step: /, ''))}</span>`),
   ...Object.entries({ medkit: '#ff6b8a', 'small medical item': '#63e6be', ammo: '#a9e34b', weapon: '#74c0fc', armour: '#b9a4ff', throwable: '#ff7a3a', 'quest item': '#ff922b', 'closed door': '#ffd43b', 'open door': '#7ddc6a', spawn: '#39c5bb', note: '#fff6e0' }).map(([k, c]) => `<span style="--c:${c}">${esc(t(`legend: ${k}`).replace(/^legend: /, ''))}</span>`),
+  ...Object.entries(BURST_COL).map(([k, c]) => `<span style="--c:${c}">${esc(t(`legend: burst ${k}`).replace(/^legend: /, ''))}</span>`),
 ].join('');
 
 let drag: { x: number; y: number } | null = null;
@@ -450,6 +474,15 @@ cv.addEventListener('mousemove', (e) => {
   if (def.doorCell[i] >= 0) { const d = def.doors[def.doorCell[i]]; lines.push(t('door D{id} ({kind}) {label}, opened by step {n}', { id: d.id, kind: d.kind, label: d.label ? t(d.label) : '', n: def.steps.findIndex((s) => s.opens.includes(d.id)) + 1 || '—' })); }
   for (const p of def.pickups) if (lvOfY(p.y) === lv && cellOf(p.x) === tx && cellOf(p.z) === tz) lines.push(`${t('pickup')} #${p.id}: ${t(`pickup: ${p.kind}`).replace(/^pickup: /, '')}${p.look ? ' ' + p.look : ''}${p.label ? ` "${t(p.label)}"` : ''}${p.group ? ` [${p.group}]` : ''}`);
   for (const n of def.notes) if (lvOfY(n.y) === lv && cellOf(n.x) === tx && cellOf(n.z) === tz) lines.push(`${t('note')}: ${t(n.title)}`);
+  if (LAYERS.bursts) {
+    for (const b of def.bursts) {
+      const r = b.room, d = def.doors[b.door];
+      const inRoom = b.lv === lv && tx >= r.x0 && tx <= r.x1 && tz >= r.z0 && tz <= r.z1;
+      const onDoor = d && (d.lv ?? 0) === lv && tx >= d.x0 && tx <= d.x1 && tz >= d.z0 && tz <= d.z1;
+      if (inRoom || onDoor) lines.push(t('burst room B{id}: {trigger}, {n} zombies{special}, supplies #{ids}', { id: b.id, trigger: b.trigger, n: b.size, special: b.special ? ` + ${b.special}` : '', ids: b.supplies.join(', #') }));
+    }
+    if (def.fakeDoors.some((f) => f.lv === lv && tx >= f.x0 && tx <= f.x1 && tz >= f.z0 && tz <= f.z1)) lines.push(t('look-alike door (never opens)'));
+  }
   def.steps.forEach((s, k) => { if (s.area && (s.area.lv ?? 0) === lv && tx >= s.area.x0 && tx <= s.area.x1 && tz >= s.area.z0 && tz <= s.area.z1) lines.push(t('step {n} area ({kind})', { n: k + 1, kind: t(`step: ${s.kind}`).replace(/^step: /, '') })); });
   tip.textContent = lines.join('\n');
   tip.style.display = 'block';
