@@ -9,7 +9,8 @@
 //                                                                                              ▼
 //                                     muffle (down / pinned / near death / shellshock) ─► master ─► limiter ─► out
 //   ui (pickups, stingers, heartbeat, tinnitus, radio chatter) ────────────────────────────────► master
-import { WEAPONS, ZT, ZSTATE } from '../../shared/constants';
+import { WEAPONS, ZT, ZSTATE, FEAT } from '../../shared/constants';
+import { BFX } from '../../shared/bosses';
 
 /** What the listener is doing; main.ts feeds this every frame through `update`. */
 export interface Listener {
@@ -21,6 +22,8 @@ export interface Listener {
   down: boolean; dead: boolean; pinned: boolean;
   /** Awake infected within ~22 m. */ threat: number;
   /** A holdout or crescendo is running. */ holdout: boolean;
+  /** Inside a Midnight Snacker (PSTATUS.SWALLOWED): the world goes dark and wet, the belly bed plays. */ swallowed?: boolean;
+  /** Your torch is on (a sitting Weeper in its beam gets agitated). */ torch?: boolean;
 }
 
 interface Emit {
@@ -277,6 +280,92 @@ export class Sfx {
     this.track(s);
   }
 
+  /** A gain that rises over `attack`, holds for `hold` s, then dies over `release` (`env` with a sustain). */
+  private swell(vol: number, attack: number, hold: number, release: number, when = 0): GainNode | null {
+    if (!this.ctx) return null;
+    const g = this.ctx.createGain(), t = this.ctx.currentTime + when, v = Math.max(0.0002, vol);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + attack);
+    g.gain.setValueAtTime(v, t + attack + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + hold + release);
+    g.connect(this.out);
+    return g;
+  }
+
+  /**
+   * Moving air with a sustain: filtered noise swept f0 → f1 over the whole sound, and an optional tremolo
+   * (`rate` Hz, `depth` 0..0.5) so it flutters, flaps or tumbles.
+   */
+  private wind(filter: BiquadFilterType, f0: number, f1: number, q: number, vol: number, attack: number, hold: number, release: number, when = 0, rate = 0, depth = 0): void {
+    const g = this.swell(vol, attack, hold, release, when);
+    if (!g || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime + when, end = t + attack + hold + release;
+    const s = c.createBufferSource(), f = c.createBiquadFilter();
+    s.buffer = this.noise; s.loop = true;
+    f.type = filter; f.Q.value = q;
+    f.frequency.setValueAtTime(f0 * this.pj, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * this.pj), end);
+    s.connect(f);
+    if (rate > 0 && depth > 0) {
+      const am = this.gain(1 - depth, g), lfo = c.createOscillator();
+      lfo.frequency.value = rate; lfo.connect(this.gain(depth)).connect(am.gain);
+      f.connect(am); lfo.start(t); lfo.stop(end + 0.05);
+    } else f.connect(g);
+    s.start(t, Math.random() * 0.5); s.stop(end + 0.05);
+    this.track(s);
+  }
+
+  /**
+   * A big cast bell struck at `f` (its prime): hum (an octave down), prime, minor-third tierce, quint and nominal
+   * partials, the low ones ringing longest, and a short metallic strike transient. About 3.5 x `vol` at peak.
+   */
+  private bell(f: number, vol: number, decay: number, when = 0): void {
+    for (const [r, k, d] of [[0.5, 0.6, 1], [1, 1, 0.8], [1.19, 0.45, 0.55], [1.5, 0.3, 0.45], [2, 0.5, 0.4], [2.52, 0.2, 0.25], [3.01, 0.15, 0.18]] as const) {
+      this.tone('sine', f * r, f * r * 0.998, vol * k, 0.002, decay * d, when);
+    }
+    this.hiss('bandpass', f * 6, f * 3, 1.5, vol * 0.35, 0.001, 0.04, when);
+  }
+
+  /** A closed-mouth "mm" hum: a soft triangle through a dark filter with a slow vibrato. */
+  private hum(f: number, vol: number, attack: number, decay: number, when = 0): void {
+    const g = this.env(vol, attack, decay, when);
+    if (!g || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime + when, end = t + attack + decay;
+    const o = c.createOscillator(), vib = c.createOscillator(), lp = c.createBiquadFilter();
+    o.type = 'triangle'; o.frequency.value = f * this.pj;
+    vib.frequency.value = rnd(4.5, 5.5); vib.connect(this.gain(f * this.pj * 0.012)).connect(o.frequency);
+    lp.type = 'lowpass'; lp.frequency.value = f * this.pj * 3; lp.Q.value = 0.7;
+    o.connect(lp).connect(g);
+    o.start(t); vib.start(t); o.stop(end + 0.05); vib.stop(end + 0.05);
+    this.track(o);
+  }
+
+  /** Wood or rope under load: a slow stick-slip buzz (f0 → f1 pulses a second) through a narrow resonance at `fc`. */
+  private creak(f0: number, f1: number, fc: number, vol: number, attack: number, decay: number, when = 0): void {
+    const g = this.env(vol, attack, decay, when);
+    if (!g || !this.ctx) return;
+    const c = this.ctx, t = c.currentTime + when, end = t + attack + decay;
+    const o = c.createOscillator(), bp = c.createBiquadFilter();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * this.pj, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * this.pj), end);
+    bp.type = 'bandpass'; bp.frequency.value = fc * this.pj; bp.Q.value = 5;
+    o.connect(bp).connect(this.gain(3, g));
+    o.start(t); o.stop(end + 0.05);
+    this.track(o);
+  }
+
+  /** Last time each throttled cue played (ctx seconds). */
+  private gates = new Map<string, number>();
+  /** True (and starts the clock) if `key` hasn't played in the last `sec` s: stops hit-rate and crowd events stacking. */
+  private every(key: string, sec: number): boolean {
+    if (!this.ctx) return false;
+    const now = this.ctx.currentTime;
+    if (now - (this.gates.get(key) ?? -1e9) < sec) return false;
+    this.gates.set(key, now);
+    return true;
+  }
+
   /** Distance falloff, `1/(1+(d/9)^2)`. */
   private att(dist: number): number { return 1 / (1 + (dist / 9) ** 2); }
 
@@ -437,6 +526,21 @@ export class Sfx {
       }
     } else this.beatT = 0;
 
+    // Inside a Midnight Snacker: its belly bed, a slow wet double heartbeat and gurgles, all in your ear.
+    if (l.swallowed && !l.dead) {
+      if (!this.belly) this.bellyOn();
+      this.bellyBeatT -= dt;
+      if (this.bellyBeatT <= 0) {
+        this.bellyBeatT = rnd(1.15, 1.3);
+        this.flat(() => { this.tone('sine', 46, 30, 0.42, 0.012, 0.2); this.hiss('lowpass', 260, 90, 1, 0.12, 0.01, 0.16); this.tone('sine', 40, 28, 0.3, 0.012, 0.2, 0.24); });
+      }
+      this.bellyGurgT -= dt;
+      if (this.bellyGurgT <= 0) {
+        this.bellyGurgT = rnd(0.5, 1.4);
+        this.flat(() => { for (let i = 0, w = 0, n = 2 + ((Math.random() * 3) | 0); i < n; i++, w += rnd(0.05, 0.14)) this.tone('sine', rnd(80, 150), rnd(200, 280), 0.07, 0.006, 0.07, w); });
+      }
+    } else if (this.belly) this.bellyOff();
+
     // Distant life of the dead city, and rain plinking nearby.
     this.ambT -= dt;
     if (this.ambT <= 0) { this.ambT = rnd(7, 18); if (this.voices < 40) this.distant(); }
@@ -459,9 +563,33 @@ export class Sfx {
     const crowd = Math.min(1, Math.max(0, (l.threat - 3) / 20));
     k(this.hordeG.gain, crowd * crowd * 0.32 + (l.holdout ? 0.03 : 0), 0.8);
     k(this.tensionG.gain, 0.012 + this.tension * 0.07, 0.6); k(this.dissG.gain, this.tension * this.tension, 0.6);
-    let cut = l.dead ? 20000 : l.down ? 750 : l.pinned ? 1300 : l.hurt > 0.75 ? 3200 : 20000;
+    let cut = l.dead ? 20000 : l.swallowed ? 360 : l.down ? 750 : l.pinned ? 1300 : l.hurt > 0.75 ? 3200 : 20000;
     if (this.shell > 0) cut = Math.min(cut, 400 + 20000 * (1 - this.shell) ** 3);
+    if (now < this.sheetUntil) cut = Math.min(cut, 2000); // a sheet over your head dulls the world
     k(this.muffle.frequency, cut, 0.06);
+  }
+
+  /** The Snacker's belly bed (only while swallowed): a slow sloshing rumble and a churning mid gurgle, on the UI bus so the muffle doesn't touch it. */
+  private belly: { out: GainNode; srcs: AudioScheduledSourceNode[] } | null = null;
+  private bellyBeatT = 0; private bellyGurgT = 0.4;
+  private bellyOn(): void {
+    const c = this.ctx!, srcs: AudioScheduledSourceNode[] = [], out = this.gain(0, this.ui);
+    out.gain.setTargetAtTime(1, c.currentTime, 0.15);
+    const rumble = this.bedNoise('lowpass', 130, 1.2, 0.55, out, srcs);
+    this.lfo(rumble.g.gain, 0.35, 0.25, srcs);
+    const slosh = this.bedNoise('bandpass', 360, 3, 0.1, out, srcs);
+    this.lfo(slosh.f.frequency, 0.5, 160, srcs); this.lfo(slosh.g.gain, 0.8, 0.06, srcs);
+    for (const s of srcs) this.track(s);
+    this.belly = { out, srcs };
+    this.bellyBeatT = 0.3;
+  }
+  private bellyOff(): void {
+    const b = this.belly, c = this.ctx;
+    this.belly = null;
+    if (!b || !c) return;
+    const t = c.currentTime;
+    b.out.gain.cancelScheduledValues(t); b.out.gain.setValueAtTime(b.out.gain.value, t); b.out.gain.setTargetAtTime(0, t, 0.08);
+    for (const s of b.srcs) { try { s.stop(t + 0.6); } catch { /* already stopped */ } }
   }
 
   /** One far-off event from the chapter's palette, somewhere 35-90 m away. */
@@ -839,6 +967,7 @@ export class Sfx {
   }
   /** A zombie popping on death; size follows the type, Brutes fall like a wardrobe. */
   pop(x: number, z: number, type = 0): void {
+    if (type >= ZT.SNACKER && type <= ZT.BELL) { this.bossPop(type, x, z); return; }
     const big = type === ZT.BRUTE, voiced = type === ZT.WEEPER || type === ZT.PIGGYBACK;
     const s = big ? 2.1 : type === ZT.CHARGER || type === ZT.PUFFER ? 1.3 : type === ZT.SNATCHER || type === ZT.WEEPER ? 1.15 : type === ZT.PIGGYBACK ? 0.8 : 1;
     this.emit([x, z], { jit: 0.1, wet: 0.3, prio: big }, () => {
@@ -859,6 +988,45 @@ export class Sfx {
       }
     });
   }
+  /**
+   * A signature boss going down. Snacker: a long deflating raspberry, a burp and a floor-shaking flop. Nurse: the
+   * monitor flatlines over her cart tipping, bottles everywhere. Pillow: a soft poof of feathers (bigger piles thump
+   * too). Bell Ringer: one last cracked strike, two bells beating against each other, and the bell hitting the ground.
+   */
+  private bossPop(type: number, x: number, z: number): void {
+    const d = Math.hypot(x - this.lis.x, z - this.lis.z);
+    this.emit([x, z], { reach: type === ZT.PILLOW_S ? 1.5 : 2.5, wet: 0.5, prio: true, jit: 0.03 }, () => {
+      switch (type) {
+        case ZT.SNACKER:
+          this.growl(120, 50, 0.5, 0.02, 1.2); this.wind('lowpass', 900, 250, 0.7, 0.25, 0.02, 0.6, 0.5);
+          this.vocal(75, 55, 450, 800, 0.45, 0.03, 0.5, 1.25);
+          this.tone('sine', 70, 26, 0.95, 0.004, 0.55, 1.6); this.hiss('lowpass', 900, 60, 0.5, 0.55, 0.004, 0.5, 1.6);
+          break;
+        case ZT.NURSE:
+          this.horn([988], 0.09, 1.6, 0.4, 0.05, 1, 2600);
+          this.tone('sine', 90, 35, 0.75, 0.004, 0.4); this.hiss('lowpass', 1400, 120, 0.6, 0.5, 0.003, 0.35);
+          for (let i = 0, w = 0.08; i < 5; i++, w += rnd(0.05, 0.14)) this.ping(rnd(1800, 3200), 0.09, 0.3, w);
+          this.vocal(420, 220, 1000, 2500, 0.3, 0.03, 0.7, 0.1);
+          break;
+        case ZT.PILLOW_L: case ZT.PILLOW_M: case ZT.PILLOW_S: {
+          const k = type === ZT.PILLOW_L ? 1 : type === ZT.PILLOW_M ? 1.3 : 1.7;
+          this.hiss('bandpass', 1400 * k, 300, 0.7, 0.45 / k, 0.004, 0.3); this.tone('sine', 130 * k, 55, 0.5 / k, 0.004, 0.25);
+          this.feathersBody(1.2);
+          break;
+        }
+        case ZT.BELL:
+          this.bell(110, 0.2, 3.5); this.bell(113.5, 0.13, 2.4, 0.004);
+          this.vocal(52, 34, 315, 560, 0.55, 0.06, 1.2, 0.2);
+          this.tone('sine', 55, 22, 1, 0.004, 0.9, 0.9); this.hiss('lowpass', 700, 50, 0.5, 0.6, 0.004, 0.8, 0.9);
+          this.ping(330, 0.15, 1.4, 0.92);
+          break;
+      }
+    });
+    if (type === ZT.SNACKER) this.snackFull = 0;
+    if (type === ZT.NURSE) this.nurseMad = false;
+    if (type === ZT.SNACKER || type === ZT.BELL) { this.dip(0.45, 0.6); this.shellshock(d, 3); }
+  }
+
   /** The horde call: screams from all around, over a rising siren-like swell. */
   horde(): void {
     for (let i = 0; i < 6; i++) {
@@ -917,6 +1085,20 @@ export class Sfx {
         return rnd(2, 3.5);
       case ZT.WEEPER:
         // Only while she sits: hitching breaths in, a wavering wail out, sometimes a sniffle. Carries ~30 m.
+        if (st !== ZSTATE.IDLE && st !== ZSTATE.WINDUP) return 0.5;
+        if (this.torchOn(x, z)) {
+          // Your torch is on her: the sobs come quicker, the wail climbs and frays, and a growl grows under it the
+          // longer the beam stays (her anger builds about 1/s server-side). Turn it off and she settles back.
+          const k = Math.min(1, (this.weeperLit += 1) / 4);
+          this.emit(at, { ...o, reach: 2.2, wet: 0.45, jit: 0.04 }, () => {
+            for (let i = 0; i < 5; i++) this.hiss('bandpass', 1200 + i * 180, 1800, 2.5, 0.1, 0.006, 0.04, i * 0.07);
+            this.vocal(rnd(390, 430) + 60 * k, rnd(470, 520) + 80 * k, 450 * 1.25, 800 * 1.3, 0.32, 0.05, 0.55, 0.36);
+            this.growl(82, 70, 0.08 + 0.25 * k, 0.2, 0.7, 0.3);
+            this.tone('sine', 110, 108, 0.04 + 0.08 * k, 0.2, 0.6, 0.3); this.tone('sine', 116.5, 114, 0.04 + 0.08 * k, 0.2, 0.6, 0.3);
+          });
+          return rnd(0.95, 1.25);
+        }
+        this.weeperLit = Math.max(0, this.weeperLit - 1);
         if (st !== ZSTATE.IDLE) return 0.5;
         this.emit(at, { ...o, reach: 2.2, wet: 0.45, jit: 0.06 }, () => {
           for (let i = 0; i < 3; i++) this.hiss('bandpass', 1000 + i * 150, 1500, 2.5, 0.08, 0.01, 0.05, i * 0.11);
@@ -924,8 +1106,104 @@ export class Sfx {
           if (Math.random() < 0.5) this.hiss('bandpass', 2400, 3200, 3, 0.05, 0.03, 0.1, rnd(1.2, 1.4));
         });
         return rnd(1.8, 2.8);
+      // --- Signature bosses. Each walks to its own rhythm so you can place it unseen: the Snacker's slow squelchy
+      // plod, the Nurse's squeaky cart wheel, the piles' soft slipper patter (smaller = quicker), the Ringer's
+      // heavy tread with the bell on its back knocking every other step.
+      case ZT.SNACKER: {
+        if (this.snackFull > 0) {
+          // Someone is inside: muffled thumping from within, and a contented "mm-hm".
+          this.emit(at, { ...o, reach: 1.6 }, () => {
+            for (let i = 0, w = 0; i < 3; i++, w += rnd(0.13, 0.2)) { this.tone('sine', rnd(75, 95), 45, 0.32, 0.004, 0.12, w); this.hiss('lowpass', 300, 100, 0.8, 0.12, 0.004, 0.08, w); }
+            this.hum(rnd(105, 120), 0.2, 0.08, 0.35, 0.6); this.hum(rnd(140, 150), 0.16, 0.05, 0.3, 0.95);
+          });
+          return rnd(1, 1.4);
+        }
+        if (st === ZSTATE.RUN) {
+          this.emit(at, { ...o, reach: 1.8, jit: 0.1 }, () => {
+            this.tone('sine', 72, 34, 0.45, 0.005, 0.2); this.hiss('lowpass', 700, 160, 0.8, 0.2, 0.004, 0.14);
+            this.hiss('bandpass', 520, 260, 2, 0.07, 0.01, 0.1, 0.03); // a squelch as the slipper peels up
+          });
+          if (Math.random() < 0.15) this.snackVoice(at, o);
+          return rnd(0.58, 0.66);
+        }
+        this.snackVoice(at, o);
+        return rnd(2.4, 3.8);
+      }
+      case ZT.NURSE: {
+        if (st === ZSTATE.RUN) {
+          // The linen cart's wobbly wheel, "eek-ork" in a steady two-step; enraged she pushes it faster and it shrieks higher.
+          const n = this.squeakN++, mad = this.nurseMad;
+          this.emit(at, { ...o, reach: 1.5, jit: 0.03 }, () => {
+            const f = (n % 2 ? 2300 : 2750) * (mad ? 1.15 : 1);
+            this.tone('sine', f, f * 1.12, 0.08, 0.015, 0.07); this.tone('triangle', f * 0.5, f * 0.56, 0.04, 0.015, 0.06);
+            this.hiss('lowpass', 380, 200, 0.7, 0.05, 0.005, 0.07);
+            if (n % 6 === 0) for (let i = 0; i < 3; i++) this.tone('triangle', rnd(2900, 3600), 2800, 0.03, 0.001, 0.05, 0.08 + i * rnd(0.03, 0.06)); // IV bottles clink
+          });
+          return mad ? rnd(0.19, 0.23) : rnd(0.3, 0.36);
+        }
+        if (this.nurseMad) {
+          // Enraged and standing: a sharp "tsk-tsk" and a hiss through her teeth.
+          this.emit(at, { ...o, reach: 1.4 }, () => { for (let i = 0; i < 2; i++) this.hiss('bandpass', 3800, 3000, 3, 0.18, 0.001, 0.02, i * 0.16); this.wind('bandpass', 2800, 3600, 1, 0.12, 0.05, 0.25, 0.2, 0.4); });
+          return rnd(1.6, 2.4);
+        }
+        // Standing: she hums the lullaby's opening, soft and a touch flat ("Lul-la-by...").
+        this.emit(at, { ...o, reach: 1.4, jit: 0.015 }, () => {
+          for (const [w, f, len] of [[0, 330, 1], [1, 330, 1], [2, 392, 3], [5, 330, 1], [6, 330, 2]] as const) this.hum(f * 0.985, 0.16, 0.04, 0.2 * len, w * 0.26);
+        });
+        return rnd(3.2, 4.6);
+      }
+      case ZT.PILLOW_L: case ZT.PILLOW_M: case ZT.PILLOW_S: {
+        const k = type === ZT.PILLOW_L ? 1 : type === ZT.PILLOW_M ? 1.3 : 1.7; // smaller piles: higher and quicker
+        if (st === ZSTATE.RUN) {
+          this.emit(at, { ...o, reach: 1.3 / Math.sqrt(k), jit: 0.1 }, () => {
+            for (let i = 0, n = 2 + ((Math.random() * 2) | 0); i < n; i++) {
+              const w = i * rnd(0.05, 0.09);
+              this.tone('sine', 95 * k, 50 * k, 0.24 / k, 0.008, 0.08, w); this.hiss('lowpass', 500 * k, 180, 0.6, 0.12 / k, 0.006, 0.07, w);
+            }
+            if (Math.random() < 0.12) this.vocal(rnd(420, 500), 380, 600, 1100, 0.08, 0.01, 0.07, 0.2); // a stifled giggle under the covers
+          });
+          return rnd(0.5, 0.58) / k;
+        }
+        // Still: a muffled sleepover under the blanket, a snore and a mumble.
+        this.emit(at, { ...o, reach: 1 }, () => { this.hiss('bandpass', 450 * k, 800 * k, 2, 0.05, 0.45, 0.3); this.vocal(rnd(60, 75) * k, 50 * k, 450, 800, 0.18, 0.05, 0.45, 0.55); });
+        return rnd(2.5, 4);
+      }
+      case ZT.BELL: {
+        if (st === ZSTATE.RUN) {
+          const n = this.bellStep++;
+          this.emit(at, { ...o, reach: 2.2, jit: 0.04 }, () => {
+            this.tone('sine', 60, 30, 0.55, 0.004, 0.25); this.hiss('lowpass', 450, 70, 0.6, 0.3, 0.004, 0.2);
+            if (n % 2 === 0) { this.bell(220, 0.03, 1.1, 0.05); this.creak(40, 30, 700, 0.06, 0.03, 0.25, 0.02); }
+          });
+          if (n % 9 === 4) this.shush(at, o);
+          return rnd(0.68, 0.74);
+        }
+        this.shush(at, o);
+        return rnd(3, 4.5);
+      }
     }
     return 4;
+  }
+  /** The Snacker between meals: a stomach growl with gurgles, or a "nom-nom-nom" mumble and a lip smack. */
+  private snackVoice(at: [number, number], o: Emit): void {
+    this.emit(at, { ...o, reach: 1.6 }, () => {
+      if (Math.random() < 0.5) {
+        this.growl(rnd(40, 46), 34, 0.32, 0.15, 0.8);
+        for (let i = 0, w = 0.3; i < 3; i++, w += rnd(0.08, 0.15)) this.tone('sine', rnd(90, 160), rnd(220, 300), 0.08, 0.005, 0.06, w);
+      } else {
+        for (let i = 0; i < 3; i++) this.vocal(rnd(115, 130), 100, 450, 800, 0.24, 0.01, 0.12, i * rnd(0.18, 0.22));
+        this.hiss('bandpass', 2600, 1600, 2, 0.08, 0.001, 0.02, 0.7);
+      }
+    });
+  }
+  /** The Bell Ringer wants quiet: a long breathy "shhhh" over a low hum. */
+  private shush(at: [number, number], o: Emit): void {
+    this.emit(at, { ...o, reach: 1.8, jit: 0.05 }, () => { this.wind('bandpass', 2600, 3300, 0.8, 0.14, 0.25, 0.6, 0.5); this.hum(73, 0.16, 0.3, 1.3); });
+  }
+  /** True if your torch is on and pointing at (x, z) within 18 m (horizontal facing, about a 17° cone). */
+  private torchOn(x: number, z: number): boolean {
+    const l = this.lis, dx = x - l.x, dz = z - l.z, d = Math.hypot(dx, dz);
+    return !!l.torch && d < 18 && d > 0.1 && (dx * l.fx + dz * l.fz) / d > 0.955;
   }
   /** Snatcher tell (~0.9 s): the scarf whirling overhead, whooshes coming faster and brighter over a rising whistle. */
   lasso(x: number, z: number): void {
@@ -1004,8 +1282,24 @@ export class Sfx {
   }
   spit(x: number, z: number): void { this.emit([x, z], { reach: 1.43, wet: 0.3, prio: true }, () => { this.hiss('bandpass', 1400, 400, 1.5, 0.45, 0.005, 0.18); this.tone('sine', 420, 160, 0.3, 0.005, 0.15); }); }
   splat(x: number, z: number): void { this.emit([x, z], { wet: 0.3, jit: 0.08 }, () => { this.hiss('lowpass', 900, 150, 0.8, 0.55, 0.004, 0.3); this.tone('sine', 140, 50, 0.4, 0.004, 0.25); }); }
-  /** Standing in goo. */
-  sizzle(): void { this.emit(null, { jit: 0.1 }, () => { this.hiss('highpass', 3000, 5000, 0.5, 0.14, 0.01, 0.22); this.tone('sine', 300 + Math.random() * 200, 120, 0.08, 0.01, 0.15); }); }
+  /**
+   * A quiet damage tick on you. Standing in Drooler goo: `ramp` 0..1 is how far its damage has climbed (4 → 20 dps
+   * over 1.5 s). At 0 a gentle fizz; as it climbs the fizz gets louder and brighter, crackles, and a thin rising
+   * sting whines over it: "get out NOW". Inside a Snacker the same tick is a wet digestive gurgle instead.
+   */
+  sizzle(ramp?: number): void {
+    if (this.lis.swallowed) {
+      this.flat(() => { this.tone('sine', rnd(70, 110), 45, 0.14, 0.01, 0.18); this.hiss('lowpass', 420, 140, 1.5, 0.08, 0.01, 0.2); });
+      return;
+    }
+    const r = Math.max(0, Math.min(1, ramp ?? 0.4));
+    this.emit(null, { jit: 0.1 }, () => {
+      this.hiss('highpass', 2600 + 1400 * r, 5000 + 2000 * r, 0.5, 0.08 + 0.16 * r, 0.01, 0.18 + 0.12 * r);
+      this.tone('sine', 300 + Math.random() * 200, 120, 0.06 + 0.05 * r, 0.01, 0.15);
+      if (r > 0.35) this.pops(0.05 + 0.12 * r, 2500, 0.15 + 0.15 * r);
+      if (r > 0.6) this.tone('triangle', 1300 + 900 * r, 1600 + 1100 * r, 0.03 + 0.05 * r, 0.04, 0.16);
+    });
+  }
   /** Puffer bursting. */
   boom(x: number, z: number): void {
     const d = Math.hypot(x - this.lis.x, z - this.lis.z);
@@ -1143,24 +1437,402 @@ export class Sfx {
   }
 
   // ------------------------------------------------ specials and bosses (docs/boss-contract.md)
-  // PLACEHOLDERS (phase 1): each borrows an existing sound so playtests aren't silent. The sound agent owns these
-  // bodies; keep the signatures (client/src/main.ts calls them). Positional ones take (x, z): call through at(y).
-  /** A signature boss (ZT type) has come: its arrival sting (no position). */
-  bossArrive(_type: number): void { this.brute(); }
-  /** A boss effect (shared/bosses.ts BFX `fx`) by a boss of ZT `type` at (x, z); `mine`: it is about you (you were swallowed, slapped, crushed...). */
-  bossFx(_fx: number, _type: number, x: number, z: number, _mine: boolean): void { this.thud(x, z); }
-  /** You were knocked flat. */
-  knockdown(): void { this.down(); }
-  /** A sheet landed over you (on) or came off (off). */
-  sheet(on: boolean): void { if (on) this.bandage(); else this.shove(); }
-  /** A kill-feed feat (constants.ts FEAT) by you (mine) or a teammate. */
-  feat(_kind: number, mine: boolean): void { if (mine) this.pickup(); }
-  /** A Brute rips up debris to throw at (x, z). */
-  heave(x: number, z: number): void { this.chargeTell(x, z); }
-  /** Debris landed at (x, z). */
-  crash(x: number, z: number): void { this.thud(x, z); }
-  /** You are being dragged (a Snacker's inhale) for `secs`. */
-  pulled(_secs: number): void {}
+  // Positional ones take (x, z): call through at(y). Tells, by register and rhythm, so none can be mistaken:
+  //   Leaper     high (450-1750 Hz), fast stutter          Charger   low snort + three scrapes, 0.2 s apart
+  //   Drooler    mid bubbles, irregular, speeding up       Snatcher  7 accelerating whooshes + a rising whistle
+  //   Weeper     sob catch + low beating growl             Brute     (heave) strained rising growl + grinding, 1.2 s
+  //   Snacker    one smooth rising suction from 55 Hz, no pulses (INHALE_WINDUP)
+  //   Nurse      two sheet snaps, "fwap-FWAP" (ZSTATE.WINDUP via bossWindup)
+  //   Ringer     two slow rope creaks over a rising tonal bell hum, ~100-200 Hz (BELL_RAISE)
+  /** Snacker bellies with someone inside (SWALLOW minus SPIT), the Nurse's enraged flag, footfall counters, how long your torch has been on a Weeper. */
+  private snackFull = 0; private nurseMad = false; private squeakN = 0; private bellStep = 0; private weeperLit = 0;
+  /** Until when (ctx s) a sheet is over your head: dulls the mix; 6 s safety if the 'off' event is lost. */
+  private sheetUntil = 0;
+
+  /**
+   * A signature boss (ZT type) has come: its arrival sting, no position, ducking the beds like the Brute's.
+   * Snacker: a huge stomach growl and a hungry groan. Nurse: a hospital PA chime gone sour (a minor-second rub) and
+   * her cart squeaking in. Pillow Pile: a soft "fwumf", muffled giggling and a patter of many slippers. Bell Ringer:
+   * one enormous far-off toll and a long "shhhh".
+   */
+  bossArrive(type: number): void {
+    if (type === ZT.SNACKER) this.snackFull = 0;
+    if (type === ZT.NURSE) this.nurseMad = false;
+    this.emit(null, {}, () => {
+      switch (type) {
+        case ZT.SNACKER:
+          this.growl(44, 32, 0.5, 0.4, 1.6); this.hiss('lowpass', 400, 90, 1, 0.35, 0.3, 1.4);
+          this.vocal(60, 42, 450, 800, 0.6, 0.3, 1.3, 0.5);
+          for (let i = 0, w = 1.3; i < 5; i++, w += rnd(0.07, 0.15)) this.tone('sine', rnd(70, 130), rnd(200, 260), 0.12, 0.006, 0.08, w);
+          break;
+        case ZT.NURSE:
+          [988, 932, 622].forEach((f, i) => { this.tone('sine', f, f * 0.995, 0.13, 0.006, 1.1, i * 0.42); this.tone('sine', f * 2, f * 2, 0.025, 0.006, 0.5, i * 0.42); });
+          for (let i = 0; i < 6; i++) this.tone('sine', i % 2 ? 2300 : 2750, (i % 2 ? 2300 : 2750) * 1.12, 0.05, 0.015, 0.07, 1.4 + i * 0.33);
+          break;
+        case ZT.PILLOW_L: case ZT.PILLOW_M: case ZT.PILLOW_S:
+          this.hiss('lowpass', 900, 120, 0.6, 0.5, 0.01, 0.5); this.tone('sine', 110, 45, 0.45, 0.01, 0.4);
+          for (let i = 0; i < 4; i++) this.vocal(rnd(430, 520), 380, 600, 1100, 0.1, 0.008, 0.07, 0.4 + i * rnd(0.09, 0.12));
+          for (let i = 0, w = 0.9; i < 10; i++, w += rnd(0.06, 0.12)) this.tone('sine', rnd(90, 150), 50, 0.12, 0.008, 0.08, w);
+          break;
+        case ZT.BELL:
+          this.bell(73.4, 0.22, 5.5);
+          this.wind('bandpass', 2400, 3200, 0.8, 0.12, 0.4, 1.2, 0.8, 1.4);
+          break;
+      }
+    });
+    this.dip(0.4, 1.4);
+  }
+
+  /** A signature boss's own wind-up (its snapshot went to ZSTATE.WINDUP; remotes.ts). Only the Nurse uses it today. */
+  bossWindup(type: number, x: number, z: number): void {
+    // The Snacker and the Bell Ringer tell through 'bfx' (INHALE_WINDUP, BELL_RAISE); piles and the Brute have no windup tell.
+    if (type !== ZT.NURSE) return;
+    this.emit([x, z], { reach: 1.6, wet: 0.3, prio: true, jit: 0.04 }, () => {
+      // Two crisp sheet snaps, the second higher and louder, then a short intake: "fwap - FWAP - hup".
+      for (let i = 0; i < 2; i++) {
+        const w = i * 0.26;
+        this.hiss('bandpass', 1200 + 600 * i, 2400 + 900 * i, 1.4, 0.3 + 0.1 * i, 0.004, 0.06, w); this.hiss('lowpass', 700, 250, 0.7, 0.15, 0.003, 0.08, w);
+      }
+      this.hiss('bandpass', 1400, 2600, 3, 0.06, 0.15, 0.06, 0.42);
+    });
+  }
+
+  /**
+   * A boss effect (shared/bosses.ts BFX `fx`, with its `a` and `b`) by a boss of ZT `type` at (x, z); `mine`: it is
+   * about you (you were swallowed, slapped, crushed...). Hit-rate effects are throttled.
+   */
+  bossFx(fx: number, _type: number, x: number, z: number, mine: boolean, a = 0, b = 0): void {
+    const sy = this.srcY, l = this.lis, d = Math.hypot(x - l.x, sy === null ? 0 : sy - (l.y ?? 0), z - l.z);
+    this.srcY = null;
+    const at = (o: Emit, body: () => void): void => { this.srcY = sy; this.emit([x, z], { wet: 0.35, prio: true, ...o }, body); };
+    switch (fx) {
+      // ---- Midnight Snacker
+      // Deep inhale wind-up: one long smooth rising suction (noise climbing 180 → 1300 Hz, a chest tone rising
+      // from 55 Hz, a rubbery belly stretch), louder all the way to the pull. No pulses: unlike every other tell.
+      case BFX.INHALE_WINDUP: {
+        const w = Math.max(0.4, a || 1.2);
+        at({ reach: 1.9, jit: 0.03 }, () => {
+          this.wind('bandpass', 180, 1300, 1.2, 0.5, w, 0, 0.12);
+          this.tone('sine', 55, 100, 0.4, w, 0.1); this.tone('triangle', 140, 240, 0.08, w, 0.1);
+          this.hiss('lowpass', 300, 900, 0.7, 0.2, w * 0.8, 0.2, w * 0.2);
+        });
+        break;
+      }
+      // The pull: a fluttering vacuum roar for the whole inhale (its lips flapping at ~7 Hz).
+      case BFX.INHALE: {
+        const s = Math.max(0.5, a || 2.2);
+        at({ reach: 1.9, jit: 0.03 }, () => {
+          this.wind('bandpass', 650, 900, 0.8, 0.45, 0.06, s - 0.4, 0.35, 0, 7, 0.35);
+          this.wind('lowpass', 280, 220, 0.8, 0.3, 0.06, s - 0.4, 0.35, 0, 17, 0.45);
+          this.tone('sine', 85, 75, 0.25, 0.1, s);
+        });
+        break;
+      }
+      // Gulp: a cartoon "GLK" dropping fast, then a deep "gloomp" and a pleased "mm". Yours lands right in your ear.
+      case BFX.SWALLOW:
+        this.snackFull++;
+        at({ reach: mine ? 4 : 1.6, jit: 0.04 }, () => {
+          this.tone('sine', 420, 110, 0.6, 0.005, 0.12); this.hiss('bandpass', 900, 300, 3, 0.3, 0.003, 0.08);
+          this.tone('sine', 90, 38, 0.8, 0.01, 0.35, 0.12); this.hiss('lowpass', 400, 80, 0.8, 0.4, 0.01, 0.3, 0.12);
+          this.hum(110, 0.2, 0.06, 0.45, 0.5);
+        });
+        break;
+      // Spit: a wet "PTOO" (a pressure pop and a rising tone), the landing splat. Broken out (b = 1): the Snacker's pained belch.
+      case BFX.SPIT:
+        this.snackFull = Math.max(0, this.snackFull - 1);
+        at({ reach: 1.6, jit: 0.05 }, () => {
+          this.hiss('lowpass', 1800, 200, 0.6, 0.55, 0.002, 0.18); this.tone('sine', 160, 480, 0.35, 0.004, 0.12);
+          this.tone('sine', 120, 50, 0.45, 0.004, 0.2, 0.28); this.hiss('lowpass', 900, 150, 0.8, 0.4, 0.004, 0.25, 0.28);
+          for (let i = 0; i < 3; i++) this.hiss('bandpass', rnd(600, 1400), 300, 1.5, 0.12, 0.003, 0.06, 0.3 + i * rnd(0.04, 0.08));
+          if (b === 1) { this.vocal(72, 50, 450, 800, 0.5, 0.03, 0.55, 0.05); this.growl(60, 40, 0.25, 0.05, 0.5, 0.1); }
+        });
+        break;
+      // Belly hit while full: a squelch whose wobble climbs with progress (b) towards the break, a creak near the end.
+      case BFX.BELLY_HIT:
+        if (!this.every('belly', 0.07)) break;
+        at({ reach: 1.2, jit: 0.12 }, () => {
+          this.hiss('lowpass', 1200, 250, 1, 0.25, 0.002, 0.07); this.tone('sine', 190 + 320 * b, 90, 0.22, 0.003, 0.08);
+          if (b > 0.7) this.creak(60, 90, 900, 0.05, 0.01, 0.12, 0.02);
+        });
+        break;
+      // Slap: a big open-hand smack, crack + wet thwack + body thump. Close to 1.0 when it is you.
+      case BFX.SLAP:
+        at({ reach: 1.5, jit: 0.06 }, () => {
+          this.hiss('bandpass', 2200, 900, 0.9, mine ? 0.6 : 0.45, 0.0008, 0.04); this.hiss('lowpass', 1500, 200, 0.7, 0.5, 0.002, 0.12);
+          this.tone('sine', 150, 60, 0.5, 0.003, 0.15);
+        });
+        if (mine) this.dip(0.3, 0.2);
+        break;
+
+      // ---- Night Nurse
+      // Tuck-in: she hums three falling lullaby notes while a soft shimmer twinkles over the corpse until it stands
+      // (a s), then the blanket settles. Throttled: never two shimmers at once.
+      case BFX.TUCK: {
+        if (!this.every('tuck', 0.6)) break;
+        const s = Math.max(0.5, a || 1.5);
+        at({ reach: 1.6, wet: 0.45, jit: 0.02 }, () => {
+          [392, 330, 262].forEach((f, i) => this.hum(f, 0.15, 0.04, 0.3 + i * 0.15, i * 0.3));
+          for (let i = 0, n = 7; i < n; i++) { const f = pick([2093, 2349, 2637, 3136, 3520]); this.tone('sine', f, f, 0.05, 0.01, 0.35, (i * s) / n); }
+          this.wind('highpass', 4000, 6500, 0.7, 0.04, s * 0.5, 0, s * 0.5);
+          this.hiss('lowpass', 600, 150, 0.7, 0.18, 0.02, 0.15, s - 0.1);
+        });
+        break;
+      }
+      // The tucked corpse stands: a sleepy rising groan, a cloth rustle and an upward chirp. "It's back."
+      case BFX.TUCK_RISE:
+        if (!this.every('rise', 0.3)) break;
+        at({ reach: 1.3, jit: 0.08, prio: false }, () => {
+          const [fa, fb] = pick(VOWELS);
+          this.vocal(rnd(85, 100), rnd(130, 150), fa, fb, 0.3, 0.1, 0.5);
+          this.hiss('bandpass', 1800, 900, 1, 0.1, 0.02, 0.2); this.tone('sine', 600, 1800, 0.06, 0.15, 0.05);
+        });
+        break;
+      // Sheet whoosh: a snap off her arm and a flapping flight (13 Hz flutter) for b s, landing with a soft "fff".
+      case BFX.SHEET_THROW: {
+        const f = Math.max(0.2, b || 0.7);
+        at({ reach: 1.5, jit: 0.05 }, () => {
+          this.hiss('bandpass', 2000, 1200, 1.4, 0.3, 0.002, 0.05);
+          this.wind('bandpass', 700, 1600, 1, 0.3, 0.05, f, 0.15, 0, 13, 0.4);
+          this.hiss('lowpass', 900, 250, 0.7, 0.15, 0.01, 0.2, f);
+        });
+        break;
+      }
+      // An IV bag pops: a glassy crack and ping, a liquid "bloop" and a splash spilling; lower and bigger as fewer are left.
+      case BFX.BAG_POP: {
+        if (!this.every('bag', 0.08)) break;
+        const k = 1 + 0.25 * Math.max(0, 2 - b);
+        at({ reach: 1.8, jit: 0.04 }, () => {
+          this.hiss('highpass', 5000, 3000, 0.7, 0.3, 0.001, 0.03);
+          this.ping(rnd(2300, 2600) / k, 0.16 * k, 0.6);
+          this.tone('sine', 900 / k, 250 / k, 0.25, 0.004, 0.1, 0.02);
+          this.hiss('bandpass', 1500, 500, 1, 0.18 * k, 0.01, 0.45, 0.04);
+          for (let i = 0; i < 4; i++) this.tone('triangle', rnd(3000, 5200), 2800, 0.04, 0.001, rnd(0.04, 0.09), rnd(0.03, 0.2));
+        });
+        break;
+      }
+      // Enrage: the monitor flatlines, a "shhhh" curdles into a rising two-throat shriek (the Weeper's falls), a cart rattle.
+      case BFX.ENRAGE:
+        this.nurseMad = true;
+        at({ reach: 2.6, wet: 0.5, jit: 0.02 }, () => {
+          this.horn([988], 0.1, 1.2, 0.2, 0, 1, 2600);
+          this.wind('bandpass', 2500, 4200, 2, 0.25, 0.05, 0.25, 0.15, 0.15);
+          this.vocal(500, 1000, 900, 2400, 0.55, 0.06, 0.9, 0.45); this.vocal(530, 1060, 1000, 2700, 0.35, 0.08, 0.85, 0.47);
+          for (let i = 0; i < 4; i++) this.ping(rnd(1600, 2600), 0.06, 0.25, 0.5 + i * rnd(0.04, 0.08));
+        });
+        this.dip(0.4, 0.8);
+        break;
+
+      // ---- Pillow Pile
+      // Split: a soft "POMF" (lower for a bigger pile) and a puff of air, then feathers drifting for a second.
+      case BFX.SPLIT: {
+        if (!this.every('split', 0.2)) break;
+        const k = a === ZT.PILLOW_L ? 1 : 1.3;
+        at({ reach: 1.8, jit: 0.05 }, () => {
+          this.hiss('bandpass', 1500 * k, 300, 0.7, 0.55, 0.004, 0.3); this.tone('sine', 140 * k, 55, 0.55, 0.004, 0.28);
+          this.wind('lowpass', 1200, 300, 0.7, 0.2, 0.01, 0.05, 0.3);
+          this.feathersBody(1.1);
+        });
+        break;
+      }
+      // Crush: a huge soft "WHUMPF" with no crack in it, a puff of air squeezed out and a pillow squeak.
+      case BFX.CRUSH:
+        if (!this.every('crush', 0.15)) break;
+        at({ reach: 1.8, jit: 0.05 }, () => {
+          this.hiss('lowpass', 900, 70, 0.5, 0.85, 0.006, 0.4); this.tone('sine', 85, 32, 0.85, 0.006, 0.4);
+          this.hiss('bandpass', 600, 200, 0.6, 0.35, 0.01, 0.25); this.tone('triangle', 700, 900, 0.04, 0.02, 0.08, 0.1);
+        });
+        if (mine) { this.dip(0.35, 0.3); this.shellshock(0, 2); }
+        break;
+      // The last little pile bursts: a pomf, feathers everywhere and a few sleepers mumbling awake under it.
+      case BFX.RELEASE:
+        if (!this.every('release', 0.4)) break;
+        at({ reach: 1.8, jit: 0.05 }, () => {
+          this.hiss('bandpass', 1800, 300, 0.7, 0.5, 0.004, 0.3); this.tone('sine', 160, 60, 0.45, 0.004, 0.25);
+          this.feathersBody(1.4);
+          for (let i = 0, n = Math.min(4, Math.max(1, a)); i < n; i++) { const [fa, fb] = pick(VOWELS); this.vocal(rnd(85, 130), rnd(60, 90), fa, fb, 0.25, 0.1, rnd(0.5, 0.8), 0.25 + i * rnd(0.15, 0.25)); }
+        });
+        break;
+
+      // ---- Bell Ringer
+      // Raise (the jump/cover cue): two slow rope creaks while a tonal bell hum rises an octave (98 → 196 Hz, a minor third
+      // above riding with it) and a faint shimmer at the glowing mouth, all swelling to the slam. Slow, low, tonal.
+      case BFX.BELL_RAISE: {
+        const s = Math.max(0.5, a || 1.5);
+        at({ reach: 2.6, wet: 0.45, jit: 0.02 }, () => {
+          this.creak(34, 24, 650, 0.2, 0.05, s * 0.4); this.creak(30, 22, 520, 0.24, 0.05, s * 0.4, s * 0.45);
+          this.tone('sine', 98, 196, 0.3, s, 0.08); this.tone('sine', 117, 233, 0.14, s, 0.08);
+          this.tone('sine', 1568, 3136, 0.035, s, 0.06);
+        });
+        break;
+      }
+      // Slam: one enormous bell strike over a low ground boom, beds ducked, ears ringing when close. Then the shockwave
+      // rushes past you at the moment its front reaches you (d / a s later), if it reaches that far (b m).
+      case BFX.BELL_SLAM: {
+        at({ reach: 3.5, wet: 0.7, jit: 0.01 }, () => {
+          this.bell(110, 0.28, 4.5);
+          this.tone('sine', 55, 22, 0.9, 0.004, 1.0); this.hiss('lowpass', 600, 50, 0.4, 0.7, 0.004, 0.8);
+        });
+        this.dip(0.6, 1); this.shellshock(d, 5);
+        const speed = a || 10, max = b || 18;
+        if (d <= max + 1.5 && this.every('ring', 0.8)) {
+          const w = d / speed, k = 0.35 + 0.65 * (1 - Math.min(1, d / (max + 1.5)));
+          this.emit(null, { jit: 0.03 }, () => {
+            this.wind('bandpass', 160, 900, 0.8, 0.45 * k, 0.12, 0, 0.35, Math.max(0, w - 0.12));
+            this.tone('sine', 70, 40, 0.3 * k, 0.01, 0.25, w); this.hiss('highpass', 2500, 5000, 0.6, 0.08 * k, 0.01, 0.2, w);
+          });
+        }
+        break;
+      }
+      // Jammed: a choked, dull bell (it can't ring), a metal-on-wood clunk and a ratchet catching. Good news, so it reads as "stuck".
+      case BFX.BELL_JAM:
+        at({ reach: 2, jit: 0.03 }, () => {
+          this.bell(110, 0.1, 0.35);
+          this.tone('square', 180, 120, 0.18, 0.002, 0.08); this.hiss('bandpass', 900, 400, 1, 0.35, 0.002, 0.1);
+          for (let i = 0; i < 5; i++) this.tone('square', 1100, 900, 0.05, 0.001, 0.015, 0.12 + i * 0.05);
+          this.tone('sine', 220, 165, 0.12, 0.01, 0.3, 0.38);
+        });
+        break;
+      // Unjammed: a creak and a clear free ring. It is back.
+      case BFX.BELL_UNJAM:
+        at({ reach: 2, jit: 0.02 }, () => { this.creak(38, 30, 600, 0.15, 0.03, 0.35); this.bell(165, 0.07, 1.4, 0.3); });
+        break;
+      // Clapper hit: a bright metal tick whose pitch climbs with jam progress (b), so the team hears it getting close.
+      case BFX.CLAPPER_HIT:
+        if (!this.every('clapper', 0.08)) break;
+        at({ reach: 1.4, jit: 0.05, prio: false }, () => {
+          this.hiss('highpass', 4500, 3000, 0.7, 0.15, 0.001, 0.02); this.ping(1500 + 1100 * b, 0.12, 0.25);
+        });
+        break;
+      // Sweep: the bell swung low, a big whoosh, a dull "BONG" off a body and a thump.
+      case BFX.SWEEP:
+        at({ reach: 1.8, jit: 0.04 }, () => {
+          this.wind('bandpass', 300, 1200, 0.9, 0.4, 0.06, 0, 0.18);
+          this.bell(147, 0.1, 0.8, 0.14); this.tone('sine', 120, 45, 0.55, 0.003, 0.2, 0.14); this.hiss('lowpass', 1400, 150, 0.6, 0.4, 0.003, 0.15, 0.14);
+        });
+        if (mine) this.dip(0.3, 0.3);
+        break;
+      // Summon toll: three slow, deep strokes (73 Hz, 1.1 s apart, each a touch flatter) under a breathy "shhh-oo", and
+      // sleepers answering from the distance. The Alarm Clock is a fast 2 kHz trill; this is low, slow and sparse.
+      case BFX.SUMMON:
+        at({ reach: 5, wet: 0.8, occlude: false, jit: 0 }, () => {
+          for (let i = 0; i < 3; i++) this.bell(73.4 * (1 - i * 0.006), 0.2, 3.5, i * 1.1);
+          this.wind('bandpass', 2400, 1200, 0.8, 0.08, 0.6, 1.4, 1);
+          this.vocal(147, 140, 320, 900, 0.12, 0.8, 2, 0.3);
+        });
+        for (let i = 0; i < 3; i++) {
+          this.emit(this.around(rnd(25, 40)), { reach: 4, wet: 0.6, occlude: false, jit: 0.1 }, () => {
+            const [fa, fb] = pick(VOWELS); this.vocal(rnd(150, 230), rnd(100, 130), fa, fb, 0.35, 0.15, rnd(0.8, 1.2), 2.4 + i * rnd(0.2, 0.4));
+          });
+        }
+        this.dip(0.3, 1.5);
+        break;
+    }
+  }
+
+  /** Feathers drifting down for about `sec` s: soft high rustle and tiny scattered ticks. Call inside an emit. */
+  private feathersBody(sec: number): void {
+    this.wind('highpass', 5000, 3500, 0.6, 0.05, 0.05, sec * 0.3, sec * 0.6);
+    for (let i = 0; i < 6; i++) this.hiss('bandpass', rnd(3500, 6000), 3000, 2, 0.04, 0.005, 0.03, rnd(0.05, sec));
+  }
+  /** Your shot landed in a Pillow Pile: a soft pomf and a puff of feathers (throttled to ~8 a second). */
+  feathers(x: number, z: number): void {
+    if (!this.every('feathers', 0.12)) { this.srcY = null; return; }
+    this.emit([x, z], { reach: 1, wet: 0.2, jit: 0.15 }, () => {
+      this.hiss('lowpass', 600, 180, 0.7, 0.14, 0.003, 0.06); this.tone('sine', 150, 90, 0.08, 0.003, 0.05);
+      this.wind('highpass', 5000, 3800, 0.6, 0.04, 0.02, 0.05, 0.3);
+    });
+  }
+
+  /**
+   * You were knocked flat: a heavy thump, the wind knocked out of you ("hhuh"), then a little ring of cartoon
+   * birdies over your head. Different from going down (that falling sawtooth line).
+   */
+  knockdown(): void {
+    this.emit(null, { jit: 0.05 }, () => {
+      this.tone('sine', 110, 40, 0.7, 0.003, 0.25); this.hiss('lowpass', 900, 120, 0.6, 0.5, 0.003, 0.2);
+      this.vocal(300, 200, 560 * 1.2, 1450 * 1.2, 0.25, 0.01, 0.15, 0.03);
+    });
+    this.flat(() => { for (let i = 0; i < 4; i++) this.tone('sine', i % 2 ? 3100 : 2600, i % 2 ? 3300 : 2800, 0.05, 0.005, 0.07, 0.35 + i * 0.18); });
+  }
+  /** A sheet landed over you (on): a cloth "flump" and a rustle, and the world goes dull. Off: a quick "fwip" as it is pulled away. */
+  sheet(on: boolean): void {
+    if (!this.ctx) return;
+    this.sheetUntil = on ? this.ctx.currentTime + 6 : 0;
+    this.emit(null, { jit: 0.06 }, () => {
+      if (on) { this.hiss('lowpass', 1400, 300, 0.7, 0.35, 0.02, 0.2); this.hiss('bandpass', 2500, 1200, 1, 0.1, 0.03, 0.25, 0.05); }
+      else { this.hiss('bandpass', 800, 3500, 1.2, 0.3, 0.02, 0.1); this.hiss('highpass', 4000, 6000, 0.6, 0.06, 0.01, 0.12, 0.04); }
+    });
+  }
+  /**
+   * A kill-feed feat (constants.ts FEAT): a small stinger in your ear, full size when it was yours, half when a
+   * teammate's. Deadstop: "bonk-ding!". Skeet: a clay pigeon shattering and a quick rising arpeggio. Leveled: a
+   * bowling strike, wooden clatter under a bright major chord. Crown: a little three-note fanfare.
+   */
+  feat(kind: number, mine: boolean): void {
+    const k = mine ? 1 : 0.5;
+    this.flat(() => {
+      switch (kind) {
+        case FEAT.DEADSTOP:
+          this.tone('triangle', 330, 220, 0.15 * k, 0.002, 0.06); this.tone('sine', 160, 90, 0.12 * k, 0.002, 0.06);
+          this.tone('square', 784, 784, 0.08 * k, 0.003, 0.08, 0.06); this.tone('square', 1175, 1175, 0.09 * k, 0.003, 0.2, 0.13);
+          break;
+        case FEAT.SKEET:
+          this.hiss('highpass', 3000, 6000, 0.6, 0.14 * k, 0.001, 0.08);
+          for (let i = 0; i < 4; i++) this.tone('triangle', rnd(2500, 4500), 2200, 0.03 * k, 0.001, 0.04, 0.02 + i * 0.03);
+          [1047, 1319, 1568].forEach((f, i) => this.tone('square', f, f, 0.08 * k, 0.003, 0.08, 0.06 + i * 0.05));
+          this.tone('sine', 3136, 3136, 0.05 * k, 0.003, 0.3, 0.21);
+          break;
+        case FEAT.LEVELED:
+          this.tone('sine', 150, 70, 0.2 * k, 0.002, 0.12);
+          for (let i = 0; i < 5; i++) this.tone('triangle', rnd(380, 720), 300, 0.06 * k, 0.001, 0.05, 0.03 + i * rnd(0.02, 0.05));
+          for (const f of [523, 659, 784]) this.tone('triangle', f, f, 0.08 * k, 0.004, 0.35, 0.14);
+          break;
+        case FEAT.CROWN:
+          this.tone('square', 523, 523, 0.09 * k, 0.003, 0.08); this.tone('square', 659, 659, 0.09 * k, 0.003, 0.08, 0.1);
+          this.tone('triangle', 1047, 1047, 0.13 * k, 0.004, 0.45, 0.2); this.tone('triangle', 1568, 1568, 0.05 * k, 0.004, 0.4, 0.2);
+          this.tone('sine', 3136, 3136, 0.04 * k, 0.003, 0.3, 0.3);
+          break;
+      }
+    });
+  }
+  /**
+   * A Brute rips up debris to throw at (x, z) (about 1.2 s before it flies): a long strained growl rising as it lifts,
+   * concrete tearing and grinding, then a big "HUP" on the throw. Longer and more sustained than the Charger's snort.
+   */
+  heave(x: number, z: number): void {
+    this.emit([x, z], { reach: 2.2, wet: 0.4, prio: true, jit: 0.04 }, () => {
+      this.growl(52, 78, 0.5, 0.6, 0.55); this.vocal(46, 62, 315, 560, 0.55, 0.45, 0.6);
+      this.pops(0.28, 300, 0.9); this.hiss('lowpass', 800, 200, 0.6, 0.35, 0.3, 0.6);
+      this.vocal(72, 50, 650, 1080, 0.6, 0.02, 0.25, 1.0);
+    });
+  }
+  /** Debris in the air towards (x, z), landing in `flight` s: a falling cartoon-bomb whistle that grows as it comes, and a tumbling whoosh. */
+  debris(x: number, z: number, flight: number): void {
+    const f = Math.max(0.3, flight);
+    this.emit([x, z], { reach: 2.2, wet: 0.3, prio: true, occlude: false, jit: 0.03 }, () => {
+      this.tone('sine', 1900, 650, 0.12, f * 0.9, Math.max(0.05, f * 0.1));
+      this.wind('bandpass', 500, 900, 1, 0.12, f * 0.8, 0, f * 0.2, 0, 6, 0.4);
+    });
+  }
+  /** Debris landed at (x, z): a heavy thud, rubble scattering and a metal clank. */
+  crash(x: number, z: number): void {
+    const d = Math.hypot(x - this.lis.x, z - this.lis.z);
+    this.emit([x, z], { reach: 2.2, wet: 0.5, prio: true, jit: 0.05 }, () => {
+      this.tone('sine', 80, 28, 0.9, 0.003, 0.45); this.hiss('lowpass', 1600, 80, 0.5, 0.7, 0.003, 0.4);
+      for (let i = 0; i < 6; i++) this.hiss('bandpass', rnd(800, 2500), 500, 1.5, 0.12, 0.002, rnd(0.03, 0.07), rnd(0.05, 0.5));
+      this.ping(rnd(500, 800), 0.12, 0.4, 0.03);
+    });
+    this.dip(0.45, 0.35); this.shellshock(d, 3.5);
+  }
+  /** You are being dragged towards a Snacker's mouth for `secs`: wind rushing past your ears, fluttering. */
+  pulled(secs: number): void {
+    if (!this.every('pull', 0.6)) return;
+    const s = Math.min(3, Math.max(0.3, secs));
+    this.emit(null, { jit: 0.05 }, () => {
+      this.wind('bandpass', 600, 1400, 0.7, 0.28, 0.1, Math.max(0, s - 0.35), 0.25, 0, 9, 0.4);
+      this.wind('highpass', 3000, 4500, 0.6, 0.06, 0.1, Math.max(0, s - 0.35), 0.25);
+    });
+  }
 
   // ------------------------------------------------------------------ radio
   /**
