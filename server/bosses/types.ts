@@ -31,13 +31,21 @@ export interface BossHost {
   pathTiles(a: Pos3, b: Pos3, max: number): number;
   /** Who `z` would go for: the room's usual pick (horde focus, nearest by walking, a downed one in reach). */
   target(z: Zombie): Player | null;
+  /**
+   * Survivors on their feet that `z` may go for: everyone standing, except that the Testing Room leaves out bench
+   * bots and honours a forced target (`spawn ... target=WHO`). Pick among these for your own targeting.
+   */
+  candidates(z: Zombie): Player[];
+  /** A Testing Room bench bot (idle, never a target, never hurt): skip it in your own hit scans. Always false in a real game. */
+  benched(p: Player): boolean;
 
   // --- moving it
   /**
    * The room's usual pursuit for one tick: picks its target, follows the flow field (beelines when the line is
    * clear), steers round others. `mult` x its `speed`. Sets z.st = RUN (or IDLE with no way there). Returns the target.
+   * `target`: go for that survivor instead of the room's pick (a path field toward them, refreshed every 0.25 s).
    */
-  chase(z: Zombie, dt: number, mult?: number): Player | null;
+  chase(z: Zombie, dt: number, mult?: number, target?: Player): Player | null;
   /** Slide it by (dx, dz) with collision (follows stairs); its floor height updates. */
   moveBy(z: Zombie, dx: number, dz: number): void;
   /** Turn it to face (x, z). */

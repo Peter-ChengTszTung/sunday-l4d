@@ -112,7 +112,7 @@ function abilityRows(type: number): [string, string][] {
     case ZT.CHARGER: return [['Charge', t('{a}–{b} m, {s} s tell, {dmg} dmg', { a: CHARGER.minRange, b: CHARGER.maxRange, s: CHARGER.windup, dmg: CHARGER.hitDmg })],
       ['Pin', t('{dps} dmg/s, up to {s} s; breaks at {dmg} dmg', { dps: CHARGER.pinDps, s: CHARGER.pinMax, dmg: CHARGER.pinBreakDmg })], ['Wall stun', t('{s} s', { s: CHARGER.wallStun })], ['Cooldown', t('{s} s', { s: CHARGER.cooldown })]];
     case ZT.DROOLER: return [['Spit', t('{a}–{b} m, {s} s tell', { a: DROOLER.minRange, b: DROOLER.maxRange, s: DROOLER.windup })],
-      ['Puddle', t('{r} m, {s} s, {dps} dmg/s', { r: DROOLER.puddleR, s: DROOLER.puddleLife, dps: DROOLER.dps })], ['Cooldown', t('{s} s', { s: DROOLER.cooldown })]];
+      ['Puddle', t('{r} m, {s} s, {dps} dmg/s', { r: DROOLER.puddleR, s: DROOLER.puddleLife, dps: `${DROOLER.dps0}–${DROOLER.dps1}` })], ['Cooldown', t('{s} s', { s: DROOLER.cooldown })]];
     case ZT.ALARM: return [['Rings', t('sees you within {r} m; {s} s to stop it', { r: ALARM.ringRange, s: ALARM.ringTime })], ['Cooldown', t('{s} s', { s: ALARM.cooldown })]];
     case ZT.SNATCHER: return [['Lasso', t('{a}–{b} m, {s} s tell', { a: SNATCHER.minRange, b: SNATCHER.maxRange, s: SNATCHER.windup })],
       ['Reel', t('{v} m/s, {a} dmg/s, then {b} dmg/s', { v: SNATCHER.pull, a: per(SNATCHER.dragDmg, SNATCHER.tick), b: per(SNATCHER.chokeDmg, SNATCHER.tick) })],

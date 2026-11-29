@@ -2,11 +2,11 @@
 // chapter's quest steps. Players are trusted for their own movement and hit
 // claims (validated loosely).
 import type { WebSocket } from 'ws';
-import { TILE, STOREY, LADDER_SPEED, ZOMBIE_LADDER, TICK_HZ, SNAP_EVERY, SNAP_FAR, SNAP_FAR_EVERY, MAX_PLAYERS, PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, SURVIVORS, CHARGER, DROOLER, ALARM, SNATCHER, PIGGY, WEEPER, FIRE, LURE, ARMOR, INTRO, introduced, isCommon, THROW_MAX, TRAP, packThrowables, SURVIVOR_RULES, healAmount, MEDS, medIndex, packMeds, medUseful, MOUNT, isBoss, isSignature, PSTATUS, type DifficultyId, type ZombieDef } from '../shared/constants';
+import { TILE, STOREY, LADDER_SPEED, ZOMBIE_LADDER, TICK_HZ, SNAP_EVERY, SNAP_FAR, SNAP_FAR_EVERY, MAX_PLAYERS, PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, SURVIVORS, CHARGER, DROOLER, ALARM, SNATCHER, PIGGY, WEEPER, WEEPER_ANGER_STEPS, LEAPER, BRUTE, FEAT, ANIM, FIRE, LURE, ARMOR, INTRO, introduced, isCommon, THROW_MAX, TRAP, packThrowables, SURVIVOR_RULES, healAmount, MEDS, medIndex, packMeds, medUseful, MOUNT, isBoss, isSignature, PSTATUS, type DifficultyId, type ZombieDef } from '../shared/constants';
 import { F, cellOf, type HoldStage, type Level, type Mount, type Pos3, type Rect, type Step, type Trap, type Vec2 } from '../shared/level';
 import { chapterCount } from '../shared/chapters';
 import type { ClientMsg, GameEvent, PlayerSnap, ServerMsg, ZombieSnap, ZombieWire } from '../shared/protocol';
-import { INF, rand, r2, HOLD_SCALE, DIRS8, EYE, REACH_DY, WANDERERS, MIN_SPAWN_DIST, ZONE_MIN, ZONE_GUN_GAP, CLUSTER, FLANK_CHANCE, FLANK_MIN, NOISE_REACH, GOO_HUNT, DIRECTOR, DIFFICULTY, BRUTE_HP, BRUTE_PAIR, BRUTE_CATCHUP, HORDE, LOOT, DIRECTOR_DEBUG, roll, defaultHoldScript, AMBUSHER, MAX_LIFT, TP_GRACE, SLOTTED, GRABBER, FOCUS, BIG_HOLD, GATE_NAG, TRAP_HORDE, TRAP_TEAM, WALK, PICK, POS, AVOID, CROWD, COVER, WS_RING, WS_EXTRA_MAX, type Side } from './tuning';
+import { INF, rand, r2, HOLD_SCALE, DIRS8, EYE, REACH_DY, WANDERERS, MIN_SPAWN_DIST, ZONE_MIN, ZONE_GUN_GAP, CLUSTER, FLANK_CHANCE, FLANK_MIN, NOISE_REACH, GOO_HUNT, DIRECTOR, DIFFICULTY, BRUTE_HP, BRUTE_PAIR, BRUTE_CATCHUP, HORDE, LOOT, DIRECTOR_DEBUG, roll, defaultHoldScript, AMBUSHER, MAX_LIFT, TP_GRACE, SLOTTED, GRABBER, FOCUS, BIG_HOLD, GATE_NAG, TRAP_HORDE, TRAP_TEAM, PIN_HELP, WALK, PICK, POS, AVOID, CROWD, COVER, WS_RING, WS_EXTRA_MAX, type Side } from './tuning';
 import type { Player, Zombie, Wave, Glob, Puddle, Fire, Lure, Checkpoint, HitInfo, Corpse } from './types';
 import { bossDef, bossHp, type BossHost } from './bosses';
 import { BOSS_TYPE } from '../shared/bosses';
@@ -14,7 +14,9 @@ import { dataFor, objectiveCells, type ChapterData } from './chapterdata';
 import { onFire, onBlast, onShove, applyBlast, type CombatHost } from './combat';
 import { Traps, type TrapHost } from './traps';
 import { Bursts, type BurstHost, type BurstMode } from './bursts';
-import { Sandbox } from './sandbox';
+import { Sandbox, debugShape } from './sandbox';
+import { DSHAPE } from '../shared/testcmd';
+import { distToSeg, sideOf, fromBehind } from '../shared/geom';
 import { isTestRoom } from '../shared/testroom';
 
 const enum Phase { BUILD_UP, SUSTAIN, FADE, RELAX }
@@ -106,6 +108,11 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   private puddles: Puddle[] = [];
   private nextPuddle = 1;
   private fires: Fire[] = [];
+  /** Brute debris in flight (lands at x, y, z after t s), and where each heaving Brute last saw its mark (by zombie id). */
+  private rocks: { x: number; y: number; z: number; t: number; zid: number }[] = [];
+  private heaves = new Map<number, Pos3>();
+  /** Per survivor (id): seconds in goo, seconds since out of it, time to the next sizzle and damage owed (updateGoo). */
+  private goo = new Map<number, { inT: number; out: number; tick: number; acc: number }>();
   private lures: Lure[] = [];
   /** Booby traps (server/traps.ts). */
   readonly traps = new Traps(this);
@@ -933,7 +940,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
         : isCommon(type) ? T.hp : Math.round(T.hp * this.diff.spHp),
       speed: T.speed * rand(0.86, 1.14), offX: rand(-1, 1) * off, offZ: rand(-1, 1) * off,
       t: 0, hitDone: true, target: 0, dormant, stun: 0, vx: 0, vz: 0, leapCd: rand(1, 3), lx: 0, lz: 0,
-      sp: rand(1.5, 3), flee: 0, pinT: 0, acc: 0, pinHit: 0, hunt: 0, gunner: 0, hold: 0, lurkT: 0, wave: 0, region: -1, sit: false, anger: 0, run: false, runT: 0, runTgt: 0,
+      sp: rand(1.5, 3) * (type === ZT.PUFFER ? 0 : 1), flee: 0, pinT: 0, // a Puffer's sp is only its shove grace (PUFFER)
+      acc: 0, pinHit: 0, hunt: 0, gunner: 0, hold: 0, lurkT: 0, wave: 0, region: -1, sit: false, anger: 0, run: false, runT: 0, runTgt: 0,
       wvx: 0, wvz: 0, wt: -9, gx: 0, gz: 0, gn: -1, gf: null, tie: 0, bestF: INF, stuckT: 0, spx: x, spz: z, sk: -9, skF: null, stage: 0, alt: false,
       pos: -1, posT: rand(0, POS.every), posMode: 0, posF: null, posL: null, posK: 0, posAge: 0, posNo: 0, posTgt: 0, aux: 0,
     };
@@ -1065,6 +1073,9 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     if (z.hp <= 0) return;
     const B = bossDef(z.type);
     if (B?.damage) { dmg = B.damage(z, dmg, this.hitInfo(z, by, hit), by, this); if (!(dmg > 0)) return; }
+    // Specials' weak moments (before the hit changes their state): a Leaper mid-pounce, a sitting Weeper.
+    const skeet = by && z.type === ZT.LEAPER && z.st === ZSTATE.LEAP, crown = by && z.sit;
+    if (!B) dmg = this.specialDamage(z, dmg, by, head, hit);
     z.hp -= dmg;
     z.dormant = false;
     if (z.hold && z.hp > 0) this.blowAmbush(z, 'hurt'); // found out: it fights back now
@@ -1099,6 +1110,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       else if (d < DIRECTOR.killFarR) this.bumpIntensity(p, DIRECTOR.killFar);
     }
     this.events.push(['zdie', z.id, r2(z.x), r2(z.z), z.type, head ? 1 : 0, by ? by.id : 0, r2(z.y)]);
+    if (by && (skeet || crown)) this.events.push(['feat', skeet ? FEAT.SKEET : FEAT.CROWN, by.id, z.id]);
     if (z.type === ZT.PUFFER) this.explode(z);
     if (z.type === ZT.BRUTE) {
       let left = 0;
@@ -1112,9 +1124,41 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     B?.died?.(z, by, this);
   }
 
+  /**
+   * Damage multipliers and reactions of the specials and the Brute (damageZombie, before the health comes off):
+   * a Leaper mid-pounce takes LEAPER.airMul x; a rushing Charger met by a shove or a swing is leveled (CHARGER.levelStun,
+   * CHARGER.levelMelee x the swing, FEAT.LEVELED); a sitting Weeper takes WEEPER.sitMul x from bullets and swings
+   * within WEEPER.sitRange m (sitHead x with a headshot); the Brute takes BRUTE.backMul x from bullets fired from behind it.
+   */
+  private specialDamage(z: Zombie, dmg: number, by: Player | null, head: boolean, hit?: Partial<HitInfo>): number {
+    const kind = hit?.kind ?? 'other';
+    switch (z.type) {
+      case ZT.LEAPER:
+        return z.st === ZSTATE.LEAP ? dmg * LEAPER.airMul : dmg;
+      case ZT.CHARGER:
+        if (z.st !== ZSTATE.CHARGE || !by || (kind !== 'melee' && kind !== 'shove')) return dmg;
+        z.st = ZSTATE.STAGGER; z.stun = CHARGER.levelStun; z.vx = z.lx * 3; z.vz = z.lz * 3; z.sp = CHARGER.cooldown;
+        this.events.push(['feat', FEAT.LEVELED, by.id, z.id]);
+        return kind === 'melee' ? dmg * CHARGER.levelMelee : dmg;
+      case ZT.WEEPER: {
+        // Only up close (WEEPER.sitRange): a crown is a sneak-up-and-shotgun move, not a long-range magnum pick.
+        if (!z.sit || (kind !== 'bullet' && kind !== 'melee')) return dmg;
+        const sx = hit?.sx ?? by?.x, sz = hit?.sz ?? by?.z;
+        if (sx === undefined || sz === undefined || Math.hypot(sx - z.x, sz - z.z) > WEEPER.sitRange) return dmg;
+        return dmg * (head ? WEEPER.sitHead : WEEPER.sitMul);
+      }
+      case ZT.BRUTE: {
+        if (kind !== 'bullet') return dmg;
+        const sx = hit?.sx ?? by?.x ?? z.x, sz = hit?.sz ?? by?.z ?? z.z;
+        return fromBehind(z.x, z.z, z.ry, sx, sz, BRUTE.backCos) ? dmg * BRUTE.backMul : dmg;
+      }
+    }
+    return dmg;
+  }
+
   // ------------------------------------------------- goo, pins and alarms
   clearHazards(): void {
-    this.globs = []; this.puddles = []; this.fires = []; this.lures = [];
+    this.globs = []; this.puddles = []; this.fires = []; this.lures = []; this.rocks = []; this.goo.clear();
     this.traps.reset();
     for (const p of this.players.values()) p.pinned = 0;
   }
@@ -1139,15 +1183,14 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     for (let i = this.puddles.length - 1; i >= 0; i--) {
       const pd = this.puddles[i];
       pd.age += dt;
-      if (pd.age >= pd.life) { this.puddles.splice(i, 1); continue; }
-      if (pd.age < pd.tick) continue;
-      pd.tick += DROOLER.tick;
-      for (const p of this.players.values()) {
-        if (p.st === PSTATE.DEAD || Math.hypot(p.x - pd.x, p.z - pd.z) > pd.r + PLAYER.radius * 0.5 || Math.abs(p.gy - pd.y) > REACH_DY) continue;
-        // Downed survivors can't crawl out, so the goo goes easier on them.
-        const dmg = DROOLER.dps * DROOLER.tick * (p.st === PSTATE.DOWN ? 0.5 : 1);
-        this.damagePlayer(p, dmg, pd.x, pd.z, true);
-      }
+      if (pd.age >= pd.life) this.puddles.splice(i, 1);
+    }
+    this.updateGoo(dt);
+    for (let i = this.rocks.length - 1; i >= 0; i--) {
+      const r = this.rocks[i];
+      if ((r.t -= dt) > 0) continue;
+      this.rocks.splice(i, 1);
+      this.crash(r);
     }
     for (let i = this.fires.length - 1; i >= 0; i--) {
       const f = this.fires[i];
@@ -1160,7 +1203,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
         // Raincoats walk straight through.
         if (z.type === ZT.RAINCOAT || Math.hypot(z.x - f.x, z.z - f.z) > f.r + ZTYPES[z.type].radius || Math.abs(z.y - f.y) > REACH_DY) continue;
         if (!this.L.hasLOS(f.x, f.y + 0.5, f.z, z.x, z.y + 0.5, z.z, this.doors)) continue;
-        this.damageZombie(z, FIRE.dps * FIRE.tick, by, false);
+        this.damageZombie(z, FIRE.dps * FIRE.tick, by, false, { kind: 'fire', sx: f.x, sz: f.z });
       }
       for (const p of this.players.values()) {
         // Only the standing burn: someone down can't crawl out of a teammate's fire.
@@ -1173,6 +1216,30 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       if ((l.t -= dt) > 0) continue;
       this.lures.splice(i, 1);
       this.popLure(l);
+    }
+  }
+
+  /**
+   * Goo burns by how long you have stood in it (DROOLER): per survivor, `dps0` ramping to `dps1` over `ramp` s in any
+   * live puddle (past its `delay`), dealt every `tick` s as a 'sizzle' with the ramp; `reset` s out of the goo starts over.
+   */
+  private updateGoo(dt: number): void {
+    for (const p of this.players.values()) {
+      let pd: Puddle | null = null;
+      if (p.st !== PSTATE.DEAD) for (const q of this.puddles) {
+        if (q.age >= DROOLER.delay && Math.abs(p.gy - q.y) <= REACH_DY && Math.hypot(p.x - q.x, p.z - q.z) <= q.r + PLAYER.radius * 0.5) { pd = q; break; }
+      }
+      let g = this.goo.get(p.id);
+      if (!pd) { if (g && (g.out += dt) >= DROOLER.reset) this.goo.delete(p.id); continue; }
+      if (!g) this.goo.set(p.id, (g = { inT: 0, out: 0, tick: 0, acc: 0 }));
+      g.out = 0; g.inT += dt;
+      const ramp = Math.min(1, g.inT / DROOLER.ramp);
+      // Downed survivors can't crawl out, so the goo goes easier on them.
+      g.acc += (DROOLER.dps0 + (DROOLER.dps1 - DROOLER.dps0) * ramp) * dt * (p.st === PSTATE.DOWN ? 0.5 : 1);
+      if ((g.tick += dt) < DROOLER.tick) continue;
+      g.tick -= DROOLER.tick;
+      this.damagePlayer(p, r2(g.acc), pd.x, pd.z, true, true, ramp);
+      g.acc = 0;
     }
   }
 
@@ -1217,7 +1284,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   private wakeWeeper(z: Zombie, by: Player | null): void {
     let tg = by && by.st === PSTATE.ALIVE ? by : null;
     if (!tg) { let bd = Infinity; for (const p of this.standing()) { const d = Math.hypot(p.x - z.x, p.z - z.z, p.gy - z.y); if (d < bd) { bd = d; tg = p; } } }
-    z.sit = false; z.anger = 1; z.target = tg ? tg.id : 0; z.st = ZSTATE.RUN; z.flee = 0;
+    z.sit = false; z.anger = 1; z.aux = 0; z.target = tg ? tg.id : 0; z.st = ZSTATE.RUN; z.flee = 0;
     this.recomputeWeeper();
     if (tg) this.bumpIntensity(tg, DIRECTOR.pin);
     this.events.push(['weeper', z.id, 2, z.target], ['msg', tg ? `${tg.name} woke the Weeper!` : 'The Weeper is awake!']);
@@ -1230,19 +1297,25 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
    */
   private weeperTick(z: Zombie, dt: number): boolean {
     if (z.sit) {
-      let rate = 0, who: Player | null = null;
+      // The closest lingerer sets the rate; every torch shining on her adds to it (WEEPER.torch).
+      let rate = 0, torch = 0, who: Player | null = null, whoR = 0;
       for (const p of this.players.values()) {
         if (p.st !== PSTATE.ALIVE) continue;
         const d = Math.hypot(p.x - z.x, p.z - z.z, p.gy - z.y);
-        if (d > WEEPER.near || !this.sight(z.x, z.y, z.z, p.x, p.gy, p.z)) continue;
-        const r = 1 + (WEEPER.closeMul - 1) * (1 - d / WEEPER.near);
-        if (r > rate) { rate = r; who = p; }
+        const lit = this.torchOn(p, z, d);
+        if ((d > WEEPER.near && !lit) || !this.sight(z.x, z.y, z.z, p.x, p.gy, p.z)) continue;
+        const near = d > WEEPER.near ? 0 : 1 + (WEEPER.closeMul - 1) * (1 - d / WEEPER.near);
+        if (lit) torch += WEEPER.torch;
+        if (near > rate) rate = near;
+        if (near + (lit ? WEEPER.torch : 0) > whoR) { whoR = near + (lit ? WEEPER.torch : 0); who = p; }
       }
+      rate += torch;
       const was = z.anger;
       z.anger = rate > 0 ? z.anger + (rate * dt) / WEEPER.wake : Math.max(0, z.anger - (WEEPER.calm * dt) / WEEPER.wake);
       if (was < WEEPER.warn && z.anger >= WEEPER.warn) this.events.push(['weeper', z.id, 1, who ? who.id : 0]);
       z.st = z.anger >= WEEPER.warn ? ZSTATE.WINDUP : ZSTATE.IDLE;
       if (who) z.ry = Math.atan2(-(who.x - z.x), -(who.z - z.z));
+      z.aux = Math.round(Math.min(1, z.anger) * WEEPER_ANGER_STEPS); // weeperAnger: the client follows her mood
       if (z.anger >= 1) this.wakeWeeper(z, who);
       return true;
     }
@@ -1259,6 +1332,18 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Survivor `p`'s torch (ANIM.TORCH) is on the sitting Weeper `z`, `d` m away: within WEEPER.torchRange and aimed
+   * (yaw ry, pitch rx from the eye) within the beam's cone, padded by her body. Sight is the caller's check.
+   */
+  private torchOn(p: Player, z: Zombie, d: number): boolean {
+    if (!(p.anim & ANIM.TORCH) || d > WEEPER.torchRange) return false;
+    const T = ZTYPES[z.type], cx = Math.cos(p.rx);
+    const vx = z.x - p.x, vy = z.y + T.scale * 0.5 - (p.y + PLAYER.eye), vz = z.z - p.z, vl = Math.hypot(vx, vy, vz) || 1;
+    const cos = (-Math.sin(p.ry) * cx * vx + Math.sin(p.rx) * vy - Math.cos(p.ry) * cx * vz) / vl;
+    return Math.acos(Math.max(-1, Math.min(1, cos))) <= Math.acos(WEEPER.torchCos) + Math.atan2(T.radius, vl);
   }
 
   /** `p` is free of whatever held them. `by`: the holder when it is already out of `zombies` (it just died). */
@@ -1534,7 +1619,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     }
     for (const o of [...this.zombies.values()]) {
       if (!isCommon(o.type)) continue;
-      if (Math.hypot(o.x - z.x, o.z - z.z) < 3 && Math.abs(o.y - z.y) < REACH_DY) this.damageZombie(o, 60, null, false);
+      if (Math.hypot(o.x - z.x, o.z - z.z) < 3 && Math.abs(o.y - z.y) < REACH_DY) this.damageZombie(o, 60, null, false, { kind: 'blast', sx: z.x, sz: z.z });
     }
     // Like bile: the called wave comes at the gooed survivors and goes for them first.
     if (gooed) { this.recomputeMarks(); this.spawnWave(this.mobSize(6 + this.players.size), { hunt: GOO_HUNT }); this.events.push(['msg', 'The goo is attracting more of them!']); }
@@ -1544,7 +1629,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
    * `quiet`: damage over time (goo) that shouldn't stagger/slow the victim on their client.
    * `scaled`: zombie damage: the difficulty multiplier applies and it raises intensity (off for friendly fire).
    */
-  damagePlayer(p: Player, dmg: number, sx: number, sz: number, quiet = false, scaled = true): void {
+  damagePlayer(p: Player, dmg: number, sx: number, sz: number, quiet = false, scaled = true, ramp?: number): void {
     if (p.st === PSTATE.DEAD || this.state !== 'play' || this.dbgGod || this.sandbox?.isGod(p)) return;
     // Intensity reads the damage before difficulty: a softer bite on Easy must not make breathers rarer.
     if (scaled) this.bumpIntensity(p, dmg * DIRECTOR.dmg); // friendly fire doesn't make the director back off
@@ -1558,7 +1643,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       this.events.push(['armor', p.id]);
     }
     p.hp -= dmg;
-    this.events.push(quiet ? ['sizzle', p.id, dmg] : ['hurt', p.id, dmg, r2(sx), r2(sz)]);
+    this.events.push(!quiet ? ['hurt', p.id, dmg, r2(sx), r2(sz)] : ramp === undefined ? ['sizzle', p.id, dmg] : ['sizzle', p.id, dmg, r2(ramp)]);
     if (p.hp > 0) return;
     if (p.st === PSTATE.ALIVE) {
       this.bumpIntensity(p, DIRECTOR.down);
@@ -3024,6 +3109,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       z.vx *= 0.86; z.vz *= 0.86;
       z.st = ZSTATE.STAGGER;
       if (z.type === ZT.ALARM) z.sp = Math.max(z.sp, 6); // a shove cuts a ring short
+      if (z.type === ZT.PUFFER) z.sp -= dt; // its shove grace (PUFFER.shoveGrace) runs from the shove
       z.posT = 0; // the spot it was heading for (POS) is looked for again once it recovers
       return;
     }
@@ -3146,6 +3232,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   private tickWindup(c: ZCtx): void {
     const { z, tgt: target, d } = c;
     z.t -= c.dt; this.faceTgt(c);
+    // A heaving Brute keeps its eye on its mark: it throws at where it last saw them.
+    if (z.type === ZT.BRUTE && target.st === PSTATE.ALIVE && this.sees(c)) this.heaves.set(z.id, { x: target.x, y: target.gy, z: target.z });
     if (z.t > 0) return;
     const k = c.hd || 1; z.lx = (target.x - z.x) / k; z.lz = (target.z - z.z) / k;
     if (z.type === ZT.CHARGER) { z.st = ZSTATE.CHARGE; z.t = CHARGER.maxTime; }
@@ -3161,7 +3249,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       // The lasso lands only if they are still in reach and in sight when it is thrown.
       if (target.st === PSTATE.ALIVE && !target.pinned && d < SNATCHER.maxRange * 1.15 && c.level && this.sees(c)) { this.grab(z, target); z.sp = SNATCHER.cooldown; }
       else { z.st = ZSTATE.RUN; z.sp = 3; }
-    } else { z.st = ZSTATE.LEAP; z.t = 0.75; }
+    } else if (z.type === ZT.BRUTE) { z.st = ZSTATE.RUN; this.throwDebris(c); }
+    else { z.st = ZSTATE.LEAP; z.t = LEAPER.leapTime; }
   }
 
   private tickCharge(c: ZCtx): void {
@@ -3179,14 +3268,14 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       o.dormant = false; o.stun = 0.9; o.st = ZSTATE.STAGGER;
       o.vx = z.lz * side * 8 + z.lx * 4; o.vz = -z.lx * side * 8 + z.lz * 4;
     }
-    let hit = false;
+    let hit: Player | null = null;
     for (const p of c.players) {
       if (p.st !== PSTATE.ALIVE || p.pinned || Math.hypot(p.x - z.x, p.z - z.z) > T.radius + PLAYER.radius + 0.35 || Math.abs(p.gy - z.y) > REACH_DY) continue;
-      hit = true;
+      hit = p;
       if (!this.chargeHit(z, p)) { z.st = ZSTATE.RUN; z.stun = CHARGER.skidStun; z.vx = z.lx * 3; z.vz = z.lz * 3; }
       break;
     }
-    if (hit) { z.sp = CHARGER.cooldown; return; }
+    if (hit) { z.sp = CHARGER.cooldown; this.bowl(z, hit, c.players); return; }
     const moved = (z.x - bx) * z.lx + (z.z - bz) * z.lz;
     if (moved < step * 0.5) {
       // Ran into a wall: dazed for a good while (the big punish window).
@@ -3198,16 +3287,37 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     }
   }
 
+  /**
+   * A rush that hit `victim` bowls aside everyone else on that floor within CHARGER.bowlR m of its line (from where the
+   * rush began, through where the victim ended up, a body further on): CHARGER.bowlDmg and a CHARGER.bowlKnock shove
+   * away from the line. Huddling in a corridor is what this punishes.
+   */
+  private bowl(z: Zombie, victim: Player, players: Player[]): void {
+    const ran = CHARGER.speed * Math.max(0, CHARGER.maxTime - z.t);
+    const ax = z.x - z.lx * ran, az = z.z - z.lz * ran, bx = victim.x + z.lx, bz = victim.z + z.lz;
+    debugShape(this, `bowl${z.id}`, DSHAPE.SEG, [ax, z.y + 0.1, az, bx, z.y + 0.1, bz], 0xffa94d, 1.5);
+    for (const q of players) {
+      if (q === victim || q.st !== PSTATE.ALIVE || q.pinned || Math.abs(q.gy - z.y) > REACH_DY || distToSeg(ax, az, bx, bz, q.x, q.z) > CHARGER.bowlR) continue;
+      this.damagePlayer(q, CHARGER.bowlDmg, z.x, z.z);
+      this.bumpIntensity(q, DIRECTOR.charge * 0.5);
+      if (q.st !== PSTATE.ALIVE) continue;
+      // Away from the line (left of it is (-lz, lx)), and a little along the rush.
+      const sd = sideOf(ax, az, bx, bz, q.x, q.z), sg = sd > 0 ? 1 : sd < 0 ? -1 : q.id & 1 ? 1 : -1;
+      const kx = -z.lz * sg + z.lx * 0.4, kz = z.lx * sg + z.lz * 0.4, kl = Math.hypot(kx, kz);
+      this.knockback(q, (kx / kl) * CHARGER.bowlKnock, (kz / kl) * CHARGER.bowlKnock);
+    }
+  }
+
   private tickPin(c: ZCtx): void {
     const { z, dt, go, players } = c, L = this.L;
     const victim = this.players.get(z.target);
     if (!victim || victim.pinned !== z.id || victim.st !== PSTATE.ALIVE) { z.st = ZSTATE.RUN; return; }
     z.pinT += dt; z.acc += dt;
     if (GRABBER(z.type)) {
-      let helpers = 0, mate: Player | null = null, md = Infinity;
+      const helpers = this.pinHelpers(victim, players);
+      let mate: Player | null = null, md = Infinity;
       for (const p of players) {
         if (p === victim || p.st !== PSTATE.ALIVE || p.pinned) continue;
-        helpers++;
         const pd = Math.hypot(p.x - victim.x, p.z - victim.z);
         if (pd < md) { md = pd; mate = p; }
       }
@@ -3221,16 +3331,28 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
         if (far) { L.moveSlide(victim, (dx / vd) * SNATCHER.pull * dt, (dz / vd) * SNATCHER.pull * dt, PLAYER.radius, go); this.place(victim); }
         dmg = far ? SNATCHER.dragDmg : SNATCHER.chokeDmg;
       } else {
-        // Steer them away from the nearest teammate (alone: wherever it fancies, changing its mind now and then).
+        // Steer them away from the nearest teammate (alone: wherever it fancies, changing its mind now and then),
+        // bent toward any goo or fire close by (PIGGY.lureR).
         z.leapCd = PIGGY.leapCd;
         if (mate && md > 0.2) { z.lx = (victim.x - mate.x) / md; z.lz = (victim.z - mate.z) / md; }
         else if ((z.t -= dt) <= 0) { const a = rand(0, Math.PI * 2); z.lx = Math.cos(a); z.lz = Math.sin(a); z.t = 1.5; }
+        let ux = z.lx, uz = z.lz;
+        const hz = this.hazardNear(victim, PIGGY.lureR);
+        if (hz) {
+          const hx = hz.x - victim.x, hzz = hz.z - victim.z, hd = Math.hypot(hx, hzz);
+          // Into it, not round and round its middle: once well inside it just carries on.
+          if (hd > hz.r * 0.5) { ux += (hx / hd) * PIGGY.lureW; uz += (hzz / hd) * PIGGY.lureW; }
+          const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+        }
+        // The victim fights it with their movement keys (Player.mvx/mvz): slower against it, faster along it.
+        const ml = Math.max(1, Math.hypot(victim.mvx, victim.mvz)), push = (victim.mvx * ux + victim.mvz * uz) / ml;
+        const sp = push < 0 ? PIGGY.steer + (PIGGY.against - PIGGY.steer) * -push : PIGGY.steer + (PIGGY.along - PIGGY.steer) * push;
         const bx = victim.x, bz = victim.z;
-        L.moveSlide(victim, z.lx * PIGGY.steer * dt, z.lz * PIGGY.steer * dt, PLAYER.radius, go);
+        L.moveSlide(victim, ux * sp * dt, uz * sp * dt, PLAYER.radius, go);
         this.place(victim);
         // Walked them into a wall: try another way next time.
-        if (Math.hypot(victim.x - bx, victim.z - bz) < PIGGY.steer * dt * 0.3) z.t = 0;
-        z.x = victim.x; z.y = victim.y; z.z = victim.z; z.ry = Math.atan2(-z.lx, -z.lz);
+        if (Math.hypot(victim.x - bx, victim.z - bz) < sp * dt * 0.3) z.t = 0;
+        z.x = victim.x; z.y = victim.y; z.z = victim.z; z.ry = Math.atan2(-ux, -uz);
       }
       if (z.acc >= G.tick) { z.acc -= G.tick; this.damagePlayer(victim, dmg, z.x, z.z); }
       if (victim.pinned === z.id && (z.pinT >= G.holdMax || (!helpers && z.pinT >= G.soloBreak))) {
@@ -3242,8 +3364,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     z.ry = Math.atan2(-(victim.x - z.x), -(victim.z - z.z));
     if (z.acc >= 0.5) { z.acc -= 0.5; this.damagePlayer(victim, CHARGER.pinDps * 0.5, z.x, z.z); }
     // Teammates break pins by shoving, killing it, or dealing CHARGER.pinBreakDmg (see damageZombie). With nobody able to help, it lets go on its own.
-    let helpers = 0;
-    for (const p of players) if (p !== victim && p.st === PSTATE.ALIVE && !p.pinned) helpers++;
+    const helpers = this.pinHelpers(victim, players);
     if (victim.pinned === z.id && (z.pinT >= CHARGER.pinMax || (!helpers && z.pinT >= CHARGER.soloPinBreak))) {
       this.unpin(victim);
       z.st = ZSTATE.STAGGER; z.stun = 1.2; z.vx = -z.lx * 2; z.vz = -z.lz * 2;
@@ -3264,7 +3385,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   private tickLeap(c: ZCtx): void {
     const { z, T, dt } = c;
     z.t -= dt;
-    const bx = z.x, bz = z.z, step = 17 * dt;
+    const bx = z.x, bz = z.z, step = LEAPER.speed * dt;
     this.L.moveSlide(z, z.lx * step, z.lz * step, T.radius, c.go);
     let done = z.t <= 0 || Math.hypot(z.x - bx, z.z - bz) < step * 0.5, rode = false;
     for (const p of c.players) {
@@ -3274,11 +3395,85 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       done = true;
       // A Piggyback that lands on someone free stays on.
       if (z.type === ZT.PIGGYBACK) { if (p.st === PSTATE.ALIVE && !p.pinned) { this.grab(z, p); rode = true; } }
-      else this.events.push(['kb', p.id, r2(z.lx * 9), r2(z.lz * 9)]);
+      // A Leaper flattens a loner (nobody standing within LEAPER.lonerR m to cover them); a group only gets shoved.
+      else if (p.st === PSTATE.ALIVE && !this.mateNear(p, c.players, LEAPER.lonerR)) this.knockdown(p, LEAPER.lonerKd, z.x - z.lx, z.z - z.lz, LEAPER.lonerPush);
+      else this.events.push(['kb', p.id, r2(z.lx * LEAPER.knock), r2(z.lz * LEAPER.knock)]);
       break;
     }
     if (rode) return;
-    if (done) { z.st = ZSTATE.RUN; z.leapCd = z.type === ZT.PIGGYBACK ? PIGGY.leapCd : 4.5; }
+    if (done) { z.st = ZSTATE.RUN; z.leapCd = z.type === ZT.PIGGYBACK ? PIGGY.leapCd : LEAPER.cooldown; }
+  }
+
+  /**
+   * The Brute lets go of its debris (BRUTE): a lob at `debrisSpeed` m/s ground speed from its hands to where its mark
+   * stands, led a little if it still sees them (at most BRUTE.lead of their walk over the flight, capped at leadMax),
+   * else at where it last saw them. Sends 'debris'; it lands in updateHazards (crash).
+   */
+  private throwDebris(c: ZCtx): void {
+    const { z, tgt } = c;
+    z.sp = BRUTE.throwCd;
+    const seen = this.heaves.get(z.id);
+    this.heaves.delete(z.id);
+    let x: number, y: number, zz: number;
+    if (tgt.st === PSTATE.ALIVE && this.sees(c)) {
+      const T = Math.hypot(tgt.x - z.x, tgt.z - z.z) / BRUTE.debrisSpeed, at = this.predict(tgt, T * BRUTE.lead);
+      const ox = at.x - tgt.x, oz = at.z - tgt.z, ol = Math.hypot(ox, oz), k = ol > BRUTE.leadMax ? BRUTE.leadMax / ol : 1;
+      x = tgt.x + ox * k; zz = tgt.z + oz * k; y = ol > 0.01 ? this.L.groundY(x, at.y, zz) : tgt.gy;
+    } else if (seen) { x = seen.x; y = seen.y; zz = seen.z; }
+    else return;
+    const flight = r2(Math.max(0.35, Math.hypot(x - z.x, zz - z.z) / BRUTE.debrisSpeed));
+    const y0 = z.y + BRUTE.handY;
+    this.rocks.push({ x, y, z: zz, t: flight, zid: z.id });
+    this.events.push(['debris', z.id, r2(z.x), r2(y0), r2(z.z), r2(x), r2(y), r2(zz), flight]);
+    debugShape(this, `debris${z.id}`, DSHAPE.RING, [x, y + 0.05, zz, BRUTE.debrisR], 0xff8a3d, flight + 0.5);
+  }
+
+  /** Debris lands ('crash'): BRUTE.debrisDmg and a knockdown for survivors within debrisR m on that floor. */
+  private crash(r: { x: number; y: number; z: number }): void {
+    this.events.push(['crash', r2(r.x), r2(r.z), r2(r.y), BRUTE.debrisR]);
+    for (const p of this.players.values()) {
+      if (p.st === PSTATE.DEAD || Math.abs(p.gy - r.y) > REACH_DY || Math.hypot(p.x - r.x, p.z - r.z) > BRUTE.debrisR) continue;
+      this.damagePlayer(p, BRUTE.debrisDmg, r.x, r.z);
+      this.knockdown(p, BRUTE.debrisKd, r.x, r.z, BRUTE.debrisPush);
+    }
+  }
+
+  /**
+   * Teammates who could come and free pinned `victim`: on their feet and not held themselves. On the difficulties in
+   * PIN_HELP.diffs, only those within PIN_HELP.tiles path tiles of the victim count (a team spread out gets the solo break).
+   */
+  private pinHelpers(victim: Player, players: Player[]): number {
+    const near = (PIN_HELP.diffs as readonly string[]).includes(this.difficulty);
+    let n = 0, field: Int16Array | null = null;
+    for (const p of players) {
+      if (p === victim || p.st !== PSTATE.ALIVE || p.pinned) continue;
+      if (near) {
+        field ??= this.pathFrom(this.nodeOf({ x: victim.x, y: victim.gy, z: victim.z }), PIN_HELP.tiles);
+        if (field[this.nodeOf({ x: p.x, y: p.gy, z: p.z })] > PIN_HELP.tiles) continue;
+      }
+      n++;
+    }
+    return n;
+  }
+
+  /** The goo puddle or fire patch nearest `p` whose edge is within `r` m, on their floor and in sight of them; null if none. */
+  private hazardNear(p: Player, r: number): { x: number; y: number; z: number; r: number } | null {
+    let best: { x: number; y: number; z: number; r: number } | null = null, bd = Infinity;
+    const scan = (h: { x: number; y: number; z: number; r: number }) => {
+      if (Math.abs(h.y - p.gy) > REACH_DY) return;
+      const d = Math.hypot(h.x - p.x, h.z - p.z) - h.r;
+      if (d > r || d >= bd || !this.L.hasLOS(p.x, p.gy + 0.5, p.z, h.x, h.y + 0.5, h.z, this.doors)) return;
+      bd = d; best = h;
+    };
+    for (const h of this.puddles) scan(h);
+    for (const h of this.fires) scan(h);
+    return best;
+  }
+
+  /** A teammate of `p` on their feet (not held) within `r` m. */
+  private mateNear(p: Player, players: Player[], r: number): boolean {
+    for (const q of players) if (q !== p && q.st === PSTATE.ALIVE && !q.pinned && Math.hypot(q.x - p.x, q.z - p.z, q.gy - p.gy) <= r) return true;
+    return false;
   }
 
   // ------------------------------------------------------------- position search (POS)
@@ -3578,8 +3773,16 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     const { z, T, tgt: target, d, field, dt, level } = c;
     // Holding for a coordinated attack: stalk out of sight, no attack triggers until released.
     if (z.hold && this.lurk(z, target, field, dt)) { z.posT = 0; return true; }
-    if (z.type === ZT.PUFFER && target.st === PSTATE.ALIVE && d < T.range) { this.damageZombie(z, 9999, null, false); return true; }
+    // Bursts beside them, unless a shove still has it reeling (PUFFER.shoveGrace, in z.sp).
+    if (z.type === ZT.PUFFER && target.st === PSTATE.ALIVE && d < T.range && z.sp <= 0) { this.damageZombie(z, 9999, null, false); return true; }
     z.sp -= dt;
+    // The Brute rips up debris to throw at someone in sight out of its reach (BRUTE: 'heave', then throwDebris).
+    if (z.type === ZT.BRUTE && z.sp <= 0 && target.st === PSTATE.ALIVE && c.hd >= BRUTE.throwMin && d <= BRUTE.throwMax && this.sees(c)) {
+      z.st = ZSTATE.WINDUP; z.t = BRUTE.heave; z.target = target.id; this.faceTgt(c);
+      this.heaves.set(z.id, { x: target.x, y: target.gy, z: target.z });
+      this.events.push(['heave', z.id, BRUTE.heave]);
+      return true;
+    }
     // Charges and leaps need a line its body can travel, not just sight: over a counter, a bed or a low
     // fence it would only slam into it (z.run: moveZombie's clear-line test, a few times a second).
     const bodyLine = z.run && z.runTgt === target.id;
@@ -3619,8 +3822,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     }
     // Out of arm's reach: a spot in its comfort band with a shot, where it waits for the next spit (Room.kite).
     if (z.type === ZT.DROOLER && d > T.range && this.kite(c)) return true;
-    if (z.type === ZT.LEAPER && target.st === PSTATE.ALIVE && z.leapCd <= 0 && d > 4.5 && d < 12 && level && bodyLine && this.sees(c)) {
-      z.st = ZSTATE.WINDUP; z.t = 0.6; this.faceTgt(c);
+    if (z.type === ZT.LEAPER && target.st === PSTATE.ALIVE && z.leapCd <= 0 && d > LEAPER.minRange && d < LEAPER.maxRange && level && bodyLine && this.sees(c)) {
+      z.st = ZSTATE.WINDUP; z.t = LEAPER.windup; this.faceTgt(c);
       return true;
     }
     if (T.dmg > 0 && d < T.range && level) {
@@ -3988,21 +4191,27 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   hold(p: Player, x: number, y: number, zz: number): void { p.x = x; p.y = y; p.z = zz; this.place(p); }
   los(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean { return this.L.hasLOS(ax, ay, az, bx, by, bz, this.doors); }
   pathTiles(a: Pos3, b: Pos3, max: number): number {
-    const L = this.L, src = this.nodeOf(a), dst = this.nodeOf(b);
+    const src = this.nodeOf(a), dst = this.nodeOf(b);
     if (src === dst) return 0;
-    const cap = this.listCap(Math.max(1, max | 0));
+    return this.pathFrom(src, max)[dst];
+  }
+  /** Path tiles from node `src` out to `max` (INF beyond), in a shared field valid until the next pathTiles or pathFrom. */
+  private pathFrom(src: number, max: number): Int16Array {
+    const L = this.L, cap = this.listCap(Math.max(1, max | 0));
     if (this.ptField.length !== L.N || this.ptList.length < cap) {
       this.ptField = new Int16Array(L.N).fill(INF); this.ptList = new Int32Array(Math.max(cap, this.ptList.length)); this.ptN = 0;
     }
     this.ptN = this.localField(src, max | 0, this.ptField, this.ptList, this.ptN);
-    return this.ptField[dst];
+    return this.ptField;
   }
   target(z: Zombie): Player | null { return this.pickTarget(z, this.nodeOf(z), ZTYPES[z.type], this.zc.players, null).tgt; }
-  chase(z: Zombie, dt: number, mult = 1): Player | null {
+  chase(z: Zombie, dt: number, mult = 1, target?: Player): Player | null {
     const c = this.zc, zn = this.nodeOf(z), T = ZTYPES[z.type];
-    const pk = this.pickTarget(z, zn, T, c.players, null), tgt = pk.tgt;
+    let tgt: Player | null, d: number, field: Int16Array;
+    if (target && target.st !== PSTATE.DEAD) { tgt = target; d = Math.hypot(target.x - z.x, target.z - z.z, target.gy - z.y); field = this.fieldTo(target); }
+    else { const pk = this.pickTarget(z, zn, T, c.players, null); tgt = pk.tgt; d = pk.d; field = pk.field; }
     if (!tgt) { z.st = ZSTATE.IDLE; return null; }
-    c.dt = dt; c.z = z; c.T = T; c.zn = zn; c.tgt = tgt; c.d = pk.d; c.field = pk.field;
+    c.dt = dt; c.z = z; c.T = T; c.zn = zn; c.tgt = tgt; c.d = d; c.field = field;
     c.hd = Math.hypot(tgt.x - z.x, tgt.z - z.z); c.level = Math.abs(tgt.gy - z.y) < REACH_DY; c.seen = -1;
     const sp = z.speed;
     z.speed = sp * mult;
@@ -4010,6 +4219,16 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     z.speed = sp;
     return tgt;
   }
+  /** A path field toward survivor `p` alone (BossHost.chase with a target), rebuilt at most every 0.25 s per survivor. */
+  private fieldTo(p: Player): Int16Array {
+    let e = this.toFields.get(p.id);
+    if (!e || e.f.length !== this.flow.length) this.toFields.set(p.id, (e = { f: new Int16Array(this.flow.length), at: -Infinity }));
+    if (this.time - e.at >= 0.25) { this.L.distanceField([p.node], this.doors, e.f); e.at = this.time; }
+    return e.f;
+  }
+  private toFields = new Map<number, { f: Int16Array; at: number }>();
+  candidates(z: Zombie): Player[] { const list = this.standing(); return this.sandbox ? this.sandbox.targets(z, list) : list; }
+  benched(p: Player): boolean { return !!this.sandbox?.isBench(p); }
   moveBy(z: Zombie, dx: number, dz: number): void { this.L.moveSlide(z, dx, dz, ZTYPES[z.type].radius, this.doors); }
   face(z: Zombie, x: number, zz: number): void { z.ry = Math.atan2(-(x - z.x), -(zz - z.z)); }
   spawn(type: number, x: number, y: number, zz: number, parent: Zombie | null = null): Zombie {

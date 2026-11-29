@@ -361,6 +361,11 @@ export const SLOTTED = (type: number) => !isCommon(type) && !isBoss(type) && typ
 /** Zombies that hold a survivor without a wall (freed by shoving the victim, too). */
 export const GRABBER = (type: number) => type === ZT.SNATCHER || type === ZT.PIGGYBACK;
 /**
+ * Pinners' solo break (CHARGER.soloPinBreak, SNATCHER/PIGGY.soloBreak): on these difficulties a teammate only counts as
+ * able to help a pinned survivor within `tiles` path tiles (30 m) of them; on the others any teammate on their feet does.
+ */
+export const PIN_HELP = { tiles: 15, diffs: ['easy', 'normal'] as const };
+/**
  * Default target (Room.pickTarget): whoever the flow field leads to (nearest by walking), unless the
  * straight-line nearest standing survivor is within `near` m on the zombie's floor.
  */

@@ -1,7 +1,7 @@
 // Client claim validation: shots, swings, grenade landings and shoves. Survivors report what they
 // hit; these checks keep the claims honest (weapon owned, shot clock, range, sight, cone) before
 // the room applies damage. Free functions over the narrow CombatHost the Room implements.
-import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, SNATCHER, shoveReaches, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, isBoss, type BlastDef, type WeaponDef } from '../shared/constants';
+import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, SNATCHER, LEAPER, PUFFER, PIGGY, FEAT, shoveReaches, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, isBoss, type BlastDef, type WeaponDef } from '../shared/constants';
 import { partLive, BPART } from '../shared/bosses';
 import type { Level } from '../shared/level';
 import type { ClientMsg, GameEvent } from '../shared/protocol';
@@ -197,6 +197,7 @@ function meleeHits(room: CombatHost, p: Player, wp: WeaponDef, claims: unknown[]
     const T = ZTYPES[z.type], dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
     if (d > M.reach + T.radius + 1 || Math.abs(z.y - p.gy) > REACH_DY || (d > 0.6 && (dx * fx + dz * fz) / d < M.arc - 0.35)) continue;
     if (!room.sight(p.x, p.gy, p.z, z.x, z.y, z.z)) continue;
+    // A swing into a rushing Charger levels it (Room.damageZombie: CHARGER.levelMelee x and the stagger).
     room.damageZombie(z, meleeDamage(wp, z.type), p, false, { kind: 'melee', part, sx: p.x, sz: p.z, w: wi });
     if (z.hp <= 0 || isBoss(z.type) || z.type === ZT.CHARGER || z.type === ZT.WEEPER) continue;
     const k = d || 1;
@@ -310,10 +311,18 @@ export function onShove(room: CombatHost, p: Player): void {
       room.damageZombie(z, 8, p, false, SHOVE(p));
       continue;
     }
+    // Leveled: a shove that meets a rushing Charger drops it (Room.damageZombie does the stagger and the feat).
+    if (z.type === ZT.CHARGER && z.st === ZSTATE.CHARGE) { room.damageZombie(z, 8, p, false, SHOVE(p)); continue; }
     // A shove interrupts any windup, charge or ring. Chargers are heavy and barely budge.
     const kick = z.type === ZT.CHARGER ? 3 : 9;
+    // Deadstop: a Leaper shoved out of its pounce is down for longer (and it can't pounce again straight away).
+    const deadstop = z.type === ZT.LEAPER && z.st === ZSTATE.LEAP;
+    if (deadstop) room.events.push(['feat', FEAT.DEADSTOP, p.id, z.id]);
+    if (z.st === ZSTATE.LEAP) z.leapCd = z.type === ZT.PIGGYBACK ? PIGGY.leapCd : LEAPER.cooldown;
     // A Tinpot reels for longer: the window to shoot it while its guard is down.
-    z.stun = z.type === ZT.TINPOT ? 1.7 : isCommon(z.type) ? 1.1 : 0.7;
+    z.stun = deadstop ? LEAPER.deadstopStun : z.type === ZT.TINPOT ? 1.7 : isCommon(z.type) ? 1.1 : 0.7;
+    // A shoved Puffer can't burst on its own for a moment, so shove-and-back-off always gets you clear.
+    if (z.type === ZT.PUFFER) z.sp = Math.max(z.sp, PUFFER.shoveGrace);
     z.vx = (dx / d) * kick; z.vz = (dz / d) * kick;
     z.st = ZSTATE.STAGGER; z.dormant = false;
     room.damageZombie(z, 8, p, false, SHOVE(p));

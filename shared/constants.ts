@@ -191,7 +191,7 @@ export const blastDamage = (B: BlastDef, power: number, d: number): number => {
 export const ZTYPES: ZombieDef[] = [
   { id: 'walker', name: 'Walker', hp: 50, speed: 4.7, dmg: 6, range: 1.15, cd: 0.9, scale: 1, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
   { id: 'leaper', name: 'Leaper', hp: 120, speed: 5.6, dmg: 10, range: 1.2, cd: 0.8, scale: 1.05, radius: 0.38, leapDmg: 20, boomDmg: 0, boomRadius: 0 },
-  { id: 'puffer', name: 'Puffer', hp: 90, speed: 3.3, dmg: 0, range: 1.7, cd: 1, scale: 1.3, radius: 0.55, leapDmg: 0, boomDmg: 14, boomRadius: 4.6 },
+  { id: 'puffer', name: 'Puffer', hp: 70, speed: 3.3, dmg: 0, range: 1.7, cd: 1, scale: 1.3, radius: 0.55, leapDmg: 0, boomDmg: 14, boomRadius: 4.6 },
   { id: 'brute', name: 'Brute', hp: 2200, speed: 5.3, dmg: 26, range: 2.0, cd: 1.3, scale: 2.1, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
   // Sleep-Charger: winds up, then bull-rushes in a straight line (see CHARGER). `dmg` is its plain swat.
   { id: 'charger', name: 'Charger', hp: 420, speed: 4.3, dmg: 10, range: 1.35, cd: 1.1, scale: 1.3, radius: 0.5, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
@@ -262,11 +262,33 @@ export const CHARGER = {
   pinWallDist: 3, pinDps: 8, pinMax: 6, soloPinBreak: 2.5,
   /** Damage teammates must deal to a pinning Charger to knock it off its victim. */ pinBreakDmg: 180,
   /** A teammate's shove counts this much toward pinBreakDmg (it no longer frees the victim outright). */ shovePin: 60,
+  /**
+   * Leveled (FEAT.LEVELED): a shove or a swing that reaches it mid-rush drops it for `levelStun` s (as long as a wall
+   * slam), and the swing deals `levelMelee` x its damage.
+   */
+  levelStun: 2.2, levelMelee: 3,
+  /** Bowling: other survivors within `bowlR` m of the rush's line when it hits someone take `bowlDmg` and a `bowlKnock` m/s shove aside. */
+  bowlR: 1.2, bowlDmg: 6, bowlKnock: 9,
 };
-/** Drooler tuning. Puddles hurt every `tick` seconds after `delay`. */
+/**
+ * Leaper tuning. It crouches `windup` s, then pounces at `speed` m/s for up to `leapTime` s; `cooldown` s between pounces.
+ * A shove mid-pounce (FEAT.DEADSTOP) stuns it `deadstopStun` s; mid-pounce it takes `airMul` x damage (a kill there:
+ * FEAT.SKEET). A pounce lands `leapDmg` and a `knock` shove, or, on a survivor with no standing teammate within `lonerR`
+ * m, knocks them flat for `lonerKd` s (Room.knockdown; not a pin).
+ */
+export const LEAPER = {
+  windup: 0.6, speed: 17, leapTime: 0.75, cooldown: 4.5, minRange: 4.5, maxRange: 12, knock: 9,
+  deadstopStun: 1.6, airMul: 2, lonerR: 12, lonerKd: 1.5, lonerPush: 3,
+};
+/** Puffer tuning: no bursting on its own for `shoveGrace` s after a shove (so shove-and-back-off always works). */
+export const PUFFER = { shoveGrace: 1 };
+/**
+ * Drooler tuning. A puddle starts to hurt `delay` s after it lands. Damage ramps per survivor: from `dps0` to `dps1`
+ * over `ramp` s spent standing in goo (any puddle), dealt every `tick` s; `reset` s out of the goo starts the ramp over.
+ */
 export const DROOLER = {
-  minRange: 7, maxRange: 24, keepAway: 9, windup: 0.75, cooldown: 7.5, globSpeed: 12,
-  puddleR: 3, puddleLife: 6, deathR: 1.8, deathLife: 3.5, delay: 0.5, dps: 10, tick: 0.5, maxPuddles: 5,
+  minRange: 7, maxRange: 24, keepAway: 9, windup: 0.75, cooldown: 10, globSpeed: 12,
+  puddleR: 3, puddleLife: 6, deathR: 1.8, deathLife: 3.5, delay: 0.5, dps0: 4, dps1: 20, ramp: 1.5, reset: 1, tick: 0.5, maxPuddles: 5,
 };
 /** Alarm Clock tuning. */
 export const ALARM = { ringRange: 28, ringTime: 3, keepAway: 13, cooldown: 25, flee: 6, minChapterTime: 120 };
@@ -302,6 +324,10 @@ export const PIGGY = {
   leapMin: 3.5, leapMax: 10, leapCd: 6, windup: 0.5,
   /** Speed it steers its victim at (m/s), and damage per `tick` s while riding. */
   steer: 2.7, tick: 0.5, dmg: 3, holdMax: 10, soloBreak: 3.5,
+  /** The rider's victim fights back with their movement keys ('p' mv): straight against its steer it only manages `against` m/s, pushing along `along` m/s. */
+  against: 1.0, along: 3.5,
+  /** It steers toward goo or fire within `lureR` m of its victim (weight `lureW` against "away from the team"). */
+  lureR: 6, lureW: 2,
 };
 /**
  * Weeper tuning. She sits still; a standing survivor within `near` m in her sight raises her anger
@@ -309,7 +335,34 @@ export const PIGGY = {
  * At `warn` she growls and starts to rise; at 1, or on any damage, she goes for whoever did it and
  * keeps at them until they drop, then runs off. One per attempt at most (server: DIRECTOR.weeper).
  */
-export const WEEPER = { near: 6, closeMul: 2.5, warn: 0.35, wake: 3.5, calm: 0.5, fleeTime: 12 };
+export const WEEPER = {
+  near: 6, closeMul: 2.5, warn: 0.35, wake: 3.5, calm: 0.5, fleeTime: 12,
+  /**
+   * Sitting, a bullet or swing from within `sitRange` m deals `sitMul` x (`sitHead` x with any headshot): a point-blank
+   * shotgun headshot crowns her (FEAT.CROWN). From further away she takes normal damage, so a magnum can't crown her at range.
+   */
+  sitMul: 6, sitHead: 8, sitRange: 6,
+  /** A torch (ANIM.TORCH) aimed at her within `torchCos` (the client beam's outer ring) and `torchRange` m, in sight, adds `torch` to her anger rate. */
+  torch: 1, torchCos: 0.93, torchRange: 15,
+};
+/**
+ * A sitting Weeper's anger (0..1) rides on ZombieSnap[7] aux (otherwise a boss field) as `WEEPER_ANGER_STEPS` steps,
+ * so sound and visuals follow the server: aux = round(anger x 15) while she sits, 0 once awake. Read it with weeperAnger.
+ */
+export const WEEPER_ANGER_STEPS = 15;
+export const weeperAnger = (aux: number): number => Math.min(1, (aux & 15) / WEEPER_ANGER_STEPS);
+/**
+ * Brute tuning (its health is BRUTE_HP in server/tuning.ts). Bullets from behind (outside the front cone of cosine `backCos`)
+ * deal `backMul` x. Debris throw: at a survivor `throwMin`..`throwMax` m away in sight, every `throwCd` s; it heaves for
+ * `heave` s ('heave'), then lobs at `debrisSpeed` m/s (ground speed) from `handY` m up at where they stand, led by at
+ * most `lead` x their walk over the flight (capped at `leadMax` m). Landing ('crash'): `debrisDmg` and a `debrisKd` s
+ * knockdown to survivors within `debrisR` m.
+ */
+export const BRUTE = {
+  backMul: 1.75, backCos: 0,
+  throwMin: 12, throwMax: 30, throwCd: 8, heave: 1.2, debrisSpeed: 18, handY: 2.6, lead: 0.25, leadMax: 2,
+  debrisDmg: 20, debrisR: 1.5, debrisKd: 1.2, debrisPush: 4,
+};
 /** Fire patch from a firebomb: radius (m), seconds it burns, damage per second to zombies and (unscaled) to survivors, tick. */
 export const FIRE = { r: 3.6, life: 9, dps: 90, ff: 9, tick: 0.25, max: 3 };
 /**
