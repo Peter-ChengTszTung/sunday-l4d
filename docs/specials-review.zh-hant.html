@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>特感檢討</title>
-<meta name="description" content="套索者自救改動，以及所有特感和巨漢對照 L4D2 / Back 4 Blood 的檢討與建議。">
+<meta name="description" content="套索者自救改動、所有特感和巨漢對照 L4D2 / Back 4 Blood 的檢討，以及新頭目提案。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <style>
@@ -67,7 +67,7 @@ footer { color: var(--muted); font-size: .9rem; }
 <header style="display:grid;gap:14px">
   <div class="eyebrow">設計檢討 · 2026-11-29</div>
   <h1>特感檢討</h1>
-  <p class="lede">兩部分：一，套索者已經做好的「傷害破索」和「自救」改動；二，每隻特感和巨漢對照 L4D2 / Back 4 Blood 的表現，列出缺口和建議數值。L4D2 的血量是普通難度的常見數值；冷卻和時間標「約」的是不確定的數字。</p>
+  <p class="lede">三部分：一，套索者已經做好的「傷害破索」和「自救」改動；二，每隻特感和巨漢對照 L4D2 / Back 4 Blood 的表現，列出缺口和建議數值；三，新頭目提案。L4D2 的血量是普通難度的常見數值；冷卻和時間標「約」的是不確定的數字。</p>
 </header>
 
 <!-- ============ Part 1 ============ -->
@@ -304,7 +304,152 @@ footer { color: var(--muted); font-size: .9rem; }
   </div>
 </section>
 
-<footer>檔案行號是檢討當時的位置，改動後可能偏移。</footer>
+<!-- ============ Part 3 ============ -->
+<section>
+  <div class="eyebrow">第三部分 · 新頭目提案（未實作）</div>
+  <h2>新頭目</h2>
+  <p>現在只有兩個大型威脅：巨漢（追著打的血牛）和哭泣者（繞開或吵醒）。下面五個提案各補一個缺少的玩法，全部從劇情的設定出發：每個睡行者都在演自己的夢。血量以 4 人普通難度為準，和巨漢一樣按人數縮放（巨漢 4 人是 5500）。</p>
+
+  <div class="scroll"><table>
+    <thead><tr><th>頭目</th><th>章節</th><th>補的缺口</th><th>重用現有系統</th><th>成本</th></tr></thead>
+    <tbody>
+      <tr><td>宵夜大胃王</td><td>1 · 市中心</td><td>救援型頭目</td><td>壓制、自救、破壓制傷害</td><td><span class="tag ok">中</span></td></tr>
+      <tr><td>夜班護士</td><td>2 · 醫院</td><td>支援／補血型，教目標優先</td><td>命中球、殭屍生成</td><td><span class="tag ok">中</span></td></tr>
+      <tr><td>枕頭山</td><td>2–3 · 任何寬敞地帶</td><td>分裂型，獎勵範圍武器</td><td>殭屍生成、爆炸傷害</td><td><span class="tag ok">低–中</span></td></tr>
+      <tr><td>敲鐘人</td><td>4 · 松果山</td><td>場地／掩體型，有節奏</td><td>視線判定、屍潮呼叫</td><td><span class="tag warn">高</span></td></tr>
+      <tr><td>主管</td><td>3 或 4（劇情決定）</td><td>指揮型，強化特感</td><td>導演、特感生成</td><td><span class="tag warn">中–高</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="grid2">
+
+    <div class="card ok">
+      <div class="head"><h3>宵夜大胃王</h3><span class="tag ok">推薦先做</span></div>
+      <p class="vs">第 1 章 · 宵夜夢：半夜爬起來找東西吃，吃不飽</p>
+      <div class="label">外觀</div>
+      <p>圓滾滾的大個子，睡衣沾滿醬汁，圍著餐巾，抱著空的雪櫃門。肚子會發光。</p>
+      <div class="label">招式</div>
+      <ul>
+        <li><b>深吸氣：</b>1.2 秒預警（肚子鼓起、吸氣聲、地上有錐形氣流線），然後 8 公尺錐形範圍把人往它拉，每秒 4 m/s。</li>
+        <li><b>吞下：</b>拉到 1.5 公尺內就把人吞進肚子（被吞者畫面變成肚子內部）。</li>
+        <li><b>拍打：</b>近身一拍 20 傷害、擊退。</li>
+      </ul>
+      <div class="label">反制</div>
+      <ul>
+        <li>隊友射發光的肚子：累積 <b>150</b> 傷害就把人吐出來，它硬直 2 秒。</li>
+        <li>被吞者<b>在肚子裡還能開槍</b>，傷害 ×3。單人也能自己打出來，6 秒後一定吐出。</li>
+        <li>側閃或躲到柱子後面可以避開吸氣。</li>
+      </ul>
+      <div class="label">數值</div>
+      <p>血量 4200，移速 4.0 m/s（比玩家慢），吸氣冷卻 10 秒，肚子裡每秒 6 傷害。</p>
+      <div class="label">為什麼先做</div>
+      <p>吞下就是一種壓制：直接沿用這次做好的壓制、自救和破壓制傷害程式碼。「隊友射肚子」是很清楚的團隊口令。</p>
+    </div>
+
+    <div class="card ok">
+      <div class="head"><h3>夜班護士</h3><span class="tag">支援型</span></div>
+      <p class="vs">第 2 章 · 聖瑪麗金醫院 · 夢見自己在值夜班，要把每個病人蓋好被子</p>
+      <div class="label">外觀</div>
+      <p>高大的護士，推著布草車，車上的點滴架掛著三包發光的紫色 Hush 點滴。</p>
+      <div class="label">招式</div>
+      <ul>
+        <li><b>蓋被子：</b>每 5 秒把 10 公尺內一隻被打倒的普通殭屍「蓋好」，1.5 秒後它重新站起來（有一條光線連著，看得出她在救誰）。</li>
+        <li><b>拋被單：</b>15 公尺內丟一張被單罩住一個倖存者：畫面被蓋住、移速 −40%，3 秒或隊友推一下就解開。</li>
+        <li>本身攻擊弱，一下 15 傷害。</li>
+      </ul>
+      <div class="label">反制</div>
+      <ul>
+        <li>射爆三包點滴（各 <b>150</b> 血）：每爆一包，救人速度變慢；三包都爆就停止救人，她生氣，移速提高、攻擊變 30。</li>
+        <li>不先處理點滴，屍潮打不完。教「先打支援」。</li>
+      </ul>
+      <div class="label">數值</div>
+      <p>血量 3000（不含點滴），移速 4.6 m/s。</p>
+    </div>
+
+    <div class="card ok">
+      <div class="head"><h3>枕頭山</h3><span class="tag">分裂型</span></div>
+      <p class="vs">第 2 或 3 章 · 一場睡衣派對的夢：十幾個睡行者擠在同一張大被子下</p>
+      <div class="label">外觀</div>
+      <p>一座會走路的被子小山，下面伸出很多隻穿拖鞋的腳，頂上堆滿枕頭。</p>
+      <div class="label">招式</div>
+      <ul>
+        <li>慢慢壓過來，被壓到 25 傷害並撲倒 1 秒。</li>
+        <li>受傷時掉下枕頭，羽毛擋視線。</li>
+      </ul>
+      <div class="label">反制 / 分裂</div>
+      <ul>
+        <li>血量降到一半：分成 <b>2 座</b>小山；再降到一半：每座分成 <b>2 座</b>，最後 4 座小山各自追不同的人。</li>
+        <li>最後的小山被打倒時，被子下爬出 4–6 隻普通殭屍。</li>
+        <li>火焰和爆炸對被子 ×1.5 傷害，鼓勵把燃燒彈留到這裡。</li>
+      </ul>
+      <div class="label">數值</div>
+      <p>總血量 4800（2400 → 2 × 1200 → 4 × 600），移速 3.6 → 4.4 → 5.2 m/s（越小越快）。</p>
+    </div>
+
+    <div class="card warn">
+      <div class="head"><h3>敲鐘人</h3><span class="tag warn">終章頭目</span></div>
+      <p class="vs">第 4 章 · 松果山 · 一個背著舊教堂大鐘的巨人，夢見自己要叫全城「安靜」</p>
+      <div class="label">為什麼適合</div>
+      <p>睡行者會被鐘聲吸引；「早晨之鐘」是結局的關鍵。敲鐘人是它的反面：一口要大家繼續沉睡的鐘。最後一章的對手。</p>
+      <div class="label">招式</div>
+      <ul>
+        <li><b>震波：</b>舉起鐘（1.5 秒預警，鐘口發光），砸地放出一圈擴散震波，20 傷害加擊倒。可以<b>跳過</b>或躲到矮牆後。</li>
+        <li><b>召喚：</b>每第三次敲鐘叫來一小波屍潮。</li>
+        <li><b>近身：</b>用鐘掃一下，30 傷害。</li>
+      </ul>
+      <div class="label">反制</div>
+      <ul>
+        <li>鐘舉起時露出鐘舌（弱點），射中 ×3 傷害；累積 300 傷害讓鐘卡住 5 秒，這段時間它不能召喚也不能放震波。</li>
+        <li>場地要有矮牆和高台，掩體決定生死。</li>
+      </ul>
+      <div class="label">數值</div>
+      <p>血量 7000，移速 4.4 m/s，敲鐘間隔 6 秒。成本高：新動畫、震波特效、地圖要配合。</p>
+    </div>
+
+    <div class="card warn">
+      <div class="head"><h3>主管</h3><span class="tag warn">需要劇情確認</span></div>
+      <p class="vs">第 3 或 4 章 · 一個穿西裝的睡行者，夢見自己還在開董事會</p>
+      <div class="label">劇情注意</div>
+      <p>結局只留下 Pell 的空轎車和打開的「主管休息組」，故意不說他去了哪裡。這個頭目可以暗示是他，但也會把謎底說破。要交給 story-writer 決定，或只做成「某個 Dreamwell 高層」。</p>
+      <div class="label">招式</div>
+      <ul>
+        <li><b>指派任務：</b>指著一個倖存者（頭上出現紅色文件夾標記），之後 10 秒所有特感優先攻擊這個人。</li>
+        <li><b>開會：</b>附近特感冷卻 −30%，移速 +15%。</li>
+        <li>本身躲在後面，遇到人就叫附近的殭屍擋（像擋箭牌）。</li>
+      </ul>
+      <div class="label">反制</div>
+      <ul>
+        <li>被標記的人往隊友身邊靠，大家保護他；或派人繞過人牆直接打主管。</li>
+        <li>血量低（2500），難點是找到並接近他，不是硬打。</li>
+      </ul>
+      <div class="label">數值</div>
+      <p>血量 2500，移速 5.0 m/s，指派冷卻 15 秒。</p>
+    </div>
+
+    <div class="card">
+      <h3>放在哪裡</h3>
+      <ul>
+        <li>巨漢保留為通用頭目（每章一隻、有暱稱，加上最後堅守）。</li>
+        <li>新頭目各自成為一章的<b>招牌事件</b>：在固定步驟出現一次，有自己的電台台詞和暱稱，和巨漢步驟分開。</li>
+        <li>之後可以讓最後堅守的「巨漢階段」在該章換成招牌頭目。</li>
+        <li>不建議隨機出現：每個頭目都需要合適的場地（柱子、矮牆、空地）。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>建議順序</h3>
+      <ol>
+        <li><b>宵夜大胃王</b>：最多重用、團隊口令最清楚。</li>
+        <li><b>夜班護士</b>：補上支援型，第 2 章醫院正好合適。</li>
+        <li><b>敲鐘人</b>：終章頭目，劇情回報最大，但要地圖配合。</li>
+      </ol>
+      <p>枕頭山可以當較便宜的備選；主管要先等劇情決定。每個頭目都需要 art-director 出外觀、zombie-ai-designer 做行為、sound-designer 做預警音效。</p>
+    </div>
+
+  </div>
+</section>
+
+<footer>檔案行號是檢討當時的位置，改動後可能偏移。頭目數值是起點，要實際玩過再調。</footer>
 </div>
 </body>
 </html>
