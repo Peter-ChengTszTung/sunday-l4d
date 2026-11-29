@@ -217,6 +217,7 @@ export default {
   "The Weeper is stirring — back away!": "哭泣者快醒了——快退開！",
   "You woke the Weeper — RUN or shoot!": "你吵醒了哭泣者——快跑或開槍！",
   "Lassoed by a Snatcher! Teammates can shoot it or shove you free": "被套索者套住了！隊友可以射它，或把你推開",
+  "The Snatcher is right there — shove it off!": "套索者就在眼前——推開它！",
   "A Piggyback is steering you! Teammates can shove or shoot it off": "背背怪正在操控你！隊友可以把它推開或射下來",
   "You are standing in the fire!": "你站在火裡！",
   "New threat: Leaper — it pounces from range. Shove it or shoot it mid-crouch": "新威脅：跳躍者——會從遠處撲過來。推開它，或趁它蹲下時開槍",

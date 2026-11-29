@@ -1,7 +1,7 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST } from '../../shared/constants';
+import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches } from '../../shared/constants';
 import { isIndoor, cellOf, type Level } from '../../shared/level';
 import { CHAPTERS, getLevel } from '../../shared/chapters';
 import { ZombieTable, type GameEvent, type PlayerSnap, type RosterEntry, type ServerMsg } from '../../shared/protocol';
@@ -137,10 +137,11 @@ const me = {
   snapPos: false,
   fireCd: 0, reloadT: 0, /** Seconds since the last shove, and shove fatigue (PLAYER.shoveMax). */ shoveRest: 99, shoveFat: 0, healT: 0, healLatch: false, slowT: 0, recoil: 0, bloom: 0, trauma: 0, reviving: 0, onGround: true,
   /**
-   * Held by a zombie of type `pinType` (Charger pin, Snatcher lasso, Piggyback ride): no moving, shooting or
-   * healing until 'unpin'. The server owns your position meanwhile: (pinX, pinZ) follows your own snapshot.
+   * Held by zombie `pinBy` of type `pinType` (Charger pin, Snatcher lasso, Piggyback ride) since `pinAt`
+   * (client clock): no moving, shooting or healing until 'unpin', bar a lasso's self-clear (see selfClear).
+   * The server owns your position meanwhile: (pinX, pinZ) follows your own snapshot.
    */
-  pinned: false, pinX: 0, pinY: 0, pinZ: 0, pinType: 0,
+  pinned: false, pinX: 0, pinY: 0, pinZ: 0, pinType: 0, pinBy: 0, pinAt: 0,
   /** Metres since the last footstep sound. */ stride: 0,
   /** Mounted gun you man (ChapterDef.mounts index, -1 = none): you stand at its seat and fire its gun. */ mount: -1,
 };
@@ -319,6 +320,21 @@ function equip(i: number): void {
   me.weapon = i; me.reloadT = 0; me.fireCd = Math.max(me.fireCd, 0.3); me.bloom = 0; me.aiming = false; me.aimBlock = mouse.left;
   vm.setWeapon(i);
   sfx.cancelReload(); sfx.draw(i);
+}
+/**
+ * Lassoed by a Snatcher you can still fight back (server/combat.ts selfClear has the last word): fire or
+ * shove for SNATCHER.selfClear s after the grab, and shove whenever it is within reach in front of you.
+ * No throws, meds, reloads or use meanwhile.
+ */
+function selfClear(shove: boolean): boolean {
+  if (!me.pinned || me.pinType !== ZT.SNATCHER || me.st !== PSTATE.ALIVE || !active()) return false;
+  if (time - me.pinAt < SNATCHER.selfClear) return true;
+  return shove && snatcherInReach();
+}
+/** Your Snatcher is within your shove's reach and cone. */
+function snatcherInReach(): boolean {
+  const z = zeds.get(me.pinBy);
+  return !!z && Math.abs(z.y - me.gy) <= MELEE_DY && shoveReaches(z.x - me.x, z.z - me.z, me.yaw, ZTYPES[z.type].radius);
 }
 /** Down but still fighting: not held by anything, sidearm in hand (the server takes those shots too). */
 function downShooter(): boolean {
@@ -510,7 +526,7 @@ function fire(): void {
   if (me.fireCd > 0 || me.reloadT > 0 || me.healT > 0) return;
   if (w.melee) { swing(wi); return; }
   if (me.mag[wi] <= 0) {
-    if (me.reserve[wi] > 0) startReload(); else { sfx.dryFire(); me.fireCd = 0.3; }
+    if (me.reserve[wi] > 0 && !me.pinned) startReload(); else { sfx.dryFire(); me.fireCd = 0.3; }
     return;
   }
   me.mag[wi]--;
@@ -694,13 +710,14 @@ function clearNades(): void {
 }
 
 function shove(): void {
-  if (me.st !== PSTATE.ALIVE || me.pinned || !active()) return;
+  if (me.st !== PSTATE.ALIVE || (me.pinned && !selfClear(true)) || !active()) return;
   if (me.aiming) { me.aiming = false; me.aimBlock = true; } // a shove lowers a wound-up throw: let go and press again to aim
   // Same fatigue rule as the server (onShove), so a tired shove isn't shown and then ignored.
   const fat = shoveFatigue(me.shoveFat, me.shoveRest);
   if (me.shoveRest < shoveCooldown(fat)) return;
   me.shoveFat = fat + 1; me.shoveRest = 0;
   if (fat < PLAYER.shoveMax && me.shoveFat >= PLAYER.shoveMax) hud.feed(t('Arms tired — shoves slow down for a moment'));
+  if (me.pinned) sendPos(); // a self-clear shove is checked against where the server has you facing: make that now
   net.send({ t: 'v' });
   vm.shove(); sfx.shove();
   // Predict the stagger squash locally so the shove feels instant.
@@ -1030,7 +1047,7 @@ function onEvent(ev: GameEvent): void {
       remotes.pin(ev[1], ev[2]);
       const type = zeds.get(ev[2])?.type ?? ZT.CHARGER;
       if (ev[1] === me.id) {
-        Object.assign(me, { pinned: true, pinType: type, pinX: ev[3], pinY: ev[5] ?? me.gy, pinZ: ev[4], kx: 0, kz: 0, vx: 0, vz: 0, reloadT: 0, healT: 0, trauma: 1 });
+        Object.assign(me, { pinned: true, pinType: type, pinBy: ev[2], pinAt: time, pinX: ev[3], pinY: ev[5] ?? me.gy, pinZ: ev[4], kx: 0, kz: 0, vx: 0, vz: 0, reloadT: 0, healT: 0, trauma: 1 });
         if (type === ZT.CHARGER) placeMe(ev[3], ev[5] ?? me.gy, ev[4]);
         hud.banner(t(type === ZT.SNATCHER ? 'LASSOED! Hang on…' : type === ZT.PIGGYBACK ? 'Something is on your back!' : 'PINNED! Hang on…'), true);
       } else {
@@ -1437,7 +1454,7 @@ function updateMe(dt: number): void {
       vm.setReload(0); sfx.reloadDone(me.weapon);
     }
   }
-  if (!updateThrowAim(on) && (on || downShooter()) && mouse.left) fire();
+  if (!updateThrowAim(on) && (on || downShooter() || selfClear(false)) && mouse.left) fire();
   updateNades(dt);
 
   if (range && rangeRegen.left > 0) {
@@ -1615,7 +1632,7 @@ function updateHud(dt: number): void {
   const solo = roster.size <= 1;
   hud.spectate(me.st === PSTATE.DEAD ? (me.respawn < 0 ? t('Knocked out — your team can rescue you at the next safe room') : t('Knocked out — a teammate will rescue you in {s}s', { s: me.respawn }))
     : me.st === PSTATE.DOWN ? t(solo ? (me.rev > 0 ? 'You are down! Getting yourself up…' : 'You are down — and alone.') : 'You are down! Wait for a teammate to help you up')
-    : me.pinned ? t(me.pinType === ZT.SNATCHER ? 'Lassoed by a Snatcher! Teammates can shoot it or shove you free'
+    : me.pinned ? t(me.pinType === ZT.SNATCHER ? (snatcherInReach() ? 'The Snatcher is right there — shove it off!' : 'Lassoed by a Snatcher! Teammates can shoot it or shove you free')
       : me.pinType === ZT.PIGGYBACK ? 'A Piggyback is steering you! Teammates can shove or shoot it off' : 'Pinned by a Charger! Teammates can shoot or shove it off you') : null);
 
   if (me.st === PSTATE.DOWN && me.rev > 0) { hud.ring(me.rev, t(solo ? 'Getting up…' : 'Being helped up…')); hud.prompt(null); }

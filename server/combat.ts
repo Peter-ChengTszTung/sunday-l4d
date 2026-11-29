@@ -1,7 +1,7 @@
 // Client claim validation: shots, swings, grenade landings and shoves. Survivors report what they
 // hit; these checks keep the claims honest (weapon owned, shot clock, range, sight, cone) before
 // the room applies damage. Free functions over the narrow CombatHost the Room implements.
-import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, type BlastDef, type WeaponDef } from '../shared/constants';
+import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, SNATCHER, shoveReaches, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, type BlastDef, type WeaponDef } from '../shared/constants';
 import type { Level } from '../shared/level';
 import type { ClientMsg, GameEvent } from '../shared/protocol';
 import { r2, EYE, REACH_DY, BLAST_FF, GRABBER } from './tuning';
@@ -32,11 +32,29 @@ export interface CombatHost {
   readonly traps: Traps;
 }
 
+/** The Snatcher lassoing `p`, if that is what holds them (not a Charger or a Piggyback). */
+function snatcherOf(room: CombatHost, p: Player): Zombie | null {
+  const z = p.pinned ? room.zombies.get(p.pinned) : undefined;
+  return z && z.type === ZT.SNATCHER && z.st === ZSTATE.PIN && z.target === p.id ? z : null;
+}
+/**
+ * Self-clear: a lassoed survivor may still fire and shove for SNATCHER.selfClear s after the grab
+ * (plus `lag` for the trip here), and shove whenever the Snatcher is within reach in front of them.
+ */
+function selfClear(room: CombatHost, p: Player, shove: boolean): boolean {
+  const z = snatcherOf(room, p);
+  if (!z) return false;
+  if (z.pinT < SNATCHER.selfClear + SNATCHER.lag) return true;
+  return shove && Math.abs(z.y - p.gy) <= REACH_DY && shoveReaches(z.x - p.x, z.z - p.z, p.ry, ZTYPES[z.type].radius);
+}
+
 export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: 'f' }>): void {
   const wi = m.w | 0, wp = WEAPONS[wi];
-  // Pinned (a Charger, a lasso, a rider): no shooting. Down: the sidearm only.
+  // Pinned (a Charger, a lasso, a rider): no shooting, except a lassoed survivor's self-clear window
+  // (never a throw). Down: the sidearm only.
   const downShot = p.st === PSTATE.DOWN && wi === p.sidearm;
-  if (!wp || (p.st !== PSTATE.ALIVE && !downShot) || p.pinned || room.state !== 'play') return;
+  if (!wp || (p.st !== PSTATE.ALIVE && !downShot) || room.state !== 'play') return;
+  if (p.pinned && (wp.slot === 'throw' || !selfClear(room, p, false))) return;
   // A mounted gun only from its seat; otherwise the pistol and weapons this player actually picked up (dev servers allow debug gives).
   if (wp.slot === 'mount') { if (room.L.def.mounts[p.mount]?.kind !== wp.id) return; }
   else if (wi !== 0 && wi !== p.primary && wi !== p.sidearm && wi !== p.melee && !(p.thr[wi] > 0) && !room.allowDebug) return;
@@ -238,7 +256,8 @@ export function applyBlast(room: CombatHost, by: Player | null, B: BlastDef, bx:
 }
 
 export function onShove(room: CombatHost, p: Player): void {
-  if (p.st !== PSTATE.ALIVE || p.pinned) return;
+  // Held: only a lassoed survivor's self-clear (see selfClear).
+  if (p.st !== PSTATE.ALIVE || (p.pinned && !selfClear(room, p, true))) return;
   // Fatigue gets the same 0.8 slack as the cooldown, so arrival jitter can't tip it past shoveMax before the client.
   const rest = room.time - p.lastShove, fat = shoveFatigue(p.shoveFat, rest / 0.8);
   if (rest < shoveCooldown(fat) * 0.8) return;
@@ -250,6 +269,13 @@ export function onShove(room: CombatHost, p: Player): void {
     if (d > PLAYER.shoveRange + T.radius || d < 0.001 || Math.abs(z.y - p.gy) > REACH_DY) continue;
     if ((dx * fx + dz * fz) / d < 0.3) continue;
     if (z.type === ZT.BRUTE) continue;
+    // A lassoed survivor's shove that reaches their Snatcher knocks it loose (stun first: damageZombie's break check then skips it).
+    if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN && z.target === p.id) {
+      z.stun = 1.2; z.st = ZSTATE.STAGGER; z.vx = z.vz = 0;
+      room.unpin(p);
+      room.damageZombie(z, 8, p, false);
+      continue;
+    }
     // Shoving the Weeper just makes her angry.
     if (z.type === ZT.WEEPER) { room.damageZombie(z, 8, p, false); continue; }
     // A pinning Charger isn't freed by one shove: it counts toward CHARGER.pinBreakDmg.

@@ -241,12 +241,32 @@ export const DROOLER = {
 };
 /** Alarm Clock tuning. */
 export const ALARM = { ringRange: 28, ringTime: 3, keepAway: 13, cooldown: 25, flee: 6, minChapterTime: 120 };
-/** Snatcher tuning. The lasso needs line of sight for the whole `windup`; then the victim is reeled in. */
+/**
+ * Snatcher tuning. The lasso needs line of sight for the whole `windup`; then the victim is reeled in.
+ * It lets go when killed or stunned (a shove on it or on its victim), after `breakDmg` damage from
+ * survivors (the victim's own counts), after `holdMax` s, or after `soloBreak` s with nobody left to help.
+ */
 export const SNATCHER = {
   minRange: 5, maxRange: 20, windup: 0.9, cooldown: 12, keepAway: 10,
   /** Reel speed (m/s), damage per `tick` s while reeling and once the victim is within `chokeDist` m. */
   pull: 3.4, tick: 0.5, dragDmg: 2, chokeDmg: 5, chokeDist: 2.2,
   holdMax: 9, soloBreak: 3.5,
+  /** Damage it takes while holding someone before it lets go and reels back (about a third of its 170 hp: two pistol or rifle shots, one shotgun blast, magnum or bat swing). */
+  breakDmg: 50,
+  /**
+   * Self-clear: for `selfClear` s after the grab the victim may still fire and shove (server allows
+   * `lag` s more for the trip to it). Their shove frees them whenever it reaches the Snatcher
+   * (shoveReaches; always true for one facing it once reeled within chokeDist).
+   */
+  selfClear: 0.35, lag: 0.2,
+};
+/**
+ * A shove from someone facing yaw `ry` reaches a zombie of radius `r` that is (dx, dz) m from them
+ * (server/combat.ts onShove's reach and cone; floor height is the caller's check).
+ */
+export const shoveReaches = (dx: number, dz: number, ry: number, r: number): boolean => {
+  const d = Math.hypot(dx, dz);
+  return d <= PLAYER.shoveRange + r && (d < 0.001 || (dx * -Math.sin(ry) + dz * -Math.cos(ry)) / d >= 0.3);
 };
 /** Piggyback tuning. It leaps like a Leaper (`leapMin`..`leapMax` m); landing on a survivor it rides them. */
 export const PIGGY = {

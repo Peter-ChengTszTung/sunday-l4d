@@ -1024,13 +1024,16 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     z.dormant = false;
     if (z.hold && z.hp > 0) this.blowAmbush(z, 'hurt'); // found out: it fights back now
     if (z.sit && z.hp > 0) this.wakeWeeper(z, by);
-    // Enough teammate fire knocks a pinning Charger off its victim.
-    if (z.hp > 0 && by && z.type === ZT.CHARGER && z.st === ZSTATE.PIN) {
+    // Enough survivor damage knocks a pinning Charger or a lassoing Snatcher off its victim (the
+    // Snatcher's own victim counts too, firing in its self-clear window). It staggers back, away
+    // from them (tickPin keeps ry facing the victim).
+    const brk = z.st !== ZSTATE.PIN ? 0 : z.type === ZT.CHARGER ? CHARGER.pinBreakDmg : z.type === ZT.SNATCHER ? SNATCHER.breakDmg : 0;
+    if (z.hp > 0 && by && brk) {
       z.pinHit += dmg;
-      if (z.pinHit >= CHARGER.pinBreakDmg) {
+      if (z.pinHit >= brk) {
         z.pinHit = 0;
         for (const q of this.players.values()) if (q.pinned === z.id) this.unpin(q);
-        z.st = ZSTATE.STAGGER; z.stun = 1.2; z.vx = -z.lx * 2; z.vz = -z.lz * 2;
+        z.st = ZSTATE.STAGGER; z.stun = 1.2; z.vx = Math.sin(z.ry) * 2; z.vz = Math.cos(z.ry) * 2;
       }
     }
     if (z.hp > 0) return;
@@ -3119,7 +3122,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       const G = z.type === ZT.SNATCHER ? SNATCHER : PIGGY;
       let dmg: number = PIGGY.dmg;
       if (z.type === ZT.SNATCHER) {
-        // Reel them in, then squeeze.
+        // Reel them in, then squeeze. Breaks: SNATCHER.breakDmg (damageZombie) and the victim's self-clear (combat.ts selfClear).
         const dx = z.x - victim.x, dz = z.z - victim.z, vd = Math.hypot(dx, dz) || 1;
         z.ry = Math.atan2(dx, dz);
         const far = vd > SNATCHER.chokeDist;
