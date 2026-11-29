@@ -60,4 +60,8 @@ export default {
   "The Weeper runs off, sobbing.": "哭泣者啜泣著跑走了。",
   "{name} woke the Weeper!": "{name} 吵醒了哭泣者！",
   "The Weeper is awake!": "哭泣者醒了！",
+  // Midnight Snacker and Night Nurse feed lines (server/bosses/snacker.ts, nurse.ts)
+  "{name} was swallowed by the Midnight Snacker!": "{name} 被宵夜大胃王吞下去了！",
+  "{name} burst out of the Midnight Snacker!": "{name} 從宵夜大胃王的肚子裡衝出來了！",
+  "The Night Nurse is furious!": "夜班護士生氣了！",
 } satisfies Record<string, string>;
