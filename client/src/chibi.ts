@@ -36,6 +36,7 @@ const shadowMat = makeUnlit({ color: 0x0a0614, alpha: SHADOW_ALPHA, blend: 'norm
 let horde: Horde | null = null;
 /** The horde, once there has been a zombie (its `stats`: what it drew last frame). For checks and `?debug`. */
 export const zombieHorde = (): Horde | null => horde;
+const LEAPER_TRIM = 0xffa13d, CLOCK_BRASS = 0xffd43b;
 const DARK = 0x1a1226, STEEL = 0xaab0c4, IRON = 0x7d8399, SLATE = 0x54506e, CREAM = 0xfff3d6, GOO = 0xb8ff6a, TEAR = 0x8fd8ff;
 
 /** `color` darkened (f < 1) or lightened (f > 1). */
@@ -180,10 +181,12 @@ function headGeo(l: ChibiLook): Geo {
       parts.push(...brows(l.skin, 1));
       for (const sx of [-1, 1]) {
         parts.push(put(cone, 0xfff8ee, sx * 0.075, -0.2, -0.33, 0.022, 0.07, 0.022, Math.PI));
-        parts.push(put(cube, 0xffa13d, sx * 0.1, -0.36, -0.23, 0.02, 0.17, 0.02, 0.15, 0, sx * 0.1));
+        parts.push(put(cube, LEAPER_TRIM, sx * 0.1, -0.36, -0.23, 0.02, 0.17, 0.02, 0.15, 0, sx * 0.1));
         parts.push(put(nub, 0xffd43b, sx * 0.11, -0.45, -0.245, 0.024));
       }
       parts.push(put(cone, l.hair, 0, 0.38, 0.2, 0.13, 0.26, 0.13, 0.95));
+      // A 4 cm stripe round the hood's rim, in the hood's own tilted frame (see the 'hood' style above).
+      parts.push(make(hoop, LEAPER_TRIM, new pc.Mat4().mul2(trs(0, 0, 0.04, 0.62), trs(0, -0.194, 0, 0, 0, 0, 0.366, 0.04, 0.357))));
       break;
     case 'puffer':
       // Blown-out cheeks, a lolling tongue, boils on the scalp.
@@ -299,15 +302,16 @@ function headGeo(l: ChibiLook): Geo {
 
 /** Twin-bell alarm clock held in the hand at the end of an arm of total length `len`. */
 function clockGeo(len: number): Geo {
-  const y = -len - 0.12, z = -0.04;
+  const y = -len - 0.1, z = -0.04;
   const parts = [
-    make(cylinder(18), 0xe8453c, trs(0, y, z, Math.PI / 2, 0, 0, 0.17, 0.12, 0.17)),
+    make(cylinder(18), CLOCK_BRASS, trs(0, y, z, Math.PI / 2, 0, 0, 0.17, 0.12, 0.17)),
     make(cylinder(18), 0xfff6dc, trs(0, y, z - 0.062, Math.PI / 2, 0, 0, 0.135, 0.01, 0.135)),
     make(cube, 0x1a1226, trs(0, y + 0.04, z - 0.07, 0, 0, 0, 0.018, 0.09, 0.01)),
     make(cube, 0x1a1226, trs(0.03, y, z - 0.07, 0, 0, 0, 0.065, 0.016, 0.01)),
     make(cube, 0xffd43b, trs(0, y + 0.19, z, 0, 0, 0, 0.02, 0.06, 0.02)),
     // Hour marks, the hub of the hands, a chrome bezel, the winding key on the back, the hammer between the bells.
     put(hoop, 0xfff0c2, 0, y, z - 0.05, 0.158, 0.03, 0.158, Math.PI / 2),
+    put(hoop, 0xe8453c, 0, y, z + 0.035, 0.174, 0.03, 0.174, Math.PI / 2),
     put(nub, 0xe8453c, 0, y, z - 0.072, 0.016),
     put(cube, 0xffd43b, 0, y, z + 0.085, 0.09, 0.03, 0.014),
     put(cube, IRON, 0, y, z + 0.07, 0.02, 0.02, 0.03),
@@ -318,12 +322,14 @@ function clockGeo(len: number): Geo {
     parts.push(put(cube, 0x1a1226, Math.sin(a) * 0.108, y + Math.cos(a) * 0.108, z - 0.068, big ? 0.014 : 0.008, big ? 0.032 : 0.018, 0.006, 0, 0, -a));
   }
   for (const sx of [-1, 1]) {
-    parts.push(make(dome, 0xffd43b, trs(sx * 0.1, y + 0.15, z, 0, 0, sx * -0.5, 0.085, 0.08, 0.085)));
+    parts.push(make(dome, CLOCK_BRASS, trs(sx * 0.1, y + 0.15, z, 0, 0, sx * -0.5, 0.1, 0.095, 0.1)));
     parts.push(make(cube, 0xb0303a, trs(sx * 0.1, y - 0.15, z, 0, 0, sx * 0.4, 0.025, 0.07, 0.025)));
     parts.push(put(nub, 0xfff0c2, sx * 0.135, y + 0.215, z, 0.02));
     parts.push(put(nub, 0xb0303a, sx * 0.115, y - 0.19, z, 0.028, 0.016, 0.028));
   }
-  return merge(parts);
+  // Blown up about its own centre: 0.41 across the face in model units, 0.37 m on the 0.9-scale Alarm Clock.
+  const k = 1.2;
+  return make(merge(parts), undefined, new pc.Mat4().mul2(trs(0, y, z, 0, 0, 0, k), trs(0, -y, -z)));
 }
 
 function limbGeo(color: number, tip: number, r: number, len: number): Geo {
@@ -385,7 +391,7 @@ function zombieArm(l: ChibiLook, side: number, r: number, len: number): Geo {
       parts.push(put(cube, shade(l.skin, 0.6), side * -0.02, -0.14, -r, 0.02, 0.12, 0.02, 0, 0, 0.5));
       break;
     case 'leaper':
-      parts.push(cuff(shade(l.shirt, 1.5), -r * 2.3, 0.02, 1.22)); // hoodie sleeves shoved up past the elbow
+      parts.push(cuff(LEAPER_TRIM, -r * 2.3, 0.04, 1.24)); // hoodie sleeves shoved up past the elbow, orange cuffs
       break;
     case 'alarm':
       for (const y of [-r * 1.2, -r * 2.6]) parts.push(cuff(0xdbe7ff, y, 0.025, 1.06)); // pyjama stripes
@@ -450,7 +456,7 @@ function zombieLeg(l: ChibiLook, side: number): Geo {
     case 'leaper':
       // Clawed toes, a patched knee.
       for (const x of [-0.055, 0, 0.055]) parts.push(put(cone, 0x2a2440, x, -0.285, -0.14, 0.022, 0.07, 0.022, -Math.PI / 2));
-      parts.push(put(bit, shade(l.pants, 1.9), 0, -0.1, -0.075, 0.055, 0.06, 0.025), cuff(shade(l.pants, 0.7), -0.185, 0.025, 1.14));
+      parts.push(put(bit, shade(l.pants, 2.6), 0, -0.1, -0.075, 0.055, 0.06, 0.025), cuff(LEAPER_TRIM, -0.185, 0.035, 1.16));
       break;
     case 'weeper': case 'puffer':
       parts.push(...toes(shade(l.skin, 0.9)));
@@ -471,9 +477,10 @@ function bodyGeo(l: ChibiLook): Geo {
     const E: Egg = [0.36, 0.33, 0.34, 0];
     const parts = [make(ball, l.shirt, trs(0, 0, 0, 0, 0, 0, 0.36, 0.33, 0.34))];
     // Boils (each with a shine on it), big and small, all the way round.
-    for (const [x, y, zz, s] of [[0.2, 0.12, -0.24, 0.09], [-0.16, -0.05, -0.29, 0.07], [0.02, 0.2, -0.26, 0.06], [-0.26, 0.14, -0.1, 0.08], [0.28, -0.08, 0.0, 0.07], [0.0, 0.1, 0.3, 0.09],
-      [0.14, -0.2, -0.22, 0.05], [-0.27, -0.12, 0.12, 0.06], [0.2, 0.16, 0.2, 0.065], [-0.12, 0.24, 0.14, 0.05], [0.31, 0.1, -0.08, 0.045]]) {
-      parts.push(make(s > 0.065 ? bit : nub, 0xe9f76a, trs(x, y, zz, 0, 0, 0, s)));
+    // The four on the belly are big (about 0.12 m at the Puffer's 1.3 scale) and dark, so the front reads as blotched green; the rest stay pus-yellow.
+    for (const [x, y, zz, s, c = 0xe9f76a] of [[0.2, 0.12, -0.24, 0.095, 0x4f8a3a], [-0.16, -0.05, -0.29, 0.09, 0x4f8a3a], [0.0, 0.22, -0.25, 0.08, 0x4f8a3a], [-0.26, 0.14, -0.1, 0.08], [0.28, -0.08, 0.0, 0.07], [0.0, 0.1, 0.3, 0.09],
+      [0.15, -0.14, -0.26, 0.085, 0x4f8a3a], [-0.27, -0.12, 0.12, 0.06], [0.2, 0.16, 0.2, 0.065], [-0.12, 0.24, 0.14, 0.05], [0.31, 0.1, -0.08, 0.045]]) {
+      parts.push(make(s > 0.065 ? bit : nub, c, trs(x, y, zz, 0, 0, 0, s)));
       parts.push(put(nub, 0xffffff, x * 1.12, y * 1.12 + s * 0.45, zz * 1.12, s * 0.28));
     }
     // What is left of the pyjamas: a waistband cutting in, one braces strap, a stitched seam about to give, a belly button.
@@ -550,7 +557,8 @@ function bodyGeo(l: ChibiLook): Geo {
     make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, E[0], 0.25, E[2])),
     make(mid, l.pants, trs(0, -0.13, 0, 0, 0, 0, 0.2 * wide, 0.13, 0.18 * (wide > 1 ? 1.2 : wide))),
   ];
-  if (!z) return merge(parts);
+  // Survivors: a cream collar, bright in any chapter's light, so a shirt near the wall colour (Nori's lavender) still reads as a teammate.
+  if (!z) { parts.push(band(CREAM, 0.17, E, 0.04, 1.06)); return merge(parts); }
   const buttons = (color: number, ys: number[], x = 0, r = 0.022) => { for (const y of ys) parts.push(put(nub, color, x, y, at(x, y, 0.004), r, r, r * 0.7)); };
   switch (z) {
     case 'walker': {
@@ -570,7 +578,7 @@ function bodyGeo(l: ChibiLook): Geo {
     }
     case 'leaper':
       // Hoodie: zip, kangaroo pocket, ribbed hem.
-      parts.push(put(cube, shade(l.shirt, 1.7), 0, 0.07, at(0, 0.07, 0.002), 0.014, 0.26, 0.02), put(nub, 0xffa13d, 0, 0.16, at(0, 0.16, 0.012), 0.018, 0.028, 0.012));
+      parts.push(put(cube, shade(l.shirt, 1.7), 0, 0.07, at(0, 0.07, 0.002), 0.014, 0.26, 0.02), put(nub, LEAPER_TRIM, 0, 0.16, at(0, 0.16, 0.012), 0.018, 0.028, 0.012));
       parts.push(put(cube, shade(l.shirt, 1.45), 0, -0.04, at(0, -0.04, 0.004), 0.2, 0.085, 0.03), band(shade(l.shirt, 1.45), -0.1, E, 0.035, 1.05));
       break;
     case 'brute': {
@@ -687,7 +695,7 @@ export class Chibi implements HordeItem {
     const armLen = z === 'leaper' || z === 'drooler' || z === 'weeper' ? 0.24 : z === 'snatcher' ? 0.3 : z === 'brute' ? 0.22 : 0.15;
     const mesh = cachedChibi(k, () => {
       if (!z) {
-        const arm = limbGeo(look.shirt, look.skin, armR, armLen), leg = limbGeo(look.pants, 0x2b2540, 0.085, 0.13);
+        const arm = merge([limbGeo(look.shirt, look.skin, armR, armLen), put(hoop, CREAM, 0, -(armLen + 2 * armR) + armR * 1.75, 0, armR * 1.18, 0.035, armR * 1.18)]), leg = limbGeo(look.pants, 0x2b2540, 0.085, 0.13);
         return [[bodyGeo(look), BODY], [headGeo(look), HEAD], [arm, ARM_L], [arm, ARM_R], [leg, LEG_L], [leg, LEG_R]];
       }
       // Per-type arms: the Charger's huge battering arm, the Alarm Clock's clock, the Tinpot's spoon and oven mitt...
@@ -1096,19 +1104,21 @@ const WALKER_LOOKS: ChibiLook[] = [
 ];
 const SPECIAL_LOOKS: ChibiLook[] = [
   WALKER_LOOKS[0],
-  { skin: 0x9a8fd0, shirt: 0x3a2f5f, pants: 0x2a2440, hair: 0x3a2f5f, style: 'hood', zombie: 'leaper', eye: 0xffa13d },
-  { skin: 0xc8d86a, shirt: 0xa9c75a, pants: 0x6a6a3a, hair: 0x5a5a2a, style: 'bald', zombie: 'puffer', eye: 0xffffff },
+  // Leaper: navy hoodie, darker than any chapter's ground or fog, trimmed in its eye orange (hood rim, cuffs, drawstrings).
+  { skin: 0x9a8fd0, shirt: 0x1f2a4a, pants: 0x141b33, hair: 0x1f2a4a, style: 'hood', zombie: 'leaper', eye: LEAPER_TRIM },
+  // Puffer: a green balloon with dark boils (the Raincoat owns yellow).
+  { skin: 0xa8d86a, shirt: 0x6fae4a, pants: 0x45703f, hair: 0x5a5a2a, style: 'bald', zombie: 'puffer', eye: 0xffffff },
   { skin: 0xe07a6a, shirt: 0x7a3f4f, pants: 0x3a2a3a, hair: 0x2a1a22, style: 'mess', zombie: 'brute', eye: 0xfff06a },
-  // Sleep-Charger: maroon dressing gown, sleep mask up, one enormous arm.
-  { skin: 0xa9c486, shirt: 0x8a2f45, pants: 0x3a2433, hair: 0x2a1a22, style: 'bald', zombie: 'charger', eye: 0xff5a4a },
-  // Drooler: pale nightgown, curlers, goo-green glow.
-  { skin: 0xb7c9a0, shirt: 0xe8e2f8, pants: 0xe8e2f8, hair: 0x7a5a8a, style: 'bob', zombie: 'drooler', eye: 0xb8ff6a },
+  // Sleep-Charger: mustard dressing gown (the Brute owns red; darker than the Raincoat's yellow and Taro's orange), sleep mask up, one enormous arm.
+  { skin: 0xa9c486, shirt: 0xc8942e, pants: 0x3a2433, hair: 0x2a1a22, style: 'bald', zombie: 'charger', eye: 0xff5a4a },
+  // Drooler: pale nightgown, curlers in goo-lime hair, goo-green glow.
+  { skin: 0xb7c9a0, shirt: 0xe8e2f8, pants: 0xe8e2f8, hair: 0x9fd65a, style: 'bob', zombie: 'drooler', eye: 0xb8ff6a },
   // Alarm Clock: striped-blue pyjamas, nightcap, bedside clock in hand.
   { skin: 0xa8d8a0, shirt: 0x8fb4ff, pants: 0x5a7fe0, hair: 0x4a3b33, style: 'bald', zombie: 'alarm', eye: 0xffe14a },
   // Snatcher: tall and thin in a teal cardigan, pink striped scarf, long arms.
   { skin: 0xa6c9c0, shirt: 0x2f7f8a, pants: 0x2a3a4a, hair: 0x2a3a4a, style: 'mess', zombie: 'snatcher', eye: 0xff8fab },
-  // Piggyback: a little one in a pink animal onesie.
-  { skin: 0xb6dc90, shirt: 0xff9ec4, pants: 0xff9ec4, hair: 0xff9ec4, style: 'hood', zombie: 'piggyback', eye: 0xffffff },
+  // Piggyback: a little one in an orchid-pink animal onesie (cooler than Mochi's coral shirt).
+  { skin: 0xb6dc90, shirt: 0xf58fd6, pants: 0xf58fd6, hair: 0xf58fd6, style: 'hood', zombie: 'piggyback', eye: 0xffffff },
   // Weeper: bone-white nightdress, long pale hair, red-rimmed eyes.
   { skin: 0xc9d6c4, shirt: 0xf6f2ff, pants: 0xf6f2ff, hair: 0xe9e4f5, style: 'bob', zombie: 'weeper', eye: 0xff4d6d },
   // Tinpot: apron-brown clothes under kitchen armour.

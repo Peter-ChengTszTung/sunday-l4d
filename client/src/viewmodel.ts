@@ -12,12 +12,15 @@ export interface Gun { ent: pc.Entity; muzzle: P3; pump: pc.Entity | null; /** T
 const cube = box();
 const cyl = cylinder(14);
 const orb = sphere(10, 8);
-/** Ink outline thickness of a gun part, in gun units. */
-const INK = 0.012;
+/**
+ * Ink outline thickness of a gun part, in gun units: thinner in first person, where the gun fills a
+ * corner of the screen, than on the small guns out in the world.
+ */
+const INK_WORLD = 0.012, INK_VM = 0.008;
 /** Shared trim colours. */
 const DARK = 0x54506e, SOOT = 0x2b2540, PAD = 0x3d3955, GOLD = 0xffe066, BRASS = 0xf0b429, STEEL = 0xc3bdd8, WOOD = 0x8a5a3c;
 /** Shotgun pump: a separate part so the first-person rig can rack it. */
-// Wider than the body's outline (0.085 + 2 x INK): narrower, the body's ink showed as a line along its sides.
+// Wider than the body's outline (0.085 + 2 x INK_WORLD): narrower, the body's ink showed as a line along its sides.
 const PUMP = { w: 0.112, h: 0.075, d: 0.2, color: 0x8a5a3c, t: 0.012, x: 0, y: 0.01, z: -0.36 };
 /** How far past the barrel's front face the muzzle point (flash, tracer origin) sits, in gun units. */
 const MUZZLE_GAP = 0.02;
@@ -29,7 +32,7 @@ const MUZZLE_GAP = 0.02;
  * The gun sits at the right of the screen, so the player mostly sees its top and its left (-X) side:
  * one-sided detail goes there.
  */
-function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: Batch; y: number } | null } {
+function gunParts(id: GunId, ink = INK_WORLD): { b: Batch; muzzle: P3; pump: boolean; spin: { b: Batch; y: number } | null } {
   const main = new Batch();
   /** Where parts go: the gun itself, or (the minigun's barrels) a batch that spins round the Z axis. */
   let b = main;
@@ -37,17 +40,17 @@ function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: 
   /** Centre and Z length of the part just added. */
   let lx = 0, ly = 0, lz = 0, ld = 0;
   const part = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, rx = 0) => {
-    b.add(cube, color, trs(x, y, z, rx, 0, 0, w, h, d), 'box', INK);
+    b.add(cube, color, trs(x, y, z, rx, 0, 0, w, h, d), 'box', ink);
     lx = x; ly = y; lz = z; ld = d;
   };
   /**
    * Same-colour boxes [w, h, d, color, x, y, z] that read as one piece (a trigger guard, a finger loop): one
    * outline round them all. Each with its own drew a dark line across the next where they join flush.
    */
-  const group = (...parts: [number, number, number, number, number, number, number][]) => b.group(parts, INK);
+  const group = (...parts: [number, number, number, number, number, number, number][]) => b.group(parts, ink);
   /** Round part: radius r, length len, along Z (barrels, scopes), X (drums) or Y (posts). */
   const tube = (r: number, len: number, color: number, x: number, y: number, z: number, axis: 'z' | 'x' | 'y' = 'z') => {
-    b.add(cyl, color, trs(x, y, z, axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0, r, len, r), 'smooth', INK);
+    b.add(cyl, color, trs(x, y, z, axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0, r, len, r), 'smooth', ink);
     lx = x; ly = y; lz = z; ld = axis === 'z' ? len : 2 * r;
   };
   // Trim: small surface detail with no ink of its own (an outline that size would swallow it). Never the barrel end.
@@ -59,10 +62,10 @@ function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: 
     b.add(cyl, color, trs(x, y, z, axis === 'z' ? Math.PI / 2 : 0, 0, axis === 'x' ? Math.PI / 2 : 0, r, len, r), 'none');
   /** Tapered round part along Z: radius `rFront` at the -Z end, `rBack` at the +Z end. */
   const cone = (rFront: number, rBack: number, len: number, color: number, x: number, y: number, z: number) =>
-    b.add(cylinder(14, rBack, rFront), color, trs(x, y, z, Math.PI / 2, 0, 0, 1, len, 1), 'smooth', INK);
+    b.add(cylinder(14, rBack, rFront), color, trs(x, y, z, Math.PI / 2, 0, 0, 1, len, 1), 'smooth', ink);
   /** Ball (or a squashed one: per-axis radii). */
   const ball = (color: number, x: number, y: number, z: number, rx: number, ry = rx, rz = rx) =>
-    b.add(orb, color, trs(x, y, z, 0, 0, 0, rx, ry, rz), 'smooth', INK);
+    b.add(orb, color, trs(x, y, z, 0, 0, 0, rx, ry, rz), 'smooth', ink);
   /** Trigger guard and trigger hanging under the body: `z` is the trigger, `y` the underside it hangs from. */
   const trigger = (z: number, y: number, guard = DARK, blade = GOLD) => {
     group([0.024, 0.012, 0.1, guard, 0, y - 0.055, z - 0.01], [0.024, 0.055, 0.012, guard, 0, y - 0.027, z - 0.055]);
@@ -123,11 +126,12 @@ function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: 
       part(0.076, 0.13, 0.025, PAD, 0, 0.038, 0.305, -0.2);
       break;
     case 'rifle':
-      part(0.08, 0.11, 0.56, 0xb197fc, 0, 0.06, -0.18);
+      // Teal: the old lavender body matched Last Stop's walls and fog.
+      part(0.08, 0.11, 0.56, 0x2fb5a8, 0, 0.06, -0.18);
       part(0.045, 0.045, 0.3, DARK, 0, 0.065, -0.58); tip();
       part(0.06, 0.15, 0.08, DARK, 0, -0.05, 0.03, 0.25);
       part(0.05, 0.2, 0.09, DARK, 0, -0.09, -0.2, -0.25);
-      part(0.07, 0.1, 0.24, 0x7c5cd6, 0, 0.04, 0.2);
+      part(0.07, 0.1, 0.24, 0x1f857c, 0, 0.04, 0.2);
       part(0.05, 0.05, 0.16, GOLD, 0, 0.15, -0.14);
       // Scope: mounts and lenses.
       part(0.03, 0.03, 0.03, DARK, 0, 0.12, -0.19);
@@ -135,13 +139,13 @@ function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: 
       deco(0.036, 0.036, 0.006, 0x74c0fc, 0, 0.15, -0.221);
       deco(0.036, 0.036, 0.006, SOOT, 0, 0.15, -0.059);
       // Vented handguard, front sight, muzzle brake.
-      part(0.065, 0.075, 0.16, 0x7c5cd6, 0, 0.06, -0.54);
+      part(0.065, 0.075, 0.16, 0x1f857c, 0, 0.06, -0.54);
       for (const z of [-0.5, -0.54, -0.58]) deco(0.069, 0.022, 0.022, SOOT, 0, 0.065, z);
       part(0.018, 0.05, 0.02, DARK, 0, 0.105, -0.65);
       part(0.058, 0.058, 0.045, GOLD, 0, 0.065, -0.7);
       stud(0.014, 0.01, SOOT, 0, 0.065, -0.731);
       // Body: pale stripe, bolt and charging handle, trigger, magazine base, cheek rest, butt pad.
-      deco(0.083, 0.012, 0.4, 0xd0bfff, 0, 0.03, -0.2);
+      deco(0.083, 0.012, 0.4, 0xc3fae8, 0, 0.03, -0.2);
       deco(0.084, 0.03, 0.09, SOOT, 0, 0.085, -0.02);
       part(0.03, 0.02, 0.03, GOLD, -0.052, 0.085, -0.05);
       trigger(-0.05, 0.005);
@@ -221,21 +225,23 @@ function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: 
       stud(0.017, 0.069, 0xffd43b, 0, -0.06, 0.083, 'x');
       part(0.07, 0.02, 0.088, 0xffd43b, 0, -0.153, 0.055, 0.3);
       break;
-    case 'deagle': // Desert Eagle: a chunky chrome hand cannon with a gold trim and a black grip.
+    case 'deagle': // Desert Eagle: a chunky hand cannon, steel frame under a gold slide, black grip.
       part(0.08, 0.1, 0.34, STEEL, 0, 0.07, -0.12); tip();
       part(0.066, 0.17, 0.085, SOOT, 0, -0.05, 0.03, 0.22);
-      // Slide: a polished top strip, a raised rib with sights, rear serrations, the wide bore.
-      deco(0.084, 0.02, 0.3, 0xe6e1f5, 0, 0.1, -0.12);
+      // Slide: the top half of the body in gold (steel alone went lavender under Last Stop's light), wrapped a
+      // hair proud of it; a pale stripe, a raised rib with sights, rear serrations, the wide bore.
+      deco(0.084, 0.054, 0.342, GOLD, 0, 0.095, -0.12);
+      deco(0.086, 0.01, 0.26, 0xfff3bf, 0, 0.105, -0.14);
       part(0.03, 0.02, 0.3, DARK, 0, 0.13, -0.12);
-      part(0.02, 0.03, 0.02, GOLD, 0, 0.15, -0.26);
+      part(0.02, 0.03, 0.02, STEEL, 0, 0.15, -0.26);
       part(0.045, 0.025, 0.02, DARK, 0, 0.15, 0.02);
-      for (const z of [-0.01, 0.015, 0.04]) deco(0.086, 0.06, 0.012, 0x9a94b5, 0, 0.07, z);
+      for (const z of [-0.01, 0.015, 0.04]) deco(0.087, 0.04, 0.012, BRASS, 0, 0.095, z);
       stud(0.026, 0.01, SOOT, 0, 0.07, -0.291);
       // Frame: trigger, grip panel, a gold magazine base and hammer.
       trigger(-0.03, 0.02, DARK, GOLD);
       deco(0.07, 0.1, 0.05, PAD, 0, -0.04, 0.03, 0.22);
       part(0.07, 0.022, 0.095, GOLD, 0, -0.13, 0.05, 0.22);
-      ball(GOLD, 0, 0.1, 0.055, 0.018);
+      ball(STEEL, 0, 0.1, 0.055, 0.018);
       break;
     // Mounted support guns: bigger, and held square in the middle of the screen (see ViewModel).
     case 'minigun': { // Popcorn Gatling: a red motor housing, six spinning barrels, a striped popcorn bucket for an ammo box.
@@ -361,13 +367,13 @@ function gunParts(id: GunId): { b: Batch; muzzle: P3; pump: boolean; spin: { b: 
 
 /** First-person gun for the viewmodel layer (separate toon and ink draws; the pump is its own entity). */
 export function buildGun(id: GunId): Gun {
-  const { b, muzzle, pump: hasPump, spin: sp } = gunParts(id);
+  const { b, muzzle, pump: hasPump, spin: sp } = gunParts(id, INK_VM);
   const ent = b.build(VM, true);
   let spin: pc.Entity | null = null;
   if (sp) { spin = sp.b.build(VM, true); spin.setLocalPosition(0, sp.y, 0); ent.addChild(spin); }
   let pump: pc.Entity | null = null;
   if (hasPump) {
-    pump = inkBox(PUMP.w, PUMP.h, PUMP.d, PUMP.color, PUMP.t, VM, true);
+    pump = inkBox(PUMP.w, PUMP.h, PUMP.d, PUMP.color, INK_VM, VM, true);
     pump.setLocalPosition(PUMP.x, PUMP.y, PUMP.z);
     ent.addChild(pump);
   }
@@ -414,6 +420,8 @@ const ballMesh = toMesh(device, make(sphere(12, 10)));
 
 /** Vertical FOV of the first-person camera: fixed, so the gun looks the same whatever the world FOV is. */
 const VM_FOV = 52;
+/** Size of the first-person rig (gun units to metres in front of the first-person camera): hand-held, and mounted guns. */
+const RIG_SCALE = 0.5, RIG_SCALE_MOUNT = 0.62;
 const _mv = new pc.Vec3(), _mq = new pc.Quat();
 
 /** One pose of a close-in swing at progress `k` (0..1): rig offset (x, y, z) from its rest position and rotation (rx, ry, rz). */
@@ -494,7 +502,6 @@ export class ViewModel {
     cam.addComponent('camera', { fov: VM_FOV, nearClip: 0.01, farClip: 10, priority: 1, layers: [VM], clearColorBuffer: false, clearDepthBuffer: true });
     this.root.addChild(cam);
     this.root.addChild(this.rig);
-    this.rig.setLocalScale(0.62, 0.62, 0.62);
     for (const id of ids) {
       const g = buildGun(id);
       g.ent.enabled = false;
@@ -524,6 +531,9 @@ export class ViewModel {
   setWeapon(i: number): void {
     if (i !== this.current) this.swap = 1;
     this.current = i;
+    // Hand-held weapons are drawn smaller than mounted ones: at 0.62 a primary spanned about 40% of the screen and ran under the ammo panel.
+    const s = this.mounted[i] ? RIG_SCALE_MOUNT : RIG_SCALE;
+    this.rig.setLocalScale(s, s, s);
     this.guns.forEach((g, j) => { g.ent.enabled = j === i; });
     this.reload = 0;
   }
