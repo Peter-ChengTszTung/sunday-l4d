@@ -51,7 +51,10 @@ export type PropType =
   | 'tree' | 'pine' | 'bush' | 'rock' | 'fountain' | 'bench' | 'shelf' | 'desk' | 'bed' | 'counter' | 'pillar'
   | 'gen' | 'radio' | 'lever' | 'terminal' | 'valve' | 'battery' | 'beacon'
   /** Storage tank: upright cylinder on a square footprint, a tanker car on a long one. */
-  | 'tank';
+  | 'tank'
+  /** Container-sized set dressing (they block exactly as a 'container' does): a Snoozle billboard on two posts
+   *  (`rot`: the yaw its face looks along, 0 = +z), a ridge tent, a pitched-roof cabin, a coal hopper wagon, a moored barge. */
+  | 'billboard' | 'tent' | 'cabin' | 'hopper' | 'barge';
 /** Objective machines: rendered as a prop with a use point on top. */
 export type ObjLook = 'gen' | 'radio' | 'lever' | 'terminal' | 'valve' | 'battery' | 'beacon';
 /** Collectible quest items. */
@@ -114,6 +117,19 @@ export interface Trap { id: number; kind: TrapKind; x: number; z: number; y: num
 export interface Mount { id: number; kind: MountKind; x: number; z: number; y: number; yaw: number }
 export interface Label { text: string; x: number; z: number; size: number; color: string; rot: number; /** Floor height (m). */ y: number }
 export interface Arrow { x: number; z: number; rot: number; /** Floor height (m). */ y: number }
+/**
+ * Scenery with no collision, drawn by the client only (client/src/world.ts drawDeco, ground.ts for 'rail'): it never
+ * blocks movement, sight or shots, so it may only stand where that reads right (overhead, against a wall, flat on the floor).
+ * All in metres: (x, z) its centre (or one end, with (x1, z1) the other), `y` the height of its base, `w` x `d` its footprint,
+ * `h` its height, `rot` a yaw (0 faces +z, PI/2 faces +x), `text` lettering (English; translated when painted).
+ */
+export type DecoKind =
+  | 'rail' | 'sign' | 'lightbox' | 'flatdeck' | 'portico' | 'clocktower' | 'lanterns' | 'awning' | 'marquee' | 'poster'
+  | 'facade' | 'helipad' | 'atrium' | 'truss';
+export interface Deco {
+  kind: DecoKind; x: number; z: number; y: number; x1?: number; z1?: number; w?: number; d?: number; h?: number;
+  rot?: number; color?: number; color2?: number; text?: string;
+}
 /** A stair flight or ladder, for rendering: tile rect on storey `lv`, rising along `dir` to storey lv+1. */
 export interface Ramp extends Rect { lv: number; dir: number; ladder: boolean }
 export type RadioLine = [speaker: string, line: string];
@@ -218,6 +234,7 @@ export interface ChapterDef {
   /** Stair flights and ladders (for rendering). */ ramps: Ramp[];
   /** Door id per node, -1 where there is none. */ doorCell: Int8Array;
   props: Prop[]; pickups: Pickup[]; lamps: Vec2[]; arrows: Arrow[]; mounts: Mount[];
+  /** Client-only scenery without collision (Deco). */ decos: Deco[];
   /** Booby traps (alarm cars, nightlights); index = Trap.id. */ traps: Trap[];
   /** Burst-room candidates (index = BurstRoom.id) and the look-alike side doors around them. */ bursts: BurstRoom[]; fakeDoors: FakeDoor[];
   labels: Label[]; doors: Door[]; notes: Note[]; steps: Step[];
@@ -256,7 +273,7 @@ const PROP_OPAQUE: Partial<Record<PropType, boolean>> = { barrier: false, bench:
  * eye-to-eye sight over it isn't a knife edge between client and server.
  */
 const PROP_TOP: Partial<Record<PropType, number>> = {
-  car: 1.62, van: 1.75, bus: 2.8, truck: 3.1, container: 2.62, dumpster: 1.96, crate: 3.2, barrel: 1.25,
+  car: 1.62, van: 1.75, bus: 2.8, truck: 3.1, container: 2.62, billboard: 2.62, tent: 2.62, cabin: 2.62, hopper: 2.62, barge: 2.62, dumpster: 1.96, crate: 3.2, barrel: 1.25,
   tree: 4.9, pine: 4.85, rock: 1.55, fountain: 0.6, shelf: 2.25, desk: 0.8, bed: 0.85, counter: 1.14, pillar: CEIL_H,
   gen: 1.4, radio: 1.5, terminal: 1.93, battery: 1.1, beacon: 0.6,
 };
@@ -288,6 +305,7 @@ export class LevelBuilder {
   readonly props: Prop[] = []; readonly pickups: Pickup[] = []; readonly lamps: Vec2[] = [];
   readonly arrows: Arrow[] = []; readonly labels: Label[] = []; readonly mounts: Mount[] = []; readonly traps: Trap[] = [];
   readonly bursts: BurstRoom[] = []; readonly fakeDoors: FakeDoor[] = [];
+  readonly decos: Deco[] = [];
   readonly doors: Door[] = []; readonly notes: Note[] = []; readonly steps: Step[] = [];
   readonly checkpointSpawns: Record<number, Vec2[]> = {};
   readonly densityRects: DensityRect[] = [];
@@ -523,6 +541,18 @@ export class LevelBuilder {
   }
 
   /**
+   * Client-only scenery with no collision (Deco), on this storey. (x, z) and `x1`, `z1`, `w`, `d` are in tiles
+   * (fractions allowed); `y` (above this storey's floor) and `h` are in metres.
+   */
+  deco(kind: DecoKind, x: number, z: number, o: Omit<Partial<Deco>, 'kind' | 'x' | 'z'> = {}): this {
+    const m = (v: number | undefined) => (v === undefined ? undefined : v * TILE);
+    this.decos.push({ ...o, kind, x: x * TILE, z: z * TILE, y: this.baseY + (o.y ?? 0), x1: m(o.x1), z1: m(o.z1), w: m(o.w), d: m(o.d) });
+    return this;
+  }
+  /** A railway track between two points (tile coords): two steel rails on sleepers, drawn as geometry. No collision. */
+  rail(x0: number, z0: number, x1: number, z1: number): this { return this.deco('rail', x0, z0, { x1, z1 }); }
+
+  /**
    * Scale how many dormant wanderers the director places in a tile rect (default 1; 0 = none, e.g.
    * inside a set-piece arena; 2 = a crowded street). Applies to every storey of those tiles. Later
    * calls override earlier ones where they overlap. Safe rooms never get any.
@@ -751,7 +781,7 @@ export class LevelBuilder {
       ...meta, theme: meta.theme ?? this.theme, W: this.W, H: this.H, levels: this.levels,
       floor: this.floor, solid: this.solid, opaque: this.opaque, propCell: this.propCell, wallH: this.wallH, wallKind: this.wallKind,
       air: this.air, ramp: this.ramp, ladder: this.ladderCell, rampLo: this.rampLo, rampHi: this.rampHi, ramps: this.ramps,
-      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps, bursts: this.bursts, fakeDoors: this.fakeDoors,
+      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps, bursts: this.bursts, fakeDoors: this.fakeDoors, decos: this.decos,
       doors: this.doors, notes: this.notes, steps: this.steps, spawns: this.spawns, startCell: this.startCell, checkpointSpawns: this.checkpointSpawns,
       density: this.densityRects,
     };

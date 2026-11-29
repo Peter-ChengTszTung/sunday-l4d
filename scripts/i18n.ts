@@ -19,6 +19,7 @@ function chapterStrings(i: number): string[] {
   for (const p of d.pickups) if (p.label) out.push(p.label);
   for (const dr of d.doors) if (dr.label) out.push(dr.label);
   for (const l of d.labels) out.push(l.text);
+  for (const x of d.decos ?? []) if (x.text) out.push(x.text);
   return [...new Set(out.filter((s) => /[A-Za-z]/.test(s)))];
 }
 const sharedStrings = (): string[] => [

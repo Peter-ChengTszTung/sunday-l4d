@@ -58,7 +58,7 @@ const THEME: Theme = {
   fog: 0x4f7c7a, fogNear: 14, fogFar: 90,
   buildings: [0xcfe6dc, 0x9cc8bd, 0xe6c3d3, 0xeedfa6, 0x8fb4c6, 0xd3a7bf, 0xb3d5ad, 0x7aa59c],
   floors: {
-    [F.TILES]: 0xcfe9df, [F.INTERIOR]: 0xc9a3b8, [F.WOOD]: 0xd9c27e, [F.SAFE]: 0xf0e2b6,
+    [F.TILES]: 0xcfe9df, [F.INTERIOR]: 0xc9a3b8, [F.WOOD]: 0xc98a5a, [F.SAFE]: 0xf0e2b6,
     [F.CONCRETE]: 0x76858a, [F.ASPHALT]: 0x434b58, [F.WATER]: 0x2c5a72,
   },
 };
@@ -134,6 +134,10 @@ export function build() {
   b.carve(34, 49, 37, 62, F.TILES);
   gurney(34, 53, 1, 2); b.prop('bench', 37, 58, 1, 2);
   b.label('AMBULANCE ENTRANCE', 35.5, 56, 12, RED, E);
+  // Over the entrance, on the ER roof's edge: the lit EMERGENCY box sign; behind it the tower's upper floors as a windowed
+  // block on its south wall, well over the heads of anyone on the ER roof (both scenery, no collision).
+  b.deco('lightbox', 36, 63, { y: STOREY + 0.25, w: 4.5, h: 1.3, text: 'EMERGENCY', color: 0xffffff, color2: 0xe03131 });
+  b.deco('facade', 24, 37.125, { y: 6.8, w: 30, d: 0.25, h: 5.45, color: 0xcfe8e0 });
   b.lamp(35.5, 60);
   // The bay is behind the start, so the way back to it is signposted from the ER: a lit doorway, its
   // name on the ER floor, and ammo just inside to draw the eye down the corridor.
@@ -343,6 +347,8 @@ export function build() {
   b.prop('bench', 124, 56, 1, 3); b.prop('bench', 161, 50, 1, 3);
   b.pick('ammo', 125, 41); b.pick('ammo', 162, 41); b.pick('medkit', 162, 67);
   b.label('FOOD COURT', 143, 49.5, 34, LEMON);
+  // The skylight's glazing bars over the court, at the mezzanine's ceiling; the lamps under it hang from them as pendants.
+  b.deco('atrium', 131, 46, { x1: 156, z1: 69, h: 2 * STOREY + 0.1 });
   for (const [x, z] of [[127, 48], [127, 58], [160, 48], [160, 60], [143, 54], [136, 62], [150, 58], [143, 66]]) b.lamp(x, z);
   b.arrow(143, 46, N); b.arrow(129.5, 42, N);
   zz(150, 54, WEST); zz(138, 58, N);
@@ -943,6 +949,9 @@ export function build() {
   b.prop('counter', 190, 44, 1, 3, { color: 0xc9b8ff });                  // ticket podium
   b.prop('bench', 208, 36, 4, 1); b.prop('bench', 194, 36, 1, 3); b.prop('bush', 219, 33); b.prop('bush', 186, 48);
   b.label('GALLERIA CINEPLEX', 208, 40, 18, MAGENTA, WEST);
+  // The marquee on the lobby's north wall (over head height) with its row of bulbs, and poster light boxes along the wall.
+  b.deco('marquee', 203, 33, { y: 2.7, w: 7, d: 0.4, h: 1.25, text: 'GALLERIA CINEPLEX', color: 0xc8324b });
+  for (const [x, c] of [[192.5, 0x74c0fc], [195, 0xff8fc8], [211.5, 0xffd43b], [214, 0x9775fa], [216.5, 0x63e6be]] as const) b.deco('poster', x, 33, { y: 0.7, w: 0.7, h: 2, color: c });
   b.label('MIDNIGHT MARATHON: SNOOZLE 1, 2, 3', 208, 42.6, 9, LEMON, WEST);
   b.label('SCREEN 2', 188.5, 34.6, 12, GOLD, S);
   b.note(213, 44, "Usher's clipboard", 'Midnight Marathon, Screen 2: 212 tickets. Everybody dozed off in part 2. I stayed up on pick-n-mix. At 3 they all stood up at once, humming. Benji');
@@ -1016,7 +1025,8 @@ export function build() {
   b.fill(37, 32, 40, 35);                                                 // roof access C (opens onto the south edge)
   b.label('ROOF ACCESS A', 56.5, 24, 10, CREAM); b.label('ROOF ACCESS B', 14.5, 35.6, 10, CREAM); b.label('ROOF ACCESS C', 34.5, 36, 9, CREAM);
   // The helipad: big H, landing lights, skid marks, no helicopter.
-  b.label('H', 32, 19.5, 110, CREAM); b.label('NO HELICOPTER', 32, 27.5, 12, RED);
+  b.deco('helipad', 32, 19.5, { w: 5 });                                  // a 10 m painted circle, the H, perimeter lights
+  b.label('NO HELICOPTER', 32, 27.5, 12, RED);
   b.label('~~ skid marks ~~', 38, 13, 14, '#2b2b3a', 0.4);
   for (const [x, z] of [[25, 12], [39, 12], [25, 27], [39, 27]]) b.prop('beacon', x, z);
   // HVAC units, vents and crates: imperfect cover.

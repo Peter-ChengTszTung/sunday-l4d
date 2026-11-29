@@ -57,9 +57,9 @@ export const META = { id: 'ch3', title: 'Night Freight', subtitle: 'Mallow Bay R
 const S = 0, E = Math.PI / 2, WEST = -Math.PI / 2, N = Math.PI;
 const SODIUM = '#ffb347', CREAM = '#fff1c9', RED = '#ff5a5a', GOLD = '#ffd43b', LAV = '#c9a8ff', PINK = '#ff8fc8';
 const TEAL = '#5fd6c8', STEEL = '#a9aec4', RUSTL = '#ff8a5c', WHITE_L = '#f4f4ff';
-const CHERRY = 0xc8324b, YELLOW = 0xf2c14e, LAVTANK = 0xc9a8ff, WHITE = 0xeef2f6;
+const CHERRY = 0xc8324b, YELLOW = 0xf2c14e, LAVTANK = 0xa88fe0, WHITE = 0xeef2f6;
 /** National Guard olive drab, canvas khaki, coal black. */
-const OLIVE = 0x5a6b3a, KHAKI = 0x9a8f62, COAL = 0x26242c;
+const OLIVE = 0x5a6b3a, KHAKI = 0x9a8f62, COAL = 0x3a3542;
 const OLIVE_L = '#b8c77a';
 /** Rust-red and teal boxes, with a few ochre, navy and grey ones. */
 const BOX = [0xb5523b, 0x2f8f8a, 0x8a3a32, 0x3f6f8a, 0xc98a3a, 0x2a6a66, 0xa84a5a, 0x5a6478];
@@ -84,15 +84,10 @@ export function build() {
   let bi = 0;
   /** A shipping container / boxcar / reefer; colour cycles through the rust-and-teal palette. */
   const box = (x: number, z: number, w: number, d: number, color?: number) => b.prop('container', x, z, w, d, { color: color ?? BOX[bi++ % BOX.length] });
-  /** A pair of rails between two points (tile coords), painted as steel lines either side of the centre. */
-  const rail = (x0: number, z0: number, x1: number, z1: number) => {
-    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 12));
-    const ux = dx / len, uz = dz / len, rot = Math.atan2(dz, dx), chars = '━'.repeat(Math.ceil((len / n) * 2) + 1);
-    for (let i = 0; i < n; i++) {
-      const mx = x0 + (dx * (i + 0.5)) / n, mz = z0 + (dz * (i + 0.5)) / n;
-      for (const s of [-0.36, 0.36]) b.label(chars, mx - uz * s, mz + ux * s, 20, STEEL, rot);
-    }
-  };
+  /** A railway track between two points (tile coords): rails and sleepers, drawn as geometry (no collision). */
+  const rail = (x0: number, z0: number, x1: number, z1: number) => b.rail(x0, z0, x1, z1);
+  /** A coal wagon or tub: a ribbed hopper heaped with coal (blocks as a container does). */
+  const coal = (x: number, z: number, w: number, d: number) => b.prop('hopper', x, z, w, d, { color: COAL });
   /** Sleeper trail: dropped slippers and pillows pointing the way the sleepwalkers went. */
   const zz = (x: number, z: number, rot = N) => b.label('zZ', x, z, 18, LAV, rot);
   /** Lavender fog leaking from the tanks, drifting toward the river. */
@@ -413,8 +408,9 @@ export function build() {
   }
   b.label('HX-9 SIDING', 125, 8.6, 14, RED, 0);
   // Lavender tanks with the Snoozle logo, leaking fog.
-  for (const x of [126, 138, 150, 162]) { b.prop('tank', x, 10, 6, 6, { color: LAVTANK }); b.label('SNOOZLE', x + 3, 17, 12, PINK, 0); }
-  for (const x of [132, 144, 156, 168]) { b.prop('tank', x, 22, 6, 6, { color: LAVTANK }); b.label('HUSH', x + 3, 29, 12, LAV, 0); }
+  // (The logos are plates on the tanks' south faces, 5 m up, not paint on the ground.)
+  for (const x of [126, 138, 150, 162]) { b.prop('tank', x, 10, 6, 6, { color: LAVTANK }); b.deco('sign', x + 3, 15.935, { y: 4.6, w: 2.3, h: 1.3, text: 'SNOOZLE', color: 0xe64980, color2: 0xfff1e0 }); }
+  for (const x of [132, 144, 156, 168]) { b.prop('tank', x, 22, 6, 6, { color: LAVTANK }); b.deco('sign', x + 3, 27.935, { y: 4.6, w: 1.8, h: 1.3, text: 'HUSH', color: 0x6a4fb0, color2: 0xfff1e0 }); }
   for (const x of [130, 142, 154, 166]) { b.prop('valve', x, 18); fog(x + 2, 19); }
   b.prop('barrier', 120, 18, 1, 6); b.prop('barrier', 128, 32, 6, 1); b.prop('barrier', 150, 33, 6, 1);
   // Valve catwalk (storey 1): a walkway on stilts over the valve row between the two tank rows,
@@ -575,7 +571,7 @@ export function build() {
   b.prop('truck', 160, 90, 2, 6, { color: 0xe8e0f4 }); b.label('HX-9', 161, 97.4, 11, LAV, 0);   // a tanker trailer that never left
   b.prop('truck', 174, 96, 2, 4, { color: YELLOW });                       // forklift
   for (const [x, z] of [[164, 92], [169, 104], [162, 108], [173, 108]]) b.prop('pallet', x, z, 2, 2);
-  for (const [x, z] of [[166, 96], [167, 96], [176, 104], [159, 102]]) b.prop('barrel', x, z, 1, 1, { color: LAVTANK });   // HX-9 drums
+  for (const [x, z] of [[166, 96], [167, 96], [176, 104], [159, 102]]) b.prop('barrel', x, z, 1, 1, { color: 0xb89ae8 });   // HX-9 drums
   b.prop('crate', 171, 100); b.prop('crate', 160, 113);
   b.pick('ammo', 176, 112); b.pick('medkit', 159, 112);
   for (const [x, z] of [[166, 88], [175, 94], [159, 106.6], [170, 112]]) b.lamp(x, z);
@@ -600,8 +596,8 @@ export function build() {
   }
   // Jetties and moored barges.
   b.carve(120, 123, 122, 131, F.SIDEWALK); b.carve(150, 123, 152, 129, F.SIDEWALK);
-  b.prop('container', 88, 125, 10, 3, { color: 0x2b2a36 }); b.prop('container', 104, 125, 12, 3, { color: 0x3a2a2a });
-  b.prop('container', 124, 124, 10, 3, { color: 0x2b3a36 }); b.prop('container', 154, 125, 12, 3, { color: 0x2b2a36 });
+  b.prop('barge', 88, 125, 10, 3, { color: 0x3a3040 }); b.prop('barge', 104, 125, 12, 3, { color: 0x3a3040, rot: -Math.PI / 2 });
+  b.prop('barge', 124, 124, 10, 3, { color: 0x3a3040 }); b.prop('barge', 154, 125, 12, 3, { color: 0x3a3040, rot: -Math.PI / 2 });
   b.prop('crate', 120, 131); b.prop('barrel', 152, 129);
   b.pick('ammo', 122, 130); b.pick('medkit', 150, 128);
   b.label('BARGE: MALLOW MAID', 129, 125.5, 10, CREAM, 0); b.label('JETTY', 121, 125, 10, CREAM, S);
@@ -716,7 +712,7 @@ export function build() {
   // and a dead-end yard of bonded boxes. Out of sight of the apron, 60 m from the cannon.
   b.carve(14, 179, 25, 180, F.CONCRETE); b.carve(26, 179, 40, 187, F.CONCRETE);
   b.walls(26, 188, 41, 188, WALL.FENCE, 3); b.walls(41, 179, 41, 187, WALL.FENCE, 3);
-  box(28, 182, 1, 5); box(30, 182, 1, 5); box(35, 181, 4, 1); box(35, 185, 4, 1, COAL);
+  box(28, 182, 1, 5); box(30, 182, 1, 5); box(35, 181, 4, 1); coal(35, 185, 4, 1);
   b.prop('crate', 33, 186); b.prop('pallet', 38, 183, 1, 2);
   b.pick('ammo', 39, 187); b.pick('firebomb', 32, 187);                     // dark pocket, flashlight on
   b.label('BONDED YARD', 33, 183.5, 12, STEEL, WEST); b.lamp(26.5, 181);
@@ -781,6 +777,8 @@ export function build() {
   b.fill(21, 149, 38, 152);
   b.walls(21, 149, 26, 152, WALL.BUILDING, 3.4); b.walls(27, 149, 38, 152, WALL.BUILDING, 1.2);
   b.carve(22, 150, 25, 151, F.SAFE); b.carve(26, 150, 26, 151, F.SAFE); b.carve(27, 150, 37, 151, F.SAFE);
+  // The flatcar's deck: plank caps on its low sides, a steel sill, stake posts, planks underfoot (scenery only).
+  b.deco('flatdeck', 27, 149, { x1: 39, z1: 153, w: 1, h: 1.2 });
   const cabDoor = b.door(23, 152, 24, 152, 'shutter', 'BERTHA');
   const ignition = b.obj('valve', 26, 153, 'Pour the diesel and crank Bertha');
   b.label('BERTHA', 18.5, 147.6, 26, '#fff3e0', 0); b.label('No. 9 DIESEL, 1958', 30, 147.8, 11, CREAM, 0);
@@ -963,7 +961,7 @@ export function build() {
   b.label('TURNTABLE', 44, 221.9, 12, GOLD, WEST);
   for (const r of [0.6, 1.2, 1.9, 2.5]) { const c = Math.cos(r), sn = Math.sin(r); rail(44 + c * 10, 222 + sn * 10, 44 + c * 17, 222 + sn * 17); }   // spokes
   // Coal wagons: a line east of the pit.
-  for (const z of [213, 219, 225]) box(58, z, 2, 6, COAL);
+  for (const z of [213, 219, 225]) coal(58, z, 2, 6);
   // Roundhouse: five bays open to the turntable, two back doors to the depot lane.
   b.fill(26, 200, 62, 210); b.walls(26, 200, 62, 210, WALL.BUILDING, 7);
   b.carve(27, 201, 61, 208, F.INTERIOR);
@@ -984,13 +982,13 @@ export function build() {
   b.label('COAL STAGE', 25.5, 233.6, 12, CREAM, WEST); b.label('LADDER', 13.5, 226.4, 10, GOLD, 0);
   b.level(1);
   b.carve(8, 228, 19, 237, F.CONCRETE);
-  box(9, 231, 2, 1, COAL); box(9, 235, 2, 1, COAL); box(15, 234, 1, 2, COAL);   // coal tubs
+  coal(9, 231, 2, 1); coal(9, 235, 2, 1); coal(15, 234, 1, 2);   // coal tubs
   b.pick('rifle', 12, 236); b.pick('ammo', 17, 236); b.pick('firebomb', 9, 229);
   b.label('COAL STAGE', 14, 232.5, 11, CREAM, E);
   b.lamp(11, 230); b.lamp(17, 235);
   b.level(0);
   // Depot clutter: a dead engine and tender on the depot line, a water crane, ash pits.
-  b.prop('bus', 28, 240, 6, 2, { color: COAL }); box(35, 240, 5, 2, COAL);
+  b.prop('bus', 28, 240, 6, 2, { color: COAL }); coal(35, 240, 5, 2);
   b.prop('pillar', 26, 236, 1, 1, { color: 0x3a3a48 }); b.label('WATER CRANE', 26.5, 238.4, 9, STEEL, 0);
   b.label('ASH PIT', 50, 236.5, 10, STEEL, WEST); b.prop('barrier', 47, 235, 6, 1);
   for (const [x, z] of [[64, 214], [66, 228], [24, 218], [30, 246], [60, 246], [14, 214]]) b.prop('crate', x, z);

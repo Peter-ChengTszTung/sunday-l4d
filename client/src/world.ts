@@ -2,21 +2,44 @@
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
 import { TILE, CEIL_H, STOREY, WEAPONS } from '../../shared/constants';
-import { F, hash2, isIndoor, type Level, type Pickup, type Note, type Prop } from '../../shared/level';
+import { F, hash2, isIndoor, type Level, type Pickup, type Note, type Prop, type Deco } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, make, merge, trs, toMesh } from './geo';
 import { app, device, Batch, DRAW, drawAs, toonMat, inkBack, makeToon, makeUnlit, meshEntity, canvasTexture, freeTexture, whiteTex, setTint } from './gfx';
 import { buildCull, type CullStats, type WorldCull } from './cull';
 import { worldGun } from './viewmodel';
 import { inkGeo, pickupGeo } from './pickups';
 import { type Ctx, CHUNK, lampIndoor, nightOf, storeysOf, storeyOfY } from './worldkit';
+import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
-import { buildSideDoors } from './sidedoors';
+import { buildSideDoors, closedStoreys } from './sidedoors';
+import { AREA_STYLES, areaMap, wallCaps, ceilingUnder } from './areas';
 
 const T = TILE;
+/** `c` with every channel scaled by `k` (clamped). */
+const tone = (c: number, k: number): number => { const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k))); return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255); };
+/** Unit ridge prism: 1 x 1 footprint, 1 tall, centred like `box()`, its ridge along z (tents, pitched roofs, a pediment). */
+const prism: Geo = (() => {
+  const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] }, k = Math.hypot(1, 0.5);
+  const face = (n: number[], pts: number[][]) => {
+    const b = g.pos.length / 3;
+    for (const p of pts) { g.pos.push(p[0], p[1], p[2]); g.nor.push(n[0], n[1], n[2]); g.uv.push(0, 0); }
+    for (let i = 1; i < pts.length - 1; i++) g.idx.push(b, b + i, b + i + 1);
+  };
+  face([1 / k, 0.5 / k, 0], [[0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [0, 0.5, -0.5], [0, 0.5, 0.5]]);
+  face([-1 / k, 0.5 / k, 0], [[-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [0, 0.5, 0.5], [0, 0.5, -0.5]]);
+  face([0, 0, 1], [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0, 0.5, 0.5]]);
+  face([0, 0, -1], [[0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [0, 0.5, -0.5]]);
+  face([0, -1, 0], [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]]);
+  return g;
+})();
+/** Lettered plates (billboards, logos, banners, lit box signs) share one atlas: pixels per metre, and the atlas width. */
+const SIGN_PX = 128, SIGN_W = 1024;
+const SIGN_FONT = 'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
 
 export interface PickupView { def: Pickup; group: pc.Entity; float: pc.Entity; taken: boolean; shown: boolean }
 export interface NoteView { def: Note; group: pc.Entity; read: boolean }
@@ -79,24 +102,85 @@ export function buildWorld(L: Level): World {
   // ------------------------------------------------------------------ props
   const cube = box(), cyl = cylinder(14), cone = cylinder(10, 0, 1), ball = sphere(10, 7), shade = cylinder(12, 0.4, 1);
   const glows: Geo[] = [];
+  // Lettered plates: a quad each, cut from one atlas for the chapter (unlit, so painted ones are dimmed by hand at night).
+  interface SignSprite { text: string; fg: number; bg: number; lit: boolean; pw: number; ph: number; px: number; py: number }
+  const signSprites = new Map<string, SignSprite>(), signQuads: { sp: SignSprite; p: number[]; k: number }[] = [];
+  const paintK = 1 - 0.42 * ctx.night;
+  const _sv = new pc.Vec3();
+  /** A plate of `text`, `w` x `h` m, centred on `m`'s origin in its xy plane, read from the +z side. `lit`: a light box. */
+  const sign = (text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number, lit = false): void => {
+    const pw = Math.min(SIGN_W - 2, Math.round(w * SIGN_PX)), ph = Math.max(8, Math.round((pw * h) / w));
+    const key = [text, pw, ph, fg, bg, lit].join('|');
+    let sp = signSprites.get(key);
+    if (!sp) signSprites.set(key, sp = { text: tr(text), fg, bg, lit, pw, ph, px: 0, py: 0 });
+    const p: number[] = [];
+    for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]) { m.transformPoint(_sv.set(x, y, 0), _sv); p.push(_sv.x, _sv.y, _sv.z); }
+    signQuads.push({ sp, p, k: lit ? 1 : paintK });
+  };
+  /** A thin square bar from a to b (any direction), `t` thick. */
+  const strut = (b: Batch, color: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t = 0.1, outline: 'box' | 'none' = 'none'): void => {
+    const dx = bx - ax, dy = by - ay, dz = bz - az, run = Math.hypot(dx, dz), len = Math.hypot(run, dy);
+    if (len < 1e-3) return;
+    // Along local x: tipped up about z, then turned about y (geo.ts `trs` applies Rx Ry Rz).
+    b.add(cube, color, trs((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, 0, run < 1e-4 ? 0 : Math.atan2(-dz, dx), Math.atan2(dy, run), len, t, t), outline, 0.02);
+  };
+  // What the walls say about each room (areas.ts), read off the grid with every side door shut: a burst room's door and
+  // its look-alikes are the same wall there, so nothing hung or coloured from these can tell them apart.
+  const closedS = closedStoreys(ctx).S, areas = areaMap(def, closedS), caps = wallCaps(def, closedS);
+  /** The named area's look at tile (x, z) on storey `lv` (`AREA_STYLES[0]`, all blank, outside any). */
+  const areaAt = (x: number, z: number, lv: number) => AREA_STYLES[x < 0 || z < 0 || x >= W || z >= H ? 0 : areas[lv * WH + z * W + x]];
+  /**
+   * Height above its floor of the ceiling a fixture at (x, z) metres on storey `lv` hangs from: the lowest over the
+   * indoor tiles round the point (lamps sit on tile corners). CEIL_H in an ordinary room, less in a hut, a cab or a
+   * bus, 0 where a room there is open to the sky (nothing to hang from).
+   */
+  const ceilingAt = (x: number, z: number, lv: number): number => {
+    let h = CEIL_H;
+    for (const [ox, oz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
+      const cx = Math.floor((x + ox) / T), cz = Math.floor((z + oz) / T);
+      if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
+      const n = lv * WH + cz * W + cx;
+      if (!closedS.wall[n] && isIndoor(closedS.look[n]) && def.floor[n] !== F.NONE) h = Math.min(h, ceilingUnder(caps[n]));
+    }
+    return h;
+  };
+  /** Food-court style atria: lamps under their glazing hang from it as pendants. */
+  const atria = def.decos.filter((d) => d.kind === 'atrium');
   for (const p of def.props) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
+  for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
   for (const l of def.lamps) {
     // `ly`: the floor the lamp stands on (or hangs over).
     const ly = l.y ?? 0, b = batchFor(l.x, l.z), at = (m: pc.Mat4) => trs(l.x, ly, l.z).mul(m);
-    if (lampIndoor(ctx, l)) {
+    const llv = storeyOfY(ly, S.levels);
+    // The ceiling it hangs from: lower in a hut, a cab, a bus. None in a room open to the sky (a flatcar, a pen):
+    // such a lamp stands on a post like one in the street.
+    const ch = lampIndoor(ctx, l) ? ceilingAt(l.x, l.z, llv) : 0, low = ch < CEIL_H - 0.01;
+    if (ch > 0) {
       // Ceiling fixtures indoors: a pendant in wooden rooms, a fluorescent panel elsewhere.
-      if (floorOf(Math.floor(l.x / T), Math.floor(l.z / T), storeyOfY(ly, S.levels)) === F.WOOD) {
-        b.add(cyl, 0x2b2840, at(trs(0, CEIL_H - 0.4, 0, 0, 0, 0, 0.02, 0.8, 0.02)), 'none');
-        b.add(shade, 0xe8a44f, at(trs(0, CEIL_H - 0.95, 0, 0, 0, 0, 0.42, 0.32, 0.42)), 'smooth', 0.02);
-        glows.push(make(ball, 0xffe9b0, trs(l.x, ly + CEIL_H - 1.12, l.z, 0, 0, 0, 0.15)));
-        glowSpots.push({ x: l.x, y: ly + CEIL_H - 1.15, z: l.z, size: 1.3, color: 0xffd9a0, k: 0.55 });
+      if (floorOf(Math.floor(l.x / T), Math.floor(l.z / T), llv) === F.WOOD) {
+        // (Under a low ceiling the flex is shorter, so the shade stays above head height.)
+        const rod = low ? Math.max(0.15, Math.min(0.8, ch - 2.75)) : 0.8;
+        b.add(cyl, 0x2b2840, at(trs(0, ch - rod / 2, 0, 0, 0, 0, 0.02, rod, 0.02)), 'none');
+        b.add(shade, 0xe8a44f, at(trs(0, ch - rod - 0.15, 0, 0, 0, 0, 0.42, 0.32, 0.42)), 'smooth', 0.02);
+        glows.push(make(ball, 0xffe9b0, trs(l.x, ly + ch - rod - 0.32, l.z, 0, 0, 0, 0.15)));
+        glowSpots.push({ x: l.x, y: ly + ch - rod - 0.35, z: l.z, size: 1.3, color: 0xffd9a0, k: 0.55 });
       } else {
         const ry = hash2(Math.round(l.x * 3) + 7, Math.round(l.z * 3) + 13) < 0.5 ? 0 : Math.PI / 2;
-        // (With a floor right above, the panel hangs a hair lower so its ink outline stays out of that floor.)
-        b.add(cube, 0x3a3654, at(trs(0, CEIL_H - 0.045 - (S.levels > 1 ? 0.025 : 0), 0, 0, ry, 0, 1.56, 0.09, 0.56)), 'box', 0.018);
-        glows.push(make(cube, 0xf2fbff, trs(l.x, ly + CEIL_H - 0.1 - (S.levels > 1 ? 0.025 : 0), l.z, 0, ry, 0, 1.4, 0.04, 0.4))); // 3 cm under the panel either way
-        glowSpots.push({ x: l.x, y: ly + CEIL_H - 0.3, z: l.z, size: 1.5, color: 0xcfeaff, k: 0.4 });
+        // (With a floor right above, the panel hangs a hair lower so its ink outline stays out of that floor.
+        // A lowered ceiling has its own roof over it, not a floor.)
+        const drop = !low && S.levels > 1 ? 0.025 : 0;
+        b.add(cube, 0x3a3654, at(trs(0, ch - 0.045 - drop, 0, 0, ry, 0, 1.56, 0.09, 0.56)), 'box', 0.018);
+        glows.push(make(cube, 0xf2fbff, trs(l.x, ly + ch - 0.1 - drop, l.z, 0, ry, 0, 1.4, 0.04, 0.4))); // 3 cm under the panel either way
+        glowSpots.push({ x: l.x, y: ly + ch - 0.3, z: l.z, size: 1.5, color: 0xcfeaff, k: 0.4 });
       }
+    } else if (atria.some((a) => Math.abs(a.y - ly) < 0.5 && l.x >= a.x && l.x <= (a.x1 ?? a.x) && l.z >= a.z && l.z <= (a.z1 ?? a.z))) {
+      // Under an atrium's glazing: a mall pendant on a long rod from the glazing bars, a drum shade, a warm globe.
+      const top = atria.find((a) => Math.abs(a.y - ly) < 0.5 && l.x >= a.x && l.x <= (a.x1 ?? a.x) && l.z >= a.z && l.z <= (a.z1 ?? a.z))!.h ?? 8;
+      b.add(cyl, 0x2b2840, at(trs(0, (top + 3.5) / 2, 0, 0, 0, 0, 0.025, top - 3.5, 0.025)), 'none');
+      b.add(cyl, 0xff8fc8, at(trs(0, 3.25, 0, 0, 0, 0, 0.5, 0.5, 0.5)), 'smooth', 0.025);
+      b.add(cyl, 0xfff1e0, at(trs(0, 3.25, 0, 0, 0, 0, 0.505, 0.12, 0.505)), 'none');
+      glows.push(make(ball, 0xffe9b0, trs(l.x, ly + 2.92, l.z, 0, 0, 0, 0.24)));
+      glowSpots.push({ x: l.x, y: ly + 2.95, z: l.z, size: 1.8, color: 0xffd9a0, k: 0.6 });
     } else {
       // Street lamp: footing, post, a lantern under a flat cap.
       b.add(cyl, 0x2b2840, at(trs(0, 0.22, 0, 0, 0, 0, 0.15, 0.44, 0.15)), 'smooth', 0.018);
@@ -116,6 +200,42 @@ export function buildWorld(L: Level): World {
     if (hulls.length) cull.put({ ...merge(hulls), nor: [] }, inkBack, true);
   }
   if (glows.length) add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));
+  if (signQuads.length) {
+    // Pack the plates in rows (tallest first), then one mesh and one texture for them all.
+    const list = [...signSprites.values()].sort((a, b) => b.ph - a.ph);
+    let x = 0, y = 0, row = 0;
+    for (const sp of list) {
+      if (x + sp.pw + 2 > SIGN_W) { x = 0; y += row; row = 0; }
+      sp.px = x + 1; sp.py = y + 1; x += sp.pw + 2; row = Math.max(row, sp.ph + 2);
+    }
+    const ah = y + row, g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
+    for (const q of signQuads) {
+      const b = g.pos.length / 3, { sp } = q, u0 = sp.px / SIGN_W, u1 = (sp.px + sp.pw) / SIGN_W, v0 = sp.py / ah, v1 = (sp.py + sp.ph) / ah;
+      for (const v of q.p) g.pos.push(v);
+      for (let i = 0; i < 4; i++) g.col.push(q.k, q.k, q.k);
+      g.uv.push(u0, v1, u1, v1, u1, v0, u0, v0); g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    const tex = canvasTexture(() => {
+      const cv = document.createElement('canvas'); cv.width = SIGN_W; cv.height = ah;
+      const c = cv.getContext('2d')!;
+      for (const sp of list) {
+        c.save(); c.translate(sp.px, sp.py);
+        // (A pixel of the plate's own colour all round, so the quad's edge never filters in a neighbour.)
+        c.fillStyle = hex(sp.bg); c.fillRect(-1, -1, sp.pw + 2, sp.ph + 2);
+        const e = Math.max(2, Math.round(sp.ph * 0.05));
+        c.strokeStyle = sp.lit ? 'rgba(255,255,255,0.55)' : 'rgba(26,18,38,0.7)'; c.lineWidth = e; c.strokeRect(e * 1.5, e * 1.5, sp.pw - e * 3, sp.ph - e * 3);
+        let size = sp.ph * 0.62;
+        c.font = `900 ${size}px ${SIGN_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        const tw = c.measureText(sp.text).width, room = sp.pw - e * 7;
+        if (tw > room) { size *= room / tw; c.font = `900 ${size}px ${SIGN_FONT}`; }
+        c.fillStyle = hex(sp.fg); c.fillText(sp.text, sp.pw / 2, sp.ph / 2 + size * 0.04);
+        c.restore();
+      }
+      return cv;
+    });
+    textures.push(tex);
+    cull.put(g, mat(drawAs(DRAW.PIECE, makeUnlit({ tex }))), true);
+  }
 
   function drawProp(b: Batch, p: Prop): void {
     const cx = (p.x + p.w / 2) * T, cz = (p.z + p.d / 2) * T, r = hash2(p.x * 5 + 3, p.z * 7 + 1);
@@ -157,8 +277,19 @@ export function buildWorld(L: Level): World {
           b.add(cube, 0xbfe6ff, at(trs(0, 2.0, -l / 2 - 0.01, 0, 0, 0, w * 0.85, 0.9, 0.06)), 'none');
         } else {
           b.add(cube, c, at(trs(0, 1.75, l * 0.12, 0, 0, 0, w, 2.7, l * 0.74)));
-          b.add(cube, 0xff6b6b, at(trs(0, 1.2, -l * 0.38, 0, 0, 0, w * 0.95, 1.8, l * 0.22)));
+          // The cab takes the body's colour, a shade darker. Army olive: a darker cab, a canvas tilt over hoops, a white star plate.
+          const army = c === 0x5a6b3a || c === 0x5f6b3f, cabW = w * 0.95;
+          b.add(cube, army ? 0x4a5a30 : tone(c, 0.82), at(trs(0, 1.2, -l * 0.38, 0, 0, 0, cabW, 1.8, l * 0.22)));
           b.add(cube, 0xbfe6ff, at(trs(0, 1.6, -l * 0.49, 0, 0, 0, w * 0.8, 0.6, 0.05)), 'none');
+          for (const sx of [-1, 1]) b.add(cube, 0xfff3a8, at(trs(sx * w * 0.32, 0.72, -l * 0.49 - 0.012, 0, 0, 0, 0.3, 0.18, 0.05)), 'none');
+          b.add(cube, 0x3a3554, at(trs(0, 0.42, -l * 0.49 - 0.03, 0, 0, 0, cabW + 0.06, 0.22, 0.14)), 'box', 0.02);
+          if (army) {
+            for (const k of [-0.3, 0, 0.3]) b.add(cube, 0x4a5530, at(trs(0, 1.79, l * 0.12 + k * l * 0.74, 0, 0, 0, w + 0.16, 2.78, 0.12)), 'none');
+            b.add(cube, 0x2b2540, at(trs(0, 1.3, l * 0.49 + 0.012, 0, 0, 0, w * 0.94, 0.05, 0.03)), 'none');   // tailgate line
+            b.add(cube, 0x4a5530, at(trs(0, 0.82, l * 0.49 + 0.02, 0, 0, 0, w * 0.96, 0.86, 0.05)), 'none');   // tailgate
+            for (const sx of [-1, 1]) b.add(cube, 0xf4f4ff, at(trs(sx * (cabW / 2 + 0.012), 1.05, -l * 0.38, 0, 0, 0, 0.03, 0.5, 0.5)), 'none');
+            for (const sx of [-1, 1]) b.add(cube, 0x4a5a30, at(trs(sx * (cabW / 2 + 0.03), 1.05, -l * 0.38, Math.PI / 4, 0, 0, 0.02, 0.26, 0.26)), 'none');   // the star, as a diamond
+          }
         }
         for (const sx of [-1, 1]) for (const sz of [-0.36, 0.36]) b.add(cyl, 0x2b2540, at(trs(sx * w * 0.45, 0.45, sz * l, 0, 0, Math.PI / 2, 0.45, 0.3, 0.45)), 'smooth');
         break;
@@ -170,8 +301,11 @@ export function buildWorld(L: Level): World {
         // Dark base rail, corner posts and locking bars on the door end.
         b.add(cube, 0x2b2540, at(trs(0, 0.09, 0, 0, 0, 0, wid - 0.11, 0.18, len - 0.06)), 'none');
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube, 0x3a3554, at(trs(sx * (wid / 2 - 0.1), 1.3, sz * (len / 2 - 0.07), 0, 0, 0, 0.14, 2.64, 0.14)), 'none');
-        for (const sx of [-0.45, -0.15, 0.15, 0.45]) b.add(cube, 0xe8e3f0, at(trs(sx * (wid - 0.4), 1.3, -len / 2 + 0.03, 0, 0, 0, 0.05, 2.2, 0.05)), 'none');
-        b.add(cube, 0xfff1e0, at(trs(0, 1.9, len / 2 - 0.04, 0, 0, 0, (wid - 0.4) * 0.5, 0.4, 0.02)), 'none');
+        // (Two pairs about the door seam, at most 0.5 m apart: on a wide box they used to spread metres across the end.)
+        const gap = Math.min(0.5, (wid - 0.4) * 0.3);
+        for (const sx of [-1.5, -0.5, 0.5, 1.5]) b.add(cube, tone(c, 1.35), at(trs(sx * gap, 1.3, -len / 2 + 0.03, 0, 0, 0, 0.05, 2.2, 0.05)), 'none');
+        b.add(cube, 0x2b2540, at(trs(0, 1.3, -len / 2 + 0.042, 0, 0, 0, 0.03, 2.4, 0.02)), 'none');
+        b.add(cube, 0xfff1e0, at(trs(0, 1.9, len / 2 - 0.04, 0, 0, 0, Math.min(1.2, (wid - 0.4) * 0.5), 0.4, 0.02)), 'none');
         break;
       }
       case 'barrier':
@@ -280,12 +414,17 @@ export function buildWorld(L: Level): World {
       case 'pillar': {
         // Up to the ceiling. Under another storey that hangs 3 cm below the floor above (arch.ts): the top goes
         // between the two, since on the floor line itself it flickered with that floor.
-        const lv = p.lv ?? 0, ph = lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE ? CEIL_H - 0.015 : CEIL_H;
+        // (Under a lowered ceiling, a hut's or a cab's, it stops at that; in a room open to the sky it stands full height.)
+        const lv = p.lv ?? 0, pcx = Math.floor(p.x + p.w / 2), pcz = Math.floor(p.z + p.d / 2);
+        const pch = isIndoor(floorOf(pcx, pcz, lv)) ? ceilingUnder(caps[lv * WH + pcz * W + pcx]) : 0;
+        const ph = pch > 0 && pch < CEIL_H - 0.01 ? pch : lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE ? CEIL_H - 0.015 : CEIL_H;
+        // A named area paints its own pillars (a parking garage's lilac concrete: areas.ts `pillar`), plinth and capital a shade darker.
+        const ac = col === undefined ? areaAt(pcx, pcz, lv).pillar : undefined, trim = ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
         // (The shaft stops a hair under the capital's top, or the two tops fight.)
-        b.add(cube, col ?? 0xbdb5cc, at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)));
+        b.add(cube, col ?? ac ?? 0xbdb5cc, at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)));
         // Plinth, capital and a painted safety band.
-        b.add(cube, 0x8f88a6, at(trs(0, 0.2, 0, 0, 0, 0, wid * 0.72, 0.4, len * 0.72)), 'box', 0.02);
-        b.add(cube, 0x8f88a6, at(trs(0, ph - 0.18, 0, 0, 0, 0, wid * 0.74, 0.36, len * 0.74)), 'box', 0.02);
+        b.add(cube, trim, at(trs(0, 0.2, 0, 0, 0, 0, wid * 0.72, 0.4, len * 0.72)), 'box', 0.02);
+        b.add(cube, trim, at(trs(0, ph - 0.18, 0, 0, 0, 0, wid * 0.74, 0.36, len * 0.74)), 'box', 0.02);
         b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
         b.add(cube, 0x2b2540, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)), 'none');
         break;
@@ -337,9 +476,17 @@ export function buildWorld(L: Level): World {
           }
           const R = wid / 2 - 0.2, H = covered ? Math.min(9, 2 + wid, CEIL_H - 0.15 - R * 0.3) : Math.min(9, 2 + wid);
           b.add(cyl, c, at(trs(0, H / 2, 0, 0, 0, 0, R, H, R)), 'smooth');
-          b.add(cyl, 0xfff1e6, at(trs(0, H * 0.55, 0, 0, 0, 0, R + 0.04, H * 0.16, R + 0.04)), 'smooth');
+          // Two welded seam bands, a shallow dome, and a ladder up the side in a safety cage.
+          for (const k of [0.34, 0.68]) b.add(cyl, tone(c, 0.8), at(trs(0, H * k, 0, 0, 0, 0, R + 0.04, 0.16, R + 0.04)), 'none');
+          b.add(cyl, tone(c, 0.72), at(trs(0, 0.2, 0, 0, 0, 0, R + 0.06, 0.4, R + 0.06)), 'none');
           b.add(ball, c, at(trs(0, H, 0, 0, 0, 0, R, R * 0.3, R)), 'smooth');
-          b.add(cube, 0x2b2540, at(trs(R + 0.06, H / 2, 0, 0, 0, 0, 0.08, H, 0.45)), 'none');
+          for (const sz of [-0.2, 0.2]) b.add(cube, 0x2b2540, at(trs(R + 0.09, H / 2, sz, 0, 0, 0, 0.05, H, 0.05)), 'none');
+          for (let y = 0.4; y < H - 0.1; y += 0.4) b.add(cube, 0x2b2540, at(trs(R + 0.09, y, 0, 0, 0, 0, 0.04, 0.04, 0.4)), 'none');
+          if (H > 4) for (let y = 2.4; y < H - 0.2; y += 0.9) {
+            b.add(cube, 0x54506e, at(trs(R + 0.82, y, 0, 0, 0, 0, 0.04, 0.05, 0.74)), 'none');
+            for (const sz of [-0.35, 0.35]) b.add(cube, 0x54506e, at(trs(R + 0.45, y, sz, 0, 0, 0, 0.74, 0.05, 0.04)), 'none');
+          }
+          if (H > 4) for (const [ox, oz] of [[0.82, -0.35], [0.82, 0.35], [0.82, 0]]) b.add(cube, 0x54506e, at(trs(R + ox, (H + 2.2) / 2, oz, 0, 0, 0, 0.035, H - 2.4, 0.035)), 'none');
         } else {
           // Tanker car: a horizontal barrel on a low chassis.
           const R = Math.min(wid / 2 - 0.15, 1.3), l = len - 0.6, y = 0.75 + R;
@@ -355,6 +502,284 @@ export function buildWorld(L: Level): World {
         b.add(cyl, 0x5a5670, at(trs(0, 1.6, 0, 0, 0, 0, 0.18, 3.2, 0.18)), 'smooth');
         b.add(cube, 0x6f7f9a, at(trs(0, 0.3, 0, 0, 0, 0, 1.2, 0.6, 1.2)));
         break;
+      case 'billboard': {
+        // A Snoozle hoarding: a 3 m board raised 2 m on two posts, its face looking along `rot` (0 = +z).
+        const face = p.rot ?? (p.w > p.d ? 0 : Math.PI / 2), bw = len - 0.4, f = (m: pc.Mat4) => at(m, face);
+        for (const sx of [-1, 1]) b.add(cube, 0x5a4a5e, f(trs(sx * (bw / 2 - 0.9), 1.6, -0.22, 0, 0, 0, 0.25, 3.2, 0.25)), 'box', 0.02);
+        b.add(cube, 0x5a4a5e, f(trs(0, 3.5, 0, 0, 0, 0, bw, 3, 0.2)));
+        b.add(cube, 0xfff1e0, f(trs(0, 3.5, 0.105, 0, 0, 0, bw - 0.3, 2.7, 0.02)), 'none');
+        b.add(cube, 0xff8fc8, f(trs(0, 2.45, 0.12, 0, 0, 0, bw - 0.3, 0.6, 0.02)), 'none');
+        // The sleepy moon and its "zZ", then the slogan across the board.
+        const mx = -(bw / 2 - 1.25);
+        b.add(cyl, 0xffe066, f(trs(mx, 3.85, 0.118, Math.PI / 2, 0, 0, 0.72, 0.03, 0.72)), 'none');
+        b.add(cyl, 0xfff1e0, f(trs(mx + 0.3, 4.0, 0.126, Math.PI / 2, 0, 0, 0.56, 0.03, 0.56)), 'none');
+        sign('zZ', f(trs(mx + 0.75, 4.45, 0.126)), 0.8, 0.5, 0x8f61bd, 0xfff1e0);
+        const sw = Math.min(7.4, bw - 2.9);
+        if (sw > 2) sign('SNOOZLE: SLEEP TIGHT!', f(trs(mx + 1.1 + sw / 2 + 0.2, 3.7, 0.126)), sw, Math.min(1.1, sw * 0.17), 0xe64980, 0xfff1e0);
+        break;
+      }
+      case 'tent': {
+        // A ridge tent: canvas down to the ground, a darker door flap in one gable, a ridge pole poking out.
+        const c = col ?? 0x7fb7d9, tw = wid - 0.3, tl = len - 0.3;
+        b.add(prism, c, at(trs(0, 1.2, 0, 0, 0, 0, tw, 2.4, tl)), 'box', 0.035);
+        b.add(cube, tone(c, 0.62), at(trs(0, 0.75, -tl / 2, 0, 0, 0, Math.min(0.8, tw * 0.3), 1.5, 0.03)), 'none');
+        b.add(cube, tone(c, 0.8), at(trs(0, 0.06, 0, 0, 0, 0, tw + 0.06, 0.12, tl - 0.06)), 'none');
+        b.add(cube, 0x8a5a3c, at(trs(0, 2.38, 0, 0, 0, 0, 0.07, 0.07, tl + 0.3)), 'none');
+        break;
+      }
+      case 'cabin': {
+        // A hut the size of a container: plank walls, a 0.6 m pitched roof, one window and a door.
+        const c = col ?? 0xb5894f, cw = wid - 0.15, cl = len - 0.1;
+        b.add(cube, c, at(trs(0, 1.0, 0, 0, 0, 0, cw, 2.0, cl)));
+        for (const y of [0.55, 1.05, 1.55]) b.add(cube, tone(c, 0.82), at(trs(0, y, 0, 0, 0, 0, cw + 0.024, 0.03, cl + 0.024)), 'none');
+        b.add(cube, 0x3a3554, at(trs(0, 0.1, 0, 0, 0, 0, cw + 0.04, 0.2, cl + 0.04)), 'none');
+        b.add(prism, 0x8a5a4a, at(trs(0, 2.3, 0, 0, 0, 0, cw + 0.4, 0.6, cl + 0.3)), 'box', 0.035);
+        for (const sx of [-1, 1]) {
+          b.add(cube, 0xfff1e0, at(trs(sx * (cw / 2 + 0.012), 1.25, cl * 0.18, 0, 0, 0, 0.03, 0.86, 1.0)), 'none');
+          b.add(cube, 0xbfe6ff, at(trs(sx * (cw / 2 + 0.03), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.84)), 'none');
+          b.add(cube, 0xfff1e0, at(trs(sx * (cw / 2 + 0.045), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.05)), 'none');
+        }
+        b.add(cube, tone(c, 0.6), at(trs(0, 0.95, -cl / 2 - 0.012, 0, 0, 0, 0.8, 1.7, 0.03)), 'none');
+        b.add(cube, 0xffd43b, at(trs(0.26, 0.95, -cl / 2 - 0.035, 0, 0, 0, 0.07, 0.07, 0.03)), 'none');
+        break;
+      }
+      case 'hopper': {
+        // A coal wagon: ribbed steel sides on a low frame, heaped with coal.
+        const c = col ?? 0x3a3542, hw = wid - 0.3, hl = len - 0.2;
+        b.add(cube, c, at(trs(0, 1.38, 0, 0, 0, 0, hw, 1.75, hl)));
+        b.add(cube, 0x2b2540, at(trs(0, 0.42, 0, 0, 0, 0, hw * 0.8, 0.2, hl - 0.2)), 'none');
+        b.add(cube, tone(c, 1.3), at(trs(0, 2.2, 0, 0, 0, 0, hw + 0.08, 0.12, hl + 0.08)), 'none');
+        for (let i = 0, n = Math.max(2, Math.round(hl / 2)); i <= n; i++) b.add(cube, tone(c, 0.78), at(trs(0, 1.36, -hl / 2 + 0.08 + (i * (hl - 0.16)) / n, 0, 0, 0, hw + 0.1, 1.7, 0.1)), 'none');
+        for (let i = 0, n = Math.max(1, Math.round(hl / 1.7)); i < n; i++) {
+          const k = hash2(p.x * 3 + i, p.z * 5 + 7);
+          b.add(ball, 0x1e1c24, at(trs((k - 0.5) * hw * 0.2, 2.2, -hl / 2 + ((i + 0.5) * hl) / n, 0, k * 6, 0, hw * 0.42, 0.28 + k * 0.14, Math.min(1.1, (hl / n) * 0.62))), 'none');
+        }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (hl > 3) b.add(cyl, 0x2b2540, at(trs(sx * hw * 0.42, 0.34, sz * (hl / 2 - 0.8), 0, 0, Math.PI / 2, 0.34, 0.2, 0.34)), 'smooth', 0.02);
+        break;
+      }
+      case 'barge': {
+        // A moored barge: a low dark hull with a rust rub rail and a waterline stripe, hatch covers and deck cargo
+        // along it and a wheelhouse aft, so it is a boat against the sky and not a slab.
+        const c = col ?? 0x3a3040, bw = wid - 0.3, bl = len - 0.2;
+        b.add(cube, c, at(trs(0, 0.5, 0, 0, 0, 0, bw, 1.6, bl)));
+        b.add(cube, 0xa8503c, at(trs(0, 1.15, 0, 0, 0, 0, bw + 0.12, 0.3, bl + 0.12)), 'box', 0.02);
+        b.add(cube, 0x6a2f38, at(trs(0, -0.08, 0, 0, 0, 0, bw + 0.05, 0.26, bl + 0.05)), 'none');
+        b.add(cube, tone(c, 1.25), at(trs(0, 1.33, 0, 0, 0, 0, bw - 0.5, 0.06, bl - 0.5)), 'none');
+        // Wheelhouse at the stern (local +z), with a lit window band and a funnel.
+        const wl = Math.min(3, bl * 0.2), wz = bl / 2 - wl / 2 - 0.5;
+        b.add(cube, 0xe8e0d4, at(trs(0, 1.95, wz, 0, 0, 0, bw * 0.6, 1.2, wl)), 'box', 0.025);
+        b.add(cube, 0xffe9b0, at(trs(0, 2.15, wz, 0, 0, 0, bw * 0.6 + 0.03, 0.36, wl * 0.7)), 'none');
+        b.add(cube, 0x6a2f38, at(trs(0, 2.58, wz, 0, 0, 0, bw * 0.66, 0.08, wl + 0.2)), 'none');
+        b.add(cyl, 0xa8503c, at(trs(0, 2.3, wz - wl / 2 - 0.4, 0, 0, 0, 0.22, 1.9, 0.22)), 'smooth', 0.02);
+        // Deck cargo forward of it: hatch covers, crates and drums of different heights.
+        const run = bl - wl - 2.2;
+        for (let i = 0, n = Math.max(1, Math.floor(run / 3.2)); i < n; i++) {
+          const k = hash2(p.x * 7 + i * 3, p.z * 11 + 5), z = -bl / 2 + 0.9 + ((i + 0.5) * run) / n, h = 0.45 + Math.floor(k * 3) * 0.4;
+          b.add(cube, [0x8a4a3a, 0x4a5466, 0x2f6f76, 0xc98a3a][Math.floor(k * 4)], at(trs((k - 0.5) * bw * 0.16, 1.33 + h / 2, z, 0, 0, 0, bw * (0.5 + k * 0.22), h, Math.min(2.4, (run / n) * 0.72))), 'box', 0.025);
+        }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cyl, 0x2b2540, at(trs(sx * (bw / 2 - 0.3), 1.5, sz * (bl / 2 - 0.35), 0, 0, 0, 0.1, 0.4, 0.1)), 'none');
+        break;
+      }
+    }
+  }
+
+  /** Scenery without collision (shared/level.ts Deco). 'rail' is the ground's (ground.ts). */
+  function drawDeco(b: Batch, d: Deco): void {
+    const yaw = d.rot ?? 0, w = d.w ?? 2, dp = d.d ?? 2, h = d.h ?? 1, text = d.text ?? '';
+    /** In the piece's frame: origin (x, y, z), +z the way it faces. */
+    const f = (m: pc.Mat4) => trs(d.x, d.y, d.z, 0, yaw, 0).mul(m);
+    /** A point of that frame in the world. */
+    const pt = (x: number, y: number, z: number): [number, number, number] => { const v = f(trs(x, y, z)).getTranslation(); return [v.x, v.y, v.z]; };
+    const glow = (g: Geo, color: number, m: pc.Mat4) => glows.push(make(g, color, f(m)));
+    const halo = (x: number, y: number, z: number, size: number, color: number, k: number) => { const [gx, gy, gz] = pt(x, y, z); glowSpots.push({ x: gx, y: gy, z: gz, size, color, k: k * (0.35 + 0.65 * ctx.night) }); };
+    switch (d.kind) {
+      case 'sign': {
+        // A painted plate against a surface: `color` the lettering, `color2` the plate.
+        const bg = d.color2 ?? 0x2b2540;
+        b.add(cube, tone(bg, 0.7), f(trs(0, h / 2, -0.03, 0, 0, 0, w + 0.14, h + 0.14, 0.08)), 'box', 0.02);
+        sign(text, f(trs(0, h / 2, 0.026)), w, h, d.color ?? 0xfff1c9, bg);
+        break;
+      }
+      case 'lightbox': {
+        // A lit box sign standing 0.3 m off the surface.
+        const bg = d.color2 ?? 0xe03131;
+        b.add(cube, 0x2b2540, f(trs(0, h / 2, 0.14, 0, 0, 0, w + 0.18, h + 0.18, 0.3)), 'box', 0.025);
+        sign(text, f(trs(0, h / 2, 0.306)), w, h, d.color ?? 0xffffff, bg, true);
+        halo(0, h / 2, 0.7, Math.max(1.6, w * 0.5), bg, 0.5);
+        break;
+      }
+      case 'marquee': {
+        // A cinema marquee: a box out from the wall, a lit title panel on its front and a row of bulbs under its edges.
+        const c = d.color ?? 0xc8324b;
+        b.add(cube, c, f(trs(0, h / 2, dp / 2, 0, 0, 0, w, h, dp)));
+        b.add(cube, tone(c, 0.7), f(trs(0, h + 0.06, dp / 2, 0, 0, 0, w + 0.16, 0.12, dp + 0.1)), 'box', 0.02);
+        b.add(cube, tone(c, 0.7), f(trs(0, 0.02, dp / 2, 0, 0, 0, w + 0.16, 0.12, dp + 0.1)), 'box', 0.02);
+        if (text) sign(text, f(trs(0, h / 2 + 0.03, dp + 0.012)), w - 0.6, h - 0.5, 0xc8324b, 0xfff1e0, true);
+        for (let i = 0, n = Math.max(2, Math.round(w / 0.5)); i <= n; i++) glow(ball, 0xffe066, trs(-w / 2 + (i * w) / n, -0.1, dp + 0.02, 0, 0, 0, 0.075));
+        for (let i = 1, n = Math.max(1, Math.round(dp / 0.5)); i < n; i++) for (const sx of [-1, 1]) glow(ball, 0xffe066, trs(sx * (w / 2 + 0.02), -0.1, (i * dp) / n, 0, 0, 0, 0.075));
+        for (let x = -w / 2 + 1.5; x < w / 2; x += 3) halo(x, -0.1, dp + 0.3, 1.5, 0xffe066, 0.45);
+        break;
+      }
+      case 'poster': {
+        // A poster light box: a dark frame, the lit sheet, and a simple picture on it (a moon over a band of colour).
+        const c = d.color ?? 0x74c0fc;
+        b.add(cube, 0x2b2540, f(trs(0, h / 2, 0.05, 0, 0, 0, w, h, 0.12)), 'box', 0.02);
+        glow(cube, c, trs(0, h / 2, 0.115, 0, 0, 0, w - 0.2, h - 0.2, 0.02));
+        glow(cube, tone(c, 0.55), trs(0, h * 0.24, 0.13, 0, 0, 0, w - 0.26, h * 0.3, 0.02));
+        glow(cyl, 0xfff1c9, trs(w * 0.12, h * 0.66, 0.13, Math.PI / 2, 0, 0, w * 0.2, 0.02, w * 0.2));
+        glow(cube, 0xfff1c9, trs(0, h * 0.14, 0.142, 0, 0, 0, w * 0.6, h * 0.05, 0.02));
+        halo(0, h / 2, 0.5, 1.4, c, 0.35);
+        break;
+      }
+      case 'facade': {
+        // A taller block of a building behind a frontage: rows of windows (a few lit), a parapet, a roof-top plant box.
+        const c = d.color ?? 0x7f6f9a;
+        b.add(cube, c, f(trs(0, h / 2, 0, 0, 0, 0, w, h, dp)), 'box', 0.04);
+        b.add(cube, tone(c, 0.78), f(trs(0, h + 0.15, 0, 0, 0, 0, w + 0.3, 0.3, dp + 0.3)), 'box', 0.03);
+        if (dp >= 3) b.add(cube, tone(c, 0.7), f(trs(w * 0.2, h + 0.9, 0, 0, 0, 0, w * 0.25, 1.2, dp * 0.4)), 'box', 0.03);
+        const cols = Math.max(2, Math.floor(w / 2.6)), rows = Math.max(1, Math.floor((h - 1.5) / 2.6));
+        for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) {
+          const x = -w / 2 + ((i + 0.5) * w) / cols, y = h - 1.6 - r * 2.6, lit = hash2(Math.round(d.x) + i * 7, Math.round(d.z) + r * 13) < 0.3 * ctx.night;
+          b.add(cube, tone(c, 0.72), f(trs(x, y, dp / 2 + 0.012, 0, 0, 0, 1.5, 1.6, 0.03)), 'none');
+          if (lit) glow(cube, 0xffe9b0, trs(x, y, dp / 2 + 0.035, 0, 0, 0, 1.3, 1.4, 0.02));
+          else b.add(cube, 0x3b3a66, f(trs(x, y, dp / 2 + 0.03, 0, 0, 0, 1.3, 1.4, 0.02)), 'none');
+        }
+        break;
+      }
+      case 'helipad': {
+        // A painted landing circle `w` across with a block H, and perimeter lights alternating green and amber.
+        const R = w / 2;
+        b.raw(make(ring(R - 0.4, R, 48), 0xf4f4ff, f(trs(0, 0.02, 0))));
+        for (const sx of [-1, 1]) b.add(cube, 0xf4f4ff, f(trs(sx * R * 0.26, 0.012, 0, 0, 0, 0, R * 0.13, 0.024, R * 0.9)), 'none');
+        b.add(cube, 0xf4f4ff, f(trs(0, 0.011, 0, 0, 0, 0, R * 0.38, 0.022, R * 0.13)), 'none');
+        for (let i = 0, n = 12; i < n; i++) {
+          const a = (i / n) * Math.PI * 2, x = Math.sin(a) * (R + 0.6), z = Math.cos(a) * (R + 0.6), c = i % 2 ? 0xffd43b : 0x63e6be;
+          b.add(cyl, 0x2b2540, f(trs(x, 0.06, z, 0, 0, 0, 0.14, 0.12, 0.14)), 'none');
+          glow(ball, c, trs(x, 0.16, z, 0, 0, 0, 0.09));
+          halo(x, 0.2, z, 0.9, c, 0.5);
+        }
+        break;
+      }
+      case 'atrium': {
+        // Glazing bars over a court: 0.15 m beams on a 4 m grid at roof height `h`, from (x, z) to (x1, z1).
+        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, c = d.color ?? 0x54506e, y = d.y + h;
+        const nx = Math.max(1, Math.round((x1 - d.x) / 4)), nz = Math.max(1, Math.round((z1 - d.z) / 4));
+        for (let i = 0; i <= nx; i++) { const x = d.x + ((x1 - d.x) * i) / nx; for (let j = 0; j < nz; j++) { const za = d.z + ((z1 - d.z) * j) / nz, zb = d.z + ((z1 - d.z) * (j + 1)) / nz; batchFor(x, (za + zb) / 2).add(cube, c, trs(x, y, (za + zb) / 2, 0, 0, 0, 0.15, 0.15, zb - za - 0.15), 'none'); } }
+        for (let j = 0; j <= nz; j++) { const z = d.z + ((z1 - d.z) * j) / nz; for (let i = 0; i < nx; i++) { const xa = d.x + ((x1 - d.x) * i) / nx, xb = d.x + ((x1 - d.x) * (i + 1)) / nx; batchFor((xa + xb) / 2, z).add(cube, c, trs((xa + xb) / 2, y + 0.02, z, 0, 0, 0, xb - xa, 0.19, 0.15), 'none'); } }
+        break;
+      }
+      case 'lanterns': {
+        // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between a pole at each end.
+        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, len = Math.hypot(x1 - d.x, z1 - d.z), n = Math.max(2, Math.round(len / 3)), top = d.y + (d.h ?? 4.4);
+        const at = (k: number): [number, number, number] => [d.x + (x1 - d.x) * k, top - 0.7 * Math.sin(Math.PI * k), d.z + (z1 - d.z) * k];
+        for (const [x, z] of [[d.x, d.z], [x1, z1]]) batchFor(x, z).add(cube, 0x2b2840, trs(x, (top + d.y - 0.3) / 2, z, 0, 0, 0, 0.09, top - d.y + 0.3, 0.09), 'none');
+        for (let i = 0; i < n; i++) { const a = at(i / n), c = at((i + 1) / n); strut(b, 0x2b2840, a[0], a[1], a[2], c[0], c[1], c[2], 0.03); }
+        for (let i = 0; i < n; i++) {
+          const [x, y, z] = at((i + 0.5) / n), c = (i + Math.round(d.x / 3)) % 2 ? 0xff7ac8 : 0xffb84a;
+          glows.push(make(ball, c, trs(x, y - 0.2, z, 0, 0, 0, 0.125, 0.15, 0.125)));
+          b.add(cube, 0x2b2840, trs(x, y - 0.03, z, 0, 0, 0, 0.08, 0.05, 0.08), 'none');
+          if (i % 2 === 0) glowSpots.push({ x, y: y - 0.2, z, size: 1.0, color: c, k: 0.45 * (0.35 + 0.65 * ctx.night) });
+        }
+        break;
+      }
+      case 'awning': {
+        // A striped stall awning over a `w` x `d` counter: corner posts inside the counter's footprint, bulbs along both edges.
+        const c = d.color ?? 0xff8fab, depth = dp + 1.3, n = Math.max(2, Math.round(w / 0.5)), sw = (w + 0.3) / n;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube, 0x54506e, f(trs(sx * (w / 2 - 0.12), 1.75, sz * (dp / 2 - 0.2), 0, 0, 0, 0.07, 1.3, 0.07)), 'none');
+        for (const sgn of [-1, 1]) {
+          // Two pitches meeting over the middle of the counter.
+          for (let i = 0; i < n; i++) b.add(cube, i % 2 ? 0xfff1e0 : c, f(trs(-(w + 0.3) / 2 + (i + 0.5) * sw, 2.42, (sgn * depth) / 4, sgn * 0.16, 0, 0, sw, 0.05, depth / 2 + 0.02)), 'none');
+          b.add(cube, 0x54506e, f(trs(0, 2.375, (sgn * depth) / 4, sgn * 0.16, 0, 0, w + 0.26, 0.03, depth / 2 - 0.03)), 'box', 0.04);
+          b.add(cube, tone(c, 0.8), f(trs(0, 2.26, sgn * (depth / 2 + 0.005), 0, 0, 0, w + 0.3, 0.16, 0.03)), 'none');
+          for (let i = 0, m = Math.max(2, Math.round(w / 1.6)); i < m; i++) {
+            const x = -w / 2 + ((i + 0.5) * w) / m;
+            b.add(cube, 0x2b2840, f(trs(x, 2.12, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.02, 0.18, 0.02)), 'none');
+            glow(ball, 0xffe9b0, trs(x, 1.98, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.07));
+          }
+        }
+        halo(0, 2.0, 0, 1.5, 0xffd9a0, 0.4);
+        break;
+      }
+      case 'portico': {
+        // A civic portico `w` wide: four 0.8 m columns `h` tall, an entablature and a pediment, and a banner hung between them.
+        const c = d.color ?? 0xd6cde0;
+        for (let i = 0; i < 4; i++) {
+          const x = -w / 2 + (i * w) / 3;
+          b.add(cyl, c, f(trs(x, h / 2, 0, 0, 0, 0, 0.4, h, 0.4)), 'smooth', 0.025);
+          b.add(cube, tone(c, 0.86), f(trs(x, h - 0.16, 0, 0, 0, 0, 1.1, 0.32, 1.1)), 'box', 0.02);
+        }
+        b.add(cube, tone(c, 0.94), f(trs(0, h + 0.4, 0, 0, 0, 0, w + 1.8, 0.8, 1.7)), 'box', 0.035);
+        b.add(cube, tone(c, 0.8), f(trs(0, h + 0.86, 0, 0, 0, 0, w + 2.1, 0.14, 1.9)), 'none');
+        b.add(prism, c, f(trs(0, h + 0.93 + 1.2, 0, 0, 0, 0, w + 2.1, 2.4, 1.5)), 'box', 0.035);
+        b.add(cyl, tone(c, 0.8), f(trs(0, h + 1.75, 0.76, Math.PI / 2, 0, 0, 0.6, 0.03, 0.6)), 'none');
+        if (text) {
+          const bw = w * 0.82, bh = 1.5, by = h - 2.6;
+          // (0.9 m out from the columns' line: clear of the plinths' capitals it hangs past.)
+          b.add(cube, d.color2 ?? 0xff7ac8, f(trs(0, by, 0.9, 0, 0, 0, bw + 0.3, bh + 0.24, 0.05)), 'box', 0.025);
+          sign(text, f(trs(0, by, 0.94)), bw, bh, 0xfff6e0, d.color2 ?? 0xff7ac8, true);
+          for (const sx of [-1, 1]) strut(b, 0x2b2840, ...pt(sx * (bw / 2 + 0.1), by + bh / 2 + 0.1, 0.9), ...pt(sx * (bw / 2 + 0.5), h + 0.1, 0.8), 0.04);
+          halo(0, by, 1.6, 4.5, d.color2 ?? 0xff7ac8, 0.3);
+        }
+        break;
+      }
+      case 'clocktower': {
+        // A `w` square tower `h` tall under a cone roof, a lit cream clock face on each side, its hands stopped at 3:00.
+        const c = d.color ?? 0x8a4a78, r = (d.d ?? 2.2) / 2, cy = h - 2.4;
+        b.add(cube, c, f(trs(0, h / 2, 0, 0, 0, 0, w, h, w)), 'box', 0.04);
+        b.add(cube, tone(c, 0.72), f(trs(0, 0.35, 0, 0, 0, 0, w + 0.3, 0.7, w + 0.3)), 'box', 0.03);
+        for (const y of [h * 0.38, h - 4.3]) b.add(cube, tone(c, 0.8), f(trs(0, y, 0, 0, 0, 0, w + 0.14, 0.22, w + 0.14)), 'none');
+        b.add(cube, tone(c, 0.72), f(trs(0, h - 0.2, 0, 0, 0, 0, w + 0.5, 0.4, w + 0.5)), 'box', 0.03);
+        b.add(cone, tone(c, 0.62), f(trs(0, h + 1.25, 0, 0, 0, 0, w * 0.74, 2.5, w * 0.74)), 'smooth', 0.04);
+        b.add(ball, 0xffd43b, f(trs(0, h + 2.6, 0, 0, 0, 0, 0.18)), 'smooth', 0.02);
+        for (let k = 0; k < 4; k++) {
+          const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m)), z = w / 2;
+          b.add(cyl, 0x2b2540, side(trs(0, cy, z + 0.02, Math.PI / 2, 0, 0, r + 0.14, 0.1, r + 0.14)), 'none');
+          glows.push(make(cyl, 0xfff1c9, side(trs(0, cy, z + 0.06, Math.PI / 2, 0, 0, r, 0.06, r))));
+          for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; glows.push(make(cube, 0x8a4a78, side(trs(Math.sin(a) * r * 0.84, cy + Math.cos(a) * r * 0.84, z + 0.095, 0, 0, -a, 0.07, i % 3 ? 0.14 : 0.24, 0.02)))); }
+          // Three o'clock: the minute hand straight up, the hour hand to the right as you face it.
+          glows.push(make(cube, 0x2b2540, side(trs(0, cy + r * 0.36, z + 0.1, 0, 0, 0, 0.09, r * 0.78, 0.02))));
+          glows.push(make(cube, 0x2b2540, side(trs(r * 0.25, cy, z + 0.1, 0, 0, 0, r * 0.56, 0.12, 0.02))));
+          glows.push(make(cyl, 0x2b2540, side(trs(0, cy, z + 0.105, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11))));
+          const hp = side(trs(0, cy, z + 0.6)).getTranslation();
+          glowSpots.push({ x: hp.x, y: hp.y, z: hp.z, size: r * 2.2, color: 0xffe9b0, k: 0.4 * (0.35 + 0.65 * ctx.night) });
+        }
+        break;
+      }
+      case 'flatdeck': {
+        // A flat wagon's deck round a walled well from (x, z) to (x1, z1) (long axis x, open at the low-x end), its walls
+        // `h` high and `w` thick: plank caps on the walls, a steel side sill, stake posts every 2 m, planks on the floor.
+        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, th = d.w ?? 2, PLANK = 0x8a5a3a, SILL = 0x3a3554, len = x1 - d.x, STAKE = 0.5;
+        for (const [za, zb, out] of [[d.z, d.z + th, -1], [z1 - th, z1, 1]] as const) {
+          const zo = out < 0 ? za : zb;
+          for (let i = 0, n = Math.max(1, Math.round(len / 0.5)); i < n; i++) b.add(cube, tone(PLANK, 0.92 + 0.16 * hash2(i, Math.round(za))), trs(d.x + ((i + 0.5) * len) / n, d.y + h + 0.035, (za + zb) / 2 + out * 0.04, 0, 0, 0, len / n - 0.02, 0.07, th + 0.08), 'none');
+          b.add(cube, SILL, trs(d.x + len / 2, d.y + h - 0.2, zo + out * 0.04, 0, 0, 0, len + 0.1, 0.3, 0.1), 'box', 0.02);
+          b.add(cube, 0x2b2540, trs(d.x + len / 2, d.y + 0.22, zo + out * 0.03, 0, 0, 0, len * 0.9, 0.44, 0.08), 'none');
+          for (const k of [0.16, 0.84]) for (const o of [-0.55, 0.55]) b.add(cyl, 0x2b2540, trs(d.x + len * k + o, d.y + 0.38, zo + out * 0.09, Math.PI / 2, 0, 0, 0.38, 0.1, 0.38), 'smooth', 0.02);
+          // Stakes: short steel posts in pockets on the sill, standing STAKE over the side (taller, they read as loose poles in the air).
+          for (let x = d.x + 1; x < x1 - 0.2; x += 2) {
+            b.add(cube, SILL, trs(x, d.y + h + (STAKE - 0.4) / 2, zo + out * 0.14, 0, 0, 0, 0.1, STAKE + 0.4, 0.1), 'box', 0.018);
+            b.add(cube, 0x2b2540, trs(x, d.y + h - 0.2, zo + out * 0.14, 0, 0, 0, 0.18, 0.2, 0.14), 'none');
+          }
+        }
+        const wz = z1 - d.z - 2 * th;
+        for (let i = 0, n = Math.max(1, Math.round(wz / 0.5)); i < n; i++) b.add(cube, tone(PLANK, 0.92 + 0.16 * hash2(i, 77)), trs(x1 - th / 2 + 0.04, d.y + h + 0.033, d.z + th + ((i + 0.5) * wz) / n, 0, 0, 0, th + 0.08, 0.066, wz / n - 0.02), 'none');
+        b.add(cube, SILL, trs(x1 + 0.04, d.y + h - 0.2, (d.z + z1) / 2, 0, 0, 0, 0.1, 0.28, z1 - d.z + 0.1), 'box', 0.02);
+        // Floor planks across the well.
+        for (let i = 0, n = Math.max(1, Math.round((len - th) / 0.5)); i < n; i++) b.add(cube, tone(PLANK, 0.86 + 0.2 * hash2(i, 31)), trs(d.x + ((i + 0.5) * (len - th)) / n, d.y + 0.009, (d.z + z1) / 2, 0, 0, 0, (len - th) / n - 0.02, 0.014, z1 - d.z - 2 * th - 0.02), 'none');
+        break;
+      }
+      case 'truss': {
+        // A steel truss from (x, z) to (x1, z1), `h` high above `y`: posts every 3 m, a top chord, diagonals.
+        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, len = Math.hypot(x1 - d.x, z1 - d.z), n = Math.max(1, Math.round(len / 3)), c = d.color ?? 0x54506e;
+        const at = (k: number): [number, number] => [d.x + ((x1 - d.x) * k) / n, d.z + ((z1 - d.z) * k) / n];
+        for (let i = 0; i <= n; i++) { const [x, z] = at(i); batchFor(x, z).add(cube, c, trs(x, d.y + h / 2, z, 0, Math.atan2(x1 - d.x, z1 - d.z), 0, 0.14, h, 0.14), 'none'); }
+        for (let i = 0; i < n; i++) {
+          const [ax, az] = at(i), [bx, bz] = at(i + 1), bb = batchFor((ax + bx) / 2, (az + bz) / 2);
+          strut(bb, c, ax, d.y + h, az, bx, d.y + h, bz, 0.16, 'box');
+          strut(bb, c, ax, d.y + (i % 2 ? h : 0.08), az, bx, d.y + (i % 2 ? 0.08 : h), bz, 0.08);
+        }
+        break;
+      }
     }
   }
 
@@ -465,20 +890,35 @@ export function buildWorld(L: Level): World {
       const hinges = hingesFor(d, e, base);
       // Seconds for a full swing: the drawbridge takes its time, the boom flicks up.
       const secs = d.kind === 'bridge' ? 7 : 1.8;
-      const v = { d, e, x: 0, z: 0, base, fold: 0, y: CEIL_H / 2, open: false, hinges, p: 0, secs };
+      const v = { d, e, x: 0, z: 0, base, fold: 0, h: CEIL_H, y: CEIL_H / 2, open: false, hinges, p: 0, secs };
       for (const h of hinges) h.pivot.setLocalRotation(h.closed);
       return v;
     }
     const tex = texFor(d.kind);
     // With storeys the door stops 3 cm under the floor above (at the hung ceiling): its top on that floor flickered.
     const dh = S.levels > 1 ? 0.03 : 0;
-    const e = add(meshEntity(mesh(make(box(), undefined, new pc.Mat4().setTRS(new pc.Vec3(0, -dh / 2, 0), pc.Quat.IDENTITY, new pc.Vec3(sx, CEIL_H - dh, sz)))), doorMat));
+    const lv = d.lv ?? 0, base = lv * STOREY;
+    // Its height: a storey, or in a wall lower than that (a bus, a hut, a locomotive cab, a fence) the wall's own, so it
+    // does not stand up over the roof. Read off the walls at the two ends of the doorway.
+    let dhh = CEIL_H - dh;
+    {
+      const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
+      const jamb = (cx: number, cz: number): void => {
+        if (cx < 0 || cz < 0 || cx >= W || cz >= H) return;
+        const n = lv * WH + cz * W + cx, top = closedS.top[n] - base;
+        if (closedS.wall[n] === 1 && top < CEIL_H - 0.01) dhh = Math.min(dhh, Math.max(2, top - 0.02));
+      };
+      if (alongX) for (let cz = d.z0; cz <= d.z1; cz++) { jamb(d.x0 - 1, cz); jamb(d.x1 + 1, cz); }
+      else for (let cx = d.x0; cx <= d.x1; cx++) { jamb(cx, d.z0 - 1); jamb(cx, d.z1 + 1); }
+    }
+    const short = dhh < CEIL_H - dh - 0.001;
+    // (The box hangs from the entity so that a full-height door's centre is the entity: it spans 0 .. dhh over the floor when shut.)
+    const e = add(meshEntity(mesh(make(box(), undefined, new pc.Mat4().setTRS(new pc.Vec3(0, (dhh - CEIL_H) / 2, 0), pc.Quat.IDENTITY, new pc.Vec3(sx, dhh, sz)))), doorMat));
     e.render!.meshInstances[0].setParameter('uTex', tex);
     const x = ((d.x0 + d.x1 + 1) / 2) * T, z = ((d.z0 + d.z1 + 1) / 2) * T;
     // A flat map's door slides away whole: a shutter up into the wall above, the others down into the
     // ground. With storeys that would poke into the room above or below, so there it rolls up (or
     // folds down) in place: `fold` squashes it against the ceiling (1) or the floor (-1).
-    const lv = d.lv ?? 0, base = lv * STOREY;
     let fold = 0;
     if (S.levels > 1) {
       const up = d.kind === 'shutter', k = up ? lv + 1 : lv - 1;
@@ -495,7 +935,9 @@ export function buildWorld(L: Level): World {
       }
       if (!clear && !(k < 0)) fold = up ? 1 : -1;
     }
-    const v = { d, e, x, z, base, fold, y: CEIL_H / 2, open: false, hinges: [] as Hinge[], p: 0, secs: 0 };
+    // A shutter in a low wall has nothing above it to slide into: it rolls up under its own top, on any map.
+    if (short && d.kind === 'shutter') fold = 1;
+    const v = { d, e, x, z, base, fold, h: dhh, y: CEIL_H / 2, open: false, hinges: [] as Hinge[], p: 0, secs: 0 };
     e.setPosition(x, base + v.y, z);
     return v;
   });
@@ -513,7 +955,8 @@ export function buildWorld(L: Level): World {
     // How far it has travelled, as the fraction of itself that has rolled away.
     const k = Math.max(0.05, 1 - Math.abs(v.y - CEIL_H / 2) / (CEIL_H - 0.3));
     v.e.setLocalScale(1, k, 1);
-    v.e.setPosition(v.x, v.base + (v.fold > 0 ? CEIL_H - (CEIL_H * k) / 2 : (CEIL_H * k) / 2), v.z);
+    // (Rolled up, its top stays where it was shut, `h` over the floor; folded down, its foot stays on the floor.)
+    v.e.setPosition(v.x, v.base + (v.fold > 0 ? v.h - k * (v.h - CEIL_H / 2) : (CEIL_H * k) / 2), v.z);
   };
 
   // ---------------------------------------------------------------- pickups

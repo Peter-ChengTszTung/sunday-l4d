@@ -20,6 +20,7 @@
 // Storeys: 0 street, 1 garage level 2 / rooftops / fire escape / storeroom / footbridge / Wharf Halt
 // and the freight bridge, 2 garage roof.
 import { LevelBuilder, F, WALL, type Theme } from '../level';
+import { STOREY } from '../constants';
 
 export const META = { id: 'ch1', title: 'Last Stop', subtitle: 'Downtown Mallow Bay' };
 
@@ -40,6 +41,9 @@ const THEME: Theme = {
 };
 
 const INTRO = '3:00 a.m. A sweet lavender fog rolled through Mallow Bay, and everyone asleep got out of bed and kept walking. You four were awake. Lucky you. Now the radio is crackling: a night dispatcher called Dot says there\'s a way out of town, and she\'ll talk you there. First, you have to get out of the laundromat.';
+
+/** Top of the freight bridge's parapet walls (m): 1.1 m over its deck. */
+const PARAPET = STOREY + 1.1;
 
 export function build() {
   const b = new LevelBuilder(236, 180, 3);
@@ -242,7 +246,8 @@ export function build() {
   b.paint(90, 148, 120, 158, F.CONCRETE);
   for (let i = 0; i < 12; i++) b.prop('gen', 93 + 2 * i, 151);
   for (let x = 92; x <= 118; x += 4) b.prop('pillar', x, 158);
-  b.label('SWEET DREAMS NIGHT', 105, 154.5, 40, PINK);
+  // The portico: four columns rising off the middle plinths to a pediment, the banner hung between them (scenery, no collision).
+  b.deco('portico', 106.5, 158.5, { w: 12, h: 7, rot: Math.PI, text: 'SWEET DREAMS NIGHT', color2: 0xff7ac8 });
   b.label('CITY HALL', 105, 147.6, 30, CREAM);
   b.note(116, 152, 'Clipboard by fog unit #12', 'Fog units calibrated to Dreamwell spec. Dr. W. Lowell requested postponement: "HX-9 not ready." Request denied. G. Pell. Proceed 3:00 a.m.');
   b.pick('ammo', 105, 131); b.pick('ammo', 95, 149);
@@ -403,6 +408,7 @@ export function build() {
   b.arrow(120, 44.5, WEST);
   b.carve(80, 34, 99, 54, F.SIDEWALK); b.paint(83, 37, 96, 51, F.ASPHALT);
   b.prop('pillar', 89, 43, 2, 2, { color: 0xd8c8a8 });                  // the clock, stopped at 3:00
+  b.deco('clocktower', 90, 44, { w: 1.6, d: 1.1, h: 12, color: 0x8a4a78 });   // the tower over that footing (scenery; the pillar is what blocks)
   b.prop('beacon', 89, 42); b.prop('bench', 85, 40, 1, 2); b.prop('bench', 93, 46, 1, 2);
   car(84, 50, E, 2, 1); b.prop('barrier', 95, 37, 1, 3);
   b.label('3:00', 90, 46.5, 44, GOLD);
@@ -573,7 +579,11 @@ export function build() {
   let si = 0;
   /** A solid row of market stalls from x0 to x1 on row z. */
   const stalls = (x0: number, x1: number, z: number) => {
-    for (let x = x0; x <= x1; x += 3) b.prop('counter', x, z, Math.min(3, x1 - x + 1), 1, { color: STALL[si++ % STALL.length] });
+    for (let x = x0; x <= x1; x += 3) {
+      const n = Math.min(3, x1 - x + 1), color = STALL[si++ % STALL.length];
+      b.prop('counter', x, z, n, 1, { color });
+      b.deco('awning', x + n / 2, z + 0.5, { w: n, d: 1, color });      // striped awning and bulbs over it
+    }
   };
   b.carve(34, 49, 58, 54, F.ASPHALT); b.paint(34, 49, 58, 49, F.SIDEWALK); b.paint(34, 54, 58, 54, F.SIDEWALK);
   b.prop('van', 46, 52, 3, 1, { color: 0xff8fab });                  // a crepe van, hatch still open
@@ -614,11 +624,13 @@ export function build() {
   // Footbridges. Not F.WOOD: wood is an indoor floor and gets a ceiling, which hung in the open air here.
   b.carve(58, 3, 60, 6, F.CONCRETE); b.carve(84, 3, 86, 6, F.CONCRETE);
   b.prop('container', 40, 4, 8, 2, { color: 0xc8324b }); b.prop('container', 66, 3, 7, 2, { color: 0x2f5f78 }); b.prop('container', 91, 4, 6, 2, { color: 0xffd43b });   // moored barges
-  car(45, 10, E, 2, 1); car(55, 13, WEST, 2, 1); b.prop('van', 63, 10, 3, 1, { color: 0x9775fa }); alarmCar(73, 12, E, 2, 1); car(81, 9, WEST, 2, 1); car(93, 13, E, 2, 1);
+  car(45, 13, E, 2, 1); car(55, 13, WEST, 2, 1); b.prop('van', 63, 13, 3, 1, { color: 0x9775fa }); alarmCar(73, 12, E, 2, 1); car(81, 13, WEST, 2, 1); car(93, 13, E, 2, 1);   // parked along the south kerb: the bank stays clear, the water shows
   // Alarm car mid-canal, in the rifle lane the canal horde runs down; ammo in its open boot.
   b.pick('ammo', 75, 12);
   b.prop('bench', 50, 7, 2, 1); b.prop('bench', 77, 7, 2, 1); b.prop('dumpster', 70, 16, 2, 1);
   b.pick('ammo', 66, 16); b.pick('rifle', 72, 1); b.pick('ammo', 73, 1); b.pick('medkit', 40, 1);   // the towpath pays for the detour
+  // Strings of paper lanterns across the water, bank to bank (their poles stand in the canal's edge; not at the footbridges).
+  for (let x = 37; x <= 97; x += 3) if (!(x >= 57 && x <= 61) && !(x >= 83 && x <= 87)) b.deco('lanterns', x, 3.08, { x1: x, z1: 6.92, h: 4.4 });
   b.label('LANTERN CANAL', 58, 11.5, 30, PINK, E);
   b.label('CANAL ARCH', 95.5, 8, 14, CREAM, E);
   for (const x of [40, 52, 64, 76, 88, 98]) b.lamp(x, 15.6);
@@ -715,8 +727,16 @@ export function build() {
   b.label('WHARF HALT', 187, 80, 18, CREAM, N); b.label('FREIGHT LINE', 176, 85, 14, GOLD, WEST);
   for (const [x, z] of [[187, 77.4], [185, 86.4], [172, 83.6], [158, 86.4], [146, 83.6]]) b.lamp(x, z);
   b.arrow(186.5, 78, S); b.arrow(186, 85, WEST); b.arrow(178, 85, WEST); b.arrow(160, 85, WEST); b.arrow(145, 85, WEST);
+  b.rail(141.5, 86.2, 191.5, 86.2);                                  // the freight line itself, along the deck's south side
   b.density(141, 76, 192, 86, 0.5);                                 // the alarm horde fills it
   b.level(0);
+  // The middle span is a viaduct, not an alley: the block either side of the deck stops below it (low roofs to look
+  // out over, Library Row's back street beyond), and the rows against the deck are a 1.1 m parapet under a steel truss.
+  // (The columns at x 147-148 keep their height: Wash Alley's side doors stand in them.)
+  b.walls(149, 76, 166, 82, WALL.BUILDING, 3.6); b.walls(155, 78, 160, 82, WALL.BUILDING, 3.0);
+  b.walls(149, 88, 166, 91, WALL.BUILDING, 3.6); b.walls(152, 89, 157, 91, WALL.BUILDING, 3.1);
+  b.walls(149, 83, 166, 83, WALL.BUILDING, PARAPET); b.walls(149, 87, 166, 87, WALL.BUILDING, PARAPET);
+  b.deco('truss', 149, 83.5, { x1: 167, z1: 83.5, y: PARAPET, h: 1.5 }); b.deco('truss', 149, 87.5, { x1: 167, z1: 87.5, y: PARAPET, h: 1.5 });
 
   // ------------------------------------------------------------------
   // 17. Mallow Junction freight yard and the signal box (checkpoint)

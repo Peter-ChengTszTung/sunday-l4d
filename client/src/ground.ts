@@ -4,14 +4,20 @@
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, hash2, type PropType } from '../../shared/level';
-import { type Geo } from './geo';
+import { type Geo, box, make, trs } from './geo';
 import { Batch, DRAW, drawAs, device, meshEntity, toonTexMat, canvasTexture, freeTexture, whiteTex, pixelAngle, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
+import { AREA_STYLES, areaMap } from './areas';
 
 const T = TILE;
 const PX = 32; // ground texture pixels per tile (6 cm texels)
+/** Floor lettering and guide arrows are decals from their own atlas: pixels per tile (1.6 cm texels), and how high they lie over the floor (m). */
+const DPX = 128, DECAL_Y = 0.01;
+/** Widest a decal atlas gets (pixels); its sprites are packed in rows. */
+const ATLAS_W = 1024;
+const FONT = 'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const WATER_Y = -0.24;
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 160;
@@ -31,6 +37,7 @@ const SLACK_M = 1, SLACK_PX = 0.75;
 interface Chunk {
   mi: pc.MeshInstance; x0: number; z0: number; x1: number; z1: number; tex: pc.Texture | null; paint: () => HTMLCanvasElement;
   /** The floors of the storeys above the ground (one atlas for the chunk): streamed by horizontal distance. */ upper?: boolean;
+  /** A decal mesh (lettering, arrows): hidden while its atlas is not loaded. */ decal?: boolean;
 }
 /** Base colour of each floor type under a chapter's theme. */
 export const floorColors = (theme: { floors?: Partial<Record<number, number>> }) => (f: number): V3 => rgb(theme.floors?.[f] ?? FLOOR_BASE[f] ?? 0x9d8fa5);
@@ -72,6 +79,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const { def, W, H, theme } = ctx, { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
   const sideDoor = closedStoreys(ctx).door;
+  // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
+  // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
+  const area = areaMap(def, closedStoreys(ctx).S);
   const rainy = (theme.floors?.[F.ASPHALT] ?? 0x5a5d84) < 0x404060; // dark wet asphalt: more puddles
   let hasWater = false;
   for (let i = 0; i < WH && !hasWater; i++) hasWater = def.floor[i] === F.WATER;
@@ -102,14 +112,17 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     // What casts a contact shadow: walls (upstairs, open air does not).
     // (A shut burst-room door's tile too: it has to look like the wall its look-alikes are.)
     const wallish = (x: number, z: number) => (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) || (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1);
-    const s = PX / 40; // signage strokes were authored for 40 px tiles
+    const s = PX / 40; // decal strokes were authored for 40 px tiles
     const hl = (x0: number, y: number, x1: number) => g.fillRect(x0, y, x1 - x0, 1);
     const vl = (x: number, y0: number, y1: number) => g.fillRect(x, y0, 1, y1 - y0);
     // Draw a margin of neighbouring tiles too, so decals and shadows that straddle a chunk edge match up.
     for (let z = cz0 - 1; z <= cz1; z++) for (let x = cx0 - 1; x <= cx1; x++) {
-      const f = floorOf(x, z);
+      let f = floorOf(x, z);
       if (f === F.NONE) continue;
-      const r = hash2(x, z), px = x * PX, pz = z * PX, base = floorBase(f);
+      const st = AREA_STYLES[area[o + z * W + x]];
+      const r = hash2(x, z), px = x * PX, pz = z * PX, base = st.floor !== undefined ? rgb(st.floor) : floorBase(f);
+      // (An area of bare concrete with a painted floor is poured, not lino: a garage deck gets slab joints.)
+      if (st.floor !== undefined && st.ceil === 'concrete' && f === F.INTERIOR) f = F.CONCRETE;
       const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;
       g.fillStyle = css(mul(base, flatTone ? 0.985 + r * 0.03 : 0.96 + r * 0.08));
       g.fillRect(px, pz, PX, PX);
@@ -175,6 +188,19 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         } else if (r > 0.93 && r < 0.95) { g.fillStyle = css(mul(base, 0.84)); g.fillRect(px + 4, pz + 6, 20, 14); } // tar patch
       } else if (f === F.WATER) {
         g.fillStyle = css(mul(base, 0.5)); g.fillRect(px, pz, PX, PX);
+      }
+      if (st.drains && z % 4 === 1) {
+        // A wet market's drain: a grated channel across the hall every 8 m, the floor darker where it falls to it,
+        // a square gully every 12 m along it.
+        const cy = pz + H2;
+        g.fillStyle = 'rgba(30,70,90,0.13)'; g.fillRect(px, cy - 8, PX, 16);
+        g.fillStyle = INKC + '0.62)'; g.fillRect(px, cy - 3, PX, 6);
+        g.fillStyle = css(mul(base, 0.6)); for (let i = 1; i < PX; i += 4) g.fillRect(px + i, cy - 2, 2, 4);
+        g.fillStyle = 'rgba(255,255,255,0.4)'; hl(px, cy + 3, px + PX);
+        if (x % 6 === 3) {
+          g.fillStyle = INKC + '0.7)'; g.fillRect(px + H2 - 6, cy - 6, 12, 12);
+          g.fillStyle = css(mul(base, 0.6)); for (let j = 0; j < 3; j++) g.fillRect(px + H2 - 4, cy - 4 + j * 3, 8, 2);
+        }
       }
     }
     // Baked contact shadow: two flat steps of darkening along walls (and water banks from the wet side).
@@ -243,18 +269,6 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       g.fillStyle = i % 2 ? '#1a1226' : '#ffd43b';
       g.fillRect(x * PX + (i * PX) / 4, z * PX, PX / 4, PX);
     }
-    const glyph = (x: number, z: number, rot: number, draw: () => void) => { g.save(); g.translate(x * PX, z * PX); g.rotate(rot); g.scale(s, s); draw(); g.restore(); };
-    // Arrow rot is a yaw (tip at (sin rot, cos rot), so PI/2 points +X); canvas rotation turns the other way.
-    for (const a of def.arrows) if (storeyOfY(a.y, levels) === lv) glyph(a.x, a.z, -a.rot, () => {
-      g.fillStyle = 'rgba(255,231,163,0.9)'; g.strokeStyle = '#1a1226'; g.lineWidth = 3; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(0, 32); g.lineTo(-22, 2); g.lineTo(-9, 2); g.lineTo(-9, -30); g.lineTo(9, -30); g.lineTo(9, 2); g.lineTo(22, 2); g.closePath();
-      g.stroke(); g.fill();
-    });
-    for (const l of def.labels) if (storeyOfY(l.y, levels) === lv) glyph(l.x, l.z, l.rot, () => {
-      const text = t(l.text);
-      g.font = `900 ${l.size}px ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 5; g.strokeStyle = '#1a1226'; g.lineJoin = 'round'; g.strokeText(text, 0, 0); g.fillStyle = l.color; g.fillText(text, 0, 0);
-    });
   };
   const floorOf = (x: number, z: number) => ctx.floorOf(x, z, 0);
 
@@ -421,6 +435,133 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     if (g.idx.length) batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
   }
 
+
+  // ------------------------------------------------- floor lettering and guide arrows
+  // Painted in the ground texture (6 cm texels) these were a blur underfoot. Each is now a quad a centimetre over
+  // the floor, cut from an atlas of its chunk at DPX pixels a tile: only the lettering is that sharp, and an atlas
+  // is streamed with the ground around the camera. The decal material is the ground's own shader with the
+  // texture's alpha let through, so paint takes the lamps, the torch and the fog exactly as the floor under it.
+  {
+    const desc = (toonTexMat as unknown as { shaderDesc: { vertexGLSL: string; fragmentGLSL: string; attributes: Record<string, string> } }).shaderDesc;
+    const OUT = 'gl_FragColor = vec4(fogged(c, vW), 1.0);';
+    if (!desc.fragmentGLSL.includes(OUT)) throw new Error('ground: the toon fragment shader no longer ends as the decal patch expects (gfx.ts toonFS)');
+    const decalMat = ctx.mat(new pc.ShaderMaterial({
+      uniqueName: 'ToonDecal', attributes: desc.attributes, vertexGLSL: desc.vertexGLSL,
+      fragmentGLSL: desc.fragmentGLSL.replace(OUT, 'gl_FragColor = vec4(fogged(c, vW), texture2D(uTex, vUv).a);'),
+    }));
+    decalMat.setParameter('uTint', [1, 1, 1]); decalMat.setParameter('uFogOn', 1); decalMat.setParameter('uTorchUse', 1); decalMat.setParameter('uCeil', 0);
+    decalMat.blendType = pc.BLEND_NORMAL; decalMat.depthWrite = false;
+    decalMat.update();
+    /** A sprite of the atlas: `w` x `h` in authoring units (40 to a tile), at pixel (px, py). */
+    interface Sprite { w: number; h: number; px: number; py: number; k: number; draw: (g: CanvasRenderingContext2D) => void }
+    /** Rough advance of `text` in ems (the atlas box is cut to this; the painter shrinks text that overruns it). */
+    const ems = (text: string): number => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0)!; n += c > 0x2e7f ? 1.02 : ch === ' ' ? 0.36 : c > 0x2000 ? 1 : 0.76; } return n; };
+    const drawArrow = (g: CanvasRenderingContext2D): void => {
+      g.fillStyle = 'rgba(255,231,163,0.9)'; g.strokeStyle = '#1a1226'; g.lineWidth = 3; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(0, 32); g.lineTo(-22, 2); g.lineTo(-9, 2); g.lineTo(-9, -30); g.lineTo(9, -30); g.lineTo(9, 2); g.lineTo(22, 2); g.closePath();
+      g.stroke(); g.fill();
+    };
+    ctx.chunks((cx0, cz0, cx1, cz1) => {
+      const inChunk = (x: number, z: number) => x >= cx0 && x < cx1 && z >= cz0 && z < cz1;
+      const sprites = new Map<string, Sprite>(), geo: Geo = newGeo();
+      const quads: { sp: Sprite; x: number; y: number; z: number; rot: number }[] = [];
+      let upper = false;
+      for (const a of def.arrows) if (inChunk(a.x, a.z)) {
+        let sp = sprites.get('>');
+        if (!sp) sprites.set('>', sp = { w: 50, h: 68, px: 0, py: 0, k: 1, draw: drawArrow });
+        // Arrow rot is a yaw (tip at (sin rot, cos rot), so PI/2 points +X); the quad turns the other way.
+        quads.push({ sp, x: a.x, y: a.y, z: a.z, rot: -a.rot }); upper ||= a.y > 0.5;
+      }
+      for (const l of def.labels) if (inChunk(l.x, l.z)) {
+        const text = t(l.text), key = `${text}|${l.size}|${l.color}`;
+        let sp = sprites.get(key);
+        if (!sp) {
+          const w = ems(text) * l.size + 12, h = l.size * 1.3 + 8;
+          sprites.set(key, sp = { w, h, px: 0, py: 0, k: 1, draw: (g) => {
+            g.font = `900 ${l.size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+            const tw = g.measureText(text).width + 8;
+            if (tw > w) g.scale(w / tw, w / tw);
+            g.lineWidth = 5; g.strokeStyle = '#1a1226'; g.lineJoin = 'round'; g.strokeText(text, 0, 0); g.fillStyle = l.color; g.fillText(text, 0, 0);
+          } });
+        }
+        quads.push({ sp, x: l.x, y: l.y, z: l.z, rot: l.rot }); upper ||= l.y > 0.5;
+      }
+      if (!quads.length) return;
+      // Pack: tallest first, in rows across the atlas. A sprite wider than the atlas is drawn smaller.
+      const K = DPX / 40, limit = Math.min(device.maxTextureSize, ATLAS_W * 2);
+      const list = [...sprites.values()].sort((a, b) => b.h - a.h);
+      let aw = ATLAS_W;
+      for (const sp of list) { const pw = sp.w * K + 2; if (pw > limit) sp.k = (limit - 2) / (sp.w * K); aw = Math.max(aw, Math.min(limit, Math.ceil(pw))); }
+      let x = 0, y = 0, row = 0;
+      for (const sp of list) {
+        const pw = Math.ceil(sp.w * K * sp.k) + 2, ph = Math.ceil(sp.h * K * sp.k) + 2;
+        if (x + pw > aw) { x = 0; y += row; row = 0; }
+        sp.px = x; sp.py = y; x += pw; row = Math.max(row, ph);
+      }
+      const ah = Math.min(device.maxTextureSize, y + row);
+      for (const q of quads) {
+        const { sp } = q, hw = sp.w / 80, hh = sp.h / 80, c = Math.cos(q.rot), sn = Math.sin(q.rot), b = geo.pos.length / 3;
+        const u0 = (sp.px + 1) / aw, u1 = (sp.px + 1 + sp.w * K * sp.k) / aw, v0 = (sp.py + 1) / ah, v1 = (sp.py + 1 + sp.h * K * sp.k) / ah;
+        for (const [lx, lz, u, v] of [[-hw, -hh, u0, v0], [-hw, hh, u0, v1], [hw, hh, u1, v1], [hw, -hh, u1, v0]]) {
+          geo.pos.push((q.x + lx * c - lz * sn) * T, q.y + DECAL_Y, (q.z + lx * sn + lz * c) * T);
+          geo.nor.push(0, 1, 0); geo.col.push(1, 1, 1); geo.uv.push(u, v);
+        }
+        geo.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      }
+      const paint = (): HTMLCanvasElement => {
+        const cv = document.createElement('canvas'); cv.width = aw; cv.height = ah;
+        const g = cv.getContext('2d')!;
+        for (const sp of list) {
+          g.save();
+          g.beginPath(); g.rect(sp.px, sp.py, Math.ceil(sp.w * K * sp.k) + 2, Math.ceil(sp.h * K * sp.k) + 2); g.clip();
+          g.translate(sp.px + 1 + (sp.w * K * sp.k) / 2, sp.py + 1 + (sp.h * K * sp.k) / 2); g.scale(K * sp.k, K * sp.k);
+          sp.draw(g);
+          g.restore();
+        }
+        return cv;
+      };
+      const mi = ctx.add(meshEntity(ctx.mesh(geo), decalMat)).render!.meshInstances[0];
+      mi.setParameter('uTex', whiteTex);
+      mi.visible = false;
+      // Blended draws go back to front: paint on the floor is behind everything else that blends, so it goes first.
+      mi.calculateSortDistance = () => 4e8;
+      chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, paint, upper, decal: true });
+    });
+  }
+
+  // ------------------------------------------------- railway track
+  // Two rails on sleepers along every 'rail' deco, in the prop batches of the chunks it crosses.
+  {
+    const unit = box(), GAUGE = 1.44, STEP = 0.7;
+    // No sleeper lies over floor lettering or an arrow (they are paint on the ballast between the rails): [x, z, cos, sin, half width, half height] in metres.
+    const paint: number[][] = [];
+    for (const a of def.arrows) paint.push([a.x * T, a.z * T, 1, 0, 1.5 * T, 1.5 * T, a.y]);
+    for (const l of def.labels) { const tx = t(l.text); paint.push([l.x * T, l.z * T, Math.cos(l.rot), Math.sin(l.rot), (tx.length * l.size * 0.8) / 80 * T + 1.3, (l.size * 1.3) / 80 * T + 1.3, l.y]); }
+    const painted = (x: number, z: number, y: number) => paint.some(([px, pz, c, sn, hw, hh, py]) => { const dx = x - px, dz = z - pz; return Math.abs(py - y) < 1 && Math.abs(dx * c + dz * sn) < hw && Math.abs(dz * c - dx * sn) < hh; });
+    for (const d of def.decos) {
+      if (d.kind !== 'rail' || d.x1 === undefined || d.z1 === undefined) continue;
+      const dx = d.x1 - d.x, dz = d.z1 - d.z, len = Math.hypot(dx, dz);
+      if (len < 0.1) continue;
+      const ux = dx / len, uz = dz / len, yaw = Math.atan2(ux, uz), lv = storeyOfY(d.y, levels);
+      const dry = (x: number, z: number) => { const f = ctx.floorOf(Math.floor(x / T), Math.floor(z / T), lv); return f !== F.NONE && f !== F.WATER; };
+      // Sleepers: 2.4 m x 0.25 m, every 0.7 m.
+      for (let i = 0, n = Math.floor(len / STEP); i <= n; i++) {
+        const x = d.x + ux * (i + 0.5) * (len / (n + 1)), z = d.z + uz * (i + 0.5) * (len / (n + 1));
+        if (dry(x, z) && !painted(x, z, d.y)) batchFor(x, z).raw(make(unit, 0x4a3a34, trs(x, d.y + 0.03, z, 0, yaw, 0, 2.4, 0.06, 0.25)));
+      }
+      // Rails: 0.08 m x 0.12 m steel with a worn bright top, in pieces of a few metres (so each lands in its own chunk).
+      for (let i = 0, n = Math.max(1, Math.ceil(len / 6)); i < n; i++) {
+        const sl = len / n, x = d.x + ux * (i + 0.5) * sl, z = d.z + uz * (i + 0.5) * sl;
+        if (!dry(x, z)) continue;
+        for (const s of [-GAUGE / 2, GAUGE / 2]) {
+          const rx = x + uz * s, rz = z - ux * s, b = batchFor(x, z);
+          b.raw(make(unit, 0x6a6478, trs(rx, d.y + 0.12, rz, 0, yaw, 0, 0.08, 0.12, sl)));
+          b.raw(make(unit, 0xb8b0c4, trs(rx, d.y + 0.183, rz, 0, yaw, 0, 0.05, 0.01, sl)));
+        }
+      }
+    }
+  }
+
   // A fragment at or beyond the fog distance comes out as flat fog colour whatever its texture holds, so
   // only the chunks around the camera need one. Anything that can show is painted at once (a chunk takes a
   // few milliseconds); chunks in the approach band are painted one per frame.
@@ -437,10 +578,11 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         const a = Math.atan2(h, Math.max(rho, 0)) + px;
         const d = rho <= 0 || a >= 1.5 ? 0 : c.upper ? rho : Math.hypot(h / Math.tan(a), h);
         if (c.tex) {
-          if (d > far + DROP) { freeTexture(c.tex); c.tex = null; c.mi.setParameter('uTex', whiteTex); }
+          if (d > far + DROP) { freeTexture(c.tex); c.tex = null; c.mi.setParameter('uTex', whiteTex); if (c.decal) c.mi.visible = false; }
         } else if (d < far || (d < far + LOAD && spare-- > 0)) {
           c.tex = canvasTexture(c.paint);
           c.mi.setParameter('uTex', c.tex);
+          if (c.decal) c.mi.visible = true;
         }
       }
     },

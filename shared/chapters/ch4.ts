@@ -63,12 +63,12 @@ const CARS = [0xff8a80, 0x7fb3e6, 0xf2d06b, 0x9ad4b0, 0xc9a8ff, 0xf4a3c0, 0xe8e3
 /** 6:05 a.m. into sunrise: peach-gold horizon, rose mid-sky, cool blue top; thin lavender mist. */
 const THEME: Theme = {
   sky: [0xffc98a, 0xf2a3a0, 0x7f8fd0],
-  fog: 0xd2b0cc, fogNear: 30, fogFar: 150,
+  fog: 0xdab4c6, fogNear: 44, fogFar: 150,
   // Suburban pastels: blush, mint, butter, powder blue, lilac, peach, sage, eggshell.
   buildings: [0xf4c6c0, 0xbfe3d2, 0xf6e2a8, 0xc6d4f2, 0xe6c8ea, 0xf6d2b0, 0xd4e8b6, 0xefe6da],
   floors: {
-    [F.GRASS]: 0x86b06a, [F.DIRT]: 0x9c7a58, [F.ASPHALT]: 0x5a5c74, [F.SIDEWALK]: 0xd8c6b2,
-    [F.CONCRETE]: 0xb2aab6, [F.WATER]: 0x5f86b8, [F.SAFE]: 0xf2dcae, [F.INTERIOR]: 0xc8b6bc,
+    [F.GRASS]: 0x86b06a, [F.DIRT]: 0x8f7460, [F.ASPHALT]: 0x5a5c74, [F.SIDEWALK]: 0xd8c6b2,
+    [F.CONCRETE]: 0x8f8794, [F.WATER]: 0x5f86b8, [F.SAFE]: 0xf2dcae, [F.INTERIOR]: 0xc8b6bc,
     [F.WOOD]: 0xb07c4c, [F.TILES]: 0xe8e0d8,
   },
 };
@@ -100,15 +100,8 @@ export function build() {
   b.fill(159, 0, 171, 1); b.walls(159, 0, 171, 1, WALL.HEDGE, 8);
   b.fill(159, H - 2, 171, H - 1); b.walls(159, H - 2, 171, H - 1, WALL.HEDGE, 8);
 
-  /** A pair of rails between two points, painted as steel lines either side of the centre. */
-  const rail = (x0: number, z0: number, x1: number, z1: number) => {
-    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(len / 12));
-    const ux = dx / len, uz = dz / len, rot = Math.atan2(dz, dx), chars = '━'.repeat(Math.ceil((len / n) * 2) + 1);
-    for (let i = 0; i < n; i++) {
-      const mx = x0 + (dx * (i + 0.5)) / n, mz = z0 + (dz * (i + 0.5)) / n;
-      for (const s of [-0.36, 0.36]) b.label(chars, mx - uz * s, mz + ux * s, 20, '#a9aec4', rot);
-    }
-  };
+  /** A railway track between two points (tile coords): rails and sleepers, drawn as geometry (no collision). */
+  const rail = (x0: number, z0: number, x1: number, z1: number) => b.rail(x0, z0, x1, z1);
   /** Sleeper trail: dropped slippers and pillows pointing the way the sleepwalkers went. */
   const zz = (x: number, z: number, rot = N) => b.label('zZ', x, z, 18, LAV, rot);
   /** A curled-up sleeper on the verge after the Bell: a bedroll with a little "zZ". */
@@ -118,8 +111,8 @@ export function build() {
   };
   /** Snoozle billboard (a board on two posts) with the "WAKE UP" graffiti in front. */
   const billboard = (x: number, z: number, w: number, d: number, tx: number, tz: number, rot: number) => {
-    b.prop('container', x, z, w, d, { color: 0xf6e6f0 });
-    b.label('SNOOZLE: SLEEP TIGHT!', tx, tz, 11, PINK, rot);
+    // The board (its slogan is on its face, which looks along `rot`, toward the graffiti); it blocks as the container it was.
+    b.prop('billboard', x, z, w, d, { rot });
     b.label('WAKE UP', tx + (rot === 0 || rot === N ? 0 : 1.2 * Math.sign(Math.sin(rot))), tz + (rot === 0 ? 1.3 : rot === N ? -1.3 : 0), 22, RED, rot);
   };
   /** Forest dressing along a carved strip: pines, bushes and boulders on alternating edges, never
@@ -634,7 +627,7 @@ export function build() {
   b.prop('tank', 44, 201, 6, 1, { color: LOGS }); b.prop('tank', 44, 204, 6, 1, { color: LOGS }); b.prop('tank', 57, 201, 1, 6, { color: LOGS });
   b.prop('tank', 44, 214, 6, 1, { color: LOGS }); b.prop('tank', 29, 213, 1, 6, { color: LOGS });
   b.prop('truck', 51, 208, 2, 6, { color: 0x6b8f5a });                          // the log truck
-  b.prop('container', 35, 215, 4, 3, { color: 0x9ad4b0 });                      // cookhouse tent
+  b.prop('cabin', 35, 215, 4, 3, { color: 0x9ad4b0 });                      // cookhouse tent
   b.prop('barrier', 46, 210, 2, 1); b.prop('crate', 58, 216); b.prop('barrel', 42, 208);
   for (const [x, z] of [[27, 199], [61, 199], [27, 221], [61, 221]]) b.prop('pine', x, z);
   billboard(61, 208, 1, 5, 59.6, 210.5, WEST);
@@ -905,7 +898,7 @@ export function build() {
   b.label('CAMP STORE', 143, 263.6, 10, CREAM, N); b.label('GAS', 143, 261.6, 12, RED, N);
   b.lamp(143, 268); b.lamp(141.6, 263.6);
   // The south loop: lakeside cabins, the playground and the camp office.
-  for (const [x, z, c] of [[136, 252, 2], [152, 254, 5], [136, 260, 4], [151, 262, 7]] as const) b.prop('container', x, z, 3, 2, { color: CARS[c] });   // camp cabins
+  for (const [x, z, c] of [[136, 252, 2], [152, 254, 5], [136, 260, 4], [151, 262, 7]] as const) b.prop('cabin', x, z, 3, 2, { color: CARS[c] });   // camp cabins
   b.prop('beacon', 148, 250); b.prop('beacon', 150, 250); b.prop('barrier', 148, 252, 3, 1); b.prop('van', 154, 266, 2, 4, { color: 0xf4c6c0 });
   b.label('PLAYGROUND', 149.5, 248.6, 8, CREAM, N);
   b.pick('ammo', 139, 257); b.pick('medkit', 156, 259);
@@ -915,7 +908,7 @@ export function build() {
   b.carve(151, 208, 156, 212, F.TILES); b.carve(150, 210, 150, 211, F.TILES);
   b.prop('counter', 156, 208, 1, 5, { color: 0xe8e0d8 }); b.pick('medkit', 152, 212); b.pick('ammo', 152, 208);
   b.label('BATHHOUSE', 148.6, 210.5, 8, CREAM, E);
-  for (const [x, z, c] of [[137, 210, 0], [137, 220, 2], [147, 216, 4], [152, 222, 1], [137, 229, 5], [148, 229, 3], [152, 236, 6], [137, 243, 7], [149, 242, 0]] as const) b.prop('container', x, z, 2, 2, { color: CARS[c] });   // tents
+  for (const [x, z, c] of [[137, 210, 0], [137, 220, 2], [147, 216, 4], [152, 222, 1], [137, 229, 5], [148, 229, 3], [152, 236, 6], [137, 243, 7], [149, 242, 0]] as const) b.prop('tent', x, z, 2, 2, { color: CARS[c] });   // tents
   b.prop('van', 154, 244, 2, 4, { color: 0xf6ecd2 }); b.prop('van', 154, 214, 2, 4, { color: 0xc6d4f2 });   // RVs
   for (const [x, z] of [[140, 214], [151, 228], [140, 235]]) b.prop('barrel', x, z);   // fire pits
   b.prop('bench', 147, 210, 2, 1); b.prop('bench', 139, 224, 2, 1); b.prop('bench', 149, 234, 2, 1);
@@ -1020,7 +1013,7 @@ export function build() {
   // Army checkpoint: trucks, sandbag lines, the nest round the boom gate control.
   b.prop('truck', 139, 164, 5, 2, { color: ARMY }); b.prop('truck', 134, 176, 5, 2, { color: ARMY });
   b.prop('truck', 149, 176, 4, 2, { color: ARMY });                            // the Cannon's back
-  b.prop('container', 155, 173, 3, 2, { color: 0x7a8a52 });                    // supply tent
+  b.prop('tent', 155, 173, 3, 2, { color: 0x7a8a52 });                    // supply tent
   b.prop('barrier', 145, 166, 1, 5); b.prop('barrier', 153, 167, 1, 2); b.prop('barrier', 145, 176, 2, 1);   // the nest
   b.prop('barrier', 138, 169, 1, 3); b.prop('crate', 137, 167); b.prop('crate', 144, 159); b.prop('barrier', 141, 173, 2, 1);
   b.prop('barrel', 157, 176);
