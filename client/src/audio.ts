@@ -9,6 +9,12 @@
 //                                                                                              ▼
 //                                     muffle (down / pinned / near death / shellshock) ─► master ─► limiter ─► out
 //   ui (pickups, stingers, heartbeat, tinnitus, radio chatter) ────────────────────────────────► master
+//
+// NaN safety (players lost ALL sound mid-game: one NaN/Inf sample latches a shared IIR filter or the limiter at NaN
+// forever). Every input to a SHARED stateful node passes a sanitizer worklet (non-finite → 0, clamp ±4) that reports
+// what it replaced: `world` (into muffle), `verb` (into the convolvers), `amb` (into ambLP), `ui` and `master` (into the
+// limiter). Analysers tap the master (pre) and limiter (post). A once-a-second watchdog heals: rebuild the whole graph
+// on the same context, or a new AudioContext if that already failed recently, with backoff. `window.__audio` polls it.
 import { WEAPONS, ZT, ZSTATE, FEAT } from '../../shared/constants';
 import { BFX } from '../../shared/bosses';
 
@@ -58,6 +64,47 @@ const CAR_TUNE: readonly (readonly [number, number, number])[] = [
 ];
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const pick = <T>(xs: readonly T[]): T => xs[(Math.random() * xs.length) | 0];
+const fin = Number.isFinite;
+const noop = (): void => { /* ignore */ };
+
+/**
+ * The sanitizer worklet, loaded from a Blob URL (no extra file for Vite to bundle). Stereo in, stereo out: non-finite
+ * samples become 0 (`v - v` is 0 only for finite v), the rest are clamped to ±4. It posts how many it replaced, at most
+ * once a second. No allocation in `process` (the post is a number, once a second at most).
+ */
+const SANITIZE_SRC = `
+class SfxSanitize extends AudioWorkletProcessor {
+  constructor() { super(); this.bad = 0; this.sent = -1; }
+  process(inputs, outputs) {
+    const inp = inputs[0], out = outputs[0];
+    if (inp && inp.length) {
+      let bad = 0;
+      for (let ch = 0; ch < out.length; ch++) {
+        const i = inp[ch < inp.length ? ch : 0], o = out[ch];
+        for (let n = 0; n < o.length; n++) {
+          const v = i[n];
+          if (v - v !== 0) { o[n] = 0; bad++; } else o[n] = v > 4 ? 4 : v < -4 ? -4 : v;
+        }
+      }
+      this.bad += bad;
+    } else for (let ch = 0; ch < out.length; ch++) out[ch].fill(0);
+    if (this.bad > 0 && currentTime - this.sent >= 1) { this.port.postMessage(this.bad); this.bad = 0; this.sent = currentTime; }
+    return true;
+  }
+}
+registerProcessor('sfx-sanitize', SfxSanitize);
+`;
+/** Where a sanitizer sits (the shared node it protects), or `out`/`pre` (analyser taps) and `stall` (the clock stopped). */
+type Bus = 'world' | 'verb' | 'amb' | 'ui' | 'master' | 'out' | 'pre' | 'stall';
+/** A sanitizer slot: `from` feeds `to` directly until the worklet has loaded, then through `node`. */
+interface Guard { bus: Bus; from: AudioNode; to: AudioNode; node: AudioWorkletNode | null }
+/** One sound in the culprit ring: method, ctx time, arguments, and (for positional ones) distance and pitch jitter. */
+interface Recent { t: number; name: string; args: unknown[]; d?: number; pj?: number; bad?: string; err?: string }
+interface Trip { bus: Bus; what: string; t: number; at: string; state: string; voices: number; healed: string }
+const RING = 40;
+/** Methods not wrapped for the culprit ring (cheap per-frame calls and the safety machinery itself). */
+const QUIET = new Set(['constructor', 'unlock', 'setMuted', 'setScene', 'at', 'att', 'every', 'gain', 'track', 'impulse', 'wrap', 'note',
+  'fresh', 'graph', 'teardown', 'guard', 'splice', 'loadWorklet', 'report', 'trip', 'rebuild', 'watch', 'scan', 'armGesture', 'hook', 'recent', 'snapshot', 'flag', 'debugApi', 'bedNoise', 'bedTone', 'lfo']);
 
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -93,12 +140,131 @@ export class Sfx {
   /** The radio line playing now: its output gain and every source to stop when it ends. */
   private line: { out: GainNode; srcs: AudioScheduledSourceNode[]; voice: RadioVoice } | null = null;
 
+  // ------------------------------------------------------------------ NaN safety and diagnostics (see the top)
+  /** Shared-filter fronts: everything bound for muffle / ambLP enters here, then the sanitizer. */
+  private muffleIn!: GainNode; private ambIn!: GainNode; private lim!: DynamicsCompressorNode;
+  /** Reverb impulses (street, room), made with the context. */
+  private irs!: [AudioBuffer, AudioBuffer];
+  /** The horde murmur and tension drone sources (built with the graph, stopped when it is rebuilt). */
+  private core: AudioScheduledSourceNode[] = [];
+  private guards: Guard[] = [];
+  /** The sanitizer module has loaded on this context. */
+  private sanOk = false;
+  private taps: { pre: AnalyserNode; post: AnalyserNode } | null = null;
+  private tapBuf = new Float32Array(512);
+  /** Bumped per AudioContext, so `onended` from a closed context's voices can't touch the count. */
+  private epoch = 0;
+  /** Samples the sanitizers replaced; trips (sanitizer reports, analyser hits, a stuck clock); graph rebuilds. */
+  private nonFinite = 0; private trips = 0; private rebuilds = 0;
+  private lastTrip: Trip | null = null;
+  /** Per bus: when it last reported and how many reports in a row (they come about a second apart). */
+  private streak = new Map<Bus, { at: number; n: number }>();
+  private warned = new Set<Bus>();
+  /** performance.now() of the last rebuild, the backoff before the next one may run, the last console warning. */
+  private healAt = -1e9; private healGap = 2000; private warnAt = -1e9; private errAt = -1e9;
+  /** Stuck-clock detector: wall and ctx clocks at the last check, checks in a row the ctx clock barely moved. */
+  private wallAt = 0; private ctxAt = 0; private stalls = 0;
+  private hooked = false; private armed = false;
+  /** The culprit ring: the last RING sound calls. Only the outermost call is recorded; `rec` is the one running. */
+  private log: Recent[] = []; private logI = 0; private depth = 0; private rec: Recent | null = null;
+  /** For the perf panel: main.ts hangs this on app.stats.audio, gfxui.ts draws the rows. */
+  readonly perf: { readonly voices: number; readonly trips: number; readonly running: number };
+
+  constructor() {
+    const s = this;
+    this.perf = {
+      get voices() { return s.voices; },
+      get trips() { return s.trips; },
+      get running() { return s.ctx?.state === 'running' ? 1 : 0; },
+    };
+    // Wrap every sound method so its outermost call lands in the culprit ring (name, ctx time, arguments).
+    const me = this as unknown as Record<string, unknown>;
+    for (const k of Object.getOwnPropertyNames(Sfx.prototype)) {
+      const d = Object.getOwnPropertyDescriptor(Sfx.prototype, k);
+      if (QUIET.has(k) || !d || typeof d.value !== 'function') continue;
+      me[k] = this.wrap(k, d.value as (...a: unknown[]) => unknown);
+    }
+    // Harmless to leave on: playtest agents poll it (state, voices, nonFinite, trips, rebuilds, lastTrip, recent(), poison()).
+    if (typeof window !== 'undefined') (window as unknown as { __audio: unknown }).__audio = this.debugApi();
+  }
+
+  private wrap(name: string, fn: (...a: unknown[]) => unknown): (...a: unknown[]) => unknown {
+    const silent = name === 'update'; // every frame: holds the depth (its sounds aren't logged) but isn't logged itself
+    return (...args: unknown[]): unknown => {
+      if (this.depth > 0) return fn.apply(this, args);
+      this.depth = 1;
+      const r = silent ? null : this.note(name, args);
+      this.rec = r;
+      try { return fn.apply(this, args); } catch (e) {
+        if (r) r.err = String(e);
+        const now = performance.now();
+        if (now - this.errAt > 5000) { this.errAt = now; console.warn(`[audio] sfx.${name} threw`, args, e); }
+        throw e;
+      } finally { this.depth = 0; this.rec = null; }
+    };
+  }
+  private note(name: string, args: unknown[]): Recent {
+    const r: Recent = { t: this.ctx ? Math.round(this.ctx.currentTime * 1000) / 1000 : 0, name, args: args.length > 8 ? args.slice(0, 8) : args };
+    this.log[this.logI] = r;
+    this.logI = (this.logI + 1) % RING;
+    return r;
+  }
+  /** Mark the sound being made as having refused bad input (`why`); the voice is skipped instead of throwing. */
+  private flag(why: string): void { if (this.rec && !this.rec.bad) this.rec.bad = why; }
+  /** The culprit ring, oldest first. */
+  private recent(): Recent[] { return [...this.log.slice(this.logI), ...this.log.slice(0, this.logI)]; }
+  private snapshot(): Record<string, unknown> {
+    return {
+      state: this.ctx?.state ?? 'none', time: this.ctx?.currentTime ?? 0, voices: this.voices, nonFinite: this.nonFinite, trips: this.trips,
+      rebuilds: this.rebuilds, sanitizer: this.guards.some((g) => g.node !== null), lastTrip: this.lastTrip,
+    };
+  }
+  private debugApi(): object {
+    const s = this;
+    return {
+      get state() { return s.ctx?.state ?? 'none'; },
+      get time() { return s.ctx?.currentTime ?? 0; },
+      get voices() { return s.voices; },
+      get nonFinite() { return s.nonFinite; },
+      get trips() { return s.trips; },
+      get rebuilds() { return s.rebuilds; },
+      get lastTrip() { return s.lastTrip; },
+      /** True once the sanitizer worklets are spliced in (false: no AudioWorklet, e.g. plain http on a LAN IP). */
+      get sanitizer() { return s.guards.some((g) => g.node !== null); },
+      recent: () => s.recent(),
+      snapshot: () => s.snapshot(),
+      /** `poison('voice' | 'ui' | 'muffle' | 'limiter')`: see `Sfx.poison`. */
+      poison: (where?: string) => s.poison(where),
+      /** Force a rebuild now (`true`: a whole new AudioContext), ignoring the backoff. */
+      heal: (full = false) => { s.healAt = -1e9; return s.rebuild('requested from __audio.heal', full); },
+      /** Run the once-a-second watchdog now and return a snapshot. */
+      check: () => { s.watch(); return s.snapshot(); },
+    };
+  }
+
   /** Must be called from a user gesture. */
   unlock(): void {
-    if (this.ctx) { void this.ctx.resume(); return; }
+    const c = this.ctx;
+    if (c && c.state !== 'closed') { if (c.state !== 'running') void c.resume().catch(noop); return; }
+    this.fresh();
+  }
+
+  /** (Re)create the AudioContext, its buffers and the whole graph. Sticky user activation lets a new one start. */
+  private fresh(): void {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
-    const c = (this.ctx = new Ctor());
+    const old = this.ctx;
+    if (old) { this.teardown(); this.ctx = null; void old.close().catch(noop); }
+    let c: AudioContext;
+    try { c = new Ctor(); } catch (e) { console.warn('[audio] could not create an AudioContext', e); return; }
+    this.ctx = c; this.epoch++;
+    // A new context's clock starts at 0: forget everything timed on the old one.
+    this.voices = 0; this.gates.clear(); this.clangAt = -1; this.sheetUntil = 0;
+    this.sanOk = false; this.stalls = 0; this.wallAt = performance.now(); this.ctxAt = 0;
+    c.onstatechange = () => {
+      console.info(`[audio] context ${c.state} at ${c.currentTime.toFixed(1)} s`);
+      if (c === this.ctx && c.state !== 'running' && c.state !== 'closed') this.armGesture();
+    };
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -114,37 +280,59 @@ export class Sfx {
         for (let i = 0; i < len; i++) k[(at + i) % k.length] += amp * (Math.random() * 0.6 + 0.4) * (1 - i / len) ** 2;
       }
     }
+    // Reverb: a long dark street with slapback off buildings, and a short bright room; crossfaded.
+    this.irs = [this.impulse(2.6, 2.4, 3200, [0.09, 0.17, 0.29, 0.43]), this.impulse(0.9, 3.2, 6500, [])];
+    this.loadWorklet(c);
+    this.graph();
+    this.hook();
+    if (c.state !== 'running') { void c.resume().catch(noop); this.armGesture(); }
+  }
 
+  /** Build the mix graph on the current context (the diagram at the top). A rebuild replaces every shared node. */
+  private graph(): void {
+    const c = this.ctx!;
+    this.teardown();
+    this.streak.clear();
     this.master = c.createGain();
     this.master.gain.value = this.muted ? 0 : 0.5;
     // A bus limiter, not a pumping compressor: single sounds pass untouched, pile-ups get caught.
-    const lim = c.createDynamicsCompressor();
+    const lim = (this.lim = c.createDynamicsCompressor());
     lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.25;
-    this.master.connect(lim).connect(c.destination);
+    this.guard('master', this.master, lim);
+    lim.connect(c.destination);
+    // Watchdog taps, read once a second: the master before the limiter, and the limiter's output.
+    const pre = c.createAnalyser(), post = c.createAnalyser();
+    pre.fftSize = post.fftSize = this.tapBuf.length;
+    this.master.connect(pre); lim.connect(post);
+    this.taps = { pre, post };
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass'; this.muffle.frequency.value = 20000; this.muffle.Q.value = 0.6;
     this.muffle.connect(this.master);
-    this.world = this.gain(1, this.muffle);
-    this.ui = this.gain(1, this.master);
-    // Reverb: a long dark street with slapback off buildings, and a short bright room; crossfaded.
+    this.muffleIn = this.gain(1);
+    this.guard('world', this.muffleIn, this.muffle);
+    this.world = this.gain(1, this.muffleIn);
+    this.ui = this.gain(1);
+    this.guard('ui', this.ui, this.master);
     this.verbIn = this.gain(1);
-    const street = c.createConvolver(), room = c.createConvolver();
-    street.buffer = this.impulse(2.6, 2.4, 3200, [0.09, 0.17, 0.29, 0.43]);
-    room.buffer = this.impulse(0.9, 3.2, 6500, []);
-    this.verbOut = this.gain(0.45, this.muffle); this.verbRoom = this.gain(0, this.muffle);
-    this.verbIn.connect(street).connect(this.verbOut);
-    this.verbIn.connect(room).connect(this.verbRoom);
+    const verb = this.gain(1), street = c.createConvolver(), room = c.createConvolver();
+    this.guard('verb', this.verbIn, verb);
+    street.buffer = this.irs[0]; room.buffer = this.irs[1];
+    this.verbOut = this.gain(0.45, this.muffleIn); this.verbRoom = this.gain(0, this.muffleIn);
+    verb.connect(street).connect(this.verbOut);
+    verb.connect(room).connect(this.verbRoom);
     this.local = this.gain(1, this.world);
     this.local.connect(this.gain(0.16, this.verbIn));
     this.out = this.local;
-    this.talk = this.gain(1, this.muffle);
+    this.talk = this.gain(1, this.muffleIn);
     this.duck = this.gain(1, this.talk);
     this.ambLP = c.createBiquadFilter();
     this.ambLP.type = 'lowpass'; this.ambLP.frequency.value = 18000;
     this.ambLP.connect(this.duck);
+    this.ambIn = this.gain(1);
+    this.guard('amb', this.ambIn, this.ambLP);
 
     // Horde murmur: many throats through moving vowel filters, plus a detuned low moan. Silent until a crowd is near.
-    const keep: AudioScheduledSourceNode[] = [];
+    const keep = this.core;
     this.hordeG = this.gain(0, this.duck);
     const m1 = this.bedNoise('bandpass', 380, 1.4, 0.9, this.hordeG, keep), m2 = this.bedNoise('bandpass', 950, 3, 0.6, this.hordeG, keep);
     this.lfo(m1.f.frequency, 0.6, 150, keep); this.lfo(m2.f.frequency, 1.3, 320, keep); this.lfo(m2.g.gain, 2.7, 0.35, keep);
@@ -158,6 +346,165 @@ export class Sfx {
     this.bedTone('sine', 55, 0.6, droneLP, keep); this.bedTone('triangle', 82.4, 0.3, droneLP, keep);
     this.dissG = this.gain(0, droneLP);
     this.bedTone('sine', 58.3, 0.5, this.dissG, keep); this.bedTone('triangle', 116.5, 0.25, this.dissG, keep);
+  }
+
+  /** Stop and drop the current graph's long-lived parts (beds, belly, radio, reload foley) and unhook it from the output. */
+  private teardown(): void {
+    if (!this.ctx) return;
+    const stop = (s: AudioScheduledSourceNode): void => { try { s.stop(); } catch { /* never started, or already stopped */ } };
+    this.core.forEach(stop); this.core = [];
+    if (this.bed) { this.bed.srcs.forEach(stop); this.bed = null; this.built = -99; }
+    if (this.belly) { this.belly.srcs.forEach(stop); this.belly = null; }
+    if (this.line) { this.line.srcs.forEach(stop); this.line = null; }
+    this.pending.forEach(stop); this.pending.length = 0;
+    for (const g of this.guards) if (g.node) { g.node.port.onmessage = null; g.node.disconnect(); }
+    this.guards = [];
+    if (this.lim) { try { this.lim.disconnect(); } catch { /* not connected */ } }
+    this.taps = null;
+  }
+
+  /** `from` feeds the shared node `to` through a sanitizer once the worklet is loaded; directly until then (or without one). */
+  private guard(bus: Bus, from: AudioNode, to: AudioNode): void {
+    const g: Guard = { bus, from, to, node: null };
+    this.guards.push(g);
+    if (this.sanOk) this.splice(g, false); else from.connect(to);
+  }
+  private splice(g: Guard, direct: boolean): void {
+    let n: AudioWorkletNode;
+    try {
+      n = new AudioWorkletNode(this.ctx!, 'sfx-sanitize', {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers',
+      });
+    } catch (e) {
+      if (!direct) g.from.connect(g.to);
+      console.warn(`[audio] sanitizer node failed on ${g.bus}; left unguarded`, e);
+      return;
+    }
+    n.port.onmessage = (e: MessageEvent) => this.report(g.bus, Number(e.data) || 0);
+    if (direct) { try { g.from.disconnect(g.to); } catch { /* wasn't connected */ } }
+    g.from.connect(n).connect(g.to);
+    g.node = n;
+  }
+  /** Load the sanitizer module (a Blob URL), then splice it into every guard already built on this context. */
+  private loadWorklet(c: AudioContext): void {
+    if (!c.audioWorklet || typeof AudioWorkletNode === 'undefined') {
+      console.info('[audio] AudioWorklet unavailable (needs https or localhost): no sanitizer, the watchdog still runs');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([SANITIZE_SRC], { type: 'application/javascript' }));
+    c.audioWorklet.addModule(url).then(() => {
+      if (c !== this.ctx) return;
+      this.sanOk = true;
+      for (const g of this.guards) if (!g.node) this.splice(g, true);
+    }, (e: unknown) => console.warn('[audio] sanitizer worklet failed to load; running without it', e)).finally(() => URL.revokeObjectURL(url));
+  }
+
+  /** A sanitizer replaced `n` non-finite samples on `bus` in the last second. */
+  private report(bus: Bus, n: number): void {
+    this.nonFinite += n;
+    const now = performance.now(), s = this.streak.get(bus) ?? { at: -1e9, n: 0 };
+    s.n = now - s.at < 1600 ? s.n + 1 : 1; s.at = now;
+    this.streak.set(bus, s);
+    // The master's only stateful input is muffle: NaN there means it latched, rebuild now. Elsewhere a voice is the
+    // usual culprit and the sanitizer already contained it; only rebuild if it keeps coming (a shared bed latched).
+    this.trip(bus, `${n} non-finite samples replaced`, bus === 'master' || s.n >= 3);
+  }
+  /** Something went wrong on `bus`: remember it, warn (with the culprit ring), and heal if asked. */
+  private trip(bus: Bus, what: string, heal: boolean): void {
+    this.trips++;
+    const state = this.ctx?.state ?? 'none', voices = this.voices, t = this.ctx?.currentTime ?? 0;
+    const healed = heal ? this.rebuild(`${bus}: ${what}`, bus === 'stall') : 'contained';
+    this.lastTrip = { bus, what, t, at: new Date().toISOString(), state, voices, healed };
+    const now = performance.now();
+    if ((!this.warned.has(bus) || healed === 'graph' || healed === 'context') && now - this.warnAt > 3000) {
+      this.warned.add(bus); this.warnAt = now;
+      console.warn(`[audio] ${what} on bus "${bus}" (ctx ${state}, ${voices} voices, ${this.nonFinite} samples replaced so far; ${healed}). Last sounds, oldest first:`, this.recent());
+    }
+  }
+  /**
+   * Rebuild after a trip: the graph on the same context first; a new AudioContext if that already happened recently (or
+   * `full`). Never thrashes: rebuilds closer together than the backoff (2 s, doubling to 60 s) are skipped.
+   */
+  private rebuild(why: string, full: boolean): string {
+    const now = performance.now(), since = now - this.healAt;
+    if (since < this.healGap) return 'backoff';
+    const again = since < Math.max(20000, this.healGap * 3);
+    this.healGap = again ? Math.min(60000, this.healGap * 2) : 2000;
+    this.healAt = now; this.rebuilds++;
+    const ctx = full || again || !this.ctx || this.ctx.state === 'closed';
+    console.warn(`[audio] rebuilding the ${ctx ? 'AudioContext' : 'mix graph'} (${why}); rebuild #${this.rebuilds}, next allowed after ${this.healGap / 1000} s`);
+    if (ctx) this.fresh(); else this.graph();
+    return ctx ? 'context' : 'graph';
+  }
+  /** Once a second: keep the context running, catch a stuck clock, and look for NaN at the analyser taps. */
+  private watch(): void {
+    const c = this.ctx;
+    if (!c) return;
+    const st = c.state as string, now = performance.now();
+    if (st === 'closed') { this.trip('stall', 'the AudioContext was closed', true); return; }
+    if (st !== 'running') { // 'suspended' or Safari's 'interrupted'
+      if (!document.hidden) void c.resume().catch(noop);
+      this.armGesture();
+      this.wallAt = now; this.ctxAt = c.currentTime; this.stalls = 0;
+      return;
+    }
+    // Running, yet the clock barely moves (the output device went away): resume, then a new context if it stays stuck.
+    const wall = (now - this.wallAt) / 1000, adv = c.currentTime - this.ctxAt;
+    this.wallAt = now; this.ctxAt = c.currentTime;
+    if (wall > 0.5 && wall < 5 && adv < wall * 0.25) {
+      if (++this.stalls === 2) void c.resume().catch(noop);
+      if (this.stalls >= 4) { this.stalls = 0; this.trip('stall', `clock stuck at ${c.currentTime.toFixed(2)} s while running`, true); return; }
+    } else this.stalls = 0;
+    if (!this.taps) return;
+    if (this.scan(this.taps.post)) this.trip('out', 'non-finite samples at the limiter output', true);
+    else if (this.scan(this.taps.pre)) this.trip('pre', 'non-finite samples before the limiter', true);
+  }
+  private scan(a: AnalyserNode): boolean {
+    const b = this.tapBuf;
+    a.getFloatTimeDomainData(b);
+    for (let i = 0; i < b.length; i++) if (b[i] - b[i] !== 0) return true;
+    return false;
+  }
+  /** Resume (or recreate) on the next gesture anywhere on the page. */
+  private armGesture(): void {
+    if (this.armed) return;
+    this.armed = true;
+    const evs = ['pointerdown', 'keydown', 'touchend'] as const;
+    const go = (): void => { this.armed = false; for (const e of evs) window.removeEventListener(e, go, true); this.unlock(); };
+    for (const e of evs) window.addEventListener(e, go, true);
+  }
+  /** Once per page: resume when the tab comes back, and start the watchdog. */
+  private hook(): void {
+    if (this.hooked) return;
+    this.hooked = true;
+    const wake = (): void => {
+      const c = this.ctx;
+      if (c && !document.hidden && (c.state as string) !== 'running' && c.state !== 'closed') void c.resume().catch(noop);
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    setInterval(() => this.watch(), 1000);
+  }
+
+  /**
+   * Testing: push 256 NaN samples into the mix. `voice` (default): a positional voice next to you, through its own
+   * filter into world/verb (contained: `nonFinite` climbs, nothing else changes). `ui`: onto the ui bus (contained).
+   * `muffle`: past the sanitizer into the shared muffle filter, which latches at NaN (the reported bug): the master
+   * sanitizer (or the pre tap) trips and the graph is rebuilt. `limiter`: into the limiter, caught by the output tap.
+   */
+  poison(where = 'voice'): string {
+    const c = this.ctx;
+    if (!c) return 'no AudioContext yet (click in the game first)';
+    const b = c.createBuffer(1, 256, c.sampleRate);
+    b.getChannelData(0).fill(NaN);
+    const s = c.createBufferSource();
+    s.buffer = b;
+    const to = where === 'ui' ? this.ui : where === 'muffle' ? this.muffle : where === 'limiter' ? this.lim : null;
+    if (to) s.connect(to);
+    else this.emit([this.lis.x + 1, this.lis.z], { prio: true, occlude: false }, () => { const f = c.createBiquadFilter(); f.frequency.value = 900; s.connect(f).connect(this.out); });
+    s.start();
+    this.track(s);
+    return `poisoned ${to ? where : 'voice'}; poll __audio.snapshot()`;
   }
 
   setMuted(m: boolean): void { this.muted = m; if (this.ctx) this.master.gain.value = m ? 0 : 0.5; }
@@ -189,10 +536,15 @@ export class Sfx {
     return b;
   }
 
-  private track(s: AudioScheduledSourceNode): void { this.voices++; s.onended = () => { this.voices--; }; }
+  private track(s: AudioScheduledSourceNode): void {
+    const e = this.epoch;
+    this.voices++;
+    s.onended = () => { if (e === this.epoch && this.voices > 0) this.voices--; };
+  }
 
   private env(vol: number, attack: number, decay: number, when = 0): GainNode | null {
     if (!this.ctx) return null;
+    if (!fin(vol + attack + decay + when)) { this.flag(`env(${vol}, ${attack}, ${decay}, ${when})`); return null; }
     const g = this.ctx.createGain(), t = this.ctx.currentTime + when;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + attack);
@@ -202,6 +554,7 @@ export class Sfx {
   }
 
   private tone(type: OscillatorType, f0: number, f1: number, vol: number, attack: number, decay: number, when = 0): OscillatorNode | null {
+    if (!fin(f0 + f1)) { this.flag(`tone f ${f0} → ${f1}`); return null; }
     const g = this.env(vol, attack, decay, when);
     if (!g || !this.ctx) return null;
     const o = this.ctx.createOscillator(), t = this.ctx.currentTime + when;
@@ -214,6 +567,7 @@ export class Sfx {
   }
 
   private hiss(filter: BiquadFilterType, f0: number, f1: number, q: number, vol: number, attack: number, decay: number, when = 0): AudioBufferSourceNode | null {
+    if (!fin(f0 + f1 + q) || f0 <= 0) { this.flag(`hiss f ${f0} → ${f1} q ${q}`); return null; }
     const g = this.env(vol, attack, decay, when);
     if (!g || !this.ctx) return null;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), t = this.ctx.currentTime + when;
@@ -228,6 +582,7 @@ export class Sfx {
 
   /** A throat: a buzzy source through two vowel formants with a wobble, plus a little chest. */
   private vocal(f0: number, f1: number, fa: number, fb: number, vol: number, attack: number, decay: number, when = 0): void {
+    if (!fin(f0 + f1 + fa + fb) || f0 <= 0) { this.flag(`vocal f ${f0} → ${f1} formants ${fa}/${fb}`); return; }
     const g = this.env(vol, attack, decay, when);
     if (!g || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + when, end = t + attack + decay, p = this.pj;
@@ -254,6 +609,7 @@ export class Sfx {
 
   /** A rough growl: a low buzz through a dark filter, its level fluttered fast so it rattles in the throat. */
   private growl(f0: number, f1: number, vol: number, attack: number, decay: number, when = 0): void {
+    if (!fin(f0 + f1) || f0 <= 0) { this.flag(`growl f ${f0} → ${f1}`); return; }
     const g = this.env(vol, attack, decay, when);
     if (!g || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + when, end = t + attack + decay;
@@ -271,6 +627,7 @@ export class Sfx {
 
   /** A short run of radio crackle (the shared pop buffer through a highpass). */
   private pops(vol: number, hp: number, dur: number, when = 0): void {
+    if (!fin(hp)) { this.flag(`pops hp ${hp}`); return; }
     const g = this.env(vol, 0.005, dur, when);
     if (!g || !this.ctx) return;
     const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), t = this.ctx.currentTime + when;
@@ -283,6 +640,7 @@ export class Sfx {
   /** A gain that rises over `attack`, holds for `hold` s, then dies over `release` (`env` with a sustain). */
   private swell(vol: number, attack: number, hold: number, release: number, when = 0): GainNode | null {
     if (!this.ctx) return null;
+    if (!fin(vol + attack + hold + release + when)) { this.flag(`swell(${vol}, ${attack}, ${hold}, ${release}, ${when})`); return null; }
     const g = this.ctx.createGain(), t = this.ctx.currentTime + when, v = Math.max(0.0002, vol);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(v, t + attack);
@@ -297,6 +655,7 @@ export class Sfx {
    * (`rate` Hz, `depth` 0..0.5) so it flutters, flaps or tumbles.
    */
   private wind(filter: BiquadFilterType, f0: number, f1: number, q: number, vol: number, attack: number, hold: number, release: number, when = 0, rate = 0, depth = 0): void {
+    if (!fin(f0 + f1 + q + rate + depth) || f0 <= 0) { this.flag(`wind f ${f0} → ${f1} q ${q} lfo ${rate}/${depth}`); return; }
     const g = this.swell(vol, attack, hold, release, when);
     if (!g || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + when, end = t + attack + hold + release;
@@ -328,6 +687,7 @@ export class Sfx {
 
   /** A closed-mouth "mm" hum: a soft triangle through a dark filter with a slow vibrato. */
   private hum(f: number, vol: number, attack: number, decay: number, when = 0): void {
+    if (!fin(f) || f <= 0) { this.flag(`hum f ${f}`); return; }
     const g = this.env(vol, attack, decay, when);
     if (!g || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + when, end = t + attack + decay;
@@ -342,6 +702,7 @@ export class Sfx {
 
   /** Wood or rope under load: a slow stick-slip buzz (f0 → f1 pulses a second) through a narrow resonance at `fc`. */
   private creak(f0: number, f1: number, fc: number, vol: number, attack: number, decay: number, when = 0): void {
+    if (!fin(f0 + f1 + fc)) { this.flag(`creak f ${f0} → ${f1} at ${fc}`); return; }
     const g = this.env(vol, attack, decay, when);
     if (!g || !this.ctx) return;
     const c = this.ctx, t = c.currentTime + when, end = t + attack + decay;
@@ -375,7 +736,7 @@ export class Sfx {
    * reverb send that falls off slower than the dry signal (far sounds are wetter). Culls when the mix is full.
    */
   private emit(pos: readonly [number, number] | null, o: Emit, body: () => void): void {
-    const sy = this.srcY;
+    const sy = this.srcY !== null && fin(this.srcY) ? this.srcY : null;
     this.srcY = null;
     if (!this.ctx) return;
     const c = this.ctx, prio = o.prio ?? false;
@@ -383,7 +744,11 @@ export class Sfx {
     let to: AudioNode = this.local;
     if (pos) {
       // Multi-storey maps: a sound on another floor is that much further away (flat maps: dy = 0).
-      const l = this.lis, dx = pos[0] - l.x, dz = pos[1] - l.z, dy = sy === null ? 0 : sy - (l.y ?? 0), d = Math.hypot(dx, dy, dz), reach = o.reach ?? 1;
+      const l = this.lis, dx = pos[0] - l.x, dz = pos[1] - l.z, dy = sy === null ? 0 : sy - (l.y ?? 0), d = Math.hypot(dx, dy, dz);
+      const reach = o.reach !== undefined && o.reach > 0 ? o.reach : 1;
+      if (this.rec) this.rec.d = Math.round(d * 100) / 100;
+      // A NaN position (or listener) would throw at the filter below: skip the sound and leave a note for the ring.
+      if (!fin(d)) { this.flag(`emit at (${pos[0]}, ${pos[1]}) y ${sy} from (${l.x}, ${l.z}) y ${l.y}`); return; }
       const a = this.att(d / reach);
       if (a < 0.012 || (!prio && this.voices > MAX_VOICES * 0.6 && a < 0.25)) return;
       let cut = Math.max(1100, 18000 * Math.exp(-d / (28 * Math.sqrt(reach)))), dry = a, pan = 0;
@@ -391,6 +756,8 @@ export class Sfx {
         const ux = dx / d, uz = dz / d, front = ux * l.fx + uz * l.fz;
         if (front < 0) cut *= 1 + 0.4 * front;
         pan = (ux * -l.fz + uz * l.fx) * 0.85 * Math.min(1, d / 3);
+        if (!fin(pan)) pan = 0; // a NaN facing
+        if (!fin(cut)) cut = 1100;
       }
       if (o.occlude !== false && d > 2 && this.occluded?.(pos[0], pos[1], sy)) { cut = Math.min(cut, 650); dry *= 0.5; }
       const lp = c.createBiquadFilter(), p = c.createStereoPanner();
@@ -401,7 +768,9 @@ export class Sfx {
       p.connect(this.gain(Math.sqrt(a) * (o.wet ?? 0.3), this.verbIn));
       to = lp;
     }
-    this.out = to; this.pj = 1 + (Math.random() * 2 - 1) * (o.jit ?? 0);
+    const pj = 1 + (Math.random() * 2 - 1) * (o.jit ?? 0);
+    this.out = to; this.pj = pj > 0.25 && pj < 4 ? pj : 1;
+    if (this.rec) this.rec.pj = Math.round(this.pj * 1000) / 1000;
     try { body(); } finally { this.out = this.local; this.pj = 1; }
   }
   /** Straight to the master: UI and stingers (not muffled, no reverb). */
@@ -425,8 +794,8 @@ export class Sfx {
   }
   /** Close blasts muffle the world for a moment and leave the ears ringing. */
   private shellshock(dist: number, radius: number): void {
-    if (dist >= radius) return;
-    const s = 1 - dist / radius;
+    if (!(dist < radius && radius > 0)) return; // also refuses NaN, which would stick in `shell` and the muffle cutoff
+    const s = 1 - Math.max(0, dist) / radius;
     this.shell = Math.max(this.shell, s);
     this.flat(() => this.tone('sine', 3700, 3620, 0.05 * s, 0.06, 0.6 + 2 * s));
   }
@@ -462,7 +831,7 @@ export class Sfx {
     }
     this.built = this.scene;
     const srcs: AudioScheduledSourceNode[] = [];
-    const out = this.gain(0, this.ambLP), outdoor = this.gain(1, out), indoor = this.gain(0, out);
+    const out = this.gain(0, this.ambIn), outdoor = this.gain(1, out), indoor = this.gain(0, out);
     out.gain.setTargetAtTime(1, t, 1.5);
     this.bed = { srcs, out, outdoor, indoor };
     // Every room hums a little; fluorescent buzz in the hospital.
@@ -512,9 +881,12 @@ export class Sfx {
     this.lis = l;
     if (!this.ctx) return;
     if (this.built !== this.scene) this.buildScene();
+    if (!(dt >= 0 && dt < 10)) dt = 0;
     this.shell = Math.max(0, this.shell - dt * 0.45);
     const want = Math.min(1, l.threat / 14 + (l.holdout ? 0.45 : 0) + (l.down ? 0.5 : l.hurt * 0.25));
-    this.tension += (want - this.tension) * Math.min(1, dt * (want > this.tension ? 0.8 : 0.1));
+    // A NaN threat or hurt from the game would stick in `tension` forever and throw below every tick.
+    if (fin(want)) this.tension += (want - this.tension) * Math.min(1, dt * (want > this.tension ? 0.8 : 0.1));
+    if (!fin(this.tension)) this.tension = 0;
 
     // Heartbeat when badly hurt or down: faster as health drops.
     if (!l.dead && (l.down || l.hurt > 0.62)) {
@@ -556,11 +928,11 @@ export class Sfx {
     this.ctlT -= dt;
     if (this.ctlT > 0) return;
     this.ctlT = 0.1;
-    const now = this.ctx.currentTime, k = (p: AudioParam, v: number, tc: number) => p.setTargetAtTime(v, now, tc);
+    const now = this.ctx.currentTime, k = (p: AudioParam, v: number, tc: number) => { if (fin(v)) p.setTargetAtTime(v, now, tc); };
     k(this.verbOut.gain, l.indoor ? 0.08 : 0.45, 0.4); k(this.verbRoom.gain, l.indoor ? 0.5 : 0, 0.4);
     if (this.bed) { k(this.bed.outdoor.gain, l.indoor ? 0.35 : 1, 0.5); k(this.bed.indoor.gain, l.indoor ? 1 : 0, 0.5); }
     k(this.ambLP.frequency, l.indoor ? 650 : 18000, 0.5);
-    const crowd = Math.min(1, Math.max(0, (l.threat - 3) / 20));
+    const crowd = Math.min(1, Math.max(0, (l.threat - 3) / 20)) || 0;
     k(this.hordeG.gain, crowd * crowd * 0.32 + (l.holdout ? 0.03 : 0), 0.8);
     k(this.tensionG.gain, 0.012 + this.tension * 0.07, 0.6); k(this.dissG.gain, this.tension * this.tension, 0.6);
     let cut = l.dead ? 20000 : l.swallowed ? 360 : l.down ? 750 : l.pinned ? 1300 : l.hurt > 0.75 ? 3200 : 20000;
@@ -883,7 +1255,7 @@ export class Sfx {
   }
   /** Coming down from a jump or knockback; `speed` is the fall speed in m/s. */
   land(speed: number, indoor: boolean): void {
-    const v = Math.min(1, speed / 8);
+    const v = Math.min(1, speed / 8) || 0;
     this.emit(null, { jit: 0.08 }, () => { this.tone('sine', 95, 45, 0.25 * v, 0.003, 0.12); this.hiss('lowpass', 700, 150, 0.6, 0.15 * v, 0.003, 0.1); });
     this.step(indoor);
   }
@@ -1292,7 +1664,7 @@ export class Sfx {
       this.flat(() => { this.tone('sine', rnd(70, 110), 45, 0.14, 0.01, 0.18); this.hiss('lowpass', 420, 140, 1.5, 0.08, 0.01, 0.2); });
       return;
     }
-    const r = Math.max(0, Math.min(1, ramp ?? 0.4));
+    const r = Math.max(0, Math.min(1, ramp ?? 0.4)) || 0;
     this.emit(null, { jit: 0.1 }, () => {
       this.hiss('highpass', 2600 + 1400 * r, 5000 + 2000 * r, 0.5, 0.08 + 0.16 * r, 0.01, 0.18 + 0.12 * r);
       this.tone('sine', 300 + Math.random() * 200, 120, 0.06 + 0.05 * r, 0.01, 0.15);
@@ -1353,6 +1725,8 @@ export class Sfx {
   /** A car horn: square waves at `fs` through one lowpass, held flat for `hold` s then released; `bend` droops the pitch (a dying battery). */
   private horn(fs: readonly number[], vol: number, hold: number, rel: number, when = 0, bend = 1, cut = 1500): void {
     if (!this.ctx) return;
+    if (!fin(vol + hold + rel + when + bend + cut) || bend <= 0 || !fs.every(fin)) { this.flag(`horn ${fs.join('/')} vol ${vol} bend ${bend}`); return; }
+    vol = Math.max(0.0002, vol);
     const c = this.ctx, t = c.currentTime + when, g = c.createGain(), lp = c.createBiquadFilter();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
@@ -1376,6 +1750,7 @@ export class Sfx {
    * The box sags flat over the ring (about 0.8 of a semitone by pulse 30) like a spring running down.
    */
   carAlarm(x: number, z: number, n: number): void {
+    if (!fin(n)) n = 0;
     const k = n % 25, sag = 1 - Math.min(n, 40) * 0.0015;
     this.emit([x, z], { reach: 3.6, wet: 0.45, prio: true, jit: 0.008 }, () => {
       this.horn(n % 2 ? [330, 392] : [392, 494], n % 2 ? 0.11 : 0.14, 0.17, 0.06);
@@ -1600,7 +1975,7 @@ export class Sfx {
       // An IV bag pops: a glassy crack and ping, a liquid "bloop" and a splash spilling; lower and bigger as fewer are left.
       case BFX.BAG_POP: {
         if (!this.every('bag', 0.08)) break;
-        const k = 1 + 0.25 * Math.max(0, 2 - b);
+        const k = 1 + 0.25 * (Math.max(0, 2 - b) || 0);
         at({ reach: 1.8, jit: 0.04 }, () => {
           this.hiss('highpass', 5000, 3000, 0.7, 0.3, 0.001, 0.03);
           this.ping(rnd(2300, 2600) / k, 0.16 * k, 0.6);
@@ -1819,7 +2194,7 @@ export class Sfx {
   }
   /** Debris in the air towards (x, z), landing in `flight` s: a falling cartoon-bomb whistle that grows as it comes, and a tumbling whoosh. */
   debris(x: number, z: number, flight: number): void {
-    const f = Math.max(0.3, flight);
+    const f = fin(flight) ? Math.max(0.3, flight) : 1;
     this.emit([x, z], { reach: 2.2, wet: 0.3, prio: true, occlude: false, jit: 0.03 }, () => {
       this.tone('sine', 1900, 650, 0.12, f * 0.9, Math.max(0.05, f * 0.1));
       this.wind('bandpass', 500, 900, 1, 0.12, f * 0.8, 0, f * 0.2, 0, 6, 0.4);
@@ -1838,7 +2213,7 @@ export class Sfx {
   /** You are being dragged towards a Snacker's mouth for `secs`: wind rushing past your ears, fluttering. */
   pulled(secs: number): void {
     if (!this.every('pull', 0.6)) return;
-    const s = Math.min(3, Math.max(0.3, secs));
+    const s = fin(secs) ? Math.min(3, Math.max(0.3, secs)) : 1;
     this.emit(null, { jit: 0.05 }, () => {
       this.wind('bandpass', 600, 1400, 0.7, 0.28, 0.1, Math.max(0, s - 0.35), 0.25, 0, 9, 0.4);
       this.wind('highpass', 3000, 4500, 0.6, 0.06, 0.1, Math.max(0, s - 0.35), 0.25);
@@ -1855,6 +2230,8 @@ export class Sfx {
    */
   radioLine(voice: RadioVoice, sec: number): void {
     if (!this.ctx) return;
+    if (!fin(sec) || sec <= 0) { this.flag(`radioLine sec ${sec}`); sec = 2; }
+    sec = Math.min(sec, 30);
     const handover = this.line !== null;
     if (handover) this.radioEnd();
     const c = this.ctx, v = RADIO[voice], now = c.currentTime, w0 = handover ? rnd(0.18, 0.3) : 0.02, t0 = now + w0, end = t0 + sec;

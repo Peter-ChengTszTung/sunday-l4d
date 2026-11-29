@@ -34,6 +34,19 @@ export class Hud {
   }
 
   show(on: boolean): void { this.el.hud.hidden = !on; }
+  private mutedTag: HTMLElement | null = null;
+  /** A small persistent "Sound off (M)" tag under the room button while muted, so silence is never a mystery. */
+  setMuted(on: boolean): void {
+    if (!this.mutedTag) {
+      if (!on) return;
+      const e = (this.mutedTag = document.createElement('div'));
+      e.className = 'outlined';
+      e.textContent = `${t('Sound off')} (M)`;
+      Object.assign(e.style, { position: 'absolute', top: '52px', right: '14px', fontSize: '13px', opacity: '0.85' });
+      this.el.hud.append(e);
+    }
+    this.mutedTag.hidden = !on;
+  }
   /** Show or hide the pause card (always opens full size). */
   pause(on: boolean): void {
     if (on && this.el.pause.hidden) this.pauseAt = performance.now();

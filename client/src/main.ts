@@ -92,6 +92,8 @@ function useLevel(next: Level): void {
 }
 const fx = new FX();
 const sfx = new Sfx();
+// The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
+Object.assign(app.stats, { audio: sfx.perf });
 /** Scripted moments on cue steps (the elevator, the tram). */
 let pieces = buildSetPieces(L, sfx, fx);
 /** Mounted guns in the world. */
@@ -256,7 +258,7 @@ function pressKey(code: string): void {
   if (me.mount >= 0) {
     if (code === 'KeyE' || code === 'Space') letGo();
     else if (code === 'KeyF') { torchOn = !torchOn; sfx.dryFire(); }
-    else if (code === 'KeyM') { sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); }
+    else if (code === 'KeyM') { sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); hud.setMuted(sfx.muted); }
     return;
   }
   switch (code) {
@@ -274,7 +276,7 @@ function pressKey(code: string): void {
       break;
     }
     case 'KeyF': torchOn = !torchOn; sfx.dryFire(); break;
-    case 'KeyM': sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); break;
+    case 'KeyM': sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); hud.setMuted(sfx.muted); break;
     case 'KeyE': interact(); break;
     case 'KeyV': shove(); break;
   }

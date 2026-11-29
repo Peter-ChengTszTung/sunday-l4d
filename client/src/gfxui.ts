@@ -28,6 +28,10 @@ function showStats(on: boolean): void {
     // The engine's default rows plus frames per second (app.stats.frame.fps, counted over each second), on top.
     const opts = pc.MiniStats.getDefaultOptions();
     opts.stats.unshift({ name: 'FPS', stats: ['frame.fps'], decimalPlaces: 0, watermark: 1000 });
+    // Audio (app.stats.audio, set from Sfx.perf in main.ts): live voices, NaN trips (sanitizer or watchdog), 1 while the context runs.
+    opts.stats.push({ name: 'Voices', stats: ['audio.voices'], decimalPlaces: 0, watermark: 90 },
+      { name: 'Audio NaN', stats: ['audio.trips'], decimalPlaces: 0, watermark: 1 },
+      { name: 'Audio on', stats: ['audio.running'], decimalPlaces: 0, watermark: 1 });
     mini = new pc.MiniStats(app, opts); app.on('postrender', moveHud);
   }
   else {
