@@ -2,7 +2,7 @@
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
 import * as pc from 'playcanvas';
-import { PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, SURVIVORS, isCommon } from '../../shared/constants';
+import { PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, PSTATUS, SURVIVORS, isCommon, isBoss } from '../../shared/constants';
 import { isIndoor, type Level } from '../../shared/level';
 import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../shared/protocol';
 import { Chibi, survivorLook, zombieLook, nameTag, type ChibiLook, type Pose } from './chibi';
@@ -21,9 +21,12 @@ export interface Mate {
   /** Seconds left of the close-in swing pose. */ swing: number;
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   /** Mounted gun they man (ChapterDef.mounts index, -1 = none) and their look pitch (the gun follows both). */ mount: number; pitch: number;
+  /** PSTATUS bits (PlayerSnap[16]): knocked flat, under a sheet, swallowed (not drawn). */ status: number;
+  /** ANIM bits they send (PlayerSnap[11]): torch on. */ anim: number;
 }
 /** `y`/`ty`: the floor height it stands on (shown / latest snapshot); `sfxT`: alarm-ring timer; `vox`: seconds until a special's next presence cue. */
 export interface Zed { id: number; type: number; chibi: Chibi; x: number; y: number; z: number; ry: number; tx: number; ty: number; tz: number; tr: number; st: number; sfxT: number; vox: number;
+  /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux: act and flags); 0 otherwise. */ aux: number;
   /** Drawn last frame (not fog-hidden), posed last frame (on screen), and seconds of animation skipped while asleep far off (see update). */ shown: boolean; seen: boolean; idleT: number }
 interface Corpse { chibi: Chibi; t: number; vx: number; vz: number; x: number; y: number; z: number; scale: number }
 
@@ -102,7 +105,7 @@ export class Remotes {
     chibi.group.addChild(tag);
     chibi.group.enabled = false;
     app.root.addChild(chibi.group);
-    const m: Mate = { id: r.id, name: r.name, look: r.look, color, chibi, tag, gun: null, gunW: -1, x: 0, y: 0, z: 0, ry: 0, tx: 0, ty: 0, tz: 0, tr: 0, hp: 100, st: 0, respawn: 0, rev: 0, speed: 0, stride: 0, swing: 0, near: true, mount: -1, pitch: 0 };
+    const m: Mate = { id: r.id, name: r.name, look: r.look, color, chibi, tag, gun: null, gunW: -1, x: 0, y: 0, z: 0, ry: 0, tx: 0, ty: 0, tz: 0, tr: 0, hp: 100, st: 0, respawn: 0, rev: 0, speed: 0, stride: 0, swing: 0, near: true, mount: -1, pitch: 0, status: 0, anim: 0 };
     this.mates.set(r.id, m);
     return m;
   }
@@ -117,12 +120,13 @@ export class Remotes {
   /** Teammates' part of a snapshot (your own entry, `myId`, is skipped). */
   applyMates(list: PlayerSnap[], myId: number): void {
     for (const p of list) {
-      const [id, x, y, z, ry, rx, hp, st, w, , rev, , respawn] = p;
+      const [id, x, y, z, ry, rx, hp, st, w, , rev, anim, respawn] = p;
       if (id === myId) continue;
       const m = this.mates.get(id);
       if (!m) continue;
       const fresh = !m.chibi.group.enabled && st !== PSTATE.DEAD;
       m.tx = x; m.ty = y; m.tz = z; m.tr = ry; m.hp = hp; m.st = st; m.rev = rev; m.respawn = respawn; m.mount = p[15] ?? -1; m.pitch = rx;
+      m.status = p[16] ?? 0; m.anim = anim ?? 0;
       if (fresh || Math.hypot(x - m.x, z - m.z) > 8 || Math.abs(y - m.y) > 2) { m.x = x; m.y = y; m.z = z; m.ry = ry; }
       m.chibi.group.enabled = st !== PSTATE.DEAD;
       if (m.gunW !== w) {
@@ -152,10 +156,10 @@ export class Remotes {
         const sc = ZTYPES[type].scale;
         chibi.group.setLocalScale(sc, sc, sc);
         chibi.group.setPosition(x, y, z);
-        zd = { id, type, chibi, x, y, z, ry, tx: x, ty: y, tz: z, tr: ry, st, sfxT: 0, vox: Math.random() * 3, shown: false, seen: false, idleT: 0 };
+        zd = { id, type, chibi, x, y, z, ry, tx: x, ty: y, tz: z, tr: ry, st, sfxT: 0, vox: Math.random() * 3, shown: false, seen: false, idleT: 0, aux: 0 };
         this.zeds.set(id, zd);
       }
-      zd.tx = x; zd.ty = y; zd.tz = z; zd.tr = ry;
+      zd.tx = x; zd.ty = y; zd.tz = z; zd.tr = ry; zd.aux = zs[7] ?? 0;
       if (st !== zd.st) {
         const dist = Math.hypot(x - me.x, y - me.gy, z - me.z);
         if (st === ZSTATE.WINDUP) {
@@ -185,7 +189,7 @@ export class Remotes {
     zd.chibi.visible = true; // a fog-culled one still pops
     this.corpses.push({ chibi: zd.chibi, t: 0, vx: (dx / d) * 3, vz: (dz / d) * 3, x: zd.x, y: zd.y, z: zd.z, scale: s });
     if (head) fx.burst({ x: zd.x, y: zd.y + 1.1 * s, z: zd.z }, 0xffd43b, 5, 4, 0.14, true, 0.4, 5);
-    fx.burst({ x: zd.x, y: zd.y + 0.8 * s, z: zd.z }, 0xb4f05a, zd.type === ZT.BRUTE ? 16 : zd.type === ZT.CHARGER ? 9 : 4, 4, 0.1 * s);
+    fx.burst({ x: zd.x, y: zd.y + 0.8 * s, z: zd.z }, 0xb4f05a, isBoss(zd.type) ? 16 : zd.type === ZT.CHARGER ? 9 : 4, 4, 0.1 * s);
     sfx.at(zd.y).pop(zd.x, zd.z, zd.type);
   }
 
@@ -269,11 +273,12 @@ export class Remotes {
       }
       // Your eye inside their body (you walked into them, or a teleport put you there): drawn, its inside and
       // ink hull would black out the whole screen, so leave them out until you have stepped apart.
-      m.chibi.root.enabled = near && !(Math.hypot(m.x - cam.x, m.z - cam.z) < 0.55 && cam.y > m.y - 0.1 && cam.y < m.y + 1.9);
+      // Swallowed by a boss: they are inside it, not drawn (their name tag still shows where).
+      m.chibi.root.enabled = near && !(m.status & PSTATUS.SWALLOWED) && !(Math.hypot(m.x - cam.x, m.z - cam.z) < 0.55 && cam.y > m.y - 0.1 && cam.y < m.y + 1.9);
       // Manning a mounted gun, the hands are on it (drawn by mounts.ts), not on a gun of their own.
       if (m.gun) m.gun.enabled = m.st === PSTATE.ALIVE && m.mount < 0;
       m.swing -= dt;
-      m.chibi.animate(m.st === PSTATE.DOWN ? 'down' : this.pinned.has(m.id) ? 'stagger' : m.swing > 0 ? (WEAPONS[m.gunW]?.id === 'machete' ? 'slash' : 'swing') : m.speed > 1 ? 'run' : 'aim', time, dt);
+      m.chibi.animate(m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED ? 'down' : this.pinned.has(m.id) ? 'stagger' : m.swing > 0 ? (WEAPONS[m.gunW]?.id === 'machete' ? 'slash' : 'swing') : m.speed > 1 ? 'run' : 'aim', time, dt);
       m.tag.setRotation(cam.rot);
     }
     for (const z of this.zeds.values()) {

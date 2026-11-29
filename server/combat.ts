@@ -1,11 +1,12 @@
 // Client claim validation: shots, swings, grenade landings and shoves. Survivors report what they
 // hit; these checks keep the claims honest (weapon owned, shot clock, range, sight, cone) before
 // the room applies damage. Free functions over the narrow CombatHost the Room implements.
-import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, SNATCHER, shoveReaches, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, type BlastDef, type WeaponDef } from '../shared/constants';
+import { PLAYER, WEAPONS, shotDamage, blastPower, blastRadius, blastDamage, ZTYPES, ZT, ZSTATE, PSTATE, CHARGER, SNATCHER, shoveReaches, isCommon, armoredFront, TINPOT_FRONT, zedHitSpheres, meleeDamage, shoveFatigue, shoveCooldown, isBoss, type BlastDef, type WeaponDef } from '../shared/constants';
+import { partLive, BPART } from '../shared/bosses';
 import type { Level } from '../shared/level';
 import type { ClientMsg, GameEvent } from '../shared/protocol';
 import { r2, EYE, REACH_DY, BLAST_FF, GRABBER } from './tuning';
-import type { Player, Zombie } from './types';
+import type { HitInfo, Player, Zombie } from './types';
 import type { Traps } from './traps';
 
 /** What claim validation needs from the room (Room implements it). */
@@ -22,12 +23,19 @@ export interface CombatHost {
   readonly allowDebug: boolean;
   /** Eye-to-eye sight between things standing at floor heights ay and by. */
   sight(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
-  damageZombie(z: Zombie, dmg: number, by: Player | null, head: boolean): void;
+  /** `hit`: how (HitInfo: kind, weak-spot part, source, from inside); bosses and specials scale damage by it. */
+  damageZombie(z: Zombie, dmg: number, by: Player | null, head: boolean, hit?: Partial<HitInfo>): void;
   damagePlayer(p: Player, dmg: number, sx: number, sz: number, quiet?: boolean, scaled?: boolean): void;
   alertNear(x: number, y: number, z: number, radius: number): void;
   addFire(x: number, y: number, z: number, by: Player): void;
   addLure(x: number, y: number, z: number, by: Player, w: number): void;
   unpin(p: Player): void;
+  /** The boss that has swallowed `p` (shared/bosses: the Snacker), if that is what holds them: they may fire, only at it. */
+  swallower(p: Player): Zombie | null;
+  /** A survivor's shove reached boss `z` (its module's BossDef.shoved). */
+  shoveBoss(z: Zombie, p: Player): void;
+  /** Teammate `by` shoved the Night Nurse's sheet off `q`. */
+  clearSheet(q: Player, by: Player): void;
   /** Booby traps (server/traps.ts): shots, swings and blasts that reach one. */
   readonly traps: Traps;
 }
@@ -53,8 +61,10 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   // Pinned (a Charger, a lasso, a rider): no shooting, except a lassoed survivor's self-clear window
   // (never a throw). Down: the sidearm only.
   const downShot = p.st === PSTATE.DOWN && wi === p.sidearm;
-  if (!wp || (p.st !== PSTATE.ALIVE && !downShot) || room.state !== 'play') return;
-  if (p.pinned && (wp.slot === 'throw' || !selfClear(room, p, false))) return;
+  if (!wp || (p.st !== PSTATE.ALIVE && !downShot) || room.state !== 'play' || p.kdT > 0) return;
+  // Swallowed (a Snacker): still firing, but only into what has them (HitInfo.inside).
+  const gut = p.pinned ? room.swallower(p) : null;
+  if (p.pinned && (wp.slot === 'throw' || wp.blast || !(gut || selfClear(room, p, false)))) return;
   // A mounted gun only from its seat; otherwise the pistol and weapons this player actually picked up (dev servers allow debug gives).
   if (wp.slot === 'mount') { if (room.L.def.mounts[p.mount]?.kind !== wp.id) return; }
   else if (wi !== 0 && wi !== p.primary && wi !== p.sidearm && wi !== p.melee && !(p.thr[wi] > 0) && !room.allowDebug) return;
@@ -83,7 +93,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   p.lastFire = clock; p.fireW = wi; p.shotAt[wi] = clock;
   if (e) room.events.push(['shot', p.id, wi, r2(e[0]), r2(e[1]), r2(e[2])]);
   // A swing is quiet: it wakes nobody.
-  if (wp.melee) { room.traps.swing(p, wp.range); if (Array.isArray(m.h)) meleeHits(room, p, wp, m.h); return; }
+  if (wp.melee) { if (!gut) room.traps.swing(p, wp.range); if (Array.isArray(m.h)) meleeHits(room, p, wp, m.h, gut); return; }
   room.alertNear(p.x, p.gy, p.z, 22);
   if (wp.blast) {
     // Damage waits for the impact claim ('g'); remember where it was fired from.
@@ -91,14 +101,17 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
     return;
   }
   // Where the bullet stopped: an alarm car or a nightlight there takes the hit.
-  if (e) room.traps.shot(p, e[0], e[1], e[2], wp.range);
+  if (e && !gut) room.traps.shot(p, e[0], e[1], e[2], wp.range);
   if (!Array.isArray(m.h)) return;
-  if (wp.pierce > 1) { pierceHits(room, p, wi, m.h, e); return; }
+  if (wp.pierce > 1 && !gut) { pierceHits(room, p, wi, m.h, e); return; }
   let budget = wp.pellets;
-  for (const h of m.h.slice(0, wp.pellets)) {
-    if (!Array.isArray(h)) continue;
+  // A shot may claim a zombie twice (body/head, and a boss weak spot: [id, hits, 0, part]).
+  for (const h of m.h.slice(0, wp.pellets * 2)) {
+    if (!Array.isArray(h) || budget <= 0) continue;
     const z = room.zombies.get(h[0] | 0);
-    if (!z) continue;
+    if (!z || (gut && z !== gut)) continue;
+    const part = claimPart(z, h[3]);
+    if (part) { h[2] = 0; } // a weak-spot entry carries body hits only
     const nb = Math.max(0, Math.min(budget, h[1] | 0)); budget -= nb;
     const nh = Math.max(0, Math.min(budget, h[2] | 0)); budget -= nh;
     if (nb + nh === 0) continue;
@@ -110,8 +123,15 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
     const front = armoredFront(z.type, z.st, z.ry, z.x, z.z, p.x, p.z);
     if (front) room.events.push(['clang', z.id]);
     // Falloff from the server's view of the distance; the slack above stays at the range floor.
-    room.damageZombie(z, shotDamage(wp, z.type, nb, nh, Math.min(d, wp.range)) * (front ? TINPOT_FRONT : 1), p, nh > 0 && !front);
+    room.damageZombie(z, shotDamage(wp, z.type, nb, nh, Math.min(d, wp.range)) * (front ? TINPOT_FRONT : 1), p, nh > 0 && !front,
+      { kind: 'bullet', part: gut ? BPART.BELLY : part, sx: p.x, sz: p.z, inside: !!gut, w: wi });
   }
+}
+
+/** The weak-spot part a hit claim names (its 4th entry), if that part of `z` can be hit now (shared/bosses.ts partLive); else 0. */
+function claimPart(z: Zombie, v: unknown): number {
+  const part = typeof v === 'number' ? v | 0 : 0;
+  return part > 0 && partLive(z.type, z.aux, part) ? part : 0;
 }
 
 /**
@@ -122,14 +142,15 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
 function pierceHits(room: CombatHost, p: Player, wi: number, claims: unknown[], e: [number, number, number] | null): void {
   const wp = WEAPONS[wi];
   const seen = new Set<number>();
-  const hits: { z: Zombie; head: boolean; d: number }[] = [];
+  const hits: { z: Zombie; head: boolean; d: number; part: number }[] = [];
   for (const h of claims.slice(0, wp.pierce)) {
     if (!Array.isArray(h)) continue;
     const z = room.zombies.get(h[0] | 0);
     const nb = Math.max(0, h[1] | 0), nh = Math.max(0, h[2] | 0);
     if (!z || seen.has(z.id) || nb + nh === 0) continue;
     seen.add(z.id);
-    hits.push({ z, head: nh > 0, d: Math.hypot(z.x - p.x, z.z - p.z, z.y - p.gy) });
+    const part = claimPart(z, h[3]);
+    hits.push({ z, head: nh > 0 && !part, d: Math.hypot(z.x - p.x, z.z - p.z, z.y - p.gy), part });
   }
   hits.sort((a, b) => a.d - b.d);
   if (!hits.length) return;
@@ -139,7 +160,7 @@ function pierceHits(room: CombatHost, p: Player, wi: number, claims: unknown[], 
   if (ll < 0.5) { lx = hits[0].z.x - p.x; lz = hits[0].z.z - p.z; ll = Math.hypot(lx, lz) || 1; }
   lx /= ll; lz /= ll;
   for (let i = 0; i < hits.length; i++) {
-    const { z, head, d } = hits[i];
+    const { z, head, d, part } = hits[i];
     if (d > wp.range + 4) break;
     if (i > 0) {
       const ox = z.x - p.x, oz = z.z - p.z, side = Math.abs(ox * lz - oz * lx);
@@ -149,11 +170,12 @@ function pierceHits(room: CombatHost, p: Player, wi: number, claims: unknown[], 
     // A Tinpot's front takes a share of even a piercing round and stops it dead.
     if (armoredFront(z.type, z.st, z.ry, z.x, z.z, p.x, p.z)) {
       room.events.push(['clang', z.id]);
-      room.damageZombie(z, shotDamage(wp, z.type, head ? 0 : 1, head ? 1 : 0, Math.min(d, wp.range)) * TINPOT_FRONT, p, false);
+      room.damageZombie(z, shotDamage(wp, z.type, head ? 0 : 1, head ? 1 : 0, Math.min(d, wp.range)) * TINPOT_FRONT, p, false, { kind: 'bullet', sx: p.x, sz: p.z, w: wi });
       break;
     }
-    room.damageZombie(z, shotDamage(wp, z.type, head ? 0 : 1, head ? 1 : 0, Math.min(d, wp.range)), p, head);
-    if (z.type === ZT.BRUTE) break;
+    room.damageZombie(z, shotDamage(wp, z.type, head ? 0 : 1, head ? 1 : 0, Math.min(d, wp.range)), p, head, { kind: 'bullet', part, sx: p.x, sz: p.z, w: wi });
+    // A boss stops the round (the client's hitscan stops there too).
+    if (isBoss(z.type)) break;
   }
 }
 
@@ -162,18 +184,21 @@ function pierceHits(room: CombatHost, p: Player, wi: number, claims: unknown[], 
  * inside the swing's cone from where the server has the survivor facing, in line of sight. Survivors
  * of the hit are staggered and shoved back (not the Brute, a Charger or a woken Weeper).
  */
-function meleeHits(room: CombatHost, p: Player, wp: WeaponDef, claims: unknown[]): void {
-  const M = wp.melee!, fx = -Math.sin(p.ry), fz = -Math.cos(p.ry), seen = new Set<number>();
+function meleeHits(room: CombatHost, p: Player, wp: WeaponDef, claims: unknown[], gut: Zombie | null): void {
+  const M = wp.melee!, fx = -Math.sin(p.ry), fz = -Math.cos(p.ry), seen = new Set<number>(), wi = WEAPONS.indexOf(wp);
   for (const h of claims.slice(0, M.cleave)) {
     if (!Array.isArray(h)) continue;
     const z = room.zombies.get(h[0] | 0);
-    if (!z || seen.has(z.id)) continue;
+    if (!z || seen.has(z.id) || (gut && z !== gut)) continue;
     seen.add(z.id);
+    const part = gut ? BPART.BELLY : claimPart(z, h[3]);
+    // From inside, whatever swallowed you is all around you: no reach or cone to check.
+    if (gut) { room.damageZombie(z, meleeDamage(wp, z.type), p, false, { kind: 'melee', part, sx: p.x, sz: p.z, inside: true, w: wi }); continue; }
     const T = ZTYPES[z.type], dx = z.x - p.x, dz = z.z - p.z, d = Math.hypot(dx, dz);
     if (d > M.reach + T.radius + 1 || Math.abs(z.y - p.gy) > REACH_DY || (d > 0.6 && (dx * fx + dz * fz) / d < M.arc - 0.35)) continue;
     if (!room.sight(p.x, p.gy, p.z, z.x, z.y, z.z)) continue;
-    room.damageZombie(z, meleeDamage(wp, z.type), p, false);
-    if (z.hp <= 0 || z.type === ZT.BRUTE || z.type === ZT.CHARGER || z.type === ZT.WEEPER) continue;
+    room.damageZombie(z, meleeDamage(wp, z.type), p, false, { kind: 'melee', part, sx: p.x, sz: p.z, w: wi });
+    if (z.hp <= 0 || isBoss(z.type) || z.type === ZT.CHARGER || z.type === ZT.WEEPER) continue;
     const k = d || 1;
     z.stun = isCommon(z.type) ? M.stun : M.stun * 0.5; z.st = ZSTATE.STAGGER;
     z.vx = (dx / k) * M.knock; z.vz = (dz / k) * M.knock;
@@ -240,7 +265,7 @@ export function applyBlast(room: CombatHost, by: Player | null, B: BlastDef, bx:
       const a = Math.hypot(z.x - bx, z.z - bz) || 1;
       z.stun = 0.9; z.vx = ((z.x - bx) / a) * 8; z.vz = ((z.z - bz) / a) * 8; z.st = ZSTATE.STAGGER;
     }
-    room.damageZombie(z, blastDamage(B, power, zd), by, false);
+    room.damageZombie(z, blastDamage(B, power, zd), by, false, { kind: 'blast', sx: bx, sz: bz });
   }
   for (const q of room.players.values()) {
     if (q.st !== PSTATE.ALIVE || q.pinned || Math.abs(q.gy - gb) > REACH_DY) continue;
@@ -256,8 +281,8 @@ export function applyBlast(room: CombatHost, by: Player | null, B: BlastDef, bx:
 }
 
 export function onShove(room: CombatHost, p: Player): void {
-  // Held: only a lassoed survivor's self-clear (see selfClear).
-  if (p.st !== PSTATE.ALIVE || (p.pinned && !selfClear(room, p, true))) return;
+  // Held: only a lassoed survivor's self-clear (see selfClear). Knocked flat: nothing.
+  if (p.st !== PSTATE.ALIVE || p.kdT > 0 || (p.pinned && !selfClear(room, p, true))) return;
   // Fatigue gets the same 0.8 slack as the cooldown, so arrival jitter can't tip it past shoveMax before the client.
   const rest = room.time - p.lastShove, fat = shoveFatigue(p.shoveFat, rest / 0.8);
   if (rest < shoveCooldown(fat) * 0.8) return;
@@ -268,20 +293,21 @@ export function onShove(room: CombatHost, p: Player): void {
     const T = ZTYPES[z.type];
     if (d > PLAYER.shoveRange + T.radius || d < 0.001 || Math.abs(z.y - p.gy) > REACH_DY) continue;
     if ((dx * fx + dz * fz) / d < 0.3) continue;
-    if (z.type === ZT.BRUTE) continue;
+    // Bosses don't budge (a module may react: BossDef.shoved).
+    if (isBoss(z.type)) { room.shoveBoss(z, p); continue; }
     // A lassoed survivor's shove that reaches their Snatcher knocks it loose (stun first: damageZombie's break check then skips it).
     if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN && z.target === p.id) {
       z.stun = 1.2; z.st = ZSTATE.STAGGER; z.vx = z.vz = 0;
       room.unpin(p);
-      room.damageZombie(z, 8, p, false);
+      room.damageZombie(z, 8, p, false, SHOVE(p));
       continue;
     }
     // Shoving the Weeper just makes her angry.
-    if (z.type === ZT.WEEPER) { room.damageZombie(z, 8, p, false); continue; }
+    if (z.type === ZT.WEEPER) { room.damageZombie(z, 8, p, false, SHOVE(p)); continue; }
     // A pinning Charger isn't freed by one shove: it counts toward CHARGER.pinBreakDmg.
     if (z.type === ZT.CHARGER && z.st === ZSTATE.PIN) {
       z.pinHit += CHARGER.shovePin - 8;
-      room.damageZombie(z, 8, p, false);
+      room.damageZombie(z, 8, p, false, SHOVE(p));
       continue;
     }
     // A shove interrupts any windup, charge or ring. Chargers are heavy and barely budge.
@@ -290,15 +316,20 @@ export function onShove(room: CombatHost, p: Player): void {
     z.stun = z.type === ZT.TINPOT ? 1.7 : isCommon(z.type) ? 1.1 : 0.7;
     z.vx = (dx / d) * kick; z.vz = (dz / d) * kick;
     z.st = ZSTATE.STAGGER; z.dormant = false;
-    room.damageZombie(z, 8, p, false);
+    room.damageZombie(z, 8, p, false, SHOVE(p));
   }
-  // Shoving a lassoed or ridden teammate knocks their captor loose.
+  // Shoving a lassoed or ridden teammate knocks their captor loose; shoving one under a Night Nurse's sheet pulls it off.
   for (const q of room.players.values()) {
-    if (q === p || !q.pinned) continue;
-    const z = room.zombies.get(q.pinned), dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+    if (q === p || (!q.pinned && !(q.sheetT > 0))) continue;
+    const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+    if (q.sheetT > 0 && d <= PLAYER.shoveRange + PLAYER.radius && Math.abs(q.gy - p.gy) <= REACH_DY && (d <= 0.3 || (dx * fx + dz * fz) / d >= 0.3)) room.clearSheet(q, p);
+    if (!q.pinned) continue;
+    const z = room.zombies.get(q.pinned);
     if (!z || !GRABBER(z.type) || d > PLAYER.shoveRange + PLAYER.radius || Math.abs(q.gy - p.gy) > REACH_DY || (d > 0.3 && (dx * fx + dz * fz) / d < 0.3)) continue;
     z.stun = 1.2; z.st = ZSTATE.STAGGER; z.vx = z.vz = 0;
     room.unpin(q);
   }
   room.events.push(['shove', p.id]);
 }
+/** HitInfo for a shove by `p`. */
+const SHOVE = (p: Player): Partial<HitInfo> => ({ kind: 'shove', sx: p.x, sz: p.z });

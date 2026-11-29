@@ -34,6 +34,11 @@ export default {
   "{name} joined the squad": "{name} 加入了小隊",
   "{name} left": "{name} 離開了",
   "The Brute is down!": "巨漢倒下了！",
+  // Signature bosses' feed lines (server/bosses/*.ts; boss agents add theirs here)
+  "The Midnight Snacker is down!": "宵夜大胃王倒下了！",
+  "The Night Nurse is down!": "夜班護士倒下了！",
+  "The Pillow Pile is down!": "枕頭山倒下了！",
+  "The Bell Ringer is down!": "敲鐘人倒下了！",
   "One Brute down — one to go!": "倒下一個巨漢——還有一個！",
   "Alarm Clock silenced!": "鬧鐘怪安靜了！",
   "{name} set off a car alarm!": "{name} 觸發了汽車警報！",

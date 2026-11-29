@@ -20,6 +20,7 @@
 // storey k to k+1 (stairs over several cells, a ladder over one, climbed slowly). The cells above a
 // ramp are air (the stairwell hole). Walking off a ramp's high end steps onto storey k+1.
 import { TILE, STOREY, STEP_UP, CEIL_H, WEAPONS, type WeaponId, type MountKind } from './constants';
+import type { BossId } from './bosses';
 
 /** Floor types. NONE is solid building/rock (or, upstairs, air); WATER is solid but see-through. */
 export const F = {
@@ -206,6 +207,12 @@ export interface Step {
    * (a 'bus' prop) and rings its bell through the hold. Purely cosmetic: the server ignores it.
    */
   cue?: StepCue;
+  /**
+   * A signature boss (docs/boss-contract.md) comes when this step begins, once per attempt (a checkpoint restart into
+   * an earlier step brings it again). Separate from `brute`. `bossAt`: where it appears (metres, `y` = floor height;
+   * the server takes the nearest open tile); absent: hidden, a walk ahead of the team, like the Brute.
+   */
+  boss?: BossId; bossAt?: Vec2;
 }
 export type StepCue = 'lift' | 'tram';
 
@@ -288,6 +295,8 @@ export interface StepOpts {
   objective: string; radio?: RadioLine[]; area?: Rect; target?: number; group?: string; hold?: number; holdScript?: HoldStage[];
   opens?: number[]; closes?: number[]; checkpoint?: boolean; horde?: boolean; brute?: boolean; at?: [number, number] | [number, number, number];
   cue?: StepCue; big?: boolean; lanes?: Record<string, Rect[]>; gates?: HoldGate[];
+  /** Step.boss; `bossAt` in tile coordinates like `at` (third value: the storey). */
+  boss?: BossId; bossAt?: [number, number] | [number, number, number];
 }
 
 /**
@@ -581,7 +590,8 @@ export class LevelBuilder {
     if (o.area?.lv !== undefined && !(o.area.lv >= 0 && o.area.lv < this.levels)) throw new Error(`step "${o.objective}": area storey ${o.area.lv} does not exist`);
     this.steps.push({
       kind, objective: o.objective, radio: o.radio ?? [], area: o.area, target: o.target, group: o.group, hold: o.hold, holdScript: o.holdScript,
-      opens: o.opens ?? [], closes: o.closes ?? [], checkpoint: !!o.checkpoint, horde: !!o.horde, brute: !!o.brute, at: this.stepAt(o), ...(o.cue ? { cue: o.cue } : {}), ...(o.big ? { big: true } : {}), ...(o.lanes ? { lanes: o.lanes } : {}), ...(o.gates ? { gates: o.gates, ...(o.gates.some((g) => g.items !== undefined) ? { count: Math.max(...o.gates.map((g) => g.items ?? 0)) } : {}) } : {}), ...extra,
+      opens: o.opens ?? [], closes: o.closes ?? [], checkpoint: !!o.checkpoint, horde: !!o.horde, brute: !!o.brute, at: this.stepAt(o), ...(o.cue ? { cue: o.cue } : {}), ...(o.big ? { big: true } : {}), ...(o.boss ? { boss: o.boss } : {}),
+      ...(o.boss && o.bossAt ? { bossAt: { x: o.bossAt[0] * TILE, z: o.bossAt[1] * TILE, y: (o.bossAt[2] ?? 0) * STOREY } } : {}), ...(o.lanes ? { lanes: o.lanes } : {}), ...(o.gates ? { gates: o.gates, ...(o.gates.some((g) => g.items !== undefined) ? { count: Math.max(...o.gates.map((g) => g.items ?? 0)) } : {}) } : {}), ...extra,
     });
     return this.steps.length - 1;
   }

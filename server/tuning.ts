@@ -1,5 +1,5 @@
 // Server-side director and AI tuning tables, plus small pure helpers shared by the room's systems.
-import { ZT, isCommon, type DifficultyId } from '../shared/constants';
+import { ZT, isCommon, isBoss, type DifficultyId } from '../shared/constants';
 import type { HoldStage, HoldStageKind } from '../shared/level';
 
 export const INF = 32767;
@@ -356,8 +356,8 @@ export const AMBUSHER = (type: number) => type === ZT.LEAPER || type === ZT.PUFF
 export const MAX_LIFT = 1.3;
 /** After the server teleports a survivor, their own position messages are ignored this long (ones already in flight would undo it). */
 export const TP_GRACE = 0.3;
-/** Specials that take a director slot: not commons, the Brute or the Weeper. */
-export const SLOTTED = (type: number) => !isCommon(type) && type !== ZT.BRUTE && type !== ZT.WEEPER;
+/** Specials that take a director slot: not commons, a boss (the Brute or a signature boss) or the Weeper. */
+export const SLOTTED = (type: number) => !isCommon(type) && !isBoss(type) && type !== ZT.WEEPER;
 /** Zombies that hold a survivor without a wall (freed by shoving the victim, too). */
 export const GRABBER = (type: number) => type === ZT.SNATCHER || type === ZT.PIGGYBACK;
 /**

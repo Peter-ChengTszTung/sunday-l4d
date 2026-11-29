@@ -192,6 +192,12 @@ export function validateChapter(L: Level): ChapterReport {
     pos = next;
     if (s.checkpoint && !def.checkpointSpawns[i]) warnings.push(`${name(i)} is a checkpoint but not a gather step (team respawns at chapter start)`);
     if (s.objective.length > 40) warnings.push(`${name(i)}: objective longer than 40 chars`);
+    // Signature bosses (Step.boss, docs/boss-contract.md): one per chapter, never on a Brute step, a placed spawn must be open floor.
+    if (s.boss) {
+      if (s.brute) warnings.push(`${name(i)}: brings both a Brute and the ${s.boss} boss`);
+      if (def.steps.some((o, k) => k < i && o.boss)) warnings.push(`${name(i)}: a second boss step in one chapter`);
+      if (s.bossAt && (!L.inBounds(cellOf(s.bossAt.x), cellOf(s.bossAt.z)) || L.blocked(cell(s.bossAt), open))) errors.push(`${name(i)}: bossAt is not on open floor`);
+    }
     checkHoldScript(s, name(i), errors, warnings);
   }
   if (def.steps[def.steps.length - 1]?.kind !== 'gather') warnings.push('last step should be a gather (the exit)');

@@ -1,10 +1,13 @@
 // Wire protocol (JSON over WebSocket). Tuples keep snapshots compact.
 
-// [id, x, y, z, yaw, pitch, hp, state, weapon, meds (counts per kind, see constants.ts packMeds: a lone medkit is 1), reviveFrac, anim, respawnIn, armor, throwables (counts per kind, see constants.ts packThrowables), mount (ChapterDef.mounts index manned, -1 = none)]
-export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+// [id, x, y, z, yaw, pitch, hp, state, weapon, meds (counts per kind, see constants.ts packMeds: a lone medkit is 1), reviveFrac, anim (the 'p' message's
+// `a` echoed: constants.ts ANIM bits), respawnIn, armor, throwables (counts per kind, see constants.ts packThrowables), mount (ChapterDef.mounts index
+// manned, -1 = none), status (constants.ts PSTATUS bits: knocked down, under a sheet, swallowed)]
+export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 // Player y is the absolute height of their feet (floor height of their storey/stair + any jump).
-// [id, type, x, z, yaw, state, y] (y: floor height under it, metres; multi-storey maps, see shared/level.ts)
-export type ZombieSnap = [number, number, number, number, number, number, number];
+// [id, type, x, z, yaw, state, y, aux] (y: floor height under it, metres; multi-storey maps, see shared/level.ts).
+// aux: bosses only (shared/bosses.ts packAux: current act and flags); absent = 0.
+export type ZombieSnap = [number, number, number, number, number, number, number, number?];
 // On the wire a zombie is either its full ZombieSnap or just [id]: "still here, nothing new to show" (it has not
 // changed since it was last sent, or it is far from everyone and skipped this snapshot, see SNAP_FAR). A survivor
 // who joins gets every zombie in full on their first snapshot. ZombieTable turns the wire list back into full ones.
@@ -60,8 +63,8 @@ export type GameEvent =
   | ['spit', zid: number, x0: number, z0: number, x1: number, z1: number, flight: number, y0: number, y1: number]
   // A goo puddle of radius r appeared; it lasts `life` seconds.
   | ['puddle', id: number, x: number, z: number, r: number, life: number, y: number]
-  // Puddle damage (a quiet 'hurt': no knock/slow on the client).
-  | ['sizzle', pid: number, dmg: number]
+  // Puddle damage (a quiet 'hurt': no knock/slow on the client). `ramp`: 0..1, how far the Drooler's goo has ramped up on them (absent = 0).
+  | ['sizzle', pid: number, dmg: number, ramp?: number]
   // An Alarm Clock started ringing (kill it within ALARM.ringTime)…
   | ['ring', zid: number]
   // …and this one rang out: a mini-horde is coming.
@@ -85,7 +88,27 @@ export type GameEvent =
   // survivor who set it off (or broke it), 0 = nobody, -1 = a charging Charger.
   | ['trap', id: number, state: number, by: number]
   // Armed traps are live (1) or dark (0: a holdout or a Brute fight is on and they can't go off).
-  | ['traps', on: number];
+  | ['traps', on: number]
+  // --- Specials and bosses (docs/boss-contract.md).
+  // A special stopped at its worst moment (constants.ts FEAT: deadstop, skeet, leveled, crown) by survivor `pid`.
+  | ['feat', feat: number, pid: number, zid: number]
+  // Survivor `pid` knocked flat for `secs` s (constants.ts PSTATUS.KNOCKED); secs 0 = back up early. The knock's push comes as a 'kb'.
+  | ['kd', pid: number, secs: number]
+  // A Night Nurse's sheet over survivor `pid` for `secs` s (PSTATUS.SHEET); secs 0 = off, `by`: the teammate whose shove cleared it (0 = it wore off).
+  | ['sheet', pid: number, secs: number, by: number]
+  // Survivor `pid` is dragged toward (x, z) at `speed` m/s for `secs` s (a Snacker's inhale); the client moves itself. secs 0 = stop.
+  | ['pull', pid: number, x: number, z: number, speed: number, secs: number]
+  // A Brute rips up debris to throw: it lets go in `secs` s.
+  | ['heave', zid: number, secs: number]
+  // Debris in flight from (x0, y0, z0) (y0: launch height, absolute) to the landing (x1, y1, z1) (y1: floor height), landing after
+  // `flight` s. The client draws the arc and a marker on the landing spot for the whole flight.
+  | ['debris', zid: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, flight: number]
+  // Debris landed at (x, z) on the floor at height y; survivors within r m were hit.
+  | ['crash', x: number, z: number, y: number, r: number]
+  // A signature boss (ZT type `type`) has come: banner, music. (The Brute keeps its own 'brute' event.)
+  | ['boss', type: number, zid: number]
+  // A boss effect (shared/bosses.ts BFX `fx`): where, and two numbers whose meaning depends on the effect.
+  | ['bfx', zid: number, fx: number, x: number, y: number, z: number, a: number, b: number];
 
 /** GET /api/rooms entry (listed rooms only). */
 /** `diff`: DifficultyId (shared/constants.ts DIFFICULTIES); absent = 'normal'. */
@@ -128,13 +151,20 @@ export class ZombieTable {
   snapshot(m: SnapMsg): Snapshot { return { ...m, z: this.apply(m.z) }; }
 }
 
+/** A shot's claim on one zombie: [id, body hits, head hits] or, on a boss weak spot, [id, hits, 0, part]. */
+export type HitClaim = [number, number, number] | [number, number, number, number];
+
 export type ClientMsg =
   // room '' = quick play; create = open a new room on chapter `ch` starting at checkpoint step `cp` (-1 = chapter start).
   // diff (create only): a DifficultyId or its index in DIFFICULTIES; missing/unknown = 'normal'. Ignored when joining.
   | { t: 'j'; name: string; room: string; ch?: number; create?: boolean; cp?: number; priv?: boolean; diff?: string | number }
-  | { t: 'p'; x: number; y: number; z: number; ry: number; rx: number; w: number; a: number }
+  // a: constants.ts ANIM bits (torch on). mv: while held (pinned), the way the movement keys push, world space, each -1..1
+  // (a Piggyback's victim fights its steering); absent otherwise.
+  | { t: 'p'; x: number; y: number; z: number; ry: number; rx: number; w: number; a: number; mv?: [number, number] }
   // n: grenade sequence number (launcher only), echoed by the matching 'g' impact claim.
-  | { t: 'f'; w: number; h: [number, number, number][]; e: [number, number, number]; n?: number }
+  // h: hits, [zombie id, body hits, head hits, part?]: `part` (shared/bosses.ts BPART) marks an entry whose `body` hits
+  // landed on that boss weak spot (head hits must be 0 there); one shot may send a zombie twice, once per part.
+  | { t: 'f'; w: number; h: HitClaim[]; e: [number, number, number]; n?: number }
   | { t: 'v' }
   | { t: 'u'; id: number }
   // Use a medical item: `k` = index into MEDS (absent = the medkit).

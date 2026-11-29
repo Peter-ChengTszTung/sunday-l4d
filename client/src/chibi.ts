@@ -1102,6 +1102,8 @@ const WALKER_LOOKS: ChibiLook[] = [
   { skin: 0xa4d68a, shirt: 0x8f6fb5, pants: 0x4a3f5f, hair: 0xc9a25a, style: 'mess', zombie: 'walker', extra: 'phones' },
   { skin: 0x8fc4a8, shirt: 0x5fa8a0, pants: 0x4f4a4a, hair: 0x3a2f2f, style: 'bob', zombie: 'walker', extra: 'specs' },
 ];
+/** Pillow Pile, every size (one look, so the three sizes share a chibi pool): a lavender quilt. Placeholder. */
+const PILLOW_LOOK: ChibiLook = { skin: 0xd8d0f0, shirt: 0xf4ecff, pants: 0xb8a8e0, hair: 0xffffff, style: 'bald', zombie: 'brute', eye: 0xffe0a0 };
 const SPECIAL_LOOKS: ChibiLook[] = [
   WALKER_LOOKS[0],
   // Leaper: navy hoodie, darker than any chapter's ground or fog, trimmed in its eye orange (hood rim, cuffs, drawstrings).
@@ -1125,6 +1127,14 @@ const SPECIAL_LOOKS: ChibiLook[] = [
   { skin: 0x9ccf7a, shirt: 0x8a6a4a, pants: 0x4a4466, hair: 0x4a3b33, style: 'bald', zombie: 'tinpot', eye: 0xfff3a8 },
   // Raincoat: yellow slicker with the hood up, red waterproof trousers.
   { skin: 0x8fc4a8, shirt: 0xffd43b, pants: 0xe8413c, hair: 0xffd43b, style: 'hood', zombie: 'raincoat', eye: 0xfff3a8 },
+  // Signature bosses: PLACEHOLDERS on the Brute's body, tinted (and scaled by ZTYPES); the renderer replaces them (client/src/bosses.ts).
+  // Midnight Snacker: sauce-stained cream pyjamas, amber eyes.
+  { skin: 0xe8b48a, shirt: 0xf2e6c8, pants: 0x8a5a3a, hair: 0x3a2a1a, style: 'bald', zombie: 'brute', eye: 0xffb84a },
+  // Night Nurse: white uniform, pale-blue trousers, Hush-purple eyes.
+  { skin: 0xb9d0c0, shirt: 0xe8f0ff, pants: 0x9fb4d8, hair: 0x2a2a3a, style: 'bob', zombie: 'brute', eye: 0xc77dff },
+  PILLOW_LOOK, PILLOW_LOOK, PILLOW_LOOK,
+  // Bell Ringer: brown sackcloth, bronze hair, bell-gold eyes.
+  { skin: 0x8fa0b0, shirt: 0x5a4a3a, pants: 0x3a3030, hair: 0xb08d3a, style: 'mess', zombie: 'brute', eye: 0xffd84a },
 ];
 
 export function zombieLook(type: number, id: number): ChibiLook {

@@ -57,7 +57,7 @@ export type MountKind = 'minigun' | 'cannon' | 'rockets';
  * cone of half-angle acos(`arc`) around where you face. `stun`/`knock`: stagger seconds and shove-back
  * speed for what survives. Swings are silent (they wake nobody) and ignore a Tinpot's armour.
  */
-export interface MeleeDef { reach: number; arc: number; cleave: number; stun: number; knock: number; /** x damage against the Brute. */ brute: number }
+export interface MeleeDef { reach: number; arc: number; cleave: number; stun: number; knock: number; /** x damage against the Brute and the other bosses (isBoss). */ brute: number }
 /** Explosive projectile (client flies it and claims the impact; the server applies the blast). */
 export interface BlastDef {
   dmg: number; // at the centre
@@ -101,11 +101,18 @@ export interface WeaponDef {
   thrown?: 'fire' | 'lure';
 }
 export interface ZombieDef {
-  id: 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat';
+  id: 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat'
+    | 'snacker' | 'nurse' | 'pillowL' | 'pillowM' | 'pillowS' | 'bell';
   /** Display name (English; the client translates it). */ name: string;
   hp: number; speed: number; dmg: number; range: number; cd: number;
   scale: number; radius: number; leapDmg: number; boomDmg: number; boomRadius: number;
   /** A common (horde member, counted and paced like a walker) rather than a special. */ common?: boolean;
+  /**
+   * A boss (the Brute and the signature bosses, docs/boss-contract.md): never staggered by shoves or swings,
+   * stops piercing rounds, takes `melee.brute` x swings and 1.25 x headshots, outside the special slots, never culled.
+   */
+  boss?: boolean;
+  /** Body hit sphere girth multiplier (zedHitSpheres; default 1). */ fat?: number;
 }
 export interface SurvivorLook { name: string; shirt: number; hair: number; style: 'cap' | 'spiky' | 'buns' | 'bob' }
 
@@ -156,7 +163,7 @@ export const packThrowables = (count: (wi: number) => number): number => THROWAB
 export const unpackThrowables = (v: number): number[] => THROWABLES.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
 export const weaponIndex = (id: WeaponId): number => WEAPONS.findIndex((w) => w.id === id);
 /** Headshot multiplier by zombie type: commons die to one solid headshot, specials and the Brute reward it less. */
-export const headMult = (type: number): number => (isCommon(type) ? 3 : type === ZT.BRUTE ? 1.25 : 1.5);
+export const headMult = (type: number): number => (isCommon(type) ? 3 : isBoss(type) ? 1.25 : 1.5);
 /** Damage multiplier at `dist` m for weapon `w` (WeaponDef.falloff); 0 past its range. */
 export const falloffAt = (w: WeaponDef, dist: number): number => {
   if (dist > w.range) return 0;
@@ -170,7 +177,7 @@ export const falloffAt = (w: WeaponDef, dist: number): number => {
 export const shotDamage = (w: WeaponDef, type: number, body: number, head: number, dist: number): number =>
   w.melee ? meleeDamage(w, type) : w.dmg * (body + head * headMult(type)) * falloffAt(w, dist);
 /** Damage one melee swing deals a zombie of `type` (no headshots, no falloff). */
-export const meleeDamage = (w: WeaponDef, type: number): number => w.dmg * (type === ZT.BRUTE ? w.melee?.brute ?? 1 : 1);
+export const meleeDamage = (w: WeaponDef, type: number): number => w.dmg * (isBoss(type) ? w.melee?.brute ?? 1 : 1);
 /** Launcher blast power: a shell that landed within `arm` m of where it was fired only half-arms. */
 export const blastPower = (B: BlastDef, flown: number): number => (flown < B.arm ? 0.4 : 1);
 export const blastRadius = (B: BlastDef, power: number): number => B.radius * (power < 1 ? 0.6 : 1);
@@ -185,7 +192,7 @@ export const ZTYPES: ZombieDef[] = [
   { id: 'walker', name: 'Walker', hp: 50, speed: 4.7, dmg: 6, range: 1.15, cd: 0.9, scale: 1, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
   { id: 'leaper', name: 'Leaper', hp: 120, speed: 5.6, dmg: 10, range: 1.2, cd: 0.8, scale: 1.05, radius: 0.38, leapDmg: 20, boomDmg: 0, boomRadius: 0 },
   { id: 'puffer', name: 'Puffer', hp: 90, speed: 3.3, dmg: 0, range: 1.7, cd: 1, scale: 1.3, radius: 0.55, leapDmg: 0, boomDmg: 14, boomRadius: 4.6 },
-  { id: 'brute', name: 'Brute', hp: 2200, speed: 5.3, dmg: 26, range: 2.0, cd: 1.3, scale: 2.1, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  { id: 'brute', name: 'Brute', hp: 2200, speed: 5.3, dmg: 26, range: 2.0, cd: 1.3, scale: 2.1, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
   // Sleep-Charger: winds up, then bull-rushes in a straight line (see CHARGER). `dmg` is its plain swat.
   { id: 'charger', name: 'Charger', hp: 420, speed: 4.3, dmg: 10, range: 1.35, cd: 1.1, scale: 1.3, radius: 0.5, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
   // Drooler: hangs back and lobs goo that pools on the floor (see DROOLER). Fragile; a feeble slap up close.
@@ -202,11 +209,33 @@ export const ZTYPES: ZombieDef[] = [
   { id: 'tinpot', name: 'Tinpot', hp: 60, speed: 4.4, dmg: 7, range: 1.15, cd: 0.9, scale: 1.05, radius: 0.4, leapDmg: 0, boomDmg: 0, boomRadius: 0, common: true },
   // Raincoat: fireproof (FIRE does nothing to it), a little tougher.
   { id: 'raincoat', name: 'Raincoat', hp: 70, speed: 4.7, dmg: 6, range: 1.15, cd: 0.9, scale: 1, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0, common: true },
+  // --- Signature bosses (docs/boss-contract.md; behaviour in server/bosses/, tuning in shared/bosses.ts). One per chapter
+  // at a fixed step (Step.boss), never rolled by the director. `hp` is for 4 survivors on Normal (server/bosses/index.ts bossHp).
+  // Each boss agent may tune its own rows here (scale, radius, fat, dmg, range, cd); keep ids and order.
+  // Midnight Snacker: inhales, swallows one survivor (a pin), slaps. `dmg` is the slap.
+  { id: 'snacker', name: 'Midnight Snacker', hp: 4200, speed: 4.0, dmg: 20, range: 2.0, cd: 1.4, scale: 2.0, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.45 },
+  // Night Nurse: tucks killed commons back up, throws sheets; IV bags on her cart. `dmg` is her slap (30 once enraged).
+  { id: 'nurse', name: 'Night Nurse', hp: 3000, speed: 4.6, dmg: 15, range: 1.8, cd: 1.1, scale: 1.9, radius: 0.7, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.1 },
+  // Pillow Pile: splits 1 -> 2 -> 4 at half health (pillowL -> 2 x pillowM -> 4 x pillowS). `dmg` is the crush.
+  { id: 'pillowL', name: 'Pillow Pile', hp: 2400, speed: 3.6, dmg: 25, range: 2.2, cd: 1.4, scale: 2.2, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  { id: 'pillowM', name: 'Pillow Pile', hp: 1200, speed: 4.4, dmg: 25, range: 1.7, cd: 1.3, scale: 1.6, radius: 0.62, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  { id: 'pillowS', name: 'Pillow Pile', hp: 600, speed: 5.2, dmg: 25, range: 1.3, cd: 1.2, scale: 1.15, radius: 0.45, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  // Bell Ringer: raises its bell and slams a shockwave; every third slam calls a mini-horde. `dmg` is the bell sweep.
+  { id: 'bell', name: 'Bell Ringer', hp: 7000, speed: 4.4, dmg: 30, range: 2.3, cd: 1.5, scale: 2.3, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
 ];
 ZTYPES[0].common = true;
-export const ZT = { WALKER: 0, LEAPER: 1, PUFFER: 2, BRUTE: 3, CHARGER: 4, DROOLER: 5, ALARM: 6, SNATCHER: 7, PIGGYBACK: 8, WEEPER: 9, TINPOT: 10, RAINCOAT: 11 } as const;
-/** Commons: walkers and their uncommon variants (hordes, ambient, wanderers). Everything else is a special or the Brute. */
+export const ZT = {
+  WALKER: 0, LEAPER: 1, PUFFER: 2, BRUTE: 3, CHARGER: 4, DROOLER: 5, ALARM: 6, SNATCHER: 7, PIGGYBACK: 8, WEEPER: 9, TINPOT: 10, RAINCOAT: 11,
+  SNACKER: 12, NURSE: 13, PILLOW_L: 14, PILLOW_M: 15, PILLOW_S: 16, BELL: 17,
+} as const;
+/** Commons: walkers and their uncommon variants (hordes, ambient, wanderers). Everything else is a special or a boss. */
 export function isCommon(type: number): boolean { return !!ZTYPES[type]?.common; }
+/** The Brute or a signature boss (ZombieDef.boss). */
+export function isBoss(type: number): boolean { return !!ZTYPES[type]?.boss; }
+/** A signature boss (a boss other than the Brute): driven by its server/bosses module, spawned only by Step.boss or the dev spawn. */
+export function isSignature(type: number): boolean { return type !== ZT.BRUTE && isBoss(type); }
+/** The three Pillow Pile sizes, largest first. */
+export function isPillow(type: number): boolean { return type === ZT.PILLOW_L || type === ZT.PILLOW_M || type === ZT.PILLOW_S; }
 /** Share of a bullet's damage that gets through a Tinpot's front armour (see armoredFront). */
 export const TINPOT_FRONT = 0.25;
 /**
@@ -319,15 +348,38 @@ export const INTRO = {
 /** True once infected `type` is part of the campaign at position `pos` (types without an entry always are). */
 export const introduced = (type: number, pos: number): boolean => pos >= (INTRO.at[type] ?? 0);
 export const PSTATE = { ALIVE: 0, DOWN: 1, DEAD: 2 } as const;
+/**
+ * Survivor status bits (PlayerSnap[16], docs/boss-contract.md). Timers live on the server (Player.kdT, sheetT); the
+ * matching events ('kd', 'sheet') carry the seconds so clients can count down without waiting for a snapshot.
+ *  - KNOCKED: knocked flat (Leaper loner pounce, Pillow crush, Bell shockwave, Brute debris): no moving, firing, shoving,
+ *    reloading, switching, healing, using or reviving until it wears off. Not a pin: nothing holds them.
+ *  - SHEET: a Night Nurse's sheet over them: view covered, PLAYER.speed x SHEET_MOVE; a teammate's shove or SHEET_TIME s clears it.
+ *  - SWALLOWED: inside a Midnight Snacker (a pin, `pinned` = its id): hidden from view; may still fire (only at it).
+ */
+export const PSTATUS = { KNOCKED: 1, SHEET: 2, SWALLOWED: 4 } as const;
+/** Move speed multiplier under a Night Nurse's sheet. */
+export const SHEET_MOVE = 0.6;
+/**
+ * The 'p' message's `a` field: bit flags of what the client is doing that the server can't see. TORCH: torch on
+ * (the Weeper's anger reads it with the survivor's aim). The server echoes `a` back in PlayerSnap[11].
+ */
+export const ANIM = { TORCH: 1 } as const;
+/** Kill-feed feats ('feat' event): a shove or kill that stopped a special at its most dangerous moment. */
+export const FEAT = {
+  /** Shoved a Leaper out of its pounce. */ DEADSTOP: 0,
+  /** Killed a Leaper in mid-pounce. */ SKEET: 1,
+  /** Shoved or swung into a charging Charger. */ LEVELED: 2,
+  /** One-shot a sitting Weeper. */ CROWN: 3,
+} as const;
 
 // Hit volumes for a scale-1 zombie (client hitscan + server sanity).
 export const ZHIT = { headY: 1.06, headR: 0.42, bodyY: 0.5, bodyR: 0.36 };
 /** A zombie's hit spheres (heights above its floor, radii), filled into `out`: ZHIT at its type's scale, with each type's head and girth. */
 export function zedHitSpheres(type: number, st: number, out = { headY: 0, headR: 0, bodyY: 0, bodyR: 0 }): typeof out {
-  const s = ZTYPES[type].scale, fat = type === ZT.PUFFER ? 1.35 : type === ZT.BRUTE ? 1.25 : type === ZT.CHARGER ? 1.4 : 1;
+  const s = ZTYPES[type].scale, fat = type === ZT.PUFFER ? 1.35 : type === ZT.CHARGER ? 1.4 : ZTYPES[type].fat ?? 1;
   // Chargers duck their (smaller) head when winding up and rushing.
   const headY = type === ZT.PUFFER ? 1.16 : type === ZT.CHARGER && (st === ZSTATE.WINDUP || st === ZSTATE.CHARGE) ? ZHIT.headY * 0.84 : ZHIT.headY;
-  out.headY = headY * s; out.headR = ZHIT.headR * s * (type === ZT.BRUTE ? 0.85 : type === ZT.CHARGER ? 0.9 : 1);
+  out.headY = headY * s; out.headR = ZHIT.headR * s * (isBoss(type) ? 0.85 : type === ZT.CHARGER ? 0.9 : 1);
   out.bodyY = ZHIT.bodyY * s; out.bodyR = ZHIT.bodyR * s * fat;
   return out;
 }

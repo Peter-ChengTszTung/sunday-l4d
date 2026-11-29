@@ -2,12 +2,14 @@
 // chapter's quest steps. Players are trusted for their own movement and hit
 // claims (validated loosely).
 import type { WebSocket } from 'ws';
-import { TILE, STOREY, LADDER_SPEED, ZOMBIE_LADDER, TICK_HZ, SNAP_EVERY, SNAP_FAR, SNAP_FAR_EVERY, MAX_PLAYERS, PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, SURVIVORS, CHARGER, DROOLER, ALARM, SNATCHER, PIGGY, WEEPER, FIRE, LURE, ARMOR, INTRO, introduced, isCommon, THROW_MAX, TRAP, packThrowables, SURVIVOR_RULES, healAmount, MEDS, medIndex, packMeds, medUseful, MOUNT, type DifficultyId, type ZombieDef } from '../shared/constants';
+import { TILE, STOREY, LADDER_SPEED, ZOMBIE_LADDER, TICK_HZ, SNAP_EVERY, SNAP_FAR, SNAP_FAR_EVERY, MAX_PLAYERS, PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, SURVIVORS, CHARGER, DROOLER, ALARM, SNATCHER, PIGGY, WEEPER, FIRE, LURE, ARMOR, INTRO, introduced, isCommon, THROW_MAX, TRAP, packThrowables, SURVIVOR_RULES, healAmount, MEDS, medIndex, packMeds, medUseful, MOUNT, isBoss, isSignature, PSTATUS, type DifficultyId, type ZombieDef } from '../shared/constants';
 import { F, cellOf, type HoldStage, type Level, type Mount, type Pos3, type Rect, type Step, type Trap, type Vec2 } from '../shared/level';
 import { chapterCount } from '../shared/chapters';
 import type { ClientMsg, GameEvent, PlayerSnap, ServerMsg, ZombieSnap, ZombieWire } from '../shared/protocol';
 import { INF, rand, r2, HOLD_SCALE, DIRS8, EYE, REACH_DY, WANDERERS, MIN_SPAWN_DIST, ZONE_MIN, ZONE_GUN_GAP, CLUSTER, FLANK_CHANCE, FLANK_MIN, NOISE_REACH, GOO_HUNT, DIRECTOR, DIFFICULTY, BRUTE_HP, BRUTE_PAIR, BRUTE_CATCHUP, HORDE, LOOT, DIRECTOR_DEBUG, roll, defaultHoldScript, AMBUSHER, MAX_LIFT, TP_GRACE, SLOTTED, GRABBER, FOCUS, BIG_HOLD, GATE_NAG, TRAP_HORDE, TRAP_TEAM, WALK, PICK, POS, AVOID, CROWD, COVER, WS_RING, WS_EXTRA_MAX, type Side } from './tuning';
-import type { Player, Zombie, Wave, Glob, Puddle, Fire, Lure, Checkpoint } from './types';
+import type { Player, Zombie, Wave, Glob, Puddle, Fire, Lure, Checkpoint, HitInfo, Corpse } from './types';
+import { bossDef, bossHp, type BossHost } from './bosses';
+import { BOSS_TYPE } from '../shared/bosses';
 import { dataFor, objectiveCells, type ChapterData } from './chapterdata';
 import { onFire, onBlast, onShove, applyBlast, type CombatHost } from './combat';
 import { Traps, type TrapHost } from './traps';
@@ -41,7 +43,7 @@ interface ZCtx {
   z: Zombie; T: ZombieDef; zn: number; tgt: Player; d: number; hd: number; level: boolean; field: Int16Array; seen: number;
 }
 
-export class Room implements CombatHost, TrapHost, BurstHost {
+export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   players = new Map<number, Player>();
   zombies = new Map<number, Zombie>();
   private nextPid = 1;
@@ -89,6 +91,12 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   private kills = 0;
   private best = 0; // furthest progress (tiles) reached this attempt
   private pendingBrute = false;
+  /** A step's signature boss still to come (Step.boss): its type and placed spot (null spot: hidden, ahead). Retried every tick until it fits. */
+  private pendingBoss: { type: number; at: Vec2 | null } | null = null;
+  /** Commons that died lately, oldest first (BossHost.corpses): the Night Nurse's patients. */
+  private corpseList: Corpse[] = [];
+  /** Scratch for pathTiles' bounded search. */
+  private ptField = new Int16Array(1); private ptList = new Int32Array(1); private ptN = 0;
   /** Furthest route progress (ChapterData.route tiles) this attempt, and where the roaming Brute comes (-1 = none/spawned). */
   private routeBest = 0;
   private bossAt = -1;
@@ -308,7 +316,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     this.time = cp && !freshStart ? this.time : 0;
     if (!cp || freshStart) this.kills = 0;
     if (!cp) this.checkpoint = null;
-    this.pendingBrute = false;
+    this.pendingBrute = false; this.pendingBoss = null; this.corpseList = [];
     this.clearHazards();
     this.alarmAt = 0;
     this.waves = []; this.marks.clear();
@@ -402,7 +410,8 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const s = this.settle(s0), y = s.y;
     Object.assign(p, { x: s.x, y, z: s.z, ry: Math.PI, rx: 0, hp: PLAYER.hp, st: PSTATE.ALIVE, w: 0, anim: 0,
       revT: 0, reviving: 0, respawnT: 0, lastFire: 0, lastShove: 0, pinned: 0, freeAt: 0, fireW: 0, nades: [], shotAt: {}, intensity: 0,
-      downs: 0, selfRev: this.rules.selfRevives, revNeed: PLAYER.reviveTime, shoveFat: 0, ammoUsed: new Set<number>(), armor: 0, regen: 0, regenRate: 0, mount: -1 });
+      downs: 0, selfRev: this.rules.selfRevives, revNeed: PLAYER.reviveTime, shoveFat: 0, ammoUsed: new Set<number>(), armor: 0, regen: 0, regenRate: 0, mount: -1,
+      kdT: 0, sheetT: 0, mvx: 0, mvz: 0 });
     if (fresh || p.primary === undefined) { p.primary = -1; p.sidearm = 0; p.melee = -1; p.thr = {}; }
     if (fresh || !p.meds) p.meds = MEDS.map(() => 0);
     if (fresh) p.kills = 0;
@@ -478,7 +487,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     for (const p of this.players.values()) if (p.ws.readyState === 1) p.ws.send(s);
   }
 
-  private standing(): Player[] { return [...this.players.values()].filter((p) => p.st === PSTATE.ALIVE); }
+  standing(): Player[] { return [...this.players.values()].filter((p) => p.st === PSTATE.ALIVE); }
   /** Survivors whose camera is in the world (standing or downed): nothing may vanish in front of them. */
   private watchers(): Player[] { return [...this.players.values()].filter((p) => p.st !== PSTATE.DEAD); }
   private progressAt(x: number, y: number, z: number): number {
@@ -501,6 +510,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     if (s.kind === 'holdout') this.startHoldout(s);
     else if (s.horde && !(s.kind === 'use' && s.hold)) this.horde();
     if (s.brute) this.pendingBrute = true;
+    if (s.boss) this.pendingBoss = { type: BOSS_TYPE[s.boss], at: s.bossAt ?? null };
     this.routeBest = Math.max(this.routeBest, this.cd.route.start[this.step]);
   }
 
@@ -617,14 +627,14 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     let i = 0;
     for (const p of this.players.values()) {
       const s = this.settle({ x: at.x + (i % 2) * 0.9, z: at.z + (i >> 1) * 0.9, y: at.y }); i++;
-      Object.assign(p, { x: s.x, y: s.y, z: s.z, st: PSTATE.ALIVE, hp: PLAYER.hp, pinned: 0, mount: -1 });
+      Object.assign(p, { x: s.x, y: s.y, z: s.z, st: PSTATE.ALIVE, hp: PLAYER.hp, pinned: 0, mount: -1, kdT: 0, sheetT: 0 });
       this.place(p);
       this.events.push(['tp', p.id, s.x, s.z, Math.PI, r2(s.y)]);
       p.freeAt = this.time + TP_GRACE;
     }
     this.best = this.progressAt(at.x, at.y, at.z);
     this.waves = [];
-    this.pendingBrute = false;
+    this.pendingBrute = false; this.pendingBoss = null; this.corpseList = [];
     this.routeBest = 0;
     this.resetPacing();
     this.beginStep();
@@ -675,16 +685,20 @@ export class Room implements CombatHost, TrapHost, BurstHost {
           p.x = m.x; p.z = m.z; p.y = Math.min(Math.max(m.y, g), g + MAX_LIFT); this.place(p);
         }
         p.ry = m.ry; p.rx = m.rx; p.w = m.w | 0; p.anim = m.a | 0;
+        // Held: which way their keys push (a Piggyback's victim fights its steering).
+        const mv = p.pinned && Array.isArray(m.mv) && m.mv.length === 2 && m.mv.every(Number.isFinite) ? m.mv : null;
+        p.mvx = mv ? Math.max(-1, Math.min(1, mv[0])) : 0; p.mvz = mv ? Math.max(-1, Math.min(1, mv[1])) : 0;
         break;
       }
       case 'f': onFire(this, p, m); break;
       case 'g': onBlast(this, p, m); break;
       case 'v': onShove(this, p); break;
-      case 'u': if (!p.pinned) this.onUse(p, m.id | 0); break;
-      case 'm': if ((m.id | 0) < 0) this.letGo(p); else this.man(p, m.id | 0); break;
+      // Knocked flat (PSTATUS.KNOCKED): nothing but looking around until back up.
+      case 'u': if (!p.pinned && !(p.kdT > 0)) this.onUse(p, m.id | 0); break;
+      case 'm': if ((m.id | 0) < 0) this.letGo(p); else if (!(p.kdT > 0)) this.man(p, m.id | 0); break;
       case 'h': {
         const k = m.k === undefined ? 0 : m.k | 0, med = MEDS[k];
-        if (!med || p.st !== PSTATE.ALIVE || p.pinned || !(p.meds[k] > 0) || !medUseful(k, p.hp, p.downs)) return;
+        if (!med || p.st !== PSTATE.ALIVE || p.pinned || p.kdT > 0 || !(p.meds[k] > 0) || !medUseful(k, p.hp, p.downs)) return;
         p.meds[k]--;
         // The medkit heals a share of what is missing; the small items a flat amount, vitamins mostly as a trickle.
         const now = healAmount(k, p.hp, this.rules.heal);
@@ -694,7 +708,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
         this.events.push(['heal', p.id, k]);
         break;
       }
-      case 'r': p.reviving = p.pinned ? 0 : m.id | 0; break;
+      case 'r': p.reviving = p.pinned || p.kdT > 0 ? 0 : m.id | 0; break;
       case 'dbg': if (this.allowDebug && this.state === 'play') this.debugJump(m.step); break;
       case 'dbgb': this.debugBurst(m); break;
       case 'dbgf':
@@ -709,6 +723,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
         if (L.solidAt(tx, tz, this.doors, lv)) break;
         const zb = this.spawnZombie(m.zt | 0, m.x, L.heightAt(L.node(tx, tz, lv), m.x, m.z), m.z);
         zb.leapCd = 0.2; zb.dbg = true; // ready to pounce; kept by the calm switch
+        if (isSignature(zb.type)) this.events.push(['boss', zb.type, zb.id]);
         break;
       }
     }
@@ -718,7 +733,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   /** Traps go dark through a holdout and while a Brute is up. */
   trapsDark(): boolean {
     if (this.holdout >= 0) return true;
-    for (const z of this.zombies.values()) if (z.type === ZT.BRUTE && !z.dormant) return true;
+    for (const z of this.zombies.values()) if (isBoss(z.type) && !z.dormant) return true;
     return false;
   }
   /**
@@ -765,7 +780,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const n = this.players.size;
     let specials = 0, same = 0;
     for (const z of this.zombies.values()) {
-      if (z.dormant || isCommon(z.type) || z.type === ZT.BRUTE || z.type === ZT.WEEPER) continue;
+      if (z.dormant || isCommon(z.type) || isBoss(z.type) || z.type === ZT.WEEPER) continue;
       specials++;
       if (z.type === type) same++;
     }
@@ -891,7 +906,8 @@ export class Room implements CombatHost, TrapHost, BurstHost {
 
   // ---------------------------------------------------------------- zombies
   /** `y`: the floor height at (x, z) (a node centre's, from `cellPos`). */
-  private spawnZombie(type: number, x: number, y: number, z: number, dormant = false): Zombie {
+  /** `parent`: a signature boss's module gets it in `spawn` (what this one split from). */
+  private spawnZombie(type: number, x: number, y: number, z: number, dormant = false, parent: Zombie | null = null): Zombie {
     const T = ZTYPES[type];
     if (!dormant && this.holdout >= 0 && this.hs.big && isCommon(type)) this.hs.stat.spawned++;
     // Where in each flow-field tile it heads: off centre so a horde fans out, but never so far that its
@@ -905,9 +921,12 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       t: 0, hitDone: true, target: 0, dormant, stun: 0, vx: 0, vz: 0, leapCd: rand(1, 3), lx: 0, lz: 0,
       sp: rand(1.5, 3), flee: 0, pinT: 0, acc: 0, pinHit: 0, hunt: 0, gunner: 0, hold: 0, lurkT: 0, wave: 0, region: -1, sit: false, anger: 0, run: false, runT: 0, runTgt: 0,
       wvx: 0, wvz: 0, wt: -9, gx: 0, gz: 0, gn: -1, gf: null, tie: 0, bestF: INF, stuckT: 0, spx: x, spz: z, sk: -9, skF: null, stage: 0, alt: false,
-      pos: -1, posT: rand(0, POS.every), posMode: 0, posF: null, posL: null, posK: 0, posAge: 0, posNo: 0, posTgt: 0,
+      pos: -1, posT: rand(0, POS.every), posMode: 0, posF: null, posL: null, posK: 0, posAge: 0, posNo: 0, posTgt: 0, aux: 0,
     };
     this.zombies.set(zb.id, zb);
+    // A signature boss: health for the team in the fight, then its module sets itself up (server/bosses).
+    const B = bossDef(type);
+    if (B) { zb.hp = this.hp(type); zb.speed = T.speed; if (parent?.dbg) zb.dbg = true; B.spawn(zb, this, parent); }
     return zb;
   }
 
@@ -1018,8 +1037,19 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     for (const zb of this.zombies.values()) if (zb.dormant && Math.hypot(zb.x - x, zb.z - z, zb.y - y) < radius) zb.dormant = false;
   }
 
-  damageZombie(z: Zombie, dmg: number, by: Player | null, head: boolean): void {
+  /** The full HitInfo for a hit on `z` by `by` (defaults: see HitInfo). */
+  private hitInfo(z: Zombie, by: Player | null, hit?: Partial<HitInfo>): HitInfo {
+    return { kind: hit?.kind ?? 'other', part: hit?.part ?? 0, sx: hit?.sx ?? by?.x ?? z.x, sz: hit?.sz ?? by?.z ?? z.z, inside: hit?.inside ?? false, w: hit?.w ?? -1 };
+  }
+
+  /**
+   * `by` hurt `z` for `dmg` (falloff, headshot and the melee boss multiplier already in). `hit`: how (HitInfo; bosses
+   * and specials scale by it). A signature boss's module may change the damage first (BossDef.damage).
+   */
+  damageZombie(z: Zombie, dmg: number, by: Player | null, head: boolean, hit?: Partial<HitInfo>): void {
     if (z.hp <= 0) return;
+    const B = bossDef(z.type);
+    if (B?.damage) { dmg = B.damage(z, dmg, this.hitInfo(z, by, hit), by, this); if (!(dmg > 0)) return; }
     z.hp -= dmg;
     z.dormant = false;
     if (z.hold && z.hp > 0) this.blowAmbush(z, 'hurt'); // found out: it fights back now
@@ -1039,6 +1069,11 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     if (z.hp > 0) return;
     this.zombies.delete(z.id);
     this.kills++;
+    // A common's body lies there for a while: a Night Nurse may tuck it back in (BossHost.corpses).
+    if (isCommon(z.type)) {
+      this.corpseList.push({ type: z.type, x: z.x, y: z.y, z: z.z, t: this.time });
+      if (this.corpseList.length > 32) this.corpseList.shift();
+    }
     if (by && by.mount >= 0 && this.holdout >= 0) this.hs.stat.gunKills++;
     if (z.hold) this.blowAmbush(z, 'killed');
     if (SLOTTED(z.type)) this.specialGone(z.type);
@@ -1058,7 +1093,8 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     if (z.type === ZT.DROOLER) this.addPuddle(z.x, z.y, z.z, DROOLER.deathR, DROOLER.deathLife);
     if (z.type === ZT.ALARM && z.st === ZSTATE.RING) this.events.push(['msg', 'Alarm Clock silenced!']);
     if (z.type === ZT.WEEPER) this.events.push(['msg', 'The Weeper is quiet now.']);
-    for (const p of this.players.values()) if (p.pinned === z.id) this.unpin(p);
+    for (const p of this.players.values()) if (p.pinned === z.id) this.unpin(p, z);
+    B?.died?.(z, by, this);
   }
 
   // ------------------------------------------------- goo, pins and alarms
@@ -1152,9 +1188,9 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   }
 
   /** Zombie `z` takes hold of survivor `p` (Snatcher lasso, Piggyback ride): the server moves them until 'unpin'. */
-  private grab(z: Zombie, p: Player): void {
+  grab(z: Zombie, p: Player): void {
     this.letGo(p);
-    p.pinned = z.id; p.reviving = 0;
+    p.pinned = z.id; p.reviving = 0; p.kdT = 0;
     // The server moves them from here (Level.moveSlide): on the floor, out of any jump.
     p.y = p.gy;
     this.bumpIntensity(p, DIRECTOR.pin);
@@ -1210,13 +1246,15 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     return false;
   }
 
-  unpin(p: Player): void {
+  /** `p` is free of whatever held them. `by`: the holder when it is already out of `zombies` (it just died). */
+  unpin(p: Player, by?: Zombie): void {
     if (!p.pinned) return;
-    // A grabber moved them: hold their position until their client has snapped to it.
-    const by = this.zombies.get(p.pinned);
-    if (by && GRABBER(by.type)) p.freeAt = this.time + 0.3;
-    p.pinned = 0;
+    // A grabber (or a boss) moved them: hold their position until their client has snapped to it.
+    by ??= this.zombies.get(p.pinned);
+    if (by && (GRABBER(by.type) || isSignature(by.type))) p.freeAt = this.time + 0.3;
+    p.pinned = 0; p.mvx = p.mvz = 0;
     this.events.push(['unpin', p.id]);
+    if (by) bossDef(by.type)?.released?.(by, p, this);
   }
 
   /** Drop holds whose zombie is gone, stunned or no longer holding this survivor. */
@@ -1519,6 +1557,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
         return;
       }
       this.letGo(p);
+      this.clearStatus(p);
       p.st = PSTATE.DOWN; p.hp = PLAYER.hp; p.revT = 0; p.y = p.gy;
       // Alone: get yourself up (slowly) while self-revives last.
       p.revNeed = this.players.size === 1 && p.selfRev > 0 ? PLAYER.reviveTime * PLAYER.selfReviveMul : PLAYER.reviveTime;
@@ -1529,7 +1568,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   }
 
   private killPlayer(p: Player): void {
-    this.unpin(p); this.letGo(p);
+    this.unpin(p); this.letGo(p); this.clearStatus(p);
     if (this.holdout >= 0) this.hs.stat.deaths++;
     p.st = PSTATE.DEAD; p.hp = 0; p.respawnT = this.rules.respawn; p.y = p.gy;
     this.events.push(['dead', p.id]);
@@ -2026,7 +2065,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   }
 
   // ---------------------------------------------------------------- pacing
-  private bumpIntensity(p: Player, v: number): void {
+  bumpIntensity(p: Player, v: number): void {
     if (p.st !== PSTATE.DEAD) p.intensity = Math.min(100, p.intensity + v);
   }
 
@@ -2273,8 +2312,24 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     });
   }
 
+  /** A step's signature boss (pendingBoss): at its placed spot, else hidden a walk ahead like the Brute; announced. False if no spot fits yet. */
+  private spawnStepBoss(): boolean {
+    const pb = this.pendingBoss!;
+    let at: Pos3;
+    if (pb.at) at = this.nearestOpen(pb.at);
+    else {
+      const [a, b] = DIRECTOR.boss.spawn, c = this.pickSpawnCell(a, b, this.holdout >= 0 ? 0 : 1);
+      if (c < 0) return false;
+      at = this.cellPos(c);
+    }
+    const zb = this.spawnZombie(pb.type, at.x, at.y, at.z);
+    this.events.push(['boss', pb.type, zb.id]);
+    if (DIRECTOR_DEBUG) console.log(`[director ${this.code}] t=${this.time.toFixed(1)} boss ${ZTYPES[pb.type].id} at ${at.x.toFixed(0)},${at.z.toFixed(0)}`);
+    return true;
+  }
+
   /** Survivors still in the fight (alive or down; the dead don't count), at least 1. */
-  private fighting(): number {
+  fighting(): number {
     let n = 0;
     for (const p of this.players.values()) if (p.st !== PSTATE.DEAD) n++;
     return Math.max(1, n);
@@ -2392,7 +2447,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       if (z.dormant) continue;
       byType[z.type]++;
       if (z.hold) holders++;
-      if (z.type === ZT.BRUTE || z.type === ZT.WEEPER) continue;
+      if (isBoss(z.type) || z.type === ZT.WEEPER) continue;
       if (!isCommon(z.type)) { specials++; continue; }
       commons++;
       if (this.flow[this.nodeOf(z)] <= D.fadeNear) nearCommons++;
@@ -2419,6 +2474,9 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       if (DIRECTOR_DEBUG) console.log(`[director ${this.code}] t=${this.time.toFixed(1)} roaming Brute at route ${this.routeBest} (rolled ${this.bossAt})`);
       this.bossAt = -1; brute = true;
     }
+    // A step's signature boss (Step.boss): once, as soon as it fits, unless one of its kind is already up (a restart).
+    if (this.pendingBoss && (byType[this.pendingBoss.type] > 0 || this.spawnStepBoss())) this.pendingBoss = null;
+    const sig = byType.some((k, type) => k > 0 && isSignature(type));
     if (this.weeperAt >= 0 && this.routeBest >= this.weeperAt && this.holdout < 0 && !allSafe && this.spawnWeeper()) this.weeperAt = -1;
 
     // Drain queued hordes a walker at a time (oldest wave first), each from its wave's source.
@@ -2469,8 +2527,8 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       if (zb?.hold && !holders) this.ambushUntil = this.time + S.maxWait;
       t.special = zb ? roll(S.fill) * this.diff.spCd : 1.5;
     }
-    // A Brute fight is the peak: no timed mobs or camping hordes on top of it.
-    if (ph !== Phase.BUILD_UP || brute) return;
+    // A Brute or boss fight is the peak: no timed mobs or camping hordes on top of it.
+    if (ph !== Phase.BUILD_UP || brute || sig) return;
 
     // Mob timer: runs faster while the team pushes on, slower while it holds still.
     const moving = this.time - this.advancedAt < D.advanceWindow;
@@ -2868,7 +2926,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
 
   /** Zombies the soft separation never pushes: the Brute, and Chargers mid-rush or pinning. */
   private anchored(z: Zombie): boolean {
-    return z.type === ZT.BRUTE || z.sit || z.st === ZSTATE.PIN || (z.type === ZT.CHARGER && z.st === ZSTATE.CHARGE);
+    return isBoss(z.type) || z.sit || z.st === ZSTATE.PIN || (z.type === ZT.CHARGER && z.st === ZSTATE.CHARGE);
   }
 
   /**
@@ -2913,6 +2971,21 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   private updateZombie(z: Zombie, c: ZCtx, loner: Player | null): void {
     const { dt, go } = c, L = this.L;
     const T = ZTYPES[z.type], zn = this.nodeOf(z);
+    // A signature boss: its module (server/bosses) runs it, bar the stun slide every zombie gets.
+    const B = bossDef(z.type);
+    if (B) {
+      if (z.stun > 0) {
+        z.stun -= dt;
+        L.moveSlide(z, z.vx * dt, z.vz * dt, T.radius, go);
+        z.vx *= 0.86; z.vz *= 0.86;
+        z.st = ZSTATE.STAGGER;
+        return;
+      }
+      if (z.st === ZSTATE.STAGGER) z.st = ZSTATE.RUN;
+      c.z = z; c.T = T; c.zn = zn;
+      B.tick(z, this, dt);
+      return;
+    }
     const pk = this.pickTarget(z, zn, T, c.players, loner);
     let tgt = pk.tgt, d = pk.d, field = pk.field;
 
@@ -2980,7 +3053,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     // Commons and the Brute go for the horde's focus (FOCUS), unless another survivor is right in their way.
     let field = this.flow;
     const fp = this.focus ? this.players.get(this.focus) : undefined;
-    if (fp && fp.st === PSTATE.ALIVE && !z.dormant && (isCommon(z.type) || z.type === ZT.BRUTE) && this.focusField[zn] < INF) {
+    if (fp && fp.st === PSTATE.ALIVE && !z.dormant && (isCommon(z.type) || isBoss(z.type)) && this.focusField[zn] < INF) {
       if (fp === tgt) field = this.focusField;
       else if (!tgt || d > FOCUS.block) { tgt = fp; d = Math.hypot(fp.x - z.x, fp.z - z.z, fp.gy - z.y); field = this.focusField; }
     }
@@ -3026,7 +3099,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
   }
 
   /** Turn `c.z` to face its target. */
-  private face(c: ZCtx): void { const z = c.z, t = c.tgt; z.ry = Math.atan2(-(t.x - z.x), -(t.z - z.z)); }
+  private faceTgt(c: ZCtx): void { const z = c.z, t = c.tgt; z.ry = Math.atan2(-(t.x - z.x), -(t.z - z.z)); }
   /** Eye-to-eye sight from `c.z` to its target, memoised in `c.seen` (one test per zombie per tick at most). */
   private sees(c: ZCtx): boolean {
     if (c.seen < 0) { const z = c.z, t = c.tgt; c.seen = this.sight(z.x, z.y, z.z, t.x, t.gy, t.z) ? 1 : 0; }
@@ -3035,7 +3108,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
 
   private tickAttack(c: ZCtx): void {
     const { z, T } = c;
-    z.t -= c.dt; this.face(c);
+    z.t -= c.dt; this.faceTgt(c);
     if (!z.hitDone && z.t <= T.cd - 0.3) {
       z.hitDone = true;
       const victim = this.players.get(z.target);
@@ -3053,7 +3126,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
 
   private tickWindup(c: ZCtx): void {
     const { z, tgt: target, d } = c;
-    z.t -= c.dt; this.face(c);
+    z.t -= c.dt; this.faceTgt(c);
     if (z.t > 0) return;
     const k = c.hd || 1; z.lx = (target.x - z.x) / k; z.lz = (target.z - z.z) / k;
     if (z.type === ZT.CHARGER) { z.st = ZSTATE.CHARGE; z.t = CHARGER.maxTime; }
@@ -3080,7 +3153,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     z.ry = Math.atan2(-z.lx, -z.lz);
     // Walkers in the way get bowled aside.
     for (const o of c.zs) {
-      if (o === z || o.hp <= 0 || o.type === ZT.BRUTE || o.type === ZT.CHARGER || Math.abs(o.y - z.y) > REACH_DY) continue;
+      if (o === z || o.hp <= 0 || isBoss(o.type) || o.type === ZT.CHARGER || Math.abs(o.y - z.y) > REACH_DY) continue;
       const ox = o.x - z.x, oz = o.z - z.z, od = Math.hypot(ox, oz);
       if (od > T.radius + ZTYPES[o.type].radius + 0.3) continue;
       const side = ox * z.lz - oz * z.lx >= 0 ? 1 : -1; // which side of the charge line
@@ -3160,7 +3233,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
 
   private tickRing(c: ZCtx): void {
     const z = c.z;
-    z.t -= c.dt; this.face(c);
+    z.t -= c.dt; this.faceTgt(c);
     if (z.t > 0) return;
     // Rang out: sleepers for streets around wake, and a mini-horde comes from round the clock.
     this.alertNear(z.x, z.y, z.z, 25);
@@ -3414,13 +3487,13 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       // Settle near the centre: that is where the sight and run tests were made.
       const ctr = this.L.centre(zn);
       if (Math.hypot(ctr.x - z.x, ctr.z - z.z) > 0.35) { this.walkTo(z, ctr, mult * 0.7, c.dt); return; }
-      z.st = ZSTATE.IDLE; this.face(c);
+      z.st = ZSTATE.IDLE; this.faceTgt(c);
       return;
     }
     if (this.stuckCheck(z, zn, f, c.dt)) return;
     const to = this.pathStep(z, zn, f, true);
     z.sk = this.tickN;
-    if (!to) { z.st = ZSTATE.IDLE; this.face(c); return; }
+    if (!to) { z.st = ZSTATE.IDLE; this.faceTgt(c); return; }
     this.walkTo(z, to, mult, c.dt);
   }
 
@@ -3493,31 +3566,31 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const bodyLine = z.run && z.runTgt === target.id;
     if (z.type === ZT.CHARGER && target.st === PSTATE.ALIVE && !target.pinned && z.sp <= 0 && d > CHARGER.minRange && d < CHARGER.maxRange
       && level && bodyLine && this.sees(c)) {
-      z.st = ZSTATE.WINDUP; z.t = CHARGER.windup; this.face(c);
+      z.st = ZSTATE.WINDUP; z.t = CHARGER.windup; this.faceTgt(c);
       return true;
     }
     if (z.type === ZT.SNATCHER && level) {
       if (target.st === PSTATE.ALIVE && !target.pinned && z.sp <= 0 && d > SNATCHER.minRange && d < SNATCHER.maxRange && this.sees(c)) {
-        z.st = ZSTATE.WINDUP; z.t = SNATCHER.windup; this.face(c);
+        z.st = ZSTATE.WINDUP; z.t = SNATCHER.windup; this.faceTgt(c);
         return true;
       }
       // Keeps its distance (well back while the lasso recovers) at a spot with a shot (Room.kite).
       if (d > T.range && this.kite(c)) return true;
     }
     if (z.type === ZT.PIGGYBACK && target.st === PSTATE.ALIVE && !target.pinned && z.leapCd <= 0 && d > PIGGY.leapMin && d < PIGGY.leapMax && level && bodyLine && this.sees(c)) {
-      z.st = ZSTATE.WINDUP; z.t = PIGGY.windup; this.face(c);
+      z.st = ZSTATE.WINDUP; z.t = PIGGY.windup; this.faceTgt(c);
       return true;
     }
     // Never spit at someone who can't step out of it (downed or pinned).
     // A lob carries up to a roof or down from one: no `level` needed.
     if (z.type === ZT.DROOLER && z.sp <= 0 && target.st === PSTATE.ALIVE && !target.pinned && d > DROOLER.minRange && d < DROOLER.maxRange && this.sees(c)) {
-      z.st = ZSTATE.WINDUP; z.t = DROOLER.windup; this.face(c);
+      z.st = ZSTATE.WINDUP; z.t = DROOLER.windup; this.faceTgt(c);
       return true;
     }
     if (z.type === ZT.ALARM) {
       const near = d < ALARM.ringRange && this.sees(c);
       if (z.flee <= 0 && z.sp <= 0 && target.st === PSTATE.ALIVE && near) {
-        z.st = ZSTATE.RING; z.t = ALARM.ringTime; this.face(c);
+        z.st = ZSTATE.RING; z.t = ALARM.ringTime; this.faceTgt(c);
         this.events.push(['ring', z.id]);
         return true;
       }
@@ -3528,11 +3601,11 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     // Out of arm's reach: a spot in its comfort band with a shot, where it waits for the next spit (Room.kite).
     if (z.type === ZT.DROOLER && d > T.range && this.kite(c)) return true;
     if (z.type === ZT.LEAPER && target.st === PSTATE.ALIVE && z.leapCd <= 0 && d > 4.5 && d < 12 && level && bodyLine && this.sees(c)) {
-      z.st = ZSTATE.WINDUP; z.t = 0.6; this.face(c);
+      z.st = ZSTATE.WINDUP; z.t = 0.6; this.faceTgt(c);
       return true;
     }
     if (T.dmg > 0 && d < T.range && level) {
-      z.st = ZSTATE.ATTACK; z.t = T.cd; z.hitDone = false; z.target = target.id; this.face(c);
+      z.st = ZSTATE.ATTACK; z.t = T.cd; z.hitDone = false; z.target = target.id; this.faceTgt(c);
       return true;
     }
     // In reach but no clear run: walk to a spot that has one (Room.launch).
@@ -3574,7 +3647,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
       const rung = this.stepNode, ladders = this.onLadder;
       if (to && rung !== zn && L.isLadder(rung)) {
         const on = ladders.get(rung) ?? 0;
-        if (on >= this.diff.ladder) { z.st = ZSTATE.IDLE; this.face(c); return; }
+        if (on >= this.diff.ladder) { z.st = ZSTATE.IDLE; this.faceTgt(c); return; }
         ladders.set(rung, on + 1);
       }
       z.sk = this.tickN;
@@ -3749,7 +3822,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const downed = watch.filter((p) => p.st === PSTATE.DOWN), g2 = C.downGuard * C.downGuard;
     let owed = 0, culled = 0;
     for (const z of zs) {
-      if (z.dormant || z.type === ZT.BRUTE || z.sit || z.hp <= 0) continue;
+      if (z.dormant || isBoss(z.type) || z.sit || z.hp <= 0) continue;
       if (this.flow[this.nodeOf(z)] <= C.tiles || this.inSight(z.x, z.y, z.z, watch)) continue;
       // Zombies near a downed survivor left behind stay: they are that survivor's problem, not stragglers.
       if (downed.some((p) => (p.x - z.x) ** 2 + (p.z - z.z) ** 2 + (p.gy - z.y) ** 2 < g2)) continue;
@@ -3770,15 +3843,22 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const all = [...this.players.values()];
     // Down, grabbed or dead: hands off the mounted gun.
     for (const p of all) if (p.mount >= 0 && (p.st !== PSTATE.ALIVE || p.pinned)) this.letGo(p);
+    // Status timers: back up from a knockdown, out from under a sheet.
+    for (const p of all) {
+      if (p.kdT > 0 && (p.kdT -= dt) <= 0) p.kdT = 0;
+      if (p.sheetT > 0 && (p.sheetT -= dt) <= 0) { p.sheetT = 0; this.events.push(['sheet', p.id, 0, 0]); }
+    }
+    // A Night Nurse slows (or stops) every revive while her IV bags last (BossDef.reviveMul).
+    const revMul = this.reviveMul();
     const revived = new Set<number>();
     for (const p of all) {
-      if (p.st !== PSTATE.ALIVE || !p.reviving) continue;
+      if (p.st !== PSTATE.ALIVE || !p.reviving || p.kdT > 0) continue;
       const tg = this.players.get(p.reviving);
       if (!tg || tg.st !== PSTATE.DOWN || Math.hypot(tg.x - p.x, tg.z - p.z) > PLAYER.useRange + 0.8 || Math.abs(tg.gy - p.gy) > REACH_DY) continue;
       if (revived.has(tg.id)) continue;
       revived.add(tg.id);
       tg.revNeed = PLAYER.reviveTime;
-      tg.revT += dt;
+      tg.revT += dt * revMul;
       if (tg.revT >= tg.revNeed) { this.standUp(tg); p.reviving = 0; this.events.push(['revived', tg.id, p.id]); }
     }
     for (const p of all) {
@@ -3793,7 +3873,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
         if (self) {
           const need = PLAYER.reviveTime * PLAYER.selfReviveMul;
           if (p.revNeed !== need) { p.revNeed = need; p.revT = 0; } // a teammate's progress (they left) doesn't carry over
-          p.revT += dt; p.hp -= PLAYER.bleedRate * dt;
+          p.revT += dt * revMul; p.hp -= PLAYER.bleedRate * dt;
           if (p.revT >= p.revNeed && p.hp > 0) {
             p.selfRev--; this.standUp(p);
             this.events.push(['revived', p.id, p.id]);
@@ -3835,6 +3915,124 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     this.events.push(['end', 0, this.kills, Math.round(this.time)]);
   }
 
+  // ------------------------------------------------- survivor status (PSTATUS) and boss hooks (BossHost, server/bosses)
+  /** PlayerSnap[16]: PSTATUS bits for survivor `p`. */
+  private statusOf(p: Player): number {
+    let v = 0;
+    if (p.kdT > 0) v |= PSTATUS.KNOCKED;
+    if (p.sheetT > 0) v |= PSTATUS.SHEET;
+    if (this.swallower(p)) v |= PSTATUS.SWALLOWED;
+    return v;
+  }
+  /** Going down or dying: up off the floor and out from under any sheet (the client hears it). */
+  private clearStatus(p: Player): void {
+    if (p.kdT > 0) { p.kdT = 0; this.events.push(['kd', p.id, 0]); }
+    if (p.sheetT > 0) { p.sheetT = 0; this.events.push(['sheet', p.id, 0, 0]); }
+  }
+  /** The boss that has swallowed `p` (BossDef.swallows), if that is what holds them. */
+  swallower(p: Player): Zombie | null {
+    const z = p.pinned ? this.zombies.get(p.pinned) : undefined;
+    return z && bossDef(z.type)?.swallows ? z : null;
+  }
+  /** Revive speed multiplier from live bosses (BossDef.reviveMul, multiplied). */
+  private reviveMul(): number {
+    let m = 1;
+    for (const z of this.zombies.values()) { const f = bossDef(z.type)?.reviveMul; if (f) m *= Math.max(0, f(z)); }
+    return m;
+  }
+  /** A survivor's shove reached boss `z` (server/combat.ts onShove): its module's `shoved`, if any. */
+  shoveBoss(z: Zombie, p: Player): void { bossDef(z.type)?.shoved?.(z, p, this); }
+  /** Teammate `by` shoved the sheet off `q`. */
+  clearSheet(q: Player, by: Player): void {
+    if (!(q.sheetT > 0)) return;
+    q.sheetT = 0;
+    this.events.push(['sheet', q.id, 0, by.id]);
+  }
+  knockdown(p: Player, secs: number, sx: number, sz: number, push = 0): void {
+    if (p.st !== PSTATE.ALIVE || p.pinned || this.state !== 'play' || !(secs > 0)) return;
+    this.letGo(p);
+    p.kdT = Math.max(p.kdT, secs); p.reviving = 0;
+    this.events.push(['kd', p.id, r2(p.kdT)]);
+    const dx = p.x - sx, dz = p.z - sz, d = Math.hypot(dx, dz);
+    if (push > 0 && d > 0.01) this.knockback(p, (dx / d) * push, (dz / d) * push);
+  }
+  knockback(p: Player, vx: number, vz: number): void { this.events.push(['kb', p.id, r2(vx), r2(vz)]); }
+  pull(p: Player, x: number, zz: number, speed: number, secs: number): void {
+    if (p.st !== PSTATE.ALIVE || p.pinned || p.mount >= 0) return;
+    this.events.push(['pull', p.id, r2(x), r2(zz), r2(speed), r2(secs)]);
+  }
+  sheet(p: Player, secs: number): void {
+    if (p.st !== PSTATE.ALIVE || this.state !== 'play' || !(secs > 0)) return;
+    p.sheetT = Math.max(p.sheetT, secs);
+    this.events.push(['sheet', p.id, r2(p.sheetT), 0]);
+  }
+  hold(p: Player, x: number, y: number, zz: number): void { p.x = x; p.y = y; p.z = zz; this.place(p); }
+  los(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean { return this.L.hasLOS(ax, ay, az, bx, by, bz, this.doors); }
+  pathTiles(a: Pos3, b: Pos3, max: number): number {
+    const L = this.L, src = this.nodeOf(a), dst = this.nodeOf(b);
+    if (src === dst) return 0;
+    const cap = this.listCap(Math.max(1, max | 0));
+    if (this.ptField.length !== L.N || this.ptList.length < cap) {
+      this.ptField = new Int16Array(L.N).fill(INF); this.ptList = new Int32Array(Math.max(cap, this.ptList.length)); this.ptN = 0;
+    }
+    this.ptN = this.localField(src, max | 0, this.ptField, this.ptList, this.ptN);
+    return this.ptField[dst];
+  }
+  target(z: Zombie): Player | null { return this.pickTarget(z, this.nodeOf(z), ZTYPES[z.type], this.zc.players, null).tgt; }
+  chase(z: Zombie, dt: number, mult = 1): Player | null {
+    const c = this.zc, zn = this.nodeOf(z), T = ZTYPES[z.type];
+    const pk = this.pickTarget(z, zn, T, c.players, null), tgt = pk.tgt;
+    if (!tgt) { z.st = ZSTATE.IDLE; return null; }
+    c.dt = dt; c.z = z; c.T = T; c.zn = zn; c.tgt = tgt; c.d = pk.d; c.field = pk.field;
+    c.hd = Math.hypot(tgt.x - z.x, tgt.z - z.z); c.level = Math.abs(tgt.gy - z.y) < REACH_DY; c.seen = -1;
+    const sp = z.speed;
+    z.speed = sp * mult;
+    this.moveZombie(c);
+    z.speed = sp;
+    return tgt;
+  }
+  moveBy(z: Zombie, dx: number, dz: number): void { this.L.moveSlide(z, dx, dz, ZTYPES[z.type].radius, this.doors); }
+  face(z: Zombie, x: number, zz: number): void { z.ry = Math.atan2(-(x - z.x), -(zz - z.z)); }
+  spawn(type: number, x: number, y: number, zz: number, parent: Zombie | null = null): Zombie {
+    const L = this.L, n = L.nodeAt(x, y, zz);
+    let at: Pos3 = { x, y, z: zz };
+    if (!L.inBounds(cellOf(x), cellOf(zz)) || L.blocked(n, this.doors)) at = this.nearestOpen(at);
+    else at.y = L.heightAt(n, x, zz);
+    const zb = this.spawnZombie(type, at.x, at.y, at.z, false, parent);
+    if (parent?.dbg) zb.dbg = true;
+    return zb;
+  }
+  spawnCommons(n: number, x: number, y: number, zz: number, parent: Zombie | null = null): number {
+    const L = this.L;
+    let made = 0;
+    for (let i = 0; i < n * 4 && made < n; i++) {
+      const a = rand(0, Math.PI * 2), r = i < n ? rand(0.3, 1.2) : rand(0.6, 2.2), px = x + Math.cos(a) * r, pz = zz + Math.sin(a) * r;
+      if (!L.inBounds(cellOf(px), cellOf(pz))) continue;
+      const node = L.nodeAt(px, y, pz);
+      if (L.blocked(node, this.doors)) continue;
+      const py = L.heightAt(node, px, pz);
+      if (Math.abs(py - y) > REACH_DY || L.boxBlocked(px, py, pz, ZTYPES[ZT.WALKER].radius, this.doors)) continue;
+      const zb = this.spawnZombie(this.commonType(), px, py, pz);
+      if (parent?.dbg) zb.dbg = true;
+      made++;
+    }
+    return made;
+  }
+  miniHorde(size: number, x: number, y: number, zz: number): void { this.spawnWave(this.mobSize(size), { noise: this.nodeOf({ x, y, z: zz }) }); }
+  remove(z: Zombie): void {
+    if (!this.zombies.delete(z.id)) return;
+    for (const p of this.players.values()) if (p.pinned === z.id) this.unpin(p, z);
+  }
+  corpses(): readonly Corpse[] {
+    const list = this.corpseList;
+    while (list.length && list[0].t < this.time - 10) list.shift();
+    return list;
+  }
+  takeCorpse(c: Corpse): void { const i = this.corpseList.indexOf(c); if (i >= 0) this.corpseList.splice(i, 1); }
+  fx(z: Zombie, fx: number, x: number, y: number, zz: number, a = 0, b = 0): void { this.events.push(['bfx', z.id, fx, r2(x), r2(y), r2(zz), r2(a), r2(b)]); }
+  msg(text: string): void { this.events.push(['msg', text]); }
+  hp(type: number, share = 1): number { return bossHp(type, this.fighting(), this.difficulty, share); }
+
   // ------------------------------------------------------------------- tick
   tick(dt: number): void {
     this.tickN++;
@@ -3871,7 +4069,7 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const p: PlayerSnap[] = [];
     for (const q of this.players.values()) {
       p.push([q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.ry), r2(q.rx), Math.ceil(q.hp), q.st, q.w, packMeds(q.meds),
-        r2(q.revT / q.revNeed), q.anim, q.st !== PSTATE.DEAD ? 0 : Number.isFinite(q.respawnT) ? Math.ceil(q.respawnT) : -1, Math.ceil(q.armor), packThrowables((wi) => q.thr[wi] ?? 0), q.mount ?? -1]);
+        r2(q.revT / q.revNeed), q.anim, q.st !== PSTATE.DEAD ? 0 : Number.isFinite(q.respawnT) ? Math.ceil(q.respawnT) : -1, Math.ceil(q.armor), packThrowables((wi) => q.thr[wi] ?? 0), q.mount ?? -1, this.statusOf(q)]);
     }
     // Each zombie goes in full, or as an [id] stub (see ZombieWire) when it has not changed since it was last
     // sent, or when it is far from every survivor and this is not its turn. A state change always goes out at once.
@@ -3879,8 +4077,10 @@ export class Room implements CombatHost, TrapHost, BurstHost {
     const farTurn = this.snapN++ % SNAP_FAR_EVERY === 0, far2 = SNAP_FAR * SNAP_FAR;
     for (const q of this.zombies.values()) {
       const n: ZombieSnap = [q.id, q.type, r2(q.x), r2(q.z), Math.round(q.ry * 10) / 10, q.st, r2(q.y)];
+      if (q.aux) n.push(q.aux);
       const o = q.sent;
-      if (!this.snapAll && o && o[1] === n[1] && o[5] === n[5]) {
+      // A boss's act or flags changing (shared/bosses.ts aux) goes out at once, like a state change.
+      if (!this.snapAll && o && o[1] === n[1] && o[5] === n[5] && (o[7] ?? 0) === (n[7] ?? 0)) {
         let skip = o[2] === n[2] && o[3] === n[3] && o[4] === n[4] && o[6] === n[6];
         if (!skip && !farTurn) {
           skip = true;

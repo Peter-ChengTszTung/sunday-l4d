@@ -1,10 +1,12 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches } from '../../shared/constants';
+import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, SHEET_MOVE, FEAT, isSignature } from '../../shared/constants';
+import { BPART, BOSS_TYPE, bossIdOf, type BossId } from '../../shared/bosses';
 import { isIndoor, cellOf, type Level } from '../../shared/level';
 import { CHAPTERS, getLevel } from '../../shared/chapters';
-import { ZombieTable, type GameEvent, type PlayerSnap, type RosterEntry, type ServerMsg } from '../../shared/protocol';
+import { ZombieTable, type GameEvent, type HitClaim, type PlayerSnap, type RosterEntry, type ServerMsg } from '../../shared/protocol';
+import { BossView } from './bosses';
 import { buildWorld, type PickupView, type NoteView, type World } from './world';
 import { buildSetPieces } from './setpieces';
 import { buildMounts, type MountAim } from './mounts';
@@ -144,6 +146,13 @@ const me = {
   pinned: false, pinX: 0, pinY: 0, pinZ: 0, pinType: 0, pinBy: 0, pinAt: 0,
   /** Metres since the last footstep sound. */ stride: 0,
   /** Mounted gun you man (ChapterDef.mounts index, -1 = none): you stand at its seat and fire its gun. */ mount: -1,
+  /**
+   * PSTATUS bits from your snapshot, and seconds left knocked flat / under a sheet (set by the 'kd' / 'sheet' events,
+   * counted down here). Knocked: no moving or acting. Sheet: SHEET_MOVE x speed, view covered (client/src/bosses.ts).
+   */
+  status: 0, kdT: 0, sheetT: 0,
+  /** Being dragged toward (pullX, pullZ) at pullV m/s for pullT more seconds (a 'pull' event: a Snacker's inhale). */
+  pullX: 0, pullZ: 0, pullV: 0, pullT: 0,
 };
 /** Eye-height offset that eases a sudden floor change (a step onto a ledge) out of the camera; 0 on smooth stairs. */
 let camDip = 0;
@@ -174,6 +183,8 @@ let roomDiff: DifficultyId = 'normal';
 const rescueIn = (secs: number): string => (Number.isFinite(secs) ? t('rescue in {s}s', { s: secs }) : t('rescue at the next safe room'));
 /** Teammates and zombies as the server reports them (drawn, eased, voiced). */
 const remotes = new Remotes({ fx, sfx, hud, me, inRange: () => range !== null });
+/** Signature bosses and the new special/survivor effects (client/src/bosses.ts). */
+const bossView = new BossView({ fx, hud, zeds: remotes.zeds, mates: remotes.mates });
 /** Fills in the [id] stubs of each snapshot's zombie list (see ZombieWire). */
 const zombieTable = new ZombieTable();
 const mates = remotes.mates, zeds = remotes.zeds;
@@ -336,12 +347,19 @@ function snatcherInReach(): boolean {
   const z = zeds.get(me.pinBy);
   return !!z && Math.abs(z.y - me.gy) <= MELEE_DY && shoveReaches(z.x - me.x, z.z - me.z, me.yaw, ZTYPES[z.type].radius);
 }
+/** Swallowed (PSTATUS.SWALLOWED): you can still shoot, only into what swallowed you (server/combat.ts onFire). */
+function gutShooter(): boolean {
+  return me.pinned && (me.status & PSTATUS.SWALLOWED) !== 0 && me.st === PSTATE.ALIVE && active();
+}
+/** Knocked flat ('kd'): nothing but looking around until you are back up. */
+const knocked = (): boolean => me.kdT > 0;
 /** Down but still fighting: not held by anything, sidearm in hand (the server takes those shots too). */
 function downShooter(): boolean {
   return me.st === PSTATE.DOWN && !me.pinned && me.weapon === me.sidearm && active();
 }
 function switchWeapon(i: number): void {
-  if (i === me.weapon || me.st !== PSTATE.ALIVE) return;
+  // Held (pinned, lassoed, ridden, swallowed) or knocked flat: what is in your hand stays there.
+  if (i === me.weapon || me.st !== PSTATE.ALIVE || me.pinned || knocked()) return;
   equip(i);
   range?.resetStats(); // each weapon's numbers start clean
 }
@@ -384,6 +402,8 @@ function letGo(): void { if (me.mount >= 0) net.send({ t: 'm', id: -1 }); }
 function startReload(): void {
   const w = WEAPONS[me.weapon];
   if (me.reloadT > 0 || me.mag[me.weapon] >= w.mag || me.reserve[me.weapon] <= 0 || !(me.st === PSTATE.ALIVE || downShooter())) return;
+  // Held: no reloading (swallowed you may: you can still fire from inside). Knocked flat: not either.
+  if ((me.pinned && !gutShooter()) || knocked()) return;
   me.reloadT = w.reload;
   sfx.reload(me.weapon);
 }
@@ -431,7 +451,10 @@ function swing(wi: number): void {
   me.fireCd = (me.fireCd < -w.rate ? 0 : me.fireCd) + w.rate;
   const fxd = -Math.sin(me.yaw), fzd = -Math.cos(me.yaw);
   const near: { z: Zed; d: number }[] = [];
-  for (const z of zeds.values()) {
+  // Swallowed: the swing lands in whatever has you.
+  const gut = gutShooter() ? zeds.get(me.pinBy) : undefined;
+  if (gut) near.push({ z: gut, d: 0 });
+  else for (const z of zeds.values()) {
     const dx = z.x - me.x, dz = z.z - me.z, d = Math.hypot(dx, dz);
     if (d > M.reach + ZTYPES[z.type].radius || (d > 0.6 && (dx * fxd + dz * fzd) / d < M.arc) || Math.abs(z.y - me.gy) > MELEE_DY) continue;
     if (L.hasLOS(me.x, me.gy + 1.2, me.z, z.x, z.y + 1.2, z.z, doors)) near.push({ z, d }); // eye to eye, as the server checks
@@ -479,7 +502,7 @@ function doThrow(k: number): void {
 /** G: quick throw, without taking it in hand first (the kind in your hand if there is one, else the last one selected). */
 function throwIt(): void {
   const k = heldThrowable() >= 0 ? heldThrowable() : throwSel();
-  if (k < 0 || me.thr[k] <= 0 || me.throwCd > 0 || me.st !== PSTATE.ALIVE || me.pinned || me.healT > 0 || !active()) return;
+  if (k < 0 || me.thr[k] <= 0 || me.throwCd > 0 || me.st !== PSTATE.ALIVE || me.pinned || knocked() || me.healT > 0 || !active()) return;
   me.aiming = false;
   doThrow(k);
 }
@@ -536,9 +559,15 @@ function fire(): void {
   const b = aimBasis();
   const spread = shotSpread();
   let first: [number, number, number] = [0, 0, 0];
-  const hits = new Map<number, [number, number, number]>();
+  const hits = new Map<number, HitClaim>();
   let anyHead = false, landed = false;
-  if (w.blast) {
+  if (gutShooter()) {
+    // Inside a Snacker: every pellet lands in it (the server checks you are in there and multiplies, BossDef.damage).
+    hits.set(me.pinBy, [me.pinBy, w.pellets, 0, BPART.BELLY]);
+    first = [me.x, me.y + PLAYER.eye, me.z]; landed = true;
+    const zd = zeds.get(me.pinBy);
+    if (zd) { zd.chibi.punch = 1; bossView.localHit(zd, BPART.BELLY, { x: me.x, y: me.y + 1, z: me.z }); }
+  } else if (w.blast) {
     spreadDir(b, spread, _d);
     first = launchNade(wi);
   } else {
@@ -557,16 +586,19 @@ function fire(): void {
         if (front) {
           fx.burst(p, 0xfff1a8, 3, 3.5, 0.1, true, 0.22, 3);
           remotes.tinpotTip();
-          const e = hits.get(zd.id) ?? [zd.id, 0, 0];
+          const e: HitClaim = hits.get(zd.id) ?? [zd.id, 0, 0];
           if (hit.head) e[2]++; else e[1]++;
           hits.set(zd.id, e);
           zd.chibi.punch = 0.5;
           break;
         }
-        const e = hits.get(hit.zed.id) ?? [hit.zed.id, 0, 0];
+        // A boss weak spot (shared/bosses.ts BPART) gets its own entry: [id, hits, 0, part], keyed apart from the body's.
+        const key = hit.part ? -(hit.zed.id * 8 + hit.part) : hit.zed.id;
+        const e = hits.get(key) ?? (hit.part ? [hit.zed.id, 0, 0, hit.part] : [hit.zed.id, 0, 0]);
         if (hit.head) { e[2]++; anyHead = true; } else e[1]++;
-        hits.set(hit.zed.id, e);
+        hits.set(key, e);
         hit.zed.chibi.punch = 1;
+        bossView.localHit(hit.zed, hit.part, p);
         fx.burst(p, 0xb4f05a, 2, 3, 0.07);
         if (hit.head) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
       }
@@ -710,7 +742,7 @@ function clearNades(): void {
 }
 
 function shove(): void {
-  if (me.st !== PSTATE.ALIVE || (me.pinned && !selfClear(true)) || !active()) return;
+  if (me.st !== PSTATE.ALIVE || knocked() || (me.pinned && !selfClear(true)) || !active()) return;
   if (me.aiming) { me.aiming = false; me.aimBlock = true; } // a shove lowers a wound-up throw: let go and press again to aim
   // Same fatigue rule as the server (onShove), so a tired shove isn't shown and then ignored.
   const fat = shoveFatigue(me.shoveFat, me.shoveRest);
@@ -790,7 +822,7 @@ function findTarget(): Target {
 
 function interact(): void {
   if (hud.noteOpen) { hud.note(null); return; }
-  if (!target) return;
+  if (!target || knocked()) return;
   if (target.kind === 'pickup' && target.usable) net.send({ t: 'u', id: target.pv.def.id });
   if (target.kind === 'mount' && target.usable) net.send({ t: 'm', id: target.id });
   if (target.kind === 'note') { hud.note(t(target.nv.def.title), t(target.nv.def.text)); openNote = target.nv; world.setNoteRead(target.nv.def.id); sfx.pickup(); }
@@ -872,6 +904,10 @@ function applyPlayers(list: PlayerSnap[]): void {
     me.hp = hp; me.st = st; me.rev = rev; me.respawn = respawn;
     me.meds = unpackMeds(medkits); me.medSel = medSelect(me.meds, me.medSel);
     me.armor = p[13] ?? 0;
+    // Status bits (PSTATUS): the 'kd' / 'sheet' events set the timers; a snapshot catches one that was missed (a reconnect).
+    me.status = p[16] ?? 0;
+    if (me.status & PSTATUS.KNOCKED && me.kdT <= 0) me.kdT = 0.2;
+    if (me.status & PSTATUS.SHEET && me.sheetT <= 0) me.sheetT = 0.2;
     // The server decides who mans what: follow it if an event was missed (a reconnect, a restart).
     const mt = p[15] ?? -1;
     if (mt !== me.mount) { if (mt >= 0) manMount(mt); else leftMount(); }
@@ -893,6 +929,7 @@ function onEvent(ev: GameEvent): void {
       const [, ch, st, dm, taken, keep] = ev;
       remotes.clear();
       fx.clearGoo(); me.pinned = false; me.shoveFat = 0; me.armor = 0; me.throwCd = 0; me.mount = -1;
+      me.status = 0; me.kdT = me.sheetT = me.pullT = 0; bossView.clear();
       const newChapter = ch !== chapter;
       clearNades();
       loadChapter(ch);
@@ -1049,10 +1086,11 @@ function onEvent(ev: GameEvent): void {
       if (ev[1] === me.id) {
         Object.assign(me, { pinned: true, pinType: type, pinBy: ev[2], pinAt: time, pinX: ev[3], pinY: ev[5] ?? me.gy, pinZ: ev[4], kx: 0, kz: 0, vx: 0, vz: 0, reloadT: 0, healT: 0, trauma: 1 });
         if (type === ZT.CHARGER) placeMe(ev[3], ev[5] ?? me.gy, ev[4]);
-        hud.banner(t(type === ZT.SNATCHER ? 'LASSOED! Hang on…' : type === ZT.PIGGYBACK ? 'Something is on your back!' : 'PINNED! Hang on…'), true);
+        hud.banner(t(type === ZT.SNATCHER ? 'LASSOED! Hang on…' : type === ZT.PIGGYBACK ? 'Something is on your back!' : type === ZT.SNACKER ? 'SWALLOWED! Shoot your way out!' : 'PINNED! Hang on…'), true);
       } else {
         const who = roster.get(ev[1])?.name ?? t('A teammate');
-        if (type === ZT.SNATCHER) { hud.banner(t('{who} is LASSOED — shoot the Snatcher or shove them free!', { who }), true); hud.feed(t('A Snatcher is reeling {who} in!', { who })); }
+        if (type === ZT.SNACKER) { hud.banner(t('{who} was SWALLOWED — shoot the glowing belly!', { who }), true); hud.feed(t('The Midnight Snacker swallowed {who}!', { who })); }
+        else if (type === ZT.SNATCHER) { hud.banner(t('{who} is LASSOED — shoot the Snatcher or shove them free!', { who }), true); hud.feed(t('A Snatcher is reeling {who} in!', { who })); }
         else if (type === ZT.PIGGYBACK) { hud.banner(t('A Piggyback is riding {who} — shove it off!', { who }), true); hud.feed(t('A Piggyback jumped on {who}!', { who })); }
         else { hud.banner(t('{who} is PINNED — shoot the Charger!', { who }), true); hud.feed(t('A Charger slammed {who} into a wall!', { who })); }
       }
@@ -1063,7 +1101,7 @@ function onEvent(ev: GameEvent): void {
       remotes.unpin(ev[1]);
       if (ev[1] === me.id) {
         me.pinned = false; me.snapPos = me.pinType !== ZT.CHARGER;
-        if (me.st === PSTATE.ALIVE) hud.feed(t(me.pinType === ZT.SNATCHER ? 'Free from the Snatcher!' : me.pinType === ZT.PIGGYBACK ? 'The Piggyback is off you!' : 'Free from the Charger!'));
+        if (me.st === PSTATE.ALIVE) hud.feed(t(me.pinType === ZT.SNATCHER ? 'Free from the Snatcher!' : me.pinType === ZT.PIGGYBACK ? 'The Piggyback is off you!' : me.pinType === ZT.SNACKER ? 'Spat out!' : 'Free from the Charger!'));
       }
       break;
     case 'fire': fx.fire(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0); sfx.at(ev[6] ?? 0).fireStart(ev[2], ev[3]); break;
@@ -1106,6 +1144,68 @@ function onEvent(ev: GameEvent): void {
       hud.banner(t('The alarm rang out — sleepers incoming!'), true);
       sfx.alarmOut();
       fx.burst({ x: ev[2], y: (ev[4] ?? 0) + 1.4, z: ev[3] }, 0xffd43b, 10, 5, 0.16, true, 0.5, 2);
+      break;
+    }
+    // --- Specials and bosses (docs/boss-contract.md). Visuals: client/src/bosses.ts; sounds: audio.ts.
+    case 'feat': {
+      const [, kind, pid] = ev, mine = pid === me.id, who = mine ? t('You') : roster.get(pid)?.name ?? t('A teammate');
+      const line = kind === FEAT.DEADSTOP ? '{who} DEADSTOPPED a Leaper!' : kind === FEAT.SKEET ? '{who} SKEETED a Leaper!' : kind === FEAT.LEVELED ? '{who} LEVELED a Charger!' : '{who} CROWNED the Weeper!';
+      hud.feed(t(line, { who }));
+      if (mine) hud.banner(t(kind === FEAT.DEADSTOP ? 'DEADSTOP!' : kind === FEAT.SKEET ? 'SKEET!' : kind === FEAT.LEVELED ? 'LEVELED!' : 'CROWNED!'));
+      sfx.feat(kind, mine);
+      break;
+    }
+    case 'kd': {
+      const [, pid, secs] = ev;
+      if (pid === me.id) {
+        me.kdT = secs;
+        if (secs > 0) { me.reloadT = 0; me.healT = 0; me.aiming = false; me.trauma = 1; sfx.cancelReload(); sfx.knockdown(); hud.banner(t('Knocked flat!'), true); }
+      }
+      bossView.knockdown(pid, secs);
+      break;
+    }
+    case 'sheet': {
+      const [, pid, secs, by] = ev;
+      if (pid === me.id) {
+        const was = me.sheetT > 0;
+        me.sheetT = secs;
+        if (secs > 0 && !was) { sfx.sheet(true); hud.banner(t('A sheet! Get a teammate to shove it off'), true); }
+        else if (secs <= 0 && was) { sfx.sheet(false); if (by) hud.feed(t('{who} pulled the sheet off you', { who: roster.get(by)?.name ?? t('A teammate') })); }
+      }
+      bossView.sheet(pid, secs, by);
+      break;
+    }
+    case 'pull': {
+      const [, pid, x, z, speed, secs] = ev;
+      if (pid === me.id) { me.pullX = x; me.pullZ = z; me.pullV = speed; me.pullT = secs; if (secs > 0) sfx.pulled(secs); }
+      bossView.pull(pid, x, z, speed, secs);
+      break;
+    }
+    case 'heave': { const zd = zeds.get(ev[1]); if (zd) sfx.at(zd.y).heave(zd.x, zd.z); bossView.heave(ev[1], ev[2]); break; }
+    case 'debris': {
+      const [, zid, x0, y0, z0, x1, y1, z1, flight] = ev;
+      bossView.debris(zid, x0, y0, z0, x1, y1, z1, flight);
+      if (Math.hypot(x1 - me.x, z1 - me.z) < 3.5 && Math.abs(y1 - me.gy) < 2 && me.st !== PSTATE.DEAD) hud.feed(t('Incoming debris — move!'));
+      break;
+    }
+    case 'crash': {
+      const [, x, z, y, r] = ev;
+      sfx.at(y).crash(x, z);
+      me.trauma = Math.min(1, me.trauma + 0.7 / (1 + Math.hypot(x - me.x, y - me.gy, z - me.z) * 0.25));
+      bossView.crash(x, z, y, r);
+      break;
+    }
+    case 'boss': {
+      const id = bossIdOf(ev[1]);
+      hud.banner(t(id === 'snacker' ? 'The MIDNIGHT SNACKER is hungry…' : id === 'nurse' ? 'The NIGHT NURSE is on her rounds…' : id === 'pillow' ? 'A PILLOW PILE shuffles closer…' : 'The BELL RINGER wants quiet…'), true);
+      sfx.bossArrive(ev[1]);
+      bossView.arrive(ev[1], ev[2]);
+      break;
+    }
+    case 'bfx': {
+      const [, zid, kind, x, y, z, a, b] = ev, zd = zeds.get(zid);
+      sfx.at(y).bossFx(kind, zd?.type ?? -1, x, z, a === me.id);
+      bossView.fx(zid, kind, x, y, z, a, b);
       break;
     }
     case 'end': {
@@ -1349,7 +1449,9 @@ function updateWaypoint(): void {
 // ---------------------------------------------------------------- simulation
 function updateMe(dt: number): void {
   if (me.pinned && me.st !== PSTATE.ALIVE) me.pinned = false;
-  const alive = me.st === PSTATE.ALIVE, on = active() && alive && !me.pinned;
+  if (me.st !== PSTATE.ALIVE) me.kdT = me.sheetT = me.pullT = 0;
+  me.kdT = Math.max(0, me.kdT - dt); me.sheetT = Math.max(0, me.sheetT - dt); me.pullT = Math.max(0, me.pullT - dt);
+  const alive = me.st === PSTATE.ALIVE, on = active() && alive && !me.pinned && !knocked();
   if (!on) jumpBuf = 0;
   me.fireCd -= dt; me.shoveRest += dt; me.slowT -= dt; me.throwCd -= dt;
   me.bloom = Math.max(0, me.bloom - dt * WEAPONS[me.weapon].bloom[2]);
@@ -1373,7 +1475,7 @@ function updateMe(dt: number): void {
   const len = Math.max(1, Math.hypot(f, s)); // the touch stick can ask for less than full speed
   // Slow on a ladder: the one you're on, or the one this frame's step would put you on.
   const ladder = Math.min(L.speedAt(me.x, me.gy, me.z, LADDER_SPEED), L.speedAt(me.x + me.vx * dt, me.gy, me.z + me.vz * dt, LADDER_SPEED));
-  const speed = PLAYER.speed * WEAPONS[me.weapon].move * (me.hp < 40 ? 0.82 : 1) * (me.slowT > 0 ? 0.55 : 1) * (me.healT > 0 ? MEDS[me.medSel]?.move ?? 0.35 : 1) * ladder;
+  const speed = PLAYER.speed * WEAPONS[me.weapon].move * (me.hp < 40 ? 0.82 : 1) * (me.slowT > 0 ? 0.55 : 1) * (me.healT > 0 ? MEDS[me.medSel]?.move ?? 0.35 : 1) * (me.sheetT > 0 ? SHEET_MOVE : 1) * ladder;
   const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
   const wx = ((-sin * f + cos * s) / len) * speed, wz = ((-cos * f - sin * s) / len) * speed;
   const k = Math.min(1, dt * (me.onGround ? 14 : 4));
@@ -1390,7 +1492,12 @@ function updateMe(dt: number): void {
     } else if (manned) {
       const st = seatOf(me.mount);
       me.x = st.x; me.z = st.z; me.gy = st.y; me.vx = me.vz = me.kx = me.kz = 0;
-    } else slideMe((me.vx + me.kx) * dt, (me.vz + me.kz) * dt);
+    } else {
+      // A Snacker's inhale ('pull') drags you toward its mouth on top of your own walk (and knocked flat too).
+      let px = 0, pz = 0;
+      if (me.pullT > 0) { const dx = me.pullX - me.x, dz = me.pullZ - me.z, d = Math.hypot(dx, dz); if (d > 0.3) { px = (dx / d) * me.pullV; pz = (dz / d) * me.pullV; } }
+      slideMe((me.vx + me.kx + px) * dt, (me.vz + me.kz + pz) * dt);
+    }
     me.kx *= Math.max(0, 1 - dt * 5); me.kz *= Math.max(0, 1 - dt * 5);
     // Jumps (and knockback) lift you off whatever floor you are on; you land back on it.
     // Held Space keeps hopping; a buffered press (jumpBuf) catches taps that came and went between two frames.
@@ -1454,7 +1561,7 @@ function updateMe(dt: number): void {
       vm.setReload(0); sfx.reloadDone(me.weapon);
     }
   }
-  if (!updateThrowAim(on) && (on || downShooter() || selfClear(false)) && mouse.left) fire();
+  if (!updateThrowAim(on) && (on || downShooter() || selfClear(false) || gutShooter()) && mouse.left) fire();
   updateNades(dt);
 
   if (range && rangeRegen.left > 0) {
@@ -1496,7 +1603,14 @@ function updateMe(dt: number): void {
 function sendPos(): void {
   sendT = 0.05;
   // y: your feet (floor height plus any jump).
-  net.send({ t: 'p', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), ry: +me.yaw.toFixed(3), rx: +me.pitch.toFixed(3), w: me.weapon, a: 0 });
+  // Held: which way your keys push, in world space (a Piggyback's victim fights its steering).
+  let mv: [number, number] | undefined;
+  if (me.pinned && me.st === PSTATE.ALIVE && active()) {
+    const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + touch.moveY, s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + touch.moveX;
+    const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw), k = Math.max(1, Math.hypot(f, s));
+    mv = [+((-sin * f + cos * s) / k).toFixed(2), +((-cos * f - sin * s) / k).toFixed(2)];
+  }
+  net.send({ t: 'p', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), ry: +me.yaw.toFixed(3), rx: +me.pitch.toFixed(3), w: me.weapon, a: torchOn ? ANIM.TORCH : 0, ...(mv ? { mv } : {}) });
 }
 
 /**
@@ -1544,9 +1658,10 @@ function updateCamera(dt: number): void {
     rideCam = 0; updateSelfBody(dt, false);
     return;
   }
-  const down = me.st === PSTATE.DOWN;
+  const down = me.st === PSTATE.DOWN, flat = !down && knocked();
   const pitch = me.pitch + me.recoil;
-  cam.x = me.x; cam.y = me.y + camDip + (down ? 0.42 : PLAYER.eye); cam.z = me.z;
+  // Knocked flat: eye near the floor (client/src/bosses.ts may dress it up).
+  cam.x = me.x; cam.y = me.y + camDip + (down ? 0.42 : flat ? 0.5 : PLAYER.eye); cam.z = me.z;
   cam.fx = -Math.sin(me.yaw) * Math.cos(pitch); cam.fy = Math.sin(pitch); cam.fz = -Math.cos(me.yaw) * Math.cos(pitch);
   // Piggyback ride: ease out behind your own shoulders (not through a wall), and back in when it is off.
   const riding = me.pinned && me.pinType === ZT.PIGGYBACK && !down;
@@ -1562,7 +1677,7 @@ function updateCamera(dt: number): void {
     cam.y = Math.max(me.gy + 0.45, Math.min(me.gy + CEIL_H - 0.35, cam.y + oy * k));
   }
   updateSelfBody(dt, rideCam > 0.2);
-  quatYXZ(pitch + (Math.random() - 0.5) * shake, me.yaw + (Math.random() - 0.5) * shake, down ? 0.35 : (Math.random() - 0.5) * shake, cam.rot);
+  quatYXZ(pitch + (Math.random() - 0.5) * shake, me.yaw + (Math.random() - 0.5) * shake, down ? 0.35 : flat ? -0.3 : (Math.random() - 0.5) * shake, cam.rot);
   camera.setPosition(cam.x, cam.y, cam.z);
   camera.setRotation(cam.rot);
   setTorch(torchOn && !down, cam.x, cam.y - 0.1, cam.z, cam.fx, cam.fy, cam.fz);
@@ -1632,6 +1747,8 @@ function updateHud(dt: number): void {
   const solo = roster.size <= 1;
   hud.spectate(me.st === PSTATE.DEAD ? (me.respawn < 0 ? t('Knocked out — your team can rescue you at the next safe room') : t('Knocked out — a teammate will rescue you in {s}s', { s: me.respawn }))
     : me.st === PSTATE.DOWN ? t(solo ? (me.rev > 0 ? 'You are down! Getting yourself up…' : 'You are down — and alone.') : 'You are down! Wait for a teammate to help you up')
+    : me.pinned && me.pinType === ZT.SNACKER ? t('Swallowed! Shoot your way out — teammates can shoot the belly')
+    : knocked() ? t('Knocked flat!')
     : me.pinned ? t(me.pinType === ZT.SNATCHER ? (snatcherInReach() ? 'The Snatcher is right there — shove it off!' : 'Lassoed by a Snatcher! Teammates can shoot it or shove you free')
       : me.pinType === ZT.PIGGYBACK ? 'A Piggyback is steering you! Teammates can shove or shoot it off' : 'Pinned by a Charger! Teammates can shoot or shove it off you') : null);
 
@@ -1669,6 +1786,7 @@ app.on('update', (dt: number) => {
     updateMe(dt);
     updateCamera(dt);
     remotes.update(dt, time, { cam, listenY, level: L });
+    bossView.update(dt, { cam, level: L, doors, time, me: { id: me.id, x: me.x, y: me.y, z: me.z, status: me.status, kdT: me.kdT, sheetT: me.sheetT, pinBy: me.pinned ? me.pinBy : 0 } });
     mounts.update(dt, mountAim);
     updateHud(dt);
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
@@ -1704,5 +1822,14 @@ const jump = (n: number) => { if (debugServer) net.send({ t: 'dbg', step: n }); 
 if (params.has('step')) { const n = Number(params.get('step')); const timer = setInterval(() => { if (me.id && debugServer) { jump(n); clearInterval(timer); } }, 200); }
 // Debug test switches (dev server only): `?god` survivors take no damage, `?calm` no director zombies.
 const cheat = (o: { god?: boolean; calm?: boolean }) => { if (debugServer) net.send({ t: 'dbgf', ...(o.god !== undefined ? { god: o.god ? 1 : 0 } : {}), ...(o.calm !== undefined ? { calm: o.calm ? 1 : 0 } : {}) } as const); };
+// Debug boss spawn (dev server only): `?boss=snacker` (or nurse, pillow, bell) after joining, or `__game.boss('bell')` from the console.
+// It comes `ahead` m in front of you, awake (docs/boss-contract.md).
+const spawnBoss = (id: BossId | number, ahead = 9) => {
+  const zt = typeof id === 'number' ? id : BOSS_TYPE[id];
+  if (!debugServer || zt === undefined || !isSignature(zt)) return;
+  net.send({ t: 'dbgz', zt, x: me.x - Math.sin(me.yaw) * ahead, z: me.z - Math.cos(me.yaw) * ahead });
+};
+if (params.has('boss')) { const id = params.get('boss') as BossId; const timer = setInterval(() => { if (me.id && debugServer && inGame) { spawnBoss(id); clearInterval(timer); } }, 500); }
 if (params.has('god') || params.has('calm')) { const timer = setInterval(() => { if (me.id && debugServer) { cheat({ ...(params.has('god') ? { god: true } : {}), ...(params.has('calm') ? { calm: true } : {}) }); clearInterval(timer); } }, 200); }
-if (DEBUG) Object.assign(window, { __game: { me, zeds, mates, keys, mouse, net, camera, app, fx, /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() { return zombieHorde()?.stats ?? null; }, get world() { return world; }, get level() { return L; }, fire, shove, interact, jump, give: debugGive, /** `nearFx(false)`: particles close to the eye at full size again (gfx.ts NEAR_VS), to compare. */ nearFx: setNearShrink, /** Dev server: `cheat({ god, calm })` test switches. */ cheat, /** Dev server: spawn zombie type `zt` at (x, z). */ spawn: (zt: number, x: number, z: number) => { if (debugServer) net.send({ t: 'dbgz', zt, x, z }); }, state: () => ({ inGame, locked, ended, chapter, step, qc, doors, holdout, serverState }) } });
+if (DEBUG) Object.assign(window, { __game: { me, zeds, mates, keys, mouse, net, camera, app, fx, /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() { return zombieHorde()?.stats ?? null; }, get world() { return world; }, get level() { return L; }, fire, shove, interact, jump, give: debugGive, /** `nearFx(false)`: particles close to the eye at full size again (gfx.ts NEAR_VS), to compare. */ nearFx: setNearShrink, /** Dev server: `cheat({ god, calm })` test switches. */ cheat, /** Dev server: spawn zombie type `zt` at (x, z). */ spawn: (zt: number, x: number, z: number) => { if (debugServer) net.send({ t: 'dbgz', zt, x, z }); },
+    /** Dev server: a signature boss ('snacker' | 'nurse' | 'pillow' | 'bell', or its ZT id) `ahead` m in front of you. */ boss: spawnBoss, state: () => ({ inGame, locked, ended, chapter, step, qc, doors, holdout, serverState }) } });

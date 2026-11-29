@@ -33,7 +33,28 @@ export interface Player {
   /** Shove fatigue (PLAYER.shoveMax). */ shoveFat: number;
   /** Ammo piles and safe-room weapon stacks this survivor has used (each serves every survivor once). */ ammoUsed: Set<number>;
   /** Mounted gun this survivor is manning (index into ChapterDef.mounts), -1 = none. The server keeps them at its seat. */ mount: number;
+  /** Seconds left knocked flat (PSTATUS.KNOCKED, Room.knockdown) and under a Night Nurse's sheet (PSTATUS.SHEET, Room.sheet). */
+  kdT: number; sheetT: number;
+  /** While held: the way their movement keys push (world space, -1..1 each; the 'p' message's `mv`), else 0. */
+  mvx: number; mvz: number;
 }
+
+/** What kind of harm a zombie took (HitInfo.kind). */
+export type DmgKind = 'bullet' | 'melee' | 'shove' | 'blast' | 'fire' | 'other';
+/**
+ * How a zombie was hurt (Room.damageZombie's `hit`): specials and bosses scale damage by it (a Leaper mid-leap, the
+ * Brute's back, a Snacker's belly). Missing fields default: kind 'other', part 0, source the attacker (or the zombie
+ * itself), not inside, no weapon.
+ */
+export interface HitInfo {
+  kind: DmgKind;
+  /** Weak spot hit (shared/bosses.ts BPART; 0 = head/body). Already checked live (partLive). */ part: number;
+  /** Where it came from (shooter, swinger, blast centre, fire patch): for back/front tests. */ sx: number; sz: number;
+  /** The shooter is held inside this zombie (a Snacker's swallow). */ inside: boolean;
+  /** Weapon index (WEAPONS), -1 = none (a shove, fire, a puffer). */ w: number;
+}
+/** A common that died lately (Room.corpses), for the Night Nurse to tuck back in. */
+export interface Corpse { type: number; x: number; y: number; z: number; t: number }
 
 export interface Zombie {
   /** `y`: floor height it stands on (follows stairs and ladders through Level.moveSlide). */
@@ -81,6 +102,8 @@ export interface Zombie {
   pos: number; posT: number; posMode: number; posF: Int16Array | null; posL: Int32Array | null; posK: number; posAge: number; posNo: number; posTgt: number;
   /** Holding (Room.lurk): seconds it has waited to step into a node a survivor can see. */ lurkT: number;
   /** What the last snapshot sent of it in full (undefined: never sent). */ sent?: ZombieSnap;
+  /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux), kept current by its module; 0 for everything else. */ aux: number;
+  /** Bosses: the module's own state (server/bosses/*.ts), set by its `spawn`; undefined for everything else. */ bs?: unknown;
 }
 
 /**

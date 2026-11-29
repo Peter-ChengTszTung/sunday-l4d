@@ -1142,6 +1142,26 @@ export class Sfx {
     this.dip(0.35, 1.2);
   }
 
+  // ------------------------------------------------ specials and bosses (docs/boss-contract.md)
+  // PLACEHOLDERS (phase 1): each borrows an existing sound so playtests aren't silent. The sound agent owns these
+  // bodies; keep the signatures (client/src/main.ts calls them). Positional ones take (x, z): call through at(y).
+  /** A signature boss (ZT type) has come: its arrival sting (no position). */
+  bossArrive(_type: number): void { this.brute(); }
+  /** A boss effect (shared/bosses.ts BFX `fx`) by a boss of ZT `type` at (x, z); `mine`: it is about you (you were swallowed, slapped, crushed...). */
+  bossFx(_fx: number, _type: number, x: number, z: number, _mine: boolean): void { this.thud(x, z); }
+  /** You were knocked flat. */
+  knockdown(): void { this.down(); }
+  /** A sheet landed over you (on) or came off (off). */
+  sheet(on: boolean): void { if (on) this.bandage(); else this.shove(); }
+  /** A kill-feed feat (constants.ts FEAT) by you (mine) or a teammate. */
+  feat(_kind: number, mine: boolean): void { if (mine) this.pickup(); }
+  /** A Brute rips up debris to throw at (x, z). */
+  heave(x: number, z: number): void { this.chargeTell(x, z); }
+  /** Debris landed at (x, z). */
+  crash(x: number, z: number): void { this.thud(x, z); }
+  /** You are being dragged (a Snacker's inhale) for `secs`. */
+  pulled(_secs: number): void {}
+
   // ------------------------------------------------------------------ radio
   /**
    * A radio line comes in (call as its subtitle appears; `sec` is how long it shows). A PTT click and a
