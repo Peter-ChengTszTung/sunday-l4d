@@ -28,3 +28,11 @@ Workflow:
 2. When implementing, keep section comments per district in `build()`. Verify with `npm run check:maps [chapterIndex]` (quest reachability per door state, loot/note reachability, path length, estimated play time) — no ERROR lines allowed — and view it in the map viewer at `/tools/maps.html?ch=N` on the dev server.
 3. Run `npm run typecheck && npm test`.
 Useful skills (Skill tool): `level-design`, `procedural-gen`.
+
+## Testing Room
+
+Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.
+
+- Prototype a new set piece (cover arena, burst room, trap layout, boss entrance, holdout lane) in or beside the Testing Room bays first, check how zombies and bosses actually use it (bots, `trigger`, overlay), then build it into the chapter.
+- For a boss placed with a step's `boss` flag (`docs/boss-contract.md`), add a scenario in `scripts/scenarios/` that the step spawns it at `bossAt`.
+- The Testing Room map is not a chapter: `check:maps` and the cull bake don't cover it. Don't add campaign content to it.

@@ -24,3 +24,12 @@ While testing:
 Report: what you tested, what you observed (with screenshot references), any errors verbatim, and a clear pass/fail for the thing you were asked to check. Say explicitly what you could not verify.
 
 PlayCanvas skills: `inspect-runtime` (read live Application state without changing app code), `verify-pixels` (deterministic captures + pixel diff).
+
+## Testing Room
+
+Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.
+
+- Prefer it over the campaign for testing one mechanic: open `http://localhost:3000/?debug&testroom` (or the TESTING ROOM lobby button).
+- Drive it with `window.__test` via `evaluate_script` (every call returns a Promise of the server's result): `spawn`, `bot`, `trigger`, `teleport`, `give`, `state`, `events`, `until(pred, secs)`, `camera(bay)`, `overlay(on)`, or `cmd('/spawn charger corridor')`.
+- Use `camera(bay)` / the bay camera spots for screenshots; they're on checked walkable tiles. Turn on the overlay to see hit spheres, boss weak spots and server debug shapes.
+- Use `state()` / `events()` for facts instead of reading pixels. Bots (`bot`) stand in for teammates when a mechanic needs a rescuer.

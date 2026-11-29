@@ -23,3 +23,10 @@ Workflow:
 Report what you changed (`file:line`), why, and anything unverified.
 
 PlayCanvas skills (Skill tool): `apply-conventions` before touching transforms/cameras/materials/meshes; `override-shader-chunks` before writing a new ShaderMaterial; `add-effects` / `light-scene` for effects and lighting; `reduce-draw-calls` before hand-merging; `verify-pixels` to prove a refactor leaves the image unchanged; `find-examples` / `reuse-scripts` before building something the engine may already ship.
+
+## Testing Room
+
+Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.
+
+- To see a model or effect without playing a chapter: `?debug&testroom`, then `/spawn <type> <bay>` or `/trigger boss <id> <bay>`, and `__test.camera(bay)` for a fixed view. The dark room bay is for torch/lighting checks.
+- The debug overlay (`client/src/testoverlay.ts`) draws hit spheres and boss weak spots from `shared/bosses.ts`: models must line up with them.

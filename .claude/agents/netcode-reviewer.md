@@ -18,5 +18,6 @@ Use `git diff` (or the range you're given) to find what changed. Check:
 3. **Authority** — state that should be server-owned isn't mutated client-side and assumed true; server validates new client claims.
 4. **Room lifecycle** — joins, leaves, reconnects and run restarts don't leak timers, players or zombies.
 5. **Bandwidth** — no per-tick sending of large or unchanged data.
+6. **Sandbox gating** — the Testing Room's `'sbx'` message and commands (`server/sandbox.ts`) must only work in a dev Testing Room; any new sandbox command or debug event (`'dshape'`) must not be reachable from a normal room or in production.
 
 Report findings as a list: severity (bug / risk / nit), `file:line`, what breaks, and a concrete scenario. If nothing is wrong, say so. Do not edit files.

@@ -22,3 +22,10 @@ Rules:
 After edits run `npm run typecheck && npm test`. Report the changes, the reasoning with numbers, and test results.
 
 When editing gun models or other PlayCanvas code, use the `apply-conventions` skill.
+
+## Testing Room
+
+Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.
+
+- Check tuning in the Testing Room instead of playing a chapter: spawn the type in a bay, `give` the weapon, and read TTK/damage from `state()` / `events()`; use `difficulty` and `survivors N` to check scaling. The client-only shooting range (`shared/range.ts`) is still the place for raw weapon numbers.
+- Add or update a scenario in `scripts/scenarios/` for any changed rule (thresholds, windows, multipliers) so it can't silently regress; `npm run test:scenarios` must pass.

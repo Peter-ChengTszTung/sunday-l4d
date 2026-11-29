@@ -23,3 +23,12 @@ Principles:
 New states or types need protocol/client changes too — make them consistently, then ask for a `netcode-reviewer` pass. Run `npm run typecheck && npm test`. Useful skills (Skill tool): `game-ai`, `ai-behavior-trees-utility-ai`.
 
 When editing zombie models (`chibi.ts`) or other PlayCanvas code, use the `apply-conventions` skill.
+
+## Testing Room (use it for every behaviour change)
+
+Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.
+
+- Build and check new or changed behaviour in the Testing Room before it goes into a chapter: the bays cover open ground, corridors and walls, pillars (LOS), low cover, dark, hazards, storeys, traps, bursts and a gun nest.
+- **Every feature gets a scenario** in `scripts/scenarios/` (one file, default export; template in `docs/testing-room.md`) that sets it up, runs it and asserts the outcome. Use bots for rescuer/helper rules. `npm run test:scenarios` must pass.
+- Bosses: modules live in `server/bosses/` behind the hooks in `docs/boss-contract.md`; spawn with `/trigger boss <id> <bay>` or `?debug&boss=<id>`.
+- Draw cones, rings and paths with `debugShape` (server/sandbox.ts) so the overlay shows what the server computes. Use `shared/geom.ts` for ground-plane maths.
