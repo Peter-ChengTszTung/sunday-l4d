@@ -167,6 +167,7 @@ export class Remotes {
           else if (type === ZT.DROOLER) sfx.at(y).gurgle(x, z);
           else if (type === ZT.SNATCHER) sfx.at(y).lasso(x, z);
           else if (type === ZT.WEEPER) sfx.at(y).weeperWarn(x, z);
+          else if (isBoss(type)) sfx.at(y).bossWindup(type, x, z); // sound: bosses tell through their own cue (or 'bfx'), not the Leaper's
           else sfx.at(y).leap(x, z);
         }
         if (st === ZSTATE.CHARGE) sfx.at(y).chargeGo(x, z);
@@ -307,7 +308,7 @@ export class Remotes {
         z.idleT += dt;
         const lazy = z.st === ZSTATE.IDLE && z.shown && z.seen && (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 > ASLEEP_FAR * ASLEEP_FAR;
         if (!lazy || z.idleT >= 1 / ASLEEP_HZ) {
-          z.chibi.animate(z.type === ZT.WEEPER && z.st === ZSTATE.IDLE ? 'sit' : POSE[z.st] ?? 'idle', time, z.idleT);
+          z.chibi.animate(z.type === ZT.WEEPER && z.st === ZSTATE.IDLE ? 'sit' : POSE[z.st] ?? 'idle', time, z.idleT, z.aux); // aux: a boss's act (chibi.ts bossPose)
           z.idleT = 0;
         }
       }

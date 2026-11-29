@@ -8,16 +8,17 @@ import { STAR_MESH } from './viewmodel';
 
 interface Particle {
   /** Tint (shared array from tintOf). */ tint: readonly number[]; vx: number; vy: number; vz: number; life: number; max: number; size: number;
-  grav: number; spin: number; grow: number; x: number; y: number; z: number;
+  grav: number; spin: number; grow: number; x: number; y: number; z: number; /** Streaks: length (m). Feathers: sway. */ len: number;
   /** Floor height under where it was spawned (it bounces there). */ fl: number;
 }
 /** Particles of one kind. `free` is a stack of the indices in `items` that are dead, so spawning never searches. */
 /** Particles of one kind, all drawn in one instanced draw: `data` is the per-instance buffer (INST_FORMAT) refilled every frame. */
-interface Pool { items: Particle[]; free: number[]; star: boolean; mi: pc.MeshInstance; vb: pc.VertexBuffer; data: Float32Array }
-function makePool(mesh: pc.Mesh, mat: pc.Material, star: boolean): Pool {
+/** `streak`: each instance is a line laid along its velocity, `size` wide and `len` long (airflow, speed lines), instead of a billboard or a ball. */
+interface Pool { items: Particle[]; free: number[]; star: boolean; streak?: boolean; mi: pc.MeshInstance; vb: pc.VertexBuffer; data: Float32Array }
+function makePool(mesh: pc.Mesh, mat: pc.Material, star: boolean, name = star ? 'fx-stars' : 'fx-blobs'): Pool {
   const cap = POOL_MAX + 1;
   const vb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
-  const ent = meshEntity(mesh, mat, undefined, star ? 'fx-stars' : 'fx-blobs');
+  const ent = meshEntity(mesh, mat, undefined, name);
   const mi = ent.render!.meshInstances[0];
   mi.setInstancing(vb); // not culled: the instances roam anywhere near the camera
   mi.instancingCount = 0;
@@ -42,6 +43,11 @@ const BLOB_MESH = toMesh(device, make(sphere(8, 6)));
 // Unit box stretched along -Z so lookAt() points it at the target.
 const TRACER_MESH = toMesh(device, make(box(), undefined, trs(0, 0, -0.5)));
 const WHITE: readonly number[] = [1, 1, 1];
+// A feather: a pointed vane with a darker quill, in the XY plane (billboarded and spun like the stars).
+const FEATHER_MESH = toMesh(device, merge([
+  { pos: [0, 1, 0, 0.3, 0.35, 0, 0.24, -0.5, 0, 0, -0.8, 0, -0.24, -0.5, 0, -0.3, 0.35, 0], nor: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], col: [], uv: [], idx: [0, 5, 1, 5, 4, 1, 1, 4, 2, 4, 3, 2] },
+  make(box(), 0xc9c2dc, trs(0, -0.1, 0.01, 0, 0, 0, 0.05, 2.0, 0.01)),
+]));
 const tracerMat = drawAs(DRAW.SPARK, makeUnlit({ color: 0xfff1a8, fog: false }));
 // Launcher grenade: a chunky candy-pink egg with a yellow band.
 const SHELL_MESH = toMesh(device, make(sphere(10, 8), 0xff6fae, trs(0, 0, 0, 0, 0, 0, 0.09, 0.09, 0.13)));
@@ -92,6 +98,9 @@ const ARC_RING = toMesh(device, make(ring(0.78, 1, 28), 0xffd43b));
 export class FX {
   private stars = makePool(STAR_MESH, unlitInstMat, true);
   private blobs = makePool(BLOB_MESH, toonInstMat, false);
+  // Boss effects (bosses.ts): feathers that drift down, and lines laid along their own motion. One draw each, none while empty.
+  private feathers = makePool(FEATHER_MESH, unlitInstMat, true, 'fx-feathers');
+  private streaks = Object.assign(makePool(TRACER_MESH, unlitInstMat, false, 'fx-streaks'), { streak: true });
   private tracers: Tracer[] = [];
   private globs: Glob[] = [];
   private puddles: Puddle[] = [];
@@ -202,7 +211,7 @@ export class FX {
       if (!e.enabled) continue;
       e.setPosition(x0, y0, z0);
       e.lookAt(x1, y1, z1);
-      e.setLocalScale(0.07, 0.07, len);
+      e.setLocalScale(0.1, 0.1, len); // 10 cm: a couple of pixels wide at the lasso's full 20 m, so teammates can find the Snatcher along it
     }
   }
 
@@ -313,14 +322,14 @@ export class FX {
     if (pool.free.length) p = pool.items[pool.free.pop()!];
     else {
       if (pool.items.length > POOL_MAX) return;
-      p = { tint: WHITE, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 1, grav: 0, spin: 0, grow: 0, x: 0, y: 0, z: 0, fl: 0 };
+      p = { tint: WHITE, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 1, grav: 0, spin: 0, grow: 0, x: 0, y: 0, z: 0, fl: 0, len: 0 };
       pool.items.push(p);
     }
     p.tint = tintOf(color);
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
     p.fl = grav > 0 && this.groundAt ? this.groundAt(x, y, z) : 0;
     p.life = life; p.max = life; p.size = size; p.grav = grav; p.grow = grow;
-    p.spin = (Math.random() - 0.5) * 12;
+    p.spin = (Math.random() - 0.5) * 12; p.len = 0;
     // Nothing would ever retire a particle born dead: hand it straight back.
     if (!(life > 0)) { p.life = 0; pool.free.push(pool.items.indexOf(p)); }
   }
@@ -332,6 +341,28 @@ export class FX {
       const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, s = Math.sqrt(1 - u * u), v = speed * (0.4 + Math.random() * 0.6);
       this.spawn(pool, color, pos.x, pos.y, pos.z, Math.cos(a) * s * v, Math.abs(u) * v + 1, Math.sin(a) * s * v, size * (0.6 + Math.random() * 0.7), life * (0.7 + Math.random() * 0.6), grav);
     }
+  }
+
+  /** One particle, spelt out (bosses.ts): a comic star (`star`) or a lit blob, `grow` > 0 swells it like a poof. */
+  puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, size: number, life: number, grav = 0, grow = 0, star = false): void {
+    this.spawn(star ? this.stars : this.blobs, color, x, y, z, vx, vy, vz, size, life, grav, grow);
+  }
+
+  /** Feathers knocked loose at `pos`: thrown out at up to `speed` m/s, then they see-saw slowly down for about `life` s. */
+  featherPuff(pos: P3, n: number, speed = 3, life = 2.2, color = 0xfff8f4): void {
+    const pool = this.feathers;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = speed * (0.3 + Math.random() * 0.7);
+      this.spawn(pool, Math.random() < 0.25 ? 0xe4dcf8 : color, pos.x, pos.y, pos.z, Math.cos(a) * v, 0.8 + Math.random() * speed * 0.7, Math.sin(a) * v, 0.11 + Math.random() * 0.08, life * (0.6 + Math.random() * 0.6), 2.2);
+    }
+  }
+
+  /** A line `len` m long and `width` wide flying at (vx, vy, vz), laid along its motion: airflow, speed lines. It thins away over `life` s. */
+  streak(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, len: number, width: number, life: number): void {
+    const pool = this.streaks, n = pool.free.length ? pool.free[pool.free.length - 1] : pool.items.length;
+    this.spawn(pool, color, x, y, z, vx, vy, vz, width, life, 0);
+    const p = pool.items[n];
+    if (p && p.life > 0) p.len = len;
   }
 
   /** Cartoon dust cloud: blobs swell up and then pop away. */
@@ -398,6 +429,12 @@ export class FX {
       p.life -= dt;
       if (p.life <= 0) { pool.free.push(i); continue; }
       p.vy -= p.grav * dt;
+      if (pool === this.feathers) {
+        // Feathers: thrown, then held up by the air, see-sawing as they sink.
+        const drag = Math.max(0, 1 - dt * 2.4);
+        p.vx *= drag; p.vz *= drag; if (p.vy < -0.7) p.vy = -0.7;
+        p.x += Math.sin((p.max - p.life) * 3 + p.spin) * 0.5 * dt;
+      }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (p.y < p.fl + 0.05 && p.grav > 0) { p.y = p.fl + 0.05; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
       const k = p.life / p.max;
@@ -407,7 +444,13 @@ export class FX {
         _spin.setFromAxisAngle(pc.Vec3.BACK, p.spin * (p.max - p.life) * 57.3);
         _q.copy(camRot).mul(_spin);
       } else _q.copy(pc.Quat.IDENTITY);
-      _m.setTRS(_pos.set(p.x, p.y, p.z), _q, _scl.set(s, s, s));
+      if (pool.streak) {
+        // The line's -Z along its velocity (TRACER_MESH runs from its origin down -Z), `size` wide, `len` long.
+        const v = Math.hypot(p.vx, p.vy, p.vz) || 1, w = p.size * Math.min(1, k * 3);
+        _m.setLookAt(_pos.set(p.x, p.y, p.z), _scl.set(p.x + p.vx / v, p.y + p.vy / v, p.z + p.vz / v), Math.abs(p.vy) > 0.98 * v ? pc.Vec3.RIGHT : pc.Vec3.UP);
+        const d = _m.data;
+        d[0] *= w; d[1] *= w; d[2] *= w; d[4] *= w; d[5] *= w; d[6] *= w; d[8] *= p.len; d[9] *= p.len; d[10] *= p.len;
+      } else _m.setTRS(_pos.set(p.x, p.y, p.z), _q, _scl.set(s, s, s));
       const o = n++ * INST_FLOATS;
       data.set(_m.data, o);
       data[o + 16] = p.tint[0]; data[o + 17] = p.tint[1]; data[o + 18] = p.tint[2]; data[o + 19] = 1;
@@ -422,6 +465,8 @@ export class FX {
     this.updateFire(dt);
     this.step(this.stars, dt, camRot);
     this.step(this.blobs, dt, camRot);
+    this.step(this.feathers, dt, camRot);
+    this.step(this.streaks, dt, camRot);
     for (const t of this.tracers) {
       if (t.life <= 0) continue;
       t.life -= dt;

@@ -1,7 +1,7 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, SHEET_MOVE, FEAT, isSignature } from '../../shared/constants';
+import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, SHEET_MOVE, FEAT, isSignature, isPillow } from '../../shared/constants';
 import { BPART, BOSS_TYPE, bossIdOf, type BossId } from '../../shared/bosses';
 import { isIndoor, cellOf, type Level } from '../../shared/level';
 import { CHAPTERS, getLevel } from '../../shared/chapters';
@@ -614,6 +614,7 @@ function fire(): void {
         hits.set(key, e);
         hit.zed.chibi.punch = 1;
         bossView.localHit(hit.zed, hit.part, p);
+        if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff (throttled in audio.ts)
         fx.burst(p, 0xb4f05a, 2, 3, 0.07);
         if (hit.head) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
       }
@@ -1146,8 +1147,9 @@ function onEvent(ev: GameEvent): void {
     }
     case 'puddle': fx.puddle(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0); break;
     case 'sizzle':
-      if (ev[1] === me.id) { sfx.sizzle(); me.trauma = Math.min(1, me.trauma + 0.08); }
+      if (ev[1] === me.id) { sfx.sizzle(ev[3]); me.trauma = Math.min(1, me.trauma + 0.08); }
       else { const m = mates.get(ev[1]); if (m) m.chibi.punch = 0.4; }
+      bossView.sizzle(ev[1], ev[3] ?? 0); // renderer: the puddle boils harder (and your view greens) as its damage ramps
       break;
     case 'ring': {
       const zd = zeds.get(ev[1]);
@@ -1201,6 +1203,7 @@ function onEvent(ev: GameEvent): void {
     case 'debris': {
       const [, zid, x0, y0, z0, x1, y1, z1, flight] = ev;
       bossView.debris(zid, x0, y0, z0, x1, y1, z1, flight);
+      sfx.at(y1).debris(x1, z1, flight); // sound: the falling whistle, placed where it will land
       if (Math.hypot(x1 - me.x, z1 - me.z) < 3.5 && Math.abs(y1 - me.gy) < 2 && me.st !== PSTATE.DEAD) hud.feed(t('Incoming debris — move!'));
       break;
     }
@@ -1220,7 +1223,7 @@ function onEvent(ev: GameEvent): void {
     }
     case 'bfx': {
       const [, zid, kind, x, y, z, a, b] = ev, zd = zeds.get(zid);
-      sfx.at(y).bossFx(kind, zd?.type ?? -1, x, z, a === me.id);
+      sfx.at(y).bossFx(kind, zd?.type ?? -1, x, z, a === me.id, a, b);
       bossView.fx(zid, kind, x, y, z, a, b);
       break;
     }
@@ -1741,6 +1744,8 @@ function listen(dt: number): void {
     hurt: inGame && me.st === PSTATE.ALIVE ? 1 - me.hp / PLAYER.hp : 0,
     down: inGame && me.st === PSTATE.DOWN, dead: !inGame || me.st === PSTATE.DEAD, pinned: inGame && me.pinned,
     threat: inGame ? remotes.threat : 0, holdout: inGame && holdout >= 0,
+    // Sound: the Snacker's belly bed and muffle, and a sitting Weeper reacting to your beam.
+    swallowed: inGame && me.st === PSTATE.ALIVE && (me.status & PSTATUS.SWALLOWED) !== 0, torch: inGame && torchOn && me.st === PSTATE.ALIVE,
   });
 }
 

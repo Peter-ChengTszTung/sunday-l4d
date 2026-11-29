@@ -9,14 +9,17 @@ import { type Geo, box, sphere, cylinder, capsule, ring, quad, make, merge, trs,
 import { device, draw, meshEntity, toonPartsMat, outlinePartsMat, makeUnlit, canvasTexture, freeTexture, setRot, WORLD, CHIBI_PARTS } from './gfx';
 import { SURVIVORS, type SurvivorLook } from '../../shared/constants';
 import { Horde, type HordeItem } from './horde';
+import { type BossKind, type BossRig, BOSS_RIG, BOSS_AABB, isBossKind, bossGeo, bellRaised } from './bossmodels';
+import { BACT, BFLAG, auxAct, auxFlags } from '../../shared/bosses';
 
 export type HairStyle = SurvivorLook['style'] | 'bald' | 'mess' | 'hood';
-export type ZombieKind = 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat';
+export type ZombieKind = 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat' | BossKind;
 /** What sets one walker apart from the next (they all went to bed as somebody). */
 export type WalkerExtra = 'teddy' | 'bandage' | 'bow' | 'badge' | 'phones' | 'specs';
 export interface ChibiLook {
   skin: number; shirt: number; pants: number; hair: number; style: HairStyle;
   zombie?: ZombieKind; eye?: number; extra?: WalkerExtra;
+  /** Pillow Pile: 0 large, 1 medium, 2 small (fewer pillows on top; the type's scale does the rest). */ size?: number;
 }
 export type Pose = 'idle' | 'run' | 'aim' | 'attack' | 'stagger' | 'windup' | 'leap' | 'down' | 'charge' | 'pin' | 'ring' | 'sit' | 'swing' | 'slash' | 'chop';
 
@@ -64,14 +67,14 @@ const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.1, 1.
 
 const cache = new Map<string, pc.Mesh>();
 /** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
-function cachedChibi(key: string, build: () => [Geo, number][]): pc.Mesh {
+function cachedChibi(key: string, build: () => [Geo, number][], aabb = POSE_AABB): pc.Mesh {
   let m = cache.get(key);
   if (!m) {
     const parts = build();
     const alpha: number[] = [];
     for (const [g, i] of parts) for (let v = 0; v < g.pos.length / 3; v++) alpha.push(i);
     m = toMesh(device, merge(parts.map(([g]) => g)), true, alpha);
-    m.aabb = POSE_AABB;
+    m.aabb = aabb;
     cache.set(key, m);
   }
   return m;
@@ -646,6 +649,8 @@ const EASED = ['legL', 'legR', 'legZ', 'aL', 'aR', 'aLz', 'aRz', 'headX', 'headY
 /** The eased values at rest (a fresh chibi, and one reset for reuse). */
 const EASED_REST = { legL: 0, legR: 0, legZ: 0, aL: 0, aR: 0, aLz: 0, aRz: 0, headX: 0, headY: 0, headZ: 0, hs: 1, lean: 0, twist: 0, bodyZ: 0, bw: 1, bh: 1, rootX: 0, rootY: 0, rootZ: 0, squash: 1 };
 const sin = Math.sin, cos = Math.cos, abs = Math.abs, pos = (v: number) => Math.max(0, v);
+/** Now and then (about one second in seven) something in a zombie twitches: 0, briefly up to 1. */
+const ticOf = (ph: number, phase: number): number => pos(sin(ph * 0.9 + phase) - 0.93) / 0.07;
 
 export class Chibi implements HordeItem {
   readonly group = new pc.Entity('chibi');
@@ -666,7 +671,19 @@ export class Chibi implements HordeItem {
   private readonly bodyBaseY: number;
   /** Shoulder half-width and the head's resting scale. */
   private readonly armX: number;
+  private readonly armY: number;
   private readonly headS: number;
+  /** A signature boss (bossmodels.ts): which, and its pivots. Its part slots hold other things (see `placeBoss`). */
+  private readonly boss: BossKind | null;
+  private readonly rig: BossRig | null;
+  /** Boss act (shared/bosses.ts auxAct) last posed, and seconds in it. */
+  private act = 0;
+  private actT = 0;
+  /** Bell Ringer: seconds left of the slam (set by bosses.ts on BFX.BELL_SLAM): the bell is driven into the floor. */
+  slamT = 0;
+  /** Bell Ringer: where the bell is in root space (eased), and where the pose wants it. */
+  private readonly bellAt = { x: 0, y: 1.17, z: 0.44, rx: -0.18, rz: 0 };
+  private readonly bellTo = { x: 0, y: 1.17, z: 0.44, rx: -0.18, rz: 0, k: 12 };
   /** What makes this one move unlike the next: how it carries its arms (0 both out, 1 one hanging + a limp, 2 hunched and low) and which way its head lolls. */
   private readonly style = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : 2;
   private readonly loll = (Math.random() - 0.5) * 0.5;
@@ -689,11 +706,14 @@ export class Chibi implements HordeItem {
    * its transforms, and `visible` (not `group.enabled`) shows and hides it.
    */
   constructor(readonly look: ChibiLook, readonly instanced = false) {
-    const k = [look.skin, look.shirt, look.pants, look.hair, look.style, look.zombie ?? 'p', look.eye ?? 0, look.extra ?? ''].join('|');
-    const z = look.zombie;
+    const k = [look.skin, look.shirt, look.pants, look.hair, look.style, look.zombie ?? 'p', look.eye ?? 0, look.extra ?? '', look.size ?? 0].join('|');
+    const z = look.zombie, boss = isBossKind(z) ? z : null, rig = boss ? BOSS_RIG[boss] : null;
+    this.boss = boss; this.rig = rig;
     const armR = z === 'brute' ? 0.11 : z === 'drooler' ? 0.055 : 0.065;
     const armLen = z === 'leaper' || z === 'drooler' || z === 'weeper' ? 0.24 : z === 'snatcher' ? 0.3 : z === 'brute' ? 0.22 : 0.15;
     const mesh = cachedChibi(k, () => {
+      // Signature bosses: their own geometry in the same six part slots (bossmodels.ts).
+      if (boss) return bossGeo(boss, { skin: look.skin, shirt: look.shirt, pants: look.pants, hair: look.hair, eye: look.eye ?? 0xfff3a8 }, boss === 'pillow' ? { pos: [], nor: [], col: [], uv: [], idx: [] } : headGeo(look), look.size ?? 0);
       if (!z) {
         const arm = merge([limbGeo(look.shirt, look.skin, armR, armLen), put(hoop, CREAM, 0, -(armLen + 2 * armR) + armR * 1.75, 0, armR * 1.18, 0.035, armR * 1.18)]), leg = limbGeo(look.pants, 0x2b2540, 0.085, 0.13);
         return [[bodyGeo(look), BODY], [headGeo(look), HEAD], [arm, ARM_L], [arm, ARM_R], [leg, LEG_L], [leg, LEG_R]];
@@ -702,12 +722,13 @@ export class Chibi implements HordeItem {
       const right = zombieArm(look, 1, armR, armLen);
       return [[bodyGeo(look), BODY], [headGeo(look), HEAD], [zombieArm(look, -1, armR, armLen), ARM_L],
         [z === 'alarm' ? merge([right, clockGeo(armLen + 2 * armR)]) : right, ARM_R], [zombieLeg(look, -1), LEG_L], [zombieLeg(look, 1), LEG_R]];
-    });
-    this.bodyBaseY = z === 'puffer' ? 0.62 : 0.55;
-    this.headBaseY = z === 'puffer' ? 1.16 : HEAD_Y;
-    this.headS = z === 'brute' ? 0.82 : z === 'charger' ? 0.9 : 1;
-    this.armX = z === 'brute' ? 0.4 : z === 'puffer' ? 0.37 : z === 'charger' ? 0.33 : 0.25;
-    const lx = z === 'brute' ? 0.17 : 0.11;
+    }, boss ? BOSS_AABB : POSE_AABB);
+    this.bodyBaseY = rig ? rig.bodyY : z === 'puffer' ? 0.62 : 0.55;
+    this.headBaseY = rig ? rig.headY : z === 'puffer' ? 1.16 : HEAD_Y;
+    this.headS = rig ? rig.headS : z === 'brute' ? 0.82 : z === 'charger' ? 0.9 : 1;
+    this.armX = rig ? rig.armX : z === 'brute' ? 0.4 : z === 'puffer' ? 0.37 : z === 'charger' ? 0.33 : 0.25;
+    this.armY = rig ? rig.armY : 0.72;
+    const lx = rig ? rig.legX : z === 'brute' ? 0.17 : 0.11;
     this.legL.setLocalPosition(-lx, 0.33, 0); this.legR.setLocalPosition(lx, 0.33, 0);
     this.mesh = mesh;
     if (!instanced) {
@@ -718,7 +739,7 @@ export class Chibi implements HordeItem {
     }
     this.place(0);
     const shadow = this.shadowNode = instanced ? new pc.GraphNode('shadow') : meshEntity(shadowMesh, shadowMat);
-    const ss = z === 'brute' || z === 'puffer' ? 1.5 : z === 'charger' ? 1.3 : 1;
+    const ss = rig ? rig.shadow : z === 'brute' || z === 'puffer' ? 1.5 : z === 'charger' ? 1.3 : 1;
     shadow.setLocalPosition(0, 0.03, 0);
     shadow.setLocalScale(ss, 1, ss);
     this.group.addChild(this.root);
@@ -733,13 +754,13 @@ export class Chibi implements HordeItem {
     if (!this.instanced) this.group.enabled = v;
   }
 
-  /** Procedural pose. `t` is seconds, `dt` frame delta. */
-  animate(pose: Pose, t: number, dt: number): void {
+  /** Procedural pose. `t` is seconds, `dt` frame delta; `aux`: a boss's act and flags (ZombieSnap[7]). */
+  animate(pose: Pose, t: number, dt: number, aux = 0): void {
     const ph = t + this.phase, kind = this.look.zombie, z = !!kind;
     const T = Object.assign(this.tgt, REST), style = this.style;
-    /** Now and then (about one second in seven) something in a zombie twitches: 0, briefly up to 1. */
-    const tic = pos(sin(ph * 0.9 + this.phase) - 0.93) / 0.07;
-    switch (pose) {
+    const tic = ticOf(ph, this.phase);
+    if (this.boss) this.bossPose(this.boss, T, pose, ph, dt, aux);
+    else switch (pose) {
       case 'idle': {
         const breath = sin(ph * 2.2);
         T.bob = breath * 0.012; T.aLz = -0.12; T.aRz = 0.12;
@@ -969,6 +990,10 @@ export class Chibi implements HordeItem {
           // Head down, big arm cocked back, one foot scraping the ground.
           T.lean = 0.95; T.squash = 0.86; T.aL = -0.4; T.aR = -1.1; T.aRz = 0.35; T.leg = sin(ph * 16) * 0.7; T.limp = 1; T.headZ = sin(ph * 9) * 0.08;
           T.rootX = 0.08; T.rootZ = sin(ph * 30) * 0.03; T.headX = -0.45; T.bh = 1 + sin(ph * 8) * 0.05;
+        } else if (kind === 'brute') {
+          // Heaving a slab of the street overhead (bosses.ts draws the slab over its hands): about to throw.
+          T.aL = T.aR = 2.95 + sin(ph * 30) * 0.04; T.aLz = 0.2; T.aRz = -0.2; T.lean = -0.18; T.squash = 1.04; T.headX = 0.3; T.legZ = 0.2;
+          T.rootZ = sin(ph * 28) * 0.02; T.bh = 1 + sin(ph * 9) * 0.04;
         } else if (kind === 'drooler') {
           // Rears back, cheeks swelling, arms flung out.
           T.lean = -0.45; T.squash = 1.1; T.aL = T.aR = 0.6; T.aLz = -1.1; T.aRz = 1.1; T.headZ = sin(ph * 12) * 0.06;
@@ -1020,7 +1045,13 @@ export class Chibi implements HordeItem {
     tg.legL = T.leg + T.legB; tg.legR = -T.leg * (1 - T.limp) + T.legB;
     for (const key of EASED) p[key] += (tg[key] - p[key]) * k;
     this.punch = Math.max(0, this.punch - dt * 6);
-    const pu = this.punch * 0.22;
+    // Bosses flinch in the torso (see `place`), not the root: a root squash would carry their weak spots off the hit spheres.
+    const pu = this.boss ? 0 : this.punch * 0.22;
+    if (this.boss === 'bell') {
+      const a = this.bellAt, b = this.bellTo, e = Math.min(1, dt * b.k);
+      a.x += (b.x - a.x) * e; a.y += (b.y - a.y) * e; a.z += (b.z - a.z) * e; a.rx += (b.rx - a.rx) * e; a.rz += (b.rz - a.rz) * e;
+      this.slamT = Math.max(0, this.slamT - dt);
+    }
     setRot(this.root, p.rootX, 0, p.rootZ);
     this.root.setLocalPosition(0, p.rootY, 0);
     this.root.setLocalScale(1 + pu, p.squash - pu * 0.5, 1 + pu);
@@ -1033,8 +1064,8 @@ export class Chibi implements HordeItem {
     setRot(this.legL, p.legL, 0, -p.legZ); setRot(this.legR, p.legR, 0, p.legZ);
     // The shoulders ride the torso: round with its twist, forward with its lean, up and down with the step.
     setRot(this.armL, p.aL, 0, p.aLz); setRot(this.armR, p.aR, 0, p.aRz);
-    this.armL.setLocalPosition(-ax * ct, 0.72 + bob, ax * st - p.lean * 0.05);
-    this.armR.setLocalPosition(ax * ct, 0.72 + bob, -ax * st - p.lean * 0.05);
+    this.armL.setLocalPosition(-ax * ct, this.armY + bob, ax * st - p.lean * 0.05);
+    this.armR.setLocalPosition(ax * ct, this.armY + bob, -ax * st - p.lean * 0.05);
     setRot(this.head, p.headX, p.headY, p.headZ);
     this.head.setLocalPosition(0, this.headBaseY + bob * 1.4, -p.lean * 0.16);
     const hs = this.headS * p.hs;
@@ -1042,7 +1073,139 @@ export class Chibi implements HordeItem {
     setRot(this.body, -p.lean * 0.6, p.twist, p.bodyZ);
     this.body.setLocalPosition(0, this.bodyBaseY + bob, 0);
     this.body.setLocalScale(p.bw, p.bh, p.bw);
+    if (this.boss) this.placeBoss(this.boss, bob);
     this.packParts();
+  }
+
+  /** A boss's pose for this frame, into `T` (bossmodels.ts says what each part slot holds). */
+  private bossPose(kind: BossKind, T: Target, pose: Pose, ph: number, dt: number, aux: number): void {
+    const act = auxAct(aux), fl = auxFlags(aux);
+    if (act !== this.act) { this.act = act; this.actT = 0; } else this.actT += dt;
+    const breath = sin(ph * 1.8);
+    switch (kind) {
+      case 'snacker': {
+        const A = BACT.snacker;
+        // The door hangs at its side; the free hand rubs the belly.
+        T.aL = 0.12; T.aLz = -0.16; T.aR = 0.4 + sin(ph * 2.3) * 0.08; T.aRz = -0.35; T.bw = 1 + breath * 0.03; T.bh = 1 - breath * 0.02;
+        if (act === A.INHALE_WINDUP) {
+          // Rearing back, the belly ballooning: the cone is coming.
+          const g = Math.min(1, this.actT / 1.1);
+          T.lean = -0.3; T.headX = 0.45; T.hs = 1.04 + g * 0.1; T.bw = 1.03 + g * 0.15 + sin(ph * 30) * 0.012; T.bh = 1 + g * 0.08;
+          T.aL = 0.35; T.aLz = -0.8; T.aR = 0.6; T.aRz = 1.1; T.rootZ = sin(ph * 26) * 0.015;
+        } else if (act === A.INHALE) {
+          // Hunched into it, mouth a great O, everything streaming in.
+          T.lean = 0.38; T.headX = -0.12; T.hs = 1.2 + sin(ph * 22) * 0.03; T.bw = 1.1 + sin(ph * 18) * 0.03; T.aL = -0.25; T.aLz = -0.45; T.aR = -0.6; T.aRz = 0.7; T.legZ = 0.15;
+        } else if (act === A.CHEW || (fl & BFLAG.SNACKER_FULL) !== 0 || pose === 'pin') {
+          // Someone inside: chewing, patting the kicking belly. It stands square so the belly stays where it is shot at.
+          T.bw = 1.09 + sin(ph * 9) * 0.035; T.bh = 1.04 - sin(ph * 9) * 0.02; T.hs = 1 + abs(sin(ph * 7)) * 0.07; T.headZ = sin(ph * 3.5) * 0.1; T.headX = 0.12;
+          T.aR = 0.8 + sin(ph * 9) * 0.12; T.aRz = -0.6; T.lean = -0.04; T.leg = sin(ph * 4.5) * 0.12;
+        } else if (pose === 'run') {
+          // A rolling waddle, the belly slopping from foot to foot.
+          const s = sin(ph * 7.5), j = cos(ph * 15);
+          T.leg = s * 0.6; T.rootZ = s * 0.07; T.bodyZ = -s * 0.05; T.bob = abs(cos(ph * 7.5)) * 0.04; T.bh = 1 + j * 0.04; T.bw = 1 - j * 0.03;
+          T.aR = 0.5 + s * 0.4; T.aRz = 0.35; T.aL = 0.15 - s * 0.12; T.lean = 0.12; T.headZ = -s * 0.1;
+        } else if (pose === 'attack') {
+          // An open-handed slap with the whole arm, the body turning into it.
+          const b = sin(ph * 8);
+          T.aR = 1.5 + b * 0.5; T.aRz = b * 1.2; T.twist = -b * 0.45; T.lean = 0.2; T.headZ = b * 0.1; T.bw = 1 + abs(b) * 0.04;
+        } else if (pose === 'stagger') {
+          // Winded: reeling back, cheeks blown out, the belly wobbling.
+          T.lean = -0.4; T.aL = 0.5; T.aLz = -0.7; T.aR = -0.5; T.aRz = 1.0; T.headX = 0.4; T.headZ = sin(ph * 18) * 0.18; T.bw = 1 + sin(ph * 24) * 0.05; T.bh = 1 - sin(ph * 24) * 0.04; T.leg = sin(ph * 16) * 0.3;
+        } else { T.headZ = sin(ph * 1.1) * 0.12; T.headY = sin(ph * 0.6) * 0.35; T.headX = ticOf(ph, this.phase) * 0.3; }
+        break;
+      }
+      case 'nurse': {
+        const A = BACT.nurse, mad = (fl & BFLAG.NURSE_ENRAGED) !== 0;
+        // Both hands on the push bar, gliding behind the cart.
+        T.aL = T.aR = 1.33; T.aLz = 0.1; T.aRz = -0.1; T.bh = 1 + breath * 0.02; T.headZ = sin(ph * 0.8) * 0.16; T.headY = sin(ph * 0.5) * 0.3;
+        if (pose === 'run') { T.leg = sin(ph * (mad ? 15 : 9)); T.bob = abs(cos(ph * 9)) * 0.012; T.lean = 0.14; T.headY = 0; T.headZ = sin(ph * 4.5) * 0.06; }
+        else if (pose === 'attack') { const b = sin(ph * 12); T.aR = 1.7 + b * 0.9; T.aRz = 0.35; T.twist = -b * 0.25; T.lean = 0.25; T.headY = 0; }
+        else if (pose === 'stagger') { T.lean = -0.4; T.aL = T.aR = 0.7; T.aLz = -0.8; T.aRz = 0.8; T.headX = 0.35; T.headZ = sin(ph * 20) * 0.2; T.headY = 0; }
+        if (act === A.TUCK) {
+          // One hand held out over the patient, head on one side: there, there.
+          T.aL = 1.95 + sin(ph * 5) * 0.06; T.aLz = -0.28; T.headZ = 0.3; T.headX = -0.15; T.headY = 0.25; T.lean = 0.1; T.twist = -0.15;
+        } else if (act === A.THROW_WINDUP) {
+          // The sheet arm swung up and back, the body winding round after it.
+          T.aL = 3.35; T.aLz = -0.3; T.lean = -0.25; T.twist = 0.4; T.headX = 0.2; T.headY = -0.2; T.headZ = 0;
+        }
+        if (mad) {
+          // Bags gone: shaking with fury, hands off the cart and clawing.
+          T.headZ += sin(ph * 28) * 0.14; T.hs = 1.08; T.lean += 0.15;
+          if (pose !== 'stagger' && act === A.IDLE) { const s = sin(ph * 15); T.aL = 2.2 + s * 0.6; T.aR = 2.2 - s * 0.6; T.aLz = -0.4; T.aRz = 0.4; }
+        }
+        break;
+      }
+      case 'pillow': {
+        // `leg` shuffles the feet (see placeBoss); the hill squashes and rolls like jelly, the pillows wobble after it.
+        T.bw = 1 + sin(ph * 1.6) * 0.03; T.bh = 1 - sin(ph * 1.6) * 0.04; T.headZ = sin(ph * 1.1) * 0.12; T.leg = sin(ph * 2) * 0.15;
+        if (pose === 'run') {
+          T.leg = sin(ph * 11); T.bodyZ = sin(ph * 5.5) * 0.07; T.bh = 1 + cos(ph * 11) * 0.045; T.bw = 1 - cos(ph * 11) * 0.03; T.headZ = -sin(ph * 5.5 - 0.6) * 0.24; T.headX = sin(ph * 11) * 0.06; T.lean = 0.1;
+        } else if (pose === 'attack' || pose === 'pin') {
+          // Rears up tall, then flops flat on whoever is there.
+          const b = sin(ph * 6), up = pos(b), dn = pos(-b);
+          T.bh = 1 + up * 0.24 - dn * 0.32; T.bw = 1 - up * 0.08 + dn * 0.2; T.lean = -0.25 * up + 0.55 * dn; T.headZ = sin(ph * 12) * 0.2; T.leg = sin(ph * 12) * 0.4;
+        } else if (pose === 'stagger' || pose === 'windup') {
+          T.bh = 0.82 + sin(ph * 22) * 0.06; T.bw = 1.12 - sin(ph * 22) * 0.04; T.headZ = sin(ph * 18) * 0.4; T.bodyZ = sin(ph * 20) * 0.08; T.leg = sin(ph * 20) * 0.5;
+        }
+        break;
+      }
+      case 'bell': {
+        const A = BACT.bell, B = this.bellTo;
+        // The bell rides on its back, mouth down, leaning into the hump.
+        B.x = 0; B.y = 1.17; B.z = 0.44; B.rx = -0.18; B.rz = 0; B.k = 12;
+        T.lean = 0.4; T.aL = T.aR = 0.3 + breath * 0.05; T.aLz = -0.2; T.aRz = 0.2; T.bh = 1 + breath * 0.04; T.bw = 1 + breath * 0.02;
+        if (this.slamT > 0) {
+          // The slam: the bell driven mouth-first into the floor in front of it, everything behind the blow.
+          B.x = 0; B.y = 0.64; B.z = -0.72; B.rx = 0.06; B.k = 34; T.aL = T.aR = 1.2; T.aLz = 0.15; T.aRz = -0.15; T.lean = 0.8; T.legZ = 0.25; T.bh = 0.94;
+        } else if (act === A.RAISE) {
+          // Hauled overhead and tipped at the survivors: the clapper hangs out of the mouth, exactly on its hit sphere
+          // (bossmodels.ts bellRaised), so the root must not tilt or squash here.
+          const R = bellRaised();
+          B.x = R.x; B.y = R.y; B.z = R.z; B.rx = R.rx; B.rz = 0; B.k = 14;
+          T.aL = T.aR = 2.98; T.aLz = 0.14; T.aRz = -0.14; T.lean = -0.1; T.bw = 1 + sin(ph * 26) * 0.012; T.legZ = 0.2;
+        } else if (act === A.JAMMED) {
+          // Jammed: the bell stood on the floor in front, the Ringer heaving and shaking at it.
+          const s = sin(ph * 7);
+          B.x = 0.04; B.y = 0.68; B.z = -0.7; B.rx = 0.16 + pos(s) * 0.1; B.rz = sin(ph * 21) * 0.07; B.k = 16;
+          T.aL = T.aR = 1.25 + s * 0.15; T.aLz = 0.15; T.aRz = -0.15; T.lean = 0.65 - pos(s) * 0.3; T.legZ = 0.2; T.bodyZ = sin(ph * 21) * 0.03;
+        } else if (pose === 'attack') {
+          // The sweep: the bell swung flat across the front at arm's length, mouth leading.
+          const b = sin(ph * 6.5);
+          B.x = b * 0.6; B.y = 0.8; B.z = -0.62 + abs(b) * 0.2; B.rx = 1.3; B.rz = -b * 0.6; B.k = 18;
+          T.aL = T.aR = 1.5; T.aLz = 0.25 + b * 0.5; T.aRz = -0.25 + b * 0.5; T.twist = -b * 0.5; T.lean = 0.3;
+        } else if (pose === 'run') {
+          // Stomping under the weight, knuckles swinging, the bell rocking on its ropes.
+          const s = sin(ph * 8.5), c = abs(cos(ph * 8.5));
+          T.leg = s * 0.75; T.bob = c * 0.06; T.lean = 0.45; T.rootZ = s * 0.045; T.twist = s * 0.18; T.aL = 0.6 - s * 0.6; T.aR = 0.6 + s * 0.6; B.rz = s * 0.09; B.y = 1.17 + c * 0.04;
+        } else if (pose === 'stagger') {
+          T.lean = -0.3; T.aL = T.aR = 0.8; T.aLz = -0.9; T.aRz = 0.9; T.leg = sin(ph * 16) * 0.35; T.bodyZ = sin(ph * 18) * 0.08; B.rz = sin(ph * 18) * 0.2; B.z = 0.5;
+        }
+        break;
+      }
+    }
+  }
+
+  /** Put a boss's part slots where its kind keeps them (after the stock placement, from the same eased values). */
+  private placeBoss(kind: BossKind, bob: number): void {
+    const p = this.p, pu = this.punch * 0.08;
+    if (pu) this.body.setLocalScale(p.bw + pu, p.bh - pu * 0.5, p.bw + pu);
+    if (kind === 'nurse') {
+      // LEG_L: both feet under the hem, shuffling about the spine. LEG_R: the cart, rigid in the root (the IV bags'
+      // hit spheres are fixed in her frame), with just a rattle of the wheels' worth of nothing.
+      this.legL.setLocalPosition(0, 0, 0); setRot(this.legL, 0, p.legL * 0.3, 0);
+      this.legR.setLocalPosition(0, 0, 0); setRot(this.legR, 0, 0, 0);
+    } else if (kind === 'pillow') {
+      // The pillows ride the top of the hill as it squashes, leans and rolls.
+      const h = this.headBaseY * (p.bh - pu * 0.5), lx = -p.lean * 0.6;
+      this.head.setLocalPosition(-Math.sin(p.bodyZ) * h, Math.cos(p.bodyZ) * Math.cos(lx) * h + bob, Math.sin(lx) * h);
+      setRot(this.head, p.headX + lx, p.headY, p.headZ + p.bodyZ);
+      // Four groups of feet, two and two in step: the lifted ones reach forward, the planted ones slide back.
+      const a = p.legL, b = p.legR, step = (n: pc.GraphNode, v: number, k: number) => { n.setLocalPosition(0, pos(v) * 0.05 * k, -v * 0.07 * k); setRot(n, 0, 0, 0); };
+      step(this.legL, a, 1); step(this.legR, b, 1); step(this.armL, b, 0.85); step(this.armR, a, 0.85);
+    } else if (kind === 'bell') {
+      const b = this.bellAt;
+      this.head.setLocalPosition(b.x, b.y, b.z); setRot(this.head, b.rx, 0, b.rz); this.head.setLocalScale(1, 1, 1);
+    }
   }
 
   /** Copy each part's local transform into the uniform array as three row vec4s. */
@@ -1102,8 +1265,8 @@ const WALKER_LOOKS: ChibiLook[] = [
   { skin: 0xa4d68a, shirt: 0x8f6fb5, pants: 0x4a3f5f, hair: 0xc9a25a, style: 'mess', zombie: 'walker', extra: 'phones' },
   { skin: 0x8fc4a8, shirt: 0x5fa8a0, pants: 0x4f4a4a, hair: 0x3a2f2f, style: 'bob', zombie: 'walker', extra: 'specs' },
 ];
-/** Pillow Pile, every size (one look, so the three sizes share a chibi pool): a lavender quilt. Placeholder. */
-const PILLOW_LOOK: ChibiLook = { skin: 0xd8d0f0, shirt: 0xf4ecff, pants: 0xb8a8e0, hair: 0xffffff, style: 'bald', zombie: 'brute', eye: 0xffe0a0 };
+/** Pillow Pile, by size (large, medium, small): a lavender quilt over a dozen slippered feet, fewer pillows on a smaller hill. */
+const PILLOW_LOOKS: ChibiLook[] = [0, 1, 2].map((size) => ({ skin: 0x9ccf7a, shirt: 0xb9a6ee, pants: 0x8f7fd0, hair: 0xffffff, style: 'bald', zombie: 'pillow', eye: 0xffe0a0, size }));
 const SPECIAL_LOOKS: ChibiLook[] = [
   WALKER_LOOKS[0],
   // Leaper: navy hoodie, darker than any chapter's ground or fog, trimmed in its eye orange (hood rim, cuffs, drawstrings).
@@ -1127,14 +1290,14 @@ const SPECIAL_LOOKS: ChibiLook[] = [
   { skin: 0x9ccf7a, shirt: 0x8a6a4a, pants: 0x4a4466, hair: 0x4a3b33, style: 'bald', zombie: 'tinpot', eye: 0xfff3a8 },
   // Raincoat: yellow slicker with the hood up, red waterproof trousers.
   { skin: 0x8fc4a8, shirt: 0xffd43b, pants: 0xe8413c, hair: 0xffd43b, style: 'hood', zombie: 'raincoat', eye: 0xfff3a8 },
-  // Signature bosses: PLACEHOLDERS on the Brute's body, tinted (and scaled by ZTYPES); the renderer replaces them (client/src/bosses.ts).
-  // Midnight Snacker: sauce-stained cream pyjamas, amber eyes.
-  { skin: 0xe8b48a, shirt: 0xf2e6c8, pants: 0x8a5a3a, hair: 0x3a2a1a, style: 'bald', zombie: 'brute', eye: 0xffb84a },
-  // Night Nurse: white uniform, pale-blue trousers, Hush-purple eyes.
-  { skin: 0xb9d0c0, shirt: 0xe8f0ff, pants: 0x9fb4d8, hair: 0x2a2a3a, style: 'bob', zombie: 'brute', eye: 0xc77dff },
-  PILLOW_LOOK, PILLOW_LOOK, PILLOW_LOOK,
-  // Bell Ringer: brown sackcloth, bronze hair, bell-gold eyes.
-  { skin: 0x8fa0b0, shirt: 0x5a4a3a, pants: 0x3a3030, hair: 0xb08d3a, style: 'mess', zombie: 'brute', eye: 0xffd84a },
+  // Signature bosses (geometry: bossmodels.ts; scaled by ZTYPES).
+  // Midnight Snacker: sauce-stained cream pyjamas with a bib, amber eyes, the belly glowing.
+  { skin: 0xe8b48a, shirt: 0xf2e6c8, pants: 0x8fa6d8, hair: 0x3a2a1a, style: 'bald', zombie: 'snacker', eye: 0xffb84a },
+  // Night Nurse: white uniform, pale-blue apron, Hush-purple eyes.
+  { skin: 0xb9d0c0, shirt: 0xf4f6ff, pants: 0xcfe0ff, hair: 0x2a2a3a, style: 'bob', zombie: 'nurse', eye: 0xc77dff },
+  PILLOW_LOOKS[0], PILLOW_LOOKS[1], PILLOW_LOOKS[2],
+  // Bell Ringer: brown sackcloth, a fringe of bronze hair, bell-gold eyes.
+  { skin: 0x8fa0b0, shirt: 0x7a6248, pants: 0x3a3030, hair: 0xb08d3a, style: 'bald', zombie: 'bell', eye: 0xffd84a },
 ];
 
 export function zombieLook(type: number, id: number): ChibiLook {
