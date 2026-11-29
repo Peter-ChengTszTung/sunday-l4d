@@ -261,6 +261,11 @@ knocked-flat camera dressing. Match the `PARTS` spheres.
 
 ## 9. Testing
 
+- **Testing Room (`docs/testing-room.md`): add a scenario per feature you build** in `scripts/scenarios/` (one file,
+  default export; `npm run test:scenarios` must pass), and test by hand there: lobby **TESTING ROOM** or `?testroom`
+  on the dev server, console `/trigger boss bell cover`, bots for rescues, `window.__test` for browser agents. Push
+  cones, rings and segments for the overlay with `debugShape(h, ...)` (`server/sandbox.ts`); it is a no-op outside a
+  Testing Room with `overlay on`.
 - Dev server (`npm run dev`), client with `?debug`: `?boss=snacker` (or `nurse`, `pillow`, `bell`) spawns that boss
   9 m in front of you after joining. Console: `__game.boss('bell')`, `__game.boss(ZT_ID, ahead)`, `__game.spawn(zt, x, z)`.
   `?god&calm` keeps you alive and clears director zombies (dev-spawned bosses and their children stay).

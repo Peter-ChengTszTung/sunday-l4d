@@ -148,6 +148,13 @@ export class Traps {
     });
   }
 
+  /** Dev (the Testing Room's 'trigger trap'): trap `i` goes off as if tripped by `by`. False if it is spent, ringing or dark. */
+  devTrigger(i: number, by = 0): boolean {
+    if (!(i >= 0 && i < this.list.length) || !this.armed(i) || this.h.trapsDark()) return false;
+    this.trigger(i, by);
+    return true;
+  }
+
   /** Trap `i` goes off (a dark trap can't). */
   private trigger(i: number, by: number): void {
     // Asked fresh, not the per-tick flag: a shot in the same tick a holdout starts mustn't count.

@@ -8,6 +8,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { Room, type Player } from './room';
 import { MAX_PLAYERS, parseDifficulty } from '../shared/constants';
 import type { ClientMsg } from '../shared/protocol';
+import { isTestRoom } from '../shared/testroom';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT) || 3000;
@@ -70,8 +71,10 @@ const ALLOW_DEBUG = !PROD || process.env.ALLOW_DEBUG === '1';
 function findRoom(requested: unknown, chapter: unknown, create = false, cp: unknown = -1, priv = false, diff: unknown = undefined): Room {
   const code = String(requested ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
   const ch = Number.isInteger(chapter) ? (chapter as number) : -1;
-  if (create) {
-    const r = new Room(newCode(), Math.max(0, ch), ALLOW_DEBUG, Number.isInteger(cp) ? (cp as number) : -1, !priv, parseDifficulty(diff));
+  // The Testing Room (docs/testing-room.md): dev servers only (elsewhere the Room falls back to chapter 1), always a fresh unlisted room.
+  const test = isTestRoom(ch);
+  if (create || (test && !code)) {
+    const r = new Room(newCode(), Math.max(0, ch), ALLOW_DEBUG, Number.isInteger(cp) ? (cp as number) : -1, !priv && !test, parseDifficulty(diff));
     rooms.set(r.code, r);
     return r;
   }

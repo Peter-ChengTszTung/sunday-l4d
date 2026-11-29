@@ -28,6 +28,9 @@ import { rangeLevel } from '../../shared/range';
 import { t, tMsg, translatePage } from './i18n';
 import { initGraphicsUi } from './gfxui';
 import { TouchControls } from './touch';
+import { TestRoomUi, testApi, type TestRoomDeps } from './testroom';
+import { TestOverlay } from './testoverlay';
+import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
 
 translatePage();
 
@@ -194,6 +197,17 @@ let gate: [number, number, number] | null = null;
 let doors = 0, step = 0, qc = 0, holdout = -1, serverState: 'play' | 'won' | 'lost' = 'play', debugServer = false;
 /** The offline shooting range, while you are in it (it stands in for the server). */
 let range: ShootingRange | null = null;
+/** Testing Room (dev servers, docs/testing-room.md): its panel, console line and `window.__test` (client/src/testroom.ts). */
+const testDeps: TestRoomDeps = {
+  net, feed: (text) => hud.feed(text),
+  me: () => ({ id: me.id, x: me.x, y: me.gy, z: me.z, yaw: me.yaw, pitch: me.pitch, hp: me.hp, st: me.st, pinned: me.pinned, status: me.status }),
+  look: (yaw, pitch) => { me.yaw = yaw; me.pitch = pitch; },
+  overlay: (on) => (testOverlay.on = on),
+  unlock: () => document.exitPointerLock(),
+};
+const testUi = new TestRoomUi(testDeps);
+/** Testing Room debug overlay (hit spheres, weak spots, server shapes); off until 'overlay on' (client/src/testoverlay.ts). */
+const testOverlay = new TestOverlay(app);
 /** Seconds a Space press stays buffered: a tap shorter than a frame (between two updates) still jumps, as does one just before landing. */
 const JUMP_BUFFER = 0.15;
 let jumpBuf = 0;
@@ -217,7 +231,8 @@ function touchPause(on: boolean): void {
   touch.show(inGame && !on);
 }
 document.addEventListener('keydown', (e) => {
-  if (!inGame || e.repeat) return;
+  if (!inGame || e.repeat || e.target instanceof HTMLInputElement) return;
+  if (testUi.active && (e.code === 'Backquote' || e.code === 'Slash')) { e.preventDefault(); testUi.openConsole(e.code === 'Slash'); return; } // Testing Room console
   // Esc on the pause card closes it. Browsers won't re-grab the mouse from an Esc press (it isn't a user
   // gesture), so try, and fold the card down to a "click to resume" hint; Esc again opens it out. Ignore the Esc that
   // just released the mouse in browsers that also deliver it to the page.
@@ -929,7 +944,7 @@ function onEvent(ev: GameEvent): void {
       const [, ch, st, dm, taken, keep] = ev;
       remotes.clear();
       fx.clearGoo(); me.pinned = false; me.shoveFat = 0; me.armor = 0; me.throwCd = 0; me.mount = -1;
-      me.status = 0; me.kdT = me.sheetT = me.pullT = 0; bossView.clear();
+      me.status = 0; me.kdT = me.sheetT = me.pullT = 0; bossView.clear(); testOverlay.clear();
       const newChapter = ch !== chapter;
       clearNades();
       loadChapter(ch);
@@ -955,6 +970,7 @@ function onEvent(ev: GameEvent): void {
       hud.pause(inGame && !playing());
       break;
     }
+    case 'dshape': testOverlay.shape(ev[1], ev[2], ev[3], ev[4], ev[5]); break; // Testing Room debug shape
     case 'tp': if (ev[1] === me.id) { placeMe(ev[2], ev[5] ?? 0, ev[3]); me.yaw = ev[4]; me.vx = me.vz = 0; } break;
     case 'mount': {
       if (ev[1] === me.id) { if (ev[2] >= 0) manMount(ev[2]); else leftMount(); }
@@ -1226,6 +1242,9 @@ net.onMessage = (m: ServerMsg) => {
   switch (m.t) {
     case 'w':
       loadChapter(m.ch);
+      // Testing Room: panel, console and window.__test (dev servers only; the server refuses the commands elsewhere).
+      testUi.show(isTestRoom(m.ch));
+      if (isTestRoom(m.ch)) Object.assign(window, { __test: testApi(testUi, testDeps) });
       me.id = m.id; placeMe(m.x, m.y ?? 0, m.z);
       // A new room starts you with the pistol only, whatever you carried in the last one.
       Object.assign(me, { weapon: 0, primary: -1, sidearm: 0, melee: -1, armor: 0, pinned: false, mount: -1 });
@@ -1247,6 +1266,7 @@ net.onMessage = (m: ServerMsg) => {
       break;
     case 'ro': syncRoster(m.players); break;
     case 'err': lobby.message(tMsg(m.msg)); break;
+    case 'sbx': testUi.reply(m); break;
     case 's':
       serverState = m.st; holdout = m.ho; qc = m.qc;
       setGate(m.gt ?? null);
@@ -1260,6 +1280,7 @@ net.onMessage = (m: ServerMsg) => {
 net.onClose = () => {
   if (!inGame) { lobby.setButtons(true); return; }
   inGame = false;
+  if (testUi.active) { testUi.show(false); loadChapter(lobby.pickedChapter()); }
   document.exitPointerLock();
   hud.show(false); hud.pause(false); touch.show(false);
   $('lobby').hidden = false;
@@ -1350,6 +1371,12 @@ function leaveRange(): void {
   void lobby.refreshRooms();
 }
 $('range').addEventListener('click', enterRange);
+// Testing Room: a lobby button on dev builds (or with ?debug), and `?testroom` joins one straight away.
+if (import.meta.env.DEV || DEBUG) {
+  $('testroom').hidden = false;
+  $('testroom').addEventListener('click', () => void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true }));
+  if (params.has('testroom')) void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true });
+}
 // Inside the pause card: don't let the card's own mousedown re-grab the pointer.
 $('leaverange').addEventListener('mousedown', (e) => e.stopPropagation());
 $('leaverange').addEventListener('click', leaveRange);
@@ -1367,6 +1394,7 @@ if ((DEBUG || params.has('step')) && params.has('room')) void lobby.join({ room:
 
 
 function showIntro(): void {
+  if (isTestRoom(chapter)) return; // the Testing Room has no chapter card
   const d = L.def;
   hud.intro(chapter + 1, t(d.title), t(d.subtitle), t(d.intro));
 }
@@ -1706,7 +1734,7 @@ function listen(dt: number): void {
   listenY = L.floorBelow(cam.x, cam.y - 0.4, cam.z); // eye height less a little: also right while down (eye 0.42 up)
   _fwd.copy(camera.forward);
   const h = Math.hypot(_fwd.x, _fwd.z) || 1;
-  sfx.setScene(range ? -1 : chapter);
+  sfx.setScene(range || isTestRoom(chapter) ? -1 : chapter);
   if (inGame && !range) radioAudio(dt);
   sfx.update(dt, {
     x: cam.x, z: cam.z, y: listenY, fx: _fwd.x / h, fz: _fwd.z / h, indoor: indoorAt(cam.x, listenY, cam.z),
@@ -1786,6 +1814,7 @@ app.on('update', (dt: number) => {
     updateMe(dt);
     updateCamera(dt);
     remotes.update(dt, time, { cam, listenY, level: L });
+    testOverlay.update(dt, zeds.values(), cam);
     bossView.update(dt, { cam, level: L, doors, time, me: { id: me.id, x: me.x, y: me.y, z: me.z, status: me.status, kdT: me.kdT, sheetT: me.sheetT, pinBy: me.pinned ? me.pinBy : 0 } });
     mounts.update(dt, mountAim);
     updateHud(dt);

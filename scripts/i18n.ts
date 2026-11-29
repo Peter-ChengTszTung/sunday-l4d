@@ -5,6 +5,8 @@
 import { CHAPTERS, getLevel } from '../shared/chapters';
 import { WEAPONS, ZTYPES, DIFFICULTIES, SURVIVORS, MEDS } from '../shared/constants';
 import { LOCALES } from '../client/src/i18n';
+import { testRoomStrings, BAYS, HUB } from '../shared/testroom';
+import { COMMANDS } from '../shared/testcmd';
 
 /** Every player-visible string of chapter `i` (0-based). */
 function chapterStrings(i: number): string[] {
@@ -26,6 +28,9 @@ const sharedStrings = (): string[] => [
   ...WEAPONS.map((w) => w.name), ...ZTYPES.map((z) => z.name), ...DIFFICULTIES.flatMap((d) => [d.label, d.hint]), ...SURVIVORS.map((s) => s.name), ...MEDS.flatMap((m) => [m.name, m.blurb]),
 ];
 
+/** The Testing Room (dev only, but its panel is translated too): map labels, bays, command help. */
+const testRoom = (): string[] => [...new Set([...testRoomStrings(), ...[HUB, ...BAYS].flatMap((b) => [b.name, b.about]), ...Object.values(COMMANDS).map((c) => c.help)])];
+
 const argv = process.argv.slice(2);
 if (argv[0] === '--dump') {
   const i = Number(argv[1]) - 1;
@@ -33,7 +38,7 @@ if (argv[0] === '--dump') {
 } else {
   let missing = 0;
   for (const [lang, dict] of Object.entries(LOCALES)) {
-    const groups: [string, string[]][] = [['shared', sharedStrings()], ...CHAPTERS.map((c, i): [string, string[]] => [`chapter ${i + 1}`, chapterStrings(i)])];
+    const groups: [string, string[]][] = [['shared', sharedStrings()], ...CHAPTERS.map((c, i): [string, string[]] => [`chapter ${i + 1}`, chapterStrings(i)]), ['testing room', testRoom()]];
     for (const [name, list] of groups) {
       const miss = list.filter((s) => !(s in dict));
       missing += miss.length;

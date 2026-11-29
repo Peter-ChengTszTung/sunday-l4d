@@ -6,6 +6,7 @@ import ch2 from './ch2';
 import ch3 from './ch3';
 import ch4 from './ch4';
 import tools from './tools';
+import testroom from './testroom';
 
-const dict: Record<string, string> = { ...tools, ...shared, ...ch1, ...ch2, ...ch3, ...ch4, ...ui };
+const dict: Record<string, string> = { ...tools, ...testroom, ...shared, ...ch1, ...ch2, ...ch3, ...ch4, ...ui };
 export default dict;

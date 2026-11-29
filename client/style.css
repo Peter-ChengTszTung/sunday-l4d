@@ -190,6 +190,15 @@ label.check input { width: 18px; height: 18px; }
 #rangepanel { position: absolute; left: 14px; top: 64px; max-width: min(440px, calc(100vw - 28px)); background: rgba(21, 18, 46, 0.72);
   color: var(--cream); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 12px; font-size: 14px; line-height: 1.45; }
 #rangepanel b { color: var(--yellow); margin-right: 6px; }
+/* Testing Room (dev): bay buttons, toggles, a command log and line (client/src/testroom.ts). */
+#testpanel { position: absolute; left: 14px; top: 64px; width: min(420px, calc(100vw - 28px)); background: rgba(21, 18, 46, 0.78); pointer-events: auto;
+  color: var(--cream); border: 3px solid var(--ink); border-radius: 12px; padding: 8px 10px; font-size: 12px; line-height: 1.35; }
+#testpanel[hidden] { display: none; }
+#testpanel > b { color: var(--yellow); }
+#testpanel button { font: inherit; font-size: 11px; margin: 2px; padding: 2px 6px; border-radius: 6px; border: 2px solid var(--ink); background: #3d3577; color: var(--cream); cursor: pointer; }
+#testpanel button.on { background: var(--teal); color: var(--ink); }
+#testpanel .tlog { max-height: 150px; overflow: auto; margin: 6px 0 4px; font-family: ui-monospace, monospace; white-space: pre-wrap; }
+#testpanel input { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; padding: 4px 6px; border-radius: 6px; border: 2px solid var(--ink); }
 
 
 /* Graphics settings: a fold-out section on the lobby card and the pause card. */

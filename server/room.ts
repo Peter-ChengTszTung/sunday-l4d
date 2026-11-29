@@ -14,6 +14,8 @@ import { dataFor, objectiveCells, type ChapterData } from './chapterdata';
 import { onFire, onBlast, onShove, applyBlast, type CombatHost } from './combat';
 import { Traps, type TrapHost } from './traps';
 import { Bursts, type BurstHost, type BurstMode } from './bursts';
+import { Sandbox } from './sandbox';
+import { isTestRoom } from '../shared/testroom';
 
 const enum Phase { BUILD_UP, SUSTAIN, FADE, RELAX }
 const PHASE_NAMES = ['BUILD_UP', 'SUSTAIN', 'FADE', 'RELAX'];
@@ -207,10 +209,20 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   private covered = new Map<Int16Array, { at: number; f: Int16Array; ok: boolean }>();
 
   /**
-   * `startAt`: step index of a checkpoint (gather) step to begin the chapter in that safe room,
-   * or -1 for the chapter start. `listed`: shown in the lobby's room list. `difficulty`: DIFFICULTY row, fixed for the room's life.
+   * The Testing Room's command layer (server/sandbox.ts, docs/testing-room.md): set only for the Testing Room map
+   * on a dev server (allowDebug). Every `this.sandbox` test in this file is a Testing Room hook; null in real games.
    */
-  constructor(public code: string, chapter = 0, readonly allowDebug = false, startAt = -1, readonly listed = true, readonly difficulty: DifficultyId = 'normal') {
+  readonly sandbox: Sandbox | null;
+
+  /**
+   * `startAt`: step index of a checkpoint (gather) step to begin the chapter in that safe room,
+   * or -1 for the chapter start. `listed`: shown in the lobby's room list. `difficulty`: DIFFICULTY row, fixed for the
+   * room's life (only the Testing Room's 'difficulty' command changes it).
+   */
+  constructor(public code: string, chapter = 0, readonly allowDebug = false, startAt = -1, readonly listed = true, public difficulty: DifficultyId = 'normal') {
+    // The Testing Room exists only on dev servers; anywhere else its id falls back to chapter 1.
+    if (isTestRoom(chapter) && !allowDebug) chapter = 0;
+    this.sandbox = isTestRoom(chapter) ? new Sandbox(this) : null;
     this.loadChapter(chapter);
     const cp = this.checkpointFor(startAt);
     if (cp) { this.checkpoint = cp; this.reset(true, true); } else this.reset(false);
@@ -249,7 +261,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   private get cur(): Step | undefined { return this.def.steps[this.step]; }
 
   private loadChapter(ch: number): void {
-    this.ch = ((ch % chapterCount()) + chapterCount()) % chapterCount();
+    this.ch = isTestRoom(ch) ? ch : ((ch % chapterCount()) + chapterCount()) % chapterCount();
     this.useData(dataFor(this.ch));
   }
   /** Dev scripts: play a level built in place (scripts/check-bursts.ts), as chapter `ch` for pacing, from its start. */
@@ -711,6 +723,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       case 'r': p.reviving = p.pinned || p.kdT > 0 ? 0 : m.id | 0; break;
       case 'dbg': if (this.allowDebug && this.state === 'play') this.debugJump(m.step); break;
       case 'dbgb': this.debugBurst(m); break;
+      // Testing Room command (server/sandbox.ts); refused outside a dev server's Testing Room.
+      case 'sbx': this.send(p, this.sandbox ? this.sandbox.handle(p, m) : { t: 'sbx', id: m.id ?? 0, ok: false, err: 'Not a Testing Room (dev servers only)' }); break;
       case 'dbgf':
         if (!this.allowDebug) break;
         if (m.god !== undefined) this.dbgGod = !!m.god;
@@ -951,6 +965,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
    * one BFS plus a scan of the spawnable cells, and at most `triesMax` sight tests.
    */
   private placeWanderers(): void {
+    if (this.sandbox) return; // Testing Room: nothing sleeps about unless spawned
     const Wd = WANDERERS, L = this.L, R = this.cd.regions, st = this.wander;
     const stand = this.standing(), watch = this.watchers();
     let doors = this.doors;
@@ -1098,14 +1113,14 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   }
 
   // ------------------------------------------------- goo, pins and alarms
-  private clearHazards(): void {
+  clearHazards(): void {
     this.globs = []; this.puddles = []; this.fires = []; this.lures = [];
     this.traps.reset();
     for (const p of this.players.values()) p.pinned = 0;
   }
 
   /** A goo puddle at (x, z) on the floor at height y. */
-  private addPuddle(x: number, y: number, z: number, r: number, life: number): void {
+  addPuddle(x: number, y: number, z: number, r: number, life: number): void {
     if (this.puddles.length >= DROOLER.maxPuddles) this.puddles.shift();
     const pd: Puddle = { id: this.nextPuddle++, x, y, z, r, life, age: 0, tick: DROOLER.delay };
     this.puddles.push(pd);
@@ -1530,7 +1545,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
    * `scaled`: zombie damage: the difficulty multiplier applies and it raises intensity (off for friendly fire).
    */
   damagePlayer(p: Player, dmg: number, sx: number, sz: number, quiet = false, scaled = true): void {
-    if (p.st === PSTATE.DEAD || this.state !== 'play' || this.dbgGod) return;
+    if (p.st === PSTATE.DEAD || this.state !== 'play' || this.dbgGod || this.sandbox?.isGod(p)) return;
     // Intensity reads the damage before difficulty: a softer bite on Easy must not make breathers rarer.
     if (scaled) this.bumpIntensity(p, dmg * DIRECTOR.dmg); // friendly fire doesn't make the director back off
     if (scaled && this.diff.dmg !== 1) dmg = r2(dmg * this.diff.dmg);
@@ -1940,7 +1955,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
    * A horde (`size` x a full one): queue it and tell clients where it's coming from. `side` -1: from
    * behind the team. `flank`: also from a second side.
    */
-  private horde(side: Side = 1, size = 1, flank = false): void {
+  horde(side: Side = 1, size = 1, flank = false): void {
     const at = this.spawnWave(this.mobSize((HORDE.base + HORDE.per * this.players.size) * size), { side, flank });
     this.events.push(at ? ['horde', r2(at.x), r2(at.z)] : ['horde']);
   }
@@ -2437,6 +2452,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     }
     if (advanced) { this.advancedAt = this.time; this.campT = 0; }
     const t = this.t, D = DIRECTOR;
+    // Testing Room: only deliberate events run (queued hordes, a step's Brute or boss); no pacing, nothing random.
+    const sbx = !!this.sandbox;
     t.wander -= dt;
     if (t.wander <= 0) { t.wander = WANDERERS.every; this.placeWanderers(); }
 
@@ -2470,14 +2487,14 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     // roaming one to die; the roaming one also waits out holdouts and safe rooms.
     let brute = byType[ZT.BRUTE] > 0;
     if (this.pendingBrute && !brute && this.spawnBrute()) { this.pendingBrute = false; brute = true; }
-    if (this.bossAt >= 0 && this.routeBest >= this.bossAt && !brute && this.holdout < 0 && !allSafe && this.spawnBrute()) {
+    if (!sbx && this.bossAt >= 0 && this.routeBest >= this.bossAt && !brute && this.holdout < 0 && !allSafe && this.spawnBrute()) {
       if (DIRECTOR_DEBUG) console.log(`[director ${this.code}] t=${this.time.toFixed(1)} roaming Brute at route ${this.routeBest} (rolled ${this.bossAt})`);
       this.bossAt = -1; brute = true;
     }
     // A step's signature boss (Step.boss): once, as soon as it fits, unless one of its kind is already up (a restart).
     if (this.pendingBoss && (byType[this.pendingBoss.type] > 0 || this.spawnStepBoss())) this.pendingBoss = null;
     const sig = byType.some((k, type) => k > 0 && isSignature(type));
-    if (this.weeperAt >= 0 && this.routeBest >= this.weeperAt && this.holdout < 0 && !allSafe && this.spawnWeeper()) this.weeperAt = -1;
+    if (!sbx && this.weeperAt >= 0 && this.routeBest >= this.weeperAt && this.holdout < 0 && !allSafe && this.spawnWeeper()) this.weeperAt = -1;
 
     // Drain queued hordes a walker at a time (oldest wave first), each from its wave's source.
     // Waves already queued are committed, so they keep draining in FADE/RELAX too.
@@ -2490,6 +2507,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
         if (wave.left <= 0) this.waves.shift();
       }
     }
+    if (sbx) return;
 
     if (this.holdout >= 0) {
       if (this.hs.big) this.hs.stat.peak = Math.max(this.hs.stat.peak, commons);
@@ -2959,7 +2977,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     const c = this.zc;
     c.dt = dt; c.go = go; c.players = players; c.zs = zs;
     this.buildHash(zs);
-    for (const z of zs) if (z.hp > 0) this.updateZombie(z, c, loner);
+    for (const z of zs) if (z.hp > 0 && !this.sandbox?.frozen(z)) this.updateZombie(z, c, loner); // Testing Room: AI freeze
     this.buildHash(zs);
     this.separate(zs, go);
 
@@ -3039,6 +3057,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
    * Returns a shared scratch object (`this.pick`): read it before the next call.
    */
   private pickTarget(z: Zombie, zn: number, T: ZombieDef, players: Player[], loner: Player | null): Pick {
+    if (this.sandbox) players = this.sandbox.targets(z, players); // Testing Room: no bench bots; a forced target
     let tgt: Player | null = null, d = Infinity, tgtDown: Player | null = null, dDown = Infinity;
     for (const p of players) {
       const pd = Math.hypot(p.x - z.x, p.z - z.z, p.gy - z.y);
@@ -4033,8 +4052,44 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   msg(text: string): void { this.events.push(['msg', text]); }
   hp(type: number, share = 1): number { return bossHp(type, this.fighting(), this.difficulty, share); }
 
+  // ------------------------------------------------- Testing Room hooks (server/sandbox.ts; dev servers only)
+  /** Put survivor `p` at (x, y, z) facing `yaw`, as a dev jump does (their client snaps there). */
+  teleport(p: Player, x: number, y: number, zz: number, yaw: number): void {
+    if (p.pinned) this.unpin(p);
+    this.letGo(p);
+    const s = this.settle({ x, y, z: zz });
+    p.x = s.x; p.y = s.y; p.z = s.z; p.ry = yaw;
+    this.place(p);
+    this.events.push(['tp', p.id, r2(p.x), r2(p.z), r2(yaw), r2(p.y)]);
+    p.freeAt = this.time + TP_GRACE;
+  }
+  /** Begin the current step again with `patch` laid over it (Step.boss / bossAt, brute, horde), as a chapter's step would. */
+  runStep(patch: Partial<Step>): void {
+    const s = this.cur;
+    if (!s) return;
+    const keep: Partial<Step> = {};
+    for (const k of Object.keys(patch) as (keyof Step)[]) (keep as Record<string, unknown>)[k] = s[k];
+    Object.assign(s, patch);
+    try { this.beginStep(); } finally { Object.assign(s, keep); }
+  }
+  /** Back on their feet with `hp` health (from down or dead), or just set their health. */
+  setHealth(p: Player, hp: number): void {
+    if (p.st !== PSTATE.ALIVE) { p.st = PSTATE.ALIVE; p.revT = 0; p.respawnT = 0; this.events.push(['revived', p.id, p.id]); }
+    p.hp = Math.max(1, Math.min(PLAYER.hp, hp));
+  }
+
   // ------------------------------------------------------------------- tick
   tick(dt: number): void {
+    if (!this.sandbox) { this.advance(dt); if (this.tickN % SNAP_EVERY === 0) this.snapshot(); return; }
+    // Testing Room (server/sandbox.ts): its clock says how many fixed steps run this tick (time scale, pause,
+    // single-step); bots act before each step and events are recorded after it. Snapshots keep their real-time cadence.
+    for (let n = this.sandbox.steps(); n > 0; n--) { this.sandbox.preStep(dt); this.advance(dt); this.sandbox.record(); }
+    this.sandbox.record();
+    if (this.sandbox.snapDue()) this.snapshot();
+  }
+
+  /** One fixed step of the world. */
+  private advance(dt: number): void {
     this.tickN++;
     if (!this.players.size) return;
     this.time += dt;
@@ -4053,8 +4108,9 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
       this.stepVisibility();
       this.director(dt);
       this.updateZombies(dt);
-      if (this.state === 'play') this.updateQuest(dt);
-      if (this.state === 'play') this.checkEnd();
+      // Testing Room: no objectives, no wipe.
+      if (this.state === 'play' && !this.sandbox) this.updateQuest(dt);
+      if (this.state === 'play' && !this.sandbox) this.checkEnd();
     } else {
       this.endTimer -= dt;
       if (this.endTimer <= 0) {
@@ -4062,7 +4118,6 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
         else this.reset(!!this.checkpoint);
       }
     }
-    if (this.tickN % SNAP_EVERY === 0) this.snapshot();
   }
 
   private snapshot(): void {

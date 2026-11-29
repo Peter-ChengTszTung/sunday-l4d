@@ -108,7 +108,11 @@ export type GameEvent =
   // A signature boss (ZT type `type`) has come: banner, music. (The Brute keeps its own 'brute' event.)
   | ['boss', type: number, zid: number]
   // A boss effect (shared/bosses.ts BFX `fx`): where, and two numbers whose meaning depends on the effect.
-  | ['bfx', zid: number, fx: number, x: number, y: number, z: number, a: number, b: number];
+  | ['bfx', zid: number, fx: number, x: number, y: number, z: number, a: number, b: number]
+  // --- Testing Room (dev only, docs/testing-room.md). A debug shape for the client overlay: `key` names it (a newer shape
+  // with the same key replaces it), `kind` is shared/testcmd.ts DSHAPE (its `data` layout is listed there), `color` 0xRRGGBB,
+  // shown for `ttl` s. Only sent while the room's overlay is on (server/sandbox.ts debugShape).
+  | ['dshape', key: string, kind: number, data: number[], color: number, ttl: number];
 
 /** GET /api/rooms entry (listed rooms only). */
 /** `diff`: DifficultyId (shared/constants.ts DIFFICULTIES); absent = 'normal'. */
@@ -122,6 +126,8 @@ export type ServerMsg =
       /** Booby-trap states by trap id (TRAP_ST), and whether armed ones are live (1) or dark (0). */ tr?: number[]; ton?: number }
   | { t: 'ro'; players: RosterEntry[] }
   | { t: 'err'; msg: string }
+  // Reply to a Testing Room command ('sbx'): `out` is the command's result (JSON), `err` why it was refused.
+  | { t: 'sbx'; id: number; ok: boolean; out?: unknown; err?: string }
   // g = open door mask, ho = holdout seconds left (-1 none), q = active step, qc = collected items for a collect step.
   // gt = the HoldGate stopping the holdout timer right now (absent: none): [gate index into Step.gates, progress 0-1 for an
   // area gate, id of the survivor on its spot (0 = nobody)].
@@ -184,4 +190,7 @@ export type ClientMsg =
   | { t: 'm'; id: number }
   // Launcher grenade impact claim for the oldest grenade this player fired ('f' with a blast weapon).
   // The server checks range and line of sight from where it was fired, then applies the blast.
-  | { t: 'g'; x: number; y: number; z: number; n?: number };
+  | { t: 'g'; x: number; y: number; z: number; n?: number }
+  // Testing Room command (dev servers only, server/sandbox.ts; docs/testing-room.md): a console `line`
+  // ('spawn charger corridor'), or `cmd` with positional `pos` and named `opt` arguments. `id` is echoed in the reply.
+  | { t: 'sbx'; id?: number; line?: string; cmd?: string; pos?: unknown[]; opt?: Record<string, unknown> };
