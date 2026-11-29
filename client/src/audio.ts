@@ -1653,6 +1653,13 @@ export class Sfx {
         });
         break;
 
+      // Feathers off a hit pile (server, any shooter; crackly when b = 1, fire/blast). Your own bullet hits already
+      // played locally on impact (main.ts), so skip those here; your fire/blast hits are server-only, so keep them.
+      case BFX.FEATHERS:
+        if (mine && !b) break;
+        this.srcY = sy; this.feathers(x, z, b === 1);
+        break;
+
       // ---- Bell Ringer
       // Raise (the jump/cover cue): two slow rope creaks while a tonal bell hum rises an octave (98 → 196 Hz, a minor third
       // above riding with it) and a faint shimmer at the glowing mouth, all swelling to the slam. Slow, low, tonal.
@@ -1734,12 +1741,16 @@ export class Sfx {
     this.wind('highpass', 5000, 3500, 0.6, 0.05, 0.05, sec * 0.3, sec * 0.6);
     for (let i = 0; i < 6; i++) this.hiss('bandpass', rnd(3500, 6000), 3000, 2, 0.04, 0.005, 0.03, rnd(0.05, sec));
   }
-  /** Your shot landed in a Pillow Pile: a soft pomf and a puff of feathers (throttled to ~8 a second). */
-  feathers(x: number, z: number): void {
-    if (!this.every('feathers', 0.12)) { this.srcY = null; return; }
+  /**
+   * A shot landed in a Pillow Pile: a soft pomf and a puff of feathers (throttled to ~8 a second). `hot` (fire or
+   * blast): a brighter, tighter pomf with a few dry crackles of singed feathers scattered over a quarter second.
+   */
+  feathers(x: number, z: number, hot = false): void {
+    if (!this.every(hot ? 'feathersHot' : 'feathers', 0.12)) { this.srcY = null; return; }
     this.emit([x, z], { reach: 1, wet: 0.2, jit: 0.15 }, () => {
-      this.hiss('lowpass', 600, 180, 0.7, 0.14, 0.003, 0.06); this.tone('sine', 150, 90, 0.08, 0.003, 0.05);
-      this.wind('highpass', 5000, 3800, 0.6, 0.04, 0.02, 0.05, 0.3);
+      this.hiss('lowpass', hot ? 1400 : 600, 180, 0.7, 0.14, 0.003, hot ? 0.05 : 0.06); this.tone('sine', 150, 90, 0.08, 0.003, 0.05);
+      this.wind('highpass', hot ? 6500 : 5000, 3800, 0.6, 0.04, 0.02, 0.05, 0.3);
+      if (hot) for (let i = 0; i < 5; i++) this.hiss('highpass', rnd(2500, 4500), 1800, 1, 0.06, 0.001, rnd(0.008, 0.02), rnd(0.02, 0.25));
     });
   }
 
