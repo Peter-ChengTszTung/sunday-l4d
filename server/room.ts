@@ -92,6 +92,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   /** Each safe room's (start + checkpoints) medkits in reveal order: one per survivor is stocked. */
   private safeMeds: number[][] = [];
   private thinned = new Set<number>();
+  /** Survivors whose revive made progress this tick (ANIM.REVIVE in their snapshot). */
+  private readonly revivers = new Set<number>();
   events: GameEvent[] = [];
   time = 0;
   private kills = 0;
@@ -4114,12 +4116,14 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     // A Night Nurse slows (or stops) every revive while her IV bags last (BossDef.reviveMul).
     const revMul = this.reviveMul();
     const revived = new Set<number>();
+    this.revivers.clear();
     for (const p of all) {
       if (p.st !== PSTATE.ALIVE || !p.reviving || p.kdT > 0) continue;
       const tg = this.players.get(p.reviving);
       if (!tg || tg.st !== PSTATE.DOWN || Math.hypot(tg.x - p.x, tg.z - p.z) > PLAYER.useRange + 0.8 || Math.abs(tg.gy - p.gy) > REACH_DY) continue;
       if (revived.has(tg.id)) continue;
       revived.add(tg.id);
+      this.revivers.add(p.id);
       tg.revNeed = PLAYER.reviveTime;
       tg.revT += dt * revMul;
       if (tg.revT >= tg.revNeed) { this.standUp(tg); p.reviving = 0; this.events.push(['revived', tg.id, p.id]); }
@@ -4179,6 +4183,14 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
   }
 
   // ------------------------------------------------- survivor status (PSTATUS) and boss hooks (BossHost, server/bosses)
+  /**
+   * PlayerSnap[11]: survivor `p`'s ANIM bits as teammates see them. The client's own (torch, reload, meds) count only
+   * while they are on their feet and not held; REVIVE is the server's, set while their revive is actually going.
+   */
+  private animOf(p: Player): number {
+    const busy = p.st === PSTATE.ALIVE && !p.pinned && !(p.kdT > 0);
+    return (busy ? p.anim & ~ANIM.REVIVE : p.anim & ANIM.TORCH) | (this.revivers.has(p.id) ? ANIM.REVIVE : 0);
+  }
   /** PlayerSnap[16]: PSTATUS bits for survivor `p`. */
   private statusOf(p: Player): number {
     let v = 0;
@@ -4385,7 +4397,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost {
     const p: PlayerSnap[] = [];
     for (const q of this.players.values()) {
       p.push([q.id, r2(q.x), r2(q.y), r2(q.z), r2(q.ry), r2(q.rx), Math.ceil(q.hp), q.st, q.w, packMeds(q.meds),
-        r2(q.revT / q.revNeed), q.anim, q.st !== PSTATE.DEAD ? 0 : Number.isFinite(q.respawnT) ? Math.ceil(q.respawnT) : -1, Math.ceil(q.armor), packThrowables((wi) => q.thr[wi] ?? 0), q.mount ?? -1, this.statusOf(q)]);
+        r2(q.revT / q.revNeed), this.animOf(q), q.st !== PSTATE.DEAD ? 0 : Number.isFinite(q.respawnT) ? Math.ceil(q.respawnT) : -1, Math.ceil(q.armor), packThrowables((wi) => q.thr[wi] ?? 0), q.mount ?? -1, this.statusOf(q)]);
     }
     // Each zombie goes in full, or as an [id] stub (see ZombieWire) when it has not changed since it was last
     // sent, or when it is far from every survivor and this is not its turn. A state change always goes out at once.

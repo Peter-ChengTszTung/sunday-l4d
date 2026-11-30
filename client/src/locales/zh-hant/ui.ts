@@ -152,6 +152,9 @@ export default {
   "Getting up…": "爬起來中…",
   "Being helped up…": "正在被扶起…",
   "Patching up…": "包紮中…",
+  // A teammate's hands-busy action (over their head and in the team panel, remotes.ts actText).
+  "Reloading": "換彈中",
+  "Reviving": "扶起隊友中",
   "Helping {who}…": "正在扶{who}…",
   "Hold E": "按住 E",
   "Help {who} up": "扶{who}起來",

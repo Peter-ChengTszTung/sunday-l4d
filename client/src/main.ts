@@ -1,7 +1,7 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, SHEET_MOVE, FEAT, isSignature, isPillow } from '../../shared/constants';
+import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, ANIM_MED, SHEET_MOVE, FEAT, isSignature, isPillow } from '../../shared/constants';
 import { BPART, BOSS_TYPE, bossIdOf, type BossId } from '../../shared/bosses';
 import { isIndoor, cellOf, type Level } from '../../shared/level';
 import { CHAPTERS, getLevel } from '../../shared/chapters';
@@ -992,7 +992,7 @@ function onEvent(ev: GameEvent): void {
       break;
     }
     case 'traps': traps.setLive(ev[1] === 1); break;
-    case 'heal': if (ev[1] === me.id) { sfx.heal(); if (MEDS[ev[2]]?.steady) me.lastLegs = false; if (range) rangeHeal(ev[2]); } break;
+    case 'heal': if (ev[1] === me.id) { sfx.heal(); if (MEDS[ev[2]]?.steady) me.lastLegs = false; if (range) rangeHeal(ev[2]); } else remotes.healed(ev[1]); break;
     case 'shot': {
       if (ev[1] === me.id) break;
       const m = mates.get(ev[1]);
@@ -1646,7 +1646,9 @@ function sendPos(): void {
     const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw), k = Math.max(1, Math.hypot(f, s));
     mv = [+((-sin * f + cos * s) / k).toFixed(2), +((-cos * f - sin * s) / k).toFixed(2)];
   }
-  net.send({ t: 'p', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), ry: +me.yaw.toFixed(3), rx: +me.pitch.toFixed(3), w: me.weapon, a: torchOn ? ANIM.TORCH : 0, ...(mv ? { mv } : {}) });
+  // What teammates should see you doing (ANIM): a mounted gun cooling down is not a reload.
+  const a = (torchOn ? ANIM.TORCH : 0) | (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) | (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0);
+  net.send({ t: 'p', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), ry: +me.yaw.toFixed(3), rx: +me.pitch.toFixed(3), w: me.weapon, a, ...(mv ? { mv } : {}) });
 }
 
 /**
@@ -1768,8 +1770,8 @@ function updateHud(dt: number): void {
     me.thr.map((n, k) => (n > 0 ? `${t(WEAPONS[THROWABLES[k]].name)} ×${n}` : '')));
   let n = 0;
   for (const m of mates.values()) {
-    const v = team[n] ?? (team[n] = { id: 0, name: '', color: '', hp: 0, st: 0, respawn: 0 });
-    v.id = m.id; v.name = m.name; v.color = m.color; v.hp = m.hp; v.st = m.st; v.respawn = m.respawn;
+    const v = team[n] ?? (team[n] = { id: 0, name: '', color: '', hp: 0, st: 0, respawn: 0, act: '' });
+    v.id = m.id; v.name = m.name; v.color = m.color; v.hp = m.hp; v.st = m.st; v.respawn = m.respawn; v.act = remotes.actText(m);
     n++;
   }
   team.length = n;

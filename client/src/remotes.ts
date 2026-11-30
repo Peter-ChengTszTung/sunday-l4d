@@ -2,10 +2,10 @@
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
 import * as pc from 'playcanvas';
-import { PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, PSTATUS, SURVIVORS, isCommon, isBoss } from '../../shared/constants';
+import { PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, PSTATUS, SURVIVORS, ANIM, MEDS, animMed, isCommon, isBoss } from '../../shared/constants';
 import { isIndoor, type Level } from '../../shared/level';
 import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../shared/protocol';
-import { Chibi, survivorLook, zombieLook, nameTag, type ChibiLook, type Pose } from './chibi';
+import { Chibi, ActionTag, survivorLook, zombieLook, nameTag, type ChibiLook, type Pose } from './chibi';
 import { worldGun } from './viewmodel';
 import { app } from './gfx';
 import type { FX } from './fx';
@@ -22,8 +22,18 @@ export interface Mate {
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   /** Mounted gun they man (ChapterDef.mounts index, -1 = none) and their look pitch (the gun follows both). */ mount: number; pitch: number;
   /** PSTATUS bits (PlayerSnap[16]): knocked flat, under a sheet, swallowed (not drawn). */ status: number;
-  /** ANIM bits they send (PlayerSnap[11]): torch on. */ anim: number;
+  /** ANIM bits they send (PlayerSnap[11]): torch on, reloading, healing, reviving. */ anim: number;
+  /** What their hands are busy with (ACT), the weapon or med it is for, seconds since it began, and the tag over their head that shows it. */
+  act: number; actW: number; actT: number; actTag: ActionTag;
 }
+/** A teammate's hands-busy action, from their ANIM bits. */
+export const ACT = { NONE: 0, RELOAD: 1, HEAL: 2, REVIVE: 3 } as const;
+const actOf = (a: number): number => (a & ANIM.REVIVE ? ACT.REVIVE : a & ANIM.HEAL ? ACT.HEAL : a & ANIM.RELOAD ? ACT.RELOAD : ACT.NONE);
+const ACT_POSE: Pose[] = ['aim', 'reload', 'heal', 'revive'];
+/** Bar colours: reload yellow, meds pink, revive green (as on the HUD). */
+const ACT_COLOR = [0xffffff, 0xffd43b, 0xff7eb6, 0x6be675];
+/** A teammate's reload or patching-up is heard within this many metres. */
+const ACT_HEAR = 20;
 /** `y`/`ty`: the floor height it stands on (shown / latest snapshot); `sfxT`: alarm-ring timer; `vox`: seconds until a special's next presence cue. */
 export interface Zed { id: number; type: number; chibi: Chibi; x: number; y: number; z: number; ry: number; tx: number; ty: number; tz: number; tr: number; st: number; sfxT: number; vox: number;
   /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux: act and flags); 0 otherwise. */ aux: number;
@@ -103,9 +113,12 @@ export class Remotes {
     const tag = nameTag(r.name, color);
     tag.setLocalPosition(0, 1.72, 0);
     chibi.group.addChild(tag);
+    const actTag = new ActionTag();
+    actTag.entity.setLocalPosition(0, 2.12, 0);
+    chibi.group.addChild(actTag.entity);
     chibi.group.enabled = false;
     app.root.addChild(chibi.group);
-    const m: Mate = { id: r.id, name: r.name, look: r.look, color, chibi, tag, gun: null, gunW: -1, x: 0, y: 0, z: 0, ry: 0, tx: 0, ty: 0, tz: 0, tr: 0, hp: 100, st: 0, respawn: 0, rev: 0, speed: 0, stride: 0, swing: 0, near: true, mount: -1, pitch: 0, status: 0, anim: 0 };
+    const m: Mate = { id: r.id, name: r.name, look: r.look, color, chibi, tag, gun: null, gunW: -1, x: 0, y: 0, z: 0, ry: 0, tx: 0, ty: 0, tz: 0, tr: 0, hp: 100, st: 0, respawn: 0, rev: 0, speed: 0, stride: 0, swing: 0, near: true, mount: -1, pitch: 0, status: 0, anim: 0, act: 0, actW: 0, actT: 0, actTag };
     this.mates.set(r.id, m);
     return m;
   }
@@ -127,6 +140,7 @@ export class Remotes {
       const fresh = !m.chibi.group.enabled && st !== PSTATE.DEAD;
       m.tx = x; m.ty = y; m.tz = z; m.tr = ry; m.hp = hp; m.st = st; m.rev = rev; m.respawn = respawn; m.mount = p[15] ?? -1; m.pitch = rx;
       m.status = p[16] ?? 0; m.anim = anim ?? 0;
+      this.setAct(m, actOf(m.anim), m.anim & ANIM.HEAL ? animMed(m.anim) : w);
       if (fresh || Math.hypot(x - m.x, z - m.z) > 8 || Math.abs(y - m.y) > 2) { m.x = x; m.y = y; m.z = z; m.ry = ry; }
       m.chibi.group.enabled = st !== PSTATE.DEAD;
       if (m.gunW !== w) {
@@ -139,6 +153,50 @@ export class Remotes {
         m.chibi.root.addChild(m.gun); m.gunW = w;
       }
     }
+  }
+
+  /** Teammate `m` started, finished or dropped a hands-busy action: cue its sound where they stand. */
+  private setAct(m: Mate, act: number, what: number): void {
+    if (act === m.act && what === m.actW) return;
+    const { sfx, me } = this.deps;
+    const near = m.st === PSTATE.ALIVE && Math.hypot(m.tx - me.x, m.ty - me.gy, m.tz - me.z) < ACT_HEAR, at = [m.tx, m.tz] as const;
+    // A reload that ran its course (not cut short by a weapon swap) racks the gun.
+    if (m.act === ACT.RELOAD && near && m.actT >= (WEAPONS[m.actW]?.reload ?? 1) * 0.75) sfx.at(m.ty).reloadDone(m.actW, at);
+    m.act = act; m.actW = what; m.actT = 0;
+    if (!near) return;
+    if (act === ACT.RELOAD) sfx.at(m.ty).reload(what, at);
+    else if (act === ACT.HEAL) sfx.at(m.ty).bandage(at);
+  }
+
+  /** What teammate `m` is busy with, for the team panel ('' = nothing). */
+  actText(m: Mate): string {
+    if (m.st !== PSTATE.ALIVE) return '';
+    switch (m.act) {
+      case ACT.RELOAD: return t('Reloading');
+      case ACT.HEAL: { const med = MEDS[m.actW]; return med ? `${med.icon} ${t(med.name)}` : ''; }
+      case ACT.REVIVE: return t('Reviving');
+      default: return '';
+    }
+  }
+
+  /** Teammate `pid` used a medical item: a puff of pink crosses on them. */
+  healed(pid: number): void {
+    const m = this.mates.get(pid);
+    if (m?.chibi.group.enabled) this.deps.fx.burst({ x: m.x, y: m.y + 1.1, z: m.z }, 0xff7eb6, 6, 2.2, 0.1, true, 0.55, -1);
+  }
+
+  /** How far along teammate `m`'s action is (0..1): their reload or med by its time, a revive by the downed one's progress. */
+  private actProgress(m: Mate): number {
+    if (m.act === ACT.RELOAD) return m.actT / (WEAPONS[m.actW]?.reload || 1);
+    if (m.act === ACT.HEAL) return m.actT / (MEDS[m.actW]?.time || 1);
+    // Reviving: the nearest downed teammate's revive bar (yours is on your own HUD; then count the revive time).
+    let best = -1, bd = PLAYER.useRange + 1;
+    for (const o of this.mates.values()) {
+      if (o === m || o.st !== PSTATE.DOWN) continue;
+      const d = Math.hypot(o.x - m.x, o.z - m.z);
+      if (d < bd) { bd = d; best = o.rev; }
+    }
+    return best >= 0 ? best : m.actT / PLAYER.reviveTime;
   }
 
   // --------------------------------------------------------------- zombies
@@ -277,10 +335,20 @@ export class Remotes {
       // Swallowed by a boss: they are inside it, not drawn (their name tag still shows where).
       m.chibi.root.enabled = near && !(m.status & PSTATUS.SWALLOWED) && !(Math.hypot(m.x - cam.x, m.z - cam.z) < 0.55 && cam.y > m.y - 0.1 && cam.y < m.y + 1.9);
       // Manning a mounted gun, the hands are on it (drawn by mounts.ts), not on a gun of their own.
-      if (m.gun) m.gun.enabled = m.st === PSTATE.ALIVE && m.mount < 0;
+      // Patching up or reviving, they are in use: the gun is put away. Reloading, it is tipped over to work the magazine.
+      const act = m.st === PSTATE.ALIVE ? m.act : ACT.NONE;
+      m.actT += dt;
+      if (m.gun) {
+        m.gun.enabled = m.st === PSTATE.ALIVE && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE;
+        const wd = WEAPONS[m.gunW];
+        if (!wd?.melee && !wd?.thrown) m.gun.setLocalEulerAngles(act === ACT.RELOAD ? -30 : 0, 0, act === ACT.RELOAD ? 40 : 0);
+      }
       m.swing -= dt;
-      m.chibi.animate(m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED ? 'down' : this.pinned.has(m.id) ? 'stagger' : m.swing > 0 ? (WEAPONS[m.gunW]?.id === 'machete' ? 'slash' : 'swing') : m.speed > 1 ? 'run' : 'aim', time, dt);
+      const busy = act !== ACT.NONE && m.swing <= 0;
+      m.chibi.animate(m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED ? 'down' : this.pinned.has(m.id) ? 'stagger' : m.swing > 0 ? (WEAPONS[m.gunW]?.id === 'machete' ? 'slash' : 'swing') : busy ? ACT_POSE[act] : m.speed > 1 ? 'run' : 'aim', time, dt, busy && m.speed > 1 ? 1 : 0);
       m.tag.setRotation(cam.rot);
+      m.actTag.set(act ? this.actText(m) : null, this.actProgress(m), ACT_COLOR[act]);
+      if (act) m.actTag.entity.setRotation(cam.rot);
     }
     for (const z of this.zeds.values()) {
       z.x += (z.tx - z.x) * k; z.y += (z.ty - z.y) * k; z.z += (z.tz - z.z) * k; z.ry = lerpAngle(z.ry, z.tr, k);

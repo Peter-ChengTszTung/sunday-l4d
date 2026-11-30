@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
 import { getLevel } from '../shared/chapters';
 import { F, cellOf } from '../shared/level';
-import { TILE, STOREY, PSTATE, ZT, WEAPONS, weaponIndex } from '../shared/constants';
+import { TILE, STOREY, PSTATE, ZT, WEAPONS, ANIM, ANIM_MED, animMed, weaponIndex } from '../shared/constants';
 import { ZombieTable, type ClientMsg, type GameEvent, type ServerMsg, type Snapshot } from '../shared/protocol';
 
 // Random port so parallel runs (e.g. several agents) do not collide.
@@ -192,6 +192,17 @@ console.log('ok: piercing Desert Eagle round and grenade blast validated');
   console.log(`ok: mounted ${M.kind} manned, fired and let go`);
 }
 
+// What a survivor is busy with reaches the team: a reload, then patching up with the plaster (MEDS 1).
+for (const [busy, what] of [[ANIM.RELOAD, 'reloading'], [ANIM.HEAL + 1 * ANIM_MED, 'patching up']] as const) {
+  a.send({ t: 'p', x: pos.x, y: pos.y, z: pos.z, ry: Math.PI, rx: 0, w: 1, a: busy });
+  await sleep(150);
+  const seen = b.snap!.p.find((p) => p[0] === a.id)![11];
+  if (a.snap!.p.find((p) => p[0] === a.id)![7] !== PSTATE.ALIVE) break; // already bitten down: the revive check below covers that
+  if (!(seen & busy & (ANIM.RELOAD | ANIM.HEAL))) fail(`a teammate ${what} is not shown (anim ${seen})`);
+  if (busy & ANIM.HEAL && animMed(seen) !== 1) fail(`the med a teammate uses is not shown (anim ${seen})`);
+}
+console.log('ok: reloading and patching up are shown to the team');
+
 // Let Alpha go down, then have Beta revive.
 for (let i = 0; i < 600; i++) {
   await sleep(50);
@@ -199,19 +210,27 @@ for (let i = 0; i < 600; i++) {
   if (a.snap!.p.find((p) => p[0] === a.id)![7] === PSTATE.DOWN) break;
 }
 if (a.snap!.p.find((p) => p[0] === a.id)![7] !== PSTATE.DOWN) fail('player never went down');
-b.send({ t: 'p', x: pos.x + 1, y: pos.y, z: pos.z, ry: 0, rx: 0, w: 0, a: 0 });
+// Downed, Alpha's own busy bits (here a reload) are not shown to the team.
+a.send({ t: 'p', x: pos.x, y: pos.y, z: pos.z, ry: Math.PI, rx: 0, w: 1, a: ANIM.RELOAD });
+// Beta claims REVIVE itself: only the server may set it (while the revive is really going).
+b.send({ t: 'p', x: pos.x + 1, y: pos.y, z: pos.z, ry: 0, rx: 0, w: 0, a: ANIM.REVIVE });
+await sleep(150);
+if (a.snap!.p.find((p) => p[0] === b.id)![11] & ANIM.REVIVE) fail('a client-claimed ANIM.REVIVE was echoed before any revive');
+if (b.snap!.p.find((p) => p[0] === a.id)![11] & ANIM.RELOAD) fail('a downed survivor is shown reloading');
 b.send({ t: 'r', id: a.id });
-let revived = false;
+let revived = false, sawRevive = false;
 for (let i = 0; i < 100 && !revived; i++) {
   await sleep(50);
   b.send({ t: 'p', x: pos.x + 1, y: pos.y, z: pos.z, ry: 0, rx: 0, w: 0, a: 0 });
+  if (a.snap!.p.find((p) => p[0] === b.id)![11] & ANIM.REVIVE) sawRevive = true;
   // Beta keeps the area clear while helping (head-shot claims with the pistol).
   const near = b.snap!.z.filter((z) => Math.hypot(z[2] - pos.x, z[3] - pos.z) < 10)[0];
   if (near) b.send({ t: 'f', w: 0, h: [[near[0], 0, 1]], e: [near[2], 1, near[3]] });
   revived = a.events.some((e) => e[0] === 'revived' && e[1] === a.id);
 }
 if (!revived) fail(`revive did not complete: beta state ${b.snap!.p.find((p) => p[0] === b.id)![7]}, alpha ${a.snap!.p.find((p) => p[0] === a.id)![7]}, zombies near ${a.snap!.z.filter((z) => Math.hypot(z[2] - pos.x, z[3] - pos.z) < 3).length}`);
-console.log('ok: down + revive work');
+if (!sawRevive) fail('the reviver was never shown reviving (ANIM.REVIVE)');
+console.log('ok: down + revive work (reviver shown reviving)');
 
 // Quest: play every step of the chapter, teleporting the bots where each step needs them.
 const stay = (bot: Bot, x: number, z: number, y: number) => bot.send({ t: 'p', x, y, z, ry: 0, rx: 0, w: 0, a: 0 });

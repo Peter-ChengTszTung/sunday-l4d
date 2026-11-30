@@ -6,7 +6,7 @@
 // vertex shader poses the parts from a small per-instance uniform array.
 import * as pc from 'playcanvas';
 import { type Geo, box, sphere, cylinder, capsule, ring, quad, make, merge, trs, toMesh } from './geo';
-import { device, draw, meshEntity, toonPartsMat, outlinePartsMat, makeUnlit, canvasTexture, freeTexture, setRot, WORLD, CHIBI_PARTS } from './gfx';
+import { device, draw, meshEntity, toonPartsMat, outlinePartsMat, makeUnlit, canvasTexture, freeTexture, setRot, rgb, WORLD, CHIBI_PARTS } from './gfx';
 import { SURVIVORS, type SurvivorLook } from '../../shared/constants';
 import { Horde, type HordeItem } from './horde';
 import { type BossKind, type BossRig, BOSS_RIG, BOSS_AABB, isBossKind, bossGeo, bellRaised } from './bossmodels';
@@ -21,7 +21,9 @@ export interface ChibiLook {
   zombie?: ZombieKind; eye?: number; extra?: WalkerExtra;
   /** Pillow Pile: 0 large, 1 medium, 2 small (fewer pillows on top; the type's scale does the rest). */ size?: number;
 }
-export type Pose = 'idle' | 'run' | 'aim' | 'attack' | 'stagger' | 'windup' | 'leap' | 'down' | 'charge' | 'pin' | 'ring' | 'sit' | 'swing' | 'slash' | 'chop';
+export type Pose = 'idle' | 'run' | 'aim' | 'attack' | 'stagger' | 'windup' | 'leap' | 'down' | 'charge' | 'pin' | 'ring' | 'sit' | 'swing' | 'slash' | 'chop'
+  /** Survivors with their hands busy (a teammate seen reloading, patching up or reviving someone). */
+  | 'reload' | 'heal' | 'revive';
 
 const HEAD_Y = 1.06;
 const ball = sphere(18, 12);
@@ -754,7 +756,7 @@ export class Chibi implements HordeItem {
     if (!this.instanced) this.group.enabled = v;
   }
 
-  /** Procedural pose. `t` is seconds, `dt` frame delta; `aux`: a boss's act and flags (ZombieSnap[7]). */
+  /** Procedural pose. `t` is seconds, `dt` frame delta; `aux`: a boss's act and flags (ZombieSnap[7]), or for a survivor in a hands-busy pose 1 = walking. */
   animate(pose: Pose, t: number, dt: number, aux = 0): void {
     const ph = t + this.phase, kind = this.look.zombie, z = !!kind;
     const T = Object.assign(this.tgt, REST), style = this.style;
@@ -1040,7 +1042,24 @@ export class Chibi implements HordeItem {
       case 'down':
         T.rootX = -Math.PI / 2; T.rootY = 0.22; T.aL = 2.6 + sin(ph * 3) * 0.2; T.aR = 0.4; T.headZ = sin(ph * 2) * 0.1;
         break;
+      // Hands-busy survivor poses. `aux` 1: on the move, so the legs keep running under them.
+      case 'reload':
+        // Gun lowered and tipped in the right hand, the left working the magazine (or feeding shells), eyes on it.
+        T.aR = 1.0; T.aRz = -0.05; T.aL = 0.95 + sin(ph * 9) * 0.28; T.aLz = 0.65 + sin(ph * 9) * 0.08;
+        T.headX = -0.3; T.lean = 0.08; T.bob = sin(ph * 2.2) * 0.01;
+        break;
+      case 'heal':
+        // Hunched over, both hands at the chest winding a bandage round and round.
+        T.aL = 1.05 + sin(ph * 10) * 0.22; T.aR = 1.05 + cos(ph * 10) * 0.22; T.aLz = 0.75; T.aRz = -0.75;
+        T.headX = -0.4; T.lean = 0.18; T.squash = 0.97; T.bh = 1 + sin(ph * 2.5) * 0.02;
+        break;
+      case 'revive':
+        // Crouched over the downed teammate, both hands down on them, pushing in rhythm.
+        T.rootY = -0.12; T.squash = 0.9; T.lean = 0.55; T.legZ = 0.3; T.headX = -0.25;
+        T.aL = T.aR = 1.0 + sin(ph * 6) * 0.12; T.aLz = 0.25; T.aRz = -0.25; T.bob = pos(sin(ph * 6)) * 0.02;
+        break;
     }
+    if (!z && aux && (pose === 'reload' || pose === 'heal')) { const s = sin(ph * 13); T.leg = s * 0.95; T.bob = abs(cos(ph * 13)) * 0.05; }
     const k = Math.min(1, dt * 14), p = this.p, tg = T as Target & { legL: number; legR: number };
     tg.legL = T.leg + T.legB; tg.legR = -T.leg * (1 - T.limp) + T.legB;
     for (const key of EASED) p[key] += (tg[key] - p[key]) * k;
@@ -1321,4 +1340,71 @@ export function nameTag(text: string, color: string): pc.Entity {
   const e = meshEntity(tagMesh, mat);
   e.once('destroy', () => { mat.destroy(); freeTexture(tex); });
   return e;
+}
+
+const actMesh = toMesh(device, make(quad(), undefined, new pc.Mat4().setScale(1.2, 0.3, 1)));
+const BAR_W = 0.8, BAR_H = 0.07;
+const barBgMesh = toMesh(device, make(quad(), undefined, new pc.Mat4().setScale(BAR_W + 0.06, BAR_H + 0.05, 1)));
+// Fill: spans x 0..1 from its left edge, so scaling x by the progress grows it rightward.
+const barFillMesh = toMesh(device, make(quad(), undefined, new pc.Mat4().setTranslate(0.5, 0, 0).mul(new pc.Mat4().setScale(1, BAR_H, 1))));
+/** Action label textures by text: a handful of strings ("Reloading", each med's name…), shared by every teammate's tag. */
+const actTex = new Map<string, pc.Texture>();
+function actLabel(text: string): pc.Texture {
+  let tex = actTex.get(text);
+  if (!tex) {
+    tex = canvasTexture(() => {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const g = c.getContext('2d')!;
+      // Shrunk to fit: "💊 Gummy Vitamins" at full size is wider than the canvas.
+      const font = (px: number) => `800 ${px}px ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif`;
+      let px = 30;
+      g.font = font(px);
+      const w = g.measureText(text).width + 8;
+      if (w > 244) { px = Math.max(16, Math.floor((px * 244) / w)); g.font = font(px); }
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 7; g.strokeStyle = '#1a1226'; g.lineJoin = 'round';
+      g.strokeText(text, 128, 34); g.fillStyle = '#ffffff'; g.fillText(text, 128, 34);
+      return c;
+    }, false);
+    actTex.set(text, tex);
+  }
+  return tex;
+}
+
+/**
+ * What a teammate is busy doing, over their name tag: a label ("Reloading", "Medkit", "Reviving") and a
+ * progress bar. Face it at the camera like the name tag; hidden while idle.
+ */
+export class ActionTag {
+  readonly entity = new pc.Entity('action');
+  private readonly labelMat: pc.ShaderMaterial;
+  private readonly fillMat: pc.ShaderMaterial;
+  private readonly fill: pc.Entity;
+  private text = '';
+  private color = -1;
+
+  constructor() {
+    this.labelMat = makeUnlit({ tex: actLabel(' '), blend: 'normal', depthTest: false, fog: false, cull: 'none' });
+    const bgMat = makeUnlit({ color: 0x1a1226, alpha: 0.85, blend: 'normal', depthTest: false, fog: false, cull: 'none' });
+    this.fillMat = makeUnlit({ color: 0xffffff, blend: 'normal', depthTest: false, fog: false, cull: 'none' });
+    const label = meshEntity(actMesh, this.labelMat);
+    label.setLocalPosition(0, 0.17, 0);
+    const bg = meshEntity(barBgMesh, bgMat);
+    // A hair toward the camera (the tag faces it), so the transparent sort draws the fill over its backing.
+    this.fill = meshEntity(barFillMesh, this.fillMat);
+    this.fill.setLocalPosition(-BAR_W / 2, 0, 0.02);
+    this.entity.addChild(label); this.entity.addChild(bg); this.entity.addChild(this.fill);
+    this.entity.enabled = false;
+    this.entity.once('destroy', () => { this.labelMat.destroy(); bgMat.destroy(); this.fillMat.destroy(); });
+  }
+
+  /** Show `text` with the bar `progress` (0..1) full in `color`; null text hides it. */
+  set(text: string | null, progress = 0, color = 0xffffff): void {
+    this.entity.enabled = text !== null;
+    if (text === null) return;
+    if (text !== this.text) { this.text = text; this.labelMat.setParameter('uTex', actLabel(text)); }
+    if (color !== this.color) { this.color = color; this.fillMat.setParameter('uTint', rgb(color)); }
+    this.fill.setLocalScale(Math.max(0.001, Math.min(1, progress)) * BAR_W, 1, 1);
+  }
 }

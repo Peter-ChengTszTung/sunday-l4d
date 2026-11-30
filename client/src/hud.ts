@@ -5,7 +5,8 @@ import { t } from './i18n';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const RING_LEN = 163.4;
 
-export interface MateView { id: number; name: string; color: string; hp: number; st: number; respawn: number }
+/** `act`: what their hands are busy with ('Reloading', a med's name, 'Reviving'; '' = nothing). */
+export interface MateView { id: number; name: string; color: string; hp: number; st: number; respawn: number; act: string }
 
 export class Hud {
   private el = {
@@ -122,7 +123,7 @@ export class Hud {
   }
 
   setTeam(mates: MateView[]): void {
-    const key = mates.map((m) => `${m.id}:${m.name}:${m.hp}:${m.st}:${m.respawn}`).join('|');
+    const key = mates.map((m) => `${m.id}:${m.name}:${m.hp}:${m.st}:${m.respawn}:${m.act}`).join('|');
     this.set('team', key, () => {
       this.el.team.replaceChildren(...mates.map((m) => {
         const d = document.createElement('div');
@@ -134,6 +135,7 @@ export class Hud {
         bar.className = 'bar';
         const fill = document.createElement('i');
         fill.style.width = `${Math.max(0, Math.min(100, m.hp))}%`;
+        if (m.act) { const a = document.createElement('span'); a.className = 'act'; a.textContent = m.act; n.append(a); }
         bar.append(fill); d.append(n, bar);
         return d;
       }));

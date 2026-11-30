@@ -414,10 +414,18 @@ export const PSTATUS = { KNOCKED: 1, SHEET: 2, SWALLOWED: 4 } as const;
 /** Move speed multiplier under a Night Nurse's sheet. */
 export const SHEET_MOVE = 0.6;
 /**
- * The 'p' message's `a` field: bit flags of what the client is doing that the server can't see. TORCH: torch on
- * (the Weeper's anger reads it with the survivor's aim). The server echoes `a` back in PlayerSnap[11].
+ * The 'p' message's `a` field: bit flags of what the client is doing that the server can't see, echoed back in
+ * PlayerSnap[11] so teammates see it too.
+ *  - TORCH: torch on (the Weeper's anger reads it with the survivor's aim).
+ *  - RELOAD: reloading the gun in hand (PlayerSnap[8]); its WEAPONS reload time is how long it takes.
+ *  - HEAL: using a medical item, which one in the bits from ANIM_MED up (animMed); its MEDS time is how long it takes.
+ *  - REVIVE: helping a downed teammate up. Set by the server (only it knows the revive is going), never by the client.
  */
-export const ANIM = { TORCH: 1 } as const;
+export const ANIM = { TORCH: 1, RELOAD: 2, HEAL: 4, REVIVE: 8 } as const;
+/** With ANIM.HEAL, the MEDS index times this is added to `a`. */
+export const ANIM_MED = 16;
+/** The MEDS index in ANIM bits `a` (meaningful with ANIM.HEAL). */
+export const animMed = (a: number): number => Math.floor((a || 0) / ANIM_MED) % 8;
 /** Kill-feed feats ('feat' event): a shove or kill that stopped a special at its most dangerous moment. */
 export const FEAT = {
   /** Shoved a Leaper out of its pounce. */ DEADSTOP: 0,

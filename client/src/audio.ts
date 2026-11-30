@@ -1153,12 +1153,15 @@ export class Sfx {
   }
   dryFire(): void { this.emit(null, { jit: 0.05 }, () => this.tone('square', 900, 700, 0.12, 0.001, 0.03)); }
 
-  /** Reload foley spread over the reload time: mag out/in, shell by shell, or break-open. */
-  reload(weapon = 0): void {
-    const w = WEAPONS[weapon], T = w?.reload ?? 1.5, keep = (s: AudioScheduledSourceNode | null) => { if (s) this.pending.push(s); };
-    this.cancelReload();
-    if (w?.melee || w?.thrown) return; // nothing to reload
-    this.emit(null, { jit: 0.04 }, () => {
+  /**
+   * Reload foley spread over the reload time: mag out/in, shell by shell, or break-open. `at`: a teammate's
+   * reload, heard where they stand (quieter, and left to play out: your own cancelReload does not stop it).
+   */
+  reload(weapon = 0, at?: readonly [number, number]): void {
+    const w = WEAPONS[weapon], T = w?.reload ?? 1.5, keep = (s: AudioScheduledSourceNode | null) => { if (s && !at) this.pending.push(s); };
+    if (!at) this.cancelReload();
+    if (w?.melee || w?.thrown) { this.srcY = null; return; } // nothing to reload
+    this.emit(at ?? null, { jit: 0.04, reach: 0.7 }, () => {
       switch (w?.id) {
         case 'shotgun': case 'autoshotgun': {
           const n = Math.max(2, Math.min(7, Math.floor((T - 0.5) / 0.3)));
@@ -1190,11 +1193,12 @@ export class Sfx {
     for (const s of this.pending) { try { s.stop(); } catch { /* already stopped */ } }
     this.pending.length = 0;
   }
-  reloadDone(weapon = 0): void {
-    this.pending.length = 0;
+  /** The reload finished: the bolt or pump racked. `at`: a teammate's, where they stand. */
+  reloadDone(weapon = 0, at?: readonly [number, number]): void {
+    if (!at) this.pending.length = 0;
     const w = WEAPONS[weapon], id = w?.id;
-    if (w?.melee || w?.thrown) return;
-    this.emit(null, { jit: 0.04 }, () => {
+    if (w?.melee || w?.thrown) { this.srcY = null; return; }
+    this.emit(at ?? null, { jit: 0.04, reach: 0.8 }, () => {
       if (id === 'shotgun') { this.hiss('bandpass', 1900, 900, 1, 0.14, 0.004, 0.05); this.hiss('bandpass', 2300, 1300, 1, 0.16, 0.004, 0.05, 0.12); this.tone('square', 420, 330, 0.08, 0.002, 0.04, 0.12); }
       // A mounted gun cooled down: a hiss of steam and a heavy clack as it is ready again.
       else if (w?.slot === 'mount') { this.hiss('highpass', 3000, 5000, 0.6, 0.12, 0.01, 0.25); this.tone('square', 300, 240, 0.12, 0.002, 0.06, 0.22); }
@@ -1259,9 +1263,9 @@ export class Sfx {
     this.emit(null, { jit: 0.08 }, () => { this.tone('sine', 95, 45, 0.25 * v, 0.003, 0.12); this.hiss('lowpass', 700, 150, 0.6, 0.15 * v, 0.003, 0.1); });
     this.step(indoor);
   }
-  /** Medkit: tape tearing while you patch up. */
-  bandage(): void {
-    this.emit(null, { jit: 0.1 }, () => { for (let i = 0, w = 0.05; i < 3; i++, w += rnd(0.35, 0.55)) this.hiss('bandpass', rnd(1800, 2600), rnd(3000, 4200), 1.5, 0.11, 0.03, rnd(0.12, 0.22), w); });
+  /** Medkit: tape tearing while you patch up. `at`: a teammate patching up, where they stand. */
+  bandage(at?: readonly [number, number]): void {
+    this.emit(at ?? null, { jit: 0.1, reach: 0.7 }, () => { for (let i = 0, w = 0.05; i < 3; i++, w += rnd(0.35, 0.55)) this.hiss('bandpass', rnd(1800, 2600), rnd(3000, 4200), 1.5, 0.11, 0.03, rnd(0.12, 0.22), w); });
   }
   pickup(): void { this.flat(() => [660, 880, 1320].forEach((f, i) => this.tone('square', f, f, 0.12, 0.003, 0.08, i * 0.07))); }
   heal(): void { this.flat(() => [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.18, 0.004, 0.14, i * 0.09))); }
