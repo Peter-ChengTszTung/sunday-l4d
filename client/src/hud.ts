@@ -7,6 +7,12 @@ const RING_LEN = 163.4;
 
 /** `act`: what their hands are busy with ('Reloading', a med's name, 'Reviving'; '' = nothing). */
 export interface MateView { id: number; name: string; color: string; hp: number; st: number; respawn: number; act: string }
+/**
+ * A teammate who needs help, as a screen marker: where (CSS px; `edge` = clamped to the screen edge), how far (m),
+ * a storey above (1) or below (-1), `held` (pinned, lassoed, swallowed, under a sheet) rather than down, and
+ * `helped`: someone is reviving them.
+ */
+export interface HelpView { id: number; name: string; color: string; x: number; y: number; dist: number; edge: boolean; vert: number; held: boolean; helped: boolean }
 
 export class Hud {
   private el = {
@@ -15,7 +21,7 @@ export class Hud {
     ringfg: document.getElementById('ringfg') as unknown as SVGCircleElement, ringlabel: $('ringlabel'), hitmark: $('hitmark'), vignette: $('vignette'),
     goo: $('goo'), gas: $('gas'), dmgdir: $('dmgdir'), objective: $('objective'), holdout: $('holdout'), room: $<HTMLButtonElement>('room'), crosshair: $('crosshair'),
     spectate: $('spectate'), end: $('end'), endtitle: $('endtitle'), endstats: $('endstats'), endboard: $('endboard'), pause: $('pause'),
-    endnext: $('endnext'), waypoint: $('waypoint'), wpdist: $('wpdist'), radio: $('radio'), radiowho: $('radiowho'), radioline: $('radioline'),
+    endnext: $('endnext'), waypoint: $('waypoint'), helps: $('helps'), wpdist: $('wpdist'), radio: $('radio'), radiowho: $('radiowho'), radioline: $('radioline'),
     intro: $('intro'), introch: $('introch'), introtitle: $('introtitle'), introsub: $('introsub'), introtext: $('introtext'),
     notecard: $('notecard'), notetitle: $('notetitle'), notetext: $('notetext'),
   };
@@ -140,6 +146,38 @@ export class Hud {
         return d;
       }));
     });
+  }
+
+  /** Help markers, one per entry (pooled elements; text and classes only touched when they change). */
+  private readonly helpEls: HTMLElement[] = [];
+  help(list: HelpView[]): void {
+    const box = this.el.helps, bw = box.clientWidth, bh = box.clientHeight;
+    for (let i = 0; i < list.length; i++) {
+      const v = list[i];
+      let e = this.helpEls[i];
+      if (!e) {
+        e = document.createElement('div');
+        e.append(document.createElement('i'), document.createElement('b'), document.createElement('span'));
+        box.append(e); this.helpEls.push(e);
+      }
+      // On an edge, the text goes on the screen's side of the badge (nearest edge: left, right, top, bottom), so it isn't cut off.
+      let side = '';
+      if (v.edge) {
+        const l = v.x, r = bw - v.x, tp = v.y, bt = bh - v.y, m = Math.min(l, r, tp, bt);
+        side = m === l ? ' edge-l' : m === r ? ' edge-r' : m === tp ? ' edge-t' : ' edge-b';
+      }
+      const cls = `help${v.held ? ' held' : ''}${v.helped ? ' helped' : ''}${v.edge ? ' edge' : ''}${side}`;
+      if (e.className !== cls) e.className = cls;
+      const [icon, name, dist] = e.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+      const ic = v.held ? '!' : '✚';
+      if (icon.textContent !== ic) icon.textContent = ic;
+      if (name.textContent !== v.name) { name.textContent = v.name; name.style.color = v.color; }
+      const d = `${Math.round(v.dist)} m${v.vert > 0 ? ' ▲' : v.vert < 0 ? ' ▼' : ''}`;
+      if (dist.textContent !== d) dist.textContent = d;
+      e.style.transform = `translate(${v.x.toFixed(0)}px, ${v.y.toFixed(0)}px)`;
+      e.hidden = false;
+    }
+    for (let i = list.length; i < this.helpEls.length; i++) this.helpEls[i].hidden = true;
   }
 
   setObjective(text: string): void { this.set('obj', text, (v) => { this.el.objective.textContent = v; }); }

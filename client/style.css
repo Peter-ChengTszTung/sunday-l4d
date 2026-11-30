@@ -130,6 +130,30 @@ input:focus { box-shadow: 3px 3px 0 var(--pink); }
 #endboard li { display: flex; justify-content: space-between; padding: 4px 10px; border-radius: 8px; }
 #endboard li:nth-child(odd) { background: rgba(26, 18, 38, 0.08); }
 
+/* Teammates who need help (hud.ts help): a pulsing badge over them, clamped to the screen edge when off-screen.
+   Pink cross: down. Orange "!": held. Green: someone is helping them up. */
+#helps { position: absolute; inset: 0; pointer-events: none; }
+#helps .help { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+#helps .help[hidden] { display: none; }
+#helps .help i { position: absolute; left: -15px; top: -15px; width: 24px; height: 24px; border-radius: 50%; background: var(--pink); border: 3px solid var(--ink); box-shadow: 2px 2px 0 var(--ink);
+  font: 900 16px/24px system-ui, sans-serif; font-style: normal; text-align: center; color: #fff; animation: helppulse 0.55s infinite alternate; }
+#helps .help.held i { background: #ff9f1c; }
+#helps .help.helped i { background: var(--green); animation: none; }
+#helps .help b, #helps .help span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); }
+#helps .help b { font-size: 13px; }
+#helps .help span { font-size: 12px; color: #f3f0ff; }
+/* In view: their name tag is right below in the world, so just the distance, above the badge (away from the tag). */
+#helps .help:not(.edge) b { display: none; }
+#helps .help:not(.edge) span { top: -36px; }
+/* On an edge: name and distance on the screen's side of the badge. */
+#helps .help.edge-t b { top: 15px; } #helps .help.edge-t span { top: 32px; }
+#helps .help.edge-b b { top: -54px; } #helps .help.edge-b span { top: -37px; }
+#helps .help.edge-l b, #helps .help.edge-l span { left: 18px; transform: none; }
+#helps .help.edge-r b, #helps .help.edge-r span { left: auto; right: 22px; transform: none; text-align: right; }
+#helps .help.edge-l b, #helps .help.edge-r b { top: -19px; }
+#helps .help.edge-l span, #helps .help.edge-r span { top: -2px; }
+@keyframes helppulse { from { transform: scale(1); } to { transform: scale(1.22); } }
+
 /* Quest waypoint: a diamond pinned over the objective, clamped to the screen edge when off-screen. */
 #waypoint { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; will-change: transform; }
 #waypoint i { position: absolute; left: -11px; top: -11px; width: 18px; height: 18px; background: var(--yellow); border: 3px solid var(--ink); transform: rotate(45deg); border-radius: 3px; box-shadow: 2px 2px 0 var(--ink); }

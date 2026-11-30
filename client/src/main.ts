@@ -17,7 +17,7 @@ import { quatYXZ } from './geo';
 import { FX } from './fx';
 import { Sfx } from './audio';
 import { buildTraps } from './traps';
-import { Hud, type MateView } from './hud';
+import { Hud, type MateView, type HelpView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
 import { initLobby } from './lobby';
@@ -1458,28 +1458,58 @@ function waypointTarget(): { x: number; z: number; y?: number } | null {
   return s.at;
 }
 
-const _wp = new pc.Vec3(), _scr = new pc.Vec3();
+const _wp = new pc.Vec3(), _scr = new pc.Vec3(), _pin = { x: 0, y: 0, edge: false };
+/**
+ * Where world point (x, y, z) lands on screen (CSS px), or pushed in to `m` px from the edge (`edge`) when it is
+ * off-screen or behind you. Reuses one object: read it before the next call.
+ */
+function screenPin(x: number, y: number, z: number, m = 36): typeof _pin {
+  _wp.set(x, y, z);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const ahead = (x - cam.x) * cam.fx + (y - cam.y) * cam.fy + (z - cam.z) * cam.fz;
+  camera.camera!.worldToScreen(_wp, _scr);
+  let sx = _scr.x, sy = _scr.y, edge = false;
+  if (ahead <= 0.1) { sx = w - sx; sy = h - sy; edge = true; } // behind: mirror, then push to the edge
+  if (edge || sx < m || sx > w - m || sy < m || sy > h - m) {
+    const cx = w / 2, cy = h / 2;
+    let dx = sx - cx, dy = sy - cy;
+    if (ahead <= 0.1 && Math.abs(dy) > Math.abs(dx) * 0.2) dy = Math.abs(dy); // behind → bottom edge reads better
+    const k = Math.min((w / 2 - m) / Math.max(1e-3, Math.abs(dx)), (h / 2 - m) / Math.max(1e-3, Math.abs(dy)));
+    sx = cx + dx * k; sy = cy + dy * k; edge = true;
+  }
+  _pin.x = sx; _pin.y = sy; _pin.edge = edge;
+  return _pin;
+}
+/** A storey or more above (1) or below (-1) you at floor height `y`, else 0. */
+const vertOf = (y: number): number => { const dy = y - me.gy; return dy > STOREY / 2 ? 1 : dy < -STOREY / 2 ? -1 : 0; };
 function updateWaypoint(): void {
   const t = me.st === PSTATE.DEAD ? null : waypointTarget();
   if (!t) { hud.waypoint(null); return; }
-  const dist = Math.hypot(t.x - me.x, t.z - me.z), ty = (t.y ?? 0) + 1.6;
-  // A storey or more above or below you: say so next to the distance.
-  const dy = (t.y ?? 0) - me.gy, vert = dy > STOREY / 2 ? 1 : dy < -STOREY / 2 ? -1 : 0;
-  _wp.set(t.x, ty, t.z);
-  const w = canvas.clientWidth, h = canvas.clientHeight, m = 36;
-  const ahead = (t.x - cam.x) * cam.fx + (ty - cam.y) * cam.fy + (t.z - cam.z) * cam.fz;
-  camera.camera!.worldToScreen(_wp, _scr);
-  let x = _scr.x, y = _scr.y;
-  let edge = false;
-  if (ahead <= 0.1) { x = w - x; y = h - y; edge = true; } // behind: mirror, then push to the edge
-  if (edge || x < m || x > w - m || y < m || y > h - m) {
-    const cx = w / 2, cy = h / 2;
-    let dx = x - cx, dy = y - cy;
-    if (ahead <= 0.1 && Math.abs(dy) > Math.abs(dx) * 0.2) dy = Math.abs(dy); // behind → bottom edge reads better
-    const k = Math.min((w / 2 - m) / Math.max(1e-3, Math.abs(dx)), (h / 2 - m) / Math.max(1e-3, Math.abs(dy)));
-    x = cx + dx * k; y = cy + dy * k; edge = true;
+  const p = screenPin(t.x, (t.y ?? 0) + 1.6, t.z);
+  hud.waypoint(p.x, p.y, Math.hypot(t.x - me.x, t.z - me.z), p.edge, vertOf(t.y ?? 0));
+}
+
+/** Reused every frame by `updateHelp`. */
+const help: HelpView[] = [];
+/**
+ * A marker on every teammate who needs you: down, or held (pinned, lassoed, ridden, swallowed, under a sheet).
+ * Over them when in view, on the screen edge pointing their way when not; green while someone is helping them up.
+ */
+function updateHelp(): void {
+  let n = 0;
+  if (me.st !== PSTATE.DEAD && serverState === 'play') for (const m of mates.values()) {
+    const down = m.st === PSTATE.DOWN;
+    const held = m.st === PSTATE.ALIVE && (remotes.pinned.has(m.id) || !!(m.status & (PSTATUS.SHEET | PSTATUS.SWALLOWED)));
+    if (!down && !held) continue;
+    // Above their name tag (and the action tag over it).
+    const p = screenPin(m.x, m.y + 2.6, m.z, 44);
+    const v = help[n] ?? (help[n] = { id: 0, name: '', color: '', x: 0, y: 0, dist: 0, edge: false, vert: 0, held: false, helped: false });
+    v.id = m.id; v.name = m.name; v.color = m.color; v.x = p.x; v.y = p.y; v.edge = p.edge;
+    v.dist = Math.hypot(m.x - me.x, m.z - me.z); v.vert = vertOf(m.y); v.held = held; v.helped = down && m.rev > 0;
+    n++;
   }
-  hud.waypoint(x, y, dist, edge, vert);
+  help.length = n;
+  hud.help(help);
 }
 
 // ---------------------------------------------------------------- simulation
@@ -1781,6 +1811,7 @@ function updateHud(dt: number): void {
   const s = L.def.steps[step];
   hud.setObjective(serverState !== 'play' || !s ? '—' : s.kind === 'collect' || s.count ? `${t(s.objective)} ${qc}/${s.count}` : t(s.objective));
   updateWaypoint();
+  updateHelp();
   if (openNote && Math.hypot(openNote.def.x - me.x, (openNote.def.y ?? 0) - me.gy, openNote.def.z - me.z) > PLAYER.useRange + 1) { hud.note(null); openNote = null; }
   hud.crosshair(me.st === PSTATE.ALIVE || downShooter());
   hud.spread(6 + shotSpread() * 260);
