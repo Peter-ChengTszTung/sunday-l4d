@@ -88,7 +88,7 @@ export default [
       const hp0 = n.hp;
       const g0 = tuckGap(t, n);
       t.log(`0 bags popped: ${g0.toFixed(2)} s between tucks`);
-      t.expect(Math.abs(g0 - NURSE.tuckEvery[0]) < 0.15, 'tucks every 5 s');
+      t.expect(Math.abs(g0 - NURSE.tuckEvery[0]) < 0.15, 'tucks every tuckEvery[0] s');
       const shots = popBag(t, n, 0);
       const pop = bfx(t, BFX.BAG_POP)[0];
       t.expect(pop[6] === 0 && pop[7] === 2, 'BAG_POP a = bag 0, b = 2 left');

@@ -297,10 +297,10 @@ export const WS_EXTRA_MAX = WS_RING - 4;
 export const BIG_HOLD = { base: [44, 60, 80, 100] as const, open: 0.6, brute: 0.4, cap: [60, 80, 110, 140] as const, drain: 0.08, escapeEvery: 0.55 };
 /**
  * Brute health by survivors still in the fight (alive or down, not dead) when it spawns, before difficulty.
- * 1-4 is the old base 2200 + 1100 per extra survivor; past four each adds half that, since a big team
+ * 1-4 is base 3300 + 1650 per extra survivor (x1.5 of the original 2200 + 1100); past four each adds half that, since a big team
  * never has everyone on the Brute. More survivors than entries: the last entry.
  */
-export const BRUTE_HP = [2200, 3300, 4400, 5500, 6050, 6600, 7150, 7700] as const;
+export const BRUTE_HP = [3300, 4950, 6600, 8250, 9075, 9900, 10725, 11550] as const;
 /**
  * From `from` survivors in the fight a Brute comes as a pair, each with `share` of BRUTE_HP: two threats
  * to split the team's attention rather than one damage sponge. Never alongside a Brute already up.

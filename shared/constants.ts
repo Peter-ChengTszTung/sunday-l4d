@@ -192,7 +192,7 @@ export const ZTYPES: ZombieDef[] = [
   { id: 'walker', name: 'Walker', hp: 50, speed: 4.7, dmg: 6, range: 1.15, cd: 0.9, scale: 1, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
   { id: 'leaper', name: 'Leaper', hp: 120, speed: 5.6, dmg: 10, range: 1.2, cd: 0.8, scale: 1.05, radius: 0.38, leapDmg: 20, boomDmg: 0, boomRadius: 0 },
   { id: 'puffer', name: 'Puffer', hp: 70, speed: 3.3, dmg: 0, range: 1.7, cd: 1, scale: 1.3, radius: 0.55, leapDmg: 0, boomDmg: 14, boomRadius: 4.6 },
-  { id: 'brute', name: 'Brute', hp: 2200, speed: 5.3, dmg: 26, range: 2.0, cd: 1.3, scale: 2.1, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
+  { id: 'brute', name: 'Brute', hp: 3300, speed: 5.3, dmg: 26, range: 2.0, cd: 1.3, scale: 2.1, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
   // Sleep-Charger: winds up, then bull-rushes in a straight line (see CHARGER). `dmg` is its plain swat.
   { id: 'charger', name: 'Charger', hp: 420, speed: 4.3, dmg: 10, range: 1.35, cd: 1.1, scale: 1.3, radius: 0.5, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
   // Drooler: hangs back and lobs goo that pools on the floor (see DROOLER). Fragile; a feeble slap up close.
@@ -213,15 +213,15 @@ export const ZTYPES: ZombieDef[] = [
   // at a fixed step (Step.boss), never rolled by the director. `hp` is for 4 survivors on Normal (server/bosses/index.ts bossHp).
   // Each boss agent may tune its own rows here (scale, radius, fat, dmg, range, cd); keep ids and order.
   // Midnight Snacker: inhales, swallows one survivor (a pin), slaps. `dmg` is the slap.
-  { id: 'snacker', name: 'Midnight Snacker', hp: 4200, speed: 4.0, dmg: 20, range: 2.0, cd: 1.4, scale: 2.0, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.45 },
+  { id: 'snacker', name: 'Midnight Snacker', hp: 7500, speed: 4.0, dmg: 20, range: 2.0, cd: 1.4, scale: 2.0, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.45 },
   // Night Nurse: tucks killed commons back up, throws sheets; IV bags on her cart. `dmg` is her slap (30 once enraged).
-  { id: 'nurse', name: 'Night Nurse', hp: 3000, speed: 4.6, dmg: 15, range: 1.8, cd: 1.1, scale: 1.9, radius: 0.7, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.1 },
+  { id: 'nurse', name: 'Night Nurse', hp: 5400, speed: 4.6, dmg: 15, range: 1.8, cd: 1.1, scale: 1.9, radius: 0.7, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.1 },
   // Pillow Pile: splits 1 -> 2 -> 4 at half health (pillowL -> 2 x pillowM -> 4 x pillowS). `dmg` is the crush.
-  { id: 'pillowL', name: 'Pillow Pile', hp: 2400, speed: 3.6, dmg: 25, range: 2.2, cd: 1.4, scale: 2.2, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
-  { id: 'pillowM', name: 'Pillow Pile', hp: 1200, speed: 4.4, dmg: 25, range: 1.7, cd: 1.3, scale: 1.6, radius: 0.62, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
-  { id: 'pillowS', name: 'Pillow Pile', hp: 600, speed: 5.2, dmg: 25, range: 1.3, cd: 1.2, scale: 1.15, radius: 0.45, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  { id: 'pillowL', name: 'Pillow Pile', hp: 4200, speed: 3.6, dmg: 25, range: 2.2, cd: 1.4, scale: 2.2, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  { id: 'pillowM', name: 'Pillow Pile', hp: 2100, speed: 4.4, dmg: 25, range: 1.7, cd: 1.3, scale: 1.6, radius: 0.62, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  { id: 'pillowS', name: 'Pillow Pile', hp: 1050, speed: 5.2, dmg: 25, range: 1.3, cd: 1.2, scale: 1.15, radius: 0.45, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
   // Bell Ringer: raises its bell and slams a shockwave; every third slam calls a mini-horde. `dmg` is the bell sweep.
-  { id: 'bell', name: 'Bell Ringer', hp: 7000, speed: 4.4, dmg: 30, range: 2.3, cd: 1.5, scale: 2.3, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
+  { id: 'bell', name: 'Bell Ringer', hp: 12000, speed: 4.4, dmg: 30, range: 2.3, cd: 1.5, scale: 2.3, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
 ];
 ZTYPES[0].common = true;
 export const ZT = {

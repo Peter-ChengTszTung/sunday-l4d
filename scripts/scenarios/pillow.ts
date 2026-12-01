@@ -20,37 +20,37 @@ function open(t: T, z: Zombie): boolean {
 export default [
   scenario({
     name: 'pillow-split-chain',
-    about: 'Large splits at half into 2 medium, each into 2 small; smalls release 4-6 commons; 4800 damage in all at 4p Normal',
+    about: 'Large splits at half into 2 medium, each into 2 small; smalls release 5-7 commons; 8400 damage in all at 4p Normal',
     run(t) {
       t.cmd('survivors 4');
       t.cmd('god on');
       t.cmd('tp arena');
       const [L] = t.spawn('pillow arena');
-      t.eq(L.hp, 2400, 'large health at 4p Normal');
+      t.eq(L.hp, 4200, 'large health at 4p Normal');
       let dealt = 0;
       const deal = (z: Zombie, d: number) => { const h0 = z.hp; hit(t, z, d); dealt += h0 - z.hp; };
       deal(L, 1000);
       t.eq(piles(t, ZT.PILLOW_M).length, 0, 'no split above half');
-      deal(L, 5000); // overkill stops at the split line
+      deal(L, 7000); // overkill stops at the split line
       t.ticks(1);
       t.expect(!t.zombie(L.id), 'large removed');
       t.expect(!t.events('zdie').some((e) => e[1] === L.id), 'no death for a split');
       t.expect(bfx(t, BFX.SPLIT).some((e) => e[1] === L.id && e[6] === ZT.PILLOW_L && e[7] === 2), 'SPLIT bfx');
       const M = piles(t, ZT.PILLOW_M);
       t.eq(M.length, 2, 'two medium');
-      for (const m of M) { t.eq(m.hp, 1200, 'medium health'); t.expect(open(t, m), `medium on open floor (${m.x.toFixed(1)}, ${m.z.toFixed(1)})`); }
+      for (const m of M) { t.eq(m.hp, 2100, 'medium health'); t.expect(open(t, m), `medium on open floor (${m.x.toFixed(1)}, ${m.z.toFixed(1)})`); }
       t.run(PILLOW.spreadTime + 0.1);
       const gap = Math.hypot(M[0].x - M[1].x, M[0].z - M[1].z);
       t.expect(gap > ZTYPES[ZT.PILLOW_M].radius * 2, `mediums spread apart (${gap.toFixed(2)} m)`);
-      for (const m of M) deal(m, 900);
+      for (const m of M) deal(m, 1500);
       t.ticks(1);
       const S = piles(t, ZT.PILLOW_S);
       t.eq(S.length, 4, 'four small');
-      for (const s of S) { t.eq(s.hp, 600, 'small health'); t.expect(open(t, s), 'small on open floor'); }
+      for (const s of S) { t.eq(s.hp, 1050, 'small health'); t.expect(open(t, s), 'small on open floor'); }
       const commons0 = t.zombies().filter((z) => isCommon(z.type)).length;
-      for (const s of S) deal(s, 600);
+      for (const s of S) deal(s, 1050);
       t.ticks(1);
-      t.eq(dealt, 4800, 'total damage to clear the pile');
+      t.eq(dealt, 8400, 'total damage to clear the pile');
       t.eq(t.zombies().filter((z) => z.type >= ZT.PILLOW_L && z.type <= ZT.PILLOW_S).length, 0, 'no piles left');
       const rel = bfx(t, BFX.RELEASE);
       t.eq(rel.length, 4, 'a RELEASE per small');

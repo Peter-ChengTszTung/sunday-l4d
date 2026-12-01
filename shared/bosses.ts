@@ -146,12 +146,12 @@ export const BFX = {
 /** Midnight Snacker (boss agent A). Metres, seconds, hp, m/s. */
 export const SNACKER = {
   /** Telegraph (s), pull time (s), cone reach (m), cone half-angle (rad, about 29 degrees), drag speed (m/s), cooldown (s). */
-  inhaleWindup: 1.2, inhaleTime: 2.2, inhaleRange: 8, inhaleHalf: 0.5, pull: 4, inhaleCd: 10,
+  inhaleWindup: 1.2, inhaleTime: 2.2, inhaleRange: 8, inhaleHalf: 0.5, pull: 4.5, inhaleCd: 8,
   /** First inhale this long after it arrives (s); it only starts one with its target in sight within this (m). */ firstInhale: 3, inhaleStart: 7,
   /** Pull resend period (s): each 'pull' lasts twice this, so a dropped refresh never stalls the drag. */ pullRefresh: 0.2,
   /** Centre to centre (m), on its floor. */ swallowDist: 1.5,
-  /** Digest: dps (quiet), dealt in chunks every digestEvery s. */ digestDps: 6, digestEvery: 0.5,
-  /** Belly damage (teammates' belly hits + shots from inside at insideMul) that frees the one inside. Also comes off its health. */ bellyBreak: 150,
+  /** Digest: dps (quiet), dealt in chunks every digestEvery s. */ digestDps: 8, digestEvery: 0.5,
+  /** Belly damage (teammates' belly hits + shots from inside at insideMul) that frees the one inside. Also comes off its health. */ bellyBreak: 200,
   spitStun: 2, /** x damage for shots from inside. */ insideMul: 3, holdMax: 6,
   /** Spat out: shoved forward (m/s). Turning toward the rescuers while chewing (rad/s). */ spitPush: 5, chewTurn: 1.5,
   /** Slap knockback (m/s; damage is ZTYPES dmg 20). */ slapKnock: 10,
@@ -164,30 +164,30 @@ export const NURSE = {
    * no more tucks. This is the spec's "每爆一包，救人速度變慢": it is her patients, not the survivors' revives
    * (she sets no BossDef.reviveMul).
    */
-  tuckEvery: [5, 7.5, 11] as readonly number[],
+  tuckEvery: [4, 6, 9] as readonly number[],
   /** First tuck no sooner than this after she arrives (s). */ firstTuck: 2,
   tuckRange: 10, riseDelay: 1.5, /** Corpses older than this (s) can't be tucked in. */ corpseAge: 8,
   /** Sheet: reach (m), never at someone closer than sheetMin (she swings instead), seconds on, cooldown, flight, arm-back telegraph. */
-  sheetRange: 15, sheetMin: 3, sheetTime: 3, sheetCd: 8, sheetFlight: 0.7, sheetWindup: 0.6,
+  sheetRange: 15, sheetMin: 3, sheetTime: 3, sheetCd: 6, sheetFlight: 0.7, sheetWindup: 0.6,
   /** First sheet no sooner than this after she arrives (s). */ firstSheet: 4,
   /** It lands where they stood at the throw: still within this (m) when it lands = covered (step aside to dodge). */ sheetHit: 1.8,
-  bagHp: 150,
+  bagHp: 180,
   /** Melee knockback (m/s) calm and enraged; damage is ZTYPES dmg 15, enragedDmg once all bags are gone. */ knock: 6, enragedKnock: 10,
   enragedSpeed: 1.25, enragedDmg: 30,
   /** Cheese guard: after this long with no walkable way to anyone (s), damage taken (bags too) x stuckMul. */ stuckAfter: 3, stuckMul: 0.25,
 };
 /**
- * Pillow Pile (boss agent B). Sizes, speeds and health are ZTYPES pillowL/M/S (2400 / 1200 / 600 at 4 survivors,
+ * Pillow Pile (boss agent B). Sizes, speeds and health are ZTYPES pillowL/M/S (4200 / 2100 / 1050 at 4 survivors,
  * Normal). A pile splits into two of the next size when it falls to `splitAt` of the health it spawned with, so the
- * whole fight is 1200 + 2 x 600 + 4 x 600 = 4800 damage (the spec's total). The smallest die at 0 and release commons.
+ * whole fight is 2100 + 2 x 1050 + 4 x 1050 = 8400 damage. The smallest die at 0 and release commons.
  */
 export const PILLOW = {
   /** Contact crush: damage, seconds knocked flat, push (m/s) away from the pile. */ crushDmg: 25, crushKnock: 1, crushPush: 5,
-  /** Seconds before the same survivor can be crushed again by ANY pile (four smalls can't chain-lock anyone). */ crushCd: 3,
+  /** Seconds before the same survivor can be crushed again by ANY pile (four smalls can't chain-lock anyone). */ crushCd: 2.5,
   /** Contact reach past the two radii (m). */ crushReach: 0.15,
   /** Seconds a pile sits still after a crush (the flop). */ crushRecover: 0.5,
   /** Fire and blast damage multiplier. */ fireMul: 1.5,
-  /** Commons the smallest pile releases when it dies [min, max]. */ release: [4, 6] as readonly [number, number],
+  /** Commons the smallest pile releases when it dies [min, max]. */ release: [5, 7] as readonly [number, number],
   /** Fraction of its spawn health at which a large or medium pile splits. */ splitAt: 0.5,
   /** Seconds the new pieces scoot apart (no crush meanwhile), and how fast (m/s). */ spreadTime: 0.5, spreadSpeed: 3.5,
   /** Feathers on hit (BFX.FEATHERS): at most one per pile this often (s). */ featherEvery: 0.25,
@@ -195,7 +195,7 @@ export const PILLOW = {
 };
 /** Bell Ringer (boss agent B). */
 export const BELL = {
-  /** Seconds from one raise to the next, the raise telegraph (clapper out), and the flop after a slam. */ every: 6, raise: 1.5, recover: 0.6,
+  /** Seconds from one raise to the next, the raise telegraph (clapper out), and the flop after a slam. */ every: 5, raise: 1.5, recover: 0.6,
   /** First raise this long after it arrives. */ first: 2.5,
   ringSpeed: 10, ringMax: 18, /** Ring thickness (m): a survivor within this of the front is hit. */ ringWidth: 1.2,
   slamDmg: 20, knock: 1.2, /** Knockdown push (m/s) away from the bell. */ push: 5,
@@ -203,6 +203,6 @@ export const BELL = {
   /** Airborne: feet this far above the floor (m) when the ring reaches you. */ airborne: 0.3,
   /** Cover: the line from the bell to you at this height (m) above each floor (knee) is blocked. */ knee: 0.45,
   /** The ring stays on its floor: survivors more than this (m) above or below it are not touched (platforms). */ floorDy: 0.8,
-  summonEvery: 3, summonSize: 8,
-  clapperMul: 3, jamDmg: 300, jamTime: 5, sweepDmg: 30,
+  summonEvery: 3, summonSize: 10,
+  clapperMul: 3, jamDmg: 350, jamTime: 5, sweepDmg: 30,
 };
