@@ -56,9 +56,14 @@ function lampGeo(kind: VehicleKind): Geo {
 function carBatch(kind: VehicleKind): Batch {
   const b = new Batch(), { len, wid } = VEHICLES[kind], hz = len / 2, hx = wid / 2;
   const bx = (c: number, x: number, y: number, z: number, w: number, hh: number, d: number, t = 0.04) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, hh, d), t > 0 ? 'box' : 'none', t);
-  const wheel = (x: number, z: number, r = 0.5) => {
+  // A wheel on side `sx`. Its outer face stands 0.04 proud of the body's side (never flush with it: coplanar faces
+  // z-fight), and the hub cap 0.01 proud of the tyre; both stay inside the VEHICLES box. `arch` cuts a dark wheel arch
+  // into a body panel that comes down over the wheel (the bus), a hair proud of the panel and behind the tyre.
+  const wheel = (sx: number, z: number, r = 0.5, arch = false) => {
+    const x = sx * (hx - 0.2);
     b.add(wheelGeo, TYRE, trs(x, r, z, 0, 0, Math.PI / 2, r, 0.36, r), 'smooth', 0.035);
-    b.add(wheelGeo, CHROME, trs(x + Math.sign(x) * 0.16, r, z, 0, 0, Math.PI / 2, r * 0.5, 0.06, r * 0.5), 'none');
+    b.add(wheelGeo, CHROME, trs(x + sx * 0.16, r, z, 0, 0, Math.PI / 2, r * 0.5, 0.06, r * 0.5), 'none');
+    if (arch) bx(TYRE, sx * (hx - 0.145), r + 0.285, z, 0.2, 2 * r - 0.33, 2 * r + 0.16, 0);
   };
   if (kind === 'bus') {
     // The No. 9: a warm yellow town bus, cream roof, a band of sky-blue glass, the route number over the windscreen.
@@ -85,7 +90,7 @@ function carBatch(kind: VehicleKind): Batch {
       bx(TYRE, sx * (hx - 0.03), 2.2, -hz + 0.25, 0.06, 0.36, 0.2, 0.02);
       bx(TYRE, sx * 0.5, 1.56, -hz - 0.04, 0.5, 0.03, 0.02, 0);
     }
-    for (const z of [-hz + 1.9, hz - 2.0]) for (const sx of [-1, 1]) wheel(sx * (hx - 0.24), z);
+    for (const z of [-hz + 2.35, hz - 2.0]) for (const sx of [-1, 1]) wheel(sx, z, 0.5, true);   // the front pair sits behind the doors
   } else {
     // The Guard truck: olive drab, a square cab over the engine, a canvas tilt on hoops over the load bed, a white star on each door.
     const W = wid - 0.12, cab = 2.1, bed0 = -hz + cab + 0.12;
@@ -108,7 +113,7 @@ function carBatch(kind: VehicleKind): Batch {
     bx(CANVAS, 0, 2.8, bz, W - 0.7, 0.32, bl - 0.06, 0.03);
     for (let i = 0; i < 4; i++) bx(0x9a9264, 0, 2.2, bed0 + 0.2 + (i * (bl - 0.4)) / 3, W - 0.02, 1.16, 0.06, 0);
     bx(TYRE, 0, 2.1, hz - 0.02, W - 0.5, 0.95, 0.03, 0); bx(OLIVE_DK, 0, 0.75, hz - 0.04, W + 0.04, 0.2, 0.16, 0.03);
-    for (const z of [-hz + 1.15, hz - 2.2, hz - 1.05]) for (const sx of [-1, 1]) wheel(sx * (hx - 0.24), z, 0.52);
+    for (const z of [-hz + 1.15, hz - 2.2, hz - 1.05]) for (const sx of [-1, 1]) wheel(sx, z, 0.52);
   }
   return b;
 }
