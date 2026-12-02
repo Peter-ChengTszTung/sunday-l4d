@@ -154,6 +154,8 @@ const NEAR_VS = /* glsl */ `uniform vec3 view_position; uniform vec3 uNear;
   }`;
 /** `uNear` for the lit puffs and for the comic stars (whose blast flash is meant to be huge), and the value that turns it off. */
 export const NEAR_PUFF = [0.3, 0.15, 1 / 0.35], NEAR_SPARK = [0.75, 0.1, 1 / 0.2], NEAR_OFF = [1e6, -1, 1];
+/** Teammates' flashlight beams the toon shader lights besides your own (the nearest ones that are on, see setMateTorches). */
+export const MATE_TORCHES = 3;
 const toonVS = (uv: boolean, parts = false, ink = false, inst = false, horde = false) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
@@ -169,6 +171,8 @@ const toonVS = (uv: boolean, parts = false, ink = false, inst = false, horde = f
 const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying vec3 vC; ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''} ${ink ? 'varying float vInk; uniform vec3 uInk;' : ''}
   ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'} uniform vec3 uSunDir; uniform vec3 uTorchPos; uniform vec3 uTorchDir; uniform float uTorchOn; uniform float uTorchUse; uniform float uTorchK;
+  // Teammates' torches (setMateTorches): xyz where the beam starts, w 1 while it is on; and which way it points.
+  uniform vec4 uMateTorch[${MATE_TORCHES}]; uniform vec3 uMateDir[${MATE_TORCHES}];
   uniform vec3 uAmbLo; uniform vec3 uAmbHi; uniform vec3 uSunCol; uniform vec3 uGrade; uniform vec3 uLampWarm; uniform vec3 uLampCool;
   // World light map (see atmo.ts): r = open sky, g = warm street lamps, b = cool ceiling fixtures.
   // With storeys the map holds one copy per storey side by side along u (uLightLv: storeys, storey
@@ -183,6 +187,17 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   // A step with a sliver of anti-aliasing, for light edges that cross big flat surfaces.
   float edge(float e, float w, float x) { return smoothstep(e - w, e + w, x); }
   float lampBand(float x) { return 0.26 * edge(0.07, 0.015, x) + 0.32 * edge(0.33, 0.015, x) + 0.42 * edge(0.62, 0.015, x); }
+  // One flashlight beam from \`at\` along \`dir\` on a surface facing \`n\`: a tight cone of three flat rings with slightly softened edges.
+  vec3 beam(vec3 at, vec3 dir, vec3 n) {
+    vec3 toFrag = vW - at; float d = length(toFrag); toFrag /= max(d, 0.001);
+    float cone = dot(toFrag, dir);
+    // On a wall at arm's length the three rings were a bullseye with a hot orange core: inside 3 m the two inner
+    // rings give most of their step away, every edge is three times as soft, and the tint goes near neutral.
+    float tfar = smoothstep(1.0, 3.0, d), soft = mix(3.0, 1.0, tfar);
+    float ringv = 0.2 * edge(0.930, 0.004 * soft, cone) + 0.32 * mix(0.75, 1.0, tfar) * edge(0.957, 0.003 * soft, cone) + 0.48 * mix(0.3, 1.0, tfar) * edge(0.978, 0.002 * soft, cone);
+    float reach = 1.0 - 0.3 * smoothstep(8.0, 10.0, d) - 0.35 * smoothstep(16.0, 19.0, d) - 0.35 * smoothstep(25.0, 30.0, d);
+    return mix(vec3(0.31, 0.30, 0.26), vec3(0.36, 0.33, 0.22), tfar) * ringv * reach * step(0.05, dot(n, -toFrag));
+  }
   void main(void) {
     ${ink ? 'if (vInk > 0.5) { gl_FragColor = vec4(fogged(vC * uInk, vW), 1.0); return; }' : ''}
     vec3 n = normalize(vN);
@@ -207,16 +222,11 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     // Inside the dark zone everything but the flashlight dims (an empty zone, the default, touches nothing).
     vec2 inZone = step(uShade.xy, vW.xz) * step(vW.xz, uShade.zw);
     light *= mix(1.0, uShadeK, inZone.x * inZone.y * uTorchUse);
-    // Flashlight: a tight cone of three flat rings with slightly softened edges.
-    vec3 toFrag = vW - uTorchPos; float d = length(toFrag); toFrag /= max(d, 0.001);
-    float cone = dot(toFrag, uTorchDir);
-    // On a wall at arm's length the three rings were a bullseye with a hot orange core: inside 3 m the two inner
-    // rings give most of their step away, every edge is three times as soft, and the tint goes near neutral.
-    float tfar = smoothstep(1.0, 3.0, d), soft = mix(3.0, 1.0, tfar);
-    float ringv = 0.2 * edge(0.930, 0.004 * soft, cone) + 0.32 * mix(0.75, 1.0, tfar) * edge(0.957, 0.003 * soft, cone) + 0.48 * mix(0.3, 1.0, tfar) * edge(0.978, 0.002 * soft, cone);
-    float reach = 1.0 - 0.3 * smoothstep(8.0, 10.0, d) - 0.35 * smoothstep(16.0, 19.0, d) - 0.35 * smoothstep(25.0, 30.0, d);
+    // Flashlights: yours, then any teammates' beams that are on (shared code above, so they look the same).
+    vec3 torch = beam(uTorchPos, uTorchDir, n) * uTorchOn;
+    for (int i = 0; i < ${MATE_TORCHES}; i++) if (uMateTorch[i].w > 0.5) torch += beam(uMateTorch[i].xyz, uMateDir[i], n);
     // uTorchK: how much the beam counts in this chapter's light (atmo.ts): next to nothing in daylight.
-    vec3 torch = mix(vec3(0.31, 0.30, 0.26), vec3(0.36, 0.33, 0.22), tfar) * ringv * reach * step(0.05, dot(n, -toFrag)) * uTorchOn * uTorchUse * uTorchK;
+    torch *= uTorchUse * uTorchK;
     // The beam lights a surface as if it were no paler than 0.92 (hue kept), so white paint and glass do not burn out.
     float bm = max(base.r, max(base.g, base.b));
     // A little of the lamp colour is added outright so warm pools still show on dark, cool asphalt.
@@ -448,6 +458,10 @@ const torchPos = new Float32Array([0, -100, 0]), torchDir = new Float32Array([0,
 sTorchPos.setValue(torchPos);
 sTorchDir.setValue(torchDir);
 sTorchOn.setValue(0);
+const sMateTorch = scope.resolve('uMateTorch[0]'), sMateDir = scope.resolve('uMateDir[0]');
+const mateTorch = new Float32Array(MATE_TORCHES * 4), mateDir = new Float32Array(MATE_TORCHES * 3);
+sMateTorch.setValue(mateTorch);
+sMateDir.setValue(mateDir);
 scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
 scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
 scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
@@ -505,6 +519,19 @@ export function setTorch(on: boolean, x: number, y: number, z: number, dx: numbe
   sTorchOn.setValue(on ? 1 : 0);
   torchPos[0] = x; torchPos[1] = y; torchPos[2] = z; sTorchPos.setValue(torchPos);
   torchDir[0] = dx; torchDir[1] = dy; torchDir[2] = dz; sTorchDir.setValue(torchDir);
+}
+/** A teammate's beam: where it starts and which way it points (unit length). */
+export interface MateTorch { x: number; y: number; z: number; dx: number; dy: number; dz: number }
+/** Teammates' flashlights to light the world with: the first MATE_TORCHES of `list`; the rest of the slots go dark. */
+export function setMateTorches(list: readonly MateTorch[]): void {
+  for (let i = 0; i < MATE_TORCHES; i++) {
+    const t = list[i];
+    mateTorch[i * 4 + 3] = t ? 1 : 0;
+    if (!t) continue;
+    mateTorch[i * 4] = t.x; mateTorch[i * 4 + 1] = t.y; mateTorch[i * 4 + 2] = t.z;
+    mateDir[i * 3] = t.dx; mateDir[i * 3 + 1] = t.dy; mateDir[i * 3 + 2] = t.dz;
+  }
+  sMateTorch.setValue(mateTorch); sMateDir.setValue(mateDir);
 }
 
 // ----------------------------------------------------------------- entities
