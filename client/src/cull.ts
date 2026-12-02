@@ -2,9 +2,12 @@
 //
 // The builders hand their merged geometry to `put()`. Each call stays one mesh and one draw call (one
 // vertex buffer, one index buffer), but its triangles are sorted into "parts": one per storey per 32 m
-// cell of the map, each a contiguous run of the index buffer. Hiding parts costs nothing: the mesh is
-// drawn as the range of its index buffer from the first part in sight to the last (with a box round
-// only those, for the engine's frustum test), and not at all when none is.
+// cell of the map, each a contiguous run of the index buffer. Hiding parts costs nothing: where the
+// device has multi-draw (WEBGL_multi_draw, nearly everywhere) the mesh is still one draw call, made of
+// one sub-draw per run of parts in sight, so the hidden parts between them are not drawn. Without it
+// (or `?cull=single`) it is drawn as the range of its index buffer from the first part in sight to the
+// last, gaps and all. Either way with a box round only the parts in sight, for the engine's frustum
+// test, and not at all when none is.
 //
 // Which parts are in sight is a table, looked up by the 4 m square and storey the camera is in: the map
 // is static and doors count as open, so it is worked out once per chapter by `npm run bake:cull` and kept
@@ -46,7 +49,7 @@ import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, type Level } from '../../shared/level';
 import type { Geo } from './geo';
-import { meshEntity } from './gfx';
+import { device, meshEntity } from './gfx';
 import { type Storeys, SLAB_T } from './worldkit';
 import { PVS } from './pvs';
 import { wallCaps, ceilingUnder } from './areas';
@@ -99,12 +102,18 @@ const CELL = 2;
 /**
  * `?cull=off`: one range per mesh as before, nothing hidden. `?cull=live`: ignore the baked table (work each tile
  * out on entering it). `?cull=hard`: also drops solids past the fog (changes the skyline: for comparison only).
+ * `?cull=single`: one range per mesh even where the device could multi-draw (the gaps between parts in sight are drawn).
  */
 const MODE = new URLSearchParams(location.search).get('cull') ?? '';
+/** Each mesh drawn as its runs of parts in sight, in one multi-draw call (see the top). */
+const MULTI = MODE !== 'off' && MODE !== 'single' && device.supportsMultiDraw;
 
 interface Batch { deco: boolean; /** Parts p0..p1 - 1, in index buffer order. */ p0: number; p1: number; /** First of its `n` slots. */ slot: number; n: number; tris: number }
-/** What to draw: the slots that are on, each with its index range and the box round what is in sight of it. */
-interface DrawList { slot: Int32Array; base: Int32Array; count: Int32Array; box: Float32Array; tris: number; parts: number }
+/**
+ * What to draw: the slots that are on, each with its index range and the box round what is in sight of it. With
+ * MULTI, entry i is also drawn as runs `runAt[i]`..`runAt[i + 1] - 1` (index ranges `rBase`, `rCount`), inside its range.
+ */
+interface DrawList { slot: Int32Array; base: Int32Array; count: Int32Array; box: Float32Array; tris: number; parts: number; runAt: Int32Array; rBase: Int32Array; rCount: Int32Array }
 export interface CullStats {
   /** Draw ranges there are, and that are on. */ meshes: number; shown: number;
   /** Triangles there are, and inside the ranges that are on. */ tris: number; shownTris: number;
@@ -127,6 +136,8 @@ export interface WorldCull {
   bake(log?: (done: number, of: number) => void): Uint8Array | null;
   /** Dev (scripts/check-cull.ts): every part, as a range of its mesh's index buffer; `mis` are that mesh's draw ranges. */
   debugParts(): { mis: pc.MeshInstance[]; base: number; count: number; deco: boolean }[];
+  /** Dev (scripts/check-cull.ts): the index ranges [base, count, ...] one of the mesh instances above draws now (none while it is off); null for any other. */
+  debugRanges(mi: pc.MeshInstance): number[] | null;
 }
 
 /** Sorted, disjoint spans of direction (see `pa`) that are blocked. */
@@ -570,18 +581,36 @@ export function buildCull(L: Level, S: Storeys, fogFar: number, add: (e: pc.Enti
     }
   }
 
-  /** The ranges that draw the parts marked in `v`: per mesh as many as it has slots, closing the smallest gaps first. */
-  const runs: number[] = [], out: number[] = [];
+  /**
+   * The ranges that draw the parts marked in `v`. MULTI: one per mesh, drawn as every run of parts in sight. Else per
+   * mesh as many as it has slots, closing the smallest gaps first.
+   */
+  const runs: number[] = [], out: number[] = [], subs: number[] = [], subAt: number[] = [];
   function drawList(v: Uint8Array): DrawList {
     const b = pBound;
     let tris = 0, parts = 0;
-    out.length = 0;
+    out.length = 0; subs.length = 0; subAt.length = 0;
     for (const bt of batches) {
       runs.length = 0;
       for (let p = bt.p0; p < bt.p1; p++) {
         if (!v[p]) continue;
         parts++;
         if (runs.length && runs[runs.length - 1] === p - 1) runs[runs.length - 1] = p; else runs.push(p, p);
+      }
+      if (MULTI && runs.length) {
+        const pa = runs[0], pb = runs[runs.length - 1];
+        let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+        subAt.push(subs.length / 2);
+        for (let r = 0; r < runs.length; r += 2) {
+          const ra = runs[r], rb = runs[r + 1], count = pBase[rb] + pCount[rb] - pBase[ra];
+          subs.push(pBase[ra], count);
+          tris += count / 3;
+          for (let p = ra, i = ra * 6; p <= rb; p++, i += 6) {
+            x0 = Math.min(x0, b[i]); y0 = Math.min(y0, b[i + 1]); z0 = Math.min(z0, b[i + 2]); x1 = Math.max(x1, b[i + 3]); y1 = Math.max(y1, b[i + 4]); z1 = Math.max(z1, b[i + 5]);
+          }
+        }
+        out.push(bt.slot, pBase[pa], pBase[pb] + pCount[pb] - pBase[pa], x0, y0 - DIP, z0, x1, y1, z1);
+        continue;
       }
       while (runs.length > bt.n * 2) {
         let at = 2, least = Infinity;
@@ -599,10 +628,15 @@ export function buildCull(L: Level, S: Storeys, fogFar: number, add: (e: pc.Enti
         tris += count / 3;
       }
     }
-    const n = out.length / 9, dl: DrawList = { slot: new Int32Array(n), base: new Int32Array(n), count: new Int32Array(n), box: new Float32Array(n * 6), tris, parts };
+    const n = out.length / 9, ns = subs.length / 2;
+    const dl: DrawList = { slot: new Int32Array(n), base: new Int32Array(n), count: new Int32Array(n), box: new Float32Array(n * 6), tris, parts, runAt: new Int32Array(MULTI ? n + 1 : 0), rBase: new Int32Array(ns), rCount: new Int32Array(ns) };
     for (let i = 0; i < n; i++) { dl.slot[i] = out[i * 9]; dl.base[i] = out[i * 9 + 1]; dl.count[i] = out[i * 9 + 2]; for (let q = 0; q < 6; q++) dl.box[i * 6 + q] = out[i * 9 + 3 + q]; }
+    if (MULTI) { for (let i = 0; i < n; i++) dl.runAt[i] = subAt[i]; dl.runAt[n] = ns; }
+    for (let i = 0; i < ns; i++) { dl.rBase[i] = subs[i * 2]; dl.rCount[i] = subs[i * 2 + 1]; }
     return dl;
   }
+  /** MULTI: per slot, its multi-draw commands (room for one sub-draw per part of its mesh). */
+  let cmds: (pc.DrawCommands | undefined)[] = [];
   /** The list in force, and per slot the last change that turned it on. */
   let current: DrawList | null = null, turn = 0, onAt = new Int32Array(0);
   function apply(dl: DrawList): void {
@@ -614,6 +648,11 @@ export function buildCull(L: Level, S: Storeys, fogFar: number, add: (e: pc.Enti
       const s = slot[i], m = slotMesh[s], prim = m.primitive[0], o = i * 6, bb = m.aabb;
       onAt[s] = turn;
       prim.base = base[i]; prim.count = cnt[i];
+      if (MULTI) {
+        const cmd = cmds[s]!, r0 = dl.runAt[i], r1 = dl.runAt[i + 1];
+        for (let r = r0; r < r1; r++) cmd.add(r - r0, dl.rCount[r], 1, dl.rBase[r]);
+        cmd.update(r1 - r0);
+      }
       bb.center.set((box[o] + box[o + 3]) / 2, (box[o + 1] + box[o + 4]) / 2, (box[o + 2] + box[o + 5]) / 2);
       bb.halfExtents.set((box[o + 3] - box[o]) / 2, (box[o + 4] - box[o + 1]) / 2, (box[o + 5] - box[o + 2]) / 2);
       m.aabb = bb; // (tells its mesh instance the box changed)
@@ -719,6 +758,7 @@ export function buildCull(L: Level, S: Storeys, fogFar: number, add: (e: pc.Enti
       pBound[o] = pBound[o + 1] = pBound[o + 2] = Infinity; pBound[o + 3] = pBound[o + 4] = pBound[o + 5] = -Infinity;
       for (let i = pBox[p] * 6, end = pBox[p + 1] * 6; i < end; i += 6) for (let q = 0; q < 3; q++) { pBound[o + q] = Math.min(pBound[o + q], boxes[i + q]); pBound[o + 3 + q] = Math.max(pBound[o + 3 + q], boxes[i + 3 + q]); }
     }
+    if (MULTI) for (const bt of batches) cmds[bt.slot] = slotMi[bt.slot].setMultiDraw(null, bt.p1 - bt.p0);
     everything = drawList(vis);
     if (off) return;
     if (occl) {
@@ -898,6 +938,16 @@ export function buildCull(L: Level, S: Storeys, fogFar: number, add: (e: pc.Enti
       seal();
       const dl = current ?? everything;
       return { meshes: slotMesh.length, shown: dl.slot.length, tris: totalTris, shownTris: dl.tris, parts: pBase.length, shownParts: dl.parts, ms, losMs, sweeps: lives, mode: off ? 'off' : table ? 'baked' : stale ? 'live' : 'loading' };
+    },
+    debugRanges(mi) {
+      const s = slotMi.indexOf(mi);
+      if (s < 0) return null;
+      const dl = current ?? everything, i = dl.slot.indexOf(s);
+      if (!mi.visible || i < 0) return [];
+      if (!MULTI) return [dl.base[i], dl.count[i]];
+      const out: number[] = [];
+      for (let r = dl.runAt[i]; r < dl.runAt[i + 1]; r++) out.push(dl.rBase[r], dl.rCount[r]);
+      return out;
     },
     debugParts() {
       return pBase.map((b, p) => { const bt = batches[pBatch[p]]; return { mis: slotMi.slice(bt.slot, bt.slot + bt.n), base: b, count: pCount[p], deco: bt.deco }; });

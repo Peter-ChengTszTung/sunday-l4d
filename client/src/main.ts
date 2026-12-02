@@ -14,7 +14,7 @@ import { buildSetPieces } from './setpieces';
 import { buildMounts, type MountAim } from './mounts';
 import { Chibi, survivorLook, zombieHorde } from './chibi';
 import { ViewModel, gunMuzzle } from './viewmodel';
-import { app, setTorch, setNearShrink } from './gfx';
+import { app, setTorch, setNearShrink, prewarmShaders } from './gfx';
 import { quatYXZ } from './geo';
 import { FX } from './fx';
 import { Sfx } from './audio';
@@ -89,6 +89,7 @@ function loadChapter(ch: number): void {
 function useLevel(next: Level): void {
   world.dispose(); pieces.dispose(); mounts.dispose(); traps.dispose();
   L = next; world = buildWorld(L); pieces = buildSetPieces(L, sfx, fx); mounts = buildMounts(L); traps = buildTraps(L, sfx);
+  prewarmShaders(); // the new chapter's own materials (water, weather...), before anyone sees them
   me.mount = -1;
   step = 0; qc = 0; doors = 0; qx = null;
   ch5.level(L);
@@ -2324,6 +2325,8 @@ app.on('update', (dt: number) => {
   fx.update(dt, cam.rot);
 });
 app.start();
+// Compile every shader program behind the lobby card, not on the first zombie, shot or teammate (see gfx.ts).
+prewarmShaders();
 // The stats panel (frame time, CPU/GPU, draw calls) is a Graphics setting, always on under `?debug`: see gfxui.ts.
 
 // Debug: `?debug&step=N` jumps the room to quest step N after joining (dev server only).
