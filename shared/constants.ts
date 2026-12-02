@@ -301,6 +301,12 @@ export const CHARGER = {
   levelStun: 2.2, levelMelee: 3,
   /** Bowling: other survivors within `bowlR` m of the rush's line when it hits someone take `bowlDmg` and a `bowlKnock` m/s shove aside. */
   bowlR: 1.2, bowlDmg: 6, bowlKnock: 9,
+  /**
+   * Lining up (Room.chargerRush). With its rush due within POS.ready s it waits up to `wait` m outside minRange rather
+   * than walk inside it; with them inside minRange it stops swatting and backs off to a launch spot (Room.launch).
+   * Still that close `backOff` s after the rush came ready, it winds up where it stands (the same windup and tell).
+   */
+  wait: 1, backOff: 2.5,
 };
 /**
  * Leaper tuning. It crouches `windup` s, then pounces at `speed` m/s for up to `leapTime` s; `cooldown` s between pounces.

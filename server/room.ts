@@ -3383,6 +3383,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   private tickAttack(c: ZCtx): void {
     const { z, T } = c;
     z.t -= c.dt; this.faceTgt(c);
+    // A Charger's rush cooldown runs while it swats too (else one kept swatting never got its rush back).
+    if (z.type === ZT.CHARGER) z.sp -= c.dt;
     if (!z.hitDone && z.t <= T.cd - 0.3) {
       z.hitDone = true;
       const victim = this.players.get(z.target);
@@ -3911,18 +3913,20 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
 
   /**
    * Launch spot (Charger, Leaper, Piggyback): within reach with the attack (nearly) ready but no clear
-   * run at the target, walk to a nearby node that has one to where they will be. The windup still
-   * starts in decide once it stands there with a clear run. False when this doesn't apply (or it has
+   * run at the target, walk to a nearby node that has one to where they will be (a Charger with them
+   * inside its minRange has no usable run: this is it backing off for room, Room.chargerRush). The windup
+   * still starts in decide once it stands there with a clear run. False when this doesn't apply (or it has
    * hunted too long: it walks in for POS.rest s).
    */
   private launch(c: ZCtx): boolean {
     const { z, tgt: t, d } = c, S = this.spec;
     let ready: number;
-    if (z.type === ZT.CHARGER) { S.near = CHARGER.minRange + 1; S.far = CHARGER.maxRange - 4; ready = z.sp; }
+    if (z.type === ZT.CHARGER) { S.near = CHARGER.minRange + CHARGER.wait; S.far = CHARGER.maxRange - 4; ready = z.sp; }
     else if (z.type === ZT.LEAPER) { S.near = 5.5; S.far = 10.5; ready = z.leapCd; }
     else if (z.type === ZT.PIGGYBACK) { S.near = PIGGY.leapMin + 1; S.far = PIGGY.leapMax - 1.5; ready = z.leapCd; }
     else return false;
-    const bodyLine = z.run && z.runTgt === t.id;
+    // A Charger's run from inside its minRange is no use to it: it backs off for room (Room.chargerRush).
+    const bodyLine = z.run && z.runTgt === t.id && !(z.type === ZT.CHARGER && d <= CHARGER.minRange);
     if (t.st !== PSTATE.ALIVE || t.pinned || !c.level || bodyLine || ready > POS.ready || d > S.far + POS.reach || this.time < z.posNo) {
       z.posAge = 0;
       if (z.posMode === 2) { z.pos = -1; this.posFree(z); }
@@ -3957,11 +3961,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     // Charges and leaps need a line its body can travel, not just sight: over a counter, a bed or a low
     // fence it would only slam into it (z.run: moveZombie's clear-line test, a few times a second).
     const bodyLine = z.run && z.runTgt === target.id;
-    if (z.type === ZT.CHARGER && target.st === PSTATE.ALIVE && !target.pinned && z.sp <= 0 && d > CHARGER.minRange && d < CHARGER.maxRange
-      && level && bodyLine && this.sees(c)) {
-      z.st = ZSTATE.WINDUP; z.t = CHARGER.windup; this.faceTgt(c);
-      return true;
-    }
+    // Before its swat: with the rush (nearly) ready it lines that up instead (Room.chargerRush).
+    if (z.type === ZT.CHARGER && this.chargerRush(c, bodyLine)) return true;
     if (z.type === ZT.SNATCHER && level) {
       if (target.st === PSTATE.ALIVE && !target.pinned && z.sp <= 0 && d > SNATCHER.minRange && d < SNATCHER.maxRange && this.sees(c)) {
         z.st = ZSTATE.WINDUP; z.t = SNATCHER.windup; this.faceTgt(c);
@@ -4001,7 +4002,39 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       z.st = ZSTATE.ATTACK; z.t = T.cd; z.hitDone = false; z.target = target.id; this.faceTgt(c);
       return true;
     }
-    // In reach but no clear run: walk to a spot that has one (Room.launch).
+    // In reach but no clear run: walk to a spot that has one (Room.launch; a Charger's chargerRush already looked).
+    return z.type !== ZT.CHARGER && this.launch(c);
+  }
+
+  /** Charger: room time its rush was first ready with its target inside CHARGER.minRange (none: not so). See chargerRush. */
+  private cramped = new WeakMap<Zombie, number>();
+
+  /**
+   * The Charger's rush (CHARGER), ahead of its swat. Ready, its target beyond minRange with sight and a clear run: wind
+   * up. Due within POS.ready s with such a run from just outside minRange (CHARGER.wait m): wait there, facing them,
+   * rather than walk inside it. Due with them inside minRange: back off to a launch spot (Room.launch) to get room,
+   * not swatting while it does (with no spot found it walks in and swats as before). Still that close
+   * CHARGER.backOff s after it came ready (a dead end, someone keeping up
+   * with it, no spot): wind up where it stands. Every rush has the full windup, which a shove still interrupts. True if
+   * that took the tick.
+   */
+  private chargerRush(c: ZCtx, bodyLine: boolean): boolean {
+    const { z, tgt: t, d } = c;
+    const ok = t.st === PSTATE.ALIVE && !t.pinned && c.level, close = d <= CHARGER.minRange;
+    if (!ok || z.sp > 0) this.cramped.delete(z);
+    else if (close && !this.cramped.has(z)) this.cramped.set(z, this.time);
+    const since = this.cramped.get(z);
+    if (ok && z.sp <= 0 && d < CHARGER.maxRange && bodyLine && (!close || (since !== undefined && this.time - since >= CHARGER.backOff)) && this.sees(c)) {
+      z.st = ZSTATE.WINDUP; z.t = CHARGER.windup; this.faceTgt(c);
+      // A shove that breaks this windup has it look for room again first.
+      this.cramped.delete(z);
+      return true;
+    }
+    if (ok && z.sp <= POS.ready && !close && d <= CHARGER.minRange + CHARGER.wait && bodyLine && this.sees(c)) {
+      z.st = ZSTATE.IDLE; this.faceTgt(c); this.runCheck(c);
+      return true;
+    }
+    // No clear run, or too close for one: a launch spot (false while the rush is far off, the target is down, etc.).
     return this.launch(c);
   }
 

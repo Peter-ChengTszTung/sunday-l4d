@@ -384,7 +384,8 @@ export const PICK = { near: 3 };
  * another node beats its current one by `margin`. Kiters search while within the band's far edge +
  * `engage` m, else (or when no node in reach has a shot) they walk in on the flow field.
  * Launch spot (Charger, Leaper, Piggyback): within the type's range + `reach` m of its target, attack
- * ready within `ready` s, but no clear body line: the same search keeps only nodes with sight and a
+ * ready within `ready` s, but no clear body line (a Charger's from inside CHARGER.minRange counts as none: it backs
+ * off for room, Room.chargerRush): the same search keeps only nodes with sight and a
  * clear run to the target's spot in `launchLead` s, preferring short walks (`travel`) and the middle of
  * the range (`mid` per m off it). It gives up after `giveUp` s on one hunt and walks in for `rest` s.
  * Both keep apart: a node within `spaceR` m of where another special stands or is heading on that
