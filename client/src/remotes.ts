@@ -7,7 +7,7 @@ import { isIndoor, type Level } from '../../shared/level';
 import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../shared/protocol';
 import { Chibi, ActionTag, survivorLook, zombieLook, nameTag, type ChibiLook, type Pose } from './chibi';
 import { worldGun } from './viewmodel';
-import { app } from './gfx';
+import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
 import type { FX } from './fx';
 import type { Sfx } from './audio';
 import type { Hud } from './hud';
@@ -21,6 +21,7 @@ export interface Mate {
   /** Seconds left of the close-in swing pose. */ swing: number;
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   /** Mounted gun they man (ChapterDef.mounts index, -1 = none) and their look pitch (the gun follows both). */ mount: number; pitch: number;
+  /** Look pitch eased toward `pitch`, for their flashlight beam (so it sweeps instead of hopping each snapshot). */ aim: number;
   /** PSTATUS bits (PlayerSnap[16]): knocked flat, under a sheet, swallowed (not drawn). */ status: number;
   /** ANIM bits they send (PlayerSnap[11]): torch on, reloading, healing, reviving. */ anim: number;
   /** What their hands are busy with (ACT), the weapon or med it is for, seconds since it began, and the tag over their head that shows it. */
@@ -87,6 +88,11 @@ const TIPS: Record<number, string> = {
 };
 
 const _a: V3 = { x: 0, y: 0, z: 0 }, _b: V3 = { x: 0, y: 0, z: 0 };
+/** Teammates farther than this from the camera (m) do not light the world with their flashlight (the beam fades out by 30 m). */
+const TORCH_SEE = 45;
+/** Reused every frame: teammates' beams, and how far each starts from the camera, nearest first. */
+const torchPool: (MateTorch & { d: number })[] = Array.from({ length: MATE_TORCHES }, () => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, d: 0 }));
+const torches: (MateTorch & { d: number })[] = [];
 
 export class Remotes {
   readonly mates = new Map<number, Mate>();
@@ -118,7 +124,7 @@ export class Remotes {
     chibi.group.addChild(actTag.entity);
     chibi.group.enabled = false;
     app.root.addChild(chibi.group);
-    const m: Mate = { id: r.id, name: r.name, look: r.look, color, chibi, tag, gun: null, gunW: -1, x: 0, y: 0, z: 0, ry: 0, tx: 0, ty: 0, tz: 0, tr: 0, hp: 100, st: 0, respawn: 0, rev: 0, speed: 0, stride: 0, swing: 0, near: true, mount: -1, pitch: 0, status: 0, anim: 0, act: 0, actW: 0, actT: 0, actTag };
+    const m: Mate = { id: r.id, name: r.name, look: r.look, color, chibi, tag, gun: null, gunW: -1, x: 0, y: 0, z: 0, ry: 0, tx: 0, ty: 0, tz: 0, tr: 0, hp: 100, st: 0, respawn: 0, rev: 0, speed: 0, stride: 0, swing: 0, near: true, mount: -1, pitch: 0, aim: 0, status: 0, anim: 0, act: 0, actW: 0, actT: 0, actTag };
     this.mates.set(r.id, m);
     return m;
   }
@@ -141,7 +147,7 @@ export class Remotes {
       m.tx = x; m.ty = y; m.tz = z; m.tr = ry; m.hp = hp; m.st = st; m.rev = rev; m.respawn = respawn; m.mount = p[15] ?? -1; m.pitch = rx;
       m.status = p[16] ?? 0; m.anim = anim ?? 0;
       this.setAct(m, actOf(m.anim), m.anim & ANIM.HEAL ? animMed(m.anim) : w);
-      if (fresh || Math.hypot(x - m.x, z - m.z) > 8 || Math.abs(y - m.y) > 2) { m.x = x; m.y = y; m.z = z; m.ry = ry; }
+      if (fresh || Math.hypot(x - m.x, z - m.z) > 8 || Math.abs(y - m.y) > 2) { m.x = x; m.y = y; m.z = z; m.ry = ry; m.aim = rx; }
       m.chibi.group.enabled = st !== PSTATE.DEAD;
       if (m.gunW !== w) {
         // The gun meshes are shared per weapon (see worldGun), so swapping only replaces a small entity.
@@ -267,6 +273,7 @@ export class Remotes {
     for (const c of this.corpses) this.releaseChibi(c.chibi);
     this.corpses.length = 0;
     this.pinned.clear(); this.pinBy.clear();
+    setMateTorches([]);
   }
 
   /** Spare zombie chibis by look: reused instead of building (and later destroying) a new one per spawn. */
@@ -303,6 +310,31 @@ export class Remotes {
   }
 
   // ----------------------------------------------------------------- frame
+  /**
+   * Teammates' flashlights light the world as yours does: the nearest MATE_TORCHES to the camera that are on.
+   * Like your own (main.ts updateCamera) a beam is out while they are down, and with them inside a boss.
+   */
+  private mateTorches(cam: V3): void {
+    torches.length = 0;
+    for (const m of this.mates.values()) {
+      if (!m.chibi.group.enabled || m.st !== PSTATE.ALIVE || !(m.anim & ANIM.TORCH) || m.status & PSTATUS.SWALLOWED) continue;
+      // From just under their eye, the way they look (main.ts: your beam starts 0.1 m under the camera).
+      const y = m.y + PLAYER.eye - 0.1, d = Math.hypot(m.x - cam.x, y - cam.y, m.z - cam.z);
+      if (d > TORCH_SEE) continue;
+      let i = torches.length;
+      if (i === MATE_TORCHES) { if (d >= torches[i - 1].d) continue; i--; }
+      else torches.push(torchPool[i]);
+      // Insertion into the short list, nearest first.
+      const t = torches[i];
+      for (; i > 0 && torches[i - 1].d > d; i--) torches[i] = torches[i - 1];
+      torches[i] = t;
+      const c = Math.cos(m.aim);
+      t.x = m.x; t.y = y; t.z = m.z; t.d = d;
+      t.dx = -Math.sin(m.ry) * c; t.dy = Math.sin(m.aim); t.dz = -Math.cos(m.ry) * c;
+    }
+    setMateTorches(torches);
+  }
+
   /** Ease everyone toward their latest snapshot, pose and draw them, and voice the crowd. */
   update(dt: number, time: number, view: RemotesView): void {
     const { me, sfx, fx } = this.deps;
@@ -313,7 +345,7 @@ export class Remotes {
     for (const m of this.mates.values()) {
       if (!m.chibi.group.enabled) continue;
       const px = m.x, pz = m.z;
-      m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.z += (m.tz - m.z) * k; m.ry = lerpAngle(m.ry, m.tr, k);
+      m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k; m.z += (m.tz - m.z) * k; m.ry = lerpAngle(m.ry, m.tr, k); m.aim += (m.pitch - m.aim) * k;
       m.speed += (Math.hypot(m.x - px, m.z - pz) / Math.max(dt, 1e-4) - m.speed) * 0.2;
       if (m.st === PSTATE.ALIVE && m.speed > 1 && m.speed < 12) {
         const fl = L.floorBelow(m.x, m.y + 0.3, m.z);
@@ -350,6 +382,7 @@ export class Remotes {
       m.actTag.set(act ? this.actText(m) : null, this.actProgress(m), ACT_COLOR[act]);
       if (act) m.actTag.entity.setRotation(cam.rot);
     }
+    this.mateTorches(cam);
     for (const z of this.zeds.values()) {
       z.x += (z.tx - z.x) * k; z.y += (z.ty - z.y) * k; z.z += (z.tz - z.z) * k; z.ry = lerpAngle(z.ry, z.tr, k);
       // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
