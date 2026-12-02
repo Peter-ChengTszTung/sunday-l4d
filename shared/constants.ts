@@ -241,7 +241,7 @@ export const ZTYPES: ZombieDef[] = [
   // --- Chapter 5 (docs/ch5-contract.md). Each row's stats belong to the agent building that type; keep ids and order.
   // The Snorer (signature boss, server/bosses/snorer.ts, tuning shared/bosses.ts SNORER): lies across the Maple tunnel's
   // mouth and never walks (speed 0). No swing: his breath does the work. `hp` is for 4 survivors on Normal.
-  { id: 'snorer', name: 'Snorer', hp: 5000, speed: 0, dmg: 0, range: 0, cd: 6, scale: 2.4, radius: 1.3, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.5, noHead: true },
+  { id: 'snorer', name: 'Snorer', hp: 9000, speed: 0, dmg: 0, range: 0, cd: 6, scale: 2.4, radius: 1.3, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.5, noHead: true },
   // Under-Bed (special, server/specials/underbed.ts, tuning shared/specials.ts UNDERBED): hides under a car or a bed
   // (LevelBuilder.hide) and grabs ankles: its victim is rooted but still shoots. `speed` is once it has crawled out; `dmg` its swat then.
   { id: 'underbed', name: 'Under-Bed', hp: 150, speed: 3.6, dmg: 5, range: 1.15, cd: 1, scale: 0.9, radius: 0.36, leapDmg: 0, boomDmg: 0, boomRadius: 0 },

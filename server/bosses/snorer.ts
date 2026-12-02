@@ -18,7 +18,7 @@
 //
 // Phases (floorOf): his health can't go below 1 - k / rolls of what he came with until roll k has begun, nor below
 // SNORER.lastFloor until the last bubble has popped. So every fight has SNORER.rolls pops and rolls - 1 rolls, whatever
-// the team: a lone survivor's 2000 health no longer runs out in the second choke.
+// the team: a lone survivor's 3600 health no longer runs out in the second choke.
 //
 // Anti-cheese (he can't reach anyone, so "stand out of range and plink" must not work): only survivors inside the
 // gust zone hurt him. Out there damage is x SNORER.farMul (0) and a bubble claim is not a bubble hit; a feed line says

@@ -83,7 +83,7 @@ No two agents edit the same file. If you need a change in a file you don't own, 
 
 | ZT | id | Name (zh-hant) | hp | speed | dmg | scale / radius | Notes |
 |---|---|---|---|---|---|---|---|
-| 18 `ZT.SNORER` | `snorer` | Snorer (打呼大王) | 5000 (4p Normal) | 0 | 0 | 2.4 / 1.3 | `boss`, `noHead`, fat 1.5; never walks |
+| 18 `ZT.SNORER` | `snorer` | Snorer (打呼大王) | 9000 (4p Normal; 3600 solo) | 0 | 0 | 2.4 / 1.3 | `boss`, `noHead`, fat 1.5; never walks |
 | 19 `ZT.UNDERBED` | `underbed` | Under-Bed (床底怪) | 150 | 3.6 (once out) | 5 swat | 0.9 / 0.36 | special; `isRooter` |
 | 20 `ZT.HARDHAT` | `hardhat` | Hardhat (安全帽怪) | 60 | 4.6 | 6 | 1.02 / 0.38 | `common`, `noHead` |
 

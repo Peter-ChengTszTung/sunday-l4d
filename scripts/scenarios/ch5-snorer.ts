@@ -220,7 +220,7 @@ export default [
       const max = z.hp, big = () => { t.room.damageZombie(z, max * 10, t.me, false, { kind: 'bullet', sx: t.me.x, sz: t.me.z }); t.ticks(1); };
       const near = (got: number, want: number, what: string) => t.expect(Math.abs(got - want) < 0.01, `${what}: health ${got.toFixed(1)}, want ${want.toFixed(1)}`);
       t.cmd('tp 29,40');
-      t.eq(max, 2000, 'a lone survivor on Normal: 2000 health (the case that used to end in the second choke)');
+      t.eq(max, 3600, 'a lone survivor on Normal: 3600 health (the case that used to end in the second choke)');
       for (let k = 1; k <= SNORER.rolls; k++) {
         const last = k === SNORER.rolls, floor = last ? max * SNORER.lastFloor : max * (1 - k / SNORER.rolls);
         t.until(() => act(z) !== BACT.snorer.ROLL, SNORER.roll + 1, 'the roll is over');
