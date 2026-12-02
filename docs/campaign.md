@@ -1064,3 +1064,9 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 - **2 → 3:** The freight lift drops into the Galleria's service tunnel, which runs under the river and comes up at the rail yard's switchman's hut.
 - **3 → 4:** Bertha climbs the hill line through the fog until a fallen pine stops her at Pinecone Hollow station, just as the sky starts to pale.
 - **Epilogue:** The No. 9 crosses the bridge into the sunrise while the Morning Bell rings over a sleeping valley, and on the radio Wren hums a morning song this time instead of a lullaby.
+
+---
+
+## Campaign 2
+
+The story continues in the second campaign, "Wake-Up Call" (chapters 5 to 8, each split into parts that are maps of their own): [`docs/campaign2.md`](campaign2.md). It picks up at 9:10 the same morning, with the No. 9 stuck in a jam on the Route 9 viaduct.
