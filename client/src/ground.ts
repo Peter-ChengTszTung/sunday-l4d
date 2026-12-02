@@ -30,12 +30,27 @@ const INKC = 'rgba(26,18,38,';
 // Chunk textures are streamed: painted when a chunk comes within the fog distance plus LOAD metres of the
 // camera, and freed once it is DROP metres beyond it (the gap is hysteresis, so pacing a boundary is free).
 // Each chunk texture is ~5 MB with mips, so DROP stays tight: a chunk behind the fog is only worth a repaint.
+// LOAD is also the approach band in which a chunk is painted a little each frame (see `update`). If a chunk
+// reached the fog edge before its paint was done, the rest would be painted at once. At twice running speed, at
+// 20 fps, that never happened.
 const LOAD = 12, DROP = 16;
 // Slack on the camera-to-chunk distance: metres, and screen pixels (see `update`; half a pixel is the true bound).
 const SLACK_M = 1, SLACK_PX = 0.75;
+/** Milliseconds of painting a frame may spend on the approach band (a whole chunk took 4-7 ms in one go). */
+const BUDGET_MS = 1.5;
+
+/**
+ * A texture's paint as a generator that pauses between rows of tiles. While the chunk streams in, it runs a few
+ * rows a frame; when the chunk must show now, it runs to the end. Either way the canvas gets the same calls in
+ * the same order, only spread over frames. (The browser can still rasterise a few anti-aliased edge pixels a
+ * shade differently, depending on where it flushed the canvas between frames.)
+ */
+interface Plan { cv: HTMLCanvasElement; steps: Generator<void, void, void> }
+const paintAll = (p: Plan): HTMLCanvasElement => { while (!p.steps.next().done); return p.cv; };
 
 interface Chunk {
-  mi: pc.MeshInstance; x0: number; z0: number; x1: number; z1: number; tex: pc.Texture | null; paint: () => HTMLCanvasElement;
+  mi: pc.MeshInstance; x0: number; z0: number; x1: number; z1: number; tex: pc.Texture | null; plan: () => Plan;
+  /** Distance (m) the last `update` measured to the camera. */ d: number;
   /** The floors of the storeys above the ground (one atlas for the chunk): streamed by horizontal distance. */ upper?: boolean;
   /** A decal mesh (lettering, arrows): hidden while its atlas is not loaded. */ decal?: boolean;
 }
@@ -92,22 +107,24 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   waterMat.update();
   drawAs(DRAW.WATER, waterMat);
 
-  /** Paints the ground of one chunk (tile rect). Deterministic, so a chunk can be repainted at any time. */
-  const paintChunk = (cx0: number, cz0: number, cx1: number, cz1: number): HTMLCanvasElement => {
+  /** Paints the ground of one chunk (tile rect; see `Plan`). Deterministic, so a chunk can be repainted at any time. */
+  const planChunk = (cx0: number, cz0: number, cx1: number, cz1: number): Plan => {
     const cw = cx1 - cx0, chh = cz1 - cz0;
     const cv = document.createElement('canvas');
     cv.width = cw * PX; cv.height = chh * PX;
     const g = cv.getContext('2d')!;
-    g.fillStyle = '#1a1730'; g.fillRect(0, 0, cv.width, cv.height);
-    g.translate(-cx0 * PX, -cz0 * PX);
-    paintTiles(g, 0, cx0, cz0, cx1, cz1);
-    return cv;
+    return { cv, steps: (function* () {
+      g.fillStyle = '#1a1730'; g.fillRect(0, 0, cv.width, cv.height);
+      g.translate(-cx0 * PX, -cz0 * PX);
+      yield* paintTiles(g, 0, cx0, cz0, cx1, cz1);
+    })() };
   };
   /**
    * Paints the floor of storey `lv` over a tile rect into `g`, whose transform maps tile (x, z) to
-   * pixel (x * PX, z * PX). Also paints one tile of margin around the rect.
+   * pixel (x * PX, z * PX). Also paints one tile of margin around the rect. Pauses after each row of
+   * tiles of each pass (see `Plan`).
    */
-  const paintTiles = (g: CanvasRenderingContext2D, lv: number, cx0: number, cz0: number, cx1: number, cz1: number): void => {
+  const paintTiles = function* (g: CanvasRenderingContext2D, lv: number, cx0: number, cz0: number, cx1: number, cz1: number): Generator<void, void, void> {
     const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv), o = lv * WH;
     // What casts a contact shadow: walls (upstairs, open air does not).
     // (A shut burst-room door's tile too: it has to look like the wall its look-alikes are.)
@@ -116,7 +133,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     const hl = (x0: number, y: number, x1: number) => g.fillRect(x0, y, x1 - x0, 1);
     const vl = (x: number, y0: number, y1: number) => g.fillRect(x, y0, 1, y1 - y0);
     // Draw a margin of neighbouring tiles too, so decals and shadows that straddle a chunk edge match up.
-    for (let z = cz0 - 1; z <= cz1; z++) for (let x = cx0 - 1; x <= cx1; x++) {
+    for (let z = cz0 - 1; z <= cz1; z++, yield) for (let x = cx0 - 1; x <= cx1; x++) {
       let f = floorOf(x, z);
       if (f === F.NONE) continue;
       const st = AREA_STYLES[area[o + z * W + x]];
@@ -204,7 +221,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       }
     }
     // Baked contact shadow: two flat steps of darkening along walls (and water banks from the wet side).
-    for (let z = cz0 - 1; z <= cz1; z++) for (let x = cx0 - 1; x <= cx1; x++) {
+    for (let z = cz0 - 1; z <= cz1; z++, yield) for (let x = cx0 - 1; x <= cx1; x++) {
       const f = floorOf(x, z);
       if (f === F.NONE || f === F.WATER) continue;
       const px = x * PX, pz = z * PX, a = Math.round(PX * 0.11), b = Math.round(PX * 0.27);
@@ -235,8 +252,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         }
       }
     }
+    yield;
     // Decals: puddles, scattered paper, drain stains. Deterministic per tile.
-    for (let z = cz0 - 1; z <= cz1; z++) for (let x = cx0 - 1; x <= cx1; x++) {
+    for (let z = cz0 - 1; z <= cz1; z++, yield) for (let x = cx0 - 1; x <= cx1; x++) {
       const f = floorOf(x, z);
       if (f === F.NONE || f === F.WATER || def.propCell[o + z * W + x] || def.doorCell[o + z * W + x] >= 0 || def.ramp[o + z * W + x]) continue;
       const r = hash2(x * 13 + 5, z * 17 + 3), q = hash2(x * 3 + 11, z * 5 + 29), px = x * PX, pz = z * PX;
@@ -333,7 +351,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     if (geo.idx.length) {
       const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
       mi.setParameter('uTex', whiteTex);
-      chunks.push({ mi, x0, z0, x1, z1, tex: null, paint: () => paintChunk(cx0, cz0, cx1, cz1) });
+      chunks.push({ mi, x0, z0, x1, z1, tex: null, d: Infinity, plan: () => planChunk(cx0, cz0, cx1, cz1) });
     }
     if (water.idx.length) ctx.add(meshEntity(ctx.mesh(water), waterMat));
   });
@@ -364,26 +382,27 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         geo.uv.push(u0, v0, u0, v1, u1, v1, u1, v0); geo.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
       }
     }
-    const paint = (): HTMLCanvasElement => {
+    const plan = (): Plan => {
       const cv = document.createElement('canvas');
       // Storeys stack down the atlas: on a tall building it could outgrow the GPU's texture limit, so shrink it to fit.
       const k = Math.min(1, device.maxTextureSize / (aw * PX), device.maxTextureSize / (ah * PX));
       cv.width = Math.floor(aw * PX * k); cv.height = Math.floor(ah * PX * k);
       const g = cv.getContext('2d')!;
-      g.scale(k, k);
-      g.fillStyle = '#1a1730'; g.fillRect(0, 0, aw * PX, ah * PX);
-      for (const b of boxes) {
-        g.save();
-        g.beginPath(); g.rect(0, b.oy * PX, (b.x1 - b.x0 + 1) * PX, (b.z1 - b.z0 + 1) * PX); g.clip();
-        g.translate((0.5 - b.x0) * PX, (0.5 + b.oy - b.z0) * PX);
-        paintTiles(g, b.lv, b.x0, b.z0, b.x1, b.z1);
-        g.restore();
-      }
-      return cv;
+      return { cv, steps: (function* () {
+        g.scale(k, k);
+        g.fillStyle = '#1a1730'; g.fillRect(0, 0, aw * PX, ah * PX);
+        for (const b of boxes) {
+          g.save();
+          g.beginPath(); g.rect(0, b.oy * PX, (b.x1 - b.x0 + 1) * PX, (b.z1 - b.z0 + 1) * PX); g.clip();
+          g.translate((0.5 - b.x0) * PX, (0.5 + b.oy - b.z0) * PX);
+          yield* paintTiles(g, b.lv, b.x0, b.z0, b.x1, b.z1);
+          g.restore();
+        }
+      })() };
     };
     const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
     mi.setParameter('uTex', whiteTex);
-    chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, paint, upper: true });
+    chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, d: Infinity, plan, upper: true });
   });
 
   // ------------------------------------------------- curbs, banks, lane dashes
@@ -516,24 +535,27 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         }
         geo.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
       }
-      const paint = (): HTMLCanvasElement => {
+      // Pauses after each sprite.
+      const plan = (): Plan => {
         const cv = document.createElement('canvas'); cv.width = aw; cv.height = ah;
         const g = cv.getContext('2d')!;
-        for (const sp of list) {
-          g.save();
-          g.beginPath(); g.rect(sp.px, sp.py, Math.ceil(sp.w * K * sp.k) + 2, Math.ceil(sp.h * K * sp.k) + 2); g.clip();
-          g.translate(sp.px + 1 + (sp.w * K * sp.k) / 2, sp.py + 1 + (sp.h * K * sp.k) / 2); g.scale(K * sp.k, K * sp.k);
-          sp.draw(g);
-          g.restore();
-        }
-        return cv;
+        return { cv, steps: (function* () {
+          for (const sp of list) {
+            g.save();
+            g.beginPath(); g.rect(sp.px, sp.py, Math.ceil(sp.w * K * sp.k) + 2, Math.ceil(sp.h * K * sp.k) + 2); g.clip();
+            g.translate(sp.px + 1 + (sp.w * K * sp.k) / 2, sp.py + 1 + (sp.h * K * sp.k) / 2); g.scale(K * sp.k, K * sp.k);
+            sp.draw(g);
+            g.restore();
+            yield;
+          }
+        })() };
       };
       const mi = ctx.add(meshEntity(ctx.mesh(geo), decalMat)).render!.meshInstances[0];
       mi.setParameter('uTex', whiteTex);
       mi.visible = false;
       // Blended draws go back to front: paint on the floor is behind everything else that blends, so it goes first.
       mi.calculateSortDistance = () => 4e8;
-      chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, paint, upper, decal: true });
+      chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, d: Infinity, plan, upper, decal: true });
     });
   }
 
@@ -572,29 +594,49 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
 
   // A fragment at or beyond the fog distance comes out as flat fog colour whatever its texture holds, so
   // only the chunks around the camera need one. Anything that can show is painted at once (a chunk takes a
-  // few milliseconds); chunks in the approach band are painted one per frame.
+  // few milliseconds: on arrival, or after a jump); the nearest chunk in the approach band is painted a few
+  // rows a frame (BUDGET_MS), and uploaded on a frame of its own once it is done.
   const far = theme.fogFar;
+  /** The chunk being painted bit by bit, its plan, and whether the paint is finished. */
+  let job: { c: Chunk; p: Plan; done: boolean } | null = null;
+  const drop = (): void => { if (job) { job.p.cv.width = job.p.cv.height = 0; job = null; } };
+  /** Hand a finished canvas to the GPU. A lost context repaints it all at once from a fresh plan. */
+  const show = (c: Chunk, cv: HTMLCanvasElement): void => {
+    let first: HTMLCanvasElement | null = cv;
+    c.tex = canvasTexture(() => { const out = first ?? paintAll(c.plan()); first = null; return out; });
+    c.mi.setParameter('uTex', c.tex);
+    if (c.decal) c.mi.visible = true;
+  };
   return {
     update(camX, camY, camZ) {
       // With MSAA, a pixel the chunk only partly covers is shaded at the pixel centre, which can lie just
       // off the chunk: on the ground up to half a pixel nearer the camera, and at a grazing angle a pixel
       // spans metres. So measure to where a ray SLACK_PX pixels below the chunk's nearest point lands.
       const h = Math.max(camY, 0.05), px = pixelAngle() * SLACK_PX;
-      let spare = 1;
+      let next: Chunk | null = null;
       for (const c of chunks) {
         const rho = Math.hypot(Math.max(c.x0 - camX, camX - c.x1, 0), Math.max(c.z0 - camZ, camZ - c.z1, 0)) - SLACK_M;
         const a = Math.atan2(h, Math.max(rho, 0)) + px;
-        const d = rho <= 0 || a >= 1.5 ? 0 : c.upper ? rho : Math.hypot(h / Math.tan(a), h);
+        const d = c.d = rho <= 0 || a >= 1.5 ? 0 : c.upper ? rho : Math.hypot(h / Math.tan(a), h);
         if (c.tex) {
           if (d > far + DROP) { freeTexture(c.tex); c.tex = null; c.mi.setParameter('uTex', whiteTex); if (c.decal) c.mi.visible = false; }
-        } else if (d < far || (d < far + LOAD && spare-- > 0)) {
-          c.tex = canvasTexture(c.paint);
-          c.mi.setParameter('uTex', c.tex);
-          if (c.decal) c.mi.visible = true;
-        }
+        } else if (d < far) {
+          // It can show now: paint it here (or the rest of it, if it was under way).
+          const p = job?.c === c ? job.p : c.plan();
+          if (job?.c === c) job = null;
+          show(c, paintAll(p));
+        } else if (d < far + LOAD && (!next || d < next.d)) next = c;
       }
+      // A chunk that went back out of reach is not worth finishing.
+      if (job && job.c.d > far + DROP) drop();
+      if (!job && next) job = { c: next, p: next.plan(), done: false };
+      if (!job) return;
+      if (job.done) { show(job.c, job.p.cv); job = null; return; }
+      const t0 = performance.now();
+      while (!(job.done = !!job.p.steps.next().done) && performance.now() - t0 < BUDGET_MS);
     },
     dispose() {
+      drop();
       for (const c of chunks) if (c.tex) freeTexture(c.tex);
       chunks.length = 0;
     },

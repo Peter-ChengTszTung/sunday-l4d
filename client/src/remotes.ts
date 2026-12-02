@@ -9,6 +9,7 @@ import { SNORER } from '../../shared/bosses';
 import { Chibi, ActionTag, survivorLook, zombieLook, nameTag, type ChibiLook, type Pose } from './chibi';
 import { worldGun } from './viewmodel';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
+import { Sight } from './sight';
 import type { FX } from './fx';
 import type { Sfx } from './audio';
 import type { Hud } from './hud';
@@ -40,7 +41,8 @@ const ACT_HEAR = 20;
 export interface Zed { id: number; type: number; chibi: Chibi; x: number; y: number; z: number; ry: number; tx: number; ty: number; tz: number; tr: number; st: number; sfxT: number; vox: number;
   /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux: act and flags); 0 otherwise. */ aux: number;
   /** The Snorer, once BFX.SNORE_OFF has come (bosses.ts sets it): the yaw he rolls off toward and for how many seconds. */ rollOff?: [number, number];
-  /** Drawn last frame (not fog-hidden), posed last frame (on screen), and seconds of animation skipped while asleep far off (see update). */ shown: boolean; seen: boolean; idleT: number }
+  /** Drawn last frame (not fog-hidden, not behind a wall), posed last frame (on screen), and seconds of animation skipped while asleep far off (see update). */ shown: boolean; seen: boolean; idleT: number;
+  /** Behind walls (see `hide`): hidden now, the last time a sight line reached it, and when to look again (seconds, update's `time`). */ walled: boolean; sawT: number; lookT: number }
 interface Corpse { chibi: Chibi; t: number; vx: number; vz: number; x: number; y: number; z: number; scale: number; /** The Snorer: seconds he rolls away for before he pops (he keeps his pose and turns over and over). */ roll?: number }
 
 /** You, as the remotes see you: where you stand (`y` feet, `gy` floor) and face. */
@@ -70,6 +72,16 @@ const FOG_CULL = 2;
 const POOL_MAX = 40;
 /** Asleep zombies farther than this (m) are posed at ASLEEP_HZ instead of every frame. */
 const ASLEEP_FAR = 18, ASLEEP_HZ = 12;
+/**
+ * Zombies behind walls (sight.ts) are neither posed nor drawn. In sight, one is looked at again every WALL_LOOK s and
+ * only hidden once no sight line has reached it for WALL_GRACE s; hidden, it is looked at every WALL_EVERY frames.
+ * Within WALL_NEAR m it is always drawn. Its sight lines go to its head, middle and feet and to either side of it,
+ * WALL_SIDE m wider than its body: one about to step out from behind a corner is drawn a little early.
+ * Signature bosses are always drawn. `?occ=off`: none hidden (to compare).
+ */
+const WALL_LOOK = 0.2, WALL_GRACE = 0.5, WALL_EVERY = 2, WALL_NEAR = 3, WALL_SIDE = 0.6;
+/** Hide zombies behind walls (`?occ=off`, or `walls.on = false` from the console: never). */
+export const walls = { on: new URLSearchParams(location.search).get('occ') !== 'off' };
 // Indexed by ZSTATE.
 const POSE: Pose[] = ['idle', 'run', 'attack', 'stagger', 'windup', 'leap', 'charge', 'pin', 'ring'];
 /**
@@ -112,6 +124,12 @@ export class Remotes {
   private tinpotTipped = false;
   private groanT = 2;
   private lastSwipe = 0;
+  /** Walls the zombies hide behind, for the level they were worked out for. */
+  private sight: Sight | null = null;
+  private sightOf: Level | null = null;
+  private frame = 0;
+  /** Zombies hidden behind walls last frame (for `?debug`). */
+  walled = 0;
 
   constructor(private readonly deps: RemotesDeps) {}
 
@@ -224,7 +242,7 @@ export class Remotes {
         const sc = ZTYPES[type].scale;
         chibi.group.setLocalScale(sc, sc, sc);
         chibi.group.setPosition(x, y, z);
-        zd = { id, type, chibi, x, y, z, ry, tx: x, ty: y, tz: z, tr: ry, st, sfxT: 0, vox: Math.random() * 3, shown: false, seen: false, idleT: 0, aux: 0 };
+        zd = { id, type, chibi, x, y, z, ry, tx: x, ty: y, tz: z, tr: ry, st, sfxT: 0, vox: Math.random() * 3, shown: false, seen: false, idleT: 0, aux: 0, walled: false, sawT: -1e9, lookT: 0 };
         this.zeds.set(id, zd);
       }
       zd.tx = x; zd.ty = y; zd.tz = z; zd.tr = ry; zd.aux = zs[7] ?? 0;
@@ -350,6 +368,7 @@ export class Remotes {
   update(dt: number, time: number, view: RemotesView): void {
     const { me, sfx, fx } = this.deps;
     const { cam, level: L } = view;
+    if (this.sightOf !== L) { this.sightOf = L; this.sight = new Sight(L); }
     const far = L.def.theme.fogFar + FOG_CULL, far2 = far * far;
     const inFog = (x: number, y: number, z: number) => (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > far2;
     const k = Math.min(1, dt * 13);
@@ -399,6 +418,7 @@ export class Remotes {
       if (act) m.actTag.entity.setRotation(cam.rot);
     }
     this.mateTorches(cam);
+    let walled = 0;
     for (const z of this.zeds.values()) {
       z.x += (z.tx - z.x) * k; z.y += (z.ty - z.y) * k; z.z += (z.tz - z.z) * k; z.ry = lerpAngle(z.ry, z.tr, k);
       // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
@@ -418,9 +438,10 @@ export class Remotes {
         if (hv) { z.chibi.reach = Math.hypot(hv.x - z.x, hv.z - z.z) / ZTYPES[z.type].scale; g.setLocalEulerAngles(0, Math.atan2(z.x - hv.x, z.z - hv.z) * RAD, 0); }
         else g.setLocalEulerAngles(0, z.ry * RAD, 0);
       }
-      // Out in the fog: not drawn (measured from its middle, so a Brute's head can't poke out).
+      // Out in the fog, or behind walls: not drawn (fog measured from its middle, so a Brute's head can't poke out).
       const p = g.getPosition();
-      const shown = (z.chibi.visible = !inFog(p.x, p.y + 0.75 * ZTYPES[z.type].scale, p.z));
+      const fogged = inFog(p.x, p.y + 0.75 * ZTYPES[z.type].scale, p.z);
+      const shown = (z.chibi.visible = !fogged && !this.hide(z, p, cam, time));
       // Pose it only when it can be seen: not fog-hidden, and on screen last frame (just shown again: always).
       // Asleep far off, a few times a second is plenty. The pose eases toward its target, so a skipped
       // stretch catches up in a frame or two.
@@ -434,6 +455,7 @@ export class Remotes {
         }
       }
       z.shown = shown; z.seen = seen;
+      if (z.walled && !fogged) walled++;
       // A Snatcher's scarf, from its hands to whoever it has.
       if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN) {
         const pid = this.pinBy.get(z.id), v = pid === me.id ? me : pid !== undefined ? this.mates.get(pid) : undefined;
@@ -450,6 +472,8 @@ export class Remotes {
         if (z.sfxT <= 0) { z.sfxT = 0.3; sfx.at(z.y).ring(z.x, z.z); if (Math.random() < 0.5) fx.burst({ x: z.x, y: z.y + 1.45 * ZTYPES[z.type].scale, z: z.z }, 0xffd43b, 1, 2, 0.1, true, 0.25, 0); }
       }
     }
+    this.frame++;
+    this.walled = walled;
     for (let i = this.corpses.length - 1; i >= 0; i--) {
       const c = this.corpses[i];
       c.t += dt;
@@ -470,6 +494,25 @@ export class Remotes {
       }
     }
     this.audio(dt, cam, view.listenY);
+  }
+
+  /**
+   * Is zombie `z` (standing at `p`) hidden behind walls from the camera? Conservative (see sight.ts and the WALL_
+   * constants): only walls hide, a single sight line that gets through shows it, and it stays shown for a grace
+   * period after the last one did.
+   */
+  private hide(z: Zed, p: pc.Vec3, cam: V3, time: number): boolean {
+    const s = this.sight;
+    if (!s || !walls.on || isBoss(z.type)) return (z.walled = false);
+    const dx = p.x - cam.x, dz = p.z - cam.z, d = Math.hypot(dx, dz);
+    if (d < WALL_NEAR) { z.sawT = time; return (z.walled = false); }
+    if (z.walled ? (this.frame + z.id) % WALL_EVERY !== 0 : time < z.lookT) return z.walled;
+    z.lookT = time + WALL_LOOK * (0.75 + 0.5 * ((z.id * 0.618) % 1)); // spread out, so the crowd is not all looked at on one frame
+    const sc = ZTYPES[z.type].scale, side = 0.5 * sc + WALL_SIDE, ux = (-dz / d) * side, uz = (dx / d) * side, mid = p.y + 0.85 * sc;
+    if (s.clear(cam.x, cam.y, cam.z, p.x, mid, p.z) || s.clear(cam.x, cam.y, cam.z, p.x, p.y + 1.6 * sc, p.z)
+      || s.clear(cam.x, cam.y, cam.z, p.x + ux, mid, p.z + uz) || s.clear(cam.x, cam.y, cam.z, p.x - ux, mid, p.z - uz)
+      || s.clear(cam.x, cam.y, cam.z, p.x, p.y + 0.2, p.z)) z.sawT = time;
+    return (z.walled = time - z.sawT > WALL_GRACE);
   }
 
   /**

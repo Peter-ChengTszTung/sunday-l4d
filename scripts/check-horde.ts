@@ -95,7 +95,9 @@ const horde = zombieHorde()!;
 const F = gfx.HORDE_FLOATS, PF = gfx.POSE_TEXELS * 4;
 const shadowOf = (c: Chibi) => c.group.children.find((n) => n !== c.root)!;
 
-let compared = 0, hidden = 0, offscreen = 0, ringsSeen = 0;
+let compared = 0, hidden = 0, offscreen = 0, ringsSeen = 0, farBodies = 0;
+/** horde.ts LOD_PX. */
+const LOD_PX = 0.03;
 for (let frame = 0; frame < 40; frame++) {
   const t = frame * 0.05, dt = frame % 7 === 0 ? 0.05 : 1 / 60;
   camEnt.setPosition(Math.sin(frame) * 6, 1.6 + (frame % 5) * 0.4, Math.cos(frame * 0.7) * 6);
@@ -138,18 +140,33 @@ for (let frame = 0; frame < 40; frame++) {
       const sh = shadowOf(tw.plain) as PC.Entity;
       if (tw.plain.visible && fr.containsAabb(sh.render!.meshInstances[0].aabb)) rings++;
     }
-    if (pk.n !== want.length) { fail(`frame ${frame}: look draws ${pk.n} instances, expected ${want.length}`); continue; }
+    if (pk.n + pk.farN !== want.length) { fail(`frame ${frame}: look draws ${pk.n} + ${pk.farN} far instances, expected ${want.length}`); continue; }
     if (pk.n) expectDraws += 2;
-    bodies += pk.n;
+    if (pk.farN) expectDraws += 2;
+    if (pk.farN && !pk.farData) fail(`frame ${frame}: far instances of a look with no far mesh`);
+    bodies += pk.n + pk.farN;
+    farBodies += pk.farN;
     const left = new Set(want);
-    for (let k = 0; k < pk.n; k++) {
-      const o = k * F, r = pk.data[o + 19];
+    // Near list then far list: each nearest first, each inside its distance band (see horde.ts LOD_PX, LOD_BACK).
+    const cp = camEnt.getPosition(), farD = LOD_PX / gfx.pixelAngle();
+    for (const [buf, n, isFar] of [[pk.data, pk.n, false], [pk.farData, pk.farN, true]] as const) {
+      let prev = -1;
+      for (let k = 0; k < n; k++) {
+        const o = k * F, d = Math.hypot(buf![o + 12] - cp.x, buf![o + 13] - cp.y, buf![o + 14] - cp.z);
+        if (d < prev - 1e-4) fail(`frame ${frame}: ${isFar ? 'far' : 'near'} list not nearest first (${d.toFixed(3)} after ${prev.toFixed(3)})`);
+        prev = d;
+        if (isFar ? d < farD * 0.8 - 1e-3 : d > farD + 1e-3) fail(`frame ${frame}: a zombie ${d.toFixed(1)} m off drawn ${isFar ? 'far' : 'near'} (switch at ${farD.toFixed(1)} m)`);
+      }
+    }
+    const recs = [...Array.from({ length: pk.n }, (_, k) => [pk.data, k] as const), ...Array.from({ length: pk.farN }, (_, k) => [pk.farData!, k] as const)];
+    for (const [buf, k] of recs) {
+      const o = k * F, r = buf[o + 19];
       let hit: Twin | null = null;
-      for (const tw of left) if (same(pk.data, o, tw.plain.root.getWorldTransform().data, 16)) { hit = tw; break; }
+      for (const tw of left) if (same(buf, o, tw.plain.root.getWorldTransform().data, 16)) { hit = tw; break; }
       if (!hit) { fail(`frame ${frame}: an instance's model matrix matches no plain zombie in view`); continue; }
       left.delete(hit);
       const nm = hit.plain.root.normalMatrix.data;
-      if (!same(pk.data, o + 16, nm.subarray(0, 3), 3) || !same(pk.data, o + 20, nm.subarray(3, 6), 3) || !same(pk.data, o + 24, nm.subarray(6, 9), 3)) fail(`frame ${frame}: normal matrix differs`);
+      if (!same(buf, o + 16, nm.subarray(0, 3), 3) || !same(buf, o + 20, nm.subarray(3, 6), 3) || !same(buf, o + 24, nm.subarray(6, 9), 3)) fail(`frame ${frame}: normal matrix differs`);
       if (!Number.isInteger(r) || r < 0 || r >= st.bodies) fail(`frame ${frame}: pose row ${r} out of range`);
       const uParts = (hit.plain.root.render!.meshInstances[0].getParameter('uParts[0]') as unknown as { data: Float32Array }).data;
       // As the shader reads it: part i's three rows are texels (3i .. 3i+2, r).
@@ -179,8 +196,19 @@ for (let frame = 0; frame < 40; frame++) {
     console.log(`last frame: ${twins.length} zombies of ${byMesh.size} looks, ${bodies} in view: ${plainDraws} draws the plain way, ${st.draws} by the horde`);
   }
 }
-console.log(`${compared} zombie-frames compared bit for bit (${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`);
-if (!compared || !hidden || !offscreen) fail('the run did not cover drawn, hidden and out-of-view zombies');
+console.log(`${compared} zombie-frames compared bit for bit (${farBodies} with the far mesh; ${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`);
+if (!compared || !hidden || !offscreen || !farBodies || farBodies === compared) fail('the run did not cover near, far, hidden and out-of-view zombies');
+// Every zombie look has a far mesh with the same parts and box, and fewer triangles; bosses have none.
+const tris = (m: PC.Mesh) => m.primitive[0].count / 3;
+let nearTris = 0, farTris = 0;
+for (const tw of twins) {
+  const c = tw.inst;
+  if (!c.far) { fail(`zombie type ${tw.type} has no far mesh`); continue; }
+  if (c.far.aabb !== c.mesh.aabb && !c.far.aabb.center.equals(c.mesh.aabb.center)) fail(`type ${tw.type}: far mesh box differs`);
+  nearTris += tris(c.mesh); farTris += tris(c.far);
+  if (tris(c.far) >= tris(c.mesh) * 0.7) fail(`type ${tw.type}: far mesh ${tris(c.far)} triangles, near ${tris(c.mesh)}`);
+}
+console.log(`far meshes: ${(100 * (1 - farTris / nearTris)).toFixed(0)}% fewer triangles than near (${(nearTris / twins.length).toFixed(0)} -> ${(farTris / twins.length).toFixed(0)} a zombie)`);
 
 // No camera: nothing is drawn.
 horde.flush(null);

@@ -3,7 +3,7 @@
 // small custom shaders (GLSL, WebGL2). Colours are authored and lit in sRGB.
 import * as pc from 'playcanvas';
 import { type Geo, box, make, merge, inflateBox, inflateSmooth, toMesh, quatXYZ, unionHull, trimHulls, trs } from './geo';
-import { antialias, renderScale } from './gfxsettings';
+import { antialias, anisotropyFor, renderScale } from './gfxsettings';
 
 export const INK = 0x1a1226;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -15,8 +15,15 @@ app.setCanvasResolution(pc.RESOLUTION_AUTO);
 // Render scale cap (see gfxsettings.ts): a player setting, applied live by setRenderScale. Never changed automatically.
 app.graphicsDevice.maxPixelRatio = renderScale();
 app.resizeCanvas(); // size the backbuffer to the cap now, so the settings readout is right from the start
-/** Change the render scale cap now (the engine still takes min(cap, devicePixelRatio)) and resize the backbuffer to match. */
-export function setRenderScale(cap: number): void { app.graphicsDevice.maxPixelRatio = cap; app.resizeCanvas(); }
+/** Change the render scale cap now (the engine still takes min(cap, devicePixelRatio)) and resize the backbuffer to match, and the anisotropy that goes with it. */
+export function setRenderScale(cap: number): void {
+  app.graphicsDevice.maxPixelRatio = cap; app.resizeCanvas();
+  aniso = Math.min(anisotropyFor(cap), app.graphicsDevice.maxAnisotropy);
+  for (const t of anisoTextures) t.anisotropy = aniso;
+}
+/** Anisotropy for canvas textures (see `anisotropyFor`), and the textures that use it, to retune live. */
+let aniso = Math.min(anisotropyFor(renderScale()), app.graphicsDevice.maxAnisotropy);
+const anisoTextures = new Set<pc.Texture>();
 window.addEventListener('resize', () => app.resizeCanvas());
 // Longest step any update sees (after a hitch or a background tab), so nothing tunnels or overshoots.
 app.maxDeltaTime = 0.05;
@@ -54,7 +61,7 @@ export const rgb = (c: number): [number, number, number] => [((c >> 16) & 255) /
  *   CHAR_INK 200 <   their ink hulls                                                  outlinePartsMat
  *   HORDE  190  <    the instanced horde                                              hordeToonMat
  *   HORDE_INK 180 <  its ink hulls                                                    hordeInkMat
- *   FLOOR  170  <    ground and upper floors (the 16x anisotropic texture)            toonTexMat
+ *   FLOOR  170  <    ground and upper floors (the anisotropic texture)                toonTexMat
  *   CEIL   160  <    ceilings                                                         ceilMat
  *   PANE   150  <    lit window panes and signs laid on the walls                     flatMat
  *   LINE   140  <    architecture ink strokes (beams)                                 inkLineMat
@@ -172,7 +179,8 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying vec3 vC; ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''} ${ink ? 'varying float vInk; uniform vec3 uInk;' : ''}
   ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'} uniform vec3 uSunDir; uniform vec3 uTorchPos; uniform vec3 uTorchDir; uniform float uTorchOn; uniform float uTorchUse; uniform float uTorchK;
   // Teammates' torches (setMateTorches): xyz where the beam starts, w 1 while it is on; and which way it points.
-  uniform vec4 uMateTorch[${MATE_TORCHES}]; uniform vec3 uMateDir[${MATE_TORCHES}];
+  // The ones that are on fill the first uMateCount slots, so the loop stops there (solo: no beam maths at all).
+  uniform vec4 uMateTorch[${MATE_TORCHES}]; uniform vec3 uMateDir[${MATE_TORCHES}]; uniform int uMateCount;
   uniform vec3 uAmbLo; uniform vec3 uAmbHi; uniform vec3 uSunCol; uniform vec3 uGrade; uniform vec3 uLampWarm; uniform vec3 uLampCool;
   // World light map (see atmo.ts): r = open sky, g = warm street lamps, b = cool ceiling fixtures.
   // With storeys the map holds one copy per storey side by side along u (uLightLv: storeys, storey
@@ -223,8 +231,10 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     vec2 inZone = step(uShade.xy, vW.xz) * step(vW.xz, uShade.zw);
     light *= mix(1.0, uShadeK, inZone.x * inZone.y * uTorchUse);
     // Flashlights: yours, then any teammates' beams that are on (shared code above, so they look the same).
-    vec3 torch = beam(uTorchPos, uTorchDir, n) * uTorchOn;
-    for (int i = 0; i < ${MATE_TORCHES}; i++) if (uMateTorch[i].w > 0.5) torch += beam(uMateTorch[i].xyz, uMateDir[i], n);
+    // Each beam is only worked out when it is on (uTorchOn is 0 or 1, so the sum is the same as weighting by it).
+    vec3 torch = vec3(0.0);
+    if (uTorchOn > 0.5) torch = beam(uTorchPos, uTorchDir, n);
+    for (int i = 0; i < ${MATE_TORCHES}; i++) { if (i >= uMateCount) break; torch += beam(uMateTorch[i].xyz, uMateDir[i], n); }
     // uTorchK: how much the beam counts in this chapter's light (atmo.ts): next to nothing in daylight.
     torch *= uTorchUse * uTorchK;
     // The beam lights a surface as if it were no paler than 0.92 (hue kept), so white paint and glass do not burn out.
@@ -458,10 +468,11 @@ const torchPos = new Float32Array([0, -100, 0]), torchDir = new Float32Array([0,
 sTorchPos.setValue(torchPos);
 sTorchDir.setValue(torchDir);
 sTorchOn.setValue(0);
-const sMateTorch = scope.resolve('uMateTorch[0]'), sMateDir = scope.resolve('uMateDir[0]');
+const sMateTorch = scope.resolve('uMateTorch[0]'), sMateDir = scope.resolve('uMateDir[0]'), sMateCount = scope.resolve('uMateCount');
 const mateTorch = new Float32Array(MATE_TORCHES * 4), mateDir = new Float32Array(MATE_TORCHES * 3);
 sMateTorch.setValue(mateTorch);
 sMateDir.setValue(mateDir);
+sMateCount.setValue(0);
 scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
 scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
 scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
@@ -522,8 +533,9 @@ export function setTorch(on: boolean, x: number, y: number, z: number, dx: numbe
 }
 /** A teammate's beam: where it starts and which way it points (unit length). */
 export interface MateTorch { x: number; y: number; z: number; dx: number; dy: number; dz: number }
-/** Teammates' flashlights to light the world with: the first MATE_TORCHES of `list`; the rest of the slots go dark. */
+/** Teammates' flashlights to light the world with (all of them on): the first MATE_TORCHES of `list`; the rest of the slots go dark. */
 export function setMateTorches(list: readonly MateTorch[]): void {
+  sMateCount.setValue(Math.min(list.length, MATE_TORCHES));
   for (let i = 0; i < MATE_TORCHES; i++) {
     const t = list[i];
     mateTorch[i * 4 + 3] = t ? 1 : 0;
@@ -578,14 +590,15 @@ export function canvasTexture(src: HTMLCanvasElement | Painter, mipmaps = true, 
   const t = new pc.Texture(device, {
     width: cv.width, height: cv.height, format: pc.PIXELFORMAT_RGBA8, mipmaps,
     minFilter: mipmaps ? pc.FILTER_LINEAR_MIPMAP_LINEAR : pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR,
-    addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, anisotropy: device.maxAnisotropy,
+    addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, anisotropy: aniso,
   });
+  anisoTextures.add(t);
   t.setSource(cv);
   if (typeof src === 'function') { cv.width = cv.height = 0; painters.set(t, src); }
   return t;
 }
 /** Destroys a texture and forgets its painter. */
-export function freeTexture(t: pc.Texture): void { painters.delete(t); t.destroy(); }
+export function freeTexture(t: pc.Texture): void { painters.delete(t); anisoTextures.delete(t); t.destroy(); }
 /** 1x1 white stand-in for textures that are not loaded (see ground.ts). */
 export const whiteTex = new pc.Texture(device, { width: 1, height: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, minFilter: pc.FILTER_NEAREST, magFilter: pc.FILTER_NEAREST, levels: [new Uint8Array([255, 255, 255, 255])] });
 
@@ -668,4 +681,66 @@ export function inkBox(w: number, h: number, d: number, color: number, t = 0.03,
     boxCache.set(key, pair);
   }
   return meshEntity(pair, vm ? [toonVM, inkBackVM] : [toonMat, inkBack], layer);
+}
+
+// ------------------------------------------------------------ shader prewarm
+/**
+ * A shader program is compiled and linked the first time something is drawn with it, and that frame stalls:
+ * 80-400 ms were measured on the first zombie in view, the first shot, the first goo glob and the first teammate
+ * seen. `prewarmShaders` draws every program once, a frame ahead, behind the lobby card or a chapter load, so
+ * those moments find it ready. Each program gets one degenerate triangle (three equal points: nothing is
+ * rasterised, so the image is unchanged), instanced where the program is (the variant differs), and the lot is
+ * freed two frames later.
+ *
+ * Programs are found three ways: the shared materials above, one throwaway material per variant the `make*`
+ * factories can produce (name tags, decals and glows are made later), and every material already in the scene
+ * (a chapter's own: water, weather, sky). Two materials of one `uniqueName` share a program, so each is drawn once.
+ */
+const warmed = new Set<string>();
+export function prewarmShaders(): void {
+  const temp: pc.Material[] = [];
+  const mk = <M extends pc.Material>(m: M): M => { temp.push(m); return m; };
+  const mats: pc.Material[] = [
+    toonMat, toonInkMat, toonVM, outlineMat, toonPartsMat, outlinePartsMat, hordeToonMat, hordeInkMat, toonTexMat,
+    flatMat, inkLineMat, inkBack, toonInstMat, inkBackInst, unlitInstMat,
+    mk(makeUnlit({ vertexAlpha: true })), mk(makeUnlit({ tex: whiteTex })), mk(makeUnlit({ tex: whiteTex, vertexAlpha: true })),
+    mk(makeGlow()), mk(makeUnlitInst(1)), mk(makeOutline(0.02)),
+  ];
+  for (const layer of app.scene.layers.layerList) for (const mi of layer.meshInstances) if (mi.material) mats.push(mi.material);
+  // One degenerate triangle with every attribute any of the programs reads.
+  const mesh = new pc.Mesh(device);
+  mesh.setPositions(new Float32Array(9).fill(-1000)); mesh.setNormals(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]));
+  mesh.setColors32(new Uint8Array(12).fill(255)); mesh.setUvs(0, new Float32Array(6)); mesh.setIndices(new Uint16Array([0, 1, 2]));
+  mesh.update(pc.PRIMITIVE_TRIANGLES);
+  // An instance of all zeros puts every vertex at the origin: still nothing drawn.
+  const vbs = new Map<pc.VertexFormat, pc.VertexBuffer>();
+  const parts = new Float32Array(CHIBI_PARTS * 12);
+  const meshInstances: pc.MeshInstance[] = [];
+  for (const m of mats) {
+    if (!(m instanceof pc.ShaderMaterial) || !m.shaderDesc) continue;
+    const attrs = m.shaderDesc.attributes ?? {}, format = 'aN0' in attrs ? HORDE_FORMAT : 'aI0' in attrs ? INST_FORMAT : null;
+    const key = `${m.shaderDesc.uniqueName}|${format ? 'i' : ''}`;
+    if (warmed.has(key)) continue;
+    warmed.add(key);
+    const mi = new pc.MeshInstance(mesh, m);
+    mi.cull = false;
+    mi.setParameter('uParts[0]', parts); mi.setParameter('uPose', whiteTex); mi.setParameter('uTex', whiteTex);
+    if (format) {
+      let vb = vbs.get(format);
+      if (!vb) { vb = new pc.VertexBuffer(device, format, 1, { data: new Float32Array(format.size / 4) }); vbs.set(format, vb); }
+      mi.setInstancing(vb); mi.instancingCount = 1;
+    }
+    meshInstances.push(mi);
+  }
+  if (!meshInstances.length) { mesh.destroy(); for (const m of temp) m.destroy(); return; }
+  const e = new pc.Entity('shader-prewarm');
+  e.addComponent('render', { meshInstances, castShadows: false, receiveShadows: false, layers: [WORLD] });
+  app.root.addChild(e);
+  let frames = 0;
+  const done = (): void => {
+    if (++frames < 2) return;
+    app.off('frameend', done);
+    e.destroy(); mesh.destroy(); for (const vb of vbs.values()) vb.destroy(); for (const m of temp) m.destroy();
+  };
+  app.on('frameend', done);
 }

@@ -5,7 +5,7 @@
 // shadow): every vertex carries its part index in the colour alpha, and the
 // vertex shader poses the parts from a small per-instance uniform array.
 import * as pc from 'playcanvas';
-import { type Geo, box, sphere, cylinder, capsule, ring, quad, make, merge, trs, toMesh } from './geo';
+import { type Geo, box, sphere, cylinder, capsule, ring, quad, make, merge as mergeGeo, trs, toMesh } from './geo';
 import { device, draw, meshEntity, toonPartsMat, outlinePartsMat, makeUnlit, canvasTexture, freeTexture, setRot, rgb, WORLD, CHIBI_PARTS } from './gfx';
 import { SURVIVORS, type SurvivorLook } from '../../shared/constants';
 import { Horde, type HordeItem } from './horde';
@@ -29,13 +29,39 @@ export type Pose = 'idle' | 'run' | 'aim' | 'attack' | 'stagger' | 'windup' | 'l
   | 'carry' | 'scope' | 'rooted';
 
 const HEAD_Y = 1.06;
-const ball = sphere(18, 12);
-// Lower-poly balls for detail, by size on screen: a horde draws every vertex of every zombie twice (toon + ink).
-const mid = sphere(12, 8), bit = sphere(8, 6), nub = sphere(6, 4);
-const dome = sphere(18, 8, Math.PI / 2);
-const hood = sphere(18, 10, Math.PI * 0.68);
-const cone = cylinder(8, 0, 1);
-const hoop = cylinder(12);
+// The primitives every look is built from. Lower-poly balls for detail, by size on screen: a horde draws every
+// vertex of every zombie twice (toon + ink). `let`: a zombie's far mesh is built from the coarse set (see `coarse`).
+const NEAR_PRIMS = {
+  ball: sphere(18, 12), mid: sphere(12, 8), bit: sphere(8, 6), nub: sphere(6, 4),
+  dome: sphere(18, 8, Math.PI / 2), hood: sphere(18, 10, Math.PI * 0.68), cone: cylinder(8, 0, 1), hoop: cylinder(12),
+};
+/**
+ * The far set (horde.ts LOD_PX): past the switch a pixel covers 3 cm or more, so a 10-sided head reads as round as an
+ * 18-sided one (its facets bulge under 2 cm, under a pixel), and `put` parts under FAR_DROP are dropped outright.
+ * About 60% fewer triangles a zombie (`npm run check:horde` prints it).
+ */
+const FAR_PRIMS: typeof NEAR_PRIMS = {
+  ball: sphere(10, 7), mid: sphere(7, 5), bit: sphere(5, 4), nub: sphere(4, 3),
+  dome: sphere(10, 4, Math.PI / 2), hood: sphere(10, 6, Math.PI * 0.68), cone: cylinder(5, 0, 1), hoop: cylinder(7),
+};
+/** geo.ts `merge`, leaving out the empty pieces a far build makes of dropped details (an empty piece would cost the rest their normals). */
+const merge = (list: Geo[]): Geo => mergeGeo(list.filter((g) => g.pos.length > 0));
+/** In a far build, a `put` part whose largest scale is under this (m, model space: a ball's radius, a box's side) is left out: under two pixels across at LOD distance. */
+const FAR_DROP = 0.025;
+let { ball, mid, bit, nub, dome, hood, cone, hoop } = NEAR_PRIMS;
+/** Building a far mesh (see `coarse`). */
+let farBuild = false;
+/** Segments for a primitive made on the spot: about half as many in a far build. */
+const sg = (n: number): number => (farBuild ? Math.max(6, Math.round(n * 0.5)) : n);
+/** `build` run with the far primitive set, tiny parts dropped: a zombie look's far mesh. */
+function coarse<T>(build: () => T): T {
+  ({ ball, mid, bit, nub, dome, hood, cone, hoop } = FAR_PRIMS);
+  farBuild = true;
+  try { return build(); } finally {
+    ({ ball, mid, bit, nub, dome, hood, cone, hoop } = NEAR_PRIMS);
+    farBuild = false;
+  }
+}
 const cube = box();
 const shadowMesh = toMesh(device, make(ring(0, 0.36, 16)));
 const SHADOW_ALPHA = 0.38;
@@ -54,7 +80,7 @@ function shade(color: number, f: number): number {
 }
 /** A primitive placed, turned and scaled: centre, radii (or box size), then rotation. */
 const put = (g: Geo, color: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0): Geo =>
-  make(g, color, trs(x, y, z, rx, ry, rz, sx, sy, sz));
+  farBuild && Math.max(sx, sy, sz) < FAR_DROP ? { pos: [], nor: [], col: [], uv: [], idx: [] } : make(g, color, trs(x, y, z, rx, ry, rz, sx, sy, sz));
 /** An ellipsoid body section: radii and centre height. */
 type Egg = [ex: number, ey: number, ez: number, cy: number];
 /** A band round an egg at height `y` (belts, stripes, hems), `grow` times its girth there. */
@@ -244,7 +270,7 @@ function headGeo(l: ChibiLook): Geo {
       break;
     case 'charger':
       // Sleep mask shoved up onto the forehead like a headband; still snoring, with a bubble on the nose.
-      parts.push(make(cylinder(18), 0x2a1f4a, trs(0, 0.13, 0.0, -0.12, 0, 0, 0.375, 0.09, 0.365)));
+      parts.push(make(cylinder(sg(18)), 0x2a1f4a, trs(0, 0.13, 0.0, -0.12, 0, 0, 0.375, 0.09, 0.365)));
       for (const sx of [-1, 1]) {
         parts.push(make(bit, 0xff9bd0, trs(sx * 0.12, 0.15, -0.355, -0.1, 0, 0, 0.085, 0.05, 0.03)));
         parts.push(put(cube, 0x2a1f4a, sx * 0.12, 0.14, -0.385, 0.09, 0.012, 0.01, -0.1)); // stitched-shut eyes on the mask
@@ -257,7 +283,7 @@ function headGeo(l: ChibiLook): Geo {
       // Hair curlers, puffed cheeks and a glowing rope of goo.
       for (const [x, zz, c] of [[-0.18, -0.05, 0xff8fb8], [0.0, 0.02, 0x8fd8ff], [0.18, -0.03, 0xff8fb8], [-0.09, 0.2, 0x8fd8ff], [0.11, 0.2, 0xff8fb8]]) {
         const y = 0.4 - Math.abs(x) * 0.45;
-        parts.push(make(cylinder(10), c, trs(x, y, zz - 0.02, 0, 0, Math.PI / 2, 0.075, 0.17, 0.075)));
+        parts.push(make(cylinder(sg(10)), c, trs(x, y, zz - 0.02, 0, 0, Math.PI / 2, 0.075, 0.17, 0.075)));
         parts.push(put(hoop, 0xfff5f5, x, y, zz - 0.02, 0.079, 0.03, 0.079, 0, 0, Math.PI / 2)); // the clip round each curler
       }
       for (const sx of [-1, 1]) parts.push(make(bit, 0xb7e37a, trs(sx * 0.2, -0.12, -0.25, 0, 0, 0, 0.1, 0.085, 0.07)));
@@ -279,7 +305,7 @@ function headGeo(l: ChibiLook): Geo {
     case 'snatcher':
       // A long striped scarf wound round the neck, one end trailing: the lasso. A long nose poking over it.
       for (const [y, c, r] of [[-0.3, 0xff8fab, 0.3], [-0.24, 0xfff5f5, 0.31], [-0.18, 0xff8fab, 0.29]] as const) {
-        parts.push(make(cylinder(16), c, trs(0, y, 0.01, 0, 0, 0, r, 0.07, r)));
+        parts.push(make(cylinder(sg(16)), c, trs(0, y, 0.01, 0, 0, 0, r, 0.07, r)));
       }
       parts.push(make(cube, 0xff8fab, trs(0.2, -0.42, -0.2, 0.2, 0, -0.25, 0.1, 0.26, 0.04)));
       parts.push(make(cube, 0xfff5f5, trs(0.23, -0.57, -0.22, 0.2, 0, -0.25, 0.1, 0.06, 0.045)));
@@ -313,8 +339,8 @@ function headGeo(l: ChibiLook): Geo {
       break;
     case 'tinpot':
       // A saucepan jammed on as a helmet, handle sticking out the back, and a colander-grey visor rim.
-      parts.push(make(cylinder(16), STEEL, trs(0, 0.2, 0.0, 0, 0, 0, 0.39, 0.3, 0.39)));
-      parts.push(make(cylinder(16), IRON, trs(0, 0.06, 0.0, 0, 0, 0, 0.42, 0.045, 0.42)));
+      parts.push(make(cylinder(sg(16)), STEEL, trs(0, 0.2, 0.0, 0, 0, 0, 0.39, 0.3, 0.39)));
+      parts.push(make(cylinder(sg(16)), IRON, trs(0, 0.06, 0.0, 0, 0, 0, 0.42, 0.045, 0.42)));
       parts.push(make(cube, SLATE, trs(0, 0.2, 0.52, 0, 0, 0, 0.07, 0.05, 0.34)));
       // A bright top rim, a row of dents across the front, the handle's rivets and hanging loop.
       parts.push(put(hoop, 0xc9cfe0, 0, 0.345, 0, 0.4, 0.022, 0.4));
@@ -325,7 +351,7 @@ function headGeo(l: ChibiLook): Geo {
       break;
     case 'raincoat':
       // Sou'wester brim over the hood, drawstring toggles, rain still dripping off it.
-      parts.push(make(cylinder(16), 0xf2b90f, trs(0, 0.1, 0.04, 0.2, 0, 0, 0.47, 0.03, 0.47)));
+      parts.push(make(cylinder(sg(16)), 0xf2b90f, trs(0, 0.1, 0.04, 0.2, 0, 0, 0.47, 0.03, 0.47)));
       for (const sx of [-1, 1]) {
         parts.push(put(cube, SLATE, sx * 0.1, -0.34, -0.25, 0.016, 0.1, 0.016));
         parts.push(put(nub, SLATE, sx * 0.1, -0.4, -0.25, 0.024));
@@ -342,8 +368,8 @@ function headGeo(l: ChibiLook): Geo {
 function clockGeo(len: number): Geo {
   const y = -len - 0.1, z = -0.04;
   const parts = [
-    make(cylinder(18), CLOCK_BRASS, trs(0, y, z, Math.PI / 2, 0, 0, 0.17, 0.12, 0.17)),
-    make(cylinder(18), 0xfff6dc, trs(0, y, z - 0.062, Math.PI / 2, 0, 0, 0.135, 0.01, 0.135)),
+    make(cylinder(sg(18)), CLOCK_BRASS, trs(0, y, z, Math.PI / 2, 0, 0, 0.17, 0.12, 0.17)),
+    make(cylinder(sg(18)), 0xfff6dc, trs(0, y, z - 0.062, Math.PI / 2, 0, 0, 0.135, 0.01, 0.135)),
     make(cube, 0x1a1226, trs(0, y + 0.04, z - 0.07, 0, 0, 0, 0.018, 0.09, 0.01)),
     make(cube, 0x1a1226, trs(0.03, y, z - 0.07, 0, 0, 0, 0.065, 0.016, 0.01)),
     make(cube, 0xffd43b, trs(0, y + 0.19, z, 0, 0, 0, 0.02, 0.06, 0.02)),
@@ -374,7 +400,7 @@ function limbGeo(color: number, tip: number, r: number, len: number): Geo {
   // Hangs down from the pivot (origin) along -Y, with a contrasting hand/shoe.
   const total = len + 2 * r;
   return merge([
-    make(capsule(r, len), color, trs(0, -total / 2, 0)),
+    make(capsule(r, len, sg(10), farBuild ? 3 : 4), color, trs(0, -total / 2, 0)),
     make(mid, tip, trs(0, -total + r * 0.6, 0, 0, 0, 0, r * 1.25, r * 1.1, r * 1.3)),
   ]);
 }
@@ -575,7 +601,7 @@ function bodyGeo(l: ChibiLook): Geo {
       make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, 0.23, 0.25, 0.2)),
       make(mid, l.pants, trs(0, -0.13, 0, 0, 0, 0, 0.2, 0.13, 0.18)),
       make(cube, STEEL, trs(0, 0.04, -0.21, 0, 0, 0, 0.36, 0.3, 0.035)),
-      make(cylinder(14), IRON, trs(0, 0.0, -0.235, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11)),
+      make(cylinder(sg(14)), IRON, trs(0, 0.0, -0.235, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11)),
       make(bit, 0xffd43b, trs(0, 0.0, -0.26, 0, 0, 0, 0.03)),
       // The tray's rolled edge and a dent, the straps holding it on, an apron bow at the back, a ladle through the belt.
       put(cube, 0xc9cfe0, 0, 0.19, -0.222, 0.38, 0.025, 0.045), put(cube, 0xc9cfe0, 0, -0.11, -0.222, 0.38, 0.025, 0.045),
@@ -594,7 +620,7 @@ function bodyGeo(l: ChibiLook): Geo {
     // Long nightdress, flared at the hem.
     const parts = [
       make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, 0.2, 0.25, 0.18)),
-      make(cylinder(14, 0.55, 1), l.shirt, trs(0, -0.17, 0, 0, 0, 0, 0.27, 0.26, 0.25)),
+      make(cylinder(sg(14), 0.55, 1), l.shirt, trs(0, -0.17, 0, 0, 0, 0, 0.27, 0.26, 0.25)),
       // Lace at the hem, a sash, a red ribbon at the throat, the front of the skirt gone grey with tears.
       put(hoop, 0xe9e4f5, 0, -0.295, 0, 0.285, 0.03, 0.265), put(hoop, 0xdcd4ee, 0, -0.262, 0, 0.268, 0.012, 0.249),
       put(hoop, 0xdcd4ee, 0, -0.05, 0, 0.19, 0.035, 0.175),
@@ -692,7 +718,7 @@ function bodyGeo(l: ChibiLook): Geo {
       break;
     case 'raincoat':
       // Slicker: flared skirt, toggles, a reflective band, pocket flaps.
-      parts.push(put(cylinder(14, 0.72, 1), l.shirt, 0, -0.13, 0, 0.26, 0.2, 0.235), put(hoop, shade(l.shirt, 0.82), 0, -0.225, 0, 0.268, 0.022, 0.242));
+      parts.push(put(cylinder(sg(14), 0.72, 1), l.shirt, 0, -0.13, 0, 0.26, 0.2, 0.235), put(hoop, shade(l.shirt, 0.82), 0, -0.225, 0, 0.268, 0.022, 0.242));
       parts.push(band(0xdfe6f0, 0.07, E, 0.035, 1.03), put(cube, shade(l.shirt, 0.82), 0, 0.02, at(0, 0.02, 0.003), 0.02, 0.3, 0.02));
       for (const y of [0.15, 0.02, -0.1]) parts.push(put(cube, SLATE, 0.03, y, y < -0.05 ? -0.225 : at(0.03, y, 0.008), 0.06, 0.022, 0.02));
       for (const sx of [-1, 1]) parts.push(put(cube, shade(l.shirt, 0.82), sx * 0.12, -0.1, -0.205, 0.085, 0.03, 0.03, 0.1));
@@ -714,7 +740,18 @@ const REST = {
   /** Whole character: pitch, lift, roll, vertical squash; `bob` is the step bounce (not eased). */
   rootX: 0, rootY: 0, rootZ: 0, squash: 1, bob: 0,
 };
-type Target = typeof REST;
+/** A pose target: REST's fields plus the two leg swings worked out from them (`legL`, `legR`). */
+type Target = typeof REST & { legL: number; legR: number };
+/**
+ * Back to REST, field by field. Runs for every chibi every frame: a plain write per field on one fixed shape,
+ * where `Object.assign` (and keyed `p[key]` stores) took a generic path that boxed each number afresh.
+ */
+function restTarget(T: Target): Target {
+  T.leg = 0; T.legB = 0; T.limp = 0; T.legZ = 0; T.aL = 0; T.aR = 0; T.aLz = 0; T.aRz = 0;
+  T.headX = 0; T.headY = 0; T.headZ = 0; T.hs = 1; T.lean = 0; T.twist = 0; T.bodyZ = 0; T.bw = 1; T.bh = 1;
+  T.rootX = 0; T.rootY = 0; T.rootZ = 0; T.squash = 1; T.bob = 0; T.legL = 0; T.legR = 0;
+  return T;
+}
 /** The eased values, in the order they are stepped. */
 const EASED = ['legL', 'legR', 'legZ', 'aL', 'aR', 'aLz', 'aRz', 'headX', 'headY', 'headZ', 'hs', 'lean', 'twist', 'bodyZ', 'bw', 'bh', 'rootX', 'rootY', 'rootZ', 'squash'] as const;
 /** The eased values at rest (a fresh chibi, and one reset for reuse). */
@@ -765,18 +802,21 @@ export class Chibi implements HordeItem {
   /** What makes this one move unlike the next: how it carries its arms (0 both out, 1 one hanging + a limp, 2 hunched and low) and which way its head lolls. */
   private readonly style = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : 2;
   private readonly loll = (Math.random() - 0.5) * 0.5;
-  private readonly tgt: Target = { ...REST };
+  private readonly tgt: Target = restTarget({ ...REST, legL: 0, legR: 0 });
   // Smoothed pose values (kept here so we never read rotations back from the engine).
   private p = { ...EASED_REST };
   /** The toon and ink draws (see `onScreen`); none when the horde draws it. */
   private readonly draws: pc.MeshInstance[] | null = null;
   readonly mesh: pc.Mesh;
+  /** The coarse mesh the horde draws it with when far off (null: always `mesh`). */
+  readonly far: pc.Mesh | null;
   /** Where the ring shadow lies (a transform only when the horde draws it). */
   readonly shadowNode: pc.GraphNode;
   // Horde bookkeeping (see HordeItem).
   private _visible = true;
   drawn = false;
   hordeAt = -1;
+  lod = 0;
 
   /**
    * `instanced` (zombies): drawn by the horde, in a handful of draws for the whole crowd, rather than by
@@ -789,7 +829,7 @@ export class Chibi implements HordeItem {
     this.boss = boss; this.rig = rig;
     const armR = z === 'brute' ? 0.11 : z === 'drooler' ? 0.055 : 0.065;
     const armLen = z === 'leaper' || z === 'drooler' || z === 'weeper' ? 0.24 : z === 'snatcher' ? 0.3 : z === 'brute' ? 0.22 : 0.15;
-    const mesh = cachedChibi(k, () => {
+    const build = (): [Geo, number][] => {
       // Signature bosses: their own geometry in the same six part slots (bossmodels.ts).
       if (boss) return bossGeo(boss, { skin: look.skin, shirt: look.shirt, pants: look.pants, hair: look.hair, eye: look.eye ?? 0xfff3a8 }, boss === 'pillow' ? { pos: [], nor: [], col: [], uv: [], idx: [] } : headGeo(look), look.size ?? 0);
       if (!z) {
@@ -800,7 +840,12 @@ export class Chibi implements HordeItem {
       const right = zombieArm(look, 1, armR, armLen);
       return [[bodyGeo(look), BODY], [headGeo(look), HEAD], [zombieArm(look, -1, armR, armLen), ARM_L],
         [z === 'alarm' ? merge([right, clockGeo(armLen + 2 * armR)]) : right, ARM_R], [zombieLeg(look, -1), LEG_L], [zombieLeg(look, 1), LEG_R]];
-    }, boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB);
+    };
+    // The horde's far mesh: the same look from the coarse primitives (bosses have their own geometry and keep theirs).
+    // Made before the near one: of two meshes in one row of the draw order the newer is drawn first (gfx.ts DRAW), and
+    // the near zombies should fill the depth buffer before the far ones are shaded.
+    this.far = instanced && z && !boss ? cachedChibi(`${k}|far`, () => coarse(build)) : null;
+    const mesh = cachedChibi(k, build, boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB);
     this.bodyBaseY = rig ? rig.bodyY : z === 'puffer' ? 0.62 : 0.55;
     this.headBaseY = rig ? rig.headY : z === 'puffer' ? 1.16 : HEAD_Y;
     this.headS = rig ? rig.headS : z === 'brute' ? 0.82 : z === 'charger' ? 0.9 : 1;
@@ -835,7 +880,7 @@ export class Chibi implements HordeItem {
   /** Procedural pose. `t` is seconds, `dt` frame delta; `aux`: a boss's act and flags (ZombieSnap[7]), or for a survivor in a hands-busy pose 1 = walking. */
   animate(pose: Pose, t: number, dt: number, aux = 0): void {
     const ph = t + this.phase, kind = this.look.zombie, z = !!kind;
-    const T = Object.assign(this.tgt, REST), style = this.style;
+    const T = restTarget(this.tgt), style = this.style;
     const tic = ticOf(ph, this.phase);
     // An Under-Bed under its prop (aux: shared/specials.ts UBACT) lies flat, whatever its state says.
     let lying = false, offTo = 0;
@@ -1179,9 +1224,14 @@ export class Chibi implements HordeItem {
         break;
     }
     if (!z && aux && (pose === 'reload' || pose === 'heal' || pose === 'carry')) { const s = sin(ph * 13); T.leg = s * 0.95; T.bob = abs(cos(ph * 13)) * 0.05; }
-    const k = Math.min(1, dt * 14), p = this.p, tg = T as Target & { legL: number; legR: number };
-    tg.legL = T.leg + T.legB; tg.legR = -T.leg * (1 - T.limp) + T.legB;
-    for (const key of EASED) p[key] += (tg[key] - p[key]) * k;
+    const k = Math.min(1, dt * 14), p = this.p;
+    T.legL = T.leg + T.legB; T.legR = -T.leg * (1 - T.limp) + T.legB;
+    // Ease every value in EASED toward its target (written out: see restTarget).
+    p.legL += (T.legL - p.legL) * k; p.legR += (T.legR - p.legR) * k; p.legZ += (T.legZ - p.legZ) * k;
+    p.aL += (T.aL - p.aL) * k; p.aR += (T.aR - p.aR) * k; p.aLz += (T.aLz - p.aLz) * k; p.aRz += (T.aRz - p.aRz) * k;
+    p.headX += (T.headX - p.headX) * k; p.headY += (T.headY - p.headY) * k; p.headZ += (T.headZ - p.headZ) * k; p.hs += (T.hs - p.hs) * k;
+    p.lean += (T.lean - p.lean) * k; p.twist += (T.twist - p.twist) * k; p.bodyZ += (T.bodyZ - p.bodyZ) * k; p.bw += (T.bw - p.bw) * k; p.bh += (T.bh - p.bh) * k;
+    p.rootX += (T.rootX - p.rootX) * k; p.rootY += (T.rootY - p.rootY) * k; p.rootZ += (T.rootZ - p.rootZ) * k; p.squash += (T.squash - p.squash) * k;
     this.punch = Math.max(0, this.punch - dt * 6);
     // Bosses flinch in the torso (see `place`), not the root: a root squash would carry their weak spots off the hit spheres.
     const pu = this.boss ? 0 : this.punch * 0.22;

@@ -64,9 +64,18 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     if (c3 > c0 && mode === 'baked') { console.log(`   ERROR the lobby camera or the spawn is somewhere the baked table does not cover`); failed = true; }
   }
   if (mode === 'live' && !process.env.CULL) { console.log(`   ERROR the baked table in client/src/pvs/ is missing or not for this geometry: run \`npm run bake:cull\``); failed = true; }
-  // The culled meshes: each is drawn as up to two ranges of one index buffer (mesh instances sharing it).
+  // The culled meshes: each is drawn as ranges of one index buffer (several sub-draws of one multi-draw, or mesh
+  // instances sharing it); `world.cull.debugRanges` says which, now.
   const cullParts = world.cull.debugParts(), ranges = new Set<PC.MeshInstance>();
   for (const p of cullParts) for (const mi of p.mis.slice(1)) ranges.add(mi);
+  /** Triangles a mesh instance draws now. */
+  const trisOf = (mi: PC.MeshInstance): number => {
+    const r = world.cull.debugRanges(mi);
+    if (!r) return (mi.mesh?.primitive[0].count ?? 0) / 3;
+    let n = 0;
+    for (let i = 1; i < r.length; i += 2) n += r[i];
+    return n / 3;
+  };
   const kindOf = new Map<PC.Material, Kind>([[gfx.toonMat, 'solid'], [gfx.ceilMat, 'solid'], [gfx.toonTexMat, 'solid'], [gfx.flatMat, 'solid'], [gfx.inkLineMat, 'line'], [gfx.inkBack, 'hull']]);
   const parts: Part[] = [];
   for (const e of root.children as PC.Entity[]) for (const mi of e.render?.meshInstances ?? []) {
@@ -129,7 +138,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       const fr = new pc.Frustum();
       fr.setFromMat4(new pc.Mat4().mul2(proj, cam.invert()));
       let d = 0, t = 0;
-      for (const mi of shown) if (!mi.cull || fr.containsAabb(mi.aabb)) { d++; t += (mi.mesh?.primitive[0].count ?? 0) / 3; }
+      for (const mi of shown) if (!mi.cull || fr.containsAabb(mi.aabb)) { d++; t += trisOf(mi); }
       dSum += d; tSum += t; dMax = Math.max(dMax, d); tMax = Math.max(tMax, t);
     }
     const c = world.culled();
@@ -258,7 +267,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     for (let ci = 0; ci < cullParts.length; ci++) {
       const cp = cullParts[ci];
       // Drawn: inside a range that is on.
-      if (cp.mis.some((mi) => { const pr = mi.mesh!.primitive[0]; return mi.visible && pr.base <= cp.base && cp.base + cp.count <= pr.base + pr.count; })) continue;
+      if (cp.mis.some((mi) => { const r = world.cull.debugRanges(mi)!; for (let i = 0; i < r.length; i += 2) if (r[i] <= cp.base && cp.base + cp.count <= r[i] + r[i + 1]) return true; return false; })) continue;
       const m = partOf.get(cp.mis[0]);
       if (!m) continue;
       hidden++;

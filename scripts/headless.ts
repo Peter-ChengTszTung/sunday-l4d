@@ -12,7 +12,8 @@ function fakeGL(canvas: unknown): unknown {
   const over: Record<string, unknown> = {
     canvas, drawingBufferWidth: 1920, drawingBufferHeight: 1080,
     getParameter: (p: number) => (p === 0x1f02 ? 'WebGL 2.0' : p === 0x8b8c ? 'WebGL GLSL ES 3.00' : p === 0x1f00 || p === 0x1f01 ? 'none' : p === 0x0d3a || p === 0x846d || p === 0x846e ? new Float32Array([1, 4096]) : p === 0x8ca6 ? null : 4096),
-    getExtension: () => null, getSupportedExtensions: () => [],
+    // Multi-draw only (it changes what cull.ts draws: see its top), as nearly every browser has it.
+    getExtension: (n: string) => (n === 'WEBGL_multi_draw' ? inert() : null), getSupportedExtensions: () => ['WEBGL_multi_draw'],
     getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
     getContextAttributes: () => ({ antialias: true, alpha: false, depth: true, stencil: true }),
     checkFramebufferStatus: () => 0x8cd5, isContextLost: () => false, getError: () => 0,
