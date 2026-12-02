@@ -169,6 +169,7 @@ export class Traps {
     const who = by > 0 ? this.h.players.get(by)?.name : undefined;
     this.h.events.push(['msg', car
       ? (who ? `${who} set off a car alarm!` : by === BY_CHARGER ? 'A Charger set off a car alarm!' : 'A car alarm went off!')
+      : tr.skin === 'alarm' ? (who ? `${who} tripped a security alarm!` : 'A security alarm went off!')
       : (who ? `${who} tripped a nightlight!` : 'A nightlight went off!')]);
   }
 

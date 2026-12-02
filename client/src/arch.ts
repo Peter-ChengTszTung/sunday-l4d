@@ -20,7 +20,10 @@ import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings, type CeilKind,
 const T = TILE;
 /** Safe rooms: terracotta, a shade of its own for each room of a chapter (in map order). */
 const SAFE_WALLS = [0xe0884f, 0xe89a52, 0xd97a56, 0xe6935f, 0xd88a44, 0xe58a6a];
-const WALL_COLOR: Record<number, number[]> = { [WALL.ROCK]: [0x7d6f73, 0x8a7a72, 0x6f6578], [WALL.HEDGE]: [0x3f8f5a, 0x4a9a62, 0x37804f], [WALL.FENCE]: [0x8f93a8, 0x9a9db0] };
+const WALL_COLOR: Record<number, number[]> = { [WALL.ROCK]: [0x7d6f73, 0x8a7a72, 0x6f6578], [WALL.HEDGE]: [0x3f8f5a, 0x4a9a62, 0x37804f], [WALL.FENCE]: [0x8f93a8, 0x9a9db0],
+  // Scrap (chapter 5's breaker's yard): the rust between the shells; each shell's paint comes from SCRAP_PAINT.
+  [WALL.SCRAP]: [0x8a5a44, 0x7d5a50, 0x94684a] };
+const SCRAP_PAINT = [0xffc94a, 0x6fa8dc, 0xe8413c, 0xfff3d6, 0x7fbf8f, 0xb9a6ee, 0xff922b, 0x8c93a6];
 /** What those walls look like from above: the palette's average, a little lighter (tops catch the sky). */
 const TOP_COLOR: Record<number, V3> = Object.fromEntries(Object.entries(WALL_COLOR).map(([k, pal]) => {
   const a: V3 = [0, 0, 0];
@@ -430,6 +433,23 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           } else if (kind === WALL.HEDGE) {
             rect(mul(c, 1.18), -1, 1, h - 0.5, h, 0.012);
             if (hash2(x * 3 + di, z * 7) < 0.5) rect(mul(c, 0.82), -0.7 + hash2(x, z + di) * 0.8, 0.1 + hash2(x + di, z) * 0.8, 0.5, 1.5 + hash2(z, x) * (h - 2.4), 0.012);
+          } else if (kind === WALL.SCRAP) {
+            // Crushed car shells stacked flat, one to a tile and about 1.15 m to a layer, each its own paint: a squashed
+            // strip of window, a dark wheel arch at one end or the other, a chrome bumper line, ink between the layers.
+            const LH = 1.15;
+            for (let k = 0, ya = Math.max(y0, 0); ya < h - 0.05; k++, ya += LH) {
+              const yz = Math.min(h, ya + LH), r = hash2(x * 7 + k * 13 + di, z * 5 + k * 3), r2 = hash2(z * 11 + k, x * 3 + di * 7 + k);
+              const paint = mul(rgb(SCRAP_PAINT[Math.floor(r * SCRAP_PAINT.length) % SCRAP_PAINT.length]), 0.8 + r2 * 0.25), lh = yz - ya;
+              rect(mul(paint, 0.82), -0.96, 0.96, ya + 0.05, yz - 0.04, 0.012, paint);
+              if (lh > 0.7) {
+                rect(mul(rgb(0x35506e), 0.9), -0.6 + r2 * 0.2, 0.55 + r * 0.15, ya + lh * 0.56, ya + lh * 0.8, 0.02);
+                const wx = r > 0.5 ? 0.42 : -0.78;
+                rect(rgb(0x2b2540), wx, wx + 0.36, ya + 0.05, ya + lh * 0.36, 0.02);
+                rect(rgb(0xc9cfe0), -0.96, 0.96, ya + lh * 0.4, ya + lh * 0.45, 0.02);
+              }
+              line(-1, yz, 1, yz, 0.022, 0.02);
+            }
+            line(-1, 0, -1, h, 0.022, 0.02);
           } else {
             // Rock: two strata bands so cliffs are not a flat gradient.
             const s1 = h * (0.3 + hash2(Math.floor(x / 2), Math.floor(z / 2)) * 0.15), s2 = h * 0.68;

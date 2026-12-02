@@ -20,7 +20,7 @@ const ATLAS_W = 1024;
 const FONT = 'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const WATER_Y = -0.24;
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
-const WATER_RUN = 160;
+const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
 const FLOOR_BASE: Record<number, number> = {
   [F.ASPHALT]: 0x5a5d84, [F.SIDEWALK]: 0x9a97bd, [F.GRASS]: 0x5aae7a, [F.INTERIOR]: 0x9d8fa5, [F.SAFE]: 0xe6b67a,
   [F.DIRT]: 0xa47e5e, [F.CONCRETE]: 0x8b8a9c, [F.TILES]: 0xc9d3dc, [F.WOOD]: 0xb07f52, [F.WATER]: 0x3f78b8,
@@ -264,8 +264,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.fillStyle = INKC + '0.08)'; g.beginPath(); g.ellipse(px + PX / 2, pz + PX / 2, PX * 0.42, PX * 0.28, q * 6, 0, 7); g.fill(); // scuffed patch
       }
     }
-    // Hazard stripes under every door that a step opens (a burst-room door is no way forward, and has none).
-    for (const d of def.doors) if ((d.lv ?? 0) === lv && d.kind !== 'side') for (let z = d.z0; z <= d.z1; z++) for (let x = d.x0; x <= d.x1; x++) for (let i = 0; i < 4; i++) {
+    // Hazard stripes under every door that a step opens (a burst-room door is no way forward, and has none; nor has a
+    // 'boss' door, which is no door but the Snorer's spilled load: world.ts).
+    for (const d of def.doors) if ((d.lv ?? 0) === lv && d.kind !== 'side' && d.kind !== 'boss') for (let z = d.z0; z <= d.z1; z++) for (let x = d.x0; x <= d.x1; x++) for (let i = 0; i < 4; i++) {
       g.fillStyle = i % 2 ? '#1a1226' : '#ffd43b';
       g.fillRect(x * PX + (i * PX) / 4, z * PX, PX / 4, PX);
     }
@@ -314,6 +315,13 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             water.col.push(k0, k0, k0, k1, k1, k1, k1, k1, k1, k0, k0, k0);
             // Wind both ways round: which face is up depends on the side.
             water.idx.push(b2, b2 + 1, b2 + 2, b2, b2 + 2, b2 + 3, b2, b2 + 2, b2 + 1, b2, b2 + 3, b2 + 2);
+          }
+          // A water tile in the map's very corner: the square of open water diagonally beyond it, between the two runs above.
+          if ((x === 0 || x === W - 1) && (z === 0 || z === H - 1)) {
+            const sx = x === 0 ? -1 : 1, sz = z === 0 ? -1 : 1, px = sx > 0 ? bx : ax, pz = sz > 0 ? bz : az, e = WATER_RUN, b3 = water.pos.length / 3;
+            water.pos.push(px, WATER_Y, pz, px + sx * e, WATER_Y, pz, px + sx * e, WATER_Y, pz + sz * e, px, WATER_Y, pz + sz * e);
+            for (let i = 0; i < 4; i++) water.col.push(0, 0, 0);
+            water.idx.push(b3, b3 + 1, b3 + 2, b3, b3 + 2, b3 + 3, b3, b3 + 2, b3 + 1, b3, b3 + 3, b3 + 2);
           }
           continue;
         }

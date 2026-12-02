@@ -138,6 +138,23 @@ FLOAT.cocoa = () => inkModel([
 ], [...SIGN(), ...inkGroup([[0.05, 0.045, 0.06, 0xff8fab, 0.2, 0.07, 0], [0.05, 0.045, 0.06, 0xff8fab, 0.2, -0.09, 0], [0.045, 0.2, 0.06, 0xff8fab, 0.235, -0.01, 0]], 0.02), // the handle, one outline
   ...round(0.17, 0.3, 0xff8fab, 0, -0.01, 0), ...round(0.176, 0.035, 0xfff5f5, 0, 0.125, 0, 1, 0), ...round(0.174, 0.03, 0xffc2d1, 0, -0.06, 0, 1, 0), ...round(0.145, 0.012, 0x7a4a3a, 0, 0.142, 0, 1, 0)]);
 
+// Chapter 5 (docs/ch5-contract.md).
+// Espresso: a white demitasse on its saucer, black coffee to the brim, a yellow sleeve with a lightning bolt, steam.
+FLOAT.espresso = () => inkModel([
+  [0.03, 0.07, 0.03, 0xfff5f5, -0.03, 0.2, 0.0, 0.012], [0.03, 0.06, 0.03, 0xfff5f5, 0.04, 0.26, 0.02, 0.012],
+], [...SIGN(), ...inkGroup([[0.045, 0.035, 0.05, 0xfff5f5, 0.16, 0.05, 0], [0.045, 0.035, 0.05, 0xfff5f5, 0.16, -0.06, 0], [0.04, 0.145, 0.05, 0xfff5f5, 0.19, -0.005, 0]], 0.018),
+  ...round(0.21, 0.03, 0xfff5f5, 0, -0.13, 0), ...round(0.115, 0.2, 0xfff5f5, 0, -0.01, 0, 1.22), ...round(0.124, 0.07, 0xffd43b, 0, -0.02, 0, 1.08, 0),
+  ...round(0.128, 0.012, 0x3a2418, 0, 0.092, 0, 1, 0), ...round(0.07, 0.006, 0xc98a4a, 0.02, 0.099, 0.01, 1, 0),
+  slash(0.03, 0.07, 0.262, 0x2b2540, 0.012, 0.0, -0.5), slash(0.03, 0.07, 0.262, 0x2b2540, -0.012, -0.045, -0.5)]);
+// A carry step's diesel drum (ch5view.ts draws the same model on a shoulder and lying where it was dropped): blue steel,
+// two rolled hoops and a yellow band, a bung on the lid, a flammable diamond front and back. About 0.52 tall, 0.42 across.
+FLOAT.drum = () => inkModel([], [
+  ...round(0.2, 0.5, 0x3f7fd0, 0, 0, 0), ...round(0.212, 0.035, 0x2f5fa8, 0, 0.235, 0, 1, 0), ...round(0.212, 0.035, 0x2f5fa8, 0, -0.235, 0, 1, 0),
+  ...round(0.208, 0.03, 0x2f5fa8, 0, 0.085, 0, 1, 0), ...round(0.208, 0.03, 0x2f5fa8, 0, -0.085, 0, 1, 0), ...round(0.206, 0.07, 0xffd43b, 0, 0, 0, 1, 0),
+  ...round(0.045, 0.03, 0xffd43b, 0.09, 0.262, 0.04, 1, 0.012), ...round(0.025, 0.02, 0x2b2540, -0.1, 0.257, -0.05, 1, 0),
+  slash(0.16, 0.16, 0.412, 0xfff5f5, 0, 0, Math.PI / 4), slash(0.12, 0.12, 0.418, 0xff6b3a, 0, 0, Math.PI / 4), slash(0.03, 0.07, 0.424, 0x2b2540, 0, -0.005, 0),
+]);
+
 const geoCache = new Map<string, Geo>();
 /** Geometry of the pickup model `key` (a supply or medical item kind, or a quest item look); unknown keys get the spare part. */
 export function pickupGeo(key: string): Geo {

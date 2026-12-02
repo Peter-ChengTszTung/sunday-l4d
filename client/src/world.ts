@@ -59,6 +59,8 @@ export interface World {
   setTaken(id: number, taken: boolean): void;
   /** Shows the active step's items / objective marker. */
   setStep(step: number): void;
+  /** The step last given to `setStep` (-1 before the first): ch5view.ts reads it for a split's switches and a carry's delivery area. */
+  readonly step: number;
   setNoteRead(id: number): void;
   update(t: number, dt: number, camX: number, camY: number, camZ: number): void;
   dispose(): void;
@@ -682,6 +684,20 @@ export function buildWorld(L: Level): World {
         }
         break;
       }
+      case 'canopy': {
+        // A free-standing flat roof from (x, z) to (x1, z1), underside at y (a filling station's): a pale slab, a fascia
+        // band in its colour all round with a white pinstripe, a darker soffit with recessed light panels underneath.
+        const ax = Math.min(d.x, d.x1 ?? d.x), bx2 = Math.max(d.x, d.x1 ?? d.x), az = Math.min(d.z, d.z1 ?? d.z), bz2 = Math.max(d.z, d.z1 ?? d.z);
+        const cw = Math.max(1, bx2 - ax), cd = Math.max(1, bz2 - az), mx = (ax + bx2) / 2, mz = (az + bz2) / 2, c = d.color ?? 0xffc94a;
+        b.add(cube, 0xfff3d6, trs(mx, d.y + 0.3, mz, 0, 0, 0, cw + 0.5, 0.5, cd + 0.5), 'box', 0.04);
+        b.add(cube, 0x8a86a0, trs(mx, d.y + 0.04, mz, 0, 0, 0, cw + 0.3, 0.06, cd + 0.3), 'none');
+        for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          b.add(cube, c, trs(mx + sx * (cw / 2 + 0.255), d.y + 0.3, mz + sz * (cd / 2 + 0.255), 0, 0, 0, sx ? 0.02 : cw + 0.52, 0.36, sz ? 0.02 : cd + 0.52), 'none');
+          b.add(cube, 0xffffff, trs(mx + sx * (cw / 2 + 0.262), d.y + 0.16, mz + sz * (cd / 2 + 0.262), 0, 0, 0, sx ? 0.02 : cw + 0.52, 0.05, sz ? 0.02 : cd + 0.52), 'none');
+        }
+        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++) b.add(cube, 0xfffbe6, trs(ax + ((i + 0.5) * cw) / n, d.y + 0.005, mz, 0, 0, 0, 1.2, 0.02, Math.min(0.6, cd * 0.3)), 'none');
+        break;
+      }
       case 'awning': {
         // A striped stall awning over a `w` x `d` counter: corner posts inside the counter's footprint, bulbs along both edges.
         const c = d.color ?? 0xff8fab, depth = dp + 1.3, n = Math.max(2, Math.round(w / 0.5)), sw = (w + 0.3) / n;
@@ -881,7 +897,8 @@ export function buildWorld(L: Level): World {
     return out;
   };
   // (Burst-room side doors are not here: sidedoors.ts draws them, with their look-alikes.)
-  const doorViews = def.doors.filter((d) => d.kind !== 'side').map((d) => {
+  // A 'boss' door is no door: the bulk of a boss lying in the way (the Snorer, docs/ch5-contract.md). Nothing is drawn for it.
+  const doorViews = def.doors.filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !d.look).map((d) => {
     const w = (d.x1 - d.x0 + 1) * T, dd = (d.z1 - d.z0 + 1) * T;
     const sx = w >= dd ? w : 0.4, sz = w >= dd ? 0.4 : dd;
     if (d.kind === 'bridge' || d.kind === 'boom') {
@@ -941,6 +958,98 @@ export function buildWorld(L: Level): World {
     e.setPosition(x, base + v.y, z);
     return v;
   });
+  // What stands in a 'boss' door's cells while it is shut (the Snorer's, docs/ch5-contract.md): the load off his lorry.
+  // Mattresses on edge and in stacks right across the road, cream ticking with lavender and sky-blue stripes, pillows
+  // jammed on top, to the height a door would be (the door stops shots and sight, so the heap must too). When he is done
+  // for and the door opens, the heap goes down flat into the road in a cloud of feathers' worth of dust.
+  const bossPiles = def.doors.filter((d) => d.kind === 'boss').map((d) => {
+    const b = new Batch(), lv = d.lv ?? 0, base = lv * STOREY;
+    const alongX = d.x1 - d.x0 >= d.z1 - d.z0, len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T, deep = (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T;
+    const cx = ((d.x0 + d.x1 + 1) / 2) * T, cz = ((d.z0 + d.z1 + 1) / 2) * T, top = CEIL_H - 0.25;
+    const TICK = 0xfff3d6, STRIPES = [0xb9a6ee, 0x8fd0ff, 0xffc94a];
+    /** A mattress: `l` long (along the doorway), `t` thick, `w` wide, lying flat at height y or stood on edge, turned `yaw` about its middle. */
+    const mat = (u: number, y: number, v: number, l: number, t: number, w: number, yaw: number, edge: boolean, k: number): void => {
+      const m = trs(alongX ? u : v, y, alongX ? v : u, edge ? Math.PI / 2 - 0.12 : 0, (alongX ? 0 : Math.PI / 2) + yaw, 0);
+      b.add(cube, TICK, m.clone().mul(trs(0, 0, 0, 0, 0, 0, l, t, w)), 'box', 0.035);
+      const c = STRIPES[k % STRIPES.length];
+      for (let i = 0; i < 5; i++) b.add(cube, c, m.clone().mul(trs(-l / 2 + ((i + 0.5) * l) / 5, 0, 0, 0, 0, 0, 0.07, t + 0.012, w + 0.012)), 'none');
+    };
+    const n = Math.max(1, Math.round(len / 2.1)), slot = len / n, w = Math.min(1.5, Math.max(0.9, deep - 0.3));
+    for (let i = 0; i < n; i++) {
+      const u = -len / 2 + (i + 0.5) * slot, r = hash2(d.id * 31 + i, 7), r2 = hash2(d.id * 17 + i, 11);
+      if (i % 3 === 1) {
+        // Two stood on edge, leaning on each other.
+        mat(u, top / 2, -0.16, slot - 0.12, 0.3, top - 0.1, (r - 0.5) * 0.12, true, i);
+        mat(u + 0.05, top / 2 - 0.05, 0.2, slot - 0.2, 0.3, top - 0.2, (r2 - 0.5) * 0.12, true, i + 1);
+      } else {
+        // A stack, each one skewed a little on the one below, a pillow or two on top.
+        const layers = Math.max(3, Math.floor(top / 0.34));
+        for (let j = 0; j < layers; j++) mat(u + (hash2(i, j + d.id) - 0.5) * 0.14, 0.17 + j * 0.34, (hash2(j, i + 3) - 0.5) * 0.16, slot - 0.1, 0.3, w, (hash2(i * 7, j * 3) - 0.5) * 0.16, false, i + j);
+      }
+    }
+    const e = add(b.build(undefined, false, meshes));
+    e.setPosition(cx, base, cz);
+    return { d, e, base, open: false, p: 0 };
+  });
+  // A barricade door with a `look` (Door.look, docs/ch5-contract.md) is a vehicle standing across the way, not a slab: a
+  // tanker and its cab, a shipping container, a flatbed lorry with its load. When the door opens it rolls aside along
+  // the doorway's long axis, toward whichever end has a wall or a rail beyond it; the container goes straight up (a crane has it).
+  const rollers = def.doors.filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !!d.look).map((d) => {
+    const b = new Batch(), lv = d.lv ?? 0, base = lv * STOREY, alongX = d.x1 - d.x0 >= d.z1 - d.z0;
+    const len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T, deep = Math.min(2.5, (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T - 0.2), hl = len / 2 - 0.1;
+    const bx = (c: number, x: number, y: number, z: number, w: number, h: number, dd: number, t = 0.04) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, h, dd), t > 0 ? 'box' : 'none', t);
+    const wheels = (xs: number[]) => { for (const x of xs) for (const sz of [-1, 1]) b.add(cyl, 0x2b2540, trs(x, 0.5, sz * (deep / 2 - 0.2), Math.PI / 2, 0, 0, 0.5, 0.34, 0.5), 'smooth', 0.035); };
+    const cabAt = (c: number): void => {
+      bx(c, -hl + 1.0, 1.6, 0, 2.0, 1.9, deep); bx(0x4f7fa8, -hl + 0.02, 2.0, 0, 0.06, 0.7, deep - 0.3, 0); bx(0xc9cfe0, -hl + 0.02, 0.8, 0, 0.2, 0.3, deep + 0.06, 0.03);
+      for (const sz of [-1, 1]) bx(0x4f7fa8, -hl + 1.0, 2.0, sz * (deep / 2 + 0.005), 1.0, 0.6, 0.02, 0);
+    };
+    // A 'container' is craned aside on ch5a (the roadworks crane has it) and is a goods wagon on rails everywhere else
+    // (ch5b's level crossing): the same box on a wagon frame with two bogies, which rolls clear along the track.
+    const craned = d.look === 'container' && def.id === 'ch5a';
+    if (d.look === 'container') {
+      if (!craned) { bx(0x54506e, 0, 0.75, 0, len - 0.1, 0.25, deep - 0.3, 0.03); wheels([-hl + 0.9, -hl + 1.9, hl - 1.9, hl - 0.9]); for (const sx of [-1, 1]) bx(0x2b2540, sx * (hl + 0.05), 0.85, 0, 0.3, 0.2, 0.3, 0.02); }
+      bx(0x3f7fd0, 0, 1.4, 0, len - 0.2, 2.6, deep);
+      for (let i = 0, n = Math.round((len - 0.4) / 0.4); i < n; i++) for (const sz of [-1, 1]) bx(0x2f5fa8, -hl + 0.3 + i * 0.4, 1.4, sz * (deep / 2 + 0.01), 0.12, 2.4, 0.03, 0);
+      bx(0xfff3d6, 0, 2.0, deep / 2 + 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0); bx(0xfff3d6, 0, 2.0, -deep / 2 - 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0);
+      for (const sx of [-1, 1]) { bx(0x2f5fa8, sx * hl, 1.4, 0, 0.06, 2.4, 0.08, 0); bx(0xc9cfe0, sx * (hl + 0.01), 1.4, 0.3, 0.04, 2.0, 0.05, 0); bx(0xc9cfe0, sx * (hl + 0.01), 1.4, -0.3, 0.04, 2.0, 0.05, 0); }
+    } else if (d.look === 'tanker') {
+      // The tanker's tractor unit only (its tank is a prop of the map's, and stays): cab, sleeper box, fifth-wheel frame, twin stacks.
+      cabAt(0xe8413c); bx(0xe8413c, -hl + 2.6, 1.75, 0, Math.max(0.6, Math.min(1.4, len - 3)), 2.2, deep - 0.1); bx(0x54506e, 0.9, 0.85, 0, len - 2.4, 0.3, deep - 0.5, 0.03);
+      bx(0xfff3d6, -hl + 1.0, 1.15, deep / 2 + 0.012, 1.5, 0.3, 0.02, 0); bx(0xfff3d6, -hl + 1.0, 1.15, -deep / 2 - 0.012, 1.5, 0.3, 0.02, 0);
+      for (const sz of [-1, 1]) bx(0xc9cfe0, -hl + 2.05, 2.3, sz * (deep / 2 - 0.12), 0.14, 2.4, 0.14, 0.02);
+      wheels([-hl + 1.0, hl - 1.6, hl - 0.6]);
+    } else {
+      cabAt(0x3fa56b); bx(0x8a5a3c, 1.05, 1.05, 0, len - 2.5, 0.22, deep, 0.03); bx(0x54506e, 1.05, 0.8, 0, len - 2.8, 0.2, deep - 0.6, 0);
+      // The load: a stack of pipes under two straps, a crate.
+      for (let i = 0; i < 3; i++) b.add(cyl, 0xc9cfe0, trs(0.6, 1.45 + (i === 2 ? 0.5 : 0), (i === 2 ? 0 : i - 0.5) * 0.62, 0, 0, Math.PI / 2, 0.3, Math.max(1, len - 4.2), 0.3), 'smooth', 0.03);
+      bx(0xffd43b, 0.2, 1.75, 0, 0.08, 1.2, deep * 0.62, 0); bx(0xb07f52, hl - 0.7, 1.6, 0, 1.0, 0.9, 1.1);
+      wheels([-hl + 1.0, hl - 2.0, hl - 0.9]);
+    }
+    const e = add(b.build(undefined, false, meshes));
+    const x = ((d.x0 + d.x1 + 1) / 2) * T, z = ((d.z0 + d.z1 + 1) / 2) * T;
+    e.setPosition(x, base, z); e.setEulerAngles(0, alongX ? 0 : -90, 0);
+    // Where it goes: one door length along the long axis, toward the end that has the map's landing props beyond it (low
+    // solid props laid there for it to come to rest on); failing that, toward the end with a wall beyond; failing that, +.
+    // A landing spot is LOW props only (barriers, pallets, a crate or a barrel): a parked wagon, a van or a tank beyond the
+    // door's end is something to keep clear of, never something to come to rest in.
+    const LOW = new Set(['barrier', 'pallet', 'crate', 'barrel']);
+    const propAt = (cx: number, cz: number): boolean => cx >= 0 && cz >= 0 && cx < W && cz < H && !!def.propCell[lv * WH + cz * W + cx]
+      && def.props.some((q) => (q.lv ?? 0) === lv && LOW.has(q.type) && cx >= q.x && cx < q.x + q.w && cz >= q.z && cz < q.z + q.d);
+    const tallAt = (cx: number, cz: number): boolean => cx >= 0 && cz >= 0 && cx < W && cz < H && !!def.propCell[lv * WH + cz * W + cx] && !propAt(cx, cz);
+    const lo: [number, number] = alongX ? [d.x0 - 1, d.z0] : [d.x0, d.z0 - 1], hi: [number, number] = alongX ? [d.x1 + 1, d.z0] : [d.x0, d.z1 + 1];
+    const pl = propAt(lo[0], lo[1]), ph = propAt(hi[0], hi[1]);
+    // (Neither end marked: away from an end that has something tall standing just past it, then toward a wall, then +.)
+    const sgn = pl !== ph ? (pl ? -1 : 1) : tallAt(hi[0], hi[1]) && !tallAt(lo[0], lo[1]) ? -1 : tallAt(lo[0], lo[1]) && !tallAt(hi[0], hi[1]) ? 1 : isWall(lo[0], lo[1], lv) && !isWall(hi[0], hi[1], lv) ? -1 : 1;
+    // The cab's nose leads the way it rolls (the model's nose is at -X of its own frame).
+    if (d.look !== 'container') e.setEulerAngles(0, (alongX ? 0 : -90) + (sgn > 0 ? 180 : 0), 0);
+    return { d, e, x, z, base, open: false, p: 0, dx: alongX ? sgn * len : 0, dz: alongX ? 0 : sgn * len, dy: craned ? 3.2 : 0 };
+  });
+  const placeRoller = (v: (typeof rollers)[number]): void => {
+    // A slow start and a soft stop; on its wheels it rocks a little as it goes.
+    const k = v.p * v.p * (3 - 2 * v.p);
+    // (The container is lifted, carried and set down: `dy` is the top of its arc.)
+    v.e.setPosition(v.x + v.dx * k, v.base + v.dy * Math.sin(Math.PI * v.p) ** 0.6 * (v.dy ? 1 : 0) + (v.dy ? 0 : Math.abs(Math.sin(v.p * 40)) * 0.012 * (v.p > 0 && v.p < 1 ? 1 : 0)), v.z + v.dz * k);
+  };
   const _q = new pc.Quat();
   /** Hinged doors: pose every hinge at progress `p` (0 closed, 1 open), eased in and out. */
   const swingDoor = (v: DoorView): void => {
@@ -960,7 +1069,7 @@ export function buildWorld(L: Level): World {
   };
 
   // ---------------------------------------------------------------- pickups
-  const RING: Record<string, number> = { medkit: 0xff6b8a, plaster: 0x63e6be, vitamins: 0x63e6be, cocoa: 0x63e6be, ammo: 0xa9e34b, item: 0xffd43b, armor: 0x74c0fc, firebomb: 0xff7a3a, rattle: 0xff7a3a };
+  const RING: Record<string, number> = { medkit: 0xff6b8a, plaster: 0x63e6be, vitamins: 0x63e6be, cocoa: 0x63e6be, espresso: 0x63e6be, ammo: 0xa9e34b, item: 0xffd43b, armor: 0x74c0fc, firebomb: 0xff7a3a, rattle: 0xff7a3a };
   /** Ground ring colour: fixed for supplies, by tier for weapons (blue = basic, orange-gold = tier 2). */
   const ringColor = (kind: string): number => RING[kind] ?? ((WEAPONS.find((w) => w.id === kind)?.tier ?? 1) >= 2 ? 0xffa53a : 0x74c0fc);
   const arrowMesh = mesh(make(cylinder(4, 0, 1), undefined, trs(0, 0, 0, Math.PI, 0, 0, 0.28, 0.5, 0.28)));
@@ -986,7 +1095,7 @@ export function buildWorld(L: Level): World {
     const float = new pc.Entity('float');
     float.setLocalPosition(0, 0.75, 0);
     switch (p.kind) {
-      case 'medkit': case 'ammo': case 'armor': case 'plaster': case 'vitamins': case 'cocoa': float.addChild(meshEntity(floatMesh(p.kind), toonMat)); break;
+      case 'medkit': case 'ammo': case 'armor': case 'plaster': case 'vitamins': case 'cocoa': case 'espresso': float.addChild(meshEntity(floatMesh(p.kind), toonMat)); break;
       case 'obj': float.addChild(meshEntity(arrowMesh, objMat)); break;
       case 'item': float.addChild(meshEntity(floatMesh(p.look ?? 'part'), toonMat)); break;
       default: {
@@ -1044,6 +1153,7 @@ export function buildWorld(L: Level): World {
   beacon.setLocalScale(0.16, 0.16, 0.16);
   beacon.enabled = false;
   let activeObj = -1;
+  let shownStep = -1;
 
   const atmo = buildAtmosphere(ctx, glowSpots); // light map, sky, skyline, glows, weather
 
@@ -1051,6 +1161,11 @@ export function buildWorld(L: Level): World {
     L, dressing, pickups, notes, culled: cull.stats, cull,
     setDoors(mask, instant) {
       for (const d of def.doors) if (d.kind === 'side') sideDoors.set(d.id, !!(mask & (1 << d.id)), instant);
+      for (const v of rollers) { v.open = !!(mask & (1 << v.d.id)); if (instant) { v.p = v.open ? 1 : 0; placeRoller(v); } }
+      for (const v of bossPiles) {
+        v.open = !!(mask & (1 << v.d.id));
+        if (instant) { v.p = v.open ? 1 : 0; v.e.enabled = !v.open; v.e.setLocalScale(1, 1, 1); v.e.setPosition(v.e.getPosition().x, v.base, v.e.getPosition().z); }
+      }
       for (const v of doorViews) {
         v.open = !!(mask & (1 << v.d.id));
         if (instant) { if (v.hinges.length) { v.p = v.open ? 1 : 0; swingDoor(v); } else { v.y = doorTarget(v); placeDoor(v); } }
@@ -1058,13 +1173,16 @@ export function buildWorld(L: Level): World {
     },
     breakDoor(doorId) { sideDoors.set(doorId, true); },
     setTaken(id, taken) { const p = pickups[id]; if (p) { if (p.taken !== taken) basesDirty = true; p.taken = taken; p.group.enabled = p.shown && !taken; } },
+    get step() { return shownStep; },
     setStep(step) {
+      shownStep = step;
       const s = def.steps[step];
       activeObj = s?.kind === 'use' && s.target !== undefined ? s.target : -1;
       for (const p of pickups) {
-        // Items show in a collect step, or in a holdout that waits on them (Step.gates items).
-        if (p.def.kind === 'item') p.shown = (s?.kind === 'collect' || !!s?.gates?.some((g) => g.items !== undefined)) && s?.group === p.def.group;
-        else if (p.def.kind === 'obj') p.shown = p.def.id === activeObj;
+        // Items show in a collect or carry step, or in a holdout that waits on them (Step.gates items or carry).
+        if (p.def.kind === 'item') p.shown = (s?.kind === 'collect' || s?.kind === 'carry' || !!s?.gates?.some((g) => g.items !== undefined || g.carry !== undefined)) && s?.group === p.def.group;
+        // A split step shows both of its switches (Step.pair); the beacon stays on a `use` step's one machine.
+        else if (p.def.kind === 'obj') p.shown = p.def.id === activeObj || (s?.kind === 'split' && !!s.pair?.includes(p.def.id));
         p.group.enabled = p.shown && !p.taken;
       }
       basesDirty = true;
@@ -1076,6 +1194,18 @@ export function buildWorld(L: Level): World {
     update(t, dt, camX, camY, camZ) {
       if (basesDirty) rebuildBases();
       sideDoors.update(dt);
+      for (const v of rollers) {
+        const goal = v.open ? 1 : 0;
+        if (v.p !== goal) { v.p = goal > v.p ? Math.min(1, v.p + dt / 3.2) : Math.max(0, v.p - dt / 1.2); placeRoller(v); }
+      }
+      for (const v of bossPiles) {
+        const goal = v.open ? 1 : 0;
+        if (v.p === goal) continue;
+        // Down flat into the road in under a second (and back up as fast if a restart shuts the door again).
+        v.p = goal > v.p ? Math.min(1, v.p + dt * 1.4) : Math.max(0, v.p - dt * 3);
+        const k = 1 - v.p * v.p;
+        v.e.enabled = v.p < 1; v.e.setLocalScale(1 + v.p * 0.15, Math.max(0.02, k), 1 + v.p * 0.15);
+      }
       for (const v of doorViews) {
         if (v.hinges.length) {
           const goal = v.open ? 1 : 0;

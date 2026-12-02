@@ -6,6 +6,8 @@
 // labelled on the floor. Every bay lists where a tester stands, where things spawn by default and a camera spot
 // (all on open walkable tiles; scripts/scenarios.ts checks them). A sealed closet (the bench) holds the idle
 // bots that only make the team bigger ('survivors N').
+// East of the first ten (x 132 on) are chapter 5's two bays (docs/ch5-contract.md): the quest yard north of the spine
+// and the hide row south of it. The map's steps after the idle step 0 are one of each new kind, begun with 'quest'.
 // Tile coordinates: x grows east, z grows south (TILE = 2 m). Storey 1 is the raised platform, the stairs bay's deck.
 import { LevelBuilder, Level, F, WALL, type Theme, type Rect, type LootKind } from './level';
 import { TILE, STOREY } from './constants';
@@ -55,10 +57,15 @@ export const BAYS: Bay[] = [
     stand: [91.5, 37.5], at: [91.5, 55.5], cam: { at: [91.5, 37.5], yaw: S, pitch: -0.1 } },
   { id: 'weapons', name: 'WEAPON LANE', about: 'Every weapon and item on the rack; targets at 10, 20 and 40 m', rect: { x0: 107, z0: 36, x1: 129, z1: 62 },
     stand: [118.5, 40.5], at: [118.5, 45.5], cam: { at: [118.5, 39.5], yaw: S, pitch: -0.08 } },
+  // Chapter 5 (docs/ch5-contract.md).
+  { id: 'quest', name: 'QUEST YARD', about: 'Escort, carry and split steps (quest command): a bus on a track, drums, two switches', rect: { x0: 133, z0: 6, x1: 166, z1: 29 },
+    stand: [150.5, 26.5], at: [150.5, 17.5], cam: { at: [150.5, 28.5], yaw: N, pitch: -0.15 } },
+  { id: 'hides', name: 'HIDE ROW', about: 'Under-Bed hide spots under a car and a bed (trigger hide), and a security alarm', rect: { x0: 133, z0: 36, x1: 152, z1: 62 },
+    stand: [142.5, 39.5], at: [142.5, 52.5], cam: { at: [142.5, 38.5], yaw: S, pitch: -0.15 } },
 ];
 /** The spawn hub at the west end of the spine. */
 export const HUB: Bay = {
-  id: 'hub', name: 'TESTING ROOM', about: 'Spawn hub', rect: { x0: 2, z0: 31, x1: 129, z1: 34 },
+  id: 'hub', name: 'TESTING ROOM', about: 'Spawn hub', rect: { x0: 2, z0: 31, x1: 166, z1: 34 },
   stand: [5.5, 32.5], at: [12.5, 32.5], cam: { at: [3.5, 32.5], yaw: E, pitch: 0 },
 };
 /** Sealed closet for bench bots: nothing can reach it and zombies never pick a bench bot as a target. */
@@ -70,14 +77,18 @@ export const bayById = (id: string): Bay | undefined => (id === 'hub' ? HUB : BA
 export const spotM = (s: TileSpot): { x: number; y: number; z: number } => ({ x: s[0] * TILE, y: (s[2] ?? 0) * STOREY, z: s[1] * TILE });
 
 /** Trap ids by name (Trap.id order as built below). */
-export const TEST_TRAPS = { car: [0, 1, 2], light: [3, 4, 5] } as const;
+export const TEST_TRAPS = { car: [0, 1, 2], light: [3, 4, 5], /** The hide row's security alarm (Trap.skin 'alarm'). */ alarm: [6] } as const;
+/** Chapter 5 (docs/ch5-contract.md): the quest yard's step indices ('quest escort' ...), its vehicle, its carry items and switches (pickup ids, set in build), and the hide row's Hide ids. */
+export const TEST_QUESTS = { escort: 1, carry: 2, split: 3 } as const;
+export const TEST_VEHICLE = 0;
+export const TEST_HIDES = { car: 0, bed: 1 } as const;
 /** Burst-room ids: 0 fuse, 1 behind, 2 either with a Charger inside. */
 export const TEST_BURSTS = { fuse: 0, behind: 1, either: 2 } as const;
 /** Mount ids: minigun, cannon, rockets. */
 export const TEST_MOUNTS = { minigun: 0, cannon: 1, rockets: 2 } as const;
 
 /** The rack in the weapon lane: one of every pickup (scripts and the 'give' command find them by kind). */
-export const RACK: LootKind[] = ['smg', 'shotgun', 'rifle', 'autoshotgun', 'launcher', 'magnum', 'deagle', 'bat', 'machete', 'firebomb', 'rattle', 'armor', 'medkit', 'plaster', 'vitamins', 'cocoa', 'ammo'];
+export const RACK: LootKind[] = ['smg', 'shotgun', 'rifle', 'autoshotgun', 'launcher', 'magnum', 'deagle', 'bat', 'machete', 'firebomb', 'rattle', 'armor', 'medkit', 'plaster', 'vitamins', 'cocoa', 'ammo', 'stargazer', 'espresso'];
 
 const THEME: Theme = {
   sky: [0xffc38a, 0x8fb4e0, 0x3d5fa8], fog: 0x9fb1d6, fogNear: 70, fogFar: 220,
@@ -86,16 +97,16 @@ const THEME: Theme = {
 };
 
 function build() {
-  const W = 132, H = 69;
+  const W = 170, H = 69;
   const b = new LevelBuilder(W, H, 2);
   const label = (text: string, x: number, z: number, size = 26, color = CREAM) => b.label(text, x, z, size, color);
 
   // Spine and hub.
-  b.carve(2, 31, 129, 34, F.SIDEWALK);
+  b.carve(2, 31, 166, 34, F.SIDEWALK);
   label('TESTING ROOM', 9, 33, 30, GOLD);
   label('DEV ONLY', 9, 34.2, 16, PINK);
   // Spine lamps, but none in front of the dark room's doorway (x 103-105): its pool reached up the dog-leg.
-  for (let x = 8; x < 130; x += 12) if (Math.abs(x - 104) > 2) b.lamp(x, 31.2);
+  for (let x = 8; x < 167; x += 12) if (Math.abs(x - 104) > 2) b.lamp(x, 31.2);
   /** A doorway from a bay to the spine (rows z0..z1 at columns x0..x1). */
   const gap = (x0: number, z0: number, x1: number, z1: number) => b.carve(x0, z0, x1, z1, F.SIDEWALK);
 
@@ -154,6 +165,20 @@ function build() {
   for (const m of [10, 20, 40]) label(`${m} m`, 110, 40.5 + m / TILE, 14);
   for (let z = 40; z <= 60; z += 10) { b.lamp(108, z); b.lamp(129, z); }
 
+  // ---- Chapter 5 bays (docs/ch5-contract.md) ----
+  // Quest yard: a bus on a straight track (lane z 11-13), two drums and their delivery square, a switch at each end.
+  b.carve(133, 6, 166, 29, F.ASPHALT); gap(148, 30, 153, 30);
+  b.vehicle('bus', [[138.5, 12.5], [160.5, 12.5]]);
+  b.item('drum', 'testdrum', 140, 22, 'test drum'); b.item('drum', 'testdrum', 144, 22, 'test drum');
+  const swA = b.obj('lever', 134, 27, 'Hold switch A'), swB = b.obj('lever', 165, 27, 'Hold switch B');
+  label('ESCORT', 149.5, 9.6, 16, GOLD); label('CARRY', 142.5, 20.6, 16, GOLD); label('DELIVER', 158, 20.6, 16, TEAL); label('SPLIT', 149.5, 27.5, 16, GOLD);
+  // Hide row: a car and a bed with a hide spot each (facing the doorway side), and a security alarm on the south wall.
+  b.carve(133, 36, 152, 62, F.CONCRETE); gap(139, 35, 144, 35);
+  b.prop('car', 138, 47, 2, 1, { color: 0x7fb3e6 }); b.hide(138, 47, '-z');
+  b.prop('bed', 147, 47, 1, 2); b.hide(147, 47, '-z');
+  b.securityAlarm(142, 62, '-z');
+  label('UNDER-BEDS', 142.5, 45, 16, GOLD); label('SECURITY ALARM', 142.5, 58, 16, GOLD);
+
   // Bay names on the floor by each doorway, and lamps in the open bays.
   for (const bay of BAYS) {
     const north = bay.rect.z1 < 31, x = (bay.rect.x0 + bay.rect.x1 + 1) / 2;
@@ -169,6 +194,10 @@ function build() {
   b.density(0, 0, W - 1, H - 1, 0);
   b.start([[4.5, 32.5], [5.5, 32.5], [4.5, 33.5], [5.5, 33.5]]);
   b.reach({ x0: 2, z0: 31, x1: 2, z1: 31 }, { objective: 'Testing Room: no objective', at: [3, 32.5] });
+  // One step of each chapter 5 kind, begun with 'quest KIND' (TEST_QUESTS); each ends back at step 0.
+  b.escort(0, 1, { objective: 'Test: escort the bus' });
+  b.carry('testdrum', { x0: 156, z0: 20, x1: 159, z1: 23 }, { objective: 'Test: carry the drums' });
+  b.split(swA, swB, { objective: 'Test: throw both switches' });
   return b.done({ id: 'testroom', title: 'Testing Room', subtitle: 'Dev sandbox', intro: '', theme: THEME });
 }
 

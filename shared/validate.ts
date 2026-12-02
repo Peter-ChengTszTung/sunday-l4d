@@ -2,8 +2,9 @@
 // the map viewer. Walks the quest in order with each step's door state and
 // verifies every objective is reachable from where the team stands.
 import { TILE, STOREY, WEAPONS, PLAYER, MOUNT } from './constants';
-import { F, ALL_OPEN, RAMP_DX, RAMP_DZ, cellOf, type Level, type Rect, type Step, type Vec2 } from './level';
+import { F, ALL_OPEN, RAMP_DX, RAMP_DZ, cellOf, type Level, type Rect, type Step, type Vec2, type Vehicle, vehicleAt } from './level';
 import { wandererRegions } from './regions';
+import { VEHICLES, SPLIT, carOffset, carPose } from './quests';
 
 export interface StepReport { index: number; kind: string; objective: string; pathTiles: number; reachable: boolean; note?: string }
 export interface ChapterReport {
@@ -64,7 +65,7 @@ function checkTraps(L: Level, errors: string[], warnings: string[]): void {
   const def = L.def, traps = def.traps ?? [];
   if (!traps.length) return;
   const INF_D = 32767;
-  const what = (t: (typeof traps)[number]) => `${t.kind === 'car' ? 'alarm car' : 'nightlight'} #${t.id} at tile ${t.tx},${t.tz}${L.storeyOf(t.y) ? ` (storey ${L.storeyOf(t.y)})` : ''}`;
+  const what = (t: (typeof traps)[number]) => `${t.kind === 'car' ? 'alarm car' : t.skin === 'alarm' ? 'security alarm' : 'nightlight'} #${t.id} at tile ${t.tx},${t.tz}${L.storeyOf(t.y) ? ` (storey ${L.storeyOf(t.y)})` : ''}`;
   /** The floor a trap stands on: a nightlight's tile; a car's walkable tiles round its footprint. */
   const cellsOf = (t: (typeof traps)[number]): number[] => {
     const lv = L.storeyOf(t.y);
@@ -119,6 +120,69 @@ function checkTraps(L: Level, errors: string[], warnings: string[]): void {
   }
 }
 
+/** A split's two switches closer than this many path tiles get a warning: one survivor could throw both inside SPLIT.window. */
+export const SPLIT_MIN_TILES = Math.ceil((SPLIT.window * PLAYER.speed) / TILE);
+
+/**
+ * Chapter 5's map data (docs/ch5-contract.md): vehicles (a clear lane a tile either side of the whole track and of a
+ * convoy's tail behind its start) and Under-Bed hide spots (under a prop, facing open floor, outside every safe room).
+ */
+function checkCh5(L: Level, errors: string[], warnings: string[]): void {
+  const def = L.def;
+  for (const v of def.vehicles ?? []) {
+    const lv = L.storeyOf(v.y), name = `vehicle #${v.id} (${v.cars.join(' + ')})`;
+    if (!v.cars.length || v.cars.some((c) => !VEHICLES[c])) { errors.push(`${name}: unknown car kind`); continue; }
+    if (!def.steps.some((s) => s.kind === 'escort' && s.vehicle === v.id)) warnings.push(`${name} is never escorted`);
+    // Where it stands and drives, all doors open: its parked spot at the start, each escort leg (from its tail's end at
+    // the leg's start to its nose at the end) and where each `park` puts it. Track it only skips with a park is free.
+    const tail = carOffset(v, v.cars.length - 1) + VEHICLES[v.cars[v.cars.length - 1]].len / 2, nose = VEHICLES[v.cars[0]].len / 2;
+    const spans: [number, number, string][] = [[-tail, nose, 'where it starts']];
+    def.steps.forEach((s, i) => {
+      if (s.kind === 'escort' && s.vehicle === v.id) spans.push([(s.from ?? 0) - tail, (s.to ?? 0) + nose, `on the leg of step ${i + 1}`]);
+      if (s.park?.vehicle === v.id) {
+        spans.push([s.park.to - tail, s.park.to + nose, `where step ${i + 1} parks it`]);
+        if (!(s.park.to > vehicleAt(def.steps, v.id, i) + 0.01) || (s.kind === 'escort' && s.vehicle === v.id && !(s.park.to > (s.to ?? 0) + 0.01))) errors.push(`${name}: step ${i + 1} parks it at ${s.park.to.toFixed(1)} m, which is not past where it already is`);
+        // The park waits for survivors to clear its spot; a leg must not begin while it still waits (it would put the vehicle there regardless).
+        const nx = def.steps[i + 1];
+        if (nx?.kind === 'escort' && nx.vehicle === v.id) errors.push(`${name}: step ${i + 1} parks it and step ${i + 2} escorts it straight away: put another step between them (the park waits until nobody stands in its spot)`);
+        if (s.park.to > v.at[v.at.length - 1] + 0.01) errors.push(`${name}: step ${i + 1} parks it past the end of its track`);
+        // ...and with the doors as they are once that step is done (it stands there from then on).
+        const shut = laneBlock(L, v, s.park.to - tail, s.park.to + nose, L.doorsAfter(i + 1), lv);
+        if (shut) errors.push(`${name}: where step ${i + 1} parks it is blocked at tile ${shut} with the doors as that step leaves them`);
+      }
+    });
+    for (const [s0, s1, where] of spans) {
+      const bad = laneBlock(L, v, s0, s1, ALL_OPEN, lv);
+      if (bad) { errors.push(`${name}: its lane is not clear at tile ${bad}, ${where} (every tile within one tile of the track must be open flat floor without props)`); break; }
+    }
+  }
+  // Safe rooms: SAFE floor, the start room (shut doors) and every checkpoint's area.
+  const start = L.distanceField([L.node(cellOf(def.spawns[0].x), cellOf(def.spawns[0].z), L.storeyOf(def.spawns[0].y ?? 0))], 0);
+  for (const h of def.hides ?? []) {
+    const lv = L.storeyOf(h.y), name = `hide #${h.id} at tile ${h.tx},${h.tz}${lv ? ` (storey ${lv})` : ''}`;
+    const prop = L.inBounds(h.tx, h.tz) ? L.node(h.tx, h.tz, lv) : -1, out = L.nodeAt(h.x, h.y, h.z);
+    if (prop < 0 || !def.propCell[prop]) { errors.push(`${name}: no prop on its tile`); continue; }
+    if (L.blocked(out, ALL_OPEN) || def.ramp[out] || def.doorCell[out] >= 0) { errors.push(`${name}: the tile it faces is not open flat floor`); continue; }
+    if (def.floor[out] === F.SAFE || start[out] < 32767) errors.push(`${name} is in a safe room`);
+  }
+}
+/**
+ * The first tile ("x,z") that blocks vehicle `v`'s lane between `s0` and `s1` metres along its track with door mask
+ * `open`, or '' if it is clear: every tile within one tile of the lead car's line must be open flat floor.
+ */
+function laneBlock(L: Level, v: Vehicle, s0: number, s1: number, open: number, lv: number): string {
+  const p = { x: 0, z: 0, yaw: 0 };
+  for (let s = s0; s <= s1 + 0.01; s += TILE / 2) {
+    carPose(v, Math.min(s, s1), 0, p);
+    const cx = cellOf(p.x), cz = cellOf(p.z);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const x = cx + dx, z = cz + dz;
+      if (!L.inBounds(x, z) || L.solidAt(x, z, open, lv) || L.def.ramp[L.node(x, z, lv)]) return `${x},${z}`;
+    }
+  }
+  return '';
+}
+
 export function validateChapter(L: Level): ChapterReport {
   const def = L.def, { W, H, N } = L;
   const errors: string[] = [], warnings: string[] = [];
@@ -146,7 +210,8 @@ export function validateChapter(L: Level): ChapterReport {
   if (L.blocked(pos, 0)) errors.push('first spawn point is inside a wall');
   let pathTiles = 0, holdSeconds = 0;
   for (let i = 0; i < def.steps.length; i++) {
-    const s = def.steps[i], open = L.doorsAfter(i);
+    // A boss step's own doors (Step.bossOpens) are open by the time its objective can be met: the boss is dead.
+    const s = def.steps[i], open = L.doorsAfter(i) | (s.bossOpens ?? []).reduce((m, d) => m | (1 << d), 0);
     const dist = L.distanceField([pos], open);
     let d = INF, next = pos, note: string | undefined;
     if (s.kind === 'reach' || s.kind === 'gather') {
@@ -182,9 +247,47 @@ export function validateChapter(L: Level): ChapterReport {
       d = dist[cell(s.at)];
       next = cell(s.at);
       holdSeconds += s.hold ?? 0;
+    } else if (s.kind === 'escort') {
+      // The team walks with the vehicle: the leg's length is the walk, its end where the next step starts from.
+      const v = s.vehicle !== undefined ? def.vehicles?.[s.vehicle] : undefined;
+      if (!v || s.to === undefined) { errors.push(`${name(i)}: no such vehicle`); continue; }
+      const from = s.from ?? 0, lv = L.storeyOf(v.y), a = carPose(v, from, 0), b = carPose(v, s.to, 0);
+      const bad = laneBlock(L, v, from, s.to, open, lv);
+      if (bad) errors.push(`${name(i)}: the vehicle's lane is blocked at tile ${bad} with this step's doors`);
+      const ca = L.node(cellOf(a.x), cellOf(a.z), lv), cb = L.node(cellOf(b.x), cellOf(b.z), lv);
+      if (dist[ca] >= INF) errors.push(`${name(i)}: the vehicle (tile ${tile(ca)}) can't be reached from where the previous step ended`);
+      d = dist[ca] >= INF ? INF : dist[ca] + Math.round((s.to - from) / TILE);
+      next = cb;
+      note = `${Math.round(s.to - from)} m leg`;
+    } else if (s.kind === 'carry') {
+      if (!s.area) { errors.push(`${name(i)} has no delivery area`); continue; }
+      const items = def.pickups.filter((p) => p.kind === 'item' && p.group === s.group), drop = rectNodes(s.area, open);
+      if (!drop.length) errors.push(`${name(i)}: delivery area has no walkable tiles`);
+      // Each item is a round trip from the delivery area; the first walk is from where the team stands.
+      const toDrop = L.distanceField(drop, open);
+      let sum = best(dist, drop);
+      for (const p of items) {
+        const c = cell(p);
+        if (toDrop[c] >= INF) { errors.push(`${name(i)}: an item at tile ${tile(c)} can't be carried to the delivery area`); sum = INF; break; }
+        if (drop.includes(c)) errors.push(`${name(i)}: an item at tile ${tile(c)} already lies in the delivery area`);
+        sum += toDrop[c] * 2;
+      }
+      d = sum; next = drop.find((c) => dist[c] < INF) ?? pos;
+      note = `${items.length} items`;
+    } else if (s.kind === 'split') {
+      const pair = (s.pair ?? []).map((id) => def.pickups[id]);
+      if (pair.length !== 2 || pair.some((p) => !p || p.kind !== 'obj')) { errors.push(`${name(i)}: pair is not two obj pickups`); continue; }
+      const cells = pair.map((p) => useCells(p.x, p.z, p.y).filter((c) => !L.blocked(c, open)));
+      const da = best(dist, cells[0]), db = best(dist, cells[1]);
+      const apart = best(L.distanceField(cells[0], open), cells[1]);
+      if (apart >= INF) errors.push(`${name(i)}: one switch can't be reached from the other`);
+      else if (apart < SPLIT_MIN_TILES) warnings.push(`${name(i)}: the switches are only ${apart} path tiles apart (under ${SPLIT_MIN_TILES}, one survivor can throw both in time)`);
+      // The far one is where the step ends; the walk is to the near one and across.
+      d = Math.max(da, db) >= INF ? INF : Math.min(da, db) + (apart < INF ? apart : 0);
+      next = (da <= db ? cells[1] : cells[0]).find((c) => dist[c] < INF) ?? pos;
     }
     const reachable = d < INF;
-    if (!reachable && s.kind !== 'collect') errors.push(`${name(i)} is unreachable from where the previous step ended (doors open: ${open.toString(2)})`);
+    if (!reachable && s.kind !== 'collect' && s.kind !== 'carry') errors.push(`${name(i)} is unreachable from where the previous step ended (doors open: ${open.toString(2)})`);
     if (s.at && !L.inBounds(cellOf(s.at.x), cellOf(s.at.z))) errors.push(`${name(i)}: waypoint outside the map`);
     if (s.area && (s.area.lv ?? 0) >= L.levels) errors.push(`${name(i)}: area storey ${s.area.lv} does not exist`);
     steps.push({ index: i, kind: s.kind, objective: s.objective, pathTiles: reachable ? d : -1, reachable, note });
@@ -197,7 +300,9 @@ export function validateChapter(L: Level): ChapterReport {
       if (s.brute) warnings.push(`${name(i)}: brings both a Brute and the ${s.boss} boss`);
       if (def.steps.some((o, k) => k < i && o.boss)) warnings.push(`${name(i)}: a second boss step in one chapter`);
       if (s.bossAt && (!L.inBounds(cellOf(s.bossAt.x), cellOf(s.bossAt.z)) || L.blocked(cell(s.bossAt), open))) errors.push(`${name(i)}: bossAt is not on open floor`);
-    }
+      for (const p of s.bossSpots ?? []) if (!L.inBounds(cellOf(p.x), cellOf(p.z)) || L.blocked(cell(p), open)) errors.push(`${name(i)}: a bossSpots point is not on open floor`);
+      for (const d of s.bossOpens ?? []) if (def.doors[d]?.kind !== 'boss') errors.push(`${name(i)}: bossOpens door ${d} is not a door of kind 'boss'`);
+    } else if (s.bossOpens || s.bossSpots || s.bossYaw !== undefined) errors.push(`${name(i)}: bossOpens / bossSpots / bossFace need a boss`);
     checkHoldScript(s, name(i), errors, warnings);
   }
   if (def.steps[def.steps.length - 1]?.kind !== 'gather') warnings.push('last step should be a gather (the exit)');
@@ -339,16 +444,27 @@ export function validateChapter(L: Level): ChapterReport {
       if (g.at < last) errors.push(`${name(i)}: gates must be in order of \`at\``);
       last = g.at;
       if (g.items !== undefined && (!s.group || g.items > def.pickups.filter((p) => p.kind === 'item' && p.group === s.group).length)) errors.push(`${name(i)}: gate at ${g.at} s waits for ${g.items} items of group "${s.group}", which the map does not have`);
+      if (g.carry !== undefined) {
+        const items = def.pickups.filter((p) => p.kind === 'item' && p.group === s.group);
+        if (!s.group || g.carry > items.length) errors.push(`${name(i)}: gate at ${g.at} s waits for ${g.carry} carried items of group "${s.group}", which the map does not have`);
+        if (!g.area) errors.push(`${name(i)}: a carry gate needs an area (where the items are delivered)`);
+        if (g.items !== undefined || g.secs !== undefined) errors.push(`${name(i)}: a carry gate takes no items or secs`);
+        if (g.area && items.some((p) => rectNodes(g.area!, open).includes(cell(p)))) errors.push(`${name(i)}: an item of group "${s.group}" already lies in the gate's delivery area`);
+      }
       if (g.area && !rectNodes(g.area, open).some((c) => d[c] < INF)) errors.push(`${name(i)}: gate at ${g.at} s has an area nobody can reach`);
     }
   });
   if (!def.steps.some((s) => s.big)) warnings.push('no Big Hold On step (big: true) in this chapter');
 
   checkTraps(L, errors, warnings);
+  checkCh5(L, errors, warnings);
 
-  const usedDoors = new Set(def.steps.flatMap((s) => s.opens));
+  const usedDoors = new Set(def.steps.flatMap((s) => [...s.opens, ...(s.bossOpens ?? [])]));
   // A lift may stay shut for good (a faulted car is set dressing); any other door that never opens is a mistake.
   for (const d of def.doors) if (!usedDoors.has(d.id) && d.kind !== 'lift' && d.kind !== 'side') warnings.push(`door ${d.id} at ${d.x0},${d.z0} is never opened`);
+  // A 'boss' door is the boss's body: only its boss's death may open it.
+  for (const d of def.doors) if (d.look !== undefined && (d.kind !== 'barricade' || !['tanker', 'container', 'flatbed'].includes(d.look))) errors.push(`door ${d.id} at ${d.x0},${d.z0}: look '${d.look}' is only for 'barricade' doors ('tanker', 'container' or 'flatbed')`);
+  for (const d of def.doors) if (d.kind === 'boss' && def.steps.some((s) => s.opens.includes(d.id))) errors.push(`door ${d.id} at ${d.x0},${d.z0} is a 'boss' door: open it with bossOpens, not opens`);
 
   // Wanderer regions (server populates each once per attempt).
   const reg = wandererRegions(L);

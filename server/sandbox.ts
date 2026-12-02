@@ -4,9 +4,9 @@
 // through damageZombie, bots through the client messages. It also owns the room's clock (time scale, pause,
 // single-step), records every event, and holds the per-zombie freezes and forced targets and per-survivor god mode
 // that the hooks in room.ts read.
-import { ZTYPES, ZT, ZSTATE, PSTATUS, WEAPONS, MEDS, ARMOR, THROW_MAX, MAX_PLAYERS, DROOLER, TICK_HZ, SNAP_EVERY, DIFFICULTIES, medIndex, isSignature, type DifficultyId } from '../shared/constants';
+import { ZTYPES, ZT, ZSTATE, WEAPONS, MEDS, ARMOR, THROW_MAX, MAX_PLAYERS, DROOLER, TICK_HZ, SNAP_EVERY, DIFFICULTIES, medIndex, isSignature, type DifficultyId } from '../shared/constants';
 import { BOSS_TYPE, type BossId } from '../shared/bosses';
-import { BAYS, BENCH, HUB, RACK, bayById, spotM } from '../shared/testroom';
+import { BAYS, BENCH, HUB, RACK, TEST_QUESTS, bayById, spotM } from '../shared/testroom';
 import { COMMANDS, DSHAPE, argValue, parseLine, type ArgValue, type Command } from '../shared/testcmd';
 import type { ClientMsg, GameEvent, ServerMsg } from '../shared/protocol';
 import { cellOf } from '../shared/level';
@@ -324,7 +324,29 @@ export class Sandbox {
         });
         return { msg: `Step begun${boss ? ` with ${boss}` : ''}` };
       }
-      return fail('trigger trap|burst|step|boss ID');
+      if (kind === 'hide') {
+        const z = this.room.hiders.place(this.num(id, -1)) ?? fail(`No hide spot ${id}`);
+        z.dbg = true;
+        return { msg: `Under-Bed ${z.id} under hide spot ${id}`, ids: [z.id] };
+      }
+      // Every hide spot rolled and filled as a real attempt's start would (UNDERBED pacing for this room's survivors and
+      // difficulty), after clearing out any Under-Bed still under one.
+      if (kind === 'hides') {
+        const room = this.room;
+        for (const z of [...room.zombies.values()]) if (z.type === ZT.UNDERBED && z.keep) room.remove(z);
+        const filled = room.hiders.reset(true), ids: number[] = [];
+        for (const z of room.zombies.values()) if (z.type === ZT.UNDERBED && z.keep) { z.dbg = true; ids.push(z.id); }
+        return { msg: filled.length ? `Under-Beds under hide spots ${filled.join(', ')}` : 'No hide spot filled this roll', ids, hides: filled };
+      }
+      return fail('trigger trap|burst|step|boss|hide ID|hides');
+    },
+    quest(this: Sandbox, c: Command) {
+      // ('off' arrives as false: shared/testcmd.ts argValue reads on/off as booleans.)
+      const kind = c.pos[0] === false ? 'off' : String(c.pos[0] ?? '');
+      if (kind === 'off') { this.room.runQuest(0); return { msg: 'No quest step' }; }
+      const i = (TEST_QUESTS as Record<string, number>)[kind] ?? fail('quest escort|carry|split|off');
+      this.room.runQuest(i);
+      return { msg: `Quest step ${i} (${kind}) begun`, step: i };
     },
     hazard(this: Sandbox, c: Command, from: Player | null) {
       const kind = String(c.pos[0] ?? '');
@@ -465,7 +487,7 @@ export class Sandbox {
       const b = this.bots.get(p.id);
       return {
         id: p.id, name: p.name, bot: b ? (b.bench ? 'bench' : b.mode) : '', x: r2(p.x), y: r2(p.gy), z: r2(p.z), ry: r2(p.ry), hp: Math.ceil(p.hp), st: p.st,
-        pinned: p.pinned, kdT: r2(p.kdT), sheetT: r2(p.sheetT), status: (p.kdT > 0 ? PSTATUS.KNOCKED : 0) | (p.sheetT > 0 ? PSTATUS.SHEET : 0) | (room.swallower(p) ? PSTATUS.SWALLOWED : 0),
+        pinned: p.pinned, kdT: r2(p.kdT), sheetT: r2(p.sheetT), status: room.statusOf(p), buzzT: r2(p.buzzT),
         god: this.isGod(p), w: p.w, primary: p.primary, sidearm: p.sidearm, melee: p.melee, meds: [...p.meds], armor: p.armor, mount: p.mount,
       };
     });
@@ -473,6 +495,10 @@ export class Sandbox {
     return {
       time: r2(room.time), steps: this.steps_, scale: this.scale, paused: this.paused, aiFrozen: this.aiFrozen, difficulty: room.difficulty, doors: room.doors,
       zombies, players, pins, traps: room.traps.states(), bursts: room.bursts.liveRooms(),
+      // Chapter 5 (docs/ch5-contract.md): the step in play, its SnapMsg.qx, the vehicles (SnapMsg.vh) and items delivered.
+      quest: { step: room.questStep, kind: room.activeStep?.kind ?? '', qx: room.quests.snap() ?? [], vh: room.quests.vh() ?? [], delivered: room.quests.delivered },
+      /** Hide spots filled this attempt (Hiders: by 'trigger hides' or 'trigger hide ID'). */
+      hides: room.hiders.filled(),
     };
   }
 

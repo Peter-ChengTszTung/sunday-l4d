@@ -23,7 +23,7 @@ import type * as PC from 'playcanvas';
 
 await import('./headless');
 const pc = await import('playcanvas');
-const { getLevel, chapterCount } = await import('../shared/chapters');
+const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters');
 const { buildWorld } = await import('../client/src/world');
 const gfx = await import('../client/src/gfx');
 const { Chibi, survivorLook, zombieLook, zombieHorde } = await import('../client/src/chibi');
@@ -115,7 +115,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     const before = sorted(layer, all);
     all.forEach((mi, i) => { mi.drawBucket = buckets[i]; });
     const now = sorted(layer, all);
-    console.log(`ch${ch + 1} ${layerName}: ${all.length} opaque draws (${blended.length} blended, left alone)`);
+    console.log(`ch${chapterNo(ch)} ${layerName}: ${all.length} opaque draws (${blended.length} blended, left alone)`);
     console.log(`   before: ${runs(before, false)}`);
     console.log(`   now:    ${runs(now, true)}`);
 

@@ -53,9 +53,11 @@ at the spawn spot. `scripts/scenarios/testroom.ts` checks that every spot is ope
 | `burst` | Corridor going south past burst room 0 (fuse, west), 1 (behind, east), 2 (either + Charger, west) | 125, 75 | 125, 101 | 125, 75, yaw 3.14, pitch -0.12 |
 | `guns` | Mounts 0 minigun, 1 cannon, 2 rockets, facing south down lanes A, B, C | 183, 75 | 183, 111 | 183, 75, yaw 3.14, pitch -0.1 |
 | `weapons` | A rack of every pickup on the north wall, a firing line, marks at 10, 20 and 40 m | 237, 81 | 237, 91 | 237, 79, yaw 3.14, pitch -0.08 |
+| `quest` | Chapter 5's step kinds (`docs/ch5-contract.md`): a bus on a track (vehicle 0, z 25), two drums and a DELIVER square, switch A (west) and B (east) | 301, 53 | 301, 35 | 301, 57, yaw 0, pitch -0.15 |
+| `hides` | Under-Bed hide spots: 0 under a car, 1 under a bed; a security alarm on the south wall (trap 6) | 285, 79 | 285, 105 | 285, 77, yaw 3.14, pitch -0.15 |
 
 The bench is a sealed closet at (3, 133) for bench bots. Ids are in `shared/testroom.ts`: `TEST_TRAPS`,
-`TEST_BURSTS`, `TEST_MOUNTS`, `RACK`.
+`TEST_BURSTS`, `TEST_MOUNTS`, `RACK`, and for chapter 5 `TEST_QUESTS`, `TEST_VEHICLE`, `TEST_HIDES`.
 
 ## Commands
 
@@ -89,6 +91,9 @@ be numbers, `x,z` or `x,y,z` lists, `on`/`off`/`true`/`false`, or words.
 | `trigger burst ID [mode=fuse\|behind\|dud\|auto]` | Bursts the room now. With `mode`, it is instead armed to go by that trigger (so you can test the trigger itself). |
 | `trigger step [boss=ID] [at=WHERE] [brute] [horde]` | Begins the step again with those fields, exactly as a chapter's step would (`Room.runStep`). |
 | `trigger boss ID [WHERE]` | Shorthand for `step boss=ID at=WHERE`: the `Step.boss` path, `pendingBoss` then `spawnStepBoss`. |
+| `trigger hide ID` | Puts an Under-Bed under hide spot ID (`Hiders.place`); it grabs whoever comes within reach. Returns `ids`. |
+| `trigger hides` | Rolls and fills every hide spot as the start of a real attempt does (`Hiders.reset`: `UNDERBED` pacing for this room's survivors and difficulty, the teaching spot Hide 0 always, none within `UNDERBED.clear` m of a survivor), after clearing out any Under-Bed still hiding. Returns `ids` and `hides`; `state` lists the filled spots as `hides`. The Testing Room never fills spots by itself. |
+| `quest escort\|carry\|split\|off` | Begins the quest yard's step of that kind for real (`Room.runQuest`): `server/quests.ts` runs it and it completes back to step 0 ("no objective"). `off` abandons it. Items and switches are fresh each time; the bus stays where its last leg left it until `reset`. |
 | `hazard goo\|fire [WHERE] [r=M] [life=S]` | A goo puddle (default r 3, 30 s), or a fire patch thrown by you. |
 | `freeze [on\|off] [ZID...]` | Freezes all AI, or the listed zombies. Frozen zombies still take damage, and a boss still finishes what can't wait (`BossDef.frozen`: a Pillow Pile hit past its threshold splits; its pieces stay frozen). `freeze off` with no ids also lifts every per-zombie freeze (`frozen` spawns included). |
 | `time SCALE` | 0.1 to 4. Steps stay fixed at 1/30 s; the scale changes how many run per real tick. |
@@ -108,6 +113,8 @@ be numbers, `x,z` or `x,y,z` lists, `on`/`off`/`true`/`false`, or words.
 - `pins[]`: `{ pid, zid, type }`
 - `traps`: `TRAP_ST` by id
 - `bursts`: the live rooms, with trigger and state
+- `quest`: `{ step, kind, qx, vh, delivered }` (the step in play, its `SnapMsg.qx`, each vehicle's place, items delivered);
+  players also have `buzzT`, and `status` is the full `PSTATUS` (rooted, buzzing, carrying included)
 
 ## Front-ends
 
@@ -162,6 +169,7 @@ repeatable.
 npm run test:scenarios                        # all
 npm run test:scenarios -- snatcher-self-clear # one by name
 npm run test:scenarios -- 'step-boss-*'       # a prefix
+SEED=7 npm run test:scenarios                 # every scenario at that Math.random seed instead of its own
 npm run test:scenarios -- --list
 ```
 
@@ -247,6 +255,7 @@ Scenarios so far (all pass):
 | `snatcher-window-closed` | Shots after the window do nothing. |
 | `snatcher-teammate-break` | A bot shooting the Snatcher frees you. |
 | `charger-pin-shove` | A real rush pins the tester to the wall bay; a bot's shoves free them before `pinMax`. |
+| `charger-close-backoff`, `charger-close-crowded` | A fresh Charger (spawn cooldown as rolled) with the tester inside `minRange`: it stops swatting, backs off past `minRange` and rushes with a full windup; with the tester staying on it, it winds up where it stands `CHARGER.backOff` s after the rush came ready. |
 | `puffer-goo` | Burst, goo, and a goo wave. |
 | `goo-puddle` | A puddle sizzles. |
 | `trap-car-shot` | Shooting a car rings it and brings a horde. |
@@ -258,6 +267,14 @@ Scenarios so far (all pass):
 | `bell-summon-count` | The third slam calls exactly `BELL.summonSize` commons. |
 | `piggyback-client-hands-off`, `piggyback-stale-keys` | A real leap and the client's 20 Hz `'p'` pattern ride at `PIGGY.steer`; keys not heard for 0.3 s count as hands off. |
 | `snacker-belly-from-behind` | A belly claim from behind its body is a body hit; one feed line for a swallow. |
+| `quest-escort`, `quest-carry`, `quest-split` | Chapter 5's step kinds in the quest yard: the bus waits, is blocked, rolls and arrives; a drum is carried (sidearm only), dropped, picked up where it lies, knocked off by a hit, delivered; a switch is held, drains, springs back, and the solo and team windows. |
+| `snorer-bubble` | The Snorer's cycle, the bubble as a weak spot only while he inhales, the pop and the choke, his death. |
+| `underbed-rooted-self-clear`, `underbed-teammate-shove` | A hidden Under-Bed roots the tester, who can still shoot; their own fire or a bot's shove frees them. |
+| `underbed-giggle-tell`, `underbed-flush-shot` | The giggle at `UNDERBED.notice`, its reminder, no grab outside `grabR`, the grab never sooner than `tell` after the giggle; one shot at a hiding one has it crawl clear of its prop and come on foot at 3.6 m/s, never grabbing again. |
+| `underbed-solo-break`, `underbed-hold-max`, `underbed-team-pacing` | Alone, let go after `soloBreak` s; with a teammate, `holdMax`; the victim's own shove does nothing, a teammate's shove on it frees them; two survivors: one held at a time and `again` s between holds. |
+| `underbed-hiders-pacing`, `ch5-types-intro` | `trigger hides`: Hide 0 always, none by a survivor, fill growing with team and difficulty; no Under-Bed or Hardhat in chapters 1-4 on any difficulty, Hardhats as a share of ch5a's commons. |
+| `kit-stargazer-horde`, `kit-espresso-clock`, `host-stagger-openspot` | The Stargazer through three in a column and a far Leaper in one round, but slower than the rifle at a horde; a second Espresso restarts the clock, a down ends it; `BossHost.stagger` and `openSpot`. |
+| `hardhat-no-headshot`, `kit-stargazer-espresso`, `trap-security-alarm` | A Hardhat head hit is a body hit with a `'clang'`; the Stargazer and Espresso off the rack, the buzz and the faster revive; the alarm skin's rules and feed line. |
 | `review-*` | Bots don't keep a room open, Testing Rooms are unlisted, a grab ends a knockdown, per-player maps are pruned, late joiners hear the boss, `__test` strings, forced targets for every special, frozen pillow splits and `freeze off`. |
 
 ## Debug shapes from your code

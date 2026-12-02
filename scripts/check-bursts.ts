@@ -9,7 +9,7 @@
 //     before); a room forced dud never bursts; a holdout holds a lit room shut; a checkpoint restore shuts and
 //     re-picks every room; the live pick is never empty.
 // Exit code 1 on failure. Usage: npx tsx scripts/check-bursts.ts
-import { CHAPTERS, getLevel } from '../shared/chapters';
+import { CHAPTERS, chapterNo, getLevel } from '../shared/chapters';
 import { CEIL_H, PSTATE, STOREY, TICK_HZ, TILE, ZSTATE, ZT } from '../shared/constants';
 import { ALL_OPEN, F, isIndoor, Level, LevelBuilder, type BurstRoom, type Rect } from '../shared/level';
 import { wandererRegions } from '../shared/regions';
@@ -450,7 +450,7 @@ function headless(name: string, L: Level | number): void {
 
 let tested = 0;
 for (let ch = 0; ch < CHAPTERS.length; ch++) {
-  const L = getLevel(ch), name = `ch${ch + 1}`;
+  const L = getLevel(ch), name = `ch${chapterNo(ch)}`;
   fakeDoorChecks(name, L);
   wallHeightChecks(name, L);
   if (!(L.def.bursts ?? []).length) { console.log(`${name}: no burst rooms`); continue; }

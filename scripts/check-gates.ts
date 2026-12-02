@@ -6,7 +6,7 @@
 //   - leaving the spot drains the progress rather than resetting it;
 //   - standing on it for `secs` restarts the timer and `gt` goes away.
 // Exit code 1 on failure. Usage: npx tsx scripts/check-gates.ts
-import { CHAPTERS, getLevel } from '../shared/chapters';
+import { CHAPTERS, chapterNo, getLevel } from '../shared/chapters';
 import { TICK_HZ, TILE, STOREY } from '../shared/constants';
 import type { GameEvent, ServerMsg } from '../shared/protocol';
 import { Room } from '../server/room';
@@ -19,10 +19,11 @@ const DT = 1 / TICK_HZ;
 type Any = any;
 
 for (let ch = 0; ch < CHAPTERS.length; ch++) {
-  const def = getLevel(ch).def, bi = def.steps.findIndex((s) => s.gates?.some((g) => g.area));
+  // A crank gate: an area with a time to stand in it. (A carry gate, HoldGate.carry, has an area too: scripts/check-ch5.ts plays those.)
+  const def = getLevel(ch).def, bi = def.steps.findIndex((s) => s.gates?.some((g) => g.area && g.carry === undefined));
   if (bi < 0) continue;
-  const s = def.steps[bi], g = s.gates![0], name = `ch${ch + 1}`;
-  if (!g.area) { console.log(`${name}: first gate is not an area gate, skipped`); continue; }
+  const s = def.steps[bi], g = s.gates![0], name = `ch${chapterNo(ch)}`;
+  if (!g.area || g.carry !== undefined) { console.log(`${name}: first gate is not an area gate, skipped`); continue; }
   let last: ServerMsg & { t: 's' } | null = null;
   const events: GameEvent[] = [];
   const ws = { readyState: 1, send(raw: string) { const m = JSON.parse(raw) as ServerMsg; if (m.t === 's') { last = m; events.push(...m.ev); } } };

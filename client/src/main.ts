@@ -1,12 +1,14 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, ANIM_MED, SHEET_MOVE, FEAT, isSignature, isPillow } from '../../shared/constants';
-import { BPART, BOSS_TYPE, bossIdOf, type BossId } from '../../shared/bosses';
+import { TILE, CEIL_H, STOREY, STEP_UP, LADDER_SPEED, PLAYER, WEAPONS, ZTYPES, ZT, PSTATE, ALARM, ARMOR, THROW_MAX, THROWABLES, unpackThrowables, armoredFront, SURVIVOR_RULES, difficultyLabel, parseDifficulty, shoveFatigue, shoveCooldown, weaponIndex, type DifficultyId, type WeaponId, MEDS, medIndex, unpackMeds, medSelect, medNext, medUseful, healAmount, MOUNT, TRAP_ST, SNATCHER, shoveReaches, PSTATUS, ANIM, ANIM_MED, SHEET_MOVE, FEAT, isSignature, isPillow, isRooter, headMult, ESPRESSO } from '../../shared/constants';
+import { BPART, BFX, BOSS_TYPE, bossIdOf, type BossId } from '../../shared/bosses';
 import { isIndoor, cellOf, type Level } from '../../shared/level';
-import { CHAPTERS, getLevel } from '../../shared/chapters';
+import { CHAPTERS, getLevel, chapterNo } from '../../shared/chapters';
+import { ESCORT_ST, CARRY_ST, SPLIT_ST, ESCORT, CARRY, SPLIT, VEHICLES, pushOut, aheadOf, carPose } from '../../shared/quests';
 import { ZombieTable, type GameEvent, type HitClaim, type PlayerSnap, type RosterEntry, type ServerMsg } from '../../shared/protocol';
 import { BossView } from './bosses';
+import { Ch5View } from './ch5view';
 import { buildWorld, type PickupView, type NoteView, type World } from './world';
 import { buildSetPieces } from './setpieces';
 import { buildMounts, type MountAim } from './mounts';
@@ -17,10 +19,10 @@ import { quatYXZ } from './geo';
 import { FX } from './fx';
 import { Sfx } from './audio';
 import { buildTraps } from './traps';
-import { Hud, type MateView, type HelpView } from './hud';
+import { Hud, type MateView, type HelpView, type SwitchView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
-import { initLobby } from './lobby';
+import { initLobby, chapterParts, chapterName } from './lobby';
 import { Remotes, type Mate, type Zed } from './remotes';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
 import { rangePanelHtml } from './rangepanel';
@@ -88,7 +90,8 @@ function useLevel(next: Level): void {
   world.dispose(); pieces.dispose(); mounts.dispose(); traps.dispose();
   L = next; world = buildWorld(L); pieces = buildSetPieces(L, sfx, fx); mounts = buildMounts(L); traps = buildTraps(L, sfx);
   me.mount = -1;
-  step = 0; qc = 0; doors = 0;
+  step = 0; qc = 0; doors = 0; qx = null;
+  ch5.level(L);
 }
 const fx = new FX();
 const sfx = new Sfx();
@@ -158,6 +161,14 @@ const me = {
   status: 0, kdT: 0, sheetT: 0,
   /** Being dragged toward (pullX, pullZ) at pullV m/s for pullT more seconds (a 'pull' event: a Snacker's inhale). */
   pullX: 0, pullZ: 0, pullV: 0, pullT: 0,
+  /**
+   * Chapter 5 (docs/ch5-contract.md). `scoped`: looking through the scope of the weapon in hand (WeaponDef.scope).
+   * `buzzT`: seconds of Espresso buzz left by your own clock (started by your 'heal'; `buzzLie`: seconds it has disagreed
+   * with the snapshot's PSTATUS.BUZZ, which wins after half a second). `holdUse`: the split switch (a pickup id) you are
+   * holding E on, -1 = none, and `holdUseT`: seconds until the server is told again. `carryFrom`: the weapon in hand
+   * when you picked a carry item up (-1: not carrying), back in hand when it leaves your shoulder.
+   */
+  scoped: false, buzzT: 0, buzzLie: 0, holdUse: -1, holdUseT: 0, carryFrom: -1,
 };
 /** Eye-height offset that eases a sudden floor change (a step onto a ledge) out of the camera; 0 on smooth stairs. */
 let camDip = 0;
@@ -173,7 +184,24 @@ function slideMe(dx: number, dz: number): void {
   me.x = _mv.x; me.z = _mv.z; me.gy = _mv.y;
 }
 /** Current spread before bloom. */
-const baseSpread = (): number => WEAPONS[me.weapon].spread;
+const baseSpread = (): number => (me.scoped ? WEAPONS[me.weapon].scope?.spread : undefined) ?? WEAPONS[me.weapon].spread;
+/** Ankles held by an Under-Bed (a pin by an isRooter zombie, PSTATUS.ROOTED): no walking, jumping, using or healing; everything else still works. */
+const rooted = (): boolean => me.pinned && isRooter(me.pinType);
+/** A carry item is on your shoulder (PSTATUS.CARRY): slow, sidearm only, no scope, no mounted gun. */
+const carrying = (): boolean => (me.status & PSTATUS.CARRY) !== 0 && me.st === PSTATE.ALIVE;
+/** An Espresso is working (ESPRESSO): faster feet, faster hands. */
+const buzzing = (): boolean => me.buzzT > 0;
+/**
+ * Look into or out of the scope of the weapon in hand (WeaponDef.scope). Refused without one, and while reloading,
+ * carrying, knocked flat, held (rooted you may), down or on a mounted gun. The scope is yours alone: the server only
+ * hears ANIM.SCOPE so teammates can pose you.
+ */
+function setScope(on: boolean): void {
+  if (on && (!WEAPONS[me.weapon].scope || me.st !== PSTATE.ALIVE || me.reloadT > 0 || carrying() || me.kdT > 0 || (me.pinned && !rooted()) || me.mount >= 0)) on = false;
+  if (on === me.scoped) return;
+  me.scoped = on;
+  sfx.scope(on); ch5.scope(on);
+}
 /** Spread added by moving (scaled by speed) and by being in the air (WeaponDef.moving). */
 function moveSpread(): number {
   const run = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed);
@@ -190,6 +218,11 @@ const rescueIn = (secs: number): string => (Number.isFinite(secs) ? t('rescue in
 const remotes = new Remotes({ fx, sfx, hud, me, inRange: () => range !== null });
 /** Signature bosses and the new special/survivor effects (client/src/bosses.ts). */
 const bossView = new BossView({ fx, hud, zeds: remotes.zeds, mates: remotes.mates });
+/** Chapter 5's quest things: escorted vehicles, carried drums, split switches (client/src/ch5view.ts). */
+const ch5 = new Ch5View({ fx, world: () => world, mates: remotes.mates });
+ch5.level(L);
+/** Snapshot `qx`: the active quest step's live numbers (shared/protocol.ts: escort [state, progress], split [progress, left, by] x 2), or null. */
+let qx: number[] | null = null;
 /** Fills in the [id] stubs of each snapshot's zombie list (see ZombieWire). */
 const zombieTable = new ZombieTable();
 const mates = remotes.mates, zeds = remotes.zeds;
@@ -269,24 +302,29 @@ function pressKey(code: string): void {
     // 4 / 5: take a throwable in hand (hold left mouse to aim, release to throw). G throws one straight away.
     case 'Digit4': case 'Digit5': { const k = Number(code.slice(5)) - 4; if (me.thr[k] > 0) { me.thrSel = k; switchWeapon(THROWABLES[k]); } break; }
     case 'KeyG': throwIt(); break;
-    case 'KeyZ': {
-      // Next medical item for Q (not while one is half used).
-      const k = medNext(me.meds, me.medSel);
-      if (k >= 0 && k !== me.medSel && me.healT <= 0) { me.medSel = k; sfx.dryFire(); hud.feed(t('{item} ready — hold Q', { item: t(MEDS[k].name) })); }
-      break;
-    }
+    case 'KeyZ': pickMed(medNext(me.meds, me.medSel)); break; // next medical item for Q
     case 'KeyF': torchOn = !torchOn; sfx.dryFire(); break;
     case 'KeyM': sfx.setMuted(!sfx.muted); hud.feed(t(sfx.muted ? 'Sound off' : 'Sound on')); hud.setMuted(sfx.muted); break;
     case 'KeyE': interact(); break;
     case 'KeyV': shove(); break;
+    // Chapter 5: C looks through a scope (right mouse does too, with a scoped gun in hand); X puts down what you carry.
+    case 'KeyC': setScope(!me.scoped); break;
+    case 'KeyX': if (carrying()) { ch5ui.dropAskT = time; net.send({ t: 'dr' }); } break;
   }
 }
+/** Make medical item `k` the one Q (touch: HEAL) uses: Z steps to the next, a tap on its chip picks it (not while one is half used). */
+function pickMed(k: number): void {
+  if (k < 0 || k === me.medSel || !(me.meds[k] > 0) || me.healT > 0) return;
+  me.medSel = k; sfx.dryFire();
+  hud.feed(t(touch.enabled ? '{item} ready — hold HEAL' : '{item} ready — hold Q', { item: t(MEDS[k].name) }));
+}
+hud.onMedPick = (k) => { if (active()) pickMed(k); };
 document.addEventListener('keyup', (e) => releaseKey(e.code));
 function releaseKey(code: string): void { keys.delete(code); if (code === 'KeyQ') me.healLatch = false; }
 window.addEventListener('blur', () => { keys.clear(); mouse.left = false; touch.release(); });
 document.addEventListener('mousemove', (e) => {
   if (!locked || me.st === PSTATE.DEAD) return;
-  const sens = 0.0023;
+  const sens = 0.0023 * (me.scoped ? WEAPONS[me.weapon].scope?.sens ?? 1 : 1);
   me.yaw -= e.movementX * sens;
   me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * sens));
   lookDX += e.movementX; lookDY += e.movementY;
@@ -296,8 +334,9 @@ document.addEventListener('mousedown', (e) => {
   sfx.unlock();
   if (!locked && !DEBUG) { if (!ended) lockPointer(); return; }
   if (e.button === 0) mouse.left = true;
-  // Right mouse (or V): shove.
-  if (e.button === 2 && me.mount < 0) shove();
+  // Right mouse: with a scoped gun in hand, the scope (V always shoves); otherwise a shove, as V. Even with a scoped gun
+  // it shoves when a shove is what the moment wants (shoveFirst): something in your face, or at your ankles.
+  if (e.button === 2 && me.mount < 0) { if (WEAPONS[me.weapon].scope && active() && (me.scoped || !shoveFirst())) setScope(!me.scoped); else shove(); }
 });
 document.addEventListener('mouseup', (e) => { if (e.button === 0 && !fromTouch()) mouse.left = false; });
 document.addEventListener('contextmenu', (e) => { if (inGame) e.preventDefault(); });
@@ -328,8 +367,9 @@ const touch = new TouchControls({
   },
   look(dx, dy) {
     if (!active() || me.st === PSTATE.DEAD) return;
-    me.yaw -= dx;
-    me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy));
+    const k = me.scoped ? WEAPONS[me.weapon].scope?.sens ?? 1 : 1;
+    me.yaw -= dx * k;
+    me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy * k));
     lookDX += dx / 0.0023; lookDY += dy / 0.0023; // the view model sways as for the same turn by mouse
   },
 });
@@ -345,6 +385,7 @@ document.addEventListener('pointerlockchange', () => {
 let downFrom = -1;
 /** Put weapon `i` in hand without the alive-only checks of `switchWeapon` (going down, getting up). */
 function equip(i: number): void {
+  setScope(false);
   me.weapon = i; me.reloadT = 0; me.fireCd = Math.max(me.fireCd, 0.3); me.bloom = 0; me.aiming = false; me.aimBlock = mouse.left;
   vm.setWeapon(i);
   sfx.cancelReload(); sfx.draw(i);
@@ -375,8 +416,10 @@ function downShooter(): boolean {
   return me.st === PSTATE.DOWN && !me.pinned && me.weapon === me.sidearm && active();
 }
 function switchWeapon(i: number): void {
-  // Held (pinned, lassoed, ridden, swallowed) or knocked flat: what is in your hand stays there.
-  if (i === me.weapon || me.st !== PSTATE.ALIVE || me.pinned || knocked()) return;
+  // Held (pinned, lassoed, ridden, swallowed) or knocked flat: what is in your hand stays there. (Rooted by an Under-Bed you may switch.)
+  if (i === me.weapon || me.st !== PSTATE.ALIVE || (me.pinned && !rooted()) || knocked()) return;
+  // Carrying (a carry step's drum): one hand free, so the sidearm and nothing else.
+  if (carrying() && i !== me.sidearm) { hud.feed(t('Hands full — sidearm only while you carry (X to put it down)')); return; }
   equip(i);
   range?.resetStats(); // each weapon's numbers start clean
 }
@@ -419,8 +462,9 @@ function letGo(): void { if (me.mount >= 0) net.send({ t: 'm', id: -1 }); }
 function startReload(): void {
   const w = WEAPONS[me.weapon];
   if (me.reloadT > 0 || me.mag[me.weapon] >= w.mag || me.reserve[me.weapon] <= 0 || !(me.st === PSTATE.ALIVE || downShooter())) return;
-  // Held: no reloading (swallowed you may: you can still fire from inside). Knocked flat: not either.
-  if ((me.pinned && !gutShooter()) || knocked()) return;
+  // Held: no reloading (swallowed you may: you can still fire from inside; rooted too). Knocked flat: not either.
+  if ((me.pinned && !gutShooter() && !rooted()) || knocked()) return;
+  setScope(false);
   me.reloadT = w.reload;
   sfx.reload(me.weapon);
 }
@@ -519,7 +563,7 @@ function doThrow(k: number): void {
 /** G: quick throw, without taking it in hand first (the kind in your hand if there is one, else the last one selected). */
 function throwIt(): void {
   const k = heldThrowable() >= 0 ? heldThrowable() : throwSel();
-  if (k < 0 || me.thr[k] <= 0 || me.throwCd > 0 || me.st !== PSTATE.ALIVE || me.pinned || knocked() || me.healT > 0 || !active()) return;
+  if (k < 0 || me.thr[k] <= 0 || me.throwCd > 0 || me.st !== PSTATE.ALIVE || (me.pinned && !rooted()) || carrying() || knocked() || me.healT > 0 || !active()) return;
   me.aiming = false;
   doThrow(k);
 }
@@ -566,10 +610,10 @@ function fire(): void {
   if (me.fireCd > 0 || me.reloadT > 0 || me.healT > 0) return;
   // Held (swallowed, or in a lasso's self-clear window): no launcher or throw, as server/combat.ts onFire refuses
   // them. A dry click, no ammo spent, no shell or belly hit faked.
-  if (me.pinned && (w.blast || w.slot === 'throw')) { sfx.dryFire(); me.fireCd = 0.3; return; }
+  if (me.pinned && !rooted() && (w.blast || w.slot === 'throw')) { sfx.dryFire(); me.fireCd = 0.3; return; }
   if (w.melee) { swing(wi); return; }
   if (me.mag[wi] <= 0) {
-    if (me.reserve[wi] > 0 && !me.pinned) startReload(); else { sfx.dryFire(); me.fireCd = 0.3; }
+    if (me.reserve[wi] > 0 && (!me.pinned || rooted())) startReload(); else { sfx.dryFire(); me.fireCd = 0.3; }
     return;
   }
   me.mag[wi]--;
@@ -615,13 +659,15 @@ function fire(): void {
         // A boss weak spot (shared/bosses.ts BPART) gets its own entry: [id, hits, 0, part], keyed apart from the body's.
         const key = hit.part ? -(hit.zed.id * 8 + hit.part) : hit.zed.id;
         const e = hits.get(key) ?? (hit.part ? [hit.zed.id, 0, 0, hit.part] : [hit.zed.id, 0, 0]);
-        if (hit.head) { e[2]++; anyHead = true; } else e[1]++;
+        // A head hit that is worth no more than a body hit (a Hardhat's helmet: headMult 1) reads as a body hit here; the claim still says head.
+        const bonus = hit.head && headMult(hit.zed.type) > 1;
+        if (hit.head) { e[2]++; if (bonus) anyHead = true; } else e[1]++;
         hits.set(key, e);
         hit.zed.chibi.punch = 1;
         bossView.localHit(hit.zed, hit.part, p);
         if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
         fx.burst(p, 0xb4f05a, 2, 3, 0.07);
-        if (hit.head) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
+        if (bonus) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
       }
       if (!shot.hits.length && shot.t < w.range) fx.burst(_end, 0xfff1a8, 2, 2.5, 0.07, true, 0.22, 3);
     }
@@ -763,7 +809,7 @@ function clearNades(): void {
 }
 
 function shove(): void {
-  if (me.st !== PSTATE.ALIVE || knocked() || (me.pinned && !selfClear(true)) || !active()) return;
+  if (me.st !== PSTATE.ALIVE || knocked() || (me.pinned && !rooted() && !selfClear(true)) || !active()) return;
   if (me.aiming) { me.aiming = false; me.aimBlock = true; } // a shove lowers a wound-up throw: let go and press again to aim
   // Same fatigue rule as the server (onShove), so a tired shove isn't shown and then ignored.
   const fat = shoveFatigue(me.shoveFat, me.shoveRest);
@@ -781,9 +827,27 @@ function shove(): void {
   }
 }
 
+/**
+ * Right mouse with a scoped gun in hand and the scope down: shove rather than scope? Yes when an Under-Bed has your
+ * ankles, or when a zombie or a rooted teammate stands in shove reach in front of you (a shove would land).
+ */
+function shoveFirst(): boolean {
+  if (rooted()) return true;
+  const fxd = -Math.sin(me.yaw), fzd = -Math.cos(me.yaw);
+  const inReach = (x: number, y: number, z: number): boolean => {
+    const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz);
+    return d < PLAYER.shoveRange + 0.4 && d > 0.01 && (dx * fxd + dz * fzd) / d > 0.3 && Math.abs(y - me.gy) < MELEE_DY;
+  };
+  for (const z of zeds.values()) if (inReach(z.x, z.y, z.z)) return true;
+  for (const m of mates.values()) if (m.st === PSTATE.ALIVE && m.status & PSTATUS.ROOTED && inReach(m.x, m.y, m.z)) return true;
+  return false;
+}
+
 // ------------------------------------------------------------- interactions
 type Target = { kind: 'revive'; mate: Mate } | { kind: 'pickup'; pv: PickupView; usable: boolean; text: string } | { kind: 'note'; nv: NoteView }
-  | { kind: 'mount'; id: number; usable: boolean; text: string } | null;
+  | { kind: 'mount'; id: number; usable: boolean; text: string }
+  /** A split step's switch (Step.pair[`index`], pickup `id`): thrown by holding E on it ('hu'). */
+  | { kind: 'hold'; id: number; index: number; usable: boolean; text: string } | null;
 let target: Target = null;
 
 /** Supplies inside a burst room whose side door is still shut: no use prompt through its wall (the server refuses them anyway; the same for live rooms and duds). */
@@ -800,13 +864,33 @@ function findTarget(): Target {
     if (d < bestD) { bestD = d; best = { kind: 'revive', mate: m }; }
   }
   if (best) return best;
+  // The current step's own things (its machine, its items, a carry's drums, a split's switches) win the prompt over loot
+  // and notes whenever they are in reach and roughly in view, however much nearer a plaster or an ammo pile lies.
+  const sc0 = L.def.steps[step];
+  let obj: Target = null, objD = PLAYER.useRange;
+  const fwx = -Math.sin(me.yaw), fwz = -Math.cos(me.yaw);
+  const inView = (x: number, z: number): boolean => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < 0.9 || (dx * fwx + dz * fwz) / d > 0.5; };
+  const isObjective = (pk: { id: number; kind: string; group?: string }): boolean => !!sc0 && serverState === 'play' && (
+    pk.kind === 'obj' ? holdout < 0 && ((sc0.kind === 'use' && sc0.target === pk.id) || (sc0.kind === 'split' && !!sc0.pair?.includes(pk.id)))
+      : pk.kind === 'item' && pk.group === sc0.group && (sc0.kind === 'collect' || sc0.kind === 'carry' || holdout >= 0));
   // Mounted guns: reach the pivot or the seat.
   for (const m of L.def.mounts) {
     if (Math.abs(m.y - me.gy) > 1.6) continue;
     const s = seatOf(m.id), d = Math.min(Math.hypot(m.x - me.x, m.z - me.z), Math.hypot(s.x - me.x, s.z - me.z) + 0.3);
     if (d >= Math.max(bestD, MOUNT.useRange)) continue;
     const name = t(WEAPONS[weaponIndex(m.kind)].name), taken = [...mates.values()].find((q) => q.mount === m.id && q.st === PSTATE.ALIVE);
-    bestD = d; best = { kind: 'mount', id: m.id, usable: !taken, text: taken ? t('{who} is on the {w}', { who: taken.name, w: name }) : t('Man the {w}', { w: name }) };
+    bestD = d; best = { kind: 'mount', id: m.id, usable: !taken && !carrying(), text: taken ? t('{who} is on the {w}', { who: taken.name, w: name }) : carrying() ? t('Hands full — put down what you carry first (X)') : t('Man the {w}', { w: name }) };
+  }
+  // Carry items lying where they were dropped (ch5view.ts): picked up like a pickup, where they lie.
+  for (const [id, it] of ch5.carried) {
+    const pv = world.pickups[id];
+    if (!pv || it.state !== CARRY_ST.DROPPED) continue;
+    const d = Math.hypot(it.x - me.x, it.y - me.gy, it.z - me.z), prime = d < objD && isObjective(pv.def) && inView(it.x, it.z);
+    if (d >= bestD && !prime) continue;
+    const item = t(pv.def.label ?? 'item'), fumble = time < ch5ui.fumbleT, free = !carrying() && !fumble;
+    const cand: Target = { kind: 'pickup', pv, usable: free, text: fumble ? t('Knocked out of your hands — give it a second') : free ? t('Pick up {item}', { item }) : t('Hands full — deliver the one you carry first') };
+    if (prime) { objD = d; obj = cand; }
+    if (d < bestD) { bestD = d; best = cand; }
   }
   for (const nv of world.notes) {
     const d = Math.hypot(nv.def.x - me.x, (nv.def.y ?? 0) - me.gy, nv.def.z - me.z);
@@ -814,20 +898,39 @@ function findTarget(): Target {
   }
   for (const pv of world.pickups) {
     if (pv.taken || !pv.shown || shutInBurst(pv.def.id)) continue;
-    const d = Math.hypot(pv.def.x - me.x, (pv.def.y ?? 0) - me.gy, pv.def.z - me.z);
-    if (d >= bestD) continue;
+    const d = Math.hypot(pv.def.x - me.x, (pv.def.y ?? 0) - me.gy, pv.def.z - me.z), prime = d < objD && isObjective(pv.def) && inView(pv.def.x, pv.def.z);
+    if (d >= bestD && !prime) continue;
     const k = pv.def.kind;
     let usable = true, text = '';
     const mk = medIndex(k);
     if (k === 'medkit') { usable = me.meds[0] < 1; text = t(usable ? 'Grab medkit' : 'Already carrying a medkit'); }
     else if (mk > 0) { usable = me.meds[mk] < MEDS[mk].max; text = usable ? t('Take the {w}', { w: t(MEDS[mk].name) }) : t('No room for more {w} ({n})', { w: t(MEDS[mk].name), n: MEDS[mk].max }); }
     else if (k === 'ammo') { usable = me.primary >= 0; text = t(usable ? 'Refill ammo' : 'Ammo pile (pistol ammo is endless)'); }
-    else if (k === 'obj') { if (holdout >= 0) continue; text = t(pv.def.label ?? 'Use'); }
+    else if (k === 'obj') {
+      if (holdout >= 0) continue;
+      // A split step's switches are held, not pressed (Step.pair; snapshot qx has each one's progress).
+      const sc = L.def.steps[step], index = sc?.kind === 'split' ? sc.pair?.indexOf(pv.def.id) ?? -1 : -1;
+      if (index >= 0) {
+        const thrown = (qx?.[index * 3] ?? 0) >= 1, by = qx?.[index * 3 + 2] ?? 0, other = by && by !== me.id ? roster.get(by)?.name : undefined;
+        // In a team, whoever threw the live switch can't work the other one (server/quests.ts; alone, they can).
+        const barred = !thrown && ch5ui.splitBy[1 - index] === me.id && [...mates.values()].some((m) => m.st !== PSTATE.DEAD);
+        const cand: Target = { kind: 'hold', id: pv.def.id, index, usable: !thrown && !other && !barred, text: thrown ? t('Thrown — now the other switch!') : other ? t('{who} is on this switch', { who: other }) : barred ? t('You threw the other one — a teammate has to throw this') : t(pv.def.label ?? 'Throw the switch') };
+        if (prime) { objD = d; obj = cand; }
+        if (d < bestD) { bestD = d; best = cand; }
+        continue;
+      }
+      text = t(pv.def.label ?? 'Use');
+    }
     else if (k === 'item') {
-      // A holdout's items only count once its timer is running.
-      const sc = L.def.steps[step];
-      usable = sc?.kind === 'collect' || holdout >= 0;
-      text = usable ? t('Pick up {item}', { item: t(pv.def.label ?? 'item') }) : t('{item}: needed once the hold starts', { item: t(pv.def.label ?? 'item') });
+      // A holdout's items only count once its timer is running. A carry step's (or a carry gate's) go on your shoulder, one at a time.
+      const sc = L.def.steps[step], item = t(pv.def.label ?? 'item');
+      const lug = sc?.kind === 'carry' || !!sc?.gates?.some((g) => g.carry !== undefined);
+      usable = sc?.kind === 'collect' || sc?.kind === 'carry' || holdout >= 0;
+      if (lug && usable && carrying()) { usable = false; text = t('Hands full — deliver the one you carry first'); }
+      else if (lug && usable && time < ch5ui.fumbleT) { usable = false; text = t('Knocked out of your hands — give it a second'); }
+      // A hold that already has every drum its gates want takes no more.
+      else if (lug && usable && sc?.kind !== 'carry' && qc >= gateDrums(sc)) { usable = false; text = t('{item}: no more needed', { item }); }
+      else text = usable ? t('Pick up {item}', { item }) : t('{item}: needed once the hold starts', { item });
     }
     else if (k === 'armor') { usable = me.armor < ARMOR.max; text = t(usable ? 'Strap on a Pillow Vest' : 'Your Pillow Vest is still plump'); }
     else {
@@ -836,14 +939,19 @@ function findTarget(): Target {
       else if (cur === wi) { usable = w.slot === 'primary'; text = t(usable ? 'Restock {w}' : 'Already carrying the {w}', { w: t(w.name) }); }
       else text = cur >= 0 ? t('Swap your {old} for the {w}', { old: t(WEAPONS[cur].name), w: t(w.name) }) : t('Take the {w}', { w: t(w.name) });
     }
-    bestD = d; best = { kind: 'pickup', pv, usable, text };
+    const cand: Target = { kind: 'pickup', pv, usable, text };
+    if (prime) { objD = d; obj = cand; }
+    if (d < bestD) { bestD = d; best = cand; }
   }
-  return best;
+  return obj ?? best;
 }
 
 function interact(): void {
   if (hud.noteOpen) { hud.note(null); return; }
   if (!target || knocked()) return;
+  // (A split switch, kind 'hold', is held, not pressed: updateMe sends 'hu' while E is down on it.)
+  // E on a split switch you may not work (you threw the other one, a teammate is on it): say why, since nothing else happens.
+  if (target.kind === 'hold' && !target.usable) { hud.feed(target.text); sfx.dryFire(); }
   if (target.kind === 'pickup' && target.usable) net.send({ t: 'u', id: target.pv.def.id });
   if (target.kind === 'mount' && target.usable) net.send({ t: 'm', id: target.id });
   if (target.kind === 'note') { hud.note(t(target.nv.def.title), t(target.nv.def.text)); openNote = target.nv; world.setNoteRead(target.nv.def.id); sfx.pickup(); }
@@ -910,6 +1018,8 @@ function applyPlayers(list: PlayerSnap[]): void {
     if (id !== me.id) continue;
     if (st !== me.st) {
       if (st === PSTATE.DOWN) {
+        setScope(false);
+        ch5ui.fumbleT = 0;
         hud.banner(t('You are down!'), true); sfx.down(); sfx.cancelReload(); me.reloadT = 0;
         // Down, you can still shoot: the sidearm comes out (whatever was in hand goes back on getting up).
         downFrom = me.weapon;
@@ -926,7 +1036,17 @@ function applyPlayers(list: PlayerSnap[]): void {
     me.meds = unpackMeds(medkits); me.medSel = medSelect(me.meds, me.medSel);
     me.armor = p[13] ?? 0;
     // Status bits (PSTATUS): the 'kd' / 'sheet' events set the timers; a snapshot catches one that was missed (a reconnect).
+    const wasCarry = (me.status & PSTATUS.CARRY) !== 0;
     me.status = p[16] ?? 0;
+    // A carry item went onto or off your shoulder (PSTATUS.CARRY): the sidearm comes out for as long as it is there, and
+    // what you held before comes back after (down, the sidearm stays out and that weapon waits for you to get up).
+    const nowCarry = (me.status & PSTATUS.CARRY) !== 0;
+    if (nowCarry && !wasCarry) { me.carryFrom = me.weapon; if (me.weapon !== me.sidearm && me.st === PSTATE.ALIVE) equip(me.sidearm); }
+    else if (!nowCarry && wasCarry) {
+      const back = me.carryFrom, tk = THROWABLES.indexOf(back), owned = back === me.primary || back === me.melee || back === me.sidearm || (tk >= 0 && me.thr[tk] > 0);
+      me.carryFrom = -1;
+      if (back >= 0 && owned) { if (me.st === PSTATE.DOWN) downFrom = back; else if (me.st === PSTATE.ALIVE && back !== me.weapon) equip(back); }
+    }
     if (me.status & PSTATUS.KNOCKED && me.kdT <= 0) me.kdT = 0.2;
     if (me.status & PSTATUS.SHEET && me.sheetT <= 0) me.sheetT = 0.2;
     // The server decides who mans what: follow it if an event was missed (a reconnect, a restart).
@@ -949,14 +1069,21 @@ function onEvent(ev: GameEvent): void {
     case 'reset': {
       const [, ch, st, dm, taken, keep] = ev;
       remotes.clear();
-      fx.clearGoo(); me.pinned = false; me.shoveFat = 0; me.armor = 0; me.throwCd = 0; me.mount = -1;
+      sfx.reset(); // sound: no loop or scheduled cue outlives the attempt (split clock, drum slosh, alarm bell, the Snorer's tell)
+      // `through`: the next part of a chapter (keepGear with a map you were not on): you arrive with what you had, so
+      // no ammo refill and your vest as it was. A checkpoint restart tops ammo up; a fresh map starts from the pistol.
+      const through = !!keep && ch !== chapter;
+      fx.clearGoo(); me.pinned = false; me.shoveFat = 0; if (!through) me.armor = 0; me.throwCd = 0; me.mount = -1;
       me.status = 0; me.kdT = me.sheetT = me.pullT = 0; bossView.clear(); testOverlay.clear();
+      me.lastLegs = false; // the server forgets your downs on every reset (a restart, a new map, the walk into part 2)
+      me.buzzT = 0; me.holdUse = -1; me.carryFrom = -1; setScope(false); ch5.clear(); qx = null;
+      ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0; ch5ui.fumbleT = 0; ch5ui.inhales = 0; ch5ui.escSt.length = 0;
       const newChapter = ch !== chapter;
       clearNades();
       loadChapter(ch);
       if (keep) {
-        // Checkpoint restart: keep your gun, top the ammo back up.
-        for (let i = 0; i < WEAPONS.length; i++) { me.mag[i] = WEAPONS[i].mag; me.reserve[i] = WEAPONS[i].reserve; }
+        // Checkpoint restart: keep your gun, top the ammo back up. (Not when walking on into the next part.)
+        if (!through) for (let i = 0; i < WEAPONS.length; i++) { me.mag[i] = WEAPONS[i].mag; me.reserve[i] = WEAPONS[i].reserve; }
         Object.assign(me, { reloadT: 0, vy: 0, jy: 0, y: me.gy, onGround: true, kx: 0, kz: 0 });
         if (WEAPONS[me.weapon]?.slot === 'mount') equip(me.primary >= 0 ? me.primary : me.sidearm);
       } else {
@@ -988,11 +1115,20 @@ function onEvent(ev: GameEvent): void {
     case 'trap': {
       const tr = L.def.traps[ev[1]];
       traps.set(ev[1], ev[2]);
-      if (tr && ev[2] === TRAP_ST.RING) hud.banner(tr.kind === 'car' ? t('CAR ALARM!') : t('NIGHTLIGHT!'), true);
+      if (tr && ev[2] === TRAP_ST.RING) hud.banner(tr.kind === 'car' ? t('CAR ALARM!') : tr.skin === 'alarm' ? t('SECURITY ALARM!') : t('NIGHTLIGHT!'), true);
       break;
     }
     case 'traps': traps.setLive(ev[1] === 1); break;
-    case 'heal': if (ev[1] === me.id) { sfx.heal(); if (MEDS[ev[2]]?.steady) me.lastLegs = false; if (range) rangeHeal(ev[2]); } else remotes.healed(ev[1]); break;
+    case 'heal':
+      if (ev[1] === me.id) {
+        // An Espresso heals nothing: it starts the buzz (your own clock; the snapshot's PSTATUS.BUZZ has the last word).
+        const boost = MEDS[ev[2]]?.boost;
+        if (boost) { me.buzzT = boost; me.buzzLie = 0; sfx.espresso(); hud.feed(t('Espresso! Fast feet and fast hands for {s} s', { s: boost })); }
+        else sfx.heal();
+        if (MEDS[ev[2]]?.steady) me.lastLegs = false;
+        if (range) rangeHeal(ev[2]);
+      } else remotes.healed(ev[1]);
+      break;
     case 'shot': {
       if (ev[1] === me.id) break;
       const m = mates.get(ev[1]);
@@ -1057,6 +1193,43 @@ function onEvent(ev: GameEvent): void {
       break;
     }
     case 'step': enterStep(ev[1], true); break;
+    // --- Chapter 5 quests (docs/ch5-contract.md). Looks: client/src/ch5view.ts; sounds: audio.ts.
+    case 'esc': {
+      const [, vid, st] = ev, v = L.def.vehicles[vid];
+      ch5.escort(vid, st); ch5ui.escSt[vid] = st;
+      const p = ch5.lead(vid);
+      if (v && p) sfx.at(v.y).escort(st, p.x, p.z);
+      if (st === ESCORT_ST.ARRIVED) hud.feed(t(v && v.cars.length > 1 ? 'The convoy made it through!' : 'The bus made it through!'));
+      break;
+    }
+    case 'cy': {
+      const [, item, st, pid, x, z, y] = ev, was = ch5.item(item), mine = pid === me.id;
+      ch5.carry(item, st, pid, x, z, y);
+      const name = t(L.def.pickups[item]?.label ?? 'item'), who = mine ? t('You') : roster.get(pid)?.name ?? t('Someone');
+      const at = st === CARRY_ST.DROPPED ? { x, z, y } : mine ? { x: me.x, z: me.z, y: me.gy } : mates.get(pid) ?? L.def.pickups[item] ?? { x: me.x, z: me.z, y: me.gy };
+      sfx.at(at.y ?? 0).carry(st, mine, at.x, at.z);
+      // Knocked off your shoulder by a hard hit (not put down by you): your hands are no good for CARRY.fumble s (the server
+      // refuses E). A drop from going down, a grab or a knockdown is no fumble: those cancel it ('pin', 'kd', down).
+      if (st === CARRY_ST.DROPPED && mine && time - ch5ui.dropAskT > 1 && me.st === PSTATE.ALIVE && !me.pinned && !knocked()) ch5ui.fumbleT = time + CARRY.fumble;
+      if (st === CARRY_ST.HELD) hud.feed(mine ? t(touch.enabled ? 'Carrying {item} — sidearm only, DROP puts it down' : 'Carrying {item} — sidearm only, X to put it down', { item: name }) : t('{who} picked up {item}', { who, item: name }));
+      else if (st === CARRY_ST.DROPPED) hud.feed(mine ? t('You dropped {item}!', { item: name }) : t('{who} dropped {item}', { who, item: name }));
+      else if (st === CARRY_ST.DONE) { const s = L.def.steps[step]; hud.feed(t('{who} delivered {item} ({have}/{need})', { who, item: name, have: ev[4], need: s?.count ?? (gateDrums(s) || '?') })); }
+      else if (was && was.state !== CARRY_ST.HOME) hud.feed(t('{item} is back where it was', { item: name }));
+      break;
+    }
+    case 'sw': {
+      const [, index, st, pid] = ev, s = L.def.steps[step], pk = L.def.pickups[s?.pair?.[index] ?? -1], mine = pid === me.id;
+      ch5.sw(index, st, pid);
+      // The window is the server's (6 s, or 30 s for a survivor with nobody else alive): this snapshot's qx has it.
+      const who = mine ? t('You') : roster.get(pid)?.name ?? t('Someone'), secs = Math.ceil(qx?.[index * 3 + 1] || (roster.size <= 1 ? SPLIT.soloWindow : SPLIT.window));
+      ch5ui.splitBy[index] = st === SPLIT_ST.LIVE ? pid : 0;
+      if (pk) sfx.at(pk.y ?? 0).splitSwitch(st, mine, pk.x, pk.z, st === SPLIT_ST.LIVE ? secs : undefined);
+      // (The banner is short enough for one line; the feed keeps who it was, and the quest panel counts the window down.)
+      if (st === SPLIT_ST.LIVE) { hud.banner(t('OTHER SWITCH — {s} s!', { s: secs }), true); hud.feed(t('{who} threw a switch — throw the other one! {s} s', { who, s: secs })); }
+      else if (st === SPLIT_ST.BACK) hud.banner(t('Too slow — the switch sprang back'), true);
+      else if (st === SPLIT_ST.DONE && index === 0) hud.feed(t('Both switches thrown!')); // (DONE comes once per switch: say it once)
+      break;
+    }
     case 'item': {
       const who = ev[1] === me.id ? t('You') : roster.get(ev[1])?.name ?? t('Someone');
       hud.feed(t('{who} found a {item} ({have}/{need})', { who, item: t(L.def.pickups[ev[2]]?.label ?? 'item'), have: ev[3], need: ev[4] }));
@@ -1105,7 +1278,18 @@ function onEvent(ev: GameEvent): void {
     case 'pin': {
       remotes.pin(ev[1], ev[2]);
       const type = zeds.get(ev[2])?.type ?? ZT.CHARGER;
+      // An Under-Bed's grab (isRooter): you are rooted, not carried off. Your hands stay free, so a reload carries on.
+      if (isRooter(type)) {
+        const who = roster.get(ev[1])?.name ?? t('A teammate');
+        if (ev[1] === me.id) {
+          ch5ui.fumbleT = 0;
+          Object.assign(me, { pinned: true, pinType: type, pinBy: ev[2], pinAt: time, pinX: ev[3], pinY: ev[5] ?? me.gy, pinZ: ev[4], kx: 0, kz: 0, vx: 0, vz: 0, healT: 0, trauma: 0.6 });
+          hud.banner(t('ANKLES GRABBED! Keep shooting!'), true); sfx.rooted(true);
+        } else { hud.banner(t('An Under-Bed has {who} by the ankle — shove them free!', { who }), true); hud.feed(t('An Under-Bed grabbed {who}!', { who })); }
+        break;
+      }
       if (ev[1] === me.id) {
+        setScope(false); ch5ui.fumbleT = 0;
         Object.assign(me, { pinned: true, pinType: type, pinBy: ev[2], pinAt: time, pinX: ev[3], pinY: ev[5] ?? me.gy, pinZ: ev[4], kx: 0, kz: 0, vx: 0, vz: 0, reloadT: 0, healT: 0, trauma: 1 });
         if (type === ZT.CHARGER) placeMe(ev[3], ev[5] ?? me.gy, ev[4]);
         hud.banner(t(type === ZT.SNATCHER ? 'LASSOED! Hang on…' : type === ZT.PIGGYBACK ? 'Something is on your back!' : type === ZT.SNACKER ? 'SWALLOWED! Shoot your way out!' : 'PINNED! Hang on…'), true);
@@ -1121,6 +1305,7 @@ function onEvent(ev: GameEvent): void {
     }
     case 'unpin':
       remotes.unpin(ev[1]);
+      if (ev[1] === me.id && me.pinned && isRooter(me.pinType)) { me.pinned = false; sfx.rooted(false); if (me.st === PSTATE.ALIVE) hud.feed(t('Your ankle is free!')); break; }
       if (ev[1] === me.id) {
         me.pinned = false; me.snapPos = me.pinType !== ZT.CHARGER;
         if (me.st === PSTATE.ALIVE) hud.feed(t(me.pinType === ZT.SNATCHER ? 'Free from the Snatcher!' : me.pinType === ZT.PIGGYBACK ? 'The Piggyback is off you!' : me.pinType === ZT.SNACKER ? 'Spat out!' : 'Free from the Charger!'));
@@ -1128,7 +1313,7 @@ function onEvent(ev: GameEvent): void {
       break;
     case 'fire': fx.fire(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0); sfx.at(ev[6] ?? 0).fireStart(ev[2], ev[3]); break;
     case 'lure': fx.lure(ev[1], ev[2], ev[3], ev[4] ?? 0); break;
-    case 'clang': { const zd = zeds.get(ev[1]); if (zd) { zd.chibi.punch = 0.5; sfx.at(zd.y).clang(zd.x, zd.z); if (range === null && Math.hypot(zd.x - me.x, zd.z - me.z) < 12) remotes.tinpotTip(); } break; }
+    case 'clang': { const zd = zeds.get(ev[1]); if (zd) { zd.chibi.punch = 0.5; sfx.at(zd.y).clang(zd.x, zd.z, zd.type); if (range === null && zd.type === ZT.TINPOT && Math.hypot(zd.x - me.x, zd.z - me.z) < 12) remotes.tinpotTip(); } break; } // (a Hardhat's helmet pings the same way: no Tinpot tip for it)
     case 'armor':
       if (ev[1] === me.id) { sfx.armorHit(); fx.burst({ x: cam.x + cam.fx * 0.8, y: cam.y - 0.35, z: cam.z + cam.fz * 0.8 }, 0xffffff, 5, 2, 0.07, false, 0.5, 3); }
       else { const m = mates.get(ev[1]); if (m) fx.burst({ x: m.x, y: m.y + 0.8, z: m.z }, 0xffffff, 5, 2.5, 0.07, false, 0.5, 3); }
@@ -1182,7 +1367,7 @@ function onEvent(ev: GameEvent): void {
       const [, pid, secs] = ev;
       if (pid === me.id) {
         me.kdT = secs;
-        if (secs > 0) { me.reloadT = 0; me.healT = 0; me.aiming = false; me.trauma = 1; sfx.cancelReload(); sfx.knockdown(); hud.banner(t('Knocked flat!'), true); }
+        if (secs > 0) { ch5ui.fumbleT = 0; setScope(false); me.reloadT = 0; me.healT = 0; me.aiming = false; me.trauma = 1; sfx.cancelReload(); sfx.knockdown(); hud.banner(t('Knocked flat!'), true); }
       }
       bossView.knockdown(pid, secs);
       break;
@@ -1221,7 +1406,7 @@ function onEvent(ev: GameEvent): void {
     }
     case 'boss': {
       const id = bossIdOf(ev[1]);
-      hud.banner(t(id === 'snacker' ? 'The MIDNIGHT SNACKER is hungry…' : id === 'nurse' ? 'The NIGHT NURSE is on her rounds…' : id === 'pillow' ? 'A PILLOW PILE shuffles closer…' : 'The BELL RINGER wants quiet…'), true);
+      hud.banner(t(id === 'snacker' ? 'The MIDNIGHT SNACKER is hungry…' : id === 'nurse' ? 'The NIGHT NURSE is on her rounds…' : id === 'pillow' ? 'A PILLOW PILE shuffles closer…' : id === 'snorer' ? 'The SNORER is blocking the tunnel…' : 'The BELL RINGER wants quiet…'), true);
       sfx.bossArrive(ev[1]);
       bossView.arrive(ev[1], ev[2]);
       break;
@@ -1230,15 +1415,25 @@ function onEvent(ev: GameEvent): void {
       const [, zid, kind, x, y, z, a, b] = ev, zd = zeds.get(zid);
       sfx.at(y).bossFx(kind, zd?.type ?? -1, x, z, a === me.id, a, b);
       bossView.fx(zid, kind, x, y, z, a, b);
+      // The Snorer's first inhales of an attempt: say what the bubble is for.
+      if (kind === BFX.SNORE_INHALE && ch5ui.inhales < 2) { ch5ui.inhales++; hud.banner(t('Breathing in! Pop the bubble!')); }
       break;
     }
     case 'end': {
       ended = true;
       const board = (ev[4] ?? []).map(([id, kills]) => ({ name: id === me.id ? t('You') : roster.get(id)?.name ?? '???', kills }));
-      const ni = ev[5] ?? -1, next = CHAPTERS[ni];
+      // The server's pick of what comes next (shared/chapters nextChapter): the next map of this campaign, or, after its
+      // last, the campaign's first again (chapter 1 for chapters 1-4, chapter 5's first map for the second campaign).
+      const ni = ev[5] ?? -1, next = CHAPTERS[ni], looped = !!next && ni <= chapter;
+      // A map that is one part of a longer chapter (chapter 5: CHAPTERS[i].no and .part) says so: "Part 1 of 2 complete!",
+      // "Next: Snooze Button, part 2 of 2"; chapters 1-4 read as they always have.
+      const cur = CHAPTERS[chapter], parts = chapterParts(chapter), lastPart = !cur?.part || cur.part >= parts;
       hud.showEnd(ev[1] === 1, ev[2], ev[3], board,
-        ev[1] === 1 ? (next ? (ni === 0 ? t('Campaign complete! Back to chapter 1…') : t('Next: Chapter {n} — {title}', { n: ni + 1, title: t(next.title) })) : '')
-          : t('Back to the last checkpoint (or the chapter start)…'));
+        ev[1] === 1 ? (next ? (looped ? (ni === 0 ? t('Campaign complete! Back to chapter 1…') : t('Chapter {n} complete! Back to {title}…', { n: next.no, title: chapterName(ni) }))
+          : next.part ? t('Next: {title} — {sub}', { title: chapterName(ni), sub: t(next.subtitle) }) : t('Next: Chapter {n} — {title}', { n: chapterNo(ni), title: t(next.title) })) : '')
+          : t('Back to the last checkpoint (or the chapter start)…'),
+        cur?.part ? t('Chapter {n} · {title}', { n: cur.no, title: chapterName(chapter) }) : '',
+        cur?.part && !lastPart ? t('Part {p} of {of} complete!', { p: cur.part, of: parts }) : '');
       hud.pause(false);
       if (ev[1] === 1) sfx.win(); else sfx.lose();
       break;
@@ -1255,7 +1450,8 @@ net.onMessage = (m: ServerMsg) => {
       if (isTestRoom(m.ch)) Object.assign(window, { __test: testApi(testUi, testDeps) });
       me.id = m.id; placeMe(m.x, m.y ?? 0, m.z);
       // A new room starts you with the pistol only, whatever you carried in the last one.
-      Object.assign(me, { weapon: 0, primary: -1, sidearm: 0, melee: -1, armor: 0, pinned: false, mount: -1 });
+      Object.assign(me, { weapon: 0, primary: -1, sidearm: 0, melee: -1, armor: 0, pinned: false, mount: -1, scoped: false, buzzT: 0, holdUse: -1, carryFrom: -1 });
+      ch5.clear(); qx = null; ch5ui.escSt.length = 0; ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0;
       clearThrowables();
       vm.setWeapon(0);
       for (const pv of world.pickups) world.setTaken(pv.def.id, false);
@@ -1276,10 +1472,12 @@ net.onMessage = (m: ServerMsg) => {
     case 'err': lobby.message(tMsg(m.msg)); break;
     case 'sbx': testUi.reply(m); break;
     case 's':
-      serverState = m.st; holdout = m.ho; qc = m.qc;
+      serverState = m.st; holdout = m.ho; qc = m.qc; qx = m.qx ?? null;
+      ch5.vehicles(m.vh);
       setGate(m.gt ?? null);
       if (m.g !== doors) { doors = m.g; world.setDoors(doors); }
       for (const ev of m.ev) onEvent(ev);
+      syncQuestView();
       applyPlayers(m.p);
       remotes.applyZombies(zombieTable.apply(m.z), time);
       break;
@@ -1288,6 +1486,7 @@ net.onMessage = (m: ServerMsg) => {
 net.onClose = () => {
   if (!inGame) { lobby.setButtons(true); return; }
   inGame = false;
+  sfx.reset();
   if (testUi.active) { testUi.show(false); loadChapter(lobby.pickedChapter()); }
   document.exitPointerLock();
   hud.show(false); hud.pause(false); touch.show(false);
@@ -1367,6 +1566,7 @@ function leaveRange(): void {
   if (!range) return;
   range = null; net.local = null;
   inGame = false;
+  sfx.reset();
   document.exitPointerLock();
   clearZeds();
   me.id = 0;
@@ -1404,12 +1604,14 @@ if ((DEBUG || params.has('step')) && params.has('room')) void lobby.join({ room:
 function showIntro(): void {
   if (isTestRoom(chapter)) return; // the Testing Room has no chapter card
   const d = L.def;
-  hud.intro(chapter + 1, t(d.title), t(d.subtitle), t(d.intro));
+  const c = CHAPTERS[chapter];
+  hud.intro(c?.no ?? chapterNo(chapter), t(d.title), t(d.subtitle), t(d.intro), c?.part ?? 0, chapterParts(chapter));
 }
 
 /** A new quest step became active: update markers, play its radio lines. */
 function enterStep(i: number, announce: boolean): void {
-  step = i; qc = 0;
+  step = i; qc = 0; qx = null;
+  ch5.step(); ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0;
   world.setStep(i);
   const s = L.def.steps[i];
   if (!s) return;
@@ -1443,6 +1645,39 @@ function waypointTarget(): { x: number; z: number; y?: number } | null {
   const s = L.def.steps[step];
   if (!s || serverState !== 'play') return null;
   const sg = stalledGate();
+  // Chapter 5 kinds (docs/ch5-contract.md). Carry (a carry step, or a hold stalled on a carry gate): the delivery area
+  // while you carry one, else the nearest item still to fetch (at home, or lying where it was dropped).
+  // (With a drum on your shoulder during a hold whose timer is still running, the next carry gate's area: drums may be brought early.)
+  const cg = sg?.carry !== undefined ? sg : holdout >= 0 && carrying() ? s.gates?.find((g) => g.carry !== undefined) : undefined;
+  if (s.kind === 'carry' || cg) {
+    const a = cg ? cg.area : s.area;
+    if (carrying()) return a ? { x: ((a.x0 + a.x1 + 1) / 2) * TILE, z: ((a.z0 + a.z1 + 1) / 2) * TILE, y: (a.lv ?? 0) * STOREY } : s.at;
+    let best: { x: number; z: number; y?: number } | null = null, bd = Infinity;
+    for (const pv of world.pickups) {
+      if (pv.def.kind !== 'item' || pv.def.group !== s.group) continue;
+      const it = ch5.item(pv.def.id);
+      if (it ? it.state !== CARRY_ST.DROPPED : pv.taken) continue; // delivered, or on someone's shoulder
+      const at = it ?? pv.def, d = Math.hypot(at.x - me.x, (at.y ?? 0) - me.gy, at.z - me.z);
+      if (d < bd) { bd = d; best = at; }
+    }
+    return best;
+  }
+  // Escort: the lead car, wherever it has got to.
+  if (s.kind === 'escort' && s.vehicle !== undefined) {
+    const p = ch5.lead(s.vehicle), v = L.def.vehicles[s.vehicle];
+    return p && v ? { x: p.x, z: p.z, y: v.y } : s.at;
+  }
+  // Split: the nearer switch that still needs throwing (snapshot qx: progress 1 = thrown).
+  if (s.kind === 'split' && s.pair) {
+    let best: { x: number; z: number; y?: number } | null = null, bd = Infinity;
+    s.pair.forEach((id, i) => {
+      const pk = L.def.pickups[id];
+      if (!pk || (qx?.[i * 3] ?? 0) >= 1) return;
+      const d = Math.hypot(pk.x - me.x, (pk.y ?? 0) - me.gy, pk.z - me.z);
+      if (d < bd) { bd = d; best = pk; }
+    });
+    return best;
+  }
   if (sg?.area) return gateSpot();
   if (s.kind === 'collect' || sg?.items !== undefined) {
     let best: { x: number; z: number; y?: number } | null = null, bd = Infinity;
@@ -1459,6 +1694,8 @@ function waypointTarget(): { x: number; z: number; y?: number } | null {
 }
 
 const _wp = new pc.Vec3(), _scr = new pc.Vec3(), _pin = { x: 0, y: 0, edge: false };
+/** How far in from the top and bottom of the screen an edge-clamped marker stays (CSS px), clear of the HUD panels there. */
+const PIN_TOP = 64, PIN_BOTTOM = 232;
 /**
  * Where world point (x, y, z) lands on screen (CSS px), or pushed in to `m` px from the edge (`edge`) when it is
  * off-screen or behind you. Reuses one object: read it before the next call.
@@ -1470,11 +1707,14 @@ function screenPin(x: number, y: number, z: number, m = 36): typeof _pin {
   camera.camera!.worldToScreen(_wp, _scr);
   let sx = _scr.x, sy = _scr.y, edge = false;
   if (ahead <= 0.1) { sx = w - sx; sy = h - sy; edge = true; } // behind: mirror, then push to the edge
-  if (edge || sx < m || sx > w - m || sy < m || sy > h - m) {
-    const cx = w / 2, cy = h / 2;
+  // Clamped markers keep clear of the HUD panels: the objective and room chip along the top, health, medical items and
+  // ammo along the bottom (PIN_TOP / PIN_BOTTOM px; less on a short screen so there is still a band to clamp to).
+  const mt = Math.max(m, Math.min(PIN_TOP, h * 0.16)), mb = Math.max(m, Math.min(PIN_BOTTOM, h * 0.4));
+  if (edge || sx < m || sx > w - m || sy < mt || sy > h - mb) {
+    const cx = w / 2, cy = (mt + h - mb) / 2;
     let dx = sx - cx, dy = sy - cy;
     if (ahead <= 0.1 && Math.abs(dy) > Math.abs(dx) * 0.2) dy = Math.abs(dy); // behind → bottom edge reads better
-    const k = Math.min((w / 2 - m) / Math.max(1e-3, Math.abs(dx)), (h / 2 - m) / Math.max(1e-3, Math.abs(dy)));
+    const k = Math.min((w / 2 - m) / Math.max(1e-3, Math.abs(dx)), ((h - mt - mb) / 2) / Math.max(1e-3, Math.abs(dy)));
     sx = cx + dx * k; sy = cy + dy * k; edge = true;
   }
   _pin.x = sx; _pin.y = sy; _pin.edge = edge;
@@ -1503,9 +1743,10 @@ function updateHelp(): void {
     if (!down && !held) continue;
     // Above their name tag (and the action tag over it).
     const p = screenPin(m.x, m.y + 2.6, m.z, 44);
-    const v = help[n] ?? (help[n] = { id: 0, name: '', color: '', x: 0, y: 0, dist: 0, edge: false, vert: 0, held: false, helped: false });
+    const v = help[n] ?? (help[n] = { id: 0, name: '', color: '', x: 0, y: 0, dist: 0, edge: false, vert: 0, held: false, helped: false, tip: '' });
     v.id = m.id; v.name = m.name; v.color = m.color; v.x = p.x; v.y = p.y; v.edge = p.edge;
     v.dist = Math.hypot(m.x - me.x, m.z - me.z); v.vert = vertOf(m.y); v.held = held; v.helped = down && m.rev > 0;
+    v.tip = held && m.status & PSTATUS.ROOTED ? t('SHOVE') : ''; // an Under-Bed's victim: a shove frees them
     n++;
   }
   help.length = n;
@@ -1517,8 +1758,18 @@ function updateMe(dt: number): void {
   if (me.pinned && me.st !== PSTATE.ALIVE) me.pinned = false;
   if (me.st !== PSTATE.ALIVE) me.kdT = me.sheetT = me.pullT = 0;
   me.kdT = Math.max(0, me.kdT - dt); me.sheetT = Math.max(0, me.sheetT - dt); me.pullT = Math.max(0, me.pullT - dt);
-  const alive = me.st === PSTATE.ALIVE, on = active() && alive && !me.pinned && !knocked();
-  if (!on) jumpBuf = 0;
+  // Rooted (an Under-Bed has your ankle): held where you stand, but your hands are your own, so `on` stays true and only
+  // walking, jumping, healing and using are off (`root`).
+  const root = rooted();
+  const alive = me.st === PSTATE.ALIVE, on = active() && alive && (!me.pinned || root) && !knocked();
+  if (!on || root) jumpBuf = 0;
+  // Espresso buzz: your own clock, corrected by the snapshot's PSTATUS.BUZZ once the two have disagreed for half a second.
+  me.buzzT = alive ? Math.max(0, me.buzzT - dt) : 0;
+  const bit = (me.status & PSTATUS.BUZZ) !== 0;
+  me.buzzLie = bit === buzzing() ? 0 : me.buzzLie + dt;
+  if (me.buzzLie > 0.5) { me.buzzT = bit ? Math.max(me.buzzT, 1) : 0; me.buzzLie = 0; }
+  // The scope comes down by itself when it can't be up (weapon gone, carrying, held, on a gun).
+  if (me.scoped && (!alive || !WEAPONS[me.weapon].scope || carrying() || (me.pinned && !root) || me.mount >= 0)) setScope(false);
   me.fireCd -= dt; me.shoveRest += dt; me.slowT -= dt; me.throwCd -= dt;
   me.bloom = Math.max(0, me.bloom - dt * WEAPONS[me.weapon].bloom[2]);
   me.recoil += (0 - me.recoil) * Math.min(1, dt * 9);
@@ -1526,7 +1777,7 @@ function updateMe(dt: number): void {
   // Movement.
   let f = 0, s = 0;
   const manned = me.mount >= 0 && !!L.def.mounts[me.mount];
-  if (on && !manned) {
+  if (on && !manned && !root) {
     f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + touch.moveY;
     s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + touch.moveX;
   }
@@ -1541,7 +1792,9 @@ function updateMe(dt: number): void {
   const len = Math.max(1, Math.hypot(f, s)); // the touch stick can ask for less than full speed
   // Slow on a ladder: the one you're on, or the one this frame's step would put you on.
   const ladder = Math.min(L.speedAt(me.x, me.gy, me.z, LADDER_SPEED), L.speedAt(me.x + me.vx * dt, me.gy, me.z + me.vz * dt, LADDER_SPEED));
-  const speed = PLAYER.speed * WEAPONS[me.weapon].move * (me.hp < 40 ? 0.82 : 1) * (me.slowT > 0 ? 0.55 : 1) * (me.healT > 0 ? MEDS[me.medSel]?.move ?? 0.35 : 1) * (me.sheetT > 0 ? SHEET_MOVE : 1) * ladder;
+  const speed = PLAYER.speed * WEAPONS[me.weapon].move * (me.hp < 40 ? 0.82 : 1) * (me.slowT > 0 ? 0.55 : 1) * (me.healT > 0 ? MEDS[me.medSel]?.move ?? 0.35 : 1) * (me.sheetT > 0 ? SHEET_MOVE : 1) * ladder
+    // Chapter 5: an Espresso buzz, a drum on your shoulder (lighter going alone), an eye to the scope.
+    * (buzzing() ? ESPRESSO.move : 1) * (carrying() ? (roster.size <= 1 ? CARRY.soloMove : CARRY.move) : 1) * (me.scoped ? WEAPONS[me.weapon].scope?.move ?? 1 : 1);
   const sin = Math.sin(me.yaw), cos = Math.cos(me.yaw);
   const wx = ((-sin * f + cos * s) / len) * speed, wz = ((-cos * f - sin * s) / len) * speed;
   const k = Math.min(1, dt * (me.onGround ? 14 : 4));
@@ -1567,7 +1820,7 @@ function updateMe(dt: number): void {
     me.kx *= Math.max(0, 1 - dt * 5); me.kz *= Math.max(0, 1 - dt * 5);
     // Jumps (and knockback) lift you off whatever floor you are on; you land back on it.
     // Held Space keeps hopping; a buffered press (jumpBuf) catches taps that came and went between two frames.
-    if (on && !manned && (keys.has('Space') || jumpBuf > 0) && me.onGround) { me.vy = 6.4; me.onGround = false; jumpBuf = 0; }
+    if (on && !manned && !root && (keys.has('Space') || jumpBuf > 0) && me.onGround) { me.vy = 6.4; me.onGround = false; jumpBuf = 0; }
     jumpBuf = Math.max(0, jumpBuf - dt);
     me.vy -= 19 * dt; me.jy += me.vy * dt;
     if (me.jy <= 0) { if (!me.onGround) sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z)); me.jy = 0; me.vy = 0; me.onGround = true; }
@@ -1590,6 +1843,24 @@ function updateMe(dt: number): void {
       }
       const len = Math.hypot(px, pz);
       if (len > 0.0001) { const k = Math.min(1, deepest / len); slideMe(px * k, pz * k); }
+    }
+    // Escorted vehicles are solid and not in the walk grid (docs/ch5-contract.md): step out of every car's box, where it is
+    // drawn now (shared/quests.ts pushOut), through your own collision so a rolling bus never puts you into a wall.
+    if (!me.pinned && !manned) for (const v of L.def.vehicles) {
+      if (Math.abs(v.y - me.gy) > 1.6) continue;
+      const s = ch5.carS(v.id);
+      clearVehicle(v, s);
+      // A vehicle that is moving (rolling, or nosing through after waiting on you) shoulders whoever is at the nose of any
+      // of its cars out of the lane, toward their nearer side, instead of carrying them down the road: at the lead car's
+      // bumper, and in the gap between two cars of a convoy (pushOut alone sends you forward there, and the convoy crawls).
+      if (ch5ui.escSt[v.id] === ESCORT_ST.MOVING) for (let c = 0; c < v.cars.length; c++) {
+        const cp = carPose(v, s, c, _cp), dim = VEHICLES[v.cars[c]], fx = -Math.sin(cp.yaw), fz = -Math.cos(cp.yaw), rx = -fz, rz = fx;
+        const f = (me.x - cp.x) * fx + (me.z - cp.z) * fz, w = (me.x - cp.x) * rx + (me.z - cp.z) * rz;
+        if (f < dim.len / 2 - 0.6 || f > dim.len / 2 + 1 || Math.abs(w) >= dim.wid / 2 + PLAYER.radius) continue;
+        const k = (w >= 0 ? 1 : -1) * 2.4 * dt;
+        slideMe(rx * k, rz * k);
+        break;
+      }
     }
     // Teammates are soft: ease apart from one you stand inside (each client pushes itself, so the two of
     // you part halfway each). Standing in one put your eye inside their model and the screen went black.
@@ -1639,11 +1910,11 @@ function updateMe(dt: number): void {
   }
   // Medical item channel: hold Q to use the selected one (small items are quick; the medkit takes its time).
   const mk = me.medSel, med = MEDS[mk];
-  const healing = on && !manned && keys.has('KeyQ') && !me.healLatch && !!med && me.meds[mk] > 0 && medUseful(mk, me.hp, me.lastLegs ? 1 : 0);
+  const healing = on && !manned && !root && keys.has('KeyQ') && !me.healLatch && !!med && me.meds[mk] > 0 && medUseful(mk, me.hp, me.lastLegs ? 1 : 0);
   if (healing) {
-    if (me.healT === 0) sfx.bandage();
+    if (me.healT === 0) { sfx.bandage(); setScope(false); }
     me.healT += dt;
-    if (me.healT >= med.time) {
+    if (me.healT >= medTime(mk)) {
       net.send({ t: 'h', k: mk }); me.healT = 0; me.healLatch = true;
       // Spent (the snapshot will agree): Q moves on to whatever is left.
       me.meds[mk]--; me.medSel = medSelect(me.meds, mk);
@@ -1652,20 +1923,58 @@ function updateMe(dt: number): void {
     // Q with nothing it could do: say why, once per press.
     if (on && keys.has('KeyQ') && !me.healLatch && me.healT === 0) {
       me.healLatch = true;
-      if (!med || me.meds[mk] <= 0) hud.feed(t('No medical items — look beside ammo piles'));
+      if (root) hud.feed(t('Not with something on your ankle!'));
+      else if (!med || me.meds[mk] <= 0) hud.feed(t('No medical items — look beside ammo piles'));
       else if (me.hp >= PLAYER.hp) hud.feed(t('Already at full health'));
     }
     me.healT = 0;
   }
 
   // Revive channel.
-  target = on && !manned ? findTarget() : null;
+  target = on && !manned && !root ? findTarget() : null;
   const wantRevive = target?.kind === 'revive' && keys.has('KeyE') ? target.mate.id : 0;
   if (wantRevive !== me.reviving) { me.reviving = wantRevive; net.send({ t: 'r', id: wantRevive }); }
+  // Split switch channel ('hu'): said when the hold starts or ends, and again every 0.5 s while it lasts (the server
+  // counts a hold it has not heard of for a second as let go).
+  const wantHold = target?.kind === 'hold' && target.usable && keys.has('KeyE') ? target.id : -1;
+  me.holdUseT -= dt;
+  if (wantHold !== me.holdUse || (wantHold >= 0 && me.holdUseT <= 0)) { me.holdUse = wantHold; me.holdUseT = 0.5; net.send({ t: 'hu', id: wantHold }); }
 
   sendT -= dt;
   if (sendT <= 0) sendPos();
 }
+const _cp = { x: 0, z: 0, yaw: 0 }, _po2 = { x: 0, z: 0 };
+/**
+ * Step out of vehicle `v`'s cars (lead car `s` m along its track) through your own collision. The nearest way out
+ * (shared/quests.ts pushOut) may be shut by a wall, a prop or the next truck (a convoy cutting a corner): then try the
+ * other ways out of that car, nearest first (its other side, its front, its back), and take the first that leaves you
+ * clear of the whole vehicle, so you are never left standing inside a body with a tarp for a view.
+ */
+function clearVehicle(v: Level['def']['vehicles'][number], s: number): boolean {
+  if (!pushOut(v, s, me.x, me.z, PLAYER.radius, _po)) return false;
+  const x0 = me.x, z0 = me.z, gy0 = me.gy;
+  slideMe(_po.x - x0, _po.z - z0);
+  if (!pushOut(v, s, me.x, me.z, PLAYER.radius - 0.06, _po2)) return true;
+  const x1 = me.x, z1 = me.z, gy1 = me.gy;
+  for (let c = 0; c < v.cars.length; c++) {
+    const cp = carPose(v, s, c, _cp), dim = VEHICLES[v.cars[c]], fx = -Math.sin(cp.yaw), fz = -Math.cos(cp.yaw), rx = -fz, rz = fx;
+    const f = (x0 - cp.x) * fx + (z0 - cp.z) * fz, w = (x0 - cp.x) * rx + (z0 - cp.z) * rz, hf = dim.len / 2 + PLAYER.radius + 0.02, hw = dim.wid / 2 + PLAYER.radius + 0.02;
+    if (Math.abs(f) >= hf || Math.abs(w) >= hw) continue;
+    // Ways out in this car's frame (along, across), nearest first.
+    const outs: [number, number][] = [[f, hw], [f, -hw], [hf, w], [-hf, w]];
+    outs.sort((a, b) => Math.hypot(a[0] - f, a[1] - w) - Math.hypot(b[0] - f, b[1] - w));
+    for (const [of, ow] of outs) {
+      me.x = x0; me.z = z0; me.gy = gy0;
+      slideMe(cp.x + fx * of + rx * ow - x0, cp.z + fz * of + rz * ow - z0);
+      if (!pushOut(v, s, me.x, me.z, PLAYER.radius - 0.06, _po2)) return true;
+    }
+  }
+  me.x = x1; me.z = z1; me.gy = gy1; // boxed in on every side: the nearest way out is still the best there is
+  return true;
+}
+/** Seconds of holding Q that medical item `k` takes now: its MEDS time, shorter on an Espresso buzz (ESPRESSO.use). */
+const medTime = (k: number): number => (MEDS[k]?.time ?? PLAYER.healTime) / (buzzing() ? ESPRESSO.use : 1);
+const _po = { x: 0, z: 0 };
 function sendPos(): void {
   sendT = 0.05;
   // y: your feet (floor height plus any jump).
@@ -1677,7 +1986,7 @@ function sendPos(): void {
     mv = [+((-sin * f + cos * s) / k).toFixed(2), +((-cos * f - sin * s) / k).toFixed(2)];
   }
   // What teammates should see you doing (ANIM): a mounted gun cooling down is not a reload.
-  const a = (torchOn ? ANIM.TORCH : 0) | (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) | (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0);
+  const a = (torchOn ? ANIM.TORCH : 0) | (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) | (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0) | (me.scoped ? ANIM.SCOPE : 0);
   net.send({ t: 'p', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), ry: +me.yaw.toFixed(3), rx: +me.pitch.toFixed(3), w: me.weapon, a, ...(mv ? { mv } : {}) });
 }
 
@@ -1708,7 +2017,8 @@ function updateSelfBody(dt: number, show: boolean): void {
 }
 
 function updateCamera(dt: number): void {
-  camera.camera!.fov = baseFov;
+  // Through a scope the view narrows to its field (WeaponDef.scope.fov), on a wide screen no wider than the unscoped one.
+  camera.camera!.fov = me.scoped && me.st === PSTATE.ALIVE ? Math.min(baseFov, WEAPONS[me.weapon].scope?.fov ?? baseFov) : baseFov;
   me.trauma = Math.max(0, me.trauma - dt * 2.2);
   const shake = me.trauma * me.trauma * 0.05;
   if (me.st === PSTATE.DEAD) {
@@ -1744,6 +2054,9 @@ function updateCamera(dt: number): void {
     cam.x += ox * k; cam.z += oz * k;
     cam.y = Math.max(me.gy + 0.45, Math.min(me.gy + CEIL_H - 0.35, cam.y + oy * k));
   }
+  // Never look out from inside an escorted vehicle's body (held where you stand by an Under-Bed, or boxed in against a
+  // wall while a truck passes): the eye alone steps out of the car's box, with room for the near plane.
+  for (const v of L.def.vehicles) if (Math.abs(v.y - me.gy) < 1.6 && pushOut(v, ch5.carS(v.id), cam.x, cam.z, 0.3, _po)) { cam.x = _po.x; cam.z = _po.z; }
   updateSelfBody(dt, rideCam > 0.2);
   quatYXZ(pitch + (Math.random() - 0.5) * shake, me.yaw + (Math.random() - 0.5) * shake, down ? 0.35 : flat ? -0.3 : (Math.random() - 0.5) * shake, cam.rot);
   camera.setPosition(cam.x, cam.y, cam.z);
@@ -1770,6 +2083,15 @@ const _fwd = new pc.Vec3();
 /** Floor height under the listener (the camera), updated every frame by `listen`. */
 let listenY = 0;
 /** Feed the audio listener: where you hear from (the camera, so spectating works), and how you are. */
+/** Sound: inside the road tunnel a Snorer step blocks (the roofed tube in front of where he lies), known from the map so it holds before his first snore. */
+let _tunFor: Level | null = null, _tunStep: Level['def']['steps'][number] | undefined;
+function inTunnel(): boolean {
+  if (_tunFor !== L) { _tunFor = L; _tunStep = L.def.steps.find((s) => s.boss === 'snorer' && !!s.bossAt && s.bossYaw !== undefined); }
+  const sn = _tunStep;
+  if (!sn || !indoorAt(cam.x, listenY, cam.z)) return false;
+  const fx = -Math.sin(sn.bossYaw!), fz = -Math.cos(sn.bossYaw!), dx = cam.x - sn.bossAt!.x, dz = cam.z - sn.bossAt!.z, along = dx * fx + dz * fz;
+  return along > -2 && along < 60 && Math.abs(dz * fx - dx * fz) < 10;
+}
 function listen(dt: number): void {
   listenY = L.floorBelow(cam.x, cam.y - 0.4, cam.z); // eye height less a little: also right while down (eye 0.42 up)
   _fwd.copy(camera.forward);
@@ -1779,10 +2101,12 @@ function listen(dt: number): void {
   sfx.update(dt, {
     x: cam.x, z: cam.z, y: listenY, fx: _fwd.x / h, fz: _fwd.z / h, indoor: indoorAt(cam.x, listenY, cam.z),
     hurt: inGame && me.st === PSTATE.ALIVE ? 1 - me.hp / PLAYER.hp : 0,
-    down: inGame && me.st === PSTATE.DOWN, dead: !inGame || me.st === PSTATE.DEAD, pinned: inGame && me.pinned,
+    down: inGame && me.st === PSTATE.DOWN, dead: !inGame || me.st === PSTATE.DEAD, pinned: inGame && me.pinned && !rooted(),
     threat: inGame ? remotes.threat : 0, holdout: inGame && holdout >= 0,
     // Sound: the Snacker's belly bed and muffle, and a sitting Weeper reacting to your beam.
     swallowed: inGame && me.st === PSTATE.ALIVE && (me.status & PSTATUS.SWALLOWED) !== 0, torch: inGame && torchOn && me.st === PSTATE.ALIVE,
+    buzz: inGame && me.st === PSTATE.ALIVE ? me.buzzT : 0, // sound: the Espresso hum (seconds left)
+    tunnel: inGame && !range && inTunnel(),
   });
 }
 
@@ -1795,7 +2119,7 @@ function updateHud(dt: number): void {
   // In hand: a gun shows its magazine, a close-in weapon nothing, a throwable how many you have left.
   const held = heldThrowable();
   if (w.slot === 'mount') hud.setAmmo(me.reloadT > 0 ? `${t(w.name)} · ${t('cooling…')}` : t(w.name), me.mag[me.weapon], -1, w.mag, false, me.primary >= 0 ? t(WEAPONS[me.primary].name) : '', 0, t(WEAPONS[me.sidearm].name), me.melee >= 0 ? t(WEAPONS[me.melee].name) : '');
-  else hud.setAmmo(t(w.name), w.melee ? Infinity : held >= 0 ? me.thr[held] : me.mag[me.weapon], held >= 0 ? -1 : me.reserve[me.weapon], w.mag, me.reloadT > 0, me.primary >= 0 ? t(WEAPONS[me.primary].name) : '',
+  else hud.setAmmo(w.scope && !me.scoped && !touch.enabled ? `${t(w.name)} · ${t('RMB / C: scope')}` : t(w.name), w.melee ? Infinity : held >= 0 ? me.thr[held] : me.mag[me.weapon], held >= 0 ? -1 : me.reserve[me.weapon], w.mag, me.reloadT > 0, me.primary >= 0 ? t(WEAPONS[me.primary].name) : '',
     held >= 0 ? 4 + held : me.weapon === me.primary ? 1 : me.weapon === me.melee ? 3 : 2, t(WEAPONS[me.sidearm].name), me.melee >= 0 ? t(WEAPONS[me.melee].name) : '',
     me.thr.map((n, k) => (n > 0 ? `${t(WEAPONS[THROWABLES[k]].name)} ×${n}` : '')));
   let n = 0;
@@ -1807,7 +2131,9 @@ function updateHud(dt: number): void {
   team.length = n;
   hud.setTeam(team);
   const sg = stalledGate();
-  hud.setHoldout(holdout, gate && sg ? { text: t(sg.hud ?? 'TIMER STOPPED!'), p: gate[1], who: gate[2] ? (gate[2] === me.id ? 'me' : roster.get(gate[2])?.name ?? '') : '' } : null);
+  // A carry gate (the toll plaza's fuel drums) says what the timer waits for and how many are in: "TIMER STOPPED — bring a fuel drum 0/1".
+  hud.setHoldout(holdout, gate && sg ? { text: sg.carry !== undefined ? `${t(sg.hud ?? 'TIMER STOPPED — carry one over!')} ${Math.min(qc, sg.carry)}/${sg.carry}` : t(sg.hud ?? 'TIMER STOPPED!'), p: sg.carry !== undefined ? 0 : gate[1], who: gate[2] ? (gate[2] === me.id ? 'me' : roster.get(gate[2])?.name ?? '') : '' } : null);
+  hud.day(L.def.theme.time === 'day');
   const s = L.def.steps[step];
   hud.setObjective(serverState !== 'play' || !s ? '—' : s.kind === 'collect' || s.count ? `${t(s.objective)} ${qc}/${s.count}` : t(s.objective));
   updateWaypoint();
@@ -1820,14 +2146,20 @@ function updateHud(dt: number): void {
     : me.st === PSTATE.DOWN ? t(solo ? (me.rev > 0 ? 'You are down! Getting yourself up…' : 'You are down — and alone.') : 'You are down! Wait for a teammate to help you up')
     : me.pinned && me.pinType === ZT.SNACKER ? t('Swallowed! Shoot your way out — teammates can shoot the belly')
     : knocked() ? t('Knocked flat!')
+    : rooted() ? null // its own card (hud.rooted, below)
     : me.pinned ? t(me.pinType === ZT.SNATCHER ? (snatcherInReach() ? 'The Snatcher is right there — shove it off!' : 'Lassoed by a Snatcher! Teammates can shoot it or shove you free')
       : me.pinType === ZT.PIGGYBACK ? 'A Piggyback is steering you! Teammates can shove or shoot it off' : 'Pinned by a Charger! Teammates can shoot or shove it off you') : null);
 
   if (me.st === PSTATE.DOWN && me.rev > 0) { hud.ring(me.rev, t(solo ? 'Getting up…' : 'Being helped up…')); hud.prompt(null); }
-  else if (me.healT > 0) { hud.ring(me.healT / (MEDS[me.medSel]?.time ?? PLAYER.healTime), me.medSel > 0 ? t(MEDS[me.medSel].name) : t('Patching up…'), 'var(--pink)'); hud.prompt(null); }
+  else if (me.healT > 0) { hud.ring(me.healT / medTime(me.medSel), me.medSel > 0 ? t(MEDS[me.medSel].name) : t('Patching up…'), 'var(--pink)'); hud.prompt(null); }
   else if (target?.kind === 'revive') {
     if (me.reviving) { hud.ring(target.mate.rev, t('Helping {who}…', { who: target.mate.name })); hud.prompt(null); }
     else { hud.ring(null); hud.prompt(`<kbd>${t('Hold E')}</kbd> ${t('Help {who} up', { who: target.mate.name })}`); }
+  } else if (target?.kind === 'hold') {
+    // A split switch: hold E, with the server's progress on the ring (snapshot qx).
+    const p = qx?.[target.index * 3] ?? 0;
+    if (me.holdUse === target.id && p < 1) { hud.ring(p, t('Throwing the switch…'), 'var(--yellow)'); hud.prompt(null); }
+    else { hud.ring(null); hud.prompt(target.usable ? `<kbd>${t('Hold E')}</kbd> ${target.text}` : target.text); }
   } else {
     hud.ring(null);
     hud.prompt(me.mount >= 0 && me.st === PSTATE.ALIVE ? `<kbd>E</kbd> ${t('Let go')}`
@@ -1836,7 +2168,105 @@ function updateHud(dt: number): void {
         : me.st !== PSTATE.DEAD && fx.inFire(me.x, me.z, me.gy) ? t('You are standing in the fire!')
           : me.st !== PSTATE.DEAD && fx.inGoo(me.x, me.z, me.gy) ? t('Get out of the goo!') : null);
   }
+  updateQuestHud();
+  hud.rooted(rooted() && me.st === PSTATE.ALIVE, solo);
+  hud.buzz(me.st === PSTATE.ALIVE ? me.buzzT : 0, MEDS[medIndex('espresso')]?.boost ?? 12);
+  hud.scope(me.scoped && me.st === PSTATE.ALIVE);
+  hud.canScope(!!w.scope && me.st === PSTATE.ALIVE && !carrying());
   hud.update(dt);
+}
+
+/**
+ * Chapter 5 bookkeeping for prompts and banners. `splitBy[i]`: who threw switch i of the split while it is live (0: nobody);
+ * `fumbleT`: the game time until which you can't pick a carry item up again after it was knocked off you (CARRY.fumble);
+ * `dropAskT`: when you last asked to put one down yourself (no fumble then); `inhales`: Snorer inhales announced this attempt.
+ */
+const ch5ui = { splitBy: [0, 0], fumbleT: 0, dropAskT: -9, inhales: 0, /** The ESCORT_ST each vehicle's view was last given (ch5.escort), -1: none yet. */ escSt: [] as number[] };
+/** How many drums a hold's carry gates want in all (0: this step has none). */
+const gateDrums = (s: { gates?: { carry?: number }[] } | undefined): number => Math.max(0, ...(s?.gates ?? []).map((g) => g.carry ?? 0));
+/** Where each vehicle was drawn last frame (metres along its track), for the engine sound's speed. */
+const _vehS: number[] = [];
+/**
+ * After each snapshot's events: bring the quest view (ch5view.ts) in line with the snapshot's `qx`. 'esc' and 'sw' only
+ * say when something changes, and the server sends no catch-up, so a late joiner or a restart would otherwise keep
+ * showing a parked bus and idle switches. Looks only: no sound, no banner.
+ */
+function syncQuestView(): void {
+  const s = L.def.steps[step];
+  if (!qx || !s || serverState !== 'play') return;
+  if (s.kind === 'escort' && s.vehicle !== undefined && qx.length >= 1) {
+    const st = qx[0];
+    if (ch5ui.escSt[s.vehicle] !== st) { ch5ui.escSt[s.vehicle] = st; ch5.escort(s.vehicle, st); }
+  } else if (s.kind === 'split' && s.pair && qx.length >= 6) {
+    for (let i = 0; i < 2; i++) {
+      // Thrown with its window still running is LIVE; anything else (not thrown yet, or sprung back) rests at IDLE.
+      const live = qx[i * 3] >= 1 && qx[i * 3 + 1] > 0, has = ch5.swState(i);
+      if (live && has !== SPLIT_ST.LIVE && has !== SPLIT_ST.DONE) ch5.sw(i, SPLIT_ST.LIVE, 0);
+      else if (!live && has === SPLIT_ST.LIVE && qx[i * 3] < 1) ch5.sw(i, SPLIT_ST.IDLE, 0);
+    }
+  }
+}
+/** Reused every frame by `updateQuestHud` (hud.split). */
+const _sw: [SwitchView, SwitchView] = [{ name: '', who: '', p: 0, done: false }, { name: '', who: '', p: 0, done: false }];
+const _ah = { ahead: 0, off: 0 };
+/**
+ * The quest panel under the objective (hud.ts; docs/ch5-contract.md): how an escort leg is going and why the vehicle has
+ * stopped, how many drums are in and what to do about the next, a split's two switches and its countdown; and the
+ * "you are carrying" card.
+ */
+function updateQuestHud(): void {
+  const s = L.def.steps[step];
+  if (serverState !== 'play' || !s || me.st === PSTATE.DEAD) { hud.quest(null); hud.carrying(null); return; }
+  const lug = carrying();
+  hud.carrying(lug ? t(L.def.pickups[ch5.heldBy(me.id)]?.label ?? 'item') : null);
+  // Carry: a carry step, or a hold with carry gates (the count there is the gate's while it stops the timer).
+  const sg = stalledGate(), gates = holdout >= 0 && !!s.gates?.some((g) => g.carry !== undefined);
+  if (s.kind === 'carry' || gates) {
+    const need = sg?.carry ?? (gates ? gateDrums(s) : s.count ?? 0), urgent = sg?.carry !== undefined;
+    let who = '';
+    for (const it of ch5.carried.values()) if (it.state === CARRY_ST.HELD && it.pid !== me.id) { who = roster.get(it.pid)?.name ?? ''; break; }
+    const item = t(L.def.pickups.find((p) => p.kind === 'item' && p.group === s.group)?.label ?? 'item');
+    if (qc >= need && !lug && !who) { hud.quest(null); return; } // a hold between its drum stops: nothing to fetch yet
+    hud.carry(lug ? t('Carry it to the marker') : who ? t('{who} is carrying one — cover them', { who }) : gates && !urgent ? t('The timer will stop for: {item}', { item }) : t('Fetch: {item} — follow the marker', { item }),
+      Math.min(qc, need), need, urgent && !lug && !who);
+    return;
+  }
+  if (s.kind === 'escort' && qx && s.vehicle !== undefined) {
+    const st = qx[0], p = qx[1] ?? 0, v = L.def.vehicles[s.vehicle], convoy = (v?.cars.length ?? 1) > 1;
+    // Who is in its way, by the server's own test (shared/quests.ts aheadOf) on where each client sees everyone: you, or a
+    // teammate by name, so every survivor's panel tells the same story. CROWDED: it waits for them. MOVING with someone
+    // still within its clear distance: it has waited long enough and is nosing through ("coming through", for everyone).
+    let who = '', mine = false;
+    if ((st === ESCORT_ST.CROWDED || st === ESCORT_ST.MOVING) && v) {
+      const sAt = ch5.carS(v.id), reach = st === ESCORT_ST.CROWDED ? ESCORT.clear + 1 : ESCORT.clear + 0.5, wide = st === ESCORT_ST.CROWDED ? ESCORT.lane : VEHICLES[v.cars[0]].wid / 2 + PLAYER.radius - 0.05;
+      const inWay = (x: number, y: number, z: number): boolean => { if (Math.abs(v.y - y) > 1.6) return false; const a = aheadOf(v, sAt, x, z, _ah); return a.ahead > -1 && a.ahead < reach && a.off < wide; };
+      if (inWay(me.x, me.gy, me.z)) mine = true;
+      else for (const m of mates.values()) if (m.st !== PSTATE.DEAD && inWay(m.x, m.y, m.z)) { who = m.name; break; }
+    }
+    const pushed = st === ESCORT_ST.MOVING && (mine || !!who), veh = t(convoy ? 'CONVOY' : 'BUS');
+    const text = st === ESCORT_ST.WAITING ? t(convoy ? 'CONVOY STOPPED — nobody is near it' : 'BUS STOPPED — nobody is near it')
+      : st === ESCORT_ST.BLOCKED ? t(convoy ? 'CONVOY STOPPED — sleepers in the road' : 'BUS STOPPED — sleepers in the road')
+        : st === ESCORT_ST.CROWDED ? (mine ? t(convoy ? 'CONVOY STOPPED — you are in its way!' : 'BUS STOPPED — you are in its way!') : who ? t('{veh} STOPPED — {who} is in its way', { veh, who }) : t(convoy ? 'CONVOY STOPPED — a survivor is in its way' : 'BUS STOPPED — a survivor is in its way'))
+          : st === ESCORT_ST.ARRIVED ? t(convoy ? 'The convoy has arrived' : 'The bus has arrived')
+            : pushed ? (mine ? t(convoy ? 'CONVOY COMING THROUGH — you are in its way!' : 'BUS COMING THROUGH — you are in its way!') : t('{veh} COMING THROUGH — {who} is in its way', { veh, who }))
+              : t(convoy ? 'Convoy rolling — stay with it' : 'Bus rolling — stay with it');
+    hud.escort(text, st === ESCORT_ST.WAITING || st === ESCORT_ST.BLOCKED || st === ESCORT_ST.CROWDED || pushed, p, st === ESCORT_ST.ARRIVED);
+    return;
+  }
+  if (s.kind === 'split' && s.pair && qx) {
+    let live = 0;
+    s.pair.forEach((id, i) => {
+      const v = _sw[i], by = qx![i * 3 + 2] ?? 0;
+      v.name = t(L.def.pickups[id]?.label ?? 'Switch').replace(/\s*[(（].*[)）]$/, '');
+      v.p = qx![i * 3] ?? 0; v.done = v.p >= 1;
+      v.who = v.done || !by ? '' : by === me.id ? t('You') : roster.get(by)?.name ?? t('Someone');
+      if (v.done) live = Math.max(live, qx![i * 3 + 1] ?? 0);
+    });
+    const both = _sw[0].done && _sw[1].done;
+    hud.split(live > 0 && !both ? t('One switch is thrown — throw the other before it springs back!') : t('Two switches, thrown together: split up'), both ? 0 : live, _sw[0], _sw[1]);
+    return;
+  }
+  hud.quest(null);
 }
 
 /** Who is aiming mount `id` right now (you, or a teammate on it), for mounts.ts. */
@@ -1860,9 +2290,16 @@ app.on('update', (dt: number) => {
     testOverlay.update(dt, zeds.values(), cam);
     bossView.update(dt, { cam, level: L, doors, time, me: { id: me.id, x: me.x, y: me.y, z: me.z, status: me.status, kdT: me.kdT, sheetT: me.sheetT, pinBy: me.pinned ? me.pinBy : 0 } });
     mounts.update(dt, mountAim);
+    ch5.update(dt, { myId: me.id, x: me.x, y: me.y, z: me.z, yaw: me.yaw });
+    // Sound: each vehicle's engine, where its lead car is drawn, at the speed it is drawn moving (audio.ts vehicle).
+    for (const v of L.def.vehicles) {
+      const p = ch5.lead(v.id), at = ch5.carS(v.id), was = _vehS[v.id] ?? at;
+      _vehS[v.id] = at;
+      if (p) sfx.at(v.y).vehicle(v.id, p.x, p.z, dt > 0 ? Math.max(0, at - was) / dt : 0, v.cars.length);
+    }
     updateHud(dt);
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
-    vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05; // none in the ride camera
+    vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
     vm.update(dt, moving, lookDX, lookDY);
     flushOwnShots();
     lookDX = lookDY = 0;
@@ -1904,4 +2341,4 @@ const spawnBoss = (id: BossId | number, ahead = 9) => {
 if (params.has('boss')) { const id = params.get('boss') as BossId; const timer = setInterval(() => { if (me.id && debugServer && inGame) { spawnBoss(id); clearInterval(timer); } }, 500); }
 if (params.has('god') || params.has('calm')) { const timer = setInterval(() => { if (me.id && debugServer) { cheat({ ...(params.has('god') ? { god: true } : {}), ...(params.has('calm') ? { calm: true } : {}) }); clearInterval(timer); } }, 200); }
 if (DEBUG) Object.assign(window, { __game: { me, zeds, mates, keys, mouse, net, camera, app, fx, /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() { return zombieHorde()?.stats ?? null; }, get world() { return world; }, get level() { return L; }, fire, shove, interact, jump, give: debugGive, /** `nearFx(false)`: particles close to the eye at full size again (gfx.ts NEAR_VS), to compare. */ nearFx: setNearShrink, /** Dev server: `cheat({ god, calm })` test switches. */ cheat, /** Dev server: spawn zombie type `zt` at (x, z). */ spawn: (zt: number, x: number, z: number) => { if (debugServer) net.send({ t: 'dbgz', zt, x, z }); },
-    /** Dev server: a signature boss ('snacker' | 'nurse' | 'pillow' | 'bell', or its ZT id) `ahead` m in front of you. */ boss: spawnBoss, state: () => ({ inGame, locked, ended, chapter, step, qc, doors, holdout, serverState }) } });
+    /** Dev server: a signature boss ('snacker' | 'nurse' | 'pillow' | 'bell', or its ZT id) `ahead` m in front of you. */ boss: spawnBoss, /** Chapter 5's quest view (vehicles, carry items, switches). */ ch5, state: () => ({ inGame, locked, ended, chapter, step, qc, qx, doors, holdout, serverState }) } });

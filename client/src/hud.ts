@@ -9,10 +9,13 @@ const RING_LEN = 163.4;
 export interface MateView { id: number; name: string; color: string; hp: number; st: number; respawn: number; act: string }
 /**
  * A teammate who needs help, as a screen marker: where (CSS px; `edge` = clamped to the screen edge), how far (m),
- * a storey above (1) or below (-1), `held` (pinned, lassoed, swallowed, under a sheet) rather than down, and
- * `helped`: someone is reviving them.
+ * a storey above (1) or below (-1), `held` (pinned, lassoed, swallowed, under a sheet) rather than down,
+ * `helped`: someone is reviving them, and `tip`: what to do about it when that is not obvious ('SHOVE' for an
+ * Under-Bed's victim; '' = nothing), shown with the distance.
  */
-export interface HelpView { id: number; name: string; color: string; x: number; y: number; dist: number; edge: boolean; vert: number; held: boolean; helped: boolean }
+export interface HelpView { id: number; name: string; color: string; x: number; y: number; dist: number; edge: boolean; vert: number; held: boolean; helped: boolean; tip: string }
+/** One switch of a split step for `Hud.split`: its short name, who is holding it ('' = nobody), hold progress 0-1, and `done`: thrown. */
+export interface SwitchView { name: string; who: string; p: number; done: boolean }
 
 export class Hud {
   private el = {
@@ -24,7 +27,20 @@ export class Hud {
     endnext: $('endnext'), waypoint: $('waypoint'), helps: $('helps'), wpdist: $('wpdist'), radio: $('radio'), radiowho: $('radiowho'), radioline: $('radioline'),
     intro: $('intro'), introch: $('introch'), introtitle: $('introtitle'), introsub: $('introsub'), introtext: $('introtext'),
     notecard: $('notecard'), notetitle: $('notetitle'), notetext: $('notetext'),
+    quest: $('quest'), buzz: $('buzz'), scope: $('scope'),
+    qicon: $('qicon'), qtext: $('qtext'), qnum: $('qnum'), qbar: $('qbar'), qpips: $('qpips'), qsplit: $('qsplit'), qsw0: $('qsw0'), qsw1: $('qsw1'), qwin: $('qwin'),
+    carry: $('carry'), carryname: $('carryname'), carryrule: $('carryrule'), carrydrop: $('carrydrop'),
+    rooted: $('rooted'), roottitle: $('roottitle'), rootshoot: $('rootshoot'), rootfree: $('rootfree'), buzzs: $('buzzs'), endch: $('endch'), ammo: $('ammo'),
   };
+  constructor() {
+    // Touch: tap a medical item's chip to make it the one HEAL uses (the chips take touches only in touch mode: style.css).
+    this.el.meds.addEventListener('pointerdown', (e) => {
+      const chip = (e.target as HTMLElement).closest<HTMLElement>('.med');
+      if (chip?.dataset.k) { e.preventDefault(); this.onMedPick?.(Number(chip.dataset.k)); }
+    });
+  }
+  /** A medical item's chip was tapped (touch): its MEDS index. Wired by main.ts. */
+  onMedPick: ((k: number) => void) | null = null;
   private radioQ: [string, string][] = [];
   private radioT = 0;
   private introT = 0;
@@ -90,7 +106,7 @@ export class Hud {
       const kinds = counts.filter((n) => n > 0).length;
       this.el.meds.hidden = kinds === 0;
       this.el.meds.innerHTML = MEDS.map((m, k) => (counts[k] > 0
-        ? `<div class="med${k === sel ? ' sel' : ''}" title="${t(m.name)}">${m.icon}${counts[k] > 1 ? `<b>${counts[k]}</b>` : ''}${k === sel ? '<small>Q</small>' : ''}</div>` : '')).join('')
+        ? `<div class="med${k === sel ? ' sel' : ''}" data-k="${k}" title="${t(m.name)}">${m.icon}${counts[k] > 1 ? `<b>${counts[k]}</b>` : ''}${k === sel ? '<small>Q</small>' : ''}</div>` : '')).join('')
         + (kinds > 1 ? '<div class="medkey">Z</div>' : '');
     });
   }
@@ -172,7 +188,7 @@ export class Hud {
       const ic = v.held ? '!' : '✚';
       if (icon.textContent !== ic) icon.textContent = ic;
       if (name.textContent !== v.name) { name.textContent = v.name; name.style.color = v.color; }
-      const d = `${Math.round(v.dist)} m${v.vert > 0 ? ' ▲' : v.vert < 0 ? ' ▼' : ''}`;
+      const d = `${v.tip ? `${v.tip} · ` : ''}${Math.round(v.dist)} m${v.vert > 0 ? ' ▲' : v.vert < 0 ? ' ▼' : ''}`;
       if (dist.textContent !== d) dist.textContent = d;
       e.style.transform = `translate(${v.x.toFixed(0)}px, ${v.y.toFixed(0)}px)`;
       e.hidden = false;
@@ -180,7 +196,8 @@ export class Hud {
     for (let i = list.length; i < this.helpEls.length; i++) this.helpEls[i].hidden = true;
   }
 
-  setObjective(text: string): void { this.set('obj', text, (v) => { this.el.objective.textContent = v; }); }
+  /** '—' (or ''): no objective right now (between maps, on the end card): the pill hides rather than show a lone dash. */
+  setObjective(text: string): void { this.set('obj', text, (v) => { this.el.objective.textContent = v; this.el.objective.hidden = !v || v === '—'; }); }
   flashObjective(): void { const o = this.el.objective; o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash'); }
 
   /** Screen position (CSS px) of the quest marker, or null to hide it. `edge` = clamped because it is off-screen. */
@@ -218,9 +235,10 @@ export class Hud {
     this.onRadioLine?.(line[0], line[1], this.radioT);
   }
 
-  intro(chapterNo: number, title: string, subtitle: string, text: string): void {
+  /** `chapterNo`: the chapter's number as players read it; `part` of `parts` when the chapter is more than one map ("CHAPTER 5 · PART 1 OF 2"), else 0. */
+  intro(chapterNo: number | string, title: string, subtitle: string, text: string, part = 0, parts = 0): void {
     const e = this.el;
-    e.introch.textContent = t('CHAPTER {n}', { n: chapterNo });
+    e.introch.textContent = t('CHAPTER {n}', { n: chapterNo }) + (part ? ` · ${t('PART {p} OF {of}', { p: part, of: parts })}` : '');
     e.introtitle.textContent = title; e.introsub.textContent = subtitle; e.introtext.textContent = text;
     e.intro.hidden = false;
     e.intro.style.transition = ''; e.intro.style.opacity = '';
@@ -250,6 +268,115 @@ export class Hud {
         : stall.who ? t('{who} is on it… {p}%', { who: stall.who, p: Math.round(stall.p * 100) }) : stall.text;
     });
   }
+
+  // ---- Chapter 5 (docs/ch5-contract.md): the quest panel under the objective, and the states that hold you.
+  /** Which body the quest panel shows ('' = hidden): 'line' (text and an optional bar), 'escort', 'carry', 'split'. */
+  private questKind(kind: string, bar: boolean): void {
+    this.set('qk', `${kind}|${bar}`, () => {
+      const e = this.el;
+      e.quest.hidden = !kind; e.quest.dataset.kind = kind;
+      e.hud.classList.toggle('questing', !!kind); // a passing banner drops below the taller objective stack (style.css)
+      e.qbar.hidden = !bar; e.qpips.hidden = kind !== 'carry'; e.qsplit.hidden = kind !== 'split';
+    });
+  }
+  /** The panel's first line: an icon (a shape, so colour is never the only signal), the text, a number on the right; `bad`: it wants something of you (pink). */
+  private questLine(icon: string, text: string, num: string, bad: boolean): void {
+    this.set('ql', `${icon}|${text}|${num}|${bad}`, () => {
+      const e = this.el;
+      e.qicon.textContent = icon; e.qicon.hidden = !icon; e.qtext.textContent = text; e.qnum.textContent = num; e.qnum.hidden = !num;
+      e.quest.classList.toggle('bad', bad);
+    });
+  }
+  private questBar(p: number): void { this.set('qp', String(Math.round(p * 100)), (v) => { this.el.quest.style.setProperty('--p', `${v}%`); }); }
+  /** A plain quest line: `bad` when it wants something of you, `p` (0-1) fills a bar under it (below 0: no bar). Null hides the panel. */
+  quest(text: string | null, bad = false, p = -1): void {
+    this.questKind(text === null ? '' : 'line', p >= 0);
+    if (text === null) return;
+    this.questLine('', text, '', bad); this.questBar(Math.max(0, p));
+  }
+  /**
+   * An escort leg: `text` says what the vehicle is doing (and why it has stopped), `p` (0-1) how far along the leg it is.
+   * `stopped`: it waits on the team (pink, a stop square, a hatched bar); `done`: it has arrived.
+   */
+  escort(text: string, stopped: boolean, p: number, done = false): void {
+    this.questKind('escort', true);
+    this.questLine(done ? '✔' : stopped ? '■' : '▶', text, `${Math.round(p * 100)}%`, stopped);
+    this.questBar(p);
+  }
+  /** A carry job (a carry step, or a hold's carry gate): what to do now, and `have` of `need` delivered as pips. `urgent`: the timer is stopped for it. */
+  carry(text: string, have: number, need: number, urgent = false): void {
+    this.questKind('carry', false);
+    this.questLine(urgent ? '!' : '🛢', text, `${have}/${need}`, urgent);
+    this.set('qc', `${have}/${need}`, () => {
+      this.el.qpips.replaceChildren(...Array.from({ length: Math.max(0, need) }, (_, i) => { const e = document.createElement('i'); if (i < have) { e.className = 'on'; e.textContent = '✔'; } return e; }));
+    });
+  }
+  /**
+   * A split step: both switches side by side (who is on which, how far along, thrown or not) and, once one is thrown,
+   * the seconds left to throw the other (`left` > 0) counting down between them.
+   */
+  split(text: string, left: number, a: SwitchView, b: SwitchView): void {
+    const live = left > 0;
+    this.questKind('split', false);
+    this.questLine(live ? '!' : '', text, '', live);
+    this.switchChip('qs0', this.el.qsw0, a); this.switchChip('qs1', this.el.qsw1, b);
+    this.set('qw', live ? String(Math.ceil(left)) : '', (v) => { this.el.qwin.textContent = v || '+'; this.el.qwin.classList.toggle('live', !!v); });
+  }
+  private switchChip(key: string, el: HTMLElement, v: SwitchView): void {
+    const pct = v.done ? 100 : Math.round(Math.max(0, Math.min(1, v.p)) * 100);
+    this.set(key, `${v.name}|${v.who}|${pct}|${v.done}`, () => {
+      const [name, state] = el.children as unknown as [HTMLElement, HTMLElement];
+      name.textContent = v.name;
+      state.textContent = v.done ? `✔ ${t('thrown')}` : v.who ? `${v.who} ${pct}%` : `○ ${t('nobody on it')}`;
+      el.className = `qsw${v.done ? ' done' : v.who ? ' hold' : ''}`;
+      el.style.setProperty('--p', `${pct}%`);
+    });
+  }
+  /**
+   * A carry item is on your shoulder: the card under the objective (what it is, the rules, the key that puts it
+   * down) and the weapon slots you can't use struck out. `item` null: not carrying.
+   */
+  carrying(item: string | null): void {
+    this.set('carry', item ?? '', (v) => {
+      const e = this.el;
+      e.carry.hidden = !v; e.ammo.classList.toggle('carry', !!v); document.body.classList.toggle('carrying', !!v);
+      if (!v) return;
+      e.carryname.textContent = t('CARRYING: {item}', { item: v });
+      e.carryrule.textContent = t('Sidearm only · you walk slowly');
+      e.carrydrop.textContent = t('put it down');
+    });
+  }
+  /**
+   * An Under-Bed has your ankles: the warning card (you can still shoot; a teammate's shove frees you) and a pink
+   * edge along the bottom of the screen. `solo`: nobody is coming, so it says how you free yourself.
+   */
+  rooted(on: boolean, solo = false): void {
+    this.set('rooted', `${on}|${solo}`, () => {
+      const e = this.el;
+      e.rooted.hidden = !on; e.hud.classList.toggle('rooted', on);
+      if (!on) return;
+      e.roottitle.textContent = t('ANKLES GRABBED!');
+      e.rootshoot.textContent = t('You can still shoot: aim at the slippers by your feet');
+      e.rootfree.textContent = solo ? t('Keep shooting it and it lets go') : t("A teammate's shove frees you");
+    });
+  }
+  /** Espresso buzz: seconds left of `total` (0 = none). The chip drains, and blinks through the last three seconds. */
+  buzz(secs: number, total = 12): void {
+    const s = Math.ceil(secs);
+    this.set('buzz', String(s), () => {
+      const e = this.el.buzz;
+      e.hidden = s <= 0; e.title = t('Espresso');
+      this.el.buzzs.textContent = t('{s}s', { s });
+      e.classList.toggle('low', s > 0 && s <= 3);
+    });
+    if (s > 0) this.set('buzzp', String(Math.round((secs / Math.max(1, total)) * 20)), (v) => { this.el.buzz.style.setProperty('--p', `${Number(v) * 5}%`); });
+  }
+  /** The scope overlay (looking through the Stargazer's telescope): on or off. The hip crosshair goes while it is up; the hit marker stays. */
+  scope(on: boolean): void { this.set('scope', String(on), () => { this.el.scope.hidden = !on; this.el.hud.classList.toggle('scoped', on); }); }
+  /** The gun in hand has a scope (touch: the SCOPE button shows). */
+  canScope(on: boolean): void { this.set('canScope', String(on), () => { document.body.classList.toggle('can-scope', on); }); }
+  /** A daylight map (Theme.time 'day'): HUD text gets a heavier outline and a dark backing so it reads over a bright sky and a pale road. */
+  day(on: boolean): void { this.set('day', String(on), () => { this.el.hud.classList.toggle('day', on); }); }
 
   feed(text: string): void {
     const d = document.createElement('div');
@@ -321,10 +448,12 @@ export class Hud {
     if (this.gooT > 0) { this.gooT -= dt; if (this.gooT <= 1.2) { this.el.goo.style.transition = 'opacity 1.2s'; this.el.goo.style.opacity = '0'; } }
   }
 
-  showEnd(won: boolean, kills: number, seconds: number, board: { name: string; kills: number }[], next: string): void {
+  /** `where`: the chapter line over the title ("Chapter 5 · Snooze Button, part 1 of 2"; '' = none); `title`: in place of "Chapter complete!" on a win (a part of a longer chapter). */
+  showEnd(won: boolean, kills: number, seconds: number, board: { name: string; kills: number }[], next: string, where = '', title = ''): void {
     this.el.end.hidden = false;
     this.el.endnext.textContent = next;
-    this.el.endtitle.textContent = t(won ? 'Chapter complete!' : 'Squad wiped…');
+    this.el.endch.textContent = where; this.el.endch.hidden = !where;
+    this.el.endtitle.textContent = won ? title || t('Chapter complete!') : t('Squad wiped…');
     this.el.endtitle.style.color = won ? '#2f9e44' : '#c92a4b';
     const m = Math.floor(seconds / 60), s = String(seconds % 60).padStart(2, '0');
     this.el.endstats.textContent = t('{kills} zombies bonked in {time}', { kills, time: `${m}:${s}` });

@@ -4,14 +4,16 @@
 // File ownership (phase 2): the boss-contract section (BOSS_TYPE .. bossParts) is the contract, changed only by
 // agreement. Each boss's tuning block (SNACKER, NURSE, PILLOW, BELL) and its part geometry rows belong to the
 // agent building that boss. Keep this file dependency-free apart from shared/constants.
+// Chapter 5 (docs/ch5-contract.md) adds the Snorer here, and the Under-Bed's effect ids (BFX 50-53; it is a special,
+// but its effects ride the same 'bfx' event).
 import { ZT, ZTYPES } from './constants';
 
 // ------------------------------------------------------------------ contract
 
 /** A step's boss (Step.boss, shared/level.ts): which signature boss comes when the step begins. */
-export type BossId = 'snacker' | 'nurse' | 'pillow' | 'bell';
+export type BossId = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer';
 /** The zombie type a step's boss spawns as (the Pillow Pile starts at its largest size). */
-export const BOSS_TYPE: Record<BossId, number> = { snacker: ZT.SNACKER, nurse: ZT.NURSE, pillow: ZT.PILLOW_L, bell: ZT.BELL };
+export const BOSS_TYPE: Record<BossId, number> = { snacker: ZT.SNACKER, nurse: ZT.NURSE, pillow: ZT.PILLOW_L, bell: ZT.BELL, snorer: ZT.SNORER };
 export const BOSS_IDS = Object.keys(BOSS_TYPE) as BossId[];
 /** The BossId of a signature boss type (any Pillow size is 'pillow'), or null. */
 export function bossIdOf(type: number): BossId | null {
@@ -19,6 +21,7 @@ export function bossIdOf(type: number): BossId | null {
   if (type === ZT.NURSE) return 'nurse';
   if (type === ZT.PILLOW_L || type === ZT.PILLOW_M || type === ZT.PILLOW_S) return 'pillow';
   if (type === ZT.BELL) return 'bell';
+  if (type === ZT.SNORER) return 'snorer';
   return null;
 }
 
@@ -37,6 +40,9 @@ export const BACT = {
   nurse: { IDLE: 0, /** Beam on a corpse (BFX.TUCK). */ TUCK: 1, /** Arm back with a sheet. */ THROW_WINDUP: 2 },
   pillow: { IDLE: 0 },
   bell: { IDLE: 0, /** Bell up, clapper out (BELL.raise s). */ RAISE: 1, /** Bell stuck (BELL.jamTime s). */ JAMMED: 2 },
+  // The Snorer (docs/ch5-contract.md): one snore is REST -> EXHALE -> INHALE; CHOKE and ROLL follow a popped bubble.
+  snorer: { /** Between breaths. */ REST: 0, /** Blowing down the tunnel (SNORER.exhale s). */ EXHALE: 1, /** Breathing in, the nose bubble swelling: it is a hit part (SNORER.inhale s). */ INHALE: 2,
+    /** Bubble popped: spluttering awake, taking SNORER.chokeMul x damage (SNORER.choke s). */ CHOKE: 3, /** Rolling over to another lane (SNORER.roll s). */ ROLL: 4 },
 } as const;
 /** Flag bits (auxFlags), per boss. */
 export const BFLAG = {
@@ -49,7 +55,7 @@ export const BFLAG = {
  * Weak-spot hit parts (shot claim `[zid, body, head, part]`, HitInfo.part). 0 = the ordinary head/body spheres.
  * A part is a sphere fixed in the boss's frame; it is only hittable while `bossParts` lists it for the boss's aux.
  */
-export const BPART = { NONE: 0, BELLY: 1, BAG0: 2, BAG1: 3, BAG2: 4, CLAPPER: 5 } as const;
+export const BPART = { NONE: 0, BELLY: 1, BAG0: 2, BAG1: 3, BAG2: 4, CLAPPER: 5, /** The Snorer's nose bubble. */ BUBBLE: 6 } as const;
 /**
  * One weak-spot sphere in a boss's frame, in metres at the type's own scale: `f` forward (the way it faces,
  * yaw `ry` means facing (-sin ry, -cos ry)), `r` to its right, `y` up from its floor, `rad` the radius.
@@ -68,6 +74,8 @@ const PARTS: Record<number, PartSphere[]> = {
   ],
   // Bell Ringer: the clapper, inside the bell's mouth when it is held up overhead. (Owner: boss agent B.)
   [ZT.BELL]: [{ part: BPART.CLAPPER, f: 0.18, r: 0, y: 1.55, rad: 0.16 }],
+  // Snorer: the nose bubble at full size, over his face on the side the team comes from. (Owner: the boss agent.)
+  [ZT.SNORER]: [{ part: BPART.BUBBLE, f: 0.45, r: 0, y: 0.62, rad: 0.2 }],
 };
 for (const [type, list] of Object.entries(PARTS)) {
   const s = ZTYPES[+type].scale;
@@ -80,6 +88,7 @@ function partOn(type: number, aux: number, part: number): boolean {
     case ZT.SNACKER: return part === BPART.BELLY && (fl & BFLAG.SNACKER_FULL) !== 0;
     case ZT.NURSE: return part >= BPART.BAG0 && part <= BPART.BAG2 && (fl & (BFLAG.NURSE_BAG0 << (part - BPART.BAG0))) === 0;
     case ZT.BELL: return part === BPART.CLAPPER && act === BACT.bell.RAISE;
+    case ZT.SNORER: return part === BPART.BUBBLE && act === BACT.snorer.INHALE;
     default: return false;
   }
 }
@@ -138,6 +147,20 @@ export const BFX = {
   /** Clapper hit: b: 0..1 of BELL.jamDmg so far; a: shooter id. at: the clapper. */ CLAPPER_HIT: 34,
   /** Sweep on survivor `a`. at: the Ringer. */ SWEEP: 35,
   /** Mini-horde called (every BELL.summonEvery slams): a = walkers. at: the Ringer. */ SUMMON: 36,
+  // The Snorer (docs/ch5-contract.md)
+  /** Exhale: a gust down the tunnel for `a` s along yaw `b` (the way he faces), SNORER.gustRange m long. at: the Snorer. */ SNORE_EXHALE: 40,
+  /** Inhale: the bubble swells for `a` s (hittable from now). at: the Snorer. */ SNORE_INHALE: 41,
+  /** Bubble hit: b: 0..1 of SNORER.bubbleHp so far; a: shooter id. at: the bubble (y absolute). */ BUBBLE_HIT: 42,
+  /** Bubble popped by survivor `a`: he chokes for `b` s. at: the bubble (y absolute). */ BUBBLE_POP: 43,
+  /** Rolling to (x, y, z) over `a` s; b: rolls so far, this one included. */ SNORE_ROLL: 44,
+  /** The gust woke `a` sleepers in the cars. at: the Snorer. */ SNORE_WAKE: 45,
+  /** The gust caught survivor `a` in the open (they are knocked flat; the 'kd' comes with it). at: the survivor. */ SNORE_BLOWN: 46,
+  /** Done for (out of health, or SNORER.rolls rolls): he rolls off down the bank toward yaw `b` over `a` s. at: the Snorer. */ SNORE_OFF: 47,
+  // The Under-Bed (a special, shared/specials.ts; its effects ride 'bfx' too)
+  /** A giggle from under the prop: it grabs in `a` s. at: the hide spot. */ UB_GIGGLE: 50,
+  /** Grabbed survivor `a`'s ankle. at: the Under-Bed. */ UB_GRAB: 51,
+  /** Flushed out (b: 1 = by a teammate's shove or its victim's fire, 0 = shot while hiding or time up); a: its victim's id, or 0. at: where it crawls out. */ UB_OUT: 52,
+  /** Its victim `a` hurt it: b: 0..1 of UNDERBED.breakDmg so far. at: the Under-Bed. */ UB_HIT: 53,
 } as const;
 
 // ------------------------------------------------------------------ tuning (one block per boss, owned by its agent)
@@ -205,4 +228,45 @@ export const BELL = {
   /** The ring stays on its floor: survivors more than this (m) above or below it are not touched (platforms). */ floorDy: 0.8,
   summonEvery: 3, summonSize: 10,
   clapperMul: 3, jamDmg: 350, jamTime: 5, sweepDmg: 30,
+};
+/**
+ * The Snorer (the boss agent; server/bosses/snorer.ts has the full rules). He lies where Step.bossAt puts him, facing
+ * Step.bossYaw down the tunnel, and never walks.
+ *
+ * - Snore, every `cycle` s: `rest`, an exhale of `exhale` s, an inhale of `inhale` s. The first exhale is `first` s after
+ *   he arrives; after a roll the rest is `rest + afterRoll` s.
+ * - The gust zone (also his reach, below): on his floor (within `floorDy` m), from his back (his radius behind his
+ *   middle) to `gustRange` m ahead, `gustWide` m either side of his line (the whole tube; walls bound it).
+ * - Exhale: a survivor in the zone with a clear line from his face to them at `knee` m above the floor is out in the
+ *   open. They are pushed down the tube at `push` m/s while they stay in the open, and after `grace` s in the open in
+ *   one exhale they are knocked flat for `knock` s (BFX.SNORE_BLOWN). Behind a car (anything that cuts the knee line)
+ *   nothing happens.
+ * - Inhale: the nose bubble (BPART.BUBBLE) takes `bubbleMul` x. `bubbleHp` of bubble damage in one inhale pops it: he
+ *   chokes awake for `choke` s taking `chokeMul` x (asleep he takes `sleepMul` x). Then he rolls (`roll` s) to the
+ *   next lane (Step.bossSpots, or lanes `laneGap` m either side). A survivor he rolls over is knocked flat `rollKnock`
+ *   s and shoved `rollPush` m/s.
+ * - His health is gated by the fight's phases, so there are always `rolls` pops whatever the team's size, guns or
+ *   difficulty: until roll k (k = 1 .. rolls - 1) has begun he can't be brought below 1 - k / rolls of the health he
+ *   arrived with (two thirds before the first roll, one third before the second), and after the last roll not below
+ *   `lastFloor` of it until the last bubble has popped. Asleep at a floor he takes nothing more (a feed line says to
+ *   pop the bubble, at most every `floorHint` s); choking at one, the choke ends there and then and he rolls, so a
+ *   strong team moves the fight along instead of waiting a choke out.
+ * - Commons get the same treatment, staggered `bowl` s (BossHost.stagger): blown down the tube at `push` m/s when in the
+ *   open during an exhale, shoved aside at `rollPush` m/s by a roll.
+ * - The `rolls`-th choke ends with him rolling off the mouth (`off` s, BFX.SNORE_OFF) instead: he dies and the way is
+ *   clear (Step.bossOpens). So does 0 health in that last choke (the only time he can be brought to 0).
+ * - Each exhale wakes sleepers in the cars within `wakeR` m in front of him (commons climb out beside the car, at least
+ *   `wakeMin` m from any survivor): `wake[n - 1]` with n survivors fighting, while fewer than `wakeCap[n - 1]` he woke
+ *   are still up, and only while someone stands within `wakeNear` m of him.
+ * - Anti-cheese: damage from a survivor outside the gust zone (bullets, swings, blasts: where the survivor stands; fire:
+ *   where the patch burns) is x `farMul`, and a bubble claim from out there is not a bubble hit. A feed line says so,
+ *   at most every `farHint` s.
+ */
+export const SNORER = {
+  cycle: 6, rest: 1.5, exhale: 2, inhale: 2.5, first: 3, afterRoll: 1,
+  gustRange: 18, gustWide: 15, floorDy: 1.2, push: 7, knock: 1.5, knee: 0.45, grace: 0.3, pullRefresh: 0.2,
+  bubbleMul: 3, bubbleHp: 200, choke: 5, chokeMul: 2, sleepMul: 0.5, lastFloor: 0.05, floorHint: 12,
+  roll: 1.5, rolls: 3, off: 2.5, laneGap: 6, rollKnock: 1, rollPush: 6, bowl: 0.5,
+  wake: [1, 2, 2, 3] as readonly number[], wakeCap: [3, 5, 6, 8] as readonly number[], wakeR: 18, wakeNear: 32, wakeMin: 5,
+  farMul: 0, farHint: 15,
 };

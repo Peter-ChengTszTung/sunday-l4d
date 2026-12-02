@@ -63,4 +63,22 @@ export default {
   // Midnight Snacker and Night Nurse feed lines (server/bosses/snacker.ts, nurse.ts)
   "{name} burst out of the Midnight Snacker!": "{name} 從宵夜大胃王的肚子裡衝出來了！",
   "The Night Nurse is furious!": "夜班護士生氣了！",
+  // Chapter 5 (docs/ch5-contract.md): names (shared/constants.ts) and server feed lines (server/traps.ts, server/bosses/snorer.ts, server/specials/underbed.ts)
+  "Stargazer": "觀星者", "Espresso": "濃縮咖啡", "no healing: fast feet and fast hands for 12 s": "不補血：12 秒內跑得快、手也快",
+  "Snorer": "打呼大王", "Under-Bed": "床底怪", "Hardhat": "安全帽怪",
+  "{name} tripped a security alarm!": "{name} 觸發了防盜警報！",
+  "A security alarm went off!": "防盜警報響了！",
+  "{name} popped the Snorer's bubble!": "{name} 打破了打呼大王的鼻涕泡！",
+  "The Snorer's bubble popped!": "打呼大王的鼻涕泡破了！",
+  "The Snorer rolls over. The tunnel is clear!": "打呼大王翻身滾開了。隧道暢通！",
+  "Something under there has {name} by the ankle!": "底下有東西抓住了 {name} 的腳踝！",
+  // Chapter 5 quests (server/quests.ts)
+  "{name} can't throw both switches — someone else has to take the other one!": "{name} 一個人扳不了兩個開關——另一個得換人來！",
+  // The Snorer (server/bosses/snorer.ts): a roll to another lane; shots from outside his snore's reach do nothing
+  "The Snorer rolled over! Find new cover!": "打呼大王翻身了！換個掩護！",
+  "The Snorer can't feel that from out there. Get closer!": "距離太遠，打呼大王根本沒感覺。靠近一點！",
+  "The Snorer sleeps right through it. Pop his bubble!": "打呼大王睡得正熟，完全沒感覺。打破他的鼻涕泡！",
+  // The Under-Bed (server/specials/underbed.ts): its victim shoots their own way free; it lets go by itself
+  "{name} kicked free of the Under-Bed!": "{name} 踢開了床底怪！",
+  "The Under-Bed lets go of {name}.": "床底怪放開了 {name}。",
 } satisfies Record<string, string>;

@@ -9,11 +9,12 @@ import { type Geo, box, sphere, cylinder, capsule, ring, quad, make, merge, trs,
 import { device, draw, meshEntity, toonPartsMat, outlinePartsMat, makeUnlit, canvasTexture, freeTexture, setRot, rgb, WORLD, CHIBI_PARTS } from './gfx';
 import { SURVIVORS, type SurvivorLook } from '../../shared/constants';
 import { Horde, type HordeItem } from './horde';
-import { type BossKind, type BossRig, BOSS_RIG, BOSS_AABB, isBossKind, bossGeo, bellRaised } from './bossmodels';
-import { BACT, BFLAG, auxAct, auxFlags } from '../../shared/bosses';
+import { type BossKind, type BossRig, BOSS_RIG, BOSS_AABB, SNORER_AABB, isBossKind, bossGeo, bellRaised, snorerLayout } from './bossmodels';
+import { BACT, BFLAG, SNORER, auxAct, auxFlags } from '../../shared/bosses';
+import { UBACT } from '../../shared/specials';
 
 export type HairStyle = SurvivorLook['style'] | 'bald' | 'mess' | 'hood';
-export type ZombieKind = 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat' | BossKind;
+export type ZombieKind = 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat' | 'underbed' | 'hardhat' | BossKind;
 /** What sets one walker apart from the next (they all went to bed as somebody). */
 export type WalkerExtra = 'teddy' | 'bandage' | 'bow' | 'badge' | 'phones' | 'specs';
 export interface ChibiLook {
@@ -23,7 +24,9 @@ export interface ChibiLook {
 }
 export type Pose = 'idle' | 'run' | 'aim' | 'attack' | 'stagger' | 'windup' | 'leap' | 'down' | 'charge' | 'pin' | 'ring' | 'sit' | 'swing' | 'slash' | 'chop'
   /** Survivors with their hands busy (a teammate seen reloading, patching up or reviving someone). */
-  | 'reload' | 'heal' | 'revive';
+  | 'reload' | 'heal' | 'revive'
+  /** Chapter 5 survivors: a drum on the left shoulder, an eye to the scope, an ankle held by an Under-Bed. */
+  | 'carry' | 'scope' | 'rooted';
 
 const HEAD_Y = 1.06;
 const ball = sphere(18, 12);
@@ -106,7 +109,7 @@ function headGeo(l: ChibiLook): Geo {
     parts.push(make(cube, 0xfff8ee, trs(-0.05, -0.135, -0.335, 0.1, 0, 0, 0.045, 0.04, 0.03)));
     parts.push(make(cube, 0xfff8ee, trs(0.045, -0.185, -0.33, 0.1, 0, 0, 0.045, 0.04, 0.03)));
     // A heavy lid drooping over the big eye (the wide-awake ones keep both eyes peeled), a nub of a nose, ears.
-    if (z !== 'alarm' && z !== 'piggyback' && z !== 'weeper') parts.push(put(bit, shade(l.skin, 0.84), -0.135, 0.072, -0.305, 0.102, 0.052, 0.058, -0.2));
+    if (z !== 'alarm' && z !== 'piggyback' && z !== 'weeper' && z !== 'underbed' && z !== 'snorer') parts.push(put(bit, shade(l.skin, 0.84), -0.135, 0.072, -0.305, 0.102, 0.052, 0.058, -0.2));
     if (z !== 'snatcher') parts.push(put(nub, shade(l.skin, 0.8), 0.01, -0.07, -0.345, 0.03, 0.024, 0.02));
     for (const sx of [-1, 1]) parts.push(put(bit, l.skin, sx * 0.35, -0.02, 0.02, 0.05, 0.085, 0.06));
     parts.push(put(nub, shade(l.skin, 0.7), 0.365, -0.05, 0.02, 0.03, 0.04, 0.035)); // a bite out of one ear
@@ -181,6 +184,36 @@ function headGeo(l: ChibiLook): Geo {
       break;
   }
   switch (z) {
+    case 'snorer':
+      // Fast asleep: both lids shut with a lash line under each, a walrus moustache over a mouth hanging open, stubble, a red nose.
+      parts.push(put(mid, shade(l.skin, 0.9), -0.135, 0.0, -0.3, 0.112, 0.122, 0.07), put(mid, shade(l.skin, 0.9), 0.14, 0.02, -0.305, 0.082, 0.088, 0.06));
+      parts.push(put(cube, dark, -0.135, -0.03, -0.365, 0.15, 0.018, 0.02, 0, 0, 0.1), put(cube, dark, 0.14, -0.005, -0.36, 0.11, 0.018, 0.02, 0, 0, -0.1));
+      parts.push(put(bit, 0x4a1630, 0, -0.19, -0.3, 0.1, 0.085, 0.06), put(bit, 0xff8fab, 0.0, -0.225, -0.31, 0.06, 0.03, 0.04));
+      for (const sx of [-1, 1]) parts.push(put(bit, 0x6a4a2a, sx * 0.085, -0.115, -0.33, 0.1, 0.045, 0.05, 0, 0, sx * -0.35));
+      parts.push(put(bit, 0xe8846a, 0.01, -0.07, -0.35, 0.05, 0.042, 0.04), put(bit, shade(l.skin, 0.8), 0, -0.26, -0.2, 0.2, 0.08, 0.14));
+      // The cap's front panel and its button: a trucker's foam cap, pushed back.
+      parts.push(put(cube, CREAM, 0, 0.27, -0.3, 0.3, 0.17, 0.05, 0.35), put(nub, CREAM, 0, 0.4, 0.02, 0.035, 0.02, 0.035));
+      break;
+    case 'hardhat': {
+      // A yellow hard hat pulled down to the brows (the whole point of it), a ridge along the crown, a wide brim, a chin strap.
+      const hat = 0xffd43b;
+      parts.push(make(dome, hat, trs(0, 0.1, 0.0, 0, 0, 0, 0.395, 0.31, 0.385)), put(hoop, hat, 0, 0.11, -0.03, 0.44, 0.03, 0.46), put(cube, hat, 0, 0.14, -0.4, 0.4, 0.03, 0.14, -0.15));
+      parts.push(put(cube, shade(hat, 0.82), 0, 0.37, 0.0, 0.07, 0.1, 0.62), put(hoop, shade(hat, 0.82), 0, 0.14, -0.03, 0.4, 0.03, 0.39));
+      parts.push(put(cube, 0xfff5f5, 0, 0.23, -0.365, 0.11, 0.07, 0.03, 0.35)); // the site's sticker
+      for (const sx of [-1, 1]) parts.push(put(cube, SLATE, sx * 0.3, -0.12, -0.12, 0.02, 0.3, 0.035, 0, 0, sx * 0.25));
+      parts.push(put(cube, SLATE, 0, -0.3, -0.2, 0.3, 0.03, 0.05), ...brows(l.skin, 0.6));
+      break;
+    }
+    case 'underbed':
+      // Wide awake and delighted: a grin from ear to ear, dust bunnies and a cobweb in the hair, a sock stuck to the hood.
+      parts.push(put(cube, 0x4a1630, 0, -0.17, -0.31, 0.3, 0.1, 0.05, 0.1));
+      for (const x of [-0.11, -0.04, 0.03, 0.1]) parts.push(put(cube, 0xfff8ee, x, -0.14, -0.335, 0.05, 0.04, 0.03, 0.1));
+      for (const [x, y, zz, r] of [[-0.22, 0.3, -0.12, 0.07], [0.18, 0.34, 0.02, 0.085], [0.02, 0.38, -0.16, 0.055], [0.3, 0.2, -0.1, 0.05]]) {
+        parts.push(put(bit, 0xcfc8d8, x, y, zz, r), put(nub, 0xe9e4f5, x + r * 0.5, y + r * 0.4, zz - r * 0.3, r * 0.5));
+      }
+      parts.push(put(cube, 0xfff5f5, -0.3, 0.12, -0.16, 0.012, 0.22, 0.012, 0, 0, 0.5), put(cube, 0xfff5f5, -0.27, 0.16, -0.2, 0.012, 0.16, 0.012, 0, 0, -0.6));
+      parts.push(...brows(l.skin, -0.8));
+      break;
     case 'leaper':
       // Scowl, fangs, a pointed hood with its drawstrings swinging.
       parts.push(...brows(l.skin, 1));
@@ -417,6 +450,13 @@ function zombieArm(l: ChibiLook, side: number, r: number, len: number): Geo {
     case 'raincoat':
       parts.push(put(nub, SLATE, 0, -total + r * 1.75, -r * 1.2, 0.02)); // cuff stud
       break;
+    case 'hardhat':
+      // A reflective band round the sleeve stump, a work glove.
+      parts.push(cuff(0xdfe6f0, -r * 1.25, 0.03, 1.36), put(mid, 0xc9a04a, 0, -total + r * 0.5, 0, r * 1.45, r * 1.3, r * 1.5), cuff(0x8a6a4a, -total + r * 1.7, 0.03, 1.35));
+      break;
+    case 'underbed':
+      parts.push(cuff(0xf2a6c8, -total + r * 1.9, 0.035, 1.25)); // a frayed pink cuff
+      break;
   }
   return merge(parts);
 }
@@ -465,6 +505,15 @@ function zombieLeg(l: ChibiLook, side: number): Geo {
       break;
     case 'weeper': case 'puffer':
       parts.push(...toes(shade(l.skin, 0.9)));
+      break;
+    case 'hardhat':
+      // Steel-toed boots, laces, trousers tucked in.
+      parts.push(put(bit, 0x4a3526, 0, -0.258, -0.045, 0.115, 0.08, 0.16), put(nub, 0x6a4a36, 0, -0.262, -0.15, 0.085, 0.06, 0.06), put(hoop, 0xe8dcc0, 0, -0.33, -0.04, 0.112, 0.02, 0.155), cuff(0x4a3526, -0.17, 0.06, 1.2), cuff(0xffd43b, -0.2, 0.014, 1.24));
+      break;
+    case 'underbed':
+      // The slippers that give it away: big, pink and fluffy, each with a pompom and a pair of button eyes. Half as big again as anyone else's.
+      parts.push(put(mid, 0xff8fc4, 0, -0.25, -0.06, 0.15, 0.1, 0.2), put(bit, 0xfff5f5, 0, -0.17, -0.2, 0.065), cuff(0xfff5f5, -0.185, 0.045, 1.5), put(hoop, 0xd96a9c, 0, -0.335, -0.06, 0.14, 0.02, 0.19));
+      for (const sx of [-1, 1]) parts.push(put(nub, DARK, sx * 0.05, -0.2, -0.235, 0.016), put(nub, 0xffb3d9, sx * 0.1, -0.19, -0.02, 0.05, 0.07, 0.03, 0, 0, sx * -0.4));
       break;
     default:
       // Barefoot, pyjama legs frayed at the ankle. The walker with the teddy kept his slippers; the one with glasses, one sock.
@@ -621,6 +670,26 @@ function bodyGeo(l: ChibiLook): Geo {
       parts.push(put(mid, 0xffd0e4, 0, -0.02, -0.15, 0.13, 0.17, 0.062), put(cube, 0xff7fb0, 0, 0.06, at(0, 0.06, 0.012), 0.012, 0.2, 0.02), put(nub, 0xffd43b, 0, 0.15, at(0, 0.15, 0.016), 0.02, 0.03, 0.012));
       parts.push(put(nub, 0xff7fb0, 0, -0.12, 0.19, 0.03), put(nub, 0xff7fb0, 0.035, -0.09, 0.225, 0.028), put(nub, 0xff7fb0, 0.0, -0.06, 0.25, 0.024));
       break;
+    case 'hardhat': {
+      // Hi-vis vest: orange over a grey work shirt, two silver-yellow reflective bands round it and one over each shoulder,
+      // a tool belt with a hammer and a radio. Readable from the far end of a traffic jam.
+      const VEST = 0xff7a1a, REFL = 0xf4ff6a;
+      parts.push(make(ball, VEST, trs(0, 0.03, 0, 0, 0, 0, E[0] * 1.06, 0.225, E[2] * 1.08)));
+      parts.push(band(REFL, 0.1, E, 0.035, 1.1), band(REFL, -0.02, E, 0.035, 1.1), band(0xdfe6f0, 0.1, E, 0.012, 1.115), band(0xdfe6f0, -0.02, E, 0.012, 1.115));
+      for (const sx of [-1, 1]) parts.push(put(cube, REFL, sx * 0.1, 0.15, at(sx * 0.1, 0.15, 0.022), 0.04, 0.16, 0.03, 0.25));
+      parts.push(put(cube, shade(l.shirt, 0.8), 0, 0.04, at(0, 0.04, 0.026), 0.016, 0.3, 0.02)); // the vest's open front
+      parts.push(band(0x5a4a3a, -0.1, E, 0.045, 1.08), put(cube, 0xffd43b, 0.02, -0.1, at(0.02, -0.1, 0.03), 0.05, 0.05, 0.02));
+      parts.push(put(cube, 0x8a6a4a, 0.2, -0.14, -0.03, 0.03, 0.16, 0.03), put(cube, STEEL, 0.2, -0.22, -0.045, 0.045, 0.045, 0.1), put(cube, 0x2b2540, -0.2, -0.1, -0.05, 0.05, 0.11, 0.08), put(cube, 0x2b2540, -0.2, 0.0, -0.03, 0.012, 0.1, 0.012));
+      break;
+    }
+    case 'underbed':
+      // Pyjamas grey with dust, a patch on the belly, a cobweb strung shoulder to hip, a lost sock tucked in the waistband.
+      buttons(0xf2a6c8, [0.15, 0.06, -0.03]);
+      parts.push(band(shade(l.pants, 0.8), -0.09, E, 0.03, 1.03), put(bit, 0xf2a6c8, 0.1, -0.02, at(0.1, -0.02) + 0.012, 0.07, 0.06, 0.022));
+      parts.push(put(cube, 0xfff5f5, -0.06, 0.06, at(-0.06, 0.06, 0.006), 0.012, 0.3, 0.012, 0, 0, 0.7), put(cube, 0xfff5f5, -0.1, 0.02, at(-0.1, 0.02, 0.006), 0.012, 0.14, 0.012, 0, 0, -0.5));
+      for (const [x, y] of [[-0.15, 0.12], [0.14, 0.1], [0.05, -0.15]]) parts.push(put(nub, 0xcfc8d8, x, y, at(x, y, 0.01), 0.04, 0.035, 0.025));
+      parts.push(put(cube, 0xff6b6b, -0.17, -0.12, at(-0.17, -0.09, 0.01), 0.05, 0.1, 0.03, 0, 0, 0.2));
+      break;
     case 'raincoat':
       // Slicker: flared skirt, toggles, a reflective band, pocket flaps.
       parts.push(put(cylinder(14, 0.72, 1), l.shirt, 0, -0.13, 0, 0.26, 0.2, 0.235), put(hoop, shade(l.shirt, 0.82), 0, -0.225, 0, 0.268, 0.022, 0.242));
@@ -681,6 +750,13 @@ export class Chibi implements HordeItem {
   /** Boss act (shared/bosses.ts auxAct) last posed, and seconds in it. */
   private act = 0;
   private actT = 0;
+  /** The Snorer: an extra turn about his long axis (radians), for the roll down the bank when he is done for (remotes.ts). */
+  spin = 0;
+  /** An Under-Bed holding an ankle: metres (at its own scale) from its spot to its victim, set by remotes.ts; it slides out far enough for its hands to get there. */
+  reach = 1.6;
+  /** The root's turn about Y and its slide along Z (an Under-Bed lying under its prop; chibi.ts animate). Not eased. */
+  private rootYaw = 0;
+  private rootOff = 0;
   /** Bell Ringer: seconds left of the slam (set by bosses.ts on BFX.BELL_SLAM): the bell is driven into the floor. */
   slamT = 0;
   /** Bell Ringer: where the bell is in root space (eased), and where the pose wants it. */
@@ -724,7 +800,7 @@ export class Chibi implements HordeItem {
       const right = zombieArm(look, 1, armR, armLen);
       return [[bodyGeo(look), BODY], [headGeo(look), HEAD], [zombieArm(look, -1, armR, armLen), ARM_L],
         [z === 'alarm' ? merge([right, clockGeo(armLen + 2 * armR)]) : right, ARM_R], [zombieLeg(look, -1), LEG_L], [zombieLeg(look, 1), LEG_R]];
-    }, boss ? BOSS_AABB : POSE_AABB);
+    }, boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB);
     this.bodyBaseY = rig ? rig.bodyY : z === 'puffer' ? 0.62 : 0.55;
     this.headBaseY = rig ? rig.headY : z === 'puffer' ? 1.16 : HEAD_Y;
     this.headS = rig ? rig.headS : z === 'brute' ? 0.82 : z === 'charger' ? 0.9 : 1;
@@ -761,7 +837,31 @@ export class Chibi implements HordeItem {
     const ph = t + this.phase, kind = this.look.zombie, z = !!kind;
     const T = Object.assign(this.tgt, REST), style = this.style;
     const tic = ticOf(ph, this.phase);
+    // An Under-Bed under its prop (aux: shared/specials.ts UBACT) lies flat, whatever its state says.
+    let lying = false, offTo = 0;
+    if (kind === 'underbed') {
+      const mode = aux & 15, p = this.p;
+      if (mode !== this.act) {
+        // Hiding it lies on its back, feet out; grabbing, on its front, arms out. The turn between them is a snap
+        // (bosses.ts covers it with a puff), and so is the turn onto its front before it gets up.
+        if (mode === UBACT.HIDE) { p.rootX = Math.PI / 2; p.rootY = 0.2; this.rootYaw = Math.PI; this.rootOff = -0.24; }
+        else { if (this.act === UBACT.HIDE || mode === UBACT.GRAB) { p.rootX = -Math.PI / 2; p.rootY = 0.2; } this.rootYaw = 0; if (mode === UBACT.GRAB) this.rootOff = 0.5; }
+        this.act = mode;
+      }
+      lying = mode !== UBACT.OUT;
+      if (mode === UBACT.HIDE) {
+        // Only the slippers show: toes up, tapping, now and then a kick.
+        offTo = -0.24; T.rootX = Math.PI / 2; T.rootY = 0.2; T.leg = sin(ph * 3.1) * 0.22 + tic * 0.5; T.legZ = 0.12; T.aL = T.aR = 0.2; T.headZ = sin(ph * 2) * 0.1;
+      } else if (mode === UBACT.GRAB) {
+        // Out to the shoulders, both hands round an ankle, hauling on it; the slippers drum on the floor behind.
+        const tug = sin(ph * 9);
+        offTo = Math.max(0.3, Math.min(1.15, this.reach - 1.32)) + tug * 0.05; T.rootX = -Math.PI / 2; T.rootY = 0.2; T.aL = T.aR = 2.95 + tug * 0.12; T.aLz = 0.16; T.aRz = -0.16;
+        T.headX = 0.75; T.headZ = sin(ph * 13) * 0.12; T.leg = sin(ph * 12) * 0.5; T.hs = 1 + pos(tug) * 0.04;
+      }
+    }
+    this.rootOff += (offTo - this.rootOff) * Math.min(1, dt * 10);
     if (this.boss) this.bossPose(this.boss, T, pose, ph, dt, aux);
+    else if (lying) { /* posed above */ }
     else switch (pose) {
       case 'idle': {
         const breath = sin(ph * 2.2);
@@ -1053,13 +1153,32 @@ export class Chibi implements HordeItem {
         T.aL = 1.05 + sin(ph * 10) * 0.22; T.aR = 1.05 + cos(ph * 10) * 0.22; T.aLz = 0.75; T.aRz = -0.75;
         T.headX = -0.4; T.lean = 0.18; T.squash = 0.97; T.bh = 1 + sin(ph * 2.5) * 0.02;
         break;
+      case 'carry':
+        // A drum on the left shoulder, that arm thrown up over it, leaning away from the weight; the sidearm in the other hand.
+        T.aL = 2.75; T.aLz = -0.32; T.aR = 1.3; T.aRz = -0.1; T.bodyZ = 0.1; T.headZ = -0.2; T.lean = 0.1; T.squash = 0.97;
+        T.bob = sin(ph * 2.2) * 0.01;
+        break;
+      case 'scope':
+        // Both hands up to the eye, the head laid over on the stock, very still.
+        T.aL = 1.5; T.aR = 1.55; T.aLz = 0.62; T.aRz = -0.2; T.headZ = -0.24; T.headX = -0.06; T.lean = 0.12; T.twist = -0.18; T.squash = 0.97;
+        T.bh = 1 + sin(ph * 1.6) * 0.01;
+        break;
+      case 'rooted':
+        // An ankle held: aiming still, but hauling at the caught leg and swaying over it.
+        // Read from across a car park: head right down at the feet, both arms flung out wide for balance and windmilling,
+        // the free leg hauling up hard and being yanked back, the whole body rocking over the caught ankle.
+        const tug = sin(ph * 7), yank = pos(sin(ph * 7));
+        T.aL = 0.5 + tug * 0.5; T.aR = 0.5 - tug * 0.5; T.aLz = -1.25 - yank * 0.3; T.aRz = 1.25 + yank * 0.3;
+        T.limp = 1; T.leg = 0.35 + yank * 0.85; T.legZ = 0.2; T.headX = -0.75; T.headZ = tug * 0.15;
+        T.rootZ = tug * 0.16; T.lean = 0.3 + yank * 0.15; T.twist = tug * 0.25; T.bob = yank * 0.07; T.squash = 1 - (1 - yank) * 0.06;
+        break;
       case 'revive':
         // Crouched over the downed teammate, both hands down on them, pushing in rhythm.
         T.rootY = -0.12; T.squash = 0.9; T.lean = 0.55; T.legZ = 0.3; T.headX = -0.25;
         T.aL = T.aR = 1.0 + sin(ph * 6) * 0.12; T.aLz = 0.25; T.aRz = -0.25; T.bob = pos(sin(ph * 6)) * 0.02;
         break;
     }
-    if (!z && aux && (pose === 'reload' || pose === 'heal')) { const s = sin(ph * 13); T.leg = s * 0.95; T.bob = abs(cos(ph * 13)) * 0.05; }
+    if (!z && aux && (pose === 'reload' || pose === 'heal' || pose === 'carry')) { const s = sin(ph * 13); T.leg = s * 0.95; T.bob = abs(cos(ph * 13)) * 0.05; }
     const k = Math.min(1, dt * 14), p = this.p, tg = T as Target & { legL: number; legR: number };
     tg.legL = T.leg + T.legB; tg.legR = -T.leg * (1 - T.limp) + T.legB;
     for (const key of EASED) p[key] += (tg[key] - p[key]) * k;
@@ -1071,8 +1190,8 @@ export class Chibi implements HordeItem {
       a.x += (b.x - a.x) * e; a.y += (b.y - a.y) * e; a.z += (b.z - a.z) * e; a.rx += (b.rx - a.rx) * e; a.rz += (b.rz - a.rz) * e;
       this.slamT = Math.max(0, this.slamT - dt);
     }
-    setRot(this.root, p.rootX, 0, p.rootZ);
-    this.root.setLocalPosition(0, p.rootY, 0);
+    setRot(this.root, p.rootX, this.rootYaw, p.rootZ);
+    this.root.setLocalPosition(0, p.rootY, this.rootOff);
     this.root.setLocalScale(1 + pu, p.squash - pu * 0.5, 1 + pu);
     this.place(T.bob);
   }
@@ -1168,6 +1287,36 @@ export class Chibi implements HordeItem {
         }
         break;
       }
+      case 'snorer': {
+        // Asleep on his side (placeBoss lays the parts out). `bh` / `bw` are the belly's rise and fall, `aL` the top arm's
+        // twitch, `leg` the legs', `lean` is borrowed for the roll about his long axis (radians, eased like the rest).
+        const A = BACT.snorer, slow = sin(ph * 1.3);
+        T.bh = 1 + slow * 0.03; T.bw = 1 + slow * 0.02; T.headZ = slow * 0.03; T.aL = slow * 0.05; T.lean = 0;
+        if (act === A.EXHALE) {
+          // The gust: the belly driven flat, cheeks and lips flapping, the cap's brim rattling.
+          const g = Math.min(1, this.actT / 0.25);
+          T.bh = 1 - g * 0.16 + sin(ph * 31) * 0.012; T.bw = 1 - g * 0.1; T.hs = 1 + g * 0.1 + sin(ph * 37) * 0.025; T.headX = -0.12 * g; T.headZ = sin(ph * 29) * 0.03; T.aL = 0.1 + sin(ph * 23) * 0.05;
+        } else if (act === A.INHALE) {
+          // Breathing in: the belly swelling as the bubble does, the head tipping back.
+          const g = Math.min(1, this.actT / SNORER.inhale);
+          T.bh = 1 + g * 0.2; T.bw = 1 + g * 0.14; T.hs = 1 - g * 0.04; T.headX = 0.1 * g; T.aL = -0.12 * g;
+        } else if (act === A.CHOKE) {
+          // Spluttering awake: head thrashing, the arm flailing, heels drumming on the mattress.
+          T.headZ = sin(ph * 17) * 0.22; T.headX = 0.2 + sin(ph * 11) * 0.15; T.hs = 1.08 + sin(ph * 23) * 0.04; T.bh = 1 + sin(ph * 19) * 0.08; T.bw = 1 - sin(ph * 19) * 0.04;
+          T.aL = -0.9 + sin(ph * 13) * 0.9; T.aLz = sin(ph * 7) * 0.4; T.leg = sin(ph * 15) * 0.5;
+        } else if (act === A.ROLL) {
+          // Over he goes, once all the way round, as the server slides him to the next lane.
+          const g = Math.min(1, this.actT / SNORER.roll), e = g * g * (3 - 2 * g);
+          this.p.lean = T.lean = e * Math.PI * 2; T.aL = -0.6; T.leg = sin(ph * 9) * 0.3; T.bh = 1.05;
+        } else {
+          // Between breaths: the tell. The chest fills slowly and the head draws back for the blow that is coming
+          // (the exhale starts SNORER.rest s into this), with a shiver in the last half second.
+          const g = Math.min(1, this.actT / SNORER.rest), late = pos(g - 0.65) / 0.35;
+          T.bh = 1 + g * 0.13 + sin(ph * 30) * 0.012 * late; T.bw = 1 + g * 0.09; T.headX = 0.16 * g; T.hs = 1 + late * 0.06; T.aL = -0.1 * g + ticOf(ph, this.phase) * 0.3;
+        }
+        if (act !== A.ROLL && this.p.lean > 0.01) this.p.lean = 0; // the turn is whole: no unwinding
+        break;
+      }
       case 'bell': {
         const A = BACT.bell, B = this.bellTo;
         // The bell rides on its back, mouth down, leaning into the hump.
@@ -1221,6 +1370,20 @@ export class Chibi implements HordeItem {
       // Four groups of feet, two and two in step: the lifted ones reach forward, the planted ones slide back.
       const a = p.legL, b = p.legR, step = (n: pc.GraphNode, v: number, k: number) => { n.setLocalPosition(0, pos(v) * 0.05 * k, -v * 0.07 * k); setRot(n, 0, 0, 0); };
       step(this.legL, a, 1); step(this.legR, b, 1); step(this.armL, b, 0.85); step(this.armR, a, 0.85);
+    } else if (kind === 'snorer') {
+      const L = snorerLayout(), a = p.lean + this.spin, ca = Math.cos(a), sa = Math.sin(a);
+      // The root turns about his long axis through the belly's middle (and stays put otherwise: the bubble's sphere is fixed in his frame).
+      const ry = L.rollY - (L.rollY * ca - L.rollZ * sa), rz = L.rollZ - (L.rollY * sa + L.rollZ * ca);
+      setRot(this.root, a, 0, 0); this.root.setLocalPosition(0, ry, rz); this.root.setLocalScale(1, 1, 1);
+      this.body.setLocalPosition(L.body.x, L.body.y + bob, L.body.z); setRot(this.body, 0, 0, 0); this.body.setLocalScale(1, p.bh - pu * 0.5, p.bw + pu);
+      const hs = this.headS * p.hs;
+      this.head.setLocalPosition(L.head.x, L.head.y, L.head.z); setRot(this.head, p.headX, p.headY, Math.PI / 2 + p.headZ); this.head.setLocalScale(hs, hs, hs);
+      // The top arm hangs from the shoulder over the front of the belly, riding it as it swells.
+      this.armL.setLocalPosition(L.arm.x, L.arm.y + (p.bh - 1) * 0.3, L.arm.z - (p.bw - 1) * 0.3); setRot(this.armL, 0.95 + p.aL, 0, -0.35 + p.aLz);
+      this.legL.setLocalPosition(L.hip.x, L.hip.y, L.hip.z); setRot(this.legL, 0, p.legL * 0.25, p.legL * 0.12);
+      this.legR.setLocalPosition(0, 0, 0); setRot(this.legR, 0, 0, 0);
+      // The mattress keeps to the floor: the root's turn and lift undone (y' = y cos + z sin, z' = -y sin + z cos).
+      setRot(this.armR, -a, 0, 0); this.armR.setLocalPosition(0, -(ry * ca + rz * sa), ry * sa - rz * ca);
     } else if (kind === 'bell') {
       const b = this.bellAt;
       this.head.setLocalPosition(b.x, b.y, b.z); setRot(this.head, b.rx, 0, b.rz); this.head.setLocalScale(1, 1, 1);
@@ -1263,7 +1426,7 @@ export class Chibi implements HordeItem {
   /** Back to a fresh standing pose, for reuse from a pool after a death tumble. */
   reset(): void {
     Object.assign(this.p, EASED_REST);
-    this.punch = 0;
+    this.punch = 0; this.act = 0; this.actT = 0; this.spin = 0; this.rootYaw = 0; this.rootOff = 0;
     this.root.setLocalEulerAngles(0, 0, 0); this.root.setLocalPosition(0, 0, 0); this.root.setLocalScale(1, 1, 1);
     this.place(0);
   }
@@ -1317,6 +1480,13 @@ const SPECIAL_LOOKS: ChibiLook[] = [
   PILLOW_LOOKS[0], PILLOW_LOOKS[1], PILLOW_LOOKS[2],
   // Bell Ringer: brown sackcloth, a fringe of bronze hair, bell-gold eyes.
   { skin: 0x8fa0b0, shirt: 0x7a6248, pants: 0x3a3030, hair: 0xb08d3a, style: 'bald', zombie: 'bell', eye: 0xffd84a },
+  // Chapter 5 (docs/ch5-contract.md).
+  // The Snorer (geometry: bossmodels.ts): a trucker in red flannel and denim under a teal foam cap, asleep on his mattress.
+  { skin: 0xa9d48a, shirt: 0xd9534a, pants: 0x3f5f9a, hair: 0x2f9f96, style: 'cap', zombie: 'snorer', eye: 0xbfe6ff },
+  // Under-Bed: a small one in pyjamas gone grey with dust, pink fluffy slippers (all you see of it while it hides), wide yellow eyes.
+  { skin: 0xa9c0b0, shirt: 0x8a86a0, pants: 0x77738f, hair: 0x6a6480, style: 'mess', zombie: 'underbed', eye: 0xfff06a },
+  // Hardhat: a road worker, grey work shirt under an orange hi-vis vest, yellow helmet (drawn by its kind, so the look is bald).
+  { skin: 0x9ccf7a, shirt: 0x8c93a6, pants: 0x3e4a5c, hair: 0xffd43b, style: 'bald', zombie: 'hardhat', eye: 0xfff3a8 },
 ];
 
 export function zombieLook(type: number, id: number): ChibiLook {

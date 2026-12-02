@@ -3,6 +3,7 @@
 //   npm run test:scenarios                   all of them
 //   npm run test:scenarios -- NAME [NAME...]  just these (a name, or a prefix ending in *: 'snatcher*')
 //   npm run test:scenarios -- --list         list them
+//   SEED=7 npm run test:scenarios            every scenario at that Math.random seed instead of its own (default 1)
 // Exit code 1 if any fails.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,8 @@ const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'scenarios')
 const argv = process.argv.slice(2);
 const list = argv.includes('--list');
 const want = argv.filter((a) => !a.startsWith('--'));
+const SEED = process.env.SEED ? Number(process.env.SEED) : NaN;
+if (process.env.SEED && !Number.isFinite(SEED)) { console.error(`SEED=${process.env.SEED} is not a number`); process.exit(1); }
 
 const all: { s: Scenario; file: string }[] = [];
 for (const f of fs.readdirSync(DIR).filter((f) => f.endsWith('.ts') && f !== 'kit.ts').sort()) {
@@ -31,7 +34,7 @@ if (!picked.length) { console.error(`no scenario matches ${want.join(' ')} (--li
 const realRandom = Math.random;
 let failed = 0;
 for (const { s } of picked) {
-  Math.random = seeded(s.seed ?? 1);
+  Math.random = seeded(Number.isFinite(SEED) ? SEED : s.seed ?? 1);
   const t0 = performance.now();
   let t: T | null = null;
   try {
@@ -46,5 +49,5 @@ for (const { s } of picked) {
     Math.random = realRandom;
   }
 }
-console.log(failed ? `${failed} of ${picked.length} scenario(s) failed` : `All ${picked.length} scenario(s) passed`);
+console.log((failed ? `${failed} of ${picked.length} scenario(s) failed` : `All ${picked.length} scenario(s) passed`) + (Number.isFinite(SEED) ? ` (SEED=${SEED})` : ''));
 process.exit(failed ? 1 : 0);

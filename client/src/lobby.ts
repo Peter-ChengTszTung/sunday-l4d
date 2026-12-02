@@ -42,6 +42,18 @@ export interface Lobby {
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** How many maps chapter `i`'s chapter is made of (1 for chapters 1-4, 2 for chapter 5's two parts). */
+export const chapterParts = (i: number): number => { const c = CHAPTERS[i]; return c ? CHAPTERS.filter((o) => o.campaign === c.campaign && o.no === c.no).length : 1; };
+/** "part 1 of 2" for a map that is one part of a longer chapter, else ''. */
+export const partLabel = (i: number): string => { const c = CHAPTERS[i]; return c?.part ? t('part {p} of {of}', { p: c.part, of: chapterParts(i) }) : ''; };
+/** A map's name as players read it: "Dead Quiet", or "Snooze Button, part 1 of 2". */
+export const chapterName = (i: number): string => { const c = CHAPTERS[i], part = partLabel(i); return !c ? '' : part ? t('{title}, {part}', { title: t(c.title), part }) : t(c.title); };
+/** A campaign's heading in the chapter picker: "Campaign 2 · Chapter 5", "Campaign 1 · Chapters 1–4". */
+function campaignLabel(campaign: number): string {
+  const nos = CHAPTERS.filter((c) => c.campaign === campaign).map((c) => c.no), a = Math.min(...nos), b = Math.max(...nos);
+  return a === b ? t('Campaign {c} · Chapter {a}', { c: campaign, a }) : t('Campaign {c} · Chapters {a}–{b}', { c: campaign, a, b });
+}
+
 export function initLobby(deps: LobbyDeps): Lobby {
   const { net, sfx, params } = deps;
   const nameInput = $<HTMLInputElement>('name');
@@ -93,7 +105,7 @@ export function initLobby(deps: LobbyDeps): Lobby {
       const li = document.createElement('li');
       const rt = document.createElement('div'); rt.className = 'rt';
       const code = document.createElement('b'); code.textContent = r.code;
-      rt.append(code, t('Ch {n} · {title}', { n: r.ch + 1, title: t(r.title) }));
+      rt.append(code, t('Ch {n} · {title}', { n: CHAPTERS[r.ch]?.no ?? r.ch + 1, title: chapterName(r.ch) || t(r.title) }));
       const diff = parseDifficulty(r.diff ?? 'normal');
       if (diff !== 'normal') { const d = document.createElement('span'); d.className = `rd ${diff}`; d.textContent = t(difficultyLabel(diff)); rt.append(d); }
       const st = document.createElement('div'); st.className = 'rs';
@@ -111,7 +123,12 @@ export function initLobby(deps: LobbyDeps): Lobby {
 
   // Chapter picker (also swaps the lobby backdrop).
   const chapterSelect = $<HTMLSelectElement>('chapter');
-  chapterSelect.replaceChildren(...CHAPTERS.map((c, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = `${i + 1}. ${t(c.title)}`; return o; }));
+  // One group per campaign; a two-map chapter lists each part ("5. Snooze Button, part 1 of 2"), chapters 1-4 as ever ("3. Title").
+  chapterSelect.replaceChildren(...[...new Set(CHAPTERS.map((c) => c.campaign))].map((campaign) => {
+    const g = document.createElement('optgroup'); g.label = campaignLabel(campaign);
+    g.append(...CHAPTERS.filter((c) => c.campaign === campaign).map((c) => { const o = document.createElement('option'); o.value = String(c.index); o.textContent = `${c.no}. ${chapterName(c.index)}`; return o; }));
+    return g;
+  }));
   chapterSelect.value = String(deps.chapter());
   const startSelect = $<HTMLSelectElement>('startat');
   /** "Start at" choices: the chapter start or any of its checkpoint safe rooms. */

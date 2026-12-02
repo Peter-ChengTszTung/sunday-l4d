@@ -1053,7 +1053,7 @@ export function buildDressing(ctx: Ctx, batchFor: (x: number, z: number) => Batc
     const roofCell = (i: number, f: number): boolean => {
       if (!upper || !(f === F.CONCRETE || f === F.ASPHALT || f === F.SIDEWALK)) return false;
       const b = o - WH + i;
-      return !(def.floor[b] === F.NONE && !def.air[b] && (def.wallKind[b] === WALL.ROCK || def.wallKind[b] === WALL.HEDGE));
+      return !(def.floor[b] === F.NONE && !def.air[b] && (def.wallKind[b] === WALL.ROCK || def.wallKind[b] === WALL.HEDGE || def.wallKind[b] === WALL.SCRAP)); /* nothing hangs on a scrap stack either */
     };
     if (levels > 1) {
       // Nothing on stairs or ladders or in the way at their foot, and nothing around the hole and the landing of one that arrives from below...

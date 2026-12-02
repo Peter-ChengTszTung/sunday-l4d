@@ -270,7 +270,82 @@ export function buildTrapLooks(L: Level): TrapLooks {
     };
   }
 
-  const views = list.map((tr) => (tr.kind === 'car' ? carView(tr) : lightView(tr)));
+  // ---- The daylight skin of the same trap (Trap.skin 'alarm', docs/ch5-contract.md): a security alarm. A white box on
+  // the wall with a red lamp under it that blinks, and a red sensor line sweeping the floor from side to side across
+  // exactly the nightlight's cone (the same wall-clipped fan, tinted red and fainter, so the line is what you read).
+  // Everything that must be seen at noon is opaque and unlit: additive glow adds next to nothing to a sunlit floor.
+  const ALARM_RED = [1, 0.22, 0.2], ALARM_DIM = [0.42, 0.1, 0.12], ALARM_POOL = [1, 0.3, 0.26];
+  const alarmLamp = mesh(merge([make(cylinder(10), 0xffffff, trs(0, -0.215, 0.09, 0, 0, 0, 0.06, 0.03, 0.06)), make(cube, 0xffffff, trs(0, -0.255, 0.09, 0, 0, 0, 0.085, 0.06, 0.085))]));
+  const alarmHalo = haloMesh([[0, -0.25, 0.14, 0.6, LED, 1.4]]);
+  const alarmBroken = mesh(merge([
+    make(cube, 0x8a86a0, trs(0, -0.255, 0.09, 0, 0, 0.5, 0.085, 0.06, 0.085)), make(cube, 0xcfc8d8, trs(0.16, -0.12, 0.17, 0.5, 0, -0.9, 0.44, 0.3, 0.02)),
+    make(cube, DARK, trs(-0.06, 0.0, 0.142, 0, 0, 0.7, 0.2, 0.012, 0.004)), make(cube, DARK, trs(0.02, -0.03, 0.142, 0, 0, -0.5, 0.16, 0.012, 0.004)),
+  ]));
+  /** The sensor line: a strip along +Z, one metre long (scaled to the fan's reach at the angle it points), a hand's width above the floor mark. */
+  const lineMesh = mesh(merge([make(cube, 0xffffff, trs(0, CONE_Y - TRAP.light.height + 0.012, 0.5, 0, 0, 0, 0.07, 0.008, 1))]));
+  const dotMesh = mesh(make(cylinder(10), 0xffffff, trs(0, CONE_Y - TRAP.light.height + 0.014, 0, 0, 0, 0, 0.13, 0.008, 0.13)));
+  function alarmView(tr: Trap): View {
+    const yaw = Math.atan2(tr.fx, tr.fz), h = TRAP.light.height, half = TRAP.light.half, R = TRAP.light.range;
+    const at = (m: pc.Mat4) => trs(tr.x, tr.y + h, tr.z, 0, yaw, 0).mul(m);
+    // The housing: backplate, the box, a red band with the maker's plate, sounder slots, the lamp's socket, a conduit up the wall.
+    still.add(cube, 0xcfc8d8, at(trs(0, 0, 0.012, 0, 0, 0, 0.56, 0.44, 0.024)), 'box', 0.015);
+    still.add(cube, 0xfff5f5, at(trs(0, 0, 0.08, 0, 0, 0, 0.46, 0.32, 0.12)), 'box', 0.02);
+    still.add(cube, LED, at(trs(0, 0.1, 0.082, 0, 0, 0, 0.47, 0.07, 0.122)), 'none');
+    still.add(cube, 0xfff5f5, at(trs(0.11, 0.1, 0.145, 0, 0, 0, 0.16, 0.035, 0.004)), 'none');
+    for (let i = 0; i < 4; i++) still.add(cube, DARK, at(trs(-0.12 + i * 0.08, -0.04, 0.142, 0, 0, 0, 0.035, 0.13, 0.004)), 'none');
+    still.add(cube, DARK, at(trs(0, -0.185, 0.09, 0, 0, 0, 0.13, 0.05, 0.13)), 'box', 0.012);
+    still.add(cube, 0x8a86a0, at(trs(-0.17, 0.5, 0.03, 0, 0, 0, 0.04, 0.56, 0.04)), 'box', 0.012);
+    const group = new pc.Entity(`trap-alarm-${tr.id}`);
+    group.setPosition(tr.x, tr.y + h, tr.z); group.setEulerAngles(0, (yaw * 180) / Math.PI, 0);
+    root.addChild(group);
+    const lamp = part(group, alarmLamp, lampMat), halo = part(group, alarmHalo, haloMat), off = part(group, alarmLamp, toonMat), broken = part(group, alarmBroken, toonMat);
+    const [cg, ca] = coneGeo(L, tr, yaw);
+    const cone = part(group, mesh(cg, ca), coneMat), line = part(group, lineMesh, lampMat), dot = part(group, dotMesh, lampMat);
+    instances(off)[0].setParameter('uTint', ALARM_DIM); instances(cone)[0].setParameter('uTint', ALARM_POOL);
+    instances(line)[0].setParameter('uTint', ALARM_RED); instances(dot)[0].setParameter('uTint', ALARM_RED);
+    // How far the line reaches at each angle across the fan: the same sight rays the fan was cut with.
+    const N = 24, reach: number[] = [], ox = tr.x + tr.fx * 0.06, oz = tr.z + tr.fz * 0.06;
+    for (let i = 0; i <= N; i++) { const a = yaw - half + (i / N) * 2 * half; reach.push(Math.min(R, L.ray(ox, tr.y + PLAYER.eye, oz, Math.sin(a), 0, Math.cos(a), R, -1))); }
+    const lampMi = instances(lamp)[0], haloMi = instances(halo)[0], coneMi = instances(cone)[0], tint = [1, 1, 1];
+    /** 0: dead (spent, or dark). 1: armed. 2: the two warning beeps (WARN). 3: ringing (RING). */
+    let mode = 0;
+    /** Shot dead: when the short white crackle at the lamp began (-1: none; `now` is the last update's time). */
+    let sparkAt = -1, now = 0, wasLive = false;
+    return {
+      tr, group,
+      set(state, live) {
+        mode = state === TRAP_ST.RING ? 3 : state === TRAP_ST.SPENT || !live ? 0 : state === TRAP_ST.WARN ? 2 : 1;
+        show(cone, mode > 0); show(line, mode > 0); show(dot, mode > 0);
+        if (mode === 0) { show(lamp, false); show(halo, false); }
+        show(off, state !== TRAP_ST.SPENT); show(broken, state === TRAP_ST.SPENT);
+        if (state === TRAP_ST.SPENT && wasLive) sparkAt = now;
+        wasLive = state !== TRAP_ST.SPENT;
+      },
+      update(t) {
+        now = t;
+        if (sparkAt >= 0) {
+          // Broken this moment: the lamp arcs white three or four times and the halo flares, then nothing.
+          const k = (t - sparkAt) / 0.45, on = k < 1 && (k * 9) % 1 < 0.55;
+          show(lamp, on); show(halo, on);
+          if (on) { tint[0] = tint[1] = tint[2] = 1.6; lampMi.setParameter('uTint', tint); haloMi.setParameter('uAlpha', 2.2 * (1 - k)); }
+          if (k >= 1) sparkAt = -1;
+        }
+        if (mode === 0) return;
+        // Armed: one short blink a second. Warning: a hard fast blink. Ringing: a strobe.
+        const ph = t + tr.id * 0.37, on = mode === 1 ? ph % 1 < 0.22 : mode === 2 ? (ph * 9) % 1 < 0.5 : (ph * 5) % 1 < 0.6;
+        show(lamp, on); show(halo, on); show(off, !on);
+        if (on) { const k = mode === 1 ? 1 : 1.25; tint[0] = k; tint[1] = 0.2 * k; tint[2] = 0.18 * k; lampMi.setParameter('uTint', tint); haloMi.setParameter('uAlpha', mode === 1 ? 0.7 : 1.2); }
+        // The line: a slow sweep from side to side while armed; it whips across once it has seen someone.
+        const a = Math.sin(ph * (mode === 1 ? 1.5 : 7)) * half * 0.96, f = ((a + half) / (2 * half)) * N, i = Math.min(N - 1, Math.max(0, Math.floor(f)));
+        const r = Math.max(0.2, reach[i] + (reach[i + 1] - reach[i]) * (f - i));
+        line.setLocalEulerAngles(0, (a * 180) / Math.PI, 0); line.setLocalScale(mode === 1 ? 1 : 1.6, 1, r);
+        dot.setLocalPosition(Math.sin(a) * r, 0, Math.cos(a) * r);
+        coneMi.setParameter('uAlpha', mode === 1 ? 0.5 : mode === 2 ? ((ph * 9) % 1 < 0.5 ? 1.1 : 0.5) : 0.95);
+      },
+    };
+  }
+
+  const views = list.map((tr) => (tr.kind === 'car' ? carView(tr) : tr.skin === 'alarm' ? alarmView(tr) : lightView(tr)));
   root.addChild(still.build(undefined, false, meshes));
   // Past the fog nothing of a trap shows. A nightlight is indoors: two storeys off it can't be seen
   // either (the next storey can, up a stairwell). A car is looked down on from any roof.

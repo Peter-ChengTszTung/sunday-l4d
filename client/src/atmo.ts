@@ -20,9 +20,12 @@ const RAINY: Record<string, boolean> = { ch1: true };
  *   warmR  reach of a street lamp's pool in metres (default 11; its bright middle band ends at 2/3 of that);
  *   zones  rectangles (metres, one storey) whose lamps are baked dimmer: `k` scales their light;
  *   sun    a low sun on the east horizon (+x), a dip in the skyline for it, and the light coming from that side;
- *   shade  one rectangle (metres) where all the world light but the flashlight drops to `k` (gfx.ts setShade): a room kept dark.
+ *   shade  one rectangle (metres) where all the world light but the flashlight drops to `k` (gfx.ts setShade): a room kept dark;
+ *   day    full daylight (chapter 5 on): the sun `sunEl` degrees up, a warm key light against a sky-blue fill, no stars, the
+ *          theme's fog colour as clear haze, a lavender fog bank low on one side of the horizon, heat shimmer over open ground.
  */
 interface Look {
+  day?: boolean; sunEl?: number;
   torch: number; amb?: number; warm?: number; cool?: number; warmR?: number; zones?: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[]; sun?: boolean;
   shade?: { x0: number; z0: number; x1: number; z1: number; k: number };
 }
@@ -39,7 +42,21 @@ const LOOK: Record<string, Look> = {
   testroom: { torch: 0.9, shade: { x0: 182, z0: 12, x1: 214, z1: 60, k: 0.28 } },
 };
 const DEFAULT_LOOK: Look = { torch: 0.85 };
-const lookOf = (ctx: Ctx): Look => LOOK[ctx.def.id] ?? DEFAULT_LOOK;
+/**
+ * Daylight chapters (Theme.time 'day': chapter 5 on, docs/ch5-contract.md) with no row of their own: 9 a.m., clear. The
+ * sun does the work, so street lamps add next to nothing, ceiling fixtures a little (rooms are lit through their windows
+ * by the same sun at reduced strength), and the torch is a faint disc you only notice in a tunnel.
+ */
+const DAY_LOOK: Look = { day: true, sunEl: 40, torch: 0.22, amb: 1, warm: 0.12, cool: 0.9, sun: true };
+/** The lavender fog bank on a day horizon (the Hush, a long way off): its colour and the bearing it lies thickest on (west: over the bay). */
+const HUSH_BANK = 0xb9a6ee, BANK_AZ = Math.PI;
+/**
+ * Where the bank lies, per chapter (radians from +x toward +z; x grows east, z south): over the water each map's radio
+ * points at. ch5a: the sea beyond the tunnel's east mouth and the river along the south, so south-east. ch5b: the sea is
+ * the whole south edge. Any other day chapter gets BANK_AZ until it has a row here.
+ */
+const BANK_AT: Record<string, number> = { ch5a: Math.PI / 4, ch5b: Math.PI / 2 };
+const lookOf = (ctx: Ctx): Look => LOOK[ctx.def.id] ?? (ctx.theme.time === 'day' ? DAY_LOOK : DEFAULT_LOOK);
 /** The low sun: 8 degrees up, a touch south of east (x grows east, z south). */
 const SUN_EL = (8 * Math.PI) / 180, SUN_AZ = 0.12;
 
@@ -160,20 +177,27 @@ const disc = (dir: pc.Vec3, dist: number, size: number, wide = 1): Geo => {
  * Distant silhouettes on a ring that follows the camera: towers in town, rolling hills in the country.
  * `dipAt`: the skyline sinks to a fifth of its height round this bearing (radians from +x), so a low sun shows over it.
  */
-function skyline(ctx: Ctx, near: V3, far: V3, lit: V3, dipAt?: number): Geo {
+function skyline(ctx: Ctx, near: V3, far: V3, lit: V3, dipAt?: number, seaAt?: number): Geo {
   const g = newGeo(), R = 250 * SKY_K, Y = SKY_K;
   const dip = (a: number): number => {
+    // Open sea (`seaAt`, a day chapter's fog-bank bearing): no land at all for 75 degrees either side of it, the ridges
+    // running down into the water over the next 20, so the horizon there is sea and then the bank.
+    if (seaAt !== undefined) {
+      let ds = Math.abs(a - seaAt) % (Math.PI * 2); if (ds > Math.PI) ds = Math.PI * 2 - ds;
+      const k = Math.min(1, Math.max(0, (ds - 1.3) / 0.35));
+      return k * k * (3 - 2 * k);
+    }
     if (dipAt === undefined) return 1;
     let da = Math.abs(a - dipAt) % (Math.PI * 2); if (da > Math.PI) da = Math.PI * 2 - da;
     const k = Math.max(0, 1 - da / 0.6);
     return 1 - 0.8 * k * k * (3 - 2 * k);
   };
   let rural = 0, total = 0;
-  for (let i = 0; i < ctx.W * ctx.H; i++) if (ctx.def.floor[i] === F.NONE) { total++; if (ctx.def.wallKind[i] === WALL.ROCK || ctx.def.wallKind[i] === WALL.HEDGE) rural++; }
+  for (let i = 0; i < ctx.W * ctx.H; i++) if (ctx.def.floor[i] === F.NONE) { total++; if (ctx.def.wallKind[i] === WALL.ROCK || ctx.def.wallKind[i] === WALL.HEDGE) rural++; /* (scrap stacks are not countryside: they count toward a town skyline) */ }
   const hills = rural > total * 0.5;
   const at = (a: number, r: number, y: number) => [Math.cos(a) * r, y, Math.sin(a) * r];
   const panel = (c: V3, a0: number, a1: number, r: number, y0: number, y1a: number, y1b = y1a) =>
-    quad(g, c, null, [...at(a0, r, y0 * Y), ...at(a1, r, y0 * Y), ...at(a1, r, y1b * Y), ...at(a0, r, y1a * Y)]);
+    (seaAt !== undefined && y0 < 0 && dip(a0) <= 0 && dip(a1) <= 0) || (seaAt !== undefined && y0 >= 0 && dip((a0 + a1) / 2) < 0.6) ? undefined : quad(g, c, null, [...at(a0, r, y0 * Y), ...at(a1, r, y0 * Y), ...at(a1, r, y1b * Y), ...at(a0, r, y1a * Y)]);
   const seed = ctx.W * 31 + ctx.H;
   // Far layer: a low wavy ridge (hills) in the lighter tone.
   const N = 120, ridge = (i: number, amp: number, base: number, s: number) =>
@@ -212,39 +236,60 @@ function skyline(ctx: Ctx, near: V3, far: V3, lit: V3, dipAt?: number): Geo {
 }
 
 function buildSky(ctx: Ctx, fog: V3): pc.Entity {
-  const night = ctx.night, sunUp = !!lookOf(ctx).sun;
+  const lk = lookOf(ctx), night = ctx.night, sunUp = !!lk.sun, day = !!lk.day;
   const cols = ctx.theme.sky, sky = new pc.Entity('sky');
   const mat = ctx.mat(new pc.ShaderMaterial({
     uniqueName: 'Sky', attributes: { aPosition: pc.SEMANTIC_POSITION },
     vertexGLSL: /* glsl */ `attribute vec3 aPosition; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; varying vec3 vDir;
       void main(void) { vDir = normalize(aPosition); gl_Position = matrix_viewProjection * matrix_model * vec4(aPosition, 1.0); }`,
     fragmentGLSL: /* glsl */ `varying vec3 vDir; uniform vec3 uHorizon; uniform vec3 uMid; uniform vec3 uTop; uniform vec3 uHaze;
+      uniform vec4 uBank; uniform vec2 uBankDir; uniform float uTime;
       void main(void) {
-        float h = clamp(normalize(vDir).y, -0.1, 1.0);
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, -0.1, 1.0);
+        // Daylight (uBank.a > 0): the air over hot ground shivers, so the lowest bands ripple; higher up the sky is still.
+        float az = atan(d.z, d.x);
+        h += uBank.a * (1.0 - smoothstep(0.0, 0.16, h)) * 0.006 * (sin(az * 61.0 + uTime * 2.3) + sin(az * 23.0 - uTime * 1.7));
         // Hard bands keep the sky in the same cel language as everything else.
-        float b = floor(smoothstep(-0.02, 0.75, h) * 7.0) / 7.0;
+        // (By day, uBank.a > 0, the gradient is smooth: seven flat steps of bright blue read as posterised colour, not as style.)
+        float bs = smoothstep(-0.02, 0.75, h), b = uBank.a > 0.0 ? bs : floor(bs * 7.0) / 7.0;
         vec3 c = b < 0.45 ? mix(uHorizon, uMid, b / 0.45) : mix(uMid, uTop, (b - 0.45) / 0.55);
         // The bottom of the sky is the fog colour, so fogged-out streets melt into it instead of ending in a dark edge.
-        float hz = floor(clamp(h / 0.2, 0.0, 1.0) * 4.0) / 4.0;
-        gl_FragColor = vec4(mix(uHaze, c, hz), 1.0);
+        float hs = clamp(h / 0.2, 0.0, 1.0), hz = uBank.a > 0.0 ? hs * hs * (3.0 - 2.0 * hs) : floor(hs * 4.0) / 4.0;
+        c = mix(uHaze, c, hz);
+        // The fog bank: two flat lavender steps lying on the horizon, tallest and densest toward uBankDir, gone on the far side.
+        float toward = smoothstep(-0.35, 0.85, dot(normalize(d.xz + vec2(1e-5)), uBankDir));
+        float top = 0.035 + 0.075 * toward + 0.012 * sin(az * 9.0) * toward;
+        float bank = (0.55 * step(h, top) + 0.45 * step(h, top * 0.55)) * step(0.0, h + 0.1) * toward;
+        gl_FragColor = vec4(mix(c, uBank.rgb, bank * uBank.a), 1.0);
       }`,
   }));
   mat.cull = pc.CULLFACE_NONE; mat.depthWrite = false;
   mat.setParameter('uHorizon', rgb(cols[0])); mat.setParameter('uMid', rgb(cols[1])); mat.setParameter('uTop', rgb(cols[2])); mat.setParameter('uHaze', fog);
+  mat.setParameter('uBank', [...mix3(rgb(HUSH_BANK), fog, 0.25), day ? 0.85 : 0]); { const az = BANK_AT[ctx.def.id] ?? BANK_AZ; mat.setParameter('uBankDir', [Math.cos(az), Math.sin(az)]); }
   mat.update();
   const parts: pc.Entity[] = [];
   // On the engine's Skybox layer, drawn after the world's opaques: early-z then skips every pixel a building covers.
   const skyLayer = app.scene.layers.getLayerByName('Skybox')!.id;
   parts.push(meshEntity(ctx.mesh(make(sphere(24, 16), undefined, new pc.Mat4().setScale(300 * SKY_K, 300 * SKY_K, 300 * SKY_K))), mat, skyLayer));
   const h0 = rgb(cols[0]);
-  parts.push(meshEntity(ctx.mesh(skyline(ctx, mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(fog, h0, 0.22), mix3(mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(rgb(0xffd98a), h0, 0.2), night), sunUp ? SUN_AZ : undefined)), ctx.mat(drawAs(DRAW.SKY, makeUnlit({ fog: false, cull: 'none' })))));
+  parts.push(meshEntity(ctx.mesh(skyline(ctx, mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(fog, h0, 0.22), mix3(mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(rgb(0xffd98a), h0, 0.2), night), sunUp && !day ? SUN_AZ : undefined, day ? BANK_AT[ctx.def.id] : undefined)), ctx.mat(drawAs(DRAW.SKY, makeUnlit({ fog: false, cull: 'none' })))));
 
   const moonDir = new pc.Vec3(-90, 150, 230);
   const flatSky = (g: Geo, color: number, alpha = 1) => parts.push(meshEntity(ctx.mesh(g), ctx.mat(makeUnlit({ color, fog: false, cull: 'none', alpha, blend: 'normal' }))));
-  flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
-  // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
-  flatSky(disc(moonDir, 285 * SKY_K, (11 + 11 * night) * SKY_K), 0xfff6d6, 0.14 + 0.86 * night);
-  if (sunUp) {
+  if (!day) {
+    flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
+    // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
+    flatSky(disc(moonDir, 285 * SKY_K, (11 + 11 * night) * SKY_K), 0xfff6d6, 0.14 + 0.86 * night);
+  }
+  if (day) {
+    // Mid-morning: a small hard white sun well up in the east, inside two flat rings of glare (the cel answer to bloom).
+    const el = ((lk.sunEl ?? 40) * Math.PI) / 180, sunDir = new pc.Vec3(Math.cos(el) * Math.cos(SUN_AZ), Math.sin(el), Math.cos(el) * Math.sin(SUN_AZ));
+    const deg = (d: number, dist: number) => Math.tan((d * Math.PI) / 180) * dist * SKY_K;
+    flatSky(disc(sunDir, 279 * SKY_K, deg(9, 279)), 0xfff6d6, 0.16);
+    flatSky(disc(sunDir, 276 * SKY_K, deg(5, 276)), 0xfff6d6, 0.3);
+    flatSky(disc(sunDir, 271.5 * SKY_K, deg(2.4, 271.5)), 0xfffdf0);
+  } else if (sunUp) {
     // Sunrise: a 6 degree disc just clear of the hills, in two flat halo bands stretched along the horizon. All three
     // sit on one bearing just beyond the far ridge (270), the sun nearest, so the blended draws sort halo first, sun last.
     const sunDir = new pc.Vec3(Math.cos(SUN_EL) * Math.cos(SUN_AZ), Math.sin(SUN_EL), Math.cos(SUN_EL) * Math.sin(SUN_AZ));
@@ -336,7 +381,15 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
   setFog(theme.fog, theme.fogNear, theme.fogFar);
   const lk = lookOf(ctx), amb = lk.amb ?? 1;
   const day = 1 - ctx.night, up = (c: V3, k: number): V3 => [c[0] * (1 + k * day) * amb, c[1] * (1 + k * day) * amb, c[2] * (1 + k * day) * amb];
-  setAtmosphere(up(tint([0.4, 0.34, 0.5], fog, 0.4), 0.15), up(tint([0.56, 0.58, 0.72], mix3(s1, s0, 0.35), 0.4), 0.12), mul(up(tint([0.4, 0.34, 0.3], s0, 0.25), 0.45), 1 / amb), tint([1, 1, 1], mix3(fog, s0, 0.5), 0.1), 0.25 + 0.75 * ctx.night,
+  if (lk.day) {
+    // Daylight is set outright, not trimmed from the night values: a sky-blue fill from above, warm bounce off the road
+    // from below, and a sun strong enough that the four shading bands read as lit side and shade side on every wall,
+    // car and zombie. On open ground the two add up to about 1.15 (the shader's soft shoulder keeps pale paint off white);
+    // a face turned from the sun gets about 0.7, which is the "shadow" of this look.
+    const el = ((lk.sunEl ?? 40) * Math.PI) / 180;
+    setAtmosphere(mul(tint([0.5, 0.47, 0.46], s0, 0.2), amb), mul(tint([0.56, 0.6, 0.7], s1, 0.35), amb), [0.64, 0.57, 0.43], [1.02, 1.0, 0.97], 0.25,
+      { warm: lk.warm, cool: lk.cool, torch: lk.torch, sunDir: [Math.cos(el) * Math.cos(SUN_AZ), Math.sin(el), Math.cos(el) * Math.sin(SUN_AZ)] });
+  } else setAtmosphere(up(tint([0.4, 0.34, 0.5], fog, 0.4), 0.15), up(tint([0.56, 0.58, 0.72], mix3(s1, s0, 0.35), 0.4), 0.12), mul(up(tint([0.4, 0.34, 0.3], s0, 0.25), 0.45), 1 / amb), tint([1, 1, 1], mix3(fog, s0, 0.5), 0.1), 0.25 + 0.75 * ctx.night,
     // With the sun up the light comes from the east, as high as the moon's did (floors keep their band).
     { warm: lk.warm, cool: lk.cool, torch: lk.torch, sunDir: lk.sun ? [0.75, 1, 0.3] : undefined });
   setShade(lk.shade ? [lk.shade.x0, lk.shade.z0, lk.shade.x1, lk.shade.z1] : null, lk.shade?.k);
@@ -353,6 +406,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
   }
   const rain = RAINY[ctx.def.id] ? ctx.add(particles(ctx, 700, [26, 16, 26], [1.2, -19, 0.6], [0.011, 0.3, 0], 0xcfc8ff, 1)) : null;
   const dust = ctx.add(particles(ctx, 110, [11, 5, 11], [0.04, 0.05, 0.03], [0.011, 0.011, 0.35], 0xfff3d6));
+  // (Heat haze is the ripple in the sky's lowest bands only, buildSky: threads of it over the ground read as rain.)
   let inside = 0;
   return {
     update(t, dt, camX, camY, camZ) {

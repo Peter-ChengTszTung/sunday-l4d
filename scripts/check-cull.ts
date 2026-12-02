@@ -21,7 +21,7 @@ import type * as PC from 'playcanvas';
 await import('./headless');
 // Only now the client modules: gfx.ts starts the engine on import.
 const pc = await import('playcanvas');
-const { getLevel, chapterCount } = await import('../shared/chapters');
+const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters');
 const { TILE, STOREY, PLAYER } = await import('../shared/constants');
 const { buildWorld } = await import('../client/src/world');
 const gfx = await import('../client/src/gfx');
@@ -49,7 +49,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   world.update(0, 0.016, -1, 0, -1);
   await world.cull.ready; // (the baked table)
   const buildMs = performance.now() - t0, mode = world.culled().mode;
-  console.log(`ch${ch + 1}: built in ${buildMs.toFixed(0)} ms (no GPU), culling ${mode}`);
+  console.log(`ch${chapterNo(ch)}: built in ${buildMs.toFixed(0)} ms (no GPU), culling ${mode}`);
   {
     // The first frames, as main.ts has them: the lobby camera where it starts, a minute of its drift, then the spawn.
     const look = L.def.steps[0]?.at ?? L.def.spawns[0], sp = L.def.spawns[0], c0 = world.culled().sweeps;
@@ -60,7 +60,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     const c2 = world.culled().sweeps, t = performance.now();
     world.cull.update(sp.x, (sp.y ?? 0) + PLAYER.eye, sp.z);
     const spawn = performance.now() - t, c3 = world.culled().sweeps;
-    console.log(`ch${ch + 1}: first frame (lobby camera) ${first.toFixed(2)} ms, ${c1 - c0} tiles worked out on the spot; its drift ${worst.toFixed(2)} ms at most, ${c2 - c1} on the spot; the spawn ${spawn.toFixed(2)} ms, ${c3 - c2} on the spot`);
+    console.log(`ch${chapterNo(ch)}: first frame (lobby camera) ${first.toFixed(2)} ms, ${c1 - c0} tiles worked out on the spot; its drift ${worst.toFixed(2)} ms at most, ${c2 - c1} on the spot; the spawn ${spawn.toFixed(2)} ms, ${c3 - c2} on the spot`);
     if (c3 > c0 && mode === 'baked') { console.log(`   ERROR the lobby camera or the spawn is somewhere the baked table does not cover`); failed = true; }
   }
   if (mode === 'live' && !process.env.CULL) { console.log(`   ERROR the baked table in client/src/pvs/ is missing or not for this geometry: run \`npm run bake:cull\``); failed = true; }
@@ -133,7 +133,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       dSum += d; tSum += t; dMax = Math.max(dMax, d); tMax = Math.max(tMax, t);
     }
     const c = world.culled();
-    console.log(`ch${ch + 1} ${name.padEnd(12)} (${x.toFixed(0)}, ${y.toFixed(1)}, ${z.toFixed(0)}): draws avg ${Math.round(dSum / 8)} max ${dMax}, triangles avg ${Math.round(tSum / 8000)}k max ${Math.round(tMax / 1000)}k; scenery ${c.shown}/${c.meshes} draw ranges, ${c.shownParts}/${c.parts} parts, ${Math.round(c.shownTris / 1000)}k/${Math.round(c.tris / 1000)}k triangles; update ${c.ms.toFixed(2)} ms`);
+    console.log(`ch${chapterNo(ch)} ${name.padEnd(12)} (${x.toFixed(0)}, ${y.toFixed(1)}, ${z.toFixed(0)}): draws avg ${Math.round(dSum / 8)} max ${dMax}, triangles avg ${Math.round(tSum / 8000)}k max ${Math.round(tMax / 1000)}k; scenery ${c.shown}/${c.meshes} draw ranges, ${c.shownParts}/${c.parts} parts, ${Math.round(c.shownTris / 1000)}k/${Math.round(c.tris / 1000)}k triangles; update ${c.ms.toFixed(2)} ms`);
   }
   if (process.env.CULL === 'off') { world.dispose(); continue; }
   {
@@ -145,7 +145,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       const d = performance.now() - t0;
       sum += d; max = Math.max(max, d); n++;
     }
-    console.log(`ch${ch + 1}: running about, the culling's update takes ${(sum / n * 1000).toFixed(1)} us a frame on average, ${max.toFixed(2)} ms at most`);
+    console.log(`ch${chapterNo(ch)}: running about, the culling's update takes ${(sum / n * 1000).toFixed(1)} us a frame on average, ${max.toFixed(2)} ms at most`);
   }
 
   // ---------------------------------------------------------------- rays
@@ -276,7 +276,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       for (let i = 0; i < lp.length; i += 6) probe(m, cp.deco, lp[i], lp[i + 1], lp[i + 2], lp[i + 3], lp[i + 4], lp[i + 5], true);
     }
   }
-  console.log(`ch${ch + 1}: ${EYES} eyes, ${Math.round(hidden / EYES)} of ${cullParts.length} parts hidden on average, ${rays} rays (${lipRays} at lips), ${bad} in sight${bad ? ': ' + [...where].map(([k, v]) => `${k} x${v}`).join(', ') : ''}; culling update avg ${(upMs / ups).toFixed(3)} ms max ${upMax.toFixed(2)} ms over ${ups} jumps to somewhere else, ${world.culled().sweeps - lives0} tiles worked out on the spot`);
+  console.log(`ch${chapterNo(ch)}: ${EYES} eyes, ${Math.round(hidden / EYES)} of ${cullParts.length} parts hidden on average, ${rays} rays (${lipRays} at lips), ${bad} in sight${bad ? ': ' + [...where].map(([k, v]) => `${k} x${v}`).join(', ') : ''}; culling update avg ${(upMs / ups).toFixed(3)} ms max ${upMax.toFixed(2)} ms over ${ups} jumps to somewhere else, ${world.culled().sweeps - lives0} tiles worked out on the spot`);
   if (bad) failed = true;
   world.dispose();
 }

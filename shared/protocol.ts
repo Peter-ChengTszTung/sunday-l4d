@@ -2,11 +2,12 @@
 
 // [id, x, y, z, yaw, pitch, hp, state, weapon, meds (counts per kind, see constants.ts packMeds: a lone medkit is 1), reviveFrac, anim (the 'p' message's
 // `a` echoed: constants.ts ANIM bits), respawnIn, armor, throwables (counts per kind, see constants.ts packThrowables), mount (ChapterDef.mounts index
-// manned, -1 = none), status (constants.ts PSTATUS bits: knocked down, under a sheet, swallowed)]
+// manned, -1 = none), status (constants.ts PSTATUS bits: knocked down, under a sheet, swallowed, rooted, buzzing, carrying)]
 export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
 // Player y is the absolute height of their feet (floor height of their storey/stair + any jump).
 // [id, type, x, z, yaw, state, y, aux] (y: floor height under it, metres; multi-storey maps, see shared/level.ts).
-// aux: bosses only (shared/bosses.ts packAux: current act and flags); absent = 0.
+// aux: bosses (shared/bosses.ts packAux: current act and flags), a sitting Weeper's anger, an Under-Bed's act
+// (shared/specials.ts UBACT); absent = 0.
 export type ZombieSnap = [number, number, number, number, number, number, number, number?];
 // On the wire a zombie is either its full ZombieSnap or just [id]: "still here, nothing new to show" (it has not
 // changed since it was last sent, or it is far from everyone and skipped this snapshot, see SNAP_FAR). A survivor
@@ -16,7 +17,9 @@ export type ZombieWire = ZombieSnap | [id: number];
 // sounds land on the right storey.
 
 export type GameEvent =
-  // Fresh start or checkpoint restart: chapter, active step, door mask, taken pickup ids, keep gear (1 = checkpoint restart).
+  // Fresh start or checkpoint restart: chapter, active step, door mask, taken pickup ids, keep gear (1 = checkpoint restart:
+  // same guns, ammo topped up; 1 with a chapter index the client was not on = the next part of the same chapter: the
+  // survivor walked in with their kit, so guns, ammo as it was, throwables, meds and armour all stay).
   | ['reset', chapter: number, step: number, doors: number, taken: number[], keepGear: number]
   | ['tp', pid: number, x: number, z: number, yaw: number, y: number]
   | ['msg', text: string]
@@ -109,6 +112,16 @@ export type GameEvent =
   | ['boss', type: number, zid: number]
   // A boss effect (shared/bosses.ts BFX `fx`): where, and two numbers whose meaning depends on the effect.
   | ['bfx', zid: number, fx: number, x: number, y: number, z: number, a: number, b: number]
+  // --- Chapter 5 quests (docs/ch5-contract.md; shared/quests.ts has the state tables).
+  // Escort: vehicle `vehicle` (ChapterDef.vehicles index) is now in ESCORT_ST `state` (it started, stopped and why, arrived).
+  // Where it is comes in every snapshot (SnapMsg.vh).
+  | ['esc', vehicle: number, state: number]
+  // Carry: item `item` (a pickup id) is now in CARRY_ST `state`; `pid`: who picked it up, dropped it or delivered it (0 = nobody:
+  // a reset put it back); (x, z, y): where it lies when DROPPED (y: floor height); when DONE, x is how many are delivered now; else 0.
+  // A late joiner gets one per item that is held or lying dropped.
+  | ['cy', item: number, state: number, pid: number, x: number, z: number, y: number]
+  // Split: switch `index` (0 or 1 of Step.pair) is now in SPLIT_ST `state`; `pid`: who threw it (0: it sprang back by itself).
+  | ['sw', index: number, state: number, pid: number]
   // --- Testing Room (dev only, docs/testing-room.md). A debug shape for the client overlay: `key` names it (a newer shape
   // with the same key replaces it), `kind` is shared/testcmd.ts DSHAPE (its `data` layout is listed there), `color` 0xRRGGBB,
   // shown for `ttl` s. Only sent while the room's overlay is on (server/sandbox.ts debugShape).
@@ -131,7 +144,13 @@ export type ServerMsg =
   // g = open door mask, ho = holdout seconds left (-1 none), q = active step, qc = collected items for a collect step.
   // gt = the HoldGate stopping the holdout timer right now (absent: none): [gate index into Step.gates, progress 0-1 for an
   // area gate, id of the survivor on its spot (0 = nobody)].
-  | { t: 's'; st: 'play' | 'won' | 'lost'; g: number; ho: number; gt?: [number, number, number]; q: number; qc: number; p: PlayerSnap[]; z: ZombieWire[]; ev: GameEvent[] };
+  // qc also counts a `carry` step's delivered items (and a holdout's, when it has HoldGate.carry gates).
+  // qx (docs/ch5-contract.md; absent when the active step has none): the active quest step's live numbers.
+  //   escort: [ESCORT_ST state, progress 0-1 along this leg]
+  //   split:  [progress0, left0, by0, progress1, left1, by1] per switch of Step.pair: hold progress 0-1 (1 = thrown),
+  //           seconds left of its LIVE window (0 if not thrown), id of the survivor holding it now (0 = nobody)
+  // vh (absent on maps without vehicles): per ChapterDef.vehicles entry, metres its lead car is along its track.
+  | { t: 's'; st: 'play' | 'won' | 'lost'; g: number; ho: number; gt?: [number, number, number]; q: number; qc: number; qx?: number[]; vh?: number[]; p: PlayerSnap[]; z: ZombieWire[]; ev: GameEvent[] };
 
 export type SnapMsg = Extract<ServerMsg, { t: 's' }>;
 /** A snapshot with every zombie in full (ZombieTable.apply). */
@@ -173,6 +192,11 @@ export type ClientMsg =
   | { t: 'f'; w: number; h: HitClaim[]; e: [number, number, number]; n?: number }
   | { t: 'v' }
   | { t: 'u'; id: number }
+  // Holding E on pickup `id` (a `split` step's switch; docs/ch5-contract.md), or letting go (-1). Sent when it changes, and
+  // again every 0.5 s while held: the server counts a hold as let go 1 s after it last heard of it.
+  | { t: 'hu'; id: number }
+  // Put down the carry item on your shoulder (a `carry` step's drum).
+  | { t: 'dr' }
   // Use a medical item: `k` = index into MEDS (absent = the medkit).
   | { t: 'h'; k?: number }
   | { t: 'r'; id: number }

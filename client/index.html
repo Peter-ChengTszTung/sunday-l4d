@@ -12,6 +12,14 @@
 
   <div id="hud" hidden>
     <div id="vignette"></div>
+    <div id="rootvig"></div>
+    <!-- The Stargazer's telescope (hud.ts scope): a round lens in black, a fine cross with range ticks. -->
+    <div id="scope" hidden><div id="scopelens"><svg viewBox="-100 -100 200 200" aria-hidden="true">
+      <g class="halo"><path d="M-100 0H-7M7 0H100M0 -100V-7M0 7V100" /></g>
+      <g class="post"><path d="M-100 0H-46M46 0H100M0 46V100" /></g>
+      <g class="fine"><path d="M-100 0H-7M7 0H100M0 -100V-7M0 7V100" /><path d="M-36 -3V3M-24 -3V3M-12 -3V3M12 -3V3M24 -3V3M36 -3V3M-3 12H3M-4 24H4M-5 36H5M-3 -12H3M-3 -24H3" /></g>
+      <circle class="dot" r="1.6" />
+    </svg></div></div>
     <div id="gas"></div>
     <div id="goo"></div>
     <div id="dmgdir"></div>
@@ -22,6 +30,19 @@
     <div id="top">
       <div id="objective"></div>
       <div id="holdout" hidden></div>
+      <!-- Chapter 5 quest panel (hud.ts quest/escort/carry/split): an escort leg, a carry count, a split's two switches. -->
+      <div id="quest" hidden>
+        <div id="qline"><i id="qicon"></i><span id="qtext"></span><b id="qnum"></b></div>
+        <div id="qbar" hidden><i id="qfill"></i></div>
+        <div id="qpips" hidden></div>
+        <div id="qsplit" hidden>
+          <div class="qsw" id="qsw0"><span></span><em></em><i></i></div>
+          <b id="qwin"></b>
+          <div class="qsw" id="qsw1"><span></span><em></em><i></i></div>
+        </div>
+      </div>
+      <!-- You are carrying a drum (hud.ts carrying). -->
+      <div id="carry" hidden><i>🛢</i><div><b id="carryname"></b><span id="carryrule"></span></div><span id="carrykey"><kbd>X</kbd><span id="carrydrop"></span></span></div>
     </div>
     <button id="room" title="Copy invite link"></button>
     <div id="team"></div>
@@ -37,6 +58,7 @@
     </div>
 
     <div id="status">
+      <div id="buzz" hidden><i>⚡</i><b id="buzzs"></b><u></u></div>
       <div id="meds" hidden></div>
       <div id="vitals">
         <div id="armor" hidden><div id="armorbar"></div></div>
@@ -46,6 +68,8 @@
     </div>
     <div id="ammo"><div id="wname"></div><div id="acount"><b id="mag">15</b><span id="reserve">∞</span></div><div id="slots"></div></div>
     <div id="spectate" hidden></div>
+    <!-- An Under-Bed has your ankles (hud.ts rooted). -->
+    <div id="rooted" hidden><i>!</i><div><b id="roottitle"></b><span id="rootshoot"></span><span id="rootfree"></span></div></div>
     <div id="radio" hidden><b id="radiowho"></b><span id="radioline"></span></div>
     <div id="intro" hidden><small id="introch"></small><h2 id="introtitle"></h2><em id="introsub"></em><p id="introtext"></p></div>
     <div id="notecard" hidden><div class="card small"><h2 id="notetitle"></h2><p id="notetext"></p><p class="dim">Press E or walk away to close</p></div></div>
@@ -64,6 +88,9 @@
     <button type="button" class="tbtn tout" id="theal" data-code="KeyQ">HEAL</button>
     <button type="button" class="tbtn tout" id="tswap" data-code="Cycle">SWAP</button>
     <button type="button" class="tbtn tout" id="tthrow" data-code="KeyG">THROW</button>
+    <!-- Chapter 5: shown only with a scoped gun in hand / a drum on your shoulder (body.can-scope, body.carrying; they share a slot). -->
+    <button type="button" class="tbtn tctx" id="tscope" data-code="KeyC">SCOPE</button>
+    <button type="button" class="tbtn tctx" id="tdrop" data-code="KeyX">DROP</button>
   </div>
 
   <div id="lobby">
@@ -96,7 +123,7 @@
       <div id="lobbygfx"></div>
       <div class="keys">
         <span><kbd>WASD</kbd> move</span><span><kbd>Mouse</kbd> aim</span><span><kbd>LMB</kbd> shoot</span><span><kbd>RMB</kbd> / <kbd>V</kbd> shove</span>
-        <span><kbd>R</kbd> reload</span><span><kbd>E</kbd> use / revive</span><span><kbd>Q</kbd> use medical item</span><span><kbd>Z</kbd> next medical item</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> gun / sidearm / close-in</span><span><kbd>4</kbd><kbd>5</kbd> throwables: hold LMB to aim, release to throw</span><span><kbd>G</kbd> quick throw</span>
+        <span><kbd>R</kbd> reload</span><span><kbd>E</kbd> use / revive</span><span><kbd>Q</kbd> use medical item</span><span><kbd>Z</kbd> next medical item</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> gun / sidearm / close-in</span><span><kbd>4</kbd><kbd>5</kbd> throwables: hold LMB to aim, release to throw</span><span><kbd>G</kbd> quick throw</span><span><kbd>C</kbd> / <kbd>RMB</kbd> scope (Stargazer)</span><span><kbd>X</kbd> put down what you carry</span>
         <span><kbd>Space</kbd> jump</span><span><kbd>F</kbd> flashlight</span><span><kbd>M</kbd> mute</span>
       </div>
     </div>
@@ -118,6 +145,7 @@
 
   <div id="end" hidden>
     <div class="card small">
+      <small id="endch"></small>
       <h2 id="endtitle"></h2>
       <p id="endstats"></p>
       <ul id="endboard"></ul>

@@ -49,7 +49,7 @@ export const shoveFatigue = (f: number, dt: number): number => Math.max(0, f - d
 export const shoveCooldown = (f: number): number => (f >= PLAYER.shoveMax ? PLAYER.shoveTiredCd : PLAYER.shoveCd);
 
 export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'autoshotgun' | 'launcher' | 'magnum'
-  | 'bat' | 'machete' | 'firebomb' | 'rattle' | 'deagle' | MountKind;
+  | 'bat' | 'machete' | 'firebomb' | 'rattle' | 'deagle' | MountKind | 'stargazer';
 /** Mounted support guns (MOUNT): never picked up, only manned where a map places one. */
 export type MountKind = 'minigun' | 'cannon' | 'rockets';
 /**
@@ -68,6 +68,12 @@ export interface BlastDef {
   fuse: number; // seconds of flight before an air burst
   arm: number; // impacts closer than this to the shooter only half-arm (weaker, smaller pop)
 }
+/**
+ * A scope (docs/ch5-contract.md): while scoped (ANIM.SCOPE; the client's choice, the server only echoes it) the view
+ * narrows to `fov` degrees, the gun's base spread is `spread` in place of WeaponDef.spread, the survivor walks at
+ * `move` x and the mouse turns at `sens` x.
+ */
+export interface ScopeDef { fov: number; spread: number; move: number; sens: number }
 export interface WeaponDef {
   id: WeaponId; name: string; dmg: number; rate: number; mag: number; reserve: number;
   spread: number; pellets: number; range: number; reload: number; auto: boolean;
@@ -99,10 +105,12 @@ export interface WeaponDef {
   melee?: MeleeDef;
   /** Throwables (they fly like a launcher shell, see `blast`): what happens where it lands (FIRE / LURE). */
   thrown?: 'fire' | 'lure';
+  /** Scoped rifle (the Stargazer): see ScopeDef. */
+  scope?: ScopeDef;
 }
 export interface ZombieDef {
   id: 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat'
-    | 'snacker' | 'nurse' | 'pillowL' | 'pillowM' | 'pillowS' | 'bell';
+    | 'snacker' | 'nurse' | 'pillowL' | 'pillowM' | 'pillowS' | 'bell' | 'snorer' | 'underbed' | 'hardhat';
   /** Display name (English; the client translates it). */ name: string;
   hp: number; speed: number; dmg: number; range: number; cd: number;
   scale: number; radius: number; leapDmg: number; boomDmg: number; boomRadius: number;
@@ -113,6 +121,7 @@ export interface ZombieDef {
    */
   boss?: boolean;
   /** Body hit sphere girth multiplier (zedHitSpheres; default 1). */ fat?: number;
+  /** A headshot is worth no more than a body hit (headMult 1): the Hardhat's helmet, the Snorer lying down. */ noHead?: boolean;
 }
 export interface SurvivorLook { name: string; shirt: number; hair: number; style: 'cap' | 'spiky' | 'buns' | 'bob' }
 
@@ -146,6 +155,13 @@ export const WEAPONS: WeaponDef[] = [
     blast: { dmg: 460, radius: 6.5, edge: 0.3, speed: 75, grav: 3, fuse: 4, arm: 6 } },
   { id: 'rockets', name: 'Fizzbang Pod', dmg: 0, rate: 0.17, mag: 8, reserve: Infinity, spread: 0.022, pellets: 1, range: 120, reload: 4, auto: true, slot: 'mount', tier: 0, pierce: 1, recoil: 0.03, shake: 0.18, falloff: [120, 120, 1], move: 0, bloom: [0, 0, 1], moving: 0,
     blast: { dmg: 200, radius: 4.2, edge: 0.35, speed: 44, grav: 1, fuse: 4, arm: 4 } },
+  // Stargazer (chapter 5, docs/ch5-contract.md): a scoped single-shot rifle for weak spots and far specials. No falloff;
+  // wild from the hip, dead straight through the scope (`scope`). One body round drops any common and a Normal Leaper,
+  // a head round most specials. Pierce 3, not the draft's 4: even down a corridor with every round through three in a
+  // line it clears at most 3 / (6 x 0.7 + 2.6) x 6 = 2.65 commons a second, under an auto rifle's 2.86 on body shots
+  // alone (scripts/scenarios/ch5-specials.ts kit-stargazer-horde). Appended, so no index above moves.
+  { id: 'stargazer', name: 'Stargazer', dmg: 120, rate: 0.7, mag: 6, reserve: 48, spread: 0.03, pellets: 1, range: 140, reload: 2.6, auto: false, slot: 'primary', tier: 2, pierce: 3, recoil: 0.09, shake: 0.25, falloff: [140, 140, 1], move: 0.9, bloom: [0.02, 0.04, 0.1], moving: 0.03,
+    scope: { fov: 20, spread: 0.001, move: 0.6, sens: 0.4 } },
 ];
 /**
  * Mounted support guns. A survivor mans one with E (and lets go with E or Space): they stand at its
@@ -163,7 +179,7 @@ export const packThrowables = (count: (wi: number) => number): number => THROWAB
 export const unpackThrowables = (v: number): number[] => THROWABLES.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
 export const weaponIndex = (id: WeaponId): number => WEAPONS.findIndex((w) => w.id === id);
 /** Headshot multiplier by zombie type: commons die to one solid headshot, specials and the Brute reward it less. */
-export const headMult = (type: number): number => (isCommon(type) ? 3 : isBoss(type) ? 1.25 : 1.5);
+export const headMult = (type: number): number => (ZTYPES[type]?.noHead ? 1 : isCommon(type) ? 3 : isBoss(type) ? 1.25 : 1.5);
 /** Damage multiplier at `dist` m for weapon `w` (WeaponDef.falloff); 0 past its range. */
 export const falloffAt = (w: WeaponDef, dist: number): number => {
   if (dist > w.range) return 0;
@@ -222,11 +238,22 @@ export const ZTYPES: ZombieDef[] = [
   { id: 'pillowS', name: 'Pillow Pile', hp: 1050, speed: 5.2, dmg: 25, range: 1.3, cd: 1.2, scale: 1.15, radius: 0.45, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
   // Bell Ringer: raises its bell and slams a shockwave; every third slam calls a mini-horde. `dmg` is the bell sweep.
   { id: 'bell', name: 'Bell Ringer', hp: 12000, speed: 4.4, dmg: 30, range: 2.3, cd: 1.5, scale: 2.3, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
+  // --- Chapter 5 (docs/ch5-contract.md). Each row's stats belong to the agent building that type; keep ids and order.
+  // The Snorer (signature boss, server/bosses/snorer.ts, tuning shared/bosses.ts SNORER): lies across the Maple tunnel's
+  // mouth and never walks (speed 0). No swing: his breath does the work. `hp` is for 4 survivors on Normal.
+  { id: 'snorer', name: 'Snorer', hp: 5000, speed: 0, dmg: 0, range: 0, cd: 6, scale: 2.4, radius: 1.3, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.5, noHead: true },
+  // Under-Bed (special, server/specials/underbed.ts, tuning shared/specials.ts UNDERBED): hides under a car or a bed
+  // (LevelBuilder.hide) and grabs ankles: its victim is rooted but still shoots. `speed` is once it has crawled out; `dmg` its swat then.
+  { id: 'underbed', name: 'Under-Bed', hp: 150, speed: 3.6, dmg: 5, range: 1.15, cd: 1, scale: 0.9, radius: 0.36, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  // Hardhat (uncommon common, chapter 5 on: INTRO, DIRECTOR.uncommon): a road worker whose helmet makes a headshot worth no
+  // more than a body hit (noHead). A shade tougher than a walker: three pistol rounds or two rifle rounds, head or body.
+  { id: 'hardhat', name: 'Hardhat', hp: 60, speed: 4.6, dmg: 6, range: 1.15, cd: 0.9, scale: 1.02, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0, common: true, noHead: true },
 ];
 ZTYPES[0].common = true;
 export const ZT = {
   WALKER: 0, LEAPER: 1, PUFFER: 2, BRUTE: 3, CHARGER: 4, DROOLER: 5, ALARM: 6, SNATCHER: 7, PIGGYBACK: 8, WEEPER: 9, TINPOT: 10, RAINCOAT: 11,
   SNACKER: 12, NURSE: 13, PILLOW_L: 14, PILLOW_M: 15, PILLOW_S: 16, BELL: 17,
+  SNORER: 18, UNDERBED: 19, HARDHAT: 20,
 } as const;
 /** Commons: walkers and their uncommon variants (hordes, ambient, wanderers). Everything else is a special or a boss. */
 export function isCommon(type: number): boolean { return !!ZTYPES[type]?.common; }
@@ -234,6 +261,11 @@ export function isCommon(type: number): boolean { return !!ZTYPES[type]?.common;
 export function isBoss(type: number): boolean { return !!ZTYPES[type]?.boss; }
 /** A signature boss (a boss other than the Brute): driven by its server/bosses module, spawned only by Step.boss or the dev spawn. */
 export function isSignature(type: number): boolean { return type !== ZT.BRUTE && isBoss(type); }
+/**
+ * A zombie that roots the survivor it holds (the Under-Bed, docs/ch5-contract.md): they are `pinned` to it and can't
+ * walk, but may still fire, swing, shove, reload and switch (PSTATUS.ROOTED). A teammate's shove on them frees them.
+ */
+export function isRooter(type: number): boolean { return type === ZT.UNDERBED; }
 /** The three Pillow Pile sizes, largest first. */
 export function isPillow(type: number): boolean { return type === ZT.PILLOW_L || type === ZT.PILLOW_M || type === ZT.PILLOW_S; }
 /** Share of a bullet's damage that gets through a Tinpot's front armour (see armoredFront). */
@@ -393,14 +425,23 @@ export const ARMOR = { max: 50, absorb: 0.5 };
  * and meets one new threat at a time; a room that starts on a later chapter has everything before it.
  * `slots`: most specials alive at once before a position ([position, cap], first match wins).
  * `brute`: no roaming Brute before this.
+ * `from`: the first chapter (map index) a type may appear in at all, whatever the difficulty: DIFFICULTY.intro shifts
+ * the position (up to +0.1 on Nightmare), which must never bring chapter 5's types into the end of chapter 4.
  */
 export const INTRO = {
-  at: { 1: 0.15, 2: 0.3, 5: 0.5, 4: 0.85, 6: 1.1, 10: 1.15, 9: 1.2, 7: 1.35, 11: 1.6, 8: 2 } as Record<number, number>,
+  // Chapter 5's (owner: the specials agent): the Hardhat from the start of ch5a (campaign position 4; on Easy a little
+  // later, as any type). The Under-Bed comes only from hide spots, from its first chapter on, on every difficulty
+  // (server/specials/hiders.ts reads `from`, not `at`); its `at` is for the guide.
+  at: { 1: 0.15, 2: 0.3, 5: 0.5, 4: 0.85, 6: 1.1, 10: 1.15, 9: 1.2, 7: 1.35, 11: 1.6, 8: 2, 19: 4, 20: 4 } as Record<number, number>,
+  from: { 19: 4, 20: 4 } as Record<number, number>,
   slots: [[0.3, 1], [0.7, 2]] as readonly (readonly [number, number])[],
   brute: 0.45,
 };
-/** True once infected `type` is part of the campaign at position `pos` (types without an entry always are). */
-export const introduced = (type: number, pos: number): boolean => pos >= (INTRO.at[type] ?? 0);
+/**
+ * True once infected `type` is part of the campaign at position `pos` (types without an entry always are) in the room's
+ * chapter `ch` (map index; INTRO.from).
+ */
+export const introduced = (type: number, pos: number, ch: number): boolean => pos >= (INTRO.at[type] ?? 0) && ch >= (INTRO.from[type] ?? 0);
 export const PSTATE = { ALIVE: 0, DOWN: 1, DEAD: 2 } as const;
 /**
  * Survivor status bits (PlayerSnap[16], docs/boss-contract.md). Timers live on the server (Player.kdT, sheetT); the
@@ -409,8 +450,12 @@ export const PSTATE = { ALIVE: 0, DOWN: 1, DEAD: 2 } as const;
  *    reloading, switching, healing, using or reviving until it wears off. Not a pin: nothing holds them.
  *  - SHEET: a Night Nurse's sheet over them: view covered, PLAYER.speed x SHEET_MOVE; a teammate's shove or SHEET_TIME s clears it.
  *  - SWALLOWED: inside a Midnight Snacker (a pin, `pinned` = its id): hidden from view; may still fire (only at it).
+ *  - ROOTED (docs/ch5-contract.md): ankles held by an Under-Bed (a pin by an isRooter zombie): can't walk, jump, use, heal
+ *    or revive; may still look, fire, swing, throw, shove, reload and switch.
+ *  - BUZZ: an Espresso is working (ESPRESSO): faster on their feet, faster hands.
+ *  - CARRY: carrying a quest item (a `carry` step's drum, shared/quests.ts CARRY): slow, sidearm only.
  */
-export const PSTATUS = { KNOCKED: 1, SHEET: 2, SWALLOWED: 4 } as const;
+export const PSTATUS = { KNOCKED: 1, SHEET: 2, SWALLOWED: 4, ROOTED: 8, BUZZ: 16, CARRY: 32 } as const;
 /** Move speed multiplier under a Night Nurse's sheet. */
 export const SHEET_MOVE = 0.6;
 /**
@@ -420,8 +465,9 @@ export const SHEET_MOVE = 0.6;
  *  - RELOAD: reloading the gun in hand (PlayerSnap[8]); its WEAPONS reload time is how long it takes.
  *  - HEAL: using a medical item, which one in the bits from ANIM_MED up (animMed); its MEDS time is how long it takes.
  *  - REVIVE: helping a downed teammate up. Set by the server (only it knows the revive is going), never by the client.
+ *  - SCOPE: looking through a scope (WeaponDef.scope). Above the ANIM_MED bits (16, 32, 64).
  */
-export const ANIM = { TORCH: 1, RELOAD: 2, HEAL: 4, REVIVE: 8 } as const;
+export const ANIM = { TORCH: 1, RELOAD: 2, HEAL: 4, REVIVE: 8, SCOPE: 128 } as const;
 /** With ANIM.HEAL, the MEDS index times this is added to `a`. */
 export const ANIM_MED = 16;
 /** The MEDS index in ANIM bits `a` (meaningful with ANIM.HEAL). */
@@ -439,6 +485,10 @@ export const ZHIT = { headY: 1.06, headR: 0.42, bodyY: 0.5, bodyR: 0.36 };
 /** A zombie's hit spheres (heights above its floor, radii), filled into `out`: ZHIT at its type's scale, with each type's head and girth. */
 export function zedHitSpheres(type: number, st: number, out = { headY: 0, headR: 0, bodyY: 0, bodyR: 0 }): typeof out {
   const s = ZTYPES[type].scale, fat = type === ZT.PUFFER ? 1.35 : type === ZT.CHARGER ? 1.4 : ZTYPES[type].fat ?? 1;
+  // Chapter 5 shapes (docs/ch5-contract.md; the renderer draws them to match). The Snorer lies down: one long low body, no
+  // head sphere. An Under-Bed under its car (IDLE hiding, PIN holding an ankle) is only a pair of slippers at floor level.
+  if (type === ZT.SNORER) { out.headY = out.bodyY = 0.4 * s; out.headR = 0; out.bodyR = ZHIT.bodyR * s * fat; return out; }
+  if (type === ZT.UNDERBED && (st === ZSTATE.IDLE || st === ZSTATE.PIN)) { out.headY = out.bodyY = 0.22; out.headR = 0; out.bodyR = 0.34; return out; }
   // Chargers duck their (smaller) head when winding up and rushing.
   const headY = type === ZT.PUFFER ? 1.16 : type === ZT.CHARGER && (st === ZSTATE.WINDUP || st === ZSTATE.CHARGE) ? ZHIT.headY * 0.84 : ZHIT.headY;
   out.headY = headY * s; out.headR = ZHIT.headR * s * (isBoss(type) ? 0.85 : type === ZT.CHARGER ? 0.9 : 1);
@@ -496,21 +546,30 @@ export const HEAL_MIN = 20;
  *  - `heal`: health restored at once. `regen`: health trickled back over `over` seconds on top.
  *  - `steady`: also clears the down count (off "last legs"), as a medkit does.
  * The medkit heals a share of missing health instead (SURVIVOR_RULES.heal, at least HEAL_MIN).
+ *  - `boost`: seconds of ESPRESSO buzz it gives (PSTATUS.BUZZ); such an item heals nothing and is always worth using.
  */
-export type MedId = 'medkit' | 'plaster' | 'vitamins' | 'cocoa';
-export interface MedDef { id: MedId; name: string; icon: string; max: number; time: number; move: number; heal: number; regen: number; over: number; steady: boolean; blurb: string }
+export type MedId = 'medkit' | 'plaster' | 'vitamins' | 'cocoa' | 'espresso';
+export interface MedDef { id: MedId; name: string; icon: string; max: number; time: number; move: number; heal: number; regen: number; over: number; steady: boolean; blurb: string; boost?: number }
 export const MEDS: MedDef[] = [
   { id: 'medkit', name: 'Medkit', icon: '✚', max: 1, time: PLAYER.healTime, move: 0.35, heal: 0, regen: 0, over: 0, steady: true, blurb: 'heals most of what you have lost' },
   { id: 'plaster', name: 'Boo-Boo Plaster', icon: '🩹', max: 3, time: 0.9, move: 0.7, heal: 20, regen: 0, over: 0, steady: false, blurb: '+20 health, quick' },
   { id: 'vitamins', name: 'Gummy Vitamins', icon: '💊', max: 2, time: 0.5, move: 0.85, heal: 5, regen: 30, over: 8, steady: false, blurb: '+35 health over 8 s' },
   { id: 'cocoa', name: 'Hot Cocoa', icon: '☕', max: 1, time: 1.5, move: 0.5, heal: 15, regen: 0, over: 0, steady: true, blurb: '+15 health and steadies your legs' },
+  // Espresso (chapter 5): no healing; a buzz (ESPRESSO: x1.25 move, x1.5 hands) for `boost` s. One carried.
+  { id: 'espresso', name: 'Espresso', icon: '⚡', max: 1, time: 0.8, move: 0.85, heal: 0, regen: 0, over: 0, steady: false, blurb: 'no healing: fast feet and fast hands for 12 s', boost: 12 },
 ];
+/**
+ * Espresso buzz (PSTATUS.BUZZ) for MedDef.boost s: PLAYER.speed x `move` (the client moves itself), and `use` x the speed of
+ * helping a teammate up, holding a `split` switch or a HoldGate crank (server) and of using a medical item (client).
+ * Drinking another while buzzing starts the clock again.
+ */
+export const ESPRESSO = { move: 1.25, use: 1.5 };
 export const medIndex = (id: string): number => MEDS.findIndex((m) => m.id === id);
 /** Carried medical items as one number for PlayerSnap: 3 bits per kind, in MEDS order (so a lone medkit is still 1). */
 export const packMeds = (counts: readonly number[]): number => MEDS.reduce((v, _, k) => v + Math.min(7, Math.max(0, counts[k] | 0)) * 8 ** k, 0);
 export const unpackMeds = (v: number): number[] => MEDS.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
 /** Whether using med `k` would do anything for a survivor at `hp` with `downs` downs on the clock. */
-export const medUseful = (k: number, hp: number, downs = 0): boolean => !!MEDS[k] && (hp < PLAYER.hp || (MEDS[k].steady && k !== 0 && downs > 0));
+export const medUseful = (k: number, hp: number, downs = 0): boolean => !!MEDS[k] && (hp < PLAYER.hp || (MEDS[k].steady && k !== 0 && downs > 0) || !!MEDS[k].boost);
 /** Health medical item `k` restores at once at `hp`: the medkit a `share` of what is missing (SURVIVOR_RULES.heal, at least HEAL_MIN), the small items a flat amount. */
 export const healAmount = (k: number, hp: number, share: number): number => (k === 0 ? Math.max(HEAL_MIN, (PLAYER.hp - hp) * share) : MEDS[k]?.heal ?? 0);
 /**

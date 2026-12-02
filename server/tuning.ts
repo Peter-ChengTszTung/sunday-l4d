@@ -130,7 +130,9 @@ export const DIRECTOR = {
    */
   weeper: { chance: 0.55, band: [0.12, 0.9] as const, minAhead: 25, clearance: 14, tries: 10, spawn: [14, 26] as const },
   /** Chance a common spawns as an uncommon variant, once INTRO has introduced it. */
-  uncommon: { [ZT.TINPOT]: 0.07, [ZT.RAINCOAT]: 0.06 } as Record<number, number>,
+  // The Hardhat (chapter 5 on: INTRO.at / from [20]): about one common in twelve, on top of the Tinpots and Raincoats,
+  // a flat share of every common spawned (no per-area mix). Chapters 1-4 never roll it, so their draws are unchanged.
+  uncommon: { [ZT.TINPOT]: 0.07, [ZT.RAINCOAT]: 0.06, [ZT.HARDHAT]: 0.08 } as Record<number, number>,
   /**
    * Ambient trickle (BUILD_UP/SUSTAIN only, outside holdouts): one running walker every `every` s
    * (minus `perPlayer` s per survivor) while fewer than `target[0] + target[1] * n` commons are up.

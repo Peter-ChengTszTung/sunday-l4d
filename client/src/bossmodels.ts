@@ -5,6 +5,8 @@
 //   nurse    BODY (with the skirt), HEAD, ARM_L (+ a folded sheet), ARM_R, LEG_L = both feet, LEG_R = the linen cart
 //   pillow   BODY = the duvet hill, HEAD = the pillows on top, the four limb slots = four groups of slippered feet
 //   bell     BODY (with the head), HEAD = the bell, ARM_L, ARM_R, LEG_L, LEG_R
+//   snorer   BODY = the belly and hips lying along +X, HEAD (on its side), ARM_L = the arm draped over the belly,
+//            ARM_R = the mattress and pillow (kept flat while he rolls), LEG_L = both legs, LEG_R unused
 // Weak spots are placed FROM shared/bosses.ts (bossParts): the belly, the IV pole's hooks and the clapper sit on
 // the hit spheres by construction, whatever the boss agents tune them to.
 import * as pc from 'playcanvas';
@@ -12,8 +14,8 @@ import { type Geo, box, sphere, cylinder, capsule, ring, make, merge, trs, insid
 import { ZT, ZTYPES } from '../../shared/constants';
 import { BACT, BFLAG, BPART, bossParts, packAux } from '../../shared/bosses';
 
-export type BossKind = 'snacker' | 'nurse' | 'pillow' | 'bell';
-export const isBossKind = (k: string | undefined): k is BossKind => k === 'snacker' || k === 'nurse' || k === 'pillow' || k === 'bell';
+export type BossKind = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer';
+export const isBossKind = (k: string | undefined): k is BossKind => k === 'snacker' || k === 'nurse' || k === 'pillow' || k === 'bell' || k === 'snorer';
 /** What chibi.ts needs to pose one: part pivots (model units) and the ring shadow's size. */
 export interface BossRig { bodyY: number; headY: number; headS: number; armX: number; armY: number; legX: number; shadow: number }
 export const BOSS_RIG: Record<BossKind, BossRig> = {
@@ -21,6 +23,8 @@ export const BOSS_RIG: Record<BossKind, BossRig> = {
   nurse: { bodyY: 0.58, headY: 1.08, headS: 0.9, armX: 0.23, armY: 0.74, legX: 0, shadow: 1.25 },
   pillow: { bodyY: 0, headY: 0.97, headS: 1, armX: 0, armY: 0, legX: 0, shadow: 1.9 },
   bell: { bodyY: 0.55, headY: 0, headS: 1, armX: 0.42, armY: 0.74, legX: 0.17, shadow: 1.8 },
+  // The Snorer's parts are placed from `snorerLayout` (chibi.ts placeBoss); only the head's size and the shadow are read here.
+  snorer: { bodyY: 0.42, headY: 0.5, headS: 0.9, armX: 0, armY: 0.7, legX: 0, shadow: 2.6 },
 };
 /** Root-space box holding every boss pose (the bell overhead, the cart out front). */
 export const BOSS_AABB = new pc.BoundingBox(new pc.Vec3(0, 1.05, -0.1), new pc.Vec3(1.2, 1.2, 1.3));
@@ -342,6 +346,77 @@ function bell(l: BossColors, head: Geo): [Geo, number][] {
  * The six [geometry, part slot] pairs of a boss. `head`: the stock zombie head for its look (chibi.ts headGeo),
  * which the Snacker, the Nurse and the Ringer dress up; `size`: the Pillow Pile's (0 large .. 2 small).
  */
+// ------------------------------------------------------------------ the Snorer (chapter 5)
+/**
+ * Where the Snorer's parts lie, in model units (x right, y up, z back; he faces -Z, toward the team, and lies on his
+ * side along +X). Everything hangs off the nose bubble's hit sphere (shared/bosses.ts PARTS): the bubble swells from the
+ * tip of his nose up to that sphere, so the head is put where its nose touches the sphere's underside, and the body,
+ * the legs and the mattress follow the head. Retuning the sphere moves the whole man with it.
+ */
+export interface SnorerLayout {
+  /** The bubble at full size, and the tip of the nose it hangs from. */ bubble: { x: number; y: number; z: number; r: number }; nose: { x: number; y: number; z: number };
+  head: { x: number; y: number; z: number }; body: { x: number; y: number; z: number }; arm: { x: number; y: number; z: number }; hip: { x: number; y: number; z: number };
+  /** The height and depth of the axis he rolls about (the middle of the belly). */ rollY: number; rollZ: number;
+}
+let snorerMemo: SnorerLayout | null = null;
+export function snorerLayout(): SnorerLayout {
+  if (snorerMemo) return snorerMemo;
+  let b = { x: 0, y: 0.62, z: -0.45, r: 0.2 };
+  try { b = partModel(ZT.SNORER, packAux(BACT.snorer.INHALE, 0), BPART.BUBBLE); } catch { /* no row: the default above */ }
+  // From the nose to the bubble's middle: up and toward the team.
+  const nose = { x: b.x, y: b.y - b.r * 0.6, z: b.z + b.r * 0.8 }, hs = BOSS_RIG.snorer.headS;
+  // The head lies on its side (turned a quarter about Z, crown toward -X): its nose (0.01, -0.07, -0.345) comes out at (0.07, 0.01, -0.345).
+  const head = { x: nose.x - 0.07 * hs, y: Math.max(0.47, nose.y - 0.01 * hs), z: nose.z + 0.345 * hs };
+  // Curled up round the root: the belly just behind and beside the head, the knees drawn up in front, so the whole of him
+  // lies about the zombie's position (and its body hit sphere) while the nose stays on the bubble.
+  const body = { x: head.x + 0.3, y: 0.44, z: head.z + 0.16 };
+  return (snorerMemo = { bubble: b, nose, head, body, arm: { x: body.x - 0.2, y: body.y + 0.3, z: body.z - 0.12 }, hip: { x: body.x + 0.3, y: 0.36, z: body.z }, rollY: body.y, rollZ: body.z });
+}
+function snorer(l: BossColors, head: Geo): [Geo, number][] {
+  const L = snorerLayout(), check = CREAM, denim = l.pants, boot = 0x4a3526;
+  /** A band round the belly (an ellipsoid a, b, c lying along X) at `dx` along him. */
+  const A = 0.42, B = 0.38, C = 0.4;
+  const girth = (color: number, dx: number, h: number, grow = 1.03) => { const k = Math.sqrt(Math.max(0.05, 1 - (dx / A) ** 2)); return put(hoop, color, dx, 0, 0, B * k * grow, h, C * k * grow, 0, 0, Math.PI / 2); };
+  const body: Geo[] = [
+    make(ball, l.shirt, trs(0, 0, 0, 0, 0, 0, A, B, C)),
+    // Flannel check: pale bands round him and one along the top; a dark belt where the shirt ends and the jeans begin.
+    girth(check, -0.26, 0.035), girth(check, -0.08, 0.035), girth(check, 0.1, 0.035), girth(shade(l.shirt, 0.72), 0.24, 0.03, 1.035),
+    put(cube, check, -0.04, B * 0.985, 0, 0.62, 0.02, 0.05), put(cube, check, -0.04, 0.2, -C * 0.86, 0.62, 0.03, 0.03),
+    put(mid, denim, 0.34, -0.03, 0, 0.26, 0.31, 0.33), girth(0x3a2f2f, 0.3, 0.045, 1.05), put(cube, 0xffd43b, 0.3, 0.08, -C * 0.78, 0.07, 0.075, 0.04),
+    // The shirt has ridden up: a roll of belly, and its button.
+    put(mid, l.skin, 0.2, -0.16, -0.25, 0.14, 0.15, 0.17), put(nub, shade(l.skin, 0.7), 0.2, -0.15, -0.415, 0.022),
+    // Shirt buttons down the front, a breast pocket with a pen.
+    ...[-0.3, -0.17, -0.04].map((x) => put(nub, check, x, 0.02, -C * Math.sqrt(1 - (x / A) ** 2) - 0.004, 0.022, 0.022, 0.014)),
+    put(cube, shade(l.shirt, 0.78), -0.2, 0.2, -0.31, 0.11, 0.09, 0.03, -0.5), put(cube, 0x2b6cff, -0.17, 0.26, -0.3, 0.014, 0.07, 0.014, -0.5),
+    // The under arm, stretched out along the mattress beneath the pillow.
+    make(capsule(0.1, 0.34), l.shirt, trs(-0.62, -0.3, -0.06, 0, 0, Math.PI / 2)), put(mid, l.skin, -0.92, -0.3, -0.08, 0.12, 0.09, 0.13),
+  ];
+  // Both legs along +X from the hip, knees a little bent, the upper one forward; work boots with pale soles, a sock showing.
+  const legs: Geo[] = [];
+  for (const [y, z, bend] of [[-0.14, 0.04, 0.95], [0.08, -0.06, 1.2]] as const) {
+    // (`bend`: how far the thigh is drawn up toward his front, radians from straight out along +X.)
+    legs.push(make(capsule(0.125, 0.3), denim, trs(Math.cos(bend) * 0.2, y, z - Math.sin(bend) * 0.2, 0, bend, Math.PI / 2)));
+    const ex = Math.cos(bend) * 0.42, ez = z - Math.sin(bend) * 0.42;
+    legs.push(put(hoop, CREAM, ex - 0.06, y, ez, 0.12, 0.05, 0.12, 0, bend, Math.PI / 2), put(mid, boot, ex + 0.02, y, ez, 0.13, 0.15, 0.14), put(mid, boot, ex + 0.05, y, ez - 0.1, 0.11, 0.14, 0.17),
+      put(cube, 0xe8dcc0, ex + 0.165, y, ez - 0.06, 0.03, 0.26, 0.3));
+  }
+  // The mattress across the road: cream ticking with lavender stripes, piping round the edge, a sagging pillow under his head.
+  const mx = 0.08, mz = L.head.z - 0.02, LAV = 0xb9a6ee;
+  const bed: Geo[] = [put(cube, CREAM, mx, 0.075, mz, 2.3, 0.15, 1.3), put(cube, shade(CREAM, 0.82), mx, 0.02, mz, 2.32, 0.04, 1.32), put(cube, LAV, mx, 0.15, mz, 2.3, 0.012, 1.3 * 0.04)];
+  for (let i = 0; i < 9; i++) bed.push(put(cube, LAV, mx - 1.02 + i * 0.255, 0.076, mz, 0.045, 0.153, 1.302));
+  for (const sz of [-1, 1]) for (let i = 0; i < 4; i++) bed.push(put(nub, shade(CREAM, 0.7), mx - 0.8 + i * 0.53, 0.152, mz + sz * 0.26, 0.03, 0.012, 0.03)); // buttons
+  bed.push(put(mid, WHITE, L.head.x - 0.06, 0.2, L.head.z + 0.06, 0.4, 0.085, 0.3), put(cube, 0x8fd8ff, L.head.x - 0.06, 0.205, L.head.z - 0.2, 0.7, 0.05, 0.02));
+  // What he went to bed with: a thermos and a lunch pail at the head of the mattress.
+  bed.push(put(hoop, 0x3fa56b, mx - 1.3, 0.16, mz + 0.25, 0.07, 0.32, 0.07), put(hoop, STEEL, mx - 1.3, 0.34, mz + 0.25, 0.075, 0.05, 0.075), put(cube, 0xe8413c, mx - 1.32, 0.1, mz - 0.15, 0.2, 0.2, 0.3), put(cube, STEEL, mx - 1.32, 0.215, mz - 0.15, 0.03, 0.03, 0.22));
+  return [
+    [merge(body), BODY], [head, HEAD], [limb(l.shirt, l.skin, 0.115, 0.26), ARM_L],
+    [merge(bed), ARM_R], [merge(legs), LEG_L],
+  ];
+}
+/** Root-space box holding every Snorer pose (the mattress is 2.3 long; he rolls about his own length). */
+export const SNORER_AABB = new pc.BoundingBox(new pc.Vec3(0.2, 0.6, 0), new pc.Vec3(2.3, 0.95, 1.4));
+
 export function bossGeo(kind: BossKind, l: BossColors, head: Geo, size = 0): [Geo, number][] {
+  if (kind === 'snorer') return snorer(l, head);
   return kind === 'snacker' ? snacker(l, head) : kind === 'nurse' ? nurse(l, head) : kind === 'pillow' ? pillow(l, size) : bell(l, head);
 }

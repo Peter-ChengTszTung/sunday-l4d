@@ -2,7 +2,7 @@
 // dictionary is missing. The client looks translations up by their English text (client/src/i18n.ts).
 //   npx tsx scripts/i18n.ts            missing strings per locale (exit 1 if any)
 //   npx tsx scripts/i18n.ts --dump 1   every string of chapter 1 as JSON (for translators)
-import { CHAPTERS, getLevel } from '../shared/chapters';
+import { CHAPTERS, chapterNo, getLevel } from '../shared/chapters';
 import { WEAPONS, ZTYPES, DIFFICULTIES, SURVIVORS, MEDS } from '../shared/constants';
 import { LOCALES } from '../client/src/i18n';
 import { testRoomStrings, BAYS, HUB } from '../shared/testroom';
@@ -38,7 +38,7 @@ if (argv[0] === '--dump') {
 } else {
   let missing = 0;
   for (const [lang, dict] of Object.entries(LOCALES)) {
-    const groups: [string, string[]][] = [['shared', sharedStrings()], ...CHAPTERS.map((c, i): [string, string[]] => [`chapter ${i + 1}`, chapterStrings(i)]), ['testing room', testRoom()]];
+    const groups: [string, string[]][] = [['shared', sharedStrings()], ...CHAPTERS.map((c, i): [string, string[]] => [`chapter ${chapterNo(i)}`, chapterStrings(i)]), ['testing room', testRoom()]];
     for (const [name, list] of groups) {
       const miss = list.filter((s) => !(s in dict));
       missing += miss.length;

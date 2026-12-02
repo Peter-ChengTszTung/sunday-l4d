@@ -35,7 +35,7 @@ export default {
   "Change the room difficulty": "變更房間難度",
   "Team size for scaling: adds or removes idle bench bots": "用於數值縮放的隊伍人數：增減待命的板凳機器人",
   "A horde (SIZE x a full one), or SIZE walkers from WHERE": "屍潮（SIZE 倍完整屍潮），或從 WHERE 來的 SIZE 隻行屍",
-  "Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does": "觸發陷阱、爆開房間（mode：改為設定其觸發方式）、開始一個步驟、像 Step.boss 一樣召來頭目",
+  "Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does, put an Under-Bed under a hide spot": "觸發陷阱、爆開房間（mode：改為設定其觸發方式）、開始一個步驟、像 Step.boss 一樣召來頭目，或把床底怪放進藏身點",
   "A goo puddle or a fire patch": "一灘黏液或一片火焰",
   "Freeze zombie AI (all, or the listed zombies)": "凍結殭屍 AI（全部，或列出的殭屍）",
   "Time scale (0.1 to 4)": "時間倍率（0.1 至 4）",
@@ -45,10 +45,18 @@ export default {
   "What is in the room now": "房間目前的狀態",
   "Bot teammates. Modes: stand, follow WHO, shove [WHO], shoot [ZID|nearest], goto WHERE; weapon=ID": "機器人隊友。模式：stand、follow WHO、shove [WHO]、shoot [ZID|nearest]、goto WHERE；weapon=ID",
   "Server debug shapes for the client overlay (pin links, sight lines, module shapes)": "伺服器的除錯圖形（壓制連線、視線、模組圖形）",
+  // Chapter 5 bays, steps and commands (docs/ch5-contract.md)
+  "QUEST YARD": "任務場", "HIDE ROW": "藏身區", "ESCORT": "護送", "CARRY": "搬運", "DELIVER": "交付", "SPLIT": "雙開關", "UNDER-BEDS": "床底怪", "SECURITY ALARM": "防盜警報",
+  "Escort, carry and split steps (quest command): a bus on a track, drums, two switches": "護送、搬運與雙開關步驟（quest 指令）：軌道上的公車、油桶、兩個開關",
+  "Under-Bed hide spots under a car and a bed (trigger hide), and a security alarm": "車底和床底的床底怪藏身點（trigger hide），以及一個防盜警報",
+  "Test: escort the bus": "測試：護送公車", "Test: carry the drums": "測試：搬運油桶", "Test: throw both switches": "測試：扳下兩個開關",
+  "Hold switch A": "按住開關 A", "Hold switch B": "按住開關 B", "test drum": "測試油桶",
+  "Begin the quest yard's escort, carry or split step (off: back to no objective)": "開始任務場的護送、搬運或雙開關步驟（off：回到沒有目標）",
   // Panel (client/src/testroom.ts)
   "Testing Room: ` or / opens the command line, help lists the commands": "測試室：按 ` 或 / 開啟指令列，輸入 help 列出指令",
   "Type a command: spawn charger corridor": "輸入指令：spawn charger corridor",
   "No bay {id}": "沒有測試區 {id}", "Unknown command {cmd}": "未知指令 {cmd}", "Stand on a bay's camera spot": "站到測試區的鏡頭位置",
   "God": "無敵", "Overlay": "疊加圖層", "Pause": "暫停", "Freeze AI": "凍結 AI", "Clear": "清除", "Reset": "重設", "State": "狀態",
   "Dev sandbox on the real server: spawn anything, bots, traps, bosses": "在真實伺服器上的開發沙盒：生成任何東西、機器人、陷阱、頭目",
+  "Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does, put an Under-Bed under a hide spot (hides: roll and fill every spot as an attempt's start does)": "觸發陷阱、爆開房間（mode：改為設定其觸發方式）、開始一個步驟、像 Step.boss 一樣召來頭目，或把床底怪放進藏身點（hides：像每次開局一樣擲骰並填滿藏身點）",
 } as Record<string, string>;

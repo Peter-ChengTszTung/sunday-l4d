@@ -100,7 +100,7 @@ export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leave
     const body = el('div', 'gfxbody');
 
     const scaleLabel = el('label', '', t('Resolution'));
-    const scaleSel = el('select');
+    const scaleSel = el('select'); scaleSel.name = 'gfxscale';
     scaleSel.setAttribute('aria-describedby', `${id}res`);
     for (const s of SCALES) { const o = el('option', '', t('{a}: {b}', { a: t(s.label), b: t(s.hint) })); o.value = String(s.v); scaleSel.append(o); }
     const customOpt = el('option'); customOpt.dataset.custom = '1'; customOpt.hidden = customOpt.disabled = true; scaleSel.append(customOpt);
@@ -109,7 +109,7 @@ export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leave
     scaleSel.addEventListener('change', () => pickScale(Number(scaleSel.value)));
 
     const aaLabel = el('label', 'check');
-    const aaBox = el('input'); aaBox.type = 'checkbox'; aaBox.disabled = aaUnsupported;
+    const aaBox = el('input'); aaBox.type = 'checkbox'; aaBox.name = 'gfxaa'; aaBox.disabled = aaUnsupported;
     aaBox.setAttribute('aria-describedby', `${id}note`);
     aaLabel.append(aaBox, t('Smooth edges (anti-aliasing)'));
     aaBox.addEventListener('change', () => pickAa(aaBox.checked));
@@ -120,7 +120,7 @@ export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leave
     note.append(el('span', '', t(leaves ? 'Smooth edges change after a reload. Reloading leaves this game.' : 'Smooth edges change after a reload.')), btn);
 
     const statsLabel = el('label', 'check');
-    const statsBox = el('input'); statsBox.type = 'checkbox';
+    const statsBox = el('input'); statsBox.type = 'checkbox'; statsBox.name = 'gfxstats';
     statsLabel.append(statsBox, t('Show performance stats'));
     statsBox.addEventListener('change', () => pickStats(statsBox.checked));
 

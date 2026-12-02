@@ -7,11 +7,12 @@ import { snacker } from './snacker';
 import { nurse } from './nurse';
 import { pillow } from './pillow';
 import { bell } from './bell';
+import { snorer } from './snorer';
 
-export type { BossDef, BossHost } from './types';
+export type { BossDef, BossHost, BossArena } from './types';
 
 const DEFS: (BossDef | undefined)[] = [];
-for (const d of [snacker, nurse, pillow, bell]) for (const t of d.types) DEFS[t] = d;
+for (const d of [snacker, nurse, pillow, bell, snorer]) for (const t of d.types) DEFS[t] = d;
 
 /** The module driving zombies of `type`, or undefined (commons, specials, the Brute). */
 export const bossDef = (type: number): BossDef | undefined => DEFS[type];

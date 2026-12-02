@@ -30,8 +30,11 @@ export const FLOOR_NAMES = ['none', 'asphalt', 'sidewalk', 'grass', 'interior', 
 /** Indoor floors get a ceiling (CEIL_H) and interior-coloured walls. */
 export const isIndoor = (f: number): boolean => f === F.INTERIOR || f === F.SAFE || f === F.TILES || f === F.WOOD;
 
-/** What an uncarved (solid) cell looks like from outside. */
-export const WALL = { BUILDING: 0, ROCK: 1, HEDGE: 2, FENCE: 3 } as const;
+/**
+ * What an uncarved (solid) cell looks like from outside. Looks only: collision, sight and height are the same for
+ * every kind (the server never reads it). SCRAP: stacked car shells (chapter 5's scrapyard), drawn by the renderer.
+ */
+export const WALL = { BUILDING: 0, ROCK: 1, HEDGE: 2, FENCE: 3, SCRAP: 4 } as const;
 export type WallKind = (typeof WALL)[keyof typeof WALL];
 
 /** Ramp directions (the way the floor rises): +x, -x, +z, -z. 0 = flat. */
@@ -59,11 +62,13 @@ export type PropType =
 /** Objective machines: rendered as a prop with a use point on top. */
 export type ObjLook = 'gen' | 'radio' | 'lever' | 'terminal' | 'valve' | 'battery' | 'beacon';
 /** Collectible quest items. */
-export type ItemLook = 'fuel' | 'fuse' | 'keycard' | 'medicine' | 'part' | 'tape';
+export type ItemLook = 'fuel' | 'fuse' | 'keycard' | 'medicine' | 'part' | 'tape'
+  /** A diesel drum: the heavy item of a `carry` step (docs/ch5-contract.md). */
+  | 'drum';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
 export type GunKind = Exclude<WeaponId, 'pistol' | MountKind>;
 /** Small medical items (shared/constants.ts MEDS, all but the medkit). */
-export type SmallMed = 'plaster' | 'vitamins' | 'cocoa';
+export type SmallMed = 'plaster' | 'vitamins' | 'cocoa' | 'espresso';
 export type LootKind = GunKind | 'ammo' | 'medkit' | 'armor' | SmallMed;
 export type PickupKind = LootKind | 'obj' | 'item';
 
@@ -83,8 +88,12 @@ export interface Pickup {
   /** obj: the use prompt ("Start the generator"). item: its name ("fuel can"). */ label?: string;
   /** item: collect-step group key. */ group?: string;
 }
-export interface Door extends Rect { id: number; /** `bridge`: a drawbridge leaf standing up across an upstairs deck; it folds down flat when opened. `boom`: a striped checkpoint barrier. `lift`: steel elevator doors. `side`: a plain closed side door of a burst room (BurstRoom); no step opens it, it only bursts. */
-  kind: 'shutter' | 'barricade' | 'fence' | 'bridge' | 'boom' | 'lift' | 'side'; label?: string; lv: number }
+export interface Door extends Rect { id: number; /** `bridge`: a drawbridge leaf standing up across an upstairs deck; it folds down flat when opened. `boom`: a striped checkpoint barrier. `lift`: steel elevator doors. `side`: a plain closed side door of a burst room (BurstRoom); no step opens it, it only bursts. `boss`: no door at all, the bulk of a boss lying across the way (the Snorer); it opens when that boss dies (Step.bossOpens) and the client draws nothing for it. */
+  kind: 'shutter' | 'barricade' | 'fence' | 'bridge' | 'boom' | 'lift' | 'side' | 'boss'; label?: string; lv: number;
+  /** A 'barricade' door that stands for a vehicle across the way (DoorLook); absent: the usual barricade. Looks only: the server ignores it. */
+  look?: DoorLook }
+/** What a 'barricade' door is drawn as when it stands for a vehicle (Door.look; client only). */
+export type DoorLook = 'tanker' | 'container' | 'flatbed';
 /** When a live burst room goes (docs/burst-rooms.html): `fuse` 0.6–1.4 s after a survivor comes within 4 m of its door, `behind` once the whole team has walked past it, `either`: the server rolls one per run. */
 export type BurstTrigger = 'fuse' | 'behind' | 'either';
 export type BurstSpecial = 'charger' | 'leaper' | 'piggyback';
@@ -111,10 +120,32 @@ export interface Note { id: number; x: number; z: number; y: number; title: stri
  */
 export type TrapKind = 'car' | 'light';
 /**
+ * How a 'light' trap looks and sounds (docs/ch5-contract.md); its rules never change (TRAP.light). Absent: the Snoozle
+ * nightlight (night chapters). `alarm`: a shop's security alarm (daylight chapters): a box with a blinking red lamp and a
+ * red sensor line sweeping its cone; it beeps twice, then rings.
+ */
+export type TrapSkin = 'alarm';
+/**
  * A trap. (x, z): its centre in metres (a nightlight: the point on the wall it hangs from); y: the floor
  * height under it. Car: the tile rect (tx, tz, w, d) it covers. Light: (fx, fz) the unit direction its cone shines.
  */
-export interface Trap { id: number; kind: TrapKind; x: number; z: number; y: number; tx: number; tz: number; w: number; d: number; fx: number; fz: number }
+export interface Trap { id: number; kind: TrapKind; x: number; z: number; y: number; tx: number; tz: number; w: number; d: number; fx: number; fz: number; /** 'light' only. */ skin?: TrapSkin }
+/** What an escorted vehicle is made of, front to back (shared/quests.ts VEHICLES has each kind's size). */
+export type VehicleKind = 'bus' | 'truck';
+/**
+ * An escorted vehicle (docs/ch5-contract.md, LevelBuilder.vehicle): `cars` drive nose to tail along `track`, a polyline in
+ * metres on the floor at height `y` (one storey, flat). It starts parked with its lead car's middle on the first point and
+ * only ever moves forward, while an `escort` step runs, as far as that step's `to`. `at[k]`: metres along the track at
+ * point k. `speed`: m/s when rolling. It is never part of the walk grid (see shared/quests.ts carBox for how things are
+ * kept out of it).
+ */
+export interface Vehicle { id: number; cars: VehicleKind[]; track: Vec2[]; at: number[]; y: number; speed: number }
+/**
+ * An Under-Bed's hide spot (docs/ch5-contract.md, LevelBuilder.hide): under the prop on tile (tx, tz), peeping out toward
+ * the unit direction (fx, fz). (x, z): where its slippers show and where it stands once out, just outside that side of
+ * the prop on the open tile there; y: the floor height. Which spots hold one each attempt is the server's pick.
+ */
+export interface Hide { id: number; x: number; z: number; y: number; tx: number; tz: number; fx: number; fz: number }
 export interface Mount { id: number; kind: MountKind; x: number; z: number; y: number; yaw: number }
 export interface Label { text: string; x: number; z: number; size: number; color: string; rot: number; /** Floor height (m). */ y: number }
 export interface Arrow { x: number; z: number; rot: number; /** Floor height (m). */ y: number }
@@ -126,7 +157,9 @@ export interface Arrow { x: number; z: number; rot: number; /** Floor height (m)
  */
 export type DecoKind =
   | 'rail' | 'sign' | 'lightbox' | 'flatdeck' | 'portico' | 'clocktower' | 'lanterns' | 'awning' | 'marquee' | 'poster'
-  | 'facade' | 'helipad' | 'atrium' | 'truss';
+  | 'facade' | 'helipad' | 'atrium' | 'truss'
+  /** A free-standing roof (a fuel-station or toll-plaza canopy): footprint (x, z) to (x1, z1), `y` its underside, `color`. */
+  | 'canopy';
 export interface Deco {
   kind: DecoKind; x: number; z: number; y: number; x1?: number; z1?: number; w?: number; d?: number; h?: number;
   rot?: number; color?: number; color2?: number; text?: string;
@@ -135,7 +168,14 @@ export interface Deco {
 export interface Ramp extends Rect { lv: number; dir: number; ladder: boolean }
 export type RadioLine = [speaker: string, line: string];
 
-export type StepKind = 'reach' | 'gather' | 'use' | 'collect' | 'holdout';
+export type StepKind = 'reach' | 'gather' | 'use' | 'collect' | 'holdout'
+  /**
+   * Chapter 5's quest kinds (docs/ch5-contract.md; rules in server/quests.ts, numbers in shared/quests.ts):
+   * - escort: Step.vehicle rolls along its track to Step.to while a survivor walks with it and nothing stands in its way.
+   * - carry: every item of Step.group is carried, one survivor each, into Step.area.
+   * - split: the two switches of Step.pair are thrown within a few seconds of each other.
+   */
+  | 'escort' | 'carry' | 'split';
 export type HoldStageKind = 'wave' | 'breather' | 'specials' | 'brute' | 'final';
 /**
  * One stage of a staged holdout (server/room.ts, DIRECTOR.holdout). Stages run in order; their
@@ -169,6 +209,11 @@ export interface HoldStage {
  */
 export interface HoldGate {
   at: number; items?: number; area?: Rect; secs?: number;
+  /**
+   * In place of `items` and `secs`: that many of the step's items (Step.group) carried into `area` in all, as in a
+   * `carry` step (the toll plaza's fuel drums). The items can be fetched from the moment the hold starts.
+   */
+  carry?: number;
   /** Feed line when the timer stops (repeated while nobody deals with it). */ msg?: string;
   /** HUD text in place of the timer while it is stopped (default 'TIMER STOPPED!'). */ hud?: string;
 }
@@ -176,9 +221,17 @@ export interface Step {
   kind: StepKind;
   /** HUD text. Collect steps get " 2/4" appended. */ objective: string;
   /** Lines played when the step begins. */ radio: RadioLine[];
-  /** reach/gather: the trigger area (its `lv` is the storey). */ area?: Rect;
+  /** reach/gather: the trigger area (its `lv` is the storey). carry: where the items are delivered. */ area?: Rect;
   /** use: pickup id of the objective machine. */ target?: number;
-  /** collect: item group key, and how many there are. */ group?: string; count?: number;
+  /** collect/carry: item group key, and how many there are. */ group?: string; count?: number;
+  /** escort: index into ChapterDef.vehicles, and the leg: from `from` to `to` metres along its track (`from` is where the last leg ended). */
+  vehicle?: number; from?: number; to?: number;
+  /**
+   * When this step completes, vehicle `park.vehicle` is simply standing with its lead car `park.to` metres along its
+   * track (further on than it was): nobody escorts it there and it is not seen driving (StepOpts.park; vehicleAt).
+   */
+  park?: { vehicle: number; to: number };
+  /** split: pickup ids of the two switches (both 'obj'). */ pair?: [number, number];
   /** holdout: duration; use: optional holdout after the machine is used. */ hold?: number;
   /** Optional authored stages for the holdout (else the server generates a default curve from `hold`). */ holdScript?: HoldStage[];
   /** Door ids opened when the step completes. */ opens: number[];
@@ -213,6 +266,14 @@ export interface Step {
    * the server takes the nearest open tile); absent: hidden, a walk ahead of the team, like the Brute.
    */
   boss?: BossId; bossAt?: Vec2;
+  /**
+   * The boss's arena, for bosses that need more than a spot (the Snorer; BossHost.arena): `bossYaw` the way it faces
+   * (the yaw convention of Mount.yaw: 0 = -z; it is spawned facing that way), `bossSpots` other places it may use (the
+   * lanes the Snorer rolls between; metres, `y` = floor height).
+   */
+  bossYaw?: number; bossSpots?: Vec2[];
+  /** Door ids (kind 'boss') that open when this step's boss dies, whatever the step itself is waiting for. */
+  bossOpens?: number[];
 }
 export type StepCue = 'lift' | 'tram';
 
@@ -221,6 +282,11 @@ export interface Theme {
   fog: number; fogNear: number; fogFar: number;
   buildings: number[];
   /** Optional floor colour overrides keyed by F value. */ floors?: Partial<Record<number, number>>;
+  /**
+   * Time of day (client/src/atmo.ts; absent = 'night', every chapter before 5). 'day': sun instead of moonlight, lamps
+   * off, torches pointless. 'dusk' is reserved for chapter 7.
+   */
+  time?: 'night' | 'day' | 'dusk';
 }
 
 export interface ChapterDef {
@@ -243,6 +309,7 @@ export interface ChapterDef {
   props: Prop[]; pickups: Pickup[]; lamps: Vec2[]; arrows: Arrow[]; mounts: Mount[];
   /** Client-only scenery without collision (Deco). */ decos: Deco[];
   /** Booby traps (alarm cars, nightlights); index = Trap.id. */ traps: Trap[];
+  /** Escorted vehicles (index = Vehicle.id) and Under-Bed hide spots (index = Hide.id); docs/ch5-contract.md. */ vehicles: Vehicle[]; hides: Hide[];
   /** Burst-room candidates (index = BurstRoom.id) and the look-alike side doors around them. */ bursts: BurstRoom[]; fakeDoors: FakeDoor[];
   labels: Label[]; doors: Door[]; notes: Note[]; steps: Step[];
   spawns: Vec2[]; startCell: { x: number; z: number; lv: number };
@@ -297,6 +364,29 @@ export interface StepOpts {
   cue?: StepCue; big?: boolean; lanes?: Record<string, Rect[]>; gates?: HoldGate[];
   /** Step.boss; `bossAt` in tile coordinates like `at` (third value: the storey). */
   boss?: BossId; bossAt?: [number, number] | [number, number, number];
+  /** Step.bossYaw as the direction the boss faces; Step.bossSpots in tile coordinates like `bossAt`; Step.bossOpens. */
+  bossFace?: MountDir; bossSpots?: ([number, number] | [number, number, number])[]; bossOpens?: number[];
+  /**
+   * `[vehicle, to]`: when this step completes, `vehicle` (from `vehicle()`) is moved to track point `to` (an index into
+   * its track, past where it already is) without an escort: it is just there (a snap on every client), and after a
+   * checkpoint restart or in a room begun past this step. Any step kind; on an `escort` step it applies after its leg.
+   * A later `escort` leg of that vehicle starts from there. Step.park.
+   */
+  park?: [vehicle: number, to: number];
+}
+
+/**
+ * Metres along its track that vehicle `vehicle`'s lead car stands with steps [0, done) complete: the furthest end of
+ * its completed escort legs (Step.to) and parks (Step.park), or 0. Server (Quests.reset), builder, validator and checks.
+ */
+export function vehicleAt(steps: Step[], vehicle: number, done: number): number {
+  let m = 0;
+  for (let i = 0; i < done && i < steps.length; i++) {
+    const s = steps[i];
+    if (s.kind === 'escort' && s.vehicle === vehicle) m = Math.max(m, s.to ?? 0);
+    if (s.park?.vehicle === vehicle) m = Math.max(m, s.park.to);
+  }
+  return m;
 }
 
 /**
@@ -313,6 +403,7 @@ export class LevelBuilder {
   readonly ramps: Ramp[] = [];
   readonly props: Prop[] = []; readonly pickups: Pickup[] = []; readonly lamps: Vec2[] = [];
   readonly arrows: Arrow[] = []; readonly labels: Label[] = []; readonly mounts: Mount[] = []; readonly traps: Trap[] = [];
+  readonly vehicles: Vehicle[] = []; readonly hides: Hide[] = [];
   readonly bursts: BurstRoom[] = []; readonly fakeDoors: FakeDoor[] = [];
   readonly decos: Deco[] = [];
   readonly doors: Door[] = []; readonly notes: Note[] = []; readonly steps: Step[] = [];
@@ -390,7 +481,7 @@ export class LevelBuilder {
     });
     return this;
   }
-  /** Style of the solid cells in a rect: building, rock cliff, hedge/treeline or fence; optional height in metres above this storey's floor. */
+  /** Style of the solid cells in a rect: building, rock cliff, hedge/treeline, fence or scrap (stacked car shells); optional height in metres above this storey's floor. */
   walls(x0: number, z0: number, x1: number, z1: number, kind: WallKind, height?: number): this {
     this.rect(x0, z0, x1, z1, (i) => { this.wallKind[i] = kind; if (height !== undefined) this.wallH[i] = this.baseY + height; });
     return this;
@@ -453,10 +544,51 @@ export class LevelBuilder {
    * toward `face` across that tile and on (TRAP.light.range m, a 60° cone). The tile must be walkable and
    * the one behind it, opposite `face`, a wall. Returns the trap id.
    */
-  nightlight(x: number, z: number, face: RampDir): number {
+  nightlight(x: number, z: number, face: RampDir, skin?: TrapSkin): number {
     this.idx(x, z);
     const fx = RAMP_DX[RAMP_OF[face]], fz = RAMP_DZ[RAMP_OF[face]], id = this.traps.length;
-    this.traps.push({ id, kind: 'light', x: (x + 0.5 - fx * 0.48) * TILE, z: (z + 0.5 - fz * 0.48) * TILE, y: this.baseY, tx: x, tz: z, w: 1, d: 1, fx, fz });
+    this.traps.push({ id, kind: 'light', x: (x + 0.5 - fx * 0.48) * TILE, z: (z + 0.5 - fz * 0.48) * TILE, y: this.baseY, tx: x, tz: z, w: 1, d: 1, fx, fz, ...(skin ? { skin } : {}) });
+    return id;
+  }
+  /**
+   * A security alarm: the nightlight trap in its daylight skin (TrapSkin 'alarm'), placed exactly as `nightlight` is and
+   * working by the same rules (TRAP.light). Returns the trap id.
+   */
+  securityAlarm(x: number, z: number, face: RampDir): number { return this.nightlight(x, z, face, 'alarm'); }
+
+  /**
+   * An escorted vehicle on this storey (docs/ch5-contract.md): `cars` front to back (one kind, or a convoy such as
+   * ['bus', 'truck', 'truck']), parked with its lead car's middle on `track[0]` and driving along `track` (tile
+   * coordinates, fractions allowed: 12.5 is a tile's middle; two points or more, no two the same) during the `escort`
+   * steps that name it. The lane must be clear: every tile within one tile of the track open flat floor without props
+   * (validateChapter checks it: where it stands at the start, every escort leg, and where a `park` puts it; track it
+   * only skips over with a park may cross anything), and a convoy needs the same behind `track[0]` for its other cars. `speed`: m/s
+   * (default shared/quests.ts ESCORT.speed). Returns the vehicle id.
+   */
+  vehicle(cars: VehicleKind | VehicleKind[], track: [number, number][], o: { speed?: number } = {}): number {
+    if (track.length < 2) throw new Error('vehicle: a track needs at least two points');
+    const pts = track.map(([x, z]) => { this.idx(Math.floor(x), Math.floor(z)); return { x: x * TILE, z: z * TILE, y: this.baseY }; });
+    const at = [0];
+    for (let i = 1; i < pts.length; i++) {
+      const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      if (d < 0.01) throw new Error(`vehicle: track points ${i - 1} and ${i} are the same`);
+      at.push(at[i - 1] + d);
+    }
+    const id = this.vehicles.length;
+    this.vehicles.push({ id, cars: Array.isArray(cars) ? cars : [cars], track: pts, at, y: this.baseY, speed: o.speed ?? 0 });
+    return id;
+  }
+  /**
+   * An Under-Bed hide spot on this storey: under the prop on tile (x, z) (a car, a van, a bed, a desk...; place the prop
+   * first), peeping out toward `face`, where the next tile must be open floor. Returns the hide id.
+   */
+  hide(x: number, z: number, face: RampDir): number {
+    const i = this.idx(x, z), fx = RAMP_DX[RAMP_OF[face]], fz = RAMP_DZ[RAMP_OF[face]];
+    if (!this.propCell[i]) throw new Error(`hide at ${x},${z}: no prop on that tile (place the car or bed first)`);
+    const o = this.idx(x + fx, z + fz);
+    if (this.solid[o] || this.floor[o] === F.NONE || this.ramp[o]) throw new Error(`hide at ${x},${z}: the tile it faces (${x + fx},${z + fz}) is not open flat floor`);
+    const id = this.hides.length;
+    this.hides.push({ id, x: (x + 0.5 + fx * 0.5) * TILE + fx * 0.2, z: (z + 0.5 + fz * 0.5) * TILE + fz * 0.2, y: this.baseY, tx: x, tz: z, fx, fz });
     return id;
   }
 
@@ -513,13 +645,17 @@ export class LevelBuilder {
     this.fakeDoors.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), lv: this.lv, face });
     return this;
   }
-  /** A closed door/barricade over a tile rect of this storey; opened by a step's `opens`. Returns the door id. */
-  door(x0: number, z0: number, x1: number, z1: number, kind: Door['kind'] = 'shutter', label?: string): number {
+  /**
+   * A closed door/barricade over a tile rect of this storey; opened by a step's `opens`. Returns the door id.
+   * `o.look`: a 'barricade' that stands for a vehicle ('tanker', 'container', 'flatbed'): looks only.
+   */
+  door(x0: number, z0: number, x1: number, z1: number, kind: Door['kind'] = 'shutter', label?: string, o: { look?: DoorLook } = {}): number {
     const id = this.doors.length;
     if (id >= 30) throw new Error('at most 30 doors per chapter');
+    if (o.look && kind !== 'barricade') throw new Error(`door at ${x0},${z0}: look '${o.look}' is for 'barricade' doors only`);
     this.carve(x0, z0, x1, z1, this.floor[this.idx(x0, z0)] || F.INTERIOR);
     this.rect(x0, z0, x1, z1, (i) => { this.doorCell[i] = id; });
-    this.doors.push({ id, x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), kind, label, lv: this.lv });
+    this.doors.push({ id, x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), kind, label, lv: this.lv, ...(o.look ? { look: o.look } : {}) });
     return id;
   }
 
@@ -591,9 +727,27 @@ export class LevelBuilder {
     this.steps.push({
       kind, objective: o.objective, radio: o.radio ?? [], area: o.area, target: o.target, group: o.group, hold: o.hold, holdScript: o.holdScript,
       opens: o.opens ?? [], closes: o.closes ?? [], checkpoint: !!o.checkpoint, horde: !!o.horde, brute: !!o.brute, at: this.stepAt(o), ...(o.cue ? { cue: o.cue } : {}), ...(o.big ? { big: true } : {}), ...(o.boss ? { boss: o.boss } : {}),
-      ...(o.boss && o.bossAt ? { bossAt: { x: o.bossAt[0] * TILE, z: o.bossAt[1] * TILE, y: (o.bossAt[2] ?? 0) * STOREY } } : {}), ...(o.lanes ? { lanes: o.lanes } : {}), ...(o.gates ? { gates: o.gates, ...(o.gates.some((g) => g.items !== undefined) ? { count: Math.max(...o.gates.map((g) => g.items ?? 0)) } : {}) } : {}), ...extra,
+      ...(o.boss && o.bossAt ? { bossAt: { x: o.bossAt[0] * TILE, z: o.bossAt[1] * TILE, y: (o.bossAt[2] ?? 0) * STOREY } } : {}), ...(o.lanes ? { lanes: o.lanes } : {}), ...(o.gates ? { gates: o.gates, ...(o.gates.some((g) => g.items !== undefined || g.carry !== undefined) ? { count: Math.max(...o.gates.map((g) => g.items ?? g.carry ?? 0)) } : {}) } : {}),
+      ...(o.boss && o.bossFace ? { bossYaw: this.yawOf(o.bossFace) } : {}), ...(o.boss && o.bossSpots ? { bossSpots: o.bossSpots.map((p) => ({ x: p[0] * TILE, z: p[1] * TILE, y: (p[2] ?? 0) * STOREY })) } : {}),
+      ...(o.boss && o.bossOpens ? { bossOpens: o.bossOpens } : {}), ...extra, ...(o.park ? { park: this.parkOf(o, extra) } : {}),
     });
     return this.steps.length - 1;
+  }
+  /** StepOpts.park as Step.park: the track point in metres, past where the vehicle is once this step (`extra`: its own escort leg) is done. */
+  private parkOf(o: StepOpts, extra: Partial<Step>): { vehicle: number; to: number } {
+    const [vehicle, to] = o.park!, v = this.vehicles[vehicle];
+    if (!v) throw new Error(`step "${o.objective}": park: no vehicle ${vehicle} (call vehicle() first)`);
+    if (!(Number.isInteger(to) && to > 0 && to < v.track.length)) throw new Error(`step "${o.objective}": park: track point ${to} does not exist (the track has ${v.track.length})`);
+    const at = Math.max(vehicleAt(this.steps, vehicle, this.steps.length), extra.vehicle === vehicle ? extra.to ?? 0 : 0);
+    if (!(v.at[to] > at + 0.01)) throw new Error(`step "${o.objective}": park: track point ${to} is not past where the vehicle already is`);
+    return { vehicle, to: v.at[to] };
+  }
+  /** The yaw (Mount.yaw's convention: 0 = -z, PI/2 = -x) of something facing `dir`. */
+  private yawOf(dir: MountDir): number {
+    const fwd = MOUNT_FWD[dir];
+    if (!fwd) throw new Error(`bad direction ${dir}`);
+    const yaw = Math.atan2(-fwd[0], -fwd[1]);
+    return yaw <= -Math.PI + 1e-9 ? Math.PI : yaw;
   }
   /** Any standing survivor enters `area` (on storey `area.lv`). */
   reach(area: Rect, o: Omit<StepOpts, 'area'>): number { return this.addStep('reach', { ...o, area }); }
@@ -620,6 +774,43 @@ export class LevelBuilder {
   }
   /** Survive `hold` seconds. `at` is where the team should make its stand (third value: storey). */
   holdout(hold: number, o: Omit<StepOpts, 'hold'>): number { return this.addStep('holdout', { ...o, hold }); }
+  /**
+   * Escort `vehicle` (from `vehicle()`) along its track as far as track point `to` (an index into the track given to
+   * `vehicle()`; each escort step of a vehicle must go further than its last). The vehicle rolls while a standing
+   * survivor is beside it and nothing is in its way (shared/quests.ts ESCORT); the step completes when it arrives. The
+   * waypoint follows the vehicle.
+   */
+  escort(vehicle: number, to: number, o: Omit<StepOpts, 'area' | 'target' | 'group'>): number {
+    const v = this.vehicles[vehicle];
+    if (!v) throw new Error(`escort step "${o.objective}": no vehicle ${vehicle} (call vehicle() first)`);
+    if (!(Number.isInteger(to) && to > 0 && to < v.track.length)) throw new Error(`escort step "${o.objective}": track point ${to} does not exist (the track has ${v.track.length})`);
+    const from = vehicleAt(this.steps, vehicle, this.steps.length);
+    if (!(v.at[to] > from + 0.01)) throw new Error(`escort step "${o.objective}": track point ${to} is not past where the vehicle already is`);
+    const p = v.track[to];
+    return this.addStep('escort', { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(v.y / STOREY)] }, { vehicle, from, to: v.at[to] });
+  }
+  /**
+   * Carry every `item` of `group` (place them first, look 'drum') into `deliver`, a tile rect on storey `deliver.lv`.
+   * A survivor carries one at a time, slowly and with only a sidearm, and drops it when hit hard (shared/quests.ts
+   * CARRY); it is delivered the moment its carrier stands in the area. The waypoint shows the nearest item, or the
+   * area while you carry one.
+   */
+  carry(group: string, deliver: Rect, o: Omit<StepOpts, 'group' | 'area' | 'target'>): number {
+    const count = this.pickups.filter((p) => p.kind === 'item' && p.group === group).length;
+    if (!count) throw new Error(`carry step "${group}" has no items — place items before the step`);
+    return this.addStep('carry', { ...o, group, area: deliver }, { count });
+  }
+  /**
+   * Two switches (`a` and `b`, from `obj`) that must both be thrown: each takes a short hold of E (shared/quests.ts
+   * SPLIT.hold), and once one is thrown the other must follow within SPLIT.window s (SPLIT.soloWindow for a survivor on
+   * their own) or the first springs back. Put them far enough apart that one survivor can't do both in the window.
+   */
+  split(a: number, b: number, o: Omit<StepOpts, 'target' | 'area' | 'group'>): number {
+    for (const id of [a, b]) if (this.pickups[id]?.kind !== 'obj') throw new Error(`split step "${o.objective}": ${id} is not an obj pickup`);
+    if (a === b) throw new Error(`split step "${o.objective}": it needs two different switches`);
+    const p = this.pickups[a];
+    return this.addStep('split', { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(p.y / STOREY)] }, { pair: [a, b] });
+  }
 
   /**
    * Small medical items, left where survivors already look: on a free tile beside every other ammo pile
@@ -791,7 +982,7 @@ export class LevelBuilder {
       ...meta, theme: meta.theme ?? this.theme, W: this.W, H: this.H, levels: this.levels,
       floor: this.floor, solid: this.solid, opaque: this.opaque, propCell: this.propCell, wallH: this.wallH, wallKind: this.wallKind,
       air: this.air, ramp: this.ramp, ladder: this.ladderCell, rampLo: this.rampLo, rampHi: this.rampHi, ramps: this.ramps,
-      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps, bursts: this.bursts, fakeDoors: this.fakeDoors, decos: this.decos,
+      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps, vehicles: this.vehicles, hides: this.hides, bursts: this.bursts, fakeDoors: this.fakeDoors, decos: this.decos,
       doors: this.doors, notes: this.notes, steps: this.steps, spawns: this.spawns, startCell: this.startCell, checkpointSpawns: this.checkpointSpawns,
       density: this.densityRects,
     };
@@ -1143,6 +1334,8 @@ export class Level {
   doorsAfter(upTo: number): number {
     let m = 0;
     for (let i = 0; i < upTo && i < this.def.steps.length; i++) {
+      // A boss step's own doors (Step.bossOpens) opened when its boss died, before the step was done.
+      for (const d of this.def.steps[i].bossOpens ?? []) m |= 1 << d;
       for (const d of this.def.steps[i].opens) m |= 1 << d;
       for (const d of this.def.steps[i].closes) m &= ~(1 << d);
     }

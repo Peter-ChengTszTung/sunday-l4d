@@ -8,7 +8,7 @@
 //   - a shot at a nightlight breaks it silently (SPENT, no horde);
 //   - traps are dark during a holdout: shooting the car does nothing.
 // Exit code 1 on failure. Usage: npx tsx scripts/check-traps.ts
-import { CHAPTERS, getLevel } from '../shared/chapters';
+import { CHAPTERS, chapterNo, getLevel } from '../shared/chapters';
 import { TICK_HZ, TILE, TRAP, TRAP_ST } from '../shared/constants';
 import { cellOf, type Trap } from '../shared/level';
 import type { GameEvent, ServerMsg } from '../shared/protocol';
@@ -81,7 +81,7 @@ const trapEv = (ev: GameEvent[], id: number, st: number) => ev.find((e) => e[0] 
 let tested = 0;
 for (let ch = 0; ch < CHAPTERS.length; ch++) {
   const traps = getLevel(ch).def.traps;
-  const name = `ch${ch + 1}`;
+  const name = `ch${chapterNo(ch)}`;
   const car = traps.find((t) => t.kind === 'car'), light = traps.find((t) => t.kind === 'light');
   if (!traps.length) { console.log(`${name}: no traps`); continue; }
   {

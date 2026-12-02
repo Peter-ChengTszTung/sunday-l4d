@@ -39,6 +39,9 @@ export interface Player {
   mvx: number; mvz: number;
   /** Room time of the 'p' that set mvx/mvz: older than MV_STALE s, they count as hands off (a throttled tab stops sending). */
   mvAt: number;
+  /** Seconds of Espresso buzz left (PSTATUS.BUZZ, constants.ts ESPRESSO). */ buzzT: number;
+  /** Pickup they are holding E on (the 'hu' message: a `split` step's switch), -1 = none, and the room time it was last heard. */
+  using: number; useAt: number;
 }
 
 /** What kind of harm a zombie took (HitInfo.kind). */
@@ -104,8 +107,9 @@ export interface Zombie {
   pos: number; posT: number; posMode: number; posF: Int16Array | null; posL: Int32Array | null; posK: number; posAge: number; posNo: number; posTgt: number;
   /** Holding (Room.lurk): seconds it has waited to step into a node a survivor can see. */ lurkT: number;
   /** What the last snapshot sent of it in full (undefined: never sent). */ sent?: ZombieSnap;
-  /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux), kept current by its module; 0 for everything else. */ aux: number;
+  /** Bosses and module-driven specials (server/specials): ZombieSnap[7] (shared/bosses.ts packAux), kept current by its module; 0 for everything else. */ aux: number;
   /** Bosses: the module's own state (server/bosses/*.ts), set by its `spawn`; undefined for everything else. */ bs?: unknown;
+  /** Never culled as a straggler, however far the team has left it (an Under-Bed waiting at its hide spot). Set by its module. */ keep?: boolean;
 }
 
 /**

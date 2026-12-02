@@ -149,7 +149,7 @@ export class TestRoomUi {
     const act = (a: string, label: string) => `<button type="button" data-act="${a}">${t(label)}</button>`;
     return `<b>${t('Testing Room')}</b><div class="tbays">${bays}</div>`
       + `<div class="tacts">${act('god', 'God')}${act('overlay', 'Overlay')}${act('pause', 'Pause')}${act('freeze', 'Freeze AI')}${act('clear', 'Clear')}${act('reset', 'Reset')}${act('state', 'State')}</div>`
-      + `<div class="tlog"></div><input type="text" spellcheck="false" autocomplete="off" placeholder="${t('Type a command: spawn charger corridor')}">`;
+      + `<div class="tlog"></div><input type="text" name="testcmd" spellcheck="false" autocomplete="off" placeholder="${t('Type a command: spawn charger corridor')}">`;
   }
 }
 

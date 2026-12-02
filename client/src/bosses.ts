@@ -11,11 +11,11 @@
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
 import { BRUTE, DROOLER, PSTATUS, ZSTATE, ZT, ZTYPES, isPillow } from '../../shared/constants';
-import { BACT, BFLAG, BFX, BPART, SNACKER, BELL, auxAct, auxFlags, bossParts, packAux } from '../../shared/bosses';
+import { BACT, BFLAG, BFX, BPART, SNACKER, BELL, SNORER, auxAct, auxFlags, bossParts, packAux } from '../../shared/bosses';
 import type { Level } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, make, merge, toMesh, trs, insideOut } from './geo';
 import { app, device, draw, meshEntity, makeUnlit, makeGlow, makeOutline, toonMat, outlineMat, rgb, WORLD } from './gfx';
-import { tube } from './bossmodels';
+import { tube, snorerLayout, BOSS_RIG } from './bossmodels';
 import type { FX } from './fx';
 import type { Hud } from './hud';
 import type { Mate, Zed } from './remotes';
@@ -54,6 +54,13 @@ const markMat = makeUnlit({ blend: 'normal', vertexAlpha: true, cull: 'none' });
 const bagMat = makeUnlit({});
 /** The belly from inside: drawn over the whole world (no depth test), under the first-person weapon. */
 const insideMat = makeUnlit({ blend: 'normal', fog: false, depthTest: false });
+/** The Snorer's nose bubble: flat pale blue inside an ink line, like the Sleep-Charger's (opaque: it has to read in daylight). */
+const bubbleMat = makeUnlit({ color: 0xffffff });
+const bubbleInk = makeOutline(0.075);
+const shineMat = makeUnlit({ color: 0xffffff });
+/** The flush over his face while he chokes: a red glaze, blended. */
+const blushMat = makeUnlit({ color: 0xff2a1a, alpha: 0.4, blend: 'normal' });
+const BUBBLE = 0xbfe9ff, GUST = 0xf4fbff, GUST_EDGE = 0xfff3a8;
 /** A ringing Alarm Clock through walls: its own posed mesh again, a little fat, added faintly with no depth test. */
 const xrayMat = makeOutline(0.03, false, true);
 xrayMat.blendType = pc.BLEND_ADDITIVE; xrayMat.depthTest = false; xrayMat.depthWrite = false; xrayMat.update();
@@ -238,12 +245,15 @@ interface Dress {
   rock?: pc.Entity; heaveT: number; heave: number;
   /** Seconds to the next stray particle (steam, sparks, feathers, motes). */
   emit: number;
+  /** The Snorer: a counter that alternates his between-breath particles. */ flash2?: number;
 }
 interface Pulse { ent: pc.Entity; t: number; dur: number; r0: number; r1: number; a: number; rise: number }
 interface Cone { zid: number; ent: pc.Entity; x: number; y: number; z: number; yaw: number; pulling: boolean; t: number; dur: number; acc: number }
 interface Beam { zid: number; ent: pc.Entity; core: pc.Entity; bed: pc.Entity; x: number; y: number; z: number; t: number; dur: number }
 interface Flight { ent: pc.Entity; rock: boolean; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; t: number; dur: number; h: number; mark?: pc.Entity; fill?: pc.Entity }
 interface Cloth { ent: pc.Entity; t: number; secs: number }
+/** The Snorer's exhale: from (x, y, z) along `yaw` for `dur` s; `acc` and `edge` are streaks owed (the gust, the lines along its two sides). */
+interface Gust { x: number; y: number; z: number; yaw: number; t: number; dur: number; acc: number; edge: number }
 const _a: V3 = { x: 0, y: 0, z: 0 }, _b: V3 = { x: 0, y: 0, z: 0 };
 /** A point in a zombie's frame (`f` m ahead, `up` m above its floor), into `out`. */
 function ahead(z: Zed, f: number, up: number, out: V3 = _a): V3 {
@@ -272,6 +282,7 @@ export class BossView {
   private readonly sparePulses: pc.Entity[] = [];
   private readonly waves: Wave[] = [];
   private readonly cones: Cone[] = [];
+  private readonly gusts: Gust[] = [];
   private readonly spareCones: pc.Entity[] = [];
   private readonly beams: Beam[] = [];
   private readonly spareBeams: Beam[] = [];
@@ -430,6 +441,62 @@ export class BossView {
         F.burst(at(h), HUSH, 10, 5, 0.2, true, 0.9, -1.5);
         break;
       }
+      // ----- The Snorer (docs/ch5-contract.md). His bubble is dressing (see `snorer`); the gust runs in `update`.
+      case BFX.SNORE_EXHALE: {
+        // One gust at a time per Snorer: a new exhale replaces what is left of the last.
+        for (let i = this.gusts.length - 1; i >= 0; i--) if (Math.hypot(this.gusts[i].x - x, this.gusts[i].z - z) < 2) this.gusts.splice(i, 1);
+        this.gusts.push({ x, y, z, yaw: b, t: 0, dur: Math.max(0.2, a), acc: 12, edge: 6 });
+        // The first puff out of his mouth, and a ring rolling off down the road.
+        const ux = -Math.sin(b), uz = -Math.cos(b);
+        F.poof({ x: x + ux * 1.4 * s * 0.5, y: y + 0.55 * s, z: z + uz * 1.4 * s * 0.5 }, WHITE, 9, 0.5);
+        this.pulse(x + ux * 2, y + 0.08, z + uz * 2, 0.6, 5, 0.5, GUST);
+        break;
+      }
+      case BFX.SNORE_INHALE: { const dr = this.dressOf(zid); if (dr) { dr.ramp = 0; dr.flash = 0; } break; }
+      case BFX.BUBBLE_HIT: {
+        const dr = this.dressOf(zid);
+        if (dr) dr.flash = 1;
+        F.burst(at(0), BUBBLE, 4, 3.5, 0.07, false, 0.3, 6); F.burst(at(0), 0xffffff, 2, 3, 0.1, true, 0.25, 1);
+        break;
+      }
+      case BFX.BUBBLE_POP: {
+        const dr = this.dressOf(zid);
+        if (dr) { dr.ramp = 0; dr.flash = 0; }
+        // Pop: a white star, a spray of drops falling, a ring where it was.
+        F.burst(at(0), 0xffffff, 1, 0, 0.9, true, 0.14, 0); F.burst(at(0), BUBBLE, 22, 8, 0.1, false, 0.7, 12); F.burst(at(0), 0xffffff, 8, 6, 0.16, true, 0.5, 2);
+        this.pulse(x, y - 0.1, z, 0.3, 2.2, 0.35, BUBBLE);
+        break;
+      }
+      case BFX.SNORE_ROLL: {
+        // Dust all along the way from where he lies to where he will: the lane he is coming to is marked before he gets there.
+        const fx0 = zd ? zd.x : x, fz0 = zd ? zd.z : z, n = Math.max(3, Math.ceil(Math.hypot(x - fx0, z - fz0) / 1.2));
+        for (let i = 0; i <= n; i++) F.poof({ x: fx0 + ((x - fx0) * i) / n + rnd(-0.6, 0.6), y: y + 0.2, z: fz0 + ((z - fz0) * i) / n + rnd(-0.6, 0.6) }, 0xe8dcc0, 4, 0.5);
+        this.pulse(x, y + 0.08, z, 0.6, 1.3 * s, Math.max(0.3, a), GUST_EDGE); this.pulse(x, y + 0.08, z, 0.6, 1.3 * s, Math.max(0.3, a), GUST_EDGE, 0.25);
+        break;
+      }
+      case BFX.SNORE_OFF: {
+        // remotes.ts rolls his body away when the kill comes (it reads this off the Zed); here, the dust he raises going.
+        if (zd) zd.rollOff = [b, a];
+        F.poof(at(0.4), 0xe8dcc0, 16, 0.8); F.burst(at(1.2), GOLD, 10, 6, 0.18, true, 0.7, 2);
+        for (let i = 1; i <= 4; i++) F.poof({ x: x - Math.sin(b) * i * 1.3, y: y + 0.2, z: z - Math.cos(b) * i * 1.3 }, 0xe8dcc0, 4, 0.45);
+        break;
+      }
+      case BFX.SNORE_WAKE: {
+        // Car doors down the tunnel: a star and a "!" of dust over each of a few spots either side of his line.
+        F.burst(at(1.6 * s * 0.5), GOLD, 6, 4, 0.14, true, 0.5, 2);
+        break;
+      }
+      case BFX.SNORE_BLOWN: F.poof(at(0.5), WHITE, 7, 0.4); F.burst(at(1.2), GOLD, 5, 4, 0.16, true, 0.5, 1); break;
+      // ----- The Under-Bed. (Its body, the slippers and the grab are its pose: chibi.ts.)
+      case BFX.UB_GIGGLE: {
+        // The tell: pink stars hopping out from under the prop, dust shaken loose.
+        for (let i = 0; i < 5; i++) F.puff(x + rnd(-0.3, 0.3), y + 0.25, z + rnd(-0.3, 0.3), rnd(-1, 1), rnd(1.5, 3), rnd(-1, 1), i % 2 ? 0xff8fc4 : 0xfff06a, 0.11, Math.max(0.3, a), 4, 0, true);
+        F.poof(at(0.12), 0xcfc8d8, 3, 0.22);
+        break;
+      }
+      case BFX.UB_GRAB: F.poof(at(0.2), 0xcfc8d8, 8, 0.4); F.burst(at(0.3), 0xffffff, 8, 4, 0.12, true, 0.3, 2); break;
+      case BFX.UB_OUT: F.poof(at(0.25), 0xcfc8d8, 10, 0.45); if (b) F.burst(at(0.5), GOLD, 5, 4, 0.14, true, 0.4, 2); break;
+      case BFX.UB_HIT: F.burst(at(0.3), 0xb4f05a, 3, 3, 0.08); F.burst(at(0.3), 0xff8fc4, 2, 2.5, 0.08, true, 0.3, 2); break;
     }
   }
 
@@ -647,6 +714,7 @@ export class BossView {
       if (type === ZT.NURSE) this.nurse(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.SNACKER) this.snacker(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.BELL) this.bell(zd, this.dressFor(zd), dt, t);
+      else if (type === ZT.SNORER) this.snorer(zd, this.dressFor(zd), dt, t, f.cam);
       else if (type === ZT.ALARM) { if (zd.st === ZSTATE.RING || this.dress.has(zd.id)) this.alarm(zd, this.dressFor(zd), t); }
       else if (type === ZT.BRUTE) { const dr = this.dress.get(zd.id); if (dr?.rock) this.slab(zd, dr, dt); }
       else if (isPillow(type) && zd.shown && zd.st !== ZSTATE.IDLE) {
@@ -656,6 +724,29 @@ export class BossView {
       }
     }
     for (const [zid, dr] of this.dress) if (!zeds.has(zid)) { this.undress(dr); this.dress.delete(zid); }
+
+    // ----- the Snorer's gust: streaks down the tunnel over its whole reach and width, so both can be read at a glance
+    for (let i = this.gusts.length - 1; i >= 0; i--) {
+      const g = this.gusts[i];
+      g.t += dt;
+      if (g.t >= g.dur) { this.gusts.splice(i, 1); continue; }
+      // The zone is wide (the tunnel's walls bound it): the streaks keep to the 8 m either side of his line that a road can be.
+      const ux = -Math.sin(g.yaw), uz = -Math.cos(g.yaw), R = SNORER.gustRange, W = Math.min(SNORER.gustWide, 8), v = 20;
+      // It runs out as the breath does.
+      const k = Math.min(1, (g.dur - g.t) / 0.4);
+      g.acc += dt * 90 * k; g.edge += dt * 22 * k;
+      for (; g.acc >= 1; g.acc--) {
+        const d = rnd(1.2, R - 1), w = rnd(-W, W) * 0.94, len = rnd(1.1, 2.4), life = Math.min(0.32, (R - d) / v);
+        if (life > 0.05) F.streak(g.x + ux * d - uz * w, g.y + rnd(0.15, 2.3), g.z + uz * d + ux * w, ux * v, 0, uz * v, Math.random() < 0.25 ? LILAC : GUST, len, rnd(0.03, 0.055), life);
+      }
+      // Its two sides, hard along the floor: where the wind stops.
+      for (; SNORER.gustWide <= 8 && g.edge >= 1; g.edge--) {
+        const d = rnd(0.5, R - 3), side = Math.random() < 0.5 ? -W : W;
+        F.streak(g.x + ux * d - uz * side, g.y + 0.07, g.z + uz * d + ux * side, ux * v * 0.7, 0, uz * v * 0.7, GUST_EDGE, 2.6, 0.09, 0.22);
+      }
+      // Grit curling up where it dies, at the far end of its reach.
+      if (Math.random() < dt * 9 * k) F.poof({ x: g.x + ux * R - uz * rnd(-W, W), y: g.y + 0.15, z: g.z + uz * R + ux * rnd(-W, W) }, 0xe8dcc0, 2, 0.3);
+    }
 
     // ----- rings
     for (let i = this.pulses.length - 1; i >= 0; i--) {
@@ -825,6 +916,87 @@ export class BossView {
     const k = rad * (1.04 + Math.sin(t * 9) * 0.025 + dr.flash * 0.08);
     dr.shell.setPosition(bx, by, bz); dr.shell.setLocalScale(k, k, k);
     dr.shell.render!.meshInstances[0].setParameter('uAlpha', Math.min(0.9, (full ? 0.16 + dr.ramp * 0.2 : 0) + dr.flash * 0.5));
+  }
+
+  /**
+   * The Snorer's nose bubble: it swells from the tip of his nose to exactly the BPART.BUBBLE hit sphere (the same sphere
+   * shots.ts tests and the Testing Room overlay draws) through the first half of an inhale and trembles there. Between
+   * breaths, Zs drift up off him; choking, sweat flies.
+   */
+  private snorer(zd: Zed, dr: Dress, dt: number, t: number, cam: V3): void {
+    const A = BACT.snorer, act = auxAct(zd.aux), p = bossParts(zd.type, packAux(A.INHALE, 0))[0];
+    if (!p) return;
+    if (!dr.glow) {
+      dr.glow = this.newEnt(BALL(), [bubbleMat, bubbleInk]);
+      dr.glow.render!.meshInstances[0].setParameter('uTint', (dr.tint = new Float32Array(rgb(BUBBLE))));
+      dr.shell = this.newEnt(BALL(), shineMat);
+    }
+    // The line his breath reaches (and beyond which shots at him do nothing): dashes right across the road SNORER.gustRange m
+    // in front of him, which go with him when he rolls. And the flush that comes up his face when he chokes.
+    const ux = -Math.sin(zd.ry), uz = -Math.cos(zd.ry), sc = ZTYPES[zd.type].scale;
+    if (!dr.bags) {
+      const parts: Geo[] = [], alpha: number[] = [], W = Math.min(SNORER.gustWide, 16);
+      for (let i = 0; i < Math.ceil((2 * W) / 1.2); i++) {
+        const g = put(box(), i % 2 ? WHITE : GOLD, -W + 0.6 + i * 1.2, 0, 0, 0.8, 0.01, 0.22);
+        parts.push(g, put(box(), i % 2 ? WHITE : GOLD, -W + 0.6 + i * 1.2, 0, -0.45, 0.3, 0.01, 0.3, 0, Math.PI / 4));
+      }
+      const g = merge(parts);
+      for (let i = 0; i < g.pos.length / 3; i++) alpha.push(235);
+      dr.bags = this.newEnt(toMesh(device, g, false, alpha), markMat);
+      dr.bagHalo = this.newEnt(BALL(), blushMat);
+    }
+    dr.bags.enabled = zd.shown;
+    dr.bags.setPosition(zd.x + ux * SNORER.gustRange, zd.y + 0.05, zd.z + uz * SNORER.gustRange); dr.bags.setEulerAngles(0, zd.ry * RAD, 0);
+    dr.bags.render!.meshInstances[0].setParameter('uAlpha', 0.7 + Math.sin(t * 3) * 0.2);
+    const L = snorerLayout(), choke = act === A.CHOKE;
+    dr.heave += ((choke ? 1 : 0) - dr.heave) * Math.min(1, dt * 5);
+    dr.bagHalo!.enabled = zd.shown && dr.heave > 0.03;
+    if (dr.bagHalo!.enabled) {
+      const hr = 0.37 * BOSS_RIG.snorer.headS * sc * (1.06 + Math.sin(t * 23) * 0.03);
+      dr.bagHalo!.setPosition(zd.x - uz * L.head.x * sc - ux * L.head.z * sc, zd.y + L.head.y * sc, zd.z + ux * L.head.x * sc - uz * L.head.z * sc); dr.bagHalo!.setLocalScale(hr, hr, hr);
+      dr.bagHalo!.render!.meshInstances[0].setParameter('uAlpha', dr.heave * (0.42 + Math.sin(t * 9) * 0.1));
+    }
+    const live = act === A.INHALE;
+    dr.ramp = live ? Math.min(1, dr.ramp + dt / (SNORER.inhale * 0.5)) : Math.max(0, dr.ramp - dt * 9);
+    dr.flash = Math.max(0, dr.flash - dt * 5);
+    const on = zd.shown && dr.ramp > 0.02;
+    dr.glow.enabled = dr.shell!.enabled = on;
+    if (on) {
+      const fx = -Math.sin(zd.ry), fz = -Math.cos(zd.ry), rad = p.rad;
+      const cx = zd.x + fx * p.f - fz * p.r, cy = zd.y + p.y, cz = zd.z + fz * p.f + fx * p.r;
+      // The nose it hangs from (bossmodels.ts snorerLayout): below the sphere's middle and back toward his face.
+      const nx = cx - fx * rad * 0.8, ny = cy - rad * 0.6, nz = cz - fz * rad * 0.8;
+      const e = 1 - (1 - dr.ramp) * (1 - dr.ramp), k = 0.22 + 0.78 * e;
+      const r = rad * k * (1 + (dr.ramp >= 1 ? Math.sin(t * 11) * 0.02 : Math.sin(t * 23) * 0.035) + dr.flash * 0.09);
+      const bx = nx + (cx - nx) * k, by = ny + (cy - ny) * k, bz = nz + (cz - nz) * k;
+      dr.glow.setPosition(bx, by, bz); dr.glow.setLocalScale(r, r, r);
+      // Hit: it blinks white.
+      const c = rgb(BUBBLE), w = dr.flash, tint = dr.tint!;
+      tint[0] = c[0] + (1 - c[0]) * w; tint[1] = c[1] + (1 - c[1]) * w; tint[2] = c[2] + (1 - c[2]) * w;
+      // The shine sits on the side you look from, up and to one side.
+      let dx = cam.x - bx, dy = cam.y - by + 0.9 * r, dz = cam.z - bz;
+      const dl = Math.hypot(dx, dy, dz) || 1; dx /= dl; dy /= dl; dz /= dl;
+      const sx = dx - dz * 0.45, sy = dy + 0.5, sz = dz + dx * 0.45, sl = Math.hypot(sx, sy, sz) || 1;
+      dr.shell!.setPosition(bx + (sx / sl) * r * 0.86, by + (sy / sl) * r * 0.86, bz + (sz / sl) * r * 0.86); dr.shell!.setLocalScale(r * 0.2, r * 0.2, r * 0.2);
+    }
+    if (!zd.shown || (dr.emit -= dt) > 0) return;
+    const s = ZTYPES[zd.type].scale, hx = zd.x - Math.sin(zd.ry) * 0.2 * s, hz = zd.z - Math.cos(zd.ry) * 0.2 * s;
+    if (act === A.CHOKE) {
+      // Awake and choking (he takes double now): red in the face, sweat and steam flying, stars round his head.
+      dr.emit = 0.09;
+      this.d.fx.puff(hx + rnd(-0.6, 0.6), zd.y + 1.0 * s, hz + rnd(-0.6, 0.6), rnd(-1, 1), rnd(2.5, 4), rnd(-1, 1), 0xff6b5a, 0.14, 0.45, -1, 1.2);
+      this.d.fx.puff(hx + rnd(-0.5, 0.5), zd.y + 0.8 * s, hz + rnd(-0.5, 0.5), rnd(-3, 3), rnd(2, 5), rnd(-3, 3), 0x8fd8ff, 0.09, 0.5, 12);
+      if (Math.random() < 0.3) this.d.fx.puff(hx, zd.y + 0.95 * s, hz, rnd(-2, 2), 3, rnd(-2, 2), GOLD, 0.2, 0.4, 2, 0, true);
+    } else if (act === A.REST && dr.ramp <= 0 && (dr.flash2 = (dr.flash2 ?? 0) + 1) % 2 === 0) {
+      // Drawing breath for the next blow: air streaming in to his face from down the road.
+      dr.emit = 0.2;
+      for (let i = 0; i < 3; i++) { const d = rnd(3, 7), w = rnd(-2, 2); this.d.fx.streak(zd.x + ux * d - uz * w, zd.y + rnd(0.4, 2), zd.z + uz * d + ux * w, -ux * 9, 0, -uz * 9, GUST, 0.6, 0.03, 0.3); }
+    } else if (act === A.REST) {
+      // Zs: three stars, each bigger than the last, drifting up and off to one side.
+      dr.emit = 0.42;
+      const n = (dr.mask = (dr.mask + 1) % 3);
+      this.d.fx.puff(hx + n * 0.25, zd.y + 0.9 * s + n * 0.3, hz, 0.5, 1.1, 0.2, LILAC, 0.12 + n * 0.07, 1.1, -0.3, 0, true);
+    } else dr.emit = 0.2;
   }
 
   /** The raised bell: the mouth glows brighter through the telegraph (the clapper is in there), flashes when hit, sparks while jammed. */

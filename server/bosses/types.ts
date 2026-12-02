@@ -99,7 +99,32 @@ export interface BossHost {
   msg(text: string): void;
   /** Health for a boss of `type` with the survivors in the fight now, after difficulty (index.ts bossHp). `share`: a fraction of it. */
   hp(type: number, share?: number): number;
+
+  // --- chapter 5 (docs/ch5-contract.md)
+  /**
+   * Where the step that brought `z` wants it (Step.bossAt, bossYaw, bossSpots; all settled on open floor): the Snorer's
+   * lanes. Null for a boss that came any other way (the dev spawn, a Testing Room 'spawn'): fall back to where it stands.
+   */
+  arena(z: Zombie): BossArena | null;
+  /** Wake the sleepers (dormant zombies) within `radius` m of (x, y, z), as gunfire does. Returns nothing: they come when they come. */
+  alert(x: number, y: number, zz: number, radius: number): void;
+  /**
+   * Teammates who could come and free held survivor `p`: on their feet and not held themselves (as for the room's own
+   * pinners, Testing Room bots count); on Easy and Normal only those within PIN_HELP.tiles path tiles of them. 0 = nobody:
+   * the moment for a hold's solo break (the Snatcher's, the Piggyback's, the Under-Bed's `soloBreak`).
+   */
+  helpers(p: Player): number;
+  /**
+   * Knock a non-boss zombie off balance for `secs` (state STAGGER, awake), sliding it at (vx, vz) m/s, easing off as any
+   * stun slide does (about 0.24 s of travel at that speed). A boss, or one already stunned for longer, is left alone.
+   * A gust or a roll bowling commons over; a vehicle shouldering them aside.
+   */
+  stagger(z: Zombie, secs: number, vx: number, vz: number): void;
+  /** The centre of the open floor tile nearest (x, y, z) on its storey (where a thing dropped or rolled may lie). */
+  openSpot(x: number, y: number, zz: number): Pos3;
 }
+/** A step boss's arena: where it was put, the way it faces (yaw: 0 = -z, PI/2 = -x) and the other spots it may use. */
+export interface BossArena { at: Pos3; yaw: number; spots: Pos3[] }
 
 /** One signature boss's behaviour. Hooks run on the server tick; all optional except `types`, `spawn` and `tick`. */
 export interface BossDef {
@@ -107,6 +132,11 @@ export interface BossDef {
   readonly types: readonly number[];
   /** A survivor it holds (pinned = its id) may still fire, but only at it (HitInfo.inside): the Snacker's swallow. Also sets PSTATUS.SWALLOWED. */
   readonly swallows?: boolean;
+  /**
+   * Module-driven specials only (server/specials): a survivor's shove reached it. Return true if that is dealt with (the
+   * room then skips the usual shove stagger and damage).
+   */
+  shovedSpecial?(z: Zombie, p: Player, h: BossHost): boolean;
   /**
    * Just spawned (hp already set from `host.hp(type)`, z.aux 0): set up `z.bs`. `parent`: what it split from, else null.
    * Spawned by Step.boss, the dev spawn ('dbgz') or host.spawn.
@@ -122,6 +152,12 @@ export interface BossDef {
    * comes off z.hp (0: none, e.g. a hit on an IV bag, whose own health the module keeps). Runs before the death check.
    */
   damage?(z: Zombie, dmg: number, hit: HitInfo, by: Player | null, h: BossHost): number;
+  /**
+   * It is about to die (its health just reached 0; it is already out of `h.zombies`): called before the room announces the
+   * kill ('zdie'), for an effect clients must get while they still have the zombie (the Snorer's SNORE_OFF). Most
+   * modules want `died` instead.
+   */
+  dying?(z: Zombie, by: Player | null, h: BossHost): void;
   /** z.hp reached 0: it is already out of `zombies` and 'zdie' is sent. Split, release commons, a feed line. */
   died?(z: Zombie, by: Player | null, h: BossHost): void;
   /** A survivor's shove reached it (bosses take no shove damage or stagger unless this does something). */

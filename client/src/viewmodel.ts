@@ -125,6 +125,39 @@ function gunParts(id: GunId, ink = INK_WORLD): { b: Batch; muzzle: P3; pump: boo
       trigger(0.0, 0.02);
       part(0.076, 0.13, 0.025, PAD, 0, 0.038, 0.305, -0.2);
       break;
+    case 'stargazer': {
+      // A long bolt-action in night blue with a walnut stock, and somebody's brass telescope held on top with silver tape:
+      // three draw tubes stepping down to the eyepiece, a wide objective lens up front, a star chart's worth of stickers.
+      const NIGHT = 0x2c3e7a, TAPE = 0xd8d4e4, LENS = 0x9fe0ff;
+      part(0.07, 0.085, 0.5, NIGHT, 0, 0.06, -0.16);
+      tube(0.019, 0.5, DARK, 0, 0.075, -0.64); tip();
+      tube(0.026, 0.05, STEEL, 0, 0.075, -0.865);
+      // Stock: wrist, comb and butt, a cheek rest, a rubber pad.
+      part(0.058, 0.09, 0.2, WOOD, 0, 0.035, 0.17, -0.12);
+      part(0.062, 0.125, 0.14, WOOD, 0, 0.02, 0.31);
+      part(0.066, 0.13, 0.025, PAD, 0, 0.02, 0.39);
+      deco(0.064, 0.03, 0.12, 0xa97148, 0, 0.09, 0.3);
+      part(0.05, 0.14, 0.07, WOOD, 0, -0.06, 0.06, 0.3);
+      // Fore-end under the barrel, the magazine box, the bolt and its ball handle.
+      part(0.06, 0.05, 0.3, WOOD, 0, 0.025, -0.45);
+      part(0.05, 0.07, 0.1, DARK, 0, -0.01, -0.12);
+      tube(0.014, 0.07, STEEL, 0.05, 0.085, 0.02, 'x'); ball(STEEL, 0.09, 0.07, 0.02, 0.02);
+      trigger(0.02, 0.02);
+      // The telescope: brass, fattest at the front.
+      tube(0.036, 0.2, BRASS, 0, 0.158, -0.33);
+      tube(0.03, 0.16, GOLD, 0, 0.158, -0.16);
+      tube(0.024, 0.14, BRASS, 0, 0.158, -0.02);
+      tube(0.03, 0.03, SOOT, 0, 0.158, 0.06);
+      tube(0.043, 0.03, BRASS, 0, 0.158, -0.44);
+      stud(0.034, 0.008, LENS, 0, 0.158, -0.457); stud(0.02, 0.008, LENS, 0, 0.158, 0.077);
+      stud(0.012, 0.01, 0xffffff, 0.012, 0.17, -0.459);
+      // Tape: two fat wraps round scope and rifle together, a torn end sticking out.
+      for (const z of [-0.3, -0.06]) { part(0.082, 0.15, 0.045, TAPE, 0, 0.108, z); deco(0.084, 0.012, 0.047, 0xb8b2c8, 0, 0.14, z); }
+      deco(0.05, 0.012, 0.03, TAPE, 0.05, 0.19, -0.3, 0.4);
+      // Stars on the receiver (both sides), gold on blue.
+      for (const sx of [-1, 1]) { deco(0.004, 0.03, 0.03, GOLD, sx * 0.036, 0.065, -0.2, Math.PI / 4); deco(0.004, 0.018, 0.018, GOLD, sx * 0.036, 0.085, -0.27, Math.PI / 4); deco(0.004, 0.014, 0.014, 0xffffff, sx * 0.036, 0.045, -0.3, Math.PI / 4); }
+      break;
+    }
     case 'rifle':
       // Teal: the old lavender body matched Last Stop's walls and fog.
       part(0.08, 0.11, 0.56, 0x2fb5a8, 0, 0.06, -0.18);

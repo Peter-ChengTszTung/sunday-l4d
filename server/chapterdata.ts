@@ -23,11 +23,15 @@ const chapterData = new Map<number, ChapterData>();
 export function dataFor(ch: number): ChapterData {
   let d = chapterData.get(ch);
   if (d) return d;
-  const L = getLevel(ch), regions = wandererRegions(L);
-  const { progress, open, spawnable } = regions;
-  d = { L, progress, open, spawnable, regions, route: routeOf(L) };
+  d = dataOf(getLevel(ch));
   chapterData.set(ch, d);
   return d;
+}
+/** The same for a level built in place (dev scripts: Room.loadTestLevel). Not cached. */
+export function dataOf(L: Level): ChapterData {
+  const regions = wandererRegions(L);
+  const { progress, open, spawnable } = regions;
+  return { L, progress, open, spawnable, regions, route: routeOf(L) };
 }
 
 /**
@@ -39,6 +43,9 @@ export function objectiveCells(L: Level, s: Step, doors: number, taken?: Set<num
   const add = (tx: number, tz: number, lv: number) => { if (!L.solidAt(tx, tz, doors, lv)) src.push(L.node(tx, tz, lv)); };
   if (s.kind === 'collect') {
     for (const p of L.def.pickups) if (p.kind === 'item' && p.group === s.group && !taken?.has(p.id)) add(cellOf(p.x), cellOf(p.z), L.storeyOf(p.y));
+  } else if (s.kind === 'split' && s.pair) {
+    // Both switches (docs/ch5-contract.md): the tiles round each.
+    for (const id of s.pair) { const m = L.def.pickups[id]; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) add(cellOf(m.x) + dx, cellOf(m.z) + dz, L.storeyOf(m.y)); }
   } else if (s.area) {
     const lv = s.area.lv ?? 0;
     for (let z = s.area.z0; z <= s.area.z1; z++) for (let x = s.area.x0; x <= s.area.x1; x++) add(x, z, lv);

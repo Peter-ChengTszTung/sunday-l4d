@@ -5,6 +5,7 @@ import * as pc from 'playcanvas';
 import { PLAYER, WEAPONS, ZTYPES, ZT, ZSTATE, PSTATE, PSTATUS, SURVIVORS, ANIM, MEDS, animMed, isCommon, isBoss } from '../../shared/constants';
 import { isIndoor, type Level } from '../../shared/level';
 import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../shared/protocol';
+import { SNORER } from '../../shared/bosses';
 import { Chibi, ActionTag, survivorLook, zombieLook, nameTag, type ChibiLook, type Pose } from './chibi';
 import { worldGun } from './viewmodel';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
@@ -38,8 +39,9 @@ const ACT_HEAR = 20;
 /** `y`/`ty`: the floor height it stands on (shown / latest snapshot); `sfxT`: alarm-ring timer; `vox`: seconds until a special's next presence cue. */
 export interface Zed { id: number; type: number; chibi: Chibi; x: number; y: number; z: number; ry: number; tx: number; ty: number; tz: number; tr: number; st: number; sfxT: number; vox: number;
   /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux: act and flags); 0 otherwise. */ aux: number;
+  /** The Snorer, once BFX.SNORE_OFF has come (bosses.ts sets it): the yaw he rolls off toward and for how many seconds. */ rollOff?: [number, number];
   /** Drawn last frame (not fog-hidden), posed last frame (on screen), and seconds of animation skipped while asleep far off (see update). */ shown: boolean; seen: boolean; idleT: number }
-interface Corpse { chibi: Chibi; t: number; vx: number; vz: number; x: number; y: number; z: number; scale: number }
+interface Corpse { chibi: Chibi; t: number; vx: number; vz: number; x: number; y: number; z: number; scale: number; /** The Snorer: seconds he rolls away for before he pops (he keeps his pose and turns over and over). */ roll?: number }
 
 /** You, as the remotes see you: where you stand (`y` feet, `gy` floor) and face. */
 export interface SelfView { id: number; x: number; y: number; z: number; gy: number; yaw: number }
@@ -85,6 +87,8 @@ const TIPS: Record<number, string> = {
   [ZT.WEEPER]: 'You hear sobbing: a Weeper. Give her a wide berth and do not shoot her — or kill her fast',
   [ZT.TINPOT]: 'New threat: Tinpot — its pots stop most of a bullet from the front. Shove it, flank it, or use a close-in weapon',
   [ZT.RAINCOAT]: 'New threat: Raincoat — fire does nothing to it',
+  [ZT.UNDERBED]: 'New threat: Under-Bed — it hides under cars and beds and grabs ankles. Shoot the slippers, or shove a caught teammate free',
+  [ZT.HARDHAT]: 'New threat: Hardhat — its helmet shrugs off headshots. Aim for the body',
 };
 
 const _a: V3 = { x: 0, y: 0, z: 0 }, _b: V3 = { x: 0, y: 0, z: 0 };
@@ -232,7 +236,7 @@ export class Remotes {
           else if (type === ZT.SNATCHER) sfx.at(y).lasso(x, z);
           else if (type === ZT.WEEPER) sfx.at(y).weeperWarn(x, z);
           else if (isBoss(type)) sfx.at(y).bossWindup(type, x, z); // sound: bosses tell through their own cue (or 'bfx'), not the Leaper's
-          else sfx.at(y).leap(x, z);
+          else if (type !== ZT.UNDERBED && type !== ZT.SNORER && type !== ZT.HARDHAT) sfx.at(y).leap(x, z); // never the chapter 5 types (the Snorer is a boss and is caught above already)
         }
         if (st === ZSTATE.CHARGE) sfx.at(y).chargeGo(x, z);
         // Swipes: at most ~7 a second however big the crowd around you is.
@@ -252,6 +256,13 @@ export class Remotes {
     const dx = zd.x - me.x, dz = zd.z - me.z, d = Math.hypot(dx, dz) || 1;
     const s = ZTYPES[zd.type].scale;
     zd.chibi.visible = true; // a fog-culled one still pops
+    if (zd.type === ZT.SNORER) {
+      // Done for: he does not pop where he lies, he rolls off (BFX.SNORE_OFF told bosses.ts which way and for how long; it left that on the Zed).
+      const yaw = zd.rollOff?.[0] ?? zd.ry + Math.PI, secs = Math.max(0.6, zd.rollOff?.[1] ?? SNORER.off);
+      this.corpses.push({ chibi: zd.chibi, t: 0, vx: -Math.sin(yaw) * 3.2, vz: -Math.cos(yaw) * 3.2, x: zd.x, y: zd.y, z: zd.z, scale: s, roll: secs });
+      sfx.at(zd.y).pop(zd.x, zd.z, zd.type);
+      return;
+    }
     this.corpses.push({ chibi: zd.chibi, t: 0, vx: (dx / d) * 3, vz: (dz / d) * 3, x: zd.x, y: zd.y, z: zd.z, scale: s });
     if (head) fx.burst({ x: zd.x, y: zd.y + 1.1 * s, z: zd.z }, 0xffd43b, 5, 4, 0.14, true, 0.4, 5);
     fx.burst({ x: zd.x, y: zd.y + 0.8 * s, z: zd.z }, 0xb4f05a, isBoss(zd.type) ? 16 : zd.type === ZT.CHARGER ? 9 : 4, 4, 0.1 * s);
@@ -377,7 +388,12 @@ export class Remotes {
       }
       m.swing -= dt;
       const busy = act !== ACT.NONE && m.swing <= 0;
-      m.chibi.animate(m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED ? 'down' : this.pinned.has(m.id) ? 'stagger' : m.swing > 0 ? (WEAPONS[m.gunW]?.id === 'machete' ? 'slash' : 'swing') : busy ? ACT_POSE[act] : m.speed > 1 ? 'run' : 'aim', time, dt, busy && m.speed > 1 ? 1 : 0);
+      // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
+      const carry = m.st === PSTATE.ALIVE && (m.status & PSTATUS.CARRY) !== 0, rooted = (m.status & PSTATUS.ROOTED) !== 0;
+      m.chibi.animate(m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED ? 'down' : rooted ? 'rooted' : this.pinned.has(m.id) ? 'stagger' : m.swing > 0 ? (WEAPONS[m.gunW]?.id === 'machete' ? 'slash' : 'swing') : busy ? ACT_POSE[act]
+        : carry ? 'carry' : m.anim & ANIM.SCOPE && m.st === PSTATE.ALIVE ? 'scope' : m.speed > 1 ? 'run' : 'aim', time, dt, (busy || carry) && m.speed > 1 ? 1 : 0);
+      // Buzzing on an Espresso: sparks off the top of the head.
+      if (near && m.status & PSTATUS.BUZZ && m.st === PSTATE.ALIVE && Math.random() < dt * 5) fx.puff(m.x + (Math.random() - 0.5) * 0.5, m.y + 1.5, m.z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.5, 1.6, (Math.random() - 0.5) * 1.5, 0xffd43b, 0.07, 0.45, -0.5, 0, true);
       m.tag.setRotation(cam.rot);
       m.actTag.set(act ? this.actText(m) : null, this.actProgress(m), ACT_COLOR[act]);
       if (act) m.actTag.entity.setRotation(cam.rot);
@@ -395,8 +411,12 @@ export class Remotes {
         g.setPosition(host.x + Math.sin(hry) * RIDE_BACK, host.y + 0.62, host.z + Math.cos(hry) * RIDE_BACK);
         g.setLocalEulerAngles(0, hry * RAD, 0);
       } else {
+        // (An Under-Bed under its prop is laid flat by its pose, chibi.ts: slippers out while it hides, arms out while it holds.)
         g.setPosition(z.x, z.y + (riding ? 0.62 : 0), z.z);
-        g.setLocalEulerAngles(0, z.ry * RAD, 0);
+        // An Under-Bed with an ankle in its hands stretches out from its spot toward whoever it has (up to its 2.2 m reach).
+        const held = z.type === ZT.UNDERBED && z.st === ZSTATE.PIN ? this.pinBy.get(z.id) : undefined, hv = held === me.id ? me : held !== undefined ? this.mates.get(held) : undefined;
+        if (hv) { z.chibi.reach = Math.hypot(hv.x - z.x, hv.z - z.z) / ZTYPES[z.type].scale; g.setLocalEulerAngles(0, Math.atan2(z.x - hv.x, z.z - hv.z) * RAD, 0); }
+        else g.setLocalEulerAngles(0, z.ry * RAD, 0);
       }
       // Out in the fog: not drawn (measured from its middle, so a Brute's head can't poke out).
       const p = g.getPosition();
@@ -435,6 +455,13 @@ export class Remotes {
       c.t += dt;
       c.x += c.vx * dt; c.z += c.vz * dt;
       c.chibi.group.setPosition(c.x, c.y, c.z);
+      if (c.roll) {
+        // Backwards, away from the team, out through the door behind him.
+        c.chibi.spin = -(c.t * c.t * 2.2 + c.t * 2); c.chibi.animate('idle', time, dt, 0);
+        if (Math.random() < dt * 14) fx.poof({ x: c.x + (Math.random() - 0.5) * 3, y: c.y + 0.15, z: c.z + (Math.random() - 0.5) * 3 }, 0xe8dcc0, 3, 0.45);
+        if (c.t > c.roll) { fx.poof({ x: c.x, y: c.y + 0.5, z: c.z }, 0xf3f0ff, 18, 0.9); this.releaseChibi(c.chibi); this.corpses.splice(i, 1); }
+        continue;
+      }
       c.chibi.tumble(Math.min(1.5, c.t * 6), Math.sin(Math.min(1, c.t / 0.4) * Math.PI) * 0.35, Math.min(1, c.t / 0.4), dt);
       if (c.t > 0.4) {
         fx.poof({ x: c.x, y: c.y + 0.2 * c.scale, z: c.z }, 0xf3f0ff, c.scale > 1.5 ? 14 : 6, 0.3 * c.scale);

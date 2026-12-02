@@ -38,10 +38,11 @@ export function buildTraps(L: Level, sfx: Sfx): TrapView {
       else ringT[id] = 0;
       if (!quiet) {
         const s = sfx.at(tr.y);
-        if (state === TRAP_ST.WARN) s.nightChirp(tr.x, tr.z);
-        else if (state === TRAP_ST.RING && tr.kind === 'light') s.nightLullaby(tr.x, tr.z);
-        else if (state === TRAP_ST.SPENT && was === TRAP_ST.RING) s.trapWindDown(tr.kind, tr.x, tr.z);
-        else if (state === TRAP_ST.SPENT) s.trapBreak(tr.kind, tr.x, tr.z);
+        // A 'light' trap's skin (Trap.skin: the nightlight, or 'alarm', the daylight security alarm) picks its warning and its ring.
+        if (state === TRAP_ST.WARN) s.nightChirp(tr.x, tr.z, tr.skin);
+        else if (state === TRAP_ST.RING && tr.kind === 'light') s.nightLullaby(tr.x, tr.z, tr.skin);
+        else if (state === TRAP_ST.SPENT && was === TRAP_ST.RING) s.trapWindDown(tr.kind, tr.x, tr.z, tr.skin);
+        else if (state === TRAP_ST.SPENT) s.trapBreak(tr.kind, tr.x, tr.z, tr.skin);
       }
       looks.set(id, state, live, ringT[id]);
     },
