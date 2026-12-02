@@ -43,92 +43,188 @@ export interface Lobby {
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** How many maps chapter `i`'s chapter is made of (1 for chapters 1-4, 2 for chapter 5's two parts). */
-export const chapterParts = (i: number): number => { const c = CHAPTERS[i]; return c ? CHAPTERS.filter((o) => o.campaign === c.campaign && o.no === c.no).length : 1; };
+export const chapterParts = (i: number): number => {
+  const c = CHAPTERS[i];
+  return c ? CHAPTERS.filter((o) => o.campaign === c.campaign && o.no === c.no).length : 1;
+};
 /** "part 1 of 2" for a map that is one part of a longer chapter, else ''. */
-export const partLabel = (i: number): string => { const c = CHAPTERS[i]; return c?.part ? t('part {p} of {of}', { p: c.part, of: chapterParts(i) }) : ''; };
+export const partLabel = (i: number): string => {
+  const c = CHAPTERS[i];
+  return c?.part ? t('part {p} of {of}', { p: c.part, of: chapterParts(i) }) : '';
+};
 /** A map's name as players read it: "Dead Quiet", or "Snooze Button, part 1 of 2". */
-export const chapterName = (i: number): string => { const c = CHAPTERS[i], part = partLabel(i); return !c ? '' : part ? t('{title}, {part}', { title: t(c.title), part }) : t(c.title); };
+export const chapterName = (i: number): string => {
+  const c = CHAPTERS[i],
+    part = partLabel(i);
+  return !c ? '' : part ? t('{title}, {part}', { title: t(c.title), part }) : t(c.title);
+};
 /** A campaign's heading in the chapter picker: "Campaign 2 · Chapter 5", "Campaign 1 · Chapters 1–4". */
 function campaignLabel(campaign: number): string {
-  const nos = CHAPTERS.filter((c) => c.campaign === campaign).map((c) => c.no), a = Math.min(...nos), b = Math.max(...nos);
-  return a === b ? t('Campaign {c} · Chapter {a}', { c: campaign, a }) : t('Campaign {c} · Chapters {a}–{b}', { c: campaign, a, b });
+  const nos = CHAPTERS.filter((c) => c.campaign === campaign).map((c) => c.no),
+    a = Math.min(...nos),
+    b = Math.max(...nos);
+  return a === b
+    ? t('Campaign {c} · Chapter {a}', { c: campaign, a })
+    : t('Campaign {c} · Chapters {a}–{b}', { c: campaign, a, b });
 }
 
 export function initLobby(deps: LobbyDeps): Lobby {
   const { net, sfx, params } = deps;
   const nameInput = $<HTMLInputElement>('name');
   const langSelect = $<HTMLSelectElement>('lang');
-  langSelect.replaceChildren(...LANGS.map((l) => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.label; return o; }));
+  langSelect.replaceChildren(
+    ...LANGS.map((l) => {
+      const o = document.createElement('option');
+      o.value = l.id;
+      o.textContent = l.label;
+      return o;
+    }),
+  );
   langSelect.value = lang;
-  langSelect.addEventListener('change', () => { setLang(langSelect.value as Lang); });
+  langSelect.addEventListener('change', () => {
+    setLang(langSelect.value as Lang);
+  });
   /** New-room difficulty (remembered like the chapter). */
   const diffSelect = $<HTMLSelectElement>('difficulty');
-  diffSelect.replaceChildren(...DIFFICULTIES.map((d) => { const o = document.createElement('option'); o.value = d.id; o.textContent = t('{a}: {b}', { a: t(d.label), b: t(d.hint) }); return o; }));
+  diffSelect.replaceChildren(
+    ...DIFFICULTIES.map((d) => {
+      const o = document.createElement('option');
+      o.value = d.id;
+      o.textContent = t('{a}: {b}', { a: t(d.label), b: t(d.hint) });
+      return o;
+    }),
+  );
   diffSelect.value = parseDifficulty(localStorage.getItem('chibi.diff') ?? 'normal');
   nameInput.value = params.get('name') ?? localStorage.getItem('chibi.name') ?? '';
-  const inviteCode = (params.get('room') ?? location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const inviteCode = (params.get('room') ?? location.hash.slice(1))
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
 
   const lobbyButtons = () => [...document.querySelectorAll<HTMLButtonElement>('#lobby button')];
-  const setButtons = (enabled: boolean): void => { for (const b of lobbyButtons()) b.disabled = !enabled; };
-  const message = (text: string): void => { $('lobbymsg').textContent = text; };
+  const setButtons = (enabled: boolean): void => {
+    for (const b of lobbyButtons()) b.disabled = !enabled;
+  };
+  const message = (text: string): void => {
+    $('lobbymsg').textContent = text;
+  };
   async function join(opts: Omit<JoinOpts, 'name'>): Promise<void> {
     setButtons(false);
     message('');
     sfx.unlock();
     try {
-      localStorage.setItem('chibi.name', nameInput.value.trim()); localStorage.setItem('chibi.ch', String(deps.chapter()));
+      localStorage.setItem('chibi.name', nameInput.value.trim());
+      localStorage.setItem('chibi.ch', String(deps.chapter()));
       localStorage.setItem('chibi.diff', diffSelect.value);
-    } catch { /* private mode */ }
-    try { await net.connect({ name: nameInput.value.trim(), ...opts }); }
-    catch (e) { message(tMsg((e as Error).message)); setButtons(true); }
+    } catch {
+      /* private mode */
+    }
+    try {
+      await net.connect({ name: nameInput.value.trim(), ...opts });
+    } catch (e) {
+      message(tMsg((e as Error).message));
+      setButtons(true);
+    }
   }
   $('create').addEventListener('submit', (e) => {
     e.preventDefault();
-    void join({ room: '', create: true, ch: deps.chapter(), cp: Number(startSelect.value), priv: $<HTMLInputElement>('priv').checked, diff: diffSelect.value });
+    void join({
+      room: '',
+      create: true,
+      ch: deps.chapter(),
+      cp: Number(startSelect.value),
+      priv: $<HTMLInputElement>('priv').checked,
+      diff: diffSelect.value,
+    });
   });
-  $('quick').addEventListener('click', () => { void join({ room: '' }); });
+  $('quick').addEventListener('click', () => {
+    void join({ room: '' });
+  });
   if (inviteCode) {
     $('invite').hidden = false;
     $('invitecode').textContent = inviteCode;
-    $('joininvite').addEventListener('click', () => { void join({ room: inviteCode }); });
+    $('joininvite').addEventListener('click', () => {
+      void join({ room: inviteCode });
+    });
   }
 
   /** Open rooms, polled while the lobby is showing. */
   async function refreshRooms(): Promise<void> {
     if (deps.inGame() || $('lobby').hidden) return;
     let list: RoomInfo[];
-    try { list = await (await fetch('/api/rooms', { cache: 'no-store' })).json(); } catch { return; }
+    try {
+      list = await (await fetch('/api/rooms', { cache: 'no-store' })).json();
+    } catch {
+      return;
+    }
     const ul = $('rooms');
     $('roomcount').textContent = list.length ? `(${list.length})` : '';
-    if (!list.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = t('No open rooms yet. Create one!'); ul.replaceChildren(li); return; }
-    ul.replaceChildren(...list.map((r) => {
+    if (!list.length) {
       const li = document.createElement('li');
-      const rt = document.createElement('div'); rt.className = 'rt';
-      const code = document.createElement('b'); code.textContent = r.code;
-      rt.append(code, t('Ch {n} · {title}', { n: CHAPTERS[r.ch]?.no ?? r.ch + 1, title: chapterName(r.ch) || t(r.title) }));
-      const diff = parseDifficulty(r.diff ?? 'normal');
-      if (diff !== 'normal') { const d = document.createElement('span'); d.className = `rd ${diff}`; d.textContent = t(difficultyLabel(diff)); rt.append(d); }
-      const st = document.createElement('div'); st.className = 'rs';
-      st.textContent = `${r.state === 'play' ? t('Step {n}/{of}: {obj}', { n: r.step, of: r.steps, obj: t(r.objective) }) : t(r.state === 'won' ? 'Chapter complete' : 'Regrouping')} · ${r.players.length}/${r.max} ${r.players.join(', ')}`;
-      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn';
-      btn.textContent = t(r.players.length >= r.max ? 'FULL' : 'JOIN');
-      btn.disabled = r.players.length >= r.max;
-      btn.addEventListener('click', () => { void join({ room: r.code }); });
-      li.append(rt, btn, st);
-      return li;
-    }));
+      li.className = 'empty';
+      li.textContent = t('No open rooms yet. Create one!');
+      ul.replaceChildren(li);
+      return;
+    }
+    ul.replaceChildren(
+      ...list.map((r) => {
+        const li = document.createElement('li');
+        const rt = document.createElement('div');
+        rt.className = 'rt';
+        const code = document.createElement('b');
+        code.textContent = r.code;
+        rt.append(
+          code,
+          t('Ch {n} · {title}', {
+            n: CHAPTERS[r.ch]?.no ?? r.ch + 1,
+            title: chapterName(r.ch) || t(r.title),
+          }),
+        );
+        const diff = parseDifficulty(r.diff ?? 'normal');
+        if (diff !== 'normal') {
+          const d = document.createElement('span');
+          d.className = `rd ${diff}`;
+          d.textContent = t(difficultyLabel(diff));
+          rt.append(d);
+        }
+        const st = document.createElement('div');
+        st.className = 'rs';
+        st.textContent = `${r.state === 'play' ? t('Step {n}/{of}: {obj}', { n: r.step, of: r.steps, obj: t(r.objective) }) : t(r.state === 'won' ? 'Chapter complete' : 'Regrouping')} · ${r.players.length}/${r.max} ${r.players.join(', ')}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn';
+        btn.textContent = t(r.players.length >= r.max ? 'FULL' : 'JOIN');
+        btn.disabled = r.players.length >= r.max;
+        btn.addEventListener('click', () => {
+          void join({ room: r.code });
+        });
+        li.append(rt, btn, st);
+        return li;
+      }),
+    );
   }
-  setInterval(() => { void refreshRooms(); }, 3000);
+  setInterval(() => {
+    void refreshRooms();
+  }, 3000);
   void refreshRooms();
 
   // Chapter picker (also swaps the lobby backdrop).
   const chapterSelect = $<HTMLSelectElement>('chapter');
   // One group per campaign; a two-map chapter lists each part ("5. Snooze Button, part 1 of 2"), chapters 1-4 as ever ("3. Title").
-  chapterSelect.replaceChildren(...[...new Set(CHAPTERS.map((c) => c.campaign))].map((campaign) => {
-    const g = document.createElement('optgroup'); g.label = campaignLabel(campaign);
-    g.append(...CHAPTERS.filter((c) => c.campaign === campaign).map((c) => { const o = document.createElement('option'); o.value = String(c.index); o.textContent = `${c.no}. ${chapterName(c.index)}`; return o; }));
-    return g;
-  }));
+  chapterSelect.replaceChildren(
+    ...[...new Set(CHAPTERS.map((c) => c.campaign))].map((campaign) => {
+      const g = document.createElement('optgroup');
+      g.label = campaignLabel(campaign);
+      g.append(
+        ...CHAPTERS.filter((c) => c.campaign === campaign).map((c) => {
+          const o = document.createElement('option');
+          o.value = String(c.index);
+          o.textContent = `${c.no}. ${chapterName(c.index)}`;
+          return o;
+        }),
+      );
+      return g;
+    }),
+  );
   chapterSelect.value = String(deps.chapter());
   const startSelect = $<HTMLSelectElement>('startat');
   /** "Start at" choices: the chapter start or any of its checkpoint safe rooms. */
@@ -137,16 +233,36 @@ export function initLobby(deps: LobbyDeps): Lobby {
     deps.level().def.steps.forEach((s, i) => {
       if (s.kind !== 'gather' || !s.checkpoint) return;
       // English drops the verb ("Regroup in the diner" → "the diner"); other languages show the whole objective.
-      const where = lang === 'en' ? s.objective.replace(/^(Get everyone into|Regroup in|Shelter in|Hole up in|Rest up in|Lock yourselves in)\s+/i, '') : t(s.objective);
+      const where =
+        lang === 'en'
+          ? s.objective.replace(
+              /^(Get everyone into|Regroup in|Shelter in|Hole up in|Rest up in|Lock yourselves in)\s+/i,
+              '',
+            )
+          : t(s.objective);
       opts.push([i, t('Safe room {n}: {where}', { n: opts.length, where })]);
     });
-    startSelect.replaceChildren(...opts.map(([v, label]) => { const o = document.createElement('option'); o.value = String(v); o.textContent = label; return o; }));
+    startSelect.replaceChildren(
+      ...opts.map(([v, label]) => {
+        const o = document.createElement('option');
+        o.value = String(v);
+        o.textContent = label;
+        return o;
+      }),
+    );
   }
   fillStarts();
-  chapterSelect.addEventListener('change', () => { deps.loadChapter(Number(chapterSelect.value)); fillStarts(); });
+  chapterSelect.addEventListener('change', () => {
+    deps.loadChapter(Number(chapterSelect.value));
+    fillStarts();
+  });
 
   return {
-    join, refreshRooms, setButtons, message, inviteCode,
+    join,
+    refreshRooms,
+    setButtons,
+    message,
+    inviteCode,
     pickedChapter: () => Number(chapterSelect.value),
     startAt: () => Number(startSelect.value),
   };

@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "ignorePatterns": [
+    ".agents/",
+    ".claude/skills/",
+    "client/src/pvs/",
+    "skills-lock.json",
+    "package-lock.json"
+  ]
+}

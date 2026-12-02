@@ -6,17 +6,17 @@ doors before they go into a chapter. People, browser agents and headless scripts
 **Phase 2 agents:** add at least one scenario for each feature you build (see "Writing a scenario"), and keep
 `npm run test:scenarios` passing.
 
-| Piece | File |
-|---|---|
-| Map, bays, spots | `shared/testroom.ts` (`TESTROOM_CH = 99`, not in `CHAPTERS`; `getLevel(99)` returns it) |
-| Command list, line parser, debug-shape kinds | `shared/testcmd.ts` (`COMMANDS`, `parseLine`, `DSHAPE`) |
-| Command layer, clock, recording, overlay shapes | `server/sandbox.ts` (`Room.sandbox`) |
-| Bot teammates | `server/testbots.ts` |
-| Room hooks | `server/room.ts`, grep `sandbox` (each one has a comment) |
-| Panel, console line, `window.__test` | `client/src/testroom.ts` (wired in `client/src/main.ts`) |
-| Debug overlay | `client/src/testoverlay.ts` |
-| Headless runner and kit | `scripts/scenarios.ts`, `scripts/scenarios/kit.ts`, scenarios in `scripts/scenarios/*.ts` |
-| zh-hant | `client/src/locales/zh-hant/testroom.ts` (`npm run check:i18n` checks the map labels, bays and command help) |
+| Piece                                           | File                                                                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Map, bays, spots                                | `shared/testroom.ts` (`TESTROOM_CH = 99`, not in `CHAPTERS`; `getLevel(99)` returns it)                      |
+| Command list, line parser, debug-shape kinds    | `shared/testcmd.ts` (`COMMANDS`, `parseLine`, `DSHAPE`)                                                      |
+| Command layer, clock, recording, overlay shapes | `server/sandbox.ts` (`Room.sandbox`)                                                                         |
+| Bot teammates                                   | `server/testbots.ts`                                                                                         |
+| Room hooks                                      | `server/room.ts`, grep `sandbox` (each one has a comment)                                                    |
+| Panel, console line, `window.__test`            | `client/src/testroom.ts` (wired in `client/src/main.ts`)                                                     |
+| Debug overlay                                   | `client/src/testoverlay.ts`                                                                                  |
+| Headless runner and kit                         | `scripts/scenarios.ts`, `scripts/scenarios/kit.ts`, scenarios in `scripts/scenarios/*.ts`                    |
+| zh-hant                                         | `client/src/locales/zh-hant/testroom.ts` (`npm run check:i18n` checks the map labels, bays and command help) |
 
 ## Opening it
 
@@ -39,22 +39,22 @@ All values are in metres; `y` is shown only for storey 1. Yaw 0 faces -z. `tp BA
 `spawn TYPE BAY` uses the spawn spot. `cam BAY` (console) or `__test.camera(BAY)` uses the camera spot, looking
 at the spawn spot. `scripts/scenarios/testroom.ts` checks that every spot is open floor.
 
-| id | For | stand (x, z) | spawn (x, [y,] z) | camera |
-|---|---|---|---|---|
-| `hub` | Spawn hub (west end of the spine) | 11, 65 | 25, 65 | 7, 65, yaw -1.57, pitch 0 |
-| `arena` | Open floor: any zombie, hordes, bots | 29, 49 | 29, 25 | 29, 55, yaw 0, pitch -0.15 |
-| `corridor` | 42 m corridor ending in a wall bay: Charger rush and wall pin (stand has the wall 1 m behind) | 69, 7 | 69, 23 | 77, 15, yaw 2.55, pitch -0.2 |
-| `pillars` | 2x2 pillars that break line of sight: inhale, lasso | 107, 53 | 107, 21 | 125, 55, yaw 0.54, pitch -0.12 |
-| `cover` | 1.1 m knee walls, and a raised platform on storey 1 (stairs at x 168-171, z 24-31): shockwaves, cover | 155, 53 | 155, 25 | 141, 57, yaw -0.41, pitch -0.12 |
-| `dark` | Indoors, no lamps, dog-leg entrance, a deep shade (`client/src/atmo.ts` LOOK.testroom; the torch is not dimmed): Weeper, torch | 197, 47 | 197, 21 | 197, 49, yaw 0, pitch -0.1 |
-| `hazard` | Goo and fire (`hazard`), Piggyback steering; GOO and FIRE marks on the floor | 237, 41 | 237, 25 | 237, 57, yaw 0, pitch -0.2 |
-| `stairs` | Stairs (+x), a ladder (-z) and a deck on storey 1 | 13, 101 | 35, 4.2, 105 | 11, 81, yaw -2.45, pitch 0.05 |
-| `traps` | Alarm cars (traps 0-2) and nightlights on the south wall (traps 3-5) | 75, 79 | 75, 105 | 75, 77, yaw 3.14, pitch -0.15 |
-| `burst` | Corridor going south past burst room 0 (fuse, west), 1 (behind, east), 2 (either + Charger, west) | 125, 75 | 125, 101 | 125, 75, yaw 3.14, pitch -0.12 |
-| `guns` | Mounts 0 minigun, 1 cannon, 2 rockets, facing south down lanes A, B, C | 183, 75 | 183, 111 | 183, 75, yaw 3.14, pitch -0.1 |
-| `weapons` | A rack of every pickup on the north wall, a firing line, marks at 10, 20 and 40 m | 237, 81 | 237, 91 | 237, 79, yaw 3.14, pitch -0.08 |
-| `quest` | Chapter 5's step kinds (`docs/ch5-contract.md`): a bus on a track (vehicle 0, z 25), two drums and a DELIVER square, switch A (west) and B (east) | 301, 53 | 301, 35 | 301, 57, yaw 0, pitch -0.15 |
-| `hides` | Under-Bed hide spots: 0 under a car, 1 under a bed; a security alarm on the south wall (trap 6) | 285, 79 | 285, 105 | 285, 77, yaw 3.14, pitch -0.15 |
+| id         | For                                                                                                                                               | stand (x, z) | spawn (x, [y,] z) | camera                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------------- | ------------------------------- |
+| `hub`      | Spawn hub (west end of the spine)                                                                                                                 | 11, 65       | 25, 65            | 7, 65, yaw -1.57, pitch 0       |
+| `arena`    | Open floor: any zombie, hordes, bots                                                                                                              | 29, 49       | 29, 25            | 29, 55, yaw 0, pitch -0.15      |
+| `corridor` | 42 m corridor ending in a wall bay: Charger rush and wall pin (stand has the wall 1 m behind)                                                     | 69, 7        | 69, 23            | 77, 15, yaw 2.55, pitch -0.2    |
+| `pillars`  | 2x2 pillars that break line of sight: inhale, lasso                                                                                               | 107, 53      | 107, 21           | 125, 55, yaw 0.54, pitch -0.12  |
+| `cover`    | 1.1 m knee walls, and a raised platform on storey 1 (stairs at x 168-171, z 24-31): shockwaves, cover                                             | 155, 53      | 155, 25           | 141, 57, yaw -0.41, pitch -0.12 |
+| `dark`     | Indoors, no lamps, dog-leg entrance, a deep shade (`client/src/atmo.ts` LOOK.testroom; the torch is not dimmed): Weeper, torch                    | 197, 47      | 197, 21           | 197, 49, yaw 0, pitch -0.1      |
+| `hazard`   | Goo and fire (`hazard`), Piggyback steering; GOO and FIRE marks on the floor                                                                      | 237, 41      | 237, 25           | 237, 57, yaw 0, pitch -0.2      |
+| `stairs`   | Stairs (+x), a ladder (-z) and a deck on storey 1                                                                                                 | 13, 101      | 35, 4.2, 105      | 11, 81, yaw -2.45, pitch 0.05   |
+| `traps`    | Alarm cars (traps 0-2) and nightlights on the south wall (traps 3-5)                                                                              | 75, 79       | 75, 105           | 75, 77, yaw 3.14, pitch -0.15   |
+| `burst`    | Corridor going south past burst room 0 (fuse, west), 1 (behind, east), 2 (either + Charger, west)                                                 | 125, 75      | 125, 101          | 125, 75, yaw 3.14, pitch -0.12  |
+| `guns`     | Mounts 0 minigun, 1 cannon, 2 rockets, facing south down lanes A, B, C                                                                            | 183, 75      | 183, 111          | 183, 75, yaw 3.14, pitch -0.1   |
+| `weapons`  | A rack of every pickup on the north wall, a firing line, marks at 10, 20 and 40 m                                                                 | 237, 81      | 237, 91           | 237, 79, yaw 3.14, pitch -0.08  |
+| `quest`    | Chapter 5's step kinds (`docs/ch5-contract.md`): a bus on a track (vehicle 0, z 25), two drums and a DELIVER square, switch A (west) and B (east) | 301, 53      | 301, 35           | 301, 57, yaw 0, pitch -0.15     |
+| `hides`    | Under-Bed hide spots: 0 under a car, 1 under a bed; a security alarm on the south wall (trap 6)                                                   | 285, 79      | 285, 105          | 285, 77, yaw 3.14, pitch -0.15  |
 
 The bench is a sealed closet at (3, 133) for bench bots. Ids are in `shared/testroom.ts`: `TEST_TRAPS`,
 `TEST_BURSTS`, `TEST_MOUNTS`, `RACK`, and for chapter 5 `TEST_QUESTS`, `TEST_VEHICLE`, `TEST_HIDES`.
@@ -73,36 +73,36 @@ be numbers, `x,z` or `x,y,z` lists, `on`/`off`/`true`/`false`, or words.
 - **WHO** is `me` (the default: the sender, or in scripts the first survivor who is not a bot), `all`, a name, or a
   player id.
 
-| Command | What it does |
-|---|---|
-| `help [cmd]` | Lists commands. The console also explains each one in zh-hant. |
-| `bays` | Bays and spots, in metres. |
-| `spawn TYPE [WHERE] [N] [count=N] [asleep] [awake] [frozen] [target=WHO]` | Spawns any `ZTYPES` id (`walker` ... `bell`; `pillow` = `pillowL`). <br>• Spawns go through `Room.spawn`, so boss modules run `spawn`, and a signature boss sends `'boss'`. <br>• Spawned zombies face you. <br>• `asleep`: dormant. <br>• A Weeper sits unless `awake`. <br>• `frozen`: no AI. <br>• `target`: it only goes for that survivor. <br>Returns `ids`. |
-| `clear [zombies\|hazards\|all]` | Removes zombies (unpinning survivors properly) and/or puddles, fires and lures. Hazards also re-arm traps. |
-| `reset` | `Room.reset`: traps, burst rooms, doors and zombies; everyone goes to the hub (bench bots go back to the bench). |
-| `god [on\|off] [WHO]` | No damage, per survivor. Bench bots always have it. |
-| `give WHAT [WHO]` | A weapon id, `ammo`, `armor`, a med (`medkit`, `plaster`, `vitamins`, `cocoa`), a throwable, or `kit`. The server state is set, and a `'got'` for the rack pickup of that kind makes the client equip it. |
-| `tp WHERE [WHO]` | Teleport (`Room.teleport`: unpins, lets go of a mount, sends a `'tp'` event). |
-| `hp N [WHO] [z=ID]` | Sets health. A downed or dead survivor stands back up. `z=ID` sets a zombie's health instead. |
-| `difficulty easy\|normal\|hard\|nightmare` | Takes effect at once; boss health is set when it spawns. |
-| `survivors N` | Team size, made with idle bench bots. Everything that scales by team size (special slots, horde size, burst size, boss health through `fighting()`, solo rules) uses the real count. Zombies never target bench bots. |
-| `horde [SIZE] [WHERE]` | No WHERE: a team horde (`Room.horde`, SIZE x a full one). With WHERE: a wave from there (`miniHorde`); SIZE of 3 or more is a walker count, below 3 a fraction of a full horde. |
-| `trigger trap ID` | Sets off a car, or makes a nightlight play (`Traps.devTrigger`). |
-| `trigger burst ID [mode=fuse\|behind\|dud\|auto]` | Bursts the room now. With `mode`, it is instead armed to go by that trigger (so you can test the trigger itself). |
-| `trigger step [boss=ID] [at=WHERE] [brute] [horde]` | Begins the step again with those fields, exactly as a chapter's step would (`Room.runStep`). |
-| `trigger boss ID [WHERE]` | Shorthand for `step boss=ID at=WHERE`: the `Step.boss` path, `pendingBoss` then `spawnStepBoss`. |
-| `trigger hide ID` | Puts an Under-Bed under hide spot ID (`Hiders.place`); it grabs whoever comes within reach. Returns `ids`. |
-| `trigger hides` | Rolls and fills every hide spot as the start of a real attempt does (`Hiders.reset`: `UNDERBED` pacing for this room's survivors and difficulty, the teaching spot Hide 0 always, none within `UNDERBED.clear` m of a survivor), after clearing out any Under-Bed still hiding. Returns `ids` and `hides`; `state` lists the filled spots as `hides`. The Testing Room never fills spots by itself. |
-| `quest escort\|carry\|split\|off` | Begins the quest yard's step of that kind for real (`Room.runQuest`): `server/quests.ts` runs it and it completes back to step 0 ("no objective"). `off` abandons it. Items and switches are fresh each time; the bus stays where its last leg left it until `reset`. |
-| `hazard goo\|fire [WHERE] [r=M] [life=S]` | A goo puddle (default r 3, 30 s), or a fire patch thrown by you. |
-| `freeze [on\|off] [ZID...]` | Freezes all AI, or the listed zombies. Frozen zombies still take damage, and a boss still finishes what can't wait (`BossDef.frozen`: a Pillow Pile hit past its threshold splits; its pieces stay frozen). `freeze off` with no ids also lifts every per-zombie freeze (`frozen` spawns included). |
-| `time SCALE` | 0.1 to 4. Steps stay fixed at 1/30 s; the scale changes how many run per real tick. |
-| `pause` / `resume` / `tick N` | `tick N` runs N fixed steps and leaves the world paused. |
-| `events [TYPE] [since=S] [limit=N]` / `events clear` | The recorded event log: every `GameEvent` with room time and step count (last 20 000). |
-| `state [zombies\|players\|pins\|traps\|bursts\|all]` | See below. |
-| `bot add [NAME] [MODE] [ARG] [weapon=ID]`, `bot NAME MODE [ARG]`, `bot remove NAME\|all` | Bot teammates (see "Bots"). |
-| `overlay [on\|off]` | Server debug shapes (pin links, each special's or boss's sight line to its target, and module shapes). |
-| `cam BAY` | Console and `__test` only: stand on a bay's camera spot and look. |
+| Command                                                                                  | What it does                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `help [cmd]`                                                                             | Lists commands. The console also explains each one in zh-hant.                                                                                                                                                                                                                                                                                                                                      |
+| `bays`                                                                                   | Bays and spots, in metres.                                                                                                                                                                                                                                                                                                                                                                          |
+| `spawn TYPE [WHERE] [N] [count=N] [asleep] [awake] [frozen] [target=WHO]`                | Spawns any `ZTYPES` id (`walker` ... `bell`; `pillow` = `pillowL`). <br>• Spawns go through `Room.spawn`, so boss modules run `spawn`, and a signature boss sends `'boss'`. <br>• Spawned zombies face you. <br>• `asleep`: dormant. <br>• A Weeper sits unless `awake`. <br>• `frozen`: no AI. <br>• `target`: it only goes for that survivor. <br>Returns `ids`.                                  |
+| `clear [zombies\|hazards\|all]`                                                          | Removes zombies (unpinning survivors properly) and/or puddles, fires and lures. Hazards also re-arm traps.                                                                                                                                                                                                                                                                                          |
+| `reset`                                                                                  | `Room.reset`: traps, burst rooms, doors and zombies; everyone goes to the hub (bench bots go back to the bench).                                                                                                                                                                                                                                                                                    |
+| `god [on\|off] [WHO]`                                                                    | No damage, per survivor. Bench bots always have it.                                                                                                                                                                                                                                                                                                                                                 |
+| `give WHAT [WHO]`                                                                        | A weapon id, `ammo`, `armor`, a med (`medkit`, `plaster`, `vitamins`, `cocoa`), a throwable, or `kit`. The server state is set, and a `'got'` for the rack pickup of that kind makes the client equip it.                                                                                                                                                                                           |
+| `tp WHERE [WHO]`                                                                         | Teleport (`Room.teleport`: unpins, lets go of a mount, sends a `'tp'` event).                                                                                                                                                                                                                                                                                                                       |
+| `hp N [WHO] [z=ID]`                                                                      | Sets health. A downed or dead survivor stands back up. `z=ID` sets a zombie's health instead.                                                                                                                                                                                                                                                                                                       |
+| `difficulty easy\|normal\|hard\|nightmare`                                               | Takes effect at once; boss health is set when it spawns.                                                                                                                                                                                                                                                                                                                                            |
+| `survivors N`                                                                            | Team size, made with idle bench bots. Everything that scales by team size (special slots, horde size, burst size, boss health through `fighting()`, solo rules) uses the real count. Zombies never target bench bots.                                                                                                                                                                               |
+| `horde [SIZE] [WHERE]`                                                                   | No WHERE: a team horde (`Room.horde`, SIZE x a full one). With WHERE: a wave from there (`miniHorde`); SIZE of 3 or more is a walker count, below 3 a fraction of a full horde.                                                                                                                                                                                                                     |
+| `trigger trap ID`                                                                        | Sets off a car, or makes a nightlight play (`Traps.devTrigger`).                                                                                                                                                                                                                                                                                                                                    |
+| `trigger burst ID [mode=fuse\|behind\|dud\|auto]`                                        | Bursts the room now. With `mode`, it is instead armed to go by that trigger (so you can test the trigger itself).                                                                                                                                                                                                                                                                                   |
+| `trigger step [boss=ID] [at=WHERE] [brute] [horde]`                                      | Begins the step again with those fields, exactly as a chapter's step would (`Room.runStep`).                                                                                                                                                                                                                                                                                                        |
+| `trigger boss ID [WHERE]`                                                                | Shorthand for `step boss=ID at=WHERE`: the `Step.boss` path, `pendingBoss` then `spawnStepBoss`.                                                                                                                                                                                                                                                                                                    |
+| `trigger hide ID`                                                                        | Puts an Under-Bed under hide spot ID (`Hiders.place`); it grabs whoever comes within reach. Returns `ids`.                                                                                                                                                                                                                                                                                          |
+| `trigger hides`                                                                          | Rolls and fills every hide spot as the start of a real attempt does (`Hiders.reset`: `UNDERBED` pacing for this room's survivors and difficulty, the teaching spot Hide 0 always, none within `UNDERBED.clear` m of a survivor), after clearing out any Under-Bed still hiding. Returns `ids` and `hides`; `state` lists the filled spots as `hides`. The Testing Room never fills spots by itself. |
+| `quest escort\|carry\|split\|off`                                                        | Begins the quest yard's step of that kind for real (`Room.runQuest`): `server/quests.ts` runs it and it completes back to step 0 ("no objective"). `off` abandons it. Items and switches are fresh each time; the bus stays where its last leg left it until `reset`.                                                                                                                               |
+| `hazard goo\|fire [WHERE] [r=M] [life=S]`                                                | A goo puddle (default r 3, 30 s), or a fire patch thrown by you.                                                                                                                                                                                                                                                                                                                                    |
+| `freeze [on\|off] [ZID...]`                                                              | Freezes all AI, or the listed zombies. Frozen zombies still take damage, and a boss still finishes what can't wait (`BossDef.frozen`: a Pillow Pile hit past its threshold splits; its pieces stay frozen). `freeze off` with no ids also lifts every per-zombie freeze (`frozen` spawns included).                                                                                                 |
+| `time SCALE`                                                                             | 0.1 to 4. Steps stay fixed at 1/30 s; the scale changes how many run per real tick.                                                                                                                                                                                                                                                                                                                 |
+| `pause` / `resume` / `tick N`                                                            | `tick N` runs N fixed steps and leaves the world paused.                                                                                                                                                                                                                                                                                                                                            |
+| `events [TYPE] [since=S] [limit=N]` / `events clear`                                     | The recorded event log: every `GameEvent` with room time and step count (last 20 000).                                                                                                                                                                                                                                                                                                              |
+| `state [zombies\|players\|pins\|traps\|bursts\|all]`                                     | See below.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `bot add [NAME] [MODE] [ARG] [weapon=ID]`, `bot NAME MODE [ARG]`, `bot remove NAME\|all` | Bot teammates (see "Bots").                                                                                                                                                                                                                                                                                                                                                                         |
+| `overlay [on\|off]`                                                                      | Server debug shapes (pin links, each special's or boss's sight line to its target, and module shapes).                                                                                                                                                                                                                                                                                              |
+| `cam BAY`                                                                                | Console and `__test` only: stand on a bay's camera spot and look.                                                                                                                                                                                                                                                                                                                                   |
 
 `state` returns:
 
@@ -138,13 +138,14 @@ be numbers, `x,z` or `x,y,z` lists, `on`/`off`/`true`/`false`, or words.
 Every call returns a Promise of the command's result; a refusal rejects.
 
 ```js
-await __test.god(true); await __test.overlay(true);
-await __test.camera('corridor');                       // stand on the camera spot, looking at the action
+await __test.god(true);
+await __test.overlay(true);
+await __test.camera('corridor'); // stand on the camera spot, looking at the action
 const { ids } = await __test.spawn('charger', 'corridor');
 await __test.bot('add', 'Helper', 'shove');
-const s = await __test.until((s) => s.pins.length > 0, 10);   // poll state until true
-await __test.events('pin');                            // { events: [{ t, k, ev }] }
-await __test.cmd('trigger boss bell arena');           // any console line
+const s = await __test.until((s) => s.pins.length > 0, 10); // poll state until true
+await __test.events('pin'); // { events: [{ t, k, ev }] }
+await __test.cmd('trigger boss bell arena'); // any console line
 await __test.call('spawn', ['walker', 'arena'], { count: 5, frozen: true });
 ```
 
@@ -183,13 +184,13 @@ hop and a `'pull'` move it (`testbots.ts` botPush, eased out as `main.ts` update
 slapped, inhaled and swallowed. Dev rooms let it fire weapons it never picked up (rifle by default,
 `weapon=ID`).
 
-| Mode | What it does |
-|---|---|
-| `stand` | Nothing (the default). |
-| `follow [WHO]` | Walks the walk graph to within 2.2 m of WHO (default: the sender). |
-| `goto WHERE` | Walks there and stops. |
-| `shove [WHO]` | Goes to a held or sheeted teammate (WHO, or anyone who needs it). A pinning Charger is shoved itself, which counts toward `CHARGER.pinBreakDmg`. A lasso, a rider or a sheet is cleared by shoving the teammate. Shoves every 0.6 s; the server's fatigue rules apply. |
-| `shoot [ZID]` | Faces and fires at that zombie (or the nearest one in sight and range) at the weapon's rate, claiming body hits only when it has line of sight. |
+| Mode           | What it does                                                                                                                                                                                                                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stand`        | Nothing (the default).                                                                                                                                                                                                                                                 |
+| `follow [WHO]` | Walks the walk graph to within 2.2 m of WHO (default: the sender).                                                                                                                                                                                                     |
+| `goto WHERE`   | Walks there and stops.                                                                                                                                                                                                                                                 |
+| `shove [WHO]`  | Goes to a held or sheeted teammate (WHO, or anyone who needs it). A pinning Charger is shoved itself, which counts toward `CHARGER.pinBreakDmg`. A lasso, a rider or a sheet is cleared by shoving the teammate. Shoves every 0.6 s; the server's fatigue rules apply. |
+| `shoot [ZID]`  | Faces and fires at that zombie (or the nearest one in sight and range) at the weapon's rate, claiming body hits only when it has line of sight.                                                                                                                        |
 
 Bots in every mode except `stand` help a downed teammate up when they are right beside them. `bot add` puts the
 bot beside the sender. Bench bots (`survivors N`) never act.
@@ -205,14 +206,14 @@ import { scenario } from './kit';
 import { ZSTATE } from '../../shared/constants';
 
 export default scenario({
-  name: 'bell-slam-cover',                 // unique; `npm run test:scenarios -- bell-slam-cover`
+  name: 'bell-slam-cover', // unique; `npm run test:scenarios -- bell-slam-cover`
   about: 'A survivor behind a knee wall is not knocked down by the slam ring',
-  seed: 1,                                 // optional
+  seed: 1, // optional
   run(t) {
     // Setup: commands, the same as the console.
     t.cmd('god on');
     t.cmd('tp cover');
-    const [bell] = t.spawn('bell cover');  // returns the Zombie objects
+    const [bell] = t.spawn('bell cover'); // returns the Zombie objects
     t.cmd('bot add Buddy stand');
     // Steps: drive time.
     t.until(() => t.events('bfx').some((e) => e[2] === 31 /* BELL_SLAM */), 15, 'the first slam');
@@ -226,15 +227,15 @@ export default scenario({
 
 The kit, `T` in `scripts/scenarios/kit.ts`:
 
-| Group | Members |
-|---|---|
-| Fields | `t.room`, `t.sb` (the `Sandbox`), `t.me` (the tester) |
-| Commands | `cmd(line, from?)`, `spawn(args)` |
-| Time | `ticks(n)`, `run(secs)`, `until(pred, maxSecs, what)` (checked after every step; fails on timeout), `time` |
-| Looking | `state()`, `zombie(id)`, `zombies(typeId?)`, `player(name)`, `events(type?, since?)`, `spot('bay[.stand\|.cam]')` |
+| Group                                       | Members                                                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Fields                                      | `t.room`, `t.sb` (the `Sandbox`), `t.me` (the tester)                                                                                  |
+| Commands                                    | `cmd(line, from?)`, `spawn(args)`                                                                                                      |
+| Time                                        | `ticks(n)`, `run(secs)`, `until(pred, maxSecs, what)` (checked after every step; fails on timeout), `time`                             |
+| Looking                                     | `state()`, `zombie(id)`, `zombies(typeId?)`, `player(name)`, `events(type?, since?)`, `spot('bay[.stand\|.cam]')`                      |
 | Acting as a survivor (real client messages) | `face(p, x, z)`, `fire(p, z, { w, head, part, hits })`, `fireAt(p, x, y, z, w?)` (a claimed bullet end point, e.g. a trap), `shove(p)` |
-| Asserting | `expect(cond, msg)`, `eq(got, want, msg)`, `fail(msg)`, `log(msg)` (printed with the result) |
-| Boss and special hooks | Reach them directly: `t.room.knockdown(...)`, `t.room.sheet(...)`, `t.room.hp(type)` |
+| Asserting                                   | `expect(cond, msg)`, `eq(got, want, msg)`, `fail(msg)`, `log(msg)` (printed with the result)                                           |
+| Boss and special hooks                      | Reach them directly: `t.room.knockdown(...)`, `t.room.sheet(...)`, `t.room.hp(type)`                                                   |
 
 Tips:
 
@@ -246,43 +247,50 @@ Tips:
 
 Scenarios so far (all pass):
 
-| Name | What it checks |
-|---|---|
-| `testroom-spots` | Every bay spot is open floor. |
-| `testroom-commands` | Spawn every type, freeze, pause/tick, difficulty, team size. |
-| `bot-goto-follow` | Bots walk. |
-| `snatcher-self-clear` | Two rifle shots inside the window free you. |
-| `snatcher-window-closed` | Shots after the window do nothing. |
-| `snatcher-teammate-break` | A bot shooting the Snatcher frees you. |
-| `charger-pin-shove` | A real rush pins the tester to the wall bay; a bot's shoves free them before `pinMax`. |
-| `charger-close-backoff`, `charger-close-crowded` | A fresh Charger (spawn cooldown as rolled) with the tester inside `minRange`: it stops swatting, backs off past `minRange` and rushes with a full windup; with the tester staying on it, it winds up where it stands `CHARGER.backOff` s after the rush came ready. |
-| `puffer-goo` | Burst, goo, and a goo wave. |
-| `goo-puddle` | A puddle sizzles. |
-| `trap-car-shot` | Shooting a car rings it and brings a horde. |
-| `trap-nightlight` | Chirp, then play. |
-| `burst-fuse` | An armed fuse room bursts by its trigger. |
-| `knockdown-gating` | No firing or shoving while flat. |
-| `step-boss-snacker`, `-nurse`, `-pillow`, `-bell` | `Step.boss` brings each boss at `bossAt` with scaled health and a `'boss'` event. |
-| `bot-knockback`, `bot-inhaled-swallowed` | Bots are moved by `'kb'` and `'pull'`; a Snacker inhales and swallows one. |
-| `bell-summon-count` | The third slam calls exactly `BELL.summonSize` commons. |
-| `piggyback-client-hands-off`, `piggyback-stale-keys` | A real leap and the client's 20 Hz `'p'` pattern ride at `PIGGY.steer`; keys not heard for 0.3 s count as hands off. |
-| `snacker-belly-from-behind` | A belly claim from behind its body is a body hit; one feed line for a swallow. |
-| `quest-escort`, `quest-carry`, `quest-split` | Chapter 5's step kinds in the quest yard: the bus waits, is blocked, rolls and arrives; a drum is carried (sidearm only), dropped, picked up where it lies, knocked off by a hit, delivered; a switch is held, drains, springs back, and the solo and team windows. |
-| `snorer-bubble` | The Snorer's cycle, the bubble as a weak spot only while he inhales, the pop and the choke, his death. |
-| `underbed-rooted-self-clear`, `underbed-teammate-shove` | A hidden Under-Bed roots the tester, who can still shoot; their own fire or a bot's shove frees them. |
-| `underbed-giggle-tell`, `underbed-flush-shot` | The giggle at `UNDERBED.notice`, its reminder, no grab outside `grabR`, the grab never sooner than `tell` after the giggle; one shot at a hiding one has it crawl clear of its prop and come on foot at 3.6 m/s, never grabbing again. |
-| `underbed-solo-break`, `underbed-hold-max`, `underbed-team-pacing` | Alone, let go after `soloBreak` s; with a teammate, `holdMax`; the victim's own shove does nothing, a teammate's shove on it frees them; two survivors: one held at a time and `again` s between holds. |
-| `underbed-hiders-pacing`, `ch5-types-intro` | `trigger hides`: Hide 0 always, none by a survivor, fill growing with team and difficulty; no Under-Bed or Hardhat in chapters 1-4 on any difficulty, Hardhats as a share of ch5a's commons. |
-| `kit-stargazer-horde`, `kit-espresso-clock`, `host-stagger-openspot` | The Stargazer through three in a column and a far Leaper in one round, but slower than the rifle at a horde; a second Espresso restarts the clock, a down ends it; `BossHost.stagger` and `openSpot`. |
-| `hardhat-no-headshot`, `kit-stargazer-espresso`, `trap-security-alarm` | A Hardhat head hit is a body hit with a `'clang'`; the Stargazer and Espresso off the rack, the buzz and the faster revive; the alarm skin's rules and feed line. |
-| `review-*` | Bots don't keep a room open, Testing Rooms are unlisted, a grab ends a knockdown, per-player maps are pruned, late joiners hear the boss, `__test` strings, forced targets for every special, frozen pillow splits and `freeze off`. |
+| Name                                                                   | What it checks                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `testroom-spots`                                                       | Every bay spot is open floor.                                                                                                                                                                                                                                       |
+| `testroom-commands`                                                    | Spawn every type, freeze, pause/tick, difficulty, team size.                                                                                                                                                                                                        |
+| `bot-goto-follow`                                                      | Bots walk.                                                                                                                                                                                                                                                          |
+| `snatcher-self-clear`                                                  | Two rifle shots inside the window free you.                                                                                                                                                                                                                         |
+| `snatcher-window-closed`                                               | Shots after the window do nothing.                                                                                                                                                                                                                                  |
+| `snatcher-teammate-break`                                              | A bot shooting the Snatcher frees you.                                                                                                                                                                                                                              |
+| `charger-pin-shove`                                                    | A real rush pins the tester to the wall bay; a bot's shoves free them before `pinMax`.                                                                                                                                                                              |
+| `charger-close-backoff`, `charger-close-crowded`                       | A fresh Charger (spawn cooldown as rolled) with the tester inside `minRange`: it stops swatting, backs off past `minRange` and rushes with a full windup; with the tester staying on it, it winds up where it stands `CHARGER.backOff` s after the rush came ready. |
+| `puffer-goo`                                                           | Burst, goo, and a goo wave.                                                                                                                                                                                                                                         |
+| `goo-puddle`                                                           | A puddle sizzles.                                                                                                                                                                                                                                                   |
+| `trap-car-shot`                                                        | Shooting a car rings it and brings a horde.                                                                                                                                                                                                                         |
+| `trap-nightlight`                                                      | Chirp, then play.                                                                                                                                                                                                                                                   |
+| `burst-fuse`                                                           | An armed fuse room bursts by its trigger.                                                                                                                                                                                                                           |
+| `knockdown-gating`                                                     | No firing or shoving while flat.                                                                                                                                                                                                                                    |
+| `step-boss-snacker`, `-nurse`, `-pillow`, `-bell`                      | `Step.boss` brings each boss at `bossAt` with scaled health and a `'boss'` event.                                                                                                                                                                                   |
+| `bot-knockback`, `bot-inhaled-swallowed`                               | Bots are moved by `'kb'` and `'pull'`; a Snacker inhales and swallows one.                                                                                                                                                                                          |
+| `bell-summon-count`                                                    | The third slam calls exactly `BELL.summonSize` commons.                                                                                                                                                                                                             |
+| `piggyback-client-hands-off`, `piggyback-stale-keys`                   | A real leap and the client's 20 Hz `'p'` pattern ride at `PIGGY.steer`; keys not heard for 0.3 s count as hands off.                                                                                                                                                |
+| `snacker-belly-from-behind`                                            | A belly claim from behind its body is a body hit; one feed line for a swallow.                                                                                                                                                                                      |
+| `quest-escort`, `quest-carry`, `quest-split`                           | Chapter 5's step kinds in the quest yard: the bus waits, is blocked, rolls and arrives; a drum is carried (sidearm only), dropped, picked up where it lies, knocked off by a hit, delivered; a switch is held, drains, springs back, and the solo and team windows. |
+| `snorer-bubble`                                                        | The Snorer's cycle, the bubble as a weak spot only while he inhales, the pop and the choke, his death.                                                                                                                                                              |
+| `underbed-rooted-self-clear`, `underbed-teammate-shove`                | A hidden Under-Bed roots the tester, who can still shoot; their own fire or a bot's shove frees them.                                                                                                                                                               |
+| `underbed-giggle-tell`, `underbed-flush-shot`                          | The giggle at `UNDERBED.notice`, its reminder, no grab outside `grabR`, the grab never sooner than `tell` after the giggle; one shot at a hiding one has it crawl clear of its prop and come on foot at 3.6 m/s, never grabbing again.                              |
+| `underbed-solo-break`, `underbed-hold-max`, `underbed-team-pacing`     | Alone, let go after `soloBreak` s; with a teammate, `holdMax`; the victim's own shove does nothing, a teammate's shove on it frees them; two survivors: one held at a time and `again` s between holds.                                                             |
+| `underbed-hiders-pacing`, `ch5-types-intro`                            | `trigger hides`: Hide 0 always, none by a survivor, fill growing with team and difficulty; no Under-Bed or Hardhat in chapters 1-4 on any difficulty, Hardhats as a share of ch5a's commons.                                                                        |
+| `kit-stargazer-horde`, `kit-espresso-clock`, `host-stagger-openspot`   | The Stargazer through three in a column and a far Leaper in one round, but slower than the rifle at a horde; a second Espresso restarts the clock, a down ends it; `BossHost.stagger` and `openSpot`.                                                               |
+| `hardhat-no-headshot`, `kit-stargazer-espresso`, `trap-security-alarm` | A Hardhat head hit is a body hit with a `'clang'`; the Stargazer and Espresso off the rack, the buzz and the faster revive; the alarm skin's rules and feed line.                                                                                                   |
+| `review-*`                                                             | Bots don't keep a room open, Testing Rooms are unlisted, a grab ends a knockdown, per-player maps are pruned, late joiners hear the boss, `__test` strings, forced targets for every special, frozen pillow splits and `freeze off`.                                |
 
 ## Debug shapes from your code
 
 ```ts
-import { debugShape } from '../sandbox';            // server/sandbox.ts
+import { debugShape } from '../sandbox'; // server/sandbox.ts
 import { DSHAPE } from '../../shared/testcmd';
-debugShape(h, `inhale${z.id}`, DSHAPE.CONE, [z.x, z.y + 0.1, z.z, z.ry, SNACKER.half, SNACKER.range], 0xff7ac8, 0.3);
+debugShape(
+  h,
+  `inhale${z.id}`,
+  DSHAPE.CONE,
+  [z.x, z.y + 0.1, z.z, z.ry, SNACKER.half, SNACKER.range],
+  0xff7ac8,
+  0.3,
+);
 ```
 
 - `h` is a `BossHost` or the `Room`. The call does nothing unless this is a Testing Room with `overlay on`, so you

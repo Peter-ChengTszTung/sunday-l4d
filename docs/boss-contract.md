@@ -9,14 +9,14 @@ Run `npm run typecheck && npm test` (the test runs `scripts/smoke.ts` and `scrip
 
 ## 1. File ownership
 
-| Agent | Owns (may edit) | Must not edit |
-|---|---|---|
-| specials | `server/room.ts`, `server/combat.ts`, `server/tuning.ts`, the specials blocks in `shared/constants.ts` (CHARGER, DROOLER, ALARM, SNATCHER, PIGGY, WEEPER, LEAPER tuning, ZTYPES rows 0-11) | `server/bosses/*`, `shared/bosses.ts`, client files |
-| boss A (Snacker, Nurse) | `server/bosses/snacker.ts`, `server/bosses/nurse.ts`; in `shared/bosses.ts` the `SNACKER` and `NURSE` blocks and their `PARTS` rows; ZTYPES rows `snacker`, `nurse` (stats only) | `room.ts`, `combat.ts`, other bosses' files |
-| boss B (Pillow, Bell) | `server/bosses/pillow.ts`, `server/bosses/bell.ts`; in `shared/bosses.ts` the `PILLOW` and `BELL` blocks and the bell `PARTS` row; ZTYPES rows `pillowL/M/S`, `bell` (stats only) | same |
-| renderer | `client/src/bosses.ts` (new), other client rendering files (`chibi.ts`, `fx.ts`, `hud.ts`, `remotes.ts`, `world.ts`...) | `client/src/audio.ts`, server, shared |
-| sound | `client/src/audio.ts` | everything else |
-| map/story | `shared/chapters/*.ts` (place `boss:` steps), `docs/campaign.md`, radio lines | server, client |
+| Agent                   | Owns (may edit)                                                                                                                                                                            | Must not edit                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| specials                | `server/room.ts`, `server/combat.ts`, `server/tuning.ts`, the specials blocks in `shared/constants.ts` (CHARGER, DROOLER, ALARM, SNATCHER, PIGGY, WEEPER, LEAPER tuning, ZTYPES rows 0-11) | `server/bosses/*`, `shared/bosses.ts`, client files |
+| boss A (Snacker, Nurse) | `server/bosses/snacker.ts`, `server/bosses/nurse.ts`; in `shared/bosses.ts` the `SNACKER` and `NURSE` blocks and their `PARTS` rows; ZTYPES rows `snacker`, `nurse` (stats only)           | `room.ts`, `combat.ts`, other bosses' files         |
+| boss B (Pillow, Bell)   | `server/bosses/pillow.ts`, `server/bosses/bell.ts`; in `shared/bosses.ts` the `PILLOW` and `BELL` blocks and the bell `PARTS` row; ZTYPES rows `pillowL/M/S`, `bell` (stats only)          | same                                                |
+| renderer                | `client/src/bosses.ts` (new), other client rendering files (`chibi.ts`, `fx.ts`, `hud.ts`, `remotes.ts`, `world.ts`...)                                                                    | `client/src/audio.ts`, server, shared               |
+| sound                   | `client/src/audio.ts`                                                                                                                                                                      | everything else                                     |
+| map/story               | `shared/chapters/*.ts` (place `boss:` steps), `docs/campaign.md`, radio lines                                                                                                              | server, client                                      |
 
 Shared by everyone, append-only: `client/src/locales/zh-hant/*.ts` (add the zh-hant line for every English string
 you introduce; `npm run check:i18n`). Contract files (`shared/protocol.ts`, the contract section of
@@ -31,14 +31,14 @@ that is missing, ask the specials agent (owner of `room.ts`) to add it to `BossH
 
 `shared/constants.ts`:
 
-| ZT | id | Name (zh-hant) | hp (4p Normal) | speed | dmg (attack) | scale / radius |
-|---|---|---|---|---|---|---|
-| 12 `ZT.SNACKER` | `snacker` | Midnight Snacker (宵夜大胃王) | 4200 | 4.0 | 20 slap | 2.0 / 0.8 |
-| 13 `ZT.NURSE` | `nurse` | Night Nurse (夜班護士) | 3000 | 4.6 | 15 (30 enraged: `NURSE.enragedDmg`) | 1.9 / 0.7 |
-| 14 `ZT.PILLOW_L` | `pillowL` | Pillow Pile (枕頭山) | 2400 | 3.6 | 25 crush | 2.2 / 0.85 |
-| 15 `ZT.PILLOW_M` | `pillowM` | Pillow Pile | 1200 | 4.4 | 25 | 1.6 / 0.62 |
-| 16 `ZT.PILLOW_S` | `pillowS` | Pillow Pile | 600 | 5.2 | 25 | 1.15 / 0.45 |
-| 17 `ZT.BELL` | `bell` | Bell Ringer (敲鐘人) | 7000 | 4.4 | 30 sweep | 2.3 / 0.85 |
+| ZT               | id        | Name (zh-hant)                | hp (4p Normal) | speed | dmg (attack)                        | scale / radius |
+| ---------------- | --------- | ----------------------------- | -------------- | ----- | ----------------------------------- | -------------- |
+| 12 `ZT.SNACKER`  | `snacker` | Midnight Snacker (宵夜大胃王) | 4200           | 4.0   | 20 slap                             | 2.0 / 0.8      |
+| 13 `ZT.NURSE`    | `nurse`   | Night Nurse (夜班護士)        | 3000           | 4.6   | 15 (30 enraged: `NURSE.enragedDmg`) | 1.9 / 0.7      |
+| 14 `ZT.PILLOW_L` | `pillowL` | Pillow Pile (枕頭山)          | 2400           | 3.6   | 25 crush                            | 2.2 / 0.85     |
+| 15 `ZT.PILLOW_M` | `pillowM` | Pillow Pile                   | 1200           | 4.4   | 25                                  | 1.6 / 0.62     |
+| 16 `ZT.PILLOW_S` | `pillowS` | Pillow Pile                   | 600            | 5.2   | 25                                  | 1.15 / 0.45    |
+| 17 `ZT.BELL`     | `bell`    | Bell Ringer (敲鐘人)          | 7000           | 4.4   | 30 sweep                            | 2.3 / 0.85     |
 
 - The Pillow Pile is three types, one per size. The split is the module's job (spawn two of the next size, remove itself).
 - `ZombieDef.boss: true` on these and the Brute; `ZombieDef.fat` sets body hit-sphere girth.
@@ -75,47 +75,47 @@ that is missing, ask the specials agent (owner of `room.ts`) to add it to `BossH
 
 ### Events (field order exactly as listed)
 
-| Event | Fields | Sent by | Meaning |
-|---|---|---|---|
-| `feat` | `feat, pid, zid` | specials | kill-feed feat (`FEAT`: `DEADSTOP 0`, `SKEET 1`, `LEVELED 2`, `CROWN 3`) |
-| `kd` | `pid, secs` | `Room.knockdown` | knocked flat for secs (0 = up early) |
-| `sheet` | `pid, secs, by` | `Room.sheet`, `clearSheet` | sheet on for secs; 0 = off, `by` = teammate who shoved it off (0 = wore off) |
-| `pull` | `pid, x, z, speed, secs` | `Room.pull` | client drags itself toward (x, z) at speed for secs; secs 0 = stop |
-| `heave` | `zid, secs` | specials (Brute) | Brute rips up debris, throws in secs |
-| `debris` | `zid, x0, y0, z0, x1, y1, z1, flight` | specials (Brute) | debris arc; y0 absolute launch height, y1 floor height at landing |
-| `crash` | `x, z, y, r` | specials (Brute) | debris landed; r = hit radius |
-| `boss` | `type, zid` | room (Step.boss, dev spawn) | a signature boss arrived |
-| `bfx` | `zid, fx, x, y, z, a, b` | boss modules (`h.fx`) | boss effect, `BFX` table below |
-| `sizzle` | `pid, dmg, ramp?` | specials (Drooler) | `ramp` 0..1 = how far the puddle damage has ramped (new optional field) |
+| Event    | Fields                                | Sent by                     | Meaning                                                                      |
+| -------- | ------------------------------------- | --------------------------- | ---------------------------------------------------------------------------- |
+| `feat`   | `feat, pid, zid`                      | specials                    | kill-feed feat (`FEAT`: `DEADSTOP 0`, `SKEET 1`, `LEVELED 2`, `CROWN 3`)     |
+| `kd`     | `pid, secs`                           | `Room.knockdown`            | knocked flat for secs (0 = up early)                                         |
+| `sheet`  | `pid, secs, by`                       | `Room.sheet`, `clearSheet`  | sheet on for secs; 0 = off, `by` = teammate who shoved it off (0 = wore off) |
+| `pull`   | `pid, x, z, speed, secs`              | `Room.pull`                 | client drags itself toward (x, z) at speed for secs; secs 0 = stop           |
+| `heave`  | `zid, secs`                           | specials (Brute)            | Brute rips up debris, throws in secs                                         |
+| `debris` | `zid, x0, y0, z0, x1, y1, z1, flight` | specials (Brute)            | debris arc; y0 absolute launch height, y1 floor height at landing            |
+| `crash`  | `x, z, y, r`                          | specials (Brute)            | debris landed; r = hit radius                                                |
+| `boss`   | `type, zid`                           | room (Step.boss, dev spawn) | a signature boss arrived                                                     |
+| `bfx`    | `zid, fx, x, y, z, a, b`              | boss modules (`h.fx`)       | boss effect, `BFX` table below                                               |
+| `sizzle` | `pid, dmg, ramp?`                     | specials (Drooler)          | `ramp` 0..1 = how far the puddle damage has ramped (new optional field)      |
 
 Existing events reused: `'pin'`/`'unpin'` for the swallow (the Snacker is the pinner), `'kb'` for knockback,
 `'msg'` for feed lines.
 
 ### `BFX` (shared/bosses.ts): `['bfx', zid, fx, x, y, z, a, b]`
 
-| fx | id | at (x, y, z) | a | b |
-|---|---|---|---|---|
-| INHALE_WINDUP | 1 | Snacker | windup s | facing yaw (cone axis) |
-| INHALE | 2 | Snacker | pull s | facing yaw |
-| SWALLOW | 3 | Snacker | victim pid | 0 |
-| SPIT | 4 | where they land | victim pid | 1 = broken out (Snacker stunned), 0 = time up |
-| BELLY_HIT | 5 | belly | shooter pid | 0..1 progress to `bellyBreak` |
-| SLAP | 6 | Snacker | victim pid | 0 |
-| TUCK | 10 | the corpse | s until it stands | 0 |
-| TUCK_RISE | 11 | the corpse | new zombie id | 0 |
-| SHEET_THROW | 12 | target's spot at the throw | target pid | flight s |
-| BAG_POP | 13 | the bag | bag index 0..2 | bags left |
-| ENRAGE | 14 | Nurse | 0 | 0 |
-| SPLIT | 20 | the pile | ZT type that split | how many pieces |
-| CRUSH | 21 | the pile | victim pid | 0 |
-| RELEASE | 22 | the pile | commons released | 0 |
-| BELL_RAISE | 30 | Ringer | telegraph s | 0 |
-| BELL_SLAM | 31 | ring centre | ring speed m/s | ring max radius m |
-| BELL_JAM | 32 | Ringer | jam s | 0 |
-| BELL_UNJAM | 33 | Ringer | 0 | 0 |
-| CLAPPER_HIT | 34 | clapper | shooter pid | 0..1 progress to `jamDmg` |
-| SWEEP | 35 | Ringer | victim pid | 0 |
-| SUMMON | 36 | Ringer | walkers called | 0 |
+| fx            | id  | at (x, y, z)               | a                  | b                                             |
+| ------------- | --- | -------------------------- | ------------------ | --------------------------------------------- |
+| INHALE_WINDUP | 1   | Snacker                    | windup s           | facing yaw (cone axis)                        |
+| INHALE        | 2   | Snacker                    | pull s             | facing yaw                                    |
+| SWALLOW       | 3   | Snacker                    | victim pid         | 0                                             |
+| SPIT          | 4   | where they land            | victim pid         | 1 = broken out (Snacker stunned), 0 = time up |
+| BELLY_HIT     | 5   | belly                      | shooter pid        | 0..1 progress to `bellyBreak`                 |
+| SLAP          | 6   | Snacker                    | victim pid         | 0                                             |
+| TUCK          | 10  | the corpse                 | s until it stands  | 0                                             |
+| TUCK_RISE     | 11  | the corpse                 | new zombie id      | 0                                             |
+| SHEET_THROW   | 12  | target's spot at the throw | target pid         | flight s                                      |
+| BAG_POP       | 13  | the bag                    | bag index 0..2     | bags left                                     |
+| ENRAGE        | 14  | Nurse                      | 0                  | 0                                             |
+| SPLIT         | 20  | the pile                   | ZT type that split | how many pieces                               |
+| CRUSH         | 21  | the pile                   | victim pid         | 0                                             |
+| RELEASE       | 22  | the pile                   | commons released   | 0                                             |
+| BELL_RAISE    | 30  | Ringer                     | telegraph s        | 0                                             |
+| BELL_SLAM     | 31  | ring centre                | ring speed m/s     | ring max radius m                             |
+| BELL_JAM      | 32  | Ringer                     | jam s              | 0                                             |
+| BELL_UNJAM    | 33  | Ringer                     | 0                  | 0                                             |
+| CLAPPER_HIT   | 34  | clapper                    | shooter pid        | 0..1 progress to `jamDmg`                     |
+| SWEEP         | 35  | Ringer                     | victim pid         | 0                                             |
+| SUMMON        | 36  | Ringer                     | walkers called     | 0                                             |
 
 Values are rounded to 0.01 on the wire. The sound hook gets `mine = (a === your id)`.
 
@@ -141,16 +141,16 @@ A module exports a `BossDef` and is listed in `server/bosses/index.ts`:
 
 ```ts
 interface BossDef {
-  readonly types: readonly number[];            // ZT ids it drives
-  readonly swallows?: boolean;                   // a survivor it holds may fire only at it (sets PSTATUS.SWALLOWED)
-  spawn(z, h, parent: Zombie | null): void;      // hp already set; set z.bs (your state) and z.aux
-  tick(z, h, dt): void;                          // every tick unless stunned; owns movement, attacks, z.st, z.aux
-  damage?(z, dmg, hit: HitInfo, by, h): number;  // return the hp to remove (0 = none)
-  died?(z, by, h): void;                         // after removal and 'zdie'
-  shoved?(z, p, h): void;                        // a survivor's shove reached it
-  reviveMul?(z): number;                         // revive speed x for everyone while alive (0 = no revives)
-  released?(z, p, h): void;                      // it no longer holds p, for any reason
-  frozen?(z, h): void;                           // Testing Room AI freeze: instead of tick (finish a pending split only)
+  readonly types: readonly number[]; // ZT ids it drives
+  readonly swallows?: boolean; // a survivor it holds may fire only at it (sets PSTATUS.SWALLOWED)
+  spawn(z, h, parent: Zombie | null): void; // hp already set; set z.bs (your state) and z.aux
+  tick(z, h, dt): void; // every tick unless stunned; owns movement, attacks, z.st, z.aux
+  damage?(z, dmg, hit: HitInfo, by, h): number; // return the hp to remove (0 = none)
+  died?(z, by, h): void; // after removal and 'zdie'
+  shoved?(z, p, h): void; // a survivor's shove reached it
+  reviveMul?(z): number; // revive speed x for everyone while alive (0 = no revives)
+  released?(z, p, h): void; // it no longer holds p, for any reason
+  frozen?(z, h): void; // Testing Room AI freeze: instead of tick (finish a pending split only)
 }
 ```
 
@@ -162,15 +162,15 @@ skips `tick` meanwhile. A stun also drops any pin (`checkPins`).
 
 `BossHost` (implemented by `Room`), summary; read the doc comments in `types.ts`:
 
-| Group | Members |
-|---|---|
-| state | `time, L, doors, players, zombies, events, difficulty` |
-| who/where | `standing()`, `fighting()`, `sight(ax,ay,az,bx,by,bz)` (eye to eye from floor heights), `los(...)` (absolute points), `pathTiles(a, b, max)` (bounded BFS, INF past max), `target(z)` |
-| moving | `chase(z, dt, mult?)` (the usual pursuit; returns the target), `moveBy(z, dx, dz)`, `face(z, x, z)` |
-| spawning | `spawn(type, x, y, z, parent?)`, `spawnCommons(n, x, y, z, parent?)`, `miniHorde(size, x, y, z)`, `remove(z)` (no death) |
-| hurting survivors | `damagePlayer(p, dmg, sx, sz, quiet?)`, `knockdown(p, secs, sx, sz, push?)`, `knockback(p, vx, vz)`, `pull(p, x, z, speed, secs)`, `sheet(p, secs)` |
-| holding | `grab(z, p)`, `unpin(p)`, `hold(p, x, y, z)` |
-| other | `damageZombie(z, dmg, by, head, hit?)`, `bumpIntensity(p, v)`, `corpses()`, `takeCorpse(c)`, `fx(z, fx, x, y, z, a?, b?)`, `msg(text)`, `hp(type, share?)` |
+| Group             | Members                                                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| state             | `time, L, doors, players, zombies, events, difficulty`                                                                                                                                |
+| who/where         | `standing()`, `fighting()`, `sight(ax,ay,az,bx,by,bz)` (eye to eye from floor heights), `los(...)` (absolute points), `pathTiles(a, b, max)` (bounded BFS, INF past max), `target(z)` |
+| moving            | `chase(z, dt, mult?)` (the usual pursuit; returns the target), `moveBy(z, dx, dz)`, `face(z, x, z)`                                                                                   |
+| spawning          | `spawn(type, x, y, z, parent?)`, `spawnCommons(n, x, y, z, parent?)`, `miniHorde(size, x, y, z)`, `remove(z)` (no death)                                                              |
+| hurting survivors | `damagePlayer(p, dmg, sx, sz, quiet?)`, `knockdown(p, secs, sx, sz, push?)`, `knockback(p, vx, vz)`, `pull(p, x, z, speed, secs)`, `sheet(p, secs)`                                   |
+| holding           | `grab(z, p)`, `unpin(p)`, `hold(p, x, y, z)`                                                                                                                                          |
+| other             | `damageZombie(z, dmg, by, head, hit?)`, `bumpIntensity(p, v)`, `corpses()`, `takeCorpse(c)`, `fx(z, fx, x, y, z, a?, b?)`, `msg(text)`, `hp(type, share?)`                            |
 
 `server/bosses/kit.ts`: `state<T>(z)` and `meleeTick(z, h, dt, dmg?, kb?)` (chase and swing, what the placeholders do).
 

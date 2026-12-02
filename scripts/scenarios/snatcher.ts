@@ -24,7 +24,10 @@ export default [
       t.ticks(4);
       t.fire(t.me, z);
       t.ticks(1);
-      t.expect(z.pinT <= SNATCHER.selfClear + SNATCHER.lag, `second shot inside the window (pinT ${z.pinT.toFixed(2)})`);
+      t.expect(
+        z.pinT <= SNATCHER.selfClear + SNATCHER.lag,
+        `second shot inside the window (pinT ${z.pinT.toFixed(2)})`,
+      );
       t.eq(t.me.pinned, 0, 'tester freed');
       t.eq(z.st, ZSTATE.STAGGER, 'Snatcher staggered');
       t.expect(t.events('unpin').length === 1, 'one unpin event');
@@ -53,7 +56,10 @@ export default [
       t.until(() => z.pinT > SNATCHER.selfClear + SNATCHER.lag + 0.05, 2, 'the window to close');
       t.cmd(`bot add Helper shoot ${z.id}`);
       const secs = t.until(() => t.me.pinned === 0, 2, 'the bot shoots the tester free');
-      t.expect(t.zombies('snatcher').length === 0 || z.st === ZSTATE.STAGGER, 'Snatcher knocked back (or dead)');
+      t.expect(
+        t.zombies('snatcher').length === 0 || z.st === ZSTATE.STAGGER,
+        'Snatcher knocked back (or dead)',
+      );
       t.log(`freed ${secs.toFixed(2)} s after the bot started shooting`);
       void ZT;
     },

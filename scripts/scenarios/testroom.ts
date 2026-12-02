@@ -9,10 +9,19 @@ export default [
     about: 'Every bay stand, spawn and camera spot is on open walkable floor',
     run(t) {
       const L = t.room.L;
-      for (const b of [HUB, ...BAYS]) for (const [k, s] of [['stand', b.stand], ['at', b.at], ['cam', b.cam.at]] as const) {
-        const m = spotM(s), n = L.nodeAt(m.x, m.y, m.z);
-        t.expect(L.walkable(n) && !L.blocked(n, t.room.doors), `${b.id}.${k} (${s.join(', ')}) is not open floor`);
-      }
+      for (const b of [HUB, ...BAYS])
+        for (const [k, s] of [
+          ['stand', b.stand],
+          ['at', b.at],
+          ['cam', b.cam.at],
+        ] as const) {
+          const m = spotM(s),
+            n = L.nodeAt(m.x, m.y, m.z);
+          t.expect(
+            L.walkable(n) && !L.blocked(n, t.room.doors),
+            `${b.id}.${k} (${s.join(', ')}) is not open floor`,
+          );
+        }
     },
   }),
   scenario({
@@ -26,7 +35,10 @@ export default [
       t.run(1);
       const s = t.state();
       t.eq(s.zombies.length, types.length, 'zombies spawned');
-      t.expect(s.zombies.every((z) => z.frozen), 'all frozen');
+      t.expect(
+        s.zombies.every((z) => z.frozen),
+        'all frozen',
+      );
       t.cmd('clear');
       t.eq(t.state().zombies.length, 0, 'cleared');
       // Pause and single-step: time stands still until steps are queued.
@@ -36,7 +48,10 @@ export default [
       t.eq(t.time, t0, 'paused time');
       t.cmd('tick 15');
       t.ticks(1);
-      t.expect(Math.abs(t.time - t0 - 0.5) < 1e-6, `tick 15 ran 0.5 s (ran ${(t.time - t0).toFixed(3)})`);
+      t.expect(
+        Math.abs(t.time - t0 - 0.5) < 1e-6,
+        `tick 15 ran 0.5 s (ran ${(t.time - t0).toFixed(3)})`,
+      );
       t.cmd('resume');
       t.expect(t.events('tp').length > 0, 'teleport event recorded');
       t.cmd('difficulty hard');
@@ -54,10 +69,18 @@ export default [
       const r = t.cmd('bot add Walker goto pillars');
       const bot = t.room.players.get(r.id)!;
       const goal = t.spot('pillars.stand');
-      t.until(() => Math.hypot(bot.x - goal.x, bot.z - goal.z) < 1, 30, 'the bot reaches the pillar hall');
+      t.until(
+        () => Math.hypot(bot.x - goal.x, bot.z - goal.z) < 1,
+        30,
+        'the bot reaches the pillar hall',
+      );
       t.cmd('tp weapons');
       t.cmd('bot Walker follow me');
-      t.until(() => Math.hypot(bot.x - t.me.x, bot.z - t.me.z) < 3, 40, 'the bot catches up with the tester');
+      t.until(
+        () => Math.hypot(bot.x - t.me.x, bot.z - t.me.z) < 3,
+        40,
+        'the bot catches up with the tester',
+      );
     },
   }),
 ];

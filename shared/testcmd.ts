@@ -5,7 +5,11 @@
 
 /** One argument value: a number, a list of numbers ("12,30" or "12,4.2,30"), true/false, or a word. */
 export type ArgValue = string | number | boolean | number[];
-export interface Command { cmd: string; pos: ArgValue[]; opt: Record<string, ArgValue> }
+export interface Command {
+  cmd: string;
+  pos: ArgValue[];
+  opt: Record<string, ArgValue>;
+}
 
 /** Parse one token: numbers, "x,z" lists, true/false/on/off, else the word itself. */
 export function argValue(tok: string): ArgValue {
@@ -37,28 +41,64 @@ export function parseLine(line: string): Command | null {
 export const COMMANDS: Record<string, { use: string; help: string }> = {
   help: { use: 'help [command]', help: 'List the commands, or explain one' },
   bays: { use: 'bays', help: 'List the bays with their spots (metres)' },
-  spawn: { use: 'spawn TYPE [WHERE] [count=N] [asleep] [awake] [frozen] [target=WHO]', help: 'Spawn zombies (any type id: walker, charger, snacker, pillow...)' },
-  clear: { use: 'clear [zombies|hazards|all]', help: 'Remove zombies and/or goo, fire and lures (default all)' },
-  reset: { use: 'reset', help: 'Restart the room: traps, burst rooms, doors, zombies; everyone back to the hub' },
+  spawn: {
+    use: 'spawn TYPE [WHERE] [count=N] [asleep] [awake] [frozen] [target=WHO]',
+    help: 'Spawn zombies (any type id: walker, charger, snacker, pillow...)',
+  },
+  clear: {
+    use: 'clear [zombies|hazards|all]',
+    help: 'Remove zombies and/or goo, fire and lures (default all)',
+  },
+  reset: {
+    use: 'reset',
+    help: 'Restart the room: traps, burst rooms, doors, zombies; everyone back to the hub',
+  },
   god: { use: 'god [on|off] [WHO]', help: 'Survivors take no damage' },
-  give: { use: 'give WHAT [WHO]', help: 'A weapon id, ammo, armor, a med (medkit, plaster, vitamins, cocoa), a throwable, or kit' },
+  give: {
+    use: 'give WHAT [WHO]',
+    help: 'A weapon id, ammo, armor, a med (medkit, plaster, vitamins, cocoa), a throwable, or kit',
+  },
   tp: { use: 'tp WHERE [WHO]', help: 'Teleport (a bay: its stand spot; bay.cam: its camera spot)' },
-  hp: { use: 'hp N [WHO] [z=ID]', help: 'Set health (stands a downed or dead survivor up); z=ID sets a zombie\'s' },
+  hp: {
+    use: 'hp N [WHO] [z=ID]',
+    help: "Set health (stands a downed or dead survivor up); z=ID sets a zombie's",
+  },
   difficulty: { use: 'difficulty easy|normal|hard|nightmare', help: 'Change the room difficulty' },
   survivors: { use: 'survivors N', help: 'Team size for scaling: adds or removes idle bench bots' },
-  horde: { use: 'horde [SIZE] [WHERE]', help: 'A horde (SIZE x a full one), or SIZE walkers from WHERE' },
-  trigger: { use: 'trigger trap|burst|step|boss|hide ID [WHERE] [mode=fuse|behind|dud|auto] [boss=ID] [brute] [horde] | trigger hides', help: 'Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does, put an Under-Bed under a hide spot (hides: roll and fill every spot as an attempt\'s start does)' },
-  quest: { use: 'quest escort|carry|split|off', help: 'Begin the quest yard\'s escort, carry or split step (off: back to no objective)' },
+  horde: {
+    use: 'horde [SIZE] [WHERE]',
+    help: 'A horde (SIZE x a full one), or SIZE walkers from WHERE',
+  },
+  trigger: {
+    use: 'trigger trap|burst|step|boss|hide ID [WHERE] [mode=fuse|behind|dud|auto] [boss=ID] [brute] [horde] | trigger hides',
+    help: "Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does, put an Under-Bed under a hide spot (hides: roll and fill every spot as an attempt's start does)",
+  },
+  quest: {
+    use: 'quest escort|carry|split|off',
+    help: "Begin the quest yard's escort, carry or split step (off: back to no objective)",
+  },
   hazard: { use: 'hazard goo|fire [WHERE] [r=M] [life=S]', help: 'A goo puddle or a fire patch' },
-  freeze: { use: 'freeze [on|off] [ZID...]', help: 'Freeze zombie AI (all, or the listed zombies)' },
+  freeze: {
+    use: 'freeze [on|off] [ZID...]',
+    help: 'Freeze zombie AI (all, or the listed zombies)',
+  },
   time: { use: 'time SCALE', help: 'Time scale (0.1 to 4)' },
   pause: { use: 'pause', help: 'Pause the world' },
   resume: { use: 'resume', help: 'Resume the world' },
   tick: { use: 'tick [N]', help: 'Run N fixed steps (1/30 s each) while paused' },
-  events: { use: 'events [TYPE] [since=S] [limit=N] | events clear', help: 'Recorded events (room time, tick, event)' },
+  events: {
+    use: 'events [TYPE] [since=S] [limit=N] | events clear',
+    help: 'Recorded events (room time, tick, event)',
+  },
   state: { use: 'state [zombies|players|pins|traps|bursts|all]', help: 'What is in the room now' },
-  bot: { use: 'bot add [NAME] [MODE] [ARG] | bot NAME MODE [ARG] | bot remove NAME|all', help: 'Bot teammates. Modes: stand, follow WHO, shove [WHO], shoot [ZID|nearest], goto WHERE; weapon=ID' },
-  overlay: { use: 'overlay [on|off]', help: 'Server debug shapes for the client overlay (pin links, sight lines, module shapes)' },
+  bot: {
+    use: 'bot add [NAME] [MODE] [ARG] | bot NAME MODE [ARG] | bot remove NAME|all',
+    help: 'Bot teammates. Modes: stand, follow WHO, shove [WHO], shoot [ZID|nearest], goto WHERE; weapon=ID',
+  },
+  overlay: {
+    use: 'overlay [on|off]',
+    help: 'Server debug shapes for the client overlay (pin links, sight lines, module shapes)',
+  },
 };
 
 /**

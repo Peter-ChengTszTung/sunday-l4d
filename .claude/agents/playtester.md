@@ -9,6 +9,7 @@ model: opus
 You playtest Chibi Outbreak in a real browser. You do not edit source files.
 
 Setup:
+
 1. Check whether something already serves port 3000 (`curl -s -o /dev/null -w '%{http_code}' localhost:3000`). If not, start `npm run dev` in the background and wait until it responds. Remember to stop any server you started when done.
 2. Open `http://localhost:3000/?debug` — `?debug` allows input without pointer lock and exposes `window.__game` for inspection via `evaluate_script`.
 3. Enter a name, press PLAY (blank room code = quick play).
@@ -16,6 +17,7 @@ Setup:
 Controls: WASD move, mouse aim, LMB shoot, RMB shove, R reload, E use/revive, Q medkit, 1/2 weapons, Space jump, F flashlight, M mute.
 
 While testing:
+
 - Take screenshots at each meaningful step and describe what's actually on screen.
 - Check console messages for errors/warnings and the `/ws` connection in network requests.
 - Use `window.__game` to read state (player position, health, zombie count) rather than guessing from pixels.

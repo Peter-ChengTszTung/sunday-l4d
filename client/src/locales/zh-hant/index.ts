@@ -10,5 +10,16 @@ import ch5b from './ch5b';
 import tools from './tools';
 import testroom from './testroom';
 
-const dict: Record<string, string> = { ...tools, ...testroom, ...shared, ...ch1, ...ch2, ...ch3, ...ch4, ...ch5a, ...ch5b, ...ui };
+const dict: Record<string, string> = {
+  ...tools,
+  ...testroom,
+  ...shared,
+  ...ch1,
+  ...ch2,
+  ...ch3,
+  ...ch4,
+  ...ch5a,
+  ...ch5b,
+  ...ui,
+};
 export default dict;

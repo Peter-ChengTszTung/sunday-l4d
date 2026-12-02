@@ -23,5 +23,10 @@ export const bossDef = (type: number): BossDef | undefined => DEFS[type];
  */
 export function bossHp(type: number, fighting: number, diff: DifficultyId, share = 1): number {
   const n = Math.min(Math.max(1, fighting), BRUTE_HP.length);
-  return Math.max(1, Math.round(ZTYPES[type].hp * (BRUTE_HP[n - 1] / BRUTE_HP[3]) * DIFFICULTY[diff].bruteHp * share));
+  return Math.max(
+    1,
+    Math.round(
+      ZTYPES[type].hp * (BRUTE_HP[n - 1] / BRUTE_HP[3]) * DIFFICULTY[diff].bruteHp * share,
+    ),
+  );
 }

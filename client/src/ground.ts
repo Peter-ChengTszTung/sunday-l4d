@@ -5,7 +5,20 @@ import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, hash2, type PropType } from '../../shared/level';
 import { type Geo, box, make, trs } from './geo';
-import { Batch, DRAW, drawAs, device, meshEntity, toonTexMat, canvasTexture, freeTexture, whiteTex, pixelAngle, rgb, type V3 } from './gfx';
+import {
+  Batch,
+  DRAW,
+  drawAs,
+  device,
+  meshEntity,
+  toonTexMat,
+  canvasTexture,
+  freeTexture,
+  whiteTex,
+  pixelAngle,
+  rgb,
+  type V3,
+} from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
@@ -14,18 +27,38 @@ import { AREA_STYLES, areaMap } from './areas';
 const T = TILE;
 const PX = 32; // ground texture pixels per tile (6 cm texels)
 /** Floor lettering and guide arrows are decals from their own atlas: pixels per tile (1.6 cm texels), and how high they lie over the floor (m). */
-const DPX = 128, DECAL_Y = 0.01;
+const DPX = 128,
+  DECAL_Y = 0.01;
 /** Widest a decal atlas gets (pixels); its sprites are packed in rows. */
 const ATLAS_W = 1024;
-const FONT = 'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+const FONT =
+  'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const WATER_Y = -0.24;
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
 const FLOOR_BASE: Record<number, number> = {
-  [F.ASPHALT]: 0x5a5d84, [F.SIDEWALK]: 0x9a97bd, [F.GRASS]: 0x5aae7a, [F.INTERIOR]: 0x9d8fa5, [F.SAFE]: 0xe6b67a,
-  [F.DIRT]: 0xa47e5e, [F.CONCRETE]: 0x8b8a9c, [F.TILES]: 0xc9d3dc, [F.WOOD]: 0xb07f52, [F.WATER]: 0x3f78b8,
+  [F.ASPHALT]: 0x5a5d84,
+  [F.SIDEWALK]: 0x9a97bd,
+  [F.GRASS]: 0x5aae7a,
+  [F.INTERIOR]: 0x9d8fa5,
+  [F.SAFE]: 0xe6b67a,
+  [F.DIRT]: 0xa47e5e,
+  [F.CONCRETE]: 0x8b8a9c,
+  [F.TILES]: 0xc9d3dc,
+  [F.WOOD]: 0xb07f52,
+  [F.WATER]: 0x3f78b8,
 };
-const ROUND: Partial<Record<PropType, number>> = { tree: 0.3, pine: 0.3, bush: 0.5, rock: 0.55, barrel: 0.5, fountain: 1, tank: 0.5, valve: 0.3, beacon: 0.35 };
+const ROUND: Partial<Record<PropType, number>> = {
+  tree: 0.3,
+  pine: 0.3,
+  bush: 0.5,
+  rock: 0.55,
+  barrel: 0.5,
+  fountain: 1,
+  tank: 0.5,
+  valve: 0.3,
+  beacon: 0.35,
+};
 const INKC = 'rgba(26,18,38,';
 // Chunk textures are streamed: painted when a chunk comes within the fog distance plus LOAD metres of the
 // camera, and freed once it is DROP metres beyond it (the gap is hysteresis, so pacing a boundary is free).
@@ -33,9 +66,11 @@ const INKC = 'rgba(26,18,38,';
 // LOAD is also the approach band in which a chunk is painted a little each frame (see `update`). If a chunk
 // reached the fog edge before its paint was done, the rest would be painted at once. At twice running speed, at
 // 20 fps, that never happened.
-const LOAD = 12, DROP = 16;
+const LOAD = 12,
+  DROP = 16;
 // Slack on the camera-to-chunk distance: metres, and screen pixels (see `update`; half a pixel is the true bound).
-const SLACK_M = 1, SLACK_PX = 0.75;
+const SLACK_M = 1,
+  SLACK_PX = 0.75;
 /** Milliseconds of painting a frame may spend on the approach band (a whole chunk took 4-7 ms in one go). */
 const BUDGET_MS = 1.5;
 
@@ -45,17 +80,32 @@ const BUDGET_MS = 1.5;
  * the same order, only spread over frames. (The browser can still rasterise a few anti-aliased edge pixels a
  * shade differently, depending on where it flushed the canvas between frames.)
  */
-interface Plan { cv: HTMLCanvasElement; steps: Generator<void, void, void> }
-const paintAll = (p: Plan): HTMLCanvasElement => { while (!p.steps.next().done); return p.cv; };
+interface Plan {
+  cv: HTMLCanvasElement;
+  steps: Generator<void, void, void>;
+}
+const paintAll = (p: Plan): HTMLCanvasElement => {
+  while (!p.steps.next().done);
+  return p.cv;
+};
 
 interface Chunk {
-  mi: pc.MeshInstance; x0: number; z0: number; x1: number; z1: number; tex: pc.Texture | null; plan: () => Plan;
+  mi: pc.MeshInstance;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  tex: pc.Texture | null;
+  plan: () => Plan;
   /** Distance (m) the last `update` measured to the camera. */ d: number;
   /** The floors of the storeys above the ground (one atlas for the chunk): streamed by horizontal distance. */ upper?: boolean;
   /** A decal mesh (lettering, arrows): hidden while its atlas is not loaded. */ decal?: boolean;
 }
 /** Base colour of each floor type under a chapter's theme. */
-export const floorColors = (theme: { floors?: Partial<Record<number, number>> }) => (f: number): V3 => rgb(theme.floors?.[f] ?? FLOOR_BASE[f] ?? 0x9d8fa5);
+export const floorColors =
+  (theme: { floors?: Partial<Record<number, number>> }) =>
+  (f: number): V3 =>
+    rgb(theme.floors?.[f] ?? FLOOR_BASE[f] ?? 0x9d8fa5);
 export interface Ground {
   /** Loads / frees chunk textures around the camera. Call every frame before rendering. */
   update(camX: number, camY: number, camZ: number): void;
@@ -91,7 +141,8 @@ const waterFS = /* glsl */ `
   }`;
 
 export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch): Ground {
-  const { def, W, H, theme } = ctx, { levels, WH } = ctx.S;
+  const { def, W, H, theme } = ctx,
+    { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
   const sideDoor = closedStoreys(ctx).door;
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
@@ -102,256 +153,579 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   for (let i = 0; i < WH && !hasWater; i++) hasWater = def.floor[i] === F.WATER;
   const skyTint = rgb(theme.sky[0]);
 
-  const waterMat = ctx.mat(new pc.ShaderMaterial({ uniqueName: 'Water', attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR }, vertexGLSL: waterVS, fragmentGLSL: waterFS }));
-  waterMat.setParameter('uTint', floorBase(F.WATER)); waterMat.setParameter('uSkyTint', skyTint); waterMat.setParameter('uBandTint', mix3(floorBase(F.WATER), mix3(rgb(theme.sky[1]), rgb(theme.fog), 0.5), 0.5));
+  const waterMat = ctx.mat(
+    new pc.ShaderMaterial({
+      uniqueName: 'Water',
+      attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR },
+      vertexGLSL: waterVS,
+      fragmentGLSL: waterFS,
+    }),
+  );
+  waterMat.setParameter('uTint', floorBase(F.WATER));
+  waterMat.setParameter('uSkyTint', skyTint);
+  waterMat.setParameter(
+    'uBandTint',
+    mix3(floorBase(F.WATER), mix3(rgb(theme.sky[1]), rgb(theme.fog), 0.5), 0.5),
+  );
   waterMat.update();
   drawAs(DRAW.WATER, waterMat);
 
   /** Paints the ground of one chunk (tile rect; see `Plan`). Deterministic, so a chunk can be repainted at any time. */
   const planChunk = (cx0: number, cz0: number, cx1: number, cz1: number): Plan => {
-    const cw = cx1 - cx0, chh = cz1 - cz0;
+    const cw = cx1 - cx0,
+      chh = cz1 - cz0;
     const cv = document.createElement('canvas');
-    cv.width = cw * PX; cv.height = chh * PX;
+    cv.width = cw * PX;
+    cv.height = chh * PX;
     const g = cv.getContext('2d')!;
-    return { cv, steps: (function* () {
-      g.fillStyle = '#1a1730'; g.fillRect(0, 0, cv.width, cv.height);
-      g.translate(-cx0 * PX, -cz0 * PX);
-      yield* paintTiles(g, 0, cx0, cz0, cx1, cz1);
-    })() };
+    return {
+      cv,
+      steps: (function* () {
+        g.fillStyle = '#1a1730';
+        g.fillRect(0, 0, cv.width, cv.height);
+        g.translate(-cx0 * PX, -cz0 * PX);
+        yield* paintTiles(g, 0, cx0, cz0, cx1, cz1);
+      })(),
+    };
   };
   /**
    * Paints the floor of storey `lv` over a tile rect into `g`, whose transform maps tile (x, z) to
    * pixel (x * PX, z * PX). Also paints one tile of margin around the rect. Pauses after each row of
    * tiles of each pass (see `Plan`).
    */
-  const paintTiles = function* (g: CanvasRenderingContext2D, lv: number, cx0: number, cz0: number, cx1: number, cz1: number): Generator<void, void, void> {
-    const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv), o = lv * WH;
+  const paintTiles = function* (
+    g: CanvasRenderingContext2D,
+    lv: number,
+    cx0: number,
+    cz0: number,
+    cx1: number,
+    cz1: number,
+  ): Generator<void, void, void> {
+    const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv),
+      o = lv * WH;
     // What casts a contact shadow: walls (upstairs, open air does not).
     // (A shut burst-room door's tile too: it has to look like the wall its look-alikes are.)
-    const wallish = (x: number, z: number) => (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) || (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1);
+    const wallish = (x: number, z: number) =>
+      (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) ||
+      (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1);
     const s = PX / 40; // decal strokes were authored for 40 px tiles
     const hl = (x0: number, y: number, x1: number) => g.fillRect(x0, y, x1 - x0, 1);
     const vl = (x: number, y0: number, y1: number) => g.fillRect(x, y0, 1, y1 - y0);
     // Draw a margin of neighbouring tiles too, so decals and shadows that straddle a chunk edge match up.
-    for (let z = cz0 - 1; z <= cz1; z++, yield) for (let x = cx0 - 1; x <= cx1; x++) {
-      let f = floorOf(x, z);
-      if (f === F.NONE) continue;
-      const st = AREA_STYLES[area[o + z * W + x]];
-      const r = hash2(x, z), px = x * PX, pz = z * PX, base = st.floor !== undefined ? rgb(st.floor) : floorBase(f);
-      // (An area of bare concrete with a painted floor is poured, not lino: a garage deck gets slab joints.)
-      if (st.floor !== undefined && st.ceil === 'concrete' && f === F.INTERIOR) f = F.CONCRETE;
-      const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;
-      g.fillStyle = css(mul(base, flatTone ? 0.985 + r * 0.03 : 0.96 + r * 0.08));
-      g.fillRect(px, pz, PX, PX);
-      const H2 = PX / 2, Q = PX / 4;
-      if (f === F.SIDEWALK) {
-        // Running-bond pavers, 1 m x 0.5 m, with hairline joints.
-        for (let j = 0; j < 4; j++) for (let i = 0; i < 2; i++) {
-          const k = hash2(x * 2 + i + j * 31, z * 4 + j);
-          if (k < 0.3) { g.fillStyle = css(mul(base, k < 0.15 ? 1.07 : 0.93)); g.fillRect(px + ((i * H2 + (j % 2) * Q) % PX), pz + j * 8, H2, 8); if ((j % 2) && i === 1) g.fillRect(px, pz + j * 8, Q, 8); }
+    for (let z = cz0 - 1; z <= cz1; z++, yield)
+      for (let x = cx0 - 1; x <= cx1; x++) {
+        let f = floorOf(x, z);
+        if (f === F.NONE) continue;
+        const st = AREA_STYLES[area[o + z * W + x]];
+        const r = hash2(x, z),
+          px = x * PX,
+          pz = z * PX,
+          base = st.floor !== undefined ? rgb(st.floor) : floorBase(f);
+        // (An area of bare concrete with a painted floor is poured, not lino: a garage deck gets slab joints.)
+        if (st.floor !== undefined && st.ceil === 'concrete' && f === F.INTERIOR) f = F.CONCRETE;
+        const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;
+        g.fillStyle = css(mul(base, flatTone ? 0.985 + r * 0.03 : 0.96 + r * 0.08));
+        g.fillRect(px, pz, PX, PX);
+        const H2 = PX / 2,
+          Q = PX / 4;
+        if (f === F.SIDEWALK) {
+          // Running-bond pavers, 1 m x 0.5 m, with hairline joints.
+          for (let j = 0; j < 4; j++)
+            for (let i = 0; i < 2; i++) {
+              const k = hash2(x * 2 + i + j * 31, z * 4 + j);
+              if (k < 0.3) {
+                g.fillStyle = css(mul(base, k < 0.15 ? 1.07 : 0.93));
+                g.fillRect(px + ((i * H2 + (j % 2) * Q) % PX), pz + j * 8, H2, 8);
+                if (j % 2 && i === 1) g.fillRect(px, pz + j * 8, Q, 8);
+              }
+            }
+          g.fillStyle = INKC + '0.24)';
+          for (let j = 0; j < 4; j++) {
+            hl(px, pz + j * 8, px + PX);
+            vl(px + (j % 2 ? Q : 0), pz + j * 8, pz + j * 8 + 8);
+            vl(px + (j % 2 ? Q : 0) + H2, pz + j * 8, pz + j * 8 + 8);
+          }
+        } else if (f === F.TILES) {
+          // 1 m tiles: pale grout, faint checker, the odd chipped one.
+          for (let j = 0; j < 2; j++)
+            for (let i = 0; i < 2; i++) {
+              const k = hash2(x * 2 + i, z * 2 + j);
+              g.fillStyle = css(mul(base, (x * 2 + i + z * 2 + j) % 2 ? 1.035 : 0.975));
+              g.fillRect(px + i * H2, pz + j * H2, H2, H2);
+              if (k < 0.06) {
+                g.fillStyle = css(mul(base, 0.86));
+                g.fillRect(px + i * H2 + 1, pz + j * H2 + 1, H2 - 1, H2 - 1);
+              }
+            }
+          g.fillStyle = INKC + '0.2)';
+          hl(px, pz, px + PX);
+          hl(px, pz + H2, px + PX);
+          vl(px, pz, pz + PX);
+          vl(px + H2, pz, pz + PX);
+          g.fillStyle = 'rgba(255,255,255,0.3)';
+          hl(px + 1, pz + 1, px + PX);
+          hl(px + 1, pz + H2 + 1, px + PX);
+        } else if (f === F.GRASS) {
+          g.fillStyle = css(mul(base, 0.96 + hash2(x >> 1, z >> 1) * 0.1));
+          g.fillRect(px, pz, PX, PX);
+          for (let i = 0; i < 7; i++) {
+            const a = hash2(x * 3 + i, z * 5 + i),
+              b = hash2(x + i * 7, z * 2 + i);
+            g.fillStyle = css(mul(base, i % 3 ? 1.22 : 0.8));
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 5), 1.5, 3 + (i % 3) * 1.5);
+          }
+          if (r < 0.1) {
+            g.fillStyle = r < 0.05 ? '#fff1c9' : '#ffb3d1';
+            g.fillRect(px + r * 200, pz + 9 + r * 90, 2, 2);
+          }
+        } else if (f === F.DIRT) {
+          for (let i = 0; i < 5; i++) {
+            const a = hash2(x * 5 + i, z * 3 + i),
+              b = hash2(x + i * 3, z * 7 + i);
+            g.fillStyle = css(mul(base, i % 2 ? 0.82 : 1.12));
+            g.beginPath();
+            g.ellipse(px + a * PX, pz + b * PX, 1 + (i % 3), 1 + (i % 2), a * 6, 0, 7);
+            g.fill();
+          }
+        } else if (f === F.WOOD) {
+          // Four planks per tile with staggered butt joints.
+          for (let j = 0; j < 4; j++) {
+            const k = hash2(x * 3 + (j % 2), z * 4 + j);
+            g.fillStyle = css(mul(base, 0.92 + hash2(x >> 1, z * 4 + j) * 0.16));
+            g.fillRect(px, pz + j * 8, PX, 8);
+            g.fillStyle = INKC + '0.26)';
+            hl(px, pz + j * 8, px + PX);
+            if ((x + j) % 2 === 0) vl(px + Math.floor(k * (PX - 2)), pz + j * 8, pz + j * 8 + 8);
+            g.fillStyle = INKC + '0.08)';
+            hl(px + k * 10, pz + j * 8 + 4, px + k * 10 + 12);
+          }
+        } else if (f === F.INTERIOR) {
+          // Lino: fine fleck and one seam per tile.
+          for (let i = 0; i < 9; i++) {
+            const a = hash2(x * 7 + i, z * 3 + i),
+              b = hash2(x + i * 5, z * 11 + i);
+            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : INKC + '0.10)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2);
+          }
+          g.fillStyle = INKC + '0.14)';
+          hl(px, pz, px + PX);
+          vl(px, pz, pz + PX);
+        } else if (f === F.CONCRETE) {
+          for (let i = 0; i < 6; i++) {
+            const a = hash2(x * 7 + i, z * 3 + i),
+              b = hash2(x + i * 5, z * 11 + i);
+            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.08)' : INKC + '0.10)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 1);
+          }
+          g.fillStyle = INKC + '0.22)';
+          if (z % 2 === 0) hl(px, pz, px + PX);
+          if (x % 2 === 0) vl(px, pz, pz + PX);
+          if (r < 0.1) {
+            g.fillStyle = INKC + '0.10)';
+            g.beginPath();
+            g.ellipse(px + H2, pz + H2, 11 * s, 7 * s, r * 60, 0, 7);
+            g.fill();
+          }
+        } else if (f === F.SAFE) {
+          g.fillStyle = INKC + '0.2)';
+          hl(px, pz, px + PX);
+          hl(px, pz + H2, px + PX);
+          vl(px + (z % 2 ? Q : Q * 3), pz, pz + H2);
+          vl(px + (z % 2 ? Q * 3 : Q), pz + H2, pz + PX);
+        } else if (f === F.ASPHALT) {
+          for (let i = 0; i < 6; i++) {
+            const a = hash2(x * 7 + i, z * 3 + i),
+              b = hash2(x + i * 5, z * 11 + i);
+            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : INKC + '0.16)';
+            g.fillRect(px + a * (PX - 1), pz + b * (PX - 1), 1, 1);
+          }
+          if (r < 0.07) {
+            g.strokeStyle = INKC + '0.4)';
+            g.lineWidth = 1;
+            g.beginPath();
+            g.moveTo(px + 5 * s, pz + 7 * s);
+            g.lineTo(px + 17 * s, pz + 16 * s);
+            g.lineTo(px + 13 * s, pz + 27 * s);
+            g.lineTo(px + 24 * s, pz + 38 * s);
+            g.moveTo(px + 17 * s, pz + 16 * s);
+            g.lineTo(px + 30 * s, pz + 12 * s);
+            g.stroke();
+          } else if (r > 0.985) {
+            // Manhole cover.
+            g.fillStyle = INKC + '0.5)';
+            g.beginPath();
+            g.arc(px + H2, pz + H2, 8, 0, 7);
+            g.fill();
+            g.fillStyle = css(mul(base, 1.25));
+            g.beginPath();
+            g.arc(px + H2, pz + H2, 6.5, 0, 7);
+            g.fill();
+            g.fillStyle = INKC + '0.4)';
+            hl(px + H2 - 5, pz + H2 - 2, px + H2 + 5);
+            hl(px + H2 - 5, pz + H2 + 2, px + H2 + 5);
+          } else if (r > 0.93 && r < 0.95) {
+            g.fillStyle = css(mul(base, 0.84));
+            g.fillRect(px + 4, pz + 6, 20, 14);
+          } // tar patch
+        } else if (f === F.WATER) {
+          g.fillStyle = css(mul(base, 0.5));
+          g.fillRect(px, pz, PX, PX);
         }
-        g.fillStyle = INKC + '0.24)';
-        for (let j = 0; j < 4; j++) { hl(px, pz + j * 8, px + PX); vl(px + (j % 2 ? Q : 0), pz + j * 8, pz + j * 8 + 8); vl(px + (j % 2 ? Q : 0) + H2, pz + j * 8, pz + j * 8 + 8); }
-      } else if (f === F.TILES) {
-        // 1 m tiles: pale grout, faint checker, the odd chipped one.
-        for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
-          const k = hash2(x * 2 + i, z * 2 + j);
-          g.fillStyle = css(mul(base, (x * 2 + i + z * 2 + j) % 2 ? 1.035 : 0.975)); g.fillRect(px + i * H2, pz + j * H2, H2, H2);
-          if (k < 0.06) { g.fillStyle = css(mul(base, 0.86)); g.fillRect(px + i * H2 + 1, pz + j * H2 + 1, H2 - 1, H2 - 1); }
+        if (st.drains && z % 4 === 1) {
+          // A wet market's drain: a grated channel across the hall every 8 m, the floor darker where it falls to it,
+          // a square gully every 12 m along it.
+          const cy = pz + H2;
+          g.fillStyle = 'rgba(30,70,90,0.13)';
+          g.fillRect(px, cy - 8, PX, 16);
+          g.fillStyle = INKC + '0.62)';
+          g.fillRect(px, cy - 3, PX, 6);
+          g.fillStyle = css(mul(base, 0.6));
+          for (let i = 1; i < PX; i += 4) g.fillRect(px + i, cy - 2, 2, 4);
+          g.fillStyle = 'rgba(255,255,255,0.4)';
+          hl(px, cy + 3, px + PX);
+          if (x % 6 === 3) {
+            g.fillStyle = INKC + '0.7)';
+            g.fillRect(px + H2 - 6, cy - 6, 12, 12);
+            g.fillStyle = css(mul(base, 0.6));
+            for (let j = 0; j < 3; j++) g.fillRect(px + H2 - 4, cy - 4 + j * 3, 8, 2);
+          }
         }
-        g.fillStyle = INKC + '0.2)'; hl(px, pz, px + PX); hl(px, pz + H2, px + PX); vl(px, pz, pz + PX); vl(px + H2, pz, pz + PX);
-        g.fillStyle = 'rgba(255,255,255,0.3)'; hl(px + 1, pz + 1, px + PX); hl(px + 1, pz + H2 + 1, px + PX);
-      } else if (f === F.GRASS) {
-        g.fillStyle = css(mul(base, 0.96 + hash2(x >> 1, z >> 1) * 0.1)); g.fillRect(px, pz, PX, PX);
-        for (let i = 0; i < 7; i++) {
-          const a = hash2(x * 3 + i, z * 5 + i), b = hash2(x + i * 7, z * 2 + i);
-          g.fillStyle = css(mul(base, i % 3 ? 1.22 : 0.8)); g.fillRect(px + a * (PX - 2), pz + b * (PX - 5), 1.5, 3 + (i % 3) * 1.5);
-        }
-        if (r < 0.1) { g.fillStyle = r < 0.05 ? '#fff1c9' : '#ffb3d1'; g.fillRect(px + r * 200, pz + 9 + r * 90, 2, 2); }
-      } else if (f === F.DIRT) {
-        for (let i = 0; i < 5; i++) {
-          const a = hash2(x * 5 + i, z * 3 + i), b = hash2(x + i * 3, z * 7 + i);
-          g.fillStyle = css(mul(base, i % 2 ? 0.82 : 1.12)); g.beginPath(); g.ellipse(px + a * PX, pz + b * PX, 1 + (i % 3), 1 + (i % 2), a * 6, 0, 7); g.fill();
-        }
-      } else if (f === F.WOOD) {
-        // Four planks per tile with staggered butt joints.
-        for (let j = 0; j < 4; j++) {
-          const k = hash2(x * 3 + (j % 2), z * 4 + j);
-          g.fillStyle = css(mul(base, 0.92 + hash2(x >> 1, z * 4 + j) * 0.16)); g.fillRect(px, pz + j * 8, PX, 8);
-          g.fillStyle = INKC + '0.26)'; hl(px, pz + j * 8, px + PX);
-          if ((x + j) % 2 === 0) vl(px + Math.floor(k * (PX - 2)), pz + j * 8, pz + j * 8 + 8);
-          g.fillStyle = INKC + '0.08)'; hl(px + k * 10, pz + j * 8 + 4, px + k * 10 + 12);
-        }
-      } else if (f === F.INTERIOR) {
-        // Lino: fine fleck and one seam per tile.
-        for (let i = 0; i < 9; i++) { const a = hash2(x * 7 + i, z * 3 + i), b = hash2(x + i * 5, z * 11 + i); g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : INKC + '0.10)'; g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2); }
-        g.fillStyle = INKC + '0.14)'; hl(px, pz, px + PX); vl(px, pz, pz + PX);
-      } else if (f === F.CONCRETE) {
-        for (let i = 0; i < 6; i++) { const a = hash2(x * 7 + i, z * 3 + i), b = hash2(x + i * 5, z * 11 + i); g.fillStyle = i % 2 ? 'rgba(255,255,255,0.08)' : INKC + '0.10)'; g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 1); }
-        g.fillStyle = INKC + '0.22)'; if (z % 2 === 0) hl(px, pz, px + PX); if (x % 2 === 0) vl(px, pz, pz + PX);
-        if (r < 0.1) { g.fillStyle = INKC + '0.10)'; g.beginPath(); g.ellipse(px + H2, pz + H2, 11 * s, 7 * s, r * 60, 0, 7); g.fill(); }
-      } else if (f === F.SAFE) {
-        g.fillStyle = INKC + '0.2)'; hl(px, pz, px + PX); hl(px, pz + H2, px + PX); vl(px + ((z % 2) ? Q : Q * 3), pz, pz + H2); vl(px + ((z % 2) ? Q * 3 : Q), pz + H2, pz + PX);
-      } else if (f === F.ASPHALT) {
-        for (let i = 0; i < 6; i++) { const a = hash2(x * 7 + i, z * 3 + i), b = hash2(x + i * 5, z * 11 + i); g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : INKC + '0.16)'; g.fillRect(px + a * (PX - 1), pz + b * (PX - 1), 1, 1); }
-        if (r < 0.07) {
-          g.strokeStyle = INKC + '0.4)'; g.lineWidth = 1; g.beginPath();
-          g.moveTo(px + 5 * s, pz + 7 * s); g.lineTo(px + 17 * s, pz + 16 * s); g.lineTo(px + 13 * s, pz + 27 * s); g.lineTo(px + 24 * s, pz + 38 * s); g.moveTo(px + 17 * s, pz + 16 * s); g.lineTo(px + 30 * s, pz + 12 * s); g.stroke();
-        } else if (r > 0.985) {
-          // Manhole cover.
-          g.fillStyle = INKC + '0.5)'; g.beginPath(); g.arc(px + H2, pz + H2, 8, 0, 7); g.fill();
-          g.fillStyle = css(mul(base, 1.25)); g.beginPath(); g.arc(px + H2, pz + H2, 6.5, 0, 7); g.fill();
-          g.fillStyle = INKC + '0.4)'; hl(px + H2 - 5, pz + H2 - 2, px + H2 + 5); hl(px + H2 - 5, pz + H2 + 2, px + H2 + 5);
-        } else if (r > 0.93 && r < 0.95) { g.fillStyle = css(mul(base, 0.84)); g.fillRect(px + 4, pz + 6, 20, 14); } // tar patch
-      } else if (f === F.WATER) {
-        g.fillStyle = css(mul(base, 0.5)); g.fillRect(px, pz, PX, PX);
       }
-      if (st.drains && z % 4 === 1) {
-        // A wet market's drain: a grated channel across the hall every 8 m, the floor darker where it falls to it,
-        // a square gully every 12 m along it.
-        const cy = pz + H2;
-        g.fillStyle = 'rgba(30,70,90,0.13)'; g.fillRect(px, cy - 8, PX, 16);
-        g.fillStyle = INKC + '0.62)'; g.fillRect(px, cy - 3, PX, 6);
-        g.fillStyle = css(mul(base, 0.6)); for (let i = 1; i < PX; i += 4) g.fillRect(px + i, cy - 2, 2, 4);
-        g.fillStyle = 'rgba(255,255,255,0.4)'; hl(px, cy + 3, px + PX);
-        if (x % 6 === 3) {
-          g.fillStyle = INKC + '0.7)'; g.fillRect(px + H2 - 6, cy - 6, 12, 12);
-          g.fillStyle = css(mul(base, 0.6)); for (let j = 0; j < 3; j++) g.fillRect(px + H2 - 4, cy - 4 + j * 3, 8, 2);
-        }
-      }
-    }
     // Baked contact shadow: two flat steps of darkening along walls (and water banks from the wet side).
-    for (let z = cz0 - 1; z <= cz1; z++, yield) for (let x = cx0 - 1; x <= cx1; x++) {
-      const f = floorOf(x, z);
-      if (f === F.NONE || f === F.WATER) continue;
-      const px = x * PX, pz = z * PX, a = Math.round(PX * 0.11), b = Math.round(PX * 0.27);
-      for (const [w, alpha] of [[b, 0.13], [a, 0.17]] as const) {
-        g.fillStyle = `rgba(20,12,44,${alpha})`;
-        const l = wallish(x - 1, z), rr = wallish(x + 1, z), u = wallish(x, z - 1), d = wallish(x, z + 1);
-        if (l) g.fillRect(px, pz, w, PX);
-        if (rr) g.fillRect(px + PX - w, pz, w, PX);
-        if (u) g.fillRect(px + (l ? w : 0), pz, PX - (l ? w : 0) - (rr ? w : 0), w);
-        if (d) g.fillRect(px + (l ? w : 0), pz + PX - w, PX - (l ? w : 0) - (rr ? w : 0), w);
-        // Outer corners: a wall touching only diagonally still leaves a small shadow.
-        for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-          if (!wallish(x + ox, z + oz) || wallish(x + ox, z) || wallish(x, z + oz)) continue;
-          g.fillRect(ox < 0 ? px : px + PX - w, oz < 0 ? pz : pz + PX - w, w, w);
+    for (let z = cz0 - 1; z <= cz1; z++, yield)
+      for (let x = cx0 - 1; x <= cx1; x++) {
+        const f = floorOf(x, z);
+        if (f === F.NONE || f === F.WATER) continue;
+        const px = x * PX,
+          pz = z * PX,
+          a = Math.round(PX * 0.11),
+          b = Math.round(PX * 0.27);
+        for (const [w, alpha] of [
+          [b, 0.13],
+          [a, 0.17],
+        ] as const) {
+          g.fillStyle = `rgba(20,12,44,${alpha})`;
+          const l = wallish(x - 1, z),
+            rr = wallish(x + 1, z),
+            u = wallish(x, z - 1),
+            d = wallish(x, z + 1);
+          if (l) g.fillRect(px, pz, w, PX);
+          if (rr) g.fillRect(px + PX - w, pz, w, PX);
+          if (u) g.fillRect(px + (l ? w : 0), pz, PX - (l ? w : 0) - (rr ? w : 0), w);
+          if (d) g.fillRect(px + (l ? w : 0), pz + PX - w, PX - (l ? w : 0) - (rr ? w : 0), w);
+          // Outer corners: a wall touching only diagonally still leaves a small shadow.
+          for (const [ox, oz] of [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1],
+          ]) {
+            if (!wallish(x + ox, z + oz) || wallish(x + ox, z) || wallish(x, z + oz)) continue;
+            g.fillRect(ox < 0 ? px : px + PX - w, oz < 0 ? pz : pz + PX - w, w, w);
+          }
         }
       }
-    }
     for (const p of def.props) {
       if ((p.lv ?? 0) !== lv) continue;
       if (p.x + p.w < cx0 - 1 || p.z + p.d < cz0 - 1 || p.x > cx1 + 1 || p.z > cz1 + 1) continue;
       const round = ROUND[p.type];
-      for (const [grow, alpha] of [[0.16, 0.12], [0.05, 0.18]] as const) {
+      for (const [grow, alpha] of [
+        [0.16, 0.12],
+        [0.05, 0.18],
+      ] as const) {
         g.fillStyle = `rgba(20,12,44,${alpha})`;
-        if (round !== undefined) { g.beginPath(); g.ellipse((p.x + p.w / 2) * PX, (p.z + p.d / 2) * PX, (p.w / 2 * round + grow + 0.1) * PX, (p.d / 2 * round + grow + 0.1) * PX, 0, 0, 7); g.fill(); }
-        else {
+        if (round !== undefined) {
+          g.beginPath();
+          g.ellipse(
+            (p.x + p.w / 2) * PX,
+            (p.z + p.d / 2) * PX,
+            ((p.w / 2) * round + grow + 0.1) * PX,
+            ((p.d / 2) * round + grow + 0.1) * PX,
+            0,
+            0,
+            7,
+          );
+          g.fill();
+        } else {
           const inset = p.type === 'bench' || p.type === 'desk' || p.type === 'bed' ? 0.12 : 0.02;
-          g.fillRect((p.x + inset - grow) * PX, (p.z + inset - grow) * PX, (p.w - inset * 2 + grow * 2) * PX, (p.d - inset * 2 + grow * 2) * PX);
+          g.fillRect(
+            (p.x + inset - grow) * PX,
+            (p.z + inset - grow) * PX,
+            (p.w - inset * 2 + grow * 2) * PX,
+            (p.d - inset * 2 + grow * 2) * PX,
+          );
         }
       }
     }
     yield;
     // Decals: puddles, scattered paper, drain stains. Deterministic per tile.
-    for (let z = cz0 - 1; z <= cz1; z++, yield) for (let x = cx0 - 1; x <= cx1; x++) {
-      const f = floorOf(x, z);
-      if (f === F.NONE || f === F.WATER || def.propCell[o + z * W + x] || def.doorCell[o + z * W + x] >= 0 || def.ramp[o + z * W + x]) continue;
-      const r = hash2(x * 13 + 5, z * 17 + 3), q = hash2(x * 3 + 11, z * 5 + 29), px = x * PX, pz = z * PX;
-      const outdoor = !isIndoor(f);
-      if (outdoor && (f === F.ASPHALT || f === F.CONCRETE || f === F.DIRT || f === F.SIDEWALK) && r < (rainy ? 0.07 : 0.03) * (f === F.SIDEWALK ? 0.25 : 1)) {
-        // A shallow puddle: a thin dark rim, then flat bands of reflected sky getting lighter inwards, and a glint.
-        const cx = px + PX * (0.35 + q * 0.3), cz = pz + PX * (0.35 + r * 4 % 0.3), rx = PX * (0.26 + q * 0.2), rz = PX * (0.16 + q * 0.1), rot = q * 6;
-        const blob = (k: number) => { g.beginPath(); g.ellipse(cx, cz, rx * k, rz * k, rot, 0, 7); g.ellipse(cx + rx * 0.5, cz + rz * 0.45, rx * 0.55 * k, rz * 0.65 * k, rot + 1, 0, 7); g.fill(); };
-        const wet = mix3(floorBase(f), skyTint, 0.3);
-        g.fillStyle = 'rgba(14,10,40,0.3)'; blob(1.08);
-        g.fillStyle = css(mul(wet, 1.0)); blob(1);
-        g.fillStyle = css(mix3(wet, skyTint, 0.35)); blob(0.68);
-        g.fillStyle = css(mix3(mix3(wet, skyTint, 0.6), [1, 1, 1], 0.2)); g.beginPath(); g.ellipse(cx - rx * 0.1, cz - rz * 0.1, rx * 0.34, rz * 0.3, rot, 0, 7); g.fill();
-        g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1;
-        g.beginPath(); g.ellipse(cx, cz, rx * 0.5, rz * 0.44, rot, 3.5, 4.6); g.stroke();
-      } else if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.035 : 0.022)) {
-        // A dropped sheet of paper (or two).
-        for (let i = 0; i < (r < 0.4 ? 2 : 1); i++) {
-          g.save(); g.translate(px + PX * (0.25 + hash2(x + i, z * 3) * 0.5), pz + PX * (0.25 + hash2(x * 3, z + i) * 0.5)); g.rotate(r * 6 + i * 1.3);
-          g.fillStyle = INKC + '0.55)'; g.fillRect(-3, -4, 6, 8); g.fillStyle = i ? '#f4ecd8' : '#fffaf0'; g.fillRect(-2.5, -3.5, 5, 7);
-          g.fillStyle = INKC + '0.35)'; g.fillRect(-1.5, -2, 3, 0.7); g.fillRect(-1.5, 0, 3, 0.7);
-          g.restore();
+    for (let z = cz0 - 1; z <= cz1; z++, yield)
+      for (let x = cx0 - 1; x <= cx1; x++) {
+        const f = floorOf(x, z);
+        if (
+          f === F.NONE ||
+          f === F.WATER ||
+          def.propCell[o + z * W + x] ||
+          def.doorCell[o + z * W + x] >= 0 ||
+          def.ramp[o + z * W + x]
+        )
+          continue;
+        const r = hash2(x * 13 + 5, z * 17 + 3),
+          q = hash2(x * 3 + 11, z * 5 + 29),
+          px = x * PX,
+          pz = z * PX;
+        const outdoor = !isIndoor(f);
+        if (
+          outdoor &&
+          (f === F.ASPHALT || f === F.CONCRETE || f === F.DIRT || f === F.SIDEWALK) &&
+          r < (rainy ? 0.07 : 0.03) * (f === F.SIDEWALK ? 0.25 : 1)
+        ) {
+          // A shallow puddle: a thin dark rim, then flat bands of reflected sky getting lighter inwards, and a glint.
+          const cx = px + PX * (0.35 + q * 0.3),
+            cz = pz + PX * (0.35 + ((r * 4) % 0.3)),
+            rx = PX * (0.26 + q * 0.2),
+            rz = PX * (0.16 + q * 0.1),
+            rot = q * 6;
+          const blob = (k: number) => {
+            g.beginPath();
+            g.ellipse(cx, cz, rx * k, rz * k, rot, 0, 7);
+            g.ellipse(cx + rx * 0.5, cz + rz * 0.45, rx * 0.55 * k, rz * 0.65 * k, rot + 1, 0, 7);
+            g.fill();
+          };
+          const wet = mix3(floorBase(f), skyTint, 0.3);
+          g.fillStyle = 'rgba(14,10,40,0.3)';
+          blob(1.08);
+          g.fillStyle = css(mul(wet, 1.0));
+          blob(1);
+          g.fillStyle = css(mix3(wet, skyTint, 0.35));
+          blob(0.68);
+          g.fillStyle = css(mix3(mix3(wet, skyTint, 0.6), [1, 1, 1], 0.2));
+          g.beginPath();
+          g.ellipse(cx - rx * 0.1, cz - rz * 0.1, rx * 0.34, rz * 0.3, rot, 0, 7);
+          g.fill();
+          g.strokeStyle = 'rgba(255,255,255,0.75)';
+          g.lineWidth = 1;
+          g.beginPath();
+          g.ellipse(cx, cz, rx * 0.5, rz * 0.44, rot, 3.5, 4.6);
+          g.stroke();
+        } else if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.035 : 0.022)) {
+          // A dropped sheet of paper (or two).
+          for (let i = 0; i < (r < 0.4 ? 2 : 1); i++) {
+            g.save();
+            g.translate(
+              px + PX * (0.25 + hash2(x + i, z * 3) * 0.5),
+              pz + PX * (0.25 + hash2(x * 3, z + i) * 0.5),
+            );
+            g.rotate(r * 6 + i * 1.3);
+            g.fillStyle = INKC + '0.55)';
+            g.fillRect(-3, -4, 6, 8);
+            g.fillStyle = i ? '#f4ecd8' : '#fffaf0';
+            g.fillRect(-2.5, -3.5, 5, 7);
+            g.fillStyle = INKC + '0.35)';
+            g.fillRect(-1.5, -2, 3, 0.7);
+            g.fillRect(-1.5, 0, 3, 0.7);
+            g.restore();
+          }
+        } else if (isIndoor(f) && f !== F.SAFE && r > 0.975) {
+          g.fillStyle = INKC + '0.08)';
+          g.beginPath();
+          g.ellipse(px + PX / 2, pz + PX / 2, PX * 0.42, PX * 0.28, q * 6, 0, 7);
+          g.fill(); // scuffed patch
         }
-      } else if (isIndoor(f) && f !== F.SAFE && r > 0.975) {
-        g.fillStyle = INKC + '0.08)'; g.beginPath(); g.ellipse(px + PX / 2, pz + PX / 2, PX * 0.42, PX * 0.28, q * 6, 0, 7); g.fill(); // scuffed patch
       }
-    }
     // Hazard stripes under every door that a step opens (a burst-room door is no way forward, and has none; nor has a
     // 'boss' door, which is no door but the Snorer's spilled load: world.ts).
-    for (const d of def.doors) if ((d.lv ?? 0) === lv && d.kind !== 'side' && d.kind !== 'boss') for (let z = d.z0; z <= d.z1; z++) for (let x = d.x0; x <= d.x1; x++) for (let i = 0; i < 4; i++) {
-      g.fillStyle = i % 2 ? '#1a1226' : '#ffd43b';
-      g.fillRect(x * PX + (i * PX) / 4, z * PX, PX / 4, PX);
-    }
+    for (const d of def.doors)
+      if ((d.lv ?? 0) === lv && d.kind !== 'side' && d.kind !== 'boss')
+        for (let z = d.z0; z <= d.z1; z++)
+          for (let x = d.x0; x <= d.x1; x++)
+            for (let i = 0; i < 4; i++) {
+              g.fillStyle = i % 2 ? '#1a1226' : '#ffd43b';
+              g.fillRect(x * PX + (i * PX) / 4, z * PX, PX / 4, PX);
+            }
   };
   const floorOf = (x: number, z: number) => ctx.floorOf(x, z, 0);
 
   const chunks: Chunk[] = [];
   ctx.chunks((cx0, cz0, cx1, cz1) => {
     let any = false;
-    for (let z = cz0; z < cz1 && !any; z++) for (let x = cx0; x < cx1; x++) if (floorOf(x, z) !== F.NONE) { any = true; break; }
+    for (let z = cz0; z < cz1 && !any; z++)
+      for (let x = cx0; x < cx1; x++)
+        if (floorOf(x, z) !== F.NONE) {
+          any = true;
+          break;
+        }
     if (!any) return;
-    const cw = cx1 - cx0, chh = cz1 - cz0;
+    const cw = cx1 - cx0,
+      chh = cz1 - cz0;
 
     // Ground mesh. Maps with water use one quad per dry cell so the water can sit below the banks.
-    const geo: Geo = newGeo(), water = newGeo();
-    const x0 = cx0 * T, x1 = cx1 * T, z0 = cz0 * T, z1 = cz1 * T;
+    const geo: Geo = newGeo(),
+      water = newGeo();
+    const x0 = cx0 * T,
+      x1 = cx1 * T,
+      z0 = cz0 * T,
+      z1 = cz1 * T;
     if (!hasWater) {
-      geo.pos.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x1, 0, z0); geo.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-      geo.uv.push(0, 0, 0, 1, 1, 1, 1, 0); geo.idx.push(0, 1, 2, 0, 2, 3);
+      geo.pos.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x1, 0, z0);
+      geo.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+      geo.uv.push(0, 0, 0, 1, 1, 1, 1, 0);
+      geo.idx.push(0, 1, 2, 0, 2, 3);
     } else {
-      const shore = (x: number, z: number) => { // 1 when this grid corner touches dry land or a wall (past the map edge counts as more water)
-        for (const [ox, oz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
-          const tx = x + ox, tz = z + oz;
+      const shore = (x: number, z: number) => {
+        // 1 when this grid corner touches dry land or a wall (past the map edge counts as more water)
+        for (const [ox, oz] of [
+          [-1, -1],
+          [0, -1],
+          [-1, 0],
+          [0, 0],
+        ]) {
+          const tx = x + ox,
+            tz = z + oz;
           if (tx >= 0 && tz >= 0 && tx < W && tz < H && floorOf(tx, tz) !== F.WATER) return 1;
         }
         return 0;
       };
-      for (let z = cz0; z < cz1; z++) for (let x = cx0; x < cx1; x++) {
-        const f = floorOf(x, z);
-        if (f === F.NONE) continue;
-        const ax = x * T, az = z * T, bx = ax + T, bz = az + T;
-        if (f === F.WATER) {
-          const b = water.pos.length / 3;
-          water.pos.push(ax, WATER_Y, az, ax, WATER_Y, bz, bx, WATER_Y, bz, bx, WATER_Y, az);
-          for (const [cx, cz] of [[x, z], [x, z + 1], [x + 1, z + 1], [x + 1, z]]) { const k = shore(cx, cz); water.col.push(k, k, k); }
-          water.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-          // At the map edge the water runs on out into the fog (a river or quay does not just stop).
-          for (const [ox, oz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-            const nx = x + ox, nz = z + oz;
-            if (nx >= 0 && nz >= 0 && nx < W && nz < H) continue;
-            const e = WATER_RUN, b2 = water.pos.length / 3;
-            // The edge's two corners, then the same pushed `e` metres outward.
-            const [p0, p1] = ox ? [[ox > 0 ? bx : ax, az], [ox > 0 ? bx : ax, bz]] : [[ax, oz > 0 ? bz : az], [bx, oz > 0 ? bz : az]];
-            water.pos.push(p0[0], WATER_Y, p0[1], p1[0], WATER_Y, p1[1], p1[0] + ox * e, WATER_Y, p1[1] + oz * e, p0[0] + ox * e, WATER_Y, p0[1] + oz * e);
-            const k0 = ox ? shore(ox > 0 ? x + 1 : x, z) : shore(x, oz > 0 ? z + 1 : z), k1 = ox ? shore(ox > 0 ? x + 1 : x, z + 1) : shore(x + 1, oz > 0 ? z + 1 : z);
-            water.col.push(k0, k0, k0, k1, k1, k1, k1, k1, k1, k0, k0, k0);
-            // Wind both ways round: which face is up depends on the side.
-            water.idx.push(b2, b2 + 1, b2 + 2, b2, b2 + 2, b2 + 3, b2, b2 + 2, b2 + 1, b2, b2 + 3, b2 + 2);
+      for (let z = cz0; z < cz1; z++)
+        for (let x = cx0; x < cx1; x++) {
+          const f = floorOf(x, z);
+          if (f === F.NONE) continue;
+          const ax = x * T,
+            az = z * T,
+            bx = ax + T,
+            bz = az + T;
+          if (f === F.WATER) {
+            const b = water.pos.length / 3;
+            water.pos.push(ax, WATER_Y, az, ax, WATER_Y, bz, bx, WATER_Y, bz, bx, WATER_Y, az);
+            for (const [cx, cz] of [
+              [x, z],
+              [x, z + 1],
+              [x + 1, z + 1],
+              [x + 1, z],
+            ]) {
+              const k = shore(cx, cz);
+              water.col.push(k, k, k);
+            }
+            water.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+            // At the map edge the water runs on out into the fog (a river or quay does not just stop).
+            for (const [ox, oz] of [
+              [-1, 0],
+              [1, 0],
+              [0, -1],
+              [0, 1],
+            ]) {
+              const nx = x + ox,
+                nz = z + oz;
+              if (nx >= 0 && nz >= 0 && nx < W && nz < H) continue;
+              const e = WATER_RUN,
+                b2 = water.pos.length / 3;
+              // The edge's two corners, then the same pushed `e` metres outward.
+              const [p0, p1] = ox
+                ? [
+                    [ox > 0 ? bx : ax, az],
+                    [ox > 0 ? bx : ax, bz],
+                  ]
+                : [
+                    [ax, oz > 0 ? bz : az],
+                    [bx, oz > 0 ? bz : az],
+                  ];
+              water.pos.push(
+                p0[0],
+                WATER_Y,
+                p0[1],
+                p1[0],
+                WATER_Y,
+                p1[1],
+                p1[0] + ox * e,
+                WATER_Y,
+                p1[1] + oz * e,
+                p0[0] + ox * e,
+                WATER_Y,
+                p0[1] + oz * e,
+              );
+              const k0 = ox ? shore(ox > 0 ? x + 1 : x, z) : shore(x, oz > 0 ? z + 1 : z),
+                k1 = ox ? shore(ox > 0 ? x + 1 : x, z + 1) : shore(x + 1, oz > 0 ? z + 1 : z);
+              water.col.push(k0, k0, k0, k1, k1, k1, k1, k1, k1, k0, k0, k0);
+              // Wind both ways round: which face is up depends on the side.
+              water.idx.push(
+                b2,
+                b2 + 1,
+                b2 + 2,
+                b2,
+                b2 + 2,
+                b2 + 3,
+                b2,
+                b2 + 2,
+                b2 + 1,
+                b2,
+                b2 + 3,
+                b2 + 2,
+              );
+            }
+            // A water tile in the map's very corner: the square of open water diagonally beyond it, between the two runs above.
+            if ((x === 0 || x === W - 1) && (z === 0 || z === H - 1)) {
+              const sx = x === 0 ? -1 : 1,
+                sz = z === 0 ? -1 : 1,
+                px = sx > 0 ? bx : ax,
+                pz = sz > 0 ? bz : az,
+                e = WATER_RUN,
+                b3 = water.pos.length / 3;
+              water.pos.push(
+                px,
+                WATER_Y,
+                pz,
+                px + sx * e,
+                WATER_Y,
+                pz,
+                px + sx * e,
+                WATER_Y,
+                pz + sz * e,
+                px,
+                WATER_Y,
+                pz + sz * e,
+              );
+              for (let i = 0; i < 4; i++) water.col.push(0, 0, 0);
+              water.idx.push(
+                b3,
+                b3 + 1,
+                b3 + 2,
+                b3,
+                b3 + 2,
+                b3 + 3,
+                b3,
+                b3 + 2,
+                b3 + 1,
+                b3,
+                b3 + 3,
+                b3 + 2,
+              );
+            }
+            continue;
           }
-          // A water tile in the map's very corner: the square of open water diagonally beyond it, between the two runs above.
-          if ((x === 0 || x === W - 1) && (z === 0 || z === H - 1)) {
-            const sx = x === 0 ? -1 : 1, sz = z === 0 ? -1 : 1, px = sx > 0 ? bx : ax, pz = sz > 0 ? bz : az, e = WATER_RUN, b3 = water.pos.length / 3;
-            water.pos.push(px, WATER_Y, pz, px + sx * e, WATER_Y, pz, px + sx * e, WATER_Y, pz + sz * e, px, WATER_Y, pz + sz * e);
-            for (let i = 0; i < 4; i++) water.col.push(0, 0, 0);
-            water.idx.push(b3, b3 + 1, b3 + 2, b3, b3 + 2, b3 + 3, b3, b3 + 2, b3 + 1, b3, b3 + 3, b3 + 2);
-          }
-          continue;
+          const b = geo.pos.length / 3,
+            u0 = (x - cx0) / cw,
+            u1 = (x + 1 - cx0) / cw,
+            v0 = (z - cz0) / chh,
+            v1 = (z + 1 - cz0) / chh;
+          geo.pos.push(ax, 0, az, ax, 0, bz, bx, 0, bz, bx, 0, az);
+          geo.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+          geo.uv.push(u0, v0, u0, v1, u1, v1, u1, v0);
+          geo.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
         }
-        const b = geo.pos.length / 3, u0 = (x - cx0) / cw, u1 = (x + 1 - cx0) / cw, v0 = (z - cz0) / chh, v1 = (z + 1 - cz0) / chh;
-        geo.pos.push(ax, 0, az, ax, 0, bz, bx, 0, bz, bx, 0, az); geo.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-        geo.uv.push(u0, v0, u0, v1, u1, v1, u1, v0); geo.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-      }
     }
     if (geo.idx.length) {
       const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
       mi.setParameter('uTex', whiteTex);
-      chunks.push({ mi, x0, z0, x1, z1, tex: null, d: Infinity, plan: () => planChunk(cx0, cz0, cx1, cz1) });
+      chunks.push({
+        mi,
+        x0,
+        z0,
+        x1,
+        z1,
+        tex: null,
+        d: Infinity,
+        plan: () => planChunk(cx0, cz0, cx1, cz1),
+      });
     }
     if (water.idx.length) ctx.add(meshEntity(ctx.mesh(water), waterMat));
   });
@@ -360,108 +734,260 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   // Every floor above the ground in a chunk shares one mesh and one texture: each storey's floor
   // cells get a box in an atlas (their bounding rect plus half a tile of painted gutter all round).
   // (cull.ts counts on a quad under every floor cell: it is what stops a sight line from above.)
-  if (levels > 1) ctx.chunks((cx0, cz0, cx1, cz1) => {
-    const boxes: { lv: number; x0: number; z0: number; x1: number; z1: number; oy: number }[] = [];
-    let aw = 0, ah = 0;
-    for (let lv = 1; lv < levels; lv++) {
-      let bx0 = 1e9, bz0 = 1e9, bx1 = -1, bz1 = -1;
-      for (let z = cz0; z < cz1; z++) for (let x = cx0; x < cx1; x++) if (ctx.floorOf(x, z, lv) !== F.NONE) { bx0 = Math.min(bx0, x); bz0 = Math.min(bz0, z); bx1 = Math.max(bx1, x + 1); bz1 = Math.max(bz1, z + 1); }
-      if (bx1 < 0) continue;
-      boxes.push({ lv, x0: bx0, z0: bz0, x1: bx1, z1: bz1, oy: ah });
-      aw = Math.max(aw, bx1 - bx0 + 1); ah += bz1 - bz0 + 1;
-    }
-    if (!boxes.length) return;
-    const geo: Geo = newGeo();
-    for (const b of boxes) {
-      const y = b.lv * STOREY;
-      for (let z = b.z0; z < b.z1; z++) for (let x = b.x0; x < b.x1; x++) {
-        if (ctx.floorOf(x, z, b.lv) === F.NONE) continue;
-        const ax = x * T, az = z * T, bx = ax + T, bz = az + T, i = geo.pos.length / 3;
-        const u0 = (x - b.x0 + 0.5) / aw, u1 = (x + 1 - b.x0 + 0.5) / aw, v0 = (z - b.z0 + 0.5 + b.oy) / ah, v1 = (z + 1 - b.z0 + 0.5 + b.oy) / ah;
-        geo.pos.push(ax, y, az, ax, y, bz, bx, y, bz, bx, y, az); geo.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
-        geo.uv.push(u0, v0, u0, v1, u1, v1, u1, v0); geo.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  if (levels > 1)
+    ctx.chunks((cx0, cz0, cx1, cz1) => {
+      const boxes: { lv: number; x0: number; z0: number; x1: number; z1: number; oy: number }[] =
+        [];
+      let aw = 0,
+        ah = 0;
+      for (let lv = 1; lv < levels; lv++) {
+        let bx0 = 1e9,
+          bz0 = 1e9,
+          bx1 = -1,
+          bz1 = -1;
+        for (let z = cz0; z < cz1; z++)
+          for (let x = cx0; x < cx1; x++)
+            if (ctx.floorOf(x, z, lv) !== F.NONE) {
+              bx0 = Math.min(bx0, x);
+              bz0 = Math.min(bz0, z);
+              bx1 = Math.max(bx1, x + 1);
+              bz1 = Math.max(bz1, z + 1);
+            }
+        if (bx1 < 0) continue;
+        boxes.push({ lv, x0: bx0, z0: bz0, x1: bx1, z1: bz1, oy: ah });
+        aw = Math.max(aw, bx1 - bx0 + 1);
+        ah += bz1 - bz0 + 1;
       }
-    }
-    const plan = (): Plan => {
-      const cv = document.createElement('canvas');
-      // Storeys stack down the atlas: on a tall building it could outgrow the GPU's texture limit, so shrink it to fit.
-      const k = Math.min(1, device.maxTextureSize / (aw * PX), device.maxTextureSize / (ah * PX));
-      cv.width = Math.floor(aw * PX * k); cv.height = Math.floor(ah * PX * k);
-      const g = cv.getContext('2d')!;
-      return { cv, steps: (function* () {
-        g.scale(k, k);
-        g.fillStyle = '#1a1730'; g.fillRect(0, 0, aw * PX, ah * PX);
-        for (const b of boxes) {
-          g.save();
-          g.beginPath(); g.rect(0, b.oy * PX, (b.x1 - b.x0 + 1) * PX, (b.z1 - b.z0 + 1) * PX); g.clip();
-          g.translate((0.5 - b.x0) * PX, (0.5 + b.oy - b.z0) * PX);
-          yield* paintTiles(g, b.lv, b.x0, b.z0, b.x1, b.z1);
-          g.restore();
-        }
-      })() };
-    };
-    const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
-    mi.setParameter('uTex', whiteTex);
-    chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, d: Infinity, plan, upper: true });
-  });
+      if (!boxes.length) return;
+      const geo: Geo = newGeo();
+      for (const b of boxes) {
+        const y = b.lv * STOREY;
+        for (let z = b.z0; z < b.z1; z++)
+          for (let x = b.x0; x < b.x1; x++) {
+            if (ctx.floorOf(x, z, b.lv) === F.NONE) continue;
+            const ax = x * T,
+              az = z * T,
+              bx = ax + T,
+              bz = az + T,
+              i = geo.pos.length / 3;
+            const u0 = (x - b.x0 + 0.5) / aw,
+              u1 = (x + 1 - b.x0 + 0.5) / aw,
+              v0 = (z - b.z0 + 0.5 + b.oy) / ah,
+              v1 = (z + 1 - b.z0 + 0.5 + b.oy) / ah;
+            geo.pos.push(ax, y, az, ax, y, bz, bx, y, bz, bx, y, az);
+            geo.nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0);
+            geo.uv.push(u0, v0, u0, v1, u1, v1, u1, v0);
+            geo.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+          }
+      }
+      const plan = (): Plan => {
+        const cv = document.createElement('canvas');
+        // Storeys stack down the atlas: on a tall building it could outgrow the GPU's texture limit, so shrink it to fit.
+        const k = Math.min(1, device.maxTextureSize / (aw * PX), device.maxTextureSize / (ah * PX));
+        cv.width = Math.floor(aw * PX * k);
+        cv.height = Math.floor(ah * PX * k);
+        const g = cv.getContext('2d')!;
+        return {
+          cv,
+          steps: (function* () {
+            g.scale(k, k);
+            g.fillStyle = '#1a1730';
+            g.fillRect(0, 0, aw * PX, ah * PX);
+            for (const b of boxes) {
+              g.save();
+              g.beginPath();
+              g.rect(0, b.oy * PX, (b.x1 - b.x0 + 1) * PX, (b.z1 - b.z0 + 1) * PX);
+              g.clip();
+              g.translate((0.5 - b.x0) * PX, (0.5 + b.oy - b.z0) * PX);
+              yield* paintTiles(g, b.lv, b.x0, b.z0, b.x1, b.z1);
+              g.restore();
+            }
+          })(),
+        };
+      };
+      const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
+      mi.setParameter('uTex', whiteTex);
+      chunks.push({
+        mi,
+        x0: cx0 * T,
+        z0: cz0 * T,
+        x1: cx1 * T,
+        z1: cz1 * T,
+        tex: null,
+        d: Infinity,
+        plan,
+        upper: true,
+      });
+    });
 
   // ------------------------------------------------- curbs, banks, lane dashes
   // Runs of edge cells are merged into long boxes; each goes to the prop batch of its chunk.
   const curbC = (f: number) => mul(mix3(floorBase(f), [1, 1, 1], 0.28), 1.02);
   /** `y`: floor height of the storey the strip sits on. */
   let y = 0;
-  const strip = (c: V3, xa: number, ya: number, za: number, xb: number, yb: number, zb: number, hull: boolean) => {
-    const solid = newGeo(); aabb(solid, c, xa, y + ya, za, xb, y + yb, zb);
+  const strip = (
+    c: V3,
+    xa: number,
+    ya: number,
+    za: number,
+    xb: number,
+    yb: number,
+    zb: number,
+    hull: boolean,
+  ) => {
+    const solid = newGeo();
+    aabb(solid, c, xa, y + ya, za, xb, y + yb, zb);
     let h: Geo | undefined;
-    if (hull) { h = newGeo(); const t = 0.02; aabb(h, [1, 1, 1], Math.min(xa, xb) - t, y + (ya === 0 ? 0.015 : ya), Math.min(za, zb) - t, Math.max(xa, xb) + t, y + yb + t, Math.max(za, zb) + t, true); }
+    if (hull) {
+      h = newGeo();
+      const t = 0.02;
+      aabb(
+        h,
+        [1, 1, 1],
+        Math.min(xa, xb) - t,
+        y + (ya === 0 ? 0.015 : ya),
+        Math.min(za, zb) - t,
+        Math.max(xa, xb) + t,
+        y + yb + t,
+        Math.max(za, zb) + t,
+        true,
+      );
+    }
     batchFor((xa + xb) / 2, (za + zb) / 2).raw(solid, h);
   };
-  const CW = 0.2, CH = 0.11;
+  const CW = 0.2,
+    CH = 0.11;
   /** kind of edge between cell `a` (this side) and `b` (other side): 1 = curb on a, 2 = bank on a, 0 = none */
-  const edgeKind = (a: number, b: number) => (a === F.SIDEWALK && b === F.ASPHALT ? 1 : a !== F.WATER && a !== F.NONE && b === F.WATER ? 2 : 0);
-  for (let lv = 0; lv < levels; lv++) for (const horiz of [true, false]) {
-    const N = horiz ? H : W, M = horiz ? W : H;
-    const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv);
-    y = lv * STOREY;
-    for (let j = 0; j < N; j++) for (const side of [-1, 1]) {
-      let start = -1, kind = 0;
-      for (let i = 0; i <= M; i++) {
-        const a = i < M ? (horiz ? floorOf(i, j) : floorOf(j, i)) : F.NONE, b = i < M ? (horiz ? floorOf(i, j + side) : floorOf(j + side, i)) : F.NONE;
-        const k = i < M ? edgeKind(a, b) : 0, brk = i % CHUNK === 0;
-        if (start >= 0 && (k !== kind || brk)) {
-          const e = (side > 0 ? j + 1 : j) * T, lo = start * T, hi = i * T;
-          if (kind === 1) {
-            const n0 = side > 0 ? e - CW : e, n1 = side > 0 ? e : e + CW;
-            if (horiz) strip(curbC(F.SIDEWALK), lo, 0, n0, hi, CH, n1, true); else strip(curbC(F.SIDEWALK), n0, 0, lo, n1, CH, hi, true);
-          } else {
-            // Bank: a stone lip on the dry side and a wall down to the water.
-            const n0 = side > 0 ? e - 0.16 : e - 0.03, n1 = side > 0 ? e + 0.03 : e + 0.16, c: V3 = mul(rgb(0x8f8aa6), 0.9);
-            if (horiz) strip(c, lo, WATER_Y - 0.1, n0, hi, 0.07, n1, true); else strip(c, n0, WATER_Y - 0.1, lo, n1, 0.07, hi, true);
+  const edgeKind = (a: number, b: number) =>
+    a === F.SIDEWALK && b === F.ASPHALT
+      ? 1
+      : a !== F.WATER && a !== F.NONE && b === F.WATER
+        ? 2
+        : 0;
+  for (let lv = 0; lv < levels; lv++)
+    for (const horiz of [true, false]) {
+      const N = horiz ? H : W,
+        M = horiz ? W : H;
+      const floorOf = (x: number, z: number) => ctx.floorOf(x, z, lv);
+      y = lv * STOREY;
+      for (let j = 0; j < N; j++)
+        for (const side of [-1, 1]) {
+          let start = -1,
+            kind = 0;
+          for (let i = 0; i <= M; i++) {
+            const a = i < M ? (horiz ? floorOf(i, j) : floorOf(j, i)) : F.NONE,
+              b = i < M ? (horiz ? floorOf(i, j + side) : floorOf(j + side, i)) : F.NONE;
+            const k = i < M ? edgeKind(a, b) : 0,
+              brk = i % CHUNK === 0;
+            if (start >= 0 && (k !== kind || brk)) {
+              const e = (side > 0 ? j + 1 : j) * T,
+                lo = start * T,
+                hi = i * T;
+              if (kind === 1) {
+                const n0 = side > 0 ? e - CW : e,
+                  n1 = side > 0 ? e : e + CW;
+                if (horiz) strip(curbC(F.SIDEWALK), lo, 0, n0, hi, CH, n1, true);
+                else strip(curbC(F.SIDEWALK), n0, 0, lo, n1, CH, hi, true);
+              } else {
+                // Bank: a stone lip on the dry side and a wall down to the water.
+                const n0 = side > 0 ? e - 0.16 : e - 0.03,
+                  n1 = side > 0 ? e + 0.03 : e + 0.16,
+                  c: V3 = mul(rgb(0x8f8aa6), 0.9);
+                if (horiz) strip(c, lo, WATER_Y - 0.1, n0, hi, 0.07, n1, true);
+                else strip(c, n0, WATER_Y - 0.1, lo, n1, 0.07, hi, true);
+              }
+              start = -1;
+            }
+            if (k && start < 0) {
+              start = i;
+              kind = k;
+            }
           }
-          start = -1;
         }
-        if (k && start < 0) { start = i; kind = k; }
-      }
     }
-  }
   // Lane dashes down the middle of long, narrow asphalt runs.
-  const run = (x: number, z: number, dx: number, dz: number) => { let n = 0; while (n < 40 && floorOf(x + dx * (n + 1), z + dz * (n + 1)) === F.ASPHALT) n++; return n; };
+  const run = (x: number, z: number, dx: number, dz: number) => {
+    let n = 0;
+    while (n < 40 && floorOf(x + dx * (n + 1), z + dz * (n + 1)) === F.ASPHALT) n++;
+    return n;
+  };
   const paint = rgb(0xe9e2c4);
-  for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-    if (floorOf(x, z) !== F.ASPHALT) continue;
-    const u = run(x, z, 0, -1), d = run(x, z, 0, 1), l = run(x, z, -1, 0), r = run(x, z, 1, 0), wV = u + d + 1, wH = l + r + 1;
-    if (!(wH >= wV * 3 && x % 2 === 0) && !(wV >= wH * 3 && z % 2 === 0)) continue;
-    const g = newGeo();
-    if (wV >= 2 && wV <= 7 && wH >= wV * 3 && wH >= 10 && u === Math.floor(wV / 2) && x % 2 === 0 && l >= 1 && r >= 1) {
-      const zc = (z - u + wV / 2) * T, xa = x * T + 0.2;
-      quad(g, paint, [0, 1, 0], [xa, 0.014, zc - 0.07, xa, 0.014, zc + 0.07, xa + 1.6, 0.014, zc + 0.07, xa + 1.6, 0.014, zc - 0.07]);
-    } else if (wH >= 2 && wH <= 7 && wV >= wH * 3 && wV >= 10 && l === Math.floor(wH / 2) && z % 2 === 0 && u >= 1 && d >= 1) {
-      const xc = (x - l + wH / 2) * T, za = z * T + 0.2;
-      quad(g, paint, [0, 1, 0], [xc - 0.07, 0.014, za, xc - 0.07, 0.014, za + 1.6, xc + 0.07, 0.014, za + 1.6, xc + 0.07, 0.014, za]);
+  for (let z = 0; z < H; z++)
+    for (let x = 0; x < W; x++) {
+      if (floorOf(x, z) !== F.ASPHALT) continue;
+      const u = run(x, z, 0, -1),
+        d = run(x, z, 0, 1),
+        l = run(x, z, -1, 0),
+        r = run(x, z, 1, 0),
+        wV = u + d + 1,
+        wH = l + r + 1;
+      if (!(wH >= wV * 3 && x % 2 === 0) && !(wV >= wH * 3 && z % 2 === 0)) continue;
+      const g = newGeo();
+      if (
+        wV >= 2 &&
+        wV <= 7 &&
+        wH >= wV * 3 &&
+        wH >= 10 &&
+        u === Math.floor(wV / 2) &&
+        x % 2 === 0 &&
+        l >= 1 &&
+        r >= 1
+      ) {
+        const zc = (z - u + wV / 2) * T,
+          xa = x * T + 0.2;
+        quad(
+          g,
+          paint,
+          [0, 1, 0],
+          [
+            xa,
+            0.014,
+            zc - 0.07,
+            xa,
+            0.014,
+            zc + 0.07,
+            xa + 1.6,
+            0.014,
+            zc + 0.07,
+            xa + 1.6,
+            0.014,
+            zc - 0.07,
+          ],
+        );
+      } else if (
+        wH >= 2 &&
+        wH <= 7 &&
+        wV >= wH * 3 &&
+        wV >= 10 &&
+        l === Math.floor(wH / 2) &&
+        z % 2 === 0 &&
+        u >= 1 &&
+        d >= 1
+      ) {
+        const xc = (x - l + wH / 2) * T,
+          za = z * T + 0.2;
+        quad(
+          g,
+          paint,
+          [0, 1, 0],
+          [
+            xc - 0.07,
+            0.014,
+            za,
+            xc - 0.07,
+            0.014,
+            za + 1.6,
+            xc + 0.07,
+            0.014,
+            za + 1.6,
+            xc + 0.07,
+            0.014,
+            za,
+          ],
+        );
+      }
+      if (g.idx.length) batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
     }
-    if (g.idx.length) batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
-  }
-
 
   // ------------------------------------------------- floor lettering and guide arrows
   // Painted in the ground texture (6 cm texels) these were a blur underfoot. Each is now a quad a centimetre over
@@ -469,122 +995,279 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   // is streamed with the ground around the camera. The decal material is the ground's own shader with the
   // texture's alpha let through, so paint takes the lamps, the torch and the fog exactly as the floor under it.
   {
-    const desc = (toonTexMat as unknown as { shaderDesc: { vertexGLSL: string; fragmentGLSL: string; attributes: Record<string, string> } }).shaderDesc;
+    const desc = (
+      toonTexMat as unknown as {
+        shaderDesc: {
+          vertexGLSL: string;
+          fragmentGLSL: string;
+          attributes: Record<string, string>;
+        };
+      }
+    ).shaderDesc;
     const OUT = 'gl_FragColor = vec4(fogged(c, vW), 1.0);';
-    if (!desc.fragmentGLSL.includes(OUT)) throw new Error('ground: the toon fragment shader no longer ends as the decal patch expects (gfx.ts toonFS)');
-    const decalMat = ctx.mat(new pc.ShaderMaterial({
-      uniqueName: 'ToonDecal', attributes: desc.attributes, vertexGLSL: desc.vertexGLSL,
-      fragmentGLSL: desc.fragmentGLSL.replace(OUT, 'gl_FragColor = vec4(fogged(c, vW), texture2D(uTex, vUv).a);'),
-    }));
-    decalMat.setParameter('uTint', [1, 1, 1]); decalMat.setParameter('uFogOn', 1); decalMat.setParameter('uTorchUse', 1); decalMat.setParameter('uCeil', 0);
-    decalMat.blendType = pc.BLEND_NORMAL; decalMat.depthWrite = false;
+    if (!desc.fragmentGLSL.includes(OUT))
+      throw new Error(
+        'ground: the toon fragment shader no longer ends as the decal patch expects (gfx.ts toonFS)',
+      );
+    const decalMat = ctx.mat(
+      new pc.ShaderMaterial({
+        uniqueName: 'ToonDecal',
+        attributes: desc.attributes,
+        vertexGLSL: desc.vertexGLSL,
+        fragmentGLSL: desc.fragmentGLSL.replace(
+          OUT,
+          'gl_FragColor = vec4(fogged(c, vW), texture2D(uTex, vUv).a);',
+        ),
+      }),
+    );
+    decalMat.setParameter('uTint', [1, 1, 1]);
+    decalMat.setParameter('uFogOn', 1);
+    decalMat.setParameter('uTorchUse', 1);
+    decalMat.setParameter('uCeil', 0);
+    decalMat.blendType = pc.BLEND_NORMAL;
+    decalMat.depthWrite = false;
     decalMat.update();
     /** A sprite of the atlas: `w` x `h` in authoring units (40 to a tile), at pixel (px, py). */
-    interface Sprite { w: number; h: number; px: number; py: number; k: number; draw: (g: CanvasRenderingContext2D) => void }
+    interface Sprite {
+      w: number;
+      h: number;
+      px: number;
+      py: number;
+      k: number;
+      draw: (g: CanvasRenderingContext2D) => void;
+    }
     /** Rough advance of `text` in ems (the atlas box is cut to this; the painter shrinks text that overruns it). */
-    const ems = (text: string): number => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0)!; n += c > 0x2e7f ? 1.02 : ch === ' ' ? 0.36 : c > 0x2000 ? 1 : 0.76; } return n; };
+    const ems = (text: string): number => {
+      let n = 0;
+      for (const ch of text) {
+        const c = ch.codePointAt(0)!;
+        n += c > 0x2e7f ? 1.02 : ch === ' ' ? 0.36 : c > 0x2000 ? 1 : 0.76;
+      }
+      return n;
+    };
     const drawArrow = (g: CanvasRenderingContext2D): void => {
-      g.fillStyle = 'rgba(255,231,163,0.9)'; g.strokeStyle = '#1a1226'; g.lineWidth = 3; g.lineJoin = 'round';
-      g.beginPath(); g.moveTo(0, 32); g.lineTo(-22, 2); g.lineTo(-9, 2); g.lineTo(-9, -30); g.lineTo(9, -30); g.lineTo(9, 2); g.lineTo(22, 2); g.closePath();
-      g.stroke(); g.fill();
+      g.fillStyle = 'rgba(255,231,163,0.9)';
+      g.strokeStyle = '#1a1226';
+      g.lineWidth = 3;
+      g.lineJoin = 'round';
+      g.beginPath();
+      g.moveTo(0, 32);
+      g.lineTo(-22, 2);
+      g.lineTo(-9, 2);
+      g.lineTo(-9, -30);
+      g.lineTo(9, -30);
+      g.lineTo(9, 2);
+      g.lineTo(22, 2);
+      g.closePath();
+      g.stroke();
+      g.fill();
     };
     ctx.chunks((cx0, cz0, cx1, cz1) => {
       const inChunk = (x: number, z: number) => x >= cx0 && x < cx1 && z >= cz0 && z < cz1;
-      const sprites = new Map<string, Sprite>(), geo: Geo = newGeo();
+      const sprites = new Map<string, Sprite>(),
+        geo: Geo = newGeo();
       const quads: { sp: Sprite; x: number; y: number; z: number; rot: number }[] = [];
       let upper = false;
-      for (const a of def.arrows) if (inChunk(a.x, a.z)) {
-        let sp = sprites.get('>');
-        if (!sp) sprites.set('>', sp = { w: 50, h: 68, px: 0, py: 0, k: 1, draw: drawArrow });
-        // Arrow rot is a yaw (tip at (sin rot, cos rot), so PI/2 points +X); the quad turns the other way.
-        quads.push({ sp, x: a.x, y: a.y, z: a.z, rot: -a.rot }); upper ||= a.y > 0.5;
-      }
-      for (const l of def.labels) if (inChunk(l.x, l.z)) {
-        const text = t(l.text), key = `${text}|${l.size}|${l.color}`;
-        let sp = sprites.get(key);
-        if (!sp) {
-          const w = ems(text) * l.size + 12, h = l.size * 1.3 + 8;
-          sprites.set(key, sp = { w, h, px: 0, py: 0, k: 1, draw: (g) => {
-            g.font = `900 ${l.size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-            const tw = g.measureText(text).width + 8;
-            if (tw > w) g.scale(w / tw, w / tw);
-            g.lineWidth = 5; g.strokeStyle = '#1a1226'; g.lineJoin = 'round'; g.strokeText(text, 0, 0); g.fillStyle = l.color; g.fillText(text, 0, 0);
-          } });
+      for (const a of def.arrows)
+        if (inChunk(a.x, a.z)) {
+          let sp = sprites.get('>');
+          if (!sp) sprites.set('>', (sp = { w: 50, h: 68, px: 0, py: 0, k: 1, draw: drawArrow }));
+          // Arrow rot is a yaw (tip at (sin rot, cos rot), so PI/2 points +X); the quad turns the other way.
+          quads.push({ sp, x: a.x, y: a.y, z: a.z, rot: -a.rot });
+          upper ||= a.y > 0.5;
         }
-        quads.push({ sp, x: l.x, y: l.y, z: l.z, rot: l.rot }); upper ||= l.y > 0.5;
-      }
+      for (const l of def.labels)
+        if (inChunk(l.x, l.z)) {
+          const text = t(l.text),
+            key = `${text}|${l.size}|${l.color}`;
+          let sp = sprites.get(key);
+          if (!sp) {
+            const w = ems(text) * l.size + 12,
+              h = l.size * 1.3 + 8;
+            sprites.set(
+              key,
+              (sp = {
+                w,
+                h,
+                px: 0,
+                py: 0,
+                k: 1,
+                draw: (g) => {
+                  g.font = `900 ${l.size}px ${FONT}`;
+                  g.textAlign = 'center';
+                  g.textBaseline = 'middle';
+                  const tw = g.measureText(text).width + 8;
+                  if (tw > w) g.scale(w / tw, w / tw);
+                  g.lineWidth = 5;
+                  g.strokeStyle = '#1a1226';
+                  g.lineJoin = 'round';
+                  g.strokeText(text, 0, 0);
+                  g.fillStyle = l.color;
+                  g.fillText(text, 0, 0);
+                },
+              }),
+            );
+          }
+          quads.push({ sp, x: l.x, y: l.y, z: l.z, rot: l.rot });
+          upper ||= l.y > 0.5;
+        }
       if (!quads.length) return;
       // Pack: tallest first, in rows across the atlas. A sprite wider than the atlas is drawn smaller.
-      const K = DPX / 40, limit = Math.min(device.maxTextureSize, ATLAS_W * 2);
+      const K = DPX / 40,
+        limit = Math.min(device.maxTextureSize, ATLAS_W * 2);
       const list = [...sprites.values()].sort((a, b) => b.h - a.h);
       let aw = ATLAS_W;
-      for (const sp of list) { const pw = sp.w * K + 2; if (pw > limit) sp.k = (limit - 2) / (sp.w * K); aw = Math.max(aw, Math.min(limit, Math.ceil(pw))); }
-      let x = 0, y = 0, row = 0;
       for (const sp of list) {
-        const pw = Math.ceil(sp.w * K * sp.k) + 2, ph = Math.ceil(sp.h * K * sp.k) + 2;
-        if (x + pw > aw) { x = 0; y += row; row = 0; }
-        sp.px = x; sp.py = y; x += pw; row = Math.max(row, ph);
+        const pw = sp.w * K + 2;
+        if (pw > limit) sp.k = (limit - 2) / (sp.w * K);
+        aw = Math.max(aw, Math.min(limit, Math.ceil(pw)));
+      }
+      let x = 0,
+        y = 0,
+        row = 0;
+      for (const sp of list) {
+        const pw = Math.ceil(sp.w * K * sp.k) + 2,
+          ph = Math.ceil(sp.h * K * sp.k) + 2;
+        if (x + pw > aw) {
+          x = 0;
+          y += row;
+          row = 0;
+        }
+        sp.px = x;
+        sp.py = y;
+        x += pw;
+        row = Math.max(row, ph);
       }
       const ah = Math.min(device.maxTextureSize, y + row);
       for (const q of quads) {
-        const { sp } = q, hw = sp.w / 80, hh = sp.h / 80, c = Math.cos(q.rot), sn = Math.sin(q.rot), b = geo.pos.length / 3;
-        const u0 = (sp.px + 1) / aw, u1 = (sp.px + 1 + sp.w * K * sp.k) / aw, v0 = (sp.py + 1) / ah, v1 = (sp.py + 1 + sp.h * K * sp.k) / ah;
-        for (const [lx, lz, u, v] of [[-hw, -hh, u0, v0], [-hw, hh, u0, v1], [hw, hh, u1, v1], [hw, -hh, u1, v0]]) {
+        const { sp } = q,
+          hw = sp.w / 80,
+          hh = sp.h / 80,
+          c = Math.cos(q.rot),
+          sn = Math.sin(q.rot),
+          b = geo.pos.length / 3;
+        const u0 = (sp.px + 1) / aw,
+          u1 = (sp.px + 1 + sp.w * K * sp.k) / aw,
+          v0 = (sp.py + 1) / ah,
+          v1 = (sp.py + 1 + sp.h * K * sp.k) / ah;
+        for (const [lx, lz, u, v] of [
+          [-hw, -hh, u0, v0],
+          [-hw, hh, u0, v1],
+          [hw, hh, u1, v1],
+          [hw, -hh, u1, v0],
+        ]) {
           geo.pos.push((q.x + lx * c - lz * sn) * T, q.y + DECAL_Y, (q.z + lx * sn + lz * c) * T);
-          geo.nor.push(0, 1, 0); geo.col.push(1, 1, 1); geo.uv.push(u, v);
+          geo.nor.push(0, 1, 0);
+          geo.col.push(1, 1, 1);
+          geo.uv.push(u, v);
         }
         geo.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
       }
       // Pauses after each sprite.
       const plan = (): Plan => {
-        const cv = document.createElement('canvas'); cv.width = aw; cv.height = ah;
+        const cv = document.createElement('canvas');
+        cv.width = aw;
+        cv.height = ah;
         const g = cv.getContext('2d')!;
-        return { cv, steps: (function* () {
-          for (const sp of list) {
-            g.save();
-            g.beginPath(); g.rect(sp.px, sp.py, Math.ceil(sp.w * K * sp.k) + 2, Math.ceil(sp.h * K * sp.k) + 2); g.clip();
-            g.translate(sp.px + 1 + (sp.w * K * sp.k) / 2, sp.py + 1 + (sp.h * K * sp.k) / 2); g.scale(K * sp.k, K * sp.k);
-            sp.draw(g);
-            g.restore();
-            yield;
-          }
-        })() };
+        return {
+          cv,
+          steps: (function* () {
+            for (const sp of list) {
+              g.save();
+              g.beginPath();
+              g.rect(sp.px, sp.py, Math.ceil(sp.w * K * sp.k) + 2, Math.ceil(sp.h * K * sp.k) + 2);
+              g.clip();
+              g.translate(sp.px + 1 + (sp.w * K * sp.k) / 2, sp.py + 1 + (sp.h * K * sp.k) / 2);
+              g.scale(K * sp.k, K * sp.k);
+              sp.draw(g);
+              g.restore();
+              yield;
+            }
+          })(),
+        };
       };
       const mi = ctx.add(meshEntity(ctx.mesh(geo), decalMat)).render!.meshInstances[0];
       mi.setParameter('uTex', whiteTex);
       mi.visible = false;
       // Blended draws go back to front: paint on the floor is behind everything else that blends, so it goes first.
       mi.calculateSortDistance = () => 4e8;
-      chunks.push({ mi, x0: cx0 * T, z0: cz0 * T, x1: cx1 * T, z1: cz1 * T, tex: null, d: Infinity, plan, upper, decal: true });
+      chunks.push({
+        mi,
+        x0: cx0 * T,
+        z0: cz0 * T,
+        x1: cx1 * T,
+        z1: cz1 * T,
+        tex: null,
+        d: Infinity,
+        plan,
+        upper,
+        decal: true,
+      });
     });
   }
 
   // ------------------------------------------------- railway track
   // Two rails on sleepers along every 'rail' deco, in the prop batches of the chunks it crosses.
   {
-    const unit = box(), GAUGE = 1.44, STEP = 0.7;
+    const unit = box(),
+      GAUGE = 1.44,
+      STEP = 0.7;
     // No sleeper lies over floor lettering or an arrow (they are paint on the ballast between the rails): [x, z, cos, sin, half width, half height] in metres.
     const paint: number[][] = [];
     for (const a of def.arrows) paint.push([a.x * T, a.z * T, 1, 0, 1.5 * T, 1.5 * T, a.y]);
-    for (const l of def.labels) { const tx = t(l.text); paint.push([l.x * T, l.z * T, Math.cos(l.rot), Math.sin(l.rot), (tx.length * l.size * 0.8) / 80 * T + 1.3, (l.size * 1.3) / 80 * T + 1.3, l.y]); }
-    const painted = (x: number, z: number, y: number) => paint.some(([px, pz, c, sn, hw, hh, py]) => { const dx = x - px, dz = z - pz; return Math.abs(py - y) < 1 && Math.abs(dx * c + dz * sn) < hw && Math.abs(dz * c - dx * sn) < hh; });
+    for (const l of def.labels) {
+      const tx = t(l.text);
+      paint.push([
+        l.x * T,
+        l.z * T,
+        Math.cos(l.rot),
+        Math.sin(l.rot),
+        ((tx.length * l.size * 0.8) / 80) * T + 1.3,
+        ((l.size * 1.3) / 80) * T + 1.3,
+        l.y,
+      ]);
+    }
+    const painted = (x: number, z: number, y: number) =>
+      paint.some(([px, pz, c, sn, hw, hh, py]) => {
+        const dx = x - px,
+          dz = z - pz;
+        return (
+          Math.abs(py - y) < 1 && Math.abs(dx * c + dz * sn) < hw && Math.abs(dz * c - dx * sn) < hh
+        );
+      });
     for (const d of def.decos) {
       if (d.kind !== 'rail' || d.x1 === undefined || d.z1 === undefined) continue;
-      const dx = d.x1 - d.x, dz = d.z1 - d.z, len = Math.hypot(dx, dz);
+      const dx = d.x1 - d.x,
+        dz = d.z1 - d.z,
+        len = Math.hypot(dx, dz);
       if (len < 0.1) continue;
-      const ux = dx / len, uz = dz / len, yaw = Math.atan2(ux, uz), lv = storeyOfY(d.y, levels);
-      const dry = (x: number, z: number) => { const f = ctx.floorOf(Math.floor(x / T), Math.floor(z / T), lv); return f !== F.NONE && f !== F.WATER; };
+      const ux = dx / len,
+        uz = dz / len,
+        yaw = Math.atan2(ux, uz),
+        lv = storeyOfY(d.y, levels);
+      const dry = (x: number, z: number) => {
+        const f = ctx.floorOf(Math.floor(x / T), Math.floor(z / T), lv);
+        return f !== F.NONE && f !== F.WATER;
+      };
       // Sleepers: 2.4 m x 0.25 m, every 0.7 m.
       for (let i = 0, n = Math.floor(len / STEP); i <= n; i++) {
-        const x = d.x + ux * (i + 0.5) * (len / (n + 1)), z = d.z + uz * (i + 0.5) * (len / (n + 1));
-        if (dry(x, z) && !painted(x, z, d.y)) batchFor(x, z).raw(make(unit, 0x4a3a34, trs(x, d.y + 0.03, z, 0, yaw, 0, 2.4, 0.06, 0.25)));
+        const x = d.x + ux * (i + 0.5) * (len / (n + 1)),
+          z = d.z + uz * (i + 0.5) * (len / (n + 1));
+        if (dry(x, z) && !painted(x, z, d.y))
+          batchFor(x, z).raw(
+            make(unit, 0x4a3a34, trs(x, d.y + 0.03, z, 0, yaw, 0, 2.4, 0.06, 0.25)),
+          );
       }
       // Rails: 0.08 m x 0.12 m steel with a worn bright top, in pieces of a few metres (so each lands in its own chunk).
       for (let i = 0, n = Math.max(1, Math.ceil(len / 6)); i < n; i++) {
-        const sl = len / n, x = d.x + ux * (i + 0.5) * sl, z = d.z + uz * (i + 0.5) * sl;
+        const sl = len / n,
+          x = d.x + ux * (i + 0.5) * sl,
+          z = d.z + uz * (i + 0.5) * sl;
         if (!dry(x, z)) continue;
         for (const s of [-GAUGE / 2, GAUGE / 2]) {
-          const rx = x + uz * s, rz = z - ux * s, b = batchFor(x, z);
+          const rx = x + uz * s,
+            rz = z - ux * s,
+            b = batchFor(x, z);
           b.raw(make(unit, 0x6a6478, trs(rx, d.y + 0.12, rz, 0, yaw, 0, 0.08, 0.12, sl)));
           b.raw(make(unit, 0xb8b0c4, trs(rx, d.y + 0.183, rz, 0, yaw, 0, 0.05, 0.01, sl)));
         }
@@ -599,11 +1282,20 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const far = theme.fogFar;
   /** The chunk being painted bit by bit, its plan, and whether the paint is finished. */
   let job: { c: Chunk; p: Plan; done: boolean } | null = null;
-  const drop = (): void => { if (job) { job.p.cv.width = job.p.cv.height = 0; job = null; } };
+  const drop = (): void => {
+    if (job) {
+      job.p.cv.width = job.p.cv.height = 0;
+      job = null;
+    }
+  };
   /** Hand a finished canvas to the GPU. A lost context repaints it all at once from a fresh plan. */
   const show = (c: Chunk, cv: HTMLCanvasElement): void => {
     let first: HTMLCanvasElement | null = cv;
-    c.tex = canvasTexture(() => { const out = first ?? paintAll(c.plan()); first = null; return out; });
+    c.tex = canvasTexture(() => {
+      const out = first ?? paintAll(c.plan());
+      first = null;
+      return out;
+    });
     c.mi.setParameter('uTex', c.tex);
     if (c.decal) c.mi.visible = true;
   };
@@ -612,14 +1304,22 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       // With MSAA, a pixel the chunk only partly covers is shaded at the pixel centre, which can lie just
       // off the chunk: on the ground up to half a pixel nearer the camera, and at a grazing angle a pixel
       // spans metres. So measure to where a ray SLACK_PX pixels below the chunk's nearest point lands.
-      const h = Math.max(camY, 0.05), px = pixelAngle() * SLACK_PX;
+      const h = Math.max(camY, 0.05),
+        px = pixelAngle() * SLACK_PX;
       let next: Chunk | null = null;
       for (const c of chunks) {
-        const rho = Math.hypot(Math.max(c.x0 - camX, camX - c.x1, 0), Math.max(c.z0 - camZ, camZ - c.z1, 0)) - SLACK_M;
+        const rho =
+          Math.hypot(Math.max(c.x0 - camX, camX - c.x1, 0), Math.max(c.z0 - camZ, camZ - c.z1, 0)) -
+          SLACK_M;
         const a = Math.atan2(h, Math.max(rho, 0)) + px;
-        const d = c.d = rho <= 0 || a >= 1.5 ? 0 : c.upper ? rho : Math.hypot(h / Math.tan(a), h);
+        const d = (c.d = rho <= 0 || a >= 1.5 ? 0 : c.upper ? rho : Math.hypot(h / Math.tan(a), h));
         if (c.tex) {
-          if (d > far + DROP) { freeTexture(c.tex); c.tex = null; c.mi.setParameter('uTex', whiteTex); if (c.decal) c.mi.visible = false; }
+          if (d > far + DROP) {
+            freeTexture(c.tex);
+            c.tex = null;
+            c.mi.setParameter('uTex', whiteTex);
+            if (c.decal) c.mi.visible = false;
+          }
         } else if (d < far) {
           // It can show now: paint it here (or the rest of it, if it was under way).
           const p = job?.c === c ? job.p : c.plan();
@@ -631,7 +1331,11 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       if (job && job.c.d > far + DROP) drop();
       if (!job && next) job = { c: next, p: next.plan(), done: false };
       if (!job) return;
-      if (job.done) { show(job.c, job.p.cv); job = null; return; }
+      if (job.done) {
+        show(job.c, job.p.cv);
+        job = null;
+        return;
+      }
       const t0 = performance.now();
       while (!(job.done = !!job.p.steps.next().done) && performance.now() - t0 < BUDGET_MS);
     },

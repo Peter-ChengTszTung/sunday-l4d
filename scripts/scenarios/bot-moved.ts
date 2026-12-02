@@ -37,8 +37,14 @@ export default [
       const [z] = t.spawn('snacker 107,42.5 target=Bait');
       (z.bs as { cd: number }).cd = 0;
       t.until(() => b.pinned === z.id, 6, 'the bot pulled in and swallowed');
-      t.expect(t.events('pull').some((e) => e[1] === b.id), "a 'pull' on the bot");
-      t.expect(t.state().players.find((p) => p.id === b.id)!.status & PSTATUS.SWALLOWED, 'swallowed');
+      t.expect(
+        t.events('pull').some((e) => e[1] === b.id),
+        "a 'pull' on the bot",
+      );
+      t.expect(
+        t.state().players.find((p) => p.id === b.id)!.status & PSTATUS.SWALLOWED,
+        'swallowed',
+      );
     },
   }),
 ];

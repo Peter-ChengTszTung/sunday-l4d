@@ -39,17 +39,34 @@ export const PLAYER = {
    * Shove fatigue: each shove adds 1, draining 1 per `shoveRecover` s. At `shoveMax` or more the
    * cooldown is `shoveTiredCd` (so a corner can't be held against commons by shove spam alone).
    */
-  shoveMax: 4, shoveRecover: 1.5, shoveTiredCd: 2,
+  shoveMax: 4,
+  shoveRecover: 1.5,
+  shoveTiredCd: 2,
   /** Solo only: getting yourself up takes reviveTime x this, once per attempt (SURVIVOR_RULES.selfRevives). */
   selfReviveMul: 1.5,
 };
 /** Shove fatigue after `dt` s of rest: the shared rule for client prediction and the server check. */
-export const shoveFatigue = (f: number, dt: number): number => Math.max(0, f - dt / PLAYER.shoveRecover);
+export const shoveFatigue = (f: number, dt: number): number =>
+  Math.max(0, f - dt / PLAYER.shoveRecover);
 /** Cooldown that applies to the next shove at fatigue `f`. */
-export const shoveCooldown = (f: number): number => (f >= PLAYER.shoveMax ? PLAYER.shoveTiredCd : PLAYER.shoveCd);
+export const shoveCooldown = (f: number): number =>
+  f >= PLAYER.shoveMax ? PLAYER.shoveTiredCd : PLAYER.shoveCd;
 
-export type WeaponId = 'pistol' | 'smg' | 'shotgun' | 'rifle' | 'autoshotgun' | 'launcher' | 'magnum'
-  | 'bat' | 'machete' | 'firebomb' | 'rattle' | 'deagle' | MountKind | 'stargazer';
+export type WeaponId =
+  | 'pistol'
+  | 'smg'
+  | 'shotgun'
+  | 'rifle'
+  | 'autoshotgun'
+  | 'launcher'
+  | 'magnum'
+  | 'bat'
+  | 'machete'
+  | 'firebomb'
+  | 'rattle'
+  | 'deagle'
+  | MountKind
+  | 'stargazer';
 /** Mounted support guns (MOUNT): never picked up, only manned where a map places one. */
 export type MountKind = 'minigun' | 'cannon' | 'rockets';
 /**
@@ -57,7 +74,14 @@ export type MountKind = 'minigun' | 'cannon' | 'rockets';
  * cone of half-angle acos(`arc`) around where you face. `stun`/`knock`: stagger seconds and shove-back
  * speed for what survives. Swings are silent (they wake nobody) and ignore a Tinpot's armour.
  */
-export interface MeleeDef { reach: number; arc: number; cleave: number; stun: number; knock: number; /** x damage against the Brute and the other bosses (isBoss). */ brute: number }
+export interface MeleeDef {
+  reach: number;
+  arc: number;
+  cleave: number;
+  stun: number;
+  knock: number;
+  /** x damage against the Brute and the other bosses (isBoss). */ brute: number;
+}
 /** Explosive projectile (client flies it and claims the impact; the server applies the blast). */
 export interface BlastDef {
   dmg: number; // at the centre
@@ -73,10 +97,24 @@ export interface BlastDef {
  * narrows to `fov` degrees, the gun's base spread is `spread` in place of WeaponDef.spread, the survivor walks at
  * `move` x and the mouse turns at `sens` x.
  */
-export interface ScopeDef { fov: number; spread: number; move: number; sens: number }
+export interface ScopeDef {
+  fov: number;
+  spread: number;
+  move: number;
+  sens: number;
+}
 export interface WeaponDef {
-  id: WeaponId; name: string; dmg: number; rate: number; mag: number; reserve: number;
-  spread: number; pellets: number; range: number; reload: number; auto: boolean;
+  id: WeaponId;
+  name: string;
+  dmg: number;
+  rate: number;
+  mag: number;
+  reserve: number;
+  spread: number;
+  pellets: number;
+  range: number;
+  reload: number;
+  auto: boolean;
   /**
    * Which slot it occupies: the sidearm slot keeps infinite reserve; `melee` (key 3) never runs out;
    * `throw` is a throwable (G): up to THROW_MAX carried in any mix, each gone once thrown.
@@ -86,7 +124,8 @@ export interface WeaponDef {
   slot: 'primary' | 'sidearm' | 'melee' | 'throw' | 'mount';
   /** 1 = basic loot, 2 = later, rarer finds. */ tier: 0 | 1 | 2;
   /** Zombies one bullet can pass through (stops at a Brute). */ pierce: number;
-  /** View kick (radians of pitch) and camera trauma per shot. */ recoil: number; shake: number;
+  /** View kick (radians of pitch) and camera trauma per shot. */ recoil: number;
+  shake: number;
   /**
    * Damage falloff [near, far, floor]: full damage out to `near` m, easing linearly to `floor` x
    * damage at `far` m and staying there out to `range` (the hard limit: nothing past it hits).
@@ -109,11 +148,39 @@ export interface WeaponDef {
   scope?: ScopeDef;
 }
 export interface ZombieDef {
-  id: 'walker' | 'leaper' | 'puffer' | 'brute' | 'charger' | 'drooler' | 'alarm' | 'snatcher' | 'piggyback' | 'weeper' | 'tinpot' | 'raincoat'
-    | 'snacker' | 'nurse' | 'pillowL' | 'pillowM' | 'pillowS' | 'bell' | 'snorer' | 'underbed' | 'hardhat';
+  id:
+    | 'walker'
+    | 'leaper'
+    | 'puffer'
+    | 'brute'
+    | 'charger'
+    | 'drooler'
+    | 'alarm'
+    | 'snatcher'
+    | 'piggyback'
+    | 'weeper'
+    | 'tinpot'
+    | 'raincoat'
+    | 'snacker'
+    | 'nurse'
+    | 'pillowL'
+    | 'pillowM'
+    | 'pillowS'
+    | 'bell'
+    | 'snorer'
+    | 'underbed'
+    | 'hardhat';
   /** Display name (English; the client translates it). */ name: string;
-  hp: number; speed: number; dmg: number; range: number; cd: number;
-  scale: number; radius: number; leapDmg: number; boomDmg: number; boomRadius: number;
+  hp: number;
+  speed: number;
+  dmg: number;
+  range: number;
+  cd: number;
+  scale: number;
+  radius: number;
+  leapDmg: number;
+  boomDmg: number;
+  boomRadius: number;
   /** A common (horde member, counted and paced like a walker) rather than a special. */ common?: boolean;
   /**
    * A boss (the Brute and the signature bosses, docs/boss-contract.md): never staggered by shoves or swings,
@@ -123,45 +190,388 @@ export interface ZombieDef {
   /** Body hit sphere girth multiplier (zedHitSpheres; default 1). */ fat?: number;
   /** A headshot is worth no more than a body hit (headMult 1): the Hardhat's helmet, the Snorer lying down. */ noHead?: boolean;
 }
-export interface SurvivorLook { name: string; shirt: number; hair: number; style: 'cap' | 'spiky' | 'buns' | 'bob' }
+export interface SurvivorLook {
+  name: string;
+  shirt: number;
+  hair: number;
+  style: 'cap' | 'spiky' | 'buns' | 'bob';
+}
 
 // Index 0 is the starting sidearm with infinite reserve ammo. Indices go over the wire (shots,
 // snapshots); client and server ship together, so a build may renumber them.
 export const WEAPONS: WeaponDef[] = [
-  { id: 'pistol', name: 'Pea Shooter', dmg: 26, rate: 0.17, mag: 15, reserve: Infinity, spread: 0.010, pellets: 1, range: 70, reload: 1.2, auto: false, slot: 'sidearm', tier: 0, pierce: 1, recoil: 0.025, shake: 0.07, falloff: [18, 45, 0.65], move: 1.05, bloom: [0.006, 0.02, 0.15], moving: 0.012 },
-  { id: 'smg', name: 'Buzz Blaster', dmg: 20, rate: 0.068, mag: 50, reserve: 450, spread: 0.028, pellets: 1, range: 60, reload: 1.4, auto: true, slot: 'primary', tier: 1, pierce: 1, recoil: 0.02, shake: 0.07, falloff: [14, 35, 0.5], move: 1, bloom: [0.009, 0.02, 0.08], moving: 0.008 },
-  { id: 'shotgun', name: 'Boomstick', dmg: 15, rate: 0.72, mag: 8, reserve: 72, spread: 0.055, pellets: 9, range: 26, reload: 2.3, auto: false, slot: 'primary', tier: 1, pierce: 1, recoil: 0.07, shake: 0.3, falloff: [10, 22, 0.25], move: 0.97, bloom: [0.01, 0.02, 0.1], moving: 0.01 },
-  { id: 'rifle', name: 'Long Bonker', dmg: 36, rate: 0.105, mag: 30, reserve: 270, spread: 0.014, pellets: 1, range: 90, reload: 2.1, auto: true, slot: 'primary', tier: 1, pierce: 1, recoil: 0.03, shake: 0.07, falloff: [35, 70, 0.75], move: 0.95, bloom: [0.006, 0.03, 0.04], moving: 0.014 },
+  {
+    id: 'pistol',
+    name: 'Pea Shooter',
+    dmg: 26,
+    rate: 0.17,
+    mag: 15,
+    reserve: Infinity,
+    spread: 0.01,
+    pellets: 1,
+    range: 70,
+    reload: 1.2,
+    auto: false,
+    slot: 'sidearm',
+    tier: 0,
+    pierce: 1,
+    recoil: 0.025,
+    shake: 0.07,
+    falloff: [18, 45, 0.65],
+    move: 1.05,
+    bloom: [0.006, 0.02, 0.15],
+    moving: 0.012,
+  },
+  {
+    id: 'smg',
+    name: 'Buzz Blaster',
+    dmg: 20,
+    rate: 0.068,
+    mag: 50,
+    reserve: 450,
+    spread: 0.028,
+    pellets: 1,
+    range: 60,
+    reload: 1.4,
+    auto: true,
+    slot: 'primary',
+    tier: 1,
+    pierce: 1,
+    recoil: 0.02,
+    shake: 0.07,
+    falloff: [14, 35, 0.5],
+    move: 1,
+    bloom: [0.009, 0.02, 0.08],
+    moving: 0.008,
+  },
+  {
+    id: 'shotgun',
+    name: 'Boomstick',
+    dmg: 15,
+    rate: 0.72,
+    mag: 8,
+    reserve: 72,
+    spread: 0.055,
+    pellets: 9,
+    range: 26,
+    reload: 2.3,
+    auto: false,
+    slot: 'primary',
+    tier: 1,
+    pierce: 1,
+    recoil: 0.07,
+    shake: 0.3,
+    falloff: [10, 22, 0.25],
+    move: 0.97,
+    bloom: [0.01, 0.02, 0.1],
+    moving: 0.01,
+  },
+  {
+    id: 'rifle',
+    name: 'Long Bonker',
+    dmg: 36,
+    rate: 0.105,
+    mag: 30,
+    reserve: 270,
+    spread: 0.014,
+    pellets: 1,
+    range: 90,
+    reload: 2.1,
+    auto: true,
+    slot: 'primary',
+    tier: 1,
+    pierce: 1,
+    recoil: 0.03,
+    shake: 0.07,
+    falloff: [35, 70, 0.75],
+    move: 0.95,
+    bloom: [0.006, 0.03, 0.04],
+    moving: 0.014,
+  },
   // Tier 2: rarer, later finds with a clear job each.
-  { id: 'autoshotgun', name: 'Rumble Drum', dmg: 14, rate: 0.26, mag: 10, reserve: 90, spread: 0.075, pellets: 9, range: 24, reload: 2.4, auto: true, slot: 'primary', tier: 2, pierce: 1, recoil: 0.05, shake: 0.22, falloff: [8, 19, 0.25], move: 0.93, bloom: [0.025, 0.03, 0.08], moving: 0.012 },
-  { id: 'launcher', name: 'Bloop Tube', dmg: 0, rate: 0.75, mag: 3, reserve: 12, spread: 0.004, pellets: 1, range: 110, reload: 3.2, auto: false, slot: 'primary', tier: 2, pierce: 1, recoil: 0.1, shake: 0.35, falloff: [110, 110, 1], move: 0.88, bloom: [0, 0, 0.1], moving: 0.01,
-    blast: { dmg: 240, radius: 4.5, edge: 0.35, speed: 38, grav: 6, fuse: 3, arm: 3 } },
-  { id: 'magnum', name: 'Thunder Pea', dmg: 60, rate: 0.32, mag: 8, reserve: Infinity, spread: 0.006, pellets: 1, range: 80, reload: 1.6, auto: false, slot: 'sidearm', tier: 2, pierce: 2, recoil: 0.07, shake: 0.15, falloff: [30, 60, 0.7], move: 1.02, bloom: [0.012, 0.03, 0.12], moving: 0.015 },
+  {
+    id: 'autoshotgun',
+    name: 'Rumble Drum',
+    dmg: 14,
+    rate: 0.26,
+    mag: 10,
+    reserve: 90,
+    spread: 0.075,
+    pellets: 9,
+    range: 24,
+    reload: 2.4,
+    auto: true,
+    slot: 'primary',
+    tier: 2,
+    pierce: 1,
+    recoil: 0.05,
+    shake: 0.22,
+    falloff: [8, 19, 0.25],
+    move: 0.93,
+    bloom: [0.025, 0.03, 0.08],
+    moving: 0.012,
+  },
+  {
+    id: 'launcher',
+    name: 'Bloop Tube',
+    dmg: 0,
+    rate: 0.75,
+    mag: 3,
+    reserve: 12,
+    spread: 0.004,
+    pellets: 1,
+    range: 110,
+    reload: 3.2,
+    auto: false,
+    slot: 'primary',
+    tier: 2,
+    pierce: 1,
+    recoil: 0.1,
+    shake: 0.35,
+    falloff: [110, 110, 1],
+    move: 0.88,
+    bloom: [0, 0, 0.1],
+    moving: 0.01,
+    blast: { dmg: 240, radius: 4.5, edge: 0.35, speed: 38, grav: 6, fuse: 3, arm: 3 },
+  },
+  {
+    id: 'magnum',
+    name: 'Thunder Pea',
+    dmg: 60,
+    rate: 0.32,
+    mag: 8,
+    reserve: Infinity,
+    spread: 0.006,
+    pellets: 1,
+    range: 80,
+    reload: 1.6,
+    auto: false,
+    slot: 'sidearm',
+    tier: 2,
+    pierce: 2,
+    recoil: 0.07,
+    shake: 0.15,
+    falloff: [30, 60, 0.7],
+    move: 1.02,
+    bloom: [0.012, 0.03, 0.12],
+    moving: 0.015,
+  },
   // Close-in weapons (slot 3). `range` is the reach; `pierce` mirrors `melee.cleave`.
-  { id: 'bat', name: 'Bonk Bat', dmg: 55, rate: 0.5, mag: 1, reserve: Infinity, spread: 0, pellets: 1, range: 2.3, reload: 0, auto: true, slot: 'melee', tier: 1, pierce: 3, recoil: 0, shake: 0.12, falloff: [3, 3, 1], move: 1.05, bloom: [0, 0, 1], moving: 0,
-    melee: { reach: 2.3, arc: 0.3, cleave: 3, stun: 1.1, knock: 8, brute: 0.5 } },
-  { id: 'machete', name: 'Snip-Snap', dmg: 75, rate: 0.38, mag: 1, reserve: Infinity, spread: 0, pellets: 1, range: 2.4, reload: 0, auto: true, slot: 'melee', tier: 2, pierce: 4, recoil: 0, shake: 0.1, falloff: [3, 3, 1], move: 1.05, bloom: [0, 0, 1], moving: 0,
-    melee: { reach: 2.4, arc: 0.35, cleave: 4, stun: 0.6, knock: 4, brute: 0.5 } },
+  {
+    id: 'bat',
+    name: 'Bonk Bat',
+    dmg: 55,
+    rate: 0.5,
+    mag: 1,
+    reserve: Infinity,
+    spread: 0,
+    pellets: 1,
+    range: 2.3,
+    reload: 0,
+    auto: true,
+    slot: 'melee',
+    tier: 1,
+    pierce: 3,
+    recoil: 0,
+    shake: 0.12,
+    falloff: [3, 3, 1],
+    move: 1.05,
+    bloom: [0, 0, 1],
+    moving: 0,
+    melee: { reach: 2.3, arc: 0.3, cleave: 3, stun: 1.1, knock: 8, brute: 0.5 },
+  },
+  {
+    id: 'machete',
+    name: 'Snip-Snap',
+    dmg: 75,
+    rate: 0.38,
+    mag: 1,
+    reserve: Infinity,
+    spread: 0,
+    pellets: 1,
+    range: 2.4,
+    reload: 0,
+    auto: true,
+    slot: 'melee',
+    tier: 2,
+    pierce: 4,
+    recoil: 0,
+    shake: 0.1,
+    falloff: [3, 3, 1],
+    move: 1.05,
+    bloom: [0, 0, 1],
+    moving: 0,
+    melee: { reach: 2.4, arc: 0.35, cleave: 4, stun: 0.6, knock: 4, brute: 0.5 },
+  },
   // Throwables (G). The blast def is the lob; `thrown` says what the landing does.
-  { id: 'firebomb', name: 'Hot Sauce', dmg: 0, rate: 0.8, mag: 1, reserve: 0, spread: 0, pellets: 1, range: 24, reload: 0, auto: false, slot: 'throw', tier: 2, pierce: 1, recoil: 0, shake: 0.1, falloff: [24, 24, 1], move: 1, bloom: [0, 0, 1], moving: 0,
-    thrown: 'fire', blast: { dmg: 0, radius: 0, edge: 1, speed: 17, grav: 14, fuse: 3, arm: 0 } },
-  { id: 'rattle', name: 'Rattle Bomb', dmg: 0, rate: 0.8, mag: 1, reserve: 0, spread: 0, pellets: 1, range: 24, reload: 0, auto: false, slot: 'throw', tier: 2, pierce: 1, recoil: 0, shake: 0.1, falloff: [24, 24, 1], move: 1, bloom: [0, 0, 1], moving: 0,
-    thrown: 'lure', blast: { dmg: 280, radius: 5.5, edge: 0.4, speed: 17, grav: 14, fuse: 3, arm: 0 } },
+  {
+    id: 'firebomb',
+    name: 'Hot Sauce',
+    dmg: 0,
+    rate: 0.8,
+    mag: 1,
+    reserve: 0,
+    spread: 0,
+    pellets: 1,
+    range: 24,
+    reload: 0,
+    auto: false,
+    slot: 'throw',
+    tier: 2,
+    pierce: 1,
+    recoil: 0,
+    shake: 0.1,
+    falloff: [24, 24, 1],
+    move: 1,
+    bloom: [0, 0, 1],
+    moving: 0,
+    thrown: 'fire',
+    blast: { dmg: 0, radius: 0, edge: 1, speed: 17, grav: 14, fuse: 3, arm: 0 },
+  },
+  {
+    id: 'rattle',
+    name: 'Rattle Bomb',
+    dmg: 0,
+    rate: 0.8,
+    mag: 1,
+    reserve: 0,
+    spread: 0,
+    pellets: 1,
+    range: 24,
+    reload: 0,
+    auto: false,
+    slot: 'throw',
+    tier: 2,
+    pierce: 1,
+    recoil: 0,
+    shake: 0.1,
+    falloff: [24, 24, 1],
+    move: 1,
+    bloom: [0, 0, 1],
+    moving: 0,
+    thrown: 'lure',
+    blast: { dmg: 280, radius: 5.5, edge: 0.4, speed: 17, grav: 14, fuse: 3, arm: 0 },
+  },
   // Desert Eagle: the heaviest sidearm. Slow, a big kick, and a round that drops a common anywhere and goes through three.
-  { id: 'deagle', name: 'Desert Eagle', dmg: 85, rate: 0.42, mag: 7, reserve: Infinity, spread: 0.008, pellets: 1, range: 85, reload: 1.9, auto: false, slot: 'sidearm', tier: 2, pierce: 3, recoil: 0.11, shake: 0.22, falloff: [35, 70, 0.75], move: 1, bloom: [0.03, 0.05, 0.12], moving: 0.02 },
+  {
+    id: 'deagle',
+    name: 'Desert Eagle',
+    dmg: 85,
+    rate: 0.42,
+    mag: 7,
+    reserve: Infinity,
+    spread: 0.008,
+    pellets: 1,
+    range: 85,
+    reload: 1.9,
+    auto: false,
+    slot: 'sidearm',
+    tier: 2,
+    pierce: 3,
+    recoil: 0.11,
+    shake: 0.22,
+    falloff: [35, 70, 0.75],
+    move: 1,
+    bloom: [0.03, 0.05, 0.12],
+    moving: 0.02,
+  },
   // Mounted support guns (MOUNT), manned at a Big Hold On. They overheat rather than reload: `mag` shots, then `reload` s to cool.
-  { id: 'minigun', name: 'Popcorn Gatling', dmg: 28, rate: 0.045, mag: 150, reserve: Infinity, spread: 0.026, pellets: 1, range: 85, reload: 3.2, auto: true, slot: 'mount', tier: 0, pierce: 2, recoil: 0.004, shake: 0.05, falloff: [30, 70, 0.6], move: 0, bloom: [0.002, 0.014, 0.12], moving: 0 },
-  { id: 'cannon', name: 'Thump Cannon', dmg: 0, rate: 0.3, mag: 1, reserve: Infinity, spread: 0.002, pellets: 1, range: 140, reload: 1.6, auto: false, slot: 'mount', tier: 0, pierce: 1, recoil: 0.12, shake: 0.5, falloff: [140, 140, 1], move: 0, bloom: [0, 0, 1], moving: 0,
-    blast: { dmg: 460, radius: 6.5, edge: 0.3, speed: 75, grav: 3, fuse: 4, arm: 6 } },
-  { id: 'rockets', name: 'Fizzbang Pod', dmg: 0, rate: 0.17, mag: 8, reserve: Infinity, spread: 0.022, pellets: 1, range: 120, reload: 4, auto: true, slot: 'mount', tier: 0, pierce: 1, recoil: 0.03, shake: 0.18, falloff: [120, 120, 1], move: 0, bloom: [0, 0, 1], moving: 0,
-    blast: { dmg: 200, radius: 4.2, edge: 0.35, speed: 44, grav: 1, fuse: 4, arm: 4 } },
+  {
+    id: 'minigun',
+    name: 'Popcorn Gatling',
+    dmg: 28,
+    rate: 0.045,
+    mag: 150,
+    reserve: Infinity,
+    spread: 0.026,
+    pellets: 1,
+    range: 85,
+    reload: 3.2,
+    auto: true,
+    slot: 'mount',
+    tier: 0,
+    pierce: 2,
+    recoil: 0.004,
+    shake: 0.05,
+    falloff: [30, 70, 0.6],
+    move: 0,
+    bloom: [0.002, 0.014, 0.12],
+    moving: 0,
+  },
+  {
+    id: 'cannon',
+    name: 'Thump Cannon',
+    dmg: 0,
+    rate: 0.3,
+    mag: 1,
+    reserve: Infinity,
+    spread: 0.002,
+    pellets: 1,
+    range: 140,
+    reload: 1.6,
+    auto: false,
+    slot: 'mount',
+    tier: 0,
+    pierce: 1,
+    recoil: 0.12,
+    shake: 0.5,
+    falloff: [140, 140, 1],
+    move: 0,
+    bloom: [0, 0, 1],
+    moving: 0,
+    blast: { dmg: 460, radius: 6.5, edge: 0.3, speed: 75, grav: 3, fuse: 4, arm: 6 },
+  },
+  {
+    id: 'rockets',
+    name: 'Fizzbang Pod',
+    dmg: 0,
+    rate: 0.17,
+    mag: 8,
+    reserve: Infinity,
+    spread: 0.022,
+    pellets: 1,
+    range: 120,
+    reload: 4,
+    auto: true,
+    slot: 'mount',
+    tier: 0,
+    pierce: 1,
+    recoil: 0.03,
+    shake: 0.18,
+    falloff: [120, 120, 1],
+    move: 0,
+    bloom: [0, 0, 1],
+    moving: 0,
+    blast: { dmg: 200, radius: 4.2, edge: 0.35, speed: 44, grav: 1, fuse: 4, arm: 4 },
+  },
   // Stargazer (chapter 5, docs/ch5-contract.md): a scoped single-shot rifle for weak spots and far specials. No falloff;
   // wild from the hip, dead straight through the scope (`scope`). One body round drops any common and a Normal Leaper,
   // a head round most specials. Pierce 3, not the draft's 4: even down a corridor with every round through three in a
   // line it clears at most 3 / (6 x 0.7 + 2.6) x 6 = 2.65 commons a second, under an auto rifle's 2.86 on body shots
   // alone (scripts/scenarios/ch5-specials.ts kit-stargazer-horde). Appended, so no index above moves.
-  { id: 'stargazer', name: 'Stargazer', dmg: 120, rate: 0.7, mag: 6, reserve: 48, spread: 0.03, pellets: 1, range: 140, reload: 2.6, auto: false, slot: 'primary', tier: 2, pierce: 3, recoil: 0.09, shake: 0.25, falloff: [140, 140, 1], move: 0.9, bloom: [0.02, 0.04, 0.1], moving: 0.03,
-    scope: { fov: 20, spread: 0.001, move: 0.6, sens: 0.4 } },
+  {
+    id: 'stargazer',
+    name: 'Stargazer',
+    dmg: 120,
+    rate: 0.7,
+    mag: 6,
+    reserve: 48,
+    spread: 0.03,
+    pellets: 1,
+    range: 140,
+    reload: 2.6,
+    auto: false,
+    slot: 'primary',
+    tier: 2,
+    pierce: 3,
+    recoil: 0.09,
+    shake: 0.25,
+    falloff: [140, 140, 1],
+    move: 0.9,
+    bloom: [0.02, 0.04, 0.1],
+    moving: 0.03,
+    scope: { fov: 20, spread: 0.001, move: 0.6, sens: 0.4 },
+  },
 ];
 /**
  * Mounted support guns. A survivor mans one with E (and lets go with E or Space): they stand at its
@@ -172,14 +582,19 @@ export const MOUNT = { arc: 1.4, pitchUp: 0.45, pitchDown: -0.55, seat: 0.9, use
 /** Most throwables a survivor carries at once, of any mix of kinds. */
 export const THROW_MAX = 3;
 /** Weapon indices of the throwables, in the order the wire and the HUD list them. */
-export const THROWABLES: readonly number[] = WEAPONS.flatMap((w, i) => (w.slot === 'throw' ? [i] : []));
+export const THROWABLES: readonly number[] = WEAPONS.flatMap((w, i) =>
+  w.slot === 'throw' ? [i] : [],
+);
 /** Carried throwables as one number for PlayerSnap: 3 bits per kind, in THROWABLES order. `count(wi)`: how many of weapon `wi`. */
-export const packThrowables = (count: (wi: number) => number): number => THROWABLES.reduce((v, wi, k) => v + Math.min(7, Math.max(0, count(wi) | 0)) * 8 ** k, 0);
+export const packThrowables = (count: (wi: number) => number): number =>
+  THROWABLES.reduce((v, wi, k) => v + Math.min(7, Math.max(0, count(wi) | 0)) * 8 ** k, 0);
 /** The counts packed by packThrowables, in THROWABLES order. */
-export const unpackThrowables = (v: number): number[] => THROWABLES.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
+export const unpackThrowables = (v: number): number[] =>
+  THROWABLES.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
 export const weaponIndex = (id: WeaponId): number => WEAPONS.findIndex((w) => w.id === id);
 /** Headshot multiplier by zombie type: commons die to one solid headshot, specials and the Brute reward it less. */
-export const headMult = (type: number): number => (ZTYPES[type]?.noHead ? 1 : isCommon(type) ? 3 : isBoss(type) ? 1.25 : 1.5);
+export const headMult = (type: number): number =>
+  ZTYPES[type]?.noHead ? 1 : isCommon(type) ? 3 : isBoss(type) ? 1.25 : 1.5;
 /** Damage multiplier at `dist` m for weapon `w` (WeaponDef.falloff); 0 past its range. */
 export const falloffAt = (w: WeaponDef, dist: number): number => {
   if (dist > w.range) return 0;
@@ -190,10 +605,17 @@ export const falloffAt = (w: WeaponDef, dist: number): number => {
  * Damage one shot deals a zombie of `type` at `dist` m that it hit with `body` and `head`
  * bullets/pellets, after falloff (server and the offline range).
  */
-export const shotDamage = (w: WeaponDef, type: number, body: number, head: number, dist: number): number =>
+export const shotDamage = (
+  w: WeaponDef,
+  type: number,
+  body: number,
+  head: number,
+  dist: number,
+): number =>
   w.melee ? meleeDamage(w, type) : w.dmg * (body + head * headMult(type)) * falloffAt(w, dist);
 /** Damage one melee swing deals a zombie of `type` (no headshots, no falloff). */
-export const meleeDamage = (w: WeaponDef, type: number): number => w.dmg * (isBoss(type) ? w.melee?.brute ?? 1 : 1);
+export const meleeDamage = (w: WeaponDef, type: number): number =>
+  w.dmg * (isBoss(type) ? (w.melee?.brute ?? 1) : 1);
 /** Launcher blast power: a shell that landed within `arm` m of where it was fired only half-arms. */
 export const blastPower = (B: BlastDef, flown: number): number => (flown < B.arm ? 0.4 : 1);
 export const blastRadius = (B: BlastDef, power: number): number => B.radius * (power < 1 ? 0.6 : 1);
@@ -205,69 +627,391 @@ export const blastDamage = (B: BlastDef, power: number, d: number): number => {
 
 // Zombie archetypes. `scale` multiplies the base chibi model (≈1.45 m tall).
 export const ZTYPES: ZombieDef[] = [
-  { id: 'walker', name: 'Walker', hp: 50, speed: 4.7, dmg: 6, range: 1.15, cd: 0.9, scale: 1, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
-  { id: 'leaper', name: 'Leaper', hp: 120, speed: 5.6, dmg: 10, range: 1.2, cd: 0.8, scale: 1.05, radius: 0.38, leapDmg: 20, boomDmg: 0, boomRadius: 0 },
-  { id: 'puffer', name: 'Puffer', hp: 70, speed: 3.3, dmg: 0, range: 1.7, cd: 1, scale: 1.3, radius: 0.55, leapDmg: 0, boomDmg: 14, boomRadius: 4.6 },
-  { id: 'brute', name: 'Brute', hp: 3300, speed: 5.3, dmg: 26, range: 2.0, cd: 1.3, scale: 2.1, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
+  {
+    id: 'walker',
+    name: 'Walker',
+    hp: 50,
+    speed: 4.7,
+    dmg: 6,
+    range: 1.15,
+    cd: 0.9,
+    scale: 1,
+    radius: 0.38,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
+  {
+    id: 'leaper',
+    name: 'Leaper',
+    hp: 120,
+    speed: 5.6,
+    dmg: 10,
+    range: 1.2,
+    cd: 0.8,
+    scale: 1.05,
+    radius: 0.38,
+    leapDmg: 20,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
+  {
+    id: 'puffer',
+    name: 'Puffer',
+    hp: 70,
+    speed: 3.3,
+    dmg: 0,
+    range: 1.7,
+    cd: 1,
+    scale: 1.3,
+    radius: 0.55,
+    leapDmg: 0,
+    boomDmg: 14,
+    boomRadius: 4.6,
+  },
+  {
+    id: 'brute',
+    name: 'Brute',
+    hp: 3300,
+    speed: 5.3,
+    dmg: 26,
+    range: 2.0,
+    cd: 1.3,
+    scale: 2.1,
+    radius: 0.8,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.25,
+  },
   // Sleep-Charger: winds up, then bull-rushes in a straight line (see CHARGER). `dmg` is its plain swat.
-  { id: 'charger', name: 'Charger', hp: 420, speed: 4.3, dmg: 10, range: 1.35, cd: 1.1, scale: 1.3, radius: 0.5, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'charger',
+    name: 'Charger',
+    hp: 420,
+    speed: 4.3,
+    dmg: 10,
+    range: 1.35,
+    cd: 1.1,
+    scale: 1.3,
+    radius: 0.5,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Drooler: hangs back and lobs goo that pools on the floor (see DROOLER). Fragile; a feeble slap up close.
-  { id: 'drooler', name: 'Drooler', hp: 100, speed: 3.9, dmg: 4, range: 1.15, cd: 1.2, scale: 1.05, radius: 0.4, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'drooler',
+    name: 'Drooler',
+    hp: 100,
+    speed: 3.9,
+    dmg: 4,
+    range: 1.15,
+    cd: 1.2,
+    scale: 1.05,
+    radius: 0.4,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Alarm Clock: keeps away; rings when it sees you and calls a mini-horde unless killed (see ALARM).
-  { id: 'alarm', name: 'Alarm Clock', hp: 60, speed: 4.8, dmg: 0, range: 1, cd: 1, scale: 0.9, radius: 0.36, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'alarm',
+    name: 'Alarm Clock',
+    hp: 60,
+    speed: 4.8,
+    dmg: 0,
+    range: 1,
+    cd: 1,
+    scale: 0.9,
+    radius: 0.36,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Snatcher: lassoes a survivor from range with its scarf and reels them in (see SNATCHER). `dmg` is its slap.
-  { id: 'snatcher', name: 'Snatcher', hp: 170, speed: 4.2, dmg: 5, range: 1.2, cd: 1.1, scale: 1.2, radius: 0.4, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'snatcher',
+    name: 'Snatcher',
+    hp: 170,
+    speed: 4.2,
+    dmg: 5,
+    range: 1.2,
+    cd: 1.1,
+    scale: 1.2,
+    radius: 0.4,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Piggyback: small and quick; pounces onto a survivor's back and steers them away from the team (see PIGGY).
-  { id: 'piggyback', name: 'Piggyback', hp: 130, speed: 6.1, dmg: 6, range: 1.1, cd: 0.8, scale: 0.8, radius: 0.34, leapDmg: 8, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'piggyback',
+    name: 'Piggyback',
+    hp: 130,
+    speed: 6.1,
+    dmg: 6,
+    range: 1.1,
+    cd: 0.8,
+    scale: 0.8,
+    radius: 0.34,
+    leapDmg: 8,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Weeper: sits sobbing and wants to be left alone. Wake her and she flattens whoever did it (see WEEPER).
-  { id: 'weeper', name: 'Weeper', hp: 900, speed: 7.6, dmg: 70, range: 1.4, cd: 0.7, scale: 1.1, radius: 0.4, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'weeper',
+    name: 'Weeper',
+    hp: 900,
+    speed: 7.6,
+    dmg: 70,
+    range: 1.4,
+    cd: 0.7,
+    scale: 1.1,
+    radius: 0.4,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Uncommon commons. Tinpot: pots and trays strapped on, bullets barely scratch it from the front (see armoredFront).
-  { id: 'tinpot', name: 'Tinpot', hp: 60, speed: 4.4, dmg: 7, range: 1.15, cd: 0.9, scale: 1.05, radius: 0.4, leapDmg: 0, boomDmg: 0, boomRadius: 0, common: true },
+  {
+    id: 'tinpot',
+    name: 'Tinpot',
+    hp: 60,
+    speed: 4.4,
+    dmg: 7,
+    range: 1.15,
+    cd: 0.9,
+    scale: 1.05,
+    radius: 0.4,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    common: true,
+  },
   // Raincoat: fireproof (FIRE does nothing to it), a little tougher.
-  { id: 'raincoat', name: 'Raincoat', hp: 70, speed: 4.7, dmg: 6, range: 1.15, cd: 0.9, scale: 1, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0, common: true },
+  {
+    id: 'raincoat',
+    name: 'Raincoat',
+    hp: 70,
+    speed: 4.7,
+    dmg: 6,
+    range: 1.15,
+    cd: 0.9,
+    scale: 1,
+    radius: 0.38,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    common: true,
+  },
   // --- Signature bosses (docs/boss-contract.md; behaviour in server/bosses/, tuning in shared/bosses.ts). One per chapter
   // at a fixed step (Step.boss), never rolled by the director. `hp` is for 4 survivors on Normal (server/bosses/index.ts bossHp).
   // Each boss agent may tune its own rows here (scale, radius, fat, dmg, range, cd); keep ids and order.
   // Midnight Snacker: inhales, swallows one survivor (a pin), slaps. `dmg` is the slap.
-  { id: 'snacker', name: 'Midnight Snacker', hp: 7500, speed: 4.0, dmg: 20, range: 2.0, cd: 1.4, scale: 2.0, radius: 0.8, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.45 },
+  {
+    id: 'snacker',
+    name: 'Midnight Snacker',
+    hp: 7500,
+    speed: 4.0,
+    dmg: 20,
+    range: 2.0,
+    cd: 1.4,
+    scale: 2.0,
+    radius: 0.8,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.45,
+  },
   // Night Nurse: tucks killed commons back up, throws sheets; IV bags on her cart. `dmg` is her slap (30 once enraged).
-  { id: 'nurse', name: 'Night Nurse', hp: 5400, speed: 4.6, dmg: 15, range: 1.8, cd: 1.1, scale: 1.9, radius: 0.7, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.1 },
+  {
+    id: 'nurse',
+    name: 'Night Nurse',
+    hp: 5400,
+    speed: 4.6,
+    dmg: 15,
+    range: 1.8,
+    cd: 1.1,
+    scale: 1.9,
+    radius: 0.7,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.1,
+  },
   // Pillow Pile: splits 1 -> 2 -> 4 at half health (pillowL -> 2 x pillowM -> 4 x pillowS). `dmg` is the crush.
-  { id: 'pillowL', name: 'Pillow Pile', hp: 4200, speed: 3.6, dmg: 25, range: 2.2, cd: 1.4, scale: 2.2, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
-  { id: 'pillowM', name: 'Pillow Pile', hp: 2100, speed: 4.4, dmg: 25, range: 1.7, cd: 1.3, scale: 1.6, radius: 0.62, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
-  { id: 'pillowS', name: 'Pillow Pile', hp: 1050, speed: 5.2, dmg: 25, range: 1.3, cd: 1.2, scale: 1.15, radius: 0.45, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.6 },
+  {
+    id: 'pillowL',
+    name: 'Pillow Pile',
+    hp: 4200,
+    speed: 3.6,
+    dmg: 25,
+    range: 2.2,
+    cd: 1.4,
+    scale: 2.2,
+    radius: 0.85,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.6,
+  },
+  {
+    id: 'pillowM',
+    name: 'Pillow Pile',
+    hp: 2100,
+    speed: 4.4,
+    dmg: 25,
+    range: 1.7,
+    cd: 1.3,
+    scale: 1.6,
+    radius: 0.62,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.6,
+  },
+  {
+    id: 'pillowS',
+    name: 'Pillow Pile',
+    hp: 1050,
+    speed: 5.2,
+    dmg: 25,
+    range: 1.3,
+    cd: 1.2,
+    scale: 1.15,
+    radius: 0.45,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.6,
+  },
   // Bell Ringer: raises its bell and slams a shockwave; every third slam calls a mini-horde. `dmg` is the bell sweep.
-  { id: 'bell', name: 'Bell Ringer', hp: 12000, speed: 4.4, dmg: 30, range: 2.3, cd: 1.5, scale: 2.3, radius: 0.85, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.25 },
+  {
+    id: 'bell',
+    name: 'Bell Ringer',
+    hp: 12000,
+    speed: 4.4,
+    dmg: 30,
+    range: 2.3,
+    cd: 1.5,
+    scale: 2.3,
+    radius: 0.85,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.25,
+  },
   // --- Chapter 5 (docs/ch5-contract.md). Each row's stats belong to the agent building that type; keep ids and order.
   // The Snorer (signature boss, server/bosses/snorer.ts, tuning shared/bosses.ts SNORER): lies across the Maple tunnel's
   // mouth and never walks (speed 0). No swing: his breath does the work. `hp` is for 4 survivors on Normal.
-  { id: 'snorer', name: 'Snorer', hp: 9000, speed: 0, dmg: 0, range: 0, cd: 6, scale: 2.4, radius: 1.3, leapDmg: 0, boomDmg: 0, boomRadius: 0, boss: true, fat: 1.5, noHead: true },
+  {
+    id: 'snorer',
+    name: 'Snorer',
+    hp: 9000,
+    speed: 0,
+    dmg: 0,
+    range: 0,
+    cd: 6,
+    scale: 2.4,
+    radius: 1.3,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.5,
+    noHead: true,
+  },
   // Under-Bed (special, server/specials/underbed.ts, tuning shared/specials.ts UNDERBED): hides under a car or a bed
   // (LevelBuilder.hide) and grabs ankles: its victim is rooted but still shoots. `speed` is once it has crawled out; `dmg` its swat then.
-  { id: 'underbed', name: 'Under-Bed', hp: 150, speed: 3.6, dmg: 5, range: 1.15, cd: 1, scale: 0.9, radius: 0.36, leapDmg: 0, boomDmg: 0, boomRadius: 0 },
+  {
+    id: 'underbed',
+    name: 'Under-Bed',
+    hp: 150,
+    speed: 3.6,
+    dmg: 5,
+    range: 1.15,
+    cd: 1,
+    scale: 0.9,
+    radius: 0.36,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
   // Hardhat (uncommon common, chapter 5 on: INTRO, DIRECTOR.uncommon): a road worker whose helmet makes a headshot worth no
   // more than a body hit (noHead). A shade tougher than a walker: three pistol rounds or two rifle rounds, head or body.
-  { id: 'hardhat', name: 'Hardhat', hp: 60, speed: 4.6, dmg: 6, range: 1.15, cd: 0.9, scale: 1.02, radius: 0.38, leapDmg: 0, boomDmg: 0, boomRadius: 0, common: true, noHead: true },
+  {
+    id: 'hardhat',
+    name: 'Hardhat',
+    hp: 60,
+    speed: 4.6,
+    dmg: 6,
+    range: 1.15,
+    cd: 0.9,
+    scale: 1.02,
+    radius: 0.38,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    common: true,
+    noHead: true,
+  },
 ];
 ZTYPES[0].common = true;
 export const ZT = {
-  WALKER: 0, LEAPER: 1, PUFFER: 2, BRUTE: 3, CHARGER: 4, DROOLER: 5, ALARM: 6, SNATCHER: 7, PIGGYBACK: 8, WEEPER: 9, TINPOT: 10, RAINCOAT: 11,
-  SNACKER: 12, NURSE: 13, PILLOW_L: 14, PILLOW_M: 15, PILLOW_S: 16, BELL: 17,
-  SNORER: 18, UNDERBED: 19, HARDHAT: 20,
+  WALKER: 0,
+  LEAPER: 1,
+  PUFFER: 2,
+  BRUTE: 3,
+  CHARGER: 4,
+  DROOLER: 5,
+  ALARM: 6,
+  SNATCHER: 7,
+  PIGGYBACK: 8,
+  WEEPER: 9,
+  TINPOT: 10,
+  RAINCOAT: 11,
+  SNACKER: 12,
+  NURSE: 13,
+  PILLOW_L: 14,
+  PILLOW_M: 15,
+  PILLOW_S: 16,
+  BELL: 17,
+  SNORER: 18,
+  UNDERBED: 19,
+  HARDHAT: 20,
 } as const;
 /** Commons: walkers and their uncommon variants (hordes, ambient, wanderers). Everything else is a special or a boss. */
-export function isCommon(type: number): boolean { return !!ZTYPES[type]?.common; }
+export function isCommon(type: number): boolean {
+  return !!ZTYPES[type]?.common;
+}
 /** The Brute or a signature boss (ZombieDef.boss). */
-export function isBoss(type: number): boolean { return !!ZTYPES[type]?.boss; }
+export function isBoss(type: number): boolean {
+  return !!ZTYPES[type]?.boss;
+}
 /** A signature boss (a boss other than the Brute): driven by its server/bosses module, spawned only by Step.boss or the dev spawn. */
-export function isSignature(type: number): boolean { return type !== ZT.BRUTE && isBoss(type); }
+export function isSignature(type: number): boolean {
+  return type !== ZT.BRUTE && isBoss(type);
+}
 /**
  * A zombie that roots the survivor it holds (the Under-Bed, docs/ch5-contract.md): they are `pinned` to it and can't
  * walk, but may still fire, swing, shove, reload and switch (PSTATUS.ROOTED). A teammate's shove on them frees them.
  */
-export function isRooter(type: number): boolean { return type === ZT.UNDERBED; }
+export function isRooter(type: number): boolean {
+  return type === ZT.UNDERBED;
+}
 /** The three Pillow Pile sizes, largest first. */
-export function isPillow(type: number): boolean { return type === ZT.PILLOW_L || type === ZT.PILLOW_M || type === ZT.PILLOW_S; }
+export function isPillow(type: number): boolean {
+  return type === ZT.PILLOW_L || type === ZT.PILLOW_M || type === ZT.PILLOW_S;
+}
 /** Share of a bullet's damage that gets through a Tinpot's front armour (see armoredFront). */
 export const TINPOT_FRONT = 0.25;
 /**
@@ -275,38 +1019,73 @@ export const TINPOT_FRONT = 0.25;
  * facing yaw `ry` in state `st` hits the armour. Staggered (shoved, blasted) it is open from every side;
  * melee, blasts and fire always get through.
  */
-export function armoredFront(type: number, st: number, ry: number, zx: number, zz: number, sx: number, sz: number): boolean {
+export function armoredFront(
+  type: number,
+  st: number,
+  ry: number,
+  zx: number,
+  zz: number,
+  sx: number,
+  sz: number,
+): boolean {
   if (type !== ZT.TINPOT || st === ZSTATE.STAGGER) return false;
-  const dx = sx - zx, dz = sz - zz, d = Math.hypot(dx, dz) || 1;
+  const dx = sx - zx,
+    dz = sz - zz,
+    d = Math.hypot(dx, dz) || 1;
   return (-Math.sin(ry) * dx - Math.cos(ry) * dz) / d > 0.25;
 }
 
 // WINDUP: leaper crouch / charger head-down scrape / drooler rearing back to spit.
 // CHARGE: charger's straight-line rush. PIN: charger pounding a survivor it slammed into a wall, a Snatcher reeling one in,
 // or a Piggyback riding one. RING: alarm clock going off.
-export const ZSTATE = { IDLE: 0, RUN: 1, ATTACK: 2, STAGGER: 3, WINDUP: 4, LEAP: 5, CHARGE: 6, PIN: 7, RING: 8 } as const;
+export const ZSTATE = {
+  IDLE: 0,
+  RUN: 1,
+  ATTACK: 2,
+  STAGGER: 3,
+  WINDUP: 4,
+  LEAP: 5,
+  CHARGE: 6,
+  PIN: 7,
+  RING: 8,
+} as const;
 
 /** Sleep-Charger tuning (metres, seconds, hp). */
 export const CHARGER = {
-  minRange: 5, maxRange: 20, windup: 0.95, speed: 14, maxTime: 1.5, cooldown: 7,
-  hitDmg: 15, knock: 15, wallStun: 2.2, skidStun: 0.6,
+  minRange: 5,
+  maxRange: 20,
+  windup: 0.95,
+  speed: 14,
+  maxTime: 1.5,
+  cooldown: 7,
+  hitDmg: 15,
+  knock: 15,
+  wallStun: 2.2,
+  skidStun: 0.6,
   /** A survivor hit with a wall this close behind them is pinned instead of knocked back. */
-  pinWallDist: 3, pinDps: 8, pinMax: 6, soloPinBreak: 2.5,
+  pinWallDist: 3,
+  pinDps: 8,
+  pinMax: 6,
+  soloPinBreak: 2.5,
   /** Damage teammates must deal to a pinning Charger to knock it off its victim. */ pinBreakDmg: 180,
   /** A teammate's shove counts this much toward pinBreakDmg (it no longer frees the victim outright). */ shovePin: 60,
   /**
    * Leveled (FEAT.LEVELED): a shove or a swing that reaches it mid-rush drops it for `levelStun` s (as long as a wall
    * slam), and the swing deals `levelMelee` x its damage.
    */
-  levelStun: 2.2, levelMelee: 3,
+  levelStun: 2.2,
+  levelMelee: 3,
   /** Bowling: other survivors within `bowlR` m of the rush's line when it hits someone take `bowlDmg` and a `bowlKnock` m/s shove aside. */
-  bowlR: 1.2, bowlDmg: 6, bowlKnock: 9,
+  bowlR: 1.2,
+  bowlDmg: 6,
+  bowlKnock: 9,
   /**
    * Lining up (Room.chargerRush). With its rush due within POS.ready s it waits up to `wait` m outside minRange rather
    * than walk inside it; with them inside minRange it stops swatting and backs off to a launch spot (Room.launch).
    * Still that close `backOff` s after the rush came ready, it winds up where it stands (the same windup and tell).
    */
-  wait: 1, backOff: 2.5,
+  wait: 1,
+  backOff: 2.5,
 };
 /**
  * Leaper tuning. It crouches `windup` s, then pounces at `speed` m/s for up to `leapTime` s; `cooldown` s between pounces.
@@ -315,8 +1094,18 @@ export const CHARGER = {
  * m, knocks them flat for `lonerKd` s (Room.knockdown; not a pin).
  */
 export const LEAPER = {
-  windup: 0.6, speed: 17, leapTime: 0.75, cooldown: 4.5, minRange: 4.5, maxRange: 12, knock: 9,
-  deadstopStun: 1.6, airMul: 2, lonerR: 12, lonerKd: 1.5, lonerPush: 3,
+  windup: 0.6,
+  speed: 17,
+  leapTime: 0.75,
+  cooldown: 4.5,
+  minRange: 4.5,
+  maxRange: 12,
+  knock: 9,
+  deadstopStun: 1.6,
+  airMul: 2,
+  lonerR: 12,
+  lonerKd: 1.5,
+  lonerPush: 3,
 };
 /** Puffer tuning: no bursting on its own for `shoveGrace` s after a shove (so shove-and-back-off always works). */
 export const PUFFER = { shoveGrace: 1 };
@@ -325,21 +1114,52 @@ export const PUFFER = { shoveGrace: 1 };
  * over `ramp` s spent standing in goo (any puddle), dealt every `tick` s; `reset` s out of the goo starts the ramp over.
  */
 export const DROOLER = {
-  minRange: 7, maxRange: 24, keepAway: 9, windup: 0.75, cooldown: 10, globSpeed: 12,
-  puddleR: 3, puddleLife: 6, deathR: 1.8, deathLife: 3.5, delay: 0.5, dps0: 4, dps1: 20, ramp: 1.5, reset: 1, tick: 0.5, maxPuddles: 5,
+  minRange: 7,
+  maxRange: 24,
+  keepAway: 9,
+  windup: 0.75,
+  cooldown: 10,
+  globSpeed: 12,
+  puddleR: 3,
+  puddleLife: 6,
+  deathR: 1.8,
+  deathLife: 3.5,
+  delay: 0.5,
+  dps0: 4,
+  dps1: 20,
+  ramp: 1.5,
+  reset: 1,
+  tick: 0.5,
+  maxPuddles: 5,
 };
 /** Alarm Clock tuning. */
-export const ALARM = { ringRange: 28, ringTime: 3, keepAway: 13, cooldown: 25, flee: 6, minChapterTime: 120 };
+export const ALARM = {
+  ringRange: 28,
+  ringTime: 3,
+  keepAway: 13,
+  cooldown: 25,
+  flee: 6,
+  minChapterTime: 120,
+};
 /**
  * Snatcher tuning. The lasso needs line of sight for the whole `windup`; then the victim is reeled in.
  * It lets go when killed or stunned (a shove on it or on its victim), after `breakDmg` damage from
  * survivors (the victim's own counts), after `holdMax` s, or after `soloBreak` s with nobody left to help.
  */
 export const SNATCHER = {
-  minRange: 5, maxRange: 20, windup: 0.9, cooldown: 12, keepAway: 10,
+  minRange: 5,
+  maxRange: 20,
+  windup: 0.9,
+  cooldown: 12,
+  keepAway: 10,
   /** Reel speed (m/s), damage per `tick` s while reeling and once the victim is within `chokeDist` m. */
-  pull: 3.4, tick: 0.5, dragDmg: 2, chokeDmg: 5, chokeDist: 2.2,
-  holdMax: 9, soloBreak: 3.5,
+  pull: 3.4,
+  tick: 0.5,
+  dragDmg: 2,
+  chokeDmg: 5,
+  chokeDist: 2.2,
+  holdMax: 9,
+  soloBreak: 3.5,
   /** Damage it takes while holding someone before it lets go and reels back (about a third of its 170 hp: two pistol or rifle shots, one shotgun blast, magnum or bat swing). */
   breakDmg: 50,
   /**
@@ -348,7 +1168,8 @@ export const SNATCHER = {
    * covers pings up to ~300 ms with a tick of slack). Their shove frees them whenever it reaches the
    * Snatcher (shoveReaches; always true for one facing it once reeled within chokeDist).
    */
-  selfClear: 0.35, lag: 0.35,
+  selfClear: 0.35,
+  lag: 0.35,
 };
 /**
  * A shove from someone facing yaw `ry` reaches a zombie of radius `r` that is (dx, dz) m from them
@@ -356,17 +1177,29 @@ export const SNATCHER = {
  */
 export const shoveReaches = (dx: number, dz: number, ry: number, r: number): boolean => {
   const d = Math.hypot(dx, dz);
-  return d <= PLAYER.shoveRange + r && (d < 0.001 || (dx * -Math.sin(ry) + dz * -Math.cos(ry)) / d >= 0.3);
+  return (
+    d <= PLAYER.shoveRange + r &&
+    (d < 0.001 || (dx * -Math.sin(ry) + dz * -Math.cos(ry)) / d >= 0.3)
+  );
 };
 /** Piggyback tuning. It leaps like a Leaper (`leapMin`..`leapMax` m); landing on a survivor it rides them. */
 export const PIGGY = {
-  leapMin: 3.5, leapMax: 10, leapCd: 6, windup: 0.5,
+  leapMin: 3.5,
+  leapMax: 10,
+  leapCd: 6,
+  windup: 0.5,
   /** Speed it steers its victim at (m/s), and damage per `tick` s while riding. */
-  steer: 2.7, tick: 0.5, dmg: 3, holdMax: 10, soloBreak: 3.5,
+  steer: 2.7,
+  tick: 0.5,
+  dmg: 3,
+  holdMax: 10,
+  soloBreak: 3.5,
   /** The rider's victim fights back with their movement keys ('p' mv): straight against its steer it only manages `against` m/s, pushing along `along` m/s. */
-  against: 1.0, along: 3.5,
+  against: 1.0,
+  along: 3.5,
   /** It steers toward goo or fire within `lureR` m of its victim (weight `lureW` against "away from the team"). */
-  lureR: 6, lureW: 2,
+  lureR: 6,
+  lureW: 2,
 };
 /**
  * Weeper tuning. She sits still; a standing survivor within `near` m in her sight raises her anger
@@ -375,14 +1208,23 @@ export const PIGGY = {
  * keeps at them until they drop, then runs off. One per attempt at most (server: DIRECTOR.weeper).
  */
 export const WEEPER = {
-  near: 6, closeMul: 2.5, warn: 0.35, wake: 3.5, calm: 0.5, fleeTime: 12,
+  near: 6,
+  closeMul: 2.5,
+  warn: 0.35,
+  wake: 3.5,
+  calm: 0.5,
+  fleeTime: 12,
   /**
    * Sitting, a bullet or swing from within `sitRange` m deals `sitMul` x (`sitHead` x with any headshot): a point-blank
    * shotgun headshot crowns her (FEAT.CROWN). From further away she takes normal damage, so a magnum can't crown her at range.
    */
-  sitMul: 6, sitHead: 8, sitRange: 6,
+  sitMul: 6,
+  sitHead: 8,
+  sitRange: 6,
   /** A torch (ANIM.TORCH) aimed at her within `torchCos` (the client beam's outer ring) and `torchRange` m, in sight, adds `torch` to her anger rate. */
-  torch: 1, torchCos: 0.93, torchRange: 15,
+  torch: 1,
+  torchCos: 0.93,
+  torchRange: 15,
 };
 /**
  * A sitting Weeper's anger (0..1) rides on ZombieSnap[7] aux (otherwise a boss field) as `WEEPER_ANGER_STEPS` steps,
@@ -398,9 +1240,20 @@ export const weeperAnger = (aux: number): number => Math.min(1, (aux & 15) / WEE
  * knockdown to survivors within `debrisR` m.
  */
 export const BRUTE = {
-  backMul: 1.75, backCos: 0,
-  throwMin: 12, throwMax: 30, throwCd: 8, heave: 1.2, debrisSpeed: 18, handY: 2.6, lead: 0.25, leadMax: 2,
-  debrisDmg: 20, debrisR: 1.5, debrisKd: 1.2, debrisPush: 4,
+  backMul: 1.75,
+  backCos: 0,
+  throwMin: 12,
+  throwMax: 30,
+  throwCd: 8,
+  heave: 1.2,
+  debrisSpeed: 18,
+  handY: 2.6,
+  lead: 0.25,
+  leadMax: 2,
+  debrisDmg: 20,
+  debrisR: 1.5,
+  debrisKd: 1.2,
+  debrisPush: 4,
 };
 /** Fire patch from a firebomb: radius (m), seconds it burns, damage per second to zombies and (unscaled) to survivors, tick. */
 export const FIRE = { r: 3.6, life: 9, dps: 90, ff: 9, tick: 0.25, max: 3 };
@@ -438,16 +1291,33 @@ export const INTRO = {
   // Chapter 5's (owner: the specials agent): the Hardhat from the start of ch5a (campaign position 4; on Easy a little
   // later, as any type). The Under-Bed comes only from hide spots, from its first chapter on, on every difficulty
   // (server/specials/hiders.ts reads `from`, not `at`); its `at` is for the guide.
-  at: { 1: 0.15, 2: 0.3, 5: 0.5, 4: 0.85, 6: 1.1, 10: 1.15, 9: 1.2, 7: 1.35, 11: 1.6, 8: 2, 19: 4, 20: 4 } as Record<number, number>,
+  at: {
+    1: 0.15,
+    2: 0.3,
+    5: 0.5,
+    4: 0.85,
+    6: 1.1,
+    10: 1.15,
+    9: 1.2,
+    7: 1.35,
+    11: 1.6,
+    8: 2,
+    19: 4,
+    20: 4,
+  } as Record<number, number>,
   from: { 19: 4, 20: 4 } as Record<number, number>,
-  slots: [[0.3, 1], [0.7, 2]] as readonly (readonly [number, number])[],
+  slots: [
+    [0.3, 1],
+    [0.7, 2],
+  ] as readonly (readonly [number, number])[],
   brute: 0.45,
 };
 /**
  * True once infected `type` is part of the campaign at position `pos` (types without an entry always are) in the room's
  * chapter `ch` (map index; INTRO.from).
  */
-export const introduced = (type: number, pos: number, ch: number): boolean => pos >= (INTRO.at[type] ?? 0) && ch >= (INTRO.from[type] ?? 0);
+export const introduced = (type: number, pos: number, ch: number): boolean =>
+  pos >= (INTRO.at[type] ?? 0) && ch >= (INTRO.from[type] ?? 0);
 export const PSTATE = { ALIVE: 0, DOWN: 1, DEAD: 2 } as const;
 /**
  * Survivor status bits (PlayerSnap[16], docs/boss-contract.md). Timers live on the server (Player.kdT, sheetT); the
@@ -461,7 +1331,14 @@ export const PSTATE = { ALIVE: 0, DOWN: 1, DEAD: 2 } as const;
  *  - BUZZ: an Espresso is working (ESPRESSO): faster on their feet, faster hands.
  *  - CARRY: carrying a quest item (a `carry` step's drum, shared/quests.ts CARRY): slow, sidearm only.
  */
-export const PSTATUS = { KNOCKED: 1, SHEET: 2, SWALLOWED: 4, ROOTED: 8, BUZZ: 16, CARRY: 32 } as const;
+export const PSTATUS = {
+  KNOCKED: 1,
+  SHEET: 2,
+  SWALLOWED: 4,
+  ROOTED: 8,
+  BUZZ: 16,
+  CARRY: 32,
+} as const;
 /** Move speed multiplier under a Night Nurse's sheet. */
 export const SHEET_MOVE = 0.6;
 /**
@@ -489,16 +1366,38 @@ export const FEAT = {
 // Hit volumes for a scale-1 zombie (client hitscan + server sanity).
 export const ZHIT = { headY: 1.06, headR: 0.42, bodyY: 0.5, bodyR: 0.36 };
 /** A zombie's hit spheres (heights above its floor, radii), filled into `out`: ZHIT at its type's scale, with each type's head and girth. */
-export function zedHitSpheres(type: number, st: number, out = { headY: 0, headR: 0, bodyY: 0, bodyR: 0 }): typeof out {
-  const s = ZTYPES[type].scale, fat = type === ZT.PUFFER ? 1.35 : type === ZT.CHARGER ? 1.4 : ZTYPES[type].fat ?? 1;
+export function zedHitSpheres(
+  type: number,
+  st: number,
+  out = { headY: 0, headR: 0, bodyY: 0, bodyR: 0 },
+): typeof out {
+  const s = ZTYPES[type].scale,
+    fat = type === ZT.PUFFER ? 1.35 : type === ZT.CHARGER ? 1.4 : (ZTYPES[type].fat ?? 1);
   // Chapter 5 shapes (docs/ch5-contract.md; the renderer draws them to match). The Snorer lies down: one long low body, no
   // head sphere. An Under-Bed under its car (IDLE hiding, PIN holding an ankle) is only a pair of slippers at floor level.
-  if (type === ZT.SNORER) { out.headY = out.bodyY = 0.4 * s; out.headR = 0; out.bodyR = ZHIT.bodyR * s * fat; return out; }
-  if (type === ZT.UNDERBED && (st === ZSTATE.IDLE || st === ZSTATE.PIN)) { out.headY = out.bodyY = 0.22; out.headR = 0; out.bodyR = 0.34; return out; }
+  if (type === ZT.SNORER) {
+    out.headY = out.bodyY = 0.4 * s;
+    out.headR = 0;
+    out.bodyR = ZHIT.bodyR * s * fat;
+    return out;
+  }
+  if (type === ZT.UNDERBED && (st === ZSTATE.IDLE || st === ZSTATE.PIN)) {
+    out.headY = out.bodyY = 0.22;
+    out.headR = 0;
+    out.bodyR = 0.34;
+    return out;
+  }
   // Chargers duck their (smaller) head when winding up and rushing.
-  const headY = type === ZT.PUFFER ? 1.16 : type === ZT.CHARGER && (st === ZSTATE.WINDUP || st === ZSTATE.CHARGE) ? ZHIT.headY * 0.84 : ZHIT.headY;
-  out.headY = headY * s; out.headR = ZHIT.headR * s * (isBoss(type) ? 0.85 : type === ZT.CHARGER ? 0.9 : 1);
-  out.bodyY = ZHIT.bodyY * s; out.bodyR = ZHIT.bodyR * s * fat;
+  const headY =
+    type === ZT.PUFFER
+      ? 1.16
+      : type === ZT.CHARGER && (st === ZSTATE.WINDUP || st === ZSTATE.CHARGE)
+        ? ZHIT.headY * 0.84
+        : ZHIT.headY;
+  out.headY = headY * s;
+  out.headR = ZHIT.headR * s * (isBoss(type) ? 0.85 : type === ZT.CHARGER ? 0.9 : 1);
+  out.bodyY = ZHIT.bodyY * s;
+  out.bodyR = ZHIT.bodyR * s * fat;
   return out;
 }
 
@@ -536,7 +1435,10 @@ export type DifficultyId = (typeof DIFFICULTIES)[number]['id'];
  *  - `heal`: fraction of missing health a medkit restores (at least `healMin`).
  *  - `selfRevives`: solo only, times per attempt you can get back up on your own.
  */
-export const SURVIVOR_RULES: Record<DifficultyId, { respawn: number; downs: number; heal: number; selfRevives: number }> = {
+export const SURVIVOR_RULES: Record<
+  DifficultyId,
+  { respawn: number; downs: number; heal: number; selfRevives: number }
+> = {
   easy: { respawn: 15, downs: Infinity, heal: 0.9, selfRevives: 2 },
   normal: { respawn: 30, downs: 3, heal: 0.8, selfRevives: 1 },
   hard: { respawn: 45, downs: 3, heal: 0.7, selfRevives: 1 },
@@ -555,14 +1457,88 @@ export const HEAL_MIN = 20;
  *  - `boost`: seconds of ESPRESSO buzz it gives (PSTATUS.BUZZ); such an item heals nothing and is always worth using.
  */
 export type MedId = 'medkit' | 'plaster' | 'vitamins' | 'cocoa' | 'espresso';
-export interface MedDef { id: MedId; name: string; icon: string; max: number; time: number; move: number; heal: number; regen: number; over: number; steady: boolean; blurb: string; boost?: number }
+export interface MedDef {
+  id: MedId;
+  name: string;
+  icon: string;
+  max: number;
+  time: number;
+  move: number;
+  heal: number;
+  regen: number;
+  over: number;
+  steady: boolean;
+  blurb: string;
+  boost?: number;
+}
 export const MEDS: MedDef[] = [
-  { id: 'medkit', name: 'Medkit', icon: '✚', max: 1, time: PLAYER.healTime, move: 0.35, heal: 0, regen: 0, over: 0, steady: true, blurb: 'heals most of what you have lost' },
-  { id: 'plaster', name: 'Boo-Boo Plaster', icon: '🩹', max: 3, time: 0.9, move: 0.7, heal: 20, regen: 0, over: 0, steady: false, blurb: '+20 health, quick' },
-  { id: 'vitamins', name: 'Gummy Vitamins', icon: '💊', max: 2, time: 0.5, move: 0.85, heal: 5, regen: 30, over: 8, steady: false, blurb: '+35 health over 8 s' },
-  { id: 'cocoa', name: 'Hot Cocoa', icon: '☕', max: 1, time: 1.5, move: 0.5, heal: 15, regen: 0, over: 0, steady: true, blurb: '+15 health and steadies your legs' },
+  {
+    id: 'medkit',
+    name: 'Medkit',
+    icon: '✚',
+    max: 1,
+    time: PLAYER.healTime,
+    move: 0.35,
+    heal: 0,
+    regen: 0,
+    over: 0,
+    steady: true,
+    blurb: 'heals most of what you have lost',
+  },
+  {
+    id: 'plaster',
+    name: 'Boo-Boo Plaster',
+    icon: '🩹',
+    max: 3,
+    time: 0.9,
+    move: 0.7,
+    heal: 20,
+    regen: 0,
+    over: 0,
+    steady: false,
+    blurb: '+20 health, quick',
+  },
+  {
+    id: 'vitamins',
+    name: 'Gummy Vitamins',
+    icon: '💊',
+    max: 2,
+    time: 0.5,
+    move: 0.85,
+    heal: 5,
+    regen: 30,
+    over: 8,
+    steady: false,
+    blurb: '+35 health over 8 s',
+  },
+  {
+    id: 'cocoa',
+    name: 'Hot Cocoa',
+    icon: '☕',
+    max: 1,
+    time: 1.5,
+    move: 0.5,
+    heal: 15,
+    regen: 0,
+    over: 0,
+    steady: true,
+    blurb: '+15 health and steadies your legs',
+  },
   // Espresso (chapter 5): no healing; a buzz (ESPRESSO: x1.25 move, x1.5 hands) for `boost` s. One carried.
-  { id: 'espresso', name: 'Espresso', icon: '⚡', max: 1, time: 0.8, move: 0.85, heal: 0, regen: 0, over: 0, steady: false, blurb: 'no healing: fast feet and fast hands for 12 s', boost: 12 },
+  {
+    id: 'espresso',
+    name: 'Espresso',
+    icon: '⚡',
+    max: 1,
+    time: 0.8,
+    move: 0.85,
+    heal: 0,
+    regen: 0,
+    over: 0,
+    steady: false,
+    blurb: 'no healing: fast feet and fast hands for 12 s',
+    boost: 12,
+  },
 ];
 /**
  * Espresso buzz (PSTATUS.BUZZ) for MedDef.boost s: PLAYER.speed x `move` (the client moves itself), and `use` x the speed of
@@ -572,12 +1548,16 @@ export const MEDS: MedDef[] = [
 export const ESPRESSO = { move: 1.25, use: 1.5 };
 export const medIndex = (id: string): number => MEDS.findIndex((m) => m.id === id);
 /** Carried medical items as one number for PlayerSnap: 3 bits per kind, in MEDS order (so a lone medkit is still 1). */
-export const packMeds = (counts: readonly number[]): number => MEDS.reduce((v, _, k) => v + Math.min(7, Math.max(0, counts[k] | 0)) * 8 ** k, 0);
-export const unpackMeds = (v: number): number[] => MEDS.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
+export const packMeds = (counts: readonly number[]): number =>
+  MEDS.reduce((v, _, k) => v + Math.min(7, Math.max(0, counts[k] | 0)) * 8 ** k, 0);
+export const unpackMeds = (v: number): number[] =>
+  MEDS.map((_, k) => Math.floor((v || 0) / 8 ** k) % 8);
 /** Whether using med `k` would do anything for a survivor at `hp` with `downs` downs on the clock. */
-export const medUseful = (k: number, hp: number, downs = 0): boolean => !!MEDS[k] && (hp < PLAYER.hp || (MEDS[k].steady && k !== 0 && downs > 0) || !!MEDS[k].boost);
+export const medUseful = (k: number, hp: number, downs = 0): boolean =>
+  !!MEDS[k] && (hp < PLAYER.hp || (MEDS[k].steady && k !== 0 && downs > 0) || !!MEDS[k].boost);
 /** Health medical item `k` restores at once at `hp`: the medkit a `share` of what is missing (SURVIVOR_RULES.heal, at least HEAL_MIN), the small items a flat amount. */
-export const healAmount = (k: number, hp: number, share: number): number => (k === 0 ? Math.max(HEAL_MIN, (PLAYER.hp - hp) * share) : MEDS[k]?.heal ?? 0);
+export const healAmount = (k: number, hp: number, share: number): number =>
+  k === 0 ? Math.max(HEAL_MIN, (PLAYER.hp - hp) * share) : (MEDS[k]?.heal ?? 0);
 /**
  * Which item Q should use after the pockets changed: the current pick if still carried, else the first
  * small item carried, the medkit last (so a stray tap never burns the medkit on a scratch). -1 = none.
@@ -589,14 +1569,19 @@ export function medSelect(counts: readonly number[], cur: number): number {
 }
 /** The next carried item after `cur` (Z). */
 export function medNext(counts: readonly number[], cur: number): number {
-  for (let i = 1; i <= MEDS.length; i++) { const k = (cur + i + MEDS.length) % MEDS.length; if (counts[k] > 0) return k; }
+  for (let i = 1; i <= MEDS.length; i++) {
+    const k = (cur + i + MEDS.length) % MEDS.length;
+    if (counts[k] > 0) return k;
+  }
   return -1;
 }
 /** A client-supplied difficulty (an id, or its index in DIFFICULTIES) as an id; anything else is 'normal'. */
 export function parseDifficulty(v: unknown): DifficultyId {
   if (typeof v === 'string') return DIFFICULTIES.find((d) => d.id === v)?.id ?? 'normal';
-  if (Number.isInteger(v) && (v as number) >= 0 && (v as number) < DIFFICULTIES.length) return DIFFICULTIES[v as number].id;
+  if (Number.isInteger(v) && (v as number) >= 0 && (v as number) < DIFFICULTIES.length)
+    return DIFFICULTIES[v as number].id;
   return 'normal';
 }
 /** Display label for a difficulty id (unknown or missing: Normal). */
-export const difficultyLabel = (id: unknown): string => DIFFICULTIES.find((d) => d.id === id)?.label ?? 'Normal';
+export const difficultyLabel = (id: unknown): string =>
+  DIFFICULTIES.find((d) => d.id === id)?.label ?? 'Normal';

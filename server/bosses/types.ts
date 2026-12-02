@@ -86,7 +86,13 @@ export interface BossHost {
 
   // --- other
   /** Hurt a zombie as a survivor would (`by` gets the kill). Runs that zombie's own damage hook. */
-  damageZombie(z: Zombie, dmg: number, by: Player | null, head: boolean, hit?: Partial<HitInfo>): void;
+  damageZombie(
+    z: Zombie,
+    dmg: number,
+    by: Player | null,
+    head: boolean,
+    hit?: Partial<HitInfo>,
+  ): void;
   /** Raise a survivor's intensity (director pacing: DIRECTOR in server/tuning.ts). */
   bumpIntensity(p: Player, v: number): void;
   /** Commons that died in the last few seconds and are not yet taken, oldest first (the Night Nurse's patients). */
@@ -124,7 +130,11 @@ export interface BossHost {
   openSpot(x: number, y: number, zz: number): Pos3;
 }
 /** A step boss's arena: where it was put, the way it faces (yaw: 0 = -z, PI/2 = -x) and the other spots it may use. */
-export interface BossArena { at: Pos3; yaw: number; spots: Pos3[] }
+export interface BossArena {
+  at: Pos3;
+  yaw: number;
+  spots: Pos3[];
+}
 
 /** One signature boss's behaviour. Hooks run on the server tick; all optional except `types`, `spawn` and `tick`. */
 export interface BossDef {

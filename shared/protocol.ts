@@ -3,7 +3,25 @@
 // [id, x, y, z, yaw, pitch, hp, state, weapon, meds (counts per kind, see constants.ts packMeds: a lone medkit is 1), reviveFrac, anim (the 'p' message's
 // `a` echoed: constants.ts ANIM bits), respawnIn, armor, throwables (counts per kind, see constants.ts packThrowables), mount (ChapterDef.mounts index
 // manned, -1 = none), status (constants.ts PSTATUS bits: knocked down, under a sheet, swallowed, rooted, buzzing, carrying)]
-export type PlayerSnap = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+export type PlayerSnap = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
 // Player y is the absolute height of their feet (floor height of their storey/stair + any jump).
 // [id, type, x, z, yaw, state, y, aux] (y: floor height under it, metres; multi-storey maps, see shared/level.ts).
 // aux: bosses (shared/bosses.ts packAux: current act and flags), a sitting Weeper's anger, an Under-Bed's act
@@ -40,7 +58,16 @@ export type GameEvent =
   | ['step', index: number]
   | ['item', pid: number, pickupId: number, have: number, need: number]
   | ['checkpoint']
-  | ['zdie', zid: number, x: number, z: number, type: number, head: number, killer: number, y: number]
+  | [
+      'zdie',
+      zid: number,
+      x: number,
+      z: number,
+      type: number,
+      head: number,
+      killer: number,
+      y: number,
+    ]
   | ['boom', x: number, z: number, y: number]
   | ['goo', pid: number]
   | ['hurt', pid: number, dmg: number, sx: number, sz: number]
@@ -54,7 +81,14 @@ export type GameEvent =
   | ['horde', x?: number, z?: number]
   // A Brute is coming; `n` = 2: a pair of them (server/tuning.ts BRUTE_PAIR).
   | ['brute', n?: number]
-  | ['end', won: number, kills: number, seconds: number, board?: [number, number][], nextChapter?: number]
+  | [
+      'end',
+      won: number,
+      kills: number,
+      seconds: number,
+      board?: [number, number][],
+      nextChapter?: number,
+    ]
   // --- Charger / Drooler / Alarm Clock (zombie states CHARGE, PIN, RING travel in ZombieSnap).
   // A charging Charger hit a wall and stunned itself.
   | ['slam', zid: number, x: number, z: number, y: number]
@@ -63,7 +97,17 @@ export type GameEvent =
   | ['pin', pid: number, zid: number, x: number, z: number, y: number]
   | ['unpin', pid: number]
   // A goo glob in flight from (x0, z0) to (x1, z1), landing after `flight` seconds (the server simulates the same arc).
-  | ['spit', zid: number, x0: number, z0: number, x1: number, z1: number, flight: number, y0: number, y1: number]
+  | [
+      'spit',
+      zid: number,
+      x0: number,
+      z0: number,
+      x1: number,
+      z1: number,
+      flight: number,
+      y0: number,
+      y1: number,
+    ]
   // A goo puddle of radius r appeared; it lasts `life` seconds.
   | ['puddle', id: number, x: number, z: number, r: number, life: number, y: number]
   // Puddle damage (a quiet 'hurt': no knock/slow on the client). `ramp`: 0..1, how far the Drooler's goo has ramped up on them (absent = 0).
@@ -105,7 +149,17 @@ export type GameEvent =
   | ['heave', zid: number, secs: number]
   // Debris in flight from (x0, y0, z0) (y0: launch height, absolute) to the landing (x1, y1, z1) (y1: floor height), landing after
   // `flight` s. The client draws the arc and a marker on the landing spot for the whole flight.
-  | ['debris', zid: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, flight: number]
+  | [
+      'debris',
+      zid: number,
+      x0: number,
+      y0: number,
+      z0: number,
+      x1: number,
+      y1: number,
+      z1: number,
+      flight: number,
+    ]
   // Debris landed at (x, z) on the floor at height y; survivors within r m were hit.
   | ['crash', x: number, z: number, y: number, r: number]
   // A signature boss (ZT type `type`) has come: banner, music. (The Brute keeps its own 'brute' event.)
@@ -129,14 +183,43 @@ export type GameEvent =
 
 /** GET /api/rooms entry (listed rooms only). */
 /** `diff`: DifficultyId (shared/constants.ts DIFFICULTIES); absent = 'normal'. */
-export interface RoomInfo { code: string; ch: number; title: string; step: number; steps: number; objective: string; players: string[]; max: number; state: string; diff?: string }
+export interface RoomInfo {
+  code: string;
+  ch: number;
+  title: string;
+  step: number;
+  steps: number;
+  objective: string;
+  players: string[];
+  max: number;
+  state: string;
+  diff?: string;
+}
 
-export interface RosterEntry { id: number; name: string; look: number }
+export interface RosterEntry {
+  id: number;
+  name: string;
+  look: number;
+}
 
 export type ServerMsg =
   // diff: the room's DifficultyId (absent = 'normal').
-  | { t: 'w'; id: number; room: string; ch: number; step: number; taken: number[]; doors: number; x: number; z: number; y: number; debug: number; diff?: string;
-      /** Booby-trap states by trap id (TRAP_ST), and whether armed ones are live (1) or dark (0). */ tr?: number[]; ton?: number }
+  | {
+      t: 'w';
+      id: number;
+      room: string;
+      ch: number;
+      step: number;
+      taken: number[];
+      doors: number;
+      x: number;
+      z: number;
+      y: number;
+      debug: number;
+      diff?: string;
+      /** Booby-trap states by trap id (TRAP_ST), and whether armed ones are live (1) or dark (0). */ tr?: number[];
+      ton?: number;
+    }
   | { t: 'ro'; players: RosterEntry[] }
   | { t: 'err'; msg: string }
   // Reply to a Testing Room command ('sbx'): `out` is the command's result (JSON), `err` why it was refused.
@@ -150,7 +233,20 @@ export type ServerMsg =
   //   split:  [progress0, left0, by0, progress1, left1, by1] per switch of Step.pair: hold progress 0-1 (1 = thrown),
   //           seconds left of its LIVE window (0 if not thrown), id of the survivor holding it now (0 = nobody)
   // vh (absent on maps without vehicles): per ChapterDef.vehicles entry, metres its lead car is along its track.
-  | { t: 's'; st: 'play' | 'won' | 'lost'; g: number; ho: number; gt?: [number, number, number]; q: number; qc: number; qx?: number[]; vh?: number[]; p: PlayerSnap[]; z: ZombieWire[]; ev: GameEvent[] };
+  | {
+      t: 's';
+      st: 'play' | 'won' | 'lost';
+      g: number;
+      ho: number;
+      gt?: [number, number, number];
+      q: number;
+      qc: number;
+      qx?: number[];
+      vh?: number[];
+      p: PlayerSnap[];
+      z: ZombieWire[];
+      ev: GameEvent[];
+    };
 
 export type SnapMsg = Extract<ServerMsg, { t: 's' }>;
 /** A snapshot with every zombie in full (ZombieTable.apply). */
@@ -166,14 +262,20 @@ export class ZombieTable {
     for (const w of list) {
       const id = w[0];
       seen.add(id);
-      if (w.length > 1) { this.last.set(id, w as ZombieSnap); out.push(w as ZombieSnap); continue; }
+      if (w.length > 1) {
+        this.last.set(id, w as ZombieSnap);
+        out.push(w as ZombieSnap);
+        continue;
+      }
       const full = this.last.get(id);
       if (full) out.push(full);
     }
     for (const id of this.last.keys()) if (!seen.has(id)) this.last.delete(id);
     return out;
   }
-  snapshot(m: SnapMsg): Snapshot { return { ...m, z: this.apply(m.z) }; }
+  snapshot(m: SnapMsg): Snapshot {
+    return { ...m, z: this.apply(m.z) };
+  }
 }
 
 /** A shot's claim on one zombie: [id, body hits, head hits] or, on a boss weak spot, [id, hits, 0, part]. */
@@ -182,10 +284,29 @@ export type HitClaim = [number, number, number] | [number, number, number, numbe
 export type ClientMsg =
   // room '' = quick play; create = open a new room on chapter `ch` starting at checkpoint step `cp` (-1 = chapter start).
   // diff (create only): a DifficultyId or its index in DIFFICULTIES; missing/unknown = 'normal'. Ignored when joining.
-  | { t: 'j'; name: string; room: string; ch?: number; create?: boolean; cp?: number; priv?: boolean; diff?: string | number }
+  | {
+      t: 'j';
+      name: string;
+      room: string;
+      ch?: number;
+      create?: boolean;
+      cp?: number;
+      priv?: boolean;
+      diff?: string | number;
+    }
   // a: constants.ts ANIM bits (torch on). mv: while held (pinned), the way the movement keys push, world space, each -1..1
   // (a Piggyback's victim fights its steering); absent otherwise.
-  | { t: 'p'; x: number; y: number; z: number; ry: number; rx: number; w: number; a: number; mv?: [number, number] }
+  | {
+      t: 'p';
+      x: number;
+      y: number;
+      z: number;
+      ry: number;
+      rx: number;
+      w: number;
+      a: number;
+      mv?: [number, number];
+    }
   // n: grenade sequence number (launcher only), echoed by the matching 'g' impact claim.
   // h: hits, [zombie id, body hits, head hits, part?]: `part` (shared/bosses.ts BPART) marks an entry whose `body` hits
   // landed on that boss weak spot (head hits must be 0 there); one shot may send a zombie twice, once per part.
@@ -217,4 +338,11 @@ export type ClientMsg =
   | { t: 'g'; x: number; y: number; z: number; n?: number }
   // Testing Room command (dev servers only, server/sandbox.ts; docs/testing-room.md): a console `line`
   // ('spawn charger corridor'), or `cmd` with positional `pos` and named `opt` arguments. `id` is echoed in the reply.
-  | { t: 'sbx'; id?: number; line?: string; cmd?: string; pos?: unknown[]; opt?: Record<string, unknown> };
+  | {
+      t: 'sbx';
+      id?: number;
+      line?: string;
+      cmd?: string;
+      pos?: unknown[];
+      opt?: Record<string, unknown>;
+    };

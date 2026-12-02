@@ -10,12 +10,17 @@ import { COMMANDS } from '../shared/testcmd';
 
 /** Every player-visible string of chapter `i` (0-based). */
 function chapterStrings(i: number): string[] {
-  const d = getLevel(i).def, m = CHAPTERS[i], out: string[] = [m.title, m.subtitle, d.intro];
+  const d = getLevel(i).def,
+    m = CHAPTERS[i],
+    out: string[] = [m.title, m.subtitle, d.intro];
   for (const s of d.steps) {
     out.push(s.objective);
     for (const [who, line] of s.radio) out.push(who, line);
     for (const g of s.holdScript ?? []) if (g.msg) out.push(g.msg);
-    for (const g of s.gates ?? []) { if (g.msg) out.push(g.msg); if (g.hud) out.push(g.hud); }
+    for (const g of s.gates ?? []) {
+      if (g.msg) out.push(g.msg);
+      if (g.hud) out.push(g.hud);
+    }
   }
   for (const n of d.notes) out.push(n.title, n.text);
   for (const p of d.pickups) if (p.label) out.push(p.label);
@@ -25,11 +30,21 @@ function chapterStrings(i: number): string[] {
   return [...new Set(out.filter((s) => /[A-Za-z]/.test(s)))];
 }
 const sharedStrings = (): string[] => [
-  ...WEAPONS.map((w) => w.name), ...ZTYPES.map((z) => z.name), ...DIFFICULTIES.flatMap((d) => [d.label, d.hint]), ...SURVIVORS.map((s) => s.name), ...MEDS.flatMap((m) => [m.name, m.blurb]),
+  ...WEAPONS.map((w) => w.name),
+  ...ZTYPES.map((z) => z.name),
+  ...DIFFICULTIES.flatMap((d) => [d.label, d.hint]),
+  ...SURVIVORS.map((s) => s.name),
+  ...MEDS.flatMap((m) => [m.name, m.blurb]),
 ];
 
 /** The Testing Room (dev only, but its panel is translated too): map labels, bays, command help. */
-const testRoom = (): string[] => [...new Set([...testRoomStrings(), ...[HUB, ...BAYS].flatMap((b) => [b.name, b.about]), ...Object.values(COMMANDS).map((c) => c.help)])];
+const testRoom = (): string[] => [
+  ...new Set([
+    ...testRoomStrings(),
+    ...[HUB, ...BAYS].flatMap((b) => [b.name, b.about]),
+    ...Object.values(COMMANDS).map((c) => c.help),
+  ]),
+];
 
 const argv = process.argv.slice(2);
 if (argv[0] === '--dump') {
@@ -38,11 +53,18 @@ if (argv[0] === '--dump') {
 } else {
   let missing = 0;
   for (const [lang, dict] of Object.entries(LOCALES)) {
-    const groups: [string, string[]][] = [['shared', sharedStrings()], ...CHAPTERS.map((c, i): [string, string[]] => [`chapter ${chapterNo(i)}`, chapterStrings(i)]), ['testing room', testRoom()]];
+    const groups: [string, string[]][] = [
+      ['shared', sharedStrings()],
+      ...CHAPTERS.map((c, i): [string, string[]] => [`chapter ${chapterNo(i)}`, chapterStrings(i)]),
+      ['testing room', testRoom()],
+    ];
     for (const [name, list] of groups) {
       const miss = list.filter((s) => !(s in dict));
       missing += miss.length;
-      if (miss.length) console.log(`${lang} ${name}: ${miss.length} missing\n${miss.map((s) => `  ${JSON.stringify(s)}`).join('\n')}`);
+      if (miss.length)
+        console.log(
+          `${lang} ${name}: ${miss.length} missing\n${miss.map((s) => `  ${JSON.stringify(s)}`).join('\n')}`,
+        );
     }
   }
   console.log(missing ? `${missing} missing translations` : 'All content strings translated.');

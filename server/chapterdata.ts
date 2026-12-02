@@ -40,32 +40,50 @@ export function dataOf(L: Level): ChapterData {
  */
 export function objectiveCells(L: Level, s: Step, doors: number, taken?: Set<number>): number[] {
   const src: number[] = [];
-  const add = (tx: number, tz: number, lv: number) => { if (!L.solidAt(tx, tz, doors, lv)) src.push(L.node(tx, tz, lv)); };
+  const add = (tx: number, tz: number, lv: number) => {
+    if (!L.solidAt(tx, tz, doors, lv)) src.push(L.node(tx, tz, lv));
+  };
   if (s.kind === 'collect') {
-    for (const p of L.def.pickups) if (p.kind === 'item' && p.group === s.group && !taken?.has(p.id)) add(cellOf(p.x), cellOf(p.z), L.storeyOf(p.y));
+    for (const p of L.def.pickups)
+      if (p.kind === 'item' && p.group === s.group && !taken?.has(p.id))
+        add(cellOf(p.x), cellOf(p.z), L.storeyOf(p.y));
   } else if (s.kind === 'split' && s.pair) {
     // Both switches (docs/ch5-contract.md): the tiles round each.
-    for (const id of s.pair) { const m = L.def.pickups[id]; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) add(cellOf(m.x) + dx, cellOf(m.z) + dz, L.storeyOf(m.y)); }
+    for (const id of s.pair) {
+      const m = L.def.pickups[id];
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) add(cellOf(m.x) + dx, cellOf(m.z) + dz, L.storeyOf(m.y));
+    }
   } else if (s.area) {
     const lv = s.area.lv ?? 0;
-    for (let z = s.area.z0; z <= s.area.z1; z++) for (let x = s.area.x0; x <= s.area.x1; x++) add(x, z, lv);
+    for (let z = s.area.z0; z <= s.area.z1; z++)
+      for (let x = s.area.x0; x <= s.area.x1; x++) add(x, z, lv);
   } else {
     const m = s.kind === 'use' && s.target !== undefined ? L.def.pickups[s.target] : undefined;
-    const tx = cellOf(s.at.x), tz = cellOf(s.at.z), lv = L.storeyOf(m ? m.y : s.at.y ?? 0);
+    const tx = cellOf(s.at.x),
+      tz = cellOf(s.at.z),
+      lv = L.storeyOf(m ? m.y : (s.at.y ?? 0));
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) add(tx + dx, tz + dz, lv);
   }
   return src;
 }
 
 function routeOf(L: Level): ChapterData['route'] {
-  const def = L.def, start: number[] = [], len: number[] = [], field = new Int16Array(L.N);
-  let from = [L.node(def.startCell.x, def.startCell.z, def.startCell.lv ?? 0)], total = 0;
+  const def = L.def,
+    start: number[] = [],
+    len: number[] = [],
+    field = new Int16Array(L.N);
+  let from = [L.node(def.startCell.x, def.startCell.z, def.startCell.lv ?? 0)],
+    total = 0;
   def.steps.forEach((s, i) => {
-    const doors = L.doorsAfter(i), dst = objectiveCells(L, s, doors);
+    const doors = L.doorsAfter(i),
+      dst = objectiveCells(L, s, doors);
     L.distanceField(dst, doors, field);
     let d = INF;
     for (const c of from) d = Math.min(d, field[c]);
-    start.push(total); len.push(d < INF ? d : 0); total += len[i];
+    start.push(total);
+    len.push(d < INF ? d : 0);
+    total += len[i];
     if (dst.length) from = dst;
   });
   return { start, len, total };

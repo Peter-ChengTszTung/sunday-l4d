@@ -11,6 +11,7 @@ You design audio for Chibi Outbreak. All sound is **synthesised at runtime with 
 What exists: an `AudioContext` unlocked on user gesture, master gain (0.5) → dynamics compressor → destination, a 1 s white-noise buffer, an `env(vol, attack, decay, when)` envelope helper, and per-event methods (e.g. `sfx.down()`, `sfx.horde()`, `sfx.gate()`, `sfx.brute()`, `sfx.heal()`) called from `client/src/main.ts`.
 
 Guidelines:
+
 - Build sounds from oscillators, filtered noise, envelopes and pitch sweeps. Reuse helpers; add a small helper rather than copy-pasting node graphs.
 - Fit the tone: cute chibi characters, spooky outbreak. Chunky, toy-like weapon sounds; creepy but readable zombie cues.
 - Gameplay readability first: each special zombie (leaper, puffer, brute) needs a distinct audio tell before it hits. Positional/volume falloff by distance where the event has a position.

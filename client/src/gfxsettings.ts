@@ -23,15 +23,33 @@ export const SCALES: readonly { v: number; label: string; hint: string }[] = [
 ];
 
 /** A touch-only device (phone, tablet): the same test as the touch controls (touch.ts). */
-const touchOnly = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
+const touchOnly = (): boolean =>
+  typeof matchMedia !== 'undefined' &&
+  matchMedia('(pointer: coarse)').matches &&
+  !matchMedia('(any-pointer: fine)').matches;
 /** A screen of 2 or more device pixels per CSS pixel (Retina, 4K laptops, phones). */
 const dense = (): boolean => typeof devicePixelRatio !== 'undefined' && devicePixelRatio >= 2;
 /** Render scale cap for a player who never chose one: Balanced on phones and tablets, else Sharp. */
-export function defaultScale(): number { return touchOnly() ? 1.25 : SCALE_DEFAULT; }
+export function defaultScale(): number {
+  return touchOnly() ? 1.25 : SCALE_DEFAULT;
+}
 
-const query = (k: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k));
-const stored = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
-const store = (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+const query = (k: string): string | null =>
+  typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k);
+const stored = (k: string): string | null => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const store = (k: string, v: string): void => {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* private mode */
+  }
+};
 const clampScale = (v: number): number => Math.min(Math.max(v, 0.25), 3);
 
 /**
@@ -47,19 +65,38 @@ export function renderScale(): number {
  * Texture anisotropy (before the device's own limit) that goes with a render scale cap: full 16x only on Sharp,
  * since a softer image hides the difference and anisotropic filtering of every floor texel is not free.
  */
-export function anisotropyFor(scale: number): number { return scale >= SCALE_DEFAULT ? 16 : scale >= 1.25 ? 8 : 4; }
+export function anisotropyFor(scale: number): number {
+  return scale >= SCALE_DEFAULT ? 16 : scale >= 1.25 ? 8 : 4;
+}
 /** Remember the render scale cap (the caller applies it to the device). */
-export function saveRenderScale(v: number): void { store(SCALE_KEY, String(clampScale(v))); }
+export function saveRenderScale(v: number): void {
+  store(SCALE_KEY, String(clampScale(v)));
+}
 
-const parseAa = (s: string | null): boolean | null => (s === '0' || s === 'off' || s === 'false' ? false : s === '1' || s === 'on' || s === 'true' ? true : null);
+const parseAa = (s: string | null): boolean | null =>
+  s === '0' || s === 'off' || s === 'false'
+    ? false
+    : s === '1' || s === 'on' || s === 'true'
+      ? true
+      : null;
 /** The saved anti-aliasing choice (what the next load will use unless `?aa=` says otherwise). By default on, but off on touch or high-density screens. */
-export function savedAntialias(): boolean { return parseAa(stored(AA_KEY)) ?? !(touchOnly() || dense()); }
+export function savedAntialias(): boolean {
+  return parseAa(stored(AA_KEY)) ?? !(touchOnly() || dense());
+}
 /** Anti-aliasing for this page load: `?aa=0`/`?aa=1`, then the saved choice, else the default. */
-export function antialias(): boolean { return parseAa(query('aa')) ?? savedAntialias(); }
+export function antialias(): boolean {
+  return parseAa(query('aa')) ?? savedAntialias();
+}
 /** Remember the anti-aliasing choice; it takes effect on the next load. */
-export function saveAntialias(on: boolean): void { store(AA_KEY, on ? '1' : '0'); }
+export function saveAntialias(on: boolean): void {
+  store(AA_KEY, on ? '1' : '0');
+}
 
 /** Whether the performance stats panel is shown: `?debug` always, else the saved choice (off by default). */
-export function statsOn(): boolean { return query('debug') !== null || stored(STATS_KEY) === '1'; }
+export function statsOn(): boolean {
+  return query('debug') !== null || stored(STATS_KEY) === '1';
+}
 /** Remember the stats panel choice. */
-export function saveStats(on: boolean): void { store(STATS_KEY, on ? '1' : '0'); }
+export function saveStats(on: boolean): void {
+  store(STATS_KEY, on ? '1' : '0');
+}

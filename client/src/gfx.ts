@@ -2,14 +2,32 @@
 // built-in toon material, so lighting, banding, fog and ink are done in a few
 // small custom shaders (GLSL, WebGL2). Colours are authored and lit in sRGB.
 import * as pc from 'playcanvas';
-import { type Geo, box, make, merge, inflateBox, inflateSmooth, toMesh, quatXYZ, unionHull, trimHulls, trs } from './geo';
+import {
+  type Geo,
+  box,
+  make,
+  merge,
+  inflateBox,
+  inflateSmooth,
+  toMesh,
+  quatXYZ,
+  unionHull,
+  trimHulls,
+  trs,
+} from './geo';
 import { antialias, anisotropyFor, renderScale } from './gfxsettings';
 
 export const INK = 0x1a1226;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 /** Anti-aliasing (4x MSAA) asked for at start-up: the sample count is fixed when the device is created, so a change needs a reload. */
 export const AA_REQUESTED = antialias();
-export const app = new pc.Application(canvas, { graphicsDeviceOptions: { antialias: AA_REQUESTED, alpha: false, powerPreference: 'high-performance' } });
+export const app = new pc.Application(canvas, {
+  graphicsDeviceOptions: {
+    antialias: AA_REQUESTED,
+    alpha: false,
+    powerPreference: 'high-performance',
+  },
+});
 app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
 app.setCanvasResolution(pc.RESOLUTION_AUTO);
 // Render scale cap (see gfxsettings.ts): a player setting, applied live by setRenderScale. Never changed automatically.
@@ -17,7 +35,8 @@ app.graphicsDevice.maxPixelRatio = renderScale();
 app.resizeCanvas(); // size the backbuffer to the cap now, so the settings readout is right from the start
 /** Change the render scale cap now (the engine still takes min(cap, devicePixelRatio)) and resize the backbuffer to match, and the anisotropy that goes with it. */
 export function setRenderScale(cap: number): void {
-  app.graphicsDevice.maxPixelRatio = cap; app.resizeCanvas();
+  app.graphicsDevice.maxPixelRatio = cap;
+  app.resizeCanvas();
   aniso = Math.min(anisotropyFor(cap), app.graphicsDevice.maxAnisotropy);
   for (const t of anisoTextures) t.anisotropy = aniso;
 }
@@ -38,11 +57,16 @@ export const VM = vmLayer.id;
 /** The largest angle one screen pixel subtends for any active camera (radians). */
 export function pixelAngle(): number {
   let a = 0;
-  for (const c of app.systems.camera!.cameras) a = Math.max(a, (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, device.height));
+  for (const c of app.systems.camera!.cameras)
+    a = Math.max(a, (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, device.height));
   return a;
 }
 
-export const rgb = (c: number): [number, number, number] => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+export const rgb = (c: number): [number, number, number] => [
+  ((c >> 16) & 255) / 255,
+  ((c >> 8) & 255) / 255,
+  (c & 255) / 255,
+];
 
 // --------------------------------------------------------------- draw order
 /**
@@ -96,23 +120,54 @@ export const rgb = (c: number): [number, number, number] => [((c >> 16) & 255) /
  *     A closed door has no surface in the plane of anything in those rows (check:order looks).
  * Blended draws are sorted back to front by the engine and must stay on the default bucket.
  */
-export const DRAW = { ITEM: 250, SOLID: 240, DOOR: 230, GOO_INK: 220, CHAR: 210, CHAR_INK: 200, HORDE: 190, HORDE_INK: 180, FLOOR: 170, CEIL: 160, PANE: 150, LINE: 140, HULL: 130, PUFF: 120, SPARK: 110, WATER: 100, GLOW: 90, MARK: 80, SKY: 70, PIECE: 65, VM_SOLID: 60, VM_HULL: 50 } as const;
+export const DRAW = {
+  ITEM: 250,
+  SOLID: 240,
+  DOOR: 230,
+  GOO_INK: 220,
+  CHAR: 210,
+  CHAR_INK: 200,
+  HORDE: 190,
+  HORDE_INK: 180,
+  FLOOR: 170,
+  CEIL: 160,
+  PANE: 150,
+  LINE: 140,
+  HULL: 130,
+  PUFF: 120,
+  SPARK: 110,
+  WATER: 100,
+  GLOW: 90,
+  MARK: 80,
+  SKY: 70,
+  PIECE: 65,
+  VM_SOLID: 60,
+  VM_HULL: 50,
+} as const;
 const drawRows = new WeakMap<pc.Material, number>();
 /** Puts an opaque material in a row of the draw order (see `DRAW`), with the row's depth test. */
 export function drawAs<M extends pc.Material>(bucket: number, m: M): M {
   drawRows.set(m, bucket);
-  m.depthFunc = bucket === DRAW.ITEM || bucket === DRAW.SOLID || bucket === DRAW.VM_SOLID ? pc.FUNC_LESSEQUAL : pc.FUNC_LESS;
+  m.depthFunc =
+    bucket === DRAW.ITEM || bucket === DRAW.SOLID || bucket === DRAW.VM_SOLID
+      ? pc.FUNC_LESSEQUAL
+      : pc.FUNC_LESS;
   return m;
 }
 /** A mesh instance in its material's row of the draw order: use this rather than `new pc.MeshInstance`. */
 export function draw(mesh: pc.Mesh, material: pc.Material): pc.MeshInstance {
-  const mi = new pc.MeshInstance(mesh, material), bucket = drawRows.get(material);
+  const mi = new pc.MeshInstance(mesh, material),
+    bucket = drawRows.get(material);
   if (bucket !== undefined) mi.drawBucket = bucket;
   return mi;
 }
 
 // ------------------------------------------------------------------ shaders
-const ATTR = { aPosition: pc.SEMANTIC_POSITION, aNormal: pc.SEMANTIC_NORMAL, aColor: pc.SEMANTIC_COLOR };
+const ATTR = {
+  aPosition: pc.SEMANTIC_POSITION,
+  aNormal: pc.SEMANTIC_NORMAL,
+  aColor: pc.SEMANTIC_COLOR,
+};
 const ATTR_UV = { ...ATTR, aUv: pc.SEMANTIC_TEXCOORD0 };
 const FOG = /* glsl */ `
   uniform vec3 uFogCol; uniform vec2 uFogRange; uniform float uFogOn; uniform vec3 view_position;
@@ -125,19 +180,26 @@ const FOG = /* glsl */ `
 export const CHIBI_PARTS = 6;
 // `horde`: the instanced form (see horde.ts). The rows come from one texel row of the pose texture `uPose`
 // (three texels a part, the row index riding in aN0.w) instead of a uniform array; the maths is the same text.
-const PARTS = (horde = false) => { const a = horde ? 'hParts' : 'uParts'; return /* glsl */ `
-  ${horde ? `uniform highp sampler2D uPose; vec4 hParts[3];
+const PARTS = (horde = false) => {
+  const a = horde ? 'hParts' : 'uParts';
+  return /* glsl */ `
+  ${
+    horde
+      ? `uniform highp sampler2D uPose; vec4 hParts[3];
   int partIndex() {
     ivec2 at = ivec2(int(aColor.a * 255.0 + 0.5) * 3, int(aN0.w + 0.5));
     hParts[0] = texelFetch(uPose, at, 0); hParts[1] = texelFetch(uPose, at + ivec2(1, 0), 0); hParts[2] = texelFetch(uPose, at + ivec2(2, 0), 0);
     return 0;
-  }` : `uniform vec4 uParts[${CHIBI_PARTS * 3}];
-  int partIndex() { return int(aColor.a * 255.0 + 0.5) * 3; }`}
+  }`
+      : `uniform vec4 uParts[${CHIBI_PARTS * 3}];
+  int partIndex() { return int(aColor.a * 255.0 + 0.5) * 3; }`
+  }
   vec3 partPos(int i, vec3 p) { vec4 q = vec4(p, 1.0); return vec3(dot(${a}[i], q), dot(${a}[i + 1], q), dot(${a}[i + 2], q)); }
   vec3 partNormal(int i, vec3 n) {
     vec3 a = vec3(${a}[i].x, ${a}[i + 1].x, ${a}[i + 2].x), b = vec3(${a}[i].y, ${a}[i + 1].y, ${a}[i + 2].y), c = vec3(${a}[i].z, ${a}[i + 1].z, ${a}[i + 2].z);
     return cross(b, c) * n.x + cross(c, a) * n.y + cross(a, b) * n.z;
-  }`; };
+  }`;
+};
 // Per-instance model matrix (four columns) and normal matrix (three columns; aN0.w = pose texture row) of a horde draw.
 const HORDE_VS = /* glsl */ `attribute vec4 aI0; attribute vec4 aI1; attribute vec4 aI2; attribute vec4 aI3; attribute vec4 aN0; attribute vec4 aN1; attribute vec4 aN2;`;
 // `ink`: vertices whose colour alpha is 0 are an ink hull baked into the same mesh (see toonInkMat).
@@ -160,10 +222,18 @@ const NEAR_VS = /* glsl */ `uniform vec3 view_position; uniform vec3 uNear;
     return c + (w - c) * k;
   }`;
 /** `uNear` for the lit puffs and for the comic stars (whose blast flash is meant to be huge), and the value that turns it off. */
-export const NEAR_PUFF = [0.3, 0.15, 1 / 0.35], NEAR_SPARK = [0.75, 0.1, 1 / 0.2], NEAR_OFF = [1e6, -1, 1];
+export const NEAR_PUFF = [0.3, 0.15, 1 / 0.35],
+  NEAR_SPARK = [0.75, 0.1, 1 / 0.2],
+  NEAR_OFF = [1e6, -1, 1];
 /** Teammates' flashlight beams the toon shader lights besides your own (the nearest ones that are on, see setMateTorches). */
 export const MATE_TORCHES = 3;
-const toonVS = (uv: boolean, parts = false, ink = false, inst = false, horde = false) => /* glsl */ `
+const toonVS = (
+  uv: boolean,
+  parts = false,
+  ink = false,
+  inst = false,
+  horde = false,
+) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; ${ink ? 'varying float vInk;' : ''}
@@ -303,17 +373,33 @@ const glowFS = /* glsl */ `
     gl_FragColor = vec4(vC * a * uAlpha * (1.0 - 0.8 * f), 1.0);
   }`;
 export function makeGlow(alpha = 1): pc.ShaderMaterial {
-  const m = new pc.ShaderMaterial({ uniqueName: 'Glow', attributes: ATTR, vertexGLSL: glowVS, fragmentGLSL: glowFS });
+  const m = new pc.ShaderMaterial({
+    uniqueName: 'Glow',
+    attributes: ATTR,
+    vertexGLSL: glowVS,
+    fragmentGLSL: glowFS,
+  });
   m.setParameter('uAlpha', alpha);
-  m.blendType = pc.BLEND_ADDITIVE; m.depthWrite = false; m.cull = pc.CULLFACE_NONE;
+  m.blendType = pc.BLEND_ADDITIVE;
+  m.depthWrite = false;
+  m.cull = pc.CULLFACE_NONE;
   m.update();
   return m;
 }
 
-export interface ToonOpts { fog?: boolean; torch?: boolean; tex?: pc.Texture }
+export interface ToonOpts {
+  fog?: boolean;
+  torch?: boolean;
+  tex?: pc.Texture;
+}
 export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   const uv = !!o.tex;
-  const m = new pc.ShaderMaterial({ uniqueName: uv ? 'ToonTex' : 'Toon', attributes: uv ? ATTR_UV : ATTR, vertexGLSL: toonVS(uv), fragmentGLSL: toonFS(uv) });
+  const m = new pc.ShaderMaterial({
+    uniqueName: uv ? 'ToonTex' : 'Toon',
+    attributes: uv ? ATTR_UV : ATTR,
+    vertexGLSL: toonVS(uv),
+    fragmentGLSL: toonFS(uv),
+  });
   m.setParameter('uTint', [1, 1, 1]);
   m.setParameter('uFogOn', o.fog === false ? 0 : 1);
   m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
@@ -323,30 +409,64 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   return m;
 }
 
-export interface UnlitOpts { color?: number; alpha?: number; blend?: 'normal' | 'add'; fog?: boolean; depthTest?: boolean; depthWrite?: boolean; cull?: 'back' | 'front' | 'none'; tex?: pc.Texture; /** Each vertex's opacity comes from its colour's alpha (`toMesh`'s `alpha`), times `alpha`. */ vertexAlpha?: boolean }
+export interface UnlitOpts {
+  color?: number;
+  alpha?: number;
+  blend?: 'normal' | 'add';
+  fog?: boolean;
+  depthTest?: boolean;
+  depthWrite?: boolean;
+  cull?: 'back' | 'front' | 'none';
+  tex?: pc.Texture;
+  /** Each vertex's opacity comes from its colour's alpha (`toMesh`'s `alpha`), times `alpha`. */ vertexAlpha?: boolean;
+}
 export function makeUnlit(o: UnlitOpts = {}): pc.ShaderMaterial {
   const uv = !!o.tex;
-  const attributes: Record<string, string> = { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR };
+  const attributes: Record<string, string> = {
+    aPosition: pc.SEMANTIC_POSITION,
+    aColor: pc.SEMANTIC_COLOR,
+  };
   if (uv) attributes.aUv = pc.SEMANTIC_TEXCOORD0;
   const va = !!o.vertexAlpha;
-  const m = new pc.ShaderMaterial({ uniqueName: (uv ? 'UnlitTex' : 'Unlit') + (va ? 'VA' : ''), attributes, vertexGLSL: unlitVS(uv, false, false, va), fragmentGLSL: unlitFS(uv, false, va) });
+  const m = new pc.ShaderMaterial({
+    uniqueName: (uv ? 'UnlitTex' : 'Unlit') + (va ? 'VA' : ''),
+    attributes,
+    vertexGLSL: unlitVS(uv, false, false, va),
+    fragmentGLSL: unlitFS(uv, false, va),
+  });
   m.setParameter('uTint', rgb(o.color ?? 0xffffff));
   m.setParameter('uAlpha', o.alpha ?? 1);
   m.setParameter('uFogOn', o.fog === false ? 0 : 1);
   if (o.tex) m.setParameter('uTex', o.tex);
-  if (o.blend) { m.blendType = o.blend === 'add' ? pc.BLEND_ADDITIVE : pc.BLEND_NORMAL; m.depthWrite = false; }
+  if (o.blend) {
+    m.blendType = o.blend === 'add' ? pc.BLEND_ADDITIVE : pc.BLEND_NORMAL;
+    m.depthWrite = false;
+  }
   if (o.depthWrite !== undefined) m.depthWrite = o.depthWrite;
   if (o.depthTest === false) m.depthTest = false;
-  m.cull = o.cull === 'none' ? pc.CULLFACE_NONE : o.cull === 'front' ? pc.CULLFACE_FRONT : pc.CULLFACE_BACK;
+  m.cull =
+    o.cull === 'none'
+      ? pc.CULLFACE_NONE
+      : o.cull === 'front'
+        ? pc.CULLFACE_FRONT
+        : pc.CULLFACE_BACK;
   m.update();
   return m;
 }
 
 /** Inverted hull pushed out along normals: the classic cartoon ink line. */
 export function makeOutline(thickness: number, fog = true, parts = false): pc.ShaderMaterial {
-  const attributes: Record<string, string> = { aPosition: pc.SEMANTIC_POSITION, aNormal: pc.SEMANTIC_NORMAL };
+  const attributes: Record<string, string> = {
+    aPosition: pc.SEMANTIC_POSITION,
+    aNormal: pc.SEMANTIC_NORMAL,
+  };
   if (parts) attributes.aColor = pc.SEMANTIC_COLOR;
-  const m = new pc.ShaderMaterial({ uniqueName: parts ? 'OutlineParts' : 'Outline', attributes, vertexGLSL: outlineVS(parts), fragmentGLSL: outlineFS });
+  const m = new pc.ShaderMaterial({
+    uniqueName: parts ? 'OutlineParts' : 'Outline',
+    attributes,
+    vertexGLSL: outlineVS(parts),
+    fragmentGLSL: outlineFS,
+  });
   m.setParameter('uTint', rgb(INK));
   m.setParameter('uThickness', thickness);
   m.setParameter('uFogOn', fog ? 1 : 0);
@@ -362,14 +482,33 @@ export const toonMat = drawAs(DRAW.SOLID, makeToon());
  * vertices have colour alpha 0, are wound inside-out, and come out as flat fogged ink exactly like `inkBack`.
  * (Where a teammate's hand meets the gun at the same depth the gun shows: see `DRAW`.)
  */
-export const toonInkMat = new pc.ShaderMaterial({ uniqueName: 'ToonInk', attributes: ATTR, vertexGLSL: toonVS(false, false, true), fragmentGLSL: toonFS(false, true) });
-toonInkMat.setParameter('uTint', [1, 1, 1]); toonInkMat.setParameter('uFogOn', 1); toonInkMat.setParameter('uTorchUse', 1); toonInkMat.setParameter('uCeil', 0); toonInkMat.setParameter('uInk', rgb(INK)); toonInkMat.update();
+export const toonInkMat = new pc.ShaderMaterial({
+  uniqueName: 'ToonInk',
+  attributes: ATTR,
+  vertexGLSL: toonVS(false, false, true),
+  fragmentGLSL: toonFS(false, true),
+});
+toonInkMat.setParameter('uTint', [1, 1, 1]);
+toonInkMat.setParameter('uFogOn', 1);
+toonInkMat.setParameter('uTorchUse', 1);
+toonInkMat.setParameter('uCeil', 0);
+toonInkMat.setParameter('uInk', rgb(INK));
+toonInkMat.update();
 drawAs(DRAW.ITEM, toonInkMat);
 export const toonVM = drawAs(DRAW.VM_SOLID, makeToon({ fog: false, torch: false }));
 export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
-export const toonPartsMat = new pc.ShaderMaterial({ uniqueName: 'ToonParts', attributes: ATTR, vertexGLSL: toonVS(false, true), fragmentGLSL: toonFS(false) });
-toonPartsMat.setParameter('uTint', [1, 1, 1]); toonPartsMat.setParameter('uFogOn', 1); toonPartsMat.setParameter('uTorchUse', 1); toonPartsMat.setParameter('uCeil', 0); toonPartsMat.update();
+export const toonPartsMat = new pc.ShaderMaterial({
+  uniqueName: 'ToonParts',
+  attributes: ATTR,
+  vertexGLSL: toonVS(false, true),
+  fragmentGLSL: toonFS(false),
+});
+toonPartsMat.setParameter('uTint', [1, 1, 1]);
+toonPartsMat.setParameter('uFogOn', 1);
+toonPartsMat.setParameter('uTorchUse', 1);
+toonPartsMat.setParameter('uCeil', 0);
+toonPartsMat.update();
 drawAs(DRAW.CHAR, toonPartsMat);
 export const outlinePartsMat = drawAs(DRAW.CHAR_INK, makeOutline(0.022, true, true));
 /**
@@ -388,20 +527,64 @@ export const HORDE_FORMAT = new pc.VertexFormat(device, [
   { semantic: pc.SEMANTIC_ATTR10, components: 4, type: pc.TYPE_FLOAT32 },
 ]);
 export const POSE_TEXELS = CHIBI_PARTS * 3;
-const HORDE_ATTR = { aI0: pc.SEMANTIC_ATTR11, aI1: pc.SEMANTIC_ATTR12, aI2: pc.SEMANTIC_ATTR13, aI3: pc.SEMANTIC_ATTR14, aN0: pc.SEMANTIC_ATTR8, aN1: pc.SEMANTIC_ATTR9, aN2: pc.SEMANTIC_ATTR10 };
-export const hordeToonMat = new pc.ShaderMaterial({ uniqueName: 'ToonHorde', attributes: { ...ATTR, ...HORDE_ATTR }, vertexGLSL: toonVS(false, true, false, false, true), fragmentGLSL: toonFS(false) });
-hordeToonMat.setParameter('uTint', [1, 1, 1]); hordeToonMat.setParameter('uFogOn', 1); hordeToonMat.setParameter('uTorchUse', 1); hordeToonMat.setParameter('uCeil', 0); hordeToonMat.update();
+const HORDE_ATTR = {
+  aI0: pc.SEMANTIC_ATTR11,
+  aI1: pc.SEMANTIC_ATTR12,
+  aI2: pc.SEMANTIC_ATTR13,
+  aI3: pc.SEMANTIC_ATTR14,
+  aN0: pc.SEMANTIC_ATTR8,
+  aN1: pc.SEMANTIC_ATTR9,
+  aN2: pc.SEMANTIC_ATTR10,
+};
+export const hordeToonMat = new pc.ShaderMaterial({
+  uniqueName: 'ToonHorde',
+  attributes: { ...ATTR, ...HORDE_ATTR },
+  vertexGLSL: toonVS(false, true, false, false, true),
+  fragmentGLSL: toonFS(false),
+});
+hordeToonMat.setParameter('uTint', [1, 1, 1]);
+hordeToonMat.setParameter('uFogOn', 1);
+hordeToonMat.setParameter('uTorchUse', 1);
+hordeToonMat.setParameter('uCeil', 0);
+hordeToonMat.update();
 drawAs(DRAW.HORDE, hordeToonMat);
-export const hordeInkMat = new pc.ShaderMaterial({ uniqueName: 'OutlineHorde', attributes: { ...ATTR, ...HORDE_ATTR }, vertexGLSL: outlineVS(true, true), fragmentGLSL: outlineFS });
-hordeInkMat.setParameter('uTint', rgb(INK)); hordeInkMat.setParameter('uThickness', 0.022); hordeInkMat.setParameter('uFogOn', 1); hordeInkMat.cull = pc.CULLFACE_FRONT; hordeInkMat.update();
+export const hordeInkMat = new pc.ShaderMaterial({
+  uniqueName: 'OutlineHorde',
+  attributes: { ...ATTR, ...HORDE_ATTR },
+  vertexGLSL: outlineVS(true, true),
+  fragmentGLSL: outlineFS,
+});
+hordeInkMat.setParameter('uTint', rgb(INK));
+hordeInkMat.setParameter('uThickness', 0.022);
+hordeInkMat.setParameter('uFogOn', 1);
+hordeInkMat.cull = pc.CULLFACE_FRONT;
+hordeInkMat.update();
 drawAs(DRAW.HORDE_INK, hordeInkMat);
 /** Shared textured toon material: set `uTex` per mesh instance. */
-export const toonTexMat = new pc.ShaderMaterial({ uniqueName: 'ToonTex', attributes: ATTR_UV, vertexGLSL: toonVS(true), fragmentGLSL: toonFS(true) });
-toonTexMat.setParameter('uTint', [1, 1, 1]); toonTexMat.setParameter('uFogOn', 1); toonTexMat.setParameter('uTorchUse', 1); toonTexMat.setParameter('uCeil', 0); toonTexMat.update();
+export const toonTexMat = new pc.ShaderMaterial({
+  uniqueName: 'ToonTex',
+  attributes: ATTR_UV,
+  vertexGLSL: toonVS(true),
+  fragmentGLSL: toonFS(true),
+});
+toonTexMat.setParameter('uTint', [1, 1, 1]);
+toonTexMat.setParameter('uFogOn', 1);
+toonTexMat.setParameter('uTorchUse', 1);
+toonTexMat.setParameter('uCeil', 0);
+toonTexMat.update();
 drawAs(DRAW.FLOOR, toonTexMat);
 /** Textured toon material for ceilings: flat lit, ignores the lamp pools of the light map. Set `uTex` per mesh instance. */
-export const ceilMat = new pc.ShaderMaterial({ uniqueName: 'ToonTex', attributes: ATTR_UV, vertexGLSL: toonVS(true), fragmentGLSL: toonFS(true) });
-ceilMat.setParameter('uTint', [1, 1, 1]); ceilMat.setParameter('uFogOn', 1); ceilMat.setParameter('uTorchUse', 1); ceilMat.setParameter('uCeil', 1); ceilMat.update();
+export const ceilMat = new pc.ShaderMaterial({
+  uniqueName: 'ToonTex',
+  attributes: ATTR_UV,
+  vertexGLSL: toonVS(true),
+  fragmentGLSL: toonFS(true),
+});
+ceilMat.setParameter('uTint', [1, 1, 1]);
+ceilMat.setParameter('uFogOn', 1);
+ceilMat.setParameter('uTorchUse', 1);
+ceilMat.setParameter('uCeil', 1);
+ceilMat.update();
 drawAs(DRAW.CEIL, ceilMat);
 /** Shared flat (unlit, fogged) vertex-colour material and the double-sided ink used for beam strokes. */
 export const flatMat = drawAs(DRAW.PANE, makeUnlit({}));
@@ -420,25 +603,66 @@ export const INST_FORMAT = new pc.VertexFormat(device, [
   { semantic: pc.SEMANTIC_ATTR14, components: 4, type: pc.TYPE_FLOAT32 },
   { semantic: pc.SEMANTIC_ATTR15, components: 4, type: pc.TYPE_FLOAT32 },
 ]);
-const INST_ATTR = { aI0: pc.SEMANTIC_ATTR11, aI1: pc.SEMANTIC_ATTR12, aI2: pc.SEMANTIC_ATTR13, aI3: pc.SEMANTIC_ATTR14, aITint: pc.SEMANTIC_ATTR15 };
+const INST_ATTR = {
+  aI0: pc.SEMANTIC_ATTR11,
+  aI1: pc.SEMANTIC_ATTR12,
+  aI2: pc.SEMANTIC_ATTR13,
+  aI3: pc.SEMANTIC_ATTR14,
+  aITint: pc.SEMANTIC_ATTR15,
+};
 /** `toonMat` drawn instanced: many small lit shapes of one mesh in a single draw. */
-export const toonInstMat = new pc.ShaderMaterial({ uniqueName: 'ToonInst', attributes: { ...ATTR, ...INST_ATTR }, vertexGLSL: toonVS(false, false, false, true), fragmentGLSL: toonFS(false, false, true) });
-toonInstMat.setParameter('uFogOn', 1); toonInstMat.setParameter('uTorchUse', 1); toonInstMat.setParameter('uCeil', 0); toonInstMat.setParameter('uNear', NEAR_PUFF); toonInstMat.update();
+export const toonInstMat = new pc.ShaderMaterial({
+  uniqueName: 'ToonInst',
+  attributes: { ...ATTR, ...INST_ATTR },
+  vertexGLSL: toonVS(false, false, false, true),
+  fragmentGLSL: toonFS(false, false, true),
+});
+toonInstMat.setParameter('uFogOn', 1);
+toonInstMat.setParameter('uTorchUse', 1);
+toonInstMat.setParameter('uCeil', 0);
+toonInstMat.setParameter('uNear', NEAR_PUFF);
+toonInstMat.update();
 drawAs(DRAW.PUFF, toonInstMat);
 /**
  * `toonMat` and `inkBack` drawn instanced at full size (no shrink near the eye), in their rows of the draw order: rigid
  * scenery that moves (sidedoors.ts: the leaves of the burst-room doors), shaded exactly like the static batches beside it.
  */
-export const toonInstSolid = new pc.ShaderMaterial({ uniqueName: 'ToonInst', attributes: { ...ATTR, ...INST_ATTR }, vertexGLSL: toonVS(false, false, false, true), fragmentGLSL: toonFS(false, false, true) });
-toonInstSolid.setParameter('uFogOn', 1); toonInstSolid.setParameter('uTorchUse', 1); toonInstSolid.setParameter('uCeil', 0); toonInstSolid.setParameter('uNear', NEAR_OFF); toonInstSolid.update();
+export const toonInstSolid = new pc.ShaderMaterial({
+  uniqueName: 'ToonInst',
+  attributes: { ...ATTR, ...INST_ATTR },
+  vertexGLSL: toonVS(false, false, false, true),
+  fragmentGLSL: toonFS(false, false, true),
+});
+toonInstSolid.setParameter('uFogOn', 1);
+toonInstSolid.setParameter('uTorchUse', 1);
+toonInstSolid.setParameter('uCeil', 0);
+toonInstSolid.setParameter('uNear', NEAR_OFF);
+toonInstSolid.update();
 drawAs(DRAW.DOOR, toonInstSolid); // burst-room door leaves (sidedoors.ts): doors have their own row of the draw order
 /** The ink goes in the hull mesh's vertex colours (the instance tint stays white, so both draws share one instance buffer). */
-export const inkBackInst = new pc.ShaderMaterial({ uniqueName: 'UnlitInst', attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR }, vertexGLSL: unlitVS(false, true), fragmentGLSL: unlitFS(false, true) });
-inkBackInst.setParameter('uAlpha', 1); inkBackInst.setParameter('uFogOn', 1); inkBackInst.cull = pc.CULLFACE_FRONT; inkBackInst.update();
+export const inkBackInst = new pc.ShaderMaterial({
+  uniqueName: 'UnlitInst',
+  attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR },
+  vertexGLSL: unlitVS(false, true),
+  fragmentGLSL: unlitFS(false, true),
+});
+inkBackInst.setParameter('uAlpha', 1);
+inkBackInst.setParameter('uFogOn', 1);
+inkBackInst.cull = pc.CULLFACE_FRONT;
+inkBackInst.update();
 drawAs(DRAW.DOOR, inkBackInst);
 /** Double-sided fogged unlit vertex colour, drawn instanced (comic stars). */
-export const unlitInstMat = new pc.ShaderMaterial({ uniqueName: 'UnlitInstNear', attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR }, vertexGLSL: unlitVS(false, true, true), fragmentGLSL: unlitFS(false, true) });
-unlitInstMat.setParameter('uAlpha', 1); unlitInstMat.setParameter('uFogOn', 1); unlitInstMat.setParameter('uNear', NEAR_SPARK); unlitInstMat.cull = pc.CULLFACE_NONE; unlitInstMat.update();
+export const unlitInstMat = new pc.ShaderMaterial({
+  uniqueName: 'UnlitInstNear',
+  attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR },
+  vertexGLSL: unlitVS(false, true, true),
+  fragmentGLSL: unlitFS(false, true),
+});
+unlitInstMat.setParameter('uAlpha', 1);
+unlitInstMat.setParameter('uFogOn', 1);
+unlitInstMat.setParameter('uNear', NEAR_SPARK);
+unlitInstMat.cull = pc.CULLFACE_NONE;
+unlitInstMat.update();
 drawAs(DRAW.SPARK, unlitInstMat);
 /** Debug (`__game.nearFx(false)`): turn the close-to-the-eye shrink of particles off and on, to compare. */
 export function setNearShrink(on: boolean): void {
@@ -447,9 +671,17 @@ export function setNearShrink(on: boolean): void {
 }
 /** `makeUnlit`'s blended, fogged vertex colour drawn instanced (the horde's ring shadows): `alpha` for all, the colour per instance. */
 export function makeUnlitInst(alpha: number): pc.ShaderMaterial {
-  const m = new pc.ShaderMaterial({ uniqueName: 'UnlitInst', attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR }, vertexGLSL: unlitVS(false, true), fragmentGLSL: unlitFS(false, true) });
-  m.setParameter('uAlpha', alpha); m.setParameter('uFogOn', 1);
-  m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; m.cull = pc.CULLFACE_BACK;
+  const m = new pc.ShaderMaterial({
+    uniqueName: 'UnlitInst',
+    attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR },
+    vertexGLSL: unlitVS(false, true),
+    fragmentGLSL: unlitFS(false, true),
+  });
+  m.setParameter('uAlpha', alpha);
+  m.setParameter('uFogOn', 1);
+  m.blendType = pc.BLEND_NORMAL;
+  m.depthWrite = false;
+  m.cull = pc.CULLFACE_BACK;
   m.update();
   return m;
 }
@@ -463,13 +695,20 @@ scope.resolve('uTorchK').setValue(1);
 scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
 scope.resolve('uFogRange').setValue([24, 105]);
 // Set every frame: keep the scope ids and reuse the value arrays.
-const sTime = scope.resolve('uTime'), sTorchOn = scope.resolve('uTorchOn'), sTorchPos = scope.resolve('uTorchPos'), sTorchDir = scope.resolve('uTorchDir');
-const torchPos = new Float32Array([0, -100, 0]), torchDir = new Float32Array([0, 0, -1]);
+const sTime = scope.resolve('uTime'),
+  sTorchOn = scope.resolve('uTorchOn'),
+  sTorchPos = scope.resolve('uTorchPos'),
+  sTorchDir = scope.resolve('uTorchDir');
+const torchPos = new Float32Array([0, -100, 0]),
+  torchDir = new Float32Array([0, 0, -1]);
 sTorchPos.setValue(torchPos);
 sTorchDir.setValue(torchDir);
 sTorchOn.setValue(0);
-const sMateTorch = scope.resolve('uMateTorch[0]'), sMateDir = scope.resolve('uMateDir[0]'), sMateCount = scope.resolve('uMateCount');
-const mateTorch = new Float32Array(MATE_TORCHES * 4), mateDir = new Float32Array(MATE_TORCHES * 3);
+const sMateTorch = scope.resolve('uMateTorch[0]'),
+  sMateDir = scope.resolve('uMateDir[0]'),
+  sMateCount = scope.resolve('uMateCount');
+const mateTorch = new Float32Array(MATE_TORCHES * 4),
+  mateDir = new Float32Array(MATE_TORCHES * 3);
 sMateTorch.setValue(mateTorch);
 sMateDir.setValue(mateDir);
 sMateCount.setValue(0);
@@ -491,7 +730,15 @@ export function setShade(rect: [number, number, number, number] | null, k = 1): 
 }
 setShade(null);
 // Until a world bakes its own, a 1x1 "open sky, no lamps" light map.
-const blankLight = new pc.Texture(device, { width: 1, height: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, minFilter: pc.FILTER_NEAREST, magFilter: pc.FILTER_NEAREST, levels: [new Uint8Array([255, 0, 0, 255])] });
+const blankLight = new pc.Texture(device, {
+  width: 1,
+  height: 1,
+  format: pc.PIXELFORMAT_RGBA8,
+  mipmaps: false,
+  minFilter: pc.FILTER_NEAREST,
+  magFilter: pc.FILTER_NEAREST,
+  levels: [new Uint8Array([255, 0, 0, 255])],
+});
 /**
  * World light map covering `w` x `h` metres from the origin; null restores the blank one. With
  * `levels` > 1 the texture holds that many storeys side by side along u, each `storey` m tall.
@@ -509,30 +756,71 @@ export function setFog(color: number, near: number, far: number): void {
 }
 export type V3 = [number, number, number];
 /** A chapter's own trims on the shared light (all optional): gains on the warm street lamps, the cool fixtures and the flashlight, and where the sun or moon stands. */
-export interface LightTrim { warm?: number; cool?: number; torch?: number; /** Towards the light, any length. */ sunDir?: V3 }
+export interface LightTrim {
+  warm?: number;
+  cool?: number;
+  torch?: number;
+  /** Towards the light, any length. */ sunDir?: V3;
+}
 /** Per-chapter light colours: hemisphere ambient (ground, sky), moonlight and a final colour grade. Call once per world: what `trim` leaves out goes back to the default. */
-export function setAtmosphere(ambLo: V3, ambHi: V3, sunCol: V3, grade: V3, lampK = 1, trim: LightTrim = {}): void {
-  scope.resolve('uAmbLo').setValue(ambLo); scope.resolve('uAmbHi').setValue(ambHi);
-  scope.resolve('uSunCol').setValue(sunCol); scope.resolve('uGrade').setValue(grade);
+export function setAtmosphere(
+  ambLo: V3,
+  ambHi: V3,
+  sunCol: V3,
+  grade: V3,
+  lampK = 1,
+  trim: LightTrim = {},
+): void {
+  scope.resolve('uAmbLo').setValue(ambLo);
+  scope.resolve('uAmbHi').setValue(ambHi);
+  scope.resolve('uSunCol').setValue(sunCol);
+  scope.resolve('uGrade').setValue(grade);
   // Ceilings: near-neutral, with only a hint of the sky tint, so mint wards do not go lilac.
   const l = (ambLo[0] + ambLo[1] + ambLo[2] + ambHi[0] + ambHi[1] + ambHi[2]) / 6 + 0.1;
-  scope.resolve('uCeilLight').setValue([l + (ambHi[0] - l) * 0.15, l + (ambHi[1] - l) * 0.15, l + (ambHi[2] - l) * 0.15]);
+  scope
+    .resolve('uCeilLight')
+    .setValue([l + (ambHi[0] - l) * 0.15, l + (ambHi[1] - l) * 0.15, l + (ambHi[2] - l) * 0.15]);
   // Lamps fade as the sky brightens (dawn chapters).
-  const wk = lampK * (trim.warm ?? 1), ck = lampK * (trim.cool ?? 1);
+  const wk = lampK * (trim.warm ?? 1),
+    ck = lampK * (trim.cool ?? 1);
   scope.resolve('uLampWarm').setValue([0.64 * wk, 0.45 * wk, 0.22 * wk]);
   scope.resolve('uLampCool').setValue([0.36 * ck, 0.44 * ck, 0.5 * ck]);
   scope.resolve('uTorchK').setValue(trim.torch ?? 1);
-  const sd = trim.sunDir, sl = sd ? Math.hypot(sd[0], sd[1], sd[2]) : 0;
+  const sd = trim.sunDir,
+    sl = sd ? Math.hypot(sd[0], sd[1], sd[2]) : 0;
   scope.resolve('uSunDir').setValue(sd && sl > 0 ? [sd[0] / sl, sd[1] / sl, sd[2] / sl] : SUN_DIR);
 }
-export function setTime(t: number): void { sTime.setValue(t % 3600); }
-export function setTorch(on: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number): void {
+export function setTime(t: number): void {
+  sTime.setValue(t % 3600);
+}
+export function setTorch(
+  on: boolean,
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dy: number,
+  dz: number,
+): void {
   sTorchOn.setValue(on ? 1 : 0);
-  torchPos[0] = x; torchPos[1] = y; torchPos[2] = z; sTorchPos.setValue(torchPos);
-  torchDir[0] = dx; torchDir[1] = dy; torchDir[2] = dz; sTorchDir.setValue(torchDir);
+  torchPos[0] = x;
+  torchPos[1] = y;
+  torchPos[2] = z;
+  sTorchPos.setValue(torchPos);
+  torchDir[0] = dx;
+  torchDir[1] = dy;
+  torchDir[2] = dz;
+  sTorchDir.setValue(torchDir);
 }
 /** A teammate's beam: where it starts and which way it points (unit length). */
-export interface MateTorch { x: number; y: number; z: number; dx: number; dy: number; dz: number }
+export interface MateTorch {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+}
 /** Teammates' flashlights to light the world with (all of them on): the first MATE_TORCHES of `list`; the rest of the slots go dark. */
 export function setMateTorches(list: readonly MateTorch[]): void {
   sMateCount.setValue(Math.min(list.length, MATE_TORCHES));
@@ -540,34 +828,58 @@ export function setMateTorches(list: readonly MateTorch[]): void {
     const t = list[i];
     mateTorch[i * 4 + 3] = t ? 1 : 0;
     if (!t) continue;
-    mateTorch[i * 4] = t.x; mateTorch[i * 4 + 1] = t.y; mateTorch[i * 4 + 2] = t.z;
-    mateDir[i * 3] = t.dx; mateDir[i * 3 + 1] = t.dy; mateDir[i * 3 + 2] = t.dz;
+    mateTorch[i * 4] = t.x;
+    mateTorch[i * 4 + 1] = t.y;
+    mateTorch[i * 4 + 2] = t.z;
+    mateDir[i * 3] = t.dx;
+    mateDir[i * 3 + 1] = t.dy;
+    mateDir[i * 3 + 2] = t.dz;
   }
-  sMateTorch.setValue(mateTorch); sMateDir.setValue(mateDir);
+  sMateTorch.setValue(mateTorch);
+  sMateDir.setValue(mateDir);
 }
 
 // ----------------------------------------------------------------- entities
 /** Entity drawing `mesh` once per material (e.g. toon pass + ink hull). */
-export function meshEntity(mesh: pc.Mesh | pc.Mesh[], mats: pc.Material | pc.Material[], layer = WORLD, name?: string): pc.Entity {
+export function meshEntity(
+  mesh: pc.Mesh | pc.Mesh[],
+  mats: pc.Material | pc.Material[],
+  layer = WORLD,
+  name?: string,
+): pc.Entity {
   const e = new pc.Entity(name);
   const ms = Array.isArray(mats) ? mats : [mats];
   const meshInstances = ms.map((m, i) => draw(Array.isArray(mesh) ? mesh[i] : mesh, m));
-  e.addComponent('render', { meshInstances, castShadows: false, receiveShadows: false, layers: [layer] });
+  e.addComponent('render', {
+    meshInstances,
+    castShadows: false,
+    receiveShadows: false,
+    layers: [layer],
+  });
   return e;
 }
-export const instances = (e: pc.Entity): readonly pc.MeshInstance[] => e.render?.meshInstances ?? [];
+export const instances = (e: pc.Entity): readonly pc.MeshInstance[] =>
+  e.render?.meshInstances ?? [];
 const tints = new Map<number, readonly number[]>();
 /** `rgb(color)` as a shared array for uniform values: one per colour in use, never to be modified. */
 export function tintOf(color: number): number[] {
   let t = tints.get(color);
-  if (!t) { t = rgb(color); tints.set(color, t); }
+  if (!t) {
+    t = rgb(color);
+    tints.set(color, t);
+  }
   return t as number[];
 }
-export function setTint(e: pc.Entity, color: number): void { const t = tintOf(color); for (const mi of instances(e)) mi.setParameter('uTint', t); }
+export function setTint(e: pc.Entity, color: number): void {
+  const t = tintOf(color);
+  for (const mi of instances(e)) mi.setParameter('uTint', t);
+}
 
 const _q = new pc.Quat();
 /** Local rotation from radians, applied as Rx·Ry·Rz. */
-export function setRot(e: pc.GraphNode, rx: number, ry: number, rz: number): void { e.setLocalRotation(quatXYZ(rx, ry, rz, _q)); }
+export function setRot(e: pc.GraphNode, rx: number, ry: number, rz: number): void {
+  e.setLocalRotation(quatXYZ(rx, ry, rz, _q));
+}
 
 /** Paints a texture's pixels. Must be repeatable: it runs again if the WebGL context is restored. */
 export type Painter = () => HTMLCanvasElement;
@@ -579,28 +891,55 @@ function paintInto(t: pc.Texture, paint: Painter): void {
   cv.width = cv.height = 0;
 }
 // A restored context has lost every texture, and the source canvases are gone: paint them again.
-device.on('devicerestored', () => { for (const [t, paint] of painters) paintInto(t, paint); });
+device.on('devicerestored', () => {
+  for (const [t, paint] of painters) paintInto(t, paint);
+});
 
 /**
  * Texture from a 2D canvas. Pass a painter function rather than a canvas where possible: the canvas is then
  * released as soon as it is uploaded, and repainted after a context loss. Free these with `freeTexture`.
  */
-export function canvasTexture(src: HTMLCanvasElement | Painter, mipmaps = true, repeat = false): pc.Texture {
+export function canvasTexture(
+  src: HTMLCanvasElement | Painter,
+  mipmaps = true,
+  repeat = false,
+): pc.Texture {
   const cv = typeof src === 'function' ? src() : src;
   const t = new pc.Texture(device, {
-    width: cv.width, height: cv.height, format: pc.PIXELFORMAT_RGBA8, mipmaps,
-    minFilter: mipmaps ? pc.FILTER_LINEAR_MIPMAP_LINEAR : pc.FILTER_LINEAR, magFilter: pc.FILTER_LINEAR,
-    addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, anisotropy: aniso,
+    width: cv.width,
+    height: cv.height,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps,
+    minFilter: mipmaps ? pc.FILTER_LINEAR_MIPMAP_LINEAR : pc.FILTER_LINEAR,
+    magFilter: pc.FILTER_LINEAR,
+    addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
+    addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
+    anisotropy: aniso,
   });
   anisoTextures.add(t);
   t.setSource(cv);
-  if (typeof src === 'function') { cv.width = cv.height = 0; painters.set(t, src); }
+  if (typeof src === 'function') {
+    cv.width = cv.height = 0;
+    painters.set(t, src);
+  }
   return t;
 }
 /** Destroys a texture and forgets its painter. */
-export function freeTexture(t: pc.Texture): void { painters.delete(t); anisoTextures.delete(t); t.destroy(); }
+export function freeTexture(t: pc.Texture): void {
+  painters.delete(t);
+  anisoTextures.delete(t);
+  t.destroy();
+}
 /** 1x1 white stand-in for textures that are not loaded (see ground.ts). */
-export const whiteTex = new pc.Texture(device, { width: 1, height: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, minFilter: pc.FILTER_NEAREST, magFilter: pc.FILTER_NEAREST, levels: [new Uint8Array([255, 255, 255, 255])] });
+export const whiteTex = new pc.Texture(device, {
+  width: 1,
+  height: 1,
+  format: pc.PIXELFORMAT_RGBA8,
+  mipmaps: false,
+  minFilter: pc.FILTER_NEAREST,
+  magFilter: pc.FILTER_NEAREST,
+  levels: [new Uint8Array([255, 255, 255, 255])],
+});
 
 // ------------------------------------------------------------------ batching
 /** Collects static coloured primitives and bakes them into one toon mesh + one ink hull. */
@@ -610,11 +949,19 @@ export class Batch {
   /** Per hull: the index of the solid it outlines (-1: a group's or a pre-built one). For `trimHulls`. */
   private owners: number[] = [];
 
-  add(g: Geo, color: number, m: pc.Mat4, outline: 'box' | 'smooth' | 'none' = 'box', thickness = 0.03): void {
+  add(
+    g: Geo,
+    color: number,
+    m: pc.Mat4,
+    outline: 'box' | 'smooth' | 'none' = 'box',
+    thickness = 0.03,
+  ): void {
     this.solids.push(make(g, color, m));
     if (outline === 'box') {
       const s = m.getScale();
-      this.hulls.push(make(inflateBox(g, thickness / s.x, thickness / s.y, thickness / s.z), undefined, m));
+      this.hulls.push(
+        make(inflateBox(g, thickness / s.x, thickness / s.y, thickness / s.z), undefined, m),
+      );
       this.owners.push(this.solids.length - 1);
     } else if (outline === 'smooth') {
       this.hulls.push(inflateSmooth(make(g, undefined, m), thickness));
@@ -629,32 +976,53 @@ export class Batch {
    */
   trimHulls(): void {
     const parts = this.solids.map((solid) => ({ solid, hull: null as Geo | null }));
-    this.owners.forEach((o, k) => { if (o >= 0) parts[o].hull = this.hulls[k]; });
+    this.owners.forEach((o, k) => {
+      if (o >= 0) parts[o].hull = this.hulls[k];
+    });
     trimHulls(parts);
-    this.owners.forEach((o, k) => { if (o >= 0) this.hulls[k] = parts[o].hull!; });
+    this.owners.forEach((o, k) => {
+      if (o >= 0) this.hulls[k] = parts[o].hull!;
+    });
   }
 
   /**
    * Axis-aligned boxes [w, h, d, color, x, y, z] that read as one shape (a trigger guard, a finger loop):
    * each drawn without its own outline, and one `unionHull` outline `thickness` thick round them all.
    */
-  group(parts: readonly (readonly [number, number, number, number, number, number, number])[], thickness = 0.03): void {
+  group(
+    parts: readonly (readonly [number, number, number, number, number, number, number])[],
+    thickness = 0.03,
+  ): void {
     const unit = box();
-    for (const [w, h, d, color, x, y, z] of parts) this.solids.push(make(unit, color, trs(x, y, z, 0, 0, 0, w, h, d)));
-    this.hulls.push(unionHull(parts.map(([w, h, d, , x, y, z]) => ({ lo: [x - w / 2, y - h / 2, z - d / 2], hi: [x + w / 2, y + h / 2, z + d / 2] })), thickness));
+    for (const [w, h, d, color, x, y, z] of parts)
+      this.solids.push(make(unit, color, trs(x, y, z, 0, 0, 0, w, h, d)));
+    this.hulls.push(
+      unionHull(
+        parts.map(([w, h, d, , x, y, z]) => ({
+          lo: [x - w / 2, y - h / 2, z - d / 2],
+          hi: [x + w / 2, y + h / 2, z + d / 2],
+        })),
+        thickness,
+      ),
+    );
     this.owners.push(-1);
   }
 
   /** Pre-built world-space geometry: `solid` is toon shaded, `hull` (already inflated, outward winding) is drawn as ink. */
   raw(solid: Geo | null, hull?: Geo): void {
     if (solid && solid.idx.length) this.solids.push(solid);
-    if (hull && hull.idx.length) { this.hulls.push(hull); this.owners.push(-1); }
+    if (hull && hull.idx.length) {
+      this.hulls.push(hull);
+      this.owners.push(-1);
+    }
   }
 
   /** Hands over the collected geometry (toon solids, ink hulls) and empties the batch. */
   take(): { solids: Geo[]; hulls: Geo[] } {
     const out = { solids: this.solids, hulls: this.hulls };
-    this.solids = []; this.hulls = []; this.owners = [];
+    this.solids = [];
+    this.hulls = [];
+    this.owners = [];
     return out;
   }
 
@@ -662,17 +1030,30 @@ export class Batch {
   build(layer = WORLD, vm = false, track?: pc.Mesh[]): pc.Entity {
     const e = new pc.Entity();
     const { solids, hulls } = this.take();
-    const mk = (g: Geo) => { const m = toMesh(device, g); track?.push(m); return m; };
+    const mk = (g: Geo) => {
+      const m = toMesh(device, g);
+      track?.push(m);
+      return m;
+    };
     if (solids.length) e.addChild(meshEntity(mk(merge(solids)), vm ? toonVM : toonMat, layer));
     // The ink materials are unlit, so hull meshes are uploaded without normals (12 bytes a vertex saved).
-    if (hulls.length) e.addChild(meshEntity(mk({ ...merge(hulls), nor: [] }), vm ? inkBackVM : inkBack, layer));
+    if (hulls.length)
+      e.addChild(meshEntity(mk({ ...merge(hulls), nor: [] }), vm ? inkBackVM : inkBack, layer));
     return e;
   }
 }
 
 const boxCache = new Map<string, [pc.Mesh, pc.Mesh]>();
 /** A single outlined toon box, for the handful of animated props. */
-export function inkBox(w: number, h: number, d: number, color: number, t = 0.03, layer = WORLD, vm = false): pc.Entity {
+export function inkBox(
+  w: number,
+  h: number,
+  d: number,
+  color: number,
+  t = 0.03,
+  layer = WORLD,
+  vm = false,
+): pc.Entity {
   const key = [w, h, d, color, t].join('|');
   let pair = boxCache.get(key);
   if (!pair) {
@@ -699,18 +1080,42 @@ export function inkBox(w: number, h: number, d: number, color: number, t = 0.03,
 const warmed = new Set<string>();
 export function prewarmShaders(): void {
   const temp: pc.Material[] = [];
-  const mk = <M extends pc.Material>(m: M): M => { temp.push(m); return m; };
+  const mk = <M extends pc.Material>(m: M): M => {
+    temp.push(m);
+    return m;
+  };
   const mats: pc.Material[] = [
-    toonMat, toonInkMat, toonVM, outlineMat, toonPartsMat, outlinePartsMat, hordeToonMat, hordeInkMat, toonTexMat,
-    flatMat, inkLineMat, inkBack, toonInstMat, inkBackInst, unlitInstMat,
-    mk(makeUnlit({ vertexAlpha: true })), mk(makeUnlit({ tex: whiteTex })), mk(makeUnlit({ tex: whiteTex, vertexAlpha: true })),
-    mk(makeGlow()), mk(makeUnlitInst(1)), mk(makeOutline(0.02)),
+    toonMat,
+    toonInkMat,
+    toonVM,
+    outlineMat,
+    toonPartsMat,
+    outlinePartsMat,
+    hordeToonMat,
+    hordeInkMat,
+    toonTexMat,
+    flatMat,
+    inkLineMat,
+    inkBack,
+    toonInstMat,
+    inkBackInst,
+    unlitInstMat,
+    mk(makeUnlit({ vertexAlpha: true })),
+    mk(makeUnlit({ tex: whiteTex })),
+    mk(makeUnlit({ tex: whiteTex, vertexAlpha: true })),
+    mk(makeGlow()),
+    mk(makeUnlitInst(1)),
+    mk(makeOutline(0.02)),
   ];
-  for (const layer of app.scene.layers.layerList) for (const mi of layer.meshInstances) if (mi.material) mats.push(mi.material);
+  for (const layer of app.scene.layers.layerList)
+    for (const mi of layer.meshInstances) if (mi.material) mats.push(mi.material);
   // One degenerate triangle with every attribute any of the programs reads.
   const mesh = new pc.Mesh(device);
-  mesh.setPositions(new Float32Array(9).fill(-1000)); mesh.setNormals(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]));
-  mesh.setColors32(new Uint8Array(12).fill(255)); mesh.setUvs(0, new Float32Array(6)); mesh.setIndices(new Uint16Array([0, 1, 2]));
+  mesh.setPositions(new Float32Array(9).fill(-1000));
+  mesh.setNormals(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]));
+  mesh.setColors32(new Uint8Array(12).fill(255));
+  mesh.setUvs(0, new Float32Array(6));
+  mesh.setIndices(new Uint16Array([0, 1, 2]));
   mesh.update(pc.PRIMITIVE_TRIANGLES);
   // An instance of all zeros puts every vertex at the origin: still nothing drawn.
   const vbs = new Map<pc.VertexFormat, pc.VertexBuffer>();
@@ -718,29 +1123,48 @@ export function prewarmShaders(): void {
   const meshInstances: pc.MeshInstance[] = [];
   for (const m of mats) {
     if (!(m instanceof pc.ShaderMaterial) || !m.shaderDesc) continue;
-    const attrs = m.shaderDesc.attributes ?? {}, format = 'aN0' in attrs ? HORDE_FORMAT : 'aI0' in attrs ? INST_FORMAT : null;
+    const attrs = m.shaderDesc.attributes ?? {},
+      format = 'aN0' in attrs ? HORDE_FORMAT : 'aI0' in attrs ? INST_FORMAT : null;
     const key = `${m.shaderDesc.uniqueName}|${format ? 'i' : ''}`;
     if (warmed.has(key)) continue;
     warmed.add(key);
     const mi = new pc.MeshInstance(mesh, m);
     mi.cull = false;
-    mi.setParameter('uParts[0]', parts); mi.setParameter('uPose', whiteTex); mi.setParameter('uTex', whiteTex);
+    mi.setParameter('uParts[0]', parts);
+    mi.setParameter('uPose', whiteTex);
+    mi.setParameter('uTex', whiteTex);
     if (format) {
       let vb = vbs.get(format);
-      if (!vb) { vb = new pc.VertexBuffer(device, format, 1, { data: new Float32Array(format.size / 4) }); vbs.set(format, vb); }
-      mi.setInstancing(vb); mi.instancingCount = 1;
+      if (!vb) {
+        vb = new pc.VertexBuffer(device, format, 1, { data: new Float32Array(format.size / 4) });
+        vbs.set(format, vb);
+      }
+      mi.setInstancing(vb);
+      mi.instancingCount = 1;
     }
     meshInstances.push(mi);
   }
-  if (!meshInstances.length) { mesh.destroy(); for (const m of temp) m.destroy(); return; }
+  if (!meshInstances.length) {
+    mesh.destroy();
+    for (const m of temp) m.destroy();
+    return;
+  }
   const e = new pc.Entity('shader-prewarm');
-  e.addComponent('render', { meshInstances, castShadows: false, receiveShadows: false, layers: [WORLD] });
+  e.addComponent('render', {
+    meshInstances,
+    castShadows: false,
+    receiveShadows: false,
+    layers: [WORLD],
+  });
   app.root.addChild(e);
   let frames = 0;
   const done = (): void => {
     if (++frames < 2) return;
     app.off('frameend', done);
-    e.destroy(); mesh.destroy(); for (const vb of vbs.values()) vb.destroy(); for (const m of temp) m.destroy();
+    e.destroy();
+    mesh.destroy();
+    for (const vb of vbs.values()) vb.destroy();
+    for (const m of temp) m.destroy();
   };
   app.on('frameend', done);
 }

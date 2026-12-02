@@ -1,158 +1,259 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>Chibi Outbreak</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>" />
-  <link rel="stylesheet" href="/style.css" />
-</head>
-<body>
-  <canvas id="game"></canvas>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Chibi Outbreak</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
 
-  <div id="hud" hidden>
-    <div id="vignette"></div>
-    <div id="rootvig"></div>
-    <!-- The Stargazer's telescope (hud.ts scope): a round lens in black, a fine cross with range ticks. -->
-    <div id="scope" hidden><div id="scopelens"><svg viewBox="-100 -100 200 200" aria-hidden="true">
-      <g class="halo"><path d="M-100 0H-7M7 0H100M0 -100V-7M0 7V100" /></g>
-      <g class="post"><path d="M-100 0H-46M46 0H100M0 46V100" /></g>
-      <g class="fine"><path d="M-100 0H-7M7 0H100M0 -100V-7M0 7V100" /><path d="M-36 -3V3M-24 -3V3M-12 -3V3M12 -3V3M24 -3V3M36 -3V3M-3 12H3M-4 24H4M-5 36H5M-3 -12H3M-3 -24H3" /></g>
-      <circle class="dot" r="1.6" />
-    </svg></div></div>
-    <div id="gas"></div>
-    <div id="goo"></div>
-    <div id="dmgdir"></div>
-    <div id="crosshair"><i></i><i></i><i></i><i></i><b id="hitmark"></b></div>
-
-    <div id="waypoint" hidden><i></i><span id="wpdist"></span></div>
-    <div id="helps"></div>
-    <div id="top">
-      <div id="objective"></div>
-      <div id="holdout" hidden></div>
-      <!-- Chapter 5 quest panel (hud.ts quest/escort/carry/split): an escort leg, a carry count, a split's two switches. -->
-      <div id="quest" hidden>
-        <div id="qline"><i id="qicon"></i><span id="qtext"></span><b id="qnum"></b></div>
-        <div id="qbar" hidden><i id="qfill"></i></div>
-        <div id="qpips" hidden></div>
-        <div id="qsplit" hidden>
-          <div class="qsw" id="qsw0"><span></span><em></em><i></i></div>
-          <b id="qwin"></b>
-          <div class="qsw" id="qsw1"><span></span><em></em><i></i></div>
+    <div id="hud" hidden>
+      <div id="vignette"></div>
+      <div id="rootvig"></div>
+      <!-- The Stargazer's telescope (hud.ts scope): a round lens in black, a fine cross with range ticks. -->
+      <div id="scope" hidden>
+        <div id="scopelens">
+          <svg viewBox="-100 -100 200 200" aria-hidden="true">
+            <g class="halo"><path d="M-100 0H-7M7 0H100M0 -100V-7M0 7V100" /></g>
+            <g class="post"><path d="M-100 0H-46M46 0H100M0 46V100" /></g>
+            <g class="fine">
+              <path d="M-100 0H-7M7 0H100M0 -100V-7M0 7V100" />
+              <path
+                d="M-36 -3V3M-24 -3V3M-12 -3V3M12 -3V3M24 -3V3M36 -3V3M-3 12H3M-4 24H4M-5 36H5M-3 -12H3M-3 -24H3"
+              />
+            </g>
+            <circle class="dot" r="1.6" />
+          </svg>
         </div>
       </div>
-      <!-- You are carrying a drum (hud.ts carrying). -->
-      <div id="carry" hidden><i>🛢</i><div><b id="carryname"></b><span id="carryrule"></span></div><span id="carrykey"><kbd>X</kbd><span id="carrydrop"></span></span></div>
-    </div>
-    <button id="room" title="Copy invite link"></button>
-    <div id="team"></div>
-    <div id="feed"></div>
-    <div id="rangepanel" hidden></div>
-    <div id="testpanel" hidden></div>
-    <div id="banner"></div>
+      <div id="gas"></div>
+      <div id="goo"></div>
+      <div id="dmgdir"></div>
+      <div id="crosshair"><i></i><i></i><i></i><i></i><b id="hitmark"></b></div>
 
-    <div id="prompt" hidden></div>
-    <div id="ring" hidden>
-      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" class="bg" /><circle cx="32" cy="32" r="26" class="fg" id="ringfg" /></svg>
-      <span id="ringlabel"></span>
-    </div>
-
-    <div id="status">
-      <div id="buzz" hidden><i>⚡</i><b id="buzzs"></b><u></u></div>
-      <div id="meds" hidden></div>
-      <div id="vitals">
-        <div id="armor" hidden><div id="armorbar"></div></div>
-        <div id="hpwrap"><div id="hpbar"></div><span id="hptext">100</span></div>
+      <div id="waypoint" hidden><i></i><span id="wpdist"></span></div>
+      <div id="helps"></div>
+      <div id="top">
+        <div id="objective"></div>
+        <div id="holdout" hidden></div>
+        <!-- Chapter 5 quest panel (hud.ts quest/escort/carry/split): an escort leg, a carry count, a split's two switches. -->
+        <div id="quest" hidden>
+          <div id="qline"><i id="qicon"></i><span id="qtext"></span><b id="qnum"></b></div>
+          <div id="qbar" hidden><i id="qfill"></i></div>
+          <div id="qpips" hidden></div>
+          <div id="qsplit" hidden>
+            <div class="qsw" id="qsw0"><span></span><em></em><i></i></div>
+            <b id="qwin"></b>
+            <div class="qsw" id="qsw1"><span></span><em></em><i></i></div>
+          </div>
+        </div>
+        <!-- You are carrying a drum (hud.ts carrying). -->
+        <div id="carry" hidden>
+          <i>🛢</i>
+          <div><b id="carryname"></b><span id="carryrule"></span></div>
+          <span id="carrykey"><kbd>X</kbd><span id="carrydrop"></span></span>
+        </div>
       </div>
-      <div id="throwable" hidden><span id="throwname"></span><small id="throwkey">G</small></div>
-    </div>
-    <div id="ammo"><div id="wname"></div><div id="acount"><b id="mag">15</b><span id="reserve">∞</span></div><div id="slots"></div></div>
-    <div id="spectate" hidden></div>
-    <!-- An Under-Bed has your ankles (hud.ts rooted). -->
-    <div id="rooted" hidden><i>!</i><div><b id="roottitle"></b><span id="rootshoot"></span><span id="rootfree"></span></div></div>
-    <div id="radio" hidden><b id="radiowho"></b><span id="radioline"></span></div>
-    <div id="intro" hidden><small id="introch"></small><h2 id="introtitle"></h2><em id="introsub"></em><p id="introtext"></p></div>
-    <div id="notecard" hidden><div class="card small"><h2 id="notetitle"></h2><p id="notetext"></p><p class="dim">Press E or walk away to close</p></div></div>
-  </div>
+      <button id="room" title="Copy invite link"></button>
+      <div id="team"></div>
+      <div id="feed"></div>
+      <div id="rangepanel" hidden></div>
+      <div id="testpanel" hidden></div>
+      <div id="banner"></div>
 
-  <!-- Touch controls (client/src/touch.ts): shown in game on touch devices. -->
-  <div id="touch" hidden>
-    <div id="tstick"><div id="tknob"></div></div>
-    <button type="button" class="tbtn tsmall" id="tpause" data-code="Pause" aria-label="Pause">❚❚</button>
-    <button type="button" class="tbtn tsmall" id="ttorch" data-code="KeyF" aria-label="Flashlight">🔦</button>
-    <button type="button" class="tbtn" id="tfire" data-code="Fire">FIRE</button>
-    <button type="button" class="tbtn" id="tjump" data-code="Space">JUMP</button>
-    <button type="button" class="tbtn" id="tshove" data-code="KeyV">SHOVE</button>
-    <button type="button" class="tbtn" id="treload" data-code="KeyR">RELOAD</button>
-    <button type="button" class="tbtn" id="tuse" data-code="KeyE">USE</button>
-    <button type="button" class="tbtn tout" id="theal" data-code="KeyQ">HEAL</button>
-    <button type="button" class="tbtn tout" id="tswap" data-code="Cycle">SWAP</button>
-    <button type="button" class="tbtn tout" id="tthrow" data-code="KeyG">THROW</button>
-    <!-- Chapter 5: shown only with a scoped gun in hand / a drum on your shoulder (body.can-scope, body.carrying; they share a slot). -->
-    <button type="button" class="tbtn tctx" id="tscope" data-code="KeyC">SCOPE</button>
-    <button type="button" class="tbtn tctx" id="tdrop" data-code="KeyX">DROP</button>
-  </div>
-
-  <div id="lobby">
-    <div class="card">
-      <select id="lang" class="langpick" aria-label="Language"></select>
-      <h1><span>CHIBI</span> OUTBREAK</h1>
-      <p class="tag">4-player co-op zombie survival. Tiny heroes, big hordes.</p>
-      <label class="namefield">Name <input id="name" maxlength="14" autocomplete="off" placeholder="Mochi" /></label>
-      <div id="invite" hidden>Invited to room <b id="invitecode"></b> <button type="button" id="joininvite" class="btn pink">JOIN</button></div>
-      <div class="lobbycols">
-        <section>
-          <h3>Open rooms <small id="roomcount"></small></h3>
-          <ul id="rooms"><li class="empty">Looking for rooms…</li></ul>
-          <button type="button" id="quick" class="btn">QUICK PLAY</button>
-          <button type="button" id="range" class="btn ghost" title="Offline practice: every weapon, every zombie type">SHOOTING RANGE</button>
-          <button type="button" id="testroom" class="btn ghost" title="Dev sandbox on the real server: spawn anything, bots, traps, bosses" hidden>TESTING ROOM</button>
-        </section>
-        <section>
-          <h3>New room</h3>
-          <form id="create">
-            <label>Chapter <select id="chapter"></select></label>
-            <label>Start at <select id="startat"></select></label>
-            <label>Difficulty <select id="difficulty"></select></label>
-            <label class="check"><input type="checkbox" id="priv" /> Private (invite link only)</label>
-            <button type="submit" id="play" class="btn pink">CREATE ROOM</button>
-          </form>
-        </section>
+      <div id="prompt" hidden></div>
+      <div id="ring" hidden>
+        <svg viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="26" class="bg" />
+          <circle cx="32" cy="32" r="26" class="fg" id="ringfg" />
+        </svg>
+        <span id="ringlabel"></span>
       </div>
-      <p id="lobbymsg"></p>
-      <div id="lobbygfx"></div>
-      <div class="keys">
-        <span><kbd>WASD</kbd> move</span><span><kbd>Mouse</kbd> aim</span><span><kbd>LMB</kbd> shoot</span><span><kbd>RMB</kbd> / <kbd>V</kbd> shove</span>
-        <span><kbd>R</kbd> reload</span><span><kbd>E</kbd> use / revive</span><span><kbd>Q</kbd> use medical item</span><span><kbd>Z</kbd> next medical item</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> gun / sidearm / close-in</span><span><kbd>4</kbd><kbd>5</kbd> throwables: hold LMB to aim, release to throw</span><span><kbd>G</kbd> quick throw</span><span><kbd>C</kbd> / <kbd>RMB</kbd> scope (Stargazer)</span><span><kbd>X</kbd> put down what you carry</span>
-        <span><kbd>Space</kbd> jump</span><span><kbd>F</kbd> flashlight</span><span><kbd>M</kbd> mute</span>
+
+      <div id="status">
+        <div id="buzz" hidden><i>⚡</i><b id="buzzs"></b><u></u></div>
+        <div id="meds" hidden></div>
+        <div id="vitals">
+          <div id="armor" hidden><div id="armorbar"></div></div>
+          <div id="hpwrap">
+            <div id="hpbar"></div>
+            <span id="hptext">100</span>
+          </div>
+        </div>
+        <div id="throwable" hidden><span id="throwname"></span><small id="throwkey">G</small></div>
+      </div>
+      <div id="ammo">
+        <div id="wname"></div>
+        <div id="acount"><b id="mag">15</b><span id="reserve">∞</span></div>
+        <div id="slots"></div>
+      </div>
+      <div id="spectate" hidden></div>
+      <!-- An Under-Bed has your ankles (hud.ts rooted). -->
+      <div id="rooted" hidden>
+        <i>!</i>
+        <div><b id="roottitle"></b><span id="rootshoot"></span><span id="rootfree"></span></div>
+      </div>
+      <div id="radio" hidden><b id="radiowho"></b><span id="radioline"></span></div>
+      <div id="intro" hidden>
+        <small id="introch"></small>
+        <h2 id="introtitle"></h2>
+        <em id="introsub"></em>
+        <p id="introtext"></p>
+      </div>
+      <div id="notecard" hidden>
+        <div class="card small">
+          <h2 id="notetitle"></h2>
+          <p id="notetext"></p>
+          <p class="dim">Press E or walk away to close</p>
+        </div>
       </div>
     </div>
-  </div>
 
-  <div id="pause" hidden>
-    <div class="card small">
-      <button type="button" id="pauseclose" class="xclose" aria-label="Resume" title="Resume (Esc)">×</button>
-      <h2>Paused</h2>
-      <p>Click to jump back in. The horde does not wait.</p>
-      <div class="pausebtns">
-        <button type="button" id="resume" class="btn">RESUME</button>
-        <button type="button" id="leaverange" class="btn pink" hidden>LEAVE RANGE</button>
+    <!-- Touch controls (client/src/touch.ts): shown in game on touch devices. -->
+    <div id="touch" hidden>
+      <div id="tstick"><div id="tknob"></div></div>
+      <button type="button" class="tbtn tsmall" id="tpause" data-code="Pause" aria-label="Pause">
+        ❚❚
+      </button>
+      <button
+        type="button"
+        class="tbtn tsmall"
+        id="ttorch"
+        data-code="KeyF"
+        aria-label="Flashlight"
+      >
+        🔦
+      </button>
+      <button type="button" class="tbtn" id="tfire" data-code="Fire">FIRE</button>
+      <button type="button" class="tbtn" id="tjump" data-code="Space">JUMP</button>
+      <button type="button" class="tbtn" id="tshove" data-code="KeyV">SHOVE</button>
+      <button type="button" class="tbtn" id="treload" data-code="KeyR">RELOAD</button>
+      <button type="button" class="tbtn" id="tuse" data-code="KeyE">USE</button>
+      <button type="button" class="tbtn tout" id="theal" data-code="KeyQ">HEAL</button>
+      <button type="button" class="tbtn tout" id="tswap" data-code="Cycle">SWAP</button>
+      <button type="button" class="tbtn tout" id="tthrow" data-code="KeyG">THROW</button>
+      <!-- Chapter 5: shown only with a scoped gun in hand / a drum on your shoulder (body.can-scope, body.carrying; they share a slot). -->
+      <button type="button" class="tbtn tctx" id="tscope" data-code="KeyC">SCOPE</button>
+      <button type="button" class="tbtn tctx" id="tdrop" data-code="KeyX">DROP</button>
+    </div>
+
+    <div id="lobby">
+      <div class="card">
+        <select id="lang" class="langpick" aria-label="Language"></select>
+        <h1><span>CHIBI</span> OUTBREAK</h1>
+        <p class="tag">4-player co-op zombie survival. Tiny heroes, big hordes.</p>
+        <label class="namefield"
+          >Name <input id="name" maxlength="14" autocomplete="off" placeholder="Mochi"
+        /></label>
+        <div id="invite" hidden>
+          Invited to room <b id="invitecode"></b>
+          <button type="button" id="joininvite" class="btn pink">JOIN</button>
+        </div>
+        <div class="lobbycols">
+          <section>
+            <h3>Open rooms <small id="roomcount"></small></h3>
+            <ul id="rooms">
+              <li class="empty">Looking for rooms…</li>
+            </ul>
+            <button type="button" id="quick" class="btn">QUICK PLAY</button>
+            <button
+              type="button"
+              id="range"
+              class="btn ghost"
+              title="Offline practice: every weapon, every zombie type"
+            >
+              SHOOTING RANGE
+            </button>
+            <button
+              type="button"
+              id="testroom"
+              class="btn ghost"
+              title="Dev sandbox on the real server: spawn anything, bots, traps, bosses"
+              hidden
+            >
+              TESTING ROOM
+            </button>
+          </section>
+          <section>
+            <h3>New room</h3>
+            <form id="create">
+              <label
+                >Chapter
+                <select id="chapter"></select
+              ></label>
+              <label
+                >Start at
+                <select id="startat"></select
+              ></label>
+              <label
+                >Difficulty
+                <select id="difficulty"></select
+              ></label>
+              <label class="check"
+                ><input type="checkbox" id="priv" /> Private (invite link only)</label
+              >
+              <button type="submit" id="play" class="btn pink">CREATE ROOM</button>
+            </form>
+          </section>
+        </div>
+        <p id="lobbymsg"></p>
+        <div id="lobbygfx"></div>
+        <div class="keys">
+          <span><kbd>WASD</kbd> move</span><span><kbd>Mouse</kbd> aim</span
+          ><span><kbd>LMB</kbd> shoot</span><span><kbd>RMB</kbd> / <kbd>V</kbd> shove</span>
+          <span><kbd>R</kbd> reload</span><span><kbd>E</kbd> use / revive</span
+          ><span><kbd>Q</kbd> use medical item</span><span><kbd>Z</kbd> next medical item</span
+          ><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> gun / sidearm / close-in</span
+          ><span><kbd>4</kbd><kbd>5</kbd> throwables: hold LMB to aim, release to throw</span
+          ><span><kbd>G</kbd> quick throw</span
+          ><span><kbd>C</kbd> / <kbd>RMB</kbd> scope (Stargazer)</span
+          ><span><kbd>X</kbd> put down what you carry</span> <span><kbd>Space</kbd> jump</span
+          ><span><kbd>F</kbd> flashlight</span><span><kbd>M</kbd> mute</span>
+        </div>
       </div>
-      <div id="pausegfx"></div>
     </div>
-    <div id="resumehint">Click to resume</div>
-  </div>
 
-  <div id="end" hidden>
-    <div class="card small">
-      <small id="endch"></small>
-      <h2 id="endtitle"></h2>
-      <p id="endstats"></p>
-      <ul id="endboard"></ul>
-      <p class="dim" id="endnext">Next run starts automatically…</p>
+    <div id="pause" hidden>
+      <div class="card small">
+        <button
+          type="button"
+          id="pauseclose"
+          class="xclose"
+          aria-label="Resume"
+          title="Resume (Esc)"
+        >
+          ×
+        </button>
+        <h2>Paused</h2>
+        <p>Click to jump back in. The horde does not wait.</p>
+        <div class="pausebtns">
+          <button type="button" id="resume" class="btn">RESUME</button>
+          <button type="button" id="leaverange" class="btn pink" hidden>LEAVE RANGE</button>
+        </div>
+        <div id="pausegfx"></div>
+      </div>
+      <div id="resumehint">Click to resume</div>
     </div>
-  </div>
 
-  <script type="module" src="/src/main.ts"></script>
-</body>
+    <div id="end" hidden>
+      <div class="card small">
+        <small id="endch"></small>
+        <h2 id="endtitle"></h2>
+        <p id="endstats"></p>
+        <ul id="endboard"></ul>
+        <p class="dim" id="endnext">Next run starts automatically…</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

@@ -19,9 +19,19 @@ import type { Player, Zombie } from '../types';
 import type { BossDef, BossHost } from './types';
 import { meleeTick, state } from './kit';
 
-const enum Phase { WALK, RAISE, RECOVER }
+const enum Phase {
+  WALK,
+  RAISE,
+  RECOVER,
+}
 
-interface Ring { x: number; y: number; z: number; r: number; /** Survivors already judged by this ring. */ done: Set<number> }
+interface Ring {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  /** Survivors already judged by this ring. */ done: Set<number>;
+}
 interface BellState {
   phase: Phase;
   /** Seconds left in RAISE / RECOVER; in WALK, seconds until it may raise again. */ t: number;
@@ -32,14 +42,16 @@ interface BellState {
 }
 
 const isBench = (h: BossHost, p: Player): boolean => h.benched(p);
-const act = (s: BellState): number => (s.jam > 0 ? BACT.bell.JAMMED : s.phase === Phase.RAISE ? BACT.bell.RAISE : BACT.bell.IDLE);
+const act = (s: BellState): number =>
+  s.jam > 0 ? BACT.bell.JAMMED : s.phase === Phase.RAISE ? BACT.bell.RAISE : BACT.bell.IDLE;
 const scratch = { x: 0, y: 0, z: 0 };
 
 /** Grow the ring one tick and judge everyone the front swept. */
 function tickRing(z: Zombie, s: BellState, h: BossHost, dt: number): void {
   const g = s.ring;
   if (!g) return;
-  const r0 = g.r, r1 = Math.min(BELL.ringMax, g.r + BELL.ringSpeed * dt);
+  const r0 = g.r,
+    r1 = Math.min(BELL.ringMax, g.r + BELL.ringSpeed * dt);
   for (const p of h.players.values()) {
     if (p.st !== PSTATE.ALIVE || g.done.has(p.id) || isBench(h, p)) continue;
     if (!ringSwept(g.x, g.z, r0, r1, BELL.ringWidth, p.x, p.z, PLAYER.radius)) continue;
@@ -72,7 +84,8 @@ function slam(z: Zombie, s: BellState, h: BossHost): void {
     h.miniHorde(BELL.summonSize, z.x, z.y, z.z);
     h.fx(z, BFX.SUMMON, z.x, z.y, z.z, BELL.summonSize);
   }
-  s.phase = Phase.RECOVER; s.t = BELL.recover;
+  s.phase = Phase.RECOVER;
+  s.t = BELL.recover;
   z.st = ZSTATE.ATTACK;
 }
 
@@ -80,7 +93,14 @@ export const bell: BossDef = {
   types: [ZT.BELL],
 
   spawn(z) {
-    const s: BellState = { phase: Phase.WALK, t: BELL.first, jam: 0, slams: 0, clap: 0, ring: null };
+    const s: BellState = {
+      phase: Phase.WALK,
+      t: BELL.first,
+      jam: 0,
+      slams: 0,
+      clap: 0,
+      ring: null,
+    };
     z.bs = s;
     z.aux = packAux(BACT.bell.IDLE, 0);
   },
@@ -90,11 +110,19 @@ export const bell: BossDef = {
     tickRing(z, s, h, dt); // a ring in flight keeps going whatever the bell does next
     if (s.jam > 0) {
       s.jam -= dt;
-      if (s.jam <= 0) { s.jam = 0; s.t = BELL.every - BELL.raise; h.fx(z, BFX.BELL_UNJAM, z.x, z.y, z.z); }
+      if (s.jam <= 0) {
+        s.jam = 0;
+        s.t = BELL.every - BELL.raise;
+        h.fx(z, BFX.BELL_UNJAM, z.x, z.y, z.z);
+      }
     }
     if (z.dormant) {
       if (inRange(z, h)) z.dormant = false;
-      else { z.st = ZSTATE.IDLE; z.aux = packAux(act(s), 0); return; }
+      else {
+        z.st = ZSTATE.IDLE;
+        z.aux = packAux(act(s), 0);
+        return;
+      }
     }
     switch (s.phase) {
       case Phase.RAISE: {
@@ -109,13 +137,18 @@ export const bell: BossDef = {
       case Phase.RECOVER:
         z.st = ZSTATE.ATTACK;
         s.t -= dt;
-        if (s.t <= 0) { s.phase = Phase.WALK; s.t = BELL.every - BELL.raise - BELL.recover; z.st = ZSTATE.RUN; }
+        if (s.t <= 0) {
+          s.phase = Phase.WALK;
+          s.t = BELL.every - BELL.raise - BELL.recover;
+          z.st = ZSTATE.RUN;
+        }
         break;
       default: {
         if (s.jam <= 0) s.t -= dt;
         // Raise only between swings, and only with someone to slam at (else the timer waits at 0).
         if (s.t <= 0 && s.jam <= 0 && z.st !== ZSTATE.ATTACK && inRange(z, h)) {
-          s.phase = Phase.RAISE; s.t = BELL.raise;
+          s.phase = Phase.RAISE;
+          s.t = BELL.raise;
           z.st = ZSTATE.WINDUP;
           h.fx(z, BFX.BELL_RAISE, z.x, z.y, z.z, BELL.raise);
           break;
@@ -134,12 +167,27 @@ export const bell: BossDef = {
     const d = dmg * BELL.clapperMul;
     s.clap += d;
     const p = bossParts(z.type, z.aux).find((q) => q.part === BPART.CLAPPER);
-    if (p) partWorld(p, z.x, z.y, z.z, z.ry, scratch); else { scratch.x = z.x; scratch.y = z.y; scratch.z = z.z; }
-    h.fx(z, BFX.CLAPPER_HIT, scratch.x, scratch.y, scratch.z, by ? by.id : 0, Math.min(1, s.clap / BELL.jamDmg));
+    if (p) partWorld(p, z.x, z.y, z.z, z.ry, scratch);
+    else {
+      scratch.x = z.x;
+      scratch.y = z.y;
+      scratch.z = z.z;
+    }
+    h.fx(
+      z,
+      BFX.CLAPPER_HIT,
+      scratch.x,
+      scratch.y,
+      scratch.z,
+      by ? by.id : 0,
+      Math.min(1, s.clap / BELL.jamDmg),
+    );
     if (s.clap >= BELL.jamDmg) {
       // Jammed: the raise is called off (no slam, no summon) and it can't raise again until the jam is over.
-      s.clap = 0; s.jam = BELL.jamTime;
-      s.phase = Phase.WALK; s.t = 0;
+      s.clap = 0;
+      s.jam = BELL.jamTime;
+      s.phase = Phase.WALK;
+      s.t = 0;
       z.st = ZSTATE.RUN;
       z.aux = packAux(BACT.bell.JAMMED, 0);
       h.fx(z, BFX.BELL_JAM, z.x, z.y, z.z, BELL.jamTime);
@@ -147,5 +195,7 @@ export const bell: BossDef = {
     return d;
   },
 
-  died(_z, _by, h) { h.msg('The Bell Ringer is down!'); },
+  died(_z, _by, h) {
+    h.msg('The Bell Ringer is down!');
+  },
 };

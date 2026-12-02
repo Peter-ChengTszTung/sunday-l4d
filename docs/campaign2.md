@@ -41,12 +41,12 @@ The first campaign was about getting out. This one is about going back in: the t
 
 HX-9 sets 24 hours after it is breathed in. The valley breathed it at 3:00 a.m., so the deadline is **3:00 a.m. tonight**. The campaign runs on that clock, and the light moves with it:
 
-| Chapter | Starts | Light |
-| --- | --- | --- |
-| 5 Snooze Button | 9:10 a.m. (part 2 about 10:50) | bright sun |
-| 6 Daydream | 1:30 p.m. | hard sun, then sea fog |
-| 7 Overtime | 6:40 p.m. | sunset through glass |
-| 8 Reveille | 11:50 p.m. to 3:00 a.m. | stars, lanterns, thick fog |
+| Chapter         | Starts                         | Light                      |
+| --------------- | ------------------------------ | -------------------------- |
+| 5 Snooze Button | 9:10 a.m. (part 2 about 10:50) | bright sun                 |
+| 6 Daydream      | 1:30 p.m.                      | hard sun, then sea fog     |
+| 7 Overtime      | 6:40 p.m.                      | sunset through glass       |
+| 8 Reveille      | 11:50 p.m. to 3:00 a.m.        | stars, lanterns, thick fog |
 
 ### What the cure needs
 
@@ -88,9 +88,10 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 **Mood:** 9:10 a.m., the first sunny morning all week. Hot tarmac, glare off a thousand windscreens, heat shimmer over the car roofs. Palette: sun yellow (#f4c95d), cream (#f7efe0), sky blue (#7fb8d6), asphalt grey (#5a5f6e), and lavender (#b79be0) only where the fog is.
 
 **The new threats, in-world:**
-- *Under-Bed*: dreamed there was a monster under the bed, and crawled under to check. Hides under cars and beds with only a pair of fluffy slippers showing, giggling, and grabs the ankle of whoever walks past. The grabbed survivor can't move but can still shoot. A teammate's shove frees them, or they shoot at their own feet (80 damage). Seen first, one shot makes it crawl out. Pip calls them **Under-Dudes**.
-- *Hardhat*: a roadworker who dozed off in a site vehicle and kept the hard hat on. Headshots get no bonus. Aim for the body.
-- *Snorer*: see 5.15.
+
+- _Under-Bed_: dreamed there was a monster under the bed, and crawled under to check. Hides under cars and beds with only a pair of fluffy slippers showing, giggling, and grabs the ankle of whoever walks past. The grabbed survivor can't move but can still shoot. A teammate's shove frees them, or they shoot at their own feet (80 damage). Seen first, one shot makes it crawl out. Pip calls them **Under-Dudes**.
+- _Hardhat_: a roadworker who dozed off in a site vehicle and kept the hard hat on. Headshots get no bonus. Aim for the body.
+- _Snorer_: see 5.15.
 
 #### Part 1: The Viaduct
 
@@ -98,11 +99,13 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 **Mood:** Hard white sun on the deck, cool blue shade under it. A thin lavender haze lies on the river far below and never reaches the deck.
 
 **Intro card:**
+
 > 9:10 a.m., and the sun is out for the first time all week. The Morning Bell put the valley to sleep, but past the ridge nobody can hear it. Dot's No. 9 sits at the back of the convoy on the Route 9 viaduct, nearly out of diesel, with four lanes of parked cars and wandering pyjamas ahead of it. Then Wren comes on the radio with something she should have said last night.
 
 **Requirements check:** start safe room 5.1 (the SOS refuge on the hard shoulder) · checkpoints 5.9 (the shop stockroom), 5.14 (the maintenance station) · crescendos 5.5 (winch), 5.8 (crane, running horde into 5.9) · escorts 5.4 (refuge to the Exit 11 lay-by), 5.13 (the lay-by to the west portal) · carry 5.10 · split 5.11 · collect 5.7 · Brute 5.12 (the Foreman) · signature boss 5.15 (the Snorer, Maple Tunnel) · part end 5.15 (the east portal control room)
 
 **5.1 · `use` · Start safe room**
+
 - **Where:** The SOS emergency refuge on the viaduct's hard shoulder (storey 1), at the back of the jam: a little concrete shelter with a shutter door, a bench, the roadside emergency radio, and the notepad Dot left from the No. 9's dash. The No. 9 is parked on the hard shoulder right outside, fuel light blinking; nobody rides it in this part. Through the open shutter: four lanes of abandoned cars glaring in the sun, a fuel tanker parked across three of them, and beyond it, by the EXIT 11 gantry, the convoy's two olive Guard trucks, boxed in.
 - **HUD:** `Answer Wren on the radio`
 - **Radio:**
@@ -115,6 +118,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: refuge door
 
 **5.2 · `reach` · The jam**
+
 - **Where:** The tanker's cab end blocks the inside lane, so the way round it is the other carriageway: across the median at the first crossover and east through the westbound jam, cars at every angle with their doors open, sun blazing off the windscreens, sleepers drifting west between them toward the faint Bell. Snoozle car alarms everywhere. Two box-trailer lorries have ladders up their tailgates onto their roofs (storey 2), perches over the lanes. The first Under-Bed waits under a hatchback in full sun, four tiles from the refuge door, slippers toward it. A silk eye mask hangs on the south guardrail by the second crossover, where the team crosses back over the median and comes west along the inside lane. The step ends on the tanker's far (east) side, by its handbrake.
 - **HUD:** `Head down the viaduct`
 - **Radio:**
@@ -126,6 +130,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** none
 
 **5.3 · `use` · The tanker**
+
 - **Where:** A Meadow Fuels tanker truck parked diagonally across three lanes, its driver long gone: its cab end barricades the inside lane, its tank lies across lane 2, the median and lane 3, and a little pile-up fills the hard shoulder beside it. The handbrake is reached from its far (east) side, under a HANDBRAKE label. Let off, the truck rolls slowly down the deck's camber until it rests against the guardrail, opening the inside lane. The driver's docket is on the dash.
 - **HUD:** `Let off the tanker's handbrake`
 - **Radio:**
@@ -135,6 +140,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: inside lane (the tanker rolls to the guardrail)
 
 **5.4 · `escort` · Escort leg 1**
+
 - **Where:** The No. 9 pulls off the hard shoulder into the opened inside lane and crawls east to the convoy at Exit 11, a long run between car walls with sleepers stepping out in front of the bus. The edges of the lane are thick with car alarms and the odd Under-Bed, so stray shots and careless flanking both cost. The leg ends on the Exit 11 lay-by on the deck's north edge, beside pump island 4 and outside the rest stop's locked service gate, level with the boxed-in Guard trucks. Across the lanes, a flatbed lorry lies on its side across the mouth of the off-ramp's slip lane. Past Exit 11, the deck is closed: ROAD CLOSED, BRIDGE JOINT WORKS.
 - **HUD:** `Walk the bus up to the convoy`
 - **Radio:**
@@ -144,6 +150,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** escort: No. 9 (route: the refuge's hard shoulder, then the inside lane east past the tanker to the Exit 11 lay-by at pump island 4)
 
 **5.5 · `holdout` · Crescendo 1**
+
 - **Where:** Exit 11, between the lay-by and the off-ramp's mouth. The lorry on its side spilled a load of bed frames across the deck. A tow truck sits stuck in the jam nearby. The step begins as the bus pulls up on the lay-by: Dot climbs out, hooks the tow truck's winch to the lorry herself and starts it, and the winch drags it off the slip lane's mouth inch by inch, clanking and squealing. Sleepers come along the deck from both directions and up the off-ramp from below. The EXIT 11 sign gantry across all the lanes (storey 2, a ladder at each end) is the perch, and they climb both ladders.
 - **HUD:** `Hold on while the winch pulls`
 - **Radio:**
@@ -154,6 +161,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** horde · holdout 60 s · opens: the off-ramp's slip lane (the lorry is clear)
 
 **5.6 · `reach` · Under the viaduct**
+
 - **Where:** The Guard trucks rumble down the off-ramp and away along the roadworks haul road by the river: gravel and mud that their big wheels can take and the No. 9 can't. Dot stays parked on the lay-by on her last fumes, outside the rest stop's locked service gate. The team takes the off-ramp on foot: the slip lane runs east along the deck's south parapet, past the open joint hole (the closed span, seen from beside it), to a long stair flight down (storey 1 to storey 0) to a landing yard by the river where the haul road starts (SITE TRAFFIC ONLY). From there they turn west onto Flats Road, the service road under the viaduct: rows of pillars, deep shade, a weave of yellow DIVERSION barriers. West to the roadworks compound gate. Hardhats are thickest from here to the on-ramp.
 - **HUD:** `Climb down to the service road`
 - **Radio:**
@@ -165,6 +173,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** none
 
 **5.7 · `collect` (3 crane keys) · Sweep**
+
 - **Where:** The roadworks compound and its edges, all in the viaduct's shade. One key hangs by the kettle in the crew's tea cabin, one is in the cab of a tipper truck parked between the pillars, and one is on the scaffold platform at the joint repair (storey 1), up a scaffold stair against pier 14, where the deck is cut open overhead and the sun falls through. The site board by the gate explains the three keys. Optional: the site office has the compound's best guns and an Espresso.
 - **HUD:** `Find the crane's keys`
 - **Radio:**
@@ -175,6 +184,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** none
 
 **5.8 · `use` · Crescendo 2 (the crane)**
+
 - **Where:** The crane in its pit at the west end of the compound, beside the foot of the on-ramp, its cab on top of the tower up a ladder (storey 1). A shipping container lies across the ramp's foot. Starting the lift sets off the hazard beacons, the reversing beeps and the LOAD MOVING siren all at once, and every sleeper under the viaduct comes to hush it. The container swings clear in seconds, and the horde chases the team up the ramp.
 - **HUD:** `Lift the container off the ramp`
 - **Radio:**
@@ -184,6 +194,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** horde · opens: on-ramp (the container swings clear), rest stop stockroom door
 
 **5.9 · `gather` · Checkpoint safe room (horde run)**
+
 - **Where:** A fighting run up the on-ramp (storey 0 to storey 1) onto the Sweet Dreams Rest Stop forecourt and into the shop: snack aisles, a coffee bar, a wall of Snoozle plush and a corner of Dreamwell Power Nap Pods. A security alarm watches the shop's front doors. The safe room is the stockroom behind the counter (red door), with Espressos on the shelf. From the forecourt the No. 9 is in plain sight through the fence, dry on the Exit 11 lay-by beside pump island 4, just the other side of the locked service gate.
 - **HUD:** `Run for the rest stop shop`
 - **Radio:**
@@ -193,6 +204,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** horde · checkpoint · closes: stockroom door
 
 **5.9b · `use` · Safe-room exit**
+
 - **Where:** The stockroom's back-door latch, out to the fuel yard behind the shop. The same latch unlocks the service gate in the deck fence, so the drum route to the bus is open.
 - **HUD:** `Open the safe room door`
 - **Radio:**
@@ -202,6 +214,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: stockroom back door, service gate
 
 **5.10 · `carry` (3 diesel drums) · Fuel for the No. 9**
+
 - **Where:** From the fuel yard behind the shop (a stack of diesel drums) down the side alley between the shop and the café, across the forecourt and out through the service gate to the No. 9 on the lay-by, one drum at a time. The alley passes the shop's side door and the café doorway (security alarms facing across it), and the forecourt crossing skirts the car park (car alarms, an Under-Bed under the camper van).
 - **HUD:** `Carry diesel to the bus`
 - **Radio:**
@@ -212,6 +225,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** carry: diesel drums (pickup: the fuel yard; delivery: the No. 9's filler cap, on the lay-by beside pump island 4)
 
 **5.11 · `split` · Pump 4**
+
 - **Where:** With three drums in, the No. 9's engine will turn over, and the bus is already parked at pump island 4, the HGV diesel pump on the lay-by. The pump only runs while its button on the island is held and, at the same time, the master switch in the shop's back office is held: one pair out on the lay-by by the bus, one pair at the far side of the shop, the whole forecourt, the deck fence and the shop's walls between them. The back office's doorway has its own security alarm. Sleepers drift in along the deck and across the forecourt the whole time.
 - **HUD:** `Hold the pump and the master switch`
 - **Radio:**
@@ -222,6 +236,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** split (the pump 4 button on the lay-by + the master switch in the back office; window 6 s, solo 30 s) · opens: truck park barrier
 
 **5.12 · `reach` · Brute: the Foreman**
+
 - **Where:** The rest stop's truck park, through its barrier at the forecourt's east end: rows of lorries with their cab curtains drawn, a truck wash at the far end, a row of parked cars along the deck fence, and the exit lane back out onto Route 9 east of the closed span. The way runs round the lorry rows and the truck wash, then back west along the car row to the exit booth. Under-Beds lie under the trailers; the car row is alarmed. The Brute is the **Foreman**, the roadworks crew's boss, who kipped in his pickup after the night shift (it's parked at the end of the car row): a huge hi-vis vest, a hard hat, a walkie-talkie that still squawks. The goal is the exit booth; reaching it lifts the exit barrier across the bus's lane.
 - **HUD:** `Get through the truck park`
 - **Radio:**
@@ -232,6 +247,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** brute · opens: truck park exit barrier
 
 **5.13 · `escort` · Escort leg 2**
+
 - **Where:** The No. 9, full tank, leaves the lay-by through the service gate, crosses the forecourt, turns down the truck park's exit lane past the booth and comes back out onto Route 9 east of the closed span (storey 1), then along the last stretch to Maple Tunnel: lanes of jam narrowing into a cutting, sleepers coming down the banks. A coach in the jam has a ladder up its back (storey 2), a moving-fight perch the bus leaves behind. The leg ends at the tunnel's west portal, where a red-and-white barrier is down under a sign: TUNNEL CLOSED, VENTILATION OFF. The maintenance station stands beside it.
 - **HUD:** `Walk the bus to Maple Tunnel`
 - **Radio:**
@@ -242,6 +258,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** escort: No. 9 (route: the Exit 11 lay-by, through the service gate, across the forecourt and out of the truck park's exit lane, then east on Route 9 to the Maple Tunnel west portal) · opens: maintenance station door
 
 **5.14 · `gather` · Checkpoint safe room**
+
 - **Where:** The Maple Tunnel maintenance station: a squat concrete block by the west portal with the fan controls, a bunk, a wall of CCTV screens showing the tunnel, and supplies for what's inside it (ammo, medkits, Espressos, and a Stargazer on the rack). On the screens, dust in the tunnel streams toward the camera every few seconds, then back.
 - **HUD:** `Get into the maintenance station`
 - **Radio:**
@@ -251,6 +268,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** checkpoint · closes: station door
 
 **5.14b · `use` · Safe-room exit (the fans)**
+
 - **Where:** The ventilation panel. The portal barrier won't lift with the fans off, so starting them opens the barrier and the station's tunnel door. The fans spin up, and the snoring comes back down the tube in warm gusts.
 - **HUD:** `Start the tunnel fans`
 - **Radio:**
@@ -260,6 +278,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: station tunnel door, portal barrier, east portal control room door (reachable only once the Snorer has rolled clear of the mouth)
 
 **5.15 · `gather` · Signature boss: the Snorer (part end)**
+
 - **Where:** Maple Tunnel: a long straight tube with three lanes and abandoned cars staggered along all of them, sleepers dozing in the seats. Across the far (east) mouth lies the **Snorer**: Big Lou, a long-haul trucker, asleep on the mattress from his own cab, sideways across the exit. He never gets up. Every 6 s he snores. The exhale (2 s) is a gale reaching 18 m down the tube from his face that blows over anyone not behind a car, and it wakes a few sleepers in the cars nearby. The inhale (2.5 s) swells a bubble on his nose, and that's when to dash up to the next car. Burst the bubble at its biggest (200 damage breaks it; shots on the bubble count x3) and he chokes awake for 5 s and takes double damage, then rolls over into another lane, so every bit of cover changes. After three rolls, or when his health runs out, he rolls out of the mouth and down the embankment, still snoring, and the exit is clear. Supplies are in the maintenance station just before it. The step ends in the east portal control room beyond the mouth, which is also part 2's start room. Pip names him **Rumble Strip**.
 - **HUD:** `Get through Maple Tunnel`
 - **Radio:**
@@ -272,20 +291,20 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 
 **Lore notes**
 
-| # | Placement | Text |
-| --- | --- | --- |
-| 1 | Notepad from the No. 9's dash, on the refuge bench (start room) | SHIFT LOG, No. 9. 6:20 a.m. Over the old bridge at the back of the convoy. Wren rang her Bell. Fuel light on since Pinecone Hollow. Everybody aboard wants a nap. Told them NO. D. |
-| 2 | Silk eye mask on the guardrail, the jam | Silk eye mask, monogrammed G.P. Tag: "Dreamwell Executive Rest Kit." The elastic is stretched, as if someone walked a long way with it pushed up on his forehead. |
-| 3 | Note on a car seat, the jam | 7:20 a.m. Stuck. A whole crowd in pyjamas walking WEST up the middle of the road, eyes shut, humming. Came from the coast. Locked the doors. Seat reclines all the way. Just resting my ey |
-| 4 | Driver's docket on the tanker's dash | Meadow Fuels. Deliver: Sweet Dreams Rest Stop by 7:30. 7:02 parked across the lanes, sorry!! A man in silk pyjamas with one slipper walked right in front of me. Said he was late for a board meeting. Didn't look up. |
-| 5 | Waybill in the overturned lorry's cab, Exit 11 | PINECONE LUMBER CO. Load: 400 bed frames (second of two). Deliver to: Dreamwell, Pillow Point. Driver's note: swerved for sleepers, 7:31. Frames fine. Me fine. Lorry not fine. |
-| 6 | Headcount sheet tucked in the tow truck's wipers, Exit 11 | CONVOY HEADCOUNT, Route 9. 6:30 61. 7:00 61. 7:30 61. 8:00 61. 8:30 61. 9:00 61. All awake, all present. Snacks: low. Morale: good. Naps: NONE. Sgt. Tuttle, MBPD |
-| 7 | Orders clipped inside the tow truck's door, Exit 11 | CONVOY ORDERS. Bridge Post 9 section escorts 61 civilians east on Route 9 to the county reception camp. If the road jams, haul road along the river. Wait for the No. 9 (Dot) at Junction 12. Sgt. Okafor |
-| 8 | Site board by the roadworks compound gate | ROUTE 9 VIADUCT JOINT REPAIR. Night crew 10 p.m. to 6 a.m. HARD HATS ON AT ALL TIMES. Crane keys kept in 3 places so NOBODY naps in the crane. (Looking at you, Doug.) |
-| 9 | Logbook in the crane cab | 6:05 a.m. Shift done. 6:50 purple haze coming up the river, smells lovely, like my nan's drawers. Five minutes in the cab before I drive home. |
-| 10 | Poster in the rest stop shop (safe room) | SWEET DREAMS REST STOP. Tired? Try a Power Nap Pod! 20 minutes, $5, free Hush spritz included. Proud partner of Dreamwell Sleep Co. Drive rested! |
-| 11 | Note taped to the shop till | Pump 4 (HGV diesel) needs the master switch in the back office AND the pump button held at the same time. Two people. Yes, I know. Head office says it's "safety". Marj |
-| 12 | Tunnel incident log, maintenance station desk | AUTO LOG, MAPLE TUNNEL. 09:38 Cam 6: pedestrian dragging mattress, eastbound. 09:44 Pedestrian lying across east portal. 09:45 Wind sensors: rhythmic gusts, 6 s cycle. 09:46 Fans OFF. Tunnel CLOSED. |
+| #   | Placement                                                       | Text                                                                                                                                                                                                                   |
+| --- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Notepad from the No. 9's dash, on the refuge bench (start room) | SHIFT LOG, No. 9. 6:20 a.m. Over the old bridge at the back of the convoy. Wren rang her Bell. Fuel light on since Pinecone Hollow. Everybody aboard wants a nap. Told them NO. D.                                     |
+| 2   | Silk eye mask on the guardrail, the jam                         | Silk eye mask, monogrammed G.P. Tag: "Dreamwell Executive Rest Kit." The elastic is stretched, as if someone walked a long way with it pushed up on his forehead.                                                      |
+| 3   | Note on a car seat, the jam                                     | 7:20 a.m. Stuck. A whole crowd in pyjamas walking WEST up the middle of the road, eyes shut, humming. Came from the coast. Locked the doors. Seat reclines all the way. Just resting my ey                             |
+| 4   | Driver's docket on the tanker's dash                            | Meadow Fuels. Deliver: Sweet Dreams Rest Stop by 7:30. 7:02 parked across the lanes, sorry!! A man in silk pyjamas with one slipper walked right in front of me. Said he was late for a board meeting. Didn't look up. |
+| 5   | Waybill in the overturned lorry's cab, Exit 11                  | PINECONE LUMBER CO. Load: 400 bed frames (second of two). Deliver to: Dreamwell, Pillow Point. Driver's note: swerved for sleepers, 7:31. Frames fine. Me fine. Lorry not fine.                                        |
+| 6   | Headcount sheet tucked in the tow truck's wipers, Exit 11       | CONVOY HEADCOUNT, Route 9. 6:30 61. 7:00 61. 7:30 61. 8:00 61. 8:30 61. 9:00 61. All awake, all present. Snacks: low. Morale: good. Naps: NONE. Sgt. Tuttle, MBPD                                                      |
+| 7   | Orders clipped inside the tow truck's door, Exit 11             | CONVOY ORDERS. Bridge Post 9 section escorts 61 civilians east on Route 9 to the county reception camp. If the road jams, haul road along the river. Wait for the No. 9 (Dot) at Junction 12. Sgt. Okafor              |
+| 8   | Site board by the roadworks compound gate                       | ROUTE 9 VIADUCT JOINT REPAIR. Night crew 10 p.m. to 6 a.m. HARD HATS ON AT ALL TIMES. Crane keys kept in 3 places so NOBODY naps in the crane. (Looking at you, Doug.)                                                 |
+| 9   | Logbook in the crane cab                                        | 6:05 a.m. Shift done. 6:50 purple haze coming up the river, smells lovely, like my nan's drawers. Five minutes in the cab before I drive home.                                                                         |
+| 10  | Poster in the rest stop shop (safe room)                        | SWEET DREAMS REST STOP. Tired? Try a Power Nap Pod! 20 minutes, $5, free Hush spritz included. Proud partner of Dreamwell Sleep Co. Drive rested!                                                                      |
+| 11  | Note taped to the shop till                                     | Pump 4 (HGV diesel) needs the master switch in the back office AND the pump button held at the same time. Two people. Yes, I know. Head office says it's "safety". Marj                                                |
+| 12  | Tunnel incident log, maintenance station desk                   | AUTO LOG, MAPLE TUNNEL. 09:38 Cam 6: pedestrian dragging mattress, eastbound. 09:44 Pedestrian lying across east portal. 09:45 Wind sensors: rhythmic gusts, 6 s cycle. 09:46 Fans OFF. Tunnel CLOSED.                 |
 
 **Map designer notes:** From the start refuge's door, the whole job should read in one look: the jam, the tanker across the lanes, the EXIT 11 gantry with the olive trucks under it, and far off in the hills the dark arch of Maple Tunnel with its name over the portal. Sleepers' slipper-and-pillow trails on the deck all point west, back toward the bus and the Bell; let them read as "this is where they came from", against the flow. The arrows along the critical path are Pell's trail (the eye mask on the guardrail by the second crossover, where 5.2 turns back) and, under the viaduct, the roadworks' own yellow DIVERSION signs, which point west along Flats Road from the off-ramp's landing yard to the on-ramp. Car-alarm traps cluster on the deck in 5.2 and along both edges of the escort lanes in 5.4 and 5.13, never in the bus's own lane, so stray fire is what sets them off. Security alarms go only on doorways: the shop's front doors, its side door and the café doorway (facing each other across the drum route's alley), and the back office (the 5.11 switch). Under-Bed hide spots: the first under a hatchback four tiles from the refuge door, slippers lit by the sun and plainly visible from the door, as the teaching spot; then under cars along the jam and the escort lanes, under the camper van by the forecourt, under the trailers and the car row in the truck park, and under cars on the east deck. Keep them out of the roadworks compound, which is the Hardhats' place, and out of the tunnel arena. The deck has long east-west sightlines with heavy glare (a sniper's road), while under the viaduct the pillar rows make short, broken sightlines in cool shade. The joint repair is a hole in the deck seen from three sides: from the deck as a closed span with barriers, from the off-ramp's slip lane as an open drop beside the parapet, and from below as daylight falling through onto the scaffold platform. The rest stop's tall Snoozle-on-a-pillow sign is visible from the deck and from under the viaduct, so the on-ramp's destination reads early. Put a PUMP 4: HGV DIESEL sign over the island and a MASTER SWITCH label in the office, both lit, so the two halves of the split find each other. The bus moves only in the two escorts, so it has three positions: on the hard shoulder outside the refuge (5.1–5.3), on the Exit 11 lay-by at pump island 4, outside the service gate (from the end of 5.4 to 5.12), and at the west portal (from the end of 5.13 on). It never goes down the off-ramp or up onto the forecourt; the forecourt and the truck park are only its way out in 5.13.
 
@@ -299,11 +318,13 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 **Mood:** Late morning, sun high and hot, salt in the air. The sea is bright blue up to a flat lavender bank of fog a little way out, and it stays there.
 
 **Intro card:**
+
 > 10:50 a.m. Big Lou is snoring happily at the bottom of the embankment, and the No. 9 is through Maple Tunnel. On this side Route 9 runs along the sea, and the sea has a fog on it. Lavender, in broad daylight. Somewhere ahead the Guard is holding a roadblock with sixty-one people behind it, and somewhere ahead a sleepwalker is leaving a trail of very expensive slippers.
 
 **Requirements check:** start safe room 5.15b · checkpoints 5.17, 5.25, 5.28 · crescendos 5.20 (road blocker), 5.27 (weigh station) · collect 5.18 · split 5.19 · escort 5.26 (the whole convoy) · Brute 5.21 (the Valet) · Big Hold On 5.29 (carry: 2 fuel drums; Popcorn Gatling; Brute from the emergency turnaround) · escape 5.30
 
 **5.15b · `use` · Start safe room (part 2)**
+
 - **Where:** The east portal control room at Maple Tunnel's far mouth: a little control block in the hillside with CCTV, a radio and a wide window over the coast road. Through it: the sea, and the lavender band of fog lying on it. The No. 9 idles outside the door.
 - **HUD:** `Radio Dot from the portal`
 - **Radio:**
@@ -315,6 +336,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: control room door
 
 **5.16 · `reach` · The coast road**
+
 - **Where:** East along the coast road: the sea wall on one side, the hill on the other, sun on the water and the fog bank offshore. Abandoned cars facing every way, beach-hut kiosks shut, sleepers wandering up off the sand. A lay-by has a coin telescope pointed out to sea. Past the Forty Winks Motel a coach has slewed across both lanes, so the road ends at the motel's entrance.
 - **HUD:** `Follow the coast road`
 - **Radio:**
@@ -325,6 +347,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: linen room door
 
 **5.17 · `gather` · Checkpoint safe room**
+
 - **Where:** In off the coast road to the Forty Winks Motel: two storeys of rooms round a pool, the neon sleepy moon unlit on the roof. The office's front door has a security alarm. The safe room is the linen room behind the office (red door): shelves of folded towels, a laundry radio. Out front the car park's back exit is shut by a steel road blocker, raised out of the tarmac.
 - **HUD:** `Get into the motel's linen room`
 - **Radio:**
@@ -334,6 +357,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** checkpoint · closes: linen room door
 
 **5.17b · `use` · Safe-room exit**
+
 - **Where:** The latch on the linen room's back door, onto the pool deck.
 - **HUD:** `Open the safe room door`
 - **Radio:**
@@ -344,6 +368,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: linen room back door
 
 **5.18 · `collect` (1 keycard) · Room search**
+
 - **Where:** Up the north stairs to the north gallery (storey 1) and west along it to the corner. Halfway down the west gallery the awning has come down across it in a heap (AWNING DOWN), splitting the gallery in two, so the way on is room to room: in at room 21, the only room open to the gallery, and south through the connecting doors of rooms 22 to 24. (The south stairs climb only to the cut-off south half of the west gallery, a dead end.) Every bed has an Under-Bed under it. The keycard is in room 24, the night clerk's crash room, on the bedside table next to a Snoozle alarm clock. Optional: from room 24's back window a ladder climbs to the Forty Winks sign catwalk on the roof (storey 2), a rifle perch over the pool and the car park.
 - **HUD:** `Find the generator room keycard`
 - **Radio:**
@@ -354,6 +379,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: generator room door
 
 **5.19 · `split` · Breaker and pool pump**
+
 - **Where:** The breaker board in the generator room under the north stairs, and the pump lever in the pool plant room at the south end, facing each other across the pool, about 30 m apart. Both pulled inside the window drops the road blocker, whose hydraulics share the pool pump. Sleepers drift up from the beach between the two teams.
 - **HUD:** `Pull the breaker and the pool pump`
 - **Radio:**
@@ -363,6 +389,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** split (the breaker board in the generator room + the pump lever in the pool plant room; window 6 s, solo 30 s)
 
 **5.20 · `holdout` · Crescendo 1 (the road blocker)**
+
 - **Where:** The power comes back all at once. The road blocker starts sinking into the tarmac, slow and grinding, the sleepy-moon neon sign lights up on the roof, and the motel PA plays its jingle on a loop ("Forty Winks, Forty Winks, rest your eyes and..."). Sleepers pour in from the beach and the coast road. Hold the pool deck and the north gallery until the blocker is flush. The north gallery (storey 1) is the perch. Because the fallen awning cuts the gallery in two, the only way up to it is the north stairs at its east end, by the generator room: one choke point to hold, with the whole pool deck below in view.
 - **HUD:** `Hold on while the blocker sinks`
 - **Radio:**
@@ -372,6 +399,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** horde · holdout 75 s · opens: car park road blocker
 
 **5.21 · `reach` · Brute: the Valet**
+
 - **Where:** The motel car park: guests' cars in neat rows, a valet stand with a key board and a name badge, car alarms on almost every car. The Brute is the **Valet**, a huge sleeper in a red waistcoat and bow tie who is still parking: he shoves cars out of his way one at a time, so the cover moves. The goal is the back exit where the blocker sank, onto the rear lane.
 - **HUD:** `Get across the car park`
 - **Radio:**
@@ -381,6 +409,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** brute
 
 **5.22 · `reach` · Level crossing**
+
 - **Where:** Down the rear lane behind the motel, through drifts of blown sand, to the Driftwood Crossing level crossing: barriers up, bells silent, a string of freight wagons standing right across the road. Beside the rails lie a silk slipper monogrammed G.P. and a phone, face up, ringing. The signal box stands on the far side of the line, its stairs on the outside.
 - **HUD:** `Head down to the level crossing`
 - **Radio:**
@@ -392,6 +421,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** none
 
 **5.23 · `use` · Signal box**
+
 - **Where:** The Driftwood Crossing signal box: the locking room below (storey 0), the lever room up the outside stairs (storey 1), long windows on the line. Throw the points lever and the wagons roll off the crossing into the loop siding, clanking downhill. The logbook lies open on the lever frame.
 - **HUD:** `Throw the points in the signal box`
 - **Radio:**
@@ -403,6 +433,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: level crossing (the wagons roll clear)
 
 **5.24 · `reach` · Scrapyard**
+
 - **Where:** Dot takes the bus round by the back road, and the team goes on foot along the railway through Crumb & Daughter Auto Salvage: flattened cars stacked three storeys high make solid walls along narrow lanes (shotgun range), with a crusher and a magnet crane. Every bonnet is open and every battery tray empty, so there are no car alarms here. Under-Beds lie under the bottom row of hulks. Optional: ladders up the crane's tower reach its platform (storey 1) and its cab (storey 2), a perch over the lanes. The step ends where the railway runs under the Junction 12 interchange.
 - **HUD:** `Cut through the scrapyard`
 - **Radio:**
@@ -413,6 +444,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: roadblock mess room door
 
 **5.25 · `gather` · Checkpoint safe room**
+
 - **Where:** The Guard roadblock under the Junction 12 interchange, in the flyover's shade: jersey barriers, sandbags, the convoy's two olive trucks with their canvas backs rolled up (the 61 inside, waving, thermos cups on the tailgates), and the highways depot the Guard took over. The safe room is the depot's mess room (red door), with Okafor's desk and Tuttle's clipboard on it.
 - **HUD:** `Get inside the Guard roadblock`
 - **Radio:**
@@ -423,6 +455,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** checkpoint · closes: mess room door
 
 **5.25b · `use` · Safe-room exit**
+
 - **Where:** The roadblock gate switch in the mess room. It opens the mess room's yard door and lifts the roadblock's boom across the slip road. The No. 9, in off the back road, is already parked at the head of the convoy in front of the two trucks, facing up the slip road.
 - **HUD:** `Open the roadblock gate`
 - **Radio:**
@@ -432,6 +465,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: mess room yard door, roadblock gate
 
 **5.26 · `escort` · The whole convoy**
+
 - **Where:** The No. 9 leads the convoy (the bus and both Guard trucks) up the Junction 12 slip road and east along Route 9, the longest escort of the chapter, about twice leg 1. Sleepers come down off the dunes, the road ahead blocks often, and the verges are lined with car alarms. A jackknifed lorry closes the main carriageway at the end, so the convoy turns into the weigh station's fenced lane. The leg ends with the convoy parked in the weigh lane, the bus on the scale.
 - **HUD:** `Walk the convoy to the weigh station`
 - **Radio:**
@@ -442,6 +476,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** escort: convoy (the No. 9 leads, two trucks follow; route: the Junction 12 slip road to the weigh station scale)
 
 **5.27 · `holdout` · Crescendo 2 (the weigh station)**
+
 - **Where:** The Route 9 weigh station: a fenced lane with a platform scale, a little office and an exit gate that only opens when the scale reads zero. The convoy crosses one vehicle at a time, the scale takes ages to settle after each, and the OVERWEIGHT bell rings the whole time. Hold the weigh lane. Sleepers come down off the dunes, up the lane behind the convoy and through a hole in the dunes' fence straight onto it. The office roof (storey 1, a ladder at the back) is the perch. When the gate lifts, the convoy rolls on to the toll plaza ahead of the team, and the toll office's door is unlocked for them.
 - **HUD:** `Hold on while the convoy weighs in`
 - **Radio:**
@@ -452,6 +487,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** horde · holdout 90 s · opens: weigh station exit gate, toll office door
 
 **5.28 · `gather` · Checkpoint safe room**
+
 - **Where:** The convoy rolls on to the toll plaza at the county line and pulls up at the fuel island under the canopy. The team goes in through the toll office's front room, off the plaza on the island's north side, and holes up in the break room behind it (red door): lockers, a microwave, a CCTV wall of the toll lanes, and the booth 4 log on the counter. A sign over the island: LAST FUEL BEFORE PILLOW POINT.
 - **HUD:** `Get into the toll office`
 - **Radio:**
@@ -461,6 +497,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** checkpoint · closes: toll office door
 
 **5.28b · `use` · Safe-room exit**
+
 - **Where:** The office's plaza door switch. It also unlocks the emergency turnaround gate on the hard shoulder behind the fuel island (the finale's lane C). Take your time: nothing spawns until someone starts the pump.
 - **HUD:** `Open the plaza door`
 - **Radio:**
@@ -470,6 +507,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** opens: plaza door, emergency turnaround gate
 
 **5.29 · `use` · Big Hold On (finale)**
+
 - **Where:** The fuel island on the plaza apron, east of the booths. The pump is old and slow and roars like a tractor, and its ad screen plays the Snoozle jingle while it runs. Filling the convoy takes two and a half minutes, and every sleeper on Route 9 comes to hush it. This is the carry finale: the pump's day tank runs dry twice, and the timer stops until someone carries a fuel drum to the island. Okafor's section stays in the trucks with the 61.
   - **Lane A:** the north booths (1 to 4), from the Route 9 jam west of the plaza (spawn zone: the far half of the westbound approach beyond the booths). Live in every wave.
   - **Lane B:** the south booths (5 to 8), from the weigh station's exit road and the jackknifed lorry (spawn zones: the weigh station exit road and the far half of the south approach). Opens with wave 2.
@@ -491,6 +529,7 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 - **Flags:** horde · big (Big Hold On, carry: 2 fuel drums; lanes A north booths, B south booths, C emergency turnaround; mount: minigun) · holdout 150 s plus drum stops · opens: bus door
 
 **5.30 · `gather` · Chapter end (vehicle)**
+
 - **Where:** Aboard the No. 9 at the fuel island. The escape trickle runs from all three lanes until everyone is inside, then the bus leads the trucks through the county-line boom.
 - **HUD:** `Everybody on the bus!`
 - **Radio:**
@@ -504,20 +543,20 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 
 **Lore notes**
 
-| # | Placement | Text |
-| --- | --- | --- |
-| 1 | Sign log on the control room desk (start room) | ROUTE 9 MESSAGE SIGNS. 06:40 FOG ADVISORY: PILLOW POINT. 07:15 SLEEPWALKERS ON ROAD, DRIVE SLOW. 07:30 ROUTE 9 CLOSED AT J12. 09:44 MAPLE TUNNEL CLOSED: OBSTRUCTION (MATTRESS). |
-| 2 | Plaque on the coin telescope, coast road lay-by | PILLOW POINT, 6 MILES. On a clear day you can see the big wheel at Snoozeland! [Today you can see fog.] |
-| 3 | Night clerk's note, Forty Winks office | Wake-up calls 6:30 to 8:00. Nobody picked up. Went round knocking at 8:15. Every door open, every bed empty, dressing gowns down by the water. Keycard's in my room. Going for a lie-down. J |
-| 4 | Snoozle alarm clock, room 24 bedside table | SNOOZED 9 TIMES. Sticky note on the button: "five more minutes" |
-| 5 | Label on the breaker board, generator room | CAR PARK BLOCKER HYDRAULICS SHARED WITH POOL PUMP. Pull breaker AND pump together or it jams. Two people! Mgmt |
-| 6 | Silk slipper beside the rails, Driftwood Crossing | A left slipper, silk, monogrammed G.P. Size 9. Sand inside. The right one is nowhere to be seen. |
-| 7 | Phone beside the rails, Driftwood Crossing | Screen: "9:00 BOARD MEETING, Dreamwell HQ. Don't be late, Gideon." SNOOZE / DISMISS. Snoozed 14 times. 23 missed calls from "Board". |
-| 8 | Logbook open on the lever frame, signal box | 2:55 a.m. The 2:10 coast freight through, on time. Extra on the tail: one lavender tanker, no number, waybill PILLOW POINT. Guard said don't write it down. Written down. |
-| 9 | Last page of the same logbook | 6:40 a.m. Fog coming in off the sea. Smells of lavender. First train's not till 7:50. Kettle's on. Just resting my eyes until the |
-| 10 | Whiteboard in the scrapyard office | ALL BATTERIES PULLED FOR RECYCLING, so NO, the alarms will NOT go off, Kevin. Stacks are 3 high, don't climb them. Crane's for me only. Ma Crumb |
-| 11 | Duty log on Okafor's desk, roadblock mess room | J12 ROADBLOCK. 10:05 Arrived by the haul road. Coast post found asleep at the barrier, walking for the beach. 10:10 Coffee now mandatory. Nobody rests their eyes. Waiting on the No. 9. Sgt. Okafor |
-| 12 | Booth 4 log, toll office counter | 10:40 a.m. Pedestrian through lane 4. Silk pyjamas, one slipper, briefcase. Wouldn't stop. Kept saying "apologies, running late". Walked on east toward Pillow Point. |
+| #   | Placement                                         | Text                                                                                                                                                                                                 |
+| --- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Sign log on the control room desk (start room)    | ROUTE 9 MESSAGE SIGNS. 06:40 FOG ADVISORY: PILLOW POINT. 07:15 SLEEPWALKERS ON ROAD, DRIVE SLOW. 07:30 ROUTE 9 CLOSED AT J12. 09:44 MAPLE TUNNEL CLOSED: OBSTRUCTION (MATTRESS).                     |
+| 2   | Plaque on the coin telescope, coast road lay-by   | PILLOW POINT, 6 MILES. On a clear day you can see the big wheel at Snoozeland! [Today you can see fog.]                                                                                              |
+| 3   | Night clerk's note, Forty Winks office            | Wake-up calls 6:30 to 8:00. Nobody picked up. Went round knocking at 8:15. Every door open, every bed empty, dressing gowns down by the water. Keycard's in my room. Going for a lie-down. J         |
+| 4   | Snoozle alarm clock, room 24 bedside table        | SNOOZED 9 TIMES. Sticky note on the button: "five more minutes"                                                                                                                                      |
+| 5   | Label on the breaker board, generator room        | CAR PARK BLOCKER HYDRAULICS SHARED WITH POOL PUMP. Pull breaker AND pump together or it jams. Two people! Mgmt                                                                                       |
+| 6   | Silk slipper beside the rails, Driftwood Crossing | A left slipper, silk, monogrammed G.P. Size 9. Sand inside. The right one is nowhere to be seen.                                                                                                     |
+| 7   | Phone beside the rails, Driftwood Crossing        | Screen: "9:00 BOARD MEETING, Dreamwell HQ. Don't be late, Gideon." SNOOZE / DISMISS. Snoozed 14 times. 23 missed calls from "Board".                                                                 |
+| 8   | Logbook open on the lever frame, signal box       | 2:55 a.m. The 2:10 coast freight through, on time. Extra on the tail: one lavender tanker, no number, waybill PILLOW POINT. Guard said don't write it down. Written down.                            |
+| 9   | Last page of the same logbook                     | 6:40 a.m. Fog coming in off the sea. Smells of lavender. First train's not till 7:50. Kettle's on. Just resting my eyes until the                                                                    |
+| 10  | Whiteboard in the scrapyard office                | ALL BATTERIES PULLED FOR RECYCLING, so NO, the alarms will NOT go off, Kevin. Stacks are 3 high, don't climb them. Crane's for me only. Ma Crumb                                                     |
+| 11  | Duty log on Okafor's desk, roadblock mess room    | J12 ROADBLOCK. 10:05 Arrived by the haul road. Coast post found asleep at the barrier, walking for the beach. 10:10 Coffee now mandatory. Nobody rests their eyes. Waiting on the No. 9. Sgt. Okafor |
+| 12  | Booth 4 log, toll office counter                  | 10:40 a.m. Pedestrian through lane 4. Silk pyjamas, one slipper, briefcase. Wouldn't stop. Kept saying "apologies, running late". Walked on east toward Pillow Point.                                |
 
 **Map designer notes:** The fog bank on the sea is the part's constant landmark: a flat lavender band a little way offshore, visible from the control room window, the coast road, the gallery, the sign catwalk and the signal box, and it never comes ashore. The Forty Winks sleepy-moon sign is visible from the tunnel mouth so the motel reads as the next stop. Sleepers' trails here run the other way, down to the sand: dressing gowns and slippers from the motel rooms to the beach. The critical-path arrows are Pell's: a line of footprints in the sand drifts on the rear lane, one bare foot and one slipper, leading to the crossing; an empty HX-9 Pillow Mist bottle ("complimentary") on the track in the scrapyard; and the silk belt of his dressing gown snagged on the roadblock's wire. Car alarms cluster in the motel car park (dense, around the Valet, so his pushing sets them off) and along the coast road and the 5.26 verges; none in the scrapyard, where every bonnet is open and every battery tray empty, which should read at a glance. Security alarms go on the motel office's front door, the generator room door (the 5.19 north team's door) and the doorway of the optional beach shop on the coast road. Under-Bed hide spots: under every bed in rooms 21–24 and in the two open rooms of the north wing, with room 21's slippers poking out in the sunlight from the window as the teaching spot; under a few cars on the coast road; under cars in the motel car park; under the bottom row of hulks in the scrapyard. None in the toll plaza arena. The fallen awning splits the upper gallery: from the north stairs the gallery runs west and round the corner to room 21 and stops at the heap, and the south stairs reach only the stub beyond it; put the AWNING DOWN sign where the team first sees the heap, so "room to room" needs no explanation. Sightlines: long and bright along the coast road; medium round the pool, with the gallery looking down on it; tight and walled in the scrapyard; wide open on the plaza. Name badge on the valet stand: HI, I'M KEV. HAPPY TO PARK YOU! The weigh station gets a big ZERO TO EXIT sign over the gate and a scale readout that counts down. At the roadblock, the 61 are props: hands waving over tailgates, thermos cups, a kid's drawing of the No. 9 taped to a truck. Signal box: label the lever (POINTS: LOOP SIDING) and light the logbook on the frame. The bus's position changes between steps: idling outside the control room (5.15b), then off the map on the back road while the team goes on foot, then at the head of the convoy in the roadblock yard (5.25 on), on the weigh station scale with the trucks behind it (end of 5.26 to 5.27), and at the toll plaza's fuel island, parked along it behind the gun's nest, for the finale and the escape (5.28–5.30). It is the same bus throughout: the one that leads the convoy onto the scale is the one at the fuel island.
 

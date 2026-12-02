@@ -22,11 +22,15 @@ const CAR_PULSE = 0.5;
 
 export function buildTraps(L: Level, sfx: Sfx): TrapView {
   const list = L.def.traps;
-  const st = new Uint8Array(list.length), ringT = new Float32Array(list.length), pulseT = new Float32Array(list.length);
+  const st = new Uint8Array(list.length),
+    ringT = new Float32Array(list.length),
+    pulseT = new Float32Array(list.length);
   const pulseN = new Int32Array(list.length);
   let live = true;
   const looks = buildTrapLooks(L);
-  const show = () => { for (let i = 0; i < list.length; i++) looks.set(i, st[i], live, ringT[i]); };
+  const show = () => {
+    for (let i = 0; i < list.length; i++) looks.set(i, st[i], live, ringT[i]);
+  };
   show();
   return {
     set(id, state, quiet) {
@@ -34,20 +38,34 @@ export function buildTraps(L: Level, sfx: Sfx): TrapView {
       if (!tr || st[id] === state) return;
       const was = st[id];
       st[id] = state;
-      if (state === TRAP_ST.RING) { ringT[id] = tr.kind === 'car' ? TRAP.car.ring : TRAP.light.ring; pulseT[id] = 0; pulseN[id] = 0; }
-      else ringT[id] = 0;
+      if (state === TRAP_ST.RING) {
+        ringT[id] = tr.kind === 'car' ? TRAP.car.ring : TRAP.light.ring;
+        pulseT[id] = 0;
+        pulseN[id] = 0;
+      } else ringT[id] = 0;
       if (!quiet) {
         const s = sfx.at(tr.y);
         // A 'light' trap's skin (Trap.skin: the nightlight, or 'alarm', the daylight security alarm) picks its warning and its ring.
         if (state === TRAP_ST.WARN) s.nightChirp(tr.x, tr.z, tr.skin);
         else if (state === TRAP_ST.RING && tr.kind === 'light') s.nightLullaby(tr.x, tr.z, tr.skin);
-        else if (state === TRAP_ST.SPENT && was === TRAP_ST.RING) s.trapWindDown(tr.kind, tr.x, tr.z, tr.skin);
+        else if (state === TRAP_ST.SPENT && was === TRAP_ST.RING)
+          s.trapWindDown(tr.kind, tr.x, tr.z, tr.skin);
         else if (state === TRAP_ST.SPENT) s.trapBreak(tr.kind, tr.x, tr.z, tr.skin);
       }
       looks.set(id, state, live, ringT[id]);
     },
-    setLive(on) { if (on !== live) { live = on; show(); } },
-    rearm() { st.fill(0); ringT.fill(0); live = true; show(); },
+    setLive(on) {
+      if (on !== live) {
+        live = on;
+        show();
+      }
+    },
+    rearm() {
+      st.fill(0);
+      ringT.fill(0);
+      live = true;
+      show();
+    },
     update(t, dt, camX, camY, camZ) {
       for (let i = 0; i < list.length; i++) {
         if (st[i] !== TRAP_ST.RING) continue;
@@ -55,10 +73,15 @@ export function buildTraps(L: Level, sfx: Sfx): TrapView {
         const tr = list[i];
         if (tr.kind !== 'car') continue;
         // The jingle runs bar by bar until the server says it stopped.
-        if ((pulseT[i] -= dt) <= 0) { pulseT[i] += CAR_PULSE; sfx.at(tr.y).carAlarm(tr.x, tr.z, pulseN[i]++); }
+        if ((pulseT[i] -= dt) <= 0) {
+          pulseT[i] += CAR_PULSE;
+          sfx.at(tr.y).carAlarm(tr.x, tr.z, pulseN[i]++);
+        }
       }
       looks.update(t, dt, camX, camY, camZ, st, ringT);
     },
-    dispose() { looks.dispose(); },
+    dispose() {
+      looks.dispose();
+    },
   };
 }

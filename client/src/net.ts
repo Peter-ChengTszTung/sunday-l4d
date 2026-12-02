@@ -11,21 +11,36 @@ export class Net {
 
   connect(opts: JoinOpts): Promise<void> {
     return new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+      const ws = new WebSocket(
+        `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
+      );
       this.ws = ws;
-      ws.onopen = () => { this.send({ t: 'j', ...opts }); resolve(); };
+      ws.onopen = () => {
+        this.send({ t: 'j', ...opts });
+        resolve();
+      };
       ws.onerror = () => reject(new Error('Could not reach the game server.'));
       ws.onmessage = (e) => {
         let m: ServerMsg;
-        try { m = JSON.parse(e.data as string); } catch { return; }
+        try {
+          m = JSON.parse(e.data as string);
+        } catch {
+          return;
+        }
         this.onMessage(m);
       };
-      ws.onclose = () => { this.ws = null; this.onClose(); };
+      ws.onclose = () => {
+        this.ws = null;
+        this.onClose();
+      };
     });
   }
 
   send(m: ClientMsg): void {
-    if (this.local) { this.local(m); return; }
+    if (this.local) {
+      this.local(m);
+      return;
+    }
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 }

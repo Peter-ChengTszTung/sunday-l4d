@@ -24,26 +24,59 @@ import { DSHAPE } from '../../shared/testcmd';
 interface St {
   act: number;
   /** The spot it hides at (where the slippers show) and the way out from under its prop; fx = fz = 0 if it never hid. */
-  hx: number; hy: number; hz: number; fx: number; fz: number;
+  hx: number;
+  hy: number;
+  hz: number;
+  fx: number;
+  fz: number;
   /** HIDE: room time it is armed (Infinity: settled, no giggle yet), of its last giggle, and when a survivor was last within `notice`. */
-  armAt: number; gigAt: number; nearAt: number;
+  armAt: number;
+  gigAt: number;
+  nearAt: number;
   /** GRAB: survivors' damage this hold (toward breakDmg), and the clock toward the next chunk of damage. */
-  hit: number; acc: number;
+  hit: number;
+  acc: number;
   /** Room time it let go of someone (UNDERBED.again), -Infinity if never. */
   freedAt: number;
 }
 
-const fresh = (): St => ({ act: UBACT.OUT, hx: 0, hy: 0, hz: 0, fx: 0, fz: 0, armAt: Infinity, gigAt: -Infinity, nearAt: -Infinity, hit: 0, acc: 0, freedAt: -Infinity });
+const fresh = (): St => ({
+  act: UBACT.OUT,
+  hx: 0,
+  hy: 0,
+  hz: 0,
+  fx: 0,
+  fz: 0,
+  armAt: Infinity,
+  gigAt: -Infinity,
+  nearAt: -Infinity,
+  hit: 0,
+  acc: 0,
+  freedAt: -Infinity,
+});
 /** A low line from its slippers to a survivor's shins: it notices and grabs only what it can reach round. */
-const lowLine = (z: Zombie, p: Player, h: BossHost): boolean => h.los(z.x, z.y + 0.3, z.z, p.x, p.gy + 0.6, p.z);
+const lowLine = (z: Zombie, p: Player, h: BossHost): boolean =>
+  h.los(z.x, z.y + 0.3, z.z, p.x, p.gy + 0.6, p.z);
 
 /** Put a freshly spawned Under-Bed `z` under hide spot `hd` (server/specials/hiders.ts, the Testing Room's 'trigger hide'). */
 export function hideAt(z: Zombie, hd: Hide): void {
   const s = fresh();
-  s.act = UBACT.HIDE; s.hx = hd.x; s.hy = hd.y; s.hz = hd.z; s.fx = hd.fx; s.fz = hd.fz;
+  s.act = UBACT.HIDE;
+  s.hx = hd.x;
+  s.hy = hd.y;
+  s.hz = hd.z;
+  s.fx = hd.fx;
+  s.fz = hd.fz;
   z.bs = s;
-  z.x = hd.x; z.y = hd.y; z.z = hd.z; z.ry = Math.atan2(-hd.fx, -hd.fz);
-  z.st = ZSTATE.IDLE; z.aux = packAux(UBACT.HIDE, 0); z.keep = true; z.dormant = true; z.vx = z.vz = 0;
+  z.x = hd.x;
+  z.y = hd.y;
+  z.z = hd.z;
+  z.ry = Math.atan2(-hd.fx, -hd.fz);
+  z.st = ZSTATE.IDLE;
+  z.aux = packAux(UBACT.HIDE, 0);
+  z.keep = true;
+  z.dormant = true;
+  z.vx = z.vz = 0;
 }
 
 /**
@@ -68,49 +101,93 @@ function mayGrab(h: BossHost): boolean {
  * prop, then on foot for good. `victim`: who it held (let go of here if still held), else null. `by`: UB_OUT's b.
  */
 function comeOut(z: Zombie, h: BossHost, victim: Player | null, by: number): void {
-  const s = state<St>(z), was = s.act;
-  s.act = UBACT.OUT; z.aux = packAux(UBACT.OUT, 0); z.keep = false; z.dormant = false;
+  const s = state<St>(z),
+    was = s.act;
+  s.act = UBACT.OUT;
+  z.aux = packAux(UBACT.OUT, 0);
+  z.keep = false;
+  z.dormant = false;
   if (was === UBACT.GRAB) s.freedAt = h.time;
   if (victim && victim.pinned === z.id) h.unpin(victim);
   if (z.hp <= 0) return;
   // Its spot is just outside the prop's edge, its body still under it: step clear first, then crawl on out.
   if (s.fx || s.fz) {
-    const x = s.hx + s.fx * 0.25, zz = s.hz + s.fz * 0.25;
-    if (!h.L.boxBlocked(x, s.hy, zz, ZTYPES[ZT.UNDERBED].radius, h.doors)) { z.x = x; z.z = zz; }
+    const x = s.hx + s.fx * 0.25,
+      zz = s.hz + s.fz * 0.25;
+    if (!h.L.boxBlocked(x, s.hy, zz, ZTYPES[ZT.UNDERBED].radius, h.doors)) {
+      z.x = x;
+      z.z = zz;
+    }
   }
-  z.st = ZSTATE.STAGGER; z.stun = Math.max(z.stun, UNDERBED.outStun);
-  z.vx = s.fx * UNDERBED.crawl; z.vz = s.fz * UNDERBED.crawl;
+  z.st = ZSTATE.STAGGER;
+  z.stun = Math.max(z.stun, UNDERBED.outStun);
+  z.vx = s.fx * UNDERBED.crawl;
+  z.vz = s.fz * UNDERBED.crawl;
   h.fx(z, BFX.UB_OUT, z.x, z.y, z.z, victim ? victim.id : 0, by);
 }
 
 function tickHide(z: Zombie, h: BossHost, s: St): void {
   // Asleep to the director (no special slot, never culled), and kept on its spot whatever bumps it.
-  z.st = ZSTATE.IDLE; z.dormant = true; z.keep = true; z.vx = z.vz = 0;
-  z.x = s.hx; z.y = s.hy; z.z = s.hz;
+  z.st = ZSTATE.IDLE;
+  z.dormant = true;
+  z.keep = true;
+  z.vx = z.vz = 0;
+  z.x = s.hx;
+  z.y = s.hy;
+  z.z = s.hz;
   const t = h.time;
-  let near = false, reach: Player | null = null, rd = Infinity;
+  let near = false,
+    reach: Player | null = null,
+    rd = Infinity;
   for (const p of h.candidates(z)) {
     if (p.pinned || p.kdT > 0 || Math.abs(p.gy - z.y) > REACH_DY) continue;
     const d = Math.hypot(p.x - z.x, p.z - z.z);
     if (d > UNDERBED.notice || !lowLine(z, p, h)) continue;
     near = true;
-    if (d <= UNDERBED.grabR && d < rd) { rd = d; reach = p; }
+    if (d <= UNDERBED.grabR && d < rd) {
+      rd = d;
+      reach = p;
+    }
   }
   if (near) s.nearAt = t;
   // Testing Room overlay: where it notices (white; gold once armed) and where it grabs (red).
-  debugShape(h, `ub${z.id}n`, DSHAPE.RING, [s.hx, s.hy + 0.05, s.hz, UNDERBED.notice], s.armAt <= t ? 0xffd43b : 0xffffff, 0.15);
-  debugShape(h, `ub${z.id}g`, DSHAPE.RING, [s.hx, s.hy + 0.05, s.hz, UNDERBED.grabR], 0xff6b6b, 0.15);
+  debugShape(
+    h,
+    `ub${z.id}n`,
+    DSHAPE.RING,
+    [s.hx, s.hy + 0.05, s.hz, UNDERBED.notice],
+    s.armAt <= t ? 0xffd43b : 0xffffff,
+    0.15,
+  );
+  debugShape(
+    h,
+    `ub${z.id}g`,
+    DSHAPE.RING,
+    [s.hx, s.hy + 0.05, s.hz, UNDERBED.grabR],
+    0xff6b6b,
+    0.15,
+  );
   if (s.armAt === Infinity) {
     if (!near) return;
     // The tell: a giggle, then armed.
-    s.armAt = t + UNDERBED.tell; s.gigAt = t;
+    s.armAt = t + UNDERBED.tell;
+    s.gigAt = t;
     h.fx(z, BFX.UB_GIGGLE, s.hx, s.hy, s.hz, UNDERBED.tell);
     return;
   }
-  if (!near) { if (t - s.nearAt >= UNDERBED.calm) s.armAt = Infinity; return; }
-  if (t - s.gigAt >= UNDERBED.giggleEvery) { s.gigAt = t; h.fx(z, BFX.UB_GIGGLE, s.hx, s.hy, s.hz, 0); }
+  if (!near) {
+    if (t - s.nearAt >= UNDERBED.calm) s.armAt = Infinity;
+    return;
+  }
+  if (t - s.gigAt >= UNDERBED.giggleEvery) {
+    s.gigAt = t;
+    h.fx(z, BFX.UB_GIGGLE, s.hx, s.hy, s.hz, 0);
+  }
   if (t < s.armAt || !reach || !mayGrab(h)) return;
-  z.dormant = false; s.act = UBACT.GRAB; s.hit = 0; s.acc = 0;
+  z.dormant = false;
+  s.act = UBACT.GRAB;
+  s.hit = 0;
+  s.acc = 0;
   h.grab(z, reach); // (it keeps facing out from under its prop: the renderer reaches its arm to the victim, 'pin')
   z.aux = packAux(UBACT.GRAB, 0);
   h.fx(z, BFX.UB_GRAB, z.x, z.y, z.z, reach.id);
@@ -120,13 +197,24 @@ function tickHide(z: Zombie, h: BossHost, s: St): void {
 function tickGrab(z: Zombie, h: BossHost, s: St, dt: number): void {
   // The room drops the hold if they go down or it is stunned (released() then has it out).
   const v = h.players.get(z.target);
-  if (!v || v.pinned !== z.id || v.st !== PSTATE.ALIVE) { comeOut(z, h, null, 0); return; }
-  z.st = ZSTATE.PIN; z.dormant = false; z.keep = true; z.vx = z.vz = 0;
-  z.x = s.hx; z.y = s.hy; z.z = s.hz;
+  if (!v || v.pinned !== z.id || v.st !== PSTATE.ALIVE) {
+    comeOut(z, h, null, 0);
+    return;
+  }
+  z.st = ZSTATE.PIN;
+  z.dormant = false;
+  z.keep = true;
+  z.vx = z.vz = 0;
+  z.x = s.hx;
+  z.y = s.hy;
+  z.z = s.hz;
   z.pinT += dt;
   // A steady squeeze: quiet chunks (no flinch), so the victim's aim at their own feet stays theirs.
   s.acc += dt;
-  if (s.acc >= UNDERBED.tick) { s.acc -= UNDERBED.tick; h.damagePlayer(v, UNDERBED.dps * UNDERBED.tick, z.x, z.z, true); }
+  if (s.acc >= UNDERBED.tick) {
+    s.acc -= UNDERBED.tick;
+    h.damagePlayer(v, UNDERBED.dps * UNDERBED.tick, z.x, z.z, true);
+  }
   if (v.pinned !== z.id) return;
   if (z.pinT >= UNDERBED.holdMax || (z.pinT >= UNDERBED.soloBreak && !h.helpers(v))) {
     h.msg(`The Under-Bed lets go of ${v.name}.`);
@@ -137,17 +225,26 @@ function tickGrab(z: Zombie, h: BossHost, s: St, dt: number): void {
 export const underbed: BossDef = {
   types: [ZT.UNDERBED],
   // Spawned plain (the dev spawn, a Testing Room 'spawn underbed'): already out, on foot. hideAt puts one under a prop.
-  spawn(z) { z.bs = fresh(); z.aux = packAux(UBACT.OUT, 0); },
+  spawn(z) {
+    z.bs = fresh();
+    z.aux = packAux(UBACT.OUT, 0);
+  },
   tick(z, h, dt) {
     const s = state<St>(z);
     if (s.act === UBACT.HIDE) tickHide(z, h, s);
     else if (s.act === UBACT.GRAB) tickGrab(z, h, s, dt);
-    else { z.keep = false; meleeTick(z, h, dt, undefined, 4); }
+    else {
+      z.keep = false;
+      meleeTick(z, h, dt, undefined, 4);
+    }
   },
   damage(z, dmg, _hit, by, h) {
     const s = state<St>(z);
     // Hiding: anything that hurts it short of killing it has it out (BFX.UB_OUT, b = 0).
-    if (s.act === UBACT.HIDE) { if (dmg < z.hp) comeOut(z, h, null, 0); return dmg; }
+    if (s.act === UBACT.HIDE) {
+      if (dmg < z.hp) comeOut(z, h, null, 0);
+      return dmg;
+    }
     if (s.act !== UBACT.GRAB || !by) return dmg;
     // Holding: survivors' damage (its victim's own fire included) breaks its grip at breakDmg.
     s.hit += dmg;
@@ -165,7 +262,7 @@ export const underbed: BossDef = {
     const s = state<St>(z);
     if (s.act === UBACT.OUT) return false;
     if (s.act === UBACT.GRAB && p.id === z.target) return true;
-    comeOut(z, h, s.act === UBACT.GRAB ? h.players.get(z.target) ?? null : null, 1);
+    comeOut(z, h, s.act === UBACT.GRAB ? (h.players.get(z.target) ?? null) : null, 1);
     return true;
   },
   // Let go for any other reason (a teammate shoved the victim free, they went down, a stun, its death): it comes out.

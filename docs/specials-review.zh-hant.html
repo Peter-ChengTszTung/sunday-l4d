@@ -1,455 +1,955 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>特感檢討</title>
-<meta name="description" content="套索者自救改動、所有特感和巨漢對照 L4D2 / Back 4 Blood 的檢討，以及新頭目提案。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<style>
-:root {
-  --bg: #f6f3fb; --panel: #ffffff; --ink: #251d3a; --muted: #6a6183; --line: #ddd5ec;
-  --alarm: #d6336c; --lure: #d18b00; --safe: #0f9f93; --accent: #5b3fd1; --chip: #efe9fb;
-  --display: "Baloo 2", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Trebuchet MS", system-ui, sans-serif;
-  --body: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #17121f; --panel: #211a2d; --ink: #efe9fb; --muted: #a79dc0; --line: #352b47;
-  --alarm: #ff6b9a; --lure: #f2b63a; --safe: #3fd6c6; --accent: #a58cff; --chip: #2c2340;
-} }
-:root[data-theme="dark"] {
-  --bg: #17121f; --panel: #211a2d; --ink: #efe9fb; --muted: #a79dc0; --line: #352b47;
-  --alarm: #ff6b9a; --lure: #f2b63a; --safe: #3fd6c6; --accent: #a58cff; --chip: #2c2340;
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.7 var(--body); }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 40px 16px 80px; display: grid; gap: 52px; }
-h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; }
-h1 { font-size: clamp(2.2rem, 5vw, 3.3rem); font-weight: 800; }
-h2 { font-size: 1.7rem; font-weight: 800; }
-h3 { font-size: 1.2rem; font-weight: 700; }
-p { margin: 0; max-width: 72ch; }
-code { font: 500 0.88em var(--mono); }
-.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .12em; color: var(--muted); }
-section { display: grid; gap: 18px; }
-.lede { font-size: 1.08rem; color: var(--muted); }
-ul, ol { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; max-width: 72ch; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: grid; gap: 10px; align-content: start; min-width: 0; }
-.card.ok { box-shadow: inset 0 4px 0 var(--safe); }
-.card.warn { box-shadow: inset 0 4px 0 var(--lure); }
-.card.bad { box-shadow: inset 0 4px 0 var(--alarm); }
-.card.done { box-shadow: inset 0 4px 0 var(--accent); }
-.head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
-.vs { color: var(--muted); font-size: .92rem; }
-.tag { display: inline-block; font: 600 12px/1 var(--body); padding: 5px 9px; border-radius: 99px; background: var(--chip); color: var(--ink); }
-.tag.ok { background: var(--safe); color: #fff; } .tag.warn { background: var(--lure); color: #fff; }
-.tag.bad { background: var(--alarm); color: #fff; } .tag.done { background: var(--accent); color: #fff; }
-.label { font: 600 12px/1.2 var(--body); color: var(--muted); letter-spacing: .06em; }
-.ref { font: 500 12px/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
-table { border-collapse: collapse; width: 100%; min-width: 620px; }
-th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font: 600 13px/1.3 var(--body); color: var(--muted); }
-tr:last-child td { border-bottom: 0; }
-td.num { font: 500 13px/1.5 var(--mono); white-space: nowrap; }
-.note { border-left: 4px solid var(--lure); padding: 12px 16px; background: var(--panel); border-radius: 0 12px 12px 0; }
-ol.top > li { padding-left: 4px; }
-ol.top b { font-family: var(--display); }
-footer { color: var(--muted); font-size: .9rem; }
-</style>
-</head>
-<body>
-<div class="wrap">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>特感檢討</title>
+    <meta
+      name="description"
+      content="套索者自救改動、所有特感和巨漢對照 L4D2 / Back 4 Blood 的檢討，以及新頭目提案。"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+    />
+    <style>
+      :root {
+        --bg: #f6f3fb;
+        --panel: #ffffff;
+        --ink: #251d3a;
+        --muted: #6a6183;
+        --line: #ddd5ec;
+        --alarm: #d6336c;
+        --lure: #d18b00;
+        --safe: #0f9f93;
+        --accent: #5b3fd1;
+        --chip: #efe9fb;
+        --display:
+          'Baloo 2', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', 'Trebuchet MS', system-ui,
+          sans-serif;
+        --body:
+          'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, -apple-system,
+          'Segoe UI', sans-serif;
+        --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          --bg: #17121f;
+          --panel: #211a2d;
+          --ink: #efe9fb;
+          --muted: #a79dc0;
+          --line: #352b47;
+          --alarm: #ff6b9a;
+          --lure: #f2b63a;
+          --safe: #3fd6c6;
+          --accent: #a58cff;
+          --chip: #2c2340;
+        }
+      }
+      :root[data-theme='dark'] {
+        --bg: #17121f;
+        --panel: #211a2d;
+        --ink: #efe9fb;
+        --muted: #a79dc0;
+        --line: #352b47;
+        --alarm: #ff6b9a;
+        --lure: #f2b63a;
+        --safe: #3fd6c6;
+        --accent: #a58cff;
+        --chip: #2c2340;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.7 var(--body);
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 40px 16px 80px;
+        display: grid;
+        gap: 52px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        line-height: 1.2;
+        text-wrap: balance;
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(2.2rem, 5vw, 3.3rem);
+        font-weight: 800;
+      }
+      h2 {
+        font-size: 1.7rem;
+        font-weight: 800;
+      }
+      h3 {
+        font-size: 1.2rem;
+        font-weight: 700;
+      }
+      p {
+        margin: 0;
+        max-width: 72ch;
+      }
+      code {
+        font: 500 0.88em var(--mono);
+      }
+      .eyebrow {
+        font: 600 12px/1 var(--body);
+        letter-spacing: 0.12em;
+        color: var(--muted);
+      }
+      section {
+        display: grid;
+        gap: 18px;
+      }
+      .lede {
+        font-size: 1.08rem;
+        color: var(--muted);
+      }
+      ul,
+      ol {
+        margin: 0;
+        padding-left: 1.2em;
+        display: grid;
+        gap: 6px;
+        max-width: 72ch;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 18px 20px;
+        display: grid;
+        gap: 10px;
+        align-content: start;
+        min-width: 0;
+      }
+      .card.ok {
+        box-shadow: inset 0 4px 0 var(--safe);
+      }
+      .card.warn {
+        box-shadow: inset 0 4px 0 var(--lure);
+      }
+      .card.bad {
+        box-shadow: inset 0 4px 0 var(--alarm);
+      }
+      .card.done {
+        box-shadow: inset 0 4px 0 var(--accent);
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .vs {
+        color: var(--muted);
+        font-size: 0.92rem;
+      }
+      .tag {
+        display: inline-block;
+        font: 600 12px/1 var(--body);
+        padding: 5px 9px;
+        border-radius: 99px;
+        background: var(--chip);
+        color: var(--ink);
+      }
+      .tag.ok {
+        background: var(--safe);
+        color: #fff;
+      }
+      .tag.warn {
+        background: var(--lure);
+        color: #fff;
+      }
+      .tag.bad {
+        background: var(--alarm);
+        color: #fff;
+      }
+      .tag.done {
+        background: var(--accent);
+        color: #fff;
+      }
+      .label {
+        font: 600 12px/1.2 var(--body);
+        color: var(--muted);
+        letter-spacing: 0.06em;
+      }
+      .ref {
+        font: 500 12px/1.4 var(--mono);
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .scroll {
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--panel);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        min-width: 620px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        font: 600 13px/1.3 var(--body);
+        color: var(--muted);
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      td.num {
+        font: 500 13px/1.5 var(--mono);
+        white-space: nowrap;
+      }
+      .note {
+        border-left: 4px solid var(--lure);
+        padding: 12px 16px;
+        background: var(--panel);
+        border-radius: 0 12px 12px 0;
+      }
+      ol.top > li {
+        padding-left: 4px;
+      }
+      ol.top b {
+        font-family: var(--display);
+      }
+      footer {
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header style="display: grid; gap: 14px">
+        <div class="eyebrow">設計檢討 · 2026-11-29</div>
+        <h1>特感檢討</h1>
+        <p class="lede">
+          三部分：一，套索者已經做好的「傷害破索」和「自救」改動；二，每隻特感和巨漢對照 L4D2 / Back
+          4 Blood 的表現，列出缺口和建議數值；三，新頭目提案。L4D2
+          的血量是普通難度的常見數值；冷卻和時間標「約」的是不確定的數字。
+        </p>
+      </header>
 
-<header style="display:grid;gap:14px">
-  <div class="eyebrow">設計檢討 · 2026-11-29</div>
-  <h1>特感檢討</h1>
-  <p class="lede">三部分：一，套索者已經做好的「傷害破索」和「自救」改動；二，每隻特感和巨漢對照 L4D2 / Back 4 Blood 的表現，列出缺口和建議數值；三，新頭目提案。L4D2 的血量是普通難度的常見數值；冷卻和時間標「約」的是不確定的數字。</p>
-</header>
+      <!-- ============ Part 1 ============ -->
+      <section>
+        <div class="eyebrow">第一部分 · 已實作（未提交）</div>
+        <h2>套索者：傷害破索 + 自救</h2>
+        <p>
+          原本被套住的人完全不能開槍或推，只能等隊友推開被套者或殺死套索者，傷害打不斷套索。L4D2
+          也是讓被拖的人基本無助，但有短暫的自救機會，隊友的傷害也能打斷舌頭。
+        </p>
 
-<!-- ============ Part 1 ============ -->
-<section>
-  <div class="eyebrow">第一部分 · 已實作（未提交）</div>
-  <h2>套索者：傷害破索 + 自救</h2>
-  <p>原本被套住的人完全不能開槍或推，只能等隊友推開被套者或殺死套索者，傷害打不斷套索。L4D2 也是讓被拖的人基本無助，但有短暫的自救機會，隊友的傷害也能打斷舌頭。</p>
+        <div class="grid2">
+          <div class="card done">
+            <div class="head">
+              <h3>1. 傷害破索</h3>
+              <span class="tag done">已完成</span>
+            </div>
+            <p>
+              套索期間累積 <b>50</b> 傷害就鬆開被套者，套索者硬直。約是普通難度 170 血的三分之一：
+            </p>
+            <ul>
+              <li>手槍兩發（遠距三發）、步槍兩發、衝鋒槍約三發</li>
+              <li>近距霰彈一發、麥林一發、球棒或砍刀一下</li>
+              <li>被套者自己的傷害也算</li>
+            </ul>
+            <p>和衝鋒者共用同一段破壓制程式碼（衝鋒者門檻 180 / 420 血）。</p>
+            <div class="ref">
+              server/room.ts damageZombie · shared/constants.ts SNATCHER.breakDmg
+            </div>
+          </div>
+          <div class="card done">
+            <div class="head">
+              <h3>2. 自救</h3>
+              <span class="tag done">已完成</span>
+            </div>
+            <ul>
+              <li>被套中後 <b>0.35 秒</b>內仍可開槍和推。這段時間快速開兩槍手槍就能掙脫。</li>
+              <li>
+                整段套索期間，只要面向套索者而且它在推的距離內，推一下就掙脫，套索者硬直 1.2 秒。
+              </li>
+              <li>在距離內時提示文字變成「套索者就在面前——把它推開！」。</li>
+              <li>投擲物、醫療品、使用物件仍然鎖住。</li>
+              <li>伺服器多給 0.2 秒寬限，約 200 ms ping 的玩家也有完整時間。</li>
+            </ul>
+            <div class="ref">server/combat.ts selfClear · client/src/main.ts selfClear</div>
+          </div>
+        </div>
 
-  <div class="grid2">
-    <div class="card done">
-      <div class="head"><h3>1. 傷害破索</h3><span class="tag done">已完成</span></div>
-      <p>套索期間累積 <b>50</b> 傷害就鬆開被套者，套索者硬直。約是普通難度 170 血的三分之一：</p>
-      <ul>
-        <li>手槍兩發（遠距三發）、步槍兩發、衝鋒槍約三發</li>
-        <li>近距霰彈一發、麥林一發、球棒或砍刀一下</li>
-        <li>被套者自己的傷害也算</li>
-      </ul>
-      <p>和衝鋒者共用同一段破壓制程式碼（衝鋒者門檻 180 / 420 血）。</p>
-      <div class="ref">server/room.ts damageZombie · shared/constants.ts SNATCHER.breakDmg</div>
+        <div class="card">
+          <h3>驗證</h3>
+          <ul>
+            <li>型別檢查通過，煙霧測試通過（但煙霧測試不會生成套索者）。</li>
+            <li>
+              另寫腳本直接跑伺服器房間，9 項檢查全過：30 傷害不斷、55
+              傷害斷；自救時間內的槍有效、之後無效；8 公尺外推不算；5
+              秒後近距面向推可掙脫、背向不行；背背怪不能自救；投擲仍被鎖。
+            </li>
+            <li>還沒在瀏覽器裡實際玩過。</li>
+          </ul>
+        </div>
+
+        <div class="note">
+          <h3 style="margin-bottom: 8px">待你決定</h3>
+          <ul>
+            <li>
+              <b>面向規則：</b
+              >被勒住時推也要面向套索者。如果玩起來太講究，可以在它很近時取消面向檢查。
+            </li>
+            <li>
+              <b>原有漏洞：</b>被壓制時按 R 或數字鍵仍會換彈或換武器（改動前就是這樣），在
+              <code>startReload</code> 和 <code>switchWeapon</code> 各加一行就能擋。
+            </li>
+            <li><b>網路檢查：</b>客戶端現在會預測自救時間，提交前值得跑一次 netcode-reviewer。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ Part 2 ============ -->
+      <section>
+        <div class="eyebrow">第二部分 · 檢討（未改動任何檔案）</div>
+        <h2>所有特感對照 L4D2 / Back 4 Blood</h2>
+
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>我們的</th>
+                <th>最接近的</th>
+                <th>評價</th>
+                <th>主要缺口</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>跳躍者</td>
+                <td>Hunter</td>
+                <td><span class="tag ok">可用</span></td>
+                <td>空中推停、空中擊殺沒有回報</td>
+              </tr>
+              <tr>
+                <td>膨脹怪</td>
+                <td>Boomer / Exploder</td>
+                <td><span class="tag ok">沒問題</span></td>
+                <td>有點耐打</td>
+              </tr>
+              <tr>
+                <td>衝鋒者</td>
+                <td>Charger</td>
+                <td><span class="tag ok">大致好</span></td>
+                <td>推停衝鋒沒回報；擠在一起不受懲罰</td>
+              </tr>
+              <tr>
+                <td>流涎怪</td>
+                <td>Spitter</td>
+                <td><span class="tag warn">普通</span></td>
+                <td>固定傷害，沒有「快離開」的壓力</td>
+              </tr>
+              <tr>
+                <td>鬧鐘怪</td>
+                <td>Snitcher</td>
+                <td><span class="tag ok">沒問題</span></td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td>套索者</td>
+                <td>Smoker</td>
+                <td><span class="tag done">本次已改</span></td>
+                <td>確認隊友看得到套索線</td>
+              </tr>
+              <tr>
+                <td>背背怪</td>
+                <td>Jockey</td>
+                <td><span class="tag bad">最弱</span></td>
+                <td>被騎者最多 10 秒完全無事可做</td>
+              </tr>
+              <tr>
+                <td>哭泣者</td>
+                <td>Witch</td>
+                <td><span class="tag warn">缺技術解法</span></td>
+                <td>不能在她起身前秒殺</td>
+              </tr>
+              <tr>
+                <td>巨漢</td>
+                <td>Tank / B4B 頭目</td>
+                <td><span class="tag bad">血牛</span></td>
+                <td>後退或轉角永遠安全；隊友沒有站位理由</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid2">
+          <div class="card ok">
+            <div class="head">
+              <h3>跳躍者</h3>
+              <span class="vs">對照 Hunter</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              120 血。蹲 0.6 秒（有聲音提示），以 17 m/s 撲出，20 傷害加擊退，<b>不壓制</b>，4.5
+              秒後可再撲。空中被推硬直 0.7 秒。
+            </p>
+            <div class="label">L4D2</div>
+            <p>
+              約 250
+              血。尖叫蹲下，撲倒壓制並撕咬，直到隊友推開或殺死。反制是空中推停（deadstop）和空中擊殺（skeet）。單人無救。
+            </p>
+            <div class="label">缺口</div>
+            <ul>
+              <li>推停和空中擊殺可以做到，但沒有回報、沒有回饋。</li>
+              <li>從不懲罰落單者。</li>
+            </ul>
+            <div class="label">建議</div>
+            <ul>
+              <li>空中被推硬直 0.7 → <b>1.6 秒</b>。</li>
+              <li>空中受到 <b>雙倍傷害</b>，霰彈一發可擊殺。</li>
+              <li>擊殺訊息顯示「推停！」／「空中擊殺！」。</li>
+              <li>可選：12 公尺內沒有隊友時，把人撲倒 1.5 秒（不能開槍），不是完整壓制。</li>
+            </ul>
+            <div class="ref">constants.ts:186 · room.ts:3169-3187 · combat.ts:261-267</div>
+          </div>
+
+          <div class="card ok">
+            <div class="head">
+              <h3>膨脹怪</h3>
+              <span class="vs">對照 Boomer / Exploder</span>
+            </div>
+            <div class="label">我們</div>
+            <p>90 血。走近到 1.7 公尺內自爆，範圍 4.6 公尺，14 傷害，沾上黏液的人會被屍潮追。</p>
+            <div class="label">L4D2</div>
+            <p>50 血。近距嘔吐，被殺時爆開。反制是推開、退後再射。</p>
+            <div class="label">評價</div>
+            <p>運作良好：推一下加後退可拉開約 7 公尺，超出爆炸範圍。易讀，接近 B4B 的 Exploder。</p>
+            <div class="label">建議（低優先）</div>
+            <ul>
+              <li>血量 90 → <b>70</b>。</li>
+              <li>被推後 <b>1 秒</b>內不會自爆，保證「推再退」一定有效。</li>
+            </ul>
+            <div class="ref">room.ts:3486 · room.ts:1466-1485</div>
+          </div>
+
+          <div class="card ok">
+            <div class="head">
+              <h3>衝鋒者</h3>
+              <span class="vs">對照 Charger</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              420 血。蓄力 0.95 秒（刮地聲加塵土），以 14 m/s 衝鋒，只撞第一個人。身後 3
+              公尺內有牆就被壓制：每秒 8 傷害，最多 6 秒。隊友打 180 傷害可救，推一下算
+              60。撞牆則自己暈 2.2 秒。
+            </p>
+            <div class="label">L4D2</div>
+            <p>600 血。抓走一人並撞散其他人。反制是近戰一擊放倒衝鋒中的 Charger（level）或側閃。</p>
+            <div class="label">好的地方</div>
+            <p>推已經能停住衝鋒，等於有簡化版的 level；撞牆暈眩是好的懲罰窗口。</p>
+            <div class="label">缺口</div>
+            <ul>
+              <li>停住衝鋒看起來和普通推一樣，沒回報。</li>
+              <li>只撞一人，走廊裡擠成一團不受懲罰。</li>
+            </ul>
+            <div class="label">建議</div>
+            <ul>
+              <li>
+                衝鋒中被推或近戰命中：硬直 <b>2.2 秒</b>（和撞牆一樣），近戰 <b>3 倍</b>傷害。
+              </li>
+              <li>衝鋒路線 1.2 公尺內的其他人被撞開：6 傷害、擊退 9，教玩家分散。</li>
+            </ul>
+            <div class="ref">room.ts:3072-3104 · room.ts:1232-1258 · combat.ts:256-261</div>
+          </div>
+
+          <div class="card warn">
+            <div class="head">
+              <h3>流涎怪</h3>
+              <span class="vs">對照 Spitter / Stinger</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              100 血。每 7.5 秒吐一次，瞄準你站的位置（不預判）。酸液 0.5 秒後開始傷害，固定每秒
+              10。不會吐倒地或被壓制的人（對 chibi 風格是好的放寬）。
+            </p>
+            <div class="label">L4D2</div>
+            <p>100 血，冷卻約 20 秒。酸液傷害會快速上升。核心組合是吐在被壓制的人身上。</p>
+            <div class="label">缺口</div>
+            <ul>
+              <li>固定傷害：踩一下和站著不走代價一樣，沒有「快出來」的升級感。</li>
+              <li>7.5 秒冷卻，兩隻就鋪滿地面。</li>
+            </ul>
+            <div class="label">建議</div>
+            <ul>
+              <li>
+                每人計算在酸液內的時間：傷害 1.5 秒內從每秒 <b>4 升到 20</b>，離開 1 秒後重置。
+              </li>
+              <li>冷卻 7.5 → <b>10 秒</b>。</li>
+            </ul>
+            <div class="ref">constants.ts:238-241 · room.ts:3057-3064 · room.ts:1085-1097</div>
+          </div>
+
+          <div class="card ok">
+            <div class="head">
+              <h3>鬧鐘怪</h3>
+              <span class="vs">對照 Snitcher（B4B）</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              60 血。保持距離，28 公尺內看到人就響 3
+              秒，然後叫來小屍潮並逃走。推一下可中斷。橫幅和聲音都好。
+            </p>
+            <div class="label">B4B</div>
+            <p>被攻擊或發現時尖叫叫屍潮，解法是馬上集火。</p>
+            <div class="label">評價 / 建議</div>
+            <p>
+              沒有大問題，3 秒加橫幅是公平的。可選：響的時候透過牆壁顯示淡輪廓，因為它常在視線外響。
+            </p>
+            <div class="ref">room.ts:3514-3524 · room.ts:3158-3167</div>
+          </div>
+
+          <div class="card done">
+            <div class="head">
+              <h3>套索者</h3>
+              <span class="vs">對照 Smoker</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              5–20 公尺套索，蓄力 0.9 秒（口哨提示），以 3.4 m/s 拉近後勒住。隊友推開被套者可救。
+            </p>
+            <div class="label">評價</div>
+            <p>加上本次的傷害破索和自救後，機制已經完整。</p>
+            <div class="label">待確認</div>
+            <p>隊友要看得到圍巾套索線才能射，交給 renderer 檢查。</p>
+            <div class="ref">room.ts:3121-3127 · combat.ts:270-276</div>
+          </div>
+
+          <div class="card bad">
+            <div class="head">
+              <h3>背背怪</h3>
+              <span class="vs">對照 Jockey</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              130 血。3.5–10 公尺撲上去騎人，以 2.7 m/s 把人帶離最近的隊友，每秒 6 傷害，最多 10
+              秒。隊友推或殺死可救。
+            </p>
+            <div class="label">L4D2</div>
+            <p>325 血。把人帶向危險地帶；被騎者可以往反方向按來減慢它。</p>
+            <div class="label">缺口</div>
+            <ul>
+              <li>被騎者完全不能操作。10 秒無事可做是整個遊戲最無聊的狀態。</li>
+              <li>帶路不考慮危險地帶，錯過最精彩的時刻。</li>
+            </ul>
+            <div class="label">建議</div>
+            <ul>
+              <li>
+                騎乘時把被騎者的移動鍵傳到伺服器：逆向推降到 <b>1.0 m/s</b>，順向推升到 <b>3.5</b>。
+              </li>
+              <li>6 公尺內有黏液或火時，帶路偏向那裡。</li>
+            </ul>
+            <div class="ref">room.ts:3128-3140</div>
+          </div>
+
+          <div class="card warn">
+            <div class="head">
+              <h3>哭泣者</h3>
+              <span class="vs">對照 Witch / Hag</span>
+            </div>
+            <div class="label">我們</div>
+            <p>
+              900 血。站在 6 公尺內她視線裡會累積怒氣，35% 時低吼，受傷立刻醒。醒後 7.6 m/s、一下 70
+              傷害，推不動（推只算傷害），目標倒下後跑走。
+            </p>
+            <div class="label">L4D2</div>
+            <p>
+              1000
+              血。距離、手電筒照她、噪音都會加驚擾值。可以在她起身前用近距霰彈秒殺（crown）。普通難度打倒地，專家難度直接殺死。
+            </p>
+            <div class="label">缺口</div>
+            <ul>
+              <li>不能秒殺：只有繞開或硬吃，沒有技術路線。</li>
+              <li>手電筒不影響她，少了「關燈偷偷繞過」的時刻。</li>
+            </ul>
+            <div class="label">建議</div>
+            <ul>
+              <li>
+                坐著時受到傷害 <b>×6</b>（爆頭 <b>×8</b>）：近距霰彈爆頭一發可殺（900
+                血），打偏照舊吵醒。
+              </li>
+              <li>手電筒照到她時怒氣每秒 <b>+1</b>（手電筒狀態應該已同步給渲染）。</li>
+            </ul>
+            <div class="ref">room.ts:1177-1208</div>
+          </div>
+
+          <div class="card bad">
+            <div class="head">
+              <h3>巨漢</h3>
+              <span class="vs">對照 Tank / Ogre、Breaker</span>
+            </div>
+            <div class="label">我們</div>
+            <ul>
+              <li>1–4 人時血量 2200 / 3300 / 4400 / 5500；6 人起變成兩隻共用血量。</li>
+              <li>移速 5.3 m/s（玩家 5.6），距離超過 9 公尺時 1.3 倍追趕。</li>
+              <li>一拳 26 傷害、擊退 13。推不動。</li>
+              <li>沒有遠程攻擊，沒有弱點。</li>
+            </ul>
+            <div class="label">L4D2 / B4B</div>
+            <p>
+              Tank 4000
+              血，拳打飛人，遠距丟石頭（有蓄力和閃避窗口），會把車和垃圾箱打向隊伍，怕火。B4B
+              頭目有弱點，獎勵集中瞄準和包抄。
+            </p>
+            <div class="label">缺口</div>
+            <ul>
+              <li>沒有遠程：轉角或後退永遠安全，戰鬥就是射血牛。</li>
+              <li>沒有站位配合：被追的人拉著跑，其他人射。</li>
+            </ul>
+            <div class="label">建議</div>
+            <ul>
+              <li>
+                <b>背部弱點：</b>從背後射 <b>1.75 倍</b>傷害（沿用
+                <code>armoredFront</code> 的面向判定），其他三人有理由繞後。
+              </li>
+              <li>
+                <b>投擲碎塊：</b>12–30 公尺、有視線時使用，冷卻 8 秒。1.2
+                秒預警（舉起碎塊加低吼），18 m/s 慢速拋物線，地上有落點標記。1.5 公尺內 20
+                傷害加擊倒，可側閃躲開。
+              </li>
+            </ul>
+            <div class="ref">tuning.ts:303 · tuning.ts:312 · room.ts:3042-3045</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>所有壓制型共通的公平問題</h2>
+        <p>
+          三種壓制型特感把任何活著、沒被壓制的隊友都算作「能救的人」，就算遠在 80
+          公尺外。隊伍分散時永遠吃滿整段壓制。惡夢難度（傷害 ×2.2）下，衝鋒者壓滿 6 秒約 105
+          傷害，套索者套滿約 158，都能從滿血打死而無法應對。
+        </p>
+        <p>
+          對 L4D 風格來說嚴苛是對的，但可以考慮：<b>只在簡單／普通難度</b>，只把 30
+          公尺路徑距離內的隊友算作能救的人。
+        </p>
+        <div class="ref">room.ts:3112-3118 · room.ts:3150-3151</div>
+      </section>
+
+      <section>
+        <h2>影響 / 成本前五名</h2>
+        <ol class="top">
+          <li>
+            <b>哭泣者秒殺 + 手電筒怒氣</b>：便宜。<code>damageZombie</code> 一個倍率加
+            <code>weeperTick</code> 一個手電筒項。把她從「稅」變成技術時刻和團隊口令（「關燈」）。
+          </li>
+          <li>
+            <b>推停、空中擊殺、停住衝鋒的回報</b>：便宜，只改 <code>combat.ts</code> 和
+            <code>tickLeap</code>，加擊殺訊息。讓推這個核心團隊動作更爽。
+          </li>
+          <li>
+            <b>巨漢背部弱點</b
+            >：便宜，命中判定加角度檢查和不同顏色的命中火花。產生「誘敵加包抄」的配合。
+          </li>
+          <li>
+            <b>背背怪被騎者可以抵抗</b>：中等。被壓制時傳送輸入、伺服器帶路計算、HUD
+            提示。修掉最長的無事可做時段。
+          </li>
+          <li>
+            <b>巨漢投擲碎塊</b
+            >：較貴。新狀態、投擲物事件、渲染、預警音效、落點標記。終結安全拉扯，給巨漢第二個可讀的招式。
+          </li>
+        </ol>
+        <p>次選：流涎怪酸液傷害上升（便宜）、衝鋒者撞開人群（便宜到中等）。</p>
+      </section>
+
+      <section class="grid2">
+        <div class="card">
+          <h3>缺少的類型</h3>
+          <ul>
+            <li>
+              <b>只懲罰落單者的壓制型</b>（像
+              Hunter）。我們三種壓制型對整隊一樣狠。讓跳躍者只撲倒落單者（見上）就能補上，不必加第四種壓制。
+            </li>
+            <li>
+              <b>頭目和場地互動</b>（像 Tank 打車、B4B
+              弱點階段）。背部弱點加投擲已涵蓋大部分；可打飛的道具之後再交給 map-designer。
+            </li>
+          </ul>
+          <p>不建議再加新特感：陣容已涵蓋 L4D2 四種壓制型加 B4B 的警報型。</p>
+        </div>
+        <div class="card">
+          <h3>建議分工</h3>
+          <ul>
+            <li><b>gameplay-tuner：</b>第 1、2、3 項的數值、流涎怪酸液、救援距離規則。</li>
+            <li><b>zombie-ai-designer：</b>第 4、5 項、衝鋒者撞開人群。</li>
+            <li><b>sound-designer：</b>推停、空中擊殺、投擲的音效。</li>
+            <li><b>renderer：</b>投擲落點標記、套索線。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ Part 3 ============ -->
+      <section>
+        <div class="eyebrow">第三部分 · 新頭目提案（未實作）</div>
+        <h2>新頭目</h2>
+        <p>
+          現在只有兩個大型威脅：巨漢（追著打的血牛）和哭泣者（繞開或吵醒）。下面五個提案各補一個缺少的玩法，全部從劇情的設定出發：每個睡行者都在演自己的夢。血量以
+          4 人普通難度為準，和巨漢一樣按人數縮放（巨漢 4 人是 5500）。
+        </p>
+
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>頭目</th>
+                <th>章節</th>
+                <th>補的缺口</th>
+                <th>重用現有系統</th>
+                <th>成本</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>宵夜大胃王</td>
+                <td>1 · 市中心</td>
+                <td>救援型頭目</td>
+                <td>壓制、自救、破壓制傷害</td>
+                <td><span class="tag ok">中</span></td>
+              </tr>
+              <tr>
+                <td>夜班護士</td>
+                <td>2 · 醫院</td>
+                <td>支援／補血型，教目標優先</td>
+                <td>命中球、殭屍生成</td>
+                <td><span class="tag ok">中</span></td>
+              </tr>
+              <tr>
+                <td>枕頭山</td>
+                <td>2–3 · 任何寬敞地帶</td>
+                <td>分裂型，獎勵範圍武器</td>
+                <td>殭屍生成、爆炸傷害</td>
+                <td><span class="tag ok">低–中</span></td>
+              </tr>
+              <tr>
+                <td>敲鐘人</td>
+                <td>4 · 松果山</td>
+                <td>場地／掩體型，有節奏</td>
+                <td>視線判定、屍潮呼叫</td>
+                <td><span class="tag warn">高</span></td>
+              </tr>
+              <tr>
+                <td>主管</td>
+                <td>3 或 4（劇情決定）</td>
+                <td>指揮型，強化特感</td>
+                <td>導演、特感生成</td>
+                <td><span class="tag warn">中–高</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid2">
+          <div class="card ok">
+            <div class="head">
+              <h3>宵夜大胃王</h3>
+              <span class="tag ok">推薦先做</span>
+            </div>
+            <p class="vs">第 1 章 · 宵夜夢：半夜爬起來找東西吃，吃不飽</p>
+            <div class="label">外觀</div>
+            <p>圓滾滾的大個子，睡衣沾滿醬汁，圍著餐巾，抱著空的雪櫃門。肚子會發光。</p>
+            <div class="label">招式</div>
+            <ul>
+              <li>
+                <b>深吸氣：</b>1.2 秒預警（肚子鼓起、吸氣聲、地上有錐形氣流線），然後 8
+                公尺錐形範圍把人往它拉，每秒 4 m/s。
+              </li>
+              <li><b>吞下：</b>拉到 1.5 公尺內就把人吞進肚子（被吞者畫面變成肚子內部）。</li>
+              <li><b>拍打：</b>近身一拍 20 傷害、擊退。</li>
+            </ul>
+            <div class="label">反制</div>
+            <ul>
+              <li>隊友射發光的肚子：累積 <b>150</b> 傷害就把人吐出來，它硬直 2 秒。</li>
+              <li>被吞者<b>在肚子裡還能開槍</b>，傷害 ×3。單人也能自己打出來，6 秒後一定吐出。</li>
+              <li>側閃或躲到柱子後面可以避開吸氣。</li>
+            </ul>
+            <div class="label">數值</div>
+            <p>血量 4200，移速 4.0 m/s（比玩家慢），吸氣冷卻 10 秒，肚子裡每秒 6 傷害。</p>
+            <div class="label">為什麼先做</div>
+            <p>
+              吞下就是一種壓制：直接沿用這次做好的壓制、自救和破壓制傷害程式碼。「隊友射肚子」是很清楚的團隊口令。
+            </p>
+          </div>
+
+          <div class="card ok">
+            <div class="head">
+              <h3>夜班護士</h3>
+              <span class="tag">支援型</span>
+            </div>
+            <p class="vs">第 2 章 · 聖瑪麗金醫院 · 夢見自己在值夜班，要把每個病人蓋好被子</p>
+            <div class="label">外觀</div>
+            <p>高大的護士，推著布草車，車上的點滴架掛著三包發光的紫色 Hush 點滴。</p>
+            <div class="label">招式</div>
+            <ul>
+              <li>
+                <b>蓋被子：</b>每 5 秒把 10 公尺內一隻被打倒的普通殭屍「蓋好」，1.5
+                秒後它重新站起來（有一條光線連著，看得出她在救誰）。
+              </li>
+              <li>
+                <b>拋被單：</b>15 公尺內丟一張被單罩住一個倖存者：畫面被蓋住、移速 −40%，3
+                秒或隊友推一下就解開。
+              </li>
+              <li>本身攻擊弱，一下 15 傷害。</li>
+            </ul>
+            <div class="label">反制</div>
+            <ul>
+              <li>
+                射爆三包點滴（各
+                <b>150</b>
+                血）：每爆一包，救人速度變慢；三包都爆就停止救人，她生氣，移速提高、攻擊變 30。
+              </li>
+              <li>不先處理點滴，屍潮打不完。教「先打支援」。</li>
+            </ul>
+            <div class="label">數值</div>
+            <p>血量 3000（不含點滴），移速 4.6 m/s。</p>
+          </div>
+
+          <div class="card ok">
+            <div class="head">
+              <h3>枕頭山</h3>
+              <span class="tag">分裂型</span>
+            </div>
+            <p class="vs">第 2 或 3 章 · 一場睡衣派對的夢：十幾個睡行者擠在同一張大被子下</p>
+            <div class="label">外觀</div>
+            <p>一座會走路的被子小山，下面伸出很多隻穿拖鞋的腳，頂上堆滿枕頭。</p>
+            <div class="label">招式</div>
+            <ul>
+              <li>慢慢壓過來，被壓到 25 傷害並撲倒 1 秒。</li>
+              <li>受傷時掉下枕頭，羽毛擋視線。</li>
+            </ul>
+            <div class="label">反制 / 分裂</div>
+            <ul>
+              <li>
+                血量降到一半：分成 <b>2 座</b>小山；再降到一半：每座分成 <b>2 座</b>，最後 4
+                座小山各自追不同的人。
+              </li>
+              <li>最後的小山被打倒時，被子下爬出 4–6 隻普通殭屍。</li>
+              <li>火焰和爆炸對被子 ×1.5 傷害，鼓勵把燃燒彈留到這裡。</li>
+            </ul>
+            <div class="label">數值</div>
+            <p>總血量 4800（2400 → 2 × 1200 → 4 × 600），移速 3.6 → 4.4 → 5.2 m/s（越小越快）。</p>
+          </div>
+
+          <div class="card warn">
+            <div class="head">
+              <h3>敲鐘人</h3>
+              <span class="tag warn">終章頭目</span>
+            </div>
+            <p class="vs">第 4 章 · 松果山 · 一個背著舊教堂大鐘的巨人，夢見自己要叫全城「安靜」</p>
+            <div class="label">為什麼適合</div>
+            <p>
+              睡行者會被鐘聲吸引；「早晨之鐘」是結局的關鍵。敲鐘人是它的反面：一口要大家繼續沉睡的鐘。最後一章的對手。
+            </p>
+            <div class="label">招式</div>
+            <ul>
+              <li>
+                <b>震波：</b>舉起鐘（1.5 秒預警，鐘口發光），砸地放出一圈擴散震波，20
+                傷害加擊倒。可以<b>跳過</b>或躲到矮牆後。
+              </li>
+              <li><b>召喚：</b>每第三次敲鐘叫來一小波屍潮。</li>
+              <li><b>近身：</b>用鐘掃一下，30 傷害。</li>
+            </ul>
+            <div class="label">反制</div>
+            <ul>
+              <li>
+                鐘舉起時露出鐘舌（弱點），射中 ×3 傷害；累積 300 傷害讓鐘卡住 5
+                秒，這段時間它不能召喚也不能放震波。
+              </li>
+              <li>場地要有矮牆和高台，掩體決定生死。</li>
+            </ul>
+            <div class="label">數值</div>
+            <p>血量 7000，移速 4.4 m/s，敲鐘間隔 6 秒。成本高：新動畫、震波特效、地圖要配合。</p>
+          </div>
+
+          <div class="card warn">
+            <div class="head">
+              <h3>主管</h3>
+              <span class="tag warn">需要劇情確認</span>
+            </div>
+            <p class="vs">第 3 或 4 章 · 一個穿西裝的睡行者，夢見自己還在開董事會</p>
+            <div class="label">劇情注意</div>
+            <p>
+              結局只留下 Pell
+              的空轎車和打開的「主管休息組」，故意不說他去了哪裡。這個頭目可以暗示是他，但也會把謎底說破。要交給
+              story-writer 決定，或只做成「某個 Dreamwell 高層」。
+            </p>
+            <div class="label">招式</div>
+            <ul>
+              <li>
+                <b>指派任務：</b>指著一個倖存者（頭上出現紅色文件夾標記），之後 10
+                秒所有特感優先攻擊這個人。
+              </li>
+              <li><b>開會：</b>附近特感冷卻 −30%，移速 +15%。</li>
+              <li>本身躲在後面，遇到人就叫附近的殭屍擋（像擋箭牌）。</li>
+            </ul>
+            <div class="label">反制</div>
+            <ul>
+              <li>被標記的人往隊友身邊靠，大家保護他；或派人繞過人牆直接打主管。</li>
+              <li>血量低（2500），難點是找到並接近他，不是硬打。</li>
+            </ul>
+            <div class="label">數值</div>
+            <p>血量 2500，移速 5.0 m/s，指派冷卻 15 秒。</p>
+          </div>
+
+          <div class="card">
+            <h3>放在哪裡</h3>
+            <ul>
+              <li>巨漢保留為通用頭目（每章一隻、有暱稱，加上最後堅守）。</li>
+              <li>
+                新頭目各自成為一章的<b>招牌事件</b>：在固定步驟出現一次，有自己的電台台詞和暱稱，和巨漢步驟分開。
+              </li>
+              <li>之後可以讓最後堅守的「巨漢階段」在該章換成招牌頭目。</li>
+              <li>不建議隨機出現：每個頭目都需要合適的場地（柱子、矮牆、空地）。</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>建議順序</h3>
+            <ol>
+              <li><b>宵夜大胃王</b>：最多重用、團隊口令最清楚。</li>
+              <li><b>夜班護士</b>：補上支援型，第 2 章醫院正好合適。</li>
+              <li><b>敲鐘人</b>：終章頭目，劇情回報最大，但要地圖配合。</li>
+            </ol>
+            <p>
+              枕頭山可以當較便宜的備選；主管要先等劇情決定。每個頭目都需要 art-director
+              出外觀、zombie-ai-designer 做行為、sound-designer 做預警音效。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <footer>檔案行號是檢討當時的位置，改動後可能偏移。頭目數值是起點，要實際玩過再調。</footer>
     </div>
-    <div class="card done">
-      <div class="head"><h3>2. 自救</h3><span class="tag done">已完成</span></div>
-      <ul>
-        <li>被套中後 <b>0.35 秒</b>內仍可開槍和推。這段時間快速開兩槍手槍就能掙脫。</li>
-        <li>整段套索期間，只要面向套索者而且它在推的距離內，推一下就掙脫，套索者硬直 1.2 秒。</li>
-        <li>在距離內時提示文字變成「套索者就在面前——把它推開！」。</li>
-        <li>投擲物、醫療品、使用物件仍然鎖住。</li>
-        <li>伺服器多給 0.2 秒寬限，約 200 ms ping 的玩家也有完整時間。</li>
-      </ul>
-      <div class="ref">server/combat.ts selfClear · client/src/main.ts selfClear</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3>驗證</h3>
-    <ul>
-      <li>型別檢查通過，煙霧測試通過（但煙霧測試不會生成套索者）。</li>
-      <li>另寫腳本直接跑伺服器房間，9 項檢查全過：30 傷害不斷、55 傷害斷；自救時間內的槍有效、之後無效；8 公尺外推不算；5 秒後近距面向推可掙脫、背向不行；背背怪不能自救；投擲仍被鎖。</li>
-      <li>還沒在瀏覽器裡實際玩過。</li>
-    </ul>
-  </div>
-
-  <div class="note">
-    <h3 style="margin-bottom:8px">待你決定</h3>
-    <ul>
-      <li><b>面向規則：</b>被勒住時推也要面向套索者。如果玩起來太講究，可以在它很近時取消面向檢查。</li>
-      <li><b>原有漏洞：</b>被壓制時按 R 或數字鍵仍會換彈或換武器（改動前就是這樣），在 <code>startReload</code> 和 <code>switchWeapon</code> 各加一行就能擋。</li>
-      <li><b>網路檢查：</b>客戶端現在會預測自救時間，提交前值得跑一次 netcode-reviewer。</li>
-    </ul>
-  </div>
-</section>
-
-<!-- ============ Part 2 ============ -->
-<section>
-  <div class="eyebrow">第二部分 · 檢討（未改動任何檔案）</div>
-  <h2>所有特感對照 L4D2 / Back 4 Blood</h2>
-
-  <div class="scroll"><table>
-    <thead><tr><th>我們的</th><th>最接近的</th><th>評價</th><th>主要缺口</th></tr></thead>
-    <tbody>
-      <tr><td>跳躍者</td><td>Hunter</td><td><span class="tag ok">可用</span></td><td>空中推停、空中擊殺沒有回報</td></tr>
-      <tr><td>膨脹怪</td><td>Boomer / Exploder</td><td><span class="tag ok">沒問題</span></td><td>有點耐打</td></tr>
-      <tr><td>衝鋒者</td><td>Charger</td><td><span class="tag ok">大致好</span></td><td>推停衝鋒沒回報；擠在一起不受懲罰</td></tr>
-      <tr><td>流涎怪</td><td>Spitter</td><td><span class="tag warn">普通</span></td><td>固定傷害，沒有「快離開」的壓力</td></tr>
-      <tr><td>鬧鐘怪</td><td>Snitcher</td><td><span class="tag ok">沒問題</span></td><td>—</td></tr>
-      <tr><td>套索者</td><td>Smoker</td><td><span class="tag done">本次已改</span></td><td>確認隊友看得到套索線</td></tr>
-      <tr><td>背背怪</td><td>Jockey</td><td><span class="tag bad">最弱</span></td><td>被騎者最多 10 秒完全無事可做</td></tr>
-      <tr><td>哭泣者</td><td>Witch</td><td><span class="tag warn">缺技術解法</span></td><td>不能在她起身前秒殺</td></tr>
-      <tr><td>巨漢</td><td>Tank / B4B 頭目</td><td><span class="tag bad">血牛</span></td><td>後退或轉角永遠安全；隊友沒有站位理由</td></tr>
-    </tbody>
-  </table></div>
-
-  <div class="grid2">
-
-    <div class="card ok">
-      <div class="head"><h3>跳躍者</h3><span class="vs">對照 Hunter</span></div>
-      <div class="label">我們</div>
-      <p>120 血。蹲 0.6 秒（有聲音提示），以 17 m/s 撲出，20 傷害加擊退，<b>不壓制</b>，4.5 秒後可再撲。空中被推硬直 0.7 秒。</p>
-      <div class="label">L4D2</div>
-      <p>約 250 血。尖叫蹲下，撲倒壓制並撕咬，直到隊友推開或殺死。反制是空中推停（deadstop）和空中擊殺（skeet）。單人無救。</p>
-      <div class="label">缺口</div>
-      <ul><li>推停和空中擊殺可以做到，但沒有回報、沒有回饋。</li><li>從不懲罰落單者。</li></ul>
-      <div class="label">建議</div>
-      <ul><li>空中被推硬直 0.7 → <b>1.6 秒</b>。</li><li>空中受到 <b>雙倍傷害</b>，霰彈一發可擊殺。</li><li>擊殺訊息顯示「推停！」／「空中擊殺！」。</li><li>可選：12 公尺內沒有隊友時，把人撲倒 1.5 秒（不能開槍），不是完整壓制。</li></ul>
-      <div class="ref">constants.ts:186 · room.ts:3169-3187 · combat.ts:261-267</div>
-    </div>
-
-    <div class="card ok">
-      <div class="head"><h3>膨脹怪</h3><span class="vs">對照 Boomer / Exploder</span></div>
-      <div class="label">我們</div>
-      <p>90 血。走近到 1.7 公尺內自爆，範圍 4.6 公尺，14 傷害，沾上黏液的人會被屍潮追。</p>
-      <div class="label">L4D2</div>
-      <p>50 血。近距嘔吐，被殺時爆開。反制是推開、退後再射。</p>
-      <div class="label">評價</div>
-      <p>運作良好：推一下加後退可拉開約 7 公尺，超出爆炸範圍。易讀，接近 B4B 的 Exploder。</p>
-      <div class="label">建議（低優先）</div>
-      <ul><li>血量 90 → <b>70</b>。</li><li>被推後 <b>1 秒</b>內不會自爆，保證「推再退」一定有效。</li></ul>
-      <div class="ref">room.ts:3486 · room.ts:1466-1485</div>
-    </div>
-
-    <div class="card ok">
-      <div class="head"><h3>衝鋒者</h3><span class="vs">對照 Charger</span></div>
-      <div class="label">我們</div>
-      <p>420 血。蓄力 0.95 秒（刮地聲加塵土），以 14 m/s 衝鋒，只撞第一個人。身後 3 公尺內有牆就被壓制：每秒 8 傷害，最多 6 秒。隊友打 180 傷害可救，推一下算 60。撞牆則自己暈 2.2 秒。</p>
-      <div class="label">L4D2</div>
-      <p>600 血。抓走一人並撞散其他人。反制是近戰一擊放倒衝鋒中的 Charger（level）或側閃。</p>
-      <div class="label">好的地方</div>
-      <p>推已經能停住衝鋒，等於有簡化版的 level；撞牆暈眩是好的懲罰窗口。</p>
-      <div class="label">缺口</div>
-      <ul><li>停住衝鋒看起來和普通推一樣，沒回報。</li><li>只撞一人，走廊裡擠成一團不受懲罰。</li></ul>
-      <div class="label">建議</div>
-      <ul><li>衝鋒中被推或近戰命中：硬直 <b>2.2 秒</b>（和撞牆一樣），近戰 <b>3 倍</b>傷害。</li><li>衝鋒路線 1.2 公尺內的其他人被撞開：6 傷害、擊退 9，教玩家分散。</li></ul>
-      <div class="ref">room.ts:3072-3104 · room.ts:1232-1258 · combat.ts:256-261</div>
-    </div>
-
-    <div class="card warn">
-      <div class="head"><h3>流涎怪</h3><span class="vs">對照 Spitter / Stinger</span></div>
-      <div class="label">我們</div>
-      <p>100 血。每 7.5 秒吐一次，瞄準你站的位置（不預判）。酸液 0.5 秒後開始傷害，固定每秒 10。不會吐倒地或被壓制的人（對 chibi 風格是好的放寬）。</p>
-      <div class="label">L4D2</div>
-      <p>100 血，冷卻約 20 秒。酸液傷害會快速上升。核心組合是吐在被壓制的人身上。</p>
-      <div class="label">缺口</div>
-      <ul><li>固定傷害：踩一下和站著不走代價一樣，沒有「快出來」的升級感。</li><li>7.5 秒冷卻，兩隻就鋪滿地面。</li></ul>
-      <div class="label">建議</div>
-      <ul><li>每人計算在酸液內的時間：傷害 1.5 秒內從每秒 <b>4 升到 20</b>，離開 1 秒後重置。</li><li>冷卻 7.5 → <b>10 秒</b>。</li></ul>
-      <div class="ref">constants.ts:238-241 · room.ts:3057-3064 · room.ts:1085-1097</div>
-    </div>
-
-    <div class="card ok">
-      <div class="head"><h3>鬧鐘怪</h3><span class="vs">對照 Snitcher（B4B）</span></div>
-      <div class="label">我們</div>
-      <p>60 血。保持距離，28 公尺內看到人就響 3 秒，然後叫來小屍潮並逃走。推一下可中斷。橫幅和聲音都好。</p>
-      <div class="label">B4B</div>
-      <p>被攻擊或發現時尖叫叫屍潮，解法是馬上集火。</p>
-      <div class="label">評價 / 建議</div>
-      <p>沒有大問題，3 秒加橫幅是公平的。可選：響的時候透過牆壁顯示淡輪廓，因為它常在視線外響。</p>
-      <div class="ref">room.ts:3514-3524 · room.ts:3158-3167</div>
-    </div>
-
-    <div class="card done">
-      <div class="head"><h3>套索者</h3><span class="vs">對照 Smoker</span></div>
-      <div class="label">我們</div>
-      <p>5–20 公尺套索，蓄力 0.9 秒（口哨提示），以 3.4 m/s 拉近後勒住。隊友推開被套者可救。</p>
-      <div class="label">評價</div>
-      <p>加上本次的傷害破索和自救後，機制已經完整。</p>
-      <div class="label">待確認</div>
-      <p>隊友要看得到圍巾套索線才能射，交給 renderer 檢查。</p>
-      <div class="ref">room.ts:3121-3127 · combat.ts:270-276</div>
-    </div>
-
-    <div class="card bad">
-      <div class="head"><h3>背背怪</h3><span class="vs">對照 Jockey</span></div>
-      <div class="label">我們</div>
-      <p>130 血。3.5–10 公尺撲上去騎人，以 2.7 m/s 把人帶離最近的隊友，每秒 6 傷害，最多 10 秒。隊友推或殺死可救。</p>
-      <div class="label">L4D2</div>
-      <p>325 血。把人帶向危險地帶；被騎者可以往反方向按來減慢它。</p>
-      <div class="label">缺口</div>
-      <ul><li>被騎者完全不能操作。10 秒無事可做是整個遊戲最無聊的狀態。</li><li>帶路不考慮危險地帶，錯過最精彩的時刻。</li></ul>
-      <div class="label">建議</div>
-      <ul><li>騎乘時把被騎者的移動鍵傳到伺服器：逆向推降到 <b>1.0 m/s</b>，順向推升到 <b>3.5</b>。</li><li>6 公尺內有黏液或火時，帶路偏向那裡。</li></ul>
-      <div class="ref">room.ts:3128-3140</div>
-    </div>
-
-    <div class="card warn">
-      <div class="head"><h3>哭泣者</h3><span class="vs">對照 Witch / Hag</span></div>
-      <div class="label">我們</div>
-      <p>900 血。站在 6 公尺內她視線裡會累積怒氣，35% 時低吼，受傷立刻醒。醒後 7.6 m/s、一下 70 傷害，推不動（推只算傷害），目標倒下後跑走。</p>
-      <div class="label">L4D2</div>
-      <p>1000 血。距離、手電筒照她、噪音都會加驚擾值。可以在她起身前用近距霰彈秒殺（crown）。普通難度打倒地，專家難度直接殺死。</p>
-      <div class="label">缺口</div>
-      <ul><li>不能秒殺：只有繞開或硬吃，沒有技術路線。</li><li>手電筒不影響她，少了「關燈偷偷繞過」的時刻。</li></ul>
-      <div class="label">建議</div>
-      <ul><li>坐著時受到傷害 <b>×6</b>（爆頭 <b>×8</b>）：近距霰彈爆頭一發可殺（900 血），打偏照舊吵醒。</li><li>手電筒照到她時怒氣每秒 <b>+1</b>（手電筒狀態應該已同步給渲染）。</li></ul>
-      <div class="ref">room.ts:1177-1208</div>
-    </div>
-
-    <div class="card bad">
-      <div class="head"><h3>巨漢</h3><span class="vs">對照 Tank / Ogre、Breaker</span></div>
-      <div class="label">我們</div>
-      <ul>
-        <li>1–4 人時血量 2200 / 3300 / 4400 / 5500；6 人起變成兩隻共用血量。</li>
-        <li>移速 5.3 m/s（玩家 5.6），距離超過 9 公尺時 1.3 倍追趕。</li>
-        <li>一拳 26 傷害、擊退 13。推不動。</li>
-        <li>沒有遠程攻擊，沒有弱點。</li>
-      </ul>
-      <div class="label">L4D2 / B4B</div>
-      <p>Tank 4000 血，拳打飛人，遠距丟石頭（有蓄力和閃避窗口），會把車和垃圾箱打向隊伍，怕火。B4B 頭目有弱點，獎勵集中瞄準和包抄。</p>
-      <div class="label">缺口</div>
-      <ul><li>沒有遠程：轉角或後退永遠安全，戰鬥就是射血牛。</li><li>沒有站位配合：被追的人拉著跑，其他人射。</li></ul>
-      <div class="label">建議</div>
-      <ul><li><b>背部弱點：</b>從背後射 <b>1.75 倍</b>傷害（沿用 <code>armoredFront</code> 的面向判定），其他三人有理由繞後。</li><li><b>投擲碎塊：</b>12–30 公尺、有視線時使用，冷卻 8 秒。1.2 秒預警（舉起碎塊加低吼），18 m/s 慢速拋物線，地上有落點標記。1.5 公尺內 20 傷害加擊倒，可側閃躲開。</li></ul>
-      <div class="ref">tuning.ts:303 · tuning.ts:312 · room.ts:3042-3045</div>
-    </div>
-
-  </div>
-</section>
-
-<section>
-  <h2>所有壓制型共通的公平問題</h2>
-  <p>三種壓制型特感把任何活著、沒被壓制的隊友都算作「能救的人」，就算遠在 80 公尺外。隊伍分散時永遠吃滿整段壓制。惡夢難度（傷害 ×2.2）下，衝鋒者壓滿 6 秒約 105 傷害，套索者套滿約 158，都能從滿血打死而無法應對。</p>
-  <p>對 L4D 風格來說嚴苛是對的，但可以考慮：<b>只在簡單／普通難度</b>，只把 30 公尺路徑距離內的隊友算作能救的人。</p>
-  <div class="ref">room.ts:3112-3118 · room.ts:3150-3151</div>
-</section>
-
-<section>
-  <h2>影響 / 成本前五名</h2>
-  <ol class="top">
-    <li><b>哭泣者秒殺 + 手電筒怒氣</b>：便宜。<code>damageZombie</code> 一個倍率加 <code>weeperTick</code> 一個手電筒項。把她從「稅」變成技術時刻和團隊口令（「關燈」）。</li>
-    <li><b>推停、空中擊殺、停住衝鋒的回報</b>：便宜，只改 <code>combat.ts</code> 和 <code>tickLeap</code>，加擊殺訊息。讓推這個核心團隊動作更爽。</li>
-    <li><b>巨漢背部弱點</b>：便宜，命中判定加角度檢查和不同顏色的命中火花。產生「誘敵加包抄」的配合。</li>
-    <li><b>背背怪被騎者可以抵抗</b>：中等。被壓制時傳送輸入、伺服器帶路計算、HUD 提示。修掉最長的無事可做時段。</li>
-    <li><b>巨漢投擲碎塊</b>：較貴。新狀態、投擲物事件、渲染、預警音效、落點標記。終結安全拉扯，給巨漢第二個可讀的招式。</li>
-  </ol>
-  <p>次選：流涎怪酸液傷害上升（便宜）、衝鋒者撞開人群（便宜到中等）。</p>
-</section>
-
-<section class="grid2">
-  <div class="card">
-    <h3>缺少的類型</h3>
-    <ul>
-      <li><b>只懲罰落單者的壓制型</b>（像 Hunter）。我們三種壓制型對整隊一樣狠。讓跳躍者只撲倒落單者（見上）就能補上，不必加第四種壓制。</li>
-      <li><b>頭目和場地互動</b>（像 Tank 打車、B4B 弱點階段）。背部弱點加投擲已涵蓋大部分；可打飛的道具之後再交給 map-designer。</li>
-    </ul>
-    <p>不建議再加新特感：陣容已涵蓋 L4D2 四種壓制型加 B4B 的警報型。</p>
-  </div>
-  <div class="card">
-    <h3>建議分工</h3>
-    <ul>
-      <li><b>gameplay-tuner：</b>第 1、2、3 項的數值、流涎怪酸液、救援距離規則。</li>
-      <li><b>zombie-ai-designer：</b>第 4、5 項、衝鋒者撞開人群。</li>
-      <li><b>sound-designer：</b>推停、空中擊殺、投擲的音效。</li>
-      <li><b>renderer：</b>投擲落點標記、套索線。</li>
-    </ul>
-  </div>
-</section>
-
-<!-- ============ Part 3 ============ -->
-<section>
-  <div class="eyebrow">第三部分 · 新頭目提案（未實作）</div>
-  <h2>新頭目</h2>
-  <p>現在只有兩個大型威脅：巨漢（追著打的血牛）和哭泣者（繞開或吵醒）。下面五個提案各補一個缺少的玩法，全部從劇情的設定出發：每個睡行者都在演自己的夢。血量以 4 人普通難度為準，和巨漢一樣按人數縮放（巨漢 4 人是 5500）。</p>
-
-  <div class="scroll"><table>
-    <thead><tr><th>頭目</th><th>章節</th><th>補的缺口</th><th>重用現有系統</th><th>成本</th></tr></thead>
-    <tbody>
-      <tr><td>宵夜大胃王</td><td>1 · 市中心</td><td>救援型頭目</td><td>壓制、自救、破壓制傷害</td><td><span class="tag ok">中</span></td></tr>
-      <tr><td>夜班護士</td><td>2 · 醫院</td><td>支援／補血型，教目標優先</td><td>命中球、殭屍生成</td><td><span class="tag ok">中</span></td></tr>
-      <tr><td>枕頭山</td><td>2–3 · 任何寬敞地帶</td><td>分裂型，獎勵範圍武器</td><td>殭屍生成、爆炸傷害</td><td><span class="tag ok">低–中</span></td></tr>
-      <tr><td>敲鐘人</td><td>4 · 松果山</td><td>場地／掩體型，有節奏</td><td>視線判定、屍潮呼叫</td><td><span class="tag warn">高</span></td></tr>
-      <tr><td>主管</td><td>3 或 4（劇情決定）</td><td>指揮型，強化特感</td><td>導演、特感生成</td><td><span class="tag warn">中–高</span></td></tr>
-    </tbody>
-  </table></div>
-
-  <div class="grid2">
-
-    <div class="card ok">
-      <div class="head"><h3>宵夜大胃王</h3><span class="tag ok">推薦先做</span></div>
-      <p class="vs">第 1 章 · 宵夜夢：半夜爬起來找東西吃，吃不飽</p>
-      <div class="label">外觀</div>
-      <p>圓滾滾的大個子，睡衣沾滿醬汁，圍著餐巾，抱著空的雪櫃門。肚子會發光。</p>
-      <div class="label">招式</div>
-      <ul>
-        <li><b>深吸氣：</b>1.2 秒預警（肚子鼓起、吸氣聲、地上有錐形氣流線），然後 8 公尺錐形範圍把人往它拉，每秒 4 m/s。</li>
-        <li><b>吞下：</b>拉到 1.5 公尺內就把人吞進肚子（被吞者畫面變成肚子內部）。</li>
-        <li><b>拍打：</b>近身一拍 20 傷害、擊退。</li>
-      </ul>
-      <div class="label">反制</div>
-      <ul>
-        <li>隊友射發光的肚子：累積 <b>150</b> 傷害就把人吐出來，它硬直 2 秒。</li>
-        <li>被吞者<b>在肚子裡還能開槍</b>，傷害 ×3。單人也能自己打出來，6 秒後一定吐出。</li>
-        <li>側閃或躲到柱子後面可以避開吸氣。</li>
-      </ul>
-      <div class="label">數值</div>
-      <p>血量 4200，移速 4.0 m/s（比玩家慢），吸氣冷卻 10 秒，肚子裡每秒 6 傷害。</p>
-      <div class="label">為什麼先做</div>
-      <p>吞下就是一種壓制：直接沿用這次做好的壓制、自救和破壓制傷害程式碼。「隊友射肚子」是很清楚的團隊口令。</p>
-    </div>
-
-    <div class="card ok">
-      <div class="head"><h3>夜班護士</h3><span class="tag">支援型</span></div>
-      <p class="vs">第 2 章 · 聖瑪麗金醫院 · 夢見自己在值夜班，要把每個病人蓋好被子</p>
-      <div class="label">外觀</div>
-      <p>高大的護士，推著布草車，車上的點滴架掛著三包發光的紫色 Hush 點滴。</p>
-      <div class="label">招式</div>
-      <ul>
-        <li><b>蓋被子：</b>每 5 秒把 10 公尺內一隻被打倒的普通殭屍「蓋好」，1.5 秒後它重新站起來（有一條光線連著，看得出她在救誰）。</li>
-        <li><b>拋被單：</b>15 公尺內丟一張被單罩住一個倖存者：畫面被蓋住、移速 −40%，3 秒或隊友推一下就解開。</li>
-        <li>本身攻擊弱，一下 15 傷害。</li>
-      </ul>
-      <div class="label">反制</div>
-      <ul>
-        <li>射爆三包點滴（各 <b>150</b> 血）：每爆一包，救人速度變慢；三包都爆就停止救人，她生氣，移速提高、攻擊變 30。</li>
-        <li>不先處理點滴，屍潮打不完。教「先打支援」。</li>
-      </ul>
-      <div class="label">數值</div>
-      <p>血量 3000（不含點滴），移速 4.6 m/s。</p>
-    </div>
-
-    <div class="card ok">
-      <div class="head"><h3>枕頭山</h3><span class="tag">分裂型</span></div>
-      <p class="vs">第 2 或 3 章 · 一場睡衣派對的夢：十幾個睡行者擠在同一張大被子下</p>
-      <div class="label">外觀</div>
-      <p>一座會走路的被子小山，下面伸出很多隻穿拖鞋的腳，頂上堆滿枕頭。</p>
-      <div class="label">招式</div>
-      <ul>
-        <li>慢慢壓過來，被壓到 25 傷害並撲倒 1 秒。</li>
-        <li>受傷時掉下枕頭，羽毛擋視線。</li>
-      </ul>
-      <div class="label">反制 / 分裂</div>
-      <ul>
-        <li>血量降到一半：分成 <b>2 座</b>小山；再降到一半：每座分成 <b>2 座</b>，最後 4 座小山各自追不同的人。</li>
-        <li>最後的小山被打倒時，被子下爬出 4–6 隻普通殭屍。</li>
-        <li>火焰和爆炸對被子 ×1.5 傷害，鼓勵把燃燒彈留到這裡。</li>
-      </ul>
-      <div class="label">數值</div>
-      <p>總血量 4800（2400 → 2 × 1200 → 4 × 600），移速 3.6 → 4.4 → 5.2 m/s（越小越快）。</p>
-    </div>
-
-    <div class="card warn">
-      <div class="head"><h3>敲鐘人</h3><span class="tag warn">終章頭目</span></div>
-      <p class="vs">第 4 章 · 松果山 · 一個背著舊教堂大鐘的巨人，夢見自己要叫全城「安靜」</p>
-      <div class="label">為什麼適合</div>
-      <p>睡行者會被鐘聲吸引；「早晨之鐘」是結局的關鍵。敲鐘人是它的反面：一口要大家繼續沉睡的鐘。最後一章的對手。</p>
-      <div class="label">招式</div>
-      <ul>
-        <li><b>震波：</b>舉起鐘（1.5 秒預警，鐘口發光），砸地放出一圈擴散震波，20 傷害加擊倒。可以<b>跳過</b>或躲到矮牆後。</li>
-        <li><b>召喚：</b>每第三次敲鐘叫來一小波屍潮。</li>
-        <li><b>近身：</b>用鐘掃一下，30 傷害。</li>
-      </ul>
-      <div class="label">反制</div>
-      <ul>
-        <li>鐘舉起時露出鐘舌（弱點），射中 ×3 傷害；累積 300 傷害讓鐘卡住 5 秒，這段時間它不能召喚也不能放震波。</li>
-        <li>場地要有矮牆和高台，掩體決定生死。</li>
-      </ul>
-      <div class="label">數值</div>
-      <p>血量 7000，移速 4.4 m/s，敲鐘間隔 6 秒。成本高：新動畫、震波特效、地圖要配合。</p>
-    </div>
-
-    <div class="card warn">
-      <div class="head"><h3>主管</h3><span class="tag warn">需要劇情確認</span></div>
-      <p class="vs">第 3 或 4 章 · 一個穿西裝的睡行者，夢見自己還在開董事會</p>
-      <div class="label">劇情注意</div>
-      <p>結局只留下 Pell 的空轎車和打開的「主管休息組」，故意不說他去了哪裡。這個頭目可以暗示是他，但也會把謎底說破。要交給 story-writer 決定，或只做成「某個 Dreamwell 高層」。</p>
-      <div class="label">招式</div>
-      <ul>
-        <li><b>指派任務：</b>指著一個倖存者（頭上出現紅色文件夾標記），之後 10 秒所有特感優先攻擊這個人。</li>
-        <li><b>開會：</b>附近特感冷卻 −30%，移速 +15%。</li>
-        <li>本身躲在後面，遇到人就叫附近的殭屍擋（像擋箭牌）。</li>
-      </ul>
-      <div class="label">反制</div>
-      <ul>
-        <li>被標記的人往隊友身邊靠，大家保護他；或派人繞過人牆直接打主管。</li>
-        <li>血量低（2500），難點是找到並接近他，不是硬打。</li>
-      </ul>
-      <div class="label">數值</div>
-      <p>血量 2500，移速 5.0 m/s，指派冷卻 15 秒。</p>
-    </div>
-
-    <div class="card">
-      <h3>放在哪裡</h3>
-      <ul>
-        <li>巨漢保留為通用頭目（每章一隻、有暱稱，加上最後堅守）。</li>
-        <li>新頭目各自成為一章的<b>招牌事件</b>：在固定步驟出現一次，有自己的電台台詞和暱稱，和巨漢步驟分開。</li>
-        <li>之後可以讓最後堅守的「巨漢階段」在該章換成招牌頭目。</li>
-        <li>不建議隨機出現：每個頭目都需要合適的場地（柱子、矮牆、空地）。</li>
-      </ul>
-    </div>
-
-    <div class="card">
-      <h3>建議順序</h3>
-      <ol>
-        <li><b>宵夜大胃王</b>：最多重用、團隊口令最清楚。</li>
-        <li><b>夜班護士</b>：補上支援型，第 2 章醫院正好合適。</li>
-        <li><b>敲鐘人</b>：終章頭目，劇情回報最大，但要地圖配合。</li>
-      </ol>
-      <p>枕頭山可以當較便宜的備選；主管要先等劇情決定。每個頭目都需要 art-director 出外觀、zombie-ai-designer 做行為、sound-designer 做預警音效。</p>
-    </div>
-
-  </div>
-</section>
-
-<footer>檔案行號是檢討當時的位置，改動後可能偏移。頭目數值是起點，要實際玩過再調。</footer>
-</div>
-</body>
+  </body>
 </html>

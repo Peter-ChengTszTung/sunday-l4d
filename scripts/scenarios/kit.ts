@@ -53,57 +53,111 @@ export class T {
 
   // ---- commands and time
   /** Run a console command ('spawn charger corridor'); returns its result (`ids` for spawns...). Throws if refused. */
-  cmd(line: string, from: Player | null = this.me): any { return this.sb.line(line, from); }
+  cmd(line: string, from: Player | null = this.me): any {
+    return this.sb.line(line, from);
+  }
   /** Spawn and return the zombies ('charger corridor frozen'). */
-  spawn(args: string): Zombie[] { return (this.cmd(`spawn ${args}`).ids as number[]).map((id) => this.room.zombies.get(id)!); }
+  spawn(args: string): Zombie[] {
+    return (this.cmd(`spawn ${args}`).ids as number[]).map((id) => this.room.zombies.get(id)!);
+  }
   /** Step the world n fixed ticks (1/30 s each). */
-  ticks(n = 1): void { for (let i = 0; i < n; i++) this.room.tick(DT); }
+  ticks(n = 1): void {
+    for (let i = 0; i < n; i++) this.room.tick(DT);
+  }
   /** Step the world `secs` seconds. */
-  run(secs: number): void { this.ticks(Math.round(secs * TICK_HZ)); }
+  run(secs: number): void {
+    this.ticks(Math.round(secs * TICK_HZ));
+  }
   /** Step until `pred` holds (checked after every tick); fails after `maxSecs`. Returns the seconds it took. */
   until(pred: () => boolean, maxSecs: number, what: string): number {
     const n = Math.round(maxSecs * TICK_HZ);
-    for (let i = 0; i <= n; i++) { if (pred()) return i / TICK_HZ; this.ticks(1); }
+    for (let i = 0; i <= n; i++) {
+      if (pred()) return i / TICK_HZ;
+      this.ticks(1);
+    }
     return this.fail(`timed out after ${maxSecs} s waiting for: ${what}`);
   }
-  get time(): number { return this.room.time; }
+  get time(): number {
+    return this.room.time;
+  }
 
   // ---- looking
-  state() { return this.sb.state(); }
-  zombie(id: number): Zombie | undefined { return this.room.zombies.get(id); }
+  state() {
+    return this.sb.state();
+  }
+  zombie(id: number): Zombie | undefined {
+    return this.room.zombies.get(id);
+  }
   /** Live zombies of a type id ('charger'). */
-  zombies(type?: string): Zombie[] { return [...this.room.zombies.values()].filter((z) => !type || ZTYPES[z.type].id === type); }
-  player(name: string): Player { const p = [...this.room.players.values()].find((q) => q.name === name); return p ?? this.fail(`no player ${name}`); }
+  zombies(type?: string): Zombie[] {
+    return [...this.room.zombies.values()].filter((z) => !type || ZTYPES[z.type].id === type);
+  }
+  player(name: string): Player {
+    const p = [...this.room.players.values()].find((q) => q.name === name);
+    return p ?? this.fail(`no player ${name}`);
+  }
   /** Recorded events of `type` since room time `since` (default: all). */
-  events(type = '', since = -1): GameEvent[] { return this.sb.query(type, since).map((r: Recorded) => r.ev); }
+  events(type = '', since = -1): GameEvent[] {
+    return this.sb.query(type, since).map((r: Recorded) => r.ev);
+  }
   /** A bay spot in metres: 'corridor' (its spawn spot), 'corridor.stand', 'corridor.cam'. */
   spot(where: string): { x: number; y: number; z: number } {
-    const [id, part] = where.split('.'), b = bayById(id) ?? this.fail(`no bay ${id}`);
+    const [id, part] = where.split('.'),
+      b = bayById(id) ?? this.fail(`no bay ${id}`);
     return spotM(part === 'stand' ? b.stand : part === 'cam' ? b.cam.at : b.at);
   }
 
   // ---- acting as a survivor (the same messages a client sends)
   /** Face (x, z) (a 'p' message from where they stand). */
   face(p: Player, x: number, z: number): void {
-    this.room.onMessage(p, { t: 'p', x: p.x, y: p.y, z: p.z, ry: Math.atan2(p.x - x, p.z - z), rx: 0, w: p.w, a: 0 });
+    this.room.onMessage(p, {
+      t: 'p',
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      ry: Math.atan2(p.x - x, p.z - z),
+      rx: 0,
+      w: p.w,
+      a: 0,
+    });
   }
   /** Fire weapon `w` (id, default rifle) at zombie `z`: `hits` body hits (default the weapon's pellets), or a head shot, or a boss part. */
-  fire(p: Player, z: Zombie, o: { w?: string; head?: boolean; part?: number; hits?: number } = {}): void {
-    const wi = WEAPONS.findIndex((w) => w.id === (o.w ?? 'rifle')), n = o.hits ?? WEAPONS[wi].pellets;
+  fire(
+    p: Player,
+    z: Zombie,
+    o: { w?: string; head?: boolean; part?: number; hits?: number } = {},
+  ): void {
+    const wi = WEAPONS.findIndex((w) => w.id === (o.w ?? 'rifle')),
+      n = o.hits ?? WEAPONS[wi].pellets;
     const claim: HitClaim = o.part ? [z.id, n, 0, o.part] : o.head ? [z.id, 0, n] : [z.id, n, 0];
     this.room.onMessage(p, { t: 'f', w: wi, h: [claim], e: [z.x, z.y + 1, z.z] });
   }
   /** Fire with nothing claimed, the bullet stopping at (x, y, z) (a trap, a wall). */
   fireAt(p: Player, x: number, y: number, z: number, w = 'pistol'): void {
-    this.room.onMessage(p, { t: 'f', w: WEAPONS.findIndex((q) => q.id === w), h: [], e: [x, y, z] });
+    this.room.onMessage(p, {
+      t: 'f',
+      w: WEAPONS.findIndex((q) => q.id === w),
+      h: [],
+      e: [x, y, z],
+    });
   }
-  shove(p: Player): void { this.room.onMessage(p, { t: 'v' }); }
+  shove(p: Player): void {
+    this.room.onMessage(p, { t: 'v' });
+  }
 
   // ---- asserting
-  expect(cond: unknown, msg: string): void { if (!cond) this.fail(msg); }
-  eq<V>(got: V, want: V, msg: string): void { if (got !== want) this.fail(`${msg}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); }
-  fail(msg: string): never { throw new ScenarioFail(msg); }
-  log(msg: string): void { this.notes.push(msg); }
+  expect(cond: unknown, msg: string): void {
+    if (!cond) this.fail(msg);
+  }
+  eq<V>(got: V, want: V, msg: string): void {
+    if (got !== want) this.fail(`${msg}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  }
+  fail(msg: string): never {
+    throw new ScenarioFail(msg);
+  }
+  log(msg: string): void {
+    this.notes.push(msg);
+  }
 }
 
 export { ZT };
