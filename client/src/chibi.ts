@@ -1516,6 +1516,8 @@ export class Chibi implements HordeItem {
   readonly parts = new Float32Array(CHIBI_PARTS * 12);
   phase = Math.random() * 10;
   punch = 0; // hit squash, decays to 0
+  /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
+  aimPitch = 0;
   private readonly headBaseY: number;
   private readonly bodyBaseY: number;
   /** Shoulder half-width and the head's resting scale. */
@@ -2493,6 +2495,12 @@ export class Chibi implements HordeItem {
           T.bob = pos(sin(ph * 6)) * 0.02;
           break;
       }
+    // Gun up: the arms (and the head, less) tilt to where they look, so teammates see the angle they aim at.
+    if (!z && this.aimPitch && (pose === 'aim' || pose === 'run' || pose === 'scope')) {
+      T.aL += this.aimPitch;
+      T.aR += this.aimPitch;
+      T.headX += this.aimPitch * 0.6;
+    }
     if (!z && aux && (pose === 'reload' || pose === 'heal' || pose === 'carry')) {
       const s = sin(ph * 13);
       T.leg = s * 0.95;

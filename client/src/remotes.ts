@@ -47,6 +47,9 @@ export interface Mate {
   tag: pc.Entity;
   gun: pc.Entity | null;
   gunW: number;
+  /** At the shoulder, holding `gun`: tilted by `tilt`, their look pitch while the gun is up (eased back to level when not). */
+  gunPivot: pc.Entity;
+  tilt: number;
   x: number;
   y: number;
   z: number;
@@ -150,6 +153,9 @@ export interface RemotesDeps {
 }
 
 const RAD = 180 / Math.PI;
+/** How far a teammate's gun (and arms) tilt with their look pitch, radians: past this the pose stops reading as aiming. */
+const AIM_TILT_UP = 1.1,
+  AIM_TILT_DOWN = -1.0;
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const lerpAngle = (a: number, b: number, k: number) => {
   const d = ((((b - a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
@@ -266,6 +272,9 @@ export class Remotes {
     chibi.group.addChild(actTag.entity);
     chibi.group.enabled = false;
     app.root.addChild(chibi.group);
+    const gunPivot = new pc.Entity('gun-pivot');
+    gunPivot.setLocalPosition(0.1, 0.74, 0);
+    chibi.root.addChild(gunPivot);
     const m: Mate = {
       id: r.id,
       name: r.name,
@@ -275,6 +284,8 @@ export class Remotes {
       tag,
       gun: null,
       gunW: -1,
+      gunPivot,
+      tilt: 0,
       x: 0,
       y: 0,
       z: 0,
@@ -349,11 +360,11 @@ export class Remotes {
         // The gun meshes are shared per weapon (see worldGun), so swapping only replaces a small entity.
         m.gun?.destroy();
         m.gun = worldGun(WEAPONS[w]?.id ?? 'pistol');
-        m.gun.setLocalPosition(0.1, 0.74, -0.36);
+        m.gun.setLocalPosition(0, 0, -0.36);
         m.gun.setLocalScale(1.15, 1.15, 1.15);
         if (WEAPONS[w]?.melee) m.gun.setLocalEulerAngles(55, 0, 0); // held upright, not pointed like a gun
         else if (WEAPONS[w]?.thrown) m.gun.setLocalEulerAngles(80, 0, 0); // a bottle or rattle is carried neck up
-        m.chibi.root.addChild(m.gun);
+        m.gunPivot.addChild(m.gun);
         m.gunW = w;
       }
     }
@@ -714,7 +725,7 @@ export class Remotes {
       // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
       const carry = m.st === PSTATE.ALIVE && (m.status & PSTATUS.CARRY) !== 0,
         rooted = (m.status & PSTATUS.ROOTED) !== 0;
-      m.chibi.animate(
+      const pose: Pose =
         m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED
           ? 'down'
           : rooted
@@ -733,11 +744,15 @@ export class Remotes {
                       ? 'scope'
                       : m.speed > 1
                         ? 'run'
-                        : 'aim',
-        time,
-        dt,
-        (busy || carry) && m.speed > 1 ? 1 : 0,
-      );
+                        : 'aim';
+      // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
+      const up = m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope');
+      m.tilt +=
+        ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
+        Math.min(1, dt * 14);
+      m.gunPivot.setLocalEulerAngles(m.tilt * RAD, 0, 0);
+      m.chibi.aimPitch = m.tilt;
+      m.chibi.animate(pose, time, dt, (busy || carry) && m.speed > 1 ? 1 : 0);
       // Buzzing on an Espresso: sparks off the top of the head.
       if (near && m.status & PSTATUS.BUZZ && m.st === PSTATE.ALIVE && Math.random() < dt * 5)
         fx.puff(
