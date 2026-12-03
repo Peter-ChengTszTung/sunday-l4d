@@ -2,9 +2,33 @@
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
 import { TILE, CEIL_H, STOREY, WEAPONS } from '../../shared/constants';
-import { F, hash2, isIndoor, type Level, type Pickup, type Note, type Prop, type Deco } from '../../shared/level';
+import {
+  F,
+  hash2,
+  isIndoor,
+  type Level,
+  type Pickup,
+  type Note,
+  type Prop,
+  type Deco,
+} from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, make, merge, trs, toMesh } from './geo';
-import { app, device, Batch, DRAW, drawAs, toonMat, inkBack, makeToon, makeUnlit, meshEntity, canvasTexture, freeTexture, whiteTex, setTint } from './gfx';
+import {
+  app,
+  device,
+  Batch,
+  DRAW,
+  drawAs,
+  toonMat,
+  inkBack,
+  makeToon,
+  makeUnlit,
+  meshEntity,
+  canvasTexture,
+  freeTexture,
+  whiteTex,
+  setTint,
+} from './gfx';
 import { buildCull, type CullStats, type WorldCull } from './cull';
 import { worldGun } from './viewmodel';
 import { inkGeo, pickupGeo } from './pickups';
@@ -20,29 +44,87 @@ import { AREA_STYLES, areaMap, wallCaps, ceilingUnder } from './areas';
 
 const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */
-const tone = (c: number, k: number): number => { const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k))); return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255); };
+const tone = (c: number, k: number): number => {
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
+};
 /** Unit ridge prism: 1 x 1 footprint, 1 tall, centred like `box()`, its ridge along z (tents, pitched roofs, a pediment). */
 const prism: Geo = (() => {
-  const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] }, k = Math.hypot(1, 0.5);
+  const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] },
+    k = Math.hypot(1, 0.5);
   const face = (n: number[], pts: number[][]) => {
     const b = g.pos.length / 3;
-    for (const p of pts) { g.pos.push(p[0], p[1], p[2]); g.nor.push(n[0], n[1], n[2]); g.uv.push(0, 0); }
+    for (const p of pts) {
+      g.pos.push(p[0], p[1], p[2]);
+      g.nor.push(n[0], n[1], n[2]);
+      g.uv.push(0, 0);
+    }
     for (let i = 1; i < pts.length - 1; i++) g.idx.push(b, b + i, b + i + 1);
   };
-  face([1 / k, 0.5 / k, 0], [[0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [0, 0.5, -0.5], [0, 0.5, 0.5]]);
-  face([-1 / k, 0.5 / k, 0], [[-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [0, 0.5, 0.5], [0, 0.5, -0.5]]);
-  face([0, 0, 1], [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0, 0.5, 0.5]]);
-  face([0, 0, -1], [[0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [0, 0.5, -0.5]]);
-  face([0, -1, 0], [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]]);
+  face(
+    [1 / k, 0.5 / k, 0],
+    [
+      [0.5, -0.5, 0.5],
+      [0.5, -0.5, -0.5],
+      [0, 0.5, -0.5],
+      [0, 0.5, 0.5],
+    ],
+  );
+  face(
+    [-1 / k, 0.5 / k, 0],
+    [
+      [-0.5, -0.5, -0.5],
+      [-0.5, -0.5, 0.5],
+      [0, 0.5, 0.5],
+      [0, 0.5, -0.5],
+    ],
+  );
+  face(
+    [0, 0, 1],
+    [
+      [-0.5, -0.5, 0.5],
+      [0.5, -0.5, 0.5],
+      [0, 0.5, 0.5],
+    ],
+  );
+  face(
+    [0, 0, -1],
+    [
+      [0.5, -0.5, -0.5],
+      [-0.5, -0.5, -0.5],
+      [0, 0.5, -0.5],
+    ],
+  );
+  face(
+    [0, -1, 0],
+    [
+      [-0.5, -0.5, -0.5],
+      [0.5, -0.5, -0.5],
+      [0.5, -0.5, 0.5],
+      [-0.5, -0.5, 0.5],
+    ],
+  );
   return g;
 })();
 /** Lettered plates (billboards, logos, banners, lit box signs) share one atlas: pixels per metre, and the atlas width. */
-const SIGN_PX = 128, SIGN_W = 1024;
-const SIGN_FONT = 'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+const SIGN_PX = 128,
+  SIGN_W = 1024;
+const SIGN_FONT =
+  'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
 
-export interface PickupView { def: Pickup; group: pc.Entity; float: pc.Entity; taken: boolean; shown: boolean }
-export interface NoteView { def: Note; group: pc.Entity; read: boolean }
+export interface PickupView {
+  def: Pickup;
+  group: pc.Entity;
+  float: pc.Entity;
+  taken: boolean;
+  shown: boolean;
+}
+export interface NoteView {
+  def: Note;
+  group: pc.Entity;
+  read: boolean;
+}
 export interface World {
   L: Level;
   /** Set-dressing counts for the debug overlay and tuning. */ dressing: DressStats;
@@ -67,23 +149,61 @@ export interface World {
 }
 
 export function buildWorld(L: Level): World {
-  const def = L.def, { W, H } = L, theme = def.theme;
+  const def = L.def,
+    { W, H } = L,
+    theme = def.theme;
   const root = new pc.Entity('world');
   app.root.addChild(root);
-  const textures: pc.Texture[] = [], meshes: pc.Mesh[] = [], materials: pc.Material[] = [];
+  const textures: pc.Texture[] = [],
+    meshes: pc.Mesh[] = [],
+    materials: pc.Material[] = [];
   /** Materials made for this chapter; destroyed in dispose(). */
-  const mat = <M extends pc.Material>(m: M): M => { materials.push(m); return m; };
+  const mat = <M extends pc.Material>(m: M): M => {
+    materials.push(m);
+    return m;
+  };
   /** Upload world-owned geometry; freed in dispose(). */
-  const mesh = (g: Geo) => { const m = toMesh(device, g); meshes.push(m); return m; };
-  const add = (e: pc.Entity, parent: pc.Entity = root) => { parent.addChild(e); return e; };
-  const S = storeysOf(L), WH = W * H;
-  const floorOf = (x: number, z: number, lv = 0) => (x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x]);
-  const isWall = (x: number, z: number, lv = 0) => (lv ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1 : floorOf(x, z) === F.NONE);
+  const mesh = (g: Geo) => {
+    const m = toMesh(device, g);
+    meshes.push(m);
+    return m;
+  };
+  const add = (e: pc.Entity, parent: pc.Entity = root) => {
+    parent.addChild(e);
+    return e;
+  };
+  const S = storeysOf(L),
+    WH = W * H;
+  const floorOf = (x: number, z: number, lv = 0) =>
+    x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x];
+  const isWall = (x: number, z: number, lv = 0) =>
+    lv
+      ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1
+      : floorOf(x, z) === F.NONE;
   const chunks = (fn: (cx0: number, cz0: number, cx1: number, cz1: number) => void) => {
-    for (let cz = 0; cz < H; cz += CHUNK) for (let cx = 0; cx < W; cx += CHUNK) fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
+    for (let cz = 0; cz < H; cz += CHUNK)
+      for (let cx = 0; cx < W; cx += CHUNK)
+        fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
   };
   const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh);
-  const ctx: Ctx = { L, def, W, H, theme, night: nightOf(theme), root, textures, mesh, mat, add: (e) => add(e), floorOf, isWall, chunks, S, put: cull.put };
+  const ctx: Ctx = {
+    L,
+    def,
+    W,
+    H,
+    theme,
+    night: nightOf(theme),
+    root,
+    textures,
+    mesh,
+    mat,
+    add: (e) => add(e),
+    floorOf,
+    isWall,
+    chunks,
+    S,
+    put: cull.put,
+  };
   /** Additive halos (lamps, neon, shop windows), drawn as one mesh by the atmosphere. */
   const glowSpots: GlowSpot[] = [];
 
@@ -92,7 +212,10 @@ export function buildWorld(L: Level): World {
   const batchFor = (x: number, z: number) => {
     const k = Math.floor(z / (CHUNK * T)) * 1000 + Math.floor(x / (CHUNK * T));
     let b = batches.get(k);
-    if (!b) { b = new Batch(); batches.set(k, b); }
+    if (!b) {
+      b = new Batch();
+      batches.set(k, b);
+    }
     return b;
   };
 
@@ -102,35 +225,100 @@ export function buildWorld(L: Level): World {
   const sideDoors = buildSideDoors(ctx, batchFor); // burst-room doors and their look-alikes
 
   // ------------------------------------------------------------------ props
-  const cube = box(), cyl = cylinder(14), cone = cylinder(10, 0, 1), ball = sphere(10, 7), shade = cylinder(12, 0.4, 1);
+  const cube = box(),
+    cyl = cylinder(14),
+    cone = cylinder(10, 0, 1),
+    ball = sphere(10, 7),
+    shade = cylinder(12, 0.4, 1);
   const glows: Geo[] = [];
   // Lettered plates: a quad each, cut from one atlas for the chapter (unlit, so painted ones are dimmed by hand at night).
-  interface SignSprite { text: string; fg: number; bg: number; lit: boolean; pw: number; ph: number; px: number; py: number }
-  const signSprites = new Map<string, SignSprite>(), signQuads: { sp: SignSprite; p: number[]; k: number }[] = [];
+  interface SignSprite {
+    text: string;
+    fg: number;
+    bg: number;
+    lit: boolean;
+    pw: number;
+    ph: number;
+    px: number;
+    py: number;
+  }
+  const signSprites = new Map<string, SignSprite>(),
+    signQuads: { sp: SignSprite; p: number[]; k: number }[] = [];
   const paintK = 1 - 0.42 * ctx.night;
   const _sv = new pc.Vec3();
   /** A plate of `text`, `w` x `h` m, centred on `m`'s origin in its xy plane, read from the +z side. `lit`: a light box. */
-  const sign = (text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number, lit = false): void => {
-    const pw = Math.min(SIGN_W - 2, Math.round(w * SIGN_PX)), ph = Math.max(8, Math.round((pw * h) / w));
+  const sign = (
+    text: string,
+    m: pc.Mat4,
+    w: number,
+    h: number,
+    fg: number,
+    bg: number,
+    lit = false,
+  ): void => {
+    const pw = Math.min(SIGN_W - 2, Math.round(w * SIGN_PX)),
+      ph = Math.max(8, Math.round((pw * h) / w));
     const key = [text, pw, ph, fg, bg, lit].join('|');
     let sp = signSprites.get(key);
-    if (!sp) signSprites.set(key, sp = { text: tr(text), fg, bg, lit, pw, ph, px: 0, py: 0 });
+    if (!sp) signSprites.set(key, (sp = { text: tr(text), fg, bg, lit, pw, ph, px: 0, py: 0 }));
     const p: number[] = [];
-    for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]) { m.transformPoint(_sv.set(x, y, 0), _sv); p.push(_sv.x, _sv.y, _sv.z); }
+    for (const [x, y] of [
+      [-w / 2, -h / 2],
+      [w / 2, -h / 2],
+      [w / 2, h / 2],
+      [-w / 2, h / 2],
+    ]) {
+      m.transformPoint(_sv.set(x, y, 0), _sv);
+      p.push(_sv.x, _sv.y, _sv.z);
+    }
     signQuads.push({ sp, p, k: lit ? 1 : paintK });
   };
   /** A thin square bar from a to b (any direction), `t` thick. */
-  const strut = (b: Batch, color: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, t = 0.1, outline: 'box' | 'none' = 'none'): void => {
-    const dx = bx - ax, dy = by - ay, dz = bz - az, run = Math.hypot(dx, dz), len = Math.hypot(run, dy);
+  const strut = (
+    b: Batch,
+    color: number,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    t = 0.1,
+    outline: 'box' | 'none' = 'none',
+  ): void => {
+    const dx = bx - ax,
+      dy = by - ay,
+      dz = bz - az,
+      run = Math.hypot(dx, dz),
+      len = Math.hypot(run, dy);
     if (len < 1e-3) return;
     // Along local x: tipped up about z, then turned about y (geo.ts `trs` applies Rx Ry Rz).
-    b.add(cube, color, trs((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, 0, run < 1e-4 ? 0 : Math.atan2(-dz, dx), Math.atan2(dy, run), len, t, t), outline, 0.02);
+    b.add(
+      cube,
+      color,
+      trs(
+        (ax + bx) / 2,
+        (ay + by) / 2,
+        (az + bz) / 2,
+        0,
+        run < 1e-4 ? 0 : Math.atan2(-dz, dx),
+        Math.atan2(dy, run),
+        len,
+        t,
+        t,
+      ),
+      outline,
+      0.02,
+    );
   };
   // What the walls say about each room (areas.ts), read off the grid with every side door shut: a burst room's door and
   // its look-alikes are the same wall there, so nothing hung or coloured from these can tell them apart.
-  const closedS = closedStoreys(ctx).S, areas = areaMap(def, closedS), caps = wallCaps(def, closedS);
+  const closedS = closedStoreys(ctx).S,
+    areas = areaMap(def, closedS),
+    caps = wallCaps(def, closedS);
   /** The named area's look at tile (x, z) on storey `lv` (`AREA_STYLES[0]`, all blank, outside any). */
-  const areaAt = (x: number, z: number, lv: number) => AREA_STYLES[x < 0 || z < 0 || x >= W || z >= H ? 0 : areas[lv * WH + z * W + x]];
+  const areaAt = (x: number, z: number, lv: number) =>
+    AREA_STYLES[x < 0 || z < 0 || x >= W || z >= H ? 0 : areas[lv * WH + z * W + x]];
   /**
    * Height above its floor of the ceiling a fixture at (x, z) metres on storey `lv` hangs from: the lowest over the
    * indoor tiles round the point (lamps sit on tile corners). CEIL_H in an ordinary room, less in a hut, a cab or a
@@ -138,11 +326,18 @@ export function buildWorld(L: Level): World {
    */
   const ceilingAt = (x: number, z: number, lv: number): number => {
     let h = CEIL_H;
-    for (const [ox, oz] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) {
-      const cx = Math.floor((x + ox) / T), cz = Math.floor((z + oz) / T);
+    for (const [ox, oz] of [
+      [-0.3, -0.3],
+      [0.3, -0.3],
+      [-0.3, 0.3],
+      [0.3, 0.3],
+    ]) {
+      const cx = Math.floor((x + ox) / T),
+        cz = Math.floor((z + oz) / T);
       if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
       const n = lv * WH + cz * W + cx;
-      if (!closedS.wall[n] && isIndoor(closedS.look[n]) && def.floor[n] !== F.NONE) h = Math.min(h, ceilingUnder(caps[n]));
+      if (!closedS.wall[n] && isIndoor(closedS.look[n]) && def.floor[n] !== F.NONE)
+        h = Math.min(h, ceilingUnder(caps[n]));
     }
     return h;
   };
@@ -152,33 +347,79 @@ export function buildWorld(L: Level): World {
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
   for (const l of def.lamps) {
     // `ly`: the floor the lamp stands on (or hangs over).
-    const ly = l.y ?? 0, b = batchFor(l.x, l.z), at = (m: pc.Mat4) => trs(l.x, ly, l.z).mul(m);
+    const ly = l.y ?? 0,
+      b = batchFor(l.x, l.z),
+      at = (m: pc.Mat4) => trs(l.x, ly, l.z).mul(m);
     const llv = storeyOfY(ly, S.levels);
     // The ceiling it hangs from: lower in a hut, a cab, a bus. None in a room open to the sky (a flatcar, a pen):
     // such a lamp stands on a post like one in the street.
-    const ch = lampIndoor(ctx, l) ? ceilingAt(l.x, l.z, llv) : 0, low = ch < CEIL_H - 0.01;
+    const ch = lampIndoor(ctx, l) ? ceilingAt(l.x, l.z, llv) : 0,
+      low = ch < CEIL_H - 0.01;
     if (ch > 0) {
       // Ceiling fixtures indoors: a pendant in wooden rooms, a fluorescent panel elsewhere.
       if (floorOf(Math.floor(l.x / T), Math.floor(l.z / T), llv) === F.WOOD) {
         // (Under a low ceiling the flex is shorter, so the shade stays above head height.)
         const rod = low ? Math.max(0.15, Math.min(0.8, ch - 2.75)) : 0.8;
         b.add(cyl, 0x2b2840, at(trs(0, ch - rod / 2, 0, 0, 0, 0, 0.02, rod, 0.02)), 'none');
-        b.add(shade, 0xe8a44f, at(trs(0, ch - rod - 0.15, 0, 0, 0, 0, 0.42, 0.32, 0.42)), 'smooth', 0.02);
+        b.add(
+          shade,
+          0xe8a44f,
+          at(trs(0, ch - rod - 0.15, 0, 0, 0, 0, 0.42, 0.32, 0.42)),
+          'smooth',
+          0.02,
+        );
         glows.push(make(ball, 0xffe9b0, trs(l.x, ly + ch - rod - 0.32, l.z, 0, 0, 0, 0.15)));
-        glowSpots.push({ x: l.x, y: ly + ch - rod - 0.35, z: l.z, size: 1.3, color: 0xffd9a0, k: 0.55 });
+        glowSpots.push({
+          x: l.x,
+          y: ly + ch - rod - 0.35,
+          z: l.z,
+          size: 1.3,
+          color: 0xffd9a0,
+          k: 0.55,
+        });
       } else {
         const ry = hash2(Math.round(l.x * 3) + 7, Math.round(l.z * 3) + 13) < 0.5 ? 0 : Math.PI / 2;
         // (With a floor right above, the panel hangs a hair lower so its ink outline stays out of that floor.
         // A lowered ceiling has its own roof over it, not a floor.)
         const drop = !low && S.levels > 1 ? 0.025 : 0;
-        b.add(cube, 0x3a3654, at(trs(0, ch - 0.045 - drop, 0, 0, ry, 0, 1.56, 0.09, 0.56)), 'box', 0.018);
-        glows.push(make(cube, 0xf2fbff, trs(l.x, ly + ch - 0.1 - drop, l.z, 0, ry, 0, 1.4, 0.04, 0.4))); // 3 cm under the panel either way
+        b.add(
+          cube,
+          0x3a3654,
+          at(trs(0, ch - 0.045 - drop, 0, 0, ry, 0, 1.56, 0.09, 0.56)),
+          'box',
+          0.018,
+        );
+        glows.push(
+          make(cube, 0xf2fbff, trs(l.x, ly + ch - 0.1 - drop, l.z, 0, ry, 0, 1.4, 0.04, 0.4)),
+        ); // 3 cm under the panel either way
         glowSpots.push({ x: l.x, y: ly + ch - 0.3, z: l.z, size: 1.5, color: 0xcfeaff, k: 0.4 });
       }
-    } else if (atria.some((a) => Math.abs(a.y - ly) < 0.5 && l.x >= a.x && l.x <= (a.x1 ?? a.x) && l.z >= a.z && l.z <= (a.z1 ?? a.z))) {
+    } else if (
+      atria.some(
+        (a) =>
+          Math.abs(a.y - ly) < 0.5 &&
+          l.x >= a.x &&
+          l.x <= (a.x1 ?? a.x) &&
+          l.z >= a.z &&
+          l.z <= (a.z1 ?? a.z),
+      )
+    ) {
       // Under an atrium's glazing: a mall pendant on a long rod from the glazing bars, a drum shade, a warm globe.
-      const top = atria.find((a) => Math.abs(a.y - ly) < 0.5 && l.x >= a.x && l.x <= (a.x1 ?? a.x) && l.z >= a.z && l.z <= (a.z1 ?? a.z))!.h ?? 8;
-      b.add(cyl, 0x2b2840, at(trs(0, (top + 3.5) / 2, 0, 0, 0, 0, 0.025, top - 3.5, 0.025)), 'none');
+      const top =
+        atria.find(
+          (a) =>
+            Math.abs(a.y - ly) < 0.5 &&
+            l.x >= a.x &&
+            l.x <= (a.x1 ?? a.x) &&
+            l.z >= a.z &&
+            l.z <= (a.z1 ?? a.z),
+        )!.h ?? 8;
+      b.add(
+        cyl,
+        0x2b2840,
+        at(trs(0, (top + 3.5) / 2, 0, 0, 0, 0, 0.025, top - 3.5, 0.025)),
+        'none',
+      );
       b.add(cyl, 0xff8fc8, at(trs(0, 3.25, 0, 0, 0, 0, 0.5, 0.5, 0.5)), 'smooth', 0.025);
       b.add(cyl, 0xfff1e0, at(trs(0, 3.25, 0, 0, 0, 0, 0.505, 0.12, 0.505)), 'none');
       glows.push(make(ball, 0xffe9b0, trs(l.x, ly + 2.92, l.z, 0, 0, 0, 0.24)));
@@ -201,36 +442,66 @@ export function buildWorld(L: Level): World {
     if (solids.length) cull.put(merge(solids), toonMat);
     if (hulls.length) cull.put({ ...merge(hulls), nor: [] }, inkBack, true);
   }
-  if (glows.length) add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));
+  if (glows.length)
+    add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));
   if (signQuads.length) {
     // Pack the plates in rows (tallest first), then one mesh and one texture for them all.
     const list = [...signSprites.values()].sort((a, b) => b.ph - a.ph);
-    let x = 0, y = 0, row = 0;
+    let x = 0,
+      y = 0,
+      row = 0;
     for (const sp of list) {
-      if (x + sp.pw + 2 > SIGN_W) { x = 0; y += row; row = 0; }
-      sp.px = x + 1; sp.py = y + 1; x += sp.pw + 2; row = Math.max(row, sp.ph + 2);
+      if (x + sp.pw + 2 > SIGN_W) {
+        x = 0;
+        y += row;
+        row = 0;
+      }
+      sp.px = x + 1;
+      sp.py = y + 1;
+      x += sp.pw + 2;
+      row = Math.max(row, sp.ph + 2);
     }
-    const ah = y + row, g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
+    const ah = y + row,
+      g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
     for (const q of signQuads) {
-      const b = g.pos.length / 3, { sp } = q, u0 = sp.px / SIGN_W, u1 = (sp.px + sp.pw) / SIGN_W, v0 = sp.py / ah, v1 = (sp.py + sp.ph) / ah;
+      const b = g.pos.length / 3,
+        { sp } = q,
+        u0 = sp.px / SIGN_W,
+        u1 = (sp.px + sp.pw) / SIGN_W,
+        v0 = sp.py / ah,
+        v1 = (sp.py + sp.ph) / ah;
       for (const v of q.p) g.pos.push(v);
       for (let i = 0; i < 4; i++) g.col.push(q.k, q.k, q.k);
-      g.uv.push(u0, v1, u1, v1, u1, v0, u0, v0); g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      g.uv.push(u0, v1, u1, v1, u1, v0, u0, v0);
+      g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }
     const tex = canvasTexture(() => {
-      const cv = document.createElement('canvas'); cv.width = SIGN_W; cv.height = ah;
+      const cv = document.createElement('canvas');
+      cv.width = SIGN_W;
+      cv.height = ah;
       const c = cv.getContext('2d')!;
       for (const sp of list) {
-        c.save(); c.translate(sp.px, sp.py);
+        c.save();
+        c.translate(sp.px, sp.py);
         // (A pixel of the plate's own colour all round, so the quad's edge never filters in a neighbour.)
-        c.fillStyle = hex(sp.bg); c.fillRect(-1, -1, sp.pw + 2, sp.ph + 2);
+        c.fillStyle = hex(sp.bg);
+        c.fillRect(-1, -1, sp.pw + 2, sp.ph + 2);
         const e = Math.max(2, Math.round(sp.ph * 0.05));
-        c.strokeStyle = sp.lit ? 'rgba(255,255,255,0.55)' : 'rgba(26,18,38,0.7)'; c.lineWidth = e; c.strokeRect(e * 1.5, e * 1.5, sp.pw - e * 3, sp.ph - e * 3);
+        c.strokeStyle = sp.lit ? 'rgba(255,255,255,0.55)' : 'rgba(26,18,38,0.7)';
+        c.lineWidth = e;
+        c.strokeRect(e * 1.5, e * 1.5, sp.pw - e * 3, sp.ph - e * 3);
         let size = sp.ph * 0.62;
-        c.font = `900 ${size}px ${SIGN_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-        const tw = c.measureText(sp.text).width, room = sp.pw - e * 7;
-        if (tw > room) { size *= room / tw; c.font = `900 ${size}px ${SIGN_FONT}`; }
-        c.fillStyle = hex(sp.fg); c.fillText(sp.text, sp.pw / 2, sp.ph / 2 + size * 0.04);
+        c.font = `900 ${size}px ${SIGN_FONT}`;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        const tw = c.measureText(sp.text).width,
+          room = sp.pw - e * 7;
+        if (tw > room) {
+          size *= room / tw;
+          c.font = `900 ${size}px ${SIGN_FONT}`;
+        }
+        c.fillStyle = hex(sp.fg);
+        c.fillText(sp.text, sp.pw / 2, sp.ph / 2 + size * 0.04);
         c.restore();
       }
       return cv;
@@ -240,100 +511,317 @@ export function buildWorld(L: Level): World {
   }
 
   function drawProp(b: Batch, p: Prop): void {
-    const cx = (p.x + p.w / 2) * T, cz = (p.z + p.d / 2) * T, r = hash2(p.x * 5 + 3, p.z * 7 + 1);
+    const cx = (p.x + p.w / 2) * T,
+      cz = (p.z + p.d / 2) * T,
+      r = hash2(p.x * 5 + 3, p.z * 7 + 1);
     const ry = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0);
-    const len = Math.max(p.w, p.d) * T, wid = Math.min(p.w, p.d) * T;
+    const len = Math.max(p.w, p.d) * T,
+      wid = Math.min(p.w, p.d) * T;
     const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
     const col = p.color;
     switch (p.type) {
-      case 'car': case 'van': {
-        const c = col ?? 0xff6b6b, van = p.type === 'van', l = Math.min(len - 0.3, 3.8);
+      case 'car':
+      case 'van': {
+        const c = col ?? 0xff6b6b,
+          van = p.type === 'van',
+          l = Math.min(len - 0.3, 3.8);
         b.add(cube, c, at(trs(0, van ? 1.0 : 0.62, 0, 0, 0, 0, 1.7, van ? 1.5 : 0.7, l)));
         // Windows. The van's are its cab's side windows: a hair wider than the body and under its roof (level
         // with the roof, they only ever showed as a flickering patch on top).
-        b.add(cube, 0xbfe6ff, at(trs(0, van ? 1.44 : 1.25, van ? -l * 0.36 : 0.15, 0, 0, 0, van ? 1.72 : 1.45, van ? 0.58 : 0.6, van ? 0.5 : 1.9)));
+        b.add(
+          cube,
+          0xbfe6ff,
+          at(
+            trs(
+              0,
+              van ? 1.44 : 1.25,
+              van ? -l * 0.36 : 0.15,
+              0,
+              0,
+              0,
+              van ? 1.72 : 1.45,
+              van ? 0.58 : 0.6,
+              van ? 0.5 : 1.9,
+            ),
+          ),
+        );
         if (!van) b.add(cube, c, at(trs(0, 1.58, 0.15, 0, 0, 0, 1.5, 0.08, 1.95)), 'none');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cyl, 0x2b2540, at(trs(sx * 0.85, 0.34, sz * l * 0.32, 0, 0, Math.PI / 2, 0.34, 0.26, 0.34)), 'smooth');
-        for (const sx of [-1, 1]) b.add(cube, 0xfff3a8, at(trs(sx * 0.55, 0.7, -l / 2 - 0.01, 0, 0, 0, 0.3, 0.18, 0.06)), 'none');
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cyl,
+              0x2b2540,
+              at(trs(sx * 0.85, 0.34, sz * l * 0.32, 0, 0, Math.PI / 2, 0.34, 0.26, 0.34)),
+              'smooth',
+            );
+        for (const sx of [-1, 1])
+          b.add(
+            cube,
+            0xfff3a8,
+            at(trs(sx * 0.55, 0.7, -l / 2 - 0.01, 0, 0, 0, 0.3, 0.18, 0.06)),
+            'none',
+          );
         // Bumpers, tail lights, hubcaps, a belt line and (on cars) window pillars.
-        for (const sz of [-1, 1]) b.add(cube, 0x3a3554, at(trs(0, 0.38, sz * (l / 2 + 0.03), 0, 0, 0, 1.76, 0.2, 0.14)), 'box', 0.02);
-        for (const sx of [-1, 1]) b.add(cube, 0xff4d5e, at(trs(sx * 0.6, 0.72, l / 2 + 0.01, 0, 0, 0, 0.26, 0.14, 0.05)), 'none');
+        for (const sz of [-1, 1])
+          b.add(
+            cube,
+            0x3a3554,
+            at(trs(0, 0.38, sz * (l / 2 + 0.03), 0, 0, 0, 1.76, 0.2, 0.14)),
+            'box',
+            0.02,
+          );
+        for (const sx of [-1, 1])
+          b.add(
+            cube,
+            0xff4d5e,
+            at(trs(sx * 0.6, 0.72, l / 2 + 0.01, 0, 0, 0, 0.26, 0.14, 0.05)),
+            'none',
+          );
         b.add(cube, 0x2b2540, at(trs(0, 0.62, -l / 2 - 0.012, 0, 0, 0, 0.62, 0.16, 0.04)), 'none');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cyl, 0xc9c6d6, at(trs(sx * 0.99, 0.34, sz * l * 0.32, 0, 0, Math.PI / 2, 0.16, 0.02, 0.16)), 'none');
-        for (const sx of [-1, 1]) b.add(cube, 0x2b2540, at(trs(sx * 0.856, van ? 0.9 : 0.66, 0, 0, 0, 0, 0.012, 0.03, l * 0.9)), 'none');
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cyl,
+              0xc9c6d6,
+              at(trs(sx * 0.99, 0.34, sz * l * 0.32, 0, 0, Math.PI / 2, 0.16, 0.02, 0.16)),
+              'none',
+            );
+        for (const sx of [-1, 1])
+          b.add(
+            cube,
+            0x2b2540,
+            at(trs(sx * 0.856, van ? 0.9 : 0.66, 0, 0, 0, 0, 0.012, 0.03, l * 0.9)),
+            'none',
+          );
         if (!van) {
-          for (const sx of [-1, 1]) for (const sz of [-0.8, 0.15, 1.1]) b.add(cube, c, at(trs(sx * 0.7, 1.26, sz, 0, 0, 0, 0.1, 0.62, 0.1)), 'none');
+          for (const sx of [-1, 1])
+            for (const sz of [-0.8, 0.15, 1.1])
+              b.add(cube, c, at(trs(sx * 0.7, 1.26, sz, 0, 0, 0, 0.1, 0.62, 0.1)), 'none');
           b.add(cube, 0x2b2540, at(trs(0, 0.98, 0.15, 0, 0, 0, 1.72, 0.03, 1.96)), 'none');
         } else {
           b.add(cube, 0x2b2540, at(trs(0, 1.0, l * 0.5 + 0.012, 0, 0, 0, 0.03, 1.3, 0.02)), 'none');
-          for (const sx of [-1, 1]) b.add(cube, 0xbfe6ff, at(trs(sx * 0.856, 1.42, -l * 0.3, 0, 0, 0, 0.02, 0.46, 0.6)), 'none');
+          for (const sx of [-1, 1])
+            b.add(
+              cube,
+              0xbfe6ff,
+              at(trs(sx * 0.856, 1.42, -l * 0.3, 0, 0, 0, 0.02, 0.46, 0.6)),
+              'none',
+            );
           b.add(cube, 0xfff1e0, at(trs(0, 1.1, l * 0.12, 0, 0, 0, 1.72, 0.22, l * 0.5)), 'none');
         }
         break;
       }
-      case 'bus': case 'truck': {
-        const c = col ?? (p.type === 'bus' ? 0xffc94a : 0xe8e3f0), w = Math.min(wid - 0.2, 2.5), l = len - 0.3;
+      case 'bus':
+      case 'truck': {
+        const c = col ?? (p.type === 'bus' ? 0xffc94a : 0xe8e3f0),
+          w = Math.min(wid - 0.2, 2.5),
+          l = len - 0.3;
         if (p.type === 'bus') {
           b.add(cube, c, at(trs(0, 1.55, 0, 0, 0, 0, w, 2.5, l)));
           b.add(cube, 0x3b3a66, at(trs(0, 2.0, 0, 0, 0, 0, w + 0.04, 0.8, l * 0.92)), 'none');
-          b.add(cube, 0xbfe6ff, at(trs(0, 2.0, -l / 2 - 0.01, 0, 0, 0, w * 0.85, 0.9, 0.06)), 'none');
+          b.add(
+            cube,
+            0xbfe6ff,
+            at(trs(0, 2.0, -l / 2 - 0.01, 0, 0, 0, w * 0.85, 0.9, 0.06)),
+            'none',
+          );
         } else {
           b.add(cube, c, at(trs(0, 1.75, l * 0.12, 0, 0, 0, w, 2.7, l * 0.74)));
           // The cab takes the body's colour, a shade darker. Army olive: a darker cab, a canvas tilt over hoops, a white star plate.
-          const army = c === 0x5a6b3a || c === 0x5f6b3f, cabW = w * 0.95;
-          b.add(cube, army ? 0x4a5a30 : tone(c, 0.82), at(trs(0, 1.2, -l * 0.38, 0, 0, 0, cabW, 1.8, l * 0.22)));
+          const army = c === 0x5a6b3a || c === 0x5f6b3f,
+            cabW = w * 0.95;
+          b.add(
+            cube,
+            army ? 0x4a5a30 : tone(c, 0.82),
+            at(trs(0, 1.2, -l * 0.38, 0, 0, 0, cabW, 1.8, l * 0.22)),
+          );
           b.add(cube, 0xbfe6ff, at(trs(0, 1.6, -l * 0.49, 0, 0, 0, w * 0.8, 0.6, 0.05)), 'none');
-          for (const sx of [-1, 1]) b.add(cube, 0xfff3a8, at(trs(sx * w * 0.32, 0.72, -l * 0.49 - 0.012, 0, 0, 0, 0.3, 0.18, 0.05)), 'none');
-          b.add(cube, 0x3a3554, at(trs(0, 0.42, -l * 0.49 - 0.03, 0, 0, 0, cabW + 0.06, 0.22, 0.14)), 'box', 0.02);
+          for (const sx of [-1, 1])
+            b.add(
+              cube,
+              0xfff3a8,
+              at(trs(sx * w * 0.32, 0.72, -l * 0.49 - 0.012, 0, 0, 0, 0.3, 0.18, 0.05)),
+              'none',
+            );
+          b.add(
+            cube,
+            0x3a3554,
+            at(trs(0, 0.42, -l * 0.49 - 0.03, 0, 0, 0, cabW + 0.06, 0.22, 0.14)),
+            'box',
+            0.02,
+          );
           if (army) {
-            for (const k of [-0.3, 0, 0.3]) b.add(cube, 0x4a5530, at(trs(0, 1.79, l * 0.12 + k * l * 0.74, 0, 0, 0, w + 0.16, 2.78, 0.12)), 'none');
-            b.add(cube, 0x2b2540, at(trs(0, 1.3, l * 0.49 + 0.012, 0, 0, 0, w * 0.94, 0.05, 0.03)), 'none');   // tailgate line
-            b.add(cube, 0x4a5530, at(trs(0, 0.82, l * 0.49 + 0.02, 0, 0, 0, w * 0.96, 0.86, 0.05)), 'none');   // tailgate
-            for (const sx of [-1, 1]) b.add(cube, 0xf4f4ff, at(trs(sx * (cabW / 2 + 0.012), 1.05, -l * 0.38, 0, 0, 0, 0.03, 0.5, 0.5)), 'none');
-            for (const sx of [-1, 1]) b.add(cube, 0x4a5a30, at(trs(sx * (cabW / 2 + 0.03), 1.05, -l * 0.38, Math.PI / 4, 0, 0, 0.02, 0.26, 0.26)), 'none');   // the star, as a diamond
+            for (const k of [-0.3, 0, 0.3])
+              b.add(
+                cube,
+                0x4a5530,
+                at(trs(0, 1.79, l * 0.12 + k * l * 0.74, 0, 0, 0, w + 0.16, 2.78, 0.12)),
+                'none',
+              );
+            b.add(
+              cube,
+              0x2b2540,
+              at(trs(0, 1.3, l * 0.49 + 0.012, 0, 0, 0, w * 0.94, 0.05, 0.03)),
+              'none',
+            ); // tailgate line
+            b.add(
+              cube,
+              0x4a5530,
+              at(trs(0, 0.82, l * 0.49 + 0.02, 0, 0, 0, w * 0.96, 0.86, 0.05)),
+              'none',
+            ); // tailgate
+            for (const sx of [-1, 1])
+              b.add(
+                cube,
+                0xf4f4ff,
+                at(trs(sx * (cabW / 2 + 0.012), 1.05, -l * 0.38, 0, 0, 0, 0.03, 0.5, 0.5)),
+                'none',
+              );
+            for (const sx of [-1, 1])
+              b.add(
+                cube,
+                0x4a5a30,
+                at(
+                  trs(sx * (cabW / 2 + 0.03), 1.05, -l * 0.38, Math.PI / 4, 0, 0, 0.02, 0.26, 0.26),
+                ),
+                'none',
+              ); // the star, as a diamond
           }
         }
-        for (const sx of [-1, 1]) for (const sz of [-0.36, 0.36]) b.add(cyl, 0x2b2540, at(trs(sx * w * 0.45, 0.45, sz * l, 0, 0, Math.PI / 2, 0.45, 0.3, 0.45)), 'smooth');
+        for (const sx of [-1, 1])
+          for (const sz of [-0.36, 0.36])
+            b.add(
+              cyl,
+              0x2b2540,
+              at(trs(sx * w * 0.45, 0.45, sz * l, 0, 0, Math.PI / 2, 0.45, 0.3, 0.45)),
+              'smooth',
+            );
         break;
       }
       case 'container': {
         const c = col ?? [0xd9534f, 0x3f7cc4, 0x4fa36a, 0xe39b3a][Math.floor(r * 4)];
         b.add(cube, c, at(trs(0, 1.3, 0, 0, 0, 0, wid - 0.15, 2.6, len - 0.1)));
-        for (let i = -3; i <= 3; i++) b.add(cube, c, at(trs(0, 1.3, (i / 7) * len, 0, 0, 0, wid - 0.05, 2.45, 0.08)), 'none');
+        for (let i = -3; i <= 3; i++)
+          b.add(cube, c, at(trs(0, 1.3, (i / 7) * len, 0, 0, 0, wid - 0.05, 2.45, 0.08)), 'none');
         // Dark base rail, corner posts and locking bars on the door end.
         b.add(cube, 0x2b2540, at(trs(0, 0.09, 0, 0, 0, 0, wid - 0.11, 0.18, len - 0.06)), 'none');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube, 0x3a3554, at(trs(sx * (wid / 2 - 0.1), 1.3, sz * (len / 2 - 0.07), 0, 0, 0, 0.14, 2.64, 0.14)), 'none');
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cube,
+              0x3a3554,
+              at(trs(sx * (wid / 2 - 0.1), 1.3, sz * (len / 2 - 0.07), 0, 0, 0, 0.14, 2.64, 0.14)),
+              'none',
+            );
         // (Two pairs about the door seam, at most 0.5 m apart: on a wide box they used to spread metres across the end.)
         const gap = Math.min(0.5, (wid - 0.4) * 0.3);
-        for (const sx of [-1.5, -0.5, 0.5, 1.5]) b.add(cube, tone(c, 1.35), at(trs(sx * gap, 1.3, -len / 2 + 0.03, 0, 0, 0, 0.05, 2.2, 0.05)), 'none');
+        for (const sx of [-1.5, -0.5, 0.5, 1.5])
+          b.add(
+            cube,
+            tone(c, 1.35),
+            at(trs(sx * gap, 1.3, -len / 2 + 0.03, 0, 0, 0, 0.05, 2.2, 0.05)),
+            'none',
+          );
         b.add(cube, 0x2b2540, at(trs(0, 1.3, -len / 2 + 0.042, 0, 0, 0, 0.03, 2.4, 0.02)), 'none');
-        b.add(cube, 0xfff1e0, at(trs(0, 1.9, len / 2 - 0.04, 0, 0, 0, Math.min(1.2, (wid - 0.4) * 0.5), 0.4, 0.02)), 'none');
+        b.add(
+          cube,
+          0xfff1e0,
+          at(trs(0, 1.9, len / 2 - 0.04, 0, 0, 0, Math.min(1.2, (wid - 0.4) * 0.5), 0.4, 0.02)),
+          'none',
+        );
         break;
       }
       case 'barrier':
         b.add(cube, 0xc9c6d6, at(trs(0, 0.45, 0, 0, 0, 0, wid * 0.4, 0.9, len - 0.1)));
         b.add(cube, 0xff6b6b, at(trs(0, 0.75, 0, 0, 0, 0, wid * 0.42, 0.12, len - 0.08)), 'none');
         // Splayed concrete foot, white reflector blocks along the stripe.
-        b.add(cube, 0xa9a6ba, at(trs(0, 0.12, 0, 0, 0, 0, wid * 0.62, 0.24, len - 0.06)), 'box', 0.02);
-        for (let i = 0, n = Math.max(2, Math.round(len / 1.0)); i < n; i++) b.add(cube, 0xfff6e0, at(trs(0, 0.75, -len / 2 + (i + 0.5) * (len / n), 0, 0, 0, wid * 0.44, 0.15, len / n * 0.34)), 'none'); // 1.5 cm proud of the stripe (5 mm flickered)
+        b.add(
+          cube,
+          0xa9a6ba,
+          at(trs(0, 0.12, 0, 0, 0, 0, wid * 0.62, 0.24, len - 0.06)),
+          'box',
+          0.02,
+        );
+        for (let i = 0, n = Math.max(2, Math.round(len / 1.0)); i < n; i++)
+          b.add(
+            cube,
+            0xfff6e0,
+            at(
+              trs(
+                0,
+                0.75,
+                -len / 2 + (i + 0.5) * (len / n),
+                0,
+                0,
+                0,
+                wid * 0.44,
+                0.15,
+                (len / n) * 0.34,
+              ),
+            ),
+            'none',
+          ); // 1.5 cm proud of the stripe (5 mm flickered)
         break;
       case 'pallet':
         b.add(cube, 0xb5894f, at(trs(0, 0.15, 0, 0, 0, 0, wid * 0.85, 0.3, len * 0.85)));
         b.add(cube, 0xd9c08a, at(trs(0, 0.65, 0, 0, r, 0, wid * 0.6, 0.7, len * 0.55)));
         break;
       case 'barrel':
-        b.add(cyl, col ?? (r < 0.5 ? 0x3f7cc4 : 0xd9534f), at(trs(-0.35, 0.6, -0.3, 0, 0, 0, 0.45, 1.2, 0.45)), 'smooth');
-        b.add(cyl, col ?? (r < 0.5 ? 0xd9534f : 0x3f7cc4), at(trs(0.4, 0.6, 0.35, 0, 0, 0, 0.45, 1.2, 0.45)), 'smooth');
+        b.add(
+          cyl,
+          col ?? (r < 0.5 ? 0x3f7cc4 : 0xd9534f),
+          at(trs(-0.35, 0.6, -0.3, 0, 0, 0, 0.45, 1.2, 0.45)),
+          'smooth',
+        );
+        b.add(
+          cyl,
+          col ?? (r < 0.5 ? 0xd9534f : 0x3f7cc4),
+          at(trs(0.4, 0.6, 0.35, 0, 0, 0, 0.45, 1.2, 0.45)),
+          'smooth',
+        );
         break;
       case 'crate':
         b.add(cube, 0xc8924e, at(trs(0, 0.95, 0, 0, 0, 0, 1.9), (r - 0.5) * 0.12));
-        b.add(cube, 0xa9763a, at(trs(0, 0.95, 0, 0, 0, 0, 1.94, 0.22, 1.94), (r - 0.5) * 0.12), 'none');
+        b.add(
+          cube,
+          0xa9763a,
+          at(trs(0, 0.95, 0, 0, 0, 0, 1.94, 0.22, 1.94), (r - 0.5) * 0.12),
+          'none',
+        );
         // Slatted sides: top/bottom rails and corner posts standing a little proud.
-        for (const y of [0.12, 1.78]) b.add(cube, 0xa9763a, at(trs(0, y, 0, 0, 0, 0, 1.96, 0.2, 1.96), (r - 0.5) * 0.12), 'none');
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube, 0x96652f, at(trs(sx * 0.9, 0.95, sz * 0.9, 0, 0, 0, 0.2, 1.92, 0.2), (r - 0.5) * 0.12), 'none');
-        for (const y of [0.5, 1.4]) b.add(cube, 0xb9843f, at(trs(0, y, 0, 0, 0, 0, 1.915, 0.03, 1.915), (r - 0.5) * 0.12), 'none');
-        b.add(cube, 0xfff1c9, at(trs(0.3, 1.25, -0.96, 0, 0, 0, 0.5, 0.3, 0.02), (r - 0.5) * 0.12), 'none');
-        b.add(cube, r < 0.5 ? 0xd9a55e : 0x7fa8c9, at(trs((r - 0.5) * 0.3, 2.55, (r - 0.5) * 0.2, 0, r * 2, 0, 1.3), 0));
+        for (const y of [0.12, 1.78])
+          b.add(
+            cube,
+            0xa9763a,
+            at(trs(0, y, 0, 0, 0, 0, 1.96, 0.2, 1.96), (r - 0.5) * 0.12),
+            'none',
+          );
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cube,
+              0x96652f,
+              at(trs(sx * 0.9, 0.95, sz * 0.9, 0, 0, 0, 0.2, 1.92, 0.2), (r - 0.5) * 0.12),
+              'none',
+            );
+        for (const y of [0.5, 1.4])
+          b.add(
+            cube,
+            0xb9843f,
+            at(trs(0, y, 0, 0, 0, 0, 1.915, 0.03, 1.915), (r - 0.5) * 0.12),
+            'none',
+          );
+        b.add(
+          cube,
+          0xfff1c9,
+          at(trs(0.3, 1.25, -0.96, 0, 0, 0, 0.5, 0.3, 0.02), (r - 0.5) * 0.12),
+          'none',
+        );
+        b.add(
+          cube,
+          r < 0.5 ? 0xd9a55e : 0x7fa8c9,
+          at(trs((r - 0.5) * 0.3, 2.55, (r - 0.5) * 0.2, 0, r * 2, 0, 1.3), 0),
+        );
         break;
       case 'dumpster':
         b.add(cube, 0x3f9f7b, at(trs(0, 0.85, 0, 0, 0, 0, 1.8, 1.7, 1.7)));
@@ -347,18 +835,37 @@ export function buildWorld(L: Level): World {
         b.add(ball, 0x5fbb72, at(trs(-0.7, 3.5, -0.35, 0, 0, 0, 0.8), r * 6), 'smooth', 0.06);
         // Root flare, a low branch stub and a pale highlight clump on the moonlit side.
         b.add(cone, 0x7a4f35, at(trs(0, 0.25, 0, 0, 0, 0, 0.26, 0.5, 0.26)), 'smooth', 0.02);
-        b.add(ball, 0x449a5e, at(trs(0.2, 2.45, -0.75, 0, 0, 0, 0.75, 0.6, 0.75), r * 6), 'smooth', 0.05);
+        b.add(
+          ball,
+          0x449a5e,
+          at(trs(0.2, 2.45, -0.75, 0, 0, 0, 0.75, 0.6, 0.75), r * 6),
+          'smooth',
+          0.05,
+        );
         b.add(ball, 0x8fdc92, at(trs(-0.35, 4.05, 0.55, 0, 0, 0, 0.5, 0.36, 0.5), r * 6), 'none');
         break;
       case 'pine':
         b.add(cyl, 0x7a4f35, at(trs(0, 0.8, 0, 0, 0, 0, 0.25, 1.6, 0.25)), 'smooth');
-        for (let i = 0; i < 3; i++) b.add(cone, i === 1 ? 0x3f8f5f : 0x357f55, at(trs(0, 1.6 + i * 1.15, 0, 0, r * 4 + i, 0, 1.5 - i * 0.35, 1.9, 1.5 - i * 0.35)), 'smooth', 0.05);
+        for (let i = 0; i < 3; i++)
+          b.add(
+            cone,
+            i === 1 ? 0x3f8f5f : 0x357f55,
+            at(trs(0, 1.6 + i * 1.15, 0, 0, r * 4 + i, 0, 1.5 - i * 0.35, 1.9, 1.5 - i * 0.35)),
+            'smooth',
+            0.05,
+          );
         break;
       case 'bush':
         b.add(ball, 0x4f9f62, at(trs(0, 0.5, 0, 0, r * 6, 0, 0.95, 0.65, 0.95)), 'smooth', 0.05);
         break;
       case 'rock':
-        b.add(ball, 0x8a8197, at(trs(0, 0.55, 0, 0.2, r * 6, 0.1, wid * 0.55, 1.0, len * 0.55)), 'smooth', 0.05);
+        b.add(
+          ball,
+          0x8a8197,
+          at(trs(0, 0.55, 0, 0.2, r * 6, 0.1, wid * 0.55, 1.0, len * 0.55)),
+          'smooth',
+          0.05,
+        );
         break;
       case 'fountain':
         b.add(cyl, 0xa8a4c4, at(trs(0, 0.3, 0, 0, 0, 0, 1.9, 0.6, 1.9)), 'smooth');
@@ -372,16 +879,47 @@ export function buildWorld(L: Level): World {
         break;
       case 'shelf': {
         b.add(cube, 0x8f7aa8, at(trs(0, 1.1, 0, 0, 0, 0, wid * 0.7, 2.2, len - 0.15)));
-        for (let y = 0.5; y < 2.1; y += 0.55) for (let i = 0; i < Math.round(len); i++) {
-          const k = hash2(p.x * 3 + i, p.z + y * 10);
-          b.add(cube, [0xff6b6b, 0xffd43b, 0x74c0fc, 0x8ce99a, 0xffa94d][Math.floor(k * 5)], at(trs(0, y + 0.18, -len / 2 + 0.36 + i, 0, 0, 0, wid * 0.74, 0.3, 0.46)), 'none');
-          // A second, differently sized product beside it so rows are not uniform bricks.
-          const k2 = hash2(p.x * 7 + i + 3, p.z * 3 + y * 20);
-          if (k2 > 0.18) b.add(cube, [0xf783ac, 0xfff3bf, 0x66d9e8, 0xb197fc, 0xffc078][Math.floor(k2 * 5)], at(trs(0, y + 0.1 + k2 * 0.1, -len / 2 + 0.78 + i, 0, 0, 0, wid * 0.74, 0.16 + k2 * 0.2, 0.26)), 'none');
-        }
+        for (let y = 0.5; y < 2.1; y += 0.55)
+          for (let i = 0; i < Math.round(len); i++) {
+            const k = hash2(p.x * 3 + i, p.z + y * 10);
+            b.add(
+              cube,
+              [0xff6b6b, 0xffd43b, 0x74c0fc, 0x8ce99a, 0xffa94d][Math.floor(k * 5)],
+              at(trs(0, y + 0.18, -len / 2 + 0.36 + i, 0, 0, 0, wid * 0.74, 0.3, 0.46)),
+              'none',
+            );
+            // A second, differently sized product beside it so rows are not uniform bricks.
+            const k2 = hash2(p.x * 7 + i + 3, p.z * 3 + y * 20);
+            if (k2 > 0.18)
+              b.add(
+                cube,
+                [0xf783ac, 0xfff3bf, 0x66d9e8, 0xb197fc, 0xffc078][Math.floor(k2 * 5)],
+                at(
+                  trs(
+                    0,
+                    y + 0.1 + k2 * 0.1,
+                    -len / 2 + 0.78 + i,
+                    0,
+                    0,
+                    0,
+                    wid * 0.74,
+                    0.16 + k2 * 0.2,
+                    0.26,
+                  ),
+                ),
+                'none',
+              );
+          }
         // Shelf boards and end panels.
-        for (let y = 0.44; y < 2.2; y += 0.55) b.add(cube, 0xcfc3e0, at(trs(0, y, 0, 0, 0, 0, wid * 0.76, 0.05, len - 0.13)), 'none');
-        for (const sz of [-1, 1]) b.add(cube, 0x7a6694, at(trs(0, 1.12, sz * (len / 2 - 0.09), 0, 0, 0, wid * 0.78, 2.26, 0.07)), 'none');
+        for (let y = 0.44; y < 2.2; y += 0.55)
+          b.add(cube, 0xcfc3e0, at(trs(0, y, 0, 0, 0, 0, wid * 0.76, 0.05, len - 0.13)), 'none');
+        for (const sz of [-1, 1])
+          b.add(
+            cube,
+            0x7a6694,
+            at(trs(0, 1.12, sz * (len / 2 - 0.09), 0, 0, 0, wid * 0.78, 2.26, 0.07)),
+            'none',
+          );
         break;
       }
       case 'desk':
@@ -393,40 +931,111 @@ export function buildWorld(L: Level): World {
         b.add(cube, 0x2b2540, at(trs(0, 0.86, 0, 0, r, 0, 0.1, 0.14, 0.06)), 'none');
         b.add(cube, 0xe8e6f2, at(trs(0.22, 0.815, 0.05, 0, r, 0, 0.16, 0.03, 0.46)), 'none');
         b.add(cyl, 0xff8fa3, at(trs(-0.2, 0.87, len * 0.26, 0, 0, 0, 0.055, 0.14, 0.055)), 'none');
-        for (const sz of [-1, 1]) for (const y of [0.24, 0.52]) b.add(cube, 0xa07a4a, at(trs(0, y, sz * (len * 0.35 + 0.006), 0, 0, 0, wid * 0.56, 0.2, 0.01)), 'none');
+        for (const sz of [-1, 1])
+          for (const y of [0.24, 0.52])
+            b.add(
+              cube,
+              0xa07a4a,
+              at(trs(0, y, sz * (len * 0.35 + 0.006), 0, 0, 0, wid * 0.56, 0.2, 0.01)),
+              'none',
+            );
         break;
       case 'bed':
         b.add(cube, 0xe8e6f2, at(trs(0, 0.5, 0, 0, 0, 0, wid * 0.6, 0.35, len * 0.9)));
         b.add(cube, 0x74c0fc, at(trs(0, 0.72, 0.2, 0, 0, 0, wid * 0.62, 0.12, len * 0.6)), 'none');
         b.add(cube, 0xffffff, at(trs(0, 0.75, -len * 0.35, 0, 0, 0, wid * 0.5, 0.18, 0.4)), 'none');
         // Steel frame: legs, head and foot rails, and a folded blanket edge.
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube, 0x8f93a8, at(trs(sx * wid * 0.28, 0.17, sz * len * 0.42, 0, 0, 0, 0.07, 0.34, 0.07)), 'none');
-        b.add(cube, 0x8f93a8, at(trs(0, 0.82, -len * 0.455, 0, 0, 0, wid * 0.62, 0.62, 0.06)), 'box', 0.02);
-        b.add(cube, 0x8f93a8, at(trs(0, 0.66, len * 0.455, 0, 0, 0, wid * 0.62, 0.34, 0.06)), 'box', 0.02);
-        b.add(cube, 0xa5d8ff, at(trs(0, 0.74, -len * 0.1, 0, 0, 0, wid * 0.63, 0.13, 0.14)), 'none');
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cube,
+              0x8f93a8,
+              at(trs(sx * wid * 0.28, 0.17, sz * len * 0.42, 0, 0, 0, 0.07, 0.34, 0.07)),
+              'none',
+            );
+        b.add(
+          cube,
+          0x8f93a8,
+          at(trs(0, 0.82, -len * 0.455, 0, 0, 0, wid * 0.62, 0.62, 0.06)),
+          'box',
+          0.02,
+        );
+        b.add(
+          cube,
+          0x8f93a8,
+          at(trs(0, 0.66, len * 0.455, 0, 0, 0, wid * 0.62, 0.34, 0.06)),
+          'box',
+          0.02,
+        );
+        b.add(
+          cube,
+          0xa5d8ff,
+          at(trs(0, 0.74, -len * 0.1, 0, 0, 0, wid * 0.63, 0.13, 0.14)),
+          'none',
+        );
         break;
       case 'counter':
         b.add(cube, col ?? 0xd9c7e8, at(trs(0, 0.55, 0, 0, 0, 0, wid * 0.8, 1.1, len - 0.1)));
         b.add(cube, 0x8f7aa8, at(trs(0, 1.12, 0, 0, 0, 0, wid * 0.86, 0.08, len - 0.05)), 'none');
         // Kick plate, panel seams and (sometimes) a till.
         b.add(cube, 0x3a3554, at(trs(0, 0.08, 0, 0, 0, 0, wid * 0.81, 0.16, len - 0.09)), 'none');
-        for (let i = 1, n = Math.max(1, Math.round(len / 1.0)); i < n; i++) b.add(cube, 0x3a3554, at(trs(0, 0.62, -len / 2 + i * (len / n), 0, 0, 0, wid * 0.81, 0.9, 0.02)), 'none');
-        if (r < 0.45) { b.add(cube, 0x54506e, at(trs(0, 1.3, (r - 0.2) * len * 0.5, 0, 0, 0, 0.36, 0.28, 0.4)), 'box', 0.018); b.add(cube, 0x9fe8ff, at(trs(0, 1.5, (r - 0.2) * len * 0.5, 0.4, 0, 0, 0.3, 0.16, 0.03)), 'none'); }
+        for (let i = 1, n = Math.max(1, Math.round(len / 1.0)); i < n; i++)
+          b.add(
+            cube,
+            0x3a3554,
+            at(trs(0, 0.62, -len / 2 + i * (len / n), 0, 0, 0, wid * 0.81, 0.9, 0.02)),
+            'none',
+          );
+        if (r < 0.45) {
+          b.add(
+            cube,
+            0x54506e,
+            at(trs(0, 1.3, (r - 0.2) * len * 0.5, 0, 0, 0, 0.36, 0.28, 0.4)),
+            'box',
+            0.018,
+          );
+          b.add(
+            cube,
+            0x9fe8ff,
+            at(trs(0, 1.5, (r - 0.2) * len * 0.5, 0.4, 0, 0, 0.3, 0.16, 0.03)),
+            'none',
+          );
+        }
         break;
       case 'pillar': {
         // Up to the ceiling. Under another storey that hangs 3 cm below the floor above (arch.ts): the top goes
         // between the two, since on the floor line itself it flickered with that floor.
         // (Under a lowered ceiling, a hut's or a cab's, it stops at that; in a room open to the sky it stands full height.)
-        const lv = p.lv ?? 0, pcx = Math.floor(p.x + p.w / 2), pcz = Math.floor(p.z + p.d / 2);
-        const pch = isIndoor(floorOf(pcx, pcz, lv)) ? ceilingUnder(caps[lv * WH + pcz * W + pcx]) : 0;
-        const ph = pch > 0 && pch < CEIL_H - 0.01 ? pch : lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE ? CEIL_H - 0.015 : CEIL_H;
+        const lv = p.lv ?? 0,
+          pcx = Math.floor(p.x + p.w / 2),
+          pcz = Math.floor(p.z + p.d / 2);
+        const pch = isIndoor(floorOf(pcx, pcz, lv))
+          ? ceilingUnder(caps[lv * WH + pcz * W + pcx])
+          : 0;
+        const ph =
+          pch > 0 && pch < CEIL_H - 0.01
+            ? pch
+            : lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE
+              ? CEIL_H - 0.015
+              : CEIL_H;
         // A named area paints its own pillars (a parking garage's lilac concrete: areas.ts `pillar`), plinth and capital a shade darker.
-        const ac = col === undefined ? areaAt(pcx, pcz, lv).pillar : undefined, trim = ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
+        const ac = col === undefined ? areaAt(pcx, pcz, lv).pillar : undefined,
+          trim = ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
         // (The shaft stops a hair under the capital's top, or the two tops fight.)
-        b.add(cube, col ?? ac ?? 0xbdb5cc, at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)));
+        b.add(
+          cube,
+          col ?? ac ?? 0xbdb5cc,
+          at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)),
+        );
         // Plinth, capital and a painted safety band.
         b.add(cube, trim, at(trs(0, 0.2, 0, 0, 0, 0, wid * 0.72, 0.4, len * 0.72)), 'box', 0.02);
-        b.add(cube, trim, at(trs(0, ph - 0.18, 0, 0, 0, 0, wid * 0.74, 0.36, len * 0.74)), 'box', 0.02);
+        b.add(
+          cube,
+          trim,
+          at(trs(0, ph - 0.18, 0, 0, 0, 0, wid * 0.74, 0.36, len * 0.74)),
+          'box',
+          0.02,
+        );
         b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
         b.add(cube, 0x2b2540, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)), 'none');
         break;
@@ -471,32 +1080,65 @@ export function buildWorld(L: Level): World {
           // included, or it pokes up through the slab into the room above (the Hush Works vats into the labs).
           const lv = p.lv ?? 0;
           let covered = false;
-          for (let z = p.z; z < p.z + p.d && !covered; z++) for (let x = p.x; x < p.x + p.w && !covered; x++) {
-            const f = floorOf(x, z, lv);
-            if (f === F.NONE) continue; // off the map
-            covered = isIndoor(f) || (lv + 1 < def.levels && !def.air[(lv + 1) * WH + z * W + x]);
-          }
-          const R = wid / 2 - 0.2, H = covered ? Math.min(9, 2 + wid, CEIL_H - 0.15 - R * 0.3) : Math.min(9, 2 + wid);
+          for (let z = p.z; z < p.z + p.d && !covered; z++)
+            for (let x = p.x; x < p.x + p.w && !covered; x++) {
+              const f = floorOf(x, z, lv);
+              if (f === F.NONE) continue; // off the map
+              covered = isIndoor(f) || (lv + 1 < def.levels && !def.air[(lv + 1) * WH + z * W + x]);
+            }
+          const R = wid / 2 - 0.2,
+            H = covered ? Math.min(9, 2 + wid, CEIL_H - 0.15 - R * 0.3) : Math.min(9, 2 + wid);
           b.add(cyl, c, at(trs(0, H / 2, 0, 0, 0, 0, R, H, R)), 'smooth');
           // Two welded seam bands, a shallow dome, and a ladder up the side in a safety cage.
-          for (const k of [0.34, 0.68]) b.add(cyl, tone(c, 0.8), at(trs(0, H * k, 0, 0, 0, 0, R + 0.04, 0.16, R + 0.04)), 'none');
+          for (const k of [0.34, 0.68])
+            b.add(
+              cyl,
+              tone(c, 0.8),
+              at(trs(0, H * k, 0, 0, 0, 0, R + 0.04, 0.16, R + 0.04)),
+              'none',
+            );
           b.add(cyl, tone(c, 0.72), at(trs(0, 0.2, 0, 0, 0, 0, R + 0.06, 0.4, R + 0.06)), 'none');
           b.add(ball, c, at(trs(0, H, 0, 0, 0, 0, R, R * 0.3, R)), 'smooth');
-          for (const sz of [-0.2, 0.2]) b.add(cube, 0x2b2540, at(trs(R + 0.09, H / 2, sz, 0, 0, 0, 0.05, H, 0.05)), 'none');
-          for (let y = 0.4; y < H - 0.1; y += 0.4) b.add(cube, 0x2b2540, at(trs(R + 0.09, y, 0, 0, 0, 0, 0.04, 0.04, 0.4)), 'none');
-          if (H > 4) for (let y = 2.4; y < H - 0.2; y += 0.9) {
-            b.add(cube, 0x54506e, at(trs(R + 0.82, y, 0, 0, 0, 0, 0.04, 0.05, 0.74)), 'none');
-            for (const sz of [-0.35, 0.35]) b.add(cube, 0x54506e, at(trs(R + 0.45, y, sz, 0, 0, 0, 0.74, 0.05, 0.04)), 'none');
-          }
-          if (H > 4) for (const [ox, oz] of [[0.82, -0.35], [0.82, 0.35], [0.82, 0]]) b.add(cube, 0x54506e, at(trs(R + ox, (H + 2.2) / 2, oz, 0, 0, 0, 0.035, H - 2.4, 0.035)), 'none');
+          for (const sz of [-0.2, 0.2])
+            b.add(cube, 0x2b2540, at(trs(R + 0.09, H / 2, sz, 0, 0, 0, 0.05, H, 0.05)), 'none');
+          for (let y = 0.4; y < H - 0.1; y += 0.4)
+            b.add(cube, 0x2b2540, at(trs(R + 0.09, y, 0, 0, 0, 0, 0.04, 0.04, 0.4)), 'none');
+          if (H > 4)
+            for (let y = 2.4; y < H - 0.2; y += 0.9) {
+              b.add(cube, 0x54506e, at(trs(R + 0.82, y, 0, 0, 0, 0, 0.04, 0.05, 0.74)), 'none');
+              for (const sz of [-0.35, 0.35])
+                b.add(cube, 0x54506e, at(trs(R + 0.45, y, sz, 0, 0, 0, 0.74, 0.05, 0.04)), 'none');
+            }
+          if (H > 4)
+            for (const [ox, oz] of [
+              [0.82, -0.35],
+              [0.82, 0.35],
+              [0.82, 0],
+            ])
+              b.add(
+                cube,
+                0x54506e,
+                at(trs(R + ox, (H + 2.2) / 2, oz, 0, 0, 0, 0.035, H - 2.4, 0.035)),
+                'none',
+              );
         } else {
           // Tanker car: a horizontal barrel on a low chassis.
-          const R = Math.min(wid / 2 - 0.15, 1.3), l = len - 0.6, y = 0.75 + R;
+          const R = Math.min(wid / 2 - 0.15, 1.3),
+            l = len - 0.6,
+            y = 0.75 + R;
           b.add(cube, 0x2b2540, at(trs(0, 0.6, 0, 0, 0, 0, wid * 0.7, 0.25, len - 0.3)));
           b.add(cyl, c, at(trs(0, y, 0, Math.PI / 2, 0, 0, R, l, R)), 'smooth');
-          for (const s of [-1, 1]) b.add(ball, c, at(trs(0, y, (s * l) / 2, 0, 0, 0, R, R, 0.35)), 'smooth');
+          for (const s of [-1, 1])
+            b.add(ball, c, at(trs(0, y, (s * l) / 2, 0, 0, 0, R, R, 0.35)), 'smooth');
           b.add(cyl, 0xfff1e6, at(trs(0, y + R, 0, 0, 0, 0, 0.35, 0.3, 0.35)), 'smooth');
-          for (const sx of [-1, 1]) for (const sz of [-0.35, 0.35]) b.add(cyl, 0x2b2540, at(trs(sx * wid * 0.3, 0.4, sz * len, 0, 0, Math.PI / 2, 0.4, 0.25, 0.4)), 'smooth');
+          for (const sx of [-1, 1])
+            for (const sz of [-0.35, 0.35])
+              b.add(
+                cyl,
+                0x2b2540,
+                at(trs(sx * wid * 0.3, 0.4, sz * len, 0, 0, Math.PI / 2, 0.4, 0.25, 0.4)),
+                'smooth',
+              );
         }
         break;
       }
@@ -506,80 +1148,229 @@ export function buildWorld(L: Level): World {
         break;
       case 'billboard': {
         // A Snoozle hoarding: a 3 m board raised 2 m on two posts, its face looking along `rot` (0 = +z).
-        const face = p.rot ?? (p.w > p.d ? 0 : Math.PI / 2), bw = len - 0.4, f = (m: pc.Mat4) => at(m, face);
-        for (const sx of [-1, 1]) b.add(cube, 0x5a4a5e, f(trs(sx * (bw / 2 - 0.9), 1.6, -0.22, 0, 0, 0, 0.25, 3.2, 0.25)), 'box', 0.02);
+        const face = p.rot ?? (p.w > p.d ? 0 : Math.PI / 2),
+          bw = len - 0.4,
+          f = (m: pc.Mat4) => at(m, face);
+        for (const sx of [-1, 1])
+          b.add(
+            cube,
+            0x5a4a5e,
+            f(trs(sx * (bw / 2 - 0.9), 1.6, -0.22, 0, 0, 0, 0.25, 3.2, 0.25)),
+            'box',
+            0.02,
+          );
         b.add(cube, 0x5a4a5e, f(trs(0, 3.5, 0, 0, 0, 0, bw, 3, 0.2)));
         b.add(cube, 0xfff1e0, f(trs(0, 3.5, 0.105, 0, 0, 0, bw - 0.3, 2.7, 0.02)), 'none');
         b.add(cube, 0xff8fc8, f(trs(0, 2.45, 0.12, 0, 0, 0, bw - 0.3, 0.6, 0.02)), 'none');
         // The sleepy moon and its "zZ", then the slogan across the board.
         const mx = -(bw / 2 - 1.25);
         b.add(cyl, 0xffe066, f(trs(mx, 3.85, 0.118, Math.PI / 2, 0, 0, 0.72, 0.03, 0.72)), 'none');
-        b.add(cyl, 0xfff1e0, f(trs(mx + 0.3, 4.0, 0.126, Math.PI / 2, 0, 0, 0.56, 0.03, 0.56)), 'none');
+        b.add(
+          cyl,
+          0xfff1e0,
+          f(trs(mx + 0.3, 4.0, 0.126, Math.PI / 2, 0, 0, 0.56, 0.03, 0.56)),
+          'none',
+        );
         sign('zZ', f(trs(mx + 0.75, 4.45, 0.126)), 0.8, 0.5, 0x8f61bd, 0xfff1e0);
         const sw = Math.min(7.4, bw - 2.9);
-        if (sw > 2) sign('SNOOZLE: SLEEP TIGHT!', f(trs(mx + 1.1 + sw / 2 + 0.2, 3.7, 0.126)), sw, Math.min(1.1, sw * 0.17), 0xe64980, 0xfff1e0);
+        if (sw > 2)
+          sign(
+            'SNOOZLE: SLEEP TIGHT!',
+            f(trs(mx + 1.1 + sw / 2 + 0.2, 3.7, 0.126)),
+            sw,
+            Math.min(1.1, sw * 0.17),
+            0xe64980,
+            0xfff1e0,
+          );
         break;
       }
       case 'tent': {
         // A ridge tent: canvas down to the ground, a darker door flap in one gable, a ridge pole poking out.
-        const c = col ?? 0x7fb7d9, tw = wid - 0.3, tl = len - 0.3;
+        const c = col ?? 0x7fb7d9,
+          tw = wid - 0.3,
+          tl = len - 0.3;
         b.add(prism, c, at(trs(0, 1.2, 0, 0, 0, 0, tw, 2.4, tl)), 'box', 0.035);
-        b.add(cube, tone(c, 0.62), at(trs(0, 0.75, -tl / 2, 0, 0, 0, Math.min(0.8, tw * 0.3), 1.5, 0.03)), 'none');
+        b.add(
+          cube,
+          tone(c, 0.62),
+          at(trs(0, 0.75, -tl / 2, 0, 0, 0, Math.min(0.8, tw * 0.3), 1.5, 0.03)),
+          'none',
+        );
         b.add(cube, tone(c, 0.8), at(trs(0, 0.06, 0, 0, 0, 0, tw + 0.06, 0.12, tl - 0.06)), 'none');
         b.add(cube, 0x8a5a3c, at(trs(0, 2.38, 0, 0, 0, 0, 0.07, 0.07, tl + 0.3)), 'none');
         break;
       }
       case 'cabin': {
         // A hut the size of a container: plank walls, a 0.6 m pitched roof, one window and a door.
-        const c = col ?? 0xb5894f, cw = wid - 0.15, cl = len - 0.1;
+        const c = col ?? 0xb5894f,
+          cw = wid - 0.15,
+          cl = len - 0.1;
         b.add(cube, c, at(trs(0, 1.0, 0, 0, 0, 0, cw, 2.0, cl)));
-        for (const y of [0.55, 1.05, 1.55]) b.add(cube, tone(c, 0.82), at(trs(0, y, 0, 0, 0, 0, cw + 0.024, 0.03, cl + 0.024)), 'none');
+        for (const y of [0.55, 1.05, 1.55])
+          b.add(
+            cube,
+            tone(c, 0.82),
+            at(trs(0, y, 0, 0, 0, 0, cw + 0.024, 0.03, cl + 0.024)),
+            'none',
+          );
         b.add(cube, 0x3a3554, at(trs(0, 0.1, 0, 0, 0, 0, cw + 0.04, 0.2, cl + 0.04)), 'none');
         b.add(prism, 0x8a5a4a, at(trs(0, 2.3, 0, 0, 0, 0, cw + 0.4, 0.6, cl + 0.3)), 'box', 0.035);
         for (const sx of [-1, 1]) {
-          b.add(cube, 0xfff1e0, at(trs(sx * (cw / 2 + 0.012), 1.25, cl * 0.18, 0, 0, 0, 0.03, 0.86, 1.0)), 'none');
-          b.add(cube, 0xbfe6ff, at(trs(sx * (cw / 2 + 0.03), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.84)), 'none');
-          b.add(cube, 0xfff1e0, at(trs(sx * (cw / 2 + 0.045), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.05)), 'none');
+          b.add(
+            cube,
+            0xfff1e0,
+            at(trs(sx * (cw / 2 + 0.012), 1.25, cl * 0.18, 0, 0, 0, 0.03, 0.86, 1.0)),
+            'none',
+          );
+          b.add(
+            cube,
+            0xbfe6ff,
+            at(trs(sx * (cw / 2 + 0.03), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.84)),
+            'none',
+          );
+          b.add(
+            cube,
+            0xfff1e0,
+            at(trs(sx * (cw / 2 + 0.045), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.05)),
+            'none',
+          );
         }
-        b.add(cube, tone(c, 0.6), at(trs(0, 0.95, -cl / 2 - 0.012, 0, 0, 0, 0.8, 1.7, 0.03)), 'none');
-        b.add(cube, 0xffd43b, at(trs(0.26, 0.95, -cl / 2 - 0.035, 0, 0, 0, 0.07, 0.07, 0.03)), 'none');
+        b.add(
+          cube,
+          tone(c, 0.6),
+          at(trs(0, 0.95, -cl / 2 - 0.012, 0, 0, 0, 0.8, 1.7, 0.03)),
+          'none',
+        );
+        b.add(
+          cube,
+          0xffd43b,
+          at(trs(0.26, 0.95, -cl / 2 - 0.035, 0, 0, 0, 0.07, 0.07, 0.03)),
+          'none',
+        );
         break;
       }
       case 'hopper': {
         // A coal wagon: ribbed steel sides on a low frame, heaped with coal.
-        const c = col ?? 0x3a3542, hw = wid - 0.3, hl = len - 0.2;
+        const c = col ?? 0x3a3542,
+          hw = wid - 0.3,
+          hl = len - 0.2;
         b.add(cube, c, at(trs(0, 1.38, 0, 0, 0, 0, hw, 1.75, hl)));
         b.add(cube, 0x2b2540, at(trs(0, 0.42, 0, 0, 0, 0, hw * 0.8, 0.2, hl - 0.2)), 'none');
         b.add(cube, tone(c, 1.3), at(trs(0, 2.2, 0, 0, 0, 0, hw + 0.08, 0.12, hl + 0.08)), 'none');
-        for (let i = 0, n = Math.max(2, Math.round(hl / 2)); i <= n; i++) b.add(cube, tone(c, 0.78), at(trs(0, 1.36, -hl / 2 + 0.08 + (i * (hl - 0.16)) / n, 0, 0, 0, hw + 0.1, 1.7, 0.1)), 'none');
+        for (let i = 0, n = Math.max(2, Math.round(hl / 2)); i <= n; i++)
+          b.add(
+            cube,
+            tone(c, 0.78),
+            at(trs(0, 1.36, -hl / 2 + 0.08 + (i * (hl - 0.16)) / n, 0, 0, 0, hw + 0.1, 1.7, 0.1)),
+            'none',
+          );
         for (let i = 0, n = Math.max(1, Math.round(hl / 1.7)); i < n; i++) {
           const k = hash2(p.x * 3 + i, p.z * 5 + 7);
-          b.add(ball, 0x1e1c24, at(trs((k - 0.5) * hw * 0.2, 2.2, -hl / 2 + ((i + 0.5) * hl) / n, 0, k * 6, 0, hw * 0.42, 0.28 + k * 0.14, Math.min(1.1, (hl / n) * 0.62))), 'none');
+          b.add(
+            ball,
+            0x1e1c24,
+            at(
+              trs(
+                (k - 0.5) * hw * 0.2,
+                2.2,
+                -hl / 2 + ((i + 0.5) * hl) / n,
+                0,
+                k * 6,
+                0,
+                hw * 0.42,
+                0.28 + k * 0.14,
+                Math.min(1.1, (hl / n) * 0.62),
+              ),
+            ),
+            'none',
+          );
         }
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (hl > 3) b.add(cyl, 0x2b2540, at(trs(sx * hw * 0.42, 0.34, sz * (hl / 2 - 0.8), 0, 0, Math.PI / 2, 0.34, 0.2, 0.34)), 'smooth', 0.02);
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            if (hl > 3)
+              b.add(
+                cyl,
+                0x2b2540,
+                at(
+                  trs(
+                    sx * hw * 0.42,
+                    0.34,
+                    sz * (hl / 2 - 0.8),
+                    0,
+                    0,
+                    Math.PI / 2,
+                    0.34,
+                    0.2,
+                    0.34,
+                  ),
+                ),
+                'smooth',
+                0.02,
+              );
         break;
       }
       case 'barge': {
         // A moored barge: a low dark hull with a rust rub rail and a waterline stripe, hatch covers and deck cargo
         // along it and a wheelhouse aft, so it is a boat against the sky and not a slab.
-        const c = col ?? 0x3a3040, bw = wid - 0.3, bl = len - 0.2;
+        const c = col ?? 0x3a3040,
+          bw = wid - 0.3,
+          bl = len - 0.2;
         b.add(cube, c, at(trs(0, 0.5, 0, 0, 0, 0, bw, 1.6, bl)));
         b.add(cube, 0xa8503c, at(trs(0, 1.15, 0, 0, 0, 0, bw + 0.12, 0.3, bl + 0.12)), 'box', 0.02);
         b.add(cube, 0x6a2f38, at(trs(0, -0.08, 0, 0, 0, 0, bw + 0.05, 0.26, bl + 0.05)), 'none');
         b.add(cube, tone(c, 1.25), at(trs(0, 1.33, 0, 0, 0, 0, bw - 0.5, 0.06, bl - 0.5)), 'none');
         // Wheelhouse at the stern (local +z), with a lit window band and a funnel.
-        const wl = Math.min(3, bl * 0.2), wz = bl / 2 - wl / 2 - 0.5;
+        const wl = Math.min(3, bl * 0.2),
+          wz = bl / 2 - wl / 2 - 0.5;
         b.add(cube, 0xe8e0d4, at(trs(0, 1.95, wz, 0, 0, 0, bw * 0.6, 1.2, wl)), 'box', 0.025);
-        b.add(cube, 0xffe9b0, at(trs(0, 2.15, wz, 0, 0, 0, bw * 0.6 + 0.03, 0.36, wl * 0.7)), 'none');
+        b.add(
+          cube,
+          0xffe9b0,
+          at(trs(0, 2.15, wz, 0, 0, 0, bw * 0.6 + 0.03, 0.36, wl * 0.7)),
+          'none',
+        );
         b.add(cube, 0x6a2f38, at(trs(0, 2.58, wz, 0, 0, 0, bw * 0.66, 0.08, wl + 0.2)), 'none');
-        b.add(cyl, 0xa8503c, at(trs(0, 2.3, wz - wl / 2 - 0.4, 0, 0, 0, 0.22, 1.9, 0.22)), 'smooth', 0.02);
+        b.add(
+          cyl,
+          0xa8503c,
+          at(trs(0, 2.3, wz - wl / 2 - 0.4, 0, 0, 0, 0.22, 1.9, 0.22)),
+          'smooth',
+          0.02,
+        );
         // Deck cargo forward of it: hatch covers, crates and drums of different heights.
         const run = bl - wl - 2.2;
         for (let i = 0, n = Math.max(1, Math.floor(run / 3.2)); i < n; i++) {
-          const k = hash2(p.x * 7 + i * 3, p.z * 11 + 5), z = -bl / 2 + 0.9 + ((i + 0.5) * run) / n, h = 0.45 + Math.floor(k * 3) * 0.4;
-          b.add(cube, [0x8a4a3a, 0x4a5466, 0x2f6f76, 0xc98a3a][Math.floor(k * 4)], at(trs((k - 0.5) * bw * 0.16, 1.33 + h / 2, z, 0, 0, 0, bw * (0.5 + k * 0.22), h, Math.min(2.4, (run / n) * 0.72))), 'box', 0.025);
+          const k = hash2(p.x * 7 + i * 3, p.z * 11 + 5),
+            z = -bl / 2 + 0.9 + ((i + 0.5) * run) / n,
+            h = 0.45 + Math.floor(k * 3) * 0.4;
+          b.add(
+            cube,
+            [0x8a4a3a, 0x4a5466, 0x2f6f76, 0xc98a3a][Math.floor(k * 4)],
+            at(
+              trs(
+                (k - 0.5) * bw * 0.16,
+                1.33 + h / 2,
+                z,
+                0,
+                0,
+                0,
+                bw * (0.5 + k * 0.22),
+                h,
+                Math.min(2.4, (run / n) * 0.72),
+              ),
+            ),
+            'box',
+            0.025,
+          );
         }
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cyl, 0x2b2540, at(trs(sx * (bw / 2 - 0.3), 1.5, sz * (bl / 2 - 0.35), 0, 0, 0, 0.1, 0.4, 0.1)), 'none');
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cyl,
+              0x2b2540,
+              at(trs(sx * (bw / 2 - 0.3), 1.5, sz * (bl / 2 - 0.35), 0, 0, 0, 0.1, 0.4, 0.1)),
+              'none',
+            );
         break;
       }
     }
@@ -587,25 +1378,47 @@ export function buildWorld(L: Level): World {
 
   /** Scenery without collision (shared/level.ts Deco). 'rail' is the ground's (ground.ts). */
   function drawDeco(b: Batch, d: Deco): void {
-    const yaw = d.rot ?? 0, w = d.w ?? 2, dp = d.d ?? 2, h = d.h ?? 1, text = d.text ?? '';
+    const yaw = d.rot ?? 0,
+      w = d.w ?? 2,
+      dp = d.d ?? 2,
+      h = d.h ?? 1,
+      text = d.text ?? '';
     /** In the piece's frame: origin (x, y, z), +z the way it faces. */
     const f = (m: pc.Mat4) => trs(d.x, d.y, d.z, 0, yaw, 0).mul(m);
     /** A point of that frame in the world. */
-    const pt = (x: number, y: number, z: number): [number, number, number] => { const v = f(trs(x, y, z)).getTranslation(); return [v.x, v.y, v.z]; };
+    const pt = (x: number, y: number, z: number): [number, number, number] => {
+      const v = f(trs(x, y, z)).getTranslation();
+      return [v.x, v.y, v.z];
+    };
     const glow = (g: Geo, color: number, m: pc.Mat4) => glows.push(make(g, color, f(m)));
-    const halo = (x: number, y: number, z: number, size: number, color: number, k: number) => { const [gx, gy, gz] = pt(x, y, z); glowSpots.push({ x: gx, y: gy, z: gz, size, color, k: k * (0.35 + 0.65 * ctx.night) }); };
+    const halo = (x: number, y: number, z: number, size: number, color: number, k: number) => {
+      const [gx, gy, gz] = pt(x, y, z);
+      glowSpots.push({ x: gx, y: gy, z: gz, size, color, k: k * (0.35 + 0.65 * ctx.night) });
+    };
     switch (d.kind) {
       case 'sign': {
         // A painted plate against a surface: `color` the lettering, `color2` the plate.
         const bg = d.color2 ?? 0x2b2540;
-        b.add(cube, tone(bg, 0.7), f(trs(0, h / 2, -0.03, 0, 0, 0, w + 0.14, h + 0.14, 0.08)), 'box', 0.02);
+        b.add(
+          cube,
+          tone(bg, 0.7),
+          f(trs(0, h / 2, -0.03, 0, 0, 0, w + 0.14, h + 0.14, 0.08)),
+          'box',
+          0.02,
+        );
         sign(text, f(trs(0, h / 2, 0.026)), w, h, d.color ?? 0xfff1c9, bg);
         break;
       }
       case 'lightbox': {
         // A lit box sign standing 0.3 m off the surface.
         const bg = d.color2 ?? 0xe03131;
-        b.add(cube, 0x2b2540, f(trs(0, h / 2, 0.14, 0, 0, 0, w + 0.18, h + 0.18, 0.3)), 'box', 0.025);
+        b.add(
+          cube,
+          0x2b2540,
+          f(trs(0, h / 2, 0.14, 0, 0, 0, w + 0.18, h + 0.18, 0.3)),
+          'box',
+          0.025,
+        );
         sign(text, f(trs(0, h / 2, 0.306)), w, h, d.color ?? 0xffffff, bg, true);
         halo(0, h / 2, 0.7, Math.max(1.6, w * 0.5), bg, 0.5);
         break;
@@ -614,11 +1427,35 @@ export function buildWorld(L: Level): World {
         // A cinema marquee: a box out from the wall, a lit title panel on its front and a row of bulbs under its edges.
         const c = d.color ?? 0xc8324b;
         b.add(cube, c, f(trs(0, h / 2, dp / 2, 0, 0, 0, w, h, dp)));
-        b.add(cube, tone(c, 0.7), f(trs(0, h + 0.06, dp / 2, 0, 0, 0, w + 0.16, 0.12, dp + 0.1)), 'box', 0.02);
-        b.add(cube, tone(c, 0.7), f(trs(0, 0.02, dp / 2, 0, 0, 0, w + 0.16, 0.12, dp + 0.1)), 'box', 0.02);
-        if (text) sign(text, f(trs(0, h / 2 + 0.03, dp + 0.012)), w - 0.6, h - 0.5, 0xc8324b, 0xfff1e0, true);
-        for (let i = 0, n = Math.max(2, Math.round(w / 0.5)); i <= n; i++) glow(ball, 0xffe066, trs(-w / 2 + (i * w) / n, -0.1, dp + 0.02, 0, 0, 0, 0.075));
-        for (let i = 1, n = Math.max(1, Math.round(dp / 0.5)); i < n; i++) for (const sx of [-1, 1]) glow(ball, 0xffe066, trs(sx * (w / 2 + 0.02), -0.1, (i * dp) / n, 0, 0, 0, 0.075));
+        b.add(
+          cube,
+          tone(c, 0.7),
+          f(trs(0, h + 0.06, dp / 2, 0, 0, 0, w + 0.16, 0.12, dp + 0.1)),
+          'box',
+          0.02,
+        );
+        b.add(
+          cube,
+          tone(c, 0.7),
+          f(trs(0, 0.02, dp / 2, 0, 0, 0, w + 0.16, 0.12, dp + 0.1)),
+          'box',
+          0.02,
+        );
+        if (text)
+          sign(
+            text,
+            f(trs(0, h / 2 + 0.03, dp + 0.012)),
+            w - 0.6,
+            h - 0.5,
+            0xc8324b,
+            0xfff1e0,
+            true,
+          );
+        for (let i = 0, n = Math.max(2, Math.round(w / 0.5)); i <= n; i++)
+          glow(ball, 0xffe066, trs(-w / 2 + (i * w) / n, -0.1, dp + 0.02, 0, 0, 0, 0.075));
+        for (let i = 1, n = Math.max(1, Math.round(dp / 0.5)); i < n; i++)
+          for (const sx of [-1, 1])
+            glow(ball, 0xffe066, trs(sx * (w / 2 + 0.02), -0.1, (i * dp) / n, 0, 0, 0, 0.075));
         for (let x = -w / 2 + 1.5; x < w / 2; x += 3) halo(x, -0.1, dp + 0.3, 1.5, 0xffe066, 0.45);
         break;
       }
@@ -628,7 +1465,11 @@ export function buildWorld(L: Level): World {
         b.add(cube, 0x2b2540, f(trs(0, h / 2, 0.05, 0, 0, 0, w, h, 0.12)), 'box', 0.02);
         glow(cube, c, trs(0, h / 2, 0.115, 0, 0, 0, w - 0.2, h - 0.2, 0.02));
         glow(cube, tone(c, 0.55), trs(0, h * 0.24, 0.13, 0, 0, 0, w - 0.26, h * 0.3, 0.02));
-        glow(cyl, 0xfff1c9, trs(w * 0.12, h * 0.66, 0.13, Math.PI / 2, 0, 0, w * 0.2, 0.02, w * 0.2));
+        glow(
+          cyl,
+          0xfff1c9,
+          trs(w * 0.12, h * 0.66, 0.13, Math.PI / 2, 0, 0, w * 0.2, 0.02, w * 0.2),
+        );
         glow(cube, 0xfff1c9, trs(0, h * 0.14, 0.142, 0, 0, 0, w * 0.6, h * 0.05, 0.02));
         halo(0, h / 2, 0.5, 1.4, c, 0.35);
         break;
@@ -637,25 +1478,57 @@ export function buildWorld(L: Level): World {
         // A taller block of a building behind a frontage: rows of windows (a few lit), a parapet, a roof-top plant box.
         const c = d.color ?? 0x7f6f9a;
         b.add(cube, c, f(trs(0, h / 2, 0, 0, 0, 0, w, h, dp)), 'box', 0.04);
-        b.add(cube, tone(c, 0.78), f(trs(0, h + 0.15, 0, 0, 0, 0, w + 0.3, 0.3, dp + 0.3)), 'box', 0.03);
-        if (dp >= 3) b.add(cube, tone(c, 0.7), f(trs(w * 0.2, h + 0.9, 0, 0, 0, 0, w * 0.25, 1.2, dp * 0.4)), 'box', 0.03);
-        const cols = Math.max(2, Math.floor(w / 2.6)), rows = Math.max(1, Math.floor((h - 1.5) / 2.6));
-        for (let r = 0; r < rows; r++) for (let i = 0; i < cols; i++) {
-          const x = -w / 2 + ((i + 0.5) * w) / cols, y = h - 1.6 - r * 2.6, lit = hash2(Math.round(d.x) + i * 7, Math.round(d.z) + r * 13) < 0.3 * ctx.night;
-          b.add(cube, tone(c, 0.72), f(trs(x, y, dp / 2 + 0.012, 0, 0, 0, 1.5, 1.6, 0.03)), 'none');
-          if (lit) glow(cube, 0xffe9b0, trs(x, y, dp / 2 + 0.035, 0, 0, 0, 1.3, 1.4, 0.02));
-          else b.add(cube, 0x3b3a66, f(trs(x, y, dp / 2 + 0.03, 0, 0, 0, 1.3, 1.4, 0.02)), 'none');
-        }
+        b.add(
+          cube,
+          tone(c, 0.78),
+          f(trs(0, h + 0.15, 0, 0, 0, 0, w + 0.3, 0.3, dp + 0.3)),
+          'box',
+          0.03,
+        );
+        if (dp >= 3)
+          b.add(
+            cube,
+            tone(c, 0.7),
+            f(trs(w * 0.2, h + 0.9, 0, 0, 0, 0, w * 0.25, 1.2, dp * 0.4)),
+            'box',
+            0.03,
+          );
+        const cols = Math.max(2, Math.floor(w / 2.6)),
+          rows = Math.max(1, Math.floor((h - 1.5) / 2.6));
+        for (let r = 0; r < rows; r++)
+          for (let i = 0; i < cols; i++) {
+            const x = -w / 2 + ((i + 0.5) * w) / cols,
+              y = h - 1.6 - r * 2.6,
+              lit = hash2(Math.round(d.x) + i * 7, Math.round(d.z) + r * 13) < 0.3 * ctx.night;
+            b.add(
+              cube,
+              tone(c, 0.72),
+              f(trs(x, y, dp / 2 + 0.012, 0, 0, 0, 1.5, 1.6, 0.03)),
+              'none',
+            );
+            if (lit) glow(cube, 0xffe9b0, trs(x, y, dp / 2 + 0.035, 0, 0, 0, 1.3, 1.4, 0.02));
+            else
+              b.add(cube, 0x3b3a66, f(trs(x, y, dp / 2 + 0.03, 0, 0, 0, 1.3, 1.4, 0.02)), 'none');
+          }
         break;
       }
       case 'helipad': {
         // A painted landing circle `w` across with a block H, and perimeter lights alternating green and amber.
         const R = w / 2;
         b.raw(make(ring(R - 0.4, R, 48), 0xf4f4ff, f(trs(0, 0.02, 0))));
-        for (const sx of [-1, 1]) b.add(cube, 0xf4f4ff, f(trs(sx * R * 0.26, 0.012, 0, 0, 0, 0, R * 0.13, 0.024, R * 0.9)), 'none');
+        for (const sx of [-1, 1])
+          b.add(
+            cube,
+            0xf4f4ff,
+            f(trs(sx * R * 0.26, 0.012, 0, 0, 0, 0, R * 0.13, 0.024, R * 0.9)),
+            'none',
+          );
         b.add(cube, 0xf4f4ff, f(trs(0, 0.011, 0, 0, 0, 0, R * 0.38, 0.022, R * 0.13)), 'none');
         for (let i = 0, n = 12; i < n; i++) {
-          const a = (i / n) * Math.PI * 2, x = Math.sin(a) * (R + 0.6), z = Math.cos(a) * (R + 0.6), c = i % 2 ? 0xffd43b : 0x63e6be;
+          const a = (i / n) * Math.PI * 2,
+            x = Math.sin(a) * (R + 0.6),
+            z = Math.cos(a) * (R + 0.6),
+            c = i % 2 ? 0xffd43b : 0x63e6be;
           b.add(cyl, 0x2b2540, f(trs(x, 0.06, z, 0, 0, 0, 0.14, 0.12, 0.14)), 'none');
           glow(ball, c, trs(x, 0.16, z, 0, 0, 0, 0.09));
           halo(x, 0.2, z, 0.9, c, 0.5);
@@ -664,52 +1537,218 @@ export function buildWorld(L: Level): World {
       }
       case 'atrium': {
         // Glazing bars over a court: 0.15 m beams on a 4 m grid at roof height `h`, from (x, z) to (x1, z1).
-        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, c = d.color ?? 0x54506e, y = d.y + h;
-        const nx = Math.max(1, Math.round((x1 - d.x) / 4)), nz = Math.max(1, Math.round((z1 - d.z) / 4));
-        for (let i = 0; i <= nx; i++) { const x = d.x + ((x1 - d.x) * i) / nx; for (let j = 0; j < nz; j++) { const za = d.z + ((z1 - d.z) * j) / nz, zb = d.z + ((z1 - d.z) * (j + 1)) / nz; batchFor(x, (za + zb) / 2).add(cube, c, trs(x, y, (za + zb) / 2, 0, 0, 0, 0.15, 0.15, zb - za - 0.15), 'none'); } }
-        for (let j = 0; j <= nz; j++) { const z = d.z + ((z1 - d.z) * j) / nz; for (let i = 0; i < nx; i++) { const xa = d.x + ((x1 - d.x) * i) / nx, xb = d.x + ((x1 - d.x) * (i + 1)) / nx; batchFor((xa + xb) / 2, z).add(cube, c, trs((xa + xb) / 2, y + 0.02, z, 0, 0, 0, xb - xa, 0.19, 0.15), 'none'); } }
+        const x1 = d.x1 ?? d.x,
+          z1 = d.z1 ?? d.z,
+          c = d.color ?? 0x54506e,
+          y = d.y + h;
+        const nx = Math.max(1, Math.round((x1 - d.x) / 4)),
+          nz = Math.max(1, Math.round((z1 - d.z) / 4));
+        for (let i = 0; i <= nx; i++) {
+          const x = d.x + ((x1 - d.x) * i) / nx;
+          for (let j = 0; j < nz; j++) {
+            const za = d.z + ((z1 - d.z) * j) / nz,
+              zb = d.z + ((z1 - d.z) * (j + 1)) / nz;
+            batchFor(x, (za + zb) / 2).add(
+              cube,
+              c,
+              trs(x, y, (za + zb) / 2, 0, 0, 0, 0.15, 0.15, zb - za - 0.15),
+              'none',
+            );
+          }
+        }
+        for (let j = 0; j <= nz; j++) {
+          const z = d.z + ((z1 - d.z) * j) / nz;
+          for (let i = 0; i < nx; i++) {
+            const xa = d.x + ((x1 - d.x) * i) / nx,
+              xb = d.x + ((x1 - d.x) * (i + 1)) / nx;
+            batchFor((xa + xb) / 2, z).add(
+              cube,
+              c,
+              trs((xa + xb) / 2, y + 0.02, z, 0, 0, 0, xb - xa, 0.19, 0.15),
+              'none',
+            );
+          }
+        }
         break;
       }
       case 'lanterns': {
         // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between a pole at each end.
-        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, len = Math.hypot(x1 - d.x, z1 - d.z), n = Math.max(2, Math.round(len / 3)), top = d.y + (d.h ?? 4.4);
-        const at = (k: number): [number, number, number] => [d.x + (x1 - d.x) * k, top - 0.7 * Math.sin(Math.PI * k), d.z + (z1 - d.z) * k];
-        for (const [x, z] of [[d.x, d.z], [x1, z1]]) batchFor(x, z).add(cube, 0x2b2840, trs(x, (top + d.y - 0.3) / 2, z, 0, 0, 0, 0.09, top - d.y + 0.3, 0.09), 'none');
-        for (let i = 0; i < n; i++) { const a = at(i / n), c = at((i + 1) / n); strut(b, 0x2b2840, a[0], a[1], a[2], c[0], c[1], c[2], 0.03); }
+        const x1 = d.x1 ?? d.x,
+          z1 = d.z1 ?? d.z,
+          len = Math.hypot(x1 - d.x, z1 - d.z),
+          n = Math.max(2, Math.round(len / 3)),
+          top = d.y + (d.h ?? 4.4);
+        const at = (k: number): [number, number, number] => [
+          d.x + (x1 - d.x) * k,
+          top - 0.7 * Math.sin(Math.PI * k),
+          d.z + (z1 - d.z) * k,
+        ];
+        for (const [x, z] of [
+          [d.x, d.z],
+          [x1, z1],
+        ])
+          batchFor(x, z).add(
+            cube,
+            0x2b2840,
+            trs(x, (top + d.y - 0.3) / 2, z, 0, 0, 0, 0.09, top - d.y + 0.3, 0.09),
+            'none',
+          );
         for (let i = 0; i < n; i++) {
-          const [x, y, z] = at((i + 0.5) / n), c = (i + Math.round(d.x / 3)) % 2 ? 0xff7ac8 : 0xffb84a;
+          const a = at(i / n),
+            c = at((i + 1) / n);
+          strut(b, 0x2b2840, a[0], a[1], a[2], c[0], c[1], c[2], 0.03);
+        }
+        for (let i = 0; i < n; i++) {
+          const [x, y, z] = at((i + 0.5) / n),
+            c = (i + Math.round(d.x / 3)) % 2 ? 0xff7ac8 : 0xffb84a;
           glows.push(make(ball, c, trs(x, y - 0.2, z, 0, 0, 0, 0.125, 0.15, 0.125)));
           b.add(cube, 0x2b2840, trs(x, y - 0.03, z, 0, 0, 0, 0.08, 0.05, 0.08), 'none');
-          if (i % 2 === 0) glowSpots.push({ x, y: y - 0.2, z, size: 1.0, color: c, k: 0.45 * (0.35 + 0.65 * ctx.night) });
+          if (i % 2 === 0)
+            glowSpots.push({
+              x,
+              y: y - 0.2,
+              z,
+              size: 1.0,
+              color: c,
+              k: 0.45 * (0.35 + 0.65 * ctx.night),
+            });
         }
         break;
       }
       case 'canopy': {
         // A free-standing flat roof from (x, z) to (x1, z1), underside at y (a filling station's): a pale slab, a fascia
         // band in its colour all round with a white pinstripe, a darker soffit with recessed light panels underneath.
-        const ax = Math.min(d.x, d.x1 ?? d.x), bx2 = Math.max(d.x, d.x1 ?? d.x), az = Math.min(d.z, d.z1 ?? d.z), bz2 = Math.max(d.z, d.z1 ?? d.z);
-        const cw = Math.max(1, bx2 - ax), cd = Math.max(1, bz2 - az), mx = (ax + bx2) / 2, mz = (az + bz2) / 2, c = d.color ?? 0xffc94a;
-        b.add(cube, 0xfff3d6, trs(mx, d.y + 0.3, mz, 0, 0, 0, cw + 0.5, 0.5, cd + 0.5), 'box', 0.04);
+        const ax = Math.min(d.x, d.x1 ?? d.x),
+          bx2 = Math.max(d.x, d.x1 ?? d.x),
+          az = Math.min(d.z, d.z1 ?? d.z),
+          bz2 = Math.max(d.z, d.z1 ?? d.z);
+        const cw = Math.max(1, bx2 - ax),
+          cd = Math.max(1, bz2 - az),
+          mx = (ax + bx2) / 2,
+          mz = (az + bz2) / 2,
+          c = d.color ?? 0xffc94a;
+        b.add(
+          cube,
+          0xfff3d6,
+          trs(mx, d.y + 0.3, mz, 0, 0, 0, cw + 0.5, 0.5, cd + 0.5),
+          'box',
+          0.04,
+        );
         b.add(cube, 0x8a86a0, trs(mx, d.y + 0.04, mz, 0, 0, 0, cw + 0.3, 0.06, cd + 0.3), 'none');
-        for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          b.add(cube, c, trs(mx + sx * (cw / 2 + 0.255), d.y + 0.3, mz + sz * (cd / 2 + 0.255), 0, 0, 0, sx ? 0.02 : cw + 0.52, 0.36, sz ? 0.02 : cd + 0.52), 'none');
-          b.add(cube, 0xffffff, trs(mx + sx * (cw / 2 + 0.262), d.y + 0.16, mz + sz * (cd / 2 + 0.262), 0, 0, 0, sx ? 0.02 : cw + 0.52, 0.05, sz ? 0.02 : cd + 0.52), 'none');
+        for (const [sx, sz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          b.add(
+            cube,
+            c,
+            trs(
+              mx + sx * (cw / 2 + 0.255),
+              d.y + 0.3,
+              mz + sz * (cd / 2 + 0.255),
+              0,
+              0,
+              0,
+              sx ? 0.02 : cw + 0.52,
+              0.36,
+              sz ? 0.02 : cd + 0.52,
+            ),
+            'none',
+          );
+          b.add(
+            cube,
+            0xffffff,
+            trs(
+              mx + sx * (cw / 2 + 0.262),
+              d.y + 0.16,
+              mz + sz * (cd / 2 + 0.262),
+              0,
+              0,
+              0,
+              sx ? 0.02 : cw + 0.52,
+              0.05,
+              sz ? 0.02 : cd + 0.52,
+            ),
+            'none',
+          );
         }
-        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++) b.add(cube, 0xfffbe6, trs(ax + ((i + 0.5) * cw) / n, d.y + 0.005, mz, 0, 0, 0, 1.2, 0.02, Math.min(0.6, cd * 0.3)), 'none');
+        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++)
+          b.add(
+            cube,
+            0xfffbe6,
+            trs(
+              ax + ((i + 0.5) * cw) / n,
+              d.y + 0.005,
+              mz,
+              0,
+              0,
+              0,
+              1.2,
+              0.02,
+              Math.min(0.6, cd * 0.3),
+            ),
+            'none',
+          );
         break;
       }
       case 'awning': {
         // A striped stall awning over a `w` x `d` counter: corner posts inside the counter's footprint, bulbs along both edges.
-        const c = d.color ?? 0xff8fab, depth = dp + 1.3, n = Math.max(2, Math.round(w / 0.5)), sw = (w + 0.3) / n;
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(cube, 0x54506e, f(trs(sx * (w / 2 - 0.12), 1.75, sz * (dp / 2 - 0.2), 0, 0, 0, 0.07, 1.3, 0.07)), 'none');
+        const c = d.color ?? 0xff8fab,
+          depth = dp + 1.3,
+          n = Math.max(2, Math.round(w / 0.5)),
+          sw = (w + 0.3) / n;
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            b.add(
+              cube,
+              0x54506e,
+              f(trs(sx * (w / 2 - 0.12), 1.75, sz * (dp / 2 - 0.2), 0, 0, 0, 0.07, 1.3, 0.07)),
+              'none',
+            );
         for (const sgn of [-1, 1]) {
           // Two pitches meeting over the middle of the counter.
-          for (let i = 0; i < n; i++) b.add(cube, i % 2 ? 0xfff1e0 : c, f(trs(-(w + 0.3) / 2 + (i + 0.5) * sw, 2.42, (sgn * depth) / 4, sgn * 0.16, 0, 0, sw, 0.05, depth / 2 + 0.02)), 'none');
-          b.add(cube, 0x54506e, f(trs(0, 2.375, (sgn * depth) / 4, sgn * 0.16, 0, 0, w + 0.26, 0.03, depth / 2 - 0.03)), 'box', 0.04);
-          b.add(cube, tone(c, 0.8), f(trs(0, 2.26, sgn * (depth / 2 + 0.005), 0, 0, 0, w + 0.3, 0.16, 0.03)), 'none');
+          for (let i = 0; i < n; i++)
+            b.add(
+              cube,
+              i % 2 ? 0xfff1e0 : c,
+              f(
+                trs(
+                  -(w + 0.3) / 2 + (i + 0.5) * sw,
+                  2.42,
+                  (sgn * depth) / 4,
+                  sgn * 0.16,
+                  0,
+                  0,
+                  sw,
+                  0.05,
+                  depth / 2 + 0.02,
+                ),
+              ),
+              'none',
+            );
+          b.add(
+            cube,
+            0x54506e,
+            f(trs(0, 2.375, (sgn * depth) / 4, sgn * 0.16, 0, 0, w + 0.26, 0.03, depth / 2 - 0.03)),
+            'box',
+            0.04,
+          );
+          b.add(
+            cube,
+            tone(c, 0.8),
+            f(trs(0, 2.26, sgn * (depth / 2 + 0.005), 0, 0, 0, w + 0.3, 0.16, 0.03)),
+            'none',
+          );
           for (let i = 0, m = Math.max(2, Math.round(w / 1.6)); i < m; i++) {
             const x = -w / 2 + ((i + 0.5) * w) / m;
-            b.add(cube, 0x2b2840, f(trs(x, 2.12, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.02, 0.18, 0.02)), 'none');
+            b.add(
+              cube,
+              0x2b2840,
+              f(trs(x, 2.12, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.02, 0.18, 0.02)),
+              'none',
+            );
             glow(ball, 0xffe9b0, trs(x, 1.98, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.07));
           }
         }
@@ -727,70 +1766,271 @@ export function buildWorld(L: Level): World {
         b.add(cube, tone(c, 0.94), f(trs(0, h + 0.4, 0, 0, 0, 0, w + 1.8, 0.8, 1.7)), 'box', 0.035);
         b.add(cube, tone(c, 0.8), f(trs(0, h + 0.86, 0, 0, 0, 0, w + 2.1, 0.14, 1.9)), 'none');
         b.add(prism, c, f(trs(0, h + 0.93 + 1.2, 0, 0, 0, 0, w + 2.1, 2.4, 1.5)), 'box', 0.035);
-        b.add(cyl, tone(c, 0.8), f(trs(0, h + 1.75, 0.76, Math.PI / 2, 0, 0, 0.6, 0.03, 0.6)), 'none');
+        b.add(
+          cyl,
+          tone(c, 0.8),
+          f(trs(0, h + 1.75, 0.76, Math.PI / 2, 0, 0, 0.6, 0.03, 0.6)),
+          'none',
+        );
         if (text) {
-          const bw = w * 0.82, bh = 1.5, by = h - 2.6;
+          const bw = w * 0.82,
+            bh = 1.5,
+            by = h - 2.6;
           // (0.9 m out from the columns' line: clear of the plinths' capitals it hangs past.)
-          b.add(cube, d.color2 ?? 0xff7ac8, f(trs(0, by, 0.9, 0, 0, 0, bw + 0.3, bh + 0.24, 0.05)), 'box', 0.025);
+          b.add(
+            cube,
+            d.color2 ?? 0xff7ac8,
+            f(trs(0, by, 0.9, 0, 0, 0, bw + 0.3, bh + 0.24, 0.05)),
+            'box',
+            0.025,
+          );
           sign(text, f(trs(0, by, 0.94)), bw, bh, 0xfff6e0, d.color2 ?? 0xff7ac8, true);
-          for (const sx of [-1, 1]) strut(b, 0x2b2840, ...pt(sx * (bw / 2 + 0.1), by + bh / 2 + 0.1, 0.9), ...pt(sx * (bw / 2 + 0.5), h + 0.1, 0.8), 0.04);
+          for (const sx of [-1, 1])
+            strut(
+              b,
+              0x2b2840,
+              ...pt(sx * (bw / 2 + 0.1), by + bh / 2 + 0.1, 0.9),
+              ...pt(sx * (bw / 2 + 0.5), h + 0.1, 0.8),
+              0.04,
+            );
           halo(0, by, 1.6, 4.5, d.color2 ?? 0xff7ac8, 0.3);
         }
         break;
       }
       case 'clocktower': {
         // A `w` square tower `h` tall under a cone roof, a lit cream clock face on each side, its hands stopped at 3:00.
-        const c = d.color ?? 0x8a4a78, r = (d.d ?? 2.2) / 2, cy = h - 2.4;
+        const c = d.color ?? 0x8a4a78,
+          r = (d.d ?? 2.2) / 2,
+          cy = h - 2.4;
         b.add(cube, c, f(trs(0, h / 2, 0, 0, 0, 0, w, h, w)), 'box', 0.04);
         b.add(cube, tone(c, 0.72), f(trs(0, 0.35, 0, 0, 0, 0, w + 0.3, 0.7, w + 0.3)), 'box', 0.03);
-        for (const y of [h * 0.38, h - 4.3]) b.add(cube, tone(c, 0.8), f(trs(0, y, 0, 0, 0, 0, w + 0.14, 0.22, w + 0.14)), 'none');
-        b.add(cube, tone(c, 0.72), f(trs(0, h - 0.2, 0, 0, 0, 0, w + 0.5, 0.4, w + 0.5)), 'box', 0.03);
-        b.add(cone, tone(c, 0.62), f(trs(0, h + 1.25, 0, 0, 0, 0, w * 0.74, 2.5, w * 0.74)), 'smooth', 0.04);
+        for (const y of [h * 0.38, h - 4.3])
+          b.add(cube, tone(c, 0.8), f(trs(0, y, 0, 0, 0, 0, w + 0.14, 0.22, w + 0.14)), 'none');
+        b.add(
+          cube,
+          tone(c, 0.72),
+          f(trs(0, h - 0.2, 0, 0, 0, 0, w + 0.5, 0.4, w + 0.5)),
+          'box',
+          0.03,
+        );
+        b.add(
+          cone,
+          tone(c, 0.62),
+          f(trs(0, h + 1.25, 0, 0, 0, 0, w * 0.74, 2.5, w * 0.74)),
+          'smooth',
+          0.04,
+        );
         b.add(ball, 0xffd43b, f(trs(0, h + 2.6, 0, 0, 0, 0, 0.18)), 'smooth', 0.02);
         for (let k = 0; k < 4; k++) {
-          const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m)), z = w / 2;
-          b.add(cyl, 0x2b2540, side(trs(0, cy, z + 0.02, Math.PI / 2, 0, 0, r + 0.14, 0.1, r + 0.14)), 'none');
-          glows.push(make(cyl, 0xfff1c9, side(trs(0, cy, z + 0.06, Math.PI / 2, 0, 0, r, 0.06, r))));
-          for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; glows.push(make(cube, 0x8a4a78, side(trs(Math.sin(a) * r * 0.84, cy + Math.cos(a) * r * 0.84, z + 0.095, 0, 0, -a, 0.07, i % 3 ? 0.14 : 0.24, 0.02)))); }
+          const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m)),
+            z = w / 2;
+          b.add(
+            cyl,
+            0x2b2540,
+            side(trs(0, cy, z + 0.02, Math.PI / 2, 0, 0, r + 0.14, 0.1, r + 0.14)),
+            'none',
+          );
+          glows.push(
+            make(cyl, 0xfff1c9, side(trs(0, cy, z + 0.06, Math.PI / 2, 0, 0, r, 0.06, r))),
+          );
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
+            glows.push(
+              make(
+                cube,
+                0x8a4a78,
+                side(
+                  trs(
+                    Math.sin(a) * r * 0.84,
+                    cy + Math.cos(a) * r * 0.84,
+                    z + 0.095,
+                    0,
+                    0,
+                    -a,
+                    0.07,
+                    i % 3 ? 0.14 : 0.24,
+                    0.02,
+                  ),
+                ),
+              ),
+            );
+          }
           // Three o'clock: the minute hand straight up, the hour hand to the right as you face it.
-          glows.push(make(cube, 0x2b2540, side(trs(0, cy + r * 0.36, z + 0.1, 0, 0, 0, 0.09, r * 0.78, 0.02))));
-          glows.push(make(cube, 0x2b2540, side(trs(r * 0.25, cy, z + 0.1, 0, 0, 0, r * 0.56, 0.12, 0.02))));
-          glows.push(make(cyl, 0x2b2540, side(trs(0, cy, z + 0.105, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11))));
+          glows.push(
+            make(
+              cube,
+              0x2b2540,
+              side(trs(0, cy + r * 0.36, z + 0.1, 0, 0, 0, 0.09, r * 0.78, 0.02)),
+            ),
+          );
+          glows.push(
+            make(cube, 0x2b2540, side(trs(r * 0.25, cy, z + 0.1, 0, 0, 0, r * 0.56, 0.12, 0.02))),
+          );
+          glows.push(
+            make(cyl, 0x2b2540, side(trs(0, cy, z + 0.105, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11))),
+          );
           const hp = side(trs(0, cy, z + 0.6)).getTranslation();
-          glowSpots.push({ x: hp.x, y: hp.y, z: hp.z, size: r * 2.2, color: 0xffe9b0, k: 0.4 * (0.35 + 0.65 * ctx.night) });
+          glowSpots.push({
+            x: hp.x,
+            y: hp.y,
+            z: hp.z,
+            size: r * 2.2,
+            color: 0xffe9b0,
+            k: 0.4 * (0.35 + 0.65 * ctx.night),
+          });
         }
         break;
       }
       case 'flatdeck': {
         // A flat wagon's deck round a walled well from (x, z) to (x1, z1) (long axis x, open at the low-x end), its walls
         // `h` high and `w` thick: plank caps on the walls, a steel side sill, stake posts every 2 m, planks on the floor.
-        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, th = d.w ?? 2, PLANK = 0x8a5a3a, SILL = 0x3a3554, len = x1 - d.x, STAKE = 0.5;
-        for (const [za, zb, out] of [[d.z, d.z + th, -1], [z1 - th, z1, 1]] as const) {
+        const x1 = d.x1 ?? d.x,
+          z1 = d.z1 ?? d.z,
+          th = d.w ?? 2,
+          PLANK = 0x8a5a3a,
+          SILL = 0x3a3554,
+          len = x1 - d.x,
+          STAKE = 0.5;
+        for (const [za, zb, out] of [
+          [d.z, d.z + th, -1],
+          [z1 - th, z1, 1],
+        ] as const) {
           const zo = out < 0 ? za : zb;
-          for (let i = 0, n = Math.max(1, Math.round(len / 0.5)); i < n; i++) b.add(cube, tone(PLANK, 0.92 + 0.16 * hash2(i, Math.round(za))), trs(d.x + ((i + 0.5) * len) / n, d.y + h + 0.035, (za + zb) / 2 + out * 0.04, 0, 0, 0, len / n - 0.02, 0.07, th + 0.08), 'none');
-          b.add(cube, SILL, trs(d.x + len / 2, d.y + h - 0.2, zo + out * 0.04, 0, 0, 0, len + 0.1, 0.3, 0.1), 'box', 0.02);
-          b.add(cube, 0x2b2540, trs(d.x + len / 2, d.y + 0.22, zo + out * 0.03, 0, 0, 0, len * 0.9, 0.44, 0.08), 'none');
-          for (const k of [0.16, 0.84]) for (const o of [-0.55, 0.55]) b.add(cyl, 0x2b2540, trs(d.x + len * k + o, d.y + 0.38, zo + out * 0.09, Math.PI / 2, 0, 0, 0.38, 0.1, 0.38), 'smooth', 0.02);
+          for (let i = 0, n = Math.max(1, Math.round(len / 0.5)); i < n; i++)
+            b.add(
+              cube,
+              tone(PLANK, 0.92 + 0.16 * hash2(i, Math.round(za))),
+              trs(
+                d.x + ((i + 0.5) * len) / n,
+                d.y + h + 0.035,
+                (za + zb) / 2 + out * 0.04,
+                0,
+                0,
+                0,
+                len / n - 0.02,
+                0.07,
+                th + 0.08,
+              ),
+              'none',
+            );
+          b.add(
+            cube,
+            SILL,
+            trs(d.x + len / 2, d.y + h - 0.2, zo + out * 0.04, 0, 0, 0, len + 0.1, 0.3, 0.1),
+            'box',
+            0.02,
+          );
+          b.add(
+            cube,
+            0x2b2540,
+            trs(d.x + len / 2, d.y + 0.22, zo + out * 0.03, 0, 0, 0, len * 0.9, 0.44, 0.08),
+            'none',
+          );
+          for (const k of [0.16, 0.84])
+            for (const o of [-0.55, 0.55])
+              b.add(
+                cyl,
+                0x2b2540,
+                trs(
+                  d.x + len * k + o,
+                  d.y + 0.38,
+                  zo + out * 0.09,
+                  Math.PI / 2,
+                  0,
+                  0,
+                  0.38,
+                  0.1,
+                  0.38,
+                ),
+                'smooth',
+                0.02,
+              );
           // Stakes: short steel posts in pockets on the sill, standing STAKE over the side (taller, they read as loose poles in the air).
           for (let x = d.x + 1; x < x1 - 0.2; x += 2) {
-            b.add(cube, SILL, trs(x, d.y + h + (STAKE - 0.4) / 2, zo + out * 0.14, 0, 0, 0, 0.1, STAKE + 0.4, 0.1), 'box', 0.018);
-            b.add(cube, 0x2b2540, trs(x, d.y + h - 0.2, zo + out * 0.14, 0, 0, 0, 0.18, 0.2, 0.14), 'none');
+            b.add(
+              cube,
+              SILL,
+              trs(x, d.y + h + (STAKE - 0.4) / 2, zo + out * 0.14, 0, 0, 0, 0.1, STAKE + 0.4, 0.1),
+              'box',
+              0.018,
+            );
+            b.add(
+              cube,
+              0x2b2540,
+              trs(x, d.y + h - 0.2, zo + out * 0.14, 0, 0, 0, 0.18, 0.2, 0.14),
+              'none',
+            );
           }
         }
         const wz = z1 - d.z - 2 * th;
-        for (let i = 0, n = Math.max(1, Math.round(wz / 0.5)); i < n; i++) b.add(cube, tone(PLANK, 0.92 + 0.16 * hash2(i, 77)), trs(x1 - th / 2 + 0.04, d.y + h + 0.033, d.z + th + ((i + 0.5) * wz) / n, 0, 0, 0, th + 0.08, 0.066, wz / n - 0.02), 'none');
-        b.add(cube, SILL, trs(x1 + 0.04, d.y + h - 0.2, (d.z + z1) / 2, 0, 0, 0, 0.1, 0.28, z1 - d.z + 0.1), 'box', 0.02);
+        for (let i = 0, n = Math.max(1, Math.round(wz / 0.5)); i < n; i++)
+          b.add(
+            cube,
+            tone(PLANK, 0.92 + 0.16 * hash2(i, 77)),
+            trs(
+              x1 - th / 2 + 0.04,
+              d.y + h + 0.033,
+              d.z + th + ((i + 0.5) * wz) / n,
+              0,
+              0,
+              0,
+              th + 0.08,
+              0.066,
+              wz / n - 0.02,
+            ),
+            'none',
+          );
+        b.add(
+          cube,
+          SILL,
+          trs(x1 + 0.04, d.y + h - 0.2, (d.z + z1) / 2, 0, 0, 0, 0.1, 0.28, z1 - d.z + 0.1),
+          'box',
+          0.02,
+        );
         // Floor planks across the well.
-        for (let i = 0, n = Math.max(1, Math.round((len - th) / 0.5)); i < n; i++) b.add(cube, tone(PLANK, 0.86 + 0.2 * hash2(i, 31)), trs(d.x + ((i + 0.5) * (len - th)) / n, d.y + 0.009, (d.z + z1) / 2, 0, 0, 0, (len - th) / n - 0.02, 0.014, z1 - d.z - 2 * th - 0.02), 'none');
+        for (let i = 0, n = Math.max(1, Math.round((len - th) / 0.5)); i < n; i++)
+          b.add(
+            cube,
+            tone(PLANK, 0.86 + 0.2 * hash2(i, 31)),
+            trs(
+              d.x + ((i + 0.5) * (len - th)) / n,
+              d.y + 0.009,
+              (d.z + z1) / 2,
+              0,
+              0,
+              0,
+              (len - th) / n - 0.02,
+              0.014,
+              z1 - d.z - 2 * th - 0.02,
+            ),
+            'none',
+          );
         break;
       }
       case 'truss': {
         // A steel truss from (x, z) to (x1, z1), `h` high above `y`: posts every 3 m, a top chord, diagonals.
-        const x1 = d.x1 ?? d.x, z1 = d.z1 ?? d.z, len = Math.hypot(x1 - d.x, z1 - d.z), n = Math.max(1, Math.round(len / 3)), c = d.color ?? 0x54506e;
-        const at = (k: number): [number, number] => [d.x + ((x1 - d.x) * k) / n, d.z + ((z1 - d.z) * k) / n];
-        for (let i = 0; i <= n; i++) { const [x, z] = at(i); batchFor(x, z).add(cube, c, trs(x, d.y + h / 2, z, 0, Math.atan2(x1 - d.x, z1 - d.z), 0, 0.14, h, 0.14), 'none'); }
+        const x1 = d.x1 ?? d.x,
+          z1 = d.z1 ?? d.z,
+          len = Math.hypot(x1 - d.x, z1 - d.z),
+          n = Math.max(1, Math.round(len / 3)),
+          c = d.color ?? 0x54506e;
+        const at = (k: number): [number, number] => [
+          d.x + ((x1 - d.x) * k) / n,
+          d.z + ((z1 - d.z) * k) / n,
+        ];
+        for (let i = 0; i <= n; i++) {
+          const [x, z] = at(i);
+          batchFor(x, z).add(
+            cube,
+            c,
+            trs(x, d.y + h / 2, z, 0, Math.atan2(x1 - d.x, z1 - d.z), 0, 0.14, h, 0.14),
+            'none',
+          );
+        }
         for (let i = 0; i < n; i++) {
-          const [ax, az] = at(i), [bx, bz] = at(i + 1), bb = batchFor((ax + bx) / 2, (az + bz) / 2);
+          const [ax, az] = at(i),
+            [bx, bz] = at(i + 1),
+            bb = batchFor((ax + bx) / 2, (az + bz) / 2);
           strut(bb, c, ax, d.y + h, az, bx, d.y + h, bz, 0.16, 'box');
           strut(bb, c, ax, d.y + (i % 2 ? h : 0.08), az, bx, d.y + (i % 2 ? 0.08 : h), bz, 0.08);
         }
@@ -802,47 +2042,137 @@ export function buildWorld(L: Level): World {
   // ------------------------------------------------------------------ doors
   /** One 128 px texture per door kind, shared by every door of that kind. */
   const paintDoor = (kind: string): HTMLCanvasElement => {
-    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128;
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
     const g = cv.getContext('2d')!;
     if (kind === 'shutter') {
-      g.fillStyle = '#ffd43b'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#1a1226';
-      for (let i = -128; i < 256; i += 48) { g.beginPath(); g.moveTo(i, 128); g.lineTo(i + 24, 128); g.lineTo(i + 152, 0); g.lineTo(i + 128, 0); g.fill(); }
+      g.fillStyle = '#ffd43b';
+      g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#1a1226';
+      for (let i = -128; i < 256; i += 48) {
+        g.beginPath();
+        g.moveTo(i, 128);
+        g.lineTo(i + 24, 128);
+        g.lineTo(i + 152, 0);
+        g.lineTo(i + 128, 0);
+        g.fill();
+      }
     } else if (kind === 'barricade') {
-      g.fillStyle = '#7a5235'; g.fillRect(0, 0, 128, 128);
-      for (let y = 0; y < 128; y += 32) { g.fillStyle = y % 64 ? '#b5894f' : '#a0743f'; g.fillRect(0, y + 3, 128, 26); }
-      g.strokeStyle = '#1a1226'; g.lineWidth = 6; g.beginPath(); g.moveTo(8, 8); g.lineTo(120, 120); g.moveTo(120, 8); g.lineTo(8, 120); g.stroke();
+      g.fillStyle = '#7a5235';
+      g.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 32) {
+        g.fillStyle = y % 64 ? '#b5894f' : '#a0743f';
+        g.fillRect(0, y + 3, 128, 26);
+      }
+      g.strokeStyle = '#1a1226';
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(8, 8);
+      g.lineTo(120, 120);
+      g.moveTo(120, 8);
+      g.lineTo(8, 120);
+      g.stroke();
     } else if (kind === 'boom') {
       // Army checkpoint barrier: olive panel, a red-and-white striped arm across it, a stop disc.
-      g.fillStyle = '#5f6b3f'; g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#4a5530'; for (let y = 8; y < 128; y += 24) g.fillRect(0, y, 128, 4);
-      g.fillStyle = '#f4f4ff'; g.fillRect(0, 44, 128, 26); g.fillStyle = '#e03131';
-      for (let x = -26; x < 128; x += 32) { g.beginPath(); g.moveTo(x, 70); g.lineTo(x + 16, 70); g.lineTo(x + 42, 44); g.lineTo(x + 26, 44); g.fill(); }
-      g.strokeStyle = '#1a1226'; g.lineWidth = 3; g.strokeRect(0, 44, 128, 26);
+      g.fillStyle = '#5f6b3f';
+      g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#4a5530';
+      for (let y = 8; y < 128; y += 24) g.fillRect(0, y, 128, 4);
+      g.fillStyle = '#f4f4ff';
+      g.fillRect(0, 44, 128, 26);
+      g.fillStyle = '#e03131';
+      for (let x = -26; x < 128; x += 32) {
+        g.beginPath();
+        g.moveTo(x, 70);
+        g.lineTo(x + 16, 70);
+        g.lineTo(x + 42, 44);
+        g.lineTo(x + 26, 44);
+        g.fill();
+      }
+      g.strokeStyle = '#1a1226';
+      g.lineWidth = 3;
+      g.strokeRect(0, 44, 128, 26);
       // No lettering: the one texture shows on both faces, so words read mirrored from one side.
-      g.fillStyle = '#e03131'; g.beginPath(); g.arc(64, 98, 16, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#f4f4ff'; g.lineWidth = 4; g.beginPath(); g.arc(64, 98, 11, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#e03131';
+      g.beginPath();
+      g.arc(64, 98, 16, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = '#f4f4ff';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(64, 98, 11, 0, Math.PI * 2);
+      g.stroke();
     } else if (kind === 'boomArm') {
       // A checkpoint boom arm: red and white bands.
-      for (let x = 0; x < 128; x += 32) { g.fillStyle = '#f4f4ff'; g.fillRect(x, 0, 16, 128); g.fillStyle = '#e03131'; g.fillRect(x + 16, 0, 16, 128); }
+      for (let x = 0; x < 128; x += 32) {
+        g.fillStyle = '#f4f4ff';
+        g.fillRect(x, 0, 16, 128);
+        g.fillStyle = '#e03131';
+        g.fillRect(x + 16, 0, 16, 128);
+      }
     } else if (kind === 'lift') {
       // Brushed-steel elevator doors: two leaves, a centre seam, a dark sill and header.
       const grad = g.createLinearGradient(0, 0, 128, 0);
-      grad.addColorStop(0, '#9aa3b4'); grad.addColorStop(0.45, '#d6dbe6'); grad.addColorStop(0.5, '#8c94a6'); grad.addColorStop(0.55, '#d6dbe6'); grad.addColorStop(1, '#9aa3b4');
-      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#2a2f3d'; g.fillRect(0, 0, 128, 10); g.fillRect(0, 120, 128, 8); g.fillRect(62, 10, 4, 110);
-      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1;
-      for (let x = 6; x < 128; x += 9) { if (x > 58 && x < 70) continue; g.beginPath(); g.moveTo(x, 12); g.lineTo(x, 118); g.stroke(); }
+      grad.addColorStop(0, '#9aa3b4');
+      grad.addColorStop(0.45, '#d6dbe6');
+      grad.addColorStop(0.5, '#8c94a6');
+      grad.addColorStop(0.55, '#d6dbe6');
+      grad.addColorStop(1, '#9aa3b4');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#2a2f3d';
+      g.fillRect(0, 0, 128, 10);
+      g.fillRect(0, 120, 128, 8);
+      g.fillRect(62, 10, 4, 110);
+      g.strokeStyle = 'rgba(255,255,255,0.35)';
+      g.lineWidth = 1;
+      for (let x = 6; x < 128; x += 9) {
+        if (x > 58 && x < 70) continue;
+        g.beginPath();
+        g.moveTo(x, 12);
+        g.lineTo(x, 118);
+        g.stroke();
+      }
     } else if (kind === 'bridge') {
       // The underside of a raised drawbridge leaf: steel deck plates, rivet lines, hazard bands top and bottom.
-      g.fillStyle = '#5a6074'; g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = '#3a3f52'; g.lineWidth = 3;
-      for (let x = 0; x <= 128; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
-      for (let y = 22; y <= 106; y += 28) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
-      g.fillStyle = '#c9ccdc'; for (let x = 8; x < 128; x += 16) for (let y = 30; y < 100; y += 28) g.fillRect(x, y, 3, 3);
-      for (const y0 of [0, 112]) { g.fillStyle = '#f4f4ff'; g.fillRect(0, y0, 128, 16); g.fillStyle = '#e03131'; for (let x = 0; x < 128; x += 32) g.fillRect(x, y0, 16, 16); }
+      g.fillStyle = '#5a6074';
+      g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#3a3f52';
+      g.lineWidth = 3;
+      for (let x = 0; x <= 128; x += 32) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x, 128);
+        g.stroke();
+      }
+      for (let y = 22; y <= 106; y += 28) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(128, y);
+        g.stroke();
+      }
+      g.fillStyle = '#c9ccdc';
+      for (let x = 8; x < 128; x += 16) for (let y = 30; y < 100; y += 28) g.fillRect(x, y, 3, 3);
+      for (const y0 of [0, 112]) {
+        g.fillStyle = '#f4f4ff';
+        g.fillRect(0, y0, 128, 16);
+        g.fillStyle = '#e03131';
+        for (let x = 0; x < 128; x += 32) g.fillRect(x, y0, 16, 16);
+      }
     } else {
-      g.fillStyle = '#4a4e66'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#c9ccdc'; g.lineWidth = 3;
-      for (let i = -128; i < 256; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.moveTo(i + 128, 0); g.lineTo(i, 128); g.stroke(); }
+      g.fillStyle = '#4a4e66';
+      g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#c9ccdc';
+      g.lineWidth = 3;
+      for (let i = -128; i < 256; i += 16) {
+        g.beginPath();
+        g.moveTo(i, 0);
+        g.lineTo(i + 128, 128);
+        g.moveTo(i + 128, 0);
+        g.lineTo(i, 128);
+        g.stroke();
+      }
     }
     return cv;
   };
@@ -852,7 +2182,11 @@ export function buildWorld(L: Level): World {
   const doorMat = mat(drawAs(DRAW.DOOR, makeToon({ tex: whiteTex })));
   const texFor = (kind: string): pc.Texture => {
     let tex = doorTex.get(kind);
-    if (!tex) { tex = canvasTexture(() => paintDoor(kind)); doorTex.set(kind, tex); textures.push(tex); }
+    if (!tex) {
+      tex = canvasTexture(() => paintDoor(kind));
+      doorTex.set(kind, tex);
+      textures.push(tex);
+    }
     return tex;
   };
   /** A box (in the parent's space) with a door texture. */
@@ -865,15 +2199,26 @@ export function buildWorld(L: Level): World {
    * Hinged doors swing instead of sliding. Each hinge is a pivot whose local +z is the moving part's
    * length; `closed` and `open` are its two rotations, blended by the view's progress.
    */
-  interface Hinge { pivot: pc.Entity; closed: pc.Quat; open: pc.Quat }
-  const yawed = (yaw: number, pitch: number): pc.Quat => new pc.Quat().mul2(new pc.Quat().setFromEulerAngles(0, yaw, 0), new pc.Quat().setFromEulerAngles(pitch, 0, 0));
+  interface Hinge {
+    pivot: pc.Entity;
+    closed: pc.Quat;
+    open: pc.Quat;
+  }
+  const yawed = (yaw: number, pitch: number): pc.Quat =>
+    new pc.Quat().mul2(
+      new pc.Quat().setFromEulerAngles(0, yaw, 0),
+      new pc.Quat().setFromEulerAngles(pitch, 0, 0),
+    );
   const hingesFor = (d: (typeof def.doors)[number], root: pc.Entity, base: number): Hinge[] => {
     const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-    const w = (d.x1 - d.x0 + 1) * T, dd = (d.z1 - d.z0 + 1) * T;
+    const w = (d.x1 - d.x0 + 1) * T,
+      dd = (d.z1 - d.z0 + 1) * T;
     if (d.kind === 'bridge') {
       // A bascule leaf hinged on the gap's near edge: raised it stands upright, lowered it lies on the deck
       // across the gap (a hair proud of it, so the two never share a plane).
-      const len = alongX ? dd : w, wid = alongX ? w : dd, th = 0.14;
+      const len = alongX ? dd : w,
+        wid = alongX ? w : dd,
+        th = 0.14;
       const pivot = add(new pc.Entity('leaf'), root);
       pivot.setPosition(d.x0 * T + (alongX ? w / 2 : 0), base, d.z0 * T + (alongX ? 0 : dd / 2));
       texBox(pivot, 'bridge', trs(0, th / 2 + 0.03, len / 2, 0, 0, 0, wid, th, len));
@@ -881,9 +2226,12 @@ export function buildWorld(L: Level): World {
       return [{ pivot, closed: yawed(yaw, -90), open: yawed(yaw, 0) }];
     }
     // Boom gate: a post at each end of the opening, an arm from each meeting in the middle; they swing up.
-    const L = alongX ? w : dd, out: Hinge[] = [], armY = 1.05;
+    const L = alongX ? w : dd,
+      out: Hinge[] = [],
+      armY = 1.05;
     for (const end of [0, 1]) {
-      const sgn = end ? -1 : 1, off = 0.3;
+      const sgn = end ? -1 : 1,
+        off = 0.3;
       const px = alongX ? d.x0 * T + (end ? w - off : off) : d.x0 * T + w / 2;
       const pz = alongX ? d.z0 * T + dd / 2 : d.z0 * T + (end ? dd - off : off);
       texBox(root, 'boom', trs(px, base + armY / 2 + 0.1, pz, 0, 0, 0, 0.36, armY + 0.2, 0.36));
@@ -891,164 +2239,421 @@ export function buildWorld(L: Level): World {
       pivot.setPosition(px, base + armY, pz);
       const len = L / 2 - off - 0.05;
       texBox(pivot, 'boomArm', trs(0, 0, len / 2 + 0.18, 0, 0, 0, 0.16, 0.16, len));
-      const yaw = alongX ? (sgn > 0 ? 90 : -90) : (sgn > 0 ? 0 : 180);
+      const yaw = alongX ? (sgn > 0 ? 90 : -90) : sgn > 0 ? 0 : 180;
       out.push({ pivot, closed: yawed(yaw, 0), open: yawed(yaw, -82) });
     }
     return out;
   };
   // (Burst-room side doors are not here: sidedoors.ts draws them, with their look-alikes.)
   // A 'boss' door is no door: the bulk of a boss lying in the way (the Snorer, docs/ch5-contract.md). Nothing is drawn for it.
-  const doorViews = def.doors.filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !d.look).map((d) => {
-    const w = (d.x1 - d.x0 + 1) * T, dd = (d.z1 - d.z0 + 1) * T;
-    const sx = w >= dd ? w : 0.4, sz = w >= dd ? 0.4 : dd;
-    if (d.kind === 'bridge' || d.kind === 'boom') {
-      const e = add(new pc.Entity(d.kind));
-      const base = (d.lv ?? 0) * STOREY;
-      const hinges = hingesFor(d, e, base);
-      // Seconds for a full swing: the drawbridge takes its time, the boom flicks up.
-      const secs = d.kind === 'bridge' ? 7 : 1.8;
-      const v = { d, e, x: 0, z: 0, base, fold: 0, h: CEIL_H, y: CEIL_H / 2, open: false, hinges, p: 0, secs };
-      for (const h of hinges) h.pivot.setLocalRotation(h.closed);
-      return v;
-    }
-    const tex = texFor(d.kind);
-    // With storeys the door stops 3 cm under the floor above (at the hung ceiling): its top on that floor flickered.
-    const dh = S.levels > 1 ? 0.03 : 0;
-    const lv = d.lv ?? 0, base = lv * STOREY;
-    // Its height: a storey, or in a wall lower than that (a bus, a hut, a locomotive cab, a fence) the wall's own, so it
-    // does not stand up over the roof. Read off the walls at the two ends of the doorway.
-    let dhh = CEIL_H - dh;
-    {
-      const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-      const jamb = (cx: number, cz: number): void => {
-        if (cx < 0 || cz < 0 || cx >= W || cz >= H) return;
-        const n = lv * WH + cz * W + cx, top = closedS.top[n] - base;
-        if (closedS.wall[n] === 1 && top < CEIL_H - 0.01) dhh = Math.min(dhh, Math.max(2, top - 0.02));
-      };
-      if (alongX) for (let cz = d.z0; cz <= d.z1; cz++) { jamb(d.x0 - 1, cz); jamb(d.x1 + 1, cz); }
-      else for (let cx = d.x0; cx <= d.x1; cx++) { jamb(cx, d.z0 - 1); jamb(cx, d.z1 + 1); }
-    }
-    const short = dhh < CEIL_H - dh - 0.001;
-    // (The box hangs from the entity so that a full-height door's centre is the entity: it spans 0 .. dhh over the floor when shut.)
-    const e = add(meshEntity(mesh(make(box(), undefined, new pc.Mat4().setTRS(new pc.Vec3(0, (dhh - CEIL_H) / 2, 0), pc.Quat.IDENTITY, new pc.Vec3(sx, dhh, sz)))), doorMat));
-    e.render!.meshInstances[0].setParameter('uTex', tex);
-    const x = ((d.x0 + d.x1 + 1) / 2) * T, z = ((d.z0 + d.z1 + 1) / 2) * T;
-    // A flat map's door slides away whole: a shutter up into the wall above, the others down into the
-    // ground. With storeys that would poke into the room above or below, so there it rolls up (or
-    // folds down) in place: `fold` squashes it against the ceiling (1) or the floor (-1).
-    let fold = 0;
-    if (S.levels > 1) {
-      const up = d.kind === 'shutter', k = up ? lv + 1 : lv - 1;
-      let clear = k >= 0 && k < S.levels;
-      for (let cz = d.z0; cz <= d.z1 && clear; cz++) for (let cx = d.x0; cx <= d.x1; cx++) if (!S.wall[k * WH + cz * W + cx]) { clear = false; break; }
-      // A shutter with nothing built over it (the top storey, or open air above) still has headroom where the
-      // walls at both ends of the doorway carry on up past the rolled-up door: it slides up between them.
-      if (!clear && up) {
-        let open = true;
-        if (k < S.levels) for (let cz = d.z0; cz <= d.z1 && open; cz++) for (let cx = d.x0; cx <= d.x1; cx++) if (!def.air[k * WH + cz * W + cx]) { open = false; break; }
-        const tall = (cx: number, cz: number): boolean => { const n = lv * WH + cz * W + cx; return cx >= 0 && cz >= 0 && cx < W && cz < H && S.wall[n] === 1 && S.top[n] >= base + 2 * CEIL_H - 0.35; };
-        const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-        clear = open && (alongX ? tall(d.x0 - 1, d.z0) && tall(d.x1 + 1, d.z0) : tall(d.x0, d.z0 - 1) && tall(d.x0, d.z1 + 1));
+  const doorViews = def.doors
+    .filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !d.look)
+    .map((d) => {
+      const w = (d.x1 - d.x0 + 1) * T,
+        dd = (d.z1 - d.z0 + 1) * T;
+      const sx = w >= dd ? w : 0.4,
+        sz = w >= dd ? 0.4 : dd;
+      if (d.kind === 'bridge' || d.kind === 'boom') {
+        const e = add(new pc.Entity(d.kind));
+        const base = (d.lv ?? 0) * STOREY;
+        const hinges = hingesFor(d, e, base);
+        // Seconds for a full swing: the drawbridge takes its time, the boom flicks up.
+        const secs = d.kind === 'bridge' ? 7 : 1.8;
+        const v = {
+          d,
+          e,
+          x: 0,
+          z: 0,
+          base,
+          fold: 0,
+          h: CEIL_H,
+          y: CEIL_H / 2,
+          open: false,
+          hinges,
+          p: 0,
+          secs,
+        };
+        for (const h of hinges) h.pivot.setLocalRotation(h.closed);
+        return v;
       }
-      if (!clear && !(k < 0)) fold = up ? 1 : -1;
-    }
-    // A shutter in a low wall has nothing above it to slide into: it rolls up under its own top, on any map.
-    if (short && d.kind === 'shutter') fold = 1;
-    const v = { d, e, x, z, base, fold, h: dhh, y: CEIL_H / 2, open: false, hinges: [] as Hinge[], p: 0, secs: 0 };
-    e.setPosition(x, base + v.y, z);
-    return v;
-  });
+      const tex = texFor(d.kind);
+      // With storeys the door stops 3 cm under the floor above (at the hung ceiling): its top on that floor flickered.
+      const dh = S.levels > 1 ? 0.03 : 0;
+      const lv = d.lv ?? 0,
+        base = lv * STOREY;
+      // Its height: a storey, or in a wall lower than that (a bus, a hut, a locomotive cab, a fence) the wall's own, so it
+      // does not stand up over the roof. Read off the walls at the two ends of the doorway.
+      let dhh = CEIL_H - dh;
+      {
+        const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
+        const jamb = (cx: number, cz: number): void => {
+          if (cx < 0 || cz < 0 || cx >= W || cz >= H) return;
+          const n = lv * WH + cz * W + cx,
+            top = closedS.top[n] - base;
+          if (closedS.wall[n] === 1 && top < CEIL_H - 0.01)
+            dhh = Math.min(dhh, Math.max(2, top - 0.02));
+        };
+        if (alongX)
+          for (let cz = d.z0; cz <= d.z1; cz++) {
+            jamb(d.x0 - 1, cz);
+            jamb(d.x1 + 1, cz);
+          }
+        else
+          for (let cx = d.x0; cx <= d.x1; cx++) {
+            jamb(cx, d.z0 - 1);
+            jamb(cx, d.z1 + 1);
+          }
+      }
+      const short = dhh < CEIL_H - dh - 0.001;
+      // (The box hangs from the entity so that a full-height door's centre is the entity: it spans 0 .. dhh over the floor when shut.)
+      const e = add(
+        meshEntity(
+          mesh(
+            make(
+              box(),
+              undefined,
+              new pc.Mat4().setTRS(
+                new pc.Vec3(0, (dhh - CEIL_H) / 2, 0),
+                pc.Quat.IDENTITY,
+                new pc.Vec3(sx, dhh, sz),
+              ),
+            ),
+          ),
+          doorMat,
+        ),
+      );
+      e.render!.meshInstances[0].setParameter('uTex', tex);
+      const x = ((d.x0 + d.x1 + 1) / 2) * T,
+        z = ((d.z0 + d.z1 + 1) / 2) * T;
+      // A flat map's door slides away whole: a shutter up into the wall above, the others down into the
+      // ground. With storeys that would poke into the room above or below, so there it rolls up (or
+      // folds down) in place: `fold` squashes it against the ceiling (1) or the floor (-1).
+      let fold = 0;
+      if (S.levels > 1) {
+        const up = d.kind === 'shutter',
+          k = up ? lv + 1 : lv - 1;
+        let clear = k >= 0 && k < S.levels;
+        for (let cz = d.z0; cz <= d.z1 && clear; cz++)
+          for (let cx = d.x0; cx <= d.x1; cx++)
+            if (!S.wall[k * WH + cz * W + cx]) {
+              clear = false;
+              break;
+            }
+        // A shutter with nothing built over it (the top storey, or open air above) still has headroom where the
+        // walls at both ends of the doorway carry on up past the rolled-up door: it slides up between them.
+        if (!clear && up) {
+          let open = true;
+          if (k < S.levels)
+            for (let cz = d.z0; cz <= d.z1 && open; cz++)
+              for (let cx = d.x0; cx <= d.x1; cx++)
+                if (!def.air[k * WH + cz * W + cx]) {
+                  open = false;
+                  break;
+                }
+          const tall = (cx: number, cz: number): boolean => {
+            const n = lv * WH + cz * W + cx;
+            return (
+              cx >= 0 &&
+              cz >= 0 &&
+              cx < W &&
+              cz < H &&
+              S.wall[n] === 1 &&
+              S.top[n] >= base + 2 * CEIL_H - 0.35
+            );
+          };
+          const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
+          clear =
+            open &&
+            (alongX
+              ? tall(d.x0 - 1, d.z0) && tall(d.x1 + 1, d.z0)
+              : tall(d.x0, d.z0 - 1) && tall(d.x0, d.z1 + 1));
+        }
+        if (!clear && !(k < 0)) fold = up ? 1 : -1;
+      }
+      // A shutter in a low wall has nothing above it to slide into: it rolls up under its own top, on any map.
+      if (short && d.kind === 'shutter') fold = 1;
+      const v = {
+        d,
+        e,
+        x,
+        z,
+        base,
+        fold,
+        h: dhh,
+        y: CEIL_H / 2,
+        open: false,
+        hinges: [] as Hinge[],
+        p: 0,
+        secs: 0,
+      };
+      e.setPosition(x, base + v.y, z);
+      return v;
+    });
   // What stands in a 'boss' door's cells while it is shut (the Snorer's, docs/ch5-contract.md): the load off his lorry.
   // Mattresses on edge and in stacks right across the road, cream ticking with lavender and sky-blue stripes, pillows
   // jammed on top, to the height a door would be (the door stops shots and sight, so the heap must too). When he is done
   // for and the door opens, the heap goes down flat into the road in a cloud of feathers' worth of dust.
-  const bossPiles = def.doors.filter((d) => d.kind === 'boss').map((d) => {
-    const b = new Batch(), lv = d.lv ?? 0, base = lv * STOREY;
-    const alongX = d.x1 - d.x0 >= d.z1 - d.z0, len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T, deep = (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T;
-    const cx = ((d.x0 + d.x1 + 1) / 2) * T, cz = ((d.z0 + d.z1 + 1) / 2) * T, top = CEIL_H - 0.25;
-    const TICK = 0xfff3d6, STRIPES = [0xb9a6ee, 0x8fd0ff, 0xffc94a];
-    /** A mattress: `l` long (along the doorway), `t` thick, `w` wide, lying flat at height y or stood on edge, turned `yaw` about its middle. */
-    const mat = (u: number, y: number, v: number, l: number, t: number, w: number, yaw: number, edge: boolean, k: number): void => {
-      const m = trs(alongX ? u : v, y, alongX ? v : u, edge ? Math.PI / 2 - 0.12 : 0, (alongX ? 0 : Math.PI / 2) + yaw, 0);
-      b.add(cube, TICK, m.clone().mul(trs(0, 0, 0, 0, 0, 0, l, t, w)), 'box', 0.035);
-      const c = STRIPES[k % STRIPES.length];
-      for (let i = 0; i < 5; i++) b.add(cube, c, m.clone().mul(trs(-l / 2 + ((i + 0.5) * l) / 5, 0, 0, 0, 0, 0, 0.07, t + 0.012, w + 0.012)), 'none');
-    };
-    const n = Math.max(1, Math.round(len / 2.1)), slot = len / n, w = Math.min(1.5, Math.max(0.9, deep - 0.3));
-    for (let i = 0; i < n; i++) {
-      const u = -len / 2 + (i + 0.5) * slot, r = hash2(d.id * 31 + i, 7), r2 = hash2(d.id * 17 + i, 11);
-      if (i % 3 === 1) {
-        // Two stood on edge, leaning on each other.
-        mat(u, top / 2, -0.16, slot - 0.12, 0.3, top - 0.1, (r - 0.5) * 0.12, true, i);
-        mat(u + 0.05, top / 2 - 0.05, 0.2, slot - 0.2, 0.3, top - 0.2, (r2 - 0.5) * 0.12, true, i + 1);
-      } else {
-        // A stack, each one skewed a little on the one below, a pillow or two on top.
-        const layers = Math.max(3, Math.floor(top / 0.34));
-        for (let j = 0; j < layers; j++) mat(u + (hash2(i, j + d.id) - 0.5) * 0.14, 0.17 + j * 0.34, (hash2(j, i + 3) - 0.5) * 0.16, slot - 0.1, 0.3, w, (hash2(i * 7, j * 3) - 0.5) * 0.16, false, i + j);
+  const bossPiles = def.doors
+    .filter((d) => d.kind === 'boss')
+    .map((d) => {
+      const b = new Batch(),
+        lv = d.lv ?? 0,
+        base = lv * STOREY;
+      const alongX = d.x1 - d.x0 >= d.z1 - d.z0,
+        len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T,
+        deep = (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T;
+      const cx = ((d.x0 + d.x1 + 1) / 2) * T,
+        cz = ((d.z0 + d.z1 + 1) / 2) * T,
+        top = CEIL_H - 0.25;
+      const TICK = 0xfff3d6,
+        STRIPES = [0xb9a6ee, 0x8fd0ff, 0xffc94a];
+      /** A mattress: `l` long (along the doorway), `t` thick, `w` wide, lying flat at height y or stood on edge, turned `yaw` about its middle. */
+      const mat = (
+        u: number,
+        y: number,
+        v: number,
+        l: number,
+        t: number,
+        w: number,
+        yaw: number,
+        edge: boolean,
+        k: number,
+      ): void => {
+        const m = trs(
+          alongX ? u : v,
+          y,
+          alongX ? v : u,
+          edge ? Math.PI / 2 - 0.12 : 0,
+          (alongX ? 0 : Math.PI / 2) + yaw,
+          0,
+        );
+        b.add(cube, TICK, m.clone().mul(trs(0, 0, 0, 0, 0, 0, l, t, w)), 'box', 0.035);
+        const c = STRIPES[k % STRIPES.length];
+        for (let i = 0; i < 5; i++)
+          b.add(
+            cube,
+            c,
+            m
+              .clone()
+              .mul(trs(-l / 2 + ((i + 0.5) * l) / 5, 0, 0, 0, 0, 0, 0.07, t + 0.012, w + 0.012)),
+            'none',
+          );
+      };
+      const n = Math.max(1, Math.round(len / 2.1)),
+        slot = len / n,
+        w = Math.min(1.5, Math.max(0.9, deep - 0.3));
+      for (let i = 0; i < n; i++) {
+        const u = -len / 2 + (i + 0.5) * slot,
+          r = hash2(d.id * 31 + i, 7),
+          r2 = hash2(d.id * 17 + i, 11);
+        if (i % 3 === 1) {
+          // Two stood on edge, leaning on each other.
+          mat(u, top / 2, -0.16, slot - 0.12, 0.3, top - 0.1, (r - 0.5) * 0.12, true, i);
+          mat(
+            u + 0.05,
+            top / 2 - 0.05,
+            0.2,
+            slot - 0.2,
+            0.3,
+            top - 0.2,
+            (r2 - 0.5) * 0.12,
+            true,
+            i + 1,
+          );
+        } else {
+          // A stack, each one skewed a little on the one below, a pillow or two on top.
+          const layers = Math.max(3, Math.floor(top / 0.34));
+          for (let j = 0; j < layers; j++)
+            mat(
+              u + (hash2(i, j + d.id) - 0.5) * 0.14,
+              0.17 + j * 0.34,
+              (hash2(j, i + 3) - 0.5) * 0.16,
+              slot - 0.1,
+              0.3,
+              w,
+              (hash2(i * 7, j * 3) - 0.5) * 0.16,
+              false,
+              i + j,
+            );
+        }
       }
-    }
-    const e = add(b.build(undefined, false, meshes));
-    e.setPosition(cx, base, cz);
-    return { d, e, base, open: false, p: 0 };
-  });
+      const e = add(b.build(undefined, false, meshes));
+      e.setPosition(cx, base, cz);
+      return { d, e, base, open: false, p: 0 };
+    });
   // A barricade door with a `look` (Door.look, docs/ch5-contract.md) is a vehicle standing across the way, not a slab: a
   // tanker and its cab, a shipping container, a flatbed lorry with its load. When the door opens it rolls aside along
   // the doorway's long axis, toward whichever end has a wall or a rail beyond it; the container goes straight up (a crane has it).
-  const rollers = def.doors.filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !!d.look).map((d) => {
-    const b = new Batch(), lv = d.lv ?? 0, base = lv * STOREY, alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-    const len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T, deep = Math.min(2.5, (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T - 0.2), hl = len / 2 - 0.1;
-    const bx = (c: number, x: number, y: number, z: number, w: number, h: number, dd: number, t = 0.04) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, h, dd), t > 0 ? 'box' : 'none', t);
-    const wheels = (xs: number[]) => { for (const x of xs) for (const sz of [-1, 1]) b.add(cyl, 0x2b2540, trs(x, 0.5, sz * (deep / 2 - 0.2), Math.PI / 2, 0, 0, 0.5, 0.34, 0.5), 'smooth', 0.035); };
-    const cabAt = (c: number): void => {
-      bx(c, -hl + 1.0, 1.6, 0, 2.0, 1.9, deep); bx(0x4f7fa8, -hl + 0.02, 2.0, 0, 0.06, 0.7, deep - 0.3, 0); bx(0xc9cfe0, -hl + 0.02, 0.8, 0, 0.2, 0.3, deep + 0.06, 0.03);
-      for (const sz of [-1, 1]) bx(0x4f7fa8, -hl + 1.0, 2.0, sz * (deep / 2 + 0.005), 1.0, 0.6, 0.02, 0);
-    };
-    // A 'container' is craned aside on ch5a (the roadworks crane has it) and is a goods wagon on rails everywhere else
-    // (ch5b's level crossing): the same box on a wagon frame with two bogies, which rolls clear along the track.
-    const craned = d.look === 'container' && def.id === 'ch5a';
-    if (d.look === 'container') {
-      if (!craned) { bx(0x54506e, 0, 0.75, 0, len - 0.1, 0.25, deep - 0.3, 0.03); wheels([-hl + 0.9, -hl + 1.9, hl - 1.9, hl - 0.9]); for (const sx of [-1, 1]) bx(0x2b2540, sx * (hl + 0.05), 0.85, 0, 0.3, 0.2, 0.3, 0.02); }
-      bx(0x3f7fd0, 0, 1.4, 0, len - 0.2, 2.6, deep);
-      for (let i = 0, n = Math.round((len - 0.4) / 0.4); i < n; i++) for (const sz of [-1, 1]) bx(0x2f5fa8, -hl + 0.3 + i * 0.4, 1.4, sz * (deep / 2 + 0.01), 0.12, 2.4, 0.03, 0);
-      bx(0xfff3d6, 0, 2.0, deep / 2 + 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0); bx(0xfff3d6, 0, 2.0, -deep / 2 - 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0);
-      for (const sx of [-1, 1]) { bx(0x2f5fa8, sx * hl, 1.4, 0, 0.06, 2.4, 0.08, 0); bx(0xc9cfe0, sx * (hl + 0.01), 1.4, 0.3, 0.04, 2.0, 0.05, 0); bx(0xc9cfe0, sx * (hl + 0.01), 1.4, -0.3, 0.04, 2.0, 0.05, 0); }
-    } else if (d.look === 'tanker') {
-      // The tanker's tractor unit only (its tank is a prop of the map's, and stays): cab, sleeper box, fifth-wheel frame, twin stacks.
-      cabAt(0xe8413c); bx(0xe8413c, -hl + 2.6, 1.75, 0, Math.max(0.6, Math.min(1.4, len - 3)), 2.2, deep - 0.1); bx(0x54506e, 0.9, 0.85, 0, len - 2.4, 0.3, deep - 0.5, 0.03);
-      bx(0xfff3d6, -hl + 1.0, 1.15, deep / 2 + 0.012, 1.5, 0.3, 0.02, 0); bx(0xfff3d6, -hl + 1.0, 1.15, -deep / 2 - 0.012, 1.5, 0.3, 0.02, 0);
-      for (const sz of [-1, 1]) bx(0xc9cfe0, -hl + 2.05, 2.3, sz * (deep / 2 - 0.12), 0.14, 2.4, 0.14, 0.02);
-      wheels([-hl + 1.0, hl - 1.6, hl - 0.6]);
-    } else {
-      cabAt(0x3fa56b); bx(0x8a5a3c, 1.05, 1.05, 0, len - 2.5, 0.22, deep, 0.03); bx(0x54506e, 1.05, 0.8, 0, len - 2.8, 0.2, deep - 0.6, 0);
-      // The load: a stack of pipes under two straps, a crate.
-      for (let i = 0; i < 3; i++) b.add(cyl, 0xc9cfe0, trs(0.6, 1.45 + (i === 2 ? 0.5 : 0), (i === 2 ? 0 : i - 0.5) * 0.62, 0, 0, Math.PI / 2, 0.3, Math.max(1, len - 4.2), 0.3), 'smooth', 0.03);
-      bx(0xffd43b, 0.2, 1.75, 0, 0.08, 1.2, deep * 0.62, 0); bx(0xb07f52, hl - 0.7, 1.6, 0, 1.0, 0.9, 1.1);
-      wheels([-hl + 1.0, hl - 2.0, hl - 0.9]);
-    }
-    const e = add(b.build(undefined, false, meshes));
-    const x = ((d.x0 + d.x1 + 1) / 2) * T, z = ((d.z0 + d.z1 + 1) / 2) * T;
-    e.setPosition(x, base, z); e.setEulerAngles(0, alongX ? 0 : -90, 0);
-    // Where it goes: one door length along the long axis, toward the end that has the map's landing props beyond it (low
-    // solid props laid there for it to come to rest on); failing that, toward the end with a wall beyond; failing that, +.
-    // A landing spot is LOW props only (barriers, pallets, a crate or a barrel): a parked wagon, a van or a tank beyond the
-    // door's end is something to keep clear of, never something to come to rest in.
-    const LOW = new Set(['barrier', 'pallet', 'crate', 'barrel']);
-    const propAt = (cx: number, cz: number): boolean => cx >= 0 && cz >= 0 && cx < W && cz < H && !!def.propCell[lv * WH + cz * W + cx]
-      && def.props.some((q) => (q.lv ?? 0) === lv && LOW.has(q.type) && cx >= q.x && cx < q.x + q.w && cz >= q.z && cz < q.z + q.d);
-    const tallAt = (cx: number, cz: number): boolean => cx >= 0 && cz >= 0 && cx < W && cz < H && !!def.propCell[lv * WH + cz * W + cx] && !propAt(cx, cz);
-    const lo: [number, number] = alongX ? [d.x0 - 1, d.z0] : [d.x0, d.z0 - 1], hi: [number, number] = alongX ? [d.x1 + 1, d.z0] : [d.x0, d.z1 + 1];
-    const pl = propAt(lo[0], lo[1]), ph = propAt(hi[0], hi[1]);
-    // (Neither end marked: away from an end that has something tall standing just past it, then toward a wall, then +.)
-    const sgn = pl !== ph ? (pl ? -1 : 1) : tallAt(hi[0], hi[1]) && !tallAt(lo[0], lo[1]) ? -1 : tallAt(lo[0], lo[1]) && !tallAt(hi[0], hi[1]) ? 1 : isWall(lo[0], lo[1], lv) && !isWall(hi[0], hi[1], lv) ? -1 : 1;
-    // The cab's nose leads the way it rolls (the model's nose is at -X of its own frame).
-    if (d.look !== 'container') e.setEulerAngles(0, (alongX ? 0 : -90) + (sgn > 0 ? 180 : 0), 0);
-    return { d, e, x, z, base, open: false, p: 0, dx: alongX ? sgn * len : 0, dz: alongX ? 0 : sgn * len, dy: craned ? 3.2 : 0 };
-  });
+  const rollers = def.doors
+    .filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !!d.look)
+    .map((d) => {
+      const b = new Batch(),
+        lv = d.lv ?? 0,
+        base = lv * STOREY,
+        alongX = d.x1 - d.x0 >= d.z1 - d.z0;
+      const len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T,
+        deep = Math.min(2.5, (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T - 0.2),
+        hl = len / 2 - 0.1;
+      const bx = (
+        c: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        dd: number,
+        t = 0.04,
+      ) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, h, dd), t > 0 ? 'box' : 'none', t);
+      const wheels = (xs: number[]) => {
+        for (const x of xs)
+          for (const sz of [-1, 1])
+            b.add(
+              cyl,
+              0x2b2540,
+              trs(x, 0.5, sz * (deep / 2 - 0.2), Math.PI / 2, 0, 0, 0.5, 0.34, 0.5),
+              'smooth',
+              0.035,
+            );
+      };
+      const cabAt = (c: number): void => {
+        bx(c, -hl + 1.0, 1.6, 0, 2.0, 1.9, deep);
+        bx(0x4f7fa8, -hl + 0.02, 2.0, 0, 0.06, 0.7, deep - 0.3, 0);
+        bx(0xc9cfe0, -hl + 0.02, 0.8, 0, 0.2, 0.3, deep + 0.06, 0.03);
+        for (const sz of [-1, 1])
+          bx(0x4f7fa8, -hl + 1.0, 2.0, sz * (deep / 2 + 0.005), 1.0, 0.6, 0.02, 0);
+      };
+      // A 'container' is craned aside on ch5a (the roadworks crane has it) and is a goods wagon on rails everywhere else
+      // (ch5b's level crossing): the same box on a wagon frame with two bogies, which rolls clear along the track.
+      const craned = d.look === 'container' && def.id === 'ch5a';
+      if (d.look === 'container') {
+        if (!craned) {
+          bx(0x54506e, 0, 0.75, 0, len - 0.1, 0.25, deep - 0.3, 0.03);
+          wheels([-hl + 0.9, -hl + 1.9, hl - 1.9, hl - 0.9]);
+          for (const sx of [-1, 1]) bx(0x2b2540, sx * (hl + 0.05), 0.85, 0, 0.3, 0.2, 0.3, 0.02);
+        }
+        bx(0x3f7fd0, 0, 1.4, 0, len - 0.2, 2.6, deep);
+        for (let i = 0, n = Math.round((len - 0.4) / 0.4); i < n; i++)
+          for (const sz of [-1, 1])
+            bx(0x2f5fa8, -hl + 0.3 + i * 0.4, 1.4, sz * (deep / 2 + 0.01), 0.12, 2.4, 0.03, 0);
+        bx(0xfff3d6, 0, 2.0, deep / 2 + 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0);
+        bx(0xfff3d6, 0, 2.0, -deep / 2 - 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0);
+        for (const sx of [-1, 1]) {
+          bx(0x2f5fa8, sx * hl, 1.4, 0, 0.06, 2.4, 0.08, 0);
+          bx(0xc9cfe0, sx * (hl + 0.01), 1.4, 0.3, 0.04, 2.0, 0.05, 0);
+          bx(0xc9cfe0, sx * (hl + 0.01), 1.4, -0.3, 0.04, 2.0, 0.05, 0);
+        }
+      } else if (d.look === 'tanker') {
+        // The tanker's tractor unit only (its tank is a prop of the map's, and stays): cab, sleeper box, fifth-wheel frame, twin stacks.
+        cabAt(0xe8413c);
+        bx(0xe8413c, -hl + 2.6, 1.75, 0, Math.max(0.6, Math.min(1.4, len - 3)), 2.2, deep - 0.1);
+        bx(0x54506e, 0.9, 0.85, 0, len - 2.4, 0.3, deep - 0.5, 0.03);
+        bx(0xfff3d6, -hl + 1.0, 1.15, deep / 2 + 0.012, 1.5, 0.3, 0.02, 0);
+        bx(0xfff3d6, -hl + 1.0, 1.15, -deep / 2 - 0.012, 1.5, 0.3, 0.02, 0);
+        for (const sz of [-1, 1])
+          bx(0xc9cfe0, -hl + 2.05, 2.3, sz * (deep / 2 - 0.12), 0.14, 2.4, 0.14, 0.02);
+        wheels([-hl + 1.0, hl - 1.6, hl - 0.6]);
+      } else {
+        cabAt(0x3fa56b);
+        bx(0x8a5a3c, 1.05, 1.05, 0, len - 2.5, 0.22, deep, 0.03);
+        bx(0x54506e, 1.05, 0.8, 0, len - 2.8, 0.2, deep - 0.6, 0);
+        // The load: a stack of pipes under two straps, a crate.
+        for (let i = 0; i < 3; i++)
+          b.add(
+            cyl,
+            0xc9cfe0,
+            trs(
+              0.6,
+              1.45 + (i === 2 ? 0.5 : 0),
+              (i === 2 ? 0 : i - 0.5) * 0.62,
+              0,
+              0,
+              Math.PI / 2,
+              0.3,
+              Math.max(1, len - 4.2),
+              0.3,
+            ),
+            'smooth',
+            0.03,
+          );
+        bx(0xffd43b, 0.2, 1.75, 0, 0.08, 1.2, deep * 0.62, 0);
+        bx(0xb07f52, hl - 0.7, 1.6, 0, 1.0, 0.9, 1.1);
+        wheels([-hl + 1.0, hl - 2.0, hl - 0.9]);
+      }
+      const e = add(b.build(undefined, false, meshes));
+      const x = ((d.x0 + d.x1 + 1) / 2) * T,
+        z = ((d.z0 + d.z1 + 1) / 2) * T;
+      e.setPosition(x, base, z);
+      e.setEulerAngles(0, alongX ? 0 : -90, 0);
+      // Where it goes: one door length along the long axis, toward the end that has the map's landing props beyond it (low
+      // solid props laid there for it to come to rest on); failing that, toward the end with a wall beyond; failing that, +.
+      // A landing spot is LOW props only (barriers, pallets, a crate or a barrel): a parked wagon, a van or a tank beyond the
+      // door's end is something to keep clear of, never something to come to rest in.
+      const LOW = new Set(['barrier', 'pallet', 'crate', 'barrel']);
+      const propAt = (cx: number, cz: number): boolean =>
+        cx >= 0 &&
+        cz >= 0 &&
+        cx < W &&
+        cz < H &&
+        !!def.propCell[lv * WH + cz * W + cx] &&
+        def.props.some(
+          (q) =>
+            (q.lv ?? 0) === lv &&
+            LOW.has(q.type) &&
+            cx >= q.x &&
+            cx < q.x + q.w &&
+            cz >= q.z &&
+            cz < q.z + q.d,
+        );
+      const tallAt = (cx: number, cz: number): boolean =>
+        cx >= 0 &&
+        cz >= 0 &&
+        cx < W &&
+        cz < H &&
+        !!def.propCell[lv * WH + cz * W + cx] &&
+        !propAt(cx, cz);
+      const lo: [number, number] = alongX ? [d.x0 - 1, d.z0] : [d.x0, d.z0 - 1],
+        hi: [number, number] = alongX ? [d.x1 + 1, d.z0] : [d.x0, d.z1 + 1];
+      const pl = propAt(lo[0], lo[1]),
+        ph = propAt(hi[0], hi[1]);
+      // (Neither end marked: away from an end that has something tall standing just past it, then toward a wall, then +.)
+      const sgn =
+        pl !== ph
+          ? pl
+            ? -1
+            : 1
+          : tallAt(hi[0], hi[1]) && !tallAt(lo[0], lo[1])
+            ? -1
+            : tallAt(lo[0], lo[1]) && !tallAt(hi[0], hi[1])
+              ? 1
+              : isWall(lo[0], lo[1], lv) && !isWall(hi[0], hi[1], lv)
+                ? -1
+                : 1;
+      // The cab's nose leads the way it rolls (the model's nose is at -X of its own frame).
+      if (d.look !== 'container') e.setEulerAngles(0, (alongX ? 0 : -90) + (sgn > 0 ? 180 : 0), 0);
+      return {
+        d,
+        e,
+        x,
+        z,
+        base,
+        open: false,
+        p: 0,
+        dx: alongX ? sgn * len : 0,
+        dz: alongX ? 0 : sgn * len,
+        dy: craned ? 3.2 : 0,
+      };
+    });
   const placeRoller = (v: (typeof rollers)[number]): void => {
     // A slow start and a soft stop; on its wheels it rocks a little as it goes.
     const k = v.p * v.p * (3 - 2 * v.p);
     // (The container is lifted, carried and set down: `dy` is the top of its arc.)
-    v.e.setPosition(v.x + v.dx * k, v.base + v.dy * Math.sin(Math.PI * v.p) ** 0.6 * (v.dy ? 1 : 0) + (v.dy ? 0 : Math.abs(Math.sin(v.p * 40)) * 0.012 * (v.p > 0 && v.p < 1 ? 1 : 0)), v.z + v.dz * k);
+    v.e.setPosition(
+      v.x + v.dx * k,
+      v.base +
+        v.dy * Math.sin(Math.PI * v.p) ** 0.6 * (v.dy ? 1 : 0) +
+        (v.dy ? 0 : Math.abs(Math.sin(v.p * 40)) * 0.012 * (v.p > 0 && v.p < 1 ? 1 : 0)),
+      v.z + v.dz * k,
+    );
   };
   const _q = new pc.Quat();
   /** Hinged doors: pose every hinge at progress `p` (0 closed, 1 open), eased in and out. */
@@ -1058,34 +2663,62 @@ export function buildWorld(L: Level): World {
   };
   type DoorView = (typeof doorViews)[number];
   /** `y` is the door's centre above its own floor, as if it slid: closed at CEIL_H / 2. */
-  const doorTarget = (v: DoorView) => CEIL_H / 2 + (v.open ? (v.d.kind === 'shutter' ? CEIL_H - 0.3 : -CEIL_H - 0.1) : 0);
+  const doorTarget = (v: DoorView) =>
+    CEIL_H / 2 + (v.open ? (v.d.kind === 'shutter' ? CEIL_H - 0.3 : -CEIL_H - 0.1) : 0);
   const placeDoor = (v: DoorView): void => {
-    if (!v.fold) { v.e.setPosition(v.x, v.base + v.y, v.z); return; }
+    if (!v.fold) {
+      v.e.setPosition(v.x, v.base + v.y, v.z);
+      return;
+    }
     // How far it has travelled, as the fraction of itself that has rolled away.
     const k = Math.max(0.05, 1 - Math.abs(v.y - CEIL_H / 2) / (CEIL_H - 0.3));
     v.e.setLocalScale(1, k, 1);
     // (Rolled up, its top stays where it was shut, `h` over the floor; folded down, its foot stays on the floor.)
-    v.e.setPosition(v.x, v.base + (v.fold > 0 ? v.h - k * (v.h - CEIL_H / 2) : (CEIL_H * k) / 2), v.z);
+    v.e.setPosition(
+      v.x,
+      v.base + (v.fold > 0 ? v.h - k * (v.h - CEIL_H / 2) : (CEIL_H * k) / 2),
+      v.z,
+    );
   };
 
   // ---------------------------------------------------------------- pickups
-  const RING: Record<string, number> = { medkit: 0xff6b8a, plaster: 0x63e6be, vitamins: 0x63e6be, cocoa: 0x63e6be, espresso: 0x63e6be, ammo: 0xa9e34b, item: 0xffd43b, armor: 0x74c0fc, firebomb: 0xff7a3a, rattle: 0xff7a3a };
+  const RING: Record<string, number> = {
+    medkit: 0xff6b8a,
+    plaster: 0x63e6be,
+    vitamins: 0x63e6be,
+    cocoa: 0x63e6be,
+    espresso: 0x63e6be,
+    ammo: 0xa9e34b,
+    item: 0xffd43b,
+    armor: 0x74c0fc,
+    firebomb: 0xff7a3a,
+    rattle: 0xff7a3a,
+  };
   /** Ground ring colour: fixed for supplies, by tier for weapons (blue = basic, orange-gold = tier 2). */
-  const ringColor = (kind: string): number => RING[kind] ?? ((WEAPONS.find((w) => w.id === kind)?.tier ?? 1) >= 2 ? 0xffa53a : 0x74c0fc);
-  const arrowMesh = mesh(make(cylinder(4, 0, 1), undefined, trs(0, 0, 0, Math.PI, 0, 0, 0.28, 0.5, 0.28)));
+  const ringColor = (kind: string): number =>
+    RING[kind] ?? ((WEAPONS.find((w) => w.id === kind)?.tier ?? 1) >= 2 ? 0xffa53a : 0x74c0fc);
+  const arrowMesh = mesh(
+    make(cylinder(4, 0, 1), undefined, trs(0, 0, 0, Math.PI, 0, 0, 0.28, 0.5, 0.28)),
+  );
   const objMat = mat(drawAs(DRAW.MARK, makeUnlit({ color: 0xffd43b, fog: false })));
   // Pickup models (pickups.ts) are one mesh each, shared by every pickup of that kind.
   const floatCache = new Map<string, pc.Mesh>();
   const floatMesh = (key: string): pc.Mesh => {
     let m = floatCache.get(key);
-    if (!m) { m = mesh(pickupGeo(key)); floatCache.set(key, m); }
+    if (!m) {
+      m = mesh(pickupGeo(key));
+      floatCache.set(key, m);
+    }
     return m;
   };
   // Floor rings and pedestals never move, so every one on the map shares two meshes (one draw each),
   // rebuilt whenever a pickup appears or is taken (see `rebuildBases`).
   const ringGeo = ring(0.42, 0.56, 24);
-  const pedGeo = inkGeo([[0.5, 0.36, 0.5, 0x54506e, 0, 0.18, 0]]), notePedGeo = inkGeo([[0.5, 0.5, 0.5, 0x54506e, 0, 0.25, 0]]);
-  const ringsEnt = add(meshEntity(mesh(make(ringGeo)), mat(makeUnlit({ alpha: 0.85, blend: 'normal' }))));
+  const pedGeo = inkGeo([[0.5, 0.36, 0.5, 0x54506e, 0, 0.18, 0]]),
+    notePedGeo = inkGeo([[0.5, 0.5, 0.5, 0x54506e, 0, 0.25, 0]]);
+  const ringsEnt = add(
+    meshEntity(mesh(make(ringGeo)), mat(makeUnlit({ alpha: 0.85, blend: 'normal' }))),
+  );
   const pedsEnt = add(meshEntity(mesh(pedGeo), toonMat));
   let basesDirty = true;
 
@@ -1095,9 +2728,21 @@ export function buildWorld(L: Level): World {
     const float = new pc.Entity('float');
     float.setLocalPosition(0, 0.75, 0);
     switch (p.kind) {
-      case 'medkit': case 'ammo': case 'armor': case 'plaster': case 'vitamins': case 'cocoa': case 'espresso': float.addChild(meshEntity(floatMesh(p.kind), toonMat)); break;
-      case 'obj': float.addChild(meshEntity(arrowMesh, objMat)); break;
-      case 'item': float.addChild(meshEntity(floatMesh(p.look ?? 'part'), toonMat)); break;
+      case 'medkit':
+      case 'ammo':
+      case 'armor':
+      case 'plaster':
+      case 'vitamins':
+      case 'cocoa':
+      case 'espresso':
+        float.addChild(meshEntity(floatMesh(p.kind), toonMat));
+        break;
+      case 'obj':
+        float.addChild(meshEntity(arrowMesh, objMat));
+        break;
+      case 'item':
+        float.addChild(meshEntity(floatMesh(p.look ?? 'part'), toonMat));
+        break;
       default: {
         const gun = worldGun(p.kind);
         gun.setLocalScale(1.9, 1.9, 1.9);
@@ -1119,7 +2764,8 @@ export function buildWorld(L: Level): World {
     const group = new pc.Entity('note');
     group.setPosition(n.x, n.y ?? 0, n.z);
     const paper = meshEntity(paperMesh, noteMat);
-    paper.setLocalPosition(0, 0.62, 0); paper.setLocalEulerAngles(-25, hash2(n.id, 3) * 360, 0);
+    paper.setLocalPosition(0, 0.62, 0);
+    paper.setLocalEulerAngles(-25, hash2(n.id, 3) * 360, 0);
     group.addChild(paper);
     add(group);
     return { def: n, group, read: false };
@@ -1127,21 +2773,30 @@ export function buildWorld(L: Level): World {
 
   function rebuildBases(): void {
     basesDirty = false;
-    const rings: Geo[] = [], peds: Geo[] = [];
+    const rings: Geo[] = [],
+      peds: Geo[] = [];
     for (const p of pickups) {
       if (!p.shown || p.taken || p.def.kind === 'obj') continue;
       const py = p.def.y ?? 0;
       rings.push(make(ringGeo, ringColor(p.def.kind), trs(p.def.x, py + 0.04, p.def.z)));
       if (p.def.kind !== 'item') peds.push(make(pedGeo, undefined, trs(p.def.x, py, p.def.z)));
     }
-    for (const n of def.notes) { const ny = n.y ?? 0; rings.push(make(ringGeo, 0xfff6e0, trs(n.x, ny + 0.04, n.z))); peds.push(make(notePedGeo, undefined, trs(n.x, ny, n.z))); }
-    for (const [e, list] of [[ringsEnt, rings], [pedsEnt, peds]] as const) {
+    for (const n of def.notes) {
+      const ny = n.y ?? 0;
+      rings.push(make(ringGeo, 0xfff6e0, trs(n.x, ny + 0.04, n.z)));
+      peds.push(make(notePedGeo, undefined, trs(n.x, ny, n.z)));
+    }
+    for (const [e, list] of [
+      [ringsEnt, rings],
+      [pedsEnt, peds],
+    ] as const) {
       e.enabled = list.length > 0;
       if (!list.length) continue;
       // Unpinned: the mesh instance owns it. Swapping the mesh only drops the old one's reference,
       // so free it here (the first, pinned mesh stays for dispose()), and reset the cached bounds:
       // a fresh mesh has the same bounds version as the one it replaced, so they wouldn't recompute.
-      const mi = e.render!.meshInstances[0], old = mi.mesh;
+      const mi = e.render!.meshInstances[0],
+        old = mi.mesh;
       mi.mesh = toMesh(device, merge(list), false);
       mi.setCustomAabb(null);
       if (old && old.refCount < 1) old.destroy();
@@ -1149,7 +2804,9 @@ export function buildWorld(L: Level): World {
   }
 
   // Beacon light that blinks over the active objective machine.
-  const beacon = add(meshEntity(mesh(make(ball)), mat(drawAs(DRAW.MARK, makeUnlit({ fog: false })))));
+  const beacon = add(
+    meshEntity(mesh(make(ball)), mat(drawAs(DRAW.MARK, makeUnlit({ fog: false })))),
+  );
   beacon.setLocalScale(0.16, 0.16, 0.16);
   beacon.enabled = false;
   let activeObj = -1;
@@ -1158,31 +2815,73 @@ export function buildWorld(L: Level): World {
   const atmo = buildAtmosphere(ctx, glowSpots); // light map, sky, skyline, glows, weather
 
   const world: World = {
-    L, dressing, pickups, notes, culled: cull.stats, cull,
+    L,
+    dressing,
+    pickups,
+    notes,
+    culled: cull.stats,
+    cull,
     setDoors(mask, instant) {
-      for (const d of def.doors) if (d.kind === 'side') sideDoors.set(d.id, !!(mask & (1 << d.id)), instant);
-      for (const v of rollers) { v.open = !!(mask & (1 << v.d.id)); if (instant) { v.p = v.open ? 1 : 0; placeRoller(v); } }
+      for (const d of def.doors)
+        if (d.kind === 'side') sideDoors.set(d.id, !!(mask & (1 << d.id)), instant);
+      for (const v of rollers) {
+        v.open = !!(mask & (1 << v.d.id));
+        if (instant) {
+          v.p = v.open ? 1 : 0;
+          placeRoller(v);
+        }
+      }
       for (const v of bossPiles) {
         v.open = !!(mask & (1 << v.d.id));
-        if (instant) { v.p = v.open ? 1 : 0; v.e.enabled = !v.open; v.e.setLocalScale(1, 1, 1); v.e.setPosition(v.e.getPosition().x, v.base, v.e.getPosition().z); }
+        if (instant) {
+          v.p = v.open ? 1 : 0;
+          v.e.enabled = !v.open;
+          v.e.setLocalScale(1, 1, 1);
+          v.e.setPosition(v.e.getPosition().x, v.base, v.e.getPosition().z);
+        }
       }
       for (const v of doorViews) {
         v.open = !!(mask & (1 << v.d.id));
-        if (instant) { if (v.hinges.length) { v.p = v.open ? 1 : 0; swingDoor(v); } else { v.y = doorTarget(v); placeDoor(v); } }
+        if (instant) {
+          if (v.hinges.length) {
+            v.p = v.open ? 1 : 0;
+            swingDoor(v);
+          } else {
+            v.y = doorTarget(v);
+            placeDoor(v);
+          }
+        }
       }
     },
-    breakDoor(doorId) { sideDoors.set(doorId, true); },
-    setTaken(id, taken) { const p = pickups[id]; if (p) { if (p.taken !== taken) basesDirty = true; p.taken = taken; p.group.enabled = p.shown && !taken; } },
-    get step() { return shownStep; },
+    breakDoor(doorId) {
+      sideDoors.set(doorId, true);
+    },
+    setTaken(id, taken) {
+      const p = pickups[id];
+      if (p) {
+        if (p.taken !== taken) basesDirty = true;
+        p.taken = taken;
+        p.group.enabled = p.shown && !taken;
+      }
+    },
+    get step() {
+      return shownStep;
+    },
     setStep(step) {
       shownStep = step;
       const s = def.steps[step];
       activeObj = s?.kind === 'use' && s.target !== undefined ? s.target : -1;
       for (const p of pickups) {
         // Items show in a collect or carry step, or in a holdout that waits on them (Step.gates items or carry).
-        if (p.def.kind === 'item') p.shown = (s?.kind === 'collect' || s?.kind === 'carry' || !!s?.gates?.some((g) => g.items !== undefined || g.carry !== undefined)) && s?.group === p.def.group;
+        if (p.def.kind === 'item')
+          p.shown =
+            (s?.kind === 'collect' ||
+              s?.kind === 'carry' ||
+              !!s?.gates?.some((g) => g.items !== undefined || g.carry !== undefined)) &&
+            s?.group === p.def.group;
         // A split step shows both of its switches (Step.pair); the beacon stays on a `use` step's one machine.
-        else if (p.def.kind === 'obj') p.shown = p.def.id === activeObj || (s?.kind === 'split' && !!s.pair?.includes(p.def.id));
+        else if (p.def.kind === 'obj')
+          p.shown = p.def.id === activeObj || (s?.kind === 'split' && !!s.pair?.includes(p.def.id));
         p.group.enabled = p.shown && !p.taken;
       }
       basesDirty = true;
@@ -1190,13 +2889,19 @@ export function buildWorld(L: Level): World {
       beacon.enabled = !!o;
       if (o) beacon.setPosition(o.def.x, (o.def.y ?? 0) + 2.2, o.def.z);
     },
-    setNoteRead(id) { const n = notes[id]; if (n) n.read = true; },
+    setNoteRead(id) {
+      const n = notes[id];
+      if (n) n.read = true;
+    },
     update(t, dt, camX, camY, camZ) {
       if (basesDirty) rebuildBases();
       sideDoors.update(dt);
       for (const v of rollers) {
         const goal = v.open ? 1 : 0;
-        if (v.p !== goal) { v.p = goal > v.p ? Math.min(1, v.p + dt / 3.2) : Math.max(0, v.p - dt / 1.2); placeRoller(v); }
+        if (v.p !== goal) {
+          v.p = goal > v.p ? Math.min(1, v.p + dt / 3.2) : Math.max(0, v.p - dt / 1.2);
+          placeRoller(v);
+        }
       }
       for (const v of bossPiles) {
         const goal = v.open ? 1 : 0;
@@ -1204,31 +2909,48 @@ export function buildWorld(L: Level): World {
         // Down flat into the road in under a second (and back up as fast if a restart shuts the door again).
         v.p = goal > v.p ? Math.min(1, v.p + dt * 1.4) : Math.max(0, v.p - dt * 3);
         const k = 1 - v.p * v.p;
-        v.e.enabled = v.p < 1; v.e.setLocalScale(1 + v.p * 0.15, Math.max(0.02, k), 1 + v.p * 0.15);
+        v.e.enabled = v.p < 1;
+        v.e.setLocalScale(1 + v.p * 0.15, Math.max(0.02, k), 1 + v.p * 0.15);
       }
       for (const v of doorViews) {
         if (v.hinges.length) {
           const goal = v.open ? 1 : 0;
-          if (v.p !== goal) { v.p = goal > v.p ? Math.min(goal, v.p + dt / v.secs) : Math.max(goal, v.p - dt / v.secs); swingDoor(v); }
+          if (v.p !== goal) {
+            v.p =
+              goal > v.p ? Math.min(goal, v.p + dt / v.secs) : Math.max(goal, v.p - dt / v.secs);
+            swingDoor(v);
+          }
           continue;
         }
         const target = doorTarget(v);
-        if (Math.abs(target - v.y) > 0.001) { v.y += (target - v.y) * Math.min(1, dt * 1.8); placeDoor(v); }
+        if (Math.abs(target - v.y) > 0.001) {
+          v.y += (target - v.y) * Math.min(1, dt * 1.8);
+          placeDoor(v);
+        }
       }
       // Pickups are many small draw calls each: skip the ones the fog has already swallowed.
       const far = theme.fogFar + 12;
       for (const p of pickups) {
-        p.group.enabled = p.shown && !p.taken && (p.def.kind === 'obj' || (Math.abs(p.def.x - camX) < far && Math.abs(p.def.z - camZ) < far));
+        p.group.enabled =
+          p.shown &&
+          !p.taken &&
+          (p.def.kind === 'obj' ||
+            (Math.abs(p.def.x - camX) < far && Math.abs(p.def.z - camZ) < far));
         if (!p.group.enabled) continue;
         p.float.setLocalEulerAngles(0, (t * 92 + p.def.id * 57) % 360, 0);
-        p.float.setLocalPosition(0, (p.def.kind === 'obj' ? 2.9 : 0.78) + Math.sin(t * 2.4 + p.def.id) * 0.07, 0);
+        p.float.setLocalPosition(
+          0,
+          (p.def.kind === 'obj' ? 2.9 : 0.78) + Math.sin(t * 2.4 + p.def.id) * 0.07,
+          0,
+        );
       }
       if (beacon.enabled) {
         const used = pickups[activeObj]?.taken;
         const blink = used ? Math.sin(t * 18) > 0 : Math.sin(t * 3) > 0.6;
         setTint(beacon, used ? (blink ? 0x7dff8a : 0x1f6a34) : blink ? 0xff4d5e : 0x6a1f2a);
       }
-      for (const n of notes) n.group.enabled = Math.abs(n.def.x - camX) < far && Math.abs(n.def.z - camZ) < far;
+      for (const n of notes)
+        n.group.enabled = Math.abs(n.def.x - camX) < far && Math.abs(n.def.z - camZ) < far;
       cull.update(camX, camY, camZ);
       ground.update(camX, camY, camZ);
       atmo.update(t, dt, camX, camY, camZ);

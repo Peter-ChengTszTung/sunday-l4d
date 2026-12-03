@@ -32,12 +32,17 @@ export const CARRY_ST = { HOME: 0, HELD: 1, DROPPED: 2, DONE: 3 } as const;
 export const SPLIT_ST = { IDLE: 0, LIVE: 1, BACK: 2, DONE: 3 } as const;
 
 /** Where one car of a vehicle is: its middle (metres) and the yaw it faces (0 = -z, PI/2 = -x, as Mount.yaw). */
-export interface CarPose { x: number; z: number; yaw: number }
+export interface CarPose {
+  x: number;
+  z: number;
+  yaw: number;
+}
 
 /** Metres from the lead car's middle back to car `car`'s middle (0 for the lead car). */
 export function carOffset(v: Vehicle, car: number): number {
   let d = 0;
-  for (let i = 1; i <= car && i < v.cars.length; i++) d += VEHICLES[v.cars[i - 1]].len / 2 + ESCORT.gap + VEHICLES[v.cars[i]].len / 2;
+  for (let i = 1; i <= car && i < v.cars.length; i++)
+    d += VEHICLES[v.cars[i - 1]].len / 2 + ESCORT.gap + VEHICLES[v.cars[i]].len / 2;
   return d;
 }
 /**
@@ -45,12 +50,22 @@ export function carOffset(v: Vehicle, car: number): number {
  * behind trail along the same line; before the track's first point (a convoy's tail at the start) and past its last they
  * carry on straight. Writes into `out` and returns it.
  */
-export function carPose(v: Vehicle, s: number, car: number, out: CarPose = { x: 0, z: 0, yaw: 0 }): CarPose {
-  const d = s - carOffset(v, car), n = v.track.length;
+export function carPose(
+  v: Vehicle,
+  s: number,
+  car: number,
+  out: CarPose = { x: 0, z: 0, yaw: 0 },
+): CarPose {
+  const d = s - carOffset(v, car),
+    n = v.track.length;
   let i = 0;
   while (i < n - 2 && d > v.at[i + 1]) i++;
-  const a = v.track[i], b = v.track[i + 1], len = v.at[i + 1] - v.at[i], t = (d - v.at[i]) / len;
-  out.x = a.x + (b.x - a.x) * t; out.z = a.z + (b.z - a.z) * t;
+  const a = v.track[i],
+    b = v.track[i + 1],
+    len = v.at[i + 1] - v.at[i],
+    t = (d - v.at[i]) / len;
+  out.x = a.x + (b.x - a.x) * t;
+  out.z = a.z + (b.z - a.z) * t;
   out.yaw = Math.atan2(-(b.x - a.x), -(b.z - a.z));
   return out;
 }
@@ -65,19 +80,40 @@ const scratch: CarPose = { x: 0, z: 0, yaw: 0 };
  * corrected spot into `out` and returns true if it moved. The client runs this on its own survivor every frame; the
  * server runs it on zombies (server/quests.ts). Height is the caller's check (same storey as Vehicle.y).
  */
-export function pushOut(v: Vehicle, s: number, px: number, pz: number, r: number, out: { x: number; z: number }, side = 1.5): boolean {
+export function pushOut(
+  v: Vehicle,
+  s: number,
+  px: number,
+  pz: number,
+  r: number,
+  out: { x: number; z: number },
+  side = 1.5,
+): boolean {
   let moved = false;
-  out.x = px; out.z = pz;
+  out.x = px;
+  out.z = pz;
   for (let c = 0; c < v.cars.length; c++) {
-    const p = carPose(v, s, c, scratch), dim = VEHICLES[v.cars[c]];
-    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), rx = -fz, rz = fx; // forward, right
-    const dx = out.x - p.x, dz = out.z - p.z, f = dx * fx + dz * fz, w = dx * rx + dz * rz;
-    const hf = dim.len / 2 + r, hw = dim.wid / 2 + r;
+    const p = carPose(v, s, c, scratch),
+      dim = VEHICLES[v.cars[c]];
+    const fx = -Math.sin(p.yaw),
+      fz = -Math.cos(p.yaw),
+      rx = -fz,
+      rz = fx; // forward, right
+    const dx = out.x - p.x,
+      dz = out.z - p.z,
+      f = dx * fx + dz * fz,
+      w = dx * rx + dz * rz;
+    const hf = dim.len / 2 + r,
+      hw = dim.wid / 2 + r;
     if (Math.abs(f) >= hf || Math.abs(w) >= hw) continue;
-    const outF = hf - Math.abs(f), outW = hw - Math.abs(w);
-    let nf = f, nw = w;
-    if (outW <= outF * side) nw = (w >= 0 ? 1 : -1) * hw; else nf = (f >= 0 ? 1 : -1) * hf;
-    out.x = p.x + fx * nf + rx * nw; out.z = p.z + fz * nf + rz * nw;
+    const outF = hf - Math.abs(f),
+      outW = hw - Math.abs(w);
+    let nf = f,
+      nw = w;
+    if (outW <= outF * side) nw = (w >= 0 ? 1 : -1) * hw;
+    else nf = (f >= 0 ? 1 : -1) * hf;
+    out.x = p.x + fx * nf + rx * nw;
+    out.z = p.z + fz * nf + rz * nw;
     moved = true;
   }
   return moved;
@@ -86,10 +122,20 @@ export function pushOut(v: Vehicle, s: number, px: number, pz: number, r: number
  * How far ahead of the lead car's front bumper (metres, negative = behind it) and how far off its centre line a point
  * is: the server's "something is in the way" test (ESCORT.block, ESCORT.lane).
  */
-export function aheadOf(v: Vehicle, s: number, px: number, pz: number, out: { ahead: number; off: number } = { ahead: 0, off: 0 }): typeof out {
-  const p = carPose(v, s, 0, scratch), fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
-  const dx = px - p.x, dz = pz - p.z;
-  out.ahead = dx * fx + dz * fz - VEHICLES[v.cars[0]].len / 2; out.off = Math.abs(dx * -fz + dz * fx);
+export function aheadOf(
+  v: Vehicle,
+  s: number,
+  px: number,
+  pz: number,
+  out: { ahead: number; off: number } = { ahead: 0, off: 0 },
+): typeof out {
+  const p = carPose(v, s, 0, scratch),
+    fx = -Math.sin(p.yaw),
+    fz = -Math.cos(p.yaw);
+  const dx = px - p.x,
+    dz = pz - p.z;
+  out.ahead = dx * fx + dz * fz - VEHICLES[v.cars[0]].len / 2;
+  out.off = Math.abs(dx * -fz + dz * fx);
   return out;
 }
 
@@ -118,8 +164,22 @@ export function aheadOf(v: Vehicle, s: number, px: number, pz: number, out: { ah
  *    car is moved along it, toward the end nearer its target, so they flow round it and do not pile up against it.
  */
 export const ESCORT = {
-  speed: 1.8, near: 7, leash: 3, block: 5, lane: 2.2, clear: 2.5, gap: 1.5, accel: 1.2, brake: 0.35, resume: 0.6,
-  patience: 8, calm: 3, crawl: 0.5, crowd: 4, shoulder: 4, slide: 0.8,
+  speed: 1.8,
+  near: 7,
+  leash: 3,
+  block: 5,
+  lane: 2.2,
+  clear: 2.5,
+  gap: 1.5,
+  accel: 1.2,
+  brake: 0.35,
+  resume: 0.6,
+  patience: 8,
+  calm: 3,
+  crawl: 0.5,
+  crowd: 4,
+  shoulder: 4,
+  slide: 0.8,
 };
 /**
  * Carry. A carrier walks at PLAYER.speed x `move` (`soloMove` when alone) and may fire only a sidearm.
@@ -134,7 +194,18 @@ export const ESCORT = {
  *    wall or a vehicle (`size`: its radius). It is picked up within `pick` m, as a pickup is.
  *  - Lying for `lost` s with no survivor within `watch` m it goes back where it came from (nothing can be stranded).
  */
-export const CARRY = { move: 0.6, soloMove: 0.75, dropDmg: 9, soloKeep: true, pick: 3.7, fumble: 1.2, size: 0.3, settle: 2.8, lost: 90, watch: 20 };
+export const CARRY = {
+  move: 0.6,
+  soloMove: 0.75,
+  dropDmg: 9,
+  soloKeep: true,
+  pick: 3.7,
+  fumble: 1.2,
+  size: 0.3,
+  settle: 2.8,
+  lost: 90,
+  watch: 20,
+};
 /**
  * Split. Each switch is thrown by holding E on it for `hold` s (progress drains at `drain` x when let go). Once thrown it
  * stays LIVE for `window` s (`soloWindow` for a survivor with nobody else alive); if the other is not thrown by then it

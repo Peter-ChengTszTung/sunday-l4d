@@ -13,7 +13,13 @@ import { ZT, ZTYPES } from './constants';
 /** A step's boss (Step.boss, shared/level.ts): which signature boss comes when the step begins. */
 export type BossId = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer';
 /** The zombie type a step's boss spawns as (the Pillow Pile starts at its largest size). */
-export const BOSS_TYPE: Record<BossId, number> = { snacker: ZT.SNACKER, nurse: ZT.NURSE, pillow: ZT.PILLOW_L, bell: ZT.BELL, snorer: ZT.SNORER };
+export const BOSS_TYPE: Record<BossId, number> = {
+  snacker: ZT.SNACKER,
+  nurse: ZT.NURSE,
+  pillow: ZT.PILLOW_L,
+  bell: ZT.BELL,
+  snorer: ZT.SNORER,
+};
 export const BOSS_IDS = Object.keys(BOSS_TYPE) as BossId[];
 /** The BossId of a signature boss type (any Pillow size is 'pillow'), or null. */
 export function bossIdOf(type: number): BossId | null {
@@ -36,13 +42,31 @@ export const auxFlags = (aux: number): number => (aux | 0) >> 4;
 
 /** Acts (auxAct), per boss. 0 is always "nothing special" (walking, swinging: ZombieSnap's state says which). */
 export const BACT = {
-  snacker: { IDLE: 0, /** Belly swelling: the cone is coming (SNACKER.inhaleWindup). */ INHALE_WINDUP: 1, /** Pulling. */ INHALE: 2, /** Someone inside. */ CHEW: 3 },
-  nurse: { IDLE: 0, /** Beam on a corpse (BFX.TUCK). */ TUCK: 1, /** Arm back with a sheet. */ THROW_WINDUP: 2 },
+  snacker: {
+    IDLE: 0,
+    /** Belly swelling: the cone is coming (SNACKER.inhaleWindup). */ INHALE_WINDUP: 1,
+    /** Pulling. */ INHALE: 2,
+    /** Someone inside. */ CHEW: 3,
+  },
+  nurse: {
+    IDLE: 0,
+    /** Beam on a corpse (BFX.TUCK). */ TUCK: 1,
+    /** Arm back with a sheet. */ THROW_WINDUP: 2,
+  },
   pillow: { IDLE: 0 },
-  bell: { IDLE: 0, /** Bell up, clapper out (BELL.raise s). */ RAISE: 1, /** Bell stuck (BELL.jamTime s). */ JAMMED: 2 },
+  bell: {
+    IDLE: 0,
+    /** Bell up, clapper out (BELL.raise s). */ RAISE: 1,
+    /** Bell stuck (BELL.jamTime s). */ JAMMED: 2,
+  },
   // The Snorer (docs/ch5-contract.md): one snore is REST -> EXHALE -> INHALE; CHOKE and ROLL follow a popped bubble.
-  snorer: { /** Between breaths. */ REST: 0, /** Blowing down the tunnel (SNORER.exhale s). */ EXHALE: 1, /** Breathing in, the nose bubble swelling: it is a hit part (SNORER.inhale s). */ INHALE: 2,
-    /** Bubble popped: spluttering awake, taking SNORER.chokeMul x damage (SNORER.choke s). */ CHOKE: 3, /** Rolling over to another lane (SNORER.roll s). */ ROLL: 4 },
+  snorer: {
+    /** Between breaths. */ REST: 0,
+    /** Blowing down the tunnel (SNORER.exhale s). */ EXHALE: 1,
+    /** Breathing in, the nose bubble swelling: it is a hit part (SNORER.inhale s). */ INHALE: 2,
+    /** Bubble popped: spluttering awake, taking SNORER.chokeMul x damage (SNORER.choke s). */ CHOKE: 3,
+    /** Rolling over to another lane (SNORER.roll s). */ ROLL: 4,
+  },
 } as const;
 /** Flag bits (auxFlags), per boss. */
 export const BFLAG = {
@@ -55,12 +79,26 @@ export const BFLAG = {
  * Weak-spot hit parts (shot claim `[zid, body, head, part]`, HitInfo.part). 0 = the ordinary head/body spheres.
  * A part is a sphere fixed in the boss's frame; it is only hittable while `bossParts` lists it for the boss's aux.
  */
-export const BPART = { NONE: 0, BELLY: 1, BAG0: 2, BAG1: 3, BAG2: 4, CLAPPER: 5, /** The Snorer's nose bubble. */ BUBBLE: 6 } as const;
+export const BPART = {
+  NONE: 0,
+  BELLY: 1,
+  BAG0: 2,
+  BAG1: 3,
+  BAG2: 4,
+  CLAPPER: 5,
+  /** The Snorer's nose bubble. */ BUBBLE: 6,
+} as const;
 /**
  * One weak-spot sphere in a boss's frame, in metres at the type's own scale: `f` forward (the way it faces,
  * yaw `ry` means facing (-sin ry, -cos ry)), `r` to its right, `y` up from its floor, `rad` the radius.
  */
-export interface PartSphere { part: number; f: number; r: number; y: number; rad: number }
+export interface PartSphere {
+  part: number;
+  f: number;
+  r: number;
+  y: number;
+  rad: number;
+}
 
 /** Every part each type can show (scaled by ZTYPES scale); which are live depends on aux (partOn). */
 const PARTS: Record<number, PartSphere[]> = {
@@ -79,17 +117,32 @@ const PARTS: Record<number, PartSphere[]> = {
 };
 for (const [type, list] of Object.entries(PARTS)) {
   const s = ZTYPES[+type].scale;
-  for (const p of list) { p.f *= s; p.r *= s; p.y *= s; p.rad *= s; }
+  for (const p of list) {
+    p.f *= s;
+    p.r *= s;
+    p.y *= s;
+    p.rad *= s;
+  }
 }
 /** Whether part `p` of a boss of `type` is hittable at `aux`. */
 function partOn(type: number, aux: number, part: number): boolean {
-  const act = auxAct(aux), fl = auxFlags(aux);
+  const act = auxAct(aux),
+    fl = auxFlags(aux);
   switch (type) {
-    case ZT.SNACKER: return part === BPART.BELLY && (fl & BFLAG.SNACKER_FULL) !== 0;
-    case ZT.NURSE: return part >= BPART.BAG0 && part <= BPART.BAG2 && (fl & (BFLAG.NURSE_BAG0 << (part - BPART.BAG0))) === 0;
-    case ZT.BELL: return part === BPART.CLAPPER && act === BACT.bell.RAISE;
-    case ZT.SNORER: return part === BPART.BUBBLE && act === BACT.snorer.INHALE;
-    default: return false;
+    case ZT.SNACKER:
+      return part === BPART.BELLY && (fl & BFLAG.SNACKER_FULL) !== 0;
+    case ZT.NURSE:
+      return (
+        part >= BPART.BAG0 &&
+        part <= BPART.BAG2 &&
+        (fl & (BFLAG.NURSE_BAG0 << (part - BPART.BAG0))) === 0
+      );
+    case ZT.BELL:
+      return part === BPART.CLAPPER && act === BACT.bell.RAISE;
+    case ZT.SNORER:
+      return part === BPART.BUBBLE && act === BACT.snorer.INHALE;
+    default:
+      return false;
   }
 }
 const NONE: readonly PartSphere[] = [];
@@ -106,12 +159,23 @@ export function bossParts(type: number, aux: number): readonly PartSphere[] {
   return scratch;
 }
 /** True if a claim on `part` of a zombie of `type` at `aux` is believable (server/combat.ts). */
-export const partLive = (type: number, aux: number, part: number): boolean => part > 0 && partOn(type, aux, part);
+export const partLive = (type: number, aux: number, part: number): boolean =>
+  part > 0 && partOn(type, aux, part);
 /** World position of part sphere `p` of a boss at (x, y, z) facing `ry`, into `out`. */
-export function partWorld(p: PartSphere, x: number, y: number, z: number, ry: number, out: { x: number; y: number; z: number }): typeof out {
-  const fx = -Math.sin(ry), fz = -Math.cos(ry);
+export function partWorld(
+  p: PartSphere,
+  x: number,
+  y: number,
+  z: number,
+  ry: number,
+  out: { x: number; y: number; z: number },
+): typeof out {
+  const fx = -Math.sin(ry),
+    fz = -Math.cos(ry);
   // Right of facing (fx, fz) is (-fz, fx).
-  out.x = x + fx * p.f - fz * p.r; out.y = y + p.y; out.z = z + fz * p.f + fx * p.r;
+  out.x = x + fx * p.f - fz * p.r;
+  out.y = y + p.y;
+  out.z = z + fz * p.f + fx * p.r;
   return out;
 }
 
@@ -169,16 +233,27 @@ export const BFX = {
 /** Midnight Snacker (boss agent A). Metres, seconds, hp, m/s. */
 export const SNACKER = {
   /** Telegraph (s), pull time (s), cone reach (m), cone half-angle (rad, about 29 degrees), drag speed (m/s), cooldown (s). */
-  inhaleWindup: 1.2, inhaleTime: 2.2, inhaleRange: 8, inhaleHalf: 0.5, pull: 4.5, inhaleCd: 8,
-  /** First inhale this long after it arrives (s); it only starts one with its target in sight within this (m). */ firstInhale: 3, inhaleStart: 7,
+  inhaleWindup: 1.2,
+  inhaleTime: 2.2,
+  inhaleRange: 8,
+  inhaleHalf: 0.5,
+  pull: 4.5,
+  inhaleCd: 8,
+  /** First inhale this long after it arrives (s); it only starts one with its target in sight within this (m). */ firstInhale: 3,
+  inhaleStart: 7,
   /** Pull resend period (s): each 'pull' lasts twice this, so a dropped refresh never stalls the drag. */ pullRefresh: 0.2,
   /** Centre to centre (m), on its floor. */ swallowDist: 1.5,
-  /** Digest: dps (quiet), dealt in chunks every digestEvery s. */ digestDps: 8, digestEvery: 0.5,
+  /** Digest: dps (quiet), dealt in chunks every digestEvery s. */ digestDps: 8,
+  digestEvery: 0.5,
   /** Belly damage (teammates' belly hits + shots from inside at insideMul) that frees the one inside. Also comes off its health. */ bellyBreak: 200,
-  spitStun: 2, /** x damage for shots from inside. */ insideMul: 3, holdMax: 6,
-  /** Spat out: shoved forward (m/s). Turning toward the rescuers while chewing (rad/s). */ spitPush: 5, chewTurn: 1.5,
+  spitStun: 2,
+  /** x damage for shots from inside. */ insideMul: 3,
+  holdMax: 6,
+  /** Spat out: shoved forward (m/s). Turning toward the rescuers while chewing (rad/s). */ spitPush: 5,
+  chewTurn: 1.5,
   /** Slap knockback (m/s; damage is ZTYPES dmg 20). */ slapKnock: 10,
-  /** Cheese guard: after this long with no walkable way to anyone (s), damage taken x stuckMul. */ stuckAfter: 3, stuckMul: 0.25,
+  /** Cheese guard: after this long with no walkable way to anyone (s), damage taken x stuckMul. */ stuckAfter: 3,
+  stuckMul: 0.25,
 };
 /** Night Nurse (boss agent A). */
 export const NURSE = {
@@ -189,15 +264,25 @@ export const NURSE = {
    */
   tuckEvery: [4, 6, 9] as readonly number[],
   /** First tuck no sooner than this after she arrives (s). */ firstTuck: 2,
-  tuckRange: 10, riseDelay: 1.5, /** Corpses older than this (s) can't be tucked in. */ corpseAge: 8,
+  tuckRange: 10,
+  riseDelay: 1.5,
+  /** Corpses older than this (s) can't be tucked in. */ corpseAge: 8,
   /** Sheet: reach (m), never at someone closer than sheetMin (she swings instead), seconds on, cooldown, flight, arm-back telegraph. */
-  sheetRange: 15, sheetMin: 3, sheetTime: 3, sheetCd: 6, sheetFlight: 0.7, sheetWindup: 0.6,
+  sheetRange: 15,
+  sheetMin: 3,
+  sheetTime: 3,
+  sheetCd: 6,
+  sheetFlight: 0.7,
+  sheetWindup: 0.6,
   /** First sheet no sooner than this after she arrives (s). */ firstSheet: 4,
   /** It lands where they stood at the throw: still within this (m) when it lands = covered (step aside to dodge). */ sheetHit: 1.8,
   bagHp: 180,
-  /** Melee knockback (m/s) calm and enraged; damage is ZTYPES dmg 15, enragedDmg once all bags are gone. */ knock: 6, enragedKnock: 10,
-  enragedSpeed: 1.25, enragedDmg: 30,
-  /** Cheese guard: after this long with no walkable way to anyone (s), damage taken (bags too) x stuckMul. */ stuckAfter: 3, stuckMul: 0.25,
+  /** Melee knockback (m/s) calm and enraged; damage is ZTYPES dmg 15, enragedDmg once all bags are gone. */ knock: 6,
+  enragedKnock: 10,
+  enragedSpeed: 1.25,
+  enragedDmg: 30,
+  /** Cheese guard: after this long with no walkable way to anyone (s), damage taken (bags too) x stuckMul. */ stuckAfter: 3,
+  stuckMul: 0.25,
 };
 /**
  * Pillow Pile (boss agent B). Sizes, speeds and health are ZTYPES pillowL/M/S (4200 / 2100 / 1050 at 4 survivors,
@@ -205,29 +290,45 @@ export const NURSE = {
  * whole fight is 2100 + 2 x 1050 + 4 x 1050 = 8400 damage. The smallest die at 0 and release commons.
  */
 export const PILLOW = {
-  /** Contact crush: damage, seconds knocked flat, push (m/s) away from the pile. */ crushDmg: 25, crushKnock: 1, crushPush: 5,
+  /** Contact crush: damage, seconds knocked flat, push (m/s) away from the pile. */ crushDmg: 25,
+  crushKnock: 1,
+  crushPush: 5,
   /** Seconds before the same survivor can be crushed again by ANY pile (four smalls can't chain-lock anyone). */ crushCd: 2.5,
   /** Contact reach past the two radii (m). */ crushReach: 0.15,
   /** Seconds a pile sits still after a crush (the flop). */ crushRecover: 0.5,
   /** Fire and blast damage multiplier. */ fireMul: 1.5,
-  /** Commons the smallest pile releases when it dies [min, max]. */ release: [5, 7] as readonly [number, number],
+  /** Commons the smallest pile releases when it dies [min, max]. */ release: [5, 7] as readonly [
+    number,
+    number,
+  ],
   /** Fraction of its spawn health at which a large or medium pile splits. */ splitAt: 0.5,
-  /** Seconds the new pieces scoot apart (no crush meanwhile), and how fast (m/s). */ spreadTime: 0.5, spreadSpeed: 3.5,
+  /** Seconds the new pieces scoot apart (no crush meanwhile), and how fast (m/s). */ spreadTime: 0.5,
+  spreadSpeed: 3.5,
   /** Feathers on hit (BFX.FEATHERS): at most one per pile this often (s). */ featherEvery: 0.25,
   /** Seconds between knee-height line-of-sight checks toward its own survivor (each piece chases a different one). */ losEvery: 0.3,
 };
 /** Bell Ringer (boss agent B). */
 export const BELL = {
-  /** Seconds from one raise to the next, the raise telegraph (clapper out), and the flop after a slam. */ every: 5, raise: 1.5, recover: 0.6,
+  /** Seconds from one raise to the next, the raise telegraph (clapper out), and the flop after a slam. */ every: 5,
+  raise: 1.5,
+  recover: 0.6,
   /** First raise this long after it arrives. */ first: 2.5,
-  ringSpeed: 10, ringMax: 18, /** Ring thickness (m): a survivor within this of the front is hit. */ ringWidth: 1.2,
-  slamDmg: 20, knock: 1.2, /** Knockdown push (m/s) away from the bell. */ push: 5,
+  ringSpeed: 10,
+  ringMax: 18,
+  /** Ring thickness (m): a survivor within this of the front is hit. */ ringWidth: 1.2,
+  slamDmg: 20,
+  knock: 1.2,
+  /** Knockdown push (m/s) away from the bell. */ push: 5,
   /** Only raises when a survivor is within this (m) on its floor. */ raiseRange: 16,
   /** Airborne: feet this far above the floor (m) when the ring reaches you. */ airborne: 0.3,
   /** Cover: the line from the bell to you at this height (m) above each floor (knee) is blocked. */ knee: 0.45,
   /** The ring stays on its floor: survivors more than this (m) above or below it are not touched (platforms). */ floorDy: 0.8,
-  summonEvery: 3, summonSize: 10,
-  clapperMul: 3, jamDmg: 350, jamTime: 5, sweepDmg: 30,
+  summonEvery: 3,
+  summonSize: 10,
+  clapperMul: 3,
+  jamDmg: 350,
+  jamTime: 5,
+  sweepDmg: 30,
 };
 /**
  * The Snorer (the boss agent; server/bosses/snorer.ts has the full rules). He lies where Step.bossAt puts him, facing
@@ -263,10 +364,39 @@ export const BELL = {
  *   at most every `farHint` s.
  */
 export const SNORER = {
-  cycle: 6, rest: 1.5, exhale: 2, inhale: 2.5, first: 3, afterRoll: 1,
-  gustRange: 18, gustWide: 15, floorDy: 1.2, push: 7, knock: 1.5, knee: 0.45, grace: 0.3, pullRefresh: 0.2,
-  bubbleMul: 3, bubbleHp: 200, choke: 5, chokeMul: 2, sleepMul: 0.5, lastFloor: 0.05, floorHint: 12,
-  roll: 1.5, rolls: 3, off: 2.5, laneGap: 6, rollKnock: 1, rollPush: 6, bowl: 0.5,
-  wake: [1, 2, 2, 3] as readonly number[], wakeCap: [3, 5, 6, 8] as readonly number[], wakeR: 18, wakeNear: 32, wakeMin: 5,
-  farMul: 0, farHint: 15,
+  cycle: 6,
+  rest: 1.5,
+  exhale: 2,
+  inhale: 2.5,
+  first: 3,
+  afterRoll: 1,
+  gustRange: 18,
+  gustWide: 15,
+  floorDy: 1.2,
+  push: 7,
+  knock: 1.5,
+  knee: 0.45,
+  grace: 0.3,
+  pullRefresh: 0.2,
+  bubbleMul: 3,
+  bubbleHp: 200,
+  choke: 5,
+  chokeMul: 2,
+  sleepMul: 0.5,
+  lastFloor: 0.05,
+  floorHint: 12,
+  roll: 1.5,
+  rolls: 3,
+  off: 2.5,
+  laneGap: 6,
+  rollKnock: 1,
+  rollPush: 6,
+  bowl: 0.5,
+  wake: [1, 2, 2, 3] as readonly number[],
+  wakeCap: [3, 5, 6, 8] as readonly number[],
+  wakeR: 18,
+  wakeNear: 32,
+  wakeMin: 5,
+  farMul: 0,
+  farHint: 15,
 };

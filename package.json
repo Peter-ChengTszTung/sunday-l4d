@@ -1,12 +1,9 @@
 {
   "name": "chibi-outbreak",
   "version": "0.1.0",
+  "private": true,
   "description": "Chibi cel-shaded online co-op zombie survival shooter for the browser",
   "type": "module",
-  "private": true,
-  "engines": {
-    "node": ">=26"
-  },
   "scripts": {
     "dev": "tsx watch --include 'shared/**' server/index.ts",
     "build": "vite build",
@@ -25,7 +22,9 @@
     "check:i18n": "tsx scripts/i18n.ts",
     "check:traps": "tsx scripts/check-traps.ts",
     "check:gates": "tsx scripts/check-gates.ts",
-    "check:bursts": "tsx scripts/check-bursts.ts"
+    "check:bursts": "tsx scripts/check-bursts.ts",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
   "dependencies": {
     "ws": "^8.23.0"
@@ -33,9 +32,13 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/ws": "^8.18.2",
+    "oxfmt": "^0.81.0",
     "playcanvas": "^2.24.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "engines": {
+    "node": ">=26"
   }
 }

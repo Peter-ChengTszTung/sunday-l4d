@@ -22,17 +22,17 @@ What is in sight from each 4 m square of each storey is worked out ahead of time
 
 ## Level API (all positions in metres)
 
-| Call | What it does |
-| --- | --- |
-| `moveSlide(pos{x,y,z}, dx, dz, r, open)` | Slides with collision. `pos.y` is the floor height it stands on and follows stairs and ladders. You can't walk off an edge: air is a wall. |
-| `speedAt(x, y, z, LADDER_SPEED)` | Speed multiplier: slow on ladders. |
-| `nodeAt(x, y, z)` / `groundY(x, y, z)` / `floorAt(x, y, z)` / `inRect(x, y, z, rect)` | Storey-aware lookups. `y` only has to be roughly the feet height. |
-| `ray(ox, oy, oz, dx, dy, dz, max, open)` | 3D ray against walls, tall props, closed doors, floor slabs, indoor ceilings and the ground. |
-| `hasLOS(ax, ay, az, bx, by, bz, open)`, `sees(a, b, open, eye = 1.2)` | 3D line of sight. |
-| `distanceField(nodes, open, out?)` | BFS over the walk graph. `out` has `N` entries. |
-| `adj` (4 per node) / `neighbors8(n, open, out)` | The walk graph. It crosses storeys at stair and ladder ends. |
-| `blocked(n, open)` / `walkable(n)` | Node tests. |
-| `solidAt(tx, tz, open, lv = 0)` | Tile test. **Defaults to storey 0, so pass `lv` when the thing might be upstairs.** |
+| Call                                                                                  | What it does                                                                                                                               |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `moveSlide(pos{x,y,z}, dx, dz, r, open)`                                              | Slides with collision. `pos.y` is the floor height it stands on and follows stairs and ladders. You can't walk off an edge: air is a wall. |
+| `speedAt(x, y, z, LADDER_SPEED)`                                                      | Speed multiplier: slow on ladders.                                                                                                         |
+| `nodeAt(x, y, z)` / `groundY(x, y, z)` / `floorAt(x, y, z)` / `inRect(x, y, z, rect)` | Storey-aware lookups. `y` only has to be roughly the feet height.                                                                          |
+| `ray(ox, oy, oz, dx, dy, dz, max, open)`                                              | 3D ray against walls, tall props, closed doors, floor slabs, indoor ceilings and the ground.                                               |
+| `hasLOS(ax, ay, az, bx, by, bz, open)`, `sees(a, b, open, eye = 1.2)`                 | 3D line of sight.                                                                                                                          |
+| `distanceField(nodes, open, out?)`                                                    | BFS over the walk graph. `out` has `N` entries.                                                                                            |
+| `adj` (4 per node) / `neighbors8(n, open, out)`                                       | The walk graph. It crosses storeys at stair and ladder ends.                                                                               |
+| `blocked(n, open)` / `walkable(n)`                                                    | Node tests.                                                                                                                                |
+| `solidAt(tx, tz, open, lv = 0)`                                                       | Tile test. **Defaults to storey 0, so pass `lv` when the thing might be upstairs.**                                                        |
 
 ## Authoring (LevelBuilder)
 

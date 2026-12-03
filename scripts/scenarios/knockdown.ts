@@ -12,7 +12,10 @@ export default scenario({
     t.room.knockdown(t.me, 1.5, t.me.x + 1, t.me.z, 0);
     t.ticks(1);
     t.expect(t.state().players[0].status & PSTATUS.KNOCKED, 'KNOCKED status');
-    t.expect(t.events('kd').some((e) => e[1] === t.me.id && e[2] === 1.5), 'kd event');
+    t.expect(
+      t.events('kd').some((e) => e[1] === t.me.id && e[2] === 1.5),
+      'kd event',
+    );
     t.fire(t.me, w);
     t.shove(t.me);
     t.ticks(1);

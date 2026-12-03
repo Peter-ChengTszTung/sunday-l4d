@@ -13,6 +13,7 @@ Before judging, load the relevant skills with the Skill tool (`override-shader-c
 Scope: `client/src/gfx.ts` (custom GLSL toon/unlit/outline/glow materials, scene uniforms, Batch, textures), `client/src/world.ts` + `worldkit.ts`, `arch.ts`, `ground.ts`, `atmo.ts` (baked light map, sky, skyline, weather), the dressing module, `client/src/chibi.ts` (merged per-look mesh with part transforms in a uniform array), `viewmodel.ts`, `fx.ts`, `geo.ts`.
 
 Check at least:
+
 - Custom `ShaderMaterial` toon shading vs `StandardMaterial` + shader chunk overrides: what the project gains/loses (fog, shadows, lighting, gamma/tone mapping, skinning/instancing support, WebGPU path). Is the hand-rolled approach justified for this look? What would migrating cost?
 - Colour pipeline: gamma/linear handling, tone mapping and exposure, texture sRGB flags, fog consistency between custom shaders and the sky.
 - Lighting: the baked top-down light map + flashlight uniforms vs engine lights / lightmapper (`bake-lighting`); clustered lighting suitability.

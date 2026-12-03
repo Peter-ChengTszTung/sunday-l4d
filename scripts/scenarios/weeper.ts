@@ -15,7 +15,9 @@ function sitter(t: T, m: number): Zombie {
 }
 /** Torch on (or off), aimed at yaw ry and at her middle. */
 function torch(t: T, z: Zombie, on: boolean, ry = Math.atan2(t.me.x - z.x, t.me.z - z.z)): void {
-  const p = t.me, d = Math.hypot(z.x - p.x, z.z - p.z), rx = Math.atan2(z.y + ZTYPES[z.type].scale * 0.5 - (p.y + PLAYER.eye), d);
+  const p = t.me,
+    d = Math.hypot(z.x - p.x, z.z - p.z),
+    rx = Math.atan2(z.y + ZTYPES[z.type].scale * 0.5 - (p.y + PLAYER.eye), d);
   t.room.onMessage(p, { t: 'p', x: p.x, y: p.y, z: p.z, ry, rx, w: p.w, a: on ? ANIM.TORCH : 0 });
 }
 
@@ -30,7 +32,10 @@ export default [
       t.fire(t.me, z, { w: 'shotgun', head: true });
       t.ticks(1);
       t.expect(!t.zombie(z.id), 'crowned');
-      t.expect(t.events('feat').some((e) => e[1] === FEAT.CROWN && e[2] === t.me.id && e[3] === z.id), 'feat CROWN');
+      t.expect(
+        t.events('feat').some((e) => e[1] === FEAT.CROWN && e[2] === t.me.id && e[3] === z.id),
+        'feat CROWN',
+      );
     },
   }),
   scenario({
@@ -63,7 +68,8 @@ export default [
   }),
   scenario({
     name: 'weeper-torch-anger',
-    about: 'Outside her 6 m, a torch on her raises anger at 1/WEEPER.wake per second (aux follows); aimed away it settles',
+    about:
+      'Outside her 6 m, a torch on her raises anger at 1/WEEPER.wake per second (aux follows); aimed away it settles',
     run(t) {
       t.cmd('god on');
       const z = sitter(t, 10);

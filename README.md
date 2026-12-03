@@ -26,40 +26,40 @@ Everything (pages, assets, `/ws`) is on one port, so any host that supports WebS
 
 Enter a name. The lobby lists open rooms (chapter, current objective, who's in): click **JOIN**,
 or **QUICK PLAY** to drop into any room with a free seat. **New room** picks the chapter and
-where to start: the chapter start or any of its checkpoint safe rooms. Tick *Private* to keep
+where to start: the chapter start or any of its checkpoint safe rooms. Tick _Private_ to keep
 the room off the list. In game, the top-right button copies an invite link (the room code is
 the URL hash), and opening it shows a one-click join.
 
-| Key | Action |
-| --- | --- |
-| `WASD` / mouse | move / aim |
-| `LMB` | shoot |
-| `RMB` | shove (staggers zombies around you) |
-| `R` | reload |
-| `E` | pick up / use, hold to help up a downed teammate |
-| `Q` (hold) | use medkit |
+| Key                 | Action                                                             |
+| ------------------- | ------------------------------------------------------------------ |
+| `WASD` / mouse      | move / aim                                                         |
+| `LMB`               | shoot                                                              |
+| `RMB`               | shove (staggers zombies around you)                                |
+| `R`                 | reload                                                             |
+| `E`                 | pick up / use, hold to help up a downed teammate                   |
+| `Q` (hold)          | use medkit                                                         |
 | `1` `2` `3` / wheel | primary / sidearm / close-in weapon (wheel also cycles throwables) |
-| `4` `5` | take a throwable in hand: hold `LMB` to aim, release to throw |
-| `G` | quick throw |
-| `Space` `F` `M` | jump / flashlight / mute |
+| `4` `5`             | take a throwable in hand: hold `LMB` to aim, release to throw      |
+| `G`                 | quick throw                                                        |
+| `Space` `F` `M`     | jump / flashlight / mute                                           |
 
-**The campaign:** four chapters (*The Long Lullaby*, briefed in `docs/campaign.md`), each a
+**The campaign:** four chapters (_The Long Lullaby_, briefed in `docs/campaign.md`), each a
 30–60 minute run. A quest guides the squad: the objective at the top of the screen, a yellow
-waypoint marker, and radio chatter. Steps are *reach* a place, *gather* everyone somewhere,
-*use* a machine (often followed by a holdout), *collect* scattered items, or *hold out*.
+waypoint marker, and radio chatter. Steps are _reach_ a place, _gather_ everyone somewhere,
+_use_ a machine (often followed by a holdout), _collect_ scattered items, or _hold out_.
 Mid-chapter safe rooms are checkpoints: wipe after one and the squad restarts there. Every
 chapter builds to a **Big Hold On**: a holdout with far bigger hordes, and a mounted support gun
-at the stand (the *Popcorn Gatling* minigun, the *Thump Cannon* or the *Fizzbang Pod* rockets).
+at the stand (the _Popcorn Gatling_ minigun, the _Thump Cannon_ or the _Fizzbang Pod_ rockets).
 Press **E** at one to man it (E or Space lets go). You turn within its arc, and it overheats or
 reloads instead of running dry. Finish a chapter and the room moves on to the next. Pick the
 starting chapter in the lobby.
 
-**Weapons:** everyone starts with the *Pea Shooter* (endless ammo). Primaries are found at
-weapon stops: the *Buzz Blaster* (SMG), *Boomstick* (pump shotgun) and *Long Bonker* (rifle),
-then rarer finds later on: the *Rumble Drum* (auto shotgun), the *Bloop Tube* (grenade launcher;
+**Weapons:** everyone starts with the _Pea Shooter_ (endless ammo). Primaries are found at
+weapon stops: the _Buzz Blaster_ (SMG), _Boomstick_ (pump shotgun) and _Long Bonker_ (rifle),
+then rarer finds later on: the _Rumble Drum_ (auto shotgun), the _Bloop Tube_ (grenade launcher;
 lobbed shells, a big blast that only nicks the squad near its centre, half-armed closer than 3 m),
-and two sidearms that replace the Pea Shooter and are still endless: the *Thunder Pea* (magnum)
-and the *Desert Eagle* (slower and heavier: one round drops a common and goes through three). Each gun has a reach: full
+and two sidearms that replace the Pea Shooter and are still endless: the _Thunder Pea_ (magnum)
+and the _Desert Eagle_ (slower and heavier: one round drops a common and goes through three). Each gun has a reach: full
 damage out to a distance, then falling off to a floor (shotguns hit hard up close and barely
 tickle at 20 m; rifle and magnum hold up far longer) and nothing past its maximum range. Heavy
 guns slow you a little. Accuracy is per gun too: holding the trigger widens the spray (the SMG
@@ -69,22 +69,22 @@ single-use: the first survivor to grab one takes it, so share them out. Each amm
 every survivor once. Medkits (one carried, healing most of your missing health) are rolled each
 attempt and scale with the squad's size. Loot comes back on a checkpoint restart.
 
-**Close-in weapons** go on your belt (key `3`) beside your guns: the *Bonk Bat* (wide swing,
-one-hits commons) and the *Snip-Snap* (fast). They
+**Close-in weapons** go on your belt (key `3`) beside your guns: the _Bonk Bat_ (wide swing,
+one-hits commons) and the _Snip-Snap_ (fast). They
 never run out and they are silent, so a swing wakes nobody. **Throwables** (up to three carried in any mix; `4` / `5` take one in hand, hold left mouse to aim along the
 shown arc and release to throw; `G` throws one straight away): the
-*Hot Sauce* firebomb leaves a burning patch for 9 s (it burns you too) and the *Rattle Bomb* draws
+_Hot Sauce_ firebomb leaves a burning patch for 9 s (it burns you too) and the _Rattle Bomb_ draws
 every common nearby for 5 s, then explodes. A **Pillow Vest** gives 50 armour that soaks up half of
 each bite or hit until it is used up (goo and fire go straight through).
 
 **The horde:** walkers, plus specials that the campaign introduces one at a time (chapter 1 opens
-with walkers only): the *Leaper* (pounces from range), the *Puffer* (explodes into goo that calls
-more walkers), the *Drooler* (spits goo pools), the *Charger* (bull-rushes and pins), the *Alarm
-Clock* (rings for a mini-horde), the *Snatcher* (lassoes a survivor and reels them in: shoot it or
-shove the victim free), the *Piggyback* (rides a survivor away from the team: shove it off) and the
-*Weeper* (sits sobbing; linger near her or hurt her and she flattens whoever woke her). Two uncommon
-commons join the hordes later: the *Tinpot* (bullets do a quarter damage to its front until it is shoved) and the
-*Raincoat* (fireproof). The *Brute* (one or two per run) hits like a truck. At 0 HP you go down and bleed out unless a teammate helps you up (solo, you can get
+with walkers only): the _Leaper_ (pounces from range), the _Puffer_ (explodes into goo that calls
+more walkers), the _Drooler_ (spits goo pools), the _Charger_ (bull-rushes and pins), the _Alarm
+Clock_ (rings for a mini-horde), the _Snatcher_ (lassoes a survivor and reels them in: shoot it or
+shove the victim free), the _Piggyback_ (rides a survivor away from the team: shove it off) and the
+_Weeper_ (sits sobbing; linger near her or hurt her and she flattens whoever woke her). Two uncommon
+commons join the hordes later: the _Tinpot_ (bullets do a quarter damage to its front until it is shoved) and the
+_Raincoat_ (fireproof). The _Brute_ (one or two per run) hits like a truck. At 0 HP you go down and bleed out unless a teammate helps you up (solo, you can get
 yourself up once per attempt). While down, every hit does a tenth of its damage, buying the team time to reach you, and you can still shoot: your sidearm comes out (and whatever you held goes back in hand once you are up). Going down again before a medkit or a safe room counts: the
 third down (second on Nightmare) knocks you out. Knocked-out players are rescued next to a
 teammate after 15/30/45 s (Easy/Normal/Hard; on Nightmare only at the next safe room), and every
@@ -146,16 +146,17 @@ npm run bake:cull  # after changing a map or the world builders: rebuilds the vi
 
 **Guide:** with `npm run dev`, open <http://localhost:3000/tools/guide.html>. Three tabs, in English or
 Traditional Chinese (picker in the header; the same saved choice as the game):
-- *Infected* and *Weapons & gear*: the model (drag to turn, pose buttons), stats read straight from
+
+- _Infected_ and _Weapons & gear_: the model (drag to turn, pose buttons), stats read straight from
   `shared/constants.ts`, when each infected type first appears in the campaign, how to beat it and
   shots-to-kill tables.
-- *Maps* (`guide.html#maps`; the old `tools/maps.html` redirects there): it shows each
-chapter top-down (floors, props, loot, doors, lamps, quest areas and the routed critical path),
-the validator report and estimated play time, per-step radio lines and lore notes. Click a step
-to focus it (doors shown as at that step); "play from this step" opens the game jumped there.
-The `regions` layer shows the wanderer regions (tinted, bordered, labelled with id and expected
-sleepers at higher zoom) and any `b.density` overrides; hover a tile for its region.
-Dev servers accept the step jump (`?room=X&ch=N&step=K`); production does not unless `ALLOW_DEBUG=1`. The Testing Room
-(docs/testing-room.md) has its own flag: production opens it only with `ALLOW_TESTROOM=1`.
+- _Maps_ (`guide.html#maps`; the old `tools/maps.html` redirects there): it shows each
+  chapter top-down (floors, props, loot, doors, lamps, quest areas and the routed critical path),
+  the validator report and estimated play time, per-step radio lines and lore notes. Click a step
+  to focus it (doors shown as at that step); "play from this step" opens the game jumped there.
+  The `regions` layer shows the wanderer regions (tinted, bordered, labelled with id and expected
+  sleepers at higher zoom) and any `b.density` overrides; hover a tile for its region.
+  Dev servers accept the step jump (`?room=X&ch=N&step=K`); production does not unless `ALLOW_DEBUG=1`. The Testing Room
+  (docs/testing-room.md) has its own flag: production opens it only with `ALLOW_TESTROOM=1`.
 
 `?debug` on the URL allows input without pointer lock and exposes `window.__game`.

@@ -31,14 +31,19 @@ export interface HiderHost {
 
 /** Chance each hide spot is filled for `n` survivors on `diff` (UNDERBED.fill x fillDiff, at most fillMax). */
 export const fillChance = (n: number, diff: DifficultyId): number =>
-  Math.min(UNDERBED.fillMax, UNDERBED.fill[Math.min(Math.max(n, 1), UNDERBED.fill.length) - 1] * UNDERBED.fillDiff[diff]);
+  Math.min(
+    UNDERBED.fillMax,
+    UNDERBED.fill[Math.min(Math.max(n, 1), UNDERBED.fill.length) - 1] * UNDERBED.fillDiff[diff],
+  );
 
 export class Hiders {
   /** Per Hide: the id of the Under-Bed put under it this attempt, 0 = none. */
   private zid: number[] = [];
 
   constructor(private readonly h: HiderHost) {}
-  private get list() { return this.h.L.def.hides ?? []; }
+  private get list() {
+    return this.h.L.def.hides ?? [];
+  }
 
   /**
    * A fresh attempt (Room.reset, the dev jump; the survivors already stand where it starts). `fill`: roll and fill
@@ -48,19 +53,29 @@ export class Hiders {
     const list = this.list;
     this.zid = list.map(() => 0);
     if (!fill || !list.length || this.h.chapter < (INTRO.from[ZT.UNDERBED] ?? 0)) return [];
-    const n = this.h.players.size, chance = fillChance(n, this.h.difficulty);
+    const n = this.h.players.size,
+      chance = fillChance(n, this.h.difficulty);
     const most = UNDERBED.most[Math.min(Math.max(n, 1), UNDERBED.most.length) - 1];
     const stand = this.h.standing();
     // The teaching spot first, then the rest in a random order.
     const order = list.map((_, i) => i).slice(1);
-    for (let i = order.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [order[i], order[j]] = [order[j], order[i]]; }
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      [order[i], order[j]] = [order[j], order[i]];
+    }
     const picked: number[] = [];
     for (const i of [0, ...order]) {
       if (picked.length >= most) break;
       const hd = list[i];
       if (i !== 0 && Math.random() >= chance) continue;
-      if (stand.some((p) => Math.hypot(p.x - hd.x, p.z - hd.z, p.gy - hd.y) < UNDERBED.clear)) continue;
-      if (picked.some((k) => Math.hypot(list[k].x - hd.x, list[k].z - hd.z, list[k].y - hd.y) < UNDERBED.gap)) continue;
+      if (stand.some((p) => Math.hypot(p.x - hd.x, p.z - hd.z, p.gy - hd.y) < UNDERBED.clear))
+        continue;
+      if (
+        picked.some(
+          (k) => Math.hypot(list[k].x - hd.x, list[k].z - hd.z, list[k].y - hd.y) < UNDERBED.gap,
+        )
+      )
+        continue;
       picked.push(i);
     }
     for (const i of picked) this.place(i);
@@ -76,7 +91,13 @@ export class Hiders {
     return z;
   }
   /** Hide ids filled this attempt (whether or not their Under-Bed is still there). */
-  filled(): number[] { const out: number[] = []; this.zid.forEach((z, i) => { if (z) out.push(i); }); return out; }
+  filled(): number[] {
+    const out: number[] = [];
+    this.zid.forEach((z, i) => {
+      if (z) out.push(i);
+    });
+    return out;
+  }
   /** Per tick (not in the Testing Room). Nothing to do: every spot is filled when the attempt starts. Kept for the contract's hook site. */
   update(_dt: number): void {}
 }

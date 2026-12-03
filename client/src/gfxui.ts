@@ -3,10 +3,23 @@
 // touched when a choice or the window size changes, never per frame.
 import * as pc from 'playcanvas';
 import { app, device, setRenderScale, AA_REQUESTED } from './gfx';
-import { SCALES, renderScale, saveRenderScale, saveAntialias, statsOn, saveStats } from './gfxsettings';
+import {
+  SCALES,
+  renderScale,
+  saveRenderScale,
+  saveAntialias,
+  statsOn,
+  saveStats,
+} from './gfxsettings';
 import { t } from './i18n';
 
-interface Panel { scale: HTMLSelectElement; res: HTMLElement; aa: HTMLInputElement; note: HTMLElement; stats: HTMLInputElement }
+interface Panel {
+  scale: HTMLSelectElement;
+  res: HTMLElement;
+  aa: HTMLInputElement;
+  note: HTMLElement;
+  stats: HTMLInputElement;
+}
 
 /**
  * The engine's MiniStats panel (frame, CPU and GPU time, draw calls), made only while shown and destroyed
@@ -29,20 +42,29 @@ function showStats(on: boolean): void {
     const opts = pc.MiniStats.getDefaultOptions();
     opts.stats.unshift({ name: 'FPS', stats: ['frame.fps'], decimalPlaces: 0, watermark: 1000 });
     // Audio (app.stats.audio, set from Sfx.perf in main.ts): live voices, NaN trips (sanitizer or watchdog), 1 while the context runs.
-    opts.stats.push({ name: 'Voices', stats: ['audio.voices'], decimalPlaces: 0, watermark: 90 },
+    opts.stats.push(
+      { name: 'Voices', stats: ['audio.voices'], decimalPlaces: 0, watermark: 90 },
       { name: 'Audio NaN', stats: ['audio.trips'], decimalPlaces: 0, watermark: 1 },
-      { name: 'Audio on', stats: ['audio.running'], decimalPlaces: 0, watermark: 1 });
-    mini = new pc.MiniStats(app, opts); app.on('postrender', moveHud);
-  }
-  else {
-    app.off('postrender', moveHud); mini!.destroy(); mini = null;
+      { name: 'Audio on', stats: ['audio.running'], decimalPlaces: 0, watermark: 1 },
+    );
+    mini = new pc.MiniStats(app, opts);
+    app.on('postrender', moveHud);
+  } else {
+    app.off('postrender', moveHud);
+    mini!.destroy();
+    mini = null;
     if (device.gpuProfiler) device.gpuProfiler.enabled = false; // MiniStats leaves the GPU timer queries on
-    const s = status(); if (s) s.style.left = '';
+    const s = status();
+    if (s) s.style.left = '';
   }
 }
 
 let uid = 0;
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
+const el = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls = '',
+  text = '',
+): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text) e.textContent = text;
@@ -53,7 +75,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
  * Build the Graphics section into every host element. `open` hosts start expanded; `leaves` hosts
  * warn that reloading drops the game in progress (the pause card).
  */
-export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leaves?: boolean }[]): void {
+export function initGraphicsUi(
+  hosts: { host: HTMLElement; open?: boolean; leaves?: boolean }[],
+): void {
   /** The cap in force (a `?scale=` or hand-saved value may not be one of the presets). */
   let scale = renderScale();
   /** What the next load will use; AA_REQUESTED is what this one is using. */
@@ -68,7 +92,10 @@ export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leave
     for (const p of panels) {
       const opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]')!;
       opt.hidden = opt.disabled = !custom;
-      if (custom) { opt.value = String(scale); opt.textContent = t('Custom ({n}×)', { n: scale }); }
+      if (custom) {
+        opt.value = String(scale);
+        opt.textContent = t('Custom ({n}×)', { n: scale });
+      }
       p.scale.value = String(scale);
       if (p.res.textContent !== res) p.res.textContent = res;
       p.aa.checked = !aaUnsupported && aaNext;
@@ -83,13 +110,22 @@ export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leave
     setRenderScale(v);
     sync();
   };
-  const pickAa = (on: boolean): void => { aaNext = on; saveAntialias(on); sync(); };
-  const pickStats = (on: boolean): void => { saveStats(on); showStats(on); sync(); };
+  const pickAa = (on: boolean): void => {
+    aaNext = on;
+    saveAntialias(on);
+    sync();
+  };
+  const pickStats = (on: boolean): void => {
+    saveStats(on);
+    showStats(on);
+    sync();
+  };
   /** Reload so the anti-aliasing choice takes hold; a `?aa=` in the address would override it, so drop that. */
   const reload = (): void => {
     const u = new URL(location.href);
     u.searchParams.delete('aa');
-    if (u.href === location.href) location.reload(); else location.replace(u.href);
+    if (u.href === location.href) location.reload();
+    else location.replace(u.href);
   };
 
   for (const { host, open, leaves } of hosts) {
@@ -100,27 +136,55 @@ export function initGraphicsUi(hosts: { host: HTMLElement; open?: boolean; leave
     const body = el('div', 'gfxbody');
 
     const scaleLabel = el('label', '', t('Resolution'));
-    const scaleSel = el('select'); scaleSel.name = 'gfxscale';
+    const scaleSel = el('select');
+    scaleSel.name = 'gfxscale';
     scaleSel.setAttribute('aria-describedby', `${id}res`);
-    for (const s of SCALES) { const o = el('option', '', t('{a}: {b}', { a: t(s.label), b: t(s.hint) })); o.value = String(s.v); scaleSel.append(o); }
-    const customOpt = el('option'); customOpt.dataset.custom = '1'; customOpt.hidden = customOpt.disabled = true; scaleSel.append(customOpt);
+    for (const s of SCALES) {
+      const o = el('option', '', t('{a}: {b}', { a: t(s.label), b: t(s.hint) }));
+      o.value = String(s.v);
+      scaleSel.append(o);
+    }
+    const customOpt = el('option');
+    customOpt.dataset.custom = '1';
+    customOpt.hidden = customOpt.disabled = true;
+    scaleSel.append(customOpt);
     scaleLabel.append(scaleSel);
-    const res = el('small', 'gfxres'); res.id = `${id}res`;
+    const res = el('small', 'gfxres');
+    res.id = `${id}res`;
     scaleSel.addEventListener('change', () => pickScale(Number(scaleSel.value)));
 
     const aaLabel = el('label', 'check');
-    const aaBox = el('input'); aaBox.type = 'checkbox'; aaBox.name = 'gfxaa'; aaBox.disabled = aaUnsupported;
+    const aaBox = el('input');
+    aaBox.type = 'checkbox';
+    aaBox.name = 'gfxaa';
+    aaBox.disabled = aaUnsupported;
     aaBox.setAttribute('aria-describedby', `${id}note`);
     aaLabel.append(aaBox, t('Smooth edges (anti-aliasing)'));
     aaBox.addEventListener('change', () => pickAa(aaBox.checked));
 
-    const note = el('p', 'gfxnote'); note.id = `${id}note`; note.setAttribute('role', 'status');
-    const btn = el('button', 'btn', t('RELOAD NOW')); btn.type = 'button';
+    const note = el('p', 'gfxnote');
+    note.id = `${id}note`;
+    note.setAttribute('role', 'status');
+    const btn = el('button', 'btn', t('RELOAD NOW'));
+    btn.type = 'button';
     btn.addEventListener('click', reload);
-    note.append(el('span', '', t(leaves ? 'Smooth edges change after a reload. Reloading leaves this game.' : 'Smooth edges change after a reload.')), btn);
+    note.append(
+      el(
+        'span',
+        '',
+        t(
+          leaves
+            ? 'Smooth edges change after a reload. Reloading leaves this game.'
+            : 'Smooth edges change after a reload.',
+        ),
+      ),
+      btn,
+    );
 
     const statsLabel = el('label', 'check');
-    const statsBox = el('input'); statsBox.type = 'checkbox'; statsBox.name = 'gfxstats';
+    const statsBox = el('input');
+    statsBox.type = 'checkbox';
+    statsBox.name = 'gfxstats';
     statsLabel.append(statsBox, t('Show performance stats'));
     statsBox.addEventListener('change', () => pickStats(statsBox.checked));
 

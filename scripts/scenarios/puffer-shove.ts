@@ -4,7 +4,8 @@ import { PUFFER, ZTYPES, ZT } from '../../shared/constants';
 
 export default scenario({
   name: 'puffer-shove-grace',
-  about: 'A shoved Puffer held right beside the tester does not burst until PUFFER.shoveGrace s after the shove',
+  about:
+    'A shoved Puffer held right beside the tester does not burst until PUFFER.shoveGrace s after the shove',
   run(t) {
     t.cmd('god on');
     t.cmd('tp arena');
@@ -18,10 +19,26 @@ export default scenario({
     t.ticks(1);
     t.expect(t.events('shove').length === 1, 'shoved');
     // Stand it right beside the tester (well inside its 1.7 m burst reach) for the rest of its stagger.
-    const hold = () => { if (t.zombie(z.id)) { z.x = t.me.x + 1; z.z = t.me.z; z.vx = z.vz = 0; } };
-    t.until(() => { hold(); return t.events('boom').length > 0; }, 3, 'it bursts');
+    const hold = () => {
+      if (t.zombie(z.id)) {
+        z.x = t.me.x + 1;
+        z.z = t.me.z;
+        z.vx = z.vz = 0;
+      }
+    };
+    t.until(
+      () => {
+        hold();
+        return t.events('boom').length > 0;
+      },
+      3,
+      'it bursts',
+    );
     const after = t.time - at;
     t.log(`burst ${after.toFixed(2)} s after the shove (stagger 0.7 s)`);
-    t.expect(after >= PUFFER.shoveGrace - 0.05 && after < PUFFER.shoveGrace + 0.2, 'not before the grace, soon after it');
+    t.expect(
+      after >= PUFFER.shoveGrace - 0.05 && after < PUFFER.shoveGrace + 0.2,
+      'not before the grace, soon after it',
+    );
   },
 });

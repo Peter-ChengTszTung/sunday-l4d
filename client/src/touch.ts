@@ -24,13 +24,16 @@ export class TouchControls {
   /** Touch has been used on this device (or it has no fine pointer): show the controls in game. */
   enabled = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
   /** Stick: strafe right (+) and forward (+), each −1..1, length ≤ 1. */
-  moveX = 0; moveY = 0;
+  moveX = 0;
+  moveY = 0;
   /** performance.now() of the last touch: mouse events the browser makes up from a tap are ignored for a while after. */
   lastTouch = -1e9;
   private layer = $('touch');
   private stickBase = $('tstick');
   private stickKnob = $('tknob');
-  private stickId = -1; private sx = 0; private sy = 0;
+  private stickId = -1;
+  private sx = 0;
+  private sy = 0;
   /** Look drags (outside the stick, and on the fire button): pointer id → last position. */
   private lookers = new Map<number, { x: number; y: number }>();
   /** Buttons held: pointer id → code. */
@@ -40,17 +43,23 @@ export class TouchControls {
     const markTouch = (e: PointerEvent) => {
       if (e.pointerType !== 'touch') return;
       this.lastTouch = performance.now();
-      if (!this.enabled) { this.enabled = true; this.sync(); }
+      if (!this.enabled) {
+        this.enabled = true;
+        this.sync();
+      }
     };
     document.addEventListener('pointerdown', markTouch, true);
     document.addEventListener('pointerup', markTouch, true);
     // Safari: no pinch-zoom or double-tap zoom over the game.
     document.addEventListener('gesturestart', (e) => e.preventDefault());
-    document.addEventListener('dblclick', (e) => { if (this.enabled) e.preventDefault(); });
+    document.addEventListener('dblclick', (e) => {
+      if (this.enabled) e.preventDefault();
+    });
 
     this.layer.addEventListener('pointerdown', (e) => this.onDown(e));
     this.layer.addEventListener('pointermove', (e) => this.onMove(e));
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.layer.addEventListener(ev, (e) => this.onUp(e));
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      this.layer.addEventListener(ev, (e) => this.onUp(e));
     this.layer.addEventListener('contextmenu', (e) => e.preventDefault());
     this.sync();
   }
@@ -64,16 +73,23 @@ export class TouchControls {
   /** Let go of the stick, look drags and every held button (paused, blurred, left the game). */
   release(): void {
     for (const code of this.held.values()) this.h.up(code);
-    this.held.clear(); this.lookers.clear();
+    this.held.clear();
+    this.lookers.clear();
     for (const b of this.layer.querySelectorAll('.tbtn.on')) b.classList.remove('on');
     this.endStick();
   }
 
-  private sync(): void { document.body.classList.toggle('touch', this.enabled); }
+  private sync(): void {
+    document.body.classList.toggle('touch', this.enabled);
+  }
 
   private onDown(e: PointerEvent): void {
     e.preventDefault();
-    try { this.layer.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+    try {
+      this.layer.setPointerCapture(e.pointerId);
+    } catch {
+      /* not an active pointer */
+    }
     const btn = (e.target as HTMLElement).closest<HTMLElement>('.tbtn');
     if (btn) {
       const code = btn.dataset.code!;
@@ -84,9 +100,12 @@ export class TouchControls {
       return;
     }
     if (this.stickId < 0 && e.clientX < innerWidth * STICK_ZONE) {
-      this.stickId = e.pointerId; this.sx = e.clientX; this.sy = e.clientY;
+      this.stickId = e.pointerId;
+      this.sx = e.clientX;
+      this.sy = e.clientY;
       this.stickBase.classList.add('on');
-      this.stickBase.style.left = `${this.sx}px`; this.stickBase.style.top = `${this.sy}px`;
+      this.stickBase.style.left = `${this.sx}px`;
+      this.stickBase.style.top = `${this.sy}px`;
       this.stickBase.style.bottom = 'auto';
       this.knob(0, 0);
       return;
@@ -96,20 +115,27 @@ export class TouchControls {
 
   private onMove(e: PointerEvent): void {
     if (e.pointerId === this.stickId) {
-      let dx = e.clientX - this.sx, dy = e.clientY - this.sy;
+      let dx = e.clientX - this.sx,
+        dy = e.clientY - this.sy;
       const d = Math.hypot(dx, dy);
-      if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+      if (d > STICK_R) {
+        dx *= STICK_R / d;
+        dy *= STICK_R / d;
+      }
       this.knob(dx, dy);
       // A small dead zone, then full range.
-      const m = Math.min(1, d / STICK_R), k = m < 0.12 ? 0 : (m - 0.12) / 0.88;
+      const m = Math.min(1, d / STICK_R),
+        k = m < 0.12 ? 0 : (m - 0.12) / 0.88;
       this.moveX = d > 0 ? (dx / Math.min(d, STICK_R)) * k : 0;
       this.moveY = d > 0 ? (-dy / Math.min(d, STICK_R)) * k : 0;
       return;
     }
     const p = this.lookers.get(e.pointerId);
     if (!p) return;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    p.x = e.clientX; p.y = e.clientY;
+    const dx = e.clientX - p.x,
+      dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
     this.h.look(dx * LOOK_SENS, dy * LOOK_SENS);
   }
 
@@ -127,11 +153,16 @@ export class TouchControls {
   }
 
   private endStick(): void {
-    this.stickId = -1; this.moveX = this.moveY = 0;
+    this.stickId = -1;
+    this.moveX = this.moveY = 0;
     this.stickBase.classList.remove('on');
-    this.stickBase.style.left = ''; this.stickBase.style.top = ''; this.stickBase.style.bottom = '';
+    this.stickBase.style.left = '';
+    this.stickBase.style.top = '';
+    this.stickBase.style.bottom = '';
     this.knob(0, 0);
   }
 
-  private knob(dx: number, dy: number): void { this.stickKnob.style.transform = `translate(${dx}px, ${dy}px)`; }
+  private knob(dx: number, dy: number): void {
+    this.stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
 }

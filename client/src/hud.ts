@@ -6,37 +6,127 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const RING_LEN = 163.4;
 
 /** `act`: what their hands are busy with ('Reloading', a med's name, 'Reviving'; '' = nothing). */
-export interface MateView { id: number; name: string; color: string; hp: number; st: number; respawn: number; act: string }
+export interface MateView {
+  id: number;
+  name: string;
+  color: string;
+  hp: number;
+  st: number;
+  respawn: number;
+  act: string;
+}
 /**
  * A teammate who needs help, as a screen marker: where (CSS px; `edge` = clamped to the screen edge), how far (m),
  * a storey above (1) or below (-1), `held` (pinned, lassoed, swallowed, under a sheet) rather than down,
  * `helped`: someone is reviving them, and `tip`: what to do about it when that is not obvious ('SHOVE' for an
  * Under-Bed's victim; '' = nothing), shown with the distance.
  */
-export interface HelpView { id: number; name: string; color: string; x: number; y: number; dist: number; edge: boolean; vert: number; held: boolean; helped: boolean; tip: string }
+export interface HelpView {
+  id: number;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  dist: number;
+  edge: boolean;
+  vert: number;
+  held: boolean;
+  helped: boolean;
+  tip: string;
+}
 /** One switch of a split step for `Hud.split`: its short name, who is holding it ('' = nobody), hold progress 0-1, and `done`: thrown. */
-export interface SwitchView { name: string; who: string; p: number; done: boolean }
+export interface SwitchView {
+  name: string;
+  who: string;
+  p: number;
+  done: boolean;
+}
 
 export class Hud {
   private el = {
-    hud: $('hud'), hpbar: $('hpbar'), hptext: $('hptext'), meds: $('meds'), armor: $('armor'), armorbar: $('armorbar'), throwable: $('throwable'), throwname: $('throwname'), throwkey: $('throwkey'), wname: $('wname'), mag: $('mag'), reserve: $('reserve'),
-    acount: $('acount'), slots: $('slots'), team: $('team'), feed: $('feed'), banner: $('banner'), prompt: $('prompt'), ring: $('ring'),
-    ringfg: document.getElementById('ringfg') as unknown as SVGCircleElement, ringlabel: $('ringlabel'), hitmark: $('hitmark'), vignette: $('vignette'),
-    goo: $('goo'), gas: $('gas'), dmgdir: $('dmgdir'), objective: $('objective'), holdout: $('holdout'), room: $<HTMLButtonElement>('room'), crosshair: $('crosshair'),
-    spectate: $('spectate'), end: $('end'), endtitle: $('endtitle'), endstats: $('endstats'), endboard: $('endboard'), pause: $('pause'),
-    endnext: $('endnext'), waypoint: $('waypoint'), helps: $('helps'), wpdist: $('wpdist'), radio: $('radio'), radiowho: $('radiowho'), radioline: $('radioline'),
-    intro: $('intro'), introch: $('introch'), introtitle: $('introtitle'), introsub: $('introsub'), introtext: $('introtext'),
-    notecard: $('notecard'), notetitle: $('notetitle'), notetext: $('notetext'),
-    quest: $('quest'), buzz: $('buzz'), scope: $('scope'),
-    qicon: $('qicon'), qtext: $('qtext'), qnum: $('qnum'), qbar: $('qbar'), qpips: $('qpips'), qsplit: $('qsplit'), qsw0: $('qsw0'), qsw1: $('qsw1'), qwin: $('qwin'),
-    carry: $('carry'), carryname: $('carryname'), carryrule: $('carryrule'), carrydrop: $('carrydrop'),
-    rooted: $('rooted'), roottitle: $('roottitle'), rootshoot: $('rootshoot'), rootfree: $('rootfree'), buzzs: $('buzzs'), endch: $('endch'), ammo: $('ammo'),
+    hud: $('hud'),
+    hpbar: $('hpbar'),
+    hptext: $('hptext'),
+    meds: $('meds'),
+    armor: $('armor'),
+    armorbar: $('armorbar'),
+    throwable: $('throwable'),
+    throwname: $('throwname'),
+    throwkey: $('throwkey'),
+    wname: $('wname'),
+    mag: $('mag'),
+    reserve: $('reserve'),
+    acount: $('acount'),
+    slots: $('slots'),
+    team: $('team'),
+    feed: $('feed'),
+    banner: $('banner'),
+    prompt: $('prompt'),
+    ring: $('ring'),
+    ringfg: document.getElementById('ringfg') as unknown as SVGCircleElement,
+    ringlabel: $('ringlabel'),
+    hitmark: $('hitmark'),
+    vignette: $('vignette'),
+    goo: $('goo'),
+    gas: $('gas'),
+    dmgdir: $('dmgdir'),
+    objective: $('objective'),
+    holdout: $('holdout'),
+    room: $<HTMLButtonElement>('room'),
+    crosshair: $('crosshair'),
+    spectate: $('spectate'),
+    end: $('end'),
+    endtitle: $('endtitle'),
+    endstats: $('endstats'),
+    endboard: $('endboard'),
+    pause: $('pause'),
+    endnext: $('endnext'),
+    waypoint: $('waypoint'),
+    helps: $('helps'),
+    wpdist: $('wpdist'),
+    radio: $('radio'),
+    radiowho: $('radiowho'),
+    radioline: $('radioline'),
+    intro: $('intro'),
+    introch: $('introch'),
+    introtitle: $('introtitle'),
+    introsub: $('introsub'),
+    introtext: $('introtext'),
+    notecard: $('notecard'),
+    notetitle: $('notetitle'),
+    notetext: $('notetext'),
+    quest: $('quest'),
+    buzz: $('buzz'),
+    scope: $('scope'),
+    qicon: $('qicon'),
+    qtext: $('qtext'),
+    qnum: $('qnum'),
+    qbar: $('qbar'),
+    qpips: $('qpips'),
+    qsplit: $('qsplit'),
+    qsw0: $('qsw0'),
+    qsw1: $('qsw1'),
+    qwin: $('qwin'),
+    carry: $('carry'),
+    carryname: $('carryname'),
+    carryrule: $('carryrule'),
+    carrydrop: $('carrydrop'),
+    rooted: $('rooted'),
+    roottitle: $('roottitle'),
+    rootshoot: $('rootshoot'),
+    rootfree: $('rootfree'),
+    buzzs: $('buzzs'),
+    endch: $('endch'),
+    ammo: $('ammo'),
   };
   constructor() {
     // Touch: tap a medical item's chip to make it the one HEAL uses (the chips take touches only in touch mode: style.css).
     this.el.meds.addEventListener('pointerdown', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('.med');
-      if (chip?.dataset.k) { e.preventDefault(); this.onMedPick?.(Number(chip.dataset.k)); }
+      if (chip?.dataset.k) {
+        e.preventDefault();
+        this.onMedPick?.(Number(chip.dataset.k));
+      }
     });
   }
   /** A medical item's chip was tapped (touch): its MEDS index. Wired by main.ts. */
@@ -56,7 +146,9 @@ export class Hud {
     apply(value);
   }
 
-  show(on: boolean): void { this.el.hud.hidden = !on; }
+  show(on: boolean): void {
+    this.el.hud.hidden = !on;
+  }
   private mutedTag: HTMLElement | null = null;
   /** A small persistent "Sound off (M)" tag under the room button while muted, so silence is never a mystery. */
   setMuted(on: boolean): void {
@@ -65,7 +157,13 @@ export class Hud {
       const e = (this.mutedTag = document.createElement('div'));
       e.className = 'outlined';
       e.textContent = `${t('Sound off')} (M)`;
-      Object.assign(e.style, { position: 'absolute', top: '52px', right: '14px', fontSize: '13px', opacity: '0.85' });
+      Object.assign(e.style, {
+        position: 'absolute',
+        top: '52px',
+        right: '14px',
+        fontSize: '13px',
+        opacity: '0.85',
+      });
       this.el.hud.append(e);
     }
     this.mutedTag.hidden = !on;
@@ -78,21 +176,31 @@ export class Hud {
   }
   /** When the pause card last opened (performance.now() ms). */
   pauseAt = 0;
-  get paused(): boolean { return !this.el.pause.hidden; }
+  get paused(): boolean {
+    return !this.el.pause.hidden;
+  }
   /**
    * Esc on the open pause card: fold it down to a "click to resume" hint (Esc can't grab the mouse back,
    * browsers need a click), or open it out again if it was folded. Returns true when it folded.
    */
-  pauseToggleMini(): boolean { return this.el.pause.classList.toggle('mini'); }
+  pauseToggleMini(): boolean {
+    return this.el.pause.classList.toggle('mini');
+  }
 
   /** `diff`: difficulty label (English), shown unless Normal. */
   setRoom(code: string, diff = 'Normal'): void {
-    const b = this.el.room, label = t('Room {code}', { code }) + (diff === 'Normal' ? '' : ` · ${t(diff)}`) + ` · ${t('copy invite')}`;
+    const b = this.el.room,
+      label =
+        t('Room {code}', { code }) +
+        (diff === 'Normal' ? '' : ` · ${t(diff)}`) +
+        ` · ${t('copy invite')}`;
     b.textContent = label;
     b.onclick = () => {
       void navigator.clipboard?.writeText(location.href).then(() => {
         b.textContent = t('Invite link copied!');
-        setTimeout(() => { b.textContent = label; }, 1600);
+        setTimeout(() => {
+          b.textContent = label;
+        }, 1600);
       });
     };
   }
@@ -105,9 +213,12 @@ export class Hud {
     this.set('meds', `${counts.join(',')}|${sel}`, () => {
       const kinds = counts.filter((n) => n > 0).length;
       this.el.meds.hidden = kinds === 0;
-      this.el.meds.innerHTML = MEDS.map((m, k) => (counts[k] > 0
-        ? `<div class="med${k === sel ? ' sel' : ''}" data-k="${k}" title="${t(m.name)}">${m.icon}${counts[k] > 1 ? `<b>${counts[k]}</b>` : ''}${k === sel ? '<small>Q</small>' : ''}</div>` : '')).join('')
-        + (kinds > 1 ? '<div class="medkey">Z</div>' : '');
+      this.el.meds.innerHTML =
+        MEDS.map((m, k) =>
+          counts[k] > 0
+            ? `<div class="med${k === sel ? ' sel' : ''}" data-k="${k}" title="${t(m.name)}">${m.icon}${counts[k] > 1 ? `<b>${counts[k]}</b>` : ''}${k === sel ? '<small>Q</small>' : ''}</div>`
+            : '',
+        ).join('') + (kinds > 1 ? '<div class="medkey">Z</div>' : '');
     });
   }
 
@@ -116,15 +227,36 @@ export class Hud {
     const shown = Math.max(0, Math.min(PLAYER.hp, hp));
     this.set('hp', `${shown}|${st}`, () => {
       this.el.hpbar.style.width = `${shown}%`;
-      this.el.hpbar.style.background = st === PSTATE.DOWN ? 'var(--pink)' : shown > 60 ? 'var(--green)' : shown > 30 ? 'var(--yellow)' : 'var(--pink)';
-      this.el.hptext.textContent = st === PSTATE.DOWN ? t('DOWN! {hp}', { hp: shown }) : st === PSTATE.DEAD ? t('OUT') : String(shown);
+      this.el.hpbar.style.background =
+        st === PSTATE.DOWN
+          ? 'var(--pink)'
+          : shown > 60
+            ? 'var(--green)'
+            : shown > 30
+              ? 'var(--yellow)'
+              : 'var(--pink)';
+      this.el.hptext.textContent =
+        st === PSTATE.DOWN
+          ? t('DOWN! {hp}', { hp: shown })
+          : st === PSTATE.DEAD
+            ? t('OUT')
+            : String(shown);
     });
     const ar = Math.max(0, Math.min(armorMax, armor));
-    this.set('ar', String(ar), () => { this.el.armor.hidden = ar <= 0; this.el.armorbar.style.width = `${(ar / armorMax) * 100}%`; });
-    this.set('th', `${throwable}|${throwKey}`, () => { this.el.throwable.hidden = !throwable; this.el.throwname.textContent = throwable; this.el.throwkey.textContent = throwKey; });
+    this.set('ar', String(ar), () => {
+      this.el.armor.hidden = ar <= 0;
+      this.el.armorbar.style.width = `${(ar / armorMax) * 100}%`;
+    });
+    this.set('th', `${throwable}|${throwKey}`, () => {
+      this.el.throwable.hidden = !throwable;
+      this.el.throwname.textContent = throwable;
+      this.el.throwkey.textContent = throwKey;
+    });
     // Low health keeps a faint red edge on screen.
     const base = st === PSTATE.ALIVE && shown < 35 ? 0.35 : st === PSTATE.DOWN ? 0.5 : 0;
-    this.set('vig', (Math.max(base, this.hurtT > 0 ? 0.9 : 0)).toFixed(2), (v) => { this.el.vignette.style.opacity = v; });
+    this.set('vig', Math.max(base, this.hurtT > 0 ? 0.9 : 0).toFixed(2), (v) => {
+      this.el.vignette.style.opacity = v;
+    });
   }
 
   /**
@@ -132,54 +264,111 @@ export class Hud {
    * A close-in weapon has no ammo: pass `mag` = Infinity. `reserve` < 0 shows none (a throwable: `mag` is how many).
    * `throws[k]`: label of throwable slot 4 + k ('' = none carried).
    */
-  setAmmo(name: string, mag: number, reserve: number, magSize: number, reloading: boolean, primary: string, slot: number, sidearm = t('sidearm'), melee = '', throws: string[] = []): void {
+  setAmmo(
+    name: string,
+    mag: number,
+    reserve: number,
+    magSize: number,
+    reloading: boolean,
+    primary: string,
+    slot: number,
+    sidearm = t('sidearm'),
+    melee = '',
+    throws: string[] = [],
+  ): void {
     const endless = !Number.isFinite(mag);
-    this.set('wn', name + reloading, () => { this.el.wname.textContent = reloading ? `${name} · ${t('reloading…')}` : name; });
-    this.set('mag', endless ? '∞' : String(mag), (v) => { this.el.mag.textContent = v; });
-    this.set('res', endless || reserve < 0 ? '' : String(reserve), (v) => { this.el.reserve.textContent = !v ? '' : Number.isFinite(reserve) ? `/ ${v}` : '/ ∞'; });
-    this.set('low', String(!endless && mag <= magSize * 0.25), (v) => { this.el.acount.classList.toggle('low', v === 'true'); });
+    this.set('wn', name + reloading, () => {
+      this.el.wname.textContent = reloading ? `${name} · ${t('reloading…')}` : name;
+    });
+    this.set('mag', endless ? '∞' : String(mag), (v) => {
+      this.el.mag.textContent = v;
+    });
+    this.set('res', endless || reserve < 0 ? '' : String(reserve), (v) => {
+      this.el.reserve.textContent = !v ? '' : Number.isFinite(reserve) ? `/ ${v}` : '/ ∞';
+    });
+    this.set('low', String(!endless && mag <= magSize * 0.25), (v) => {
+      this.el.acount.classList.toggle('low', v === 'true');
+    });
     this.set('slots', `${primary}|${sidearm}|${melee}|${throws.join('|')}|${slot}`, () => {
-      const cell = (n: number, label: string) => { const s = document.createElement('span'); if (slot === n) s.className = 'on'; s.textContent = `${n} ${label || '—'}`; return s; };
-      this.el.slots.replaceChildren(cell(1, primary), cell(2, sidearm), ...(melee ? [cell(3, melee)] : []), ...throws.flatMap((label, k) => (label ? [cell(4 + k, label)] : [])));
+      const cell = (n: number, label: string) => {
+        const s = document.createElement('span');
+        if (slot === n) s.className = 'on';
+        s.textContent = `${n} ${label || '—'}`;
+        return s;
+      };
+      this.el.slots.replaceChildren(
+        cell(1, primary),
+        cell(2, sidearm),
+        ...(melee ? [cell(3, melee)] : []),
+        ...throws.flatMap((label, k) => (label ? [cell(4 + k, label)] : [])),
+      );
     });
   }
 
   setTeam(mates: MateView[]): void {
-    const key = mates.map((m) => `${m.id}:${m.name}:${m.hp}:${m.st}:${m.respawn}:${m.act}`).join('|');
+    const key = mates
+      .map((m) => `${m.id}:${m.name}:${m.hp}:${m.st}:${m.respawn}:${m.act}`)
+      .join('|');
     this.set('team', key, () => {
-      this.el.team.replaceChildren(...mates.map((m) => {
-        const d = document.createElement('div');
-        d.className = `mate ${m.st === PSTATE.DOWN ? 'down' : m.st === PSTATE.DEAD ? 'dead' : ''}`;
-        const n = document.createElement('div');
-        n.style.color = m.color;
-        n.textContent = m.st === PSTATE.DOWN ? t('{who} — needs help!', { who: m.name }) : m.st === PSTATE.DEAD ? (m.respawn < 0 ? t('{who} — rescue at the safe room', { who: m.name }) : t('{who} — back in {s}s', { who: m.name, s: m.respawn })) : m.name;
-        const bar = document.createElement('div');
-        bar.className = 'bar';
-        const fill = document.createElement('i');
-        fill.style.width = `${Math.max(0, Math.min(100, m.hp))}%`;
-        if (m.act) { const a = document.createElement('span'); a.className = 'act'; a.textContent = m.act; n.append(a); }
-        bar.append(fill); d.append(n, bar);
-        return d;
-      }));
+      this.el.team.replaceChildren(
+        ...mates.map((m) => {
+          const d = document.createElement('div');
+          d.className = `mate ${m.st === PSTATE.DOWN ? 'down' : m.st === PSTATE.DEAD ? 'dead' : ''}`;
+          const n = document.createElement('div');
+          n.style.color = m.color;
+          n.textContent =
+            m.st === PSTATE.DOWN
+              ? t('{who} — needs help!', { who: m.name })
+              : m.st === PSTATE.DEAD
+                ? m.respawn < 0
+                  ? t('{who} — rescue at the safe room', { who: m.name })
+                  : t('{who} — back in {s}s', { who: m.name, s: m.respawn })
+                : m.name;
+          const bar = document.createElement('div');
+          bar.className = 'bar';
+          const fill = document.createElement('i');
+          fill.style.width = `${Math.max(0, Math.min(100, m.hp))}%`;
+          if (m.act) {
+            const a = document.createElement('span');
+            a.className = 'act';
+            a.textContent = m.act;
+            n.append(a);
+          }
+          bar.append(fill);
+          d.append(n, bar);
+          return d;
+        }),
+      );
     });
   }
 
   /** Help markers, one per entry (pooled elements; text and classes only touched when they change). */
   private readonly helpEls: HTMLElement[] = [];
   help(list: HelpView[]): void {
-    const box = this.el.helps, bw = box.clientWidth, bh = box.clientHeight;
+    const box = this.el.helps,
+      bw = box.clientWidth,
+      bh = box.clientHeight;
     for (let i = 0; i < list.length; i++) {
       const v = list[i];
       let e = this.helpEls[i];
       if (!e) {
         e = document.createElement('div');
-        e.append(document.createElement('i'), document.createElement('b'), document.createElement('span'));
-        box.append(e); this.helpEls.push(e);
+        e.append(
+          document.createElement('i'),
+          document.createElement('b'),
+          document.createElement('span'),
+        );
+        box.append(e);
+        this.helpEls.push(e);
       }
       // On an edge, the text goes on the screen's side of the badge (nearest edge: left, right, top, bottom), so it isn't cut off.
       let side = '';
       if (v.edge) {
-        const l = v.x, r = bw - v.x, tp = v.y, bt = bh - v.y, m = Math.min(l, r, tp, bt);
+        const l = v.x,
+          r = bw - v.x,
+          tp = v.y,
+          bt = bh - v.y,
+          m = Math.min(l, r, tp, bt);
         side = m === l ? ' edge-l' : m === r ? ' edge-r' : m === tp ? ' edge-t' : ' edge-b';
       }
       const cls = `help${v.held ? ' held' : ''}${v.helped ? ' helped' : ''}${v.edge ? ' edge' : ''}${side}`;
@@ -187,7 +376,10 @@ export class Hud {
       const [icon, name, dist] = e.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
       const ic = v.held ? '!' : '✚';
       if (icon.textContent !== ic) icon.textContent = ic;
-      if (name.textContent !== v.name) { name.textContent = v.name; name.style.color = v.color; }
+      if (name.textContent !== v.name) {
+        name.textContent = v.name;
+        name.style.color = v.color;
+      }
       const d = `${v.tip ? `${v.tip} · ` : ''}${Math.round(v.dist)} m${v.vert > 0 ? ' ▲' : v.vert < 0 ? ' ▼' : ''}`;
       if (dist.textContent !== d) dist.textContent = d;
       e.style.transform = `translate(${v.x.toFixed(0)}px, ${v.y.toFixed(0)}px)`;
@@ -197,19 +389,35 @@ export class Hud {
   }
 
   /** '—' (or ''): no objective right now (between maps, on the end card): the pill hides rather than show a lone dash. */
-  setObjective(text: string): void { this.set('obj', text, (v) => { this.el.objective.textContent = v; this.el.objective.hidden = !v || v === '—'; }); }
-  flashObjective(): void { const o = this.el.objective; o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash'); }
+  setObjective(text: string): void {
+    this.set('obj', text, (v) => {
+      this.el.objective.textContent = v;
+      this.el.objective.hidden = !v || v === '—';
+    });
+  }
+  flashObjective(): void {
+    const o = this.el.objective;
+    o.classList.remove('flash');
+    void o.offsetWidth;
+    o.classList.add('flash');
+  }
 
   /** Screen position (CSS px) of the quest marker, or null to hide it. `edge` = clamped because it is off-screen. */
   /** `vert`: the target is a storey above (1) or below (-1) you (multi-storey maps), shown as an arrow by the distance. */
   waypoint(x: number | null, y = 0, dist = 0, edge = false, vert = 0): void {
     const w = this.el.waypoint;
-    this.set('wpOn', String(x !== null), () => { w.hidden = x === null; });
+    this.set('wpOn', String(x !== null), () => {
+      w.hidden = x === null;
+    });
     if (x === null) return;
     w.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
-    this.set('wpEdge', String(edge), () => { w.classList.toggle('edge', edge); });
+    this.set('wpEdge', String(edge), () => {
+      w.classList.toggle('edge', edge);
+    });
     const arrow = vert > 0 ? ' ▲' : vert < 0 ? ' ▼' : '';
-    this.set('wpDist', `${Math.round(dist)}${arrow}`, () => { this.el.wpdist.textContent = `${Math.round(dist)} m${arrow}`; });
+    this.set('wpDist', `${Math.round(dist)}${arrow}`, () => {
+      this.el.wpdist.textContent = `${Math.round(dist)} m${arrow}`;
+    });
   }
 
   /** A radio line went up (speaker, text, seconds it will show). Wired to the radio sound by main.ts. */
@@ -220,15 +428,23 @@ export class Hud {
   /** Queue radio/bark lines; each shows for a few seconds. `now` replaces whatever is playing (`[]` + `now` clears). */
   radio(lines: [string, string][], now = false): void {
     if (now) {
-      this.radioQ = []; this.radioT = 0;
-      if (!this.el.radio.hidden) { this.el.radio.hidden = true; this.onRadioEnd?.(true); }
+      this.radioQ = [];
+      this.radioT = 0;
+      if (!this.el.radio.hidden) {
+        this.el.radio.hidden = true;
+        this.onRadioEnd?.(true);
+      }
     }
     this.radioQ.push(...lines);
   }
   private nextRadio(): void {
-    const line = this.radioQ.shift(), was = !this.el.radio.hidden;
+    const line = this.radioQ.shift(),
+      was = !this.el.radio.hidden;
     this.el.radio.hidden = !line;
-    if (!line) { if (was) this.onRadioEnd?.(false); return; }
+    if (!line) {
+      if (was) this.onRadioEnd?.(false);
+      return;
+    }
     this.el.radiowho.textContent = line[0];
     this.el.radioline.textContent = line[1];
     this.radioT = 2.6 + line[1].length * 0.05;
@@ -236,22 +452,39 @@ export class Hud {
   }
 
   /** `chapterNo`: the chapter's number as players read it; `part` of `parts` when the chapter is more than one map ("CHAPTER 5 · PART 1 OF 2"), else 0. */
-  intro(chapterNo: number | string, title: string, subtitle: string, text: string, part = 0, parts = 0): void {
+  intro(
+    chapterNo: number | string,
+    title: string,
+    subtitle: string,
+    text: string,
+    part = 0,
+    parts = 0,
+  ): void {
     const e = this.el;
-    e.introch.textContent = t('CHAPTER {n}', { n: chapterNo }) + (part ? ` · ${t('PART {p} OF {of}', { p: part, of: parts })}` : '');
-    e.introtitle.textContent = title; e.introsub.textContent = subtitle; e.introtext.textContent = text;
+    e.introch.textContent =
+      t('CHAPTER {n}', { n: chapterNo }) +
+      (part ? ` · ${t('PART {p} OF {of}', { p: part, of: parts })}` : '');
+    e.introtitle.textContent = title;
+    e.introsub.textContent = subtitle;
+    e.introtext.textContent = text;
     e.intro.hidden = false;
-    e.intro.style.transition = ''; e.intro.style.opacity = '';
-    e.intro.style.animation = 'none'; void e.intro.offsetWidth; e.intro.style.animation = '';
+    e.intro.style.transition = '';
+    e.intro.style.opacity = '';
+    e.intro.style.animation = 'none';
+    void e.intro.offsetWidth;
+    e.intro.style.animation = '';
     this.introT = 9;
   }
 
   note(title: string | null, text = ''): void {
     this.el.notecard.hidden = title === null;
     if (title === null) return;
-    this.el.notetitle.textContent = title; this.el.notetext.textContent = text;
+    this.el.notetitle.textContent = title;
+    this.el.notetext.textContent = text;
   }
-  get noteOpen(): boolean { return !this.el.notecard.hidden; }
+  get noteOpen(): boolean {
+    return !this.el.notecard.hidden;
+  }
   /**
    * The holdout timer pill. `stall`: a HoldGate has stopped the timer: its text replaces the countdown, the pill
    * turns red and pulses, and `p` (0-1, an area gate's progress) fills it, with `who` on the spot ('me': this player).
@@ -263,9 +496,13 @@ export class Hud {
       el.hidden = seconds < 0;
       el.classList.toggle('stall', !!stall);
       el.style.setProperty('--p', stall ? `${Math.round(stall.p * 100)}%` : '0%');
-      el.textContent = !stall ? t('HOLD OUT! {s}s', { s: seconds })
-        : stall.who === 'me' ? t("You're on it… {p}%", { p: Math.round(stall.p * 100) })
-        : stall.who ? t('{who} is on it… {p}%', { who: stall.who, p: Math.round(stall.p * 100) }) : stall.text;
+      el.textContent = !stall
+        ? t('HOLD OUT! {s}s', { s: seconds })
+        : stall.who === 'me'
+          ? t("You're on it… {p}%", { p: Math.round(stall.p * 100) })
+          : stall.who
+            ? t('{who} is on it… {p}%', { who: stall.who, p: Math.round(stall.p * 100) })
+            : stall.text;
     });
   }
 
@@ -274,25 +511,37 @@ export class Hud {
   private questKind(kind: string, bar: boolean): void {
     this.set('qk', `${kind}|${bar}`, () => {
       const e = this.el;
-      e.quest.hidden = !kind; e.quest.dataset.kind = kind;
+      e.quest.hidden = !kind;
+      e.quest.dataset.kind = kind;
       e.hud.classList.toggle('questing', !!kind); // a passing banner drops below the taller objective stack (style.css)
-      e.qbar.hidden = !bar; e.qpips.hidden = kind !== 'carry'; e.qsplit.hidden = kind !== 'split';
+      e.qbar.hidden = !bar;
+      e.qpips.hidden = kind !== 'carry';
+      e.qsplit.hidden = kind !== 'split';
     });
   }
   /** The panel's first line: an icon (a shape, so colour is never the only signal), the text, a number on the right; `bad`: it wants something of you (pink). */
   private questLine(icon: string, text: string, num: string, bad: boolean): void {
     this.set('ql', `${icon}|${text}|${num}|${bad}`, () => {
       const e = this.el;
-      e.qicon.textContent = icon; e.qicon.hidden = !icon; e.qtext.textContent = text; e.qnum.textContent = num; e.qnum.hidden = !num;
+      e.qicon.textContent = icon;
+      e.qicon.hidden = !icon;
+      e.qtext.textContent = text;
+      e.qnum.textContent = num;
+      e.qnum.hidden = !num;
       e.quest.classList.toggle('bad', bad);
     });
   }
-  private questBar(p: number): void { this.set('qp', String(Math.round(p * 100)), (v) => { this.el.quest.style.setProperty('--p', `${v}%`); }); }
+  private questBar(p: number): void {
+    this.set('qp', String(Math.round(p * 100)), (v) => {
+      this.el.quest.style.setProperty('--p', `${v}%`);
+    });
+  }
   /** A plain quest line: `bad` when it wants something of you, `p` (0-1) fills a bar under it (below 0: no bar). Null hides the panel. */
   quest(text: string | null, bad = false, p = -1): void {
     this.questKind(text === null ? '' : 'line', p >= 0);
     if (text === null) return;
-    this.questLine('', text, '', bad); this.questBar(Math.max(0, p));
+    this.questLine('', text, '', bad);
+    this.questBar(Math.max(0, p));
   }
   /**
    * An escort leg: `text` says what the vehicle is doing (and why it has stopped), `p` (0-1) how far along the leg it is.
@@ -308,7 +557,16 @@ export class Hud {
     this.questKind('carry', false);
     this.questLine(urgent ? '!' : '🛢', text, `${have}/${need}`, urgent);
     this.set('qc', `${have}/${need}`, () => {
-      this.el.qpips.replaceChildren(...Array.from({ length: Math.max(0, need) }, (_, i) => { const e = document.createElement('i'); if (i < have) { e.className = 'on'; e.textContent = '✔'; } return e; }));
+      this.el.qpips.replaceChildren(
+        ...Array.from({ length: Math.max(0, need) }, (_, i) => {
+          const e = document.createElement('i');
+          if (i < have) {
+            e.className = 'on';
+            e.textContent = '✔';
+          }
+          return e;
+        }),
+      );
     });
   }
   /**
@@ -319,15 +577,23 @@ export class Hud {
     const live = left > 0;
     this.questKind('split', false);
     this.questLine(live ? '!' : '', text, '', live);
-    this.switchChip('qs0', this.el.qsw0, a); this.switchChip('qs1', this.el.qsw1, b);
-    this.set('qw', live ? String(Math.ceil(left)) : '', (v) => { this.el.qwin.textContent = v || '+'; this.el.qwin.classList.toggle('live', !!v); });
+    this.switchChip('qs0', this.el.qsw0, a);
+    this.switchChip('qs1', this.el.qsw1, b);
+    this.set('qw', live ? String(Math.ceil(left)) : '', (v) => {
+      this.el.qwin.textContent = v || '+';
+      this.el.qwin.classList.toggle('live', !!v);
+    });
   }
   private switchChip(key: string, el: HTMLElement, v: SwitchView): void {
     const pct = v.done ? 100 : Math.round(Math.max(0, Math.min(1, v.p)) * 100);
     this.set(key, `${v.name}|${v.who}|${pct}|${v.done}`, () => {
       const [name, state] = el.children as unknown as [HTMLElement, HTMLElement];
       name.textContent = v.name;
-      state.textContent = v.done ? `✔ ${t('thrown')}` : v.who ? `${v.who} ${pct}%` : `○ ${t('nobody on it')}`;
+      state.textContent = v.done
+        ? `✔ ${t('thrown')}`
+        : v.who
+          ? `${v.who} ${pct}%`
+          : `○ ${t('nobody on it')}`;
       el.className = `qsw${v.done ? ' done' : v.who ? ' hold' : ''}`;
       el.style.setProperty('--p', `${pct}%`);
     });
@@ -339,7 +605,9 @@ export class Hud {
   carrying(item: string | null): void {
     this.set('carry', item ?? '', (v) => {
       const e = this.el;
-      e.carry.hidden = !v; e.ammo.classList.toggle('carry', !!v); document.body.classList.toggle('carrying', !!v);
+      e.carry.hidden = !v;
+      e.ammo.classList.toggle('carry', !!v);
+      document.body.classList.toggle('carrying', !!v);
       if (!v) return;
       e.carryname.textContent = t('CARRYING: {item}', { item: v });
       e.carryrule.textContent = t('Sidearm only · you walk slowly');
@@ -353,11 +621,14 @@ export class Hud {
   rooted(on: boolean, solo = false): void {
     this.set('rooted', `${on}|${solo}`, () => {
       const e = this.el;
-      e.rooted.hidden = !on; e.hud.classList.toggle('rooted', on);
+      e.rooted.hidden = !on;
+      e.hud.classList.toggle('rooted', on);
       if (!on) return;
       e.roottitle.textContent = t('ANKLES GRABBED!');
       e.rootshoot.textContent = t('You can still shoot: aim at the slippers by your feet');
-      e.rootfree.textContent = solo ? t('Keep shooting it and it lets go') : t("A teammate's shove frees you");
+      e.rootfree.textContent = solo
+        ? t('Keep shooting it and it lets go')
+        : t("A teammate's shove frees you");
     });
   }
   /** Espresso buzz: seconds left of `total` (0 = none). The chip drains, and blinks through the last three seconds. */
@@ -365,18 +636,35 @@ export class Hud {
     const s = Math.ceil(secs);
     this.set('buzz', String(s), () => {
       const e = this.el.buzz;
-      e.hidden = s <= 0; e.title = t('Espresso');
+      e.hidden = s <= 0;
+      e.title = t('Espresso');
       this.el.buzzs.textContent = t('{s}s', { s });
       e.classList.toggle('low', s > 0 && s <= 3);
     });
-    if (s > 0) this.set('buzzp', String(Math.round((secs / Math.max(1, total)) * 20)), (v) => { this.el.buzz.style.setProperty('--p', `${Number(v) * 5}%`); });
+    if (s > 0)
+      this.set('buzzp', String(Math.round((secs / Math.max(1, total)) * 20)), (v) => {
+        this.el.buzz.style.setProperty('--p', `${Number(v) * 5}%`);
+      });
   }
   /** The scope overlay (looking through the Stargazer's telescope): on or off. The hip crosshair goes while it is up; the hit marker stays. */
-  scope(on: boolean): void { this.set('scope', String(on), () => { this.el.scope.hidden = !on; this.el.hud.classList.toggle('scoped', on); }); }
+  scope(on: boolean): void {
+    this.set('scope', String(on), () => {
+      this.el.scope.hidden = !on;
+      this.el.hud.classList.toggle('scoped', on);
+    });
+  }
   /** The gun in hand has a scope (touch: the SCOPE button shows). */
-  canScope(on: boolean): void { this.set('canScope', String(on), () => { document.body.classList.toggle('can-scope', on); }); }
+  canScope(on: boolean): void {
+    this.set('canScope', String(on), () => {
+      document.body.classList.toggle('can-scope', on);
+    });
+  }
   /** A daylight map (Theme.time 'day'): HUD text gets a heavier outline and a dark backing so it reads over a bright sky and a pale road. */
-  day(on: boolean): void { this.set('day', String(on), () => { this.el.hud.classList.toggle('day', on); }); }
+  day(on: boolean): void {
+    this.set('day', String(on), () => {
+      this.el.hud.classList.toggle('day', on);
+    });
+  }
 
   feed(text: string): void {
     const d = document.createElement('div');
@@ -388,38 +676,55 @@ export class Hud {
 
   /** Big centre banner. It sits where the chapter card is, so a banner fades a card still up out first (they never overlap). */
   banner(text: string, bad = false): void {
-    const b = this.el.banner, intro = this.el.intro;
+    const b = this.el.banner,
+      intro = this.el.intro;
     if (this.introT > 0.25) {
       // Hold the card at its current opacity (stop the keyframes), then fade it out quickly; update() hides it.
-      intro.style.opacity = getComputedStyle(intro).opacity; intro.style.animation = 'none';
-      void intro.offsetWidth; intro.style.transition = 'opacity 0.25s'; intro.style.opacity = '0';
+      intro.style.opacity = getComputedStyle(intro).opacity;
+      intro.style.animation = 'none';
+      void intro.offsetWidth;
+      intro.style.transition = 'opacity 0.25s';
+      intro.style.opacity = '0';
       this.introT = 0.25;
     }
     b.textContent = text;
     b.classList.toggle('bad', bad);
-    b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
+    b.classList.remove('on');
+    void b.offsetWidth;
+    b.classList.add('on');
   }
 
   prompt(html: string | null): void {
-    this.set('prompt', html ?? '', (v) => { this.el.prompt.hidden = !v; this.el.prompt.innerHTML = v; });
+    this.set('prompt', html ?? '', (v) => {
+      this.el.prompt.hidden = !v;
+      this.el.prompt.innerHTML = v;
+    });
   }
 
   ring(frac: number | null, label = '', color = 'var(--green)'): void {
-    this.set('ringOn', String(frac !== null), () => { this.el.ring.hidden = frac === null; });
+    this.set('ringOn', String(frac !== null), () => {
+      this.el.ring.hidden = frac === null;
+    });
     if (frac === null) return;
     this.el.ringfg.style.strokeDashoffset = String(RING_LEN * (1 - Math.max(0, Math.min(1, frac))));
-    this.set('ringLabel', label + color, () => { this.el.ringlabel.textContent = label; this.el.ringfg.style.stroke = color; });
+    this.set('ringLabel', label + color, () => {
+      this.el.ringlabel.textContent = label;
+      this.el.ringfg.style.stroke = color;
+    });
   }
 
   hitmark(head: boolean, kill: boolean): void {
     const h = this.el.hitmark;
     h.style.setProperty('--c', kill ? '#ff5d8f' : head ? '#ffd43b' : '#ffffff');
-    h.classList.remove('on'); void h.offsetWidth; h.classList.add('on');
+    h.classList.remove('on');
+    void h.offsetWidth;
+    h.classList.add('on');
   }
 
   /** `angle` is clockwise radians from straight ahead. */
   hurt(angle: number): void {
-    this.hurtT = 0.3; this.dirT = 0.9;
+    this.hurtT = 0.3;
+    this.dirT = 0.9;
     this.el.dmgdir.style.transform = `rotate(${angle}rad)`;
     this.el.dmgdir.style.opacity = '1';
   }
@@ -431,39 +736,100 @@ export class Hud {
     if (k <= 0) return;
     this.gasT = 0.35 + 0.9 * k;
     this.el.gas.style.transition = 'opacity 0.08s';
-    this.el.gas.style.opacity = String(Math.min(1, Math.max(Number(this.el.gas.style.opacity) || 0, k)));
+    this.el.gas.style.opacity = String(
+      Math.min(1, Math.max(Number(this.el.gas.style.opacity) || 0, k)),
+    );
   }
-  goo(): void { this.gooT = 4; this.el.goo.style.transition = 'opacity 0.1s'; this.el.goo.style.opacity = '1'; }
+  goo(): void {
+    this.gooT = 4;
+    this.el.goo.style.transition = 'opacity 0.1s';
+    this.el.goo.style.opacity = '1';
+  }
 
-  spread(px: number): void { this.set('gap', px.toFixed(0), (v) => { this.el.crosshair.style.setProperty('--gap', `${v}px`); }); }
-  crosshair(on: boolean): void { this.set('ch', String(on), () => { this.el.crosshair.style.display = on ? '' : 'none'; }); }
-  spectate(text: string | null): void { this.set('spec', text ?? '', (v) => { this.el.spectate.hidden = !v; this.el.spectate.textContent = v; }); }
+  spread(px: number): void {
+    this.set('gap', px.toFixed(0), (v) => {
+      this.el.crosshair.style.setProperty('--gap', `${v}px`);
+    });
+  }
+  crosshair(on: boolean): void {
+    this.set('ch', String(on), () => {
+      this.el.crosshair.style.display = on ? '' : 'none';
+    });
+  }
+  spectate(text: string | null): void {
+    this.set('spec', text ?? '', (v) => {
+      this.el.spectate.hidden = !v;
+      this.el.spectate.textContent = v;
+    });
+  }
 
   update(dt: number): void {
     this.hurtT -= dt;
-    if (this.radioT > 0 || this.radioQ.length) { this.radioT -= dt; if (this.radioT <= 0) this.nextRadio(); }
-    if (this.introT > 0) { this.introT -= dt; if (this.introT <= 0) this.el.intro.hidden = true; }
-    if (this.dirT > 0) { this.dirT -= dt; if (this.dirT <= 0) this.el.dmgdir.style.opacity = '0'; }
-    if (this.gasT > 0) { this.gasT -= dt; if (this.gasT <= 0) { this.el.gas.style.transition = 'opacity 1.4s'; this.el.gas.style.opacity = '0'; } }
-    if (this.gooT > 0) { this.gooT -= dt; if (this.gooT <= 1.2) { this.el.goo.style.transition = 'opacity 1.2s'; this.el.goo.style.opacity = '0'; } }
+    if (this.radioT > 0 || this.radioQ.length) {
+      this.radioT -= dt;
+      if (this.radioT <= 0) this.nextRadio();
+    }
+    if (this.introT > 0) {
+      this.introT -= dt;
+      if (this.introT <= 0) this.el.intro.hidden = true;
+    }
+    if (this.dirT > 0) {
+      this.dirT -= dt;
+      if (this.dirT <= 0) this.el.dmgdir.style.opacity = '0';
+    }
+    if (this.gasT > 0) {
+      this.gasT -= dt;
+      if (this.gasT <= 0) {
+        this.el.gas.style.transition = 'opacity 1.4s';
+        this.el.gas.style.opacity = '0';
+      }
+    }
+    if (this.gooT > 0) {
+      this.gooT -= dt;
+      if (this.gooT <= 1.2) {
+        this.el.goo.style.transition = 'opacity 1.2s';
+        this.el.goo.style.opacity = '0';
+      }
+    }
   }
 
   /** `where`: the chapter line over the title ("Chapter 5 · Snooze Button, part 1 of 2"; '' = none); `title`: in place of "Chapter complete!" on a win (a part of a longer chapter). */
-  showEnd(won: boolean, kills: number, seconds: number, board: { name: string; kills: number }[], next: string, where = '', title = ''): void {
+  showEnd(
+    won: boolean,
+    kills: number,
+    seconds: number,
+    board: { name: string; kills: number }[],
+    next: string,
+    where = '',
+    title = '',
+  ): void {
     this.el.end.hidden = false;
     this.el.endnext.textContent = next;
-    this.el.endch.textContent = where; this.el.endch.hidden = !where;
+    this.el.endch.textContent = where;
+    this.el.endch.hidden = !where;
     this.el.endtitle.textContent = won ? title || t('Chapter complete!') : t('Squad wiped…');
     this.el.endtitle.style.color = won ? '#2f9e44' : '#c92a4b';
-    const m = Math.floor(seconds / 60), s = String(seconds % 60).padStart(2, '0');
-    this.el.endstats.textContent = t('{kills} zombies bonked in {time}', { kills, time: `${m}:${s}` });
-    this.el.endboard.replaceChildren(...board.sort((a, b) => b.kills - a.kills).map((r) => {
-      const li = document.createElement('li');
-      const a = document.createElement('span'), b = document.createElement('span');
-      a.textContent = r.name; b.textContent = t('{n} kills', { n: r.kills });
-      li.append(a, b);
-      return li;
-    }));
+    const m = Math.floor(seconds / 60),
+      s = String(seconds % 60).padStart(2, '0');
+    this.el.endstats.textContent = t('{kills} zombies bonked in {time}', {
+      kills,
+      time: `${m}:${s}`,
+    });
+    this.el.endboard.replaceChildren(
+      ...board
+        .sort((a, b) => b.kills - a.kills)
+        .map((r) => {
+          const li = document.createElement('li');
+          const a = document.createElement('span'),
+            b = document.createElement('span');
+          a.textContent = r.name;
+          b.textContent = t('{n} kills', { n: r.kills });
+          li.append(a, b);
+          return li;
+        }),
+    );
   }
-  hideEnd(): void { this.el.end.hidden = true; }
+  hideEnd(): void {
+    this.el.end.hidden = true;
+  }
 }

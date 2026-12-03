@@ -8,7 +8,11 @@ import type { Zombie } from '../../server/types';
 function rush(t: T, near: number): Zombie {
   t.cmd('tp corridor');
   const [z] = t.spawn('charger corridor target=me');
-  t.until(() => z.st === ZSTATE.CHARGE && Math.hypot(z.x - t.me.x, z.z - t.me.z) < near, 15, 'the Charger rushes');
+  t.until(
+    () => z.st === ZSTATE.CHARGE && Math.hypot(z.x - t.me.x, z.z - t.me.z) < near,
+    15,
+    'the Charger rushes',
+  );
   t.face(t.me, z.x, z.z);
   return z;
 }
@@ -16,18 +20,25 @@ function rush(t: T, near: number): Zombie {
 export default [
   scenario({
     name: 'charger-leveled-shove',
-    about: 'A shove that meets a rushing Charger levels it: FEAT.LEVELED, CHARGER.levelStun s down, no pin',
+    about:
+      'A shove that meets a rushing Charger levels it: FEAT.LEVELED, CHARGER.levelStun s down, no pin',
     run(t) {
       t.cmd('god on');
       const z = rush(t, 2.8);
       t.shove(t.me);
       t.ticks(1);
-      t.expect(t.events('feat').some((e) => e[1] === FEAT.LEVELED && e[2] === t.me.id && e[3] === z.id), 'feat LEVELED');
+      t.expect(
+        t.events('feat').some((e) => e[1] === FEAT.LEVELED && e[2] === t.me.id && e[3] === z.id),
+        'feat LEVELED',
+      );
       t.eq(z.st, ZSTATE.STAGGER, 'staggered');
       const at = t.time;
       t.until(() => z.st !== ZSTATE.STAGGER, 4, 'it gets up');
       t.log(`down ${(t.time - at).toFixed(2)} s`);
-      t.expect(Math.abs(t.time - at - CHARGER.levelStun) < 0.1, `down about ${CHARGER.levelStun} s`);
+      t.expect(
+        Math.abs(t.time - at - CHARGER.levelStun) < 0.1,
+        `down about ${CHARGER.levelStun} s`,
+      );
       t.eq(t.me.pinned, 0, 'not pinned');
     },
   }),
@@ -43,13 +54,17 @@ export default [
       t.ticks(1);
       const bat = WEAPONS.find((w) => w.id === 'bat')!.dmg;
       t.eq(hp - z.hp, bat * CHARGER.levelMelee, 'triple swing damage');
-      t.expect(t.events('feat').some((e) => e[1] === FEAT.LEVELED), 'feat LEVELED');
+      t.expect(
+        t.events('feat').some((e) => e[1] === FEAT.LEVELED),
+        'feat LEVELED',
+      );
       t.eq(z.st, ZSTATE.STAGGER, 'staggered');
     },
   }),
   scenario({
     name: 'charger-bowling',
-    about: 'A rush that pins the tester bowls a teammate beside them aside: CHARGER.bowlDmg and a bowlKnock shove',
+    about:
+      'A rush that pins the tester bowls a teammate beside them aside: CHARGER.bowlDmg and a bowlKnock shove',
     run(t) {
       t.cmd('god on');
       t.cmd('tp corridor');

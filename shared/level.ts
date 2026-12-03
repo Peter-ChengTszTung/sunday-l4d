@@ -24,11 +24,34 @@ import type { BossId } from './bosses';
 
 /** Floor types. NONE is solid building/rock (or, upstairs, air); WATER is solid but see-through. */
 export const F = {
-  NONE: 0, ASPHALT: 1, SIDEWALK: 2, GRASS: 3, INTERIOR: 4, SAFE: 5, DIRT: 6, CONCRETE: 7, TILES: 8, WOOD: 9, WATER: 10,
+  NONE: 0,
+  ASPHALT: 1,
+  SIDEWALK: 2,
+  GRASS: 3,
+  INTERIOR: 4,
+  SAFE: 5,
+  DIRT: 6,
+  CONCRETE: 7,
+  TILES: 8,
+  WOOD: 9,
+  WATER: 10,
 } as const;
-export const FLOOR_NAMES = ['none', 'asphalt', 'sidewalk', 'grass', 'interior', 'safe', 'dirt', 'concrete', 'tiles', 'wood', 'water'];
+export const FLOOR_NAMES = [
+  'none',
+  'asphalt',
+  'sidewalk',
+  'grass',
+  'interior',
+  'safe',
+  'dirt',
+  'concrete',
+  'tiles',
+  'wood',
+  'water',
+];
 /** Indoor floors get a ceiling (CEIL_H) and interior-coloured walls. */
-export const isIndoor = (f: number): boolean => f === F.INTERIOR || f === F.SAFE || f === F.TILES || f === F.WOOD;
+export const isIndoor = (f: number): boolean =>
+  f === F.INTERIOR || f === F.SAFE || f === F.TILES || f === F.WOOD;
 
 /**
  * What an uncarved (solid) cell looks like from outside. Looks only: collision, sight and height are the same for
@@ -44,25 +67,73 @@ export type RampDir = '+x' | '-x' | '+z' | '-z';
 export type MountDir = RampDir | '+x+z' | '+x-z' | '-x+z' | '-x-z';
 /** Tile step a mount facing points along (its barrel); the gunner stands one step back. */
 const MOUNT_FWD: Record<MountDir, [number, number]> = {
-  '+x': [1, 0], '-x': [-1, 0], '+z': [0, 1], '-z': [0, -1], '+x+z': [1, 1], '+x-z': [1, -1], '-x+z': [-1, 1], '-x-z': [-1, -1],
+  '+x': [1, 0],
+  '-x': [-1, 0],
+  '+z': [0, 1],
+  '-z': [0, -1],
+  '+x+z': [1, 1],
+  '+x-z': [1, -1],
+  '-x+z': [-1, 1],
+  '-x-z': [-1, -1],
 };
-const RAMP_OF: Record<RampDir, number> = { '+x': RAMP.PX, '-x': RAMP.NX, '+z': RAMP.PZ, '-z': RAMP.NZ };
+const RAMP_OF: Record<RampDir, number> = {
+  '+x': RAMP.PX,
+  '-x': RAMP.NX,
+  '+z': RAMP.PZ,
+  '-z': RAMP.NZ,
+};
 /** Unit step per ramp code (index = RAMP value). */
-export const RAMP_DX = [0, 1, -1, 0, 0], RAMP_DZ = [0, 0, 0, 1, -1];
+export const RAMP_DX = [0, 1, -1, 0, 0],
+  RAMP_DZ = [0, 0, 0, 1, -1];
 
 export type PropType =
-  | 'car' | 'van' | 'bus' | 'truck' | 'container' | 'barrier' | 'dumpster' | 'crate' | 'pallet' | 'barrel'
-  | 'tree' | 'pine' | 'bush' | 'rock' | 'fountain' | 'bench' | 'shelf' | 'desk' | 'bed' | 'counter' | 'pillar'
-  | 'gen' | 'radio' | 'lever' | 'terminal' | 'valve' | 'battery' | 'beacon'
+  | 'car'
+  | 'van'
+  | 'bus'
+  | 'truck'
+  | 'container'
+  | 'barrier'
+  | 'dumpster'
+  | 'crate'
+  | 'pallet'
+  | 'barrel'
+  | 'tree'
+  | 'pine'
+  | 'bush'
+  | 'rock'
+  | 'fountain'
+  | 'bench'
+  | 'shelf'
+  | 'desk'
+  | 'bed'
+  | 'counter'
+  | 'pillar'
+  | 'gen'
+  | 'radio'
+  | 'lever'
+  | 'terminal'
+  | 'valve'
+  | 'battery'
+  | 'beacon'
   /** Storage tank: upright cylinder on a square footprint, a tanker car on a long one. */
   | 'tank'
   /** Container-sized set dressing (they block exactly as a 'container' does): a Snoozle billboard on two posts
    *  (`rot`: the yaw its face looks along, 0 = +z), a ridge tent, a pitched-roof cabin, a coal hopper wagon, a moored barge. */
-  | 'billboard' | 'tent' | 'cabin' | 'hopper' | 'barge';
+  | 'billboard'
+  | 'tent'
+  | 'cabin'
+  | 'hopper'
+  | 'barge';
 /** Objective machines: rendered as a prop with a use point on top. */
 export type ObjLook = 'gen' | 'radio' | 'lever' | 'terminal' | 'valve' | 'battery' | 'beacon';
 /** Collectible quest items. */
-export type ItemLook = 'fuel' | 'fuse' | 'keycard' | 'medicine' | 'part' | 'tape'
+export type ItemLook =
+  | 'fuel'
+  | 'fuse'
+  | 'keycard'
+  | 'medicine'
+  | 'part'
+  | 'tape'
   /** A diesel drum: the heavy item of a `carry` step (docs/ch5-contract.md). */
   | 'drum';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -73,25 +144,55 @@ export type LootKind = GunKind | 'ammo' | 'medkit' | 'armor' | SmallMed;
 export type PickupKind = LootKind | 'obj' | 'item';
 
 /** A point on the map in metres. `y` is the floor height it stands on (absent = 0, the ground). */
-export interface Vec2 { x: number; z: number; y?: number }
+export interface Vec2 {
+  x: number;
+  z: number;
+  y?: number;
+}
 /** A position with an explicit floor height (metres). */
-export interface Pos3 { x: number; y: number; z: number }
+export interface Pos3 {
+  x: number;
+  y: number;
+  z: number;
+}
 /** Inclusive tile rectangle; `lv` is its storey (absent = 0). */
-export interface Rect { x0: number; z0: number; x1: number; z1: number; lv?: number }
+export interface Rect {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  lv?: number;
+}
 /** `lv`: storey (absent = 0). */
-export interface Prop { type: PropType; x: number; z: number; w: number; d: number; color?: number; rot?: number; lv?: number }
+export interface Prop {
+  type: PropType;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  color?: number;
+  rot?: number;
+  lv?: number;
+}
 export interface Pickup {
-  id: number; kind: PickupKind; x: number; z: number;
+  id: number;
+  kind: PickupKind;
+  x: number;
+  z: number;
   /** Floor height it lies on (metres). */ y: number;
   /** Never thinned by the server's per-attempt loot roll (the supply cache at a holdout). */ keep?: boolean;
   /** obj/item: model to show. */ look?: ObjLook | ItemLook;
   /** obj: the use prompt ("Start the generator"). item: its name ("fuel can"). */ label?: string;
   /** item: collect-step group key. */ group?: string;
 }
-export interface Door extends Rect { id: number; /** `bridge`: a drawbridge leaf standing up across an upstairs deck; it folds down flat when opened. `boom`: a striped checkpoint barrier. `lift`: steel elevator doors. `side`: a plain closed side door of a burst room (BurstRoom); no step opens it, it only bursts. `boss`: no door at all, the bulk of a boss lying across the way (the Snorer); it opens when that boss dies (Step.bossOpens) and the client draws nothing for it. */
-  kind: 'shutter' | 'barricade' | 'fence' | 'bridge' | 'boom' | 'lift' | 'side' | 'boss'; label?: string; lv: number;
+export interface Door extends Rect {
+  id: number /** `bridge`: a drawbridge leaf standing up across an upstairs deck; it folds down flat when opened. `boom`: a striped checkpoint barrier. `lift`: steel elevator doors. `side`: a plain closed side door of a burst room (BurstRoom); no step opens it, it only bursts. `boss`: no door at all, the bulk of a boss lying across the way (the Snorer); it opens when that boss dies (Step.bossOpens) and the client draws nothing for it. */;
+  kind: 'shutter' | 'barricade' | 'fence' | 'bridge' | 'boom' | 'lift' | 'side' | 'boss';
+  label?: string;
+  lv: number;
   /** A 'barricade' door that stands for a vehicle across the way (DoorLook); absent: the usual barricade. Looks only: the server ignores it. */
-  look?: DoorLook }
+  look?: DoorLook;
+}
 /** What a 'barricade' door is drawn as when it stands for a vehicle (Door.look; client only). */
 export type DoorLook = 'tanker' | 'container' | 'flatbed';
 /** When a live burst room goes (docs/burst-rooms.html): `fuse` 0.6–1.4 s after a survivor comes within 4 m of its door, `behind` once the whole team has walked past it, `either`: the server rolls one per run. */
@@ -104,10 +205,30 @@ export type BurstSpecial = 'charger' | 'leaper' | 'piggyback';
  * `size`: zombies for a team of four (the server scales it); `special`: a special that waits inside (counts as 4 of `size`);
  * `supplies`: pickup ids inside the room (always `keep`).
  */
-export interface BurstRoom { id: number; door: number; lv: number; room: Rect; face: RampDir; trigger: BurstTrigger; size: number; special?: BurstSpecial; supplies: number[] }
+export interface BurstRoom {
+  id: number;
+  door: number;
+  lv: number;
+  room: Rect;
+  face: RampDir;
+  trigger: BurstTrigger;
+  size: number;
+  special?: BurstSpecial;
+  supplies: number[];
+}
 /** A look-alike side door that never opens: drawn exactly like a closed burst-room door on the `face` side of wall tiles (x0..x1, z0..z1) on storey `lv`. Client only. */
-export interface FakeDoor extends Rect { lv: number; face: RampDir }
-export interface Note { id: number; x: number; z: number; y: number; title: string; text: string }
+export interface FakeDoor extends Rect {
+  lv: number;
+  face: RampDir;
+}
+export interface Note {
+  id: number;
+  x: number;
+  z: number;
+  y: number;
+  title: string;
+  text: string;
+}
 /**
  * A mounted support gun (shared/constants.ts MOUNT): its pivot at (x, z) on the floor at height y
  * (metres), facing `yaw` (0 = -Z, PI/2 = -X, the camera's convention). The gunner stands MOUNT.seat m
@@ -129,7 +250,20 @@ export type TrapSkin = 'alarm';
  * A trap. (x, z): its centre in metres (a nightlight: the point on the wall it hangs from); y: the floor
  * height under it. Car: the tile rect (tx, tz, w, d) it covers. Light: (fx, fz) the unit direction its cone shines.
  */
-export interface Trap { id: number; kind: TrapKind; x: number; z: number; y: number; tx: number; tz: number; w: number; d: number; fx: number; fz: number; /** 'light' only. */ skin?: TrapSkin }
+export interface Trap {
+  id: number;
+  kind: TrapKind;
+  x: number;
+  z: number;
+  y: number;
+  tx: number;
+  tz: number;
+  w: number;
+  d: number;
+  fx: number;
+  fz: number;
+  /** 'light' only. */ skin?: TrapSkin;
+}
 /** What an escorted vehicle is made of, front to back (shared/quests.ts VEHICLES has each kind's size). */
 export type VehicleKind = 'bus' | 'truck';
 /**
@@ -139,16 +273,52 @@ export type VehicleKind = 'bus' | 'truck';
  * point k. `speed`: m/s when rolling. It is never part of the walk grid (see shared/quests.ts carBox for how things are
  * kept out of it).
  */
-export interface Vehicle { id: number; cars: VehicleKind[]; track: Vec2[]; at: number[]; y: number; speed: number }
+export interface Vehicle {
+  id: number;
+  cars: VehicleKind[];
+  track: Vec2[];
+  at: number[];
+  y: number;
+  speed: number;
+}
 /**
  * An Under-Bed's hide spot (docs/ch5-contract.md, LevelBuilder.hide): under the prop on tile (tx, tz), peeping out toward
  * the unit direction (fx, fz). (x, z): where its slippers show and where it stands once out, just outside that side of
  * the prop on the open tile there; y: the floor height. Which spots hold one each attempt is the server's pick.
  */
-export interface Hide { id: number; x: number; z: number; y: number; tx: number; tz: number; fx: number; fz: number }
-export interface Mount { id: number; kind: MountKind; x: number; z: number; y: number; yaw: number }
-export interface Label { text: string; x: number; z: number; size: number; color: string; rot: number; /** Floor height (m). */ y: number }
-export interface Arrow { x: number; z: number; rot: number; /** Floor height (m). */ y: number }
+export interface Hide {
+  id: number;
+  x: number;
+  z: number;
+  y: number;
+  tx: number;
+  tz: number;
+  fx: number;
+  fz: number;
+}
+export interface Mount {
+  id: number;
+  kind: MountKind;
+  x: number;
+  z: number;
+  y: number;
+  yaw: number;
+}
+export interface Label {
+  text: string;
+  x: number;
+  z: number;
+  size: number;
+  color: string;
+  rot: number;
+  /** Floor height (m). */ y: number;
+}
+export interface Arrow {
+  x: number;
+  z: number;
+  rot: number;
+  /** Floor height (m). */ y: number;
+}
 /**
  * Scenery with no collision, drawn by the client only (client/src/world.ts drawDeco, ground.ts for 'rail'): it never
  * blocks movement, sight or shots, so it may only stand where that reads right (overhead, against a wall, flat on the floor).
@@ -156,26 +326,60 @@ export interface Arrow { x: number; z: number; rot: number; /** Floor height (m)
  * `h` its height, `rot` a yaw (0 faces +z, PI/2 faces +x), `text` lettering (English; translated when painted).
  */
 export type DecoKind =
-  | 'rail' | 'sign' | 'lightbox' | 'flatdeck' | 'portico' | 'clocktower' | 'lanterns' | 'awning' | 'marquee' | 'poster'
-  | 'facade' | 'helipad' | 'atrium' | 'truss'
+  | 'rail'
+  | 'sign'
+  | 'lightbox'
+  | 'flatdeck'
+  | 'portico'
+  | 'clocktower'
+  | 'lanterns'
+  | 'awning'
+  | 'marquee'
+  | 'poster'
+  | 'facade'
+  | 'helipad'
+  | 'atrium'
+  | 'truss'
   /** A free-standing roof (a fuel-station or toll-plaza canopy): footprint (x, z) to (x1, z1), `y` its underside, `color`. */
   | 'canopy';
 export interface Deco {
-  kind: DecoKind; x: number; z: number; y: number; x1?: number; z1?: number; w?: number; d?: number; h?: number;
-  rot?: number; color?: number; color2?: number; text?: string;
+  kind: DecoKind;
+  x: number;
+  z: number;
+  y: number;
+  x1?: number;
+  z1?: number;
+  w?: number;
+  d?: number;
+  h?: number;
+  rot?: number;
+  color?: number;
+  color2?: number;
+  text?: string;
 }
 /** A stair flight or ladder, for rendering: tile rect on storey `lv`, rising along `dir` to storey lv+1. */
-export interface Ramp extends Rect { lv: number; dir: number; ladder: boolean }
+export interface Ramp extends Rect {
+  lv: number;
+  dir: number;
+  ladder: boolean;
+}
 export type RadioLine = [speaker: string, line: string];
 
-export type StepKind = 'reach' | 'gather' | 'use' | 'collect' | 'holdout'
+export type StepKind =
+  | 'reach'
+  | 'gather'
+  | 'use'
+  | 'collect'
+  | 'holdout'
   /**
    * Chapter 5's quest kinds (docs/ch5-contract.md; rules in server/quests.ts, numbers in shared/quests.ts):
    * - escort: Step.vehicle rolls along its track to Step.to while a survivor walks with it and nothing stands in its way.
    * - carry: every item of Step.group is carried, one survivor each, into Step.area.
    * - split: the two switches of Step.pair are thrown within a few seconds of each other.
    */
-  | 'escort' | 'carry' | 'split';
+  | 'escort'
+  | 'carry'
+  | 'split';
 export type HoldStageKind = 'wave' | 'breather' | 'specials' | 'brute' | 'final';
 /**
  * One stage of a staged holdout (server/room.ts, DIRECTOR.holdout). Stages run in order; their
@@ -208,7 +412,10 @@ export interface HoldStage {
  * that long (the clock resets if it is left empty).
  */
 export interface HoldGate {
-  at: number; items?: number; area?: Rect; secs?: number;
+  at: number;
+  items?: number;
+  area?: Rect;
+  secs?: number;
   /**
    * In place of `items` and `secs`: that many of the step's items (Step.group) carried into `area` in all, as in a
    * `carry` step (the toll plaza's fuel drums). The items can be fetched from the moment the hold starts.
@@ -223,9 +430,12 @@ export interface Step {
   /** Lines played when the step begins. */ radio: RadioLine[];
   /** reach/gather: the trigger area (its `lv` is the storey). carry: where the items are delivered. */ area?: Rect;
   /** use: pickup id of the objective machine. */ target?: number;
-  /** collect/carry: item group key, and how many there are. */ group?: string; count?: number;
+  /** collect/carry: item group key, and how many there are. */ group?: string;
+  count?: number;
   /** escort: index into ChapterDef.vehicles, and the leg: from `from` to `to` metres along its track (`from` is where the last leg ended). */
-  vehicle?: number; from?: number; to?: number;
+  vehicle?: number;
+  from?: number;
+  to?: number;
   /**
    * When this step completes, vehicle `park.vehicle` is simply standing with its lead car `park.to` metres along its
    * track (further on than it was): nobody escorts it there and it is not seen driving (StepOpts.park; vehicleAt).
@@ -237,7 +447,8 @@ export interface Step {
   /** Door ids opened when the step completes. */ opens: number[];
   /** Door ids closed when the step completes (seal a safe room behind the team). */ closes: number[];
   /** Completing this step saves a checkpoint (the team restarts here after a wipe). */ checkpoint: boolean;
-  /** Spawn a horde / a Brute when the step begins (a `use` step with `hold`: its horde comes when the machine is used). */ horde: boolean; brute: boolean;
+  /** Spawn a horde / a Brute when the step begins (a `use` step with `hold`: its horde comes when the machine is used). */ horde: boolean;
+  brute: boolean;
   /**
    * A Big Hold On: the holdout runs with far bigger hordes and a heavier trickle (server/tuning.ts
    * BIG_HOLD), and the map puts a mounted gun (`LevelBuilder.mount`) at the stand to answer it.
@@ -265,13 +476,15 @@ export interface Step {
    * an earlier step brings it again). Separate from `brute`. `bossAt`: where it appears (metres, `y` = floor height;
    * the server takes the nearest open tile); absent: hidden, a walk ahead of the team, like the Brute.
    */
-  boss?: BossId; bossAt?: Vec2;
+  boss?: BossId;
+  bossAt?: Vec2;
   /**
    * The boss's arena, for bosses that need more than a spot (the Snorer; BossHost.arena): `bossYaw` the way it faces
    * (the yaw convention of Mount.yaw: 0 = -z; it is spawned facing that way), `bossSpots` other places it may use (the
    * lanes the Snorer rolls between; metres, `y` = floor height).
    */
-  bossYaw?: number; bossSpots?: Vec2[];
+  bossYaw?: number;
+  bossSpots?: Vec2[];
   /** Door ids (kind 'boss') that open when this step's boss dies, whatever the step itself is waiting for. */
   bossOpens?: number[];
 }
@@ -279,7 +492,9 @@ export type StepCue = 'lift' | 'tram';
 
 export interface Theme {
   /** Sky gradient horizon → mid → top. */ sky: [number, number, number];
-  fog: number; fogNear: number; fogFar: number;
+  fog: number;
+  fogNear: number;
+  fogFar: number;
   buildings: number[];
   /** Optional floor colour overrides keyed by F value. */ floors?: Partial<Record<number, number>>;
   /**
@@ -290,35 +505,60 @@ export interface Theme {
 }
 
 export interface ChapterDef {
-  id: string; title: string; subtitle: string; intro: string;
-  W: number; H: number;
+  id: string;
+  title: string;
+  subtitle: string;
+  intro: string;
+  W: number;
+  H: number;
   /** Number of storeys (1 = flat map). Every per-cell array below has levels * W * H entries (node order). */
   levels: number;
-  floor: Uint8Array; solid: Uint8Array; opaque: Uint8Array; propCell: Uint8Array;
+  floor: Uint8Array;
+  solid: Uint8Array;
+  opaque: Uint8Array;
+  propCell: Uint8Array;
   /**
    * Absolute top of the wall (metres) on wall nodes. Storey 0: the building height (clamped to the
    * floor above when a roof/upper storey is carved on top). Upper storeys: an authored wall's top, or
    * 0 on an auto wall (part of the column below; draw nothing).
    */
-  wallH: Float32Array; wallKind: Uint8Array;
+  wallH: Float32Array;
+  wallKind: Uint8Array;
   /** 1 on upper-storey air nodes (open, not walkable, see-through). Always 0 on storey 0. */ air: Uint8Array;
-  /** Ramp direction per node (RAMP), 0 = flat; `ladder` 1 where the ramp is a ladder. */ ramp: Uint8Array; ladder: Uint8Array;
-  /** Floor height at a ramp node's low and high edge, relative to its storey's floor. */ rampLo: Float32Array; rampHi: Float32Array;
+  /** Ramp direction per node (RAMP), 0 = flat; `ladder` 1 where the ramp is a ladder. */ ramp: Uint8Array;
+  ladder: Uint8Array;
+  /** Floor height at a ramp node's low and high edge, relative to its storey's floor. */ rampLo: Float32Array;
+  rampHi: Float32Array;
   /** Stair flights and ladders (for rendering). */ ramps: Ramp[];
   /** Door id per node, -1 where there is none. */ doorCell: Int8Array;
-  props: Prop[]; pickups: Pickup[]; lamps: Vec2[]; arrows: Arrow[]; mounts: Mount[];
+  props: Prop[];
+  pickups: Pickup[];
+  lamps: Vec2[];
+  arrows: Arrow[];
+  mounts: Mount[];
   /** Client-only scenery without collision (Deco). */ decos: Deco[];
   /** Booby traps (alarm cars, nightlights); index = Trap.id. */ traps: Trap[];
-  /** Escorted vehicles (index = Vehicle.id) and Under-Bed hide spots (index = Hide.id); docs/ch5-contract.md. */ vehicles: Vehicle[]; hides: Hide[];
-  /** Burst-room candidates (index = BurstRoom.id) and the look-alike side doors around them. */ bursts: BurstRoom[]; fakeDoors: FakeDoor[];
-  labels: Label[]; doors: Door[]; notes: Note[]; steps: Step[];
-  spawns: Vec2[]; startCell: { x: number; z: number; lv: number };
-  /** Per step index: where the team respawns if it wipes after that checkpoint. */ checkpointSpawns: Record<number, Vec2[]>;
+  /** Escorted vehicles (index = Vehicle.id) and Under-Bed hide spots (index = Hide.id); docs/ch5-contract.md. */ vehicles: Vehicle[];
+  hides: Hide[];
+  /** Burst-room candidates (index = BurstRoom.id) and the look-alike side doors around them. */ bursts: BurstRoom[];
+  fakeDoors: FakeDoor[];
+  labels: Label[];
+  doors: Door[];
+  notes: Note[];
+  steps: Step[];
+  spawns: Vec2[];
+  startCell: { x: number; z: number; lv: number };
+  /** Per step index: where the team respawns if it wipes after that checkpoint. */ checkpointSpawns: Record<
+    number,
+    Vec2[]
+  >;
   /** Wanderer density multipliers over tile rects (later rects win; 0 = no dormant walkers). See `LevelBuilder.density`. */
   density: DensityRect[];
   theme: Theme;
 }
-export interface DensityRect extends Rect { mult: number }
+export interface DensityRect extends Rect {
+  mult: number;
+}
 
 /**
  * What a burst room holds (docs/burst-rooms.html): every room an ammo pile and a med; a fuse room (12 zombies) adds Gummy Vitamins;
@@ -337,7 +577,14 @@ export function hash2(x: number, z: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-const PROP_OPAQUE: Partial<Record<PropType, boolean>> = { barrier: false, bench: false, bush: false, pallet: false, valve: false, lever: false };
+const PROP_OPAQUE: Partial<Record<PropType, boolean>> = {
+  barrier: false,
+  bench: false,
+  bush: false,
+  pallet: false,
+  valve: false,
+  lever: false,
+};
 /**
  * How high an opaque prop stops shots and sight (metres above its floor): its drawn height in
  * client/src/world.ts drawProp, so you can shoot over a bed or a counter but not through a bus.
@@ -347,25 +594,69 @@ const PROP_OPAQUE: Partial<Record<PropType, boolean>> = { barrier: false, bench:
  * eye-to-eye sight over it isn't a knife edge between client and server.
  */
 const PROP_TOP: Partial<Record<PropType, number>> = {
-  car: 1.62, van: 1.75, bus: 2.8, truck: 3.1, container: 2.62, billboard: 2.62, tent: 2.62, cabin: 2.62, hopper: 2.62, barge: 2.62, dumpster: 1.96, crate: 3.2, barrel: 1.25,
-  tree: 4.9, pine: 4.85, rock: 1.55, fountain: 0.6, shelf: 2.25, desk: 0.8, bed: 0.85, counter: 1.14, pillar: CEIL_H,
-  gen: 1.4, radio: 1.5, terminal: 1.93, battery: 1.1, beacon: 0.6,
+  car: 1.62,
+  van: 1.75,
+  bus: 2.8,
+  truck: 3.1,
+  container: 2.62,
+  billboard: 2.62,
+  tent: 2.62,
+  cabin: 2.62,
+  hopper: 2.62,
+  barge: 2.62,
+  dumpster: 1.96,
+  crate: 3.2,
+  barrel: 1.25,
+  tree: 4.9,
+  pine: 4.85,
+  rock: 1.55,
+  fountain: 0.6,
+  shelf: 2.25,
+  desk: 0.8,
+  bed: 0.85,
+  counter: 1.14,
+  pillar: CEIL_H,
+  gen: 1.4,
+  radio: 1.5,
+  terminal: 1.93,
+  battery: 1.1,
+  beacon: 0.6,
 };
 
 export const DEFAULT_THEME: Theme = {
-  sky: [0xfc9ea3, 0x8f61bd, 0x2b2661], fog: 0x7a4f8e, fogNear: 24, fogFar: 105,
+  sky: [0xfc9ea3, 0x8f61bd, 0x2b2661],
+  fog: 0x7a4f8e,
+  fogNear: 24,
+  fogFar: 105,
   buildings: [0x8e6fa8, 0x5f8fa8, 0xc77b6b, 0x6f7fb8, 0xb58a5f, 0x7f6f9a, 0x5fa39a, 0xa86f8e],
 };
 
 /** Step options as written in chapter files. `at` defaults to the area/target centre; its third value is the storey. */
 export interface StepOpts {
-  objective: string; radio?: RadioLine[]; area?: Rect; target?: number; group?: string; hold?: number; holdScript?: HoldStage[];
-  opens?: number[]; closes?: number[]; checkpoint?: boolean; horde?: boolean; brute?: boolean; at?: [number, number] | [number, number, number];
-  cue?: StepCue; big?: boolean; lanes?: Record<string, Rect[]>; gates?: HoldGate[];
+  objective: string;
+  radio?: RadioLine[];
+  area?: Rect;
+  target?: number;
+  group?: string;
+  hold?: number;
+  holdScript?: HoldStage[];
+  opens?: number[];
+  closes?: number[];
+  checkpoint?: boolean;
+  horde?: boolean;
+  brute?: boolean;
+  at?: [number, number] | [number, number, number];
+  cue?: StepCue;
+  big?: boolean;
+  lanes?: Record<string, Rect[]>;
+  gates?: HoldGate[];
   /** Step.boss; `bossAt` in tile coordinates like `at` (third value: the storey). */
-  boss?: BossId; bossAt?: [number, number] | [number, number, number];
+  boss?: BossId;
+  bossAt?: [number, number] | [number, number, number];
   /** Step.bossYaw as the direction the boss faces; Step.bossSpots in tile coordinates like `bossAt`; Step.bossOpens. */
-  bossFace?: MountDir; bossSpots?: ([number, number] | [number, number, number])[]; bossOpens?: number[];
+  bossFace?: MountDir;
+  bossSpots?: ([number, number] | [number, number, number])[];
+  bossOpens?: number[];
   /**
    * `[vehicle, to]`: when this step completes, `vehicle` (from `vehicle()`) is moved to track point `to` (an index into
    * its track, past where it already is) without an escort: it is just there (a snap on every client), and after a
@@ -395,54 +686,107 @@ export function vehicleAt(steps: Step[], vehicle: number, done: number): number 
  * storey, set with `level(k)` (default 0, the ground).
  */
 export class LevelBuilder {
-  readonly floor: Uint8Array; readonly solid: Uint8Array; readonly opaque: Uint8Array; readonly propCell: Uint8Array;
-  readonly wallH: Float32Array; readonly wallKind: Uint8Array; readonly doorCell: Int8Array;
-  readonly air: Uint8Array; readonly ramp: Uint8Array; readonly ladderCell: Uint8Array; readonly rampLo: Float32Array; readonly rampHi: Float32Array;
+  readonly floor: Uint8Array;
+  readonly solid: Uint8Array;
+  readonly opaque: Uint8Array;
+  readonly propCell: Uint8Array;
+  readonly wallH: Float32Array;
+  readonly wallKind: Uint8Array;
+  readonly doorCell: Int8Array;
+  readonly air: Uint8Array;
+  readonly ramp: Uint8Array;
+  readonly ladderCell: Uint8Array;
+  readonly rampLo: Float32Array;
+  readonly rampHi: Float32Array;
   /** Upper-storey nodes the author touched (carve/fill/door/stairs); the rest become auto wall or air. */
   private readonly touched: Uint8Array;
   readonly ramps: Ramp[] = [];
-  readonly props: Prop[] = []; readonly pickups: Pickup[] = []; readonly lamps: Vec2[] = [];
-  readonly arrows: Arrow[] = []; readonly labels: Label[] = []; readonly mounts: Mount[] = []; readonly traps: Trap[] = [];
-  readonly vehicles: Vehicle[] = []; readonly hides: Hide[] = [];
-  readonly bursts: BurstRoom[] = []; readonly fakeDoors: FakeDoor[] = [];
+  readonly props: Prop[] = [];
+  readonly pickups: Pickup[] = [];
+  readonly lamps: Vec2[] = [];
+  readonly arrows: Arrow[] = [];
+  readonly labels: Label[] = [];
+  readonly mounts: Mount[] = [];
+  readonly traps: Trap[] = [];
+  readonly vehicles: Vehicle[] = [];
+  readonly hides: Hide[] = [];
+  readonly bursts: BurstRoom[] = [];
+  readonly fakeDoors: FakeDoor[] = [];
   readonly decos: Deco[] = [];
-  readonly doors: Door[] = []; readonly notes: Note[] = []; readonly steps: Step[] = [];
+  readonly doors: Door[] = [];
+  readonly notes: Note[] = [];
+  readonly steps: Step[] = [];
   readonly checkpointSpawns: Record<number, Vec2[]> = {};
   readonly densityRects: DensityRect[] = [];
-  spawns: Vec2[] = []; startCell = { x: 0, z: 0, lv: 0 };
+  spawns: Vec2[] = [];
+  startCell = { x: 0, z: 0, lv: 0 };
   theme: Theme = DEFAULT_THEME;
   /** Storey being authored. */
   private lv = 0;
   private readonly WH: number;
 
-  constructor(readonly W: number, readonly H: number, readonly levels = 1) {
+  constructor(
+    readonly W: number,
+    readonly H: number,
+    readonly levels = 1,
+  ) {
     if (!(levels >= 1 && levels <= 4)) throw new Error('levels must be 1..4');
-    const WH = W * H, n = WH * levels;
+    const WH = W * H,
+      n = WH * levels;
     this.WH = WH;
-    this.floor = new Uint8Array(n); this.solid = new Uint8Array(n).fill(1); this.opaque = new Uint8Array(n).fill(1);
-    this.propCell = new Uint8Array(n); this.wallKind = new Uint8Array(n); this.doorCell = new Int8Array(n).fill(-1);
-    this.wallH = new Float32Array(n); this.air = new Uint8Array(n); this.touched = new Uint8Array(n);
-    this.ramp = new Uint8Array(n); this.ladderCell = new Uint8Array(n); this.rampLo = new Float32Array(n); this.rampHi = new Float32Array(n);
+    this.floor = new Uint8Array(n);
+    this.solid = new Uint8Array(n).fill(1);
+    this.opaque = new Uint8Array(n).fill(1);
+    this.propCell = new Uint8Array(n);
+    this.wallKind = new Uint8Array(n);
+    this.doorCell = new Int8Array(n).fill(-1);
+    this.wallH = new Float32Array(n);
+    this.air = new Uint8Array(n);
+    this.touched = new Uint8Array(n);
+    this.ramp = new Uint8Array(n);
+    this.ladderCell = new Uint8Array(n);
+    this.rampLo = new Float32Array(n);
+    this.rampHi = new Float32Array(n);
     // Default skyline: blocky 3x3 chunks so it reads as buildings.
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) this.wallH[z * W + x] = 7 + Math.floor(hash2(Math.floor(x / 3), Math.floor(z / 3)) * 4) * 2.2;
+    for (let z = 0; z < H; z++)
+      for (let x = 0; x < W; x++)
+        this.wallH[z * W + x] =
+          7 + Math.floor(hash2(Math.floor(x / 3), Math.floor(z / 3)) * 4) * 2.2;
   }
 
   /** Author storey `k` from now on (0 = ground). */
   level(k: number): this {
-    if (!(Number.isInteger(k) && k >= 0 && k < this.levels)) throw new Error(`storey ${k} does not exist (this map has ${this.levels}; pass levels to new LevelBuilder)`);
-    this.lv = k; return this;
+    if (!(Number.isInteger(k) && k >= 0 && k < this.levels))
+      throw new Error(
+        `storey ${k} does not exist (this map has ${this.levels}; pass levels to new LevelBuilder)`,
+      );
+    this.lv = k;
+    return this;
   }
   /** The storey being authored. */
-  get storey(): number { return this.lv; }
+  get storey(): number {
+    return this.lv;
+  }
   /** Floor height of the storey being authored (metres). */
-  private get baseY(): number { return this.lv * STOREY; }
+  private get baseY(): number {
+    return this.lv * STOREY;
+  }
 
   private idx(x: number, z: number, lv = this.lv): number {
-    if (x < 0 || z < 0 || x >= this.W || z >= this.H) throw new Error(`tile ${x},${z} is outside the ${this.W}x${this.H} map`);
+    if (x < 0 || z < 0 || x >= this.W || z >= this.H)
+      throw new Error(`tile ${x},${z} is outside the ${this.W}x${this.H} map`);
     return lv * this.WH + z * this.W + x;
   }
-  private rect(x0: number, z0: number, x1: number, z1: number, fn: (i: number, x: number, z: number) => void, lv = this.lv): void {
-    for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++) for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) fn(this.idx(x, z, lv), x, z);
+  private rect(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    fn: (i: number, x: number, z: number) => void,
+    lv = this.lv,
+  ): void {
+    for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++)
+      for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) fn(this.idx(x, z, lv), x, z);
   }
 
   /** Open walkable floor. WATER stays solid (you can see and shoot across it). Upstairs this lays a floor slab. */
@@ -450,21 +794,34 @@ export class LevelBuilder {
     this.rect(x0, z0, x1, z1, (i) => {
       this.floor[i] = type;
       const water = type === F.WATER;
-      this.solid[i] = water ? 1 : 0; this.opaque[i] = 0; this.propCell[i] = 0; this.air[i] = 0; this.touched[i] = 1;
-      this.ramp[i] = 0; this.ladderCell[i] = 0;
+      this.solid[i] = water ? 1 : 0;
+      this.opaque[i] = 0;
+      this.propCell[i] = 0;
+      this.air[i] = 0;
+      this.touched[i] = 1;
+      this.ramp[i] = 0;
+      this.ladderCell[i] = 0;
     });
     return this;
   }
   /** Re-paint floor that is already carved (keeps props/solidity). */
   paint(x0: number, z0: number, x1: number, z1: number, type: number): this {
-    this.rect(x0, z0, x1, z1, (i) => { if (this.floor[i] !== F.NONE) this.floor[i] = type; });
+    this.rect(x0, z0, x1, z1, (i) => {
+      if (this.floor[i] !== F.NONE) this.floor[i] = type;
+    });
     return this;
   }
   /** Fill back in (make solid wall) — for pillars or reshaping a carved area. Upstairs: a wall one storey tall. */
   fill(x0: number, z0: number, x1: number, z1: number): this {
     this.rect(x0, z0, x1, z1, (i) => {
-      this.floor[i] = F.NONE; this.solid[i] = 1; this.opaque[i] = 1; this.propCell[i] = 0; this.air[i] = 0; this.touched[i] = 1;
-      this.ramp[i] = 0; this.ladderCell[i] = 0;
+      this.floor[i] = F.NONE;
+      this.solid[i] = 1;
+      this.opaque[i] = 1;
+      this.propCell[i] = 0;
+      this.air[i] = 0;
+      this.touched[i] = 1;
+      this.ramp[i] = 0;
+      this.ladderCell[i] = 0;
       if (this.lv > 0) this.wallH[i] = this.baseY + STOREY;
     });
     return this;
@@ -476,14 +833,23 @@ export class LevelBuilder {
   open(x0: number, z0: number, x1: number, z1: number): this {
     if (this.lv === 0) throw new Error('open() is for upper storeys (the ground has no air)');
     this.rect(x0, z0, x1, z1, (i) => {
-      this.floor[i] = F.NONE; this.solid[i] = 1; this.opaque[i] = 0; this.propCell[i] = 0; this.air[i] = 1; this.touched[i] = 1;
-      this.ramp[i] = 0; this.ladderCell[i] = 0;
+      this.floor[i] = F.NONE;
+      this.solid[i] = 1;
+      this.opaque[i] = 0;
+      this.propCell[i] = 0;
+      this.air[i] = 1;
+      this.touched[i] = 1;
+      this.ramp[i] = 0;
+      this.ladderCell[i] = 0;
     });
     return this;
   }
   /** Style of the solid cells in a rect: building, rock cliff, hedge/treeline, fence or scrap (stacked car shells); optional height in metres above this storey's floor. */
   walls(x0: number, z0: number, x1: number, z1: number, kind: WallKind, height?: number): this {
-    this.rect(x0, z0, x1, z1, (i) => { this.wallKind[i] = kind; if (height !== undefined) this.wallH[i] = this.baseY + height; });
+    this.rect(x0, z0, x1, z1, (i) => {
+      this.wallKind[i] = kind;
+      if (height !== undefined) this.wallH[i] = this.baseY + height;
+    });
     return this;
   }
 
@@ -493,7 +859,14 @@ export class LevelBuilder {
    * The cells above become the stairwell hole (air). The cell past the high end on the storey above
    * must be floor (the landing), and the cell before the low end on this storey should be floor too.
    */
-  stairs(x0: number, z0: number, x1: number, z1: number, dir: RampDir, type: number = F.CONCRETE): this {
+  stairs(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    dir: RampDir,
+    type: number = F.CONCRETE,
+  ): this {
     return this.flight(x0, z0, x1, z1, dir, type, false);
   }
   /**
@@ -505,26 +878,54 @@ export class LevelBuilder {
     const t = type ?? (this.floor[this.idx(x, z)] || F.CONCRETE);
     return this.flight(x, z, x, z, dir, t, true);
   }
-  private flight(x0: number, z0: number, x1: number, z1: number, dir: RampDir, type: number, ladder: boolean): this {
-    if (this.lv + 1 >= this.levels) throw new Error(`stairs/ladder on storey ${this.lv} need a storey above (levels = ${this.levels})`);
+  private flight(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    dir: RampDir,
+    type: number,
+    ladder: boolean,
+  ): this {
+    if (this.lv + 1 >= this.levels)
+      throw new Error(
+        `stairs/ladder on storey ${this.lv} need a storey above (levels = ${this.levels})`,
+      );
     const code = RAMP_OF[dir];
     if (!code) throw new Error(`bad ramp direction ${dir}`);
-    const ax = Math.min(x0, x1), bx = Math.max(x0, x1), az = Math.min(z0, z1), bz = Math.max(z0, z1);
+    const ax = Math.min(x0, x1),
+      bx = Math.max(x0, x1),
+      az = Math.min(z0, z1),
+      bz = Math.max(z0, z1);
     const along = code <= 2 ? bx - ax + 1 : bz - az + 1;
     this.carve(ax, az, bx, bz, type);
     this.rect(ax, az, bx, bz, (i, x, z) => {
       // Index of this cell from the low end of the flight.
-      const k = code === RAMP.PX ? x - ax : code === RAMP.NX ? bx - x : code === RAMP.PZ ? z - az : bz - z;
-      this.ramp[i] = code; this.ladderCell[i] = ladder ? 1 : 0;
-      this.rampLo[i] = (k / along) * STOREY; this.rampHi[i] = ((k + 1) / along) * STOREY;
+      const k =
+        code === RAMP.PX ? x - ax : code === RAMP.NX ? bx - x : code === RAMP.PZ ? z - az : bz - z;
+      this.ramp[i] = code;
+      this.ladderCell[i] = ladder ? 1 : 0;
+      this.rampLo[i] = (k / along) * STOREY;
+      this.rampHi[i] = ((k + 1) / along) * STOREY;
     });
     this.ramps.push({ x0: ax, z0: az, x1: bx, z1: bz, lv: this.lv, dir: code, ladder });
     return this;
   }
 
-  prop(type: PropType, x: number, z: number, w = 1, d = 1, extra: { color?: number; rot?: number } = {}): this {
+  prop(
+    type: PropType,
+    x: number,
+    z: number,
+    w = 1,
+    d = 1,
+    extra: { color?: number; rot?: number } = {},
+  ): this {
     const opaque = PROP_OPAQUE[type] ?? true;
-    this.rect(x, z, x + w - 1, z + d - 1, (i) => { this.solid[i] = 1; this.propCell[i] = 1; if (opaque) this.opaque[i] = 1; });
+    this.rect(x, z, x + w - 1, z + d - 1, (i) => {
+      this.solid[i] = 1;
+      this.propCell[i] = 1;
+      if (opaque) this.opaque[i] = 1;
+    });
     this.props.push({ type, x, z, w, d, ...extra, ...(this.lv ? { lv: this.lv } : {}) });
     return this;
   }
@@ -533,10 +934,28 @@ export class LevelBuilder {
    * A Snoozle alarm car (a booby trap) on tiles (x, z, w, d): a 'car' prop like any other, plus a trap that
    * sets off a lure, a wake-up and a horde when shot, blasted, burnt or charged into. Returns the trap id.
    */
-  alarmCar(x: number, z: number, w = 1, d = 2, extra: { color?: number; rot?: number } = {}): number {
+  alarmCar(
+    x: number,
+    z: number,
+    w = 1,
+    d = 2,
+    extra: { color?: number; rot?: number } = {},
+  ): number {
     this.prop('car', x, z, w, d, extra);
     const id = this.traps.length;
-    this.traps.push({ id, kind: 'car', x: (x + w / 2) * TILE, z: (z + d / 2) * TILE, y: this.baseY, tx: x, tz: z, w, d, fx: 0, fz: 0 });
+    this.traps.push({
+      id,
+      kind: 'car',
+      x: (x + w / 2) * TILE,
+      z: (z + d / 2) * TILE,
+      y: this.baseY,
+      tx: x,
+      tz: z,
+      w,
+      d,
+      fx: 0,
+      fz: 0,
+    });
     return id;
   }
   /**
@@ -546,15 +965,32 @@ export class LevelBuilder {
    */
   nightlight(x: number, z: number, face: RampDir, skin?: TrapSkin): number {
     this.idx(x, z);
-    const fx = RAMP_DX[RAMP_OF[face]], fz = RAMP_DZ[RAMP_OF[face]], id = this.traps.length;
-    this.traps.push({ id, kind: 'light', x: (x + 0.5 - fx * 0.48) * TILE, z: (z + 0.5 - fz * 0.48) * TILE, y: this.baseY, tx: x, tz: z, w: 1, d: 1, fx, fz, ...(skin ? { skin } : {}) });
+    const fx = RAMP_DX[RAMP_OF[face]],
+      fz = RAMP_DZ[RAMP_OF[face]],
+      id = this.traps.length;
+    this.traps.push({
+      id,
+      kind: 'light',
+      x: (x + 0.5 - fx * 0.48) * TILE,
+      z: (z + 0.5 - fz * 0.48) * TILE,
+      y: this.baseY,
+      tx: x,
+      tz: z,
+      w: 1,
+      d: 1,
+      fx,
+      fz,
+      ...(skin ? { skin } : {}),
+    });
     return id;
   }
   /**
    * A security alarm: the nightlight trap in its daylight skin (TrapSkin 'alarm'), placed exactly as `nightlight` is and
    * working by the same rules (TRAP.light). Returns the trap id.
    */
-  securityAlarm(x: number, z: number, face: RampDir): number { return this.nightlight(x, z, face, 'alarm'); }
+  securityAlarm(x: number, z: number, face: RampDir): number {
+    return this.nightlight(x, z, face, 'alarm');
+  }
 
   /**
    * An escorted vehicle on this storey (docs/ch5-contract.md): `cars` front to back (one kind, or a convoy such as
@@ -565,9 +1001,16 @@ export class LevelBuilder {
    * only skips over with a park may cross anything), and a convoy needs the same behind `track[0]` for its other cars. `speed`: m/s
    * (default shared/quests.ts ESCORT.speed). Returns the vehicle id.
    */
-  vehicle(cars: VehicleKind | VehicleKind[], track: [number, number][], o: { speed?: number } = {}): number {
+  vehicle(
+    cars: VehicleKind | VehicleKind[],
+    track: [number, number][],
+    o: { speed?: number } = {},
+  ): number {
     if (track.length < 2) throw new Error('vehicle: a track needs at least two points');
-    const pts = track.map(([x, z]) => { this.idx(Math.floor(x), Math.floor(z)); return { x: x * TILE, z: z * TILE, y: this.baseY }; });
+    const pts = track.map(([x, z]) => {
+      this.idx(Math.floor(x), Math.floor(z));
+      return { x: x * TILE, z: z * TILE, y: this.baseY };
+    });
     const at = [0];
     for (let i = 1; i < pts.length; i++) {
       const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
@@ -575,7 +1018,14 @@ export class LevelBuilder {
       at.push(at[i - 1] + d);
     }
     const id = this.vehicles.length;
-    this.vehicles.push({ id, cars: Array.isArray(cars) ? cars : [cars], track: pts, at, y: this.baseY, speed: o.speed ?? 0 });
+    this.vehicles.push({
+      id,
+      cars: Array.isArray(cars) ? cars : [cars],
+      track: pts,
+      at,
+      y: this.baseY,
+      speed: o.speed ?? 0,
+    });
     return id;
   }
   /**
@@ -583,37 +1033,82 @@ export class LevelBuilder {
    * first), peeping out toward `face`, where the next tile must be open floor. Returns the hide id.
    */
   hide(x: number, z: number, face: RampDir): number {
-    const i = this.idx(x, z), fx = RAMP_DX[RAMP_OF[face]], fz = RAMP_DZ[RAMP_OF[face]];
-    if (!this.propCell[i]) throw new Error(`hide at ${x},${z}: no prop on that tile (place the car or bed first)`);
+    const i = this.idx(x, z),
+      fx = RAMP_DX[RAMP_OF[face]],
+      fz = RAMP_DZ[RAMP_OF[face]];
+    if (!this.propCell[i])
+      throw new Error(`hide at ${x},${z}: no prop on that tile (place the car or bed first)`);
     const o = this.idx(x + fx, z + fz);
-    if (this.solid[o] || this.floor[o] === F.NONE || this.ramp[o]) throw new Error(`hide at ${x},${z}: the tile it faces (${x + fx},${z + fz}) is not open flat floor`);
+    if (this.solid[o] || this.floor[o] === F.NONE || this.ramp[o])
+      throw new Error(
+        `hide at ${x},${z}: the tile it faces (${x + fx},${z + fz}) is not open flat floor`,
+      );
     const id = this.hides.length;
-    this.hides.push({ id, x: (x + 0.5 + fx * 0.5) * TILE + fx * 0.2, z: (z + 0.5 + fz * 0.5) * TILE + fz * 0.2, y: this.baseY, tx: x, tz: z, fx, fz });
+    this.hides.push({
+      id,
+      x: (x + 0.5 + fx * 0.5) * TILE + fx * 0.2,
+      z: (z + 0.5 + fz * 0.5) * TILE + fz * 0.2,
+      y: this.baseY,
+      tx: x,
+      tz: z,
+      fx,
+      fz,
+    });
     return id;
   }
 
   /** Loot: weapons, ammo, medkits. Returns the pickup id. */
   pick(kind: LootKind, x: number, z: number): number {
     this.idx(x, z);
-    this.pickups.push({ id: this.pickups.length, kind, x: (x + 0.5) * TILE, z: (z + 0.5) * TILE, y: this.baseY });
+    this.pickups.push({
+      id: this.pickups.length,
+      kind,
+      x: (x + 0.5) * TILE,
+      z: (z + 0.5) * TILE,
+      y: this.baseY,
+    });
     return this.pickups.length - 1;
   }
   /** An objective machine on tile (x,z) (solid). `label` is the use prompt. Returns the pickup id for a `use` step. */
   obj(look: ObjLook, x: number, z: number, label: string): number {
     this.prop(look, x, z);
-    this.pickups.push({ id: this.pickups.length, kind: 'obj', look, label, x: (x + 0.5) * TILE, z: (z + 0.5) * TILE, y: this.baseY });
+    this.pickups.push({
+      id: this.pickups.length,
+      kind: 'obj',
+      look,
+      label,
+      x: (x + 0.5) * TILE,
+      z: (z + 0.5) * TILE,
+      y: this.baseY,
+    });
     return this.pickups.length - 1;
   }
   /** A collectible for the `collect` step with the same group. Only visible while that step is active. */
   item(look: ItemLook, group: string, x: number, z: number, label: string): number {
     this.idx(x, z);
-    this.pickups.push({ id: this.pickups.length, kind: 'item', look, group, label, x: (x + 0.5) * TILE, z: (z + 0.5) * TILE, y: this.baseY });
+    this.pickups.push({
+      id: this.pickups.length,
+      kind: 'item',
+      look,
+      group,
+      label,
+      x: (x + 0.5) * TILE,
+      z: (z + 0.5) * TILE,
+      y: this.baseY,
+    });
     return this.pickups.length - 1;
   }
   /** Readable lore scrap (client side only). */
   note(x: number, z: number, title: string, text: string): this {
     this.idx(x, z);
-    this.notes.push({ id: this.notes.length, x: (x + 0.5) * TILE, z: (z + 0.5) * TILE, y: this.baseY, title, text });
+    this.notes.push({
+      id: this.notes.length,
+      x: (x + 0.5) * TILE,
+      z: (z + 0.5) * TILE,
+      y: this.baseY,
+      title,
+      text,
+    });
     return this;
   }
   /**
@@ -622,40 +1117,95 @@ export class LevelBuilder {
    * BURST_SUPPLIES (all `keep`). The walls round the pocket must already be solid (author them first); scripts/check-bursts.ts
    * checks the room is sealed except through its door. `size` defaults to 12 for a fuse room and 16 otherwise. Returns the id.
    */
-  burstRoom(room: Rect, door: Rect, face: RampDir, o: { trigger: BurstTrigger; size?: number; special?: BurstSpecial }): number {
+  burstRoom(
+    room: Rect,
+    door: Rect,
+    face: RampDir,
+    o: { trigger: BurstTrigger; size?: number; special?: BurstSpecial },
+  ): number {
     const id = this.bursts.length;
     this.carve(room.x0, room.z0, room.x1, room.z1, F.INTERIOR);
     const d = this.door(door.x0, door.z0, door.x1, door.z1, 'side');
-    const x0 = Math.min(room.x0, room.x1), x1 = Math.max(room.x0, room.x1), z0 = Math.min(room.z0, room.z1), z1 = Math.max(room.z0, room.z1);
+    const x0 = Math.min(room.x0, room.x1),
+      x1 = Math.max(room.x0, room.x1),
+      z0 = Math.min(room.z0, room.z1),
+      z1 = Math.max(room.z0, room.z1);
     // Supplies along the back wall (the side away from the door), spread out so the zombies inside don't hide them.
     const kinds = burstSupplies(o.trigger, !!o.special, id);
-    const fx = RAMP_DX[RAMP_OF[face]], fz = RAMP_DZ[RAMP_OF[face]];
+    const fx = RAMP_DX[RAMP_OF[face]],
+      fz = RAMP_DZ[RAMP_OF[face]];
     const back: [number, number][] = [];
-    if (fx) { const x = fx > 0 ? x0 : x1; for (let z = z0; z <= z1; z++) back.push([x, z]); }
-    else { const z = fz > 0 ? z0 : z1; for (let x = x0; x <= x1; x++) back.push([x, z]); }
+    if (fx) {
+      const x = fx > 0 ? x0 : x1;
+      for (let z = z0; z <= z1; z++) back.push([x, z]);
+    } else {
+      const z = fz > 0 ? z0 : z1;
+      for (let x = x0; x <= x1; x++) back.push([x, z]);
+    }
     const supplies = kinds.map((k, i) => {
-      const [x, z] = back[Math.min(back.length - 1, Math.round(((i + 0.5) / kinds.length) * back.length - 0.5))];
-      const pid = this.pick(k, x, z); this.pickups[pid].keep = true; return pid;
+      const [x, z] =
+        back[Math.min(back.length - 1, Math.round(((i + 0.5) / kinds.length) * back.length - 0.5))];
+      const pid = this.pick(k, x, z);
+      this.pickups[pid].keep = true;
+      return pid;
     });
-    this.bursts.push({ id, door: d, lv: this.lv, room: { x0, z0, x1, z1, lv: this.lv }, face, trigger: o.trigger, size: o.size ?? (o.trigger === 'fuse' ? 12 : 16), special: o.special, supplies });
+    this.bursts.push({
+      id,
+      door: d,
+      lv: this.lv,
+      room: { x0, z0, x1, z1, lv: this.lv },
+      face,
+      trigger: o.trigger,
+      size: o.size ?? (o.trigger === 'fuse' ? 12 : 16),
+      special: o.special,
+      supplies,
+    });
     return id;
   }
   /** A look-alike side door that never opens, on the `face` side of wall tiles (x0..x1, z0..z1) of this storey (the tiles stay solid). */
   fakeDoor(x0: number, z0: number, x1: number, z1: number, face: RampDir): this {
-    this.fakeDoors.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), lv: this.lv, face });
+    this.fakeDoors.push({
+      x0: Math.min(x0, x1),
+      z0: Math.min(z0, z1),
+      x1: Math.max(x0, x1),
+      z1: Math.max(z0, z1),
+      lv: this.lv,
+      face,
+    });
     return this;
   }
   /**
    * A closed door/barricade over a tile rect of this storey; opened by a step's `opens`. Returns the door id.
    * `o.look`: a 'barricade' that stands for a vehicle ('tanker', 'container', 'flatbed'): looks only.
    */
-  door(x0: number, z0: number, x1: number, z1: number, kind: Door['kind'] = 'shutter', label?: string, o: { look?: DoorLook } = {}): number {
+  door(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    kind: Door['kind'] = 'shutter',
+    label?: string,
+    o: { look?: DoorLook } = {},
+  ): number {
     const id = this.doors.length;
     if (id >= 30) throw new Error('at most 30 doors per chapter');
-    if (o.look && kind !== 'barricade') throw new Error(`door at ${x0},${z0}: look '${o.look}' is for 'barricade' doors only`);
+    if (o.look && kind !== 'barricade')
+      throw new Error(`door at ${x0},${z0}: look '${o.look}' is for 'barricade' doors only`);
     this.carve(x0, z0, x1, z1, this.floor[this.idx(x0, z0)] || F.INTERIOR);
-    this.rect(x0, z0, x1, z1, (i) => { this.doorCell[i] = id; });
-    this.doors.push({ id, x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), kind, label, lv: this.lv, ...(o.look ? { look: o.look } : {}) });
+    this.rect(x0, z0, x1, z1, (i) => {
+      this.doorCell[i] = id;
+    });
+    this.doors.push({
+      id,
+      x0: Math.min(x0, x1),
+      z0: Math.min(z0, z1),
+      x1: Math.max(x0, x1),
+      z1: Math.max(z0, z1),
+      kind,
+      label,
+      lv: this.lv,
+      ...(o.look ? { look: o.look } : {}),
+    });
     return id;
   }
 
@@ -669,33 +1219,68 @@ export class LevelBuilder {
     const fwd = MOUNT_FWD[dir];
     if (!fwd) throw new Error(`bad mount direction ${dir}`);
     const j = this.idx(x - fwd[0], z - fwd[1]);
-    for (const k of [i, j]) if (this.solid[k] || this.floor[k] === F.NONE || this.ramp[k]) throw new Error(`mount ${kind} at ${x},${z}: it and the tile behind it must be open flat floor`);
+    for (const k of [i, j])
+      if (this.solid[k] || this.floor[k] === F.NONE || this.ramp[k])
+        throw new Error(
+          `mount ${kind} at ${x},${z}: it and the tile behind it must be open flat floor`,
+        );
     let yaw = Math.atan2(-fwd[0], -fwd[1]);
     if (yaw <= -Math.PI + 1e-9) yaw = Math.PI; // facing +z: PI, as before
-    this.mounts.push({ id: this.mounts.length, kind, x: (x + 0.5) * TILE, z: (z + 0.5) * TILE, y: this.baseY, yaw });
+    this.mounts.push({
+      id: this.mounts.length,
+      kind,
+      x: (x + 0.5) * TILE,
+      z: (z + 0.5) * TILE,
+      y: this.baseY,
+      yaw,
+    });
     return this.mounts.length - 1;
   }
 
   /** Lamp post at tile coordinates (fractional allowed), on this storey. */
-  lamp(x: number, z: number): this { this.lamps.push({ x: x * TILE, z: z * TILE, y: this.baseY }); return this; }
+  lamp(x: number, z: number): this {
+    this.lamps.push({ x: x * TILE, z: z * TILE, y: this.baseY });
+    return this;
+  }
   /** Painted floor arrow, rot 0 points +Z, PI/2 points +X, -PI/2 points -X, PI points -Z. */
-  arrow(x: number, z: number, rot: number): this { this.arrows.push({ x, z, rot, y: this.baseY }); return this; }
+  arrow(x: number, z: number, rot: number): this {
+    this.arrows.push({ x, z, rot, y: this.baseY });
+    return this;
+  }
   /** Painted floor text, centred on (x,z) in tiles, reading while walking +Z unless `rot` given. */
   label(text: string, x: number, z: number, size = 30, color = '#fff1c9', rot = Math.PI): this {
-    this.labels.push({ text, x, z, size, color, rot, y: this.baseY }); return this;
+    this.labels.push({ text, x, z, size, color, rot, y: this.baseY });
+    return this;
   }
 
   /**
    * Client-only scenery with no collision (Deco), on this storey. (x, z) and `x1`, `z1`, `w`, `d` are in tiles
    * (fractions allowed); `y` (above this storey's floor) and `h` are in metres.
    */
-  deco(kind: DecoKind, x: number, z: number, o: Omit<Partial<Deco>, 'kind' | 'x' | 'z'> = {}): this {
+  deco(
+    kind: DecoKind,
+    x: number,
+    z: number,
+    o: Omit<Partial<Deco>, 'kind' | 'x' | 'z'> = {},
+  ): this {
     const m = (v: number | undefined) => (v === undefined ? undefined : v * TILE);
-    this.decos.push({ ...o, kind, x: x * TILE, z: z * TILE, y: this.baseY + (o.y ?? 0), x1: m(o.x1), z1: m(o.z1), w: m(o.w), d: m(o.d) });
+    this.decos.push({
+      ...o,
+      kind,
+      x: x * TILE,
+      z: z * TILE,
+      y: this.baseY + (o.y ?? 0),
+      x1: m(o.x1),
+      z1: m(o.z1),
+      w: m(o.w),
+      d: m(o.d),
+    });
     return this;
   }
   /** A railway track between two points (tile coords): two steel rails on sleepers, drawn as geometry. No collision. */
-  rail(x0: number, z0: number, x1: number, z1: number): this { return this.deco('rail', x0, z0, { x1, z1 }); }
+  rail(x0: number, z0: number, x1: number, z1: number): this {
+    return this.deco('rail', x0, z0, { x1, z1 });
+  }
 
   /**
    * Scale how many dormant wanderers the director places in a tile rect (default 1; 0 = none, e.g.
@@ -703,9 +1288,17 @@ export class LevelBuilder {
    * calls override earlier ones where they overlap. Safe rooms never get any.
    */
   density(x0: number, z0: number, x1: number, z1: number, mult: number): this {
-    this.idx(x0, z0, 0); this.idx(x1, z1, 0);
-    if (!(mult >= 0) || mult > 8) throw new Error(`density multiplier ${mult} at ${x0},${z0} must be in 0..8`);
-    this.densityRects.push({ x0: Math.min(x0, x1), z0: Math.min(z0, z1), x1: Math.max(x0, x1), z1: Math.max(z0, z1), mult });
+    this.idx(x0, z0, 0);
+    this.idx(x1, z1, 0);
+    if (!(mult >= 0) || mult > 8)
+      throw new Error(`density multiplier ${mult} at ${x0},${z0} must be in 0..8`);
+    this.densityRects.push({
+      x0: Math.min(x0, x1),
+      z0: Math.min(z0, z1),
+      x1: Math.max(x0, x1),
+      z1: Math.max(z0, z1),
+      mult,
+    });
     return this;
   }
 
@@ -717,29 +1310,93 @@ export class LevelBuilder {
   }
 
   private stepAt(o: StepOpts): Vec2 {
-    if (o.at) return { x: o.at[0] * TILE, z: o.at[1] * TILE, y: (o.at[2] ?? o.area?.lv ?? 0) * STOREY };
-    if (o.area) return { x: ((o.area.x0 + o.area.x1 + 1) / 2) * TILE, z: ((o.area.z0 + o.area.z1 + 1) / 2) * TILE, y: (o.area.lv ?? 0) * STOREY };
-    if (o.target !== undefined) { const p = this.pickups[o.target]; return { x: p.x, z: p.z, y: p.y }; }
+    if (o.at)
+      return { x: o.at[0] * TILE, z: o.at[1] * TILE, y: (o.at[2] ?? o.area?.lv ?? 0) * STOREY };
+    if (o.area)
+      return {
+        x: ((o.area.x0 + o.area.x1 + 1) / 2) * TILE,
+        z: ((o.area.z0 + o.area.z1 + 1) / 2) * TILE,
+        y: (o.area.lv ?? 0) * STOREY,
+      };
+    if (o.target !== undefined) {
+      const p = this.pickups[o.target];
+      return { x: p.x, z: p.z, y: p.y };
+    }
     return { x: 0, z: 0, y: 0 };
   }
   private addStep(kind: StepKind, o: StepOpts, extra: Partial<Step> = {}): number {
-    if (o.area?.lv !== undefined && !(o.area.lv >= 0 && o.area.lv < this.levels)) throw new Error(`step "${o.objective}": area storey ${o.area.lv} does not exist`);
+    if (o.area?.lv !== undefined && !(o.area.lv >= 0 && o.area.lv < this.levels))
+      throw new Error(`step "${o.objective}": area storey ${o.area.lv} does not exist`);
     this.steps.push({
-      kind, objective: o.objective, radio: o.radio ?? [], area: o.area, target: o.target, group: o.group, hold: o.hold, holdScript: o.holdScript,
-      opens: o.opens ?? [], closes: o.closes ?? [], checkpoint: !!o.checkpoint, horde: !!o.horde, brute: !!o.brute, at: this.stepAt(o), ...(o.cue ? { cue: o.cue } : {}), ...(o.big ? { big: true } : {}), ...(o.boss ? { boss: o.boss } : {}),
-      ...(o.boss && o.bossAt ? { bossAt: { x: o.bossAt[0] * TILE, z: o.bossAt[1] * TILE, y: (o.bossAt[2] ?? 0) * STOREY } } : {}), ...(o.lanes ? { lanes: o.lanes } : {}), ...(o.gates ? { gates: o.gates, ...(o.gates.some((g) => g.items !== undefined || g.carry !== undefined) ? { count: Math.max(...o.gates.map((g) => g.items ?? g.carry ?? 0)) } : {}) } : {}),
-      ...(o.boss && o.bossFace ? { bossYaw: this.yawOf(o.bossFace) } : {}), ...(o.boss && o.bossSpots ? { bossSpots: o.bossSpots.map((p) => ({ x: p[0] * TILE, z: p[1] * TILE, y: (p[2] ?? 0) * STOREY })) } : {}),
-      ...(o.boss && o.bossOpens ? { bossOpens: o.bossOpens } : {}), ...extra, ...(o.park ? { park: this.parkOf(o, extra) } : {}),
+      kind,
+      objective: o.objective,
+      radio: o.radio ?? [],
+      area: o.area,
+      target: o.target,
+      group: o.group,
+      hold: o.hold,
+      holdScript: o.holdScript,
+      opens: o.opens ?? [],
+      closes: o.closes ?? [],
+      checkpoint: !!o.checkpoint,
+      horde: !!o.horde,
+      brute: !!o.brute,
+      at: this.stepAt(o),
+      ...(o.cue ? { cue: o.cue } : {}),
+      ...(o.big ? { big: true } : {}),
+      ...(o.boss ? { boss: o.boss } : {}),
+      ...(o.boss && o.bossAt
+        ? {
+            bossAt: {
+              x: o.bossAt[0] * TILE,
+              z: o.bossAt[1] * TILE,
+              y: (o.bossAt[2] ?? 0) * STOREY,
+            },
+          }
+        : {}),
+      ...(o.lanes ? { lanes: o.lanes } : {}),
+      ...(o.gates
+        ? {
+            gates: o.gates,
+            ...(o.gates.some((g) => g.items !== undefined || g.carry !== undefined)
+              ? { count: Math.max(...o.gates.map((g) => g.items ?? g.carry ?? 0)) }
+              : {}),
+          }
+        : {}),
+      ...(o.boss && o.bossFace ? { bossYaw: this.yawOf(o.bossFace) } : {}),
+      ...(o.boss && o.bossSpots
+        ? {
+            bossSpots: o.bossSpots.map((p) => ({
+              x: p[0] * TILE,
+              z: p[1] * TILE,
+              y: (p[2] ?? 0) * STOREY,
+            })),
+          }
+        : {}),
+      ...(o.boss && o.bossOpens ? { bossOpens: o.bossOpens } : {}),
+      ...extra,
+      ...(o.park ? { park: this.parkOf(o, extra) } : {}),
     });
     return this.steps.length - 1;
   }
   /** StepOpts.park as Step.park: the track point in metres, past where the vehicle is once this step (`extra`: its own escort leg) is done. */
   private parkOf(o: StepOpts, extra: Partial<Step>): { vehicle: number; to: number } {
-    const [vehicle, to] = o.park!, v = this.vehicles[vehicle];
-    if (!v) throw new Error(`step "${o.objective}": park: no vehicle ${vehicle} (call vehicle() first)`);
-    if (!(Number.isInteger(to) && to > 0 && to < v.track.length)) throw new Error(`step "${o.objective}": park: track point ${to} does not exist (the track has ${v.track.length})`);
-    const at = Math.max(vehicleAt(this.steps, vehicle, this.steps.length), extra.vehicle === vehicle ? extra.to ?? 0 : 0);
-    if (!(v.at[to] > at + 0.01)) throw new Error(`step "${o.objective}": park: track point ${to} is not past where the vehicle already is`);
+    const [vehicle, to] = o.park!,
+      v = this.vehicles[vehicle];
+    if (!v)
+      throw new Error(`step "${o.objective}": park: no vehicle ${vehicle} (call vehicle() first)`);
+    if (!(Number.isInteger(to) && to > 0 && to < v.track.length))
+      throw new Error(
+        `step "${o.objective}": park: track point ${to} does not exist (the track has ${v.track.length})`,
+      );
+    const at = Math.max(
+      vehicleAt(this.steps, vehicle, this.steps.length),
+      extra.vehicle === vehicle ? (extra.to ?? 0) : 0,
+    );
+    if (!(v.at[to] > at + 0.01))
+      throw new Error(
+        `step "${o.objective}": park: track point ${to} is not past where the vehicle already is`,
+      );
     return { vehicle, to: v.at[to] };
   }
   /** The yaw (Mount.yaw's convention: 0 = -z, PI/2 = -x) of something facing `dir`. */
@@ -750,30 +1407,51 @@ export class LevelBuilder {
     return yaw <= -Math.PI + 1e-9 ? Math.PI : yaw;
   }
   /** Any standing survivor enters `area` (on storey `area.lv`). */
-  reach(area: Rect, o: Omit<StepOpts, 'area'>): number { return this.addStep('reach', { ...o, area }); }
+  reach(area: Rect, o: Omit<StepOpts, 'area'>): number {
+    return this.addStep('reach', { ...o, area });
+  }
   /** Every standing survivor is inside `area`. With `checkpoint`, the team respawns in `area` after a wipe. */
   gather(area: Rect, o: Omit<StepOpts, 'area'>): number {
     const i = this.addStep('gather', { ...o, area });
     if (o.checkpoint) {
       const pts: Vec2[] = [];
-      const cx = (area.x0 + area.x1 + 1) / 2, cz = (area.z0 + area.z1 + 1) / 2, y = (area.lv ?? 0) * STOREY;
-      for (const [dx, dz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) pts.push({ x: (cx + dx) * TILE, z: (cz + dz) * TILE, y });
+      const cx = (area.x0 + area.x1 + 1) / 2,
+        cz = (area.z0 + area.z1 + 1) / 2,
+        y = (area.lv ?? 0) * STOREY;
+      for (const [dx, dz] of [
+        [-0.6, -0.6],
+        [0.6, -0.6],
+        [-0.6, 0.6],
+        [0.6, 0.6],
+      ])
+        pts.push({ x: (cx + dx) * TILE, z: (cz + dz) * TILE, y });
       this.checkpointSpawns[i] = pts;
     }
     return i;
   }
   /** Press E on the objective machine `target` (from `obj`). Optional `hold` seconds of holdout afterwards. */
-  use(target: number, o: Omit<StepOpts, 'target'>): number { return this.addStep('use', { ...o, target }); }
+  use(target: number, o: Omit<StepOpts, 'target'>): number {
+    return this.addStep('use', { ...o, target });
+  }
   /** Pick up every `item` of `group`. The waypoint shows the nearest remaining one. */
   collect(group: string, o: Omit<StepOpts, 'group'>): number {
     const items = this.pickups.filter((p) => p.kind === 'item' && p.group === group);
     const count = items.length;
-    if (!count) throw new Error(`collect step "${group}" has no items — place items before the step`);
-    const at = o.at ?? [items.reduce((a, p) => a + p.x, 0) / count / TILE, items.reduce((a, p) => a + p.z, 0) / count / TILE, Math.round(items.reduce((a, p) => a + p.y, 0) / count / STOREY)] as [number, number, number];
+    if (!count)
+      throw new Error(`collect step "${group}" has no items — place items before the step`);
+    const at =
+      o.at ??
+      ([
+        items.reduce((a, p) => a + p.x, 0) / count / TILE,
+        items.reduce((a, p) => a + p.z, 0) / count / TILE,
+        Math.round(items.reduce((a, p) => a + p.y, 0) / count / STOREY),
+      ] as [number, number, number]);
     return this.addStep('collect', { ...o, group, at }, { count });
   }
   /** Survive `hold` seconds. `at` is where the team should make its stand (third value: storey). */
-  holdout(hold: number, o: Omit<StepOpts, 'hold'>): number { return this.addStep('holdout', { ...o, hold }); }
+  holdout(hold: number, o: Omit<StepOpts, 'hold'>): number {
+    return this.addStep('holdout', { ...o, hold });
+  }
   /**
    * Escort `vehicle` (from `vehicle()`) along its track as far as track point `to` (an index into the track given to
    * `vehicle()`; each escort step of a vehicle must go further than its last). The vehicle rolls while a standing
@@ -782,12 +1460,23 @@ export class LevelBuilder {
    */
   escort(vehicle: number, to: number, o: Omit<StepOpts, 'area' | 'target' | 'group'>): number {
     const v = this.vehicles[vehicle];
-    if (!v) throw new Error(`escort step "${o.objective}": no vehicle ${vehicle} (call vehicle() first)`);
-    if (!(Number.isInteger(to) && to > 0 && to < v.track.length)) throw new Error(`escort step "${o.objective}": track point ${to} does not exist (the track has ${v.track.length})`);
+    if (!v)
+      throw new Error(`escort step "${o.objective}": no vehicle ${vehicle} (call vehicle() first)`);
+    if (!(Number.isInteger(to) && to > 0 && to < v.track.length))
+      throw new Error(
+        `escort step "${o.objective}": track point ${to} does not exist (the track has ${v.track.length})`,
+      );
     const from = vehicleAt(this.steps, vehicle, this.steps.length);
-    if (!(v.at[to] > from + 0.01)) throw new Error(`escort step "${o.objective}": track point ${to} is not past where the vehicle already is`);
+    if (!(v.at[to] > from + 0.01))
+      throw new Error(
+        `escort step "${o.objective}": track point ${to} is not past where the vehicle already is`,
+      );
     const p = v.track[to];
-    return this.addStep('escort', { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(v.y / STOREY)] }, { vehicle, from, to: v.at[to] });
+    return this.addStep(
+      'escort',
+      { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(v.y / STOREY)] },
+      { vehicle, from, to: v.at[to] },
+    );
   }
   /**
    * Carry every `item` of `group` (place them first, look 'drum') into `deliver`, a tile rect on storey `deliver.lv`.
@@ -806,10 +1495,16 @@ export class LevelBuilder {
    * their own) or the first springs back. Put them far enough apart that one survivor can't do both in the window.
    */
   split(a: number, b: number, o: Omit<StepOpts, 'target' | 'area' | 'group'>): number {
-    for (const id of [a, b]) if (this.pickups[id]?.kind !== 'obj') throw new Error(`split step "${o.objective}": ${id} is not an obj pickup`);
+    for (const id of [a, b])
+      if (this.pickups[id]?.kind !== 'obj')
+        throw new Error(`split step "${o.objective}": ${id} is not an obj pickup`);
     if (a === b) throw new Error(`split step "${o.objective}": it needs two different switches`);
     const p = this.pickups[a];
-    return this.addStep('split', { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(p.y / STOREY)] }, { pair: [a, b] });
+    return this.addStep(
+      'split',
+      { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(p.y / STOREY)] },
+      { pair: [a, b] },
+    );
   }
 
   /**
@@ -827,7 +1522,12 @@ export class LevelBuilder {
     for (const s of this.steps) {
       if (!s.big) continue;
       for (const p of this.pickups) {
-        if (p.kind === 'obj' || p.kind === 'item' || Math.round((p.y ?? 0) / STOREY) !== Math.round((s.at.y ?? 0) / STOREY)) continue;
+        if (
+          p.kind === 'obj' ||
+          p.kind === 'item' ||
+          Math.round((p.y ?? 0) / STOREY) !== Math.round((s.at.y ?? 0) / STOREY)
+        )
+          continue;
         if (Math.hypot(p.x - s.at.x, p.z - s.at.z) <= 6 * TILE) p.keep = true;
       }
     }
@@ -836,32 +1536,55 @@ export class LevelBuilder {
   private stockHolds(): void {
     const { W, H, WH } = this;
     const used = new Set<number>();
-    const nodeOf = (p: { x: number; z: number; y?: number }) => Math.round((p.y ?? 0) / STOREY) * WH + Math.floor(p.z / TILE) * W + Math.floor(p.x / TILE);
+    const nodeOf = (p: { x: number; z: number; y?: number }) =>
+      Math.round((p.y ?? 0) / STOREY) * WH + Math.floor(p.z / TILE) * W + Math.floor(p.x / TILE);
     for (const p of this.pickups) used.add(nodeOf(p));
     for (const n of this.notes) used.add(nodeOf(n));
     const keep = this.lv;
     for (const s of this.steps) {
       if (!s.hold) continue;
-      const lv = Math.round((s.at.y ?? 0) / STOREY), o = lv * WH;
-      const sx = Math.floor(s.at.x / TILE), sz = Math.floor(s.at.z / TILE);
+      const lv = Math.round((s.at.y ?? 0) / STOREY),
+        o = lv * WH;
+      const sx = Math.floor(s.at.x / TILE),
+        sz = Math.floor(s.at.z / TILE);
       const open = (x: number, z: number) => {
         if (x < 0 || z < 0 || x >= W || z >= H) return false;
         const i = o + z * W + x;
-        return !this.solid[i] && !this.propCell[i] && this.floor[i] !== F.NONE && this.floor[i] !== F.WATER && this.doorCell[i] < 0 && !this.ramp[i];
+        return (
+          !this.solid[i] &&
+          !this.propCell[i] &&
+          this.floor[i] !== F.NONE &&
+          this.floor[i] !== F.WATER &&
+          this.doorCell[i] < 0 &&
+          !this.ramp[i]
+        );
       };
       // Breadth-first out from the machine (a solid tile itself, so it seeds its open neighbours).
-      const seen = new Set<number>([sz * W + sx]), queue: [number, number, number][] = [[sx, sz, 0]], spots: [number, number][] = [];
+      const seen = new Set<number>([sz * W + sx]),
+        queue: [number, number, number][] = [[sx, sz, 0]],
+        spots: [number, number][] = [];
       for (let q = 0; q < queue.length && spots.length < 2; q++) {
         const [x, z, d] = queue[q];
         if (d > 0 && !used.has(o + z * W + x)) spots.push([x, z]);
         if (d >= 4) continue;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = x + dx, nz = z + dz, c = nz * W + nx;
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = x + dx,
+            nz = z + dz,
+            c = nz * W + nx;
           if (seen.has(c) || !open(nx, nz)) continue;
-          seen.add(c); queue.push([nx, nz, d + 1]);
+          seen.add(c);
+          queue.push([nx, nz, d + 1]);
         }
       }
-      if (spots.length < 2) throw new Error(`holdout "${s.objective}": no free floor within 4 tiles for its supply cache`);
+      if (spots.length < 2)
+        throw new Error(
+          `holdout "${s.objective}": no free floor within 4 tiles for its supply cache`,
+        );
       this.lv = lv;
       spots.forEach(([x, z], k) => {
         used.add(o + z * W + x);
@@ -875,7 +1598,8 @@ export class LevelBuilder {
     const ROTA: SmallMed[] = ['plaster', 'vitamins', 'plaster', 'cocoa', 'plaster', 'vitamins'];
     const small = new Set<string>(ROTA);
     const used = new Set<number>();
-    const nodeOf = (p: { x: number; z: number; y: number }) => Math.round(p.y / STOREY) * this.WH + Math.floor(p.z / TILE) * this.W + Math.floor(p.x / TILE);
+    const nodeOf = (p: { x: number; z: number; y: number }) =>
+      Math.round(p.y / STOREY) * this.WH + Math.floor(p.z / TILE) * this.W + Math.floor(p.x / TILE);
     for (const p of this.pickups) used.add(nodeOf(p));
     for (const n of this.notes) used.add(nodeOf(n));
     const authored = this.pickups.filter((p) => small.has(p.kind));
@@ -886,15 +1610,39 @@ export class LevelBuilder {
     const keep = this.lv;
     piles.forEach((p, k) => {
       if (k % 2) return;
-      if (authored.some((a) => Math.abs(a.y - p.y) < 1 && Math.hypot(a.x - p.x, a.z - p.z) < 4 * TILE)) return;
-      const px = Math.floor(p.x / TILE), pz = Math.floor(p.z / TILE), lv = Math.round(p.y / STOREY), o = lv * this.WH;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
-        const x = px + dx, z = pz + dz;
+      if (
+        authored.some((a) => Math.abs(a.y - p.y) < 1 && Math.hypot(a.x - p.x, a.z - p.z) < 4 * TILE)
+      )
+        return;
+      const px = Math.floor(p.x / TILE),
+        pz = Math.floor(p.z / TILE),
+        lv = Math.round(p.y / STOREY),
+        o = lv * this.WH;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+        [1, 1],
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+      ]) {
+        const x = px + dx,
+          z = pz + dz;
         if (x < 0 || z < 0 || x >= this.W || z >= this.H) continue;
         const i = o + z * this.W + x;
         // Free flat floor only, and never across a wall corner from the pile (a diagonal needs both sides open).
-        if (this.solid[i] || this.floor[i] === F.NONE || this.doorCell[i] >= 0 || this.ramp[i] || used.has(i)) continue;
-        if (dx && dz && (this.solid[o + pz * this.W + x] || this.solid[o + z * this.W + px])) continue;
+        if (
+          this.solid[i] ||
+          this.floor[i] === F.NONE ||
+          this.doorCell[i] >= 0 ||
+          this.ramp[i] ||
+          used.has(i)
+        )
+          continue;
+        if (dx && dz && (this.solid[o + pz * this.W + x] || this.solid[o + z * this.W + px]))
+          continue;
         used.add(i);
         this.lv = lv;
         this.pick(ROTA[n++ % ROTA.length], x, z);
@@ -913,48 +1661,113 @@ export class LevelBuilder {
     for (let c = 0; c < WH; c++) if (this.floor[c] === F.NONE) top[c] = this.wallH[c];
     for (let k = 1; k < levels; k++) {
       for (let c = 0; c < WH; c++) {
-        const i = k * WH + c, below = i - WH;
+        const i = k * WH + c,
+          below = i - WH;
         if (this.touched[i]) {
           if (this.floor[i] === F.NONE && !this.air[i]) top[i] = this.wallH[i]; // authored wall
           continue;
         }
         if (top[below] > k * STOREY + 0.01) {
-          this.floor[i] = F.NONE; this.solid[i] = 1; this.opaque[i] = 1; this.air[i] = 0;
-          this.wallH[i] = 0; this.wallKind[i] = this.wallKind[below]; top[i] = top[below];
+          this.floor[i] = F.NONE;
+          this.solid[i] = 1;
+          this.opaque[i] = 1;
+          this.air[i] = 0;
+          this.wallH[i] = 0;
+          this.wallKind[i] = this.wallKind[below];
+          top[i] = top[below];
         } else {
-          this.floor[i] = F.NONE; this.solid[i] = 1; this.opaque[i] = 0; this.air[i] = 1;
+          this.floor[i] = F.NONE;
+          this.solid[i] = 1;
+          this.opaque[i] = 0;
+          this.air[i] = 1;
         }
       }
     }
     // Lintels: an untouched storey-1 cell over a doorway (a door, or indoor floor) that spans at most
     // 3 tiles between two taller wall columns gets wall over it, so the facade has no hole above the door.
-    for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const c = z * W + x, i = WH + c;
-      if (this.touched[i] || !this.air[i] || this.floor[c] === F.NONE) continue;
-      if (!(this.doorCell[c] >= 0 || isIndoor(this.floor[c]))) continue;
-      const tallAt = (xx: number, zz: number) => xx >= 0 && zz >= 0 && xx < W && zz < H && this.floor[zz * W + xx] === F.NONE && top[zz * W + xx] > STOREY + 0.01;
-      for (const [dx, dz] of [[1, 0], [0, 1]]) {
-        let a = -1, b = -1;
-        for (let s = 1; s <= 3 && a < 0; s++) { if (tallAt(x - dx * s, z - dz * s)) a = s; else if (this.floor[(z - dz * s) * W + x - dx * s] === F.NONE || x - dx * s < 0 || z - dz * s < 0) break; }
-        for (let s = 1; s <= 3 && b < 0; s++) { if (tallAt(x + dx * s, z + dz * s)) b = s; else if (x + dx * s >= W || z + dz * s >= H || this.floor[(z + dz * s) * W + x + dx * s] === F.NONE) break; }
-        if (a < 0 || b < 0 || a + b - 1 > 3) continue;
-        const t = Math.min(top[(z - dz * a) * W + x - dx * a], top[(z + dz * b) * W + x + dx * b]);
-        this.floor[i] = F.NONE; this.solid[i] = 1; this.opaque[i] = 1; this.air[i] = 0;
-        this.wallH[i] = t; this.wallKind[i] = this.wallKind[(z - dz * a) * W + x - dx * a]; top[i] = t;
-        break;
+    for (let z = 0; z < H; z++)
+      for (let x = 0; x < W; x++) {
+        const c = z * W + x,
+          i = WH + c;
+        if (this.touched[i] || !this.air[i] || this.floor[c] === F.NONE) continue;
+        if (!(this.doorCell[c] >= 0 || isIndoor(this.floor[c]))) continue;
+        const tallAt = (xx: number, zz: number) =>
+          xx >= 0 &&
+          zz >= 0 &&
+          xx < W &&
+          zz < H &&
+          this.floor[zz * W + xx] === F.NONE &&
+          top[zz * W + xx] > STOREY + 0.01;
+        for (const [dx, dz] of [
+          [1, 0],
+          [0, 1],
+        ]) {
+          let a = -1,
+            b = -1;
+          for (let s = 1; s <= 3 && a < 0; s++) {
+            if (tallAt(x - dx * s, z - dz * s)) a = s;
+            else if (
+              this.floor[(z - dz * s) * W + x - dx * s] === F.NONE ||
+              x - dx * s < 0 ||
+              z - dz * s < 0
+            )
+              break;
+          }
+          for (let s = 1; s <= 3 && b < 0; s++) {
+            if (tallAt(x + dx * s, z + dz * s)) b = s;
+            else if (
+              x + dx * s >= W ||
+              z + dz * s >= H ||
+              this.floor[(z + dz * s) * W + x + dx * s] === F.NONE
+            )
+              break;
+          }
+          if (a < 0 || b < 0 || a + b - 1 > 3) continue;
+          const t = Math.min(
+            top[(z - dz * a) * W + x - dx * a],
+            top[(z + dz * b) * W + x + dx * b],
+          );
+          this.floor[i] = F.NONE;
+          this.solid[i] = 1;
+          this.opaque[i] = 1;
+          this.air[i] = 0;
+          this.wallH[i] = t;
+          this.wallKind[i] = this.wallKind[(z - dz * a) * W + x - dx * a];
+          top[i] = t;
+          break;
+        }
       }
-    }
     // Higher storeys over a lintel continue it as auto wall.
-    for (let k = 2; k < levels; k++) for (let c = 0; c < WH; c++) {
-      const i = k * WH + c, below = i - WH;
-      if (this.touched[i] || !this.air[i] || !(top[below] > k * STOREY + 0.01) || this.floor[below] !== F.NONE || this.air[below]) continue;
-      this.floor[i] = F.NONE; this.solid[i] = 1; this.opaque[i] = 1; this.air[i] = 0; this.wallH[i] = 0; this.wallKind[i] = this.wallKind[below]; top[i] = top[below];
-    }
+    for (let k = 2; k < levels; k++)
+      for (let c = 0; c < WH; c++) {
+        const i = k * WH + c,
+          below = i - WH;
+        if (
+          this.touched[i] ||
+          !this.air[i] ||
+          !(top[below] > k * STOREY + 0.01) ||
+          this.floor[below] !== F.NONE ||
+          this.air[below]
+        )
+          continue;
+        this.floor[i] = F.NONE;
+        this.solid[i] = 1;
+        this.opaque[i] = 1;
+        this.air[i] = 0;
+        this.wallH[i] = 0;
+        this.wallKind[i] = this.wallKind[below];
+        top[i] = top[below];
+      }
     // Stairwell holes: whatever was carved above a ramp is air.
     for (let i = 0; i < WH * (levels - 1); i++) {
       if (!this.ramp[i]) continue;
       const u = i + WH;
-      this.floor[u] = F.NONE; this.solid[u] = 1; this.opaque[u] = 0; this.air[u] = 1; this.propCell[u] = 0; this.ramp[u] = 0;
+      this.floor[u] = F.NONE;
+      this.solid[u] = 1;
+      this.opaque[u] = 0;
+      this.air[u] = 1;
+      this.propCell[u] = 0;
+      this.ramp[u] = 0;
     }
     // A wall stack ends under the first storey that is not part of it: clamp its base wall's height there.
     for (let c = 0; c < WH; c++) {
@@ -962,16 +1775,26 @@ export class LevelBuilder {
       for (let k = 0; k < levels; k++) {
         const i = k * WH + c;
         const wall = this.floor[i] === F.NONE && !this.air[i];
-        if (wall && (k === 0 || this.wallH[i] > 0)) { base = i; continue; } // a wall that draws itself starts a stack
+        if (wall && (k === 0 || this.wallH[i] > 0)) {
+          base = i;
+          continue;
+        } // a wall that draws itself starts a stack
         if (wall) continue; // auto wall: part of the stack below
-        if (base >= 0 && this.floor[i] !== F.NONE) this.wallH[base] = Math.min(this.wallH[base], k * STOREY);
+        if (base >= 0 && this.floor[i] !== F.NONE)
+          this.wallH[base] = Math.min(this.wallH[base], k * STOREY);
         base = -1;
       }
     }
     void H;
   }
 
-  done(meta: { id: string; title: string; subtitle: string; intro: string; theme?: Theme }): ChapterDef {
+  done(meta: {
+    id: string;
+    title: string;
+    subtitle: string;
+    intro: string;
+    theme?: Theme;
+  }): ChapterDef {
     if (!this.spawns.length) throw new Error(`${meta.id}: call start() with spawn points`);
     if (!this.steps.length) throw new Error(`${meta.id}: a chapter needs quest steps`);
     this.finishStoreys();
@@ -979,11 +1802,42 @@ export class LevelBuilder {
     this.keepBigStands();
     this.scatterMeds();
     return {
-      ...meta, theme: meta.theme ?? this.theme, W: this.W, H: this.H, levels: this.levels,
-      floor: this.floor, solid: this.solid, opaque: this.opaque, propCell: this.propCell, wallH: this.wallH, wallKind: this.wallKind,
-      air: this.air, ramp: this.ramp, ladder: this.ladderCell, rampLo: this.rampLo, rampHi: this.rampHi, ramps: this.ramps,
-      doorCell: this.doorCell, props: this.props, pickups: this.pickups, lamps: this.lamps, arrows: this.arrows, labels: this.labels, mounts: this.mounts, traps: this.traps, vehicles: this.vehicles, hides: this.hides, bursts: this.bursts, fakeDoors: this.fakeDoors, decos: this.decos,
-      doors: this.doors, notes: this.notes, steps: this.steps, spawns: this.spawns, startCell: this.startCell, checkpointSpawns: this.checkpointSpawns,
+      ...meta,
+      theme: meta.theme ?? this.theme,
+      W: this.W,
+      H: this.H,
+      levels: this.levels,
+      floor: this.floor,
+      solid: this.solid,
+      opaque: this.opaque,
+      propCell: this.propCell,
+      wallH: this.wallH,
+      wallKind: this.wallKind,
+      air: this.air,
+      ramp: this.ramp,
+      ladder: this.ladderCell,
+      rampLo: this.rampLo,
+      rampHi: this.rampHi,
+      ramps: this.ramps,
+      doorCell: this.doorCell,
+      props: this.props,
+      pickups: this.pickups,
+      lamps: this.lamps,
+      arrows: this.arrows,
+      labels: this.labels,
+      mounts: this.mounts,
+      traps: this.traps,
+      vehicles: this.vehicles,
+      hides: this.hides,
+      bursts: this.bursts,
+      fakeDoors: this.fakeDoors,
+      decos: this.decos,
+      doors: this.doors,
+      notes: this.notes,
+      steps: this.steps,
+      spawns: this.spawns,
+      startCell: this.startCell,
+      checkpointSpawns: this.checkpointSpawns,
       density: this.densityRects,
     };
   }
@@ -993,7 +1847,12 @@ export const cellOf = (v: number): number => Math.floor(v / TILE);
 /** Door bitmask with every door open. */
 export const ALL_OPEN = 0x7fffffff;
 /** Neighbour order in `Level.adj`: +x, -x, +z, -z. */
-const NEI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const NEI = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
 /** Max solid intervals per cell column (ground + 3 per storey). */
 const MAXI = 13;
 const INF_Y = 1e9;
@@ -1004,24 +1863,35 @@ const INF_Y = 1e9;
  * Graph nodes are `lv * W * H + z * W + x` (see the file header).
  */
 export class Level {
-  readonly W: number; readonly H: number;
+  readonly W: number;
+  readonly H: number;
   /** Cells per storey, number of storeys, total nodes. */
-  readonly WH: number; readonly levels: number; readonly N: number;
+  readonly WH: number;
+  readonly levels: number;
+  readonly N: number;
   /**
    * Walk graph: 4 neighbours per node (+x, -x, +z, -z), -1 where you can't step. Ignores doors
    * (`blocked` checks those). Crosses storeys at the ends of stairs and ladders.
    */
   readonly adj: Int32Array;
   /** Per cell column: solid y-intervals [a, b] that block sight and bullets (doors excluded). */
-  private readonly colN: Uint8Array; private readonly col: Float32Array;
+  private readonly colN: Uint8Array;
+  private readonly col: Float32Array;
   /** Per cell column: 1 if some storey has a door cell (colDoor) or a stair or ladder below the top (colRamp), so a ray skips those tests elsewhere. */
-  private readonly colDoor: Uint8Array; private readonly colRamp: Uint8Array;
+  private readonly colDoor: Uint8Array;
+  private readonly colRamp: Uint8Array;
 
   constructor(readonly def: ChapterDef) {
-    this.W = def.W; this.H = def.H; this.WH = def.W * def.H; this.levels = def.levels ?? 1; this.N = this.WH * this.levels;
+    this.W = def.W;
+    this.H = def.H;
+    this.WH = def.W * def.H;
+    this.levels = def.levels ?? 1;
+    this.N = this.WH * this.levels;
     this.adj = new Int32Array(this.N * 4).fill(-1);
-    this.colN = new Uint8Array(this.WH); this.col = new Float32Array(this.WH * MAXI * 2);
-    this.colDoor = new Uint8Array(this.WH); this.colRamp = new Uint8Array(this.WH);
+    this.colN = new Uint8Array(this.WH);
+    this.col = new Float32Array(this.WH * MAXI * 2);
+    this.colDoor = new Uint8Array(this.WH);
+    this.colRamp = new Uint8Array(this.WH);
     for (let c = 0; c < this.WH; c++) {
       for (let k = 0; k < this.levels; k++) {
         if (def.doorCell[k * this.WH + c] >= 0) this.colDoor[c] = 1;
@@ -1032,24 +1902,41 @@ export class Level {
     this.buildColumns();
   }
 
-  inBounds(tx: number, tz: number): boolean { return tx >= 0 && tz >= 0 && tx < this.W && tz < this.H; }
+  inBounds(tx: number, tz: number): boolean {
+    return tx >= 0 && tz >= 0 && tx < this.W && tz < this.H;
+  }
   /** Node index of tile (tx,tz) on storey lv. */
-  node(tx: number, tz: number, lv = 0): number { return lv * this.WH + tz * this.W + tx; }
-  lvOf(n: number): number { return (n / this.WH) | 0; }
+  node(tx: number, tz: number, lv = 0): number {
+    return lv * this.WH + tz * this.W + tx;
+  }
+  lvOf(n: number): number {
+    return (n / this.WH) | 0;
+  }
   /** Storey-0 cell index of a node (z * W + x). */
-  cellOfNode(n: number): number { return n % this.WH; }
-  nodeX(n: number): number { return (n % this.WH) % this.W; }
-  nodeZ(n: number): number { return ((n % this.WH) / this.W) | 0; }
+  cellOfNode(n: number): number {
+    return n % this.WH;
+  }
+  nodeX(n: number): number {
+    return (n % this.WH) % this.W;
+  }
+  nodeZ(n: number): number {
+    return ((n % this.WH) / this.W) | 0;
+  }
   /** Centre of a node in metres (y = its floor height at the centre). */
   centre(n: number): Pos3 {
-    const x = (this.nodeX(n) + 0.5) * TILE, z = (this.nodeZ(n) + 0.5) * TILE;
+    const x = (this.nodeX(n) + 0.5) * TILE,
+      z = (this.nodeZ(n) + 0.5) * TILE;
     return { x, z, y: this.heightAt(n, x, z) };
   }
   /** Storey whose floor is nearest below height y (for things with no node, e.g. inside a wall). */
-  storeyOf(y: number): number { return Math.max(0, Math.min(this.levels - 1, Math.floor((y + 1) / STOREY))); }
+  storeyOf(y: number): number {
+    return Math.max(0, Math.min(this.levels - 1, Math.floor((y + 1) / STOREY)));
+  }
 
   /** Static walkability (walls, air, water, props; ignores doors). */
-  walkable(n: number): boolean { return n >= 0 && n < this.N && this.def.solid[n] === 0; }
+  walkable(n: number): boolean {
+    return n >= 0 && n < this.N && this.def.solid[n] === 0;
+  }
   /** Can't stand here right now: not walkable, or a closed door. */
   blocked(n: number, open: number): boolean {
     if (n < 0 || n >= this.N || this.def.solid[n] === 1) return true;
@@ -1060,15 +1947,20 @@ export class Level {
   solidAt(tx: number, tz: number, open: number, lv = 0): boolean {
     return !this.inBounds(tx, tz) || this.blocked(this.node(tx, tz, lv), open);
   }
-  isLadder(n: number): boolean { return this.def.ladder[n] === 1; }
+  isLadder(n: number): boolean {
+    return this.def.ladder[n] === 1;
+  }
 
   /** Floor height of node n at point (px, pz), with the point clamped into the node's cell. */
   heightAt(n: number, px: number, pz: number): number {
-    const base = this.lvOf(n) * STOREY, r = this.def.ramp[n];
+    const base = this.lvOf(n) * STOREY,
+      r = this.def.ramp[n];
     if (!r) return base;
-    const tx = this.nodeX(n), tz = this.nodeZ(n);
+    const tx = this.nodeX(n),
+      tz = this.nodeZ(n);
     let t: number;
-    if (r <= 2) t = Math.min(1, Math.max(0, px / TILE - tx)); else t = Math.min(1, Math.max(0, pz / TILE - tz));
+    if (r <= 2) t = Math.min(1, Math.max(0, px / TILE - tx));
+    else t = Math.min(1, Math.max(0, pz / TILE - tz));
     if (r === RAMP.NX || r === RAMP.NZ) t = 1 - t;
     return base + this.def.rampLo[n] + (this.def.rampHi[n] - this.def.rampLo[n]) * t;
   }
@@ -1078,16 +1970,21 @@ export class Level {
    * y (preferring one at or below). Falls back to the storey of y when the cell has no floor.
    */
   nodeAt(x: number, y: number, z: number): number {
-    const tx = Math.min(this.W - 1, Math.max(0, cellOf(x))), tz = Math.min(this.H - 1, Math.max(0, cellOf(z)));
+    const tx = Math.min(this.W - 1, Math.max(0, cellOf(x))),
+      tz = Math.min(this.H - 1, Math.max(0, cellOf(z)));
     const c = tz * this.W + tx;
     if (this.levels === 1) return c;
-    let best = -1, bs = Infinity;
+    let best = -1,
+      bs = Infinity;
     for (let k = 0; k < this.levels; k++) {
       const n = k * this.WH + c;
       if (this.def.solid[n] === 1 && this.def.doorCell[n] < 0) continue;
       const h = this.heightAt(n, x, z);
       const s = y >= h - STEP_UP ? y - h : 100 + h - y;
-      if (s < bs) { bs = s; best = n; }
+      if (s < bs) {
+        bs = s;
+        best = n;
+      }
     }
     // Nothing walkable near y (e.g. a machine on a prop upstairs, over open floor below): its own storey.
     return best >= 0 && bs <= 2.5 ? best : this.storeyOf(y) * this.WH + c;
@@ -1104,7 +2001,8 @@ export class Level {
    */
   floorBelow(x: number, y: number, z: number): number {
     if (this.levels === 1) return 0;
-    const tx = Math.min(this.W - 1, Math.max(0, cellOf(x))), tz = Math.min(this.H - 1, Math.max(0, cellOf(z)));
+    const tx = Math.min(this.W - 1, Math.max(0, cellOf(x))),
+      tz = Math.min(this.H - 1, Math.max(0, cellOf(z)));
     for (let k = Math.min(this.levels - 1, Math.floor((y + 0.05) / STOREY)); k >= 0; k--) {
       const n = this.node(tx, tz, k);
       if (this.def.air[n]) continue;
@@ -1116,14 +2014,18 @@ export class Level {
     return 0;
   }
   /** Speed multiplier for walking here (slow on ladders). */
-  speedAt(x: number, y: number, z: number, ladderSpeed: number): number { return this.levels > 1 && this.isLadder(this.nodeAt(x, y, z)) ? ladderSpeed : 1; }
+  speedAt(x: number, y: number, z: number, ladderSpeed: number): number {
+    return this.levels > 1 && this.isLadder(this.nodeAt(x, y, z)) ? ladderSpeed : 1;
+  }
   floorAt(x: number, y: number, z: number): number {
-    const tx = cellOf(x), tz = cellOf(z);
+    const tx = cellOf(x),
+      tz = cellOf(z);
     return this.inBounds(tx, tz) ? this.def.floor[this.nodeAt(x, y, z)] : F.NONE;
   }
   /** Inside tile rect r (on its storey). */
   inRect(x: number, y: number, z: number, r: Rect): boolean {
-    const tx = cellOf(x), tz = cellOf(z);
+    const tx = cellOf(x),
+      tz = cellOf(z);
     if (!(tx >= r.x0 && tx <= r.x1 && tz >= r.z0 && tz <= r.z1)) return false;
     return this.levels === 1 || this.lvOf(this.nodeAt(x, y, z)) === (r.lv ?? 0);
   }
@@ -1134,22 +2036,43 @@ export class Level {
    */
   safeRooms(): number[][] {
     if (this.safeRoomCache) return this.safeRoomCache;
-    const def = this.def, s0 = def.spawns[0], start = this.distanceField([this.nodeAt(s0.x, s0.y ?? 0, s0.z)], 0);
+    const def = this.def,
+      s0 = def.spawns[0],
+      start = this.distanceField([this.nodeAt(s0.x, s0.y ?? 0, s0.z)], 0);
     const tests: ((p: Pickup) => boolean)[] = [(p) => start[this.nodeAt(p.x, p.y, p.z)] < 32767];
-    for (const s of def.steps) if (s.checkpoint && s.area) { const a = s.area; tests.push((p) => this.inRect(p.x, p.y, p.z, a)); }
+    for (const s of def.steps)
+      if (s.checkpoint && s.area) {
+        const a = s.area;
+        tests.push((p) => this.inRect(p.x, p.y, p.z, a));
+      }
     const seen = new Set<number>();
-    return (this.safeRoomCache = tests.map((f) => def.pickups.filter((p) => !seen.has(p.id) && f(p)).map((p) => (seen.add(p.id), p.id))));
+    return (this.safeRoomCache = tests.map((f) =>
+      def.pickups.filter((p) => !seen.has(p.id) && f(p)).map((p) => (seen.add(p.id), p.id)),
+    ));
   }
   private stackCache?: Set<number>;
   /** Safe-room weapons (guns, melee, throwables) are stacks, as in L4D: each survivor can take one from each. */
   stacks(): Set<number> {
     if (this.stackCache) return this.stackCache;
     const weapon = new Set<string>(WEAPONS.map((w) => w.id));
-    return (this.stackCache = new Set(this.safeRooms().flat().filter((id) => weapon.has(this.def.pickups[id].kind))));
+    return (this.stackCache = new Set(
+      this.safeRooms()
+        .flat()
+        .filter((id) => weapon.has(this.def.pickups[id].kind)),
+    ));
   }
 
   /** Height of a surface in tile (tx,tz) a walker at height y can step onto at point (px,pz), or NaN. */
-  private stepOnto(tx: number, tz: number, y: number, px: number, pz: number, open: number, from = -1, yw = y): number {
+  private stepOnto(
+    tx: number,
+    tz: number,
+    y: number,
+    px: number,
+    pz: number,
+    open: number,
+    from = -1,
+    yw = y,
+  ): number {
     if (!this.inBounds(tx, tz)) return NaN;
     const c = tz * this.W + tx;
     for (let k = 0; k < this.levels; k++) {
@@ -1167,18 +2090,34 @@ export class Level {
    */
   private sideStep(a: number, b: number, ya = NaN, yb = NaN): boolean {
     if (Math.abs(ya - yb) <= 0.25) return false; // flush (the corner at a flight's very top): fine
-    const d = this.def, ra = d.ramp[a], rb = d.ramp[b];
+    const d = this.def,
+      ra = d.ramp[a],
+      rb = d.ramp[b];
     if (!ra && !rb) return false;
-    if ((a % this.WH) === (b % this.WH)) return false;
-    const ax = this.nodeX(a), az = this.nodeZ(a), bx = this.nodeX(b), bz = this.nodeZ(b);
+    if (a % this.WH === b % this.WH) return false;
+    const ax = this.nodeX(a),
+      az = this.nodeZ(a),
+      bx = this.nodeX(b),
+      bz = this.nodeZ(b);
     if (ax !== bx && az !== bz) return false; // diagonal: the side-by-side probes the box also makes decide
-    const along = (r: number) => (bx - ax === RAMP_DX[r] || bx - ax === -RAMP_DX[r]) && bz === az && RAMP_DX[r] !== 0
-      || (bz - az === RAMP_DZ[r] || bz - az === -RAMP_DZ[r]) && bx === ax && RAMP_DZ[r] !== 0;
-    if (ra && rb && ra === rb && this.lvOf(a) === this.lvOf(b) && Math.abs(d.rampLo[a] - d.rampLo[b]) < 0.01 && !along(ra)) return false; // wide flight
+    const along = (r: number) =>
+      ((bx - ax === RAMP_DX[r] || bx - ax === -RAMP_DX[r]) && bz === az && RAMP_DX[r] !== 0) ||
+      ((bz - az === RAMP_DZ[r] || bz - az === -RAMP_DZ[r]) && bx === ax && RAMP_DZ[r] !== 0);
+    if (
+      ra &&
+      rb &&
+      ra === rb &&
+      this.lvOf(a) === this.lvOf(b) &&
+      Math.abs(d.rampLo[a] - d.rampLo[b]) < 0.01 &&
+      !along(ra)
+    )
+      return false; // wide flight
     const lowEdge = (n: number) => this.lvOf(n) * STOREY + d.rampLo[n];
     const flat = (n: number) => this.lvOf(n) * STOREY;
-    if (ra && !along(ra) && Math.abs(lowEdge(a) - (rb ? lowEdge(b) : flat(b))) > STEP_UP) return true;
-    if (rb && !along(rb) && Math.abs(lowEdge(b) - (ra ? lowEdge(a) : flat(a))) > STEP_UP) return true;
+    if (ra && !along(ra) && Math.abs(lowEdge(a) - (rb ? lowEdge(b) : flat(b))) > STEP_UP)
+      return true;
+    if (rb && !along(rb) && Math.abs(lowEdge(b) - (ra ? lowEdge(a) : flat(a))) > STEP_UP)
+      return true;
     return false;
   }
   /**
@@ -1186,7 +2125,10 @@ export class Level {
    * centre into another tile, that step must not cross a ramp's side (see sideStep).
    */
   boxBlocked(x: number, y: number, z: number, r: number, open: number, from = -1): boolean {
-    const x0 = cellOf(x - r), x1 = cellOf(x + r), z0 = cellOf(z - r), z1 = cellOf(z + r);
+    const x0 = cellOf(x - r),
+      x1 = cellOf(x + r),
+      z0 = cellOf(z - r),
+      z1 = cellOf(z + r);
     // The surface under the walker's centre, extended to each probe point: on a ladder the floor keeps
     // rising to the tile edge, so the roof beyond is compared with the ladder's top, not the feet.
     let own = -1;
@@ -1194,19 +2136,27 @@ export class Level {
       const n = this.nodeAt(x, y, z);
       if (!this.blocked(n, open) && Math.abs(this.heightAt(n, x, z) - y) <= STEP_UP) own = n;
     }
-    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
-      // Height probed at the walker's centre clamped into the tile: a ramp is only entered where its floor is near your feet.
-      const px = Math.min((tx + 1) * TILE, Math.max(tx * TILE, x)), pz = Math.min((tz + 1) * TILE, Math.max(tz * TILE, z));
-      const ref = own >= 0 ? this.heightAt(own, px, pz) : y;
-      const centre = from >= 0 && tx === cellOf(x) && tz === cellOf(z) && (from % this.WH) !== tz * this.W + tx;
-      if (Number.isNaN(this.stepOnto(tx, tz, ref, px, pz, open, centre ? from : -1, y))) return true;
-    }
+    for (let tz = z0; tz <= z1; tz++)
+      for (let tx = x0; tx <= x1; tx++) {
+        // Height probed at the walker's centre clamped into the tile: a ramp is only entered where its floor is near your feet.
+        const px = Math.min((tx + 1) * TILE, Math.max(tx * TILE, x)),
+          pz = Math.min((tz + 1) * TILE, Math.max(tz * TILE, z));
+        const ref = own >= 0 ? this.heightAt(own, px, pz) : y;
+        const centre =
+          from >= 0 && tx === cellOf(x) && tz === cellOf(z) && from % this.WH !== tz * this.W + tx;
+        if (Number.isNaN(this.stepOnto(tx, tz, ref, px, pz, open, centre ? from : -1, y)))
+          return true;
+      }
     return false;
   }
   /** Axis-separated slide; `pos.y` is the floor height it stands on and follows stairs. Mutates and returns `pos`. */
   moveSlide<T extends Pos3>(pos: T, dx: number, dz: number, r: number, open: number): T {
     const multi = this.levels > 1;
-    const from = () => { if (!multi) return -1; const n = this.nodeAt(pos.x, pos.y, pos.z); return this.blocked(n, open) ? -1 : n; };
+    const from = () => {
+      if (!multi) return -1;
+      const n = this.nodeAt(pos.x, pos.y, pos.z);
+      return this.blocked(n, open) ? -1 : n;
+    };
     if (dx !== 0 && !this.boxBlocked(pos.x + dx, pos.y, pos.z, r, open, from())) pos.x += dx;
     if (dz !== 0 && !this.boxBlocked(pos.x, pos.y, pos.z + dz, r, open, from())) pos.z += dz;
     if (this.levels > 1) {
@@ -1220,12 +2170,24 @@ export class Level {
    * First solid thing along a 3D ray from (ox,oy,oz) in unit direction (dx,dy,dz): walls, tall props,
    * closed doors, floor slabs, indoor ceilings and the ground. Distance, or maxDist if clear.
    */
-  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, open: number): number {
-    let tx = cellOf(ox), tz = cellOf(oz);
-    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
-    const ddx = dx !== 0 ? Math.abs(TILE / dx) : Infinity, ddz = dz !== 0 ? Math.abs(TILE / dz) : Infinity;
-    let tmx = dx !== 0 ? ((dx > 0 ? (tx + 1) * TILE - ox : ox - tx * TILE) / Math.abs(dx)) : Infinity;
-    let tmz = dz !== 0 ? ((dz > 0 ? (tz + 1) * TILE - oz : oz - tz * TILE) / Math.abs(dz)) : Infinity;
+  ray(
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+    open: number,
+  ): number {
+    let tx = cellOf(ox),
+      tz = cellOf(oz);
+    const sx = dx > 0 ? 1 : -1,
+      sz = dz > 0 ? 1 : -1;
+    const ddx = dx !== 0 ? Math.abs(TILE / dx) : Infinity,
+      ddz = dz !== 0 ? Math.abs(TILE / dz) : Infinity;
+    let tmx = dx !== 0 ? (dx > 0 ? (tx + 1) * TILE - ox : ox - tx * TILE) / Math.abs(dx) : Infinity;
+    let tmz = dz !== 0 ? (dz > 0 ? (tz + 1) * TILE - oz : oz - tz * TILE) / Math.abs(dz) : Infinity;
     let tIn = 0;
     for (;;) {
       if (!this.inBounds(tx, tz)) return tIn;
@@ -1233,19 +2195,43 @@ export class Level {
       const hit = this.cellHit(tx, tz, ox, oy, oz, dx, dy, dz, tIn, tOut, open);
       if (hit >= 0) return hit;
       if (tOut >= maxDist) return maxDist;
-      if (tmx < tmz) { tmx += ddx; tx += sx; } else { tmz += ddz; tz += sz; }
+      if (tmx < tmz) {
+        tmx += ddx;
+        tx += sx;
+      } else {
+        tmz += ddz;
+        tz += sz;
+      }
       tIn = tOut;
     }
   }
   /** Earliest t in [t0, t1] where a ray at height oy + dy * t is inside [a, b], or -1. */
   private ivHit(a: number, b: number, oy: number, dy: number, t0: number, t1: number): number {
     if (dy === 0) return oy < a || oy > b || t0 > t1 ? -1 : t0;
-    const ta = (a - oy) / dy, tb = (b - oy) / dy, s = Math.max(t0, Math.min(ta, tb)), e = Math.min(t1, Math.max(ta, tb));
+    const ta = (a - oy) / dy,
+      tb = (b - oy) / dy,
+      s = Math.max(t0, Math.min(ta, tb)),
+      e = Math.min(t1, Math.max(ta, tb));
     return s <= e ? s : -1;
   }
   /** Earliest t in [t0, t1] where the ray's height is inside a solid interval of tile (tx,tz), or -1. */
-  private cellHit(tx: number, tz: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, t0: number, t1: number, open: number): number {
-    const c = tz * this.W + tx, n = this.colN[c], o = c * MAXI * 2, col = this.col;
+  private cellHit(
+    tx: number,
+    tz: number,
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    t0: number,
+    t1: number,
+    open: number,
+  ): number {
+    const c = tz * this.W + tx,
+      n = this.colN[c],
+      o = c * MAXI * 2,
+      col = this.col;
     let best = -1;
     // Intervals are half-open at the top, so a point lying exactly on a floor is not inside it.
     for (let k = 0; k < n; k++) {
@@ -1255,7 +2241,7 @@ export class Level {
     if (this.colDoor[c]) {
       for (let k = 0; k < this.levels; k++) {
         const d = this.def.doorCell[k * this.WH + c];
-        if (d < 0 || (open & (1 << d))) continue;
+        if (d < 0 || open & (1 << d)) continue;
         const s = this.ivHit(k * STOREY, (k + 1) * STOREY, oy, dy, t0, t1);
         if (s >= 0 && (best < 0 || s < best)) best = s;
       }
@@ -1267,9 +2253,12 @@ export class Level {
         const nd = k * this.WH + c;
         if (!this.def.ramp[nd]) continue;
         const gap = (t: number) => oy + dy * t - this.heightAt(nd, ox + dx * t, oz + dz * t);
-        const base = k * STOREY, g0 = gap(t0), g1 = gap(t1);
+        const base = k * STOREY,
+          g0 = gap(t0),
+          g1 = gap(t1);
         // Only the solid wedge between the storey's floor and the ramp surface.
-        const y0 = oy + dy * t0, y1 = oy + dy * t1;
+        const y0 = oy + dy * t0,
+          y1 = oy + dy * t1;
         if (Math.max(y0, y1) < base) continue;
         let t = -1;
         if (g0 < -1e-3 && y0 >= base) t = t0;
@@ -1280,13 +2269,26 @@ export class Level {
     return best;
   }
   /** Clear line between two points (metres, any heights). */
-  hasLOS(ax: number, ay: number, az: number, bx: number, by: number, bz: number, open: number): boolean {
-    const dx = bx - ax, dy = by - ay, dz = bz - az, d = Math.hypot(dx, dy, dz);
+  hasLOS(
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    open: number,
+  ): boolean {
+    const dx = bx - ax,
+      dy = by - ay,
+      dz = bz - az,
+      d = Math.hypot(dx, dy, dz);
     if (d < 0.001) return true;
     return this.ray(ax, ay, az, dx / d, dy / d, dz / d, d, open) >= d - 0.001;
   }
   /** Eye-to-eye sight between two things standing at floor heights a.y and b.y (eyes `eye` m up). */
-  sees(a: Pos3, b: Pos3, open: number, eye = 1.2): boolean { return this.hasLOS(a.x, a.y + eye, a.z, b.x, b.y + eye, b.z, open); }
+  sees(a: Pos3, b: Pos3, open: number, eye = 1.2): boolean {
+    return this.hasLOS(a.x, a.y + eye, a.z, b.x, b.y + eye, b.z, open);
+  }
 
   /**
    * BFS distance (tiles) over the walk graph from source nodes; 32767 = unreachable. `out` must have N
@@ -1294,21 +2296,29 @@ export class Level {
    * (the first listed on a tie); unreached nodes keep stale values.
    */
   distanceField(sources: number[], open: number, out?: Int16Array, owner?: Int8Array): Int16Array {
-    const N = this.N, adj = this.adj;
+    const N = this.N,
+      adj = this.adj;
     const dist = out || new Int16Array(N);
     dist.fill(32767);
     const queue = new Int32Array(N);
-    let head = 0, tail = 0;
+    let head = 0,
+      tail = 0;
     for (let i = 0; i < sources.length; i++) {
       const s = sources[i];
-      if (s >= 0 && s < N && dist[s] !== 0) { dist[s] = 0; queue[tail++] = s; if (owner) owner[s] = i; }
+      if (s >= 0 && s < N && dist[s] !== 0) {
+        dist[s] = 0;
+        queue[tail++] = s;
+        if (owner) owner[s] = i;
+      }
     }
     while (head < tail) {
-      const c = queue[head++], d = dist[c] + 1;
+      const c = queue[head++],
+        d = dist[c] + 1;
       for (let k = 0; k < 4; k++) {
         const m = adj[c * 4 + k];
         if (m < 0 || dist[m] <= d || this.blocked(m, open)) continue;
-        dist[m] = d; queue[tail++] = m;
+        dist[m] = d;
+        queue[tail++] = m;
         if (owner) owner[m] = owner[c];
       }
     }
@@ -1321,11 +2331,21 @@ export class Level {
   neighbors8(n: number, open: number, out: number[]): number {
     const adj = this.adj;
     let k = 0;
-    for (let i = 0; i < 4; i++) { const m = adj[n * 4 + i]; if (m >= 0 && !this.blocked(m, open)) out[k++] = m; }
-    for (const [a, b] of [[0, 2], [0, 3], [1, 2], [1, 3]]) {
-      const ma = adj[n * 4 + a], mb = adj[n * 4 + b];
+    for (let i = 0; i < 4; i++) {
+      const m = adj[n * 4 + i];
+      if (m >= 0 && !this.blocked(m, open)) out[k++] = m;
+    }
+    for (const [a, b] of [
+      [0, 2],
+      [0, 3],
+      [1, 2],
+      [1, 3],
+    ]) {
+      const ma = adj[n * 4 + a],
+        mb = adj[n * 4 + b];
       if (ma < 0 || mb < 0 || this.blocked(ma, open) || this.blocked(mb, open)) continue;
-      const d1 = adj[ma * 4 + b], d2 = adj[mb * 4 + a];
+      const d1 = adj[ma * 4 + b],
+        d2 = adj[mb * 4 + a];
       if (d1 >= 0 && d1 === d2 && !this.blocked(d1, open)) out[k++] = d1;
     }
     return k;
@@ -1345,9 +2365,11 @@ export class Level {
   // ------------------------------------------------------------ construction
   /** Floor height range [lo, hi] along the edge of node n facing neighbour direction k (absolute metres). */
   private edge(n: number, k: number): [number, number] {
-    const base = this.lvOf(n) * STOREY, r = this.def.ramp[n];
+    const base = this.lvOf(n) * STOREY,
+      r = this.def.ramp[n];
     if (!r) return [base, base];
-    const lo = base + this.def.rampLo[n], hi = base + this.def.rampHi[n];
+    const lo = base + this.def.rampLo[n],
+      hi = base + this.def.rampHi[n];
     // k: 0 +x, 1 -x, 2 +z, 3 -z. Ramp r rises toward RAMP_DX/DZ[r].
     const [ex, ez] = NEI[k];
     if (ex === RAMP_DX[r] && ez === RAMP_DZ[r]) return [hi, hi];
@@ -1356,44 +2378,64 @@ export class Level {
   }
   private buildGraph(): void {
     const { W, H, WH, levels, def, adj } = this;
-    for (let k = 0; k < levels; k++) for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
-      const n = k * WH + z * W + x;
-      if (def.solid[n] === 1) continue;
-      for (let d = 0; d < 4; d++) {
-        const nx = x + NEI[d][0], nz = z + NEI[d][1];
-        if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
-        const [alo, ahi] = this.edge(n, d);
-        let best = -1, bd = Infinity;
-        for (let j = Math.max(0, k - 1); j <= Math.min(levels - 1, k + 1); j++) {
-          const m = j * WH + nz * W + nx;
-          if (def.solid[m] === 1) continue;
-          const [blo, bhi] = this.edge(m, d ^ 1);
-          let gap: number;
-          if (Number.isNaN(alo) || Number.isNaN(blo)) {
-            // Side by side on a ramp: only alongside the same flight (wide stairs).
-            if (!(Number.isNaN(alo) && Number.isNaN(blo) && def.ramp[n] === def.ramp[m] && Math.abs(def.rampLo[n] - def.rampLo[m]) < 0.01 && j === k)) continue;
-            gap = 0;
-          } else gap = Math.max(0, blo - ahi, alo - bhi);
-          if (gap <= STEP_UP && gap < bd) { bd = gap; best = m; }
+    for (let k = 0; k < levels; k++)
+      for (let z = 0; z < H; z++)
+        for (let x = 0; x < W; x++) {
+          const n = k * WH + z * W + x;
+          if (def.solid[n] === 1) continue;
+          for (let d = 0; d < 4; d++) {
+            const nx = x + NEI[d][0],
+              nz = z + NEI[d][1];
+            if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
+            const [alo, ahi] = this.edge(n, d);
+            let best = -1,
+              bd = Infinity;
+            for (let j = Math.max(0, k - 1); j <= Math.min(levels - 1, k + 1); j++) {
+              const m = j * WH + nz * W + nx;
+              if (def.solid[m] === 1) continue;
+              const [blo, bhi] = this.edge(m, d ^ 1);
+              let gap: number;
+              if (Number.isNaN(alo) || Number.isNaN(blo)) {
+                // Side by side on a ramp: only alongside the same flight (wide stairs).
+                if (!(
+                  Number.isNaN(alo) &&
+                  Number.isNaN(blo) &&
+                  def.ramp[n] === def.ramp[m] &&
+                  Math.abs(def.rampLo[n] - def.rampLo[m]) < 0.01 &&
+                  j === k
+                ))
+                  continue;
+                gap = 0;
+              } else gap = Math.max(0, blo - ahi, alo - bhi);
+              if (gap <= STEP_UP && gap < bd) {
+                bd = gap;
+                best = m;
+              }
+            }
+            adj[n * 4 + d] = best;
+          }
         }
-        adj[n * 4 + d] = best;
-      }
-    }
   }
   /** How high an opaque prop stops shots and sight, metres above its floor (its drawn height: client/src/world.ts drawProp). */
   private propTop(p: Prop): number {
     if (p.type !== 'tank') return PROP_TOP[p.type] ?? 2.4;
     const wid = Math.min(p.w, p.d) * TILE;
-    if (p.w !== p.d) { const R = Math.min(wid / 2 - 0.15, 1.3); return 0.75 + 2 * R + 0.15; } // a tanker car
+    if (p.w !== p.d) {
+      const R = Math.min(wid / 2 - 0.15, 1.3);
+      return 0.75 + 2 * R + 0.15;
+    } // a tanker car
     // An upright tank stops under a ceiling (an indoor floor, or a storey built over it), dome included.
-    const lv = p.lv ?? 0, def = this.def, R = wid / 2 - 0.2;
+    const lv = p.lv ?? 0,
+      def = this.def,
+      R = wid / 2 - 0.2;
     let covered = false;
-    for (let z = p.z; z < p.z + p.d && !covered; z++) for (let x = p.x; x < p.x + p.w && !covered; x++) {
-      if (!this.inBounds(x, z)) continue;
-      const n = this.node(x, z, lv);
-      if (def.floor[n] === F.NONE) continue;
-      covered = isIndoor(def.floor[n]) || (lv + 1 < this.levels && !def.air[n + this.WH]);
-    }
+    for (let z = p.z; z < p.z + p.d && !covered; z++)
+      for (let x = p.x; x < p.x + p.w && !covered; x++) {
+        if (!this.inBounds(x, z)) continue;
+        const n = this.node(x, z, lv);
+        if (def.floor[n] === F.NONE) continue;
+        covered = isIndoor(def.floor[n]) || (lv + 1 < this.levels && !def.air[n + this.WH]);
+      }
     const h = covered ? Math.min(9, 2 + wid, CEIL_H - 0.15 - R * 0.3) : Math.min(9, 2 + wid);
     return h + R * 0.3;
   }
@@ -1404,29 +2446,43 @@ export class Level {
     const propTop = new Float32Array(this.N);
     for (const p of def.props) {
       if (PROP_OPAQUE[p.type] === false) continue; // see-through: stops nothing
-      const h = this.propTop(p), lv = p.lv ?? 0;
-      for (let z = p.z; z < p.z + p.d; z++) for (let x = p.x; x < p.x + p.w; x++) {
-        if (!this.inBounds(x, z)) continue;
-        const n = this.node(x, z, lv);
-        propTop[n] = Math.max(propTop[n], h);
-      }
+      const h = this.propTop(p),
+        lv = p.lv ?? 0;
+      for (let z = p.z; z < p.z + p.d; z++)
+        for (let x = p.x; x < p.x + p.w; x++) {
+          if (!this.inBounds(x, z)) continue;
+          const n = this.node(x, z, lv);
+          propTop[n] = Math.max(propTop[n], h);
+        }
     }
     for (let c = 0; c < WH; c++) {
       const o = c * MAXI * 2;
       let m = 0;
-      const add = (a: number, b: number) => { if (m < MAXI) { this.col[o + m * 2] = a; this.col[o + m * 2 + 1] = b; m++; } };
+      const add = (a: number, b: number) => {
+        if (m < MAXI) {
+          this.col[o + m * 2] = a;
+          this.col[o + m * 2 + 1] = b;
+          m++;
+        }
+      };
       add(-INF_Y, 0); // the ground
       for (let k = 0; k < levels; k++) {
-        const n = k * WH + c, base = k * STOREY;
+        const n = k * WH + c,
+          base = k * STOREY;
         if (k > 0 && slab(n)) add(base - 0.12, base);
         const wall = def.floor[n] === F.NONE && !def.air[n];
         if (wall && (k === 0 || def.wallH[n] > 0)) {
           // A wall stack: up to the floor above it if one was carved there, else as tall as the sky.
           // Walls stacked on top (auto or authored) are part of the same stack.
-          let top = INF_Y, stackTop = def.wallH[n], j = k + 1;
+          let top = INF_Y,
+            stackTop = def.wallH[n],
+            j = k + 1;
           for (; j < levels; j++) {
             const u = j * WH + c;
-            if (def.floor[u] === F.NONE && !def.air[u]) { stackTop = Math.max(stackTop, def.wallH[u]); continue; }
+            if (def.floor[u] === F.NONE && !def.air[u]) {
+              stackTop = Math.max(stackTop, def.wallH[u]);
+              continue;
+            }
             if (slab(u)) top = j * STOREY; // a roof or upper storey built on it
             // Under open air a wall stops at its drawn top (client/src/worldkit.ts storeysOf): you see and
             // shoot over a low roof, a fence or a stair rail, from beside it or from higher up.
@@ -1439,18 +2495,24 @@ export class Level {
           // A wall face beside an indoor floor is drawn up to that room's ceiling (client/src/arch.ts),
           // however low the wall: from inside it is a solid room wall (Bertha's car in ch3).
           if (top < INF_Y) {
-            const cx = c % this.W, cz = (c / this.W) | 0;
+            const cx = c % this.W,
+              cz = (c / this.W) | 0;
             for (let i = k; i < Math.min(j, levels); i++) {
               for (const [ex, ez] of NEI) {
-                const x = cx + ex, z = cz + ez;
-                if (this.inBounds(x, z) && isIndoor(def.floor[i * WH + z * this.W + x])) { top = Math.max(top, i * STOREY + CEIL_H); break; }
+                const x = cx + ex,
+                  z = cz + ez;
+                if (this.inBounds(x, z) && isIndoor(def.floor[i * WH + z * this.W + x])) {
+                  top = Math.max(top, i * STOREY + CEIL_H);
+                  break;
+                }
               }
             }
           }
           add(base, top);
         } else if (!wall && def.propCell[n] && def.opaque[n]) add(base, base + (propTop[n] || 2.4));
         // Indoor ceiling with nothing built on top: a roof at CEIL_H.
-        if (isIndoor(def.floor[n]) && !def.ramp[n] && (k === levels - 1 || !slab(n + WH))) add(base + CEIL_H, base + CEIL_H + 0.3);
+        if (isIndoor(def.floor[n]) && !def.ramp[n] && (k === levels - 1 || !slab(n + WH)))
+          add(base + CEIL_H, base + CEIL_H + 0.3);
       }
       this.colN[c] = m;
     }

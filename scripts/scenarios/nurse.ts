@@ -27,7 +27,11 @@ function nurseInArena(t: T): Zombie {
 function popBag(t: T, n: Zombie, i: number): number {
   let shots = 0;
   const bit = BFLAG.NURSE_BAG0 << i;
-  while (!(auxFlags(n.aux) & bit) && shots < 20) { t.fire(t.me, n, { part: BPART.BAG0 + i }); t.ticks(4); shots++; }
+  while (!(auxFlags(n.aux) & bit) && shots < 20) {
+    t.fire(t.me, n, { part: BPART.BAG0 + i });
+    t.ticks(4);
+    shots++;
+  }
   t.expect(auxFlags(n.aux) & bit, `bag ${i} popped`);
   return shots;
 }
@@ -56,21 +60,26 @@ function tuckGap(t: T, n: Zombie): number {
 export default [
   scenario({
     name: 'nurse-tuck-revive',
-    about: 'A common killed within 10 m is beamed (TUCK) and stands back up 1.5 s later (TUCK_RISE)',
+    about:
+      'A common killed within 10 m is beamed (TUCK) and stands back up 1.5 s later (TUCK_RISE)',
     run(t) {
       const n = nurseInArena(t);
       corpse(t, n);
       const walkers = () => t.zombies('walker').length;
       t.eq(walkers(), 0, 'the walker is dead');
       t.until(() => bfx(t, BFX.TUCK).length > 0, NURSE.firstTuck + 0.5, 'TUCK');
-      const tuck = bfx(t, BFX.TUCK)[0], at = t.time;
+      const tuck = bfx(t, BFX.TUCK)[0],
+        at = t.time;
       t.eq(tuck[6], NURSE.riseDelay, 'TUCK a = rise delay');
       t.eq(auxAct(n.aux), BACT.nurse.TUCK, 'act TUCK');
       t.until(() => bfx(t, BFX.TUCK_RISE).length > 0, NURSE.riseDelay + 0.2, 'TUCK_RISE');
       t.expect(Math.abs(t.time - at - NURSE.riseDelay) < 0.1, 'rises after riseDelay');
       const rise = bfx(t, BFX.TUCK_RISE)[0];
       const back = t.zombie(rise[6] as number);
-      t.expect(back && ZTYPES[back.type].id === 'walker', 'the walker is back (TUCK_RISE a = its id)');
+      t.expect(
+        back && ZTYPES[back.type].id === 'walker',
+        'the walker is back (TUCK_RISE a = its id)',
+      );
       // Too far: a corpse 14 m away is left alone.
       t.room.damageZombie(back!, 999, t.me, false);
       t.room.corpses(); // (prune)
@@ -82,7 +91,8 @@ export default [
   }),
   scenario({
     name: 'nurse-bags-enrage',
-    about: 'Each popped IV bag slows her tucks (5 -> 7.5 -> 11 s); all three: no tucks, enraged (faster, 30 melee)',
+    about:
+      'Each popped IV bag slows her tucks (5 -> 7.5 -> 11 s); all three: no tucks, enraged (faster, 30 melee)',
     run(t) {
       const n = nurseInArena(t);
       const hp0 = n.hp;
@@ -113,12 +123,17 @@ export default [
       t.cmd('god off');
       const since = t.time;
       t.until(() => t.events('hurt', since).some((e) => e[1] === t.me.id), 8, 'an enraged swing');
-      t.eq(t.events('hurt', since).find((e) => e[1] === t.me.id)![2], NURSE.enragedDmg, 'enraged melee damage');
+      t.eq(
+        t.events('hurt', since).find((e) => e[1] === t.me.id)![2],
+        NURSE.enragedDmg,
+        'enraged melee damage',
+      );
     },
   }),
   scenario({
     name: 'nurse-sheet-shove',
-    about: 'Arm back, sheet thrown at the survivor 10 m away (in sight), they are covered; a teammate shove clears it',
+    about:
+      'Arm back, sheet thrown at the survivor 10 m away (in sight), they are covered; a teammate shove clears it',
     run(t) {
       t.cmd('god on all');
       t.cmd('tp arena');
@@ -132,13 +147,19 @@ export default [
       t.eq(n.st, ZSTATE.WINDUP, 'ZSTATE.WINDUP during the arm-back (the sound cue)');
       t.until(() => bfx(t, BFX.SHEET_THROW).length > 0, NURSE.sheetWindup + 0.1, 'SHEET_THROW');
       const th = bfx(t, BFX.SHEET_THROW)[0];
-      t.expect(th[6] === t.me.id && th[7] === NURSE.sheetFlight, 'thrown at the tester, flight time');
+      t.expect(
+        th[6] === t.me.id && th[7] === NURSE.sheetFlight,
+        'thrown at the tester, flight time',
+      );
       t.until(() => t.me.sheetT > 0, NURSE.sheetFlight + 0.1, 'covered');
       t.expect(t.state().players[0].status & PSTATUS.SHEET, 'SHEET status');
       t.cmd('bot add Helper shove');
       const helper = t.player('Helper');
       t.until(() => t.me.sheetT === 0, NURSE.sheetTime - 0.3, 'shoved off before it wears off');
-      t.expect(t.events('sheet').some((e) => e[1] === t.me.id && e[2] === 0 && e[3] === helper.id), "'sheet' off, by Helper");
+      t.expect(
+        t.events('sheet').some((e) => e[1] === t.me.id && e[2] === 0 && e[3] === helper.id),
+        "'sheet' off, by Helper",
+      );
       // The next one is dodged: step 3 m aside while it flies.
       s.sheetCd = 0;
       t.until(() => bfx(t, BFX.SHEET_THROW).length > 1, NURSE.sheetWindup + 0.5, 'second throw');

@@ -7,14 +7,24 @@ export const rand = (a: number, b: number) => a + Math.random() * (b - a);
 export const r2 = (v: number) => Math.round(v * 100) / 100;
 // Overridable so the smoke test doesn't have to sit through holdouts.
 export const HOLD_SCALE = Number(process.env.HOLDOUT_SCALE) || 1;
-export const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+export const DIRS8 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 1],
+  [1, -1],
+  [-1, 1],
+  [-1, -1],
+];
 /**
  * Storeys (shared/level.ts). Sight tests run eye to eye, EYE m above each thing's floor height. REACH_DY:
  * the most floor-height difference across which bites, melee, shoves, pickups, revives and floor hazards
  * connect (a flight of stairs is within it, the storey above is not: a zombie in the street can't bite
  * someone on the roof over it).
  */
-export const EYE = 1.2, REACH_DY = 1.6;
+export const EYE = 1.2,
+  REACH_DY = 1.6;
 /**
  * Dormant wanderers, placed once per region per attempt (regions and density: shared/regions.ts).
  * Every `every` s the director measures each region's distance from the team on `reach` (path tiles
@@ -29,8 +39,18 @@ export const EYE = 1.2, REACH_DY = 1.6;
  * At the cap, sleepers from spent regions more than `evict` tiles away make room for unspent ones.
  */
 export const WANDERERS = {
-  every: 1, act: 40, near: 10, far: 56, cull: 64, evict: 28, visit: 4, max: 40,
-  roll: [0.75, 1.25] as const, clump: [0.55, 0.3, 0.15] as const, triesPer: 6, triesMax: 160,
+  every: 1,
+  act: 40,
+  near: 10,
+  far: 56,
+  cull: 64,
+  evict: 28,
+  visit: 4,
+  max: 40,
+  roll: [0.75, 1.25] as const,
+  clump: [0.55, 0.3, 0.15] as const,
+  triesPer: 6,
+  triesMax: 160,
 };
 /** Director spawns never appear closer than this (metres) to any survivor. */
 export const MIN_SPAWN_DIST = 16;
@@ -45,7 +65,11 @@ export const ZONE_GUN_GAP = 30;
 /** Horde waves: members spawn within CLUSTER tiles of their source; FLANK_CHANCE that a big team-sourced
  * wave (FLANK_MIN+) also comes from a second side; NOISE_REACH: how far (path tiles) a noise source may sit
  * from the noise; GOO_HUNT: seconds a gooed survivor stays marked (wave members chase them first). */
-export const CLUSTER = 3, FLANK_CHANCE = 0.22, FLANK_MIN = 10, NOISE_REACH = 12, GOO_HUNT = 12;
+export const CLUSTER = 3,
+  FLANK_CHANCE = 0.22,
+  FLANK_MIN = 10,
+  NOISE_REACH = 12,
+  GOO_HUNT = 12;
 
 /**
  * Adaptive pacing (L4D-style). Each survivor has an intensity 0..100 that rises when they are hurt,
@@ -56,12 +80,20 @@ export const CLUSTER = 3, FLANK_CHANCE = 0.22, FLANK_MIN = 10, NOISE_REACH = 12,
 export const DIRECTOR = {
   // Intensity gains.
   dmg: 0.8, // per hp of damage taken
-  down: 35, pin: 25, leap: 15, charge: 12, goo: 15,
+  down: 35,
+  pin: 25,
+  leap: 15,
+  charge: 12,
+  goo: 15,
   // Per zombie that dies within killR of the survivor; killFar for one further out, within killFarR
   // (fighting at range still builds toward a breather, just slower).
-  kill: 2, killR: 6, killFar: 1, killFarR: 15,
+  kill: 2,
+  killR: 6,
+  killFar: 1,
+  killFarR: 15,
   // Intensity decay: per second, only while no active zombie is within engageR (and not pinned).
-  decay: 4, engageR: 9,
+  decay: 4,
+  engageR: 9,
   peak: 70, // team intensity that ends BUILD_UP
   // BUILD_UP also ends (-> SUSTAIN) after this long (rolled, x difficulty `build`), so a team that
   // never gets hurt enough to peak still gets its FADE/RELAX breathers.
@@ -69,12 +101,20 @@ export const DIRECTOR = {
   sustain: [3, 5] as const,
   // FADE ends when the wave queue is empty and at most fadeQuiet active walkers are within
   // fadeNear path tiles of the team, or after fadeMax.
-  fadeQuiet: 3, fadeNear: 15, fadeMax: 25,
+  fadeQuiet: 3,
+  fadeNear: 15,
+  fadeMax: 25,
   // RELAX: at least relaxMin, then until relaxMax (rolled) or the team advances relaxAdvance tiles.
-  relaxMin: 15, relaxMax: [30, 45] as const, relaxAdvance: 20,
+  relaxMin: 15,
+  relaxMax: [30, 45] as const,
+  relaxAdvance: 20,
   // Mob timer: counts down only in BUILD_UP; x mobMove while the team advanced in the last
   // advanceWindow, x mobStill otherwise.
-  mobFirst: [80, 110] as const, mobEvery: [75, 120] as const, mobMove: 1.4, mobStill: 0.6, advanceWindow: 8,
+  mobFirst: [80, 110] as const,
+  mobEvery: [75, 120] as const,
+  mobMove: 1.4,
+  mobStill: 0.6,
+  advanceWindow: 8,
   mobAfterHoldout: [70, 100] as const,
   // Anti-camping: this long in BUILD_UP without progress (outside holdouts/safe rooms) -> a horde from behind.
   camp: 80,
@@ -91,12 +131,30 @@ export const DIRECTOR = {
    * `place[type]`: chance of [ahead, level/flank, behind] the team; the rest anywhere.
    */
   specials: {
-    slots: [2, 2, 3, 4], first: [20, 30] as const, fill: [4, 8] as const,
-    cd: { [ZT.LEAPER]: [16, 26], [ZT.PUFFER]: [18, 28], [ZT.CHARGER]: [24, 36], [ZT.DROOLER]: [18, 28], [ZT.SNATCHER]: [22, 32], [ZT.PIGGYBACK]: [20, 30] } as Record<number, readonly [number, number]>,
-    maxWait: 22, blownWait: 3, holdNear: 6, holdFar: 10, closeTiles: 4, spotR: 26, spotClose: 9, spotCone: 0.6,
+    slots: [2, 2, 3, 4],
+    first: [20, 30] as const,
+    fill: [4, 8] as const,
+    cd: {
+      [ZT.LEAPER]: [16, 26],
+      [ZT.PUFFER]: [18, 28],
+      [ZT.CHARGER]: [24, 36],
+      [ZT.DROOLER]: [18, 28],
+      [ZT.SNATCHER]: [22, 32],
+      [ZT.PIGGYBACK]: [20, 30],
+    } as Record<number, readonly [number, number]>,
+    maxWait: 22,
+    blownWait: 3,
+    holdNear: 6,
+    holdFar: 10,
+    closeTiles: 4,
+    spotR: 26,
+    spotClose: 9,
+    spotCone: 0.6,
     place: {
       [ZT.CHARGER]: [0.75, 0.2, 0], // needs a straight run at the team: meet them head on
-      [ZT.LEAPER]: [0.1, 0.5, 0.3], [ZT.PUFFER]: [0.15, 0.45, 0.3], [ZT.DROOLER]: [0.1, 0.5, 0.3],
+      [ZT.LEAPER]: [0.1, 0.5, 0.3],
+      [ZT.PUFFER]: [0.15, 0.45, 0.3],
+      [ZT.DROOLER]: [0.1, 0.5, 0.3],
       [ZT.ALARM]: [0.6, 0.25, 0], // has to be found to matter
       [ZT.SNATCHER]: [0.2, 0.55, 0.2], // pulls from a side street
       [ZT.PIGGYBACK]: [0.1, 0.4, 0.45], // jumps the back marker
@@ -105,7 +163,12 @@ export const DIRECTOR = {
     // other) from every standing teammate for `lonerTime` s is singled out until back within
     // `lonerExit` m. `lonerBias` of special spawns then come `lonerSpawn` path tiles from them, and
     // specials within `lonerReach` path tiles of them go for them (unless someone is within 4 m).
-    lonerDist: 14, lonerExit: 11, lonerTime: 2, lonerBias: 0.7, lonerSpawn: [6, 14] as const, lonerReach: 30,
+    lonerDist: 14,
+    lonerExit: 11,
+    lonerTime: 2,
+    lonerBias: 0.7,
+    lonerSpawn: [6, 14] as const,
+    lonerReach: 30,
   },
   /**
    * Roaming Brute (L4D Tank-flow style). Each attempt (fresh start or checkpoint restart) rolls, with
@@ -119,8 +182,14 @@ export const DIRECTOR = {
    * anti-camping pause (it is the peak; specials still fill their slots).
    */
   boss: {
-    chance: 0.8, scriptedChance: 0.4, band: [0.3, 0.7] as const, minAhead: 20,
-    clearance: 25, scriptGap: 70, tries: 12, spawn: [12, 24] as const,
+    chance: 0.8,
+    scriptedChance: 0.4,
+    band: [0.3, 0.7] as const,
+    minAhead: 20,
+    clearance: 25,
+    scriptGap: 70,
+    tries: 12,
+    spawn: [12, 24] as const,
   },
   /**
    * The Weeper (L4D Witch style): each attempt rolls, with `chance` (x difficulty `brute`), a point in
@@ -128,11 +197,21 @@ export const DIRECTOR = {
    * holdout, where the campaign has introduced her (INTRO). When the team's route progress passes it
    * she is put down `spawn` path tiles ahead, out of sight, sitting. Never during a holdout.
    */
-  weeper: { chance: 0.55, band: [0.12, 0.9] as const, minAhead: 25, clearance: 14, tries: 10, spawn: [14, 26] as const },
+  weeper: {
+    chance: 0.55,
+    band: [0.12, 0.9] as const,
+    minAhead: 25,
+    clearance: 14,
+    tries: 10,
+    spawn: [14, 26] as const,
+  },
   /** Chance a common spawns as an uncommon variant, once INTRO has introduced it. */
   // The Hardhat (chapter 5 on: INTRO.at / from [20]): about one common in twelve, on top of the Tinpots and Raincoats,
   // a flat share of every common spawned (no per-area mix). Chapters 1-4 never roll it, so their draws are unchanged.
-  uncommon: { [ZT.TINPOT]: 0.07, [ZT.RAINCOAT]: 0.06, [ZT.HARDHAT]: 0.08 } as Record<number, number>,
+  uncommon: { [ZT.TINPOT]: 0.07, [ZT.RAINCOAT]: 0.06, [ZT.HARDHAT]: 0.08 } as Record<
+    number,
+    number
+  >,
   /**
    * Ambient trickle (BUILD_UP/SUSTAIN only, outside holdouts): one running walker every `every` s
    * (minus `perPlayer` s per survivor) while fewer than `target[0] + target[1] * n` commons are up.
@@ -143,8 +222,16 @@ export const DIRECTOR = {
    * from one hidden spot with chance `clumpChance` (if the target has room).
    */
   ambient: {
-    every: [1.6, 3.2] as const, perPlayer: 0.25, minEvery: 0.5, target: [3, 3] as const,
-    rampFrom: 0.45, rampTime: 60, ease: 0.4, sustain: 1, clumpChance: 0.25, clump: [2, 3] as const,
+    every: [1.6, 3.2] as const,
+    perPlayer: 0.25,
+    minEvery: 0.5,
+    target: [3, 3] as const,
+    rampFrom: 0.45,
+    rampTime: 60,
+    ease: 0.4,
+    sustain: 1,
+    clumpChance: 0.25,
+    clump: [2, 3] as const,
   },
   /**
    * Straggler cull (every `every` ticks): an active common or special (never the Brute or a sleeper)
@@ -178,16 +265,39 @@ export const DIRECTOR = {
    * from a storey below, up to `perchReach` path tiles further out than usual (trySpawnCell).
    */
   holdout: {
-    finalFrac: 0.2, finalSecs: [15, 20] as const, breath: [0.1, 6, 8] as const, shortBreath: [0.07, 4, 6] as const,
-    split: [0.35, 0.35, 0.3] as const, longHold: 90, shortHold: 40, bruteChance: 0.4,
-    horde: { wave: 1, breather: 0, specials: 0, brute: 0, final: 1.25 } as Record<HoldStageKind, number>,
-    trickle: { wave: 1.0, breather: 0, specials: 1.4, brute: 1.8, final: 0.5 } as Record<HoldStageKind, number>,
-    triPer: 0.12, triMin: 0.3,
+    finalFrac: 0.2,
+    finalSecs: [15, 20] as const,
+    breath: [0.1, 6, 8] as const,
+    shortBreath: [0.07, 4, 6] as const,
+    split: [0.35, 0.35, 0.3] as const,
+    longHold: 90,
+    shortHold: 40,
+    bruteChance: 0.4,
+    horde: { wave: 1, breather: 0, specials: 0, brute: 0, final: 1.25 } as Record<
+      HoldStageKind,
+      number
+    >,
+    trickle: { wave: 1.0, breather: 0, specials: 1.4, brute: 1.8, final: 0.5 } as Record<
+      HoldStageKind,
+      number
+    >,
+    triPer: 0.12,
+    triMin: 0.3,
     push: {
-      wave: [0, 0, 0, 0], breather: [0, 0, 0, 0], specials: [2, 2, 3, 3], brute: [0, 0, 0, 0], final: [2, 2, 3, 3],
+      wave: [0, 0, 0, 0],
+      breather: [0, 0, 0, 0],
+      specials: [2, 2, 3, 3],
+      brute: [0, 0, 0, 0],
+      final: [2, 2, 3, 3],
     } as Record<HoldStageKind, readonly number[]>,
-    wave2Push: [1, 2, 2, 3] as const, wave2Horde: 0.75, midHorde: 0.5,
-    pushWait: 6, maxSpecials: [2, 2, 3, 4] as const, drip: 7, perchReach: 16, perchMax: 300,
+    wave2Push: [1, 2, 2, 3] as const,
+    wave2Horde: 0.75,
+    midHorde: 0.5,
+    pushWait: 6,
+    maxSpecials: [2, 2, 3, 4] as const,
+    drip: 7,
+    perchReach: 16,
+    perchMax: 300,
     finalMsg: 'Here they come! Hold the line!',
   },
 };
@@ -213,14 +323,94 @@ export const DIRECTOR = {
  *  - `ladder`: most zombies on one ladder at once (the rest wait at its foot or top); 1 = single file.
  * Survivor-side rules (respawn, downs, medkit heal, solo self-revives) are shared/constants.ts SURVIVOR_RULES.
  */
-export const DIFFICULTY: Record<DifficultyId, {
-  peak: number; relax: number; build: number; mob: number; mobEvery: number; slots: readonly number[]; spCd: number;
-  ambient: number; wander: number; brute: number; bruteHp: number; spHp: number; dmg: number; intro: number; ladder: number;
-}> = {
-  easy: { peak: 0.75, relax: 1.3, build: 0.75, mob: 0.7, mobEvery: 1.3, slots: [-1, -1, -1, -1], spCd: 1.35, ambient: 0.6, wander: 0.8, brute: 0.6, bruteHp: 0.8, spHp: 0.85, dmg: 0.5, intro: -0.08, ladder: 1 },
-  normal: { peak: 1, relax: 1, build: 1, mob: 1, mobEvery: 1, slots: [0, 0, 0, 0], spCd: 1, ambient: 1, wander: 1, brute: 1, bruteHp: 1, spHp: 1, dmg: 1, intro: 0, ladder: 5 },
-  hard: { peak: 1.2, relax: 0.75, build: 1.3, mob: 1.25, mobEvery: 0.85, slots: [0, 0, 1, 1], spCd: 0.85, ambient: 1.2, wander: 1.2, brute: 1.15, bruteHp: 1.15, spHp: 1.1, dmg: 1.5, intro: 0.05, ladder: 5 },
-  nightmare: { peak: 1.35, relax: 0.55, build: 1.6, mob: 1.5, mobEvery: 0.7, slots: [1, 1, 1, 1], spCd: 0.7, ambient: 1.4, wander: 1.4, brute: 1.25, bruteHp: 1.3, spHp: 1.25, dmg: 2.2, intro: 0.1, ladder: Infinity },
+export const DIFFICULTY: Record<
+  DifficultyId,
+  {
+    peak: number;
+    relax: number;
+    build: number;
+    mob: number;
+    mobEvery: number;
+    slots: readonly number[];
+    spCd: number;
+    ambient: number;
+    wander: number;
+    brute: number;
+    bruteHp: number;
+    spHp: number;
+    dmg: number;
+    intro: number;
+    ladder: number;
+  }
+> = {
+  easy: {
+    peak: 0.75,
+    relax: 1.3,
+    build: 0.75,
+    mob: 0.7,
+    mobEvery: 1.3,
+    slots: [-1, -1, -1, -1],
+    spCd: 1.35,
+    ambient: 0.6,
+    wander: 0.8,
+    brute: 0.6,
+    bruteHp: 0.8,
+    spHp: 0.85,
+    dmg: 0.5,
+    intro: -0.08,
+    ladder: 1,
+  },
+  normal: {
+    peak: 1,
+    relax: 1,
+    build: 1,
+    mob: 1,
+    mobEvery: 1,
+    slots: [0, 0, 0, 0],
+    spCd: 1,
+    ambient: 1,
+    wander: 1,
+    brute: 1,
+    bruteHp: 1,
+    spHp: 1,
+    dmg: 1,
+    intro: 0,
+    ladder: 5,
+  },
+  hard: {
+    peak: 1.2,
+    relax: 0.75,
+    build: 1.3,
+    mob: 1.25,
+    mobEvery: 0.85,
+    slots: [0, 0, 1, 1],
+    spCd: 0.85,
+    ambient: 1.2,
+    wander: 1.2,
+    brute: 1.15,
+    bruteHp: 1.15,
+    spHp: 1.1,
+    dmg: 1.5,
+    intro: 0.05,
+    ladder: 5,
+  },
+  nightmare: {
+    peak: 1.35,
+    relax: 0.55,
+    build: 1.6,
+    mob: 1.5,
+    mobEvery: 0.7,
+    slots: [1, 1, 1, 1],
+    spCd: 0.7,
+    ambient: 1.4,
+    wander: 1.4,
+    brute: 1.25,
+    bruteHp: 1.3,
+    spHp: 1.25,
+    dmg: 2.2,
+    intro: 0.1,
+    ladder: Infinity,
+  },
 };
 /**
  * Horde focus (L4D-style "one at a time"): commons and the Brute all go for one survivor, the focus,
@@ -244,7 +434,16 @@ export const FOCUS = { near: 18, reconsider: 12, margin: 6, block: 2.4, beeline:
  * `stuckMove` m re-rolls its offset and tie choice, then takes the second-best neighbour, then
  * nudges it toward its node centre.
  */
-export const WALK = { ahead: 6, recheck: 8, reach: 0.5, accelTime: 0.22, startFrac: 0.5, cornerOff: 0.25, stuckT: 1.5, stuckMove: 1 };
+export const WALK = {
+  ahead: 6,
+  recheck: 8,
+  reach: 0.5,
+  accelTime: 0.22,
+  startFrac: 0.5,
+  cornerOff: 0.25,
+  stuckT: 1.5,
+  stuckMove: 1,
+};
 /**
  * Neighbour avoidance inside the walk steering (Room.steer), looked up in a per-tick spatial hash of
  * 1-tile cells. Another body within `range` x the two radii pushes the wanted velocity away from it
@@ -253,7 +452,14 @@ export const WALK = { ahead: 6, recheck: 8, reach: 0.5, accelTime: 0.22, startFr
  * one's own forward speed plus `slowAdd` x its speed, never below `slowMin` x its speed: a crowd
  * files through a door instead of piling into it. Anchored zombies (Room.anchored) don't avoid.
  */
-export const AVOID = { range: 1.4, gain: 0.5, ahead: 0.75, close: 1.35, slowMin: 0.75, slowAdd: 0.25 };
+export const AVOID = {
+  range: 1.4,
+  gain: 0.5,
+  ahead: 0.75,
+  close: 1.35,
+  slowMin: 0.75,
+  slowAdd: 0.25,
+};
 /**
  * Crowd-aware walk fields for commons (movement only: the director, spawner and culler read the
  * plain BFS fields). A weighted search over the same walk graph (Level.neighbors8) in half tiles:
@@ -277,7 +483,16 @@ export const CROWD = { per: 3, cap: 24, smooth: 1, free: 0.8, margin: 24 };
  * them to finish in `every` s, never on a tick that rebuilt the flow or crowd fields. Holders' and
  * the Puffer's fields search only as far as the holders and Puffers stand (plus CROWD.margin).
  */
-export const COVER = { every: 0.5, seen: 30, close: 60, puffer: 8, pufferRun: 9, same: 1.5, patience: 3, rays: 250 };
+export const COVER = {
+  every: 0.5,
+  seen: 30,
+  close: 60,
+  puffer: 8,
+  pufferRun: 9,
+  same: 1.5,
+  patience: 3,
+  rays: 250,
+};
 /**
  * Room.wsearch's bucket queue: a ring of `WS_RING` buckets holds every pending distance, which is
  * only sound while one step costs less than the ring (a diagonal 3 plus the extra cost of the node
@@ -296,7 +511,14 @@ export const WS_EXTRA_MAX = WS_RING - 4;
  * (ZONE_MIN, ZONE_GUN_GAP). One grabber per special push goes for whoever mans a gun.
  */
 // Doubled (base, cap, escape trickle) after the first v2 review: the finales read too thin.
-export const BIG_HOLD = { base: [44, 60, 80, 100] as const, open: 0.6, brute: 0.4, cap: [60, 80, 110, 140] as const, drain: 0.08, escapeEvery: 0.55 };
+export const BIG_HOLD = {
+  base: [44, 60, 80, 100] as const,
+  open: 0.6,
+  brute: 0.4,
+  cap: [60, 80, 110, 140] as const,
+  drain: 0.08,
+  escapeEvery: 0.55,
+};
 /**
  * Brute health by survivors still in the fight (alive or down, not dead) when it spawns, before difficulty.
  * 1-4 is base 3300 + 1650 per extra survivor (x1.5 of the original 2200 + 1100); past four each adds half that, since a big team
@@ -329,31 +551,63 @@ export const tenth = (v: number) => Math.round(v * 10) / 10;
 
 /** The staged script for a holdout of `hold` s with no authored `holdScript` (DIRECTOR.holdout). `brute`: include a Brute stage. */
 export function defaultHoldScript(hold: number, n: number, brute: boolean): HoldStage[] {
-  const H = DIRECTOR.holdout, k = Math.min(Math.max(n, 1), 4) - 1;
+  const H = DIRECTOR.holdout,
+    k = Math.min(Math.max(n, 1), 4) - 1;
   const fin = clamp(hold * H.finalFrac, H.finalSecs[0], H.finalSecs[1]);
   if (hold < H.shortHold) {
     const f = tenth(Math.min(fin, hold * 0.4));
-    return [{ kind: 'wave', secs: tenth(hold - f) }, { kind: 'final', secs: f }];
+    return [
+      { kind: 'wave', secs: tenth(hold - f) },
+      { kind: 'final', secs: f },
+    ];
   }
   const b1 = tenth(clamp(hold * H.breath[0], H.breath[1], H.breath[2]));
   const b2 = tenth(clamp(hold * H.shortBreath[0], H.shortBreath[1], H.shortBreath[2]));
-  const wave2 = (secs: number): HoldStage => ({ kind: 'wave', secs, horde: H.wave2Horde, specials: H.wave2Push[k] });
+  const wave2 = (secs: number): HoldStage => ({
+    kind: 'wave',
+    secs,
+    horde: H.wave2Horde,
+    specials: H.wave2Push[k],
+  });
   if (hold < H.longHold) {
-    const rest = hold - fin - b1 - b2, a = tenth(rest / 2);
-    return [{ kind: 'wave', secs: a }, { kind: 'breather', secs: b1 }, wave2(tenth(rest - a)), { kind: 'breather', secs: b2 }, { kind: 'final', secs: tenth(fin) }];
+    const rest = hold - fin - b1 - b2,
+      a = tenth(rest / 2);
+    return [
+      { kind: 'wave', secs: a },
+      { kind: 'breather', secs: b1 },
+      wave2(tenth(rest - a)),
+      { kind: 'breather', secs: b2 },
+      { kind: 'final', secs: tenth(fin) },
+    ];
   }
-  const rest = hold - fin - b1 - 2 * b2, a = tenth(rest * H.split[0]), b = tenth(rest * H.split[1]), c = tenth(rest - a - b);
-  const mid: HoldStage = brute ? { kind: 'brute', secs: c } : { kind: 'specials', secs: c, horde: H.midHorde };
+  const rest = hold - fin - b1 - 2 * b2,
+    a = tenth(rest * H.split[0]),
+    b = tenth(rest * H.split[1]),
+    c = tenth(rest - a - b);
+  const mid: HoldStage = brute
+    ? { kind: 'brute', secs: c }
+    : { kind: 'specials', secs: c, horde: H.midHorde };
   return [
-    { kind: 'wave', secs: a }, { kind: 'breather', secs: b1 }, wave2(b), { kind: 'breather', secs: b2 },
-    mid, { kind: 'breather', secs: b2 }, { kind: 'final', secs: tenth(fin) },
+    { kind: 'wave', secs: a },
+    { kind: 'breather', secs: b1 },
+    wave2(b),
+    { kind: 'breather', secs: b2 },
+    mid,
+    { kind: 'breather', secs: b2 },
+    { kind: 'final', secs: tenth(fin) },
   ];
 }
 
 /** Which side of the team a spawn must be on: 1 ahead (toward the objective), -1 behind, 2 level with it (a flank), 0 any. */
 export type Side = -1 | 0 | 1 | 2;
 /** Specials that hold for a coordinated attack and go for a lone survivor (not the Alarm Clock: it keeps away and rings). */
-export const AMBUSHER = (type: number) => type === ZT.LEAPER || type === ZT.PUFFER || type === ZT.CHARGER || type === ZT.DROOLER || type === ZT.SNATCHER || type === ZT.PIGGYBACK;
+export const AMBUSHER = (type: number) =>
+  type === ZT.LEAPER ||
+  type === ZT.PUFFER ||
+  type === ZT.CHARGER ||
+  type === ZT.DROOLER ||
+  type === ZT.SNATCHER ||
+  type === ZT.PIGGYBACK;
 /** Highest a survivor's feet may be above the floor under them: a jump (~1.08 m) or a knockback hop, with slack. */
 export const MAX_LIFT = 1.3;
 /** After the server teleports a survivor, their own position messages are ignored this long (ones already in flight would undo it). */
@@ -392,10 +646,28 @@ export const PICK = { near: 3 };
  * storey scores `spaceW` less per m closer (specials spawned together pick different spots).
  */
 export const POS = {
-  every: 0.5, tiles: 8, lead: 1, inW: 3, outW: 1.5, cover: 0.2, travel: 0.1, cand: 10, tests: 24,
-  see: 20, cone: 1.5, margin: 3, engage: 8,
-  reach: 6, ready: 1, launchLead: 1, launchTiles: 6, mid: 0.3, giveUp: 5, rest: 3,
-  spaceR: 4, spaceW: 2.5,
+  every: 0.5,
+  tiles: 8,
+  lead: 1,
+  inW: 3,
+  outW: 1.5,
+  cover: 0.2,
+  travel: 0.1,
+  cand: 10,
+  tests: 24,
+  see: 20,
+  cone: 1.5,
+  margin: 3,
+  engage: 8,
+  reach: 6,
+  ready: 1,
+  launchLead: 1,
+  launchTiles: 6,
+  mid: 0.3,
+  giveUp: 5,
+  rest: 3,
+  spaceR: 4,
+  spaceW: 2.5,
 };
 
 /**
@@ -429,12 +701,20 @@ export const TRAP_TEAM = [2 / 3, 2 / 3, 2 / 3, 5 / 6, 1];
  * `stumbleSpeed` m/s; standing survivors within `kbRadius` m of the door are knocked back at `kb` m/s ('kb').
  */
 export const BURST = {
-  live: 0.25, apart: 40,
+  live: 0.25,
+  apart: 40,
   fuse: { near: 4, delay: [0.6, 1.4] as [number, number] },
   behind: { near: 8, past: 3, far: 18 },
-  eitherFuse: 0.75, max: 24, solo: 8, soloCap: 10,
+  eitherFuse: 0.75,
+  max: 24,
+  solo: 8,
+  soloCap: 10,
   diff: { easy: 0.75, normal: 1, hard: 1.15, nightmare: 1.3 } as Record<DifficultyId, number>,
-  special: 4, lock: 1,
-  stumblers: 2, stumble: 0.4, stumbleSpeed: 2.5,
-  kbRadius: 2.6, kb: 9,
+  special: 4,
+  lock: 1,
+  stumblers: 2,
+  stumble: 0.4,
+  stumbleSpeed: 2.5,
+  kbRadius: 2.6,
+  kb: 9,
 };

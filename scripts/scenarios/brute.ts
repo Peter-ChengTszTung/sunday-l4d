@@ -15,7 +15,16 @@ function thrower(t: T): Zombie {
 /** Walk the tester (vx, vz) m/s for one tick, as a client would report it. */
 function walk(t: T, vx: number, vz: number): void {
   const p = t.me;
-  t.room.onMessage(p, { t: 'p', x: p.x + vx / TICK_HZ, y: p.y, z: p.z + vz / TICK_HZ, ry: p.ry, rx: 0, w: p.w, a: 0 });
+  t.room.onMessage(p, {
+    t: 'p',
+    x: p.x + vx / TICK_HZ,
+    y: p.y,
+    z: p.z + vz / TICK_HZ,
+    ry: p.ry,
+    rx: 0,
+    w: p.w,
+    a: 0,
+  });
   t.ticks(1);
 }
 
@@ -29,14 +38,18 @@ export default [
       t.run(0.5);
       const [z] = t.spawn('brute ahead ahead=10 frozen');
       z.hp = 10000;
-      t.fire(t.me, z); t.ticks(6);
+      t.fire(t.me, z);
+      t.ticks(6);
       const front = 10000 - z.hp;
       // Round the back: 10 m on the far side of it.
-      const dx = z.x - t.me.x, dz = z.z - t.me.z, d = Math.hypot(dx, dz);
+      const dx = z.x - t.me.x,
+        dz = z.z - t.me.z,
+        d = Math.hypot(dx, dz);
       t.cmd(`tp ${(z.x + (dx / d) * 10).toFixed(2)},${(z.z + (dz / d) * 10).toFixed(2)}`);
       t.face(t.me, z.x, z.z);
       const hp = z.hp;
-      t.fire(t.me, z); t.ticks(1);
+      t.fire(t.me, z);
+      t.ticks(1);
       const back = hp - z.hp;
       t.log(`front ${front}, back ${back}`);
       t.expect(front > 0 && Math.abs(back - front * BRUTE.backMul) < 0.01, 'x1.75 from behind');
@@ -44,12 +57,15 @@ export default [
   }),
   scenario({
     name: 'brute-debris-hit',
-    about: 'In sight 24 m away it heaves (1.2 s), lobs at a survivor standing still: 20 damage and a knockdown on landing',
+    about:
+      'In sight 24 m away it heaves (1.2 s), lobs at a survivor standing still: 20 damage and a knockdown on landing',
     run(t) {
       const z = thrower(t);
       t.until(() => t.events('heave').length > 0, 2, 'heave');
-      const h = t.events('heave')[0], at = t.time;
-      t.eq(h[1], z.id, 'heave zid'); t.eq(h[2], BRUTE.heave, 'heave seconds');
+      const h = t.events('heave')[0],
+        at = t.time;
+      t.eq(h[1], z.id, 'heave zid');
+      t.eq(h[2], BRUTE.heave, 'heave seconds');
       t.until(() => t.events('debris').length > 0, BRUTE.heave + 0.2, 'debris');
       t.expect(Math.abs(t.time - at - BRUTE.heave) < 0.1, 'thrown after the heave');
       const [, zid, , y0, , x1, , z1, flight] = t.events('debris')[0] as number[];
@@ -62,14 +78,21 @@ export default [
       t.expect(Math.abs(t.time - t0 - flight) < 0.1, 'lands after its flight');
       t.eq(t.events('crash')[0][4], BRUTE.debrisR, 'crash radius');
       t.ticks(1);
-      t.expect(t.events('hurt').some((e) => e[1] === t.me.id && e[2] === BRUTE.debrisDmg), '20 damage');
-      t.expect(t.events('kd').some((e) => e[1] === t.me.id && e[2] === BRUTE.debrisKd), 'knocked down');
+      t.expect(
+        t.events('hurt').some((e) => e[1] === t.me.id && e[2] === BRUTE.debrisDmg),
+        '20 damage',
+      );
+      t.expect(
+        t.events('kd').some((e) => e[1] === t.me.id && e[2] === BRUTE.debrisKd),
+        'knocked down',
+      );
       t.expect(t.state().players[0].status & PSTATUS.KNOCKED, 'KNOCKED');
     },
   }),
   scenario({
     name: 'brute-debris-dodge',
-    about: 'Walking sideways through the heave and the flight: the throw leads by at most leadMax m and misses',
+    about:
+      'Walking sideways through the heave and the flight: the throw leads by at most leadMax m and misses',
     run(t) {
       t.cmd('god on');
       thrower(t);
@@ -82,7 +105,9 @@ export default [
       t.expect(rel && t.events('crash').length, 'thrown and landed');
       const [, , , , , x1, , z1] = t.events('debris')[0] as number[];
       const lead = Math.hypot(x1 - rel!.x, z1 - rel!.z);
-      t.log(`lead ${lead.toFixed(2)} m; landed ${Math.hypot(x1 - t.me.x, z1 - t.me.z).toFixed(2)} m from the tester`);
+      t.log(
+        `lead ${lead.toFixed(2)} m; landed ${Math.hypot(x1 - t.me.x, z1 - t.me.z).toFixed(2)} m from the tester`,
+      );
       t.expect(lead > 0.3 && lead <= BRUTE.leadMax + 0.3, 'a light lead');
       t.expect(!t.events('kd').some((e) => e[1] === t.me.id), 'dodged: no knockdown');
     },

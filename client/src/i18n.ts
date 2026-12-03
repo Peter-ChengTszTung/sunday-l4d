@@ -21,7 +21,12 @@ function detect(): Lang {
   if (typeof window === 'undefined') return 'en';
   const q = new URLSearchParams(location.search).get('lang')?.toLowerCase();
   if (isLang(q)) return q;
-  try { const s = localStorage.getItem(STORE); if (isLang(s)) return s; } catch { /* storage blocked */ }
+  try {
+    const s = localStorage.getItem(STORE);
+    if (isLang(s)) return s;
+  } catch {
+    /* storage blocked */
+  }
   for (const l of navigator.languages ?? [navigator.language]) {
     const v = l.toLowerCase();
     if (/^zh-(hant|tw|hk|mo)\b/.test(v)) return 'zh-hant';
@@ -45,15 +50,23 @@ let templates: { re: RegExp; keys: string[]; out: string }[] | null = null;
 /** Translate a finished English line (a server feed message): exact match, else a templated key. */
 export function tMsg(text: string): string {
   if (text in dict) return dict[text];
-  templates ??= Object.keys(dict).filter((k) => /\{\w+\}/.test(k)).map((k) => {
-    const keys: string[] = [];
-    const src = k.split(/(\{\w+\})/).map((part) => {
-      const m = /^\{(\w+)\}$/.exec(part);
-      if (m) { keys.push(m[1]); return '(.+?)'; }
-      return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }).join('');
-    return { re: new RegExp(`^${src}$`), keys, out: dict[k] };
-  });
+  templates ??= Object.keys(dict)
+    .filter((k) => /\{\w+\}/.test(k))
+    .map((k) => {
+      const keys: string[] = [];
+      const src = k
+        .split(/(\{\w+\})/)
+        .map((part) => {
+          const m = /^\{(\w+)\}$/.exec(part);
+          if (m) {
+            keys.push(m[1]);
+            return '(.+?)';
+          }
+          return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        })
+        .join('');
+      return { re: new RegExp(`^${src}$`), keys, out: dict[k] };
+    });
   for (const tp of templates) {
     const m = tp.re.exec(text);
     if (m) return fill(tp.out, Object.fromEntries(tp.keys.map((k, i) => [k, m[i + 1]])));
@@ -63,7 +76,11 @@ export function tMsg(text: string): string {
 
 /** Save the choice and reload (the lobby is the only place it can change). */
 export function setLang(l: Lang): void {
-  try { localStorage.setItem(STORE, l); } catch { /* storage blocked */ }
+  try {
+    localStorage.setItem(STORE, l);
+  } catch {
+    /* storage blocked */
+  }
   const u = new URL(location.href);
   u.searchParams.delete('lang');
   location.replace(u.href);
@@ -76,10 +93,14 @@ export function translatePage(): void {
   document.title = t(document.title);
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    const raw = n.nodeValue ?? '', key = raw.trim();
+    const raw = n.nodeValue ?? '',
+      key = raw.trim();
     if (key && key in dict) n.nodeValue = raw.replace(key, dict[key]);
   }
   for (const el of document.querySelectorAll<HTMLElement>('[title], [placeholder], [aria-label]')) {
-    for (const a of ['title', 'placeholder', 'aria-label']) { const v = el.getAttribute(a); if (v && v in dict) el.setAttribute(a, dict[v]); }
+    for (const a of ['title', 'placeholder', 'aria-label']) {
+      const v = el.getAttribute(a);
+      if (v && v in dict) el.setAttribute(a, dict[v]);
+    }
   }
 }

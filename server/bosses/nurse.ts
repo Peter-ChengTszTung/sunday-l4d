@@ -32,16 +32,25 @@ interface S {
   act: number;
   /** Bag i popped = bit (1 << i) (the same bits as BFLAG.NURSE_BAG0 << i). */ popped: number;
   /** Health left in each bag. */ bags: number[];
-  /** Tuck cooldown (s), beam time left (s), the corpse being tucked in. */ tuckT: number; beamT: number; corpse: Corpse | null;
-  /** Sheet cooldown (s), windup left (s), who it's for. */ sheetCd: number; windT: number; sheetTgt: number;
-  /** A sheet in the air: seconds to landing, for whom, where it lands. */ flightT: number; flightTgt: number; aimX: number; aimZ: number;
+  /** Tuck cooldown (s), beam time left (s), the corpse being tucked in. */ tuckT: number;
+  beamT: number;
+  corpse: Corpse | null;
+  /** Sheet cooldown (s), windup left (s), who it's for. */ sheetCd: number;
+  windT: number;
+  sheetTgt: number;
+  /** A sheet in the air: seconds to landing, for whom, where it lands. */ flightT: number;
+  flightTgt: number;
+  aimX: number;
+  aimZ: number;
   /** Seconds with no walkable way to its target. */ stuck: number;
 }
 
 const st = (z: Zombie): S => state<S>(z);
 const count = (bits: number): number => (bits & 1) + ((bits >> 1) & 1) + ((bits >> 2) & 1);
 const enraged = (s: S): boolean => s.popped === ALL_BAGS;
-const setAux = (z: Zombie, s: S): void => { z.aux = packAux(s.act, s.popped * BFLAG.NURSE_BAG0 | (enraged(s) ? BFLAG.NURSE_ENRAGED : 0)); };
+const setAux = (z: Zombie, s: S): void => {
+  z.aux = packAux(s.act, (s.popped * BFLAG.NURSE_BAG0) | (enraged(s) ? BFLAG.NURSE_ENRAGED : 0));
+};
 const scratch = { x: 0, y: 0, z: 0 };
 
 export const nurse: BossDef = {
@@ -49,9 +58,20 @@ export const nurse: BossDef = {
 
   spawn(z) {
     const s: S = {
-      act: A.IDLE, popped: 0, bags: [NURSE.bagHp, NURSE.bagHp, NURSE.bagHp],
-      tuckT: NURSE.firstTuck, beamT: 0, corpse: null,
-      sheetCd: NURSE.firstSheet, windT: 0, sheetTgt: 0, flightT: 0, flightTgt: 0, aimX: 0, aimZ: 0, stuck: 0,
+      act: A.IDLE,
+      popped: 0,
+      bags: [NURSE.bagHp, NURSE.bagHp, NURSE.bagHp],
+      tuckT: NURSE.firstTuck,
+      beamT: 0,
+      corpse: null,
+      sheetCd: NURSE.firstSheet,
+      windT: 0,
+      sheetTgt: 0,
+      flightT: 0,
+      flightTgt: 0,
+      aimX: 0,
+      aimZ: 0,
+      stuck: 0,
     };
     z.bs = s;
     setAux(z, s);
@@ -65,12 +85,23 @@ export const nurse: BossDef = {
     switch (s.act) {
       case A.TUCK: {
         const c = s.corpse!;
-        z.st = ZSTATE.IDLE; h.face(z, c.x, c.z);
-        debugShape(h, `tuck${z.id}`, DSHAPE.SEG, [z.x, z.y + 1.6, z.z, c.x, c.y + 0.3, c.z], 0xb197fc, 0.2);
+        z.st = ZSTATE.IDLE;
+        h.face(z, c.x, c.z);
+        debugShape(
+          h,
+          `tuck${z.id}`,
+          DSHAPE.SEG,
+          [z.x, z.y + 1.6, z.z, c.x, c.y + 0.3, c.z],
+          0xb197fc,
+          0.2,
+        );
         if ((s.beamT -= dt) <= 0) {
           const nz = h.spawn(c.type, c.x, c.y, c.z);
           h.fx(z, BFX.TUCK_RISE, c.x, c.y, c.z, nz.id, 0);
-          s.corpse = null; s.act = A.IDLE; s.tuckT = NURSE.tuckEvery[count(s.popped)] ?? Infinity; z.st = ZSTATE.RUN;
+          s.corpse = null;
+          s.act = A.IDLE;
+          s.tuckT = NURSE.tuckEvery[count(s.popped)] ?? Infinity;
+          z.st = ZSTATE.RUN;
         }
         break;
       }
@@ -80,15 +111,28 @@ export const nurse: BossDef = {
         if (p) h.face(z, p.x, p.z);
         if ((s.windT -= dt) <= 0) {
           if (p && p.st === PSTATE.ALIVE && !p.pinned) {
-            s.flightT = NURSE.sheetFlight; s.flightTgt = p.id; s.aimX = p.x; s.aimZ = p.z;
+            s.flightT = NURSE.sheetFlight;
+            s.flightTgt = p.id;
+            s.aimX = p.x;
+            s.aimZ = p.z;
             h.fx(z, BFX.SHEET_THROW, p.x, p.gy, p.z, p.id, NURSE.sheetFlight);
-            debugShape(h, `sheet${z.id}`, DSHAPE.RING, [p.x, p.gy + 0.05, p.z, NURSE.sheetHit], 0xe6e6ff, NURSE.sheetFlight);
+            debugShape(
+              h,
+              `sheet${z.id}`,
+              DSHAPE.RING,
+              [p.x, p.gy + 0.05, p.z, NURSE.sheetHit],
+              0xe6e6ff,
+              NURSE.sheetFlight,
+            );
           }
-          s.act = A.IDLE; s.sheetCd = NURSE.sheetCd; z.st = ZSTATE.RUN;
+          s.act = A.IDLE;
+          s.sheetCd = NURSE.sheetCd;
+          z.st = ZSTATE.RUN;
         }
         break;
       }
-      default: idle(z, h, s, dt);
+      default:
+        idle(z, h, s, dt);
     }
     setAux(z, s);
   },
@@ -114,7 +158,11 @@ function idle(z: Zombie, h: BossHost, s: S, dt: number): void {
       const c = pickCorpse(z, h);
       if (c) {
         h.takeCorpse(c);
-        s.corpse = c; s.beamT = NURSE.riseDelay; s.act = A.TUCK; z.st = ZSTATE.IDLE; h.face(z, c.x, c.z);
+        s.corpse = c;
+        s.beamT = NURSE.riseDelay;
+        s.act = A.TUCK;
+        z.st = ZSTATE.IDLE;
+        h.face(z, c.x, c.z);
         h.fx(z, BFX.TUCK, c.x, c.y, c.z, NURSE.riseDelay, 0);
         return;
       }
@@ -122,36 +170,56 @@ function idle(z: Zombie, h: BossHost, s: S, dt: number): void {
     if (s.sheetCd <= 0) {
       const p = pickSheet(z, h);
       if (p) {
-        s.sheetTgt = p.id; s.windT = NURSE.sheetWindup; s.act = A.THROW_WINDUP; z.st = ZSTATE.WINDUP; h.face(z, p.x, p.z);
+        s.sheetTgt = p.id;
+        s.windT = NURSE.sheetWindup;
+        s.act = A.THROW_WINDUP;
+        z.st = ZSTATE.WINDUP;
+        h.face(z, p.x, p.z);
         return;
       }
     }
   }
   const mad = enraged(s);
-  meleeTick(z, h, dt, mad ? NURSE.enragedDmg : ZTYPES[z.type].dmg, mad ? NURSE.enragedKnock : NURSE.knock);
+  meleeTick(
+    z,
+    h,
+    dt,
+    mad ? NURSE.enragedDmg : ZTYPES[z.type].dmg,
+    mad ? NURSE.enragedKnock : NURSE.knock,
+  );
   s.stuck = z.st === ZSTATE.IDLE ? s.stuck + dt : 0;
 }
 
 /** The nearest fresh common corpse in range, on her floor and in her sight. */
 function pickCorpse(z: Zombie, h: BossHost): Corpse | null {
-  let best: Corpse | null = null, bd = Infinity;
+  let best: Corpse | null = null,
+    bd = Infinity;
   for (const c of h.corpses()) {
     if (h.time - c.t > NURSE.corpseAge || Math.abs(c.y - z.y) >= REACH_DY) continue;
     const d = dist3(z.x, z.y, z.z, c.x, c.y, c.z);
     if (d > NURSE.tuckRange || d >= bd || !h.sight(z.x, z.y, z.z, c.x, c.y, c.z)) continue;
-    best = c; bd = d;
+    best = c;
+    bd = d;
   }
   return best;
 }
 
 /** Who gets the sheet: a free standing survivor in sight within reach, the furthest one (the one hanging back). */
 function pickSheet(z: Zombie, h: BossHost): Player | null {
-  let best: Player | null = null, bd = -1;
+  let best: Player | null = null,
+    bd = -1;
   for (const p of h.players.values()) {
     if (p.st !== PSTATE.ALIVE || p.pinned || p.sheetT > 0 || p.kdT > 0) continue;
     const d = dist(z.x, z.z, p.x, p.z);
-    if (d < NURSE.sheetMin || d > NURSE.sheetRange || d <= bd || !h.sight(z.x, z.y, z.z, p.x, p.gy, p.z)) continue;
-    best = p; bd = d;
+    if (
+      d < NURSE.sheetMin ||
+      d > NURSE.sheetRange ||
+      d <= bd ||
+      !h.sight(z.x, z.y, z.z, p.x, p.gy, p.z)
+    )
+      continue;
+    best = p;
+    bd = d;
   }
   return best;
 }
@@ -160,15 +228,22 @@ function pickSheet(z: Zombie, h: BossHost): Player | null {
 function land(h: BossHost, s: S): void {
   const p = h.players.get(s.flightTgt);
   s.flightTgt = 0;
-  if (p && p.st === PSTATE.ALIVE && !p.pinned && dist(p.x, p.z, s.aimX, s.aimZ) <= NURSE.sheetHit) h.sheet(p, NURSE.sheetTime);
+  if (p && p.st === PSTATE.ALIVE && !p.pinned && dist(p.x, p.z, s.aimX, s.aimZ) <= NURSE.sheetHit)
+    h.sheet(p, NURSE.sheetTime);
 }
 
 /** IV bag i burst. The third one enrages her. */
 function pop(z: Zombie, h: BossHost, s: S, i: number): void {
   // Where it hung, before the aux bit hides it from bossParts.
   const sph = bossParts(z.type, z.aux).find((p) => p.part === BPART.BAG0 + i);
-  if (sph) partWorld(sph, z.x, z.y, z.z, z.ry, scratch); else { scratch.x = z.x; scratch.y = z.y + 2; scratch.z = z.z; }
-  s.popped |= 1 << i; s.bags[i] = 0;
+  if (sph) partWorld(sph, z.x, z.y, z.z, z.ry, scratch);
+  else {
+    scratch.x = z.x;
+    scratch.y = z.y + 2;
+    scratch.z = z.z;
+  }
+  s.popped |= 1 << i;
+  s.bags[i] = 0;
   const left = 3 - count(s.popped);
   h.fx(z, BFX.BAG_POP, scratch.x, scratch.y, scratch.z, i, left);
   if (left === 0) {
@@ -178,4 +253,3 @@ function pop(z: Zombie, h: BossHost, s: S, i: number): void {
   }
   setAux(z, s);
 }
-

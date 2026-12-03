@@ -13,6 +13,7 @@ Before judging anything, load the relevant skills with the Skill tool (`apply-co
 Scope (read in this order): `client/src/gfx.ts` (app/device setup, materials, helpers), `client/src/main.ts` (input, update loop, camera, entities), `client/src/world.ts` and its helpers (`worldkit.ts`, `arch.ts`, `ground.ts`, `atmo.ts`, dressing), `client/src/chibi.ts`, `viewmodel.ts`, `fx.ts`, `geo.ts`, `hud.ts`, `client/tools/maps.ts`. The server and `shared/` are out of scope except where they shape client usage.
 
 Check at least:
+
 - App bootstrap: Application vs AppBase, device creation options, canvas fill/resolution modes, resize handling, `app.start()`, devicePixelRatio, tab visibility / context loss.
 - Update loop and timing: per-frame allocations, dt clamping, work done in `update` that belongs elsewhere.
 - Input: pointer lock, keyboard/mouse handling vs engine input modules; cleanup.

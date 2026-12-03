@@ -45,11 +45,26 @@ export const UBACT = { OUT: 0, HIDE: 1, GRAB: 2 } as const;
  * survivor's view; spots within `clear` m of where a survivor starts the attempt are left empty.
  */
 export const UNDERBED = {
-  notice: 6.5, tell: 0.6, giggleEvery: 2.5, calm: 3, grabR: 2.2,
-  holds: [1, 1, 2, 2] as readonly number[], again: 4,
-  dps: 5, tick: 0.5, breakDmg: 80, holdMax: 12, soloBreak: 4,
-  outStun: 1.2, crawl: 2,
+  notice: 6.5,
+  tell: 0.6,
+  giggleEvery: 2.5,
+  calm: 3,
+  grabR: 2.2,
+  holds: [1, 1, 2, 2] as readonly number[],
+  again: 4,
+  dps: 5,
+  tick: 0.5,
+  breakDmg: 80,
+  holdMax: 12,
+  soloBreak: 4,
+  outStun: 1.2,
+  crawl: 2,
   fill: [0.3, 0.4, 0.5, 0.55] as readonly number[],
-  fillDiff: { easy: 0.7, normal: 1, hard: 1.2, nightmare: 1.4 } as Readonly<Record<DifficultyId, number>>,
-  fillMax: 0.85, gap: 7, most: [4, 5, 6, 7] as readonly number[], clear: 6,
+  fillDiff: { easy: 0.7, normal: 1, hard: 1.2, nightmare: 1.4 } as Readonly<
+    Record<DifficultyId, number>
+  >,
+  fillMax: 0.85,
+  gap: 7,
+  most: [4, 5, 6, 7] as readonly number[],
+  clear: 6,
 };

@@ -15,17 +15,17 @@ everything it covers (BossDef, BossHost, 'bfx', weak spots); this file only adds
 
 No two agents edit the same file. If you need a change in a file you don't own, ask its owner.
 
-| Agent | Owns (may edit) | Must not edit |
-|---|---|---|
-| quests | `server/quests.ts`; `shared/quests.ts` (its tuning block: `ESCORT`, `CARRY`, `SPLIT`); `scripts/check-ch5.ts`; `scripts/scenarios/ch5-quests.ts` | `server/room.ts`, client files, maps |
-| boss | `server/bosses/snorer.ts`; `shared/bosses.ts` (the `SNORER` block and the `ZT.SNORER` row of `PARTS`); `scripts/scenarios/ch5-snorer.ts` | `server/room.ts`, other bosses' files, `shared/constants.ts` |
-| specials (and kit, see below) | `server/specials/*`; `shared/specials.ts` (`UNDERBED`); `server/room.ts`, `server/combat.ts`, `server/traps.ts`, `server/tuning.ts`, `server/types.ts`, `server/sandbox.ts`, `server/testbots.ts`; `shared/constants.ts`; `shared/testroom.ts`, `shared/testcmd.ts`; `scripts/scenarios/ch5-specials.ts`; `docs/testing-room.md` | `server/quests.ts`, `server/bosses/*`, client files, maps |
-| map A | `shared/chapters/ch5a.ts`; `client/src/pvs/ch5a.ts` (generated: `npm run bake:cull 4`) | everything else |
-| map B | `shared/chapters/ch5b.ts`; `client/src/pvs/ch5b.ts` (generated: `npm run bake:cull 5`) | everything else |
-| renderer | `client/src/ch5view.ts`, `bosses.ts`, `bossmodels.ts`, `chibi.ts`, `remotes.ts`, `world.ts`, `worldkit.ts`, `arch.ts`, `ground.ts`, `dressing.ts`, `pickups.ts`, `viewmodel.ts`, `traps.ts`, `trapgfx.ts`, `atmo.ts`, `fx.ts`, `gfx.ts`, `geo.ts`, `horde.ts`, `shots.ts`, `cull.ts`, `setpieces.ts` | `main.ts`, `hud.ts`, `audio.ts`, server, shared |
-| sound | `client/src/audio.ts` | everything else |
-| ui | `client/src/main.ts`, `hud.ts`, `lobby.ts`, `touch.ts`, `testroom.ts`, `testoverlay.ts`, `client/index.html`, `client/style.css`, `client/src/locales/zh-hant/ui.ts` | other client files, server, shared |
-| story | `docs/campaign2.md`, `docs/campaign.md`; `client/src/locales/zh-hant/ch5a.ts`, `ch5b.ts` | chapter files, server, client code |
+| Agent                         | Owns (may edit)                                                                                                                                                                                                                                                                                                                  | Must not edit                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| quests                        | `server/quests.ts`; `shared/quests.ts` (its tuning block: `ESCORT`, `CARRY`, `SPLIT`); `scripts/check-ch5.ts`; `scripts/scenarios/ch5-quests.ts`                                                                                                                                                                                 | `server/room.ts`, client files, maps                         |
+| boss                          | `server/bosses/snorer.ts`; `shared/bosses.ts` (the `SNORER` block and the `ZT.SNORER` row of `PARTS`); `scripts/scenarios/ch5-snorer.ts`                                                                                                                                                                                         | `server/room.ts`, other bosses' files, `shared/constants.ts` |
+| specials (and kit, see below) | `server/specials/*`; `shared/specials.ts` (`UNDERBED`); `server/room.ts`, `server/combat.ts`, `server/traps.ts`, `server/tuning.ts`, `server/types.ts`, `server/sandbox.ts`, `server/testbots.ts`; `shared/constants.ts`; `shared/testroom.ts`, `shared/testcmd.ts`; `scripts/scenarios/ch5-specials.ts`; `docs/testing-room.md` | `server/quests.ts`, `server/bosses/*`, client files, maps    |
+| map A                         | `shared/chapters/ch5a.ts`; `client/src/pvs/ch5a.ts` (generated: `npm run bake:cull 4`)                                                                                                                                                                                                                                           | everything else                                              |
+| map B                         | `shared/chapters/ch5b.ts`; `client/src/pvs/ch5b.ts` (generated: `npm run bake:cull 5`)                                                                                                                                                                                                                                           | everything else                                              |
+| renderer                      | `client/src/ch5view.ts`, `bosses.ts`, `bossmodels.ts`, `chibi.ts`, `remotes.ts`, `world.ts`, `worldkit.ts`, `arch.ts`, `ground.ts`, `dressing.ts`, `pickups.ts`, `viewmodel.ts`, `traps.ts`, `trapgfx.ts`, `atmo.ts`, `fx.ts`, `gfx.ts`, `geo.ts`, `horde.ts`, `shots.ts`, `cull.ts`, `setpieces.ts`                             | `main.ts`, `hud.ts`, `audio.ts`, server, shared              |
+| sound                         | `client/src/audio.ts`                                                                                                                                                                                                                                                                                                            | everything else                                              |
+| ui                            | `client/src/main.ts`, `hud.ts`, `lobby.ts`, `touch.ts`, `testroom.ts`, `testoverlay.ts`, `client/index.html`, `client/style.css`, `client/src/locales/zh-hant/ui.ts`                                                                                                                                                             | other client files, server, shared                           |
+| story                         | `docs/campaign2.md`, `docs/campaign.md`; `client/src/locales/zh-hant/ch5a.ts`, `ch5b.ts`                                                                                                                                                                                                                                         | chapter files, server, client code                           |
 
 - **kit is folded into the specials agent.** The Stargazer and the Espresso are one `WEAPONS` row, one `MEDS` row and
   the `ESPRESSO` block, all in `shared/constants.ts`, and their server rules are already complete in `room.ts` and
@@ -81,11 +81,11 @@ No two agents edit the same file. If you need a change in a file you don't own, 
 
 ## 3. Types (`shared/constants.ts`)
 
-| ZT | id | Name (zh-hant) | hp | speed | dmg | scale / radius | Notes |
-|---|---|---|---|---|---|---|---|
-| 18 `ZT.SNORER` | `snorer` | Snorer (打呼大王) | 9000 (4p Normal; 3600 solo) | 0 | 0 | 2.4 / 1.3 | `boss`, `noHead`, fat 1.5; never walks |
-| 19 `ZT.UNDERBED` | `underbed` | Under-Bed (床底怪) | 150 | 3.6 (once out) | 5 swat | 0.9 / 0.36 | special; `isRooter` |
-| 20 `ZT.HARDHAT` | `hardhat` | Hardhat (安全帽怪) | 60 | 4.6 | 6 | 1.02 / 0.38 | `common`, `noHead` |
+| ZT               | id         | Name (zh-hant)     | hp                          | speed          | dmg    | scale / radius | Notes                                  |
+| ---------------- | ---------- | ------------------ | --------------------------- | -------------- | ------ | -------------- | -------------------------------------- |
+| 18 `ZT.SNORER`   | `snorer`   | Snorer (打呼大王)  | 9000 (4p Normal; 3600 solo) | 0              | 0      | 2.4 / 1.3      | `boss`, `noHead`, fat 1.5; never walks |
+| 19 `ZT.UNDERBED` | `underbed` | Under-Bed (床底怪) | 150                         | 3.6 (once out) | 5 swat | 0.9 / 0.36     | special; `isRooter`                    |
+| 20 `ZT.HARDHAT`  | `hardhat`  | Hardhat (安全帽怪) | 60                          | 4.6            | 6      | 1.02 / 0.38    | `common`, `noHead`                     |
 
 - `ZombieDef.noHead`: `headMult(type)` is 1. This is the Hardhat's whole rule and it is done: `shotDamage` (client and
   server) reads it, the server sends the existing `['clang', zid]` for a head hit on one and reports its kill with
@@ -142,11 +142,11 @@ the next 3 bits of PlayerSnap[9].
 
 ### Events (field order exactly as listed)
 
-| Event | Fields | Sent by | Meaning |
-|---|---|---|---|
-| `esc` | `vehicle, state` | `Quests` | vehicle (`ChapterDef.vehicles` index) entered `ESCORT_ST` `state` |
-| `cy` | `item, state, pid, x, z, y` | `Quests` | carry item (a pickup id) entered `CARRY_ST` `state`; `pid`: who picked it up, dropped it, delivered it (0 = nobody: put back); `(x, z, y)`: where it lies when DROPPED; when DONE, `x` = items delivered so far; else 0 |
-| `sw` | `index, state, pid` | `Quests` | switch 0 or 1 of `Step.pair` entered `SPLIT_ST` `state`; `pid`: who threw it (0: it sprang back) |
+| Event | Fields                      | Sent by  | Meaning                                                                                                                                                                                                                 |
+| ----- | --------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `esc` | `vehicle, state`            | `Quests` | vehicle (`ChapterDef.vehicles` index) entered `ESCORT_ST` `state`                                                                                                                                                       |
+| `cy`  | `item, state, pid, x, z, y` | `Quests` | carry item (a pickup id) entered `CARRY_ST` `state`; `pid`: who picked it up, dropped it, delivered it (0 = nobody: put back); `(x, z, y)`: where it lies when DROPPED; when DONE, `x` = items delivered so far; else 0 |
+| `sw`  | `index, state, pid`         | `Quests` | switch 0 or 1 of `Step.pair` entered `SPLIT_ST` `state`; `pid`: who threw it (0: it sprang back)                                                                                                                        |
 
 State tables (`shared/quests.ts`): `ESCORT_ST` `MOVING 0, WAITING 1` (nobody near), `BLOCKED 2` (a zombie in its way),
 `CROWDED 3` (a survivor in its way), `ARRIVED 4`. `CARRY_ST` `HOME 0, HELD 1, DROPPED 2, DONE 3`. `SPLIT_ST` `IDLE 0,
@@ -170,20 +170,20 @@ Existing events reused:
   guns and its ammunition as they were (today it tops ammunition up, as after a checkpoint restart) and show the intro.
 - `'bfx'` carries the Snorer's and the Under-Bed's effects:
 
-| fx | id | at (x, y, z) | a | b |
-|---|---|---|---|---|
-| SNORE_EXHALE | 40 | Snorer | gust seconds | yaw of the gust (the way he faces) |
-| SNORE_INHALE | 41 | Snorer | inhale seconds (the bubble is live) | 0 |
-| BUBBLE_HIT | 42 | the bubble (y absolute) | shooter pid | 0..1 of `bubbleHp` |
-| BUBBLE_POP | 43 | the bubble (y absolute) | shooter pid | choke seconds |
-| SNORE_ROLL | 44 | where he rolls to | roll seconds | rolls so far |
-| SNORE_WAKE | 45 | Snorer | sleepers woken | 0 |
-| SNORE_BLOWN | 46 | the survivor | victim pid | 0 |
-| SNORE_OFF | 47 | Snorer | roll-off seconds | yaw he rolls off toward |
-| UB_GIGGLE | 50 | the hide spot | seconds until it grabs | 0 |
-| UB_GRAB | 51 | Under-Bed | victim pid | 0 |
-| UB_OUT | 52 | where it crawls out | its victim's pid or 0 | 1 = forced out (shove, its victim's fire), 0 = shot while hiding or time up |
-| UB_HIT | 53 | Under-Bed | victim pid | 0..1 of `breakDmg` |
+| fx           | id  | at (x, y, z)            | a                                   | b                                                                           |
+| ------------ | --- | ----------------------- | ----------------------------------- | --------------------------------------------------------------------------- |
+| SNORE_EXHALE | 40  | Snorer                  | gust seconds                        | yaw of the gust (the way he faces)                                          |
+| SNORE_INHALE | 41  | Snorer                  | inhale seconds (the bubble is live) | 0                                                                           |
+| BUBBLE_HIT   | 42  | the bubble (y absolute) | shooter pid                         | 0..1 of `bubbleHp`                                                          |
+| BUBBLE_POP   | 43  | the bubble (y absolute) | shooter pid                         | choke seconds                                                               |
+| SNORE_ROLL   | 44  | where he rolls to       | roll seconds                        | rolls so far                                                                |
+| SNORE_WAKE   | 45  | Snorer                  | sleepers woken                      | 0                                                                           |
+| SNORE_BLOWN  | 46  | the survivor            | victim pid                          | 0                                                                           |
+| SNORE_OFF    | 47  | Snorer                  | roll-off seconds                    | yaw he rolls off toward                                                     |
+| UB_GIGGLE    | 50  | the hide spot           | seconds until it grabs              | 0                                                                           |
+| UB_GRAB      | 51  | Under-Bed               | victim pid                          | 0                                                                           |
+| UB_OUT       | 52  | where it crawls out     | its victim's pid or 0               | 1 = forced out (shove, its victim's fire), 0 = shot while hiding or time up |
+| UB_HIT       | 53  | Under-Bed               | victim pid                          | 0..1 of `breakDmg`                                                          |
 
 ## 5. How things are represented
 
@@ -191,22 +191,22 @@ Existing events reused:
 number per vehicle on the server (`Quests`), sent as `vh`. It is never in the walk grid, never blocks shots or sight
 (neither the server nor the client's hitscan tests it), and can't be hurt.
 
-- *Players:* the client owns its survivor's position, so the client keeps itself out: every frame, after its own
+- _Players:_ the client owns its survivor's position, so the client keeps itself out: every frame, after its own
   movement, `main.ts` runs `pushOut(v, s, x, z, PLAYER.radius, out)` (`shared/quests.ts`) for each vehicle on its storey
   with the eased `s`, and applies the result through its normal collision (never into a wall). `pushOut` prefers the
   side, so a rolling bus shoulders you aside rather than carrying you down the road. The server does not correct
   survivors; instead the vehicle never drives into one: a survivor (standing or down) within `ESCORT.clear` m ahead of
   its bumper in its lane stops it (`CROWDED`). Nobody can ride it or stand on its roof.
-- *Zombies:* they path on the grid as if it were not there. `Quests.update` then runs the same `pushOut` on every
+- _Zombies:_ they path on the grid as if it were not there. `Quests.update` then runs the same `pushOut` on every
   non-boss zombie on its storey each tick (skipped when the pushed spot is blocked), so they flow round it. An awake
   zombie within `ESCORT.block` m ahead of its bumper and `ESCORT.lane` m of its centre line stops it (`BLOCKED`).
   For this to work the lane must be wide: the validator requires every tile within one tile of the track to be open
   flat floor without props, from the parked tail of a convoy to the track's end, with all doors open, and again for
   each leg with that step's doors.
-- *Spawns* need nothing new: the director spawns round the team, and the team has to walk with the vehicle
+- _Spawns_ need nothing new: the director spawns round the team, and the team has to walk with the vehicle
   (`ESCORT.near`), so the fight moves up the road with it.
 - A vehicle keeps its place between steps (it is parked wherever its last leg ended) and only ever moves forward.
-- *In its way, survivors:* nothing at or behind a car's back counts (it only drives forward: a survivor leaning on the
+- _In its way, survivors:_ nothing at or behind a car's back counts (it only drives forward: a survivor leaning on the
   tail is left behind; one between two cars of a convoy is in the way of the car behind). A survivor on their feet who
   just stands in its way stops it for `ESCORT.crowd` s in all (4; crossing the lane takes under a second), then it
   noses on at `ESCORT.crawl` in state `MOVING` and their own client's `pushOut` keeps them out of its box. It never
@@ -230,7 +230,7 @@ ordinary `BossHost.grab` / `unpin` and `'pin'` / `'unpin'`. Everything a pin alr
 their position updates (they stay where they stand), `'u'`, `'h'`, `'r'`, `'m'` are refused, a mounted gun is let go,
 burst rooms wait, the director counts them as engaged, the hold drops if they go down or the zombie is stunned or dies.
 What differs, because the holder `isRooter`: `PSTATUS.ROOTED` is set; `onFire` takes any weapon at any target (throws
-and launchers too); `onShove` works; a teammate's shove on *them* frees them (as for a lasso). On the client every pin
+and launchers too); `onShove` works; a teammate's shove on _them_ frees them (as for a lasso). On the client every pin
 gate reads `me.pinned && !rooted()`: no walking or jumping, but free aim, fire, reload, switch and shove. A rooted
 survivor is not moved, so no catch-up grace is applied on release.
 
@@ -270,30 +270,38 @@ solo timeout. "Alone" is the room's player count, as everywhere else (bench bots
 hold's carry gates.
 
 ```ts
-interface QuestHost {            // implemented by Room
-  readonly time: number; readonly L: Level; readonly doors: number;
-  readonly players: Map<number, Player>; readonly zombies: Map<number, Zombie>; readonly events: GameEvent[];
-  readonly activeStep: Step | undefined;   // the step in play
-  readonly holding: boolean;               // a holdout's timer is running
-  standing(): Player[]; benched(p): boolean;
-  isTaken(id): boolean; take(id): void;    // Room.taken
-  finishStep(): void;                      // Room.completeStep: doors, checkpoint, next step
-  useMul(p): number;                       // ESPRESSO.use while buzzing, else 1
+interface QuestHost {
+  // implemented by Room
+  readonly time: number;
+  readonly L: Level;
+  readonly doors: number;
+  readonly players: Map<number, Player>;
+  readonly zombies: Map<number, Zombie>;
+  readonly events: GameEvent[];
+  readonly activeStep: Step | undefined; // the step in play
+  readonly holding: boolean; // a holdout's timer is running
+  standing(): Player[];
+  benched(p): boolean;
+  isTaken(id): boolean;
+  take(id): void; // Room.taken
+  finishStep(): void; // Room.completeStep: doors, checkpoint, next step
+  useMul(p): number; // ESPRESSO.use while buzzing, else 1
 }
 class Quests {
-  delivered: number;                 // items delivered this step (added to qc; HoldGate.carry reads it)
-  reset(done: number): void;         // Room.reset, debugJump
-  begin(s: Step): void;              // Room.beginStep, every step
-  done(s: Step): void;               // Room.completeStep, every step: Step.park
-  update(dt: number): void;          // every tick in play, before Room.updateQuest
-  use(p, id): boolean;               // 'u': true if it was a carry item or a split switch (dealt with)
-  drop(p): void;                     // 'dr'; Room calls it on grab, knockdown, down, death, leaving
-  hurt(p, dmg): void;                // Room.damagePlayer, non-quiet hits, after armour
-  carrying(p): boolean;              // PSTATUS.CARRY; combat's sidearm rule
-  snap(): number[] | undefined;      // SnapMsg.qx
-  vh(): number[] | undefined;        // SnapMsg.vh
-  catchUp(): GameEvent[];            // a late joiner's 'cy' events
-  at(vehicle): number; itemState(id): number;   // for scripts and the Testing Room
+  delivered: number; // items delivered this step (added to qc; HoldGate.carry reads it)
+  reset(done: number): void; // Room.reset, debugJump
+  begin(s: Step): void; // Room.beginStep, every step
+  done(s: Step): void; // Room.completeStep, every step: Step.park
+  update(dt: number): void; // every tick in play, before Room.updateQuest
+  use(p, id): boolean; // 'u': true if it was a carry item or a split switch (dealt with)
+  drop(p): void; // 'dr'; Room calls it on grab, knockdown, down, death, leaving
+  hurt(p, dmg): void; // Room.damagePlayer, non-quiet hits, after armour
+  carrying(p): boolean; // PSTATUS.CARRY; combat's sidearm rule
+  snap(): number[] | undefined; // SnapMsg.qx
+  vh(): number[] | undefined; // SnapMsg.vh
+  catchUp(): GameEvent[]; // a late joiner's 'cy' events
+  at(vehicle): number;
+  itemState(id): number; // for scripts and the Testing Room
 }
 ```
 
@@ -333,9 +341,18 @@ straggler culling. A hiding Under-Bed is `dormant` (no special slot, not counted
 `server/specials/hiders.ts` decides which `Hide` spots hold an Under-Bed each attempt and when one is put in:
 
 ```ts
-interface HiderHost { readonly L: Level; readonly players: Map<number, Player>; standing(): Player[];
-  readonly campaignPos: number; spawn(type, x, y, z): Zombie }
-class Hiders { reset(): void; update(dt): void; place(id): Zombie | null }
+interface HiderHost {
+  readonly L: Level;
+  readonly players: Map<number, Player>;
+  standing(): Player[];
+  readonly campaignPos: number;
+  spawn(type, x, y, z): Zombie;
+}
+class Hiders {
+  reset(): void;
+  update(dt): void;
+  place(id): Zombie | null;
+}
 ```
 
 `Room.reset` and the dev jump call `reset`; `update` runs every tick except in the Testing Room; `place` is the
