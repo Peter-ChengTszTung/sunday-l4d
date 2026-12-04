@@ -104,7 +104,7 @@ No two agents edit the same file. If you need a change in a file you don't own, 
 - `ANIM` adds `SCOPE = 128` (above the med bits). Client-set, echoed by the server like `TORCH`.
 
 **Stargazer** (`WEAPONS` index 15, appended: no index before it moved; `id: 'stargazer'`, primary, tier 2):
-dmg 120, rate 0.7, mag 6, reserve 48, pierce 4, range 140, no falloff, move 0.9, reload 2.6, spread 0.03 from the hip.
+dmg 360, rate 0.7, mag 6, reserve 48, pierce 4, range 140, no falloff, move 0.9, reload 2.6, spread 0.03 from the hip.
 `WeaponDef.scope = { fov: 20, spread: 0.001, move: 0.6, sens: 0.4 }`: while scoped the client uses that field of view,
 that base spread, x `move` speed and x `sens` look speed. Scoping is the client's business; the server only echoes
 `ANIM.SCOPE`. It is a pickup kind like any gun (`b.pick('stargazer', x, z)`), and counts toward a safe room's four guns.

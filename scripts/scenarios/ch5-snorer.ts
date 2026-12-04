@@ -93,6 +93,8 @@ export default [
       );
       t.until(() => t.me.kdT <= 0, 2, 'the tester is up');
       t.run(sg.rate);
+      // Topped up before each measured hit, so the phase floor (two thirds of his health) does not cap it.
+      t.cmd(`hp ${t.room.hp(z.type)} z=${z.id}`);
       hp = z.hp;
       t.fire(t.me, z, { w: 'stargazer', part: BPART.BUBBLE });
       t.ticks(1);
@@ -103,6 +105,7 @@ export default [
         'BUBBLE_POP by the tester, b = choke seconds',
       );
       t.run(sg.rate);
+      t.cmd(`hp ${t.room.hp(z.type)} z=${z.id}`);
       hp = z.hp;
       t.fire(t.me, z, { w: 'stargazer' });
       t.ticks(1);

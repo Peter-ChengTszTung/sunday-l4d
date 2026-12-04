@@ -545,14 +545,14 @@ export const WEAPONS: WeaponDef[] = [
     blast: { dmg: 200, radius: 4.2, edge: 0.35, speed: 44, grav: 1, fuse: 4, arm: 4 },
   },
   // Stargazer (chapter 5, docs/ch5-contract.md): a scoped single-shot rifle for weak spots and far specials. No falloff;
-  // wild from the hip, dead straight through the scope (`scope`). One body round drops any common and a Normal Leaper,
-  // a head round most specials. Pierce 3, not the draft's 4: even down a corridor with every round through three in a
+  // wild from the hip, dead straight through the scope (`scope`). One body round (360) drops any common and every
+  // special but the Charger (420) and the Weeper (900). Pierce 3, not the draft's 4: even down a corridor with every round through three in a
   // line it clears at most 3 / (6 x 0.7 + 2.6) x 6 = 2.65 commons a second, under an auto rifle's 2.86 on body shots
   // alone (scripts/scenarios/ch5-specials.ts kit-stargazer-horde). Appended, so no index above moves.
   {
     id: 'stargazer',
     name: 'Stargazer',
-    dmg: 120,
+    dmg: 360,
     rate: 0.7,
     mag: 6,
     reserve: 48,
