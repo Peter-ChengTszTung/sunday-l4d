@@ -156,6 +156,52 @@ const RAD = 180 / Math.PI;
 /** How far a teammate's gun (and arms) tilt with their look pitch, radians: past this the pose stops reading as aiming. */
 const AIM_TILT_UP = 1.1,
   AIM_TILT_DOWN = -1.0;
+/**
+ * A teammate's close-in swing, as everyone else sees it: one pose at progress `k` (0..1): the gun pivot's yaw
+ * (radians, + turns the business end to their left) and the weapon's pitch on it (degrees, + tips it up; 55 is
+ * how it is carried).
+ */
+type MateSwingKey = [k: number, yaw: number, pitch: number];
+const CARRIED = 55;
+const MATE_SWINGS: Partial<Record<string, { secs: number; keys: MateSwingKey[] }>> = {
+  // Bonk Bat: a flat baseball swing. Wound up over the right shoulder, levelled out front, swept round to the left.
+  bat: {
+    secs: 0.46,
+    keys: [
+      [0, 0, CARRIED],
+      [0.22, -1.4, 80],
+      [0.5, 0, 6],
+      [0.68, 1.5, 18],
+      [0.8, 1.75, 50],
+      [1, 0, CARRIED],
+    ],
+  },
+  // Snip-Snap: a quick diagonal cut, top right to bottom left.
+  machete: {
+    secs: 0.3,
+    keys: [
+      [0, 0, CARRIED],
+      [0.2, -0.9, 85],
+      [0.55, 0.9, -25],
+      [1, 0, CARRIED],
+    ],
+  },
+};
+/** How long a teammate's swing with weapon `id` shows for (s). */
+export const mateSwingSecs = (id: string): number => MATE_SWINGS[id]?.secs ?? 0.4;
+const _msw: MateSwingKey = [0, 0, 0];
+/** The swing pose at progress `k`, eased between the two keys around it (into `_msw`). */
+function mateSwingPose(keys: MateSwingKey[], k: number): MateSwingKey {
+  let i = 1;
+  while (i < keys.length - 1 && keys[i][0] < k) i++;
+  const a = keys[i - 1],
+    b = keys[i],
+    u = Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0] || 1))),
+    e = u * u * (3 - 2 * u);
+  _msw[1] = a[1] + (b[1] - a[1]) * e;
+  _msw[2] = a[2] + (b[2] - a[2]) * e;
+  return _msw;
+}
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const lerpAngle = (a: number, b: number, k: number) => {
   const d = ((((b - a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
@@ -362,7 +408,7 @@ export class Remotes {
         m.gun = worldGun(WEAPONS[w]?.id ?? 'pistol');
         m.gun.setLocalPosition(0, 0, -0.36);
         m.gun.setLocalScale(1.15, 1.15, 1.15);
-        if (WEAPONS[w]?.melee) m.gun.setLocalEulerAngles(55, 0, 0); // held upright, not pointed like a gun
+        if (WEAPONS[w]?.melee) m.gun.setLocalEulerAngles(CARRIED, 0, 0); // held upright, not pointed like a gun
         else if (WEAPONS[w]?.thrown) m.gun.setLocalEulerAngles(80, 0, 0); // a bottle or rattle is carried neck up
         m.gunPivot.addChild(m.gun);
         m.gunW = w;
@@ -750,7 +796,19 @@ export class Remotes {
       m.tilt +=
         ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
         Math.min(1, dt * 14);
-      m.gunPivot.setLocalEulerAngles(m.tilt * RAD, 0, 0);
+      // Swinging a close-in weapon: it sweeps round on the pivot (MATE_SWINGS), and the arms follow it.
+      const wd = WEAPONS[m.gunW],
+        sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
+      if (sw && m.gun) {
+        const [, yaw, pitch] = mateSwingPose(sw.keys, 1 - m.swing / sw.secs);
+        m.gunPivot.setLocalEulerAngles(m.tilt * RAD, yaw * RAD, 0);
+        m.gun.setLocalEulerAngles(pitch, 0, 0);
+        m.chibi.swingYaw = yaw;
+      } else {
+        m.gunPivot.setLocalEulerAngles(m.tilt * RAD, 0, 0);
+        if (wd?.melee && m.gun) m.gun.setLocalEulerAngles(CARRIED, 0, 0);
+        m.chibi.swingYaw = null;
+      }
       m.chibi.aimPitch = m.tilt;
       m.chibi.animate(pose, time, dt, (busy || carry) && m.speed > 1 ? 1 : 0);
       // Buzzing on an Espresso: sparks off the top of the head.

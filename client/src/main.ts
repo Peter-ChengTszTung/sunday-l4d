@@ -87,7 +87,7 @@ import { Hud, type MateView, type HelpView, type SwitchView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
 import { initLobby, chapterParts, chapterName } from './lobby';
-import { Remotes, type Mate, type Zed } from './remotes';
+import { Remotes, mateSwingSecs, type Mate, type Zed } from './remotes';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
 import { rangePanelHtml } from './rangepanel';
 import { rangeLevel } from '../../shared/range';
@@ -2009,7 +2009,7 @@ function onEvent(ev: GameEvent): void {
       }
       if (w?.melee) {
         // A swing: no tracer, just the pose and the whoosh.
-        m.swing = w.id === 'machete' ? 0.3 : 0.45;
+        m.swing = mateSwingSecs(w.id);
         sfx.at(m.y).shoot(ev[2], m.x, m.z);
         break;
       }
