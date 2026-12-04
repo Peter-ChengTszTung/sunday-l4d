@@ -151,7 +151,7 @@ export function aheadOf(
  *    track, round corners; never past the end of the leg). Survivors (standing or down): one whose body any car would
  *    touch within the next `clear` m.
  *  - `accel`: seconds from standstill to full speed, and it eases into the end of a leg at the same rate. `brake`:
- *    seconds from full speed to a stop for anything in its way (0.3 m at full speed; `clear` leaves room for it).
+ *    seconds from full speed to a stop for anything in its way (0.5 m at full speed; `clear` leaves room for it).
  *  - `resume`: the way must have been clear this long before it sets off again (no lurching while they stream past).
  *  - `patience`: blocked by zombies for this many seconds in all (the count runs down again while the road is clear)
  *    it stops waiting and noses forward at `crawl` m/s, shouldering them aside, until the road has been clear for a
@@ -164,7 +164,7 @@ export function aheadOf(
  *    car is moved along it, toward the end nearer its target, so they flow round it and do not pile up against it.
  */
 export const ESCORT = {
-  speed: 1.8,
+  speed: 3,
   near: 7,
   leash: 3,
   block: 5,
