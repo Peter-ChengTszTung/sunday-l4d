@@ -67,7 +67,8 @@ No two agents edit the same file. If you need a change in a file you don't own, 
 - Starting a room on either map, at its start or at any of its checkpoints, works as for any chapter
   (`scripts/check-ch5.ts` checks both).
 - Checkpoints are still only `gather` steps with `checkpoint` (followed by a "b" exit `use`). The new step kinds are
-  never checkpoints. Plain `holdout` steps (5.5, 5.20, 5.27) need nothing new.
+  never checkpoints. Plain holdouts (the `holdout` steps 5.5, 5.25 and 5.32, and 5.17's `use` with a hold, the tunnel
+  fans) need nothing new.
 - **Daylight:** `Theme.time?: 'night' | 'day' | 'dusk'` (absent = night). Both maps set `time: 'day'`. The server reads
   nothing from it. Client: `atmo.ts` uses `DAY_LOOK` when the theme says day and the chapter has no `LOOK` row.
 - **Storeys** (brief): ch5a storey 0 the service road under the viaduct, 1 the deck, 2 trailer roofs, gantries and the
