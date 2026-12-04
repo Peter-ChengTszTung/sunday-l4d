@@ -251,8 +251,8 @@ export default {
     '初始副武器。彈藥無限、準確，但清一群很慢。',
   'Fast and forgiving. Settles quickly on full auto; weak past 35 m.':
     '射速快、好上手。全自動時很快穩定；超過 35 公尺就沒力。',
-  'Nine pellets. Deletes what is in front of you; barely tickles at 20 m.':
-    '九顆彈丸。眼前的東西直接消失；20 公尺外只是搔癢。',
+  'Twenty-seven pellets. Deletes what is in front of you; barely tickles at 20 m.':
+    '二十七顆彈丸。眼前的東西直接消失；20 公尺外只是搔癢。',
   'The all-rounder. Tight in bursts, drifts on long sprays.': '萬用型。點射很準，長時間連射會飄。',
   'A shotgun that keeps firing. Eats ammo; made for holdouts.':
     '能連發的霰彈槍。很吃彈藥；專為固守而生。',

@@ -40,11 +40,12 @@ export default [
   }),
   scenario({
     name: 'weeper-body-wakes',
-    about: 'A point-blank shotgun body shot (x6) leaves her standing and awake, no crown',
+    about:
+      'A third of a point-blank shotgun blast on the body (9 pellets, x6) leaves her standing and awake, no crown',
     run(t) {
       t.cmd('god on');
       const z = sitter(t, 2);
-      t.fire(t.me, z, { w: 'shotgun' });
+      t.fire(t.me, z, { w: 'shotgun', hits: 9 });
       t.ticks(1);
       t.expect(t.zombie(z.id) && !z.sit, 'awake');
       t.log(`${z.hp} hp left`);

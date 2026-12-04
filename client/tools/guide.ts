@@ -157,7 +157,7 @@ const ZNOTES: Record<number, ZNote> = {
 const WNOTES: Record<string, string> = {
   pistol: 'The starting sidearm. Endless ammo, accurate, slow to kill a crowd.',
   smg: 'Fast and forgiving. Settles quickly on full auto; weak past 35 m.',
-  shotgun: 'Nine pellets. Deletes what is in front of you; barely tickles at 20 m.',
+  shotgun: 'Twenty-seven pellets. Deletes what is in front of you; barely tickles at 20 m.',
   rifle: 'The all-rounder. Tight in bursts, drifts on long sprays.',
   autoshotgun: 'A shotgun that keeps firing. Eats ammo; made for holdouts.',
   launcher:
