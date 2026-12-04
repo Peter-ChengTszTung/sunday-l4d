@@ -64,7 +64,12 @@ export interface Mate {
   rev: number;
   speed: number;
   /** Metres since the last footstep sound. */ stride: number;
-  /** Seconds left of the close-in swing pose. */ swing: number;
+  /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
+  swings: number;
+  /** Seconds left of a throw (MATE_TOSS) and of a shove (MATE_SHOVE); a gun's kick from its last shot (1 -> 0). */
+  toss: number;
+  shove: number;
+  kick: number;
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   /** Mounted gun they man (ChapterDef.mounts index, -1 = none) and their look pitch (the gun follows both). */ mount: number;
   pitch: number;
@@ -163,7 +168,9 @@ const AIM_TILT_UP = 1.1,
  */
 type MateSwingKey = [k: number, yaw: number, pitch: number];
 const CARRIED = 55;
-const MATE_SWINGS: Partial<Record<string, { secs: number; keys: MateSwingKey[] }>> = {
+const MATE_SWINGS: Partial<
+  Record<string, { secs: number; keys: MateSwingKey[]; alt?: MateSwingKey[] }>
+> = {
   // Bonk Bat: a flat baseball swing. Wound up over the right shoulder, levelled out front, swept round to the left.
   bat: {
     secs: 0.46,
@@ -176,7 +183,8 @@ const MATE_SWINGS: Partial<Record<string, { secs: number; keys: MateSwingKey[] }
       [1, 0, CARRIED],
     ],
   },
-  // Snip-Snap: a quick diagonal cut, top right to bottom left.
+  // Snip-Snap: quick diagonal cuts that alternate (as in first person): forehand top right to bottom left, then
+  // backhand bottom left to top right.
   machete: {
     secs: 0.3,
     keys: [
@@ -185,10 +193,21 @@ const MATE_SWINGS: Partial<Record<string, { secs: number; keys: MateSwingKey[] }
       [0.55, 0.9, -25],
       [1, 0, CARRIED],
     ],
+    alt: [
+      [0, 0, CARRIED],
+      [0.2, 1.0, -15],
+      [0.55, -0.8, 80],
+      [1, 0, CARRIED],
+    ],
   },
 };
-/** How long a teammate's swing with weapon `id` shows for (s). */
-export const mateSwingSecs = (id: string): number => MATE_SWINGS[id]?.secs ?? 0.4;
+/** How far in front of the shoulder pivot a teammate holds their weapon (m). */
+const GUN_Z = -0.36;
+/** A teammate's throw (s), and the part of it spent with the arm drawn back. */
+const MATE_TOSS = 0.4,
+  TOSS_BACK = 0.3;
+/** A teammate's shove (s). */
+const MATE_SHOVE = 0.3;
 const _msw: MateSwingKey = [0, 0, 0];
 /** The swing pose at progress `k`, eased between the two keys around it (into `_msw`). */
 function mateSwingPose(keys: MateSwingKey[], k: number): MateSwingKey {
@@ -347,6 +366,10 @@ export class Remotes {
       speed: 0,
       stride: 0,
       swing: 0,
+      swings: 0,
+      toss: 0,
+      shove: 0,
+      kick: 0,
       near: true,
       mount: -1,
       pitch: 0,
@@ -406,14 +429,34 @@ export class Remotes {
         // The gun meshes are shared per weapon (see worldGun), so swapping only replaces a small entity.
         m.gun?.destroy();
         m.gun = worldGun(WEAPONS[w]?.id ?? 'pistol');
-        m.gun.setLocalPosition(0, 0, -0.36);
+        // Posed every frame in update: a close-in weapon held upright, a bottle or rattle neck up, a gun pointed.
+        m.gun.setLocalPosition(0, 0, GUN_Z);
         m.gun.setLocalScale(1.15, 1.15, 1.15);
-        if (WEAPONS[w]?.melee) m.gun.setLocalEulerAngles(CARRIED, 0, 0); // held upright, not pointed like a gun
-        else if (WEAPONS[w]?.thrown) m.gun.setLocalEulerAngles(80, 0, 0); // a bottle or rattle is carried neck up
         m.gunPivot.addChild(m.gun);
         m.gunW = w;
       }
     }
+  }
+
+  /** Teammate `m` swung close-in weapon `wi` (a 'shot' event): play the swing on their chibi. */
+  swung(m: Mate, wi: number): void {
+    m.swing = MATE_SWINGS[WEAPONS[wi]?.id]?.secs ?? 0.4;
+    m.swings++;
+  }
+  /** Teammate `m` threw something (a 'shot' event with a throwable): the arm goes back and over. */
+  tossed(m: Mate): void {
+    // Drawn back to aim already: straight into the fling.
+    m.toss = m.anim & ANIM.LOB ? MATE_TOSS * (1 - TOSS_BACK) : MATE_TOSS;
+  }
+  /** Teammate `m` shoved (a 'shove' event): both arms thrust out, with the whoosh where they stand. */
+  shoved(m: Mate): void {
+    m.shove = MATE_SHOVE;
+    const { sfx, me } = this.deps;
+    if (Math.hypot(m.x - me.x, m.y - me.gy, m.z - me.z) < ACT_HEAR) sfx.at(m.y).shove(m.x, m.z);
+  }
+  /** Teammate `m` fired a gun (a 'shot' event): it kicks back in their hands. */
+  fired(m: Mate): void {
+    m.kick = 1;
   }
 
   /** Teammate `m` started, finished or dropped a hands-busy action: cue its sound where they stand. */
@@ -759,17 +802,19 @@ export class Remotes {
       // Patching up or reviving, they are in use: the gun is put away. Reloading, it is tipped over to work the magazine.
       const act = m.st === PSTATE.ALIVE ? m.act : ACT.NONE;
       m.actT += dt;
-      if (m.gun) {
-        m.gun.enabled =
-          m.st === PSTATE.ALIVE && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE;
-        const wd = WEAPONS[m.gunW];
-        if (!wd?.melee && !wd?.thrown)
-          m.gun.setLocalEulerAngles(act === ACT.RELOAD ? -30 : 0, 0, act === ACT.RELOAD ? 40 : 0);
-      }
       m.swing -= dt;
-      const busy = act !== ACT.NONE && m.swing <= 0;
+      m.toss -= dt;
+      m.shove -= dt;
+      m.kick = Math.max(0, m.kick - dt * 10);
+      const wd = WEAPONS[m.gunW],
+        alive = m.st === PSTATE.ALIVE;
+      // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
+      // back to aim (ANIM.LOB) holds the drawn-back pose.
+      const tossK = m.toss > 0 ? 1 - m.toss / MATE_TOSS : -1,
+        lob = alive && m.toss <= 0 && (m.anim & ANIM.LOB) !== 0;
+      const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
       // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
-      const carry = m.st === PSTATE.ALIVE && (m.status & PSTATUS.CARRY) !== 0,
+      const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
         rooted = (m.status & PSTATUS.ROOTED) !== 0;
       const pose: Pose =
         m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED
@@ -779,35 +824,64 @@ export class Remotes {
             : this.pinned.has(m.id)
               ? 'stagger'
               : m.swing > 0
-                ? WEAPONS[m.gunW]?.id === 'machete'
+                ? wd?.id === 'machete'
                   ? 'slash'
                   : 'swing'
-                : busy
-                  ? ACT_POSE[act]
-                  : carry
-                    ? 'carry'
-                    : m.anim & ANIM.SCOPE && m.st === PSTATE.ALIVE
-                      ? 'scope'
-                      : m.speed > 1
-                        ? 'run'
-                        : 'aim';
+                : m.shove > 0
+                  ? 'shove'
+                  : lob || (tossK >= 0 && tossK < TOSS_BACK)
+                    ? 'lob'
+                    : tossK >= 0
+                      ? 'toss'
+                      : busy
+                        ? ACT_POSE[act]
+                        : carry
+                          ? 'carry'
+                          : m.anim & ANIM.SCOPE && alive
+                            ? 'scope'
+                            : m.speed > 1
+                              ? 'run'
+                              : 'aim';
       // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
       const up = m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope');
       m.tilt +=
         ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
         Math.min(1, dt * 14);
-      // Swinging a close-in weapon: it sweeps round on the pivot (MATE_SWINGS), and the arms follow it.
-      const wd = WEAPONS[m.gunW],
-        sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
-      if (sw && m.gun) {
-        const [, yaw, pitch] = mateSwingPose(sw.keys, 1 - m.swing / sw.secs);
-        m.gunPivot.setLocalEulerAngles(m.tilt * RAD, yaw * RAD, 0);
-        m.gun.setLocalEulerAngles(pitch, 0, 0);
+      // What is in their hands, posed on the pivot each frame: swept round by a swing (MATE_SWINGS, the arms follow
+      // it), drawn back over the shoulder and flung forward by a throw, thrust out by a shove, kicked back by a shot.
+      let pivotX = m.tilt * RAD,
+        pivotY = 0,
+        gunX = wd?.melee ? CARRIED : wd?.thrown ? 80 : 0,
+        gunZ = act === ACT.RELOAD && !wd?.melee && !wd?.thrown ? 40 : 0,
+        gunPush = 0,
+        hidden = false;
+      if (act === ACT.RELOAD && !wd?.melee && !wd?.thrown) gunX = -30;
+      m.chibi.swingYaw = null;
+      const sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
+      if (sw) {
+        const keys = m.swings % 2 === 0 && sw.alt ? sw.alt : sw.keys;
+        const [, yaw, pitch] = mateSwingPose(keys, 1 - m.swing / sw.secs);
+        pivotY = yaw * RAD;
+        gunX = pitch;
         m.chibi.swingYaw = yaw;
-      } else {
-        m.gunPivot.setLocalEulerAngles(m.tilt * RAD, 0, 0);
-        if (wd?.melee && m.gun) m.gun.setLocalEulerAngles(CARRIED, 0, 0);
-        m.chibi.swingYaw = null;
+        m.chibi.swingPitch = pitch / RAD;
+      } else if (wd?.thrown && (pose === 'lob' || pose === 'toss')) {
+        // The bottle or rattle rides the throwing hand: up behind the head, then over and out (gone once it leaves).
+        const f = pose === 'lob' ? 0 : Math.min(1, (tossK - TOSS_BACK) / 0.25);
+        pivotX = 110 - f * 130;
+        hidden = tossK > TOSS_BACK + 0.2;
+      } else if (pose === 'lob' || pose === 'toss') {
+        // A quick throw (G) with a gun in hand: the gun is put by while the throwing hand is busy.
+        hidden = true;
+      } else if (pose === 'shove') {
+        gunPush = Math.sin(Math.min(1, 1 - m.shove / MATE_SHOVE) * Math.PI) * 0.16;
+      }
+      if (!wd?.melee && !wd?.thrown) gunX += m.kick * 9;
+      m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
+      if (m.gun) {
+        m.gun.enabled = alive && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
+        m.gun.setLocalEulerAngles(gunX, 0, gunZ);
+        m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
       }
       m.chibi.aimPitch = m.tilt;
       m.chibi.animate(pose, time, dt, (busy || carry) && m.speed > 1 ? 1 : 0);

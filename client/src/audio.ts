@@ -2606,8 +2606,9 @@ export class Sfx {
       this.tone('sine', head ? 260 : 180, 90, 0.18, 0.002, 0.06);
     });
   }
-  shove(): void {
-    this.emit(null, { jit: 0.08 }, () => {
+  /** A shove: yours when `x`/`z` are omitted, else a teammate's at that position. */
+  shove(x?: number, z?: number): void {
+    this.emit(x !== undefined && z !== undefined ? [x, z] : null, { jit: 0.08 }, () => {
       this.hiss('bandpass', 500, 1600, 0.7, 0.4, 0.02, 0.13);
       this.tone('sine', 140, 80, 0.2, 0.005, 0.08, 0.06);
     });
