@@ -341,7 +341,9 @@ export type DecoKind =
   | 'atrium'
   | 'truss'
   /** A free-standing roof (a fuel-station or toll-plaza canopy): footprint (x, z) to (x1, z1), `y` its underside, `color`. */
-  | 'canopy';
+  | 'canopy'
+  /** Big Lou asleep and harmless (the Snorer's model at rest, without his mattress; client/src/chibi.ts snorerAsleepGeo): (x, z) his middle, `y` the top of what he lies on, `rot` the way his face and belly turn; his head lies to the left of that. */
+  | 'sleeper';
 export interface Deco {
   kind: DecoKind;
   x: number;

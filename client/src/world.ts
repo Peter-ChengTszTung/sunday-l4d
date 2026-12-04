@@ -1,7 +1,7 @@
 // Turns a chapter's grid into cel-shaded scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, WEAPONS } from '../../shared/constants';
+import { TILE, CEIL_H, STOREY, WEAPONS, ZT, ZTYPES } from '../../shared/constants';
 import {
   F,
   hash2,
@@ -12,7 +12,18 @@ import {
   type Prop,
   type Deco,
 } from '../../shared/level';
-import { type Geo, box, sphere, cylinder, ring, make, merge, trs, toMesh } from './geo';
+import {
+  type Geo,
+  box,
+  sphere,
+  cylinder,
+  ring,
+  make,
+  merge,
+  trs,
+  toMesh,
+  inflateSmooth,
+} from './geo';
 import {
   app,
   device,
@@ -31,6 +42,7 @@ import {
 } from './gfx';
 import { buildCull, type CullStats, type WorldCull } from './cull';
 import { worldGun } from './viewmodel';
+import { snorerAsleepGeo } from './chibi';
 import { inkGeo, pickupGeo } from './pickups';
 import { type Ctx, CHUNK, lampIndoor, nightOf, storeysOf, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
@@ -1407,6 +1419,17 @@ export function buildWorld(L: Level): World {
           0.02,
         );
         sign(text, f(trs(0, h / 2, 0.026)), w, h, d.color ?? 0xfff1c9, bg);
+        break;
+      }
+      case 'sleeper': {
+        // Big Lou, fast asleep: the Snorer at his own scale, static, with a smooth ink hull like the other round props.
+        // (The model faces -Z; a Deco's `rot` 0 faces +z.)
+        const g = make(
+          snorerAsleepGeo(),
+          undefined,
+          f(trs(0, 0, 0, 0, Math.PI, 0, ZTYPES[ZT.SNORER].scale)),
+        );
+        b.raw(g, inflateSmooth(make(g), 0.035));
         break;
       }
       case 'lightbox': {

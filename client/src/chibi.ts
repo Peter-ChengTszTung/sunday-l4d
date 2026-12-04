@@ -3344,6 +3344,39 @@ const SPECIAL_LOOKS: ChibiLook[] = [
   },
 ];
 
+/**
+ * Big Lou asleep after his fight (a 'sleeper' Deco, world.ts): the Snorer's parts laid out as `placeBoss` lays them at
+ * rest, merged into one static Geo in his own frame and model units (he faces -Z and lies along +X; scale by the
+ * type's `scale`). His mattress (the ARM_R slot) is left out: he lies on whatever the map put under him, sunk 0.12 into it.
+ */
+export function snorerAsleepGeo(): Geo {
+  const look = SPECIAL_LOOKS.find((l) => l.zombie === 'snorer')!,
+    L = snorerLayout(),
+    hs = BOSS_RIG.snorer.headS;
+  const at: Record<number, pc.Mat4> = {
+    [BODY]: trs(L.body.x, L.body.y, L.body.z),
+    [HEAD]: trs(L.head.x, L.head.y, L.head.z, 0, 0, Math.PI / 2, hs),
+    [ARM_L]: trs(L.arm.x, L.arm.y, L.arm.z, 0.95, 0, -0.35),
+    [LEG_L]: trs(L.hip.x, L.hip.y, L.hip.z),
+  };
+  const colors = {
+    skin: look.skin,
+    shirt: look.shirt,
+    pants: look.pants,
+    hair: look.hair,
+    eye: look.eye ?? 0xfff3a8,
+  };
+  return make(
+    mergeGeo(
+      bossGeo('snorer', colors, headGeo(look))
+        .filter(([, part]) => at[part])
+        .map(([g, part]) => make(g, undefined, at[part])),
+    ),
+    undefined,
+    trs(0, -0.12, 0),
+  );
+}
+
 export function zombieLook(type: number, id: number): ChibiLook {
   return type === 0 ? WALKER_LOOKS[id % WALKER_LOOKS.length] : SPECIAL_LOOKS[type];
 }
