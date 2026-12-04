@@ -1518,6 +1518,8 @@ export class Chibi implements HordeItem {
   punch = 0; // hit squash, decays to 0
   /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
   aimPitch = 0;
+  /** A survivor's close-in swing, where the weapon points (radians of yaw, + to their left; remotes.ts MATE_SWINGS): the 'swing' pose's arms follow it. Null: the pose plays on its own. */
+  swingYaw: number | null = null;
   private readonly headBaseY: number;
   private readonly bodyBaseY: number;
   /** Shoulder half-width and the head's resting scale. */
@@ -2218,8 +2220,9 @@ export class Chibi implements HordeItem {
           T.legZ = 0.1;
           break;
         case 'swing': {
-          // Bat: both hands on it, a flat sweep across the body with the shoulders turning.
-          const s = sin(ph * 13);
+          // Bat: both hands on it, a flat sweep across the body with the shoulders turning (+1 wound up to the right, -1 swept left).
+          const s =
+            this.swingYaw === null ? sin(ph * 13) : Math.max(-1, Math.min(1, -this.swingYaw / 1.4));
           T.aR = 1.45;
           T.aL = 1.35;
           T.aRz = -0.2 + s * 0.95;
@@ -2227,6 +2230,7 @@ export class Chibi implements HordeItem {
           T.lean = 0.2;
           T.rootZ = -s * 0.1;
           T.headZ = s * 0.08;
+          T.twist = -s * 0.35;
           break;
         }
         case 'slash': {
