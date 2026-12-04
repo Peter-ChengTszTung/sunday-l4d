@@ -87,7 +87,7 @@ import { Hud, type MateView, type HelpView, type SwitchView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
 import { initLobby, chapterParts, chapterName } from './lobby';
-import { Remotes, mateSwingSecs, type Mate, type Zed } from './remotes';
+import { Remotes, type Mate, type Zed } from './remotes';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
 import { rangePanelHtml } from './rangepanel';
 import { rangeLevel } from '../../shared/range';
@@ -2009,7 +2009,7 @@ function onEvent(ev: GameEvent): void {
       }
       if (w?.melee) {
         // A swing: no tracer, just the pose and the whoosh.
-        m.swing = mateSwingSecs(w.id);
+        remotes.swung(m, ev[2]);
         sfx.at(m.y).shoot(ev[2], m.x, m.z);
         break;
       }
@@ -2039,13 +2039,17 @@ function onEvent(ev: GameEvent): void {
           life,
         });
       } else fx.tracer(_muz, _end, w?.pierce > 2 ? 0.05 : 0.03);
-      if (!w?.thrown) fx.burst(_muz, 0xffd43b, 1, 0.5, 0.16, true, 0.08, 0);
+      if (w?.thrown) remotes.tossed(m);
+      else {
+        remotes.fired(m);
+        fx.burst(_muz, 0xffd43b, 1, 0.5, 0.16, true, 0.08, 0);
+      }
       sfx.at(m.y).shoot(ev[2], m.x, m.z);
       break;
     }
     case 'shove': {
-      const m = mates.get(ev[1]);
-      if (m) m.chibi.punch = 0.6;
+      const m = ev[1] === me.id ? undefined : mates.get(ev[1]);
+      if (m) remotes.shoved(m);
       break;
     }
     case 'pk':
@@ -3614,7 +3618,8 @@ function sendPos(): void {
     (torchOn ? ANIM.TORCH : 0) |
     (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) |
     (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0) |
-    (me.scoped ? ANIM.SCOPE : 0);
+    (me.scoped ? ANIM.SCOPE : 0) |
+    (me.aiming ? ANIM.LOB : 0);
   net.send({
     t: 'p',
     x: +me.x.toFixed(2),

@@ -96,6 +96,10 @@ export type Pose =
   | 'chop'
   /** Survivors with their hands busy (a teammate seen reloading, patching up or reviving someone). */
   | 'reload'
+  /** Survivors: a throw drawn back (aiming it, or winding up), the throw flung, a shove. */
+  | 'lob'
+  | 'toss'
+  | 'shove'
   | 'heal'
   | 'revive'
   /** Chapter 5 survivors: a drum on the left shoulder, an eye to the scope, an ankle held by an Under-Bed. */
@@ -1518,8 +1522,12 @@ export class Chibi implements HordeItem {
   punch = 0; // hit squash, decays to 0
   /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
   aimPitch = 0;
-  /** A survivor's close-in swing, where the weapon points (radians of yaw, + to their left; remotes.ts MATE_SWINGS): the 'swing' pose's arms follow it. Null: the pose plays on its own. */
+  /**
+   * A survivor's close-in swing, where the weapon points (remotes.ts MATE_SWINGS): yaw (radians, + to their left) and
+   * pitch (radians, + tips it up). The 'swing' and 'slash' poses' arms follow it. Null: the pose plays on its own.
+   */
   swingYaw: number | null = null;
+  swingPitch = 0;
   private readonly headBaseY: number;
   private readonly bodyBaseY: number;
   /** Shoulder half-width and the head's resting scale. */
@@ -2234,10 +2242,18 @@ export class Chibi implements HordeItem {
           break;
         }
         case 'slash': {
-          // Shears: quick one-handed cuts, up to one side and down to the other.
-          const s = sin(ph * 21);
-          T.aR = 1.5 + s * 1.0;
-          T.aRz = -0.3 + cos(ph * 21) * 0.7;
+          // Shears: quick one-handed cuts, up to one side and down to the other. Following a swing, the arm goes where
+          // the blade points: raised with it tipped up, out to the right with it turned right.
+          const sy = this.swingYaw;
+          if (sy === null) {
+            const s = sin(ph * 21);
+            T.aR = 1.5 + s * 1.0;
+            T.aRz = -0.3 + cos(ph * 21) * 0.7;
+          } else {
+            T.aR = 1.5 + Math.max(-1, Math.min(1, (this.swingPitch - 0.52) / 0.96));
+            T.aRz = -0.3 + Math.max(-1, Math.min(1, -sy / 0.9)) * 0.7;
+            T.twist = sy * 0.25;
+          }
           T.aL = 0.5;
           T.aLz = 0.35;
           T.lean = 0.3;
@@ -2419,6 +2435,33 @@ export class Chibi implements HordeItem {
           T.headZ = sin(ph * 2) * 0.1;
           break;
         // Hands-busy survivor poses. `aux` 1: on the move, so the legs keep running under them.
+        case 'lob':
+          // Throwing arm cocked up behind the head, the other pointing the way it will go, weight on the back foot.
+          T.aR = 3.3;
+          T.aRz = -0.3;
+          T.aL = 1.4;
+          T.aLz = 0.2;
+          T.lean = -0.12;
+          T.twist = -0.35;
+          T.headX = 0.1;
+          break;
+        case 'toss':
+          // Flung over the top: the arm whipped forward and down, the shoulders turned through, leaning into it.
+          T.aR = 1.1;
+          T.aRz = 0.15;
+          T.aL = 0.6;
+          T.aLz = 0.3;
+          T.lean = 0.3;
+          T.twist = 0.3;
+          break;
+        case 'shove':
+          // Both arms thrust straight out at chest height, leaning in behind them.
+          T.aL = T.aR = 1.55;
+          T.aLz = 0.2;
+          T.aRz = -0.2;
+          T.lean = 0.35;
+          T.headX = -0.1;
+          break;
         case 'reload':
           // Gun lowered and tipped in the right hand, the left working the magazine (or feeding shells), eyes on it.
           T.aR = 1.0;

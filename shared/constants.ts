@@ -1349,8 +1349,9 @@ export const SHEET_MOVE = 0.6;
  *  - HEAL: using a medical item, which one in the bits from ANIM_MED up (animMed); its MEDS time is how long it takes.
  *  - REVIVE: helping a downed teammate up. Set by the server (only it knows the revive is going), never by the client.
  *  - SCOPE: looking through a scope (WeaponDef.scope). Above the ANIM_MED bits (16, 32, 64).
+ *  - LOB: a throwable in hand, drawn back to aim (teammates see the arm cocked).
  */
-export const ANIM = { TORCH: 1, RELOAD: 2, HEAL: 4, REVIVE: 8, SCOPE: 128 } as const;
+export const ANIM = { TORCH: 1, RELOAD: 2, HEAL: 4, REVIVE: 8, SCOPE: 128, LOB: 256 } as const;
 /** With ANIM.HEAL, the MEDS index times this is added to `a`. */
 export const ANIM_MED = 16;
 /** The MEDS index in ANIM bits `a` (meaningful with ANIM.HEAL). */
