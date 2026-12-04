@@ -1,38 +1,40 @@
 // Chapter 5, part 2: "Snooze Button" — the Coast Road, 10:50 a.m. to the county line.
-// Brief: docs/campaign2.md, "Part 2: The Coast Road" (steps 5.15b to 5.30). Contract: docs/ch5-contract.md.
+// Brief: docs/campaign2.md, "Part 2: The Coast Road" (steps 5.18b to 5.36). Contract: docs/ch5-contract.md.
 //
-// Daylight. Three storeys: storey 0 the coast road, the motel's ground floor and pool, the railway, the scrapyard, the
-// Junction 12 roadblock, Route 9, the weigh station and the toll plaza; storey 1 the motel's upper gallery and rooms,
-// the signal box's lever room, the interchange flyover, the weigh station office roof and the scrapyard crane's platform;
-// storey 2 the Forty Winks sign catwalk on the motel roof and the scrapyard crane cab.
+// Daylight. Three storeys: storey 0 the coast road below the hairpins, the beach, the motel's ground floor and pool, the
+// railway, the scrapyard, the Junction 12 roadblock, Route 9, the weigh station, the dunes and the toll plaza; storey 1
+// the east portal, its control room and the top hairpin (the middle hairpin is the ramp down), the motel's upper gallery
+// and rooms, the signal box's lever room, the interchange flyover, the weigh station office roof and the scrapyard
+// crane's platform; storey 2 the Forty Winks sign catwalk on the motel roof and the scrapyard crane cab.
 //
 // The route snakes through three bands, south to north. The sea is the whole south edge.
 //
-//   x:  0        30        60        90        120       150       180       210  223
-//   z 2                                                         CCCCCCCCCCCCCCCCCCCCC   far carriageway (lane C zone)
-//     9                   dunes          |AAAAAAAAAAAAAAAAAAAAAAA|  [TOLL OFFICE]|t|      t: the emergency turnaround
-//    30  ROUTE 9 ==========================#lorry  main carriageway  b G[No.9]$  |t| yard  b: the booth rows, G: the gun
-//    46     |s|     dunes     |== weigh lane [scale] office ==E= BBB  b  fuel island   E: the weigh station exit gate
-//    58  ===|boom|===========================================================
-//    59  JUNCTION 12 yard  ~~flyover (st. 1)~~ |W   CRUMB & DAUGHTER AUTO SALVAGE (maze)  E| X crossing  [signal box]
-//    80     convoy lane | [mess room]          |    crane cab (st. 2)  office  crusher     |   near side <- rear lane
-//    95  ==========================================================  motel  =====[blocker]==
-//   100  hill (rock) ...............................  rooms 21-24 (st. 1) |  CAR PARK
-//   110                                               pool deck ~~pool~~  gen  |  (the Valet)
-//   125  [START]           beach shop                 [linen][office] [plant]  |
-//   130  TUNNEL ==== COAST ROAD =================================================|coach
-//   140  ----- sea wall ----- lay-by ---- beach (Big Lou asleep at the west end) ------
-//   151  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ sea ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+//   x:  0        40        80        120       160       200       240       280      318
+//   z 1                                                     ~~~~~ dunes boardwalk ~~~~~~~~[staff]CCCCC  C: far carriageway
+//    16     north dunes .......................................|o        [TOLL OFFICE] |t|     o: the fence hole
+//    30  ROUTE 9 ==================================================#lorry  jam (lane A)  b G[No.9]$ |t| yard
+//    43     |s|   south dunes                                  |= weigh lane [scale] =E= BBB  b  fuel island
+//    58  ===|boom|=====                                                  E: weigh exit, b: the booth rows, G: the gun
+//    59  J12 yard ~flyover~ | CRUMB & DAUGHTER AUTO SALVAGE (maze) | X crossing [signal box]
+//    93  |W1|=== leg 1 (st. 1) ===[CTRL]  scrub  | rooms 21-24 (st. 1) |l| CAR PARK
+//   105  |  |<<<< leg 2: the ramp <<<<|E2|      | pool deck ~~pool~~ gen |a| (the Valet)
+//   114  |W3|====== leg 3 ==============|      | [linen][office] [plant]|n|
+//   129  ===== COAST ROAD =====[coach]jam=========lay-by=pile-up=boxed-in front==|rockfall
+//   139        beach: Lou, huts, groynes [SANDY'S]
+//   148  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ sea ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 //
-// Route: the east portal control room (start, 5.15b) → east along the coast road (5.16) → the Forty Winks Motel's
-// linen room (checkpoint, 5.17) → up the north stairs to the gallery, room to room 21 → 24 past the fallen awning for
-// the keycard (5.18) → the breaker in the generator room and the pool pump in the plant room, across the pool (split,
-// 5.19) → hold the gallery while the road blocker sinks (5.20) → across the car park past the Valet (Brute, 5.21) →
-// down the rear lane to Driftwood Crossing (5.22) → round the wagons to the signal box's lever room (5.23) → west
-// through the scrapyard maze along the railway (5.24) → the Guard's mess room under the Junction 12 flyover
-// (checkpoint, 5.25) → walk the convoy up the slip road and east along Route 9 to the weigh station scale (escort,
-// 5.26) → hold the weigh lane (5.27) → the toll office break room (checkpoint, 5.28) → the Big Hold On at the fuel
-// island (5.29) → aboard the No. 9 (5.30).
+// Route: the east portal control room high on the hillside (start, 5.18b) → down the three hairpins and east along the
+// coast road to the slewed coach (5.19) → down the sea-wall steps, along the beach past Big Lou and through Sandy's Beach
+// Shop to the lay-by (5.20) → through the alarm-car pile-up, past the boxed-in motel front to the rockfall, up the
+// service lane to the pool gate (5.21) → the linen room off the pool deck (checkpoint, 5.22) → out through the office
+// (5.22b), up the north stairs to the gallery, room to room 21 → 24 past the fallen awning for the keycard (5.23) → the
+// breaker in the generator room and the pool pump in the plant room, across the pool (split, 5.24) → hold the gallery
+// while the road blocker sinks (5.25) → across the car park past the Valet (Brute, 5.26) → down the rear lane to
+// Driftwood Crossing (5.27) → round the wagons to the signal box's lever room (5.28) → west through the scrapyard maze
+// along the railway (5.29) → the Guard's mess room under the Junction 12 flyover (checkpoint, 5.30) → walk the convoy
+// up the slip road and east along Route 9 to the weigh station scale (escort, 5.31) → hold the weigh lane (5.32) →
+// through the dunes' fence and along the toll staff's boardwalk to the staff car park (5.33) → the toll office break
+// room by its back door (checkpoint, 5.34) → the Big Hold On at the fuel island (5.35) → aboard the No. 9 (5.36).
 // Tile coordinates: x grows east, z grows south. Arrow rot 0 points south (+z).
 import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
 import { STOREY } from '../constants';
@@ -85,21 +87,26 @@ const THEME: Theme = {
 };
 
 const INTRO =
-  '10:50 a.m. Big Lou is snoring happily at the bottom of the embankment, and the No. 9 is through Maple Tunnel. On this side Route 9 runs along the sea, and the sea has a fog on it. Lavender, in broad daylight. Somewhere ahead the Guard is holding a roadblock with sixty-one people behind it, and somewhere ahead a sleepwalker is leaving a trail of very expensive slippers.';
+  '10:50 a.m. Big Lou is snoring happily on the beach at the bottom of the hill, and the No. 9 is through Maple Tunnel. On this side Route 9 runs along the sea, and the sea has a fog on it. Lavender, in broad daylight. Somewhere ahead the Guard is holding a roadblock with sixty-one people behind it, and somewhere ahead a sleepwalker is leaving a trail of very expensive slippers.';
+
+/**
+ * The east end of the map (Route 9 past x 97, the weigh station, the dunes boardwalk and the toll plaza) is laid out
+ * DX tiles east of its local plan: `DX + 159` is the plaza's west edge. It sets how long the 5.31 escort is.
+ */
+const DX = 95;
 
 export function build() {
-  const W = 224,
+  const W = 224 + DX,
     H = 232;
   const b = new LevelBuilder(W, H, 3);
 
   // Default: wooded hills everywhere that isn't carved (the hill over the coast road, the cuttings, the land between the
-  // bands): a dense treeline, 6.5–9 m in 2x2 clumps (the renderer draws trees on hedge this tall). Bare rock only round
-  // Maple Tunnel's east portal.
+  // bands): a dense treeline, 6.5–9 m in 2x2 clumps (the renderer draws trees on hedge this tall).
   const WILD = 6.5;
   for (let z = 0; z < H; z++)
     for (let x = 0; x < W; x++)
       b.walls(x, z, x, z, WALL.HEDGE, WILD + Math.floor(hash2(x >> 1, z >> 1) * 4) * 0.85);
-  b.walls(0, 118, 8, 137, WALL.ROCK, 10);
+  b.walls(0, 93, 2, 137, WALL.ROCK, 10); // the headland's rock west of the hill road
 
   const R = (x0: number, z0: number, x1: number, z1: number, lv?: number): Rect =>
     lv ? { x0, z0, x1, z1, lv } : { x0, z0, x1, z1 };
@@ -145,156 +152,479 @@ export function build() {
   };
 
   // ------------------------------------------------------------------
-  // 1. The east portal, the coast road, the beach and the sea (5.15b, 5.16)
+  // 1. The east portal and the hill road (5.18b, 5.19)
   // ------------------------------------------------------------------
-  // The sea, out to the fog: water right through the map's outer ring (the renderer runs it on past the edge to the
-  // horizon), 160 m deep so its corners lie in the haze. East of the beach the coast bends away into it.
-  b.carve(0, 151, W - 1, H - 1, F.WATER);
-  b.carve(198, 138, W - 1, 150, F.WATER);
-  b.carve(1, 139, 197, 150, F.DIRT); // the beach
-  b.carve(1, 129, 197, 137, F.ASPHALT); // the coast road
-  b.paint(9, 129, 197, 129, F.SIDEWALK);
-  b.paint(1, 137, 197, 137, F.SIDEWALK);
-  // Maple Tunnel's east mouth: a few metres of tube going back into the hill.
-  b.carve(1, 130, 5, 136, F.INTERIOR);
-  b.label('MAPLE TUNNEL', 6.5, 133, 14, CREAM, E);
-  b.label('EAST PORTAL', 8.5, 133, 10, GOLD, E);
-  // The sea wall: a low stone wall with steps down to the sand.
-  b.fill(1, 138, 197, 138);
-  b.walls(1, 138, 197, 138, WALL.ROCK, 1.1);
-  for (const x of [10, 40, 72, 104, 134, 166]) b.carve(x, 138, x + 1, 138, F.DIRT);
-  // The lay-by: a bulge of the road toward the sea, with the coin telescope pointed at Pillow Point.
-  b.carve(52, 138, 60, 139, F.ASPHALT);
-  b.fill(51, 139, 51, 140);
-  b.fill(61, 139, 61, 140);
-  b.fill(52, 140, 60, 140);
-  b.walls(51, 139, 61, 140, WALL.ROCK, 1.1);
-  b.prop('beacon', 56, 139);
-  b.note(
-    55,
-    139,
-    'Coin telescope plaque',
-    'PILLOW POINT, 6 MILES. On a clear day you can see the big wheel at Snoozeland! [Today you can see fog.]',
-  );
-  b.label('LAY-BY', 56, 137.4, 10, CREAM, S);
-  b.pick('medkit', 53, 138);
-  b.pick('ammo', 59, 138);
-  // Big Lou, part 1's boss, asleep on his mattress at the foot of the embankment below the portal. Not hostile.
-  b.prop('bed', 4, 143, 3, 2, { color: 0xb79be0 });
-  b.label('z z Z', 5.5, 142.2, 18, LAV, S);
-  b.label('BIG LOU', 5.5, 146, 10, CREAM, S);
-  // Beach huts and the sleepers' trails down to the sand.
+  // Maple Tunnel comes out high on the hillside (storey 1). Route 9 zigzags down to the shore in three legs: the top leg
+  // (storey 1) runs west from the portal, the middle leg is the ramp down (a 44-tile flight, high at its west end), the
+  // bottom leg (storey 0) runs west again and turns down onto the coast road. Between the legs the slope is a steep gorse
+  // bank, graded down the hill, never a path. Lou's furrow cuts straight down across all three at x 45-46.
+  //
+  //      x3  x10                               x45      x54  x60   x69
+  //   93  ####################################################TTTTTT###      T tunnel mouth (storey 1)
+  //   96  |W1|========== leg 1 (storey 1) =====:===============[apron]|      : Lou's furrow, flattened gorse
+  //  101  |  |~~~~~~~~~~~~~ bank ~~~~~~~~~~~~~~:~~~~~~~~~~~~~~ [CONTROL ROOM] (storey 1, the start safe room)
+  //  105  |  |<<<<<<<<< leg 2: the ramp, rising west <<<:<<<<<<<<|E2|
+  //  109  ####~~~~~~~~~~~~~ bank ~~~~~~~~~~~~~~~~~~~~~~~:~~~~~~~~|  |
+  //  114  |W3|========== leg 3 (storey 0) =============:=============|
+  //  119  |  |  low scrub and sea-front walls: the coast road, the coach and the sea in view
+  //  129  ===== COAST ROAD ===================================[coach]
+  // The hill under the top leg, its bend, the portal and the control room: rock a storey tall (the storey-1 floor is its
+  // top, so storey 1 is open air wherever nothing is built on it: railings along every drop).
+  b.walls(3, 96, 69, 101, WALL.ROCK, STOREY);
+  b.walls(3, 101, 10, 109, WALL.ROCK, STOREY);
+  b.walls(60, 93, 69, 108, WALL.ROCK, STOREY);
+  const rampAt = (x: number) => (x <= 53 ? ((54 - x) / 44) * STOREY : 0);
+  const furrow = (x: number) => x === 45 || x === 46;
+  // The banks: bare rock graded from the leg above down to the leg below (flattened along Lou's furrow). Not hedge:
+  // a hedge over 3 m draws as trees whose canopy fills the camera on the road, and a graded hedge (every tile a little
+  // taller than the next) gets its sprig strokes drawn standing up out of its top (arch.ts, see section 12).
+  // Its edge along each road stands 1.7 m over the road (0.9 m in the furrow), clear of the eye (1.22 m): at 1.2 m its
+  // top lay at eye height, seen exactly edge-on from the road, and the bank's end by bend E2 drew as a sky-blue hole.
+  const bank = (x: number, z: number, h: number) => b.walls(x, z, x, z, WALL.ROCK, h);
+  const lip = (x: number) => (furrow(x) ? 0.9 : 1.7);
+  for (let x = 11; x <= 59; x++)
+    for (let z = 102; z <= 104; z++) {
+      const t = (z - 101) / 3;
+      bank(x, z, STOREY + (rampAt(x) - STOREY) * t + lip(x));
+    }
+  for (let x = 10; x <= 53; x++)
+    for (let z = 109; z <= 113; z++) {
+      const t = (z - 109) / 4;
+      bank(x, z, rampAt(x) * (1 - t) + lip(x));
+    }
+  b.walls(60, 109, 61, 118, WALL.ROCK, 1.4); // the low rock east of the middle bend
+  // Leg 2: the ramp down, and the bends and leg 3 on the ground.
+  b.stairs(10, 105, 53, 108, '-x', F.ASPHALT);
+  b.carve(54, 105, 59, 118, F.ASPHALT); // bend E2
+  b.carve(10, 114, 53, 118, F.ASPHALT); // leg 3
+  b.carve(4, 114, 9, 128, F.ASPHALT); // bend W3, down to the coast road
+  b.paint(10, 118, 59, 118, F.SIDEWALK);
+  // Hill-road dressing on the ground: cars facing every way, a Snoozle alarm, Lou's furrow across the bottom leg.
+  b.alarmCar(34, 116, 2, 1, { color: CARS[3] });
+  car(20, 114, 2, 1, 6);
+  car(48, 117, 1, 1, 2);
+  car(56, 110, 1, 2, 5);
+  car(6, 120, 1, 2, 0);
+  b.prop('barrier', 54, 117, 1, 1);
+  zz(45.5, 116, S);
+  b.label('~ ~ ~', 45.5, 112, 12, LAV, S);
+  b.pick('ammo', 57, 106);
+  b.pick('plaster', 4, 116);
   for (const [x, z] of [
-    [28, 141],
-    [88, 142],
-    [120, 141],
-    [152, 142],
-    [184, 141],
+    [58.6, 112],
+    [30, 118.6],
+    [9.6, 120],
   ])
-    b.prop('cabin', x, z, 3, 2, { color: CARS[(x >> 2) % CARS.length] });
-  for (const [x, z] of [
-    [24, 140],
-    [66, 142],
-    [98, 141],
-    [140, 141],
-    [174, 142],
-    [190, 146],
-  ])
-    zz(x, z, S);
-  for (const [x, z] of [
-    [46, 147],
-    [112, 148],
-    [160, 146],
-  ])
-    b.prop('rock', x, z);
+    b.lamp(x, z);
+  b.arrow(56.5, 108, S);
+  b.arrow(40, 116, WEST);
+  b.arrow(20, 116, WEST);
+  b.arrow(6.5, 124, S);
+  b.label('ROUTE 9', 32, 116, 18, CREAM, WEST);
 
-  // The east portal control room (start safe room): a little block in the hillside, its window on the coast road.
-  b.walls(8, 120, 18, 128, WALL.BUILDING, STOREY);
-  b.carve(9, 121, 17, 127, F.SAFE);
-  const ctrlDoor = b.door(12, 128, 13, 128, 'shutter', 'CONTROL ROOM');
-  b.prop('desk', 14, 121, 2, 1);
-  const portalRadio = b.obj('radio', 17, 121, 'Radio Dot from the portal');
+  b.level(1);
+  // The portal: a rock face with the tunnel mouth (a few metres of tube going back into the hill).
+  b.fill(60, 93, 69, 95);
+  b.walls(60, 93, 69, 95, WALL.ROCK, 5.5);
+  b.carve(61, 94, 66, 95, F.INTERIOR);
+  b.deco('lightbox', 63.5, 93.9, {
+    y: 3.4,
+    w: 6,
+    h: 0.9,
+    text: 'MAPLE TUNNEL',
+    color: 0xfff1c9,
+    color2: 0x2b2540,
+    rot: S,
+  });
+  // Leg 1, the portal apron at its east end (an overlook over the scrub toward the motel), and bend W1.
+  b.carve(10, 96, 68, 100, F.ASPHALT);
+  b.paint(10, 96, 59, 96, F.SIDEWALK);
+  b.carve(4, 96, 9, 108, F.ASPHALT);
+  b.label('EAST PORTAL', 63.5, 97.4, 10, GOLD, S);
+  b.label('ROUTE 9', 34, 98, 18, CREAM, WEST);
+  // The east portal control room (start safe room): a little control block on the apron's seaward side, its window on
+  // the coast.
+  b.fill(60, 101, 68, 108);
+  b.walls(60, 101, 68, 108, WALL.BUILDING, STOREY);
+  b.carve(61, 102, 67, 107, F.SAFE);
+  const ctrlDoor = b.door(63, 101, 64, 101, 'shutter', 'CONTROL ROOM');
+  b.prop('desk', 65, 102, 2, 1);
+  const portalRadio = b.obj('radio', 67, 102, 'Radio Dot from the portal');
   b.note(
-    13,
-    121,
+    62,
+    102,
     'Sign log',
     'ROUTE 9 MESSAGE SIGNS. 06:40 FOG ADVISORY: PILLOW POINT. 07:15 SLEEPWALKERS ON ROAD, DRIVE SLOW. 07:30 ROUTE 9 CLOSED AT J12. 09:44 MAPLE TUNNEL CLOSED: OBSTRUCTION (MATTRESS).',
   );
-  b.pick('smg', 9, 122);
-  b.pick('shotgun', 9, 123);
-  b.pick('rifle', 9, 124);
-  b.pick('stargazer', 9, 125);
-  b.pick('ammo', 10, 127);
-  b.pick('ammo', 11, 127);
-  b.pick('medkit', 16, 127);
-  b.pick('medkit', 17, 127);
-  b.pick('espresso', 17, 126);
-  b.pick('machete', 17, 124);
-  b.label('CONTROL ROOM', 13, 126.4, 10, CREAM, N);
+  b.pick('smg', 61, 103);
+  b.pick('shotgun', 61, 104);
+  b.pick('rifle', 61, 105);
+  b.pick('stargazer', 61, 106);
+  b.pick('ammo', 62, 107);
+  b.pick('ammo', 63, 107);
+  b.pick('medkit', 66, 107);
+  b.pick('medkit', 67, 107);
+  b.pick('espresso', 67, 106);
+  b.pick('machete', 67, 104);
+  b.label('CONTROL ROOM', 64, 106.4, 10, CREAM, N);
   b.start([
-    [11.5, 124.5],
-    [12.5, 124.5],
-    [11.5, 125.5],
-    [12.5, 125.5],
+    [63.5, 104.5],
+    [64.5, 104.5],
+    [63.5, 105.5],
+    [64.5, 105.5],
   ]);
-  // (The No. 9 is not here: Dot has driven on round to the Guard's roadblock; it is the convoy's lead car at Junction 12.)
-
-  // The coast road: abandoned cars facing every way, a few with Snoozle alarms; the long bright sightline east.
-  b.alarmCar(36, 131, 2, 1, { color: CARS[0] });
-  b.alarmCar(68, 134, 2, 1, { color: CARS[4] });
-  b.alarmCar(98, 131, 2, 1, { color: CARS[2] });
-  b.alarmCar(128, 134, 2, 1, { color: CARS[5] });
-  // (Their Under-Bed spots are authored after the motel's: hide 0, always filled, is the brief's teaching spot in room 21.)
-  car(20, 135, 2, 1, 1);
-  later.push(() => b.hide(20, 135, '-z'));
-  car(28, 130, 1, 2, 3);
-  car(46, 135, 2, 1, 6);
-  car(58, 130, 2, 1, 7);
-  car(84, 135, 2, 1, 3);
-  later.push(() => b.hide(84, 135, '-z'));
-  car(112, 130, 2, 1, 1);
-  car(118, 135, 1, 2, 6);
-  later.push(() => b.hide(118, 135, '-x'));
-  car(146, 135, 2, 1, 2);
-  car(178, 130, 2, 1, 0);
-  car(186, 134, 2, 1, 7);
-  b.pick('ammo', 46, 130);
-  b.pick('ammo', 110, 136);
-  b.label('COAST ROAD', 30, 133, 22, CREAM, E);
-  b.label('ROUTE 9', 90, 133, 22, CREAM, E);
-  for (const x of [22, 40, 58, 76, 94, 112, 130, 148, 166, 184]) b.lamp(x, 128.9);
-  for (const x of [26, 62, 100, 136]) b.arrow(x, 133, E);
-  // The beach shop: an optional side room in the hillside, its doorway watched by a security alarm.
-  b.walls(79, 122, 87, 128, WALL.BUILDING, STOREY);
-  b.carve(80, 124, 86, 127, F.INTERIOR);
-  b.carve(82, 128, 83, 128, F.INTERIOR);
-  b.securityAlarm(82, 124, '+z');
-  b.prop('shelf', 86, 124, 1, 2);
-  b.prop('counter', 80, 124, 1, 1);
-  b.pick('ammo', 80, 126);
-  b.pick('medkit', 86, 127);
-  b.pick('firebomb', 80, 127);
-  b.pick('deagle', 85, 124);
-  b.label('BEACH SHOP', 82.5, 129.6, 10, GOLD, S);
-  b.density(1, 129, 197, 137, 1.2);
-  b.density(1, 139, 197, 150, 1.5); // sleepers wandering up off the sand
+  // (The No. 9 is not here: Dot takes the back road inland; it is the convoy's lead car at Junction 12 from 5.30.)
+  // Top-leg dressing: abandoned cars, an alarm, Lou's furrow and his cap on the wall where he went over.
+  b.alarmCar(24, 99, 2, 1, { color: CARS[0] });
+  car(52, 96, 2, 1, 1);
+  car(40, 99, 1, 2, 7);
+  car(14, 97, 2, 1, 4);
+  car(6, 104, 1, 2, 2);
+  b.note(
+    46,
+    100,
+    "Trucker's cap",
+    'Trucker\'s cap, LOU stitched on the brim. Smells of diesel and pie. Inside the band: "If found, return to channel 9."',
+  );
+  zz(45.5, 98, S);
+  b.label('~ ~ ~', 45.5, 100.4, 12, LAV, S);
+  b.pick('ammo', 30, 96);
+  for (const [x, z] of [
+    [56, 96.4],
+    [36, 96.4],
+    [16, 96.4],
+    [4.4, 102],
+  ])
+    b.lamp(x, z);
+  b.arrow(54, 98, WEST);
+  b.arrow(30, 98, WEST);
+  b.arrow(6.5, 102, S);
+  b.level(0);
+  b.density(3, 93, 69, 128, 1.2);
+  // The Forty Winks' roadside signs on the scrub hillside, facing the hairpins (the motel's own roof sign faces the
+  // road, side-on from up here, and is past the fog from the top leg). The control room block hides anything south of
+  // z 101 from the top leg and anything north of it from the ramp and the bottom leg, so there are two: the north one
+  // over the portal apron for the top leg (raised clear of the apron's railing), the south one for the ramp, the lower
+  // half of bend E2 and the bottom leg. Each stands on a one-tile pylon (a building cell exactly as tall as the sign's
+  // foot: no prop on a scrub tile, which kept its 7-9 m woodland hedge and drew it as a block floating over the post).
+  for (const [z, y, text] of [
+    [99, 6.2, 'FORTY WINKS MOTEL'],
+    [113, 3.2, 'VACANCIES'],
+  ] as const) {
+    b.walls(100, z, 100, z, WALL.BUILDING, y);
+    b.deco('lightbox', 100.5, z + 0.5, {
+      y,
+      w: 7,
+      h: 3,
+      text,
+      color: 0xfff1c9,
+      color2: 0x6a4fb0,
+      rot: WEST,
+    });
+  }
+  b.deco('lightbox', 100.5, 113.5, {
+    y: 6.4,
+    w: 5,
+    h: 1.4,
+    text: 'FORTY WINKS',
+    color: 0xffd43b,
+    color2: 0x2b2540,
+    rot: WEST,
+  });
 
   // ------------------------------------------------------------------
-  // 2. The Forty Winks Motel (5.17 – 5.20)
+  // 2. The coast road, the coach, the beach and Sandy's Beach Shop (5.19, 5.20)
+  // ------------------------------------------------------------------
+  // The sea, out to the fog: water right through the map's outer ring (the renderer runs it on past the edge to the
+  // horizon). The beach is one sandy cove under the sea wall (x 42-101); everywhere else the sea comes up to the wall.
+  b.carve(0, 139, W - 1, H - 1, F.WATER);
+  b.carve(4, 129, 197, 137, F.ASPHALT); // the coast road
+  b.paint(10, 129, 197, 129, F.SIDEWALK);
+  b.paint(4, 137, 197, 137, F.SIDEWALK);
+  // The sea wall: a low stone wall, with one flight of steps down to the sand just short of the coach: a three-tile
+  // gap with a lamp, a BEACH plate on the wall and arrows turning off the road into it.
+  b.fill(4, 138, 197, 138);
+  b.walls(4, 138, 197, 138, WALL.ROCK, 1.1);
+  b.carve(55, 138, 57, 138, F.DIRT);
+  b.label('STEPS', 56, 136.3, 10, GOLD, S);
+  b.arrow(50, 135.5, E);
+  b.arrow(54, 136, E - 0.7);
+  b.arrow(56, 137.2, S);
+  b.lamp(54.4, 137.7);
+  b.lamp(57.6, 137.7);
+  b.deco('sign', 53.5, 137.95, {
+    y: 1.1,
+    w: 1.6,
+    h: 0.8,
+    text: 'BEACH',
+    color: 0xffffff,
+    color2: 0x1c7ed6,
+    rot: N,
+  });
+  // The slewed coach: a Snoozeland day-trip coach skewed across both lanes, nose up on the hill's kerb, tail on the sea
+  // wall, its luggage burst out of the hold across the road, and the jam piled up behind it at every angle.
+  b.prop('bus', 59, 129, 3, 9, { color: 0xf4a3c0, rot: -0.2 });
+  b.label('SNOOZELAND DAY TRIPS', 53, 131, 7, CREAM, E);
+  for (const [x, z, k] of [
+    [58, 130, 0],
+    [57, 132, 1],
+    [58, 133, 2],
+    [62, 136, 3],
+  ] as const)
+    b.prop(k % 2 ? 'crate' : 'pallet', x, z);
+  b.prop('barrel', 56, 129, 1, 1, { color: 0xc9a8ff });
+  for (const [x, z, w, d, k, rot] of [
+    [62, 129, 2, 1, 1, E + 0.5],
+    [62, 131, 2, 2, 3, 0.7],
+    [63, 134, 2, 1, 6, E - 0.35],
+    [64, 136, 2, 1, 0, E + 0.15],
+    [65, 130, 2, 1, 7, E - 0.25],
+    [66, 132, 2, 2, 2, -0.6],
+    [68, 130, 2, 1, 5, E + 0.3],
+    [68, 135, 2, 1, 4, E - 0.5],
+  ] as const)
+    b.prop('car', x, z, w, d, { color: CARS[k % CARS.length], rot });
+  // The coast road west of the coach: the long bright sightline east, the coach at the end of it.
+  b.alarmCar(24, 134, 2, 1, { color: CARS[4] });
+  car(14, 131, 1, 2, 3);
+  car(40, 130, 2, 1, 6);
+  b.pick('ammo', 46, 130);
+  b.label('COAST ROAD', 30, 133, 22, CREAM, E);
+  for (const x of [16, 34, 52]) b.lamp(x, 128.9);
+  b.arrow(14, 133, E);
+  b.arrow(38, 133, E);
+  // The beach: soft sand, deckchairs, dressing gowns and slippers trailing down to the water, beach huts on stilts and
+  // two timber groynes. Big Lou lies at the end of his furrow by the steps; give him room (no sleepers near him).
+  b.carve(42, 139, 101, 147, F.DIRT);
+  // The man himself is a 'sleeper' deco (the Snorer's model at rest, no collision of its own: the bed under him is the
+  // solid): head west toward the pillow, face and belly north to the steps the team comes down. Over him a lit snore
+  // bubble with his name plate hanging under it, turned halfway between the steps and the road above, and big lettering
+  // on the sand. (Lou is about 4.2 m long and 2 m high lying down: the bubble and plate hang clear of his belly.)
+  b.prop('bed', 44, 142, 3, 2, { color: 0xb79be0 });
+  b.deco('sleeper', 45.1, 142.93, { y: 0.78, rot: Math.PI });
+  b.deco('lightbox', 45.5, 143, {
+    y: 3.5,
+    w: 2,
+    h: 1.2,
+    text: 'z z Z',
+    color: 0xc9a8ff,
+    color2: 0x2b2540,
+    rot: 2.4,
+  });
+  b.deco('sign', 45.5, 143, {
+    y: 2.85,
+    w: 1.7,
+    h: 0.5,
+    text: 'BIG LOU',
+    color: 0x2b2540,
+    color2: 0xffd43b,
+    rot: 2.4,
+  });
+  b.label('z z Z', 49, 142.5, 16, LAV, WEST);
+  b.label('BIG LOU', 51, 143.5, 14, GOLD, WEST);
+  b.label('~ ~ ~', 45.5, 139.6, 12, LAV, S);
+  // The first hut has an Under-Bed under it, its slippers out in the sun: part 2's first sighting (hide 0).
+  b.prop('cabin', 60, 139, 3, 2, { color: CARS[5] });
+  b.hide(61, 140, '+z');
+  for (const [x, k] of [
+    [66, 1],
+    [77, 2],
+    [93, 3],
+  ] as const)
+    b.prop('cabin', x, 139, 3, 2, { color: CARS[k] });
+  fence(72, 139, 72, 144, 1); // groyne from the wall: round its end by the water
+  fence(86, 142, 86, 147, 1); // groyne from the water: round its end under the wall
+  for (const [x, z, w, d] of [
+    [52, 145, 2, 1],
+    [64, 144, 2, 1],
+    [80, 146, 2, 1],
+    [96, 144, 1, 2],
+  ] as const)
+    b.prop('bench', x, z, w, d);
+  for (const [x, z] of [
+    [68, 146],
+    [90, 139],
+  ])
+    b.prop('rock', x, z);
+  for (const [x, z] of [
+    [62, 143],
+    [74, 141],
+    [83, 144],
+    [98, 141],
+  ])
+    zz(x, z, S);
+  b.pick('ammo', 70, 140);
+  b.pick('medkit', 88, 146);
+  b.lamp(71.4, 146);
+  b.lamp(85.4, 140);
+  b.arrow(66, 143, E);
+  b.arrow(79, 145, E);
+  b.arrow(92, 142, E);
+  b.density(4, 129, 197, 137, 1.2);
+  b.density(42, 139, 101, 147, 1.5); // sleepers wandering up off the sand
+  b.density(37, 132, 56, 147, 0); // nobody near Lou
+  // Sandy's Beach Shop, built into the sea wall: in at its back door on the sand, out of its front onto the road by
+  // the lay-by. A security alarm over the front doorway sweeps the shop floor.
+  bldg(102, 138, 110, 145, STOREY);
+  b.carve(103, 139, 109, 144, F.INTERIOR);
+  b.carve(102, 142, 102, 143, F.INTERIOR); // the back door, on the sand
+  b.carve(107, 138, 108, 138, F.INTERIOR); // the front doorway, on the road
+  b.securityAlarm(104, 139, '+z');
+  b.prop('shelf', 109, 140, 1, 3);
+  b.prop('shelf', 104, 144, 2, 1);
+  b.prop('counter', 103, 140, 1, 2);
+  b.note(
+    106,
+    144,
+    'Chalkboard',
+    "SANDY'S BEACH SHOP. Buckets, spades, ice lollies, sun cream. 7:40: everybody's gone down to the water in their dressing gowns?? Gone to see. Back in 5 mins. S",
+  );
+  b.pick('ammo', 105, 143);
+  b.pick('medkit', 109, 144);
+  b.pick('firebomb', 108, 144);
+  b.pick('deagle', 109, 139);
+  b.deco('sign', 101.9, 142.5, {
+    y: 1.6,
+    w: 2.4,
+    h: 0.9,
+    text: "SANDY'S",
+    color: 0xffffff,
+    color2: 0xe8590c,
+    rot: WEST,
+  });
+  b.label('BUCKETS & SPADES', 100, 140.6, 7, GOLD, E);
+  b.lamp(100.6, 141);
+  b.label('BEACH SHOP', 107.5, 136.4, 10, GOLD, S);
+  // The lay-by: a bulge of the road toward the sea, with the coin telescope pointed at Pillow Point.
+  b.carve(111, 138, 118, 140, F.ASPHALT);
+  b.fill(111, 141, 119, 141);
+  b.fill(119, 138, 119, 140);
+  b.walls(111, 138, 119, 141, WALL.ROCK, 1.1);
+  b.prop('beacon', 116, 140);
+  b.note(
+    115,
+    140,
+    'Coin telescope plaque',
+    'PILLOW POINT, 6 MILES. On a clear day you can see the big wheel at Snoozeland! [Today you can see fog.]',
+  );
+  b.label('LAY-BY', 114.5, 137.4, 10, CREAM, S);
+  b.pick('medkit', 112, 140);
+  b.pick('ammo', 118, 138);
+  // The road between the coach and the pile-up: reached only through the shop.
+  car(78, 135, 2, 1, 3);
+  later.push(() => b.hide(78, 135, '-z'));
+  car(94, 130, 2, 1, 1);
+  car(100, 134, 1, 2, 6);
+  later.push(() => b.hide(100, 134, '-x'));
+  b.alarmCar(86, 131, 2, 1, { color: CARS[2] });
+  for (const x of [76, 94, 112]) b.lamp(x, 128.9);
+  b.label('ROUTE 9', 90, 133, 22, CREAM, E);
+
+  // ------------------------------------------------------------------
+  // 3. The pile-up, the boxed-in motel front, the rockfall and the service lane (5.21)
+  // ------------------------------------------------------------------
+  // Just short of the motel a pile-up of cars, every one with a Snoozle alarm, chokes the road: the way through is the
+  // 3-tile gap between the wrecks and the sea wall (an Under-Bed under one wreck). The pile-up runs on across the
+  // motel's front (the office door boxed in), the car park's entrance is chained (CAR PARK FULL) behind more cars, and
+  // past the motel a rockfall off the headland buries the road. The way in is the service lane up the motel's east side,
+  // past bins, laundry carts and the plant room's humming wall, to the gate in the pool fence.
+  b.fill(118, 129, 135, 133);
+  b.walls(118, 129, 135, 133, WALL.SCRAP, 1.6);
+  // The wrecks spill out of the heap at every angle; three spun right across the near lane (2 x 2) leave only the lane
+  // by the sea wall, and between them debris on the pavement pushes you out against the wrecks' doors: the alarm car
+  // spun across the entrance and the one at the exit pinned by a crate. The gap never drops under two tiles (a Brute
+  // fits), and the alarms are the full 30 m apart:
+  //   x   118 120 122 124 126 128 130 132 134
+  //  134   A~ c\ c/ c\ c- C/ c\ C/ A\        A alarm car, C a car spun across (z 134-135), c one at an angle
+  //  135   A~ .  .  .  .  C/ .  C/ .         x debris on the pavement (crates, a barrel, a pallet)
+  //  136   .  .  .  .  .  .  .  .  .
+  //  137   .  .  x  .  .  .  x  .  x
+  b.alarmCar(118, 134, 2, 2, { color: CARS[0], rot: E + 0.6 });
+  for (const [x, rot] of [
+    [120, E + 0.25],
+    [122, E - 0.3],
+    [124, E + 0.2],
+    [126, E - 0.1],
+    [130, E + 0.35],
+  ] as const)
+    b.prop('car', x, 134, 2, 1, { color: CARS[(x >> 1) % CARS.length], rot });
+  b.prop('car', 128, 134, 2, 2, { color: CARS[3], rot: -0.55 });
+  b.prop('car', 132, 134, 2, 2, { color: CARS[2], rot: 0.5 });
+  b.alarmCar(134, 134, 2, 1, { color: CARS[4], rot: E - 0.3 });
+  b.prop('crate', 122, 137);
+  b.prop('barrel', 123, 137);
+  b.prop('pallet', 130, 137);
+  b.prop('crate', 135, 137);
+  const wreckHide = () => b.hide(126, 134, '+z');
+  b.label('PILE-UP', 126, 136.4, 9, RED, E);
+  b.fill(136, 129, 169, 131);
+  b.walls(136, 129, 169, 131, WALL.SCRAP, 1.5);
+  for (let x = 136; x <= 164; x += 2)
+    b.prop('car', x, 132, 2, 1, {
+      color: CARS[(x >> 1) % CARS.length],
+      rot: E + (hash2(x, 132) - 0.5) * 0.5,
+    });
+  b.alarmCar(166, 132, 2, 1, { color: CARS[2] });
+  car(168, 132, 1, 1, 3);
+  b.label('FORTY WINKS MOTEL', 150.5, 134.6, 20, GOLD, S);
+  // The car park's entrance, chained and boxed in, and the rockfall.
+  b.carve(173, 129, 178, 137, F.ASPHALT);
+  b.prop('barrier', 174, 128, 5, 1);
+  b.label('CAR PARK FULL', 176.5, 130.2, 9, RED, S);
+  car(173, 129, 2, 1, 5);
+  car(176, 129, 2, 1, 1);
+  b.fill(179, 129, 197, 137);
+  for (let x = 179; x <= 197; x++)
+    for (let z = 129; z <= 137; z++)
+      b.walls(x, z, x, z, WALL.ROCK, 2.4 + Math.floor(hash2(x >> 1, z >> 1) * 4) * 0.6);
+  b.prop('rock', 178, 131);
+  b.prop('rock', 178, 135);
+  b.deco('sign', 177.6, 133.5, {
+    y: 1.4,
+    w: 2.6,
+    h: 0.8,
+    text: 'ROAD CLOSED',
+    color: 0xffffff,
+    color2: 0xc8324b,
+    rot: WEST,
+  });
+  // The service lane, fenced off from the car park (its gate opens with the blocker).
+  b.carve(170, 104, 172, 128, F.CONCRETE);
+  b.walls(173, 96, 173, 128, WALL.FENCE, 2.4);
+  b.carve(169, 109, 169, 111, F.CONCRETE); // the pool gate
+  const carGate = b.door(173, 109, 173, 111, 'fence', 'CAR PARK');
+  b.prop('dumpster', 170, 104, 2, 1);
+  b.prop('dumpster', 172, 106, 1, 1);
+  b.prop('crate', 172, 116);
+  b.prop('crate', 170, 122);
+  b.prop('barrel', 172, 124);
+  b.label('STAFF ONLY', 171, 127, 8, CREAM, N);
+  b.label('POOL PLANT', 170.3, 120.5, 7, SKY, N);
+  b.label('POOL GATE', 171, 113, 8, SKY, N);
+  b.pick('ammo', 170, 126);
+  b.lamp(171.5, 127.6);
+  b.lamp(169.6, 118);
+  b.lamp(172.4, 108);
+  b.arrow(160, 135, E);
+  b.arrow(171, 131, N);
+  b.arrow(171, 122, N);
+  b.arrow(171, 112, WEST);
+
+  // ------------------------------------------------------------------
+  // 4. The Forty Winks Motel (5.22 – 5.25)
   // ------------------------------------------------------------------
   // Two storeys of rooms (the west and north wings) round a pool deck, a single-storey front on the road (office,
-  // linen room, pool plant room), the generator room under the north stairs. Storey 0:
+  // linen room, a side passage, the pool plant room), the generator room under the north stairs. Storey 0:
   //
-  //     x118     x125      x140      x155   x165    x170
-  //  96  WWWWWWWNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNGGGGGGGG#     W west wing (rooms 11-14), N north wing (15-19)
-  // 102  WWWWWWW....................................ggggg..#   g generator room (breaker), a: its alarm
-  // 104  WWWWWWW..............................s^^#gggggg..#   ^ north stairs (to the north gallery)
-  // 107  WWWWWWW.....................................:::::#   : deck
-  // 109  WWWWWWW.............~~~~~~~~~~~~~~~~~~~~~~~~~...  >  ~ pool; > the gate to the car park
-  // 116  WWWWWWW.^^^........~~~~~~~~~~~~~~~~~~~~~~~~~...   ^ south stairs (to the west gallery)
-  // 118  WWWWWWW############LLLLLLLLL###PPPPPP#####      L linen room (safe), O office, P pool plant room
-  // 124  WWWWWWW############OOOOOOOOO###########
-  // 128  ####################  door  ########### -> coast road
+  //     x118     x125      x140      x155   x165   x169
+  //  96  WWWWWWWNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNGGGGGGGG##     W west wing (rooms 11-14), N north wing (15-19)
+  // 102  WWWWWWW....................................ggggg..#|  g generator room (breaker), a: its alarm
+  // 104  WWWWWWW..............................s^^#gggggg..#|l  ^ north stairs (to the north gallery)
+  // 109  WWWWWWW.............~~~~~~~~~~~~~~~~~~~~~~~~~...  >a  ~ pool; > the pool gate onto the service lane
+  // 116  WWWWWWW.^^^........~~~~~~~~~~~~~~~~~~~~~~~~~... |n  ^ south stairs (to the west gallery)
+  // 118  WWWWWWW############LLLLLLLL#pp####PPPPPP#|e      L linen room (safe), O office, p side passage, P plant room
+  // 125  WWWWWWW############OOOOOOOO#pp##########|
+  // 128  ####################(boxed)##################  -> the wrecks on the coast road
   b.walls(118, 96, 157, 117, WALL.BUILDING, 2 * STOREY); // the two-storey wings
   b.walls(125, 118, 169, 128, WALL.BUILDING, STOREY); // the single-storey front and the east wall
   b.walls(158, 96, 169, 117, WALL.BUILDING, STOREY);
@@ -312,6 +642,7 @@ export function build() {
   ])
     b.carve(x, z, x, z, F.CONCRETE);
   b.label('POOL', 152.5, 111.5, 18, SKY, E);
+  b.label('NO RUNNING. NO DIVING. NO NAPPING ON THE SUNBEDS.', 152.5, 115.4, 6, CREAM, N);
   // North stairs up to the north gallery, a planter on their west side.
   b.fill(155, 104, 155, 106);
   b.walls(155, 104, 155, 106, WALL.HEDGE, 1.2);
@@ -335,33 +666,41 @@ export function build() {
   );
   b.prop('gen', 159, 103);
   b.label('GENERATOR', 161.5, 107.6, 10, GOLD, S);
-  // Pool plant room at the south end, facing the generator room across the pool.
-  b.carve(159, 119, 164, 122, F.INTERIOR);
-  b.carve(161, 118, 162, 118, F.CONCRETE);
-  const poolPump = b.obj('valve', 164, 121, 'Pull the pool pump');
-  b.prop('tank', 159, 121, 2, 2, { color: 0x7fb3e6 });
-  b.label('POOL PLANT', 161.5, 116.4, 10, SKY, N);
-  // The linen room (checkpoint safe room) behind the office: towels, a laundry radio, a red door each side.
+  // Pool plant room at the south-east corner, facing the generator room across the pool; its east wall hums on the lane.
+  b.carve(163, 119, 168, 122, F.INTERIOR);
+  b.carve(165, 118, 166, 118, F.CONCRETE);
+  const poolPump = b.obj('valve', 168, 121, 'Pull the pool pump');
+  b.prop('tank', 163, 121, 2, 2, { color: 0x7fb3e6 });
+  b.label('POOL PLANT', 165.5, 116.4, 10, SKY, N);
+  // The linen room (checkpoint safe room) behind the office: towels, a laundry radio; in by the red door off the pool
+  // deck, out by the inner door into the office.
   b.carve(147, 119, 154, 123, F.SAFE);
-  const linenBack = b.door(150, 118, 151, 118, 'shutter', 'LINEN ROOM');
-  const linenIn = b.door(152, 124, 153, 124, 'shutter', 'LINEN ROOM');
-  const latch = b.obj('lever', 147, 119, 'Open the safe room door');
+  const linenPool = b.door(150, 118, 151, 118, 'shutter', 'LINEN ROOM');
+  const linenOffice = b.door(152, 124, 153, 124, 'shutter', 'LINEN ROOM');
+  const latch = b.obj('lever', 151, 123, 'Open the safe room door');
+  // Shelves of folded towels on the end walls, laundry hampers and a folding table, the laundry radio by the pool door.
   b.prop('shelf', 154, 119, 1, 2);
-  b.pick('smg', 148, 123);
-  b.pick('shotgun', 149, 123);
-  b.pick('rifle', 150, 123);
-  b.pick('autoshotgun', 151, 123);
+  b.prop('shelf', 147, 119, 2, 1);
+  b.prop('radio', 149, 119);
+  b.prop('counter', 150, 121, 2, 1, { color: 0xf8f4ff });
+  b.prop('barrel', 149, 121, 1, 1, { color: 0xa8d8ff });
+  b.prop('barrel', 154, 121, 1, 1, { color: 0xf4a3c0 });
+  b.label('TOWELS', 148, 120.2, 7, CREAM, N);
+  b.pick('smg', 147, 121);
+  b.pick('shotgun', 147, 122);
+  b.pick('rifle', 147, 123);
+  b.pick('autoshotgun', 148, 123);
   b.pick('ammo', 154, 122);
   b.pick('ammo', 154, 123);
   b.pick('medkit', 152, 121);
   b.pick('medkit', 153, 121);
-  b.pick('espresso', 147, 123);
+  b.pick('espresso', 149, 123);
   b.pick('rattle', 153, 119);
-  b.label('LINEN', 150.5, 121, 10, CREAM, N);
-  // The office: the front door off the road, watched by the security alarm on the back wall.
+  b.label('LINEN', 150.5, 122.4, 10, CREAM, N);
+  // The office: the clerk's desk and ledger, the front door boxed in by the wrecks (a security alarm over it sweeps the
+  // floor), and the side door into the passage back up to the deck.
   b.carve(147, 125, 154, 127, F.INTERIOR);
-  b.carve(150, 128, 151, 128, F.SIDEWALK);
-  b.securityAlarm(150, 125, '+z');
+  b.securityAlarm(149, 127, '-z');
   b.prop('counter', 147, 127, 2, 1);
   b.note(
     147,
@@ -369,8 +708,9 @@ export function build() {
     "Night clerk's note",
     "Wake-up calls 6:30 to 8:00. Nobody picked up. Went round knocking at 8:15. Every door open, every bed empty, dressing gowns down by the water. Keycard's in my room. Going for a lie-down. J",
   );
-  b.label('OFFICE', 150.5, 129.6, 10, GOLD, S);
-  b.label('FORTY WINKS MOTEL', 150.5, 131.6, 20, GOLD, S);
+  b.label('WAKE-UP CALLS 6:30 TO 8', 150.5, 125.4, 6, CREAM, N);
+  b.carve(155, 126, 155, 127, F.INTERIOR); // the side door
+  b.carve(156, 118, 157, 127, F.CONCRETE); // the side passage up to the deck
   b.deco('lightbox', 150.5, 128.1, {
     y: 3.2,
     w: 5,
@@ -380,8 +720,8 @@ export function build() {
     color2: 0x6a4fb0,
     rot: S,
   });
-  // The gate from the deck to the car park.
-  b.carve(169, 108, 169, 112, F.CONCRETE);
+  b.arrow(153.5, 126.5, E);
+  b.arrow(156.5, 121, N);
   // Deck dressing: sun loungers, a lifeguard chair, towels left where the guests got up and walked to the sea.
   for (const [x, z] of [
     [131, 106],
@@ -410,9 +750,11 @@ export function build() {
     [128.5, 110],
   ])
     b.lamp(x, z);
-  b.arrow(152, 116.5, E);
-  b.arrow(167, 110, N);
-  b.arrow(158, 108, WEST);
+  b.arrow(163, 110, WEST);
+  b.arrow(153, 116.5, WEST);
+  b.arrow(160, 116.5, E);
+  b.arrow(167, 108, N);
+  b.arrow(160, 107.5, WEST);
 
   // Storey 1: the upper gallery (an L along the west and north wings), rooms 21-24 in the west wing, two open rooms in
   // the north wing. Halfway down the west gallery the awning has come down across it: the way on is through the rooms.
@@ -424,6 +766,7 @@ export function build() {
   b.fill(125, 104, 126, 110);
   b.walls(125, 104, 126, 110, WALL.BUILDING, 2.2); // the fallen awning, a heap across the gallery
   b.label('AWNING DOWN', 125.5, 111.6, 8, RED, N);
+  b.label('AWNING DOWN', 125.5, 102.6, 8, RED, S);
   // Rooms 21 (north) to 24 (south), joined by connecting doors; only 21 opens onto the gallery.
   const rooms: [number, number][] = [
     [97, 100],
@@ -498,52 +841,53 @@ export function build() {
   b.lamp(120, 106);
   b.lamp(140, 98);
   b.level(0);
-  for (const f of later.splice(0)) f(); // the coast road's car spots (hides 6-8)
-  b.density(118, 96, 169, 128, 1.1);
+  wreckHide(); // the pile-up's Under-Bed, after the rooms' (hides 1-6)
+  for (const f of later.splice(0)) f(); // the coast road's car spots
+  b.density(118, 96, 172, 128, 1.1);
+  b.density(118, 129, 172, 137, 0.8);
 
   // ------------------------------------------------------------------
-  // 3. The motel car park (5.21: the Valet)
+  // 5. The motel car park (5.26: the Valet)
   // ------------------------------------------------------------------
-  // Guests' cars in neat rows, a valet stand by the road, alarms on several cars, the steel road blocker across the
-  // back exit (north) onto the rear lane. The coach slewed across the coast road just past it ends the road.
-  b.carve(170, 96, 197, 128, F.ASPHALT);
+  // Guests' cars in neat rows, a valet stand, alarms on several cars, the steel road blocker across the back exit
+  // (north) onto the rear lane. Reached only through its gate off the service lane, once the blocker sinks.
+  b.carve(174, 96, 197, 128, F.ASPHALT);
   const blocker = b.door(188, 95, 191, 95, 'shutter', 'ROAD BLOCKER');
   b.label('ROAD BLOCKER', 189.5, 97, 10, RED, N);
-  b.prop('bus', 198, 129, 2, 9, { color: 0x7fb3e6 }); // the coach across both lanes
-  b.label('ROAD CLOSED', 195, 133, 12, RED, E);
   // Rows of parked cars (1 x 2, nose in), aisles between them.
   for (const z of [101, 113, 121])
-    for (const x of [172, 175, 178, 181, 184, 194]) {
-      if ((x === 178 && z === 101) || (x === 175 && z === 121) || (x === 194 && z === 113))
+    for (const x of [176, 179, 182, 185, 194]) {
+      if ((x === 179 && z === 101) || (x === 179 && z === 121) || (x === 194 && z === 113))
         continue; // the alarm cars
       car(x, z, 1, 2, x + z);
     }
-  b.alarmCar(178, 101, 1, 2, { color: CARS[2] });
-  b.alarmCar(175, 121, 1, 2, { color: CARS[0] });
+  b.alarmCar(179, 101, 1, 2, { color: CARS[2] });
+  b.alarmCar(179, 121, 1, 2, { color: CARS[0] });
   b.alarmCar(194, 113, 1, 2, { color: CARS[4] });
-  b.hide(172, 113, '-z');
-  b.hide(181, 101, '-z');
-  b.hide(184, 122, '+z');
+  b.hide(176, 113, '-z');
+  b.hide(182, 101, '-z');
+  b.hide(185, 122, '+z');
   b.hide(194, 121, '-x');
   // The valet stand.
-  b.prop('counter', 172, 126, 2, 1, { color: 0xc8324b });
-  b.label("HI, I'M KEV. HAPPY TO PARK YOU!", 173, 124.8, 7, CREAM, N);
-  b.label('VALET', 173, 127.6, 10, GOLD, S);
+  b.prop('counter', 178, 126, 2, 1, { color: 0xc8324b });
+  b.label("HI, I'M KEV. HAPPY TO PARK YOU!", 179, 124.8, 7, CREAM, N);
+  b.label('VALET', 179, 127.4, 10, GOLD, S);
   b.pick('ammo', 196, 97);
-  b.pick('medkit', 170, 97);
+  b.pick('medkit', 175, 97);
   for (const [x, z] of [
-    [172, 108],
+    [176, 108],
     [189, 108],
-    [180, 126],
+    [184, 126],
     [196, 104],
     [189, 98],
   ])
     b.lamp(x, z);
+  b.arrow(176, 110, E);
   b.arrow(189.5, 104, N);
   b.arrow(189.5, 116, N);
 
   // ------------------------------------------------------------------
-  // 4. The rear lane, Driftwood Crossing and the signal box (5.22, 5.23)
+  // 6. The rear lane, Driftwood Crossing and the signal box (5.27, 5.28)
   // ------------------------------------------------------------------
   // The rear lane runs down through blown sand to the coast-line railway. A string of freight wagons stands across the
   // crossing; the signal box is on the far side of the line, reached round the east end of the wagons.
@@ -638,7 +982,7 @@ export function build() {
   b.level(0);
 
   // ------------------------------------------------------------------
-  // 5. Crumb & Daughter Auto Salvage (5.24)
+  // 7. Crumb & Daughter Auto Salvage (5.29)
   // ------------------------------------------------------------------
   // Flattened cars stacked three high make solid walls along narrow lanes (shotgun range). Bands, north to south: the
   // north lane (z 59-62), a stack band, the rail lane along the line (z 70-73), a stack band, the south lane (z 83-85)
@@ -743,7 +1087,7 @@ export function build() {
   b.density(66, 59, 181, 92, 1.2);
 
   // ------------------------------------------------------------------
-  // 6. Junction 12: the Guard roadblock under the flyover (5.25, 5.25b)
+  // 8. Junction 12: the Guard roadblock under the flyover (5.30, 5.30b)
   // ------------------------------------------------------------------
   // The railway runs on west under the interchange flyover (storey 1) into the Guard's yard: jersey barriers, sandbags,
   // the convoy (the No. 9 at its head, two olive trucks behind) facing north up the slip road, the roadblock's boom
@@ -831,17 +1175,19 @@ export function build() {
   b.density(10, 59, 63, 92, 0.3);
 
   // ------------------------------------------------------------------
-  // 7. The Junction 12 slip road, Route 9 and the weigh station (5.26, 5.27)
+  // 9. The Junction 12 slip road, Route 9 and the weigh station (5.31, 5.32)
   // ------------------------------------------------------------------
-  // The convoy's track: up the slip road, east along Route 9 between the dunes, into the weigh lane round the
-  // jackknifed lorry, and onto the scale. Car alarms line the verges, never the convoy's own lane (z 33-35).
-  b.carve(20, 16, 97, 29, F.DIRT); // north dunes
-  b.carve(20, 40, 90, 53, F.DIRT); // south dunes
-  b.carve(20, 30, 97, 39, F.ASPHALT); // Route 9
-  b.paint(20, 30, 97, 30, F.SIDEWALK);
-  b.paint(20, 39, 97, 39, F.SIDEWALK);
+  // The convoy's track: up the slip road, east along Route 9 between the dunes (about 190 tiles), into the weigh lane
+  // round the jackknifed lorry, and onto the scale. Car alarms line the verges, never the convoy's own lane (z 33-35).
+  // The north dunes' fence runs along the verge; its hole opposite the weigh lane's mouth is the boardwalk's start.
+  const R9 = DX + 97; // Route 9's east end, at the lorry
+  b.carve(20, 16, R9, 29, F.DIRT); // north dunes
+  b.carve(20, 40, DX + 90, 53, F.DIRT); // south dunes
+  b.carve(20, 30, R9, 39, F.ASPHALT); // Route 9
+  b.paint(20, 30, R9, 30, F.SIDEWALK);
+  b.paint(20, 39, R9, 39, F.SIDEWALK);
   b.carve(26, 40, 34, 57, F.ASPHALT); // the J12 slip road
-  b.carve(93, 40, 96, 42, F.ASPHALT); // the turn into the weigh lane
+  b.carve(DX + 93, 40, DX + 96, 42, F.ASPHALT); // the turn into the weigh lane
   for (const [x, z] of [
     [24, 20],
     [33, 24],
@@ -850,10 +1196,22 @@ export function build() {
     [66, 19],
     [79, 23],
     [88, 17],
+    [104, 21],
+    [118, 26],
+    [131, 18],
+    [146, 23],
+    [161, 19],
+    [174, 25],
     [40, 50],
     [56, 46],
     [70, 51],
     [84, 45],
+    [102, 49],
+    [117, 44],
+    [133, 51],
+    [149, 46],
+    [165, 50],
+    [178, 44],
   ])
     b.prop(hash2(x, z) < 0.5 ? 'bush' : 'rock', x, z);
   for (const [x0, z0, x1, z1] of [
@@ -861,6 +1219,12 @@ export function build() {
     [22, 44, 24, 47],
     [74, 41, 76, 43],
     [88, 25, 90, 27],
+    [110, 16, 113, 19],
+    [124, 46, 127, 49],
+    [139, 24, 141, 27],
+    [156, 41, 158, 43],
+    [168, 16, 171, 18],
+    [176, 47, 178, 50],
   ] as const) {
     b.fill(x0, z0, x1, z1);
     b.walls(x0, z0, x1, z1, WALL.HEDGE, 3.4);
@@ -869,6 +1233,11 @@ export function build() {
   b.alarmCar(58, 40, 2, 1, { color: CARS[5] });
   b.alarmCar(76, 28, 2, 1, { color: CARS[3] });
   b.alarmCar(88, 40, 2, 1, { color: CARS[0] });
+  b.alarmCar(106, 28, 2, 1, { color: CARS[6] });
+  b.alarmCar(124, 40, 2, 1, { color: CARS[2] });
+  b.alarmCar(142, 28, 2, 1, { color: CARS[7] });
+  b.alarmCar(160, 40, 2, 1, { color: CARS[4] });
+  b.alarmCar(178, 28, 2, 1, { color: CARS[1] });
   for (const [x, z, k] of [
     [22, 31, 2],
     [38, 37, 6],
@@ -876,37 +1245,68 @@ export function build() {
     [64, 37, 0],
     [72, 31, 7],
     [84, 37, 1],
+    [98, 31, 3],
+    [114, 37, 5],
+    [130, 31, 0],
+    [150, 37, 6],
+    [166, 31, 2],
+    [184, 37, 4],
+    [DX + 90, 31, 7],
   ] as const)
     car(x, z, 2, 1, k);
   // The jackknifed lorry closes the main carriageway east of the weigh lane's turn.
-  b.prop('truck', 98, 30, 2, 6, { color: 0xe8e3f0 });
-  b.prop('container', 98, 36, 2, 4, { color: 0xc8324b });
+  b.prop('truck', DX + 98, 30, 2, 6, { color: 0xe8e3f0 });
+  b.prop('container', DX + 98, 36, 2, 4, { color: 0xc8324b });
   b.label('ROUTE 9', 60, 34.5, 26, CREAM, E);
+  b.label('ROUTE 9', 140, 34.5, 26, CREAM, E);
   b.pick('ammo', 34, 41);
   b.pick('medkit', 26, 41);
   b.pick('ammo', 62, 29);
-  b.pick('ammo', 90, 30);
-  for (const x of [24, 40, 56, 72, 88]) b.lamp(x, 29.6);
+  b.pick('ammo', 112, 29);
+  b.pick('medkit', 152, 40);
+  b.pick('ammo', DX + 85, 30);
+  for (let x = 24; x <= DX + 88; x += 16) b.lamp(x, 29.6);
   b.arrow(30.5, 44, N);
   b.arrow(40, 34.5, E);
-  b.arrow(95, 38, S);
-  b.density(20, 16, 97, 53, 1.3); // sleepers coming down off the dunes
-  // A hole in the dunes' fence onto the weigh lane: another way in for the weigh station's crowd.
-  fence(91, 40, 92, 53, 2.2);
-  b.carve(91, 47, 92, 48, F.DIRT);
+  b.arrow(120, 34.5, E);
+  b.arrow(DX + 95, 38, S);
+  b.density(20, 16, R9, 53, 1.3); // sleepers coming down off the dunes
+  // The north dunes' fence along the verge, and its hole opposite the weigh lane: the toll staff's boardwalk.
+  fence(120, 29, R9, 29, 1.3);
+  b.carve(DX + 94, 29, DX + 95, 29, F.SIDEWALK); // the boardwalk's start (an outdoor floor: F.WOOD is indoor, roofed)
+  b.label('BOARDWALK', DX + 94.5, 31.4, 10, GOLD, N);
+  b.deco('sign', DX + 96.5, 28.6, {
+    y: 1.4,
+    w: 2.4,
+    h: 0.8,
+    text: 'BOARDWALK',
+    color: 0xffffff,
+    color2: 0x2b8a3e,
+    rot: S,
+  });
+  b.lamp(DX + 96.4, 28.4);
+  b.note(
+    DX + 96,
+    27,
+    'Boardwalk sign',
+    'COUNTY LINE TOLLS. Staff path through the dunes. Keep to the boardwalk. Mind the terns. No napping in the dunes (yes, even on breaks).',
+  );
+  // A hole in the south dunes' fence onto the weigh lane: another way in for the weigh station's crowd.
+  fence(DX + 91, 40, DX + 92, 53, 2.2);
+  b.carve(DX + 91, 47, DX + 92, 48, F.DIRT);
   // The weigh station: a fenced lane with the platform scale, the office (its roof the perch, a ladder at the back)
   // and the exit gate that only opens when the scale reads zero.
-  b.carve(93, 43, 140, 49, F.ASPHALT);
-  fence(97, 40, 140, 42, 2.4); // between the weigh lane and the main carriageway
-  b.paint(117, 45, 124, 47, F.CONCRETE);
-  b.label('SCALE', 120.5, 44.2, 12, GOLD, E);
-  b.label('WEIGH STATION', 104, 46, 16, CREAM, E);
-  b.carve(104, 50, 118, 55, F.DIRT);
-  bldg(108, 50, 114, 53, STOREY);
-  b.carve(109, 51, 113, 52, F.INTERIOR);
-  b.carve(111, 50, 111, 50, F.INTERIOR);
-  b.prop('desk', 109, 51, 2, 1);
-  b.deco('lightbox', 111.5, 49.9, {
+  b.carve(DX + 93, 43, DX + 140, 49, F.ASPHALT);
+  fence(DX + 97, 40, DX + 140, 42, 2.4); // between the weigh lane and the main carriageway
+  b.paint(DX + 117, 45, DX + 124, 47, F.CONCRETE);
+  b.label('SCALE', DX + 120.5, 44.2, 12, GOLD, E);
+  b.label('WEIGH STATION', DX + 104, 46, 16, CREAM, E);
+  b.carve(DX + 104, 50, DX + 118, 55, F.DIRT);
+  bldg(DX + 108, 50, DX + 114, 53, STOREY);
+  b.carve(DX + 109, 51, DX + 113, 52, F.INTERIOR);
+  b.carve(DX + 111, 50, DX + 111, 50, F.INTERIOR);
+  b.prop('desk', DX + 109, 51, 2, 1);
+  b.deco('lightbox', DX + 111.5, 49.9, {
     y: 2.7,
     w: 4,
     h: 0.8,
@@ -915,16 +1315,16 @@ export function build() {
     color2: 0xe03131,
     rot: N,
   });
-  b.ladder(111, 54, '-z');
-  b.label('LADDER', 111.5, 55.6, 7, CREAM, N);
-  b.pick('medkit', 113, 52);
-  b.pick('ammo', 105, 54);
+  b.ladder(DX + 111, 54, '-z');
+  b.label('LADDER', DX + 111.5, 55.6, 7, CREAM, N);
+  b.pick('medkit', DX + 113, 52);
+  b.pick('ammo', DX + 105, 54);
   b.level(1);
-  b.carve(108, 50, 114, 53, F.CONCRETE);
-  b.pick('ammo', 108, 50);
+  b.carve(DX + 108, 50, DX + 114, 53, F.CONCRETE);
+  b.pick('ammo', DX + 108, 50);
   b.level(0);
-  const weighExit = b.door(141, 43, 141, 49, 'boom', 'WEIGH STATION EXIT');
-  b.deco('sign', 140.4, 42.9, {
+  const weighExit = b.door(DX + 141, 43, DX + 141, 49, 'boom', 'WEIGH STATION EXIT');
+  b.deco('sign', DX + 140.4, 42.9, {
     y: 2.6,
     w: 3,
     h: 0.9,
@@ -933,38 +1333,107 @@ export function build() {
     color2: 0x2b2540,
     rot: E,
   });
-  b.label('ZERO TO EXIT', 138, 46, 10, GOLD, E);
+  b.label('ZERO TO EXIT', DX + 138, 46, 10, GOLD, E);
   for (const [x, z] of [
-    [100, 49.4],
-    [116, 42.6],
-    [130, 49.4],
-    [138, 42.6],
+    [DX + 100, 49.4],
+    [DX + 116, 42.6],
+    [DX + 130, 49.4],
+    [DX + 138, 42.6],
   ])
     b.lamp(x, z);
-  b.arrow(134, 46, E);
 
   // ------------------------------------------------------------------
-  // 8. The toll plaza at the county line (5.28 – 5.30, the Big Hold On)
+  // 10. The dunes: the toll staff's boardwalk (5.33)
+  // ------------------------------------------------------------------
+  // From the fence hole the boardwalk (pale boards on an open-air floor, 3 tiles wide) runs north through the dunes,
+  // then winds east between grassy dune crests over head height (under 3 m, so they draw as marram, not trees): short
+  // sightlines, sandy hollows where sleepers come over from the shore side, the plaza's
+  // canopy showing ahead. It comes out in the toll staff car park behind the toll office.
+  //
+  //      x DX+93    DX+110      DX+134      DX+158      DX+185   DX+201
+  //   1  #####################################################|staff|
+  //   2  ###############|=========|##########|=========|=======>|  car |
+  //   5  |=============|##########|=========|##########|########| park |
+  //   8  |v|  (from the hole at z 29)                           |  [back door]
+  const BW = [DX + 90, 0, DX + 184, 11] as const;
+  for (let z = BW[1]; z <= BW[3]; z++)
+    for (let x = BW[0]; x <= BW[2]; x++) b.walls(x, z, x, z, WALL.HEDGE, 2.6); // one height: see SCRUB in section 12
+  for (const [x0, z0, x1, z1] of [
+    [DX + 93, 8, DX + 95, 28], // north from the hole
+    [DX + 93, 5, DX + 112, 7],
+    [DX + 110, 2, DX + 112, 7],
+    [DX + 110, 2, DX + 136, 4],
+    [DX + 134, 2, DX + 136, 7],
+    [DX + 134, 5, DX + 160, 7],
+    [DX + 158, 2, DX + 160, 7],
+    [DX + 158, 2, DX + 184, 4],
+  ] as const)
+    b.carve(x0, z0, x1, z1, F.SIDEWALK); // pale boards (F.WOOD would roof it over as a corridor)
+  // Sandy hollows off the planks, on the shore side and between the crests.
+  for (const [x0, z0, x1, z1] of [
+    [DX + 99, 2, DX + 103, 4],
+    [DX + 118, 5, DX + 122, 6],
+    [DX + 143, 2, DX + 148, 4],
+    [DX + 166, 5, DX + 170, 7],
+    [DX + 89, 12, DX + 92, 15],
+  ] as const)
+    b.carve(x0, z0, x1, z1, F.DIRT);
+  for (const [x, z] of [
+    [DX + 101, 3],
+    [DX + 145, 3],
+    [DX + 168, 6],
+  ])
+    b.prop('bush', x, z);
+  for (const [x, z, r] of [
+    [DX + 94, 20, N],
+    [DX + 94, 10, N],
+    [DX + 100, 6, E],
+    [DX + 111, 5, N],
+    [DX + 124, 3, E],
+    [DX + 135, 4, S],
+    [DX + 148, 6, E],
+    [DX + 159, 5, N],
+    [DX + 172, 3, E],
+  ] as const)
+    b.arrow(x, z, r);
+  b.label('TOLL STAFF PATH', DX + 94, 14, 9, CREAM, N);
+  b.label('MIND THE TERNS', DX + 123, 3, 8, CREAM, E);
+  b.pick('ammo', DX + 120, 5);
+  b.pick('medkit', DX + 147, 2);
+  b.pick('ammo', DX + 169, 7);
+  b.pick('espresso', DX + 101, 2);
+  for (const [x, z] of [
+    [DX + 95.6, 9],
+    [DX + 111, 1.6],
+    [DX + 135, 7.6],
+    [DX + 159, 1.6],
+    [DX + 183, 4.6],
+  ])
+    b.lamp(x, z);
+
+  // ------------------------------------------------------------------
+  // 11. The toll plaza at the county line (5.34 – 5.36, the Big Hold On)
   // ------------------------------------------------------------------
   // West to east: the main carriageway (lane A) and the weigh station's exit road (lane B) merge into the plaza; the
   // eight booths in a row across it (north 1-4, south 5-8, the drum cage between 4 and 5); 26 m of open apron; the
-  // fuel island under its canopy, the Popcorn Gatling's nest at its west edge with the convoy (parked there by 5.28:
-  // the two Guard trucks, then the No. 9 at the front) at its back, the pump by the bus door, the supply stand off its
-  // south-west corner; the toll office on the island's north side; the emergency turnaround (lane C) behind the
-  // gun, fed from the far carriageway behind the office; the maintenance yard's drums beside it; the county line.
+  // fuel island under its canopy, the Popcorn Gatling's nest at its west edge with the convoy (parked there when the
+  // weigh-in is done: the two Guard trucks, then the No. 9 at the front) at its back, the pump by the bus door, the
+  // supply stand off its south-west corner; the toll office on the island's north side, its back door on the staff car
+  // park; the emergency turnaround (lane C) behind the gun, fed from the far carriageway east of the staff car park;
+  // the maintenance yard's drums beside it; the county line.
   //
-  //     x141      x159       x172 x176          x187  x190      x200  x205  x210     x217
-  //   2                       CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC      far carriageway
-  //   9 .....................................  ......  [TOLL OFFICE: front | break]|t|
-  //  12 AAA....   ......  1 ##                 ..................      [break room]|t|      1-4 north booths
-  //  24 AAA....   ......  4 ##        apron           ......door......          |t|
-  //  29 AAA....   ......  cage<            G@[truck][truck][No. 9 ]   ====== [yard]      G gun facing -x
-  //  35 =====fence=====   5 ##           $$$  ~drum bay * ~ [door]               $$         * pump; $ drums
-  //  43 BBBBBB|E          6 ##                                                          |   E: weigh exit
-  //  52 BBBBBB            8 ##
-  b.carve(100, 12, 158, 39, F.ASPHALT); // the main carriageway (lane A)
-  b.carve(141, 40, 158, 52, F.ASPHALT); // the exit road (lane B) and the merge
-  b.carve(159, 9, 217, 52, F.ASPHALT); // the plaza
+  //     x DX+159   DX+172 DX+176        DX+187  DX+190     DX+200 DX+205 DX+210  DX+217
+  //   1  ~~boardwalk~~~~~~~~~~~~~~~~~~~>[ staff car park ] CCCCCCCCCCCCCCCCC     far carriageway (lane C zone)
+  //   9 ..................  ......   [TOLL OFFICE: front|break]     |t|
+  //  12 AAA....  1 ##                 ..................   (back door north)   |t|      1-4 north booths
+  //  24 AAA....  4 ##        apron           ......                            |t|
+  //  29 AAA....  cage<            G@[truck][truck][No. 9 ]   ====== [yard]      G gun facing -x
+  //  35 =====    5 ##           $$$  ~drum bay * ~                    $$         * pump; $ drums
+  //  43 BBBBBB|E 6 ##                                                          |   E: weigh exit
+  //  52 BBBBBB   8 ##
+  b.carve(DX + 100, 12, DX + 158, 39, F.ASPHALT); // the main carriageway (lane A)
+  b.carve(DX + 141, 40, DX + 158, 52, F.ASPHALT); // the exit road (lane B) and the merge
+  b.carve(DX + 159, 9, DX + 217, 52, F.ASPHALT); // the plaza
   for (const [x, z, k] of [
     [108, 14, 0],
     [116, 33, 3],
@@ -976,21 +1445,21 @@ export function build() {
     [150, 46, 4],
     [146, 50, 0],
   ] as const)
-    car(x, z, 2, 1, k);
-  b.prop('truck', 128, 28, 4, 2, { color: 0xe8e3f0 });
-  b.prop('van', 104, 22, 2, 1);
-  b.label('ROUTE 9', 130, 24, 22, CREAM, E);
+    car(DX + x, z, 2, 1, k);
+  b.prop('truck', DX + 128, 28, 4, 2, { color: 0xe8e3f0 });
+  b.prop('van', DX + 104, 22, 2, 1);
+  b.label('ROUTE 9', DX + 130, 24, 22, CREAM, E);
   // The booths, each on its kerbed island: a low kerb (cover) either side of a booth.
   const booths = [12, 16, 20, 24, 35, 39, 43, 47];
   booths.forEach((z, k) => {
-    b.fill(169, z, 176, z + 1);
-    b.walls(169, z, 176, z + 1, WALL.BUILDING, 0.5);
-    bldg(172, z, 173, z + 1, 3);
-    b.label(String(k + 1), 170, z + 1, 9, k < 4 ? TEAL : GOLD, E);
+    b.fill(DX + 169, z, DX + 176, z + 1);
+    b.walls(DX + 169, z, DX + 176, z + 1, WALL.BUILDING, 0.5);
+    bldg(DX + 172, z, DX + 173, z + 1, 3);
+    b.label(String(k + 1), DX + 170, z + 1, 9, k < 4 ? TEAL : GOLD, E);
   });
-  b.label('NORTH BOOTHS', 166, 18.5, 14, TEAL, E);
-  b.label('SOUTH BOOTHS', 166, 41.5, 14, GOLD, E);
-  b.deco('lightbox', 172.5, 11.4, {
+  b.label('NORTH BOOTHS', DX + 166, 18.5, 14, TEAL, E);
+  b.label('SOUTH BOOTHS', DX + 166, 41.5, 14, GOLD, E);
+  b.deco('lightbox', DX + 172.5, 11.4, {
     y: 3.2,
     w: 6,
     h: 1,
@@ -999,7 +1468,7 @@ export function build() {
     color2: 0x63e6be,
     rot: E,
   });
-  b.deco('lightbox', 172.5, 50.6, {
+  b.deco('lightbox', DX + 172.5, 50.6, {
     y: 3.2,
     w: 6,
     h: 1,
@@ -1009,33 +1478,33 @@ export function build() {
     rot: E,
   });
   // The booth cage between booths 4 and 5: a fenced cage of fuel drums, open toward the nest.
-  fence(172, 28, 174, 32, 2);
-  b.carve(173, 29, 173, 31, F.CONCRETE);
-  b.carve(174, 30, 174, 30, F.CONCRETE);
-  b.item('drum', 'tollfuel', 173, 29, 'fuel drum');
-  b.item('drum', 'tollfuel', 173, 31, 'fuel drum');
-  b.label('FUEL DRUMS', 177, 30.5, 18, GOLD, E);
-  b.lamp(175.4, 30.5);
+  fence(DX + 172, 28, DX + 174, 32, 2);
+  b.carve(DX + 173, 29, DX + 173, 31, F.CONCRETE);
+  b.carve(DX + 174, 30, DX + 174, 30, F.CONCRETE);
+  b.item('drum', 'tollfuel', DX + 173, 29, 'fuel drum');
+  b.item('drum', 'tollfuel', DX + 173, 31, 'fuel drum');
+  b.label('FUEL DRUMS', DX + 177, 30.5, 18, GOLD, E);
+  b.lamp(DX + 175.4, 30.5);
   // The apron: open, low cover only, off the lines from the nest to the booth rows.
-  b.prop('car', 181, 11, 2, 1, { color: CARS[1] });
-  b.prop('car', 178, 48, 2, 1, { color: CARS[5] });
-  b.prop('barrier', 185, 26, 1, 2);
-  b.prop('barrier', 185, 33, 1, 2);
-  // The fuel island under its canopy. The convoy itself pulls up along it when the team reaches the toll office (the
-  // 5.28 park, below): the No. 9 at the front (east), its door side to the pump, the two Guard trucks behind it, the
-  // rear truck right at the back of the gun's nest. Its footprint (z 28-30, x 188-202) is kept clear of props.
-  b.paint(187, 26, 204, 36, F.CONCRETE);
-  b.mount('minigun', 187, 29, '-x');
-  b.label('POPCORN GATLING', 186.4, 29.5, 8, GOLD, E);
+  b.prop('car', DX + 181, 11, 2, 1, { color: CARS[1] });
+  b.prop('car', DX + 178, 48, 2, 1, { color: CARS[5] });
+  b.prop('barrier', DX + 185, 26, 1, 2);
+  b.prop('barrier', DX + 185, 33, 1, 2);
+  // The fuel island under its canopy. The convoy itself pulls up along it when the weigh-in is done (the 5.32 park,
+  // below): the No. 9 at the front (east), its door side to the pump, the two Guard trucks behind it, the rear truck
+  // right at the back of the gun's nest. Its footprint (z 28-30, x DX+188 to DX+202) is kept clear of props.
+  b.paint(DX + 187, 26, DX + 204, 36, F.CONCRETE);
+  b.mount('minigun', DX + 187, 29, '-x');
+  b.label('POPCORN GATLING', DX + 186.4, 29.5, 8, GOLD, E);
   for (const [x, z] of [
     [189, 26],
     [189, 35],
     [204, 26],
     [204, 36],
   ])
-    b.prop('pillar', x, z);
-  b.deco('canopy', 188.5, 25.5, { x1: 205, z1: 37, y: 5.4, color: 0x2f7fd6 });
-  b.deco('lightbox', 196, 25.4, {
+    b.prop('pillar', DX + x, z);
+  b.deco('canopy', DX + 188.5, 25.5, { x1: DX + 205, z1: 37, y: 5.4, color: 0x2f7fd6 });
+  b.deco('lightbox', DX + 196, 25.4, {
     y: 4.1,
     w: 9,
     h: 1,
@@ -1044,7 +1513,7 @@ export function build() {
     color2: 0x2f7fd6,
     rot: N,
   });
-  const pump = b.obj('gen', 195, 33, 'Fill up the convoy'); // 4 tiles from the No. 9's door
+  const pump = b.obj('gen', DX + 195, 33, 'Fill up the convoy'); // 4 tiles from the No. 9's door
   // Supply stand by the pump (within 6 tiles: never thinned): a medkit each, ammo, a firebomb, a rattle and two
   // Espressos for the drum runners.
   // It stands off the island's south-west corner, clear of the pump's and the gun's prompts and of the drum bay; the
@@ -1055,67 +1524,82 @@ export function build() {
     [184, 39],
     [185, 39],
   ])
-    b.pick('medkit', x, z);
-  b.pick('ammo', 186, 38);
-  b.pick('ammo', 186, 39);
-  b.pick('firebomb', 187, 38);
-  b.pick('rattle', 187, 39);
-  b.pick('espresso', 183, 38);
-  b.pick('espresso', 183, 39);
-  b.label('SUPPLY STAND', 185, 40.6, 8, CREAM, E);
-  const fuelBay = R(191, 33, 196, 36);
-  // The toll office: a front room off the plaza, the break room (checkpoint safe room) behind it.
-  bldg(185, 12, 201, 21, STOREY);
-  b.carve(186, 13, 190, 20, F.INTERIOR);
-  b.carve(185, 17, 185, 18, F.INTERIOR);
-  b.carve(192, 13, 200, 20, F.SAFE);
-  const officeDoor = b.door(191, 17, 191, 18, 'shutter', 'TOLL OFFICE');
-  const plazaDoor = b.door(195, 21, 196, 21, 'shutter', 'PLAZA DOOR');
-  const plazaSwitch = b.obj('terminal', 200, 13, 'Open the plaza door');
-  b.prop('counter', 198, 20, 2, 1);
-  b.prop('shelf', 186, 13, 2, 1);
+    b.pick('medkit', DX + x, z);
+  b.pick('ammo', DX + 186, 38);
+  b.pick('ammo', DX + 186, 39);
+  b.pick('firebomb', DX + 187, 38);
+  b.pick('rattle', DX + 187, 39);
+  b.pick('espresso', DX + 183, 38);
+  b.pick('espresso', DX + 183, 39);
+  b.label('SUPPLY STAND', DX + 185, 40.6, 8, CREAM, E);
+  const fuelBay = R(DX + 191, 33, DX + 196, 36);
+  // The toll office: the front room off the plaza, the break room (checkpoint safe room) behind it, entered by its back
+  // door from the staff car park; the plaza door between the two.
+  bldg(DX + 185, 12, DX + 201, 21, STOREY);
+  b.carve(DX + 186, 13, DX + 190, 20, F.INTERIOR);
+  b.carve(DX + 185, 17, DX + 185, 18, F.INTERIOR);
+  b.carve(DX + 192, 13, DX + 200, 20, F.SAFE);
+  const backDoor = b.door(DX + 196, 12, DX + 197, 12, 'shutter', 'TOLL OFFICE');
+  const plazaDoor = b.door(DX + 191, 17, DX + 191, 18, 'shutter', 'PLAZA DOOR');
+  const plazaSwitch = b.obj('terminal', DX + 192, 15, 'Open the plaza door');
+  b.prop('counter', DX + 198, 20, 2, 1);
+  b.prop('shelf', DX + 186, 13, 2, 1);
   b.note(
-    197,
+    DX + 197,
     20,
     'Booth 4 log',
     '10:40 a.m. Pedestrian through lane 4. Silk pyjamas, one slipper, briefcase. Wouldn\'t stop. Kept saying "apologies, running late". Walked on east toward Pillow Point.',
   );
-  b.pick('rifle', 192, 13);
-  b.pick('smg', 193, 13);
-  b.pick('shotgun', 194, 13);
-  b.pick('autoshotgun', 195, 13);
-  b.pick('launcher', 196, 13);
-  b.pick('ammo', 200, 17);
-  b.pick('ammo', 200, 18);
-  b.pick('medkit', 192, 20);
-  b.pick('medkit', 193, 20);
-  b.pick('espresso', 194, 20);
-  b.pick('espresso', 197, 13);
-  b.pick('ammo', 188, 16);
-  b.pick('plaster', 189, 20);
-  b.label('TOLL OFFICE', 187.5, 22.6, 12, CREAM, E);
-  // Lane C: the far carriageway behind the office and the emergency turnaround through the central reservation.
-  b.carve(165, 2, 222, 7, F.ASPHALT);
-  b.fill(202, 9, 204, 22);
-  b.walls(202, 9, 204, 22, WALL.BUILDING, 1.1);
-  b.fill(209, 9, 217, 22);
-  b.carve(205, 8, 208, 22, F.ASPHALT);
-  const turnGate = b.door(205, 23, 208, 23, 'fence', 'EMERGENCY TURNAROUND');
-  b.label('EMERGENCY VEHICLES ONLY', 206.5, 25, 9, RED, E);
-  b.lamp(204.6, 24);
-  b.lamp(209.4, 12);
+  b.pick('rifle', DX + 192, 13);
+  b.pick('smg', DX + 193, 13);
+  b.pick('shotgun', DX + 194, 13);
+  b.pick('autoshotgun', DX + 199, 13);
+  b.pick('launcher', DX + 200, 13);
+  b.pick('ammo', DX + 200, 17);
+  b.pick('ammo', DX + 200, 18);
+  b.pick('medkit', DX + 192, 20);
+  b.pick('medkit', DX + 193, 20);
+  b.pick('espresso', DX + 194, 20);
+  b.pick('espresso', DX + 195, 13);
+  b.pick('ammo', DX + 188, 16);
+  b.pick('plaster', DX + 189, 20);
+  b.label('TOLL OFFICE', DX + 187.5, 22.6, 12, CREAM, E);
+  // The staff car park behind the office: a handful of staff cars, one alarmed, an Under-Bed under another.
+  b.carve(DX + 185, 1, DX + 201, 11, F.ASPHALT);
+  fence(DX + 184, 8, DX + 184, 11, 2.2); // from the plaza's north strip
+  fence(DX + 202, 1, DX + 202, 8, 2.2); // from the far carriageway
+  b.alarmCar(DX + 188, 3, 2, 1, { color: CARS[6] });
+  car(DX + 192, 9, 2, 1, 3);
+  b.hide(DX + 192, 9, '-z');
+  car(DX + 199, 3, 2, 1, 5);
+  car(DX + 199, 8, 1, 2, 1);
+  b.label('STAFF CAR PARK', DX + 193, 5, 10, CREAM, E);
+  b.label('TOLL OFFICE', DX + 196.5, 10.4, 9, RED, N);
+  b.lamp(DX + 195, 10.6);
+  b.arrow(DX + 190, 6, E);
+  b.arrow(DX + 196.5, 8, S);
+  // Lane C: the far carriageway east of the staff car park and the emergency turnaround through the central reservation.
+  b.carve(DX + 203, 2, DX + 222, 7, F.ASPHALT);
+  b.fill(DX + 202, 9, DX + 204, 22);
+  b.walls(DX + 202, 9, DX + 204, 22, WALL.BUILDING, 1.1);
+  b.fill(DX + 209, 9, DX + 217, 22);
+  b.carve(DX + 205, 8, DX + 208, 22, F.ASPHALT);
+  const turnGate = b.door(DX + 205, 23, DX + 208, 23, 'fence', 'EMERGENCY TURNAROUND');
+  b.label('EMERGENCY VEHICLES ONLY', DX + 206.5, 25, 9, RED, E);
+  b.lamp(DX + 204.6, 24);
+  b.lamp(DX + 209.4, 12);
   // The maintenance yard beside the turnaround: the second drum store, outside every arc.
-  fence(210, 24, 216, 30, 1.8);
-  b.carve(211, 25, 215, 29, F.CONCRETE);
-  b.carve(210, 26, 210, 27, F.CONCRETE);
-  b.item('drum', 'tollfuel', 214, 26, 'fuel drum');
-  b.item('drum', 'tollfuel', 214, 28, 'fuel drum');
-  b.label('FUEL DRUMS', 212.5, 31.2, 10, RED, E);
-  b.lamp(212.5, 27);
+  fence(DX + 210, 24, DX + 216, 30, 1.8);
+  b.carve(DX + 211, 25, DX + 215, 29, F.CONCRETE);
+  b.carve(DX + 210, 26, DX + 210, 27, F.CONCRETE);
+  b.item('drum', 'tollfuel', DX + 214, 26, 'fuel drum');
+  b.item('drum', 'tollfuel', DX + 214, 28, 'fuel drum');
+  b.label('FUEL DRUMS', DX + 212.5, 31.2, 10, RED, E);
+  b.lamp(DX + 212.5, 27);
   // The county-line boom: the bus's way out, nothing more.
-  b.prop('barrier', 217, 23, 1, 30);
-  b.label('COUNTY LINE', 214, 40, 12, CREAM, E);
-  b.label('TOLL PLAZA', 182, 46, 18, GOLD, E);
+  b.prop('barrier', DX + 217, 23, 1, 30);
+  b.label('COUNTY LINE', DX + 214, 40, 12, CREAM, E);
+  b.label('TOLL PLAZA', DX + 182, 46, 18, GOLD, E);
   for (const [x, z] of [
     [160, 10],
     [160, 51],
@@ -1126,17 +1610,16 @@ export function build() {
     [200, 36.6],
     [210, 40],
   ])
-    b.lamp(x, z);
-  b.arrow(150, 47, E);
-  b.arrow(165, 47, E);
-  b.arrow(180, 44, N);
-  b.arrow(183, 24, N);
-  // The arena brings its own crowd: nobody asleep on the plaza or the far carriageway.
-  b.density(159, 2, 222, 53, 0);
-  b.density(100, 12, 158, 39, 0.6);
+    b.lamp(DX + x, z);
+  b.arrow(DX + 183.5, 21, S);
+  b.arrow(DX + 184, 31, S);
+  // The arena brings its own crowd: nobody asleep on the plaza, the staff car park or the far carriageway.
+  b.density(DX + 159, 0, DX + 222, 53, 0);
+  b.density(DX + 100, 12, DX + 158, 39, 0.6);
+  b.density(DX + 89, 0, DX + 184, 28, 1.4); // the dunes
 
   // ------------------------------------------------------------------
-  // 9. The land edges: low country, not a wall of rock
+  // 12. The land edges: low country, not a wall of rock
   // ------------------------------------------------------------------
   // Wherever the route looks out at the map's edge, the untouched woods become dune grass and scrub (low hedge,
   // see-over) in front of a treeline along the edge itself, with a few far farm sheds and houses, and fences round the
@@ -1147,6 +1630,11 @@ export function build() {
       b.floor[i] === F.NONE && !b.propCell[i] && b.wallKind[i] === WALL.HEDGE && b.wallH[i] >= WILD
     );
   };
+  // Scrub is one height throughout. Where a hedge stands taller than the hedge or rock next to it, arch.ts draws the
+  // step as a short face and puts its sprig stroke (0.5 m to about 1.5 m up the face, client/src/arch.ts, the
+  // `WALL.HEDGE` branch of the wall faces) on it unclipped, so it stands up to 1.5 m clear of the top as a dark green
+  // box: across the hairpins' view of the Forty Winks signs, it covered their letters.
+  const SCRUB = 1.4;
   /** Re-dress the untouched woods in a rect: `edge` tiles along the given side stay a treeline, the rest becomes scrub. */
   const country = (
     x0: number,
@@ -1161,34 +1649,50 @@ export function build() {
         if (!isRock(x, z)) continue;
         const bank = edge === 'n' ? z < depth : edge === 'e' ? x > W - 1 - depth : x < depth;
         if (bank) b.walls(x, z, x, z, WALL.HEDGE, 7.5);
-        else b.walls(x, z, x, z, WALL.HEDGE, 1.2 + Math.floor(hash2(x >> 1, z >> 1) * 3) * 0.3);
+        else b.walls(x, z, x, z, WALL.HEDGE, SCRUB);
       }
   };
-  country(0, 0, 164, 15, 'n', 3); // behind Route 9's north dunes and the jam
+  country(0, 0, W - 1, 15, 'n', 3); // behind Route 9's north dunes, the boardwalk and the jam
   country(0, 16, 19, 53, 'w', 3); // west of Route 9's dunes
-  country(98, 16, 99, 29, 'n', 0); // between the dunes and the main carriageway
-  country(165, 0, W - 1, 1, 'n', 2); // behind the far carriageway
-  country(218, 2, W - 1, 52, 'e', 2); // past the county line
-  country(215, 59, W - 1, 95, 'e', 3); // east of the crossing and the signal box
-  country(194, 81, W - 1, 137, 'e', 3); // east of the rear lane, the car park and the coach
+  country(DX + 98, 16, DX + 99, 29, 'n', 0); // between the dunes and the main carriageway
+  country(DX + 218, 2, W - 1, 52, 'e', 2); // past the county line
+  country(215, 53, W - 1, 95, 'e', 3); // east of the weigh station, the crossing and the signal box
+  country(194, 81, W - 1, 137, 'e', 3); // east of the rear lane, the car park and the rockfall
+  country(61, 93, 117, 122, 'e', 0); // the hill between the hairpins and the motel: low scrub, the roadside signs over it
+  country(10, 119, 69, 128, 'e', 0); // below the bottom leg: the coast road and the sea in view
   for (let z = 56; z <= 95; z++)
     for (let x = 0; x <= 9; x++) if (isRock(x, z)) b.walls(x, z, x, z, WALL.HEDGE, 7); // the interchange embankment's trees
-  for (let z = 138; z <= 150; z++) if (isRock(0, z)) b.walls(0, z, 0, z, WALL.ROCK, 3.2); // rocks at the beach's west end
-  // The coast road's north side: a row of low beach-front buildings (shuttered kiosks, a surf school, holiday lets)
-  // under the wooded hill, so the road reads as a seafront and its side doors stand in buildings.
-  for (let x = 19; x <= 117; x++)
-    for (let z = 125; z <= 128; z++) {
+  // Woods beside a storey-1 floor (the top hairpin, bend W1) must stand over 3 m above it to draw as trees: shorter,
+  // arch.ts draws the stretch above the floor as a flat green wall, a slab standing in the treeline from below.
+  for (let z = 1; z < H - 1; z++)
+    for (let x = 1; x < W - 1; x++) {
+      const i = z * W + x;
+      if (b.floor[i] !== F.NONE || b.wallKind[i] !== WALL.HEDGE) continue;
+      if (b.wallH[i] <= STOREY || b.wallH[i] >= STOREY + 3.4) continue;
+      let up = false;
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ])
+        if (b.floor[(z + dz) * W + x + dx + W * H] !== F.NONE) up = true;
+      if (up) b.walls(x, z, x, z, WALL.HEDGE, STOREY + 3.6);
+    }
+  // The coast road's north side past the coach: a row of low beach-front buildings (shuttered kiosks, a surf school,
+  // holiday lets) under the hill, so the road reads as a seafront and its side doors stand in buildings.
+  for (let x = 70; x <= 117; x++)
+    for (let z = 122; z <= 128; z++) {
       const i = z * W + x;
       if (b.floor[i] === F.NONE && !b.propCell[i] && b.wallKind[i] !== WALL.BUILDING)
         b.walls(x, z, x, z, WALL.BUILDING, 4.6 + Math.floor(hash2(Math.floor(x / 7), 3) * 4) * 0.6);
     }
-  // Keep lane C out of the plaza's sight: a sound wall between the carriageways.
-  b.walls(159, 2, 164, 8, WALL.BUILDING, 4.5);
-  b.walls(165, 8, 201, 8, WALL.BUILDING, 4.5);
-  b.walls(209, 9, 217, 22, WALL.BUILDING, 5); // the toll authority's garage, east of the turnaround
+  // Keep lane C out of the plaza's sight: a sound wall along the plaza's north edge, west of the staff car park.
+  b.walls(DX + 159, 8, DX + 183, 8, WALL.BUILDING, 4.5);
+  b.walls(DX + 209, 9, DX + 217, 22, WALL.BUILDING, 5); // the toll authority's garage, east of the turnaround
   // Fences round the car park; the blocker stands in the back one.
   b.walls(198, 96, 198, 128, WALL.FENCE, 2.4);
-  b.walls(170, 95, 197, 95, WALL.FENCE, 2.4);
+  b.walls(174, 95, 197, 95, WALL.FENCE, 2.4);
   // Far farm sheds and beach houses.
   for (const [x0, z0, x1, z1, h] of [
     [30, 6, 35, 10, 6.5],
@@ -1199,6 +1703,8 @@ export function build() {
     [211, 112, 216, 117, 6],
     [203, 121, 207, 125, 5.5],
     [217, 75, 219, 80, 5],
+    [DX + 160, 60, DX + 165, 64, 6],
+    [DX + 190, 70, DX + 195, 75, 5.5],
   ] as const) {
     for (let z = z0; z <= z1; z++)
       for (let x = x0; x <= x1; x++)
@@ -1214,7 +1720,7 @@ export function build() {
   // Quest
   // ------------------------------------------------------------------
   b.use(portalRadio, {
-    // 5.15b
+    // 5.18b
     objective: 'Radio Dot from the portal',
     opens: [ctrlDoor],
     radio: [
@@ -1231,10 +1737,9 @@ export function build() {
       ['Taro', "Then we'll go and ask it."],
     ],
   });
-  b.reach(R(142, 129, 158, 136), {
-    // 5.16
-    objective: 'Follow the coast road',
-    opens: [linenIn],
+  b.reach(R(54, 131, 59, 137), {
+    // 5.19: at the sea-wall steps, by the coach
+    objective: 'Follow the road down to the sea',
     radio: [
       [
         'Taro',
@@ -1244,25 +1749,56 @@ export function build() {
       ['Wren', "Once they're under, the clock doesn't matter. Sun or moon, they keep dreaming."],
       [
         'Dot',
-        "Road's blocked past the motel. There's a back lane behind it, through their car park.",
+        "Truckers on my CB say a coach is stuck across the coast road. I'll take the back road round.",
+      ],
+      ['Dot', "Meet you at the Guard, sweet peas. Okafor's had the kettle on since ten."],
+    ],
+  });
+  b.reach(R(111, 138, 118, 140), {
+    // 5.20: the lay-by, out of Sandy's front door
+    objective: 'Go round by the beach',
+    radio: [
+      [
+        'Mochi',
+        'Coach across the road. Detour! Down the steps, along the sand, back up through the shop!',
+      ],
+      ['Pip', 'Rumble Strip! He rolled all the way down. Boss defeated. Boss... napping.'],
+      ['Taro', 'Let sleeping truckers lie. Walk round the mattress.'],
+      [
+        'Nori',
+        "Slippers sticking out under that hut. Under-Dude. And an alarm over the shop's front door.",
       ],
     ],
   });
+  b.reach(R(170, 106, 172, 112), {
+    // 5.21: the pool gate at the top of the service lane
+    objective: 'Sneak round the back of the motel',
+    opens: [linenPool],
+    radio: [
+      [
+        'Nori',
+        'Every car in that pile-up has an alarm. One stray shot and the whole street sings.',
+      ],
+      ['Pip', 'Stealth section! Nobody sneeze.'],
+      ['Mochi', "Front's boxed in. Tradesman's entrance! Round the back, past the bins!"],
+      ['Dot', 'The Forty Winks? Oh, I know it. Lovely pool. Terrible jingle.'],
+    ],
+  });
   b.gather(R(147, 119, 154, 123), {
-    // 5.17
+    // 5.22
     objective: "Get into the motel's linen room",
     checkpoint: true,
-    closes: [linenIn],
+    closes: [linenPool],
     radio: [
-      ['Nori', "Sign on the office: 'Wake-up calls 6:30 to 8.' I don't think anyone picked up."],
+      ['Nori', "Pool sign: 'No running. No diving. No napping on the sunbeds.' Two out of three."],
       ['Taro', 'My Hana and I stayed here once. She stole a towel. I still have it.'],
-      ['Mochi', 'Red door behind the office! Everybody in, and mind the alarm!'],
+      ['Mochi', 'Red door off the pool deck! Everybody in!'],
     ],
   });
   b.use(latch, {
-    // 5.17b
+    // 5.22b
     objective: 'Open the safe room door',
-    opens: [linenBack],
+    opens: [linenOffice],
     radio: [
       ['Dot', "The car park's back gate has a steel blocker up. Needs the motel's power."],
       ['Nori', "Generator room needs a keycard. The clerk's ledger says she 'left it in a room.'"],
@@ -1271,7 +1807,7 @@ export function build() {
     ],
   });
   b.collect('keycard', {
-    // 5.18
+    // 5.23
     objective: 'Find the generator room keycard',
     opens: [genDoor],
     radio: [
@@ -1282,7 +1818,7 @@ export function build() {
     ],
   });
   b.split(breaker, poolPump, {
-    // 5.19
+    // 5.24
     objective: 'Pull the breaker and the pool pump',
     radio: [
       ['Nori', "Breaker label: 'Car park blocker runs off the pool pump. Pull both together.'"],
@@ -1291,22 +1827,22 @@ export function build() {
     ],
   });
   b.holdout(75, {
-    // 5.20
+    // 5.25
     objective: 'Hold on while the blocker sinks',
     horde: true,
     at: [141.5, 102.5, 1],
-    opens: [blocker],
+    opens: [blocker, carGate],
     radio: [
       [
         'Dot',
         "Oh, that jingle. It's on the radio every night. Every sleeper on the beach will hum along.",
       ],
-      ['Taro', 'Up on the gallery, everyone. Only one stair comes up here. Watch it well.'],
+      ['Taro', 'Up on the gallery, everyone. Only one stair up, so we watch that one.'],
       ['Pip', 'Pool party! Nobody go in the pool.'],
     ],
   });
   b.reach(R(186, 89, 193, 94), {
-    // 5.21
+    // 5.26
     objective: 'Get across the car park',
     brute: true,
     radio: [
@@ -1316,7 +1852,7 @@ export function build() {
     ],
   });
   b.reach(R(190, 73, 203, 79), {
-    // 5.22
+    // 5.27
     objective: 'Head down to the level crossing',
     radio: [
       ['Nori', 'One slipper. Silk. Monogrammed G.P.'],
@@ -1330,7 +1866,7 @@ export function build() {
     ],
   });
   b.use(points, {
-    // 5.23
+    // 5.28
     objective: 'Throw the points in the signal box',
     opens: [crossing],
     radio: [
@@ -1342,21 +1878,18 @@ export function build() {
     ],
   });
   b.reach(R(56, 69, 63, 74), {
-    // 5.24
+    // 5.29
     objective: 'Cut through the scrapyard',
     opens: [messIn],
     radio: [
-      [
-        'Dot',
-        "That lane's too narrow for my bus. I'll go round the back road. Meet you at the Guard.",
-      ],
+      ['Dot', "Back road's nearly done, sweet peas. I'll be at the Guard before you."],
       ['Okafor', 'Railway runs straight under our roadblock. Quickest way in on foot.'],
       ['Nori', 'No batteries in any of these cars. So no alarms. Small mercies.'],
       ['Taro', "Every car in here was somebody's pride and joy once."],
     ],
   });
   b.gather(R(38, 82, 46, 89), {
-    // 5.25
+    // 5.30
     objective: 'Get inside the Guard roadblock',
     checkpoint: true,
     closes: [messIn],
@@ -1368,7 +1901,7 @@ export function build() {
     ],
   });
   b.use(gateSwitch, {
-    // 5.25b
+    // 5.30b
     objective: 'Open the roadblock gate',
     opens: [messOut, roadGate],
     radio: [
@@ -1387,18 +1920,18 @@ export function build() {
     [
       [30.5, 80.5],
       ...arc(34.5, 38.5, 4, Math.PI, Math.PI * 1.5), // up the slip road, turning east onto Route 9
-      ...arc(91.5, 38.5, 4, -Math.PI / 2, 0), // east along Route 9, turning south into the weigh lane
-      ...arc(98.5, 43.5, 3, Math.PI, Math.PI / 2), // south, turning east along the weigh lane
-      [120.5, 46.5], // the bus on the scale (the escort's end)
-      // On to the toll plaza: never driven, only parked (5.28), so this part of the track needs no clear lane. Its last
+      ...arc(DX + 91.5, 38.5, 4, -Math.PI / 2, 0), // east along Route 9, turning south into the weigh lane
+      ...arc(DX + 98.5, 43.5, 3, Math.PI, Math.PI / 2), // south, turning east along the weigh lane
+      [DX + 120.5, 46.5], // the bus on the scale (the escort's end)
+      // On to the toll plaza: never driven, only parked (5.32), so this part of the track needs no clear lane. Its last
       // run is straight and longer than the convoy, so all three cars stand in a line along the fuel island.
-      [150.5, 46.5],
-      [180.5, 29.5],
-      [199.5, 29.5],
+      [DX + 150.5, 46.5],
+      [DX + 180.5, 29.5],
+      [DX + 199.5, 29.5],
     ],
   );
   b.escort(convoy, 16, {
-    // 5.26: to the last track point
+    // 5.31: to the last track point
     objective: 'Walk the convoy to the weigh station',
     radio: [
       ['Okafor', 'Convoy, move out. Follow the bus. If the bus stops, you stop.'],
@@ -1408,11 +1941,13 @@ export function build() {
     ],
   });
   b.holdout(90, {
-    // 5.27
+    // 5.32: when the scale reads zero the gate lifts, the convoy rolls on to the plaza, and the gate drops behind it.
     objective: 'Hold on while the convoy weighs in',
     horde: true,
-    at: [111.5, 48.5],
-    opens: [weighExit, officeDoor],
+    at: [DX + 111.5, 48.5],
+    opens: [weighExit],
+    closes: [weighExit],
+    park: [convoy, 19], // the convoy pulls up at the pumps
     radio: [
       ['Nori', "'Exit gate opens when the scale reads zero.' The bell rings until it does."],
       ['Okafor', 'One vehicle at a time over the scale. Three weigh-ins. Hold them off.'],
@@ -1420,12 +1955,26 @@ export function build() {
       ['Dot', "And nobody look at the number when it's my turn, sweet peas."],
     ],
   });
-  b.gather(R(192, 13, 200, 20), {
-    // 5.28
+  b.reach(R(DX + 186, 2, DX + 201, 8), {
+    // 5.33: the staff car park at the boardwalk's end
+    objective: 'Cut through the dunes to the tolls',
+    opens: [backDoor],
+    radio: [
+      [
+        'Okafor',
+        "Gate's shut behind us. Scale won't read zero with sleepers sat on it. Come round by the dunes.",
+      ],
+      ['Pip', 'The scale is weighing SLEEPERS now. Overweight! Ha. ...Sorry.'],
+      ['Nori', "Sign: 'Toll staff path. Keep to the boardwalk. Mind the terns.'"],
+      ['Tuttle', 'Convoy at the tolls. Sixty-one, all present. Waiting on four.'],
+      ['Mochi', 'Last leg! Boardwalk, staff car park, back door. Go, go!'],
+    ],
+  });
+  b.gather(R(DX + 192, 13, DX + 200, 20), {
+    // 5.34
     objective: 'Get into the toll office',
     checkpoint: true,
-    closes: [officeDoor],
-    park: [convoy, 19], // the convoy pulls up at the pumps
+    closes: [backDoor],
     radio: [
       ['Okafor', 'Trucks are thirsty after that haul road. We fill up, then we go. Your bus too.'],
       ['Dot', "Last fuel before Pillow Point. I'm not running dry in a fog, sweet peas."],
@@ -1433,7 +1982,7 @@ export function build() {
     ],
   });
   b.use(plazaSwitch, {
-    // 5.28b
+    // 5.34b
     objective: 'Open the plaza door',
     opens: [plazaDoor, turnGate],
     radio: [
@@ -1446,19 +1995,19 @@ export function build() {
     ],
   });
   b.use(pump, {
-    // 5.29
+    // 5.35
     objective: 'Fill up the convoy',
     horde: true,
     hold: 150,
     big: true,
     group: 'tollfuel',
-    at: [186.5, 36.5],
+    at: [DX + 186.5, 36.5],
     // A: the Route 9 jam west of the booths (north half). B: the weigh station's exit road and the south approach.
-    // C (the flank, Brute and special pushes): the far carriageway behind the toll office, through the turnaround.
+    // C (the flank, Brute and special pushes): the far carriageway east of the staff car park, through the turnaround.
     lanes: {
-      A: [R(112, 13, 150, 38)],
-      B: [R(143, 43, 157, 52), R(159, 46, 165, 52)],
-      C: [R(166, 2, 222, 7)],
+      A: [R(DX + 112, 13, DX + 150, 38)],
+      B: [R(DX + 143, 43, DX + 157, 52), R(DX + 159, 46, DX + 165, 52)],
+      C: [R(DX + 203, 2, DX + 222, 7)],
     },
     // The pump's day tank runs dry twice; the timer waits for a drum each time, at the start of wave 2 and the final.
     gates: [
@@ -1506,8 +2055,8 @@ export function build() {
       ['Tuttle', "Sixty-one, all present. Let's make it sixty-five at the county line."],
     ],
   });
-  b.gather(R(197, 31, 201, 32), {
-    // 5.30: at the No. 9's door
+  b.gather(R(DX + 197, 31, DX + 201, 32), {
+    // 5.36: at the No. 9's door
     objective: 'Everybody on the bus!',
     radio: [
       [
@@ -1523,14 +2072,15 @@ export function build() {
   });
 
   // ------------------------------------------------------------------
-  // 9. Burst rooms (docs/burst-rooms.html): closed side rooms, a few live per run, picked by the server, each among
-  //    look-alike doors (fakeDoor) so none stands out. Authored last so every earlier door and pickup keeps its id.
+  // 13. Burst rooms (docs/burst-rooms.html): closed side rooms, a few live per run, picked by the server, each among
+  //     look-alike doors (fakeDoor) so none stands out. Authored last so every earlier door and pickup keeps its id.
   // ------------------------------------------------------------------
-  // The coast road: a store room in the hillside, its door on the north verge; it empties onto the road behind the team.
+  // The coast road: a store room in the beach-front row, its door on the north verge; it empties onto the road behind
+  // the team as they come out of Sandy's.
   b.burstRoom(R(104, 123, 108, 127), R(105, 128, 106, 128), '+z', { trigger: 'behind', size: 16 });
-  b.fakeDoor(64, 128, 65, 128, '+z');
-  b.fakeDoor(112, 128, 113, 128, '+z');
-  b.fakeDoor(128, 128, 129, 128, '+z');
+  b.fakeDoor(76, 128, 77, 128, '+z');
+  b.fakeDoor(90, 128, 91, 128, '+z');
+  b.fakeDoor(114, 128, 115, 128, '+z');
   // The motel: a ground-floor room of the north wing, its door on the walkway under the gallery; a Leaper inside.
   b.burstRoom(R(140, 97, 144, 100), R(141, 101, 142, 101), '+z', {
     trigger: 'fuse',

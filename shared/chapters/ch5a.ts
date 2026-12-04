@@ -1,24 +1,28 @@
 // Chapter 5, part 1: "Snooze Button" — The Viaduct. Route 9, 9:10 a.m., the first sunny morning all week.
-// Brief: docs/campaign2.md, "Part 1: The Viaduct" (steps 5.1 to 5.15). Contract: docs/ch5-contract.md.
+// Brief: docs/campaign2.md, "Part 1: The Viaduct" (steps 5.1 to 5.18). Contract: docs/ch5-contract.md.
 //
 // Three storeys. Storey 1 is the Route 9 viaduct deck, the Sweet Dreams rest stop on its embankment north of the deck,
-// Route 9's cutting, Maple Tunnel and its portals. Storey 0 is Flats Road and the roadworks compound under the deck (deep
-// shade, pillar rows), the crane pit and the river meadow. Storey 2 is the box-trailer roofs in the jam, the EXIT 11 sign
-// gantry and a coach roof on the last stretch.
+// the last spans, the Maple Cutting, the Maple Hill highways depot, the portal apron, Maple Tunnel and its east mouth.
+// Storey 0 is Flats Road and the roadworks compound under the deck (deep shade, pillar rows), the crane pit and the
+// river meadow. Storey 2 is the box-trailer roofs in the jam, the EXIT 11 sign gantry, a coach roof on the last spans,
+// the salt dome's conveyor gantry, and the fan house on top of the west portal (its roof, the plant room and the fan
+// gallery over the tube's open fan bay).
 //
-//   x: 0   10        35          78         122  134 143  150  160       192   204  214          244  256
-//  z 4                                  [FUEL YARD ][hill][  TRUCK PARK: lorry rows, truck wash  ]
-//    9                                  [SHOP|OFFICE|STOCK]al[CAFE]   [R ......................... ]
-//   23                         (crane)  [ FORECOURT  pumps ] [park] ||P|M|office| ............. ]
-//   30                          pit ramp[ ---- bus lane, leg 2 ---------->]E[== TRUCK WASH ==]  ]
-//   33       [REFUGE]                   [                  gate        ] E  car row (alarms) ]  [STN]       [CTRL]
-//   40 ====== hard shoulder ===|TANKER|========= lane 1 (bus) ===========G=|ROAD|##HOLE##|=E= east deck ==|cut|==
-//   44  bus>  (hatchback)  [5.2 back west]                         pump4|  CLOSED  #scaf#|    (coach)  |=PORTAL|TUNNEL|Lou|out
-//   49 ----- median (barrier) ---------------|x-over|-------------------- ....           |   cutting  |  (3 lanes)  |
+//   x: 0   10        35          78         122  134 143  150   158  172 184 191      232          288   324  340 352       382 394
+//  z 4                                  [FUEL YARD ][hill][ c ][ outer lorry row  ][W][hill  ...  [ DEPOT: gritter  ]
+//    9                                  [SHOP|OFFICE|STOCK]al[ o ][ LORRY SHED     ][A]           [ garage   SALT  ]
+//   20                         (crane)  [ FORECOURT  pumps ][ n ][ middle |LOUNGE ][S]           [ cage    DOME/gantry]
+//   30                          pit ramp[ ---- bus lane, leg 2 ->|B|U car row (bus) ][H]          [ hut    ]  [STN][fan]
+//   38                                  [  service gate          ]B  (exit barrier)=E=fence       [gate]   [   ][house]
+//   40 ====== hard shoulder ===|TANKER|========= lane 1 (bus) ===G=|ROAD|##HOLE##|=E= last spans ==|=cutting==|apron|TUNNEL|Lou|out
+//   44  bus>  (hatchback)  [5.2 back west]                     pump4|  CLOSED  #scaf#|   (coach)  | Lou's lorry | ===|=bay=|   |CTRL
+//   49 ----- median (barrier) ---------------|x-over|---------------- ....                         |  (narrows)  |
 //   50 ====== westbound jam: 5.2 east ===== trailers (roofs, storey 2) ======== Exit 11 + gantry, lorry on the slip lane
 //   59                                                                   [ off-ramp slip lane -> east ] flight down
 //      storey 0 under the deck, x 92-191: crane pit + on-ramp (container) | compound: office, tipper, tea cabin, PIER 14
 //      scaffold stair | gate | Flats Road east (DIVERSION) | landing yard by the river at x 179-190
+//      truck park: c = west connector (from the barrier B at x 150), U = U-turn, W/A/S/H = truck wash strip (exit lane),
+//      B at x 157 = the EXIT LANE boom, E = the EXIT BARRIER in the deck fence.
 //
 // Route (step numbers from the brief):
 //   5.1  refuge on the hard shoulder (start), the No. 9 parked outside it.
@@ -32,15 +36,26 @@
 //   5.9  up the on-ramp to the forecourt, into the shop, the stockroom (checkpoint). 5.9b back door + service gate.
 //   5.10 three drums from the fuel yard, down the side alley (shop side door, cafe doorway), across the forecourt, through
 //        the service gate to the bus.  5.11 split: pump 4 by the bus + the master switch in the back office.
-//   5.12 the truck park (the Foreman): through the barrier, round the lorry rows and the truck wash, back along the car
-//        row to the exit booth; the exit barrier lifts.  5.13 leg 2: the bus through the forecourt, the truck park and out
-//        onto Route 9 east of the closed span, east to Maple Tunnel's west portal.
-//   5.14 maintenance station (checkpoint). 5.14b the fans: the portal barrier and the tunnel door open.
-//   5.15 Maple Tunnel, the Snorer across the east mouth ('boss' door); the east portal control room is the end.
+//   5.12 the truck park (the Foreman): through the barrier, the EXIT LANE boom is down, so north up the connector, east
+//        down the outer lorry row, south through the truck wash, west along the car row by the deck fence, round the
+//        U-turn and east down the middle row to the Drivers' Lounge porch.
+//   5.13 the Drivers' Lounge (checkpoint). 5.13b the EXIT BARRIER button: the yard door, the exit barrier and the exit
+//        lane boom open.
+//   5.14 leg 2: the bus from the lay-by through the service gate, along the forecourt, down the car row, out of the exit
+//        lane onto Route 9 east of the closed span, over the last spans and up the Maple Cutting past Lou's lorry to the
+//        highways depot gate, boiling over.
+//   5.15 three coolant jugs in the depot: the salt dome's conveyor gantry (storey 2), a gritter's cab, the stores cage.
+//   5.16 the maintenance station by the west portal (checkpoint); the bus is parked on at the portal barrier.
+//   5.16b the station's front-door latch.  5.17 up the stair in the cutting's north wall to the fan house (storey 2):
+//        START, 35 s holdout on the roof over the portal face; the fan gallery looks down the tube at Lou.
+//   5.18 Maple Tunnel, the Snorer across the east mouth ('boss' door); the east portal control room is the end.
 //
-// Departures from the brief, forced by the engine (one flat track per vehicle, moving only in escort steps): the start
-// room is the hard shoulder's emergency refuge with the No. 9 parked outside (nobody can ride the bus); the bus stays on
-// the deck at the Exit 11 lay-by from 5.5 to 5.12, and pump island 4 stands there, outside the service gate.
+// Departures from the brief, forced by the engine (one flat track per vehicle, moving only in escort steps or parked on
+// by a step's `park`): the start room is the hard shoulder's emergency refuge with the No. 9 parked outside (nobody can
+// ride the bus); pump island 4 stands on the Exit 11 lay-by, outside the service gate; the cutting climbs only in look
+// (it is flat storey 1); the tube's first 17 tiles are a tall, open-topped fan bay so the storey-2 fan gallery can see
+// down the tube under its ceiling. The truck park is 42 x 34 tiles (not 70 x 35) so the stretch between the shop and the
+// lounge stays in its target length.
 // Tile coordinates: x grows east, z grows south. Arrow rot 0 points south (+z).
 import { LevelBuilder, F, WALL, hash2, type RampDir, type Theme } from '../level';
 
@@ -112,8 +127,15 @@ function arc(
   return out;
 }
 
+/** The cutting starts at the viaduct's east abutment (x). */
+const X_AB = 232;
+/** Maple Tunnel's west portal (the barrier's x); the station, the fan house, the tube and the east mouth hang off it. */
+const TX = 352;
+/** The highways depot's west edge (x); it is notched into the cutting's north wall, z 12-37. */
+const D0 = TX - 64;
+
 export function build() {
-  const W = 256,
+  const W = TX + 42,
     H = 80;
   const b = new LevelBuilder(W, H, 3);
 
@@ -148,22 +170,25 @@ export function build() {
   b.walls(92, 0, 191, 39, WALL.ROCK, 6); // the rest stop's embankment
   b.walls(92, 0, 191, 2, WALL.ROCK, 11); // the hillside behind it
   b.walls(92, 58, 191, 65, WALL.ROCK, 6); // the south embankment (under the slip lane)
-  b.walls(192, 0, W - 1, H - 1, WALL.ROCK, 16); // the hills Maple Tunnel goes through
+  // The last spans cross the river meadow to the east abutment; the hill rises behind the truck park.
+  b.walls(192, 0, X_AB - 1, 39, WALL.ROCK, 16);
+  b.carve(192, 40, X_AB - 1, 64, F.WATER);
+  b.walls(X_AB, 0, W - 1, H - 1, WALL.ROCK, 16); // the hills: the Maple Cutting, the depot, Maple Tunnel
   // Past the east mouth the hills open out: the embankment Lou rolls down (rock under the portal apron), the meadow
   // below it and the sea beyond, so the view out of the tube is open country, not a cliff.
-  b.walls(245, 40, W - 1, H - 1, WALL.HEDGE, 1.4);
-  b.walls(245, 40, 253, 52, WALL.ROCK, 6);
-  b.carve(230, 62, W - 1, H - 1, F.WATER);
+  b.walls(TX + 31, 40, W - 1, H - 1, WALL.HEDGE, 1.4);
+  b.walls(TX + 31, 40, TX + 39, 52, WALL.ROCK, 6);
+  b.carve(TX + 16, 62, W - 1, H - 1, F.WATER);
 
   // ------------------------------------------------------------------
   // 1. The deck (storey 1): Route 9 over the river. Hard shoulder z 40-42, inside lane z 43-45 (the bus lane), lane 2
   //    z 46-48, median z 49, westbound lanes z 50-55, south hard shoulder z 56-57.
   // ------------------------------------------------------------------
   b.level(1);
-  b.carve(2, 40, 191, 57, F.ASPHALT);
-  b.paint(2, 40, 191, 42, F.CONCRETE);
-  b.paint(2, 56, 191, 57, F.CONCRETE);
-  for (let x = 6; x <= 186; x += 6) {
+  b.carve(2, 40, X_AB - 1, 57, F.ASPHALT);
+  b.paint(2, 40, X_AB - 1, 42, F.CONCRETE);
+  b.paint(2, 56, X_AB - 1, 57, F.CONCRETE);
+  for (let x = 6; x <= X_AB - 6; x += 6) {
     b.label('— —', x, 45.9, 14, '#f2e6c0', E);
     b.label('— —', x, 52.9, 14, '#f2e6c0', E);
   }
@@ -394,13 +419,13 @@ export function build() {
 
   // ---- The joint repair: a hole in the deck, the scaffold platform standing in it (a crane key on it).
   b.open(143, 40, 150, 57);
-  b.carve(145, 46, 148, 51, F.WOOD);
+  b.carve(145, 46, 148, 51, F.CONCRETE); // out in the open air (WOOD would read as indoors)
   b.item('part', 'cranekey', 147, 47, 'crane key');
   b.label('JOINT REPAIR', 146.5, 49.2, 10, GOLD, E);
   b.pick('ammo', 145, 50);
 
-  // ---- The east deck (5.13), past the hole: the car walls go on, a coach with a ladder up its back (roof on storey 2).
-  for (const x of [154, 176, 188]) car(x, 41);
+  // ---- The east deck past the hole (x 151-186): a dead end west of the truck park's exit lane, cars and Under-Beds.
+  for (const x of [154, 176]) car(x, 41);
   for (const x of [156, 172, 184]) car(x, 47);
   car(170, 41);
   car(180, 46); // Under-Bed spots
@@ -411,23 +436,33 @@ export function build() {
     [152, 56],
   ] as const)
     car(x, z);
-  b.fill(182, 51, 188, 53);
-  b.walls(182, 51, 188, 53, WALL.BUILDING, STOREY_H); // the coach
-  b.ladder(189, 52, '-x');
-  b.label('MALLOW COACHES', 185, 50.4, 10, SKY, E);
   b.pick('ammo', 164, 44);
   b.pick('medkit', 178, 41);
-  for (const x of [166, 186]) b.arrow(x, 44.5, E);
   for (const x of [162, 180]) zz(x, 52.5);
+
+  // ---- The last spans (5.14), x 192-231: the bus comes out of the exit lane at x 188 into the inside lane. Car walls
+  //      on the hard shoulder and lane 2, a coach with a ladder up its back (roof on storey 2), alarms on the edges.
+  for (const x of [198, 214, 226]) car(x, 41);
+  for (const x of [196, 210, 222]) car(x, 47);
+  b.fill(204, 51, 210, 53);
+  b.walls(204, 51, 210, 53, WALL.BUILDING, STOREY_H); // the coach
+  b.ladder(211, 52, '-x');
+  b.label('MALLOW COACHES', 207, 50.4, 10, SKY, E);
+  b.pick('ammo', 203, 49);
+  b.pick('medkit', 218, 41);
+  b.pick('ammo', 229, 55);
+  for (const x of [198, 216, 230]) b.arrow(x, 44.5, E);
+  for (const x of [202, 224]) zz(x, 52.5);
+  b.label('EAST ABUTMENT', X_AB - 1, 49.5, 10, CREAM, E);
+  b.lamp(X_AB - 2, 41);
 
   // ------------------------------------------------------------------
   // 2. The Sweet Dreams rest stop (storey 1, on its embankment north of the deck): shop, cafe, fuel yard, forecourt
   // ------------------------------------------------------------------
   // The deck's north fence, with the service gate at the Exit 11 lay-by and the truck park's exit lane.
-  b.fill(104, 38, 192, 39);
-  b.walls(104, 38, 192, 39, WALL.FENCE, 1.6);
+  b.fill(104, 38, 191, 39);
+  b.walls(104, 38, 191, 39, WALL.FENCE, 1.6);
   const gate = b.door(134, 38, 137, 39, 'fence', 'SERVICE GATE');
-  b.carve(157, 38, 159, 39, F.ASPHALT);
   // Forecourt (the on-ramp lands at its west end), the car park, the pumps.
   b.carve(104, 23, 149, 37, F.CONCRETE);
   b.carve(98, 23, 103, 31, F.CONCRETE);
@@ -523,11 +558,12 @@ export function build() {
     [111, 5],
   ] as const)
     b.prop('barrel', x, z);
-  b.item('drum', 'diesel', 129, 5, 'diesel drum');
-  b.item('drum', 'diesel', 131, 5, 'diesel drum');
-  b.item('drum', 'diesel', 130, 6, 'diesel drum');
+  // The drum stack at the alley's end of the yard.
+  b.item('drum', 'diesel', 131, 7, 'diesel drum');
+  b.item('drum', 'diesel', 133, 7, 'diesel drum');
+  b.item('drum', 'diesel', 132, 8, 'diesel drum');
   b.label('FUEL YARD', 120, 6, 14, GOLD, E);
-  b.label('DIESEL', 130.5, 7.5, 9, RED, E);
+  b.label('DIESEL', 132, 5.6, 9, RED, E);
   b.pick('ammo', 112, 7);
   b.fill(135, 10, 142, 22);
   b.walls(135, 10, 142, 22, WALL.BUILDING, STOREY_H);
@@ -550,162 +586,322 @@ export function build() {
   b.securityAlarm(113, 10, '+z');
 
   // ------------------------------------------------------------------
-  // 3. The truck park (storey 1): barrier (5.11), an entry pocket, the lorry rows and the truck wash (the Foreman's
-  //    floor), the car row along the fence, the exit booth and the exit barrier (5.12) on the bus's lane.
+  // 3. The truck park (storey 1), x 150-191 z 4-37: the barrier (5.11), the west connector, the outer lorry row, the
+  //    truck wash strip down the east side (the exit lane), the car row along the deck fence (the bus's lane), the
+  //    U-turn and the middle row to the Drivers' Lounge (5.12, 5.13). The EXIT LANE boom (x 157) and the EXIT BARRIER
+  //    in the deck fence stay down until 5.13b, so the Foreman's loop is the only way to the lounge.
   // ------------------------------------------------------------------
-  b.carve(150, 4, 192, 37, F.ASPHALT);
-  b.fill(150, 4, 150, 27);
-  b.fill(150, 34, 150, 37);
-  b.walls(150, 4, 150, 37, WALL.FENCE, 2.2);
-  const truckBarrier = b.door(150, 28, 150, 33, 'boom', 'TRUCK PARK');
-  b.fill(151, 34, 153, 37);
-  b.walls(151, 34, 153, 37, WALL.FENCE, 2.2);
-  const exitBarrier = b.door(153, 28, 153, 33, 'boom', 'EXIT BARRIER');
-  b.fill(153, 23, 160, 27);
-  b.walls(153, 23, 160, 27, WALL.BUILDING, STOREY_H); // the truck stop office
-  b.fill(161, 28, 185, 32);
-  b.walls(161, 28, 185, 32, WALL.BUILDING, STOREY_H); // the lorry shed
-  b.label('TRUCK STOP', 156.5, 22.4, 10, GOLD, E);
-  b.label('LORRY SHED', 172, 27.4, 12, CREAM, E);
-  // Lorry rows: cab + box trailer (curtains drawn), aisles between.
+  b.carve(150, 6, 191, 37, F.ASPHALT);
+  b.fill(150, 6, 150, 25);
+  b.fill(150, 36, 150, 37);
+  b.walls(150, 6, 150, 37, WALL.FENCE, 2.2);
+  const truckBarrier = b.door(150, 26, 150, 35, 'boom', 'TRUCK PARK');
+  // The entry pocket and the west connector (x 151-156) are fenced off from the car row and the U-turn.
+  b.fill(151, 36, 156, 37);
+  b.walls(151, 36, 156, 37, WALL.FENCE, 2.2);
+  b.fill(157, 12, 157, 31);
+  b.fill(157, 36, 157, 37);
+  b.walls(157, 12, 157, 37, WALL.FENCE, 2.2);
+  const laneBoom = b.door(157, 32, 157, 35, 'boom', 'EXIT LANE');
+  // The lorry shed and the truck stop office: the block between the outer row and the middle row.
+  b.fill(158, 12, 183, 19);
+  b.walls(158, 12, 183, 19, WALL.BUILDING, STOREY_H);
+  b.label('TRUCK STOP', 164, 11.4, 10, GOLD, E);
+  b.label('LORRY SHED', 176, 11.4, 12, CREAM, E);
+  // The separator between the middle row and the car row: the low trailer bay (a long shed, solid).
+  b.fill(162, 28, 183, 31);
+  b.walls(162, 28, 183, 31, WALL.BUILDING, 3.2);
+  b.label('TRAILER BAY', 170, 31.8, 10, CREAM, E);
+  // The truck wash: a roofed drive-through across the east strip.
+  b.carve(184, 11, 190, 19, F.TILES);
+  b.label('TRUCK WASH', 187, 15, 12, SKY, E);
+  b.lamp(187, 13);
+  b.lamp(187, 17.5);
+  // Lorry rows: cab + box trailer (curtains drawn).
   const lorry3 = (cx: number, tx: number, z: number, color: number) => {
     b.prop('truck', cx, z, 2, 2, { color });
     b.prop('container', tx, z, 6, 2, { color: 0xe8e3f0 });
   };
-  lorry3(152, 154, 6, 0x7fb3e6);
-  lorry3(163, 165, 6, 0xc8324b);
-  lorry3(174, 176, 6, 0x2a7470);
-  b.prop('container', 155, 12, 6, 2, { color: 0xd6cde0 });
-  b.prop('truck', 161, 12, 2, 2, { color: 0xf2d06b });
-  b.prop('container', 166, 12, 6, 2, { color: 0xd6cde0 });
-  b.prop('truck', 172, 12, 2, 2, { color: 0x9ad4b0 });
-  lorry3(154, 156, 18, 0xff8a80);
-  lorry3(165, 167, 18, 0x8a9ab8);
-  lorry3(176, 178, 18, 0xc9a8ff);
-  // The truck wash: a drive-through at the east end.
-  b.fill(184, 10, 191, 10);
-  b.fill(184, 15, 191, 15);
-  b.walls(184, 10, 191, 15, WALL.BUILDING, 4);
-  b.label('TRUCK WASH', 187.5, 12.5, 12, SKY, E);
-  // The car row along the fence, and the Foreman's pickup.
-  for (const x of [162, 170, 178, 188]) car(x, 37);
-  for (const x of [166, 174]) car(x, 33);
-  alarm(183, 35);
-  b.prop('truck', 189, 33, 2, 2, { color: HIVIS });
-  b.label('FOREMAN ONLY', 190, 35.6, 8, GOLD, S);
-  // Exit booth and lane.
-  b.prop('terminal', 154, 36);
-  b.label('EXIT', 158, 36.4, 16, '#8fe3c0', S);
-  b.label('WAY OUT', 158, 34.5, 10, CREAM, S);
-  b.pick('ammo', 151, 29);
-  b.pick('medkit', 152, 29);
-  b.pick('firebomb', 152, 30); // before the Foreman
-  b.pick('ammo', 170, 9);
-  b.pick('medkit', 182, 21);
-  b.pick('ammo', 190, 26);
-  b.pick('rifle', 162, 16);
+  lorry3(158, 160, 6, 0x7fb3e6);
+  lorry3(167, 169, 6, 0xc8324b);
+  lorry3(176, 178, 6, 0x2a7470);
+  lorry3(162, 164, 20, 0xff8a80);
+  // The car row along the deck fence, and the Foreman's pickup at its west end.
+  for (const x of [163, 168, 173, 178]) car(x, 36, 1, 2);
+  alarm(181, 36);
+  b.prop('truck', 158, 36, 2, 2, { color: HIVIS });
+  b.label('FOREMAN ONLY', 159, 35.4, 8, GOLD, S);
+  // The exit barrier in the deck fence and its booth; the exit lane comes down the strip from the truck wash.
+  const exitBarrier = b.door(186, 38, 190, 39, 'boom', 'EXIT BARRIER');
+  b.prop('terminal', 184, 37);
+  b.label('EXIT', 187, 34.6, 16, '#8fe3c0', S);
+  b.label('WAY OUT', 187, 31.5, 10, CREAM, S);
+
+  // ---- The Drivers' Lounge (5.13 checkpoint): sofas, a TV on a test card, a coin shower block, a pie warmer, vending
+  //      machines, Espressos, the attendant's desk with the EXIT BARRIER button. Front door on the middle row (west),
+  //      yard door onto the exit lane (east).
+  b.fill(172, 19, 183, 28);
+  b.walls(172, 19, 183, 28, WALL.BUILDING, STOREY_H);
+  b.carve(173, 20, 182, 27, F.SAFE);
+  const loungeDoor = b.door(172, 23, 172, 24, 'shutter', "DRIVERS' LOUNGE");
+  const yardDoor = b.door(183, 23, 183, 24, 'shutter', 'YARD DOOR');
+  b.prop('bench', 174, 26, 3, 1); // sofas
+  b.prop('bench', 174, 21, 1, 3);
+  b.prop('terminal', 177, 20, 2, 1, { color: 0x2f5f78 }); // the TV, a test card
+  b.prop('counter', 178, 27, 3, 1, { color: 0xbfe3d2 }); // the coin shower block
+  b.prop('counter', 182, 27, 1, 1, { color: 0xffb36b }); // the pie warmer
+  b.prop('shelf', 182, 20, 1, 1, { color: 0xff8fc8 }); // vending machines
+  b.prop('desk', 180, 20, 1, 1);
+  const barrierButton = b.obj('terminal', 181, 20, 'Lift the exit barrier');
+  b.label('EXIT BARRIER', 181, 21.6, 8, YEL, E);
+  b.note(
+    176,
+    23,
+    "Noticeboard in the Drivers' Lounge",
+    "SWEET DREAMS DRIVERS' LOUNGE. Showers $2. Pies till 10. NO SLEEPING ON THE SOFAS. This means you, Lou. (You know which Lou.) Marj",
+  );
+  b.pick('smg', 173, 27);
+  b.pick('shotgun', 175, 27);
+  b.pick('rifle', 176, 27);
+  b.pick('autoshotgun', 177, 27);
+  b.pick('ammo', 178, 22);
+  b.pick('ammo', 179, 22);
+  b.pick('ammo', 180, 22);
+  for (const x of [177, 178, 179, 180]) b.pick('medkit', x, 25);
+  for (const x of [175, 176, 177]) b.pick('espresso', x, 21);
+  b.pick('armor', 182, 24);
+  b.pick('firebomb', 182, 25);
+  b.label('SAFE ROOM', 177.5, 23.6, 16, RED, E);
+  b.label("DRIVERS' LOUNGE", 169.5, 22, 10, GOLD, E);
+  b.label('WINDOW: EXIT LANE', 185.5, 21.5, 7, CREAM, S);
+  b.lamp(177.5, 23.5);
+  b.lamp(169, 24);
+
+  // Supplies before the Foreman, in the entry pocket; a few round the loop.
+  b.pick('ammo', 152, 24);
+  b.pick('medkit', 153, 24);
+  b.pick('firebomb', 154, 24);
+  b.pick('rifle', 170, 9);
+  b.pick('ammo', 182, 10);
+  b.pick('medkit', 186, 16);
+  b.pick('ammo', 175, 33);
+  b.pick('ammo', 160, 23);
   for (const [x, z] of [
-    [152, 25],
-    [162, 9.5],
-    [176, 15.5],
-    [189, 20],
+    [153, 27],
+    [153, 14],
+    [165, 9.5],
+    [180, 9.5],
+    [187, 25],
+    [176, 34],
+    [160, 30],
   ] as const)
     b.lamp(x, z);
-  b.arrow(151.5, 26, N);
-  b.arrow(160, 21, E);
-  b.arrow(180, 21, E);
-  b.arrow(189, 26, S);
-  b.arrow(180, 35, WEST);
-  b.arrow(164, 35, WEST);
+  // The loop, arrow by arrow: north (the boom is down), east, south through the wash, west, the U-turn, east.
+  b.arrow(153.5, 31, N);
+  b.arrow(153.5, 18, N);
+  b.arrow(160, 9.5, E);
+  b.arrow(174, 9.5, E);
+  b.arrow(187, 10, S);
+  b.arrow(187, 22, S);
+  b.arrow(184, 34.5, WEST);
+  b.arrow(170, 34.5, WEST);
+  b.arrow(159.5, 31, N);
+  b.arrow(162, 25, E);
 
   // ------------------------------------------------------------------
-  // 4. Route 9's cutting, the maintenance station, Maple Tunnel, the east portal (storey 1, in the hills)
+  // 4. The Maple Cutting (storey 1): four lanes narrowing to two and the hard shoulder between rock walls, Lou's lorry,
+  //    the Maple Hill highways depot, the portal apron, the maintenance station, Maple Tunnel, the east portal
   // ------------------------------------------------------------------
-  b.carve(192, 40, 203, 53, F.ASPHALT);
-  b.carve(204, 40, 213, 50, F.ASPHALT);
-  for (const [x, z] of [
-    [194, 41],
-    [200, 41],
-    [196, 51],
-    [206, 49],
-  ] as const)
-    car(x, z);
-  car(198, 47);
-  car(192, 47);
-  b.label('MAPLE TUNNEL', 205, 46, 20, CREAM, E);
-  for (const x of [196, 206]) b.arrow(x, 44.5, E);
-  // The maintenance station (5.14 checkpoint): fan controls, a bunk, the CCTV wall, the Stargazer on the rack.
-  b.walls(203, 31, 212, 39, WALL.BUILDING, 14);
-  b.carve(204, 32, 211, 38, F.SAFE);
-  const stationDoor = b.door(206, 39, 208, 39, 'shutter', 'MAINTENANCE STATION');
-  const tunnelDoor = b.door(212, 36, 212, 37, 'shutter', 'TUNNEL DOOR');
-  const fans = b.obj('lever', 211, 32, 'Start the tunnel fans');
-  b.prop('terminal', 206, 32, 3, 1, { color: 0x2f5f78 }); // the CCTV wall
-  b.prop('bed', 204, 35, 1, 2);
-  b.prop('desk', 209, 33, 1, 1);
+  b.carve(X_AB, 40, X_AB + 19, 57, F.ASPHALT);
+  b.carve(X_AB + 20, 40, TX - 15, 50, F.ASPHALT);
+  b.paint(X_AB, 40, TX - 15, 42, F.CONCRETE);
+  b.paint(X_AB + 20, 49, TX - 15, 50, F.DIRT); // the verge at the foot of the south bank
+  for (let x = X_AB + 2; x <= TX - 18; x += 6) b.label('— —', x, 45.9, 14, '#f2e6c0', E);
+  b.label('MAPLE CUTTING', X_AB + 8, 44.5, 20, CREAM, E);
+  b.label('MAPLE TUNNEL 1 km', X_AB + 30, 44.5, 12, CREAM, E);
+  for (const x of [X_AB + 14, X_AB + 36, X_AB + 60, X_AB + 82]) b.arrow(x, 44.5, E);
+  for (const x of [X_AB + 4, X_AB + 26, X_AB + 52, X_AB + 76]) b.lamp(x, 41);
+  // Big Lou's lorry on the hard shoulder halfway up: LOU over the cab, the bunk stripped, the run sheet on the dash,
+  // and two scuff lines up the hill where the mattress was dragged.
+  const LOU = X_AB + 44;
+  b.prop('container', LOU - 8, 40, 7, 2, { color: 0xf2e6d0 });
+  b.prop('truck', LOU - 1, 40, 2, 2, { color: 0xc8324b });
+  b.label('LOU', LOU, 39.8, 14, GOLD, E);
+  b.label('CAB DOOR OPEN', LOU + 1.8, 42.4, 7, CREAM, E);
   b.note(
-    208,
+    LOU + 2,
+    41,
+    "Run sheet on the dash of Lou's lorry",
+    "LOU'S RUN SHEET. Thurs: Pinecone Hollow to Pillow Point. Load: 9,000 pillows (Dreamwell). Pie at Sweet Dreams. Do NOT nap in the cab, Louis. Last time you snored the windows out.",
+  );
+  for (let x = LOU + 5; x <= TX - 4; x += 7) {
+    b.label('— — —', x, 41.3, 12, LAV, E);
+    b.label('— — —', x, 42.2, 12, LAV, E);
+  }
+  b.pick('ammo', LOU - 10, 41);
+  b.pick('medkit', LOU + 3, 42);
+  // The cutting's jam: car walls on the hard shoulder and in lane 2 (Under-Bed spots among them).
+  for (const x of [8, 24, 60, 76]) car(X_AB + x, 41);
+  for (const x of [12, 30, 50, 70, 90]) car(X_AB + x, 47);
+
+  // ---- The Maple Hill highways depot (5.15), notched into the north wall: x D0..D0+49, z 12-37, a fence along the road
+  //      with the gate where the bus boils over. Gritter garage (a jug in a cab), the stores cage (a jug), the salt dome
+  //      with its conveyor gantry (storey 2, a jug at the top), the weather mast and its hut.
+  b.carve(D0, 12, D0 + 49, 37, F.CONCRETE);
+  b.fill(D0, 38, D0 + 49, 39);
+  b.walls(D0, 38, D0 + 49, 39, WALL.FENCE, 2.2);
+  const DG = D0 + 36; // the gate, x DG-2..DG+2
+  b.carve(DG - 2, 38, DG + 2, 39, F.CONCRETE);
+  b.label('MAPLE HILL DEPOT', DG, 36.4, 12, GOLD, E);
+  b.label('G.P.', DG - 2.5, 40.4, 8, LAV, E); // Pell's earplug case on the gate post
+  b.note(
+    DG - 3,
+    37,
+    'Whiteboard by the highways depot gate',
+    'MAPLE HILL DEPOT. HEATWAVE: 31°C in the cutting!! Buses boiling over at the top of the hill all week. Spare coolant: stores cage, gritter cab, salt dome gantry. PUT THEM BACK. Gritters off till November. Mo',
+  );
+  b.lamp(DG, 36);
+  b.arrow(DG, 37, N);
+  // The gritter garage: two orange gritters, ploughs up for the summer, open along its south front.
+  b.fill(D0 + 4, 12, D0 + 20, 23);
+  b.walls(D0 + 4, 12, D0 + 20, 23, WALL.BUILDING, 6);
+  b.carve(D0 + 5, 13, D0 + 19, 22, F.TILES);
+  b.carve(D0 + 6, 23, D0 + 18, 23, F.TILES);
+  const GRIT = 0xf08a24;
+  b.prop('truck', D0 + 7, 14, 3, 5, { color: GRIT });
+  b.prop('barrier', D0 + 7, 19, 3, 1); // its plough, up
+  b.prop('truck', D0 + 13, 14, 3, 5, { color: GRIT });
+  b.prop('barrier', D0 + 13, 19, 3, 1);
+  b.item('fuel', 'coolant', D0 + 16, 15, 'coolant jug');
+  b.label('GRITTERS', D0 + 12, 24.4, 12, GOLD, E);
+  b.pick('ammo', D0 + 5, 21);
+  b.lamp(D0 + 12, 17);
+  // The stores cage (west end): a fenced pen, its gate on the north side.
+  b.fill(D0, 27, D0 + 8, 36);
+  b.walls(D0, 27, D0 + 8, 36, WALL.FENCE, 2.6);
+  b.carve(D0 + 1, 28, D0 + 7, 35, F.CONCRETE);
+  b.carve(D0 + 4, 27, D0 + 5, 27, F.CONCRETE);
+  b.prop('shelf', D0 + 1, 28, 1, 4, { color: 0xc8a27a });
+  b.prop('shelf', D0 + 7, 30, 1, 4, { color: 0xc8a27a });
+  b.item('fuel', 'coolant', D0 + 2, 35, 'coolant jug');
+  b.pick('medkit', D0 + 6, 35);
+  b.label('STORES', D0 + 4.5, 26.4, 10, CREAM, E);
+  // The salt dome and its conveyor gantry: a flight up its west side to a deck at the top (storey 2, section 7).
+  b.fill(D0 + 24, 12, D0 + 40, 26);
+  b.walls(D0 + 24, 12, D0 + 40, 26, WALL.BUILDING, 7.5);
+  b.label('SALT', D0 + 32, 27.4, 14, CREAM, E);
+  b.fill(D0 + 19, 28, D0 + 19, 33);
+  b.fill(D0 + 22, 28, D0 + 22, 33);
+  b.walls(D0 + 19, 28, D0 + 22, 33, WALL.FENCE, 1.4);
+  b.stairs(D0 + 20, 28, D0 + 21, 33, '-z');
+  b.label('CONVEYOR', D0 + 20.5, 35, 8, YEL, E);
+  b.lamp(D0 + 23, 35);
+  // The weather mast and its hut (optional supplies).
+  b.fill(D0 + 41, 29, D0 + 48, 35);
+  b.walls(D0 + 41, 29, D0 + 48, 35, WALL.BUILDING, 3.2);
+  b.carve(D0 + 42, 30, D0 + 47, 34, F.INTERIOR);
+  b.carve(D0 + 41, 32, D0 + 41, 33, F.INTERIOR);
+  b.prop('pillar', D0 + 39, 33, 1, 1);
+  b.prop('desk', D0 + 46, 30, 2, 1);
+  b.pick('ammo', D0 + 47, 34);
+  b.pick('shotgun', D0 + 43, 30);
+  b.label('WEATHER', D0 + 44.5, 36.4, 8, SKY, E);
+  for (const [x, z, r] of [
+    [D0 + 23, 31, N],
+    [D0 + 18, 25.5, WEST],
+    [D0 + 10, 25.5, WEST],
+  ] as const)
+    b.arrow(x, z, r);
+
+  // ---- The portal apron (storey 1) at the head of the cutting: x TX-14..TX-1, z 40-52.
+  b.carve(TX - 14, 40, TX - 1, 52, F.ASPHALT);
+  b.label('MAPLE TUNNEL', TX - 6, 47.5, 20, CREAM, E);
+  b.lamp(TX - 13, 51);
+  // The fan house stair, cut into the north wall beside the station: a 2-wide flight up to the roof (storey 2).
+  b.stairs(TX - 2, 34, TX - 1, 39, '-z');
+  b.label('FAN HOUSE', TX - 1.5, 41.6, 10, YEL, N);
+  b.arrow(TX - 1.5, 42.5, N);
+  b.lamp(TX - 2.5, 41);
+  // The service ladder at the roof's far (south) end.
+  b.ladder(TX - 1, 52, '+x');
+  // The maintenance station (5.16 checkpoint): fan readouts, a bunk, the CCTV wall, the Stargazer on the rack.
+  b.carve(TX - 11, 30, TX - 4, 38, F.SAFE);
+  const stationDoor = b.door(TX - 9, 39, TX - 7, 39, 'shutter', 'MAINTENANCE STATION');
+  const tunnelDoor = b.door(TX - 3, 30, TX - 3, 31, 'shutter', 'TUNNEL DOOR');
+  const stationLatch = b.obj('lever', TX - 4, 37, 'Open the safe room door');
+  b.prop('terminal', TX - 9, 30, 3, 1, { color: 0x2f5f78 }); // the CCTV wall
+  b.prop('terminal', TX - 5, 33, 1, 2, { color: 0x3f7f5f }); // the fan readouts
+  b.prop('bed', TX - 11, 33, 1, 2);
+  b.prop('desk', TX - 8, 34, 1, 1);
+  b.note(
+    TX - 7,
     34,
     'Tunnel incident log',
     'AUTO LOG, MAPLE TUNNEL. 09:38 Cam 6: pedestrian dragging mattress, eastbound. 09:44 Pedestrian lying across east portal. 09:45 Wind sensors: rhythmic gusts, 6 s cycle. 09:46 Fans OFF. Tunnel CLOSED.',
   );
-  b.pick('stargazer', 204, 32);
-  b.pick('rifle', 205, 38);
-  b.pick('shotgun', 204, 38);
-  b.pick('smg', 210, 38);
-  b.pick('autoshotgun', 211, 38);
-  b.pick('ammo', 211, 34);
-  b.pick('ammo', 211, 35);
-  b.pick('ammo', 210, 34);
-  for (const x of [206, 207, 208, 209]) b.pick('medkit', x, 37);
-  b.pick('espresso', 204, 33);
-  b.pick('espresso', 205, 33);
-  b.pick('firebomb', 211, 33);
-  b.label('SAFE ROOM', 207.5, 35.4, 16, RED, E);
-  b.label('FANS', 210.5, 33.6, 9, YEL, E);
-  b.lamp(207.5, 35.5);
-  // The station's tunnel door and the passage into the tube; supplies just inside.
-  b.carve(213, 36, 216, 37, F.TILES);
-  b.carve(215, 38, 216, 41, F.TILES);
-  b.pick('ammo', 214, 37);
-  b.pick('medkit', 216, 37);
+  b.pick('stargazer', TX - 11, 30);
+  b.pick('rifle', TX - 10, 38);
+  b.pick('shotgun', TX - 11, 38);
+  b.pick('smg', TX - 5, 38);
+  b.pick('autoshotgun', TX - 4, 35);
+  b.pick('ammo', TX - 4, 32);
+  b.pick('ammo', TX - 4, 33);
+  b.pick('ammo', TX - 5, 31);
+  for (const x of [TX - 9, TX - 8, TX - 7, TX - 6]) b.pick('medkit', x, 37);
+  b.pick('espresso', TX - 11, 31);
+  b.pick('espresso', TX - 10, 31);
+  b.pick('firebomb', TX - 4, 34);
+  b.label('SAFE ROOM', TX - 7.5, 35.6, 16, RED, E);
+  b.label('CAM 6', TX - 7.5, 31.6, 8, SKY, E);
+  b.lamp(TX - 7.5, 35.5);
+  // The station's tunnel door and the passage into the tube (under the fan house); supplies just inside.
+  b.carve(TX - 2, 30, TX + 2, 31, F.TILES);
+  b.carve(TX + 1, 32, TX + 2, 41, F.TILES);
+  b.pick('ammo', TX - 1, 31);
+  b.pick('medkit', TX + 1, 33);
+  b.pick('ammo', TX + 2, 34);
   // Maple Tunnel: a straight tube, 9 tiles wide (three 3-tile lanes), 29 long; the portal barrier at its west mouth.
-  b.carve(214, 42, 214, 50, F.ASPHALT);
-  const portal = b.door(214, 42, 214, 50, 'boom', 'TUNNEL CLOSED, VENTILATION OFF');
-  b.carve(215, 42, 243, 50, F.TILES);
+  // Its first 21 tiles past the portal's headwall are the fan bay, open to the sky (no ceiling), so the fan gallery up
+  // on storey 2 can look down the tube under the hill that roofs it from TX+23 and see Lou against the far daylight.
+  b.carve(TX, 42, TX, 50, F.ASPHALT);
+  const portal = b.door(TX, 42, TX, 50, 'boom', 'TUNNEL CLOSED, VENTILATION OFF');
+  // A road tunnel, not a room: an outdoor floor (no office ceiling or tiled walls), roofed past the fan bay by the hill
+  // itself, filled back in on storey 2 over x TX+23..TX+29 (section 7): a 4.2 m soffit, still cover from the sky.
+  b.carve(TX + 1, 42, TX + 29, 50, F.ASPHALT);
+  b.label('FAN BAY', TX + 10, 46.5, 12, YEL, E);
   // Cover cars staggered in the three lanes (A z 42-44, B z 45-47, C z 48-50), offset lane to lane, every 5 tiles.
-  for (const x of [217, 222, 227, 232, 237]) car(x, 42);
+  for (const x of [3, 8, 13, 18, 23]) car(TX + x, 42);
   for (const [x, z] of [
-    [219, 45],
-    [224, 47],
-    [229, 45],
-    [234, 47],
-    [239, 46],
+    [5, 45],
+    [10, 47],
+    [15, 45],
+    [20, 47],
+    [25, 47], // the south side of lane B: off the fan gallery's line to Lou's face
   ] as const)
-    car(x, z);
-  for (const x of [220, 225, 230, 235]) car(x, 50);
-  for (const x of [218, 226, 234, 242]) b.lamp(x, 46.5);
-  b.label('MAPLE TUNNEL', 217, 46.5, 14, CREAM, E);
-  for (const z of [43, 46, 49]) b.label('— — —', 233.8, z + 0.5, 16, RED, S); // 18 m from the Snorer: shots count from here
-  b.label('GUST LINE', 232.6, 46.5, 10, RED, E);
-  b.label('LANE A', 219, 43.3, 8, CREAM, E);
-  b.label('LANE B', 221, 46.3, 8, CREAM, E);
-  b.label('LANE C', 222, 49.3, 8, CREAM, E);
+    car(TX + x, z);
+  for (const x of [6, 11, 16, 21]) car(TX + x, 50);
+  for (const x of [4, 12, 24, 28]) b.lamp(TX + x, 46.5); // (not at TX+20: a post there stood in the gallery's view)
+  b.label('MAPLE TUNNEL', TX + 3, 46.5, 14, CREAM, E);
+  for (const z of [43, 46, 49]) b.label('— — —', TX + 19.8, z + 0.5, 16, RED, S); // 18 m from the Snorer: shots count from here
+  b.label('GUST LINE', TX + 18.6, 46.5, 10, RED, E);
+  b.label('LANE A', TX + 5, 43.3, 8, CREAM, E);
+  b.label('LANE B', TX + 7, 46.3, 8, CREAM, E);
+  b.label('LANE C', TX + 8, 49.3, 8, CREAM, E);
   // The east mouth: Big Lou across it (his body is the door), daylight and the embankment beyond.
-  b.carve(244, 42, 244, 50, F.ASPHALT);
-  const snorer = b.door(244, 42, 244, 50, 'boss');
-  b.carve(245, 40, 253, 52, F.ASPHALT);
-  b.paint(250, 44, 253, 52, F.GRASS);
-  b.label('EMBANKMENT', 251.5, 48, 9, CREAM, S);
+  b.carve(TX + 30, 42, TX + 30, 50, F.ASPHALT);
+  const snorer = b.door(TX + 30, 42, TX + 30, 50, 'boss');
+  b.carve(TX + 31, 40, TX + 39, 52, F.ASPHALT);
+  b.paint(TX + 36, 44, TX + 39, 52, F.GRASS);
+  b.label('EMBANKMENT', TX + 37.5, 48, 9, CREAM, S);
   // The east portal control room (the part's end; part 2's start room).
-  b.walls(246, 31, 253, 39, WALL.BUILDING, 14);
-  b.carve(247, 32, 252, 38, F.SAFE);
-  const controlDoor = b.door(249, 39, 250, 39, 'shutter', 'EAST PORTAL');
-  b.prop('terminal', 247, 32, 3, 1, { color: 0x2f5f78 });
-  b.prop('radio', 252, 32);
-  b.label('EAST PORTAL CONTROL', 249.5, 35.5, 10, CREAM, E);
-  b.lamp(249.5, 35);
-  b.lamp(248, 41);
+  b.walls(TX + 32, 31, TX + 39, 39, WALL.BUILDING, 14);
+  b.carve(TX + 33, 32, TX + 38, 38, F.SAFE);
+  const controlDoor = b.door(TX + 35, 39, TX + 36, 39, 'shutter', 'EAST PORTAL');
+  b.prop('terminal', TX + 33, 32, 3, 1, { color: 0x2f5f78 });
+  b.prop('radio', TX + 38, 32);
+  b.label('EAST PORTAL CONTROL', TX + 35.5, 35.5, 10, CREAM, E);
+  b.lamp(TX + 35.5, 35);
+  b.lamp(TX + 34, 41);
 
   // ------------------------------------------------------------------
   // 5. Under the viaduct (storey 0): the crane pit and the on-ramp, the roadworks compound, Flats Road, the landing yard
@@ -721,8 +917,9 @@ export function build() {
   b.fill(92, 54, 93, 55);
   b.walls(92, 40, 191, 57, WALL.BUILDING, 6);
   // The station's and the control room's blocks are concrete, not the hill's rock (their storey-1 walls continue these).
-  b.walls(203, 31, 212, 39, WALL.BUILDING, 14);
-  b.walls(246, 31, 253, 39, WALL.BUILDING, 14);
+  // The station is a squat block (its top a little over the storey-2 floor line); the control room is a tall one.
+  b.walls(TX - 12, 29, TX - 3, 39, WALL.BUILDING, 9.6);
+  b.walls(TX + 32, 31, TX + 39, 39, WALL.BUILDING, 14);
   // The crane pit (open to the sky) and the crane: its tower, the cab on top (storey 1) up a ladder.
   b.carve(92, 30, 98, 39, F.DIRT);
   b.fill(94, 31, 96, 33);
@@ -735,7 +932,7 @@ export function build() {
   b.lamp(96.5, 38.5);
   // The on-ramp: a long flight up north to the forecourt; the shipping container across its foot.
   b.stairs(100, 32, 103, 39, '-z');
-  b.walls(104, 30, 104, 39, WALL.ROCK, 4);
+  b.walls(104, 30, 104, 39, WALL.ROCK, STOREY_H); // up to the storey-1 floor line: no slit under the wall on top at z 38-39
   // The container lies along x across the ramp's foot; the crane swings it 4 tiles east onto a run of jersey barriers
   // at x 104-107 (the lowest, flattest solid prop: nothing shows through or under the container once it lands).
   const container = b.door(100, 40, 103, 41, 'barricade', 'SHIPPING CONTAINER', {
@@ -786,7 +983,7 @@ export function build() {
   b.item('part', 'cranekey', 139, 42, 'crane key');
   b.label('TEA', 139, 46.3, 10, CREAM, E);
   // Pier 14 and the scaffold stair up to the platform in the joint hole.
-  b.stairs(146, 52, 147, 54, '-z', F.WOOD);
+  b.stairs(146, 52, 147, 54, '-z');
   b.fill(145, 52, 145, 54);
   b.walls(145, 52, 145, 54, WALL.FENCE, 6);
   b.fill(148, 52, 149, 55);
@@ -860,7 +1057,7 @@ export function build() {
   b.label('CRANE', 95, 33.4, 9, YEL, E);
 
   // ------------------------------------------------------------------
-  // 7. Storey 2: the trailer roofs, the EXIT 11 gantry, the coach roof
+  // 7. Storey 2: the trailer roofs, the EXIT 11 gantry, the coach roof, the salt dome's conveyor gantry, the fan house
   // ------------------------------------------------------------------
   b.level(2);
   b.carve(42, 51, 48, 52, F.CONCRETE);
@@ -872,16 +1069,65 @@ export function build() {
   b.carve(121, 40, 122, 57, F.CONCRETE);
   b.label('EXIT 11', 121.5, 49, 14, '#8fe3c0', E);
   b.pick('ammo', 121, 46);
-  b.carve(182, 51, 188, 53, F.CONCRETE);
-  b.pick('ammo', 183, 52);
+  b.carve(204, 51, 210, 53, F.CONCRETE);
+  b.pick('ammo', 205, 52);
+  // The conveyor gantry's deck at the top of the salt dome: the third coolant jug, a view over the cutting.
+  b.carve(D0 + 20, 24, D0 + 26, 27, F.CONCRETE);
+  b.item('fuel', 'coolant', D0 + 25, 25, 'coolant jug');
+  b.label('SALT DOME GANTRY', D0 + 23, 26.4, 8, YEL, E);
+  b.pick('ammo', D0 + 21, 24);
+  // The fan house on top of the west portal. The stair from the apron lands on the strip at x TX-2..TX-1; the roof over
+  // the portal face (the perch) is x TX..TX+1, z 31-52, with the service ladder at its south end. The plant room (the
+  // panel) is behind it, and its back door lets onto the fan gallery over lane A, 9 tiles of mesh above the fan bay
+  // (out to TX+11, 19 tiles from Lou: close enough to watch his nose bubble).
+  b.carve(TX - 2, 31, TX - 1, 33, F.CONCRETE);
+  b.carve(TX, 31, TX + 1, 52, F.CONCRETE);
+  b.fill(TX + 2, 32, TX + 8, 40);
+  b.walls(TX + 2, 32, TX + 8, 40, WALL.BUILDING, STOREY_H);
+  b.carve(TX + 3, 33, TX + 7, 39, F.INTERIOR);
+  b.carve(TX + 2, 35, TX + 2, 36, F.INTERIOR); // the plant room's door, onto the roof
+  b.carve(TX + 5, 40, TX + 6, 40, F.INTERIOR); // its back door, onto the gallery
+  b.carve(TX + 3, 41, TX + 12, 43, F.CONCRETE); // mesh over the open bay: outdoors
+  // Its east end is a kerb-high parapet (0.3 m), not a railing: a railing's top rail sits at a survivor's eye height, and
+  // pressed against it, it lay right across Lou. Over the parapet the line down the tube to him clears it easily.
+  b.fill(TX + 12, 41, TX + 12, 43);
+  b.walls(TX + 12, 41, TX + 12, 43, WALL.BUILDING, 0.3);
+  const fans = b.obj('terminal', TX + 7, 33, 'Start the tunnel fans'); // in the corner: no 1-tile nook behind it
+  b.prop('gen', TX + 3, 38, 2, 1); // the fan drives
+  b.label('JET FANS 1–6', TX + 5, 36.2, 9, CREAM, E);
+  b.label('START', TX + 6.5, 34.4, 12, YEL, E);
+  b.label('FAN HOUSE', TX + 0.5, 37, 12, YEL, S);
+  b.label('MAPLE TUNNEL', TX + 0.5, 46.5, 14, CREAM, S);
+  b.label('FAN GALLERY', TX + 7.5, 42.6, 8, CREAM, E);
+  b.pick('ammo', TX + 3, 34);
+  b.pick('ammo', TX + 4, 34);
+  b.pick('medkit', TX + 7, 39);
+  b.pick('ammo', TX, 44);
+  b.pick('ammo', TX + 1, 50);
+  b.lamp(TX + 6, 35);
+  b.lamp(TX + 0.5, 40);
+  b.lamp(TX + 0.5, 50);
+  // The perch's parapet over the portal face: a low wall (0.5 m) out over the apron instead of a railing, so a standing
+  // survivor's eye (1.22 m) clears it and sees the whole cutting. The stairwell (z 34-39) and the ladder's top (z 52)
+  // keep their air.
+  b.fill(TX - 1, 40, TX - 1, 51);
+  b.walls(TX - 1, 40, TX - 1, 51, WALL.BUILDING, 0.5);
+  // The hill over Maple Tunnel past the fan bay: the tube's roof (section 4).
+  // It starts at TX+23, not at the bay's old end: the soffit's edge beam hangs to about 7.8 m, and from the gallery's
+  // end (eye 9.6 m) the line to Lou on the floor at TX+30 passes under it only from about TX+21 on.
+  b.fill(TX + 23, 42, TX + 29, 50);
+  b.walls(TX + 23, 42, TX + 29, 50, WALL.ROCK, 16 - 2 * STOREY_H);
   b.level(1);
 
   // ------------------------------------------------------------------
   // 8. The No. 9's track (storey 1), Under-Bed hide spots, density
   // ------------------------------------------------------------------
   // Leg 1: off the hard shoulder into the inside lane, east to the Exit 11 lay-by (track point 4). Leg 2: left through
-  // the service gate, right along the forecourt, right down the truck park's exit lane, left onto Route 9, east to the
-  // west portal. Every corner is an arc of 22.5-degree steps.
+  // the service gate, right along the forecourt, through the truck park barrier and the exit lane boom, down the car
+  // row, right down the exit lane through the exit barrier, left onto Route 9, east over the last spans and up the
+  // cutting to the depot gate (LEG2). The last stretch to the west portal's barrier is never driven on screen: the step
+  // that closes the station door parks the bus there (PARK). Every corner is an arc of 22.5-degree steps.
+  const DGX = DG + 0.5;
   const track: [number, number][] = [
     [18.5, 41.5],
     [22.5, 41.5],
@@ -889,17 +1135,19 @@ export function build() {
     [30.5, 44.5],
     [127.5, 44.5],
     ...arc(131.5, 40.5, 4, Math.PI / 2, 0, 4),
-    ...arc(139.5, 35.5, 4, Math.PI, 1.5 * Math.PI, 4),
-    ...arc(154.5, 35.5, 4, 1.5 * Math.PI, 2 * Math.PI, 4),
-    ...arc(162.5, 40.5, 4, Math.PI, Math.PI / 2, 4),
-    [209.5, 44.5],
+    ...arc(139.5, 37.5, 4, Math.PI, 1.5 * Math.PI, 4),
+    ...arc(184.5, 37.5, 4, 1.5 * Math.PI, 2 * Math.PI, 4),
+    ...arc(192.5, 40.5, 4, Math.PI, Math.PI / 2, 4),
+    [DGX, 44.5],
+    [TX - 4.5, 44.5],
   ];
   const bus = b.vehicle(
     'bus',
     track.filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 0.01),
   );
   const LEG1 = 4,
-    LEG2 = b.vehicles[bus].track.length - 1;
+    PARK = b.vehicles[bus].track.length - 1,
+    LEG2 = PARK - 1;
 
   // Hide 0 is the teaching spot (always filled): the hatchback in front of the refuge, slippers toward the door.
   const hides: [number, number, RampDir][] = [
@@ -915,13 +1163,20 @@ export function build() {
     [94, 46, '+z'],
     [108, 41, '-z'], // the escort's edges
     [138, 25, '-x'], // the camper van
-    [156, 7, '+z'],
-    [168, 12, '-z'],
-    [179, 18, '-z'],
-    [159, 19, '+z'],
-    [188, 37, '-z'], // the truck park's trailers, car row
+    [162, 7, '+z'],
+    [171, 7, '+z'],
+    [180, 7, '+z'],
+    [166, 21, '+z'],
+    [168, 36, '-z'],
+    [178, 36, '-z'], // the truck park's trailers, car row
     [170, 41, '-z'],
     [180, 46, '+z'], // the east deck
+    [198, 41, '-z'],
+    [222, 47, '+z'], // the last spans
+    [X_AB + 8, 41, '-z'],
+    [X_AB + 30, 47, '+z'],
+    [X_AB + 60, 41, '-z'],
+    [X_AB + 70, 47, '+z'], // the cutting's jam
   ];
   for (const [x, z, f] of hides) b.hide(x, z, f);
   // Car alarms: the jam and both edges of the escort lanes, never the bus's own lane.
@@ -934,6 +1189,10 @@ export function build() {
     [104, 47],
     [166, 47],
     [198, 50],
+    [226, 47],
+    [X_AB + 18, 47],
+    [X_AB + 56, 41],
+    [X_AB + 82, 47],
   ] as const)
     alarm(x, z);
 
@@ -945,13 +1204,16 @@ export function build() {
       taken.add(`${Math.floor(p.x / 2)},${Math.floor(p.z / 2)}`);
   for (const h of b.hides) taken.add(`${Math.floor(h.x / 2)},${Math.floor(h.z / 2)}`);
   const tp = b.vehicles[bus].track;
-  for (let k = 1; k < tp.length; k++)
-    for (let t = 0; t <= 1; t += 0.05) {
-      const cx = Math.floor((tp[k - 1].x + (tp[k].x - tp[k - 1].x) * t) / 2),
+  for (let k = 1; k < tp.length; k++) {
+    const n = Math.ceil(Math.hypot(tp[k].x - tp[k - 1].x, tp[k].z - tp[k - 1].z));
+    for (let j = 0; j <= n; j++) {
+      const t = j / n,
+        cx = Math.floor((tp[k - 1].x + (tp[k].x - tp[k - 1].x) * t) / 2),
         cz = Math.floor((tp[k - 1].z + (tp[k].z - tp[k - 1].z) * t) / 2);
       for (let dz = -2; dz <= 2; dz++)
         for (let dx = -2; dx <= 2; dx++) taken.add(`${cx + dx},${cz + dz}`);
     }
+  }
   const WH = W * H;
   /** The car's footprint (x0..x1, z0..z1) is open, untaken floor and the ring round it has no prop, wall or door. */
   const free = (x0: number, z0: number, x1: number, z1: number) => {
@@ -986,24 +1248,29 @@ export function build() {
   scatter(22, 116, [51, 53, 55, 56], 2);
   scatter(23, 117, [50, 52, 54], 3); // the westbound jam
   scatter(36, 116, [41, 47], 4); // the escort lane's walls
-  scatter(152, 190, [50, 52, 54, 56], 5);
-  scatter(152, 190, [41, 47], 6); // the east deck
-  scatter(193, 210, [41, 48, 50], 7); // the cutting
+  scatter(152, X_AB - 2, [50, 52, 54, 56], 5);
+  scatter(152, X_AB - 2, [41, 47], 6); // the east deck and the last spans
+  scatter(X_AB, X_AB + 18, [48, 50, 52, 54, 56], 7); // the cutting's four lanes
+  scatter(X_AB, TX - 18, [41, 47, 49], 8); // ...narrowing to two and the hard shoulder
 
   b.density(14, 40, 120, 57, 1.3); // the jam
   b.density(92, 40, 191, 64, 1.2); // under the viaduct (both storeys)
-  b.density(151, 4, 192, 37, 1.3); // the truck park
-  b.density(214, 42, 244, 50, 0); // the tube: only the sleepers in the cars
-  b.density(245, 40, 253, 52, 0);
+  b.density(151, 4, 191, 37, 1.3); // the truck park
+  b.density(192, 40, X_AB - 1, 57, 1.2); // the last spans
+  b.density(X_AB, 40, TX - 1, 57, 1.3); // the cutting and the apron
+  b.density(D0, 12, D0 + 49, 37, 1.1); // the depot (the Hardhats' yard)
+  b.density(TX - 3, 30, TX + 8, 52, 0.5); // the fan house and the passage: the holdout brings its own
+  b.density(TX, 42, TX + 30, 50, 0); // the tube: only the sleepers in the cars
+  b.density(TX + 31, 40, TX + 39, 52, 0);
 
   // ------------------------------------------------------------------
-  // 9. Burst rooms (docs/burst-rooms.html): the truck stop office's store, a site cabin under the deck.
+  // 9. Burst rooms (docs/burst-rooms.html): the truck stop office's store in the lorry shed, a site cabin under the deck.
   // ------------------------------------------------------------------
-  b.burstRoom({ x0: 154, z0: 24, x1: 159, z1: 26 }, { x0: 156, z0: 23, x1: 157, z1: 23 }, '-z', {
+  b.burstRoom({ x0: 160, z0: 13, x1: 166, z1: 17 }, { x0: 162, z0: 12, x1: 163, z1: 12 }, '-z', {
     trigger: 'either',
   });
-  b.fakeDoor(158, 27, 159, 27, '+z');
-  b.fakeDoor(170, 28, 171, 28, '-z');
+  b.fakeDoor(174, 12, 175, 12, '-z');
+  b.fakeDoor(159, 19, 160, 19, '+z');
   b.level(0);
   b.fill(108, 51, 115, 57);
   b.walls(108, 51, 115, 57, WALL.BUILDING, 6); // a site store among the joint sections
@@ -1016,7 +1283,7 @@ export function build() {
   b.level(1);
 
   // ------------------------------------------------------------------
-  // Quest (docs/campaign2.md 5.1 to 5.15)
+  // Quest (docs/campaign2.md 5.1 to 5.18)
   // ------------------------------------------------------------------
   // 5.1
   b.use(radio, {
@@ -1106,7 +1373,7 @@ export function build() {
       radio: [
         [
           'Okafor',
-          "Ramp's clear. We hold this lay-by till your bus is rolling. Then the haul road.",
+          "Ramp's clear. We'll take the haul road by the river. Your bus would sink in it.",
         ],
         ['Okafor', "We'll wait for you at the Guard roadblock at Junction 12. On the coast."],
         ['Dot', "I'm on fumes, sweet peas. Rest stop's up the on-ramp past the roadworks."],
@@ -1158,7 +1425,7 @@ export function build() {
         ],
         [
           'Dot',
-          "Not a drop left in her, sweet peas. She's stuck on that lay-by. Forever, unless you help.",
+          "And that's my last drop of diesel, sweet peas. She's parked. Forever, unless you help.",
         ],
       ],
     },
@@ -1176,11 +1443,11 @@ export function build() {
   // 5.10: the No. 9's filler cap, on the lay-by beside pump island 4.
   b.carry(
     'diesel',
-    { x0: 124, z0: 40, x1: 131, z1: 42, lv: 1 },
+    { x0: 124, z0: 40, x1: 133, z1: 42, lv: 1 },
     {
       objective: 'Carry diesel to the bus',
       radio: [
-        ['Dot', 'Three drums to get her engine turning. Then pump 4 fills her up properly.'],
+        ['Dot', 'Three drums gets her to the pumps. Then we fill her up properly.'],
         [
           'Mochi',
           'Heavy parcels! Carrier walks, everybody else covers. Signed, sealed, delivered.',
@@ -1204,13 +1471,13 @@ export function build() {
       ['Dot', "Fill her right up, sweet peas. It's a long way to the coast."],
     ],
   });
-  // 5.12
+  // 5.12: the Foreman's loop ends on the Drivers' Lounge porch, at the middle row's east end.
   b.reach(
-    { x0: 155, z0: 33, x1: 160, z1: 37, lv: 1 },
+    { x0: 167, z0: 21, x1: 171, z1: 26, lv: 1 },
     {
       objective: 'Get through the truck park',
       brute: true,
-      opens: [exitBarrier],
+      opens: [loungeDoor],
       radio: [
         ['Dot', 'Something big in a hi-vis vest is walking that truck park. With a walkie-talkie.'],
         ['Pip', "He keeps saying 'copy' into it. Copy That. That's his name now."],
@@ -1220,23 +1487,63 @@ export function build() {
     },
   );
   // 5.13
+  b.gather(
+    { x0: 173, z0: 20, x1: 182, z1: 27, lv: 1 },
+    {
+      objective: "Get into the Drivers' Lounge",
+      checkpoint: true,
+      closes: [loungeDoor],
+      radio: [
+        ['Mochi', "Drivers' Lounge, by the truck wash! Red door! Everybody in!"],
+        ['Nori', "Sign on the sofa: 'No sleeping on the sofas.' Underlined three times."],
+        [
+          'Dot',
+          "The truckers' lounge! Many a cuppa in there. Mind the sofas, sweet peas. They swallow you.",
+        ],
+      ],
+    },
+  );
+  // 5.13b
+  b.use(barrierButton, {
+    objective: 'Lift the exit barrier',
+    opens: [yardDoor, exitBarrier, laneBoom],
+    radio: [
+      ['Pip', 'Thirty-two hours awake. The vending machine just winked at me.'],
+      ['Taro', 'That sofa is calling my name. I am not answering.'],
+      ['Dot', "Barrier's up! Off the bridge and up the hill to the tunnel, sweet peas."],
+    ],
+  });
+  // 5.14
   b.escort(bus, LEG2, {
-    objective: 'Walk the bus to Maple Tunnel',
-    opens: [stationDoor],
+    objective: 'Walk the bus up the cutting',
     radio: [
       ['Dot', 'Full tank, happy bus. Same as before, sweet peas. Stay close and clear the road.'],
       ['Tuttle', 'Convoy at Junction 12. Sixty-one, all present. Nobody naps. I am counting.'],
       ['Wren', "The Bell's running on those four car batteries. They'll hold till about midnight."],
       ['Pip', 'Escort mission two. The sequel. Sequels are always harder.'],
+      ['Dot', "Ooh, she doesn't like this hill. Hear that whistle? That's her kettle voice."],
     ],
   });
-  // 5.14
+  // 5.15
+  b.collect('coolant', {
+    objective: 'Find coolant for the bus',
+    opens: [stationDoor],
+    radio: [
+      ['Dot', "Oh, sweet peas. She's boiling over. Too much hill and too much sun."],
+      ['Nori', "Whiteboard: 'Coolant: stores cage, gritter cab, salt dome. PUT THEM BACK.'"],
+      ['Pip', 'A fetch quest. In a heatwave. This game has a sense of humour.'],
+      ['Mochi', 'Three jugs, one thirsty customer. Express delivery!'],
+      ['Taro', 'Even a bus wants a drink of water on a day like this.'],
+    ],
+  });
+  // 5.16: Dot tops up the radiator and creeps the No. 9 up to the portal barrier while the door is shut (park).
   b.gather(
-    { x0: 204, z0: 32, x1: 211, z1: 38, lv: 1 },
+    { x0: TX - 11, z0: 30, x1: TX - 4, z1: 38, lv: 1 },
     {
       objective: 'Get into the maintenance station',
       checkpoint: true,
       closes: [stationDoor],
+      park: [bus, PARK],
       radio: [
         ['Nori', "Tunnel camera 6. There's a man asleep across the far exit. On a mattress."],
         ['Dot', "That's Big Lou! He's on my CB every night. Snores on channel 9, too."],
@@ -1247,32 +1554,54 @@ export function build() {
       ],
     },
   );
-  // 5.14b
+  // 5.16b
+  b.use(stationLatch, {
+    objective: 'Open the safe room door',
+    opens: [stationDoor],
+    radio: [
+      [
+        'Nori',
+        "'Barrier opens with ventilation on.' Panel's in the fan house. On top of the portal.",
+      ],
+      [
+        'Dot',
+        'Those fans roar like a jumbo jet. Start them and every sleeper in the cutting comes to complain.',
+      ],
+      ['Mochi', 'Up the stairs, fans on, hold the roof, then in. Four-stop route.'],
+    ],
+  });
+  // 5.17: the fans, a 35 s crescendo; the roof over the portal face is the perch (the stair and the ladder come up).
   b.use(fans, {
     objective: 'Start the tunnel fans',
-    opens: [tunnelDoor, portal, controlDoor],
+    hold: 35,
+    horde: true,
+    opens: [portal, tunnelDoor, controlDoor],
     radio: [
-      ['Nori', "'Barrier opens with ventilation on.' Fans first. Then we go in."],
       ['Pip', "Hear that? That's not the fans. That's snoring. That's BOSS snoring."],
       [
         'Wren',
         'Big snores mean big lungs. When he breathes in, something has to give. Watch his nose.',
       ],
+      [
+        'Taro',
+        "Look down the tube through the telescope. There's his nose. Watch the bubble grow.",
+      ],
+      ['Mochi', "Hold the roof till the barrier's up! Then down the stairs and in!"],
     ],
   });
-  // 5.15: the Snorer lies across the east mouth (the 'boss' door right behind him), facing down the tube; he rolls
+  // 5.18: the Snorer lies across the east mouth (the 'boss' door right behind him), facing down the tube; he rolls
   // B (middle) -> A (north) -> C (south). The end zone is the control room behind him.
   b.gather(
-    { x0: 247, z0: 32, x1: 252, z1: 38, lv: 1 },
+    { x0: TX + 33, z0: 32, x1: TX + 38, z1: 38, lv: 1 },
     {
       objective: 'Get through Maple Tunnel',
       closes: [controlDoor],
       boss: 'snorer',
-      bossAt: [242.8, 46.5, 1],
+      bossAt: [TX + 28.8, 46.5, 1],
       bossFace: '-x',
       bossSpots: [
-        [242.8, 43.5, 1],
-        [242.8, 49.5, 1],
+        [TX + 28.8, 43.5, 1],
+        [TX + 28.8, 49.5, 1],
       ],
       bossOpens: [snorer],
       radio: [

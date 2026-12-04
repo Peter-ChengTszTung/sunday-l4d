@@ -70,8 +70,8 @@ export default {
 
   // 5.6 Under the viaduct
   'Climb down to the service road': '下到橋下便道',
-  "Ramp's clear. We hold this lay-by till your bus is rolling. Then the haul road.":
-    '匝道通了。我們守在這個停車彎，等你們的公車動起來，再走施工便道。',
+  "Ramp's clear. We'll take the haul road by the river. Your bus would sink in it.":
+    '匝道通了。我們走河邊的施工便道。你們的公車開進去會陷下去。',
   "We'll wait for you at the Guard roadblock at Junction 12. On the coast.":
     '我們在12號交流道的國民兵路障等你們。在海邊。',
   "I'm on fumes, sweet peas. Rest stop's up the on-ramp past the roadworks.":
@@ -105,8 +105,8 @@ export default {
     '衝上匝道！商店櫃台後面的紅門！快，快！',
   'Blinking red box over the shop door. Security alarm. Shoot it before it sees you.':
     '店門上方那個閃紅燈的盒子。防盜警報。在它看到你之前先打掉。',
-  "Not a drop left in her, sweet peas. She's stuck on that lay-by. Forever, unless you help.":
-    '她一滴油都不剩了，小豌豆們。就卡在那個停車彎，不幫忙的話就是永遠。',
+  "And that's my last drop of diesel, sweet peas. She's parked. Forever, unless you help.":
+    '最後一滴柴油也用完了，小豌豆們。她停在那兒了。不幫忙的話，就是永遠。',
   'Open the safe room door': '打開安全屋的門',
   'Espresso. Double shot. Ingredients: being awake. Take one each.':
     '濃縮咖啡。雙份。成分：清醒。一人一杯。',
@@ -116,8 +116,8 @@ export default {
 
   // 5.10 Carry
   'Carry diesel to the bus': '把柴油扛到公車',
-  'Three drums to get her engine turning. Then pump 4 fills her up properly.':
-    '三桶油先讓她的引擎轉起來，再用四號加油機把她灌飽。',
+  'Three drums gets her to the pumps. Then we fill her up properly.':
+    '三桶油讓她開得到加油機。然後我們再好好把她加滿。',
   'Heavy parcels! Carrier walks, everybody else covers. Signed, sealed, delivered.':
     '重件包裹！搬的人慢慢走，其他人掩護。簽收、封箱、送達！',
   "Carry one and you've only got your pistol. Inventory management!":
@@ -146,8 +146,23 @@ export default {
   "Spread out, keep shooting! Don't let him pin you against a lorry!":
     '散開，一直打！別讓他把你壓在貨車上！',
 
-  // 5.13 Escort leg 2
-  'Walk the bus to Maple Tunnel': '護送公車到楓糖隧道',
+  // 5.13 Checkpoint: the Drivers' Lounge, 5.13b
+  "Get into the Drivers' Lounge": '進入司機休息室',
+  "Drivers' Lounge, by the truck wash! Red door! Everybody in!":
+    '司機休息室，在洗車場旁邊！紅門！大家快進去！',
+  "Sign on the sofa: 'No sleeping on the sofas.' Underlined three times.":
+    '沙發上的牌子：「沙發上禁止睡覺。」底下畫了三條線。',
+  "The truckers' lounge! Many a cuppa in there. Mind the sofas, sweet peas. They swallow you.":
+    '卡車司機休息室！我在裡面喝過好多杯茶。小心那些沙發，小豌豆們。一坐下去就爬不起來。',
+  'Lift the exit barrier': '升起出口柵欄',
+  'Thirty-two hours awake. The vending machine just winked at me.':
+    '醒了三十二個小時。剛剛販賣機對我眨了眨眼。',
+  'That sofa is calling my name. I am not answering.': '那張沙發在叫我的名字。我不會回答的。',
+  "Barrier's up! Off the bridge and up the hill to the tunnel, sweet peas.":
+    '柵欄升起來了！下橋、上坡、去隧道，小豌豆們。',
+
+  // 5.14 Escort leg 2 (up the cutting)
+  'Walk the bus up the cutting': '護送公車爬上路塹',
   'Full tank, happy bus. Same as before, sweet peas. Stay close and clear the road.':
     '油箱滿滿，公車開心。跟剛才一樣，小豌豆們。跟緊一點，把路清乾淨。',
   'Convoy at Junction 12. Sixty-one, all present. Nobody naps. I am counting.':
@@ -156,8 +171,21 @@ export default {
     '晨鐘現在靠那四顆汽車電池撐著。大概能撐到半夜。',
   'Escort mission two. The sequel. Sequels are always harder.':
     '護送任務二。續集。續集一定比較難。',
+  "Ooh, she doesn't like this hill. Hear that whistle? That's her kettle voice.":
+    '哎呀，她不喜歡這個坡。聽到那個哨音沒？那是她的燒水壺嗓子。',
 
-  // 5.14 Checkpoint, 5.14b
+  // 5.15 The highways depot
+  'Find coolant for the bus': '幫公車找冷卻液',
+  "Oh, sweet peas. She's boiling over. Too much hill and too much sun.":
+    '哎呀，小豌豆們。她過熱了。坡太陡，太陽太大。',
+  "Whiteboard: 'Coolant: stores cage, gritter cab, salt dome. PUT THEM BACK.'":
+    '白板上寫著：「冷卻液：物料籠、撒鹽車駕駛室、鹽倉。用完放回去。」',
+  'A fetch quest. In a heatwave. This game has a sense of humour.':
+    '跑腿任務。還是在熱浪裡。這遊戲還挺幽默的。',
+  'Three jugs, one thirsty customer. Express delivery!': '三罐冷卻液，一位口渴的客人。限時專送！',
+  'Even a bus wants a drink of water on a day like this.': '這種天氣，連公車都想喝口水。',
+
+  // 5.16 Checkpoint, 5.16b
   'Get into the maintenance station': '進入養護站',
   "Tunnel camera 6. There's a man asleep across the far exit. On a mattress.":
     '隧道6號攝影機。有個男人橫躺在另一頭出口睡覺。睡在床墊上。',
@@ -165,13 +193,23 @@ export default {
     '那是大盧！他每天晚上都在無線電上跟我聊天。連打呼都在9頻道。',
   "And here's a rifle with a telescope strapped on. A stargazer after my own heart.":
     '這裡還有一把綁著望遠鏡的步槍。觀星者，深得我心。',
+  "'Barrier opens with ventilation on.' Panel's in the fan house. On top of the portal.":
+    '「通風開啟後，柵欄才會升起。」控制面板在風機房。就在洞口上面。',
+  'Those fans roar like a jumbo jet. Start them and every sleeper in the cutting comes to complain.':
+    '那些風機吼起來像巨無霸客機。一打開，路塹裡所有沉睡者都會跑來抗議。',
+  'Up the stairs, fans on, hold the roof, then in. Four-stop route.':
+    '上樓梯、開風機、守屋頂、再進去。四站路線。',
+
+  // 5.17 Crescendo 3: the tunnel fans
   'Start the tunnel fans': '啟動隧道風機',
-  "'Barrier opens with ventilation on.' Fans first. Then we go in.":
-    '「通風開啟後，柵欄才會升起。」先開風機，再進去。',
   "Hear that? That's not the fans. That's snoring. That's BOSS snoring.":
     '聽到沒？那不是風機。是打呼。是「頭目級」的打呼。',
   'Big snores mean big lungs. When he breathes in, something has to give. Watch his nose.':
     '打呼這麼大聲，肺活量一定驚人。他吸氣的時候，總有個地方會撐不住。盯著他的鼻子。',
+  "Look down the tube through the telescope. There's his nose. Watch the bubble grow.":
+    '用望遠鏡往隧道裡看。那是他的鼻子。看那個泡泡愈吹愈大。',
+  "Hold the roof till the barrier's up! Then down the stairs and in!":
+    '守住屋頂，等柵欄升起！然後下樓梯衝進去！',
 
   // 5.15 Signature boss: the Snorer
   'Get through Maple Tunnel': '穿過楓糖隧道',
@@ -191,6 +229,7 @@ export default {
   'Master switch': '總開關',
   'crane key': '吊車鑰匙',
   'diesel drum': '柴油桶',
+  'coolant jug': '冷卻液',
 
   // Lore notes
   "Notepad from the No. 9's dash": '9號公車儀表板上的便條本',
@@ -220,6 +259,15 @@ export default {
   'Poster in the stockroom': '倉庫裡的海報',
   'SWEET DREAMS REST STOP. Tired? Try a Power Nap Pod! 20 minutes, $5, free Hush spritz included. Proud partner of Dreamwell Sleep Co. Drive rested!':
     '甜夢休息站。累了嗎？試試充電午睡艙！20分鐘只要5元，再加送噓噓霧一噴！夢泉睡眠公司榮譽合作夥伴。睡飽再上路！',
+  "Noticeboard in the Drivers' Lounge": '司機休息室的公告欄',
+  "SWEET DREAMS DRIVERS' LOUNGE. Showers $2. Pies till 10. NO SLEEPING ON THE SOFAS. This means you, Lou. (You know which Lou.) Marj":
+    '甜夢司機休息室。淋浴2元。派賣到10點。沙發上禁止睡覺。說的就是你，盧。（你知道是哪個盧。）——瑪姬',
+  "Run sheet on the dash of Lou's lorry": '盧的貨車儀表板上的行程單',
+  "LOU'S RUN SHEET. Thurs: Pinecone Hollow to Pillow Point. Load: 9,000 pillows (Dreamwell). Pie at Sweet Dreams. Do NOT nap in the cab, Louis. Last time you snored the windows out.":
+    '盧的行程單。週四：松果谷到枕頭角。貨物：枕頭9,000個（夢泉）。在甜夢吃派。路易斯，不准在駕駛室打盹。上次你打呼把車窗都震破了。',
+  'Whiteboard by the highways depot gate': '公路養護站大門旁的白板',
+  'MAPLE HILL DEPOT. HEATWAVE: 31°C in the cutting!! Buses boiling over at the top of the hill all week. Spare coolant: stores cage, gritter cab, salt dome gantry. PUT THEM BACK. Gritters off till November. Mo':
+    '楓丘養護站。熱浪：路塹裡31°C！！這整個星期，公車一到坡頂就過熱。備用冷卻液：物料籠、撒鹽車駕駛室、鹽倉輸送架。用完放回去。撒鹽車停用到十一月。——阿莫',
   'Tunnel incident log': '隧道事故紀錄',
   'AUTO LOG, MAPLE TUNNEL. 09:38 Cam 6: pedestrian dragging mattress, eastbound. 09:44 Pedestrian lying across east portal. 09:45 Wind sensors: rhythmic gusts, 6 s cycle. 09:46 Fans OFF. Tunnel CLOSED.':
     '楓糖隧道自動紀錄。09:38 6號攝影機：行人拖著床墊，往東。09:44 行人橫躺於東洞口。09:45 風速感測器：規律陣風，週期6秒。09:46 風機關閉。隧道封閉。',
@@ -239,6 +287,9 @@ export default {
   'BACK DOOR': '後門',
   'TRUCK PARK': '貨車停車場',
   'EXIT BARRIER': '出口柵欄',
+  'EXIT LANE': '出口車道',
+  "DRIVERS' LOUNGE": '司機休息室',
+  'YARD DOOR': '後院門',
   'MAINTENANCE STATION': '養護站',
   'TUNNEL DOOR': '隧道門',
   'TUNNEL CLOSED, VENTILATION OFF': '隧道封閉・通風停止',
@@ -263,6 +314,7 @@ export default {
   'OFF-RAMP': '出口匝道',
   'JOINT REPAIR': '伸縮縫修繕',
   'MALLOW COACHES': '棉花糖遊覽車',
+  'EAST ABUTMENT': '東橋台',
   // The rest stop
   'SWEET DREAMS REST STOP': '甜夢休息站',
   'HAPPY CAMPER': '快樂露營車',
@@ -279,9 +331,28 @@ export default {
   'FOREMAN ONLY': '工頭專用',
   EXIT: '出口',
   'WAY OUT': '往出口',
+  'TRAILER BAY': '拖車停放區',
+  'WINDOW: EXIT LANE': '窗外：出口車道',
+  // The Maple Cutting and the depot
+  'MAPLE CUTTING': '楓糖路塹',
+  'MAPLE TUNNEL 1 km': '楓糖隧道 1 公里',
+  LOU: '盧',
+  'CAB DOOR OPEN': '駕駛室門開著',
+  'MAPLE HILL DEPOT': '楓丘養護站',
+  GRITTERS: '撒鹽車',
+  STORES: '物料籠',
+  SALT: '鹽倉',
+  CONVEYOR: '輸送架',
+  WEATHER: '氣象站',
+  'SALT DOME GANTRY': '鹽倉輸送架',
   // Maple Tunnel
   'MAPLE TUNNEL': '楓糖隧道',
-  FANS: '風機',
+  'FAN HOUSE': '風機房',
+  'JET FANS 1–6': '噴流風機 1–6',
+  START: '啟動',
+  'FAN GALLERY': '風機走道',
+  'FAN BAY': '風機段',
+  'CAM 6': '6號攝影機',
   'GUST LINE': '陣風線',
   'LANE A': 'A 線',
   'LANE B': 'B 線',

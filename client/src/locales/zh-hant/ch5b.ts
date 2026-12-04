@@ -4,8 +4,8 @@
 export default {
   'Snooze Button': '賴床鍵',
   'The Coast Road': '濱海公路',
-  '10:50 a.m. Big Lou is snoring happily at the bottom of the embankment, and the No. 9 is through Maple Tunnel. On this side Route 9 runs along the sea, and the sea has a fog on it. Lavender, in broad daylight. Somewhere ahead the Guard is holding a roadblock with sixty-one people behind it, and somewhere ahead a sleepwalker is leaving a trail of very expensive slippers.':
-    '上午十點五十分。大盧在路堤底下睡得正香，9號公車也穿過了楓糖隧道。隧道這一頭，9號公路沿著海邊走，而海面上起了霧。薰衣草色的霧，光天化日之下。前方某處，國民兵守著一道路障，後面是六十一個人；前方某處，還有個夢遊的人，一路掉下非常名貴的拖鞋。',
+  '10:50 a.m. Big Lou is snoring happily on the beach at the bottom of the hill, and the No. 9 is through Maple Tunnel. On this side Route 9 runs along the sea, and the sea has a fog on it. Lavender, in broad daylight. Somewhere ahead the Guard is holding a roadblock with sixty-one people behind it, and somewhere ahead a sleepwalker is leaving a trail of very expensive slippers.':
+    '上午十點五十分。大盧在山腳下的海灘上睡得正香，9號公車也穿過了楓糖隧道。隧道這一頭，9號公路沿著海邊走，而海面上起了霧。薰衣草色的霧，光天化日之下。前方某處，國民兵守著一道路障，後面是六十一個人；前方某處，還有個夢遊的人，一路掉下非常名貴的拖鞋。',
 
   // Speakers
   Dot: '阿朵',
@@ -25,24 +25,45 @@ export default {
     '……那不該出現在那裡。我們做的東西沒有一樣送到海邊。至少我不知道有。',
   "Then we'll go and ask it.": '那我們就去問問它。',
 
-  // 5.16 The coast road
-  'Follow the coast road': '沿濱海公路前進',
+  // 5.19 Down the hill road to the sea
+  'Follow the road down to the sea': '沿公路下山到海邊',
   "Forty years I've watched the sky over this bay. Never seen the sea wear a fog like that.":
     '這片海灣的天空，我看了四十年。從沒見過海披上那樣的霧。',
   "Wait. It's daytime. Why are they still sleepwalking?": '等等。現在是白天耶。他們怎麼還在夢遊？',
   "Once they're under, the clock doesn't matter. Sun or moon, they keep dreaming.":
     '一旦睡沉了，時間就不重要了。不管是太陽還是月亮，他們都會繼續做夢。',
-  "Road's blocked past the motel. There's a back lane behind it, through their car park.":
-    '汽車旅館過去那段路堵住了。後面有條小路，要穿過他們的停車場。',
+  "Truckers on my CB say a coach is stuck across the coast road. I'll take the back road round.":
+    '無線電上的卡車司機說，有台遊覽車橫卡在濱海公路上。我走後面的路繞過去。',
+  "Meet you at the Guard, sweet peas. Okafor's had the kettle on since ten.":
+    '國民兵那邊見，小豌豆們。奧卡福從十點就把水壺燒上了。',
 
-  // 5.17 Checkpoint, 5.17b
+  // 5.20 Round by the beach
+  'Go round by the beach': '從海灘繞過去',
+  'Coach across the road. Detour! Down the steps, along the sand, back up through the shop!':
+    '遊覽車擋住了路。繞道！走下階梯、沿著沙灘，再穿過小店上來！',
+  'Rumble Strip! He rolled all the way down. Boss defeated. Boss... napping.':
+    '「減速帶」！他一路滾下來了。頭目已擊敗。頭目……在睡午覺。',
+  'Let sleeping truckers lie. Walk round the mattress.': '睡著的卡車司機就讓他睡。繞過床墊走。',
+  "Slippers sticking out under that hut. Under-Dude. And an alarm over the shop's front door.":
+    '那間小屋底下露出拖鞋。床底大叔。還有，小店前門上方有個警報器。',
+
+  // 5.21 Round the back of the motel
+  'Sneak round the back of the motel': '悄悄繞到汽車旅館後面',
+  'Every car in that pile-up has an alarm. One stray shot and the whole street sings.':
+    '那堆連環車禍的車，每一台都有警報。一發流彈，整條街就大合唱。',
+  'Stealth section! Nobody sneeze.': '潛行關卡！誰都不准打噴嚏。',
+  "Front's boxed in. Tradesman's entrance! Round the back, past the bins!":
+    '正門被堵死了。走員工出入口！繞到後面，經過垃圾桶！',
+  'The Forty Winks? Oh, I know it. Lovely pool. Terrible jingle.':
+    '四十眨？喔，我知道那裡。泳池很漂亮。廣告歌難聽死了。',
+
+  // 5.22 Checkpoint, 5.22b
   "Get into the motel's linen room": '進入汽車旅館的布巾室',
-  "Sign on the office: 'Wake-up calls 6:30 to 8.' I don't think anyone picked up.":
-    '辦公室門口的牌子：「晨喚服務 6:30 至 8:00。」我想應該沒人接。',
+  "Pool sign: 'No running. No diving. No napping on the sunbeds.' Two out of three.":
+    '泳池告示：「禁止奔跑。禁止跳水。禁止在躺椅上打盹。」三條守住兩條。',
   'My Hana and I stayed here once. She stole a towel. I still have it.':
     '我跟我家阿花在這裡住過一次。她偷拿了一條毛巾。我到現在還留著。',
-  'Red door behind the office! Everybody in, and mind the alarm!':
-    '辦公室後面的紅門！全員進去，小心警報！',
+  'Red door off the pool deck! Everybody in!': '泳池畔的紅門！全員進去！',
   'Open the safe room door': '打開安全屋的門',
   "The car park's back gate has a steel blocker up. Needs the motel's power.":
     '停車場後門的鋼製阻車樁升起來了。要有旅館的電才降得下去。',
@@ -73,8 +94,8 @@ export default {
   'Hold on while the blocker sinks': '撐住，等阻車樁降下',
   "Oh, that jingle. It's on the radio every night. Every sleeper on the beach will hum along.":
     '喔，那首廣告歌。電台每天晚上都在放。整片沙灘的沉睡者都會跟著哼。',
-  'Up on the gallery, everyone. Only one stair comes up here. Watch it well.':
-    '大家都上迴廊。上來的樓梯只有一道，好好盯著。',
+  'Up on the gallery, everyone. Only one stair up, so we watch that one.':
+    '大家都上迴廊。上來的樓梯只有一道，我們就盯著那一道。',
   'Pool party! Nobody go in the pool.': '泳池派對！誰都不准下水。',
 
   // 5.21 Brute: the Valet
@@ -109,8 +130,8 @@ export default {
 
   // 5.24 Scrapyard
   'Cut through the scrapyard': '抄近路穿過廢車場',
-  "That lane's too narrow for my bus. I'll go round the back road. Meet you at the Guard.":
-    '那條路太窄，我的公車過不去。我繞後面的路。國民兵那邊見。',
+  "Back road's nearly done, sweet peas. I'll be at the Guard before you.":
+    '後面那條路快走完了，小豌豆們。我會比你們先到國民兵那邊。',
   'Railway runs straight under our roadblock. Quickest way in on foot.':
     '鐵路直接從我們路障底下穿過。走路進來最快。',
   'No batteries in any of these cars. So no alarms. Small mercies.':
@@ -154,7 +175,20 @@ export default {
   "And nobody look at the number when it's my turn, sweet peas.":
     '輪到我的時候，誰都不准偷看數字喔，小豌豆們。',
 
-  // 5.28 Checkpoint, 5.28b
+  // 5.33 The dunes boardwalk
+  'Cut through the dunes to the tolls': '穿過沙丘前往收費站',
+  "Gate's shut behind us. Scale won't read zero with sleepers sat on it. Come round by the dunes.":
+    '柵門在我們後面關上了。沉睡者坐在磅秤上，它歸不了零。從沙丘繞過來。',
+  'The scale is weighing SLEEPERS now. Overweight! Ha. ...Sorry.':
+    '磅秤現在在秤「沉睡者」了。超重！哈。……抱歉。',
+  "Sign: 'Toll staff path. Keep to the boardwalk. Mind the terns.'":
+    '告示牌：「收費站員工步道。請走在木棧道上。小心燕鷗。」',
+  'Convoy at the tolls. Sixty-one, all present. Waiting on four.':
+    '車隊已抵達收費站。六十一人，全員到齊。就等你們四個。',
+  'Last leg! Boardwalk, staff car park, back door. Go, go!':
+    '最後一段！木棧道、員工停車場、後門。快，快！',
+
+  // 5.34 Checkpoint, 5.34b
   'Get into the toll office': '進入收費站辦公室',
   'Trucks are thirsty after that haul road. We fill up, then we go. Your bus too.':
     '卡車跑完那段施工便道都渴了。加滿油再走。你們的公車也是。',
@@ -213,6 +247,15 @@ export default {
   'fuel drum': '油桶',
 
   // Lore notes
+  "Trucker's cap": '卡車司機帽',
+  'Trucker\'s cap, LOU stitched on the brim. Smells of diesel and pie. Inside the band: "If found, return to channel 9."':
+    '卡車司機帽，帽簷繡著 LOU。聞起來有柴油和派的味道。帽圈內側寫著：「拾獲請交還9頻道。」',
+  Chalkboard: '黑板',
+  "SANDY'S BEACH SHOP. Buckets, spades, ice lollies, sun cream. 7:40: everybody's gone down to the water in their dressing gowns?? Gone to see. Back in 5 mins. S":
+    '珊蒂海灘小店。水桶、鏟子、冰棒、防曬乳。7:40：大家都穿著浴袍走到海邊去了？？我去看看。5分鐘後回來。——S',
+  'Boardwalk sign': '木棧道告示牌',
+  'COUNTY LINE TOLLS. Staff path through the dunes. Keep to the boardwalk. Mind the terns. No napping in the dunes (yes, even on breaks).':
+    '縣界收費站。穿越沙丘的員工步道。請走在木棧道上。小心燕鷗。禁止在沙丘打盹（對，休息時間也一樣）。',
   'Coin telescope plaque': '投幣望遠鏡的銘牌',
   'PILLOW POINT, 6 MILES. On a clear day you can see the big wheel at Snoozeland! [Today you can see fog.]':
     '枕頭角，10公里。天氣晴朗時，可以看到打盹樂園的摩天輪！〔今天可以看到霧。〕',
@@ -255,6 +298,7 @@ export default {
   'GENERATOR ROOM': '發電機室',
   'LINEN ROOM': '布巾室',
   'ROAD BLOCKER': '阻車樁',
+  'CAR PARK': '停車場',
   'FREIGHT WAGONS': '貨車廂',
   'MESS ROOM': '餐廳',
   ROADBLOCK: '路障',
@@ -273,13 +317,25 @@ export default {
   'COAST ROAD': '濱海公路',
   'ROUTE 9': '9號公路',
   'BEACH SHOP': '海灘小店',
+  STEPS: '階梯',
+  BEACH: '海灘',
+  'SNOOZELAND DAY TRIPS': '打盹樂園一日遊',
+  "SANDY'S": '珊蒂小店',
+  'BUCKETS & SPADES': '水桶與鏟子',
+  'PILE-UP': '連環車禍',
+  'CAR PARK FULL': '停車場已滿',
+  'STAFF ONLY': '員工專用',
+  'POOL GATE': '泳池側門',
   POOL: '泳池',
+  'NO RUNNING. NO DIVING. NO NAPPING ON THE SUNBEDS.': '禁止奔跑。禁止跳水。禁止在躺椅上打盹。',
   GENERATOR: '發電機',
   'POOL PLANT': '泳池機房',
   LINEN: '布巾',
-  OFFICE: '辦公室',
+  TOWELS: '毛巾',
+  'WAKE-UP CALLS 6:30 TO 8': '晨喚服務 6:30 至 8:00',
   'FORTY WINKS MOTEL': '四十眨汽車旅館',
   'FORTY WINKS': '四十眨',
+  VACANCIES: '尚有空房',
   'AWNING DOWN': '遮雨棚倒塌',
   'DO NOT DISTURB': '請勿打擾',
   'ROAD CLOSED': '道路封閉',
@@ -302,7 +358,12 @@ export default {
   OVERWEIGHT: '超重',
   LADDER: '梯子',
   'ZERO TO EXIT': '歸零才能出站',
+  // The dunes boardwalk
+  BOARDWALK: '木棧道',
+  'TOLL STAFF PATH': '收費站員工步道',
+  'MIND THE TERNS': '小心燕鷗',
   // The toll plaza
+  'STAFF CAR PARK': '員工停車場',
   'NORTH BOOTHS': '北側收費亭',
   'SOUTH BOOTHS': '南側收費亭',
   'FUEL DRUMS': '油桶',
