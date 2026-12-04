@@ -569,7 +569,6 @@ export function build() {
   b.label('FORTY WINKS MOTEL', 150.5, 134.6, 20, GOLD, S);
   // The car park's entrance, chained and boxed in, and the rockfall.
   b.carve(173, 129, 178, 137, F.ASPHALT);
-  b.prop('barrier', 174, 128, 5, 1);
   b.label('CAR PARK FULL', 176.5, 130.2, 9, RED, S);
   car(173, 129, 2, 1, 5);
   car(176, 129, 2, 1, 1);
@@ -852,6 +851,8 @@ export function build() {
   // Guests' cars in neat rows, a valet stand, alarms on several cars, the steel road blocker across the back exit
   // (north) onto the rear lane. Reached only through its gate off the service lane, once the blocker sinks.
   b.carve(174, 96, 197, 128, F.ASPHALT);
+  // The chained entrance off the coast road (the wrecks): placed after the carve above, which would wipe it.
+  b.prop('barrier', 174, 128, 5, 1);
   const blocker = b.door(188, 95, 191, 95, 'shutter', 'ROAD BLOCKER');
   b.label('ROAD BLOCKER', 189.5, 97, 10, RED, N);
   // Rows of parked cars (1 x 2, nose in), aisles between them.
