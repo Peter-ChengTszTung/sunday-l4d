@@ -922,13 +922,16 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 line(-1, 0, -1, h, 0.03, 0.03);
               } else if (kind === WALL.HEDGE) {
                 rect(mul(c, 1.18), -1, 1, h - 0.5, h, 0.012);
-                if (hash2(x * 3 + di, z * 7) < 0.5)
+                // A darker sprig on half the faces, kept inside the face: on a short face (a low hedge, or the step
+                // where one hedge stands above another) it would otherwise poke out of the top as a floating box.
+                const sprigTop = Math.min(h, 1.5 + hash2(z, x) * (h - 2.4));
+                if (hash2(x * 3 + di, z * 7) < 0.5 && sprigTop > 0.6)
                   rect(
                     mul(c, 0.82),
                     -0.7 + hash2(x, z + di) * 0.8,
                     0.1 + hash2(x + di, z) * 0.8,
                     0.5,
-                    1.5 + hash2(z, x) * (h - 2.4),
+                    sprigTop,
                     0.012,
                   );
               } else if (kind === WALL.SCRAP) {
