@@ -10,14 +10,11 @@ const deg = (r: number) => ((r * 180) / Math.PI).toFixed(2);
 const fmt = (v: number) =>
   v >= 100 ? Math.round(v).toString() : (Math.round(v * 10) / 10).toString();
 
-/**
- * The panel for weapon `w` and range stats `s`. `spread`: the weapon's current base spread and the
- * spread the next shot would have (radians).
- */
+/** Weapon stats for the current stance. Both spread values are cone half-angles in radians. */
 export function rangePanelHtml(
   w: WeaponDef,
   s: RangeStats,
-  spread: { base: number; now: number },
+  stance: { move: number; baseSpread: number; shotSpread: number },
 ): string {
   const spec = w.melee
     ? t('{dmg} dmg · hits {n} · reach {r} m · silent', {
@@ -41,20 +38,20 @@ export function rangePanelHtml(
           pct: Math.round(floor * 100),
           max: w.range,
         });
-  const handling = [t('move {pct}%', { pct: Math.round(w.move * 100) })];
+  const movement = t('move {pct}%', { pct: Math.round(stance.move * 100) });
   const shot = s.shot;
   const lines = [
     w.melee || w.thrown
       ? `<b>${t(w.name)}</b> ${spec}`
       : `<b>${t(w.name)}</b> ${spec} · ${t('{rpm} RPM', { rpm: Math.round(60 / w.rate) })} · ${t('mag {n}', { n: w.mag })} · ${t('reload {s} s', { s: w.reload })}`,
-    w.melee || w.thrown ? handling.join(' · ') : `${reach} · ${handling.join(' · ')}`,
+    w.melee || w.thrown ? movement : `${reach} · ${movement}`,
     w.melee || w.thrown
       ? ''
       : t('Spread {base}° · firing +{bloom}° max · moving +{move}° · now {now}°', {
-          base: deg(spread.base),
+          base: deg(stance.baseSpread),
           bloom: deg(w.bloom[1]),
           move: deg(w.moving),
-          now: deg(spread.now),
+          now: deg(stance.shotSpread),
         }),
     !shot
       ? t('Last shot: —')
