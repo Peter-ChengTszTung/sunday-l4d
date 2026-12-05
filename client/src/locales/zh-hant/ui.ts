@@ -36,7 +36,6 @@ export default {
   RESUME: '繼續',
   Resume: '繼續',
   'Resume (Esc)': '繼續（Esc）',
-  'Click to resume': '點一下繼續',
   Pause: '暫停',
   Flashlight: '手電筒',
   FIRE: '射擊',
@@ -47,7 +46,8 @@ export default {
   HEAL: '治療',
   SWAP: '換武器',
   THROW: '投擲',
-  'Click to jump back in. The horde does not wait.': '點一下回到遊戲。屍潮可不會等你。',
+  'Press Esc or select Resume to jump back in. The horde does not wait.':
+    '按 Esc 或選擇「繼續」回到遊戲。屍潮可不會等你。',
   'Next run starts automatically…': '下一輪將自動開始…',
 
   // Lobby (main.ts)
