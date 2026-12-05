@@ -59,7 +59,16 @@ export const RANGE_DUMMIES: RangeDummy[] = [
 ];
 
 /** The rack at the back of the booth: every pickup gun (the pistol is the default sidearm). */
-const RACK: LootKind[] = ['smg', 'shotgun', 'rifle', 'autoshotgun', 'launcher', 'magnum', 'deagle'];
+const RACK: LootKind[] = [
+  'smg',
+  'shotgun',
+  'rifle',
+  'autoshotgun',
+  'launcher',
+  'magnum',
+  'deagle',
+  'stargazer',
+];
 /** Left of the guns: close-in weapons. Right: throwables and a Pillow Vest. */
 const RACK_LEFT: LootKind[] = ['bat', 'machete'],
   RACK_RIGHT: LootKind[] = ['firebomb', 'rattle', 'armor'];

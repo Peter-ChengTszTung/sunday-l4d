@@ -460,8 +460,8 @@ theme: { time: 'day', ... }
   and scope rules; the `'hu'` hold (targets of kind `'hold'`) and `'dr'`; vehicle push-out; targets, waypoints
   (escort: the lead car; carry: the nearest undelivered item, or the area while carrying; split: the nearer switch not
   thrown) and the quest HUD line; `chapterNo` in the intro, lobby and end screen.
-- Keys chosen for now: **right mouse** toggles the scope when the gun in hand has one (it still shoves otherwise; V
-  always shoves), **C** also toggles; **X** puts down a carried item. No touch buttons yet.
+- **Middle mouse** toggles sights and opens the Stargazer's scope. **C** also toggles the scope.
+  **Right mouse** or **V** shoves. **X** puts down a carried item.
 
 ## 9. What each phase 2 agent must build
 
