@@ -17,6 +17,7 @@ import {
   ZTYPES,
   ZT,
   ZSTATE,
+  SLEEP_ACT,
   PSTATE,
   SURVIVORS,
   CHARGER,
@@ -124,6 +125,7 @@ import {
   WS_EXTRA_MAX,
   type Side,
 } from './tuning';
+import { zombieAux } from './types';
 import type {
   Player,
   Zombie,
@@ -174,6 +176,7 @@ const SLOT_OFFS: [number, number][] = [
 ];
 /** A held survivor's 'p' mv (their movement keys) older than this many seconds counts as hands off (the client sends every 0.05 s). */
 const MV_STALE = 0.3;
+const SLEEP_RESTS = [SLEEP_ACT.SWAY, SLEEP_ACT.DOZE, SLEEP_ACT.RUB_EYES] as const;
 
 export type { Player } from './types';
 
@@ -2031,6 +2034,80 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
   }
 
+  /** Campaign sleepers stay within their placed region and off zero-density floor. */
+  private sleeperFloor(z: Zombie, n: number): boolean {
+    const r = this.cd.regions;
+    return !!r.spawnable[n] && (z.region < 0 || (r.regionOf[n] === z.region && r.mult[n] > 0));
+  }
+
+  /** Pick a clear stretch of floor, shortening the walk if the home patch is cramped. */
+  private startSleeperWalk(z: Zombie, from: number, s: NonNullable<Zombie['sleeper']>): boolean {
+    const L = this.L;
+    if (!this.sleeperFloor(z, from)) return false;
+    const [min, max] = WANDERERS.roamTiles;
+    const length = Math.floor(rand(min, max + 1));
+    const first = Math.floor(Math.random() * 4);
+    let best = 0;
+    for (let i = 0; i < 4 && best < length; i++) {
+      const dir = (first + i) % 4;
+      let n = from;
+      for (let steps = 1; steps <= length; steps++) {
+        n = L.adj[n * 4 + dir];
+        if (!this.sleeperFloor(z, n) || L.lvOf(n) !== L.lvOf(from)) break;
+        const to = L.centre(n);
+        to.x += z.offX;
+        to.z += z.offZ;
+        if (Math.hypot(to.x - s.homeX, to.z - s.homeZ) > WANDERERS.roamRadius) break;
+        if (!this.bodyLine(z, to.x, to.z, ZTYPES[z.type].radius, this.doors, true)) break;
+        if (steps > best) {
+          best = steps;
+          s.toX = to.x;
+          s.toZ = to.z;
+        }
+      }
+    }
+    if (best === 0) return false;
+    s.act = SLEEP_ACT.ROAM;
+    s.left = Math.hypot(s.toX - z.x, s.toZ - z.z) / WANDERERS.roamSpeed + 1;
+    return true;
+  }
+
+  /** Only runs while a common is unaware. A short deadline lets one hemmed in by other bodies settle again. */
+  private tickSleeper(z: Zombie, zn: number, dt: number): void {
+    const s = (z.sleeper ??= {
+      homeX: z.x,
+      homeZ: z.z,
+      toX: z.x,
+      toZ: z.z,
+      act: SLEEP_RESTS[Math.floor(Math.random() * SLEEP_RESTS.length)],
+      left: rand(0, WANDERERS.restTime[1]),
+    });
+    s.left -= dt;
+    if (s.act === SLEEP_ACT.ROAM) {
+      const dx = s.toX - z.x,
+        dz = s.toZ - z.z;
+      if (s.left > 0 && Math.hypot(dx, dz) > 0.12) {
+        const { x, y, z: prevZ } = z;
+        this.steer(z, zn, dx, dz, WANDERERS.roamSpeed, ZTYPES[z.type].radius, this.doors, dt);
+        if (
+          z.y === y &&
+          this.sleeperFloor(z, this.nodeOf(z)) &&
+          Math.hypot(z.x - s.homeX, z.z - s.homeZ) <= WANDERERS.roamRadius &&
+          (z.x !== x || z.z !== prevZ)
+        )
+          return;
+        z.x = x;
+        z.y = y;
+        z.z = prevZ;
+      }
+    } else {
+      if (s.left > 0) return;
+      if (this.startSleeperWalk(z, zn, s)) return;
+    }
+    s.act = SLEEP_RESTS[Math.floor(Math.random() * SLEEP_RESTS.length)];
+    s.left = roll(WANDERERS.restTime);
+  }
+
   /** Wake sleepers within `radius` m of a noise at (x, z) on the floor at height y (it carries between storeys). */
   alertNear(x: number, y: number, z: number, radius: number): void {
     for (const zb of this.zombies.values())
@@ -2622,7 +2699,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (flat && want > 0 && this.hTick === this.tickN && !this.anchored(z)) {
       const av = this.avoidV,
         m = want * len;
-      this.avoid(z, r, dx / len, dz / len, m, sp);
+      if (!this.avoid(z, r, dx / len, dz / len, m, sp)) return;
       if (av.cap < m) {
         wx *= av.cap / m;
         wz *= av.cap / m;
@@ -2662,9 +2739,10 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
    * Neighbour avoidance (AVOID) for z (radius r) wanting to walk along unit (ux, uz) at `mag` m/s
    * (top speed `sp`): bodies close by push it away, and one straight ahead caps its speed at its
    * own forward speed. Neighbours from this tick's spatial hash (buildHash), on its own floor.
-   * Writes the push velocity and the speed cap into `avoidV`.
+   * Writes the push velocity and the speed cap into `avoidV`. Returns false if a shuffling sleeper
+   * would bump into another body, so it can stop and rest.
    */
-  private avoid(z: Zombie, r: number, ux: number, uz: number, mag: number, sp: number): void {
+  private avoid(z: Zombie, r: number, ux: number, uz: number, mag: number, sp: number): boolean {
     const L = this.L,
       W = L.W,
       H = L.H,
@@ -2694,6 +2772,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
           if (d2 >= range * range || d2 < 1e-8) continue;
           const dd = Math.sqrt(d2),
             w = Math.min(1, (range - dd) / (range - min * 0.5));
+          if (z.dormant && dd < min + WANDERERS.roamSpeed / TICK_HZ && ox * ux + oz * uz < 0)
+            return false;
           sx += (ox / dd) * w;
           sz += (oz / dd) * w;
           // Straight ahead and close: no faster than it is going (a standing one: slowMin).
@@ -2718,6 +2798,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     av.x = sx * g;
     av.z = sz * g;
     av.cap = cap;
+    return true;
   }
   /** avoid()'s result: push velocity (x, z) and the speed cap. */
   private avoidV = { x: 0, z: 0, cap: 0 };
@@ -5128,6 +5209,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
         this.alertNear(z.x, z.y, z.z, 7);
       } else {
         z.st = ZSTATE.IDLE;
+        if (isCommon(z.type)) this.tickSleeper(z, zn, dt);
         return;
       }
     }
@@ -7398,7 +7480,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
         q.st,
         r2(q.y),
       ];
-      if (q.aux) n.push(q.aux);
+      const aux = zombieAux(q);
+      if (aux) n.push(aux);
       const o = q.sent;
       // A boss's act or flags changing (shared/bosses.ts aux) goes out at once, like a state change.
       if (!this.snapAll && o && o[1] === n[1] && o[5] === n[5] && (o[7] ?? 0) === (n[7] ?? 0)) {

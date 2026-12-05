@@ -41,6 +41,11 @@ export const EYE = 1.2,
 export const WANDERERS = {
   /** Seconds a startled common spends turning and shifting its weight before it runs. */
   alertTime: [0.45, 0.8] as const,
+  /** Seconds spent on an idle action between walks; trips aim for 2–4 tiles at a shuffle (m/s). */
+  restTime: [1.2, 3] as const,
+  roamTiles: [2, 4] as const,
+  roamSpeed: 1.25,
+  roamRadius: 8,
   every: 1,
   act: 40,
   near: 10,

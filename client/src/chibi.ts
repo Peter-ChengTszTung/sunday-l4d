@@ -80,6 +80,9 @@ export interface ChibiLook {
 }
 export type Pose =
   | 'idle'
+  | 'doze'
+  | 'rubEyes'
+  | 'shuffle'
   | 'alert'
   | 'run'
   | 'aim'
@@ -1903,6 +1906,39 @@ export class Chibi implements HordeItem {
                 T.headY *= 0.4;
               } // spoon at the ready
           }
+          break;
+        }
+        case 'doze': {
+          // Chin sinks onto the chest, then lifts as the sleeper catches itself.
+          const nod = (ph * 0.42) % 1;
+          const dip = nod < 0.85 ? nod / 0.85 : (1 - nod) / 0.15;
+          T.headX = -0.18 - dip * 0.48;
+          T.headZ = this.loll + dip * 0.14;
+          T.lean = 0.12 + dip * 0.22;
+          T.aL = T.aR = 0.14;
+          T.bh = 1 + sin(ph * 1.9) * 0.025;
+          break;
+        }
+        case 'rubEyes':
+          // One sleeve brushes the sleepy face while the other arm hangs loose.
+          T.aR = 2.28 + cos(ph * 8) * 0.09;
+          T.aRz = -0.22 + sin(ph * 8) * 0.16;
+          T.aL = 0.12;
+          T.headX = -0.72;
+          T.headY = -0.28;
+          T.headZ = -0.1;
+          T.twist = 0.13;
+          break;
+        case 'shuffle': {
+          const step = sin(ph * 5.4);
+          T.leg = step * 0.44;
+          T.aL = 0.28 - step * 0.16;
+          T.aR = 0.18 + step * 0.16;
+          T.lean = 0.18;
+          T.headX = -0.22;
+          T.headZ = this.loll;
+          T.rootZ = step * 0.055;
+          T.bob = abs(cos(ph * 5.4)) * 0.025;
           break;
         }
         case 'alert': {

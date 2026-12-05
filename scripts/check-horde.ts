@@ -205,6 +205,9 @@ cam.aspectRatio = 2867 / 1516;
 
 const POSES: Pose[] = [
   'idle',
+  'doze',
+  'rubEyes',
+  'shuffle',
   'alert',
   'run',
   'attack',

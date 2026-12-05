@@ -46,6 +46,7 @@ import {
 } from './testbots';
 import type { Room } from './room';
 import type { Player, Zombie } from './types';
+import { zombieAux } from './types';
 
 /** A recorded event: room time, fixed-step count, the event. */
 export interface Recorded {
@@ -796,7 +797,7 @@ export class Sandbox {
       ry: r2(z.ry),
       hp: Math.ceil(z.hp),
       st: z.st,
-      aux: z.aux,
+      aux: zombieAux(z),
       target: z.target,
       dormant: z.dormant,
       stun: r2(z.stun),

@@ -119,6 +119,8 @@ export interface Zombie {
   hitDone: boolean;
   target: number;
   dormant: boolean;
+  /** A dormant common's spawn point, walking destination (metres), activity and seconds left. */
+  sleeper?: { homeX: number; homeZ: number; toX: number; toZ: number; act: number; left: number };
   /** Spawned by a dev 'dbgz' message: survives the dev `calm` switch. */ dbg?: boolean;
   stun: number;
   vx: number;
@@ -194,6 +196,9 @@ export interface Zombie {
   /** Bosses: the module's own state (server/bosses/*.ts), set by its `spawn`; undefined for everything else. */ bs?: unknown;
   /** Never culled as a straggler, however far the team has left it (an Under-Bed waiting at its hide spot). Set by its module. */ keep?: boolean;
 }
+
+/** The activity visible to clients. Hits, shoves and noises can all interrupt a sleeper between ticks. */
+export const zombieAux = (z: Zombie): number => (z.dormant && z.sleeper ? z.sleeper.act : z.aux);
 
 /**
  * A queued horde. Members drip in from hidden cells clustered around `srcs` (spawn cells; a second

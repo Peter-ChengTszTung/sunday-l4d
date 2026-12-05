@@ -1052,6 +1052,9 @@ export const ZSTATE = {
   ALERT: 9,
 } as const;
 
+/** A dormant common's activity, sent in ZombieSnap[7] while its state is IDLE. */
+export const SLEEP_ACT = { SWAY: 0, DOZE: 1, RUB_EYES: 2, ROAM: 3 } as const;
+
 /** Sleep-Charger tuning (metres, seconds, hp). */
 export const CHARGER = {
   minRange: 5,
