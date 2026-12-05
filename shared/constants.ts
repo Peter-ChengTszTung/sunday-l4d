@@ -1048,6 +1048,8 @@ export const ZSTATE = {
   CHARGE: 6,
   PIN: 7,
   RING: 8,
+  /** A common notices a disturbance and gathers itself before chasing. */
+  ALERT: 9,
 } as const;
 
 /** Sleep-Charger tuning (metres, seconds, hp). */

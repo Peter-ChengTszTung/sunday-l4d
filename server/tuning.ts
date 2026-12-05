@@ -39,6 +39,8 @@ export const EYE = 1.2,
  * At the cap, sleepers from spent regions more than `evict` tiles away make room for unspent ones.
  */
 export const WANDERERS = {
+  /** Seconds a startled common spends turning and shifting its weight before it runs. */
+  alertTime: [0.45, 0.8] as const,
   every: 1,
   act: 40,
   near: 10,

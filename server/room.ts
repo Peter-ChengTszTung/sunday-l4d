@@ -2021,10 +2021,21 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
   }
 
+  /** A sleeper has noticed a survivor or heard a noise at (x, z). */
+  private wakeSleeper(z: Zombie, sourceX: number, sourceZ: number): void {
+    z.dormant = false;
+    if (isCommon(z.type)) {
+      z.ry = yawFromTo(z.x, z.z, sourceX, sourceZ);
+      z.st = ZSTATE.ALERT;
+      z.t = roll(WANDERERS.alertTime);
+    }
+  }
+
   /** Wake sleepers within `radius` m of a noise at (x, z) on the floor at height y (it carries between storeys). */
   alertNear(x: number, y: number, z: number, radius: number): void {
     for (const zb of this.zombies.values())
-      if (zb.dormant && Math.hypot(zb.x - x, zb.z - z, zb.y - y) < radius) zb.dormant = false;
+      if (zb.dormant && Math.hypot(zb.x - x, zb.z - z, zb.y - y) < radius)
+        this.wakeSleeper(zb, x, z);
   }
 
   /** The full HitInfo for a hit on `z` by `by` (defaults: see HitInfo). */
@@ -2062,6 +2073,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (!B) dmg = this.specialDamage(z, dmg, by, head, hit);
     z.hp -= dmg;
     z.dormant = false;
+    if (z.st === ZSTATE.ALERT) z.st = ZSTATE.RUN;
     if (z.hold && z.hp > 0) this.blowAmbush(z, 'hurt'); // found out: it fights back now
     if (z.sit && z.hp > 0) this.wakeWeeper(z, by);
     // Enough survivor damage knocks a pinning Charger or a lassoing Snatcher off its victim (the
@@ -5112,7 +5124,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
     if (z.dormant) {
       if (tgt && (d < 5 || (d < 15 && this.sight(z.x, z.y, z.z, tgt.x, tgt.gy, tgt.z)))) {
-        z.dormant = false;
+        this.wakeSleeper(z, tgt.x, tgt.z);
         this.alertNear(z.x, z.y, z.z, 7);
       } else {
         z.st = ZSTATE.IDLE;
@@ -5132,6 +5144,11 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
     if (z.st === ZSTATE.STAGGER) z.st = ZSTATE.RUN;
     if (this.followLure(z, zn, dt)) return;
+    if (z.st === ZSTATE.ALERT) {
+      z.t -= dt;
+      if (z.t > 0) return;
+      z.st = ZSTATE.RUN;
+    }
     if (!tgt) {
       z.st = ZSTATE.IDLE;
       return;

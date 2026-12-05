@@ -80,6 +80,7 @@ export interface ChibiLook {
 }
 export type Pose =
   | 'idle'
+  | 'alert'
   | 'run'
   | 'aim'
   | 'attack'
@@ -1902,6 +1903,19 @@ export class Chibi implements HordeItem {
                 T.headY *= 0.4;
               } // spoon at the ready
           }
+          break;
+        }
+        case 'alert': {
+          // Chin up, one hand out, two short weight shifts before the first full stride.
+          const step = sin(ph * 17);
+          T.headX = 0.28;
+          T.lean = -0.12;
+          T.aL = 1.15;
+          T.aR = 0.55;
+          T.twist = 0.2;
+          T.leg = step * 0.45;
+          T.rootZ = step * 0.09;
+          T.bob = abs(step) * 0.025;
           break;
         }
         case 'run': {

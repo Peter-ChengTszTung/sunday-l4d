@@ -260,6 +260,7 @@ const POSE: Pose[] = [
   'charge',
   'pin',
   'ring',
+  'alert',
 ];
 /**
  * The first time each new kind of infected comes close, one line on how to deal with it (the campaign
