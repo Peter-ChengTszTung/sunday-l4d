@@ -335,21 +335,20 @@ console.log('ok: piercing Desert Eagle round and grenade blast validated');
   console.log(`ok: mounted ${M.kind} manned, fired and let go`);
 }
 
-// What a survivor is busy with reaches the team: a reload, then patching up with the plaster (MEDS 1).
+// A crouch can share a snapshot with a reload or a medical item without changing its index.
 for (const [busy, what] of [
   [ANIM.RELOAD, 'reloading'],
-  [ANIM.HEAL + 1 * ANIM_MED, 'patching up'],
+  [ANIM.CROUCH | (ANIM.HEAL + 1 * ANIM_MED), 'patching up while crouched'],
 ] as const) {
   a.send({ t: 'p', x: pos.x, y: pos.y, z: pos.z, ry: Math.PI, rx: 0, w: 1, a: busy });
   await sleep(150);
   const seen = b.snap!.p.find((p) => p[0] === a.id)![11];
   if (a.snap!.p.find((p) => p[0] === a.id)![7] !== PSTATE.ALIVE) break; // already bitten down: the revive check below covers that
-  if (!(seen & busy & (ANIM.RELOAD | ANIM.HEAL)))
-    fail(`a teammate ${what} is not shown (anim ${seen})`);
+  if ((seen & busy) !== busy) fail(`a teammate ${what} is not shown (anim ${seen})`);
   if (busy & ANIM.HEAL && animMed(seen) !== 1)
     fail(`the med a teammate uses is not shown (anim ${seen})`);
 }
-console.log('ok: reloading and patching up are shown to the team');
+console.log('ok: reloading and patching up while crouched are shown to the team');
 
 // Let Alpha go down, then have Beta revive.
 for (let i = 0; i < 600; i++) {

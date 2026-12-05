@@ -216,7 +216,7 @@ const me = {
   /**
    * `gy`: the floor height you stand on (follows stairs and ladders through `L.moveSlide`); `jy`: how far a
    * jump or knockback has lifted your feet off it; `y` = gy + jy, your feet (sent to the server, and the
-   * camera is PLAYER.eye above it).
+   * camera rises from there according to your stance).
    */
   id: 0,
   x: L.def.spawns[0].x,
@@ -276,6 +276,7 @@ const me = {
   trauma: 0,
   reviving: 0,
   onGround: true,
+  crouched: false,
   /**
    * Held by zombie `pinBy` of type `pinType` (Charger pin, Snatcher lasso, Piggyback ride) since `pinAt`
    * (client clock): no moving, shooting or healing until 'unpin', bar a lasso's self-clear (see selfClear).
@@ -319,6 +320,7 @@ const me = {
 };
 /** Eye-height offset that eases a sudden floor change (a step onto a ledge) out of the camera; 0 on smooth stairs. */
 let camDip = 0;
+let crouchPose = 0;
 /** Put yourself at (x, z) on the floor at height y, feet down (spawn, teleport, checkpoint). */
 function placeMe(x: number, y: number, z: number): void {
   me.x = x;
@@ -328,6 +330,8 @@ function placeMe(x: number, y: number, z: number): void {
   me.y = y;
   me.vy = 0;
   me.onGround = true;
+  me.crouched = false;
+  crouchPose = 0;
   camDip = 0;
 }
 const _mv = { x: 0, y: 0, z: 0 };
@@ -342,8 +346,11 @@ function slideMe(dx: number, dz: number): void {
   me.gy = _mv.y;
 }
 /** Current spread before bloom. */
-const baseSpread = (): number =>
-  (me.scoped ? WEAPONS[me.weapon].scope?.spread : undefined) ?? WEAPONS[me.weapon].spread;
+function baseSpread(): number {
+  const w = WEAPONS[me.weapon];
+  const base = (me.scoped ? w.scope?.spread : undefined) ?? w.spread;
+  return base * (me.crouched ? PLAYER.crouchSpread : 1);
+}
 /** Ankles held by an Under-Bed (a pin by an isRooter zombie, PSTATUS.ROOTED): no walking, jumping, using or healing; everything else still works. */
 const rooted = (): boolean => me.pinned && isRooter(me.pinType);
 /** A carry item is on your shoulder (PSTATUS.CARRY): slow, sidearm only, no scope, no mounted gun. */
@@ -3261,7 +3268,11 @@ function updateMe(dt: number): void {
   let f = 0,
     s = 0;
   const manned = me.mount >= 0 && !!L.def.mounts[me.mount];
-  if (on && !manned && !root) {
+  const canMove = on && !manned && !root;
+  const jump = canMove && me.onGround && (keys.has('Space') || jumpBuf > 0);
+  me.crouched =
+    canMove && me.onGround && !jump && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  if (canMove) {
     f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + touch.moveY;
     s = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + touch.moveX;
   }
@@ -3281,6 +3292,7 @@ function updateMe(dt: number): void {
   );
   const speed =
     PLAYER.speed *
+    (me.crouched ? PLAYER.crouchMove : 1) *
     WEAPONS[me.weapon].move *
     (me.hp < 40 ? 0.82 : 1) *
     (me.slowT > 0 ? 0.55 : 1) *
@@ -3342,7 +3354,7 @@ function updateMe(dt: number): void {
     me.kz *= Math.max(0, 1 - dt * 5);
     // Jumps (and knockback) lift you off whatever floor you are on; you land back on it.
     // Held Space keeps hopping; a buffered press (jumpBuf) catches taps that came and went between two frames.
-    if (on && !manned && !root && (keys.has('Space') || jumpBuf > 0) && me.onGround) {
+    if (jump) {
       me.vy = 6.4;
       me.onGround = false;
       jumpBuf = 0;
@@ -3619,6 +3631,7 @@ function sendPos(): void {
     (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) |
     (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0) |
     (me.scoped ? ANIM.SCOPE : 0) |
+    (me.crouched ? ANIM.CROUCH : 0) |
     (me.aiming ? ANIM.LOB : 0);
   net.send({
     t: 'p',
@@ -3703,9 +3716,11 @@ function updateCamera(dt: number): void {
   const down = me.st === PSTATE.DOWN,
     flat = !down && knocked();
   const pitch = me.pitch + me.recoil;
+  crouchPose += ((me.crouched ? 1 : 0) - crouchPose) * (1 - Math.exp(-16 * dt));
+  const eyeHeight = PLAYER.eye + (PLAYER.crouchEye - PLAYER.eye) * crouchPose;
   // Knocked flat: eye near the floor (client/src/bosses.ts may dress it up).
   cam.x = me.x;
-  cam.y = me.y + camDip + (down ? 0.42 : flat ? 0.5 : PLAYER.eye);
+  cam.y = me.y + camDip + (down ? 0.42 : flat ? 0.5 : eyeHeight);
   cam.z = me.z;
   cam.fx = -Math.sin(me.yaw) * Math.cos(pitch);
   cam.fy = Math.sin(pitch);
@@ -3910,7 +3925,7 @@ function updateHud(dt: number): void {
     openNote = null;
   }
   hud.crosshair(me.st === PSTATE.ALIVE || downShooter());
-  hud.spread(6 + shotSpread() * 260);
+  hud.spread((me.crouched ? 3 : 6) + shotSpread() * 260);
   const solo = roster.size <= 1;
   hud.spectate(
     me.st === PSTATE.DEAD
@@ -4243,7 +4258,7 @@ app.on('update', (dt: number) => {
     updateHud(dt);
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
     vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
-    vm.update(dt, moving, lookDX, lookDY);
+    vm.update(dt, moving, lookDX, lookDY, crouchPose);
     flushOwnShots();
     lookDX = lookDY = 0;
   } else {

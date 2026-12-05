@@ -83,6 +83,7 @@ import {
   HOLD_SCALE,
   DIRS8,
   EYE,
+  isCrouched,
   REACH_DY,
   WANDERERS,
   MIN_SPAWN_DIST,
@@ -2469,7 +2470,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     const T = ZTYPES[z.type],
       cx = Math.cos(p.rx);
     const vx = z.x - p.x,
-      vy = z.y + T.scale * 0.5 - (p.y + PLAYER.eye),
+      vy = z.y + T.scale * 0.5 - (p.y + (isCrouched(p) ? PLAYER.crouchEye : PLAYER.eye)),
       vz = z.z - p.z,
       vl = Math.hypot(vx, vy, vz) || 1;
     const cos = (-Math.sin(p.ry) * cx * vx + Math.sin(p.rx) * vy - Math.cos(p.ry) * cx * vz) / vl;
@@ -6972,7 +6973,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       busy = up && !p.pinned;
     // Rooted by an Under-Bed they still fight: teammates see them reload and scope (nothing else: no meds while held).
     const keep = busy
-      ? ~ANIM.REVIVE
+      ? ~(ANIM.REVIVE | (isCrouched(p) ? 0 : ANIM.CROUCH))
       : up && this.rooter(p)
         ? ANIM.TORCH | ANIM.RELOAD | ANIM.SCOPE
         : ANIM.TORCH;

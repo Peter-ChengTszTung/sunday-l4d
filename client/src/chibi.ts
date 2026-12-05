@@ -31,7 +31,9 @@ import {
   rgb,
   WORLD,
   CHIBI_PARTS,
+  SURVIVOR_PARTS,
 } from './gfx';
+import { SurvivorLegs, LEG_LINK, SOLE } from './survivor-legs';
 import { SURVIVORS, type SurvivorLook } from '../../shared/constants';
 import { Horde, type HordeItem } from './horde';
 import {
@@ -212,7 +214,11 @@ const BODY = 0,
   ARM_L = 2,
   ARM_R = 3,
   LEG_L = 4,
-  LEG_R = 5;
+  LEG_R = 5,
+  SHIN_L = 6,
+  SHIN_R = 7,
+  SHOE_L = 8,
+  SHOE_R = 9;
 // Root-space box that holds every pose (down, leap, raised arms) of every type.
 const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.1, 1.05, 1.05));
 
@@ -1517,7 +1523,8 @@ export class Chibi implements HordeItem {
   readonly legL = new pc.GraphNode();
   readonly legR = new pc.GraphNode();
   private readonly nodes = [this.body, this.head, this.armL, this.armR, this.legL, this.legR];
-  readonly parts = new Float32Array(CHIBI_PARTS * 12);
+  readonly parts: Float32Array;
+  readonly survivorLegs: SurvivorLegs | null;
   phase = Math.random() * 10;
   punch = 0; // hit squash, decays to 0
   /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
@@ -1596,6 +1603,12 @@ export class Chibi implements HordeItem {
       rig = boss ? BOSS_RIG[boss] : null;
     this.boss = boss;
     this.rig = rig;
+    this.parts = new Float32Array((instanced ? CHIBI_PARTS : SURVIVOR_PARTS) * 12);
+    this.survivorLegs = z ? null : new SurvivorLegs();
+    if (this.survivorLegs) {
+      const { shinL, shinR, shoeL, shoeR } = this.survivorLegs;
+      this.nodes.push(shinL, shinR, shoeL, shoeR);
+    }
     const armR = z === 'brute' ? 0.11 : z === 'drooler' ? 0.055 : 0.065;
     const armLen =
       z === 'leaper' || z === 'drooler' || z === 'weeper'
@@ -1634,14 +1647,20 @@ export class Chibi implements HordeItem {
               armR * 1.18,
             ),
           ]),
-          leg = limbGeo(look.pants, 0x2b2540, 0.085, 0.13);
+          thigh = put(mid, look.pants, 0, -LEG_LINK / 2, 0, 0.085, 0.129, 0.09),
+          shin = put(mid, look.pants, 0, -LEG_LINK / 2, 0, 0.076, 0.116, 0.078),
+          shoe = put(mid, 0x2b2540, 0, 0, -0.025, 0.098, SOLE, 0.12);
         return [
           [bodyGeo(look), BODY],
           [headGeo(look), HEAD],
           [arm, ARM_L],
           [arm, ARM_R],
-          [leg, LEG_L],
-          [leg, LEG_R],
+          [thigh, LEG_L],
+          [thigh, LEG_R],
+          [shin, SHIN_L],
+          [shin, SHIN_R],
+          [shoe, SHOE_L],
+          [shoe, SHOE_R],
         ];
       }
       // Per-type arms: the Charger's huge battering arm, the Alarm Clock's clock, the Tinpot's spoon and oven mitt...
@@ -1678,8 +1697,9 @@ export class Chibi implements HordeItem {
             : 0.25;
     this.armY = rig ? rig.armY : 0.72;
     const lx = rig ? rig.legX : z === 'brute' ? 0.17 : 0.11;
-    this.legL.setLocalPosition(-lx, 0.33, 0);
-    this.legR.setLocalPosition(lx, 0.33, 0);
+    const hipY = z ? 0.33 : 2 * LEG_LINK + SOLE;
+    this.legL.setLocalPosition(-lx, hipY, 0);
+    this.legR.setLocalPosition(lx, hipY, 0);
     this.mesh = mesh;
     if (!instanced) {
       const meshInstances = [draw(mesh, toonPartsMat), draw(mesh, outlinePartsMat)];
@@ -2553,6 +2573,9 @@ export class Chibi implements HordeItem {
       T.leg = s * 0.95;
       T.bob = abs(cos(ph * 13)) * 0.05;
     }
+    const crouch = this.survivorLegs?.weight ?? 0;
+    T.lean += 0.58 * crouch;
+    T.bob *= 1 - 0.85 * crouch;
     const k = Math.min(1, dt * 14),
       p = this.p;
     T.legL = T.leg + T.legB;
@@ -2593,7 +2616,12 @@ export class Chibi implements HordeItem {
       this.slamT = Math.max(0, this.slamT - dt);
     }
     setRot(this.root, p.rootX, this.rootYaw, p.rootZ);
-    this.root.setLocalPosition(0, p.rootY, this.rootOff);
+    const hips = this.survivorLegs?.hips;
+    this.root.setLocalPosition(
+      hips?.x ?? 0,
+      p.rootY * (1 - crouch) + (hips?.y ?? 0),
+      this.rootOff + (hips?.z ?? 0),
+    );
     this.root.setLocalScale(1 + pu, p.squash - pu * 0.5, 1 + pu);
     this.place(T.bob);
   }
@@ -2606,13 +2634,25 @@ export class Chibi implements HordeItem {
       ax = this.armX;
     setRot(this.legL, p.legL, 0, -p.legZ);
     setRot(this.legR, p.legR, 0, p.legZ);
+    const legs = this.survivorLegs;
+    const crouch = legs?.weight ?? 0;
+    if (legs) {
+      legs.pose(this.legL, legs.shinL, legs.shoeL, -1);
+      legs.pose(this.legR, legs.shinR, legs.shoeR, 1);
+    }
     // The shoulders ride the torso: round with its twist, forward with its lean, up and down with the step.
     setRot(this.armL, p.aL, 0, p.aLz);
     setRot(this.armR, p.aR, 0, p.aRz);
-    this.armL.setLocalPosition(-ax * ct, this.armY + bob, ax * st - p.lean * 0.05);
-    this.armR.setLocalPosition(ax * ct, this.armY + bob, -ax * st - p.lean * 0.05);
+    const shoulderY = this.armY + bob - 0.04 * crouch;
+    const shoulderZ = -p.lean * 0.05 - 0.06 * crouch;
+    this.armL.setLocalPosition(-ax * ct, shoulderY, ax * st + shoulderZ);
+    this.armR.setLocalPosition(ax * ct, shoulderY, -ax * st + shoulderZ);
     setRot(this.head, p.headX, p.headY, p.headZ);
-    this.head.setLocalPosition(0, this.headBaseY + bob * 1.4, -p.lean * 0.16);
+    this.head.setLocalPosition(
+      0,
+      this.headBaseY + bob * 1.4 - 0.09 * crouch,
+      -p.lean * 0.16 - 0.08 * crouch,
+    );
     const hs = this.headS * p.hs;
     this.head.setLocalScale(hs, hs, hs);
     setRot(this.body, -p.lean * 0.6, p.twist, p.bodyZ);
