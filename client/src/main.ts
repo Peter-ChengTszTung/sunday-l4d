@@ -118,6 +118,9 @@ camera.addComponent('camera', {
 // instead so ultrawide monitors don't get a fish-eye view.
 const FOV_V = 74,
   FOV_H_MAX = 2 * Math.atan(Math.tan((FOV_V * Math.PI) / 360) * (16 / 9));
+const IRON_SIGHTS = { move: 0.65, spread: 0.5, zoom: 1.25, raiseTime: 0.15 };
+/** How far a handheld gun has moved from the hip (0) to the eye (1). */
+let ironSightBlend = 0;
 /** The vertical FOV for this window (see fitFov). */
 let baseFov = FOV_V;
 function fitFov(): void {
@@ -243,6 +246,10 @@ const me = {
   medSel: -1,
   lastLegs: false,
   weapon: 0,
+  sighted: false,
+  get scoped(): boolean {
+    return this.sighted && !!WEAPONS[this.weapon].scope;
+  },
   primary: -1,
   sidearm: 0,
   mag: WEAPONS.map((w) => w.mag),
@@ -304,13 +311,11 @@ const me = {
   pullV: 0,
   pullT: 0,
   /**
-   * Chapter 5 (docs/ch5-contract.md). `scoped`: looking through the scope of the weapon in hand (WeaponDef.scope).
    * `buzzT`: seconds of Espresso buzz left by your own clock (started by your 'heal'; `buzzLie`: seconds it has disagreed
    * with the snapshot's PSTATUS.BUZZ, which wins after half a second). `holdUse`: the split switch (a pickup id) you are
    * holding E on, -1 = none, and `holdUseT`: seconds until the server is told again. `carryFrom`: the weapon in hand
    * when you picked a carry item up (-1: not carrying), back in hand when it leaves your shoulder.
    */
-  scoped: false,
   buzzT: 0,
   buzzLie: 0,
   holdUse: -1,
@@ -342,35 +347,48 @@ function slideMe(dx: number, dz: number): void {
   me.gy = _mv.y;
 }
 /** Current spread before bloom. */
-const baseSpread = (): number =>
-  (me.scoped ? WEAPONS[me.weapon].scope?.spread : undefined) ?? WEAPONS[me.weapon].spread;
+function baseSpread(): number {
+  const w = WEAPONS[me.weapon];
+  return me.sighted ? (w.scope?.spread ?? w.spread * IRON_SIGHTS.spread) : w.spread;
+}
+/** Walk speed multiplier from the equipped weapon and its aiming stance. */
+function weaponMove(): number {
+  const w = WEAPONS[me.weapon];
+  return w.move * (me.sighted ? (w.scope?.move ?? IRON_SIGHTS.move) : 1);
+}
 /** Ankles held by an Under-Bed (a pin by an isRooter zombie, PSTATUS.ROOTED): no walking, jumping, using or healing; everything else still works. */
 const rooted = (): boolean => me.pinned && isRooter(me.pinType);
 /** A carry item is on your shoulder (PSTATUS.CARRY): slow, sidearm only, no scope, no mounted gun. */
 const carrying = (): boolean => (me.status & PSTATUS.CARRY) !== 0 && me.st === PSTATE.ALIVE;
 /** An Espresso is working (ESPRESSO): faster feet, faster hands. */
 const buzzing = (): boolean => me.buzzT > 0;
-/**
- * Look into or out of the scope of the weapon in hand (WeaponDef.scope). Refused without one, and while reloading,
- * carrying, knocked flat, held (rooted you may), down or on a mounted gun. The scope is yours alone: the server only
- * hears ANIM.SCOPE so teammates can pose you.
- */
-function setScope(on: boolean): void {
-  if (
-    on &&
-    (!WEAPONS[me.weapon].scope ||
-      me.st !== PSTATE.ALIVE ||
-      me.reloadT > 0 ||
-      carrying() ||
-      me.kdT > 0 ||
-      (me.pinned && !rooted()) ||
-      me.mount >= 0)
-  )
-    on = false;
-  if (on === me.scoped) return;
-  me.scoped = on;
-  sfx.scope(on);
-  ch5.scope(on);
+/** Raising a handheld gun uses its scope if it has one. Rooted survivors can still aim. */
+function canSight(): boolean {
+  const slot = WEAPONS[me.weapon].slot;
+  return (
+    (slot === 'primary' || slot === 'sidearm') &&
+    active() &&
+    me.st === PSTATE.ALIVE &&
+    me.reloadT <= 0 &&
+    me.healT <= 0 &&
+    !carrying() &&
+    !knocked() &&
+    (!me.pinned || rooted()) &&
+    me.mount < 0
+  );
+}
+function setSighted(on: boolean): void {
+  if (on === me.sighted || (on && !canSight())) return;
+  me.sighted = on;
+  if (WEAPONS[me.weapon].scope) {
+    sfx.scope(on);
+    ch5.scope(on);
+  }
+}
+/** A magnified view turns more slowly for the same mouse or touch movement. */
+function sightLookScale(): number {
+  if (me.scoped) return WEAPONS[me.weapon].scope!.sens;
+  return 1 / (1 + ironSightBlend * (IRON_SIGHTS.zoom - 1));
 }
 /** Spread added by moving (scaled by speed) and by being in the air (WeaponDef.moving). */
 function moveSpread(): number {
@@ -560,9 +578,8 @@ function pressKey(code: string): void {
     case 'KeyV':
       shove();
       break;
-    // Chapter 5: C looks through a scope (right mouse does too, with a scoped gun in hand); X puts down what you carry.
     case 'KeyC':
-      setScope(!me.scoped);
+      if (WEAPONS[me.weapon].scope) setSighted(!me.sighted);
       break;
     case 'KeyX':
       if (carrying()) {
@@ -592,13 +609,14 @@ function releaseKey(code: string): void {
   if (code === 'KeyQ') me.healLatch = false;
 }
 window.addEventListener('blur', () => {
+  setSighted(false);
   keys.clear();
   mouse.left = false;
   touch.release();
 });
 document.addEventListener('mousemove', (e) => {
   if (!locked || me.st === PSTATE.DEAD) return;
-  const sens = 0.0023 * (me.scoped ? (WEAPONS[me.weapon].scope?.sens ?? 1) : 1);
+  const sens = 0.0023 * sightLookScale();
   me.yaw -= e.movementX * sens;
   me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * sens));
   lookDX += e.movementX;
@@ -607,17 +625,19 @@ document.addEventListener('mousemove', (e) => {
 document.addEventListener('mousedown', (e) => {
   if (!inGame || fromTouch()) return;
   sfx.unlock();
+  if (e.button === 1) {
+    if (active()) {
+      e.preventDefault(); // middle-click normally starts browser autoscroll
+      setSighted(!me.sighted);
+    }
+    return;
+  }
   if (!locked && !DEBUG) {
     if (!ended) lockPointer();
     return;
   }
   if (e.button === 0) mouse.left = true;
-  // Right mouse: with a scoped gun in hand, the scope (V always shoves); otherwise a shove, as V. Even with a scoped gun
-  // it shoves when a shove is what the moment wants (shoveFirst): something in your face, or at your ankles.
-  if (e.button === 2 && me.mount < 0) {
-    if (WEAPONS[me.weapon].scope && active() && (me.scoped || !shoveFirst())) setScope(!me.scoped);
-    else shove();
-  }
+  if (e.button === 2 && me.mount < 0) shove();
 });
 document.addEventListener('mouseup', (e) => {
   if (e.button === 0 && !fromTouch()) mouse.left = false;
@@ -671,7 +691,7 @@ const touch = new TouchControls({
   },
   look(dx, dy) {
     if (!active() || me.st === PSTATE.DEAD) return;
-    const k = me.scoped ? (WEAPONS[me.weapon].scope?.sens ?? 1) : 1;
+    const k = sightLookScale();
     me.yaw -= dx * k;
     me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - dy * k));
     lookDX += dx / 0.0023;
@@ -682,6 +702,7 @@ const touch = new TouchControls({
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   if (!locked) {
+    setSighted(false);
     keys.clear();
     mouse.left = false;
   }
@@ -693,7 +714,8 @@ document.addEventListener('pointerlockchange', () => {
 let downFrom = -1;
 /** Put weapon `i` in hand without the alive-only checks of `switchWeapon` (going down, getting up). */
 function equip(i: number): void {
-  setScope(false);
+  setSighted(false);
+  ironSightBlend = 0;
   me.weapon = i;
   me.reloadT = 0;
   me.fireCd = Math.max(me.fireCd, 0.3);
@@ -799,7 +821,7 @@ function startReload(): void {
     return;
   // Held: no reloading (swallowed you may: you can still fire from inside; rooted too). Knocked flat: not either.
   if ((me.pinned && !gutShooter() && !rooted()) || knocked()) return;
-  setScope(false);
+  setSighted(false);
   me.reloadT = w.reload;
   sfx.reload(me.weapon);
 }
@@ -969,6 +991,7 @@ function throwIt(): void {
     !active()
   )
     return;
+  setSighted(false);
   me.aiming = false;
   doThrow(k);
 }
@@ -1367,6 +1390,7 @@ function shove(): void {
   // Same fatigue rule as the server (onShove), so a tired shove isn't shown and then ignored.
   const fat = shoveFatigue(me.shoveFat, me.shoveRest);
   if (me.shoveRest < shoveCooldown(fat)) return;
+  setSighted(false);
   me.shoveFat = fat + 1;
   me.shoveRest = 0;
   if (fat < PLAYER.shoveMax && me.shoveFat >= PLAYER.shoveMax)
@@ -1392,31 +1416,6 @@ function shove(): void {
       fx.burst({ x: z.x, y: z.y + 0.9, z: z.z }, 0xffffff, 2, 3, 0.1, true, 0.25, 3);
     }
   }
-}
-
-/**
- * Right mouse with a scoped gun in hand and the scope down: shove rather than scope? Yes when an Under-Bed has your
- * ankles, or when a zombie or a rooted teammate stands in shove reach in front of you (a shove would land).
- */
-function shoveFirst(): boolean {
-  if (rooted()) return true;
-  const fxd = -Math.sin(me.yaw),
-    fzd = -Math.cos(me.yaw);
-  const inReach = (x: number, y: number, z: number): boolean => {
-    const dx = x - me.x,
-      dz = z - me.z,
-      d = Math.hypot(dx, dz);
-    return (
-      d < PLAYER.shoveRange + 0.4 &&
-      d > 0.01 &&
-      (dx * fxd + dz * fzd) / d > 0.3 &&
-      Math.abs(y - me.gy) < MELEE_DY
-    );
-  };
-  for (const z of zeds.values()) if (inReach(z.x, z.y, z.z)) return true;
-  for (const m of mates.values())
-    if (m.st === PSTATE.ALIVE && m.status & PSTATUS.ROOTED && inReach(m.x, m.y, m.z)) return true;
-  return false;
 }
 
 // ------------------------------------------------------------- interactions
@@ -1766,7 +1765,7 @@ function applyPlayers(list: PlayerSnap[]): void {
     if (id !== me.id) continue;
     if (st !== me.st) {
       if (st === PSTATE.DOWN) {
-        setScope(false);
+        setSighted(false);
         ch5ui.fumbleT = 0;
         hud.banner(t('You are down!'), true);
         sfx.down();
@@ -1872,7 +1871,7 @@ function onEvent(ev: GameEvent): void {
       me.buzzT = 0;
       me.holdUse = -1;
       me.carryFrom = -1;
-      setScope(false);
+      setSighted(false);
       ch5.clear();
       qx = null;
       ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0;
@@ -2350,7 +2349,7 @@ function onEvent(ev: GameEvent): void {
         break;
       }
       if (ev[1] === me.id) {
-        setScope(false);
+        setSighted(false);
         ch5ui.fumbleT = 0;
         Object.assign(me, {
           pinned: true,
@@ -2559,7 +2558,7 @@ function onEvent(ev: GameEvent): void {
         me.kdT = secs;
         if (secs > 0) {
           ch5ui.fumbleT = 0;
-          setScope(false);
+          setSighted(false);
           me.reloadT = 0;
           me.healT = 0;
           me.aiming = false;
@@ -2727,7 +2726,7 @@ net.onMessage = (m: ServerMsg) => {
         armor: 0,
         pinned: false,
         mount: -1,
-        scoped: false,
+        sighted: false,
         buzzT: 0,
         holdUse: -1,
         carryFrom: -1,
@@ -2918,6 +2917,8 @@ function enterRange(): void {
 
 function leaveRange(): void {
   if (!range) return;
+  setSighted(false);
+  ironSightBlend = 0;
   range = null;
   net.local = null;
   inGame = false;
@@ -2954,8 +2955,9 @@ $('leaverange').addEventListener('click', leaveRange);
 function updateRangePanel(): void {
   if (!range) return;
   const html = rangePanelHtml(WEAPONS[me.weapon], range.stats, {
-    base: baseSpread(),
-    now: shotSpread(),
+    move: weaponMove(),
+    baseSpread: baseSpread(),
+    shotSpread: shotSpread(),
   });
   if (html !== rangeHtml) {
     rangeHtml = html;
@@ -3244,12 +3246,7 @@ function updateMe(dt: number): void {
     me.buzzT = bit ? Math.max(me.buzzT, 1) : 0;
     me.buzzLie = 0;
   }
-  // The scope comes down by itself when it can't be up (weapon gone, carrying, held, on a gun).
-  if (
-    me.scoped &&
-    (!alive || !WEAPONS[me.weapon].scope || carrying() || (me.pinned && !root) || me.mount >= 0)
-  )
-    setScope(false);
+  if (me.sighted && !canSight()) setSighted(false);
   me.fireCd -= dt;
   me.shoveRest += dt;
   me.slowT -= dt;
@@ -3281,16 +3278,15 @@ function updateMe(dt: number): void {
   );
   const speed =
     PLAYER.speed *
-    WEAPONS[me.weapon].move *
+    weaponMove() *
     (me.hp < 40 ? 0.82 : 1) *
     (me.slowT > 0 ? 0.55 : 1) *
     (me.healT > 0 ? (MEDS[me.medSel]?.move ?? 0.35) : 1) *
     (me.sheetT > 0 ? SHEET_MOVE : 1) *
     ladder *
-    // Chapter 5: an Espresso buzz, a drum on your shoulder (lighter going alone), an eye to the scope.
+    // An Espresso buzz and a drum on your shoulder (lighter going alone).
     (buzzing() ? ESPRESSO.move : 1) *
-    (carrying() ? (roster.size <= 1 ? CARRY.soloMove : CARRY.move) : 1) *
-    (me.scoped ? (WEAPONS[me.weapon].scope?.move ?? 1) : 1);
+    (carrying() ? (roster.size <= 1 ? CARRY.soloMove : CARRY.move) : 1);
   const sin = Math.sin(me.yaw),
     cos = Math.cos(me.yaw);
   const wx = ((-sin * f + cos * s) / len) * speed,
@@ -3503,7 +3499,7 @@ function updateMe(dt: number): void {
   if (healing) {
     if (me.healT === 0) {
       sfx.bandage();
-      setScope(false);
+      setSighted(false);
     }
     me.healT += dt;
     if (me.healT >= medTime(mk)) {
@@ -3618,7 +3614,7 @@ function sendPos(): void {
     (torchOn ? ANIM.TORCH : 0) |
     (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) |
     (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0) |
-    (me.scoped ? ANIM.SCOPE : 0) |
+    (me.sighted ? ANIM.SCOPE : 0) |
     (me.aiming ? ANIM.LOB : 0);
   net.send({
     t: 'p',
@@ -3663,11 +3659,16 @@ function updateSelfBody(dt: number, show: boolean): void {
 }
 
 function updateCamera(dt: number): void {
-  // Through a scope the view narrows to its field (WeaponDef.scope.fov), on a wide screen no wider than the unscoped one.
+  const scope = WEAPONS[me.weapon].scope;
+  const step = dt / IRON_SIGHTS.raiseTime;
+  ironSightBlend =
+    me.sighted && !scope ? Math.min(1, ironSightBlend + step) : Math.max(0, ironSightBlend - step);
   camera.camera!.fov =
-    me.scoped && me.st === PSTATE.ALIVE
-      ? Math.min(baseFov, WEAPONS[me.weapon].scope?.fov ?? baseFov)
-      : baseFov;
+    me.sighted && scope
+      ? Math.min(baseFov, scope.fov)
+      : ironSightBlend > 0
+        ? 2 * RAD * Math.atan(Math.tan(baseFov / (2 * RAD)) * sightLookScale())
+        : baseFov;
   me.trauma = Math.max(0, me.trauma - dt * 2.2);
   const shake = me.trauma * me.trauma * 0.05;
   if (me.st === PSTATE.DEAD) {
@@ -3849,7 +3850,7 @@ function updateHud(dt: number): void {
     );
   else
     hud.setAmmo(
-      w.scope && !me.scoped && !touch.enabled ? `${t(w.name)} · ${t('RMB / C: scope')}` : t(w.name),
+      w.scope && !me.scoped && !touch.enabled ? `${t(w.name)} · ${t('MMB: scope')}` : t(w.name),
       w.melee ? Infinity : held >= 0 ? me.thr[held] : me.mag[me.weapon],
       held >= 0 ? -1 : me.reserve[me.weapon],
       w.mag,
@@ -3909,7 +3910,7 @@ function updateHud(dt: number): void {
     hud.note(null);
     openNote = null;
   }
-  hud.crosshair(me.st === PSTATE.ALIVE || downShooter());
+  hud.crosshair(me.st === PSTATE.ALIVE || downShooter(), me.sighted);
   hud.spread(6 + shotSpread() * 260);
   const solo = roster.size <= 1;
   hud.spectate(
@@ -4243,7 +4244,7 @@ app.on('update', (dt: number) => {
     updateHud(dt);
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
     vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
-    vm.update(dt, moving, lookDX, lookDY);
+    vm.update(dt, moving, lookDX, lookDY, ironSightBlend);
     flushOwnShots();
     lookDX = lookDY = 0;
   } else {

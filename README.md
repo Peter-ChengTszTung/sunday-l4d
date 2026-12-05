@@ -34,6 +34,7 @@ the URL hash), and opening it shows a one-click join.
 | ------------------- | ------------------------------------------------------------------ |
 | `WASD` / mouse      | move / aim                                                         |
 | `LMB`               | shoot                                                              |
+| `MMB`               | toggle aim down sights (opens the Stargazer's scope)               |
 | `RMB`               | shove (staggers zombies around you)                                |
 | `R`                 | reload                                                             |
 | `E`                 | pick up / use, hold to help up a downed teammate                   |
@@ -64,7 +65,8 @@ damage out to a distance, then falling off to a floor (shotguns hit hard up clos
 tickle at 20 m; rifle and magnum hold up far longer) and nothing past its maximum range. Heavy
 guns slow you a little. Accuracy is per gun too: holding the trigger widens the spray (the SMG
 settles fast; the rifle stays tight in bursts but drifts on long full-auto), and running or
-jumping throws shots wide. **V** (or right mouse) shoves with any weapon. Guns are
+jumping throws shots wide. Click the mouse wheel to steady your aim and walk more slowly.
+Click it again to lower the gun. **V** shoves with any weapon. Guns are
 single-use: the first survivor to grab one takes it, so share them out. Each ammo pile refills
 every survivor once. Medkits (one carried, healing most of your missing health) are rolled each
 attempt and scale with the squad's size. Loot comes back on a checkpoint restart.
