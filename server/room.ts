@@ -17,6 +17,7 @@ import {
   ZTYPES,
   ZT,
   ZSTATE,
+  SLEEP_ACT,
   PSTATE,
   SURVIVORS,
   CHARGER,
@@ -124,6 +125,8 @@ import {
   WS_EXTRA_MAX,
   type Side,
 } from './tuning';
+import { zombieAux } from './types';
+import { chaseClimb, tickClimb } from './climbing';
 import type {
   Player,
   Zombie,
@@ -174,6 +177,7 @@ const SLOT_OFFS: [number, number][] = [
 ];
 /** A held survivor's 'p' mv (their movement keys) older than this many seconds counts as hands off (the client sends every 0.05 s). */
 const MV_STALE = 0.3;
+const SLEEP_RESTS = [SLEEP_ACT.SWAY, SLEEP_ACT.DOZE, SLEEP_ACT.RUB_EYES] as const;
 
 export type { Player } from './types';
 
@@ -193,7 +197,7 @@ interface Pick {
  * target; `level`: on the same floor (or flight of stairs); `seen`: memoised sight (-1 = not yet
  * tested this tick, see `sees`). `go`: the door mask for this tick's movement.
  */
-interface ZCtx {
+export interface ZCtx {
   dt: number;
   go: number;
   players: Player[];
@@ -347,6 +351,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   private stepNode = 0;
   /** Ladder node -> zombies on (or stepping onto) it this tick (at most `diff.ladder`, see updateZombies). */
   private onLadder = new Map<number, number>();
+  private climbCells = new Set<number>();
   /** Scratch reused by every zombie in updateZombies (pickTarget's result, the handlers' context). */
   private pick: Pick = { tgt: null, d: Infinity, field: this.flow };
   private zc: ZCtx = {
@@ -2021,10 +2026,95 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
   }
 
+  /** A sleeper has noticed a survivor or heard a noise at (x, z). */
+  private wakeSleeper(z: Zombie, sourceX: number, sourceZ: number): void {
+    z.dormant = false;
+    if (isCommon(z.type)) {
+      z.ry = yawFromTo(z.x, z.z, sourceX, sourceZ);
+      z.st = ZSTATE.ALERT;
+      z.t = roll(WANDERERS.alertTime);
+    }
+  }
+
+  /** Campaign sleepers stay within their placed region and off zero-density floor. */
+  private sleeperFloor(z: Zombie, n: number): boolean {
+    const r = this.cd.regions;
+    return !!r.spawnable[n] && (z.region < 0 || (r.regionOf[n] === z.region && r.mult[n] > 0));
+  }
+
+  /** Pick a clear stretch of floor, shortening the walk if the home patch is cramped. */
+  private startSleeperWalk(z: Zombie, from: number, s: NonNullable<Zombie['sleeper']>): boolean {
+    const L = this.L;
+    if (!this.sleeperFloor(z, from)) return false;
+    const [min, max] = WANDERERS.roamTiles;
+    const length = Math.floor(rand(min, max + 1));
+    const first = Math.floor(Math.random() * 4);
+    let best = 0;
+    for (let i = 0; i < 4 && best < length; i++) {
+      const dir = (first + i) % 4;
+      let n = from;
+      for (let steps = 1; steps <= length; steps++) {
+        n = L.adj[n * 4 + dir];
+        if (!this.sleeperFloor(z, n) || L.lvOf(n) !== L.lvOf(from)) break;
+        const to = L.centre(n);
+        to.x += z.offX;
+        to.z += z.offZ;
+        if (Math.hypot(to.x - s.homeX, to.z - s.homeZ) > WANDERERS.roamRadius) break;
+        if (!this.bodyLine(z, to.x, to.z, ZTYPES[z.type].radius, this.doors, true)) break;
+        if (steps > best) {
+          best = steps;
+          s.toX = to.x;
+          s.toZ = to.z;
+        }
+      }
+    }
+    if (best === 0) return false;
+    s.act = SLEEP_ACT.ROAM;
+    s.left = Math.hypot(s.toX - z.x, s.toZ - z.z) / WANDERERS.roamSpeed + 1;
+    return true;
+  }
+
+  /** Only runs while a common is unaware. A short deadline lets one hemmed in by other bodies settle again. */
+  private tickSleeper(z: Zombie, zn: number, dt: number): void {
+    const s = (z.sleeper ??= {
+      homeX: z.x,
+      homeZ: z.z,
+      toX: z.x,
+      toZ: z.z,
+      act: SLEEP_RESTS[Math.floor(Math.random() * SLEEP_RESTS.length)],
+      left: rand(0, WANDERERS.restTime[1]),
+    });
+    s.left -= dt;
+    if (s.act === SLEEP_ACT.ROAM) {
+      const dx = s.toX - z.x,
+        dz = s.toZ - z.z;
+      if (s.left > 0 && Math.hypot(dx, dz) > 0.12) {
+        const { x, y, z: prevZ } = z;
+        this.steer(z, zn, dx, dz, WANDERERS.roamSpeed, ZTYPES[z.type].radius, this.doors, dt);
+        if (
+          z.y === y &&
+          this.sleeperFloor(z, this.nodeOf(z)) &&
+          Math.hypot(z.x - s.homeX, z.z - s.homeZ) <= WANDERERS.roamRadius &&
+          (z.x !== x || z.z !== prevZ)
+        )
+          return;
+        z.x = x;
+        z.y = y;
+        z.z = prevZ;
+      }
+    } else {
+      if (s.left > 0) return;
+      if (this.startSleeperWalk(z, zn, s)) return;
+    }
+    s.act = SLEEP_RESTS[Math.floor(Math.random() * SLEEP_RESTS.length)];
+    s.left = roll(WANDERERS.restTime);
+  }
+
   /** Wake sleepers within `radius` m of a noise at (x, z) on the floor at height y (it carries between storeys). */
   alertNear(x: number, y: number, z: number, radius: number): void {
     for (const zb of this.zombies.values())
-      if (zb.dormant && Math.hypot(zb.x - x, zb.z - z, zb.y - y) < radius) zb.dormant = false;
+      if (zb.dormant && Math.hypot(zb.x - x, zb.z - z, zb.y - y) < radius)
+        this.wakeSleeper(zb, x, z);
   }
 
   /** The full HitInfo for a hit on `z` by `by` (defaults: see HitInfo). */
@@ -2062,6 +2152,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (!B) dmg = this.specialDamage(z, dmg, by, head, hit);
     z.hp -= dmg;
     z.dormant = false;
+    if (z.st === ZSTATE.ALERT) z.st = ZSTATE.RUN;
     if (z.hold && z.hp > 0) this.blowAmbush(z, 'hurt'); // found out: it fights back now
     if (z.sit && z.hp > 0) this.wakeWeeper(z, by);
     // Enough survivor damage knocks a pinning Charger or a lassoing Snatcher off its victim (the
@@ -2610,7 +2701,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (flat && want > 0 && this.hTick === this.tickN && !this.anchored(z)) {
       const av = this.avoidV,
         m = want * len;
-      this.avoid(z, r, dx / len, dz / len, m, sp);
+      if (!this.avoid(z, r, dx / len, dz / len, m, sp)) return;
       if (av.cap < m) {
         wx *= av.cap / m;
         wz *= av.cap / m;
@@ -2650,9 +2741,10 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
    * Neighbour avoidance (AVOID) for z (radius r) wanting to walk along unit (ux, uz) at `mag` m/s
    * (top speed `sp`): bodies close by push it away, and one straight ahead caps its speed at its
    * own forward speed. Neighbours from this tick's spatial hash (buildHash), on its own floor.
-   * Writes the push velocity and the speed cap into `avoidV`.
+   * Writes the push velocity and the speed cap into `avoidV`. Returns false if a shuffling sleeper
+   * would bump into another body, so it can stop and rest.
    */
-  private avoid(z: Zombie, r: number, ux: number, uz: number, mag: number, sp: number): void {
+  private avoid(z: Zombie, r: number, ux: number, uz: number, mag: number, sp: number): boolean {
     const L = this.L,
       W = L.W,
       H = L.H,
@@ -2682,6 +2774,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
           if (d2 >= range * range || d2 < 1e-8) continue;
           const dd = Math.sqrt(d2),
             w = Math.min(1, (range - dd) / (range - min * 0.5));
+          if (z.dormant && dd < min + WANDERERS.roamSpeed / TICK_HZ && ox * ux + oz * uz < 0)
+            return false;
           sx += (ox / dd) * w;
           sz += (oz / dd) * w;
           // Straight ahead and close: no faster than it is going (a standing one: slowMin).
@@ -2706,6 +2800,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     av.x = sx * g;
     av.z = sz * g;
     av.cap = cap;
+    return true;
   }
   /** avoid()'s result: push velocity (x, z) and the speed cap. */
   private avoidV = { x: 0, z: 0, cap: 0 };
@@ -4997,9 +5092,10 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     return e.ok ? e.f : null;
   }
 
-  /** Zombies the soft separation never pushes: the Brute, and Chargers mid-rush or pinning. */
+  /** Bodies that hold their position during crowd separation, including a common mid-climb. */
   private anchored(z: Zombie): boolean {
     return (
+      !!z.climb ||
       isBoss(z.type) ||
       z.sit ||
       z.st === ZSTATE.PIN ||
@@ -5040,13 +5136,16 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     this.checkPins();
     const ladders = this.onLadder;
     ladders.clear();
-    if (L.levels > 1)
-      for (const z of zs) {
-        if (z.hp > 0 && !z.dormant) {
-          const n = this.nodeOf(z);
-          if (L.isLadder(n)) ladders.set(n, (ladders.get(n) ?? 0) + 1);
-        }
+    this.climbCells.clear();
+    for (const z of zs) {
+      if (z.hp <= 0 || z.dormant) continue;
+      if (z.climb) {
+        for (const n of z.climb.link.cells) this.climbCells.add(n);
+      } else if (L.levels > 1) {
+        const n = this.nodeOf(z);
+        if (L.isLadder(n)) ladders.set(n, (ladders.get(n) ?? 0) + 1);
       }
+    }
 
     const c = this.zc;
     c.dt = dt;
@@ -5094,6 +5193,12 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       B.tick(z, this, dt);
       return;
     }
+    // Feet over cover aren't on a walkable node until the landing. Finish the crossing
+    // (or fall back from a shove) before asking the ordinary walk field for another step.
+    if (z.climb) {
+      tickClimb(z, dt);
+      return;
+    }
     const pk = this.pickTarget(z, zn, T, c.players, loner);
     let tgt = pk.tgt,
       d = pk.d,
@@ -5112,10 +5217,11 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
     if (z.dormant) {
       if (tgt && (d < 5 || (d < 15 && this.sight(z.x, z.y, z.z, tgt.x, tgt.gy, tgt.z)))) {
-        z.dormant = false;
+        this.wakeSleeper(z, tgt.x, tgt.z);
         this.alertNear(z.x, z.y, z.z, 7);
       } else {
         z.st = ZSTATE.IDLE;
+        if (isCommon(z.type)) this.tickSleeper(z, zn, dt);
         return;
       }
     }
@@ -5132,6 +5238,11 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     }
     if (z.st === ZSTATE.STAGGER) z.st = ZSTATE.RUN;
     if (this.followLure(z, zn, dt)) return;
+    if (z.st === ZSTATE.ALERT) {
+      z.t -= dt;
+      if (z.t > 0) return;
+      z.st = ZSTATE.RUN;
+    }
     if (!tgt) {
       z.st = ZSTATE.IDLE;
       return;
@@ -6536,6 +6647,31 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       dx = target.x - z.x;
       dz = target.z - z.z;
     } else {
+      const link =
+        isCommon(z.type) &&
+        chaseClimb(this.cd, c, this.climbCells, (foot) =>
+          this.bodyLine(z, foot.x, foot.z, T.radius, c.go, this.flatNode(zn)),
+        );
+      if (link) {
+        const foot = link.foot;
+        // Bodies in a group can't all stand on the tile centre. A walker within reach
+        // grabs the lip from where it stands and lines up during the pull-up.
+        const reach = this.flatNode(zn) ? 0.65 : 0.12;
+        if (Math.hypot(z.x - foot.x, z.z - foot.z) < reach) {
+          z.ry = yawFromTo(foot.x, foot.z, link.land.x, link.land.z);
+          if (link.cells.some((n) => this.climbCells.has(n))) {
+            z.st = ZSTATE.IDLE;
+            return;
+          }
+          z.climb = { link, start: { x: z.x, y: z.y, z: z.z }, progress: 0, retreat: false };
+          for (const n of link.cells) this.climbCells.add(n);
+          z.st = ZSTATE.CLIMB;
+          tickClimb(z, dt);
+          return;
+        }
+        this.walkTo(z, foot, 1, dt);
+        return;
+      }
       if (field[zn] >= INF) {
         z.st = ZSTATE.IDLE;
         return;
@@ -6805,7 +6941,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     let owed = 0,
       culled = 0;
     for (const z of zs) {
-      if (z.dormant || isBoss(z.type) || z.sit || z.keep || z.hp <= 0) continue;
+      if (z.dormant || z.climb || isBoss(z.type) || z.sit || z.keep || z.hp <= 0) continue;
       if (this.flow[this.nodeOf(z)] <= C.tiles || this.inSight(z.x, z.y, z.z, watch)) continue;
       // Zombies near a downed survivor left behind stay: they are that survivor's problem, not stragglers.
       if (downed.some((p) => (p.x - z.x) ** 2 + (p.z - z.z) ** 2 + (p.gy - z.y) ** 2 < g2))
@@ -7381,7 +7517,8 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
         q.st,
         r2(q.y),
       ];
-      if (q.aux) n.push(q.aux);
+      const aux = zombieAux(q);
+      if (aux) n.push(aux);
       const o = q.sent;
       // A boss's act or flags changing (shared/bosses.ts aux) goes out at once, like a state change.
       if (!this.snapAll && o && o[1] === n[1] && o[5] === n[5] && (o[7] ?? 0) === (n[7] ?? 0)) {

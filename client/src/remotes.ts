@@ -8,6 +8,7 @@ import {
   ZTYPES,
   ZT,
   ZSTATE,
+  SLEEP_ACT,
   PSTATE,
   PSTATUS,
   SURVIVORS,
@@ -260,7 +261,21 @@ const POSE: Pose[] = [
   'charge',
   'pin',
   'ring',
+  'alert',
+  'climb',
 ];
+const SLEEP_POSE: Record<number, Pose> = {
+  [SLEEP_ACT.SWAY]: 'idle',
+  [SLEEP_ACT.DOZE]: 'doze',
+  [SLEEP_ACT.RUB_EYES]: 'rubEyes',
+  [SLEEP_ACT.ROAM]: 'shuffle',
+};
+
+function zombiePose(z: Zed): Pose {
+  if (z.st !== ZSTATE.IDLE) return POSE[z.st] ?? 'idle';
+  if (z.type === ZT.WEEPER) return 'sit';
+  return isCommon(z.type) ? (SLEEP_POSE[z.aux] ?? 'idle') : 'idle';
+}
 /**
  * The first time each new kind of infected comes close, one line on how to deal with it (the campaign
  * introduces them one at a time, see shared/constants.ts INTRO). Once per page load.
@@ -954,12 +969,7 @@ export class Remotes {
           z.seen &&
           (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 > ASLEEP_FAR * ASLEEP_FAR;
         if (!lazy || z.idleT >= 1 / ASLEEP_HZ) {
-          z.chibi.animate(
-            z.type === ZT.WEEPER && z.st === ZSTATE.IDLE ? 'sit' : (POSE[z.st] ?? 'idle'),
-            time,
-            z.idleT,
-            z.aux,
-          ); // aux: a boss's act (chibi.ts bossPose)
+          z.chibi.animate(zombiePose(z), time, z.idleT, z.aux);
           z.idleT = 0;
         }
       }
