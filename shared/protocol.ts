@@ -23,7 +23,7 @@ export type PlayerSnap = [
   number,
 ];
 // Player y is the absolute height of their feet (floor height of their storey/stair + any jump).
-// [id, type, x, z, yaw, state, y, aux] (y: floor height under it, metres; multi-storey maps, see shared/level.ts).
+// [id, type, x, z, yaw, state, y, aux] (y: absolute feet height in metres, including stairs and climbs).
 // aux: bosses (shared/bosses.ts packAux: current act and flags), a sitting Weeper's anger, an Under-Bed's act
 // (shared/specials.ts UBACT), or a dormant common's activity (constants.ts SLEEP_ACT); absent = 0.
 export type ZombieSnap = [number, number, number, number, number, number, number, number?];

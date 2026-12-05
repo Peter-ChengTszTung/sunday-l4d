@@ -1050,6 +1050,8 @@ export const ZSTATE = {
   RING: 8,
   /** A common notices a disturbance and gathers itself before chasing. */
   ALERT: 9,
+  /** A chasing common is hauling itself over cover or onto a low landing. */
+  CLIMB: 10,
 } as const;
 
 /** A dormant common's activity, sent in ZombieSnap[7] while its state is IDLE. */

@@ -208,6 +208,7 @@ const POSES: Pose[] = [
   'doze',
   'rubEyes',
   'shuffle',
+  'climb',
   'alert',
   'run',
   'attack',

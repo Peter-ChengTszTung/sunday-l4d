@@ -3,10 +3,12 @@ import { cellOf, type Level, type Step } from '../shared/level';
 import { getLevel } from '../shared/chapters';
 import { wandererRegions, type Regions } from '../shared/regions';
 import { INF } from './tuning';
+import { climbRoutes, type ClimbLink } from './climbing';
 
 /** Per-chapter static data the director needs. */
 export interface ChapterData {
   L: Level;
+  climbs: Map<number, ClimbLink[]>;
   progress: Int16Array; // BFS distance from the start with every door open
   /** Spawnable cells (not safe rooms/doors). */
   open: number[];
@@ -31,7 +33,7 @@ export function dataFor(ch: number): ChapterData {
 export function dataOf(L: Level): ChapterData {
   const regions = wandererRegions(L);
   const { progress, open, spawnable } = regions;
-  return { L, progress, open, spawnable, regions, route: routeOf(L) };
+  return { L, progress, open, spawnable, regions, route: routeOf(L), climbs: climbRoutes(L) };
 }
 
 /**

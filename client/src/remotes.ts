@@ -262,6 +262,7 @@ const POSE: Pose[] = [
   'pin',
   'ring',
   'alert',
+  'climb',
 ];
 const SLEEP_POSE: Record<number, Pose> = {
   [SLEEP_ACT.SWAY]: 'idle',

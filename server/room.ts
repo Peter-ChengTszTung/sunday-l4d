@@ -126,6 +126,7 @@ import {
   type Side,
 } from './tuning';
 import { zombieAux } from './types';
+import { chaseClimb, tickClimb } from './climbing';
 import type {
   Player,
   Zombie,
@@ -196,7 +197,7 @@ interface Pick {
  * target; `level`: on the same floor (or flight of stairs); `seen`: memoised sight (-1 = not yet
  * tested this tick, see `sees`). `go`: the door mask for this tick's movement.
  */
-interface ZCtx {
+export interface ZCtx {
   dt: number;
   go: number;
   players: Player[];
@@ -350,6 +351,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
   private stepNode = 0;
   /** Ladder node -> zombies on (or stepping onto) it this tick (at most `diff.ladder`, see updateZombies). */
   private onLadder = new Map<number, number>();
+  private climbCells = new Set<number>();
   /** Scratch reused by every zombie in updateZombies (pickTarget's result, the handlers' context). */
   private pick: Pick = { tgt: null, d: Infinity, field: this.flow };
   private zc: ZCtx = {
@@ -5090,9 +5092,10 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     return e.ok ? e.f : null;
   }
 
-  /** Zombies the soft separation never pushes: the Brute, and Chargers mid-rush or pinning. */
+  /** Bodies that hold their position during crowd separation, including a common mid-climb. */
   private anchored(z: Zombie): boolean {
     return (
+      !!z.climb ||
       isBoss(z.type) ||
       z.sit ||
       z.st === ZSTATE.PIN ||
@@ -5133,13 +5136,16 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     this.checkPins();
     const ladders = this.onLadder;
     ladders.clear();
-    if (L.levels > 1)
-      for (const z of zs) {
-        if (z.hp > 0 && !z.dormant) {
-          const n = this.nodeOf(z);
-          if (L.isLadder(n)) ladders.set(n, (ladders.get(n) ?? 0) + 1);
-        }
+    this.climbCells.clear();
+    for (const z of zs) {
+      if (z.hp <= 0 || z.dormant) continue;
+      if (z.climb) {
+        for (const n of z.climb.link.cells) this.climbCells.add(n);
+      } else if (L.levels > 1) {
+        const n = this.nodeOf(z);
+        if (L.isLadder(n)) ladders.set(n, (ladders.get(n) ?? 0) + 1);
       }
+    }
 
     const c = this.zc;
     c.dt = dt;
@@ -5185,6 +5191,12 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       c.T = T;
       c.zn = zn;
       B.tick(z, this, dt);
+      return;
+    }
+    // Feet over cover aren't on a walkable node until the landing. Finish the crossing
+    // (or fall back from a shove) before asking the ordinary walk field for another step.
+    if (z.climb) {
+      tickClimb(z, dt);
       return;
     }
     const pk = this.pickTarget(z, zn, T, c.players, loner);
@@ -6635,6 +6647,31 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
       dx = target.x - z.x;
       dz = target.z - z.z;
     } else {
+      const link =
+        isCommon(z.type) &&
+        chaseClimb(this.cd, c, this.climbCells, (foot) =>
+          this.bodyLine(z, foot.x, foot.z, T.radius, c.go, this.flatNode(zn)),
+        );
+      if (link) {
+        const foot = link.foot;
+        // Bodies in a group can't all stand on the tile centre. A walker within reach
+        // grabs the lip from where it stands and lines up during the pull-up.
+        const reach = this.flatNode(zn) ? 0.65 : 0.12;
+        if (Math.hypot(z.x - foot.x, z.z - foot.z) < reach) {
+          z.ry = yawFromTo(foot.x, foot.z, link.land.x, link.land.z);
+          if (link.cells.some((n) => this.climbCells.has(n))) {
+            z.st = ZSTATE.IDLE;
+            return;
+          }
+          z.climb = { link, start: { x: z.x, y: z.y, z: z.z }, progress: 0, retreat: false };
+          for (const n of link.cells) this.climbCells.add(n);
+          z.st = ZSTATE.CLIMB;
+          tickClimb(z, dt);
+          return;
+        }
+        this.walkTo(z, foot, 1, dt);
+        return;
+      }
       if (field[zn] >= INF) {
         z.st = ZSTATE.IDLE;
         return;
@@ -6904,7 +6941,7 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     let owed = 0,
       culled = 0;
     for (const z of zs) {
-      if (z.dormant || isBoss(z.type) || z.sit || z.keep || z.hp <= 0) continue;
+      if (z.dormant || z.climb || isBoss(z.type) || z.sit || z.keep || z.hp <= 0) continue;
       if (this.flow[this.nodeOf(z)] <= C.tiles || this.inSight(z.x, z.y, z.z, watch)) continue;
       // Zombies near a downed survivor left behind stay: they are that survivor's problem, not stragglers.
       if (downed.some((p) => (p.x - z.x) ** 2 + (p.z - z.z) ** 2 + (p.gy - z.y) ** 2 < g2))

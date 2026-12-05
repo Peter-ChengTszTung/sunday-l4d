@@ -2,6 +2,8 @@
 import type { WebSocket } from 'ws';
 import type { Side } from './tuning';
 import type { ZombieSnap } from '../shared/protocol';
+import type { Pos3 } from '../shared/level';
+import type { ClimbLink } from './climbing';
 
 export interface Player {
   id: number;
@@ -103,7 +105,7 @@ export interface Corpse {
 }
 
 export interface Zombie {
-  /** `y`: floor height it stands on (follows stairs and ladders through Level.moveSlide). */
+  /** `y`: absolute feet height, including the lift over an obstacle during a climb. */
   id: number;
   type: number;
   x: number;
@@ -119,6 +121,7 @@ export interface Zombie {
   hitDone: boolean;
   target: number;
   dormant: boolean;
+  climb?: { link: ClimbLink; start: Pos3; progress: number; retreat: boolean };
   /** A dormant common's spawn point, walking destination (metres), activity and seconds left. */
   sleeper?: { homeX: number; homeZ: number; toX: number; toZ: number; act: number; left: number };
   /** Spawned by a dev 'dbgz' message: survives the dev `calm` switch. */ dbg?: boolean;

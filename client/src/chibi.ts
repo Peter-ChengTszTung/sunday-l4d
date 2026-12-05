@@ -83,6 +83,7 @@ export type Pose =
   | 'doze'
   | 'rubEyes'
   | 'shuffle'
+  | 'climb'
   | 'alert'
   | 'run'
   | 'aim'
@@ -1939,6 +1940,19 @@ export class Chibi implements HordeItem {
           T.headZ = this.loll;
           T.rootZ = step * 0.055;
           T.bob = abs(cos(ph * 5.4)) * 0.025;
+          break;
+        }
+        case 'climb': {
+          // Reach over the lip with one hand, pull the chest forward and tuck a knee.
+          const pull = sin(ph * 7);
+          T.aL = 1.85 + pull * 0.55;
+          T.aR = 1.85 - pull * 0.55;
+          T.aLz = -0.18;
+          T.aRz = 0.18;
+          T.lean = 0.42;
+          T.headX = 0.25;
+          T.leg = 0.72 * pull;
+          T.squash = 0.9;
           break;
         }
         case 'alert': {
