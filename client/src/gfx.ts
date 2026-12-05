@@ -178,6 +178,7 @@ const FOG = /* glsl */ `
 // transform as three row vec4s. Normals use the cofactor matrix (the inverse
 // transpose up to scale), so squashed parts light exactly as separate entities did.
 export const CHIBI_PARTS = 6;
+export const SURVIVOR_PARTS = CHIBI_PARTS + 4; // articulated shins and shoes
 // `horde`: the instanced form (see horde.ts). The rows come from one texel row of the pose texture `uPose`
 // (three texels a part, the row index riding in aN0.w) instead of a uniform array; the maths is the same text.
 const PARTS = (horde = false) => {
@@ -191,7 +192,7 @@ const PARTS = (horde = false) => {
     hParts[0] = texelFetch(uPose, at, 0); hParts[1] = texelFetch(uPose, at + ivec2(1, 0), 0); hParts[2] = texelFetch(uPose, at + ivec2(2, 0), 0);
     return 0;
   }`
-      : `uniform vec4 uParts[${CHIBI_PARTS * 3}];
+      : `uniform vec4 uParts[${SURVIVOR_PARTS * 3}];
   int partIndex() { return int(aColor.a * 255.0 + 0.5) * 3; }`
   }
   vec3 partPos(int i, vec3 p) { vec4 q = vec4(p, 1.0); return vec3(dot(${a}[i], q), dot(${a}[i + 1], q), dot(${a}[i + 2], q)); }
@@ -1119,7 +1120,7 @@ export function prewarmShaders(): void {
   mesh.update(pc.PRIMITIVE_TRIANGLES);
   // An instance of all zeros puts every vertex at the origin: still nothing drawn.
   const vbs = new Map<pc.VertexFormat, pc.VertexBuffer>();
-  const parts = new Float32Array(CHIBI_PARTS * 12);
+  const parts = new Float32Array(SURVIVOR_PARTS * 12);
   const meshInstances: pc.MeshInstance[] = [];
   for (const m of mats) {
     if (!(m instanceof pc.ShaderMaterial) || !m.shaderDesc) continue;

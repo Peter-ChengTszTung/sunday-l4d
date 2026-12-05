@@ -724,7 +724,7 @@ export class Remotes {
       )
         continue;
       // From just under their eye, the way they look (main.ts: your beam starts 0.1 m under the camera).
-      const y = m.y + PLAYER.eye - 0.1,
+      const y = m.y + (m.anim & ANIM.CROUCH ? PLAYER.crouchEye : PLAYER.eye) - 0.1,
         d = Math.hypot(m.x - cam.x, y - cam.y, m.z - cam.z);
       if (d > TORCH_SEE) continue;
       let i = torches.length;
@@ -884,7 +884,11 @@ export class Remotes {
         m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
       }
       m.chibi.aimPitch = m.tilt;
+      const legs = m.chibi.survivorLegs!;
+      legs.update((m.anim & ANIM.CROUCH) !== 0, m.x - px, m.z - pz, m.ry, dt);
       m.chibi.animate(pose, time, dt, (busy || carry) && m.speed > 1 ? 1 : 0);
+      // Keep the grip at the lowered shoulder through the stance transition.
+      m.gunPivot.setLocalPosition(0.1, 0.74 - 0.04 * legs.weight, -0.09 * legs.weight);
       // Buzzing on an Espresso: sparks off the top of the head.
       if (near && m.status & PSTATUS.BUZZ && m.st === PSTATE.ALIVE && Math.random() < dt * 5)
         fx.puff(

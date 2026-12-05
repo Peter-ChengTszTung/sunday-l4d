@@ -5,7 +5,7 @@
 import { TILE, TRAP, TRAP_ST, PSTATE } from '../shared/constants';
 import type { Level, Trap } from '../shared/level';
 import type { GameEvent } from '../shared/protocol';
-import { EYE, REACH_DY } from './tuning';
+import { shotEyeY, REACH_DY } from './tuning';
 import type { Fire, Player, Zombie } from './types';
 
 /** What the traps need from the room (Room implements it). */
@@ -136,7 +136,7 @@ export class Traps {
     }
     if (hit < 0) return;
     const ox = p.x,
-      oy = p.gy + EYE,
+      oy = shotEyeY(p),
       oz = p.z,
       dx = ex - ox,
       dy = ey - oy,

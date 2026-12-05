@@ -859,7 +859,7 @@ export class ViewModel {
     this.held = held;
   }
 
-  update(dt: number, moving: number, lookDX: number, lookDY: number): void {
+  update(dt: number, moving: number, lookDX: number, lookDY: number, crouch = 0): void {
     this.root.enabled = this.visible;
     if (!this.visible) return;
     this.kick = Math.max(0, this.kick - dt * 9);
@@ -873,10 +873,11 @@ export class ViewModel {
     this.swayX += (-lookDX * 0.0006 - this.swayX) * Math.min(1, dt * 10);
     this.swayY += (lookDY * 0.0006 - this.swayY) * Math.min(1, dt * 10);
     const r = this.reload > 0 ? Math.sin(Math.min(1, this.reload) * Math.PI) : 0;
-    const amp = 0.004 + moving * 0.012;
+    const amp = (0.004 + moving * 0.012) * (1 - 0.45 * crouch);
     this.rig.setLocalPosition(
-      0.17 + Math.cos(this.bob * 0.5) * amp + this.swayX,
+      0.17 - 0.025 * crouch + Math.cos(this.bob * 0.5) * amp + this.swayX,
       -0.15 +
+        0.012 * crouch +
         Math.abs(Math.sin(this.bob * 0.5)) * amp -
         this.swap * 0.3 -
         r * 0.16 +

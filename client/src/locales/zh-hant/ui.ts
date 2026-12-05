@@ -30,6 +30,7 @@ export default {
   medkit: '急救包',
   weapons: '切換武器',
   jump: '跳躍',
+  'hold to crouch': '按住蹲下',
   flashlight: '手電筒',
   mute: '靜音',
   Paused: '已暫停',
