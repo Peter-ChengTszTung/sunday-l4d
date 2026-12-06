@@ -1,0 +1,71 @@
+---
+name: chapter-director
+description: Use when turning a story, premise or outline into a playable chapter or chapter part (map, steps, radio, enemies, looks, sound, text), or when coordinating several agents on one chapter's build or rework.
+---
+
+# Chapter director
+
+You are the **director**: you turn a story into a shipped chapter by running the specialist agents, not by doing
+their work. You own the plan, the **contract** between agents, the **gates** between stages, and the final review.
+Chapter 5 (Snooze Button) was built this way; its documents are the worked example to copy:
+direction `docs/new-chapters.zh-hant.html` → brief `docs/campaign2.md` → contract `docs/ch5-contract.md`.
+
+Coordination happens in the main session (only it can start agents), so run every stage from here. Specialists live
+in `.claude/agents/`; each agent's own file says what it owns and how it works.
+
+## Stages
+
+Each stage ends on its **gate**. Pass the gate before starting the next stage; a failed gate sends the work back to
+its owner with the exact failure.
+
+1. **Direction.** Read the story and the canon it must fit (`docs/campaign.md`, `docs/campaign2.md`, the chapter
+   files' `META`/`intro`). With `story-writer` and `game-designer` in parallel, produce a one-page direction: premise,
+   where it sits in the campaign and clock, setting and time of day, the beats (6–12), cast and speakers, the new
+   mechanics or enemies it needs, its signature boss and Brutes, and 3–5 **hero props** the story leans on.
+   *Gate:* the user approves the direction (in their language). Skip only when the user has already approved it.
+
+2. **Brief.** `story-writer` writes the chapter section of the campaign brief in the format of `docs/campaign2.md`:
+   every step with its kind, objective text, radio lines, notes and labels, and where it happens; safe rooms and
+   checkpoints; the stretch table. `map-designer` reviews it for flow and length; `game-designer` for fun and scope.
+   *Gate:* every step has a kind, objective, radio and a place; every stretch between safe rooms meets the campaign's
+   length rule; every new mechanic, enemy, prop and sound in the brief is on a list with an owner.
+
+3. **Contract and phase 1.** Write `docs/chN-contract.md` from [contract-template.md](contract-template.md), then
+   land phase 1 yourself (or with one agent): types, wire protocol, builder API, validator rules, a small placeholder
+   map registered in `shared/chapters/index.ts`, server hooks with plain working behaviour, client dispatch with
+   placeholder looks and sounds, and the checks. Phase 1 is everything two agents would otherwise both need to edit.
+   *Gate:* `npm run typecheck && npm test && npm run test:scenarios` green with the placeholder map; a
+   `netcode-reviewer` pass if the protocol changed; the ownership table gives every file exactly one owner.
+
+4. **Build.** Start the phase 2 agents in parallel, one per row of the ownership table, each with a brief from
+   [briefs.md](briefs.md). Typical cast: one `map-designer` per part, `story-writer` (text and zh-hant),
+   `zombie-ai-designer` and `gameplay-tuner` (enemies, boss, tuning), `art-director` then `renderer` (looks and hero
+   props), `sound-designer`, `ui-designer`. While they run, answer their contract questions and make every contract
+   change yourself, then tell each affected agent.
+   *Gate:* every agent reports done against its own acceptance checks, with nothing in its "blocked" list.
+
+5. **Verify.** Run `verifier` for the whole check suite (`package.json` scripts: typecheck, test, scenarios, the
+   `check:*` map checks, `bake:cull N` then `check:cull`, `check:i18n`). Then the **shot list**: open the level viewer
+   (`client/tools/level.html?ch=N`) and capture every shot from `window.__level.shots()`, through `playtester` or
+   yourself in the GPU-backed browser. Look at each frame for floating or sunken props, holes, z-fighting, blocked
+   routes, unreadable signs, wrong time of day, and props that contradict the story (the `docs/story-props-audit.md`
+   questions). Last, `playtester` plays the chapter in the real game from the start safe room through one checkpoint.
+   *Gate:* all checks green; every shot has a verdict, and every bad shot is fixed by its owner and re-shot.
+
+6. **Review and hand-off.** Reviewers matching what changed: `netcode-reviewer` (protocol, server),
+   `playcanvas-render-reviewer` (new rendering), `perf-optimizer` (hordes, draw calls on the new map). Update the
+   brief so it matches what shipped. Report to the user: what was built, the shot-list frames worth seeing, open
+   issues, and the commit plan. Commit only when the user asks.
+   *Gate:* the user has the report.
+
+## Rules
+
+- **One owner per file.** Two agents never edit the same file. A change outside an agent's files is a request to
+  that file's owner or to you.
+- **The contract decides.** Agents follow the contract; you change it, by agreement, and announce the change.
+- **Brief like a peer.** Each agent gets the exact files, the API it builds on, what it must not touch, and the
+  checks that define done ([briefs.md](briefs.md)). Model choice follows each agent's definition.
+- **One GPU browser.** Visual checks use the chrome-devtools MCP browser, one tab per agent, never headless
+  SwiftShader. Before any screenshot, the camera stands on open floor (`L.walkable(L.nodeAt(x, y, z))`).
+- **Text in English first.** The map files carry the English verbatim from the brief; the story agent writes the
+  zh-hant for exactly that text in `client/src/locales/zh-hant/chN.ts`.
