@@ -221,6 +221,76 @@
         background: var(--line);
         margin-right: 4px;
       }
+      /* Props tab: colour chips, the where-used list, the variants table, the bar under the model. */
+      .sw {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        margin: 0 4px 0 2px;
+        vertical-align: -2px;
+        border: 1px solid #0008;
+        border-radius: 3px;
+      }
+      #info code {
+        font-size: 11px;
+        color: var(--dim);
+      }
+      #info a {
+        color: var(--teal);
+      }
+      #info .warnp {
+        color: #ffc46b;
+      }
+      .usech {
+        margin: 6px 0;
+      }
+      .usech b {
+        color: var(--text);
+      }
+      .use {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        margin: 2px 6px 2px 0;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .use.cur a {
+        color: var(--yellow);
+        font-weight: 700;
+      }
+      .use button {
+        background: #241b36;
+        color: var(--dim);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0 4px;
+        font: inherit;
+        font-size: 10px;
+        cursor: pointer;
+      }
+      .use button:hover {
+        color: var(--ink);
+        background: var(--yellow);
+      }
+      table.vars td {
+        text-align: left;
+      }
+      table.vars tr {
+        cursor: pointer;
+      }
+      table.vars tr:hover td {
+        background: #2f2446;
+      }
+      table.vars tr.cur td:first-child {
+        box-shadow: inset 3px 0 var(--yellow);
+      }
+      .poses .vn {
+        align-self: center;
+        padding: 0 4px;
+        color: var(--text);
+        text-shadow: 0 1px 2px #000;
+      }
       @media (max-width: 900px) {
         #info {
           width: 300px;
@@ -444,7 +514,9 @@
     <header>
       <h1>📖 <span>Game Guide</span></h1>
       <span id="tabs"></span>
+      <a href="./level.html">Level viewer</a>
       <span style="flex: 1"></span>
+      <select id="theme" title="Chapter theme" hidden></select>
       <select id="lang" title="Language"></select>
     </header>
     <aside id="list"></aside>

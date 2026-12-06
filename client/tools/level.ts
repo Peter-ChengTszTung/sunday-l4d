@@ -1,0 +1,712 @@
+// Internal tool: the level viewer. Fly through any chapter as the game's own renderer draws it (buildWorld, the
+// set pieces, mounted guns, traps, chapter 5's vehicles), with no server, no director and no zombies: to check a
+// map after changing it without playing it. The frame loop mirrors main.ts's lobby backdrop.
+// Dev server: http://localhost:3000/tools/level.html (?ch&step&x&y&z&yaw&pitch keep the view; angles in degrees).
+// Scripts and agents: `window.__level` (bottom of this file). README.md "Level viewer" lists the controls.
+import * as pc from 'playcanvas';
+import { CHAPTERS, chapterNo, getLevel } from '../../shared/chapters';
+import { ALL_OPEN, F, cellOf, vehicleAt, type Level } from '../../shared/level';
+import { PLAYER, STOREY, TILE } from '../../shared/constants';
+import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
+import { app, setTorch, setFog, prewarmShaders } from '../src/gfx';
+import { quatYXZ } from '../src/geo';
+import { buildWorld, type World } from '../src/world';
+import { buildSetPieces } from '../src/setpieces';
+import { buildMounts } from '../src/mounts';
+import { buildTraps } from '../src/traps';
+import { Ch5View } from '../src/ch5view';
+import { FX } from '../src/fx';
+import { Sfx } from '../src/audio';
+import { t, lang, LANGS, setLang, translatePage, type Lang } from '../src/i18n';
+import { FlyCam, typing, type Pose } from './level-cam';
+import { Minimap, kindColor, stepStorey } from './level-map';
+import { Marks } from './level-marks';
+import { infoHtml, pickAt, pickRay, tl, type PickInfo } from './level-pick';
+import { buildShots, type Shot } from './level-shots';
+
+translatePage();
+
+const params = new URLSearchParams(location.search);
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const DEG = Math.PI / 180;
+const EYE = PLAYER.eye;
+/** The cutaway cuts this far above the floor of the storey on show: under the ceiling and the slab above. */
+const CUT_H = 3.55;
+
+// -------------------------------------------------------------------- scene
+// The game's camera (main.ts): 74° vertical, the horizontal angle held on screens wider than 16:9.
+const canvas = $<HTMLCanvasElement>('game');
+const camera = new pc.Entity('camera');
+camera.addComponent('camera', {
+  fov: 74,
+  nearClip: 0.08,
+  farClip: 600,
+  clearColor: new pc.Color(0.1, 0.07, 0.15),
+});
+const FOV_V = 74,
+  FOV_H_MAX = 2 * Math.atan(Math.tan((FOV_V * Math.PI) / 360) * (16 / 9));
+function fitFov(): void {
+  const aspect = (canvas.clientWidth || 16) / (canvas.clientHeight || 9);
+  camera.camera!.fov =
+    aspect > 16 / 9 ? (2 * Math.atan(Math.tan(FOV_H_MAX / 2) / aspect) * 180) / Math.PI : FOV_V;
+}
+fitFov();
+window.addEventListener('resize', fitFov);
+app.root.addChild(camera);
+
+const fly = new FlyCam(canvas);
+const map = new Minimap($<HTMLCanvasElement>('minimap'));
+const marks = new Marks();
+const fx = new FX();
+// Never started (nothing here unlocks audio): the set pieces and traps ask for sounds, and get silence.
+const sfx = new Sfx();
+
+let ch = 0;
+let L!: Level;
+let world!: World;
+let pieces!: ReturnType<typeof buildSetPieces>;
+let mounts!: ReturnType<typeof buildMounts>;
+let traps!: ReturnType<typeof buildTraps>;
+const ch5 = new Ch5View({ fx, world: () => world, mates: new Map() });
+let shots: Shot[] = [];
+/** The quest step the map is shown at, and the shot last gone to (-1: none). */
+let step = 0,
+  shotAt = -1;
+let picked: PickInfo | null = null;
+/** Storey for the minimap and the cutaway: -1 follows the camera, else fixed. */
+let storeyChoice = -1;
+let time = 0;
+
+// ------------------------------------------------------------------ toggles
+/** A two-state button: the `on` class follows the value. */
+function toggle(
+  id: string,
+  initial: boolean,
+  apply: (on: boolean) => void,
+): { get(): boolean; set(on: boolean): void; flip(): void } {
+  const el = $<HTMLButtonElement>(id);
+  let v = initial;
+  const set = (on: boolean) => {
+    v = on;
+    el.classList.toggle('on', on);
+    apply(on);
+  };
+  el.addEventListener('click', () => {
+    set(!v);
+    el.blur();
+  });
+  el.classList.toggle('on', v);
+  return { get: () => v, set, flip: () => set(!v) };
+}
+
+type DoorMode = 'step' | 'open' | 'closed';
+let doorMode: DoorMode = 'step';
+const DOOR_MODES: DoorMode[] = ['step', 'open', 'closed'];
+/** The door mask on show: as the doors stand when `step` begins (opened and closed by the steps before it), or all one way. */
+const doorMask = (): number =>
+  doorMode === 'open' ? ALL_OPEN : doorMode === 'closed' ? 0 : L.doorsAfter(step);
+function setDoorMode(m: DoorMode, instant = false): void {
+  doorMode = m;
+  for (const b of $('doors').querySelectorAll<HTMLElement>('button'))
+    b.classList.toggle('on', b.dataset.mode === m);
+  if (world) world.setDoors(doorMask(), instant);
+}
+setDoorMode('step');
+for (const b of $('doors').querySelectorAll<HTMLElement>('button'))
+  b.addEventListener('click', () => {
+    setDoorMode(b.dataset.mode as DoorMode);
+    b.blur();
+  });
+
+const torch = toggle('t-torch', false, () => {});
+const fog = toggle('t-fog', true, () => applyFog());
+const cut = toggle('t-cut', false, () => {});
+const pickups = toggle('t-pickups', true, () => applyPickups());
+const showMarks = toggle('t-marks', true, () => applyMarks());
+const culling = toggle('t-cull', true, () => {});
+/** Left click picks under the cursor instead of taking the mouse. */
+const clickPicks = toggle('t-pick', false, () => {});
+/** Shots use their raised three-quarter pose. */
+const highShots = toggle('t-high', false, () => {
+  if (shotAt >= 0) gotoShot(shotAt, true);
+});
+
+function applyFog(): void {
+  if (!world) return;
+  const th = L.def.theme;
+  // Off: pushed out past anything the camera can see (the far plane is 600 m).
+  if (fog.get()) setFog(th.fog, th.fogNear, th.fogFar);
+  else setFog(th.fog, 1e5, 2e5);
+}
+function applyPickups(): void {
+  if (!world) return;
+  for (const p of world.pickups) world.setTaken(p.def.id, !pickups.get());
+}
+function applyMarks(): void {
+  if (!world) return;
+  const s = showMarks.get() ? L.def.steps[step] : null;
+  marks.setStep(s ? L : null, s ?? null);
+  marks.setTile(showMarks.get() && picked?.inBounds ? L : null, picked ? picked.node : -1);
+}
+
+/** The storey on the minimap and under the cutaway. */
+const shownStorey = (): number =>
+  storeyChoice >= 0 ? Math.min(storeyChoice, L.levels - 1) : L.storeyOf(fly.y - EYE);
+/** Height the cutaway cuts at, or Infinity while it is off (or the camera is under it: then there is nothing to cut). */
+function cutHeight(): number {
+  if (!cut.get()) return Infinity;
+  const y = shownStorey() * STOREY + CUT_H;
+  return fly.y > y + 0.25 ? y : Infinity;
+}
+/**
+ * The cutaway. The world is merged per storey and 32 m cell with no switch per storey, and its shaders have no
+ * clip plane, so the cut is made by the camera alone: an oblique near plane (Lengyel) lying in the horizontal
+ * plane at the cut height. Everything between the camera and that plane goes; what is under it is drawn as
+ * usual. It needs the camera above the plane, and it costs depth precision far away.
+ */
+let cutY = Infinity;
+camera.camera!.calculateProjection = (m: pc.Mat4) => {
+  const c = camera.camera!;
+  m.setPerspective(c.fov, c.aspectRatio, c.nearClip, c.farClip, c.horizontalFov);
+  if (cutY === Infinity) return;
+  // The plane "y <= cutY is kept" in camera space: the camera's world matrix, transposed, times (0, -1, 0, cutY).
+  const w = camera.getWorldTransform().data,
+    cx = -w[1],
+    cy = -w[5],
+    cz = -w[9],
+    cw = cutY - w[13],
+    d = m.data;
+  const qx = (Math.sign(cx) + d[8]) / d[0],
+    qy = (Math.sign(cy) + d[9]) / d[5],
+    qw = (1 + d[10]) / d[14],
+    s = 2 / (cx * qx + cy * qy - cz + cw * qw);
+  d[2] = cx * s;
+  d[6] = cy * s;
+  d[10] = cz * s + 1;
+  d[14] = cw * s;
+};
+
+// ----------------------------------------------------------------- chapters
+const chapterSel = $<HTMLSelectElement>('chapter');
+for (const c of CHAPTERS)
+  chapterSel.add(new Option(`${chapterNo(c.index)} · ${t(c.title)}`, String(c.index)));
+chapterSel.add(new Option(t('Testing Room'), String(TESTROOM_CH)));
+chapterSel.addEventListener('change', () => {
+  load(Number(chapterSel.value));
+  chapterSel.blur();
+});
+const storeySel = $<HTMLSelectElement>('storey');
+storeySel.addEventListener('change', () => {
+  storeyChoice = Number(storeySel.value);
+  storeySel.blur();
+});
+
+/** Build chapter `id` (dropping the one on show) at quest step `atStep`, the camera at its spawn, or at `pose` if given. */
+function load(id: number, atStep = 0, pose?: Pose): void {
+  const t0 = performance.now();
+  if (world) {
+    world.dispose();
+    pieces.dispose();
+    mounts.dispose();
+    traps.dispose();
+  }
+  marks.dispose();
+  ch = isTestRoom(id) || CHAPTERS[id] ? id : 0;
+  L = getLevel(ch);
+  world = buildWorld(L);
+  pieces = buildSetPieces(L, sfx, fx);
+  mounts = buildMounts(L);
+  traps = buildTraps(L, sfx);
+  ch5.level(L);
+  prewarmShaders(); // the new chapter's own materials, before they are seen
+
+  const def = L.def;
+  chapterSel.value = String(ch);
+  $('subtitle').textContent = `${t(def.title)} — ${t(def.subtitle)}`;
+  document.title = `${t(def.title)} · ${t('Level Viewer')}`;
+  $('mapsize').textContent = t('{w}×{h} tiles · {n} storeys · {s} steps', {
+    w: L.W,
+    h: L.H,
+    n: L.levels,
+    s: def.steps.length,
+  });
+  storeySel.innerHTML = '';
+  storeySel.add(new Option(t('Follow the camera'), '-1'));
+  for (let k = 0; k < L.levels; k++)
+    storeySel.add(new Option(k === 0 ? t('Ground (0)') : t('Storey {k}', { k }), String(k)));
+  storeyChoice = -1;
+  storeySel.disabled = L.levels === 1;
+  map.lv = 0;
+  map.setLevel(L);
+  shots = buildShots(L);
+  shotAt = -1;
+  picked = null;
+  $('info').hidden = true;
+  renderSteps();
+  renderShots();
+
+  // Carry the toggles over to the new world.
+  applyFog();
+  applyPickups();
+  setStep(atStep, true);
+  if (pose) fly.goto(pose);
+  else gotoShot(0);
+  lastUrl = '';
+  console.log(
+    `level viewer: built ${def.id} in ${Math.round(performance.now() - t0)} ms`,
+    world.dressing,
+  );
+}
+
+// -------------------------------------------------------------------- steps
+/** Show the map as it stands when quest step `i` begins: its items and objective marker, the doors, the vehicles. */
+function setStep(i: number, instant = true): void {
+  const steps = L.def.steps;
+  step = Math.max(0, Math.min(steps.length - 1, i | 0));
+  world.setStep(step);
+  world.setDoors(doorMask(), instant);
+  // Escorted vehicles stand where the steps before this one left them.
+  if (L.def.vehicles.length) ch5.vehicles(L.def.vehicles.map((v) => vehicleAt(steps, v.id, step)));
+  ch5.step();
+  applyMarks();
+  for (const el of $('steps').querySelectorAll<HTMLElement>('.step'))
+    el.classList.toggle('on', el.dataset.i === String(step));
+}
+
+/** Select a quest step and fly to a raised view of its waypoint. */
+function gotoStep(i: number, glide = true): void {
+  setStep(i, false);
+  const s = L.def.steps[step];
+  if (!s) return;
+  // With the cutaway on, show the step's storey through it.
+  if (L.levels > 1 && cut.get()) {
+    storeyChoice = stepStorey(L, s);
+    storeySel.value = String(storeyChoice);
+  }
+  const k = shots.findIndex((o) => o.kind === 'step' && o.step === step);
+  if (k >= 0) {
+    shotAt = k;
+    markShot();
+    fly.goto(shots[k].high, glide);
+  }
+}
+
+function renderSteps(): void {
+  const box = $('steps');
+  box.innerHTML = '';
+  L.def.steps.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'step';
+    row.dataset.i = String(i);
+    const bits: string[] = [t(`step: ${s.kind}`).replace(/^step: /, '')];
+    if (L.levels > 1) bits.push(t('storey {k}', { k: stepStorey(L, s) }));
+    if (s.hold) bits.push(t('hold {s}s', { s: s.hold }));
+    if (s.count) bits.push(`×${s.count}`);
+    if (s.opens.length) bits.push(t('opens {doors}', { doors: `D${s.opens.join(', D')}` }));
+    if (s.closes.length) bits.push(t('closes {doors}', { doors: `D${s.closes.join(', D')}` }));
+    if (s.checkpoint) bits.push(t('checkpoint'));
+    if (s.horde) bits.push(t('horde'));
+    if (s.brute) bits.push(t('BRUTE'));
+    if (s.boss) bits.push(`${tl('boss')} ${s.boss}`);
+    row.innerHTML =
+      `<div class="n" style="background:${kindColor(s.kind)}">${i}</div>` +
+      `<div><div class="t">${esc(t(s.objective))}</div><div class="m">${esc(bits.join(' · '))}</div></div>`;
+    row.addEventListener('click', () => gotoStep(i));
+    box.appendChild(row);
+  });
+  if (!L.def.steps.length)
+    box.innerHTML = `<div class="sub">${esc(t('This map has no quest.'))}</div>`;
+}
+
+// -------------------------------------------------------------------- shots
+/** Go to shot `i` (wrapping round): the map at its step, the camera at its pose (raised if `Raised shots` is on). */
+function gotoShot(i: number, glide = false): Shot | null {
+  if (!shots.length) return null;
+  shotAt = ((i % shots.length) + shots.length) % shots.length;
+  const s = shots[shotAt];
+  setStep(s.step, !glide);
+  fly.goto(highShots.get() ? s.high : s.eye, glide);
+  markShot();
+  return s;
+}
+function markShot(): void {
+  for (const el of $('shots').querySelectorAll<HTMLElement>('.step'))
+    el.classList.toggle('on', el.dataset.i === String(shotAt));
+  const s = shots[shotAt];
+  $('shotname').textContent = s
+    ? `${shotAt + 1}/${shots.length} · ${s.name}`
+    : t('{n} shots', { n: shots.length });
+  if (s && !$('shots').hidden)
+    $('shots').querySelector('.step.on')?.scrollIntoView({ block: 'nearest' });
+}
+function renderShots(): void {
+  const box = $('shots');
+  box.innerHTML = '';
+  shots.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'step';
+    row.dataset.i = String(i);
+    const col =
+      s.kind === 'spawn'
+        ? '#7ddc6a'
+        : s.kind === 'safe'
+          ? '#e6b67a'
+          : kindColor(L.def.steps[s.step]?.kind ?? '');
+    row.innerHTML =
+      `<div class="n" style="background:${col}">${i + 1}</div>` +
+      `<div><div class="t">${esc(s.name)}</div>${s.raised ? `<div class="m">${esc(t('no open floor here: seen from overhead'))}</div>` : ''}</div>`;
+    row.addEventListener('click', () => gotoShot(i, true));
+    box.appendChild(row);
+  });
+  markShot();
+}
+$('shot-prev').addEventListener('click', () => gotoShot(shotAt - 1, true));
+$('shot-next').addEventListener('click', () => gotoShot(shotAt + 1, true));
+for (const b of $('tabs').querySelectorAll<HTMLElement>('button'))
+  b.addEventListener('click', () => showTab(b.dataset.tab as 'steps' | 'shots'));
+function showTab(tab: 'steps' | 'shots'): void {
+  $('steps').hidden = tab !== 'steps';
+  $('shots').hidden = tab !== 'shots';
+  for (const b of $('tabs').querySelectorAll<HTMLElement>('button'))
+    b.classList.toggle('on', b.dataset.tab === tab);
+}
+showTab('steps');
+
+// ------------------------------------------------------------ moving about
+/** Eye position standing on storey `lv` at (x, z): on the floor, or on top of the wall if that tile is one. */
+function standAt(x: number, z: number, lv: number): Pose {
+  const tx = Math.max(0, Math.min(L.W - 1, cellOf(x))),
+    tz = Math.max(0, Math.min(L.H - 1, cellOf(z))),
+    n = L.node(tx, tz, lv),
+    wall = L.def.floor[n] === F.NONE && !L.def.air[n];
+  const y = wall ? Math.max(L.def.wallH[n], lv * STOREY) : L.heightAt(n, x, z);
+  return { x, y: y + EYE, z, yaw: fly.yaw, pitch: fly.pitch };
+}
+map.onTeleport = (x, z, lv) => fly.goto(standAt(x, z, lv));
+
+// ------------------------------------------------------------------ picking
+function setPicked(info: PickInfo | null): void {
+  picked = info;
+  $('info').hidden = !info;
+  if (info) $('info-body').innerHTML = infoHtml(info);
+  marks.setTile(showMarks.get() && info?.inBounds ? L : null, info ? info.node : -1);
+}
+/** The world ray through canvas pixel (px, py), CSS pixels: unit direction. */
+function pixelRay(px: number, py: number): [number, number, number] {
+  const w = canvas.clientWidth || 1,
+    h = canvas.clientHeight || 1,
+    tan = Math.tan((camera.camera!.fov * Math.PI) / 360),
+    v = new pc.Vec3(((2 * px) / w - 1) * tan * (w / h), (1 - (2 * py) / h) * tan, -1);
+  camera.getRotation().transformVector(v, v).normalize();
+  return [v.x, v.y, v.z];
+}
+/** What the game has at canvas pixel (px, py). */
+function pickPixel(px: number, py: number): PickInfo | null {
+  const info = pickRay(L, [fly.x, fly.y, fly.z], pixelRay(px, py), doorMask(), cutY);
+  setPicked(info);
+  return info;
+}
+// Free pointer: right-click picks (or left, with "Click picks" on). Pointer held: a click picks at the crosshair.
+canvas.addEventListener(
+  'click',
+  (e) => {
+    if (fly.locked || !clickPicks.get()) return;
+    e.stopImmediatePropagation(); // keep the fly camera from taking the pointer
+    pickPixel(e.offsetX, e.offsetY);
+  },
+  { capture: true },
+);
+fly.onLockedClick = () => pickPixel(canvas.clientWidth / 2, canvas.clientHeight / 2);
+fly.onLockChange = (locked) => document.body.classList.toggle('locked', locked);
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (!fly.locked) pickPixel(e.offsetX, e.offsetY);
+});
+$('info-x').addEventListener('click', () => setPicked(null));
+$('info-go').addEventListener('click', () => {
+  if (picked) fly.goto(standAt(picked.point.x, picked.point.z, picked.storey), true);
+});
+
+// --------------------------------------------------------- keys and buttons
+const HOTKEYS: Record<string, () => void> = {
+  KeyO: () => setDoorMode(DOOR_MODES[(DOOR_MODES.indexOf(doorMode) + 1) % DOOR_MODES.length]),
+  KeyF: torch.flip,
+  KeyG: fog.flip,
+  KeyX: cut.flip,
+  KeyL: pickups.flip,
+  KeyM: showMarks.flip,
+  KeyU: culling.flip,
+  KeyP: clickPicks.flip,
+  KeyH: highShots.flip,
+  BracketLeft: () => gotoShot(shotAt - 1, true),
+  BracketRight: () => gotoShot(shotAt + 1, true),
+  Tab: () => document.body.classList.toggle('bare'),
+};
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing(e.target)) return;
+  const fn = HOTKEYS[e.code];
+  if (!fn) return;
+  e.preventDefault();
+  fn();
+});
+if (params.get('ui') === '0') document.body.classList.add('bare');
+
+let toastTimer = 0;
+function toast(text: string): void {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (el.hidden = true), 1400);
+}
+$('copy').addEventListener('click', async () => {
+  syncUrl(true);
+  try {
+    await navigator.clipboard.writeText(location.href);
+    toast(t('Link copied'));
+  } catch {
+    toast(t('Copy failed: the link is in the address bar'));
+  }
+});
+
+// Language picker (the same saved choice as the game and the guide).
+const langSel = $<HTMLSelectElement>('lang');
+for (const l of LANGS) langSel.add(new Option(l.label, l.id));
+langSel.value = lang;
+langSel.onchange = () => setLang(langSel.value as Lang);
+
+// ------------------------------------------------------------ shareable URL
+let lastUrl = '',
+  lastUrlAt = 0;
+function syncUrl(force = false): void {
+  const now = performance.now();
+  if (!force && now - lastUrlAt < 500) return;
+  lastUrlAt = now;
+  const q = new URLSearchParams(location.search);
+  q.set('ch', String(ch));
+  q.set('step', String(step));
+  q.set('x', fly.x.toFixed(2));
+  q.set('y', fly.y.toFixed(2));
+  q.set('z', fly.z.toFixed(2));
+  q.set('yaw', (fly.yaw / DEG).toFixed(1));
+  q.set('pitch', (fly.pitch / DEG).toFixed(1));
+  // Bare flags (?debug) stay bare.
+  const url = `${location.pathname}?${q.toString().replace(/=(?=&|$)/g, '')}`;
+  if (url === lastUrl) return;
+  lastUrl = url;
+  history.replaceState(null, '', url);
+}
+/** The pose in the URL, if it has one (x, y and z all present). */
+function urlPose(): Pose | undefined {
+  const num = (k: string) => (params.has(k) ? Number(params.get(k)) : NaN);
+  const x = num('x'),
+    y = num('y'),
+    z = num('z');
+  if (![x, y, z].every(Number.isFinite)) return undefined;
+  return { x, y, z, yaw: (num('yaw') || 0) * DEG, pitch: (num('pitch') || 0) * DEG };
+}
+
+// --------------------------------------------------------------- per frame
+const rot = new pc.Quat();
+/** What the HUD shows, kept for `__level.stats()`. */
+let frames = 0,
+  drawAll = false;
+// `dt` is already capped by `app.maxDeltaTime` (gfx.ts). The order is main.ts's lobby backdrop.
+app.on('update', (dt: number) => {
+  time += dt;
+  fly.update(dt);
+  const { x, y, z } = fly,
+    f = fly.forward();
+  quatYXZ(fly.pitch, fly.yaw, 0, rot);
+  camera.setPosition(x, y, z);
+  camera.setRotation(rot);
+  cutY = cutHeight();
+  // An oblique near plane leaves the frustum's far plane askew: no frustum culling while it is in use.
+  camera.camera!.frustumCulling = cutY === Infinity;
+  setTorch(torch.get(), x, y - 0.1, z, f[0], f[1], f[2]);
+  mounts.update(dt, () => null);
+  ch5.update(dt, { myId: 0, x, y: y - EYE, z, yaw: fly.yaw });
+  world.update(time, dt, x, y, z);
+  // The culling answers for an eye in the fog, under the ceilings: with either gone (or switched off here), draw
+  // everything. An eye off the map's storeys is told the same by cull.ts itself.
+  drawAll = !culling.get() || !fog.get() || cutY < Infinity;
+  if (drawAll) world.cull.update(x, 1e6, z);
+  traps.update(time, dt, x, y, z);
+  pieces.update(time, dt, step, false);
+  fx.update(dt, rot);
+
+  const lv = shownStorey();
+  map.lv = lv;
+  map.draw({
+    pose: fly,
+    doorMask: doorMask(),
+    step: showMarks.get() ? step : -1,
+    picked: picked?.inBounds ? picked.node : -1,
+    pickups: pickups.get(),
+  });
+  syncUrl();
+});
+let hudAt = 0;
+app.on('frameend', () => {
+  frames++;
+  const now = performance.now();
+  if (now - hudAt < 200) return;
+  hudAt = now;
+  $('hud').innerHTML = hudText();
+});
+
+function hudText(): string {
+  const tx = cellOf(fly.x),
+    tz = cellOf(fly.z),
+    lv = L.storeyOf(fly.y - EYE),
+    c = world.culled(),
+    n = (v: number, w = 7) => v.toFixed(2).padStart(w),
+    k = (v: number) => (v >= 1e4 ? `${(v / 1000).toFixed(0)}k` : String(v));
+  const where = L.inBounds(tx, tz) ? `node ${L.node(tx, tz, lv)}` : tl('(off the map)');
+  const mode = drawAll ? tl('everything drawn') : c.mode;
+  return (
+    `pos   <b>${n(fly.x)} ${n(fly.y, 6)} ${n(fly.z)}</b> m\n` +
+    `tile  <b>${String(tx).padStart(4)}, ${String(tz).padStart(4)}</b>  ${esc(tl('storey'))} <b>${lv}</b>  ${esc(where)}\n` +
+    `look  yaw ${(fly.yaw / DEG).toFixed(0)}°  pitch ${(fly.pitch / DEG).toFixed(0)}°  ${fly.speed.toFixed(0)} m/s\n` +
+    `step  <b>${step}</b>/${Math.max(0, L.def.steps.length - 1)}  ${esc(tl('doors'))} ${doorMode} 0x${(doorMask() >>> 0).toString(16)}` +
+    `${cutY < Infinity ? `  ${esc(tl('cut'))} ${cutY.toFixed(1)} m` : ''}\n` +
+    `fps   <b>${Math.round(app.stats.frame.fps)}</b>  ${esc(tl('draw calls'))} <b>${app.stats.drawCalls.total}</b>\n` +
+    `cull  <b>${esc(mode)}</b>  ${esc(tl('parts'))} <b>${c.shownParts}</b>/${c.parts}  ${esc(tl('meshes'))} ${c.shown}/${c.meshes}\n` +
+    `tris  <b>${k(c.shownTris)}</b>/${k(c.tris)} ${esc(tl('static'))}\n` +
+    `      ${esc(tl('on the spot'))} ${c.sweeps} (${c.losMs.toFixed(1)} ms)`
+  );
+}
+
+// ----------------------------------------------------------------------- go
+load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
+app.start();
+prewarmShaders();
+
+/** Resolves once `n` more frames have been drawn and the chapter's culling table is in (or known to be missing). */
+async function settle(n = 3): Promise<void> {
+  await world.cull.ready;
+  const until = frames + n;
+  await new Promise<void>((done) => {
+    const tick = () => (frames >= until ? done() : requestAnimationFrame(tick));
+    tick();
+  });
+}
+const shotInfo = (s: Shot, i: number) => ({
+  index: i,
+  name: s.name,
+  kind: s.kind,
+  step: s.step,
+  raised: s.raised,
+  /** The tile stood on is open floor (false only for a raised shot). */
+  onFloor: s.node >= 0 && L.walkable(s.node),
+  eye: s.eye,
+  high: s.high,
+});
+
+/**
+ * For the console, scripts and agents (pointer lock does not work under automation: drive the camera from here).
+ * Metres and degrees; yaw 0 looks down -z and positive yaw turns left, positive pitch looks up. `load`, `shot`,
+ * `goto` and `step` resolve once the new view has been drawn, so a screenshot can follow straight away.
+ */
+const api = {
+  /** Chapter index (0-based, as in CHAPTERS), or 99 for the Testing Room. */
+  async load(id: number, atStep = 0) {
+    load(id, atStep);
+    await settle();
+    return api.stats();
+  },
+  /** The chapter's shot list. */
+  shots: () => shots.map(shotInfo),
+  /** Go to shot `i` (its step's doors, items and vehicles; the camera at eye height, or the raised view with `high`). */
+  async shot(i: number, high?: boolean) {
+    if (high !== undefined) highShots.set(high);
+    const s = gotoShot(i);
+    await settle();
+    return s ? shotInfo(s, shotAt) : null;
+  },
+  async goto(x: number, y: number, z: number, yaw?: number, pitch?: number) {
+    fly.goto({
+      x,
+      y,
+      z,
+      yaw: yaw === undefined ? fly.yaw : yaw * DEG,
+      pitch: pitch === undefined ? fly.pitch : pitch * DEG,
+    });
+    await settle();
+    return api.pose();
+  },
+  /** Show the map at quest step `i` (no camera move). */
+  async step(i: number) {
+    setStep(i);
+    await settle();
+    return { step, doors: doorMask() >>> 0 };
+  },
+  /** What the game has at metres (x, z) on storey `lv`. */
+  pick: (x: number, z: number, lv = 0) => pickAt(L, x, z, lv, doorMask()),
+  /** What the game has under canvas pixel (px, py), CSS pixels. */
+  pickPixel,
+  pose: () => ({
+    x: fly.x,
+    y: fly.y,
+    z: fly.z,
+    yaw: fly.yaw / DEG,
+    pitch: fly.pitch / DEG,
+  }),
+  stats: () => ({
+    chapter: ch,
+    id: L.def.id,
+    title: L.def.title,
+    size: { w: L.W, h: L.H, levels: L.levels },
+    step,
+    steps: L.def.steps.length,
+    doors: { mode: doorMode, mask: doorMask() >>> 0 },
+    pose: api.pose(),
+    fps: Math.round(app.stats.frame.fps),
+    drawCalls: app.stats.drawCalls.total,
+    cull: { ...world.culled(), everything: drawAll },
+    dressing: world.dressing,
+    shots: shots.length,
+  }),
+  /** `set({ doors: 'step' | 'open' | 'closed', torch, fog, cutaway, pickups, markers, culling, raised, storey, ui })`. */
+  async set(o: {
+    doors?: DoorMode;
+    torch?: boolean;
+    fog?: boolean;
+    cutaway?: boolean;
+    pickups?: boolean;
+    markers?: boolean;
+    culling?: boolean;
+    raised?: boolean;
+    storey?: number;
+    ui?: boolean;
+  }) {
+    if (o.doors) setDoorMode(o.doors, true);
+    if (o.torch !== undefined) torch.set(o.torch);
+    if (o.fog !== undefined) fog.set(o.fog);
+    if (o.cutaway !== undefined) cut.set(o.cutaway);
+    if (o.pickups !== undefined) pickups.set(o.pickups);
+    if (o.markers !== undefined) showMarks.set(o.markers);
+    if (o.culling !== undefined) culling.set(o.culling);
+    if (o.raised !== undefined) highShots.set(o.raised);
+    if (o.storey !== undefined) {
+      storeyChoice = Math.max(-1, Math.min(L.levels - 1, o.storey | 0));
+      storeySel.value = String(storeyChoice);
+    }
+    if (o.ui !== undefined) document.body.classList.toggle('bare', !o.ui);
+    await settle();
+  },
+  settle,
+  get world() {
+    return world;
+  },
+  get level() {
+    return L;
+  },
+  app,
+  camera,
+  fly,
+  TILE,
+};
+Object.assign(window, { __level: api });

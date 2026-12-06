@@ -1,6 +1,6 @@
 // Internal tool: every infected type and every weapon with its model, live stats (read from
 // shared/constants.ts, so the page can't drift from the game) and how to deal with it; plus the
-// chapter map viewer (maps.ts) as a third tab.
+// props and scenery drawn by the game's world code (props.ts); and the chapter map viewer (maps.ts).
 // Dev server: http://localhost:3000/tools/guide.html
 import * as pc from 'playcanvas';
 import {
@@ -30,13 +30,27 @@ import {
   meleeDamage,
   type WeaponDef,
 } from '../../shared/constants';
-import { CHAPTERS } from '../../shared/chapters';
+import { CHAPTERS, chapterNo } from '../../shared/chapters';
 import { app, meshEntity, makeUnlit, toonMat, device } from '../src/gfx';
 import { pickupGeo } from '../src/pickups';
 import { ring, make, toMesh } from '../src/geo';
 import { Chibi, zombieLook, type Pose } from '../src/chibi';
 import { worldGun } from '../src/viewmodel';
 import { t, lang, LANGS, setLang, translatePage, type Lang } from '../src/i18n';
+import {
+  PROP_GROUPS,
+  propItems,
+  countOf,
+  initProps,
+  showProp,
+  closeProps,
+  tickProps,
+  propInfo,
+  propClick,
+  propControls,
+  themeChapter,
+  setThemeChapter,
+} from './props';
 
 translatePage();
 
@@ -352,7 +366,8 @@ app.root.addChild(stage);
 const holder = new pc.Entity('holder');
 app.root.addChild(holder);
 
-const view = { yaw: 0.5, pitch: 0.18, dist: 5, y: 0.8, spin: true };
+/** `cx`, `cz`: the point the camera turns about (the props tab's sample stands out on its own map); `max`: how far it zooms out. */
+const view = { yaw: 0.5, pitch: 0.18, dist: 5, y: 0.8, spin: true, cx: 0, cz: 0, max: 14 };
 let drag = false;
 canvas.addEventListener('pointerdown', (e) => {
   drag = true;
@@ -373,13 +388,13 @@ canvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
-    view.dist = Math.max(1.5, Math.min(14, view.dist * Math.exp(e.deltaY * 0.001)));
+    view.dist = Math.max(1.5, Math.min(view.max, view.dist * Math.exp(e.deltaY * 0.001)));
   },
   { passive: false },
 );
 
 // ---------------------------------------------------------------- selection
-type Tab = 'zombies' | 'weapons' | 'maps';
+type Tab = 'zombies' | 'weapons' | 'props' | 'maps';
 interface Item {
   tab: Tab;
   key: string;
@@ -389,6 +404,7 @@ interface Item {
   z?: number;
   w?: number;
   /** Gear: 'armor', or a medical item id (MEDS). */ gear?: string;
+  /** A prop, deco, door, wall... of the props tab (props.ts). */ prop?: boolean;
 }
 const items: Item[] = [
   ...ZTYPES.map((T, i): Item => ({
@@ -451,7 +467,28 @@ const GROUP_ORDER = [
   'Medical (Q, Z)',
   'Gear',
 ];
-let cur: Item = items.find((it) => it.key === location.hash.slice(1)) ?? items[0];
+/** The props tab's rows: listed on first use, since counting where each is used builds every chapter. */
+let propsListed = false;
+function listProps(): void {
+  if (propsListed) return;
+  propsListed = true;
+  for (const p of propItems())
+    items.push({
+      tab: 'props',
+      key: p.key,
+      label: p.label,
+      group: p.group,
+      note: countOf(p) ? `×${countOf(p)}` : '—',
+      prop: true,
+    });
+}
+initProps(view, () => render());
+const hash0 = location.hash.slice(1);
+if (hash0 === 'props' || /^[a-z]-/.test(hash0)) listProps();
+let cur: Item =
+  items.find((it) => it.key === hash0) ??
+  (hash0 === 'props' ? items.find((it) => it.prop) : undefined) ??
+  items[0];
 let tab: Tab = location.hash === '#maps' ? 'maps' : cur.tab;
 /** The map viewer module, loaded the first time its tab is opened. */
 let maps: Promise<typeof import('./maps')> | null = null;
@@ -475,6 +512,20 @@ function showModel(): void {
   chibi = null;
   holder.setLocalPosition(0, 0, 0);
   holder.setLocalEulerAngles(0, 0, 0);
+  // A prop is a whole small world of its own (props.ts): no stage disc, a far horizon, the chapter's sky.
+  stage.enabled = !cur.prop;
+  camera.camera!.farClip = cur.prop ? 600 : 100;
+  if (cur.prop) {
+    showProp(cur.key);
+    return;
+  }
+  if (view.max !== 14) {
+    // Back from the props tab: the light, the turntable's centre and its limits as the model tabs have them.
+    closeProps();
+    view.cx = view.cz = 0;
+    view.max = 14;
+    view.pitch = 0.18;
+  }
   if (cur.z !== undefined) {
     chibi = new Chibi(zombieLook(cur.z, variant));
     const s = ZTYPES[cur.z].scale;
@@ -707,18 +758,23 @@ function gearInfo(g: string): string {
 
 function render(): void {
   $('tabs').replaceChildren(
-    ...(['zombies', 'weapons', 'maps'] as Tab[]).map((tb) => {
+    ...(['zombies', 'weapons', 'props', 'maps'] as Tab[]).map((tb) => {
       const b = document.createElement('button');
       b.textContent =
         tb === 'zombies'
           ? t('Infected ({n})', { n: ZTYPES.length })
           : tb === 'maps'
             ? t('Maps ({n})', { n: CHAPTERS.length })
-            : t('Weapons & gear ({n})', { n: items.filter((it) => it.tab === 'weapons').length });
+            : tb === 'props'
+              ? t('Props & scenery')
+              : t('Weapons & gear ({n})', { n: items.filter((it) => it.tab === 'weapons').length });
       if (tb === tab) b.className = 'on';
       b.onclick = () => {
         if (tb === 'maps') openMaps();
-        else select(items.find((it) => it.tab === tb)!);
+        else {
+          if (tb === 'props') listProps();
+          select(items.find((it) => it.tab === tb)!);
+        }
       };
       return b;
     }),
@@ -727,10 +783,11 @@ function render(): void {
   const onMaps = tab === 'maps';
   $('mapview').hidden = !onMaps;
   app.autoRender = !onMaps;
+  themeSel.hidden = tab !== 'props';
   if (onMaps) return;
   const list = $('list');
   list.replaceChildren();
-  for (const g of GROUP_ORDER) {
+  for (const g of tab === 'props' ? PROP_GROUPS : GROUP_ORDER) {
     const rows = items.filter((it) => it.tab === tab && it.group === g);
     if (!rows.length) continue;
     const h = document.createElement('h3');
@@ -748,15 +805,17 @@ function render(): void {
       list.append(d);
     }
   }
-  $('info').innerHTML =
-    cur.z !== undefined
+  $('info').innerHTML = cur.prop
+    ? propInfo(cur.key)
+    : cur.z !== undefined
       ? zombieInfo(cur.z)
       : cur.w !== undefined
         ? weaponInfo(WEAPONS[cur.w])
         : gearInfo(cur.gear!);
-  // Pose buttons (zombies), plus the walker's look variants.
+  // Pose buttons (zombies), plus the walker's look variants; a prop's variants, floors and switches.
   const poses = $('poses');
   poses.replaceChildren();
+  if (cur.prop) poses.append(...propControls(cur.key));
   if (cur.z === undefined) return;
   for (const p of ZNOTES[cur.z].poses) {
     const b = document.createElement('button');
@@ -791,6 +850,24 @@ langSel.replaceChildren(
 );
 langSel.value = lang;
 langSel.onchange = () => setLang(langSel.value as Lang);
+// Props tab: the chapter whose theme, light and set dressing the samples take.
+const themeSel = $<HTMLSelectElement>('theme');
+themeSel.replaceChildren(
+  ...CHAPTERS.map((c) => {
+    const o = document.createElement('option');
+    o.value = String(c.index);
+    o.textContent = t('Theme: {x}', { x: `${chapterNo(c.index)} ${t(c.title)}` });
+    return o;
+  }),
+);
+themeSel.value = String(themeChapter());
+themeSel.onchange = () => {
+  setThemeChapter(Number(themeSel.value));
+  render();
+};
+$('info').addEventListener('click', (e) => {
+  if (cur.prop) propClick(e);
+});
 
 /** Show the chapter map viewer (loads it on first use). */
 function openMaps(): void {
@@ -824,8 +901,13 @@ app.on('update', (dt: number) => {
     cz = Math.cos(view.yaw) * cp * view.dist;
   const rx = Math.cos(view.yaw),
     rz = -Math.sin(view.yaw);
-  camera.setPosition(cx - rx * off, view.y + cy, cz - rz * off);
-  camera.lookAt(-rx * off, view.y, -rz * off);
+  // (Never under the floor: a prop's sample has ground all round it.)
+  const px = view.cx + cx - rx * off,
+    py = cur.prop ? Math.max(0.25, view.y + cy) : view.y + cy,
+    pz = view.cz + cz - rz * off;
+  camera.setPosition(px, py, pz);
+  camera.lookAt(view.cx - rx * off, view.y, view.cz - rz * off);
+  if (cur.prop) tickProps(time, dt, px, py, pz);
   chibi?.animate(pose, time, dt);
   if (!chibi) holder.setLocalPosition(0, Math.sin(time * 2) * 0.05, 0);
 });

@@ -17,6 +17,7 @@ import { validateChapter, type ChapterReport } from '../../shared/validate';
 import { TILE, STOREY } from '../../shared/constants';
 import { wandererRegions, type Regions } from '../../shared/regions';
 import { t } from '../src/i18n';
+import { FLOOR_COL, WALL_COL, PICK_COL, WEAPON_COL, KIND_COL } from './map-colors';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const cv = $<HTMLCanvasElement>('cv'),
@@ -26,38 +27,6 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-const FLOOR_COL: Record<number, string> = {
-  [F.ASPHALT]: '#5a5d84',
-  [F.SIDEWALK]: '#9a97bd',
-  [F.GRASS]: '#5aae7a',
-  [F.INTERIOR]: '#9d8fa5',
-  [F.SAFE]: '#e6b67a',
-  [F.DIRT]: '#a47e5e',
-  [F.CONCRETE]: '#8b8a9c',
-  [F.TILES]: '#c9d3dc',
-  [F.WOOD]: '#b07f52',
-  [F.WATER]: '#3f78b8',
-};
-const WALL_COL: Record<number, string> = {
-  [WALL.BUILDING]: '#2a2140',
-  [WALL.ROCK]: '#3d3236',
-  [WALL.HEDGE]: '#1f3d2a',
-  [WALL.FENCE]: '#3a3d4f',
-};
-const PICK_COL: Record<string, string> = {
-  medkit: '#ff6b8a',
-  ammo: '#a9e34b',
-  obj: '#ffd43b',
-  item: '#ff922b',
-  armor: '#b9a4ff',
-  firebomb: '#ff7a3a',
-  rattle: '#ff7a3a',
-  plaster: '#63e6be',
-  vitamins: '#63e6be',
-  cocoa: '#63e6be',
-};
-/** Any other pickup kind is a weapon. */
-const WEAPON_COL = '#74c0fc';
 const PICK_LETTER: Record<string, string> = {
   medkit: '+',
   ammo: 'a',
@@ -81,13 +50,6 @@ const PICK_LETTER: Record<string, string> = {
 };
 /** Burst rooms (docs/burst-rooms.html), by trigger. */
 const BURST_COL: Record<string, string> = { fuse: '#e03131', behind: '#b784e0', either: '#f59f00' };
-const KIND_COL: Record<string, string> = {
-  reach: '#74c0fc',
-  gather: '#7ddc6a',
-  use: '#ffd43b',
-  collect: '#ff922b',
-  holdout: '#ff5d8f',
-};
 
 const LAYERS = {
   grid: false,

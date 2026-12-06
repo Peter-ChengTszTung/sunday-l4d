@@ -162,4 +162,29 @@ Traditional Chinese (picker in the header; the same saved choice as the game):
   Dev servers accept the step jump (`?room=X&ch=N&step=K`); production does not unless `ALLOW_DEBUG=1`. The Testing Room
   (docs/testing-room.md) has its own flag: production opens it only with `ALLOW_TESTROOM=1`.
 
+**Level viewer:** with `npm run dev`, open <http://localhost:3000/tools/level.html> (`client/tools/level.ts`).
+It draws any chapter (or the Testing Room) with the game's own renderer (`buildWorld`, set pieces, mounted
+guns, traps, chapter 5's vehicles) and nothing else: no server, no director, no zombies. Use it to check a
+map after changing it instead of playing it.
+
+- _Camera:_ click the view to take the mouse (Esc lets go); WASD, Space/E up, C/Q down, Shift ×4, wheel
+  changes the speed. The view is kept in the URL (`?ch&step&x&y&z&yaw&pitch`, degrees); "Copy link" copies it.
+- _Quest steps:_ click one to see the map as it stands when that step begins (its items and objective
+  marker, the doors opened and closed by the steps before it, the bus or convoy where they left it), with
+  its area outlined. Doors can also be forced all open or all closed (O).
+- _Shots:_ a list of camera views per chapter for map reviews: the spawn, one per step (at its waypoint,
+  looking along the route to the next) and one per safe room, each on open floor at eye height or, with
+  "Raised shots" (H), from a three-quarter view above. `[` and `]` step through them.
+- _Toggles:_ torch (F), fog (G), cutaway of the storeys above the one on show (X; from above only),
+  pickups (L), markers (M), culling (U), panels (Tab or `?ui=0`). Right-click (or click while flying)
+  for what the game has at that spot: tile, storey, node, floor, walkable, wall, door, prop, nearest
+  pickup, step areas. The corner map teleports.
+- _Scripts and agents:_ pointer lock does not work under automation, so drive it with `window.__level`:
+  `load(ch)`, `shots()`, `shot(i, raised?)`, `goto(x, y, z, yaw, pitch)`, `step(i)`, `pick(x, z, lv)`,
+  `stats()`, `set({ doors, torch, fog, cutaway, storey, pickups, markers, culling, ui })`. The moving
+  ones return a promise that resolves once the new view is drawn, ready for a screenshot.
+- The scenery culling is the game's (`cull.ts`), fed the free camera's position: an eye off the map, above
+  its top storey or inside a wall is drawn everything; elsewhere the baked table or an on-the-spot answer
+  is used. From above, buildings are open shells (the game never looks down on them).
+
 `?debug` on the URL allows input without pointer lock and exposes `window.__game`.
