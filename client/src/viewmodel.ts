@@ -33,6 +33,8 @@ type P3 = [number, number, number];
 export interface Gun {
   ent: pc.Entity;
   muzzle: P3;
+  /** Top of the sight line in gun space, including its ink outline. */
+  sightY: number;
   pump: pc.Entity | null;
   /** The minigun's barrel cluster, spun round Z while it fires. */ spin: pc.Entity | null;
 }
@@ -584,7 +586,9 @@ function gunParts(
 /** First-person gun for the viewmodel layer (separate toon and ink draws; the pump is its own entity). */
 export function buildGun(id: GunId): Gun {
   const { b, muzzle, pump: hasPump, spin: sp } = gunParts(id, INK_VM);
-  const ent = b.build(VM, true);
+  const meshes: pc.Mesh[] = [];
+  const ent = b.build(VM, true, meshes);
+  const sightY = Math.max(...meshes.map((m) => m.aabb.getMax().y));
   let spin: pc.Entity | null = null;
   if (sp) {
     spin = sp.b.build(VM, true);
@@ -597,7 +601,7 @@ export function buildGun(id: GunId): Gun {
     pump.setLocalPosition(PUMP.x, PUMP.y, PUMP.z);
     ent.addChild(pump);
   }
-  return { ent, muzzle, pump, spin };
+  return { ent, muzzle, sightY, pump, spin };
 }
 
 const worldGunMeshes = new Map<GunId, pc.Mesh>();
@@ -859,7 +863,7 @@ export class ViewModel {
     this.held = held;
   }
 
-  update(dt: number, moving: number, lookDX: number, lookDY: number, crouch = 0): void {
+  update(dt: number, moving: number, lookDX: number, lookDY: number, crouch = 0, sights = 0): void {
     this.root.enabled = this.visible;
     if (!this.visible) return;
     this.kick = Math.max(0, this.kick - dt * 9);
@@ -874,16 +878,15 @@ export class ViewModel {
     this.swayY += (lookDY * 0.0006 - this.swayY) * Math.min(1, dt * 10);
     const r = this.reload > 0 ? Math.sin(Math.min(1, this.reload) * Math.PI) : 0;
     const amp = (0.004 + moving * 0.012) * (1 - 0.45 * crouch);
+    const hip = 1 - sights;
     this.rig.setLocalPosition(
-      0.17 - 0.025 * crouch + Math.cos(this.bob * 0.5) * amp + this.swayX,
-      -0.15 +
-        0.012 * crouch +
-        Math.abs(Math.sin(this.bob * 0.5)) * amp -
+      (0.17 - 0.025 * crouch + Math.cos(this.bob * 0.5) * amp + this.swayX) * hip,
+      (-0.15 + 0.012 * crouch + Math.abs(Math.sin(this.bob * 0.5)) * amp + this.swayY) * hip -
+        this.guns[this.current].sightY * RIG_SCALE * sights -
         this.swap * 0.3 -
-        r * 0.16 +
-        this.swayY -
+        r * 0.16 -
         this.shoveT * 0.1,
-      -0.4 + this.kick * 0.05,
+      -0.4 + sights * 0.12 + this.kick * 0.05,
     );
     if (this.melee[this.current]) {
       // Held upright at the right of the screen; each weapon swings its own way (SWINGS).
@@ -919,7 +922,7 @@ export class ViewModel {
       setRot(
         this.rig,
         this.kick * 0.16 - r * 0.9 - this.swap * 0.8,
-        0.04 + this.swayX * 2,
+        (0.04 + this.swayX * 2) * hip,
         r * 0.5,
       );
     const spin = this.guns[this.current].spin;

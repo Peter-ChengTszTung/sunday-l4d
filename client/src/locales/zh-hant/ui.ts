@@ -24,6 +24,7 @@ export default {
   move: '移動',
   aim: '瞄準',
   shoot: '射擊',
+  'toggle sights / scope': '切換瞄準／開鏡',
   shove: '推開',
   reload: '換彈',
   'use / revive': '使用／扶起',
@@ -350,7 +351,7 @@ export default {
   DROP: '放下',
   'scope (Stargazer)': '開鏡（觀星者）',
   'put down what you carry': '放下搬運的東西',
-  'RMB / C: scope': '右鍵／C：開鏡',
+  'MMB: scope': '滑鼠中鍵：開鏡',
   '{item} ready — hold HEAL': '{item}已就緒——按住「治療」',
   '{s}s': '{s} 秒',
   // Rooted card

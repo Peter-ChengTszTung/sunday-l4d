@@ -741,9 +741,12 @@ export class Hud {
       this.el.crosshair.style.setProperty('--gap', `${v}px`);
     });
   }
-  crosshair(on: boolean): void {
+  crosshair(on: boolean, sighted: boolean): void {
     this.set('ch', String(on), () => {
       this.el.crosshair.style.display = on ? '' : 'none';
+    });
+    this.set('sighted', String(sighted), () => {
+      this.el.crosshair.classList.toggle('sighted', sighted);
     });
   }
   spectate(text: string | null): void {
