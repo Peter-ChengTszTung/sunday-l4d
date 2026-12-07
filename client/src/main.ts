@@ -129,8 +129,10 @@ function fitFov(): void {
 fitFov();
 window.addEventListener('resize', fitFov);
 app.root.addChild(camera);
-/** Grab the mouse. The browser refuses (a rejected promise) e.g. just after Esc released it: the pause card's click tries again. */
+let wantsPointerLock = false;
+/** The browser may refuse capture just after Esc. The next gameplay input can try again. */
 function lockPointer(): void {
+  wantsPointerLock = true;
   const p = canvas.requestPointerLock() as Promise<void> | undefined; // older browsers return nothing
   p?.catch((e: unknown) => console.debug('pointer lock refused:', e));
 }
@@ -432,7 +434,10 @@ const testDeps: TestRoomDeps = {
     me.pitch = pitch;
   },
   overlay: (on) => (testOverlay.on = on),
-  unlock: () => document.exitPointerLock(),
+  unlock: () => {
+    if (awaitingPointerLock()) setPaused(true);
+    document.exitPointerLock();
+  },
 };
 const testUi = new TestRoomUi(testDeps);
 /** Testing Room debug overlay (hit spheres, weak spots, server shapes); off until 'overlay on' (client/src/testoverlay.ts). */
@@ -449,48 +454,45 @@ const keys = new Set<string>();
 const mouse = { left: false };
 
 // --------------------------------------------------------------------- input
-/** Touch mode (client/src/touch.ts) stands in for the pointer lock: paused only by its pause button. */
-let touchPaused = false;
-/** Taking input: the mouse is locked, or touch controls are on and not paused (or ?debug). */
-const playing = () => locked || DEBUG || (touch.enabled && !touchPaused);
-const active = () => inGame && playing() && !ended;
+let paused = true;
+const active = () => inGame && !paused && !ended;
+/** Desktop play can resume before the browser grants pointer lock again. */
+const awaitingPointerLock = () => active() && !locked && !touch.enabled && !DEBUG;
 /** A mouse event the browser made up from a recent tap (ignored: touch has its own handlers). */
 const fromTouch = () => performance.now() - touch.lastTouch < 800;
-/** Open or close the pause card in touch mode. */
-function touchPause(on: boolean): void {
-  touchPaused = on;
+function releaseInputs(): void {
+  keys.clear();
+  mouse.left = false;
+  touch.release();
+}
+function setPaused(on: boolean): void {
+  paused = on;
   if (on) {
-    keys.clear();
-    mouse.left = false;
-    touch.release();
+    wantsPointerLock = false;
+    releaseInputs();
   }
-  hud.pause(inGame && !playing() && !ended);
+  hud.pause(inGame && on && !ended);
   touch.show(inGame && !on);
 }
 document.addEventListener('keydown', (e) => {
-  if (!inGame || e.repeat || e.target instanceof HTMLInputElement) return;
+  if (!inGame || e.repeat) return;
+  if (e.code === 'Escape') {
+    // Under pointer lock the browser handles Esc. Some browsers also deliver that opening press to the page.
+    if (locked || ended || (DEBUG && !touch.enabled) || (paused && e.timeStamp <= hud.pauseAt))
+      return;
+    e.preventDefault();
+    setPaused(!paused);
+    return;
+  }
+  if (e.target instanceof HTMLInputElement) return;
   if (testUi.active && (e.code === 'Backquote' || e.code === 'Slash')) {
     e.preventDefault();
     testUi.openConsole(e.code === 'Slash');
     return;
   } // Testing Room console
-  // Esc on the pause card closes it. Browsers won't re-grab the mouse from an Esc press (it isn't a user
-  // gesture), so try, and fold the card down to a "click to resume" hint; Esc again opens it out. Ignore the Esc that
-  // just released the mouse in browsers that also deliver it to the page.
-  if (e.code === 'Escape') {
-    // Touch mode with a keyboard attached: Esc just pauses and resumes.
-    if (touch.enabled && !locked && !ended) {
-      touchPause(!touchPaused);
-      return;
-    }
-    if (hud.paused && !ended && performance.now() - hud.pauseAt > 250) {
-      e.preventDefault();
-      if (hud.pauseToggleMini()) lockPointer();
-    }
-    return;
-  }
   keys.add(e.code);
   if (!active()) return;
+  if (awaitingPointerLock() && !e.metaKey && !e.ctrlKey && !e.altKey) lockPointer();
   if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
   pressKey(e.code);
 });
@@ -586,18 +588,27 @@ function pickMed(k: number): void {
 hud.onMedPick = (k) => {
   if (active()) pickMed(k);
 };
-document.addEventListener('keyup', (e) => releaseKey(e.code));
+document.addEventListener('keyup', (e) => {
+  releaseKey(e.code);
+  if (e.code === 'Escape' && awaitingPointerLock()) {
+    // Let the browser finish processing its unlock gesture before asking for capture.
+    requestAnimationFrame(() => {
+      if (awaitingPointerLock() && navigator.userActivation?.isActive) lockPointer();
+    });
+  }
+});
 function releaseKey(code: string): void {
   keys.delete(code);
   if (code === 'KeyQ') me.healLatch = false;
 }
 window.addEventListener('blur', () => {
-  keys.clear();
-  mouse.left = false;
-  touch.release();
+  wantsPointerLock = false;
+  if (awaitingPointerLock()) setPaused(true);
+  else releaseInputs();
 });
 document.addEventListener('mousemove', (e) => {
-  if (!locked || me.st === PSTATE.DEAD) return;
+  if (!locked && !(awaitingPointerLock() && e.target === canvas)) return;
+  if (me.st === PSTATE.DEAD) return;
   const sens = 0.0023 * (me.scoped ? (WEAPONS[me.weapon].scope?.sens ?? 1) : 1);
   me.yaw -= e.movementX * sens;
   me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - e.movementY * sens));
@@ -609,7 +620,7 @@ document.addEventListener('mousedown', (e) => {
   sfx.unlock();
   if (!locked && !DEBUG) {
     if (!ended) lockPointer();
-    return;
+    if (!awaitingPointerLock() || e.target !== canvas) return;
   }
   if (e.button === 0) mouse.left = true;
   // Right mouse: with a scoped gun in hand, the scope (V always shoves); otherwise a shove, as V. Even with a scoped gun
@@ -650,7 +661,7 @@ const touch = new TouchControls({
   down(code) {
     sfx.unlock();
     if (code === 'Pause') {
-      if (inGame && !ended) touchPause(true);
+      if (inGame && !ended) setPaused(true);
       return;
     }
     if (!active()) return;
@@ -680,12 +691,17 @@ const touch = new TouchControls({
 });
 
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === canvas;
-  if (!locked) {
-    keys.clear();
-    mouse.left = false;
+  const captured = document.pointerLockElement === canvas;
+  if (locked === captured) return;
+  // A request can finish after another Esc, a blur, or leaving the game.
+  if (captured && (!wantsPointerLock || !inGame || ended)) {
+    document.exitPointerLock();
+    return;
   }
-  hud.pause(inGame && !playing() && !ended);
+  locked = captured;
+  if (locked) setPaused(false);
+  else if (!DEBUG && !touch.enabled) setPaused(true);
+  else releaseInputs();
 });
 
 // ------------------------------------------------------------------- weapons
@@ -1924,7 +1940,7 @@ function onEvent(ev: GameEvent): void {
         hud.radio([], true);
       }
       hud.hideEnd();
-      hud.pause(inGame && !playing());
+      hud.pause(inGame && paused);
       break;
     }
     case 'dshape':
@@ -2816,12 +2832,12 @@ $('pause').addEventListener('mousedown', () => {
 });
 // Touch mode: a tap on the dimmed backdrop (not the card) resumes.
 $('pause').addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'touch' && e.target === $('pause')) touchPause(false);
+  if (e.pointerType === 'touch' && e.target === $('pause')) setPaused(false);
 });
 // The × and Resume buttons: a mouse press already bubbles up to the card's lockPointer; taps and keyboard activation land here.
 for (const id of ['pauseclose', 'resume'])
   $(id).addEventListener('click', () => {
-    if (touch.enabled && fromTouch()) touchPause(false);
+    if (touch.enabled && fromTouch()) setPaused(false);
     else if (!locked) lockPointer();
   });
 // Graphics settings: the same section on the lobby card and (open) on the pause card.
@@ -2833,9 +2849,7 @@ function enterGame(): void {
   vm.visible = me.st === PSTATE.ALIVE || me.st === PSTATE.DOWN;
   $('lobby').hidden = true;
   hud.show(true);
-  touchPaused = false;
-  touch.show(true);
-  hud.pause(!playing());
+  setPaused(!locked && !DEBUG && !touch.enabled);
   if (!DEBUG && !(touch.enabled && fromTouch())) lockPointer();
 }
 // ------------------------------------------------------------- shooting range

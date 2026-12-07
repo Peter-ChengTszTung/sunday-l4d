@@ -30,6 +30,7 @@ canvas#game {
   width: 100%;
   height: 100%;
   display: block;
+  cursor: none;
 }
 [hidden] {
   display: none !important;
@@ -1712,7 +1713,7 @@ label.check input {
   overflow: auto;
   position: relative;
 }
-/* Pause card: close (×) in the corner, Resume / Leave range in a row. Esc folds the card down to the hint. */
+/* Pause card: close (×) in the corner, Resume / Leave range in a row. */
 .xclose {
   position: absolute;
   top: 10px;
@@ -1744,30 +1745,6 @@ label.check input {
   align-items: center;
   flex-wrap: wrap;
   margin: 4px 0 8px;
-}
-#resumehint {
-  display: none;
-  position: absolute;
-  left: 50%;
-  bottom: 18%;
-  transform: translateX(-50%);
-  padding: 8px 18px;
-  border-radius: 999px;
-  background: var(--cream);
-  color: var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
-  font-size: 18px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-#pause.mini {
-  background: transparent;
-}
-#pause.mini .card {
-  display: none;
-}
-#pause.mini #resumehint {
-  display: block;
 }
 .gfxset {
   margin-top: 14px;
