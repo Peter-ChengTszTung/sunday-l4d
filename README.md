@@ -33,6 +33,7 @@ the URL hash), and opening it shows a one-click join.
 | Key                 | Action                                                             |
 | ------------------- | ------------------------------------------------------------------ |
 | `WASD` / mouse      | move / aim                                                         |
+| `Shift` (hold)      | crouch for slower movement and tighter aim                         |
 | `LMB`               | shoot                                                              |
 | `RMB`               | shove (staggers zombies around you)                                |
 | `R`                 | reload                                                             |

@@ -27,6 +27,9 @@ export const PLAYER = {
   speed: 5.6,
   hp: 100,
   eye: 1.22,
+  crouchEye: 0.84,
+  crouchMove: 0.5,
+  crouchSpread: 0.55, // multiplier on the weapon's base spread
   reviveTime: 3,
   healTime: 2.2,
   useRange: 2.7,
@@ -1357,8 +1360,17 @@ export const SHEET_MOVE = 0.6;
  *  - REVIVE: helping a downed teammate up. Set by the server (only it knows the revive is going), never by the client.
  *  - SCOPE: looking through a scope (WeaponDef.scope). Above the ANIM_MED bits (16, 32, 64).
  *  - LOB: a throwable in hand, drawn back to aim (teammates see the arm cocked).
+ *  - CROUCH: lowered stance, independent of what the hands are doing.
  */
-export const ANIM = { TORCH: 1, RELOAD: 2, HEAL: 4, REVIVE: 8, SCOPE: 128, LOB: 256 } as const;
+export const ANIM = {
+  TORCH: 1,
+  RELOAD: 2,
+  HEAL: 4,
+  REVIVE: 8,
+  SCOPE: 128,
+  LOB: 256,
+  CROUCH: 512,
+} as const;
 /** With ANIM.HEAL, the MEDS index times this is added to `a`. */
 export const ANIM_MED = 16;
 /** The MEDS index in ANIM bits `a` (meaningful with ANIM.HEAL). */

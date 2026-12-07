@@ -1,6 +1,7 @@
 // Server-side director and AI tuning tables, plus small pure helpers shared by the room's systems.
-import { ZT, isCommon, isBoss, type DifficultyId } from '../shared/constants';
+import { ANIM, PLAYER, PSTATE, ZT, isCommon, isBoss, type DifficultyId } from '../shared/constants';
 import type { HoldStage, HoldStageKind } from '../shared/level';
+import type { Player } from './types';
 
 export const INF = 32767;
 export const rand = (a: number, b: number) => a + Math.random() * (b - a);
@@ -25,6 +26,14 @@ export const DIRS8 = [
  */
 export const EYE = 1.2,
   REACH_DY = 1.6;
+export const isCrouched = (p: Player): boolean =>
+  !!(p.anim & ANIM.CROUCH) &&
+  p.st === PSTATE.ALIVE &&
+  !p.pinned &&
+  p.kdT <= 0 &&
+  p.mount < 0 &&
+  Math.abs(p.y - p.gy) < 0.05;
+export const shotEyeY = (p: Player): number => p.gy + (isCrouched(p) ? PLAYER.crouchEye : EYE);
 /**
  * Dormant wanderers, placed once per region per attempt (regions and density: shared/regions.ts).
  * Every `every` s the director measures each region's distance from the team on `reach` (path tiles

@@ -34,7 +34,7 @@ import {
 import { partLive, partWorld, bossParts, BPART } from '../shared/bosses';
 import type { Level } from '../shared/level';
 import type { ClientMsg, GameEvent } from '../shared/protocol';
-import { r2, EYE, REACH_DY, BLAST_FF, GRABBER } from './tuning';
+import { r2, EYE, shotEyeY, REACH_DY, BLAST_FF, GRABBER } from './tuning';
 import type { HitInfo, Player, Zombie } from './types';
 import type { Traps } from './traps';
 
@@ -144,7 +144,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
   const pushNade = () => {
     p.nades.push({
       x: p.x,
-      y: p.gy,
+      y: shotEyeY(p),
       z: p.z,
       t: room.time,
       w: wi,
@@ -217,8 +217,16 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
     // Across storeys, the floor between must not be in the way (on one floor, claims stay trusted as before, so lag never eats hits).
     if (
       Math.abs(z.y - p.gy) > REACH_DY &&
-      !room.sight(p.x, p.gy, p.z, z.x, z.y - EYE + 0.6, z.z) &&
-      !room.sight(p.x, p.gy, p.z, z.x, z.y - EYE + zedHitSpheres(z.type, z.st).headY, z.z)
+      !room.L.hasLOS(p.x, shotEyeY(p), p.z, z.x, z.y + 0.6, z.z, room.doors) &&
+      !room.L.hasLOS(
+        p.x,
+        shotEyeY(p),
+        p.z,
+        z.x,
+        z.y + zedHitSpheres(z.type, z.st).headY,
+        z.z,
+        room.doors,
+      )
     )
       continue;
     // A Tinpot's front takes only a share of the bullet.
@@ -254,7 +262,7 @@ function claimPart(room: CombatHost, p: Player, z: Zombie, v: unknown, range: nu
   const ps = bossParts(z.type, z.aux).find((q) => q.part === part);
   if (!ps) return 0;
   const w = partWorld(ps, z.x, z.y, z.z, z.ry, partAt),
-    ey = p.gy + EYE;
+    ey = shotEyeY(p);
   const dx = w.x - p.x,
     dy = w.y - ey,
     dz = w.z - p.z,
@@ -329,7 +337,7 @@ function pierceHits(
         oz = z.z - p.z,
         side = Math.abs(ox * lz - oz * lx);
       if (side > 1.4 + ZTYPES[z.type].radius || ox * lx + oz * lz < -1) continue;
-      if (!room.sight(p.x, p.gy, p.z, z.x, z.y, z.z)) break;
+      if (!room.L.hasLOS(p.x, shotEyeY(p), p.z, z.x, z.y + EYE, z.z, room.doors)) break;
     }
     // A Tinpot's front takes a share of even a piercing round and stops it dead.
     if (armoredFront(z.type, z.st, z.ry, z.x, z.z, p.x, p.z)) {
@@ -454,7 +462,7 @@ export function onBlast(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: 
   const bx = n.x + dx * k,
     bz = n.z + dz * k,
     gb = room.L.groundY(bx, m.y, bz);
-  const ay = n.y + EYE,
+  const ay = n.y,
     by = Math.max(gb + 0.3, ay + (m.y - ay) * k);
   if (
     !room.L.hasLOS(n.x, ay, n.z, bx, by, bz, room.doors) &&
