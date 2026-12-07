@@ -20,9 +20,8 @@ import {
   type BurstRoom,
   type Rect,
 } from '../shared/level';
-import { wandererRegions } from '../shared/regions';
 import type { GameEvent, ServerMsg } from '../shared/protocol';
-import type { ChapterData } from '../server/chapterdata';
+import { dataOf, type ChapterData } from '../server/chapterdata';
 import { Room } from '../server/room';
 import { INF } from '../server/tuning';
 import type { Player } from '../server/types';
@@ -64,14 +63,9 @@ function tinyLevel(): Level {
   b.reach({ x0: 42, z0: 8, x1: 44, z1: 11 }, { objective: 'Walk to the end' });
   return new Level(b.done({ id: 'burst-test', title: 'Burst test', subtitle: '', intro: '' }));
 }
-function dataOf(L: Level): ChapterData {
-  const regions = wandererRegions(L);
+function burstTestData(L: Level): ChapterData {
   return {
-    L,
-    progress: regions.progress,
-    open: regions.open,
-    spawnable: regions.spawnable,
-    regions,
+    ...dataOf(L),
     route: {
       start: L.def.steps.map(() => 0),
       len: L.def.steps.map(() => 40),
@@ -431,7 +425,7 @@ function setup(L: Level | number, players = 2): Run {
   };
   const room = new Room('B', typeof L === 'number' ? L : 0, true);
   room.destroy();
-  if (typeof L !== 'number') room.loadTestLevel(dataOf(L));
+  if (typeof L !== 'number') room.loadTestLevel(burstTestData(L));
   const ps: Player[] = [];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for (let i = 0; i < players; i++) ps.push(room.addPlayer(ws as any, `T${i}`)!);

@@ -595,7 +595,7 @@ const PROP_OPAQUE: Partial<Record<PropType, boolean>> = {
  * monitor, a fountain's centre column, a beacon's pole). The barrel sits a hair above EYE (1.2), so
  * eye-to-eye sight over it isn't a knife edge between client and server.
  */
-const PROP_TOP: Partial<Record<PropType, number>> = {
+export const PROP_TOP: Partial<Record<PropType, number>> = {
   car: 1.62,
   van: 1.75,
   bus: 2.8,
