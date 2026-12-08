@@ -255,6 +255,7 @@ export function build() {
     102,
     'Sign log',
     'ROUTE 9 MESSAGE SIGNS. 06:40 FOG ADVISORY: PILLOW POINT. 07:15 SLEEPWALKERS ON ROAD, DRIVE SLOW. 07:30 ROUTE 9 CLOSED AT J12. 09:44 MAPLE TUNNEL CLOSED: OBSTRUCTION (MATTRESS).',
+    'book',
   );
   b.pick('smg', 61, 103);
   b.pick('shotgun', 61, 104);
@@ -478,6 +479,7 @@ export function build() {
     144,
     'Chalkboard',
     "SANDY'S BEACH SHOP. Buckets, spades, ice lollies, sun cream. 7:40: everybody's gone down to the water in their dressing gowns?? Gone to see. Back in 5 mins. S",
+    'whiteboard',
   );
   b.pick('ammo', 105, 143);
   b.pick('medkit', 109, 144);
@@ -972,12 +974,14 @@ export function build() {
     66,
     'Signal box logbook',
     "2:55 a.m. The 2:10 coast freight through, on time. Extra on the tail: one lavender tanker, no number, waybill PILLOW POINT. Guard said don't write it down. Written down.",
+    'book',
   );
   b.note(
     209,
     65,
     'Logbook, last page',
     "6:40 a.m. Fog coming in off the sea. Smells of lavender. First train's not till 7:50. Kettle's on. Just resting my eyes until the",
+    'book',
   );
   b.lamp(208, 64.5);
   b.level(0);
@@ -1019,6 +1023,7 @@ export function build() {
     88,
     'Scrapyard whiteboard',
     "ALL BATTERIES PULLED FOR RECYCLING, so NO, the alarms will NOT go off, Kevin. Stacks are 3 high, don't climb them. Crane's for me only. Ma Crumb",
+    'whiteboard',
   );
   b.pick('espresso', 105, 89);
   b.pick('medkit', 110, 90);
@@ -1107,6 +1112,7 @@ export function build() {
     89,
     "Okafor's duty log",
     'J12 ROADBLOCK. 10:05 Arrived by the haul road. Coast post found asleep at the barrier, walking for the beach. 10:10 Coffee now mandatory. Nobody rests their eyes. Waiting on the No. 9. Sgt. Okafor',
+    'book',
   );
   b.pick('rifle', 43, 82);
   b.pick('stargazer', 44, 82);
@@ -1125,16 +1131,17 @@ export function build() {
   b.label('JUNCTION 12', 30.5, 64, 16, CREAM, N);
   b.label('G.P.', 33.4, 59.6, 8, LAV, N); // the silk belt of his dressing gown, snagged on the wire
   b.arrow(30.5, 66, N);
-  for (const [x, z, w, d] of [
-    [25, 61, 1, 3],
-    [35, 61, 1, 3],
-    [25, 92, 1, 1],
-    [12, 60, 10, 1],
-    [37, 60, 18, 1],
-    [22, 76, 1, 4],
-    [35, 70, 1, 3],
+  // Jersey barriers along the road edge; sandbags (bags = true) at the gate and round the yard.
+  for (const [x, z, w, d, bags] of [
+    [25, 61, 1, 3, true],
+    [35, 61, 1, 3, true],
+    [25, 92, 1, 1, false],
+    [12, 60, 10, 1, false],
+    [37, 60, 18, 1, false],
+    [22, 76, 1, 4, true],
+    [35, 70, 1, 3, true],
   ] as const)
-    b.prop('barrier', x, z, w, d);
+    b.prop('barrier', x, z, w, d, bags ? { look: 'sandbags' } : {});
   for (const [x, z] of [
     [14, 64],
     [16, 86],
@@ -1489,8 +1496,8 @@ export function build() {
   // The apron: open, low cover only, off the lines from the nest to the booth rows.
   b.prop('car', DX + 181, 11, 2, 1, { color: CARS[1] });
   b.prop('car', DX + 178, 48, 2, 1, { color: CARS[5] });
-  b.prop('barrier', DX + 185, 26, 1, 2);
-  b.prop('barrier', DX + 185, 33, 1, 2);
+  b.prop('barrier', DX + 185, 26, 1, 2, { look: 'sandbags' });
+  b.prop('barrier', DX + 185, 33, 1, 2, { look: 'sandbags' });
   // The fuel island under its canopy. The convoy itself pulls up along it when the weigh-in is done (the 5.32 park,
   // below): the No. 9 at the front (east), its door side to the pump, the two Guard trucks behind it, the rear truck
   // right at the back of the gun's nest. Its footprint (z 28-30, x DX+188 to DX+202) is kept clear of props.
@@ -1514,7 +1521,7 @@ export function build() {
     color2: 0x2f7fd6,
     rot: N,
   });
-  const pump = b.obj('gen', DX + 195, 33, 'Fill up the convoy'); // 4 tiles from the No. 9's door
+  const pump = b.obj('gen', DX + 195, 33, 'Fill up the convoy', 'pump'); // 4 tiles from the No. 9's door
   // Supply stand by the pump (within 6 tiles: never thinned): a medkit each, ammo, a firebomb, a rattle and two
   // Espressos for the drum runners.
   // It stands off the island's south-west corner, clear of the pump's and the gun's prompts and of the drum bay; the
@@ -1550,6 +1557,7 @@ export function build() {
     20,
     'Booth 4 log',
     '10:40 a.m. Pedestrian through lane 4. Silk pyjamas, one slipper, briefcase. Wouldn\'t stop. Kept saying "apologies, running late". Walked on east toward Pillow Point.',
+    'book',
   );
   b.pick('rifle', DX + 192, 13);
   b.pick('smg', DX + 193, 13);

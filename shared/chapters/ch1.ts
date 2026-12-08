@@ -99,6 +99,7 @@ export function build() {
     6,
     'Corkboard flyer',
     "SWEET DREAMS NIGHT! At 3 a.m. Dreamwell's gentle Hush mist drifts through downtown. Close your eyes, Mallow Bay. A rested city is a happy city!",
+    'flyer',
   );
   b.label('SAFE ROOM', 10, 6.6, 26, RED);
   b.label('SUDS & BUBBLES 24H', 10, 11.6, 16, TEAL);
@@ -207,6 +208,7 @@ export function build() {
     70,
     'Order spike',
     'Order 3:02 a.m. 2x large pineapple. Note: "pls hurry, my whole street is sleepwalking and they\'re all humming the same song??"',
+    'spike',
   );
   b.label("TONY'S PIZZA", 38, 63.7, 26, PINK);
   b.lamp(38, 69.5);
@@ -416,7 +418,7 @@ export function build() {
   b.prop('barrier', 92, 144, 3, 1);
   // City Hall steps: twelve fog machines under the SWEET DREAMS NIGHT banner.
   b.paint(90, 148, 120, 158, F.CONCRETE);
-  for (let i = 0; i < 12; i++) b.prop('gen', 93 + 2 * i, 151);
+  for (let i = 0; i < 12; i++) b.prop('gen', 93 + 2 * i, 151, 1, 1, { look: 'fogmachine' });
   for (let x = 92; x <= 118; x += 4) b.prop('pillar', x, 158);
   // The portico: four columns rising off the middle plinths to a pediment, the banner hung between them (scenery, no collision).
   b.deco('portico', 106.5, 158.5, {
@@ -432,6 +434,7 @@ export function build() {
     152,
     'Clipboard by fog unit #12',
     'Fog units calibrated to Dreamwell spec. Dr. W. Lowell requested postponement: "HX-9 not ready." Request denied. G. Pell. Proceed 3:00 a.m.',
+    'clipboard',
   );
   b.pick('ammo', 105, 131);
   b.pick('ammo', 95, 149);
@@ -606,6 +609,7 @@ export function build() {
     127,
     'Pigeon loft logbook',
     '3:04 a.m. The whole block came out in pyjamas, eyes shut, slippers on. Walked right under the loft. Not one of them looked up. Birds are fine.',
+    'book',
   );
   b.label('ROOFTOPS', 157, 108, 22, LAV);
   b.lamp(150, 98);
@@ -925,13 +929,13 @@ export function build() {
   b.carve(81, 84, 82, 84, F.CONCRETE);
   const shuttleDoor = b.door(81, 84, 82, 84, 'shutter', 'SHUTTLE No.4');
   b.carve(84, 86, 84, 86, F.CONCRETE);
-  const ignition = b.obj('terminal', 84, 86, 'Crank the shuttle ignition');
+  const ignition = b.obj('terminal', 84, 86, 'Crank the shuttle ignition', 'ignition');
   b.label('SHUTTLE No. 4', 77, 82.5, 22, GOLD);
   b.label('ST. MARIGOLD', 77, 86, 14, CREAM);
   // Lane C: the street-side roller door onto the east lane, with a sandbag line just inside it.
   b.carve(59, 84, 60, 87, F.ASPHALT);
   const bayDoor = b.door(61, 84, 61, 87, 'shutter', 'BAY ROLLER DOOR');
-  b.prop('barrier', 66, 85, 1, 3);
+  b.prop('barrier', 66, 85, 1, 3, { look: 'sandbags' });
   b.label('ROLLER DOOR', 63.5, 85.5, 12, RED, WEST);
   b.lamp(62.6, 83.4);
   // Lane B: the freight spur tunnel through the embankment to Mallow Junction.
@@ -950,8 +954,8 @@ export function build() {
   // so the gate crowd has to come round its east end, into the gun's face, and the flank's way round
   // the shuttle (lane C) runs under it on the other side; the other parts the gate funnel from the
   // tunnel funnel. Both are low: the gun fires over them, and the team shoots over the first.
-  b.prop('barrier', 65, 79, 13, 1);
-  b.prop('barrier', 89, 75, 1, 5);
+  b.prop('barrier', 65, 79, 13, 1, { look: 'sandbags' });
+  b.prop('barrier', 89, 75, 1, 5, { look: 'sandbags' });
   // The Guard's nest: Popcorn Gatling on its sandbags at the shuttle's east end, facing north, the dead
   // shuttle parked behind it. The supply stand is between the nest and the ignition.
   b.mount('minigun', 88, 84, '-z');
@@ -962,6 +966,7 @@ export function build() {
     85,
     'Guard duty log',
     'MALLOW BAY GUARD, POST 3, TRANSIT DEPOT. 3:10 Evac staging up. Siren wired to the shuttle bay. Gatling on the sandbags. 3:20 Sarge says rest your eyes, long night. 3:22 Everybody is resting their eyes. 3:2',
+    'book',
   );
   // Supply stand for the prepare phase (within 6 tiles of the stand, so the loot roll never thins it):
   // a medkit for each of four, ammo, a launcher, throwables and armour. The holdout adds its own cache.
@@ -990,7 +995,7 @@ export function build() {
     [72, 91],
   ])
     b.prop('crate', x, z);
-  b.prop('barrier', 74, 90, 3, 1);
+  b.prop('barrier', 74, 90, 3, 1, { look: 'sandbags' });
   b.prop('barrel', 97, 80);
   b.prop('barrel', 62, 88);
   b.prop('counter', 92, 92, 5, 1, { color: 0x8a8a99 });
@@ -1002,12 +1007,14 @@ export function build() {
     90,
     'Whiteboard',
     "NIGHT ROTA: Dispatch, Dot. Gate, Gerald. Shuttle 4 battery is moody, warm her up! Birthday card for Dot's girl Wren by the kettle. SIGN IT.",
+    'whiteboard',
   );
   b.note(
     63,
     89,
     'Birthday card',
     'Happy birthday, Wren! Love from your mum and the whole night shift. (Signed: Dot, Gerald, and a very smudged thermos ring.)',
+    'card',
   );
   b.label('MAINTENANCE BAY', 80, 81.3, 24, CREAM);
   for (const [x, z] of [
@@ -1114,6 +1121,7 @@ export function build() {
     26,
     'Market office chalkboard',
     'SWEET DREAMS NIGHT! Stalls shut at 2:45 so everyone is tucked up by 3. Free Snoozle sleep mask with every jar of honey. Lights OFF, Bert.',
+    'whiteboard',
   );
   b.label('MARKET OFFICE', 54.5, 30, 10, CREAM, 0);
   b.lamp(54.5, 25.5);

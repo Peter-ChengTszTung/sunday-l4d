@@ -766,7 +766,7 @@ export function build() {
     [134, 92],
     [141, 87],
   ] as const)
-    b.prop('barrier', x, z, 2, 1, { color: 0xc9b38a });
+    b.prop('barrier', x, z, 2, 1, { color: 0xc9b38a, look: 'sandbags' });
   b.label('MBPD EVACUATION POINT', 128, 90, 18, LEMON);
   b.label('ST. MARIGOLD OVERFLOW', 107, 92, 9, MINT, E);
   b.label('BAYSIDE GALLERIA DELIVERIES', 124, 84.5, 16, CREAM);
@@ -826,8 +826,8 @@ export function build() {
   // sandbags on its flanks, facing south-west. Its 80 degrees either way take in bays 1-4 and the whole
   // length of the dock; the police corridor's mouth (lane C, north-west) stays just outside it.
   b.mount('rockets', 153, 91, '-x+z');
-  b.prop('barrier', 151, 88, 2, 1, { color: 0xc9b38a });
-  b.prop('barrier', 154, 92, 1, 2, { color: 0xc9b38a });
+  b.prop('barrier', 151, 88, 2, 1, { color: 0xc9b38a, look: 'sandbags' });
+  b.prop('barrier', 154, 92, 1, 2, { color: 0xc9b38a, look: 'sandbags' });
   b.label('FIZZBANG POD: MBPD', 151, 90, 8, SKY, N);
   b.label('FACE THE BAYS', 149.5, 93.6, 11, RED);
 
@@ -906,6 +906,7 @@ export function build() {
     47,
     'Customer service board',
     'SWEET DREAMS NIGHT LATE OPENING till 3 a.m.! Free Hush Pillow Mist with every pillow, courtesy of Dreamwell. [pen:] Bob from Bedding dozed off on Bed 4 at 2:50.',
+    'whiteboard',
   );
   b.pick('medkit', 170, 47);
   b.pick('ammo', 169, 44);
@@ -998,6 +999,7 @@ export function build() {
     101,
     'MBPD clipboard',
     'EVAC POINT 2, Galleria dock. 61 awake folks down the freight lift to the rail yard. Last car 4:15. Lift cells flat, spares stashed round the dock. Pod in the nest by the lift, leave it. The lift CHIMES all the way up. They come for the chime. Face the bays, mind the corridor. Sgt. Tuttle',
+    'clipboard',
   );
   for (const x of [168, 169, 170, 171]) b.pick('medkit', x, 105);
   b.pick('ammo', 172, 105);
@@ -1503,6 +1505,7 @@ export function build() {
     6,
     'Sleep Clinic whiteboard',
     'HX-9 TRIAL: deep sleep, 100%. Side effect: sleepwalks toward the chime tone. Stop the chime, they stop? Ask Dr. Lowell. DO NOT tell Pell.',
+    'whiteboard',
   );
   // Bed 12 is the last pod of the second row (x 44, z 14).
   b.note(
@@ -1510,6 +1513,7 @@ export function build() {
     15,
     'Patient chart, bed 12',
     '"In the dream I\'m looking for somewhere quiet. Everything awake is so LOUD." Walked 40 m toward the chime. Calmed when shushed.',
+    'clipboard',
   );
   b.label('12', 45, 13.4, 12, CREAM);
   for (const [x, z, r] of [
@@ -1735,6 +1739,7 @@ export function build() {
     11,
     'Dream Shop window poster',
     'COMING SOON: Hush HX-9 Pillow Mist! Dreamwell, because Mallow Bay deserves to rest. [scrawled:] the one Wren said NO to',
+    'flyer',
   );
   b.pick('medkit', 139, 5);
   b.pick('ammo', 123, 4);
@@ -1789,6 +1794,7 @@ export function build() {
     44,
     "Usher's clipboard",
     'Midnight Marathon, Screen 2: 212 tickets. Everybody dozed off in part 2. I stayed up on pick-n-mix. At 3 they all stood up at once, humming. Benji',
+    'clipboard',
   );
   b.pick('ammo', 214, 47);
   b.pick('ammo', 186, 33);
@@ -1851,8 +1857,8 @@ export function build() {
   // In at the north-east off the footbridge, across to the ramp down in the south-west. Long open
   // sightlines (rifle country), parked cars for cover, and one of Dreamwell's fog trailers, empty.
   b.carve(167, 55, 223, 105, F.CONCRETE);
-  b.prop('gen', 192, 76, 4, 2, { color: 0xc9a8ff });
-  b.prop('gen', 198, 76, 2, 2, { color: 0xc9a8ff }); // fog unit 7 and its blower
+  b.prop('gen', 192, 76, 4, 2, { color: 0xc9a8ff, look: 'fogmachine' });
+  b.prop('gen', 198, 76, 2, 2, { color: 0xc9a8ff, look: 'fogmachine' }); // fog unit 7 and its blower
   for (const [x, z] of [
     [191, 79],
     [193, 79],

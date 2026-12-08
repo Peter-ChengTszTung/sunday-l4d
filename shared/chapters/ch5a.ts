@@ -372,6 +372,7 @@ export function build() {
     48,
     "Orders clipped inside the tow truck's door",
     'CONVOY ORDERS. Bridge Post 9 section escorts 61 civilians east on Route 9 to the county reception camp. If the road jams, haul road along the river. Wait for the No. 9 (Dot) at Junction 12. Sgt. Okafor',
+    'clipboard',
   );
   for (const [x, z, w, d] of [
     [131, 48, 2, 1],
@@ -385,7 +386,7 @@ export function build() {
   b.label('EXIT 11', 121.5, 47, 20, '#8fe3c0', E);
   b.label('EXIT 11', 133, 54.5, 14, '#8fe3c0', S);
   b.label('PUMP 4: HGV DIESEL', 126.5, 39.6, 10, GOLD, E);
-  const pump = b.obj('terminal', 126, 40, 'Pump 4 button');
+  const pump = b.obj('terminal', 126, 40, 'Pump 4 button', 'pump');
   // The off-ramp's mouth: the flatbed on its side, its spilled frames, the waybill in its cab.
   // The flatbed lies along x across the mouth; the winch drags it 4 tiles west, toward the tow truck, onto the blocks at
   // x 130-133 on the deck's edge (solid before and after, so what is drawn always matches what blocks).
@@ -420,7 +421,7 @@ export function build() {
   // ---- The joint repair: a hole in the deck, the scaffold platform standing in it (a crane key on it).
   b.open(143, 40, 150, 57);
   b.carve(145, 46, 148, 51, F.CONCRETE); // out in the open air (WOOD would read as indoors)
-  b.item('part', 'cranekey', 147, 47, 'crane key');
+  b.item('key', 'cranekey', 147, 47, 'crane key');
   b.label('JOINT REPAIR', 146.5, 49.2, 10, GOLD, E);
   b.pick('ammo', 145, 50);
 
@@ -466,7 +467,8 @@ export function build() {
   // Forecourt (the on-ramp lands at its west end), the car park, the pumps.
   b.carve(104, 23, 149, 37, F.CONCRETE);
   b.carve(98, 23, 103, 31, F.CONCRETE);
-  for (const x of [112, 118, 124]) b.prop('terminal', x, 28, 1, 2, { color: 0xffd43b });
+  for (const x of [112, 118, 124])
+    b.prop('terminal', x, 28, 1, 2, { color: 0xffd43b, look: 'pump' });
   b.label('SWEET DREAMS REST STOP', 118, 33, 18, GOLD, E);
   b.prop('billboard', 104, 23, 3, 1, { rot: 0 }); // Snoozle-on-a-pillow, seen from the deck
   b.prop('van', 138, 24, 1, 3, { color: 0xf6ecd2 }); // the camper van
@@ -543,6 +545,7 @@ export function build() {
     12,
     'Poster in the stockroom',
     'SWEET DREAMS REST STOP. Tired? Try a Power Nap Pod! 20 minutes, $5, free Hush spritz included. Proud partner of Dreamwell Sleep Co. Drive rested!',
+    'flyer',
   );
   b.label('SAFE ROOM', 124, 11.8, 16, RED, E);
   b.lamp(124, 12);
@@ -659,6 +662,7 @@ export function build() {
     23,
     "Noticeboard in the Drivers' Lounge",
     "SWEET DREAMS DRIVERS' LOUNGE. Showers $2. Pies till 10. NO SLEEPING ON THE SOFAS. This means you, Lou. (You know which Lou.) Marj",
+    'flyer',
   );
   b.pick('smg', 173, 27);
   b.pick('shotgun', 175, 27);
@@ -759,6 +763,7 @@ export function build() {
     37,
     'Whiteboard by the highways depot gate',
     'MAPLE HILL DEPOT. HEATWAVE: 31°C in the cutting!! Buses boiling over at the top of the hill all week. Spare coolant: stores cage, gritter cab, salt dome gantry. PUT THEM BACK. Gritters off till November. Mo',
+    'whiteboard',
   );
   b.lamp(DG, 36);
   b.arrow(DG, 37, N);
@@ -772,7 +777,7 @@ export function build() {
   b.prop('barrier', D0 + 7, 19, 3, 1); // its plough, up
   b.prop('truck', D0 + 13, 14, 3, 5, { color: GRIT });
   b.prop('barrier', D0 + 13, 19, 3, 1);
-  b.item('fuel', 'coolant', D0 + 16, 15, 'coolant jug');
+  b.item('jug', 'coolant', D0 + 16, 15, 'coolant jug');
   b.label('GRITTERS', D0 + 12, 24.4, 12, GOLD, E);
   b.pick('ammo', D0 + 5, 21);
   b.lamp(D0 + 12, 17);
@@ -783,7 +788,7 @@ export function build() {
   b.carve(D0 + 4, 27, D0 + 5, 27, F.CONCRETE);
   b.prop('shelf', D0 + 1, 28, 1, 4, { color: 0xc8a27a });
   b.prop('shelf', D0 + 7, 30, 1, 4, { color: 0xc8a27a });
-  b.item('fuel', 'coolant', D0 + 2, 35, 'coolant jug');
+  b.item('jug', 'coolant', D0 + 2, 35, 'coolant jug');
   b.pick('medkit', D0 + 6, 35);
   b.label('STORES', D0 + 4.5, 26.4, 10, CREAM, E);
   // The salt dome and its conveyor gantry: a flight up its west side to a deck at the top (storey 2, section 7).
@@ -838,6 +843,7 @@ export function build() {
     34,
     'Tunnel incident log',
     'AUTO LOG, MAPLE TUNNEL. 09:38 Cam 6: pedestrian dragging mattress, eastbound. 09:44 Pedestrian lying across east portal. 09:45 Wind sensors: rhythmic gusts, 6 s cycle. 09:46 Fans OFF. Tunnel CLOSED.',
+    'book',
   );
   b.pick('stargazer', TX - 11, 30);
   b.pick('rifle', TX - 10, 38);
@@ -957,7 +963,7 @@ export function build() {
   b.lamp(111.5, 43.5);
   // Tipper trucks between the pillars (a key in one's cab), stacked joint sections, cones.
   b.prop('truck', 118, 50, 3, 2, { color: HIVIS });
-  b.item('part', 'cranekey', 121, 50, 'crane key');
+  b.item('key', 'cranekey', 121, 50, 'crane key');
   b.prop('truck', 125, 44, 3, 2, { color: HIVIS });
   b.label('TIPPER', 119.5, 52.6, 9, CREAM, E);
   b.prop('container', 124, 55, 6, 2, { color: 0x8a8a99 });
@@ -980,7 +986,7 @@ export function build() {
   b.carve(139, 45, 139, 45, F.INTERIOR);
   b.prop('counter', 137, 42, 2, 1, { color: 0xf2e6d0 });
   b.prop('bench', 140, 44, 2, 1);
-  b.item('part', 'cranekey', 139, 42, 'crane key');
+  b.item('key', 'cranekey', 139, 42, 'crane key');
   b.label('TEA', 139, 46.3, 10, CREAM, E);
   // Pier 14 and the scaffold stair up to the platform in the joint hole.
   b.stairs(146, 52, 147, 54, '-z');
@@ -1000,6 +1006,7 @@ export function build() {
     45,
     'Site board by the compound gate',
     'ROUTE 9 VIADUCT JOINT REPAIR. Night crew 10 p.m. to 6 a.m. HARD HATS ON AT ALL TIMES. Crane keys kept in 3 places so NOBODY naps in the crane. (Looking at you, Doug.)',
+    'whiteboard',
   );
   b.label('ROADWORKS', 154.5, 47.5, 12, YEL, N);
   for (const [x, z] of [
@@ -1053,6 +1060,7 @@ export function build() {
     32,
     'Logbook in the crane cab',
     "6:05 a.m. Shift done. 6:50 purple haze coming up the river, smells lovely, like my nan's drawers. Five minutes in the cab before I drive home.",
+    'book',
   );
   b.label('CRANE', 95, 33.4, 9, YEL, E);
 
@@ -1073,7 +1081,7 @@ export function build() {
   b.pick('ammo', 205, 52);
   // The conveyor gantry's deck at the top of the salt dome: the third coolant jug, a view over the cutting.
   b.carve(D0 + 20, 24, D0 + 26, 27, F.CONCRETE);
-  b.item('fuel', 'coolant', D0 + 25, 25, 'coolant jug');
+  b.item('jug', 'coolant', D0 + 25, 25, 'coolant jug');
   b.label('SALT DOME GANTRY', D0 + 23, 26.4, 8, YEL, E);
   b.pick('ammo', D0 + 21, 24);
   // The fan house on top of the west portal. The stair from the apron lands on the strip at x TX-2..TX-1; the roof over

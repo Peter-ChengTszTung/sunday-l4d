@@ -435,6 +435,7 @@ export function build() {
     65,
     'Clipboard',
     'SPECIAL RUN 2:40 a.m.: 12 tankers HUSH HX-9 to City Hall. Auth: G. Pell. Attached: "NOT SAFE. DO NOT SHIP. W. Lowell." Shipped anyway.',
+    'clipboard',
   );
   for (const x of [84, 85, 86, 87]) b.pick('medkit', x, 71);
   b.pick('ammo', 97, 65);
@@ -669,8 +670,8 @@ export function build() {
   b.lamp(70, 108);
   b.lamp(81, 112);
   // Fuel point (diesel pumps by the terminal gate).
-  b.prop('gen', 95, 80, 1, 1);
-  b.prop('gen', 99, 80, 1, 1); // pumps
+  b.prop('gen', 95, 80, 1, 1, { look: 'pump' });
+  b.prop('gen', 99, 80, 1, 1, { look: 'pump' }); // pumps
   b.prop('tank', 100, 84, 3, 3, { color: 0x9aa0b4 });
   b.prop('truck', 94, 84, 2, 5, { color: 0xe8e3f0 });
   b.prop('barrel', 103, 79);
@@ -743,6 +744,7 @@ export function build() {
     30,
     'Safety poster at the gate',
     'HUSH is gentle! Side effects may include deep sleep, sweet dreams, mild humming and, rarely, walking toward pleasant sounds. Sleep tight!',
+    'flyer',
   );
   // Gatehouse: supplies before the plant.
   b.fill(113, 20, 117, 26);
@@ -994,12 +996,14 @@ export function build() {
     65,
     "Wren's lab notebook, page 1",
     "HX-9 sleepers chase noise because the dream wants quiet. They're not cruel. They're trying to hush us.",
+    'book',
   );
   b.note(
     141,
     62,
     "Wren's lab notebook, page 2 (pinned up)",
     "MORNING BELL won't wake them. I don't know how yet. It lets them lie down and rest. Needs the Pinecone Hill mast. Someone must keep it ringing.",
+    'flyer',
   );
   b.label('∿∿∿∿∿∿∿∿', 147, 62.4, 22, TEAL, 0);
   b.label('∿∿∿∿∿∿', 158.4, 69, 18, TEAL, WEST); // sound-wave charts
@@ -1477,13 +1481,13 @@ export function build() {
   // The flatcar's deck: plank caps on its low sides, a steel sill, stake posts, planks underfoot (scenery only).
   b.deco('flatdeck', 27, 149, { x1: 39, z1: 153, w: 1, h: 1.2 });
   const cabDoor = b.door(23, 152, 24, 152, 'shutter', 'BERTHA');
-  const ignition = b.obj('valve', 26, 153, 'Pour the diesel and crank Bertha');
+  const ignition = b.obj('valve', 26, 153, 'Pour the diesel and crank Bertha', 'filler');
   b.label('BERTHA', 18.5, 147.6, 26, '#fff3e0', 0);
   b.label('No. 9 DIESEL, 1958', 30, 147.8, 11, CREAM, 0);
   b.label('REQUISITIONED: MALLOW BAY GUARD', 22, 153.7, 9, OLIVE_L, 0);
   // Her starting crank, on the nose: the gate areas of the hold. Whoever cranks faces the back gate
   // (lane C) with the cannon behind them.
-  b.prop('valve', 15, 152);
+  b.prop('valve', 15, 152, 1, 1, { look: 'filler' });
   b.paint(13, 153, 16, 154, F.ASPHALT);
   b.label('CRANK', 14.5, 155.4, 16, GOLD, 0);
   b.lamp(13.2, 152.6);
@@ -1491,8 +1495,8 @@ export function build() {
   // facing east at the two lanes, in a sandbag nest (Bertha to the north, bags to the south).
   rail(14, 155, 46, 155);
   b.paint(27, 154, 37, 156, F.ASPHALT);
-  b.prop('barrier', 27, 156, 5, 1);
-  b.prop('barrier', 32, 157, 5, 1);
+  b.prop('barrier', 27, 156, 5, 1, { look: 'sandbags' });
+  b.prop('barrier', 32, 157, 5, 1, { look: 'sandbags' });
   b.mount('cannon', 34, 155, '+x');
   b.label('GUARD FLATCAR', 31, 158.4, 11, OLIVE_L, 0);
   b.label('THUMP CANNON', 37.4, 153.6, 10, GOLD, E);
@@ -1566,7 +1570,7 @@ export function build() {
   b.pick('ammo', 76, 181);
   b.pick('medkit', 83, 190); // before the market
   // The Guard checkpoint: a sandbag line across the road and two trucks behind it.
-  b.prop('barrier', 75, 207, 10, 1);
+  b.prop('barrier', 75, 207, 10, 1, { look: 'sandbags' });
   b.prop('truck', 76, 209, 2, 5, { color: OLIVE });
   b.prop('truck', 82, 210, 2, 5, { color: OLIVE });
   b.label('GUARD CHECKPOINT', 79.5, 204.6, 14, OLIVE_L);
@@ -1644,7 +1648,13 @@ export function build() {
     b.prop('pallet', x, z, 2, 2);
   b.label('AUCTION FLOOR', 118.5, 197, 16, GOLD, 0);
   b.label('LOT 14: EELS', 118.5, 199, 10, CREAM, 0);
-  b.note(118, 187, 'Auction board', '3:00 a.m. auction. Lot 14, live eels, going once, going tw');
+  b.note(
+    118,
+    187,
+    'Auction board',
+    '3:00 a.m. auction. Lot 14, live eels, going once, going tw',
+    'whiteboard',
+  );
   b.pick('medkit', 124, 184);
   b.pick('ammo', 113, 205);
   b.lamp(118.5, 197);
@@ -1736,9 +1746,9 @@ export function build() {
     b.prop('beacon', x, z);
     b.lamp(x + 0.5, z + 1.3);
   } // light towers
-  b.prop('barrier', 152, 235, 1, 5);
-  b.prop('barrier', 152, 243, 1, 4);
-  b.prop('barrier', 146, 247, 5, 1); // sandbags round the CP
+  b.prop('barrier', 152, 235, 1, 5, { look: 'sandbags' });
+  b.prop('barrier', 152, 243, 1, 4, { look: 'sandbags' });
+  b.prop('barrier', 146, 247, 5, 1, { look: 'sandbags' }); // sandbags round the CP
   b.pick('ammo', 112, 231);
   b.pick('medkit', 125, 237);
   b.pick('ammo', 144, 233);
@@ -1782,7 +1792,7 @@ export function build() {
   b.prop('desk', 164, 243, 2, 1);
   b.prop('shelf', 163, 236, 1, 3);
   b.prop('beacon', 175, 246);
-  b.item('keycard', 'cabkey', 165, 245, "Bertha's cab key");
+  b.item('key', 'cabkey', 165, 245, "Bertha's cab key");
   b.note(
     166,
     244,
@@ -1929,6 +1939,7 @@ export function build() {
     192,
     'Mission noticeboard',
     "Seafarers welcome! Tea all night, bunks free. Please do NOT ring the ship's bell after ten. It brings the whole wharf over.",
+    'flyer',
   );
   b.pick('shotgun', 18, 193);
   b.pick('autoshotgun', 19, 193);

@@ -715,6 +715,7 @@ export function build() {
     92,
     'Journal on the basement shelf',
     'Day 1. Told Barb the free fog was a government plot. It was a sleep company plot. Still counts. Day 2. Barb went upstairs for a nap.',
+    'book',
   );
   for (const x of [109, 110, 111, 112]) b.pick('medkit', x, 99);
   b.pick('ammo', 113, 91);
@@ -824,6 +825,7 @@ export function build() {
     70,
     'Noticeboard',
     'SNOOZLE ASSEMBLY CANCELLED due to "weird fog". School closed Friday. Enjoy your long weekend!',
+    'flyer',
   );
   b.label('PINECONE ELEMENTARY', 66, 61.6, 16, PEACH, 0);
   b.label('GO PINECONES!', 45, 62.2, 10, GOLD, 0);
@@ -844,10 +846,10 @@ export function build() {
   b.prop('barrier', 75, 71, 2, 1);
   b.prop('pallet', 74, 68, 1, 1);
   b.label('JUNGLE GYM (FLATTENED)', 74, 73.4, 9, CREAM, 0);
-  for (const x of [82, 84, 86]) b.prop('beacon', x, 62); // swing frame
+  for (const x of [82, 84, 86]) b.prop('beacon', x, 62, 1, 1, { look: 'swing' }); // swing frame
   b.label('SWINGS', 84, 64, 9, CREAM, 0);
-  b.prop('beacon', 87, 74);
-  b.prop('beacon', 87, 85); // hoops
+  b.prop('beacon', 87, 74, 1, 1, { look: 'hoop' });
+  b.prop('beacon', 87, 85, 1, 1, { look: 'hoop' }); // hoops
   b.label('O', 87.5, 79.5, 40, WHITE_L, 0);
   b.label('3', 84, 79.5, 14, WHITE_L, 0);
   b.prop('barrier', 66, 78, 4, 1); // bike racks
@@ -919,13 +921,13 @@ export function build() {
   b.label('CULVERT', 34, 107.2, 9, CREAM, 0);
   b.lamp(36, 108.6);
   // Cover round the flood gate: sandbags, a woodpile, reeds on the bank (imperfect on purpose).
-  b.prop('barrier', 41, 103, 1, 3);
+  b.prop('barrier', 41, 103, 1, 3, { look: 'sandbags' });
   b.prop('crate', 31, 105);
   b.prop('barrel', 45, 108);
   b.prop('pallet', 30, 98, 1, 2);
   b.prop('bush', 52, 109);
   b.prop('bush', 61, 110);
-  b.prop('barrier', 49, 100, 3, 1);
+  b.prop('barrier', 49, 100, 3, 1, { look: 'sandbags' });
   b.carve(33, 111, 35, 111, F.CONCRETE);
   const culvertGate = b.door(33, 111, 35, 111, 'fence', 'FLOOD GATE');
 
@@ -1041,6 +1043,7 @@ export function build() {
     166,
     'Ranger cabin logbook',
     '3:10 a.m. Fog never reached the hill. 3:40 a lady in a lab coat ran up the trail with a hard drive and a sandwich. Said she\'s "fixing it". Gave her the transmitter key.',
+    'book',
   );
   b.label('VALLEY MAP', 16.5, 165.6, 10, MINT);
   for (const x of [18, 19, 20, 21]) b.pick('medkit', x, 173);
@@ -1164,6 +1167,7 @@ export function build() {
     206,
     "Foreman's chalkboard",
     'CREW BUS to the Sweet Dreams fog party in town, 10 p.m. Free pillows! Back by 6 for first shift. Harlow',
+    'whiteboard',
   );
   b.pick('shotgun', 30, 205);
   b.pick('ammo', 38, 206);
@@ -1227,6 +1231,7 @@ export function build() {
     240,
     "Dam keeper's log",
     '4:10 a.m. Rockslide on the hill trail, heard it from here. 4:30 sleepers on the far shore, humming at the water. Kept the door shut. Kept the kettle on.',
+    'book',
   );
   b.pick('ammo', 38, 243);
   b.pick('medkit', 37, 241);
@@ -1424,8 +1429,8 @@ export function build() {
   b.prop('truck', 115, 139, 2, 5, { color: 0x6f9a6a });
   b.prop('barrel', 121, 126);
   b.prop('barrel', 124, 140);
-  b.prop('barrier', 120, 136, 1, 3);
-  b.prop('barrier', 125, 131, 3, 1);
+  b.prop('barrier', 120, 136, 1, 3, { look: 'sandbags' });
+  b.prop('barrier', 125, 131, 3, 1, { look: 'sandbags' });
   b.prop('crate', 141, 130);
   b.prop('crate', 116, 125);
   b.prop('pallet', 121, 144, 2, 1);
@@ -1503,10 +1508,10 @@ export function build() {
   b.prop('battery', 133, 143);
   b.prop('battery', 134, 143); // where the car batteries go
   // Deck cover: cable drums and sandbags, imperfect on purpose (every route has a firing lane).
-  b.prop('barrier', 132, 139, 1, 2);
+  b.prop('barrier', 132, 139, 1, 2, { look: 'sandbags' });
   b.prop('crate', 140, 144);
   b.prop('barrel', 141, 137);
-  b.prop('barrier', 138, 142, 2, 1);
+  b.prop('barrier', 138, 142, 2, 1, { look: 'sandbags' });
   b.pick('ammo', 135, 144);
   b.pick('ammo', 136, 144);
   b.pick('ammo', 141, 141);
@@ -1586,6 +1591,7 @@ export function build() {
     176,
     'Back seat of the white limo',
     'Gift tag: "G. Pell, Executive Rest Kit: silk eye mask, HX-9 Pillow Mist (complimentary)." The kit is open. The limo is empty.',
+    'card',
   );
   b.label('PELL 1', 127.5, 175.4, 9, CREAM, E);
   b.pick('ammo', 94, 174);
@@ -1709,6 +1715,7 @@ export function build() {
     231,
     'Sawmill office whiteboard',
     'MON: Dreamwell order, 400 bed frames. TUE: Dreamwell order, 400 more. WED: who is buying all these beds??',
+    'whiteboard',
   );
   b.item('fuel', 'fuel', 124, 233, 'fuel can');
   b.nightlight(125, 233, '-x'); // Snoozle nightlight facing the door: the fuel can is in its cone
@@ -1782,8 +1789,8 @@ export function build() {
     [151, 262, 7],
   ] as const)
     b.prop('cabin', x, z, 3, 2, { color: CARS[c] }); // camp cabins
-  b.prop('beacon', 148, 250);
-  b.prop('beacon', 150, 250);
+  b.prop('beacon', 148, 250, 1, 1, { look: 'swing' });
+  b.prop('beacon', 150, 250, 1, 1, { look: 'swing' });
   b.prop('barrier', 148, 252, 3, 1);
   b.prop('van', 154, 266, 2, 4, { color: 0xf4c6c0 });
   b.label('PLAYGROUND', 149.5, 248.6, 8, CREAM, N);
@@ -2004,13 +2011,13 @@ export function build() {
   b.prop('truck', 134, 176, 5, 2, { color: ARMY });
   b.prop('truck', 149, 176, 4, 2, { color: ARMY }); // the Cannon's back
   b.prop('tent', 155, 173, 3, 2, { color: 0x7a8a52 }); // supply tent
-  b.prop('barrier', 145, 166, 1, 5);
-  b.prop('barrier', 153, 167, 1, 2);
-  b.prop('barrier', 145, 176, 2, 1); // the nest
-  b.prop('barrier', 138, 169, 1, 3);
+  b.prop('barrier', 145, 166, 1, 5, { look: 'sandbags' });
+  b.prop('barrier', 153, 167, 1, 2, { look: 'sandbags' });
+  b.prop('barrier', 145, 176, 2, 1, { look: 'sandbags' }); // the nest
+  b.prop('barrier', 138, 169, 1, 3, { look: 'sandbags' });
   b.prop('crate', 137, 167);
   b.prop('crate', 144, 159);
-  b.prop('barrier', 141, 173, 2, 1);
+  b.prop('barrier', 141, 173, 2, 1, { look: 'sandbags' });
   b.prop('barrel', 157, 176);
   const boomLever = b.obj('lever', 153, 164, 'Raise the army boom gate'); // the control box at the foot of the bridge ramp
   b.mount('minigun', 147, 168, '-x'); // Popcorn Gatling: the diner road (lane B)
@@ -2084,8 +2091,8 @@ export function build() {
   for (const x of [166, 170]) b.label('— —', x, 165, 14, '#f2e6c0', E);
   const boomGate = b.door(160, 164, 160, 171, 'boom', 'ARMY BOOM GATE');
   b.label('BOOM GATE', 159.5, 167.5, 9, GOLD, E);
-  b.prop('barrier', 162, 164, 1, 2);
-  b.prop('barrier', 162, 170, 1, 2); // the midpoint sandbags
+  b.prop('barrier', 162, 164, 1, 2, { look: 'sandbags' });
+  b.prop('barrier', 162, 170, 1, 2, { look: 'sandbags' }); // the midpoint sandbags
   b.fill(164, 166, 168, 169);
   b.walls(164, 166, 168, 169, WALL.BUILDING, 3.1);
   b.carve(165, 167, 167, 168, F.SAFE);
