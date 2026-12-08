@@ -135,7 +135,28 @@ export type ItemLook =
   | 'part'
   | 'tape'
   /** A diesel drum: the heavy item of a `carry` step (docs/ch5-contract.md). */
-  | 'drum';
+  | 'drum'
+  /** A key on a fob (a crane key, a cab key). */
+  | 'key'
+  /** A plastic jug (coolant, water). */
+  | 'jug';
+/**
+ * What a prop is drawn as when it stands in for something its type has no look for (Prop.look). Looks only: the
+ * server reads the type (collision, PROP_TOP height, sight), so a look never changes gameplay. Each look is meant
+ * for one type, which sets its size and height: `pump` on 'gen' or 'terminal'; `fogmachine` on 'gen'; `filler` on 'valve' (a locomotive's
+ * fuel filler and crank); `ignition` on 'terminal' (a vehicle's key switch on a post); `sandbags` on 'barrier';
+ * `swing`, `hoop` on 'beacon' (playground kit).
+ */
+export type PropLook =
+  | 'pump'
+  | 'fogmachine'
+  | 'filler'
+  | 'ignition'
+  | 'sandbags'
+  | 'swing'
+  | 'hoop';
+/** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
+export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
 export type GunKind = Exclude<WeaponId, 'pistol' | MountKind>;
 /** Small medical items (shared/constants.ts MEDS, all but the medkit). */
@@ -173,6 +194,8 @@ export interface Prop {
   color?: number;
   rot?: number;
   lv?: number;
+  /** Client look when the prop stands in for something else (PropLook); the server ignores it. */
+  look?: PropLook;
 }
 export interface Pickup {
   id: number;
@@ -228,6 +251,8 @@ export interface Note {
   y: number;
   title: string;
   text: string;
+  /** What it is drawn as (absent = a sheet of paper). */
+  look?: NoteLook;
 }
 /**
  * A mounted support gun (shared/constants.ts MOUNT): its pivot at (x, z) on the floor at height y
@@ -920,7 +945,7 @@ export class LevelBuilder {
     z: number,
     w = 1,
     d = 1,
-    extra: { color?: number; rot?: number } = {},
+    extra: { color?: number; rot?: number; look?: PropLook } = {},
   ): this {
     const opaque = PROP_OPAQUE[type] ?? true;
     this.rect(x, z, x + w - 1, z + d - 1, (i) => {
@@ -1072,8 +1097,9 @@ export class LevelBuilder {
     return this.pickups.length - 1;
   }
   /** An objective machine on tile (x,z) (solid). `label` is the use prompt. Returns the pickup id for a `use` step. */
-  obj(look: ObjLook, x: number, z: number, label: string): number {
-    this.prop(look, x, z);
+  /** `as`: what the machine is drawn as when its type stands in for something else (Prop.look). */
+  obj(look: ObjLook, x: number, z: number, label: string, as?: PropLook): number {
+    this.prop(look, x, z, 1, 1, as ? { look: as } : {});
     this.pickups.push({
       id: this.pickups.length,
       kind: 'obj',
@@ -1101,7 +1127,7 @@ export class LevelBuilder {
     return this.pickups.length - 1;
   }
   /** Readable lore scrap (client side only). */
-  note(x: number, z: number, title: string, text: string): this {
+  note(x: number, z: number, title: string, text: string, look?: NoteLook): this {
     this.idx(x, z);
     this.notes.push({
       id: this.notes.length,
@@ -1110,6 +1136,7 @@ export class LevelBuilder {
       y: this.baseY,
       title,
       text,
+      ...(look ? { look } : {}),
     });
     return this;
   }

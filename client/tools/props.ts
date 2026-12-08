@@ -21,10 +21,13 @@ import {
   type DoorLook,
   type ObjLook,
   type ItemLook,
+  type PropLook,
+  type NoteLook,
   type TrapSkin,
 } from '../../shared/level';
 import type { MountKind } from '../../shared/constants';
 import { buildWorld, type World } from '../src/world';
+import { noteModel } from '../src/pickups';
 import { buildTrapLooks, type TrapLooks } from '../src/trapgfx';
 import { buildMounts, type Mounts } from '../src/mounts';
 import { setFog, setAtmosphere, setShade } from '../src/gfx';
@@ -98,6 +101,8 @@ export interface PropItem {
   /** Machines: the ones that are a step's objective (`obj()`), by use prompt. */ objs: Use[];
   /** Floor type under each use. */ floors: Map<number, number>;
   look?: DoorLook;
+  /** Props drawn as something else (Prop.look): `id` is then the type the look usually stands on. */ plook?: PropLook;
+  /** Lore notes drawn as something other than a sheet of paper (Note.look). */ nlook?: NoteLook;
   skin?: TrapSkin;
   floor?: number;
   /** Floors: keep the automatic clutter (a set-dressing sample). */ clutter?: boolean;
@@ -143,6 +148,24 @@ const PROPS: [PropType, string, string][] = [
   ['battery', 'Battery', 'Machines & objectives'],
   ['beacon', 'Beacon', 'Machines & objectives'],
 ];
+/** Looks a prop can stand in for (shared/level.ts PropLook): the type each usually stands on, its label and group. */
+const LOOKS: [PropLook, PropType, string, string][] = [
+  ['pump', 'gen', 'Fuel pump', 'Machines & objectives'],
+  ['fogmachine', 'gen', 'Fog machine', 'Machines & objectives'],
+  ['filler', 'valve', 'Fuel filler and crank', 'Machines & objectives'],
+  ['ignition', 'terminal', 'Ignition panel', 'Machines & objectives'],
+  ['sandbags', 'barrier', 'Sandbags', 'Street'],
+  ['swing', 'beacon', 'Swing frame', 'Street'],
+  ['hoop', 'beacon', 'Basketball hoop', 'Street'],
+];
+const NOTE_LOOKS: [NoteLook, string][] = [
+  ['flyer', 'Lore note: flyer'],
+  ['whiteboard', 'Lore note: whiteboard'],
+  ['card', 'Lore note: greetings card'],
+  ['book', 'Lore note: logbook'],
+  ['spike', 'Lore note: order spike'],
+  ['clipboard', 'Lore note: clipboard'],
+];
 const OBJ_LOOKS = new Set<string>([
   'gen',
   'radio',
@@ -178,6 +201,8 @@ const ITEMS: [ItemLook, string][] = [
   ['part', 'Spare part'],
   ['tape', 'Tape'],
   ['drum', 'Diesel drum'],
+  ['key', 'Key on a fob'],
+  ['jug', 'Plastic jug'],
 ];
 const DOORS: [Door['kind'], DoorLook | undefined, string][] = [
   ['shutter', undefined, 'Shutter'],
@@ -259,6 +284,16 @@ const TALL: Record<string, number> = {
   dumpster: 2,
   terminal: 1.9,
 };
+/** The same for looks. */
+const LOOK_TALL: Record<PropLook, number> = {
+  pump: 2.4,
+  fogmachine: 1.6,
+  filler: 1.6,
+  ignition: 1.9,
+  sandbags: 1,
+  swing: 2.4,
+  hoop: 3.5,
+};
 
 let items: PropItem[] | null = null;
 const byKey = new Map<string, PropItem>();
@@ -295,6 +330,8 @@ export function propItems(): PropItem[] {
   };
   for (const [id, label, group] of PROPS)
     mk(`p-${id}`, label, group, 'prop', id, 'world.ts drawProp');
+  for (const [look, id, label, group] of LOOKS)
+    mk(`k-${look}`, label, group, 'prop', id, 'proplooks.ts drawPropLook', { plook: look });
   mk('l-lamp', 'Lamp', 'Street', 'lamp', 'lamp', 'world.ts (lamps)');
   for (const [id, label, group] of DECOS)
     mk(`o-${id}`, label, group, 'deco', id, id === 'rail' ? 'ground.ts' : 'world.ts drawDeco');
@@ -304,6 +341,10 @@ export function propItems(): PropItem[] {
   for (const [id, label] of ITEMS)
     mk(`i-${id}`, label, 'Story items', 'item', id, 'pickups.ts pickupGeo');
   mk('n-note', 'Lore note', 'Story items', 'note', 'note', 'world.ts (notes)');
+  for (const [look, label] of NOTE_LOOKS)
+    mk(`n-note-${look}`, label, 'Story items', 'note', 'note', 'pickups.ts noteGeo', {
+      nlook: look,
+    });
   for (const [kind, look, label] of DOORS)
     mk(
       `d-${kind}${look ? `-${look}` : ''}`,
@@ -379,11 +420,23 @@ export function propItems(): PropItem[] {
     const tile = (m: number) => Math.floor(m / T);
     for (const p of d.props) {
       const lv = p.lv ?? 0;
+      // (A prop with a look is that look's item, not its type's: the signature carries type and look, so the two never merge.)
       add(
-        `p-${p.type}`,
+        p.look ? `k-${p.look}` : `p-${p.type}`,
         { ch, x: Math.floor(p.x + p.w / 2), z: Math.floor(p.z + p.d / 2), lv },
-        `${p.w}x${p.d}/${p.color ?? '-'}/${r2(p.rot)}`,
-        () => ({ prop: { type: p.type, x: 0, z: 0, w: p.w, d: p.d, color: p.color, rot: p.rot } }),
+        `${p.type}/${p.look ?? '-'}/${p.w}x${p.d}/${p.color ?? '-'}/${r2(p.rot)}`,
+        () => ({
+          prop: {
+            type: p.type,
+            x: 0,
+            z: 0,
+            w: p.w,
+            d: p.d,
+            color: p.color,
+            rot: p.rot,
+            ...(p.look ? { look: p.look } : {}),
+          },
+        }),
         floorAt(p.x, p.z, lv),
       );
     }
@@ -410,11 +463,21 @@ export function propItems(): PropItem[] {
     for (const p of d.pickups) {
       const u = { ch, x: tile(p.x), z: tile(p.z), lv: lvOf(p.y), label: p.label };
       if (p.kind === 'item') add(`i-${p.look}`, u, 'one', () => ({}), floorAt(u.x, u.z, u.lv));
-      else if (p.kind === 'obj') byKey.get(`p-${p.look}`)?.objs.push({ ...u, v: 0 });
+      else if (p.kind === 'obj') {
+        // (The machine's prop on that tile says what it is drawn as.)
+        const as = d.props.find(
+          (q) => q.type === p.look && q.x === u.x && q.z === u.z && (q.lv ?? 0) === u.lv,
+        )?.look;
+        byKey.get(as ? `k-${as}` : `p-${p.look}`)?.objs.push({ ...u, v: 0 });
+      }
     }
     for (const n of d.notes) {
       const u = { ch, x: tile(n.x), z: tile(n.z), lv: lvOf(n.y), label: n.title };
-      add('n-note', u, 'one', () => ({}), floorAt(u.x, u.z, u.lv));
+      // (A whiteboard whose title calls it a chalkboard is drawn as one: its own variant.)
+      if (n.look) {
+        const model = noteModel(n.look, n.title);
+        add(`n-note-${n.look}`, u, model, () => ({ label: n.title }), floorAt(u.x, u.z, u.lv));
+      } else add('n-note', u, 'one', () => ({}), floorAt(u.x, u.z, u.lv));
     }
     for (const o of d.doors) {
       const w = o.x1 - o.x0 + 1,
@@ -531,7 +594,8 @@ export function propItems(): PropItem[] {
                 x: 0,
                 z: 0,
                 w: 1,
-                d: it.key === 't-car' ? 2 : 1,
+                d: it.key === 't-car' ? 2 : it.plook === 'sandbags' ? 3 : 1,
+                ...(it.plook ? { look: it.plook } : {}),
               },
             }
           : it.kind === 'deco'
@@ -691,12 +755,20 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
         { b, c, done } = base(Math.max(p.w, p.d), floorFor(it, F.CONCRETE), ch);
       const x = c - Math.floor(p.w / 2),
         z = c - Math.floor(p.d / 2),
-        tall = TALL[p.type] ?? 1.5,
-        extra = { color: p.color, rot: p.rot };
+        tall = (p.look && LOOK_TALL[p.look]) ?? TALL[p.type] ?? 1.5,
+        extra = { color: p.color, rot: p.rot, look: p.look };
       let objStep: number | undefined;
-      if (OBJ_LOOKS.has(p.type) && p.w === 1 && p.d === 1 && it.objs.length) {
+      if (
+        OBJ_LOOKS.has(p.type) &&
+        p.w === 1 &&
+        p.d === 1 &&
+        it.objs.length &&
+        p.color === undefined &&
+        p.rot === undefined
+      ) {
         // As a chapter places a machine that a step uses: the same prop, with its marker over it while the step is on.
-        const id = b.obj(p.type as ObjLook, x, z, it.objs[0].label ?? '');
+        // (`obj()` takes no colour or turn: a variant with either is shown as the plain prop it is.)
+        const id = b.obj(p.type as ObjLook, x, z, it.objs[0].label ?? '', p.look);
         objStep = b.use(id, { objective: '' });
       } else b.prop(p.type, x, z, p.w, p.d, extra);
       return done(x + p.w / 2, z + p.d / 2, tall * 0.45, Math.max(p.w, p.d) * T * 1.5 + tall + 3, {
@@ -742,8 +814,9 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
     }
     case 'note': {
       const { b, c, done } = base(1, floorFor(it, F.INTERIOR), ch);
-      b.note(c, c, it.uses[0]?.label ?? 'Note', '');
-      return done(c + 0.5, c + 0.5, 0.6, 4.5);
+      b.note(c, c, v.label ?? it.uses[0]?.label ?? 'Note', '', it.nlook);
+      const stands = it.nlook === 'flyer' || it.nlook === 'whiteboard';
+      return done(c + 0.5, c + 0.5, stands ? 0.9 : 0.6, stands ? 5.5 : 4.5);
     }
     case 'mount': {
       const { b, c, done } = base(2, floorFor(it, F.CONCRETE), ch);
@@ -1054,6 +1127,7 @@ function variantText(it: PropItem, v: Variant): string {
     d = v.deco,
     out: string[] = [];
   if (p) {
+    if (p.look) out.push(`<code>${p.type}</code>`);
     out.push(`${p.w}×${p.d}`);
     if (p.rot !== undefined) out.push(`${Math.round((p.rot * 180) / Math.PI)}°`);
     if (p.color !== undefined) out.push(swatch(p.color));
@@ -1179,7 +1253,7 @@ export function propInfo(key: string): string {
     ? `<p class="warnp">${esc(t('Could not be shown on its own: {x}', { x: st.err }))}</p>`
     : '';
   const about = ABOUT[it.kind] ? `<p class="lore">${esc(t(ABOUT[it.kind]!))}</p>` : '';
-  return `<h2>${esc(t(it.label))}</h2><div class="sub"><span class="tag">${esc(it.id)}${it.look ? `:${it.look}` : ''}</span>${esc(t(it.group))}</div>
+  return `<h2>${esc(t(it.label))}</h2><div class="sub"><span class="tag">${esc(it.id)}${(it.look ?? it.plook ?? it.nlook) ? `:${it.look ?? it.plook ?? it.nlook}` : ''}</span>${esc(t(it.group))}</div>
     ${err}${ctx}${about}<div class="stats">${rows.join('')}</div>
     <h3>${esc(t(cells ? 'Used in ({n} cells)' : 'Used in ({n})', { n: total }))}</h3>${ui ? use.join('') : unused}${notHere}${objs}${vars}`;
 }

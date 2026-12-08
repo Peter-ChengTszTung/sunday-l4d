@@ -43,7 +43,8 @@ import {
 import { buildCull, type CullStats, type WorldCull } from './cull';
 import { worldGun } from './viewmodel';
 import { snorerAsleepGeo } from './chibi';
-import { inkGeo, pickupGeo } from './pickups';
+import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
+import { drawPropLook } from './proplooks';
 import { type Ctx, CHUNK, lampIndoor, nightOf, storeysOf, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
@@ -58,6 +59,11 @@ const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */
 const tone = (c: number, k: number): number => {
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
+};
+/** `c` mixed `k` of the way to white. */
+const lift = (c: number, k: number): number => {
+  const f = (v: number) => Math.round(v + (255 - v) * k);
   return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
 };
 /** Unit ridge prism: 1 x 1 footprint, 1 tall, centred like `box()`, its ridge along z (tents, pitched roofs, a pediment). */
@@ -531,6 +537,8 @@ export function buildWorld(L: Level): World {
       wid = Math.min(p.w, p.d) * T;
     const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
     const col = p.color;
+    // Standing in for something else (Prop.look): drawn by proplooks.ts, in this same batch.
+    if (p.look && drawPropLook(b, p, def.props)) return;
     switch (p.type) {
       case 'car':
       case 'van': {
@@ -744,12 +752,13 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'barrier':
-        b.add(cube, 0xc9c6d6, at(trs(0, 0.45, 0, 0, 0, 0, wid * 0.4, 0.9, len - 0.1)));
+        // (`color` paints the concrete, the foot a shade darker; the red stripe and its reflectors stay.)
+        b.add(cube, col ?? 0xc9c6d6, at(trs(0, 0.45, 0, 0, 0, 0, wid * 0.4, 0.9, len - 0.1)));
         b.add(cube, 0xff6b6b, at(trs(0, 0.75, 0, 0, 0, 0, wid * 0.42, 0.12, len - 0.08)), 'none');
         // Splayed concrete foot, white reflector blocks along the stripe.
         b.add(
           cube,
-          0xa9a6ba,
+          col !== undefined ? tone(col, 0.84) : 0xa9a6ba,
           at(trs(0, 0.12, 0, 0, 0, 0, wid * 0.62, 0.24, len - 0.06)),
           'box',
           0.02,
@@ -792,34 +801,26 @@ export function buildWorld(L: Level): World {
           'smooth',
         );
         break;
-      case 'crate':
-        b.add(cube, 0xc8924e, at(trs(0, 0.95, 0, 0, 0, 0, 1.9), (r - 0.5) * 0.12));
-        b.add(
-          cube,
-          0xa9763a,
-          at(trs(0, 0.95, 0, 0, 0, 0, 1.94, 0.22, 1.94), (r - 0.5) * 0.12),
-          'none',
-        );
+      case 'crate': {
+        // (`color` paints the boards of both crates; rails, posts and battens are shades of it.)
+        const rail = col !== undefined ? tone(col, 0.84) : 0xa9763a;
+        b.add(cube, col ?? 0xc8924e, at(trs(0, 0.95, 0, 0, 0, 0, 1.9), (r - 0.5) * 0.12));
+        b.add(cube, rail, at(trs(0, 0.95, 0, 0, 0, 0, 1.94, 0.22, 1.94), (r - 0.5) * 0.12), 'none');
         // Slatted sides: top/bottom rails and corner posts standing a little proud.
         for (const y of [0.12, 1.78])
-          b.add(
-            cube,
-            0xa9763a,
-            at(trs(0, y, 0, 0, 0, 0, 1.96, 0.2, 1.96), (r - 0.5) * 0.12),
-            'none',
-          );
+          b.add(cube, rail, at(trs(0, y, 0, 0, 0, 0, 1.96, 0.2, 1.96), (r - 0.5) * 0.12), 'none');
         for (const sx of [-1, 1])
           for (const sz of [-1, 1])
             b.add(
               cube,
-              0x96652f,
+              col !== undefined ? tone(col, 0.75) : 0x96652f,
               at(trs(sx * 0.9, 0.95, sz * 0.9, 0, 0, 0, 0.2, 1.92, 0.2), (r - 0.5) * 0.12),
               'none',
             );
         for (const y of [0.5, 1.4])
           b.add(
             cube,
-            0xb9843f,
+            col !== undefined ? tone(col, 0.92) : 0xb9843f,
             at(trs(0, y, 0, 0, 0, 0, 1.915, 0.03, 1.915), (r - 0.5) * 0.12),
             'none',
           );
@@ -831,10 +832,11 @@ export function buildWorld(L: Level): World {
         );
         b.add(
           cube,
-          r < 0.5 ? 0xd9a55e : 0x7fa8c9,
+          col !== undefined ? tone(col, r < 0.5 ? 1.06 : 0.92) : r < 0.5 ? 0xd9a55e : 0x7fa8c9,
           at(trs((r - 0.5) * 0.3, 2.55, (r - 0.5) * 0.2, 0, r * 2, 0, 1.3), 0),
         );
         break;
+      }
       case 'dumpster':
         b.add(cube, 0x3f9f7b, at(trs(0, 0.85, 0, 0, 0, 0, 1.8, 1.7, 1.7)));
         b.add(cube, 0x2f7a5e, at(trs(0, 1.78, 0.1, 0.12, 0, 0, 1.9, 0.14, 1.85)));
@@ -886,11 +888,12 @@ export function buildWorld(L: Level): World {
         b.add(ball, 0x8fe3f0, at(trs(0, 2.1, 0, 0, 0, 0, 0.5)), 'smooth');
         break;
       case 'bench':
-        b.add(cube, 0xb5894f, at(trs(0, 0.45, 0, 0, 0, 0, 0.7, 0.12, len - 0.4)));
-        b.add(cube, 0xb5894f, at(trs(0.3, 0.8, 0, 0, 0, 0, 0.1, 0.5, len - 0.4)));
+        b.add(cube, col ?? 0xb5894f, at(trs(0, 0.45, 0, 0, 0, 0, 0.7, 0.12, len - 0.4)));
+        b.add(cube, col ?? 0xb5894f, at(trs(0.3, 0.8, 0, 0, 0, 0, 0.1, 0.5, len - 0.4)));
         break;
       case 'shelf': {
-        b.add(cube, 0x8f7aa8, at(trs(0, 1.1, 0, 0, 0, 0, wid * 0.7, 2.2, len - 0.15)));
+        // (`color` paints the carcass, its boards a paler and its end panels a darker shade; the products keep their own.)
+        b.add(cube, col ?? 0x8f7aa8, at(trs(0, 1.1, 0, 0, 0, 0, wid * 0.7, 2.2, len - 0.15)));
         for (let y = 0.5; y < 2.1; y += 0.55)
           for (let i = 0; i < Math.round(len); i++) {
             const k = hash2(p.x * 3 + i, p.z + y * 10);
@@ -924,19 +927,29 @@ export function buildWorld(L: Level): World {
           }
         // Shelf boards and end panels.
         for (let y = 0.44; y < 2.2; y += 0.55)
-          b.add(cube, 0xcfc3e0, at(trs(0, y, 0, 0, 0, 0, wid * 0.76, 0.05, len - 0.13)), 'none');
+          b.add(
+            cube,
+            col !== undefined ? lift(col, 0.45) : 0xcfc3e0,
+            at(trs(0, y, 0, 0, 0, 0, wid * 0.76, 0.05, len - 0.13)),
+            'none',
+          );
         for (const sz of [-1, 1])
           b.add(
             cube,
-            0x7a6694,
+            col !== undefined ? tone(col, 0.85) : 0x7a6694,
             at(trs(0, 1.12, sz * (len / 2 - 0.09), 0, 0, 0, wid * 0.78, 2.26, 0.07)),
             'none',
           );
         break;
       }
       case 'desk':
-        b.add(cube, 0xb5894f, at(trs(0, 0.75, 0, 0, 0, 0, wid * 0.8, 0.1, len * 0.8)));
-        b.add(cube, 0x8a6a40, at(trs(0, 0.37, 0, 0, 0, 0, wid * 0.7, 0.74, len * 0.7)));
+        // (`color` paints the top; the carcass and drawer fronts are darker shades of it.)
+        b.add(cube, col ?? 0xb5894f, at(trs(0, 0.75, 0, 0, 0, 0, wid * 0.8, 0.1, len * 0.8)));
+        b.add(
+          cube,
+          col !== undefined ? tone(col, 0.76) : 0x8a6a40,
+          at(trs(0, 0.37, 0, 0, 0, 0, wid * 0.7, 0.74, len * 0.7)),
+        );
         b.add(cube, 0x2b2540, at(trs(0, 1.1, 0, 0, r, 0, 0.6, 0.45, 0.08)));
         // Screen glow, keyboard, a mug and drawer fronts.
         b.add(cube, 0x9fe8ff, at(trs(0, 1.1, 0, 0, r, 0, 0.5, 0.35, 0.09)), 'none');
@@ -947,14 +960,20 @@ export function buildWorld(L: Level): World {
           for (const y of [0.24, 0.52])
             b.add(
               cube,
-              0xa07a4a,
+              col !== undefined ? tone(col, 0.88) : 0xa07a4a,
               at(trs(0, y, sz * (len * 0.35 + 0.006), 0, 0, 0, wid * 0.56, 0.2, 0.01)),
               'none',
             );
         break;
       case 'bed':
         b.add(cube, 0xe8e6f2, at(trs(0, 0.5, 0, 0, 0, 0, wid * 0.6, 0.35, len * 0.9)));
-        b.add(cube, 0x74c0fc, at(trs(0, 0.72, 0.2, 0, 0, 0, wid * 0.62, 0.12, len * 0.6)), 'none');
+        // (`color` is the blanket, its folded edge a shade darker; mattress, pillow and steel frame stay.)
+        b.add(
+          cube,
+          col ?? 0x74c0fc,
+          at(trs(0, 0.72, 0.2, 0, 0, 0, wid * 0.62, 0.12, len * 0.6)),
+          'none',
+        );
         b.add(cube, 0xffffff, at(trs(0, 0.75, -len * 0.35, 0, 0, 0, wid * 0.5, 0.18, 0.4)), 'none');
         // Steel frame: legs, head and foot rails, and a folded blanket edge.
         for (const sx of [-1, 1])
@@ -981,7 +1000,7 @@ export function buildWorld(L: Level): World {
         );
         b.add(
           cube,
-          0xa5d8ff,
+          col !== undefined ? tone(col, 0.86) : 0xa5d8ff,
           at(trs(0, 0.74, -len * 0.1, 0, 0, 0, wid * 0.63, 0.13, 0.14)),
           'none',
         );
@@ -1053,7 +1072,7 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'gen':
-        b.add(cube, 0xf2c14e, at(trs(0, 0.7, 0, 0, 0, 0, 1.6, 1.4, 1.3)));
+        b.add(cube, col ?? 0xf2c14e, at(trs(0, 0.7, 0, 0, 0, 0, 1.6, 1.4, 1.3)));
         b.add(cube, 0x2b2540, at(trs(0, 0.85, -0.66, 0, 0, 0, 1.0, 0.6, 0.04)), 'none');
         b.add(cyl, 0x5a5670, at(trs(0.5, 1.6, 0.3, 0, 0, 0, 0.12, 0.5, 0.12)), 'smooth');
         break;
@@ -1069,7 +1088,8 @@ export function buildWorld(L: Level): World {
         b.add(ball, 0x2b2540, at(trs(0, 1.95, -0.3, 0, 0, 0, 0.14)), 'none');
         break;
       case 'terminal':
-        b.add(cube, 0x6f7f9a, at(trs(0, 0.6, 0, 0, 0, 0, 1.3, 1.2, 0.9)));
+        // (`color` paints the casing; the screen stays dark with its green glow.)
+        b.add(cube, col ?? 0x6f7f9a, at(trs(0, 0.6, 0, 0, 0, 0, 1.3, 1.2, 0.9)));
         b.add(cube, 0x2b2540, at(trs(0, 1.55, 0.15, -0.3, 0, 0, 1.1, 0.75, 0.12)));
         b.add(cube, 0x6cf0c2, at(trs(0, 1.55, 0.08, -0.3, 0, 0, 0.9, 0.58, 0.02)), 'none');
         break;
@@ -2783,13 +2803,30 @@ export function buildWorld(L: Level): World {
 
   const noteMat = mat(drawAs(DRAW.MARK, makeUnlit({ color: 0xfff6e0 })));
   const paperMesh = mesh(make(box(), undefined, trs(0, 0, 0, 0, 0, 0, 0.42, 0.02, 0.55)));
+  const noteMeshes = new Map<string, pc.Mesh>();
+  const noteMesh = (key: string): pc.Mesh => {
+    let m = noteMeshes.get(key);
+    if (!m) {
+      m = mesh(noteGeo(key)!);
+      noteMeshes.set(key, m);
+    }
+    return m;
+  };
   const notes: NoteView[] = def.notes.map((n) => {
     const group = new pc.Entity('note');
     group.setPosition(n.x, n.y ?? 0, n.z);
-    const paper = meshEntity(paperMesh, noteMat);
-    paper.setLocalPosition(0, 0.62, 0);
-    paper.setLocalEulerAngles(-25, hash2(n.id, 3) * 360, 0);
-    group.addChild(paper);
+    const model = n.look ? noteModel(n.look, n.title) : '';
+    if (model && noteGeo(model)) {
+      // A look (pickups.ts noteGeo): one lit mesh per model, shared by every note of that look.
+      const e = meshEntity(noteMesh(model), toonMat);
+      e.setLocalEulerAngles(0, hash2(n.id, 3) * 360, 0);
+      group.addChild(e);
+    } else {
+      const paper = meshEntity(paperMesh, noteMat);
+      paper.setLocalPosition(0, 0.62, 0);
+      paper.setLocalEulerAngles(-25, hash2(n.id, 3) * 360, 0);
+      group.addChild(paper);
+    }
     add(group);
     return { def: n, group, read: false };
   });
@@ -2807,7 +2844,9 @@ export function buildWorld(L: Level): World {
     for (const n of def.notes) {
       const ny = n.y ?? 0;
       rings.push(make(ringGeo, 0xfff6e0, trs(n.x, ny + 0.04, n.z)));
-      peds.push(make(notePedGeo, undefined, trs(n.x, ny, n.z)));
+      // (A flyer's board and a whiteboard stand on the floor themselves.)
+      if (!(n.look && noteStands(noteModel(n.look, n.title))))
+        peds.push(make(notePedGeo, undefined, trs(n.x, ny, n.z)));
     }
     for (const [e, list] of [
       [ringsEnt, rings],

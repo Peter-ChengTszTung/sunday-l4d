@@ -399,6 +399,280 @@ FLOAT.drum = () =>
     ],
   );
 
+/** A box (unit cube under `m`, which carries its size) with its ink hull, for parts that are turned. */
+const piece = (m: ReturnType<typeof trs>, color: number, t = 0.02): Geo[] => {
+  const solid = make(cube, color, m);
+  if (t <= 0) return [solid];
+  const s = m.getScale();
+  const hull = insideOut(make(inflateBox(cube, t / s.x, t / s.y, t / s.z), INK_LIT, m));
+  hullOf.set(hull, solid);
+  return [solid, hull];
+};
+// A key on a fob (a crane key, a cab key): a brass key and a red tag hanging either side of a steel split ring.
+FLOAT.key = () => {
+  const K = trs(-0.1, 0.02, 0, 0, 0, 0.3),
+    F = trs(0.11, 0.0, 0, 0, 0, -0.3),
+    on = (f: ReturnType<typeof trs>, m: ReturnType<typeof trs>) => f.clone().mul(m);
+  return inkModel(
+    [],
+    [
+      // Split ring.
+      ...inkGroup(
+        [
+          [0.16, 0.03, 0.03, 0x8f93a8, 0, 0.3, 0],
+          [0.16, 0.03, 0.03, 0x8f93a8, 0, 0.18, 0],
+          [0.03, 0.15, 0.03, 0x8f93a8, -0.065, 0.24, 0],
+          [0.03, 0.15, 0.03, 0x8f93a8, 0.065, 0.24, 0],
+        ],
+        0.015,
+      ),
+      // Key: bow, a dark hole through it, shank, two bits.
+      ...piece(on(K, trs(0, 0.08, 0, 0, 0, 0, 0.2, 0.18, 0.045)), 0xffd43b),
+      ...piece(on(K, trs(0, 0.1, 0, 0, 0, 0, 0.07, 0.06, 0.05)), 0x2b2540, 0),
+      ...piece(on(K, trs(0, -0.14, 0, 0, 0, 0, 0.06, 0.3, 0.04)), 0xffd43b),
+      ...piece(on(K, trs(0.05, -0.18, 0, 0, 0, 0, 0.06, 0.05, 0.04)), 0xc9a04a, 0.015),
+      ...piece(on(K, trs(0.05, -0.26, 0, 0, 0, 0, 0.06, 0.05, 0.04)), 0xc9a04a, 0.015),
+      // Fob: a red tag with a cream label and its eyelet.
+      ...piece(on(F, trs(0, -0.06, 0, 0, 0, 0, 0.17, 0.32, 0.035)), 0xff6b6b),
+      ...piece(on(F, trs(0, -0.09, 0, 0, 0, 0, 0.12, 0.13, 0.042)), 0xfff5f5, 0),
+      ...piece(on(F, trs(0, -0.075, 0, 0, 0, 0, 0.08, 0.02, 0.046)), 0x2b2540, 0),
+      ...piece(on(F, trs(0, -0.115, 0, 0, 0, 0, 0.06, 0.02, 0.046)), 0x2b2540, 0),
+      ...piece(on(F, trs(0, 0.06, 0, 0, 0, 0, 0.05, 0.04, 0.042)), 0x8f93a8, 0),
+    ],
+  );
+};
+// A plastic jug (coolant, water): a pale body with the liquid showing teal in its lower half, a label both faces,
+// a moulded handle, a blue screw cap.
+FLOAT.jug = () =>
+  inkModel(
+    [
+      [0.36, 0.42, 0.24, 0xe3f6ff, 0, -0.06, 0],
+      [0.365, 0.2, 0.245, 0x4dd0e1, 0, -0.165, 0, 0],
+      [0.26, 0.09, 0.2, 0xe3f6ff, -0.05, 0.19, 0],
+      [0.2, 0.15, 0.25, 0xfff5f5, -0.03, -0.02, 0, 0],
+      [0.2, 0.035, 0.255, 0x3f7cc4, -0.03, 0.03, 0, 0],
+      [0.06, 0.06, 0.26, 0x3f7cc4, -0.03, -0.045, 0, 0],
+    ],
+    [
+      ...inkGroup(
+        [
+          [0.13, 0.045, 0.07, 0xe3f6ff, 0.12, 0.26, 0],
+          [0.045, 0.13, 0.07, 0xe3f6ff, 0.16, 0.2, 0],
+        ],
+        0.02,
+      ),
+      ...round(0.055, 0.07, 0xe3f6ff, -0.07, 0.26, 0, 1, 0.02),
+      ...round(0.068, 0.05, 0x3f7cc4, -0.07, 0.31, 0, 1, 0.02),
+    ],
+  );
+
+// ------------------------------------------------------------------ lore notes
+// What a lore note is drawn as (shared/level.ts NoteLook). Origin: the floor under the note. `flyer` and `whiteboard`
+// stand on the floor themselves; the others lie on the note's pedestal box (0.5 m tall, world.ts), so they start there.
+const PAPER = 0xfff6e0,
+  PED = 0.5;
+const NOTES: Record<string, () => Geo> = {
+  // A poster sheet pinned to a small cork board on a post.
+  flyer: () =>
+    inkModel(
+      [
+        [0.4, 0.05, 0.32, 0x54506e, 0, 0.025, 0],
+        [0.07, 0.95, 0.07, 0xb5894f, 0, 0.5, 0],
+        [0.66, 0.54, 0.06, 0xc8924e, 0, 1.2, 0],
+        [0.7, 0.04, 0.08, 0x8a6a40, 0, 1.48, 0, 0],
+        [0.7, 0.04, 0.08, 0x8a6a40, 0, 0.92, 0, 0],
+      ],
+      [
+        make(cube, PAPER, trs(0, 1.2, 0.038, 0, 0, 0.05, 0.42, 0.44, 0.012)),
+        make(cube, 0xb197fc, trs(0.007, 1.34, 0.046, 0, 0, 0.05, 0.34, 0.09, 0.012)),
+        make(cube, 0x54506e, trs(0, 1.22, 0.046, 0, 0, 0.05, 0.3, 0.022, 0.012)),
+        make(cube, 0x54506e, trs(-0.02, 1.16, 0.046, 0, 0, 0.05, 0.26, 0.022, 0.012)),
+        make(cube, 0x54506e, trs(0, 1.1, 0.046, 0, 0, 0.05, 0.3, 0.022, 0.012)),
+        make(cube, 0xff8fab, trs(-0.01, 1.03, 0.046, 0, 0, 0.05, 0.16, 0.05, 0.012)),
+        make(cube, 0xff4d5e, trs(0.01, 1.4, 0.056, 0, 0, 0, 0.04, 0.04, 0.03)),
+      ],
+    ),
+  whiteboard: () => board(0xfff5f5, [0x3f7cc4, 0xff4d5e, 0x2f9e5b, 0x2b2540]),
+  // (A lore note whose title calls it a chalkboard: the same stand, a dark green board, chalk marks.)
+  chalkboard: () => board(0x2f5d50, [0xfff6e0, 0xffe066, 0xffc2d1, 0xfff6e0]),
+  // A folded greetings card standing open on the box: pink outside with a heart, cream inside.
+  card: () => {
+    const out: Geo[] = [];
+    for (const s of [-1, 1]) {
+      // Each leaf swings back from the spine (x = 0) toward -z; its +z face is the outside of the card.
+      const leaf = trs(0, PED + 0.19, 0.09, 0, s * 0.72, 0).mul(trs(s * 0.14, 0, 0));
+      out.push(
+        ...piece(leaf.clone().mul(trs(0, 0, 0, 0, 0, 0, 0.28, 0.38, 0.014)), 0xff8fab, 0.015),
+      );
+      out.push(make(cube, PAPER, leaf.clone().mul(trs(0, 0, -0.01, 0, 0, 0, 0.25, 0.35, 0.01))));
+      for (let i = 0; i < 3; i++)
+        out.push(
+          make(
+            cube,
+            0x8f7aa8,
+            leaf
+              .clone()
+              .mul(trs(0, 0.06 - i * 0.06, -0.016, 0, 0, 0, 0.17 - i * 0.03, 0.016, 0.01)),
+          ),
+        );
+      out.push(
+        make(
+          cube,
+          0xfff5f5,
+          leaf.clone().mul(trs(0, 0.02, 0.01, 0, 0, Math.PI / 4, 0.11, 0.11, 0.01)),
+        ),
+      );
+      out.push(
+        make(
+          cube,
+          0xff4d5e,
+          leaf.clone().mul(trs(0, 0.02, 0.016, 0, 0, Math.PI / 4, 0.075, 0.075, 0.01)),
+        ),
+      );
+    }
+    return inkModel([], out);
+  },
+  // A logbook lying open: a green cover, two blocks of ruled pages, a red ribbon, a pen across it.
+  book: () =>
+    inkModel(
+      [
+        [0.6, 0.03, 0.42, 0x2f7a5e, 0, PED + 0.015, 0],
+        [0.275, 0.04, 0.38, PAPER, -0.142, PED + 0.05, 0, 0.015],
+        [0.275, 0.04, 0.38, PAPER, 0.142, PED + 0.05, 0, 0.015],
+        [0.03, 0.006, 0.2, 0xff4d5e, 0.03, PED + 0.073, 0.14, 0],
+        ...[-1, 1].flatMap((s) =>
+          [0, 1, 2, 3, 4].map((i): BoxPart => [
+            0.2 - ((i * 3 + (s > 0 ? 1 : 0)) % 3) * 0.03,
+            0.006,
+            0.016,
+            0x6f7388,
+            s * 0.142,
+            PED + 0.073,
+            -0.13 + i * 0.06,
+            0,
+          ]),
+        ),
+      ],
+      [
+        ...piece(trs(0.16, PED + 0.085, 0.02, 0, 0.5, 0, 0.03, 0.03, 0.26), 0x3f7cc4, 0.012),
+        make(cube, 0x2b2540, trs(0.105, PED + 0.085, 0.12, 0, 0.5, 0, 0.022, 0.022, 0.04)),
+      ],
+    ),
+  // An order spike: a weighted base, the pin, four slips run through it at odd angles.
+  spike: () =>
+    inkModel(
+      [],
+      [
+        ...round(0.14, 0.05, 0x54506e, 0, PED + 0.025, 0),
+        ...round(0.014, 0.46, 0xc9c6d6, 0, PED + 0.28, 0, 0.2, 0.01),
+        ...(
+          [
+            [0.09, 0.3, PAPER, 0],
+            [0.14, -0.5, 0xfff3bf, 0.05],
+            [0.2, 0.9, 0xffc2d1, -0.06],
+            [0.27, -0.2, PAPER, 0.16],
+          ] as const
+        ).flatMap(([y, ry, c, rx]) => [
+          ...piece(trs(0, PED + y, 0, rx, ry, 0, 0.24, 0.01, 0.18), c, 0.012),
+          make(
+            cube,
+            0x6f7388,
+            trs(0, PED + y + 0.007, 0, rx, ry, 0).mul(
+              trs(0, 0, -0.03, 0, 0, 0, 0.16, 0.004, 0.016),
+            ),
+          ),
+          make(
+            cube,
+            0x6f7388,
+            trs(0, PED + y + 0.007, 0, rx, ry, 0).mul(
+              trs(-0.02, 0, 0.03, 0, 0, 0, 0.12, 0.004, 0.016),
+            ),
+          ),
+        ]),
+      ],
+    ),
+  // A clipboard propped up on the box: brown board, a sheet of ruled lines under a steel clip, a pencil.
+  clipboard: () => {
+    const F = trs(0, PED + 0.14, 0, -0.45, 0, 0),
+      on = (m: ReturnType<typeof trs>) => F.clone().mul(m);
+    return inkModel(
+      [],
+      [
+        ...piece(on(trs(0, 0, 0, 0, 0, 0, 0.36, 0.024, 0.5)), 0xb5894f),
+        make(cube, PAPER, on(trs(0, 0.016, 0.015, 0, 0, 0, 0.3, 0.01, 0.42))),
+        ...piece(on(trs(0, 0.03, -0.215, 0, 0, 0, 0.16, 0.035, 0.06)), 0x8f93a8, 0.012),
+        ...[0, 1, 2, 3, 4].map((i) =>
+          make(
+            cube,
+            0x6f7388,
+            on(
+              trs(
+                i % 2 ? -0.02 : 0,
+                0.023,
+                -0.1 + i * 0.065,
+                0,
+                0,
+                0,
+                i % 2 ? 0.2 : 0.24,
+                0.004,
+                0.018,
+              ),
+            ),
+          ),
+        ),
+        ...piece(on(trs(0.2, 0.02, 0.05, 0, 0.15, 0, 0.028, 0.028, 0.3)), 0xffd43b, 0.012),
+      ],
+    );
+  },
+};
+/** A small wheeled board on two legs: `face` its colour, `ink` the four scribble colours on its front (+z). */
+function board(face: number, ink: readonly number[]): Geo {
+  const parts: BoxPart[] = [
+    [0.92, 0.62, 0.04, face, 0, 1.02, 0],
+    [0.96, 0.04, 0.06, 0x8f93a8, 0, 1.34, 0, 0],
+    [0.96, 0.04, 0.06, 0x8f93a8, 0, 0.7, 0, 0],
+    [0.5, 0.03, 0.09, 0x8f93a8, 0, 0.69, 0.06, 0.012],
+    [0.12, 0.028, 0.028, ink[1], -0.1, 0.718, 0.07, 0],
+    [0.07, 0.04, 0.05, 0xfff5f5, 0.12, 0.724, 0.07, 0],
+  ];
+  for (const s of [-1, 1]) {
+    parts.push([0.045, 1.26, 0.045, 0x8f93a8, s * 0.44, 0.72, 0]);
+    parts.push([0.05, 0.05, 0.52, 0x8f93a8, s * 0.44, 0.095, 0]);
+    for (const k of [-1, 1]) parts.push([0.06, 0.07, 0.08, 0x2b2540, s * 0.44, 0.035, k * 0.22, 0]);
+  }
+  const z = 0.028,
+    mark = (c: number, x: number, y: number, w: number, rz: number): Geo =>
+      make(cube, c, trs(x, y, z, 0, 0, rz, w, 0.024, 0.012));
+  return inkModel(parts, [
+    mark(ink[0], -0.1, 1.24, 0.52, 0.03),
+    mark(ink[3], -0.16, 1.15, 0.4, -0.02),
+    mark(ink[3], -0.12, 1.07, 0.46, 0.02),
+    mark(ink[1], -0.2, 0.97, 0.3, -0.05),
+    mark(ink[1], 0.25, 1.1, 0.22, Math.PI / 4),
+    mark(ink[1], 0.25, 1.1, 0.22, -Math.PI / 4),
+    mark(ink[2], 0.2, 0.86, 0.12, -0.9),
+    mark(ink[2], 0.29, 0.9, 0.22, 0.9),
+    mark(ink[0], -0.18, 0.86, 0.34, 0.04),
+  ]);
+}
+const noteCache = new Map<string, Geo>();
+/** Which model a note of `look` titled `title` gets: its look, or the chalkboard for a "whiteboard" its title calls one. */
+export const noteModel = (look: string, title = ''): string =>
+  look === 'whiteboard' && /chalk\s*board|blackboard/i.test(title) ? 'chalkboard' : look;
+/** Geometry of note model `key` (a NoteLook, or 'chalkboard'), origin on the floor; null for the plain sheet of paper. */
+export function noteGeo(key: string): Geo | null {
+  if (!(key in NOTES)) return null;
+  let g = noteCache.get(key);
+  if (!g) {
+    g = NOTES[key]();
+    noteCache.set(key, g);
+  }
+  return g;
+}
+/** Whether note model `key` stands on the floor by itself (no pedestal box under it). */
+export const noteStands = (key: string): boolean =>
+  key === 'flyer' || key === 'whiteboard' || key === 'chalkboard';
+
 const geoCache = new Map<string, Geo>();
 /** Geometry of the pickup model `key` (a supply or medical item kind, or a quest item look); unknown keys get the spare part. */
 export function pickupGeo(key: string): Geo {

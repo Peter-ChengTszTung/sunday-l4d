@@ -3768,6 +3768,7 @@ export function buildDressing(
       for (const p of def.props) {
         if ((p.lv ?? 0) !== lv || p.rot !== undefined || p.x < 0 || p.z < 0 || p.x >= W || p.z >= H)
           continue;
+        if (p.look) continue; // drawn as something else (proplooks.ts): not this type's furniture
         const id = sig[Math.floor(p.z) * W + Math.floor(p.x)];
         if (
           !id ||
