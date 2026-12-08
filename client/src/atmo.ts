@@ -518,7 +518,12 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
         ctx.mat(makeUnlit({ color, fog: false, cull: 'none', alpha, blend: 'normal' })),
       ),
     );
-  if (!day) {
+  // Under rain cloud there are no stars and the moon is only a soft smudge of light behind the cloud.
+  const overcast = !!RAINY[ctx.def.id];
+  if (!day && overcast) {
+    flatSky(disc(moonDir, 288 * SKY_K, 42 * SKY_K), 0xffd9c2, 0.1 * night);
+    flatSky(disc(moonDir, 285 * SKY_K, 20 * SKY_K), 0xe9dcff, 0.12 * night);
+  } else if (!day) {
     flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
     // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
     flatSky(disc(moonDir, 285 * SKY_K, (11 + 11 * night) * SKY_K), 0xfff6d6, 0.14 + 0.86 * night);
@@ -560,7 +565,7 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
       ),
     );
   }
-  if (night > 0.05) flatSky(merge(stars), 0xfff6d6, night);
+  if (night > 0.05 && !overcast) flatSky(merge(stars), 0xfff6d6, night);
   for (const p of parts) {
     sky.addChild(p);
     for (const mi of p.render!.meshInstances) mi.cull = false;

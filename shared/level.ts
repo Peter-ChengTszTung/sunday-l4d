@@ -145,7 +145,8 @@ export type ItemLook =
  * server reads the type (collision, PROP_TOP height, sight), so a look never changes gameplay. Each look is meant
  * for one type, which sets its size and height: `pump` on 'gen' or 'terminal'; `fogmachine` on 'gen'; `filler` on 'valve' (a locomotive's
  * fuel filler and crank); `ignition` on 'terminal' (a vehicle's key switch on a post); `sandbags` on 'barrier';
- * `swing`, `hoop` on 'beacon' (playground kit).
+ * `swing`, `hoop` on 'beacon' (playground kit); `dryers`, `leverframe` on 'counter' or 'shelf'; `hvac` on 'gen';
+ * `busseats` on 'bench'.
  */
 export type PropLook =
   | 'pump'
@@ -154,7 +155,15 @@ export type PropLook =
   | 'ignition'
   | 'sandbags'
   | 'swing'
-  | 'hoop';
+  | 'hoop'
+  /** A row of front-loading washers and dryers (a laundromat), on 'counter' or 'shelf'. */
+  | 'dryers'
+  /** A signal box's lever frame: a row of tall levers in a cast-iron frame, on 'counter' or 'shelf'. */
+  | 'leverframe'
+  /** Rooftop air-conditioning plant (a fan box), on 'gen'. */
+  | 'hvac'
+  /** A row of bus seats facing along the prop's length, on 'bench'. */
+  | 'busseats';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */

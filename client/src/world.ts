@@ -668,7 +668,7 @@ export function buildWorld(L: Level): World {
     const col = p.color;
     // Standing in for something else (Prop.look): drawn by proplooks.ts, in this same batch.
     const fog0 = fogSources.length;
-    if (p.look && drawPropLook(b, p, def.props, fogSources)) {
+    if (p.look && drawPropLook(b, p, def.props, fogSources, (x, z) => !isWall(x, z, p.lv ?? 0))) {
       // A fog machine's plume climbs well over the rooftops in the open; under a roof or a slab it stops short of that.
       const lv = p.lv ?? 0,
         tx = Math.floor(p.x + p.w / 2),
@@ -1350,7 +1350,7 @@ export function buildWorld(L: Level): World {
         const sw = Math.min(7.4, bw - 2.9);
         if (sw > 2)
           sign(
-            'SNOOZLE: SLEEP TIGHT!',
+            'SLEEP TIGHT, MALLOW BAY!',
             f(trs(mx + 1.1 + sw / 2 + 0.2, 3.7, 0.126)),
             sw,
             Math.min(1.1, sw * 0.17),

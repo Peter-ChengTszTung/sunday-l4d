@@ -173,7 +173,7 @@ export function build() {
   // ------------------------------------------------------------------
   // On the avenue's east side at its north end; the shutter opens west onto the avenue.
   b.carve(21, 3, 30, 10, F.SAFE);
-  b.prop('counter', 22, 3, 6, 1, { color: 0xe8e6f2 }); // the row of dryers (white front-loaders)
+  b.prop('counter', 22, 3, 6, 1, { color: 0xe8e6f2, look: 'dryers' }); // the row of dryers (white front-loaders)
   b.prop('counter', 24, 6, 3, 1); // folding table
   const cbRadio = b.obj('radio', 28, 6, 'Answer the CB radio');
   b.carve(20, 5, 20, 7, F.SIDEWALK);
@@ -693,8 +693,8 @@ export function build() {
   b.label('LADDER', 191, 88.5, 9, GOLD, WEST);
   b.level(1);
   b.carve(171, 77, 189, 89, F.CONCRETE);
-  b.prop('gen', 174, 80, 2, 2);
-  b.prop('gen', 185, 82, 2, 2); // air-con units
+  b.prop('gen', 174, 80, 2, 2, { look: 'hvac' });
+  b.prop('gen', 185, 82, 2, 2, { look: 'hvac' }); // air-con units
   b.prop('tank', 176, 86, 2, 2, { color: 0x8a8a99 }); // water tank
   b.prop('pillar', 188, 78);
   b.prop('pillar', 172, 88); // chimneys
@@ -832,7 +832,6 @@ export function build() {
   b.paint(107, 41, 124, 55, F.ASPHALT);
   b.prop('pillar', 114, 47, 2, 2, { color: 0xd8c8a8 }); // the clock's footing
   b.deco('clocktower', 115, 48, { w: 1.6, d: 1.1, h: 12, color: 0x8a4a78 }); // the tower over it (scenery)
-  b.prop('beacon', 114, 46);
   b.prop('bench', 109, 44, 1, 2);
   b.prop('bench', 120, 50, 1, 2);
   car(108, 54, E, 2, 1);
@@ -1041,6 +1040,8 @@ export function build() {
   b.fill(90, 94, 104, 98);
   b.walls(90, 94, 104, 98, WALL.BUILDING, 3.2);
   b.carve(91, 95, 103, 97, F.SAFE);
+  // Seats down the shuttle's south side, the aisle and the door end left clear for the team to pile in.
+  b.prop('bench', 91, 97, 8, 1, { color: 0x4fa3a0, look: 'busseats' });
   b.carve(101, 94, 102, 94, F.CONCRETE);
   const shuttleDoor = b.door(101, 94, 102, 94, 'shutter', 'SHUTTLE No.4');
   b.carve(104, 96, 104, 96, F.CONCRETE);
@@ -1526,7 +1527,7 @@ export function build() {
   b.carve(128, 69, 128, 71, F.CONCRETE);
   const boxDoor = b.door(129, 69, 129, 71, 'shutter', 'SIGNAL BOX DOOR');
   const boxLever = b.obj('lever', 130, 73, 'Open the depot-side door');
-  b.prop('counter', 132, 66, 6, 1, { color: 0x8a8a99 }); // the old lever frame
+  b.prop('counter', 132, 66, 6, 1, { color: 0x8a8a99, look: 'leverframe' }); // the old lever frame
   // Spread out along the walls, a tile apart, the middle kept clear.
   for (const x of [131, 133, 135, 137]) b.pick('medkit', x, 74);
   b.pick('ammo', 139, 74);
@@ -1944,7 +1945,7 @@ export function build() {
   b.burstRoom(R(210, 50, 214, 54), R(215, 51, 215, 52), '+x', {
     trigger: 'fuse',
     size: 12,
-    special: 'piggyback',
+    special: 'leaper',
   });
   b.fakeDoor(215, 58, 215, 59, '+x');
   b.fakeDoor(215, 44, 215, 45, '+x');

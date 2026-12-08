@@ -162,6 +162,10 @@ const LOOKS: [PropLook, PropType, string, string][] = [
   ['sandbags', 'barrier', 'Sandbags', 'Street'],
   ['swing', 'beacon', 'Swing frame', 'Street'],
   ['hoop', 'beacon', 'Basketball hoop', 'Street'],
+  ['dryers', 'counter', 'Laundromat washers and dryers', 'Interior'],
+  ['leverframe', 'counter', 'Signal box lever frame', 'Machines & objectives'],
+  ['hvac', 'gen', 'Rooftop air-con unit', 'Machines & objectives'],
+  ['busseats', 'bench', 'Bus seats', 'Interior'],
 ];
 const NOTE_LOOKS: [NoteLook, string][] = [
   ['flyer', 'Lore note: flyer'],
@@ -314,6 +318,10 @@ const LOOK_TALL: Record<PropLook, number> = {
   sandbags: 1,
   swing: 2.4,
   hoop: 3.5,
+  dryers: 1.14,
+  leverframe: 1.6,
+  hvac: 1.4,
+  busseats: 1.2,
 };
 
 let items: PropItem[] | null = null;
