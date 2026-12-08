@@ -1,0 +1,1054 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>引路系統改版：方向探索</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+    />
+    <style>
+      :root {
+        --bg: #f6f3fb;
+        --panel: #ffffff;
+        --ink: #251d3a;
+        --muted: #6a6183;
+        --line: #ddd5ec;
+        --accent: #5b3fd1;
+        --good: #0f9f93;
+        --bad: #d6336c;
+        --warn: #d18b00;
+        --chip: #efe9fb;
+        --display:
+          'Baloo 2', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+        --body: 'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+        --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #17121f;
+          --panel: #211a2d;
+          --ink: #efe9fb;
+          --muted: #a79dc0;
+          --line: #352b47;
+          --accent: #a58cff;
+          --good: #3fd6c6;
+          --bad: #ff6b9a;
+          --warn: #f2b63a;
+          --chip: #2c2340;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.75 var(--body);
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 40px 16px 80px;
+        display: grid;
+        gap: 48px;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--display);
+        line-height: 1.25;
+        margin: 0;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(2rem, 4vw, 2.8rem);
+      }
+      h2 {
+        font-size: 1.6rem;
+        margin-bottom: 12px;
+      }
+      h3 {
+        font-size: 1.2rem;
+      }
+      p {
+        margin: 0 0 10px;
+      }
+      .lede {
+        color: var(--muted);
+        max-width: 760px;
+        font-size: 1.05rem;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: var(--chip);
+        padding: 1px 6px;
+        border-radius: 6px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: 22px;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 18px;
+      }
+      .problems li {
+        margin-bottom: 6px;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        overflow: hidden;
+        display: grid;
+        grid-template-columns: 380px 1fr;
+      }
+      @media (max-width: 820px) {
+        .card {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card + .card {
+        margin-top: 18px;
+      }
+      .shot {
+        background: #120e1c;
+        display: grid;
+        place-items: start center;
+        padding: 10px;
+        position: relative;
+      }
+      .shot svg {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 10px;
+      }
+      .shot .tag {
+        position: absolute;
+        top: 16px;
+        left: 16px;
+        font: 600 12px var(--mono);
+        color: #fff;
+        background: rgba(0, 0, 0, 0.55);
+        padding: 2px 8px;
+        border-radius: 99px;
+      }
+      .body {
+        padding: 20px 22px;
+      }
+      .head {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .letter {
+        font: 800 1.6rem var(--display);
+        color: var(--accent);
+      }
+      .chips {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 4px 0 12px;
+      }
+      .chip {
+        font-size: 12px;
+        background: var(--chip);
+        border-radius: 99px;
+        padding: 2px 10px;
+      }
+      .chip.s {
+        color: var(--good);
+      }
+      .chip.m {
+        color: var(--warn);
+      }
+      .chip.l {
+        color: var(--bad);
+      }
+      .pc {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 10px;
+      }
+      @media (max-width: 560px) {
+        .pc {
+          grid-template-columns: 1fr;
+        }
+      }
+      .pc ul {
+        margin: 4px 0 0;
+        padding-left: 18px;
+      }
+      .pc h4 {
+        margin: 0;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+      }
+      .pro h4 {
+        color: var(--good);
+      }
+      .con h4 {
+        color: var(--bad);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      th {
+        font-family: var(--display);
+        font-size: 15px;
+      }
+      .dots {
+        letter-spacing: 2px;
+        color: var(--accent);
+        font-family: var(--mono);
+      }
+      .chap {
+        width: 100%;
+      }
+      .chap td:first-child {
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      .rec {
+        border: 2px solid var(--accent);
+      }
+      .layers {
+        display: grid;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .layer {
+        display: grid;
+        grid-template-columns: 90px 1fr;
+        gap: 14px;
+        align-items: start;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--chip);
+      }
+      .layer b {
+        font-family: var(--display);
+        font-size: 1.05rem;
+      }
+      .demo {
+        display: grid;
+        grid-template-columns: 1fr 260px;
+        gap: 18px;
+      }
+      @media (max-width: 820px) {
+        .demo {
+          grid-template-columns: 1fr;
+        }
+      }
+      .demo canvas {
+        width: 100%;
+        background: #1b1528;
+        border-radius: 12px;
+        display: block;
+      }
+      .demo .ctl {
+        display: grid;
+        gap: 8px;
+        align-content: start;
+      }
+      .demo button {
+        font: 600 14px var(--body);
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--ink);
+        cursor: pointer;
+        text-align: left;
+      }
+      .demo button.on {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+      }
+      .small {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      ol.steps li {
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <p class="small">Chibi Outbreak · 設計探索 · 2026-12-09</p>
+        <h1>引路系統改版：除了地上的箭頭，還能怎麼帶路？</h1>
+        <p class="lede">
+          現在各章靠 <b>416 個塗在地上的黃色箭頭</b>（<code>b.arrow(x, z, rot)</code>）加上 HUD
+          的黃色菱形任務標記帶路。這份文件提出六個方向，各附示意圖、各章的變化、優缺點和工作量，最後給一個建議組合和遷移步驟。
+        </p>
+      </header>
+
+      <section class="grid2">
+        <div class="panel">
+          <h2>現況</h2>
+          <ul class="problems">
+            <li>
+              <b>地面箭頭</b>：<code>ground.ts</code>
+              把每個箭頭畫成奶黃色、深紫描邊的貼花，貼在地塊上，每章 30 到 106 個。
+            </li>
+            <li>
+              <b>任務標記</b>：<code>hud.ts</code> 的
+              <code>waypoint()</code>
+              在目標上方畫菱形，目標在畫面外時夾在螢幕邊緣變粉紅，旁邊寫距離和 ▲▼（樓層）。
+            </li>
+            <li>
+              <b>目標浮標</b>：<code>world.ts</code> 在
+              <code>obj</code> 拾取點上方有一個轉動的黃色錐形。
+            </li>
+          </ul>
+        </div>
+        <div class="panel">
+          <h2>想解決的問題</h2>
+          <ul class="problems">
+            <li>
+              每一章的箭頭長得一模一樣，在醫院地板、鐵軌碎石、森林小徑上都是同一個油漆箭頭，看起來很「遊戲」。
+            </li>
+            <li>箭頭貼在地上：被屍潮、霧、迷彩地面蓋住時看不到，玩家抬頭打殭屍時也看不到。</li>
+            <li>每條路都要擺箭頭，數量多，地圖改了就要重擺。</li>
+            <li>沒有分輕重：岔路和直路一樣多箭頭，玩家學會「跟著黃色走」以後就不看場景了。</li>
+            <li>
+              故事裡已經有現成的引路母題（夢遊者的拖鞋和枕頭、第五章 Pell
+              掉的東西、道路改道牌），可是場景裡沒用上。
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2>六個方向</h2>
+        <p class="small">
+          示意圖都是同一個場景：走廊直走是死路，<b>右邊的門才是正確路線</b>。每張圖只看那個方向怎麼告訴玩家「走右邊」。
+        </p>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">現況</span><svg viewBox="0 0 320 200" data-v="now"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">0</span>
+              <h3>保留地面箭頭，只換外觀</h3>
+            </div>
+            <div class="chips">
+              <span class="chip s">工作量：小</span><span class="chip">對照組</span>
+            </div>
+            <p>
+              不改系統，只把箭頭按地面材質換成各自的樣子：馬路上是白色路面標線，室內是膠帶，碎石上是噴漆。<code
+                >Arrow</code
+              >
+              加一個 <code>style</code> 欄位，或者按地塊材質自動挑。
+            </p>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>改動最小，416 個位置不用動</li>
+                  <li>玩家已經習慣</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>只解決「醜」，其他問題都還在</li>
+                  <li>還是貼在地上，抬頭就看不到</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">A</span><svg viewBox="0 0 320 200" data-v="a"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">A</span>
+              <h3>夢遊者足跡：用道具排出路線</h3>
+            </div>
+            <div class="chips">
+              <span class="chip m">工作量：中</span><span class="chip">融入場景</span
+              ><span class="chip">故事已寫好</span>
+            </div>
+            <p>
+              <code>campaign.md</code>
+              早就寫了：「拖鞋、睡袍和掉落枕頭排成的足跡，沿著夢遊者走的方向，當作關鍵路線上不說話的箭頭。」把每個箭頭換成一組小道具：一隻拖鞋鞋尖指向前方、隔幾步再一隻、轉角掉一個枕頭、門把上掛一件睡袍。
+            </p>
+            <p>
+              第五章反過來：夢遊者往西走，跟玩家方向相反，所以足跡是<b>反向的</b>（教玩家「逆流而行」）。正確方向改用
+              Pell 從「行政休息包」掉出來的東西：眼罩、旅行枕、薰衣草噴霧瓶。
+            </p>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>完全融入世界，還在講故事</li>
+                  <li>道具是立體的，霧裡也有輪廓</li>
+                  <li>可以直接沿用現有 416 個箭頭的座標和方向，自動換成道具組</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>沒有箭頭那麼一眼就懂，第一章要先教</li>
+                  <li>和雜物混在一起可能看不出來，需要固定的配色（例如拖鞋永遠是粉紅）</li>
+                  <li>多了很多小物件，要注意 draw call，用合併網格處理</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">B</span><svg viewBox="0 0 320 200" data-v="b"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">B</span>
+              <h3>各章自己的標示語言：牆上的記號</h3>
+            </div>
+            <div class="chips">
+              <span class="chip m">工作量：中</span><span class="chip">融入場景</span
+              ><span class="chip">抬頭看得到</span>
+            </div>
+            <p>把標示從地上搬到<b>牆上、視線高度</b>，而且每章用該地方真的會有的東西：</p>
+            <table class="chap">
+              <tr>
+                <td>第一章 市區</td>
+                <td>倖存者噴漆箭頭加短字（「車站 →」）、霓虹招牌、公車站牌</td>
+              </tr>
+              <tr>
+                <td>第二章 醫院</td>
+                <td>醫院真的有的<b>地板彩色導引線</b>（綠線往急診、藍線往病房），加天花板吊牌</td>
+              </tr>
+              <tr>
+                <td>第三章 鐵路</td>
+                <td>鐵路模板噴字、號誌燈、貨櫃上的粉筆記號</td>
+              </tr>
+              <tr>
+                <td>第四章 森林</td>
+                <td>樹幹上的登山步道油漆記號（白色色塊）、木製指示牌、軍方掛的反光帶</td>
+              </tr>
+              <tr>
+                <td>第五章 公路</td>
+                <td>道路工程的橙色改道牌、三角錐排成漏斗</td>
+              </tr>
+            </table>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>抬頭射擊時也看得到</li>
+                  <li>每章有自己的味道，符合 art direction</li>
+                  <li>可以帶文字，順便講故事、放笑點</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>要知道附近哪面牆可以掛（可以從箭頭位置往外找最近的牆自動放）</li>
+                  <li>開闊地（停車場、森林空地）沒有牆，要靠立牌</li>
+                  <li>五套樣式，美術量最大</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">C</span><svg viewBox="0 0 320 200" data-v="c"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">C</span>
+              <h3>光線引路：亮的地方就是路</h3>
+            </div>
+            <div class="chips">
+              <span class="chip m">工作量：中</span><span class="chip">不用任何記號</span>
+            </div>
+            <p>
+              關鍵路線上的燈是亮的、偏暖色；死路和支線比較暗、偏冷色。出口一定有光：門縫透光、國民警衛隊丟下的紅色信號彈、閃爍的緊急出口燈。玩家自然會往亮處走。
+            </p>
+            <p>
+              這套剛好配合現有的時間推進：第一章是夜晚霓虹，光線對比最強，最好用；第四章日出以後全場都亮，就要換成別的方法（例如
+              B 的步道記號）。
+            </p>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>最自然，玩家不會覺得被牽著走</li>
+                  <li>同時提升氣氛</li>
+                  <li>現有 <code>b.lamp()</code> 可以直接用</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>白天章節幾乎沒用</li>
+                  <li>很依賴光照效果的品質和玩家螢幕亮度</li>
+                  <li>單用不夠明確，適合當輔助層</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">D</span><svg viewBox="0 0 320 200" data-v="d"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">D</span>
+              <h3>地標加指南針條</h3>
+            </div>
+            <div class="chips">
+              <span class="chip s">工作量：小到中</span><span class="chip">HUD</span
+              ><span class="chip">大方向</span>
+            </div>
+            <p>
+              每一段給一個從遠處就看得到的地標：第一章 Dot
+              的調度塔一直在對岸閃燈、第三章的起重機、第四章山頂的發射塔和大鐘。畫面上方加一條細的<b>指南針條</b>，標出地標和目標的方向，取代現在在螢幕邊緣跳來跳去的菱形。
+            </p>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>玩家知道「大方向」，迷路時抬頭找塔就好</li>
+                  <li>指南針條比邊緣菱形穩定、好讀</li>
+                  <li>地標本身就是很好的場景設計</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>只告訴你往哪邊，不告訴你從哪條路走過去</li>
+                  <li>室內（醫院）看不到遠處地標</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">E</span><svg viewBox="0 0 320 200" data-v="e"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">E</span>
+              <h3>迷路時才出現的「睡意之路」</h3>
+            </div>
+            <div class="chips">
+              <span class="chip m">工作量：中</span><span class="chip">按需要顯示</span
+              ><span class="chip">保底</span>
+            </div>
+            <p>
+              平常場景裡沒有任何記號。玩家<b>按住一個鍵</b>（或系統判斷玩家迷路了：例如 25
+              秒沒有往目標前進），地上就浮起一串發光的淡紫色「Zzz」，沿著伺服器已經有的 flow field
+              最短路線飄向下一個目標，幾秒後散掉，有冷卻時間。
+            </p>
+            <p>
+              顏色用全作的「薰衣草霧」，剛好是故事裡睡意的顏色。多人時可以只顯示給自己，不影響其他人。
+            </p>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>保證不會卡關，其他方向可以放心做得含蓄</li>
+                  <li>路線是即時算的，改地圖不用重擺</li>
+                  <li>高手可以完全不用</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>「自動迷路判斷」要調，太早出現很煩</li>
+                  <li>客戶端要拿到路線資料（flow field 在伺服器上）</li>
+                  <li>本身是 HUD 元素，不是場景</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="shot">
+            <span class="tag">F</span><svg viewBox="0 0 320 200" data-v="f"></svg>
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="letter">F</span>
+              <h3>帶路的角色：會跑在前面的小東西</h3>
+            </div>
+            <div class="chips">
+              <span class="chip l">工作量：大</span><span class="chip">有個性</span>
+            </div>
+            <p>
+              一隻 Snoozle
+              小羊玩偶（或一隻沒睡著的貓）在前面帶路：跑到岔路口停下，回頭看玩家，等玩家走近再跑。屍潮來時躲起來。另一個較輕的版本是無線電：Dot
+              或隊友在岔路口喊「右邊那道門！」，加上角色自己的台詞。
+            </p>
+            <div class="pc">
+              <div class="pro">
+                <h4>優點</h4>
+                <ul>
+                  <li>最有記憶點，可以變成吉祥物</li>
+                  <li>可以同時教學、講故事</li>
+                  <li>無線電版本幾乎不用美術</li>
+                </ul>
+              </div>
+              <div class="con">
+                <h4>缺點</h4>
+                <ul>
+                  <li>要動畫、尋路、網路同步，成本最高</li>
+                  <li>四人走不同路時該跟誰？</li>
+                  <li>一直有東西在前面跑，可能干擾射擊</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>比較</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>方向</th>
+              <th>融入場景</th>
+              <th>一眼看懂</th>
+              <th>抬頭看得到</th>
+              <th>不怕改地圖</th>
+              <th>工作量</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>0 換外觀</td>
+              <td class="dots">●●○○</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●○○○</td>
+              <td class="dots">●○○○</td>
+              <td>小</td>
+            </tr>
+            <tr>
+              <td>A 夢遊者足跡</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●○○</td>
+              <td class="dots">●●○○</td>
+              <td class="dots">●●○○</td>
+              <td>中</td>
+            </tr>
+            <tr>
+              <td>B 牆上記號</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●○○</td>
+              <td>中</td>
+            </tr>
+            <tr>
+              <td>C 光線</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●○○</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●○○</td>
+              <td>中</td>
+            </tr>
+            <tr>
+              <td>D 地標加指南針</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●●●</td>
+              <td>小到中</td>
+            </tr>
+            <tr>
+              <td>E 睡意之路</td>
+              <td class="dots">●●○○</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●●●</td>
+              <td>中</td>
+            </tr>
+            <tr>
+              <td>F 帶路角色</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●●○</td>
+              <td class="dots">●●●●</td>
+              <td class="dots">●●●○</td>
+              <td>大</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="panel">
+        <h2>互動示意：三層一起用</h2>
+        <p class="small">
+          俯視圖。綠色是正確路線。按下面的按鈕切換各層，或按「迷路」看睡意之路怎麼出現。
+        </p>
+        <div class="demo">
+          <canvas id="map" width="640" height="400"></canvas>
+          <div class="ctl">
+            <button data-k="arrows">現況：地面箭頭</button>
+            <button data-k="trail" class="on">A 夢遊者足跡</button>
+            <button data-k="signs" class="on">B 牆上記號</button>
+            <button data-k="light" class="on">C 光線</button>
+            <button data-k="lost">E 迷路（按住）</button>
+            <p class="small">圓點是玩家，在第一個岔路口猶豫。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel rec">
+        <h2>建議：三層引路，取代地面箭頭</h2>
+        <p>沒有一個方向能單獨解決所有問題。建議按「越常看到越含蓄、越少用越明確」分三層：</p>
+        <div class="layers">
+          <div class="layer">
+            <b>第一層<br />場景</b>
+            <div>
+              <b>A 夢遊者足跡</b>負責直路上「你還在對的路上」的安心感，<b>B 牆上記號</b
+              >只放在岔路口和容易走錯的地方（大約現在箭頭數量的三分之一）。兩者都可以從現有箭頭資料自動產生，再人工挑出岔路口。
+            </div>
+          </div>
+          <div class="layer">
+            <b>第二層<br />光線與地標</b>
+            <div>
+              出口一定有光（<b>C</b>），每段地圖有一個遠處看得到的地標，HUD
+              菱形改成上方的<b>指南針條（D）</b>。
+            </div>
+          </div>
+          <div class="layer">
+            <b>第三層<br />保底</b>
+            <div>
+              <b>E 睡意之路</b
+              >：按住鍵，或停滯一段時間後提示可以按。保證新手不會卡住，所以前兩層可以做得含蓄。
+            </div>
+          </div>
+        </div>
+        <p style="margin-top: 14px">
+          <b>F 帶路角色</b>先不做，只做無線電版本：在第一次遇到岔路的地方加一兩句台詞就好。
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2>遷移步驟</h2>
+        <ol class="steps">
+          <li>
+            <b>資料不動</b>：保留 <code>b.arrow(x, z, rot)</code>，加一個選用參數
+            <code>kind: 'trail' | 'sign' | 'fork'</code>。預設 <code>'trail'</code>，所以現有 416
+            個箭頭第一天就會變成足跡道具。
+          </li>
+          <li>
+            <b>換畫法</b>：<code>ground.ts</code> 不再畫箭頭貼花，改由
+            <code>dressing.ts</code> 依章節放道具組（拖鞋／改道牌）並合併成少量網格。
+          </li>
+          <li>
+            <b>標出岔路口</b>：用 map-designer 逐章把真正的岔路口改成
+            <code>'fork'</code>，自動找最近的牆掛 B 的記號；找不到牆就放立牌。
+          </li>
+          <li>
+            <b>保底</b>：伺服器把下一個目標的 flow field 路線（幾十個點）傳給要求的玩家，客戶端畫
+            Zzz 粒子。先做手動按鍵，再調自動判斷。
+          </li>
+          <li><b>HUD</b>：菱形換成指南針條；保留距離和 ▲▼ 樓層提示。</li>
+          <li>
+            <b>試玩</b
+            >：找沒玩過的人打第一章，記錄按保底鍵的次數和地點，那裡就是場景引路不夠的地方。
+          </li>
+        </ol>
+      </section>
+
+      <section class="panel">
+        <h2>需要決定的事</h2>
+        <ul>
+          <li>保底要不要<b>自動</b>出現，還是只能手動按？自動對新手友善，但可能打斷熟手。</li>
+          <li>
+            第五章「足跡反向」這個設計會不會害玩家走錯？還是只在第五章開頭用無線電講清楚就好？
+          </li>
+          <li>指南針條要不要顯示隊友位置？（會和現有的隊友外框功能重疊）</li>
+          <li>先做哪一章當樣板？建議第一章：夜晚、街道、岔路最多，A／B／C 三層都能測。</li>
+        </ul>
+      </section>
+    </div>
+
+    <script>
+      // ---------- first-person sketches ----------
+      const base = `
+        <defs>
+          <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".9"/><stop offset="1" stop-color="#ffcf7a" stop-opacity="0"/></radialGradient>
+          <radialGradient id="dim" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#0b0812" stop-opacity="0"/><stop offset="1" stop-color="#0b0812" stop-opacity=".85"/></radialGradient>
+          <linearGradient id="zz" x1="0" x2="1"><stop offset="0" stop-color="#b79be0" stop-opacity=".2"/><stop offset="1" stop-color="#d9c6ff" stop-opacity=".95"/></linearGradient>
+        </defs>
+        <rect width="320" height="200" fill="#2a2140"/>
+        <polygon points="0,0 120,70 120,110 0,200" fill="#3b2f5a"/>
+        <polygon points="320,0 200,70 200,110 320,200" fill="#41346a"/>
+        <polygon points="0,200 120,110 200,110 320,200" fill="#4b4470"/>
+        <rect x="120" y="70" width="80" height="40" fill="#231b36"/>
+        <g stroke="#2f2650" stroke-width="1"><line x1="160" y1="110" x2="160" y2="200"/><line x1="60" y1="155" x2="260" y2="155"/></g>
+        <rect x="140" y="86" width="40" height="8" fill="#1a1226"/><text x="160" y="93" font-size="6" fill="#6a6183" text-anchor="middle" font-family="sans-serif">死路</text>
+        <polygon points="248,52 282,34 282,152 248,134" fill="#120d1c"/>
+        <polygon points="248,52 282,34 282,152 248,134" fill="none" stroke="#5c4c8c" stroke-width="2"/>`;
+      const zombie = (x, y, s) =>
+        `<g transform="translate(${x},${y}) scale(${s})"><circle cx="0" cy="-14" r="6" fill="#8fbf7a" stroke="#1a1226" stroke-width="1.5"/><rect x="-5" y="-8" width="10" height="12" rx="3" fill="#7b6fa8" stroke="#1a1226" stroke-width="1.5"/></g>`;
+      const slipper = (x, y, r, s) =>
+        `<g transform="translate(${x},${y}) rotate(${r}) scale(${s})"><ellipse rx="7" ry="3.2" fill="#ff9fc4" stroke="#1a1226" stroke-width="1"/><ellipse cx="3" rx="3" ry="3.4" fill="#fff" opacity=".85"/></g>`;
+      const V = {
+        now: `<polygon points="150,170 200,152 196,146 232,146 212,160 208,154 158,176" fill="rgba(255,231,163,.9)" stroke="#1a1226" stroke-width="2" stroke-linejoin="round"/>
+              ${zombie(170, 168, 1.6)}`,
+        a: `${slipper(118, 186, -12, 1.4)}${slipper(150, 172, -18, 1.25)}${slipper(186, 160, -24, 1.1)}${slipper(218, 148, -30, 0.95)}
+            <ellipse cx="244" cy="140" rx="10" ry="5" fill="#f7efe0" stroke="#1a1226" stroke-width="1"/>
+            <path d="M282,60 q-10,8 -6,30 l-8,-2 q-2,-18 6,-28z" fill="#9ad0ec" stroke="#1a1226" stroke-width="1"/>`,
+        b: `<g transform="translate(236,70) skewY(-28)"><path d="M0,10 h22 v-7 l12,12 -12,12 v-7 h-22z" fill="#ff5ca8" stroke="#1a1226" stroke-width="1.2"/>
+              <text x="2" y="44" font-size="10" fill="#ffd43b" font-family="Noto Sans TC, sans-serif" font-weight="900">車站</text></g>
+            <path d="M160,200 C200,170 222,150 248,138" stroke="#3fd6a0" stroke-width="6" fill="none" opacity=".85"/>
+            <text x="18" y="190" font-size="8" fill="#9ff0cf" font-family="Noto Sans TC, sans-serif">第二章：地板導引線</text>`,
+        c: `<rect width="320" height="200" fill="url(#dim)"/><rect x="120" y="70" width="80" height="40" fill="#0a0710" opacity=".7"/>
+            <polygon points="250,54 280,38 280,150 250,134" fill="#ffcf7a" opacity=".55"/>
+            <ellipse cx="236" cy="160" rx="62" ry="22" fill="url(#glow)"/>
+            <circle cx="265" cy="30" r="5" fill="#ff5050"/><circle cx="265" cy="30" r="14" fill="#ff5050" opacity=".25"/>
+            <text x="262" y="24" font-size="6" fill="#fff" font-family="sans-serif" text-anchor="end">EXIT</text>`,
+        d: `<polygon points="250,54 280,38 280,150 250,134" fill="#3a4f7a"/>
+            <rect x="262" y="58" width="5" height="40" fill="#1a1226"/><circle cx="264.5" cy="56" r="3.5" fill="#ff5050"/><circle cx="264.5" cy="56" r="9" fill="#ff5050" opacity=".3"/>
+            <rect x="70" y="6" width="180" height="16" rx="8" fill="rgba(0,0,0,.55)"/>
+            <g font-family="JetBrains Mono, monospace" font-size="7" fill="#cfc6e6" text-anchor="middle"><text x="90" y="17">W</text><text x="160" y="17">N</text><text x="230" y="17">E</text></g>
+            <polygon points="205,9 211,15 205,21 199,15" fill="#ffd43b" stroke="#1a1226"/><circle cx="222" cy="15" r="3" fill="#ff5050"/>
+            <text x="205" y="32" font-size="7" fill="#ffd43b" text-anchor="middle" font-family="JetBrains Mono, monospace">86 m</text>`,
+        e: `<path d="M150,200 C170,175 205,160 250,140" stroke="url(#zz)" stroke-width="10" fill="none" stroke-linecap="round" opacity=".5"/>
+            <g fill="#e6d8ff" font-family="Baloo 2, sans-serif" font-weight="800">
+              <text x="160" y="186" font-size="16" opacity=".5">z</text><text x="190" y="166" font-size="13" opacity=".7">z</text>
+              <text x="218" y="152" font-size="11" opacity=".85">Z</text><text x="242" y="140" font-size="9">Z</text></g>
+            <rect x="100" y="8" width="120" height="16" rx="8" fill="rgba(0,0,0,.55)"/>
+            <text x="160" y="19" font-size="8" fill="#e6d8ff" text-anchor="middle" font-family="Noto Sans TC, sans-serif">按住 Tab：找路</text>`,
+        f: `<g transform="translate(242,140)"><ellipse rx="11" ry="9" fill="#f7efe0" stroke="#1a1226" stroke-width="1.5"/>
+              <circle cx="-9" cy="-5" r="5.5" fill="#f7efe0" stroke="#1a1226" stroke-width="1.5"/><path d="M-12,-5 h3" stroke="#1a1226"/>
+              <rect x="-6" y="7" width="2.5" height="5" fill="#1a1226"/><rect x="4" y="7" width="2.5" height="5" fill="#1a1226"/></g>
+            <rect x="10" y="150" width="160" height="36" rx="10" fill="rgba(0,0,0,.6)"/>
+            <text x="20" y="165" font-size="8" fill="#ffd43b" font-family="Noto Sans TC, sans-serif" font-weight="700">Dot（無線電）</text>
+            <text x="20" y="178" font-size="9" fill="#fff" font-family="Noto Sans TC, sans-serif">跟著那隻羊！右邊那道門！</text>`,
+      };
+      document
+        .querySelectorAll('svg[data-v]')
+        .forEach((s) => (s.innerHTML = base + V[s.dataset.v]));
+
+      // ---------- top-down demo ----------
+      const cv = document.getElementById('map'),
+        g = cv.getContext('2d');
+      const on = { arrows: false, trail: true, signs: true, light: true, lost: false };
+      const T = 40; // tile px
+      // 16 x 10 grid: '#' wall, '.' floor
+      const M = [
+        '################',
+        '#......#########',
+        '#.####.#.......#',
+        '#.#  #.#.#####.#',
+        '#.#  #...#   #.#',
+        '#.########   #.#',
+        '#......#######.#',
+        '#.######.......#',
+        '#.######E#######',
+        '################',
+      ];
+      const route = [
+        [1, 8],
+        [1, 6],
+        [1, 1],
+        [6, 1],
+        [6, 4],
+        [8, 4],
+        [8, 2],
+        [14, 2],
+        [14, 7],
+        [8, 7],
+        [8, 8],
+      ];
+      const pts = [];
+      for (let i = 0; i < route.length - 1; i++) {
+        const [ax, ay] = route[i],
+          [bx, by] = route[i + 1];
+        const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+        for (let k = 0; k < n; k++)
+          pts.push([
+            ax + ((bx - ax) * k) / n,
+            ay + ((by - ay) * k) / n,
+            Math.atan2(by - ay, bx - ax),
+          ]);
+      }
+      // the player stands at the first fork (1,6): east leads to a dead end loop, north is right
+      const player = [1, 6];
+      let t0 = performance.now();
+      function draw(now) {
+        const t = (now - t0) / 1000;
+        g.clearRect(0, 0, 640, 400);
+        for (let y = 0; y < M.length; y++)
+          for (let x = 0; x < 16; x++) {
+            const c = M[y][x];
+            g.fillStyle = c === '#' ? '#2c2340' : c === ' ' ? '#1b1528' : '#4b4470';
+            g.fillRect(x * T, y * T, T, T);
+          }
+        if (on.light) {
+          for (const [x, y] of [
+            [1, 1],
+            [6, 4],
+            [14, 2],
+            [8, 8],
+          ]) {
+            const gr = g.createRadialGradient(
+              x * T + 20,
+              y * T + 20,
+              4,
+              x * T + 20,
+              y * T + 20,
+              70,
+            );
+            gr.addColorStop(0, 'rgba(255,207,122,.55)');
+            gr.addColorStop(1, 'rgba(255,207,122,0)');
+            g.fillStyle = gr;
+            g.fillRect(x * T - 60, y * T - 60, 160, 160);
+          }
+          g.fillStyle = 'rgba(10,7,16,.45)';
+          g.fillRect(2 * T, 6 * T, 5 * T, T); // the dead-end spur stays dark
+        }
+        // correct route (faint)
+        g.strokeStyle = 'rgba(63,214,160,.25)';
+        g.lineWidth = 10;
+        g.lineJoin = 'round';
+        g.beginPath();
+        route.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, x * T + 20, y * T + 20));
+        g.stroke();
+        // exit
+        g.fillStyle = '#3fd6a0';
+        g.font = '700 16px Noto Sans TC, sans-serif';
+        g.fillText('安全屋', 8 * T + 2, 8 * T + 26);
+        if (on.arrows)
+          pts.forEach(([x, y, a], i) => {
+            if (i % 3) return;
+            g.save();
+            g.translate(x * T + 20, y * T + 20);
+            g.rotate(a);
+            g.fillStyle = 'rgba(255,231,163,.9)';
+            g.strokeStyle = '#1a1226';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.moveTo(10, 0);
+            g.lineTo(0, -8);
+            g.lineTo(0, -3);
+            g.lineTo(-9, -3);
+            g.lineTo(-9, 3);
+            g.lineTo(0, 3);
+            g.lineTo(0, 8);
+            g.closePath();
+            g.stroke();
+            g.fill();
+            g.restore();
+          });
+        if (on.trail)
+          pts.forEach(([x, y, a], i) => {
+            if (i % 4 !== 1) return;
+            g.save();
+            g.translate(x * T + 20 + (i % 8 ? 6 : -6), y * T + 20);
+            g.rotate(a);
+            g.fillStyle = '#ff9fc4';
+            g.strokeStyle = '#1a1226';
+            g.lineWidth = 1;
+            g.beginPath();
+            g.ellipse(0, 0, 7, 3.5, 0, 0, 7);
+            g.fill();
+            g.stroke();
+            g.restore();
+          });
+        if (on.signs)
+          for (const [x, y, txt] of [
+            [0, 5, '↑ 車站'],
+            [7, 1, '↓'],
+            [7, 3, '→'],
+            [13, 1, '↓'],
+            [9, 6, '← 安全屋'],
+          ]) {
+            g.fillStyle = '#ff5ca8';
+            g.fillRect(x * T + 4, y * T + 8, T - 8, T - 16);
+            g.fillStyle = '#fff';
+            g.font = '700 12px Noto Sans TC, sans-serif';
+            g.fillText(txt, x * T + 6, y * T + 25);
+          }
+        if (on.lost) {
+          const head = (t * 9) % (pts.length + 12);
+          pts.forEach(([x, y], i) => {
+            const d = head - i;
+            if (d < 0 || d > 10) return;
+            g.globalAlpha = 1 - d / 10;
+            g.fillStyle = '#e6d8ff';
+            g.font = `800 ${14 + (i % 3) * 3}px Baloo 2, sans-serif`;
+            g.fillText(i % 2 ? 'z' : 'Z', x * T + 14, y * T + 26 - Math.sin(t * 4 + i) * 4);
+          });
+          g.globalAlpha = 1;
+        }
+        // player
+        g.fillStyle = '#ffd43b';
+        g.strokeStyle = '#1a1226';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(player[0] * T + 20, player[1] * T + 20, 10, 0, 7);
+        g.fill();
+        g.stroke();
+        g.fillStyle = '#cfc6e6';
+        g.font = '12px Noto Sans TC, sans-serif';
+        g.fillText('死路', 4 * T + 4, 6 * T + 25);
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+      document.querySelectorAll('.demo button').forEach((b) => {
+        const k = b.dataset.k;
+        if (k === 'lost') {
+          const set = (v) => {
+            on.lost = v;
+            b.classList.toggle('on', v);
+            if (v) t0 = performance.now();
+          };
+          b.addEventListener('pointerdown', () => set(true));
+          ['pointerup', 'pointerleave'].forEach((e) => b.addEventListener(e, () => set(false)));
+        } else
+          b.addEventListener('click', () => {
+            on[k] = !on[k];
+            b.classList.toggle('on', on[k]);
+          });
+      });
+    </script>
+  </body>
+</html>
