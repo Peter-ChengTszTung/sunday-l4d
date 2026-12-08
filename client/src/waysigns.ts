@@ -1,0 +1,482 @@
+// Chapter 1's wayfinding scenery (docs/ch1-contract.md section 5), drawn for world.ts `drawDeco`:
+//   - way signs in three looks: 'spray' (paint straight on a wall), 'neon' (tubes on a dark backing, with a halo) and
+//     'board' (a cream A-frame sandwich board), each with an arrow and an optional destination;
+//   - the sleepwalkers' trail: dropped slippers, sometimes a pillow or a dressing gown, flat on the floor.
+// The lettering and the painted arrows are quads cut from the chapter's sign atlas (world.ts), painted here; the solid
+// parts go into the chunk batches like every other deco. Nothing here adds a draw call.
+import * as pc from 'playcanvas';
+import { hash2, type Deco } from '../../shared/level';
+import { type Geo, box, sphere, trs } from './geo';
+import { type Batch, INK } from './gfx';
+import { t as tr } from './i18n';
+
+export const SIGN_FONT =
+  'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+
+/** Paints one sprite of the sign atlas: the context is moved to its top-left corner and clipped to its `pw` x `ph` pixels. Must be repeatable. */
+export type SignPaint = (c: CanvasRenderingContext2D, pw: number, ph: number) => void;
+/** What `drawWaySign` needs of world.ts. */
+export interface WayKit {
+  b: Batch;
+  /** How dark the chapter is (0 day, 1 night). */ night: number;
+  /** The sign's frame: origin at its (x, y, z), +z the way its face looks, +x the reader's right. */
+  f(m: pc.Mat4): pc.Mat4;
+  /** A painted quad `w` x `h` m centred on `m`'s origin in its xy plane, read from +z; `k` its brightness. `key` names the picture. */
+  art(key: string, m: pc.Mat4, w: number, h: number, paint: SignPaint, k: number): void;
+  /** Unlit, unfogged geometry (a lit tube), in the sign's frame. */
+  glow(g: Geo, color: number, m: pc.Mat4): void;
+  /** An additive halo at a point of the sign's frame. */
+  halo(x: number, y: number, z: number, size: number, color: number, k: number): void;
+}
+
+const PINK = 0xff5ca8,
+  TEAL = 0x5ff2e0,
+  GUARD = 0xffd43b,
+  CREAM = 0xfff1c9,
+  DARK = 0x2b2540;
+const cube = box(),
+  ball = sphere(8, 5);
+const css = (c: number): string => '#' + c.toString(16).padStart(6, '0');
+/** `a` mixed `k` of the way to `b`. */
+const mixc = (a: number, b: number, k: number): number => {
+  const f = (sh: number) =>
+    Math.round(((a >> sh) & 255) + (((b >> sh) & 255) - ((a >> sh) & 255)) * k) << sh;
+  return f(16) | f(8) | f(0);
+};
+/** A small repeatable random stream. */
+const rng = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+/** A whole number from a place (metres), the same every time the chapter is built. */
+const placeSeed = (d: Deco, salt = 0): number =>
+  Math.floor(hash2(Math.round(d.x * 8) + salt * 131, Math.round(d.z * 8) + Math.round(d.y)) * 1e6);
+
+/**
+ * Which way the arrow on a face points, from the world yaw `to` it must show and the yaw `rot` the face looks along:
+ * 0 up ("ahead": into the wall, away from the reader), 1 right, 2 down ("behind you"), 3 left.
+ */
+export function wayDir(to: number, rot: number): number {
+  const rel = Math.atan2(Math.sin(to - rot), Math.cos(to - rot));
+  return Math.abs(rel) > 2.4 ? 0 : rel > 0.6 ? 1 : rel < -0.6 ? 3 : 2;
+}
+
+let ruler: CanvasRenderingContext2D | null = null;
+/** Width of `text` in ems, in the sign font. */
+function ems(text: string): number {
+  ruler ??= document.createElement('canvas').getContext('2d');
+  if (!ruler) return text.length * 0.66;
+  ruler.font = `900 100px ${SIGN_FONT}`;
+  return Math.max(0.3, ruler.measureText(text).width / 100);
+}
+/** `text` on as few lines as keep each within `max` characters (at most `maxLines`), broken at spaces, the lines as even as they go. */
+function wrap(text: string, max: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  let best: string[] = [text];
+  for (let n = 1; n <= Math.min(maxLines, words.length); n++) {
+    let cost = Infinity;
+    const cut = (from: number, left: number, acc: string[]): void => {
+      if (left === 1) {
+        const all = [...acc, words.slice(from).join(' ')],
+          c = Math.max(...all.map((l) => l.length));
+        if (c < cost) [cost, best] = [c, all];
+        return;
+      }
+      for (let k = from + 1; k <= words.length - left + 1; k++)
+        cut(k, left - 1, [...acc, words.slice(from, k).join(' ')]);
+    };
+    cut(0, n, []);
+    if (cost <= max) break;
+  }
+  return best;
+}
+
+/** A way sign's picture, in metres from its top-left corner. */
+interface Layout {
+  w: number;
+  h: number;
+  dir: number;
+  /** The arrow: its box's side, and its centre. */ ar: number;
+  ax: number;
+  ay: number;
+  lines: string[];
+  /** Lettering: em size, the first line's middle, and the step to the next. */ fs: number;
+  ty: number;
+  pitch: number;
+}
+/** A wall sign: the lettering over the arrow (so it clears heads and props), as wide as the longer of the two. */
+function wallLayout(text: string, dir: number, pad: number): Layout {
+  const lines = text ? wrap(tr(text), 9, 2) : [],
+    u = lines.length ? Math.max(...lines.map(ems)) : 0;
+  const ar = 0.66,
+    fs = lines.length ? Math.min(0.4, 1.7 / u) : 0,
+    pitch = fs * 1.04,
+    th = lines.length ? lines.length * pitch + 0.05 : 0;
+  const w = Math.max(ar, u * fs) + 2 * pad,
+    h = ar + th + 2 * pad;
+  return { w, h, dir, ar, ax: w / 2, ay: h - pad - ar / 2, lines, fs, ty: pad + pitch / 2, pitch };
+}
+/** A board's face (`w` x `h`): the arrow on top, the lettering under it in up to three lines. */
+function boardLayout(text: string, dir: number, w: number, h: number): Layout {
+  const lines = text ? wrap(tr(text), 6, 3) : [],
+    u = lines.length ? Math.max(...lines.map(ems)) : 0,
+    n = lines.length;
+  if (!n) return { w, h, dir, ar: 0.5, ax: w / 2, ay: h / 2, lines, fs: 0, ty: 0, pitch: 0 };
+  const ar = n > 2 ? 0.36 : 0.42,
+    room = h - ar - 0.17,
+    fs = Math.min(0.26, (w - 0.09) / u, room / (n * 1.06)),
+    pitch = fs * 1.06;
+  const ty = ar + 0.11 + (room - n * pitch) / 2 + pitch / 2;
+  return { w, h, dir, ar, ax: w / 2, ay: 0.06 + ar / 2, lines, fs, ty, pitch };
+}
+
+// The stroked arrow (spray, neon), pointing up in a unit box, y up: its shaft, then its head.
+const SHAFT = [0, -0.42, 0, 0.4],
+  HEAD = [-0.3, 0.1, 0, 0.42, 0.3, 0.1];
+// The block arrow (board), pointing up in a unit box, y up.
+const BLOCK = [0, 0.5, 0.46, 0.02, 0.17, 0.02, 0.17, -0.5, -0.17, -0.5, -0.17, 0.02, -0.46, 0.02];
+
+/** Lettering, each line centred on the picture and shrunk to fit `room` pixels: `each` draws one line. */
+function letters(
+  c: CanvasRenderingContext2D,
+  L: Layout,
+  s: number,
+  room: number,
+  each: (line: string, x: number, y: number, size: number) => void,
+): void {
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  let size = L.fs * s;
+  c.font = `900 ${size}px ${SIGN_FONT}`;
+  const tw = Math.max(1, ...L.lines.map((l) => c.measureText(l).width));
+  if (tw > room) size *= room / tw;
+  c.font = `900 ${size}px ${SIGN_FONT}`;
+  L.lines.forEach((l, i) => each(l, (L.w / 2) * s, (L.ty + i * L.pitch) * s + size * 0.04, size));
+}
+/** Moves the context to the arrow's centre, turned to its direction and scaled so the arrow's box is 1 x 1 (y up). */
+function toArrow(c: CanvasRenderingContext2D, L: Layout, s: number, k = 1): void {
+  c.translate(L.ax * s, L.ay * s);
+  c.rotate((L.dir * Math.PI) / 2);
+  c.scale(L.ar * s * k, -L.ar * s * k);
+}
+
+/** Spray paint: a hand-drawn arrow and stencil lettering in `color` with a dark edge, overspray and a few runs. No plate. */
+function sprayPaint(L: Layout, color: number, seed: number): SignPaint {
+  return (c, pw) => {
+    const s = pw / L.w,
+      r = rng(seed),
+      edge = css(mixc(color, INK, 0.78)),
+      paint = css(color);
+    c.lineCap = c.lineJoin = 'round';
+    // The whole tag sits a little crooked, and the arrow is not quite straight.
+    c.translate(pw / 2, (L.h * s) / 2);
+    c.rotate((r() - 0.5) * 0.07);
+    c.translate(-pw / 2, (-L.h * s) / 2);
+    const bend = (r() - 0.5) * 0.12,
+      skew = (r() - 0.5) * 0.08,
+      specks = Array.from({ length: 9 }, () => [(r() - 0.5) * 0.9, (r() - 0.5) * 0.9, r()]),
+      runs = Array.from({ length: 3 }, () => [r(), 0.1 + 0.2 * r()]);
+    const arrow = (width: number): void => {
+      c.save();
+      toArrow(c, L, s, 0.88);
+      c.lineWidth = width / (L.ar * s * 0.88);
+      c.beginPath();
+      c.moveTo(SHAFT[0] + skew, SHAFT[1]);
+      c.quadraticCurveTo(bend, 0, SHAFT[2], SHAFT[3]);
+      c.moveTo(HEAD[0], HEAD[1] - skew);
+      c.lineTo(HEAD[2], HEAD[3]);
+      c.lineTo(HEAD[4], HEAD[5] + skew);
+      c.stroke();
+      c.restore();
+    };
+    for (const pass of [0, 1]) {
+      c.strokeStyle = c.fillStyle = pass ? paint : edge;
+      arrow((pass ? 0.105 : 0.16) * s);
+      letters(c, L, s, pw - 0.12 * s, (line, x, y, size) => {
+        if (pass) c.fillText(line, x, y);
+        else {
+          c.lineWidth = size * 0.16;
+          c.strokeText(line, x, y);
+        }
+      });
+    }
+    // Overspray round the arrow, and paint running down from it.
+    c.fillStyle = c.strokeStyle = paint;
+    for (const [x, y, k] of specks) {
+      c.beginPath();
+      c.arc((L.ax + x * L.ar) * s, (L.ay + y * L.ar) * s, (0.006 + 0.012 * k) * s, 0, 7);
+      c.fill();
+    }
+    const down = L.dir === 1 || L.dir === 3;
+    c.lineWidth = 0.022 * s;
+    for (const [k, len] of runs) {
+      // (From the shaft where it lies flat, from the head's ends where it stands.)
+      const x = L.ax + (down ? k - 0.5 : (k < 0.5 ? -0.3 : 0.3) * 0.88) * L.ar * 0.7,
+        y = L.ay + (down ? 0 : (L.dir ? 0.1 : -0.1) * 0.88 * L.ar);
+      c.beginPath();
+      c.moveTo(x * s, y * s);
+      c.lineTo(x * s, Math.min(L.h - 0.02, y + len * (down ? 1 : 0.7)) * s);
+      c.stroke();
+    }
+    // Stencil bridges: a thin gap through each line of Latin lettering (the wall shows through).
+    if (L.lines.every((l) => /^[\x20-\x7e]*$/.test(l))) {
+      c.globalCompositeOperation = 'destination-out';
+      const g = Math.max(2, 0.02 * s);
+      L.lines.forEach((_, i) =>
+        c.fillRect(0, (L.ty + i * L.pitch + L.fs * 0.06) * s - g / 2, pw, g),
+      );
+      c.globalCompositeOperation = 'source-over';
+    }
+  };
+}
+
+/** Neon on its dark backing: a tube arrow in `c1` and tube lettering in `c2`, each in its own glow. */
+function neonPaint(L: Layout, c1: number, c2: number, back: number): SignPaint {
+  return (c, pw, ph) => {
+    const s = pw / L.w;
+    c.fillStyle = css(back);
+    c.fillRect(-1, -1, pw + 2, ph + 2);
+    c.strokeStyle = css(mixc(back, 0xffffff, 0.16));
+    c.lineWidth = Math.max(2, 0.012 * s);
+    c.strokeRect(0.03 * s, 0.03 * s, pw - 0.06 * s, ph - 0.06 * s);
+    c.lineCap = c.lineJoin = 'round';
+    const arrow = (width: number): void => {
+      c.save();
+      toArrow(c, L, s, 0.86);
+      c.lineWidth = width / (L.ar * s * 0.86);
+      c.beginPath();
+      c.moveTo(SHAFT[0], SHAFT[1]);
+      c.lineTo(SHAFT[2], SHAFT[3]);
+      c.moveTo(HEAD[0], HEAD[1]);
+      c.lineTo(HEAD[2], HEAD[3]);
+      c.lineTo(HEAD[4], HEAD[5]);
+      c.stroke();
+      c.restore();
+    };
+    // The glow first (twice over, so it carries), then the tube, then its pale core.
+    c.shadowColor = c.strokeStyle = css(c1);
+    c.shadowBlur = 0.16 * s;
+    arrow(0.085 * s);
+    arrow(0.085 * s);
+    c.shadowBlur = 0;
+    c.strokeStyle = css(mixc(c1, 0xffffff, 0.72));
+    arrow(0.034 * s);
+    letters(c, L, s, pw - 0.2 * s, (line, x, y, size) => {
+      c.shadowColor = c.strokeStyle = css(c2);
+      c.shadowBlur = 0.12 * s;
+      c.lineWidth = size * 0.13;
+      c.strokeText(line, x, y);
+      c.strokeText(line, x, y);
+      c.shadowBlur = 0;
+      c.fillStyle = css(mixc(c2, 0xffffff, 0.8));
+      c.fillText(line, x, y);
+    });
+  };
+}
+
+/** A sandwich board's face: cream, a block arrow in `accent` with an ink edge, hand-lettered ink under it. */
+function boardPaint(L: Layout, accent: number, seed: number): SignPaint {
+  return (c, pw, ph) => {
+    const s = pw / L.w,
+      r = rng(seed);
+    c.fillStyle = css(CREAM);
+    c.fillRect(-1, -1, pw + 2, ph + 2);
+    const e = Math.max(2, 0.012 * s);
+    c.strokeStyle = 'rgba(26,18,38,0.55)';
+    c.lineWidth = e;
+    c.strokeRect(e * 1.6, e * 1.6, pw - e * 3.2, ph - e * 3.2);
+    c.lineJoin = 'round';
+    c.save();
+    toArrow(c, L, s, 0.94);
+    c.rotate((r() - 0.5) * 0.05);
+    c.beginPath();
+    for (let i = 0; i < BLOCK.length; i += 2) c.lineTo(BLOCK[i], BLOCK[i + 1]);
+    c.closePath();
+    c.lineWidth = 0.05 / (L.ar * 0.94);
+    c.strokeStyle = css(INK);
+    c.stroke();
+    c.fillStyle = css(accent);
+    c.fill();
+    c.restore();
+    c.fillStyle = css(DARK);
+    letters(c, L, s, pw - 0.09 * s, (line, x, y) => c.fillText(line, x, y));
+  };
+}
+
+/** A way sign (`Deco` 'waysign') in its look, with its arrow turned to the reader's side of the face. */
+export function drawWaySign(d: Deco, kit: WayKit): void {
+  const { b, f } = kit,
+    rot = d.rot ?? 0,
+    to = d.to ?? 0,
+    text = d.text ?? '',
+    pick = placeSeed(d);
+  if (d.look === 'board') {
+    // An A-frame: two leaves hinged at the top, each with the arrow as its own side reads it.
+    const accent = d.color ?? [0xe8457f, 0x12a594][pick % 2],
+      W = 0.72,
+      H = 1.12,
+      lean = Math.atan2(0.2, H);
+    for (const side of [0, 1]) {
+      const leaf = (m: pc.Mat4) =>
+        f(trs(0, 0, 0, 0, side * Math.PI, 0).mul(trs(0, H / 2 - 0.012, 0.105, -lean, 0, 0).mul(m)));
+      const L = boardLayout(text, wayDir(to, rot + side * Math.PI), W - 0.1, H - 0.2);
+      b.add(cube, DARK, leaf(trs(0, 0, 0, 0, 0, 0, W, H, 0.04)), 'box', 0.02);
+      kit.art(
+        ['board', L.dir, text, accent, pick % 3].join('|'),
+        leaf(trs(0, 0.03, 0.03)),
+        L.w,
+        L.h,
+        boardPaint(L, accent, pick % 3),
+        1 - 0.3 * kit.night,
+      );
+    }
+    // The hinge cap, and the stays that hold the leaves apart.
+    b.add(cube, DARK, f(trs(0, H - 0.01, 0, 0, 0, 0, W + 0.04, 0.05, 0.1)), 'box', 0.02);
+    for (const sx of [-1, 1])
+      b.add(cube, DARK, f(trs(sx * (W / 2 - 0.02), 0.34, 0, 0, 0, 0, 0.03, 0.03, 0.3)), 'none');
+    return;
+  }
+  const dir = wayDir(to, rot);
+  if (d.look === 'neon') {
+    const c1 = d.color ?? [PINK, TEAL][pick % 2],
+      c2 = c1 === TEAL ? PINK : TEAL,
+      back = 0x1b1630,
+      L = wallLayout(text, dir, 0.11),
+      cy = L.h / 2 - L.ar / 2 - 0.11;
+    b.add(cube, back, f(trs(0, cy, -0.004, 0, 0, 0, L.w + 0.07, L.h + 0.07, 0.068)), 'box', 0.022);
+    // Brackets holding the backing off the wall.
+    for (const sx of [-1, 1])
+      b.add(
+        cube,
+        0x4a4466,
+        f(trs(sx * (L.w / 2 - 0.12), cy + L.h / 2 + 0.05, -0.012, 0, 0, 0, 0.07, 0.1, 0.05)),
+        'none',
+      );
+    kit.art(
+      ['neon', dir, text, c1].join('|'),
+      f(trs(0, cy, 0.04)),
+      L.w,
+      L.h,
+      neonPaint(L, c1, c2, back),
+      1,
+    );
+    // The arrow's tubes stand off the backing: bars along the same lines the picture glows on.
+    const k = L.ar * 0.86,
+      a = (-dir * Math.PI) / 2,
+      ca = Math.cos(a),
+      sa = Math.sin(a),
+      tube = mixc(c1, 0xffffff, 0.6);
+    const bar = (x0: number, y0: number, x1: number, y1: number): void => {
+      const ax = (x0 * ca - y0 * sa) * k,
+        ay = (x0 * sa + y0 * ca) * k,
+        bx = (x1 * ca - y1 * sa) * k,
+        by = (x1 * sa + y1 * ca) * k;
+      kit.glow(
+        cube,
+        tube,
+        trs(
+          (ax + bx) / 2,
+          (ay + by) / 2,
+          0.075,
+          0,
+          0,
+          Math.atan2(by - ay, bx - ax),
+          Math.hypot(bx - ax, by - ay) + 0.04,
+          0.045,
+          0.04,
+        ),
+      );
+    };
+    bar(SHAFT[0], SHAFT[1], SHAFT[2], SHAFT[3]);
+    bar(HEAD[0], HEAD[1], HEAD[2], HEAD[3]);
+    bar(HEAD[2], HEAD[3], HEAD[4], HEAD[5]);
+    kit.halo(0, 0, 0.45, 1.5, c1, 0.5);
+    if (L.lines.length) kit.halo(0, cy + L.h / 2 - 0.3, 0.45, Math.max(1.4, L.w * 0.75), c2, 0.42);
+    return;
+  }
+  // Spray: nothing but paint, a finger off the wall.
+  const color = d.color ?? [PINK, TEAL, GUARD][pick % 3],
+    L = wallLayout(text, dir, 0.09),
+    v = Math.floor(pick / 3) % 3;
+  kit.art(
+    ['spray', dir, text, color, v].join('|'),
+    f(trs(0, L.h / 2 - L.ar / 2 - 0.09, -0.022)),
+    L.w,
+    L.h,
+    sprayPaint(L, color, v * 7919 + dir + 1),
+    1 - 0.22 * kit.night,
+  );
+}
+
+const SLIPPERS = [0xff9ec4, 0xfff1d0, 0x8fd3ff],
+  GOWNS = [0x9db7f5, 0xf2a7c3, 0xb9e3c6];
+/**
+ * The sleepwalkers' trail (`Deco` 'trail'): two or three slippers dropped mid-stride over about 1.5 x 1.5 m, toes the
+ * way they walked (`rot`), with a pillow or a dressing gown now and then. The mix comes from the place.
+ */
+export function drawTrail(b: Batch, d: Deco): void {
+  const r = rng(placeSeed(d, 7)),
+    at = (m: pc.Mat4) => trs(d.x, d.y, d.z, 0, d.rot ?? 0, 0).mul(m);
+  const n = r() < 0.45 ? 3 : 2,
+    c0 = Math.floor(r() * 3),
+    pillow = r() < 0.38,
+    gown = r() < 0.3,
+    lone = r() < 0.5;
+  for (let i = 0; i < n; i++) {
+    // Left, right, left along the way; the third is somebody else's (another colour), further on.
+    const c = SLIPPERS[(c0 + (i === 2 || (n === 2 && lone && i === 1) ? 1 : 0)) % 3],
+      x = (i % 2 ? 0.17 : -0.17) + (r() - 0.5) * 0.22,
+      z = -0.45 + (i * 0.9) / (n - 1) + (r() - 0.5) * 0.2,
+      s = at(trs(x, 0, z, 0, (r() - 0.5) * 1.1, 0));
+    b.add(
+      ball,
+      mixc(c, INK, 0.2),
+      s.clone().mul(trs(0, 0.022, 0, 0, 0, 0, 0.06, 0.024, 0.14)),
+      'smooth',
+      0.012,
+    );
+    b.add(ball, c, s.clone().mul(trs(0, 0.04, 0.06, 0, 0, 0, 0.066, 0.056, 0.08)), 'smooth', 0.012);
+    if ((c0 + i) % 2 === 0)
+      b.add(ball, 0xffffff, s.clone().mul(trs(0, 0.092, 0.085, 0, 0, 0, 0.026)), 'smooth', 0.008);
+  }
+  if (pillow) {
+    const p = at(trs(0.42 + r() * 0.12, 0, (r() - 0.5) * 0.7, 0, r() * 3, 0));
+    b.add(cube, 0xf6f2ff, p.clone().mul(trs(0, 0.065, 0, 0, 0, 0, 0.5, 0.13, 0.32)), 'box', 0.016);
+    b.add(ball, 0xf6f2ff, p.clone().mul(trs(0, 0.105, 0, 0, 0, 0, 0.2, 0.06, 0.12)), 'none');
+    for (const sx of [-1, 1])
+      b.add(
+        cube,
+        0x9fc5f8,
+        p.clone().mul(trs(sx * 0.17, 0.066, 0, 0, 0, 0, 0.035, 0.134, 0.324)),
+        'none',
+      );
+  }
+  if (gown) {
+    const c = GOWNS[Math.floor(r() * 3)],
+      g = at(trs(-0.45 - r() * 0.1, 0, (r() - 0.5) * 0.5, 0, (r() - 0.5) * 1.4, 0));
+    b.add(cube, c, g.clone().mul(trs(0, 0.02, 0, 0, 0, 0, 0.4, 0.04, 0.78)), 'box', 0.014);
+    for (const sx of [-1, 1])
+      b.add(
+        cube,
+        c,
+        g.clone().mul(trs(sx * 0.3, 0.015, 0.2, 0, sx * (0.7 + r() * 0.5), 0, 0.15, 0.03, 0.46)),
+        'box',
+        0.014,
+      );
+    // The collar, and the belt trailing off behind.
+    b.add(
+      cube,
+      mixc(c, 0xffffff, 0.55),
+      g.clone().mul(trs(0, 0.025, 0.33, 0, 0, 0, 0.22, 0.045, 0.1)),
+      'none',
+    );
+    b.add(
+      cube,
+      mixc(c, INK, 0.3),
+      g.clone().mul(trs(0.12, 0.024, -0.3, 0, 0.5 + r() * 0.6, 0, 0.05, 0.045, 0.62)),
+      'none',
+    );
+  }
+}

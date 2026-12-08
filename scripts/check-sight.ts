@@ -29,6 +29,8 @@ const rnd = () => {
 let failed = false;
 
 for (let ch = 0; ch < chapterCount(); ch++) {
+  // Each chapter draws its own samples, so changing one map never reshuffles another's.
+  seed = 20261202 + ch * 7919;
   if (only >= 0 && ch !== only) continue;
   const L = getLevel(ch),
     world = buildWorld(L),

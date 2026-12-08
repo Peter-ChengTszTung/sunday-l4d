@@ -7,6 +7,7 @@ import { TILE, STOREY } from '../../shared/constants';
 import { hash2, type Prop } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, trs } from './geo';
 import type { Batch } from './gfx';
+import type { FogSource } from './atmo';
 
 const T = TILE;
 const cube = box(),
@@ -72,8 +73,14 @@ function span(g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
 /**
  * Draw `p`'s look into `b`. `props`: every prop of the level (a swing joins its neighbours, a hoop faces the other one).
  * False when the look does not belong to this prop's type (the caller then draws the type as usual).
+ * `fog`: a fog machine adds the mouth of each of its nozzles (the world gives each its plume: atmo.ts; `rise` is the caller's to set).
  */
-export function drawPropLook(b: Batch, p: Prop, props: readonly Prop[]): boolean {
+export function drawPropLook(
+  b: Batch,
+  p: Prop,
+  props: readonly Prop[],
+  fog?: FogSource[],
+): boolean {
   const cx = (p.x + p.w / 2) * T,
     cz = (p.z + p.d / 2) * T,
     y0 = (p.lv ?? 0) * STOREY,
@@ -223,6 +230,15 @@ export function drawPropLook(b: Batch, p: Prop, props: readonly Prop[]): boolean
         );
         rod(0x3a2f55, [0, 1.25, -0.41], [0, 1.275, -0.435], 0.285);
         rod(0xb197fc, [0, 1.265, -0.425], [0, 1.28, -0.44], 0.2);
+        if (fog) {
+          // The mouth, and the way the bell points (forward and up).
+          const m = at(trs(0, 1.3, -0.46)).getTranslation(),
+            v = at(trs(0, 1.62, -0.77))
+              .getTranslation()
+              .sub(m)
+              .normalize();
+          fog.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
+        }
       }
       return true;
     }

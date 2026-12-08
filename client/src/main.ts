@@ -75,6 +75,8 @@ import { BossView } from './bosses';
 import { Ch5View } from './ch5view';
 import { buildWorld, type PickupView, type NoteView, type World } from './world';
 import { buildSetPieces } from './setpieces';
+import { createWayView } from './wayview';
+import { wayPath, WAYFIND } from '../../shared/wayfind';
 import { buildMounts, type MountAim } from './mounts';
 import { Chibi, survivorLook, zombieHorde } from './chibi';
 import { ViewModel, gunMuzzle } from './viewmodel';
@@ -184,6 +186,7 @@ function useLevel(next: Level): void {
   traps = buildTraps(L, sfx);
   prewarmShaders(); // the new chapter's own materials (water, weather...), before anyone sees them
   me.mount = -1;
+  way.clear();
   step = 0;
   qc = 0;
   doors = 0;
@@ -192,6 +195,10 @@ function useLevel(next: Level): void {
 }
 const fx = new FX();
 const sfx = new Sfx();
+/** The Tab wayfinder's trail (client/src/wayview.ts, docs/ch1-contract.md). */
+const way = createWayView();
+/** performance.now() (ms) from which Tab works again. */
+let wayReadyAt = 0;
 // The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
 Object.assign(app.stats, { audio: sfx.perf });
 /** Scripted moments on cue steps (the elevator, the tram). */
@@ -583,6 +590,9 @@ function pressKey(code: string): void {
       break;
     case 'KeyE':
       interact();
+      break;
+    case 'Tab':
+      findWay();
       break;
     case 'KeyV':
       shove();
@@ -3187,12 +3197,37 @@ const vertOf = (y: number): number => {
 };
 function updateWaypoint(): void {
   const t = me.st === PSTATE.DEAD ? null : waypointTarget();
+  // The wayfinder's key hint: there whenever Tab would do something (not on a mounted gun, which takes no other keys).
+  hud.wayfinder(t && me.mount < 0 ? Math.max(0, (wayReadyAt - performance.now()) / 1000) : null);
   if (!t) {
     hud.waypoint(null);
     return;
   }
   const p = screenPin(t.x, (t.y ?? 0) + 1.6, t.z);
   hud.waypoint(p.x, p.y, Math.hypot(t.x - me.x, t.z - me.z), p.edge, vertOf(t.y ?? 0));
+}
+
+/**
+ * Tab: a trail of Zzz along the shortest walk to the objective the waypoint marks (shared/wayfind.ts), for WAYFIND.show
+ * seconds, then WAYFIND.cooldown seconds (from the press) before it works again. Client-side only.
+ */
+function findWay(): void {
+  const now = performance.now();
+  if (me.st === PSTATE.DEAD) return;
+  if (now < wayReadyAt) {
+    hud.wayDenied(); // the chip under the objective is counting down: it shakes rather than add a feed line
+    return;
+  }
+  const target = waypointTarget();
+  if (!target) return;
+  const path = wayPath(L, doors, { x: me.x, y: me.gy, z: me.z }, target);
+  if (!path) {
+    hud.feed(t('No way through yet'));
+    return;
+  }
+  wayReadyAt = now + WAYFIND.cooldown * 1000;
+  way.show(path);
+  sfx.wayfind();
 }
 
 /** Reused every frame by `updateHelp`. */
@@ -4294,6 +4329,7 @@ app.on('update', (dt: number) => {
   pieces.update(time, dt, step, inGame && holdout >= 0);
   listen(dt);
   fx.update(dt, cam.rot);
+  way.update(dt);
 });
 app.start();
 // Compile every shader program behind the lobby card, not on the first zombie, shot or teammate (see gfx.ts).

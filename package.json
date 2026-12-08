@@ -23,6 +23,7 @@
     "check:traps": "tsx scripts/check-traps.ts",
     "check:gates": "tsx scripts/check-gates.ts",
     "check:bursts": "tsx scripts/check-bursts.ts",
+    "check:wayfind": "tsx scripts/check-wayfind.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
   },

@@ -44,6 +44,17 @@
       <div id="helps"></div>
       <div id="top">
         <div id="objective"></div>
+        <!-- The Tab wayfinder's key hint (hud.ts wayfinder): greyed, with a countdown ring, while it cools down. -->
+        <div id="wayhint" hidden>
+          <kbd>Tab</kbd><i aria-hidden="true">💤</i><span>Find the way</span>
+          <span id="waycd" hidden>
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+              <circle cx="14" cy="14" r="11" class="bg" />
+              <circle cx="14" cy="14" r="11" class="fg" pathLength="100" />
+            </svg>
+            <b id="waysecs"></b>
+          </span>
+        </div>
         <div id="holdout" hidden></div>
         <!-- Chapter 5 quest panel (hud.ts quest/escort/carry/split): an escort leg, a carry count, a split's two switches. -->
         <div id="quest" hidden>
@@ -133,6 +144,9 @@
       >
         🔦
       </button>
+      <button type="button" class="tbtn tsmall" id="tway" data-code="Tab" aria-label="Find the way">
+        💤
+      </button>
       <button type="button" class="tbtn" id="tfire" data-code="Fire">FIRE</button>
       <button type="button" class="tbtn" id="tjump" data-code="Space">JUMP</button>
       <button type="button" class="tbtn" id="tshove" data-code="KeyV">SHOVE</button>
@@ -218,7 +232,7 @@
           ><span><kbd>G</kbd> quick throw</span><span><kbd>C</kbd> scope (Stargazer)</span
           ><span><kbd>X</kbd> put down what you carry</span> <span><kbd>Space</kbd> jump</span
           ><span><kbd>Shift</kbd> hold to crouch</span><span><kbd>F</kbd> flashlight</span
-          ><span><kbd>M</kbd> mute</span>
+          ><span><kbd>Tab</kbd> find the way</span><span><kbd>M</kbd> mute</span>
         </div>
       </div>
     </div>
@@ -240,6 +254,11 @@
           <button type="button" id="resume" class="btn">RESUME</button>
           <button type="button" id="leaverange" class="btn pink" hidden>LEAVE RANGE</button>
         </div>
+        <!-- The lobby's key list again (hud.ts pause copies it in), folded away like the graphics settings. -->
+        <details id="pausekeys" class="gfxset">
+          <summary>Controls</summary>
+          <div class="keys"></div>
+        </details>
         <div id="pausegfx"></div>
       </div>
     </div>

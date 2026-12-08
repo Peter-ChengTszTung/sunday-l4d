@@ -2844,6 +2844,18 @@ export function buildDressing(
           NO_FLOOR | NO_PAINT,
         );
     }
+    // Way signs and the sleepwalkers' trail (waysigns.ts) are there to be seen: no clutter on a sign's tile (and nothing
+    // hung on the wall a painted or neon one is on), none on the tiles beside a sandwich board, none on a trail's spot.
+    for (const d of def.decos ?? []) {
+      if (d.kind !== 'waysign' && d.kind !== 'trail') continue;
+      const onWall = d.kind === 'waysign' && d.look !== 'board';
+      if (storeyOfY(onWall ? d.y - 1.5 : d.y, levels) !== lv) continue;
+      const tx = Math.floor(d.x / T),
+        tz = Math.floor(d.z / T);
+      if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
+      mask[tz * W + tx] |= d.kind === 'trail' ? NO_FLOOR : NO_FLOOR | NO_WALL;
+      if (!onWall) stamp(d.x / T, d.z / T, d.kind === 'trail' ? 0.8 : 1.1, NO_FLOOR);
+    }
     const last = def.steps[def.steps.length - 1];
     // Upstairs, every place the quest sends the team to (a helipad, a holdout deck) stays clear of rooftop plant.
     if (upper)

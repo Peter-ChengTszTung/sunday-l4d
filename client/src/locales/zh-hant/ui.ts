@@ -33,6 +33,9 @@ export default {
   jump: '跳躍',
   'hold to crouch': '按住蹲下',
   flashlight: '手電筒',
+  'find the way': '找路',
+  'Find the way': '找路',
+  Controls: '操作說明',
   mute: '靜音',
   Paused: '已暫停',
   RESUME: '繼續',
@@ -85,6 +88,7 @@ export default {
 
   // In-game feed, banners and prompts (main.ts)
   'Sound off': '音效關閉',
+  'No way through yet': '暫時找不到路',
   'Sound on': '音效開啟',
   'Arms tired — shoves slow down for a moment': '手痠了——推開會暫時變慢',
   'Grab medkit': '拿急救包',

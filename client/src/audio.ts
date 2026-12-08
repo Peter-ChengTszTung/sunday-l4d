@@ -924,6 +924,42 @@ export class Sfx {
     return `poisoned ${to ? where : 'voice'}; poll __audio.snapshot()`;
   }
 
+  /**
+   * Tab wayfinder (docs/ch1-contract.md): the Zzz trail just appeared. A soft, dreamy rising chime (four sine notes of
+   * a major-9 arpeggio, each sliding up a hair, the top one doubled a few cents sharp so it shimmers) over a breathy
+   * "zzz" (high bandpassed noise fluttered at a buzz rate, its filter drifting up). Quiet and round-edged so it can be
+   * pressed mid-fight without reading as an alarm; about 1.05 s, on the UI bus. Each press shifts the key and the
+   * note spacing slightly. Seven short-lived sources, none while muted.
+   */
+  wayfind(): void {
+    if (this.muted || !this.every('wayfind', 0.5)) return;
+    const root = 587 * 2 ** (pick([-2, 0, 0, 2]) / 12) * rnd(0.995, 1.005),
+      gap = rnd(0.085, 0.11);
+    this.flat(() => {
+      // Root, fifth, major seventh, ninth: open and unresolved, nothing like the pickup's square blips.
+      [1, 1.5, 1.888, 2.245].forEach((r, i) => {
+        const f = root * r,
+          w = i * gap + rnd(0, 0.012);
+        this.tone('sine', f, f * 1.012, 0.055 - i * 0.006, 0.018, 0.6 + i * 0.03, w);
+        if (i === 3) this.tone('sine', f * 1.004, f * 1.016, 0.018, 0.02, 0.66, w);
+      });
+      // The "zzz": a breath of air up high, fluttered at a buzz rate so it hums like a snore's z.
+      this.wind(
+        'bandpass',
+        rnd(4200, 4800),
+        rnd(6200, 7000),
+        2.2,
+        0.03,
+        0.14,
+        0.18,
+        0.6,
+        0.04,
+        rnd(24, 30),
+        0.35,
+      );
+    });
+  }
+
   setMuted(m: boolean): void {
     this.muted = m;
     if (this.ctx) this.master.gain.value = m ? 0 : 0.5;

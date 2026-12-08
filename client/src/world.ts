@@ -45,12 +45,21 @@ import { worldGun } from './viewmodel';
 import { snorerAsleepGeo } from './chibi';
 import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
 import { drawPropLook } from './proplooks';
-import { type Ctx, CHUNK, lampIndoor, nightOf, storeysOf, storeyOfY } from './worldkit';
+import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
+import {
+  type Ctx,
+  type Storeys,
+  CHUNK,
+  lampIndoor,
+  nightOf,
+  storeysOf,
+  storeyOfY,
+} from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { buildGround } from './ground';
-import { buildAtmosphere, type GlowSpot } from './atmo';
+import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, wallCaps, ceilingUnder } from './areas';
@@ -66,6 +75,85 @@ const lift = (c: number, k: number): number => {
   const f = (v: number) => Math.round(v + (255 - v) * k);
   return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
 };
+/**
+ * What holds a 'lightbox' deco up. `backed`: there is a wall (or a tower deco) behind its middle at its height, so it
+ * hangs on that. Otherwise it stands free, and `pole` says a plain 'beacon' prop's pole already carries it. `foot(lx, lz)`:
+ * the height (m) a post at (lx, lz) of the sign's own frame stands on, or null where none belongs: inside a wall that
+ * rises past the sign (it hangs between two piers), or over floor people walk on well below it (a deco has no collision,
+ * so nothing solid-looking may come down among them: give such a sign a 'beacon' prop for its pole).
+ */
+export function lightboxMount(
+  L: Level,
+  S: Storeys,
+  d: Deco,
+): { backed: boolean; pole: boolean; foot(lx: number, lz: number): number | null } {
+  const def = L.def,
+    { W, H } = L,
+    WH = W * H,
+    yaw = d.rot ?? 0,
+    fx = Math.sin(yaw),
+    fz = Math.cos(yaw),
+    ym = d.y + (d.h ?? 1) / 2;
+  const cell = (x: number, z: number) => {
+    const tx = Math.floor(x / T),
+      tz = Math.floor(z / T);
+    return tx < 0 || tz < 0 || tx >= W || tz >= H ? -1 : tz * W + tx;
+  };
+  const solidAt = (x: number, z: number, y: number) => {
+    const c = cell(x, z);
+    if (c < 0) return true;
+    for (let k = 0; k < S.levels; k++) {
+      const n = k * WH + c;
+      if (S.wall[n] && y >= S.base[n] - 0.01 && y < S.top[n]) return true;
+    }
+    return false;
+  };
+  const bx = d.x - fx * 0.2,
+    bz = d.z - fz * 0.2;
+  const backed =
+    solidAt(bx, bz, ym) ||
+    solidAt(d.x - fx * 0.6, d.z - fz * 0.6, ym) ||
+    def.decos.some((t) => {
+      if (t.kind !== 'clocktower') return false;
+      const r = (t.w ?? 2) / 2 + 0.6;
+      return (
+        Math.abs(bx - t.x) < r && Math.abs(bz - t.z) < r && ym > t.y && ym < t.y + (t.h ?? 1) + 1
+      );
+    });
+  const cx = d.x + fx * 0.14,
+    cz = d.z + fz * 0.14;
+  const pole = def.props.some((p) => {
+    if (p.type !== 'beacon' || p.look) return false;
+    const y0 = (p.lv ?? 0) * STOREY;
+    return (
+      Math.hypot((p.x + p.w / 2) * T - cx, (p.z + p.d / 2) * T - cz) < 0.45 &&
+      y0 <= d.y &&
+      y0 + 3.2 >= d.y + 0.2
+    );
+  });
+  return {
+    backed,
+    pole,
+    foot(lx, lz) {
+      // (The frame's +x is (cos, -sin) of its yaw, +z the way it faces.)
+      const x = d.x + fz * lx + fx * lz,
+        z = d.z - fx * lx + fz * lz,
+        c = cell(x, z);
+      if (c < 0 || solidAt(x, z, d.y + 0.05)) return null;
+      let roof = -1,
+        floor = -1;
+      for (let k = 0; k < S.levels; k++) {
+        const n = k * WH + c;
+        if (S.wall[n]) {
+          if (S.top[n] <= d.y + 0.05) roof = Math.max(roof, S.top[n]);
+        } else if (def.floor[n] !== F.NONE && k * STOREY <= d.y + 0.05)
+          floor = Math.max(floor, k * STOREY);
+      }
+      if (roof >= floor) return roof >= 0 && d.y - roof <= 10 ? roof : null;
+      return d.y - floor <= 0.6 ? floor : null;
+    },
+  };
+}
 /** Unit ridge prism: 1 x 1 footprint, 1 tall, centred like `box()`, its ridge along z (tents, pitched roofs, a pediment). */
 const prism: Geo = (() => {
   const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] },
@@ -127,8 +215,6 @@ const prism: Geo = (() => {
 /** Lettered plates (billboards, logos, banners, lit box signs) share one atlas: pixels per metre, and the atlas width. */
 const SIGN_PX = 128,
   SIGN_W = 1024;
-const SIGN_FONT =
-  'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
 
 export interface PickupView {
@@ -249,6 +335,9 @@ export function buildWorld(L: Level): World {
     ball = sphere(10, 7),
     shade = cylinder(12, 0.4, 1);
   const glows: Geo[] = [];
+  /** Fog machines' nozzles (their plumes) and lamps that flash (a signal tower's beacon): the atmosphere animates both. */
+  const fogSources: FogSource[] = [],
+    blinks: GlowSpot[] = [];
   // Lettered plates: a quad each, cut from one atlas for the chapter (unlit, so painted ones are dimmed by hand at night).
   interface SignSprite {
     text: string;
@@ -259,6 +348,8 @@ export function buildWorld(L: Level): World {
     ph: number;
     px: number;
     py: number;
+    /** A picture of its own instead of a lettered plate (way signs, waysigns.ts): transparent where it paints nothing. */
+    paint?: SignPaint;
   }
   const signSprites = new Map<string, SignSprite>(),
     signQuads: { sp: SignSprite; p: number[]; k: number }[] = [];
@@ -290,6 +381,36 @@ export function buildWorld(L: Level): World {
       p.push(_sv.x, _sv.y, _sv.z);
     }
     signQuads.push({ sp, p, k: lit ? 1 : paintK });
+  };
+  /** A picture `w` x `h` m painted by `paint` (the same for every use of `key`), placed like `sign`; `k` its brightness. */
+  const signArt = (
+    key: string,
+    m: pc.Mat4,
+    w: number,
+    h: number,
+    paint: SignPaint,
+    k: number,
+  ): void => {
+    const pw = Math.min(SIGN_W - 2, Math.round(w * SIGN_PX)),
+      ph = Math.max(8, Math.round((pw * h) / w));
+    key = `art|${key}|${pw}|${ph}`;
+    let sp = signSprites.get(key);
+    if (!sp)
+      signSprites.set(
+        key,
+        (sp = { text: '', fg: 0, bg: 0, lit: k >= 1, pw, ph, px: 0, py: 0, paint }),
+      );
+    const p: number[] = [];
+    for (const [x, y] of [
+      [-w / 2, -h / 2],
+      [w / 2, -h / 2],
+      [w / 2, h / 2],
+      [-w / 2, h / 2],
+    ]) {
+      m.transformPoint(_sv.set(x, y, 0), _sv);
+      p.push(_sv.x, _sv.y, _sv.z);
+    }
+    signQuads.push({ sp, p, k });
   };
   /** A thin square bar from a to b (any direction), `t` thick. */
   const strut = (
@@ -501,6 +622,14 @@ export function buildWorld(L: Level): World {
       for (const sp of list) {
         c.save();
         c.translate(sp.px, sp.py);
+        if (sp.paint) {
+          c.beginPath();
+          c.rect(0, 0, sp.pw, sp.ph);
+          c.clip();
+          sp.paint(c, sp.pw, sp.ph);
+          c.restore();
+          continue;
+        }
         // (A pixel of the plate's own colour all round, so the quad's edge never filters in a neighbour.)
         c.fillStyle = hex(sp.bg);
         c.fillRect(-1, -1, sp.pw + 2, sp.ph + 2);
@@ -538,7 +667,21 @@ export function buildWorld(L: Level): World {
     const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
     const col = p.color;
     // Standing in for something else (Prop.look): drawn by proplooks.ts, in this same batch.
-    if (p.look && drawPropLook(b, p, def.props)) return;
+    const fog0 = fogSources.length;
+    if (p.look && drawPropLook(b, p, def.props, fogSources)) {
+      // A fog machine's plume climbs well over the rooftops in the open; under a roof or a slab it stops short of that.
+      const lv = p.lv ?? 0,
+        tx = Math.floor(p.x + p.w / 2),
+        tz = Math.floor(p.z + p.d / 2),
+        roofed =
+          isIndoor(floorOf(tx, tz, lv)) ||
+          (lv + 1 < def.levels && floorOf(tx, tz, lv + 1) !== F.NONE);
+      for (let i = fog0; i < fogSources.length; i++)
+        fogSources[i].rise = roofed
+          ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y)
+          : 6;
+      return;
+    }
     switch (p.type) {
       case 'car':
       case 'van': {
@@ -1428,6 +1571,13 @@ export function buildWorld(L: Level): World {
       glowSpots.push({ x: gx, y: gy, z: gz, size, color, k: k * (0.35 + 0.65 * ctx.night) });
     };
     switch (d.kind) {
+      case 'waysign':
+        // Spray paint, neon or a sandwich board, with its arrow (waysigns.ts).
+        drawWaySign(d, { b, night: ctx.night, f, art: signArt, glow, halo });
+        break;
+      case 'trail':
+        drawTrail(b, d); // slippers, a pillow, a gown
+        break;
       case 'sign': {
         // A painted plate against a surface: `color` the lettering, `color2` the plate.
         const bg = d.color2 ?? 0x2b2540;
@@ -1464,6 +1614,47 @@ export function buildWorld(L: Level): World {
         );
         sign(text, f(trs(0, h / 2, 0.306)), w, h, d.color ?? 0xffffff, bg, true);
         halo(0, h / 2, 0.7, Math.max(1.6, w * 0.5), bg, 0.5);
+        // Not on a wall (a rooftop sign, a sign on a pole): a ribbed service back, and posts down to what it stands on.
+        const mt = lightboxMount(L, S, d);
+        if (mt.backed) break;
+        const STEEL = 0x4a4660;
+        b.add(cube, 0x3a3554, f(trs(0, h / 2, -0.025, 0, 0, 0, w - 0.12, h - 0.12, 0.04)), 'none');
+        for (const k of [0.24, 0.76])
+          b.add(cube, 0x54506e, f(trs(0, h * k, -0.06, 0, 0, 0, w + 0.08, 0.07, 0.05)), 'none');
+        if (mt.pole) break; // on a beacon's pole already
+        const n = w < 1.6 ? 1 : w > 5 ? 3 : 2,
+          t = w < 1.6 ? 0.1 : w * h > 6 ? 0.2 : 0.14,
+          a = w / 2 - 0.25 - t / 2,
+          zp = -0.08 - t / 2,
+          ink = t >= 0.14 ? 'box' : 'none';
+        let low = Infinity,
+          stood = 0;
+        for (let i = 0; i < n; i++) {
+          const x = n === 1 ? 0 : -a + (2 * a * i) / (n - 1),
+            fy = mt.foot(x, zp);
+          if (fy === null) continue;
+          const drop = d.y - fy;
+          low = Math.min(low, drop);
+          stood++;
+          b.add(cube, STEEL, f(trs(x, (h - drop) / 2, zp, 0, 0, 0, t, h + drop, t)), ink, 0.015);
+          if (drop > 0.1)
+            b.add(
+              cube,
+              0x2b2540,
+              f(trs(x, 0.04 - drop, zp, 0, 0, 0, t + 0.22, 0.08, t + 0.22)),
+              'none',
+            );
+          // A raking stay behind each post of a big sign, where the same roof carries on for its foot.
+          const run = Math.min(1.8, (drop + h * 0.7) * 0.45),
+            gy = n > 1 && drop + h >= 2.5 ? mt.foot(x, zp - run) : null;
+          if (gy !== null && Math.abs(gy - fy) < 0.3) {
+            const [ax, ay, az] = pt(x, h * 0.7, zp),
+              [gx, , gz] = pt(x, 0, zp - run);
+            strut(b, STEEL, ax, ay, az, gx, fy + 0.04, gz, t * 0.6);
+          }
+        }
+        if (stood === n && n > 1 && low > 1.2)
+          b.add(cube, STEEL, f(trs(0, -low * 0.45, zp, 0, 0, 0, 2 * a, t * 0.6, t * 0.6)), 'none');
         break;
       }
       case 'marquee': {
@@ -1841,6 +2032,106 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'clocktower': {
+        if (text) {
+          // With `text` it is a signal tower instead (chapter 1: Dot's Dispatch Tower across the river): a pale round
+          // column `w` across on a square plinth, a control cab with lit windows all round under a roof `h` up, the text
+          // lit on a collar below the cab, and a mast whose red beacon flashes 2.75 m over the roof (atmo.ts `blinks`).
+          const c = d.color ?? 0xe8e3f0,
+            acc = d.color2 ?? 0xe03131,
+            R = w / 2,
+            cabY = h - 2.3,
+            cabR = R + 0.9,
+            sc = w + 0.5,
+            sy = cabY - 1.9;
+          const round = (g: Geo, color: number, y0: number, y1: number, r: number, th = 0) =>
+            b.add(
+              g,
+              color,
+              f(trs(0, (y0 + y1) / 2, 0, 0, 0, 0, r, y1 - y0, r)),
+              th ? 'smooth' : 'none',
+              th,
+            );
+          b.add(
+            cube,
+            tone(c, 0.62),
+            f(trs(0, 0.45, 0, 0, 0, 0, w + 0.7, 0.9, w + 0.7)),
+            'box',
+            0.04,
+          );
+          round(cylinder(16, 0.84, 1), c, 0, cabY, R, 0.05);
+          for (const k of [0.3, 0.52]) {
+            const y = cabY * k;
+            round(cyl, acc, y, y + 0.7, R * (1 - 0.16 * (k + 0.35 / cabY)) + 0.03);
+          }
+          // The collar and its lettering, the same on all four sides.
+          b.add(cube, 0x2b2540, f(trs(0, sy, 0, 0, 0, 0, sc, 1.3, sc)), 'box', 0.035);
+          for (let k = 0; k < 4; k++) {
+            const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m));
+            sign(text, side(trs(0, sy, sc / 2 + 0.012)), sc - 0.3, 1.04, 0xffffff, acc, true);
+            const hp = side(trs(0, sy, sc / 2 + 0.5)).getTranslation();
+            glowSpots.push({
+              x: hp.x,
+              y: hp.y,
+              z: hp.z,
+              size: sc * 0.55,
+              color: acc,
+              k: 0.4 * (0.35 + 0.65 * ctx.night),
+            });
+          }
+          // The cab: a flare out of the column, a floor ring, a sill, the lit band behind its mullions, the roof.
+          round(cylinder(16, 1, 0.6), tone(c, 0.8), cabY - 0.9, cabY, cabR + 0.1, 0.04);
+          round(cyl, tone(c, 0.72), cabY, cabY + 0.25, cabR + 0.25, 0.035);
+          round(cyl, c, cabY + 0.25, cabY + 0.85, cabR);
+          glows.push(
+            make(cyl, 0xffe9b0, f(trs(0, cabY + 1.35, 0, 0, 0, 0, cabR - 0.06, 1.0, cabR - 0.06))),
+          );
+          for (let i = 0; i < 10; i++) {
+            const a = (i / 10) * Math.PI * 2;
+            b.add(
+              cube,
+              0x2b2540,
+              f(
+                trs(
+                  Math.sin(a) * (cabR - 0.03),
+                  cabY + 1.35,
+                  Math.cos(a) * (cabR - 0.03),
+                  0,
+                  a,
+                  0,
+                  0.13,
+                  1.0,
+                  0.1,
+                ),
+              ),
+              'none',
+            );
+            if (i % 5 === 0) {
+              const [gx, gy, gz] = pt(
+                Math.sin(a + 0.6) * (cabR + 0.5),
+                cabY + 1.35,
+                Math.cos(a + 0.6) * (cabR + 0.5),
+              );
+              glowSpots.push({
+                x: gx,
+                y: gy,
+                z: gz,
+                size: cabR * 1.5,
+                color: 0xffd9a0,
+                k: 0.4 * (0.35 + 0.65 * ctx.night),
+              });
+            }
+          }
+          round(cyl, tone(c, 0.72), h - 0.45, h, cabR + 0.3, 0.04);
+          round(cone, tone(c, 0.6), h, h + 0.5, cabR * 0.8);
+          // The mast: two aerials across it, a lamp cage at the top. The lamp itself is the flashing glow.
+          round(cyl, 0x54506e, h + 0.3, h + 2.55, 0.07);
+          b.add(cube, 0x54506e, f(trs(0, h + 1.25, 0, 0, 0, 0, 1.5, 0.06, 0.06)), 'none');
+          b.add(cube, 0x54506e, f(trs(0, h + 1.8, 0, 0, 0, 0, 0.06, 0.06, 1.0)), 'none');
+          round(cyl, 0x2b2540, h + 2.5, h + 2.6, 0.2);
+          const [lx, ly, lz] = pt(0, h + 2.75, 0);
+          blinks.push({ x: lx, y: ly, z: lz, size: 3.4, color: 0xff3344 });
+          break;
+        }
         // A `w` square tower `h` tall under a cone roof, a lit cream clock face on each side, its hands stopped at 3:00.
         const c = d.color ?? 0x8a4a78,
           r = (d.d ?? 2.2) / 2,
@@ -2874,7 +3165,7 @@ export function buildWorld(L: Level): World {
   let activeObj = -1;
   let shownStep = -1;
 
-  const atmo = buildAtmosphere(ctx, glowSpots); // light map, sky, skyline, glows, weather
+  const atmo = buildAtmosphere(ctx, glowSpots, { fog: fogSources, blinks }); // light map, sky, skyline, glows, weather
 
   const world: World = {
     L,

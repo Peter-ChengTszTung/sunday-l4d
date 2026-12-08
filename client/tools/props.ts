@@ -24,12 +24,15 @@ import {
   type PropLook,
   type NoteLook,
   type TrapSkin,
+  type WaySignLook,
 } from '../../shared/level';
 import type { MountKind } from '../../shared/constants';
-import { buildWorld, type World } from '../src/world';
+import { buildWorld, lightboxMount, type World } from '../src/world';
+import { storeysOf } from '../src/worldkit';
 import { noteModel } from '../src/pickups';
 import { buildTrapLooks, type TrapLooks } from '../src/trapgfx';
 import { buildMounts, type Mounts } from '../src/mounts';
+import { wayDir } from '../src/waysigns';
 import { setFog, setAtmosphere, setShade } from '../src/gfx';
 import { t } from '../src/i18n';
 
@@ -88,6 +91,8 @@ interface Variant {
   th?: number;
   /** Walls: height in metres. */ h?: number;
   label?: string;
+  /** A 'lightbox' deco: what its sample is given to hang on or stand on (a wall behind it, a roof under it). */
+  mount?: 'wall' | 'roof';
 }
 export interface PropItem {
   key: string;
@@ -179,6 +184,7 @@ const DECOS: [DecoKind, string, string][] = [
   ['rail', 'Railway track', 'Street'],
   ['sign', 'Painted sign', 'Street'],
   ['lightbox', 'Light-box sign', 'Street'],
+  ['waysign', 'Way sign', 'Street'],
   ['poster', 'Poster', 'Street'],
   ['awning', 'Awning', 'Street'],
   ['lanterns', 'Lantern string', 'Street'],
@@ -192,7 +198,22 @@ const DECOS: [DecoKind, string, string][] = [
   ['atrium', 'Atrium glazing', 'Buildings & walls'],
   ['flatdeck', 'Flat deck', 'Buildings & walls'],
   ['sleeper', 'Big Lou asleep', 'Story items'],
+  ['trail', 'Sleepwalkers\u2019 trail', 'Story items'],
 ];
+/** Way signs (waysigns.ts): each look, with a sample destination, shown with its arrow each of the four ways. */
+const WAY_LOOKS: [WaySignLook, string][] = [
+  ['spray', 'EVAC'],
+  ['neon', 'NIGHT MARKET'],
+  ['board', "TONY'S PIZZA"],
+];
+/** The arrow on a face, by `wayDir`: its glyph, and the world yaw that draws it on a face looking along +z. */
+const WAY_ARROWS: [string, number][] = [
+  ['↑', Math.PI],
+  ['→', Math.PI / 2],
+  ['↓', 0],
+  ['←', -Math.PI / 2],
+];
+const waySig = (look: WaySignLook | undefined, dir: number) => `${look ?? 'spray'}/${dir}`;
 const ITEMS: [ItemLook, string][] = [
   ['fuel', 'Fuel can'],
   ['fuse', 'Fuse'],
@@ -334,7 +355,56 @@ export function propItems(): PropItem[] {
     mk(`k-${look}`, label, group, 'prop', id, 'proplooks.ts drawPropLook', { plook: look });
   mk('l-lamp', 'Lamp', 'Street', 'lamp', 'lamp', 'world.ts (lamps)');
   for (const [id, label, group] of DECOS)
-    mk(`o-${id}`, label, group, 'deco', id, id === 'rail' ? 'ground.ts' : 'world.ts drawDeco');
+    mk(
+      `o-${id}`,
+      label,
+      group,
+      'deco',
+      id,
+      id === 'rail'
+        ? 'ground.ts'
+        : id === 'waysign' || id === 'trail'
+          ? 'waysigns.ts (world.ts drawDeco)'
+          : 'world.ts drawDeco',
+    );
+  // A way sign's variants are its looks and arrows, whatever the chapters use (their signs are counted under these).
+  for (const [look, text] of WAY_LOOKS)
+    WAY_ARROWS.forEach(([, to], dir) =>
+      byKey.get('o-waysign')!.variants.push({
+        sig: waySig(look, dir),
+        n: 0,
+        chs: new Set(),
+        deco: { kind: 'waysign', x: 0, z: 0, y: 0, rot: 0, look, to, text },
+      }),
+    );
+  // Shown whatever the chapters use: a light box standing free on a roof (its back and posts), and the clock tower
+  // with `text`, which is a signal tower (world.ts drawDeco).
+  byKey.get('o-lightbox')!.variants.push({
+    sig: 'guide/roof',
+    n: 0,
+    chs: new Set(),
+    mount: 'roof',
+    label: 'TRANSIT DEPOT',
+    deco: {
+      kind: 'lightbox',
+      x: 0,
+      z: 0,
+      y: 5,
+      w: 8,
+      h: 2,
+      rot: 0,
+      text: 'TRANSIT DEPOT',
+      color: 0xfff1c9,
+      color2: 0x2a7470,
+    },
+  });
+  byKey.get('o-clocktower')!.variants.push({
+    sig: 'guide/signal',
+    n: 0,
+    chs: new Set(),
+    label: 'DISPATCH',
+    deco: { kind: 'clocktower', x: 0, z: 0, y: 0, w: 4, h: 16, color: 0xe8e3f0, text: 'DISPATCH' },
+  });
   for (const w of WEAPONS)
     if (w.slot === 'mount')
       mk(`m-${w.id}`, w.name, 'Machines & objectives', 'mount', w.id, 'mounts.ts');
@@ -418,6 +488,8 @@ export function propItems(): PropItem[] {
     const floorAt = (x: number, z: number, lv: number) =>
       x < 0 || z < 0 || x >= d.W || z >= d.H ? F.NONE : d.floor[lv * WH + z * d.W + x];
     const tile = (m: number) => Math.floor(m / T);
+    const cL = getLevel(ch),
+      cS = storeysOf(cL);
     for (const p of d.props) {
       const lv = p.lv ?? 0;
       // (A prop with a look is that look's item, not its type's: the signature carries type and look, so the two never merge.)
@@ -443,6 +515,25 @@ export function propItems(): PropItem[] {
     for (const o of d.decos) {
       // (Its storey is a guess from its height: most hang on a ground-floor wall, above head height.)
       const lv = o.y < STOREY * 1.5 ? 0 : lvOf(o.y - STOREY / 2);
+      if (o.kind === 'waysign' || o.kind === 'trail') {
+        // (On the floor or at eye height on its own storey; one variant per look and arrow, one for every trail.)
+        const sig = o.kind === 'trail' ? 'default' : waySig(o.look, wayDir(o.to ?? 0, o.rot ?? 0));
+        add(
+          `o-${o.kind}`,
+          { ch, x: tile(o.x), z: tile(o.z), lv: lvOf(o.y - 1.5), label: o.text },
+          sig,
+          () => ({
+            deco: { kind: o.kind, x: 0, z: 0, y: 0 },
+          }),
+        );
+        continue;
+      }
+      // (A light box is shown on what holds it up in the chapter: the wall behind it, or the roof it stands on.)
+      let mount: Variant['mount'];
+      if (o.kind === 'lightbox') {
+        const mt = lightboxMount(cL, cS, o);
+        mount = mt.backed ? 'wall' : mt.foot(0, -0.2) !== null ? 'roof' : undefined;
+      }
       add(
         `o-${o.kind}`,
         { ch, x: tile(o.x), z: tile(o.z), lv },
@@ -456,8 +547,10 @@ export function propItems(): PropItem[] {
           o.y,
         ]
           .map(r2)
-          .join('/') + `/${o.color ?? '-'}/${o.color2 ?? '-'}/${o.text ?? ''}`,
-        () => ({ deco: { ...o }, label: o.text }),
+          .join('/') +
+          `/${o.color ?? '-'}/${o.color2 ?? '-'}/${o.text ?? ''}` +
+          (mount ? `/${mount}` : ''),
+        () => ({ deco: { ...o }, label: o.text, mount }),
       );
     }
     for (const p of d.pickups) {
@@ -781,6 +874,33 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
       return done(c - 3, c + 4, 2.4, 9);
     }
     case 'deco': {
+      if (v.deco!.kind === 'waysign') {
+        // As a chapter places one: a board on open pavement, paint and neon on a wall north of the tile.
+        const d = v.deco!,
+          look = d.look ?? 'spray',
+          { b, c, done } = base(3, F.SIDEWALK, ch);
+        if (look === 'board') b.waysign(look, c, c, d.to ?? 0, { face: 0, text: d.text });
+        else {
+          b.fill(c - 3, c - 2, c + 3, c - 1);
+          b.walls(c - 3, c - 2, c + 3, c - 1, 0, 4);
+          b.waysign(look, c, c, d.to ?? 0, { wall: '-z', text: d.text });
+        }
+        return done(c + 0.5, c + (look === 'board' ? 0.5 : 0.1), look === 'board' ? 0.6 : 1.8, 6.5);
+      }
+      if (v.deco!.kind === 'trail') {
+        // Several, since what lies in one comes from where it is.
+        const { b, c, done } = base(5, F.SIDEWALK, ch);
+        for (const [x, z, rot] of [
+          [0.5, 0.5, 0],
+          [-1.3, 0.2, 0.3],
+          [2.2, 0.9, -0.2],
+          [0.1, 2.4, 0.1],
+          [-1.6, -1.7, -0.4],
+          [1.9, -1.4, 0.2],
+        ])
+          b.trail(c + x, c + z, rot);
+        return done(c + 0.5, c + 0.7, 0.1, 7.5);
+      }
       const d = v.deco!,
         w = d.w ?? 2,
         dp = d.d ?? 2,
@@ -804,6 +924,27 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
         z1: d.z1 === undefined ? undefined : d.z1 + sz,
       });
       const h = d.h ?? 1;
+      if (v.mount) {
+        // The block it hangs on (taller than it) or stands on (up to its base), three tiles deep behind its face.
+        const yaw = d.rot ?? 0,
+          fx = Math.sin(yaw),
+          fz = Math.cos(yaw);
+        let tx0 = Infinity,
+          tz0 = Infinity,
+          tx1 = -Infinity,
+          tz1 = -Infinity;
+        for (let u = -w / 2; u <= w / 2 + 1e-6; u += Math.min(1, w))
+          for (const back of [0.2, 5.8]) {
+            const tx = Math.floor((d.x + sx + fz * u - fx * back) / T),
+              tz = Math.floor((d.z + sz - fx * u - fz * back) / T);
+            tx0 = Math.min(tx0, tx);
+            tz0 = Math.min(tz0, tz);
+            tx1 = Math.max(tx1, tx);
+            tz1 = Math.max(tz1, tz);
+          }
+        b.fill(tx0, tz0, tx1, tz1);
+        b.walls(tx0, tz0, tx1, tz1, 0, v.mount === 'wall' ? y + h + 0.8 : y);
+      }
       return done(c + 0.5, c + 0.5, y + h / 2, span * 1.2 + h + 4);
     }
     case 'item': {
@@ -1132,6 +1273,8 @@ function variantText(it: PropItem, v: Variant): string {
     if (p.rot !== undefined) out.push(`${Math.round((p.rot * 180) / Math.PI)}°`);
     if (p.color !== undefined) out.push(swatch(p.color));
   } else if (d) {
+    if (d.kind === 'waysign')
+      out.push(`<code>${d.look ?? 'spray'}</code> ${WAY_ARROWS[wayDir(d.to ?? 0, d.rot ?? 0)][0]}`);
     if (d.text) out.push(`“${esc(t(d.text))}”`);
     const size = [d.w, d.d, d.h].map((q) =>
       q === undefined ? '·' : String(Math.round(q * 10) / 10),
