@@ -128,9 +128,6 @@ export default {
   'BAY ROLLER DOOR': '維修區捲門',
   'SUDS & BUBBLES 24H': '泡泡洗衣 24H',
   'MARSHMALLOW AVE': '棉花糖大道',
-  SNOOZLE: '打盹樂',
-  'SLEEP TIGHT, MALLOW BAY!': '好好睡，棉花糖灣！',
-  zZ: 'zZ',
   'KWIK MART': '快快超商',
   "TONY'S PIZZA": '東尼披薩',
   'RAMP UP: LEVEL 2': '上坡道：二樓',
@@ -284,4 +281,22 @@ export default {
     '它肚子一鼓起來就要吸氣了。躲到柱子後面。不是櫃台，是柱子。',
   'If it eats somebody, shoot the glowing belly! Returned to sender!':
     '要是它吞了誰，就打那個發光的肚子！退貨退回寄件人！',
+  // The rebuilt map (docs/ch1-contract.md): way signs, shop and vehicle signs. Short, using the names above.
+  // ROOF, SIREN and DETOUR are also keyed in ch2, ch3 and ch4 (later files win), so they match those.
+  'SNOOZLE PLUSH': '打盹樂玩偶',
+  PARKING: '停車場',
+  ROOF: '屋頂',
+  'CHERRY ST TRAM': '櫻桃街電車',
+  DINER: '餐館',
+  DETOUR: '改道',
+  EVAC: '撤離',
+  'No. 4': '4號',
+  SIREN: '警報器',
+  'NIGHT MARKET': '夜市',
+  TOWPATH: '縴道',
+  RIVER: '河邊',
+  DISPATCH: '調度台',
+  FERRY: '渡輪',
+  JUNCTION: '調車場',
+  DEPOT: '總站',
 } satisfies Record<string, string>;

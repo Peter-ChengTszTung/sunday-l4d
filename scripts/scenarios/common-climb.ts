@@ -12,15 +12,15 @@ export default [
       room.destroy();
       const p = room.addPlayer({ readyState: 3, send() {} } as never, 'Tester')!;
       room.onMessage(p, { t: 'dbgf', god: 1, calm: 1 });
-      room.teleport(p, 25, 0, 19, 0);
+      room.teleport(p, 45, 0, 13, 0);
       room.onMessage(p, { t: 'u', id: room.L.def.steps[0].target! });
-      // The car occupies x=40..42 and z=20..24. Lure the walker diagonally across it
+      // The car occupies tile 8,12 (x=16..18, z=24..28). Lure the walker diagonally across it
       // from either side, then run a parallel chase on the clear pavement to its east.
       for (const [sx, sz, px, pz, crosses] of [
-        [35, 16, 47, 28, true],
-        [47, 16, 35, 28, true],
-        [45, 30, 37, 14, true],
-        [47, 15, 47, 31, false],
+        [11, 20, 23, 32, true],
+        [23, 20, 11, 32, true],
+        [21, 34, 13, 18, true],
+        [23, 19, 23, 35, false],
       ] as const) {
         room.teleport(p, px, 0, pz, 0);
         for (let i = 0; i < 20; i++) room.tick(DT);
@@ -31,10 +31,10 @@ export default [
           room.tick(DT);
           if (
             z.st === ZSTATE.CLIMB &&
-            z.x >= 40 &&
-            z.x <= 42 &&
-            z.z >= 20 &&
-            z.z <= 24 &&
+            z.x >= 16 &&
+            z.x <= 18 &&
+            z.z >= 24 &&
+            z.z <= 28 &&
             z.y >= 1.6
           )
             roof = true;
@@ -148,15 +148,15 @@ export default [
       const room = new Room('LEDGE', 0, false);
       room.destroy();
       const p = room.addPlayer({ readyState: 3, send() {} } as never, 'Tester')!;
-      room.teleport(p, 159, 4.2, 229, 0);
-      const z = room.spawn(ZT.WALKER, 163, 3.5, 229);
+      room.teleport(p, 181, 4.2, 247, 0);
+      const z = room.spawn(ZT.WALKER, 185, 3.5, 247);
       let lifted = false;
       for (let i = 0; i < 4 / DT && p.hp === 100; i++) {
         room.tick(DT);
         if (z.st === ZSTATE.CLIMB && z.y > 3.5) lifted = true;
       }
       t.expect(
-        lifted && z.y === p.gy && z.x < 162 && p.hp < 100,
+        lifted && z.y === p.gy && z.x < 184 && p.hp < 100,
         'climbed onto the deck and reached the survivor',
       );
     },
