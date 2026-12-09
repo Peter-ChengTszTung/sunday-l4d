@@ -69,9 +69,11 @@ export type WeaponId =
   | 'rattle'
   | 'deagle'
   | MountKind
-  | 'stargazer';
+  | 'stargazer'
+  | 'bubble'
+  | 'duck';
 /** Mounted support guns (MOUNT): never picked up, only manned where a map places one. */
-export type MountKind = 'minigun' | 'cannon' | 'rockets';
+export type MountKind = 'minigun' | 'cannon' | 'rockets' | 'splash';
 /**
  * Close-in weapon: a swing hits up to `cleave` zombies within `reach` m (plus their radius) inside a
  * cone of half-angle acos(`arc`) around where you face. `stun`/`knock`: stagger seconds and shove-back
@@ -145,8 +147,8 @@ export interface WeaponDef {
   moving: number;
   blast?: BlastDef;
   melee?: MeleeDef;
-  /** Throwables (they fly like a launcher shell, see `blast`): what happens where it lands (FIRE / LURE). */
-  thrown?: 'fire' | 'lure';
+  /** Throwables (they fly like a launcher shell, see `blast`): what happens where it lands (FIRE / LURE / DUCK). */
+  thrown?: 'fire' | 'lure' | 'duck';
   /** Scoped rifle (the Stargazer): see ScopeDef. */
   scope?: ScopeDef;
 }
@@ -172,7 +174,10 @@ export interface ZombieDef {
     | 'bell'
     | 'snorer'
     | 'underbed'
-    | 'hardhat';
+    | 'hardhat'
+    | 'sheep'
+    | 'toothfairy'
+    | 'floatie';
   /** Display name (English; the client translates it). */ name: string;
   hp: number;
   speed: number;
@@ -575,6 +580,78 @@ export const WEAPONS: WeaponDef[] = [
     moving: 0.03,
     scope: { fov: 20, spread: 0.001, move: 0.6, sens: 0.4 },
   },
+  // --- Chapter 6 (docs/ch6-contract.md). Appended, so no index above moves.
+  // Bubble Blaster (16): tier-2 primary that floats non-boss zombies in a soap bubble (`BUBBLE`, ZSTATE.BUBBLE).
+  {
+    id: 'bubble',
+    name: 'Bubble Blaster',
+    dmg: 15,
+    rate: 0.45,
+    mag: 6,
+    reserve: 30,
+    spread: 0.012,
+    pellets: 1,
+    range: 42,
+    reload: 2.2,
+    auto: false,
+    slot: 'primary',
+    tier: 2,
+    pierce: 1,
+    recoil: 0.025,
+    shake: 0.08,
+    falloff: [20, 42, 0.8],
+    move: 0.96,
+    bloom: [0.008, 0.024, 0.12],
+    moving: 0.012,
+  },
+  // Wind-Up Duck (17): throwable that waddles forward for DUCK.time s luring commons, then pops (`blast`).
+  {
+    id: 'duck',
+    name: 'Wind-Up Duck',
+    dmg: 0,
+    rate: 0.8,
+    mag: 1,
+    reserve: 0,
+    spread: 0,
+    pellets: 1,
+    range: 24,
+    reload: 0,
+    auto: false,
+    slot: 'throw',
+    tier: 2,
+    pierce: 1,
+    recoil: 0,
+    shake: 0.1,
+    falloff: [24, 24, 1],
+    move: 1,
+    bloom: [0, 0, 1],
+    moving: 0,
+    thrown: 'duck',
+    blast: { dmg: 120, radius: 4.0, edge: 0.4, speed: 17, grav: 14, fuse: 3, arm: 0 },
+  },
+  // Splash Cannon (18): mounted high-pressure water turret (`SPLASH`); zero bullet dmg, shoves zombies into F.WATER and washes hazards.
+  {
+    id: 'splash',
+    name: 'Splash Cannon',
+    dmg: 0,
+    rate: 0.12,
+    mag: 80,
+    reserve: Infinity,
+    spread: 0.02,
+    pellets: 1,
+    range: 22,
+    reload: 2.5,
+    auto: true,
+    slot: 'mount',
+    tier: 0,
+    pierce: 1,
+    recoil: 0.015,
+    shake: 0.08,
+    falloff: [22, 22, 1],
+    move: 0,
+    bloom: [0, 0, 1],
+    moving: 0,
+  },
 ];
 /**
  * Mounted support guns. A survivor mans one with E (and lets go with E or Space): they stand at its
@@ -967,6 +1044,56 @@ export const ZTYPES: ZombieDef[] = [
     common: true,
     noHead: true,
   },
+  // --- Chapter 6 (docs/ch6-contract.md). Keep ids and order.
+  // Counting Sheep (21, signature boss, server/bosses/sheep.ts): 9 sheep (5 solo) circling Parade Plaza; only the lit number takes full damage.
+  {
+    id: 'sheep',
+    name: 'Counting Sheep',
+    hp: 1050,
+    speed: 5.0,
+    dmg: 15,
+    range: 1.5,
+    cd: 1.0,
+    scale: 1.15,
+    radius: 0.48,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    boss: true,
+    fat: 1.1,
+  },
+  // Tooth Fairy (22, special, server/specials/fairy.ts): fast thief that steals a throwable or small med and flees.
+  {
+    id: 'toothfairy',
+    name: 'Tooth Fairy',
+    hp: 110,
+    speed: 6.4,
+    dmg: 0,
+    range: 1.45,
+    cd: 1.0,
+    scale: 0.85,
+    radius: 0.35,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+  },
+  // Floatie (23, uncommon common, chapter 6 on): beach sleeper in a swim ring; rebounds shoves and pops loudly on death.
+  {
+    id: 'floatie',
+    name: 'Floatie',
+    hp: 65,
+    speed: 4.5,
+    dmg: 6,
+    range: 1.15,
+    cd: 0.9,
+    scale: 1.02,
+    radius: 0.44,
+    leapDmg: 0,
+    boomDmg: 0,
+    boomRadius: 0,
+    common: true,
+    fat: 1.25,
+  },
 ];
 ZTYPES[0].common = true;
 export const ZT = {
@@ -991,6 +1118,9 @@ export const ZT = {
   SNORER: 18,
   UNDERBED: 19,
   HARDHAT: 20,
+  SHEEP: 21,
+  TOOTH_FAIRY: 22,
+  FLOATIE: 23,
 } as const;
 /** Commons: walkers and their uncommon variants (hordes, ambient, wanderers). Everything else is a special or a boss. */
 export function isCommon(type: number): boolean {
@@ -1055,6 +1185,8 @@ export const ZSTATE = {
   ALERT: 9,
   /** A chasing common is hauling itself over cover or onto a low landing. */
   CLIMB: 10,
+  /** Wrapped in a Bubble Blaster soap bubble, floating off the floor (BUBBLE). */
+  BUBBLE: 11,
 } as const;
 
 /** A dormant common's activity, sent in ZombieSnap[7] while its state is IDLE. */
@@ -1272,6 +1404,19 @@ export const FIRE = { r: 3.6, life: 9, dps: 90, ff: 9, tick: 0.25, max: 3 };
  * doing and crowds the rattle (sleepers within `wake` m wake up to join in); then it goes off (its `blast`).
  */
 export const LURE = { time: 5, tiles: 14, wake: 16 };
+/** Bubble Blaster (docs/ch6-contract.md): duration (s) for commons vs specials, re-bubble grace on specials, visual/hitbox lift (m). */
+export const BUBBLE = { commonSecs: 3.0, specialSecs: 1.5, grace: 1.5, lift: 0.9 };
+/** Wind-Up Duck (docs/ch6-contract.md): waddle time (s), speed (m/s), collision radius (m), lure BFS tiles, wake radius (m), blast alert (m). */
+export const DUCK = { time: 8.0, speed: 2.0, radius: 0.25, tiles: 14, wake: 16, alert: 30 };
+/** Splash Cannon (docs/ch6-contract.md): cone half-angle (rad), push speed (m/s), stun (s), boss slow mult, height tolerance (m), water drown check window (s). */
+export const SPLASH = {
+  coneHalf: 0.28,
+  push: 12,
+  stun: 0.45,
+  bossSlow: 0.5,
+  dy: 3.0,
+  wetPush: 0.6,
+};
 /**
  * Booby traps (docs/booby-traps.html; shared/level.ts Trap). Car alarm: rings `ring` s, pulling commons
  * within `lureTiles` path tiles to the car and waking sleepers within `wake` m; a shot ending within `pad`
@@ -1314,8 +1459,10 @@ export const INTRO = {
     8: 2,
     19: 4,
     20: 4,
+    22: 6.05,
+    23: 6.2,
   } as Record<number, number>,
-  from: { 19: 4, 20: 4 } as Record<number, number>,
+  from: { 19: 4, 20: 4, 21: 6, 22: 6, 23: 6 } as Record<number, number>,
   slots: [
     [0.3, 1],
     [0.7, 2],
@@ -1348,6 +1495,8 @@ export const PSTATUS = {
   ROOTED: 8,
   BUZZ: 16,
   CARRY: 32,
+  /** Seated in a `ride` step's Ferris wheel gondola (locked to the circular orbit, 360° free aim and fire). */
+  RIDE: 64,
 } as const;
 /** Move speed multiplier under a Night Nurse's sheet. */
 export const SHEET_MOVE = 0.6;
@@ -1418,6 +1567,10 @@ export function zedHitSpheres(
   out.headR = ZHIT.headR * s * (isBoss(type) ? 0.85 : type === ZT.CHARGER ? 0.9 : 1);
   out.bodyY = ZHIT.bodyY * s;
   out.bodyR = ZHIT.bodyR * s * fat;
+  if (st === ZSTATE.BUBBLE) {
+    out.headY += BUBBLE.lift;
+    out.bodyY += BUBBLE.lift;
+  }
   return out;
 }
 

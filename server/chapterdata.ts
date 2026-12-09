@@ -61,7 +61,10 @@ export function objectiveCells(L: Level, s: Step, doors: number, taken?: Set<num
     for (let z = s.area.z0; z <= s.area.z1; z++)
       for (let x = s.area.x0; x <= s.area.x1; x++) add(x, z, lv);
   } else {
-    const m = s.kind === 'use' && s.target !== undefined ? L.def.pickups[s.target] : undefined;
+    const m =
+      (s.kind === 'use' || s.kind === 'ride') && s.target !== undefined
+        ? L.def.pickups[s.target]
+        : undefined;
     const tx = cellOf(s.at.x),
       tz = cellOf(s.at.z),
       lv = L.storeyOf(m ? m.y : (s.at.y ?? 0));

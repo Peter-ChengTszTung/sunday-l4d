@@ -94,6 +94,13 @@ function convoy(t: T) {
       done = true;
     },
     useMul: () => 1,
+    wakeQuiet: () => {},
+    quietWave: () => {},
+    msg: () => {},
+    startHoldout: () => {},
+    holdPlayer: () => {},
+    releasePlayer: () => {},
+    openSpot: (x, y, z) => ({ x, y, z }),
   };
   const q = new Quests(host);
   q.reset(0);

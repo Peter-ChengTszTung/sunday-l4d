@@ -3,6 +3,7 @@
 // A car goes off when shot, blasted, burnt or charged into: it rings, pulls the commons in, wakes the
 // sleepers and brings a horde. A nightlight goes off when a survivor stands in its cone; one hit breaks it.
 import { TILE, TRAP, TRAP_ST, PSTATE } from '../shared/constants';
+import { QUIET } from '../shared/quests';
 import type { Level, Trap } from '../shared/level';
 import type { GameEvent } from '../shared/protocol';
 import { shotEyeY, REACH_DY } from './tuning';
@@ -21,6 +22,8 @@ export interface TrapHost {
   trapsDark(): boolean;
   /** Trap `tr` went off: its lure (cars), its horde and the director's timer (see Room.trapNoise). */
   trapNoise(tr: Trap): void;
+  /** Report a discrete noise spike to an active `quiet` step. */
+  quietSpike(amount: number, x?: number, y?: number, z?: number): void;
 }
 
 /** Who set a trap off, for the 'trap' event: a survivor's id, 0 = nobody, -1 = a charging Charger. */
@@ -224,6 +227,7 @@ export class Traps {
     // The horde's event goes first, so the client's trap banner (CAR ALARM!) is the one left showing.
     this.h.alertNear(tr.x, tr.y, tr.z, car ? TRAP.car.wake : TRAP.light.wake);
     this.h.trapNoise(tr);
+    this.h.quietSpike(QUIET.spikes.trap ?? 60, tr.x, tr.y, tr.z);
     this.st[i] = TRAP_ST.RING; // armed() is false from here on, even if trapNoise set something else off
     this.h.events.push(['trap', i, TRAP_ST.RING, by]);
     const who = by > 0 ? this.h.players.get(by)?.name : undefined;

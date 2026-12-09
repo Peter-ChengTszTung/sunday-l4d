@@ -2,7 +2,7 @@
 import type { WebSocket } from 'ws';
 import type { Side } from './tuning';
 import type { ZombieSnap } from '../shared/protocol';
-import type { Pos3 } from '../shared/level';
+import type { LootKind, Pos3 } from '../shared/level';
 import type { ClimbLink } from './climbing';
 
 export interface Player {
@@ -198,6 +198,14 @@ export interface Zombie {
   /** Bosses and module-driven specials (server/specials): ZombieSnap[7] (shared/bosses.ts packAux), kept current by its module; 0 for everything else. */ aux: number;
   /** Bosses: the module's own state (server/bosses/*.ts), set by its `spawn`; undefined for everything else. */ bs?: unknown;
   /** Never culled as a straggler, however far the team has left it (an Under-Bed waiting at its hide spot). Set by its module. */ keep?: boolean;
+  /** Bubble Gun float: seconds remaining suspended in ZSTATE.BUBBLE. */ bubble?: number;
+  /** Bubble Gun grace: room time until which non-commons cannot be re-bubbled. */ bubbleGrace?: number;
+  /** Splash Turret slide: room time until which a stagger slide counts as a wet push (drowns over F.WATER). */ wetPush?: number;
+  /** Splash Turret push attribution: player id whose splash caused the push. */ wetBy?: number;
+  /** Set when killed by being washed into F.WATER (suppresses death blasts/puddles if needed). */ drowned?: boolean;
+  /** Pre-drown dry position so loot dropped on death stays on the pier/land rather than water. */
+  drownFrom?: Pos3;
+  /** Room time until which walk speed is reduced (Bubble pop / wet chill). */ slowUntil?: number;
 }
 
 /** The activity visible to clients. Hits, shoves and noises can all interrupt a sleeper between ticks. */
@@ -264,6 +272,29 @@ export interface Lure {
   w: number;
   field: Int16Array;
   tiles: number;
+}
+
+/** A floating Rubber Duck decoy (Ch6 thrown lure that draws commons and pops cleanly). */
+export interface Duck {
+  id: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  t: number;
+  by: number;
+  w: number;
+  node: number;
+  field: Int16Array;
+}
+
+/** A dynamic pickup dropped into the world at runtime (e.g. Tooth Fairy drop; id >= 10000). */
+export interface Drop {
+  id: number;
+  kind: LootKind;
+  x: number;
+  y: number;
+  z: number;
 }
 
 export interface Checkpoint {

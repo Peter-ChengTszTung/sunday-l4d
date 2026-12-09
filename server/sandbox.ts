@@ -556,7 +556,8 @@ export class Sandbox {
         return { msg: 'No quest step' };
       }
       const i =
-        (TEST_QUESTS as Record<string, number>)[kind] ?? fail('quest escort|carry|split|off');
+        (TEST_QUESTS as Record<string, number>)[kind] ??
+        fail('quest escort|carry|split|quiet|ride|off');
       this.room.runQuest(i);
       return { msg: `Quest step ${i} (${kind}) begun`, step: i };
     },

@@ -231,7 +231,25 @@ export type PropLook =
   /** A bare, oversized mattress on the ground, on 'bed' (chapter 5). */
   | 'mattress'
   /** A striped beach hut on stilts, on 'cabin' (chapter 5). */
-  | 'beachhut';
+  | 'beachhut'
+  /** Chapter 6 (docs/ch6-look-spec.md): Snoozle parade float on 'bus'. */
+  | 'float'
+  /** Beach lifeguard cabin on 'cabin'. */
+  | 'lifeguard'
+  /** Snoozeland carousel on 'tank'. */
+  | 'carousel'
+  /** Mirror house opaque maze panel on 'shelf'. */
+  | 'mirror'
+  /** Dream Wheel Ferris A-frame on 'pillar' (`big: true`). */
+  | 'ferris'
+  /** Strength-tester bell tower on 'beacon'. */
+  | 'highstriker'
+  /** Lavender Tanker 13 rail car on 'tank'. */
+  | 'tanker13'
+  /** Cloud Monorail freight loco on 'bus'. */
+  | 'monorail'
+  /** Giant smiling Snoozle mascot statue on a tiered plinth, on 'pillar'. */
+  | 'snoozle';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -296,7 +314,7 @@ export interface Door extends Rect {
   look?: DoorLook;
 }
 /** What a 'barricade' door is drawn as when it stands for a vehicle (Door.look; client only). */
-export type DoorLook = 'tanker' | 'container' | 'flatbed';
+export type DoorLook = 'tanker' | 'container' | 'flatbed' | 'float';
 /** When a live burst room goes (docs/burst-rooms.html): `fuse` 0.6–1.4 s after a survivor comes within 4 m of its door, `behind` once the whole team has walked past it, `either`: the server rolls one per run. */
 export type BurstTrigger = 'fuse' | 'behind' | 'either';
 export type BurstSpecial = 'charger' | 'leaper' | 'piggyback';
@@ -517,7 +535,14 @@ export type StepKind =
    */
   | 'escort'
   | 'carry'
-  | 'split';
+  | 'split'
+  /**
+   * Chapter 6's quest kinds (docs/ch6-contract.md; rules in server/quests.ts, numbers in shared/quests.ts):
+   * - quiet: reach Step.area while keeping the shared team noise meter under 100% (or trip it and fight through).
+   * - ride: start the Ferris wheel at Step.target (`use` + hold) and ride gondolas (PSTATUS.RIDE) over the fog.
+   */
+  | 'quiet'
+  | 'ride';
 export type HoldStageKind = 'wave' | 'breather' | 'specials' | 'brute' | 'final';
 /**
  * One stage of a staged holdout (server/room.ts, DIRECTOR.holdout). Stages run in order; their
@@ -623,10 +648,21 @@ export interface Step {
    */
   bossYaw?: number;
   bossSpots?: Vec2[];
-  /** Door ids (kind 'boss') that open when this step's boss dies, whatever the step itself is waiting for. */
+  /** Door ids (kind 'boss' or gated exit) that open when this step's boss dies, whatever the step itself is waiting for. */
   bossOpens?: number[];
+  /** Ferris wheel orbit geometry in metres for a `ride` step (shared/quests.ts ridePose). */
+  ride?: RideDef;
+  /** Radio lines fired once at the apex of a `ride` revolution. */
+  rideCue?: RadioLine[];
 }
-export type StepCue = 'lift' | 'tram';
+export interface RideDef {
+  cx: number;
+  hubY: number;
+  cz: number;
+  r: number;
+  yaw: number;
+}
+export type StepCue = 'lift' | 'tram' | 'float' | 'carousel' | 'ferris' | 'monorail';
 
 export interface Theme {
   /** Sky gradient horizon → mid → top. */ sky: [number, number, number];
@@ -901,6 +937,14 @@ export interface StepOpts {
    * A later `escort` leg of that vehicle starts from there. Step.park.
    */
   park?: [vehicle: number, to: number];
+  /** Ferris wheel geometry for `ride()` in tile coords (default hub at `target` / `at`, radius 8.5 m, hubY + 10.5 m). */
+  ride?: {
+    at: [number, number] | [number, number, number];
+    r?: number;
+    hubY?: number;
+    face?: MountDir;
+  };
+  rideCue?: RadioLine[];
 }
 
 /**
@@ -1652,6 +1696,7 @@ export class LevelBuilder {
           }
         : {}),
       ...(o.boss && o.bossOpens ? { bossOpens: o.bossOpens } : {}),
+      ...(o.rideCue ? { rideCue: o.rideCue } : {}),
       ...extra,
       ...(o.park ? { park: this.parkOf(o, extra) } : {}),
     });
@@ -1782,6 +1827,36 @@ export class LevelBuilder {
       'split',
       { ...o, at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(p.y / STOREY)] },
       { pair: [a, b] },
+    );
+  }
+  /** Chapter 6 Nap Pavilion stealth crossing: reach `area` while keeping shared team noise < 100% (or fight through if tripped). */
+  quiet(area: Rect, o: Omit<StepOpts, 'area'>): number {
+    return this.addStep('quiet', { ...o, area });
+  }
+  /** Chapter 6 Dream Wheel `ride` step: `target` is the start switch (`obj`), riders orbit via `ridePose`. */
+  ride(target: number, o: Omit<StepOpts, 'target'>): number {
+    const p = this.pickups[target];
+    if (!p || p.kind !== 'obj')
+      throw new Error(`ride step "${o.objective}": target ${target} is not an obj pickup`);
+    const spec = o.ride;
+    const baseY = (spec?.at[2] ?? Math.round(p.y / STOREY)) * STOREY;
+    const r = spec?.r ?? 8.5;
+    const rideDef: RideDef = {
+      cx: spec ? spec.at[0] * TILE : p.x,
+      hubY: spec?.hubY ?? baseY + 10.5,
+      cz: spec ? spec.at[1] * TILE : p.z,
+      r,
+      yaw: spec?.face ? this.yawOf(spec.face) : 0,
+    };
+    return this.addStep(
+      'ride',
+      {
+        ...o,
+        target,
+        hold: o.hold ?? 50,
+        at: o.at ?? [p.x / TILE, p.z / TILE, Math.round(p.y / STOREY)],
+      },
+      { ride: rideDef },
     );
   }
 

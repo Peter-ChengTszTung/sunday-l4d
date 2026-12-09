@@ -1,9 +1,9 @@
-// Chapter 5's quest kinds: what server and client share (docs/ch5-contract.md). The step kinds `escort`, `carry` and
-// `split` (shared/level.ts StepKind), their wire states, the escorted vehicle's geometry, and their tuning.
+// Chapter 5 and Chapter 6 quest kinds (docs/ch5-contract.md, docs/ch6-contract.md): `escort`, `carry`, `split`,
+// `quiet` and `ride` (shared/level.ts StepKind), their wire states, escorted vehicle and Ferris wheel geometry, and tuning.
 //
-// File ownership (phase 2): the contract section (VEHICLES .. pushOut) changes only by agreement. The tuning block
-// (ESCORT, CARRY, SPLIT) belongs to the quests agent. Keep this file dependency-free apart from shared/level types.
-import type { Vehicle, VehicleKind } from './level';
+// File ownership (phase 2): the contract section (VEHICLES .. ridePose) changes only by agreement. The tuning blocks
+// belong to the quests agent (`quests-ch6` for `QUIET` and `RIDE`). Keep this file dependency-free apart from shared/level types.
+import type { RideDef, Vehicle, VehicleKind } from './level';
 
 // ------------------------------------------------------------------ contract
 
@@ -30,6 +30,28 @@ export const CARRY_ST = { HOME: 0, HELD: 1, DROPPED: 2, DONE: 3 } as const;
  * BACK: it sprang back (the other did not follow in time). DONE: both thrown.
  */
 export const SPLIT_ST = { IDLE: 0, LIVE: 1, BACK: 2, DONE: 3 } as const;
+/**
+ * A `quiet` step's state (`SnapMsg.qx[1]`): CALM (director paused) or TRIPPED (noise hit 100%, horde awake).
+ */
+export const QUIET_ST = { CALM: 0, TRIPPED: 1 } as const;
+/**
+ * A `ride` step's state (`SnapMsg.qx[0]`): IDLE (waiting at boarding deck), RUNNING (rotating), DONE (finished).
+ */
+export const RIDE_ST = { IDLE: 0, RUNNING: 1, DONE: 2 } as const;
+
+/** Shared circular orbit calculation for a `ride` gondola at progress `p` (0..1, bottom -> apex -> bottom). */
+export function ridePose(
+  r: RideDef,
+  p: number,
+  out: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
+): typeof out {
+  const theta = -Math.PI / 2 + Math.max(0, Math.min(1, p)) * Math.PI * 2;
+  const u = Math.cos(theta) * r.r;
+  out.x = r.cx - Math.sin(r.yaw) * u;
+  out.y = r.hubY + Math.sin(theta) * r.r;
+  out.z = r.cz - Math.cos(r.yaw) * u;
+  return out;
+}
 
 /** Where one car of a vehicle is: its middle (metres) and the yaw it faces (0 = -z, PI/2 = -x, as Mount.yaw). */
 export interface CarPose {
@@ -213,3 +235,59 @@ export const CARRY = {
  * With a teammate alive, whoever threw the live one can't work the other: `nag` s between reminders of that.
  */
 export const SPLIT = { hold: 1.5, drain: 2, window: 6, soloWindow: 30, nag: 8 };
+
+/**
+ * Quiet (Chapter 6 Nap Pavilion, server/quests.ts; owner: quests-ch6).
+ * Shared team noise meter 0..100%. Continuous upright movement (> `moveSpeed` m/s) and torch ON scale by
+ * 1 / sqrt(standingCount). Decays at `decayRate`/s after `decayDelay` s without discrete spikes.
+ * Reaching 100% trips the pavilion (`QUIET_ST.TRIPPED`), wakes sleepers within `wakeRadius` m and spawns
+ * escalation waves every `waveEvery` s until the team reaches `Step.area`.
+ */
+export const QUIET = {
+  moveSpeed: 1.5,
+  moveRate: 3.5,
+  torchRate: 2.0,
+  decayRate: 8.0,
+  decayDelay: 1.5,
+  wakeRadius: 40,
+  waveEvery: 22,
+  wakeSpike: 5,
+  wakeCd: 0.5,
+  spikes: {
+    pistol: 10,
+    smg: 6,
+    bubble: 8,
+    rifle: 14,
+    stargazer: 14,
+    magnum: 14,
+    deagle: 14,
+    shotgun: 18,
+    autoshotgun: 18,
+    launcher: 25,
+    launcherBlast: 35,
+    firebomb: 20,
+    rattle: 18,
+    rattleBlast: 35,
+    duck: 18,
+    duckBlast: 35,
+    floatie: 28,
+    puffer: 30,
+    alarmRing: 25,
+    alarmOut: 50,
+    trap: 60,
+  } as Record<string, number>,
+};
+
+/**
+ * Ride (Chapter 6 Dream Wheel, server/quests.ts; owner: quests-ch6).
+ * `duration`: revolution seconds; `boardMaxProgress`: progress window near bottom to board;
+ * `cueRange`: apex progress window where Tanker 13 radio cue fires.
+ */
+export const RIDE = {
+  duration: 50,
+  boardMaxProgress: 0.08,
+  cueRange: [0.4, 0.6] as readonly [number, number],
+  boardRadius: 8,
+  defaultR: 8.5,
+  defaultHubOffset: 10.5,
+};

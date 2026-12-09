@@ -17,6 +17,7 @@ import {
   LEAPER,
   PUFFER,
   PIGGY,
+  BUBBLE,
   FEAT,
   shoveReaches,
   isCommon,
@@ -32,6 +33,7 @@ import {
   type WeaponDef,
 } from '../shared/constants';
 import { partLive, partWorld, bossParts, BPART } from '../shared/bosses';
+import { QUIET } from '../shared/quests';
 import type { Level } from '../shared/level';
 import type { ClientMsg, GameEvent } from '../shared/protocol';
 import { r2, EYE, shotEyeY, REACH_DY, BLAST_FF, GRABBER } from './tuning';
@@ -87,6 +89,17 @@ export interface CombatHost {
   carrying(p: Player): boolean;
   /** A survivor's shove reached `z`: true if it is a module-driven special and its module dealt with it (no stagger, no damage). */
   shoveSpecial(z: Zombie, p: Player): boolean;
+  // --- chapter 6 (docs/ch6-contract.md)
+  /** `p` is seated on an active Dream Wheel ride (PSTATUS.RIDE). */
+  riding(p: Player): boolean;
+  /** Bubble Gun hit: float a common in ZSTATE.BUBBLE or pop/chill a special. */
+  bubbleZombie(z: Zombie, p: Player): void;
+  /** Rubber Duck decoy throw landed. */
+  addDuck(x: number, y: number, z: number, yaw: number, by: Player, w: number): void;
+  /** Splash Turret water cone: wet push zombies, wash puddles/fires/goo, and splash-drown over F.WATER. */
+  splashCone(p: Player, wp: WeaponDef, e: [number, number, number] | null): void;
+  /** Report a discrete noise spike to an active `quiet` step. */
+  quietSpike(amount: number, x?: number, y?: number, z?: number): void;
 }
 
 /** The Snatcher lassoing `p`, if that is what holds them (not a Charger or a Piggyback). */
@@ -185,6 +198,12 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
     return;
   }
   room.alertNear(p.x, p.gy, p.z, 22);
+  const qSpike = QUIET.spikes[wp.id];
+  if (qSpike) room.quietSpike(qSpike, p.x, p.gy, p.z);
+  if (wp.id === 'splash') {
+    room.splashCone(p, wp, e);
+    return;
+  }
   if (wp.blast) {
     // Damage waits for the impact claim ('g'); remember where it was fired from.
     pushNade();
@@ -242,6 +261,7 @@ export function onFire(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: '
       nh > 0 && !front && !helmet,
       { kind: 'bullet', part: gut ? BPART.BELLY : part, sx: p.x, sz: p.z, inside: !!gut, w: wi },
     );
+    if (wp.id === 'bubble' && z.hp > 0) room.bubbleZombie(z, p);
   }
 }
 
@@ -422,6 +442,10 @@ function meleeHits(
       w: wi,
     });
     if (z.hp <= 0 || isBoss(z.type) || z.type === ZT.CHARGER || z.type === ZT.WEEPER) continue;
+    if (z.st === ZSTATE.BUBBLE) {
+      z.bubble = 0;
+      if (!isCommon(z.type)) z.bubbleGrace = room.time + BUBBLE.grace;
+    }
     const k = d || 1;
     z.stun = isCommon(z.type) ? M.stun : M.stun * 0.5;
     z.st = ZSTATE.STAGGER;
@@ -469,13 +493,21 @@ export function onBlast(room: CombatHost, p: Player, m: Extract<ClientMsg, { t: 
     !lobClear(room, n.x, ay, n.z, bx, by, bz)
   )
     return;
-  // Throwables: the landing starts a fire or a rattle instead of a blast.
+  // Throwables: the landing starts a fire, a rattle, or a rubber duck instead of a blast.
+  const bSpike = wp.thrown
+    ? QUIET.spikes[wp.id]
+    : (QUIET.spikes[wp.id + 'Blast'] ?? QUIET.spikes[wp.id]);
+  if (bSpike) room.quietSpike(bSpike, bx, gb, bz);
   if (wp.thrown === 'fire') {
     room.addFire(bx, gb, bz, p);
     return;
   }
   if (wp.thrown === 'lure') {
     room.addLure(bx, gb, bz, p, n.w);
+    return;
+  }
+  if (wp.thrown === 'duck') {
+    room.addDuck(bx, gb, bz, p.ry, p, n.w);
     return;
   }
   const power = blastPower(B, d);
@@ -531,6 +563,7 @@ export function applyBlast(
     if (zd > R || !room.L.hasLOS(bx, ly, bz, z.x, Math.max(zc, z.y + 0.3), z.z, room.doors))
       continue;
     if (isCommon(z.type) && zd < R * 0.8) {
+      if (z.st === ZSTATE.BUBBLE) z.bubble = 0;
       const a = Math.hypot(z.x - bx, z.z - bz) || 1;
       z.stun = 0.9;
       z.vx = ((z.x - bx) / a) * 8;
@@ -573,6 +606,7 @@ export function onShove(room: CombatHost, p: Player): void {
   p.shoveFat = fat + 1;
   const fx = -Math.sin(p.ry),
     fz = -Math.cos(p.ry);
+  let hitFloatie = false;
   for (const z of [...room.zombies.values()]) {
     const dx = z.x - p.x,
       dz = z.z - p.z,
@@ -580,6 +614,7 @@ export function onShove(room: CombatHost, p: Player): void {
     const T = ZTYPES[z.type];
     if (d > PLAYER.shoveRange + T.radius || d < 0.001 || Math.abs(z.y - p.gy) > REACH_DY) continue;
     if ((dx * fx + dz * fz) / d < 0.3) continue;
+    if (z.type === ZT.FLOATIE) hitFloatie = true;
     // Bosses don't budge (a module may react: BossDef.shoved).
     if (isBoss(z.type)) {
       room.shoveBoss(z, p);
@@ -612,20 +647,26 @@ export function onShove(room: CombatHost, p: Player): void {
       room.damageZombie(z, 8, p, false, SHOVE(p));
       continue;
     }
-    // A shove interrupts any windup, charge or ring. Chargers are heavy and barely budge.
-    const kick = z.type === ZT.CHARGER ? 3 : 9;
+    // A shove interrupts any windup, charge or ring. Chargers are heavy and barely budge; Floaties get a gentle bounce.
+    const kick = z.type === ZT.CHARGER ? 3 : z.type === ZT.FLOATIE ? 2 : 9;
     // Deadstop: a Leaper shoved out of its pounce is down for longer (and it can't pounce again straight away).
     const deadstop = z.type === ZT.LEAPER && z.st === ZSTATE.LEAP;
     if (deadstop) room.events.push(['feat', FEAT.DEADSTOP, p.id, z.id]);
     if (z.st === ZSTATE.LEAP) z.leapCd = z.type === ZT.PIGGYBACK ? PIGGY.leapCd : LEAPER.cooldown;
+    if (z.st === ZSTATE.BUBBLE) {
+      z.bubble = 0;
+      if (!isCommon(z.type)) z.bubbleGrace = room.time + BUBBLE.grace;
+    }
     // A Tinpot reels for longer: the window to shoot it while its guard is down.
     z.stun = deadstop
       ? LEAPER.deadstopStun
       : z.type === ZT.TINPOT
         ? 1.7
-        : isCommon(z.type)
-          ? 1.1
-          : 0.7;
+        : z.type === ZT.FLOATIE
+          ? 0.4
+          : isCommon(z.type)
+            ? 1.1
+            : 0.7;
     // A shoved Puffer can't burst on its own for a moment, so shove-and-back-off always gets you clear.
     if (z.type === ZT.PUFFER) z.sp = Math.max(z.sp, PUFFER.shoveGrace);
     z.vx = (dx / d) * kick;
@@ -633,6 +674,9 @@ export function onShove(room: CombatHost, p: Player): void {
     z.st = ZSTATE.STAGGER;
     z.dormant = false;
     room.damageZombie(z, 8, p, false, SHOVE(p));
+  }
+  if (hitFloatie && !p.pinned && p.mount < 0 && !room.riding(p)) {
+    room.events.push(['kb', p.id, r2(-fx * 7), r2(-fz * 7)]);
   }
   // Shoving a lassoed or ridden teammate knocks their captor loose; shoving one under a Night Nurse's sheet pulls it off.
   for (const q of room.players.values()) {

@@ -1,4 +1,5 @@
 // Wire protocol (JSON over WebSocket). Tuples keep snapshots compact.
+import type { LootKind } from './level';
 
 // [id, x, y, z, yaw, pitch, hp, state, weapon, meds (counts per kind, see constants.ts packMeds: a lone medkit is 1), reviveFrac, anim (the 'p' message's
 // `a` echoed: constants.ts ANIM bits), respawnIn, armor, throwables (counts per kind, see constants.ts packThrowables), mount (ChapterDef.mounts index
@@ -176,6 +177,15 @@ export type GameEvent =
   | ['cy', item: number, state: number, pid: number, x: number, z: number, y: number]
   // Split: switch `index` (0 or 1 of Step.pair) is now in SPLIT_ST `state`; `pid`: who threw it (0: it sprang back by itself).
   | ['sw', index: number, state: number, pid: number]
+  // --- Chapter 6 (docs/ch6-contract.md).
+  // Dynamic loot drop (Tooth Fairy killed while fleeing, id >= 10000; cleared on reset, caught up on join).
+  | ['drop', id: number, kind: LootKind, x: number, y: number, z: number]
+  // Floatie death ring pop at (x, z, y).
+  | ['pop', x: number, z: number, y: number]
+  // Zombie washed off pier into F.WATER by Splash Cannon at (x, z, y).
+  | ['splash', x: number, z: number, y: number]
+  // Splash Cannon cleared a hazard: kind 0 = goo puddle, 1 = fire patch.
+  | ['wash', kind: number, id: number]
   // --- Testing Room (dev only, docs/testing-room.md). A debug shape for the client overlay: `key` names it (a newer shape
   // with the same key replaces it), `kind` is shared/testcmd.ts DSHAPE (its `data` layout is listed there), `color` 0xRRGGBB,
   // shown for `ttl` s. Only sent while the room's overlay is on (server/sandbox.ts debugShape).
@@ -228,11 +238,14 @@ export type ServerMsg =
   // gt = the HoldGate stopping the holdout timer right now (absent: none): [gate index into Step.gates, progress 0-1 for an
   // area gate, id of the survivor on its spot (0 = nobody)].
   // qc also counts a `carry` step's delivered items (and a holdout's, when it has HoldGate.carry gates).
-  // qx (docs/ch5-contract.md; absent when the active step has none): the active quest step's live numbers.
+  // qx (docs/ch5-contract.md, docs/ch6-contract.md; absent when the active step has none): the active quest step's live numbers.
   //   escort: [ESCORT_ST state, progress 0-1 along this leg]
   //   split:  [progress0, left0, by0, progress1, left1, by1] per switch of Step.pair: hold progress 0-1 (1 = thrown),
   //           seconds left of its LIVE window (0 if not thrown), id of the survivor holding it now (0 = nobody)
+  //   quiet:  [noise01, tripped] (noise 0..1 of 100%, tripped 0 or 1)
+  //   ride:   [RIDE_ST state, progress01] (state 0..2, revolution progress 0..1)
   // vh (absent on maps without vehicles): per ChapterDef.vehicles entry, metres its lead car is along its track.
+  // dk (absent while no Wind-Up Ducks are waddling): flat [id, x, z, y, yaw, ...] for active ducks.
   | {
       t: 's';
       st: 'play' | 'won' | 'lost';
@@ -243,6 +256,7 @@ export type ServerMsg =
       qc: number;
       qx?: number[];
       vh?: number[];
+      dk?: number[];
       p: PlayerSnap[];
       z: ZombieWire[];
       ev: GameEvent[];

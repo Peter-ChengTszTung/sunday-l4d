@@ -1,8 +1,8 @@
-// Chapter 5's new special: what server and client share about the Under-Bed (docs/ch5-contract.md). Its behaviour is
-// server/specials/underbed.ts; the hide spots it uses are map data (shared/level.ts Hide, LevelBuilder.hide).
+// Chapter 5 and Chapter 6 specials: what server and client share about the Under-Bed (docs/ch5-contract.md) and
+// the Tooth Fairy (docs/ch6-contract.md).
 //
-// File ownership (phase 2): UBACT is the contract. The UNDERBED tuning block belongs to the specials agent.
-// (The Hardhat needs nothing here: its one rule is ZombieDef.noHead in shared/constants.ts.)
+// File ownership (phase 2): UBACT and TFACT are the contracts. UNDERBED and FAIRY tuning blocks belong to specials-kit.
+// (Hardhat and Floatie need nothing here: their rules live in shared/constants.ts and combat/room.)
 
 import type { DifficultyId } from './constants';
 
@@ -15,6 +15,15 @@ import type { DifficultyId } from './constants';
  *  - GRAB: holding a survivor's ankle (state PIN; the survivor is rooted, PSTATUS.ROOTED).
  */
 export const UBACT = { OUT: 0, HIDE: 1, GRAB: 2 } as const;
+
+/**
+ * Tooth Fairy's act, sent in the low 4 bits of ZombieSnap[7] aux; bit 16 (raw `aux & 16`, i.e. packAux flag 1)
+ * means she is carrying stolen loot (pouch glows gold).
+ */
+export const TFACT = { STALK: 0, TRIPPED: 1, FLEE: 2 } as const;
+export const packTfAux = (act: number, stolen: boolean): number => (act & 15) | (stolen ? 16 : 0);
+export const tfAct = (aux: number): number => (aux | 0) & 15;
+export const tfStolen = (aux: number): boolean => ((aux | 0) & 16) !== 0;
 
 // ------------------------------------------------------------------ tuning (owner: the specials agent)
 
@@ -67,4 +76,21 @@ export const UNDERBED = {
   gap: 7,
   most: [4, 5, 6, 7] as readonly number[],
   clear: 6,
+};
+
+/**
+ * Tooth Fairy (server/specials/fairy.ts; owner: specials-kit).
+ * Stalks a survivor; at <= `stealDist` m snatches one throwable (`duck -> rattle -> firebomb`) or small med
+ * (`espresso -> cocoa -> vitamins -> plaster`, never medkit/guns/melee/armor/carry) and sprints away for
+ * `fleeTime` s (`emptyFleeTime` s with a harmless 0-dmg jostle if empty-handed). Shoving her while stalking
+ * deals `tripDmg`, stuns `tripStun` s and knocks her back `tripKnock` m/s.
+ */
+export const FAIRY = {
+  stealDist: 1.45,
+  tripDmg: 8,
+  tripStun: 2.0,
+  tripKnock: 9.0,
+  fleeTime: 12.0,
+  emptyFleeTime: 6.0,
+  jostlePush: 2.0,
 };

@@ -160,13 +160,32 @@ export const BAYS: Bay[] = [
     at: [142.5, 52.5],
     cam: { at: [142.5, 38.5], yaw: S, pitch: -0.15 },
   },
+  // Chapter 6 (docs/ch6-contract.md).
+  {
+    id: 'daydream',
+    name: 'DAYDREAM YARD',
+    about: 'Quiet stealth zone and Ferris wheel ride test (quest quiet|ride)',
+    rect: { x0: 168, z0: 6, x1: 200, z1: 29 },
+    stand: [182.5, 26.5],
+    at: [176.5, 16.5],
+    cam: { at: [182.5, 28.5], yaw: N, pitch: -0.15 },
+  },
+  {
+    id: 'pier',
+    name: 'SPLASH PIER',
+    about: 'Splash Cannon mount facing deep water (F.WATER) for drown-kill testing',
+    rect: { x0: 155, z0: 36, x1: 200, z1: 50 },
+    stand: [177.5, 38.5],
+    at: [177.5, 46.5],
+    cam: { at: [177.5, 37.5], yaw: S, pitch: -0.1 },
+  },
 ];
 /** The spawn hub at the west end of the spine. */
 export const HUB: Bay = {
   id: 'hub',
   name: 'TESTING ROOM',
   about: 'Spawn hub',
-  rect: { x0: 2, z0: 31, x1: 166, z1: 34 },
+  rect: { x0: 2, z0: 31, x1: 198, z1: 34 },
   stand: [5.5, 32.5],
   at: [12.5, 32.5],
   cam: { at: [3.5, 32.5], yaw: E, pitch: 0 },
@@ -190,14 +209,14 @@ export const TEST_TRAPS = {
   light: [3, 4, 5],
   /** The hide row's security alarm (Trap.skin 'alarm'). */ alarm: [6],
 } as const;
-/** Chapter 5 (docs/ch5-contract.md): the quest yard's step indices ('quest escort' ...), its vehicle, its carry items and switches (pickup ids, set in build), and the hide row's Hide ids. */
-export const TEST_QUESTS = { escort: 1, carry: 2, split: 3 } as const;
+/** Chapter 5 & 6 (docs/ch5-contract.md, docs/ch6-contract.md): quest step indices ('quest escort' ...). */
+export const TEST_QUESTS = { escort: 1, carry: 2, split: 3, quiet: 4, ride: 5 } as const;
 export const TEST_VEHICLE = 0;
 export const TEST_HIDES = { car: 0, bed: 1 } as const;
 /** Burst-room ids: 0 fuse, 1 behind, 2 either with a Charger inside. */
 export const TEST_BURSTS = { fuse: 0, behind: 1, either: 2 } as const;
-/** Mount ids: minigun, cannon, rockets. */
-export const TEST_MOUNTS = { minigun: 0, cannon: 1, rockets: 2 } as const;
+/** Mount ids: minigun, cannon, rockets, splash. */
+export const TEST_MOUNTS = { minigun: 0, cannon: 1, rockets: 2, splash: 3 } as const;
 
 /** The rack in the weapon lane: one of every pickup (scripts and the 'give' command find them by kind). */
 export const RACK: LootKind[] = [
@@ -220,6 +239,8 @@ export const RACK: LootKind[] = [
   'ammo',
   'stargazer',
   'espresso',
+  'bubble',
+  'duck',
 ];
 
 const THEME: Theme = {
@@ -237,18 +258,18 @@ const THEME: Theme = {
 };
 
 function build() {
-  const W = 170,
+  const W = 204,
     H = 69;
   const b = new LevelBuilder(W, H, 2);
   const label = (text: string, x: number, z: number, size = 26, color = CREAM) =>
     b.label(text, x, z, size, color);
 
   // Spine and hub.
-  b.carve(2, 31, 166, 34, F.SIDEWALK);
+  b.carve(2, 31, 198, 34, F.SIDEWALK);
   label('TESTING ROOM', 9, 33, 30, GOLD);
   label('DEV ONLY', 9, 34.2, 16, PINK);
   // Spine lamps, but none in front of the dark room's doorway (x 103-105): its pool reached up the dog-leg.
-  for (let x = 8; x < 167; x += 12) if (Math.abs(x - 104) > 2) b.lamp(x, 31.2);
+  for (let x = 8; x < 199; x += 12) if (Math.abs(x - 104) > 2) b.lamp(x, 31.2);
   /** A doorway from a bay to the spine (rows z0..z1 at columns x0..x1). */
   const gap = (x0: number, z0: number, x1: number, z1: number) =>
     b.carve(x0, z0, x1, z1, F.SIDEWALK);
@@ -391,6 +412,20 @@ function build() {
   label('UNDER-BEDS', 142.5, 45, 16, GOLD);
   label('SECURITY ALARM', 142.5, 58, 16, GOLD);
 
+  // ---- Chapter 6 bays (docs/ch6-contract.md) ----
+  // Daydream yard: quiet zone + Ferris wheel ride switch.
+  b.carve(168, 6, 200, 29, F.CONCRETE);
+  gap(181, 30, 186, 30);
+  const wheelSw = b.obj('lever', 188, 14, 'Start test wheel');
+  label('QUIET', 173, 10, 16, GOLD);
+  label('RIDE', 190, 10, 16, TEAL);
+  // Splash pier: open timber deck ending directly at F.WATER (z 51..62).
+  b.carve(155, 36, 200, 50, F.WOOD);
+  b.carve(155, 51, 200, 62, F.WATER);
+  gap(175, 35, 180, 35);
+  b.mount('splash', 177, 40, '+z');
+  label('SPLASH CANNON', 177.5, 44, 16, TEAL);
+
   // Bay names on the floor by each doorway, and lamps in the open bays.
   for (const bay of BAYS) {
     const north = bay.rect.z1 < 31,
@@ -421,10 +456,17 @@ function build() {
     { x0: 2, z0: 31, x1: 2, z1: 31 },
     { objective: 'Testing Room: no objective', at: [3, 32.5] },
   );
-  // One step of each chapter 5 kind, begun with 'quest KIND' (TEST_QUESTS); each ends back at step 0.
+  // One step of each chapter 5 & 6 kind, begun with 'quest KIND' (TEST_QUESTS); each ends back at step 0.
   b.escort(0, 1, { objective: 'Test: escort the bus' });
   b.carry('testdrum', { x0: 156, z0: 20, x1: 159, z1: 23 }, { objective: 'Test: carry the drums' });
   b.split(swA, swB, { objective: 'Test: throw both switches' });
+  b.quiet({ x0: 170, z0: 8, x1: 175, z1: 12 }, { objective: 'Test: sneak through quiet zone' });
+  b.ride(wheelSw, {
+    objective: 'Test: ride the Ferris wheel',
+    hold: 15,
+    ride: { at: [192.5, 14.5], r: 7, hubY: 9, face: '+x' },
+    area: { x0: 187, z0: 12, x1: 190, z1: 16 },
+  });
   return b.done({
     id: 'testroom',
     title: 'Testing Room',

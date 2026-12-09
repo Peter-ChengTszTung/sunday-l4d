@@ -10,6 +10,8 @@ import * as ch3 from './ch3';
 import * as ch4 from './ch4';
 import * as ch5a from './ch5a';
 import * as ch5b from './ch5b';
+import * as ch6a from './ch6a';
+import * as ch6b from './ch6b';
 import { isTestRoom, testRoomLevel } from '../testroom';
 
 /**
@@ -28,7 +30,7 @@ interface ChapterModule {
   META: ChapterMeta;
   build(): ChapterDef;
 }
-const MODULES: ChapterModule[] = [ch1, ch2, ch3, ch4, ch5a, ch5b];
+const MODULES: ChapterModule[] = [ch1, ch2, ch3, ch4, ch5a, ch5b, ch6a, ch6b];
 
 /** Every map in play order. `index` is the chapter id on the wire and in room lists; `no`, `part` (0 = a one-map chapter) and `campaign` are for display and for nextChapter. */
 export const CHAPTERS = MODULES.map((m, i) => ({

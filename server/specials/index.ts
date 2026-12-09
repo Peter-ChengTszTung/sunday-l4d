@@ -5,9 +5,10 @@
 // slot while awake (SLOTTED), and shoves reach it as `shovedSpecial`.
 import type { BossDef } from '../bosses/types';
 import { underbed } from './underbed';
+import { fairy } from './fairy';
 
 const DEFS: (BossDef | undefined)[] = [];
-for (const d of [underbed]) for (const t of d.types) DEFS[t] = d;
+for (const d of [underbed, fairy]) for (const t of d.types) DEFS[t] = d;
 
 /** The module driving specials of `type`, or undefined. */
 export const specialDef = (type: number): BossDef | undefined => DEFS[type];

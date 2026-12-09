@@ -11,7 +11,7 @@ import { ZT, ZTYPES } from './constants';
 // ------------------------------------------------------------------ contract
 
 /** A step's boss (Step.boss, shared/level.ts): which signature boss comes when the step begins. */
-export type BossId = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer';
+export type BossId = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer' | 'sheep';
 /** The zombie type a step's boss spawns as (the Pillow Pile starts at its largest size). */
 export const BOSS_TYPE: Record<BossId, number> = {
   snacker: ZT.SNACKER,
@@ -19,6 +19,7 @@ export const BOSS_TYPE: Record<BossId, number> = {
   pillow: ZT.PILLOW_L,
   bell: ZT.BELL,
   snorer: ZT.SNORER,
+  sheep: ZT.SHEEP,
 };
 export const BOSS_IDS = Object.keys(BOSS_TYPE) as BossId[];
 /** The BossId of a signature boss type (any Pillow size is 'pillow'), or null. */
@@ -28,6 +29,7 @@ export function bossIdOf(type: number): BossId | null {
   if (type === ZT.PILLOW_L || type === ZT.PILLOW_M || type === ZT.PILLOW_S) return 'pillow';
   if (type === ZT.BELL) return 'bell';
   if (type === ZT.SNORER) return 'snorer';
+  if (type === ZT.SHEEP) return 'sheep';
   return null;
 }
 
@@ -67,13 +69,26 @@ export const BACT = {
     /** Bubble popped: spluttering awake, taking SNORER.chokeMul x damage (SNORER.choke s). */ CHOKE: 3,
     /** Rolling over to another lane (SNORER.roll s). */ ROLL: 4,
   },
+  // Counting Sheep (docs/ch6-contract.md): patrolling the ring, winding up, pouncing/charging, recovering.
+  sheep: {
+    PATROL: 0,
+    WINDUP: 1,
+    POUNCE: 2,
+    CHARGE: 3,
+    RECOVER: 4,
+  },
 } as const;
 /** Flag bits (auxFlags), per boss. */
 export const BFLAG = {
   /** Snacker: someone is inside (the belly glows and is a hit part). */ SNACKER_FULL: 1,
   /** Nurse: IV bag i popped is bit (1 << i), i = 0..2. */ NURSE_BAG0: 1,
   /** Nurse: all bags popped, enraged. */ NURSE_ENRAGED: 8,
+  /** Counting Sheep: this sheep is the currently lit target (flags low 4 bits = sheep number 1..9). */ SHEEP_LIT: 16,
 } as const;
+/** Counting Sheep's stitched number (1..9) from ZombieSnap[7] aux. */
+export const sheepNum = (aux: number): number => auxFlags(aux) & 15;
+/** Whether this sheep is currently the lit target (1.0x damage) from ZombieSnap[7] aux. */
+export const sheepLit = (aux: number): boolean => (auxFlags(aux) & BFLAG.SHEEP_LIT) !== 0;
 
 /**
  * Weak-spot hit parts (shot claim `[zid, body, head, part]`, HitInfo.part). 0 = the ordinary head/body spheres.
@@ -114,6 +129,8 @@ const PARTS: Record<number, PartSphere[]> = {
   [ZT.BELL]: [{ part: BPART.CLAPPER, f: 0.18, r: 0, y: 1.55, rad: 0.16 }],
   // Snorer: the nose bubble at full size, over his face on the side the team comes from. (Owner: the boss agent.)
   [ZT.SNORER]: [{ part: BPART.BUBBLE, f: 0.45, r: 0, y: 0.62, rad: 0.2 }],
+  // Counting Sheep: no weak-spot PartSphere; ZTYPES[ZT.SHEEP] (hp 1050, speed 5.0, scale 1.15, radius 0.48, fat 1.1)
+  // uses whole-body lit/unlit damage scaling via BFLAG.SHEEP_LIT in aux (server/bosses/sheep.ts).
 };
 for (const [type, list] of Object.entries(PARTS)) {
   const s = ZTYPES[+type].scale;
@@ -225,6 +242,15 @@ export const BFX = {
   /** Grabbed survivor `a`'s ankle. at: the Under-Bed. */ UB_GRAB: 51,
   /** Flushed out (b: 1 = by a teammate's shove or its victim's fire, 0 = shot while hiding or time up); a: its victim's id, or 0. at: where it crawls out. */ UB_OUT: 52,
   /** Its victim `a` hurt it: b: 0..1 of UNDERBED.breakDmg so far. at: the Under-Bed. */ UB_HIT: 53,
+  // Counting Sheep (docs/ch6-contract.md)
+  /** Active target number changed to `a` (1..9); `b` = sheep remaining. at: the lit sheep. */ SHEEP_COUNT: 60,
+  /** Windup before pounce or charge (`a` = windup s, `b` = 1 charge / 0 pounce). at: the sheep. */ SHEEP_WINDUP: 61,
+  /** Sheep hit (`a` = shooter id, `b` = 1 if lit / 0 if dim). at: the sheep. */ SHEEP_HIT: 62,
+  /** Fence hop cue over the Parade Plaza hurdle. at: the sheep. */ SHEEP_HOP: 63,
+  // The Tooth Fairy (a special, shared/specials.ts; its effects ride 'bfx' too)
+  /** Snatched loot from survivor `a` (`b` = 1 stole item / 0 empty-handed jostle). at: the Tooth Fairy. */ TF_STEAL: 70,
+  /** Shoved flat before stealing (`a` = shover id, `b` = stun s). at: the Tooth Fairy. */ TF_TRIP: 71,
+  /** Fled off the map after timer ran out (loot lost). at: the Tooth Fairy. */ TF_ESCAPE: 72,
 } as const;
 
 // ------------------------------------------------------------------ tuning (one block per boss, owned by its agent)
@@ -399,4 +425,48 @@ export const SNORER = {
   wakeMin: 5,
   farMul: 0,
   farHint: 15,
+};
+/**
+ * Counting Sheep (boss-sheep agent; server/bosses/sheep.ts).
+ *
+ * - Root spawn (`!parent`) spawns `soloCount` (5) sheep for <=1 player, else `count` (9), numbered `1..total`.
+ * - Active target starts at `#1` (`BFLAG.SHEEP_LIT`) and cycles ascending through living sheep on lit kill or every
+ *   `litTime` s (`enragedLitTime` s when <= `enragedLeft` remain). Killing an unlit sheep does not advance `litNum`;
+ *   the last living sheep stays lit.
+ * - Damage scaling: lit takes `litMul` (1.0x); unlit takes `unlitMul` (0.1x) across all `HitInfo` kinds.
+ * - While > `enragedLeft` remain, the flock patrols `Step.bossSpots` (or a `ringR` synthesized ring via `openSpot`)
+ *   with `hopDist` hurdle hops (`BFX.SHEEP_HOP`) and periodic pounces (`ZSTATE.LEAP`, `pounceDmg` + knockdown).
+ * - At <= `enragedLeft` remaining, they enrage into `enragedSpeed` pursuit, straight-line charges (`ZSTATE.CHARGE`,
+ *   wall stun/recover for `chargeWallRecover`), and close swat (`swatPush`).
+ */
+export const SHEEP = {
+  count: 9,
+  soloCount: 5,
+  litMul: 1.0,
+  unlitMul: 0.1,
+  litTime: 8.0,
+  enragedLitTime: 6.0,
+  enragedLeft: 3,
+  enragedSpeed: 6.2,
+  pounceEvery: [3.5, 2.5] as readonly [number, number],
+  pounceRange: 14,
+  windup: 0.65,
+  pounceTime: 0.65,
+  pounceSpeed: 14,
+  pounceDmg: 15,
+  pounceKd: 0.9,
+  pouncePush: 6,
+  recover: 0.8,
+  chargeWindup: 0.75,
+  chargeTime: 1.4,
+  chargeSpeed: 13.5,
+  chargeCd: 4.5,
+  chargeDmg: 15,
+  chargeKd: 1.0,
+  chargePush: 10,
+  chargeWallRecover: 0.9,
+  swatPush: 5,
+  hopDist: 2.5,
+  ringR: 7,
+  stuckChase: 1.5,
 };

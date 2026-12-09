@@ -157,6 +157,7 @@ export const DIRECTOR = {
       [ZT.DROOLER]: [18, 28],
       [ZT.SNATCHER]: [22, 32],
       [ZT.PIGGYBACK]: [20, 30],
+      [ZT.TOOTH_FAIRY]: [26, 38],
     } as Record<number, readonly [number, number]>,
     maxWait: 22,
     blownWait: 3,
@@ -174,6 +175,7 @@ export const DIRECTOR = {
       [ZT.ALARM]: [0.6, 0.25, 0], // has to be found to matter
       [ZT.SNATCHER]: [0.2, 0.55, 0.2], // pulls from a side street
       [ZT.PIGGYBACK]: [0.1, 0.4, 0.45], // jumps the back marker
+      [ZT.TOOTH_FAIRY]: [0.3, 0.45, 0.25], // flanks in for a quick snatch
     } as Record<number, readonly [number, number, number]>,
     // Lone wolf (2+ players): a survivor further than `lonerDist` m (walking, if they can't see each
     // other) from every standing teammate for `lonerTime` s is singled out until back within
@@ -222,12 +224,13 @@ export const DIRECTOR = {
     spawn: [14, 26] as const,
   },
   /** Chance a common spawns as an uncommon variant, once INTRO has introduced it. */
-  // The Hardhat (chapter 5 on: INTRO.at / from [20]): about one common in twelve, on top of the Tinpots and Raincoats,
-  // a flat share of every common spawned (no per-area mix). Chapters 1-4 never roll it, so their draws are unchanged.
-  uncommon: { [ZT.TINPOT]: 0.07, [ZT.RAINCOAT]: 0.06, [ZT.HARDHAT]: 0.08 } as Record<
-    number,
-    number
-  >,
+  // The Hardhat (chapter 5 on: INTRO.at / from [20]) and Pool Floatie (chapter 6 on: [23]).
+  uncommon: {
+    [ZT.TINPOT]: 0.07,
+    [ZT.RAINCOAT]: 0.06,
+    [ZT.HARDHAT]: 0.08,
+    [ZT.FLOATIE]: 0.08,
+  } as Record<number, number>,
   /**
    * Ambient trickle (BUILD_UP/SUSTAIN only, outside holdouts): one running walker every `every` s
    * (minus `perPlayer` s per survivor) while fewer than `target[0] + target[1] * n` commons are up.

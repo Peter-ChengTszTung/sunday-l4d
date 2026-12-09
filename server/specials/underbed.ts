@@ -140,7 +140,7 @@ function tickHide(z: Zombie, h: BossHost, s: St): void {
     reach: Player | null = null,
     rd = Infinity;
   for (const p of h.candidates(z)) {
-    if (p.pinned || p.kdT > 0 || Math.abs(p.gy - z.y) > REACH_DY) continue;
+    if (p.pinned || p.kdT > 0 || h.riding(p) || Math.abs(p.gy - z.y) > REACH_DY) continue;
     const d = Math.hypot(p.x - z.x, p.z - z.z);
     if (d > UNDERBED.notice || !lowLine(z, p, h)) continue;
     near = true;

@@ -2,7 +2,7 @@
 // pillow.ts, bell.ts) exporting a BossDef; server/bosses/index.ts registers them. The Room implements BossHost
 // and calls the hooks; modules never import server/room.ts or server/combat.ts.
 import type { DifficultyId } from '../../shared/constants';
-import type { Level, Pos3 } from '../../shared/level';
+import type { Level, LootKind, Pos3 } from '../../shared/level';
 import type { GameEvent } from '../../shared/protocol';
 import type { Corpse, HitInfo, Player, Zombie } from '../types';
 
@@ -128,6 +128,12 @@ export interface BossHost {
   stagger(z: Zombie, secs: number, vx: number, vz: number): void;
   /** The centre of the open floor tile nearest (x, y, z) on its storey (where a thing dropped or rolled may lie). */
   openSpot(x: number, y: number, zz: number): Pos3;
+  /** Walk `z` away from the survivors for `dt` s at `T.speed * mult` (used by fleeing specials such as the Tooth Fairy). */
+  flee(z: Zombie, dt: number, mult?: number): void;
+  /** Drop a dynamic pickup of `kind` at (x, y, z) on the floor (snapped to the nearest open spot) and return its id. */
+  dropLoot(kind: LootKind, x: number, y: number, zz: number): number;
+  /** True if `p` is seated on an active Dream Wheel ride (PSTATUS.RIDE; immune to ground grabs). */
+  riding(p: Player): boolean;
 }
 /** A step boss's arena: where it was put, the way it faces (yaw: 0 = -z, PI/2 = -x) and the other spots it may use. */
 export interface BossArena {

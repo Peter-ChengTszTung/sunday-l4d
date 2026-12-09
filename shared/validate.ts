@@ -64,7 +64,7 @@ function checkHoldScript(s: Step, where: string, errors: string[], warnings: str
   const sc = s.holdScript;
   if (!sc) return;
   const hold = s.hold ?? (s.kind === 'holdout' ? 60 : 0);
-  if (!hold || (s.kind !== 'holdout' && s.kind !== 'use')) {
+  if (!hold || (s.kind !== 'holdout' && s.kind !== 'use' && s.kind !== 'ride')) {
     errors.push(`${where}: holdScript needs a holdout (a holdout step, or a use step with hold)`);
     return;
   }
@@ -200,7 +200,7 @@ function checkTraps(L: Level, errors: string[], warnings: string[]): void {
     if (!s.hold) return;
     const open = L.doorsAfter(i);
     let stand: number[];
-    if (s.kind === 'use' && s.target !== undefined) {
+    if ((s.kind === 'use' || s.kind === 'ride') && s.target !== undefined) {
       const p = def.pickups[s.target],
         tx = cellOf(p.x),
         tz = cellOf(p.z),
@@ -396,7 +396,7 @@ export function validateChapter(L: Level): ChapterReport {
     let d = INF,
       next = pos,
       note: string | undefined;
-    if (s.kind === 'reach' || s.kind === 'gather') {
+    if (s.kind === 'reach' || s.kind === 'gather' || s.kind === 'quiet') {
       if (!s.area) {
         errors.push(`${name(i)} has no area`);
         continue;
@@ -411,7 +411,7 @@ export function validateChapter(L: Level): ChapterReport {
         );
       if (s.kind === 'gather' && cells.length < 6)
         warnings.push(`${name(i)}: gather area is small (${cells.length} tiles) for 4 players`);
-    } else if (s.kind === 'use') {
+    } else if (s.kind === 'use' || s.kind === 'ride') {
       const p = s.target !== undefined ? def.pickups[s.target] : undefined;
       if (!p || p.kind !== 'obj') {
         errors.push(`${name(i)}: target is not an obj pickup`);
@@ -420,7 +420,11 @@ export function validateChapter(L: Level): ChapterReport {
       const cells = useCells(p.x, p.z, p.y).filter((c) => !L.blocked(c, open));
       d = best(dist, cells);
       next = cells.find((c) => dist[c] === d) ?? pos;
-      if (s.hold) holdSeconds += s.hold;
+      if (s.kind === 'ride') {
+        if (s.area && !rectNodes(s.area, open).length)
+          errors.push(`${name(i)}: ride boarding area has no walkable tiles`);
+        holdSeconds += s.hold ?? 50;
+      } else if (s.hold) holdSeconds += s.hold;
     } else if (s.kind === 'collect') {
       const items = def.pickups.filter((p) => p.kind === 'item' && p.group === s.group);
       // Greedy tour through the items.
@@ -564,9 +568,13 @@ export function validateChapter(L: Level): ChapterReport {
       for (const p of s.bossSpots ?? [])
         if (!L.inBounds(cellOf(p.x), cellOf(p.z)) || L.blocked(cell(p), open))
           errors.push(`${name(i)}: a bossSpots point is not on open floor`);
-      for (const d of s.bossOpens ?? [])
-        if (def.doors[d]?.kind !== 'boss')
-          errors.push(`${name(i)}: bossOpens door ${d} is not a door of kind 'boss'`);
+      for (const d of s.bossOpens ?? []) {
+        const k = def.doors[d]?.kind;
+        if (k !== 'boss' && k !== 'fence' && k !== 'shutter')
+          errors.push(`${name(i)}: bossOpens door ${d} is not a 'boss', 'fence' or 'shutter' door`);
+        if (s.opens.includes(d))
+          errors.push(`${name(i)}: bossOpens door ${d} must not also be in opens`);
+      }
     } else if (s.bossOpens || s.bossSpots || s.bossYaw !== undefined)
       errors.push(`${name(i)}: bossOpens / bossSpots / bossFace need a boss`);
     checkHoldScript(s, name(i), errors, warnings);
@@ -766,7 +774,7 @@ export function validateChapter(L: Level): ChapterReport {
     // A use step's stand is its machine (a solid tile): search from the tiles round it, as the reachability check does.
     const open = L.doorsAfter(i),
       from =
-        s.kind === 'use'
+        s.kind === 'use' || s.kind === 'ride'
           ? useCells(s.at.x, s.at.z, s.at.y ?? 0).filter((c) => !L.blocked(c, open))
           : [cell(s.at)];
     const near = L.distanceField(from, open);
@@ -788,7 +796,7 @@ export function validateChapter(L: Level): ChapterReport {
     }
     const open = L.doorsAfter(i),
       stand =
-        s.kind === 'use'
+        s.kind === 'use' || s.kind === 'ride'
           ? useCells(s.at.x, s.at.z, s.at.y ?? 0).filter((c) => !L.blocked(c, open))
           : [cell(s.at)];
     const d = L.distanceField(stand, open);
@@ -869,10 +877,10 @@ export function validateChapter(L: Level): ChapterReport {
   for (const d of def.doors)
     if (
       d.look !== undefined &&
-      (d.kind !== 'barricade' || !['tanker', 'container', 'flatbed'].includes(d.look))
+      (d.kind !== 'barricade' || !['tanker', 'container', 'flatbed', 'float'].includes(d.look))
     )
       errors.push(
-        `door ${d.id} at ${d.x0},${d.z0}: look '${d.look}' is only for 'barricade' doors ('tanker', 'container' or 'flatbed')`,
+        `door ${d.id} at ${d.x0},${d.z0}: look '${d.look}' is only for 'barricade' doors ('tanker', 'container', 'flatbed' or 'float')`,
       );
   for (const d of def.doors)
     if (d.kind === 'boss' && def.steps.some((s) => s.opens.includes(d.id)))

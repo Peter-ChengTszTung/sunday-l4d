@@ -3,15 +3,27 @@
 // snapshot; this module owns everything inside one of these steps and tells the room when it is done
 // (QuestHost.finishStep). Numbers, and what each one is for: shared/quests.ts (ESCORT, CARRY, SPLIT).
 import {
+  ANIM,
   PLAYER,
   PSTATE,
+  STOREY,
+  TILE,
   ZSTATE,
   ZTYPES,
   isBoss,
   isRooter,
   type DifficultyId,
 } from '../shared/constants';
-import { F, vehicleAt, type Level, type Rect, type Step, type Vehicle } from '../shared/level';
+import {
+  F,
+  vehicleAt,
+  type Level,
+  type Pos3,
+  type Rect,
+  type RideDef,
+  type Step,
+  type Vehicle,
+} from '../shared/level';
 import type { GameEvent } from '../shared/protocol';
 import {
   ESCORT,
@@ -20,12 +32,17 @@ import {
   CARRY_ST,
   SPLIT,
   SPLIT_ST,
+  QUIET,
+  QUIET_ST,
+  RIDE,
+  RIDE_ST,
   VEHICLES,
   carPose,
+  ridePose,
   pushOut,
   type CarPose,
 } from '../shared/quests';
-import { DIFFICULTY, REACH_DY, r2 } from './tuning';
+import { DIFFICULTY, REACH_DY, isCrouched, r2 } from './tuning';
 import type { Player, Zombie } from './types';
 
 /** What the quests need from the room (Room implements it). */
@@ -53,6 +70,20 @@ export interface QuestHost {
   finishStep(): void;
   /** How fast `p`'s hands are (1; ESPRESSO.use while buzzing): multiply hold-to-use progress by it. */
   useMul(p: Player): number;
+  /** Wake sleepers near a tripped quiet zone and feed line. */
+  wakeQuiet(x: number, y: number, z: number): void;
+  /** Trigger a horde wave when a quiet zone trips. */
+  quietWave(): void;
+  /** Push a feed line. */
+  msg(text: string): void;
+  /** Start a step's holdout timer & horde (for ride steps). */
+  startHoldout(s: Step): void;
+  /** Hold a riding survivor at seat world coordinates. */
+  holdPlayer(p: Player, x: number, y: number, z: number): void;
+  /** Release a riding survivor onto open ground with TP_GRACE so stale client packets do not snap back. */
+  releasePlayer(p: Player, x: number, y: number, z: number): void;
+  /** Nearest open walkable tile centre on the same storey. */
+  openSpot(x: number, y: number, z: number): Pos3;
 }
 
 /** A carry item that is not at home. `t`: room time it was last picked up or put down. */
@@ -134,6 +165,20 @@ export class Quests {
   private nagAt = -Infinity;
   /** Scratch: each car's pose this tick (shoulder). */
   private poses: CarPose[] = [];
+  /** Chapter 6 `quiet` step state (QUIET_ST), noise meter [0..100], last noise timestamp, and tripped wave timer. */
+  private qState: number = QUIET_ST.CALM;
+  private qNoise = 0;
+  private qNoiseAt = -Infinity;
+  private qWaveT = 0;
+  private prevPos = new Map<number, { x: number; z: number }>();
+  /** Chapter 6 `ride` step state (RIDE_ST), elapsed ride time, wheel angle, apex cue flag, active ride step, and riding survivor ids -> seat index. */
+  private rState: number = RIDE_ST.IDLE;
+  private rT = 0;
+  private rAng = 0;
+  private rCueSent = false;
+  private rStep: Step | null = null;
+  private riders = new Map<number, number>();
+  private rOut = { x: 0, y: 0, z: 0 };
 
   constructor(private readonly h: QuestHost) {}
 
@@ -149,8 +194,24 @@ export class Quests {
    */
   reset(done: number, tell = false): void {
     const steps = this.h.L.def.steps;
-    // `tell`: no 'reset' event goes with this one (the Testing Room's `quest`), so clients are told each item is home.
-    if (tell) this.home();
+    // `tell`: no 'reset' event goes with this one (the Testing Room's `quest`), so clients are told each item is home
+    // and any seated Dream Wheel riders are set back down onto solid ground.
+    if (tell) {
+      this.home();
+      if (this.riders.size) {
+        const deck =
+          this.rStep?.kind === 'ride' && this.rStep.ride
+            ? this.rideDeck(this.rStep, this.rStep.ride)
+            : null;
+        for (const pid of this.riders.keys()) {
+          const p = this.h.players.get(pid);
+          if (p && p.st !== PSTATE.DEAD) {
+            const at = deck ?? this.h.openSpot(p.x, this.h.L.floorBelow(p.x, p.y, p.z), p.z);
+            this.h.releasePlayer(p, at.x, at.y, at.z);
+          }
+        }
+      }
+    }
     this.s = this.vehicles.map((v) => vehicleAt(steps, v.id, done));
     this.v = this.vehicles.map(() => 0);
     this.parks.clear();
@@ -220,6 +281,17 @@ export class Quests {
     this.blockT = 0;
     this.pushing = false;
     this.crowdT = 0;
+    this.qState = QUIET_ST.CALM;
+    this.qNoise = 0;
+    this.qNoiseAt = -Infinity;
+    this.qWaveT = 0;
+    this.prevPos.clear();
+    this.rState = RIDE_ST.IDLE;
+    this.rT = 0;
+    this.rAng = 0;
+    this.rCueSent = false;
+    this.rStep = null;
+    this.riders.clear();
     for (let i = 0; i < this.v.length; i++) this.v[i] = 0;
   }
   /** Every item that is held or lying about goes back where it came from ('cy' HOME, nobody's doing). */
@@ -249,6 +321,9 @@ export class Quests {
     }
     if (s.kind === 'split')
       return this.sw.flatMap((w) => [r2(Math.min(1, w.prog)), r2(w.left), w.by]);
+    if (s.kind === 'quiet') return [r2(Math.min(1, this.qNoise / 100)), this.qState];
+    if (s.kind === 'ride')
+      return [this.rState, r2(Math.min(1, this.rT / Math.max(0.01, RIDE.duration)))];
     return undefined;
   }
   /** Survivor `p` has a carry item on their shoulder (PSTATUS.CARRY; sidearm only, see server/combat.ts). */
@@ -809,5 +884,203 @@ export class Quests {
     this.updateEscort(dt);
     this.updateCarry();
     this.updateSplit(dt);
+    this.updateQuiet(dt);
+    this.updateRide(dt);
+  }
+
+  // ------------------------------------------------------------------ quiet & ride (Chapter 6)
+  /** True while a `quiet` step is active and the noise meter has not tripped (director pauses ambient/specials). */
+  quietCalm(): boolean {
+    return this.h.activeStep?.kind === 'quiet' && this.qState === QUIET_ST.CALM;
+  }
+
+  /** Add noise (0..100%) to an active `quiet` step; trips wave at 100%. */
+  addNoise(amount: number, x?: number, y?: number, z?: number): void {
+    const s = this.h.activeStep;
+    if (!s || s.kind !== 'quiet' || !(amount > 0)) return;
+    this.qNoise = Math.min(100, this.qNoise + amount);
+    this.qNoiseAt = this.h.time;
+    if (this.qNoise >= 100 && this.qState === QUIET_ST.CALM) {
+      this.qState = QUIET_ST.TRIPPED;
+      this.qWaveT = 0;
+      const p = this.h.standing().find((q) => !this.h.benched(q)) ?? this.h.standing()[0];
+      this.h.wakeQuiet(x ?? p?.x ?? 0, y ?? p?.gy ?? 0, z ?? p?.z ?? 0);
+      this.h.quietWave();
+      this.h.msg('Too loud — keep quiet!');
+    }
+  }
+
+  /** True if survivor `p` is currently seated on an active `ride` step. */
+  riding(p: Player): boolean {
+    return this.rState === RIDE_ST.RUNNING && this.riders.has(p.id);
+  }
+
+  /** True while the Dream Wheel ride is in progress (keeps holdouts from finishing the step mid-orbit). */
+  rideRunning(): boolean {
+    return this.rState === RIDE_ST.RUNNING;
+  }
+
+  private canBoard(q: Player): boolean {
+    return q.st === PSTATE.ALIVE && !q.pinned && q.kdT <= 0 && q.mount < 0 && !this.h.benched(q);
+  }
+
+  private onBoardingZone(q: Player, s: Step, r: RideDef): boolean {
+    if (s.area && this.h.L.inRect(q.x, q.gy, q.z, s.area)) return true;
+    return (
+      Math.hypot(q.x - r.cx, q.z - r.cz) <= RIDE.boardRadius &&
+      Math.abs(q.gy - (r.hubY - r.r)) <= REACH_DY * 2
+    );
+  }
+
+  private rideDeck(s: Step, r: RideDef): Pos3 {
+    if (s.area) {
+      const a = s.area,
+        lv = a.lv ?? 0,
+        y = lv * STOREY,
+        cx = ((a.x0 + a.x1 + 1) / 2) * TILE,
+        cz = ((a.z0 + a.z1 + 1) / 2) * TILE;
+      let best: Pos3 | null = null,
+        bestD = Infinity;
+      for (let tz = a.z0; tz <= a.z1; tz++)
+        for (let tx = a.x0; tx <= a.x1; tx++) {
+          if (this.h.L.solidAt(tx, tz, this.h.doors, lv)) continue;
+          const c = this.h.L.centre(this.h.L.node(tx, tz, lv)),
+            d = Math.hypot(c.x - cx, c.z - cz);
+          if (d < bestD) {
+            bestD = d;
+            best = c;
+          }
+        }
+      return best ?? this.h.openSpot(cx, y, cz);
+    }
+    return this.h.openSpot(r.cx, Math.max(0, r.hubY - r.r), r.cz);
+  }
+
+  /** Start a `ride` step when a survivor presses E on its switch (`Room.onUse`). */
+  startRide(p: Player, s: Step): void {
+    if (s.kind !== 'ride' || !s.ride || this.rState !== RIDE_ST.IDLE) return;
+    if (s.target !== undefined) this.h.take(s.target);
+    this.rState = RIDE_ST.RUNNING;
+    this.rT = 0;
+    this.rAng = 0;
+    this.rCueSent = false;
+    this.rStep = s;
+    this.riders.clear();
+    const r = s.ride;
+    const stand = this.h.standing().filter((q) => !this.h.benched(q));
+    let seat = 0;
+    if (this.canBoard(p)) {
+      if (this.carrying(p)) this.drop(p);
+      this.riders.set(p.id, seat++);
+    }
+    for (const q of stand) {
+      if (q.id === p.id || !this.canBoard(q)) continue;
+      if (this.onBoardingZone(q, s, r)) {
+        if (this.carrying(q)) this.drop(q);
+        this.riders.set(q.id, seat++);
+      }
+    }
+    ridePose(r, 0, this.rOut);
+    for (const pid of this.riders.keys()) {
+      const q = this.h.players.get(pid);
+      if (q) this.h.holdPlayer(q, this.rOut.x, this.rOut.y, this.rOut.z);
+    }
+    if (s.hold && !this.h.holding) this.h.startHoldout(s);
+    if (s.target !== undefined) this.h.events.push(['use', p?.id ?? 0, s.target]);
+    this.h.msg(s.objective || 'Hold on until the ride finishes!');
+  }
+
+  private updateQuiet(dt: number): void {
+    const s = this.h.activeStep;
+    if (!s || s.kind !== 'quiet') {
+      if (this.prevPos.size) this.prevPos.clear();
+      return;
+    }
+    const stand = this.h.standing().filter((p) => !this.h.benched(p));
+    const scale = stand.length > 0 ? 1 / Math.sqrt(stand.length) : 1;
+    const seen = new Set<number>();
+    let noisy = false;
+    for (const p of stand) {
+      seen.add(p.id);
+      let pRate = 0;
+      const prev = this.prevPos.get(p.id);
+      if (prev && dt > 0 && !isCrouched(p) && !p.pinned) {
+        const spd = Math.hypot(p.x - prev.x, p.z - prev.z) / dt;
+        if (spd > QUIET.moveSpeed) pRate += QUIET.moveRate;
+      }
+      if (p.anim & ANIM.TORCH) pRate += QUIET.torchRate;
+      if (pRate > 0) {
+        noisy = true;
+        this.addNoise(pRate * scale * dt, p.x, p.gy, p.z);
+      }
+      this.prevPos.set(p.id, { x: p.x, z: p.z });
+    }
+    for (const pid of this.prevPos.keys()) if (!seen.has(pid)) this.prevPos.delete(pid);
+    if (
+      !noisy &&
+      this.qState === QUIET_ST.CALM &&
+      this.h.time - this.qNoiseAt >= QUIET.decayDelay
+    ) {
+      this.qNoise = Math.max(0, this.qNoise - QUIET.decayRate * dt);
+    }
+    if (this.qState === QUIET_ST.TRIPPED) {
+      this.qWaveT += dt;
+      if (this.qWaveT >= QUIET.waveEvery) {
+        this.qWaveT = 0;
+        this.h.quietWave();
+      }
+    }
+    if (s.area && stand.some((p) => this.h.L.inRect(p.x, p.gy, p.z, s.area!))) {
+      this.h.finishStep();
+    }
+  }
+
+  private updateRide(dt: number): void {
+    const s = this.h.activeStep;
+    if (!s || s.kind !== 'ride' || !s.ride || this.rState !== RIDE_ST.RUNNING) return;
+    const r = s.ride;
+    const dur = RIDE.duration;
+    this.rT += dt;
+    const prog = Math.min(1, this.rT / dur);
+    this.rAng = prog * Math.PI * 2;
+    if (prog <= RIDE.boardMaxProgress) {
+      let seat = this.riders.size;
+      for (const q of this.h.standing()) {
+        if (this.riders.has(q.id) || !this.canBoard(q)) continue;
+        if (this.onBoardingZone(q, s, r)) {
+          if (this.carrying(q)) this.drop(q);
+          this.riders.set(q.id, seat++);
+        }
+      }
+    }
+    ridePose(r, prog, this.rOut);
+    for (const pid of this.riders.keys()) {
+      const p = this.h.players.get(pid);
+      if (!p || p.st !== PSTATE.ALIVE || p.pinned) {
+        this.riders.delete(pid);
+        if (p && p.st !== PSTATE.DEAD) {
+          const deck = this.rideDeck(s, r);
+          this.h.releasePlayer(p, deck.x, deck.y, deck.z);
+        }
+        continue;
+      }
+      this.h.holdPlayer(p, this.rOut.x, this.rOut.y, this.rOut.z);
+    }
+    if (!this.rCueSent && prog >= RIDE.cueRange[0] && prog <= RIDE.cueRange[1]) {
+      this.rCueSent = true;
+      if (s.rideCue?.length) {
+        for (const [who, line] of s.rideCue) this.h.msg(`${who}: ${line}`);
+      }
+    }
+    if (this.rT >= dur) {
+      this.rState = RIDE_ST.DONE;
+      const deck = this.rideDeck(s, r);
+      for (const pid of this.riders.keys()) {
+        const p = this.h.players.get(pid);
+        if (p) this.h.releasePlayer(p, deck.x, deck.y, deck.z);
+      }
+      this.riders.clear();
+      if (!this.h.holding) this.h.finishStep();
+    }
   }
 }

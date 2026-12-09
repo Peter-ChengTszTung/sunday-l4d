@@ -74,8 +74,8 @@ export const COMMANDS: Record<string, { use: string; help: string }> = {
     help: "Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does, put an Under-Bed under a hide spot (hides: roll and fill every spot as an attempt's start does)",
   },
   quest: {
-    use: 'quest escort|carry|split|off',
-    help: "Begin the quest yard's escort, carry or split step (off: back to no objective)",
+    use: 'quest escort|carry|split|quiet|ride|off',
+    help: "Begin a quest bay's escort, carry, split, quiet or ride step (off: back to no objective)",
   },
   hazard: { use: 'hazard goo|fire [WHERE] [r=M] [life=S]', help: 'A goo puddle or a fire patch' },
   freeze: {
