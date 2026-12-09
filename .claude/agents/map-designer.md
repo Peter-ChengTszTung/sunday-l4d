@@ -32,6 +32,16 @@ Workflow:
 3. Run `npm run typecheck && npm test`.
    Useful skills (Skill tool): `level-design`, `procedural-gen`.
 
+## Props you don't have
+
+You place props; you don't design them, and you can't start other agents. The kit is `PropType` and `PropLook` in `shared/level.ts`, plus any look spec or hero-prop brief you were pointed at.
+
+- Build with the kit. When the map needs a prop the kit lacks, place the closest existing one at the right footprint as a stand-in, and mark it with a `// PROP REQUEST: <name>` comment on that line.
+- Don't add entries to `PropType` or `PropLook`, and don't write prop geometry or colours.
+- End every report with a **Prop requests** section, one line per prop: name, chapter and tile position (`x, z, lv`), footprint in tiles and rough height in metres, what it is for (cover, landmark, story beat, blocker), whether players or zombies must path around or see over it, and the stand-in used. Write "none" when there are none.
+
+The main session passes that list to `art-director` (spec) and then `renderer` (build); you swap the stand-ins once the new props exist.
+
 ## Testing Room
 
 Testing Room: a dev-only, server-backed sandbox map (`shared/testroom.ts`, chapter id 99) with labelled bays, sandbox commands, bot teammates and a deterministic headless scenario runner. Full reference: `docs/testing-room.md`.

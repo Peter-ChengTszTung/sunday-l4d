@@ -37,12 +37,24 @@ its owner with the exact failure.
    *Gate:* `npm run typecheck && npm test && npm run test:scenarios` green with the placeholder map; a
    `netcode-reviewer` pass if the protocol changed; the ownership table gives every file exactly one owner.
 
-4. **Build.** Start the phase 2 agents in parallel, one per row of the ownership table, each with a brief from
-   [briefs.md](briefs.md). Typical cast: one `map-designer` per part, `story-writer` (text and zh-hant),
-   `zombie-ai-designer` and `gameplay-tuner` (enemies, boss, tuning), `art-director` then `renderer` (looks and hero
-   props), `sound-designer`, `ui-designer`. While they run, answer their contract questions and make every contract
-   change yourself, then tell each affected agent.
-   *Gate:* every agent reports done against its own acceptance checks, with nothing in its "blocked" list.
+4. **Build.** Start the phase 2 agents, one per row of the ownership table, each with a brief from
+   [briefs.md](briefs.md), in this order:
+   - **Look first.** `art-director` writes the chapter's look spec before any map work: palette, mood, the hero-prop
+     briefs from the direction, and the kit props the chapter leans on (`PropType` and `PropLook` in
+     `shared/level.ts`) with their footprints in tiles. Agents that don't depend on the look start alongside it:
+     `story-writer` (text and zh-hant), `zombie-ai-designer` and `gameplay-tuner` (enemies, boss, tuning),
+     `sound-designer`, `ui-designer`.
+   - **Then map and props.** With the look spec written, start one `map-designer` per part, pointed at the spec, and
+     `renderer` on the hero props.
+   - **Then prop requests.** Agents can't start each other, so you route them. Each `map-designer` report ends with a
+     **Prop requests** list for props the kit lacks, placed as stand-ins. Send the list to `art-director` for specs,
+     then to `renderer` to build; add any new `PropType` or `PropLook` entry yourself as a contract change; then the
+     part's `map-designer` swaps the stand-ins.
+
+   While they run, answer their contract questions and make every contract change yourself, then tell each affected
+   agent.
+   *Gate:* every agent reports done against its own acceptance checks, with nothing in its "blocked" list; every prop
+   request is built and placed, with no `PROP REQUEST` comment left in the chapter files.
 
 5. **Verify.** Run `verifier` for the whole check suite (`package.json` scripts: typecheck, test, scenarios, the
    `check:*` map checks, `bake:cull N` then `check:cull`, `check:i18n`). Then the **shot list**: open the level viewer
