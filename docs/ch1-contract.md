@@ -44,7 +44,7 @@ Run `npm run typecheck && npm test && npm run test:scenarios`. No wire change: t
 - Labels that other code keys on (keep the exact text; `client/src/areas.ts`): `TONY'S PIZZA`, `SUDS & BUBBLES`,
   `LATHER LAUNDRY`, `PELL PLAZA PARKING`, `LEVEL 2`, `RAMP UP: LEVEL 2`, `PAY STATION`, `RAMP UP: ROOF`, a label ending
   in `DINER`, one containing `UNDERPASS`, and `CITY HALL`. The City Hall facade is drawn at a fixed rect relative to the
-  `CITY HALL` label (`areas.ts` FACADE_RULES `[-21, 11, 21, 17]`, in metres from the label): keep that relation, or tell
+  `CITY HALL` label (`areas.ts` FACADE_RULES `[-21, 11, 21, 17]`, in tiles from the label): keep that relation, or tell
   the director the new rect so the renderer changes it.
 - Critical path within ±15 % of today's 3.4 km, every stretch inside `shared/validate.ts`'s rules, estimated play time
   near today's 49–85 min.
@@ -63,7 +63,7 @@ The route is a spiral round a goal you can see but can't reach. Build the geogra
 3. **A shape per beat.** Wide straight avenue with cars all facing north (1.2); a corner shop (1.3); a vertical climb
    (garage, 1.4–1.5); an open square with fog pouring from City Hall seen from above (1.5–1.6); a tight three-alley
    maze with ladders up (1.7); a junction arena with a footbridge perch (1.8); a small, quiet square with the 3:00 clock
-   (1.9); a cosy diner (1.10); a serpentine market of shuttered stalls under lanterns into the wide food court boss
+   (1.9); a cosy diner (1.10); a serpentine market of stalls left stocked and lit under lanterns into the wide food court boss
    arena (1.11–1.11a); a long straight lantern-lit canal and a dark three-wide arch (1.12); a shop you walk through
    (1.13); the open river edge with the tower across the water (1.13); a terminal (1.14); an elevated bridge looking
    back over the alleys you swept (1.15); a dark yard split by a stalled train (1.16); an open square and a bay (1.17–1.20).

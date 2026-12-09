@@ -10,6 +10,8 @@ An audit of every chapter's props, decorations, signs, objective machines, quest
 
 ## 0. Renderer facts behind many of the mismatches
 
+> **Out of date for chapter 1 and for the table below.** `docs/ch1-props-revamp.md` (section 0) re-checked these facts against the current `world.ts`: `shelf`, `gen`, `crate`, `barrier`, `bench` and `terminal` now honour `color`, the billboard draws Snoozle the sheep with `SLEEP TIGHT, MALLOW BAY!`, and chapter 1 was rebuilt and its props revamped, so the chapter 1 rows and line numbers further down no longer apply.
+
 A lot of the chapter code passes a `color` to say what a prop is ("vending machines", "the soup pot", "skylight glass"). Several prop types **ignore `color`**, so the hint never reaches the screen. Fix these once in `world.ts` and dozens of mismatches below get smaller, before any new model exists.
 
 | Type               | How it's drawn (world.ts)                                                                            | Ignores `color`? | What the chapters use it for                                                                                                                       |
