@@ -294,7 +294,7 @@ export function build() {
     'Trucker\'s cap, LOU stitched on the brim. Smells of diesel and pie. Inside the band: "If found, return to channel 9."',
   );
   clue(45.5, 98, S, 'furrow');
-  clue(46.6, 100.3, S, 'cap'); // beside the note
+  clue(47.5, 100.6, S, 'cap'); // a tile east of the note, against the bank's railing
   b.pick('ammo', 30, 96);
   for (const [x, z] of [
     [56, 96.4],
@@ -529,7 +529,7 @@ export function build() {
   // ------------------------------------------------------------------
   // 3. The pile-up, the boxed-in motel front, the rockfall and the service lane (5.21)
   // ------------------------------------------------------------------
-  // Just short of the motel a pile-up of cars, every one with a Snoozle alarm, chokes the road: the way through is the
+  // Just short of the motel a pile-up of cars, some with a Snoozle alarm, chokes the road: the way through is the
   // 3-tile gap between the wrecks and the sea wall (an Under-Bed under one wreck). The pile-up runs on across the
   // motel's front (the office door boxed in), the car park's entrance is chained (CAR PARK FULL) behind more cars, and
   // past the motel a rockfall off the headland buries the road. The way in is the service lane up the motel's east side,
@@ -977,9 +977,12 @@ export function build() {
   // Pell's trail: a line of footprints in the sand drifts, one bare foot and one slipper (the trail that guides here).
   for (const [x, z, r] of [
     [189.5, 91, N],
+    [190.5, 87.5, E], // the turn east out of the lane
     [195, 86.5, E],
+    [200.5, 87, E],
     [203.5, 84, N],
     [203.5, 79, N],
+    [203.5, 75.5, N], // on to the crossing
   ] as const)
     clue(x, z, r, 'prints');
   b.label('REAR LANE', 189.5, 93, 10, CREAM, N);
@@ -1028,7 +1031,7 @@ export function build() {
   bldg(204, 62, 210, 67, 2 * STOREY);
   b.carve(205, 63, 209, 66, F.INTERIOR);
   b.carve(207, 67, 207, 67, F.INTERIOR);
-  b.prop('shelf', 205, 63, 2, 1, { look: 'leverframe' }); // the lever frame's locking
+  b.prop('crate', 205, 63, 2, 1); // stores in the locking room
   b.fill(213, 64, 213, 66);
   b.walls(213, 64, 213, 66, WALL.FENCE, 1.2);
   b.stairs(211, 64, 212, 66, '-z');
@@ -1040,6 +1043,8 @@ export function build() {
   b.carve(210, 63, 210, 63, F.WOOD);
   b.carve(211, 62, 212, 63, F.CONCRETE); // the landing at the top of the stairs
   const points = b.obj('lever', 206, 64, 'Throw the points in the signal box');
+  // The lever frame along the north wall behind the points lever (two corner tiles no path uses).
+  b.prop('counter', 205, 63, 2, 1, { look: 'leverframe' });
   b.label('POINTS: LOOP SIDING', 207, 65.5, 7, GOLD, N);
   b.note(
     209,
@@ -1151,12 +1156,12 @@ export function build() {
   // Pell's trail through the yard: an empty HX-9 Pillow Mist bottle ("complimentary") on the track.
   clue(150, 71.5, WEST, 'bottle');
   // Ma Crumb's cream house paint on her own stacks to the office, then the Guard's gold stencils to the roadblock.
-  b.waysign('spray', 150, 63, S, { wall: '-x', text: 'OFFICE', color: CRUMB }); // left into cut N1
-  b.waysign('spray', 151, 73, WEST, { wall: '+z', text: 'OFFICE', color: CRUMB }); // right onto the rail lane
-  b.waysign('spray', 122, 71, S, { wall: '-x', text: 'OFFICE', color: CRUMB }); // left into cut S1, not the crane yard
-  b.waysign('spray', 124, 85, WEST, { wall: '+z', text: 'OFFICE', color: CRUMB }); // right onto the south lane
-  b.waysign('spray', 88, 82, N, { wall: '-x', text: 'ROADBLOCK', color: 0xffd43b }); // right into cut S2
-  b.waysign('spray', 89, 70, WEST, { wall: '-z', text: 'ROADBLOCK', color: 0xffd43b }); // left to the west gate
+  b.waysign('plate', 150, 63, S, { wall: '-x', text: 'OFFICE', color: CRUMB }); // left into cut N1
+  b.waysign('plate', 151, 73, WEST, { wall: '+z', text: 'OFFICE', color: CRUMB }); // right onto the rail lane
+  b.waysign('plate', 122, 71, S, { wall: '-x', text: 'OFFICE', color: CRUMB }); // left into cut S1, not the crane yard
+  b.waysign('plate', 124, 85, WEST, { wall: '+z', text: 'OFFICE', color: CRUMB }); // right onto the south lane
+  b.waysign('plate', 88, 82, N, { wall: '-x', text: 'ROADBLOCK', color: 0xffd43b }); // right into cut S2
+  b.waysign('plate', 89, 70, WEST, { wall: '-z', text: 'ROADBLOCK', color: 0xffd43b }); // left to the west gate
   for (const [x, z] of [
     [176, 60.6],
     [151, 70.4],
@@ -1255,7 +1260,7 @@ export function build() {
     b.lamp(x, z);
   // Okafor's section's olive stencils on the depot: on the salt barn as the team comes in under the flyover, and on the
   // office block two tiles from the mess room door.
-  b.waysign('spray', 58, 79, WEST, { wall: '+z', text: 'MESS ROOM', color: ARMY });
+  b.waysign('plate', 58, 79, WEST, { wall: '+z', text: 'MESS ROOM', color: ARMY });
   b.waysign('spray', 44, 80, WEST, { wall: '+z', text: 'MESS ROOM', color: ARMY });
   b.density(10, 59, 63, 92, 0.3);
 
@@ -1893,10 +1898,7 @@ export function build() {
     objective: 'Sneak round the back of the motel',
     opens: [linenPool],
     radio: [
-      [
-        'Nori',
-        'Every car in that pile-up has an alarm. One stray shot and the whole street sings.',
-      ],
+      ['Nori', 'Some cars in that pile-up have alarms. One stray shot and the whole street sings.'],
       ['Pip', 'Stealth section! Nobody sneeze.'],
       ['Mochi', "Front's boxed in. Tradesman's entrance! Round the back, past the bins!"],
       ['Dot', 'The Forty Winks? Oh, I know it. Lovely pool. Terrible jingle.'],

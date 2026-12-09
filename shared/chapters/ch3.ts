@@ -703,7 +703,6 @@ export function build() {
     [76, 110],
   ])
     b.prop('pillar', x, z, 2, 2, { color: YELLOW, look: 'crane' });
-  b.prop('container', 67, 103, 5, 2, { color: YELLOW }); // machinery house
   b.prop('gen', 68, 111);
   b.prop('barrel', 65, 107);
   b.prop('crate', 80, 106);
@@ -723,7 +722,15 @@ export function build() {
   b.label('DIESEL ONLY', 101.5, 88.5, 10, RED, 0);
   b.lamp(97, 82);
   b.lamp(102, 90);
-  b.deco('canopy', 94, 79, { x1: 100, z1: 82, y: 4.4, color: YELLOW }); // the diesel island's roof
+  // The diesel island's roof on four posts (pillars reach 4.2 m, the canopy's underside), clear of the pumps.
+  for (const [x, z] of [
+    [94, 79],
+    [99, 79],
+    [94, 81],
+    [99, 81],
+  ])
+    b.prop('pillar', x, z, 1, 1, { color: 0x9aa0b4 });
+  b.deco('canopy', 94, 79, { x1: 100, z1: 82, y: 4.2, color: YELLOW });
   // Diesel for Bertha.
   b.item('fuel', 'diesel', 97, 82, 'diesel can'); // fuel point
   b.item('fuel', 'diesel', 69, 108, 'diesel can'); // crane base
@@ -1305,7 +1312,7 @@ export function build() {
   b.label('HARBOUR OFFICE', 138.5, 113, 11, CREAM);
   for (const x of [80, 96, 112, 126, 146, 160, 174]) b.lamp(x, x % 2 ? 117.4 : 122.6);
   // Way sign (3.10): the harbour's board on the walkway facing the pier gate: west, not east.
-  b.waysign('board', 168, 121, WEST, { face: N, text: 'DRAWBRIDGE' });
+  b.waysign('board', 168, 118, WEST, { face: N, text: 'DRAWBRIDGE' }); // a step out of the gate
 
   // ------------------------------------------------------------------
   // 11. Drawbridge control tower: three stacked floors (hall, switchgear, control room)
@@ -1362,7 +1369,9 @@ export function build() {
     'Lower the drawbridge (BIG RED BUTTON)',
     'redbutton',
   );
-  b.label('BIG RED BUTTON', 91.5, 112.6, 11, RED);
+  // Its face turned north, to the team coming off flight B at the north-west (b.obj takes no turn).
+  b.props[b.props.length - 1].rot = N;
+  b.label('BIG RED BUTTON', 91.5, 113.4, 11, RED); // on the floor in front of it
   b.label('BALCONY: RIVER VIEW', 91.5, 116.4, 9, TEAL);
   b.label('STAIRS DOWN', 89.6, 110.5, 9, CREAM, E);
   b.pick('ammo', 96, 113);
@@ -1663,7 +1672,7 @@ export function build() {
   // First visit: Bertha in sight, but the Guard's board at the bridge foot sends the team south down the
   // connector to Fish Dock Road. Second visit: the Guard's spray on the back siding points north to her, and the
   // mission's sleepers left their slippers up the lane toward the noise of her fuelling at 2:45.
-  b.waysign('board', 80, 142, S, { face: N, color: GUARD_BOARD, text: 'FISH DOCK RD' });
+  b.waysign('board', 82, 142, S, { face: N, color: GUARD_BOARD, text: 'FISH DOCK RD' }); // beside the track
   b.label('FISH DOCK ROAD', 80, 171.5, 16, SODIUM);
   b.lamp(76.6, 177.4);
   b.lamp(83.4, 177.4);
@@ -1935,17 +1944,16 @@ export function build() {
   b.pick('rattle', 168, 236); // for the run back
   b.label('COMMAND POST', 159, 240.5, 14, RED, E);
   b.label('STAIRS UP', 173.5, 240.4, 10, GOLD, 0);
-  b.lamp(161.4, 238.4);
+  b.lamp(161.4, 234.6); // north of the CP's lightbox, so it does not stand in front of it
   b.lamp(168, 240);
-  // The CP named in lights on its west wall, and its siren beside the door (Dot: "the cabin with the siren").
-  lightbox(162, 237.2, WEST, 'COMMAND POST', {
+  // The CP named in lights on its west wall, and its siren on the roof, drawn with the wall block (client/src/areas.ts; Dot: "the cabin with the siren").
+  lightbox(162, 237.4, WEST, 'COMMAND POST', {
     y: 3.0,
     w: 2,
     h: 0.9,
     color: 0xfff1c9,
     color2: 0x5a6b3a,
   });
-  b.prop('beacon', 161, 242, 1, 1, { look: 'siren', rot: WEST });
   b.waysign('spray', 171, 237, N, { wall: '+x', color: GUARD_SPRAY, text: 'SGT UPSTAIRS' });
   b.level(1);
   b.fill(162, 234, 176, 247);
@@ -2091,7 +2099,7 @@ export function build() {
   b.walls(6, 180, 25, 194, WALL.BUILDING, 6);
   b.carve(8, 182, 23, 193, F.SAFE);
   const missionEntry = b.door(14, 194, 16, 194, 'shutter', "SEAFARERS' MISSION");
-  b.label("SEAFARERS' MISSION", 15.5, 196.8, 14, SODIUM, 0);
+  b.label("SEAFARERS' MISSION", 15.5, 195.7, 14, SODIUM, 0); // on the step, clear of the TEA ALL NIGHT board
   b.lamp(13.4, 195.4);
   b.lamp(17.6, 195.4);
   b.prop('bed', 8, 184, 2, 1, { color: MISSION_NAVY });

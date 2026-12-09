@@ -848,8 +848,8 @@ export function build() {
     'whiteboard',
   );
   b.lamp(DG, 36);
-  // 5.15: where the bus boils over, in through the gate (x 322-326).
-  b.waysign('road', DG + 3, 40, N, { text: 'HIGHWAYS DEPOT', color: HIGHWAYS });
+  // 5.15: where the bus boils over, clear of the fence, its arrow up through the gate (x 322-326).
+  b.waysign('road', DG + 1, 42, N, { text: 'HIGHWAYS DEPOT', color: HIGHWAYS });
   // The gritter garage: two orange gritters, ploughs up for the summer, open along its south front.
   b.fill(D0 + 4, 12, D0 + 20, 23);
   b.walls(D0 + 4, 12, D0 + 20, 23, WALL.BUILDING, 6);
@@ -905,7 +905,7 @@ export function build() {
   b.lamp(TX - 13, 51);
   // The fan house stair, cut into the north wall beside the station: a 2-wide flight up to the roof (storey 2).
   b.stairs(TX - 2, 34, TX - 1, 39, '-z');
-  b.lamp(TX - 2.5, 41);
+  b.lamp(TX - 4.5, 41); // between the station's and the fan house's sprays, in front of neither
   // The tunnel crew's yellow spray: the station's door (5.16), the stair's foot (5.17), and at the foot coming back
   // down, along the headwall to the portal (5.18).
   b.waysign('spray', TX - 10, 40, E, { wall: '-z', text: 'MAINT STATION', color: TUNNEL_CREW });
@@ -1094,8 +1094,9 @@ export function build() {
   b.fill(148, 52, 149, 55);
   b.walls(148, 52, 149, 55, WALL.BUILDING, 6);
   b.label('PIER 14', 148.5, 56.6, 10, CREAM, E);
-  // 5.7: the scaffold stair's foot on pier 14: the one key that is upstairs.
-  b.waysign('spray', 147, 55, N, { wall: '+x', text: 'JOINT REPAIR', color: SURVEY });
+  // 5.7: on pier 14's south face, round the corner from the scaffold stair's foot: the one key that is upstairs.
+  // (Its west face at z 55 can carry a drawn door; x 149 on the south face never does.)
+  b.waysign('spray', 149, 56, WEST, { wall: '-z', text: 'JOINT REPAIR', color: SURVEY });
   b.pick('ammo', 144, 56);
   b.pick('medkit', 142, 50);
   // The compound fence and its gate; the site board.

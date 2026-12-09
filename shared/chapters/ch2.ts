@@ -957,7 +957,8 @@ export function build() {
     b.lamp(x, z);
   // Plumley's aisle boards, out for the late opening: in at the staff door, then the mirror gap.
   b.waysign('board', 174, 17, E, { text: 'HOME & BEDDING', color: WS_PLUM });
-  b.waysign('board', 180, 22, S, { text: 'HOME & BEDDING', color: WS_PLUM });
+  // At the aisle between the counters, facing the way in from the staff door (west): turn right for the mirror gap.
+  b.waysign('board', 183, 18, S, { face: WEST, text: 'HOME & BEDDING', color: WS_PLUM });
   // The sleepers walked straight through the mirror panel.
   for (const z of [17, 22, 26.5]) b.trail(182, z, S);
   // Shoes and handbags: shoe walls and fitting benches, a fitting-room pocket on the south wall.
@@ -1808,9 +1809,10 @@ export function build() {
     [89, 34],
   ])
     b.lamp(x, z);
-  // The roof crew's stencils: down off the roof flight, east past hut D to the shutter.
+  // The roof crew's stencil: down off the roof flight, east past hut D to the shutter; then a board in front of the
+  // shutter (the terrace's east edge is the bridge's glazing, which takes no paint).
   b.waysign('spray', 81, 28, E, { wall: '+z', text: 'SKYBRIDGE', color: WS_ROOF });
-  b.waysign('spray', 98, 22, N, { wall: '+x', text: 'GALLERIA', color: WS_ROOF });
+  b.waysign('board', 97, 22, E, { text: 'GALLERIA', color: WS_ROOF });
   // The skybridge control panel and shutter.
   const skyPanel = b.obj('lever', 98, 17, 'Raise the skybridge shutter (LOUD)');
   const skyShutter = b.door(99, 19, 99, 21, 'shutter', 'SKYBRIDGE');
@@ -1844,11 +1846,11 @@ export function build() {
     b.prop('pillar', x, z, 1, 1, { color: 0xffe0b0 });
   b.label('BAYSIDE GALLERIA', 142, 26.5, 28, PINK);
   b.label('GRAND BALLROOM 1931', 142, 18.6, 14, LEMON);
-  // The chandelier over the old dance floor (4.6 m across, its underside 2.6 m up), lit by a ring of lamps.
+  // The chandelier over the old dance floor (4.6 m across, its underside 2.6 m up), lit by a ring of lamps round
+  // it (none under its hub: the chandelier's own bulbs are the light there).
   b.deco('chandelier', 142.5, 22.5, { y: 2.6, w: 2.3 });
   for (let a = 0; a < 8; a++)
     b.lamp(142.5 + Math.cos((a * Math.PI) / 4) * 4, 22.5 + Math.sin((a * Math.PI) / 4) * 4);
-  b.lamp(142.5, 22.5);
   b.prop('bench', 125, 15, 1, 3);
   b.prop('bench', 125, 26, 1, 3);
   b.prop('bush', 162, 16);
@@ -2129,9 +2131,10 @@ export function build() {
     [60, 26.5],
   ])
     b.lamp(x, z);
-  // The roof crew's stencils on hut A's south wall, either side of its door: the pad west, the terrace east.
+  // The roof crew's stencils on hut A: on its south wall west of the door, the pad; on its west wall, facing the pad,
+  // the way down to the terrace (south-east).
   b.waysign('spray', 55, 23, WEST, { wall: '-z', text: 'HELIPAD', color: WS_ROOF });
-  b.waysign('spray', 58, 23, E, { wall: '-z', text: 'SKYBRIDGE', color: WS_ROOF });
+  b.waysign('spray', 54, 21, S, { wall: '+x', text: 'SKYBRIDGE', color: WS_ROOF });
 
   // ==================================================================
   // BURST ROOMS (docs/burst-rooms.html): side-door pockets, any of which may be live on a run.

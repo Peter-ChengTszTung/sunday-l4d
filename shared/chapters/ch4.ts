@@ -720,14 +720,19 @@ export function build() {
   // Treehouse corner (pocket north): a plank treehouse (storey 1) over the end of the lane, up a
   // ladder. Off-route reward. Compost heap (pocket south).
   b.prop('pallet', 96, 62, 1, 2);
-  b.prop('tree', 96, 60); // the treehouse's tree: its crown comes up through the deck
+  // The treehouse's tree: its trunk under the deck's corner (the same tree goes on up through the deck, storey 1),
+  // pines round it behind both fences so the deck sits in the crowns (the schoolyard's two with the school).
+  b.prop('tree', 96, 60);
+  b.prop('pine', 101, 60);
+  b.prop('pine', 101, 62);
   b.prop('bush', 99, 66);
   b.ladder(98, 64, '-z', F.WOOD);
   b.label('TREEHOUSE (NO GIRLS, NO ZOMBIES)', 97.5, 67, 8, PEACH, N);
   b.label('LADDER', 98.5, 65.6, 7, CREAM, N);
   b.level(1);
   b.carve(96, 60, 99, 63, F.WOOD);
-  b.prop('crate', 96, 60);
+  b.prop('tree', 96, 60); // PROP REQUEST: treehouse tree (one trunk through the deck's corner, crown over its roof)
+  b.prop('crate', 96, 61);
   b.pick('ammo', 97, 61);
   b.pick('medkit', 99, 60);
   b.pick('armor', 96, 62);
@@ -826,6 +831,8 @@ export function build() {
   b.prop('barrier', 66, 78, 4, 1); // bike racks
   b.prop('bench', 91, 66, 1, 3);
   b.prop('tree', 93, 61);
+  b.prop('pine', 94, 60);
+  b.prop('pine', 94, 63); // round the treehouse, over the fence
   b.prop('tree', 79, 61);
   b.pick('ammo', 90, 80);
   b.pick('ammo', 68, 64);
@@ -923,7 +930,7 @@ export function build() {
   b.prop('pine', 52, 127);
   b.pick('ammo', 50, 130);
   b.label('PINE TRAIL', 45, 128.6, 14, MINT, WEST);
-  b.waysign('post', 43, 130, WEST, { text: 'RANGER CABIN' }); // the clearing at the culvert's mouth
+  b.waysign('post', 43, 130, WEST, { text: 'CABIN' }); // the clearing at the culvert's mouth
   b.carve(5, 127, 44, 130, F.DIRT); // F1 west
   b.carve(5, 127, 8, 143, F.DIRT); // F2 south
   b.carve(5, 140, 52, 143, F.DIRT); // F3 east (the fork)
@@ -972,7 +979,7 @@ export function build() {
     [18, 152.5],
   ])
     b.lamp(x, z);
-  b.waysign('post', 18, 155, S, { face: E, text: 'RANGER CABIN' }); // the last turn, past the fern hollow
+  b.waysign('post', 18, 155, S, { face: E, text: 'CABIN' }); // the last turn, past the fern hollow
   b.pick('ammo', 7, 141);
   b.pick('ammo', 50, 153);
 
@@ -1085,6 +1092,13 @@ export function build() {
   b.prop('rock', 42, 170, 2, 1);
   b.prop('pine', 43, 166);
   b.prop('pine', 44, 166);
+  b.prop('pine', 42, 167);
+  b.prop('rock', 42, 169);
+  // Its east face, where the path up from the reservoir meets the trail: more boulders and a pine against it
+  // (x 67–71 stay clear into the trail).
+  b.prop('rock', 66, 169);
+  b.prop('rock', 66, 170);
+  b.prop('pine', 67, 167);
   b.label('ROCKSLIDE', 41.4, 168.5, 14, RED, E);
   // An old ranger fingerpost already points down the logging road.
   b.waysign('post', 40, 169, S, { face: WEST, text: 'OLD DAM' });
@@ -1205,7 +1219,8 @@ export function build() {
   b.label('PINECONE DAM', 47, 235.6, 12, SKY, N);
   b.lamp(45, 231);
   b.lamp(49.6, 236.4);
-  b.waysign('post', 49, 238, E, { face: WEST, text: 'OVER THE DAM' }); // the flight up onto the deck
+  // The flight up onto the deck (a tile south of the lamp, so its head is not behind the finger).
+  b.waysign('post', 49, 239, E, { face: WEST, text: 'FLUME PATH' });
   b.level(1);
   b.carve(54, 237, 76, 239, F.CONCRETE); // the deck: 23 x 3, air both sides
   b.prop('barrel', 59, 237);
@@ -1351,8 +1366,9 @@ export function build() {
     'Taped inside the shed window',
     "Mum, if you're reading this, I'm fine. I'll ring it every morning until I know how to wake them. Save me a seat on the No. 9. W",
   );
-  b.label('REINFORCED WINDOW', 136.6, 141.8, 8, SKY, WEST);
-  b.label('WREN ♥', 136.6, 143.6, 10, PINK, WEST);
+  // Both read for players in the room, facing the window on the east wall.
+  b.label('REINFORCED WINDOW', 136.6, 141.8, 8, SKY, E);
+  b.label('WREN ♥', 136.6, 143.6, 10, PINK, E);
   b.label('CONTROL SHED', 128.4, 138, 10, CREAM, WEST);
   // Wren's gold spray for whoever came: the shed's door, then up the stairs to the Bell.
   b.waysign('spray', 129, 140, N, { wall: '+x', text: 'CONTROL SHED', color: 0xffd43b });
@@ -2015,8 +2031,9 @@ export function build() {
     [147, 171],
   ])
     b.lamp(x, z);
-  // The convoy's route board at the foot of the bridge ramp: up and over, to the No. 9.
-  b.waysign('board', 154, 168, E, { text: 'OLD BRIDGE', color: ARMY });
+  // The convoy's route board at the foot of the bridge ramp, south of the sandbags by the lever so the plaza sees
+  // it: up and over, to the No. 9.
+  b.waysign('board', 154, 170, E, { text: 'OLD BRIDGE', color: ARMY });
   // The watchtower: a sandbagged block in the plaza's north-west corner, a ladder on its east and
   // south faces (so it is never a one-way cheese spot), the Fizzbang Pod on its roof over Bridge Park.
   b.fill(133, 164, 136, 167);
