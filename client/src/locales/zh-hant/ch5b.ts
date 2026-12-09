@@ -374,4 +374,19 @@ export default {
   'EMERGENCY VEHICLES ONLY': '限緊急車輛',
   'COUNTY LINE': '縣界',
   'TOLL PLAZA': '收費站',
+  // The props revamp (docs/ch5b-props-revamp.md): way signs (the motel's boards, the scrapyard's gate board, the toll
+  // authority's road sign).
+  'ROOM 21': '21號房',
+  'ROOMS 21-24': '21–24號房',
+  'AUTO SALVAGE': '汽車回收場',
+  PUMPS: '加油機',
+  // The story trails' variant names (scripts/i18n.ts collects every deco text, though a `trail` deco's text only picks
+  // what is drawn and is never shown): Lou's furrow and cap; Pell's prints, slipper, phone, bottle and belt.
+  furrow: '拖痕',
+  cap: '帽子',
+  prints: '腳印',
+  slipper: '拖鞋',
+  phone: '手機',
+  bottle: '瓶子',
+  belt: '腰帶',
 } as Record<string, string>;

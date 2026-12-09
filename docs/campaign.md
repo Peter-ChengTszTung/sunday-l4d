@@ -616,7 +616,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 - **HUD:** `Open the yard gate`
 - **Radio:**
   - Nori: "Police clipboard. Last lift down to the tunnel left at 4:15. They left us something."
-  - Pip: "A ROCKET POD. On the dock. Bolted to a truck. Best. Evacuation. Ever."
+  - Pip: "A ROCKET POD. On the dock. In a sandbag nest. Best. Evacuation. Ever."
   - Dot: "The freight lift's at the bottom of the shaft, sweet peas. It's a long way up."
   - Taro: "Rest a minute first. That dock will be the longest few minutes of the night."
 - **Flags:** opens: yard gate, dock barricade (the police corridor, the finale's lane C)
@@ -666,7 +666,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 | 9   | Usher's clipboard, Cineplex lobby                   | Midnight Marathon, Screen 2: 212 tickets. Everybody dozed off in part 2. I stayed up on pick-n-mix. At 3 they all stood up at once, humming. Benji                                                                                                                                               |
 | 10  | MBPD clipboard, parking office                      | EVAC POINT 2, Galleria dock. 61 awake folks down the freight lift to the rail yard. Last car 4:15. Lift cells flat, spares stashed round the dock. Pod in the nest by the lift, leave it. The lift CHIMES all the way up. They come for the chime. Face the bays, mind the corridor. Sgt. Tuttle |
 
-**Map designer notes:** Drag IV stands and wheelchairs along corridor A toward the day-room stairs as direction arrows. The front desk's door release glows from across the pod ward, and Sister Agnes's handover sheet (lore 1) is the setup for the Night Nurse. Make the helicopter tail in the skylight visible from the skybridge so it works as a landmark pulling players to the food court. Stack Snoozle plush displays in the toy store. Give the arcade "INSERT COIN" glow a strong colour so it leads to Security. Use soup-coloured lighting on the Floor 2 sign. In Screen 2 only the exit signs are lit; the house is packed (double sleeper density). Keep the evacuation point's sandbags low and broken, and the middle of the dock clear for the pod, which sits in the south-east corner facing south-west over the bays and the dock. Light each bay from the yard side so the lanes read from the nest. The police corridor gets a red POLICE CORRIDOR sign and a lamp: it's the team's to watch, not the pod's. Each spare cell has a gold SPARE CELL label and a lamp in its pocket, and the lift wall says NEEDS 4 POWER CELLS.
+**Map designer notes:** Wheelchairs left along corridor A and a trail of slippers running west to the day-room stairs show where the sleepers went: up, toward the chime. The front desk's door release glows from across the pod ward, and Sister Agnes's handover sheet (lore 1) is the setup for the Night Nurse. Make the helicopter tail in the skylight visible from the skybridge so it works as a landmark pulling players to the food court. Stack Snoozle plush displays in the toy store. Give the arcade "INSERT COIN" glow a strong colour so it leads to Security. Use soup-coloured lighting on the Floor 2 sign. In Screen 2 only the exit signs are lit; the house is packed (double sleeper density). Keep the evacuation point's sandbags low and broken, and the middle of the dock clear for the pod, which sits in the south-east corner facing south-west over the bays and the dock. Light each bay from the yard side so the lanes read from the nest. The police corridor gets a red POLICE CORRIDOR sign and a lamp: it's the team's to watch, not the pod's. Each spare cell has a gold SPARE CELL label and a lamp in its pocket, and the lift wall says NEEDS 4 POWER CELLS.
 
 ---
 
@@ -820,7 +820,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **3.12 · `reach` · Over the river**
 
-- **Where:** Back down the tower, over the drawbridge onto the dock siding apron. Bertha sits at the west end, a stubby chibi diesel in cream and cherry red, but she has company: a Guard flatcar with a big gun on it, "REQUISITIONED: MALLOW BAY GUARD" stencilled by her cab door, and the cab padlocked. The arrows lead the other way, south through a gap in the apron fence onto Fish Dock Road, to the fish market's west doors. The road beyond is closed by a Guard checkpoint (sandbags and trucks, see-through but not passable).
+- **Where:** Back down the tower, over the drawbridge onto the dock siding apron. Bertha sits at the west end, a stubby chibi diesel in cream and cherry red, but she has company: a Guard flatcar with a big gun on it, "REQUISITIONED: MALLOW BAY GUARD" stencilled by her cab door, and the cab padlocked. The Guard's own board (FISH DOCK RD) points the other way, south through a gap in the apron fence onto Fish Dock Road, to the fish market's west doors. The road beyond is closed by a Guard checkpoint (sandbags and trucks, see-through but not passable).
 - **HUD:** `Head south down Fish Dock Road`
 - **Radio:**
   - Taro: "Bridge is down. Back downstairs, everyone."
@@ -1034,7 +1034,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **4.9 · `reach` · The lower woods (detour)**
 
-- **Where:** A 4 a.m. rockslide buries the middle of the hill trail. The old logging road drops south through dark pines (flashlights; a woodcutter's lean-to off to the side hides a reward) to the Pinecone logging camp: an open clearing round log stacks, a log truck and a cookhouse tent, with the tight bunkhouse (the foreman's chalkboard) on one side and the reservoir on the other. South of the camp the trail climbs onto the **Pinecone Dam** (storey 1): a 3-wide, 23-tile deck with the reservoir on one side and the spillway on the other, a long chokepoint with rifle sightlines across the water. The dam keeper's hut sits on the west forecourt. The goal is the east end of the dam.
+- **Where:** A 4 a.m. rockslide buries the middle of the hill trail. The old logging road drops south through dark pines (flashlights; a woodcutter's lean-to off to the side hides a reward) to the Pinecone logging camp: an open clearing round log stacks, a log truck and a canvas cookhouse, with the tight bunkhouse (the foreman's chalkboard) on one side and the reservoir on the other. South of the camp the trail climbs onto the **Pinecone Dam** (storey 1): a 3-wide, 23-tile deck with the reservoir on one side and the spillway on the other, a long chokepoint with rifle sightlines across the water. The dam keeper's hut sits on the west forecourt. The goal is the east end of the dam.
 - **HUD:** `Go round by the old dam`
 - **Radio:**
   - Wren: "Oh no. The hill trail's under a rockslide. Take the old logging road round by the dam."

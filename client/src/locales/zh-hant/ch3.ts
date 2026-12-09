@@ -322,4 +322,24 @@ export default {
     '樓梯旁的消防點有火焰瓶！拿了就散開！',
   'FIRE POINT': '消防點',
   "PILLOWS FOR PLUMLEY'S": '普朗利百貨的枕頭',
+  // The props revamp (docs/ch3-props-revamp.md): way signs (the railway's and the port's plates, the Guard's boards and
+  // spray, the market's neon, the mission's boards) and the boats' name plates. CONTROL ROOM and DETOUR are also keyed
+  // in ch5b and ch1, with the same translation.
+  'YARD OFFICE': '場長室',
+  CONTAINERS: '貨櫃區',
+  'STACK A': '貨櫃堆 A',
+  'REEFER 7': '7 號冷凍櫃',
+  'STACK B': '貨櫃堆 B',
+  'LABS 2F': '2F 實驗室',
+  'CONTROL ROOM': '控制室',
+  'FISH DOCK RD': '漁港路',
+  DETOUR: '改道',
+  AUCTION: '拍賣場',
+  PACKING: '包裝間',
+  'SGT UPSTAIRS': '士官在樓上',
+  MISSION: '海員之家',
+  'BUNKS FREE': '床位免費',
+  'TEA ALL NIGHT': '熱茶整夜供應',
+  'MALLOW MAID': '棉花糖少女號',
+  'LITTLE HADDOCK': '小鱈魚號',
 } satisfies Record<string, string>;
