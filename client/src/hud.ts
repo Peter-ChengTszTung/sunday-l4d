@@ -1,5 +1,6 @@
 // DOM heads-up display. Only touches the DOM when a value actually changes.
 import { PSTATE, PLAYER, MEDS } from '../../shared/constants';
+import { WAYFIND } from '../../shared/wayfind';
 import { t } from './i18n';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -82,6 +83,11 @@ export class Hud {
     pause: $('pause'),
     endnext: $('endnext'),
     waypoint: $('waypoint'),
+    wayhint: $('wayhint'),
+    waycd: $('waycd'),
+    waysecs: $('waysecs'),
+    wayring: document.querySelector('#waycd .fg') as SVGCircleElement,
+    pausekeys: $('pausekeys'),
     helps: $('helps'),
     wpdist: $('wpdist'),
     radio: $('radio'),
@@ -172,6 +178,11 @@ export class Hud {
   pause(on: boolean): void {
     if (this.el.pause.hidden === !on) return;
     if (on) this.pauseAt = performance.now();
+    // The key list is the lobby's, copied in once (after the page has been translated).
+    const keys = this.el.pausekeys.querySelector('.keys')!;
+    if (on && !keys.childElementCount)
+      for (const k of document.querySelectorAll('#lobby .keys > span'))
+        keys.append(k.cloneNode(true));
     this.el.pause.hidden = !on;
   }
   /** When the pause card last opened (performance.now() ms). */
@@ -408,6 +419,39 @@ export class Hud {
     this.set('wpDist', `${Math.round(dist)}${arrow}`, () => {
       this.el.wpdist.textContent = `${Math.round(dist)} m${arrow}`;
     });
+  }
+
+  /**
+   * The Tab wayfinder's key hint under the objective. `readyIn`: seconds until Tab works again (0 = ready now), or
+   * null to hide the chip (no objective to walk to, dead, on a mounted gun). Cooling down, the chip greys and shows a
+   * ring emptying round the seconds left; the ring moves in tenths of a second, the number once a second.
+   */
+  wayfinder(readyIn: number | null): void {
+    const e = this.el,
+      state = readyIn === null ? '' : readyIn > 0 ? 'cool' : 'ready';
+    this.set('way', state, (v) => {
+      e.wayhint.hidden = !v;
+      e.wayhint.classList.toggle('cool', v === 'cool');
+      e.waycd.hidden = v !== 'cool';
+      document.body.classList.toggle('way-cool', v === 'cool'); // the touch button dims with it (style.css)
+    });
+    if (readyIn === null || readyIn <= 0) return;
+    this.set('waySecs', String(Math.ceil(readyIn)), (v) => {
+      e.waysecs.textContent = v;
+    });
+    this.set('wayRing', String(Math.ceil(readyIn * 10)), (v) => {
+      // The ring's path is 100 long (pathLength): the offset is the share of the cooldown already served.
+      e.wayring.style.strokeDashoffset = String(
+        100 - Math.min(100, (Number(v) * 10) / WAYFIND.cooldown),
+      );
+    });
+  }
+  /** Tab pressed while it cools down: the chip shakes its head (the countdown on it says why). */
+  wayDenied(): void {
+    const w = this.el.wayhint;
+    w.classList.remove('nope');
+    void w.offsetWidth;
+    w.classList.add('nope');
   }
 
   /** A radio line went up (speaker, text, seconds it will show). Wired to the radio sound by main.ts. */

@@ -12,7 +12,7 @@ import type { GameEvent, ServerMsg } from '../../shared/protocol';
 
 /** Per chapter: the boss and the arena it is placed for (tile rect and storey). */
 const ARENAS: { ch: number; boss: BossId; arena: Rect & { lv: number } }[] = [
-  { ch: 0, boss: 'snacker', arena: { x0: 34, z0: 24, x1: 57, z1: 31, lv: 0 } }, // the night market's food court
+  { ch: 0, boss: 'snacker', arena: { x0: 46, z0: 30, x1: 79, z1: 38, lv: 0 } }, // the night market's food court
   { ch: 1, boss: 'nurse', arena: { x0: 4, z0: 5, x1: 50, z1: 35, lv: 2 } }, // Sleep Clinic reception and pod ward
   { ch: 2, boss: 'pillow', arena: { x0: 158, z0: 86, x1: 177, z1: 115, lv: 0 } }, // the Hush Works loading yard
   { ch: 3, boss: 'bell', arena: { x0: 111, z0: 123, x1: 145, z1: 146, lv: 1 } }, // the transmitter compound yard

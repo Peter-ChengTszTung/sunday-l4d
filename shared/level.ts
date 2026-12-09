@@ -145,7 +145,8 @@ export type ItemLook =
  * server reads the type (collision, PROP_TOP height, sight), so a look never changes gameplay. Each look is meant
  * for one type, which sets its size and height: `pump` on 'gen' or 'terminal'; `fogmachine` on 'gen'; `filler` on 'valve' (a locomotive's
  * fuel filler and crank); `ignition` on 'terminal' (a vehicle's key switch on a post); `sandbags` on 'barrier';
- * `swing`, `hoop` on 'beacon' (playground kit).
+ * `swing`, `hoop` on 'beacon' (playground kit); `dryers`, `leverframe` on 'counter' or 'shelf'; `hvac` on 'gen';
+ * `busseats` on 'bench'.
  */
 export type PropLook =
   | 'pump'
@@ -154,7 +155,15 @@ export type PropLook =
   | 'ignition'
   | 'sandbags'
   | 'swing'
-  | 'hoop';
+  | 'hoop'
+  /** A row of front-loading washers and dryers (a laundromat), on 'counter' or 'shelf'. */
+  | 'dryers'
+  /** A signal box's lever frame: a row of tall levers in a cast-iron frame, on 'counter' or 'shelf'. */
+  | 'leverframe'
+  /** Rooftop air-conditioning plant (a fan box), on 'gen'. */
+  | 'hvac'
+  /** A row of bus seats facing along the prop's length, on 'bench'. */
+  | 'busseats';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -367,6 +376,18 @@ export type DecoKind =
   | 'truss'
   /** A free-standing roof (a fuel-station or toll-plaza canopy): footprint (x, z) to (x1, z1), `y` its underside, `color`. */
   | 'canopy'
+  /**
+   * A way sign (docs/ch1-contract.md): an arrow pointing the critical path, at eye height. `look` says what it is:
+   * 'spray' paint on a wall, 'neon' a glowing tube arrow on a wall, 'board' a free-standing sandwich board on the floor.
+   * `rot` is the way its face looks (toward the reader), `to` the world yaw its arrow points (0 = +z, PI/2 = +x),
+   * `text` an optional word or two over the arrow (English; translated when drawn). Built with LevelBuilder.waysign.
+   */
+  | 'waysign'
+  /**
+   * Sleepwalkers' trail (the campaign's slipper motif): a few dropped slippers, a pillow or a dressing gown flat on the
+   * floor around (x, z), lying the way the sleepers walked (`rot`, 0 = +z). Built with LevelBuilder.trail.
+   */
+  | 'trail'
   /** Big Lou asleep and harmless (the Snorer's model at rest, without his mattress; client/src/chibi.ts snorerAsleepGeo): (x, z) his middle, `y` the top of what he lies on, `rot` the way his face and belly turn; his head lies to the left of that. */
   | 'sleeper';
 export interface Deco {
@@ -383,7 +404,12 @@ export interface Deco {
   color?: number;
   color2?: number;
   text?: string;
+  /** 'waysign': the world yaw its arrow points. */
+  to?: number;
+  /** 'waysign': 'spray' | 'neon' | 'board'. */
+  look?: WaySignLook;
 }
+export type WaySignLook = 'spray' | 'neon' | 'board';
 /** A stair flight or ladder, for rendering: tile rect on storey `lv`, rising along `dir` to storey lv+1. */
 export interface Ramp extends Rect {
   lv: number;
@@ -1275,6 +1301,45 @@ export class LevelBuilder {
   arrow(x: number, z: number, rot: number): this {
     this.arrows.push({ x, z, rot, y: this.baseY });
     return this;
+  }
+  /**
+   * A way sign pointing the way on (yaw `to`, 0 = +z, PI/2 = +x), for the tile (x, z) on this storey, which must be open
+   * floor. 'spray' and 'neon' hang on the wall on side `wall` of that tile (that neighbour must be solid on this storey;
+   * shared/validate.ts checks), facing into the tile, at `y` m (default 1.5). 'board' stands in the middle of the tile
+   * facing `face` (default: back the way the arrow points, so it faces people coming toward it). No collision.
+   */
+  waysign(
+    look: WaySignLook,
+    x: number,
+    z: number,
+    to: number,
+    o: { wall?: RampDir; face?: number; text?: string; y?: number; color?: number } = {},
+  ): this {
+    if (look === 'board') {
+      return this.deco('waysign', x + 0.5, z + 0.5, {
+        look,
+        to,
+        rot: o.face ?? to + Math.PI,
+        text: o.text,
+        color: o.color,
+        y: 0,
+      });
+    }
+    if (!o.wall) throw new Error(`waysign ${look} at ${x},${z}: wall side missing`);
+    const dx = RAMP_DX[RAMP_OF[o.wall]],
+      dz = RAMP_DZ[RAMP_OF[o.wall]];
+    return this.deco('waysign', x + 0.5 + dx * 0.48, z + 0.5 + dz * 0.48, {
+      look,
+      to,
+      rot: Math.atan2(-dx, -dz),
+      text: o.text,
+      color: o.color,
+      y: o.y ?? 1.5,
+    });
+  }
+  /** Sleepwalkers' trail around tile point (x, z) (fractional allowed) on this storey, lying the way they walked (`rot`, 0 = +z). */
+  trail(x: number, z: number, rot: number): this {
+    return this.deco('trail', x, z, { rot });
   }
   /** Painted floor text, centred on (x,z) in tiles, reading while walking +Z unless `rot` given. */
   label(text: string, x: number, z: number, size = 30, color = '#fff1c9', rot = Math.PI): this {

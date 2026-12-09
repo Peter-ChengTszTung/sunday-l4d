@@ -2525,6 +2525,12 @@ export function buildDressing(
     hero: Item[];
     wall?: Item[];
     dado?: number;
+    /**
+     * The room is the inside of a bus, its driver's end toward this tile direction: bus floor and panelling, a window
+     * band down both sides, grab rails, a windscreen, dashboard and driver's seat, and none of a safe room's own clutter
+     * (no chalk, posters or supplies kit). See `busInside`.
+     */
+    bus?: [number, number];
   }
   const SAFE_TH: (SafeTheme | undefined)[] = [
     undefined,
@@ -2558,8 +2564,9 @@ export function buildDressing(
       words: ['GO HOME', 'BUS 4'],
       chalk: [0xffa94d, 0xfff6e0],
       heart: 0xffd43b,
-      hero: [toolChest],
-      wall: [departures],
+      // Shuttle No. 4's inside (the chapter's end zone): the driver sits at its east end.
+      hero: [],
+      bus: [1, 0],
     },
     {
       chap: 1,
@@ -2843,6 +2850,18 @@ export function buildDressing(
           1.1,
           NO_FLOOR | NO_PAINT,
         );
+    }
+    // Way signs and the sleepwalkers' trail (waysigns.ts) are there to be seen: no clutter on a sign's tile (and nothing
+    // hung on the wall a painted or neon one is on), none on the tiles beside a sandwich board, none on a trail's spot.
+    for (const d of def.decos ?? []) {
+      if (d.kind !== 'waysign' && d.kind !== 'trail') continue;
+      const onWall = d.kind === 'waysign' && d.look !== 'board';
+      if (storeyOfY(onWall ? d.y - 1.5 : d.y, levels) !== lv) continue;
+      const tx = Math.floor(d.x / T),
+        tz = Math.floor(d.z / T);
+      if (tx < 0 || tz < 0 || tx >= W || tz >= H) continue;
+      mask[tz * W + tx] |= d.kind === 'trail' ? NO_FLOOR : NO_FLOOR | NO_WALL;
+      if (!onWall) stamp(d.x / T, d.z / T, d.kind === 'trail' ? 0.8 : 1.1, NO_FLOOR);
     }
     const last = def.steps[def.steps.length - 1];
     // Upstairs, every place the quest sends the team to (a helipad, a holdout deck) stays clear of rooftop plant.
@@ -4140,6 +4159,195 @@ export function buildDressing(
         }
       }
 
+      /**
+       * The inside of a bus over safe-floor tiles `cells`, its driver's end toward tile direction (fx, fz). Everything is
+       * laid over what arch.ts and ground.ts drew for a safe room (the floor stays F.SAFE: the director reads it):
+       * grey-blue lino with ribs along the aisle and a yellow edge at the door; pale panelling over a teal dado; a
+       * window a tile down both sides and across the back, dark glass with the street's glow low in it; a windscreen,
+       * a dashboard and the driver's seat at the front; yellow grab rails under the roof with hanging straps, and a
+       * pole at the aisle end of every other seat tile. The tiles then take no kit of their own.
+       */
+      const busInside = (cells: number[], [fx, fz]: [number, number]): void => {
+        const LINO = 0x56607a,
+          RIB = 0x485068,
+          PANEL = 0xdfe3ea,
+          BAND = 0x3f8f8c,
+          SEAT = 0x4fa3a0,
+          GLASS = 0x2c3a5e,
+          STREET = 0x56709f,
+          RAIL = 0xffd43b,
+          UP: V3 = [0, 1, 0];
+        const inBus = new Uint8Array(n);
+        for (const i of cells) {
+          inBus[i] = 1;
+          mask[i] |= NO_FLOOR;
+        }
+        const tri0 = triCount;
+        /** A flat quad on the floor of tile (x, z) from (u0, v0) to (u1, v1) in tile units, `y` over the floor. */
+        const fq = (
+          c: number,
+          x: number,
+          z: number,
+          u0: number,
+          v0: number,
+          u1: number,
+          v1: number,
+          y: number,
+        ) => {
+          const xa = (x + u0) * T,
+            xb = (x + u1) * T,
+            za = (z + v0) * T,
+            zb = (z + v1) * T;
+          quad(S, rgb(c), UP, [xa, yb + y, za, xa, yb + y, zb, xb, yb + y, zb, xb, yb + y, za]);
+          triCount += 2;
+        };
+        let driver = -1,
+          far = -1;
+        for (const i of cells) {
+          const x = i % W,
+            z = (i - x) / W;
+          begin((x + 0.5) * T, (z + 0.5) * T, 0);
+          // Floor: lino, three ribs along the bus, a yellow edge where the door is.
+          fq(LINO, x, z, 0, 0, 1, 1, 0.014);
+          if (!propCell[i])
+            for (const k of [0.25, 0.5, 0.75])
+              if (fx) fq(RIB, x, z, 0, k - 0.012, 1, k + 0.012, 0.018);
+              else fq(RIB, x, z, k - 0.012, 0, k + 0.012, 1, 0.018);
+          for (const [dx, dz] of DIRS) {
+            const xx = x + dx,
+              zz = z + dz;
+            if (xx < 0 || zz < 0 || xx >= W || zz >= H || doorCell[zz * W + xx] < 0) continue;
+            if (dx) fq(RAIL, x, z, dx > 0 ? 0.92 : 0, 0, dx > 0 ? 1 : 0.08, 1, 0.022);
+            else fq(RAIL, x, z, 0, dz > 0 ? 0.92 : 0, 1, dz > 0 ? 1 : 0.08, 0.022);
+          }
+          const ch = ceilAt(i) || CEIL_H;
+          // Walls.
+          for (let di = 0; di < 4; di++) {
+            const [dx, dz] = DIRS[di],
+              wx = x - dx,
+              wz = z - dz;
+            if (wx < 0 || wz < 0 || wx >= W || wz >= H || !isWallC(wz * W + wx)) continue;
+            const h = roomTop(F.SAFE, wz * W + wx, i);
+            const mx = (wx + 0.5 + dx * 0.5) * T,
+              mz = (wz + 0.5 + dz * 0.5) * T,
+              tx = -dz,
+              tz = dx,
+              qx = mx + dx * 0.011,
+              qz = mz + dz * 0.011;
+            begin(mx, mz, Math.atan2(dx, dz));
+            // (Over arch.ts's wall, 11 mm proud of it, as a themed room's dado is: its skirting and ink seams still show.)
+            for (const [c, ya, yc] of [
+              [BAND, 0.2, 1.1],
+              [PANEL, 1.1, h - 0.02],
+            ]) {
+              quad(
+                S,
+                rgb(c),
+                [dx, 0, dz],
+                [
+                  qx + tx,
+                  yb + ya,
+                  qz + tz,
+                  qx - tx,
+                  yb + ya,
+                  qz - tz,
+                  qx - tx,
+                  yb + yc,
+                  qz - tz,
+                  qx + tx,
+                  yb + yc,
+                  qz + tz,
+                ],
+              );
+              triCount += 2;
+            }
+            B(STEEL, 0, 1.1, 0.02, T, 0.05, 0.02, 0);
+            if (h < 2.4) continue;
+            const front = dx === -fx && dz === -fz;
+            if (front) {
+              // The windscreen (a wiper parked across it) over the dashboard, its dials lit.
+              const top = Math.min(2.5, h - 0.35),
+                yc = (1.12 + top) / 2,
+                hh = top - 1.12;
+              B(DARK, 0, yc, 0.03, 1.92, hh + 0.12, 0.06);
+              GL(GLASS, 0, yc, 0.062, 1.8, hh, 0.012);
+              GL(STREET, 0, 1.13 + hh * 0.14, 0.066, 1.76, hh * 0.28, 0.012);
+              B(DARK, 0.25, 1.12 + hh * 0.3, 0.085, 0.035, hh * 0.62, 0.02, 0, 0, 0, 0.9);
+              B(0x3a3554, 0, 0.5, 0.3, T, 1.0, 0.6);
+              B(BAND, 0, 1.03, 0.31, T, 0.06, 0.64, 0);
+              B(DARK, 0, 0.78, 0.604, 1.5, 0.3, 0.012, 0);
+              for (const [gx, gc] of [
+                [-0.5, 0x6cf0c2],
+                [-0.2, 0xffd43b],
+                [0.1, 0x6cf0c2],
+                [0.45, 0xff6b6b],
+              ])
+                GL(gc, gx, 0.78, 0.612, 0.2, 0.16, 0.012);
+              // The driver sits at the front-row tile furthest from any door.
+              if (!solid[i] && !propCell[i]) {
+                let dd = 1e9;
+                for (const d of def.doors)
+                  if (d.lv === lv)
+                    dd = Math.min(dd, Math.hypot((d.x0 + d.x1) / 2 - x, (d.z0 + d.z1) / 2 - z));
+                if (dd > far) [far, driver] = [dd, i];
+              }
+            } else {
+              // A window: dark glass in an inked frame, the street's glow low in it, a vent bar across the top.
+              // (The glow sits inside the glass's own edges: two unlit faces in one plane flicker.)
+              B(DARK, 0, 1.68, 0.03, 1.72, 1.02, 0.06);
+              GL(GLASS, 0, 1.68, 0.062, 1.6, 0.9, 0.012);
+              GL(STREET, 0, 1.37, 0.066, 1.56, 0.26, 0.012);
+              B(DARK, 0, 1.94, 0.07, 1.6, 0.035, 0.02, 0);
+              if ((x + z) % 2 === 0)
+                glowSpots.push({
+                  x: mx + dx * 0.3,
+                  y: yb + 1.6,
+                  z: mz + dz * 0.3,
+                  size: 1.3,
+                  color: 0x8fb0e8,
+                  k: 0.16,
+                });
+            }
+            stats.wall++;
+          }
+          // Grab rails: along the tile line on this tile's far side (across the bus), where the bus goes on over it.
+          const j = i + (fx ? W : 1);
+          if (fx ? z + 1 < H && inBus[j] : x + 1 < W && inBus[j]) {
+            const hr = ch - 0.42;
+            begin((x + (fx ? 0.5 : 1)) * T, (z + (fx ? 1 : 0.5)) * T, fx ? 0 : HP);
+            C(RAIL, 0, hr, 0, 0.028, T, 2, 0, HP);
+            C(STEEL, 0, hr + 0.21, 0, 0.018, 0.42, 0);
+            for (const u of [-0.5, 0.5]) {
+              B(DARK, u, hr - 0.14, 0, 0.03, 0.24, 0.012, 0);
+              B(CREAM, u, hr - 0.28, 0, 0.16, 0.035, 0.035);
+            }
+            // (A pole to the floor where seats end at this line: every other tile.)
+            if (!!propCell[i] !== !!propCell[j] && (fx ? x : z) % 2 === 0)
+              C(RAIL, 0.7, hr / 2, 0, 0.03, hr);
+          }
+        }
+        if (driver >= 0) {
+          // The driver's seat on its pedestal, the wheel on its column, a screen behind with a pole at each end.
+          const x = driver % W,
+            z = (driver - x) / W,
+            hr = (ceilAt(driver) || CEIL_H) - 0.42;
+          begin((x + 0.5) * T, (z + 0.5) * T, Math.atan2(fx, fz));
+          B(0x54506e, 0, 0.2, -0.3, 0.4, 0.4, 0.4);
+          B(SEAT, 0, 0.47, -0.28, 0.64, 0.14, 0.6);
+          B(0x54506e, 0, 0.98, -0.6, 0.64, 0.92, 0.1, 1, -0.1);
+          B(SEAT, 0, 0.98, -0.545, 0.52, 0.74, 0.05, 0, -0.1);
+          B(SEAT, 0, 1.52, -0.66, 0.36, 0.2, 0.1, 1, -0.1);
+          C(DARK, 0, 0.93, 0.29, 0.035, 0.44, 0, -0.45);
+          prim(CYL, DARK, 0, 1.13, 0.2, 0.27, 0.04, 0.27, 2, -0.45);
+          prim(CYL, CREAM, 0, 1.145, 0.193, 0.09, 0.04, 0.09, 0, -0.45);
+          B(STEEL, 0, 0.62, -0.96, 1.7, 1.1, 0.05);
+          B(BAND, 0, 1.19, -0.96, 1.74, 0.05, 0.07, 0);
+          for (const s of [-1, 1]) C(RAIL, s * 0.86, hr / 2, -0.96, 0.03, hr);
+          stats.items++;
+        }
+        stats.trisWall += triCount - tri0;
+      };
+
       // Safe rooms: each connected patch of safe floor takes the theme of the labels on or beside it.
       const comp = new Int32Array(n);
       let nc = 0;
@@ -4185,6 +4393,10 @@ export function buildDressing(
         const t = SAFE_TH[th]!,
           open = cells.filter((i) => !burstCell[i]);
         for (const i of open) safeTheme[i] = th;
+        if (t.bus) {
+          busInside(cells, t.bus);
+          continue;
+        }
         // (A safe room is full of supplies, each with a wide clearing: the hero pieces only keep off the supplies themselves.)
         // A piece hung on the wall needs no floor: it may hang over a clearing (the chapter's last room is one), only not by a door.
         if (t.wall) wallSet(open, t.wall, t.wall.length, 2, maskHung, true, 0.9);
@@ -5006,11 +5218,12 @@ export function buildDressing(
           }
           const u = (q - 0.5) * 0.8;
           if (f === F.SAFE) {
-            if (r > 0.55 * DENSITY) continue;
-            stats.wall++;
             // Each themed safe room (`SAFE_TH`) chalks its own words in its own colours, and hangs its own thing where the others have a pin-board.
             const tn = safeTheme[i],
               th = SAFE_TH[tn];
+            // (A bus has its windows there: `busInside`.)
+            if (th?.bus || r > 0.55 * DENSITY) continue;
+            stats.wall++;
             const chalk = pick(q, th ? th.chalk : [0xfff6e0, 0xfff1c9, 0xbfeaff, 0xffc9d6]),
               heart = th ? th.heart : 0xff8fa3;
             if (below > 1.2) {

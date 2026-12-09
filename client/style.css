@@ -204,6 +204,98 @@ canvas#game {
   font-size: 16px;
   white-space: nowrap;
 }
+/* The Tab wayfinder's key hint (hud.ts wayfinder): a small lavender sticker under the objective, the colour of the Zzz
+   trail it calls up. Cooling down it greys, and a ring empties round the seconds left. Opaque in both states, so it
+   reads over a daylight sky as well as at night. */
+#wayhint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 5px;
+  background: #e6d8ff;
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#wayhint kbd {
+  background: var(--ink);
+  color: var(--yellow);
+  border-radius: 7px;
+  padding: 1px 8px;
+  font: inherit;
+  box-shadow: 0 2px 0 #6b4fa0;
+}
+#wayhint > i {
+  display: none;
+  font-style: normal;
+  font-size: 16px;
+  line-height: 1;
+}
+#wayhint.cool {
+  background: #cdc7d6;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+#wayhint.cool kbd {
+  background: #6f677c;
+  color: #e9e4ef;
+  box-shadow: none;
+}
+#wayhint.cool > span:not(#waycd) {
+  color: #4c4459;
+}
+#waycd {
+  position: relative;
+  width: 26px;
+  height: 26px;
+  margin: -2px -4px -2px 0;
+  display: grid;
+  place-items: center;
+}
+#waycd svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+#waycd circle {
+  fill: none;
+  stroke-width: 4;
+}
+#waycd .bg {
+  fill: var(--cream);
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+#waycd .fg {
+  stroke: #9a6fe0;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 0.1s linear;
+}
+#waycd b {
+  position: relative;
+  font-size: 14px;
+  line-height: 1;
+}
+#wayhint.nope {
+  animation: waynope 0.28s ease-out;
+}
+@keyframes waynope {
+  25% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-3px);
+  }
+}
 #holdout {
   background: var(--yellow);
   color: var(--ink);
@@ -1764,6 +1856,13 @@ label.check input {
   gap: 8px;
   padding: 10px 0 4px;
 }
+/* The pause card's key list (the lobby's, copied in by hud.ts pause), in the same fold-out as the graphics settings. */
+#pausekeys .keys {
+  justify-content: flex-start;
+  margin: 0;
+  padding: 10px 0 4px;
+  font-size: 14px;
+}
 #lobbygfx .gfxbody {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   align-items: end;
@@ -1911,6 +2010,15 @@ body.touch {
 #ttorch {
   right: calc(66px + env(safe-area-inset-right));
 }
+/* The wayfinder (Tab): lavender like its chip under the objective; dimmed while it cools down (hud.ts wayfinder). */
+#tway {
+  right: calc(118px + env(safe-area-inset-right));
+  background: rgba(230, 216, 255, 0.85);
+}
+body.way-cool #tway {
+  background: rgba(205, 199, 214, 0.7);
+  opacity: 0.55;
+}
 /* The move stick: resting faintly above the health bar, it jumps to wherever the left thumb lands. */
 #tstick {
   position: absolute;
@@ -1959,8 +2067,17 @@ body.touch #feed {
 }
 /* Keyboard hints mean nothing on a touchscreen: drop the key badge from prompts and the lobby key list. */
 body.touch #prompt kbd,
-body.touch #lobby .keys {
+body.touch #lobby .keys,
+body.touch #pausekeys,
+body.touch #wayhint kbd {
   display: none;
+}
+/* Touch: the wayfinder chip wears its button's 💤 instead of the key cap. */
+body.touch #wayhint {
+  padding-left: 8px;
+}
+body.touch #wayhint > i {
+  display: block;
 }
 /* Chapter 5 context buttons: SCOPE with a scoped gun in hand, DROP with a drum on your shoulder. Never both, so they
    share the slot left of JUMP. */
@@ -2037,9 +2154,11 @@ body.touch #status {
   #scopelens,
   #holdout.stall,
   #team .mate.down,
+  #wayhint.nope,
   #helps .help i {
     animation: none;
   }
+  #waycd .fg,
   #qfill,
   .qsw i,
   #buzz u {

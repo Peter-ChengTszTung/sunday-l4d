@@ -127,7 +127,6 @@ export default {
   'TO PLATFORM': '往月台',
   'PARK & RIDE': '轉乘停車場',
   zZ: 'zZ',
-  'SNOOZLE: SLEEP TIGHT!': '打盹樂：一覺好眠！',
   'WAKE UP': '快醒醒',
   'HOLLOW GREEN': '松果谷綠地',
   'HOLLOW MART 24h': '松果谷超商 24h',

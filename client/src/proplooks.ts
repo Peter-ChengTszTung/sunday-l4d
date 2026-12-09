@@ -1,12 +1,14 @@
 // What a prop is drawn as when it stands in for something its type has no look for (shared/level.ts PropLook):
 // a fuel pump on a 'gen' or a 'terminal', a fog machine on a 'gen', a fuel filler on a 'valve', an ignition panel on a 'terminal', sandbags
-// on a 'barrier', a swing frame or a basketball hoop on a 'beacon'. Looks only: each keeps inside its type's tile
+// on a 'barrier', a swing frame or a basketball hoop on a 'beacon', a laundromat's machines or a signal box's lever frame
+// on a 'counter', rooftop air-con plant on a 'gen', bus seats on a 'bench'. Looks only: each keeps inside its type's tile
 // footprint and about its gameplay height (PROP_TOP), and goes into the same per-chunk batch as any other prop.
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { hash2, type Prop } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, trs } from './geo';
 import type { Batch } from './gfx';
+import type { FogSource } from './atmo';
 
 const T = TILE;
 const cube = box(),
@@ -35,7 +37,10 @@ const cube = box(),
   })();
 const DK = 0x2b2540,
   STEEL = 0x8f93a8,
-  CREAM = 0xfff1e0;
+  CREAM = 0xfff1e0,
+  BRASS = 0xc9a04a,
+  /** A lever frame's lever colours (points black, signals red, distants yellow, locks blue), in the order they repeat. */
+  LEVERS = [0xe8413c, 0xe8413c, 0x4f7fe0, 0x2b2540, 0xffd43b, 0xe8413c, 0x2b2540, 0x4f7fe0];
 const tone = (c: number, k: number): number => {
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
   return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
@@ -72,8 +77,17 @@ function span(g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
 /**
  * Draw `p`'s look into `b`. `props`: every prop of the level (a swing joins its neighbours, a hoop faces the other one).
  * False when the look does not belong to this prop's type (the caller then draws the type as usual).
+ * `fog`: a fog machine adds the mouth of each of its nozzles (the world gives each its plume: atmo.ts; `rise` is the caller's to set).
+ * `open`: whether tile (x, z) on the prop's storey is floor, not wall; a look with a front (dryers, a lever frame) turns
+ * it to the side that is, and bus seats put their aisle there. Without it they face south or east.
  */
-export function drawPropLook(b: Batch, p: Prop, props: readonly Prop[]): boolean {
+export function drawPropLook(
+  b: Batch,
+  p: Prop,
+  props: readonly Prop[],
+  fog?: FogSource[],
+  open?: (tx: number, tz: number) => boolean,
+): boolean {
   const cx = (p.x + p.w / 2) * T,
     cz = (p.z + p.d / 2) * T,
     y0 = (p.lv ?? 0) * STOREY,
@@ -118,6 +132,34 @@ export function drawPropLook(b: Batch, p: Prop, props: readonly Prop[]): boolean
   ) =>
     b.add(cyl, color, at(f.clone().mul(trs(x, y, z, Math.PI / 2, 0, 0, r, h, r))), outline, 0.012);
   const ID = new pc.Mat4();
+  /** Which long side has more open floor along it: +1 south (or east, for a prop long in z), -1 north (west), 0 neither. */
+  const openSide = (): number => {
+    if (!open) return 0;
+    let a = 0,
+      c = 0;
+    if (p.w >= p.d)
+      for (let x = p.x; x < p.x + p.w; x++) {
+        if (open(x, p.z + p.d)) a++;
+        if (open(x, p.z - 1)) c++;
+      }
+    else
+      for (let z = p.z; z < p.z + p.d; z++) {
+        if (open(p.x + p.w, z)) a++;
+        if (open(p.x - 1, z)) c++;
+      }
+    return a > c ? 1 : c > a ? -1 : 0;
+  };
+  /**
+   * Turn the frame so local x runs along the prop's length and local -z is its front, the front toward `rot`
+   * (0 = +z) or else the open side. Returns that side (0: open both sides or neither; the front is then south or east).
+   */
+  const faceOut = (): number => {
+    const s = p.rot === undefined ? openSide() : 0;
+    if (p.rot !== undefined) yaw = p.rot + Math.PI;
+    else if (p.w >= p.d) yaw = s < 0 ? 0 : Math.PI;
+    else yaw = s < 0 ? Math.PI / 2 : -Math.PI / 2;
+    return s;
+  };
 
   switch (p.look) {
     // A forecourt fuel pump on its island: cabinet, a display each side, nozzle and hose on one flank, a sign on top.
@@ -223,6 +265,15 @@ export function drawPropLook(b: Batch, p: Prop, props: readonly Prop[]): boolean
         );
         rod(0x3a2f55, [0, 1.25, -0.41], [0, 1.275, -0.435], 0.285);
         rod(0xb197fc, [0, 1.265, -0.425], [0, 1.28, -0.44], 0.2);
+        if (fog) {
+          // The mouth, and the way the bell points (forward and up).
+          const m = at(trs(0, 1.3, -0.46)).getTranslation(),
+            v = at(trs(0, 1.62, -0.77))
+              .getTranslation()
+              .sub(m)
+              .normalize();
+          fog.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
+        }
       }
       return true;
     }
@@ -446,6 +497,299 @@ export function drawPropLook(b: Batch, p: Prop, props: readonly Prop[]): boolean
           );
       }
       b.add(cyl, 0xfff5f5, at(trs(0, ry - 0.42, rz, 0, 0, 0, 0.155, 0.02, 0.155)), 'none');
+      return true;
+    }
+    // A laundromat's machines in one long white bank: front-loading washers (a big porthole under a control strip)
+    // and stacked tumble dryers (two smaller portholes, a strip over each), to the counter's height. The portholes
+    // face the open side; a row with floor both sides is an island, with a front each way.
+    case 'dryers': {
+      if (p.type !== 'counter' && p.type !== 'shelf') return false;
+      const both = faceOut() === 0 && p.rot === undefined && !!open,
+        c = col ?? 0xe8e6f2,
+        panel = tone(c, 0.8),
+        GLASS = 0x2f3b5c,
+        X = len - 0.1,
+        Z = Math.min(wid * 0.8, 1.6),
+        n = Math.max(1, Math.round(X / 1.0)),
+        mw = X / n,
+        LAUNDRY = [0xff8fc8, 0x5ff2e0, 0xffd43b, 0xb197fc, 0xfff1e0];
+      // (On a 'shelf' a second bank stands on the first, to the shelf's height.)
+      const tiers = p.type === 'shelf' ? 2 : 1;
+      for (let t = 0; t < tiers; t++) {
+        sub = trs(0, t * 1.11, 0);
+        B(0x3a3554, 0, 0.05, 0, X - 0.06, 0.1, Z - 0.04);
+        B(c, 0, 0.62, 0, X, 1.04, Z, 'box', 0.03); // 0.10 .. 1.14
+        for (let i = 1; i < n; i++) B(0x3a3554, -X / 2 + i * mw, 0.62, 0, 0.02, 1.045, Z + 0.012);
+      }
+      /** A porthole of radius `r` on face `s`: a steel ring, dark glass (warm when the drum is lit), washing, a glint. */
+      const port = (s: number, x: number, y: number, r: number, k: number) => {
+        const f = s * (Z / 2);
+        disc(ID, STEEL, x, y, f + s * 0.02, r, 0.05, 'smooth');
+        disc(ID, k < 0.22 ? 0xffb066 : GLASS, x, y, f + s * 0.04, r * 0.76, 0.02);
+        if (k < 0.7)
+          disc(
+            ID,
+            LAUNDRY[Math.floor(k * 37) % LAUNDRY.length],
+            x + (k - 0.35) * r * 0.5,
+            y - r * 0.26,
+            f + s * 0.048,
+            r * 0.42,
+            0.012,
+          );
+        b.add(
+          cube,
+          0xdff3ff,
+          at(trs(x - r * 0.32, y + r * 0.34, f + s * 0.056, 0, 0, 0.7, r * 0.5, r * 0.12, 0.01)),
+          'none',
+        );
+        B(STEEL, x + s * -r * 1.08, y, f + s * 0.03, 0.05, r * 0.6, 0.05);
+      };
+      /** A control strip `h` tall centred at (x, y) on face `s`: a dial, a display, two buttons. */
+      const strip = (s: number, x: number, y: number, h: number, k: number) => {
+        const f = s * (Z / 2);
+        B(panel, x, y, f + s * 0.008, mw - 0.1, h, 0.02);
+        disc(ID, DK, x - mw * 0.3, y, f + s * 0.025, h * 0.36, 0.03);
+        disc(ID, CREAM, x - mw * 0.3, y, f + s * 0.035, h * 0.2, 0.02);
+        B(DK, x + mw * 0.02, y, f + s * 0.02, mw * 0.26, h * 0.56, 0.012);
+        B(k < 0.5 ? 0x6cf0c2 : 0xffd43b, x + mw * 0.02, y, f + s * 0.027, mw * 0.2, h * 0.3, 0.012);
+        B(0xff8fc8, x + mw * 0.26, y, f + s * 0.022, 0.07, h * 0.4, 0.016);
+        B(0x5ff2e0, x + mw * 0.36, y, f + s * 0.022, 0.07, h * 0.4, 0.016);
+      };
+      // (Washers at one end, the taller-looking stack of dryers at the other: about half and half.)
+      const nw = Math.ceil(n / 2);
+      for (let t = 0; t < tiers; t++)
+        for (const s of both ? [-1, 1] : [-1])
+          for (let i = 0; i < n; i++) {
+            sub = trs(0, t * 1.11, 0);
+            const x = -X / 2 + (i + 0.5) * mw,
+              k = hash2(p.x * 7 + i * 3 + s + t * 5, p.z * 5 + i),
+              k2 = hash2(p.x * 3 + i * 11 + s, p.z * 13 + i * 2 + t * 3);
+            if (i < nw !== (t === 1)) {
+              strip(s, x, 1.02, 0.16, k);
+              port(s, x, 0.52, Math.min(0.31, mw * 0.33), k2);
+            } else {
+              strip(s, x, 1.08, 0.09, k);
+              port(s, x, 0.83, Math.min(0.2, mw * 0.24), k2);
+              B(0x3a3554, x, 0.6, s * (Z / 2) + s * 0.004, mw - 0.02, 0.02, 0.02);
+              strip(s, x, 0.555, 0.07, k2);
+              port(s, x, 0.31, Math.min(0.2, mw * 0.24), k);
+            }
+          }
+      sub = null;
+      return true;
+    }
+    // A signal box's lever frame: a long cast-iron frame, a slotted plate along its top, a row of tall painted
+    // levers through the slots (most standing back in the frame, a few pulled over toward the signalman), the block
+    // shelf behind them and a brass maker's plate on the front. The frame stands to the counter's height; the
+    // levers rise above it (thin, so see-through: as a beacon's pole).
+    case 'leverframe': {
+      if (p.type !== 'counter' && p.type !== 'shelf') return false;
+      faceOut();
+      const c = col ?? 0x8a8a99,
+        iron = tone(c, 0.62),
+        X = len - 0.3,
+        Z = Math.min(wid * 0.8, 1.6),
+        zf = -(Z - 0.2) / 2, // the frame's front face
+        zs = Z / 2 - 0.2; // the shelf's centre line
+      B(0x3a3554, 0, 0.05, 0, X, 0.1, Z, 'box');
+      B(iron, 0, 0.4, 0, X - 0.1, 0.6, Z - 0.2, 'box', 0.03); // 0.10 .. 0.70
+      B(c, 0, 0.74, -0.06, X, 0.08, Z - 0.3, 'box', 0.02); // the quadrant plate, 0.70 .. 0.78
+      B(tone(c, 0.82), 0, 0.96, zs, X, 0.36, 0.34, 'box', 0.025); // the block shelf, 0.78 .. 1.14
+      // (On a 'shelf', the box's track diagram stands on the block shelf, to the shelf's height.)
+      if (p.type === 'shelf') {
+        B(iron, 0, 1.69, zs + 0.04, X, 1.12, 0.2, 'box', 0.025); // 1.13 .. 2.25
+        B(DK, 0, 1.69, zs - 0.065, X - 0.3, 0.86, 0.012);
+        B(CREAM, 0, 1.74, zs - 0.073, X - 0.7, 0.04, 0.01);
+        B(CREAM, 0, 1.56, zs - 0.073, X * 0.5, 0.04, 0.01);
+      }
+      // Standards (the castings the frame stands on), and a sunk panel in each bay between them.
+      const bays = Math.max(1, Math.round(X / 1.9)),
+        bw = (X - 0.1) / bays;
+      for (let i = 0; i <= bays; i++)
+        B(c, -(X - 0.1) / 2 + i * bw, 0.4, zf - 0.02, 0.16, 0.62, 0.06, 'box', 0.015);
+      for (let i = 0; i < bays; i++)
+        B(DK, -(X - 0.1) / 2 + (i + 0.5) * bw, 0.4, zf - 0.004, bw - 0.36, 0.36, 0.012);
+      // The maker's plate, mid-frame: brass, a dark border line and two lines of lettering.
+      const px = bays % 2 ? 0 : bw / 2,
+        pw = Math.min(1.3, bw - 0.5);
+      B(BRASS, px, 0.4, zf - 0.02, pw, 0.3, 0.03, 'box', 0.012);
+      B(tone(BRASS, 0.55), px, 0.45, zf - 0.038, pw * 0.7, 0.05, 0.01);
+      B(tone(BRASS, 0.55), px, 0.34, zf - 0.038, pw * 0.45, 0.035, 0.01);
+      // Instruments along the shelf's face: a brass description plate over every few levers, a dial between.
+      const ni = Math.max(1, Math.round(X / 1.5));
+      for (let i = 0; i < ni; i++) {
+        const x = -X / 2 + (i + 0.5) * (X / ni),
+          f = zs - 0.17;
+        if (i % 2) {
+          disc(ID, BRASS, x, 0.97, f - 0.02, 0.13, 0.04, 'smooth');
+          disc(ID, CREAM, x, 0.97, f - 0.035, 0.1, 0.02);
+          b.add(
+            cube,
+            0xff4d5e,
+            at(trs(x + 0.02, 0.99, f - 0.05, 0, 0, i % 4 === 1 ? -0.7 : 0.6, 0.02, 0.1, 0.01)),
+            'none',
+          );
+        } else B(BRASS, x, 0.97, f - 0.012, 0.5, 0.16, 0.02, 'box', 0.01);
+      }
+      // The levers, each in its slot.
+      const n = Math.max(1, Math.floor((X - 0.5) / 0.44)),
+        gap = (X - 0.5) / n;
+      for (let i = 0; i < n; i++) {
+        const x = -(X - 0.5) / 2 + (i + 0.5) * gap,
+          k = hash2(p.x * 11 + i * 5, p.z * 3 + i * 7),
+          pulled = k < 0.24,
+          lc = LEVERS[i % LEVERS.length],
+          // (From its pivot inside the frame, up through the slot.)
+          a: V3 = [x, 0.66, -0.1],
+          t: V3 = pulled ? [x, 1.46, -0.52] : [x, 1.56, 0.1],
+          m = (u: number): V3 => [x, a[1] + (t[1] - a[1]) * u, a[2] + (t[2] - a[2]) * u];
+        B(DK, x, 0.783, -0.16, 0.07, 0.012, 0.6);
+        bar(lc, a, m(0.74), 0.06, 'box', 0.012);
+        rod(0xc9c6d6, m(0.74), t, 0.028, 'smooth', 0.01);
+        // The catch handle beside the grip, and the lever's number plate.
+        const g = m(0.93);
+        rod(0x54506e, m(0.7), [g[0], g[1], g[2] - 0.07], 0.014);
+        const q = m(0.4);
+        b.add(
+          cube,
+          BRASS,
+          at(trs(q[0], q[1], q[2] - 0.04, pulled ? -0.48 : 0.22, 0, 0, 0.1, 0.1, 0.014)),
+          'none',
+        );
+      }
+      return true;
+    }
+    // Rooftop air-conditioning plant: a grey-blue housing on a skid, a big fan in a round shroud on top under its
+    // guard, louvred vents down both long sides, a control box on one end and a duct off the other, down into the roof.
+    case 'hvac': {
+      if (p.type !== 'gen') return false;
+      // Local x along the longer side (as built for a 2 x 2 footprint; a single tile takes a small one, no duct).
+      if (p.rot === undefined) yaw = p.d > p.w ? Math.PI / 2 : 0;
+      const c = col ?? 0x8fa3b8,
+        trim = tone(c, 0.74),
+        duct = len >= 3,
+        X = duct ? len - 1.3 : len - 0.5,
+        ox = duct ? -0.4 : 0, // the housing sits toward -x, the duct takes the +x end
+        Z = wid - 0.6,
+        top = 1.22;
+      for (const s of [-1, 1])
+        B(0x3a3554, ox, 0.06, s * (Z / 2 - 0.25), X + 0.1, 0.12, 0.22, 'box');
+      B(c, ox, (top + 0.12) / 2, 0, X, top - 0.12, Z, 'box', 0.03);
+      B(trim, ox, top - 0.03, 0, X + 0.03, 0.06, Z + 0.03);
+      B(trim, ox, 0.2, 0, X + 0.02, 0.1, Z + 0.02);
+      // Fans: shroud, a dark well, blades round a hub, the guard's bars across. Up to the gen's height (PROP_TOP).
+      const nf = Math.max(1, Math.round(X / Z)),
+        R = Math.min(Z, X / nf) / 2 - 0.18;
+      for (let i = 0; i < nf; i++) {
+        const x = ox + (i - (nf - 1) / 2) * (X / nf);
+        b.add(cyl, trim, at(trs(x, top + 0.07, 0, 0, 0, 0, R, 0.14, R)), 'smooth', 0.025);
+        b.add(cyl, DK, at(trs(x, top + 0.05, 0, 0, 0, 0, R - 0.09, 0.1, R - 0.09)), 'none');
+        const a0 = hash2(p.x * 3 + i, p.z * 7) * 1.2;
+        for (let j = 0; j < 5; j++) {
+          // (Set out from the hub along its own length, with a little twist about it.)
+          const a = a0 + (j / 5) * Math.PI * 2;
+          b.add(
+            cube,
+            0x6f7388,
+            at(
+              trs(x, top + 0.135, 0, 0, a, 0).mul(
+                trs(0, 0, (R - 0.12) * 0.56, 0, 0, 0.14, R * 0.34, 0.02, R * 0.8),
+              ),
+            ),
+            'none',
+          );
+        }
+        b.add(cyl, STEEL, at(trs(x, top + 0.14, 0, 0, 0, 0, R * 0.2, 0.05, R * 0.2)), 'none');
+        for (let j = 0; j < 4; j++)
+          b.add(
+            cube,
+            0xc9c6d6,
+            at(trs(x, top + 0.168, 0, 0, (j * Math.PI) / 4, 0, 0.035, 0.024, R * 2 - 0.1)),
+            'none',
+          );
+        // Louvres under each fan, both sides: a dark opening, pale slats.
+        const lw = X / nf - 0.5;
+        for (const s of [-1, 1]) {
+          B(DK, x, 0.7, s * (Z / 2 + 0.004), lw, 0.62, 0.02);
+          for (let j = 0; j < 4; j++)
+            b.add(
+              cube,
+              lift(c, 0.3),
+              at(trs(x, 0.47 + j * 0.155, s * (Z / 2 + 0.02), s * 0.5, 0, 0, lw, 0.09, 0.02)),
+              'none',
+            );
+        }
+      }
+      // The -x end: a control box with its warning plate and a conduit down to the skid.
+      const ex = ox - X / 2;
+      B(lift(c, 0.35), ex - 0.06, 0.82, -Z * 0.2, 0.12, 0.5, 0.44, 'box', 0.015);
+      B(0xffd43b, ex - 0.125, 0.9, -Z * 0.2, 0.012, 0.16, 0.26);
+      B(DK, ex - 0.13, 0.9, -Z * 0.2, 0.012, 0.05, 0.16);
+      rod(0x54506e, [ex - 0.06, 0.57, -Z * 0.2], [ex - 0.06, 0.12, -Z * 0.2], 0.03);
+      rod(0x54506e, [ex - 0.03, 1.0, Z * 0.22], [ex - 0.03, 0.2, Z * 0.22], 0.045, 'smooth');
+      if (duct) {
+        // The +x end: a square duct out of the housing, an elbow, down through a flashing collar.
+        const dx = ox + X / 2,
+          dw = Math.min(0.8, Z * 0.3),
+          pale = lift(c, 0.42);
+        B(pale, dx + 0.3, 0.8, 0, 0.6, dw * 0.8, dw, 'box', 0.02);
+        B(pale, dx + 0.52, 0.52, 0, 0.56, 1.04 - 0.12, dw, 'box', 0.02);
+        B(trim, dx + 0.02, 0.8, 0, 0.05, dw * 0.8 + 0.1, dw + 0.1);
+        B(trim, dx + 0.52, 0.42, 0, 0.6, 0.05, dw + 0.05);
+        B(0x3a3554, dx + 0.52, 0.05, 0, 0.74, 0.1, dw + 0.2, 'box');
+      }
+      return true;
+    }
+    // Bus seats: rows of paired seats facing along the prop's length (toward `rot`; else +x, or +z for a prop long
+    // in z), cushions in the prop's colour, on low legs, a grab handle on each seat back's aisle corner (the side
+    // with open floor; both corners with none or both).
+    case 'busseats': {
+      if (p.type !== 'bench') return false;
+      const s0 = p.rot === undefined ? openSide() : 0;
+      yaw = p.rot !== undefined ? p.rot - Math.PI / 2 : p.w >= p.d ? 0 : -Math.PI / 2;
+      // (Local +z is south for a row along x, west for one along z.)
+      const aisle = p.w >= p.d ? s0 : -s0,
+        c = col ?? 0x4fa3a0,
+        shell = 0x54506e,
+        run = len - 0.3,
+        n = Math.max(1, Math.round(run / 1.3)),
+        pitch = run / n,
+        sw = (wid - 0.4) / 2; // one seat's width
+      for (let i = 0; i < n; i++) {
+        sub = trs(-run / 2 + (i + 0.5) * pitch - 0.05, 0, 0);
+        for (const s of [-1, 1]) {
+          B(DK, 0.02, 0.15, s * sw * 0.72, 0.07, 0.3, 0.07);
+          B(DK, 0.02, 0.02, s * sw * 0.72, 0.4, 0.04, 0.12);
+        }
+        B(shell, 0.02, 0.3, 0, 0.44, 0.07, sw * 2 - 0.1, 'box', 0.015);
+        for (const s of [-1, 1]) {
+          const z = s * (sw / 2 + 0.02);
+          B(c, 0.06, 0.41, z, 0.52, 0.15, sw - 0.06, 'box', 0.02);
+          b.add(
+            cube,
+            shell,
+            at(trs(-0.25, 0.74, z, 0, 0, 0.13, 0.1, 0.72, sw - 0.04)),
+            'box',
+            0.02,
+          );
+          b.add(cube, c, at(trs(-0.19, 0.74, z, 0, 0, 0.13, 0.06, 0.56, sw - 0.14)), 'none');
+          b.add(
+            cube,
+            lift(c, 0.3),
+            at(trs(-0.2, 0.97, z, 0, 0, 0.13, 0.065, 0.14, sw - 0.3)),
+            'none',
+          );
+        }
+        // Grab handles: a yellow hoop over the seat back's corner.
+        for (const s of aisle ? [aisle] : [-1, 1]) {
+          const z0 = s * (sw + 0.02),
+            z1 = s * (sw - 0.3);
+          rod(0xffd43b, [-0.3, 1.02, z0], [-0.31, 1.2, z0], 0.022);
+          rod(0xffd43b, [-0.31, 1.2, z0], [-0.31, 1.2, z1], 0.022);
+          rod(0xffd43b, [-0.31, 1.2, z1], [-0.3, 1.04, z1], 0.022);
+        }
+      }
+      sub = null;
       return true;
     }
   }

@@ -518,7 +518,12 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
         ctx.mat(makeUnlit({ color, fog: false, cull: 'none', alpha, blend: 'normal' })),
       ),
     );
-  if (!day) {
+  // Under rain cloud there are no stars and the moon is only a soft smudge of light behind the cloud.
+  const overcast = !!RAINY[ctx.def.id];
+  if (!day && overcast) {
+    flatSky(disc(moonDir, 288 * SKY_K, 42 * SKY_K), 0xffd9c2, 0.1 * night);
+    flatSky(disc(moonDir, 285 * SKY_K, 20 * SKY_K), 0xe9dcff, 0.12 * night);
+  } else if (!day) {
     flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
     // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
     flatSky(disc(moonDir, 285 * SKY_K, (11 + 11 * night) * SKY_K), 0xfff6d6, 0.14 + 0.86 * night);
@@ -560,7 +565,7 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
       ),
     );
   }
-  if (night > 0.05) flatSky(merge(stars), 0xfff6d6, night);
+  if (night > 0.05 && !overcast) flatSky(merge(stars), 0xfff6d6, night);
   for (const p of parts) {
     sky.addChild(p);
     for (const mi of p.render!.meshInstances) mi.cull = false;
@@ -679,13 +684,131 @@ function particles(
   return e;
 }
 
+// --------------------------------------------------------------- fog puffs
+/** Where a fog machine breathes out (proplooks.ts 'fogmachine'): the mouth of a nozzle, the unit way it points, how far the fog rises (m). */
+export interface FogSource {
+  x: number;
+  y: number;
+  z: number;
+  dx: number;
+  dy: number;
+  dz: number;
+  rise: number;
+}
+/** Puffs per nozzle, and the seconds one lives: out of the bell, then slowly up, swelling and thinning. */
+const PUFFS = 9,
+  PUFF_LIFE = 7.5;
+// All of it runs in the vertex shader off `uTime`: every puff is one quad of a single static mesh, looping for ever.
+// aNormal = (corner.x, corner.y, seed); aUv = (rise in metres, phase); aColor.rgb = the nozzle's direction (packed).
+const puffVS = /* glsl */ `
+  attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; attribute vec2 aUv;
+  uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform vec3 view_position;
+  uniform float uTime; uniform vec2 uFogRange;
+  varying vec2 vQ; varying vec2 vA;
+  void main(void) {
+    float life = fract(uTime * ${(1 / PUFF_LIFE).toFixed(5)} + aUv.y), s = aNormal.z * 6.283, rise = aUv.x;
+    vec3 dir = aColor.rgb * 2.0 - 1.0;
+    // Blown out along the bell (it soon stalls), then up; a slow wander, and a lean down the wind as it climbs.
+    vec3 p = aPosition + dir * (0.9 * (1.0 - exp(-life * 6.0)));
+    p.y += rise * life * (0.6 + 0.4 * life);
+    float w = life * life * min(1.0, rise * 0.25);
+    p.xz += vec2(sin(uTime * 0.31 + s), cos(uTime * 0.23 + s * 1.7)) * (0.25 + 0.75 * life) * 0.45
+          + vec2(1.5, 0.6) * w;
+    float r = mix(0.2, 1.25, sqrt(life)) * (0.8 + 0.4 * aNormal.z) * min(1.0, 0.45 + rise * 0.1);
+    float dist = distance(p, view_position);
+    float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+    // In quickly, out slowly; thinner (not gone) in the far fog; nothing in the camera's face.
+    vA = vec2(smoothstep(0.0, 0.07, life) * (1.0 - smoothstep(0.5, 1.0, life)) * (1.0 - 0.5 * f)
+              * smoothstep(0.5, 2.5, dist), f);
+    vQ = aNormal.xy;
+    vec4 v = matrix_view * vec4(p, 1.0);
+    v.xy += aNormal.xy * r;
+    gl_Position = matrix_projection * v;
+  }`;
+const puffFS = /* glsl */ `
+  varying vec2 vQ; varying vec2 vA; uniform vec3 uTint; uniform vec3 uFogCol; uniform float uAlpha;
+  void main(void) {
+    float r = length(vQ), core = step(r, 0.52);
+    // A flat paler heart inside a soft rim: drawn, not blurred.
+    vec3 c = mix(uTint * (0.86 + 0.14 * core), uFogCol, vA.y * 0.3);
+    gl_FragColor = vec4(c, uAlpha * vA.x * (1.0 - smoothstep(0.6, 1.0, r)) * (0.72 + 0.28 * core));
+  }`;
+/** Every fog machine's plume as one mesh and one blended draw, animated on the GPU. */
+function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
+  const g = newGeo();
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  list.forEach((s, k) => {
+    for (let i = 0; i < PUFFS; i++) {
+      const b = g.pos.length / 3,
+        seed = hash2(k * 13 + i * 7, 911),
+        ph = (i + hash2(k, 577) + 0.35 * hash2(i, k + 3)) / PUFFS;
+      for (const [u, v] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        g.pos.push(s.x, s.y, s.z);
+        g.nor.push(u, v, seed);
+        g.col.push(s.dx * 0.5 + 0.5, s.dy * 0.5 + 0.5, s.dz * 0.5 + 0.5);
+        g.uv.push(s.rise, ph);
+      }
+      g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    }
+    // (The shader moves them: bounds by hand, out to the furthest a puff drifts and swells.)
+    const p = [s.x, s.y, s.z];
+    for (let a = 0; a < 3; a++) {
+      lo[a] = Math.min(lo[a], p[a] - (a === 1 ? 1.5 : 5));
+      hi[a] = Math.max(hi[a], p[a] + (a === 1 ? s.rise + 2.5 : 5));
+    }
+  });
+  const m = ctx.mat(
+    new pc.ShaderMaterial({
+      uniqueName: 'FogPuff',
+      attributes: {
+        aPosition: pc.SEMANTIC_POSITION,
+        aNormal: pc.SEMANTIC_NORMAL,
+        aColor: pc.SEMANTIC_COLOR,
+        aUv: pc.SEMANTIC_TEXCOORD0,
+      },
+      vertexGLSL: puffVS,
+      fragmentGLSL: puffFS,
+    }),
+  );
+  // Lavender, a little under full brightness at night so it reads as lit fog and not as neon.
+  m.setParameter('uTint', mul(rgb(0xb79be0), 1 - 0.14 * ctx.night));
+  m.setParameter('uAlpha', 0.44);
+  m.blendType = pc.BLEND_NORMAL;
+  m.depthWrite = false;
+  m.cull = pc.CULLFACE_NONE;
+  m.update();
+  const e = meshEntity(ctx.mesh(g), m, undefined, 'fog-puffs');
+  e.render!.meshInstances[0].setCustomAabb(
+    new pc.BoundingBox(
+      new pc.Vec3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2),
+      new pc.Vec3((hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2),
+    ),
+  );
+  return e;
+}
+
+/** What the world hands the atmosphere besides its halos: `fog` plumes (fog machines), `blinks` lamps that flash (a tower's beacon). */
+export interface AtmoExtras {
+  fog?: FogSource[];
+  blinks?: GlowSpot[];
+}
+/** A beacon's flash: on for the first part of every `BLINK` seconds, a dull ember between (stepped, like the objective beacon). */
+const BLINK = 1.7,
+  BLINK_ON = 0.55;
+
 // ------------------------------------------------------------------ public
 export interface Atmo {
   update(t: number, dt: number, camX: number, camY: number, camZ: number): void;
   dispose(): void;
 }
 
-export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
+export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras = {}): Atmo {
   const { theme } = ctx,
     fog = rgb(theme.fog),
     s0 = rgb(theme.sky[0]),
@@ -754,6 +877,19 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
     );
     for (const mi of e.render!.meshInstances) mi.cull = false;
   }
+  if (extras.fog?.length) ctx.add(fogPuffs(ctx, extras.fog));
+  // Flashing lamps: each a hot core and a wide halo, all in one additive mesh whose strength is stepped below.
+  let blink: pc.MeshInstance | null = null;
+  if (extras.blinks?.length) {
+    const spots = extras.blinks.flatMap((s) => [
+      { ...s, size: s.size * 0.16, k: (s.k ?? 1) * 4 },
+      { ...s, size: s.size * 0.42, k: (s.k ?? 1) * 1.5 },
+      s,
+    ]);
+    blink = ctx.add(meshEntity(ctx.mesh(glowGeo(spots)), ctx.mat(makeGlow(1)))).render!
+      .meshInstances[0];
+    blink.cull = false;
+  }
   const rain = RAINY[ctx.def.id]
     ? ctx.add(particles(ctx, 700, [26, 16, 26], [1.2, -19, 0.6], [0.011, 0.3, 0], 0xcfc8ff, 1))
     : null;
@@ -766,6 +902,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[]): Atmo {
     update(t, dt, camX, camY, camZ) {
       setTime(t);
       sky.setPosition(camX, camY, camZ);
+      blink?.setParameter('uAlpha', t % BLINK < BLINK_ON ? 1 : 0.1);
       // The storey the camera's owner stands on decides indoors or out (rain stops, dust motes show).
       const f =
         ctx.S.levels > 1

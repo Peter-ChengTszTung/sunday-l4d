@@ -883,6 +883,26 @@ export function validateChapter(L: Level): ChapterReport {
     budget: Math.round(reg.list.reduce((a, r) => a + r.weight, 0)),
   };
 
+  // Way signs (docs/ch1-contract.md): a wall sign stands on open floor with solid wall behind it; a board on open floor.
+  for (const d of def.decos) {
+    if (d.kind !== 'waysign') continue;
+    const lv = L.storeyOf(d.y - (d.look === 'board' ? 0 : 1)),
+      bx = -Math.sin(d.rot ?? 0),
+      bz = -Math.cos(d.rot ?? 0);
+    const wall = d.look !== 'board';
+    const ox = Math.floor(d.x / TILE - (wall ? bx * 0.3 : 0)),
+      oz = Math.floor(d.z / TILE - (wall ? bz * 0.3 : 0));
+    const at = `waysign "${d.text ?? ''}" at ${ox},${oz}${lv ? ` (storey ${lv})` : ''}`;
+    if (!L.inBounds(ox, oz) || !L.walkable(L.node(ox, oz, lv)))
+      errors.push(`${at}: not on open floor`);
+    else if (wall) {
+      const wx = Math.floor(d.x / TILE + bx * 0.3),
+        wz = Math.floor(d.z / TILE + bz * 0.3);
+      if (L.inBounds(wx, wz) && L.walkable(L.node(wx, wz, lv)))
+        errors.push(`${at}: no wall behind it (${wx},${wz} is open floor)`);
+    }
+  }
+
   const pickups: Record<string, number> = {};
   for (const p of def.pickups) pickups[p.kind] = (pickups[p.kind] ?? 0) + 1;
   const pathMetres = pathTiles * TILE;
