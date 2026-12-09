@@ -36,6 +36,7 @@ Workflow:
 
 You place props; you don't design them, and you can't start other agents. The kit is `PropType` and `PropLook` in `shared/level.ts`, plus any look spec or hero-prop brief you were pointed at.
 
+- Give each prop a footprint its model can fill: `PROP_SIZE` in `shared/level.ts` lists every type's size in tiles. Benches, crates, bins, barrels, bushes and pallets repeat to fill a bigger footprint; shelves, counters and barriers run to any length; everything else is one object. `npm run check:maps` prints a `WARN prop size` line for a footprint outside the table: add none. Mark a prop `big: true` only when the story wants it oversized.
 - Build with the kit. When the map needs a prop the kit lacks, place the closest existing one at the right footprint as a stand-in, and mark it with a `// PROP REQUEST: <name>` comment on that line.
 - Don't add entries to `PropType` or `PropLook`, and don't write prop geometry or colours.
 - End every report with a **Prop requests** section, one line per prop: name, chapter and tile position (`x, z, lv`), footprint in tiles and rough height in metres, what it is for (cover, landmark, story beat, blocker), whether players or zombies must path around or see over it, and the stand-in used. Write "none" when there are none.
