@@ -1,6 +1,7 @@
 // Piggyback rework: the victim's movement keys ('p' mv) slow or speed its steering; it steers toward goo or fire nearby.
 import { scenario, type T } from './kit';
-import { PIGGY } from '../../shared/constants';
+import { PIGGY, ZHIT, ZSTATE, ZT, ZTYPES } from '../../shared/constants';
+import { castShot } from '../../client/src/shots';
 import type { Zombie } from '../../server/types';
 
 /** The tester ridden in the arena, a teammate 4 m south so it steers them north (-z). */
@@ -117,6 +118,75 @@ export default [
         dz = t.me.z - z0;
       t.log(`moved (${dx.toFixed(2)}, ${dz.toFixed(2)})`);
       t.expect(dx > 2 && dx > -dz, 'mostly east, toward the goo');
+    },
+  }),
+  scenario({
+    name: 'piggyback-ride-hitbox',
+    about:
+      'Riding Piggyback hit spheres lift by PIGGY.rideLift so aiming at its head on a teammate hits',
+    run(t) {
+      const z = ridden(t);
+      const scale = ZTYPES[ZT.PIGGYBACK].scale;
+      const headY = z.y + PIGGY.rideLift + ZHIT.headY * scale;
+      const ox = z.x,
+        oy = t.me.y + 1.22,
+        oz = z.z + 6;
+      const aimAt = (ty: number) => {
+        const dy = ty - oy,
+          dz = z.z - oz,
+          len = Math.hypot(dy, dz);
+        return castShot(
+          t.room.L,
+          t.room.doors,
+          [z],
+          { x: ox, y: oy, z: oz },
+          { x: 0, y: dy / len, z: dz / len },
+          40,
+          1,
+        );
+      };
+      const hitHead = aimAt(headY);
+      t.expect(
+        hitHead.hits.length === 1 && hitHead.hits[0].head,
+        'aiming at lifted head registers headshot',
+      );
+      const missLow = aimAt(z.y + 0.15);
+      t.eq(missLow.hits.length, 0, 'aiming near ground misses lifted Piggyback');
+    },
+  }),
+  scenario({
+    name: 'piggyback-shoot-off',
+    about: `Teammate dealing >= PIGGY.breakDmg (${PIGGY.breakDmg}) knocks a riding Piggyback loose without killing it; lethal damage also unpins`,
+    run(t) {
+      const z = ridden(t);
+      const mate = t.player('Mate');
+      t.cmd('give rifle Mate');
+      t.run(0.3);
+      // One rifle body hit (36 < breakDmg 65): still riding.
+      t.fire(mate, z, { w: 'rifle' });
+      t.ticks(1);
+      t.eq(t.me.pinned, z.id, 'still riding below breakDmg');
+      t.eq(z.st, ZSTATE.PIN, 'still in PIN below breakDmg');
+      // Second rifle body hit (72 >= 65, still alive < 130 hp): knocked loose and staggered.
+      t.ticks(4);
+      t.fire(mate, z, { w: 'rifle' });
+      t.ticks(1);
+      t.eq(t.me.pinned, 0, 'tester freed at breakDmg');
+      t.eq(z.st, ZSTATE.STAGGER, 'Piggyback staggered off');
+      t.expect(z.hp > 0, 'Piggyback survived non-lethal break');
+      t.expect(
+        t.events('unpin').some((e) => e[1] === t.me.id),
+        'unpin event emitted',
+      );
+      // Re-grab and kill lethally (two headshots = 108 >= remaining 58 hp): also unpins cleanly.
+      t.room.grab(z, t.me);
+      t.run(0.3);
+      t.fire(mate, z, { w: 'rifle', head: true });
+      t.ticks(4);
+      t.fire(mate, z, { w: 'rifle', head: true });
+      t.ticks(1);
+      t.eq(t.me.pinned, 0, 'tester freed on lethal kill');
+      t.eq(t.zombies('piggyback').length, 0, 'Piggyback killed');
     },
   }),
 ];

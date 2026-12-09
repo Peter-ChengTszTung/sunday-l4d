@@ -1342,6 +1342,10 @@ export const PIGGY = {
   /** It steers toward goo or fire within `lureR` m of its victim (weight `lureW` against "away from the team"). */
   lureR: 6,
   lureW: 2,
+  /** Riding offset on its victim (shoulders lift and behind centre, m) and damage needed to knock it off while riding. */
+  rideLift: 0.62,
+  rideBack: 0.24,
+  breakDmg: 65,
 };
 /**
  * Weeper tuning. She sits still; a standing survivor within `near` m in her sight raises her anger
@@ -1570,6 +1574,9 @@ export function zedHitSpheres(
   if (st === ZSTATE.BUBBLE) {
     out.headY += BUBBLE.lift;
     out.bodyY += BUBBLE.lift;
+  } else if (type === ZT.PIGGYBACK && st === ZSTATE.PIN) {
+    out.headY += PIGGY.rideLift;
+    out.bodyY += PIGGY.rideLift;
   }
   return out;
 }

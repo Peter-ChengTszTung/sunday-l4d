@@ -2288,9 +2288,9 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
     if (z.st === ZSTATE.ALERT) z.st = ZSTATE.RUN;
     if (z.hold && z.hp > 0) this.blowAmbush(z, 'hurt'); // found out: it fights back now
     if (z.sit && z.hp > 0) this.wakeWeeper(z, by);
-    // Enough survivor damage knocks a pinning Charger or a lassoing Snatcher off its victim (the
-    // Snatcher's own victim counts too, firing in its self-clear window). It staggers back, away
-    // from them (tickPin keeps ry facing the victim).
+    // Enough survivor damage knocks a pinning Charger, a lassoing Snatcher, or a riding Piggyback off its
+    // victim (the Snatcher's own victim counts too, firing in its self-clear window). It staggers back,
+    // away from them (tickPin keeps ry facing the victim).
     const brk =
       z.st !== ZSTATE.PIN
         ? 0
@@ -2298,7 +2298,9 @@ export class Room implements CombatHost, TrapHost, BurstHost, BossHost, QuestHos
           ? CHARGER.pinBreakDmg
           : z.type === ZT.SNATCHER
             ? SNATCHER.breakDmg
-            : 0;
+            : z.type === ZT.PIGGYBACK
+              ? PIGGY.breakDmg
+              : 0;
     if (z.hp > 0 && by && brk) {
       z.pinHit += dmg;
       if (z.pinHit >= brk) {

@@ -18,6 +18,7 @@ import {
   isCommon,
   isBoss,
   BUBBLE,
+  PIGGY,
 } from '../../shared/constants';
 import { isIndoor, type Level } from '../../shared/level';
 import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../shared/protocol';
@@ -228,8 +229,6 @@ const lerpAngle = (a: number, b: number, k: number) => {
   const d = ((((b - a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
   return a + d * k;
 };
-/** How far behind its victim's centre a riding Piggyback hangs (m). */
-const RIDE_BACK = 0.24;
 /** Chibis farther than this past the fog's far distance are fully fogged: not drawn (m). */
 const FOG_CULL = 2;
 /** Spare zombie chibis kept per look for reuse (a Big Hold On spawns and kills hundreds). */
@@ -957,17 +956,16 @@ export class Remotes {
       const g = z.chibi.group;
       if (host) {
         const hry = host === me ? me.yaw : (host as Mate).ry;
-        g.setPosition(
-          host.x + Math.sin(hry) * RIDE_BACK,
-          host.y + 0.62,
-          host.z + Math.cos(hry) * RIDE_BACK,
-        );
+        z.x = host.x + Math.sin(hry) * PIGGY.rideBack;
+        z.y = host.y;
+        z.z = host.z + Math.cos(hry) * PIGGY.rideBack;
+        g.setPosition(z.x, z.y + PIGGY.rideLift, z.z);
         g.setLocalEulerAngles(0, hry * RAD, 0);
       } else {
         // (An Under-Bed under its prop is laid flat by its pose, chibi.ts: slippers out while it hides, arms out while it holds.)
         const bubbled = z.st === ZSTATE.BUBBLE,
           bob = bubbled ? Math.sin(time * 4 + z.id) * 0.08 : 0;
-        g.setPosition(z.x, z.y + (riding ? 0.62 : bubbled ? BUBBLE.lift + bob : 0), z.z);
+        g.setPosition(z.x, z.y + (riding ? PIGGY.rideLift : bubbled ? BUBBLE.lift + bob : 0), z.z);
         // An Under-Bed with an ankle in its hands stretches out from its spot toward whoever it has (up to its 2.2 m reach).
         const held =
             z.type === ZT.UNDERBED && z.st === ZSTATE.PIN ? this.pinBy.get(z.id) : undefined,
