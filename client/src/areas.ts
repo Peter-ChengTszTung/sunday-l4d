@@ -321,9 +321,11 @@ export interface Roof {
  *   'crane'   a tower crane: the block is its mast, the open floor on top its cab
  *   'dome'    a salt store: a white dome on the block
  *   'window'  a bolted wire-glass window in the block's front face, with Wren behind it
+ *   'rubble'  a rockslide: boulders and scree heaped over the block's open faces and its top
+ *   'siren'   an evacuation siren standing on the block's top, at its front edge
  */
 export interface Shell {
-  kind: 'bus' | 'loco' | 'trailer' | 'crane' | 'dome' | 'window';
+  kind: 'bus' | 'loco' | 'trailer' | 'crane' | 'dome' | 'window' | 'rubble' | 'siren';
   x0: number;
   z0: number;
   x1: number;
@@ -379,6 +381,7 @@ interface FacadeRule {
   /** 'crane': where its hook hangs; 'dome': where its loading chute starts. In tiles from the label's tile. */
   reach?: [number, number];
   /** The walls keep their own paint: the rule is only for its shell (a window set in a wall). */ keep?: boolean;
+  /** The kind of wall the rule is for, where that is not building wall (a rockslide is rock). */ wall?: number;
 }
 /** Shipping-container paints (the yard's and the port's boxes): arch.ts picks one per box. */
 export const BOX_PAINT = [
@@ -409,6 +412,18 @@ const FACADE_RULES: FacadeRule[] = [
     front: '-x',
     text: 'BERTHA',
     route: 'No. 9',
+  },
+  // The Guard's command post, "the cabin with the siren on the roof": the siren stands on the wall over its front door
+  // (the three tiles of the upper storey's west wall, three tiles east of the label).
+  {
+    ch: 'ch3',
+    re: /^COMMAND POST$/,
+    rect: [3, -1, 3, 1],
+    color: 0xe03131,
+    shell: 'siren',
+    front: '-x',
+    lv: 1,
+    keep: true,
   },
   // Stacks of containers that are walls because the team walks on them (N4). Three of the labels are on the roofs.
   { ch: 'ch3', re: /^STACK TOP A$/, rect: [-6, -2, 6, 3], color: 0x3f6f8a, boxes: 'boxes', lv: 0 },
@@ -452,6 +467,17 @@ const FACADE_RULES: FacadeRule[] = [
     text: 'MALLOW BAY TRANSIT',
     route: '9',
   },
+  // The rockslide across the hill road: the rock block east of its label, heaped with boulders (shells.ts 'rubble').
+  {
+    ch: 'ch4',
+    re: /^ROCKSLIDE$/,
+    rect: [4, -2, 24, 3],
+    color: 0x8a8596,
+    shell: 'rubble',
+    front: '-x',
+    keep: true,
+    wall: WALL.ROCK,
+  },
   // Blocks that would otherwise take a house pastel (N10): the dam's body, the sawmill, the army's block, the watchtower.
   {
     ch: 'ch4',
@@ -490,7 +516,7 @@ const FACADE_RULES: FacadeRule[] = [
     plain: true,
     blank: true,
     shell: 'dome',
-    reach: [-6.5, -1.5],
+    reach: [-9.5, -1.4],
   },
   // The jam's three climbable roofs (N6): a coach and two box trailers, all heading west with the ladder up the back.
   {
@@ -582,7 +608,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
         for (let x = Math.max(0, lx + rule.rect[0]); x <= Math.min(W - 1, lx + rule.rect[2]); x++) {
           for (let k = lv; k < levels; k++) {
             const n = k * WH + z * W + x;
-            if (!G.wall[n] || def.wallKind[n] !== WALL.BUILDING) continue;
+            if (!G.wall[n] || def.wallKind[n] !== (rule.wall ?? WALL.BUILDING)) continue;
             if (id >= 0) facadeOf[n] = id;
             if (k === lv) {
               bx0 = Math.min(bx0, x);

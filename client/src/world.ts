@@ -992,7 +992,8 @@ export function buildWorld(L: Level): World {
               at(trs(sx * 0.99, 0.34, sz * l * 0.32, 0, 0, Math.PI / 2, 0.16, 0.02, 0.16)),
               'none',
             );
-        for (const sx of [-1, 1])
+        // (Not on an ambulance: its stripe runs there.)
+        for (const sx of amb ? [] : [-1, 1])
           b.add(
             cube,
             0x2b2540,
@@ -1020,37 +1021,48 @@ export function buildWorld(L: Level): World {
           const police =
               (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255 < 0.55,
             stripe = police ? 0xf4f4f4 : 0xe03131,
-            BLUE = 0x4d7cff;
-          // The bar across the cab roof (thin, just over the van's PROP_TOP), one half red and one blue.
-          b.add(cube, 0x2b2540, at(trs(0, 1.765, -l * 0.3, 0, 0, 0, 1.1, 0.03, 0.3)), 'none');
+            BLUE = 0x5aa2ff;
+          // The bar across the cab roof (thin, just over the van's PROP_TOP) on a dark base: one lens red and one blue,
+          // or on a police van blue and blue-white. The lenses are lit (the glow mesh), so they show on any body colour.
+          b.add(
+            cube,
+            0x2b2540,
+            at(trs(0, 1.775, -l * 0.3, 0, 0, 0, 1.16, 0.05, 0.34)),
+            'box',
+            0.015,
+          );
           for (const sx of [-1, 1])
-            b.add(
-              cube,
-              police || sx > 0 ? BLUE : 0xff3344,
-              at(trs(sx * 0.25, 1.83, -l * 0.3, 0, 0, 0, 0.5, 0.1, 0.25)),
-              'box',
-              0.012,
+            glows.push(
+              make(
+                cube,
+                sx > 0 ? BLUE : police ? 0xdff0ff : 0xff3344,
+                at(trs(sx * 0.26, 1.85, -l * 0.3, 0, 0, 0, 0.48, 0.1, 0.24)),
+              ),
             );
-          b.add(cube, stripe, at(trs(0, 0.95, 0.02, 0, 0, 0, 1.724, 0.22, l * 0.97)), 'none');
+          b.add(cube, 0xc9c6d6, at(trs(0, 1.85, -l * 0.3, 0, 0, 0, 0.05, 0.12, 0.27)), 'none');
+          // A windscreen on the cab's front face.
+          b.add(cube, 0xbfe6ff, at(trs(0, 1.42, -l / 2 - 0.004, 0, 0, 0, 1.46, 0.5, 0.03)), 'none');
+          b.add(cube, 0x2b2540, at(trs(0, 1.42, -l / 2 - 0.012, 0, 0, 0, 0.04, 0.5, 0.03)), 'none');
+          b.add(cube, stripe, at(trs(0, 0.95, 0.02, 0, 0, 0, 1.75, 0.22, l * 0.97)), 'none');
           b.add(cube, stripe, at(trs(0, 0.95, l / 2 + 0.006, 0, 0, 0, 1.6, 0.22, 0.012)), 'none');
           for (const sx of [-1, 1]) {
             if (!police) {
               b.add(
                 cyl,
                 0xffffff,
-                at(trs(sx * 0.856, 1.4, l * 0.16, 0, 0, Math.PI / 2, 0.3, 0.02, 0.3)),
+                at(trs(sx * 0.866, 1.4, l * 0.16, 0, 0, Math.PI / 2, 0.3, 0.02, 0.3)),
                 'none',
               );
               b.add(
                 cube,
                 0x3f7cc4,
-                at(trs(sx * 0.872, 1.4, l * 0.16, 0, 0, 0, 0.012, 0.4, 0.13)),
+                at(trs(sx * 0.884, 1.4, l * 0.16, 0, 0, 0, 0.012, 0.4, 0.13)),
                 'none',
               );
               b.add(
                 cube,
                 0x3f7cc4,
-                at(trs(sx * 0.872, 1.4, l * 0.16, 0, 0, 0, 0.012, 0.13, 0.4)),
+                at(trs(sx * 0.884, 1.4, l * 0.16, 0, 0, 0, 0.012, 0.13, 0.4)),
                 'none',
               );
             }
@@ -1887,17 +1899,19 @@ export function buildWorld(L: Level): World {
         const tx = Math.floor(d.x / T),
           tz = Math.floor(d.z / T),
           fl = floorOf(tx, tz, storeyOfY(d.y, S.levels));
-        if (!text || !drawStoryTrail(b, d, fl === F.DIRT || fl === F.GRASS, lookKit))
+        if (!text || !drawStoryTrail(b, d, fl === F.DIRT || fl === F.GRASS, lookKit, def.props))
           drawTrail(b, d);
         break;
       }
       case 'chandelier': {
-        // Two brass rings of candle bulbs on a chain from the ceiling: `y` its underside, `w` its width (tiles).
-        const R = ((d.w ?? 2.3) * T) / 2,
+        // Two brass rings of candle bulbs on a chain from the ceiling: `y` its underside, `w` its width (metres here:
+        // LevelBuilder.deco turns the map's tiles into metres).
+        const R = (d.w ?? 4.6) / 2,
           r2 = R * 0.6,
           BRASS = 0xc9a04a,
-          top = storeyOfY(d.y, S.levels) * STOREY + CEIL_H - d.y,
-          hub = Math.min(1.3, Math.max(0.9, top - 0.3));
+          // (The ceiling of the storey it hangs in, whatever the map's own storeys: the guide shows it over open ground.)
+          hub = 1.1,
+          top = Math.max(hub + 0.4, Math.floor(d.y / STOREY) * STOREY + CEIL_H - d.y);
         const ringOf = (rr: number, y: number, n: number, bulbs: number, k0: number) => {
           for (let i = 0; i < n; i++) {
             const a0 = (i / n) * Math.PI * 2,
@@ -2153,9 +2167,11 @@ export function buildWorld(L: Level): World {
         // Not on a wall (a rooftop sign, a sign on a pole): a ribbed service back, and posts down to what it stands on.
         const mt = lightboxMount(L, S, d);
         if (mt.backed) break;
+        // (Standing free, it is read from behind too: the same lit face on its back, between the posts' rails.)
         const STEEL = 0x4a4660;
-        b.add(cube, 0x3a3554, f(trs(0, h / 2, -0.025, 0, 0, 0, w - 0.12, h - 0.12, 0.04)), 'none');
-        for (const k of [0.24, 0.76])
+        sign(text, f(trs(0, h / 2, -0.026, 0, Math.PI, 0)), w, h, d.color ?? 0xffffff, bg, true);
+        halo(0, h / 2, -0.42, Math.max(1.6, w * 0.5), bg, 0.5);
+        for (const k of [0.02, 0.98])
           b.add(cube, 0x54506e, f(trs(0, h * k, -0.06, 0, 0, 0, w + 0.08, 0.07, 0.05)), 'none');
         if (mt.pole) break; // on a beacon's pole already
         const n = w < 1.6 ? 1 : w > 5 ? 3 : 2,

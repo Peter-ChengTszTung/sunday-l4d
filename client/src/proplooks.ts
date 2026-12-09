@@ -1137,35 +1137,61 @@ export function drawPropLook(
           0.02,
         );
       }
-      B(0x3a3554, 0, 0.5, zr - (zr - z0) * 0.3, X * 0.62, 1.0, (zr - z0) * 0.5);
+      B(0x3a3554, 0, 0.5, zr + 0.05, X * 0.62, 1.0, (zr - z0) * 0.5 + 1.3);
+      // The back of the heap: more glazing down the bent bars, a middle bar, loose panes and bars on the floor, and the
+      // helicopter's door panel lying against it.
+      const ab = Math.atan2(hR - 1.1, 0.9),
+        ac = Math.atan2(1.04, Z / 2 - 0.15 - zr - 0.9);
+      bar(FR, [0, hR, zr], [0.1, 1.1, zr + 0.9], 0.12, 'box', 0.02);
+      for (const s of [-1, 1])
+        b.add(
+          cube,
+          0xbfe8f0,
+          at(trs(s * X * 0.24, (hR + 1.1) / 2 - 0.03, zr + 0.45, ab, 0, 0, X / 2 - 0.5, 0.07, 1.5)),
+          'none',
+        );
       b.add(
         cube,
-        0xd9d4e6,
-        at(trs(0, 0.7, (zr + Z / 2) / 2 + 0.1, 0.12, 0.1, 0, X * 0.74, 1.4, (Z / 2 - zr) * 0.78)),
-        'box',
-        0.03,
+        0xbfe8f0,
+        at(trs(-X * 0.22, 0.56, (zr + 0.9 + Z / 2 - 0.15) / 2, ac, 0, 0, X / 2 - 0.5, 0.07, 1.1)),
+        'none',
       );
-      const door = trs(X * 0.18, 1.05, Z / 2 - 0.2, 0.3, 0.25, 0.1);
-      b.add(cube, c, at(door.clone().mul(trs(0, 0, 0, 0, 0, 0, 1.1, 1.5, 0.07))), 'box', 0.025);
+      for (const [x, z, ry, w, l] of [
+        [X * 0.3, Z / 2 - 0.5, 0.5, 0.7, 1.0],
+        [-X * 0.36, -Z / 2 + 0.35, -0.3, 0.5, 0.7],
+        [X * 0.38, -Z / 2 + 0.4, 0.8, 0.45, 0.6],
+      ]) {
+        b.add(cube, 0xbfe8f0, at(trs(x, 0.05, z, 0.06, ry, 0.04, w, 0.06, l)), 'none');
+        b.add(
+          cube,
+          0xffffff,
+          at(trs(x, 0.085, z, 0.06, ry + 0.5, 0.04, 0.07, 0.012, l * 0.5)),
+          'none',
+        );
+      }
+      bar(FR, [X * 0.1, 0.07, Z / 2 - 0.2], [X / 2 - 0.1, 0.07, Z / 2 - 0.9], 0.12, 'box', 0.02);
+      bar(FR, [-X / 2 + 0.1, 0.07, -Z / 2 + 0.2], [-X * 0.1, 0.5, -Z / 2 + 0.5], 0.12, 'box', 0.02);
+      const door = trs(X * 0.2, 0.62, Z / 2 - 0.42, 0.95, 0.25, 0.1);
+      b.add(cube, c, at(door.clone().mul(trs(0, 0, 0, 0, 0, 0, 1.1, 1.4, 0.07))), 'box', 0.025);
       b.add(
         cube,
         WHITE,
-        at(door.clone().mul(trs(0, -0.2, 0.04, 0, 0, 0, 1.1, 0.2, 0.012))),
+        at(door.clone().mul(trs(0, -0.2, -0.04, 0, 0, 0, 1.1, 0.2, 0.012))),
         'none',
       );
-      b.add(cube, GL, at(door.clone().mul(trs(0, 0.38, 0.04, 0, 0, 0, 0.8, 0.5, 0.012))), 'none');
-      rod(DK, [-X / 2 + 0.15, 0.07, zr + 0.3], [-X / 2 + 0.45, 0.07, Z / 2 - 0.1], 0.06, 'smooth');
-      rod(DK, [-X / 2 + 0.25, 0.07, zr + 0.9], [-X / 2 + 0.5, 0.5, zr + 1.0], 0.04);
       // The helicopter, in a frame pitched nose-up along the footprint: z from the tail (0) to the nose (9.5), y its own
       // up. The cabin's belly rests on the glazing bars; the lowest of the fin and tail rotor is 3.3 m over the floor.
       const sky = kit?.skylight?.(cx, cz, y0) || 8.5,
-        H = trs(0, Math.max(3.3, sky - 5.1), -0.5, (-50 * Math.PI) / 180, 0, 0),
+        pitch = (50 * Math.PI) / 180,
+        yT = Math.max(3.3, sky - 5.1),
+        H = trs(0, yT, -0.5, -pitch, 0, 0),
         h = (m: pc.Mat4) => at(H.clone().mul(m));
       b.add(bell, c, h(span(bell, [0, 0, 0.2], [0, 0, 5.8], 0.36)), 'smooth', 0.03);
       b.add(cyl, WHITE, h(span(cyl, [0, 0, 2.8], [0, 0, 3.3], 0.275)), 'none');
       b.add(ball, c, h(trs(0, 0.35, 7.5, 0, 0, 0, 1.2, 1.3, 1.8)), 'smooth', 0.04);
       b.add(ball, WHITE, h(trs(0, 0.2, 7.5, 0, 0, 0, 1.215, 0.13, 1.82)), 'none');
-      b.add(cube, WHITE, h(trs(0, -0.72, 7.5, 0, 0, 0, 1.6, 0.5, 2.6)), 'box', 0.03);
+      // (The belly, seen from under: a white keel curved like the cabin, not a slab.)
+      b.add(ball, WHITE, h(trs(0, -0.02, 7.5, 0, 0, 0, 1.08, 1.0, 1.68)), 'smooth', 0.03);
       b.add(ball, GL, h(trs(0, 0.6, 8.5, 0, 0, 0, 1.02, 0.9, 1.0)), 'none');
       b.add(ball, 0xbfe6ff, h(trs(0.45, 1.22, 9.02, 0, 0, 0, 0.22, 0.1, 0.2)), 'none');
       for (const s of [-1, 1])
@@ -1193,9 +1219,51 @@ export function drawPropLook(
           ),
           'none',
         );
-      b.add(cyl, DK, h(span(cyl, [-0.85, -1.3, 6.4], [-0.85, -1.3, 8.7], 0.05)), 'smooth', 0.015);
-      for (const z of [6.9, 8.2])
-        b.add(cyl, DK, h(span(cyl, [-0.6, -0.8, z], [-0.85, -1.3, z], 0.035)), 'none');
+      for (const sd of [-1, 1]) {
+        b.add(
+          cyl,
+          DK,
+          h(span(cyl, [sd * 0.85, -1.32, 6.3], [sd * 0.85, -1.32, 8.7], 0.055)),
+          'smooth',
+          0.015,
+        );
+        b.add(
+          cyl,
+          DK,
+          h(span(cyl, [sd * 0.85, -1.32, 8.7], [sd * 0.85, -1.18, 8.95], 0.055)),
+          'none',
+        );
+        for (const z of [6.9, 8.2])
+          b.add(cyl, DK, h(span(cyl, [sd * 0.55, -0.7, z], [sd * 0.85, -1.32, z], 0.04)), 'none');
+      }
+      // The hole it made, at the glazing's own height where the boom passes through: a ring of bars bent down and in,
+      // stubs out to the grid round it, three bars hanging, shards of pane still in the frame.
+      const hy = sky + 0.02,
+        hz = -0.5 + ((sky - yT) / Math.sin(pitch)) * Math.cos(pitch) + 0.5,
+        HR = 1.9,
+        ringAt = (i: number, r = HR, dy = 0): V3 => [
+          Math.cos((i / 8) * Math.PI * 2 + 0.39) * r,
+          hy - (i % 2 ? 0.4 : 0) + dy,
+          hz + Math.sin((i / 8) * Math.PI * 2 + 0.39) * r,
+        ];
+      for (let i = 0; i < 8; i++) {
+        bar(FR, ringAt(i), ringAt(i + 1), 0.15, 'box', 0.02);
+        if (i % 2 === 0) bar(FR, ringAt(i), ringAt(i, HR + 1.5), 0.15, 'box', 0.02);
+        else if (i !== 3) bar(FR, ringAt(i), ringAt(i, HR * 0.62, -1.0), 0.11, 'box', 0.02);
+        const a = ringAt(i),
+          e = ringAt(i + 1),
+          ang = ((i + 0.5) / 8) * Math.PI * 2 + 0.39;
+        b.add(
+          cube,
+          0xbfe8f0,
+          at(
+            trs((a[0] + e[0]) / 2, (a[1] + e[1]) / 2 - 0.12, (a[2] + e[2]) / 2, 0, -ang, 0).mul(
+              trs(-0.3, 0, 0, 0, 0, 0.4, 0.7, 0.05, 0.9 - (i % 3) * 0.2),
+            ),
+          ),
+          'none',
+        );
+      }
       return true;
     }
     // A Dreamwell sleep pod: a low white capsule tub on a lilac pad, the bed made in it, a console across its head with
@@ -1205,50 +1273,62 @@ export function drawPropLook(
       if (p.type !== 'bed') return false;
       const SHELL = 0xe8e6f2,
         MINT = 0x9fe8d8,
+        LAV = 0xc9a8ff,
         tw = wid * 0.65,
         padL = len - 0.3,
-        zh = -padL / 2, // the head end
-        tl = padL - 0.95, // the console, then the tub, then its rounded foot
-        zt = zh + 0.5 + tl / 2,
+        cap = Math.min(0.45, tw * 0.3), // how far each rounded end reaches
+        tl = padL - 2 * cap - 0.1,
+        zh = -tl / 2, // the head end of the tub's straight part
+        hl = Math.min(1.5, tl * 0.34), // the hood over the head
+        zm = zh + hl, // its mouth
         bl = col ?? 0xe8dcff,
-        cw = tw - 0.2;
+        zb0 = zm + 0.45,
+        zb1 = tl / 2 - 0.1;
       B(0x8f61bd, 0, 0.02, 0, wid - 0.3, 0.04, padL);
-      B(SHELL, 0, 0.315, zt, tw, 0.55, tl, 'box', 0.03);
-      b.add(cyl, SHELL, at(trs(0, 0.315, zt + tl / 2, 0, 0, 0, tw / 2, 0.55, 0.4)), 'smooth', 0.03);
-      B(0xc9a8ff, 0, 0.5, zt, tw + 0.03, 0.06, tl + 0.02);
-      b.add(
-        cyl,
-        0xc9a8ff,
-        at(trs(0, 0.5, zt + tl / 2, 0, 0, 0, tw / 2 + 0.015, 0.06, 0.415)),
-        'none',
-      );
-      B(0xffffff, 0, 0.64, zt, tw - 0.3, 0.12, tl - 0.2);
-      B(bl, 0, 0.655, zt + tl * 0.17, tw - 0.26, 0.13, (tl - 0.2) * 0.62);
-      B(tone(bl, 0.86), 0, 0.665, zt + tl * 0.17 - (tl - 0.2) * 0.31 + 0.08, tw - 0.25, 0.13, 0.16);
-      B(0xffffff, 0, 0.74, zt - tl / 2 + 0.45, tw * 0.6, 0.1, 0.55, 'box', 0.015);
-      for (const s of [-1, 1])
+      // The tub, 0.04 .. 0.42, rounded at both ends, a lavender trim band round it.
+      B(SHELL, 0, 0.23, 0, tw, 0.38, tl, 'box', 0.03);
+      B(LAV, 0, 0.36, 0, tw + 0.03, 0.06, tl + 0.02);
+      for (const s of [-1, 1]) {
         b.add(
-          cube,
-          DK,
-          at(trs(s * tw * 0.13, 0.794, zt - tl / 2 + 0.45, 0, s * 0.25, 0, tw * 0.14, 0.01, 0.035)),
+          cyl,
+          SHELL,
+          at(trs(0, 0.23, (s * tl) / 2, 0, 0, 0, tw / 2, 0.38, cap)),
+          'smooth',
+          0.03,
+        );
+        b.add(
+          cyl,
+          LAV,
+          at(trs(0, 0.36, (s * tl) / 2, 0, 0, 0, tw / 2 + 0.015, 0.06, cap + 0.015)),
           'none',
         );
-      // The console: the mint strip on its top and both faces, a number plate, one small halo.
-      B(SHELL, 0, 0.425, zh + 0.25, cw, 0.85, 0.5, 'box', 0.03);
-      lit(cube, MINT, trs(0, 0.856, zh + 0.25, 0, 0, 0, cw * 0.66, 0.012, 0.08));
-      for (const s of [-1, 1])
-        lit(cube, MINT, trs(0, 0.72, zh + 0.25 + s * 0.256, 0, 0, 0, cw * 0.66, 0.08, 0.012));
-      halo(0, 0.95, zh + 0.25, 1.4, MINT, 0.2);
-      B(CREAM, cw * 0.3, 0.32, zh - 0.006, 0.34, 0.18, 0.012);
-      B(DK, cw * 0.3, 0.32, zh - 0.014, 0.2, 0.05, 0.012);
-      const px = tw / 2 + 0.22;
-      C(0x54506e, px, 0.06, zh + 0.5, 0.16, 0.05, 'none');
-      rod(STEEL, [px, 0.04, zh + 0.5], [px, 1.7, zh + 0.5], 0.02);
-      rod(STEEL, [px, 1.7, zh + 0.5], [px - 0.16, 1.66, zh + 0.5], 0.014);
-      B(0xdff3ff, px - 0.16, 1.5, zh + 0.5, 0.12, 0.24, 0.05);
-      rod(DK, [-cw / 2 + 0.2, 0.85, zh + 0.25], [-cw / 2 + 0.2, 1.14, zh + 0.25], 0.015);
-      B(DK, -cw / 2 + 0.2, 1.21, zh + 0.25, 0.26, 0.18, 0.04, 'box', 0.012);
-      B(0x6cf0c2, -cw / 2 + 0.2, 1.21, zh + 0.275, 0.2, 0.12, 0.012);
+      }
+      // The bed in it: mattress, a blanket with one crisp fold, the pillow half under the hood.
+      B(0xffffff, 0, 0.47, 0, tw - 0.3, 0.1, tl - 0.1);
+      B(bl, 0, 0.485, (zb0 + zb1) / 2, tw - 0.26, 0.13, zb1 - zb0);
+      B(tone(bl, 0.86), 0, 0.495, zb0 + 0.08, tw - 0.25, 0.13, 0.16);
+      B(0xffffff, 0, 0.57, zm + 0.02, tw * 0.6, 0.1, 0.6, 'box', 0.015);
+      // The capsule's hood: a low barrel vault over the head end, closed by a dome, to the bed's 0.85 m and no higher
+      // (PROP_TOP); its mouth dark inside, ringed by the mint light strip, with one small halo.
+      b.add(
+        cyl,
+        SHELL,
+        at(trs(0, 0.42, zh + hl / 2, Math.PI / 2, 0, 0, tw / 2 + 0.02, hl, 0.42)),
+        'smooth',
+        0.03,
+      );
+      E(SHELL, 0, 0.42, zh, tw / 2 + 0.02, 0.42, cap + 0.02, 'smooth', 0.03);
+      b.add(
+        cyl,
+        0x3b3a66,
+        at(trs(0, 0.42, zm + 0.004, Math.PI / 2, 0, 0, tw / 2 - 0.1, 0.012, 0.35)),
+        'none',
+      );
+      lit(cyl, MINT, trs(0, 0.42, zm - 0.04, Math.PI / 2, 0, 0, tw / 2 + 0.035, 0.07, 0.43));
+      halo(0, 0.95, zm, 1.4, MINT, 0.2);
+      // A number plate on the foot.
+      B(CREAM, 0, 0.2, tl / 2 + cap + 0.004, 0.34, 0.18, 0.012);
+      B(DK, 0, 0.2, tl / 2 + cap + 0.012, 0.2, 0.05, 0.012);
       return true;
     }
     // A diesel shunter: a long low two-tone hood with a rounded nose, a round headlamp over a cowcatcher, one exhaust
@@ -1506,8 +1586,9 @@ export function drawPropLook(
         E(pj, -0.27, 0.19, -0.2, 0.16, 0.075, 0.085, 'smooth', 0.015);
         E(SKIN, -0.42, 0.175, -0.26, 0.06, 0.05, 0.06, 'none');
         if (i % 2 === (k < 0.5 ? 0 : 1)) {
-          B(ZC, 0.26, 0.365, -0.05, 0.62, 0.05, 0.5, 'box', 0.015);
-          B(ZC, 0.26, 0.2, 0.2, 0.62, 0.36, 0.05, 'box', 0.015);
+          // (A blanket over hips and knees: one rounded mound that follows them down to the ground all round.)
+          E(ZC, 0.25, 0.15, -0.13, 0.42, 0.26, 0.38);
+          E(tone(ZC, 0.88), 0.25, 0.05, -0.13, 0.46, 0.06, 0.42, 'none');
         }
         // Slippers, askew, beyond the feet; the Z's (thin, see-through) climbing away from the head.
         const sc = SLIP[Math.floor(k * 9) % 3];
@@ -1669,37 +1750,43 @@ export function drawPropLook(
     case 'table': {
       if (p.type !== 'desk') return false;
       const c = col ?? 0xffe0b0,
-        long = len > wid + 0.5,
-        tw = Math.min(1.0, wid * 0.5),
-        tl = long ? len * 0.8 : tw,
         PASTEL = [0xff8fc8, 0x9fe8d8, 0xffd43b, 0xb197fc, 0x8fd3ff],
-        k = hash2(p.x * 5 + 3, p.z * 7 + 1),
-        pc0 = Math.floor(k * 5);
-      B(tone(c, 0.8), 0, 0.7, 0, tw - 0.06, 0.05, tl - 0.06);
-      B(c, 0, 0.76, 0, tw, 0.08, tl, 'box', 0.02);
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1])
-          B(0x54506e, sx * (tw / 2 - 0.1), 0.34, sz * (tl / 2 - 0.12), 0.07, 0.68, 0.07);
-      if (long)
-        for (const s of [-1, 1]) {
-          const x = s * (tw / 2 + 0.28);
-          B(PASTEL[(pc0 + (s > 0 ? 1 : 0)) % 5], x, 0.42, 0, 0.32, 0.06, tl * 0.9, 'box', 0.015);
-          for (const sz of [-1, 1]) B(0x54506e, x, 0.2, sz * tl * 0.36, 0.26, 0.4, 0.06);
+        n = Math.max(1, Math.round(len / T)),
+        m = Math.max(1, Math.round(wid / T));
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < m; j++) {
+          const k = hash2(p.x * 5 + i * 3 + 3, p.z * 7 + j * 5 + i + 1),
+            k2 = hash2(p.x * 3 + i * 7 + 1, p.z * 11 + j * 3 + 5),
+            pc0 = Math.floor(k2 * 5),
+            ns = k < 0.5 ? 3 : 2;
+          sub = trs(
+            (j - (m - 1) / 2) * (wid / m) + (k - 0.5) * 0.1,
+            0,
+            (i - (n - 1) / 2) * (len / n) + (k2 - 0.5) * 0.1,
+            0,
+            k * 6,
+            0,
+          );
+          // A round top on one pedestal leg.
+          C(0x54506e, 0, 0.02, 0, 0.26, 0.04, 'none');
+          C(0x54506e, 0, 0.38, 0, 0.05, 0.7, 'none');
+          C(tone(c, 0.8), 0, 0.735, 0, 0.44, 0.03, 'none');
+          C(c, 0, 0.775, 0, 0.5, 0.05, 'smooth', 0.02);
+          for (let q = 0; q < ns; q++) {
+            const a = (q / ns) * Math.PI * 2 + k2,
+              x = Math.cos(a) * 0.72,
+              z = Math.sin(a) * 0.72;
+            C(0x54506e, x, 0.015, z, 0.13, 0.03, 'none');
+            C(0x54506e, x, 0.22, z, 0.035, 0.42, 'none');
+            C(PASTEL[(pc0 + q) % 5], x, 0.44, z, 0.17, 0.06, 'smooth', 0.015);
+          }
+          if (k2 < 0.6) {
+            B(0xc9c6d6, 0.05, 0.81, 0, 0.3, 0.02, 0.4, 'box', 0.012);
+            C(0xfff6e0, -0.02, 0.87, -0.09, 0.04, 0.1, 'none');
+            C(PASTEL[(pc0 + 3) % 5], 0.12, 0.87, 0.09, 0.04, 0.1, 'none');
+          }
         }
-      else
-        for (const s of [-1, 1]) {
-          const x = s * (tw / 2 + 0.26),
-            z = (k - 0.5) * 0.3 * s;
-          C(PASTEL[(pc0 + (s > 0 ? 2 : 0)) % 5], x, 0.43, z, 0.19, 0.05, 'smooth', 0.015);
-          C(0x54506e, x, 0.2, z, 0.04, 0.4, 'none');
-          C(0x54506e, x, 0.02, z, 0.14, 0.03, 'none');
-        }
-      if (k < 0.6) {
-        const z = (k - 0.3) * tl * 0.6;
-        B(0xc9c6d6, 0.04, 0.81, z, Math.min(0.34, tw * 0.5), 0.02, 0.46, 'box', 0.012);
-        C(0xfff6e0, -0.04, 0.87, z - 0.1, 0.04, 0.1, 'none');
-        C(PASTEL[(pc0 + 3) % 5], 0.1, 0.87, z + 0.1, 0.04, 0.1, 'none');
-      }
+      sub = null;
       return true;
     }
     // A coffee machine: a tall narrow cabinet, a lit orange disc with a cup on its cream front, a dark nook with a
@@ -2272,46 +2359,96 @@ export function drawPropLook(
       if (p.type !== 'pillar') return false;
       yaw = 0;
       const c = col ?? 0xff8a5c,
+        pale = lift(c, 0.3),
         k = hash2(p.x * 5 + 3, p.z * 7 + 1),
         k2 = hash2(p.x * 11 + 1, p.z * 3 + 5),
-        th = ((25 + k * 25) * Math.PI) / 180,
-        dirA = k2 * Math.PI * 2,
-        tip: V3 = [
-          Math.cos(dirA) * Math.sin(th) * 1.3,
-          1.4 + Math.cos(th) * 1.3,
-          Math.sin(dirA) * Math.sin(th) * 1.3,
-        ],
         mine = (q: Prop) =>
           q !== p && q.look === 'climber' && q.type === 'pillar' && (q.lv ?? 0) === lv0,
-        after = (q: Prop) => q.z > p.z || (q.z === p.z && q.x > p.x);
-      C(0x54506e, 0, 0.04, 0, 0.16, 0.08, 'none');
-      rod(c, [0, 0, 0], [0, 1.42, 0], 0.07, 'smooth');
-      rod(c, [0, 1.4, 0], tip, 0.07, 'smooth');
-      E(c, 0, 1.4, 0, 0.075, 0.075, 0.075, 'none');
+        after = (q: Prop) => q.z > p.z || (q.z === p.z && q.x > p.x),
+        /** Where a post's tube goes: a stub left in its footing, the length that was pushed over, the end bent to the ground. */
+        bend = (q: Prop): [V3, V3, V3] => {
+          const h = hash2(q.x * 5 + 3, q.z * 7 + 1),
+            a = hash2(q.x * 11 + 1, q.z * 3 + 5) * Math.PI * 2,
+            th = ((58 + h * 20) * Math.PI) / 180,
+            ox = (q.x - p.x) * T,
+            oz = (q.z - p.z) * T,
+            r1 = Math.sin(th) * 0.8,
+            y1 = 0.38 + Math.cos(th) * 0.8;
+          return [
+            [ox, 0.38, oz],
+            [ox + Math.cos(a) * r1, y1, oz + Math.sin(a) * r1],
+            [ox + Math.cos(a) * (r1 + 0.24), y1 - 0.17, oz + Math.sin(a) * (r1 + 0.24)],
+          ];
+        },
+        [p1, p2, p3] = bend(p);
+      // The footing torn half out of the ground, the tube kinked over it.
+      b.add(
+        cyl,
+        0x9a98ac,
+        at(
+          trs(
+            0,
+            0.05,
+            0,
+            0.25 * Math.sin(k2 * 6.28),
+            0,
+            0.25 * Math.cos(k2 * 6.28),
+            0.3,
+            0.12,
+            0.3,
+          ),
+        ),
+        'smooth',
+        0.015,
+      );
+      rod(c, [0, 0, 0], p1, 0.07, 'smooth');
+      rod(c, p1, p2, 0.07, 'smooth');
+      rod(c, p2, p3, 0.07, 'smooth');
+      E(c, p1[0], p1[1], p1[2], 0.078, 0.078, 0.078, 'none');
+      E(c, p2[0], p2[1], p2[2], 0.078, 0.078, 0.078, 'none');
+      // Rails to the nearest posts, crumpled along the ground; rungs lying where they fell.
       const near = props
         .filter((q) => mine(q) && Math.hypot(q.x - p.x, q.z - p.z) <= 6)
         .sort((a, e) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(e.x - p.x, e.z - p.z))
         .slice(0, 2);
       for (const q of near) {
         if (!after(q)) continue;
-        const dx = (q.x - p.x) * T,
-          dz = (q.z - p.z) * T,
+        const [q1, q2] = bend(q),
+          dx = q1[0],
+          dz = q1[2],
+          dl = Math.hypot(dx, dz) || 1,
+          nx = -dz / dl,
+          nz = dx / dl,
           kk = hash2(p.x + q.x * 3, p.z + q.z * 7),
-          m1: V3 = [dx * (0.4 + kk * 0.2), 0.05, dz * (0.4 + kk * 0.2)],
-          m2: V3 = [dx * 0.5 + dz * 0.08, 0.05, dz * 0.5 - dx * 0.08];
-        rod(lift(c, 0.3), [0, 1.2, 0], m1, 0.03);
-        rod(lift(c, 0.3), m1, [dx, 1.2, dz], 0.03);
-        rod(lift(c, 0.3), [0, 0.7, 0], m2, 0.03);
-        rod(lift(c, 0.3), m2, [dx, 0.7, dz], 0.03);
-        for (const t of [0.12, 0.2, 0.86])
+          on = (t: number, o: number, y: number): V3 => [dx * t + nx * o, y, dz * t + nz * o],
+          a1 = on(0.28 + kk * 0.1, 0.35, 0.04),
+          a2 = on(0.55, -0.2, 0.3),
+          a3 = on(0.74, 0.25, 0.04),
+          e1 = on(0.4, -0.45, 0.04),
+          e2 = on(0.66, -0.3, 0.04);
+        rod(pale, p2, a1, 0.03);
+        rod(pale, a1, a2, 0.03);
+        rod(pale, a2, a3, 0.03);
+        rod(pale, a3, q2, 0.03);
+        rod(pale, p1, e1, 0.03);
+        rod(pale, e1, e2, 0.03);
+        rod(pale, e2, q1, 0.03);
+        for (const [t, o, r] of [
+          [0.3, 0.1, 0.5],
+          [0.5, -0.3, -0.7],
+          [0.7, 0.05, 1.3],
+        ]) {
+          const g = on(t, o, 0.035);
           rod(
             0xffd43b,
-            [dx * t, 1.2 - (1.15 * Math.min(t, 1 - t)) / 0.45, dz * t],
-            [dx * t + 0.05, Math.max(0.05, 0.7 - (0.65 * Math.min(t, 1 - t)) / 0.5), dz * t + 0.05],
+            [g[0] - Math.cos(r) * 0.3, 0.035, g[2] - Math.sin(r) * 0.3],
+            [g[0] + Math.cos(r) * 0.3, 0.035 + (t === 0.5 ? 0.22 : 0), g[2] + Math.sin(r) * 0.3],
             0.022,
           );
+        }
       }
       if (!props.some((q) => mine(q) && !after(q) && Math.hypot(q.x - p.x, q.z - p.z) <= 6)) {
+        // The slide, on its side by the first post.
         const s = trs(0.5, 0, 0, 0, (k - 0.5) * 0.6, 0);
         b.add(
           cube,
@@ -2494,9 +2631,18 @@ export function drawPropLook(
       const TICK = 0xfff3d6,
         mw = wid * 0.6,
         ml = len * 0.9;
+      // (The upper one is a little smaller and barely turned, so its ink outline never runs out across the lower's sides.)
       [0xb9a6ee, 0x8fd0ff].forEach((sc, i) => {
-        const f = trs(i * 0.06, 0.2 + i * 0.39, i * -0.05, 0, i * 0.07, 0);
-        b.add(cube, TICK, at(f.clone().mul(trs(0, 0, 0, 0, 0, 0, mw, 0.38, ml))), 'box', 0.035);
+        const f = trs(0, 0.2 + i * 0.39, 0, 0, i * 0.03, 0),
+          w = mw - i * 0.26,
+          l = ml - i * 0.26;
+        b.add(
+          cube,
+          TICK,
+          at(f.clone().mul(trs(0, 0, 0, 0, 0, 0, w, 0.38, l))),
+          'box',
+          i ? 0.02 : 0.035,
+        );
         for (let q = 0; q < 5; q++)
           b.add(
             cube,
@@ -2504,7 +2650,7 @@ export function drawPropLook(
             at(
               f
                 .clone()
-                .mul(trs(0, 0, -ml / 2 + ((q + 0.5) * ml) / 5, 0, 0, 0, mw + 0.012, 0.392, 0.07)),
+                .mul(trs(0, 0, -l / 2 + ((q + 0.5) * l) / 5, 0, 0, 0, w + 0.012, 0.392, 0.07)),
             ),
             'none',
           );
@@ -2779,10 +2925,17 @@ const RING_A = flatRing(0.24, 0.27),
  * A story trail (docs/ch5b-props-revamp.md N2): a `trail` deco whose `text` names one piece of somebody's trail.
  * Pell's: `prints` (one bare foot, one slippered), `slipper` (silk, plum and gold), `phone` (ringing), `bottle` (a Pillow
  * Mist spray), `belt` (a dressing-gown belt hung over something `y` up). Lou's: `furrow` (his mattress's drag marks, with
- * feathers and a burst pillow; `soft`: on sand or dirt), `cap`. All flat or tiny, without collision; +z is the way they
+ * feathers and a burst pillow; `soft`: on sand or dirt), `cap`. `props`: the level's, so the belt can find the barrier
+ * it is draped over (within 1.6 m of it; with none there it lies on the floor). All flat or tiny, without collision; +z is the way they
  * went (`rot`). False for any other text: the caller then draws the sleepers' slippers.
  */
-export function drawStoryTrail(b: Batch, d: Deco, soft = false, kit?: LookKit): boolean {
+export function drawStoryTrail(
+  b: Batch,
+  d: Deco,
+  soft = false,
+  kit?: LookKit,
+  props?: readonly Prop[],
+): boolean {
   const at = (m: pc.Mat4) => trs(d.x, d.y, d.z, 0, d.rot ?? 0, 0).mul(m),
     hx = Math.round(d.x * 4),
     hz = Math.round(d.z * 4),
@@ -2790,38 +2943,31 @@ export function drawStoryTrail(b: Batch, d: Deco, soft = false, kit?: LookKit): 
     GOLD = 0xffd43b;
   switch (d.text) {
     case 'prints': {
-      // Four prints over 1.6 m: the right foot bare (five toes), the left in a slipper (a plain sole).
-      const c = 0xa8875a;
-      for (let i = 0; i < 4; i++) {
+      // Six prints over 2.5 m, half as big again as a chibi's foot so they can be followed from a way off: the right foot bare (five toes), the left in a
+      // slipper (a plain sole). Dark damp sand, each part on an ink rim a size bigger.
+      const c = 0x6a4a2c,
+        mark = (f: (m: pc.Mat4) => pc.Mat4, x: number, z: number, rx: number, rz: number) => {
+          b.add(ball, DK, f(trs(x, 0, z, 0, 0, 0, rx + 0.014, 0.004, rz + 0.014)), 'none');
+          b.add(ball, c, f(trs(x, 0.004, z, 0, 0, 0, rx, 0.006, rz)), 'none');
+        };
+      for (let i = 0; i < 6; i++) {
         const left = i % 2 === 1,
-          x = left ? 0.2 : -0.2,
-          z = -0.6 + i * 0.4,
-          a = (hash2(hx + i * 7, hz + i * 3) - 0.5) * 0.3 + (left ? 0.12 : -0.12),
-          f = (m: pc.Mat4) => at(trs(x, 0.012, z, 0, a, 0).mul(m));
+          a = (hash2(hx + i * 7, hz + i * 3) - 0.5) * 0.3 + (left ? 0.14 : -0.14),
+          f = (m: pc.Mat4) =>
+            at(trs(left ? 0.24 : -0.24, 0.012, -1.25 + i * 0.5, 0, a, 0, 1.45, 1, 1.45).mul(m));
         if (left) {
-          b.add(ball, c, f(trs(0, 0, 0, 0, 0, 0, 0.06, 0.006, 0.135)), 'none');
+          mark(f, 0, 0, 0.085, 0.19);
           continue;
         }
-        b.add(ball, c, f(trs(0, 0, -0.02, 0, 0, 0, 0.05, 0.006, 0.1)), 'none');
-        b.add(ball, c, f(trs(0, 0, 0.06, 0, 0, 0, 0.056, 0.006, 0.05)), 'none');
+        mark(f, 0, -0.04, 0.07, 0.13);
+        mark(f, 0.005, 0.08, 0.082, 0.075);
         for (let t = 0; t < 5; t++)
-          b.add(
-            ball,
-            c,
-            f(
-              trs(
-                0.05 - t * 0.025,
-                0,
-                0.135 - Math.abs(t - 1) * 0.012,
-                0,
-                0,
-                0,
-                t ? 0.012 : 0.017,
-                0.006,
-                t ? 0.014 : 0.02,
-              ),
-            ),
-            'none',
+          mark(
+            f,
+            0.075 - t * 0.037,
+            0.19 - Math.abs(t - 1) * 0.017,
+            t ? 0.018 : 0.026,
+            t ? 0.021 : 0.03,
           );
       }
       return true;
@@ -2867,27 +3013,104 @@ export function drawStoryTrail(b: Batch, d: Deco, soft = false, kit?: LookKit): 
       return true;
     }
     case 'belt': {
-      // Hung over something at the piece's own height: 0.5 m down one side, 0.8 m down the other, a tassel each end.
-      b.add(cube, PLUM, at(trs(0, 0.012, 0, 0, 0, 0, 0.06, 0.024, 0.16)), 'box', 0.01);
-      for (const [s, l] of [
-        [-1, 0.5],
-        [1, 0.8],
+      if (props) {
+        // Onto the nearest barrier: over the top strand of a wire-topped one (on the side the piece is), or across the
+        // top of a plain one; `w` then carries how far apart its two ends hang. With no barrier near, onto the floor.
+        const lv = Math.floor(d.y / STOREY + 0.01);
+        let best = 1.6,
+          e: Deco = { ...d, y: lv * STOREY };
+        for (const q of props) {
+          if (q.type !== 'barrier' || (q.lv ?? 0) !== lv || (q.look && q.look !== 'wire')) continue;
+          const alongZ = q.d >= q.w,
+            qx = (q.x + q.w / 2) * T,
+            qz = (q.z + q.d / 2) * T,
+            half = (Math.max(q.w, q.d) * T) / 2 - 0.35,
+            u = Math.max(-half, Math.min(half, alongZ ? d.z - qz : d.x - qx)),
+            px = alongZ ? qx : qx + u,
+            pz = alongZ ? qz + u : qz,
+            dist = Math.hypot(d.x - px, d.z - pz);
+          if (dist >= best) continue;
+          best = dist;
+          const wire = q.look === 'wire',
+            side = (alongZ ? d.x - qx : d.z - qz) < 0 ? -1 : 1,
+            o = wire ? 0.25 * side : 0;
+          e = {
+            ...d,
+            x: px + (alongZ ? o : 0),
+            z: pz + (alongZ ? 0 : o),
+            y: lv * STOREY + (wire ? 1.345 : 0.91),
+            rot: alongZ ? Math.PI / 2 : 0,
+            w: wire ? 0.035 : Math.min(q.w, q.d) * T * 0.2 + 0.03,
+          };
+        }
+        return drawStoryTrail(b, e, soft, kit);
+      }
+      // A limp silk cord, 6 cm wide. Over something (`y` up): a short lap across the top and the two ends hanging close
+      // together down one side and the other, each with a kink and a tassel, one longer than the other. On the floor: a
+      // loose S.
+      const strip = (a: [number, number, number], c: [number, number, number]) =>
+          b.add(
+            cube,
+            PLUM,
+            at(span(cube, a, c, 1)).mul(trs(0, 0, 0, 0, 0, 0, 0.06, 1, 0.014)),
+            'box',
+            0.008,
+          ),
+        tassel = (x: number, y: number, z: number) => {
+          b.add(ball, GOLD, at(trs(x, y, z, 0, 0, 0, 0.022, 0.022, 0.022)), 'none');
+          b.add(cone, GOLD, at(trs(x, y - 0.06, z, 0, 0, 0, 0.03, 0.1, 0.03)), 'smooth', 0.006);
+        };
+      if (d.y - Math.floor(d.y / STOREY + 0.01) * STOREY < 0.25) {
+        const pts: [number, number, number][] = [
+          [-0.1, 0.012, -0.5],
+          [0.16, 0.012, -0.3],
+          [0.12, 0.012, -0.05],
+          [-0.14, 0.012, 0.1],
+          [-0.12, 0.012, 0.34],
+          [0.1, 0.012, 0.5],
+        ];
+        for (let k = 0; k + 1 < pts.length; k++)
+          b.add(
+            cube,
+            PLUM,
+            at(
+              trs(
+                (pts[k][0] + pts[k + 1][0]) / 2,
+                0.012,
+                (pts[k][2] + pts[k + 1][2]) / 2,
+                0,
+                Math.atan2(pts[k + 1][0] - pts[k][0], pts[k + 1][2] - pts[k][2]),
+                0,
+                0.06,
+                0.016,
+                Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][2] - pts[k][2]) + 0.05,
+              ),
+            ),
+            'box',
+            0.008,
+          );
+        for (const e of [pts[0], pts[pts.length - 1]])
+          b.add(
+            ball,
+            GOLD,
+            at(trs(e[0], 0.03, e[2], 0, 0, 0, 0.035, 0.025, 0.035)),
+            'smooth',
+            0.006,
+          );
+        return true;
+      }
+      const gap = d.w ?? 0.035,
+        up = d.y - Math.floor(d.y / STOREY + 0.01) * STOREY;
+      b.add(cube, PLUM, at(trs(0, 0.012, 0, 0, 0, 0, 0.06, 0.02, gap * 2 + 0.02)), 'box', 0.008);
+      for (const [sd, l, kx] of [
+        [-1, 0.5, 0.05],
+        [1, 0.8, -0.04],
       ]) {
-        const dn = Math.min(l, Math.max(0.1, d.y - 0.06)); // not into the ground
-        b.add(
-          cube,
-          PLUM,
-          at(trs(0, -dn / 2, s * 0.08, s * 0.05, 0, 0, 0.06, dn, 0.02)),
-          'box',
-          0.01,
-        );
-        b.add(
-          ball,
-          GOLD,
-          at(trs(0, -dn - 0.03, s * 0.09, 0, 0, 0, 0.035, 0.05, 0.035)),
-          'smooth',
-          0.008,
-        );
+        const dn = Math.min(l, Math.max(0.15, up - 0.12)), // not into the ground
+          z = sd * gap;
+        strip([0, 0.012, z], [kx, -dn * 0.55, z + sd * 0.02]);
+        strip([kx, -dn * 0.55, z + sd * 0.02], [kx * 0.3, -dn, z + sd * 0.03]);
+        tassel(kx * 0.3, -dn - 0.02, z + sd * 0.03);
       }
       return true;
     }
@@ -2970,6 +3193,73 @@ export function drawStoryTrail(b: Batch, d: Deco, soft = false, kit?: LookKit): 
   return false;
 }
 
+/**
+ * A crescent moon, 0.12 m thick in z: what is left of a disc of radius 1.2 about the origin when a disc of radius 1.0
+ * centred 0.5 to its +x is cut out of it.
+ */
+const CRESCENT: Geo = (() => {
+  const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] },
+    N = 22,
+    hz = 0.06,
+    quad = (p: number[][], n: number[]) => {
+      // (Wound so that it faces along `n`.)
+      const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]],
+        v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]],
+        c = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+        flip = c[0] * n[0] + c[1] * n[1] + c[2] * n[2] < 0,
+        o = g.pos.length / 3;
+      for (const q of p) {
+        g.pos.push(q[0], q[1], q[2]);
+        g.nor.push(n[0], n[1], n[2]);
+      }
+      if (flip) g.idx.push(o, o + 2, o + 1, o, o + 3, o + 2);
+      else g.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    },
+    D2R = Math.PI / 180,
+    outer = (t: number) => {
+      const a = (54.9 + t * 250.2) * D2R;
+      return [Math.cos(a) * 1.2, Math.sin(a) * 1.2];
+    },
+    inner = (t: number) => {
+      const a = (79.1 + t * 201.8) * D2R;
+      return [0.5 + Math.cos(a), Math.sin(a)];
+    };
+  for (let i = 0; i < N; i++) {
+    const a = outer(i / N),
+      c = outer((i + 1) / N),
+      e = inner(i / N),
+      f = inner((i + 1) / N);
+    for (const s of [-1, 1])
+      quad(
+        [
+          [a[0], a[1], s * hz],
+          [c[0], c[1], s * hz],
+          [f[0], f[1], s * hz],
+          [e[0], e[1], s * hz],
+        ],
+        [0, 0, s],
+      );
+    quad(
+      [
+        [a[0], a[1], -hz],
+        [c[0], c[1], -hz],
+        [c[0], c[1], hz],
+        [a[0], a[1], hz],
+      ],
+      [(a[0] + c[0]) / 2.4, (a[1] + c[1]) / 2.4, 0],
+    );
+    quad(
+      [
+        [e[0], e[1], -hz],
+        [f[0], f[1], -hz],
+        [f[0], f[1], hz],
+        [e[0], e[1], hz],
+      ],
+      [0.5 - (e[0] + f[0]) / 2, -(e[1] + f[1]) / 2, 0],
+    );
+  }
+  return g;
+})();
 /** A 5 x 7 dot face for the letters a tube sign needs (rows top to bottom, bit 4 the left column). */
 const TUBE_FONT: Record<string, number[]> = {
   F: [31, 16, 16, 30, 16, 16, 16],
@@ -3026,13 +3316,12 @@ export function drawMoonSign(frame: Batch, p: Prop): { off: Geo[]; on: Geo[] } {
       at(trs(-bw / 2 + 0.06 + (i * (bw - 0.12)) / 4, 3.9, 0, 0, 0, 0, 0.12, 2.6, 0.12)),
       'none',
     );
-  // The moon: a cream disc, and a disc of the frame's dark set east of it and a hair proud, which leaves a crescent.
+  // The moon: a crescent cut as a shape (the sky shows through its bite), its horns to the reader's right.
   const mx = -bw / 2 + 1.5,
     my = 3.9,
     CREAM2 = 0xfff1c9,
     PINK = 0xff8fc8;
-  tube(cyl, CREAM2, trs(mx, my, 0.1, Math.PI / 2, 0, 0, 1.2, 0.12, 1.2));
-  tube(cyl, FR, trs(mx + 0.5, my, 0.13, Math.PI / 2, 0, 0, 1.0, 0.12, 1.0), FR);
+  tube(CRESCENT, CREAM2, trs(mx, my, 0.1));
   // (A closed eye and a small smile on the crescent.)
   for (let i = -1; i <= 1; i++)
     tube(
@@ -3061,6 +3350,26 @@ export function drawMoonSign(frame: Batch, p: Prop): { off: Geo[]; on: Geo[] } {
     x0 = mx + 1.55,
     px = Math.min(0.13, (bw / 2 - 0.3 - x0) / (text.length * 6 - 1)),
     ty = 3.2 + px * 3.5;
+  // (A dark board behind the letters: from behind the sign shows that, not the name in mirror writing.)
+  frame.add(
+    cube,
+    FR,
+    at(
+      trs(
+        x0 + (text.length * 6 - 1) * px * 0.5,
+        ty,
+        0.02,
+        0,
+        0,
+        0,
+        text.length * 6 * px + 0.3,
+        px * 9,
+        0.05,
+      ),
+    ),
+    'box',
+    0.015,
+  );
   [...text].forEach((ch, ci) => {
     const rows = TUBE_FONT[ch];
     if (!rows) return;

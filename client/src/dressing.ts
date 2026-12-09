@@ -10,7 +10,7 @@ import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
-import { wallCaps, ceilingUnder } from './areas';
+import { wallCaps, ceilingUnder, buildings } from './areas';
 
 const T = TILE,
   HP = Math.PI / 2;
@@ -161,8 +161,45 @@ export function buildDressing(
     sa = 0,
     seedA = 0,
     seedB = 0;
+  // Props whose look fills its footprint right to the edge (proplooks.ts: a café table's stools, a soup range, an
+  // ambulance, a sleep pod): nothing is dressed within a metre of one, or it stands in the model. [x0, z0, x1, z1, storey], metres.
+  const FULL_LOOKS = new Set<string>([
+    'table',
+    'souppot',
+    'ambulance',
+    'pod',
+    'sofa',
+    'coffee',
+    'mannequin',
+    'glass',
+    'sleeper',
+    'bedframes',
+    'mattress',
+    'limo',
+    'loco',
+    'boxcar',
+    'pillows',
+    'logs',
+    'towtruck',
+    'forklift',
+    'chopper',
+    'beachhut',
+    'bell',
+    'redbutton',
+    'telescope',
+    'shipbell',
+  ]);
+  const keepClear = ctx.L.def.props
+    .filter((p) => p.look && FULL_LOOKS.has(p.look))
+    .map((p) => [p.x * T, p.z * T, (p.x + p.w) * T, (p.z + p.d) * T, p.lv ?? 0]);
+  /** The item being placed is too near one of those: its parts are dropped (`prim`). */
+  let veto = false;
   /** Start an item at world metres (x, z), rotated `yaw` about Y (local +Z maps to (sin yaw, cos yaw)). */
   const begin0 = (x: number, z: number, yaw: number, y = 0, seed = 0): void => {
+    const slv = Math.round(y / STOREY);
+    veto = keepClear.some(
+      ([x0, z0, x1, z1, lv]) => lv === slv && x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1,
+    );
     const cx = Math.floor(x / (CHUNK * T)),
       cz = Math.floor(z / (CHUNK * T)),
       k = cz * 1000 + cx;
@@ -205,6 +242,7 @@ export function buildDressing(
     rz = 0,
     into: Geo = S,
   ): void {
+    if (veto) return;
     let m00 = 1,
       m01 = 0,
       m02 = 0,
@@ -2746,6 +2784,10 @@ export function buildDressing(
         for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W - 1, Math.floor(x1)); x++)
           mask[z * W + x] |= bits;
     };
+    // Nothing is hung on a wall block that is dressed as something else (areas.ts `Shell`: a bus, a trailer, a crane):
+    // a building's pipes, vents and signs do not belong on a lorry's side. On every storey its walls pass through.
+    for (const sh of buildings(def, closedStoreys(ctx).S).shells)
+      rectMask(sh.x0 - 1, sh.z0 - 1, sh.x1 + 1, sh.z1 + 1, NO_WALL);
     // (A burst-room door's look-alikes keep the same clear tiles round them as the doors themselves, below.)
     for (const f of def.fakeDoors ?? [])
       if ((f.lv ?? 0) === lv) rectMask(f.x0 - 1, f.z0 - 1, f.x1 + 1, f.z1 + 1, NO_FLOOR | NO_WALL);

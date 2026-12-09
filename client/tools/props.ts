@@ -1052,6 +1052,18 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
         if (v.deco!.text) {
           // One piece of a story trail, by itself.
           const d = v.deco!;
+          if (d.text === 'belt') {
+            // Hung over the top strand of a wire-topped barrier, as chapter 5 has it.
+            b.prop('barrier', c, c, 1, 1, { look: 'wire' });
+            b.decos.push({
+              ...d,
+              x: (c + 0.5) * T + 0.25,
+              z: (c + 0.5) * T,
+              y: 1.345,
+              rot: Math.PI / 2,
+            });
+            return done(c + 0.5, c + 0.5, 0.9, 4.5);
+          }
           b.decos.push({ ...d, x: (c + 0.5) * T, z: (c + 0.5) * T });
           return done(c + 0.5, c + 0.5, d.y / 2 + 0.1, d.text === 'furrow' ? 7.5 : 3.5);
         }

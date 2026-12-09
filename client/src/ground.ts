@@ -2,7 +2,7 @@
 // shadows, puddles, litter, floor signage), plus the geometry that sits on it:
 // curbs, lane dashes, sunken animated water and its banks.
 import * as pc from 'playcanvas';
-import { TILE, STOREY } from '../../shared/constants';
+import { TILE, STOREY, CEIL_H } from '../../shared/constants';
 import { F, isIndoor, hash2, type PropType } from '../../shared/level';
 import { type Geo, box, make, trs } from './geo';
 import {
@@ -22,7 +22,7 @@ import {
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap } from './areas';
+import { AREA_STYLES, areaMap, ceilingUnder, wallCaps } from './areas';
 
 const T = TILE;
 const PX = 32; // ground texture pixels per tile (6 cm texels)
@@ -1235,6 +1235,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           Math.abs(py - y) < 1 && Math.abs(dx * c + dz * sn) < hw && Math.abs(dz * c - dx * sn) < hh
         );
       });
+    const railCaps = def.decos.some((d) => d.kind === 'rail')
+      ? wallCaps(def, closedStoreys(ctx).S)
+      : new Float32Array(0);
     for (const d of def.decos) {
       if (d.kind !== 'rail' || d.x1 === undefined || d.z1 === undefined) continue;
       const dx = d.x1 - d.x,
@@ -1245,9 +1248,15 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         uz = dz / len,
         yaw = Math.atan2(ux, uz),
         lv = storeyOfY(d.y, levels);
+      // (No track on water, nor through the floor of a vehicle that stands on it: a room open to the sky or under a
+      // lowered ceiling is a flatcar's deck or a cab, and the rails are under it.)
       const dry = (x: number, z: number) => {
-        const f = ctx.floorOf(Math.floor(x / T), Math.floor(z / T), lv);
-        return f !== F.NONE && f !== F.WATER;
+        const tx = Math.floor(x / T),
+          tz = Math.floor(z / T),
+          f = ctx.floorOf(tx, tz, lv);
+        if (f === F.NONE || f === F.WATER) return false;
+        if (!isIndoor(f) || tx < 0 || tz < 0 || tx >= def.W || tz >= def.H) return true;
+        return ceilingUnder(railCaps[lv * WH + tz * def.W + tx]) >= CEIL_H - 0.01;
       };
       // Sleepers: 2.4 m x 0.25 m, every 0.7 m.
       for (let i = 0, n = Math.floor(len / STEP); i <= n; i++) {
@@ -1258,8 +1267,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             make(unit, 0x4a3a34, trs(x, d.y + 0.03, z, 0, yaw, 0, 2.4, 0.06, 0.25)),
           );
       }
-      // Rails: 0.08 m x 0.12 m steel with a worn bright top, in pieces of a few metres (so each lands in its own chunk).
-      for (let i = 0, n = Math.max(1, Math.ceil(len / 6)); i < n; i++) {
+      // Rails: 0.08 m x 0.12 m steel with a worn bright top, in pieces of a tile's length (so each lands in its own chunk,
+      // and the track stops within a tile of where it may not go).
+      for (let i = 0, n = Math.max(1, Math.ceil(len / 2)); i < n; i++) {
         const sl = len / n,
           x = d.x + ux * (i + 0.5) * sl,
           z = d.z + uz * (i + 0.5) * sl;

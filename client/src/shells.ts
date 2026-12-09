@@ -6,6 +6,7 @@
 // stay exactly what the map made them.
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
+import { hash2 } from '../../shared/level';
 import { box, cylinder, sphere, trs } from './geo';
 import type { Batch } from './gfx';
 import type { Shell } from './areas';
@@ -24,7 +25,8 @@ const cube = box(),
   cyl = cylinder(16),
   ball = sphere(12, 8),
   half = sphere(20, 6, Math.PI / 2),
-  horn = cylinder(10, 1, 0.45);
+  horn = cylinder(10, 1, 0.45),
+  rock = sphere(7, 5);
 const DK = 0x2b2540,
   GLASS = 0x3b3a66,
   TEAL = 0x3fb8a8,
@@ -52,16 +54,9 @@ const span = (
     dy = cy - ay,
     dz = cz - az,
     len = Math.hypot(dx, dy, dz);
-  return trs(
-    (ax + cx) / 2,
-    (ay + cy) / 2,
-    (az + cz) / 2,
-    -Math.asin(dy / len),
-    Math.atan2(dx, dz),
-    0,
-    t,
-    t,
-    len,
+  // (Turned to its heading first, then tipped up: two steps, since one set of angles tips before it turns.)
+  return trs((ax + cx) / 2, (ay + cy) / 2, (az + cz) / 2, 0, Math.atan2(dx, dz), 0).mul(
+    trs(0, 0, 0, -Math.asin(dy / len), 0, 0, t, t, len),
   );
 };
 interface Face {
@@ -233,6 +228,7 @@ function frameOf(b: Batch, sh: Shell, solid: Solid) {
     wallAt,
     faces,
     runs,
+    runsOf,
     clearRuns,
     ladderAt,
     laddered,
@@ -271,6 +267,10 @@ export function drawShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): vo
       return domeShell(b, sh, solid);
     case 'window':
       return windowShell(b, sh, solid);
+    case 'rubble':
+      return rubbleShell(b, sh, solid);
+    case 'siren':
+      return sirenShell(b, sh, solid, kit);
   }
 }
 /** (The name world.ts calls it by: every kind, not only a bus.) */
@@ -343,15 +343,27 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
     }
     for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, H, true);
     if (kit && sh.text && longest && longest[1] - longest[0] >= 4) {
-      const w = Math.min(longest[1] - longest[0] - 1.6, sh.text.length * 0.2);
-      kit.sign(
-        sh.text,
-        F.on(f, (longest[0] + longest[1]) / 2, 1.125, 0.046),
-        w,
-        0.25,
-        luma(stripe) > 0.55 ? DK : 0xffffff,
-        stripe,
-      );
+      const run = longest[1] - longest[0],
+        m = (longest[0] + longest[1]) / 2;
+      // On a tall body (a coach), big along the panel over the windows; else on the stripe.
+      if (H - top >= 1.4)
+        kit.sign(
+          sh.text,
+          F.on(f, m, (top + H) / 2 - 0.05, 0.046),
+          Math.min(run - 2, sh.text.length * 0.5),
+          0.7,
+          tone(stripe, 0.45),
+          sh.roof ?? body,
+        );
+      else
+        kit.sign(
+          sh.text,
+          F.on(f, m, 1.125, 0.046),
+          Math.min(run - 1.6, sh.text.length * 0.2),
+          0.25,
+          luma(stripe) > 0.55 ? DK : 0xffffff,
+          stripe,
+        );
     }
   }
   // Wheels: one axle behind the front, two close together at the back; each is moved along (the same on both sides) off
@@ -411,30 +423,56 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
     }
     for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, Math.min(2.4, H - 0.3), false);
   }
-  // ---- the back: a rear window, tail lamps, one bumper; a door there is the rear door, under the route board.
+  // ---- the back: a rear window, tail lamps, one bumper. A door there is the rear door: a header over it carries the
+  // rear window and the route board, so the end still reads as a bus's back and not as a doorway.
   {
-    const f = faces.back;
+    const f = faces.back,
+      rear = sh.route !== undefined && runs(f, false).length > 0;
     for (const [u0, u1] of runs(f, true)) {
       paint(f, u0, u1);
       if (u1 - u0 >= 4 && !F.laddered(f, u0, u1)) {
         panel(f, DK, u0 + 1.16, u1 - 1.16, 1.46, top + 0.04, 0.03);
         panel(f, glass, u0 + 1.2, u1 - 1.2, 1.5, top, 0.04);
+      } else if (rear && u1 - u0 >= 1.6) {
+        // (Beside a rear door: a quarter light each side.)
+        panel(f, DK, u0 + 0.36, u1 - 0.36, 1.46, top + 0.04, 0.03);
+        panel(f, glass, u0 + 0.4, u1 - 0.4, 1.5, top, 0.04);
       }
       // (A short run beside a door carries one lamp, at the body's corner.)
       const half = (f.n * T) / 2,
         lamps = u1 - u0 >= 3 ? [u0 + 0.6, u1 - 0.6] : [u0 <= -half + 1e-3 ? u0 + 0.6 : u1 - 0.6];
-      for (const u of lamps) panel(f, 0xff4d5e, u - 0.16, u + 0.16, 1.0, 1.32, 0.06);
+      for (const u of lamps) {
+        panel(f, 0xff4d5e, u - 0.16, u + 0.16, 1.0, 1.32, 0.06);
+        if (rear) panel(f, 0xffb300, u - 0.16, u + 0.16, 0.62, 0.86, 0.06);
+      }
     }
     // (The bumper stops either side of a ladder.)
     for (const [u0, u1] of F.clearRuns(f))
       panel(f, 0x54506e, u0 + 0.15, u1 - 0.15, 0.34, 0.56, 0.16, 0.16, 'box');
     for (const [u0, u1] of runs(f, false)) {
-      surround(f, u0, u1, H, true);
-      if (!sh.route || H < 3) continue;
-      const m = (u0 + u1) / 2,
-        w = Math.min(1.4, u1 - u0 - 0.3);
-      panel(f, 0x1f2a4a, m - w / 2 - 0.05, m + w / 2 + 0.05, H - 0.8, H - 0.05, 0.12, 0.05, 'box');
-      kit?.sign(sh.route, F.on(f, m, H - 0.425, 0.126), w, 0.65, 0xffd43b, 0x1f2a4a);
+      if (!rear || H < 3) {
+        surround(f, u0, u1, H, true);
+        continue;
+      }
+      const hy = 2.15, // the header's underside: clear of heads
+        m = (u0 + u1) / 2,
+        w = Math.min(1.0, u1 - u0 - 1.2);
+      surround(f, u0, u1, hy + 0.1, true);
+      const gt = Math.min(H - 0.36, hy + 0.58); // the rear window's top
+      panel(f, body, u0 - 0.1, u1 + 0.1, hy, H, 0.16, 0.14, 'box');
+      if (sh.roof !== undefined)
+        panel(f, sh.roof, u0 - 0.1, u1 + 0.1, gt + 0.06, H - 0.04, 0.17, 0.01);
+      panel(f, DK, u0 + 0.16, u1 - 0.16, hy + 0.06, gt + 0.04, 0.17, 0.01);
+      panel(f, glass, u0 + 0.2, u1 - 0.2, hy + 0.1, gt, 0.18, 0.01);
+      panel(f, 0x1f2a4a, m - w / 2 - 0.04, m + w / 2 + 0.04, hy + 0.1, gt, 0.2, 0.03, 'box');
+      kit?.sign(
+        sh.route!,
+        F.on(f, m, (hy + 0.1 + gt) / 2, 0.206),
+        w,
+        gt - hy - 0.14,
+        0xffd43b,
+        0x1f2a4a,
+      );
     }
   }
 
@@ -459,9 +497,11 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
 
 // ------------------------------------------------------------------------------------------------ locomotive cab
 /**
- * Bertha's cab: cream over cherry (`color` over `color2`) with a gold waist rail, a band of cab windows all round, a
- * dark frame and wheels under it, a rounded roof overhanging all round with a pair of horns over the front (where her
- * hood, a prop, meets it). The long side with the door carries the Guard's padlock and stencil; the other her name.
+ * Bertha's body behind her hood (a prop, proplooks.ts 'loco', whose heights these are): cream over cherry (`color` over
+ * `color2`) with the gold waist line, on a dark frame with two three-wheel bogies a side. Only its rear third is the
+ * cab: a side window each side there, and windows across both ends. The rest is engine room: louvred panels, access
+ * doors and a handrail. A rounded roof overhangs all round, with a pair of horns over the front. The long side with
+ * the door carries the Guard's padlock and stencil; the other her name and number.
  */
 function locoShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
   const F = frameOf(b, sh, solid),
@@ -470,29 +510,57 @@ function locoShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
   const cream = sh.color,
     cherry = sh.color2 ?? 0xc8324b,
     gold = 0xffd43b,
-    wt = Math.min(3.0, H - 0.4); // the window band's top
+    FRAME = 0x3a3554,
+    wt = Math.min(2.95, H - 0.4), // the windows' top
+    cabX = -LEN / 2 + 1.7, // the side window's middle, along the body (+ is the front)
+    engX = -LEN / 2 + 3.0; // where the engine room starts
   const body = (f: Face, u0: number, u1: number) => {
     const half = (f.n * T) / 2,
       a = u0 <= -half + 1e-3 ? u0 - 0.03 : u0,
       c = u1 >= half - 1e-3 ? u1 + 0.03 : u1;
-    panel(f, DK, a, c, 0, 0.35, 0.05, 0.05);
-    panel(f, cherry, a, c, 0.35, 1.5, 0.03);
+    panel(f, DK, a, c, 0, 0.5, 0.03);
+    panel(f, FRAME, a, c, 0.42, 0.62, 0.09, 0.07, 'box');
+    panel(f, cherry, a, c, 0.62, 1.5, 0.03);
     panel(f, gold, a, c, 1.5, 1.58, 0.04);
   };
-  /** A band of cab glass from u0 to u1, a cream mullion every 2 m. */
-  const windows = (f: Face, u0: number, u1: number) => {
+  /** A cab window from u0 to u1 in its dark frame. */
+  const pane = (f: Face, u0: number, u1: number, glass = GLASS) => {
     if (u1 - u0 < 0.5) return;
-    panel(f, DK, u0 - 0.05, u1 + 0.05, 1.85, wt + 0.05, 0.03);
-    panel(f, GLASS, u0, u1, 1.9, wt, 0.04);
-    for (let u = Math.ceil((u0 + 0.5) / 2) * 2; u < u1 - 0.5; u += 2)
-      panel(f, cream, u - 0.07, u + 0.07, 1.9, wt, 0.05);
+    panel(f, DK, u0 - 0.06, u1 + 0.06, 1.84, wt + 0.06, 0.03);
+    panel(f, glass, u0, u1, 1.9, wt, 0.04);
   };
   for (const [f, s] of sides(F)) {
     const walls = runs(f, true),
-      gaps = runs(f, false);
+      gaps = runs(f, false),
+      named = !gaps.length;
     for (const [u0, u1] of walls) {
       body(f, u0, u1);
-      windows(f, u0 + 0.4, u1 - 0.4);
+      // (Along the body: this run from xa to xb, + the front.)
+      const xa = Math.min(s * u0, s * u1),
+        xb = Math.max(s * u0, s * u1);
+      // The cab's side window (lit on the door's side: somebody left the cab lamp on).
+      if (xa <= cabX - 0.8 && xb >= cabX + 0.8)
+        pane(f, s * cabX - 0.7, s * cabX + 0.7, named ? GLASS : 0xffe9b0);
+      // The engine room: a louvred panel and an access door to every 2 m, under a handrail on stubs.
+      const ea = Math.max(xa, engX),
+        n = Math.floor((xb - ea - 0.2) / 2);
+      if (n < 1) continue;
+      const pad = (xb - ea - n * 2) / 2;
+      for (let i = 0; i < n; i++) {
+        const m = s * (ea + pad + i * 2 + 1);
+        panel(f, 0x54506e, m - 0.62, m + 0.62, 2.0, 2.66, 0.045, 0.03, 'box');
+        for (let j = 0; j < 4; j++)
+          panel(f, DK, m - 0.55, m + 0.55, 2.07 + j * 0.15, 2.12 + j * 0.15, 0.055, 0.02);
+        if (!named) panel(f, tone(cherry, 0.8), m - 0.62, m + 0.62, 0.72, 1.4, 0.04, 0.02, 'box');
+        panel(f, tone(cream, 0.8), m + 0.97, m + 1.0, 1.6, H - 0.2, 0.035, 0.01);
+      }
+      const ra = s * (ea + pad + 0.15),
+        rb = s * (xb - pad - 0.15);
+      F.bar(f, STEEL, ra, 1.74, rb, 1.74, 0.05, 0.17, 0.05);
+      for (let i = 0; i <= n; i++) {
+        const u = ra + ((rb - ra) * i) / n;
+        panel(f, STEEL, u - 0.025, u + 0.025, 1.715, 1.765, 0.14, 0.14);
+      }
     }
     for (const [u0, u1] of gaps) {
       surround(f, u0, u1, H, true);
@@ -507,53 +575,41 @@ function locoShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
       );
       const m = j - s * 1.25;
       if (Math.abs(m) < (f.n * T) / 2 - 0.95) {
-        panel(f, 0x5a6b3a, m - 0.92, m + 0.92, 0.5, 1.34, 0.05, 0.02, 'box');
-        kit?.sign('REQUISITIONED', F.on(f, m, 1.12, 0.056), 1.76, 0.36, 0xfff1c9, 0x5a6b3a);
-        kit?.sign('MALLOW BAY GUARD', F.on(f, m, 0.74, 0.056), 1.76, 0.36, 0xfff1c9, 0x5a6b3a);
+        panel(f, 0x5a6b3a, m - 0.92, m + 0.92, 0.66, 1.46, 0.05, 0.02, 'box');
+        kit?.sign('REQUISITIONED', F.on(f, m, 1.25, 0.056), 1.76, 0.36, 0xfff1c9, 0x5a6b3a);
+        kit?.sign('MALLOW BAY GUARD', F.on(f, m, 0.87, 0.056), 1.76, 0.36, 0xfff1c9, 0x5a6b3a);
       }
-      // (One pane lit: somebody left the cab lamp on.)
-      const lit = j - s * 1.4;
-      if (Math.abs(lit) < (f.n * T) / 2 - 1)
-        panel(f, 0xffe9b0, lit - 0.5, lit + 0.5, 1.95, wt - 0.05, 0.052);
     }
-    if (!gaps.length && walls.length) {
-      // Her number on a brass plate, and her name.
-      const fwd = s * (LEN / 2 - 1.5);
+    if (named && walls.length) {
+      // Her number on a brass plate under the cab window, and her name along the engine room.
       if (sh.route) {
-        panel(f, 0xc9a04a, fwd - 0.5, fwd + 0.5, 0.6, 1.3, 0.06, 0.03, 'box');
-        kit?.sign(sh.route, F.on(f, fwd, 0.95, 0.066), 0.9, 0.6, DK, 0xc9a04a);
+        panel(f, 0xc9a04a, s * cabX - 0.5, s * cabX + 0.5, 0.72, 1.42, 0.06, 0.03, 'box');
+        kit?.sign(sh.route, F.on(f, s * cabX, 1.07, 0.066), 0.9, 0.6, DK, 0xc9a04a);
       }
-      if (sh.text) kit?.sign(sh.text, F.on(f, -s * 0.6, 0.95, 0.036), 3.2, 0.62, cream, cherry);
+      if (sh.text) kit?.sign(sh.text, F.on(f, s * 1.2, 1.06, 0.036), 3.4, 0.66, cream, cherry);
     }
-    // Three wheels a side.
-    for (const x of F.wheelsAt(
-      [
-        [LEN * 0.32, -1],
-        [0, 1],
-        [-LEN * 0.32, 1],
-      ],
-      0.55,
-    )) {
-      disc(f, DK, s * x, 0.55, 0.55, 0.2, 0.17, 'smooth');
-      disc(f, cherry, s * x, 0.55, 0.3, 0.22, 0.04);
-      disc(f, DK, s * x, 0.55, 0.1, 0.24, 0.04);
-    }
+    // Two bogies a side, three small wheels each, as under the hood.
+    for (const g of [-1, 1])
+      for (const k of [-1, 0, 1]) {
+        const u = s * (g * LEN * 0.27 + k * 0.85);
+        if (!F.wallAt(...f.P(u, -T / 2))) continue;
+        disc(f, FRAME, u, 0.38, 0.38, 0.24, 0.2, 'smooth');
+        disc(f, STEEL, u, 0.38, 0.2, 0.26, 0.03);
+      }
   }
-  // The front, where the hood meets it: a square pane either side. The back: the gangway.
+  // The ends: cab windows across the back (round the gangway), and a pane either side of the hood at the front.
   for (const f of [faces.front, faces.back]) {
     for (const [u0, u1] of runs(f, true)) {
       body(f, u0, u1);
-      if (f === faces.back) windows(f, u0 + 0.4, u1 - 0.4);
+      if (f === faces.back) pane(f, u0 + 0.4, u1 - 0.4);
     }
     for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, Math.min(2.6, H - 0.2), true);
   }
-  for (const s of [-1, 1]) {
-    const u = (s * (WID / 2 + 2.3)) / 2; // between the hood's side (2 m out at most) and the corner
-    if (WID / 2 - 2 >= 1.4) {
-      panel(faces.front, DK, u - 0.6, u + 0.6, 1.85, wt + 0.05, 0.03);
-      panel(faces.front, GLASS, u - 0.55, u + 0.55, 1.9, wt, 0.04);
+  if (WID / 2 - 2 >= 1.4)
+    for (const s of [-1, 1]) {
+      const u = (s * (WID / 2 + 2.1)) / 2; // between the hood's side and the corner
+      pane(faces.front, u - 0.6, u + 0.6);
     }
-  }
   // The roof: a slab overhanging all round, its long edges rounded, and the horns.
   const roof = 0x8a2a3c;
   b.add(cube, roof, at(trs(0, H + 0.2, 0, 0, 0, 0, LEN + 0.6, 0.4, WID + 0.2)), 'box', 0.04);
@@ -593,14 +649,14 @@ function trailerShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
       panel(f, DK, u0 - 0.03, u1 + 0.03, 0, 1.0, 0.03);
       for (let u = u0 + 0.3; u < u1 - 0.1; u += 0.6)
         panel(f, rib, u - 0.04, u + 0.04, 1.0, H - 0.25, 0.03, 0.03);
-      panel(f, band, u0 - 0.03, u1 + 0.03, 2.15, 2.65, 0.045);
+      panel(f, band, u0 - 0.03, u1 + 0.03, 1.95, 2.95, 0.045);
       panel(f, tone(body, 0.7), u0 - 0.03, u1 + 0.03, H - 0.22, H - 0.02, 0.06, 0.06);
       if (kit && sh.text && u1 - u0 >= 6)
         kit.sign(
           sh.text,
-          F.on(f, (u0 + u1) / 2, 2.4, 0.052),
-          Math.min(u1 - u0 - 2, sh.text.length * 0.34),
-          0.46,
+          F.on(f, (u0 + u1) / 2, 2.45, 0.052),
+          Math.min(u1 - u0 - 1.5, sh.text.length * 0.66),
+          0.92,
           luma(band) > 0.55 ? DK : 0xffffff,
           band,
         );
@@ -837,7 +893,7 @@ function domeShell(b: Batch, sh: Shell, solid: Solid): void {
           c.x + (fx - c.x) * k,
           y0 + H + rise * 0.5,
           c.z + (fz - c.z) * k,
-          1.2,
+          0.8,
         ),
         'box',
         0.03,
@@ -916,4 +972,101 @@ function windowShell(b: Batch, sh: Shell, solid: Solid): void {
         ub = Math.min(W / 2, k + (Y1 - Y0) / 2);
       F.bar(f, 0x54506e, ua, mid + way * (ua - k), ub, mid + way * (ub - k), 0.014, 0.19, 0.01);
     }
+}
+
+// ------------------------------------------------------------------------------------------------ rockslide
+const ROCKS = [0x8a8596, 0x756f86, 0x9a8f8a, 0x7d7a94, 0x8a6a4c, 0x6f5a48];
+/**
+ * A rockslide: the block stays the wall it is, heaped over with boulders. On every face with open ground before it,
+ * boulders piled from the foot to past the top (so the top line is broken) and scree spilling a little way out; more
+ * boulders lying on the top. All from the place, the same every time. Nothing collides.
+ */
+function rubbleShell(b: Batch, sh: Shell, solid: Solid): void {
+  const F = frameOf(b, sh, solid),
+    { LEN, WID, H, at, faces } = F;
+  let seed = sh.x0 * 31 + sh.z0 * 17;
+  const r = () => hash2(seed++, sh.z0 + (seed >> 5));
+  const stone = (m: pc.Mat4, earth = false) => {
+    const c = ROCKS[earth ? 4 + Math.floor(r() * 2) : Math.floor(r() * 4)];
+    b.add(rock, tone(c, 0.9 + r() * 0.2), m, 'smooth', 0.035);
+  };
+  for (const f of [faces.left, faces.right, faces.front, faces.back]) {
+    const half = (f.n * T) / 2;
+    for (const [u0, u1] of F.runsOf(f, (u) => !F.wallAt(...f.P(u, T / 2)) && u > -half - 1)) {
+      // Courses of boulders up the face, each a little further back than the one under it, the top one over the edge.
+      for (let y = 0.5; y < H + 1.2; y += 1.25)
+        for (let u = u0 + 0.4 + r() * 0.5; u < u1 - 0.2; u += 1.15 + r() * 0.5) {
+          const k = 0.95 + r() * 0.75,
+            out = Math.max(-0.2, 0.75 * (1 - y / H)) + r() * 0.3 - (y > H ? 0.6 : 0);
+          stone(
+            F.on(f, u, y + (r() - 0.5) * 0.5, out).mul(
+              trs(0, 0, 0, r() * 3, r() * 3, r() * 3, k * (1 + r() * 0.5), k * 0.8, k),
+            ),
+            r() < 0.18,
+          );
+        }
+      // Scree at the foot: small stones and clods of earth.
+      for (let u = u0 + 0.3; u < u1; u += 0.55 + r() * 0.6) {
+        const k = 0.18 + r() * 0.3;
+        stone(
+          F.on(f, u, k * 0.4, 1.0 + r() * 0.9).mul(
+            trs(0, 0, 0, 0, r() * 3, 0, k * 1.3, k * 0.7, k),
+          ),
+          r() < 0.4,
+        );
+      }
+    }
+  }
+  // The heap's top: big slabs lying every which way.
+  for (let x = -LEN / 2 + 1.5; x < LEN / 2 - 1; x += 2.6)
+    for (let z = -WID / 2 + 1.5; z < WID / 2 - 1; z += 2.8) {
+      const k = 1.5 + r() * 0.9;
+      stone(
+        at(
+          trs(
+            x + (r() - 0.5) * 1.4,
+            H + (r() - 0.3) * 0.7,
+            z + (r() - 0.5) * 1.4,
+            r() * 0.5,
+            r() * 3,
+            r() * 0.5,
+            k * 1.2,
+            k * 0.6,
+            k,
+          ),
+        ),
+        r() < 0.15,
+      );
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ rooftop siren
+/**
+ * An evacuation siren on the block's top, at its front edge (the Guard's command post: "the cabin with the siren on
+ * the roof"): proplooks.ts 'siren' on a short mast, a size up so it carries from the ground. A grey foot, the mast,
+ * a red head with a cream horn each way along the roof edge, a red lamp that flashes.
+ */
+function sirenShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
+  const { LEN, H, at } = frameOf(b, sh, solid),
+    RED = sh.color,
+    x = LEN / 2 - 0.55,
+    top = H + 2.3; // the head's middle
+  b.add(cube, 0x6f7f9a, at(trs(x, H + 0.15, 0, 0, 0, 0, 0.9, 0.3, 0.9)), 'box', 0.03);
+  b.add(cyl, 0x5a5670, at(trs(x, H + 1.2, 0, 0, 0, 0, 0.11, 2.0, 0.11)), 'smooth', 0.03);
+  b.add(cube, RED, at(trs(x, top, 0, 0, 0, 0, 0.66, 0.54, 0.66)), 'box', 0.025);
+  b.add(cube, tone(RED, 0.7), at(trs(x, top + 0.42, 0, 0, 0, 0, 0.27, 0.34, 0.27)), 'none');
+  for (const s of [-1, 1]) {
+    b.add(
+      horn,
+      0xfff1c9,
+      at(trs(x, top + 0.44, s * 0.42, (s * Math.PI) / 2, 0, 0, 0.21, 0.62, 0.21)),
+      'smooth',
+      0.025,
+    );
+    b.add(cyl, DK, at(trs(x, top + 0.44, s * 0.73, Math.PI / 2, 0, 0, 0.16, 0.02, 0.16)), 'none');
+  }
+  const lamp = at(trs(x, top + 0.7, 0, 0, 0, 0, 0.2));
+  b.add(ball, 0xff3344, lamp, 'smooth', 0.015);
+  const p = lamp.getTranslation();
+  kit?.blink(p.x, p.y, p.z, 2.6, 0xff3344);
 }

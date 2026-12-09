@@ -120,6 +120,8 @@ interface Layout {
   ty: number;
   pitch: number;
   /** The middle of the lettering, where that is not the picture's. */ tx?: number;
+  /** Lettering drawn narrower than the font's own (hand-lettered tall to fill a narrow face): its width, 1 = as is. */
+  squeeze?: number;
 }
 /**
  * Width of `text` in ems from a fixed table of the sign font's heavy capitals, not from the canvas: a wall sign's size
@@ -171,18 +173,38 @@ function wallLayout(text: string, dir: number, pad: number): Layout {
     pitch,
   };
 }
-/** A board's face (`w` x `h`): the arrow on top, the lettering under it in up to three lines. */
+/**
+ * A board's face (`w` x `h`): the arrow on top, the lettering under it on one to three lines, whichever lets the
+ * letters be tallest. A line too long for the face is lettered narrow rather than small (`squeeze`).
+ */
 function boardLayout(text: string, dir: number, w: number, h: number): Layout {
-  const lines = text ? wrap(tr(text), 6, 3) : [],
-    u = lines.length ? Math.max(...lines.map(ems)) : 0,
-    n = lines.length;
-  if (!n) return { w, h, dir, ar: 0.5, ax: w / 2, ay: h / 2, lines, fs: 0, ty: 0, pitch: 0 };
-  const ar = n > 2 ? 0.36 : 0.42,
-    room = h - ar - 0.17,
-    fs = Math.min(0.26, (w - 0.09) / u, room / (n * 1.06)),
-    pitch = fs * 1.06;
-  const ty = ar + 0.11 + (room - n * pitch) / 2 + pitch / 2;
-  return { w, h, dir, ar, ax: w / 2, ay: 0.06 + ar / 2, lines, fs, ty, pitch };
+  const said = text ? tr(text) : '';
+  if (!said) return { w, h, dir, ar: 0.5, ax: w / 2, ay: h / 2, lines: [], fs: 0, ty: 0, pitch: 0 };
+  let best: Layout | null = null;
+  for (const lines of [wrap(said, 6, 3), wrap(said, 1, 2), [said]]) {
+    const n = lines.length,
+      u = Math.max(...lines.map(ems)),
+      ar = n > 2 ? 0.36 : 0.42,
+      room = h - ar - 0.17,
+      wide = (w - 0.09) / u, // the size that fits the width as the font is
+      fs = Math.min(0.26, room / (n * 1.06), wide * 1.4),
+      pitch = fs * 1.06;
+    if (best && fs <= best.fs + 1e-3) continue;
+    best = {
+      w,
+      h,
+      dir,
+      ar,
+      ax: w / 2,
+      ay: 0.06 + ar / 2,
+      lines,
+      fs,
+      ty: ar + 0.11 + (room - n * pitch) / 2 + pitch / 2,
+      pitch,
+      squeeze: Math.min(1, wide / fs),
+    };
+  }
+  return best!;
 }
 
 /**
@@ -248,17 +270,25 @@ function plateLayout(
   }
   return best!;
 }
-/** A finger board's face (`w` x `h`): lettering only, on one line or two. */
+/** A finger board's face (`w` x `h`): lettering only, on one line or two, narrowed a little where that lets it be taller. */
 function fingerLayout(text: string, w: number, h: number): Layout {
   const said = text ? tr(text) : '';
   let best: Layout = { w, h, dir: 0, ar: 0, ax: 0, ay: 0, lines: [], fs: 0, ty: 0, pitch: 0 };
   if (!said) return best;
   for (const lines of [[said], wrap(said, 1, 2)]) {
     const n = lines.length,
-      fs = Math.min(0.26, (w - 0.1) / Math.max(...lines.map(emsFixed)), (h - 0.1) / (n * 1.08)),
+      wide = (w - 0.16) / Math.max(...lines.map(emsFixed)),
+      fs = Math.min(0.3, (h - 0.14) / (n * 1.08), wide * 1.3),
       pitch = fs * 1.08;
     if (fs > best.fs + 1e-3)
-      best = { ...best, lines, fs, pitch, ty: h / 2 - ((n - 1) * pitch) / 2 };
+      best = {
+        ...best,
+        lines,
+        fs,
+        pitch,
+        ty: h / 2 - ((n - 1) * pitch) / 2,
+        squeeze: Math.min(1, wide / fs),
+      };
   }
   return best;
 }
@@ -269,7 +299,10 @@ const SHAFT = [0, -0.42, 0, 0.4],
 // The block arrow (board), pointing up in a unit box, y up.
 const BLOCK = [0, 0.5, 0.46, 0.02, 0.17, 0.02, 0.17, -0.5, -0.17, -0.5, -0.17, 0.02, -0.46, 0.02];
 
-/** Lettering, each line centred on the picture and shrunk to fit `room` pixels: `each` draws one line. */
+/**
+ * Lettering, each line centred on the picture and shrunk to fit `room` pixels: `each` draws one line at (0, 0) of a
+ * context moved to its middle (and narrowed by the layout's `squeeze`).
+ */
 function letters(
   c: CanvasRenderingContext2D,
   L: Layout,
@@ -279,14 +312,22 @@ function letters(
 ): void {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
+  const sq = L.squeeze ?? 1;
   let size = L.fs * s;
   c.font = `900 ${size}px ${SIGN_FONT}`;
-  const tw = Math.max(1, ...L.lines.map((l) => c.measureText(l).width));
+  const tw = Math.max(1, ...L.lines.map((l) => c.measureText(l).width)) * sq;
   if (tw > room) size *= room / tw;
   c.font = `900 ${size}px ${SIGN_FONT}`;
-  L.lines.forEach((l, i) =>
-    each(l, (L.tx ?? L.w / 2) * s, (L.ty + i * L.pitch) * s + size * 0.04, size),
-  );
+  L.lines.forEach((l, i) => {
+    const x = (L.tx ?? L.w / 2) * s,
+      y = (L.ty + i * L.pitch) * s + size * 0.04;
+    if (sq === 1) return each(l, x, y, size);
+    c.save();
+    c.translate(x, y);
+    c.scale(sq, 1);
+    each(l, 0, 0, size);
+    c.restore();
+  });
 }
 /** Moves the context to the arrow's centre, turned to its direction and scaled so the arrow's box is 1 x 1 (y up). */
 function toArrow(c: CanvasRenderingContext2D, L: Layout, s: number, k = 1): void {
@@ -451,8 +492,7 @@ function blockArrow(c: CanvasRenderingContext2D, L: Layout, s: number, color: st
 }
 /**
  * A sign plate's face: `ground` all over, a line `rim` m in from its edge, the block arrow and the lettering in `fg`.
- * `stencil`: a steel plate's cut (bridges left unpainted through the arrow and the Latin lettering), its two bolts and
- * a rust run under one of them (`seed` says which).
+ * `stencil`: a steel plate: its two bolts and a rust run under one of them (`seed` says which).
  */
 function platePaint(
   L: Layout,
@@ -478,19 +518,6 @@ function platePaint(
       c.fillText(line, x, y),
     );
     if (!stencil) return;
-    // The stencil's bridges: the plate shows through the arrow's shaft and head, and through each line of Latin lettering.
-    c.fillStyle = css(ground);
-    const g = Math.max(2, 0.022 * s);
-    c.save();
-    toArrow(c, L, s, 0.94);
-    const k = g / (L.ar * s * 0.94);
-    c.fillRect(-0.5, -0.22 - k / 2, 1, k);
-    c.fillRect(-k / 2, 0, k, 0.5);
-    c.restore();
-    if (L.lines.every((l) => /^[\x20-\x7e]*$/.test(l)))
-      L.lines.forEach((_, i) =>
-        c.fillRect(0, (L.ty + i * L.pitch + L.fs * 0.06) * s - g / 2, pw, g * 0.8),
-      );
     // Two bolts, and rust running down from one.
     const side = seed % 2 ? 1 : -1,
       by = (rim + 0.07) * s;
@@ -509,17 +536,32 @@ function platePaint(
     }
   };
 }
-/** A finger board's lettering and its routed edge line in `fg`, on nothing: the board's own paint shows round them. */
-function fingerPaint(L: Layout, fg: number): SignPaint {
+/** A finger board's face: `ground` all over, its routed edge line and its lettering in `fg`. */
+function fingerPaint(L: Layout, ground: number, fg: number): SignPaint {
   return (c, pw, ph) => {
     const s = pw / L.w,
-      e = Math.max(2, 0.018 * s);
+      e = Math.max(2, 0.02 * s);
+    c.fillStyle = css(ground);
+    c.fillRect(-1, -1, pw + 2, ph + 2);
     c.strokeStyle = c.fillStyle = css(fg);
     c.lineWidth = e;
     c.lineJoin = 'round';
-    c.strokeRect(e * 1.5, e * 1.5, pw - e * 3, ph - e * 3);
-    letters(c, L, s, pw - 0.1 * s, (line, x, y) => c.fillText(line, x, y));
+    c.strokeRect(e * 1.6, e * 1.6, pw - e * 3.2, ph - e * 3.2);
+    letters(c, L, s, pw - 0.16 * s, (line, x, y) => c.fillText(line, x, y));
   };
+}
+/** `kit.art`, painted `res` times as fine as the sign atlas's own grain (small lettering read close up). */
+function fineArt(
+  kit: WayKit,
+  res: number,
+  key: string,
+  m: pc.Mat4,
+  w: number,
+  h: number,
+  paint: SignPaint,
+  k: number,
+): void {
+  kit.art(key, m.mul(trs(0, 0, 0, 0, 0, 0, 1 / res)), w * res, h * res, paint, k);
 }
 
 /** A way sign (`Deco` 'waysign') in its look, with its arrow turned to the reader's side of the face. */
@@ -636,9 +678,9 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
     const ground = d.color ?? RANGER,
       fg = luma(ground) > 0.6 ? DARK : CREAM,
       PH = 2.2,
-      FL = 1.2, // the finger: its square part's length, then its height and where its middle hangs
-      FH = 0.4,
-      FY = 1.74,
+      FL = 1.5, // the finger: its square part's length, then its height and where its middle hangs
+      FH = 0.5,
+      FY = 1.72,
       fin = (m: pc.Mat4) => f(trs(0, 0, 0, 0, to - rot, 0).mul(m)); // +z: the way it points
     b.add(cube, TIMBER, fin(trs(0, PH / 2, 0, 0, 0, 0, 0.14, PH, 0.14)), 'box', 0.02);
     b.add(
@@ -663,14 +705,16 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
       fin(trs(0, FY - FH / 2 - 0.16, 0.08, 0, 0, 0, 0.05, 0.08, 0.035)),
       'none',
     );
-    const L = fingerLayout(text, FL - 0.06, FH - 0.04);
+    const L = fingerLayout(text, FL - 0.04, FH - 0.04);
     for (const sx of [-1, 1])
-      kit.art(
-        ['post', text, fg].join('|'),
-        fin(trs(sx * 0.034, FY, 0.07 + FL / 2 + 0.02, 0, (sx * Math.PI) / 2, 0)),
+      fineArt(
+        kit,
+        2,
+        ['post', text, ground, fg].join('|'),
+        fin(trs(sx * 0.034, FY, 0.07 + FL / 2 + 0.01, 0, (sx * Math.PI) / 2, 0)),
         L.w,
         L.h,
-        fingerPaint(L, fg),
+        fingerPaint(L, ground, fg),
         1 - 0.15 * kit.night,
       );
     return;
@@ -691,7 +735,9 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
         f(trs(sx * (L.w / 2 - 0.13), cy + L.h / 2 - 0.13, -0.026, 0, 0, 0, 0.06, 0.06, 0.024)),
         'none',
       );
-    kit.art(
+    fineArt(
+      kit,
+      2,
       ['plate', dir, text, ground, pick % 6].join('|'),
       f(trs(0, cy, 0.022)),
       L.w,
