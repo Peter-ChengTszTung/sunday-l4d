@@ -35,7 +35,11 @@
 // up the slip road and east along Route 9 to the weigh station scale (escort, 5.31) → hold the weigh lane (5.32) →
 // through the dunes' fence and along the toll staff's boardwalk to the staff car park (5.33) → the toll office break
 // room by its back door (checkpoint, 5.34) → the Big Hold On at the fuel island (5.35) → aboard the No. 9 (5.36).
-// Tile coordinates: x grows east, z grows south. Arrow rot 0 points south (+z).
+// Tile coordinates: x grows east, z grows south. Yaw 0 points south (+z), E east, WEST west, N north.
+// Wayfinding (docs/ch5b-props-revamp.md section 5): way signs at decision points only, by who would have put them up
+// (road signs on the highways and at the tolls, the motel's violet lobby boards, Ma Crumb's cream spray and the Guard's
+// stencils in the scrapyard, olive spray at Junction 12); the sleepers' slipper trails down to the sea are story, and
+// Pell's footprints up the rear lane are the one trail that guides.
 import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
 import { STOREY } from '../constants';
 
@@ -56,13 +60,17 @@ const CREAM = '#fff1c9',
   GOLD = '#ffd43b',
   RED = '#ff5a5a',
   TEAL = '#63e6be',
-  LAV = '#c9a8ff',
   SKY = '#a8d8ff',
   OLIVE = '#c8d48a';
 const ARMY = 0x5f6b3f,
   RUST = 0x9a6a4a;
 /** Sun-bleached car paint. */
 const CARS = [0xff8a80, 0x7fb3e6, 0xf2d06b, 0x9ad4b0, 0xc9a8ff, 0xf4a3c0, 0xe8e3f0, 0x8a9ab8];
+/** Way-sign colours: highway and toll-authority green (road signs), Sandy's orange, the Forty Winks' violet, Ma Crumb's cream spray. */
+const HWY = 0x2f7d4f,
+  SANDY = 0xe8590c,
+  MOTEL = 0x6a4fb0,
+  CRUMB = 0xfff1c9;
 
 /** Late morning on the coast: a bleached horizon under a deep blue sky; the lavender fog bank is the renderer's, offshore. */
 const THEME: Theme = {
@@ -127,8 +135,9 @@ export function build() {
   };
   const car = (x: number, z: number, w: number, d: number, k: number) =>
     b.prop('car', x, z, w, d, { color: CARS[k % CARS.length] });
-  /** A sleeper trail: slippers and dressing gowns, here running down to the sand. */
-  const zz = (x: number, z: number, rot = S) => b.label('zZ', x, z, 16, LAV, rot);
+  /** One of the story's own trails (a `trail` deco variant: Pell's prints, slipper, phone, bottle, belt; Lou's furrow, cap). */
+  const clue = (x: number, z: number, rot: number, text: string, y?: number) =>
+    b.deco('trail', x, z, { rot, text, y });
   /** Work put off until a later section (hide spots, whose ids are their fill order). */
   const later: (() => void)[] = [];
   /**
@@ -202,12 +211,11 @@ export function build() {
   // Hill-road dressing on the ground: cars facing every way, a Snoozle alarm, Lou's furrow across the bottom leg.
   b.alarmCar(34, 116, 2, 1, { color: CARS[3] });
   car(20, 114, 2, 1, 6);
-  car(48, 117, 1, 1, 2);
+  car(48, 117, 2, 1, 2);
   car(56, 110, 1, 2, 5);
   car(6, 120, 1, 2, 0);
   b.prop('barrier', 54, 117, 1, 1);
-  zz(45.5, 116, S);
-  b.label('~ ~ ~', 45.5, 112, 12, LAV, S);
+  clue(45.5, 116, S, 'furrow'); // Lou's drag mark across the bottom leg
   b.pick('ammo', 57, 106);
   b.pick('plaster', 4, 116);
   for (const [x, z] of [
@@ -216,10 +224,6 @@ export function build() {
     [9.6, 120],
   ])
     b.lamp(x, z);
-  b.arrow(56.5, 108, S);
-  b.arrow(40, 116, WEST);
-  b.arrow(20, 116, WEST);
-  b.arrow(6.5, 124, S);
   b.label('ROUTE 9', 32, 116, 18, CREAM, WEST);
 
   b.level(1);
@@ -257,6 +261,8 @@ export function build() {
     'ROUTE 9 MESSAGE SIGNS. 06:40 FOG ADVISORY: PILLOW POINT. 07:15 SLEEPWALKERS ON ROAD, DRIVE SLOW. 07:30 ROUTE 9 CLOSED AT J12. 09:44 MAPLE TUNNEL CLOSED: OBSTRUCTION (MATTRESS).',
     'book',
   );
+  // Straight ahead out of the control room door: the road down is to the left, the tunnel to the right.
+  b.waysign('road', 63, 98, WEST, { face: S, text: 'COAST ROAD', color: HWY });
   b.pick('smg', 61, 103);
   b.pick('shotgun', 61, 104);
   b.pick('rifle', 61, 105);
@@ -287,8 +293,8 @@ export function build() {
     "Trucker's cap",
     'Trucker\'s cap, LOU stitched on the brim. Smells of diesel and pie. Inside the band: "If found, return to channel 9."',
   );
-  zz(45.5, 98, S);
-  b.label('~ ~ ~', 45.5, 100.4, 12, LAV, S);
+  clue(45.5, 98, S, 'furrow');
+  clue(46.6, 100.3, S, 'cap'); // beside the note
   b.pick('ammo', 30, 96);
   for (const [x, z] of [
     [56, 96.4],
@@ -297,9 +303,6 @@ export function build() {
     [4.4, 102],
   ])
     b.lamp(x, z);
-  b.arrow(54, 98, WEST);
-  b.arrow(30, 98, WEST);
-  b.arrow(6.5, 102, S);
   b.level(0);
   b.density(3, 93, 69, 128, 1.2);
   // The Forty Winks' roadside signs on the scrub hillside, facing the hairpins (the motel's own roof sign faces the
@@ -343,14 +346,12 @@ export function build() {
   b.paint(10, 129, 197, 129, F.SIDEWALK);
   b.paint(4, 137, 197, 137, F.SIDEWALK);
   // The sea wall: a low stone wall, with one flight of steps down to the sand just short of the coach: a three-tile
-  // gap with a lamp, a BEACH plate on the wall and arrows turning off the road into it.
+  // gap with a lamp, a BEACH plate on the wall and a road sign at the coach turning off the road into it.
   b.fill(4, 138, 197, 138);
   b.walls(4, 138, 197, 138, WALL.ROCK, 1.1);
   b.carve(55, 138, 57, 138, F.DIRT);
   b.label('STEPS', 56, 136.3, 10, GOLD, S);
-  b.arrow(50, 135.5, E);
-  b.arrow(54, 136, E - 0.7);
-  b.arrow(56, 137.2, S);
+  b.waysign('road', 56, 135, S, { face: WEST, text: 'BEACH', color: HWY }); // down the steps, not round the coach
   b.lamp(54.4, 137.7);
   b.lamp(57.6, 137.7);
   b.deco('sign', 53.5, 137.95, {
@@ -364,23 +365,37 @@ export function build() {
   });
   // The slewed coach: a Snoozeland day-trip coach skewed across both lanes, nose up on the hill's kerb, tail on the sea
   // wall, its luggage burst out of the hold across the road, and the jam piled up behind it at every angle.
-  b.prop('bus', 59, 129, 3, 9, { color: 0xf4a3c0, rot: -0.2 });
-  b.label('SNOOZELAND DAY TRIPS', 53, 131, 7, CREAM, E);
+  // (Marked big: the third tile is the room a 17.7 m coach needs to lie at 11 degrees across both lanes.)
+  b.prop('bus', 59, 129, 3, 9, { color: 0xf4a3c0, rot: -0.2, big: true });
+  // The livery on the coach's west flank, the side the team walks up to.
+  b.deco('sign', 59.86, 133.37, {
+    rot: WEST - 0.2,
+    y: 0.65,
+    w: 3,
+    h: 0.65,
+    text: 'SNOOZELAND DAY TRIPS',
+    color: 0xffffff,
+    color2: 0xc8324b,
+  });
+  // Luggage burst out of the hold: candy-coloured trunks, pallets, a pale blue drum.
   for (const [x, z, k] of [
     [58, 130, 0],
     [57, 132, 1],
     [58, 133, 2],
     [62, 136, 3],
   ] as const)
-    b.prop(k % 2 ? 'crate' : 'pallet', x, z);
-  b.prop('barrel', 56, 129, 1, 1, { color: 0xc9a8ff });
+    b.prop(k % 2 ? 'crate' : 'pallet', x, z, 1, 1, k % 2 ? { color: CARS[k + 3] } : {});
+  b.prop('barrel', 56, 129, 1, 1, { color: 0x7fb3e6 });
+  // The jam: cars spun every way, two pairs shunted side by side across the lane.
   for (const [x, z, w, d, k, rot] of [
     [62, 129, 2, 1, 1, E + 0.5],
-    [62, 131, 2, 2, 3, 0.7],
+    [62, 131, 2, 1, 3, E + 0.2],
+    [62, 132, 2, 1, 4, E - 0.15],
     [63, 134, 2, 1, 6, E - 0.35],
     [64, 136, 2, 1, 0, E + 0.15],
     [65, 130, 2, 1, 7, E - 0.25],
-    [66, 132, 2, 2, 2, -0.6],
+    [66, 132, 2, 1, 2, E - 0.2],
+    [66, 133, 2, 1, 1, E + 0.15],
     [68, 130, 2, 1, 5, E + 0.3],
     [68, 135, 2, 1, 4, E - 0.5],
   ] as const)
@@ -392,16 +407,14 @@ export function build() {
   b.pick('ammo', 46, 130);
   b.label('COAST ROAD', 30, 133, 22, CREAM, E);
   for (const x of [16, 34, 52]) b.lamp(x, 128.9);
-  b.arrow(14, 133, E);
-  b.arrow(38, 133, E);
   // The beach: soft sand, deckchairs, dressing gowns and slippers trailing down to the water, beach huts on stilts and
   // two timber groynes. Big Lou lies at the end of his furrow by the steps; give him room (no sleepers near him).
   b.carve(42, 139, 101, 147, F.DIRT);
-  // The man himself is a 'sleeper' deco (the Snorer's model at rest, no collision of its own: the bed under him is the
-  // solid): head west toward the pillow, face and belly north to the steps the team comes down. Over him a lit snore
-  // bubble with his name plate hanging under it, turned halfway between the steps and the road above, and big lettering
-  // on the sand. (Lou is about 4.2 m long and 2 m high lying down: the bubble and plate hang clear of his belly.)
-  b.prop('bed', 44, 142, 3, 2, { color: 0xb79be0 });
+  // The man himself is a 'sleeper' deco (the Snorer's model at rest, no collision of its own: the mattress under him is
+  // the solid; the one he dragged through Maple Tunnel, giant-sized, so `big`): head west toward the pillow, face and
+  // belly north to the steps the team comes down. Over him a lit snore bubble, turned halfway between the steps and the
+  // road above. (Lou is about 4.2 m long and 2 m high lying down: the bubble hangs clear of his belly.)
+  b.prop('bed', 44, 142, 3, 2, { color: 0xb79be0, look: 'mattress', big: true });
   b.deco('sleeper', 45.1, 142.93, { y: 0.78, rot: Math.PI });
   b.deco('lightbox', 45.5, 143, {
     y: 3.5,
@@ -412,27 +425,16 @@ export function build() {
     color2: 0x2b2540,
     rot: 2.4,
   });
-  b.deco('sign', 45.5, 143, {
-    y: 2.85,
-    w: 1.7,
-    h: 0.5,
-    text: 'BIG LOU',
-    color: 0x2b2540,
-    color2: 0xffd43b,
-    rot: 2.4,
-  });
-  b.label('z z Z', 49, 142.5, 16, LAV, WEST);
-  b.label('BIG LOU', 51, 143.5, 14, GOLD, WEST);
-  b.label('~ ~ ~', 45.5, 139.6, 12, LAV, S);
+  clue(45.5, 140, S, 'furrow'); // where the furrow comes down off the sea wall onto the sand
   // The first hut has an Under-Bed under it, its slippers out in the sun: part 2's first sighting (hide 0).
-  b.prop('cabin', 60, 139, 3, 2, { color: CARS[5] });
+  b.prop('cabin', 60, 139, 3, 2, { color: CARS[5], look: 'beachhut' });
   b.hide(61, 140, '+z');
   for (const [x, k] of [
     [66, 1],
     [77, 2],
     [93, 3],
   ] as const)
-    b.prop('cabin', x, 139, 3, 2, { color: CARS[k] });
+    b.prop('cabin', x, 139, 3, 2, { color: CARS[k], look: 'beachhut' });
   fence(72, 139, 72, 144, 1); // groyne from the wall: round its end by the water
   fence(86, 142, 86, 147, 1); // groyne from the water: round its end under the wall
   for (const [x, z, w, d] of [
@@ -441,26 +443,26 @@ export function build() {
     [80, 146, 2, 1],
     [96, 144, 1, 2],
   ] as const)
-    b.prop('bench', x, z, w, d);
+    b.prop('bench', x, z, w, d, { color: 0xf2d06b }); // deckchairs, in striped canvas
   for (const [x, z] of [
     [68, 146],
     [90, 139],
   ])
     b.prop('rock', x, z);
+  // Dressing gowns and slippers trailing down to the water.
   for (const [x, z] of [
     [62, 143],
     [74, 141],
     [83, 144],
     [98, 141],
   ])
-    zz(x, z, S);
+    b.trail(x, z, S);
   b.pick('ammo', 70, 140);
   b.pick('medkit', 88, 146);
   b.lamp(71.4, 146);
   b.lamp(85.4, 140);
-  b.arrow(66, 143, E);
-  b.arrow(79, 145, E);
-  b.arrow(92, 142, E);
+  // At the foot of the steps: Sandy's board points east along the sand (Lou is the other way).
+  b.waysign('board', 57, 141, E, { text: "SANDY'S", color: SANDY });
   b.density(4, 129, 197, 137, 1.2);
   b.density(42, 139, 101, 147, 1.5); // sleepers wandering up off the sand
   b.density(37, 132, 56, 147, 0); // nobody near Lou
@@ -502,7 +504,9 @@ export function build() {
   b.fill(111, 141, 119, 141);
   b.fill(119, 138, 119, 140);
   b.walls(111, 138, 119, 141, WALL.ROCK, 1.1);
-  b.prop('beacon', 116, 140);
+  b.prop('beacon', 116, 140, 1, 1, { look: 'telescope', rot: E }); // aimed along the coast at the fog
+  // Out of Sandy's front door: east to the motel, not back to the coach.
+  b.waysign('road', 109, 136, E, { text: 'FORTY WINKS', color: HWY });
   b.note(
     115,
     140,
@@ -532,16 +536,17 @@ export function build() {
   // past bins, laundry carts and the plant room's humming wall, to the gate in the pool fence.
   b.fill(118, 129, 135, 133);
   b.walls(118, 129, 135, 133, WALL.SCRAP, 1.6);
-  // The wrecks spill out of the heap at every angle; three spun right across the near lane (2 x 2) leave only the lane
-  // by the sea wall, and between them debris on the pavement pushes you out against the wrecks' doors: the alarm car
-  // spun across the entrance and the one at the exit pinned by a crate. The gap never drops under two tiles (a Brute
-  // fits), and the alarms are the full 30 m apart:
+  // The wrecks spill out of the heap at every angle; three pairs shunted side by side across the near lane (z 134-135)
+  // leave only the lane by the sea wall, and between them debris on the pavement pushes you out against the wrecks'
+  // doors: the alarm car shunted across the entrance and the one at the exit pinned by a crate. The gap never drops
+  // under two tiles (a Brute fits), and the alarms are the full 30 m apart:
   //   x   118 120 122 124 126 128 130 132 134
-  //  134   A~ c\ c/ c\ c- C/ c\ C/ A\        A alarm car, C a car spun across (z 134-135), c one at an angle
-  //  135   A~ .  .  .  .  C/ .  C/ .         x debris on the pavement (crates, a barrel, a pallet)
+  //  134   A/ c\ c/ c\ c- C\ c\ C/ A\        A alarm car, C a pair of cars shunted side by side (z 134-135),
+  //  135   C\ .  .  .  .  C/ .  C\ .         c one at an angle; x debris on the pavement (crates, a barrel, a pallet)
   //  136   .  .  .  .  .  .  .  .  .
   //  137   .  .  x  .  .  .  x  .  x
-  b.alarmCar(118, 134, 2, 2, { color: CARS[0], rot: E + 0.6 });
+  b.alarmCar(118, 134, 2, 1, { color: CARS[0], rot: E + 0.2 });
+  b.prop('car', 118, 135, 2, 1, { color: CARS[6], rot: E - 0.15 });
   for (const [x, rot] of [
     [120, E + 0.25],
     [122, E - 0.3],
@@ -550,15 +555,16 @@ export function build() {
     [130, E + 0.35],
   ] as const)
     b.prop('car', x, 134, 2, 1, { color: CARS[(x >> 1) % CARS.length], rot });
-  b.prop('car', 128, 134, 2, 2, { color: CARS[3], rot: -0.55 });
-  b.prop('car', 132, 134, 2, 2, { color: CARS[2], rot: 0.5 });
+  b.prop('car', 128, 134, 2, 1, { color: CARS[3], rot: E - 0.2 });
+  b.prop('car', 128, 135, 2, 1, { color: CARS[7], rot: E + 0.15 });
+  b.prop('car', 132, 134, 2, 1, { color: CARS[2], rot: E + 0.2 });
+  b.prop('car', 132, 135, 2, 1, { color: CARS[5], rot: E - 0.15 });
   b.alarmCar(134, 134, 2, 1, { color: CARS[4], rot: E - 0.3 });
   b.prop('crate', 122, 137);
   b.prop('barrel', 123, 137);
   b.prop('pallet', 130, 137);
   b.prop('crate', 135, 137);
   const wreckHide = () => b.hide(126, 134, '+z');
-  b.label('PILE-UP', 126, 136.4, 9, RED, E);
   b.fill(136, 129, 169, 131);
   b.walls(136, 129, 169, 131, WALL.SCRAP, 1.5);
   for (let x = 136; x <= 164; x += 2)
@@ -567,11 +573,19 @@ export function build() {
       rot: E + (hash2(x, 132) - 0.5) * 0.5,
     });
   b.alarmCar(166, 132, 2, 1, { color: CARS[2] });
-  car(168, 132, 1, 1, 3);
+  car(168, 132, 2, 1, 3);
   b.label('FORTY WINKS MOTEL', 150.5, 134.6, 20, GOLD, S);
-  // The car park's entrance, chained and boxed in, and the rockfall.
+  // The car park's entrance, chained and boxed in (its sign on posts behind the two cars), and the rockfall.
   b.carve(173, 129, 178, 137, F.ASPHALT);
-  b.label('CAR PARK FULL', 176.5, 130.2, 9, RED, S);
+  b.deco('lightbox', 176.5, 129, {
+    rot: S,
+    y: 1.7,
+    w: 1.5,
+    h: 0.6,
+    text: 'CAR PARK FULL',
+    color: 0xffffff,
+    color2: 0xc8324b,
+  });
   car(173, 129, 2, 1, 5);
   car(176, 129, 2, 1, 1);
   b.fill(179, 129, 197, 137);
@@ -580,7 +594,7 @@ export function build() {
       b.walls(x, z, x, z, WALL.ROCK, 2.4 + Math.floor(hash2(x >> 1, z >> 1) * 4) * 0.6);
   b.prop('rock', 178, 131);
   b.prop('rock', 178, 135);
-  b.deco('sign', 177.6, 133.5, {
+  b.deco('sign', 178.95, 133.5, {
     y: 1.4,
     w: 2.6,
     h: 0.8,
@@ -606,10 +620,11 @@ export function build() {
   b.lamp(171.5, 127.6);
   b.lamp(169.6, 118);
   b.lamp(172.4, 108);
-  b.arrow(160, 135, E);
-  b.arrow(171, 131, N);
-  b.arrow(171, 122, N);
-  b.arrow(171, 112, WEST);
+  // The motel's lobby boards: up the lane between the boxed-in front and the rockfall, then left at the gate (the lane
+  // runs on north to the bins). The guests left by this back way, the way the team comes in.
+  b.waysign('board', 171, 130, N, { text: 'POOL GATE', color: MOTEL });
+  b.waysign('board', 171, 112, WEST, { face: S, text: 'POOL', color: MOTEL });
+  b.trail(171, 120, S);
 
   // ------------------------------------------------------------------
   // 4. The Forty Winks Motel (5.22 – 5.25)
@@ -667,6 +682,25 @@ export function build() {
   );
   b.prop('gen', 159, 103);
   b.label('GENERATOR', 161.5, 107.6, 10, GOLD, S);
+  // The two halves of the 5.24 split, each named beside its door, facing each other across the pool.
+  b.deco('sign', 160.5, 107.02, {
+    rot: S,
+    y: 1.8,
+    w: 1,
+    h: 0.45,
+    text: 'GENERATOR',
+    color: 0xffd43b,
+    color2: 0x2b2540,
+  });
+  b.deco('sign', 164.5, 117.98, {
+    rot: N,
+    y: 1.8,
+    w: 1,
+    h: 0.45,
+    text: 'POOL PLANT',
+    color: 0xffffff,
+    color2: 0x1c7ed6,
+  });
   // Pool plant room at the south-east corner, facing the generator room across the pool; its east wall hums on the lane.
   b.carve(163, 119, 168, 122, F.INTERIOR);
   b.carve(165, 118, 166, 118, F.CONCRETE);
@@ -679,9 +713,10 @@ export function build() {
   const linenPool = b.door(150, 118, 151, 118, 'shutter', 'LINEN ROOM');
   const linenOffice = b.door(152, 124, 153, 124, 'shutter', 'LINEN ROOM');
   const latch = b.obj('lever', 151, 123, 'Open the safe room door');
-  // Shelves of folded towels on the end walls, laundry hampers and a folding table, the laundry radio by the pool door.
-  b.prop('shelf', 154, 119, 1, 2);
-  b.prop('shelf', 147, 119, 2, 1);
+  // A white linen rack of folded towels and the motel's washers and dryers on the end walls, laundry hampers and a
+  // folding table, the laundry radio by the pool door.
+  b.prop('shelf', 154, 119, 1, 2, { color: 0xf8f4ff });
+  b.prop('shelf', 147, 119, 2, 1, { look: 'dryers' });
   b.prop('radio', 149, 119);
   b.prop('counter', 150, 121, 2, 1, { color: 0xf8f4ff });
   b.prop('barrel', 149, 121, 1, 1, { color: 0xa8d8ff });
@@ -709,7 +744,15 @@ export function build() {
     "Night clerk's note",
     "Wake-up calls 6:30 to 8:00. Nobody picked up. Went round knocking at 8:15. Every door open, every bed empty, dressing gowns down by the water. Keycard's in my room. Going for a lie-down. J",
   );
-  b.label('WAKE-UP CALLS 6:30 TO 8', 150.5, 125.4, 6, CREAM, N);
+  b.deco('sign', 149.5, 125.02, {
+    rot: S,
+    y: 1.7,
+    w: 1.6,
+    h: 0.5,
+    text: 'WAKE-UP CALLS 6:30 TO 8',
+    color: 0x2b2540,
+    color2: 0xfff1c9,
+  });
   b.carve(155, 126, 155, 127, F.INTERIOR); // the side door
   b.carve(156, 118, 157, 127, F.CONCRETE); // the side passage up to the deck
   b.deco('lightbox', 150.5, 128.1, {
@@ -721,25 +764,24 @@ export function build() {
     color2: 0x6a4fb0,
     rot: S,
   });
-  b.arrow(153.5, 126.5, E);
-  b.arrow(156.5, 121, N);
-  // Deck dressing: sun loungers, a lifeguard chair, towels left where the guests got up and walked to the sea.
+  // Deck dressing: sun loungers, a lifeguard chair, pool chemical drums, and slippers where the guests got up and
+  // walked to the sea.
   for (const [x, z] of [
     [131, 106],
     [135, 106],
     [131, 116],
     [135, 116],
   ])
-    b.prop('bench', x, z, 2, 1);
-  b.prop('bench', 167, 115, 1, 2);
-  b.prop('barrel', 127, 104);
+    b.prop('bench', x, z, 2, 1, { color: 0xfff1c9 });
+  b.prop('bench', 167, 115, 1, 2, { color: 0xff8a80 });
+  b.prop('barrel', 127, 104, 1, 1, { color: 0xa8d8ff });
   b.prop('bush', 137, 104);
   for (const [x, z] of [
     [133, 112],
     [146, 116],
     [158, 108],
   ])
-    zz(x, z, S);
+    b.trail(x, z, S);
   b.pick('ammo', 128, 108);
   b.pick('medkit', 167, 104);
   b.pick('ammo', 166, 117);
@@ -751,11 +793,11 @@ export function build() {
     [128.5, 110],
   ])
     b.lamp(x, z);
-  b.arrow(163, 110, WEST);
-  b.arrow(153, 116.5, WEST);
-  b.arrow(160, 116.5, E);
-  b.arrow(167, 108, N);
-  b.arrow(160, 107.5, WEST);
+  // The lobby boards on the deck: the linen room's door in the south wall (5.22); the north stairs up to the gallery
+  // where the office's side passage comes out (5.23, and 5.25's way up); out through the pool gate to the car park (5.26).
+  b.waysign('board', 160, 115, WEST, { text: 'LINEN ROOM', color: MOTEL });
+  b.waysign('board', 156, 108, N, { text: 'ROOMS 21-24', color: MOTEL });
+  b.waysign('board', 167, 110, E, { text: 'CAR PARK', color: MOTEL });
 
   // Storey 1: the upper gallery (an L along the west and north wings), rooms 21-24 in the west wing, two open rooms in
   // the north wing. Halfway down the west gallery the awning has come down across it: the way on is through the rooms.
@@ -766,8 +808,21 @@ export function build() {
   b.carve(127, 102, 157, 103, F.CONCRETE); // north gallery
   b.fill(125, 104, 126, 110);
   b.walls(125, 104, 126, 110, WALL.BUILDING, 2.2); // the fallen awning, a heap across the gallery
-  b.label('AWNING DOWN', 125.5, 111.6, 8, RED, N);
-  b.label('AWNING DOWN', 125.5, 102.6, 8, RED, S);
+  // The violet-striped canvas lying over the heap, and a plate at either end of it.
+  b.deco('awning', 126, 107.5, { rot: E, w: 7, d: 2, y: 0, color: 0x6a4fb0 });
+  for (const [z, rot] of [
+    [103.98, N],
+    [111.02, S],
+  ] as const)
+    b.deco('sign', 126, z, {
+      rot,
+      y: 1.2,
+      w: 1.2,
+      h: 0.45,
+      text: 'AWNING DOWN',
+      color: 0xffffff,
+      color2: 0xc8324b,
+    });
   // Rooms 21 (north) to 24 (south), joined by connecting doors; only 21 opens onto the gallery.
   const rooms: [number, number][] = [
     [97, 100],
@@ -792,6 +847,16 @@ export function build() {
     color: 0xffffff,
     color2: 0xc8324b,
     rot: E,
+  });
+  // ...and room 24's hanger again, beside the connecting door from room 23, where the team comes in.
+  b.deco('sign', 122.5, 110.98, {
+    rot: N,
+    y: 1.5,
+    w: 0.5,
+    h: 0.3,
+    text: 'DO NOT DISTURB',
+    color: 0xffffff,
+    color2: 0xc8324b,
   });
   b.item('keycard', 'keycard', 122, 115, 'keycard');
   b.note(
@@ -821,21 +886,16 @@ export function build() {
   b.lamp(140, 103.6);
   b.lamp(156, 103.6);
   b.lamp(126, 116);
-  b.arrow(140, 102.5, WEST);
-  b.arrow(125.5, 101, N);
-  // Storey 2: the Forty Winks sign catwalk along the roof's west and north edges: a rifle perch over the pool.
+  // The gallery's corner, where the team first sees the heap: right, to room 21, the one open door. Slippers along the
+  // north gallery: every door open, every bed empty, heading for the stairs.
+  b.waysign('board', 126, 101, N, { face: E, text: 'ROOM 21', color: MOTEL });
+  b.trail(140, 102.5, E);
+  // Storey 2: the Forty Winks sign catwalk along the roof's west and north edges: a rifle perch over the pool. The
+  // sleepy-moon neon sign stands on its north row, dead until the power comes back (5.25), facing the pool and the road.
   b.level(2);
   b.carve(119, 97, 120, 117, F.CONCRETE);
   b.carve(121, 97, 150, 98, F.CONCRETE);
-  b.deco('lightbox', 136, 96.6, {
-    y: 0.4,
-    w: 12,
-    h: 2.2,
-    text: 'FORTY WINKS',
-    color: 0xfff1c9,
-    color2: 0x6a4fb0,
-    rot: S,
-  });
+  b.prop('billboard', 133, 97, 6, 1, { rot: S, look: 'moonsign' });
   b.pick('stargazer', 119, 99);
   b.pick('ammo', 121, 97);
   b.pick('ammo', 146, 98);
@@ -855,7 +915,8 @@ export function build() {
   b.carve(174, 96, 197, 128, F.ASPHALT);
   // The chained entrance off the coast road (the wrecks): placed after the carve above, which would wipe it.
   b.prop('barrier', 174, 128, 5, 1);
-  const blocker = b.door(188, 95, 191, 95, 'shutter', 'ROAD BLOCKER');
+  // A steel leaf with hazard bands standing in the gap, that goes down flat into the road when the power comes back.
+  const blocker = b.door(188, 95, 191, 95, 'bridge', 'ROAD BLOCKER');
   b.label('ROAD BLOCKER', 189.5, 97, 10, RED, N);
   // Rows of parked cars (1 x 2, nose in), aisles between them.
   for (const z of [101, 113, 121])
@@ -873,7 +934,16 @@ export function build() {
   b.hide(194, 121, '-x');
   // The valet stand.
   b.prop('counter', 178, 126, 2, 1, { color: 0xc8324b });
-  b.label("HI, I'M KEV. HAPPY TO PARK YOU!", 179, 124.8, 7, CREAM, N);
+  b.deco('sign', 179, 126.08, {
+    rot: N,
+    y: 0.5,
+    w: 1.8,
+    h: 0.4,
+    text: "HI, I'M KEV. HAPPY TO PARK YOU!",
+    color: 0x2b2540,
+    color2: 0xfff1c9,
+  }); // on the stand's front
+
   b.label('VALET', 179, 127.4, 10, GOLD, S);
   b.pick('ammo', 196, 97);
   b.pick('medkit', 175, 97);
@@ -885,9 +955,7 @@ export function build() {
     [189, 98],
   ])
     b.lamp(x, z);
-  b.arrow(176, 110, E);
-  b.arrow(189.5, 104, N);
-  b.arrow(189.5, 116, N);
+  b.waysign('board', 190, 99, N, { text: 'REAR LANE', color: MOTEL }); // the exit aisle, toward the blocker
 
   // ------------------------------------------------------------------
   // 6. The rear lane, Driftwood Crossing and the signal box (5.27, 5.28)
@@ -906,14 +974,14 @@ export function build() {
     [202, 77],
   ])
     b.prop('bush', x, z);
-  // Pell's trail: a line of footprints in the sand drifts, one bare foot and one slipper.
+  // Pell's trail: a line of footprints in the sand drifts, one bare foot and one slipper (the trail that guides here).
   for (const [x, z, r] of [
     [189.5, 91, N],
     [195, 86.5, E],
     [203.5, 84, N],
     [203.5, 79, N],
   ] as const)
-    b.arrow(x, z, r);
+    clue(x, z, r, 'prints');
   b.label('REAR LANE', 189.5, 93, 10, CREAM, N);
   // The line: ballast, the main rails and the loop siding. Wagons stand on both sides of the crossing.
   b.carve(188, 71, 214, 72, F.CONCRETE);
@@ -940,23 +1008,27 @@ export function build() {
     'Phone',
     'Screen: "9:00 BOARD MEETING, Dreamwell HQ. Don\'t be late, Gideon." SNOOZE / DISMISS. Snoozed 14 times. 23 missed calls from "Board".',
   );
+  clue(195.3, 74.5, WEST, 'slipper'); // beside the slipper's note
+  clue(200.3, 74.5, S, 'phone'); // beside the phone's note
   b.pick('ammo', 191, 78);
   b.pick('medkit', 212, 79);
   b.lamp(193, 73.2);
   b.lamp(210, 73.2);
   b.lamp(203, 80.6);
-  b.arrow(209, 76, E);
-  b.arrow(211, 73.5, N);
+  // The railway's platform board at the crossing: round the east end of the wagons to the signal box.
+  b.waysign('board', 206, 75, E, { text: 'SIGNAL BOX' });
   // The far side: the road on from the crossing (to the scrapyard gate) and, fenced off from it, the signal box yard.
   b.carve(196, 59, 199, 70, F.ASPHALT);
   b.carve(183, 59, 195, 62, F.ASPHALT);
   b.carve(202, 59, 214, 70, F.DIRT);
   fence(200, 59, 201, 70, 2.2);
+  // North of the crossing, where the road turns west to the scrapyard's gate.
+  b.waysign('board', 198, 60, WEST, { face: S, text: 'AUTO SALVAGE' });
   // The signal box: the locking room below, the lever room up the outside stairs, long windows on the line.
   bldg(204, 62, 210, 67, 2 * STOREY);
   b.carve(205, 63, 209, 66, F.INTERIOR);
   b.carve(207, 67, 207, 67, F.INTERIOR);
-  b.prop('shelf', 205, 63, 2, 1);
+  b.prop('shelf', 205, 63, 2, 1, { look: 'leverframe' }); // the lever frame's locking
   b.fill(213, 64, 213, 66);
   b.walls(213, 64, 213, 66, WALL.FENCE, 1.2);
   b.stairs(211, 64, 212, 66, '-z');
@@ -1012,8 +1084,16 @@ export function build() {
   stack(84, 86, 128, 92);
   // The yard office (the whiteboard) and the crusher, off the south lane.
   b.carve(94, 86, 100, 90, F.DIRT);
-  b.prop('container', 95, 87, 3, 3, { color: 0x8a8a99 });
-  b.label('CRUSHER', 97, 90.6, 9, RED, S);
+  b.prop('container', 95, 87, 3, 2, { color: 0x8a8a99 });
+  b.deco('sign', 96.5, 86.98, {
+    rot: N,
+    y: 1.0,
+    w: 1.5,
+    h: 0.6,
+    text: 'CRUSHER',
+    color: 0xffffff,
+    color2: 0xc8324b,
+  }); // on the side the lane sees
   bldg(104, 86, 111, 91, 3.2);
   b.carve(105, 87, 110, 90, F.INTERIOR);
   b.carve(107, 86, 108, 86, F.INTERIOR);
@@ -1069,17 +1149,14 @@ export function build() {
   b.pick('medkit', 70, 71);
   b.label('CRUMB & DAUGHTER AUTO SALVAGE', 172, 61, 12, GOLD, WEST);
   // Pell's trail through the yard: an empty HX-9 Pillow Mist bottle ("complimentary") on the track.
-  b.label('HX-9', 150, 71.5, 9, LAV, WEST);
-  for (const [x, z, r] of [
-    [170, 60.5, WEST],
-    [151, 64, S],
-    [140, 71.5, WEST],
-    [123, 78, S],
-    [110, 84, WEST],
-    [89, 79, N],
-    [80, 71.5, WEST],
-  ] as const)
-    b.arrow(x, z, r);
+  clue(150, 71.5, WEST, 'bottle');
+  // Ma Crumb's cream house paint on her own stacks to the office, then the Guard's gold stencils to the roadblock.
+  b.waysign('spray', 150, 63, S, { wall: '-x', text: 'OFFICE', color: CRUMB }); // left into cut N1
+  b.waysign('spray', 151, 73, WEST, { wall: '+z', text: 'OFFICE', color: CRUMB }); // right onto the rail lane
+  b.waysign('spray', 122, 71, S, { wall: '-x', text: 'OFFICE', color: CRUMB }); // left into cut S1, not the crane yard
+  b.waysign('spray', 124, 85, WEST, { wall: '+z', text: 'OFFICE', color: CRUMB }); // right onto the south lane
+  b.waysign('spray', 88, 82, N, { wall: '-x', text: 'ROADBLOCK', color: 0xffd43b }); // right into cut S2
+  b.waysign('spray', 89, 70, WEST, { wall: '-z', text: 'ROADBLOCK', color: 0xffd43b }); // left to the west gate
   for (const [x, z] of [
     [176, 60.6],
     [151, 70.4],
@@ -1129,19 +1206,18 @@ export function build() {
   const roadGate = b.door(26, 58, 34, 58, 'boom', 'ROADBLOCK');
   b.label('ROADBLOCK', 30.5, 61, 14, OLIVE, N);
   b.label('JUNCTION 12', 30.5, 64, 16, CREAM, N);
-  b.label('G.P.', 33.4, 59.6, 8, LAV, N); // the silk belt of his dressing gown, snagged on the wire
-  b.arrow(30.5, 66, N);
-  // Jersey barriers along the road edge; sandbags (bags = true) at the gate and round the yard.
-  for (const [x, z, w, d, bags] of [
-    [25, 61, 1, 3, true],
-    [35, 61, 1, 3, true],
-    [25, 92, 1, 1, false],
-    [12, 60, 10, 1, false],
-    [37, 60, 18, 1, false],
-    [22, 76, 1, 4, true],
-    [35, 70, 1, 3, true],
+  clue(36.7, 60.3, E, 'belt', 1.3); // the silk belt of his dressing gown, snagged on the wire
+  // Jersey barriers along the road edge, the roadblock's line under wire; sandbags at the gate and round the yard.
+  for (const [x, z, w, d, look] of [
+    [25, 61, 1, 3, 'sandbags'],
+    [35, 61, 1, 3, 'sandbags'],
+    [25, 92, 1, 1, ''],
+    [12, 60, 10, 1, 'wire'],
+    [37, 60, 18, 1, 'wire'],
+    [22, 76, 1, 4, 'sandbags'],
+    [35, 70, 1, 3, 'sandbags'],
   ] as const)
-    b.prop('barrier', x, z, w, d, bags ? { look: 'sandbags' } : {});
+    b.prop('barrier', x, z, w, d, look ? { look } : {});
   for (const [x, z] of [
     [14, 64],
     [16, 86],
@@ -1149,7 +1225,7 @@ export function build() {
     [56, 76],
     [12, 80],
   ])
-    b.prop('crate', x, z);
+    b.prop('crate', x, z, 1, 1, { color: ARMY }); // Guard stores
   b.prop('tent', 13, 83, 3, 2, { color: 0x7a8a52 });
   b.prop('truck', 15, 66, 2, 4, { color: ARMY }); // a Guard truck with no driver
   // The interchange flyover (storey 1) over the line, its maintenance stairs down into the yard: shade, and a perch.
@@ -1177,9 +1253,10 @@ export function build() {
     [12, 72],
   ])
     b.lamp(x, z);
-  b.arrow(60, 71.5, WEST);
-  b.arrow(48, 76.5, WEST);
-  b.arrow(43.5, 79.5, S);
+  // Okafor's section's olive stencils on the depot: on the salt barn as the team comes in under the flyover, and on the
+  // office block two tiles from the mess room door.
+  b.waysign('spray', 58, 79, WEST, { wall: '+z', text: 'MESS ROOM', color: ARMY });
+  b.waysign('spray', 44, 80, WEST, { wall: '+z', text: 'MESS ROOM', color: ARMY });
   b.density(10, 59, 63, 92, 0.3);
 
   // ------------------------------------------------------------------
@@ -1274,10 +1351,8 @@ export function build() {
   b.pick('medkit', 152, 40);
   b.pick('ammo', DX + 85, 30);
   for (let x = 24; x <= DX + 88; x += 16) b.lamp(x, 29.6);
-  b.arrow(30.5, 44, N);
-  b.arrow(40, 34.5, E);
-  b.arrow(120, 34.5, E);
-  b.arrow(DX + 95, 38, S);
+  // One clean Snoozle board in the north dunes: past the ridge nobody has graffitied them.
+  b.prop('billboard', 100, 27, 3, 1, { rot: S });
   b.density(20, 16, R9, 53, 1.3); // sleepers coming down off the dunes
   // The north dunes' fence along the verge, and its hole opposite the weigh lane: the toll staff's boardwalk.
   fence(120, 29, R9, 29, 1.3);
@@ -1293,6 +1368,10 @@ export function build() {
     rot: S,
   });
   b.lamp(DX + 96.4, 28.4);
+  // The toll authority's road signs: out of the weigh lane's west end and back across Route 9 (4 m outside the convoy's
+  // turn), then at the hole in the fence beside the plate and the lamp.
+  b.waysign('road', DX + 95, 47, N, { face: E, text: 'BOARDWALK', color: HWY });
+  b.waysign('road', DX + 95, 31, N, { text: 'BOARDWALK', color: HWY });
   b.note(
     DX + 96,
     27,
@@ -1332,14 +1411,16 @@ export function build() {
   b.pick('ammo', DX + 108, 50);
   b.level(0);
   const weighExit = b.door(DX + 141, 43, DX + 141, 49, 'boom', 'WEIGH STATION EXIT');
-  b.deco('sign', DX + 140.4, 42.9, {
-    y: 2.6,
-    w: 3,
+  // A lit board on two posts over the lane just inside the boom, facing the scale (no wider than 2.5: a third post
+  // would stand in the convoy's lane).
+  b.deco('lightbox', DX + 140.9, 46.5, {
+    rot: WEST,
+    y: 3.4,
+    w: 2.5,
     h: 0.9,
     text: 'ZERO TO EXIT',
-    color: 0xffffff,
+    color: 0xffd43b,
     color2: 0x2b2540,
-    rot: E,
   });
   b.label('ZERO TO EXIT', DX + 138, 46, 10, GOLD, E);
   for (const [x, z] of [
@@ -1392,20 +1473,11 @@ export function build() {
     [DX + 168, 6],
   ])
     b.prop('bush', x, z);
-  for (const [x, z, r] of [
-    [DX + 94, 20, N],
-    [DX + 94, 10, N],
-    [DX + 100, 6, E],
-    [DX + 111, 5, N],
-    [DX + 124, 3, E],
-    [DX + 135, 4, S],
-    [DX + 148, 6, E],
-    [DX + 159, 5, N],
-    [DX + 172, 3, E],
-  ] as const)
-    b.arrow(x, z, r);
   b.label('TOLL STAFF PATH', DX + 94, 14, 9, CREAM, N);
   b.label('MIND THE TERNS', DX + 123, 3, 8, CREAM, E);
+  // The terns (pigeons stand in): small grey birds in a row on the planks.
+  b.deco('critters', DX + 123, 4.6, { text: 'pigeon' });
+  b.deco('critters', DX + 147, 6.4, { text: 'pigeon' });
   b.pick('ammo', DX + 120, 5);
   b.pick('medkit', DX + 147, 2);
   b.pick('ammo', DX + 169, 7);
@@ -1492,6 +1564,16 @@ export function build() {
   b.item('drum', 'tollfuel', DX + 173, 29, 'fuel drum');
   b.item('drum', 'tollfuel', DX + 173, 31, 'fuel drum');
   b.label('FUEL DRUMS', DX + 177, 30.5, 18, GOLD, E);
+  // Lit over the cage's mouth, facing the nest: readable from the gun in two seconds.
+  b.deco('lightbox', DX + 175.1, 30.5, {
+    rot: E,
+    y: 2.2,
+    w: 2.5,
+    h: 0.8,
+    text: 'FUEL DRUMS',
+    color: 0x3d2e0b,
+    color2: 0xffd43b,
+  });
   b.lamp(DX + 175.4, 30.5);
   // The apron: open, low cover only, off the lines from the nest to the booth rows.
   b.prop('car', DX + 181, 11, 2, 1, { color: CARS[1] });
@@ -1503,7 +1585,6 @@ export function build() {
   // right at the back of the gun's nest. Its footprint (z 28-30, x DX+188 to DX+202) is kept clear of props.
   b.paint(DX + 187, 26, DX + 204, 36, F.CONCRETE);
   b.mount('minigun', DX + 187, 29, '-x');
-  b.label('POPCORN GATLING', DX + 186.4, 29.5, 8, GOLD, E);
   for (const [x, z] of [
     [189, 26],
     [189, 35],
@@ -1585,8 +1666,7 @@ export function build() {
   b.label('STAFF CAR PARK', DX + 193, 5, 10, CREAM, E);
   b.label('TOLL OFFICE', DX + 196.5, 10.4, 9, RED, N);
   b.lamp(DX + 195, 10.6);
-  b.arrow(DX + 190, 6, E);
-  b.arrow(DX + 196.5, 8, S);
+  b.waysign('road', DX + 195, 8, S, { face: WEST, text: 'TOLL OFFICE', color: HWY }); // the back door, to the right
   // Lane C: the far carriageway east of the staff car park and the emergency turnaround through the central reservation.
   b.carve(DX + 203, 2, DX + 222, 7, F.ASPHALT);
   b.fill(DX + 202, 9, DX + 204, 22);
@@ -1595,6 +1675,16 @@ export function build() {
   b.carve(DX + 205, 8, DX + 208, 22, F.ASPHALT);
   const turnGate = b.door(DX + 205, 23, DX + 208, 23, 'fence', 'EMERGENCY TURNAROUND');
   b.label('EMERGENCY VEHICLES ONLY', DX + 206.5, 25, 9, RED, E);
+  // Signed and lit on the garage wall beside the gate's east post, facing the island: the lane the gun cannot see.
+  b.deco('lightbox', DX + 211.5, 23.02, {
+    rot: S,
+    y: 2.4,
+    w: 2.5,
+    h: 0.8,
+    text: 'EMERGENCY VEHICLES ONLY',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.lamp(DX + 204.6, 24);
   b.lamp(DX + 209.4, 12);
   // The maintenance yard beside the turnaround: the second drum store, outside every arc.
@@ -1604,9 +1694,28 @@ export function build() {
   b.item('drum', 'tollfuel', DX + 214, 26, 'fuel drum');
   b.item('drum', 'tollfuel', DX + 214, 28, 'fuel drum');
   b.label('FUEL DRUMS', DX + 212.5, 31.2, 10, RED, E);
+  // The second store, smaller and red, on the yard's fence by its gate.
+  b.deco('sign', DX + 209.98, 28.5, {
+    rot: WEST,
+    y: 0.9,
+    w: 1,
+    h: 0.5,
+    text: 'FUEL DRUMS',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.lamp(DX + 212.5, 27);
-  // The county-line boom: the bus's way out, nothing more.
+  // The county-line boom: the bus's way out, nothing more; a finish line over the bus's lane to drive through.
   b.prop('barrier', DX + 217, 23, 1, 30);
+  b.deco('lightbox', DX + 216.9, 29.5, {
+    rot: WEST,
+    y: 3.4,
+    w: 2.5,
+    h: 0.9,
+    text: 'COUNTY LINE',
+    color: 0xffffff,
+    color2: 0x1f5fae,
+  });
   b.label('COUNTY LINE', DX + 214, 40, 12, CREAM, E);
   b.label('TOLL PLAZA', DX + 182, 46, 18, GOLD, E);
   for (const [x, z] of [
@@ -1620,8 +1729,8 @@ export function build() {
     [210, 40],
   ])
     b.lamp(DX + x, z);
-  b.arrow(DX + 183.5, 21, S);
-  b.arrow(DX + 184, 31, S);
+  // Out of the office's front room onto the plaza: the island is to the left.
+  b.waysign('road', DX + 183, 20, S, { face: E, text: 'PUMPS', color: HWY });
   // The arena brings its own crowd: nobody asleep on the plaza, the staff car park or the far carriageway.
   b.density(DX + 159, 0, DX + 222, 53, 0);
   b.density(DX + 100, 12, DX + 158, 39, 0.6);
