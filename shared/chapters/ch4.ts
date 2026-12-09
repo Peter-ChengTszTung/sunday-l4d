@@ -48,7 +48,14 @@
 // blocks the bridge road: fuel sweep round the river flats (a Mill Row garage, the sawmill office,
 // the camp store) → the army field post (checkpoint) → fuel its generator → THE BIG HOLD ON at the
 // boom gate, on the army's mounted guns → aboard Dot's No. 9 bus on the far span.
-// Tile coordinates: x grows east, z grows south. Arrow rot 0 points south (+z).
+// Tile coordinates: x grows east, z grows south. Yaw 0 points south (+z) (way signs' `to`, trails, labels).
+//
+// Wayfinding (docs/revamp-contract.md, docs/ch4-props-revamp.md section 5): way signs at decision points only,
+// looked by who put them up: the town's sandwich boards on the streets, the school caretaker's gold boards, the
+// Pinecone Hill ranger service's fingerposts (`post`) from the creek to the hill steps and in the campground,
+// Harlow's crew and Wren in spray, the army's olive boards and stencils on the flats. The sleepwalkers' slippers
+// (`b.trail`) lie only where the story has them walking: the pine trail's fork, the far shore of the reservoir,
+// out of lot 60's front door, and up the Hill Steps after the chapel bell.
 import {
   LevelBuilder,
   F,
@@ -75,7 +82,6 @@ const S = 0,
 const CREAM = '#fff1c9',
   RED = '#ff5a5a',
   GOLD = '#ffd43b',
-  LAV = '#c9a8ff',
   PINK = '#ff8fc8';
 const PEACH = '#ffc48a',
   MINT = '#8fe3c0',
@@ -146,41 +152,13 @@ export function build() {
 
   /** A railway track between two points (tile coords): rails and sleepers, drawn as geometry (no collision). */
   const rail = (x0: number, z0: number, x1: number, z1: number) => b.rail(x0, z0, x1, z1);
-  /** Sleeper trail: dropped slippers and pillows pointing the way the sleepwalkers went. */
-  const zz = (x: number, z: number, rot = N) => b.label('zZ', x, z, 18, LAV, rot);
-  /** A curled-up sleeper on the verge after the Bell: a bedroll with a little "zZ". */
-  const sleeper = (x: number, z: number, w: number, d: number) => {
-    b.prop('bed', x, z, w, d);
-    b.label(
-      'z z Z',
-      x + w / 2 + (w > d ? 0 : 0.9),
-      z + d / 2 + (w > d ? -0.9 : 0),
-      12,
-      LAV,
-      w > d ? 0 : E,
-    );
-  };
-  /** Snoozle billboard (a board on two posts) with the "WAKE UP" graffiti in front. */
-  const billboard = (
-    x: number,
-    z: number,
-    w: number,
-    d: number,
-    tx: number,
-    tz: number,
-    rot: number,
-  ) => {
-    // The board (its slogan is on its face, which looks along `rot`, toward the graffiti); it blocks as the container it was.
-    b.prop('billboard', x, z, w, d, { rot });
-    b.label(
-      'WAKE UP',
-      tx + (rot === 0 || rot === N ? 0 : 1.2 * Math.sign(Math.sin(rot))),
-      tz + (rot === 0 ? 1.3 : rot === N ? -1.3 : 0),
-      22,
-      RED,
-      rot,
-    );
-  };
+  /** Sleepers curled up on the verge after the Bell, slippers kicked off beside them (two to a 1x2 footprint). */
+  const sleeper = (x: number, z: number, w: number, d: number) =>
+    b.prop('bed', x, z, w, d, { look: 'sleeper' });
+  /** A Snoozle billboard (a board on two posts) with WAKE UP sprayed over the sheep. Its face looks along `rot`;
+   *  it blocks as the container it was. */
+  const billboard = (x: number, z: number, w: number, d: number, rot: number) =>
+    b.prop('billboard', x, z, w, d, { rot, look: 'wakeup' });
   /** Forest dressing along a carved strip: pines, bushes and boulders on alternating edges, never
    *  both sides at once, so a lane of at least (width - 1) tiles stays clear. */
   const dress = (
@@ -289,12 +267,12 @@ export function build() {
     }
     if (o.sideGap) carveL(0, 17, 0, 19, F.GRASS);
     if (o.rearGap) carveL(5, 23, 7, 23, F.GRASS);
-    // Dressing: a backyard tree, a bush by the porch, a bike on the lawn, the porch light.
+    // Dressing: a backyard tree, a bush by the porch, the porch light (the street and yard dressing drops the
+    // kids' bikes and tricycles on the lawns).
     const h = hash2(x0 * 3 + 1, z0 * 5 + 2);
     propL(h < 0.4 ? 'tree' : h < 0.7 ? 'pine' : 'bush', 3, 19);
     propL('bush', 9, 15);
     if (!o.walkIn) propL('bush', 1, 5);
-    if (h > 0.3) propL('barrier', 5, 3, 1, 1); // a kid's bike dropped on the lawn
     if (o.car !== undefined) {
       if (o.alarm) {
         const r = R(8, 1, 8, 2);
@@ -303,8 +281,6 @@ export function build() {
     }
     const [lx, lz] = mid(4, 5);
     b.lamp(lx, lz); // porch light
-    const [sx, sz] = mid(5, 5);
-    b.label('zZ', sx, sz, 10, PINK, face === 'S' ? N : face === 'N' ? 0 : face === 'E' ? WEST : E); // Snoozle nightlight in the window
     return { P, mid, propL, carveL };
   };
 
@@ -314,17 +290,10 @@ export function build() {
   b.carve(2, 2, 44, 4, F.DIRT); // rail bed
   rail(2, 3, 44, 3);
   b.carve(2, 5, 44, 7, F.CONCRETE); // platform
-  b.prop('bus', 4, 2, 8, 2, { color: CHERRY }); // Bertha, nose against the pine
-  for (const [x, z] of [
-    [12, 2],
-    [12, 3],
-    [14, 2],
-  ])
-    b.prop('pine', x, z); // the fallen pine across the track
-  b.prop('rock', 13, 2);
+  b.prop('bus', 4, 2, 8, 2, { color: CHERRY, look: 'loco' }); // Bertha, nose against the pine
+  b.prop('tank', 12, 2, 1, 3, { look: 'logs', rot: 0.25, color: 0x7a4f35 }); // the pine fallen across the track
   b.prop('barrier', 43, 2, 1, 2); // buffer stop
   b.label('BERTHA', 8, 4.5, 16, '#fff3e0', 0);
-  b.label('FALLEN PINE', 14, 4.6, 11, PEACH, 0);
   b.label('PINECONE HOLLOW', 23, 6, 22, PEACH, 0);
   b.label('END OF HILL LINE', 36, 6.3, 10, CREAM, 0);
   for (const x of [20, 28, 36]) b.prop('bench', x, 5, 2, 1);
@@ -359,7 +328,16 @@ export function build() {
   b.label('SAFE ROOM', 16, 13, 22, RED);
   b.label('WAITING ROOM', 16, 15.6, 12, PEACH);
   b.label('TICKETS', 9, 12.6, 10, CREAM);
-  b.label('CLOCK: 3:00', 20, 9.6, 9, LAV);
+  // The stopped clock on the north wall.
+  b.deco('sign', 20.5, 9.04, {
+    rot: S,
+    y: 2.4,
+    w: 0.5,
+    h: 0.5,
+    text: '3:00',
+    color: 0x2b2540,
+    color2: 0xfff1e0,
+  });
   b.lamp(16, 16);
   b.lamp(9, 10.5);
   b.carve(14, 19, 16, 19, F.SIDEWALK);
@@ -381,16 +359,15 @@ export function build() {
   b.label('PARK & RIDE', 15, 24.6, 14, CREAM, 0);
   b.lamp(12, 21);
   b.lamp(26, 26);
-  b.arrow(15, 21, S);
-  b.arrow(20, 27, E);
-  zz(18, 26, E);
+  // Mallow Bay Transit's board at the car park's exit: east up Maple Loop, not west to the mart.
+  b.waysign('board', 20, 27, E, { face: N, text: 'MAPLE LOOP' });
 
   // ------------------------------------------------------------------
   // 2. Hollow Green (pocket park with the first graffitied Snoozle board) and Hollow Mart
   // ------------------------------------------------------------------
   b.carve(31, 8, 45, 28, F.GRASS);
   b.paint(31, 28, 45, 28, F.SIDEWALK);
-  billboard(35, 9, 6, 1, 38, 11, 0);
+  billboard(35, 9, 6, 1, 0);
   b.prop('tree', 32, 16);
   b.prop('tree', 43, 20);
   b.prop('pine', 33, 23);
@@ -448,6 +425,8 @@ export function build() {
     const [x, z] = g88.mid(8, 4);
     b.label('GARAGE SALE', x, z, 9, CREAM, 0);
   }
+  // A neighbour's garage-sale board on the kerb: the open garage with the first battery.
+  b.waysign('board', 98, 28, N, { text: 'GARAGE SALE' });
   {
     const [x, z] = kitchen.P(4, 8);
     b.note(
@@ -457,6 +436,8 @@ export function build() {
       'Kids, trying the free Sweet Dreams fog tonight! Windows open, lights out by 11. Love you. Mum xx',
     );
   }
+  // Lights out by 11; then they got up and walked out of the front door.
+  b.trail(63.5, 26, S);
   {
     const [x, z] = kitchen.P(3, 10);
     b.pick('medkit', x, z);
@@ -508,14 +489,9 @@ export function build() {
     const [x, z] = s85.P(7, 18);
     b.item('part', 'battery', x, z, 'car battery');
   }
-  {
-    const [x, z] = s71.mid(12, 8);
-    b.label('FENCE GAP NEXT DOOR', x, z, 8, GOLD, 0);
-  }
-  {
-    const [x, z] = s71.mid(12, 15);
-    b.arrow(x, z, E);
-  }
+  // A kid's spray on lot 71's house wall, down its side passage: next door's fence gap is the way to the car
+  // on blocks (its own passage is choked by the woodpile).
+  b.waysign('spray', 82, 45, S, { wall: '-x', text: 'FENCE GAP' });
   {
     const [x, z] = s71.P(6, 20);
     b.pick('medkit', x, z);
@@ -544,10 +520,6 @@ export function build() {
   }
   b.pick('ammo', 62, 30);
   b.pick('medkit', 84, 33);
-  b.arrow(36, 32, E);
-  b.arrow(70, 32, E);
-  b.arrow(96, 32, E);
-  for (const x of [28, 50, 64, 86]) zz(x, 32.5, E);
 
   // ------------------------------------------------------------------
   // 4. The cul-de-sac bulb at the end of Maple Loop, and its lots
@@ -589,8 +561,8 @@ export function build() {
     [110, 40.4],
   ])
     b.lamp(x, z);
-  b.arrow(122, 37, S);
-  b.arrow(108, 27, E);
+  // The town's street board in the bulb's one way on: south down Birch Court.
+  b.waysign('board', 126, 41, S, { text: 'BIRCH COURT' });
 
   // ------------------------------------------------------------------
   // 5. Birch Court: south from the bulb to its own bulb, the riverside walk, the camper van
@@ -618,7 +590,7 @@ export function build() {
     b.pick('ammo', x, z);
   }
   // Golf cart (battery) in the Birch Court backyard.
-  e56.propL('car', 5, 17, 1, 1, { color: 0xf4f4ee });
+  e56.propL('car', 5, 17, 1, 2, { color: 0xf4f4ee });
   {
     const [x, z] = e56.mid(5, 20);
     b.label('GOLF CART', x, z, 9, CREAM, E);
@@ -638,10 +610,6 @@ export function build() {
   b.prop('car', 128, 73, 1, 2, { color: CARS[4] });
   b.prop('barrier', 126, 66, 1, 1);
   for (const z of [46, 60, 74]) b.lamp(z === 60 ? 128.6 : 123.4, z);
-  b.arrow(126, 44, S);
-  b.arrow(126, 79, S);
-  zz(126, 56, S);
-  zz(126, 70, S);
   // Birch Court bulb.
   b.carve(118, 84, 146, 102, F.ASPHALT);
   b.fill(144, 84, 146, 85);
@@ -657,7 +625,7 @@ export function build() {
   b.label('BIRCH COURT', 132, 89.4, 12, PEACH, E);
   b.label('NO THRU ROAD', 132, 97.8, 9, CREAM, E);
   b.alarmCar(140, 98, 2, 1, { color: CARS[6] });
-  b.prop('van', 121, 86, 1, 2, { color: 0xffffff }); // Snoozle alarm, by the camper battery
+  b.prop('van', 121, 86, 1, 2, { color: 0xffffff });
   b.pick('ammo', 142, 88);
   b.pick('medkit', 122, 100);
   for (const [x, z] of [
@@ -669,7 +637,7 @@ export function build() {
   // Camper pad and the riverside walk.
   b.carve(147, 86, 152, 100, F.GRASS);
   b.paint(147, 88, 152, 98, F.DIRT);
-  b.prop('van', 148, 88, 2, 4, { color: 0xf6ecd2 }); // the camper van
+  b.prop('bus', 148, 88, 2, 4, { color: 0xf6ecd2 }); // the camper (a motorhome body)
   b.prop('barrel', 151, 87);
   b.prop('bench', 148, 94, 2, 1);
   b.label('HAPPY CAMPER', 149, 92.8, 9, PEACH, 0);
@@ -692,7 +660,8 @@ export function build() {
   b.prop('bush', 118, 89);
   b.prop('bush', 118, 97);
   b.lamp(118.6, 93.5);
-  b.arrow(121, 93.5, WEST);
+  // Mr Henderson's own paint on his east wall, beside the cellar door.
+  b.waysign('spray', 118, 91, S, { wall: '-x', text: 'STORM CELLAR' });
   b.carve(117, 92, 117, 94, F.SIDEWALK);
   const cellarDoor = b.door(117, 92, 117, 94, 'shutter', 'STORM CELLAR');
 
@@ -706,8 +675,8 @@ export function build() {
   b.prop('pallet', 113, 87, 1, 1); // generator, toilet paper
   b.prop('pallet', 104, 97, 2, 2);
   b.prop('crate', 115, 98);
-  b.prop('bed', 113, 95, 1, 2);
-  b.prop('bed', 115, 95, 1, 2); // bunks
+  b.prop('bed', 113, 95, 1, 2, { color: 0x8a9a5b });
+  b.prop('bed', 115, 95, 1, 2, { color: 0x8a9a5b }); // bunks, surplus olive blankets
   b.prop('desk', 106, 94, 2, 1);
   b.prop('radio', 107, 93);
   b.note(
@@ -751,6 +720,7 @@ export function build() {
   // Treehouse corner (pocket north): a plank treehouse (storey 1) over the end of the lane, up a
   // ladder. Off-route reward. Compost heap (pocket south).
   b.prop('pallet', 96, 62, 1, 2);
+  b.prop('tree', 96, 60); // the treehouse's tree: its crown comes up through the deck
   b.prop('bush', 99, 66);
   b.ladder(98, 64, '-z', F.WOOD);
   b.label('TREEHOUSE (NO GIRLS, NO ZOMBIES)', 97.5, 67, 8, PEACH, N);
@@ -769,9 +739,10 @@ export function build() {
   b.pick('ammo', 97, 102);
   b.lamp(97.5, 93);
   b.lamp(97.5, 72);
-  b.arrow(98, 90, N);
-  b.arrow(96.5, 78, WEST);
-  zz(98, 84, N);
+  // The school caretaker's gold A-boards: out of the hatch, north up the lane (not south to the compost);
+  // then the back gate in the fence.
+  b.waysign('board', 98, 94, N, { face: E, text: 'SCHOOL', color: 0xffd43b });
+  b.waysign('board', 97, 78, WEST, { face: S, text: 'SCHOOLYARD', color: 0xffd43b });
 
   // ------------------------------------------------------------------
   // 8. Pinecone Elementary: school building, schoolyard (Brute), back field, the flood gate
@@ -800,7 +771,7 @@ export function build() {
     for (let i = 0; i < n; i++) b.prop('desk', x0 + i * 3, z0 + 2, 2, 1);
   b.prop('desk', 48, 64, 2, 1); // teacher's desk
   b.prop('counter', 34, 64, 1, 2, { color: 0xc9a8ff });
-  b.prop('shelf', 51, 64, 1, 3, { color: 0x8fe3c0 });
+  b.prop('shelf', 51, 64, 1, 3, { color: 0x8fe3c0, look: 'books' });
   b.prop('bench', 36, 79, 6, 1);
   b.prop('bench', 48, 79, 6, 1);
   b.prop('pillar', 40, 76, 1, 1, { color: 0xffd43b });
@@ -841,7 +812,7 @@ export function build() {
     [71, 71],
     [77, 71],
   ])
-    b.prop('pillar', x, z, 1, 1, { color: 0xff8a5c });
+    b.prop('pillar', x, z, 1, 1, { color: 0xff8a5c, look: 'climber' });
   b.prop('barrier', 72, 66, 2, 1);
   b.prop('barrier', 75, 71, 2, 1);
   b.prop('pallet', 74, 68, 1, 1);
@@ -866,11 +837,8 @@ export function build() {
     [92, 78],
   ])
     b.lamp(x, z);
-  b.arrow(90, 78, WEST);
-  b.arrow(72, 80, WEST);
-  b.arrow(58, 89, S);
-  zz(80, 79, WEST);
-  zz(68, 82, WEST);
+  // Leaving the schoolyard for the back field and the creek.
+  b.waysign('board', 57, 90, S, { text: 'CREEK', color: 0xffd43b });
   // Back field: goals, bleachers, an equipment shed, down to the creek.
   b.prop('barrier', 36, 95, 1, 3);
   b.prop('barrier', 80, 95, 1, 3);
@@ -909,9 +877,8 @@ export function build() {
     [84, 108],
   ])
     b.lamp(x, z);
-  b.arrow(56, 100, WEST);
-  b.arrow(44, 106, WEST);
-  zz(50, 102, WEST);
+  // The field's far corner: west along the bank to the flood gate.
+  b.waysign('board', 46, 107, WEST, { text: 'FLOOD GATE', color: 0xffd43b });
   // The creek, the flood gate and the culvert mouth.
   b.carve(37, 111, 158, 114, F.WATER);
   b.walls(28, 110, 53, 125, WALL.ROCK, 4.5);
@@ -930,6 +897,8 @@ export function build() {
   b.prop('barrier', 49, 100, 3, 1, { look: 'sandbags' });
   b.carve(33, 111, 35, 111, F.CONCRETE);
   const culvertGate = b.door(33, 111, 35, 111, 'fence', 'FLOOD GATE');
+  // From here to the hill steps the ranger service's fingerposts: the opened gate is the way on.
+  b.waysign('post', 33, 109, S, { face: E, text: 'PINE TRAIL' });
 
   // ------------------------------------------------------------------
   // 9. The culvert and the pine trail (dark, sparse lamps, the slipper fork)
@@ -946,9 +915,6 @@ export function build() {
   ])
     b.label('~ ~', x, z, 16, SKY, 0); // puddles
   b.lamp(49, 122);
-  b.arrow(34, 117, S);
-  b.arrow(37, 119, E);
-  b.arrow(49, 121.5, S);
   b.pick('ammo', 44, 118);
   b.carve(40, 126, 52, 132, F.DIRT); // clearing at the culvert mouth
   b.prop('pine', 41, 126);
@@ -957,7 +923,7 @@ export function build() {
   b.prop('pine', 52, 127);
   b.pick('ammo', 50, 130);
   b.label('PINE TRAIL', 45, 128.6, 14, MINT, WEST);
-  b.arrow(42, 128.5, WEST);
+  b.waysign('post', 43, 130, WEST, { text: 'RANGER CABIN' }); // the clearing at the culvert's mouth
   b.carve(5, 127, 44, 130, F.DIRT); // F1 west
   b.carve(5, 127, 8, 143, F.DIRT); // F2 south
   b.carve(5, 140, 52, 143, F.DIRT); // F3 east (the fork)
@@ -989,10 +955,10 @@ export function build() {
   b.pick('ammo', 26, 138);
   b.pick('medkit', 22, 134);
   b.label("HUNTERS' BLIND", 23.5, 136.6, 9, CREAM, 0);
-  b.label('slippers', 29, 141.2, 10, LAV, E);
-  zz(31, 141.5, E);
-  zz(34, 142, E);
-  zz(38, 141.5, E); // the slipper pile at the fork
+  // The little pile of lost slippers at the fork that points the way (east, not into the blind).
+  b.trail(31, 141.5, E);
+  b.trail(34, 142, E);
+  b.trail(38, 141.5, E);
   b.prop('rock', 37, 156);
   b.prop('bush', 39, 159);
   b.pick('ammo', 38, 158);
@@ -1006,14 +972,7 @@ export function build() {
     [18, 152.5],
   ])
     b.lamp(x, z);
-  b.arrow(6.5, 132, S);
-  b.arrow(24, 141.5, E);
-  b.arrow(50.5, 144, S);
-  b.arrow(44, 152.5, WEST);
-  b.arrow(17.5, 155, S);
-  zz(6.5, 136, S);
-  zz(50.5, 150, S);
-  zz(30, 152.5, WEST);
+  b.waysign('post', 18, 155, S, { face: E, text: 'RANGER CABIN' }); // the last turn, past the fern hollow
   b.pick('ammo', 7, 141);
   b.pick('ammo', 50, 153);
 
@@ -1028,15 +987,14 @@ export function build() {
   b.label('PINECONE HILL RANGER STATION', 16.5, 159.5, 11, MINT, 0);
   b.lamp(13, 162.6);
   b.lamp(20, 162.6);
-  b.arrow(16.5, 161, S);
   b.carve(15, 164, 17, 164, F.WOOD);
   const cabinDoor = b.door(15, 164, 17, 164, 'shutter', 'RANGER CABIN');
   b.carve(10, 165, 22, 173, F.SAFE);
-  b.prop('gen', 10, 165);
+  b.prop('gen', 10, 165, 1, 1, { color: 0x3a3654 }); // the wood stove: a black iron range with a flue
   b.label('WOOD STOVE', 11, 167, 8, PEACH);
   b.prop('desk', 20, 165, 2, 1);
   b.prop('shelf', 22, 165, 1, 1);
-  b.prop('bed', 10, 171, 2, 1);
+  b.prop('bed', 10, 171, 2, 1, { color: 0xc8324b }); // red check blanket
   b.prop('bench', 13, 173, 4, 1);
   b.note(
     19,
@@ -1104,12 +1062,8 @@ export function build() {
     [85.5, 160.6],
   ])
     b.lamp(x, z);
-  b.arrow(30, 168.5, E);
-  b.arrow(72, 168.5, E);
-  b.arrow(82.5, 165, N);
-  b.arrow(82.5, 161, N);
-  zz(78, 168.5, E);
-  zz(82.5, 163.5, N);
+  // A sleeper carried the chapel bell up the hill; his waves walked up the steps after it.
+  b.trail(82.5, 162, N);
 
   // ------------------------------------------------------------------
   // 11b. The lower woods. A rockslide (4 a.m.) buries the middle of the hill trail, so the old
@@ -1123,9 +1077,17 @@ export function build() {
   b.prop('rock', 44, 170);
   b.prop('rock', 66, 167);
   b.prop('rock', 66, 168);
-  b.label('ROCKSLIDE', 42.4, 168.5, 14, RED, E);
-  b.label('OLD LOGGING ROAD', 37.5, 172.6, 10, CREAM, N);
-  b.arrow(37.5, 170, S);
+  // Its west face: a spill of boulders and scree across the trail, pines snapped off at its edge (every open
+  // tile left in the stub still joins the trail at x 40).
+  b.paint(40, 167, 44, 170, F.CONCRETE);
+  b.prop('rock', 43, 168, 2, 2);
+  b.prop('rock', 43, 167);
+  b.prop('rock', 42, 170, 2, 1);
+  b.prop('pine', 43, 166);
+  b.prop('pine', 44, 166);
+  b.label('ROCKSLIDE', 41.4, 168.5, 14, RED, E);
+  // An old ranger fingerpost already points down the logging road.
+  b.waysign('post', 40, 169, S, { face: WEST, text: 'OLD DAM' });
   // The old logging road: south, a dogleg east, south again to the camp gate.
   b.carve(36, 171, 39, 189, F.DIRT); // LR1 south
   b.carve(28, 179, 35, 184, F.GRASS); // woodcutter's lean-to (dead end)
@@ -1134,7 +1096,7 @@ export function build() {
   dress(36, 172, 39, 177, 31, ['pine', 'bush', 'rock']);
   dress(40, 186, 49, 189, 32);
   dress(50, 190, 53, 197, 33, ['pine', 'rock']);
-  b.prop('pallet', 29, 180, 2, 1);
+  b.prop('tent', 29, 180, 2, 1, { color: 0x8a6a48 }); // the lean-to: a brown canvas shelter
   b.prop('crate', 28, 183);
   b.prop('pine', 33, 179);
   b.pick('magnum', 30, 182);
@@ -1142,12 +1104,7 @@ export function build() {
   b.label("WOODCUTTER'S LEAN-TO", 32, 181.6, 8, CREAM, WEST);
   b.lamp(37.5, 180);
   b.lamp(51.5, 193);
-  b.arrow(37.5, 184, S);
-  b.arrow(44, 187.5, E);
-  b.arrow(51.5, 191, S);
-  zz(37.5, 176, N);
-  zz(47, 187.5, E);
-  zz(51.5, 195, N);
+  b.waysign('post', 38, 187, E, { face: N, text: 'LOGGING CAMP' }); // the dogleg, where the lean-to also opens
   // The logging camp: a clearing with the bunkhouse, log stacks, the log truck and the cookhouse tent.
   // Its east edge is the reservoir shore: you can see the flume path across the water.
   b.carve(26, 198, 62, 222, F.DIRT);
@@ -1158,8 +1115,10 @@ export function build() {
   b.carve(29, 202, 39, 208, F.WOOD);
   b.carve(40, 204, 40, 205, F.WOOD);
   b.carve(33, 209, 34, 209, F.WOOD);
-  for (const x of [29, 31, 35, 37]) b.prop('bed', x, 202, 1, 2);
-  b.prop('desk', 31, 206, 3, 1);
+  for (const x of [29, 31, 35, 37])
+    b.prop('bed', x, 202, 1, 2, { color: x === 29 || x === 35 ? 0xc8324b : 0x4fa36a });
+  b.prop('desk', 31, 206, 2, 1); // the mess table
+  b.prop('desk', 33, 206, 1, 1);
   b.prop('gen', 39, 208);
   b.prop('shelf', 29, 208);
   b.note(
@@ -1175,13 +1134,16 @@ export function build() {
   b.label('BUNKHOUSE', 34, 204.4, 10, CREAM);
   b.lamp(34, 205);
   const LOGS = 0x9a6a44;
-  b.prop('tank', 44, 201, 6, 1, { color: LOGS });
-  b.prop('tank', 44, 204, 6, 1, { color: LOGS });
-  b.prop('tank', 57, 201, 1, 6, { color: LOGS });
-  b.prop('tank', 44, 214, 6, 1, { color: LOGS });
-  b.prop('tank', 29, 213, 1, 6, { color: LOGS });
+  for (const [x, z, w, d] of [
+    [44, 201, 6, 1],
+    [44, 204, 6, 1],
+    [57, 201, 1, 6],
+    [44, 214, 6, 1],
+    [29, 213, 1, 6],
+  ])
+    b.prop('tank', x, z, w, d, { color: LOGS, look: 'logs' }); // log stacks
   b.prop('truck', 51, 208, 2, 6, { color: 0x6b8f5a }); // the log truck
-  b.prop('cabin', 35, 215, 4, 3, { color: 0x9ad4b0 }); // cookhouse tent
+  b.prop('cabin', 35, 215, 4, 3, { color: 0xe8dcc0 }); // the cookhouse, canvas cream
   b.prop('barrier', 46, 210, 2, 1);
   b.prop('crate', 58, 216);
   b.prop('barrel', 42, 208);
@@ -1192,7 +1154,7 @@ export function build() {
     [61, 221],
   ])
     b.prop('pine', x, z);
-  billboard(61, 208, 1, 5, 59.6, 210.5, WEST);
+  billboard(61, 208, 1, 5, WEST);
   b.pick('ammo', 47, 202);
   b.pick('medkit', 56, 219);
   b.pick('firebomb', 41, 219);
@@ -1206,11 +1168,8 @@ export function build() {
     [42, 222.6],
   ])
     b.lamp(x, z);
-  b.arrow(51.5, 199, S);
-  b.arrow(48, 212, S);
-  b.arrow(42, 221, S);
-  zz(50, 205, N);
-  zz(45, 218, N);
+  // Harlow's crew stencilled the way to the dam on the tool store's west wall, in the camp's south exit.
+  b.waysign('spray', 44, 224, S, { wall: '+x', text: 'DAM' });
   // The reservoir (east of the camp) and the spillway below the dam: see-through water.
   b.carve(63, 194, 77, 236, F.WATER);
   b.carve(54, 224, 62, 236, F.WATER);
@@ -1225,7 +1184,7 @@ export function build() {
   b.carve(35, 240, 39, 243, F.WOOD);
   b.carve(40, 241, 40, 242, F.WOOD);
   b.prop('desk', 35, 243, 2, 1);
-  b.prop('bed', 39, 240, 1, 2);
+  b.prop('bed', 39, 240, 1, 2, { color: 0xc8324b });
   b.note(
     36,
     240,
@@ -1246,8 +1205,7 @@ export function build() {
   b.label('PINECONE DAM', 47, 235.6, 12, SKY, N);
   b.lamp(45, 231);
   b.lamp(49.6, 236.4);
-  b.arrow(44, 232, S);
-  b.arrow(48, 238, E);
+  b.waysign('post', 49, 238, E, { face: WEST, text: 'OVER THE DAM' }); // the flight up onto the deck
   b.level(1);
   b.carve(54, 237, 76, 239, F.CONCRETE); // the deck: 23 x 3, air both sides
   b.prop('barrel', 59, 237);
@@ -1257,7 +1215,6 @@ export function build() {
   b.label('PINECONE DAM', 64, 238.5, 14, SKY, E);
   b.label('NO DIVING', 57, 238.5, 9, RED, E);
   for (const x of [56, 64, 74]) b.lamp(x, 238.5);
-  b.arrow(61, 238.5, E);
   b.level(0);
   // East forecourt and the old flume path north along the far shore, then west round the head of the
   // reservoir and north into the hill trail beyond the rockslide.
@@ -1272,7 +1229,7 @@ export function build() {
   b.prop('bench', 86, 207, 1, 2);
   b.pick('ammo', 85, 206);
   b.pick('firebomb', 85, 210);
-  for (const z of [196, 203, 214, 222]) b.prop('barrier', 83, z, 1, 3); // the broken wooden flume
+  for (const z of [196, 203, 214, 222]) b.prop('barrier', 83, z, 1, 3, { color: 0x9a6a44 }); // the broken wooden flume
   dress(68, 186, 80, 190, 34, ['pine', 'bush', 'rock']);
   dress(66, 174, 71, 183, 35, ['pine', 'rock']);
   b.label('OLD FLUME', 81, 200, 10, CREAM, S);
@@ -1285,16 +1242,14 @@ export function build() {
     [68.5, 180],
   ])
     b.lamp(x, z);
-  b.arrow(82.5, 233, N);
-  b.arrow(80.5, 220, N);
-  b.arrow(80.5, 200, N);
-  b.arrow(76, 188, WEST);
-  b.arrow(68.5, 184, N);
-  b.arrow(68.5, 173, N);
-  zz(80.5, 226, S);
-  zz(80.5, 208, S);
-  zz(72, 188, WEST);
-  zz(68.5, 178, S);
+  // Off the dam: north up the flume path; round the head of the reservoir; back on the hill trail east of the
+  // slide.
+  b.waysign('post', 82, 235, N, { face: WEST, text: 'HILL STEPS' });
+  b.waysign('post', 81, 189, WEST, { face: S, text: 'HILL STEPS' });
+  b.waysign('post', 69, 169, E, { face: S, text: 'HILL STEPS' });
+  // "4:30 sleepers on the far shore, humming at the water": their slippers point at it, off the walking line.
+  b.trail(79.5, 218, WEST);
+  b.trail(79.5, 206, WEST);
   b.pick('medkit', 82, 236);
   // Storey 1: the switchbacks and the fire road on the shelf (long uphill sightlines).
   b.level(1);
@@ -1330,13 +1285,8 @@ export function build() {
     [80, 134.6],
   ])
     b.lamp(x, z);
-  b.arrow(78, 153.5, WEST);
-  b.arrow(59.5, 148, N);
-  b.arrow(66, 134.5, E);
-  b.arrow(90, 134.5, E);
-  zz(64, 153.5, WEST);
-  zz(59.5, 140, N);
-  zz(76, 134.5, E);
+  b.trail(72, 153.5, WEST); // the bell carrier's waves, up the first switchback
+  b.waysign('post', 62, 135, E, { face: S, text: 'TRANSMITTER' }); // the fire road forks off north here
   // The fire lookout: a timber tower on the fire road, one ladder up to a roofed cab (storey 2).
   // Optional perch: from the cab a rifle sees over the rocks to the transmitter compound.
   b.fill(80, 123, 83, 126); // the tower's timber base
@@ -1404,6 +1354,8 @@ export function build() {
   b.label('REINFORCED WINDOW', 136.6, 141.8, 8, SKY, WEST);
   b.label('WREN ♥', 136.6, 143.6, 10, PINK, WEST);
   b.label('CONTROL SHED', 128.4, 138, 10, CREAM, WEST);
+  // Wren's gold spray for whoever came: the shed's door, then up the stairs to the Bell.
+  b.waysign('spray', 129, 140, N, { wall: '+x', text: 'CONTROL SHED', color: 0xffd43b });
   b.lamp(133.5, 140);
   b.lamp(128.5, 136.5);
   b.pick('ammo', 133, 144);
@@ -1424,7 +1376,7 @@ export function build() {
   b.label('STAIRS UP', 125.8, 142.5, 8, CREAM, E);
   b.label('LADDER', 140.5, 131.8, 8, CREAM, 0);
   b.label('LADDER', 145.4, 140.5, 8, CREAM, WEST);
-  b.arrow(123.5, 142.5, E);
+  b.waysign('spray', 126, 141, E, { wall: '+x', text: 'BELL', color: 0xffd43b }); // on the stair's cheek wall
   // Cover in the yard: cable drums, sandbags, the ranger pickup.
   b.prop('truck', 115, 139, 2, 5, { color: 0x6f9a6a });
   b.prop('barrel', 121, 126);
@@ -1463,8 +1415,6 @@ export function build() {
     [125.5, 137],
   ])
     b.lamp(x, z);
-  b.arrow(106, 134.5, E);
-  b.arrow(118, 134.5, E);
   // Outer ring: boulders and pines (spawn cover on three sides), the river lookout on the cliff edge.
   for (const [x, z] of [
     [105, 121],
@@ -1495,16 +1445,23 @@ export function build() {
   b.lamp(103, 130);
   b.carve(124, 147, 128, 147, F.ASPHALT);
   const compoundGate = b.door(124, 147, 128, 147, 'fence', 'COMPOUND GATE');
+  b.waysign('board', 126, 146, S, { text: 'OLD BRIDGE' }); // the county's road board at the opened gate
   // Storey 2: the transmitter deck on the shed roof, the mast rising from its middle.
   b.level(2);
   b.carve(130, 134, 143, 146, F.CONCRETE);
-  b.prop('pillar', 136, 138, 2, 2, { color: 0xd8dde8 }); // the mast
+  b.prop('pillar', 136, 138, 2, 2, { color: 0xd8dde8, look: 'mast' }); // the mast, the Morning Bell
   for (const [x, z] of [
     [134, 136],
     [139, 136],
   ])
     b.prop('beacon', x, z); // guy-wire collars
-  const bellConsole = b.obj('terminal', 134, 141, 'Plug in the batteries and RING THE BELL');
+  const bellConsole = b.obj(
+    'terminal',
+    134,
+    141,
+    'Plug in the batteries and RING THE BELL',
+    'bell',
+  );
   b.prop('battery', 133, 143);
   b.prop('battery', 134, 143); // where the car batteries go
   // Deck cover: cable drums and sandbags, imperfect on purpose (every route has a firing lane).
@@ -1560,11 +1517,7 @@ export function build() {
     [97.6, 160],
   ])
     b.lamp(x, z);
-  b.arrow(126, 156, S);
-  b.arrow(100, 159, WEST);
-  b.arrow(94, 160.6, S);
-  zz(126, 150, S);
-  zz(96, 159, WEST);
+  b.waysign('board', 95, 160, S, { face: E, text: 'OLD BRIDGE' }); // the stone steps are the way down
   b.level(0);
   b.stairs(92, 163, 96, 165, '-z'); // the old stone steps down (5 wide)
   b.carve(91, 166, 97, 177, F.GRASS);
@@ -1572,7 +1525,7 @@ export function build() {
   b.carve(91, 171, 132, 177, F.GRASS);
   b.carve(92, 172, 132, 176, F.ASPHALT);
   b.label('OLD BRIDGE 400 m', 94, 168, 11, CREAM, N);
-  b.label('SUNRISE', 114, 174, 14, PEACH, E);
+  sleeper(97, 167, 1, 2);
   sleeper(91, 167, 1, 2);
   sleeper(91, 173, 1, 2);
   sleeper(103, 177, 2, 1);
@@ -1583,9 +1536,10 @@ export function build() {
   // The convoy's tail truck, jackknifed right across the bridge road (both verges): the detour.
   b.prop('truck', 99, 171, 2, 7, { color: ARMY });
   b.label('ROAD BLOCKED', 97.6, 174, 10, RED, E);
-  b.label('DETOUR', 94, 177.6, 14, GOLD, N);
+  // The convoy's military police left a board at the truck: south, down Mill Road.
+  b.waysign('board', 97, 174, S, { text: 'DETOUR', color: ARMY });
   // Pell's empty limo on the verge just before the bridge (the plaza side of the truck).
-  b.prop('car', 126, 177, 3, 1, { color: WHITE });
+  b.prop('car', 126, 177, 3, 1, { color: WHITE, look: 'limo', big: true });
   b.note(
     129,
     176,
@@ -1593,7 +1547,6 @@ export function build() {
     'Gift tag: "G. Pell, Executive Rest Kit: silk eye mask, HX-9 Pillow Mist (complimentary)." The kit is open. The limo is empty.',
     'card',
   );
-  b.label('PELL 1', 127.5, 175.4, 9, CREAM, E);
   b.pick('ammo', 94, 174);
   for (const [x, z] of [
     [91.4, 170],
@@ -1601,8 +1554,6 @@ export function build() {
     [120, 171.4],
   ])
     b.lamp(x, z);
-  b.arrow(94, 170, S);
-  b.arrow(94, 175.5, S);
   // The Bridge Diner on the plaza side of the truck: a car park and a diner under the shelf. With the
   // road stub it is the west approach into the finale arena (hidden ground for the horde).
   b.carve(113, 164, 131, 170, F.ASPHALT);
@@ -1637,21 +1588,15 @@ export function build() {
   b.carve(92, 240, 99, 244, F.ASPHALT); // the bend into the yard gate
   b.label('MILL ROAD', 94, 186, 14, PEACH, N);
   for (let z = 192; z <= 232; z += 8) b.label('— —', 94, z, 16, '#f2e6c0', N);
-  sleeper(97, 181, 1, 2);
-  sleeper(91, 190, 1, 2);
-  b.alarmCar(92, 199, 1, 2, { color: CARS[6] });
+  // Nobody lies down south of the truck: the Bell doesn't carry to the flats.
+  b.alarmCar(92, 199, 1, 2, { color: CARS[6] }); // Mill Road's first car: a Snoozle alarm
   b.prop('car', 96, 214, 1, 2, { color: CARS[2], rot: 0.3 });
-  b.prop('barrier', 94, 221, 2, 1); // Mill Road's first car: a Snoozle alarm
+  b.prop('barrier', 94, 221, 2, 1);
   for (const z of [186, 202, 218]) b.prop(z === 202 ? 'tree' : 'pine', 91, z);
   b.pick('ammo', 95, 207);
   for (const z of [184, 198, 212, 226, 240]) b.lamp(z === 198 ? 97.6 : 91.4, z);
-  b.arrow(94, 182, S);
-  b.arrow(94, 204, S);
-  b.arrow(94, 226, S);
-  b.arrow(97, 242, E);
-  zz(94, 196, N);
-  zz(94, 216, N);
-  zz(94, 236, N);
+  // Pinecone Lumber Co.'s board at the bend into its yard gate.
+  b.waysign('board', 98, 242, E, { face: N, text: 'LUMBER YARD' });
   // Mill Row: two cottages on Mill Road's east side. The first has a lawnmower fuel can in its garage.
   const mill1 = lot(98, 180, 'W', { garage: true, car: CARS[4] });
   const mill2 = lot(98, 194, 'W', { walkIn: true, sideGap: true });
@@ -1702,7 +1647,7 @@ export function build() {
   b.fill(120, 231, 120, 235);
   b.carve(120, 232, 120, 233, F.WOOD); // the office
   b.prop('counter', 111, 222, 1, 6, { color: 0x8f93a8 }); // the saw line conveyor
-  b.prop('tank', 113, 224, 5, 1, { color: LOGS });
+  b.prop('tank', 113, 224, 5, 1, { color: LOGS, look: 'logs' }); // a log on the line
   b.prop('desk', 115, 227, 2, 1);
   b.prop('pillar', 113, 230);
   b.prop('pillar', 117, 230);
@@ -1727,11 +1672,11 @@ export function build() {
   b.lamp(114, 228);
   b.lamp(123, 233);
   // North yard.
-  b.prop('tank', 103, 211, 6, 1, { color: LOGS });
-  b.prop('tank', 103, 214, 6, 1, { color: LOGS });
-  b.prop('tank', 112, 211, 1, 6, { color: LOGS });
+  b.prop('tank', 103, 211, 6, 1, { color: LOGS, look: 'logs' });
+  b.prop('tank', 103, 214, 6, 1, { color: LOGS, look: 'logs' });
+  b.prop('tank', 112, 211, 1, 6, { color: LOGS, look: 'logs' }); // log stacks
   b.prop('truck', 124, 211, 2, 5, { color: 0xf2c14e }); // the log loader
-  b.prop('car', 118, 215, 1, 1, { color: 0xf2c14e });
+  b.prop('gen', 118, 215); // a yard compressor, the loader's yellow
   b.prop('container', 128, 216, 4, 2, { color: 0xb07c4c });
   b.pick('ammo', 121, 213);
   b.pick('medkit', 131, 210);
@@ -1742,7 +1687,7 @@ export function build() {
   b.prop('crate', 109, 243, 2, 2);
   b.prop('pallet', 116, 239, 3, 2);
   b.prop('crate', 124, 244, 2, 2);
-  b.prop('tank', 129, 241, 1, 5, { color: LOGS });
+  b.prop('tank', 129, 241, 1, 5, { color: LOGS, look: 'logs' });
   b.pick('ammo', 107, 246);
   for (const [x, z] of [
     [103, 226.6],
@@ -1753,13 +1698,9 @@ export function build() {
     [101.4, 238],
   ])
     b.lamp(x, z);
-  b.arrow(104, 240, N);
-  b.arrow(105, 229, E);
-  b.arrow(121, 232.5, E);
-  b.arrow(130.5, 230, S);
-  b.arrow(132, 238, E);
-  zz(103, 236, N);
-  zz(130.5, 234, N);
+  // The mill's own stencil by its west door (the office is inside), its board at the east gate.
+  b.waysign('spray', 107, 226, S, { wall: '+x', text: 'OFFICE' });
+  b.waysign('board', 132, 238, E, { face: N, text: 'CAMPGROUND' });
   // The Mallow River campground: tents, RVs and fire pits along the river, the bathhouse, the boat
   // ramp, and the camp store (fuel) at the south end. Bridge Road leaves it north to the field post.
   b.carve(135, 206, 158, 272, F.GRASS);
@@ -1775,10 +1716,11 @@ export function build() {
   b.item('fuel', 'fuel', 146, 270, 'fuel can');
   b.pick('ammo', 140, 266);
   b.pick('rifle', 144, 271);
-  b.prop('pillar', 140, 262, 1, 1, { color: 0xff5a5a });
-  b.prop('pillar', 146, 262, 1, 1, { color: 0xff5a5a }); // the fuel pumps
+  b.prop('terminal', 140, 262, 1, 1, { look: 'pump' });
+  b.prop('terminal', 146, 262, 1, 1, { look: 'pump' }); // the fuel pumps
   b.label('CAMP STORE', 143, 263.6, 10, CREAM, N);
   b.label('GAS', 143, 261.6, 12, RED, N);
+  b.waysign('neon', 145, 264, WEST, { wall: '+z', text: 'CAMP STORE' }); // the store's own sign, by its door
   b.lamp(143, 268);
   b.lamp(141.6, 263.6);
   // The south loop: lakeside cabins, the playground and the camp office.
@@ -1792,14 +1734,12 @@ export function build() {
   b.prop('beacon', 148, 250, 1, 1, { look: 'swing' });
   b.prop('beacon', 150, 250, 1, 1, { look: 'swing' });
   b.prop('barrier', 148, 252, 3, 1);
-  b.prop('van', 154, 266, 2, 4, { color: 0xf4c6c0 });
+  b.prop('bus', 154, 266, 2, 4, { color: 0xf4c6c0 }); // a motorhome
   b.label('PLAYGROUND', 149.5, 248.6, 8, CREAM, N);
   b.pick('ammo', 139, 257);
   b.pick('medkit', 156, 259);
   b.lamp(138.6, 256);
   b.lamp(153, 258);
-  b.arrow(143, 256, S);
-  b.arrow(143, 252, N);
   b.fill(150, 207, 157, 213);
   b.walls(150, 207, 157, 213, WALL.BUILDING, 3.6);
   b.carve(151, 208, 156, 212, F.TILES);
@@ -1820,14 +1760,14 @@ export function build() {
     [149, 242, 0],
   ] as const)
     b.prop('tent', x, z, 2, 2, { color: CARS[c] }); // tents
-  b.prop('van', 154, 244, 2, 4, { color: 0xf6ecd2 });
-  b.prop('van', 154, 214, 2, 4, { color: 0xc6d4f2 }); // RVs
+  b.prop('bus', 154, 244, 2, 4, { color: 0xf6ecd2 });
+  b.prop('bus', 154, 214, 2, 4, { color: 0xc6d4f2 }); // RVs (motorhome bodies)
   for (const [x, z] of [
     [140, 214],
     [151, 228],
     [140, 235],
   ])
-    b.prop('barrel', x, z); // fire pits
+    b.prop('barrel', x, z, 1, 1, { color: 0x3a3654 }); // fire pits: sooty burn barrels
   b.prop('bench', 147, 210, 2, 1);
   b.prop('bench', 139, 224, 2, 1);
   b.prop('bench', 149, 234, 2, 1);
@@ -1843,7 +1783,7 @@ export function build() {
   b.paint(154, 236, 158, 240, F.CONCRETE);
   b.prop('barrier', 157, 235, 1, 1);
   b.label('BOAT RAMP', 156, 238, 10, SKY, E);
-  billboard(157, 247, 1, 5, 155.4, 249.5, WEST);
+  billboard(157, 247, 1, 5, WEST);
   b.pick('ammo', 146, 221);
   b.pick('medkit', 139, 232);
   b.pick('firebomb', 151, 240);
@@ -1856,12 +1796,9 @@ export function build() {
     [140, 244],
   ])
     b.lamp(x, z);
-  b.arrow(138, 241, S);
-  b.arrow(143, 244, S);
-  b.arrow(143, 232, N);
-  b.arrow(143, 218, N);
-  zz(141, 238, E);
-  zz(143, 225, S);
+  // The campground's own fingerposts at the lanes' junction: south to the store, then north out by Bridge Road.
+  b.waysign('post', 142, 242, S, { face: WEST, text: 'CAMP STORE' });
+  b.waysign('post', 144, 236, N, { text: 'BRIDGE ROAD' });
   // Bridge Road north to the army field post's back door.
   b.carve(138, 192, 148, 205, F.GRASS);
   b.carve(140, 192, 146, 205, F.ASPHALT);
@@ -1871,8 +1808,7 @@ export function build() {
   b.label('BRIDGE ROAD', 143, 201, 12, PEACH, S);
   b.lamp(138.6, 196);
   b.lamp(147.4, 203);
-  b.arrow(143, 207, N);
-  b.arrow(144, 196, N);
+  b.waysign('board', 143, 204, N, { text: 'FIELD POST', color: ARMY }); // at the campground's edge
 
   // ------------------------------------------------------------------
   // 13c. The army field post (checkpoint): the soldiers' block between Bridge Road and the plaza.
@@ -1886,12 +1822,12 @@ export function build() {
   const postDoor = b.door(142, 191, 144, 191, 'shutter', 'FIELD POST');
   b.carve(142, 179, 144, 179, F.SIDEWALK);
   const postExit = b.door(142, 179, 144, 179, 'shutter', 'CHECKPOINT');
-  for (const z of [182, 185]) b.prop('bed', 137, z, 2, 1); // army cots
+  for (const z of [182, 185]) b.prop('bed', 137, z, 2, 1, { color: ARMY }); // army cots
   b.prop('desk', 137, 188, 2, 1);
   b.prop('radio', 139, 188);
   b.prop('shelf', 149, 180, 1, 3, { color: ARMY });
-  b.prop('crate', 149, 189);
-  b.prop('crate', 149, 190);
+  b.prop('crate', 149, 189, 1, 1, { color: ARMY });
+  b.prop('crate', 149, 190, 1, 1, { color: ARMY }); // olive supply crates
   const postGen = b.obj('gen', 149, 186, 'Fuel the generator');
   b.note(
     140,
@@ -1917,6 +1853,9 @@ export function build() {
   b.label('SAFE ROOM', 143, 183.4, 20, RED, S);
   b.label('ARMY FIELD POST', 143, 185.6, 11, OLIVE, S);
   b.label('GENERATOR', 147.6, 186.5, 8, GOLD, E);
+  // The checkpoint's stencil inside, beside the front door: out this way to the boom gate (not the motor pool,
+  // whose gate the generator opens too).
+  b.waysign('spray', 145, 180, N, { wall: '-z', text: 'BOOM GATE', color: 0xffd43b });
   b.lamp(143, 186);
   b.lamp(139, 183);
   b.label('ARMY FIELD POST', 143, 193.6, 10, OLIVE, S);
@@ -1931,12 +1870,22 @@ export function build() {
   b.prop('car', 153, 182, 1, 2, { color: ARMY });
   b.prop('truck', 156, 183, 2, 5, { color: ARMY });
   b.prop('barrel', 152, 189);
-  b.prop('crate', 158, 190);
+  b.prop('crate', 158, 190, 1, 1, { color: ARMY });
   b.prop('pallet', 156, 195);
   b.prop('barrel', 152, 192);
   b.pick('ammo', 154, 189);
   b.label('MOTOR POOL', 155, 180.4, 10, OLIVE, S);
   b.label('SERVICE LANE', 154.5, 194.6, 9, CREAM, 0);
+  // The bay's olive sign over its mouth, facing the plaza: "Turn round!" has something to turn round to.
+  b.deco('lightbox', 155.5, 179, {
+    rot: N,
+    y: 3.4,
+    w: 3,
+    h: 1.0,
+    text: 'MOTOR POOL',
+    color: 0xfff1c9,
+    color2: 0x5f6b3f,
+  });
   b.lamp(152.6, 186);
   b.lamp(157.4, 190.4);
 
@@ -1981,6 +1930,16 @@ export function build() {
   b.carve(172, 150, 172, 151, F.DIRT); // far bank river road, behind a riverside treeline (gap: the weir's far end)
   b.label('OLD WEIR', 161.5, 149.4, 10, SKY, E);
   b.label('WASHED OUT', 167.5, 152.6, 9, RED, E);
+  // ...signed at its mouth, facing the landing, before anyone walks out on it.
+  b.deco('lightbox', 159.5, 151, {
+    rot: WEST,
+    y: 2.4,
+    w: 1.5,
+    h: 0.8,
+    text: 'WASHED OUT',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.label('BRIDGE PARK', 144, 152, 12, MINT, 0);
   b.label('RIVER PATH', 156, 143, 10, CREAM, N);
   // River path: picnic litter and a fallen pine (lane A's spawn ground, out of sight round the bend).
@@ -2015,8 +1974,8 @@ export function build() {
   b.prop('barrier', 153, 167, 1, 2, { look: 'sandbags' });
   b.prop('barrier', 145, 176, 2, 1, { look: 'sandbags' }); // the nest
   b.prop('barrier', 138, 169, 1, 3, { look: 'sandbags' });
-  b.prop('crate', 137, 167);
-  b.prop('crate', 144, 159);
+  b.prop('crate', 137, 167, 1, 1, { color: ARMY });
+  b.prop('crate', 144, 159, 1, 1, { color: ARMY });
   b.prop('barrier', 141, 173, 2, 1, { look: 'sandbags' });
   b.prop('barrel', 157, 176);
   const boomLever = b.obj('lever', 153, 164, 'Raise the army boom gate'); // the control box at the foot of the bridge ramp
@@ -2056,9 +2015,8 @@ export function build() {
     [147, 171],
   ])
     b.lamp(x, z);
-  b.arrow(143, 177.6, N);
-  b.arrow(151.5, 174.6, N);
-  b.arrow(154.4, 168, E);
+  // The convoy's route board at the foot of the bridge ramp: up and over, to the No. 9.
+  b.waysign('board', 154, 168, E, { text: 'OLD BRIDGE', color: ARMY });
   // The watchtower: a sandbagged block in the plaza's north-west corner, a ladder on its east and
   // south faces (so it is never a one-way cheese spot), the Fizzbang Pod on its roof over Bridge Park.
   b.fill(133, 164, 136, 167);
@@ -2069,8 +2027,8 @@ export function build() {
   b.label('LADDER', 138.2, 165.5, 7, CREAM, WEST);
   b.level(1);
   b.carve(133, 164, 136, 167, F.CONCRETE);
-  b.prop('barrier', 133, 164, 1, 1);
-  b.prop('crate', 136, 164);
+  b.prop('barrier', 133, 164, 1, 1, { look: 'sandbags' });
+  b.prop('crate', 136, 164, 1, 1, { color: ARMY });
   b.mount('rockets', 134, 165, '-z'); // Fizzbang Pod: Bridge Park (lane A)
   b.pick('rifle', 133, 167);
   b.pick('ammo', 135, 167);
@@ -2101,7 +2059,6 @@ export function build() {
   b.prop('bus', 169, 166, 2, 4, { color: 0xffc94a }); // the No. 9's nose, pointing to the far bank
   b.label('No. 9', 166.5, 165.4, 14, GOLD, E);
   b.label('MALLOW BAY TRANSIT', 166.5, 170.6, 9, CREAM, E);
-  b.arrow(161.5, 167.5, E);
   b.lamp(159.2, 164.2);
   b.lamp(159.2, 171.8);
   b.lamp(162.5, 167.5);
@@ -2114,7 +2071,7 @@ export function build() {
   b.prop('pine', 177, 147);
   b.prop('rock', 174, 128);
   b.prop('bush', 177, 168);
-  billboard(177, 156, 1, 5, 175.4, 158.5, WEST);
+  billboard(177, 156, 1, 5, WEST);
   b.label('RIVER ROAD', 175.5, 138, 12, CREAM, N);
   b.pick('ammo', 175, 120);
   b.lamp(175, 151);
