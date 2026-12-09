@@ -6,6 +6,14 @@ import { t } from './i18n';
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const RING_LEN = 163.4;
 
+function lerpHex(a: number, b: number, t: number): string {
+  const k = Math.max(0, Math.min(1, t));
+  const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * k);
+  const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * k);
+  const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * k);
+  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
+}
+
 /** `act`: what their hands are busy with ('Reloading', a med's name, 'Reviving'; '' = nothing). */
 export interface MateView {
   id: number;
@@ -58,6 +66,8 @@ export class Hud {
     mag: $('mag'),
     reserve: $('reserve'),
     acount: $('acount'),
+    aheat: $('aheat'),
+    aheatfill: $('aheatfill'),
     slots: $('slots'),
     team: $('team'),
     feed: $('feed'),
@@ -134,9 +144,16 @@ export class Hud {
         this.onMedPick?.(Number(chip.dataset.k));
       }
     });
+    // Touch: tap the throwable chip to cycle which throwable G / THROW throws.
+    this.el.throwable.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.onThrowCycle?.();
+    });
   }
   /** A medical item's chip was tapped (touch): its MEDS index. Wired by main.ts. */
   onMedPick: ((k: number) => void) | null = null;
+  /** The throwable chip was tapped (touch): cycle active throwable kind. Wired by main.ts. */
+  onThrowCycle: (() => void) | null = null;
   private radioQ: [string, string][] = [];
   private radioT = 0;
   private introT = 0;
@@ -276,10 +293,13 @@ export class Hud {
     sidearm = t('sidearm'),
     melee = '',
     throws: string[] = [],
+    kind = '',
+    heat01 = -1,
   ): void {
     const endless = !Number.isFinite(mag);
-    this.set('wn', name + reloading, () => {
+    this.set('wn', name + reloading + kind, () => {
       this.el.wname.textContent = reloading ? `${name} · ${t('reloading…')}` : name;
+      this.el.ammo.classList.toggle('bubble', kind === 'bubble');
     });
     this.set('mag', endless ? '∞' : String(mag), (v) => {
       this.el.mag.textContent = v;
@@ -289,6 +309,19 @@ export class Hud {
     });
     this.set('low', String(!endless && mag <= magSize * 0.25), (v) => {
       this.el.acount.classList.toggle('low', v === 'true');
+    });
+    const heatPct = heat01 < 0 ? -1 : Math.round(Math.max(0, Math.min(1, heat01)) * 100);
+    this.set('heat', String(heatPct), () => {
+      this.el.aheat.hidden = heatPct < 0;
+      if (heatPct < 0) return;
+      const t0 = heatPct / 100;
+      this.el.aheatfill.style.setProperty('--p', `${heatPct}%`);
+      this.el.aheatfill.style.setProperty(
+        '--heat-c',
+        t0 < 0.5
+          ? lerpHex(0x39c5bb, 0xffd43b, t0 / 0.5)
+          : lerpHex(0xffd43b, 0xff4d5e, (t0 - 0.5) / 0.5),
+      );
     });
     this.set('slots', `${primary}|${sidearm}|${melee}|${throws.join('|')}|${slot}`, () => {
       const cell = (n: number, label: string) => {
@@ -547,6 +580,7 @@ export class Hud {
       const e = this.el;
       e.quest.hidden = !kind;
       e.quest.dataset.kind = kind;
+      if (kind !== 'quiet') e.quest.classList.remove('warn');
       e.hud.classList.toggle('questing', !!kind); // a passing banner drops below the taller objective stack (style.css)
       e.qbar.hidden = !bar;
       e.qpips.hidden = kind !== 'carry';
@@ -747,9 +781,9 @@ export class Hud {
     });
   }
 
-  hitmark(head: boolean, kill: boolean): void {
+  hitmark(head: boolean, kill: boolean, dull = false): void {
     const h = this.el.hitmark;
-    h.style.setProperty('--c', kill ? '#ff5d8f' : head ? '#ffd43b' : '#ffffff');
+    h.style.setProperty('--c', kill ? '#ff5d8f' : head ? '#ffd43b' : dull ? '#9aa5b1' : '#ffffff');
     h.classList.remove('on');
     void h.offsetWidth;
     h.classList.add('on');
@@ -785,12 +819,15 @@ export class Hud {
       this.el.crosshair.style.setProperty('--gap', `${v}px`);
     });
   }
-  crosshair(on: boolean, sighted: boolean): void {
+  crosshair(on: boolean, sighted: boolean, kind = ''): void {
     this.set('ch', String(on), () => {
       this.el.crosshair.style.display = on ? '' : 'none';
     });
     this.set('sighted', String(sighted), () => {
       this.el.crosshair.classList.toggle('sighted', sighted);
+    });
+    this.set('chKind', kind, () => {
+      this.el.crosshair.classList.toggle('bubble', kind === 'bubble');
     });
   }
   spectate(text: string | null): void {
@@ -868,5 +905,69 @@ export class Hud {
   }
   hideEnd(): void {
     this.el.end.hidden = true;
+  }
+  quiet(noise01: number, tripped: boolean): void {
+    const p = Math.max(0, Math.min(1, noise01));
+    const pct = Math.round(p * 100);
+    const warn = !tripped && pct >= 80;
+    this.questKind('quiet', true);
+    this.questLine(
+      tripped ? '!' : warn ? '▲' : '·',
+      t(
+        tripped
+          ? 'WOKEN! Fight through!'
+          : warn
+            ? 'Noise high ({pct}%) — slow down!'
+            : 'Keep quiet — crouch and hold your fire',
+        { pct },
+      ),
+      `${pct}%`,
+      tripped,
+    );
+    this.questBar(p);
+    this.set('qwarn', `${warn}|${tripped}`, () => {
+      this.el.quest.classList.toggle('warn', warn);
+    });
+    const bucket = tripped ? 100 : Math.round(p * 20) * 5;
+    this.set('qnoiseC', `${bucket}|${tripped}`, () => {
+      const t0 = bucket / 100;
+      const col = tripped
+        ? '#ff4d5e'
+        : t0 < 0.5
+          ? lerpHex(0x7ddc6a, 0xffd43b, t0 / 0.5)
+          : lerpHex(0xffd43b, 0xff4d5e, (t0 - 0.5) / 0.5);
+      this.el.quest.style.setProperty('--noise-c', col);
+    });
+  }
+  ride(progress01: number, running: boolean, seated = false): void {
+    const p = Math.max(0, Math.min(1, progress01));
+    this.questKind('ride', running);
+    this.questLine(
+      '◎',
+      t(
+        seated
+          ? 'Dream Wheel — aim & cover!'
+          : running
+            ? 'Hold on — wheel climbing!'
+            : 'Board Dream Wheel',
+      ),
+      running ? `${Math.round(p * 100)}%` : '',
+      !running,
+    );
+    this.questBar(running ? p : 0);
+  }
+  sheep(litNum: number, left: number): void {
+    this.questKind('sheep', false);
+    this.questLine(
+      '🐑',
+      t('Counting: {n}', { n: litNum > 0 ? litNum : '—' }),
+      t('{n} left', { n: left }),
+      false,
+    );
+  }
+  riding(on: boolean): void {
+    this.set('riding', String(on), () => {
+      document.body.classList.toggle('riding', on);
+    });
   }
 }

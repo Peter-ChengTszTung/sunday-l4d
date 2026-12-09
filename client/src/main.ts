@@ -48,8 +48,16 @@ import {
   headMult,
   ESPRESSO,
 } from '../../shared/constants';
-import { BPART, BFX, BOSS_TYPE, bossIdOf, type BossId } from '../../shared/bosses';
-import { isIndoor, cellOf, type Level } from '../../shared/level';
+import {
+  BPART,
+  BFX,
+  BOSS_TYPE,
+  bossIdOf,
+  sheepNum,
+  sheepLit,
+  type BossId,
+} from '../../shared/bosses';
+import { isIndoor, cellOf, type Level, type LootKind } from '../../shared/level';
 import { CHAPTERS, getLevel, chapterNo } from '../../shared/chapters';
 import {
   ESCORT_ST,
@@ -58,6 +66,8 @@ import {
   ESCORT,
   CARRY,
   SPLIT,
+  QUIET_ST,
+  RIDE_ST,
   VEHICLES,
   pushOut,
   aheadOf,
@@ -73,6 +83,7 @@ import {
 } from '../../shared/protocol';
 import { BossView } from './bosses';
 import { Ch5View } from './ch5view';
+import { Ch6View } from './ch6view';
 import { buildWorld, type PickupView, type NoteView, type World } from './world';
 import { buildSetPieces } from './setpieces';
 import { createWayView } from './wayview';
@@ -192,6 +203,7 @@ function useLevel(next: Level): void {
   doors = 0;
   qx = null;
   ch5.level(L);
+  ch6.clear();
 }
 const fx = new FX();
 const sfx = new Sfx();
@@ -377,6 +389,8 @@ const rooted = (): boolean => me.pinned && isRooter(me.pinType);
 const carrying = (): boolean => (me.status & PSTATUS.CARRY) !== 0 && me.st === PSTATE.ALIVE;
 /** An Espresso is working (ESPRESSO): faster feet, faster hands. */
 const buzzing = (): boolean => me.buzzT > 0;
+/** Seated in a Dream Wheel gondola (`PSTATUS.RIDE`): locomotion frozen, 360° aim/weapons/meds free. */
+const onRide = (): boolean => (me.status & PSTATUS.RIDE) !== 0 && me.st === PSTATE.ALIVE;
 /** Raising a handheld gun uses its scope if it has one. Rooted survivors can still aim. */
 function canSight(): boolean {
   const slot = WEAPONS[me.weapon].slot;
@@ -425,6 +439,7 @@ const bossView = new BossView({ fx, hud, zeds: remotes.zeds, mates: remotes.mate
 /** Chapter 5's quest things: escorted vehicles, carried drums, split switches (client/src/ch5view.ts). */
 const ch5 = new Ch5View({ fx, world: () => world, mates: remotes.mates });
 ch5.level(L);
+const ch6 = new Ch6View({ fx, zeds: remotes.zeds });
 /** Snapshot `qx`: the active quest step's live numbers (shared/protocol.ts: escort [state, progress], split [progress, left, by] x 2), or null. */
 let qx: number[] | null = null;
 /** Fills in the [id] stubs of each snapshot's zombie list (see ZombieWire). */
@@ -530,7 +545,7 @@ document.addEventListener('keydown', (e) => {
 });
 /** A key (or the touch button standing for it) went down while taking input. */
 function pressKey(code: string): void {
-  if (code === 'Space' && me.mount < 0) jumpBuf = JUMP_BUFFER;
+  if (code === 'Space' && me.mount < 0 && !onRide()) jumpBuf = JUMP_BUFFER;
   // Range: X clears the numbers. Weapons come off the rack; the number keys are the same slots as in a room.
   if (range && code === 'KeyX') {
     range.resetStats();
@@ -563,9 +578,10 @@ function pressKey(code: string): void {
     case 'Digit3':
       if (me.melee >= 0) switchWeapon(me.melee);
       break;
-    // 4 / 5: take a throwable in hand (hold left mouse to aim, release to throw). G throws one straight away.
+    // 4 / 5 / 6: take a throwable in hand (hold left mouse to aim, release to throw). G throws one straight away.
     case 'Digit4':
-    case 'Digit5': {
+    case 'Digit5':
+    case 'Digit6': {
       const k = Number(code.slice(5)) - 4;
       if (me.thr[k] > 0) {
         me.thrSel = k;
@@ -575,6 +591,9 @@ function pressKey(code: string): void {
     }
     case 'KeyG':
       throwIt();
+      break;
+    case 'KeyT':
+      cycleThrowable();
       break;
     case 'KeyZ':
       pickMed(medNext(me.meds, me.medSel));
@@ -621,6 +640,9 @@ function pickMed(k: number): void {
 }
 hud.onMedPick = (k) => {
   if (active()) pickMed(k);
+};
+hud.onThrowCycle = () => {
+  if (active()) cycleThrowable();
 };
 document.addEventListener('keyup', (e) => {
   releaseKey(e.code);
@@ -881,6 +903,7 @@ function aimBasis(): AimBasis {
  * and first-person rig pose, which are only final after `updateCamera` and `vm.update`.
  */
 const ownTracers: number[] = [];
+let ownTracerKind = '';
 let ownNade: Nade | null = null;
 /** Draw this frame's own shots from the first-person gun's muzzle to where the eye ray ended. */
 function flushOwnShots(): void {
@@ -897,10 +920,14 @@ function flushOwnShots(): void {
     const ex = _end.x - cam.x,
       ey = _end.y - cam.y,
       ez = _end.z - cam.z;
-    if (ex * mx + ey * my + ez * mz > mx * mx + my * my + mz * mz)
-      fx.tracer(_muz, _end, ownTracers[i + 3]);
+    if (ex * mx + ey * my + ez * mz > mx * mx + my * my + mz * mz) {
+      if (ownTracerKind === 'bubble') fx.bubbleShot(_muz, _end);
+      else if (ownTracerKind === 'splash') fx.waterJet(_muz, _end);
+      else fx.tracer(_muz, _end, ownTracers[i + 3]);
+    }
   }
   ownTracers.length = 0;
+  ownTracerKind = '';
   if (ownNade) {
     ownNade.mx = mx;
     ownNade.my = my;
@@ -941,11 +968,18 @@ function swing(wi: number): void {
     }
   near.sort((a, b) => a.d - b.d);
   near.length = Math.min(near.length, M.cleave);
+  let unlitSheep = near.length > 0;
   for (const { z } of near) {
     z.chibi.punch = 1;
     const p = { x: z.x, y: z.y + 0.9 * ZTYPES[z.type].scale, z: z.z };
-    fx.burst(p, 0xb4f05a, 4, 4, 0.09);
-    fx.burst(p, 0xffffff, 3, 4, 0.14, true, 0.25, 3);
+    if (z.type === ZT.SHEEP && !sheepLit(z.aux)) {
+      fx.burst(p, 0x9aa5b1, 3, 2.8, 0.08, true, 0.2, 3);
+      tipUnlitSheep();
+    } else {
+      unlitSheep = false;
+      fx.burst(p, 0xb4f05a, 4, 4, 0.09);
+      fx.burst(p, 0xffffff, 3, 4, 0.14, true, 0.25, 3);
+    }
   }
   sendPos(); // the server checks the swing against where it has you facing: make that now
   net.send({
@@ -957,7 +991,7 @@ function swing(wi: number): void {
   vm.fire();
   sfx.shoot(wi);
   if (near.length) {
-    hud.hitmark(false, false);
+    hud.hitmark(false, false, unlitSheep);
     sfx.meleeHit(w.dmg > 120);
     me.trauma = Math.min(1, me.trauma + w.shake);
   }
@@ -975,6 +1009,17 @@ function throwSel(): number {
     }
   }
   return -1;
+}
+/** Cycle which carried throwable G / THROW throws (and switch if holding a throwable). */
+function cycleThrowable(): void {
+  const carried = THROWABLES.map((_, k) => k).filter((k) => me.thr[k] > 0);
+  if (!carried.length) return;
+  const next = carried.find((k) => k > me.thrSel) ?? carried[0];
+  if (next === me.thrSel && carried.length === 1 && heldThrowable() < 0) return;
+  me.thrSel = next;
+  sfx.dryFire();
+  if (heldThrowable() >= 0) switchWeapon(THROWABLES[next]);
+  else hud.feed(t('{item} ready — press G to throw', { item: t(WEAPONS[THROWABLES[next]].name) }));
 }
 /** Empty your pockets (a fresh start, a new room). */
 function clearThrowables(): void {
@@ -1069,11 +1114,13 @@ function updateThrowAim(on: boolean): boolean {
   if (!mouse.left) me.aimBlock = false;
   const ready =
     on && !me.aimBlock && me.thr[k] > 0 && me.fireCd <= 0 && me.throwCd <= 0 && me.healT <= 0;
+  const wasAim = me.aiming;
   if (ready && mouse.left) me.aiming = true;
   else if (me.aiming) {
     me.aiming = false;
     if (ready) doThrow(k);
   }
+  if (!wasAim && me.aiming && WEAPONS[THROWABLES[k]]?.id === 'duck') sfx.duckWind();
   // Out of this kind (and the throw has left the hand): put the empty hand away.
   if (me.thr[k] <= 0 && me.throwCd <= 0.5 && me.st === PSTATE.ALIVE) holster();
   // The hand is empty for a moment after a throw.
@@ -1114,8 +1161,10 @@ function fire(): void {
   let first: [number, number, number] = [0, 0, 0];
   const hits = new Map<number, HitClaim>();
   let anyHead = false,
-    landed = false;
+    landed = false,
+    onlyUnlitSheep = true;
   if (gutShooter()) {
+    onlyUnlitSheep = false;
     // Inside a Snacker: every pellet lands in it (the server checks you are in there and multiplies, BossDef.damage).
     hits.set(me.pinBy, [me.pinBy, w.pellets, 0, BPART.BELLY]);
     first = [me.x, me.y + PLAYER.eye, me.z];
@@ -1126,10 +1175,12 @@ function fire(): void {
       bossView.localHit(zd, BPART.BELLY, { x: me.x, y: me.y + 1, z: me.z });
     }
   } else if (w.blast) {
+    onlyUnlitSheep = false;
     spreadDir(b, spread, _d);
     first = launchNade(wi);
   } else {
     for (let i = 0; i < w.pellets; i++) {
+      onlyUnlitSheep = false;
       spreadDir(b, spread, _d);
       const shot = castShot(L, doors, zeds.values(), cam, _d, w.range, w.pierce);
       _end.x = cam.x + _d.x * shot.t;
@@ -1141,8 +1192,10 @@ function fire(): void {
         (w.pellets > 1 && trapNear(_end.x, _end.y, _end.z) < trapNear(first[0], first[1], first[2]))
       )
         first = [_end.x, _end.y, _end.z];
-      if (i < 4)
+      if (i < 4) {
+        ownTracerKind = w.id;
         ownTracers.push(_end.x, _end.y, _end.z, w.pellets > 1 ? 0.02 : w.pierce > 2 ? 0.05 : 0.032);
+      }
       for (const hit of shot.hits) {
         const p = { x: cam.x + _d.x * hit.t, y: cam.y + _d.y * hit.t, z: cam.z + _d.z * hit.t };
         // A Tinpot's front: sparks and a clang, a quarter of the damage (the server works it out), and the bullet stops there.
@@ -1164,23 +1217,30 @@ function fire(): void {
         const e = hits.get(key) ?? (hit.part ? [hit.zed.id, 0, 0, hit.part] : [hit.zed.id, 0, 0]);
         // A head hit that is worth no more than a body hit (a Hardhat's helmet: headMult 1) reads as a body hit here; the claim still says head.
         const bonus = hit.head && headMult(hit.zed.type) > 1;
+        const unlitSheep = hit.zed.type === ZT.SHEEP && !sheepLit(hit.zed.aux);
+        if (!unlitSheep) onlyUnlitSheep = false;
         if (hit.head) {
           e[2]++;
-          if (bonus) anyHead = true;
+          if (bonus && !unlitSheep) anyHead = true;
         } else e[1]++;
         hits.set(key, e);
-        hit.zed.chibi.punch = 1;
+        hit.zed.chibi.punch = unlitSheep ? 0.45 : 1;
         bossView.localHit(hit.zed, hit.part, p);
         if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
-        fx.burst(p, 0xb4f05a, 2, 3, 0.07);
-        if (bonus) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
+        if (unlitSheep) {
+          fx.burst(p, 0x9aa5b1, 3, 2.8, 0.08, true, 0.2, 3);
+          tipUnlitSheep();
+        } else {
+          fx.burst(p, 0xb4f05a, 2, 3, 0.07);
+          if (bonus) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
+        }
       }
       if (!shot.hits.length && shot.t < w.range)
         fx.burst(_end, 0xfff1a8, 2, 2.5, 0.07, true, 0.22, 3);
     }
   }
   if (landed) {
-    hud.hitmark(anyHead, false);
+    hud.hitmark(anyHead, false, onlyUnlitSheep);
     sfx.hit(anyHead);
   }
   net.send({ t: 'f', w: wi, h: [...hits.values()], e: first, ...(w.blast ? { n: nadeSeq } : {}) });
@@ -1444,7 +1504,17 @@ function shove(): void {
       Math.abs(z.y - me.gy) < MELEE_DY
     ) {
       z.chibi.punch = 1;
-      fx.burst({ x: z.x, y: z.y + 0.9, z: z.z }, 0xffffff, 2, 3, 0.1, true, 0.25, 3);
+      if (z.type === ZT.FLOATIE) {
+        ch6ui.floatieShoveAt = time;
+        sfx.at(z.y).floatieBoing(z.x, z.z);
+        fx.burst({ x: z.x, y: z.y + 0.7, z: z.z }, 0xff8fab, 6, 4.5, 0.12, true, 0.25, 3);
+        if (time - ch6ui.floatieTipAt > 8) {
+          ch6ui.floatieTipAt = time;
+          hud.feed(t('Bounced off the Floatie! Shoot it instead of shoving'));
+        }
+      } else {
+        fx.burst({ x: z.x, y: z.y + 0.9, z: z.z }, 0xffffff, 2, 3, 0.1, true, 0.25, 3);
+      }
     }
   }
 }
@@ -1453,6 +1523,7 @@ function shove(): void {
 type Target =
   | { kind: 'revive'; mate: Mate }
   | { kind: 'pickup'; pv: PickupView; usable: boolean; text: string }
+  | { kind: 'drop'; id: number; lootKind: LootKind; usable: boolean; text: string }
   | { kind: 'note'; nv: NoteView }
   | { kind: 'mount'; id: number; usable: boolean; text: string }
   /** A split step's switch (Step.pair[`index`], pickup `id`): thrown by holding E on it ('hu'). */
@@ -1467,7 +1538,7 @@ function shutInBurst(pickupId: number): boolean {
   return false;
 }
 function findTarget(): Target {
-  if (me.st !== PSTATE.ALIVE) return null;
+  if (me.st !== PSTATE.ALIVE || onRide()) return null;
   let best: Target = null,
     bestD = PLAYER.useRange;
   for (const m of mates.values()) {
@@ -1497,7 +1568,7 @@ function findTarget(): Target {
     serverState === 'play' &&
     (pk.kind === 'obj'
       ? holdout < 0 &&
-        ((sc0.kind === 'use' && sc0.target === pk.id) ||
+        (((sc0.kind === 'use' || sc0.kind === 'ride') && sc0.target === pk.id) ||
           (sc0.kind === 'split' && !!sc0.pair?.includes(pk.id)))
       : pk.kind === 'item' &&
         pk.group === sc0.group &&
@@ -1519,7 +1590,9 @@ function findTarget(): Target {
         ? t('{who} is on the {w}', { who: taken.name, w: name })
         : carrying()
           ? t('Hands full — put down what you carry first (X)')
-          : t('Man the {w}', { w: name }),
+          : m.kind === 'splash'
+            ? t('Man Splash Cannon')
+            : t('Man the {w}', { w: name }),
     };
   }
   // Carry items lying where they were dropped (ch5view.ts): picked up like a pickup, where they lie.
@@ -1550,6 +1623,52 @@ function findTarget(): Target {
       bestD = d;
       best = cand;
     }
+  }
+  for (const dr of ch6.getDrops().values()) {
+    const d = Math.hypot(dr.x - me.x, dr.y - me.gy, dr.z - me.z);
+    if (d >= bestD) continue;
+    const mk = medIndex(dr.kind);
+    let usable = true,
+      text = '';
+    if (dr.kind === 'medkit') {
+      usable = me.meds[0] < 1;
+      text = t(usable ? 'Grab medkit' : 'Already carrying a medkit');
+    } else if (mk > 0) {
+      usable = me.meds[mk] < MEDS[mk].max;
+      text = usable
+        ? t('Take the {w}', { w: t(MEDS[mk].name) })
+        : t('No room for more {w} ({n})', { w: t(MEDS[mk].name), n: MEDS[mk].max });
+    } else if (dr.kind === 'armor') {
+      usable = me.armor < ARMOR.max;
+      text = t(usable ? 'Strap on a Pillow Vest' : 'Your Pillow Vest is still plump');
+    } else if (dr.kind === 'ammo') {
+      usable = me.primary >= 0;
+      text = t(usable ? 'Refill ammo' : 'Ammo pile (pistol ammo is endless)');
+    } else {
+      const wi = weaponIndex(dr.kind as WeaponId),
+        w = wi >= 0 ? WEAPONS[wi] : undefined;
+      if (w?.slot === 'throw') {
+        usable = throwCount() < THROW_MAX;
+        text = usable
+          ? t('Take the {w}', { w: t(w.name) })
+          : t('Pockets full ({n} throwables)', { n: THROW_MAX });
+      } else if (w) {
+        const cur = w.slot === 'sidearm' ? me.sidearm : w.slot === 'melee' ? me.melee : me.primary;
+        if (cur === wi) {
+          usable = w.slot === 'primary';
+          text = t(usable ? 'Restock {w}' : 'Already carrying the {w}', { w: t(w.name) });
+        } else {
+          text =
+            cur >= 0
+              ? t('Swap your {old} for the {w}', { old: t(WEAPONS[cur].name), w: t(w.name) })
+              : t('Take the {w}', { w: t(w.name) });
+        }
+      } else {
+        text = t('Pick up {item}', { item: t(dr.kind) });
+      }
+    }
+    bestD = d;
+    best = { kind: 'drop', id: dr.id, lootKind: dr.kind, usable, text };
   }
   for (const nv of world.notes) {
     const d = Math.hypot(nv.def.x - me.x, (nv.def.y ?? 0) - me.gy, nv.def.z - me.z);
@@ -1615,7 +1734,10 @@ function findTarget(): Target {
         }
         continue;
       }
-      text = t(pv.def.label ?? 'Use');
+      text =
+        sc?.kind === 'ride' && sc.target === pv.def.id
+          ? t('Board Dream Wheel')
+          : t(pv.def.label ?? 'Use');
     } else if (k === 'item') {
       // A holdout's items only count once its timer is running. A carry step's (or a carry gate's) go on your shoulder, one at a time.
       const sc = L.def.steps[step],
@@ -1684,6 +1806,13 @@ function interact(): void {
     sfx.dryFire();
   }
   if (target.kind === 'pickup' && target.usable) net.send({ t: 'u', id: target.pv.def.id });
+  if (target.kind === 'drop') {
+    if (target.usable) net.send({ t: 'u', id: target.id });
+    else {
+      hud.feed(target.text);
+      sfx.dryFire();
+    }
+  }
   if (target.kind === 'mount' && target.usable) net.send({ t: 'm', id: target.id });
   if (target.kind === 'note') {
     hud.note(t(target.nv.def.title), t(target.nv.def.text));
@@ -1696,8 +1825,8 @@ let openNote: NoteView | null = null;
 
 function onGot(pickupId: number): void {
   const pv = world.pickups[pickupId];
-  if (!pv) return;
-  const k = pv.def.kind;
+  const k = pv ? pv.def.kind : ch6.pickedKind(pickupId);
+  if (!k) return;
   const mk = medIndex(k);
   if (mk >= 0) {
     // Count it now (the next snapshot confirms) so the tray and Q's pick are right at once.
@@ -1827,7 +1956,13 @@ function applyPlayers(list: PlayerSnap[]): void {
     me.armor = p[13] ?? 0;
     // Status bits (PSTATUS): the 'kd' / 'sheet' events set the timers; a snapshot catches one that was missed (a reconnect).
     const wasCarry = (me.status & PSTATUS.CARRY) !== 0;
+    const wasRide = (me.status & PSTATUS.RIDE) !== 0;
     me.status = p[16] ?? 0;
+    const nowRide = (me.status & PSTATUS.RIDE) !== 0;
+    if (wasRide !== nowRide) {
+      sfx.ride(nowRide);
+      if (!nowRide) me.snapPos = true;
+    }
     // A carry item went onto or off your shoulder (PSTATUS.CARRY): the sidearm comes out for as long as it is there, and
     // what you held before comes back after (down, the sidearm stays out and that weapon waits for you to get up).
     const nowCarry = (me.status & PSTATUS.CARRY) !== 0;
@@ -1864,7 +1999,7 @@ function applyPlayers(list: PlayerSnap[]): void {
         me.thr[k] = thr[k];
         me.thrAt[k] = -99;
       }
-    if (me.pinned) {
+    if (me.pinned || nowRide) {
       me.pinX = x;
       me.pinY = y;
       me.pinZ = z;
@@ -1904,11 +2039,13 @@ function onEvent(ev: GameEvent): void {
       me.carryFrom = -1;
       setSighted(false);
       ch5.clear();
+      ch6.clear();
       qx = null;
       ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0;
       ch5ui.fumbleT = 0;
       ch5ui.inhales = 0;
       ch5ui.escSt.length = 0;
+      resetCh6Ui();
       const newChapter = ch !== chapter;
       clearNades();
       loadChapter(ch);
@@ -2024,7 +2161,25 @@ function onEvent(ev: GameEvent): void {
       _end.y = ev[4];
       _end.z = ev[5];
       const w = WEAPONS[ev[2]];
-      if (m.gun && WEAPONS[m.gunW] && m.st === PSTATE.ALIVE) {
+      const mt = m.mount >= 0 ? L.def.mounts[m.mount] : undefined;
+      if (mt && w && m.st === PSTATE.ALIVE) {
+        // Matches mounts.ts pivot/tilt/gun scale (GUN_SCALE 1.8, PIVOT_Y 1.0, local offset (0, -0.06 * S, -0.05)).
+        const S = 1.8,
+          [gx, gy, gz] = gunMuzzle(w.id),
+          pitch = Math.max(MOUNT.pitchDown, Math.min(MOUNT.pitchUp, m.pitch)),
+          cp = Math.cos(pitch),
+          sp = Math.sin(pitch),
+          cy = Math.cos(m.ry),
+          sy = Math.sin(m.ry);
+        const lx = gx * S,
+          ly = (gy - 0.06) * S,
+          lz = gz * S - 0.05;
+        const y1 = ly * cp - lz * sp,
+          z1 = ly * sp + lz * cp;
+        _muz.x = mt.x + lx * cy + z1 * sy;
+        _muz.y = mt.y + 1.0 + y1;
+        _muz.z = mt.z - lx * sy + z1 * cy;
+      } else if (m.gun && WEAPONS[m.gunW] && m.st === PSTATE.ALIVE) {
         // From the muzzle of the gun the chibi is holding (as posed last frame).
         const [gx, gy, gz] = gunMuzzle(WEAPONS[m.gunW].id);
         m.gun.getWorldTransform().transformPoint(_v3.set(gx, gy, gz), _v3);
@@ -2068,11 +2223,14 @@ function onEvent(ev: GameEvent): void {
           mz: 0,
           life,
         });
-      } else fx.tracer(_muz, _end, w?.pierce > 2 ? 0.05 : 0.03);
+      } else if (w?.id === 'bubble') fx.bubbleShot(_muz, _end);
+      else if (w?.id === 'splash') fx.waterJet(_muz, _end);
+      else fx.tracer(_muz, _end, w?.pierce > 2 ? 0.05 : 0.03);
       if (w?.thrown) remotes.tossed(m);
       else {
         remotes.fired(m);
-        fx.burst(_muz, 0xffd43b, 1, 0.5, 0.16, true, 0.08, 0);
+        if (w?.id !== 'bubble' && w?.id !== 'splash')
+          fx.burst(_muz, 0xffd43b, 1, 0.5, 0.16, true, 0.08, 0);
       }
       sfx.at(m.y).shoot(ev[2], m.x, m.z);
       break;
@@ -2084,6 +2242,25 @@ function onEvent(ev: GameEvent): void {
     }
     case 'pk':
       world.setTaken(ev[1], true);
+      ch6.take(ev[1]);
+      break;
+    case 'drop':
+      ch6.drop(ev[1], ev[2], ev[3], ev[4], ev[5]);
+      hud.feed(t('Tooth Fairy dropped {item}!', { item: lootLabel(ev[2]) }));
+      break;
+    case 'pop':
+      ch6.pop(ev[1], ev[3] ?? 0, ev[2]);
+      sfx.at(ev[3] ?? 0).floatiePop(ev[1], ev[2]);
+      if (L.def.steps[step]?.kind === 'quiet' && (qx?.[1] ?? 0) === QUIET_ST.CALM)
+        hud.feed(t('Floatie popped loudly!'));
+      break;
+    case 'splash':
+      ch6.splash(ev[1], ev[3] ?? 0, ev[2]);
+      sfx.at(ev[3] ?? 0).splash(ev[1], ev[2]);
+      break;
+    case 'wash':
+      ch6.wash(ev[1], ev[2]);
+      sfx.wash();
       break;
     case 'got':
       if (ev[1] === me.id) onGot(ev[2]);
@@ -2329,6 +2506,18 @@ function onEvent(ev: GameEvent): void {
         me.vy = 4;
         me.onGround = false;
         me.trauma = 1;
+        if (time - ch6ui.floatieShoveAt >= 0.4) {
+          for (const z of zeds.values()) {
+            if (
+              z.type === ZT.FLOATIE &&
+              Math.abs(z.y - me.gy) <= MELEE_DY &&
+              Math.hypot(z.x - me.x, z.z - me.z) <= PLAYER.shoveRange + 1.2
+            ) {
+              sfx.at(z.y).floatieBoing(z.x, z.z);
+              break;
+            }
+          }
+        }
       }
       break;
     case 'horde':
@@ -2673,7 +2862,9 @@ function onEvent(ev: GameEvent): void {
                 ? 'A PILLOW PILE shuffles closer…'
                 : id === 'snorer'
                   ? 'The SNORER is blocking the tunnel…'
-                  : 'The BELL RINGER wants quiet…',
+                  : id === 'sheep'
+                    ? 'COUNTING SHEEP! Shoot the lit one!'
+                    : 'The BELL RINGER wants quiet…',
         ),
         true,
       );
@@ -2690,6 +2881,31 @@ function onEvent(ev: GameEvent): void {
       if (kind === BFX.SNORE_INHALE && ch5ui.inhales < 2) {
         ch5ui.inhales++;
         hud.banner(t('Breathing in! Pop the bubble!'));
+      }
+      // Tooth Fairy (shared/bosses.ts BFX 70..72): steal/jostle, trip, and escape feedback.
+      if (kind === BFX.TF_STEAL) {
+        const mine = a === me.id,
+          who = mine ? t('You') : (roster.get(a)?.name ?? t('A teammate'));
+        if (b > 0) {
+          if (mine) {
+            hud.banner(t('Tooth Fairy stole your loot! Shove or drop her!'), true);
+            hud.feed(t('A Tooth Fairy snatched your gear — catch her before she escapes!'));
+          } else {
+            hud.feed(t('A Tooth Fairy robbed {who} — drop her to recover the loot!', { who }));
+          }
+        } else {
+          hud.feed(
+            mine
+              ? t('A Tooth Fairy bumped you (nothing to steal)')
+              : t('A Tooth Fairy jostled {who}', { who }),
+          );
+        }
+      } else if (kind === BFX.TF_TRIP) {
+        const mine = a === me.id,
+          who = mine ? t('You') : (roster.get(a)?.name ?? t('A teammate'));
+        hud.feed(t('{who} tripped the Tooth Fairy!', { who }));
+      } else if (kind === BFX.TF_ESCAPE) {
+        hud.feed(t('The Tooth Fairy escaped with the loot!'));
       }
       break;
     }
@@ -2720,7 +2936,7 @@ function onEvent(ev: GameEvent): void {
               ? ni === 0
                 ? t('Campaign complete! Back to chapter 1…')
                 : t('Chapter {n} complete! Back to {title}…', {
-                    n: next.no,
+                    n: cur?.no ?? next.no,
                     title: chapterName(ni),
                   })
               : next.part
@@ -2763,9 +2979,11 @@ net.onMessage = (m: ServerMsg) => {
         carryFrom: -1,
       });
       ch5.clear();
+      ch6.clear();
       qx = null;
       ch5ui.escSt.length = 0;
       ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0;
+      resetCh6Ui();
       clearThrowables();
       vm.setWeapon(0);
       for (const pv of world.pickups) world.setTaken(pv.def.id, false);
@@ -2798,6 +3016,8 @@ net.onMessage = (m: ServerMsg) => {
       qc = m.qc;
       qx = m.qx ?? null;
       ch5.vehicles(m.vh);
+      ch6.ducks(m.dk);
+      sfx.ducks(m.dk);
       setGate(m.gt ?? null);
       if (m.g !== doors) {
         doors = m.g;
@@ -2940,7 +3160,7 @@ function enterRange(): void {
   $('leaverange').hidden = false;
   hud.banner(t('Shooting range'));
   hud.feed(t('Take anything off the rack behind you (E): it never runs out'));
-  hud.feed(t('1 2 3: gun / sidearm / close-in · 4 5: throwables · X: clear stats · Esc: leave'));
+  hud.feed(t('1 2 3: gun / sidearm / close-in · 4 5 6: throwables · X: clear stats · Esc: leave'));
   enterGame();
 }
 
@@ -3020,6 +3240,7 @@ function enterStep(i: number, announce: boolean): void {
   qx = null;
   ch5.step();
   ch5ui.splitBy[0] = ch5ui.splitBy[1] = 0;
+  resetCh6Ui();
   world.setStep(i);
   const s = L.def.steps[i];
   if (!s) return;
@@ -3136,6 +3357,13 @@ function waypointTarget(): { x: number; z: number; y?: number } | null {
       }
     }
     return best;
+  }
+  if (s.kind === 'ride') {
+    if (onRide()) return null;
+    if ((qx?.[0] ?? RIDE_ST.IDLE) === RIDE_ST.IDLE && s.target !== undefined)
+      return L.def.pickups[s.target] ?? s.at;
+    if (s.area && L.inRect(me.x, me.gy, me.z, s.area)) return null;
+    return s.at;
   }
   if ((s.kind === 'reach' || s.kind === 'gather') && s.area && L.inRect(me.x, me.gy, me.z, s.area))
     return null;
@@ -3312,7 +3540,9 @@ function updateMe(dt: number): void {
   let f = 0,
     s = 0;
   const manned = me.mount >= 0 && !!L.def.mounts[me.mount];
-  const canMove = on && !manned && !root;
+  const seated = onRide();
+  if (!on || root || seated) jumpBuf = 0;
+  const canMove = on && !manned && !root && !seated;
   const jump = canMove && me.onGround && (keys.has('Space') || jumpBuf > 0);
   me.crouched =
     canMove && me.onGround && !jump && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
@@ -3364,12 +3594,13 @@ function updateMe(dt: number): void {
     x0 = me.x,
     z0 = me.z;
   if (alive) {
-    // Held: the server moves you (dragged by a Snatcher, steered by a Piggyback); ease toward where it has you.
-    if (me.pinned) {
+    // Held: the server moves you (dragged by a Snatcher, steered by a Piggyback, or seated on Dream Wheel); ease toward where it has you.
+    if (me.pinned || (me.status & PSTATUS.RIDE) !== 0) {
       const pk = Math.min(1, dt * 14);
       me.x += (me.pinX - me.x) * pk;
       me.z += (me.pinZ - me.z) * pk;
       me.gy += (me.pinY - me.gy) * pk;
+      me.y = me.gy;
       me.vx = me.vz = me.kx = me.kz = 0;
     } else if (manned) {
       const st = seatOf(me.mount);
@@ -3396,32 +3627,38 @@ function updateMe(dt: number): void {
     me.kz *= Math.max(0, 1 - dt * 5);
     // Jumps (and knockback) lift you off whatever floor you are on; you land back on it.
     // Held Space keeps hopping; a buffered press (jumpBuf) catches taps that came and went between two frames.
-    if (jump) {
-      me.vy = 6.4;
-      me.onGround = false;
-      jumpBuf = 0;
-    }
-    jumpBuf = Math.max(0, jumpBuf - dt);
-    me.vy -= 19 * dt;
-    me.jy += me.vy * dt;
-    if (me.jy <= 0) {
-      if (!me.onGround) sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z));
+    if (seated) {
       me.jy = 0;
       me.vy = 0;
       me.onGround = true;
-    }
-    // Footsteps every stride on the ground.
-    if (me.onGround) {
-      me.stride += Math.hypot(me.vx, me.vz) * dt;
-      if (me.stride > 1.8) {
-        me.stride = 0;
-        sfx.step(indoorAt(me.x, me.gy, me.z));
+    } else {
+      if (jump) {
+        me.vy = 6.4;
+        me.onGround = false;
+        jumpBuf = 0;
+      }
+      jumpBuf = Math.max(0, jumpBuf - dt);
+      me.vy -= 19 * dt;
+      me.jy += me.vy * dt;
+      if (me.jy <= 0) {
+        if (!me.onGround) sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z));
+        me.jy = 0;
+        me.vy = 0;
+        me.onGround = true;
+      }
+      // Footsteps every stride on the ground.
+      if (me.onGround) {
+        me.stride += Math.hypot(me.vx, me.vz) * dt;
+        if (me.stride > 1.8) {
+          me.stride = 0;
+          sfx.step(indoorAt(me.x, me.gy, me.z));
+        }
       }
     }
-    // Zombies are solid: get shouldered out of them (not while one has hold of you; only on your floor).
+    // Zombies are solid: get shouldered out of them (not while one has hold of you or seated; only on your floor).
     // In a crowd the pushes add up: move by their sum, but never further than the deepest single overlap
     // (summed in full, a pack of 70 shoved you 15 m in a second).
-    if (!me.pinned && !manned) {
+    if (!me.pinned && !manned && !seated) {
       let px = 0,
         pz = 0,
         deepest = 0;
@@ -3444,7 +3681,7 @@ function updateMe(dt: number): void {
     }
     // Escorted vehicles are solid and not in the walk grid (docs/ch5-contract.md): step out of every car's box, where it is
     // drawn now (shared/quests.ts pushOut), through your own collision so a rolling bus never puts you into a wall.
-    if (!me.pinned && !manned)
+    if (!me.pinned && !manned && !seated)
       for (const v of L.def.vehicles) {
         if (Math.abs(v.y - me.gy) > 1.6) continue;
         const s = ch5.carS(v.id);
@@ -3476,7 +3713,7 @@ function updateMe(dt: number): void {
     // Teammates are soft: ease apart from one you stand inside (each client pushes itself, so the two of
     // you part halfway each). Standing in one put your eye inside their model and the screen went black.
     // Not off a downed one (you crouch over them to help them up) or while held.
-    if (!me.pinned && !manned)
+    if (!me.pinned && !manned && !seated)
       for (const m of mates.values()) {
         if (m.st !== PSTATE.ALIVE || !m.chibi.group.enabled || Math.abs(m.y - me.gy) > 1.2)
           continue;
@@ -3503,8 +3740,13 @@ function updateMe(dt: number): void {
   // Stairs and ladders are smooth slopes and the camera rides them as they are; a sudden floor change
   // (stepping up onto a ledge) is eased out of the camera instead of snapping it.
   const dg = me.gy - gy0;
-  if (Math.abs(dg) > 2.2 * Math.hypot(me.x - x0, me.z - z0) + 0.05 && Math.abs(dg) < STOREY / 2)
+  if (
+    !seated &&
+    Math.abs(dg) > 2.2 * Math.hypot(me.x - x0, me.z - z0) + 0.05 &&
+    Math.abs(dg) < STOREY / 2
+  )
     camDip -= dg;
+  if (seated) camDip = 0;
   camDip *= Math.exp(-dt * 14);
   me.y = me.gy + me.jy;
 
@@ -3580,7 +3822,7 @@ function updateMe(dt: number): void {
   }
 
   // Revive channel.
-  target = on && !manned && !root ? findTarget() : null;
+  target = on && !manned && !root && !seated ? findTarget() : null;
   const wantRevive = target?.kind === 'revive' && keys.has('KeyE') ? target.mate.id : 0;
   if (wantRevive !== me.reviving) {
     me.reviving = wantRevive;
@@ -3868,6 +4110,13 @@ function listen(dt: number): void {
   const h = Math.hypot(_fwd.x, _fwd.z) || 1;
   sfx.setScene(range || isTestRoom(chapter) ? -1 : chapter);
   if (inGame && !range) radioAudio(dt);
+  const actStep = inGame && !range ? L.def.steps[step] : undefined;
+  const qNoise = actStep?.kind === 'quiet' && qx ? Math.max(0, Math.min(1, qx[0] ?? 0)) : undefined;
+  const qTrip = actStep?.kind === 'quiet' && qx ? (qx[1] ?? 0) === QUIET_ST.TRIPPED : undefined;
+  const rProg =
+    actStep?.kind === 'ride' && qx && (qx[0] ?? 0) === RIDE_ST.RUNNING
+      ? Math.max(0, Math.min(1, qx[1] ?? 0))
+      : undefined;
   sfx.update(dt, {
     x: cam.x,
     z: cam.z,
@@ -3886,6 +4135,9 @@ function listen(dt: number): void {
     torch: inGame && torchOn && me.st === PSTATE.ALIVE,
     buzz: inGame && me.st === PSTATE.ALIVE ? me.buzzT : 0, // sound: the Espresso hum (seconds left)
     tunnel: inGame && !range && inTunnel(),
+    ...(qNoise !== undefined ? { quiet: qNoise, quietTripped: qTrip } : {}),
+    ...(rProg !== undefined ? { ride: rProg } : {}),
+    riding: inGame && onRide(),
   });
 }
 
@@ -3893,11 +4145,16 @@ function listen(dt: number): void {
 const team: MateView[] = [];
 function updateHud(dt: number): void {
   const w = WEAPONS[me.weapon];
-  hud.setHealth(me.hp, me.st, me.armor, ARMOR.max);
-  hud.setMeds(me.meds, me.medSel);
   // In hand: a gun shows its magazine, a close-in weapon nothing, a throwable how many you have left.
   const held = heldThrowable();
-  if (w.slot === 'mount')
+  const tk = held >= 0 ? held : throwSel();
+  const throwChip =
+    tk >= 0 && me.thr[tk] > 0 ? `${t(WEAPONS[THROWABLES[tk]].name)} ×${me.thr[tk]}` : '';
+  const throwKinds = me.thr.filter((n) => n > 0).length;
+  hud.setHealth(me.hp, me.st, me.armor, ARMOR.max, throwChip, throwKinds > 1 ? 'G · T' : 'G');
+  hud.setMeds(me.meds, me.medSel);
+  if (w.slot === 'mount') {
+    const heat = me.reloadT > 0 ? me.reloadT / w.reload : (w.mag - me.mag[me.weapon]) / w.mag;
     hud.setAmmo(
       me.reloadT > 0 ? `${t(w.name)} · ${t('cooling…')}` : t(w.name),
       me.mag[me.weapon],
@@ -3908,8 +4165,11 @@ function updateHud(dt: number): void {
       0,
       t(WEAPONS[me.sidearm].name),
       me.melee >= 0 ? t(WEAPONS[me.melee].name) : '',
+      [],
+      w.id,
+      heat,
     );
-  else
+  } else {
     hud.setAmmo(
       w.scope && !me.scoped && !touch.enabled ? `${t(w.name)} · ${t('MMB: scope')}` : t(w.name),
       w.melee ? Infinity : held >= 0 ? me.thr[held] : me.mag[me.weapon],
@@ -3921,7 +4181,10 @@ function updateHud(dt: number): void {
       t(WEAPONS[me.sidearm].name),
       me.melee >= 0 ? t(WEAPONS[me.melee].name) : '',
       me.thr.map((n, k) => (n > 0 ? `${t(WEAPONS[THROWABLES[k]].name)} ×${n}` : '')),
+      w.id,
+      -1,
     );
+  }
   let n = 0;
   for (const m of mates.values()) {
     const v =
@@ -3971,7 +4234,8 @@ function updateHud(dt: number): void {
     hud.note(null);
     openNote = null;
   }
-  hud.crosshair(me.st === PSTATE.ALIVE || downShooter(), me.sighted);
+  hud.crosshair(me.st === PSTATE.ALIVE || downShooter(), me.sighted, w.id);
+  hud.riding(onRide());
   hud.spread((me.crouched ? 3 : 6) + shotSpread() * 260);
   const solo = roster.size <= 1;
   hud.spectate(
@@ -4039,7 +4303,7 @@ function updateHud(dt: number): void {
     hud.prompt(
       me.mount >= 0 && me.st === PSTATE.ALIVE
         ? `<kbd>E</kbd> ${t('Let go')}`
-        : target?.kind === 'pickup' || target?.kind === 'mount'
+        : target?.kind === 'pickup' || target?.kind === 'mount' || target?.kind === 'drop'
           ? target.usable
             ? `<kbd>E</kbd> ${target.text}`
             : target.text
@@ -4073,6 +4337,42 @@ const ch5ui = {
   /** The ESCORT_ST each vehicle's view was last given (ch5.escort), -1: none yet. */ escSt:
     [] as number[],
 };
+/** Chapter 6 UI bookkeeping: quiet trip edge, throttled tips, Floatie shove timing. */
+const ch6ui = {
+  quietSeen: false,
+  quietTripped: false,
+  sheepUnlitTipAt: -99,
+  floatieTipAt: -99,
+  floatieShoveAt: -99,
+};
+function resetCh6Ui(): void {
+  ch6ui.quietSeen = false;
+  ch6ui.quietTripped = false;
+}
+function lootLabel(kind: LootKind): string {
+  const mk = medIndex(kind);
+  if (mk >= 0) return t(MEDS[mk].name);
+  if (kind === 'armor') return t('Pillow Vest');
+  if (kind === 'ammo') return t('Ammo');
+  const wi = weaponIndex(kind as WeaponId);
+  return wi >= 0 ? t(WEAPONS[wi].name) : t(kind);
+}
+function activeLitSheep(): number {
+  for (const z of zeds.values()) {
+    if (z.type === ZT.SHEEP && sheepLit(z.aux)) return sheepNum(z.aux);
+  }
+  return 0;
+}
+function tipUnlitSheep(): void {
+  if (time - ch6ui.sheepUnlitTipAt < 6) return;
+  ch6ui.sheepUnlitTipAt = time;
+  const lit = activeLitSheep();
+  hud.feed(
+    lit > 0
+      ? t('Unlit sheep resists damage — shoot #{n}!', { n: lit })
+      : t('Unlit sheep resists damage — shoot the lit one!'),
+  );
+}
 /** How many drums a hold's carry gates want in all (0: this step has none). */
 const gateDrums = (s: { gates?: { carry?: number }[] } | undefined): number =>
   Math.max(0, ...(s?.gates ?? []).map((g) => g.carry ?? 0));
@@ -4251,6 +4551,30 @@ function updateQuestHud(): void {
     );
     return;
   }
+  if (s.kind === 'quiet' && qx) {
+    const noise01 = Math.max(0, Math.min(1, qx[0] ?? 0));
+    const tripped = (qx[1] ?? 0) === QUIET_ST.TRIPPED;
+    if (ch6ui.quietSeen && tripped && !ch6ui.quietTripped) sfx.quietTrip();
+    ch6ui.quietSeen = true;
+    ch6ui.quietTripped = tripped;
+    hud.quiet(noise01, tripped);
+    return;
+  }
+  if (s.kind === 'ride' && qx) {
+    hud.ride(qx[1] ?? 0, (qx[0] ?? 0) === RIDE_ST.RUNNING, onRide());
+    return;
+  }
+  let sheepLeft = 0;
+  let sheepLitNum = 0;
+  for (const z of zeds.values()) {
+    if (z.type !== ZT.SHEEP) continue;
+    sheepLeft++;
+    if (sheepLit(z.aux)) sheepLitNum = sheepNum(z.aux);
+  }
+  if (sheepLeft > 0) {
+    hud.sheep(sheepLitNum, sheepLeft);
+    return;
+  }
   hud.quest(null);
 }
 
@@ -4293,6 +4617,7 @@ app.on('update', (dt: number) => {
     });
     mounts.update(dt, mountAim);
     ch5.update(dt, { myId: me.id, x: me.x, y: me.y, z: me.z, yaw: me.yaw });
+    ch6.update(dt);
     // Sound: each vehicle's engine, where its lead car is drawn, at the speed it is drawn moving (audio.ts vehicle).
     for (const v of L.def.vehicles) {
       const p = ch5.lead(v.id),
@@ -4326,7 +4651,7 @@ app.on('update', (dt: number) => {
   }
   world.update(time, dt, cam.x, cam.y, cam.z);
   traps.update(time, dt, cam.x, cam.y, cam.z);
-  pieces.update(time, dt, step, inGame && holdout >= 0);
+  pieces.update(time, dt, step, inGame && holdout >= 0, qx);
   listen(dt);
   fx.update(dt, cam.rot);
   way.update(dt);
@@ -4428,6 +4753,7 @@ if (DEBUG)
       },
       /** Dev server: a signature boss ('snacker' | 'nurse' | 'pillow' | 'bell', or its ZT id) `ahead` m in front of you. */ boss: spawnBoss,
       /** Chapter 5's quest view (vehicles, carry items, switches). */ ch5,
+      /** Chapter 6's runtime view (drops, ducks, bubbles). */ ch6,
       state: () => ({ inGame, locked, ended, chapter, step, qc, qx, doors, holdout, serverState }),
     },
   });

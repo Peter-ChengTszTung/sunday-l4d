@@ -11,4 +11,6 @@ export const PVS: Record<string, (() => Promise<{ default: string }>) | undefine
   ch4: () => import('./ch4'),
   ch5a: () => import('./ch5a'),
   ch5b: () => import('./ch5b'),
+  ch6a: () => import('./ch6a'),
+  ch6b: () => import('./ch6b'),
 };

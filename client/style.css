@@ -381,6 +381,36 @@ canvas#game {
 #quest.bad #qfill {
   background: repeating-linear-gradient(45deg, var(--yellow) 0 6px, var(--ink) 6px 12px);
 }
+/* Chapter 6 quests: quiet noise meter (green -> amber -> red), Dream Wheel ride progress, Counting Sheep counter. */
+#quest[data-kind='quiet'],
+#quest[data-kind='ride'] {
+  min-width: min(360px, 94vw);
+}
+#quest[data-kind='quiet'] #qfill,
+#quest[data-kind='quiet'].bad #qfill {
+  background: var(--noise-c, var(--green));
+  transition:
+    width 0.14s linear,
+    background 0.14s linear;
+}
+#quest[data-kind='quiet'].warn {
+  border-color: var(--yellow);
+}
+#quest[data-kind='quiet'].warn #qnum {
+  color: #ff9f1c;
+  animation: pulse 0.45s infinite alternate;
+}
+#quest[data-kind='ride'] #qfill {
+  background: var(--teal);
+  transition: width 0.18s linear;
+}
+#quest[data-kind='sheep'] #qicon {
+  background: #fff3b0;
+}
+#quest[data-kind='sheep'] #qtext {
+  color: var(--yellow);
+  font-size: 17px;
+}
 #qpips {
   display: flex;
   gap: 6px;
@@ -680,6 +710,25 @@ canvas#game {
   }
 }
 #crosshair.sighted i {
+  display: none;
+}
+#crosshair.bubble i {
+  background: #8be9fd;
+}
+#crosshair.bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--gap) * 2 + 6px);
+  height: calc(var(--gap) * 2 + 6px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(139, 233, 253, 0.85);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  pointer-events: none;
+}
+#crosshair.bubble.sighted::after {
   display: none;
 }
 /* Daylight maps (hud.ts day): cream and yellow text over a bright sky or a pale road needs more than a 2 px outline. */
@@ -1085,6 +1134,27 @@ canvas#game {
 #wname {
   font-size: 13px;
   color: var(--yellow);
+}
+#ammo.bubble #wname {
+  color: #8be9fd;
+}
+#aheat {
+  height: 8px;
+  margin-top: 5px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #3a3050;
+  overflow: hidden;
+}
+#aheatfill {
+  display: block;
+  height: 100%;
+  width: var(--p, 0%);
+  background: var(--heat-c, var(--teal));
+  border-right: 2px solid var(--ink);
+  transition:
+    width 0.1s linear,
+    background 0.14s linear;
 }
 #acount b {
   font-size: 40px;
@@ -2117,8 +2187,18 @@ body.touch #meds .med.sel {
 }
 body.touch #meds .med small,
 body.touch #meds .medkey,
-body.touch #carrykey {
+body.touch #carrykey,
+body.touch #throwable small {
   display: none;
+}
+body.touch #throwable {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+body.riding #tstick,
+body.riding #tjump {
+  opacity: 0.25;
 }
 body.touch #status {
   flex-wrap: wrap;
@@ -2155,13 +2235,15 @@ body.touch #status {
   #holdout.stall,
   #team .mate.down,
   #wayhint.nope,
-  #helps .help i {
+  #helps .help i,
+  #quest[data-kind='quiet'].warn #qnum {
     animation: none;
   }
   #waycd .fg,
   #qfill,
   .qsw i,
-  #buzz u {
+  #buzz u,
+  #aheatfill {
     transition: none;
   }
 }

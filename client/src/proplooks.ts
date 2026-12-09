@@ -2914,6 +2914,365 @@ export function drawPropLook(
         );
       return true;
     }
+    case 'float': {
+      // Pastel-skirted Snoozle parade float: deck, scalloped rose bunting, driver booth, arch & giant mascot sheep.
+      const w = Math.min(wid - 0.15, 2.8),
+        l = Math.max(2.0, len - 0.2),
+        deckC = col ?? 0xffd6e3;
+      // Undercarriage & 4 parade tires
+      B(DK, 0, 0.28, 0, w - 0.4, 0.24, l - 0.4, 'box');
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1]) wheel(DK, sx * (w * 0.44), 0.36, sz * (l * 0.32), 0.36, 0.24);
+      // Skirted float chassis & cream trim band
+      B(deckC, 0, 0.8, 0, w, 0.85, l, 'box');
+      B(0xfff3b0, 0, 1.25, 0, w + 0.06, 0.12, l + 0.06, 'box');
+      // Scalloped rose bunting panels along both flanks (proud by 0.03m)
+      for (const sx of [-1, 1]) {
+        const n = Math.max(3, Math.floor(l / 1.1));
+        for (let i = 0; i < n; i++) {
+          const z = -l / 2 + ((i + 0.5) / n) * l;
+          E(0xf08fb2, sx * (w / 2 + 0.04), 0.78, z, 0.06, 0.28, (l / n) * 0.44, 'none');
+          lit(ball, 0xfff3b0, trs(sx * (w / 2 + 0.06), 1.18, z, 0, 0, 0, 0.065, 0.065, 0.065));
+        }
+      }
+      // Forward driver booth & canopy (-Z)
+      B(0x2bb3c2, 0, 1.72, -l * 0.28, w * 0.72, 0.85, Math.min(1.8, l * 0.32), 'box');
+      B(DK, 0, 1.78, -l * 0.28 - Math.min(0.9, l * 0.16) - 0.02, w * 0.56, 0.46, 0.04, 'none');
+      // Pastel star arch over center
+      for (const sx of [-1, 1]) {
+        B(0xf08fb2, sx * (w * 0.42), 2.0, -0.2, 0.14, 1.4, 0.14, 'box');
+        lit(ball, 0xffd43b, trs(sx * (w * 0.42), 2.72, -0.2, 0, 0, 0, 0.11, 0.11, 0.11));
+      }
+      B(0xfff3b0, 0, 2.68, -0.2, w * 0.92, 0.18, 0.18, 'box');
+      // Giant Snoozle sheep mascot sculpture on the rear deck (+Z)
+      const sz = l * 0.18;
+      E(0xf4f0ff, 0, 1.82, sz, 0.72, 0.58, 0.82, 'smooth');
+      E(0xf4f0ff, -0.45, 1.88, sz - 0.18, 0.42, 0.38, 0.42, 'smooth');
+      E(0xf4f0ff, 0.45, 1.88, sz - 0.18, 0.42, 0.38, 0.42, 'smooth');
+      E(0xcdb8ff, 0, 2.38, sz - 0.38, 0.42, 0.38, 0.4, 'smooth');
+      E(0xf4f0ff, 0, 2.58, sz - 0.25, 0.44, 0.26, 0.4, 'smooth');
+      for (const sx of [-1, 1]) {
+        E(0xf7b2d9, sx * 0.46, 2.38, sz - 0.38, 0.22, 0.09, 0.12, 'smooth');
+        E(0x8f61bd, sx * 0.14, 2.42, sz - 0.74, 0.09, 0.04, 0.04, 'none');
+      }
+      halo(0, 2.7, -0.2, 2.4, 0xfff3b0, night * 0.6 + 0.25);
+      return true;
+    }
+    case 'lifeguard': {
+      // Stilted boardwalk lifeguard tower: timber deck/locker, cream cabin, teal slant roof, porch rail, buoy, "01" sign.
+      faceOut();
+      const w = Math.min(wid - 0.15, 3.6),
+        l = Math.min(len - 0.15, 3.6);
+      // Solid timber base locker (keeps sight/PROP_TOP consistent) + protruding corner pilings
+      B(0x8a5a3c, 0, 0.55, 0.15, w - 0.5, 1.1, l - 0.7, 'box');
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1])
+          B(0x5a3a24, sx * (w * 0.44), 0.62, sz * (l * 0.44), 0.22, 1.24, 0.22, 'box');
+      // Timber lookout deck + front boardwalk steps (-Z)
+      B(0xc89d6c, 0, 1.16, 0, w, 0.14, l, 'box');
+      for (let i = 0; i < 4; i++)
+        B(0xb08456, 0, 0.16 + i * 0.25, -l / 2 - 0.45 + i * 0.15, w * 0.52, 0.12, 0.32, 'box');
+      // Porch railing
+      for (const sx of [-1, 1]) B(0xf4dfb4, sx * (w * 0.44), 1.6, -l * 0.36, 0.1, 0.76, 0.1, 'box');
+      B(0xf4dfb4, 0, 1.94, -l * 0.45, w * 0.9, 0.09, 0.09, 'box');
+      // Cream clapboard watch cabin (up to 2.55m) + shutters + teal pitched roof
+      const cw = w * 0.78,
+        cl = l * 0.62,
+        cz = l * 0.14;
+      B(0xf4dfb4, 0, 1.86, cz, cw, 1.32, cl, 'box');
+      for (const y of [1.45, 1.85, 2.25]) B(0xd8c094, 0, y, cz, cw + 0.04, 0.05, cl + 0.04, 'none');
+      B(DK, 0, 1.98, cz - cl / 2 - 0.02, cw * 0.68, 0.48, 0.04, 'none');
+      for (const sx of [-1, 1])
+        B(DK, sx * (cw / 2 + 0.02), 1.98, cz, 0.04, 0.48, cl * 0.56, 'none');
+      B(0x2bb3c2, 0, 2.66, cz - 0.08, cw + 0.45, 0.22, cl + 0.55, 'box');
+      B(0x1f8c99, 0, 2.86, cz - 0.08, cw * 0.7, 0.2, cl * 0.7, 'box');
+      // Bright orange rescue ring buoy on front wall + "01" station plate
+      b.add(
+        ring(0.14, 0.28, 14),
+        0xff5a5a,
+        at(trs(cw * 0.34, 1.65, cz - cl / 2 - 0.06, Math.PI / 2, 0, 0)),
+        'none',
+      );
+      b.add(
+        ring(0.14, 0.285, 14),
+        0xfff8f4,
+        at(trs(cw * 0.34, 1.65, cz - cl / 2 - 0.07, Math.PI / 2, 0, 0, 0.35, 1, 0.35)),
+        'none',
+      );
+      kit?.sign(
+        '01',
+        at(trs(-cw * 0.22, 1.68, cz - cl / 2 - 0.05, 0, Math.PI, 0)),
+        0.55,
+        0.35,
+        0x1a1226,
+        0xfff3b0,
+      );
+      return true;
+    }
+    case 'carousel': {
+      // Tiered cream/rose carousel platform, fluted center column, miniature Snoozle figures on brass poles, circus canopy.
+      const R = Math.min(wid, len) * 0.48;
+      C(0xfff3b0, 0, 0.14, 0, R, 0.28, 'smooth');
+      C(0xf08fb2, 0, 0.34, 0, R * 0.92, 0.16, 'smooth');
+      // Fluted central core column
+      C(0xf4f0ff, 0, 1.9, 0, Math.max(0.45, R * 0.24), 3.1, 'smooth');
+      C(0xf08fb2, 0, 0.75, 0, Math.max(0.52, R * 0.28), 0.35, 'smooth');
+      C(0xffd43b, 0, 3.15, 0, Math.max(0.52, R * 0.28), 0.24, 'smooth');
+      // 6 brass poles with alternating miniature sheep & yellow ducks
+      const count = 6,
+        pr = R * 0.72;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2,
+          px = Math.cos(a) * pr,
+          pz = Math.sin(a) * pr,
+          bob = (i % 2) * 0.24;
+        rod(BRASS, [px, 0.42, pz], [px, 3.35, pz], 0.045, 'smooth');
+        if (i % 2 === 0) {
+          E(0xf4f0ff, px, 1.25 + bob, pz, 0.3, 0.24, 0.38, 'smooth');
+          E(0xcdb8ff, px, 1.56 + bob, pz - 0.22, 0.18, 0.18, 0.18, 'smooth');
+        } else {
+          E(0xffd43b, px, 1.25 + bob, pz, 0.28, 0.22, 0.36, 'smooth');
+          E(0xff7a1a, px, 1.48 + bob, pz - 0.32, 0.14, 0.07, 0.14, 'none');
+        }
+      }
+      // Scalloped tent canopy & marquee lights
+      C(0xf08fb2, 0, 3.45, 0, R * 0.98, 0.32, 'smooth');
+      b.add(cone, 0xfff3b0, at(trs(0, 4.15, 0, 0, 0, 0, R * 1.02, 1.15, R * 1.02)), 'smooth', 0.02);
+      b.add(
+        cone,
+        0xf08fb2,
+        at(trs(0, 4.25, 0, 0, Math.PI / 6, 0, R * 0.72, 1.05, R * 0.72)),
+        'none',
+      );
+      C(0xffd43b, 0, 4.95, 0, 0.12, 0.5, 'smooth');
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        lit(
+          ball,
+          i % 2 ? 0xfff3b0 : 0xffd6e3,
+          trs(Math.cos(a) * R * 0.95, 3.46, Math.sin(a) * R * 0.95, 0, 0, 0, 0.09, 0.09, 0.09),
+        );
+      }
+      halo(0, 3.6, 0, R * 1.4, 0xffd6e3, night * 0.6 + 0.3);
+      return true;
+    }
+    case 'mirror': {
+      // Opaque framed silver-blue funhouse mirror panel with diagonal white sheen and pink/gold marquee crest.
+      const w = Math.max(0.5, wid - 0.08),
+        l = Math.max(0.8, len - 0.08);
+      // Solid opaque core & gilt border
+      B(0x2e2166, 0, 1.18, 0, w, 2.36, l, 'box');
+      B(0xffd43b, 0, 2.42, 0, w + 0.08, 0.18, l + 0.08, 'box');
+      B(0xf08fb2, 0, 0.14, 0, w + 0.08, 0.28, l + 0.08, 'box');
+      // Mirror panels & crisp diagonal reflection sheen on long faces
+      const alongZ = len >= wid;
+      if (alongZ) {
+        for (const sx of [-1, 1]) {
+          B(0xcfe8f2, sx * (w / 2 + 0.02), 1.28, 0, 0.04, 1.92, l - 0.28, 'none');
+          b.add(
+            cube,
+            0xffffff,
+            at(trs(sx * (w / 2 + 0.045), 1.32, 0, 0.55, 0, 0, 0.02, 1.5, 0.14)),
+            'none',
+          );
+          for (const sz of [-1, 1])
+            B(0xf08fb2, sx * (w / 2 + 0.02), 1.28, sz * (l * 0.44), 0.12, 2.1, 0.14, 'box');
+        }
+        for (let i = 0; i < 3; i++) {
+          const z = (i - 1) * (l * 0.34);
+          lit(ball, 0xfff3b0, trs(0, 2.58, z, 0, 0, 0, 0.09, 0.09, 0.09));
+        }
+      } else {
+        for (const sz of [-1, 1]) {
+          B(0xcfe8f2, 0, 1.28, sz * (l / 2 + 0.02), w - 0.28, 1.92, 0.04, 'none');
+          b.add(
+            cube,
+            0xffffff,
+            at(trs(0, 1.32, sz * (l / 2 + 0.045), 0, 0, 0.55, 0.14, 1.5, 0.02)),
+            'none',
+          );
+          for (const sx of [-1, 1])
+            B(0xf08fb2, sx * (w * 0.44), 1.28, sz * (l / 2 + 0.02), 0.14, 2.1, 0.12, 'box');
+        }
+        for (let i = 0; i < 3; i++) {
+          const x = (i - 1) * (w * 0.34);
+          lit(ball, 0xfff3b0, trs(x, 2.58, 0, 0, 0, 0, 0.09, 0.09, 0.09));
+        }
+      }
+      return true;
+    }
+    case 'ferris': {
+      // Monumental Dream Wheel A-frame support tower & boarding deck (wheel & gondolas animate in setpieces.ts).
+      const hubH = 10.5,
+        spanX = Math.max(1.2, wid * 0.42),
+        spanZ = Math.max(1.8, len * 0.42);
+      // Boarding gantry base & safety railings
+      B(0xc89d6c, 0, 0.2, 0, wid * 0.92, 0.4, len * 0.92, 'box');
+      B(0xf08fb2, 0, 0.46, 0, wid * 0.86, 0.12, len * 0.86, 'box');
+      // Twin splayed A-frame trusses straddling the wheel plane (axle along local X, wheel rotates in local Z-Y)
+      for (const sx of [-1, 1]) {
+        const tx = sx * spanX;
+        rod(0x2bb3c2, [tx, 0.4, -spanZ], [tx, hubH, 0], 0.2, 'smooth');
+        rod(0x2bb3c2, [tx, 0.4, spanZ], [tx, hubH, 0], 0.2, 'smooth');
+        // Horizontal cross-ties & gold accent bulbs
+        for (const q of [0.35, 0.68])
+          rod(
+            0xfff3b0,
+            [tx, 0.4 + (hubH - 0.4) * q, -spanZ * (1 - q)],
+            [tx, 0.4 + (hubH - 0.4) * q, spanZ * (1 - q)],
+            0.11,
+            'smooth',
+          );
+        C(0xffd43b, tx, hubH, 0, 0.44, 0.36, 'smooth');
+        lit(ball, 0xfff3b0, trs(tx, hubH, 0, 0, 0, 0, 0.24, 0.24, 0.24));
+      }
+      // Horizontal axle drum spanning between the two A-frames
+      wheel(STEEL, 0, hubH, 0, 0.26, spanX * 2.15);
+      halo(0, hubH, 0, 3.2, 0xffd6e3, night * 0.6 + 0.3);
+      return true;
+    }
+    case 'highstriker': {
+      // Padded carnival striker pad + rubber mallet + tall slender gilt/teal column + graduated score pips + brass bell.
+      C(0xe8413c, 0, 0.18, 0, 0.68, 0.36, 'smooth');
+      C(0xfff3b0, 0, 0.39, 0, 0.56, 0.08, 'smooth');
+      C(DK, 0, 0.44, -0.34, 0.22, 0.06, 'smooth');
+      // Mallet resting beside the striker pad
+      rod(0x8a5a3c, [-0.52, 0.45, -0.35], [-0.42, 0.45, 0.25], 0.035, 'smooth');
+      wheel(0xf08fb2, -0.53, 0.45, -0.38, 0.12, 0.24);
+      // Tall slender tower column + graduated neon score pips + crown bell
+      B(0x2bb3c2, 0, 2.45, 0.12, 0.26, 4.3, 0.18, 'box');
+      B(0xffd43b, 0, 2.45, 0.02, 0.12, 4.1, 0.04, 'none');
+      for (let i = 0; i < 7; i++)
+        lit(
+          ball,
+          i > 4 ? 0xf08fb2 : 0xfff3b0,
+          trs(0, 0.9 + i * 0.52, -0.02, 0, 0, 0, 0.065, 0.065, 0.065),
+        );
+      // Crown brass bell
+      C(0xffd43b, 0, 4.72, 0.06, 0.26, 0.3, 'smooth');
+      E(0xffe066, 0, 4.9, 0.06, 0.16, 0.14, 0.16, 'smooth');
+      halo(0, 4.75, 0.06, 1.4, 0xffd43b, night * 0.6 + 0.35);
+      return true;
+    }
+    case 'tanker13': {
+      // Coast-line Dreamwell rail tank car (Tanker 13): rail sleepers/tracks, steel bogies, lavender tank, "NO. 13" sign.
+      const R = Math.min(wid / 2 - 0.15, 1.3),
+        cy = 0.75 + R,
+        tl = Math.max(2.2, len - 0.6);
+      // Rails & wooden sleepers
+      for (let z = -len / 2 + 0.35; z <= len / 2 - 0.3; z += 0.7)
+        B(0x6b452e, 0, 0.05, z, wid * 0.86, 0.1, 0.22, 'box');
+      for (const sx of [-1, 1]) B(STEEL, sx * 0.72, 0.13, 0, 0.1, 0.08, len, 'box');
+      // Steel chassis bolster, bogies & flanged rail wheels
+      B(DK, 0, 0.62, 0, wid * 0.68, 0.22, len - 0.4, 'box');
+      for (const sz of [-1, 1]) {
+        const bz = sz * (len * 0.34);
+        B(DK, 0, 0.45, bz, wid * 0.74, 0.22, 1.4, 'box');
+        for (const dz of [-0.42, 0.42])
+          for (const sx of [-1, 1]) wheel(STEEL, sx * 0.74, 0.38, bz + dz, 0.32, 0.14);
+        B(0x54506e, 0, 0.62, sz * (len * 0.48), 0.34, 0.22, 0.34, 'box'); // coupler pocket
+      }
+      // Massive lavender-and-slate cylindrical tank + end domes + saddle straps
+      const tankC = col ?? 0xb9a6ee;
+      b.add(cyl, tankC, at(trs(0, cy, 0, Math.PI / 2, 0, 0, R, tl, R)), 'smooth', 0.025);
+      for (const sz of [-1, 1]) E(tankC, 0, cy, sz * (tl / 2), R, R, R * 0.38, 'smooth');
+      for (const sz of [-1, 0, 1])
+        b.add(
+          cyl,
+          DK,
+          at(trs(0, cy, sz * tl * 0.3, Math.PI / 2, 0, 0, R + 0.03, 0.16, R + 0.03)),
+          'none',
+        );
+      // Cream-gold hazard band along sides & rooftop catwalk + hatch dome
+      for (const sx of [-1, 1])
+        B(0xffd43b, sx * (R + 0.03), cy - 0.12, 0, 0.04, 0.18, tl * 0.82, 'none');
+      B(STEEL, 0, cy + R + 0.05, 0, 0.65, 0.06, tl * 0.65, 'box');
+      C(DK, 0, cy + R + 0.12, 0, 0.36, 0.16, 'smooth');
+      for (const sx of [-1, 1])
+        kit?.sign(
+          'NO. 13',
+          at(trs(sx * (R + 0.05), cy + 0.14, 0, 0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0)),
+          1.35,
+          0.48,
+          0x1a1226,
+          0xfff3b0,
+        );
+      return true;
+    }
+    case 'monorail': {
+      // Streamlined boardwalk-teal & cream Snoozeland monorail tram on elevated guideway beam.
+      const w = Math.min(wid - 0.2, 2.55),
+        l = Math.max(2.6, len - 0.25),
+        hullC = col ?? 0x2bb3c2;
+      // Concrete guideway beam underneath
+      B(0xaeb7c6, 0, 0.3, 0, w * 0.56, 0.6, len, 'box');
+      // Aerodynamic main carriage & cream roof crown (PROP_TOP.bus = 2.8m)
+      B(hullC, 0, 1.5, 0, w, 1.8, l - 0.6, 'box');
+      B(0xfff3b0, 0, 2.52, 0, w - 0.18, 0.32, l - 0.8, 'box');
+      // Tapered front & rear noses
+      for (const sz of [-1, 1]) {
+        const nz = sz * (l / 2 - 0.25);
+        B(hullC, 0, 1.38, nz, w * 0.88, 1.5, 0.55, 'box');
+        B(DK, 0, 1.85, nz + sz * 0.29, w * 0.72, 0.54, 0.05, 'none');
+      }
+      // Twin front headlamps (-Z) + side pastel pink stripe & dark passenger windows
+      for (const sx of [-1, 1]) {
+        B(0xfff3b0, sx * w * 0.28, 0.96, -l / 2 - 0.04, 0.34, 0.22, 0.06, 'none');
+        B(0xf08fb2, sx * (w / 2 + 0.03), 1.05, 0, 0.04, 0.24, l * 0.84, 'none');
+        B(DK, sx * (w / 2 + 0.03), 1.85, 0, 0.04, 0.62, l * 0.78, 'none');
+      }
+      // Rooftop AC pod & collector rail
+      B(STEEL, 0, 2.74, 0.4, w * 0.52, 0.18, 1.2, 'box');
+      return true;
+    }
+    case 'snoozle': {
+      // Giant smiling Snoozle mascot statue (1.5 x 1.5 x 3.6 m): 0.9 m tiered plinth + 2.7 m mascot sculpture.
+      faceOut();
+      const trim = col ?? 0xffd6e3,
+        wool = 0xfff4d2,
+        face = 0xc9b3f2,
+        cap = col ?? 0xf08fb2;
+      // 0.9 m tiered pastel-pink / slate-cream plinth + brass front/back plaques
+      B(0xcfd8e6, 0, 0.2, 0, 1.5, 0.4, 1.5, 'box');
+      B(trim, 0, 0.55, 0, 1.32, 0.3, 1.32, 'box');
+      B(0xcfd8e6, 0, 0.8, 0, 1.18, 0.2, 1.18, 'box');
+      for (const sz of [-1, 1]) B(0xffd43b, 0, 0.55, sz * 0.68, 0.66, 0.2, 0.04, 'none');
+      // Dark mascot hooves planted on plinth (y = 0.9..1.25)
+      for (const sx of [-1, 1]) E(DK, sx * 0.24, 1.06, -0.05, 0.18, 0.16, 0.22, 'smooth');
+      // Cloud-puffed wool body (y = 1.25..2.35)
+      E(wool, 0, 1.72, 0, 0.56, 0.52, 0.54, 'smooth');
+      E(wool, -0.34, 1.82, -0.18, 0.3, 0.28, 0.3, 'smooth');
+      E(wool, 0.34, 1.82, -0.18, 0.3, 0.28, 0.3, 'smooth');
+      E(wool, 0, 1.85, 0.34, 0.38, 0.34, 0.3, 'smooth');
+      E(wool, 0, 1.34, 0.44, 0.18, 0.16, 0.18, 'smooth');
+      // One arm waving high (+X) + one arm hugging a teal #2bb3c2 star pillow (-X)
+      rod(wool, [0.46, 1.98, -0.04], [0.72, 2.52, -0.16], 0.14, 'smooth');
+      E(DK, 0.74, 2.58, -0.18, 0.15, 0.15, 0.15, 'smooth');
+      rod(wool, [-0.46, 1.92, -0.06], [-0.42, 1.66, -0.38], 0.14, 'smooth');
+      E(DK, -0.38, 1.62, -0.46, 0.14, 0.14, 0.14, 'smooth');
+      // Teal star pillow hugged against chest
+      b.add(
+        cube,
+        0x2bb3c2,
+        at(trs(-0.22, 1.68, -0.44, 0, 0.2, 0.78, 0.4, 0.4, 0.14)),
+        'box',
+        0.015,
+      );
+      b.add(cube, 0x2bb3c2, at(trs(-0.22, 1.68, -0.44, 0, 0.2, 0, 0.4, 0.4, 0.13)), 'none');
+      // Lilac smiling Snoozle head (y = 2.35..3.05) + wool hood + floppy ears + rosy cheeks + happy eyes
+      E(face, 0, 2.66, -0.08, 0.44, 0.4, 0.4, 'smooth');
+      E(wool, 0, 2.74, 0.1, 0.48, 0.44, 0.42, 'smooth');
+      for (const sx of [-1, 1]) {
+        E(cap, sx * 0.52, 2.66, -0.04, 0.24, 0.11, 0.14, 'smooth');
+        E(0xf08fb2, sx * 0.22, 2.56, -0.42, 0.09, 0.06, 0.04, 'none');
+        B(DK, sx * 0.15, 2.7, -0.44, 0.12, 0.045, 0.04, 'none');
+      }
+      E(0xf08fb2, 0, 2.53, -0.46, 0.07, 0.045, 0.04, 'none');
+      // Candy-pink nightcap cone + cream pompom reaching 3.6 m
+      b.add(cone, cap, at(trs(0.06, 3.22, 0.06, -0.25, 0, -0.2, 0.42, 0.62, 0.42)), 'smooth', 0.02);
+      E(wool, 0.16, 3.52, 0.18, 0.14, 0.14, 0.14, 'smooth');
+      return true;
+    }
   }
   return false;
 }
@@ -3187,6 +3546,29 @@ export function drawStoryTrail(
       b.add(ball, 0xc8324b, f(trs(0, 0.03, 0, 0, 0, 0, 0.13, 0.11, 0.13)), 'smooth', 0.012);
       b.add(ball, 0xfff1c9, f(trs(0, 0.045, 0.035, 0, 0, 0, 0.105, 0.09, 0.105)), 'none');
       b.add(cyl, 0xc8324b, f(trs(0, 0.018, 0.15, 0, 0, 0, 0.11, 0.016, 0.1)), 'smooth', 0.01);
+      return true;
+    }
+    case 'ticket': {
+      // Scattered pastel-pink & cream Snoozeland admission ticket stubs trailing along +z.
+      for (let i = 0; i < 3; i++) {
+        const sx = i === 1 ? 0.16 : -0.14 + i * 0.06,
+          sz = -0.6 + i * 0.65,
+          ry = (i - 1) * 0.45;
+        const m = (w: number, h: number, d: number, y: number) =>
+          at(trs(sx, y, sz, 0, ry, 0, w, h, d));
+        b.add(cube, 0xf08fb2, m(0.24, 0.012, 0.11, 0.008), 'box', 0.01);
+        b.add(cube, 0xfff3b0, m(0.14, 0.014, 0.075, 0.014), 'none');
+      }
+      return true;
+    }
+    case 'token': {
+      // Gleaming brass boardwalk arcade tokens dropped along the path.
+      for (let i = 0; i < 3; i++) {
+        const sx = (i - 1) * 0.22,
+          sz = -0.5 + i * 0.58;
+        b.add(cyl, 0xffd43b, at(trs(sx, 0.012, sz, 0, 0, 0, 0.08, 0.022, 0.08)), 'smooth', 0.01);
+        b.add(cyl, 0xf0b429, at(trs(sx, 0.024, sz, 0, 0, 0, 0.045, 0.006, 0.045)), 'none');
+      }
       return true;
     }
   }

@@ -3453,6 +3453,41 @@ export function buildWorld(L: Level): World {
         for (const sz of [-1, 1])
           bx(0xc9cfe0, -hl + 2.05, 2.3, sz * (deep / 2 - 0.12), 0.14, 2.4, 0.14, 0.02);
         wheels([-hl + 1.0, hl - 1.6, hl - 0.6]);
+      } else if (d.look === 'float') {
+        // Snoozle Parade Float barricade: pastel-pink/gold chassis, bunting trim, teal cab, star arch & giant sheep mascot.
+        bx(0xffd6e3, 0, 0.82, 0, len - 0.15, 0.85, deep - 0.08);
+        bx(0xfff3b0, 0, 1.28, 0, len, 0.12, deep);
+        for (const sz of [-1, 1]) {
+          const n = Math.max(3, Math.floor(len / 1.1));
+          for (let i = 0; i < n; i++)
+            bx(
+              0xf08fb2,
+              -hl + ((i + 0.5) / n) * (len - 0.2),
+              0.82,
+              sz * (deep / 2 - 0.01),
+              (len / n) * 0.65,
+              0.38,
+              0.06,
+              0,
+            );
+        }
+        bx(0x2bb3c2, -hl + 0.85, 1.72, 0, 1.5, 0.8, deep * 0.72);
+        bx(0x1a1226, -hl + 0.08, 1.78, 0, 0.05, 0.44, deep * 0.56, 0);
+        // Star arch & plush sheep mascot atop the float deck
+        for (const sz of [-1, 1]) bx(0xf08fb2, -0.1, 1.98, sz * (deep * 0.36), 0.14, 1.32, 0.14);
+        bx(0xfff3b0, -0.1, 2.66, 0, 0.18, 0.16, deep * 0.82);
+        b.add(ball, 0xf4f0ff, trs(0.65, 1.82, 0, 0, 0, 0, 0.72, 0.55, 0.68), 'smooth', 0.03);
+        b.add(ball, 0xcdb8ff, trs(0.25, 2.34, 0, 0, 0, 0, 0.36, 0.34, 0.36), 'smooth', 0.025);
+        b.add(ball, 0xf4f0ff, trs(0.4, 2.52, 0, 0, 0, 0, 0.38, 0.22, 0.36), 'smooth', 0.025);
+        for (const sz of [-1, 1])
+          b.add(
+            ball,
+            0xf7b2d9,
+            trs(0.25, 2.34, sz * 0.42, 0, 0, 0, 0.12, 0.08, 0.2),
+            'smooth',
+            0.02,
+          );
+        wheels([-hl + 1.0, hl - 1.0]);
       } else {
         cabAt(0x3fa56b);
         bx(0x8a5a3c, 1.05, 1.05, 0, len - 2.5, 0.22, deep, 0.03);
@@ -3594,6 +3629,7 @@ export function buildWorld(L: Level): World {
     armor: 0x74c0fc,
     firebomb: 0xff7a3a,
     rattle: 0xff7a3a,
+    duck: 0xff7a3a,
   };
   /** Ground ring colour: fixed for supplies, by tier for weapons (blue = basic, orange-gold = tier 2). */
   const ringColor = (kind: string): number =>

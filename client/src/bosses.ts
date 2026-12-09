@@ -23,9 +23,24 @@ import {
   auxFlags,
   bossParts,
   packAux,
+  sheepNum,
+  sheepLit,
 } from '../../shared/bosses';
+import { TFACT, tfAct, tfStolen } from '../../shared/specials';
 import type { Level } from '../../shared/level';
-import { type Geo, box, sphere, cylinder, ring, make, merge, toMesh, trs, insideOut } from './geo';
+import {
+  type Geo,
+  box,
+  sphere,
+  cylinder,
+  ring,
+  quad,
+  make,
+  merge,
+  toMesh,
+  trs,
+  insideOut,
+} from './geo';
 import {
   app,
   device,
@@ -34,6 +49,7 @@ import {
   makeUnlit,
   makeGlow,
   makeOutline,
+  canvasTexture,
   toonMat,
   outlineMat,
   rgb,
@@ -190,6 +206,61 @@ function sector(half: number, r0: number, r1: number, seg = 10, a0 = -half, a1 =
 }
 const BEAM = lazy(() => toMesh(device, make(box(), undefined, trs(0, 0, -0.5))));
 const BALL = lazy(() => toMesh(device, make(sphere(14, 10))));
+const _sbPos = new pc.Vec3(),
+  _sbQuat = new pc.Quat(),
+  _sbRot = new pc.Mat4();
+const SHEEP_BADGE = lazy(() =>
+  toMesh(
+    device,
+    merge([
+      // Body-local coordinates (scaled with zd.chibi.body's world transform, clearing ±0.40 fleece puffs).
+      make(quad(), 0xffffff, trs(0, 0.14, 0.44, 0, 0, 0, 0.38, 0.38, 1)),
+      make(quad(), 0xffffff, trs(0, 0.14, -0.44, 0, Math.PI, 0, 0.3, 0.3, 1)),
+    ]),
+  ),
+);
+const sheepBadges = new Map<string, pc.Material>();
+function sheepBadgeMat(n: number, lit: boolean): pc.Material {
+  const key = `${n}|${lit ? 1 : 0}`;
+  let m = sheepBadges.get(key);
+  if (!m) {
+    const tex = canvasTexture(() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d')!;
+      g.clearRect(0, 0, 128, 128);
+      g.beginPath();
+      g.arc(64, 64, 56, 0, Math.PI * 2);
+      g.fillStyle = lit ? '#fff3b0' : '#54506e';
+      g.fill();
+      g.lineWidth = lit ? 9 : 7;
+      g.strokeStyle = lit ? '#ffd43b' : '#2b2540';
+      g.stroke();
+      if (lit) {
+        g.beginPath();
+        g.arc(64, 64, 46, 0, Math.PI * 2);
+        g.lineWidth = 4;
+        g.strokeStyle = '#f08fb2';
+        g.stroke();
+      }
+      g.font = '900 72px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      if (lit) {
+        g.lineWidth = 10;
+        g.strokeStyle = '#1a1226';
+        g.lineJoin = 'round';
+        g.strokeText(String(n), 64, 67);
+      }
+      g.fillStyle = lit ? '#ffd43b' : '#8f93a8';
+      g.fillText(String(n), 64, 67);
+      return c;
+    }, false);
+    m = makeUnlit({ tex, blend: 'normal', cull: 'none' });
+    sheepBadges.set(key, m);
+  }
+  return m;
+}
 /** Unit ring fading inward: sound waves, flashes on the floor. */
 const PULSE = lazy(() => {
   const g = make(ring(0.8, 1, 40), 0xffffff),
@@ -480,6 +551,8 @@ interface Dress {
   /** Nurse: the bags' solid and halo entities, and the popped mask they were built for (-1: none yet). */
   bags?: pc.Entity;
   bagHalo?: pc.Entity;
+  /** Counting Sheep: jersey number disc (chest + back). */
+  badge?: pc.Entity;
   mask: number;
   /** Snacker: belly halo and shell. Bell: the mouth's glow. `flash` decays to 0; `ramp` 0..1 builds through a telegraph. */
   glow?: pc.Entity;
@@ -920,6 +993,36 @@ export class BossView {
         }
         break;
       }
+      case BFX.SHEEP_COUNT:
+        F.burst(at(1.0), GOLD, 16, 6, 0.22);
+        this.pulse(x, y + 0.08, z, 0.4, 2.8, 0.55, GOLD);
+        break;
+      case BFX.SHEEP_WINDUP:
+        F.burst(at(0.9), b ? 0xf08fb2 : 0xffd43b, 10, 4.5, 0.16);
+        this.pulse(x, y + 0.08, z, 0.3, b ? 2.4 : 1.6, 0.45, b ? 0xf08fb2 : GOLD);
+        break;
+      case BFX.SHEEP_HIT:
+        if (b) F.burst(at(0.8), 0xf08fb2, 10, 5, 0.16);
+        else F.burst(at(0.8), 0x8f93a8, 7, 5, 0.12, true, 0.25, 4);
+        break;
+      case BFX.SHEEP_HOP:
+        if (zd) zd.chibi.hopT = 0.45;
+        F.poof(at(0.2), 0xf4f0ff, 8, 0.4);
+        break;
+      case BFX.TF_STEAL:
+        F.burst(at(1.0), GOLD, 12, 5.5, 0.16);
+        F.burst(at(1.0), 0x9bf6ff, 6, 4.5, 0.14);
+        this.pulse(x, y + 0.1, z, 0.3, 1.8, 0.4, GOLD);
+        break;
+      case BFX.TF_TRIP:
+        F.burst(at(0.7), 0xffe066, 12, 5, 0.16);
+        F.poof(at(0.2), 0xffd6e3, 6, 0.35);
+        break;
+      case BFX.TF_ESCAPE:
+        F.poof(at(0.9), 0xd9c2ff, 12, 0.5);
+        F.burst(at(0.9), GOLD, 8, 4, 0.14);
+        this.pulse(x, y + 0.1, z, 0.2, 2.0, 0.45, 0xd9c2ff);
+        break;
       case BFX.BUBBLE_HIT: {
         const dr = this.dressOf(zid);
         if (dr) dr.flash = 1;
@@ -1162,6 +1265,10 @@ export class BossView {
       dr = this.dress.get(zed.id);
     if (part === BPART.NONE) {
       if (isPillow(zed.type)) F.featherPuff(p, 3, 2.4, 1.6);
+      else if (zed.type === ZT.SHEEP && !sheepLit(zed.aux ?? 0)) {
+        F.burst(p, 0x8f93a8, 4, 4, 0.08, true, 0.22, 4);
+        F.burst(p, 0xfff1a8, 2, 3, 0.06, true, 0.18, 2);
+      }
       return;
     }
     if (part === BPART.CLAPPER) {
@@ -1199,6 +1306,7 @@ export class BossView {
   private undress(dr: Dress): void {
     dr.bags?.destroy();
     dr.bagHalo?.destroy();
+    dr.badge?.destroy();
     dr.glow?.destroy();
     dr.shell?.destroy();
     if (dr.rock) {
@@ -1209,7 +1317,7 @@ export class BossView {
       app.scene.layers.getLayerById(WORLD)?.removeMeshInstances([dr.xray]);
       dr.xray.destroy();
     }
-    dr.bags = dr.bagHalo = dr.glow = dr.shell = dr.rock = undefined;
+    dr.bags = dr.bagHalo = dr.badge = dr.glow = dr.shell = dr.rock = undefined;
     dr.xray = undefined;
   }
 
@@ -1418,6 +1526,8 @@ export class BossView {
       else if (type === ZT.SNACKER) this.snacker(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.BELL) this.bell(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.SNORER) this.snorer(zd, this.dressFor(zd), dt, t, f.cam);
+      else if (type === ZT.SHEEP) this.sheep(zd, this.dressFor(zd), dt, t);
+      else if (type === ZT.TOOTH_FAIRY) this.fairy(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.ALARM) {
         if (zd.st === ZSTATE.RING || this.dress.has(zd.id)) this.alarm(zd, this.dressFor(zd), t);
       } else if (type === ZT.BRUTE) {
@@ -2157,6 +2267,113 @@ export class BossView {
       dr.emit = 0.22;
       const q = ahead(zd, 0.7 * s, 0.85 * s);
       this.d.fx.burst(q, Math.random() < 0.5 ? GOLD : 0xffffff, 2, 3.5, 0.13, true, 0.35, 3);
+    }
+  }
+
+  /** Counting Sheep: chest & back jersey number (1..9), pulsing golden halo when lit, charge sparks/steam. */
+  private sheep(zd: Zed, dr: Dress, dt: number, t: number): void {
+    const n = sheepNum(zd.aux) || 1,
+      lit = sheepLit(zd.aux),
+      act = auxAct(zd.aux),
+      key = (lit ? 16 : 0) | n;
+    if (!dr.badge) dr.badge = this.newEnt(SHEEP_BADGE(), sheepBadgeMat(n, lit));
+    else if (key !== dr.mask) dr.badge.render!.meshInstances[0].material = sheepBadgeMat(n, lit);
+    dr.mask = key;
+    const bm = zd.chibi.body.getWorldTransform();
+    const d = bm.data;
+    const sx = Math.hypot(d[0], d[1], d[2]) || 1,
+      sy = Math.hypot(d[4], d[5], d[6]) || 1,
+      sz = Math.hypot(d[8], d[9], d[10]) || 1;
+    const rd = _sbRot.data;
+    rd[0] = d[0] / sx;
+    rd[1] = d[1] / sx;
+    rd[2] = d[2] / sx;
+    rd[3] = 0;
+    rd[4] = d[4] / sy;
+    rd[5] = d[5] / sy;
+    rd[6] = d[6] / sy;
+    rd[7] = 0;
+    rd[8] = d[8] / sz;
+    rd[9] = d[9] / sz;
+    rd[10] = d[10] / sz;
+    rd[11] = 0;
+    rd[12] = 0;
+    rd[13] = 0;
+    rd[14] = 0;
+    rd[15] = 1;
+    bm.getTranslation(_sbPos);
+    _sbQuat.setFromMat4(_sbRot);
+    dr.badge.enabled = zd.shown;
+    dr.badge.setPosition(_sbPos);
+    dr.badge.setRotation(_sbQuat);
+    dr.badge.setLocalScale(sx, sy, sz);
+    dr.glow ??= halo(1.75, GOLD);
+    dr.glow.enabled = zd.shown && lit;
+    if (dr.glow.enabled) {
+      dr.glow.setPosition(_sbPos.x, _sbPos.y + 0.1, _sbPos.z);
+      dr.glow.render!.meshInstances[0].setParameter('uAlpha', 0.55 + Math.sin(t * 5.2) * 0.2);
+    }
+    if (!zd.shown || (dr.emit -= dt) > 0) return;
+    if (act === BACT.sheep.CHARGE || act === BACT.sheep.WINDUP) {
+      dr.emit = 0.12;
+      this.d.fx.puff(
+        zd.x + rnd(-0.35, 0.35),
+        zd.y + 0.9,
+        zd.z + rnd(-0.35, 0.35),
+        rnd(-0.8, 0.8),
+        1.5,
+        rnd(-0.8, 0.8),
+        act === BACT.sheep.CHARGE ? 0xf08fb2 : 0xfff3b0,
+        0.16,
+        0.45,
+        -0.3,
+        1.2,
+      );
+    }
+  }
+
+  /** Tooth Fairy: glowing coin pouch when carrying loot, sparkle trail while fleeing, dizzy stars when tripped. */
+  private fairy(zd: Zed, dr: Dress, dt: number, t: number): void {
+    const act = tfAct(zd.aux),
+      stolen = tfStolen(zd.aux);
+    dr.glow ??= halo(0.95, GOLD);
+    dr.glow.enabled = zd.shown && (stolen || act === TFACT.FLEE);
+    if (dr.glow.enabled) {
+      const px = zd.x + Math.cos(zd.ry) * 0.22 + Math.sin(zd.ry) * 0.12,
+        pz = zd.z - Math.sin(zd.ry) * 0.22 + Math.cos(zd.ry) * 0.12;
+      dr.glow.setPosition(px, zd.y + 0.45, pz);
+      dr.glow.render!.meshInstances[0].setParameter('uAlpha', 0.55 + Math.sin(t * 7.5) * 0.2);
+    }
+    if (!zd.shown || (dr.emit -= dt) > 0) return;
+    if (act === TFACT.FLEE) {
+      dr.emit = 0.14;
+      this.d.fx.burst(
+        { x: zd.x + rnd(-0.2, 0.2), y: zd.y + 0.55, z: zd.z + rnd(-0.2, 0.2) },
+        GOLD,
+        2,
+        2.5,
+        0.1,
+        true,
+        0.35,
+        2,
+      );
+    } else if (act === TFACT.TRIPPED) {
+      dr.emit = 0.18;
+      const a = t * 6;
+      this.d.fx.puff(
+        zd.x + Math.cos(a) * 0.32,
+        zd.y + 0.72,
+        zd.z + Math.sin(a) * 0.32,
+        -Math.sin(a) * 1.1,
+        0.2,
+        Math.cos(a) * 1.1,
+        GOLD,
+        0.13,
+        0.35,
+        0,
+        0,
+        true,
+      );
     }
   }
 

@@ -7,6 +7,8 @@ import ch3 from './ch3';
 import ch4 from './ch4';
 import ch5a from './ch5a';
 import ch5b from './ch5b';
+import ch6a from './ch6a';
+import ch6b from './ch6b';
 import tools from './tools';
 import testroom from './testroom';
 
@@ -20,6 +22,8 @@ const dict: Record<string, string> = {
   ...ch4,
   ...ch5a,
   ...ch5b,
+  ...ch6a,
+  ...ch6b,
   ...ui,
 };
 export default dict;

@@ -577,6 +577,80 @@ function gunParts(
       stud(0.018, 0.024, GOLD, 0, 0.05, 0.14, 'x');
       deco(0.02, 0.02, 0.012, 0xff922b, 0, 0.05, -0.252);
       break;
+    case 'bubble': // Bubble Blaster: boardwalk-teal housing, bubblegum-pink grip/panels, left soap tank, flared wand muzzle.
+      // Main receiver & flared wand housing
+      part(0.095, 0.115, 0.34, 0x2bb3c2, 0, 0.045, -0.06);
+      part(0.062, 0.15, 0.075, 0xf08fb2, 0, -0.055, 0.03, 0.25);
+      // Bubblegum-pink top rail & side trim panels
+      deco(0.099, 0.048, 0.22, 0xf08fb2, 0, 0.062, -0.08);
+      part(0.04, 0.025, 0.26, 0xfff3b0, 0, 0.112, -0.08);
+      part(0.022, 0.035, 0.022, GOLD, 0, 0.135, -0.2);
+      // Front wand nozzle & flared triple-ring bubble emitter
+      tube(0.042, 0.22, 0x2bb3c2, 0, 0.055, -0.32);
+      cone(0.068, 0.042, 0.09, 0xf08fb2, 0, 0.055, -0.45);
+      tube(0.072, 0.018, 0xfff3b0, 0, 0.055, -0.495);
+      tip();
+      tube(0.056, 0.014, 0x9bf6ff, 0, 0.055, -0.475);
+      stud(0.036, 0.012, 0x2b2540, 0, 0.055, -0.502);
+      // Clear pale-cyan soap reservoir mounted on left side (-X) so it reads clearly in 1st & 3rd person
+      tube(0.038, 0.2, 0x9fe8ff, -0.082, 0.048, -0.08);
+      stud(0.026, 0.17, 0xbfe9ff, -0.082, 0.048, -0.08);
+      tube(0.042, 0.026, BRASS, -0.082, 0.048, -0.185);
+      tube(0.042, 0.026, BRASS, -0.082, 0.048, 0.025);
+      // Brass pressure dial on top-left & pump trigger
+      tube(0.026, 0.022, BRASS, -0.055, 0.1, 0.02, 'x');
+      stud(0.019, 0.025, 0xfff3b0, -0.055, 0.1, 0.02, 'x');
+      trigger(-0.04, -0.01, SOOT, GOLD);
+      part(0.078, 0.095, 0.035, 0xf08fb2, 0, 0.045, 0.12);
+      break;
+    case 'duck': // Wind-Up Duck: canary-yellow duck body+head, orange flat bill+feet, prominent brass T wind-up key.
+      ball(0xffd43b, 0, 0.035, -0.03, 0.072, 0.058, 0.092);
+      ball(0xffd43b, 0, 0.11, -0.095, 0.05, 0.048, 0.05);
+      // Cute tail tuft
+      part(0.04, 0.032, 0.045, 0xffd43b, 0, 0.075, 0.06, -0.45);
+      // Wide flat orange bill & webbed orange feet
+      part(0.058, 0.022, 0.055, 0xff7a1a, 0, 0.102, -0.155);
+      tip();
+      for (const sx of [-1, 1]) {
+        part(0.032, 0.012, 0.055, 0xff7a1a, sx * 0.034, -0.024, -0.04);
+        deco(0.014, 0.014, 0.014, SOOT, sx * 0.034, 0.125, -0.132);
+      }
+      // Prominent brass T-shaped wind-up key on dorsal back
+      tube(0.01, 0.06, BRASS, 0, 0.105, 0.015, 'y');
+      tube(0.011, 0.075, BRASS, 0, 0.138, 0.015, 'x');
+      for (const sx of [-1, 1]) tube(0.016, 0.016, GOLD, sx * 0.032, 0.138, 0.015, 'z');
+      break;
+    case 'splash': // Splash Cannon: fire-engine red manifold, teal shields, coiled cream hose, tapered steel/brass nozzle, handwheels.
+      // Fire-engine red manifold & rear valve block
+      part(0.14, 0.13, 0.34, 0xe8413c, 0, 0.045, 0.02);
+      // Boardwalk-teal angled side splash shields
+      for (const sx of [-1, 1]) {
+        part(0.024, 0.18, 0.38, 0x2bb3c2, sx * 0.098, 0.055, -0.08);
+        deco(0.028, 0.026, 0.34, 0xfff3b0, sx * 0.1, 0.12, -0.08);
+        // Twin flank handwheels
+        tube(0.042, 0.016, 0xe8413c, sx * 0.12, 0.05, 0.02, 'x');
+        stud(0.015, 0.024, BRASS, sx * 0.12, 0.05, 0.02, 'x');
+      }
+      // Tapered steel-and-brass firehose nozzle barrel
+      tube(0.058, 0.34, STEEL, 0, 0.055, -0.32);
+      cone(0.038, 0.058, 0.14, BRASS, 0, 0.055, -0.54);
+      tube(0.048, 0.028, GOLD, 0, 0.055, -0.61);
+      tip();
+      stud(0.028, 0.012, SOOT, 0, 0.055, -0.625);
+      // Coiled cream canvas supply hose underneath
+      for (const z of [-0.04, 0.03, 0.1]) tube(0.032, 0.16, 0xf4dfb4, 0, -0.04, z, 'x');
+      // Brass pressure gauge on top & rear spade grips with red squeeze bar
+      tube(0.022, 0.04, BRASS, -0.045, 0.13, -0.02, 'y');
+      tube(0.034, 0.024, BRASS, -0.045, 0.155, -0.02, 'z');
+      stud(0.026, 0.028, 0xfff8f4, -0.045, 0.155, -0.02, 'z');
+      group(
+        [0.022, 0.11, 0.022, SOOT, -0.065, 0.05, 0.23],
+        [0.022, 0.11, 0.022, SOOT, 0.065, 0.05, 0.23],
+        [0.15, 0.022, 0.022, SOOT, 0, 0.1, 0.23],
+        [0.15, 0.022, 0.022, SOOT, 0, 0.0, 0.23],
+      );
+      part(0.11, 0.02, 0.022, 0xe8413c, 0, 0.08, 0.22);
+      break;
   }
   main.trimHulls(); // no outline slivers where one part ends inside another
   spin?.b.trimHulls();
@@ -816,6 +890,8 @@ export class ViewModel {
     }
     this.kick = 1;
     if (this.guns[this.current].spin) this.spinV = Math.min(40, this.spinV + 9);
+    const id = this.ids[this.current];
+    if (id === 'bubble' || id === 'splash') return;
     this.flashT = 0.055;
     const [x, y, z] = this.guns[this.current].muzzle;
     this.flash.setLocalPosition(x, y, z);

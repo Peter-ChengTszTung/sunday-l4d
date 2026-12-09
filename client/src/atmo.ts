@@ -22,6 +22,7 @@ import {
 } from './gfx';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
 import { closedStoreys } from './sidedoors';
+import { AREA_STYLES, areaMap } from './areas';
 
 const T = TILE;
 const LM = 4; // light map texels per tile
@@ -59,9 +60,10 @@ const LOOK: Record<string, Look> = {
   ch3: { torch: 0.8, amb: 0.85, warm: 1.2, warmR: 13.5 },
   // Morning Bell: daylight. The beam is a hint on the wall, and the sun is up.
   ch4: { torch: 0.35, sun: true },
-  // The Testing Room's dark bay (shared/testroom.ts, tiles x 91-106, z 6-29 with its dog-leg): no lamps and a deep
-  // shade, so a torch and the Weeper read as they would in a dark chapter; every other bay keeps its lamps.
+  // Testing Room...
   testroom: { torch: 0.9, shade: { x0: 182, z0: 12, x1: 214, z1: 60, k: 0.28 } },
+  ch6a: { day: true, sunEl: 60, torch: 0.18, amb: 1.05, warm: 0.12, cool: 0.9, sun: true },
+  ch6b: { day: true, sunEl: 30, torch: 0.38, amb: 0.92, warm: 0.55, cool: 0.95, sun: true },
 };
 const DEFAULT_LOOK: Look = { torch: 0.85 };
 /**
@@ -86,9 +88,42 @@ const HUSH_BANK = 0xb9a6ee,
  * points at. ch5a: the sea beyond the tunnel's east mouth and the river along the south, so south-east. ch5b: the sea is
  * the whole south edge. Any other day chapter gets BANK_AZ until it has a row here.
  */
-const BANK_AT: Record<string, number> = { ch5a: Math.PI / 4, ch5b: Math.PI / 2 };
+const BANK_AT: Record<string, number> = {
+  ch5a: Math.PI / 4,
+  ch5b: Math.PI / 2,
+  ch6a: Math.PI * 0.55,
+  ch6b: Math.PI * 0.75,
+};
 const lookOf = (ctx: Ctx): Look =>
   LOOK[ctx.def.id] ?? (ctx.theme.time === 'day' ? DAY_LOOK : DEFAULT_LOOK);
+const AQUA_STYLE = AREA_STYLES.findIndex((s) => s.name === 'aquarium');
+/** World-metre bounds of any Aquarium named area per storey so ch6a keeps its glass hall dim and cyan-lit. */
+function aquariumZones(
+  ctx: Ctx,
+): { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] {
+  if (ctx.def.id !== 'ch6a' || AQUA_STYLE <= 0) return [];
+  const { W, H } = ctx,
+    S = closedStoreys(ctx).S,
+    areas = areaMap(ctx.def, S),
+    out: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] = [];
+  for (let lv = 0; lv < S.levels; lv++) {
+    let x0 = W,
+      z0 = H,
+      x1 = -1,
+      z1 = -1;
+    for (let z = 0; z < H; z++)
+      for (let x = 0; x < W; x++) {
+        if (areas[lv * S.WH + z * W + x] !== AQUA_STYLE) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+      }
+    if (x1 >= x0)
+      out.push({ x0: x0 * T, z0: z0 * T, x1: (x1 + 1) * T, z1: (z1 + 1) * T, lv, k: 0.35 });
+  }
+  return out;
+}
 /** The low sun: 8 degrees up, a touch south of east (x grows east, z south). */
 const SUN_EL = (8 * Math.PI) / 180,
   SUN_AZ = 0.12;
@@ -111,7 +146,8 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     w = W * LM,
     h = H * LM,
     n = w * h;
-  const { warmR = 11, zones = [] } = lookOf(ctx);
+  const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
+  const zones = [...baseZones, ...aquariumZones(ctx)];
   const px = T / LM,
     data = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
@@ -471,7 +507,12 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
   mat.setParameter('uMid', rgb(cols[1]));
   mat.setParameter('uTop', rgb(cols[2]));
   mat.setParameter('uHaze', fog);
-  mat.setParameter('uBank', [...mix3(rgb(HUSH_BANK), fog, 0.25), day ? 0.85 : 0]);
+  mat.setParameter(
+    'uBank',
+    ctx.def.id === 'ch6b'
+      ? [...mix3(rgb(HUSH_BANK), fog, 0.45), 0.92]
+      : [...mix3(rgb(HUSH_BANK), fog, 0.25), day ? 0.85 : 0],
+  );
   {
     const az = BANK_AT[ctx.def.id] ?? BANK_AZ;
     mat.setParameter('uBankDir', [Math.cos(az), Math.sin(az)]);
@@ -863,7 +904,27 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         sunDir: lk.sun ? [0.75, 1, 0.3] : undefined,
       },
     );
-  setShade(lk.shade ? [lk.shade.x0, lk.shade.z0, lk.shade.x1, lk.shade.z1] : null, lk.shade?.k);
+  const aquaShade =
+    lk.shade ??
+    (() => {
+      const zs = aquariumZones(ctx);
+      if (!zs.length) return undefined;
+      let x0 = Infinity,
+        z0 = Infinity,
+        x1 = -Infinity,
+        z1 = -Infinity;
+      for (const z of zs) {
+        if (z.x0 < x0) x0 = z.x0;
+        if (z.z0 < z0) z0 = z.z0;
+        if (z.x1 > x1) x1 = z.x1;
+        if (z.z1 > z1) z1 = z.z1;
+      }
+      return { x0, z0, x1, z1, k: 0.42 };
+    })();
+  setShade(
+    aquaShade ? [aquaShade.x0, aquaShade.z0, aquaShade.x1, aquaShade.z1] : null,
+    aquaShade?.k,
+  );
 
   const light = bakeLightMap(ctx);
   ctx.textures.push(light);

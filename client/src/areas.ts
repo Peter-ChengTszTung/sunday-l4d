@@ -81,6 +81,34 @@ export const AREA_STYLES: AreaStyle[] = [
     floor: 0xd8c6ff,
   },
   { name: 'cineplex', ceil: 'concrete', ceilColor: 0x2a2440 },
+  {
+    name: 'aquarium',
+    wallHi: 0x1e4d6b,
+    wallLo: 0x16324a,
+    rail: 0x4fd4f0,
+    strip: 0x9bf6ff,
+    ceil: 'dark',
+    floor: 0xb8dce8,
+    drains: true,
+  },
+  {
+    name: 'mirrorhouse',
+    wallHi: 0x6b52c9,
+    wallLo: 0x2e2166,
+    rail: 0xf7b2d9,
+    strip: 0x2bb3c2,
+    ceil: 'dark',
+    floor: 0x2e264d,
+  },
+  {
+    name: 'pavilion',
+    wallHi: 0xffd6e3,
+    wallLo: 0xd8b8c8,
+    rail: 0xfff3b0,
+    strip: 0xf08fb2,
+    ceil: 'timber',
+    floor: 0xd4c2d8,
+  },
 ];
 const STYLE_ID: Record<string, number> = Object.fromEntries(AREA_STYLES.map((s, i) => [s.name, i]));
 
@@ -133,6 +161,9 @@ const AREA_RULES: AreaRule[] = [
     style: 'industrial',
     r: 40,
   },
+  { re: /AQUARIUM|TANK HALL|REEF|TOUCH-?POOL/, style: 'aquarium', r: 60 },
+  { re: /MIRROR HOUSE|FUNHOUSE|MAZE/, style: 'mirrorhouse', r: 45 },
+  { re: /NAP PAVILION|DORMITORY|SHOWROOM|SLEEP PAVILION/, style: 'pavilion', r: 50 },
 ];
 
 const areaMemo = new WeakMap<Uint8Array, Uint8Array>();

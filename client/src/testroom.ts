@@ -283,6 +283,7 @@ export function testApi(ui: TestRoomUi, d: TestRoomDeps) {
     events: c('events'),
     state: c('state'),
     bot: c('bot'),
+    quest: c('quest'),
     bays: c('bays'),
     help: c('help'),
     /** Server shapes and the client overlay together. */ overlay: (on = true) => {

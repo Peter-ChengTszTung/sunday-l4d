@@ -14,9 +14,14 @@ import { type Geo, box, sphere, cylinder, capsule, ring, make, merge, trs, insid
 import { ZT, ZTYPES } from '../../shared/constants';
 import { BACT, BFLAG, BPART, bossParts, packAux } from '../../shared/bosses';
 
-export type BossKind = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer';
+export type BossKind = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer' | 'sheep';
 export const isBossKind = (k: string | undefined): k is BossKind =>
-  k === 'snacker' || k === 'nurse' || k === 'pillow' || k === 'bell' || k === 'snorer';
+  k === 'snacker' ||
+  k === 'nurse' ||
+  k === 'pillow' ||
+  k === 'bell' ||
+  k === 'snorer' ||
+  k === 'sheep';
 /** What chibi.ts needs to pose one: part pivots (model units) and the ring shadow's size. */
 export interface BossRig {
   bodyY: number;
@@ -34,6 +39,7 @@ export const BOSS_RIG: Record<BossKind, BossRig> = {
   bell: { bodyY: 0.55, headY: 0, headS: 1, armX: 0.42, armY: 0.74, legX: 0.17, shadow: 1.8 },
   // The Snorer's parts are placed from `snorerLayout` (chibi.ts placeBoss); only the head's size and the shadow are read here.
   snorer: { bodyY: 0.42, headY: 0.5, headS: 0.9, armX: 0, armY: 0.7, legX: 0, shadow: 2.6 },
+  sheep: { bodyY: 0.58, headY: 1.0, headS: 0.9, armX: 0.38, armY: 0.72, legX: 0.16, shadow: 1.3 },
 };
 /** Root-space box holding every boss pose (the bell overhead, the cart out front). */
 export const BOSS_AABB = new pc.BoundingBox(new pc.Vec3(0, 1.05, -0.1), new pc.Vec3(1.2, 1.2, 1.3));
@@ -1015,8 +1021,99 @@ export const SNORER_AABB = new pc.BoundingBox(
   new pc.Vec3(2.3, 0.95, 1.4),
 );
 
+function sheep(l: BossColors, _head: Geo): [Geo, number][] {
+  const WOOL = 0xf4f0ff,
+    SHADE_WOOL = 0xe5dcf8,
+    COLLAR = 0xd8c6ff,
+    HOOF = 0x2b2540,
+    SEAM = 0x54506e,
+    FACE = 0xcdb8ff,
+    SNOUT = 0xe8dcff,
+    ROSE = 0xf7b2d9,
+    LID = 0x8f61bd,
+    GOLD = 0xffd43b;
+
+  // Plush round Snoozle sheep mascot suit: scalloped cloud fleece, back zipper seam, felt jersey pads, pompom tail.
+  const bodyParts: Geo[] = [
+    put(mid, WOOL, 0, 0.04, 0, 0.34, 0.31, 0.34),
+    put(bit, SHADE_WOOL, 0, -0.14, 0, 0.28, 0.16, 0.28),
+    // Scalloped fleece puffs round torso & shoulders
+    put(bit, WOOL, -0.24, 0.16, -0.14, 0.18, 0.17, 0.18),
+    put(bit, WOOL, 0.24, 0.16, -0.14, 0.18, 0.17, 0.18),
+    put(bit, WOOL, -0.25, -0.04, 0.12, 0.19, 0.18, 0.19),
+    put(bit, WOOL, 0.25, -0.04, 0.12, 0.19, 0.18, 0.19),
+    put(bit, WOOL, 0, 0.18, 0.22, 0.22, 0.19, 0.18),
+    put(bit, WOOL, 0, 0.18, -0.22, 0.22, 0.18, 0.18),
+    put(bit, SHADE_WOOL, 0, -0.12, -0.22, 0.22, 0.16, 0.17),
+    // Lavender ruffled mascot collar
+    put(hoop, COLLAR, 0, 0.3, 0, 0.25, 0.06, 0.25),
+    // Dark zipper seam up the back + brass pull tab
+    put(cube, HOOF, 0, 0.08, 0.34, 0.032, 0.38, 0.03),
+    put(cube, GOLD, 0, 0.26, 0.365, 0.038, 0.055, 0.024),
+    // Pompom sheep tail
+    put(bit, WOOL, 0, -0.1, 0.39, 0.12, 0.11, 0.12),
+    put(nub, SHADE_WOOL, 0.04, -0.14, 0.43, 0.06),
+    // Subtle dark slate felt mounting discs seated cleanly on the chest/back fleece
+    put(hoop, HOOF, 0, 0.14, -0.39, 0.19, 0.025, 0.19, Math.PI / 2),
+    put(hoop, HOOF, 0, 0.14, 0.39, 0.21, 0.025, 0.21, Math.PI / 2),
+  ];
+
+  // Mascot head: lilac Snoozle face peeking out of a scalloped cloud-wool hood, droopy half-lids, horizontal ears.
+  const headParts: Geo[] = [
+    put(ball, FACE, 0, 0.0, -0.05, 0.3, 0.29, 0.29),
+    // Cloud wool hood & cheek puffs
+    put(mid, WOOL, 0, 0.07, 0.08, 0.34, 0.33, 0.31),
+    put(bit, WOOL, 0, 0.3, -0.05, 0.24, 0.14, 0.22),
+    put(bit, WOOL, 0, 0.34, -0.17, 0.14, 0.11, 0.13),
+    put(bit, WOOL, -0.25, 0.14, -0.02, 0.15, 0.18, 0.18),
+    put(bit, WOOL, 0.25, 0.14, -0.02, 0.15, 0.18, 0.18),
+    put(bit, WOOL, -0.22, -0.1, 0.02, 0.14, 0.14, 0.16),
+    put(bit, WOOL, 0.22, -0.1, 0.02, 0.14, 0.14, 0.16),
+    // Snoozle snout + sleepy stitched nose/mouth
+    put(mid, SNOUT, 0, -0.09, -0.31, 0.13, 0.09, 0.08),
+    put(nub, HOOF, 0, -0.06, -0.38, 0.032, 0.022, 0.022),
+    put(cube, HOOF, 0, -0.125, -0.365, 0.08, 0.014, 0.015),
+  ];
+  for (const sx of [-1, 1]) {
+    headParts.push(
+      // Rose eyes + white glint + droopy half-lids
+      put(nub, l.eye, sx * 0.105, 0.025, -0.305, 0.044, 0.044, 0.026),
+      put(nub, WHITE, sx * 0.12, 0.04, -0.328, 0.015),
+      put(cube, LID, sx * 0.105, 0.065, -0.32, 0.11, 0.042, 0.035, 0.15, 0, sx * -0.18),
+      // Floppy horizontal sheep ears
+      put(mid, WOOL, sx * 0.4, 0.05, -0.02, 0.19, 0.075, 0.1, 0, 0, sx * -0.38),
+      put(bit, ROSE, sx * 0.4, 0.035, -0.05, 0.13, 0.038, 0.055, 0, 0, sx * -0.38),
+    );
+  }
+
+  // Fleece sleeves ending in dark slate cloven hoof-mitts (hanging -Y from shoulder).
+  const arm = merge([
+    put(capsule(0.095, 0.14, 10, 3), WOOL, 0, -0.13, 0, 1, 1, 1),
+    put(bit, COLLAR, 0, -0.23, 0, 0.115, 0.045, 0.115),
+    put(mid, HOOF, 0, -0.31, -0.015, 0.1, 0.09, 0.115),
+    put(cube, SEAM, 0, -0.34, -0.105, 0.022, 0.065, 0.035),
+  ]);
+
+  // Fleece legs ending in dark slate hoof-boots (hanging -Y from hipY = 0.33).
+  const leg = merge([
+    put(capsule(0.09, 0.11, 10, 3), WOOL, 0, -0.11, 0, 1, 1, 1),
+    put(mid, HOOF, 0, -0.27, -0.02, 0.105, 0.075, 0.13),
+    put(cube, SEAM, 0, -0.28, -0.12, 0.022, 0.055, 0.04),
+  ]);
+
+  return [
+    [merge(bodyParts), BODY],
+    [merge(headParts), HEAD],
+    [arm, ARM_L],
+    [arm, ARM_R],
+    [leg, LEG_L],
+    [leg, LEG_R],
+  ];
+}
+
 export function bossGeo(kind: BossKind, l: BossColors, head: Geo, size = 0): [Geo, number][] {
   if (kind === 'snorer') return snorer(l, head);
+  if (kind === 'sheep') return sheep(l, head);
   return kind === 'snacker'
     ? snacker(l, head)
     : kind === 'nurse'

@@ -87,5 +87,19 @@ export default {
     '打呼大王睡得正熟，完全沒感覺。打破他的鼻涕泡！',
   // The Under-Bed (server/specials/underbed.ts): its victim shoots their own way free; it lets go by itself
   '{name} kicked free of the Under-Bed!': '{name} 踢開了床底怪！',
+  // Chapter 5: under the hood
   'The Under-Bed lets go of {name}.': '床底怪放開了 {name}。',
+  // Chapter 6 (docs/ch6-contract.md)
+  'Bubble Blaster': '泡泡槍',
+  'Wind-Up Duck': '發條鴨',
+  'Splash Cannon': '水花加農砲',
+  'Counting Sheep': '數羊羊',
+  'Tooth Fairy': '牙仙子',
+  Floatie: '泳圈怪',
+  'Too loud — keep quiet!': '太大聲了——保持安靜！',
+  'Hold on until the ride finishes!': '撐到設施停下來！',
+  'Only three sheep left — watch out for charges!': '只剩三隻羊了——小心衝撞！',
+  'The Counting Sheep are down!': '數羊羊全倒下了！',
+  'Tooth Fairy snatched something from {name}!': '牙仙子從 {name} 身上搶走了東西！',
+  'Tooth Fairy jostled {name} empty-handed!': '牙仙子撞了 {name} 一下，兩手空空逃走了！',
 } satisfies Record<string, string>;

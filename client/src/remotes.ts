@@ -17,6 +17,7 @@ import {
   animMed,
   isCommon,
   isBoss,
+  BUBBLE,
 } from '../../shared/constants';
 import { isIndoor, type Level } from '../../shared/level';
 import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../shared/protocol';
@@ -263,6 +264,7 @@ const POSE: Pose[] = [
   'ring',
   'alert',
   'climb',
+  'stagger', // ZSTATE.BUBBLE (11): held suspended in bubble orb
 ];
 const SLEEP_POSE: Record<number, Pose> = {
   [SLEEP_ACT.SWAY]: 'idle',
@@ -298,6 +300,9 @@ const TIPS: Record<number, string> = {
   [ZT.UNDERBED]:
     'New threat: Under-Bed — it hides under cars and beds and grabs ankles. Shoot the slippers, or shove a caught teammate free',
   [ZT.HARDHAT]: 'New threat: Hardhat — its helmet shrugs off headshots. Aim for the body',
+  [ZT.TOOTH_FAIRY]:
+    'New threat: Tooth Fairy — shoves trip it and drop stolen items before it flees',
+  [ZT.FLOATIE]: 'New threat: Pool Floatie — pops loud on death and bounces shoves back',
 };
 
 const _a: V3 = { x: 0, y: 0, z: 0 },
@@ -581,6 +586,7 @@ export class Remotes {
       zd.tr = ry;
       zd.aux = zs[7] ?? 0;
       if (st !== zd.st) {
+        if (zd.st === ZSTATE.BUBBLE) sfx.at(zd.y).bubblePop(zd.x, zd.z);
         const dist = Math.hypot(x - me.x, y - me.gy, z - me.z);
         if (st === ZSTATE.WINDUP) {
           if (type === ZT.CHARGER) {
@@ -590,8 +596,15 @@ export class Remotes {
           else if (type === ZT.SNATCHER) sfx.at(y).lasso(x, z);
           else if (type === ZT.WEEPER) sfx.at(y).weeperWarn(x, z);
           else if (isBoss(type)) sfx.at(y).bossWindup(type, x, z); // sound: bosses tell through their own cue (or 'bfx'), not the Leaper's
-          else if (type !== ZT.UNDERBED && type !== ZT.SNORER && type !== ZT.HARDHAT)
-            sfx.at(y).leap(x, z); // never the chapter 5 types (the Snorer is a boss and is caught above already)
+          else if (
+            type !== ZT.UNDERBED &&
+            type !== ZT.SNORER &&
+            type !== ZT.HARDHAT &&
+            type !== ZT.TOOTH_FAIRY &&
+            type !== ZT.FLOATIE &&
+            type !== ZT.SHEEP
+          )
+            sfx.at(y).leap(x, z); // never chapter 5/6 types without a lunge
         }
         if (st === ZSTATE.CHARGE) sfx.at(y).chargeGo(x, z);
         // Swipes: at most ~7 a second however big the crowd around you is.
@@ -614,6 +627,7 @@ export class Remotes {
     const { me, sfx, fx } = this.deps;
     const zd = this.zeds.get(id);
     if (!zd) return;
+    if (zd.st === ZSTATE.BUBBLE) sfx.at(zd.y).bubblePop(zd.x, zd.z);
     this.zeds.delete(id);
     const dx = zd.x - me.x,
       dz = zd.z - me.z,
@@ -830,7 +844,8 @@ export class Remotes {
       const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
       // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
       const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
-        rooted = (m.status & PSTATUS.ROOTED) !== 0;
+        rooted = (m.status & PSTATUS.ROOTED) !== 0,
+        riding = alive && (m.status & PSTATUS.RIDE) !== 0;
       const pose: Pose =
         m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED
           ? 'down'
@@ -854,11 +869,14 @@ export class Remotes {
                           ? 'carry'
                           : m.anim & ANIM.SCOPE && alive
                             ? 'scope'
-                            : m.speed > 1
-                              ? 'run'
-                              : 'aim';
+                            : riding
+                              ? 'ride'
+                              : m.speed > 1
+                                ? 'run'
+                                : 'aim';
       // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
-      const up = m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope');
+      const up =
+        m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
       m.tilt +=
         ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
         Math.min(1, dt * 14);
@@ -900,8 +918,8 @@ export class Remotes {
       }
       m.chibi.aimPitch = m.tilt;
       const legs = m.chibi.survivorLegs!;
-      legs.update((m.anim & ANIM.CROUCH) !== 0, m.x - px, m.z - pz, m.ry, dt);
-      m.chibi.animate(pose, time, dt, (busy || carry) && m.speed > 1 ? 1 : 0);
+      legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
+      m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
       // Keep the grip at the lowered shoulder through the stance transition.
       m.gunPivot.setLocalPosition(0.1, 0.74 - 0.04 * legs.weight, -0.09 * legs.weight);
       // Buzzing on an Espresso: sparks off the top of the head.
@@ -947,7 +965,9 @@ export class Remotes {
         g.setLocalEulerAngles(0, hry * RAD, 0);
       } else {
         // (An Under-Bed under its prop is laid flat by its pose, chibi.ts: slippers out while it hides, arms out while it holds.)
-        g.setPosition(z.x, z.y + (riding ? 0.62 : 0), z.z);
+        const bubbled = z.st === ZSTATE.BUBBLE,
+          bob = bubbled ? Math.sin(time * 4 + z.id) * 0.08 : 0;
+        g.setPosition(z.x, z.y + (riding ? 0.62 : bubbled ? BUBBLE.lift + bob : 0), z.z);
         // An Under-Bed with an ankle in its hands stretches out from its spot toward whoever it has (up to its 2.2 m reach).
         const held =
             z.type === ZT.UNDERBED && z.st === ZSTATE.PIN ? this.pinBy.get(z.id) : undefined,

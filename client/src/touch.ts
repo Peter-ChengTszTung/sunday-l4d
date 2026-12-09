@@ -99,7 +99,11 @@ export class TouchControls {
       this.h.down(code);
       return;
     }
-    if (this.stickId < 0 && e.clientX < innerWidth * STICK_ZONE) {
+    if (
+      this.stickId < 0 &&
+      e.clientX < innerWidth * STICK_ZONE &&
+      !document.body.classList.contains('riding')
+    ) {
       this.stickId = e.pointerId;
       this.sx = e.clientX;
       this.sy = e.clientY;

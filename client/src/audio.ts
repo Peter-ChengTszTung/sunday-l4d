@@ -19,7 +19,11 @@
 // Chapter 5 (docs/ch5-contract.md) adds: a third reverb (a long tunnel with flutter echoes, only up inside Maple
 // Tunnel), day beds for both maps, per-vehicle engine loops (`vehicle`), and three little loops driven by `update`:
 // the Under-Bed's victim's struggle, the split switch's clock and the Espresso buzz.
-import { WEAPONS, ZT, ZSTATE, FEAT, MEDS, TRAP } from '../../shared/constants';
+// Chapter 6 (docs/ch6-contract.md) adds: Bubble Blaster + bubble pop, Wind-Up Duck ratchet/waddle/quack/pop, Splash Cannon
+// water-jet loop + drown splash + steam wash, Pool Floatie boing/pop, Tooth Fairy jingle/giggle/trip/escape, Counting
+// Sheep bleats/hop/windup/count/clink, `quiet` stealth tension drone + trip klaxon, Dream Wheel Ferris creak/hum, and
+// Chapter 6 coastal boardwalk (`ch6a`) + foggy Snoozeland (`ch6b`) beds.
+import { WEAPONS, ZT, ZSTATE, FEAT, MEDS, TRAP, DUCK } from '../../shared/constants';
 import { ESCORT_ST, CARRY_ST, SPLIT_ST, SPLIT, ESCORT } from '../../shared/quests';
 import type { TrapSkin } from '../../shared/level';
 import { BFX, SNORER } from '../../shared/bosses';
@@ -46,6 +50,10 @@ export interface Listener {
    * Snorer (in chapter 5-1, anywhere down the tube in front of him while he is snoring).
    */ tunnel?: boolean;
   /** Seconds of Espresso buzz left (PSTATUS.BUZZ). Absent: audio.ts keeps its own clock from `espresso()`. */ buzz?: number;
+  /** Chapter 6 `quiet` step noise (0..1) while active; absent when not on a `quiet` step. */ quiet?: number;
+  /** Chapter 6 `quiet` step tripped state. */ quietTripped?: boolean;
+  /** Chapter 6 `ride` step progress (0..1) while the Dream Wheel is turning. */ ride?: number;
+  /** Seated in a `ride` gondola (PSTATUS.RIDE). */ riding?: boolean;
 }
 
 interface Emit {
@@ -208,6 +216,8 @@ const QUIET = new Set([
   'at',
   'att',
   'vehicle',
+  'ducks',
+  'ferris',
   'every',
   'gain',
   'track',
@@ -519,6 +529,7 @@ export class Sfx {
     this.ubPinAt = -1e9;
     this.escQ = null;
     this.relief = null;
+    this.ch6Fresh();
     this.sanOk = false;
     this.stalls = 0;
     this.wallAt = performance.now();
@@ -680,6 +691,7 @@ export class Sfx {
     this.escQ = null;
     this.relief = null;
     for (const k of this.alarms.keys()) this.alarms.set(k, null);
+    this.ch6Teardown(stop);
     if (this.bed) {
       this.bed.srcs.forEach(stop);
       this.bed = null;
@@ -990,6 +1002,7 @@ export class Sfx {
       this.hush(this.escQ.g, 0.05);
       this.escQ = null;
     }
+    this.ch6Reset();
   }
   /** Last scene `update` saw (a change is a new map: `reset`, and every engine and known alarm belongs to the old one). */
   private mapScene = -99;
@@ -998,6 +1011,7 @@ export class Sfx {
     const now = this.ctx!.currentTime;
     for (const [id, e] of this.engines) this.engineOff(id, e, now);
     this.alarms.clear();
+    this.ridePos = null;
   }
 
   // ------------------------------------------------------------------ helpers
@@ -1768,8 +1782,8 @@ export class Sfx {
 
   /** Pick the ambience for a chapter (index into CHAPTERS; -1 for the shooting range). Cheap to call every frame. */
   setScene(ch: number): void {
-    this.scene = ch > 5 ? 3 : ch;
-  } // 4, 5: chapter 5's two daylight maps; later maps borrow chapter 4's bed until they get their own
+    this.scene = ch > 7 ? 3 : ch;
+  } // 4, 5: chapter 5's daylight maps; 6, 7: chapter 6's boardwalk & Snoozeland; later maps fall back to 3
 
   private buildScene(): void {
     const c = this.ctx!,
@@ -1873,6 +1887,46 @@ export class Sfx {
         this.lfo(air.g.gain, 0.06, 0.005, srcs);
         break;
       }
+      case 6: {
+        // ch6a (1:30 p.m. Pillow Point Boardwalk): warm coastal surf, bright shore foam, salt breeze and boardwalk awning flutter;
+        // indoors (Aquarium / gift shop): cool deep tank filter hum.
+        const surf = this.bedNoise('lowpass', 560, 0.65, 0.058, outdoor, srcs);
+        this.lfo(surf.g.gain, 0.095, 0.04, srcs);
+        this.lfo(surf.f.frequency, 0.095, 210, srcs);
+        const foam = this.bedNoise('bandpass', 2600, 0.65, 0.025, outdoor, srcs);
+        this.lfo(foam.g.gain, 0.095, 0.018, srcs);
+        const breeze = this.bedNoise('highpass', 3000, 0.5, 0.014, outdoor, srcs);
+        this.lfo(breeze.g.gain, 0.07, 0.006, srcs);
+        const banner = this.bedNoise('bandpass', 820, 1.1, 0.012, outdoor, srcs);
+        this.lfo(banner.g.gain, 0.24, 0.008, srcs);
+        const tank = this.bedNoise('lowpass', 140, 0.9, 0.055, indoor, srcs);
+        this.lfo(tank.g.gain, 0.14, 0.015, srcs);
+        this.bedNoise('bandpass', 320, 2.2, 0.018, indoor, srcs);
+        break;
+      }
+      case 7: {
+        // ch6b (2:15 p.m. Snoozeland rolling sea fog): cool damp mist wind, pier water slapping pilings, and a faint ghostly
+        // carnival organ resonance drifting through the fog.
+        const mist = this.bedNoise('bandpass', 340, 0.85, 0.05, outdoor, srcs);
+        this.lfo(mist.f.frequency, 0.08, 120, srcs);
+        this.lfo(mist.g.gain, 0.12, 0.022, srcs);
+        const pierWater = this.bedNoise('lowpass', 390, 0.75, 0.05, outdoor, srcs);
+        this.lfo(pierWater.g.gain, 0.26, 0.036, srcs);
+        this.lfo(pierWater.f.frequency, 0.17, 130, srcs);
+        const damp = this.bedNoise('highpass', 2300, 0.5, 0.01, outdoor, srcs);
+        this.lfo(damp.g.gain, 0.05, 0.004, srcs);
+        const ghostBP = c.createBiquadFilter();
+        ghostBP.type = 'bandpass';
+        ghostBP.frequency.value = 380;
+        ghostBP.Q.value = 2.4;
+        const ghostG = this.gain(0.006, outdoor);
+        ghostBP.connect(ghostG);
+        this.lfo(ghostG.gain, 0.07, 0.004, srcs);
+        const g1 = this.bedTone('sine', 261.6, 0.6, ghostBP, srcs);
+        this.bedTone('sine', 329.6, 0.4, ghostBP, srcs);
+        this.lfo(g1.o.frequency, 0.19, 3.2, srcs);
+        break;
+      }
     }
   }
 
@@ -1964,6 +2018,7 @@ export class Sfx {
     }
 
     this.ch5Tick(dt, l);
+    this.ch6Tick(dt, l);
 
     // AudioParam targets at 10 Hz is plenty and keeps the automation timelines short.
     this.ctlT -= dt;
@@ -2004,6 +2059,7 @@ export class Sfx {
     if (now < this.sheetUntil) cut = Math.min(cut, 2000); // a sheet over your head dulls the world
     k(this.muffle.frequency, cut, 0.06);
     this.enginesTick(now);
+    this.ch6Tick10Hz(now, l);
   }
 
   /** The Snacker's belly bed (only while swallowed): a slow sloshing rumble and a churning mid gurgle, on the UI bus so the muffle doesn't touch it. */
@@ -2187,6 +2243,60 @@ export class Sfx {
             }),
         ); // a bell buoy offshore
         break;
+      case 6:
+        list.push(
+          () => this.emit(at, { ...o, reach: 7 }, () => this.gull(1 + ((Math.random() * 4) | 0))),
+          () => this.emit(at, { ...o, reach: 7 }, () => this.gull(1)),
+          () =>
+            this.emit(at, { ...o, reach: 9 }, () =>
+              this.wind('lowpass', 1600, 320, 0.6, 0.28, 0.55, 0.45, 1.5),
+            ), // surf breaking on the sand
+          () =>
+            this.emit(at, { ...o, reach: 12 }, () => {
+              this.bell(349, 0.04, 2.2);
+              this.bell(349, 0.035, 2, rnd(1.4, 2));
+            }), // offshore bell buoy
+          () =>
+            this.emit(at, { ...o, reach: 6, jit: 0.015 }, () =>
+              this.via('bandpass', 1650, 2.2, () =>
+                [523, 659, 784, 1047].forEach((f, i) =>
+                  this.tone('triangle', f, f, 0.06, 0.004, 0.14, i * 0.14),
+                ),
+              ),
+            ), // distant boardwalk arcade jingle
+          () =>
+            this.emit(at, { ...o, reach: 5 }, () =>
+              this.wind('bandpass', 850, 680, 1, 0.11, 0.08, 0.7, 0.35, 0, 8, 0.42),
+            ), // loose beach canopy flapping
+        );
+        break;
+      case 7:
+        list.push(
+          () =>
+            this.emit(at, { ...o, reach: 13 }, () => {
+              this.tone('sawtooth', 73, 71, 0.3, 0.45, 3.2);
+              this.tone('square', 36.5, 35.5, 0.14, 0.45, 3.2);
+            }), // harbour foghorn
+          () =>
+            this.emit(at, { ...o, reach: 11 }, () => {
+              this.bell(294, 0.045, 2.4);
+              this.bell(294, 0.035, 2.1, rnd(1.5, 2.2));
+            }), // harbour bell buoy in the mist
+          () =>
+            this.emit(at, { ...o, reach: 7, jit: 0.01 }, () =>
+              this.via('bandpass', 1200, 2.4, () =>
+                [587, 740, 880, 740, 659].forEach((f, i) =>
+                  this.tine(f * rnd(0.985, 1.015), 0.055, 0.4, i * 0.24, 0.96),
+                ),
+              ),
+            ), // warped carnival calliope/music-box fragment in the fog
+          () =>
+            this.emit(at, { ...o, reach: 7 }, () =>
+              this.creak(rnd(26, 34), 20, rnd(600, 850), 0.09, 0.08, 0.7),
+            ), // distant park ride creak
+          () => this.emit(at, { ...o, reach: 6 }, () => this.gull(1 + ((Math.random() * 2) | 0))),
+        );
+        break;
     }
     pick(list)();
   }
@@ -2276,6 +2386,30 @@ export class Sfx {
             this.hiss('lowpass', 1100, 200, 0.6, 0.35 * v, 0.003, 0.14);
             this.tone('triangle', 620, 300, 0.12 * v, 0.002, 0.1);
             break;
+          // Bubble Blaster: pneumatic soap-cannon pop, rising wet bloop, and iridescent shimmer tail.
+          case 'bubble':
+            this.hiss('bandpass', 720, 1950, 1.3, 0.16 * v, 0.002, 0.055);
+            this.tone('triangle', 330, 175, 0.18 * v, 0.001, 0.035);
+            this.tone('sine', 380, 940, 0.24 * v, 0.003, 0.085);
+            this.squeak(620, 1180, 0.09 * v, 0.003, 0.07);
+            this.hiss('highpass', 3800, 5600, 0.7, 0.055 * v, 0.01, 0.13, 0.02);
+            for (let i = 0; i < 3; i++)
+              this.tone(
+                'sine',
+                rnd(1550, 2100) + i * 280,
+                rnd(2200, 3000) + i * 320,
+                0.032 * v,
+                0.003,
+                0.06,
+                0.025 + i * 0.028,
+              );
+            break;
+          // Splash Cannon: pressurized water-jet pulse layered over the continuous nozzle spray loop.
+          case 'splash':
+            this.feedSplashJet(remote ? [x, z] : null);
+            this.hiss('bandpass', 1100, 2600, 0.9, 0.16 * v, 0.004, 0.12);
+            this.tone('sine', 240, 145, 0.1 * v, 0.002, 0.07);
+            break;
           // Pistol with a chest: low thump under a bright bark.
           case 'magnum':
             crack(0.38);
@@ -2362,6 +2496,19 @@ export class Sfx {
           else if (id === 'rattle')
             for (let i = 0; i < 4; i++)
               this.tone('triangle', rnd(2800, 4000), 2600, 0.04 * v, 0.001, 0.015, i * 0.03);
+          else if (id === 'duck') {
+            for (let i = 0; i < 4; i++)
+              this.tone(
+                'triangle',
+                1500 + i * 160,
+                1300 + i * 140,
+                0.045 * v,
+                0.001,
+                0.016,
+                i * 0.026,
+              );
+            this.duckVoice(v * 0.65, 0.03, false);
+          }
       }
     });
   }
@@ -2482,8 +2629,12 @@ export class Sfx {
       }
     });
   }
-  /** Launcher grenade going off: bigger and boomier than the puffer pop, with a crackle. */
+  /** Launcher grenade going off: bigger and boomier than the puffer pop, with a crackle (or duck pop if a duck just blew there). */
   blast(x: number, z: number, power = 1): void {
+    if (this.isDuckBlast(x, z)) {
+      this.duckPop(x, z);
+      return;
+    }
     const d = Math.hypot(x - this.lis.x, z - this.lis.z),
       v = power < 1 ? 0.6 : 1;
     this.emit([x, z], { reach: 2.5, wet: 0.6, jit: 0.05, prio: true }, () => {
@@ -2556,6 +2707,21 @@ export class Sfx {
           keep(this.hiss('bandpass', 900, 500, 1, 0.1, 0.02, 0.15, T * 0.5));
           keep(this.tone('sine', 170, 100, 0.22, 0.003, 0.08, T * 0.62));
           break;
+        case 'bubble':
+          keep(this.tone('square', 680, 520, 0.07, 0.002, 0.03));
+          keep(this.hiss('bandpass', 1200, 700, 1.4, 0.08, 0.004, 0.06, 0.03));
+          for (let i = 0; i < 3; i++)
+            keep(
+              this.tone('sine', 280 + i * 90, 520 + i * 110, 0.1, 0.004, 0.07, T * 0.22 + i * 0.11),
+            );
+          keep(this.hiss('bandpass', 900, 2400, 1.2, 0.09, 0.04, 0.25, T * 0.55));
+          keep(this.tone('square', 820, 1040, 0.08, 0.002, 0.035, T * 0.78));
+          break;
+        case 'splash':
+          keep(this.hiss('highpass', 3400, 1600, 0.6, 0.12, 0.01, 0.35));
+          keep(this.tone('sawtooth', 420, 140, 0.07, 0.01, Math.min(1.0, T * 0.4)));
+          keep(this.hiss('lowpass', 600, 1400, 0.9, 0.1, 0.1, T * 0.5, T * 0.3));
+          break;
         default:
           keep(this.tone('square', 500, 300, 0.1, 0.002, 0.04));
           keep(this.hiss('bandpass', 1300, 600, 1, 0.1, 0.01, 0.08, 0.04)); // mag out
@@ -2594,11 +2760,23 @@ export class Sfx {
         this.hiss('bandpass', 2000, 2800, 1.2, 0.1, 0.004, 0.04);
         this.tone('square', 900, 1150, 0.11, 0.002, 0.035, 0.02);
         this.tone('triangle', 380, 290, 0.09, 0.002, 0.05, 0.05);
+      } else if (id === 'bubble') {
+        this.hiss('highpass', 3200, 5200, 0.7, 0.1, 0.003, 0.07);
+        this.tone('sine', 420, 780, 0.12, 0.003, 0.08, 0.02);
+        this.tone('square', 960, 1180, 0.08, 0.002, 0.03, 0.04);
       }
       // A mounted gun cooled down: a hiss of steam and a heavy clack as it is ready again.
       else if (w?.slot === 'mount') {
         this.hiss('highpass', 3000, 5000, 0.6, 0.12, 0.01, 0.25);
-        this.tone('square', 300, 240, 0.12, 0.002, 0.06, 0.22);
+        this.tone(
+          'square',
+          id === 'splash' ? 380 : 300,
+          id === 'splash' ? 280 : 240,
+          0.12,
+          0.002,
+          0.06,
+          0.22,
+        );
       } else {
         this.hiss('bandpass', 2600, 1300, 1, 0.1, 0.004, 0.05);
         this.tone('square', 640, 1100, 0.15, 0.002, 0.06, 0.03);
@@ -2629,6 +2807,14 @@ export class Sfx {
       else if (w?.thrown === 'lure')
         for (let i = 0; i < 5; i++)
           this.tone('triangle', rnd(2800, 4000), 2600, 0.035, 0.001, 0.015, 0.05 + i * 0.025);
+      else if (w?.thrown === 'duck') {
+        this.tone('triangle', 1750, 1400, 0.045, 0.001, 0.015, 0.04);
+        this.tone('triangle', 1950, 1550, 0.045, 0.001, 0.015, 0.09);
+        this.squeak(600, 760, 0.055, 0.004, 0.05, 0.06);
+      } else if (w?.id === 'bubble') {
+        this.tone('sine', 420, 640, 0.06, 0.003, 0.045, 0.05);
+        this.tone('sine', 540, 820, 0.05, 0.003, 0.045, 0.11);
+      }
       this.hiss('bandpass', 800, 1800, 0.8, 0.07, 0.03, 0.1);
       this.tone('square', 1300, 1100, 0.05, 0.001, 0.02, 0.12);
       if (big) this.tone('square', 850, 760, 0.06, 0.001, 0.03, 0.19);
@@ -2906,6 +3092,17 @@ export class Sfx {
             this.tone('sine', 360, 320, 0.08 - i * 0.02, 0.001, 0.07, w);
           }
           break; // the hard hat bouncing away
+        case ZT.TOOTH_FAIRY:
+          for (let i = 0; i < 4; i++)
+            this.ping(rnd(2200, 3800), 0.08 - i * 0.015, 0.25, i * rnd(0.03, 0.06));
+          this.vocal(740, 380, 900, 2200, 0.16, 0.01, 0.18);
+          this.hiss('bandpass', 2400, 1200, 1.4, 0.1, 0.004, 0.12);
+          break;
+        case ZT.FLOATIE:
+          // The loud latex balloon POP comes from ['pop'] -> floatiePop(); keep a soft vinyl flap here for fallback/local deaths.
+          this.hiss('bandpass', 1400, 500, 1.2, 0.14, 0.002, 0.07);
+          this.squeak(340, 180, 0.09, 0.003, 0.08);
+          break;
       }
     });
   }
@@ -2952,6 +3149,12 @@ export class Sfx {
             this.tone('sine', 55, 22, 1, 0.004, 0.9, 0.9);
             this.hiss('lowpass', 700, 50, 0.5, 0.6, 0.004, 0.8, 0.9);
             this.ping(330, 0.15, 1.4, 0.92);
+            break;
+          case ZT.SHEEP:
+            this.vocal(280, 115, 580, 1300, 0.36, 0.02, 0.55);
+            this.tone('sine', 150, 52, 0.42, 0.004, 0.3);
+            this.hiss('lowpass', 1200, 180, 0.7, 0.3, 0.004, 0.28);
+            this.ping(1319, 0.09, 0.45, 0.08);
             break;
         }
       },
@@ -3090,6 +3293,31 @@ export class Sfx {
         this.srcY = null;
         if (this.ctx) this.snorBeat = this.ctx.currentTime;
         return 0.5;
+      case ZT.TOOTH_FAIRY:
+        // Coin-pouch jingle and fluttering tinsel wings as she stalks or bolts.
+        this.emit(at, { ...o, reach: 1.4, jit: 0.08 }, () => {
+          for (let i = 0; i < 3; i++) this.ping(rnd(2600, 4200), 0.045, 0.16, i * rnd(0.05, 0.09));
+          this.wind('bandpass', 2400, 3200, 1.6, 0.05, 0.02, 0.08, 0.1, 0, 18, 0.45);
+          if (Math.random() < 0.4)
+            this.vocal(rnd(700, 820), rnd(620, 720), 900, 2400, 0.11, 0.008, 0.08, 0.06);
+        });
+        return st === ZSTATE.RUN ? rnd(1.0, 1.7) : rnd(2.0, 3.4);
+      case ZT.SHEEP:
+        this.emit(at, { ...o, reach: 1.5, jit: 0.08 }, () => {
+          if (st === ZSTATE.RUN || st === ZSTATE.CHARGE) {
+            for (let i = 0; i < 2; i++) {
+              const w = i * rnd(0.16, 0.22);
+              this.tone('triangle', 260, 155, 0.14, 0.002, 0.045, w);
+              this.hiss('lowpass', 650, 200, 0.8, 0.09, 0.002, 0.045, w);
+            }
+            if (Math.random() < 0.3) this.sheepBleat(0.18, 0.2, 0.04);
+            if (Math.random() < 0.4) this.ping(1568, 0.03, 0.2, 0.03);
+          } else {
+            this.sheepBleat(0.16, 0.26, 0);
+            this.ping(1568, 0.028, 0.24, 0.05);
+          }
+        });
+        return st === ZSTATE.RUN || st === ZSTATE.CHARGE ? rnd(0.45, 0.7) : rnd(2.5, 4.2);
       case ZT.PIGGYBACK:
         // A little "hee-hee-hee" cackle, each giggle a touch lower.
         this.emit(at, o, () => {
@@ -3691,7 +3919,7 @@ export class Sfx {
    */
   private isAlarm(x: number, z: number, skin?: TrapSkin): boolean {
     if (skin !== undefined) return skin === 'alarm';
-    return this.alarms.has(spot(x, z)) || this.scene === 4 || this.scene === 5;
+    return this.alarms.has(spot(x, z)) || this.scene >= 4;
   }
   /** The alarm's warning (it rings 0.6 s later unless you get out of its line): a relay tick and two piezo beeps, "beep-beep". */
   private alarmChirp(x: number, z: number): void {
@@ -3854,6 +4082,14 @@ export class Sfx {
             this.growl(30, 50, 0.38, 1.6, 0.2, 0.3);
           });
           this.snoreQ = this.gated(() => this.exhaleTell(SNORER.first));
+          break;
+        case ZT.SHEEP:
+          [523, 659, 784].forEach((f, i) => this.tine(f, 0.11, 0.6, i * 0.16));
+          for (let i = 0; i < 3; i++) {
+            this.sheepBleat(0.24 - i * 0.03, 0.32, 0.45 + i * 0.26);
+            this.tone('sine', 110, 55, 0.22, 0.003, 0.12, 0.5 + i * 0.22);
+          }
+          this.ping(1047, 0.08, 0.5, 0.55);
           break;
       }
     });
@@ -4503,6 +4739,104 @@ export class Sfx {
         );
         break;
       }
+      // ---- Counting Sheep (docs/ch6-contract.md)
+      // Ascending count chime: lit number 1..9 climbs a bright carnival scale, echoed lightly in the ear.
+      case BFX.SHEEP_COUNT: {
+        const idx = Math.max(0, Math.min(8, Math.round(a) - 1)) || 0;
+        const f = [523, 587, 659, 698, 784, 880, 988, 1047, 1175][idx];
+        at({ reach: 3.0, wet: 0.4, jit: 0.01 }, () => {
+          this.tine(f, 0.24, 0.7);
+          this.tone('triangle', f * 1.5, f * 1.5, 0.08, 0.002, 0.35, 0.035);
+          this.ping(f * 2, 0.05, 0.3, 0.02);
+        });
+        this.flat(() => this.tine(f, 0.07, 0.45));
+        break;
+      }
+      // Windup bell/ding: crisp cowbell strike + spring coil tension (+ aggressive snort on charge).
+      case BFX.SHEEP_WINDUP: {
+        const charge = b === 1;
+        at({ reach: 2.0, wet: 0.35, jit: 0.03 }, () => {
+          this.bell(charge ? 880 : 1047, 0.12, 0.55);
+          this.ping(charge ? 1760 : 2093, 0.1, 0.28);
+          this.hiss('bandpass', 1400, 2800, 1.4, 0.16, 0.02, 0.32);
+          this.squeak(340, charge ? 920 : 720, 0.14, 0.32, 0.1, 0.05);
+          if (charge) this.growl(95, 72, 0.26, 0.05, 0.38);
+        });
+        break;
+      }
+      // Sheep hit: b = 0 armored dull clink on unlit sheep (0.1x dmg); b = 1 soft wool thump & bleat on lit sheep.
+      case BFX.SHEEP_HIT:
+        if (!this.every('sheepHit', 0.08)) break;
+        at({ reach: 1.6, wet: 0.25, jit: 0.08, prio: false }, () => {
+          if (b === 0) {
+            this.tone('triangle', rnd(430, 510), 330, 0.25, 0.001, 0.06);
+            this.tone('sine', 240, 185, 0.22, 0.001, 0.08);
+            this.ping(rnd(720, 860), 0.075, 0.14);
+            this.hiss('lowpass', 950, 280, 1.2, 0.16, 0.001, 0.05);
+          } else {
+            this.hiss('lowpass', 1400, 320, 0.8, 0.2, 0.002, 0.08);
+            this.sheepBleat(0.16, 0.12, 0);
+          }
+        });
+        break;
+      // Fence hop: springy boing + sheep bleat + landing hoof thump.
+      case BFX.SHEEP_HOP:
+        if (!this.every('sheepHop', 0.12)) break;
+        at({ reach: 1.8, wet: 0.3, jit: 0.08 }, () => {
+          this.squeak(220, 560, 0.22, 0.005, 0.18);
+          this.tone('triangle', 180, 380, 0.14, 0.004, 0.14);
+          this.sheepBleat(0.24, 0.22, 0.02);
+          this.tone('sine', 120, 55, 0.2, 0.003, 0.1, 0.19);
+        });
+        break;
+      // ---- The Tooth Fairy (docs/ch6-contract.md)
+      // Steal (b = 1) or empty-handed jostle (b = 0): metallic coin-pouch jingle + mischievous giggle.
+      case BFX.TF_STEAL:
+        at({ reach: 2.0, wet: 0.35, jit: 0.04 }, () => {
+          const coins = b === 1 ? 6 : 3;
+          for (let i = 0; i < coins; i++)
+            this.ping(rnd(2400, 4600), 0.095 - i * 0.01, 0.24, i * rnd(0.025, 0.045));
+          this.hiss('bandpass', 2200, 3600, 1.2, 0.15, 0.003, 0.09);
+          if (b === 1) {
+            for (let i = 0; i < 4; i++)
+              this.vocal(
+                rnd(680, 780) * (1 - i * 0.04),
+                rnd(580, 660),
+                900,
+                2400,
+                0.22,
+                0.006,
+                0.065,
+                0.04 + i * 0.075,
+              );
+          } else {
+            this.tone('sine', 160, 90, 0.2, 0.003, 0.08);
+            this.vocal(540, 380, 750, 1900, 0.18, 0.008, 0.1, 0.03);
+          }
+        });
+        break;
+      // Tripped: comical slide-whistle stumble, floor flop, and spilling coins clattering across the ground.
+      case BFX.TF_TRIP:
+        at({ reach: 2.0, wet: 0.35, jit: 0.05 }, () => {
+          this.vocal(820, 1180, 900, 2500, 0.2, 0.006, 0.11, 0.01);
+          this.tone('sine', 960, 260, 0.22, 0.005, 0.24);
+          this.tone('sine', 130, 52, 0.34, 0.003, 0.14, 0.15);
+          this.hiss('lowpass', 1100, 220, 0.7, 0.22, 0.003, 0.12, 0.15);
+          for (let i = 0; i < 6; i++)
+            this.ping(rnd(1900, 3900), 0.085 - i * 0.01, 0.28, 0.13 + i * rnd(0.04, 0.075));
+        });
+        break;
+      // Escaped: sparkling ascending escape chime + tinsel wing flutter.
+      case BFX.TF_ESCAPE:
+        at({ reach: 2.6, wet: 0.5, jit: 0.02 }, () => {
+          [1319, 1568, 1976, 2637].forEach((f, i) => {
+            this.tine(f, 0.14, 0.45, i * 0.08);
+            this.ping(f * 1.5, 0.045, 0.25, i * 0.08);
+          });
+          this.wind('highpass', 4600, 7000, 0.8, 0.08, 0.03, 0.1, 0.3, 0.05);
+          this.vocal(780, 940, 950, 2400, 0.15, 0.01, 0.12, 0.24);
+        });
+        break;
     }
   }
 
@@ -4762,10 +5096,10 @@ export class Sfx {
         bb.out.gain.setTargetAtTime(0, now, 0.45);
       } else if (left >= 1.5 && bb.ending) this.buzzOff(0.05); // a second cup as the first wore off: start afresh next frame
     }
-    // Gulls along the coast (chapter 5-2, outdoors), on top of the distant palette.
-    if (this.scene === 5 && !l.indoor) {
+    // Gulls along the coast (chapter 5-2 and chapter 6-1, outdoors), on top of the distant palette.
+    if ((this.scene === 5 || this.scene === 6) && !l.indoor) {
       if ((this.gullT -= dt) <= 0) {
-        this.gullT = rnd(6, 14);
+        this.gullT = this.scene === 6 ? rnd(5, 12) : rnd(6, 14);
         if (this.voices < 40)
           this.emit(
             this.around(rnd(20, 50)),
@@ -5191,6 +5525,629 @@ export class Sfx {
           0.95 + i * 0.05,
         );
     });
+  }
+  // ------------------------------------------------------------------ chapter 6 (docs/ch6-contract.md)
+  /** Active Wind-Up Ducks from `ducks()`, and recently vanished ducks for detecting duck end blasts in `blast()`. */
+  private ducksLive = new Map<
+    number,
+    { x: number; y: number; z: number; start: number; seen: number; tickT: number; step: number }
+  >();
+  private ducksGone: { x: number; z: number; at: number }[] = [];
+  /** Continuous Splash Cannon jet loops keyed by `'me'` or gunner spot. */
+  private splashJets = new Map<
+    string,
+    {
+      x: number;
+      z: number;
+      y: number | null;
+      local: boolean;
+      seen: number;
+      out: GainNode;
+      lp: BiquadFilterNode;
+      pan: StereoPannerNode;
+      dry: GainNode;
+      send: GainNode;
+      srcs: AudioScheduledSourceNode[];
+    }
+  >();
+  /** Continuous `quiet` stealth tension drone routed into `this.duck` (sanitized via `muffleIn`). */
+  private quietDrone: {
+    out: GainNode;
+    lp: BiquadFilterNode;
+    pulse: OscillatorNode;
+    shimmer: GainNode;
+    srcs: AudioScheduledSourceNode[];
+  } | null = null;
+  private quietWasTripped = false;
+  /** Dream Wheel Ferris creak & carnival hum loop + boarding state. */
+  private rideOn = false;
+  private ridePos: { x: number; y: number; z: number } | null = null;
+  private ferrisCreakT = 1.2;
+  private ferrisLoop: {
+    out: GainNode;
+    lp: BiquadFilterNode;
+    pan: StereoPannerNode;
+    dry: GainNode;
+    send: GainNode;
+    srcs: AudioScheduledSourceNode[];
+    seen: number;
+    x: number;
+    y: number | null;
+    z: number;
+    local: boolean;
+  } | null = null;
+
+  private ch6Fresh(): void {
+    this.ducksLive.clear();
+    this.ducksGone.length = 0;
+    this.splashJets.clear();
+    this.quietDrone = null;
+    this.quietWasTripped = false;
+    this.rideOn = false;
+    this.ridePos = null;
+    this.ferrisLoop = null;
+    this.ferrisCreakT = 1.2;
+  }
+  private ch6Teardown(stop: (s: AudioScheduledSourceNode) => void): void {
+    for (const j of this.splashJets.values()) j.srcs.forEach(stop);
+    this.splashJets.clear();
+    if (this.quietDrone) {
+      this.quietDrone.srcs.forEach(stop);
+      this.quietDrone = null;
+    }
+    if (this.ferrisLoop) {
+      this.ferrisLoop.srcs.forEach(stop);
+      this.ferrisLoop = null;
+    }
+    this.ducksLive.clear();
+    this.ducksGone.length = 0;
+  }
+  private ch6Reset(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const [k, j] of this.splashJets) this.splashJetOff(k, j, now);
+    this.quietDroneOff(0.08);
+    this.quietWasTripped = false;
+    this.rideOn = false;
+    this.ferrisOff(now);
+    this.ducksLive.clear();
+    this.ducksGone.length = 0;
+  }
+
+  /** Sheep mascot bleat with vibrato wobble. Call inside an emit. */
+  private sheepBleat(vol: number, len: number, when = 0): void {
+    if (!this.ctx) return;
+    const f = rnd(215, 275);
+    this.vocal(f, f * rnd(0.8, 0.9), 580, 1320, vol, 0.015, len, when);
+    this.growl(f * 0.5, f * 0.44, vol * 0.28, 0.015, len, when);
+  }
+  /** Cartoon rubber duck "quack!" inside an emit. */
+  private duckVoice(vol: number, when = 0, hurry = false): void {
+    const p = hurry ? 1.24 : 1;
+    this.vocal(380 * p, 275 * p, 820 * p, 1680 * p, vol, 0.008, 0.11, when);
+    this.hiss('bandpass', 1500 * p, 950 * p, 2.2, vol * 0.35, 0.005, 0.08, when);
+  }
+
+  /** Soap-bubble pop SFX when a zombie is released from `ZSTATE.BUBBLE` or killed while bubbled. */
+  bubblePop(x: number, z: number): void {
+    if (!this.every(`bpop_${spot(x, z)}`, 0.04)) {
+      this.srcY = null;
+      return;
+    }
+    this.emit([x, z], { reach: 1.6, wet: 0.3, jit: 0.12 }, () => {
+      this.hiss('highpass', 3400, 6800, 0.5, 0.36, 0.0008, 0.035);
+      this.tone('sine', 1150, 230, 0.32, 0.001, 0.08);
+      for (let i = 0; i < 3; i++)
+        this.tone('sine', rnd(1800, 3100), rnd(2600, 3900), 0.045, 0.002, 0.025, 0.015 + i * 0.02);
+    });
+  }
+
+  /** Wind-Up Duck ratchet clicks when winding/aiming to throw. */
+  duckWind(): void {
+    if (!this.every('duckWind', 0.25)) return;
+    this.emit(null, { jit: 0.04 }, () => {
+      for (let i = 0; i < 5; i++) {
+        const w = i * 0.055;
+        this.tone('square', 1350 + i * 70, 1050 + i * 50, 0.06, 0.001, 0.014, w);
+        this.tone('triangle', 2500 + i * 110, 2100 + i * 90, 0.05, 0.001, 0.012, w);
+        this.hiss('bandpass', 3200, 2400, 2, 0.05, 0.001, 0.015, w);
+      }
+      this.squeak(580, 740, 0.05, 0.005, 0.06, 0.04);
+    });
+  }
+
+  /** Wind-Up Duck rhythmic quack + plastic waddle tick while active. */
+  duckQuack(x: number, z: number, hurry = false, withQuack = true): void {
+    this.emit([x, z], { reach: 2.2, wet: 0.3, prio: true, jit: 0.06 }, () => {
+      const p = hurry ? 1.18 : 1;
+      this.tone('triangle', 950 * p, 620 * p, 0.09, 0.001, 0.02);
+      this.hiss('bandpass', 2400 * p, 1600, 2.2, 0.07, 0.001, 0.02);
+      this.tone('triangle', 2800 * p, 2400 * p, 0.04, 0.001, 0.012, 0.025);
+      if (withQuack) this.duckVoice(hurry ? 0.32 : 0.26, 0.01, hurry);
+    });
+  }
+
+  /** Wind-Up Duck playful blast pop at end of fuse. */
+  duckPop(x: number, z: number): void {
+    const d = Math.hypot(x - this.lis.x, z - this.lis.z);
+    this.emit([x, z], { reach: 2.6, wet: 0.45, prio: true, jit: 0.04 }, () => {
+      this.squeak(420, 1450, 0.24, 0.005, 0.085);
+      this.tone('sine', 240, 36, 0.75, 0.002, 0.34, 0.02);
+      this.hiss('lowpass', 2200, 140, 0.5, 0.68, 0.002, 0.42, 0.02);
+      this.pops(0.18, 2200, 0.28, 0.04);
+      for (let i = 0; i < 4; i++)
+        this.ping(rnd(1400, 2600), 0.06, 0.18, 0.05 + i * rnd(0.03, 0.06));
+      this.vocal(520, 230, 820, 1650, 0.25, 0.01, 0.22, 0.04);
+    });
+    this.dip(0.35, 0.3);
+    this.shellshock(d, 4);
+  }
+
+  /** Feed active Wind-Up Ducks from `SnapMsg.dk` (`[id, x, z, y, yaw, ...]`). */
+  ducks(dk: number[] | undefined): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const seen = new Set<number>();
+    if (dk) {
+      for (let i = 0; i + 4 < dk.length; i += 5) {
+        const id = dk[i],
+          x = dk[i + 1],
+          z = dk[i + 2],
+          y = dk[i + 3];
+        if (!fin(id + x + z + y)) continue;
+        seen.add(id);
+        const cur = this.ducksLive.get(id);
+        if (cur) {
+          cur.x = x;
+          cur.y = y;
+          cur.z = z;
+          cur.seen = now;
+        } else {
+          this.ducksLive.set(id, { x, y, z, start: now, seen: now, tickT: 0.05, step: 0 });
+        }
+      }
+    }
+    for (const [id, d] of this.ducksLive) {
+      if (!seen.has(id)) {
+        this.ducksGone.push({ x: d.x, z: d.z, at: now });
+        this.ducksLive.delete(id);
+      }
+    }
+  }
+
+  private isDuckBlast(x: number, z: number): boolean {
+    if (!this.ctx || !fin(x + z)) return false;
+    const now = this.ctx.currentTime;
+    for (let i = this.ducksGone.length - 1; i >= 0; i--) {
+      const g = this.ducksGone[i];
+      if (now - g.at > 0.5) {
+        this.ducksGone.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(x - g.x, z - g.z) < 3.0) {
+        this.ducksGone.splice(i, 1);
+        return true;
+      }
+    }
+    for (const [id, d] of this.ducksLive) {
+      if (Math.hypot(x - d.x, z - d.z) < 3.0) {
+        this.ducksLive.delete(id);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private feedSplashJet(pos: [number, number] | null): void {
+    if (!this.ctx || this.voices >= MAX_VOICES) return;
+    const y = this.srcY !== null && fin(this.srcY) ? this.srcY : null;
+    const local = pos === null;
+    const key = local ? 'me' : spot(pos[0], pos[1]);
+    let j = this.splashJets.get(key);
+    if (!j) {
+      const c = this.ctx,
+        now = c.currentTime,
+        srcs: AudioScheduledSourceNode[] = [];
+      const lp = c.createBiquadFilter(),
+        pan = c.createStereoPanner(),
+        dry = this.gain(local ? 0.55 : 0, this.world),
+        send = this.gain(local ? 0.14 : 0, this.verbIn);
+      lp.type = 'lowpass';
+      lp.frequency.value = 18000;
+      lp.Q.value = 0.5;
+      lp.connect(pan);
+      pan.connect(dry);
+      pan.connect(send);
+      const out = this.gain(0, lp);
+      out.gain.setTargetAtTime(1, now, 0.03);
+      const jet = this.bedNoise('bandpass', 1450, 0.7, 0.3, out, srcs);
+      this.lfo(jet.f.frequency, 11, 360, srcs);
+      const froth = this.bedNoise('highpass', 3200, 0.5, 0.16, out, srcs);
+      this.lfo(froth.g.gain, 17, 0.055, srcs);
+      const pumpLP = c.createBiquadFilter();
+      pumpLP.type = 'lowpass';
+      pumpLP.frequency.value = 260;
+      pumpLP.connect(this.gain(0.08, out));
+      this.bedTone('sawtooth', 92, 1, pumpLP, srcs);
+      for (const s of srcs) this.track(s);
+      j = {
+        x: pos?.[0] ?? this.lis.x,
+        z: pos?.[1] ?? this.lis.z,
+        y,
+        local,
+        seen: now,
+        out,
+        lp,
+        pan,
+        dry,
+        send,
+        srcs,
+      };
+      this.splashJets.set(key, j);
+    }
+    j.seen = this.ctx.currentTime;
+    if (pos && fin(pos[0] + pos[1])) {
+      j.x = pos[0];
+      j.z = pos[1];
+      j.y = y;
+    }
+  }
+  private splashJetOff(
+    key: string,
+    j: NonNullable<ReturnType<Sfx['splashJets']['get']>>,
+    now: number,
+  ): void {
+    this.splashJets.delete(key);
+    j.out.gain.cancelScheduledValues(now);
+    j.out.gain.setValueAtTime(j.out.gain.value, now);
+    j.out.gain.setTargetAtTime(0, now, 0.06);
+    for (const s of j.srcs) {
+      try {
+        s.stop(now + 0.35);
+      } catch {
+        /* already stopped */
+      }
+    }
+  }
+
+  /** Pool Floatie rubbery boing on shove rebound. */
+  floatieBoing(x?: number, z?: number): void {
+    if (!this.every('fboing', 0.12)) {
+      this.srcY = null;
+      return;
+    }
+    const pos: [number, number] | null =
+      x !== undefined && z !== undefined && fin(x + z) ? [x, z] : null;
+    this.emit(pos, { reach: 1.5, wet: 0.25, prio: true, jit: 0.08 }, () => {
+      this.squeak(190, 480, 0.36, 0.004, 0.24);
+      this.tone('triangle', 140, 290, 0.28, 0.003, 0.18);
+      this.squeak(260, 410, 0.15, 0.004, 0.14, 0.12);
+      this.hiss('bandpass', 900, 1600, 2.2, 0.18, 0.001, 0.04);
+    });
+  }
+
+  /** Pool Floatie loud latex balloon POP on death (`['pop', x, z, y]`). */
+  floatiePop(x: number, z: number): void {
+    if (!this.every(`fpop_${spot(x, z)}`, 0.08)) {
+      this.srcY = null;
+      return;
+    }
+    this.emit([x, z], { reach: 2.6, wet: 0.45, prio: true, jit: 0.05 }, () => {
+      this.hiss('highpass', 2400, 6200, 0.4, 0.72, 0.0005, 0.035);
+      this.tone('sine', 380, 62, 0.75, 0.001, 0.16);
+      this.hiss('bandpass', 1600, 420, 0.7, 0.55, 0.001, 0.22);
+      this.tone('sawtooth', 520, 130, 0.22, 0.001, 0.11);
+      for (let i = 0; i < 2; i++)
+        this.hiss('highpass', rnd(3200, 4800), 2200, 1, 0.12, 0.001, 0.025, 0.05 + i * 0.05);
+    });
+    this.dip(0.25, 0.2);
+  }
+
+  /** Splash Cannon water drown-kill splash (`['splash', x, z, y]`). */
+  splash(x: number, z: number): void {
+    if (!this.every(`splash_${spot(x, z)}`, 0.06)) {
+      this.srcY = null;
+      return;
+    }
+    this.emit([x, z], { reach: 2.0, wet: 0.4, jit: 0.06 }, () => {
+      this.tone('sine', 210, 65, 0.38, 0.003, 0.22);
+      this.hiss('bandpass', 600, 2600, 0.6, 0.45, 0.005, 0.35);
+      this.hiss('highpass', 3000, 1800, 0.5, 0.22, 0.01, 0.3, 0.03);
+      for (let i = 0; i < 4; i++)
+        this.tone('sine', rnd(180, 320), rnd(480, 760), 0.09, 0.004, 0.05, 0.08 + i * 0.07);
+    });
+  }
+
+  /** Splash Cannon sizzle extinguish (`['wash', kind, id]`). */
+  wash(_kind?: number, x?: number, z?: number): void {
+    if (!this.every('wash', 0.07)) {
+      this.srcY = null;
+      return;
+    }
+    const pos: [number, number] | null =
+      x !== undefined && z !== undefined && fin(x + z) ? [x, z] : null;
+    this.emit(pos, { reach: 1.5, wet: 0.25, jit: 0.05 }, () => {
+      this.hiss('highpass', 3400, 6200, 0.5, 0.22, 0.004, 0.24);
+      this.hiss('bandpass', 1800, 900, 1.1, 0.18, 0.006, 0.2);
+      this.pops(0.12, 2600, 0.22);
+      this.tone('sine', 520, 220, 0.08, 0.005, 0.14);
+    });
+  }
+
+  /** Nap Pavilion `quiet` quest tripped: loud alarm-horn + horde sting. */
+  quietTrip(): void {
+    if (!this.every('quietTrip', 1.2)) return;
+    this.quietDroneOff(0.08);
+    this.emit(null, { prio: true, jit: 0.03 }, () => {
+      this.horn([440, 554], 0.22, 0.38, 0.22, 0, 0.98, 2600);
+      this.horn([440, 554], 0.22, 0.55, 0.35, 0.48, 0.95, 2600);
+      this.elecBell(1320, 0.09, 1.1, 18, 0.02);
+    });
+    for (let i = 0; i < 2; i++) {
+      this.emit(
+        this.around(rnd(18, 34)),
+        { reach: 4, wet: 0.6, occlude: false, jit: 0.1, prio: true },
+        () => {
+          const [a, b] = pick(VOWELS);
+          this.vocal(rnd(160, 230), rnd(95, 130), a, b, 0.42, 0.12, rnd(0.8, 1.2), 0.15 + i * 0.22);
+        },
+      );
+    }
+    this.dip(0.45, 0.9);
+  }
+
+  /** Dream Wheel `ride` boarding / dismount chime and active state toggle. */
+  ride(on: boolean, x?: number, z?: number): void {
+    this.rideOn = on;
+    if (x !== undefined && z !== undefined && fin(x + z)) {
+      this.ridePos = { x, y: this.srcY !== null && fin(this.srcY) ? this.srcY : 0, z };
+    }
+    this.srcY = null;
+    this.emit(null, { jit: 0.03 }, () => {
+      this.tone('square', on ? 220 : 260, on ? 140 : 180, 0.11, 0.002, 0.06);
+      this.hiss('lowpass', 700, 200, 0.8, 0.13, 0.003, 0.08);
+      const notes = on ? [523, 659, 784] : [784, 523];
+      notes.forEach((f, i) => this.tine(f, 0.1, 0.28, 0.04 + i * 0.09));
+    });
+  }
+
+  /** Positional Dream Wheel Ferris creak & carnival hum driven while `active` is true. */
+  ferris(active: boolean, x: number, z: number): void {
+    const y = this.srcY !== null && fin(this.srcY) ? this.srcY : 0;
+    this.srcY = null;
+    if (!this.ctx || !fin(x + z)) return;
+    this.ridePos = { x, y, z };
+    if (!active) {
+      if (this.ferrisLoop) this.ferrisOff(this.ctx.currentTime);
+      return;
+    }
+    if (!this.ferrisLoop) this.ferrisOn(x, y, z, false);
+    else {
+      this.ferrisLoop.x = x;
+      this.ferrisLoop.y = y;
+      this.ferrisLoop.z = z;
+      this.ferrisLoop.local = false;
+      this.ferrisLoop.seen = this.ctx.currentTime;
+    }
+  }
+
+  private ferrisOn(x: number, y: number | null, z: number, local: boolean): void {
+    if (!this.ctx || this.voices >= MAX_VOICES) return;
+    const c = this.ctx,
+      now = c.currentTime,
+      srcs: AudioScheduledSourceNode[] = [];
+    const lp = c.createBiquadFilter(),
+      pan = c.createStereoPanner(),
+      dry = this.gain(local ? 0.18 : 0, this.world),
+      send = this.gain(local ? 0.08 : 0, this.verbIn);
+    lp.type = 'lowpass';
+    lp.frequency.value = 4000;
+    lp.Q.value = 0.5;
+    lp.connect(pan);
+    pan.connect(dry);
+    pan.connect(send);
+    const out = this.gain(0, lp);
+    out.gain.setTargetAtTime(1, now, 0.6);
+    const humLP = c.createBiquadFilter();
+    humLP.type = 'lowpass';
+    humLP.frequency.value = 380;
+    humLP.Q.value = 0.8;
+    humLP.connect(this.gain(0.28, out));
+    const motor = this.bedTone('sawtooth', 65.4, 0.35, humLP, srcs);
+    this.lfo(motor.o.frequency, 0.28, 1.4, srcs);
+    this.bedTone('triangle', 130.8, 0.28, humLP, srcs);
+    this.bedTone('sine', 196, 0.2, humLP, srcs);
+    this.bedTone('sine', 261.6, 0.14, humLP, srcs);
+    const spokes = this.bedNoise('bandpass', 160, 1.5, 0.08, out, srcs);
+    this.lfo(spokes.g.gain, 0.45, 0.035, srcs);
+    for (const s of srcs) this.track(s);
+    this.ferrisLoop = { out, lp, pan, dry, send, srcs, seen: now, x, y, z, local };
+    this.ferrisCreakT = 0.4;
+  }
+  private ferrisOff(now: number): void {
+    const f = this.ferrisLoop;
+    this.ferrisLoop = null;
+    if (!f) return;
+    f.out.gain.cancelScheduledValues(now);
+    f.out.gain.setValueAtTime(f.out.gain.value, now);
+    f.out.gain.setTargetAtTime(0, now, 0.35);
+    for (const s of f.srcs) {
+      try {
+        s.stop(now + 1.5);
+      } catch {
+        /* already stopped */
+      }
+    }
+  }
+
+  private quietDroneOn(): void {
+    if (!this.ctx || this.quietDrone) return;
+    const c = this.ctx,
+      now = c.currentTime,
+      srcs: AudioScheduledSourceNode[] = [];
+    const out = this.gain(0, this.duck);
+    out.gain.setTargetAtTime(0.08, now, 0.3);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 200;
+    lp.Q.value = 1.2;
+    lp.connect(out);
+    const pulseG = this.gain(0.55, lp);
+    const pulse = c.createOscillator();
+    pulse.frequency.value = 1.3;
+    pulse.connect(this.gain(0.35)).connect(pulseG.gain);
+    pulse.start();
+    srcs.push(pulse);
+    this.bedTone('sine', 55, 0.55, pulseG, srcs);
+    this.bedTone('triangle', 110, 0.22, pulseG, srcs);
+    this.bedTone('sine', 58.3, 0.32, pulseG, srcs);
+    const shimmer = this.gain(0, out);
+    const sh = this.bedTone('triangle', 880, 0.03, shimmer, srcs);
+    this.lfo(sh.o.frequency, 4.2, 12, srcs);
+    for (const s of srcs) this.track(s);
+    this.quietDrone = { out, lp, pulse, shimmer, srcs };
+  }
+  private quietDroneOff(tc = 0.2): void {
+    const q = this.quietDrone,
+      c = this.ctx;
+    this.quietDrone = null;
+    if (!q || !c) return;
+    const t = c.currentTime;
+    q.out.gain.cancelScheduledValues(t);
+    q.out.gain.setValueAtTime(q.out.gain.value, t);
+    q.out.gain.setTargetAtTime(0, t, tc);
+    for (const s of q.srcs) {
+      try {
+        s.stop(t + 1.0);
+      } catch {
+        /* already stopped */
+      }
+    }
+  }
+
+  private ch6Tick(dt: number, l: Listener): void {
+    const now = this.ctx!.currentTime;
+    // Active Wind-Up Ducks: waddle ticks and rhythmic quacks (faster & higher in the last 1.5 s).
+    for (const [id, d] of this.ducksLive) {
+      if (now - d.seen > 0.6) {
+        this.ducksGone.push({ x: d.x, z: d.z, at: now });
+        this.ducksLive.delete(id);
+        continue;
+      }
+      const age = now - d.start;
+      const hurry = age > DUCK.time - 1.5;
+      if ((d.tickT -= dt) <= 0) {
+        d.tickT = hurry ? 0.14 : 0.22;
+        const withQuack = hurry || d.step % 2 === 0;
+        d.step++;
+        this.srcY = d.y;
+        this.duckQuack(d.x, d.z, hurry, withQuack);
+      }
+    }
+    // `quiet` stealth trip transition & tension drone.
+    const quietActive = l.quiet !== undefined && fin(l.quiet) && !l.dead;
+    if (quietActive && l.quietTripped && !this.quietWasTripped) this.quietTrip();
+    this.quietWasTripped = !!l.quietTripped;
+    if (quietActive && !l.quietTripped) {
+      if (!this.quietDrone) this.quietDroneOn();
+    } else if (this.quietDrone) {
+      this.quietDroneOff(0.18);
+    }
+    // Dream Wheel Ferris creak & carnival hum fallback if driven via Listener (`ride` / `riding`) or `ride()`.
+    const rideRunning =
+      !l.dead && ((l.ride !== undefined && fin(l.ride)) || !!l.riding || this.rideOn);
+    if (rideRunning && !this.ferrisLoop) {
+      const rp = this.ridePos;
+      if (rp) this.ferrisOn(rp.x, rp.y, rp.z, false);
+      else this.ferrisOn(l.x, l.y ?? 0, l.z, true);
+    }
+    if (this.ferrisLoop) {
+      if (rideRunning) this.ferrisLoop.seen = now;
+      if ((this.ferrisCreakT -= dt) <= 0) {
+        this.ferrisCreakT = rnd(1.8, 3.2);
+        const f = this.ferrisLoop;
+        if (this.voices < MAX_VOICES * 0.8) {
+          this.srcY = f.y;
+          this.emit(f.local ? null : [f.x, f.z], { reach: 2.8, wet: 0.4, jit: 0.08 }, () =>
+            this.creak(rnd(26, 36), rnd(18, 24), rnd(580, 920), 0.13, 0.08, rnd(0.45, 0.85)),
+          );
+        }
+      }
+    }
+  }
+
+  private ch6Tick10Hz(now: number, l: Listener): void {
+    const k = (p: AudioParam, v: number, tc: number) => {
+      if (fin(v)) p.setTargetAtTime(v, now, tc);
+    };
+    // Splash Cannon jet loops: update 3D panning/attenuation or fade out when firing stops.
+    for (const [key, j] of this.splashJets) {
+      if (now - j.seen > 0.22) {
+        this.splashJetOff(key, j, now);
+        continue;
+      }
+      if (j.local) continue;
+      const dx = j.x - l.x,
+        dz = j.z - l.z,
+        dy = j.y === null ? 0 : j.y - (l.y ?? 0),
+        d = Math.hypot(dx, dy, dz);
+      if (!fin(d)) continue;
+      const a = this.att(d / 1.8);
+      let cut = Math.max(1000, 16000 * Math.exp(-d / 30)),
+        dry = a * 0.42,
+        pan = 0;
+      if (d > 0.5) {
+        const ux = dx / d,
+          uz = dz / d,
+          front = ux * l.fx + uz * l.fz;
+        if (front < 0) cut *= 1 + 0.4 * front;
+        pan = (ux * -l.fz + uz * l.fx) * 0.85 * Math.min(1, d / 3);
+      }
+      if (d > 2 && this.occluded?.(j.x, j.z, j.y)) {
+        cut = Math.min(cut, 650);
+        dry *= 0.5;
+      }
+      k(j.lp.frequency, cut, 0.08);
+      k(j.pan.pan, fin(pan) ? pan : 0, 0.08);
+      k(j.dry.gain, dry, 0.08);
+      k(j.send.gain, Math.sqrt(a) * 0.24, 0.15);
+    }
+    // `quiet` stealth tension drone scaling with noise 0..1.
+    if (this.quietDrone && l.quiet !== undefined && fin(l.quiet)) {
+      const n = Math.max(0, Math.min(1, l.quiet));
+      k(this.quietDrone.out.gain, 0.04 + n * 0.1, 0.15);
+      k(this.quietDrone.lp.frequency, 180 + n * 580, 0.15);
+      k(this.quietDrone.pulse.frequency, 1.2 + n * 2.6, 0.2);
+      k(this.quietDrone.shimmer.gain, n > 0.6 ? (n - 0.6) * 2.5 : 0, 0.2);
+    }
+    // Ferris loop positioning & timeout.
+    const f = this.ferrisLoop;
+    if (f) {
+      if (now - f.seen > 0.6 && !this.rideOn && l.ride === undefined && !l.riding) {
+        this.ferrisOff(now);
+      } else if (!f.local) {
+        const dx = f.x - l.x,
+          dz = f.z - l.z,
+          dy = f.y === null ? 0 : f.y - (l.y ?? 0),
+          d = Math.hypot(dx, dy, dz);
+        if (fin(d)) {
+          const a = this.att(d / 2.6);
+          let cut = Math.max(900, 14000 * Math.exp(-d / 36)),
+            dry = a * 0.24,
+            pan = 0;
+          if (d > 0.5) {
+            const ux = dx / d,
+              uz = dz / d,
+              front = ux * l.fx + uz * l.fz;
+            if (front < 0) cut *= 1 + 0.4 * front;
+            pan = (ux * -l.fz + uz * l.fx) * 0.85 * Math.min(1, d / 3);
+          }
+          k(f.lp.frequency, cut, 0.2);
+          k(f.pan.pan, fin(pan) ? pan : 0, 0.15);
+          k(f.dry.gain, dry, 0.2);
+          k(f.send.gain, Math.sqrt(a) * 0.12, 0.3);
+        }
+      }
+    }
   }
   /** You looked into (on) or out of a scope: cheek to the stock (or away), the eyepiece ring's two ticks, a held breath going in. */
   scope(on: boolean): void {

@@ -172,11 +172,13 @@ export function initLobby(deps: LobbyDeps): Lobby {
         rt.className = 'rt';
         const code = document.createElement('b');
         code.textContent = r.code;
+        const cMeta = CHAPTERS[r.ch];
+        const chLabel = chapterName(r.ch) || t(r.title);
         rt.append(
           code,
           t('Ch {n} · {title}', {
-            n: CHAPTERS[r.ch]?.no ?? r.ch + 1,
-            title: chapterName(r.ch) || t(r.title),
+            n: cMeta?.no ?? r.ch + 1,
+            title: cMeta?.part ? `${chLabel} — ${t(cMeta.subtitle)}` : chLabel,
           }),
         );
         const diff = parseDifficulty(r.diff ?? 'normal');
@@ -218,7 +220,9 @@ export function initLobby(deps: LobbyDeps): Lobby {
         ...CHAPTERS.filter((c) => c.campaign === campaign).map((c) => {
           const o = document.createElement('option');
           o.value = String(c.index);
-          o.textContent = `${c.no}. ${chapterName(c.index)}`;
+          o.textContent = c.part
+            ? `${c.no}. ${chapterName(c.index)} — ${t(c.subtitle)}`
+            : `${c.no}. ${chapterName(c.index)}`;
           return o;
         }),
       );
@@ -236,7 +240,7 @@ export function initLobby(deps: LobbyDeps): Lobby {
       const where =
         lang === 'en'
           ? s.objective.replace(
-              /^(Get everyone into|Regroup in|Shelter in|Hole up in|Rest up in|Lock yourselves in)\s+/i,
+              /^(Get everyone into|Get into|Get inside|Regroup in|Shelter in|Hole up in|Rest up in|Lock yourselves in)\s+/i,
               '',
             )
           : t(s.objective);

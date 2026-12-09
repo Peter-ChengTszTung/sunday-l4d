@@ -319,6 +319,7 @@ export default {
   'The NIGHT NURSE is on her rounds…': '夜班護士正在巡房…',
   'A PILLOW PILE shuffles closer…': '枕頭山慢慢挪過來了…',
   'The BELL RINGER wants quiet…': '敲鐘人要全城安靜…',
+  'COUNTING SHEEP! Shoot the lit one!': '數羊羊來了！射發亮的那隻！',
   'SWALLOWED! Shoot your way out!': '被吞下去了！開槍打出來！',
   '{who} was SWALLOWED — shoot the glowing belly!': '{who}被吞下去了——快射發光的肚子！',
   'The Midnight Snacker swallowed {who}!': '宵夜大胃王把{who}吞下去了！',
@@ -441,4 +442,33 @@ export default {
   '{who} threw a switch — throw the other one! {s} s': '{who}扳下了一個開關——快扳另一個！{s} 秒',
   'Too slow — the switch sprang back': '太慢了——開關彈回去了',
   Switch: '開關',
+
+  // Chapter 6 (docs/ch6-contract.md): quiet, ride, Counting Sheep, Tooth Fairy, Floatie, Duck, Splash Cannon
+  'WOKEN! Fight through!': '全吵醒了！殺出一條路！',
+  'Noise high ({pct}%) — slow down!': '噪音過高（{pct}%）——放慢腳步！',
+  'Keep quiet — crouch and hold your fire': '保持安靜——蹲下並別開槍',
+  'Board Dream Wheel': '搭上夢想摩天輪',
+  'Hold on — wheel climbing!': '撐住——摩天輪正在上升！',
+  'Dream Wheel — aim & cover!': '夢想摩天輪——瞄準並掩護！',
+  'Counting: {n}': '數到 {n}',
+  '{n} left': '剩 {n} 隻',
+  'Unlit sheep resists damage — shoot #{n}!': '沒發亮的羊不太吃傷——快打 #{n}！',
+  'Unlit sheep resists damage — shoot the lit one!': '沒發亮的羊不太吃傷——去打發亮的那隻！',
+  'Man Splash Cannon': '操作水花加農砲',
+  '{item} ready — press G to throw': '{item}已就緒——按 G 投出',
+  'Tooth Fairy dropped {item}!': '牙仙子掉了{item}！',
+  'Tooth Fairy stole your loot! Shove or drop her!': '牙仙子偷走了你的物資！推倒或打掉她！',
+  'A Tooth Fairy snatched your gear — catch her before she escapes!':
+    '牙仙子搶走了你的裝備——在她逃掉前攔住她！',
+  'A Tooth Fairy robbed {who} — drop her to recover the loot!':
+    '牙仙子搶了{who}的東西——打掉她就能拿回來！',
+  'A Tooth Fairy bumped you (nothing to steal)': '牙仙子撞了你一下（沒東西可偷）',
+  'A Tooth Fairy jostled {who}': '牙仙子撞了{who}一下',
+  '{who} tripped the Tooth Fairy!': '{who}絆倒了牙仙子！',
+  'The Tooth Fairy escaped with the loot!': '牙仙子帶著戰利品逃走了！',
+  'Bounced off the Floatie! Shoot it instead of shoving': '被泳圈怪彈回來了！改用槍打，別硬推',
+  'Floatie popped loudly!': '泳圈怪爆開了好大一聲！',
+  'next throwable': '切換投擲物',
+  '1 2 3: gun / sidearm / close-in · 4 5 6: throwables · X: clear stats · Esc: leave':
+    '1 2 3：主武器／副武器／近戰 · 4 5 6：投擲物 · X：清除數據 · Esc：離開',
 } satisfies Record<string, string>;

@@ -13,6 +13,7 @@ import {
   toonMat,
   outlineMat,
   tintOf,
+  rgb,
   toonInstMat,
   unlitInstMat,
   INST_FORMAT,
@@ -308,6 +309,24 @@ export class FX {
   private parkFlame(f: Flame): void {
     f.ent.enabled = false;
     this.spareScorch.push(f.ent);
+  }
+  removePuddle(id: number): P3 | null {
+    const i = this.puddles.findIndex((p) => p.id === id);
+    if (i < 0) return null;
+    const p = this.puddles[i];
+    const at = { x: p.x, y: p.y, z: p.z };
+    this.parkPuddle(p);
+    this.puddles.splice(i, 1);
+    return at;
+  }
+  removeFire(id: number): P3 | null {
+    const i = this.flames.findIndex((f) => f.id === id);
+    if (i < 0) return null;
+    const f = this.flames[i];
+    const at = { x: f.x, y: f.y, z: f.z };
+    this.parkFlame(f);
+    this.flames.splice(i, 1);
+    return at;
   }
   /** True if (x, z) on the floor at height y is inside a burning patch. */
   inFire(x: number, z: number, y = 0): boolean {
@@ -715,7 +734,7 @@ export class FX {
     }
   }
 
-  tracer(from: P3, to: P3, width = 0.03): void {
+  tracer(from: P3, to: P3, width = 0.03, color = 0xfff1a8): void {
     let t = this.tracers.find((q) => q.life <= 0);
     if (!t) {
       if (this.tracers.length > 40) return;
@@ -725,11 +744,68 @@ export class FX {
     }
     const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
     if (len < 0.05) return;
+    t.ent.render!.meshInstances[0].setParameter('uTint', rgb(color));
     t.ent.setPosition(from.x, from.y, from.z);
     t.ent.lookAt(to.x, to.y, to.z);
     t.ent.setLocalScale(width, width, len);
     t.ent.enabled = true;
     t.life = 0.07;
+  }
+
+  /** Bubble Blaster stream: cyan soap-bubble tracer + drifting iridescent soap blobs along the shot. */
+  bubbleShot(from: P3, to: P3): void {
+    this.tracer(from, to, 0.04, 0x9bf6ff);
+    const dx = to.x - from.x,
+      dy = to.y - from.y,
+      dz = to.z - from.z,
+      dist = Math.hypot(dx, dy, dz) || 1;
+    const count = Math.min(6, Math.max(2, Math.floor(dist / 2.2)));
+    for (let i = 0; i < count; i++) {
+      const q = (i + 0.5) / count;
+      this.spawn(
+        this.blobs,
+        i % 2 ? 0x9bf6ff : 0xffd6e3,
+        from.x + dx * q + (Math.random() - 0.5) * 0.22,
+        from.y + dy * q + (Math.random() - 0.5) * 0.22,
+        from.z + dz * q + (Math.random() - 0.5) * 0.22,
+        (Math.random() - 0.5) * 0.9,
+        0.5 + Math.random() * 0.6,
+        (Math.random() - 0.5) * 0.9,
+        0.09 + Math.random() * 0.05,
+        0.45,
+        -0.5,
+        0.8,
+      );
+    }
+  }
+
+  /** Splash Cannon water jet: foaming cyan-white stream + pressurized spray droplets at impact. */
+  waterJet(from: P3, to: P3): void {
+    this.tracer(from, to, 0.09, 0x4fd4f0);
+    const dx = to.x - from.x,
+      dy = to.y - from.y,
+      dz = to.z - from.z,
+      dist = Math.hypot(dx, dy, dz) || 1;
+    const steps = Math.min(8, Math.max(3, Math.floor(dist / 1.8)));
+    for (let i = 0; i < steps; i++) {
+      const q = i / steps;
+      this.spawn(
+        this.blobs,
+        i % 2 ? 0xf4fbff : 0x4fd4f0,
+        from.x + dx * q + (Math.random() - 0.5) * 0.2,
+        from.y + dy * q + (Math.random() - 0.5) * 0.2,
+        from.z + dz * q + (Math.random() - 0.5) * 0.2,
+        (dx / dist) * 6 + (Math.random() - 0.5) * 2.2,
+        (dy / dist) * 6 + Math.random() * 1.6,
+        (dz / dist) * 6 + (Math.random() - 0.5) * 2.2,
+        0.08 + q * 0.08,
+        0.28,
+        6,
+        0.4,
+      );
+    }
+    this.burst(to, 0xf4fbff, 5, 5.5, 0.1, false, 0.3, 8);
+    this.burst(to, 0x4fd4f0, 4, 4.5, 0.08, false, 0.28, 8);
   }
 
   /** A pooled grenade shell (enabled). Hand it back with `dropShell`. */

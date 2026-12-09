@@ -130,4 +130,18 @@ export default {
     '在真實伺服器上的開發沙盒：生成任何東西、機器人、陷阱、頭目',
   "Set off a trap, burst a room (mode: arm its trigger instead), begin a step, bring a boss as Step.boss does, put an Under-Bed under a hide spot (hides: roll and fill every spot as an attempt's start does)":
     '觸發陷阱、爆開房間（mode：改為設定其觸發方式）、開始一個步驟、像 Step.boss 一樣召來頭目，或把床底怪放進藏身點（hides：像每次開局一樣擲骰並填滿藏身點）',
+  // Chapter 6 bays, steps and commands (docs/ch6-contract.md)
+  'Test: sneak through quiet zone': '測試：潛行穿過安靜區',
+  'Test: ride the Ferris wheel': '測試：搭乘摩天輪',
+  QUIET: '安靜區',
+  RIDE: '摩天輪',
+  'SPLASH CANNON': '水花加農砲',
+  'DAYDREAM YARD': '白日夢測試場',
+  'SPLASH PIER': '水花碼頭',
+  'Quiet stealth zone and Ferris wheel ride test (quest quiet|ride)':
+    '安靜潛行區與摩天輪搭乘測試（quest quiet|ride）',
+  'Splash Cannon mount facing deep water (F.WATER) for drown-kill testing':
+    '面向深水區（F.WATER）的水花加農砲砲台，用於測試擊落溺斃',
+  "Begin a quest bay's escort, carry, split, quiet or ride step (off: back to no objective)":
+    '開始任務區的護送、搬運、雙開關、安靜區或摩天輪步驟（off：回到沒有目標）',
 } as Record<string, string>;
