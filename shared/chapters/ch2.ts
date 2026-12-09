@@ -39,7 +39,13 @@
 //
 // Optional ladder routes: ambulance bay → ER roof (two ladders; loot, Larry's thermos note),
 // dock catwalk (ladder + stairs; a rifle perch over the finale).
-// Tile coordinates: x grows east, z grows south. Arrow rot 0 points south (+z).
+// Tile coordinates: x grows east, z grows south. Way-sign yaw 0 points south (+z).
+//
+// Wayfinding (docs/ch2-props-revamp.md section 5): way signs at decision points only, by who put them up.
+// St. Marigold's own blades hung from the ceiling ('hang', mint; soup orange on Floor 2), Dreamwell's lavender
+// neon in the Sleep Clinic, the roof crew's gold stencils on the hut walls, the mall's pink blades, the arcade's
+// magenta neon, Plumley's lemon aisle boards, the cinema's neon, and the police's sky-blue spray and boards over
+// the car park and the truck yard. Slipper trails only where sleepers walked.
 import { LevelBuilder, F, WALL, type Theme } from '../level';
 import { STOREY } from '../constants';
 
@@ -65,6 +71,16 @@ const SOUP = '#f2a541',
   SKY = '#8fd8ff';
 const GURNEY = 0xe8f0ee,
   PASTEL = [0xffb3d1, 0xfff1a8, 0xb8f0d8, 0xc9b8ff, 0xffd0a8];
+/** Way-sign colours, by who put the sign up (docs/ch2-props-revamp.md section 5). */
+const WS_HOSP = 0x2a9d8f, // St. Marigold's mint
+  WS_SOUP = 0xf2a541, // Floor 2
+  WS_CLINIC = 0xc9a8ff, // Dreamwell's neon
+  WS_ROOF = 0xffd43b, // the roof crew's stencils
+  WS_MALL = 0xff8fc8, // the Galleria
+  WS_ARCADE = 0xff3df0,
+  WS_PLUM = 0xfff27a, // Plumley's
+  WS_EXIT = 0x63e6be,
+  WS_MBPD = 0x8fd8ff; // the police
 const W = 228,
   H = 108;
 /** Wall tops (absolute metres): the hospital tower and the mall's north block reach the roof, the east wing the terrace. */
@@ -99,8 +115,6 @@ export function build() {
   const gurney = (x: number, z: number, w = 2, d = 1) =>
     b.prop('bed', x, z, w, d, { color: GURNEY });
   const pastel = () => PASTEL[pi++ % PASTEL.length];
-  /** Dropped slippers and pillows pointing the way the sleepers walked. */
-  const zz = (x: number, z: number, rot = N) => b.label('zZ', x, z, 18, LAV, rot);
   /**
    * Walls on the storey being authored, up to absolute height `top`. Over floor below, a new wall
    * stands on the slab; over a wall below, that wall's column simply grows (the cells above become
@@ -175,9 +189,23 @@ export function build() {
   const triageDoor = b.door(12, 51, 15, 51, 'shutter', 'TRIAGE');
   // Ambulance bay (open air): ambulances, the shuttle's tail, a pocket of supplies.
   b.carve(4, 63, 44, 88, F.CONCRETE);
-  b.prop('bus', 13, 56, 2, 14, { color: 0x5ff2e0 }); // placed after the bay so the carve keeps it
-  b.prop('van', 22, 68, 1, 3, { color: 0xf4f4f4, rot: N });
-  b.prop('van', 28, 72, 1, 3, { color: 0xf4f4f4, rot: N });
+  // Chapter 1's cream-mint shuttle (ch1.ts), placed after the bay so the carve keeps it; its name on plates on both sides.
+  b.prop('bus', 13, 56, 2, 12, { color: 0xdff3ea });
+  for (const [x, r] of [
+    [13.37, WEST],
+    [14.63, E],
+  ] as const)
+    b.deco('sign', x, 65, {
+      rot: r,
+      y: 0.75,
+      w: 1.5,
+      h: 0.6,
+      text: 'ST. MARIGOLD No. 4',
+      color: 0x2a7470,
+      color2: 0xffffff,
+    });
+  b.prop('van', 22, 68, 1, 3, { color: 0xf4f4f4, rot: N, look: 'ambulance' });
+  b.prop('van', 28, 72, 1, 3, { color: 0xf4f4f4, rot: N, look: 'ambulance' });
   b.prop('van', 36, 78, 3, 1, { color: 0xff6b6b });
   b.prop('barrier', 6, 78, 3, 1);
   b.prop('barrier', 30, 84, 3, 1);
@@ -194,7 +222,6 @@ export function build() {
   b.pick('ammo', 24, 72);
   b.pick('medkit', 41, 82);
   b.pick('ammo', 8, 64);
-  b.label('SHUTTLE No. 4', 13.5, 74, 18, GOLD, E);
   b.label('AMBULANCE BAY', 26, 80, 28, CREAM);
   b.label('AMBULANCES ONLY', 35.5, 65.5, 14, RED);
   for (const [x, z] of [
@@ -257,14 +284,14 @@ export function build() {
   b.lamp(24, 40);
   b.lamp(14, 46);
   b.lamp(32, 45);
-  b.arrow(13.5, 47, N);
-  b.arrow(22, 42, E);
-  b.arrow(34, 37.5, E);
+  // Out of triage: the ER's own blade points across to the waiting room and the lobby.
+  b.waysign('hang', 13, 45, E, { text: 'MAIN LOBBY', color: WS_HOSP });
   // Radiology, off the ER's south wall: an optional side room.
   b.carve(25, 49, 27, 51, F.TILES);
   b.carve(22, 52, 31, 61, F.TILES);
-  b.prop('bed', 24, 55, 3, 1, { color: 0xffffff });
-  b.prop('pillar', 23, 54, 1, 3, { color: 0xb8d8e8 }); // the scanner
+  b.prop('bed', 24, 55, 2, 1, { color: 0xffffff }); // the scanner table
+  b.prop('terminal', 26, 55, 1, 1, { color: 0xb8d8e8 }); // the scanner's console
+  b.prop('counter', 23, 54, 1, 3, { color: 0xb8d8e8 }); // the scanner gantry, waist high
   b.prop('counter', 28, 59, 3, 1, { color: 0x9aa6b8 });
   b.prop('terminal', 31, 58);
   b.pick('medkit', 30, 60);
@@ -282,20 +309,33 @@ export function build() {
     b.prop('bench', 41, z, 6, 1, { color: 0x7fc8b8 });
     b.prop('bench', 50, z, 6, 1, { color: 0x7fc8b8 });
   }
-  b.prop('terminal', 48, 28, 2, 1);
+  b.prop('terminal', 48, 28); // take-a-number machines
+  b.prop('terminal', 49, 28);
   b.prop('counter', 39, 48, 5, 1, { color: 0xd8efe8 });
   b.prop('shelf', 57, 48, 1, 3, { color: 0xffd0a8 }); // vending machines
   b.pick('ammo', 58, 47);
-  b.label('NOW SERVING 303', 49, 29.8, 20, RED);
+  // The ticket display over the machines, stuck at 303 (red on near-black: an LED board).
+  b.deco('lightbox', 49, 28, {
+    y: 2.3,
+    w: 2,
+    h: 0.8,
+    text: 'NOW SERVING 303',
+    color: 0xff5a5a,
+    color2: 0x1f1a33,
+  });
   b.label('WAITING ROOM', 48, 48.5, 22, MINT);
   b.lamp(44, 34);
   b.lamp(53, 34);
   b.lamp(44, 43);
   b.lamp(53, 43);
-  b.arrow(48, 38, E);
-  b.arrow(57, 39, E);
-  zz(40, 38, E);
-  zz(47.5, 46.5, E);
+  b.waysign('hang', 56, 38, E, { text: 'MAIN LOBBY', color: WS_HOSP });
+  // The patients who dozed in their chairs got up at 3 and walked out humming, into the lobby.
+  for (const [x, z] of [
+    [41, 38],
+    [48, 39],
+    [54, 38.5],
+  ])
+    b.trail(x, z, E);
 
   // ------------------------------------------------------------------
   // 4. Main lobby, gift shop, pharmacy (keycard: Nori's old desk)
@@ -320,7 +360,6 @@ export function build() {
   b.prop('bench', 84, 44, 3, 1); // wheelchairs and a gurney
   b.label('MAIN LOBBY', 80, 32, 30, MINT);
   b.label('INFORMATION', 80, 38.5, 14, CREAM);
-  b.label('MAIN ENTRANCE: BARRICADED', 79, 51.3, 14, RED);
   for (const [x, z] of [
     [64, 26],
     [72, 42],
@@ -331,7 +370,11 @@ export function build() {
     [64, 50],
   ])
     b.lamp(x, z);
-  b.arrow(62, 38, E);
+  // The two keycards and the lift: the lobby's blades point to the pharmacy (south), the staff door (north)
+  // and the lift lobby (north-east).
+  b.waysign('hang', 88, 50, S, { text: 'PHARMACY', color: WS_HOSP });
+  b.waysign('hang', 72, 25, N, { text: 'NURSES', color: WS_HOSP });
+  b.waysign('hang', 90, 26, N, { text: 'STAFF ELEVATOR', color: WS_HOSP });
   // Gift shop full of balloons.
   b.carve(66, 53, 69, 53, F.TILES);
   b.carve(62, 54, 74, 62, F.TILES);
@@ -344,7 +387,7 @@ export function build() {
     [62, 62],
     [72, 58],
   ])
-    b.prop('barrel', x, z, 1, 1, { color: pastel() }); // balloon bunches
+    b.prop('bush', x, z); // potted get-well plants
   b.pick('medkit', 74, 54);
   b.pick('ammo', 62, 55);
   b.label('GIFT SHOP', 67.5, 54.6, 16, PINK);
@@ -361,7 +404,6 @@ export function build() {
   b.label('PHARMACY', 89.5, 56, 22, LAV);
   b.label("NORI'S DESK: DO NOT TOUCH", 92, 60.6, 10, CREAM);
   b.lamp(89, 60);
-  b.arrow(89, 51, S);
 
   // ------------------------------------------------------------------
   // 5. Staff corridor and staff rooms (one of the two keycards), under the wards
@@ -400,6 +442,10 @@ export function build() {
   b.pick('ammo', 19, 10);
   b.label('ON-CALL', 25.5, 9, 18, MINT);
   b.lamp(25.5, 7);
+  // Everyone who napped on break got up at 3 and walked out (lore 1): off the route, there to be found.
+  b.trail(25, 13, S);
+  b.trail(27, 17.5, E);
+  b.trail(34, 17.5, E);
   // Quiet room (chapel): dark, a little ammo.
   b.carve(41, 15, 43, 15, F.TILES);
   b.carve(37, 4, 48, 14, F.WOOD);
@@ -428,8 +474,9 @@ export function build() {
   b.carve(67, 4, 78, 14, F.TILES);
   b.carve(79, 7, 79, 9, F.TILES);
   b.prop('counter', 67, 4, 6, 1, { color: 0xd8c2a0 });
-  b.prop('terminal', 73, 4);
-  b.prop('desk', 70, 8, 2, 2);
+  b.prop('terminal', 73, 4, 1, 1, { color: 0x6e4a32, look: 'coffee' });
+  b.prop('desk', 70, 8, 2, 1, { look: 'table' });
+  b.prop('desk', 70, 9, 2, 1, { look: 'table' });
   b.prop('desk', 75, 11, 2, 1);
   b.pick('ammo', 77, 5);
   b.pick('ammo', 76, 5);
@@ -439,9 +486,10 @@ export function build() {
   // Records and storage, south side.
   b.carve(8, 20, 9, 20, F.TILES);
   b.carve(4, 21, 14, 27, F.TILES);
-  b.prop('shelf', 5, 22, 1, 5);
-  b.prop('shelf', 8, 23, 5, 1);
-  b.prop('shelf', 8, 26, 5, 1);
+  // Steel shelving full of files.
+  b.prop('shelf', 5, 22, 1, 5, { color: 0x9aa6b8, look: 'books' });
+  b.prop('shelf', 8, 23, 5, 1, { color: 0x9aa6b8, look: 'books' });
+  b.prop('shelf', 8, 26, 5, 1, { color: 0x9aa6b8, look: 'books' });
   b.pick('ammo', 13, 27);
   b.label('RECORDS', 9.5, 24.6, 12, MINT);
   b.carve(20, 20, 21, 20, F.TILES);
@@ -455,7 +503,7 @@ export function build() {
   b.carve(32, 21, 56, 26, F.TILES);
   b.prop('counter', 36, 22, 14, 1, { color: 0x9fe3cf });
   b.prop('counter', 49, 23, 1, 2, { color: 0x9fe3cf });
-  b.prop('terminal', 55, 21);
+  b.prop('terminal', 55, 21, 1, 1, { color: 0x6e4a32, look: 'coffee' }); // the keycard is beside it
   b.prop('desk', 38, 25, 2, 1);
   b.prop('desk', 44, 25, 2, 1);
   b.prop('shelf', 32, 21, 1, 4);
@@ -468,9 +516,10 @@ export function build() {
   );
   b.label("NURSES' STATION", 44, 20.6, 16, MINT);
   b.lamp(44, 24);
-  b.arrow(71.5, 21, N);
-  b.arrow(60, 17.5, WEST);
-  b.arrow(29, 21, S);
+  // In from the lobby the station is west; out of it, the corridor runs east straight into the lift lobby.
+  b.waysign('hang', 71, 17, WEST, { text: 'NURSES', color: WS_HOSP });
+  b.waysign('hang', 52, 18, S, { text: 'NURSES', color: WS_HOSP });
+  b.waysign('hang', 57, 18, E, { text: 'STAFF ELEVATOR', color: WS_HOSP });
 
   // ------------------------------------------------------------------
   // 6. Staff elevator lobby (crescendo 1: the muzak holdout) and the fire stairs
@@ -505,7 +554,15 @@ export function build() {
   b.label('STAFF ELEVATOR', 87, 9.5, 18, GOLD);
   b.label('STAFF CARD REQUIRED', 87, 11.2, 11, RED);
   b.label('FIRE STAIRS', 94.5, 12.8, 12, RED);
-  b.label('LOCKED WHILE ELEVATOR IN SERVICE', 94.5, 14, 7, RED);
+  // The fire stairs are signed, on the wall beside their door.
+  b.deco('sign', 96.5, 12, {
+    y: 1.5,
+    w: 0.9,
+    h: 0.5,
+    text: 'LOCKED WHILE ELEVATOR IN SERVICE',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.label('UP: FLOOR 2', 94.5, 9.6, 10, GOLD, N);
   for (const [x, z] of [
     [84, 14],
@@ -516,8 +573,7 @@ export function build() {
     [94.5, 9.5],
   ])
     b.lamp(x, z);
-  b.arrow(90, 15, N);
-  b.arrow(94.5, 13, N);
+  b.waysign('hang', 93, 14, N, { text: 'FIRE STAIRS', color: WS_HOSP });
 
   // ------------------------------------------------------------------
   // 7. Bay inlet (water under the skybridge)
@@ -552,15 +608,17 @@ export function build() {
   // a staff corridor runs under Bun Bun Toys to Plumley's (the police barricaded the dock from inside).
   const plumShutter = b.door(151, 15, 151, 16, 'shutter', "PLUMLEY'S");
   b.label("STAFF: PLUMLEY'S", 148.5, 17.4, 9, PINK, E);
-  b.arrow(148, 15.5, E);
+  b.waysign('board', 148, 15, E, { text: "PLUMLEY'S", color: WS_PLUM });
   // Star Arcade, under the toy store.
   b.carve(141, 19, 143, 21, F.INTERIOR);
   b.carve(126, 22, 160, 37, F.INTERIOR);
+  // Cabinets in pairs, back to back, screens to the aisles.
   for (const z of [24, 28, 32])
-    for (const x of [129, 133, 137, 147, 151, 155])
-      b.prop('terminal', x, z, 1, 2, {
-        color: [0xff3df0, 0x3dd8ff, 0xfff27a, 0x7cff6b][(x + z) % 4],
-      });
+    for (const x of [129, 133, 137, 147, 151, 155]) {
+      const color = [0xff3df0, 0x3dd8ff, 0xfff27a, 0x7cff6b][(x + z) % 4];
+      b.prop('terminal', x, z, 1, 1, { color });
+      b.prop('terminal', x, z + 1, 1, 1, { color, rot: N });
+    }
   b.prop('counter', 126, 36, 3, 1, { color: 0xff3df0 });
   b.prop('shelf', 160, 33, 1, 3);
   b.pick('ammo', 127, 23);
@@ -568,7 +626,6 @@ export function build() {
   b.label('INSERT COIN', 142.5, 34.5, 30, MAGENTA);
   b.label('INSERT COIN', 142.5, 27.5, 16, MAGENTA);
   b.label('STAR ARCADE', 142.5, 31, 14, SKY);
-  b.label('SECURITY', 142, 23.5, 16, MAGENTA);
   for (const [x, z] of [
     [131, 30],
     [154, 30],
@@ -576,9 +633,8 @@ export function build() {
     [142, 36],
   ])
     b.lamp(x, z);
-  b.arrow(142, 26, N);
-  b.arrow(130, 36, E);
-  b.arrow(156.5, 36.5, S);
+  // The arcade's glow leads on to Security: neon by the passage in its north wall.
+  b.waysign('neon', 140, 22, E, { wall: '-z', text: 'SECURITY', color: WS_ARCADE });
   b.carve(128, 38, 131, 39, F.INTERIOR);
   b.carve(155, 38, 158, 39, F.INTERIOR); // arcade ↔ food court
   // Food court atrium: the mezzanine ring is overhead, the middle is open to the broken skylight.
@@ -586,19 +642,18 @@ export function build() {
   b.paint(131, 46, 155, 68, F.SIDEWALK); // under the open skylight
   // Escalators up to the mezzanine (west and east), with glass balustrades.
   b.stairs(131, 56, 133, 57, '-x', F.TILES);
-  b.prop('barrier', 131, 55, 3, 1);
-  b.prop('barrier', 131, 58, 3, 1);
+  b.prop('barrier', 131, 55, 3, 1, { look: 'glass' });
+  b.prop('barrier', 131, 58, 3, 1, { look: 'glass' });
   b.stairs(153, 50, 155, 51, '+x', F.TILES);
-  b.prop('barrier', 153, 49, 3, 1);
-  b.prop('barrier', 153, 52, 3, 1);
-  // The dry fountain and the helicopter tail poking down through the skylight.
-  b.prop('fountain', 142, 57, 4, 4, { color: 0xd8d0c8 });
+  b.prop('barrier', 153, 49, 3, 1, { look: 'glass' });
+  b.prop('barrier', 153, 52, 3, 1, { look: 'glass' });
+  // The dry fountain (the model fills a 2x2 block) and Larry's helicopter, stuck nose-up through the skylight
+  // over the debris that came down with it.
+  b.prop('fountain', 143, 58, 2, 2, { color: 0xd8d0c8 });
   b.label('DRY FOUNTAIN', 144, 62.5, 12, CREAM);
-  b.prop('container', 137, 47, 1, 8, { color: 0xe86a5a, rot: 0.25 }); // tail boom
-  b.prop('pillar', 136, 46, 3, 1, { color: 0xe86a5a }); // tail fin
-  b.prop('crate', 140, 53, 2, 1, { color: 0x8fd8ff });
-  b.prop('crate', 134, 50, 1, 1, { color: 0x8fd8ff }); // skylight glass
-  b.label("LARRY'S CHOPPER", 139.5, 49, 14, RED, WEST);
+  b.prop('container', 137, 48, 2, 3, { color: 0xe86a5a, look: 'chopper' });
+  b.prop('crate', 140, 53, 2, 1);
+  b.prop('crate', 134, 50, 1, 1); // skylight glass
   // Tables in clusters, planters and the mezzanine's pillars.
   for (const [x, z] of [
     [127, 44],
@@ -609,8 +664,10 @@ export function build() {
     [148, 47],
     [150, 63],
     [137, 63],
-  ])
-    b.prop('desk', x, z, 2, 2, { color: 0xffe0b0 });
+  ]) {
+    b.prop('desk', x, z, 2, 1, { color: 0xffe0b0, look: 'table' });
+    b.prop('desk', x, z + 1, 2, 1, { color: 0xffe0b0, look: 'table' });
+  }
   for (const [x, z] of [
     [145, 52],
     [134, 60],
@@ -642,10 +699,8 @@ export function build() {
     [143, 66],
   ])
     b.lamp(x, z);
-  b.arrow(143, 46, N);
-  b.arrow(129.5, 42, N);
-  zz(150, 54, WEST);
-  zz(138, 58, N);
+  // Off the court into the arcade (its west door; the breakers are past it).
+  b.waysign('neon', 133, 40, WEST, { wall: '-z', text: 'STAR ARCADE', color: WS_ARCADE });
   // Food stall kitchens along the south wall (hidey-holes and horde lanes).
   for (const [x0, name, col] of [
     [124, 'NOODLES', PINK],
@@ -677,7 +732,6 @@ export function build() {
   b.label('LOADING DOCK', 141.5, 74, 14, GOLD, N);
   b.lamp(141.5, 71);
   b.lamp(141.5, 78);
-  b.arrow(141.5, 76, S);
 
   // ------------------------------------------------------------------
   // 9. Loading dock: the police evacuation point (the Big Hold On), truck yard, freight lift
@@ -753,12 +807,12 @@ export function build() {
   // Dock floor. Solid cover (vans, the ambulance, a car) stands along the north wall between the
   // pocket mouths, where the runners go; the middle stays clear for the pod, with only low broken
   // sandbags (see-through cover, never a wall) and the triage tents tucked in the dead-end west end.
-  b.prop('van', 113, 81, 3, 1, { color: 0x3a5fd0 });
-  b.prop('van', 124, 81, 3, 1, { color: 0xf4f4f4 });
+  // Police vans (the ambulance look on a dark body) and an ambulance.
+  b.prop('van', 113, 81, 3, 1, { color: 0x3a5fd0, look: 'ambulance' });
+  b.prop('van', 124, 81, 3, 1, { color: 0xf4f4f4, look: 'ambulance' });
   b.prop('car', 134, 81, 2, 1, { color: 0xffd43b });
-  b.prop('van', 145, 81, 3, 1, { color: 0x3a5fd0 });
-  b.prop('container', 104, 89, 2, 4, { color: 0xe8f0ee });
-  b.prop('container', 104, 94, 2, 2, { color: 0xe8f0ee }); // triage tents
+  b.prop('van', 145, 81, 3, 1, { color: 0x3a5fd0, look: 'ambulance' });
+  for (const z of [89, 91, 94]) b.prop('tent', 104, z, 2, 2, { color: 0xe8f0ee }); // triage tents
   for (const [x, z] of [
     [110, 88],
     [119, 91],
@@ -771,6 +825,15 @@ export function build() {
   b.label('ST. MARIGOLD OVERFLOW', 107, 92, 9, MINT, E);
   b.label('BAYSIDE GALLERIA DELIVERIES', 124, 84.5, 16, CREAM);
   b.label('POLICE CORRIDOR', 141.5, 81.6, 10, RED);
+  // Lane C's name where the team can see it from the nest: lit, on the wall west of the corridor's mouth, under the catwalk.
+  b.deco('lightbox', 138.5, 80, {
+    y: 2.6,
+    w: 2,
+    h: 0.8,
+    text: 'POLICE CORRIDOR',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.pick('ammo', 105, 81);
   b.pick('ammo', 128, 95);
   for (const [x, z] of [
@@ -790,10 +853,10 @@ export function build() {
     [157, 102],
   ])
     b.lamp(x, z);
-  // Way in from the yard gate: west along the yard, north through bay 4 to the lift button.
-  b.arrow(160, 100.5, WEST);
-  b.arrow(145.5, 99.5, N);
-  b.arrow(148, 93, (3 * Math.PI) / 4);
+  // Way in from the yard gate: west along the yard, north through bay 4 to the lift button. The police's boards
+  // (the yard's walls are chain-link); on the dock the lift's own lit sign takes over.
+  b.waysign('board', 160, 101, WEST, { text: 'EVAC POINT 2', color: WS_MBPD });
+  b.waysign('board', 146, 100, N, { text: 'FREIGHT LIFT', color: WS_MBPD });
   b.label('YARD GATE', 162, 102.6, 10, CREAM, WEST);
   // Dock catwalk access: a ladder at the west end and mid-span, stairs at the east end (catwalk is storey 1).
   b.ladder(108, 80, '-z');
@@ -810,6 +873,16 @@ export function build() {
   b.label('FREIGHT LIFT', 160, 87, 18, GOLD);
   b.label('TO SERVICE TUNNEL', 160, 89.5, 11, CREAM);
   b.label('NEEDS 4 POWER CELLS', 160, 91.4, 9, RED);
+  // The finale's rule on the lift wall, over the call button.
+  b.deco('lightbox', 155, 84.6, {
+    rot: WEST,
+    y: 2.4,
+    w: 1.2,
+    h: 0.8,
+    text: 'NEEDS 4 POWER CELLS',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.lamp(160, 88);
   // The stand by the button: the police's supply desk (stocked for the wait, before it, not after).
   b.prop('desk', 149, 84, 2, 1, { color: 0x3a5fd0 });
@@ -843,17 +916,19 @@ export function build() {
   b.label('STAFF CORRIDOR', 159, 15.5, 9, CREAM, E);
   b.lamp(154, 16);
   b.lamp(164, 15.5);
-  b.arrow(165, 15.5, E);
   b.carve(167, 4, 202, 48, F.INTERIOR);
   b.paint(167, 27, 202, 48, F.WOOD);
   b.fill(167, 26, 196, 26); // the perfume wall
   b.carve(181, 26, 183, 26, F.INTERIOR); // its smashed mirror panel
   b.label('MIND THE GLASS', 182, 24.6, 8, CREAM, S);
   b.lamp(182, 25);
-  // Perfume and cosmetics islands, with pastel bottle displays.
+  // Perfume and cosmetics islands (two counters back to back), with pastel bottle-display plinths.
   for (const x of [171, 178, 185, 192])
-    for (const z of [7, 12, 20])
-      b.prop('counter', x, z, 3, 2, { color: x % 2 ? 0xffd0e0 : 0xfff1c9 });
+    for (const z of [7, 12, 20]) {
+      const color = x % 2 ? 0xffd0e0 : 0xfff1c9;
+      b.prop('counter', x, z, 3, 1, { color });
+      b.prop('counter', x, z + 1, 3, 1, { color });
+    }
   for (const [x, z] of [
     [175, 5],
     [189, 16],
@@ -861,8 +936,10 @@ export function build() {
     [196, 9],
     [169, 22],
   ])
-    b.prop('barrel', x, z, 1, 1, { color: pastel() });
-  b.prop('pillar', 199, 6, 2, 2, { color: 0xffe0b0 }); // a Snoozle display tower
+    b.prop('counter', x, z, 1, 1, { color: pastel() });
+  // A Snoozle display stand.
+  b.prop('shelf', 199, 6, 2, 1, { color: 0xffb3d1 });
+  b.prop('shelf', 199, 7, 2, 1, { color: 0xffb3d1 });
   b.pick('shotgun', 201, 5);
   b.pick('ammo', 202, 5);
   b.pick('ammo', 168, 5);
@@ -878,11 +955,11 @@ export function build() {
     [200, 22],
   ])
     b.lamp(x, z);
-  b.arrow(170, 15.5, E);
-  b.arrow(176, 17, E);
-  b.arrow(182, 23, S);
-  zz(182, 17, S);
-  zz(199, 25, S);
+  // Plumley's aisle boards, out for the late opening: in at the staff door, then the mirror gap.
+  b.waysign('board', 174, 17, E, { text: 'HOME & BEDDING', color: WS_PLUM });
+  b.waysign('board', 180, 22, S, { text: 'HOME & BEDDING', color: WS_PLUM });
+  // The sleepers walked straight through the mirror panel.
+  for (const z of [17, 22, 26.5]) b.trail(182, z, S);
   // Shoes and handbags: shoe walls and fitting benches, a fitting-room pocket on the south wall.
   for (const x of [173, 179, 185, 191]) b.prop('shelf', x, 30, 1, 7, { color: 0xe8dcff });
   for (const x of [176, 188]) b.prop('bench', x, 40, 3, 1);
@@ -900,7 +977,6 @@ export function build() {
   b.fill(167, 38, 169, 39);
   b.fill(169, 40, 169, 42);
   b.stairs(167, 40, 168, 42, '-z', F.TILES);
-  b.label('ESCALATOR UP: HOME & BEDDING', 167.5, 45, 7, GOLD, S);
   b.note(
     171,
     47,
@@ -918,9 +994,7 @@ export function build() {
     [191, 46],
   ])
     b.lamp(x, z);
-  b.arrow(182, 30, S);
-  b.arrow(178, 42.5, WEST);
-  b.arrow(167.5, 44, N);
+  b.waysign('board', 180, 42, WEST, { text: 'ESCALATOR', color: WS_PLUM });
 
   // ------------------------------------------------------------------
   // 9c. Galleria Parking, ground deck, and the parking office (checkpoint)
@@ -948,7 +1022,7 @@ export function build() {
     [190, 86, 0xff6b6b],
     [214, 88, 0x3a5fd0],
   ] as const)
-    b.prop('van', x, z, 3, 1, { color: c });
+    b.prop('van', x, z, 3, 1, { color: c, look: 'ambulance' });
   for (const x of [170, 173, 180, 183, 190, 199, 202, 209, 212])
     b.prop('car', x, 56, 1, 2, { color: PASTEL[x % 5] });
   for (const x of [179, 182, 192, 195, 201, 211])
@@ -980,9 +1054,9 @@ export function build() {
     [176, 90],
   ])
     b.lamp(x, z);
-  b.arrow(216, 101, WEST);
-  b.arrow(198, 100.5, WEST);
-  b.arrow(180, 95, WEST);
+  // The police sprayed the evacuation route on the deck's walls: west from the ramp's foot to the office door.
+  b.waysign('spray', 208, 105, WEST, { wall: '+z', text: 'PARKING OFFICE', color: WS_MBPD });
+  b.waysign('spray', 174, 95, WEST, { wall: '+z', text: 'PARKING OFFICE', color: WS_MBPD });
   // The parking office (checkpoint safe room), south-west corner: in from the deck, out to the truck yard.
   b.fill(167, 96, 176, 96);
   b.fill(176, 97, 176, 105);
@@ -1033,9 +1107,25 @@ export function build() {
   b.carve(80, 5, 97, 35, F.TILES);
   wallUp(85, 4, 88, 6, TERRACE); // the elevator shaft
   b.label('FLOOR 2', 90, 12, 40, SOUP);
-  b.label('ELEVATOR: FAULT', 86.5, 7.8, 12, RED);
+  // The soup-lit Floor 2 sign on the lift shaft, square on to the stair head, and the stuck lift saying so.
+  b.deco('lightbox', 89, 5.5, {
+    rot: E,
+    y: 2.2,
+    w: 1,
+    h: 1,
+    text: 'FLOOR 2',
+    color: 0x2b2540,
+    color2: 0xf2a541,
+  });
+  b.deco('lightbox', 86.5, 7, {
+    y: 2.3,
+    w: 1.5,
+    h: 0.5,
+    text: 'ELEVATOR: FAULT',
+    color: 0xffffff,
+    color2: 0xe03131,
+  });
   b.label('MMM... SOUP', 83, 25, 12, SOUP);
-  b.label('STAIRS TO FLOOR 3: DAY ROOM', 84, 18.6, 11, GOLD);
   gurney(90, 25);
   b.prop('bench', 96, 14, 1, 3);
   b.prop('shelf', 97, 30, 1, 3);
@@ -1044,8 +1134,8 @@ export function build() {
   b.lamp(90, 8);
   b.lamp(90, 20);
   b.lamp(90, 31);
-  b.arrow(94.5, 11, S);
-  b.arrow(84.5, 21.5, WEST);
+  // Floor 2's blades are in the floor's soup orange.
+  b.waysign('hang', 82, 21, WEST, { text: 'DAY ROOM', color: WS_SOUP });
   // Roof access D: stairs up to the skybridge terrace (locked until the roof doors give).
   wallUp(81, 29, 84, 33, TERRACE);
   b.stairs(82, 30, 83, 32, '+z', F.TILES);
@@ -1065,11 +1155,18 @@ export function build() {
   b.prop('bench', 40, 23, 2, 1);
   b.prop('bench', 24, 20, 2, 1);
   for (const x of [12, 24, 36, 48, 60, 72]) b.lamp(x, 21.5);
-  b.arrow(66, 21.5, WEST);
-  b.arrow(50, 21, N);
-  // IV stands and wheelchairs dragged toward the day room (wordless arrows).
-  for (const x of [74, 64, 57]) b.prop('barrier', x, 23, 1, 1);
-  zz(46, 20.5, N);
+  b.waysign('hang', 50, 21, N, { text: 'DAY ROOM', color: WS_SOUP });
+  // Wheelchairs left along the wall, and the slippers of the sleepers who walked west to the day room and up
+  // its stairs toward the chime (lore 2).
+  for (const x of [74, 64, 57]) b.prop('bench', x, 23, 1, 1, { color: 0x54506e });
+  for (const [x, z, r] of [
+    [72, 21.5, WEST],
+    [62, 21.5, WEST],
+    [54, 21.5, WEST],
+    [50, 19.5, N],
+    [45, 16.5, WEST],
+  ])
+    b.trail(x, z, r);
 
   // ------------------------------------------------------------------
   // 11. Floor 2: wards, patient rooms, day room and the soup, nurses' post
@@ -1119,10 +1216,12 @@ export function build() {
     [48, 8],
     [43, 13],
     [48, 13],
-  ])
-    b.prop('desk', x, z, 2, 2);
+  ]) {
+    b.prop('desk', x, z, 2, 1, { look: 'table' });
+    b.prop('desk', x, z + 1, 2, 1, { look: 'table' });
+  }
   b.prop('counter', 54, 6, 1, 9, { color: 0xf2c48d });
-  b.prop('gen', 57, 9, 2, 2, { color: 0xf2a541 }); // the soup pot
+  b.prop('gen', 57, 9, 2, 2, { color: 0xf2a541, look: 'souppot' }); // the soup pot
   b.prop('shelf', 59, 15, 2, 1);
   b.pick('medkit', 59, 17);
   b.pick('ammo', 57, 6);
@@ -1141,7 +1240,7 @@ export function build() {
   // the bottom step, glowing at the team all the way in from the door. Shoot it before you climb.
   b.nightlight(40, 17, '+x');
   b.lamp(41, 18);
-  b.arrow(44, 17, WEST);
+  b.waysign('hang', 44, 17, WEST, { text: 'SLEEP CLINIC', color: WS_SOUP });
   // Floor 2 nurses' post, with roof access E in its corner.
   b.carve(70, 19, 71, 19, F.TILES);
   b.carve(79, 12, 79, 14, F.TILES);
@@ -1167,22 +1266,21 @@ export function build() {
   wallUp(7, 10, 7, 12, ROOF);
   b.stairs(5, 10, 6, 12, '-z', F.TILES);
   b.prop('bench', 4, 28, 1, 2);
-  b.prop('barrier', 8, 31);
+  b.prop('bench', 8, 31, 1, 1, { color: 0x54506e }); // a parked wheelchair
   b.label('STAIRS UP', 6.5, 15, 16, GOLD, N);
   b.label('FLOOR 3: SLEEP CLINIC', 6.5, 18, 8, LAV, N);
   b.lamp(6.5, 30);
   b.lamp(6.5, 16);
-  b.arrow(6.5, 25, N);
-  b.arrow(6.5, 14, N);
 
   // ------------------------------------------------------------------
   // 12. Lower roofs (storey 1): the ER roof (optional ladder route) and the lobby roof
   // ------------------------------------------------------------------
   b.carve(4, 37, 36, 62, F.CONCRETE); // ER roof
   b.open(37, 37, 37, 62); // a gap between the two roofs
-  b.prop('gen', 9, 41, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 24, 46, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 14, 52, 2, 2, { color: 0xb8c4c8 });
+  const HVAC = { color: 0xb8c4c8, look: 'hvac' } as const;
+  b.prop('gen', 9, 41, 3, 2, HVAC);
+  b.prop('gen', 24, 46, 3, 2, HVAC);
+  b.prop('gen', 14, 52, 2, 2, HVAC);
   b.prop('crate', 31, 40);
   b.prop('crate', 32, 40);
   b.prop('pallet', 18, 58, 2, 1);
@@ -1201,9 +1299,9 @@ export function build() {
   b.label('LARRY WAS HERE', 20, 57.5, 12, GOLD);
   b.lamp(20, 59);
   b.carve(38, 37, 98, 64, F.CONCRETE); // lobby roof
-  b.prop('gen', 46, 44, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 74, 48, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 90, 56, 2, 2, { color: 0xb8c4c8 });
+  b.prop('gen', 46, 44, 3, 2, HVAC);
+  b.prop('gen', 74, 48, 3, 2, HVAC);
+  b.prop('gen', 90, 56, 2, 2, HVAC);
   b.prop('container', 58, 52, 4, 2, { color: 0x8fb4c6 });
   b.prop('crate', 80, 40);
   b.prop('crate', 81, 40);
@@ -1238,7 +1336,7 @@ export function build() {
     [149, 18],
   ]) {
     b.prop('shelf', x, z, 4, 1, { color: 0xffffff });
-    b.prop('barrel', x + 1, z + 1, 2, 1, { color: 0xffffff });
+    b.prop('counter', x + 1, z + 1, 2, 1, { color: 0xffffff }); // a display table
   }
   b.prop('counter', 161, 8, 1, 5, { color: 0xffb3d1 });
   b.prop('crate', 145, 26, 2, 2, { color: 0xffb3d1 });
@@ -1250,9 +1348,8 @@ export function build() {
   b.lamp(155, 14);
   b.lamp(149, 34);
   b.lamp(140, 28);
-  b.arrow(152, 35, WEST);
-  b.arrow(139, 27.5, WEST);
-  zz(146, 33, WEST);
+  // The mall's blades: off the escalators, west to the stockroom door.
+  b.waysign('hang', 148, 30, WEST, { text: 'STOCKROOM', color: WS_MALL });
   const stockEntry = b.door(135, 26, 135, 29, 'shutter', 'BUN BUN STOCKROOM');
   b.carve(124, 20, 134, 34, F.SAFE);
   b.prop('shelf', 124, 21, 1, 6, { color: 0xffffff });
@@ -1310,9 +1407,9 @@ export function build() {
     [159, 71],
   ])
     b.lamp(x, z);
-  b.arrow(129.5, 44, S);
-  b.arrow(127, 50, S);
-  b.arrow(130.5, 57, E);
+  // Out of the stockroom's back door, south down the west side to the escalator down.
+  b.waysign('hang', 129, 42, S, { text: 'FOOD COURT', color: WS_MALL });
+  b.waysign('hang', 128, 55, E, { text: 'FOOD COURT', color: WS_MALL });
   // Dock catwalk: a perch over the finale, ladder at the west end and stairs at the east end.
   b.carve(106, 77, 150, 79, F.CONCRETE);
   b.carve(146, 80, 150, 81, F.CONCRETE);
@@ -1342,9 +1439,12 @@ export function build() {
   b.paint(167, 4, 202, 11, F.WOOD);
   b.fill(184, 12, 185, 48); // the display wall
   b.carve(184, 27, 185, 29, F.INTERIOR); // a gap halfway down it
-  // Show beds: every one neatly made, one dented where Bob lay down.
+  // Show beds: every one neatly made (a double bed with a blanket bench at its foot), one dented where Bob lay down.
   for (const x of [170, 175, 180])
-    for (const z of [15, 23, 31]) b.prop('bed', x, z, 2, 3, { color: pastel() });
+    for (const z of [15, 23, 31]) {
+      b.prop('bed', x, z, 2, 2, { color: pastel() });
+      b.prop('bench', x, z + 2, 2, 1, { color: 0xb5894f });
+    }
   b.label('BED 4', 176, 22.4, 9, CREAM, N);
   b.label('HOME & BEDDING', 176, 27.5, 14, LEMON, S);
   b.label('MATTRESS TESTERS WELCOME', 176, 37, 8, PINK, S);
@@ -1359,7 +1459,7 @@ export function build() {
     [189, 24],
     [196, 24],
   ])
-    b.prop('bed', x, z, 2, 3, { color: 0xe8dcff });
+    b.prop('bed', x, z, 2, 3, { color: 0xe8dcff, look: 'pod', big: true });
   for (const [x, z] of [
     [193, 20],
     [193, 28],
@@ -1368,10 +1468,29 @@ export function build() {
   ])
     b.prop('barrel', x, z, 1, 1, { color: 0xc9a8ff });
   b.prop('counter', 190, 37, 6, 1, { color: 0xc9b8ff });
-  b.label('SWEET DREAMS NIGHT SALE', 194, 34.5, 10, LAV, N);
-  b.label('FREE HUSH WITH EVERY PILLOW', 194, 41, 8, PINK, N);
-  zz(198, 21, S);
-  zz(187, 28, S);
+  // What Nori reads aloud, on the east wall, facing the gap in the display wall.
+  b.deco('lightbox', 203, 24, {
+    rot: WEST,
+    y: 2.3,
+    w: 4,
+    h: 1.0,
+    text: 'SWEET DREAMS NIGHT SALE',
+    color: 0xffffff,
+    color2: 0x8f61bd,
+  });
+  b.deco('sign', 203, 24, {
+    rot: WEST,
+    y: 1.3,
+    w: 4,
+    h: 0.7,
+    text: 'FREE HUSH WITH EVERY PILLOW',
+    color: 0x2b2540,
+    color2: 0xff8fc8,
+  });
+  // Bob from Bedding (lore 8) got up off Bed 4 and walked through the gap into the sale corner.
+  b.trail(176.5, 26.5, E);
+  b.trail(181, 28.5, E);
+  b.trail(187, 28.5, E);
   b.pick('ammo', 168, 5);
   b.pick('firebomb', 183, 5);
   b.pick('ammo', 202, 12);
@@ -1382,7 +1501,6 @@ export function build() {
   b.fill(200, 38, 202, 39);
   b.fill(200, 40, 200, 42);
   b.stairs(201, 40, 202, 42, '-z', F.TILES);
-  b.label('ESCALATOR UP: CINEPLEX', 201.5, 45, 7, GOLD, S);
   for (const [x, z] of [
     [168, 36],
     [168, 20],
@@ -1393,11 +1511,10 @@ export function build() {
     [201, 45],
   ])
     b.lamp(x, z);
-  b.arrow(170, 35, N);
-  b.arrow(177, 28.5, E);
-  b.arrow(188, 28.5, E);
-  b.arrow(198, 32, S);
-  b.arrow(201.5, 44, N);
+  // Plumley's boards: up the show-bed aisle, through the gap in the display wall, down the sale corner to the escalator.
+  b.waysign('board', 171, 35, N, { text: 'CINEPLEX', color: WS_PLUM });
+  b.waysign('board', 182, 28, E, { text: 'CINEPLEX', color: WS_PLUM });
+  b.waysign('board', 197, 34, S, { text: 'CINEPLEX', color: WS_PLUM });
   b.lamp(184.5, 26);
 
   // ------------------------------------------------------------------
@@ -1410,15 +1527,20 @@ export function build() {
   pillars();
   b.fill(171, 96, 171, 101);
   b.stairs(167, 96, 170, 101, '-z'); // up to the roof (rises north)
+  // The ambulance queue, nose to tail up the deck.
   for (const [x, z] of [
     [176, 99],
+    [180, 96],
     [184, 92],
+    [188, 89],
     [192, 85],
+    [196, 82],
     [200, 78],
+    [204, 75],
     [208, 71],
   ])
-    b.prop('van', x, z, 3, 1, { color: 0xf4f4f4 }); // the ambulance queue
-  b.prop('van', 213, 66, 1, 3, { color: 0xff6b6b, rot: 0.4 });
+    b.prop('van', x, z, 3, 1, { color: 0xf4f4f4, look: 'ambulance' });
+  b.prop('van', 213, 66, 1, 3, { color: 0xff6b6b, rot: 0.4, look: 'ambulance' });
   b.prop('car', 203, 65, 2, 1, { color: 0x3a5fd0, rot: -0.3 }); // the crash
   for (const x of [178, 181, 188, 191, 194, 203, 210])
     b.prop('car', x, 56, 1, 2, { color: PASTEL[(x + 1) % 5] });
@@ -1447,10 +1569,9 @@ export function build() {
     [218, 76],
   ])
     b.lamp(x, z);
-  b.arrow(175, 102, E);
-  b.arrow(194, 98, E);
-  b.arrow(212, 97, E);
-  b.arrow(221.5, 96.5, S);
+  // The police's spray: east along the south wall from the ramp's foot, then the ramp down in the south-east.
+  b.waysign('spray', 176, 105, E, { wall: '+z', text: 'GROUND', color: WS_MBPD });
+  b.waysign('spray', 223, 95, S, { wall: '+x', text: 'GROUND', color: WS_MBPD });
   b.label('RAMP DOWN: GROUND', 221.5, 95, 9, GOLD, N);
   b.lamp(219, 96);
 
@@ -1479,8 +1600,6 @@ export function build() {
   b.lamp(8, 13);
   b.lamp(15, 24);
   b.lamp(10, 32);
-  b.arrow(9, 9, E);
-  b.arrow(19, 16, E);
   // Roof access B: stairs up to the roof from the reception (locked until the roof doors give).
   wallUp(13, 29, 16, 35, ROOF);
   b.stairs(14, 30, 15, 32, '+z', F.TILES);
@@ -1495,11 +1614,18 @@ export function build() {
       pod++;
       if (pod === 20) continue; // a gap in the rows: bed 20 got up and left
       if (pod === 11) continue; // the day-room stairs come up here
-      b.prop('bed', x, z, 2, 3, { color: 0xe8dcff });
+      b.prop('bed', x, z, 2, 3, { color: 0xe8dcff, look: 'pod', big: true });
     }
-  b.prop('pillar', 34, 5, 2, 1, { color: 0xf4f0e0 }); // the wall clock
-  b.label('3:00', 35, 6.6, 26, GOLD);
-  b.prop('shelf', 49, 5, 1, 3, { color: 0xffffff }); // whiteboard
+  // A stopped digital clock on the ward's north wall.
+  b.deco('sign', 35, 5, {
+    y: 2.2,
+    w: 0.5,
+    h: 0.5,
+    text: '3:00',
+    color: 0xffd43b,
+    color2: 0x2b2540,
+  });
+  b.prop('shelf', 49, 5, 1, 3, { color: 0xffffff, look: 'books' }); // the trial binders
   b.note(
     48,
     6,
@@ -1516,13 +1642,14 @@ export function build() {
     'clipboard',
   );
   b.label('12', 45, 13.4, 12, CREAM);
+  // Snoozle posters on the ward walls.
   for (const [x, z, r] of [
-    [23, 11, E],
-    [23, 25, E],
-    [49, 19, WEST],
-    [49, 33, WEST],
+    [22, 11, E],
+    [22, 25, E],
+    [51, 19, WEST],
+    [51, 33, WEST],
   ] as const)
-    b.label('SNOOZLE', x, z, 14, PINK, r);
+    b.deco('poster', x, z, { rot: r, y: 0.9, w: 1, h: 1.8, color: 0xff8fc8 });
   b.label('SLEEP TRIALS', 34, 34, 24, LAV);
   b.pick('ammo', 38, 26);
   b.pick('ammo', 27, 33);
@@ -1537,9 +1664,17 @@ export function build() {
     [48, 12],
   ])
     b.lamp(x, z);
-  b.arrow(26, 17.5, E);
-  b.arrow(46, 18.5, E);
-  b.arrow(49.5, 10, E);
+  // Dreamwell's neon: the front desk by the reception door, observation by its glass.
+  b.waysign('neon', 22, 13, S, { wall: '-x', text: 'FRONT DESK', color: WS_CLINIC });
+  b.waysign('neon', 50, 16, N, { wall: '+x', text: 'OBSERVATION', color: WS_CLINIC });
+  // Bed 20 got up and walked toward the chime (lore 3): from its empty bay to the reception door.
+  for (const [x, z, r] of [
+    [29, 29.5, N],
+    [30.5, 24, N],
+    [28, 18.5, WEST],
+    [23, 16.5, WEST],
+  ])
+    b.trail(x, z, r);
   // Roof access C: stairs up from the back of the ward (locked until the roof doors give).
   wallUp(37, 32, 40, 35, ROOF);
   b.stairs(38, 33, 39, 35, '+z', F.TILES);
@@ -1549,8 +1684,8 @@ export function build() {
   const obsEntry = b.door(51, 9, 51, 10, 'shutter', 'OBSERVATION');
   b.carve(51, 5, 51, 8, F.TILES);
   b.carve(51, 11, 51, 15, F.TILES);
-  b.prop('barrier', 51, 5, 1, 4, { color: 0xbfe8f0 });
-  b.prop('barrier', 51, 11, 1, 5, { color: 0xbfe8f0 }); // the one-way glass
+  b.prop('barrier', 51, 5, 1, 4, { look: 'glass' });
+  b.prop('barrier', 51, 11, 1, 5, { look: 'glass' }); // the one-way glass
   b.label('ONE-WAY GLASS', 50, 14, 10, SKY, E);
   b.carve(52, 5, 60, 15, F.SAFE);
   b.prop('counter', 53, 5, 5, 1, { color: 0x9aa6b8 });
@@ -1596,19 +1731,30 @@ export function build() {
   b.carve(55, 17, 58, 17, F.TILES);
   b.stairs(56, 18, 57, 20, '+z', F.TILES);
   b.label('STAIRS UP: ROOF', 56.5, 14.6, 10, GOLD);
+  b.waysign('neon', 55, 15, E, { wall: '+z', text: 'HELIPAD', color: WS_CLINIC });
   // East offices: a dead-end side pocket off the ward.
   b.carve(51, 29, 51, 30, F.TILES);
   b.carve(52, 25, 60, 35, F.TILES);
-  b.prop('desk', 53, 26, 3, 1);
+  b.prop('desk', 53, 26, 2, 1); // Wren's desk
+  b.prop('desk', 55, 26, 1, 1);
   b.prop('shelf', 57, 25, 3, 1);
-  b.prop('bed', 57, 32, 2, 3, { color: 0xe8dcff });
+  b.prop('bed', 57, 32, 2, 3, { color: 0xe8dcff, look: 'pod', big: true });
   b.prop('counter', 55, 29, 1, 4, { color: 0xc9b8ff });
   b.pick('medkit', 60, 26);
   b.pick('rifle', 52, 35);
   b.pick('ammo', 53, 35);
   b.pick('armor', 60, 30); // off-route reward
   b.label('NAP POD SHOWROOM', 58, 30, 10, LAV);
-  b.label('DR. W. LOWELL', 54, 28, 10, CREAM);
+  // Wren's name plate, on the ward side beside the door: seen before the lanyard is read.
+  b.deco('sign', 51, 28.5, {
+    rot: WEST,
+    y: 1.5,
+    w: 0.6,
+    h: 0.3,
+    text: 'DR. W. LOWELL',
+    color: 0x2b2540,
+    color2: 0xfff1c9,
+  });
   b.lamp(56, 30);
 
   // ------------------------------------------------------------------
@@ -1632,8 +1778,8 @@ export function build() {
   b.label('HELIPAD', 66.5, 26.5, 10, CREAM, WEST);
   b.label('LADDER', 64, 8.5, 9, CREAM, WEST);
   // Cover: HVAC units, a container, crates. Imperfect on purpose.
-  b.prop('gen', 72, 14, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 88, 22, 2, 2, { color: 0xb8c4c8 });
+  b.prop('gen', 72, 14, 3, 2, HVAC);
+  b.prop('gen', 88, 22, 2, 2, HVAC);
   b.prop('container', 76, 26, 2, 4, { color: 0x8fb4c6 });
   b.prop('crate', 92, 12);
   b.prop('crate', 93, 12);
@@ -1662,9 +1808,9 @@ export function build() {
     [89, 34],
   ])
     b.lamp(x, z);
-  b.arrow(68, 26.5, E);
-  b.arrow(82, 22, E);
-  b.arrow(93, 20, E);
+  // The roof crew's stencils: down off the roof flight, east past hut D to the shutter.
+  b.waysign('spray', 81, 28, E, { wall: '+z', text: 'SKYBRIDGE', color: WS_ROOF });
+  b.waysign('spray', 98, 22, N, { wall: '+x', text: 'GALLERIA', color: WS_ROOF });
   // The skybridge control panel and shutter.
   const skyPanel = b.obj('lever', 98, 17, 'Raise the skybridge shutter (LOUD)');
   const skyShutter = b.door(99, 19, 99, 21, 'shutter', 'SKYBRIDGE');
@@ -1674,12 +1820,10 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(100, 19, 121, 21, F.INTERIOR);
   b.prop('bench', 105, 19, 2, 1);
-  b.prop('barrier', 111, 21, 1, 1);
+  b.prop('bench', 111, 21, 1, 1, { color: 0x54506e }); // a wheelchair left on the bridge
   b.prop('bench', 116, 19, 2, 1);
   b.label('SKYBRIDGE TO BAYSIDE GALLERIA', 110.5, 20, 14, GOLD, E);
   for (const x of [102, 108, 114, 120]) b.lamp(x, 20.5);
-  b.arrow(103, 20.5, E);
-  b.arrow(118, 20.5, E);
 
   // ------------------------------------------------------------------
   // 17. Galleria upper concourse: ballroom, chandelier, Dream Shop
@@ -1700,7 +1844,8 @@ export function build() {
     b.prop('pillar', x, z, 1, 1, { color: 0xffe0b0 });
   b.label('BAYSIDE GALLERIA', 142, 26.5, 28, PINK);
   b.label('GRAND BALLROOM 1931', 142, 18.6, 14, LEMON);
-  // The chandelier: a ring of lights over the old dance floor.
+  // The chandelier over the old dance floor (4.6 m across, its underside 2.6 m up), lit by a ring of lamps.
+  b.deco('chandelier', 142.5, 22.5, { y: 2.6, w: 2.3 });
   for (let a = 0; a < 8; a++)
     b.lamp(142.5 + Math.cos((a * Math.PI) / 4) * 4, 22.5 + Math.sin((a * Math.PI) / 4) * 4);
   b.lamp(142.5, 22.5);
@@ -1710,13 +1855,9 @@ export function build() {
   b.prop('bush', 162, 27);
   b.pick('ammo', 151, 36);
   b.pick('medkit', 124, 36);
-  b.label('ESCALATOR DOWN: BUN BUN TOYS', 156.5, 27.6, 10, LEMON);
-  b.arrow(126, 20.5, E);
-  b.arrow(150, 22.5, E);
-  b.arrow(154.5, 26, S);
-  b.arrow(158.5, 26, S);
-  zz(130, 21, E);
-  zz(156, 24, S);
+  // The mall's blades: across the ballroom, then the escalators down to the toy store.
+  b.waysign('hang', 150, 22, E, { text: 'BUN BUN TOYS', color: WS_MALL });
+  b.waysign('hang', 156, 26, S, { text: 'BUN BUN TOYS', color: WS_MALL });
   b.lamp(128, 33);
   b.lamp(158, 35);
   b.lamp(158, 18);
@@ -1731,7 +1872,7 @@ export function build() {
     [128, 9],
     [131, 9],
   ])
-    b.prop('pillar', x, z, 1, 1, { color: pastel() });
+    b.prop('terminal', x, z, 1, 1, { color: pastel(), look: 'mannequin' });
   b.prop('counter', 136, 5, 1, 5, { color: 0xc9b8ff });
   b.prop('shelf', 138, 10, 2, 1, { color: 0xe8dcff });
   b.note(
@@ -1763,7 +1904,9 @@ export function build() {
   wallUp(165, 2, 224, 50, ROOF);
   b.carve(186, 33, 219, 48, F.INTERIOR); // lobby
   b.prop('counter', 205, 45, 9, 1, { color: 0xff8fc8 });
-  b.prop('gen', 211, 46, 2, 2, { color: 0xffd43b }); // candy bar, popcorn
+  // The pick-n-mix wall behind the candy bar.
+  b.prop('shelf', 211, 46, 2, 1, { color: 0xff8fc8 });
+  b.prop('shelf', 211, 47, 2, 1, { color: 0xff8fc8 });
   b.prop('counter', 190, 44, 1, 3, { color: 0xc9b8ff }); // ticket podium
   b.prop('bench', 208, 36, 4, 1);
   b.prop('bench', 194, 36, 1, 3);
@@ -1787,7 +1930,15 @@ export function build() {
     [216.5, 0x63e6be],
   ] as const)
     b.deco('poster', x, 33, { y: 0.7, w: 0.7, h: 2, color: c });
-  b.label('MIDNIGHT MARATHON: SNOOZLE 1, 2, 3', 208, 42.6, 9, LEMON, WEST);
+  // The Midnight Marathon poster under the marquee.
+  b.deco('sign', 203, 33, {
+    y: 1.2,
+    w: 3,
+    h: 1.0,
+    text: 'MIDNIGHT MARATHON: SNOOZLE 1, 2, 3',
+    color: 0xfff27a,
+    color2: 0x2a2440,
+  });
   b.label('SCREEN 2', 188.5, 34.6, 12, GOLD, S);
   b.note(
     213,
@@ -1805,9 +1956,7 @@ export function build() {
     [189, 36],
   ])
     b.lamp(x, z);
-  b.arrow(198, 37, WEST);
-  b.arrow(188.5, 36, N);
-  zz(194, 41, WEST);
+  b.waysign('neon', 191, 33, WEST, { wall: '-z', text: 'SCREEN 2', color: WS_MALL });
   // Screen 1 (side pocket off the lobby): SOLD OUT, its rows empty but for a stash in the projectionist's corner.
   b.carve(167, 33, 184, 48, F.INTERIOR);
   b.carve(185, 40, 185, 41, F.INTERIOR);
@@ -1820,21 +1969,29 @@ export function build() {
   // Screen 2: the screen on the east wall, the seat rows run north-south with a cross aisle.
   b.carve(186, 4, 219, 30, F.INTERIOR);
   b.carve(188, 31, 189, 32, F.INTERIOR);
+  // The seat rows face the screen (rot N puts a bench's back on its west side).
   for (const x of [192, 195, 198, 201, 204, 207, 210]) {
-    b.prop('bench', x, 7, 1, 10, { color: 0x8a2b4a });
-    b.prop('bench', x, 19, 1, 12, { color: 0x8a2b4a });
+    b.prop('bench', x, 7, 1, 10, { color: 0x8a2b4a, rot: N });
+    b.prop('bench', x, 19, 1, 12, { color: 0x8a2b4a, rot: N });
   }
-  b.prop('shelf', 219, 8, 1, 18, { color: 0xf4f0e0 }); // the screen
-  b.label('SNOOZLE 2: COUNTING SHEEP', 216.5, 17, 12, CREAM, E);
+  // The screen: a dark stage apron, and above it the pale dead screen with the title frozen on it.
+  b.prop('counter', 219, 8, 1, 18, { color: 0x2a2440 });
+  b.deco('sign', 220, 17, {
+    rot: WEST,
+    y: 1.3,
+    w: 16,
+    h: 2.6,
+    text: 'SNOOZLE 2: COUNTING SHEEP',
+    color: 0x8a8197,
+    color2: 0xf4f0e0,
+  });
   b.label('EXIT', 217.5, 28.6, 10, RED, E);
   b.pick('ammo', 187, 5);
   b.pick('medkit', 213, 5);
   b.lamp(216, 28);
   b.lamp(188, 18); // only the exit signs are lit
-  b.arrow(188.5, 24, N);
-  b.arrow(195, 17.5, E);
-  b.arrow(209, 17.5, E);
-  b.arrow(214, 24, S);
+  // The one lit sign in the dark house.
+  b.waysign('neon', 219, 27, S, { wall: '+x', text: 'FIRE EXIT', color: WS_EXIT });
   b.density(186, 4, 219, 30, 2); // a packed house
   // Fire-exit corridor: tight and long, down the east side behind the lobby.
   b.carve(220, 28, 220, 29, F.INTERIOR);
@@ -1845,8 +2002,6 @@ export function build() {
   // behind the exit door, and the cone fills the corridor a few steps in.
   b.nightlight(221, 28, '+z');
   for (const z of [30, 39, 48]) b.lamp(221.5, z);
-  b.arrow(221.5, 31, S);
-  b.arrow(221.5, 42, S);
   // The footbridge over the service lane onto the car park roof.
   b.carve(221, 51, 222, 54, F.CONCRETE);
   b.lamp(221.5, 52);
@@ -1866,9 +2021,18 @@ export function build() {
     [197, 79],
   ])
     b.prop('barrel', x, z, 1, 1, { color: 0xb38fe0 }); // spent Hush canisters
-  b.label('SWEET DREAMS NIGHT: FOG UNIT 7', 195, 74.2, 10, LAV, WEST);
-  b.prop('van', 208, 90, 3, 1, { color: 0xf4f4f4 });
-  b.prop('van', 178, 66, 1, 3, { color: 0x3a5fd0 }); // a news van, a police van
+  // What Nori reads aloud: a free-standing lit board in front of the unit, facing the way the team comes.
+  b.deco('lightbox', 195, 75.4, {
+    rot: N,
+    y: 1.4,
+    w: 3,
+    h: 0.9,
+    text: 'SWEET DREAMS NIGHT: UNIT 7',
+    color: 0xffffff,
+    color2: 0x8f61bd,
+  });
+  b.prop('van', 208, 90, 3, 1, { color: 0xf4f4f4 }); // a news van
+  b.prop('van', 178, 66, 1, 3, { color: 0x3a5fd0, look: 'ambulance' }); // a police van
   // Two Snoozle alarm cars at opposite corners of the rifle deck: one by the footbridge where the team
   // comes on, one by the ramp down, 80 m apart (never both in view).
   for (const [x, z] of [
@@ -1886,12 +2050,13 @@ export function build() {
     else b.prop('car', x, z, 2, 1, o);
   }
   for (const x of [172, 186, 200, 214]) b.prop('barrier', x, 104, 3, 1);
+  // The chapter's Snoozle billboard on the deck's south edge, over the fog unit that did it.
+  b.prop('billboard', 192, 104, 3, 1, { rot: N });
   b.pick('rifle', 222, 57);
   b.pick('ammo', 223, 57);
   b.pick('medkit', 186, 90);
   b.pick('ammo', 172, 92);
   b.label('ROOF', 205, 60, 26, CREAM, WEST);
-  b.label('SNOOZLE SAYS: SLEEP TIGHT, MALLOW BAY!', 195, 102, 10, PINK, WEST);
   b.label('RAMP DOWN: LEVEL 1', 168.5, 92.6, 8, GOLD, N);
   for (const [x, z] of [
     [218, 58],
@@ -1903,11 +2068,11 @@ export function build() {
     [170, 88],
   ])
     b.lamp(x, z);
-  b.arrow(218, 60, WEST);
-  b.arrow(204, 72, S);
-  b.arrow(186, 84, WEST);
-  b.arrow(172, 90, S);
-  b.arrow(168.5, 94, S);
+  // The police's route across the roof: a board where the footbridge lands, spray on the stair-core hut, a board
+  // at the ramp's head.
+  b.waysign('board', 216, 57, WEST, { text: 'PARKING OFFICE', color: WS_MBPD });
+  b.waysign('spray', 189, 80, WEST, { wall: '+z', text: 'LEVEL 1', color: WS_MBPD });
+  b.waysign('board', 171, 93, S, { text: 'LEVEL 1', color: WS_MBPD });
 
   // ==================================================================
   // STOREY 3: the hospital roof and helipad
@@ -1928,8 +2093,9 @@ export function build() {
   b.label('ROOF ACCESS C', 34.5, 36, 9, CREAM);
   // The helipad: big H, landing lights, skid marks, no helicopter.
   b.deco('helipad', 32, 19.5, { w: 5 }); // a 10 m painted circle, the H, perimeter lights
-  b.label('NO HELICOPTER', 32, 27.5, 12, RED);
-  b.label('~~ skid marks ~~', 38, 13, 14, '#2b2b3a', 0.4);
+  // Two dark skid streaks where it took off.
+  b.label('━━━━━━━━', 38, 12.6, 14, '#2b2b3a', 0.4);
+  b.label('━━━━━━━━', 38, 13.6, 14, '#2b2b3a', 0.4);
   for (const [x, z] of [
     [25, 12],
     [39, 12],
@@ -1938,9 +2104,9 @@ export function build() {
   ])
     b.prop('beacon', x, z);
   // HVAC units, vents and crates: imperfect cover.
-  b.prop('gen', 7, 7, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 7, 20, 3, 2, { color: 0xb8c4c8 });
-  b.prop('gen', 47, 8, 2, 2, { color: 0xb8c4c8 });
+  b.prop('gen', 7, 7, 3, 2, HVAC);
+  b.prop('gen', 7, 20, 3, 2, HVAC);
+  b.prop('gen', 47, 8, 2, 2, HVAC);
   b.prop('container', 48, 27, 2, 4, { color: 0x8fb4c6 });
   b.prop('crate', 20, 7);
   b.prop('crate', 21, 7);
@@ -1963,10 +2129,9 @@ export function build() {
     [60, 26.5],
   ])
     b.lamp(x, z);
-  b.arrow(54, 24.5, WEST);
-  b.arrow(44, 18, WEST);
-  b.arrow(52, 26.5, E);
-  b.arrow(59, 26.5, E);
+  // The roof crew's stencils on hut A's south wall, either side of its door: the pad west, the terrace east.
+  b.waysign('spray', 55, 23, WEST, { wall: '-z', text: 'HELIPAD', color: WS_ROOF });
+  b.waysign('spray', 58, 23, E, { wall: '-z', text: 'SKYBRIDGE', color: WS_ROOF });
 
   // ==================================================================
   // BURST ROOMS (docs/burst-rooms.html): side-door pockets, any of which may be live on a run.
