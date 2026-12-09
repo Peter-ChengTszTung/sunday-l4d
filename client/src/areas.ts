@@ -301,10 +301,26 @@ export interface Roof {
   gable: number;
   /** The ridge runs along x. */ alongX: boolean;
 }
+/**
+ * A wall block dressed as a vehicle's body (shells.ts draws it on the block's own faces; nothing here changes the
+ * block): its tile rect (inclusive), the storey it stands on, its wall top (m), the end that is its front, its paint.
+ */
+export interface Shell {
+  kind: 'bus';
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  lv: number;
+  y: number;
+  front: '+x' | '-x' | '+z' | '-z';
+  color: number;
+}
 export interface Buildings {
   /** Per node: index into `facades`, -1 for none. */ facadeOf: Int16Array;
   facades: Facade[];
   roofs: Roof[];
+  shells: Shell[];
 }
 
 /** Building walls near a label take a facade: `rect` is in tiles from the label's own tile (x0, z0, x1, z1), on its storey and up. */
@@ -316,9 +332,19 @@ interface FacadeRule {
   logs?: boolean;
   plain?: boolean;
   /** A gabled roof on the building, whatever its size. */ roof?: number;
+  /** The block is a vehicle: its faces are dressed as one (see `Shell`). */ shell?: Shell['kind'];
 }
 const FACADE_RULES: FacadeRule[] = [
   { ch: 'ch1', re: /^CITY HALL$/, rect: [-21, 11, 21, 17], color: 0xd8cfe0, plain: true },
+  // Hospital Shuttle No. 4: the 15 x 5 block south of its label, in the shuttle's cream-mint (teal is its stripe only).
+  {
+    ch: 'ch1',
+    re: /^SHUTTLE No\. 4$/,
+    rect: [-7, 2, 7, 6],
+    color: 0xdff3ea,
+    plain: true,
+    shell: 'bus',
+  },
   {
     ch: 'ch4',
     re: /^RANGER CABIN$/,
@@ -347,7 +373,8 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
     N = WH * levels;
   const facadeOf = new Int16Array(N).fill(-1),
     facades: Facade[] = [],
-    roofs: Roof[] = [];
+    roofs: Roof[] = [],
+    shells: Shell[] = [];
   /** Roof colour asked for by a rule, per ground cell (0: none). */
   const ruleRoof = new Int32Array(WH);
   for (const rule of FACADE_RULES) {
@@ -359,14 +386,56 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
         lz = Math.floor(l.z);
       const id = facades.length;
       facades.push({ color: rule.color, logs: rule.logs, plain: rule.plain, sx: lx, sz: lz });
+      // (What the rule's walls cover on the label's storey: a shell is dressed over exactly that.)
+      let bx0 = W,
+        bz0 = H,
+        bx1 = -1,
+        bz1 = -1,
+        btop = 0;
       for (let z = Math.max(0, lz + rule.rect[1]); z <= Math.min(H - 1, lz + rule.rect[3]); z++)
         for (let x = Math.max(0, lx + rule.rect[0]); x <= Math.min(W - 1, lx + rule.rect[2]); x++) {
           for (let k = lv; k < levels; k++) {
             const n = k * WH + z * W + x;
-            if (G.wall[n] && def.wallKind[n] === WALL.BUILDING) facadeOf[n] = id;
+            if (!G.wall[n] || def.wallKind[n] !== WALL.BUILDING) continue;
+            facadeOf[n] = id;
+            if (k === lv) {
+              bx0 = Math.min(bx0, x);
+              bx1 = Math.max(bx1, x);
+              bz0 = Math.min(bz0, z);
+              bz1 = Math.max(bz1, z);
+              btop = Math.max(btop, G.top[n]);
+            }
           }
           if (rule.roof !== undefined && lv === 0) ruleRoof[z * W + x] = rule.roof;
         }
+      if (rule.shell && bx1 >= bx0) {
+        // Its front is the short end with an opening in it (the driver's end: an ignition niche); else east or south.
+        const alongX = bx1 - bx0 >= bz1 - bz0,
+          gaps = (x: number, z: number) => (G.wall[lv * WH + z * W + x] ? 0 : 1);
+        let lo = 0,
+          hi = 0;
+        if (alongX)
+          for (let z = bz0; z <= bz1; z++) {
+            lo += gaps(bx0, z);
+            hi += gaps(bx1, z);
+          }
+        else
+          for (let x = bx0; x <= bx1; x++) {
+            lo += gaps(x, bz0);
+            hi += gaps(x, bz1);
+          }
+        shells.push({
+          kind: rule.shell,
+          x0: bx0,
+          z0: bz0,
+          x1: bx1,
+          z1: bz1,
+          lv,
+          y: btop,
+          front: alongX ? (lo > hi ? '-x' : '+x') : lo > hi ? '-z' : '+z',
+          color: rule.color,
+        });
+      }
     }
   }
   if (GABLED.has(def.id)) {
@@ -486,7 +555,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
       });
     }
   }
-  out = { facadeOf, facades, roofs };
+  out = { facadeOf, facades, roofs, shells };
   buildingMemo.set(G.wall, out);
   return out;
 }

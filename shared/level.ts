@@ -163,7 +163,15 @@ export type PropLook =
   /** Rooftop air-conditioning plant (a fan box), on 'gen'. */
   | 'hvac'
   /** A row of bus seats facing along the prop's length, on 'bench'. */
-  | 'busseats';
+  | 'busseats'
+  /** A heritage tram (two-tone body, clerestory roof, trolley pole), on 'bus'. */
+  | 'tram'
+  /** An evacuation siren (a pole with two horns and a lamp), on 'beacon'. */
+  | 'siren'
+  /** Library stacks (a shelf carcass full of books), on 'shelf'. */
+  | 'books'
+  /** A jersey barrier topped with pickets and wire (a Guard roadblock), on 'barrier'. */
+  | 'wire';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -389,7 +397,11 @@ export type DecoKind =
    */
   | 'trail'
   /** Big Lou asleep and harmless (the Snorer's model at rest, without his mattress; client/src/chibi.ts snorerAsleepGeo): (x, z) his middle, `y` the top of what he lies on, `rot` the way his face and belly turn; his head lies to the left of that. */
-  | 'sleeper';
+  | 'sleeper'
+  /** A wall-hung junction box with its door open and one fuse missing: (x, z) on the wall, `rot` the way its face looks. */
+  | 'junctionbox'
+  /** A few small birds, static: `text` says which, 'duck' (on the ground or water's edge) or 'pigeon' (on a ridge, `y` its height). */
+  | 'critters';
 export interface Deco {
   kind: DecoKind;
   x: number;

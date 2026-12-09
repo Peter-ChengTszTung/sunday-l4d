@@ -287,6 +287,7 @@ export default {
   PARKING: '停車場',
   ROOF: '屋頂',
   'CHERRY ST TRAM': '櫻桃街電車',
+  'CHERRY ST': '櫻桃街',
   DINER: '餐館',
   DETOUR: '改道',
   EVAC: '撤離',
@@ -298,5 +299,11 @@ export default {
   DISPATCH: '調度台',
   FERRY: '渡輪',
   JUNCTION: '調車場',
+  // The props revamp (docs/ch1-props-revamp.md): signs, and the critters decos' kind (scripts/i18n.ts collects every
+  // deco text, though 'duck' and 'pigeon' only pick the bird and are never drawn).
+  'BUS STOP': '公車站',
+  'SPONSORED BY DREAMWELL': '夢泉贊助',
+  duck: '鴨子',
+  pigeon: '鴿子',
   DEPOT: '總站',
 } satisfies Record<string, string>;

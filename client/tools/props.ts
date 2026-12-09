@@ -166,6 +166,10 @@ const LOOKS: [PropLook, PropType, string, string][] = [
   ['leverframe', 'counter', 'Signal box lever frame', 'Machines & objectives'],
   ['hvac', 'gen', 'Rooftop air-con unit', 'Machines & objectives'],
   ['busseats', 'bench', 'Bus seats', 'Interior'],
+  ['tram', 'bus', 'Heritage tram', 'Street'],
+  ['siren', 'beacon', 'Evacuation siren', 'Street'],
+  ['books', 'shelf', 'Book stacks', 'Interior'],
+  ['wire', 'barrier', 'Wire-topped barrier', 'Street'],
 ];
 const NOTE_LOOKS: [NoteLook, string][] = [
   ['flyer', 'Lore note: flyer'],
@@ -203,6 +207,8 @@ const DECOS: [DecoKind, string, string][] = [
   ['flatdeck', 'Flat deck', 'Buildings & walls'],
   ['sleeper', 'Big Lou asleep', 'Story items'],
   ['trail', 'Sleepwalkers\u2019 trail', 'Story items'],
+  ['junctionbox', 'Junction box', 'Story items'],
+  ['critters', 'Ducks and pigeons', 'Story items'],
 ];
 /** Way signs (waysigns.ts): each look, with a sample destination, shown with its arrow each of the four ways. */
 const WAY_LOOKS: [WaySignLook, string][] = [
@@ -322,6 +328,10 @@ const LOOK_TALL: Record<PropLook, number> = {
   leverframe: 1.6,
   hvac: 1.4,
   busseats: 1.2,
+  tram: 4.6,
+  siren: 3.6,
+  books: 2.25,
+  wire: 1.4,
 };
 
 let items: PropItem[] | null = null;
@@ -413,6 +423,22 @@ export function propItems(): PropItem[] {
     label: 'DISPATCH',
     deco: { kind: 'clocktower', x: 0, z: 0, y: 0, w: 4, h: 16, color: 0xe8e3f0, text: 'DISPATCH' },
   });
+  // Shown whatever the chapters use: a junction box on a wall, and both kinds of bird.
+  byKey.get('o-junctionbox')!.variants.push({
+    sig: 'guide/wall',
+    n: 0,
+    chs: new Set(),
+    mount: 'wall',
+    deco: { kind: 'junctionbox', x: 0, z: 0, y: 0, rot: 0 },
+  });
+  for (const text of ['duck', 'pigeon'])
+    byKey.get('o-critters')!.variants.push({
+      sig: `guide/${text}`,
+      n: 0,
+      chs: new Set(),
+      label: text,
+      deco: { kind: 'critters', x: 0, z: 0, y: 0, rot: 0, text },
+    });
   for (const w of WEAPONS)
     if (w.slot === 'mount')
       mk(`m-${w.id}`, w.name, 'Machines & objectives', 'mount', w.id, 'mounts.ts');
@@ -541,7 +567,7 @@ export function propItems(): PropItem[] {
       if (o.kind === 'lightbox') {
         const mt = lightboxMount(cL, cS, o);
         mount = mt.backed ? 'wall' : mt.foot(0, -0.2) !== null ? 'roof' : undefined;
-      }
+      } else if (o.kind === 'junctionbox') mount = 'wall';
       add(
         `o-${o.kind}`,
         { ch, x: tile(o.x), z: tile(o.z), lv },
@@ -694,8 +720,18 @@ export function propItems(): PropItem[] {
                 type: it.kind === 'prop' ? (it.id as PropType) : 'car',
                 x: 0,
                 z: 0,
-                w: 1,
-                d: it.key === 't-car' ? 2 : it.plook === 'sandbags' ? 3 : 1,
+                // (A look that only reads at some length is shown at the size a chapter would give it.)
+                w: it.plook === 'tram' ? 3 : 1,
+                d:
+                  it.key === 't-car'
+                    ? 2
+                    : it.plook === 'tram'
+                      ? 12
+                      : it.plook === 'books'
+                        ? 6
+                        : it.plook === 'sandbags' || it.plook === 'wire'
+                          ? 3
+                          : 1,
                 ...(it.plook ? { look: it.plook } : {}),
               },
             }
@@ -931,7 +967,8 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
         x1: d.x1 === undefined ? undefined : d.x1 + sx,
         z1: d.z1 === undefined ? undefined : d.z1 + sz,
       });
-      const h = d.h ?? 1;
+      // (A junction box has no `h` of its own: its cabinet and conduit reach 3.6 m up the wall.)
+      const h = d.h ?? (d.kind === 'junctionbox' ? 3 : 1);
       if (v.mount) {
         // The block it hangs on (taller than it) or stands on (up to its base), three tiles deep behind its face.
         const yaw = d.rot ?? 0,

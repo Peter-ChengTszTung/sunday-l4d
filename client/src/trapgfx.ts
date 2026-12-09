@@ -65,6 +65,8 @@ const PINK = 0xff8fab,
   WOOL = 0xfff4d2,
   FACE = 0xc9b3f2,
   DARK = 0x2b2540;
+/** The same, for whoever else draws him (world.ts: the billboard). */
+export const SNOOZLE = { pink: PINK, wool: WOOL, face: FACE } as const;
 /** An alarm car's windows: paler than the 0xbfe6ff of every other car (world.ts drawProp). */
 const PALE_GLASS = 0xeefaff;
 const LED = 0xff2a3c,

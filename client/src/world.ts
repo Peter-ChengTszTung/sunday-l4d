@@ -44,7 +44,9 @@ import { buildCull, type CullStats, type WorldCull } from './cull';
 import { worldGun } from './viewmodel';
 import { snorerAsleepGeo } from './chibi';
 import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
-import { drawPropLook } from './proplooks';
+import { drawPropLook, type LookKit } from './proplooks';
+import { drawBusShell } from './shells';
+import { SNOOZLE } from './trapgfx';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
 import {
   type Ctx,
@@ -62,7 +64,7 @@ import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, wallCaps, ceilingUnder } from './areas';
+import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings } from './areas';
 
 const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */
@@ -216,6 +218,128 @@ const prism: Geo = (() => {
 const SIGN_PX = 128,
   SIGN_W = 1024;
 const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
+
+/**
+ * A billboard's face, `fw` x `fh` m: Snoozle the sheep asleep on a night-sky roundel (the nightlight's sheep head on:
+ * a wool cloud, a lilac face with closed eyes, pink cheeks, drooping ears; trapgfx.ts `sheepGeo`), "zZ" drifting off
+ * him, the slogan beside him in two lines and a pink band along the foot.
+ */
+function snoozlePaint(fw: number, fh: number): SignPaint {
+  return (c, pw, ph) => {
+    const INK = '#2b2540',
+      wool = hex(SNOOZLE.wool),
+      face = hex(SNOOZLE.face);
+    c.fillStyle = '#fff1e0';
+    c.fillRect(-1, -1, pw + 2, ph + 2);
+    // (The picture in metres, the origin at the face's top left corner; the lettering after it in pixels again.)
+    const px = pw / fw;
+    c.save();
+    c.scale(px, ph / fh);
+    c.lineJoin = c.lineCap = 'round';
+    const band = Math.min(0.6, fh * 0.22);
+    c.fillStyle = '#ff8fc8';
+    c.fillRect(-0.1, fh - band, fw + 0.2, band + 0.1);
+    c.fillStyle = INK;
+    c.fillRect(-0.1, fh - band - 0.02, fw + 0.2, 0.04);
+    const R = Math.min(1.0, (fh - band) / 2 - 0.08, fw / 2 - 0.1),
+      sx = Math.min(R + 0.2, fw / 2),
+      sy = (fh - band) / 2,
+      u = R / 1.0;
+    const blob = (x: number, y: number, rx: number, ry: number, rot = 0) => {
+      c.beginPath();
+      c.ellipse(sx + x * u, sy + y * u, rx * u, ry * u, rot, 0, Math.PI * 2);
+    };
+    // The roundel: night sky, a few stars.
+    blob(0, 0, 1, 1);
+    c.fillStyle = '#6a4fa8';
+    c.fill();
+    c.lineWidth = 0.05 * u;
+    c.strokeStyle = INK;
+    c.stroke();
+    c.fillStyle = '#ffe066';
+    for (const [x, y, r] of [
+      [-0.72, -0.5, 0.05],
+      [0.62, -0.66, 0.04],
+      [0.8, 0.3, 0.035],
+      [-0.82, 0.22, 0.03],
+      [0.2, -0.86, 0.03],
+    ]) {
+      blob(x, y, r, r);
+      c.fill();
+    }
+    // Wool: one cloud (every disc's edge inked first, then every disc filled, so the ink is round the lot).
+    const cloud: [number, number, number][] = [[0, 0, 0.52]];
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+      cloud.push([Math.cos(a) * 0.46, Math.sin(a) * 0.4, 0.34]);
+    }
+    c.lineWidth = 0.09 * u;
+    for (const [x, y, r] of cloud) {
+      blob(x, y, r, r);
+      c.stroke();
+    }
+    c.fillStyle = wool;
+    for (const [x, y, r] of cloud) {
+      blob(x, y, r, r);
+      c.fill();
+    }
+    // Ears, the face, a tuft of wool over its brow.
+    c.lineWidth = 0.045 * u;
+    c.fillStyle = face;
+    for (const s of [-1, 1]) {
+      blob(s * 0.47, 0.14, 0.2, 0.09, s * 0.5);
+      c.fill();
+      c.stroke();
+    }
+    blob(0, 0.14, 0.37, 0.31);
+    c.fill();
+    c.stroke();
+    c.fillStyle = wool;
+    blob(0, -0.2, 0.2, 0.15);
+    c.fill();
+    c.stroke();
+    // Closed eyes (a little smile-shaped arc each), cheeks.
+    c.lineWidth = 0.04 * u;
+    for (const s of [-1, 1]) {
+      c.beginPath();
+      c.arc(sx + s * 0.16 * u, sy + 0.1 * u, 0.085 * u, 0.15 * Math.PI, 0.85 * Math.PI);
+      c.stroke();
+    }
+    c.fillStyle = hex(SNOOZLE.pink);
+    for (const s of [-1, 1]) {
+      blob(s * 0.25, 0.27, 0.06, 0.045);
+      c.fill();
+    }
+    c.restore();
+    // "zZ", then the slogan (broken at its comma) in what is left of the board.
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const x0 = (sx + R + 0.15) * px,
+      room = pw - x0 - 0.25 * px;
+    if (room < 1.2 * px) return;
+    c.fillStyle = '#8f61bd';
+    c.font = `900 ${0.42 * u * px}px ${SIGN_FONT}`;
+    c.save();
+    c.translate(x0 + 0.3 * u * px, (sy - R * 0.72) * px);
+    c.rotate(-0.16);
+    c.fillText(tr('zZ'), 0, 0);
+    c.restore();
+    const lines = tr('SLEEP TIGHT, MALLOW BAY!')
+      .split(/(?<=[,，])\s*/)
+      .filter(Boolean)
+      .slice(0, 2);
+    let size = Math.min(0.5, (fh - band) * 0.2) * px;
+    c.font = `900 ${size}px ${SIGN_FONT}`;
+    const wide = Math.max(...lines.map((l) => c.measureText(l).width));
+    if (wide > room) size *= room / wide;
+    c.font = `900 ${size}px ${SIGN_FONT}`;
+    c.fillStyle = '#e64980';
+    const cy = (sy + R * 0.18) * px;
+    lines.forEach((l, i) =>
+      c.fillText(l, x0 + room / 2, cy + (i - (lines.length - 1) / 2) * size * 1.2),
+    );
+  };
+}
 
 export interface PickupView {
   def: Pickup;
@@ -482,8 +606,20 @@ export function buildWorld(L: Level): World {
   };
   /** Food-court style atria: lamps under their glazing hang from it as pendants. */
   const atria = def.decos.filter((d) => d.kind === 'atrium');
+  /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
+  const lookKit: LookKit = {
+    sign: (text, m, w, h, fg, bg) => sign(text, m, w, h, fg, bg),
+    blink: (x, y, z, size, color) => blinks.push({ x, y, z, size, color }),
+  };
   for (const p of def.props) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
+  // Wall blocks that are vehicles (areas.ts `Shell`: Shuttle No. 4), dressed on their own faces.
+  for (const sh of buildings(def, closedS).shells)
+    drawBusShell(
+      batchFor(((sh.x0 + sh.x1 + 1) / 2) * T, ((sh.z0 + sh.z1 + 1) / 2) * T),
+      sh,
+      (x, z) => x >= 0 && z >= 0 && x < W && z < H && closedS.wall[sh.lv * WH + z * W + x] === 1,
+    );
   for (const l of def.lamps) {
     // `ly`: the floor the lamp stands on (or hangs over).
     const ly = l.y ?? 0,
@@ -668,7 +804,10 @@ export function buildWorld(L: Level): World {
     const col = p.color;
     // Standing in for something else (Prop.look): drawn by proplooks.ts, in this same batch.
     const fog0 = fogSources.length;
-    if (p.look && drawPropLook(b, p, def.props, fogSources, (x, z) => !isWall(x, z, p.lv ?? 0))) {
+    if (
+      p.look &&
+      drawPropLook(b, p, def.props, fogSources, (x, z) => !isWall(x, z, p.lv ?? 0), lookKit)
+    ) {
       // A fog machine's plume climbs well over the rooftops in the open; under a roof or a slab it stops short of that.
       const lv = p.lv ?? 0,
         tx = Math.floor(p.x + p.w / 2),
@@ -1336,27 +1475,23 @@ export function buildWorld(L: Level): World {
           );
         b.add(cube, 0x5a4a5e, f(trs(0, 3.5, 0, 0, 0, 0, bw, 3, 0.2)));
         b.add(cube, 0xfff1e0, f(trs(0, 3.5, 0.105, 0, 0, 0, bw - 0.3, 2.7, 0.02)), 'none');
-        b.add(cube, 0xff8fc8, f(trs(0, 2.45, 0.12, 0, 0, 0, bw - 0.3, 0.6, 0.02)), 'none');
-        // The sleepy moon and its "zZ", then the slogan across the board.
-        const mx = -(bw / 2 - 1.25);
-        b.add(cyl, 0xffe066, f(trs(mx, 3.85, 0.118, Math.PI / 2, 0, 0, 0.72, 0.03, 0.72)), 'none');
-        b.add(
-          cyl,
-          0xfff1e0,
-          f(trs(mx + 0.3, 4.0, 0.126, Math.PI / 2, 0, 0, 0.56, 0.03, 0.56)),
-          'none',
-        );
-        sign('zZ', f(trs(mx + 0.75, 4.45, 0.126)), 0.8, 0.5, 0x8f61bd, 0xfff1e0);
-        const sw = Math.min(7.4, bw - 2.9);
-        if (sw > 2)
-          sign(
-            'SLEEP TIGHT, MALLOW BAY!',
-            f(trs(mx + 1.1 + sw / 2 + 0.2, 3.7, 0.126)),
-            sw,
-            Math.min(1.1, sw * 0.17),
-            0xe64980,
-            0xfff1e0,
-          );
+        // Its face is one painted sheet: Snoozle asleep (the nightlight's sheep, trapgfx.ts), "zZ", the slogan over a
+        // pink band. Lit like a light box when the chapter is dark, with one pink halo, so it reads down the street.
+        const fw = bw - 0.3,
+          fh = 2.7,
+          dark = ctx.night >= 0.5;
+        signArt('snoozle', f(trs(0, 3.5, 0.118)), fw, fh, snoozlePaint(fw, fh), dark ? 1 : paintK);
+        if (dark) {
+          const v = f(trs(0, 3.5, 0.9)).getTranslation();
+          glowSpots.push({
+            x: v.x,
+            y: v.y,
+            z: v.z,
+            size: Math.max(2.6, fw * 0.55),
+            color: 0xff8fc8,
+            k: 0.5 * (0.35 + 0.65 * ctx.night),
+          });
+        }
         break;
       }
       case 'tent': {
@@ -1589,6 +1724,174 @@ export function buildWorld(L: Level): World {
           0.02,
         );
         sign(text, f(trs(0, h / 2, 0.026)), w, h, d.color ?? 0xfff1c9, bg);
+        break;
+      }
+      case 'junctionbox': {
+        // A wall cabinet over the floor at `y`, its base 0.8 m up: the door hanging open on its left edge, four fuse
+        // sockets inside (three brass fuses in, the fourth empty with a red ring), a conduit up the wall, a nameplate under it.
+        const GREY = 0x9a98ac,
+          DK = 0x2b2540,
+          BRASS = 0xc9a04a,
+          on = (c: number, x: number, y: number, z: number, r: number, t: number) =>
+            b.add(cyl, c, f(trs(x, y, z, Math.PI / 2, 0, 0, r, t, r)), 'none');
+        b.add(cube, GREY, f(trs(0, 1.4, 0.15, 0, 0, 0, 0.9, 1.2, 0.3)), 'box', 0.02);
+        b.add(cube, DK, f(trs(0, 1.4, 0.3, 0, 0, 0, 0.8, 1.1, 0.012)), 'none');
+        [-0.27, -0.09, 0.09, 0.27].forEach((x, i) => {
+          if (i === 2) {
+            on(0xff4d5e, x, 1.62, 0.31, 0.085, 0.012);
+            on(0x14101f, x, 1.62, 0.315, 0.058, 0.012);
+          } else {
+            on(0x54506e, x, 1.62, 0.31, 0.08, 0.012);
+            on(BRASS, x, 1.62, 0.33, 0.058, 0.05);
+          }
+        });
+        // (A bus bar under the sockets, and cables down from it into the cabinet's floor.)
+        b.add(cube, 0x8f93a8, f(trs(0, 1.4, 0.31, 0, 0, 0, 0.66, 0.05, 0.012)), 'none');
+        for (const [x, c] of [
+          [-0.22, 0xff4d5e],
+          [-0.02, 0xffd43b],
+          [0.2, 0x4f7fe0],
+        ])
+          b.add(cube, c, f(trs(x, 1.13, 0.31, 0, 0, 0, 0.035, 0.5, 0.012)), 'none');
+        // The door, swung back on its hinges (reader's left), a yellow warning plate on both of its sides.
+        const hinge = f(trs(-0.45, 1.4, 0.3, 0, -(135 * Math.PI) / 180, 0));
+        b.add(
+          cube,
+          GREY,
+          hinge.clone().mul(trs(0.43, 0, 0, 0, 0, 0, 0.86, 1.16, 0.04)),
+          'box',
+          0.015,
+        );
+        for (const s of [-1, 1]) {
+          b.add(
+            cube,
+            0xffd43b,
+            hinge.clone().mul(trs(0.43, 0.2, s * 0.024, 0, 0, 0, 0.2, 0.2, 0.012)),
+            'none',
+          );
+          b.add(
+            cube,
+            DK,
+            hinge.clone().mul(trs(0.43, 0.2, s * 0.03, 0, 0, 0.5, 0.03, 0.13, 0.008)),
+            'none',
+          );
+        }
+        b.add(cube, DK, hinge.clone().mul(trs(0.78, 0, 0.03, 0, 0, 0, 0.04, 0.16, 0.03)), 'none');
+        // Conduit to 3.6 m, on two saddles.
+        b.add(cyl, 0x6f7388, f(trs(0.22, 2.8, 0.05, 0, 0, 0, 0.03, 1.6, 0.03)), 'smooth', 0.012);
+        for (const y of [2.5, 3.3])
+          b.add(cube, 0x54506e, f(trs(0.22, y, 0.045, 0, 0, 0, 0.14, 0.05, 0.09)), 'none');
+        b.add(cube, tone(DK, 0.7), f(trs(0, 0.64, 0.02, 0, 0, 0, 0.96, 0.26, 0.04)), 'box', 0.012);
+        sign(
+          text || 'JUNCTION BOX',
+          f(trs(0, 0.64, 0.046)),
+          0.9,
+          0.2,
+          d.color ?? 0xfff1c9,
+          d.color2 ?? DK,
+        );
+        break;
+      }
+      case 'critters': {
+        // A few small birds, static: ducks dozing on the ground (two in three with the head tucked back along the
+        // body, one awake), or pigeons roosting in a row along the piece's x (a ridge). How many and how they sit
+        // come from the place.
+        const pigeon = text === 'pigeon',
+          hx = Math.round(d.x * 4),
+          hz = Math.round(d.z * 4),
+          n = 3 + Math.floor(hash2(hx * 3 + 1, hz * 7 + 5) * 3);
+        const DKI = 0x2b2540;
+        for (let i = 0; i < n; i++) {
+          const k = hash2(hx + i * 13, hz * 3 + i * 7),
+            k2 = hash2(hx * 5 + i * 3, hz + i * 11),
+            // (Pigeons along the ridge, facing out one side or the other; ducks loosely together, any way round.)
+            o = pigeon
+              ? trs(
+                  (i - (n - 1) / 2) * 0.42 + (k - 0.5) * 0.12,
+                  0,
+                  (k2 - 0.5) * 0.06,
+                  0,
+                  k2 < 0.3 ? Math.PI : 0,
+                  0,
+                )
+              : trs(
+                  Math.cos(i * 2.4) * (0.35 + k * 0.55),
+                  0,
+                  Math.sin(i * 2.4) * (0.35 + k2 * 0.55),
+                  0,
+                  k * Math.PI * 2,
+                  0,
+                ),
+            at = (m: pc.Mat4) => f(o.clone().mul(m)),
+            blob = (
+              c: number,
+              x: number,
+              y: number,
+              z: number,
+              rx: number,
+              ry: number,
+              rz: number,
+            ) => b.add(ball, c, at(trs(x, y, z, 0, 0, 0, rx, ry, rz)), 'smooth', 0.012);
+          if (pigeon) {
+            // (It faces local +z.)
+            blob(0x9a98ac, 0, 0.11, 0, 0.12, 0.11, 0.18);
+            blob(0xb197fc, 0, 0.2, 0.11, 0.065, 0.06, 0.065);
+            blob(0x8a889c, 0, 0.27, 0.13, 0.07, 0.07, 0.07);
+            b.add(
+              cone,
+              0x54506e,
+              at(trs(0, 0.26, 0.215, Math.PI / 2, 0, 0, 0.022, 0.06, 0.022)),
+              'none',
+            );
+            b.add(cube, 0x6f6d82, at(trs(0, 0.1, -0.2, 0.35, 0, 0, 0.12, 0.02, 0.16)), 'none');
+            for (const s of [-1, 1])
+              b.add(
+                cube,
+                DKI,
+                at(trs(s * 0.045, 0.285, 0.185, 0, 0, 0, 0.012, 0.016, 0.012)),
+                'none',
+              );
+            continue;
+          }
+          const c = k2 < 0.55 ? 0xfff6e0 : 0x8a5a3c,
+            awake = i % 3 === 1;
+          blob(c, 0, 0.16, 0, 0.22, 0.16, 0.3);
+          b.add(ball, tone(c, 0.86), at(trs(0, 0.2, -0.27, -0.5, 0, 0, 0.1, 0.05, 0.1)), 'none');
+          if (awake) {
+            // Head up on its neck, bill forward (+z).
+            blob(c, 0, 0.3, 0.2, 0.07, 0.1, 0.07);
+            blob(c, 0, 0.42, 0.22, 0.1, 0.1, 0.1);
+            b.add(
+              cone,
+              0xffa94d,
+              at(trs(0, 0.4, 0.36, Math.PI / 2, 0, 0, 0.045, 0.12, 0.03)),
+              'none',
+            );
+            for (const s of [-1, 1])
+              b.add(
+                cube,
+                DKI,
+                at(trs(s * 0.085, 0.45, 0.27, 0, 0, 0, 0.014, 0.024, 0.024)),
+                'none',
+              );
+          } else {
+            // Asleep the ordinary way: the head turned back and laid on its own back, the bill tucked in the feathers.
+            blob(c, 0.05, 0.3, 0.02, 0.1, 0.095, 0.1);
+            b.add(
+              cone,
+              0xffa94d,
+              at(trs(0.07, 0.29, -0.1, -Math.PI / 2, 0, 0, 0.04, 0.1, 0.026)),
+              'none',
+            );
+            for (const s of [-1, 1])
+              b.add(
+                cube,
+                DKI,
+                at(trs(0.05 + s * 0.09, 0.32, 0.0, 0, 0, 0, 0.012, 0.01, 0.05)),
+                'none',
+              );
+          }
+        }
         break;
       }
       case 'sleeper': {

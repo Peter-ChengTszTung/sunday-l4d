@@ -1,7 +1,8 @@
 // What a prop is drawn as when it stands in for something its type has no look for (shared/level.ts PropLook):
 // a fuel pump on a 'gen' or a 'terminal', a fog machine on a 'gen', a fuel filler on a 'valve', an ignition panel on a 'terminal', sandbags
 // on a 'barrier', a swing frame or a basketball hoop on a 'beacon', a laundromat's machines or a signal box's lever frame
-// on a 'counter', rooftop air-con plant on a 'gen', bus seats on a 'bench'. Looks only: each keeps inside its type's tile
+// on a 'counter', rooftop air-con plant on a 'gen', bus seats on a 'bench', a heritage tram on a 'bus', an evacuation
+// siren on a 'beacon', library stacks on a 'shelf', a wire-topped roadblock on a 'barrier'. Looks only: each keeps inside its type's tile
 // footprint and about its gameplay height (PROP_TOP), and goes into the same per-chunk batch as any other prop.
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
@@ -35,6 +36,7 @@ const cube = box(),
     }
     return { ...g, pos, nor };
   })();
+const ball = sphere(10, 7);
 const DK = 0x2b2540,
   STEEL = 0x8f93a8,
   CREAM = 0xfff1e0,
@@ -49,6 +51,15 @@ const lift = (c: number, k: number): number => {
   const f = (v: number) => Math.round(v + (255 - v) * k);
   return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
 };
+/** A library's cloth bindings. */
+const BOOKS = [0xb5524f, 0x3f7cc4, 0x4fa36a, 0xe3b23a, 0x8f61bd, 0xfff1c9];
+/** What a look may ask of the world besides its batch (world.ts hands these in). */
+export interface LookKit {
+  /** A lettered plate `w` x `h` m centred on `m`'s origin in its xy plane, read from +z (the chapter's sign atlas). */
+  sign(text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number): void;
+  /** A lamp that flashes (atmo.ts `blinks`), at a point of the world. */
+  blink(x: number, y: number, z: number, size: number, color: number): void;
+}
 type V3 = readonly [number, number, number];
 type Outline = 'box' | 'smooth' | 'none';
 const _q = new pc.Quat(),
@@ -80,6 +91,7 @@ function span(g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
  * `fog`: a fog machine adds the mouth of each of its nozzles (the world gives each its plume: atmo.ts; `rise` is the caller's to set).
  * `open`: whether tile (x, z) on the prop's storey is floor, not wall; a look with a front (dryers, a lever frame) turns
  * it to the side that is, and bus seats put their aisle there. Without it they face south or east.
+ * `kit`: lettered plates and flashing lamps (a tram's destination board, a siren's lamp); without it those are left off.
  */
 export function drawPropLook(
   b: Batch,
@@ -87,6 +99,7 @@ export function drawPropLook(
   props: readonly Prop[],
   fog?: FogSource[],
   open?: (tx: number, tz: number) => boolean,
+  kit?: LookKit,
 ): boolean {
   const cx = (p.x + p.w / 2) * T,
     cz = (p.z + p.d / 2) * T,
@@ -790,6 +803,222 @@ export function drawPropLook(
         }
       }
       sub = null;
+      return true;
+    }
+    // A heritage tram: a cherry lower body and a cream upper one either side of a gold waist rail, a dark window band
+    // with cream mullions, rounded ends, a clerestory roof, bogies in place of road wheels, a brass bell and a
+    // destination board on the front (local -z, as the bus's windscreen), and one trolley pole raked back off the roof.
+    // Width and length are the bus's own numbers: setpieces.ts `tramPiece` hangs its headlamps and cabin glow off them.
+    case 'tram': {
+      if (p.type !== 'bus') return false;
+      const c = col ?? 0xc8324b,
+        TCREAM = 0xfff1c9,
+        ROOF = 0x8a2a3c,
+        GLASS = 0x3b3a66,
+        w = Math.min(wid - 0.2, 2.5),
+        l = len - 0.3,
+        cap = Math.min(0.5, l * 0.08), // how far each rounded end reaches
+        lb = l - 2 * cap, // the straight body between them
+        ze = l / 2 - cap;
+      /** A slice of the rounded ends from `ya` to `yb`, standing `out` proud of the body. */
+      const ends = (
+        color: number,
+        ya: number,
+        yb: number,
+        out = 0,
+        outline: Outline = 'smooth',
+      ) => {
+        for (const s of [-1, 1])
+          b.add(
+            cyl,
+            color,
+            at(trs(0, (ya + yb) / 2, s * ze, 0, 0, 0, w / 2 + out, yb - ya, cap + out)),
+            outline,
+            0.03,
+          );
+      };
+      // Bogies and their axles, a dark fender across each end.
+      for (const s of [-1, 1]) {
+        const bl = Math.min(3.2, l * 0.2);
+        B(DK, 0, 0.3, s * l * 0.32, w * 0.82, 0.36, bl, 'box', 0.02);
+        for (const k of [-1, 1])
+          b.add(
+            cyl,
+            0x54506e,
+            at(trs(0, 0.3, s * l * 0.32 + k * bl * 0.3, 0, 0, Math.PI / 2, 0.3, w * 0.94, 0.3)),
+            'smooth',
+            0.02,
+          );
+        B(DK, 0, 0.425, s * (l / 2 - 0.13), w * 0.9, 0.25, 0.3, 'box', 0.02);
+      }
+      // The two halves of the body (0.3 .. 1.45 .. 2.55) and the rail between them.
+      B(c, 0, 0.875, 0, w, 1.15, lb, 'box');
+      ends(c, 0.3, 1.45);
+      B(TCREAM, 0, 2.0, 0, w, 1.1, lb, 'box');
+      ends(TCREAM, 1.45, 2.55);
+      B(0xffd43b, 0, 1.45, 0, w + 0.05, 0.08, lb);
+      ends(0xffd43b, 1.41, 1.49, 0.025, 'none');
+      B(tone(c, 0.72), 0, 0.37, 0, w + 0.03, 0.12, lb);
+      // Windows: a band down each side and round the ends, a hair proud, mullions about every 2 m. (The set piece's lit
+      // cabin is a box 1.65 .. 2.35 m, 4 cm proud: the band keeps inside it, the mullions stand through it.)
+      B(GLASS, 0, 2.0, 0, w + 0.04, 0.68, Math.min(lb, l * 0.88));
+      ends(GLASS, 1.66, 2.34, 0.02, 'none');
+      const nm = Math.max(1, Math.round((l * 0.88) / 2));
+      for (let i = 0; i <= nm; i++)
+        B(TCREAM, 0, 2.0, -l * 0.44 + (i * l * 0.88) / nm, w + 0.12, 0.72, 0.1);
+      // The roof: a dark cherry slab over the body, the clerestory along it (to the bus's height, PROP_TOP).
+      B(ROOF, 0, 2.59, 0, w + 0.2, 0.08, lb, 'box', 0.02);
+      ends(ROOF, 2.55, 2.63, 0.1);
+      const cw = w * 0.44,
+        cl = l * 0.8;
+      B(TCREAM, 0, 2.69, 0, cw, 0.14, cl, 'box', 0.02);
+      B(GLASS, 0, 2.69, 0, cw + 0.02, 0.07, cl - 0.5);
+      B(ROOF, 0, 2.78, 0, cw + 0.1, 0.04, cl + 0.1);
+      // The front: headlamp housings where the set piece's lamps go, the destination board, the bell. Tail lamps behind.
+      for (const s of [-1, 1]) {
+        B(DK, s * w * 0.32, 0.95, -l / 2 + 0.11, 0.54, 0.42, 0.2, 'box', 0.015);
+        B(0xfff3a8, s * w * 0.32, 0.95, -l / 2 - 0.004, 0.36, 0.24, 0.02);
+        B(0xff4d5e, s * w * 0.32, 0.95, l / 2 - 0.09, 0.24, 0.16, 0.06);
+      }
+      B(DK, 0, 2.45, -l / 2 + 0.04, 1.42, 0.24, 0.1, 'box', 0.012);
+      kit?.sign(
+        'CHERRY ST',
+        at(trs(0, 2.45, -l / 2 - 0.016, 0, Math.PI, 0)),
+        1.36,
+        0.18,
+        DK,
+        TCREAM,
+      );
+      b.add(ball, BRASS, at(trs(0, 2.7, -l / 2 + cap * 0.7, 0, 0, 0, 0.09)), 'smooth', 0.012);
+      // The trolley pole: a sprung base on the roof, the pole raked back to its wheel (thin: see-through, as a beacon's pole).
+      B(DK, 0, 2.84, 0, 0.3, 0.08, 0.44);
+      const tip: V3 = [0, 4.6, Math.min(3.2, l * 0.3)];
+      rod(0x54506e, [0, 2.86, 0], tip, 0.035, 'smooth', 0.012);
+      rod(STEEL, [0, 2.88, 0.24], [0, 3.14, 0.5 * (tip[2] / 3.2)], 0.02);
+      b.add(
+        cyl,
+        BRASS,
+        at(trs(tip[0], tip[1], tip[2], 0, 0, Math.PI / 2, 0.075, 0.06, 0.075)),
+        'smooth',
+        0.01,
+      );
+      return true;
+    }
+    // An evacuation siren: the beacon's own base and pole, a red motor box at its head, two cream horns pointing
+    // opposite ways above that (a T against the sky), a red lamp on top that flashes, a cable down the pole and a
+    // SIREN plate at reading height on the side `rot` looks (0 = +z).
+    case 'siren': {
+      if (p.type !== 'beacon') return false;
+      yaw = p.rot ?? 0;
+      const RED = 0xe03131;
+      B(0x6f7f9a, 0, 0.3, 0, 1.2, 0.6, 1.2, 'box', 0.03);
+      b.add(cyl, 0x5a5670, at(trs(0, 1.6, 0, 0, 0, 0, 0.18, 3.2, 0.18)), 'smooth', 0.03);
+      rod(DK, [0, 2.7, -0.2], [0, 0.6, -0.2], 0.022);
+      B(RED, 0, 2.9, 0, 0.5, 0.4, 0.5, 'box', 0.02);
+      B(tone(RED, 0.7), 0, 3.22, 0, 0.2, 0.26, 0.2);
+      for (const s of [-1, 1]) {
+        b.add(
+          bell,
+          CREAM,
+          at(span(bell, [s * 0.08, 3.25, 0], [s * 0.53, 3.25, 0], 0.14)),
+          'smooth',
+          0.02,
+        );
+        rod(DK, [s * 0.52, 3.25, 0], [s * 0.535, 3.25, 0], 0.115);
+      }
+      b.add(ball, 0xff3344, at(trs(0, 3.38, 0, 0, 0, 0, 0.16)), 'smooth', 0.015);
+      const lamp = at(trs(0, 3.44, 0)).getTranslation();
+      kit?.blink(lamp.x, lamp.y, lamp.z, 2.2, 0xff3344);
+      B(tone(RED, 0.6), 0, 1.6, 0.2, 0.68, 0.33, 0.05, 'box', 0.012);
+      kit?.sign('SIREN', at(trs(0, 1.6, 0.231)), 0.6, 0.25, 0xffffff, RED);
+      return true;
+    }
+    // Library stacks: the shelf's own carcass (walnut unless coloured) with books in place of products. Four rows a
+    // side, three blocks of books to the metre in cloth-binding colours, each row's tops uneven; about every sixth
+    // block leans on its neighbour or is out on loan.
+    case 'books': {
+      if (p.type !== 'shelf') return false;
+      const c = col ?? 0x6e4a32;
+      B(c, 0, 1.1, 0, wid * 0.7, 2.2, len - 0.15, 'box', 0.03);
+      for (let y = 0.44; y < 2.2; y += 0.55)
+        B(lift(c, 0.45), 0, y, 0, wid * 0.76, 0.05, len - 0.13);
+      for (const s of [-1, 1])
+        B(tone(c, 0.85), 0, 1.12, s * (len / 2 - 0.09), wid * 0.78, 2.26, 0.07);
+      const run = len - 0.3,
+        n = Math.max(1, Math.round(run * 3)),
+        pitch = run / n;
+      // (Each row stands on its board; the lowest on the plinth, under the first board.)
+      [0.06, 0.465, 1.015, 1.565].forEach((y, row) => {
+        const room = row === 0 ? 0.34 : 0.46;
+        for (let i = 0; i < n; i++) {
+          const k = hash2(p.x * 3 + i + row * 17, p.z * 5 + row * 7 + i * 3),
+            k2 = hash2(p.x * 7 + i * 5 + 3, p.z * 3 + row * 11 + i),
+            odd = Math.floor(k2 * 6) === 0, // about one in six
+            h = Math.min(room, 0.28 + k * 0.12),
+            z = -run / 2 + (i + 0.5) * pitch;
+          if (odd && k < 0.5) continue; // out on loan
+          b.add(
+            cube,
+            BOOKS[Math.floor(k * 97) % BOOKS.length],
+            at(
+              trs(
+                0,
+                y + h / 2 - (odd ? 0.012 : 0),
+                z + (odd ? 0.03 : 0),
+                odd ? 0.26 : 0,
+                0,
+                0,
+                wid * 0.74,
+                odd ? h * 0.9 : h,
+                pitch * 0.9,
+              ),
+            ),
+            'none',
+          );
+        }
+      });
+      return true;
+    }
+    // A Guard roadblock: the jersey barrier as it is, with a Y-shaped picket about every 2 m along its top carrying
+    // three strands of wire on each arm, to about 1.4 m. Thin and see-through over the barrier, as the barrier is.
+    case 'wire': {
+      if (p.type !== 'barrier') return false;
+      B(col ?? 0xc9c6d6, 0, 0.45, 0, wid * 0.4, 0.9, len - 0.1, 'box', 0.03);
+      B(0xff6b6b, 0, 0.75, 0, wid * 0.42, 0.12, len - 0.08);
+      B(
+        col !== undefined ? tone(col, 0.84) : 0xa9a6ba,
+        0,
+        0.12,
+        0,
+        wid * 0.62,
+        0.24,
+        len - 0.06,
+        'box',
+      );
+      for (let i = 0, n = Math.max(2, Math.round(len / 1.0)); i < n; i++)
+        B(0xfff6e0, 0, 0.75, -len / 2 + (i + 0.5) * (len / n), wid * 0.44, 0.15, (len / n) * 0.34);
+      // Pickets: a foot plate, two arms splayed 30 degrees either way.
+      const np = Math.max(2, Math.round(len / 2) + 1),
+        z0 = -len / 2 + 0.35,
+        ax = 0.5 * Math.sin(Math.PI / 6),
+        ay = 0.5 * Math.cos(Math.PI / 6);
+      for (let i = 0; i < np; i++) {
+        const z = z0 + (i * (len - 0.7)) / (np - 1);
+        B(DK, 0, 0.92, z, 0.2, 0.04, 0.12);
+        for (const s of [-1, 1]) bar(DK, [0, 0.9, z], [s * ax, 0.9 + ay, z], 0.045);
+      }
+      // The strands, end to end of the prop (so a row of them reads as one run), with a barb knot between pickets.
+      for (const s of [-1, 1])
+        for (const k of [0.4, 0.7, 1]) {
+          const x = s * ax * k,
+            y = 0.9 + ay * k;
+          rod(STEEL, [x, y, -len / 2 + 0.04], [x, y, len / 2 - 0.04], 0.011);
+        }
+      for (let i = 0; i + 1 < np; i++) {
+        const z = z0 + ((i + 0.5) * (len - 0.7)) / (np - 1);
+        for (const s of [-1, 1])
+          b.add(cube, STEEL, at(trs(s * ax, 0.9 + ay, z, 0.8, 0, 0.8, 0.05, 0.05, 0.05)), 'none');
+      }
       return true;
     }
   }
