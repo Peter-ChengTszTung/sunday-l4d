@@ -106,17 +106,53 @@ interface Layout {
   ty: number;
   pitch: number;
 }
-/** A wall sign: the lettering over the arrow (so it clears heads and props), as wide as the longer of the two. */
+/**
+ * Width of `text` in ems from a fixed table of the sign font's heavy capitals, not from the canvas: a wall sign's size
+ * is geometry, and the baked sight table (cull.ts) is only used when that is the same wherever the world is built
+ * (the bake has no canvas to measure with, and a browser's fallback font measures differently again).
+ */
+function emsFixed(text: string): number {
+  let w = 0;
+  for (const ch of text)
+    w += /[\s]/.test(ch)
+      ? 0.3
+      : /[Iil.,:;'!|]/.test(ch)
+        ? 0.36
+        : /[MW@%&]/.test(ch)
+          ? 0.95
+          : /[a-z0-9\-+?/]/.test(ch)
+            ? 0.62
+            : 0.72;
+  return Math.max(0.3, w);
+}
+/**
+ * A wall sign: the lettering over the arrow (so it clears heads and props), as wide as the longer of the two. Its size
+ * comes from the sign's own (English) text, whatever language it is then lettered in: the translation is fitted to
+ * the same picture, on no more lines (the paint shrinks a line that is too long: `letters`).
+ */
 function wallLayout(text: string, dir: number, pad: number): Layout {
-  const lines = text ? wrap(tr(text), 9, 2) : [],
-    u = lines.length ? Math.max(...lines.map(ems)) : 0;
+  const sized = text ? wrap(text, 9, 2) : [],
+    n = sized.length,
+    u = n ? Math.max(...sized.map(emsFixed)) : 0;
   const ar = 0.66,
-    fs = lines.length ? Math.min(0.4, 1.7 / u) : 0,
+    fs = n ? Math.min(0.4, 1.7 / u) : 0,
     pitch = fs * 1.04,
-    th = lines.length ? lines.length * pitch + 0.05 : 0;
+    th = n ? n * pitch + 0.05 : 0;
   const w = Math.max(ar, u * fs) + 2 * pad,
-    h = ar + th + 2 * pad;
-  return { w, h, dir, ar, ax: w / 2, ay: h - pad - ar / 2, lines, fs, ty: pad + pitch / 2, pitch };
+    h = ar + th + 2 * pad,
+    lines = n ? wrap(tr(text), 9, n) : [];
+  return {
+    w,
+    h,
+    dir,
+    ar,
+    ax: w / 2,
+    ay: h - pad - ar / 2,
+    lines,
+    fs,
+    ty: pad + pitch / 2 + ((n - lines.length) * pitch) / 2,
+    pitch,
+  };
 }
 /** A board's face (`w` x `h`): the arrow on top, the lettering under it in up to three lines. */
 function boardLayout(text: string, dir: number, w: number, h: number): Layout {
