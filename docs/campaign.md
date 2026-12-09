@@ -59,7 +59,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 ### Radio voices
 
 - **Dot (Dorothy Lowell)**: night dispatcher for Mallow Bay Transit, broadcasting from the Dispatch Tower across the river. Warm, bossy grandma energy, calls everyone "sweet pea", makes terrible jokes under pressure. She keeps trying to reach her daughter.
-- **Voice / Wren (Dr. Wren Lowell)**: lead chemist at Dreamwell Sleep Co. and Dot's daughter. She first breaks into the frequency in chapter 3 as a humming, apologetic stranger. Clever, guilty, kind. She made the fog.
+- **Voice / Wren (Dr. Wren Lowell)**: lead chemist at Dreamwell Sleep Co. and Dot's daughter. She first breaks into the frequency in chapter 3 as a humming, apologetic stranger. Clever, guilty, kind. She made the fog. **Look:** a white lab coat over a lavender collar, brown hair in a bun, round glasses; at the transmitter she wears a radio headset.
 
 ### Recurring motifs (for art and map design)
 

@@ -418,10 +418,10 @@ The cure's working name is **Rise**. It needs three things, and the team learns 
 
 **5.21 · `reach` · The motel's back way (new)**
 
-- **Where:** East from the lay-by along the coast road toward the Forty Winks, whose unlit sleepy moon has been in view since the tunnel. Just short of the motel, a pile-up of cars, every one with a Snoozle alarm, chokes the road: the way through is a gap between the wrecks and the sea wall, 2–3 tiles wide and about 15 tiles long, with an Under-Bed under one of the wrecks. The pile-up runs on across the motel's front: the office door and the car park's entrance (CAR PARK FULL, the valet's chain across it) are boxed in by cars, and past the motel a rockfall off the headland buries both lanes (ROAD CLOSED). So the way in is round the back: down the service lane along the motel's sea side, past bins, laundry carts and the humming outside wall of the pool plant room, to the gate in the pool fence. About 200 m.
+- **Where:** East from the lay-by along the coast road toward the Forty Winks, whose unlit sleepy moon has been in view since the tunnel. Just short of the motel, a pile-up of cars, some with a Snoozle alarm, chokes the road: the way through is a gap between the wrecks and the sea wall, 2–3 tiles wide and about 15 tiles long, with an Under-Bed under one of the wrecks. The pile-up runs on across the motel's front: the office door and the car park's entrance (CAR PARK FULL, the valet's chain across it) are boxed in by cars, and past the motel a rockfall off the headland buries both lanes (ROAD CLOSED). So the way in is round the back: down the service lane along the motel's sea side, past bins, laundry carts and the humming outside wall of the pool plant room, to the gate in the pool fence. About 200 m.
 - **HUD:** `Sneak round the back of the motel`
 - **Radio:**
-  - Nori: "Every car in that pile-up has an alarm. One stray shot and the whole street sings."
+  - Nori: "Some cars in that pile-up have alarms. One stray shot and the whole street sings."
   - Pip: "Stealth section! Nobody sneeze."
   - Mochi: "Front's boxed in. Tradesman's entrance! Round the back, past the bins!"
   - Dot: "The Forty Winks? Oh, I know it. Lovely pool. Terrible jingle."

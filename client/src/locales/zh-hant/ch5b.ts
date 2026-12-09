@@ -49,8 +49,8 @@ export default {
 
   // 5.21 Round the back of the motel
   'Sneak round the back of the motel': '悄悄繞到汽車旅館後面',
-  'Every car in that pile-up has an alarm. One stray shot and the whole street sings.':
-    '那堆連環車禍的車，每一台都有警報。一發流彈，整條街就大合唱。',
+  'Some cars in that pile-up have alarms. One stray shot and the whole street sings.':
+    '那堆連環車禍的車，有幾台裝了警報。一發流彈，整條街就大合唱。',
   'Stealth section! Nobody sneeze.': '潛行關卡！誰都不准打噴嚏。',
   "Front's boxed in. Tradesman's entrance! Round the back, past the bins!":
     '正門被堵死了。走員工出入口！繞到後面，經過垃圾桶！',
