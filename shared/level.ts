@@ -213,6 +213,8 @@ export interface Prop {
   lv?: number;
   /** Client look when the prop stands in for something else (PropLook); the server ignores it. */
   look?: PropLook;
+  /** Meant to be bigger than its PROP_SIZE (a giant's bed): drawn stretched to the footprint, no size warning. */
+  big?: boolean;
 }
 export interface Pickup {
   id: number;
@@ -688,6 +690,105 @@ export const PROP_TOP: Partial<Record<PropType, number>> = {
   beacon: 0.6,
 };
 
+/**
+ * How big one of each prop may be, in tiles (2 m): `len` along the footprint's long side, `wid` along its short
+ * side, `min` the shortest it may be. The footprint is what blocks; this says what the drawn model can fill
+ * (client/src/world.ts drawProp), so a model is never stretched out of shape or left small inside a block of
+ * unseen collision. Keep it in step with drawProp.
+ *
+ * - `fill: 'run'`: a continuous run (a wall of shelving, a line of barriers): any length.
+ * - `fill: 'repeat'`: a bigger footprint is drawn as a row or a grid of whole ones (propUnits), so any size is fine.
+ * - neither: one object. A footprint outside the limits is a `check:maps` warning (shared/validate.ts), unless the
+ *   prop has a `look` (the look draws it, to its own size) or is marked `big` (it is meant to be oversized).
+ */
+export interface PropSize {
+  len: number;
+  wid: number;
+  min?: number;
+  fill?: 'run' | 'repeat';
+}
+export const PROP_SIZE: Record<PropType, PropSize> = {
+  // Vehicles. A car or van body stops at 3.8 m; a bus or truck is 2.5 m wide at most.
+  car: { len: 2, wid: 1, min: 2 },
+  van: { len: 3, wid: 1, min: 2 },
+  bus: { len: 12, wid: 2, min: 3 },
+  truck: { len: 8, wid: 2, min: 2 },
+  // Container-sized blocks.
+  container: { len: 6, wid: 2 },
+  billboard: { len: 6, wid: 1 },
+  tent: { len: 3, wid: 2 },
+  cabin: { len: 4, wid: 3 },
+  hopper: { len: 8, wid: 2 },
+  barge: { len: 12, wid: 3 },
+  tank: { len: 8, wid: 6 },
+  // Runs.
+  barrier: { len: 1, wid: 1, fill: 'run' },
+  shelf: { len: 1, wid: 1, fill: 'run' },
+  counter: { len: 1, wid: 1, fill: 'run' },
+  // Drawn one per unit.
+  bench: { len: 2, wid: 1, fill: 'repeat' },
+  pallet: { len: 2, wid: 2, fill: 'repeat' },
+  crate: { len: 1, wid: 1, fill: 'repeat' },
+  dumpster: { len: 1, wid: 1, fill: 'repeat' },
+  barrel: { len: 1, wid: 1, fill: 'repeat' },
+  bush: { len: 1, wid: 1, fill: 'repeat' },
+  // Single objects.
+  tree: { len: 1, wid: 1 },
+  pine: { len: 1, wid: 1 },
+  rock: { len: 3, wid: 3 },
+  fountain: { len: 2, wid: 2 },
+  desk: { len: 2, wid: 1 },
+  bed: { len: 2, wid: 2 },
+  pillar: { len: 3, wid: 2 },
+  gen: { len: 1, wid: 1 },
+  radio: { len: 1, wid: 1 },
+  lever: { len: 1, wid: 1 },
+  terminal: { len: 1, wid: 1 },
+  valve: { len: 1, wid: 1 },
+  battery: { len: 1, wid: 1 },
+  beacon: { len: 1, wid: 1 },
+};
+/** What is wrong with a prop's footprint by PROP_SIZE, in words, or '' when it is fine. */
+export function propSizeFault(p: Prop): string {
+  const s = PROP_SIZE[p.type];
+  if (s.fill === 'repeat' || p.look || p.big) return '';
+  const long = Math.max(p.w, p.d),
+    short = Math.min(p.w, p.d);
+  if (s.min && long < s.min) return `at least ${s.min} tiles long`;
+  if (short > s.wid) return `at most ${s.wid} wide`;
+  if (s.fill !== 'run' && long > s.len) return `at most ${s.len} long`;
+  return '';
+}
+/**
+ * The whole ones a `fill: 'repeat'` prop is drawn as: its footprint cut into equal parts no bigger than its
+ * PROP_SIZE, in tiles (fractions allowed), each with the turn that keeps it facing as the prop does. A prop
+ * that fits, has a look, is `big` or is not a repeat type comes back as itself.
+ */
+export function propUnits(p: Prop): Prop[] {
+  const s = PROP_SIZE[p.type];
+  if (s.fill !== 'repeat' || p.look || p.big) return [p];
+  const alongX = p.w > p.d,
+    n = Math.ceil(Math.max(p.w, p.d) / s.len),
+    m = Math.ceil(Math.min(p.w, p.d) / s.wid);
+  if (n * m <= 1) return [p];
+  const along = Math.max(p.w, p.d) / n,
+    across = Math.min(p.w, p.d) / m,
+    ry = p.rot ?? (alongX ? Math.PI / 2 : 0),
+    rot = across > along ? ry + Math.PI / 2 : ry,
+    out: Prop[] = [];
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < m; j++)
+      out.push({
+        ...p,
+        x: p.x + (alongX ? i * along : j * across),
+        z: p.z + (alongX ? j * across : i * along),
+        w: alongX ? along : across,
+        d: alongX ? across : along,
+        rot,
+      });
+  return out;
+}
+
 export const DEFAULT_THEME: Theme = {
   sky: [0xfc9ea3, 0x8f61bd, 0x2b2661],
   fog: 0x7a4f8e,
@@ -983,7 +1084,7 @@ export class LevelBuilder {
     z: number,
     w = 1,
     d = 1,
-    extra: { color?: number; rot?: number; look?: PropLook } = {},
+    extra: { color?: number; rot?: number; look?: PropLook; big?: boolean } = {},
   ): this {
     const opaque = PROP_OPAQUE[type] ?? true;
     this.rect(x, z, x + w - 1, z + d - 1, (i) => {

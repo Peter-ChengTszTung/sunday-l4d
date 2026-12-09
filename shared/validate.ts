@@ -14,6 +14,7 @@ import {
   type Vec2,
   type Vehicle,
   vehicleAt,
+  propSizeFault,
 } from './level';
 import { wandererRegions } from './regions';
 import { VEHICLES, SPLIT, carOffset, carPose } from './quests';
@@ -334,6 +335,17 @@ function laneBlock(L: Level, v: Vehicle, s0: number, s1: number, open: number, l
       }
   }
   return '';
+}
+
+/** Prop footprints against PROP_SIZE (shared/level.ts): a model stretched out of shape, or small inside its block. Warnings. */
+function checkPropSizes(L: Level, warnings: string[]): void {
+  for (const p of L.def.props) {
+    const fault = propSizeFault(p);
+    if (fault)
+      warnings.push(
+        `prop size: ${p.type} ${p.w}x${p.d} at tile ${p.x},${p.z}${p.lv ? ` (storey ${p.lv})` : ''}: a ${p.type} is ${fault} (PROP_SIZE; change the footprint or the type, or mark it big)`,
+      );
+  }
 }
 
 export function validateChapter(L: Level): ChapterReport {
@@ -845,6 +857,7 @@ export function validateChapter(L: Level): ChapterReport {
 
   checkTraps(L, errors, warnings);
   checkCh5(L, errors, warnings);
+  checkPropSizes(L, warnings);
 
   const usedDoors = new Set(def.steps.flatMap((s) => [...s.opens, ...(s.bossOpens ?? [])]));
   // A lift may stay shut for good (a faulted car is set dressing); any other door that never opens is a mistake.

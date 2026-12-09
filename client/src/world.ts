@@ -6,6 +6,7 @@ import {
   F,
   hash2,
   isIndoor,
+  propUnits,
   type Level,
   type Pickup,
   type Note,
@@ -794,6 +795,13 @@ export function buildWorld(L: Level): World {
   }
 
   function drawProp(b: Batch, p: Prop): void {
+    // A bench, crate, bin, barrel, bush or pallet on a footprint bigger than one of them (PROP_SIZE) is a row or a
+    // grid of whole ones, not one stretched (or one small in a big block).
+    const units = propUnits(p);
+    if (units.length > 1) {
+      for (const u of units) drawProp(b, u);
+      return;
+    }
     const cx = (p.x + p.w / 2) * T,
       cz = (p.z + p.d / 2) * T,
       r = hash2(p.x * 5 + 3, p.z * 7 + 1);
