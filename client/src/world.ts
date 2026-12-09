@@ -45,8 +45,8 @@ import { buildCull, type CullStats, type WorldCull } from './cull';
 import { worldGun } from './viewmodel';
 import { snorerAsleepGeo } from './chibi';
 import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
-import { drawPropLook, type LookKit } from './proplooks';
-import { drawBusShell } from './shells';
+import { drawMoonSign, drawPropLook, drawStoryTrail, maskNoteGeo, type LookKit } from './proplooks';
+import { drawShell } from './shells';
 import { SNOOZLE } from './trapgfx';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
 import {
@@ -341,6 +341,72 @@ function snoozlePaint(fw: number, fh: number): SignPaint {
     );
   };
 }
+/**
+ * The Snoozle sheet after somebody got to it (the `wakeup` look): the same painting, then WAKE UP in dripping red spray
+ * in two lines across its lower two thirds, a little off level, and the sheep's closed eyes painted over wide open.
+ */
+function wakeUpPaint(fw: number, fh: number): SignPaint {
+  const under = snoozlePaint(fw, fh);
+  return (c, pw, ph) => {
+    c.save();
+    under(c, pw, ph);
+    c.restore();
+    const px = pw / fw,
+      RED = '#e03131';
+    c.save();
+    c.scale(px, ph / fh);
+    c.lineJoin = c.lineCap = 'round';
+    // The eyes (where snoozlePaint puts the face: the roundel's middle, a little under it).
+    const band = Math.min(0.6, fh * 0.22),
+      R = Math.min(1.0, (fh - band) / 2 - 0.08, fw / 2 - 0.1),
+      sx = Math.min(R + 0.2, fw / 2),
+      sy = (fh - band) / 2;
+    for (const s of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(sx + s * 0.15 * R, sy + 0.12 * R, 0.12 * R, 0.13 * R, 0, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff';
+      c.fill();
+      c.lineWidth = 0.045 * R;
+      c.strokeStyle = RED;
+      c.stroke();
+      c.beginPath();
+      c.arc(sx + s * 0.15 * R, sy + 0.12 * R, 0.04 * R, 0, Math.PI * 2);
+      c.fillStyle = '#2b2540';
+      c.fill();
+    }
+    // The words: fat strokes with a soft edge, three drips.
+    c.translate(fw / 2, fh * 0.62);
+    c.rotate((-6 * Math.PI) / 180);
+    const size = Math.min(fh * 0.34, fw * 0.2);
+    c.font = `900 ${size}px ${SIGN_FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (const [w, a] of [
+      [0.09, 0.25],
+      [0.03, 1],
+    ]) {
+      c.lineWidth = size * w;
+      c.strokeStyle = `rgba(224,49,49,${a})`;
+      c.fillStyle = `rgba(224,49,49,${a})`;
+      c.strokeText('WAKE', 0, -size * 0.52);
+      c.strokeText('UP', 0, size * 0.52);
+      c.fillText('WAKE', 0, -size * 0.52);
+      c.fillText('UP', 0, size * 0.52);
+    }
+    c.fillStyle = RED;
+    for (const [x, y, l] of [
+      [-size * 1.0, -size * 0.2, 0.42],
+      [size * 0.9, -size * 0.2, 0.3],
+      [size * 0.35, size * 0.85, 0.55],
+    ]) {
+      c.fillRect(x - 0.025, y, 0.05, l);
+      c.beginPath();
+      c.arc(x, y + l, 0.045, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  };
+}
 
 export interface PickupView {
   def: Pickup;
@@ -611,15 +677,41 @@ export function buildWorld(L: Level): World {
   const lookKit: LookKit = {
     sign: (text, m, w, h, fg, bg) => sign(text, m, w, h, fg, bg),
     blink: (x, y, z, size, color) => blinks.push({ x, y, z, size, color }),
+    glow: (g, color, m) => glows.push(make(g, color, m)),
+    halo: (x, y, z, size, color, k) =>
+      glowSpots.push({ x, y, z, size, color, k: k * (0.35 + 0.65 * ctx.night) }),
+    night: ctx.night,
+    ceil: (tx, tz, lv) =>
+      tx >= 0 && tz >= 0 && tx < W && tz < H && isIndoor(floorOf(tx, tz, lv))
+        ? ceilingUnder(caps[lv * WH + tz * W + tx])
+        : 0,
+    skylight: (x, z, y) => {
+      const a = atria.find(
+        (a) =>
+          Math.abs(a.y - y) < 0.5 &&
+          x >= a.x &&
+          x <= (a.x1 ?? a.x) &&
+          z >= a.z &&
+          z <= (a.z1 ?? a.z),
+      );
+      return a ? (a.h ?? 8) : 0;
+    },
+    water: (tx, tz) => tx < 0 || tz < 0 || tx >= W || tz >= H || def.floor[tz * W + tx] === F.WATER,
   };
-  for (const p of def.props) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
+  /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */
+  const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
+  // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
+  const built = buildings(def, closedS);
+  for (const p of def.props)
+    if (!built.noses.has(p)) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
-  // Wall blocks that are vehicles (areas.ts `Shell`: Shuttle No. 4), dressed on their own faces.
-  for (const sh of buildings(def, closedS).shells)
-    drawBusShell(
+  // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
+  for (const sh of built.shells)
+    drawShell(
       batchFor(((sh.x0 + sh.x1 + 1) / 2) * T, ((sh.z0 + sh.z1 + 1) / 2) * T),
       sh,
       (x, z) => x >= 0 && z >= 0 && x < W && z < H && closedS.wall[sh.lv * WH + z * W + x] === 1,
+      lookKit,
     );
   for (const l of def.lamps) {
     // `ly`: the floor the lamp stands on (or hangs over).
@@ -824,15 +916,19 @@ export function buildWorld(L: Level): World {
           isIndoor(floorOf(tx, tz, lv)) ||
           (lv + 1 < def.levels && floorOf(tx, tz, lv + 1) !== F.NONE);
       for (let i = fog0; i < fogSources.length; i++)
-        fogSources[i].rise = roofed
-          ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y)
-          : 6;
+        fogSources[i].rise = Math.min(
+          p.look === 'leak' ? 1.8 : 99, // a leak is a wisp, not a machine's plume
+          roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6,
+        );
       return;
     }
     switch (p.type) {
       case 'car':
       case 'van': {
-        const c = col ?? 0xff6b6b,
+        // (An `ambulance` is the van as it is, white unless coloured, with a light bar, a stripe and a blue cross; on
+        // a dark body it is a police van: a white stripe, an all-blue bar, no cross.)
+        const amb = p.type === 'van' && p.look === 'ambulance',
+          c = col ?? (amb ? 0xf4f4f4 : 0xff6b6b),
           van = p.type === 'van',
           l = Math.min(len - 0.3, 3.8);
         b.add(cube, c, at(trs(0, van ? 1.0 : 0.62, 0, 0, 0, 0, 1.7, van ? 1.5 : 0.7, l)));
@@ -917,7 +1013,54 @@ export function buildWorld(L: Level): World {
               at(trs(sx * 0.856, 1.42, -l * 0.3, 0, 0, 0, 0.02, 0.46, 0.6)),
               'none',
             );
-          b.add(cube, 0xfff1e0, at(trs(0, 1.1, l * 0.12, 0, 0, 0, 1.72, 0.22, l * 0.5)), 'none');
+          if (!amb)
+            b.add(cube, 0xfff1e0, at(trs(0, 1.1, l * 0.12, 0, 0, 0, 1.72, 0.22, l * 0.5)), 'none');
+        }
+        if (amb) {
+          const police =
+              (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255 < 0.55,
+            stripe = police ? 0xf4f4f4 : 0xe03131,
+            BLUE = 0x4d7cff;
+          // The bar across the cab roof (thin, just over the van's PROP_TOP), one half red and one blue.
+          b.add(cube, 0x2b2540, at(trs(0, 1.765, -l * 0.3, 0, 0, 0, 1.1, 0.03, 0.3)), 'none');
+          for (const sx of [-1, 1])
+            b.add(
+              cube,
+              police || sx > 0 ? BLUE : 0xff3344,
+              at(trs(sx * 0.25, 1.83, -l * 0.3, 0, 0, 0, 0.5, 0.1, 0.25)),
+              'box',
+              0.012,
+            );
+          b.add(cube, stripe, at(trs(0, 0.95, 0.02, 0, 0, 0, 1.724, 0.22, l * 0.97)), 'none');
+          b.add(cube, stripe, at(trs(0, 0.95, l / 2 + 0.006, 0, 0, 0, 1.6, 0.22, 0.012)), 'none');
+          for (const sx of [-1, 1]) {
+            if (!police) {
+              b.add(
+                cyl,
+                0xffffff,
+                at(trs(sx * 0.856, 1.4, l * 0.16, 0, 0, Math.PI / 2, 0.3, 0.02, 0.3)),
+                'none',
+              );
+              b.add(
+                cube,
+                0x3f7cc4,
+                at(trs(sx * 0.872, 1.4, l * 0.16, 0, 0, 0, 0.012, 0.4, 0.13)),
+                'none',
+              );
+              b.add(
+                cube,
+                0x3f7cc4,
+                at(trs(sx * 0.872, 1.4, l * 0.16, 0, 0, 0, 0.012, 0.13, 0.4)),
+                'none',
+              );
+            }
+            b.add(
+              cube,
+              0x2b2540,
+              at(trs(sx * 0.1, 1.05, l / 2 + 0.02, 0, 0, 0, 0.05, 0.16, 0.03)),
+              'none',
+            );
+          }
         }
         break;
       }
@@ -1172,10 +1315,17 @@ export function buildWorld(L: Level): World {
         );
         break;
       case 'fountain':
-        b.add(cyl, 0xa8a4c4, at(trs(0, 0.3, 0, 0, 0, 0, 1.9, 0.6, 1.9)), 'smooth');
-        b.add(cyl, 0x6ad1e3, at(trs(0, 0.33, 0, 0, 0, 0, 1.6, 0.6, 1.6)), 'none');
-        b.add(cyl, 0xa8a4c4, at(trs(0, 1.1, 0, 0, 0, 0, 0.28, 1.6, 0.28)), 'smooth');
-        b.add(ball, 0x8fe3f0, at(trs(0, 2.1, 0, 0, 0, 0, 0.5)), 'smooth');
+        // (With a `color` it is dry: the basin and column in that colour, a darker floor in place of the water, no jet.)
+        b.add(cyl, col ?? 0xa8a4c4, at(trs(0, 0.3, 0, 0, 0, 0, 1.9, 0.6, 1.9)), 'smooth');
+        b.add(
+          cyl,
+          col !== undefined ? tone(col, 0.8) : 0x6ad1e3,
+          at(trs(0, col !== undefined ? 0.27 : 0.33, 0, 0, 0, 0, 1.6, 0.6, 1.6)),
+          'none',
+        );
+        b.add(cyl, col ?? 0xa8a4c4, at(trs(0, 1.1, 0, 0, 0, 0, 0.28, 1.6, 0.28)), 'smooth');
+        if (col === undefined) b.add(ball, 0x8fe3f0, at(trs(0, 2.1, 0, 0, 0, 0, 0.5)), 'smooth');
+        else b.add(cyl, col, at(trs(0, 1.94, 0, 0, 0, 0, 0.5, 0.1, 0.5)), 'smooth', 0.02);
         break;
       case 'bench':
         b.add(cube, col ?? 0xb5894f, at(trs(0, 0.45, 0, 0, 0, 0, 0.7, 0.12, len - 0.4)));
@@ -1481,6 +1631,11 @@ export function buildWorld(L: Level): World {
             'box',
             0.02,
           );
+        if (p.look === 'moonsign') {
+          // The Forty Winks sign: the legs are all that is solid; the open frame and its tubes are built with the doors.
+          moonTubes.push(drawMoonSign(b, p));
+          break;
+        }
         b.add(cube, 0x5a4a5e, f(trs(0, 3.5, 0, 0, 0, 0, bw, 3, 0.2)));
         b.add(cube, 0xfff1e0, f(trs(0, 3.5, 0.105, 0, 0, 0, bw - 0.3, 2.7, 0.02)), 'none');
         // Its face is one painted sheet: Snoozle asleep (the nightlight's sheep, trapgfx.ts), "zZ", the slogan over a
@@ -1488,7 +1643,16 @@ export function buildWorld(L: Level): World {
         const fw = bw - 0.3,
           fh = 2.7,
           dark = ctx.night >= 0.5;
-        signArt('snoozle', f(trs(0, 3.5, 0.118)), fw, fh, snoozlePaint(fw, fh), dark ? 1 : paintK);
+        // (`wakeup`: the same sheet with WAKE UP sprayed across it in red and the sheep's eyes painted open.)
+        const wake = p.look === 'wakeup';
+        signArt(
+          wake ? 'snoozle-wakeup' : 'snoozle',
+          f(trs(0, 3.5, 0.118)),
+          fw,
+          fh,
+          wake ? wakeUpPaint(fw, fh) : snoozlePaint(fw, fh),
+          dark ? 1 : paintK,
+        );
         if (dark) {
           const v = f(trs(0, 3.5, 0.9)).getTranslation();
           glowSpots.push({
@@ -1718,9 +1882,70 @@ export function buildWorld(L: Level): World {
         // Spray paint, neon or a sandwich board, with its arrow (waysigns.ts).
         drawWaySign(d, { b, night: ctx.night, f, art: signArt, glow, halo });
         break;
-      case 'trail':
-        drawTrail(b, d); // slippers, a pillow, a gown
+      case 'trail': {
+        // Slippers, a pillow, a gown; with a `text`, one piece of Pell's or Lou's own trail (proplooks.ts).
+        const tx = Math.floor(d.x / T),
+          tz = Math.floor(d.z / T),
+          fl = floorOf(tx, tz, storeyOfY(d.y, S.levels));
+        if (!text || !drawStoryTrail(b, d, fl === F.DIRT || fl === F.GRASS, lookKit))
+          drawTrail(b, d);
         break;
+      }
+      case 'chandelier': {
+        // Two brass rings of candle bulbs on a chain from the ceiling: `y` its underside, `w` its width (tiles).
+        const R = ((d.w ?? 2.3) * T) / 2,
+          r2 = R * 0.6,
+          BRASS = 0xc9a04a,
+          top = storeyOfY(d.y, S.levels) * STOREY + CEIL_H - d.y,
+          hub = Math.min(1.3, Math.max(0.9, top - 0.3));
+        const ringOf = (rr: number, y: number, n: number, bulbs: number, k0: number) => {
+          for (let i = 0; i < n; i++) {
+            const a0 = (i / n) * Math.PI * 2,
+              a1 = ((i + 1) / n) * Math.PI * 2,
+              [ax, ay, az] = pt(Math.sin(a0) * rr, y, Math.cos(a0) * rr),
+              [bx, by, bz] = pt(Math.sin(a1) * rr, y, Math.cos(a1) * rr);
+            strut(b, BRASS, ax, ay, az, bx, by, bz, 0.09);
+          }
+          for (let i = 0; i < bulbs; i++) {
+            const a = ((i + 0.5) / bulbs) * Math.PI * 2,
+              x = Math.sin(a) * rr,
+              z = Math.cos(a) * rr,
+              dead = (i * 5 + k0) % 7 === 3; // three of the twenty are out
+            b.add(cyl, BRASS, f(trs(x, y + 0.08, z, 0, 0, 0, 0.07, 0.06, 0.07)), 'none');
+            b.add(cyl, 0xfff6e0, f(trs(x, y + 0.19, z, 0, 0, 0, 0.03, 0.16, 0.03)), 'none');
+            if (dead)
+              b.add(ball, 0x8a7a5a, f(trs(x, y + 0.32, z, 0, 0, 0, 0.06, 0.08, 0.06)), 'none');
+            else glow(ball, 0xffe9b0, trs(x, y + 0.32, z, 0, 0, 0, 0.06, 0.08, 0.06));
+          }
+        };
+        ringOf(R, 0.6, 12, 12, 0);
+        ringOf(r2, 0.2, 12, 8, 2);
+        b.add(cyl, 0x2b2540, f(trs(0, (hub + top) / 2, 0, 0, 0, 0, 0.03, top - hub, 0.03)), 'none');
+        b.add(ball, BRASS, f(trs(0, hub, 0, 0, 0, 0, 0.2, 0.24, 0.2)), 'smooth', 0.02);
+        b.add(ball, BRASS, f(trs(0, 0.2, 0, 0, 0, 0, 0.14, 0.2, 0.14)), 'smooth', 0.015);
+        b.add(cyl, BRASS, f(trs(0, (hub + 0.2) / 2, 0, 0, 0, 0, 0.04, hub - 0.2, 0.04)), 'none');
+        for (let i = 0; i < 4; i++) {
+          const a = (i / 4) * Math.PI * 2 + Math.PI / 12,
+            sx = Math.sin(a),
+            sz = Math.cos(a),
+            [hx, hy, hz] = pt(0, hub, 0),
+            [ox, oy, oz] = pt(sx * R, 0.6, sz * R),
+            [ix, iy, iz] = pt(sx * r2, 0.2, sz * r2),
+            [cx2, cy2, cz2] = pt(0, 0.25, 0);
+          strut(b, BRASS, hx, hy, hz, ox, oy, oz, 0.07);
+          strut(b, BRASS, cx2, cy2, cz2, ix, iy, iz, 0.06);
+          strut(b, BRASS, ix, iy, iz, ox, oy, oz, 0.05);
+          // A pale drop under each arm.
+          b.add(
+            cone,
+            0xe6d8ff,
+            f(trs(sx * R * 0.8, 0.26, sz * R * 0.8, Math.PI, 0, 0, 0.07, 0.24, 0.07)),
+            'none',
+          );
+        }
+        halo(0, 0.5, 0, Math.max(2.4, R * 1.4), 0xffd9a0, 0.5);
+        break;
+      }
       case 'sign': {
         // A painted plate against a surface: `color` the lettering, `color2` the plate.
         const bg = d.color2 ?? 0x2b2540;
@@ -3126,6 +3351,21 @@ export function buildWorld(L: Level): World {
       e.setPosition(cx, base, cz);
       return { d, e, base, open: false, p: 0 };
     });
+  // The Forty Winks sign's tubes (proplooks.ts drawMoonSign): dead grey glass until the chapter's power is back, which
+  // is when the door labelled ROAD BLOCKER opens; then the lit set, unshaded. With no such door they stay dead.
+  const moonDoor = def.doors.find((d) => d.label === 'ROAD BLOCKER'),
+    moonOff = moonTubes.length
+      ? add(meshEntity(mesh(merge(moonTubes.flatMap((t) => t.off))), toonMat))
+      : null,
+    moonOn = moonTubes.length
+      ? add(
+          meshEntity(
+            mesh(merge(moonTubes.flatMap((t) => t.on))),
+            mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false }))),
+          ),
+        )
+      : null;
+  if (moonOn) moonOn.enabled = false;
   // A barricade door with a `look` (Door.look, docs/ch5-contract.md) is a vehicle standing across the way, not a slab: a
   // tanker and its cab, a shipping container, a flatbed lorry with its load. When the door opens it rolls aside along
   // the doorway's long axis, toward whichever end has a wall or a rail beyond it; the container goes straight up (a crane has it).
@@ -3409,7 +3649,7 @@ export function buildWorld(L: Level): World {
   const noteMesh = (key: string): pc.Mesh => {
     let m = noteMeshes.get(key);
     if (!m) {
-      m = mesh(noteGeo(key)!);
+      m = mesh(key === 'mask' ? maskNoteGeo() : noteGeo(key)!);
       noteMeshes.set(key, m);
     }
     return m;
@@ -3418,8 +3658,9 @@ export function buildWorld(L: Level): World {
     const group = new pc.Entity('note');
     group.setPosition(n.x, n.y ?? 0, n.z);
     const model = n.look ? noteModel(n.look, n.title) : '';
-    if (model && noteGeo(model)) {
-      // A look (pickups.ts noteGeo): one lit mesh per model, shared by every note of that look.
+    if (model && (model === 'mask' || noteGeo(model))) {
+      // A look (pickups.ts noteGeo; proplooks.ts for the eye mask on its post): one lit mesh per model, shared by every
+      // note of that look.
       const e = meshEntity(noteMesh(model), toonMat);
       e.setLocalEulerAngles(0, hash2(n.id, 3) * 360, 0);
       group.addChild(e);
@@ -3447,7 +3688,7 @@ export function buildWorld(L: Level): World {
       const ny = n.y ?? 0;
       rings.push(make(ringGeo, 0xfff6e0, trs(n.x, ny + 0.04, n.z)));
       // (A flyer's board and a whiteboard stand on the floor themselves.)
-      if (!(n.look && noteStands(noteModel(n.look, n.title))))
+      if (!(n.look && (n.look === 'mask' || noteStands(noteModel(n.look, n.title)))))
         peds.push(make(notePedGeo, undefined, trs(n.x, ny, n.z)));
     }
     for (const [e, list] of [
@@ -3486,6 +3727,10 @@ export function buildWorld(L: Level): World {
     culled: cull.stats,
     cull,
     setDoors(mask, instant) {
+      if (moonOn && moonOff && moonDoor) {
+        moonOn.enabled = !!(mask & (1 << moonDoor.id));
+        moonOff.enabled = !moonOn.enabled;
+      }
       for (const d of def.doors)
         if (d.kind === 'side') sideDoors.set(d.id, !!(mask & (1 << d.id)), instant);
       for (const v of rollers) {

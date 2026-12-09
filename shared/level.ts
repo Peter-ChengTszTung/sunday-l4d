@@ -171,9 +171,69 @@ export type PropLook =
   /** Library stacks (a shelf carcass full of books), on 'shelf'. */
   | 'books'
   /** A jersey barrier topped with pickets and wire (a Guard roadblock), on 'barrier'. */
-  | 'wire';
+  | 'wire'
+  /** A crashed news helicopter hung in the skylight (cabin up in the glazing, tail slanting down) over a debris heap, on 'container' (chapter 2). */
+  | 'chopper'
+  /** A Dreamwell sleep pod: a low white capsule on a lilac pad, nothing solid above 0.85 m, on 'bed' (chapter 2). */
+  | 'pod'
+  /** An ambulance (light bar, stripe, blue cross); on a dark body a police van, on 'van' (chapter 2). */
+  | 'ambulance'
+  /** A steel range with a big orange stockpot, on 'gen' (chapter 2). */
+  | 'souppot'
+  /** A sill with a framed window over it (an observation window, an escalator balustrade), on 'barrier' (chapter 2). */
+  | 'glass'
+  /** A café table with stools and no monitor, on 'desk' (chapter 2). */
+  | 'table'
+  /** A coffee machine cabinet with a lit cup, on 'terminal' (chapter 2). */
+  | 'coffee'
+  /** A stiff, faceless shop dummy in pyjamas on a plinth, on 'terminal' (chapter 2). */
+  | 'mannequin'
+  /** A diesel locomotive (hood, headlamp, cowcatcher, stack, crank), on 'bus' (chapters 3, 4). */
+  | 'loco'
+  /** A boxcar: the container on an underframe with bogies, a sliding door and a roof walk, on 'container' (chapter 3). */
+  | 'boxcar'
+  /** A brass ship's bell in a timber frame with a rope, on 'beacon' (chapter 3). */
+  | 'shipbell'
+  /** A dock crane leg: pillars with this look near each other join into a portal with a machinery house and a boom, on 'pillar' (chapter 3). */
+  | 'crane'
+  /** A pallet of pillow bales with a band, on 'pallet' (chapter 3). */
+  | 'pillows'
+  /** A leaking valve with a fog plume, on 'valve' (chapter 3). */
+  | 'leak'
+  /** A pedestal with a big red button under a guard, on 'lever' (chapter 3). */
+  | 'redbutton'
+  /** A forklift with a mast and a raised load, on 'truck' (chapter 3). */
+  | 'forklift'
+  /** A red and white lattice transmitter mast with bell horns and a blinking lamp, on 'pillar' (chapter 4). */
+  | 'mast'
+  /** A sleepwalker curled up asleep on a pillow, slippers beside them, on 'bed' (chapter 4). */
+  | 'sleeper'
+  /** The Snoozle billboard with WAKE UP sprayed over it, on 'billboard' (chapter 4). */
+  | 'wakeup'
+  /** A stack of logs (one long trunk when 1 wide), on 'tank' (chapter 4). */
+  | 'logs'
+  /** A long white limousine with black glass and a rear door open, on 'car' (chapter 4). */
+  | 'limo'
+  /** A flattened jungle gym: bent posts and crumpled rails, on 'pillar' (chapter 4). */
+  | 'climber'
+  /** The Morning Bell's console: a gold lever and battery clamps, on 'terminal' (chapter 4). */
+  | 'bell'
+  /** A stack of slatted bed frames, on 'bed' (chapter 5). */
+  | 'bedframes'
+  /** A sagging sofa, on 'bench' (chapter 5). */
+  | 'sofa'
+  /** A tow truck (boom, winch, amber light bar), on 'truck' (chapter 5). */
+  | 'towtruck'
+  /** The Forty Winks motel's sleepy-moon sign, on 'billboard' (chapter 5). */
+  | 'moonsign'
+  /** A coin-operated seaside telescope, on 'beacon' (chapter 5). */
+  | 'telescope'
+  /** A bare, oversized mattress on the ground, on 'bed' (chapter 5). */
+  | 'mattress'
+  /** A striped beach hut on stilts, on 'cabin' (chapter 5). */
+  | 'beachhut';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
-export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard';
+export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
 export type GunKind = Exclude<WeaponId, 'pistol' | MountKind>;
 /** Small medical items (shared/constants.ts MEDS, all but the medkit). */
@@ -388,7 +448,8 @@ export type DecoKind =
   | 'canopy'
   /**
    * A way sign (docs/ch1-contract.md): an arrow pointing the critical path, at eye height. `look` says what it is:
-   * 'spray' paint on a wall, 'neon' a glowing tube arrow on a wall, 'board' a free-standing sandwich board on the floor.
+   * 'spray' paint on a wall, 'neon' a glowing tube arrow on a wall, 'plate' a steel plate on a wall or fence, 'board' a
+   * free-standing sandwich board on the floor, and the other free-standing looks of waySignStands ('road', 'post', 'hang').
    * `rot` is the way its face looks (toward the reader), `to` the world yaw its arrow points (0 = +z, PI/2 = +x),
    * `text` an optional word or two over the arrow (English; translated when drawn). Built with LevelBuilder.waysign.
    */
@@ -402,6 +463,8 @@ export type DecoKind =
   | 'sleeper'
   /** A wall-hung junction box with its door open and one fuse missing: (x, z) on the wall, `rot` the way its face looks. */
   | 'junctionbox'
+  /** A ballroom chandelier hung from the ceiling over (x, z): two brass rings of bulbs, `y` its underside, `w` its width in tiles. */
+  | 'chandelier'
   /** A few small birds, static: `text` says which, 'duck' (on the ground or water's edge) or 'pigeon' (on a ridge, `y` its height). */
   | 'critters';
 export interface Deco {
@@ -420,10 +483,18 @@ export interface Deco {
   text?: string;
   /** 'waysign': the world yaw its arrow points. */
   to?: number;
-  /** 'waysign': 'spray' | 'neon' | 'board'. */
+  /** 'waysign': its look (WaySignLook). */
   look?: WaySignLook;
 }
-export type WaySignLook = 'spray' | 'neon' | 'board';
+export type WaySignLook = 'spray' | 'neon' | 'board' | 'plate' | 'road' | 'post' | 'hang';
+/**
+ * Way-sign looks that stand in the middle of an open tile instead of hanging on a wall: 'board' (a sandwich board),
+ * 'road' (a road-sign plate on two posts, clear of car roofs), 'post' (a ranger's timber fingerpost) and 'hang' (a
+ * two-sided blade hung from the ceiling of an interior). The others are on a wall: 'spray', 'neon' and 'plate' (a
+ * stencilled steel plate wired to a fence, wall or container). docs/revamp-contract.md section 4.
+ */
+export const waySignStands = (look: WaySignLook | undefined): boolean =>
+  look === 'board' || look === 'road' || look === 'post' || look === 'hang';
 /** A stair flight or ladder, for rendering: tile rect on storey `lv`, rising along `dir` to storey lv+1. */
 export interface Ramp extends Rect {
   lv: number;
@@ -1417,8 +1488,8 @@ export class LevelBuilder {
   }
   /**
    * A way sign pointing the way on (yaw `to`, 0 = +z, PI/2 = +x), for the tile (x, z) on this storey, which must be open
-   * floor. 'spray' and 'neon' hang on the wall on side `wall` of that tile (that neighbour must be solid on this storey;
-   * shared/validate.ts checks), facing into the tile, at `y` m (default 1.5). 'board' stands in the middle of the tile
+   * floor. 'spray', 'neon' and 'plate' hang on the wall on side `wall` of that tile (that neighbour must be solid on this storey;
+   * shared/validate.ts checks), facing into the tile, at `y` m (default 1.5). 'board' (and 'road', 'post', 'hang') stands in the middle of the tile
    * facing `face` (default: back the way the arrow points, so it faces people coming toward it). No collision.
    */
   waysign(
@@ -1428,7 +1499,7 @@ export class LevelBuilder {
     to: number,
     o: { wall?: RampDir; face?: number; text?: string; y?: number; color?: number } = {},
   ): this {
-    if (look === 'board') {
+    if (waySignStands(look)) {
       return this.deco('waysign', x + 0.5, z + 0.5, {
         look,
         to,

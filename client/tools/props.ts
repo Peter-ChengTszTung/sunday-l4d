@@ -25,6 +25,7 @@ import {
   type NoteLook,
   type TrapSkin,
   type WaySignLook,
+  waySignStands,
 } from '../../shared/level';
 import type { MountKind } from '../../shared/constants';
 import { buildWorld, lightboxMount, type World } from '../src/world';
@@ -170,7 +171,65 @@ const LOOKS: [PropLook, PropType, string, string][] = [
   ['siren', 'beacon', 'Evacuation siren', 'Street'],
   ['books', 'shelf', 'Book stacks', 'Interior'],
   ['wire', 'barrier', 'Wire-topped barrier', 'Street'],
+  ['chopper', 'container', 'Crashed helicopter', 'Story items'],
+  ['pod', 'bed', 'Dreamwell sleep pod', 'Interior'],
+  ['ambulance', 'van', 'Ambulance / police van', 'Vehicles'],
+  ['loco', 'bus', 'Diesel locomotive', 'Vehicles'],
+  ['mast', 'pillar', 'Transmitter mast (Morning Bell)', 'Story items'],
+  ['sleeper', 'bed', 'Curled-up sleeper', 'Story items'],
+  ['souppot', 'gen', 'Soup range and stockpot', 'Interior'],
+  ['glass', 'barrier', 'Glass partition', 'Interior'],
+  ['table', 'desk', 'Café table', 'Interior'],
+  ['coffee', 'terminal', 'Coffee machine', 'Interior'],
+  ['boxcar', 'container', 'Boxcar', 'Vehicles'],
+  ['shipbell', 'beacon', 'Ship\u2019s bell', 'Story items'],
+  ['crane', 'pillar', 'Dock crane (four legs)', 'Street'],
+  ['pillows', 'pallet', 'Pillow pallet', 'Street'],
+  ['leak', 'valve', 'Leaking valve', 'Machines & objectives'],
+  ['redbutton', 'lever', 'Big red button', 'Machines & objectives'],
+  ['wakeup', 'billboard', 'Snoozle board, WAKE UP', 'Street'],
+  ['logs', 'tank', 'Log stack / fallen trunk', 'Street'],
+  ['limo', 'car', 'Pell\u2019s limo', 'Vehicles'],
+  ['climber', 'pillar', 'Flattened jungle gym', 'Street'],
+  ['bedframes', 'bed', 'Bed frames', 'Street'],
+  ['sofa', 'bench', 'Sofa', 'Interior'],
+  ['moonsign', 'billboard', 'Forty Winks moon sign', 'Street'],
+  ['telescope', 'beacon', 'Coin telescope', 'Street'],
+  ['mattress', 'bed', 'Lou\u2019s mattress', 'Story items'],
+  ['towtruck', 'truck', 'Tow truck', 'Vehicles'],
+  ['forklift', 'truck', 'Forklift', 'Vehicles'],
+  ['mannequin', 'terminal', 'Pyjama mannequin', 'Interior'],
+  ['bell', 'terminal', 'Morning Bell console', 'Machines & objectives'],
+  ['beachhut', 'cabin', 'Beach hut on stilts', 'Street'],
 ];
+/** The footprint (tiles: w, d) a look is shown at when no chapter uses it: the size a chapter would give it. */
+const LOOK_SIZE: Partial<Record<PropLook, [number, number]>> = {
+  tram: [3, 12],
+  books: [1, 6],
+  sandbags: [1, 3],
+  wire: [1, 3],
+  chopper: [2, 3],
+  pod: [2, 3],
+  ambulance: [1, 3],
+  loco: [2, 6],
+  mast: [2, 2],
+  sleeper: [1, 2],
+  souppot: [2, 2],
+  glass: [1, 4],
+  table: [1, 2],
+  boxcar: [2, 6],
+  pillows: [2, 2],
+  wakeup: [1, 4],
+  logs: [1, 4],
+  limo: [1, 3],
+  bedframes: [1, 2],
+  sofa: [1, 3],
+  moonsign: [6, 1],
+  mattress: [2, 3],
+  towtruck: [2, 3],
+  forklift: [2, 3],
+  beachhut: [2, 3],
+};
 const NOTE_LOOKS: [NoteLook, string][] = [
   ['flyer', 'Lore note: flyer'],
   ['whiteboard', 'Lore note: whiteboard'],
@@ -178,6 +237,7 @@ const NOTE_LOOKS: [NoteLook, string][] = [
   ['book', 'Lore note: logbook'],
   ['spike', 'Lore note: order spike'],
   ['clipboard', 'Lore note: clipboard'],
+  ['mask', 'Lore note: silk eye mask on a post'],
 ];
 const OBJ_LOOKS = new Set<string>([
   'gen',
@@ -209,12 +269,17 @@ const DECOS: [DecoKind, string, string][] = [
   ['trail', 'Sleepwalkers\u2019 trail', 'Story items'],
   ['junctionbox', 'Junction box', 'Story items'],
   ['critters', 'Ducks and pigeons', 'Story items'],
+  ['chandelier', 'Ballroom chandelier', 'Interior'],
 ];
 /** Way signs (waysigns.ts): each look, with a sample destination, shown with its arrow each of the four ways. */
 const WAY_LOOKS: [WaySignLook, string][] = [
   ['spray', 'EVAC'],
   ['neon', 'NIGHT MARKET'],
   ['board', "TONY'S PIZZA"],
+  ['plate', 'FUEL POINT'],
+  ['road', 'MAPLE TUNNEL'],
+  ['post', 'RANGER CABIN'],
+  ['hang', 'MAIN LOBBY'],
 ];
 /** The arrow on a face, by `wayDir`: its glyph, and the world yaw that draws it on a face looking along +z. */
 const WAY_ARROWS: [string, number][] = [
@@ -316,7 +381,7 @@ const TALL: Record<string, number> = {
   terminal: 1.9,
 };
 /** The same for looks. */
-const LOOK_TALL: Record<PropLook, number> = {
+const LOOK_TALL: Partial<Record<PropLook, number>> = {
   pump: 2.4,
   fogmachine: 1.6,
   filler: 1.6,
@@ -332,6 +397,36 @@ const LOOK_TALL: Record<PropLook, number> = {
   siren: 3.6,
   books: 2.25,
   wire: 1.4,
+  chopper: 12,
+  pod: 1.7,
+  ambulance: 1.9,
+  loco: 2.8,
+  mast: 21,
+  sleeper: 1.4,
+  souppot: 2.1,
+  glass: 2.4,
+  table: 0.9,
+  coffee: 1.9,
+  boxcar: 2.6,
+  shipbell: 1.9,
+  crane: 20,
+  pillows: 1.2,
+  leak: 1.3,
+  redbutton: 1.7,
+  wakeup: 5,
+  logs: 2.4,
+  limo: 1.4,
+  climber: 2.6,
+  bedframes: 0.85,
+  sofa: 0.9,
+  moonsign: 5.6,
+  telescope: 1.6,
+  mattress: 0.85,
+  towtruck: 3.1,
+  forklift: 3.1,
+  mannequin: 1.9,
+  bell: 1.9,
+  beachhut: 2.6,
 };
 
 let items: PropItem[] | null = null;
@@ -382,7 +477,7 @@ export function propItems(): PropItem[] {
       id === 'rail'
         ? 'ground.ts'
         : id === 'waysign' || id === 'trail'
-          ? 'waysigns.ts (world.ts drawDeco)'
+          ? 'waysigns.ts, proplooks.ts drawStoryTrail (world.ts drawDeco)'
           : 'world.ts drawDeco',
     );
   // A way sign's variants are its looks and arrows, whatever the chapters use (their signs are counted under these).
@@ -438,6 +533,15 @@ export function propItems(): PropItem[] {
       chs: new Set(),
       label: text,
       deco: { kind: 'critters', x: 0, z: 0, y: 0, rot: 0, text },
+    });
+  // Story trails (proplooks.ts drawStoryTrail): one variant for each piece.
+  for (const text of ['prints', 'slipper', 'phone', 'bottle', 'belt', 'furrow', 'cap'])
+    byKey.get('o-trail')!.variants.push({
+      sig: `guide/${text}`,
+      n: 0,
+      chs: new Set(),
+      label: text,
+      deco: { kind: 'trail', x: 0, z: 0, y: text === 'belt' ? 1.1 : 0, rot: 0, text },
     });
   for (const w of WEAPONS)
     if (w.slot === 'mount')
@@ -721,17 +825,8 @@ export function propItems(): PropItem[] {
                 x: 0,
                 z: 0,
                 // (A look that only reads at some length is shown at the size a chapter would give it.)
-                w: it.plook === 'tram' ? 3 : 1,
-                d:
-                  it.key === 't-car'
-                    ? 2
-                    : it.plook === 'tram'
-                      ? 12
-                      : it.plook === 'books'
-                        ? 6
-                        : it.plook === 'sandbags' || it.plook === 'wire'
-                          ? 3
-                          : 1,
+                w: (it.plook && LOOK_SIZE[it.plook]?.[0]) ?? 1,
+                d: it.key === 't-car' ? 2 : ((it.plook && LOOK_SIZE[it.plook]?.[1]) ?? 1),
                 ...(it.plook ? { look: it.plook } : {}),
               },
             }
@@ -908,6 +1003,20 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
         const id = b.obj(p.type as ObjLook, x, z, it.objs[0].label ?? '', p.look);
         objStep = b.use(id, { objective: '' });
       } else b.prop(p.type, x, z, p.w, p.d, extra);
+      // A dock crane is four legs, a jungle gym four posts: the other three, as a chapter places them.
+      const span = p.look === 'crane' ? 6 : p.look === 'climber' ? 2 : 0;
+      if (span) {
+        const { b: b2, c: c2, done: done2 } = base(span * 2 + 2, floorFor(it, F.CONCRETE), ch),
+          h = Math.floor(span / 2);
+        for (const [ox, oz] of [
+          [0, 0],
+          [span, 0],
+          [0, span - 1],
+          [span, span - 1],
+        ])
+          b2.prop(p.type, c2 - h + ox, c2 - h + oz, p.w, p.d, extra);
+        return done2(c2 + 0.5, c2 + 0.5, tall * 0.45, span * T * 2 + tall + 3);
+      }
       return done(x + p.w / 2, z + p.d / 2, tall * 0.45, Math.max(p.w, p.d) * T * 1.5 + tall + 3, {
         objStep,
       });
@@ -922,18 +1031,30 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
         // As a chapter places one: a board on open pavement, paint and neon on a wall north of the tile.
         const d = v.deco!,
           look = d.look ?? 'spray',
-          { b, c, done } = base(3, F.SIDEWALK, ch);
-        if (look === 'board') b.waysign(look, c, c, d.to ?? 0, { face: 0, text: d.text });
+          // (A hanging blade needs a ceiling: an indoor floor.)
+          { b, c, done } = base(3, look === 'hang' ? F.INTERIOR : F.SIDEWALK, ch);
+        if (waySignStands(look)) b.waysign(look, c, c, d.to ?? 0, { face: 0, text: d.text });
         else {
           b.fill(c - 3, c - 2, c + 3, c - 1);
           b.walls(c - 3, c - 2, c + 3, c - 1, 0, 4);
           b.waysign(look, c, c, d.to ?? 0, { wall: '-z', text: d.text });
         }
-        return done(c + 0.5, c + (look === 'board' ? 0.5 : 0.1), look === 'board' ? 0.6 : 1.8, 6.5);
+        return done(
+          c + 0.5,
+          c + (waySignStands(look) ? 0.5 : 0.1),
+          look === 'road' ? 2.4 : look === 'hang' ? 2.6 : waySignStands(look) ? 0.6 : 1.8,
+          6.5,
+        );
       }
       if (v.deco!.kind === 'trail') {
         // Several, since what lies in one comes from where it is.
         const { b, c, done } = base(5, F.SIDEWALK, ch);
+        if (v.deco!.text) {
+          // One piece of a story trail, by itself.
+          const d = v.deco!;
+          b.decos.push({ ...d, x: (c + 0.5) * T, z: (c + 0.5) * T });
+          return done(c + 0.5, c + 0.5, d.y / 2 + 0.1, d.text === 'furrow' ? 7.5 : 3.5);
+        }
         for (const [x, z, rot] of [
           [0.5, 0.5, 0],
           [-1.3, 0.2, 0.3],
@@ -1001,7 +1122,7 @@ function sample(it: PropItem, v: Variant, ch: number): Sample {
     case 'note': {
       const { b, c, done } = base(1, floorFor(it, F.INTERIOR), ch);
       b.note(c, c, v.label ?? it.uses[0]?.label ?? 'Note', '', it.nlook);
-      const stands = it.nlook === 'flyer' || it.nlook === 'whiteboard';
+      const stands = it.nlook === 'flyer' || it.nlook === 'whiteboard' || it.nlook === 'mask';
       return done(c + 0.5, c + 0.5, stands ? 0.9 : 0.6, stands ? 5.5 : 4.5);
     }
     case 'mount': {

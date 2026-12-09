@@ -1,12 +1,16 @@
-// Chapter 1's wayfinding scenery (docs/ch1-contract.md section 5), drawn for world.ts `drawDeco`:
-//   - way signs in three looks: 'spray' (paint straight on a wall), 'neon' (tubes on a dark backing, with a halo) and
-//     'board' (a cream A-frame sandwich board), each with an arrow and an optional destination;
+// The wayfinding scenery (docs/ch1-contract.md section 5, docs/revamp-contract.md section 4), drawn for world.ts `drawDeco`:
+//   - way signs in seven looks, each with an arrow and an optional destination. On a wall: 'spray' (paint straight on
+//     it), 'neon' (tubes on a dark backing, with a halo) and 'plate' (a stencilled steel plate on two bolts). Standing
+//     free in the middle of a tile: 'board' (a cream A-frame sandwich board), 'road' (a road-sign plate on two posts,
+//     over the car roofs), 'post' (a ranger's timber fingerpost, whose finger is the arrow) and 'hang' (a blade hung
+//     from the ceiling on two rods);
 //   - the sleepwalkers' trail: dropped slippers, sometimes a pillow or a dressing gown, flat on the floor.
 // The lettering and the painted arrows are quads cut from the chapter's sign atlas (world.ts), painted here; the solid
 // parts go into the chunk batches like every other deco. Nothing here adds a draw call.
 import * as pc from 'playcanvas';
+import { CEIL_H } from '../../shared/constants';
 import { hash2, type Deco } from '../../shared/level';
-import { type Geo, box, sphere, trs } from './geo';
+import { type Geo, box, cylinder, sphere, trs } from './geo';
 import { type Batch, INK } from './gfx';
 import { t as tr } from './i18n';
 
@@ -33,10 +37,20 @@ const PINK = 0xff5ca8,
   TEAL = 0x5ff2e0,
   GUARD = 0xffd43b,
   CREAM = 0xfff1c9,
-  DARK = 0x2b2540;
+  DARK = 0x2b2540,
+  RAIL = 0xf2c14e, // rail yellow: Mallow Bay Rail's and the port's plates
+  HIGHWAY = 0x2f7d4f, // the highways authority's green
+  RANGER = 0x4a7a5a, // the ranger service's finger boards
+  MINT = 0x2a9d8f, // St. Marigold's wayfinding
+  STEEL = 0x8f93a8,
+  TIMBER = 0x8a6a48;
 const cube = box(),
-  ball = sphere(8, 5);
+  ball = sphere(8, 5),
+  pyramid = cylinder(4, 0, 1);
 const css = (c: number): string => '#' + c.toString(16).padStart(6, '0');
+/** How bright a colour is, 0 to 1. */
+const luma = (c: number): number =>
+  (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)) / 255;
 /** `a` mixed `k` of the way to `b`. */
 const mixc = (a: number, b: number, k: number): number => {
   const f = (sh: number) =>
@@ -105,6 +119,7 @@ interface Layout {
   /** Lettering: em size, the first line's middle, and the step to the next. */ fs: number;
   ty: number;
   pitch: number;
+  /** The middle of the lettering, where that is not the picture's. */ tx?: number;
 }
 /**
  * Width of `text` in ems from a fixed table of the sign font's heavy capitals, not from the canvas: a wall sign's size
@@ -116,13 +131,15 @@ function emsFixed(text: string): number {
   for (const ch of text)
     w += /[\s]/.test(ch)
       ? 0.3
-      : /[Iil.,:;'!|]/.test(ch)
-        ? 0.36
-        : /[MW@%&]/.test(ch)
-          ? 0.95
-          : /[a-z0-9\-+?/]/.test(ch)
-            ? 0.62
-            : 0.72;
+      : ch > '\u2e7f'
+        ? 1
+        : /[Iil.,:;'!|]/.test(ch)
+          ? 0.36
+          : /[MW@%&]/.test(ch)
+            ? 0.95
+            : /[a-z0-9\-+?/]/.test(ch)
+              ? 0.62
+              : 0.72;
   return Math.max(0.3, w);
 }
 /**
@@ -168,6 +185,84 @@ function boardLayout(text: string, dir: number, w: number, h: number): Layout {
   return { w, h, dir, ar, ax: w / 2, ay: 0.06 + ar / 2, lines, fs, ty, pitch };
 }
 
+/**
+ * A plate's face of a fixed size (`w` x `h`): the arrow and the lettering laid out whichever way lets the letters be
+ * largest. Beside each other (the arrow at the end it points to, the lettering on one line or two), or, where `stack`
+ * allows, the lettering on one line over the arrow. The plate is the same whatever it says: only the paint is fitted.
+ */
+function plateLayout(
+  text: string,
+  dir: number,
+  w: number,
+  h: number,
+  pad: number,
+  stack: boolean,
+): Layout {
+  if (!text) {
+    const ar = Math.min(h, w) - 2 * pad;
+    return { w, h, dir, ar, ax: w / 2, ay: h / 2, lines: [], fs: 0, ty: 0, pitch: 0 };
+  }
+  const said = tr(text),
+    cap = 0.3;
+  let best: Layout | null = null;
+  for (const lines of [[said], wrap(said, 1, 2)]) {
+    const n = lines.length,
+      u = Math.max(...lines.map(emsFixed)),
+      ar = Math.min(h - 2 * pad, w * 0.3),
+      room = w - ar - 3 * pad,
+      fs = Math.min(cap, room / u, (h - 2 * pad) / (n * 1.08)),
+      pitch = fs * 1.08,
+      left = dir === 3;
+    if (!best || fs > best.fs + 1e-3)
+      best = {
+        w,
+        h,
+        dir,
+        ar,
+        ax: left ? pad + ar / 2 : w - pad - ar / 2,
+        ay: h / 2,
+        lines,
+        fs,
+        ty: h / 2 - ((n - 1) * pitch) / 2,
+        pitch,
+        tx: left ? w - pad - room / 2 : pad + room / 2,
+      };
+  }
+  if (stack) {
+    const ar = h * 0.44,
+      gap = 0.04,
+      fs = Math.min(cap, (w - 2 * pad) / emsFixed(said), (h - 2 * pad - gap - ar) / 1.08);
+    if (fs > best!.fs + 1e-3)
+      best = {
+        w,
+        h,
+        dir,
+        ar,
+        ax: w / 2,
+        ay: h - pad - ar / 2,
+        lines: [said],
+        fs,
+        ty: pad + (fs * 1.08) / 2,
+        pitch: fs * 1.08,
+      };
+  }
+  return best!;
+}
+/** A finger board's face (`w` x `h`): lettering only, on one line or two. */
+function fingerLayout(text: string, w: number, h: number): Layout {
+  const said = text ? tr(text) : '';
+  let best: Layout = { w, h, dir: 0, ar: 0, ax: 0, ay: 0, lines: [], fs: 0, ty: 0, pitch: 0 };
+  if (!said) return best;
+  for (const lines of [[said], wrap(said, 1, 2)]) {
+    const n = lines.length,
+      fs = Math.min(0.26, (w - 0.1) / Math.max(...lines.map(emsFixed)), (h - 0.1) / (n * 1.08)),
+      pitch = fs * 1.08;
+    if (fs > best.fs + 1e-3)
+      best = { ...best, lines, fs, pitch, ty: h / 2 - ((n - 1) * pitch) / 2 };
+  }
+  return best;
+}
+
 // The stroked arrow (spray, neon), pointing up in a unit box, y up: its shaft, then its head.
 const SHAFT = [0, -0.42, 0, 0.4],
   HEAD = [-0.3, 0.1, 0, 0.42, 0.3, 0.1];
@@ -189,7 +284,9 @@ function letters(
   const tw = Math.max(1, ...L.lines.map((l) => c.measureText(l).width));
   if (tw > room) size *= room / tw;
   c.font = `900 ${size}px ${SIGN_FONT}`;
-  L.lines.forEach((l, i) => each(l, (L.w / 2) * s, (L.ty + i * L.pitch) * s + size * 0.04, size));
+  L.lines.forEach((l, i) =>
+    each(l, (L.tx ?? L.w / 2) * s, (L.ty + i * L.pitch) * s + size * 0.04, size),
+  );
 }
 /** Moves the context to the arrow's centre, turned to its direction and scaled so the arrow's box is 1 x 1 (y up). */
 function toArrow(c: CanvasRenderingContext2D, L: Layout, s: number, k = 1): void {
@@ -341,6 +438,90 @@ function boardPaint(L: Layout, accent: number, seed: number): SignPaint {
   };
 }
 
+/** The block arrow, filled in `color`, in the layout's arrow box. */
+function blockArrow(c: CanvasRenderingContext2D, L: Layout, s: number, color: string): void {
+  c.save();
+  toArrow(c, L, s, 0.94);
+  c.beginPath();
+  for (let i = 0; i < BLOCK.length; i += 2) c.lineTo(BLOCK[i], BLOCK[i + 1]);
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  c.restore();
+}
+/**
+ * A sign plate's face: `ground` all over, a line `rim` m in from its edge, the block arrow and the lettering in `fg`.
+ * `stencil`: a steel plate's cut (bridges left unpainted through the arrow and the Latin lettering), its two bolts and
+ * a rust run under one of them (`seed` says which).
+ */
+function platePaint(
+  L: Layout,
+  ground: number,
+  fg: number,
+  rim: number,
+  stencil: boolean,
+  seed: number,
+): SignPaint {
+  return (c, pw, ph) => {
+    const s = pw / L.w,
+      ink = css(fg),
+      e = Math.max(2, 0.022 * s);
+    c.fillStyle = css(ground);
+    c.fillRect(-1, -1, pw + 2, ph + 2);
+    c.strokeStyle = ink;
+    c.lineWidth = e;
+    c.lineJoin = 'round';
+    c.strokeRect(rim * s, rim * s, pw - 2 * rim * s, ph - 2 * rim * s);
+    blockArrow(c, L, s, ink);
+    c.fillStyle = ink;
+    letters(c, L, s, (L.tx === undefined ? L.w - 0.2 : L.w - L.ar - 0.3) * s, (line, x, y) =>
+      c.fillText(line, x, y),
+    );
+    if (!stencil) return;
+    // The stencil's bridges: the plate shows through the arrow's shaft and head, and through each line of Latin lettering.
+    c.fillStyle = css(ground);
+    const g = Math.max(2, 0.022 * s);
+    c.save();
+    toArrow(c, L, s, 0.94);
+    const k = g / (L.ar * s * 0.94);
+    c.fillRect(-0.5, -0.22 - k / 2, 1, k);
+    c.fillRect(-k / 2, 0, k, 0.5);
+    c.restore();
+    if (L.lines.every((l) => /^[\x20-\x7e]*$/.test(l)))
+      L.lines.forEach((_, i) =>
+        c.fillRect(0, (L.ty + i * L.pitch + L.fs * 0.06) * s - g / 2, pw, g * 0.8),
+      );
+    // Two bolts, and rust running down from one.
+    const side = seed % 2 ? 1 : -1,
+      by = (rim + 0.07) * s;
+    c.fillStyle = 'rgba(138,74,44,0.5)';
+    c.fillRect(
+      (L.w / 2 + side * (L.w / 2 - rim - 0.07) - 0.012) * s,
+      by,
+      0.024 * s,
+      (0.16 + 0.05 * (seed % 3)) * s,
+    );
+    c.fillStyle = css(mixc(ground, INK, 0.72));
+    for (const sx of [-1, 1]) {
+      c.beginPath();
+      c.arc((L.w / 2 + sx * (L.w / 2 - rim - 0.07)) * s, by, 0.022 * s, 0, 7);
+      c.fill();
+    }
+  };
+}
+/** A finger board's lettering and its routed edge line in `fg`, on nothing: the board's own paint shows round them. */
+function fingerPaint(L: Layout, fg: number): SignPaint {
+  return (c, pw, ph) => {
+    const s = pw / L.w,
+      e = Math.max(2, 0.018 * s);
+    c.strokeStyle = c.fillStyle = css(fg);
+    c.lineWidth = e;
+    c.lineJoin = 'round';
+    c.strokeRect(e * 1.5, e * 1.5, pw - e * 3, ph - e * 3);
+    letters(c, L, s, pw - 0.1 * s, (line, x, y) => c.fillText(line, x, y));
+  };
+}
+
 /** A way sign (`Deco` 'waysign') in its look, with its arrow turned to the reader's side of the face. */
 export function drawWaySign(d: Deco, kit: WayKit): void {
   const { b, f } = kit,
@@ -374,7 +555,152 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
       b.add(cube, DARK, f(trs(sx * (W / 2 - 0.02), 0.34, 0, 0, 0, 0, 0.03, 0.03, 0.3)), 'none');
     return;
   }
+  if (d.look === 'road') {
+    // A road sign: a plate on two posts, its lower edge over the car roofs, lettered on both sides. A pale plate is the
+    // roadworks crew's (ink on yellow, on sandbagged feet); a dark one the highways authority's (white on green).
+    const ground = d.color ?? HIGHWAY,
+      pale = luma(ground) > 0.6,
+      fg = pale ? 0x1a1226 : 0xffffff,
+      W = 1.8,
+      H = 0.9,
+      Y = 2.0;
+    b.add(cube, ground, f(trs(0, Y + H / 2, 0, 0, 0, 0, W, H, 0.08)), 'box', 0.03);
+    for (const sx of [-1, 1]) {
+      b.add(cube, STEEL, f(trs(sx * 0.6, (Y + 0.2) / 2, 0, 0, 0, 0, 0.06, Y + 0.2, 0.06)), 'none');
+      if (!pale) continue;
+      b.add(cube, STEEL, f(trs(sx * 0.6, 0.03, 0, 0, 0, 0, 0.07, 0.06, 0.9)), 'none');
+      b.add(
+        ball,
+        0xc9b089,
+        f(trs(sx * 0.6, 0.1, sx * 0.3, 0, 0, 0, 0.2, 0.09, 0.15)),
+        'smooth',
+        0.014,
+      );
+    }
+    for (const side of [0, 1]) {
+      const L = plateLayout(text, wayDir(to, rot + side * Math.PI), W - 0.04, H - 0.04, 0.1, true);
+      kit.art(
+        ['road', L.dir, text, ground].join('|'),
+        f(trs(0, 0, 0, 0, side * Math.PI, 0).mul(trs(0, Y + H / 2, 0.046))),
+        L.w,
+        L.h,
+        platePaint(L, ground, fg, 0.045, false, 0),
+        1 - 0.2 * kit.night,
+      );
+    }
+    return;
+  }
+  if (d.look === 'hang') {
+    // A blade hung from the ceiling on two rods, over heads, lettered on both sides; a lit strip along its top.
+    const ground = d.color ?? MINT,
+      fg = luma(ground) > 0.6 ? DARK : 0xffffff,
+      W = 1.8,
+      H = 0.55,
+      Y = 2.3;
+    b.add(cube, ground, f(trs(0, Y + H / 2, 0, 0, 0, 0, W, H, 0.08)), 'box', 0.025);
+    for (const sx of [-1, 1])
+      b.add(
+        cube,
+        STEEL,
+        f(trs(sx * 0.7, (Y + H + CEIL_H) / 2, 0, 0, 0, 0, 0.03, CEIL_H - Y - H, 0.03)),
+        'none',
+      );
+    kit.glow(
+      cube,
+      mixc(ground, 0xffffff, 0.7),
+      trs(0, Y + H + 0.018, 0, 0, 0, 0, W - 0.1, 0.03, 0.05),
+    );
+    for (const side of [0, 1]) {
+      const L = plateLayout(
+        text,
+        wayDir(to, rot + side * Math.PI),
+        W - 0.04,
+        H - 0.04,
+        0.08,
+        false,
+      );
+      kit.art(
+        ['hang', L.dir, text, ground].join('|'),
+        f(trs(0, 0, 0, 0, side * Math.PI, 0).mul(trs(0, Y + H / 2, 0.046))),
+        L.w,
+        L.h,
+        platePaint(L, ground, fg, 0.035, false, 0),
+        1 - 0.12 * kit.night,
+      );
+    }
+    return;
+  }
+  if (d.look === 'post') {
+    // A ranger's fingerpost: a timber post with one pointed finger board, which is the arrow itself: it points along
+    // `to`, whichever way the sign was asked to face. The destination is routed into both sides of the finger.
+    const ground = d.color ?? RANGER,
+      fg = luma(ground) > 0.6 ? DARK : CREAM,
+      PH = 2.2,
+      FL = 1.2, // the finger: its square part's length, then its height and where its middle hangs
+      FH = 0.4,
+      FY = 1.74,
+      fin = (m: pc.Mat4) => f(trs(0, 0, 0, 0, to - rot, 0).mul(m)); // +z: the way it points
+    b.add(cube, TIMBER, fin(trs(0, PH / 2, 0, 0, 0, 0, 0.14, PH, 0.14)), 'box', 0.02);
+    b.add(
+      pyramid,
+      mixc(TIMBER, INK, 0.25),
+      fin(trs(0, PH + 0.06, 0, 0, Math.PI / 4, 0, 0.1, 0.12, 0.1)),
+      'none',
+    );
+    b.add(cube, ground, fin(trs(0, FY, 0.07 + FL / 2, 0, 0, 0, 0.06, FH, FL)), 'box', 0.02);
+    // (Its point: a square on its corner at the board's end.)
+    b.add(
+      cube,
+      ground,
+      fin(trs(0, FY, 0.07 + FL, Math.PI / 4, 0, 0, 0.06, FH / Math.SQRT2, FH / Math.SQRT2)),
+      'box',
+      0.02,
+    );
+    // The ranger service's pinecone badge, under the finger.
+    b.add(
+      ball,
+      0x6b4a2f,
+      fin(trs(0, FY - FH / 2 - 0.16, 0.08, 0, 0, 0, 0.05, 0.08, 0.035)),
+      'none',
+    );
+    const L = fingerLayout(text, FL - 0.06, FH - 0.04);
+    for (const sx of [-1, 1])
+      kit.art(
+        ['post', text, fg].join('|'),
+        fin(trs(sx * 0.034, FY, 0.07 + FL / 2 + 0.02, 0, (sx * Math.PI) / 2, 0)),
+        L.w,
+        L.h,
+        fingerPaint(L, fg),
+        1 - 0.15 * kit.night,
+      );
+    return;
+  }
   const dir = wayDir(to, rot);
+  if (d.look === 'plate') {
+    // A stencilled steel plate standing off the wall (a fence, a container) on two bolts: `color` its ground.
+    const ground = d.color ?? RAIL,
+      k = luma(ground),
+      fg = k > 0.88 ? 0x8f61bd : k > 0.45 ? DARK : CREAM,
+      L = wallLayout(text, dir, 0.1),
+      cy = L.h / 2 - L.ar / 2 - 0.1;
+    b.add(cube, ground, f(trs(0, cy, 0, 0, 0, 0, L.w + 0.03, L.h + 0.03, 0.03)), 'box', 0.018);
+    for (const sx of [-1, 1])
+      b.add(
+        cube,
+        0x54506e,
+        f(trs(sx * (L.w / 2 - 0.13), cy + L.h / 2 - 0.13, -0.026, 0, 0, 0, 0.06, 0.06, 0.024)),
+        'none',
+      );
+    kit.art(
+      ['plate', dir, text, ground, pick % 6].join('|'),
+      f(trs(0, cy, 0.022)),
+      L.w,
+      L.h,
+      platePaint(L, ground, fg, 0.035, true, pick % 6),
+      1 - 0.15 * kit.night,
+    );
+    return;
+  }
   if (d.look === 'neon') {
     const c1 = d.color ?? [PINK, TEAL][pick % 2],
       c2 = c1 === TEAL ? PINK : TEAL,

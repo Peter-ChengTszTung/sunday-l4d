@@ -8,6 +8,7 @@ import {
   RAMP_DX,
   RAMP_DZ,
   cellOf,
+  waySignStands,
   type Level,
   type Rect,
   type Step,
@@ -899,10 +900,10 @@ export function validateChapter(L: Level): ChapterReport {
   // Way signs (docs/ch1-contract.md): a wall sign stands on open floor with solid wall behind it; a board on open floor.
   for (const d of def.decos) {
     if (d.kind !== 'waysign') continue;
-    const lv = L.storeyOf(d.y - (d.look === 'board' ? 0 : 1)),
+    const lv = L.storeyOf(d.y - (waySignStands(d.look) ? 0 : 1)),
       bx = -Math.sin(d.rot ?? 0),
       bz = -Math.cos(d.rot ?? 0);
-    const wall = d.look !== 'board';
+    const wall = !waySignStands(d.look);
     const ox = Math.floor(d.x / TILE - (wall ? bx * 0.3 : 0)),
       oz = Math.floor(d.z / TILE - (wall ? bz * 0.3 : 0));
     const at = `waysign "${d.text ?? ''}" at ${ox},${oz}${lv ? ` (storey ${lv})` : ''}`;

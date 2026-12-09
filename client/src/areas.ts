@@ -7,7 +7,7 @@
 // Every pass takes the wall grid it should believe. Pass `closedStoreys(ctx).S` (sidedoors.ts): there a burst
 // room's door tiles are wall like its look-alikes', so nothing here can tell the two apart.
 import { CEIL_H, STOREY } from '../../shared/constants';
-import { F, WALL, isIndoor, hash2, type ChapterDef } from '../../shared/level';
+import { F, WALL, isIndoor, hash2, type ChapterDef, type Prop } from '../../shared/level';
 
 /** The wall facts these passes read (worldkit.ts `Storeys` fits). */
 export interface Grid {
@@ -287,6 +287,17 @@ export interface Facade {
   color: number;
   /** Log walls: a stroke every 0.45 m and one small window, nothing else. */ logs?: boolean;
   /** No shopfronts, awnings or neon. */ plain?: boolean;
+  /** Nor windows, back doors or pipes: one bare face (a dam, a salt store, a vehicle's body under its shell). */
+  blank?: boolean;
+  /**
+   * Steel boxes in place of masonry, each its own colour: 'boxes' shipping containers stacked two high and 12 m long,
+   * 'cars' coupled boxcars 10 m long on their underframes. They lie along the block's longer side, counted from its
+   * corner (`ox`, `oz`).
+   */
+  boxes?: 'boxes' | 'cars';
+  alongX?: boolean;
+  ox?: number;
+  oz?: number;
   /** Window style and other per-building dice are rolled from this point (one building, one style). */ sx: number;
   sz: number;
 }
@@ -302,11 +313,17 @@ export interface Roof {
   /** The ridge runs along x. */ alongX: boolean;
 }
 /**
- * A wall block dressed as a vehicle's body (shells.ts draws it on the block's own faces; nothing here changes the
+ * A wall block dressed as something else (shells.ts draws it on the block's own faces; nothing here changes the
  * block): its tile rect (inclusive), the storey it stands on, its wall top (m), the end that is its front, its paint.
+ *   'bus'     a bus or coach body (Shuttle No. 4, Dot's No. 9, the Mallow coach)
+ *   'loco'    a diesel locomotive's cab (Bertha; her hood is a prop in front of it)
+ *   'trailer' a box trailer
+ *   'crane'   a tower crane: the block is its mast, the open floor on top its cab
+ *   'dome'    a salt store: a white dome on the block
+ *   'window'  a bolted wire-glass window in the block's front face, with Wren behind it
  */
 export interface Shell {
-  kind: 'bus';
+  kind: 'bus' | 'loco' | 'trailer' | 'crane' | 'dome' | 'window';
   x0: number;
   z0: number;
   x1: number;
@@ -315,12 +332,28 @@ export interface Shell {
   y: number;
   front: '+x' | '-x' | '+z' | '-z';
   color: number;
+  /** Its second paint: a bus's stripe, a loco's lower half, a trailer's name band, a crane's steel, a dome's base band. */
+  color2?: number;
+  /** A bus's window glass and roof, where they are not the shuttle's. */ glass?: number;
+  roof?: number;
+  /** Its name, lettered on it, and its number (a bus's route board, a loco's brass plate). */ text?: string;
+  route?: string;
+  /** 'crane': where its hook hangs; 'dome': where its loading chute starts. In tiles. */
+  reach?: [number, number];
+  /** 'bus': tiles past its front end that a `bus` prop fills across its whole width: its nose, drawn over them. */
+  nose?: number;
+  /** Tiles beside the block with a ladder up it: the face behind each is left clear. */ ladders: [
+    number,
+    number,
+  ][];
 }
 export interface Buildings {
   /** Per node: index into `facades`, -1 for none. */ facadeOf: Int16Array;
   facades: Facade[];
   roofs: Roof[];
   shells: Shell[];
+  /** Props that are a shell's nose (`Shell.nose`): the shell draws them, so their own model is left out. */
+  noses: Set<Prop>;
 }
 
 /** Building walls near a label take a facade: `rect` is in tiles from the label's own tile (x0, z0, x1, z1), on its storey and up. */
@@ -331,9 +364,26 @@ interface FacadeRule {
   color: number;
   logs?: boolean;
   plain?: boolean;
+  blank?: boolean;
+  boxes?: Facade['boxes'];
   /** A gabled roof on the building, whatever its size. */ roof?: number;
-  /** The block is a vehicle: its faces are dressed as one (see `Shell`). */ shell?: Shell['kind'];
+  /** The block is a vehicle (or a crane, a dome): its faces are dressed as one (see `Shell`). */ shell?: Shell['kind'];
+  /** The storey whose walls it dresses, where that is not the label's own (a label painted on the block's roof). */
+  lv?: number;
+  /** A shell's front, where that is not its short end with an opening in it. */ front?: Shell['front'];
+  /** A shell's other paints and its name (`Shell`). */ color2?: number;
+  glass?: number;
+  top?: number;
+  text?: string;
+  route?: string;
+  /** 'crane': where its hook hangs; 'dome': where its loading chute starts. In tiles from the label's tile. */
+  reach?: [number, number];
+  /** The walls keep their own paint: the rule is only for its shell (a window set in a wall). */ keep?: boolean;
 }
+/** Shipping-container paints (the yard's and the port's boxes): arch.ts picks one per box. */
+export const BOX_PAINT = [
+  0xb5523b, 0x2f8f8a, 0x8a3a32, 0x3f6f8a, 0xc98a3a, 0x2a6a66, 0xa84a5a, 0x5a6478,
+];
 const FACADE_RULES: FacadeRule[] = [
   { ch: 'ch1', re: /^CITY HALL$/, rect: [-21, 11, 21, 17], color: 0xd8cfe0, plain: true },
   // Hospital Shuttle No. 4: the 15 x 5 block south of its label, in the shuttle's cream-mint (teal is its stripe only).
@@ -345,6 +395,27 @@ const FACADE_RULES: FacadeRule[] = [
     plain: true,
     shell: 'bus',
   },
+  // Bertha's cab (docs/ch3-props-revamp.md N1): the 6 x 4 block south-east of her label, cream over cherry. Her hood
+  // is the `bus` prop west of it, so that end is her front (the open end, toward the flatcar, is the gangway).
+  {
+    ch: 'ch3',
+    re: /^BERTHA$/,
+    rect: [3, 2, 8, 5],
+    color: 0xfff1c9,
+    color2: 0xc8324b,
+    plain: true,
+    blank: true,
+    shell: 'loco',
+    front: '-x',
+    text: 'BERTHA',
+    route: 'No. 9',
+  },
+  // Stacks of containers that are walls because the team walks on them (N4). Three of the labels are on the roofs.
+  { ch: 'ch3', re: /^STACK TOP A$/, rect: [-6, -2, 6, 3], color: 0x3f6f8a, boxes: 'boxes', lv: 0 },
+  { ch: 'ch3', re: /^STACK TOP B$/, rect: [-2, -7, 2, 4], color: 0x3f6f8a, boxes: 'boxes', lv: 0 },
+  { ch: 'ch3', re: /^WHARF STACK$/, rect: [-5, -1, 6, 0], color: 0x3f6f8a, boxes: 'boxes', lv: 0 },
+  { ch: 'ch3', re: /^BONDED STACKS$/, rect: [0, -10, 20, 14], color: 0x3f6f8a, boxes: 'boxes' },
+  { ch: 'ch3', re: /^CAR ROOF$/, rect: [-1, -7, 0, 7], color: 0x8a3a32, boxes: 'cars', lv: 0 },
   {
     ch: 'ch4',
     re: /^RANGER CABIN$/,
@@ -353,7 +424,112 @@ const FACADE_RULES: FacadeRule[] = [
     logs: true,
     roof: 0x4a7a5a,
   },
-  { ch: 'ch4', re: /^CONTROL SHED$/, rect: [-1, -5, 16, 9], color: 0x6f7f96, plain: true },
+  // (Wide enough for the compound's five concrete knee walls as well as the shed.)
+  { ch: 'ch4', re: /^CONTROL SHED$/, rect: [-14, -12, 16, 9], color: 0x6f7f96, plain: true },
+  // Wren at the reinforced window (docs/ch4-props-revamp.md N4): in the outer room's east wall, two tiles east of the label.
+  {
+    ch: 'ch4',
+    re: /^REINFORCED WINDOW$/,
+    rect: [2, 0, 2, 0],
+    color: 0x8f93a8,
+    shell: 'window',
+    front: '-x',
+    keep: true,
+  },
+  // Dot's No. 9 (N3) in chapter 5's livery: the 5 x 4 block south of its label, its nose (a `bus` prop) to the far bank.
+  {
+    ch: 'ch4',
+    re: /^No\. 9$/,
+    rect: [-2, 1, 2, 4],
+    color: 0xffc533,
+    color2: 0xfff3d6,
+    glass: 0x4f7fa8,
+    top: 0xfff3d6,
+    plain: true,
+    blank: true,
+    shell: 'bus',
+    front: '+x',
+    text: 'MALLOW BAY TRANSIT',
+    route: '9',
+  },
+  // Blocks that would otherwise take a house pastel (N10): the dam's body, the sawmill, the army's block, the watchtower.
+  {
+    ch: 'ch4',
+    re: /^PINECONE DAM$/,
+    rect: [7, 2, 29, 4],
+    color: 0x9a98ac,
+    plain: true,
+    blank: true,
+    lv: 0,
+  },
+  { ch: 'ch4', re: /^SAWMILL$/, rect: [-9, 2, 9, 18], color: 0xa5744c, logs: true },
+  { ch: 'ch4', re: /^ARMY FIELD POST$/, rect: [-7, -6, 7, 6], color: 0x7a8456, plain: true },
+  { ch: 'ch4', re: /^WATCHTOWER$/, rect: [-1, -5, 2, -2], color: 0xb9a878, plain: true, lv: 0 },
+  // The roadworks crane (docs/ch5a-props-revamp.md N1): the 3 x 3 tower under its label is the mast, the open floor
+  // on top the cab; the hook hangs over the foot of the on-ramp.
+  {
+    ch: 'ch5a',
+    re: /^CRANE$/,
+    rect: [-1, -2, 1, 0],
+    color: 0x3a3554,
+    color2: 0xf2c230,
+    plain: true,
+    blank: true,
+    shell: 'crane',
+    lv: 0,
+    reach: [6.5, 6.2],
+    text: 'LOAD MOVING',
+  },
+  // The depot's salt dome (N5): the 17 x 15 block north of its label, white under a dome.
+  {
+    ch: 'ch5a',
+    re: /^SALT$/,
+    rect: [-8, -15, 8, -1],
+    color: 0xf4f0f8,
+    color2: 0xc9c6d6,
+    plain: true,
+    blank: true,
+    shell: 'dome',
+    reach: [-6.5, -1.5],
+  },
+  // The jam's three climbable roofs (N6): a coach and two box trailers, all heading west with the ladder up the back.
+  {
+    ch: 'ch5a',
+    re: /^MALLOW COACHES$/,
+    rect: [-3, 1, 3, 3],
+    color: 0xf7efe0,
+    color2: 0x7fb8d6,
+    top: 0xe9e0cf,
+    plain: true,
+    blank: true,
+    shell: 'bus',
+    front: '-x',
+    text: 'MALLOW COACHES',
+  },
+  {
+    ch: 'ch5a',
+    re: /^SNOOZLE FREIGHT$/,
+    rect: [-3, 1, 3, 2],
+    color: 0xf7efe0,
+    color2: 0xf4c95d,
+    plain: true,
+    blank: true,
+    shell: 'trailer',
+    front: '-x',
+    text: 'SNOOZLE FREIGHT',
+  },
+  {
+    ch: 'ch5a',
+    re: /^DREAMWELL$/,
+    rect: [-3, 1, 3, 2],
+    color: 0xf4f0f8,
+    color2: 0x8f61bd,
+    plain: true,
+    blank: true,
+    shell: 'trailer',
+    front: '-x',
+    text: 'DREAMWELL',
+  },
 ];
 /** Chapters whose small buildings are houses and sheds under gabled roofs, each in one colour. */
 const GABLED = new Set(['ch4']);
@@ -374,18 +550,28 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
   const facadeOf = new Int16Array(N).fill(-1),
     facades: Facade[] = [],
     roofs: Roof[] = [],
-    shells: Shell[] = [];
+    shells: Shell[] = [],
+    noses = new Set<Prop>();
   /** Roof colour asked for by a rule, per ground cell (0: none). */
   const ruleRoof = new Int32Array(WH);
   for (const rule of FACADE_RULES) {
     if (rule.ch !== def.id) continue;
     for (const l of def.labels) {
       if (!rule.re.test(l.text)) continue;
-      const lv = Math.max(0, Math.min(levels - 1, Math.round(l.y / STOREY))),
+      const lv = Math.max(0, Math.min(levels - 1, rule.lv ?? Math.round(l.y / STOREY))),
         lx = Math.floor(l.x),
         lz = Math.floor(l.z);
-      const id = facades.length;
-      facades.push({ color: rule.color, logs: rule.logs, plain: rule.plain, sx: lx, sz: lz });
+      const id = rule.keep ? -1 : facades.length,
+        fac: Facade = {
+          color: rule.color,
+          logs: rule.logs,
+          plain: rule.plain,
+          blank: rule.blank,
+          boxes: rule.boxes,
+          sx: lx,
+          sz: lz,
+        };
+      if (id >= 0) facades.push(fac);
       // (What the rule's walls cover on the label's storey: a shell is dressed over exactly that.)
       let bx0 = W,
         bz0 = H,
@@ -397,7 +583,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
           for (let k = lv; k < levels; k++) {
             const n = k * WH + z * W + x;
             if (!G.wall[n] || def.wallKind[n] !== WALL.BUILDING) continue;
-            facadeOf[n] = id;
+            if (id >= 0) facadeOf[n] = id;
             if (k === lv) {
               bx0 = Math.min(bx0, x);
               bx1 = Math.max(bx1, x);
@@ -408,9 +594,12 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
           }
           if (rule.roof !== undefined && lv === 0) ruleRoof[z * W + x] = rule.roof;
         }
+      fac.alongX = bx1 - bx0 >= bz1 - bz0;
+      fac.ox = bx0;
+      fac.oz = bz0;
       if (rule.shell && bx1 >= bx0) {
         // Its front is the short end with an opening in it (the driver's end: an ignition niche); else east or south.
-        const alongX = bx1 - bx0 >= bz1 - bz0,
+        const alongX = fac.alongX,
           gaps = (x: number, z: number) => (G.wall[lv * WH + z * W + x] ? 0 : 1);
         let lo = 0,
           hi = 0;
@@ -424,6 +613,39 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
             lo += gaps(x, bz0);
             hi += gaps(x, bz1);
           }
+        const front = rule.front ?? (alongX ? (lo > hi ? '-x' : '+x') : lo > hi ? '-z' : '+z');
+        // A `bus` prop standing against the whole of a bus's front end is its nose.
+        let nose = 0;
+        if (rule.shell === 'bus')
+          for (const p of def.props) {
+            if (p.type !== 'bus' || (p.lv ?? 0) !== lv) continue;
+            const fits =
+              front === '+x' || front === '-x'
+                ? p.z === bz0 &&
+                  p.d === bz1 - bz0 + 1 &&
+                  (front === '+x' ? p.x === bx1 + 1 : p.x + p.w === bx0)
+                : p.x === bx0 &&
+                  p.w === bx1 - bx0 + 1 &&
+                  (front === '+z' ? p.z === bz1 + 1 : p.z + p.d === bz0);
+            if (!fits) continue;
+            nose = front === '+x' || front === '-x' ? p.w : p.d;
+            noses.add(p);
+            break;
+          }
+        const ladders: [number, number][] = [];
+        for (const r of def.ramps) {
+          if (!r.ladder || r.lv !== lv) continue;
+          for (let z = r.z0; z <= r.z1; z++)
+            for (let x = r.x0; x <= r.x1; x++) {
+              const inX = x >= bx0 && x <= bx1,
+                inZ = z >= bz0 && z <= bz1;
+              if (
+                (inX && (z === bz0 - 1 || z === bz1 + 1)) ||
+                (inZ && (x === bx0 - 1 || x === bx1 + 1))
+              )
+                ladders.push([x, z]);
+            }
+        }
         shells.push({
           kind: rule.shell,
           x0: bx0,
@@ -432,8 +654,16 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
           z1: bz1,
           lv,
           y: btop,
-          front: alongX ? (lo > hi ? '-x' : '+x') : lo > hi ? '-z' : '+z',
+          front,
           color: rule.color,
+          color2: rule.color2,
+          glass: rule.glass,
+          roof: rule.top,
+          text: rule.text,
+          route: rule.route,
+          nose: nose || undefined,
+          ladders,
+          reach: rule.reach && [lx + rule.reach[0], lz + rule.reach[1]],
         });
       }
     }
@@ -555,7 +785,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
       });
     }
   }
-  out = { facadeOf, facades, roofs, shells };
+  out = { facadeOf, facades, roofs, shells, noses };
   buildingMemo.set(G.wall, out);
   return out;
 }

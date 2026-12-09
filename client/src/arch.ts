@@ -21,6 +21,7 @@ import {
   wallCaps,
   ceilingUnder,
   buildings,
+  BOX_PAINT,
   type CeilKind,
   type Roof,
 } from './areas';
@@ -128,8 +129,8 @@ const DEEP_WOODS: {
   dark: number;
   grow: number;
 }[] = [{ ch: 'ch4', re: /^PINE TRAIL$/, rect: [-36, -5, 6, 43], dark: 0.75, grow: 1.25 }];
-/** Chapters with no shopfronts (a village: houses, sheds, a school). */
-const NO_SHOPS = new Set(['ch4']);
+/** Chapters with no shopfronts (a rail yard, a port and a chemical plant; a village: houses, sheds, a school). */
+const NO_SHOPS = new Set(['ch3', 'ch4']);
 /** Roofing felt: the flat roofs you can look down on. */
 const ROOF_C = 0x4a4662;
 const NEON = [0xff7ac8, 0x5ff0e0, 0xffd45e, 0x9d8cff, 0xff8a6a];
@@ -982,6 +983,86 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               along = (x * Math.abs(tx) + z * Math.abs(tz)) % 3;
             const shopK = hash2(bx * 3 + di, bz * 5 + 7),
               shop = street && h >= 6.5 && shopK < 0.6 && !noShops && !fac?.plain && !fac?.logs;
+            if (fac?.boxes) {
+              // ---- steel boxes (areas.ts `Facade.boxes`): shipping containers stacked in tiers, or coupled boxcars. Each
+              // box its own paint; its long sides ribbed between corner posts, its ends a pair of doors with lock bars.
+              const cars = fac.boxes === 'cars',
+                LEN = cars ? 5 : 6,
+                ox = fac.ox ?? 0,
+                oz = fac.oz ?? 0,
+                a = fac.alongX ? x - ox : z - oz,
+                lane = fac.alongX ? z - oz : x - ox,
+                side = fac.alongX ? tx !== 0 : tz !== 0,
+                fwd = fac.alongX ? tx : tz, // (+1: the boxes' own direction runs with u)
+                bi = Math.floor(a / LEN),
+                pos = a - bi * LEN;
+              const base = segBase[piece.n],
+                total = segTop[piece.n] - base,
+                foot = cars ? 0.6 : 0,
+                tiers = cars ? 1 : Math.max(1, Math.round(total / 2.6)),
+                th = cars ? total - foot : Math.min(2.6, total / tiers);
+              if (cars && ground) {
+                // The underframe, and a bogie's two wheels under each end of a car.
+                rect(rgb(0x2b2540), -1, 1, y0, foot + 0.02);
+                if (side && (pos === 0 || pos === LEN - 1))
+                  for (const u of [-0.5, 0.5])
+                    rect(rgb(0x54506e), u - 0.3, u + 0.3, 0.02, 0.52, 0.02);
+              }
+              for (let t = 0; t <= tiers; t++) {
+                // (Past the last tier: what is left of the wall, the top box's roof rail.)
+                const ya = Math.max(0, base + foot + t * th - yb),
+                  yz = Math.min(h, t < tiers ? base + foot + (t + 1) * th - yb : h);
+                if (yz - ya < 0.02) continue;
+                const k1 = hash2(bi * 7 + t * 13 + ox, lane * 5 + t * 3 + oz),
+                  k2 = hash2(lane * 11 + t + oz, bi * 3 + t * 7 + ox),
+                  paint = mul(
+                    rgb(BOX_PAINT[Math.floor(k1 * BOX_PAINT.length) % BOX_PAINT.length]),
+                    0.86 + k2 * 0.2,
+                  );
+                if (t === tiers) {
+                  rect(mul(paint, 0.55), -1, 1, ya, yz);
+                  continue;
+                }
+                rect(mul(paint, 0.76), -1, 1, ya, yz, 0, paint);
+                rect(mul(paint, 0.45), -1, 1, ya, ya + 0.1, 0.014);
+                rect(mul(paint, 0.6), -1, 1, yz - 0.12, yz, 0.014);
+                line(-1, yz, 1, yz, 0.02, 0.016);
+                if (!side) {
+                  // A box's end: two door leaves, four lock bars, a tally plate.
+                  for (const u of [-0.62, -0.26, 0.26, 0.62])
+                    rect(mul(paint, 1.25), u - 0.03, u + 0.03, ya + 0.16, yz - 0.18, 0.016);
+                  rect(
+                    mul(paint, 0.5),
+                    -0.9,
+                    0.9,
+                    ya + (yz - ya) * 0.42,
+                    ya + (yz - ya) * 0.42 + 0.06,
+                    0.018,
+                  );
+                  rect(rgb(0xfff1c9), 0.34, 0.56, yz - 0.62, yz - 0.4, 0.02);
+                  line(0, ya + 0.1, 0, yz - 0.12, 0.02, 0.012);
+                  line(-1, ya, -1, yz, 0.02, 0.014);
+                  continue;
+                }
+                for (let u = -0.8; u < 0.9; u += 0.4)
+                  rect(mul(paint, 0.84), u - 0.07, u + 0.07, ya + 0.1, yz - 0.12, 0.012);
+                // Corner posts where one box ends and the next begins.
+                if (pos === 0) {
+                  rect(mul(paint, 0.6), -fwd - 0.1, -fwd + 0.1, ya, yz, 0.016);
+                  line(-fwd, ya, -fwd, yz, 0.022, 0.016);
+                }
+                if (pos === LEN - 1) rect(mul(paint, 0.6), fwd - 0.1, fwd + 0.1, ya, yz, 0.016);
+                if (cars && pos === 2) {
+                  // A boxcar's sliding door, on its rail.
+                  rect(mul(paint, 0.7), -0.8, 0.8, ya + 0.1, yz - 0.3, 0.02, mul(paint, 0.9));
+                  frame(-0.8, 0.8, ya + 0.1, yz - 0.3, 0.024, 0.014);
+                  rect(rgb(0x2b2540), -1, 1, yz - 0.3, yz - 0.24, 0.022);
+                  rect(rgb(0xc9cfe0), 0.5, 0.58, ya + 0.9, ya + 1.3, 0.026);
+                }
+              }
+              line(-1, h, 1, h, 0, 0.022);
+              continue;
+            }
             if (fac?.logs) {
               // ---- log walls: a dark sill log, a stroke between every two logs, a plate log under the eaves, a small window.
               rect(mul(c, 0.5), -1, 1, y0, 0.3);
@@ -1053,6 +1134,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               lbox(mul(c, 0.42), 0.9, 1.0, 0, h - 0.42, 0, 0.1); // drainpipe where two buildings meet
             }
 
+            // One bare face (areas.ts `Facade.blank`): no windows, no back door.
+            if (fac?.blank) continue;
             let firstRow = 2.7;
             if (shop) {
               firstRow = 4.1;

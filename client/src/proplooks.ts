@@ -5,9 +5,9 @@
 // siren on a 'beacon', library stacks on a 'shelf', a wire-topped roadblock on a 'barrier'. Looks only: each keeps inside its type's tile
 // footprint and about its gameplay height (PROP_TOP), and goes into the same per-chunk batch as any other prop.
 import * as pc from 'playcanvas';
-import { TILE, STOREY } from '../../shared/constants';
-import { hash2, type Prop } from '../../shared/level';
-import { type Geo, box, sphere, cylinder, trs } from './geo';
+import { TILE, STOREY, CEIL_H } from '../../shared/constants';
+import { hash2, type Deco, type Prop } from '../../shared/level';
+import { type Geo, box, sphere, cylinder, ring, trs, make, merge } from './geo';
 import type { Batch } from './gfx';
 import type { FogSource } from './atmo';
 
@@ -36,7 +36,15 @@ const cube = box(),
     }
     return { ...g, pos, nor };
   })();
-const ball = sphere(10, 7);
+const ball = sphere(10, 7),
+  cone = cylinder(10, 0, 1),
+  /** Unit ridge prism, its ridge along z (as world.ts has it): a pitched roof. */
+  prism: Geo = (() => {
+    const g = box(),
+      pos = g.pos.slice();
+    for (let i = 0; i < pos.length; i += 3) if (pos[i + 1] > 0) pos[i] = 0;
+    return { ...g, pos };
+  })();
 const DK = 0x2b2540,
   STEEL = 0x8f93a8,
   CREAM = 0xfff1e0,
@@ -59,6 +67,18 @@ export interface LookKit {
   sign(text: string, m: pc.Mat4, w: number, h: number, fg: number, bg: number): void;
   /** A lamp that flashes (atmo.ts `blinks`), at a point of the world. */
   blink(x: number, y: number, z: number, size: number, color: number): void;
+  /** A piece that is lit (a light strip, a bulb): unlit and unfogged, in the world's one glow mesh. `m` is in the world. */
+  glow?(g: Geo, color: number, m: pc.Mat4): void;
+  /** A soft halo at a point of the world (atmo.ts `glows`), `k` its strength at night. */
+  halo?(x: number, y: number, z: number, size: number, color: number, k: number): void;
+  /** How dark the chapter is: 0 by day, 1 at night. */
+  night?: number;
+  /** The ceiling over tile (tx, tz) of storey `lv`, in metres above that floor; 0 under the sky or under glazing. */
+  ceil?(tx: number, tz: number, lv: number): number;
+  /** The glazing of an atrium over the point (x, z) metres, in metres above the floor at height `y`; 0 where there is none. */
+  skylight?(x: number, z: number, y: number): number;
+  /** Whether tile (tx, tz) is water, or off the map (a crane booms out over it). */
+  water?(tx: number, tz: number): boolean;
 }
 type V3 = readonly [number, number, number];
 type Outline = 'box' | 'smooth' | 'none';
@@ -145,6 +165,49 @@ export function drawPropLook(
   ) =>
     b.add(cyl, color, at(f.clone().mul(trs(x, y, z, Math.PI / 2, 0, 0, r, h, r))), outline, 0.012);
   const ID = new pc.Mat4();
+  /** An ellipsoid of radii (rx, ry, rz) centred at (x, y, z). */
+  const E = (
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    rx: number,
+    ry = rx,
+    rz = rx,
+    outline: Outline = 'smooth',
+    th = 0.02,
+  ) => b.add(ball, color, at(trs(x, y, z, 0, 0, 0, rx, ry, rz)), outline, th);
+  /** An upright cylinder of radius `r`, `h` tall, centred at (x, y, z). */
+  const C = (
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    h: number,
+    outline: Outline = 'smooth',
+    th = 0.02,
+  ) => b.add(cyl, color, at(trs(x, y, z, 0, 0, 0, r, h, r)), outline, th);
+  /** A wheel (a cylinder on an axle along x) of radius `r`, `w` wide, centred at (x, y, z). */
+  const wheel = (
+    color: number,
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    w: number,
+    outline: Outline = 'smooth',
+  ) => b.add(cyl, color, at(trs(x, y, z, 0, 0, Math.PI / 2, r, w, r)), outline, 0.02);
+  /** A lit piece (the world's glow mesh); drawn as an ordinary one where there is no kit. `m` in the prop's frame. */
+  const lit = (g: Geo, color: number, m: pc.Mat4) =>
+    kit?.glow ? kit.glow(g, color, at(m)) : b.add(g, color, at(m), 'none');
+  /** A halo at a point of the prop's frame. */
+  const halo = (x: number, y: number, z: number, size: number, color: number, k: number) => {
+    const v = at(trs(x, y, z)).getTranslation();
+    kit?.halo?.(v.x, v.y, v.z, size, color, k);
+  };
+  const night = kit?.night ?? 0,
+    lv0 = p.lv ?? 0;
   /** Which long side has more open floor along it: +1 south (or east, for a prop long in z), -1 north (west), 0 neither. */
   const openSide = (): number => {
     if (!open) return 0;
@@ -1021,6 +1084,2043 @@ export function drawPropLook(
       }
       return true;
     }
+    // Larry's helicopter, stuck through a skylight like a dart: the egg cabin up in the glazing, the tail boom slanting
+    // down into the room with its fin and tail rotor well over head height, the main rotor above the roof line. Nothing
+    // of it is inside the container's block; that is filled by what came down with it: a length of skylight frame leaning
+    // like a lean-to, a ceiling slab, a door panel and a broken-off skid, to the container's height (PROP_TOP).
+    case 'chopper': {
+      if (p.type !== 'container') return false;
+      const c = col ?? 0xe86a5a,
+        WHITE = 0xf4f4f4,
+        GL = 0x3b3a66,
+        FR = 0x54506e,
+        X = wid - 0.4,
+        Z = len - 0.4,
+        zr = 0.3, // the lean-to's ridge
+        z0 = -Z / 2 + 0.15,
+        hR = 2.4,
+        a = Math.atan2(hR, zr - z0),
+        sl = Math.hypot(hR, zr - z0),
+        lean = trs(0, hR / 2, (z0 + zr) / 2, -a, 0, 0);
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * (X / 3);
+        b.add(
+          cube,
+          0xbfe8f0,
+          at(lean.clone().mul(trs(x, 0, 0, 0, 0, 0, X / 3 - 0.16, 0.07, sl - 0.1))),
+          'none',
+        );
+        b.add(
+          cube,
+          0xffffff,
+          at(lean.clone().mul(trs(x + 0.12, 0.045, (i - 1) * 0.3, 0, 0.5, 0, 0.1, 0.02, sl * 0.4))),
+          'none',
+        );
+      }
+      for (let i = 0; i <= 3; i++)
+        b.add(
+          cube,
+          FR,
+          at(lean.clone().mul(trs((i - 1.5) * (X / 3), 0, 0, 0, 0, 0, 0.14, 0.14, sl))),
+          'box',
+          0.02,
+        );
+      bar(FR, [-X / 2, hR, zr], [X / 2, hR, zr], 0.16, 'box', 0.02);
+      for (const s of [-1, 1]) {
+        bar(FR, [s * (X / 2 - 0.1), hR, zr], [s * (X / 2 - 0.3), 1.1, zr + 0.9], 0.12, 'box', 0.02);
+        bar(
+          FR,
+          [s * (X / 2 - 0.3), 1.1, zr + 0.9],
+          [s * (X / 2 - 0.1), 0.06, Z / 2 - 0.15],
+          0.12,
+          'box',
+          0.02,
+        );
+      }
+      B(0x3a3554, 0, 0.5, zr - (zr - z0) * 0.3, X * 0.62, 1.0, (zr - z0) * 0.5);
+      b.add(
+        cube,
+        0xd9d4e6,
+        at(trs(0, 0.7, (zr + Z / 2) / 2 + 0.1, 0.12, 0.1, 0, X * 0.74, 1.4, (Z / 2 - zr) * 0.78)),
+        'box',
+        0.03,
+      );
+      const door = trs(X * 0.18, 1.05, Z / 2 - 0.2, 0.3, 0.25, 0.1);
+      b.add(cube, c, at(door.clone().mul(trs(0, 0, 0, 0, 0, 0, 1.1, 1.5, 0.07))), 'box', 0.025);
+      b.add(
+        cube,
+        WHITE,
+        at(door.clone().mul(trs(0, -0.2, 0.04, 0, 0, 0, 1.1, 0.2, 0.012))),
+        'none',
+      );
+      b.add(cube, GL, at(door.clone().mul(trs(0, 0.38, 0.04, 0, 0, 0, 0.8, 0.5, 0.012))), 'none');
+      rod(DK, [-X / 2 + 0.15, 0.07, zr + 0.3], [-X / 2 + 0.45, 0.07, Z / 2 - 0.1], 0.06, 'smooth');
+      rod(DK, [-X / 2 + 0.25, 0.07, zr + 0.9], [-X / 2 + 0.5, 0.5, zr + 1.0], 0.04);
+      // The helicopter, in a frame pitched nose-up along the footprint: z from the tail (0) to the nose (9.5), y its own
+      // up. The cabin's belly rests on the glazing bars; the lowest of the fin and tail rotor is 3.3 m over the floor.
+      const sky = kit?.skylight?.(cx, cz, y0) || 8.5,
+        H = trs(0, Math.max(3.3, sky - 5.1), -0.5, (-50 * Math.PI) / 180, 0, 0),
+        h = (m: pc.Mat4) => at(H.clone().mul(m));
+      b.add(bell, c, h(span(bell, [0, 0, 0.2], [0, 0, 5.8], 0.36)), 'smooth', 0.03);
+      b.add(cyl, WHITE, h(span(cyl, [0, 0, 2.8], [0, 0, 3.3], 0.275)), 'none');
+      b.add(ball, c, h(trs(0, 0.35, 7.5, 0, 0, 0, 1.2, 1.3, 1.8)), 'smooth', 0.04);
+      b.add(ball, WHITE, h(trs(0, 0.2, 7.5, 0, 0, 0, 1.215, 0.13, 1.82)), 'none');
+      b.add(cube, WHITE, h(trs(0, -0.72, 7.5, 0, 0, 0, 1.6, 0.5, 2.6)), 'box', 0.03);
+      b.add(ball, GL, h(trs(0, 0.6, 8.5, 0, 0, 0, 1.02, 0.9, 1.0)), 'none');
+      b.add(ball, 0xbfe6ff, h(trs(0.45, 1.22, 9.02, 0, 0, 0, 0.22, 0.1, 0.2)), 'none');
+      for (const s of [-1, 1])
+        b.add(cube, DK, h(trs(s * 1.19, 0.3, 7.2, 0, 0, 0, 0.03, 1.1, 0.04)), 'none');
+      // Tail: a swept fin, the tailplane across its top, the rotor disc on its flank, a red lamp that flashes.
+      b.add(cube, c, h(trs(0, 0.8, 0.35, -0.3, 0, 0, 0.09, 1.6, 0.7)), 'box', 0.03);
+      b.add(cube, WHITE, h(trs(0, 1.55, 0.1, 0, 0, 0, 1.5, 0.07, 0.5)), 'box', 0.025);
+      b.add(cyl, FR, h(trs(0.13, 0.85, 0.2, 0, 0, Math.PI / 2, 0.7, 0.03, 0.7)), 'none');
+      for (const k of [0.4, 0.4 + Math.PI / 2])
+        b.add(cube, DK, h(trs(0.16, 0.85, 0.2, k, 0, 0, 0.03, 1.4, 0.1)), 'none');
+      b.add(ball, 0xff3344, h(trs(0, 1.68, 0.05, 0, 0, 0, 0.09)), 'smooth', 0.012);
+      const lamp = h(trs(0, 1.72, 0.05)).getTranslation();
+      kit?.blink(lamp.x, lamp.y, lamp.z, 1.8, 0xff3344);
+      // Main rotor: mast, hub, three drooping blades. One skid still on.
+      b.add(cyl, STEEL, h(trs(0, 1.8, 7.3, 0, 0, 0, 0.14, 0.5, 0.14)), 'smooth', 0.02);
+      b.add(ball, STEEL, h(trs(0, 2.07, 7.3, 0, 0, 0, 0.24, 0.12, 0.24)), 'smooth', 0.02);
+      for (let i = 0; i < 3; i++)
+        b.add(
+          cube,
+          DK,
+          h(
+            trs(0, 2.07, 7.3, 0, 0.5 + (i * Math.PI * 2) / 3, 0).mul(
+              trs(2.0, -0.2, 0, 0, 0, -0.105, 3.8, 0.05, 0.22),
+            ),
+          ),
+          'none',
+        );
+      b.add(cyl, DK, h(span(cyl, [-0.85, -1.3, 6.4], [-0.85, -1.3, 8.7], 0.05)), 'smooth', 0.015);
+      for (const z of [6.9, 8.2])
+        b.add(cyl, DK, h(span(cyl, [-0.6, -0.8, z], [-0.85, -1.3, z], 0.035)), 'none');
+      return true;
+    }
+    // A Dreamwell sleep pod: a low white capsule tub on a lilac pad, the bed made in it, a console across its head with
+    // a mint light strip. Nothing solid above the bed's 0.85 m (PROP_TOP): over that only a drip pole and a small
+    // monitor on a thin arm. The head is the low-z (low-x) end, or `rot`.
+    case 'pod': {
+      if (p.type !== 'bed') return false;
+      const SHELL = 0xe8e6f2,
+        MINT = 0x9fe8d8,
+        tw = wid * 0.65,
+        padL = len - 0.3,
+        zh = -padL / 2, // the head end
+        tl = padL - 0.95, // the console, then the tub, then its rounded foot
+        zt = zh + 0.5 + tl / 2,
+        bl = col ?? 0xe8dcff,
+        cw = tw - 0.2;
+      B(0x8f61bd, 0, 0.02, 0, wid - 0.3, 0.04, padL);
+      B(SHELL, 0, 0.315, zt, tw, 0.55, tl, 'box', 0.03);
+      b.add(cyl, SHELL, at(trs(0, 0.315, zt + tl / 2, 0, 0, 0, tw / 2, 0.55, 0.4)), 'smooth', 0.03);
+      B(0xc9a8ff, 0, 0.5, zt, tw + 0.03, 0.06, tl + 0.02);
+      b.add(
+        cyl,
+        0xc9a8ff,
+        at(trs(0, 0.5, zt + tl / 2, 0, 0, 0, tw / 2 + 0.015, 0.06, 0.415)),
+        'none',
+      );
+      B(0xffffff, 0, 0.64, zt, tw - 0.3, 0.12, tl - 0.2);
+      B(bl, 0, 0.655, zt + tl * 0.17, tw - 0.26, 0.13, (tl - 0.2) * 0.62);
+      B(tone(bl, 0.86), 0, 0.665, zt + tl * 0.17 - (tl - 0.2) * 0.31 + 0.08, tw - 0.25, 0.13, 0.16);
+      B(0xffffff, 0, 0.74, zt - tl / 2 + 0.45, tw * 0.6, 0.1, 0.55, 'box', 0.015);
+      for (const s of [-1, 1])
+        b.add(
+          cube,
+          DK,
+          at(trs(s * tw * 0.13, 0.794, zt - tl / 2 + 0.45, 0, s * 0.25, 0, tw * 0.14, 0.01, 0.035)),
+          'none',
+        );
+      // The console: the mint strip on its top and both faces, a number plate, one small halo.
+      B(SHELL, 0, 0.425, zh + 0.25, cw, 0.85, 0.5, 'box', 0.03);
+      lit(cube, MINT, trs(0, 0.856, zh + 0.25, 0, 0, 0, cw * 0.66, 0.012, 0.08));
+      for (const s of [-1, 1])
+        lit(cube, MINT, trs(0, 0.72, zh + 0.25 + s * 0.256, 0, 0, 0, cw * 0.66, 0.08, 0.012));
+      halo(0, 0.95, zh + 0.25, 1.4, MINT, 0.2);
+      B(CREAM, cw * 0.3, 0.32, zh - 0.006, 0.34, 0.18, 0.012);
+      B(DK, cw * 0.3, 0.32, zh - 0.014, 0.2, 0.05, 0.012);
+      const px = tw / 2 + 0.22;
+      C(0x54506e, px, 0.06, zh + 0.5, 0.16, 0.05, 'none');
+      rod(STEEL, [px, 0.04, zh + 0.5], [px, 1.7, zh + 0.5], 0.02);
+      rod(STEEL, [px, 1.7, zh + 0.5], [px - 0.16, 1.66, zh + 0.5], 0.014);
+      B(0xdff3ff, px - 0.16, 1.5, zh + 0.5, 0.12, 0.24, 0.05);
+      rod(DK, [-cw / 2 + 0.2, 0.85, zh + 0.25], [-cw / 2 + 0.2, 1.14, zh + 0.25], 0.015);
+      B(DK, -cw / 2 + 0.2, 1.21, zh + 0.25, 0.26, 0.18, 0.04, 'box', 0.012);
+      B(0x6cf0c2, -cw / 2 + 0.2, 1.21, zh + 0.275, 0.2, 0.12, 0.012);
+      return true;
+    }
+    // A diesel shunter: a long low two-tone hood with a rounded nose, a round headlamp over a cowcatcher, one exhaust
+    // stack and handrails along the walkways, on six small wheels a side in a dark frame, and a taller cab over the rear
+    // third. The front is the low-z (low-x) end, or `rot`. Where the tile behind its rear end is wall it is coupled to
+    // a cab that is that wall block (Bertha's, a shell rule of areas.ts): then it is the hood alone, its full length.
+    case 'loco': {
+      if (p.type !== 'bus') return false;
+      const c = col ?? 0xc8324b,
+        TC = 0xfff1c9,
+        GLASS = 0x3b3a66,
+        GOLD = 0xffd43b,
+        w = Math.min(wid - 0.5, 3.0),
+        l = len - 0.3,
+        zF = -l / 2,
+        fw = w + Math.min(0.4, wid - w - 0.1); // the frame: the walkways stand out past the hood
+      // (The tiles behind the rear end, across the prop's width.)
+      let coupled = false;
+      if (open) {
+        const sx = Math.sin(yaw),
+          sz = Math.cos(yaw);
+        coupled = true;
+        for (const o of wid > T ? [-0.5, 0.5] : [0]) {
+          const x = cx + sx * (len / 2 + 1) + sz * o * T,
+            z = cz + sz * (len / 2 + 1) - sx * o * T;
+          if (open(Math.floor(x / T), Math.floor(z / T))) coupled = false;
+        }
+      }
+      const cabL = coupled ? 0 : Math.min(4.2, Math.max(2.2, l / 3)),
+        zN = zF + 0.3, // the nose's tip: the cowcatcher is ahead of it
+        cap = Math.min(0.45, w * 0.2),
+        zH0 = zN + cap,
+        zH1 = l / 2 - cabL - (coupled ? 0 : 0.05),
+        hl = zH1 - zH0,
+        zh = (zH0 + zH1) / 2;
+      B(DK, 0, 0.42, 0.1, w - 0.3, 0.24, l - 0.25);
+      B(DK, 0, 0.55, 0.1, fw, 0.07, l - 0.25, 'box', 0.02);
+      for (const s of [-1, 1])
+        for (const g of [-1, 1])
+          for (const k of [-1, 0, 1]) {
+            const z = g * l * 0.27 + k * Math.min(0.85, l * 0.09) + 0.1;
+            wheel(0x3a3554, s * (w / 2 - 0.04), 0.38, z, 0.38, 0.22);
+            wheel(0xc9c6d6, s * (w / 2 + 0.08), 0.38, z, 0.2, 0.02, 'none');
+          }
+      B(DK, 0, 0.5, l / 2 - 0.06, 0.34, 0.22, 0.12);
+      // The hood, 0.58 .. 1.5 in the body colour and 1.5 .. 1.9 in cream, the gold waist line between (the heights of the
+      // cab shell's, shells.ts, so Bertha's hood and cab are one livery); the nose rounded.
+      B(c, 0, 1.04, zh, w, 0.92, hl, 'box');
+      B(TC, 0, 1.7, zh, w, 0.4, hl, 'box');
+      b.add(cyl, c, at(trs(0, 1.04, zH0, 0, 0, 0, w / 2, 0.92, cap)), 'smooth', 0.03);
+      b.add(cyl, TC, at(trs(0, 1.7, zH0, 0, 0, 0, w / 2, 0.4, cap)), 'smooth', 0.03);
+      B(GOLD, 0, 1.5, zh, w + 0.05, 0.08, hl);
+      b.add(cyl, GOLD, at(trs(0, 1.5, zH0, 0, 0, 0, w / 2 + 0.025, 0.08, cap + 0.025)), 'none');
+      B(tone(TC, 0.86), 0, 1.92, zh, w * 0.5, 0.05, hl * 0.9);
+      for (let i = 0; i < 3; i++)
+        for (const s of [-1, 1]) {
+          const z = zH0 + ((i + 0.5) * hl) / 3;
+          B(0x54506e, s * (w / 2 + 0.006), 1.71, z, 0.02, 0.3, hl * 0.2);
+          for (let j = 0; j < 3; j++)
+            B(DK, s * (w / 2 + 0.014), 1.62 + j * 0.09, z, 0.02, 0.03, hl * 0.2);
+          B(tone(c, 0.8), s * (w / 2 + 0.006), 1.0, z, 0.02, 0.56, hl * 0.22);
+        }
+      // Headlamp (lit on a coupled loco at night: Bertha), cowcatcher, starting crank.
+      disc(ID, BRASS, 0, 1.2, zN + 0.01, 0.3, 0.12, 'smooth');
+      if (coupled && night > 0.3) {
+        lit(cyl, 0xfff3a8, trs(0, 1.2, zN - 0.06, Math.PI / 2, 0, 0, 0.22, 0.03, 0.22));
+        halo(0, 1.2, zN - 0.4, 1.6, 0xffe9b0, 0.5);
+      } else disc(ID, 0xfff3a8, 0, 1.2, zN - 0.06, 0.22, 0.03);
+      const cow = trs(0, 0.37, zF + 0.17, 0.5, 0, 0);
+      b.add(cube, c, at(cow.clone().mul(trs(0, 0, 0, 0, 0, 0, w * 0.92, 0.58, 0.07))), 'box', 0.02);
+      for (let i = -2; i <= 2; i++)
+        b.add(
+          cube,
+          DK,
+          at(cow.clone().mul(trs(i * w * 0.18, 0, -0.045, 0, 0, 0, 0.09, 0.52, 0.03))),
+          'none',
+        );
+      disc(ID, 0x54506e, w * 0.24, 0.92, zN + 0.04, 0.09, 0.1);
+      bar(DK, [w * 0.24, 0.92, zN - 0.04], [w * 0.24 + 0.2, 0.76, zN - 0.04], 0.045);
+      rod(0xe8413c, [w * 0.24 + 0.2, 0.76, zN - 0.04], [w * 0.24 + 0.2, 0.76, zN - 0.24], 0.04);
+      // Exhaust stack a third of the way back, handrails on posts along both walkways.
+      C(0x54506e, 0, 2.25, zH0 + hl / 3, 0.18, 0.7, 'smooth', 0.02);
+      C(DK, 0, 2.61, zH0 + hl / 3, 0.2, 0.04, 'none');
+      if (fw > w + 0.2) {
+        const rx = fw / 2 - 0.05,
+          np = Math.max(2, Math.round(hl / 2) + 1);
+        for (const s of [-1, 1]) {
+          for (let i = 0; i < np; i++) {
+            const z = zH0 + 0.1 + (i * (hl - 0.2)) / (np - 1);
+            rod(STEEL, [s * rx, 0.56, z], [s * rx, 1.5, z], 0.022);
+          }
+          rod(STEEL, [s * rx, 1.5, zH0 + 0.1], [s * rx, 1.5, zH1 - 0.1], 0.022);
+        }
+      }
+      if (!coupled) {
+        // Its own cab: cream over the body colour, a dark window band all round, an overhanging roof, a plate each side.
+        const zc = l / 2 - cabL / 2;
+        B(c, 0, 1.04, zc, w, 0.92, cabL, 'box');
+        B(TC, 0, 2.1, zc, w, 1.2, cabL, 'box');
+        B(GOLD, 0, 1.5, zc, w + 0.05, 0.08, cabL + 0.03);
+        B(GLASS, 0, 2.1, zc, w + 0.04, 0.7, cabL * 0.7);
+        B(GLASS, 0, 2.1, zc, w * 0.8, 0.7, cabL + 0.04);
+        B(TC, 0, 2.1, zc, w + 0.06, 0.74, 0.1);
+        B(tone(c, 0.72), 0, 2.75, zc, w + 0.3, 0.1, cabL + 0.25, 'box', 0.02);
+        for (const s of [-1, 1]) {
+          B(TC, s * (w / 2 + 0.012), 0.95, zc, 0.02, 0.4, 0.8);
+          kit?.sign(
+            'MBR',
+            at(trs(s * (w / 2 + 0.026), 0.95, zc, 0, (s * Math.PI) / 2, 0)),
+            0.74,
+            0.34,
+            DK,
+            TC,
+          );
+          B(0xff4d5e, s * w * 0.32, 0.95, l / 2 + 0.005, 0.24, 0.16, 0.03);
+        }
+      }
+      return true;
+    }
+    // The Morning Bell's transmitter mast: the pillar's block as a blue-grey base with a door and a gold plate, and on
+    // it a tapering lattice in red and white bands to 20 m, four gold bell horns two thirds of the way up, a cream dish,
+    // a red lamp on top that flashes, and a guy wire to the pole of every plain beacon near it. The lattice is thin and
+    // overhead: it blocks nothing (the pillar's own box does, to PROP_TOP).
+    case 'mast': {
+      if (p.type !== 'pillar') return false;
+      yaw = p.rot ?? 0;
+      const c = col ?? 0x6f7f96,
+        bw = p.w * T * 0.6,
+        bd = p.d * T * 0.6,
+        k = Math.min(bw, bd) / 2.4,
+        TOP = 20,
+        RED = 0xe03131,
+        GOLD = 0xffd43b;
+      B(c, 0, CEIL_H / 2, 0, bw, CEIL_H, bd, 'box');
+      B(tone(c, 0.8), 0, 0.2, 0, bw + 0.14, 0.4, bd + 0.14, 'box', 0.02);
+      B(tone(c, 0.8), 0, CEIL_H - 0.1, 0, bw + 0.1, 0.2, bd + 0.1);
+      B(0x54506e, 0, 1.05, bd / 2 + 0.012, Math.min(0.9, bw * 0.4), 2.1, 0.03);
+      B(GOLD, Math.min(0.9, bw * 0.4) / 2 - 0.12, 1.05, bd / 2 + 0.03, 0.06, 0.06, 0.03);
+      const pw = Math.min(1.0, bw * 0.7);
+      B(tone(GOLD, 0.7), 0, 2.6, bd / 2 + 0.012, pw + 0.08, 0.38, 0.03);
+      kit?.sign('MORNING BELL', at(trs(0, 2.6, bd / 2 + 0.03)), pw, 0.3, DK, GOLD);
+      // The lattice: four legs closing from 2 m square to 0.6 m, an X on each face of every 2 m band.
+      const half = (y: number) => k * (1.0 - (0.7 * (y - CEIL_H)) / (TOP - CEIL_H)),
+        nb = 8,
+        bh = (TOP - CEIL_H) / nb;
+      for (let i = 0; i < nb; i++) {
+        const ya = CEIL_H + i * bh,
+          yb = ya + bh,
+          ha = half(ya),
+          hb = half(yb),
+          bc = (nb - 1 - i) % 2 ? 0xf4f4ff : RED;
+        for (let j = 0; j < 4; j++) {
+          const [sx, sz] = [
+              [1, 1],
+              [-1, 1],
+              [-1, -1],
+              [1, -1],
+            ][j],
+            [nx, nz] = [
+              [-1, 1],
+              [-1, -1],
+              [1, -1],
+              [1, 1],
+            ][j];
+          bar(bc, [sx * ha, ya, sz * ha], [sx * hb, yb, sz * hb], 0.13);
+          bar(bc, [sx * ha, ya, sz * ha], [nx * hb, yb, nz * hb], 0.06);
+          bar(bc, [nx * ha, ya, nz * ha], [sx * hb, yb, sz * hb], 0.06);
+        }
+        bar(bc, [-hb, yb, hb], [hb, yb, hb], 0.06);
+        bar(bc, [-hb, yb, -hb], [hb, yb, -hb], 0.06);
+        bar(bc, [hb, yb, -hb], [hb, yb, hb], 0.06);
+        bar(bc, [-hb, yb, -hb], [-hb, yb, hb], 0.06);
+      }
+      // The horns: four bells facing north, east, south and west, tipped a little down, on a dark ring.
+      C(DK, 0, 13.5, 0, 0.75 * k + 0.1, 0.16);
+      for (let j = 0; j < 4; j++) {
+        const dx = Math.sin((j * Math.PI) / 2),
+          dz = Math.cos((j * Math.PI) / 2),
+          a: V3 = [dx * 0.55, 13.62, dz * 0.55],
+          m: V3 = [dx * 1.65, 13.42, dz * 1.65];
+        b.add(bell, GOLD, at(span(bell, a, m, 0.45)), 'smooth', 0.03);
+        rod(DK, [dx * 1.62, 13.425, dz * 1.62], [dx * 1.665, 13.417, dz * 1.665], 0.38);
+      }
+      const q = Math.SQRT1_2;
+      rod(0x54506e, [q * 0.3, 9, q * 0.3], [q * 0.78, 9, q * 0.78], 0.05);
+      b.add(
+        bell,
+        0xfff1c9,
+        at(span(bell, [q * 0.74, 9, q * 0.74], [q * 0.98, 9.06, q * 0.98], 0.45)),
+        'smooth',
+        0.025,
+      );
+      E(0xff3344, 0, TOP + 0.12, 0, 0.2, 0.2, 0.2, 'smooth', 0.015);
+      rod(DK, [0, TOP + 0.2, 0], [0, TOP + 1.4, 0], 0.025);
+      const lamp = at(trs(0, TOP + 0.2, 0)).getTranslation();
+      kit?.blink(lamp.x, lamp.y, lamp.z, 2.4, 0xff3344);
+      // Guy wires (in the world's frame): from 15 m up to each plain beacon's pole top within 12 tiles.
+      for (const g of props) {
+        if (g.type !== 'beacon' || g.look) continue;
+        const gx = (g.x + g.w / 2) * T,
+          gz = (g.z + g.d / 2) * T;
+        if (Math.hypot(gx - cx, gz - cz) > 12 * T) continue;
+        const hh = half(15),
+          d = Math.hypot(gx - cx, gz - cz) || 1;
+        b.add(
+          cube,
+          DK,
+          span(
+            cube,
+            [cx + ((gx - cx) / d) * hh, y0 + 15, cz + ((gz - cz) / d) * hh],
+            [gx, (g.lv ?? 0) * STOREY + 3.2, gz],
+            0.035,
+          ),
+          'none',
+        );
+      }
+      return true;
+    }
+    // A sleepwalker who has lain down: a chibi in pale pyjamas curled on their side on a pillow, slippers kicked off
+    // beside them, three little Z's rising from the head. Flat and low (0.6 m: under the bed's PROP_TOP), so nothing
+    // like a walker at any distance. One to a tile, two on a two-tile footprint, head to toe.
+    case 'sleeper': {
+      if (p.type !== 'bed') return false;
+      const PJ = [0xf4c6c0, 0xbfe3d2, 0xf6e2a8, 0xc6d4f2],
+        HAIR = [0x4a2c2a, 0x2b2d5b, 0xe8e8f0],
+        SLIP = [0xff9ec4, 0xfff1d0, 0x8fd3ff],
+        SKIN = 0xffd9b8,
+        ZC = 0xc9a8ff,
+        n = len >= 3.5 ? Math.round(len / 2) : 1;
+      for (let i = 0; i < n; i++) {
+        const k = hash2(p.x * 7 + i * 13 + 1, p.z * 11 + i * 5 + 3),
+          k2 = hash2(p.x * 3 + i * 7 + 5, p.z * 13 + i * 3 + 1),
+          pj = PJ[Math.floor(k * 4) % 4];
+        // Each lies along the sub-frame's x, head toward -x, face and knees toward -z.
+        sub =
+          n === 1
+            ? trs(0, 0, 0, 0, (k2 - 0.5) * 1.2 + (len > wid ? Math.PI / 2 : 0), 0)
+            : trs(
+                (k - 0.5) * 0.2,
+                0,
+                (i - (n - 1) / 2) * (len / n) * 0.92,
+                0,
+                (hash2(p.x, p.z) < 0.5 ? -1 : 1) * (Math.PI / 2) + (k2 - 0.5) * 0.3,
+                0,
+              );
+        B(0xfff6e0, -0.45, 0.07, 0, 0.7, 0.14, 0.45, 'box', 0.018);
+        E(HAIR[Math.floor(k2 * 3) % 3], -0.485, 0.375, 0.035, 0.25, 0.228, 0.24);
+        E(SKIN, -0.45, 0.365, 0, 0.25, 0.225, 0.25);
+        for (const s of [-1, 1]) B(DK, -0.43, 0.37 + s * 0.085, -0.236, 0.022, 0.1, 0.03);
+        E(0xff9ec4, -0.34, 0.45, -0.2, 0.045, 0.045, 0.02, 'none');
+        E(pj, -0.05, 0.19, 0.03, 0.27, 0.19, 0.21);
+        E(pj, 0.3, 0.18, -0.06, 0.24, 0.18, 0.22);
+        E(pj, 0.12, 0.14, -0.3, 0.2, 0.13, 0.14);
+        E(SKIN, 0.4, 0.08, -0.36, 0.13, 0.07, 0.09, 'smooth', 0.015);
+        E(pj, -0.27, 0.19, -0.2, 0.16, 0.075, 0.085, 'smooth', 0.015);
+        E(SKIN, -0.42, 0.175, -0.26, 0.06, 0.05, 0.06, 'none');
+        if (i % 2 === (k < 0.5 ? 0 : 1)) {
+          B(ZC, 0.26, 0.365, -0.05, 0.62, 0.05, 0.5, 'box', 0.015);
+          B(ZC, 0.26, 0.2, 0.2, 0.62, 0.36, 0.05, 'box', 0.015);
+        }
+        // Slippers, askew, beyond the feet; the Z's (thin, see-through) climbing away from the head.
+        const sc = SLIP[Math.floor(k * 9) % 3];
+        for (const s of [-1, 1]) {
+          const f = trs(0.72 + s * 0.1, 0, 0.05 + s * 0.2, 0, k * 6 + s, 0);
+          b.add(
+            ball,
+            tone(sc, 0.8),
+            at(f.clone().mul(trs(0, 0.022, 0, 0, 0, 0, 0.06, 0.024, 0.14))),
+            'smooth',
+            0.012,
+          );
+          b.add(
+            ball,
+            sc,
+            at(f.clone().mul(trs(0, 0.04, 0.06, 0, 0, 0, 0.066, 0.056, 0.08))),
+            'smooth',
+            0.012,
+          );
+        }
+        [0.16, 0.22, 0.3].forEach((s, j) => {
+          const z = trs(-0.6 - j * 0.11, 0.78 + j * 0.22, 0.1 + j * 0.07, 0, 0.5, 0.15);
+          for (const [y, rz, len2] of [
+            [s / 2, 0, s],
+            [0, 0.72, s * 1.28],
+            [-s / 2, 0, s],
+          ])
+            b.add(
+              cube,
+              ZC,
+              at(z.clone().mul(trs(0, y, 0, 0, 0, rz, len2, s * 0.17, 0.03))),
+              'none',
+            );
+        });
+      }
+      sub = null;
+      return true;
+    }
+    // A soup kitchen's range: a steel cooker along the back of the footprint with one enormous enamel stockpot on it,
+    // lid ajar, a ladle and a little steam over it (thin, above the gen's PROP_TOP), a second small pot, and on a big
+    // footprint a bowl trolley in front. One warm halo, so the room glows soup-coloured.
+    case 'souppot': {
+      if (p.type !== 'gen') return false;
+      faceOut();
+      const c = col ?? 0xf2a541,
+        ST = 0x9aa6b8,
+        X = len - 0.6,
+        Zf = wid - 0.4,
+        big = Zf >= 3,
+        rd = Math.min(1.6, Zf * (big ? 0.45 : 0.8)),
+        zr = Zf / 2 - rd / 2,
+        zf = zr - rd / 2,
+        pr = Math.min(0.55, rd * 0.36, X * 0.2),
+        px = X * 0.2;
+      B(0x3a3554, 0, 0.05, zr, X - 0.06, 0.1, rd - 0.06);
+      B(ST, 0, 0.5, zr, X, 0.8, rd, 'box');
+      B(0x54506e, 0, 0.905, zr, X - 0.1, 0.02, rd - 0.1);
+      B(DK, -X * 0.2, 0.45, zf - 0.006, X * 0.32, 0.5, 0.012);
+      B(0xc9c6d6, -X * 0.2, 0.74, zf - 0.03, X * 0.26, 0.03, 0.03);
+      for (let i = 0; i < 4; i++) disc(ID, DK, X * 0.1 + i * X * 0.09, 0.76, zf - 0.02, 0.05, 0.04);
+      C(c, px, 1.15, zr, pr, 0.5, 'smooth', 0.03);
+      C(0xfff1c9, px, 1.2, zr, pr + 0.012, 0.1, 'none');
+      for (const s of [-1, 1]) B(c, px + s * (pr + 0.06), 1.3, zr, 0.14, 0.05, 0.2, 'box', 0.012);
+      C(0xe8742a, px, 1.392, zr, pr - 0.05, 0.02, 'none');
+      b.add(
+        cyl,
+        tone(c, 0.85),
+        at(trs(px - pr * 0.55, 1.47, zr + 0.04, 0, 0, 0.35, pr + 0.02, 0.04, pr + 0.02)),
+        'smooth',
+        0.015,
+      );
+      rod(0xc9c6d6, [px + pr * 0.3, 1.36, zr - 0.1], [px + pr * 0.95, 1.8, zr - 0.25], 0.022);
+      for (let i = 0; i < 3; i++)
+        E(
+          0xfff6f0,
+          px + (i - 1) * 0.16,
+          1.72 + i * 0.2,
+          zr + (i % 2) * 0.14,
+          0.12 - i * 0.02,
+          0.1,
+          0.11,
+          'none',
+        );
+      C(0xc9c6d6, -X * 0.25, 1.05, zr, pr * 0.5, 0.3, 'smooth', 0.02);
+      C(0x54506e, -X * 0.25, 1.21, zr, pr * 0.52, 0.03, 'none');
+      halo(px, 1.5, zr, 2.6, 0xf2a541, 0.35);
+      if (big) {
+        const zt = -Zf / 2 + 0.5,
+          tx = -X * 0.15;
+        B(ST, tx, 0.78, zt, 1.2, 0.05, 0.7, 'box', 0.02);
+        B(ST, tx, 0.3, zt, 1.1, 0.04, 0.62);
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1]) {
+            rod(
+              0x54506e,
+              [tx + sx * 0.54, 0.08, zt + sz * 0.3],
+              [tx + sx * 0.54, 0.78, zt + sz * 0.3],
+              0.025,
+            );
+            E(DK, tx + sx * 0.54, 0.06, zt + sz * 0.3, 0.06, 0.06, 0.06, 'none');
+          }
+        for (let i = 0; i < 3; i++)
+          C(
+            0xfff1c9,
+            tx - 0.36 + i * 0.3,
+            0.805 + 0.05 * (3 - i),
+            zt,
+            0.13,
+            0.1 * (3 - i),
+            'smooth',
+            0.012,
+          );
+      }
+      return true;
+    }
+    // A glass partition: a waist-high sill, slim posts every 2 m and a top rail, the panes left empty but for a pale
+    // band over the sill and two white glints each (the barrier lets sight and shots through, so no pane is drawn solid).
+    // Under a ceiling it is a window to 2.4 m; in the open, or under an atrium's glazing, a balustrade to 1.1 m.
+    case 'glass': {
+      if (p.type !== 'barrier') return false;
+      const c = col ?? 0x9aa6b8,
+        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? 0,
+        H = ch > 0 ? Math.min(2.4, ch - 0.1) : 1.1,
+        L = len - 0.1,
+        n = Math.max(1, Math.round(L / 2)),
+        bay = L / n;
+      B(tone(c, 0.8), 0, 0.04, 0, 0.26, 0.08, L);
+      B(c, 0, 0.27, 0, 0.2, 0.46, L, 'box', 0.025);
+      B(c, 0, H, 0, 0.1, 0.07, L, 'box', 0.015);
+      for (let i = 0; i <= n; i++)
+        B(
+          c,
+          0,
+          (0.5 + H) / 2,
+          Math.max(-L / 2 + 0.04, Math.min(L / 2 - 0.04, -L / 2 + i * bay)),
+          0.08,
+          H - 0.5,
+          0.08,
+        );
+      for (let i = 0; i < n; i++) {
+        const z = -L / 2 + (i + 0.5) * bay,
+          gh = H - 0.5;
+        B(0xbfe8f0, 0, Math.min(0.7, 0.5 + gh * 0.35), z, 0.02, Math.min(0.4, gh * 0.7), bay - 0.1);
+        for (const [o, k] of [
+          [-0.16, 0.5],
+          [0.1, 0.28],
+        ])
+          b.add(
+            cube,
+            0xffffff,
+            at(trs(0, 0.5 + gh * 0.62, z + o * bay, 0.52, 0, 0, 0.012, gh * k, 0.035)),
+            'none',
+          );
+      }
+      return true;
+    }
+    // A café table: a plain top on four legs, no monitor. Long footprints are a refectory table with a bench down each
+    // side; a single tile is a small square table with two stools. A tray with two cups on some.
+    case 'table': {
+      if (p.type !== 'desk') return false;
+      const c = col ?? 0xffe0b0,
+        long = len > wid + 0.5,
+        tw = Math.min(1.0, wid * 0.5),
+        tl = long ? len * 0.8 : tw,
+        PASTEL = [0xff8fc8, 0x9fe8d8, 0xffd43b, 0xb197fc, 0x8fd3ff],
+        k = hash2(p.x * 5 + 3, p.z * 7 + 1),
+        pc0 = Math.floor(k * 5);
+      B(tone(c, 0.8), 0, 0.7, 0, tw - 0.06, 0.05, tl - 0.06);
+      B(c, 0, 0.76, 0, tw, 0.08, tl, 'box', 0.02);
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1])
+          B(0x54506e, sx * (tw / 2 - 0.1), 0.34, sz * (tl / 2 - 0.12), 0.07, 0.68, 0.07);
+      if (long)
+        for (const s of [-1, 1]) {
+          const x = s * (tw / 2 + 0.28);
+          B(PASTEL[(pc0 + (s > 0 ? 1 : 0)) % 5], x, 0.42, 0, 0.32, 0.06, tl * 0.9, 'box', 0.015);
+          for (const sz of [-1, 1]) B(0x54506e, x, 0.2, sz * tl * 0.36, 0.26, 0.4, 0.06);
+        }
+      else
+        for (const s of [-1, 1]) {
+          const x = s * (tw / 2 + 0.26),
+            z = (k - 0.5) * 0.3 * s;
+          C(PASTEL[(pc0 + (s > 0 ? 2 : 0)) % 5], x, 0.43, z, 0.19, 0.05, 'smooth', 0.015);
+          C(0x54506e, x, 0.2, z, 0.04, 0.4, 'none');
+          C(0x54506e, x, 0.02, z, 0.14, 0.03, 'none');
+        }
+      if (k < 0.6) {
+        const z = (k - 0.3) * tl * 0.6;
+        B(0xc9c6d6, 0.04, 0.81, z, Math.min(0.34, tw * 0.5), 0.02, 0.46, 'box', 0.012);
+        C(0xfff6e0, -0.04, 0.87, z - 0.1, 0.04, 0.1, 'none');
+        C(PASTEL[(pc0 + 3) % 5], 0.1, 0.87, z + 0.1, 0.04, 0.1, 'none');
+      }
+      return true;
+    }
+    // A coffee machine: a tall narrow cabinet, a lit orange disc with a cup on its cream front, a dark nook with a
+    // paper cup on a drip tray, four buttons. To the terminal's height (PROP_TOP); its front to the open side or `rot`.
+    case 'coffee': {
+      if (p.type !== 'terminal') return false;
+      faceOut();
+      const c = col ?? 0x6e4a32,
+        zf = -0.4,
+        CUP = 0xfff6e0;
+      B(tone(c, 0.6), 0, 0.05, 0, 0.96, 0.1, 0.76);
+      B(c, 0, 1.0, 0, 1.0, 1.8, 0.8, 'box', 0.03);
+      B(tone(c, 0.8), 0, 1.88, 0, 1.03, 0.06, 0.83);
+      B(0xfff1c9, 0, 1.12, zf - 0.006, 0.84, 1.36, 0.012);
+      lit(cyl, 0xffa94d, trs(0, 1.5, zf - 0.02, Math.PI / 2, 0, 0, 0.24, 0.02, 0.24));
+      lit(cube, CUP, trs(-0.02, 1.46, zf - 0.036, 0, 0, 0, 0.16, 0.13, 0.01));
+      lit(cube, CUP, trs(0.085, 1.47, zf - 0.036, 0, 0, 0, 0.05, 0.07, 0.01));
+      for (let i = 0; i < 3; i++)
+        lit(cube, CUP, trs(-0.07 + i * 0.05, 1.6, zf - 0.036, 0, 0, 0, 0.018, 0.07, 0.01));
+      halo(0, 1.5, zf - 0.3, 1.1, 0xffa94d, 0.35);
+      B(DK, -0.08, 0.92, zf - 0.012, 0.42, 0.36, 0.012);
+      B(STEEL, -0.08, 0.74, zf - 0.08, 0.46, 0.04, 0.16, 'box', 0.012);
+      C(CUP, -0.08, 0.815, zf - 0.07, 0.05, 0.11, 'none');
+      [0xff8fc8, 0x9fe8d8, 0xffd43b, 0xb197fc].forEach((bc, i) =>
+        disc(ID, bc, 0.3, 1.08 - i * 0.1, zf - 0.02, 0.035, 0.02),
+      );
+      return true;
+    }
+    // A boxcar: the container's ribbed box raised on an underframe and two bogies, daylight under it between them, a
+    // sliding door in the middle of each side (one car in three has them a third open on the dark), a roof walk, a
+    // ladder at one end and a coupler at each, so a line of them reads as a train. To the container's height (PROP_TOP).
+    case 'boxcar': {
+      if (p.type !== 'container') return false;
+      const k = hash2(p.x * 5 + 3, p.z * 7 + 1),
+        c = col ?? [0xb5523b, 0x2f8f8a, 0x8a3a32, 0x3f6f8a][Math.floor(k * 4)],
+        w = wid - 0.15,
+        l = len - 0.1,
+        two = l > 5,
+        dw = Math.min(1.8, l * 0.3),
+        slide = hash2(p.x * 3 + 7, p.z * 5 + 1) < 0.34 ? dw / 3 : 0;
+      B(DK, 0, 0.525, 0, w - 0.1, 0.15, l - 0.04);
+      for (const g of two ? [-1, 1] : [0]) {
+        const z0 = g * (l / 2 - 1.6);
+        B(DK, 0, 0.32, z0, w * 0.74, 0.26, two ? 1.9 : Math.min(1.9, l * 0.6));
+        for (const s of [-1, 1])
+          for (const a of [-1, 1]) {
+            wheel(0x3a3554, s * (w / 2 - 0.16), 0.34, z0 + a * 0.6, 0.34, 0.2);
+            wheel(0xc9c6d6, s * (w / 2 - 0.05), 0.34, z0 + a * 0.6, 0.2, 0.02, 'none');
+          }
+      }
+      B(c, 0, 1.55, 0, w, 1.9, l, 'box');
+      for (let i = -3; i <= 3; i++) B(c, 0, 1.55, (i / 7) * len, w + 0.1, 1.78, 0.08);
+      B(tone(c, 0.62), 0, 0.64, 0, w + 0.04, 0.08, l + 0.02);
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1])
+          B(tone(c, 0.75), sx * (w / 2 - 0.06), 1.55, sz * (l / 2 - 0.05), 0.14, 1.94, 0.12);
+      for (const s of [-1, 1]) {
+        const x = s * (w / 2 + 0.055);
+        if (slide) B(0x1f1a33, x, 1.5, -dw / 2 + slide / 2, 0.012, 1.66, slide);
+        B(tone(c, 0.8), x, 1.5, slide, 0.07, 1.7, dw, 'box', 0.015);
+        B(DK, s * (w / 2 + 0.075), 2.38, dw * 0.25, 0.05, 0.06, dw * 1.6);
+        B(0xfff1c9, s * (w / 2 + 0.095), 1.7, slide + dw * 0.2, 0.012, 0.22, 0.3);
+        B(DK, s * (w / 2 + 0.095), 1.3, slide - dw * 0.4, 0.02, 0.3, 0.04);
+      }
+      B(0x54506e, 0, 2.55, 0, 0.5, 0.08, l - 0.2, 'box', 0.015);
+      for (const s of [-1, 1])
+        rod(
+          DK,
+          [w * 0.3 + s * 0.18, 0.7, -l / 2 - 0.02],
+          [w * 0.3 + s * 0.18, 2.5, -l / 2 - 0.02],
+          0.018,
+        );
+      for (let i = 0; i < 4; i++)
+        rod(
+          DK,
+          [w * 0.3 - 0.18, 0.95 + i * 0.42, -l / 2 - 0.02],
+          [w * 0.3 + 0.18, 0.95 + i * 0.42, -l / 2 - 0.02],
+          0.016,
+        );
+      for (const s of [-1, 1]) B(DK, 0, 0.55, s * (l / 2), 0.3, 0.18, 0.1);
+      return true;
+    }
+    // A ship's bell: a brass bell hung mouth down in a small timber gallows on the beacon's own plinth (PROP_TOP), a
+    // clapper and a knotted rope under it, a "do not ring" tag on one post. It faces `rot` (0 = +z).
+    case 'shipbell': {
+      if (p.type !== 'beacon') return false;
+      yaw = p.rot ?? 0;
+      const TIMBER = 0x8a5a3c;
+      B(col ?? 0x3f6f8a, 0, 0.3, 0, 1.2, 0.6, 1.2, 'box', 0.03);
+      for (const s of [-1, 1]) {
+        B(TIMBER, s * 0.45, 1.25, 0, 0.1, 1.3, 0.1, 'box', 0.015);
+        bar(TIMBER, [s * 0.45, 1.5, 0], [s * 0.14, 1.84, 0], 0.07);
+      }
+      B(TIMBER, 0, 1.88, 0, 1.14, 0.1, 0.12, 'box', 0.015);
+      rod(BRASS, [0, 1.84, 0], [0, 1.68, 0], 0.035);
+      b.add(bell, BRASS, at(span(bell, [0, 1.7, 0], [0, 1.2, 0], 0.25)), 'smooth', 0.02);
+      E(BRASS, 0, 1.7, 0, 0.11, 0.07, 0.11, 'none');
+      C(0xe8c56a, 0, 1.225, 0, 0.258, 0.05, 'none');
+      E(tone(BRASS, 0.7), 0, 1.14, 0, 0.07, 0.07, 0.07, 'smooth', 0.01);
+      rod(0xfff1c9, [0, 1.1, 0], [0, 0.82, 0], 0.016);
+      E(0xfff1c9, 0, 0.8, 0, 0.04, 0.045, 0.04, 'none');
+      B(0xfff6e0, -0.45, 1.3, 0.062, 0.4, 0.25, 0.02, 'box', 0.01);
+      kit?.sign(
+        'PLEASE DO NOT RING AFTER TEN',
+        at(trs(-0.45, 1.3, 0.074)),
+        0.38,
+        0.23,
+        0xe03131,
+        0xfff6e0,
+      );
+      return true;
+    }
+    // A dock crane, on four pillars: each pillar with the look is a yellow leg with hazard chevrons (the pillar's own
+    // block, to PROP_TOP) and a lattice above it to 9 m. The leg at the low-x, low-z corner of a rectangle of four draws
+    // what joins them: portal girders, and either a machinery house with a boom raked up over the water and a hook hanging
+    // from its tip, or (legs 30 m apart or more: a gantry over a container stack) a trolley and spreader under the girder.
+    // All of that is overhead and thin: it blocks nothing.
+    case 'crane': {
+      if (p.type !== 'pillar') return false;
+      yaw = 0;
+      const c = col ?? 0xf2c14e,
+        SH = 0xc99a3a,
+        GLASS = 0x3b3a66,
+        leg = Math.min(p.w, p.d) * T * 0.45,
+        Y = 9,
+        mine = (q: Prop) =>
+          q !== p &&
+          q.look === 'crane' &&
+          q.type === 'pillar' &&
+          (q.lv ?? 0) === lv0 &&
+          q.w === p.w &&
+          q.d === p.d;
+      B(SH, 0, 0.1, 0, leg + 0.2, 0.2, leg + 0.2, 'box', 0.02);
+      B(c, 0, CEIL_H / 2, 0, leg, CEIL_H, leg, 'box');
+      for (let j = 0; j < 4; j++)
+        for (const y of [0.45, 0.95])
+          b.add(
+            cube,
+            DK,
+            at(
+              trs(0, 0, 0, 0, (j * Math.PI) / 2, 0).mul(
+                trs(0, y, leg / 2 + 0.008, 0, 0, 0.785, leg * 0.86, 0.16, 0.012),
+              ),
+            ),
+            'none',
+          );
+      const hh = leg / 2 - 0.07,
+        CORNERS = [
+          [1, 1],
+          [-1, 1],
+          [-1, -1],
+          [1, -1],
+        ];
+      for (let j = 0; j < 4; j++) {
+        const [ax, az] = CORNERS[j],
+          [bx, bz] = CORNERS[(j + 1) % 4];
+        bar(c, [ax * hh, CEIL_H, az * hh], [ax * hh, Y, az * hh], 0.13);
+        for (let i = 0; i < 3; i++) {
+          const ya = CEIL_H + (i * (Y - CEIL_H)) / 3,
+            yb = CEIL_H + ((i + 1) * (Y - CEIL_H)) / 3;
+          bar(
+            SH,
+            i % 2 ? [bx * hh, ya, bz * hh] : [ax * hh, ya, az * hh],
+            i % 2 ? [ax * hh, yb, az * hh] : [bx * hh, yb, bz * hh],
+            0.07,
+          );
+        }
+      }
+      /** The nearest other leg in the same row (dx) or column (dz), within 25 tiles. */
+      const near = (alongX: boolean): Prop | null => {
+        let best: Prop | null = null,
+          bd = 26;
+        for (const q of props) {
+          if (!mine(q) || (alongX ? q.z !== p.z || q.x === p.x : q.x !== p.x || q.z === p.z))
+            continue;
+          const d = Math.abs(alongX ? q.x - p.x : q.z - p.z);
+          if (d < bd) [best, bd] = [q, d];
+        }
+        return best;
+      };
+      const qx = near(true),
+        qz = near(false);
+      if (
+        !qx ||
+        !qz ||
+        qx.x < p.x ||
+        qz.z < p.z ||
+        !props.some((q) => mine(q) && q.x === qx.x && q.z === qz.z)
+      )
+        return true;
+      const sx = (qx.x - p.x) * T,
+        sz = (qz.z - p.z) * T,
+        mx = sx / 2,
+        mz = sz / 2,
+        alongX = sx >= sz;
+      for (const z of [0, sz]) B(c, mx, Y + 0.3, z, sx + leg, 0.6, 0.5, 'box');
+      for (const x of [0, sx]) B(c, x, Y + 0.3, mz, 0.5, 0.6, sz + leg, 'box');
+      if (Math.max(sx, sz) >= 30) {
+        // A gantry: a trolley on the long girders' middle, a spreader on four cables under it.
+        B(SH, mx, Y + 0.3, mz, alongX ? 0.6 : sx, 0.5, alongX ? sz : 0.6);
+        B(c, mx, Y - 0.38, mz, 2.4, 0.76, 2.0, 'box');
+        B(GLASS, mx, Y - 0.4, mz, 2.44, 0.4, 1.2);
+        for (const a of [-1, 1])
+          for (const e of [-1, 1])
+            rod(
+              DK,
+              [mx + a * 0.9, Y - 0.76, mz + e * 0.7],
+              [mx + a * 0.9, Y - 3.6, mz + e * 0.7],
+              0.03,
+            );
+        B(SH, mx, Y - 3.7, mz, alongX ? 2.2 : 5.6, 0.24, alongX ? 5.6 : 2.2, 'box', 0.025);
+        E(0xff3344, mx, Y + 0.72, mz, 0.16, 0.16, 0.16, 'smooth', 0.015);
+        const lamp = at(trs(mx, Y + 0.8, mz)).getTranslation();
+        kit?.blink(lamp.x, lamp.y, lamp.z, 2.2, 0xff3344);
+        return true;
+      }
+      // The house on two cross girders, a window band round it, a flat roof.
+      const hx = alongX ? Math.min(6, sx) : Math.min(3, sx),
+        hz = alongX ? Math.min(3, sz) : Math.min(6, sz);
+      for (const s of [-1, 1])
+        if (alongX) B(SH, mx + (s * hx) / 2, Y + 0.3, mz, 0.4, 0.5, sz);
+        else B(SH, mx, Y + 0.3, mz + (s * hz) / 2, sx, 0.5, 0.4);
+      B(SH, mx, Y + 0.64, mz, hx + 0.8, 0.1, hz + 0.8);
+      B(c, mx, Y + 2.7, mz, hx, 4, hz, 'box', 0.04);
+      B(GLASS, mx, Y + 3.3, mz, hx + 0.04, 0.9, hz * 0.7);
+      B(GLASS, mx, Y + 3.3, mz, hx * 0.8, 0.9, hz + 0.04);
+      B(SH, mx, Y + 4.8, mz, hx + 0.4, 0.2, hz + 0.4, 'box', 0.03);
+      // The boom, toward the nearest water (or the map's edge) within 24 tiles of the portal's middle; else south.
+      let dir = [0, 1],
+        bestD = 25;
+      const tcx = Math.floor(p.x + p.w / 2 + (qx.x - p.x) / 2),
+        tcz = Math.floor(p.z + p.d / 2 + (qz.z - p.z) / 2);
+      if (kit?.water)
+        for (const d of [
+          [0, 1],
+          [0, -1],
+          [1, 0],
+          [-1, 0],
+        ])
+          for (let s = 1; s < bestD; s++)
+            if (kit.water(tcx + d[0] * s, tcz + d[1] * s)) {
+              [dir, bestD] = [d, s];
+              break;
+            }
+      const [ax, az] = dir,
+        reach = ax ? hx / 2 : hz / 2,
+        BL = 16,
+        ca = Math.cos((35 * Math.PI) / 180),
+        sa = Math.sin((35 * Math.PI) / 180),
+        on = (u: number, v: number, o = 0): V3 => [
+          mx + ax * (reach + u) - az * o,
+          Y + 1.0 + v,
+          mz + az * (reach + u) + ax * o,
+        ],
+        along = (t: number, o = 0): V3 => on(t * ca, t * sa, o);
+      for (const o of [-0.8, 0.8]) {
+        bar(c, along(0, o), along(BL, o), 0.3, 'box', 0.03);
+        rod(DK, on(-0.6, 6.4, o * 0.5), along(BL * 0.66, o), 0.035);
+        bar(SH, on(-0.2, 3.8, o * 0.5), on(-0.6, 6.4, o * 0.5), 0.16);
+        bar(SH, on(-reach * 1.6, 3.8, o * 0.5), on(-0.6, 6.4, o * 0.5), 0.1);
+      }
+      for (let t = 2; t < BL; t += 2) {
+        bar(SH, along(t, -0.8), along(t, 0.8), 0.12);
+        bar(SH, along(t, t % 4 ? -0.8 : 0.8), along(t + 2, t % 4 ? 0.8 : -0.8), 0.08);
+      }
+      bar(SH, along(BL, -0.8), along(BL, 0.8), 0.2);
+      const tip = along(BL);
+      for (const o of [-0.25, 0.25])
+        rod(DK, along(BL - 0.2, o), [tip[0] - az * o, tip[1] - 6, tip[2] + ax * o], 0.03);
+      B(DK, tip[0], tip[1] - 6.3, tip[2], 0.7, 0.6, 0.4, 'box', 0.02);
+      B(c, tip[0], tip[1] - 6.3, tip[2], 0.72, 0.14, 0.42);
+      bar(DK, [tip[0], tip[1] - 6.6, tip[2]], [tip[0], tip[1] - 7.1, tip[2]], 0.1);
+      bar(DK, [tip[0], tip[1] - 7.1, tip[2]], [tip[0] + 0.28, tip[1] - 7.0, tip[2]], 0.1);
+      E(0xff3344, tip[0], tip[1] + 0.3, tip[2], 0.16, 0.16, 0.16, 'smooth', 0.015);
+      const lamp = at(trs(tip[0], tip[1] + 0.4, tip[2])).getTranslation();
+      kit?.blink(lamp.x, lamp.y, lamp.z, 2.2, 0xff3344);
+      // One lit pane on the boom's side of the house.
+      const pane = trs(
+        mx + ax * (hx / 2 + 0.03) - az * hx * 0.25,
+        Y + 3.3,
+        mz + az * (hz / 2 + 0.03) + ax * hz * 0.25,
+        0,
+        0,
+        0,
+        ax ? 0.02 : 1.0,
+        0.7,
+        ax ? 1.0 : 0.02,
+      );
+      if (night > 0.3) lit(cube, 0xffe9b0, pane);
+      else b.add(cube, 0xffe9b0, at(pane), 'none');
+      return true;
+    }
+    // A pallet of pillows: bales in clear wrap stacked on the pallet's slab, a pink printed band round each stack, one
+    // bale askew and one pillow slid off onto the ground. Low (1.2 m): the pallet is a see-through type.
+    case 'pillows': {
+      if (p.type !== 'pallet') return false;
+      const S = Math.min(wid, len) - 0.6,
+        PIL = [0xfff8f4, 0xdbe7ff, 0xffe0ec, 0xfff3d6],
+        bw = S * 0.44,
+        k0 = hash2(p.x * 5 + 3, p.z * 7 + 1);
+      yaw = p.rot ?? 0;
+      B(0xb5894f, 0, 0.12, 0, S, 0.1, S, 'box', 0.02);
+      for (const s of [-1, 0, 1]) B(0x96652f, s * (S / 2 - 0.1), 0.035, 0, 0.16, 0.07, S - 0.04);
+      let i = 0;
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1]) {
+          const kk = hash2(p.x * 3 + i * 7, p.z * 11 + i * 3),
+            tiers = (i + Math.floor(k0 * 4)) % 2 ? 2 : 1,
+            x = sx * S * 0.25,
+            z = sz * S * 0.25;
+          for (let t = 0; t < tiers; t++)
+            b.add(
+              bag,
+              PIL[(i + t + Math.floor(k0 * 4)) % 4],
+              at(
+                trs(
+                  x,
+                  0.17 + 0.25 + t * 0.5,
+                  z,
+                  0,
+                  i === 1 && t === tiers - 1 ? 0.3 : (kk - 0.5) * 0.08,
+                  0,
+                  bw / 2,
+                  0.26,
+                  bw / 2,
+                ),
+              ),
+              'smooth',
+              0.025,
+            );
+          const by = 0.17 + tiers * 0.25;
+          B(0xe64980, x, by, z, bw + 0.02, 0.25, bw + 0.02);
+          kit?.sign(
+            "PILLOWS FOR PLUMLEY'S",
+            at(trs(x, by, z + sz * (bw / 2 + 0.014), 0, sz > 0 ? 0 : Math.PI, 0)),
+            bw * 0.9,
+            0.2,
+            0xfff1c9,
+            0xe64980,
+          );
+          i++;
+        }
+      b.add(
+        bag,
+        PIL[0],
+        at(trs(S / 2 + 0.05, 0.09, S * 0.1, 0, 0.5, 0, 0.2, 0.09, 0.3)),
+        'smooth',
+        0.015,
+      );
+      return true;
+    }
+    // A leaking valve: the valve as it is, with a split flange a little way along its pipe, a lavender stain down the
+    // pipe's side, a drip and a small puddle, and a wisp of the fog leaking up out of the split (the world keeps it low).
+    case 'leak': {
+      if (p.type !== 'valve') return false;
+      const LAV = 0xc9a8ff;
+      b.add(cyl, STEEL, at(trs(0, 0.6, 0, Math.PI / 2, 0, 0, 0.35, 1.9, 0.35)), 'smooth');
+      C(0xff6b6b, 0, 1.25, 0, 0.55, 0.08, 'none');
+      C(STEEL, 0, 1.0, 0, 0.08, 0.5, 'none');
+      for (const dz of [-0.07, 0.07])
+        b.add(
+          cyl,
+          0x6f7388,
+          at(trs(0, 0.6, 0.45 + dz, Math.PI / 2, 0, 0, 0.43, 0.08, 0.43)),
+          'smooth',
+          0.015,
+        );
+      b.add(cyl, DK, at(trs(0, 0.6, 0.45, Math.PI / 2, 0, 0, 0.355, 0.06, 0.355)), 'none');
+      E(LAV, 0.3, 0.48, 0.45, 0.09, 0.3, 0.14, 'none');
+      E(LAV, -0.05, 0.93, 0.45, 0.16, 0.05, 0.1, 'none');
+      rod(LAV, [0.24, 0.3, 0.45], [0.24, 0.05, 0.45], 0.02);
+      E(LAV, 0.24, 0.16, 0.45, 0.035, 0.05, 0.035, 'none');
+      b.add(cyl, LAV, at(trs(0.3, 0.012, 0.5, 0, 0.4, 0, 0.5, 0.02, 0.34)), 'none');
+      if (fog) {
+        const m = at(trs(0, 1.0, 0.45)).getTranslation(),
+          v = at(trs(0.25, 1.9, 0.75))
+            .getTranslation()
+            .sub(m)
+            .normalize();
+        fog.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
+      }
+      return true;
+    }
+    // A big red button: the lever's pedestal with a sloping yellow top plate in black chevrons, one very large red dome
+    // on a dark collar, its clear guard flipped up behind it, a white-on-red plate on the front (the open side, or `rot`).
+    case 'redbutton': {
+      if (p.type !== 'lever') return false;
+      faceOut();
+      const c = col ?? 0x6f7f9a,
+        RED = 0xe03131,
+        P = trs(0, 1.17, 0, -0.35, 0, 0),
+        on = (m: pc.Mat4) => at(P.clone().mul(m));
+      B(0x3a3554, 0, 0.05, 0, 0.94, 0.1, 0.64);
+      B(c, 0, 0.6, 0, 0.9, 1.0, 0.6, 'box');
+      B(c, 0, 1.14, 0.13, 0.86, 0.14, 0.3);
+      b.add(cube, 0xffd43b, on(trs(0, 0, 0, 0, 0, 0, 0.9, 0.06, 0.66)), 'box', 0.02);
+      for (const s of [-1, 1])
+        for (let i = -1; i <= 1; i++)
+          b.add(
+            cube,
+            DK,
+            on(trs(s * 0.36, 0.034, i * 0.2, 0, s * 0.6, 0, 0.06, 0.012, 0.2)),
+            'none',
+          );
+      b.add(cyl, DK, on(trs(0, 0.06, -0.02, 0, 0, 0, 0.23, 0.07, 0.23)), 'smooth', 0.015);
+      b.add(ball, RED, on(trs(0, 0.11, -0.02, 0, 0, 0, 0.2, 0.14, 0.2)), 'smooth', 0.015);
+      b.add(ball, 0xff6b6b, on(trs(-0.05, 0.2, -0.06, 0, 0, 0, 0.08, 0.035, 0.08)), 'none');
+      b.add(cube, 0xbfe6ff, on(trs(0, 0.25, 0.27, -0.2, 0, 0, 0.52, 0.46, 0.02)), 'box', 0.012);
+      B(tone(RED, 0.6), 0, 0.72, -0.306, 0.74, 0.24, 0.012);
+      kit?.sign('LOWER BRIDGE', at(trs(0, 0.72, -0.314, 0, Math.PI, 0)), 0.7, 0.2, 0xffffff, RED);
+      return true;
+    }
+    // Logs. A stack: a pyramid of logs lying along the footprint, pale round ends showing, between four stakes, two
+    // chains over the top. Or, on a footprint one tile wide and at most three long that is given a `rot`: one fallen
+    // trunk, its root plate at one end and a pine's cones lying along the other.
+    case 'logs': {
+      if (p.type !== 'tank') return false;
+      const BK = col !== undefined ? [tone(col, 0.8), tone(col, 0.92)] : [0x7a4f35, 0x8a5a3c],
+        END = 0xd9b88a,
+        RING = 0xb08a5a;
+      if (wid <= T && len <= 3 * T && p.rot !== undefined) {
+        const L = len - 0.5;
+        b.add(
+          cyl,
+          BK[0],
+          at(trs(0, 0.36, 0.1, Math.PI / 2, 0, 0, 0.35, L - 0.3, 0.35)),
+          'smooth',
+          0.03,
+        );
+        E(0x4a3528, 0, 0.55, -L / 2 + 0.22, 0.55, 0.55, 0.2, 'smooth', 0.03);
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2 + 0.4;
+          rod(
+            0x5a3d28,
+            [0, 0.6, -L / 2 + 0.1],
+            [Math.cos(a) * 0.62, Math.max(0.05, 0.55 + Math.sin(a) * 0.6), -L / 2 + 0.02],
+            0.05,
+          );
+        }
+        for (let i = 0; i < 3; i++)
+          b.add(
+            cone,
+            i === 1 ? 0x3f8f5f : 0x357f55,
+            at(
+              trs(
+                0,
+                0.42 + i * 0.02,
+                L / 2 - 1.6 + i * 0.55,
+                Math.PI / 2,
+                0.4 * i,
+                0,
+                0.75 - i * 0.14,
+                1.1,
+                0.75 - i * 0.14,
+              ),
+            ),
+            'smooth',
+            0.04,
+          );
+        return true;
+      }
+      const R = 0.28,
+        n0 = Math.max(2, Math.floor((wid - 0.28) / (2 * R))),
+        rows = Math.min(5, n0),
+        L = len - 0.4,
+        dy = R * 1.74;
+      for (let r = 0; r < rows; r++)
+        for (let i = 0; i < n0 - r; i++) {
+          const k = hash2(p.x * 7 + i * 3 + r * 11, p.z * 5 + r * 7 + i),
+            x = (i - (n0 - r - 1) / 2) * 2 * R,
+            y = R + r * dy,
+            li = L - k * 0.3,
+            z = (hash2(p.x + i * 5, p.z * 3 + r) - 0.5) * 0.14;
+          b.add(
+            cyl,
+            BK[(i + r) % 2],
+            at(trs(x, y, z, Math.PI / 2, 0, 0, R, li, R)),
+            'smooth',
+            0.025,
+          );
+          for (const s of [-1, 1]) {
+            b.add(
+              cyl,
+              END,
+              at(trs(x, y, z + s * (li / 2 + 0.004), Math.PI / 2, 0, 0, R - 0.04, 0.012, R - 0.04)),
+              'none',
+            );
+            b.add(
+              cyl,
+              RING,
+              at(trs(x, y, z + s * (li / 2 + 0.012), Math.PI / 2, 0, 0, R * 0.5, 0.012, R * 0.5)),
+              'none',
+            );
+            b.add(
+              cyl,
+              END,
+              at(trs(x, y, z + s * (li / 2 + 0.02), Math.PI / 2, 0, 0, R * 0.34, 0.012, R * 0.34)),
+              'none',
+            );
+          }
+        }
+      const xs = n0 * R + 0.07,
+        topY = R + (rows - 1) * dy + R,
+        tx = (n0 - rows) * R + 0.05;
+      for (const sz of [-1, 1]) {
+        for (const sx of [-1, 1])
+          B(0x54506e, sx * xs, 1.2, sz * L * 0.3, 0.12, 2.4, 0.12, 'box', 0.015);
+        const z = sz * L * 0.3 + 0.2;
+        rod(DK, [-xs, 0.9, z], [-tx, topY + 0.02, z], 0.02);
+        rod(DK, [-tx, topY + 0.02, z], [tx, topY + 0.02, z], 0.02);
+        rod(DK, [tx, topY + 0.02, z], [xs, 0.9, z], 0.02);
+      }
+      return true;
+    }
+    // Pell's limo: a long, low white saloon with a strip of black glass, chrome bumpers and a PELL 1 plate, the rear
+    // kerb-side door ajar on a lavender seat with a small open gift box on it. (The door stays inside the footprint.)
+    case 'limo': {
+      if (p.type !== 'car') return false;
+      const c = col ?? 0xf2f0f6,
+        CHROME = 0xc9cfe0,
+        BLACK = 0x1f1a33,
+        l = Math.min(len - 0.4, 5.6),
+        cl = l * 0.64,
+        zc = l * 0.045,
+        zd = zc + cl / 2 - 1.25; // the rear door's front edge
+      sub = trs(-0.1, 0, 0);
+      B(c, 0, 0.65, 0, 1.7, 0.7, l, 'box');
+      B(c, 0, 1.17, zc, 1.5, 0.36, cl, 'box');
+      B(BLACK, 0, 1.15, zc, 1.52, 0.24, cl - 0.3);
+      B(BLACK, 0, 1.15, zc, 1.3, 0.24, cl + 0.02);
+      B(CHROME, 0, 0.99, 0, 1.72, 0.03, l * 0.96);
+      for (const s of [-1, 1]) {
+        B(CHROME, 0, 0.38, s * (l / 2 + 0.02), 1.76, 0.16, 0.12, 'box', 0.02);
+        for (const e of [-1, 1]) {
+          wheel(DK, s * 0.85, 0.34, e * (l / 2 - 0.9), 0.34, 0.26);
+          wheel(CHROME, s * 0.99, 0.34, e * (l / 2 - 0.9), 0.16, 0.02, 'none');
+        }
+        B(0xfff3a8, s * 0.6, 0.72, -l / 2 - 0.01, 0.3, 0.14, 0.05);
+        B(0xff4d5e, s * 0.6, 0.76, l / 2 + 0.01, 0.34, 0.1, 0.05);
+      }
+      B(CHROME, 0, 0.62, -l / 2 - 0.012, 0.7, 0.2, 0.03);
+      for (const s of [-1, 1]) {
+        B(CREAM, 0, 0.6, s * (l / 2 + 0.088), 0.5, 0.16, 0.012);
+        kit?.sign(
+          'PELL 1',
+          at(trs(0, 0.6, s * (l / 2 + 0.096), 0, s < 0 ? Math.PI : 0, 0)),
+          0.46,
+          0.13,
+          DK,
+          CREAM,
+        );
+      }
+      // The open doorway (kerb side: local +x), the seat and the gift box in it, the door on its front hinge.
+      B(DK, 0.856, 0.84, zd + 0.42, 0.012, 0.86, 0.8);
+      B(0xc9a8ff, 0.864, 0.66, zd + 0.42, 0.012, 0.22, 0.72);
+      B(0xc9a8ff, 0.864, 0.98, zd + 0.68, 0.012, 0.42, 0.2);
+      B(0x8f61bd, 0.88, 0.85, zd + 0.3, 0.03, 0.16, 0.2, 'box', 0.01);
+      b.add(cube, 0x8f61bd, at(trs(0.88, 0.97, zd + 0.24, 0.5, 0, 0, 0.03, 0.03, 0.2)), 'none');
+      B(CREAM, 0.9, 0.84, zd + 0.42, 0.012, 0.08, 0.06);
+      const hinge = trs(0.87, 0.86, zd, 0, 0.35, 0);
+      b.add(cube, c, at(hinge.clone().mul(trs(0, 0, 0.4, 0, 0, 0, 0.05, 0.72, 0.8))), 'box', 0.02);
+      b.add(cube, BLACK, at(hinge.clone().mul(trs(0, 0.26, 0.4, 0, 0, 0, 0.06, 0.2, 0.7))), 'none');
+      sub = null;
+      return true;
+    }
+    // A flattened jungle gym: each pillar with the look is one bright tube post, straight to 1.4 m and then bent over
+    // its own way; rails sag to the ground between it and its nearest neighbours, with a few bent rungs, and the first
+    // post of the group has the slide lying on its side by it. (The pillar's block is more than is drawn.)
+    case 'climber': {
+      if (p.type !== 'pillar') return false;
+      yaw = 0;
+      const c = col ?? 0xff8a5c,
+        k = hash2(p.x * 5 + 3, p.z * 7 + 1),
+        k2 = hash2(p.x * 11 + 1, p.z * 3 + 5),
+        th = ((25 + k * 25) * Math.PI) / 180,
+        dirA = k2 * Math.PI * 2,
+        tip: V3 = [
+          Math.cos(dirA) * Math.sin(th) * 1.3,
+          1.4 + Math.cos(th) * 1.3,
+          Math.sin(dirA) * Math.sin(th) * 1.3,
+        ],
+        mine = (q: Prop) =>
+          q !== p && q.look === 'climber' && q.type === 'pillar' && (q.lv ?? 0) === lv0,
+        after = (q: Prop) => q.z > p.z || (q.z === p.z && q.x > p.x);
+      C(0x54506e, 0, 0.04, 0, 0.16, 0.08, 'none');
+      rod(c, [0, 0, 0], [0, 1.42, 0], 0.07, 'smooth');
+      rod(c, [0, 1.4, 0], tip, 0.07, 'smooth');
+      E(c, 0, 1.4, 0, 0.075, 0.075, 0.075, 'none');
+      const near = props
+        .filter((q) => mine(q) && Math.hypot(q.x - p.x, q.z - p.z) <= 6)
+        .sort((a, e) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(e.x - p.x, e.z - p.z))
+        .slice(0, 2);
+      for (const q of near) {
+        if (!after(q)) continue;
+        const dx = (q.x - p.x) * T,
+          dz = (q.z - p.z) * T,
+          kk = hash2(p.x + q.x * 3, p.z + q.z * 7),
+          m1: V3 = [dx * (0.4 + kk * 0.2), 0.05, dz * (0.4 + kk * 0.2)],
+          m2: V3 = [dx * 0.5 + dz * 0.08, 0.05, dz * 0.5 - dx * 0.08];
+        rod(lift(c, 0.3), [0, 1.2, 0], m1, 0.03);
+        rod(lift(c, 0.3), m1, [dx, 1.2, dz], 0.03);
+        rod(lift(c, 0.3), [0, 0.7, 0], m2, 0.03);
+        rod(lift(c, 0.3), m2, [dx, 0.7, dz], 0.03);
+        for (const t of [0.12, 0.2, 0.86])
+          rod(
+            0xffd43b,
+            [dx * t, 1.2 - (1.15 * Math.min(t, 1 - t)) / 0.45, dz * t],
+            [dx * t + 0.05, Math.max(0.05, 0.7 - (0.65 * Math.min(t, 1 - t)) / 0.5), dz * t + 0.05],
+            0.022,
+          );
+      }
+      if (!props.some((q) => mine(q) && !after(q) && Math.hypot(q.x - p.x, q.z - p.z) <= 6)) {
+        const s = trs(0.5, 0, 0, 0, (k - 0.5) * 0.6, 0);
+        b.add(
+          cube,
+          0xffd43b,
+          at(s.clone().mul(trs(0, 0.27, 0, 0, 0, 0, 0.06, 0.5, 1.7))),
+          'box',
+          0.02,
+        );
+        for (const y of [0.04, 0.5])
+          b.add(
+            cube,
+            0xffd43b,
+            at(s.clone().mul(trs(-0.11, y, 0, 0, 0, 0, 0.22, 0.05, 1.7))),
+            'box',
+            0.015,
+          );
+      }
+      return true;
+    }
+    // Bed frames off a lorry: a short stack of flat slatted frames slid a little apart on two bearers, the top one
+    // tilted, one headboard hoop standing at the end, a strap and a lavender shipping tag. No mattress. Nothing over
+    // the bed's 0.85 m (PROP_TOP); a long footprint takes a stack to every 2 m.
+    case 'bedframes': {
+      if (p.type !== 'bed') return false;
+      const PINE = 0xd9b07a,
+        SLAT = 0xe8c99a,
+        n = Math.max(1, Math.floor(len / 1.95)),
+        fw = Math.min(0.95, wid - 0.5);
+      for (let j = 0; j < n; j++) {
+        const kj = hash2(p.x * 3 + j * 7, p.z * 5 + j),
+          cnt = j === 0 ? 3 : 2,
+          z0 = (j - (n - 1) / 2) * (len / n);
+        sub = trs((kj - 0.5) * 0.3, 0, z0, 0, (kj - 0.5) * 0.12, 0);
+        for (const s of [-1, 1]) B(0x8a6a48, 0, 0.05, s * 0.6, fw + 0.2, 0.1, 0.1);
+        for (let i = 0; i < cnt; i++) {
+          const top = i === cnt - 1,
+            f = trs(
+              [0, 0.07, -0.05][i],
+              0.16 + i * 0.14 + (top ? 0.09 : 0),
+              [-0.06, 0.05, -0.02][i],
+              0,
+              0,
+              top ? 0.21 : 0,
+            );
+          for (const s of [-1, 1]) {
+            b.add(
+              cube,
+              PINE,
+              at(f.clone().mul(trs(s * (fw / 2 - 0.04), 0, 0, 0, 0, 0, 0.08, 0.12, 1.84))),
+              'box',
+              0.012,
+            );
+            b.add(
+              cube,
+              PINE,
+              at(f.clone().mul(trs(0, 0, s * 0.88, 0, 0, 0, fw - 0.16, 0.12, 0.08))),
+              'none',
+            );
+            b.add(
+              cube,
+              STEEL,
+              at(f.clone().mul(trs(s * (fw / 2 - 0.04), 0, s * 0.88, 0, 0, 0, 0.1, 0.13, 0.1))),
+              'none',
+            );
+            b.add(
+              cube,
+              STEEL,
+              at(f.clone().mul(trs(s * (fw / 2 - 0.04), 0, -s * 0.88, 0, 0, 0, 0.1, 0.13, 0.1))),
+              'none',
+            );
+          }
+          for (let q = 0; q < 7; q++)
+            b.add(
+              cube,
+              SLAT,
+              at(f.clone().mul(trs(0, 0.03, -0.72 + q * 0.24, 0, 0, 0, fw - 0.16, 0.03, 0.1))),
+              'none',
+            );
+        }
+        if (j === 0) {
+          for (const s of [-1, 1])
+            B(PINE, s * (fw / 2 - 0.02), 0.475, -0.98, 0.07, 0.75, 0.07, 'box', 0.012);
+          B(PINE, 0, 0.8, -0.98, fw, 0.1, 0.06, 'box', 0.012);
+          B(PINE, 0, 0.5, -0.98, fw - 0.1, 0.06, 0.04);
+        }
+        B(0xfff1c9, 0, 0.3, 0.4, fw + 0.14, 0.44, 0.05);
+        B(0xb79be0, fw / 2 + 0.076, 0.32, 0.4, 0.012, 0.2, 0.2);
+        B(0xffffff, fw / 2 + 0.084, 0.32, 0.4, 0.012, 0.04, 0.2);
+      }
+      sub = null;
+      return true;
+    }
+    // A sofa: low, fat and round-armed, its middle sagging, a lavender Snoozle cushion in one corner and a cream card
+    // with three underlinings on the back. One to every two tiles of the bench's length; the back is on the side away
+    // from open floor (or `rot`), as the bench's is.
+    case 'sofa': {
+      if (p.type !== 'bench') return false;
+      if (p.rot === undefined) {
+        const s = openSide(),
+          alongX = p.w >= p.d;
+        yaw = (alongX ? Math.PI / 2 : 0) + ((alongX ? s < 0 : s > 0) ? Math.PI : 0);
+      }
+      const c = col ?? 0xd9a441,
+        cu = lift(c, 0.25),
+        n = len <= 6.1 ? 1 : Math.round(len / 4),
+        L = len / n - 0.6;
+      for (let j = 0; j < n; j++) {
+        sub = trs(0, 0, (j - (n - 1) / 2) * (len / n));
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1]) B(DK, sx * 0.38, 0.03, sz * (L / 2 - 0.16), 0.1, 0.06, 0.1);
+        B(c, 0, 0.17, 0, 0.95, 0.24, L, 'box');
+        B(0x8a5a2c, -0.48, 0.28, 0, 0.012, 0.03, L - 0.5);
+        const nc = Math.max(2, Math.round((L - 0.6) / 1.1)),
+          cw = (L - 0.6) / nc;
+        for (let i = 0; i < nc; i++) {
+          const z = -(L - 0.6) / 2 + (i + 0.5) * cw,
+            dip = nc > 2 ? (i > 0 && i < nc - 1 ? 0.07 : 0) : 0.03;
+          B(cu, -0.1, 0.35 - dip, z, 0.7, 0.14, cw - 0.04, 'box', 0.02);
+          E(cu, -0.1, 0.41 - dip, z, 0.32, 0.045, cw * 0.44, 'none');
+          b.add(cube, c, at(trs(0.33, 0.6, z, 0, 0, -0.14, 0.26, 0.6, cw - 0.03)), 'box', 0.025);
+        }
+        for (const s of [-1, 1]) {
+          B(c, 0, 0.3, s * (L / 2 - 0.15), 0.95, 0.36, 0.3, 'box', 0.02);
+          b.add(
+            cyl,
+            c,
+            at(trs(0, 0.47, s * (L / 2 - 0.15), 0, 0, Math.PI / 2, 0.19, 0.95, 0.19)),
+            'smooth',
+            0.025,
+          );
+        }
+        if (j === 0) {
+          E(0xb79be0, 0.08, 0.58, L / 2 - 0.52, 0.13, 0.19, 0.2, 'smooth', 0.015);
+          B(0xfff6e0, 0.165, 0.74, -L * 0.14, 0.012, 0.2, 0.3);
+          for (let i = 0; i < 3; i++) B(DK, 0.157, 0.71 - i * 0.03, -L * 0.14, 0.012, 0.012, 0.22);
+        }
+      }
+      sub = null;
+      return true;
+    }
+    // A coin telescope: the beacon's base (PROP_TOP) in sea-front teal, a steel pedestal, and on a yoke a fat cream tube
+    // tilted up a little and aimed along `rot` (0 = +z), its eyepiece at a chibi's eye height; a coin box and a plaque.
+    case 'telescope': {
+      if (p.type !== 'beacon') return false;
+      yaw = p.rot ?? 0;
+      const c = col ?? 0x3fb8a8,
+        Tm = trs(0, 1.4, 0, -0.175, 0, 0),
+        on = (m: pc.Mat4) => at(Tm.clone().mul(m));
+      B(c, 0, 0.3, 0, 1.2, 0.6, 1.2, 'box', 0.03);
+      C(STEEL, 0, 0.9, 0, 0.16, 0.6, 'smooth', 0.02);
+      B(0x54506e, 0, 1.24, 0, 0.36, 0.18, 0.2, 'box', 0.015);
+      b.add(
+        cyl,
+        0xf4f0f8,
+        on(trs(0, 0, 0.05, Math.PI / 2, 0, 0, 0.15, 0.75, 0.15)),
+        'smooth',
+        0.02,
+      );
+      b.add(cyl, c, on(trs(0, 0, 0.22, Math.PI / 2, 0, 0, 0.157, 0.12, 0.157)), 'none');
+      b.add(cyl, DK, on(trs(0, 0, -0.38, Math.PI / 2, 0, 0, 0.06, 0.14, 0.06)), 'smooth', 0.012);
+      b.add(cyl, DK, on(trs(0, 0, 0.43, Math.PI / 2, 0, 0, 0.125, 0.012, 0.125)), 'none');
+      B(0xffd43b, 0.22, 1.0, 0, 0.2, 0.22, 0.2, 'box', 0.012);
+      B(DK, 0.22, 1.06, -0.104, 0.1, 0.02, 0.012);
+      B(tone(CREAM, 0.8), 0, 0.36, -0.606, 0.56, 0.26, 0.012);
+      kit?.sign(
+        'PILLOW POINT 6 MILES',
+        at(trs(0, 0.36, -0.614, 0, Math.PI, 0)),
+        0.52,
+        0.22,
+        DK,
+        CREAM,
+      );
+      return true;
+    }
+    // Lou's mattress: the bed without its bedstead. Two mattresses on the ground, one on the other a little askew, in
+    // the cream ticking with lavender and sky stripes of his lorry's load (world.ts, the 'boss' door's heap), and a
+    // pillow at the head (low-z or low-x) end. No legs and no gap. To the bed's height (PROP_TOP).
+    case 'mattress': {
+      if (p.type !== 'bed') return false;
+      const TICK = 0xfff3d6,
+        mw = wid * 0.6,
+        ml = len * 0.9;
+      [0xb9a6ee, 0x8fd0ff].forEach((sc, i) => {
+        const f = trs(i * 0.06, 0.2 + i * 0.39, i * -0.05, 0, i * 0.07, 0);
+        b.add(cube, TICK, at(f.clone().mul(trs(0, 0, 0, 0, 0, 0, mw, 0.38, ml))), 'box', 0.035);
+        for (let q = 0; q < 5; q++)
+          b.add(
+            cube,
+            sc,
+            at(
+              f
+                .clone()
+                .mul(trs(0, 0, -ml / 2 + ((q + 0.5) * ml) / 5, 0, 0, 0, mw + 0.012, 0.392, 0.07)),
+            ),
+            'none',
+          );
+      });
+      b.add(
+        cube,
+        0xffffff,
+        at(trs(0.06, 0.815, -ml * 0.36, 0, 0.12, 0, mw * 0.55, 0.07, 0.5)),
+        'box',
+        0.015,
+      );
+      return true;
+    }
+    // A tow truck: the lorry's cab with an amber light bar, tool lockers down both sides of a low recovery body, a winch
+    // drum across the tail and a raked boom with a pulley, a cable and a hook. The cab is the low-z (low-x) end, or `rot`.
+    case 'towtruck': {
+      if (p.type !== 'truck') return false;
+      const c = col ?? 0xe8a33d,
+        w = Math.min(wid - 0.2, 2.5),
+        l = len - 0.3,
+        HV = 0xf2c230,
+        zb = -l / 2 + l * 0.26, // where the body starts
+        bl = l / 2 - zb;
+      B(DK, 0, 0.62, 0.1, w - 0.5, 0.26, l - 0.3);
+      B(tone(c, 0.82), 0, 1.3, -l / 2 + l * 0.13, w * 0.95, 1.8, l * 0.24, 'box');
+      B(0xbfe6ff, 0, 1.7, -l / 2 - 0.004, w * 0.8, 0.6, 0.05);
+      for (const s of [-1, 1]) {
+        B(0xbfe6ff, s * (w * 0.475 + 0.006), 1.7, -l / 2 + l * 0.13, 0.02, 0.5, l * 0.14);
+        B(0xfff3a8, s * w * 0.32, 0.8, -l / 2 - 0.012, 0.3, 0.18, 0.05);
+        for (const z of [-l * 0.34, l * 0.3]) wheel(DK, s * w * 0.43, 0.45, z, 0.45, 0.3);
+      }
+      B(0x3a3554, 0, 0.5, -l / 2 - 0.03, w + 0.02, 0.22, 0.14, 'box', 0.02);
+      B(DK, 0, 2.24, -l / 2 + l * 0.13, 1.2, 0.08, 0.3);
+      B(0xffb300, 0, 2.34, -l / 2 + l * 0.13, 1.1, 0.14, 0.24, 'box', 0.015);
+      // Body: a deck, a locker bank each side to 2.2 m with cream RECOVERY plates, a headboard behind the cab.
+      B(c, 0, 0.95, zb + bl / 2, w, 0.4, bl, 'box');
+      B(tone(c, 0.7), 0, 1.7, zb + 0.08, w, 1.9, 0.16, 'box', 0.02);
+      for (const s of [-1, 1]) {
+        B(0x54506e, s * (w / 2 - 0.3), 1.68, zb + bl * 0.42, 0.6, 1.06, bl * 0.7, 'box');
+        for (let i = 0; i < 2; i++) {
+          const z = zb + bl * (0.25 + i * 0.35);
+          B(CREAM, s * (w / 2 + 0.008), 1.7, z, 0.012, 0.5, bl * 0.3);
+          kit?.sign(
+            'RECOVERY',
+            at(trs(s * (w / 2 + 0.016), 1.7, z, 0, (s * Math.PI) / 2, 0)),
+            bl * 0.27,
+            0.22,
+            DK,
+            CREAM,
+          );
+        }
+      }
+      // Winch, boom, pulley, cable and hook; a length of cable lying off the tail.
+      b.add(
+        cyl,
+        0x8f93a8,
+        at(trs(0, 1.5, l / 2 - 0.45, 0, 0, Math.PI / 2, 0.35, 1.2, 0.35)),
+        'smooth',
+        0.025,
+      );
+      const top: V3 = [0, 2.9, l / 2 - 0.25];
+      for (const s of [-1, 1]) {
+        bar(HV, [s * 0.5, 2.2, zb + bl * 0.3], [s * 0.12, top[1], top[2]], 0.14, 'box', 0.02);
+        for (const t of [0.3, 0.6])
+          bar(
+            DK,
+            [
+              s * (0.5 - 0.38 * (t - 0.04)),
+              2.2 + 0.7 * (t - 0.04),
+              zb + bl * 0.3 + (top[2] - zb - bl * 0.3) * (t - 0.04),
+            ],
+            [
+              s * (0.5 - 0.38 * (t + 0.04)),
+              2.2 + 0.7 * (t + 0.04),
+              zb + bl * 0.3 + (top[2] - zb - bl * 0.3) * (t + 0.04),
+            ],
+            0.15,
+          );
+      }
+      wheel(DK, 0, top[1], top[2], 0.16, 0.12);
+      rod(DK, [0, 1.8, l / 2 - 0.45], top, 0.025);
+      rod(DK, top, [0, 1.55, l / 2 + 0.02], 0.025);
+      B(HV, 0, 1.45, l / 2 + 0.02, 0.16, 0.2, 0.1, 'box', 0.012);
+      bar(DK, [0, 1.35, l / 2 + 0.02], [0, 1.1, l / 2 + 0.02], 0.06);
+      bar(DK, [0, 1.1, l / 2 + 0.02], [0.12, 1.14, l / 2 + 0.02], 0.06);
+      rod(DK, [0.4, 0.03, l / 2 - 0.3], [0.6, 0.03, l / 2 + 0.1], 0.025);
+      return true;
+    }
+    // A forklift: a squat truck body with a rounded counterweight behind, a seat under an overhead guard, and a black
+    // mast holding a loaded pallet up on its forks, so what the truck type blocks (PROP_TOP) is filled.
+    case 'forklift': {
+      if (p.type !== 'truck') return false;
+      const c = col ?? 0xf2c14e,
+        w = Math.min(wid - 0.4, 2.4),
+        l = Math.min(len - 0.4, 5.5),
+        zm = -l / 2 + 1.7; // the mast
+      for (const s of [-1, 1]) {
+        wheel(DK, s * (w / 2 - 0.1), 0.3, zm + 0.5, 0.3, 0.3);
+        wheel(DK, s * (w / 2 - 0.2), 0.3, l / 2 - 0.6, 0.3, 0.26);
+      }
+      B(c, 0, 0.85, (zm + l / 2) / 2 + 0.1, w - 0.3, 1.1, l / 2 - zm - 0.3, 'box');
+      b.add(
+        ball,
+        0x54506e,
+        at(trs(0, 0.9, l / 2 - 0.5, 0, 0, 0, w / 2 - 0.1, 0.6, 0.5)),
+        'smooth',
+        0.03,
+      );
+      B(0x3a3554, 0, 1.5, zm + 1.3, 0.7, 0.2, 0.6, 'box', 0.02);
+      B(0x3a3554, 0, 1.8, zm + 1.56, 0.7, 0.6, 0.14, 'box', 0.02);
+      rod(DK, [0, 1.4, zm + 0.5], [0, 1.75, zm + 0.75], 0.03);
+      for (const s of [-1, 1]) {
+        rod(DK, [s * (w / 2 - 0.3), 1.4, zm + 0.35], [s * (w / 2 - 0.3), 2.3, zm + 0.55], 0.04);
+        rod(DK, [s * (w / 2 - 0.3), 1.4, l / 2 - 0.9], [s * (w / 2 - 0.3), 2.3, l / 2 - 1.1], 0.04);
+        B(DK, s * 0.45, 1.6, zm, 0.14, 3.0, 0.16, 'box', 0.02);
+        B(DK, s * 0.5, 1.22, zm - 0.75, 0.14, 0.07, 1.4);
+      }
+      B(DK, 0, 2.32, (zm + l / 2) / 2 - 0.25, w - 0.5, 0.06, l / 2 - zm - 0.9, 'box', 0.015);
+      B(DK, 0, 1.4, zm - 0.1, 1.1, 0.5, 0.06);
+      B(0xb5894f, 0, 1.33, zm - 0.8, Math.min(1.6, w - 0.3), 0.14, 1.3, 'box', 0.02);
+      for (let i = 0; i < 3; i++)
+        B(
+          i % 2 ? 0xf2e6c8 : 0xfff6e0,
+          (i - 1) * 0.06,
+          1.66 + i * 0.52,
+          zm - 0.8,
+          1.4 - i * 0.1,
+          0.5,
+          1.2 - i * 0.08,
+          'box',
+          0.02,
+        );
+      return true;
+    }
+    // A shop dummy in pyjamas: a featureless cream figure standing stiff on a round plinth, arms straight at its sides,
+    // a nightcap with a pompom, a price tag on the plinth. Rigid and faceless, so it is never taken for a walker.
+    case 'mannequin': {
+      if (p.type !== 'terminal') return false;
+      faceOut();
+      const k = hash2(p.x * 5 + 3, p.z * 7 + 1),
+        pj = col ?? [0xff8fc8, 0x9fe8d8, 0xffd43b, 0xb197fc, 0x8fd3ff][Math.floor(k * 5)],
+        DUM = 0xfff1e0;
+      C(0xe8e6f2, 0, 0.15, 0, 0.45, 0.3, 'smooth', 0.025);
+      C(0xc9c6d6, 0, 0.31, 0, 0.47, 0.03, 'none');
+      for (const s of [-1, 1]) {
+        C(pj, s * 0.11, 0.62, 0, 0.085, 0.6, 'smooth', 0.015);
+        E(DUM, s * 0.11, 0.35, -0.03, 0.08, 0.05, 0.12, 'smooth', 0.012);
+        C(pj, s * 0.3, 1.02, 0, 0.065, 0.56, 'smooth', 0.015);
+        E(DUM, s * 0.3, 0.71, 0, 0.06, 0.06, 0.06, 'none');
+      }
+      B(pj, 0, 1.1, 0, 0.46, 0.5, 0.28, 'box', 0.02);
+      for (let i = 0; i < 3; i++)
+        E(0xffffff, 0, 1.0 + i * 0.13, -0.145, 0.025, 0.025, 0.012, 'none');
+      B(lift(pj, 0.5), 0, 1.33, -0.02, 0.3, 0.06, 0.26);
+      E(DUM, 0, 1.52, 0, 0.2, 0.2, 0.2, 'smooth', 0.02);
+      b.add(cone, pj, at(trs(0.05, 1.74, 0.02, 0, 0, -0.5, 0.2, 0.34, 0.2)), 'smooth', 0.015);
+      E(0xffffff, 0.2, 1.8, 0.02, 0.055, 0.055, 0.055, 'none');
+      B(CREAM, 0.2, 0.2, -0.46, 0.18, 0.12, 0.012);
+      B(0xe03131, 0.2, 0.2, -0.468, 0.1, 0.03, 0.012);
+      return true;
+    }
+    // The Morning Bell's console: a cream cabinet under a steel top, one big gold lever with a red ball on its right,
+    // a round dial, and four battery clamps (two red, two black) on its front. To the terminal's height (PROP_TOP).
+    case 'bell': {
+      if (p.type !== 'terminal') return false;
+      faceOut();
+      const c = col ?? 0xfff1c9,
+        GOLD = 0xffd43b,
+        zf = -0.45;
+      B(0x3a3554, 0, 0.05, 0, 1.26, 0.1, 0.86);
+      B(c, 0, 0.66, 0, 1.3, 1.12, 0.9, 'box');
+      B(STEEL, 0, 1.25, 0, 1.36, 0.07, 0.96, 'box', 0.02);
+      b.add(cube, c, at(trs(0, 1.56, 0.2, -0.3, 0, 0, 1.2, 0.62, 0.14)), 'box', 0.025);
+      const F = trs(0, 1.56, 0.2, -0.3, 0, 0);
+      disc(F, BRASS, -0.25, 0.02, -0.08, 0.2, 0.04, 'smooth');
+      disc(F, 0xfff6e0, -0.25, 0.02, -0.105, 0.16, 0.02);
+      b.add(
+        cube,
+        0xff4d5e,
+        at(F.clone().mul(trs(-0.22, 0.05, -0.12, 0, 0, -0.7, 0.025, 0.15, 0.012))),
+        'none',
+      );
+      b.add(
+        cube,
+        GOLD,
+        at(F.clone().mul(trs(0.25, 0.02, -0.08, 0, 0, 0, 0.5, 0.2, 0.012))),
+        'none',
+      );
+      B(DK, 0.5, 1.3, -0.1, 0.12, 0.06, 0.3);
+      bar(GOLD, [0.5, 1.3, -0.1], [0.5, 1.84, -0.34], 0.07, 'box', 0.012);
+      E(0xe03131, 0.5, 1.85, -0.35, 0.08, 0.08, 0.08, 'smooth', 0.012);
+      B(DK, 0, 0.75, zf - 0.006, 1.1, 0.4, 0.012);
+      [0xe03131, DK, 0xe03131, DK].forEach((bc, i) => {
+        const x = -0.39 + i * 0.26;
+        disc(ID, STEEL, x, 0.75, zf - 0.02, 0.1, 0.03, 'smooth');
+        disc(ID, bc === DK ? 0x54506e : bc, x, 0.75, zf - 0.04, 0.07, 0.04);
+        rod(bc === DK ? 0x54506e : bc, [x, 0.72, zf - 0.05], [x + 0.04, 0.3, zf - 0.07], 0.018);
+      });
+      return true;
+    }
+    // A beach hut on stilts: the cabin raised half a metre on four corner posts with a cross brace, the gap under its
+    // floor open; plank walls in broad stripes of its colour and white, a cream pitched roof with a bargeboard in the
+    // colour, a door and three steps on one short end. To the cabin's height (PROP_TOP).
+    case 'beachhut': {
+      if (p.type !== 'cabin') return false;
+      const c = col ?? 0x3fb8a8,
+        cw = wid - 0.5,
+        cl = len - 0.9,
+        zc = 0.3,
+        odd = (v: number) => Math.max(3, Math.round(v / 0.4)) | 1, // an odd count: both ends white
+        n = odd(cl),
+        sw = cl / n;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1])
+          B(
+            0x8a6a48,
+            sx * (cw / 2 - 0.12),
+            0.25,
+            zc + sz * (cl / 2 - 0.12),
+            0.15,
+            0.5,
+            0.15,
+            'box',
+            0.012,
+          );
+        bar(
+          0x8a6a48,
+          [sx * (cw / 2 - 0.12), 0.06, zc - cl / 2 + 0.12],
+          [sx * (cw / 2 - 0.12), 0.46, zc + cl / 2 - 0.12],
+          0.07,
+        );
+      }
+      B(0x8a6a48, 0, 0.55, zc, cw + 0.06, 0.1, cl + 0.06, 'box', 0.02);
+      B(0xffffff, 0, 1.3, zc, cw, 1.4, cl, 'box');
+      for (let i = 1; i < n; i += 2)
+        B(c, 0, 1.3, zc - cl / 2 + (i + 0.5) * sw, cw + 0.024, 1.4, sw);
+      for (let i = 1, m = odd(cw); i < m; i += 2)
+        B(c, -cw / 2 + ((i + 0.5) * cw) / m, 1.3, zc, cw / m, 1.4, cl + 0.024);
+      b.add(prism, 0xfff6e0, at(trs(0, 2.3, zc, 0, 0, 0, cw + 0.4, 0.6, cl + 0.3)), 'box', 0.035);
+      for (const s of [-1, 1])
+        for (const e of [-1, 1])
+          bar(
+            c,
+            [e * (cw / 2 + 0.2), 2.0, zc + s * (cl / 2 + 0.16)],
+            [0, 2.6, zc + s * (cl / 2 + 0.16)],
+            0.08,
+          );
+      B(tone(c, 0.6), 0, 1.35, zc - cl / 2 - 0.02, 0.7, 1.5, 0.03);
+      B(0xffd43b, 0.24, 1.3, zc - cl / 2 - 0.04, 0.06, 0.06, 0.03);
+      for (let i = 0; i < 3; i++)
+        B(
+          0x8a6a48,
+          0,
+          0.12 + i * 0.16,
+          zc - cl / 2 - 0.62 + i * 0.22,
+          0.9,
+          0.06,
+          0.24,
+          'box',
+          0.012,
+        );
+      return true;
+    }
   }
   return false;
+}
+
+const flatRing = (inner: number, outer: number): Geo => ring(inner, outer, 20);
+const RING_A = flatRing(0.24, 0.27),
+  RING_B = flatRing(0.36, 0.385);
+/**
+ * A story trail (docs/ch5b-props-revamp.md N2): a `trail` deco whose `text` names one piece of somebody's trail.
+ * Pell's: `prints` (one bare foot, one slippered), `slipper` (silk, plum and gold), `phone` (ringing), `bottle` (a Pillow
+ * Mist spray), `belt` (a dressing-gown belt hung over something `y` up). Lou's: `furrow` (his mattress's drag marks, with
+ * feathers and a burst pillow; `soft`: on sand or dirt), `cap`. All flat or tiny, without collision; +z is the way they
+ * went (`rot`). False for any other text: the caller then draws the sleepers' slippers.
+ */
+export function drawStoryTrail(b: Batch, d: Deco, soft = false, kit?: LookKit): boolean {
+  const at = (m: pc.Mat4) => trs(d.x, d.y, d.z, 0, d.rot ?? 0, 0).mul(m),
+    hx = Math.round(d.x * 4),
+    hz = Math.round(d.z * 4),
+    PLUM = 0x5a2a5e,
+    GOLD = 0xffd43b;
+  switch (d.text) {
+    case 'prints': {
+      // Four prints over 1.6 m: the right foot bare (five toes), the left in a slipper (a plain sole).
+      const c = 0xa8875a;
+      for (let i = 0; i < 4; i++) {
+        const left = i % 2 === 1,
+          x = left ? 0.2 : -0.2,
+          z = -0.6 + i * 0.4,
+          a = (hash2(hx + i * 7, hz + i * 3) - 0.5) * 0.3 + (left ? 0.12 : -0.12),
+          f = (m: pc.Mat4) => at(trs(x, 0.012, z, 0, a, 0).mul(m));
+        if (left) {
+          b.add(ball, c, f(trs(0, 0, 0, 0, 0, 0, 0.06, 0.006, 0.135)), 'none');
+          continue;
+        }
+        b.add(ball, c, f(trs(0, 0, -0.02, 0, 0, 0, 0.05, 0.006, 0.1)), 'none');
+        b.add(ball, c, f(trs(0, 0, 0.06, 0, 0, 0, 0.056, 0.006, 0.05)), 'none');
+        for (let t = 0; t < 5; t++)
+          b.add(
+            ball,
+            c,
+            f(
+              trs(
+                0.05 - t * 0.025,
+                0,
+                0.135 - Math.abs(t - 1) * 0.012,
+                0,
+                0,
+                0,
+                t ? 0.012 : 0.017,
+                0.006,
+                t ? 0.014 : 0.02,
+              ),
+            ),
+            'none',
+          );
+      }
+      return true;
+    }
+    case 'slipper': {
+      // One left slipper on its side, twice a trail slipper's size.
+      const f = (m: pc.Mat4) => at(trs(0, 0.075, 0, 0, 0.4, 1.25).mul(m));
+      b.add(
+        ball,
+        tone(PLUM, 0.7),
+        f(trs(0, -0.03, 0, 0, 0, 0, 0.075, 0.025, 0.15)),
+        'smooth',
+        0.012,
+      );
+      b.add(ball, PLUM, f(trs(0, 0.01, 0.055, 0, 0, 0, 0.078, 0.06, 0.095)), 'smooth', 0.012);
+      b.add(ball, GOLD, f(trs(0, 0.012, -0.03, 0, 0, 0, 0.074, 0.05, 0.035)), 'none');
+      b.add(ball, tone(PLUM, 0.55), f(trs(0, 0.016, -0.034, 0, 0, 0, 0.066, 0.05, 0.034)), 'none');
+      b.add(ball, GOLD, f(trs(0, 0.07, 0.07, 0, 0, 0, 0.02, 0.012, 0.02)), 'none');
+      return true;
+    }
+    case 'phone': {
+      // Face up and ringing: a lit screen, two pale rings round it.
+      const m = trs(0, 0, 0, 0, 0.35, 0);
+      b.add(cube, DK, at(m.clone().mul(trs(0, 0.012, 0, 0, 0, 0, 0.16, 0.02, 0.32))), 'box', 0.01);
+      const scr = at(m.clone().mul(trs(0, 0.024, 0, 0, 0, 0, 0.13, 0.006, 0.27)));
+      if (kit?.glow) kit.glow(cube, 0x9fe8ff, scr);
+      else b.add(cube, 0x9fe8ff, scr, 'none');
+      b.add(RING_A, 0xdff3ff, at(trs(0, 0.014, 0)), 'none');
+      b.add(RING_B, 0xdff3ff, at(trs(0, 0.012, 0)), 'none');
+      return true;
+    }
+    case 'bottle': {
+      // A spray bottle on its side: lavender glass, a cream label, a white pump head with its nozzle and trigger.
+      const f = (m: pc.Mat4) => at(trs(0, 0.045, 0, 0, 0.3, Math.PI / 2).mul(m));
+      b.add(cyl, 0xc9a8ff, f(trs(0, 0, 0, 0, 0, 0, 0.045, 0.24, 0.045)), 'smooth', 0.012);
+      b.add(cyl, 0xfff6e0, f(trs(0, -0.02, 0, 0, 0, 0, 0.047, 0.09, 0.047)), 'none');
+      b.add(cyl, 0xc9a8ff, f(trs(0, 0.14, 0, 0, 0, 0, 0.022, 0.05, 0.022)), 'none');
+      b.add(cube, 0xf4f0f8, f(trs(0, 0.19, 0, 0, 0, 0, 0.06, 0.06, 0.06)), 'box', 0.008);
+      b.add(cube, 0xf4f0f8, f(trs(0, 0.2, 0.05, 0, 0, 0, 0.03, 0.03, 0.06)), 'none');
+      b.add(cube, 0xf4f0f8, f(trs(0, 0.15, 0.04, 0.4, 0, 0, 0.02, 0.07, 0.02)), 'none');
+      // (A little of it spilt: a lavender patch on the ground under the nozzle.)
+      b.add(cyl, 0xc9a8ff, at(trs(-0.24, 0.008, 0.05, 0, 0, 0, 0.11, 0.012, 0.07)), 'none');
+      return true;
+    }
+    case 'belt': {
+      // Hung over something at the piece's own height: 0.5 m down one side, 0.8 m down the other, a tassel each end.
+      b.add(cube, PLUM, at(trs(0, 0.012, 0, 0, 0, 0, 0.06, 0.024, 0.16)), 'box', 0.01);
+      for (const [s, l] of [
+        [-1, 0.5],
+        [1, 0.8],
+      ]) {
+        const dn = Math.min(l, Math.max(0.1, d.y - 0.06)); // not into the ground
+        b.add(
+          cube,
+          PLUM,
+          at(trs(0, -dn / 2, s * 0.08, s * 0.05, 0, 0, 0.06, dn, 0.02)),
+          'box',
+          0.01,
+        );
+        b.add(
+          ball,
+          GOLD,
+          at(trs(0, -dn - 0.03, s * 0.09, 0, 0, 0, 0.035, 0.05, 0.035)),
+          'smooth',
+          0.008,
+        );
+      }
+      return true;
+    }
+    case 'furrow': {
+      // Two scuffs 4 m long and 1.6 m apart (each in three lengths, not quite in line), feathers, a burst pillow.
+      const c = soft ? 0xc9b280 : 0x4a4e66;
+      for (const s of [-1, 1])
+        for (let i = 0; i < 3; i++) {
+          const k = hash2(hx + i * 5 + s, hz + i * 3);
+          b.add(
+            cube,
+            c,
+            at(
+              trs(
+                s * 0.8 + (k - 0.5) * 0.12,
+                0.008,
+                -1.35 + i * 1.35,
+                0,
+                (k - 0.5) * 0.1,
+                0,
+                0.28 + k * 0.1,
+                0.012,
+                1.3,
+              ),
+            ),
+            'none',
+          );
+          b.add(
+            cube,
+            tone(c, soft ? 0.9 : 0.8),
+            at(
+              trs(
+                s * 0.8 + (k - 0.5) * 0.12,
+                0.012,
+                -1.35 + i * 1.35,
+                0,
+                (k - 0.5) * 0.1,
+                0,
+                0.1,
+                0.012,
+                1.2,
+              ),
+            ),
+            'none',
+          );
+        }
+      for (let i = 0; i < 4; i++) {
+        const k = hash2(hx * 3 + i * 11, hz + i * 7),
+          k2 = hash2(hx + i * 3, hz * 5 + i * 13);
+        b.add(
+          ball,
+          0xffffff,
+          at(trs((k - 0.5) * 1.9, 0.014, (k2 - 0.5) * 3.4, 0, k * 6, 0, 0.035, 0.006, 0.08)),
+          'none',
+        );
+      }
+      const p = (m: pc.Mat4) => at(trs(0.15, 0, 0.5, 0, 0.7, 0).mul(m));
+      b.add(cube, 0xf6f2ff, p(trs(0, 0.065, 0, 0, 0, 0, 0.5, 0.13, 0.32)), 'box', 0.016);
+      for (const sx of [-1, 1])
+        b.add(cube, 0x9fc5f8, p(trs(sx * 0.17, 0.066, 0, 0, 0, 0, 0.035, 0.134, 0.324)), 'none');
+      b.add(cube, 0x8a86a0, p(trs(0.2, 0.09, 0.13, 0, 0.785, 0, 0.14, 0.09, 0.14)), 'none');
+      for (let i = 0; i < 3; i++)
+        b.add(
+          ball,
+          0xffffff,
+          p(trs(0.3 + i * 0.07, 0.05 + (i % 2) * 0.04, 0.2 + i * 0.05, 0, 0, 0, 0.06, 0.045, 0.06)),
+          'none',
+        );
+      return true;
+    }
+    case 'cap': {
+      // A trucker's cap: a cherry crown, a cream front panel, a flat peak.
+      const f = (m: pc.Mat4) => at(trs(0, 0, 0, 0, 0.5, 0).mul(m));
+      b.add(ball, 0xc8324b, f(trs(0, 0.03, 0, 0, 0, 0, 0.13, 0.11, 0.13)), 'smooth', 0.012);
+      b.add(ball, 0xfff1c9, f(trs(0, 0.045, 0.035, 0, 0, 0, 0.105, 0.09, 0.105)), 'none');
+      b.add(cyl, 0xc8324b, f(trs(0, 0.018, 0.15, 0, 0, 0, 0.11, 0.016, 0.1)), 'smooth', 0.01);
+      return true;
+    }
+  }
+  return false;
+}
+
+/** A 5 x 7 dot face for the letters a tube sign needs (rows top to bottom, bit 4 the left column). */
+const TUBE_FONT: Record<string, number[]> = {
+  F: [31, 16, 16, 30, 16, 16, 16],
+  O: [14, 17, 17, 17, 17, 17, 14],
+  R: [30, 17, 17, 30, 20, 18, 17],
+  T: [31, 4, 4, 4, 4, 4, 4],
+  Y: [17, 17, 10, 4, 4, 4, 4],
+  W: [17, 17, 17, 21, 21, 27, 17],
+  I: [31, 4, 4, 4, 4, 4, 31],
+  N: [17, 25, 21, 19, 17, 17, 17],
+  K: [17, 18, 20, 24, 20, 18, 17],
+  S: [15, 16, 16, 14, 1, 1, 30],
+};
+/**
+ * The Forty Winks motel's sign (the `moonsign` look, on a 'billboard'): two legs to the billboard's PROP_TOP and, above
+ * them, an open frame the sky shows through, carrying a crescent moon in a drooping nightcap at the reader's left,
+ * FORTY WINKS in tube letters and three stars. `frame` goes into the prop batch. The tubes come twice, in the world's
+ * frame: `off` in dead grey-lilac glass and `on` in their lit colours (world.ts shows one or the other).
+ */
+export function drawMoonSign(frame: Batch, p: Prop): { off: Geo[]; on: Geo[] } {
+  const len = Math.max(p.w, p.d) * T,
+    bw = len - 0.4,
+    face = p.rot ?? (p.w > p.d ? 0 : Math.PI / 2),
+    at = (m: pc.Mat4) =>
+      trs((p.x + p.w / 2) * T, (p.lv ?? 0) * STOREY, (p.z + p.d / 2) * T, 0, face, 0).mul(m),
+    FR = 0x2b2540,
+    DEAD = 0xb9b4c8,
+    off: Geo[] = [],
+    on: Geo[] = [],
+    tube = (g: Geo, color: number, m: pc.Mat4, dead = DEAD) => {
+      off.push(make(g, dead, at(m)));
+      on.push(make(g, color, at(m)));
+    };
+  for (const sx of [-1, 1])
+    frame.add(
+      cube,
+      0x5a4a5e,
+      at(trs(sx * (bw / 2 - 0.9), 1.3, 0, 0, 0, 0, 0.25, 2.6, 0.25)),
+      'box',
+      0.02,
+    );
+  for (const y of [2.66, 3.9, 5.14])
+    frame.add(
+      cube,
+      FR,
+      at(trs(0, y, 0, 0, 0, 0, bw, 0.12, 0.12)),
+      y === 3.9 ? 'none' : 'box',
+      0.015,
+    );
+  for (let i = 0; i < 5; i++)
+    frame.add(
+      cube,
+      FR,
+      at(trs(-bw / 2 + 0.06 + (i * (bw - 0.12)) / 4, 3.9, 0, 0, 0, 0, 0.12, 2.6, 0.12)),
+      'none',
+    );
+  // The moon: a cream disc, and a disc of the frame's dark set east of it and a hair proud, which leaves a crescent.
+  const mx = -bw / 2 + 1.5,
+    my = 3.9,
+    CREAM2 = 0xfff1c9,
+    PINK = 0xff8fc8;
+  tube(cyl, CREAM2, trs(mx, my, 0.1, Math.PI / 2, 0, 0, 1.2, 0.12, 1.2));
+  tube(cyl, FR, trs(mx + 0.5, my, 0.13, Math.PI / 2, 0, 0, 1.0, 0.12, 1.0), FR);
+  // (A closed eye and a small smile on the crescent.)
+  for (let i = -1; i <= 1; i++)
+    tube(
+      cube,
+      FR,
+      trs(
+        mx - 0.82 + Math.abs(i) * 0.03,
+        my + 0.2 + i * 0.2,
+        0.17,
+        0,
+        0,
+        i * 0.35 + Math.PI / 2,
+        0.25,
+        0.06,
+        0.02,
+      ),
+      FR,
+    );
+  tube(cube, FR, trs(mx - 0.62, my - 0.45, 0.17, 0, 0, 0.5, 0.22, 0.05, 0.02), FR);
+  // The nightcap over the top horn, bent once, a pompom hanging at its tip.
+  tube(cone, PINK, span(cone, [mx - 0.25, my + 0.85, 0.1], [mx - 1.0, my + 1.6, 0.1], 0.5));
+  tube(cone, PINK, span(cone, [mx - 0.8, my + 1.45, 0.1], [mx - 1.55, my + 1.05, 0.1], 0.2));
+  tube(ball, CREAM2, trs(mx - 1.6, my + 0.92, 0.1, 0, 0, 0, 0.16));
+  // FORTY WINKS in dots run together, three four-point stars over it.
+  const text = 'FORTY WINKS',
+    x0 = mx + 1.55,
+    px = Math.min(0.13, (bw / 2 - 0.3 - x0) / (text.length * 6 - 1)),
+    ty = 3.2 + px * 3.5;
+  [...text].forEach((ch, ci) => {
+    const rows = TUBE_FONT[ch];
+    if (!rows) return;
+    rows.forEach((bits, r) => {
+      for (let c0 = 0; c0 < 5; c0++) {
+        if (!(bits & (16 >> c0))) continue;
+        let c1 = c0;
+        while (c1 < 4 && bits & (16 >> (c1 + 1))) c1++;
+        tube(
+          cube,
+          CREAM2,
+          trs(
+            x0 + (ci * 6 + (c0 + c1 + 1) / 2) * px,
+            ty + (3 - r) * px,
+            0.1,
+            0,
+            0,
+            0,
+            (c1 - c0 + 1) * px,
+            px * 0.92,
+            0.1,
+          ),
+        );
+        c0 = c1;
+      }
+    });
+  });
+  for (let i = 0; i < 3; i++) {
+    const sx = x0 + (text.length * 6 * px * (i + 0.6)) / 3.2,
+      sy = 4.72 - (i % 2) * 0.22;
+    for (const a of [0, Math.PI / 2])
+      tube(cube, 0xffd43b, trs(sx, sy, 0.1, 0, 0, a, 0.5, 0.1, 0.08));
+    tube(cube, 0xffd43b, trs(sx, sy, 0.1, 0, 0, Math.PI / 4, 0.2, 0.2, 0.09));
+  }
+  return { off, on };
+}
+
+let maskGeo: Geo | null = null;
+/**
+ * The `mask` note look (lore left on the road): a short steel post with a stub of guardrail, and hanging from it a
+ * lavender silk eye mask with darker piping, a gold monogram, its elastic looped over the post and a cream tag. Origin
+ * on the floor; it stands there itself (no pedestal).
+ */
+export function maskNoteGeo(): Geo {
+  if (maskGeo) return maskGeo;
+  const parts: Geo[] = [],
+    add = (g: Geo, c: number, m: pc.Mat4) => parts.push(make(g, c, m)),
+    LAV = 0xb79be0,
+    PIPE = 0x8f61bd;
+  add(cyl, STEEL, trs(0, 0.4, 0, 0, 0, 0, 0.045, 0.8, 0.045));
+  add(cube, 0x54506e, trs(0, 0.02, 0, 0, 0, 0, 0.22, 0.04, 0.22));
+  add(cube, 0xc9c6d6, trs(0.2, 0.6, -0.06, 0, 0, 0, 0.62, 0.24, 0.04));
+  add(cube, STEEL, trs(0.2, 0.6, -0.085, 0, 0, 0, 0.62, 0.07, 0.02));
+  for (const s of [-1, 1]) {
+    add(ball, PIPE, trs(s * 0.1, 0.5, 0.07, 0, 0, s * -0.15, 0.125, 0.07, 0.018));
+    add(ball, LAV, trs(s * 0.1, 0.5, 0.078, 0, 0, s * -0.15, 0.11, 0.056, 0.02));
+    add(cyl, DK, span(cyl, [s * 0.2, 0.52, 0.07], [0, 0.8, 0.02], 0.008));
+  }
+  add(ball, 0xf4c95d, trs(0.1, 0.5, 0.1, 0, 0, 0, 0.022, 0.022, 0.008));
+  add(cyl, 0xfff6e0, span(cyl, [-0.2, 0.5, 0.07], [-0.24, 0.38, 0.08], 0.004));
+  add(cube, 0xfff6e0, trs(-0.25, 0.33, 0.08, 0, 0, 0.3, 0.09, 0.12, 0.008));
+  return (maskGeo = merge(parts));
 }
