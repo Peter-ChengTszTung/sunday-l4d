@@ -44,6 +44,16 @@ export const BUILDING_SKINS: BuildingSkin[] = [
     propSkins: { kiosk: 'snacks', desk: 'reception' },
     sign: { text: 'KWIK MART', color: 0xfff3d6, color2: 0x2a7470 },
   },
+  {
+    id: 'beach_shop',
+    facade: { color: 0xffd6e3, roof: 0x2bb3c2, roofKind: 'flat' },
+    rooms: {
+      main: { area: 'boardwalk_shop', floor: F.WOOD, dressing: 'boardwalk' },
+      back: { area: 'boardwalk_shop', floor: F.WOOD, dressing: 'boardwalk' },
+    },
+    propSkins: { kiosk: 'snacks', desk: 'reception' },
+    sign: { text: 'BEACH SHOP', color: 0xfff3d6, color2: 0x2bb3c2 },
+  },
 
   // Two-storey house skins
   {
@@ -182,6 +192,12 @@ export const BUILDING_SKINS: BuildingSkin[] = [
     rooms: { booth: { area: 'boardwalk_shop', floor: F.WOOD } },
     propSkins: { console: 'default' },
   },
+  {
+    id: 'guard_post',
+    facade: { color: 0x5f6b3f, roof: 0x3a3f2d, roofKind: 'flat', plain: true },
+    rooms: { booth: { area: 'industrial', floor: F.CONCRETE, dressing: 'industrial' } },
+    propSkins: { console: 'industrial' },
+  },
 ];
 
 export const BUILDING_PREFABS: BuildingPrefab[] = [
@@ -193,7 +209,7 @@ export const BUILDING_PREFABS: BuildingPrefab[] = [
     storeys: 1,
     wallKind: WALL.BUILDING,
     defaultSkin: 'pizzeria',
-    skins: ['pizzeria', 'diner', 'surf_shop', 'kwik_mart'],
+    skins: ['pizzeria', 'diner', 'surf_shop', 'kwik_mart', 'beach_shop'],
     rooms: [
       { id: 'main', role: 'main', lv: 0, x0: 1, z0: 1, x1: 8, z1: 4, floor: F.TILES },
       { id: 'back', role: 'back', lv: 0, x0: 1, z0: 5, x1: 8, z1: 6, floor: F.CONCRETE },
@@ -483,7 +499,7 @@ export const BUILDING_PREFABS: BuildingPrefab[] = [
     storeys: 1,
     wallKind: WALL.BUILDING,
     defaultSkin: 'checkpoint',
-    skins: ['checkpoint', 'dreamwell_gate', 'ticket_booth'],
+    skins: ['checkpoint', 'dreamwell_gate', 'ticket_booth', 'guard_post'],
     rooms: [{ id: 'booth', role: 'booth', lv: 0, x0: 1, z0: 1, x1: 4, z1: 4, floor: F.CONCRETE }],
     openings: [
       { socket: 'front', lv: 0, x0: 2, z0: 0, x1: 3, z1: 0, floor: F.CONCRETE, kind: 'open' },

@@ -371,6 +371,61 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           },
         ],
       },
+      {
+        id: 'hospital_ward',
+        areaStyle: 'none',
+        dressing: 'hospital',
+        lampColor: 0xd8f3ff,
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'pharmacy' },
+            maxCount: 2,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'nw',
+            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'industrial' },
+          },
+          {
+            kind: 'grid',
+            prop: { type: 'bed', w: 2, d: 2 },
+            margin: 2,
+            aisleX: 2,
+            aisleZ: 2,
+            maxCount: 4,
+          },
+        ],
+      },
+      {
+        id: 'cabin_room',
+        areaStyle: 'none',
+        dressing: 'cabin',
+        lampColor: 0xffe0a8,
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'library' },
+            maxCount: 3,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'ne',
+            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'office' },
+          },
+          {
+            kind: 'wall',
+            side: 'south',
+            prop: { type: 'bench', w: 2, d: 1 },
+            maxCount: 2,
+            gap: 1,
+          },
+        ],
+      },
     ] satisfies RoomKit[]
   ).map((k) => [k.id, k]),
 );

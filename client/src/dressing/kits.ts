@@ -539,6 +539,67 @@ const DRESSING_KIT_LIST: DressingKit[] = [
       { item: 'wrapper_bit', chance: 0.12, tints: [0xffd43b, 0x74c0fc, 0xff6b8b] },
     ],
   },
+  {
+    id: 'hospital',
+    extends: 'clinic',
+    slots: { accent: 0x63e6be, paper: 0xf4f8fc, glow: 0xd8f3ff, base: 0xc3fae8, trim: 0x63e6be },
+    walls: [
+      { item: 'whiteboard', chance: 0.24, spacing: 4 },
+      { item: 'caution_sign', chance: 0.16, spacing: 4 },
+      { item: 'poster_frame', chance: 0.18, spacing: 4 },
+    ],
+    edges: [
+      { item: 'fire_extinguisher', chance: 0.16, spacing: 4 },
+      { item: 'mop_bucket', chance: 0.14, spacing: 4 },
+      { item: 'trash_bin', chance: 0.16, spacing: 3 },
+    ],
+    scatter: [{ item: 'paper_sheet', chance: 0.14, tints: [0xf4f8fc, 0xc3fae8, 0xd8f3ff] }],
+  },
+  {
+    id: 'industrial',
+    extends: 'garage',
+    slots: { metal: STEEL, trim: 0xf2c14e, base: 0xf2c14e, liquid: 0x3b4d5e },
+    walls: [
+      { item: 'wall_pipes', chance: 0.3, spacing: 3 },
+      { item: 'caution_sign', chance: 0.24, spacing: 3 },
+    ],
+    edges: [
+      { item: 'fire_extinguisher', chance: 0.2, spacing: 4 },
+      { item: 'trash_bin', chance: 0.14, spacing: 4 },
+    ],
+    islands: [
+      { item: 'floor_grate', count: 3, minWallDist: 1 },
+      { item: 'wet_puddle', count: 2, minWallDist: 1 },
+    ],
+  },
+  {
+    id: 'cabin',
+    slots: { frame: WOOD, wood: WOOD, glow: 0xffe08a, base: 0x8a5a44, trim: 0xd9b36c, leaf: LEAF },
+    walls: [
+      { item: 'bulletin_board', chance: 0.18, spacing: 4 },
+      { item: 'wall_sconce', chance: 0.24, spacing: 3 },
+    ],
+    edges: [
+      { item: 'coat_rack', chance: 0.14, spacing: 4 },
+      { item: 'potted_plant', chance: 0.16, spacing: 4 },
+    ],
+    islands: [{ item: 'floor_rug', count: 2, minWallDist: 1 }],
+    scatter: [{ item: 'fallen_leaf', chance: 0.16, tints: [0xd9822b, 0x9c6b45, 0x4b9e62] }],
+  },
+  {
+    id: 'boardwalk',
+    slots: { accent: 0xff8fab, glow: 0x5ff2e0, leaf: 0x4b9e62, pot: 0x2bb3c2 },
+    walls: [
+      { item: 'poster_frame', chance: 0.26, spacing: 3 },
+      { item: 'neon_bar', chance: 0.24, spacing: 3 },
+      { item: 'menu_board', chance: 0.2, spacing: 4 },
+    ],
+    edges: [
+      { item: 'trash_bin', chance: 0.18, spacing: 3 },
+      { item: 'potted_plant', chance: 0.16, spacing: 4 },
+    ],
+    scatter: [{ item: 'wrapper_bit', chance: 0.16, tints: [0xff8fab, 0xffd43b, 0x5ff2e0] }],
+  },
 ];
 
 export const DRESSING_KITS: ReadonlyMap<string, DressingKit> = new Map(
