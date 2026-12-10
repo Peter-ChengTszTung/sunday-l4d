@@ -54,6 +54,7 @@
 // stencil steel `plate`s; the port and the mission stand `board`s; Dreamwell lights `neon`; the Guard
 // sprays yellow and stands olive boards; the fish market has its own stall neon.
 import { LevelBuilder, F, WALL, type Theme } from '../level';
+import { MapLayout } from '../layout';
 import { STOREY } from '../constants';
 
 export const META = { id: 'ch3', title: 'Night Freight', subtitle: 'Mallow Bay Rail Yard & Docks' };
@@ -118,6 +119,7 @@ const INTRO =
 
 export function build() {
   const b = new LevelBuilder(180, 252, 3);
+  const lay = new MapLayout(b);
   let bi = 0;
   /** A shipping container / reefer; colour cycles through the rust-and-teal palette. */
   const box = (x: number, z: number, w: number, d: number, color?: number) =>
@@ -180,7 +182,15 @@ export function build() {
   // 1. Switchman's hut (start safe room) at the service tunnel mouth
   // ------------------------------------------------------------------
   b.carve(2, 9, 6, 12, F.SAFE); // tunnel mouth (from the Galleria)
-  b.carve(7, 6, 15, 15, F.SAFE);
+  lay.zone('switchmans_hut', {
+    x: 7,
+    z: 6,
+    w: 9,
+    d: 10,
+    floor: F.SAFE,
+    area: 'industrial',
+    dressing: 'transit',
+  });
   b.walls(0, 7, 6, 14, WALL.ROCK);
   b.label('SERVICE TUNNEL', 4, 10.5, 12, CREAM, E);
   b.label('TO GALLERIA', 3, 11.6, 9, STEEL, E);
@@ -212,7 +222,14 @@ export function build() {
   // ------------------------------------------------------------------
   // 2. Switching yard: tracks fan out under signal gantries, the freight-train wall
   // ------------------------------------------------------------------
-  b.carve(17, 3, 102, 54, F.DIRT);
+  lay.zone('switching_yard', {
+    x: 17,
+    z: 3,
+    w: 86,
+    d: 52,
+    floor: F.DIRT,
+    dressing: 'industrial',
+  });
   b.walls(16, 0, 105, 2, WALL.FENCE, 3);
   b.walls(16, 55, 105, 56, WALL.FENCE, 3);
   b.walls(103, 0, 105, 56, WALL.FENCE, 3);
@@ -275,10 +292,18 @@ export function build() {
   b.pick('medkit', 29, 52);
   // Signal box (side pocket): lever frame, a rifle.
   b.fill(17, 44, 24, 54);
-  b.carve(18, 46, 23, 53, F.INTERIOR);
+  lay.zone('signal_box', {
+    x: 18,
+    z: 46,
+    w: 6,
+    d: 8,
+    floor: F.INTERIOR,
+    area: 'industrial',
+    dressing: 'industrial',
+  });
   b.carve(24, 49, 24, 50, F.INTERIOR);
   b.prop('counter', 18, 46, 1, 6, { color: 0x6f7f9a, look: 'leverframe' });
-  b.prop('desk', 21, 52, 2, 1);
+  b.prop('desk', 21, 52, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.pick('rifle', 22, 47);
   b.pick('ammo', 23, 47);
   b.label('SIGNAL BOX', 21, 49.5, 12, SODIUM);
@@ -386,7 +411,15 @@ export function build() {
   b.waysign('plate', 84, 54, E, { wall: '+z', text: 'YARD OFFICE' }); // on the south fence
   // Engine house (north-east): three bays, two dead locos, a stash.
   b.fill(82, 3, 102, 16);
-  b.carve(83, 4, 101, 14, F.INTERIOR);
+  lay.zone('engine_house', {
+    x: 83,
+    z: 4,
+    w: 19,
+    d: 11,
+    floor: F.INTERIOR,
+    area: 'industrial',
+    dressing: 'industrial',
+  });
   for (const x of [85, 91, 97]) b.carve(x - 1, 15, x + 2, 16, F.INTERIOR);
   for (const x of [86, 92, 98]) rail(x, 4.5, x, 17); // bay roads out to the yard
   b.prop('bus', 85, 5, 2, 8, { color: 0x3f6f4a, look: 'loco' });
@@ -417,13 +450,20 @@ export function build() {
   b.carve(86, 55, 89, 55, F.ASPHALT);
   const yardGate = b.door(86, 55, 89, 55, 'fence', 'YARD GATE');
   // The lot runs on under the cabin (stilts); a fence at z 73 keeps it off the terminal road.
-  b.carve(78, 56, 102, 72, F.ASPHALT);
+  lay.zone('office_lot', {
+    x: 78,
+    z: 56,
+    w: 25,
+    d: 17,
+    floor: F.ASPHALT,
+    dressing: 'garage',
+  });
   b.walls(77, 56, 77, 73, WALL.FENCE, 3);
   b.walls(78, 73, 102, 73, WALL.FENCE, 3);
   b.walls(103, 57, 103, 73, WALL.FENCE, 3);
   b.walls(88, 73, 91, 73, WALL.BUILDING, STOREY); // block under the back landing
   b.alarmCar(80, 58, 1, 2, { color: 0xc98a3a, rot: N });
-  b.prop('van', 99, 57, 1, 3, { color: 0xe8e3f0, rot: N });
+  b.prop('van', 99, 57, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
   // The yardmaster's car has a Snoozle alarm (docs/booby-traps.html): the switch horde's stragglers
   // follow the team into the lot. Ammo in its open boot, north side.
   b.pick('ammo', 80, 57);
@@ -442,7 +482,7 @@ export function build() {
     [98, 72],
   ])
     b.prop('pillar', x, z, 1, 1, { color: 0x6f6a5a }); // the stilts
-  b.prop('crate', 90, 67);
+  b.prop('barrel', 90, 67);
   b.prop('barrel', 85, 70);
   b.pick('ammo', 101, 62);
   b.pick('ammo', 89, 69); // under the cabin
@@ -465,10 +505,19 @@ export function build() {
   b.carve(89, 63, 90, 63, F.CONCRETE);
   const officeEntry = b.door(89, 63, 90, 63, 'shutter', 'YARDMASTER');
   b.lamp(91.7, 62.5);
-  b.carve(82, 64, 98, 71, F.SAFE);
-  b.prop('desk', 84, 65, 2, 1);
+  lay.zone('yardmaster_office', {
+    lv: 1,
+    x: 82,
+    z: 64,
+    w: 17,
+    d: 8,
+    floor: F.SAFE,
+    area: 'office',
+    dressing: 'transit',
+  });
+  b.prop('desk', 84, 65, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('counter', 92, 64, 5, 1, { color: 0x8a6a40 });
-  b.prop('terminal', 93, 65);
+  b.prop('terminal', 93, 65, 1, 1, { look: 'console_kit', skin: 'industrial' });
   b.prop('shelf', 82, 68, 1, 3, { color: 0x6f7f9a });
   b.prop('bench', 96, 68, 1, 2);
   b.note(
@@ -647,8 +696,32 @@ export function build() {
   b.lamp(43.4, 108.6);
   b.lamp(20, 105);
   b.level(1);
-  b.carve(6, 81, 18, 86, F.CONCRETE);
-  b.carve(46, 99, 50, 110, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'stack_top_a',
+    lv: 1,
+    x0: 6,
+    z0: 81,
+    x1: 18,
+    z1: 86,
+    floor: F.CONCRETE,
+    openSides: [],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
+  lay.elevatedDeck({
+    id: 'stack_top_b',
+    lv: 1,
+    x0: 46,
+    z0: 99,
+    x1: 50,
+    z1: 110,
+    floor: F.CONCRETE,
+    openSides: [],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   box(10, 81, 3, 1);
   box(14, 85, 2, 1);
   box(48, 103, 1, 2); // a third tier: cover on the tops
@@ -745,9 +818,19 @@ export function build() {
   b.waysign('board', 102, 93, E, { text: 'DOCK ROAD' }); // the port's board at the gate (3.6)
 
   // ------------------------------------------------------------------
-  // 5. Dock Road (north to the Hush Works gate)
+  // 5. Dock Road (north to the Hush Works gate) via lay.road
   // ------------------------------------------------------------------
-  b.carve(106, 28, 111, 112, F.ASPHALT);
+  lay.road({
+    id: 'dock_road',
+    axis: 'z',
+    from: 28,
+    to: 112,
+    at: 108,
+    preset: 'street',
+    lanes: 2,
+    sidewalk: [0, 0],
+    lampsEvery: 0,
+  });
   b.walls(104, 3, 105, 112, WALL.FENCE, 3);
   // The road ends at the back of the Pier 4 shed row (district 10), as tall as its frontage.
   b.walls(104, 113, 111, 116, WALL.BUILDING, PIER_SHEDS_H);
@@ -756,7 +839,7 @@ export function build() {
   b.prop('truck', 107, 44, 2, 6, { color: 0xe8e3f0 });
   b.prop('truck', 109, 62, 2, 6, { color: 0xa8503c, rot: N });
   b.prop('truck', 107, 78, 2, 6, { color: 0x3f6f8a });
-  b.prop('van', 110, 52, 1, 3, { color: 0xc9a8ff });
+  b.prop('van', 110, 52, 1, 3, { look: 'van_kit', skin: 'dreamwell' });
   b.prop('barrier', 108, 70, 2, 1);
   b.prop('crate', 111, 86);
   b.prop('barrel', 106, 58);
@@ -881,7 +964,19 @@ export function build() {
   b.label('LADDER', 122.4, 18.5, 10, GOLD, E);
   b.label('LADDER', 176.6, 20.6, 10, GOLD, 0);
   b.level(1);
-  b.carve(124, 18, 175, 19, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'valve_catwalk',
+    lv: 1,
+    x0: 124,
+    z0: 18,
+    x1: 175,
+    z1: 19,
+    floor: F.CONCRETE,
+    openSides: [],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.label('VALVE CATWALK', 136, 18.9, 12, LAV, E);
   b.pick('rifle', 150, 18);
   b.pick('ammo', 151, 19);
@@ -920,7 +1015,15 @@ export function build() {
   // ------------------------------------------------------------------
   // 7. Mixing floor (storey 0: Hank, the Brute), lockers, control booth, the two stairs up
   // ------------------------------------------------------------------
-  b.carve(113, 42, 177, 80, F.INTERIOR);
+  lay.zone('mixing_floor', {
+    x: 113,
+    z: 42,
+    w: 65,
+    d: 39,
+    floor: F.INTERIOR,
+    area: 'plant',
+    dressing: 'industrial',
+  });
   for (const z of [47, 58, 69])
     for (const x of [118, 130, 142, 154, 166]) {
       if (x === 142 && z === 58) continue; // open middle around the drain
@@ -1049,7 +1152,16 @@ export function build() {
   // Way sign (3.8): facing the main stairs' landing, left along the hall to Wren's east doorway.
   b.waysign('neon', 161, 59, WEST, { wall: '-z', color: DW_TEAL, text: 'TERMINAL 4' });
   // Lab B (behind a door that opens once the download is done).
-  b.carve(127, 62, 135, 73, F.TILES);
+  lay.zone('lab_b', {
+    lv: 1,
+    x: 127,
+    z: 62,
+    w: 9,
+    d: 12,
+    floor: F.TILES,
+    area: 'rdlab',
+    dressing: 'clinic',
+  });
   const labBDoor = b.door(136, 67, 139, 68, 'shutter', 'LAB B');
   b.prop('counter', 129, 64, 1, 6, { color: 0xc9d4e0 });
   b.prop('shelf', 132, 71, 3, 1);
@@ -1062,7 +1174,16 @@ export function build() {
   // Wren's lab: two doorways off the stair hall, terminal four, the exit to the break room.
   b.carve(142, 61, 143, 61, F.TILES);
   b.carve(155, 61, 156, 61, F.TILES);
-  b.carve(140, 62, 159, 73, F.TILES);
+  lay.zone('wrens_lab', {
+    lv: 1,
+    x: 140,
+    z: 62,
+    w: 20,
+    d: 12,
+    floor: F.TILES,
+    area: 'rdlab',
+    dressing: 'clinic',
+  });
   for (const x of [141, 144, 147]) b.prop('terminal', x, 73);
   b.prop('counter', 146, 66, 5, 1, { color: 0xd9c7e8 });
   const terminal4 = b.obj('terminal', 151, 66, 'Download the MORNING BELL (terminal four)');
@@ -1138,9 +1259,18 @@ export function build() {
   // ------------------------------------------------------------------
   // 9. Staff break room (storey 1, checkpoint) and the fire escape down
   // ------------------------------------------------------------------
-  b.carve(158, 75, 177, 80, F.SAFE);
-  b.prop('shelf', 158, 79, 1, 2, { color: 0xff8fc8 });
-  b.prop('shelf', 177, 75, 1, 2, { color: 0x5fd6c8 }); // vending machines
+  lay.zone('staff_break_room', {
+    lv: 1,
+    x: 158,
+    z: 75,
+    w: 20,
+    d: 6,
+    floor: F.SAFE,
+    area: 'office',
+    dressing: 'office',
+  });
+  b.prop('terminal', 158, 79, 1, 1, { look: 'vending_kit', skin: 'snacks' });
+  b.prop('terminal', 177, 75, 1, 1, { look: 'vending_kit', skin: 'coffee' }); // vending machines
   b.prop('desk', 161, 77, 2, 1, { color: 0xd8c2a0 });
   b.prop('bench', 161, 78, 2, 1);
   b.prop('desk', 172, 77, 2, 1, { color: 0xd8c2a0 });
@@ -1188,7 +1318,14 @@ export function build() {
   // ------------------------------------------------------------------
   // 9b. Loading yard (south of the plant) to the pier gate
   // ------------------------------------------------------------------
-  b.carve(158, 86, 177, 115, F.CONCRETE);
+  lay.zone('loading_yard', {
+    x: 158,
+    z: 86,
+    w: 20,
+    d: 30,
+    floor: F.CONCRETE,
+    dressing: 'industrial',
+  });
   // West side: the loading-dock fence, then the plant's back wall, as tall as the Pier 4 shed row it meets
   // (a side-door look-alike stands in it: full height, so it matches the real ones).
   b.walls(157, 82, 157, 85, WALL.FENCE, 4);
@@ -1414,7 +1551,19 @@ export function build() {
   b.label('DRAWBRIDGE', 80, 118.2, 14, CREAM, N);
   rail(80, 141, 80, 150);
   b.level(1);
-  b.carve(78, 123, 81, 136, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'drawbridge_deck',
+    lv: 1,
+    x0: 78,
+    z0: 123,
+    x1: 81,
+    z1: 136,
+    floor: F.CONCRETE,
+    openSides: ['north', 'south'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   rail(80, 123, 80, 136);
   const bridgeBarrier = b.door(78, 129, 81, 130, 'bridge', 'DRAWBRIDGE RAISED');
   b.label('HILL LINE', 79.9, 133, 14, GOLD, E);
@@ -1448,7 +1597,14 @@ export function build() {
   //
   // Lane C is the south-west gate behind Bertha (the mission lane, x 10-13), fed from the bonded
   // yard behind the fence: the Brute and the special pushes come that way, at the crank's back.
-  b.carve(6, 140, 130, 177, F.CONCRETE);
+  lay.zone('dock_siding', {
+    x: 6,
+    z: 140,
+    w: 125,
+    d: 38,
+    floor: F.CONCRETE,
+    dressing: 'industrial',
+  });
   b.walls(0, 140, 5, 179, WALL.FENCE, 3);
   b.walls(6, 178, 130, 179, WALL.FENCE, 3);
   rail(6, 150.5, 55, 150.5);
@@ -1496,7 +1652,19 @@ export function build() {
   b.label('LADDER', 26.4, 143.5, 10, GOLD, E);
   b.label('LADDER', 29.5, 145.2, 10, GOLD, 0);
   b.level(1);
-  b.carve(28, 142, 39, 143, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'wharf_stack',
+    lv: 1,
+    x0: 28,
+    z0: 142,
+    x1: 39,
+    z1: 143,
+    floor: F.CONCRETE,
+    openSides: [],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.label('WHARF STACK', 33.5, 143, 11, CREAM, 0);
   b.pick('ammo', 32, 142);
   b.pick('ammo', 35, 143);
@@ -1516,12 +1684,9 @@ export function build() {
   for (const x of [86, 98, 116, 124]) b.prop('barrel', x, 140, 1, 1, { color: 0x2b2a36 }); // bollards
   b.prop('barrier', 6, 150, 1, 2);
   b.label('END OF LINE', 8, 153.4, 10, RED, 0);
-  for (const [x, z] of [
-    [120, 147],
-    [30, 168],
-    [20, 172],
-  ])
-    b.prop('crate', x, z);
+  b.prop('crate', 120, 147);
+  b.prop('crate', 30, 168);
+  b.prop('barrel', 20, 172);
 
   // The two lanes. Each runs along a line out of the cannon, stepped one row at a time (lane A
   // drifts a row south every ~3.5 tiles going west, lane B a row north every ~2), so the gunner
@@ -1693,6 +1858,17 @@ export function build() {
   b.walls(0, 180, 5, 251, WALL.FENCE, 3);
   b.walls(6, 249, 179, 251, WALL.FENCE, 3);
   b.walls(178, 214, 179, 248, WALL.FENCE, 3);
+  lay.road({
+    id: 'fish_dock_road',
+    axis: 'z',
+    from: 180,
+    to: 248,
+    at: 79,
+    preset: 'street',
+    lanes: 2,
+    sidewalk: [2, 2],
+    lampsEvery: 0,
+  });
   b.carve(75, 180, 84, 248, F.ASPHALT);
   b.paint(75, 180, 75, 206, F.SIDEWALK);
   b.paint(84, 180, 84, 185, F.SIDEWALK);
@@ -1705,10 +1881,10 @@ export function build() {
     [76.36, WEST],
   ])
     namePlate(x, 186, r, 'FRESH FISH', { y: 1.6, w: 2, h: 1.0, color: 0x2f8f8a, color2: 0xfff1e0 });
-  b.prop('van', 82, 194, 1, 3, { color: 0x3f6f8a });
+  b.prop('van', 82, 194, 1, 3, { look: 'van_kit', skin: 'delivery' });
   b.prop('truck', 77, 198, 2, 5, { color: 0xa8503c, rot: N });
   b.prop('crate', 83, 182);
-  b.prop('crate', 80, 192);
+  b.prop('barrier', 80, 192);
   b.prop('dumpster', 83, 201, 1, 2);
   b.prop('barrel', 76, 194);
   b.pick('ammo', 76, 181);
@@ -1744,7 +1920,15 @@ export function build() {
   // south-east through packing and out onto the quay. Tight aisles (shotgun ground), the Piggyback's
   // favourite hiding place; the quay outside is the first long sightline in a while.
   b.walls(85, 180, 149, 213, WALL.BUILDING, 6);
-  b.carve(87, 182, 147, 211, F.TILES);
+  lay.zone('fish_market', {
+    x: 87,
+    z: 182,
+    w: 61,
+    d: 30,
+    floor: F.TILES,
+    area: 'fish market',
+    dressing: 'industrial',
+  });
   b.carve(85, 186, 86, 189, F.TILES); // west doors (from the road)
   b.nightlight(86, 189, '-z'); // Snoozle nightlight on the south jamb, its cone across the doors
   b.fill(108, 182, 109, 203);
@@ -1880,7 +2064,14 @@ export function build() {
   // a field kitchen between, and the command post in the far corner: the sergeant's office, with
   // Bertha's cab key, is upstairs. Grabbing it sets off the siren: the horde comes from the west
   // half of the yard, the way back.
-  b.carve(85, 214, 177, 248, F.DIRT);
+  lay.zone('guard_railhead', {
+    x: 85,
+    z: 214,
+    w: 93,
+    d: 35,
+    floor: F.DIRT,
+    dressing: 'industrial',
+  });
   b.paint(150, 214, 156, 219, F.SIDEWALK);
   b.paint(155, 230, 177, 248, F.CONCRETE);
   rail(85, 221, 177, 221);
@@ -1984,7 +2175,14 @@ export function build() {
   // over it all. The mission is the sailors' chapel in the north-west corner.
   b.carve(73, 236, 74, 245, F.ASPHALT); // level crossing
   b.label('LEVEL CROSSING', 76, 240.5, 11, GOLD, WEST);
-  b.carve(6, 195, 72, 248, F.DIRT);
+  lay.zone('old_steam_depot', {
+    x: 6,
+    z: 195,
+    w: 67,
+    d: 54,
+    floor: F.DIRT,
+    dressing: 'industrial',
+  });
   b.paint(6, 195, 72, 198, F.CONCRETE); // depot lane
   b.label('OLD STEAM DEPOT', 64, 236, 20, SODIUM, WEST);
   // Turntable: a flooded round pit with the deck across it.
@@ -2044,7 +2242,19 @@ export function build() {
   b.label('COAL STAGE', 25.5, 233.6, 12, CREAM, WEST);
   b.label('LADDER', 13.5, 226.4, 10, GOLD, 0);
   b.level(1);
-  b.carve(8, 228, 19, 237, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'coal_stage',
+    lv: 1,
+    x0: 8,
+    z0: 228,
+    x1: 19,
+    z1: 237,
+    floor: F.CONCRETE,
+    openSides: ['east'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   coal(9, 231, 2, 1);
   coal(9, 235, 2, 1);
   coal(15, 234, 1, 2); // coal tubs
@@ -2062,8 +2272,8 @@ export function build() {
   b.label('WATER CRANE', 26.5, 238.4, 9, STEEL, 0);
   b.label('ASH PIT', 50, 236.5, 10, STEEL, WEST);
   b.prop('barrier', 47, 235, 6, 1);
+  b.prop('barrel', 64, 214);
   for (const [x, z] of [
-    [64, 214],
     [66, 228],
     [24, 218],
     [30, 246],
@@ -2097,7 +2307,15 @@ export function build() {
   // door (opens when the key is taken), out by the siding door, then a short lane north to Bertha.
   b.fill(6, 181, 25, 194);
   b.walls(6, 180, 25, 194, WALL.BUILDING, 6);
-  b.carve(8, 182, 23, 193, F.SAFE);
+  lay.zone('seafarers_mission', {
+    x: 8,
+    z: 182,
+    w: 16,
+    d: 12,
+    floor: F.SAFE,
+    area: 'none',
+    dressing: 'transit',
+  });
   const missionEntry = b.door(14, 194, 16, 194, 'shutter', "SEAFARERS' MISSION");
   b.label("SEAFARERS' MISSION", 15.5, 195.7, 14, SODIUM, 0); // on the step, clear of the TEA ALL NIGHT board
   b.lamp(13.4, 195.4);

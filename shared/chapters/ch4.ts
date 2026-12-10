@@ -63,10 +63,12 @@ import {
   hash2,
   type BurstSpecial,
   type BurstTrigger,
+  type PropLook,
   type PropType,
   type RampDir,
   type Theme,
 } from '../level';
+import { MapLayout } from '../layout';
 import { STOREY } from '../constants';
 
 export const META = {
@@ -134,6 +136,7 @@ export function build() {
   const W = 180,
     H = 276;
   const b = new LevelBuilder(W, H, 3);
+  const lay = new MapLayout(b);
 
   // Default: dense treeline everywhere that isn't carved (hedge, 6.5–9 m, in 2x2 clumps).
   for (let z = 0; z < H; z++)
@@ -218,7 +221,12 @@ export function build() {
       k: number,
       wc = 1,
       dk = 1,
-      extra: { color?: number; rot?: number } = {},
+      extra: {
+        color?: number;
+        rot?: number;
+        look?: PropLook;
+        skin?: string | Record<string, number | string>;
+      } = {},
     ) => {
       const r = R(c, k, c + wc - 1, k + dk - 1);
       b.prop(type, r[0], r[1], r[2] - r[0] + 1, r[3] - r[1] + 1, extra);
@@ -259,11 +267,15 @@ export function build() {
     if (o.garage) carveL(7, 6, 9, 11, F.INTERIOR);
     if (o.walkIn) {
       carveL(2, 7, 5, 12, F.INTERIOR);
+      {
+        const r = R(2, 7, 5, 12);
+        b.areaStyle(r[0], r[1], r[2], r[3], 'none', 'cabin');
+      }
       carveL(3, 6, 4, 6, F.INTERIOR);
       carveL(3, 13, 4, 13, F.INTERIOR);
       propL('counter', 2, 8, 1, 4, { color: 0xf2e6d0 });
       propL('shelf', 5, 8, 1, 1, { color: 0xeef2f6 }); // the fridge
-      propL('desk', 5, 11, 1, 1);
+      propL('desk', 5, 11, 1, 1, { look: 'desk_kit', skin: 'office' });
     }
     if (o.sideGap) carveL(0, 17, 0, 19, F.GRASS);
     if (o.rearGap) carveL(5, 23, 7, 23, F.GRASS);
@@ -277,7 +289,7 @@ export function build() {
       if (o.alarm) {
         const r = R(8, 1, 8, 2);
         b.alarmCar(r[0], r[1], r[2] - r[0] + 1, r[3] - r[1] + 1, { color: o.car });
-      } else propL('car', 8, 1, 1, 2, { color: o.car });
+      } else propL('car', 8, 1, 1, 2, { color: o.car, look: 'car_kit', skin: { body: o.car } });
     }
     const [lx, lz] = mid(4, 5);
     b.lamp(lx, lz); // porch light
@@ -300,7 +312,14 @@ export function build() {
   for (const x of [8, 30, 42]) b.lamp(x, 6.5);
   // Waiting room.
   b.walls(6, 8, 24, 19, WALL.BUILDING, 6);
-  b.carve(7, 9, 23, 18, F.SAFE);
+  lay.zone('station_waiting', {
+    x: 7,
+    z: 9,
+    w: 17,
+    d: 10,
+    floor: F.SAFE,
+    dressing: 'transit',
+  });
   b.prop('counter', 11, 9, 1, 3, { color: 0x9a6a48 }); // ticket office counter
   const stationRadio = b.obj('radio', 8, 9, 'Radio Dot from the ticket office');
   b.prop('shelf', 7, 12, 1, 1);
@@ -346,12 +365,19 @@ export function build() {
   b.carve(25, 5, 27, 19, F.SIDEWALK);
   b.label('TO PLATFORM', 26, 14, 10, CREAM, N);
   // Station car park.
-  b.carve(3, 20, 30, 28, F.ASPHALT);
+  lay.zone('station_carpark', {
+    x: 3,
+    z: 20,
+    w: 28,
+    d: 9,
+    floor: F.ASPHALT,
+    dressing: 'garage',
+  });
   for (const x of [4, 7, 10, 22, 25, 28]) b.label('|', x + 0.5, 22, 30, WHITE_L, 0);
-  b.prop('car', 5, 21, 1, 2, { color: 0xf2d06b });
-  b.prop('car', 23, 21, 1, 2, { color: 0x7fb3e6 });
-  b.prop('car', 29, 21, 1, 2, { color: 0xe8e3f0 });
-  b.prop('van', 8, 25, 2, 1, { color: 0x9ad4b0 });
+  b.prop('car', 5, 21, 1, 2, { color: 0xf2d06b, look: 'car_kit', skin: { body: 0xf2d06b } });
+  b.prop('car', 23, 21, 1, 2, { color: 0x7fb3e6, look: 'car_kit', skin: { body: 0x7fb3e6 } });
+  b.prop('car', 29, 21, 1, 2, { color: 0xe8e3f0, look: 'car_kit', skin: { body: 0xe8e3f0 } });
+  b.prop('van', 8, 25, 2, 1, { color: 0x9ad4b0, look: 'van_kit', skin: 'delivery' });
   b.prop('dumpster', 3, 20);
   b.prop('bush', 30, 27);
   b.pick('ammo', 4, 27);
@@ -365,15 +391,22 @@ export function build() {
   // ------------------------------------------------------------------
   // 2. Hollow Green (pocket park with the first graffitied Snoozle board) and Hollow Mart
   // ------------------------------------------------------------------
-  b.carve(31, 8, 45, 28, F.GRASS);
+  lay.park({
+    id: 'hollow_green',
+    x0: 31,
+    z0: 8,
+    x1: 45,
+    z1: 28,
+    pathWidth: 3,
+    foliage: 'mixed',
+    density: 0.25,
+    benches: true,
+    dress: true,
+    lamps: false,
+    seed: 41,
+  });
   b.paint(31, 28, 45, 28, F.SIDEWALK);
   billboard(35, 9, 6, 1, 0);
-  b.prop('tree', 32, 16);
-  b.prop('tree', 43, 20);
-  b.prop('pine', 33, 23);
-  b.prop('bush', 40, 15);
-  b.prop('bush', 44, 10);
-  b.prop('bench', 37, 18, 3, 1);
   b.prop('fountain', 38, 22, 2, 2);
   b.pick('ammo', 36, 26);
   b.pick('medkit', 44, 25);
@@ -381,12 +414,21 @@ export function build() {
   b.lamp(35, 20);
   // Hollow Mart (corner shop, side pocket south of the car park).
   b.walls(2, 36, 13, 50, WALL.BUILDING, 5);
-  b.carve(3, 37, 12, 49, F.INTERIOR);
+  const hollowMart = lay.zone('hollow_mart', {
+    x: 3,
+    z: 37,
+    w: 10,
+    d: 13,
+    floor: F.INTERIOR,
+    area: 'retail',
+    dressing: 'retail',
+  });
   b.carve(6, 36, 8, 36, F.INTERIOR);
   b.carve(3, 35, 14, 35, F.SIDEWALK);
   for (const z of [41, 44, 47]) b.prop('shelf', 4, z, 6, 1);
-  b.prop('counter', 10, 38, 1, 2, { color: 0xf2e6d0 });
+  b.prop('counter', 10, 38, 1, 2, { color: 0xf2e6d0, look: 'counter_kit', skin: 'diner' });
   b.prop('shelf', 12, 41, 1, 7, { color: 0x8fe3c0 });
+  lay.furnish(hollowMart, 'retail', { applyStyle: false, lamps: false, seed: 42 });
   b.pick('shotgun', 11, 49);
   b.pick('smg', 12, 49);
   b.pick('rifle', 10, 49);
@@ -471,12 +513,12 @@ export function build() {
   }
   // The car up on blocks (battery) in the last Maple backyard. Its side passage is choked with
   // a woodpile, so the way in is next door's passage and the fence gap.
-  s85.propL('car', 4, 16, 1, 2, { color: 0x8a9ab8 });
-  s85.propL('crate', 6, 15);
+  s85.propL('car', 4, 16, 1, 2, { color: 0x8a9ab8, look: 'car_kit', skin: { body: 0x8a9ab8 } });
+  s85.propL('pallet', 6, 15);
   s85.propL('barrel', 6, 17);
-  s85.propL('crate', 11, 9);
+  s85.propL('pallet', 11, 9);
   s85.propL('pallet', 12, 9);
-  s85.propL('crate', 13, 9);
+  s85.propL('pallet', 13, 9);
   {
     const [x, z] = s85.mid(4, 19);
     b.label('ON BLOCKS', x, z, 10, CREAM, 0);
@@ -496,9 +538,21 @@ export function build() {
     const [x, z] = s71.P(6, 20);
     b.pick('medkit', x, z);
   }
-  // The street.
-  b.carve(3, 29, 101, 34, F.ASPHALT);
-  for (let x = 8; x <= 96; x += 8) b.label('— —', x, 31.9, 16, '#f2e6c0', E);
+  // The street (via lay.road).
+  lay.road({
+    id: 'maple_loop',
+    axis: 'x',
+    from: 3,
+    to: 101,
+    at: 31,
+    preset: 'street',
+    sidewalk: [0, 0],
+    median: 'double-yellow',
+    crosswalks: [24, 70],
+    signals: false,
+    lampsEvery: 0,
+  });
+  b.prop('beacon', 70, 28, 1, 1, { rot: S, look: 'traffic_sign_kit', skin: 'crosswalk' });
   b.label('MAPLE LOOP', 24, 31.9, 20, PEACH, E);
   b.label('SCHOOL ZONE 20', 70, 30.2, 12, GOLD, E);
   // Two of the street's cars have Snoozle alarms: the first one you meet out of the car park, and the
@@ -511,9 +565,9 @@ export function build() {
     [92, 29, 7],
   ]) {
     if (x === 34 || x === 66) b.alarmCar(x, z, 2, 1, { color: CARS[c] });
-    else b.prop('car', x, z, 2, 1, { color: CARS[c] });
+    else b.prop('car', x, z, 2, 1, { color: CARS[c], look: 'car_kit', skin: { body: CARS[c] } });
   }
-  b.prop('van', 58, 33, 2, 1, { color: 0xffffff });
+  b.prop('van', 58, 33, 2, 1, { color: 0xffffff, look: 'van_kit', skin: 'dreamwell' });
   b.prop('barrier', 45, 31, 1, 2);
   for (const x of [18, 32, 46, 60, 74, 88]) {
     b.lamp(x, x % 28 === 4 ? 28.6 : 35.4);
@@ -552,7 +606,12 @@ export function build() {
   b.label('MAPLE LOOP', 116, 29.4, 12, PEACH, E);
   b.label('CUL-DE-SAC', 116, 35.4, 10, CREAM, E);
   b.alarmCar(104, 38, 2, 1, { color: CARS[3] });
-  b.prop('car', 127, 26, 1, 2, { color: CARS[0], rot: 0.4 });
+  b.prop('car', 127, 26, 1, 2, {
+    color: CARS[0],
+    rot: 0.4,
+    look: 'car_kit',
+    skin: { body: CARS[0] },
+  });
   b.pick('rattle', 106, 38); // in the alarm car's open boot
   b.label('BIRCH CT', 126, 38.5, 14, PEACH, 0);
   for (const [x, z] of [
@@ -605,9 +664,10 @@ export function build() {
   }
   // The street.
   b.carve(124, 41, 128, 83, F.ASPHALT);
+  b.roadMarking({ kind: 'median', lv: 0, x0: 126, z0: 42, x1: 126, z1: 82, axis: 'z' });
   b.label('BIRCH COURT', 126, 50, 16, PEACH, N);
-  b.prop('car', 124, 60, 1, 2, { color: CARS[5] });
-  b.prop('car', 128, 73, 1, 2, { color: CARS[4] });
+  b.prop('car', 124, 60, 1, 2, { color: CARS[5], look: 'car_kit', skin: { body: CARS[5] } });
+  b.prop('car', 128, 73, 1, 2, { color: CARS[4], look: 'car_kit', skin: { body: CARS[4] } });
   b.prop('barrier', 126, 66, 1, 1);
   for (const z of [46, 60, 74]) b.lamp(z === 60 ? 128.6 : 123.4, z);
   // Birch Court bulb.
@@ -625,7 +685,7 @@ export function build() {
   b.label('BIRCH COURT', 132, 89.4, 12, PEACH, E);
   b.label('NO THRU ROAD', 132, 97.8, 9, CREAM, E);
   b.alarmCar(140, 98, 2, 1, { color: CARS[6] });
-  b.prop('van', 121, 86, 1, 2, { color: 0xffffff });
+  b.prop('van', 121, 86, 1, 2, { color: 0xffffff, look: 'van_kit', skin: 'dreamwell' });
   b.pick('ammo', 142, 88);
   b.pick('medkit', 122, 100);
   for (const [x, z] of [
@@ -668,16 +728,23 @@ export function build() {
   // ------------------------------------------------------------------
   // 6. The Henderson basement (checkpoint)
   // ------------------------------------------------------------------
-  b.carve(104, 87, 116, 99, F.SAFE);
+  lay.zone('henderson_basement', {
+    x: 104,
+    z: 87,
+    w: 13,
+    d: 13,
+    floor: F.SAFE,
+    dressing: 'cabin',
+  });
   for (const x of [104, 106]) b.prop('shelf', x, 87, 1, 4, { color: 0xffb36b }); // canned peaches
   b.prop('shelf', 108, 87, 4, 1, { color: 0xffb36b });
   b.prop('gen', 115, 87);
   b.prop('pallet', 113, 87, 1, 1); // generator, toilet paper
   b.prop('pallet', 104, 97, 2, 2);
-  b.prop('crate', 115, 98);
+  b.prop('barrel', 115, 98);
   b.prop('bed', 113, 95, 1, 2, { color: 0x8a9a5b });
   b.prop('bed', 115, 95, 1, 2, { color: 0x8a9a5b }); // bunks, surplus olive blankets
-  b.prop('desk', 106, 94, 2, 1);
+  b.prop('desk', 106, 94, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('radio', 107, 93);
   b.note(
     105,
@@ -739,7 +806,7 @@ export function build() {
   b.label('NO ZOMBIES', 97.5, 62.4, 9, PEACH, N);
   b.lamp(98, 61.5);
   b.level(0);
-  b.prop('crate', 99, 103);
+  b.prop('barrel', 99, 103);
   b.prop('barrel', 96, 104);
   b.pick('ammo', 97, 102);
   b.lamp(97.5, 93);
@@ -760,21 +827,22 @@ export function build() {
   // School building: two classrooms, hallway, gym; doors east, west and south.
   b.fill(33, 63, 56, 81);
   b.walls(33, 63, 56, 81, WALL.BUILDING, 7.5);
-  b.carve(34, 64, 43, 69, F.TILES);
-  b.carve(46, 64, 55, 69, F.TILES);
+  lay.zone('class_2b', { x: 34, z: 64, w: 10, d: 6, floor: F.TILES, dressing: 'cabin' });
+  lay.zone('class_3a', { x: 46, z: 64, w: 10, d: 6, floor: F.TILES, dressing: 'cabin' });
   b.carve(38, 70, 39, 70, F.TILES);
   b.carve(50, 70, 51, 70, F.TILES);
   b.carve(33, 71, 56, 73, F.TILES); // hallway (west and east doors)
   b.carve(44, 74, 46, 74, F.TILES);
-  b.carve(34, 75, 55, 80, F.WOOD);
+  lay.zone('school_gym', { x: 34, z: 75, w: 22, d: 6, floor: F.WOOD, dressing: 'cabin' });
   b.carve(44, 81, 46, 81, F.WOOD);
   // CLASS 3A gives its east end to a store cupboard (a burst room, section 15): two desk rows, the shelf on the new wall.
   for (const [x0, z0, n] of [
     [35, 65, 3],
     [47, 65, 2],
   ])
-    for (let i = 0; i < n; i++) b.prop('desk', x0 + i * 3, z0 + 2, 2, 1);
-  b.prop('desk', 48, 64, 2, 1); // teacher's desk
+    for (let i = 0; i < n; i++)
+      b.prop('desk', x0 + i * 3, z0 + 2, 2, 1, { look: 'desk_kit', skin: 'office' });
+  b.prop('desk', 48, 64, 2, 1, { look: 'desk_kit', skin: 'executive' }); // teacher's desk
   b.prop('counter', 34, 64, 1, 2, { color: 0xc9a8ff });
   b.prop('shelf', 51, 64, 1, 3, { color: 0x8fe3c0, look: 'books' });
   b.prop('bench', 36, 79, 6, 1);
@@ -853,10 +921,17 @@ export function build() {
   for (const z of [104, 106]) b.prop('bench', 56, z, 10, 1); // bleachers
   b.fill(86, 99, 93, 106);
   b.walls(86, 99, 93, 106, WALL.BUILDING, 3.6);
-  b.carve(87, 100, 92, 105, F.INTERIOR);
+  const equipShed = lay.zone('equipment_shed', {
+    x: 87,
+    z: 100,
+    w: 6,
+    d: 6,
+    floor: F.INTERIOR,
+    dressing: 'industrial',
+  });
   b.carve(86, 102, 86, 103, F.INTERIOR);
   b.prop('shelf', 92, 100, 1, 4);
-  b.prop('crate', 87, 100);
+  b.prop('pallet', 87, 100);
   b.pick('ammo', 88, 105);
   b.pick('medkit', 91, 105);
   b.pick('ammo', 89, 101);
@@ -896,7 +971,7 @@ export function build() {
   b.lamp(36, 108.6);
   // Cover round the flood gate: sandbags, a woodpile, reeds on the bank (imperfect on purpose).
   b.prop('barrier', 41, 103, 1, 3, { look: 'sandbags' });
-  b.prop('crate', 31, 105);
+  b.prop('barrel', 31, 105);
   b.prop('barrel', 45, 108);
   b.prop('pallet', 30, 98, 1, 2);
   b.prop('bush', 52, 109);
@@ -996,10 +1071,17 @@ export function build() {
   b.lamp(20, 162.6);
   b.carve(15, 164, 17, 164, F.WOOD);
   const cabinDoor = b.door(15, 164, 17, 164, 'shutter', 'RANGER CABIN');
-  b.carve(10, 165, 22, 173, F.SAFE);
+  const rangerCabin = lay.zone('ranger_cabin', {
+    x: 10,
+    z: 165,
+    w: 13,
+    d: 9,
+    floor: F.SAFE,
+    dressing: 'cabin',
+  });
   b.prop('gen', 10, 165, 1, 1, { color: 0x3a3654 }); // the wood stove: a black iron range with a flue
   b.label('WOOD STOVE', 11, 167, 8, PEACH);
-  b.prop('desk', 20, 165, 2, 1);
+  b.prop('desk', 20, 165, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('shelf', 22, 165, 1, 1);
   b.prop('bed', 10, 171, 2, 1, { color: 0xc8324b }); // red check blanket
   b.prop('bench', 13, 173, 4, 1);
@@ -1126,15 +1208,23 @@ export function build() {
   b.paint(26, 222, 62, 222, F.GRASS);
   b.fill(28, 201, 40, 209);
   b.walls(28, 201, 40, 209, WALL.BUILDING, 4.6);
-  b.carve(29, 202, 39, 208, F.WOOD);
+  const bunkhouse = lay.zone('bunkhouse', {
+    x: 29,
+    z: 202,
+    w: 11,
+    d: 7,
+    floor: F.WOOD,
+    dressing: 'cabin',
+  });
   b.carve(40, 204, 40, 205, F.WOOD);
   b.carve(33, 209, 34, 209, F.WOOD);
   for (const x of [29, 31, 35, 37])
     b.prop('bed', x, 202, 1, 2, { color: x === 29 || x === 35 ? 0xc8324b : 0x4fa36a });
-  b.prop('desk', 31, 206, 2, 1); // the mess table
+  b.prop('desk', 31, 206, 2, 1, { look: 'desk_kit', skin: 'office' }); // the mess table
   b.prop('desk', 33, 206, 1, 1);
   b.prop('gen', 39, 208);
   b.prop('shelf', 29, 208);
+  lay.furnish(bunkhouse, 'cabin_room', { applyStyle: false, lamps: false, seed: 45 });
   b.note(
     35,
     206,
@@ -1195,9 +1285,9 @@ export function build() {
   b.carve(34, 230, 50, 244, F.DIRT);
   b.fill(34, 239, 40, 244);
   b.walls(34, 239, 40, 244, WALL.BUILDING, 3.6);
-  b.carve(35, 240, 39, 243, F.WOOD);
+  lay.zone('dam_keeper', { x: 35, z: 240, w: 5, d: 4, floor: F.WOOD, dressing: 'cabin' });
   b.carve(40, 241, 40, 242, F.WOOD);
-  b.prop('desk', 35, 243, 2, 1);
+  b.prop('desk', 35, 243, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('bed', 39, 240, 1, 2, { color: 0xc8324b });
   b.note(
     36,
@@ -1221,8 +1311,20 @@ export function build() {
   b.lamp(49.6, 236.4);
   // The flight up onto the deck (a tile south of the lamp, so its head is not behind the finger).
   b.waysign('post', 49, 239, E, { face: WEST, text: 'FLUME PATH' });
+  lay.elevatedDeck({
+    id: 'pinecone_dam',
+    x0: 54,
+    z0: 237,
+    x1: 76,
+    z1: 239,
+    lv: 1,
+    floor: F.CONCRETE,
+    openSides: ['west', 'east'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.level(1);
-  b.carve(54, 237, 76, 239, F.CONCRETE); // the deck: 23 x 3, air both sides
   b.prop('barrel', 59, 237);
   b.prop('crate', 66, 239);
   b.prop('barrel', 72, 237);
@@ -1353,13 +1455,22 @@ export function build() {
     b.prop('beacon', x, z);
   // Control shed: an outer room (doors west and north) and Wren's locked room behind the window.
   b.fill(130, 134, 143, 146);
-  b.carve(131, 135, 137, 145, F.INTERIOR);
+  const controlShed = lay.zone('control_shed', {
+    lv: 1,
+    x: 131,
+    z: 135,
+    w: 7,
+    d: 11,
+    floor: F.INTERIOR,
+    dressing: 'industrial',
+  });
   b.carve(130, 137, 130, 139, F.INTERIOR);
   b.carve(132, 134, 134, 134, F.INTERIOR);
   b.prop('battery', 131, 145);
   b.prop('battery', 132, 145);
   b.prop('gen', 137, 145);
-  b.prop('desk', 137, 136, 1, 2);
+  b.prop('desk', 137, 136, 1, 2, { look: 'desk_kit', skin: 'office' });
+  lay.furnish(controlShed, 'office', { applyStyle: false, lamps: false, seed: 46 });
   b.note(
     137,
     141,
@@ -1463,8 +1574,20 @@ export function build() {
   const compoundGate = b.door(124, 147, 128, 147, 'fence', 'COMPOUND GATE');
   b.waysign('board', 126, 146, S, { text: 'OLD BRIDGE' }); // the county's road board at the opened gate
   // Storey 2: the transmitter deck on the shed roof, the mast rising from its middle.
+  lay.elevatedDeck({
+    id: 'transmitter_deck',
+    x0: 130,
+    z0: 134,
+    x1: 143,
+    z1: 146,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['west', 'north', 'east'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.level(2);
-  b.carve(130, 134, 143, 146, F.CONCRETE);
   b.prop('pillar', 136, 138, 2, 2, { color: 0xd8dde8, look: 'mast' }); // the mast, the Morning Bell
   for (const [x, z] of [
     [134, 136],
@@ -1521,7 +1644,12 @@ export function build() {
   sleeper(117, 162, 2, 1);
   sleeper(104, 162, 2, 1);
   sleeper(99, 162, 2, 1);
-  b.prop('car', 110, 158, 2, 1, { color: CARS[2], rot: E + 0.2 });
+  b.prop('car', 110, 158, 2, 1, {
+    color: CARS[2],
+    rot: E + 0.2,
+    look: 'car_kit',
+    skin: { body: CARS[2] },
+  });
   b.prop('bush', 123, 161);
   b.prop('tree', 91, 158);
   b.prop('pine', 129, 149);
@@ -1574,7 +1702,15 @@ export function build() {
   // road stub it is the west approach into the finale arena (hidden ground for the horde).
   b.carve(113, 164, 131, 170, F.ASPHALT);
   b.walls(104, 164, 112, 170, WALL.BUILDING, 5.5);
-  b.carve(105, 165, 111, 169, F.TILES);
+  lay.zone('bridge_diner', {
+    x: 105,
+    z: 165,
+    w: 7,
+    d: 5,
+    floor: F.TILES,
+    area: 'diner',
+    dressing: 'diner',
+  });
   b.carve(112, 166, 112, 168, F.TILES);
   b.carve(105, 170, 106, 170, F.TILES);
   b.prop('counter', 107, 165, 4, 1, { color: 0xf2e6d0 });
@@ -1582,9 +1718,9 @@ export function build() {
   b.prop('bench', 105, 167, 1, 1);
   b.pick('ammo', 110, 166);
   b.pick('medkit', 108, 169);
-  b.prop('car', 116, 165, 1, 2, { color: CARS[1] });
-  b.prop('car', 122, 165, 1, 2, { color: CARS[5] });
-  b.prop('car', 127, 168, 2, 1, { color: CARS[3] });
+  b.prop('car', 116, 165, 1, 2, { color: CARS[1], look: 'car_kit', skin: { body: CARS[1] } });
+  b.prop('car', 122, 165, 1, 2, { color: CARS[5], look: 'car_kit', skin: { body: CARS[5] } });
+  b.prop('car', 127, 168, 2, 1, { color: CARS[3], look: 'car_kit', skin: { body: CARS[3] } });
   b.prop('dumpster', 130, 164);
   b.prop('bush', 119, 170);
   b.label('BRIDGE DINER', 116, 167.5, 12, PEACH, WEST);
@@ -1601,12 +1737,17 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(91, 178, 97, 244, F.GRASS);
   b.carve(92, 178, 96, 244, F.ASPHALT);
+  b.roadMarking({ kind: 'median', lv: 0, x0: 94, z0: 179, x1: 94, z1: 239, axis: 'z' });
   b.carve(92, 240, 99, 244, F.ASPHALT); // the bend into the yard gate
   b.label('MILL ROAD', 94, 186, 14, PEACH, N);
-  for (let z = 192; z <= 232; z += 8) b.label('— —', 94, z, 16, '#f2e6c0', N);
   // Nobody lies down south of the truck: the Bell doesn't carry to the flats.
   b.alarmCar(92, 199, 1, 2, { color: CARS[6] }); // Mill Road's first car: a Snoozle alarm
-  b.prop('car', 96, 214, 1, 2, { color: CARS[2], rot: 0.3 });
+  b.prop('car', 96, 214, 1, 2, {
+    color: CARS[2],
+    rot: 0.3,
+    look: 'car_kit',
+    skin: { body: CARS[2] },
+  });
   b.prop('barrier', 94, 221, 2, 1);
   for (const z of [186, 202, 218]) b.prop(z === 202 ? 'tree' : 'pine', 91, z);
   b.pick('ammo', 95, 207);
@@ -1655,21 +1796,22 @@ export function build() {
   b.label('PINECONE LUMBER CO.', 103.6, 242, 14, PEACH, E);
   b.fill(108, 220, 126, 236);
   b.walls(108, 220, 126, 236, WALL.BUILDING, 7);
-  b.carve(109, 221, 125, 235, F.WOOD);
+  lay.zone('sawmill', { x: 109, z: 221, w: 17, d: 15, floor: F.WOOD, dressing: 'cabin' });
   b.carve(108, 227, 108, 230, F.WOOD);
   b.carve(126, 222, 126, 225, F.WOOD);
   b.carve(116, 220, 118, 220, F.WOOD);
   b.fill(120, 230, 125, 230);
   b.fill(120, 231, 120, 235);
   b.carve(120, 232, 120, 233, F.WOOD); // the office
+  b.areaStyle(121, 231, 125, 235, 'none', 'office');
   b.prop('counter', 111, 222, 1, 6, { color: 0x8f93a8 }); // the saw line conveyor
   b.prop('tank', 113, 224, 5, 1, { color: LOGS, look: 'logs' }); // a log on the line
-  b.prop('desk', 115, 227, 2, 1);
+  b.prop('desk', 115, 227, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('pillar', 113, 230);
   b.prop('pillar', 117, 230);
   b.prop('shelf', 124, 221, 1, 3);
   b.prop('pallet', 116, 234, 2, 1); // (the back store's crate is placed with its burst room)
-  b.prop('desk', 123, 235, 2, 1);
+  b.prop('desk', 123, 235, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('shelf', 121, 231);
   b.note(
     122,
@@ -1724,11 +1866,20 @@ export function build() {
   b.paint(141, 206, 145, 264, F.DIRT); // camp lanes
   b.fill(138, 265, 148, 272);
   b.walls(138, 265, 148, 272, WALL.BUILDING, 4.4);
-  b.carve(139, 266, 147, 271, F.INTERIOR);
+  const campStore = lay.zone('camp_store', {
+    x: 139,
+    z: 266,
+    w: 9,
+    d: 6,
+    floor: F.INTERIOR,
+    area: 'retail',
+    dressing: 'retail',
+  });
   b.carve(142, 265, 144, 265, F.INTERIOR);
   b.prop('shelf', 139, 268, 3, 1, { color: 0x8fe3c0 });
   b.prop('shelf', 139, 270, 3, 1, { color: 0xffb36b });
-  b.prop('counter', 147, 267, 1, 2, { color: 0xf2e6d0 });
+  b.prop('counter', 147, 267, 1, 2, { color: 0xf2e6d0, look: 'counter_kit', skin: 'diner' });
+  lay.furnish(campStore, 'retail', { applyStyle: false, lamps: false, seed: 47 });
   b.item('fuel', 'fuel', 146, 270, 'fuel can');
   b.pick('ammo', 140, 266);
   b.pick('rifle', 144, 271);
@@ -1817,10 +1968,21 @@ export function build() {
   b.waysign('post', 144, 236, N, { text: 'BRIDGE ROAD' });
   // Bridge Road north to the army field post's back door.
   b.carve(138, 192, 148, 205, F.GRASS);
+  lay.road({
+    id: 'bridge_road',
+    axis: 'z',
+    from: 192,
+    to: 205,
+    at: 142,
+    preset: 'street',
+    sidewalk: [0, 0],
+    median: 'double-yellow',
+    lampsEvery: 0,
+  });
   b.carve(140, 192, 146, 205, F.ASPHALT);
   b.prop('barrier', 138, 193, 2, 1);
   b.prop('barrier', 147, 193, 2, 1);
-  b.prop('car', 140, 199, 1, 2, { color: ARMY });
+  b.prop('car', 140, 199, 1, 2, { color: ARMY, look: 'car_kit', skin: { body: ARMY } });
   b.label('BRIDGE ROAD', 143, 201, 12, PEACH, S);
   b.lamp(138.6, 196);
   b.lamp(147.4, 203);
@@ -1833,13 +1995,20 @@ export function build() {
   // ------------------------------------------------------------------
   b.fill(136, 179, 150, 191);
   b.walls(136, 179, 150, 191, WALL.BUILDING, 4.6);
-  b.carve(137, 180, 149, 190, F.SAFE);
+  lay.zone('army_field_post', {
+    x: 137,
+    z: 180,
+    w: 13,
+    d: 11,
+    floor: F.SAFE,
+    dressing: 'industrial',
+  });
   b.carve(142, 191, 144, 191, F.ASPHALT);
   const postDoor = b.door(142, 191, 144, 191, 'shutter', 'FIELD POST');
   b.carve(142, 179, 144, 179, F.SIDEWALK);
   const postExit = b.door(142, 179, 144, 179, 'shutter', 'CHECKPOINT');
   for (const z of [182, 185]) b.prop('bed', 137, z, 2, 1, { color: ARMY }); // army cots
-  b.prop('desk', 137, 188, 2, 1);
+  b.prop('desk', 137, 188, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('radio', 139, 188);
   b.prop('shelf', 149, 180, 1, 3, { color: ARMY });
   b.prop('crate', 149, 189, 1, 1, { color: ARMY });
@@ -1935,7 +2104,14 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(133, 164, 158, 178, F.ASPHALT);
   b.paint(133, 177, 158, 178, F.SIDEWALK);
-  b.carve(134, 150, 155, 163, F.GRASS); // Bridge Park (north entry)
+  lay.zone('bridge_park', {
+    x: 134,
+    z: 150,
+    w: 22,
+    d: 14,
+    floor: F.GRASS,
+    dressing: 'park',
+  }); // Bridge Park (north entry)
   b.carve(154, 148, 158, 157, F.DIRT); // weir landing
   b.carve(154, 132, 158, 147, F.DIRT);
   b.carve(140, 132, 153, 137, F.DIRT); // river path, bending west under the pines
@@ -2042,8 +2218,20 @@ export function build() {
   b.ladder(134, 168, '-z');
   b.label('WATCHTOWER', 134.5, 169.4, 9, OLIVE, 0);
   b.label('LADDER', 138.2, 165.5, 7, CREAM, WEST);
+  lay.elevatedDeck({
+    id: 'watchtower',
+    x0: 133,
+    z0: 164,
+    x1: 136,
+    z1: 167,
+    lv: 1,
+    floor: F.CONCRETE,
+    openSides: ['east', 'south'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.level(1);
-  b.carve(133, 164, 136, 167, F.CONCRETE);
   b.prop('barrier', 133, 164, 1, 1, { look: 'sandbags' });
   b.prop('crate', 136, 164, 1, 1, { color: ARMY });
   b.mount('rockets', 134, 165, '-z'); // Fizzbang Pod: Bridge Park (lane A)
@@ -2061,8 +2249,20 @@ export function build() {
   b.stairs(155, 164, 158, 171, '+x'); // plaza ramp, 8 wide
   b.stairs(172, 164, 175, 171, '-x'); // far-bank ramp
   b.label('OLD BRIDGE', 156.5, 167.5, 12, PEACH, E);
+  lay.elevatedDeck({
+    id: 'old_bridge',
+    x0: 159,
+    z0: 164,
+    x1: 171,
+    z1: 171,
+    lv: 1,
+    floor: F.ASPHALT,
+    openSides: ['west', 'east'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.level(1);
-  b.carve(159, 164, 171, 171, F.ASPHALT);
   for (const x of [166, 170]) b.label('— —', x, 165, 14, '#f2e6c0', E);
   const boomGate = b.door(160, 164, 160, 171, 'boom', 'ARMY BOOM GATE');
   b.label('BOOM GATE', 159.5, 167.5, 9, GOLD, E);
