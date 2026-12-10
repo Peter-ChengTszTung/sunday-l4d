@@ -467,15 +467,34 @@ function renderPins(): void {
   const bar = document.createElement('div');
   bar.className = 'row';
   bar.style.marginBottom = '6px';
+  const saveBtn = document.createElement('button');
+  saveBtn.textContent = `Save (${pins.length})`;
+  saveBtn.title = 'Save pins to docs/reviews/<chapter>-pins.json';
+  saveBtn.onclick = async () => {
+    try {
+      const r = await fetch('/__dev/pins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: reviewPins.exportBrief(step),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const out = (await r.json()) as { path: string };
+      toast(`Saved ${out.path}`);
+    } catch {
+      toast('Save failed (dev server only)');
+    }
+  };
   const copyBtn = document.createElement('button');
-  copyBtn.textContent = `Copy JSON (${pins.length})`;
+  copyBtn.textContent = 'Copy';
+  copyBtn.title = 'Copy pins JSON to clipboard';
   copyBtn.onclick = () => {
     void navigator.clipboard?.writeText(reviewPins.exportBrief(step));
+    toast('Pins JSON copied');
   };
   const clearBtn = document.createElement('button');
   clearBtn.textContent = 'Clear';
   clearBtn.onclick = () => reviewPins.clear();
-  bar.append(copyBtn, clearBtn);
+  bar.append(saveBtn, copyBtn, clearBtn);
   box.appendChild(bar);
   for (const pin of pins) {
     const row = document.createElement('div');

@@ -84,7 +84,59 @@ if (PROD) {
     server: { middlewareMode: true, ws: { server } },
     appType: 'spa',
   });
-  handler = (req, res) => vite.middlewares(req, res);
+  const REVIEWS = path.join(ROOT, 'docs', 'reviews');
+  handler = (req, res) => {
+    const u = new URL(req.url ?? '/', 'http://x');
+    if (u.pathname === '/__dev/pins') {
+      if (req.method === 'GET') {
+        const ch = (u.searchParams.get('chapter') ?? '').replace(/[^a-z0-9_-]/gi, '');
+        if (!ch) {
+          res.writeHead(400).end('missing chapter');
+          return;
+        }
+        const file = path.join(REVIEWS, `${ch}-pins.json`);
+        const body = fs.existsSync(file)
+          ? fs.readFileSync(file, 'utf8')
+          : JSON.stringify({ chapter: ch, step: 0, pins: [] });
+        res
+          .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+          .end(body);
+        return;
+      }
+      if (req.method === 'POST') {
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        req.on('data', (c: Buffer) => {
+          bytes += c.length;
+          if (bytes <= 512 * 1024) chunks.push(c);
+        });
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+              chapter?: string;
+              step?: number;
+              pins?: unknown[];
+            };
+            const ch = String(payload.chapter ?? '').replace(/[^a-z0-9_-]/gi, '');
+            if (!ch || !Array.isArray(payload.pins)) {
+              res.writeHead(400).end('invalid pin payload');
+              return;
+            }
+            fs.mkdirSync(REVIEWS, { recursive: true });
+            const rel = `docs/reviews/${ch}-pins.json`;
+            fs.writeFileSync(path.join(ROOT, rel), JSON.stringify(payload, null, 2) + '\n');
+            res
+              .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+              .end(JSON.stringify({ ok: true, path: rel }));
+          } catch {
+            res.writeHead(400).end('bad json');
+          }
+        });
+        return;
+      }
+    }
+    vite.middlewares(req, res);
+  };
 }
 
 const rooms = new Map<string, Room>();
