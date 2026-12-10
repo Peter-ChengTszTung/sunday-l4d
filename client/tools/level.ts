@@ -27,6 +27,7 @@ import { buildWorld, type World } from '../src/world';
 import { buildSetPieces } from '../src/setpieces';
 import { buildMounts } from '../src/mounts';
 import { buildTraps } from '../src/traps';
+import { Chibi, survivorLook } from '../src/chibi';
 import { Ch5View } from '../src/ch5view';
 import { FX } from '../src/fx';
 import { Sfx } from '../src/audio';
@@ -83,6 +84,7 @@ let world!: World;
 let pieces!: ReturnType<typeof buildSetPieces>;
 let mounts!: ReturnType<typeof buildMounts>;
 let traps!: ReturnType<typeof buildTraps>;
+let scaleChibi: Chibi | null = null;
 const ch5 = new Ch5View({ fx, world: () => world, mates: new Map() });
 let shots: Shot[] = [];
 /** The quest step the map is shown at, and the shot last gone to (-1: none). */
@@ -233,6 +235,10 @@ function mountLevel(next: Level, atStep = 0, pose?: Pose): void {
     mounts.dispose();
     traps.dispose();
   }
+  if (scaleChibi) {
+    scaleChibi.dispose();
+    scaleChibi = null;
+  }
   marks.dispose();
   L = next;
   world = buildWorld(L);
@@ -313,6 +319,12 @@ function loadBlueprintStudio(bpId: string, skin?: string, type?: PropType, theme
       }),
     ),
   );
+  // Stand a 1.45 m Mochi survivor beside the prop for instant scale reference
+  scaleChibi = new Chibi(survivorLook(0));
+  scaleChibi.group.setPosition((px - 0.65) * TILE, 0, (pz + d / 2) * TILE);
+  scaleChibi.group.setEulerAngles(0, 22, 0);
+  scaleChibi.animate('idle', 0, 0.016);
+  app.root.addChild(scaleChibi.group);
 }
 
 /** Build a clean studio courtyard showing one BuildingPrefab + skin + rotation. */
@@ -324,7 +336,8 @@ function loadPrefabStudio(prefabId: string, skin?: string, rot: Rot90 = 0, theme
   const W = rw + PAD * 2;
   const H = rd + PAD * 2;
   const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 0).def.theme;
-  const b = new LevelBuilder(W, H, prefab.storeys);
+  // Allocate +1 storey when < 4 so arch.ts emits flat roof slabs and parapets over the top storey
+  const b = new LevelBuilder(W, H, Math.min(4, prefab.storeys + 1));
   b.walls(0, 0, W - 1, H - 1, WALL.FENCE, 2.2);
   b.carve(1, 1, W - 2, H - 2, F.ASPHALT);
   const res = stampPrefab(b, prefabId, { x: PAD, z: PAD, lv: 0, rot, skin });
