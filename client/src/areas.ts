@@ -235,6 +235,19 @@ export function areaMap(def: ChapterDef, G: Grid): Uint8Array {
     { WH, levels } = G;
   out = new Uint8Array(WH * levels);
   const ok = (n: number) => !G.wall[n] && isIndoor(G.look[n]) && G.look[n] !== F.SAFE;
+  if (def.areaOverrides) {
+    for (const o of def.areaOverrides) {
+      const id = STYLE_ID[o.style];
+      if (!id) continue;
+      const lv = Math.max(0, Math.min(levels - 1, o.lv)),
+        base = lv * WH;
+      for (let z = Math.max(0, o.z0); z <= Math.min(H - 1, o.z1); z++)
+        for (let x = Math.max(0, o.x0); x <= Math.min(W - 1, o.x1); x++) {
+          const n = base + z * W + x;
+          if (ok(n)) out[n] = id;
+        }
+    }
+  }
   for (const rule of AREA_RULES) {
     if (rule.ch && rule.ch !== def.id) continue;
     const id = STYLE_ID[rule.style],
@@ -743,6 +756,51 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
     noses = new Set<Prop>();
   /** Roof colour asked for by a rule, per ground cell (0: none). */
   const ruleRoof = new Int32Array(WH);
+  if (def.facadeOverrides) {
+    for (const o of def.facadeOverrides) {
+      const lv = Math.max(0, Math.min(levels - 1, o.lv));
+      const x0 = Math.max(0, o.x0),
+        z0 = Math.max(0, o.z0),
+        x1 = Math.min(W - 1, o.x1),
+        z1 = Math.min(H - 1, o.z1);
+      const id = facades.length;
+      const fac: Facade = {
+        color: o.color,
+        logs: o.logs,
+        plain: o.plain,
+        blank: o.blank,
+        sx: x0,
+        sz: z0,
+        ox: x0,
+        oz: z0,
+        alongX: x1 - x0 >= z1 - z0,
+      };
+      facades.push(fac);
+      let btop = 0;
+      for (let z = z0; z <= z1; z++)
+        for (let x = x0; x <= x1; x++) {
+          for (let k = lv; k < levels; k++) {
+            const n = k * WH + z * W + x;
+            if (!G.wall[n] || def.wallKind[n] !== WALL.BUILDING) continue;
+            facadeOf[n] = id;
+            if (k === lv) btop = Math.max(btop, G.top[n]);
+          }
+          if (o.roof !== undefined && lv === 0) ruleRoof[z * W + x] = o.roof;
+        }
+      if (o.roofKind === 'gable' && btop >= OPEN_TOP_H) {
+        roofs.push({
+          x0,
+          z0,
+          x1,
+          z1,
+          y: btop,
+          alongX: x1 - x0 < z1 - z0,
+          gable: o.color,
+          color: o.roof ?? ROOF_COLORS[0],
+        });
+      }
+    }
+  }
   for (const rule of FACADE_RULES) {
     if (rule.ch !== def.id) continue;
     for (const l of def.labels) {

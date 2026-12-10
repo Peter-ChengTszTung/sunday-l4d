@@ -5,7 +5,20 @@
 // Scripts and agents: `window.__level` (bottom of this file). README.md "Level viewer" lists the controls.
 import * as pc from 'playcanvas';
 import { CHAPTERS, chapterNo, getLevel } from '../../shared/chapters';
-import { ALL_OPEN, F, cellOf, vehicleAt, type Level } from '../../shared/level';
+import {
+  ALL_OPEN,
+  F,
+  Level,
+  LevelBuilder,
+  PROP_SIZE,
+  WALL,
+  cellOf,
+  vehicleAt,
+  type PropLook,
+  type PropType,
+} from '../../shared/level';
+import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/prefabs';
+import { BLUEPRINTS } from '../src/blueprints';
 import { PLAYER, STOREY, TILE } from '../../shared/constants';
 import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
 import { app, setTorch, setFog, prewarmShaders } from '../src/gfx';
@@ -23,6 +36,7 @@ import { Minimap, kindColor, stepStorey } from './level-map';
 import { Marks } from './level-marks';
 import { infoHtml, pickAt, pickRay, tl, type PickInfo } from './level-pick';
 import { buildShots, type Shot } from './level-shots';
+import { ReviewPins, type PinTag } from './level-review';
 
 translatePage();
 
@@ -205,6 +219,13 @@ storeySel.addEventListener('change', () => {
 
 /** Build chapter `id` (dropping the one on show) at quest step `atStep`, the camera at its spawn, or at `pose` if given. */
 function load(id: number, atStep = 0, pose?: Pose): void {
+  ch = isTestRoom(id) || CHAPTERS[id] ? id : 0;
+  chapterSel.value = String(ch);
+  mountLevel(getLevel(ch), atStep, pose);
+}
+
+/** Mount any built `Level` (chapter, blueprint studio, or prefab studio) into the 3D viewer. */
+function mountLevel(next: Level, atStep = 0, pose?: Pose): void {
   const t0 = performance.now();
   if (world) {
     world.dispose();
@@ -213,8 +234,7 @@ function load(id: number, atStep = 0, pose?: Pose): void {
     traps.dispose();
   }
   marks.dispose();
-  ch = isTestRoom(id) || CHAPTERS[id] ? id : 0;
-  L = getLevel(ch);
+  L = next;
   world = buildWorld(L);
   pieces = buildSetPieces(L, sfx, fx);
   mounts = buildMounts(L);
@@ -223,7 +243,6 @@ function load(id: number, atStep = 0, pose?: Pose): void {
   prewarmShaders(); // the new chapter's own materials, before they are seen
 
   const def = L.def;
-  chapterSel.value = String(ch);
   $('subtitle').textContent = `${t(def.title)} — ${t(def.subtitle)}`;
   document.title = `${t(def.title)} · ${t('Level Viewer')}`;
   $('mapsize').textContent = t('{w}×{h} tiles · {n} storeys · {s} steps', {
@@ -246,6 +265,7 @@ function load(id: number, atStep = 0, pose?: Pose): void {
   $('info').hidden = true;
   renderSteps();
   renderShots();
+  reviewPins.setChapter(def.id);
 
   // Carry the toggles over to the new world.
   applyFog();
@@ -257,6 +277,72 @@ function load(id: number, atStep = 0, pose?: Pose): void {
   console.log(
     `level viewer: built ${def.id} in ${Math.round(performance.now() - t0)} ms`,
     world.dressing,
+  );
+}
+
+/** Build a clean 12x12 studio courtyard showing one PropBlueprint + skin. */
+function loadBlueprintStudio(bpId: string, skin?: string, type?: PropType, themeCh = 4): void {
+  const bp = BLUEPRINTS.get(bpId);
+  if (!bp) throw new Error(`Unknown blueprint '${bpId}'`);
+  const propType = type ?? bp.types[0];
+  const sz = PROP_SIZE[propType];
+  const w = sz.min ?? sz.len;
+  const d = sz.wid;
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 0).def.theme;
+  const b = new LevelBuilder(12, 12, 1);
+  b.walls(0, 0, 11, 11, WALL.FENCE, 2.2);
+  b.carve(1, 1, 10, 10, F.CONCRETE);
+  const px = Math.floor((12 - w) / 2);
+  const pz = Math.floor((12 - d) / 2);
+  b.prop(propType, px, pz, w, d, {
+    look: bpId as PropLook,
+    ...(skin && skin !== 'default' ? { skin } : {}),
+  });
+  b.lamp(3, 3);
+  b.lamp(9, 9);
+  b.start([[2, 2]]);
+  b.reach({ x0: 2, z0: 2, x1: 3, z1: 3 }, { objective: `Inspect ${bpId}` });
+  mountLevel(
+    new Level(
+      b.done({
+        id: `bp_${bpId}`,
+        title: `Blueprint: ${bpId}`,
+        subtitle: `${propType} · skin: ${skin ?? 'default'}`,
+        intro: 'Prop blueprint review studio',
+        theme,
+      }),
+    ),
+  );
+}
+
+/** Build a clean studio courtyard showing one BuildingPrefab + skin + rotation. */
+function loadPrefabStudio(prefabId: string, skin?: string, rot: Rot90 = 0, themeCh = 4): void {
+  const prefab = PREFABS.get(prefabId);
+  if (!prefab) throw new Error(`Unknown prefab '${prefabId}'`);
+  const PAD = 6;
+  const { w: rw, d: rd } = rotatedSize(prefab.w, prefab.d, rot);
+  const W = rw + PAD * 2;
+  const H = rd + PAD * 2;
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 0).def.theme;
+  const b = new LevelBuilder(W, H, prefab.storeys);
+  b.walls(0, 0, W - 1, H - 1, WALL.FENCE, 2.2);
+  b.carve(1, 1, W - 2, H - 2, F.ASPHALT);
+  const res = stampPrefab(b, prefabId, { x: PAD, z: PAD, lv: 0, rot, skin });
+  b.lamp(PAD - 2, PAD - 2);
+  b.lamp(PAD + rw + 1, PAD + rd + 1);
+  b.start([[2, 2]]);
+  const firstRoom = Object.values(res.rooms)[0];
+  b.reach(firstRoom, { objective: `Inspect ${prefabId}` });
+  mountLevel(
+    new Level(
+      b.done({
+        id: `prefab_${prefabId}`,
+        title: `Prefab: ${prefabId}`,
+        subtitle: `skin: ${skin ?? prefab.defaultSkin} · ${rot}°`,
+        intro: 'Building prefab review studio',
+        theme,
+      }),
+    ),
   );
 }
 
@@ -365,13 +451,81 @@ function renderShots(): void {
 $('shot-prev').addEventListener('click', () => gotoShot(shotAt - 1, true));
 $('shot-next').addEventListener('click', () => gotoShot(shotAt + 1, true));
 for (const b of $('tabs').querySelectorAll<HTMLElement>('button'))
-  b.addEventListener('click', () => showTab(b.dataset.tab as 'steps' | 'shots'));
-function showTab(tab: 'steps' | 'shots'): void {
+  b.addEventListener('click', () => showTab(b.dataset.tab as 'steps' | 'shots' | 'pins'));
+function showTab(tab: 'steps' | 'shots' | 'pins'): void {
   $('steps').hidden = tab !== 'steps';
   $('shots').hidden = tab !== 'shots';
+  $('pins').hidden = tab !== 'pins';
   for (const b of $('tabs').querySelectorAll<HTMLElement>('button'))
     b.classList.toggle('on', b.dataset.tab === tab);
 }
+const reviewPins = new ReviewPins(() => renderPins());
+function renderPins(): void {
+  const box = $('pins');
+  const pins = reviewPins.list();
+  box.innerHTML = '';
+  const bar = document.createElement('div');
+  bar.className = 'row';
+  bar.style.marginBottom = '6px';
+  const copyBtn = document.createElement('button');
+  copyBtn.textContent = `Copy JSON (${pins.length})`;
+  copyBtn.onclick = () => {
+    void navigator.clipboard?.writeText(reviewPins.exportBrief(step));
+  };
+  const clearBtn = document.createElement('button');
+  clearBtn.textContent = 'Clear';
+  clearBtn.onclick = () => reviewPins.clear();
+  bar.append(copyBtn, clearBtn);
+  box.appendChild(bar);
+  for (const pin of pins) {
+    const row = document.createElement('div');
+    row.className = 'step';
+    row.innerHTML =
+      `<div class="n" style="background:#ff5d8f">${pin.id}</div>` +
+      `<div style="flex:1"><div class="t">[${esc(pin.tag)}] ${esc(pin.comment)}</div>` +
+      `<div class="m">tile ${pin.tile[0]},${pin.tile[1]} · lv ${pin.storey}${pin.prop ? ` · ${esc(pin.prop.type)}` : ''}</div></div>`;
+    const del = document.createElement('button');
+    del.textContent = '✕';
+    del.onclick = (e) => {
+      e.stopPropagation();
+      reviewPins.remove(pin.id);
+    };
+    row.appendChild(del);
+    row.onclick = () =>
+      fly.goto(
+        {
+          x: pin.camera.x,
+          y: pin.camera.y,
+          z: pin.camera.z,
+          yaw: pin.camera.yaw * DEG,
+          pitch: pin.camera.pitch * DEG,
+        },
+        true,
+      );
+    box.appendChild(row);
+  }
+}
+$('info-pin').addEventListener('click', () => {
+  if (!picked || !picked.inBounds) return;
+  const comment = prompt(
+    'Review note for agent (prefix with layout:/polish:/lighting:/bug: if desired):',
+  );
+  if (!comment || !comment.trim()) return;
+  let tag: PinTag = 'polish';
+  let text = comment.trim();
+  const m = text.match(/^(layout|polish|lighting|bug):\s*(.+)$/i);
+  if (m) {
+    tag = m[1].toLowerCase() as PinTag;
+    text = m[2];
+  }
+  reviewPins.add(
+    picked,
+    { x: fly.x, y: fly.y, z: fly.z, yaw: fly.yaw, pitch: fly.pitch },
+    tag,
+    text,
+  );
+  showTab('pins');
+});
 showTab('steps');
 
 // ------------------------------------------------------------ moving about
@@ -580,7 +734,25 @@ function hudText(): string {
 }
 
 // ----------------------------------------------------------------------- go
-load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
+const bpParam = params.get('bp');
+const prefabParam = params.get('prefab');
+if (bpParam) {
+  loadBlueprintStudio(
+    bpParam,
+    params.get('skin') ?? undefined,
+    (params.get('type') as PropType | null) ?? undefined,
+    params.has('theme') ? Number(params.get('theme')) : 4,
+  );
+} else if (prefabParam) {
+  loadPrefabStudio(
+    prefabParam,
+    params.get('skin') ?? undefined,
+    (Number(params.get('rot') ?? 0) || 0) as Rot90,
+    params.has('theme') ? Number(params.get('theme')) : 4,
+  );
+} else {
+  load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
+}
 app.start();
 prewarmShaders();
 
@@ -617,6 +789,20 @@ const api = {
     await settle();
     return api.stats();
   },
+  /** Load a PropBlueprint in the studio courtyard for contact-sheet capture. */
+  async loadBlueprint(bpId: string, skin?: string, type?: PropType, themeCh = 4) {
+    loadBlueprintStudio(bpId, skin, type, themeCh);
+    await settle();
+    return api.stats();
+  },
+  /** Load a BuildingPrefab in the studio courtyard for cutaway/skin capture. */
+  async loadPrefab(prefabId: string, skin?: string, rot: Rot90 = 0, themeCh = 4) {
+    loadPrefabStudio(prefabId, skin, rot, themeCh);
+    await settle();
+    return api.stats();
+  },
+  /** Export current chapter's Click-to-Pin human review brief as JSON. */
+  pins: () => reviewPins.exportBrief(step),
   /** The chapter's shot list. */
   shots: () => shots.map(shotInfo),
   /** Go to shot `i` (its step's doors, items and vehicles; the camera at eye height, or the raised view with `high`). */

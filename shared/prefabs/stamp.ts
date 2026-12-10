@@ -1,0 +1,237 @@
+// Coordinate-transforming multi-storey BuildingPrefab stamper for LevelBuilder.
+import { STOREY } from '../constants';
+import { F, WALL, type LevelBuilder, type RampDir } from '../level';
+import type { BuildingPrefab, BuildingSkin, Rot90, StampOpts, StampResult } from './schema';
+
+const DIRS_CW: RampDir[] = ['+x', '+z', '-x', '-z'];
+
+function rotDir(dir: RampDir, rot: Rot90, mirrorX: boolean): RampDir {
+  let d = dir;
+  if (mirrorX) {
+    if (d === '+x') d = '-x';
+    else if (d === '-x') d = '+x';
+  }
+  const idx = DIRS_CW.indexOf(d);
+  return DIRS_CW[(idx + rot / 90) % 4];
+}
+
+/** Footprint dimensions after rot90. */
+export function rotatedSize(w: number, d: number, rot: Rot90): { w: number; d: number } {
+  return rot === 90 || rot === 270 ? { w: d, d: w } : { w, d };
+}
+
+/** Transform a local tile point (lx, lz) inside [0..W-1]x[0..D-1] to rotated local tile coords. */
+function xformTile(
+  lx: number,
+  lz: number,
+  W: number,
+  D: number,
+  rot: Rot90,
+  mirrorX: boolean,
+): [number, number] {
+  const mx = mirrorX ? W - 1 - lx : lx;
+  switch (rot) {
+    case 0:
+      return [mx, lz];
+    case 90:
+      return [D - 1 - lz, mx];
+    case 180:
+      return [W - 1 - mx, D - 1 - lz];
+    case 270:
+      return [lz, W - 1 - mx];
+  }
+}
+
+/** Transform an inclusive local tile rect to world tile rect. */
+function xformRect(
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  W: number,
+  D: number,
+  ox: number,
+  oz: number,
+  rot: Rot90,
+  mirrorX: boolean,
+): { x0: number; z0: number; x1: number; z1: number } {
+  const [ax, az] = xformTile(x0, z0, W, D, rot, mirrorX);
+  const [bx, bz] = xformTile(x1, z1, W, D, rot, mirrorX);
+  return {
+    x0: ox + Math.min(ax, bx),
+    z0: oz + Math.min(az, bz),
+    x1: ox + Math.max(ax, bx),
+    z1: oz + Math.max(az, bz),
+  };
+}
+
+/** Transform a continuous local coordinate (e.g. lamp/anchor at tile float) to world coords. */
+function xformFloat(
+  lx: number,
+  lz: number,
+  W: number,
+  D: number,
+  ox: number,
+  oz: number,
+  rot: Rot90,
+  mirrorX: boolean,
+): [number, number] {
+  const mx = mirrorX ? W - lx : lx;
+  switch (rot) {
+    case 0:
+      return [ox + mx, oz + lz];
+    case 90:
+      return [ox + (D - lz), oz + mx];
+    case 180:
+      return [ox + (W - mx), oz + (D - lz)];
+    case 270:
+      return [ox + lz, oz + (W - mx)];
+  }
+}
+
+/** Stamp a BuildingPrefab onto `b` with rotation, mirroring, skinning, and explicit area/facade styles. */
+export function stampBuilding(
+  b: LevelBuilder,
+  prefab: BuildingPrefab,
+  skins: Map<string, BuildingSkin>,
+  opts: StampOpts,
+): StampResult {
+  const rot: Rot90 = opts.rot ?? 0;
+  const mirrorX = Boolean(opts.mirrorX);
+  const baseLv = opts.lv ?? b.storey;
+  const ox = opts.x;
+  const oz = opts.z;
+  const { w: rw, d: rd } = rotatedSize(prefab.w, prefab.d, rot);
+  const savedLv = b.storey;
+
+  // Resolve BuildingSkin
+  const baseSkin = skins.get(
+    typeof opts.skin === 'string' ? opts.skin : (opts.skin?.id ?? prefab.defaultSkin),
+  );
+  const skin: BuildingSkin = {
+    id: baseSkin?.id ?? prefab.defaultSkin,
+    facade: {
+      ...(baseSkin?.facade ?? { color: 0xe6dccc }),
+      ...(typeof opts.skin === 'object' ? opts.skin.facade : undefined),
+    },
+    rooms: {
+      ...(baseSkin?.rooms ?? {}),
+      ...(typeof opts.skin === 'object' ? opts.skin.rooms : undefined),
+    },
+    propSkins: {
+      ...(baseSkin?.propSkins ?? {}),
+      ...(typeof opts.skin === 'object' ? opts.skin.propSkins : undefined),
+    },
+    sign: (typeof opts.skin === 'object' ? opts.skin.sign : undefined) ?? baseSkin?.sign,
+  };
+
+  const rx = (x0: number, z0: number, x1: number, z1: number) =>
+    xformRect(x0, z0, x1, z1, prefab.w, prefab.d, ox, oz, rot, mirrorX);
+
+  const worldRect = { x0: ox, z0: oz, x1: ox + rw - 1, z1: oz + rd - 1, lv: baseLv };
+  const wallH = prefab.wallH ?? prefab.storeys * STOREY;
+  const wallKind = prefab.wallKind ?? WALL.BUILDING;
+
+  // 1. Solid outer shell across all storeys of the building
+  b.level(baseLv);
+  b.fill(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1);
+  b.walls(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, wallKind, wallH);
+  b.facadeStyle(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, skin.facade);
+  for (let k = 1; k < prefab.storeys; k++) {
+    b.level(baseLv + k);
+    b.fill(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1);
+    b.walls(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, wallKind, STOREY);
+  }
+
+  // 2. Carve rooms & apply explicit AreaStyle overrides
+  const rooms: StampResult['rooms'] = {};
+  for (const rm of prefab.rooms) {
+    const r = rx(rm.x0, rm.z0, rm.x1, rm.z1);
+    const rs = skin.rooms[rm.role];
+    const lv = baseLv + rm.lv;
+    b.level(lv);
+    b.carve(r.x0, r.z0, r.x1, r.z1, rs?.floor ?? rm.floor);
+    if (rs?.area) b.areaStyle(r.x0, r.z0, r.x1, r.z1, rs.area, rs.dressing);
+    rooms[rm.id] = { ...r, lv };
+  }
+
+  // 3. Internal partitions / pillars
+  if (prefab.fills) {
+    for (const fl of prefab.fills) {
+      const r = rx(fl.x0, fl.z0, fl.x1, fl.z1);
+      b.level(baseLv + fl.lv);
+      b.fill(r.x0, r.z0, r.x1, r.z1);
+      b.walls(r.x0, r.z0, r.x1, r.z1, wallKind, STOREY);
+    }
+  }
+
+  // 4. Stairs & ladders (LevelBuilder.stairs/ladder automatically opens the lv+1 stairwell cutout)
+  if (prefab.stairs) {
+    for (const st of prefab.stairs) {
+      const r = rx(st.x0, st.z0, st.x1, st.z1);
+      const dir = rotDir(st.dir, rot, mirrorX);
+      b.level(baseLv + st.lv);
+      if (st.ladder) b.ladder(r.x0, r.z0, dir, st.floor ?? F.CONCRETE);
+      else b.stairs(r.x0, r.z0, r.x1, r.z1, dir, st.floor ?? F.CONCRETE);
+    }
+  }
+
+  // 5. Openings & Doors
+  const doors: Record<string, number> = {};
+  for (const op of prefab.openings) {
+    const mode = opts.doors?.[op.socket] ?? op.kind;
+    if (mode === 'walled') continue;
+    const r = rx(op.x0, op.z0, op.x1, op.z1);
+    b.level(baseLv + op.lv);
+    if (mode === 'open') {
+      b.carve(r.x0, r.z0, r.x1, r.z1, op.floor ?? F.INTERIOR);
+    } else {
+      doors[op.socket] = b.door(r.x0, r.z0, r.x1, r.z1, mode, op.label);
+    }
+  }
+
+  // 6. Props (with rotated footprint, rotated yaw, and skin role lookup)
+  if (prefab.props) {
+    const yawDelta = (rot * Math.PI) / 180;
+    for (const p of prefab.props) {
+      const r = rx(p.x, p.z, p.x + p.w - 1, p.z + p.d - 1);
+      const w = r.x1 - r.x0 + 1;
+      const d = r.z1 - r.z0 + 1;
+      const skinVal = (p.role ? skin.propSkins?.[p.role] : undefined) ?? p.skin;
+      let propRot = p.rot;
+      if (propRot !== undefined) {
+        if (mirrorX) propRot = -propRot;
+        propRot -= yawDelta;
+      }
+      b.level(baseLv + p.lv);
+      b.prop(p.type, r.x0, r.z0, w, d, {
+        ...(p.color !== undefined ? { color: p.color } : {}),
+        ...(propRot !== undefined ? { rot: propRot } : {}),
+        ...(p.look ? { look: p.look } : {}),
+        ...(skinVal !== undefined ? { skin: skinVal } : {}),
+        ...(p.big ? { big: p.big } : {}),
+      });
+    }
+  }
+
+  // 7. Lamps
+  if (prefab.lamps) {
+    for (const lm of prefab.lamps) {
+      const [lx, lz] = xformFloat(lm.x, lm.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
+      b.level(baseLv + lm.lv);
+      b.lamp(lx, lz);
+    }
+  }
+
+  // 8. Named anchors
+  const anchors: StampResult['anchors'] = {};
+  if (prefab.anchors) {
+    for (const [k, a] of Object.entries(prefab.anchors)) {
+      const [ax, az] = xformFloat(a.x, a.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
+      anchors[k] = { x: ax, z: az, lv: baseLv + a.lv };
+    }
+  }
+
+  b.level(savedLv);
+  return { rect: worldRect, doors, rooms, anchors };
+}

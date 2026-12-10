@@ -25,6 +25,8 @@
     "check:gates": "tsx scripts/check-gates.ts",
     "check:bursts": "tsx scripts/check-bursts.ts",
     "check:wayfind": "tsx scripts/check-wayfind.ts",
+    "check:blueprints": "tsx scripts/check-blueprints.ts",
+    "check:prefabs": "tsx scripts/check-prefabs.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
   },

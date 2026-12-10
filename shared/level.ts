@@ -257,7 +257,11 @@ export type PropLook =
   /** Coral/kelp/shark-ray aquarium reef cluster on 'rock' (ch6a Shark Tunnel tanks). */
   | 'tankreef'
   /** Precast concrete monorail guideway T-beam & piers on 'barrier'/'pillar' (ch6b). */
-  | 'guideway';
+  | 'guideway'
+  /** Composable blueprint kits (client/src/blueprints/props.ts), skinnable via Prop.skin. */
+  | 'van_kit'
+  | 'vending_kit'
+  | 'desk_kit';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -287,6 +291,8 @@ export interface Rect {
   z1: number;
   lv?: number;
 }
+/** Named skin preset (e.g. 'ambulance') or inline slot overrides ({ body: 0x6a2a86, signText: 'SNOOZLE' }). */
+export type SkinOverride = string | Record<string, number | string>;
 /** `lv`: storey (absent = 0). */
 export interface Prop {
   type: PropType;
@@ -299,6 +305,8 @@ export interface Prop {
   lv?: number;
   /** Client look when the prop stands in for something else (PropLook); the server ignores it. */
   look?: PropLook;
+  /** Client skin preset or slot overrides for blueprint looks; the server ignores it. */
+  skin?: SkinOverride;
   /** Meant to be bigger than its PROP_SIZE (a giant's bed): drawn stretched to the footprint, no size warning. */
   big?: boolean;
 }
@@ -738,7 +746,25 @@ export interface ChapterDef {
   >;
   /** Wanderer density multipliers over tile rects (later rects win; 0 = no dormant walkers). See `LevelBuilder.density`. */
   density: DensityRect[];
+  /** Explicit interior area styling overrides (client-only; evaluated before legacy label regexes in areas.ts). */
+  areaOverrides?: AreaOverride[];
+  /** Explicit exterior facade/roof overrides (client-only; evaluated before legacy label regexes in areas.ts). */
+  facadeOverrides?: FacadeOverride[];
   theme: Theme;
+}
+export interface AreaOverride extends Rect {
+  lv: number;
+  style: string;
+  dressing?: string;
+}
+export interface FacadeOverride extends Rect {
+  lv: number;
+  color: number;
+  roof?: number;
+  roofKind?: 'flat' | 'gable';
+  logs?: boolean;
+  plain?: boolean;
+  blank?: boolean;
 }
 export interface DensityRect extends Rect {
   mult: number;
@@ -1009,6 +1035,8 @@ export class LevelBuilder {
   readonly steps: Step[] = [];
   readonly checkpointSpawns: Record<number, Vec2[]> = {};
   readonly densityRects: DensityRect[] = [];
+  readonly areaOverrides: AreaOverride[] = [];
+  readonly facadeOverrides: FacadeOverride[] = [];
   spawns: Vec2[] = [];
   startCell = { x: 0, z: 0, lv: 0 };
   theme: Theme = DEFAULT_THEME;
@@ -1209,7 +1237,13 @@ export class LevelBuilder {
     z: number,
     w = 1,
     d = 1,
-    extra: { color?: number; rot?: number; look?: PropLook; big?: boolean } = {},
+    extra: {
+      color?: number;
+      rot?: number;
+      look?: PropLook;
+      skin?: SkinOverride;
+      big?: boolean;
+    } = {},
   ): this {
     const opaque = PROP_OPAQUE[type] ?? true;
     this.rect(x, z, x + w - 1, z + d - 1, (i) => {
@@ -2151,6 +2185,45 @@ export class LevelBuilder {
     void H;
   }
 
+  /** Explicit interior AreaStyle override on the current storey (client-only; avoids label regexes in areas.ts). */
+  areaStyle(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    style: string,
+    dressing?: string,
+  ): this {
+    this.areaOverrides.push({
+      x0,
+      z0,
+      x1,
+      z1,
+      lv: this.lv,
+      style,
+      ...(dressing ? { dressing } : {}),
+    });
+    return this;
+  }
+  /** Explicit exterior Facade/Roof override on the current storey (client-only; avoids label regexes in areas.ts). */
+  facadeStyle(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    opts: {
+      color: number;
+      roof?: number;
+      roofKind?: 'flat' | 'gable';
+      logs?: boolean;
+      plain?: boolean;
+      blank?: boolean;
+    },
+  ): this {
+    this.facadeOverrides.push({ x0, z0, x1, z1, lv: this.lv, ...opts });
+    return this;
+  }
+
   done(meta: {
     id: string;
     title: string;
@@ -2202,6 +2275,8 @@ export class LevelBuilder {
       startCell: this.startCell,
       checkpointSpawns: this.checkpointSpawns,
       density: this.densityRects,
+      ...(this.areaOverrides.length ? { areaOverrides: this.areaOverrides } : {}),
+      ...(this.facadeOverrides.length ? { facadeOverrides: this.facadeOverrides } : {}),
     };
   }
 }

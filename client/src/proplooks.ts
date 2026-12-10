@@ -10,6 +10,8 @@ import { hash2, type Deco, type Prop } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, trs, make, merge } from './geo';
 import type { Batch } from './gfx';
 import type { FogSource } from './atmo';
+import { BLUEPRINTS } from './blueprints';
+import { drawBlueprint } from './blueprints/render';
 
 const T = TILE;
 const cube = box(),
@@ -121,6 +123,9 @@ export function drawPropLook(
   open?: (tx: number, tz: number) => boolean,
   kit?: LookKit,
 ): boolean {
+  const bp = p.look ? BLUEPRINTS.get(p.look) : undefined;
+  if (bp) return drawBlueprint(bp, b, p, fog, open, kit);
+
   const cx = (p.x + p.w / 2) * T,
     cz = (p.z + p.d / 2) * T,
     y0 = (p.lv ?? 0) * STOREY,
