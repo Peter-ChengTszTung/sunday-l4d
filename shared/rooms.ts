@@ -95,14 +95,14 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'wall',
             side: 'north',
-            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'office' },
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'library' },
             maxCount: 3,
             gap: 1,
           },
           {
             kind: 'corner',
             corner: 'ne',
-            prop: { type: 'crate', w: 1, d: 1, look: 'vending_kit', skin: 'soda' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit' },
           },
           {
             kind: 'grid',
@@ -130,7 +130,7 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'corner',
             corner: 'se',
-            prop: { type: 'crate', w: 1, d: 1, look: 'vending_kit', skin: 'soda' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit' },
           },
           {
             kind: 'grid',
@@ -151,14 +151,14 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'wall',
             side: 'north',
-            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'clinic' },
+            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'pharmacy' },
             maxCount: 2,
             gap: 1,
           },
           {
             kind: 'corner',
             corner: 'nw',
-            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'clinic' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'industrial' },
           },
           {
             kind: 'grid',
@@ -179,18 +179,18 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'wall',
             side: 'north',
-            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'retail' },
+            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'diner' },
             maxCount: 2,
             gap: 0,
           },
           {
             kind: 'corner',
             corner: 'ne',
-            prop: { type: 'crate', w: 1, d: 1, look: 'vending_kit', skin: 'snack' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit', skin: 'snacks' },
           },
           {
             kind: 'grid',
-            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'retail' },
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'pharmacy' },
             margin: 2,
             aisleX: 2,
             aisleZ: 2,
@@ -207,20 +207,20 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'wall',
             side: 'north',
-            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'security' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'alert' },
             maxCount: 3,
             gap: 1,
           },
           {
             kind: 'wall',
             side: 'west',
-            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'industrial' },
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'warehouse' },
             maxCount: 2,
             gap: 1,
           },
           {
             kind: 'center',
-            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'security' },
+            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'office' },
             clearance: 2,
           },
         ],
@@ -234,14 +234,14 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'wall',
             side: 'north',
-            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'industrial' },
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'warehouse' },
             maxCount: 4,
             gap: 1,
           },
           {
             kind: 'wall',
             side: 'south',
-            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'industrial' },
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'warehouse' },
             maxCount: 4,
             gap: 1,
           },
@@ -264,18 +264,18 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'wall',
             side: 'north',
-            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'arcade' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'reactor' },
             maxCount: 4,
             gap: 1,
           },
           {
             kind: 'corner',
             corner: 'se',
-            prop: { type: 'crate', w: 1, d: 1, look: 'vending_kit', skin: 'soda' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit' },
           },
           {
             kind: 'grid',
-            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'arcade' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'console_kit', skin: 'reactor' },
             margin: 2,
             aisleX: 2,
             aisleZ: 2,
@@ -306,12 +306,68 @@ export const ROOM_KITS: ReadonlyMap<string, RoomKit> = new Map(
           {
             kind: 'corner',
             corner: 'nw',
-            prop: { type: 'crate', w: 1, d: 1, look: 'vending_kit', skin: 'coffee' },
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit', skin: 'coffee' },
           },
           {
             kind: 'center',
             prop: { type: 'desk', w: 2, d: 1, look: 'table' },
             clearance: 2,
+          },
+        ],
+      },
+      {
+        id: 'library',
+        areaStyle: 'none',
+        dressing: 'library',
+        lampColor: 0xffe4b5,
+        rules: [
+          {
+            kind: 'wall',
+            side: 'north',
+            prop: { type: 'shelf', w: 2, d: 1, look: 'shelf_kit', skin: 'library' },
+            maxCount: 4,
+            gap: 1,
+          },
+          {
+            kind: 'grid',
+            prop: { type: 'desk', w: 2, d: 1, look: 'desk_kit', skin: 'office' },
+            margin: 2,
+            aisleX: 2,
+            aisleZ: 2,
+            maxCount: 6,
+          },
+        ],
+      },
+      {
+        id: 'transit_hall',
+        areaStyle: 'industrial',
+        dressing: 'transit',
+        lampColor: 0xdceeff,
+        rules: [
+          {
+            kind: 'wall',
+            side: 'west',
+            prop: { type: 'counter', w: 2, d: 1, look: 'counter_kit', skin: 'industrial' },
+            maxCount: 3,
+            gap: 1,
+          },
+          {
+            kind: 'corner',
+            corner: 'ne',
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit', skin: 'coffee' },
+          },
+          {
+            kind: 'corner',
+            corner: 'se',
+            prop: { type: 'terminal', w: 1, d: 1, look: 'vending_kit', skin: 'snacks' },
+          },
+          {
+            kind: 'grid',
+            prop: { type: 'bench', w: 2, d: 1 },
+            margin: 2,
+            aisleX: 2,
+            aisleZ: 2,
+            maxCount: 6,
           },
         ],
       },

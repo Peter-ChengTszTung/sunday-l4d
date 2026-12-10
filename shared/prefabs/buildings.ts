@@ -34,6 +34,16 @@ export const BUILDING_SKINS: BuildingSkin[] = [
     propSkins: { kiosk: 'default', desk: 'reception' },
     sign: { text: 'SURF & SNOOZE', color: 0xfff3d6, color2: 0x2bb3c2 },
   },
+  {
+    id: 'kwik_mart',
+    facade: { color: 0x2a7470, roof: 0x4a4662, roofKind: 'flat' },
+    rooms: {
+      main: { area: 'boardwalk_shop', floor: F.INTERIOR },
+      back: { area: 'boardwalk_shop', floor: F.CONCRETE },
+    },
+    propSkins: { kiosk: 'snacks', desk: 'reception' },
+    sign: { text: 'KWIK MART', color: 0xfff3d6, color2: 0x2a7470 },
+  },
 
   // Two-storey house skins
   {
@@ -183,7 +193,7 @@ export const BUILDING_PREFABS: BuildingPrefab[] = [
     storeys: 1,
     wallKind: WALL.BUILDING,
     defaultSkin: 'pizzeria',
-    skins: ['pizzeria', 'diner', 'surf_shop'],
+    skins: ['pizzeria', 'diner', 'surf_shop', 'kwik_mart'],
     rooms: [
       { id: 'main', role: 'main', lv: 0, x0: 1, z0: 1, x1: 8, z1: 4, floor: F.TILES },
       { id: 'back', role: 'back', lv: 0, x0: 1, z0: 5, x1: 8, z1: 6, floor: F.CONCRETE },
@@ -209,7 +219,7 @@ export const BUILDING_PREFABS: BuildingPrefab[] = [
     props: [
       { role: 'kiosk', lv: 0, type: 'terminal', x: 1, z: 1, w: 1, d: 1, look: 'vending_kit' },
       { role: 'desk', lv: 0, type: 'desk', x: 6, z: 2, w: 2, d: 1, look: 'desk_kit' },
-      { lv: 0, type: 'crate', x: 1, z: 6, w: 1, d: 1 },
+      { lv: 0, type: 'pallet', x: 1, z: 6, w: 1, d: 1 },
     ],
     lamps: [
       { lv: 0, x: 5, z: 2.5 },

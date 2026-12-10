@@ -483,6 +483,62 @@ const DRESSING_KIT_LIST: DressingKit[] = [
       { item: 'trash_bin', chance: 0.14, spacing: 4 },
     ],
   },
+  {
+    id: 'library',
+    slots: { frame: WOOD, accent: 0x4fa36a, glow: 0xffe08a, base: 0x7b3f4f, trim: 0xd9b36c },
+    walls: [
+      { item: 'poster_frame', chance: 0.2, spacing: 3 },
+      { item: 'wall_sconce', chance: 0.24, spacing: 3 },
+      { item: 'bulletin_board', chance: 0.16, spacing: 4 },
+    ],
+    edges: [
+      { item: 'potted_plant', chance: 0.16, spacing: 3 },
+      { item: 'coat_rack', chance: 0.1, spacing: 5 },
+      { item: 'trash_bin', chance: 0.14, spacing: 4 },
+    ],
+    islands: [{ item: 'floor_rug', count: 2, minWallDist: 1 }],
+    scatter: [{ item: 'paper_sheet', chance: 0.16, tints: [0xf7f4eb, 0xfff3bf, 0xe8dcc4] }],
+  },
+  {
+    id: 'laundry',
+    slots: { metal: STEEL, trim: 0x74c0fc, liquid: 0x6ec6e8, body: 0xf2c14e },
+    walls: [
+      { item: 'wall_pipes', chance: 0.26, spacing: 3 },
+      { item: 'bulletin_board', chance: 0.18, spacing: 4 },
+      { item: 'caution_sign', chance: 0.16, spacing: 4 },
+    ],
+    edges: [
+      { item: 'mop_bucket', chance: 0.18, spacing: 3 },
+      { item: 'trash_bin', chance: 0.18, spacing: 3 },
+      { item: 'cardboard_stack', chance: 0.14, spacing: 4 },
+    ],
+    islands: [
+      { item: 'wet_puddle', count: 2, minWallDist: 1 },
+      { item: 'floor_grate', count: 2, minWallDist: 1 },
+    ],
+    scatter: [{ item: 'wrapper_bit', chance: 0.12, tints: [0x74c0fc, 0xfff1e0, 0xf08fb2] }],
+  },
+  {
+    id: 'transit',
+    slots: { trim: 0xf2c14e, glow: 0x63e6be, liquid: 0x3b4d5e },
+    walls: [
+      { item: 'caution_sign', chance: 0.22, spacing: 3 },
+      { item: 'bulletin_board', chance: 0.18, spacing: 4 },
+      { item: 'neon_bar', chance: 0.2, spacing: 4 },
+    ],
+    edges: [
+      { item: 'trash_bin', chance: 0.2, spacing: 3 },
+      { item: 'fire_extinguisher', chance: 0.16, spacing: 4 },
+    ],
+    islands: [
+      { item: 'floor_grate', count: 2, minWallDist: 1 },
+      { item: 'wet_puddle', count: 2, minWallDist: 1 },
+    ],
+    scatter: [
+      { item: 'paper_sheet', chance: 0.14, tints: [0xf7f4eb, 0xdad4c8] },
+      { item: 'wrapper_bit', chance: 0.12, tints: [0xffd43b, 0x74c0fc, 0xff6b8b] },
+    ],
+  },
 ];
 
 export const DRESSING_KITS: ReadonlyMap<string, DressingKit> = new Map(

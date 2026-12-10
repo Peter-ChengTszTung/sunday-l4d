@@ -189,7 +189,7 @@ export function buildAlley(b: LevelBuilder, spec: AlleySpec): Rect {
     let side = 0;
     for (let pos = lo + 2; pos <= hi - 2; pos += coverEvery) {
       const r = hash2(pos + seed, side * 17 + 3);
-      const propType = r < 0.45 ? 'dumpster' : r < 0.75 ? 'crate' : 'barrel';
+      const propType = r < 0.55 ? 'dumpster' : r < 0.85 ? 'barrel' : 'pallet';
       if (spec.axis === 'x') {
         const pz = side % 2 === 0 ? z0 : z1;
         const rot = side % 2 === 0 ? 0 : Math.PI;
