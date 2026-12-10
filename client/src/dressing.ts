@@ -11,6 +11,7 @@ import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
 import { wallCaps, ceilingUnder, buildings } from './areas';
+import { dressAreaStyleZones } from './dressing/index';
 
 const T = TILE,
   HP = Math.PI / 2;
@@ -3781,6 +3782,65 @@ export function buildDressing(
         }
       }
       stats.trisItems += triCount - triB;
+    }
+
+    // Declarative DressingKits from explicit AreaOverrides (`b.areaStyle(..., area, dressing)`).
+    if (def.areaOverrides?.some((z) => z.lv === lv && z.dressing)) {
+      const kitTaken = new Uint8Array(n);
+      const tplFor = (kind: 'box' | 'cyl' | 'cone' | 'dome' | 'ball' | 'glow'): Tpl => {
+        if (kind === 'cyl') return CYL;
+        if (kind === 'cone') return CONE;
+        if (kind === 'dome') return DOME;
+        if (kind === 'ball') return BALL;
+        return BOX;
+      };
+      dressAreaStyleZones({
+        W,
+        H,
+        lv,
+        zones: def.areaOverrides,
+        floor,
+        doorCell,
+        propCell,
+        mask,
+        taken: kitTaken,
+        NO_FLOOR,
+        NO_WALL,
+        isWallC,
+        roomTop,
+        emitter: {
+          begin,
+          prim: (kind, color, x, y, z, sx, sy, sz, outline, rx, ry, rz) => {
+            prim(
+              tplFor(kind),
+              color,
+              x,
+              y,
+              z,
+              sx,
+              sy,
+              sz,
+              outline,
+              rx,
+              ry,
+              rz,
+              kind === 'glow' ? glow : S,
+            );
+          },
+          sheet: (color, x, y, w, h, z) => {
+            sheet(color, x, y, w, h, 0, true, z);
+          },
+        },
+        onWall: () => {
+          stats.wall++;
+        },
+        onItem: () => {
+          stats.items++;
+        },
+        onScatter: () => {
+          stats.scatter++;
+        },
+      });
     }
 
     // -------------------------------------------------------- signature rooms
