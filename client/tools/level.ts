@@ -19,7 +19,9 @@ import {
 } from '../../shared/level';
 import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/prefabs';
 import { MapLayout } from '../../shared/layout';
+import { ROOM_KITS } from '../../shared/rooms';
 import { BLUEPRINTS } from '../src/blueprints';
+import { DRESSING_KITS } from '../src/dressing/index';
 import { PLAYER, STOREY, TILE } from '../../shared/constants';
 import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
 import { app, setTorch, setFog, prewarmShaders } from '../src/gfx';
@@ -401,6 +403,131 @@ function loadRoadDemo(themeCh = 0): void {
         title: 'Road System Demo',
         subtitle: 'Avenue + Intersection + Diner + Parking Deck',
         intro: 'Road builder review studio',
+        theme,
+      }),
+    ),
+  );
+}
+
+/** Build a sample room + corridor dressed with a declarative DressingKit (`?dress=<kit>`). */
+function loadDressingStudio(kitId: string, themeCh = 4): void {
+  if (!DRESSING_KITS.has(kitId)) throw new Error(`Unknown DressingKit '${kitId}'`);
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 4).def.theme;
+  const b = new LevelBuilder(24, 20, 1);
+  b.walls(0, 0, 23, 19, WALL.BUILDING, 4.2);
+  const lay = new MapLayout(b);
+  const hall = lay.zone('main', {
+    x: 3,
+    z: 3,
+    w: 14,
+    d: 12,
+    floor: F.TILES,
+    area: kitId === 'diner' || kitId === 'garage' ? kitId : 'none',
+    dressing: kitId,
+  });
+  const nook = lay.zone('nook', {
+    eastOf: hall,
+    w: 4,
+    d: 8,
+    align: 'center',
+    floor: F.CONCRETE,
+    dressing: kitId,
+  });
+  lay.connect(hall, nook, { width: 2, floor: F.TILES });
+  b.lamp(7, 7);
+  b.lamp(13, 11);
+  b.start([[6, 9]]);
+  b.reach(nook, { objective: `Inspect dressing: ${kitId}` });
+  mountLevel(
+    new Level(
+      b.done({
+        id: `dress_${kitId}`,
+        title: `Dressing Kit: ${kitId}`,
+        subtitle: 'Walls + Edges + Islands + Scatter',
+        intro: 'Declarative dressing review studio',
+        theme,
+      }),
+    ),
+  );
+}
+
+/** Build a sample room furnished with a declarative RoomKit (`?room=<kit>`). */
+function loadRoomStudio(kitId: string, skin?: string, themeCh = 4): void {
+  if (!ROOM_KITS.has(kitId)) throw new Error(`Unknown RoomKit '${kitId}'`);
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 4).def.theme;
+  const b = new LevelBuilder(24, 20, 1);
+  b.walls(0, 0, 23, 19, WALL.BUILDING, 4.2);
+  const lay = new MapLayout(b);
+  const entry = lay.zone('entry', { x: 2, z: 7, w: 3, d: 6, floor: F.CONCRETE });
+  const room = lay.zone('room', {
+    eastOf: entry,
+    gap: 1,
+    w: 14,
+    d: 12,
+    align: 'center',
+    floor: F.TILES,
+  });
+  lay.connect(entry, room, { width: 2, floor: F.TILES });
+  lay.furnish(room, kitId, { skin });
+  b.start([[3, 9]]);
+  b.reach(room, { objective: `Inspect room: ${kitId}` });
+  mountLevel(
+    new Level(
+      b.done({
+        id: `room_${kitId}`,
+        title: `Room Kit: ${kitId}`,
+        subtitle: skin ? `skin: ${skin}` : 'Furnishing + Dressing',
+        intro: 'Room furnishing review studio',
+        theme,
+      }),
+    ),
+  );
+}
+
+/** Build a demo outdoor district showcasing shared/sites.ts (plaza, park, alley, elevated deck). */
+function loadSiteDemo(themeCh = 4): void {
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 4).def.theme;
+  const b = new LevelBuilder(56, 48, 2);
+  b.walls(0, 0, 55, 47, WALL.BUILDING, 8.4);
+  const lay = new MapLayout(b);
+  const plaza = lay.plaza({
+    id: 'civic_plaza',
+    x0: 4,
+    z0: 4,
+    x1: 23,
+    z1: 21,
+    centerpiece: 'fountain',
+    coverRing: true,
+    exits: ['east', 'south'],
+  });
+  const park = lay.park({ id: 'east_park', x0: 28, z0: 4, x1: 51, z1: 23, foliage: 'mixed' });
+  const alley = lay.alley({ id: 'south_alley', axis: 'x', from: 4, to: 51, at: 32, width: 4 });
+  b.carve(24, 11, 27, 14, F.SIDEWALK); // plaza <-> park walkway
+  b.carve(12, 22, 15, 30, F.SIDEWALK); // plaza <-> alley connector
+  b.carve(38, 24, 41, 30, F.SIDEWALK); // park <-> alley connector
+  const deck = lay.elevatedDeck({
+    id: 'overlook_deck',
+    x0: 14,
+    z0: 36,
+    x1: 38,
+    z1: 43,
+    lv: 1,
+    floor: F.WOOD,
+    openSides: ['west'],
+  });
+  b.carve(8, 34, 15, 43, F.CONCRETE); // ground approach under deck
+  b.stairs(10, 38, 13, 40, '+x');
+  b.start([[10, 10]]);
+  b.reach(park, { objective: 'Reach park' });
+  b.reach(alley, { objective: 'Reach alley' });
+  b.reach(deck, { objective: 'Reach overlook deck' });
+  mountLevel(
+    new Level(
+      b.done({
+        id: 'site_demo',
+        title: 'Outdoor Site Demo',
+        subtitle: 'Plaza + Park + Alley + Elevated Deck',
+        intro: 'Outdoor site builder review studio',
         theme,
       }),
     ),
@@ -823,6 +950,9 @@ function hudText(): string {
 const bpParam = params.get('bp');
 const prefabParam = params.get('prefab');
 const roadParam = params.get('road');
+const dressParam = params.get('dress');
+const roomParam = params.get('room');
+const siteParam = params.get('site');
 if (bpParam) {
   loadBlueprintStudio(
     bpParam,
@@ -839,6 +969,16 @@ if (bpParam) {
   );
 } else if (roadParam) {
   loadRoadDemo(params.has('theme') ? Number(params.get('theme')) : 0);
+} else if (dressParam) {
+  loadDressingStudio(dressParam, params.has('theme') ? Number(params.get('theme')) : 4);
+} else if (roomParam) {
+  loadRoomStudio(
+    roomParam,
+    params.get('skin') ?? undefined,
+    params.has('theme') ? Number(params.get('theme')) : 4,
+  );
+} else if (siteParam) {
+  loadSiteDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else {
   load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
 }
@@ -887,6 +1027,24 @@ const api = {
   /** Load a BuildingPrefab in the studio courtyard for cutaway/skin capture. */
   async loadPrefab(prefabId: string, skin?: string, rot: Rot90 = 0, themeCh = 4) {
     loadPrefabStudio(prefabId, skin, rot, themeCh);
+    await settle();
+    return api.stats();
+  },
+  /** Load a declarative DressingKit in the sample room studio. */
+  async loadDressing(kitId: string, themeCh = 4) {
+    loadDressingStudio(kitId, themeCh);
+    await settle();
+    return api.stats();
+  },
+  /** Load a declarative RoomKit in the sample room studio. */
+  async loadRoom(kitId: string, skin?: string, themeCh = 4) {
+    loadRoomStudio(kitId, skin, themeCh);
+    await settle();
+    return api.stats();
+  },
+  /** Load the outdoor Site Builder demo (plaza, park, alley, elevated deck). */
+  async loadSiteDemo(themeCh = 4) {
+    loadSiteDemo(themeCh);
     await settle();
     return api.stats();
   },
