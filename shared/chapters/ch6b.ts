@@ -14,6 +14,7 @@
 //   - Storey 2: Outdoor Carousel Bandstand Gazebo, Haunted House Attic Control Booth (swA), full entry->exit Nap Pavilion
 //               Mezzanine Gallery overlooking the 140-bed atrium well, and grounded Cloud Monorail Station + Tanker 13.
 import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
+import { MapLayout } from '../layout';
 import { STOREY } from '../constants';
 
 export const META = {
@@ -69,6 +70,7 @@ export function build() {
   const W = 504,
     H = 184;
   const b = new LevelBuilder(W, H, 3);
+  const lay = new MapLayout(b);
 
   const R = (x0: number, z0: number, x1: number, z1: number, lv?: number): Rect =>
     lv !== undefined ? { x0, z0, x1, z1, lv } : { x0, z0, x1, z1 };
@@ -86,11 +88,15 @@ export function build() {
     b.fill(x0, z0, x1, z1);
     b.walls(x0, z0, x1, z1, WALL.FENCE, h);
   };
-  const car = (x: number, z: number, w: number, d: number, k: number, rot?: number) =>
-    b.prop('car', x, z, w, d, {
-      color: CARS[k % CARS.length],
+  const car = (x: number, z: number, w: number, d: number, k: number, rot?: number) => {
+    const col = CARS[k % CARS.length];
+    return b.prop('car', x, z, w, d, {
+      color: col,
+      look: 'car_kit',
+      skin: { body: col },
       ...(rot !== undefined ? { rot } : {}),
     });
+  };
   const clue = (x: number, z: number, rot: number, text: string, y?: number) =>
     b.deco('trail', x, z, { rot, text, y });
   const lightbox = (
@@ -131,15 +137,18 @@ export function build() {
   // Stranded fibreglass log boats & canyon props for tight shotgun cover in the trench.
   for (const [bx, bz, w, d, col] of [
     [253, 94, 1, 2, 0x8a5a3c],
-    [252, 104, 1, 2, 0x7c4e32],
     [238, 109, 2, 1, 0x8a5a3c],
-    [224, 110, 2, 1, 0x7c4e32],
     [218, 124, 1, 2, 0x8a5a3c],
-    [219, 138, 1, 2, 0x7c4e32],
     [230, 152, 2, 1, 0x8a5a3c],
+  ] as const)
+    b.prop('tank', bx, bz, w, d, { look: 'logs', color: col });
+  for (const [bx, bz, w, d, col] of [
+    [252, 104, 1, 2, 0x7c4e32],
+    [224, 110, 2, 1, 0x7c4e32],
+    [219, 138, 1, 2, 0x7c4e32],
     [244, 153, 2, 1, 0x7c4e32],
   ] as const)
-    b.prop('crate', bx, bz, w, d, { color: col });
+    b.prop('rock', bx, bz, w, d, { color: col });
   for (const [px, pz] of [
     [255, 89],
     [251, 99],
@@ -175,8 +184,8 @@ export function build() {
   b.carve(303, 100, 313, 105, F.CONCRETE);
   b.stairs(300, 101, 302, 103, '-x', F.CONCRETE);
   b.stairs(314, 101, 316, 103, '+x', F.CONCRETE);
-  b.prop('crate', 305, 103, 2, 1, { color: 0x54506e });
-  b.prop('crate', 310, 101, 1, 1, { color: 0xf08fb2 });
+  b.prop('bench', 305, 103, 2, 1, { color: 0x54506e });
+  b.prop('barrel', 310, 101, 1, 1, { color: 0xf08fb2 });
   b.prop('barrel', 308, 104, 1, 1, { color: 0xffd43b });
   b.pick('ammo', 308, 102);
   b.pick('medkit', 311, 104);
@@ -189,7 +198,7 @@ export function build() {
   b.stairs(470, 65, 472, 67, '-z', F.CONCRETE);
   b.prop('rock', 468, 73, 2, 1, { color: 0x6b6e7a });
   b.prop('barrel', 475, 72, 1, 1, { color: 0xff5a5a });
-  b.prop('crate', 476, 69, 1, 1, { color: 0x8f7a6e });
+  b.prop('rock', 476, 69, 1, 1, { color: 0x8f7a6e });
   b.lamp(471, 70);
   b.lamp(475, 71);
 
@@ -200,7 +209,15 @@ export function build() {
 
   // --- 1A. Snoozeland Ticket Hall (6.15b Start Safe Room — 1:1 ch6a match!) ---
   wallBox(1, 81, 12, 92, STOREY);
-  b.carve(2, 82, 11, 91, F.SAFE);
+  lay.zone('ticket_hall', {
+    x: 2,
+    z: 82,
+    w: 10,
+    d: 10,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'transit',
+  });
   // East 4-tile turnstiles + flanking glass windows opening onto Main Street (+x).
   b.carve(12, 83, 12, 90, F.SAFE);
   b.prop('barrier', 12, 83, 1, 2, { look: 'glass' });
@@ -247,7 +264,15 @@ export function build() {
   b.lamp(9.5, 86.5);
 
   // --- 1B. Snoozeland Main Street (6.16 — pastel shops on BOTH sides, 3 Snoozle statues) ---
-  b.carve(13, 78, 136, 95, F.ASPHALT);
+  lay.zone('main_street', {
+    x: 13,
+    z: 78,
+    w: 124,
+    d: 18,
+    lv: 1,
+    floor: F.ASPHALT,
+    dressing: 'boardwalk',
+  });
   b.paint(13, 78, 136, 79, F.SIDEWALK);
   b.paint(13, 94, 136, 95, F.SIDEWALK);
 
@@ -256,10 +281,19 @@ export function build() {
   bldg(13, 96, 136, 103, 7.0);
 
   // North Walk-in Shops: Cotton Candy (A1), Snooze Plushies, Waffle House
-  b.carve(26, 71, 38, 76, F.TILES);
+  lay.zone('cotton_candy', {
+    x: 26,
+    z: 71,
+    w: 13,
+    d: 6,
+    lv: 1,
+    floor: F.TILES,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(30, 77, 33, 77, F.TILES);
-  b.prop('counter', 27, 71, 3, 1, { color: 0xffd6e3 });
-  b.prop('shelf', 35, 71, 3, 1, { color: 0xf08fb2 });
+  b.prop('counter', 27, 71, 3, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
+  b.prop('shelf', 35, 71, 3, 1, { look: 'shelf_kit', skin: { body: 0xf08fb2 } });
   b.prop('bench', 27, 75, 2, 1, { color: 0xfff3b0 });
   b.securityAlarm(30, 77, '+x'); // A1: cross-jamb on west jamb (29,77), zero street spill!
   b.pick('ammo', 36, 73);
@@ -267,42 +301,82 @@ export function build() {
   b.label('COTTON CANDY', 32, 73.5, 10, PINK, S);
   b.lamp(32, 73.5);
 
-  b.carve(62, 71, 74, 76, F.TILES);
+  const snoozePlushies = lay.zone('snooze_plushies', {
+    x: 62,
+    z: 71,
+    w: 13,
+    d: 6,
+    lv: 1,
+    floor: F.TILES,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(66, 77, 69, 77, F.TILES);
-  b.prop('counter', 63, 71, 3, 1, { color: 0xb9a6ee });
-  b.prop('shelf', 70, 71, 3, 1, { color: 0x2bb3c2 });
+  b.prop('counter', 63, 71, 3, 1, { look: 'counter_kit', skin: { body: 0xb9a6ee } });
+  b.prop('shelf', 70, 71, 3, 1, { look: 'shelf_kit', skin: { body: 0x2bb3c2 } });
   b.prop('desk', 63, 74, 2, 1, { look: 'table', color: 0xffd6e3 });
+  lay.furnish(snoozePlushies, 'retail', { applyStyle: false, lamps: false, seed: 611 });
   b.pick('bubble', 72, 73);
   b.pick('ammo', 64, 73);
   b.label('SNOOZE PLUSHIES', 68, 73.5, 10, LAV, S);
   b.lamp(68, 73.5);
 
-  b.carve(94, 71, 106, 76, F.TILES);
+  const waffleHouse = lay.zone('waffle_house', {
+    x: 94,
+    z: 71,
+    w: 13,
+    d: 6,
+    lv: 1,
+    floor: F.TILES,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(98, 77, 101, 77, F.TILES);
-  b.prop('counter', 95, 71, 4, 1, { color: 0xfff3b0 });
+  b.prop('counter', 95, 71, 4, 1, { look: 'counter_kit', skin: { body: 0xfff3b0 } });
   b.prop('desk', 102, 72, 2, 1, { look: 'table', color: 0xffd6e3 });
   b.prop('bench', 95, 75, 2, 1, { color: 0x2bb3c2 });
+  lay.furnish(waffleHouse, 'diner', { applyStyle: false, lamps: false, seed: 612 });
   b.pick('espresso', 104, 73);
   b.pick('plaster', 96, 73);
   b.label('WAFFLE HOUSE', 100, 73.5, 10, CREAM, S);
   b.lamp(100, 73.5);
 
   // South Walk-in Shops: Souvenir Emporium, Candy Arcade (A2)
-  b.carve(34, 97, 46, 102, F.TILES);
+  const souvenirEmporium = lay.zone('souvenir_emporium', {
+    x: 34,
+    z: 97,
+    w: 13,
+    d: 6,
+    lv: 1,
+    floor: F.TILES,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(38, 96, 41, 96, F.TILES);
-  b.prop('counter', 35, 101, 3, 1, { color: 0x2bb3c2 });
-  b.prop('shelf', 42, 101, 3, 1, { color: 0xffd6e3 });
+  b.prop('counter', 35, 101, 3, 1, { look: 'counter_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('shelf', 42, 101, 3, 1, { look: 'shelf_kit', skin: { body: 0xffd6e3 } });
   b.prop('bench', 43, 98, 2, 1, { color: 0xfff3b0 });
+  lay.furnish(souvenirEmporium, 'retail', { applyStyle: false, lamps: false, seed: 613 });
   b.pick('ammo', 36, 99);
   b.pick('duck', 44, 100);
   b.label('SOUVENIR EMPORIUM', 40, 99.5, 10, TEAL, N);
   b.lamp(40, 99.5);
 
-  b.carve(76, 97, 88, 102, F.TILES);
+  const candyArcade = lay.zone('candy_arcade', {
+    x: 76,
+    z: 97,
+    w: 13,
+    d: 6,
+    lv: 1,
+    floor: F.TILES,
+    area: 'arcade',
+    dressing: 'arcade',
+  });
   b.carve(80, 96, 83, 96, F.TILES);
-  b.prop('counter', 77, 101, 3, 1, { color: 0xf08fb2 });
-  b.prop('shelf', 84, 101, 3, 1, { color: 0xfff3b0 });
-  b.prop('crate', 86, 98, 1, 1, { color: 0x2bb3c2 });
+  b.prop('counter', 77, 101, 3, 1, { look: 'counter_kit', skin: { body: 0xf08fb2 } });
+  b.prop('shelf', 84, 101, 3, 1, { look: 'shelf_kit', skin: { body: 0xfff3b0 } });
+  b.prop('terminal', 86, 98, 1, 1, { look: 'vending_kit', skin: { body: 0x2bb3c2 } });
+  lay.furnish(candyArcade, 'arcade', { applyStyle: false, lamps: false, seed: 614 });
   b.securityAlarm(80, 96, '+x'); // A2: cross-jamb on west jamb (79,96)!
   b.pick('shotgun', 85, 99);
   b.pick('armor', 78, 99);
@@ -356,10 +430,13 @@ export function build() {
   for (const [cx, cz] of [
     [39, 86],
     [78, 86],
+  ])
+    b.prop('bush', cx, cz, 1, 1);
+  for (const [cx, cz] of [
     [112, 82],
     [126, 92],
   ])
-    b.prop('crate', cx, cz, 1, 1, { color: 0xf08fb2 });
+    b.prop('barrel', cx, cz, 1, 1, { color: 0xf08fb2 });
   for (const [bx, bz] of [
     [25, 79],
     [50, 94],
@@ -383,7 +460,20 @@ export function build() {
   }
 
   // --- 1C. Carousel Plaza (6.17 Crescendo 1, lv 1 + Bandstand lv 2 + Ornamental Moat) ---
-  b.carve(137, 70, 168, 103, F.CONCRETE);
+  lay.plaza({
+    id: 'carousel_plaza',
+    x0: 137,
+    z0: 70,
+    x1: 168,
+    z1: 103,
+    lv: 1,
+    floor: F.CONCRETE,
+    centerpiece: 'none',
+    coverRing: false,
+    perimeter: false,
+    lamps: false,
+  });
+  b.areaStyle(137, 70, 168, 103, 'none', 'boardwalk');
   b.paint(141, 74, 164, 99, F.ASPHALT);
   bldg(137, 68, 168, 69, 6.5);
   bldg(137, 104, 168, 105, 6.5);
@@ -450,7 +540,16 @@ export function build() {
 
   // --- 1D. Snoozle's Mirror House (6.18 — 5-chamber branching funhouse maze, ZERO parallel baffles!) ---
   wallBox(172, 66, 216, 102, STOREY);
-  b.carve(173, 67, 215, 101, F.TILES);
+  lay.zone('mirror_house', {
+    x: 173,
+    z: 67,
+    w: 43,
+    d: 35,
+    lv: 1,
+    floor: F.TILES,
+    area: 'mirrorhouse',
+    dressing: 'arcade',
+  });
   // West entrance from drawbridge (172, 85..88) and North exit to Haunted Courtyard (191..194, 66).
   b.carve(172, 85, 172, 88, F.TILES);
   b.carve(191, 66, 194, 66, F.TILES);
@@ -538,7 +637,16 @@ export function build() {
 
   // --- 1E. Haunted House — Snoozle's Spooky Slumber (6.19 Split, lv 1 + lv 2, ZERO bursts!) ---
   wallBox(174, 12, 224, 53, STOREY);
-  b.carve(175, 13, 223, 52, F.INTERIOR);
+  lay.zone('haunted_house', {
+    x: 175,
+    z: 13,
+    w: 49,
+    d: 40,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'haunted',
+    dressing: 'cabin',
+  });
   b.carve(191, 53, 194, 53, F.INTERIOR); // grand entrance from courtyard
   // Internal dark-ride wing walls (creating atmospheric Parlor, Track Hall, & Crypt Exit Porch).
   bldg(184, 30, 184, 46, STOREY);
@@ -583,11 +691,14 @@ export function build() {
     [188, 36],
     [198, 38],
     [191, 24],
+  ])
+    b.prop('bench', cx, cz, 1, 2, { color: 0x2b2540 });
+  for (const [cx, cz] of [
     [216, 30],
     [219, 22],
     [176, 16],
   ])
-    b.prop('crate', cx, cz, 1, 2, { color: 0x2b2540 });
+    b.prop('shelf', cx, cz, 1, 2, { look: 'shelf_kit', skin: { body: 0x2b2540 } });
   b.prop('counter', 193, 15, 3, 1, { color: 0x3b2854 });
   b.prop('pillar', 190, 32, 1, 1, { color: 0x54408a });
   b.prop('pillar', 199, 32, 1, 1, { color: 0x54408a });
@@ -610,7 +721,15 @@ export function build() {
 
   // --- 1F. Staff Breakroom CP1 (6.20 — S glass framing Dream Wheel 38 m due south!) ---
   wallBox(225, 25, 238, 38, STOREY);
-  b.carve(226, 26, 237, 37, F.SAFE);
+  lay.zone('staff_breakroom', {
+    x: 226,
+    z: 26,
+    w: 12,
+    d: 12,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'diner',
+  });
   // Preserve west entry door #2.
   b.carve(225, 30, 225, 33, F.SAFE);
   // South 8-tile panoramic observation window framing the turning Dream Wheel!
@@ -656,7 +775,16 @@ export function build() {
 
   // --- 1G. Backstage Wardrobe Corridor (6.21 — indoor F.INTERIOR ceiling, pre-wheel Stargazer!) ---
   wallBox(238, 12, 261, 44, STOREY);
-  b.carve(239, 13, 260, 43, F.INTERIOR);
+  lay.zone('backstage_wardrobe', {
+    x: 239,
+    z: 13,
+    w: 22,
+    d: 31,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'wardrobe',
+    dressing: 'retail',
+  });
   // Preserve corridorDoor from Breakroom + continuous seal x=261 (z=12..47).
   b.carve(238, 30, 238, 33, F.INTERIOR);
   bldg(261, 12, 261, 47, STOREY);
@@ -713,7 +841,20 @@ export function build() {
   // --- 1H. Dream Wheel Plaza (6.22 Ride — outdoor F.CONCRETE/F.SIDEWALK, ZERO F.WOOD!) ---
   // Sightline lawn directly south of Breakroom CP1 window (226..238, 39..44) connected cleanly to plaza!
   b.carve(226, 39, 238, 44, F.GRASS);
-  b.carve(226, 45, 247, 76, F.CONCRETE);
+  lay.plaza({
+    id: 'dream_wheel_plaza',
+    x0: 226,
+    z0: 45,
+    x1: 247,
+    z1: 76,
+    lv: 1,
+    floor: F.CONCRETE,
+    centerpiece: 'none',
+    coverRing: false,
+    perimeter: false,
+    lamps: false,
+  });
+  b.areaStyle(226, 45, 247, 76, 'none', 'boardwalk');
   b.paint(228, 47, 245, 74, F.SIDEWALK);
   // Keep x=248 solid perimeter wall sealing Fog Terrace except fogTerraceGate (57..60)!
   fence(248, 45, 248, 56, 2.2);
@@ -737,7 +878,7 @@ export function build() {
   b.prop('counter', 230, 62, 2, 1, { color: 0x2bb3c2 });
   b.prop('bench', 228, 50, 2, 1, { color: 0xffd6e3 });
   b.prop('bench', 242, 70, 2, 1, { color: 0xfff3b0 });
-  b.prop('crate', 229, 71, 1, 1, { color: 0xf08fb2 });
+  b.prop('bush', 229, 71, 1, 1);
   b.prop('barrel', 244, 50, 1, 1, { color: 0x2bb3c2 });
   b.pick('ammo', 231, 64);
   b.pick('medkit', 230, 65);
@@ -779,7 +920,7 @@ export function build() {
   );
   b.prop('barrel', 258, 52, 1, 1, { color: 0xb9a6ee });
   b.prop('barrel', 258, 66, 1, 1, { color: 0xff5a5a });
-  b.prop('crate', 251, 52, 2, 1, { color: 0x54506e });
+  b.prop('pallet', 251, 52, 2, 1);
   b.pick('ammo', 251, 66);
   b.waysign('board', 253, 72, S, { text: 'LOG FLUME', color: 0x2bb3c2 });
   b.label('FOG TERRACE', 254.5, 66, 12, SLATE, S);
@@ -826,7 +967,15 @@ export function build() {
   b.lamp(238, 146.5);
 
   // --- 1K. Midway Carnival & Strongman Brute (6.25 — open 18-tile boulevard, flush at x=347!) ---
-  b.carve(258, 148, 347, 176, F.ASPHALT);
+  lay.zone('midway_carnival', {
+    x: 258,
+    z: 148,
+    w: 90,
+    d: 29,
+    lv: 1,
+    floor: F.ASPHALT,
+    dressing: 'boardwalk',
+  });
   b.paint(258, 148, 347, 153, F.SIDEWALK);
   b.paint(258, 171, 347, 176, F.SIDEWALK);
   // East seawall flush at x=347 + south seafront booths (z=171..176 with 6.8 m tents).
@@ -899,7 +1048,16 @@ export function build() {
 
   // --- 1L. Dreamwell Nap Pavilion (6.26 Quiet — 140 beds, F.CONCRETE atrium well, full lv 2 mezzanine!) ---
   wallBox(270, 110, 347, 146, STOREY);
-  b.carve(271, 111, 346, 145, F.INTERIOR);
+  lay.zone('nap_pavilion', {
+    x: 271,
+    z: 111,
+    w: 76,
+    d: 35,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'pavilion',
+    dressing: 'boardwalk',
+  });
   b.carve(341, 146, 344, 146, F.INTERIOR); // open Nap Pavilion south wall to pavilionDoor!
   // Central showroom open well uses F.CONCRETE (!isIndoor) so arch.ts NEVER caps lv 2 b.open!
   // (atmo.ts sky=0 override keeps it dim; ground.ts paints lavender terrazzo; overhead atrium+truss+chandeliers cap it!)
@@ -970,7 +1128,15 @@ export function build() {
 
   // --- 1M. Nap Pavilion VIP Suite CP2 (6.27 — flush vipDoor #7 on south wall, ZERO leak!) ---
   wallBox(270, 91, 283, 104, STOREY);
-  b.carve(271, 92, 282, 103, F.SAFE);
+  lay.zone('vip_suite', {
+    x: 271,
+    z: 92,
+    w: 12,
+    d: 12,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'cabin',
+  });
   b.carve(275, 104, 278, 104, F.SAFE);
   const vipDoor = b.door(275, 104, 278, 104, 'shutter', 'VIP suite door');
   b.carve(283, 96, 283, 99, F.SAFE);
@@ -1021,7 +1187,20 @@ export function build() {
   b.lamp(285.5, 98);
 
   // --- 1N. Parade Plaza & Signature Boss: Counting Sheep (6.28, octagonal + hurdle z=81) ---
-  b.carve(288, 74, 328, 108, F.CONCRETE);
+  lay.plaza({
+    id: 'parade_plaza',
+    x0: 288,
+    z0: 74,
+    x1: 328,
+    z1: 108,
+    lv: 1,
+    floor: F.CONCRETE,
+    centerpiece: 'none',
+    coverRing: false,
+    perimeter: false,
+    lamps: false,
+  });
+  b.areaStyle(288, 74, 328, 108, 'none', 'boardwalk');
   b.paint(292, 77, 324, 105, F.ASPHALT);
   // Chamfered octagonal silhouette corners (solid decorative carnival pavilions!).
   bldg(288, 74, 293, 78, 5.0);
@@ -1087,7 +1266,16 @@ export function build() {
 
   // --- 1O. Snoozeland Freight Siding & Tanker 13 (6.29–6.30, 62 m due E of Dream Wheel!) ---
   b.carve(330, 71, 346, 96, F.CONCRETE); // East Freight Approach (holds 6.28 reach rect STRICTLY PAST #9!)
-  b.carve(262, 36, 346, 70, F.CONCRETE);
+  lay.zone('freight_siding', {
+    x: 262,
+    z: 36,
+    w: 85,
+    d: 35,
+    lv: 1,
+    floor: F.CONCRETE,
+    area: 'industrial',
+    dressing: 'industrial',
+  });
   b.paint(264, 40, 344, 68, F.ASPHALT);
   fence(262, 35, 347, 35, 2.4);
   fence(262, 71, 329, 71, 2.4);
@@ -1125,10 +1313,10 @@ export function build() {
     [318, 44, 4, 2, 0xfff3b0],
     [322, 62, 4, 2, 0xb9a6ee],
     [286, 64, 3, 2, 0x54506e],
-    [336, 76, 3, 2, 0x2bb3c2],
-    [334, 83, 2, 1, 0xffd43b],
   ])
     b.prop('crate', cx, cz, w, d, { color: col });
+  b.prop('pallet', 336, 76, 3, 2);
+  b.prop('barrier', 334, 83, 2, 1, { color: 0xffd43b });
   for (const [bx, bz] of [
     [275, 44],
     [294, 40],
@@ -1163,7 +1351,19 @@ export function build() {
 
   // --- 1P. Foggy Freight Monorail Pier (6.31 — 110 tiles damp planks over F.WATER -> Nine-Tier Tower!) ---
   // Main pier approach (348..437, 56..61, F.SIDEWALK over lv 0 F.WATER -> damp #8f7a6e planks + pilings!).
-  b.carve(348, 56, 437, 61, F.SIDEWALK);
+  lay.elevatedDeck({
+    id: 'freight_pier',
+    x0: 348,
+    z0: 56,
+    x1: 437,
+    z1: 61,
+    lv: 1,
+    floor: F.SIDEWALK,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   // Elevated concrete monorail guideway piers along north edge (z=54, decorative structural rail beam).
   for (let gx = 354; gx <= 416; gx += 12)
     b.prop('pillar', gx, 56, 2, 1, { look: 'guideway', color: 0xaeb7c6 });
@@ -1176,13 +1376,16 @@ export function build() {
     b.prop('counter', kx, kz, 2, 1, { color: col });
   for (const [cx, cz] of [
     [358, 60],
+    [404, 60],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0x8f7a6e });
+  for (const [cx, cz] of [
     [374, 57],
     [388, 57],
-    [404, 60],
     [412, 60],
     [428, 60],
   ])
-    b.prop('crate', cx, cz, 1, 1, { color: 0x8f7a6e });
+    b.prop('pallet', cx, cz, 1, 1);
   for (const [bx, bz] of [
     [368, 60],
     [400, 57],
@@ -1225,7 +1428,15 @@ export function build() {
 
   // --- 1Q. Monorail Pier Ticket Booth CP3 (6.32 — backs Splash Cannon, red north shutter!) ---
   wallBox(461, 59, 469, 67, STOREY);
-  b.carve(462, 60, 468, 66, F.SAFE);
+  lay.zone('monorail_booth', {
+    x: 462,
+    z: 60,
+    w: 7,
+    d: 7,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'transit',
+  });
   b.carve(461, 62, 461, 64, F.SAFE);
   const pierBoothDoor = b.door(461, 62, 461, 64, 'shutter', 'Monorail booth door');
   b.carve(464, 59, 466, 59, F.SAFE);
@@ -1265,9 +1476,9 @@ export function build() {
   b.carve(459, 59, 460, 60, F.CONCRETE); // Splash Cannon sandbag nest salient backed by CP3 west wall (461,60) & queue wall (z=61)!
   b.carve(470, 59, 476, 63, F.CONCRETE); // SE apron receiving Lane C Beach Stairs!
   // Low imperfect apron cover (kept well clear of water drown edges!).
-  b.prop('crate', 463, 55, 1, 1, { color: 0xffd6e3 });
+  b.prop('barrier', 463, 55, 1, 1, { look: 'sandbags' });
   b.prop('barrel', 462, 54, 1, 1, { color: 0xffd43b });
-  b.prop('crate', 473, 61, 1, 1, { color: 0xfff3b0 });
+  b.prop('barrier', 473, 61, 1, 1, { look: 'sandbags' });
 
   // Splash Cannon Mount (459, 60, '-x') + Canon Lore Note #15 on open apron (460, 60)!
   b.mount('splash', 459, 60, '-x');
@@ -1346,9 +1557,21 @@ export function build() {
   b.level(2);
 
   // Carousel Bandstand Gazebo (6.17, lv 2 — outdoor F.SIDEWALK, NEVER F.WOOD!)
-  b.carve(157, 71, 166, 80, F.SIDEWALK);
+  lay.elevatedDeck({
+    id: 'carousel_gazebo',
+    x0: 157,
+    z0: 71,
+    x1: 166,
+    z1: 80,
+    lv: 2,
+    floor: F.SIDEWALK,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.deco('canopy', 157, 71, { x1: 167, z1: 81, y: 3.4, color: 0xf08fb2 });
-  b.prop('crate', 164, 73, 1, 1, { color: 0xffd43b });
+  b.prop('barrel', 164, 73, 1, 1, { color: 0xffd43b });
   b.prop('bench', 158, 72, 2, 1, { color: 0xfff3b0 });
   b.pick('rifle', 162, 74);
   b.pick('ammo', 161, 75);
@@ -1357,7 +1580,16 @@ export function build() {
 
   // Haunted House Attic Control Booth & Upper Gallery (6.19, lv 2 — explicit walls + b.open stairwells!)
   wallBox(174, 12, 224, 34, STOREY);
-  b.carve(175, 13, 223, 33, F.INTERIOR);
+  lay.zone('haunted_attic', {
+    x: 175,
+    z: 13,
+    w: 49,
+    d: 21,
+    lv: 2,
+    floor: F.INTERIOR,
+    area: 'haunted',
+    dressing: 'cabin',
+  });
   // Explicit b.open over BOTH stairwells (zero walls blocking top landing!).
   b.open(177, 28, 179, 30);
   b.open(209, 25, 211, 27);
@@ -1370,10 +1602,10 @@ export function build() {
     'HAUNTED HOUSE BREAKER RULE: Attic Booth (upstairs) and Crypt Exit (east hall) MUST be pulled together to release backstage fire door.',
     'card',
   );
-  b.prop('counter', 176, 14, 3, 1, { color: 0x3b2854 });
-  b.prop('crate', 190, 14, 2, 1, { color: 0x54506e });
-  b.prop('crate', 202, 14, 2, 1, { color: 0x54506e });
-  b.prop('crate', 218, 16, 1, 2, { color: 0x3b2854 });
+  b.prop('counter', 176, 14, 3, 1, { look: 'counter_kit', skin: { body: 0x3b2854 } });
+  b.prop('shelf', 190, 14, 2, 1, { look: 'shelf_kit', skin: 'library' });
+  b.prop('desk', 202, 14, 2, 1, { look: 'desk_kit', skin: 'office' });
+  b.prop('bench', 218, 16, 1, 2, { color: 0x3b2854 });
   b.prop('bench', 196, 26, 2, 1, { color: 0x3b2854 });
   b.pick('ammo', 184, 15);
   b.pick('medkit', 218, 22);
@@ -1388,10 +1620,59 @@ export function build() {
 
   // Nap Pavilion Full Entry->Exit Mezzanine Gallery (6.26, lv 2 — overlooking 140 beds!)
   wallBox(270, 110, 347, 146, STOREY);
-  b.carve(271, 111, 346, 115, F.INTERIOR); // North Mezzanine
-  b.carve(271, 141, 346, 145, F.INTERIOR); // South Mezzanine
-  b.carve(271, 116, 276, 140, F.INTERIOR); // West Mezzanine
-  b.carve(341, 116, 346, 140, F.INTERIOR); // East Mezzanine
+  lay.elevatedDeck({
+    id: 'nap_mezzanine_n',
+    x0: 271,
+    z0: 111,
+    x1: 346,
+    z1: 115,
+    lv: 2,
+    floor: F.INTERIOR,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // North Mezzanine
+  lay.elevatedDeck({
+    id: 'nap_mezzanine_s',
+    x0: 271,
+    z0: 141,
+    x1: 346,
+    z1: 145,
+    lv: 2,
+    floor: F.INTERIOR,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // South Mezzanine
+  lay.elevatedDeck({
+    id: 'nap_mezzanine_w',
+    x0: 271,
+    z0: 116,
+    x1: 276,
+    z1: 140,
+    lv: 2,
+    floor: F.INTERIOR,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // West Mezzanine
+  lay.elevatedDeck({
+    id: 'nap_mezzanine_e',
+    x0: 341,
+    z0: 116,
+    x1: 346,
+    z1: 140,
+    lv: 2,
+    floor: F.INTERIOR,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // East Mezzanine
+  b.areaStyle(271, 111, 346, 145, 'pavilion', 'boardwalk');
   // Central open atrium well directly overlooking lv 1 F.CONCRETE terrazzo floor & 140 beds!
   b.open(277, 116, 340, 140);
   // Explicit b.open over BOTH Mezzanine stairwells!
@@ -1418,7 +1699,19 @@ export function build() {
     b.lamp(lx, lz);
 
   // Grounded Cloud Monorail Station Platform (6.34, lv 2 — 480..499, 51..65 over storeys.ts pilings!)
-  b.carve(480, 51, 499, 65, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'monorail_station',
+    x0: 480,
+    z0: 51,
+    x1: 499,
+    z1: 65,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.deco('canopy', 480, 51, { x1: 500, z1: 66, y: 4.0, color: 0x2bb3c2 });
   b.deco('truss', 481, 55, { x1: 499, z1: 55, y: 3.6, color: 0xcfd8e6 });
   b.deco('truss', 481, 61, { x1: 499, z1: 61, y: 3.6, color: 0xcfd8e6 });
@@ -1429,7 +1722,15 @@ export function build() {
   b.prop('pillar', 497, 52, 3, 2, { look: 'guideway', color: 0xaeb7c6 });
   // Escape Car Safe Room (487..495, 57..61, F.SAFE) leaving full 2-tile (4 m) promenade z=54..55!
   wallBox(486, 56, 496, 62, STOREY);
-  b.carve(487, 57, 495, 61, F.SAFE);
+  lay.zone('monorail_escape', {
+    x: 487,
+    z: 57,
+    w: 9,
+    d: 5,
+    lv: 2,
+    floor: F.SAFE,
+    dressing: 'transit',
+  });
   b.carve(486, 58, 486, 60, F.SAFE);
   const monoDoor = b.door(486, 58, 486, 60, 'shutter', 'Monorail doors');
   b.prop('bench', 490, 57, 2, 1, { color: 0xffd6e3 });

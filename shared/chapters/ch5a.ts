@@ -63,6 +63,7 @@
 // deck; the rest stop's neon on its buildings and Marj's sandwich boards on its asphalt; Mo's boards in the depot yard;
 // the tunnel crew's yellow spray at the portal. Slipper trails only down the inside lane, all heading west.
 import { LevelBuilder, F, WALL, hash2, type RampDir, type Theme } from '../level';
+import { MapLayout } from '../layout';
 
 export const META = {
   id: 'ch5a',
@@ -143,6 +144,7 @@ export function build() {
   const W = TX + 42,
     H = 80;
   const b = new LevelBuilder(W, H, 3);
+  const lay = new MapLayout(b);
 
   let ci = 0;
   /**
@@ -151,9 +153,12 @@ export function build() {
    * body (3.7 x 1.7 m in a 4 x 2 m box) then never leaves its collision tiles.
    */
   const car = (x: number, z: number, w = 2, d = 1, color?: number) => {
+    const c = color ?? CARS[ci++ % CARS.length];
     b.prop('car', x, z, w, d, {
-      color: color ?? CARS[ci++ % CARS.length],
+      color: c,
       rot: (w > d ? Math.PI / 2 : 0) + (hash2(x, z) - 0.5) * 0.14,
+      look: 'car_kit',
+      skin: { body: c },
     });
   };
   /** A Snoozle alarm car (a booby trap). */
@@ -219,10 +224,8 @@ export function build() {
   b.carve(2, 40, X_AB - 1, 57, F.ASPHALT);
   b.paint(2, 40, X_AB - 1, 42, F.CONCRETE);
   b.paint(2, 56, X_AB - 1, 57, F.CONCRETE);
-  for (let x = 6; x <= X_AB - 6; x += 6) {
-    b.label('— —', x, 45.9, 14, '#f2e6c0', E);
-    b.label('— —', x, 52.9, 14, '#f2e6c0', E);
-  }
+  b.roadMarking({ kind: 'median', lv: 1, x0: 6, z0: 46, x1: X_AB - 6, z1: 46, axis: 'x' });
+  b.roadMarking({ kind: 'median', lv: 1, x0: 6, z0: 53, x1: X_AB - 6, z1: 53, axis: 'x' });
   b.label('ROUTE 9', 44, 44.5, 24, CREAM, E);
   // The jam behind the bus: the west end is a wall of cars back to the old bridge.
   for (const z of [40, 42, 44, 47, 50, 52, 54, 56]) car(2, z, 1, 2);
@@ -231,7 +234,15 @@ export function build() {
   // ---- The emergency refuge on the hard shoulder (the start safe room): Dot's radio, the No. 9 parked outside.
   b.fill(5, 32, 14, 39);
   b.walls(5, 32, 14, 39, WALL.BUILDING, 3.4);
-  b.carve(6, 33, 13, 38, F.SAFE);
+  lay.zone('sos_refuge', {
+    lv: 1,
+    x: 6,
+    z: 33,
+    w: 8,
+    d: 6,
+    floor: F.SAFE,
+    dressing: 'industrial',
+  });
   const refugeDoor = b.door(8, 39, 10, 39, 'shutter', 'REFUGE');
   const radio = b.obj('radio', 6, 33, 'Answer Wren on the radio');
   b.prop('bench', 9, 33, 3, 1);
@@ -277,7 +288,7 @@ export function build() {
   b.prop('barrier', 33, 46, 1, 3);
   b.prop('barrier', 34, 46, 1, 3);
   const tankerCab = b.door(33, 43, 34, 45, 'barricade', 'MEADOW FUELS', { look: 'tanker' });
-  b.prop('van', 32, 40, 3, 1, { color: 0xffffff });
+  b.prop('van', 32, 40, 3, 1, { color: 0xffffff, look: 'van_kit', skin: 'dreamwell' });
   car(32, 41, 2, 1);
   car(34, 41, 1, 2);
   car(32, 42, 2, 1);
@@ -476,7 +487,19 @@ export function build() {
 
   // ---- The joint repair: a hole in the deck, the scaffold platform standing in it (a crane key on it).
   b.open(143, 40, 150, 57);
-  b.carve(145, 46, 148, 51, F.CONCRETE); // out in the open air (WOOD would read as indoors)
+  lay.elevatedDeck({
+    id: 'joint_scaffold',
+    x0: 145,
+    z0: 46,
+    x1: 148,
+    z1: 51,
+    lv: 1,
+    floor: F.CONCRETE,
+    openSides: ['south'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.item('key', 'cranekey', 147, 47, 'crane key');
   b.label('JOINT REPAIR', 146.5, 49.2, 10, GOLD, E);
   b.pick('ammo', 145, 50);
@@ -524,13 +547,21 @@ export function build() {
   b.walls(104, 38, 191, 39, WALL.FENCE, 1.6);
   const gate = b.door(134, 38, 137, 39, 'fence', 'SERVICE GATE');
   // Forecourt (the on-ramp lands at its west end), the car park, the pumps.
-  b.carve(104, 23, 149, 37, F.CONCRETE);
+  lay.zone('rest_forecourt', {
+    lv: 1,
+    x: 104,
+    z: 23,
+    w: 46,
+    d: 15,
+    floor: F.CONCRETE,
+    dressing: 'garage',
+  });
   b.carve(98, 23, 103, 31, F.CONCRETE);
   for (const x of [112, 118, 124])
     b.prop('terminal', x, 28, 1, 2, { color: 0xffd43b, look: 'pump' });
   b.label('SWEET DREAMS REST STOP', 118, 33, 18, GOLD, E);
   b.prop('billboard', 104, 23, 3, 1, { rot: 0 }); // Snoozle-on-a-pillow, seen from the deck
-  b.prop('van', 138, 24, 1, 3, { color: 0xf6ecd2 }); // the camper van
+  b.prop('van', 138, 24, 1, 3, { color: 0xf6ecd2, look: 'van_kit', skin: 'delivery' }); // the camper van
   b.label('HAPPY CAMPER', 139.5, 25.5, 8, CREAM, S);
   car(141, 23);
   car(147, 23);
@@ -563,10 +594,36 @@ export function build() {
   //      stockroom (the checkpoint, behind the counter) along its back wall; the fuel yard behind.
   b.fill(108, 9, 130, 22);
   b.walls(108, 9, 130, 22, WALL.BUILDING, STOREY_H);
-  b.carve(109, 15, 129, 21, F.INTERIOR);
-  b.carve(109, 10, 114, 13, F.INTERIOR); // back office
+  lay.zone('rest_shop', {
+    lv: 1,
+    x: 109,
+    z: 15,
+    w: 21,
+    d: 7,
+    floor: F.INTERIOR,
+    area: 'retail',
+    dressing: 'retail',
+  });
+  lay.zone('rest_office', {
+    lv: 1,
+    x: 109,
+    z: 10,
+    w: 6,
+    d: 4,
+    floor: F.INTERIOR,
+    area: 'office',
+    dressing: 'office',
+  }); // back office
   b.carve(112, 14, 112, 14, F.INTERIOR);
-  b.carve(119, 10, 129, 13, F.SAFE); // stockroom
+  lay.zone('rest_stockroom', {
+    lv: 1,
+    x: 119,
+    z: 10,
+    w: 11,
+    d: 4,
+    floor: F.SAFE,
+    dressing: 'industrial',
+  }); // stockroom
   const stockDoor = b.door(123, 14, 124, 14, 'shutter', 'STOCKROOM');
   const backDoor = b.door(125, 9, 126, 9, 'shutter', 'BACK DOOR');
   b.carve(118, 22, 120, 22, F.INTERIOR); // front doors
@@ -594,7 +651,7 @@ export function build() {
   b.lamp(124, 18.5);
   // Back office.
   const master = b.obj('terminal', 109, 10, 'Master switch');
-  b.prop('desk', 111, 10, 2, 1);
+  b.prop('desk', 111, 10, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.label('MASTER SWITCH', 110.5, 11.6, 10, YEL, E);
   // The other lit half, on the north wall over the console; the office doorway (112, 14) is signed from the shop.
   lightbox(109.5, 10.0, S, 'MASTER SWITCH', {
@@ -650,11 +707,21 @@ export function build() {
   b.pick('ammo', 112, 7);
   b.fill(135, 10, 142, 22);
   b.walls(135, 10, 142, 22, WALL.BUILDING, STOREY_H);
-  b.carve(136, 11, 141, 21, F.WOOD);
+  const snoozeCafe = lay.zone('snooze_cafe', {
+    lv: 1,
+    x: 136,
+    z: 11,
+    w: 6,
+    d: 11,
+    floor: F.WOOD,
+    area: 'diner',
+    dressing: 'diner',
+  });
   b.carve(135, 14, 135, 15, F.WOOD); // the cafe doorway, on the alley
   b.prop('counter', 140, 12, 1, 5, { color: 0x9a6a48 });
   b.prop('bench', 137, 18, 3, 1);
   b.prop('bench', 137, 20, 3, 1);
+  lay.furnish(snoozeCafe, 'diner', { applyStyle: false, lamps: false, seed: 51 });
   b.pick('cocoa', 139, 12);
   b.pick('ammo', 141, 20);
   b.label('SNOOZE CAFE', 138.5, 15, 10, LAV, E);
@@ -672,7 +739,15 @@ export function build() {
   //    U-turn and the middle row to the Drivers' Lounge (5.12, 5.13). The EXIT LANE boom (x 157) and the EXIT BARRIER
   //    in the deck fence stay down until 5.13b, so the Foreman's loop is the only way to the lounge.
   // ------------------------------------------------------------------
-  b.carve(150, 6, 191, 37, F.ASPHALT);
+  lay.zone('truck_park', {
+    lv: 1,
+    x: 150,
+    z: 6,
+    w: 42,
+    d: 32,
+    floor: F.ASPHALT,
+    dressing: 'garage',
+  });
   b.fill(150, 6, 150, 25);
   b.fill(150, 36, 150, 37);
   b.walls(150, 6, 150, 37, WALL.FENCE, 2.2);
@@ -713,7 +788,7 @@ export function build() {
   b.label('FOREMAN ONLY', 159, 35.4, 8, GOLD, S);
   // The exit barrier in the deck fence and its booth; the exit lane comes down the strip from the truck wash.
   const exitBarrier = b.door(186, 38, 190, 39, 'boom', 'EXIT BARRIER');
-  b.prop('terminal', 184, 37);
+  b.prop('terminal', 184, 37, 1, 1, { look: 'console_kit', skin: 'industrial' });
   b.label('EXIT', 187, 34.6, 16, '#8fe3c0', S);
   b.label('WAY OUT', 187, 31.5, 10, CREAM, S);
 
@@ -722,12 +797,21 @@ export function build() {
   //      yard door onto the exit lane (east).
   b.fill(172, 19, 183, 28);
   b.walls(172, 19, 183, 28, WALL.BUILDING, STOREY_H);
-  b.carve(173, 20, 182, 27, F.SAFE);
+  lay.zone('drivers_lounge', {
+    lv: 1,
+    x: 173,
+    z: 20,
+    w: 10,
+    d: 8,
+    floor: F.SAFE,
+    area: 'diner',
+    dressing: 'diner',
+  });
   const loungeDoor = b.door(172, 23, 172, 24, 'shutter', "DRIVERS' LOUNGE");
   const yardDoor = b.door(183, 23, 183, 24, 'shutter', 'YARD DOOR');
   b.prop('bench', 174, 26, 3, 1, { look: 'sofa', color: 0xd9a441 }); // the sofas that swallow you
   b.prop('bench', 174, 21, 1, 3, { look: 'sofa', color: 0xd9a441 });
-  b.prop('terminal', 177, 20, 1, 1, { color: 0x2f5f78 }); // the TV, a test card
+  b.prop('terminal', 177, 20, 1, 1, { color: 0x2f5f78, look: 'console_kit', skin: 'industrial' }); // the TV, a test card
   b.prop('counter', 178, 27, 3, 1, { color: 0xbfe3d2 }); // the coin shower block
   plate(179.5, 27.98, N, 'SHOWERS $2', {
     y: 1.7,
@@ -737,8 +821,8 @@ export function build() {
     color2: 0xbfe3d2,
   });
   b.prop('counter', 182, 27, 1, 1, { color: 0xffb36b }); // the pie warmer
-  b.prop('shelf', 182, 20, 1, 1, { color: 0xff8fc8 }); // vending machines
-  b.prop('desk', 180, 20, 1, 1);
+  b.prop('terminal', 182, 20, 1, 1, { look: 'vending_kit', skin: 'soda' }); // vending machines
+  b.prop('desk', 180, 20, 1, 1, { look: 'desk_kit', skin: 'office' });
   const barrierButton = b.obj('terminal', 181, 20, 'Lift the exit barrier');
   b.label('EXIT BARRIER', 181, 21.6, 8, YEL, E);
   b.note(
@@ -801,7 +885,7 @@ export function build() {
   b.carve(X_AB + 20, 40, TX - 15, 50, F.ASPHALT);
   b.paint(X_AB, 40, TX - 15, 42, F.CONCRETE);
   b.paint(X_AB + 20, 49, TX - 15, 50, F.DIRT); // the verge at the foot of the south bank
-  for (let x = X_AB + 2; x <= TX - 18; x += 6) b.label('— —', x, 45.9, 14, '#f2e6c0', E);
+  b.roadMarking({ kind: 'median', lv: 1, x0: X_AB + 2, z0: 46, x1: TX - 18, z1: 46, axis: 'x' });
   b.label('MAPLE CUTTING', X_AB + 8, 44.5, 20, CREAM, E);
   // Halfway up the cutting, the highways authority's distance sign (story, not a fork).
   b.waysign('road', X_AB + 30, 46, E, { text: 'MAPLE TUNNEL', color: HIGHWAYS });
@@ -832,7 +916,15 @@ export function build() {
   // ---- The Maple Hill highways depot (5.15), notched into the north wall: x D0..D0+49, z 12-37, a fence along the road
   //      with the gate where the bus boils over. Gritter garage (a jug in a cab), the stores cage (a jug), the salt dome
   //      with its conveyor gantry (storey 2, a jug at the top), the weather mast and its hut.
-  b.carve(D0, 12, D0 + 49, 37, F.CONCRETE);
+  lay.zone('highways_depot', {
+    lv: 1,
+    x: D0,
+    z: 12,
+    w: 50,
+    d: 26,
+    floor: F.CONCRETE,
+    dressing: 'industrial',
+  });
   b.fill(D0, 38, D0 + 49, 39);
   b.walls(D0, 38, D0 + 49, 39, WALL.FENCE, 2.2);
   const DG = D0 + 36; // the gate, x DG-2..DG+2
@@ -888,10 +980,19 @@ export function build() {
   // The weather mast and its hut (optional supplies).
   b.fill(D0 + 41, 29, D0 + 48, 35);
   b.walls(D0 + 41, 29, D0 + 48, 35, WALL.BUILDING, 3.2);
-  b.carve(D0 + 42, 30, D0 + 47, 34, F.INTERIOR);
+  lay.zone('weather_hut', {
+    lv: 1,
+    x: D0 + 42,
+    z: 30,
+    w: 6,
+    d: 5,
+    floor: F.INTERIOR,
+    area: 'office',
+    dressing: 'office',
+  });
   b.carve(D0 + 41, 32, D0 + 41, 33, F.INTERIOR);
   b.prop('beacon', D0 + 39, 33); // the weather mast: a pole, not a car-park column
-  b.prop('desk', D0 + 46, 30, 2, 1);
+  b.prop('desk', D0 + 46, 30, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.pick('ammo', D0 + 47, 34);
   b.pick('shotgun', D0 + 43, 30);
   b.label('WEATHER', D0 + 44.5, 36.4, 8, SKY, E);
@@ -922,15 +1023,29 @@ export function build() {
   // The service ladder at the roof's far (south) end.
   b.ladder(TX - 1, 52, '+x');
   // The maintenance station (5.16 checkpoint): fan readouts, a bunk, the CCTV wall, the Stargazer on the rack.
-  b.carve(TX - 11, 30, TX - 4, 38, F.SAFE);
+  lay.zone('maint_station', {
+    lv: 1,
+    x: TX - 11,
+    z: 30,
+    w: 8,
+    d: 9,
+    floor: F.SAFE,
+    dressing: 'industrial',
+  });
   const stationDoor = b.door(TX - 9, 39, TX - 7, 39, 'shutter', 'MAINTENANCE STATION');
   const tunnelDoor = b.door(TX - 3, 30, TX - 3, 31, 'shutter', 'TUNNEL DOOR');
   const stationLatch = b.obj('lever', TX - 4, 37, 'Open the safe room door');
-  for (const x of [TX - 9, TX - 8, TX - 7]) b.prop('terminal', x, 30, 1, 1, { color: 0x2f5f78 }); // the CCTV wall
-  for (const z of [33, 34]) b.prop('terminal', TX - 5, z, 1, 1, { color: 0x3f7f5f }); // the fan readouts
+  for (const x of [TX - 9, TX - 8, TX - 7])
+    b.prop('terminal', x, 30, 1, 1, { color: 0x2f5f78, look: 'console_kit', skin: 'industrial' }); // the CCTV wall
+  for (const z of [33, 34])
+    b.prop('terminal', TX - 5, z, 1, 1, {
+      color: 0x3f7f5f,
+      look: 'console_kit',
+      skin: 'industrial',
+    }); // the fan readouts
   plate(TX - 7.5, 30.02, S, 'CAM 6', { y: 2.3, w: 0.6, h: 0.3, color: 0x7fb8d6, color2: 0x1a1226 });
   b.prop('bed', TX - 11, 33, 1, 2);
-  b.prop('desk', TX - 8, 34, 1, 1);
+  b.prop('desk', TX - 8, 34, 1, 1, { look: 'desk_kit', skin: 'office' });
   b.note(
     TX - 7,
     34,
@@ -993,9 +1108,18 @@ export function build() {
   b.label('EMBANKMENT', TX + 37.5, 48, 9, CREAM, S);
   // The east portal control room (the part's end; part 2's start room).
   b.walls(TX + 32, 31, TX + 39, 39, WALL.BUILDING, 14);
-  b.carve(TX + 33, 32, TX + 38, 38, F.SAFE);
+  lay.zone('east_portal_ctrl', {
+    lv: 1,
+    x: TX + 33,
+    z: 32,
+    w: 6,
+    d: 7,
+    floor: F.SAFE,
+    dressing: 'industrial',
+  });
   const controlDoor = b.door(TX + 35, 39, TX + 36, 39, 'shutter', 'EAST PORTAL');
-  for (const x of [TX + 33, TX + 34, TX + 35]) b.prop('terminal', x, 32, 1, 1, { color: 0x2f5f78 }); // the control desk
+  for (const x of [TX + 33, TX + 34, TX + 35])
+    b.prop('terminal', x, 32, 1, 1, { color: 0x2f5f78, look: 'console_kit', skin: 'industrial' }); // the control desk
   b.prop('radio', TX + 38, 32);
   // Past the mouth: the control room's door (x 387-388) is round the corner.
   b.waysign('spray', TX + 34, 40, E, { wall: '-z', text: 'EAST PORTAL', color: TUNNEL_CREW });
@@ -1007,8 +1131,27 @@ export function build() {
   // 5. Under the viaduct (storey 0): the crane pit and the on-ramp, the roadworks compound, Flats Road, the landing yard
   // ------------------------------------------------------------------
   b.level(0);
-  b.carve(92, 40, 191, 57, F.CONCRETE);
-  b.paint(92, 46, 191, 51, F.ASPHALT);
+  lay.zone('under_viaduct', {
+    lv: 0,
+    x: 92,
+    z: 40,
+    w: 100,
+    d: 18,
+    floor: F.CONCRETE,
+    dressing: 'industrial',
+  });
+  lay.road({
+    id: 'flats_road',
+    axis: 'x',
+    from: 92,
+    to: 191,
+    at: 48,
+    lv: 0,
+    preset: 'street',
+    sidewalk: [0, 0],
+    median: 'double-yellow',
+    lampsEvery: 0,
+  });
   // Pillar rows (piers), clear of the compound's buildings and the ways through.
   for (const x of [106, 118, 130, 158, 170, 182]) {
     b.fill(x, 42, x + 1, 43);
@@ -1049,9 +1192,18 @@ export function build() {
   // The site office (optional): the compound's best guns, an Espresso.
   b.fill(108, 41, 115, 46);
   b.walls(108, 41, 115, 46, WALL.BUILDING, 6);
-  b.carve(109, 42, 114, 45, F.INTERIOR);
+  lay.zone('site_office', {
+    lv: 0,
+    x: 109,
+    z: 42,
+    w: 6,
+    d: 4,
+    floor: F.INTERIOR,
+    area: 'office',
+    dressing: 'office',
+  });
   b.carve(111, 46, 112, 46, F.INTERIOR);
-  b.prop('desk', 109, 42, 2, 1);
+  b.prop('desk', 109, 42, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('shelf', 114, 42, 1, 2, { look: 'books', color: 0x8a8a99 }); // grey filing shelves
   b.pick('autoshotgun', 112, 42);
   b.pick('rifle', 113, 42);
@@ -1081,9 +1233,18 @@ export function build() {
   // The tea cabin: a key by the kettle.
   b.fill(136, 41, 142, 45);
   b.walls(136, 41, 142, 45, WALL.BUILDING, 6);
-  b.carve(137, 42, 141, 44, F.INTERIOR);
+  lay.zone('tea_cabin', {
+    lv: 0,
+    x: 137,
+    z: 42,
+    w: 5,
+    d: 3,
+    floor: F.INTERIOR,
+    area: 'diner',
+    dressing: 'diner',
+  });
   b.carve(139, 45, 139, 45, F.INTERIOR);
-  b.prop('counter', 137, 42, 2, 1, { color: 0xf2e6d0 });
+  b.prop('counter', 137, 42, 2, 1, { color: 0xf2e6d0, look: 'counter_kit', skin: 'diner' });
   b.prop('bench', 140, 44, 2, 1);
   b.item('key', 'cranekey', 139, 42, 'crane key');
   b.label('TEA', 139, 46.3, 10, CREAM, E);
@@ -1175,7 +1336,19 @@ export function build() {
   b.carve(60, 55, 66, 56, F.CONCRETE);
   b.pick('ammo', 61, 55);
   b.pick('rattle', 62, 56);
-  b.carve(121, 40, 122, 57, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'exit11_gantry',
+    x0: 121,
+    z0: 40,
+    x1: 122,
+    z1: 57,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.label('EXIT 11', 121.5, 49, 14, '#8fe3c0', E);
   // The gantry's sign panels on posts over the walkway (their lower edge over a standing survivor's eye): over both
   // carriageways facing the traffic coming east, and one facing back west.
@@ -1189,7 +1362,19 @@ export function build() {
   b.carve(204, 51, 210, 53, F.CONCRETE);
   b.pick('ammo', 205, 52);
   // The conveyor gantry's deck at the top of the salt dome: the third coolant jug, a view over the cutting.
-  b.carve(D0 + 20, 24, D0 + 26, 27, F.CONCRETE);
+  lay.elevatedDeck({
+    id: 'salt_gantry',
+    x0: D0 + 20,
+    z0: 24,
+    x1: D0 + 26,
+    z1: 27,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['south'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.item('jug', 'coolant', D0 + 25, 25, 'coolant jug');
   b.label('SALT DOME GANTRY', D0 + 23, 26.4, 8, YEL, E);
   b.pick('ammo', D0 + 21, 24);
@@ -1201,7 +1386,15 @@ export function build() {
   b.carve(TX, 31, TX + 1, 52, F.CONCRETE);
   b.fill(TX + 2, 32, TX + 8, 40);
   b.walls(TX + 2, 32, TX + 8, 40, WALL.BUILDING, STOREY_H);
-  b.carve(TX + 3, 33, TX + 7, 39, F.INTERIOR);
+  lay.zone('fan_plant', {
+    lv: 2,
+    x: TX + 3,
+    z: 33,
+    w: 5,
+    d: 7,
+    floor: F.INTERIOR,
+    dressing: 'industrial',
+  });
   b.carve(TX + 2, 35, TX + 2, 36, F.INTERIOR); // the plant room's door, onto the roof
   b.carve(TX + 5, 40, TX + 6, 40, F.INTERIOR); // its back door, onto the gallery
   b.carve(TX + 3, 41, TX + 12, 43, F.CONCRETE); // mesh over the open bay: outdoors

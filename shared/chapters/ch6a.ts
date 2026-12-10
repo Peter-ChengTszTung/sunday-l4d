@@ -19,6 +19,7 @@
 //
 // Tile coordinates: x grows east, z grows south. Yaw 0 = +z (S), PI/2 = +x (E), -PI/2 = -x (WEST), PI = -z (N).
 import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
+import { MapLayout } from '../layout';
 import { STOREY } from '../constants';
 
 export const META = {
@@ -75,6 +76,7 @@ export function build() {
   const W = 504,
     H = 184;
   const b = new LevelBuilder(W, H, 3);
+  const lay = new MapLayout(b);
 
   const R = (x0: number, z0: number, x1: number, z1: number, lv?: number): Rect =>
     lv !== undefined ? { x0, z0, x1, z1, lv } : { x0, z0, x1, z1 };
@@ -95,8 +97,11 @@ export function build() {
   };
   let ci = 0;
   const car = (x: number, z: number, w = 2, d = 1, color?: number) => {
+    const col = color ?? CARS[ci++ % CARS.length];
     b.prop('car', x, z, w, d, {
-      color: color ?? CARS[ci++ % CARS.length],
+      color: col,
+      look: 'car_kit',
+      skin: { body: col },
       rot: (w > d ? Math.PI / 2 : 0) + (hash2(x, z) - 0.5) * 0.12,
     });
   };
@@ -225,11 +230,14 @@ export function build() {
     [250, 96],
     [266, 120],
     [258, 50],
+  ])
+    b.prop('barrel', cx, cz, 1, 1, { color: 0x2bb3c2 });
+  for (const [cx, cz] of [
     [262, 70],
     [256, 108],
     [266, 144],
   ])
-    b.prop('crate', cx, cz, 1, 1, { color: 0xc89d6c });
+    b.prop('rock', cx, cz, 1, 1, { color: SAND_ROCK });
   for (const [tx, tz, col] of [
     [252, 60, 0xffd6e3],
     [252, 100, 0xfff3b0],
@@ -299,10 +307,13 @@ export function build() {
   for (const [cx, cz] of [
     [266, 161],
     [286, 168],
+  ])
+    b.prop('barrel', cx, cz, 1, 1, { color: 0xf08fb2 });
+  for (const [cx, cz] of [
     [306, 160],
     [320, 161],
   ])
-    b.prop('crate', cx, cz, 1, 1, { color: 0xc89d6c });
+    b.prop('bush', cx, cz, 1, 1);
   b.prop('barrel', 332, 163, 1, 1, { color: 0x2bb3c2 });
   b.prop('barrel', 332, 168, 1, 1, { color: 0x2bb3c2 });
   b.pick('ammo', 272, 160);
@@ -336,7 +347,16 @@ export function build() {
   b.lamp(404, 167);
 
   // --- Chiller Basement (6.12, lv 0, F.INTERIOR -> 'plant' style) ---
-  b.carve(318, 16, 354, 42, F.INTERIOR);
+  lay.zone('chiller_basement', {
+    x: 318,
+    z: 16,
+    w: 37,
+    d: 27,
+    lv: 0,
+    floor: F.INTERIOR,
+    area: 'plant',
+    dressing: 'industrial',
+  });
   // Shallow runoff trench inside basement where Floaties wade.
   b.carve(330, 26, 342, 28, F.WATER);
   // 4-tile-wide concrete stairs rising +z to lv 1 Plant Wing Concourse (z = 44).
@@ -389,8 +409,28 @@ export function build() {
   b.carve(362, 20, 362, 23, F.TILES);
   const underpassGate = b.door(362, 20, 362, 23, 'shutter', 'UNDERPASS DRAIN GATE');
   // L-shaped underground tube (F.TILES -> AREA_STYLES['underpass'], capped by solid lv 1 highway berm!).
-  b.carve(363, 18, 464, 25, F.TILES);
-  b.carve(457, 26, 464, 90, F.TILES);
+  lay.zone('underpass_ew', {
+    x: 363,
+    z: 18,
+    w: 102,
+    d: 8,
+    lv: 0,
+    floor: F.TILES,
+    area: 'underpass',
+    dressing: 'alley',
+  });
+  lay.zone('underpass_ns', {
+    x: 457,
+    z: 26,
+    w: 8,
+    d: 65,
+    lv: 0,
+    floor: F.TILES,
+    area: 'underpass',
+    dressing: 'alley',
+  });
+  b.roadMarking({ kind: 'median', lv: 0, x0: 366, z0: 21, x1: 461, z1: 21, axis: 'x' });
+  b.roadMarking({ kind: 'median', lv: 0, x0: 460, z0: 27, x1: 460, z1: 83, axis: 'z' });
   // Midpoint Alarmed Maintenance Kiosk (F.INTERIOR, doorway 456, 58..59).
   b.carve(451, 56, 455, 62, F.INTERIOR);
   b.carve(456, 58, 456, 59, F.INTERIOR);
@@ -427,14 +467,17 @@ export function build() {
     b.prop('barrier', bx, bz, 2, 1, { color: 0x2bb3c2 });
   for (const [cx, cz] of [
     [370, 24],
-    [406, 19],
     [426, 24],
-    [442, 19],
     [458, 38],
-    [463, 62],
     [458, 76],
   ])
     b.prop('crate', cx, cz, 1, 1, { color: 0x7d8a96 });
+  for (const [cx, cz] of [
+    [406, 19],
+    [442, 19],
+    [463, 62],
+  ])
+    b.prop('barrel', cx, cz, 1, 1, { color: 0x5d6e7e });
   for (const [rx, rz] of [
     [382, 18],
     [420, 25],
@@ -478,7 +521,28 @@ export function build() {
   b.level(1);
 
   // --- 1A. Seawall Road & Dot's No. 9 + Lifeguard Station (6.1 Start) ---
-  b.carve(2, 4, 20, 20, F.ASPHALT);
+  lay.zone('seawall_apron', {
+    x: 2,
+    z: 4,
+    w: 19,
+    d: 17,
+    lv: 1,
+    floor: F.ASPHALT,
+    dressing: 'boardwalk',
+  });
+  lay.road({
+    id: 'seawall_road',
+    axis: 'x',
+    from: 2,
+    to: 20,
+    at: 10,
+    lv: 1,
+    preset: 'street',
+    lanes: 2,
+    sidewalk: [0, 0],
+    median: 'double-yellow',
+    lampsEvery: 0,
+  });
   b.carve(17, 21, 20, 21, F.ASPHALT); // connects Seawall Rd onto boardwalk east of Station
   wallBox(1, 3, 21, 21, 7.4);
   b.carve(17, 21, 20, 21, F.ASPHALT); // re-open apron through south kerb
@@ -491,7 +555,7 @@ export function build() {
   car(13, 5, 2, 1, 0x2bb3c2);
   car(15, 16, 1, 2, 0xfff3b0);
   b.alarmCar(18, 7, 1, 2, { color: 0xf08fb2 });
-  b.prop('crate', 16, 4, 1, 1);
+  b.prop('barrel', 16, 4, 1, 1, { color: 0x2bb3c2 });
   b.pick('armor', 17, 4);
   b.pick('espresso', 18, 4);
   b.label('SEAWALL ROAD', 11, 9, 14, CREAM, E);
@@ -505,7 +569,15 @@ export function build() {
 
   // Lifeguard Station (6.1 Start Safe Room, 10x8 F.SAFE, explicit perimeter walls + N glass window).
   wallBox(5, 21, 16, 30, STOREY_H);
-  b.carve(6, 22, 15, 29, F.SAFE);
+  lay.zone('lifeguard_station', {
+    x: 6,
+    z: 22,
+    w: 10,
+    d: 8,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'boardwalk',
+  });
   // North observation window in perimeter wall z = 21 overlooking Dot's No. 9!
   b.carve(7, 21, 10, 21, F.SAFE);
   b.prop('barrier', 7, 21, 4, 1, { look: 'glass' });
@@ -557,19 +629,37 @@ export function build() {
   b.lamp(13, 27);
 
   // --- 1B. Boardwalk West & 3 Pastel Tourist Shops (6.2) ---
-  b.carve(17, 22, 124, 31, F.SIDEWALK);
+  lay.zone('boardwalk_west', {
+    x: 17,
+    z: 22,
+    w: 108,
+    d: 10,
+    lv: 1,
+    floor: F.SIDEWALK,
+    dressing: 'boardwalk',
+  });
   // Solid 2-storey coastal shopfronts (h = 7.4 m above lv 1 so arch.ts auto-draws upper windows/awnings).
   bldg(21, 8, 124, 21, 7.4);
 
   // Shop 1: Surf Shop (24..36, 10..20, doorway 30..31, 21, Alarm A1)
-  b.carve(24, 10, 36, 20, F.WOOD);
+  const surfShop = lay.zone('surf_shop', {
+    x: 24,
+    z: 10,
+    w: 13,
+    d: 11,
+    lv: 1,
+    floor: F.WOOD,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(30, 21, 31, 21, F.WOOD);
   b.securityAlarm(30, 21, '+x');
-  b.prop('shelf', 25, 11, 4, 1, { color: 0x2bb3c2 });
-  b.prop('shelf', 32, 11, 4, 1, { color: 0xfff3b0 });
-  b.prop('counter', 25, 16, 3, 1, { color: 0xffd6e3 });
-  b.prop('crate', 35, 17, 1, 2, { color: 0xc89d6c });
+  b.prop('shelf', 25, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('shelf', 32, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0xfff3b0 } });
+  b.prop('counter', 25, 16, 3, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
+  b.prop('shelf', 35, 17, 1, 2, { look: 'shelf_kit', skin: { body: 0xc89d6c } });
   b.prop('bench', 33, 19, 2, 1, { color: 0x2bb3c2 });
+  lay.furnish(surfShop, 'retail', { applyStyle: false, lamps: false, seed: 601 });
   b.pick('armor', 26, 12);
   b.pick('medkit', 34, 12);
   b.pick('ammo', 29, 14);
@@ -599,14 +689,24 @@ export function build() {
   b.fakeDoor(78, 21, 79, 21, '+z');
 
   // Shop 2: Saltwater Taffy Shop (56..68, 10..20, doorway 62..63, 21, Alarm A2)
-  b.carve(56, 10, 68, 20, F.WOOD);
+  const taffyShop = lay.zone('taffy_shop', {
+    x: 56,
+    z: 10,
+    w: 13,
+    d: 11,
+    lv: 1,
+    floor: F.WOOD,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(62, 21, 63, 21, F.WOOD);
   b.securityAlarm(62, 21, '+x');
-  b.prop('counter', 57, 11, 5, 1, { color: 0xffd6e3 });
-  b.prop('shelf', 64, 11, 4, 1, { color: 0xf08fb2 });
+  b.prop('counter', 57, 11, 5, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
+  b.prop('shelf', 64, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0xf08fb2 } });
   b.prop('desk', 58, 16, 2, 1, { look: 'table', color: 0xfff3b0 });
   b.prop('desk', 65, 16, 2, 1, { look: 'table', color: 0xfff3b0 });
-  b.prop('crate', 57, 19, 2, 1, { color: 0xc89d6c });
+  b.prop('bench', 57, 19, 2, 1, { color: 0xc89d6c });
+  lay.furnish(taffyShop, 'retail', { applyStyle: false, lamps: false, seed: 602 });
   b.note(
     61,
     19,
@@ -638,14 +738,24 @@ export function build() {
   b.lamp(66, 14);
 
   // Shop 3: Postcard Gallery (88..100, 10..20, doorway 94..95, 21, Alarm A3)
-  b.carve(88, 10, 100, 20, F.INTERIOR);
+  const postcardShop = lay.zone('postcard_gallery', {
+    x: 88,
+    z: 10,
+    w: 13,
+    d: 11,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'boardwalk_shop',
+    dressing: 'boardwalk',
+  });
   b.carve(94, 21, 95, 21, F.INTERIOR);
   b.securityAlarm(94, 21, '+x');
-  b.prop('shelf', 89, 11, 4, 1, { color: 0xfff3b0 });
-  b.prop('shelf', 96, 11, 4, 1, { color: 0x2bb3c2 });
-  b.prop('counter', 92, 15, 4, 1, { color: 0xffd6e3 });
+  b.prop('shelf', 89, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0xfff3b0 } });
+  b.prop('shelf', 96, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('counter', 92, 15, 4, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
   b.prop('desk', 89, 18, 2, 1, { look: 'table', color: 0xfff3b0 });
   b.prop('bench', 97, 18, 2, 1, { color: 0xf08fb2 });
+  lay.furnish(postcardShop, 'retail', { applyStyle: false, lamps: false, seed: 603 });
   b.pick('rattle', 90, 13);
   b.pick('espresso', 98, 13);
   b.pick('shotgun', 92, 17);
@@ -707,15 +817,18 @@ export function build() {
     b.prop('desk', dx, dz, 2, 1, { look: 'table', color: 0xfff3b0 });
   for (const [bx, bz] of [
     [27, 25],
-    [48, 28],
     [56, 25],
-    [64, 28],
-    [84, 28],
     [94, 25],
     [108, 25],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0x2bb3c2 });
+  for (const [bx, bz] of [
+    [48, 28],
+    [64, 28],
+    [84, 28],
     [114, 28],
   ])
-    b.prop('crate', bx, bz, 1, 1, { color: 0xc89d6c });
+    b.prop('bush', bx, bz, 1, 1);
   for (const [bx, bz] of [
     [39, 25],
     [76, 25],
@@ -739,8 +852,42 @@ export function build() {
   for (let lx = 20; lx <= 120; lx += 10) b.lamp(lx, 30);
 
   // --- 1C. Pier Square, 4 Service Kiosks & Overlook Pier (6.3, Tooth Fairy intro) ---
-  b.carve(125, 8, 167, 31, F.SIDEWALK);
-  b.carve(139, 32, 155, 76, F.SIDEWALK); // Overlook Pier over F.WATER (auto pilings)
+  lay.zone('pier_square_bg', {
+    x: 125,
+    z: 8,
+    w: 43,
+    d: 24,
+    lv: 1,
+    floor: F.SIDEWALK,
+    dressing: 'boardwalk',
+  });
+  lay.plaza({
+    id: 'pier_square',
+    x0: 135,
+    z0: 8,
+    x1: 157,
+    z1: 31,
+    lv: 1,
+    floor: F.SIDEWALK,
+    centerpiece: 'none',
+    coverRing: false,
+    perimeter: false,
+    lamps: false,
+  });
+  b.paint(135, 8, 157, 31, F.SIDEWALK);
+  lay.elevatedDeck({
+    id: 'overlook_pier',
+    x0: 139,
+    z0: 32,
+    x1: 155,
+    z1: 76,
+    lv: 1,
+    floor: F.SIDEWALK,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // Overlook Pier over F.WATER (auto pilings)
   // North boundary wall behind Pier Square
   bldg(125, 4, 167, 7, 7.4);
 
@@ -838,10 +985,13 @@ export function build() {
     [153, 54],
     [142, 49],
     [152, 43],
+  ])
+    b.prop('barrel', cx, cz, 1, 1, { color: 0x2bb3c2 });
+  for (const [cx, cz] of [
     [132, 30],
     [156, 17],
   ])
-    b.prop('crate', cx, cz, 1, 1);
+    b.prop('bush', cx, cz, 1, 1);
   b.prop('tent', 138, 9, 2, 2, { color: 0xffd6e3 });
   b.prop('tent', 148, 9, 2, 2, { color: 0x2bb3c2 });
   b.deco('lanterns', 128, 16, { x1: 164, z1: 16, h: 4.3 });
@@ -877,7 +1027,16 @@ export function build() {
 
   // Penny Arcade (169..189, 13..24, F.INTERIOR -> 'arcade' style), unbroken E wall x=190 & S wall z=25!
   wallBox(168, 12, 190, 25, 7.4);
-  b.carve(169, 13, 189, 24, F.INTERIOR);
+  const pennyArcade = lay.zone('penny_arcade', {
+    x: 169,
+    z: 13,
+    w: 21,
+    d: 12,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'arcade',
+    dressing: 'arcade',
+  });
   b.carve(168, 19, 168, 22, F.INTERIOR); // preserve #1 arcadeDoor tile
   b.carve(174, 12, 177, 12, F.INTERIOR); // North rear door to Back Service Alley
   b.carve(177, 25, 178, 25, F.INTERIOR); // South boardwalk exit (alarmed A4)
@@ -899,9 +1058,14 @@ export function build() {
     [169, 23],
     [188, 20],
   ])
-    b.prop('terminal', tx, tz, 1, 1, { color: 0x2bb3c2 });
-  b.prop('counter', 185, 15, 3, 1, { color: 0x2bb3c2 });
+    b.prop('terminal', tx, tz, 1, 1, { look: 'vending_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('counter', 185, 15, 3, 1, { look: 'counter_kit', skin: { body: 0x2bb3c2 } });
   b.prop('bench', 186, 22, 2, 1, { color: 0xffd6e3 });
+  lay.furnish({ ...pennyArcade, z0: pennyArcade.z0 + 1 }, 'arcade', {
+    applyStyle: false,
+    lamps: false,
+    seed: 604,
+  });
   b.pick('bubble', 185, 16);
   b.pick('duck', 186, 16);
   b.pick('duck', 187, 16);
@@ -939,12 +1103,24 @@ export function build() {
   b.carve(169, 26, 198, 31, F.SIDEWALK);
   b.prop('bench', 173, 30, 2, 1, { color: 0xffd6e3 });
   b.prop('bench', 188, 30, 2, 1, { color: 0x2bb3c2 });
-  b.prop('crate', 194, 27, 1, 1);
+  b.prop('barrel', 194, 27, 1, 1, { color: 0xf08fb2 });
   b.pick('ammo', 195, 27);
 
   // Back Service Alley (169..200, 5..11; stair court 191..194, 13..17 keeping x=190 wall intact; S leg 195..200, 12..24).
   bldg(169, 0, 200, 4, 7.4); // north alley wall for B2 & F3
-  b.carve(169, 5, 200, 11, F.ASPHALT);
+  lay.alley({
+    id: 'back_service_alley',
+    axis: 'x',
+    from: 169,
+    to: 200,
+    at: 8,
+    width: 7,
+    lv: 1,
+    floor: F.ASPHALT,
+    coverEvery: 0,
+    dress: true,
+    lampsEvery: 0,
+  });
   b.carve(191, 12, 194, 17, F.ASPHALT); // stair court east of x=190 Arcade wall
   b.carve(195, 12, 200, 24, F.ASPHALT); // south leg & Float Cab Alcove
   b.carve(199, 25, 200, 25, F.SIDEWALK); // open apron behind float's north end
@@ -997,7 +1173,15 @@ export function build() {
   b.lamp(202, 29);
 
   // --- 1E. East Boardwalk Terrace & Pierhead Bathhouse CP1 (6.6) ---
-  b.carve(201, 26, 256, 31, F.SIDEWALK);
+  lay.zone('east_terrace', {
+    x: 201,
+    z: 26,
+    w: 56,
+    d: 6,
+    lv: 1,
+    floor: F.SIDEWALK,
+    dressing: 'boardwalk',
+  });
   b.carve(202, 23, 256, 25, F.SIDEWALK);
   bldg(202, 14, 256, 22, 7.4); // north terrace shop facades for B3 & F4
   b.burstRoom(R(224, 18, 227, 21), R(225, 22, 226, 22), '+z', {
@@ -1027,11 +1211,14 @@ export function build() {
   b.prop('beacon', 246, 31, 1, 1, { look: 'telescope', rot: S });
   for (const [cx, cz] of [
     [218, 28],
-    [230, 29],
     [242, 27],
+  ])
+    b.prop('barrel', cx, cz, 1, 1, { color: 0x2bb3c2 });
+  for (const [cx, cz] of [
+    [230, 29],
     [252, 29],
   ])
-    b.prop('crate', cx, cz, 1, 1);
+    b.prop('bush', cx, cz, 1, 1);
   b.pick('ammo', 218, 27);
   b.pick('plaster', 242, 28);
   b.label('EAST TERRACE', 230, 27, 16, CREAM, E);
@@ -1040,7 +1227,15 @@ export function build() {
 
   // Pierhead Bathhouse CP1 (258..269, 18..28, F.SAFE; explicit perimeter walls + 8-tile panoramic S window).
   wallBox(257, 17, 270, 29, STOREY_H);
-  b.carve(258, 18, 269, 28, F.SAFE);
+  lay.zone('pierhead_bathhouse', {
+    x: 258,
+    z: 18,
+    w: 12,
+    d: 11,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'boardwalk',
+  });
   b.carve(260, 29, 267, 29, F.SAFE);
   b.prop('barrier', 260, 29, 8, 1, { look: 'glass' }); // panoramic view across Beach, Tower & Aquarium!
   b.carve(257, 24, 257, 27, F.SAFE);
@@ -1128,9 +1323,33 @@ export function build() {
   const drawbridge = b.door(348, 163, 351, 168, 'bridge', 'PIER DRAWBRIDGE');
 
   // Long Seafront Pier (352..446, 163..168) + Bait Pavilion + North Aquarium Promenade (438..447, 108..162).
-  b.carve(352, 163, 446, 168, F.SIDEWALK);
+  lay.elevatedDeck({
+    id: 'seafront_pier',
+    x0: 352,
+    z0: 163,
+    x1: 446,
+    z1: 168,
+    lv: 1,
+    floor: F.SIDEWALK,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
   b.carve(392, 160, 404, 171, F.SIDEWALK); // Mid-Pier Bait & Tackle Pavilion
-  b.carve(438, 108, 447, 162, F.SIDEWALK); // North Aquarium Pier Promenade
+  lay.elevatedDeck({
+    id: 'aqua_promenade',
+    x0: 438,
+    z0: 108,
+    x1: 447,
+    z1: 162,
+    lv: 1,
+    floor: F.SIDEWALK,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // North Aquarium Pier Promenade
   b.deco('canopy', 393, 161, { x1: 403, z1: 170, y: 3.6, color: 0x2bb3c2 });
   b.prop('beacon', 404, 170, 1, 1, { look: 'telescope', rot: S });
   b.prop('counter', 396, 161, 3, 1, { color: 0xfff3b0 });
@@ -1138,16 +1357,19 @@ export function build() {
   b.prop('bench', 400, 169, 2, 1, { color: 0x2bb3c2 });
   for (const [cx, cz] of [
     [356, 164],
-    [364, 164],
     [382, 167],
     [408, 164],
-    [418, 164],
     [432, 167],
-    [439, 144],
     [446, 128],
+  ])
+    b.prop('pallet', cx, cz, 1, 1);
+  for (const [cx, cz] of [
+    [364, 164],
+    [418, 164],
+    [439, 144],
     [439, 116],
   ])
-    b.prop('crate', cx, cz, 1, 1, { color: 0xc89d6c });
+    b.prop('barrel', cx, cz, 1, 1, { color: 0xf08fb2 });
   for (const [bx, bz] of [
     [372, 167],
     [386, 164],
@@ -1188,7 +1410,15 @@ export function build() {
 
   // --- 1H. Seafront Aquarium Gift Shop CP2 (6.10) & Blue Glass Shark Tunnel (6.11) ---
   wallBox(435, 94, 448, 107, STOREY_H);
-  b.carve(436, 95, 447, 106, F.SAFE);
+  lay.zone('aqua_gift_shop', {
+    x: 436,
+    z: 95,
+    w: 12,
+    d: 12,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'retail',
+  });
   b.carve(440, 107, 443, 107, F.SAFE);
   const aquaEntryDoor = b.door(440, 107, 443, 107, 'shutter', 'SEAFRONT AQUARIUM');
   b.carve(440, 94, 443, 94, F.SAFE);
@@ -1237,8 +1467,26 @@ export function build() {
   // Blue Glass Shark Tunnel (N-bound) & Deep-Tank Viewing Gallery (W-bound) — F.TILES ('aquarium' + uShade!).
   bldg(433, 46, 450, 93, STOREY_H);
   bldg(357, 42, 437, 60, STOREY_H);
-  b.carve(438, 47, 445, 93, F.TILES);
-  b.carve(358, 47, 437, 55, F.TILES);
+  lay.zone('shark_tunnel', {
+    x: 438,
+    z: 47,
+    w: 8,
+    d: 47,
+    lv: 1,
+    floor: F.TILES,
+    area: 'aquarium',
+    dressing: 'clinic',
+  });
+  lay.zone('deep_tank_hall', {
+    x: 358,
+    z: 47,
+    w: 80,
+    d: 9,
+    lv: 1,
+    floor: F.TILES,
+    area: 'aquarium',
+    dressing: 'clinic',
+  });
   // Recessed 3-tile-deep glowing F.WATER tank bays behind continuous barrier:glass walls (capped solid on lv2!).
   b.carve(434, 57, 436, 91, F.WATER);
   b.carve(447, 57, 449, 91, F.WATER);
@@ -1312,7 +1560,16 @@ export function build() {
 
   // --- 1I. Plant Wing, Touch-Pool Store, Open Well, Bilge Pump & CP3 Pump Control (6.12–6.13) ---
   wallBox(329, 15, 361, 46, STOREY_H);
-  b.carve(330, 16, 360, 45, F.INTERIOR);
+  lay.zone('plant_wing', {
+    x: 330,
+    z: 16,
+    w: 31,
+    d: 30,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'plant',
+    dressing: 'industrial',
+  });
   b.carve(358, 46, 360, 46, F.INTERIOR); // preserve doorway from Gallery
   // CRITICAL: Central 2-storey open well uses F.CONCRETE (!isIndoor) so arch.ts NEVER caps lv 2 b.open!
   b.carve(336, 20, 356, 32, F.CONCRETE);
@@ -1380,13 +1637,23 @@ export function build() {
 
   // Touch-Pool Storeroom (318..328, 28..42, grounded on solid headland bedrock, Alarm A5 at doorway 329, 35..36).
   wallBox(317, 27, 329, 43, STOREY_H);
-  b.carve(318, 28, 328, 42, F.INTERIOR);
+  const touchPool = lay.zone('touch_pool_store', {
+    x: 318,
+    z: 28,
+    w: 11,
+    d: 15,
+    lv: 1,
+    floor: F.INTERIOR,
+    area: 'plant',
+    dressing: 'industrial',
+  });
   b.carve(329, 35, 329, 36, F.INTERIOR);
   b.securityAlarm(329, 35, '+z');
   b.carve(320, 30, 325, 33, F.WATER);
-  b.prop('counter', 319, 36, 3, 1, { color: 0x2bb3c2 });
-  b.prop('shelf', 325, 39, 3, 1, { color: 0x5d7a8a });
+  b.prop('counter', 319, 36, 3, 1, { look: 'counter_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('shelf', 325, 39, 3, 1, { look: 'shelf_kit', skin: { body: 0x5d7a8a } });
   b.prop('crate', 319, 41, 1, 1);
+  lay.furnish(touchPool, 'storage', { applyStyle: false, lamps: false, seed: 605 });
   b.item('fuse', 'fuses', 320, 40, 'Touch-Pool Store pump fuse');
   b.pick('ammo', 326, 38);
   b.pick('espresso', 327, 30);
@@ -1401,7 +1668,15 @@ export function build() {
   wallBox(350, 8, 357, 15, STOREY_H);
   b.carve(351, 9, 356, 15, F.INTERIOR); // E exit vestibule connecting #9 straight to Bilge Pump
   wallBox(337, 5, 350, 15, STOREY_H);
-  b.carve(338, 6, 349, 14, F.SAFE);
+  lay.zone('pump_control', {
+    x: 338,
+    z: 6,
+    w: 12,
+    d: 9,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'industrial',
+  });
   // 8-tile south observation window directly overlooking Bilge Pump & flooded underpass stairs!
   b.carve(340, 15, 347, 15, F.SAFE);
   b.prop('barrier', 340, 15, 8, 1, { look: 'glass' });
@@ -1412,7 +1687,7 @@ export function build() {
   const pumpExitLatch = b.obj('lever', 349, 12, 'Open the pump control exit');
   b.prop('counter', 340, 6, 4, 1, { look: 'leverframe', color: 0x5d7a8a });
   b.prop('bed', 347, 6, 2, 1, { color: 0x2bb3c2 });
-  b.prop('desk', 340, 13, 2, 1, { color: 0x7d8a96 });
+  b.prop('desk', 340, 13, 2, 1, { look: 'desk_kit', skin: 'office' });
   for (const [k, x, z] of [
     ['stargazer', 338, 6],
     ['autoshotgun', 339, 6],
@@ -1468,7 +1743,15 @@ export function build() {
 
   // Snoozeland Ticket Hall (477..486, 82..91 = exact 10x10 F.SAFE match for ch6b start!).
   wallBox(476, 81, 487, 92, STOREY_H);
-  b.carve(477, 82, 486, 91, F.SAFE);
+  lay.zone('ticket_hall', {
+    x: 477,
+    z: 82,
+    w: 10,
+    d: 10,
+    lv: 1,
+    floor: F.SAFE,
+    dressing: 'transit',
+  });
   b.carve(476, 85, 476, 88, F.SAFE);
   const ticketDoor = b.door(476, 85, 476, 88, 'shutter', 'SNOOZELAND TICKET HALL');
   // East 4-tile glass & turnstile wall (487, 85..88) facing EAST (+x) onto Main Street preview!
@@ -1514,14 +1797,26 @@ export function build() {
 
   // Photobooth Awning Perch (optional, west of x=168 seal wall)
   b.carve(157, 4, 165, 8, F.SIDEWALK);
-  b.prop('crate', 160, 6, 1, 1, { color: 0xc89d6c });
+  b.prop('pallet', 160, 6, 1, 1);
   b.pick('stargazer', 163, 6);
   b.pick('ammo', 164, 6);
 
   // Awning Catwalk (6.5 high-ground perch directly overlooking Parade Float & boardwalk, west of x=201 seal wall!)
-  b.carve(190, 18, 200, 26, F.SIDEWALK);
-  b.prop('crate', 192, 24, 1, 1, { color: 0xc89d6c });
-  b.prop('crate', 198, 24, 1, 1, { color: 0xc89d6c });
+  lay.elevatedDeck({
+    id: 'awning_catwalk',
+    x0: 190,
+    z0: 18,
+    x1: 200,
+    z1: 26,
+    lv: 2,
+    floor: F.SIDEWALK,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  });
+  b.prop('barrel', 192, 24, 1, 1, { color: 0x2bb3c2 });
+  b.prop('barrel', 198, 24, 1, 1, { color: 0xf08fb2 });
   b.pick('ammo', 193, 24);
   b.pick('duck', 197, 24);
   b.label('AWNING CATWALK', 195, 22, 12, CREAM, E);
@@ -1531,7 +1826,7 @@ export function build() {
   // Main Lifeguard Tower Cab Deck (6.7, lv 2, flush deck-mounted cabin:lifeguard + Stargazer + Note #7)
   b.carve(241, 132, 248, 139, F.SIDEWALK);
   b.prop('cabin', 245, 137, 3, 2, { look: 'lifeguard', color: 0xfff3b0, rot: S });
-  b.prop('crate', 242, 138, 1, 1, { color: 0x2bb3c2 });
+  b.prop('barrel', 242, 138, 1, 1, { color: 0x2bb3c2 });
   b.pick('stargazer', 242, 136);
   b.pick('medkit', 242, 137);
   b.pick('ammo', 243, 138);
@@ -1575,10 +1870,55 @@ export function build() {
   bldg(361, 15, 361, 37, STOREY_H);
   bldg(336, 15, 361, 15, STOREY_H);
   bldg(329, 37, 361, 37, STOREY_H); // finishStoreys opens stairwell holes at 333..334 & 357..358
-  b.carve(330, 16, 335, 36, F.CONCRETE); // West Gantry
-  b.carve(357, 16, 360, 36, F.CONCRETE); // East Gantry
-  b.carve(336, 33, 356, 36, F.CONCRETE); // South Gantry
-  b.carve(318, 12, 335, 19, F.INTERIOR); // Filter Gantry Locker (opens south into West Gantry)
+  lay.elevatedDeck({
+    id: 'filter_gantry_w',
+    x0: 330,
+    z0: 16,
+    x1: 335,
+    z1: 36,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // West Gantry
+  lay.elevatedDeck({
+    id: 'filter_gantry_e',
+    x0: 357,
+    z0: 16,
+    x1: 360,
+    z1: 36,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // East Gantry
+  lay.elevatedDeck({
+    id: 'filter_gantry_s',
+    x0: 336,
+    z0: 33,
+    x1: 356,
+    z1: 36,
+    lv: 2,
+    floor: F.CONCRETE,
+    openSides: ['north', 'south', 'east', 'west'],
+    pillars: false,
+    cover: false,
+    lamps: false,
+  }); // South Gantry
+  lay.zone('filter_locker', {
+    x: 318,
+    z: 12,
+    w: 18,
+    d: 8,
+    lv: 2,
+    floor: F.INTERIOR,
+    area: 'plant',
+    dressing: 'industrial',
+  }); // Filter Gantry Locker (opens south into West Gantry)
   b.open(336, 16, 356, 32); // Central open well directly overlooking lv 1 F.CONCRETE well & Bilge Pump!
   b.prop('shelf', 318, 12, 3, 1, { color: 0x5d7a8a });
   b.prop('gen', 331, 22, 1, 1, { look: 'hvac' });
