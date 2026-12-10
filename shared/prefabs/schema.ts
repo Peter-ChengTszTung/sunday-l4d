@@ -93,6 +93,8 @@ export interface BuildingPrefab {
   rooms: PrefabRoom[];
   /** Internal partitions or pillars filled after rooms are carved. */
   fills?: { lv: number; x0: number; z0: number; x1: number; z1: number }[];
+  /** Upper-storey air cutouts (mezzanines, balconies, atriums; renders with railings). */
+  opens?: { lv: number; x0: number; z0: number; x1: number; z1: number }[];
   stairs?: PrefabStair[];
   openings: PrefabOpening[];
   props?: PrefabProp[];

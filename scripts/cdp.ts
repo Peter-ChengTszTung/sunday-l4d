@@ -16,9 +16,10 @@ function findChromeBin(): string {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
   if (process.env.CHROMIUM_BIN) return process.env.CHROMIUM_BIN;
   for (const bin of [
-    '/usr/bin/google-chrome-stable',
+    '/opt/google/chrome/google-chrome',
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
+    '/usr/bin/google-chrome-stable',
   ]) {
     if (existsSync(bin)) return bin;
   }

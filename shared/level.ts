@@ -261,7 +261,11 @@ export type PropLook =
   /** Composable blueprint kits (client/src/blueprints/props.ts), skinnable via Prop.skin. */
   | 'van_kit'
   | 'vending_kit'
-  | 'desk_kit';
+  | 'desk_kit'
+  | 'car_kit'
+  | 'counter_kit'
+  | 'shelf_kit'
+  | 'console_kit';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */

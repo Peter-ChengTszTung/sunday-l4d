@@ -155,13 +155,20 @@ export function stampBuilding(
     rooms[rm.id] = { ...r, lv };
   }
 
-  // 3. Internal partitions / pillars
+  // 3. Internal partitions / pillars & upper-storey air cutouts (mezzanines/balconies)
   if (prefab.fills) {
     for (const fl of prefab.fills) {
       const r = rx(fl.x0, fl.z0, fl.x1, fl.z1);
       b.level(baseLv + fl.lv);
       b.fill(r.x0, r.z0, r.x1, r.z1);
       b.walls(r.x0, r.z0, r.x1, r.z1, wallKind, STOREY);
+    }
+  }
+  if (prefab.opens) {
+    for (const op of prefab.opens) {
+      const r = rx(op.x0, op.z0, op.x1, op.z1);
+      b.level(baseLv + op.lv);
+      b.open(r.x0, r.z0, r.x1, r.z1);
     }
   }
 

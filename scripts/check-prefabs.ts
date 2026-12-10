@@ -35,8 +35,12 @@ for (const prefab of PREFABS.values()) {
       // Stamp prefab in the middle of the courtyard
       const res = stampPrefab(b, prefab.id, { x: PAD, z: PAD, lv: 0, rot, skin: skinId });
 
-      // Add minimal start + step so Level & validateChapter can run
+      // Add minimal start + steps (opening any prefab doors) so Level & validateChapter can run
       b.start([[3, 3]]);
+      const doorIds = Object.values(res.doors);
+      if (doorIds.length) {
+        b.reach({ x0: 2, z0: 2, x1: 4, z1: 4 }, { objective: 'Open prefab doors', opens: doorIds });
+      }
       const firstRoom = Object.values(res.rooms)[0];
       b.reach(firstRoom, { objective: 'Reach room' });
 
