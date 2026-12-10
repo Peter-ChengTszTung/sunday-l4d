@@ -1,0 +1,4292 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chibi Outbreak — Chapter 6 Part 1 (ch6a) Interactive Floorplan</title>
+    <style>
+      :root {
+        --bg: #111622;
+        --panel: #182032;
+        --panel2: #1f2a40;
+        --border: #2c3a57;
+        --text: #eef3fb;
+        --muted: #99abc9;
+        --teal: #2bb3c2;
+        --pink: #ffd6e3;
+        --rose: #f08fb2;
+        --cream: #fff3b0;
+        --gold: #ffd43b;
+        --red: #ff5a5a;
+        --cyan: #4fd4f0;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13px;
+      }
+      .app {
+        display: grid;
+        grid-template-rows: auto auto 1fr auto;
+        grid-template-columns: 1fr 330px;
+        width: 100%;
+        height: 100%;
+      }
+      .app.collapsed {
+        grid-template-columns: 1fr 0px;
+      }
+
+      /* Header & Controls */
+      header {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 14px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .brand h1 {
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--cream);
+        letter-spacing: 0.2px;
+      }
+      .brand .sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: rgba(43, 179, 194, 0.18);
+        border: 1px solid rgba(43, 179, 194, 0.5);
+        color: var(--cyan);
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .toolbar {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 6px 14px;
+        background: #141b2a;
+        border-bottom: 1px solid var(--border);
+      }
+      .group {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding-right: 10px;
+        border-right: 1px solid var(--border);
+      }
+      .group:last-child {
+        border-right: none;
+        padding-right: 0;
+        margin-left: auto;
+      }
+      .group-label {
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: var(--muted);
+        margin-right: 4px;
+      }
+      button {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--panel2);
+        color: var(--text);
+        padding: 4px 9px;
+        border-radius: 5px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background 0.12s,
+          border-color 0.12s,
+          color 0.12s;
+      }
+      button:hover {
+        background: #293855;
+        border-color: #4a608c;
+      }
+      button.active {
+        background: rgba(43, 179, 194, 0.24);
+        border-color: var(--teal);
+        color: #e9fcff;
+      }
+      button.chip {
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+
+      /* Viewport */
+      .viewport {
+        position: relative;
+        overflow: hidden;
+        background: #0d1522;
+        cursor: grab;
+      }
+      .viewport.dragging {
+        cursor: grabbing;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .compass {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        pointer-events: none;
+        background: rgba(17, 22, 34, 0.82);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 11px;
+        color: var(--muted);
+        backdrop-filter: blur(4px);
+      }
+      .compass b {
+        color: var(--cream);
+      }
+      .zoom-box {
+        position: absolute;
+        bottom: 14px;
+        left: 12px;
+        display: flex;
+        gap: 4px;
+        background: rgba(17, 22, 34, 0.86);
+        border: 1px solid var(--border);
+        padding: 4px;
+        border-radius: 7px;
+      }
+      .zoom-box button {
+        padding: 3px 8px;
+        font-size: 12px;
+      }
+      .tooltip {
+        position: absolute;
+        pointer-events: none;
+        display: none;
+        background: rgba(15, 21, 34, 0.95);
+        border: 1px solid var(--teal);
+        border-radius: 7px;
+        padding: 7px 10px;
+        max-width: 280px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        z-index: 20;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .tooltip .tt-title {
+        font-weight: 700;
+        color: var(--cream);
+        margin-bottom: 2px;
+      }
+      .tooltip .tt-meta {
+        font-size: 11px;
+        color: var(--cyan);
+        margin-bottom: 3px;
+      }
+      .tooltip .tt-desc {
+        font-size: 11px;
+        color: #d5dfef;
+      }
+
+      /* Sidebar */
+      aside {
+        background: var(--panel);
+        border-left: 1px solid var(--border);
+        overflow-y: auto;
+        overflow-x: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .app.collapsed aside {
+        display: none;
+      }
+      .side-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-bottom: 1px solid var(--border);
+        background: #141b2a;
+        position: sticky;
+        top: 0;
+        z-index: 5;
+      }
+      .side-tabs button {
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        padding: 8px 4px;
+        font-size: 11px;
+        color: var(--muted);
+        border-bottom: 2px solid transparent;
+      }
+      .side-tabs button.active {
+        color: var(--cream);
+        border-bottom-color: var(--teal);
+        background: rgba(43, 179, 194, 0.1);
+      }
+      .side-pane {
+        padding: 12px;
+        display: none;
+      }
+      .side-pane.active {
+        display: block;
+      }
+      .section-h {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.6px;
+        color: var(--cyan);
+        margin: 10px 0 6px;
+      }
+      .section-h:first-child {
+        margin-top: 0;
+      }
+      .stretch-card {
+        background: var(--panel2);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        cursor: pointer;
+        transition: border-color 0.12s;
+      }
+      .stretch-card:hover {
+        border-color: var(--teal);
+      }
+      .stretch-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 6px;
+      }
+      .stretch-name {
+        font-weight: 700;
+        color: var(--cream);
+        font-size: 12px;
+      }
+      .stretch-dist {
+        font-size: 11px;
+        font-weight: 700;
+        color: #63e6be;
+      }
+      .stretch-target {
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .step-list {
+        margin-top: 6px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .step-item {
+        display: flex;
+        gap: 6px;
+        align-items: flex-start;
+        padding: 3px 5px;
+        border-radius: 4px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .step-item:hover {
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .step-num {
+        flex: 0 0 auto;
+        min-width: 34px;
+        text-align: center;
+        padding: 1px 4px;
+        border-radius: 4px;
+        font-weight: 700;
+        font-size: 10px;
+        background: #2c3a57;
+        color: var(--cream);
+      }
+      .step-num.cp {
+        background: #8f4f28;
+        color: #fff3d6;
+      }
+      .step-num.hold {
+        background: #9c2f4a;
+        color: #ffd6e3;
+      }
+      .step-num.brute {
+        background: #8c2d2d;
+        color: #ffd8d8;
+      }
+      .step-txt {
+        color: #d5dfef;
+        line-height: 1.3;
+      }
+      .step-txt small {
+        display: block;
+        color: var(--muted);
+        font-size: 10px;
+      }
+
+      .legend-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+      }
+      .leg {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: #dce5f5;
+        background: rgba(255, 255, 255, 0.03);
+        padding: 4px 6px;
+        border-radius: 5px;
+      }
+      .sw {
+        width: 14px;
+        height: 14px;
+        border-radius: 3px;
+        flex: 0 0 14px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+      }
+      .fix-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .fix-list li {
+        background: var(--panel2);
+        border-left: 3px solid var(--teal);
+        padding: 6px 8px;
+        border-radius: 0 5px 5px 0;
+        font-size: 11px;
+        line-height: 1.38;
+        color: #dbe4f3;
+      }
+      .fix-list li b {
+        color: var(--cream);
+      }
+
+      /* Footer status bar */
+      footer {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 5px 14px;
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      footer .coords {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: var(--cream);
+      }
+      footer .zone-readout {
+        color: var(--cyan);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header>
+        <div class="brand">
+          <h1>Chapter 6 Part 1 — Daydream: The Boardwalk (<code>ch6a</code>)</h1>
+          <span class="badge">504 × 184 × 3 storeys</span>
+          <span class="badge">1008 m × 368 m · 1 tile = 2 m</span>
+          <span class="sub"
+            >Design Blueprint (Verified #8/#9/#13/#14/#15 — No Game Code Edited)</span
+          >
+        </div>
+        <button id="toggleSide">Hide Sidebar</button>
+      </header>
+
+      <div class="toolbar">
+        <div class="group" id="storeyGroup">
+          <span class="group-label">Storey</span>
+          <button data-storey="all" class="active">All Stacked</button>
+          <button data-storey="0">Lv 0 · Beach / Sea / Chiller / Underpass</button>
+          <button data-storey="1">Lv 1 · Boardwalk / Pier / Aquarium / Ticket Hall</button>
+          <button data-storey="2">Lv 2 · Catwalk / Tower / Winch / Gantry</button>
+        </div>
+
+        <div class="group" id="viewGroup">
+          <span class="group-label">Focus</span>
+          <button data-focus="all">Fit All</button>
+          <button data-focus="s1">S1 Boardwalk</button>
+          <button data-focus="s2">S2 Beach &amp; Pier</button>
+          <button data-focus="s3">S3 Aquarium &amp; Plant</button>
+          <button data-focus="s4">S4 Underpass &amp; Snoozeland</button>
+        </div>
+
+        <div class="group" id="overlayGroup">
+          <span class="group-label">Overlays</span>
+          <button class="chip active" data-layer="route">
+            <span class="dot" style="background: #ffd43b"></span>Critical Path
+          </button>
+          <button class="chip active" data-layer="doors">
+            <span class="dot" style="background: #ff5a5a"></span>Doors &amp; Locks
+          </button>
+          <button class="chip active" data-layer="sight">
+            <span class="dot" style="background: #4fd4f0"></span>Sightlines
+          </button>
+          <button class="chip active" data-layer="traps">
+            <span class="dot" style="background: #ff7ac8"></span>Alarms &amp; Bursts
+          </button>
+          <button class="chip active" data-layer="signs">
+            <span class="dot" style="background: #63e6be"></span>Way Signs &amp; Pell
+          </button>
+          <button class="chip" data-layer="grid">
+            <span class="dot" style="background: #99abc9"></span>Tile Grid
+          </button>
+        </div>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <canvas id="mapCanvas"></canvas>
+        <div class="compass">
+          <b>N (-z)</b> Landward · <b>S (+z)</b> Sea &amp; Hush Fog Bank ·
+          <b>W (-x) → E (+x)</b> Progression<br />
+          Drag to pan · Wheel to zoom · Click any step/stretch in sidebar to focus
+        </div>
+        <div class="zoom-box">
+          <button id="zoomIn" title="Zoom in">+</button>
+          <button id="zoomOut" title="Zoom out">−</button>
+          <button id="zoomFit" title="Fit whole map">Fit</button>
+        </div>
+        <div class="tooltip" id="tooltip"></div>
+      </div>
+
+      <aside>
+        <div class="side-tabs">
+          <button class="active" data-tab="steps">Steps &amp; Stretches</button>
+          <button data-tab="legend">Legend &amp; Doors</button>
+          <button data-tab="fixes">Audit Fixes</button>
+        </div>
+
+        <div class="side-pane active" id="tab-steps"></div>
+
+        <div class="side-pane" id="tab-legend">
+          <div class="section-h">Terrain &amp; Floor Types</div>
+          <div class="legend-grid" id="legendFloors"></div>
+          <div class="section-h">Markers &amp; Overlays</div>
+          <div class="legend-grid" id="legendMarkers"></div>
+          <div class="section-h">12 Quest Doors (Zero Bypasses)</div>
+          <div
+            id="doorList"
+            style="display: flex; flex-direction: column; gap: 4px; font-size: 11px"
+          ></div>
+        </div>
+
+        <div class="side-pane" id="tab-fixes">
+          <div class="section-h">All Old-ch6a Failures Eliminated</div>
+          <ul class="fix-list">
+            <li>
+              <b>Coherent Coastal Geography:</b> Pure W→E Boardwalk, S→E Crescent Beach &amp; East
+              Cove, E across real 54 m N–S Boat Channel on Drawbridge &amp; Pier, N ashore through
+              Shark Tunnel &amp; 3-level Plant Wing, E→S→E through Drained Underpass into
+              east-facing Snoozeland Ticket Hall. Zero artificial switchbacks; zero unused sand
+              wasteland.
+            </li>
+            <li>
+              <b>Airtight Progression Gates:</b> <code>#1 arcadeDoor</code> is the sole break in
+              solid <code>x=168</code> seal wall; <code>#2 floatDoor</code> (2×6) sits ahead of Back
+              Alley with unbroken <code>x=201</code> wall, <code>z=25</code> arcade wall, and 6-tile
+              south landing pad (<code>z=32..37</code>) — zero backtracking;
+              <code>#10 underpassGate</code> seals underpass from Chiller (7-tile bedrock
+              separation) &amp; Plant Wing.
+            </li>
+            <li>
+              <b>Real Verticality &amp; Zero Ceiling Traps:</b> Plant Wing open well (<code
+                >336..356, 20..32</code
+              >) uses non-indoor <code>F.CONCRETE</code> beneath <code>lv 2</code>
+              <code>b.open</code> so <code>arch.ts</code> never caps it. Shark Tunnel
+              <code>F.WATER</code> tank bays are capped solid on <code>lv 2</code>;
+              <code>F.TILES</code> Underpass sits under a solid <code>lv 1</code> highway berm (zero
+              skylight slits).
+            </li>
+            <li>
+              <b>Verified Sightlines:</b> All 4 safe-room windows (<code>6.1</code> No. 9 Bus,
+              <code>6.6</code> Bathhouse→Beach/Aquarium, <code>6.12a</code> CP3→Bilge Pump/Stairs,
+              <code>6.15</code> Ticket Hall→Main St Preview) sit in explicit perimeter wall rows
+              with solid jambs. Main Lifeguard Tower (<code>lv 2</code>) &amp; Awning Catwalk (<code
+                >lv 2</code
+              >) have verified stairs/ladders &amp; unobstructed overviews.
+            </li>
+            <li>
+              <b>Fair Traps &amp; Bursts:</b> All 6 security alarms (<code>A1–A6</code>) sweep
+              strictly cross-jamb inside optional/shortcut doorways (zero boardwalk spill,
+              perpendicular clear shot, ≥30 m apart, &gt;12 tiles from holdouts). 5 burst rooms
+              (<code>B1–B5</code>) + 6 flush fake doors (<code>F1–F6</code>) sit ≥13 tiles from safe
+              doors.
+            </li>
+            <li>
+              <b>Seamless ch6b Continuity:</b> <code>6.15</code> Ticket Hall is an exact
+              <code>10×10</code> <code>F.SAFE</code> room facing east (<code>+x</code>) through
+              4-tile glass/turnstiles onto a <code>14</code>-tile-wide foggy Main Street Preview
+              with Giant Snoozle statue and zero unreachable walkable tiles.
+            </li>
+          </ul>
+        </div>
+      </aside>
+
+      <footer>
+        <div>Cursor: <span class="coords" id="readCoords">x: —, z: — (— m, — m)</span></div>
+        <div class="zone-readout" id="readZone">
+          Hover map to inspect any tile, room, door, stair, trap, or setpiece
+        </div>
+        <div>Zoom: <span class="coords" id="readZoom">100%</span></div>
+      </footer>
+    </div>
+
+    <script>
+      (() => {
+        'use strict';
+
+        const W = 504,
+          H = 184,
+          TILE = 2;
+
+        // Color palette matching ch6-look-spec.md & high-contrast CAD readability
+        const COL = {
+          water: '#227d9c',
+          waterDeep: '#1a6480',
+          waterTank: '#1698be',
+          dirt: '#f0db9e',
+          sidewalk: '#d4a672',
+          asphalt: '#4d5168',
+          concrete: '#9fa9ba',
+          wood: '#b88356',
+          interior: '#9b8aa8',
+          plant: '#576d78',
+          arcade: '#4b3b75',
+          tiles: '#247996',
+          underpass: '#6e7391',
+          safe: '#f2b866',
+          rock: '#5b535e',
+          cliff: '#433c48',
+          building: '#2e3447',
+          berm: '#4f5568',
+          glass: '#7ef0ff',
+          door: '#ff5a5a',
+          doorSafe: '#ff922b',
+          bridge: '#ffd43b',
+          float: '#f08fb2',
+          stair: '#fff3b0',
+          openWell: '#7c8ea3',
+          gantry: '#b6c4d6',
+          cap: '#28384a',
+        };
+
+        // Zones: [x0, z0, x1, z1, lv, kind, name, floorLabel, note]
+        // Ordered bottom-to-top per storey for accurate painting & hit-testing (topmost wins)
+        const ZONES = [
+          // ==================== STOREY 0 ====================
+          {
+            x0: 0,
+            z0: 0,
+            x1: 503,
+            z1: 183,
+            lv: 0,
+            col: COL.rock,
+            kind: 'rock',
+            name: 'Coastal Rock Plinth (lv0 baseline)',
+            floor: 'WALL.ROCK (4.2 m)',
+            note: 'Global 4.2 m rock baseline — eliminates rogue 7–13.6 m default towers.',
+          },
+          // Open sea, bay & boat channel
+          {
+            x0: 0,
+            z0: 32,
+            x1: 235,
+            z1: 183,
+            lv: 0,
+            col: COL.water,
+            kind: 'water',
+            name: 'Pillow Point Open Bay',
+            floor: 'F.WATER',
+            note: 'Open sparkling coastal water lapping the stone seawall (eliminates old 4,182-tile sand wasteland).',
+          },
+          {
+            x0: 236,
+            z0: 179,
+            x1: 503,
+            z1: 183,
+            lv: 0,
+            col: COL.water,
+            kind: 'water',
+            name: 'South Open Ocean & Hush Bank',
+            floor: 'F.WATER',
+            note: 'Open sea toward the offshore lavender fog bank (BANK_AT = 0.48π).',
+          },
+          {
+            x0: 348,
+            z0: 70,
+            x1: 503,
+            z1: 183,
+            lv: 0,
+            col: COL.water,
+            kind: 'water',
+            name: 'N–S Boat Channel & East Sea',
+            floor: 'F.WATER',
+            note: 'Real 54 m wide N–S deep-water channel flowing under the Pier Drawbridge & offshore Seafront Aquarium pilings.',
+          },
+          // East headland bedrock & Snoozeland headland
+          {
+            x0: 358,
+            z0: 0,
+            x1: 450,
+            z1: 61,
+            lv: 0,
+            col: COL.rock,
+            kind: 'rock',
+            name: 'East Headland Bedrock',
+            floor: 'WALL.ROCK (4.2 m)',
+            note: 'Solid rock foundation under Plant Wing, Deep-Tank Hall, and north Shark Tunnel.',
+          },
+          {
+            x0: 451,
+            z0: 0,
+            x1: 503,
+            z1: 100,
+            lv: 0,
+            col: COL.rock,
+            kind: 'rock',
+            name: 'Snoozeland Park Headland',
+            floor: 'WALL.ROCK (4.2 m)',
+            note: 'Solid bedrock east of the Aquarium supporting Snoozeland Ticket Hall & park boundary.',
+          },
+          {
+            x0: 488,
+            z0: 80,
+            x1: 501,
+            z1: 93,
+            lv: 0,
+            col: '#4d4a66',
+            kind: 'bldg',
+            name: 'Main Street Preview Sub-base',
+            floor: 'WALL.BUILDING (4.2 m)',
+            note: 'Flat 4.2 m dark slate asphalt top rendered by arch.ts roofTops under lv1 open Main St preview.',
+          },
+          // Coastal cliffs & stone seawall
+          {
+            x0: 277,
+            z0: 0,
+            x1: 317,
+            z1: 69,
+            lv: 0,
+            col: COL.cliff,
+            kind: 'cliff',
+            name: 'North Harbour Coastal Cliff',
+            floor: 'WALL.ROCK (10 m)',
+            note: 'Natural rocky headland bluff separating Beach from Plant Wing.',
+          },
+          {
+            x0: 277,
+            z0: 70,
+            x1: 320,
+            z1: 149,
+            lv: 0,
+            col: COL.cliff,
+            kind: 'cliff',
+            name: 'Pillow Point Sea Cliff',
+            floor: 'WALL.ROCK (8.4 m)',
+            note: 'Coastal cliff boxing the east side of Beach and north rim of East Cove.',
+          },
+          {
+            x0: 0,
+            z0: 31,
+            x1: 276,
+            z1: 31,
+            lv: 0,
+            col: '#756a78',
+            kind: 'seawall',
+            name: 'Pillow Point Stone Seawall',
+            floor: 'WALL.ROCK (4.2 m)',
+            note: 'Continuous stone seawall directly supporting the z=31 boardwalk edge.',
+          },
+          // Pillow Point Beach & East Cove
+          {
+            x0: 236,
+            z0: 32,
+            x1: 276,
+            z1: 152,
+            lv: 0,
+            col: COL.dirt,
+            kind: 'dirt',
+            name: 'Pillow Point Beach (6.7)',
+            floor: 'F.DIRT',
+            note: 'Bright white sand, beach umbrellas, kayaks, Floatie intro along scalloped west surf edge (x=236..238).',
+          },
+          {
+            x0: 238,
+            z0: 152,
+            x1: 336,
+            z1: 178,
+            lv: 0,
+            col: COL.dirt,
+            kind: 'dirt',
+            name: 'East Cove — Lifeguard Brute Arena (6.8)',
+            floor: 'F.DIRT',
+            note: '198×54 m sandy cove boxed by cliff (z=150), Groyne #3, surf (z=179+), and Harbour Breakwater (x=337). Full Brute clearance.',
+          },
+          // Scalloped shallow surf edges for Floaties
+          {
+            x0: 236,
+            z0: 46,
+            x1: 238,
+            z1: 55,
+            lv: 0,
+            col: COL.waterTank,
+            kind: 'water',
+            name: 'Shallow Surf Inlet',
+            floor: 'F.WATER',
+            note: 'Floaties wade ashore out of shallow surf.',
+          },
+          {
+            x0: 236,
+            z0: 78,
+            x1: 238,
+            z1: 89,
+            lv: 0,
+            col: COL.waterTank,
+            kind: 'water',
+            name: 'Shallow Surf Inlet',
+            floor: 'F.WATER',
+            note: 'Floaties wade ashore out of shallow surf.',
+          },
+          {
+            x0: 236,
+            z0: 114,
+            x1: 238,
+            z1: 124,
+            lv: 0,
+            col: COL.waterTank,
+            kind: 'water',
+            name: 'Shallow Surf Inlet',
+            floor: 'F.WATER',
+            note: 'Floaties wade ashore out of shallow surf.',
+          },
+          {
+            x0: 268,
+            z0: 176,
+            x1: 282,
+            z1: 178,
+            lv: 0,
+            col: COL.waterTank,
+            kind: 'water',
+            name: 'East Cove Surf Edge',
+            floor: 'F.WATER',
+            note: 'Floaties push up from surf behind Lifeguard Brute.',
+          },
+          {
+            x0: 298,
+            z0: 176,
+            x1: 314,
+            z1: 178,
+            lv: 0,
+            col: COL.waterTank,
+            kind: 'water',
+            name: 'East Cove Surf Edge',
+            floor: 'F.WATER',
+            note: 'Floaties push up from surf behind Lifeguard Brute.',
+          },
+          // Concrete Groynes attached to real cliffs
+          {
+            x0: 248,
+            z0: 64,
+            x1: 276,
+            z1: 65,
+            lv: 0,
+            col: '#8b8291',
+            kind: 'groyne',
+            name: 'Concrete Groyne #1',
+            floor: 'WALL.ROCK (2.0 m)',
+            note: 'Attached to east cliff x=277; 24 m open surfside pass at x=236..247.',
+          },
+          {
+            x0: 248,
+            z0: 104,
+            x1: 276,
+            z1: 105,
+            lv: 0,
+            col: '#8b8291',
+            kind: 'groyne',
+            name: 'Concrete Groyne #2',
+            floor: 'WALL.ROCK (2.0 m)',
+            note: 'Attached to east cliff x=277; 24 m open surfside pass at x=236..247.',
+          },
+          {
+            x0: 254,
+            z0: 151,
+            x1: 255,
+            z1: 165,
+            lv: 0,
+            col: '#8b8291',
+            kind: 'groyne',
+            name: 'Concrete Groyne #3',
+            floor: 'WALL.ROCK (2.0 m)',
+            note: 'Attached to north cliff z=150; frames East Cove west flank.',
+          },
+          // Fisherman's Catwalk under Pier Pilings
+          {
+            x0: 376,
+            z0: 164,
+            x1: 412,
+            z1: 170,
+            lv: 0,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: "Fisherman's Catwalk (lv0)",
+            floor: 'F.SIDEWALK',
+            note: 'Tucked beneath pier pilings over F.WATER; ladders at z=169 step up to pier edge z=168 (approach at z=170). Ammo, Auto Shotgun, Duck, Espresso.',
+          },
+          // Chiller Basement
+          {
+            x0: 318,
+            z0: 16,
+            x1: 354,
+            z1: 42,
+            lv: 0,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'Chiller Basement (6.12)',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Underground machinery wing beneath Plant Wing. Separated from Underpass by 7 tiles of solid bedrock (x=355..361). Fuse #3 at (320,18).',
+          },
+          {
+            x0: 330,
+            z0: 26,
+            x1: 342,
+            z1: 28,
+            lv: 0,
+            col: COL.waterTank,
+            kind: 'water',
+            name: 'Chiller Runoff Sump',
+            floor: 'F.WATER',
+            note: 'Ankle-deep runoff trench with Floaties.',
+          },
+          {
+            x0: 342,
+            z0: 11,
+            x1: 345,
+            z1: 14,
+            lv: 0,
+            col: '#7a5e8c',
+            kind: 'burst',
+            name: 'Burst Room B4 (fuse)',
+            floor: 'F.INTERIOR',
+            note: 'Sealed pocket room behind side door (343..344, 15, +z).',
+          },
+          // Drained Coastal Highway Underpass
+          {
+            x0: 363,
+            z0: 18,
+            x1: 464,
+            z1: 25,
+            lv: 0,
+            col: COL.underpass,
+            kind: 'underpass',
+            name: 'Drained Highway Underpass — East Leg (6.14)',
+            floor: 'F.TILES (underpass)',
+            note: 'Underground concrete-ceiling pedestrian tube under Coastal Highway (solid lv1 berm overhead — zero skylight slits!).',
+          },
+          {
+            x0: 457,
+            z0: 26,
+            x1: 464,
+            z1: 90,
+            lv: 0,
+            col: COL.underpass,
+            kind: 'underpass',
+            name: 'Drained Highway Underpass — South Leg (6.14)',
+            floor: 'F.TILES (underpass)',
+            note: 'Slick tiled coastal subway with stranded kelp, Floaties, Alarmed Maintenance Kiosk, Burst B5 & Fake F6.',
+          },
+          {
+            x0: 451,
+            z0: 56,
+            x1: 455,
+            z1: 62,
+            lv: 0,
+            col: COL.interior,
+            kind: 'interior',
+            name: 'Underpass Maintenance Kiosk',
+            floor: 'F.INTERIOR',
+            note: 'Optional loot kiosk & Lore Note #12; doorway (456, 58..59) guarded by Security Alarm A6.',
+          },
+          {
+            x0: 456,
+            z0: 58,
+            x1: 456,
+            z1: 59,
+            lv: 0,
+            col: COL.interior,
+            kind: 'interior',
+            name: 'Maintenance Kiosk Doorway (Alarm A6)',
+            floor: 'F.INTERIOR',
+            note: '2-tile doorway guarded by cross-jamb Alarm A6 (456,58,+z).',
+          },
+          {
+            x0: 466,
+            z0: 70,
+            x1: 469,
+            z1: 73,
+            lv: 0,
+            col: '#7a5e8c',
+            kind: 'burst',
+            name: 'Burst Room B5 (behind · Piggyback)',
+            floor: 'F.INTERIOR',
+            note: 'Sealed pocket room behind side door (465, 71..72, -x).',
+          },
+
+          // ==================== STOREY 1 ====================
+          // Seawall Road & Dot's No. 9
+          {
+            x0: 2,
+            z0: 4,
+            x1: 20,
+            z1: 20,
+            lv: 1,
+            col: COL.asphalt,
+            kind: 'asphalt',
+            name: 'Seawall Road',
+            floor: 'F.ASPHALT',
+            note: 'Sand-choked county road. Dot parks No. 9 outside station window; Alarm Car A0 at (18,7) with optional loot cache behind.',
+          },
+          {
+            x0: 17,
+            z0: 21,
+            x1: 20,
+            z1: 21,
+            lv: 1,
+            col: COL.asphalt,
+            kind: 'asphalt',
+            name: 'Seawall Road Apron',
+            floor: 'F.ASPHALT',
+            note: 'Connects Seawall Rd onto the boardwalk east of Lifeguard Station.',
+          },
+          {
+            x0: 6,
+            z0: 13,
+            x1: 10,
+            z1: 14,
+            lv: 1,
+            col: '#ffc533',
+            kind: 'hero',
+            name: "Dot's No. 9 Bus",
+            floor: 'WALL.BUILDING (shell:bus)',
+            note: 'Mallow Bay Transit Route 9 — visible right through Lifeguard Station north glass window (7..10, 21).',
+          },
+          // Lifeguard Station (Start 6.1)
+          {
+            x0: 5,
+            z0: 21,
+            x1: 16,
+            z1: 30,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Lifeguard Station Perimeter Wall',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit 1-tile perimeter wall sealing start safe room.',
+          },
+          {
+            x0: 6,
+            z0: 22,
+            x1: 15,
+            z1: 29,
+            lv: 1,
+            col: COL.safe,
+            kind: 'safe',
+            name: 'Lifeguard Station (Start Safe Room · 6.1)',
+            floor: 'F.SAFE',
+            note: '10×8 start room. Radio Dot (14,24) to open #0 startDoor. Stocks Bubble Blaster, SMG, Shotgun, Rifle, Bat, Machete, 2× Duck, Medkits, Note #1.',
+          },
+          // Boardwalk West & 3 Pastel Shops (6.2)
+          {
+            x0: 17,
+            z0: 22,
+            x1: 124,
+            z1: 31,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Pillow Point Boardwalk West (6.2)',
+            floor: 'F.SIDEWALK (planks)',
+            note: '216×20 m sunlit timber promenade overlooking open bay. Reaches Pier Square at x=120..124.',
+          },
+          {
+            x0: 23,
+            z0: 9,
+            x1: 37,
+            z1: 21,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Surf Shop Facade (7.4 m)',
+            floor: 'WALL.BUILDING',
+            note: '2-storey pastel coastal facade; doorway (30..31, 21) guarded by cross-jamb Alarm A1.',
+          },
+          {
+            x0: 24,
+            z0: 10,
+            x1: 36,
+            z1: 20,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Surf Shop (Optional · A1)',
+            floor: 'F.WOOD (indoor)',
+            note: 'Armor, medkit, ammo, hide spots. Shoot A1 box from open boardwalk before entering.',
+          },
+          {
+            x0: 30,
+            z0: 21,
+            x1: 31,
+            z1: 21,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Surf Shop Doorway (Alarm A1)',
+            floor: 'F.WOOD',
+            note: '2-tile doorway guarded by cross-jamb Alarm A1 (30,21,+x).',
+          },
+          {
+            x0: 42,
+            z0: 17,
+            x1: 45,
+            z1: 20,
+            lv: 1,
+            col: '#7a5e8c',
+            kind: 'burst',
+            name: 'Burst Room B1 (fuse)',
+            floor: 'F.INTERIOR',
+            note: 'Flush on boardwalk north wall z=21 (door 43..44, 21, +z), paired with F1 & F2.',
+          },
+          {
+            x0: 55,
+            z0: 9,
+            x1: 69,
+            z1: 21,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Saltwater Taffy Facade (7.4 m)',
+            floor: 'WALL.BUILDING',
+            note: 'Doorway (62..63, 21) guarded by cross-jamb Alarm A2.',
+          },
+          {
+            x0: 56,
+            z0: 10,
+            x1: 68,
+            z1: 20,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Saltwater Taffy Shop (Optional · A2)',
+            floor: 'F.WOOD (indoor)',
+            note: 'Firebomb, vitamins, ammo, Lore Note #2.',
+          },
+          {
+            x0: 62,
+            z0: 21,
+            x1: 63,
+            z1: 21,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Saltwater Taffy Doorway (Alarm A2)',
+            floor: 'F.WOOD',
+            note: '2-tile doorway guarded by cross-jamb Alarm A2 (62,21,+x).',
+          },
+          {
+            x0: 87,
+            z0: 9,
+            x1: 101,
+            z1: 21,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Postcard Gallery Facade (7.4 m)',
+            floor: 'WALL.BUILDING',
+            note: 'Doorway (94..95, 21) guarded by cross-jamb Alarm A3.',
+          },
+          {
+            x0: 88,
+            z0: 10,
+            x1: 100,
+            z1: 20,
+            lv: 1,
+            col: COL.interior,
+            kind: 'interior',
+            name: 'Postcard Gallery (Optional · A3)',
+            floor: 'F.INTERIOR',
+            note: 'Rattle, espresso, shotgun/SMG, ammo.',
+          },
+          {
+            x0: 94,
+            z0: 21,
+            x1: 95,
+            z1: 21,
+            lv: 1,
+            col: COL.interior,
+            kind: 'interior',
+            name: 'Postcard Gallery Doorway (Alarm A3)',
+            floor: 'F.INTERIOR',
+            note: '2-tile doorway guarded by cross-jamb Alarm A3 (94,21,+x).',
+          },
+          // Pier Square & 4 Kiosks (6.3)
+          {
+            x0: 125,
+            z0: 8,
+            x1: 167,
+            z1: 31,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Pier Square (6.3)',
+            floor: 'F.SIDEWALK (planks)',
+            note: 'Seaside boardwalk square with 3 kiosks + Overlook Pier leading to Plush Booth (4 Staff Tokens).',
+          },
+          {
+            x0: 139,
+            z0: 32,
+            x1: 155,
+            z1: 76,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Pier Square Overlook Pier (6.3)',
+            floor: 'F.SIDEWALK (pilings)',
+            note: '90 m jutting timber pier over F.WATER on storeys.ts coastal pilings; Tooth Fairy sprint lane!',
+          },
+          {
+            x0: 127,
+            z0: 9,
+            x1: 133,
+            z1: 14,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Taffy Shack (Token #1)',
+            floor: 'F.WOOD (indoor)',
+            note: 'Staff Brass Token #1 at (130, 11).',
+          },
+          {
+            x0: 159,
+            z0: 9,
+            x1: 165,
+            z1: 14,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Photobooth (Token #2)',
+            floor: 'F.WOOD (indoor)',
+            note: 'Staff Brass Token #2 at (162, 11). Ladder at (158, 9, -z) climbs to optional lv2 Photobooth Perch.',
+          },
+          {
+            x0: 159,
+            z0: 25,
+            x1: 165,
+            z1: 30,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Ice Cream Stand (Token #3)',
+            floor: 'F.WOOD (indoor)',
+            note: 'Staff Brass Token #3 at (162, 28).',
+          },
+          {
+            x0: 144,
+            z0: 69,
+            x1: 150,
+            z1: 74,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Snoozle Plush Booth (Token #4 · Tooth Fairy)',
+            floor: 'F.WOOD (indoor)',
+            note: 'Staff Brass Token #4 at (147, 72) + Note #3; triggers Tooth Fairy intro!',
+          },
+          // Seal wall x=168
+          {
+            x0: 168,
+            z0: 0,
+            x1: 168,
+            z1: 31,
+            lv: 1,
+            col: '#c93654',
+            kind: 'seal',
+            name: 'Arcade Seal Wall (x=168)',
+            floor: 'WALL.BUILDING (8.4 m)',
+            note: 'Unbroken seal from z=0..31; #1 arcadeDoor (168, 19..22) is the ONLY way east.',
+          },
+          // Penny Arcade & Back Service Alley (6.4)
+          {
+            x0: 169,
+            z0: 12,
+            x1: 190,
+            z1: 25,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Penny Arcade Perimeter',
+            floor: 'WALL.BUILDING',
+            note: 'Unbroken east wall x=190 & south wall z=25 (x=169..198) preventing alley skip.',
+          },
+          {
+            x0: 169,
+            z0: 13,
+            x1: 189,
+            z1: 24,
+            lv: 1,
+            col: COL.arcade,
+            kind: 'arcade',
+            name: 'Pillow Point Penny Arcade (6.4)',
+            floor: 'F.INTERIOR (arcade)',
+            note: 'Neon cabinets, claw machines, Prize Counter (Bubble Blaster + 2× Wind-Up Duck + Note #4). Rear door N (174..177,12); alarmed exit S (177..178,25).',
+          },
+          {
+            x0: 174,
+            z0: 12,
+            x1: 177,
+            z1: 12,
+            lv: 1,
+            col: COL.arcade,
+            kind: 'arcade',
+            name: 'Penny Arcade North Rear Doorway',
+            floor: 'F.INTERIOR',
+            note: '4-tile rear exit into Back Service Alley (6.4 bypass).',
+          },
+          {
+            x0: 177,
+            z0: 25,
+            x1: 178,
+            z1: 25,
+            lv: 1,
+            col: COL.arcade,
+            kind: 'arcade',
+            name: 'Penny Arcade South Exit (Alarm A4)',
+            floor: 'F.INTERIOR',
+            note: '2-tile boardwalk exit guarded by cross-jamb Alarm A4 (177,25,+x).',
+          },
+          {
+            x0: 169,
+            z0: 26,
+            x1: 198,
+            z1: 31,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Arcade Boardwalk Front',
+            floor: 'F.SIDEWALK (planks)',
+            note: 'Optional front vista straight at wedged Parade Float; sealed from Cab Alcove by solid z=25 wall.',
+          },
+          {
+            x0: 169,
+            z0: 5,
+            x1: 200,
+            z1: 11,
+            lv: 1,
+            col: COL.asphalt,
+            kind: 'asphalt',
+            name: 'Back Service Alley (6.4)',
+            floor: 'F.ASPHALT',
+            note: 'Shaded alley looping behind Arcade to Parade Float cab; Burst B2 & Fake F3 flush in z=4.',
+          },
+          {
+            x0: 180,
+            z0: 1,
+            x1: 183,
+            z1: 3,
+            lv: 1,
+            col: '#7a5e8c',
+            kind: 'burst',
+            name: 'Burst Room B2 (behind · Leaper)',
+            floor: 'F.INTERIOR',
+            note: 'Flush in z=4 (door 181..182, 4, +z), paired with F3 (189..190, 4).',
+          },
+          {
+            x0: 191,
+            z0: 13,
+            x1: 194,
+            z1: 17,
+            lv: 1,
+            col: COL.asphalt,
+            kind: 'asphalt',
+            name: 'Alley Stair Courtyard',
+            floor: 'F.ASPHALT',
+            note: 'West of x=190 Arcade wall; stair (193..194, 15..17, +z) climbs to lv2 Awning Catwalk.',
+          },
+          {
+            x0: 195,
+            z0: 12,
+            x1: 200,
+            z1: 24,
+            lv: 1,
+            col: COL.asphalt,
+            kind: 'asphalt',
+            name: 'Back Alley South Leg & Float Cab Alcove (6.4)',
+            floor: 'F.ASPHALT',
+            note: '6.4 reach area (195..200, 21..24) beside Float Ignition (198,24) & Alley Ladder (195,17).',
+          },
+          {
+            x0: 199,
+            z0: 25,
+            x1: 200,
+            z1: 25,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Float North Apron',
+            floor: 'F.SIDEWALK',
+            note: 'Connects Cab Alcove directly through cleared #2 floatDoor onto East Terrace (zero backtrack!).',
+          },
+          // Seal wall x=201 & Float Landing Pad
+          {
+            x0: 201,
+            z0: 0,
+            x1: 201,
+            z1: 25,
+            lv: 1,
+            col: '#c93654',
+            kind: 'seal',
+            name: 'Float East Seal Wall (x=201)',
+            floor: 'WALL.BUILDING (8.4 m)',
+            note: 'Unbroken seal from z=0..25; impossible to bypass #2 floatDoor.',
+          },
+          {
+            x0: 199,
+            z0: 32,
+            x1: 200,
+            z1: 37,
+            lv: 1,
+            col: '#a87d56',
+            kind: 'pad',
+            name: 'Parade Float South Landing Pad (6 tiles)',
+            floor: 'F.SIDEWALK + barriers',
+            note: 'Solid barrier curbs over seawall plinth; when #2 floatDoor opens it slides +6 tiles south onto z=32..37 against the seawall rail.',
+          },
+          // East Boardwalk Terrace (6.6)
+          {
+            x0: 201,
+            z0: 26,
+            x1: 256,
+            z1: 31,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'East Boardwalk Terrace (6.6)',
+            floor: 'F.SIDEWALK (planks)',
+            note: 'Clear sunlit sprint east to Pierhead Bathhouse once Parade Float clears pinch.',
+          },
+          {
+            x0: 202,
+            z0: 23,
+            x1: 256,
+            z1: 25,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'East Boardwalk Terrace North Strip',
+            floor: 'F.SIDEWALK (planks)',
+            note: 'Widened promenade past x=201 seal wall; Burst B3 & Fake F4 flush in z=22.',
+          },
+          {
+            x0: 224,
+            z0: 18,
+            x1: 227,
+            z1: 21,
+            lv: 1,
+            col: '#7a5e8c',
+            kind: 'burst',
+            name: 'Burst Room B3 (either · Charger)',
+            floor: 'F.INTERIOR',
+            note: 'Door (225..226, 22, +z), 28 tiles from Float, 31 tiles from Bathhouse.',
+          },
+          // Pierhead Bathhouse CP1 (6.6)
+          {
+            x0: 257,
+            z0: 17,
+            x1: 270,
+            z1: 29,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Bathhouse Perimeter Wall',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit perimeter wall with 8-tile panoramic S window (260..267, 29).',
+          },
+          {
+            x0: 258,
+            z0: 18,
+            x1: 269,
+            z1: 28,
+            lv: 1,
+            col: COL.safe,
+            kind: 'safe',
+            name: 'Pierhead Bathhouse (CP1 Safe Room · 6.6)',
+            floor: 'F.SAFE',
+            note: '12×11 checkpoint safe room. Unobstructed panoramic window south across Beach, Lifeguard Tower, Boat Channel & Aquarium. Stocks Auto Shotgun, Armor, 2× Espresso, Note #6.',
+          },
+          {
+            x0: 271,
+            z0: 20,
+            x1: 276,
+            z1: 28,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Bathhouse Seaside Terrace (6.6b)',
+            floor: 'F.SIDEWALK',
+            note: 'Leads south to 4-wide Beach Stairs (271..274, 29..31) dropping onto Pillow Point Beach.',
+          },
+          // Main Lifeguard Tower Mid-Deck (lv 1)
+          {
+            x0: 242,
+            z0: 132,
+            x1: 247,
+            z1: 137,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Main Lifeguard Tower Mid-Deck (lv1)',
+            floor: 'F.SIDEWALK',
+            note: 'Intermediate timber lookout deck atop 4 corner stilts; stair (243..244, 134..136) + ladder (246, 133, -x) climb to lv2 Cab.',
+          },
+          // Jetty Apron, Drawbridge & Long Seafront Pier (6.8–6.10)
+          {
+            x0: 337,
+            z0: 160,
+            x1: 347,
+            z1: 172,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Pierhead Drawbridge Apron (6.8–6.9)',
+            floor: 'F.SIDEWALK',
+            note: '6.8 goal atop Jetty Ramp. Kiosk (343..346, 160..163) holds Drawbridge Lever (346,162) & Note #8. Winch ladder at (340, 164, +x).',
+          },
+          {
+            x0: 343,
+            z0: 160,
+            x1: 346,
+            z1: 163,
+            lv: 1,
+            col: COL.wood,
+            kind: 'wood',
+            name: 'Drawbridge Pierhead Kiosk',
+            floor: 'F.WOOD',
+            note: 'Houses Drawbridge Lever (6.9) and Piermaster Note #8.',
+          },
+          {
+            x0: 352,
+            z0: 163,
+            x1: 446,
+            z1: 168,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Long Seafront Pier (6.10)',
+            floor: 'F.SIDEWALK (pilings)',
+            note: '190 m sunlit timber pier spanning over open water on storeys.ts pilings. Fisherman Catwalk ladders at z=168.',
+          },
+          {
+            x0: 392,
+            z0: 160,
+            x1: 404,
+            z1: 171,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Mid-Pier Bait & Tackle Pavilion',
+            floor: 'F.SIDEWALK (pilings)',
+            note: 'Widened pier shelter with canopy, crates, coin telescope, and benches.',
+          },
+          {
+            x0: 438,
+            z0: 108,
+            x1: 447,
+            z1: 162,
+            lv: 1,
+            col: COL.sidewalk,
+            kind: 'sidewalk',
+            name: 'Aquarium Pier Promenade (6.10)',
+            floor: 'F.SIDEWALK (pilings)',
+            note: '110 m north timber promenade over water straight to Seafront Aquarium Gift Shop.',
+          },
+          // Aquarium Gift Shop CP2 (6.10)
+          {
+            x0: 435,
+            z0: 94,
+            x1: 448,
+            z1: 107,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Aquarium Gift Shop Perimeter',
+            floor: 'WALL.BUILDING',
+            note: 'Sealed perimeter over offshore pier pilings.',
+          },
+          {
+            x0: 436,
+            z0: 95,
+            x1: 447,
+            z1: 106,
+            lv: 1,
+            col: COL.safe,
+            kind: 'safe',
+            name: 'Aquarium Gift Shop (CP2 Safe Room · 6.10)',
+            floor: 'F.SAFE',
+            note: '12×12 checkpoint safe room. Plush octopuses, snow globes, Bubble Blaster, 2× Espresso, Note #9. Bulkhead release (444,96) opens #7.',
+          },
+          // Shark Tunnel & Deep-Tank Gallery (6.11) + Recessed F.WATER Tank Bays
+          {
+            x0: 433,
+            z0: 46,
+            x1: 450,
+            z1: 93,
+            lv: 1,
+            col: '#13293d',
+            kind: 'wall',
+            name: 'Shark Tunnel Tank Backing Walls',
+            floor: 'WALL.BUILDING',
+            note: 'Dark aquarium structural walls backing the recessed water tanks (capped solid on lv2).',
+          },
+          {
+            x0: 357,
+            z0: 42,
+            x1: 437,
+            z1: 60,
+            lv: 1,
+            col: '#13293d',
+            kind: 'wall',
+            name: 'Deep-Tank Gallery Backing Walls',
+            floor: 'WALL.BUILDING',
+            note: 'Dark aquarium structural walls backing north & south tank bays (capped solid on lv2).',
+          },
+          {
+            x0: 434,
+            z0: 57,
+            x1: 436,
+            z1: 91,
+            lv: 1,
+            col: COL.waterTank,
+            kind: 'tank',
+            name: 'West Shark Viewing Tank (Recessed)',
+            floor: 'F.WATER (lv2 capped)',
+            note: '3-tile-deep glowing blue water tank with tankreef coral, kelp & hovering sharks behind barrier:glass x=437.',
+          },
+          {
+            x0: 447,
+            z0: 57,
+            x1: 449,
+            z1: 91,
+            lv: 1,
+            col: COL.waterTank,
+            kind: 'tank',
+            name: 'East Shark Viewing Tank (Recessed)',
+            floor: 'F.WATER (lv2 capped)',
+            note: '3-tile-deep glowing blue water tank behind barrier:glass x=446.',
+          },
+          {
+            x0: 366,
+            z0: 43,
+            x1: 432,
+            z1: 45,
+            lv: 1,
+            col: COL.waterTank,
+            kind: 'tank',
+            name: 'North Deep-Bay Tank (Recessed)',
+            floor: 'F.WATER (lv2 capped)',
+            note: '3-tile-deep glowing cyan tank bay behind barrier:glass z=46.',
+          },
+          {
+            x0: 366,
+            z0: 57,
+            x1: 432,
+            z1: 59,
+            lv: 1,
+            col: COL.waterTank,
+            kind: 'tank',
+            name: 'South Deep-Bay Tank (Recessed)',
+            floor: 'F.WATER (lv2 capped)',
+            note: '3-tile-deep glowing cyan tank bay behind barrier:glass z=56.',
+          },
+          {
+            x0: 438,
+            z0: 47,
+            x1: 445,
+            z1: 93,
+            lv: 1,
+            col: COL.tiles,
+            kind: 'tiles',
+            name: 'Blue Glass Shark Tunnel (6.11)',
+            floor: 'F.TILES (aquarium + uShade)',
+            note: 'Darkest beat of ch6a (uShadeY lv1 indoor-only + effTorch 0.82). Display pillars for Tooth Fairies; Note #10 at (439,91).',
+          },
+          {
+            x0: 358,
+            z0: 47,
+            x1: 437,
+            z1: 55,
+            lv: 1,
+            col: COL.tiles,
+            kind: 'tiles',
+            name: 'Deep-Tank Viewing Gallery (6.11)',
+            floor: 'F.TILES (aquarium + uShade)',
+            note: 'Grand glowing blue gallery transitioning ashore; 6.11 reach area (358..363, 47..55).',
+          },
+          // Doorway 6.11 -> 6.12
+          {
+            x0: 358,
+            z0: 46,
+            x1: 360,
+            z1: 46,
+            lv: 1,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'Aquarium → Plant Wing Archway',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Clean F.TILES → F.INTERIOR threshold stops aquarium style & aquaShade bleed.',
+          },
+          // Plant Wing, Open Well & Touch-Pool Store (6.12–6.13)
+          {
+            x0: 317,
+            z0: 27,
+            x1: 329,
+            z1: 43,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Touch-Pool Store Walls',
+            floor: 'WALL.BUILDING',
+            note: 'Grounded on solid east headland bedrock (NEVER floating over beach sand!).',
+          },
+          {
+            x0: 318,
+            z0: 28,
+            x1: 328,
+            z1: 42,
+            lv: 1,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'Touch-Pool Storeroom (6.12 · Fuse #2)',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Doorway (329, 35..36) guarded by cross-jamb Security Alarm A5. Fuse #2 at (320,40).',
+          },
+          {
+            x0: 320,
+            z0: 30,
+            x1: 325,
+            z1: 33,
+            lv: 1,
+            col: COL.waterTank,
+            kind: 'tank',
+            name: 'Tidal Touch-Pool Tank',
+            floor: 'F.WATER',
+            note: 'Shallow interior display pool inside Touch-Pool Store.',
+          },
+          {
+            x0: 329,
+            z0: 15,
+            x1: 361,
+            z1: 45,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Plant Wing Outer Walls',
+            floor: 'WALL.BUILDING',
+            note: 'Encloses 3-level pump & filter plant.',
+          },
+          {
+            x0: 330,
+            z0: 16,
+            x1: 360,
+            z1: 45,
+            lv: 1,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'Aquarium Plant Wing Concourse (6.12)',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Industrial perimeter under lv2 Filter Gantry slab. Note #11 whiteboard, stairs to lv0 Chiller & lv2 Gantry.',
+          },
+          {
+            x0: 329,
+            z0: 35,
+            x1: 329,
+            z1: 36,
+            lv: 1,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'Touch-Pool Store Doorway (Alarm A5)',
+            floor: 'F.INTERIOR',
+            note: '2-tile doorway guarded by cross-jamb Security Alarm A5 (329,35,+z).',
+          },
+          {
+            x0: 336,
+            z0: 20,
+            x1: 356,
+            z1: 32,
+            lv: 1,
+            col: COL.openWell,
+            kind: 'well',
+            name: 'Plant Wing 2-Storey Open Well & Bilge Pump (6.13)',
+            floor: 'F.CONCRETE (!isIndoor)',
+            note: 'CRITICAL: F.CONCRETE has isIndoor=false so arch.ts NEVER caps lv2 b.open! Direct vertical sight/fire from Filter Gantry onto Bilge Pump (348,22) & Flooded Stairs!',
+          },
+          // CP3 Pump Control Room & Vestibules (6.12a–6.12b)
+          {
+            x0: 329,
+            z0: 8,
+            x1: 337,
+            z1: 15,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'CP3 West Vestibule Wall',
+            floor: 'WALL.BUILDING',
+            note: 'Encloses approach corridor to #8 pumpRoomDoor.',
+          },
+          {
+            x0: 330,
+            z0: 9,
+            x1: 336,
+            z1: 15,
+            lv: 1,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'CP3 West Entry Vestibule',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Connects Plant Wing west corridor directly to #8 pumpRoomDoor (337, 9..11).',
+          },
+          {
+            x0: 350,
+            z0: 8,
+            x1: 357,
+            z1: 15,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'CP3 East Vestibule Wall',
+            floor: 'WALL.BUILDING',
+            note: 'Encloses exit corridor from #9 pumpExitDoor.',
+          },
+          {
+            x0: 351,
+            z0: 9,
+            x1: 356,
+            z1: 15,
+            lv: 1,
+            col: COL.plant,
+            kind: 'plant',
+            name: 'CP3 East Exit Vestibule',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Opens from #9 pumpExitDoor (350, 9..11) straight to Bilge Pump & Gantry stairs.',
+          },
+          {
+            x0: 337,
+            z0: 5,
+            x1: 350,
+            z1: 15,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Pump Control Room Perimeter',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit perimeter wall with 8-tile S observation glass (340..347, 15).',
+          },
+          {
+            x0: 338,
+            z0: 6,
+            x1: 349,
+            z1: 14,
+            lv: 1,
+            col: COL.safe,
+            kind: 'safe',
+            name: 'Pump Control Room (CP3 Safe Room · 6.12a)',
+            floor: 'F.SAFE',
+            note: '12×9 checkpoint safe room. Observation window directly overlooks Bilge Pump & flooded stairs! Stocks Stargazer, Auto Shotgun, Bubble, Rifle, Armor, 2× Espresso.',
+          },
+          // Solid Highway Berm over lv0 Underpass (ZERO skylight slits!)
+          {
+            x0: 362,
+            z0: 17,
+            x1: 465,
+            z1: 26,
+            lv: 1,
+            col: COL.berm,
+            kind: 'berm',
+            name: 'Coastal Highway Berm (over lv0 Underpass E)',
+            floor: 'WALL.ROCK (lv1 solid cap)',
+            note: 'Solid lv1 highway embankment sealing lv0 Underpass East leg — ZERO skylight slits!',
+          },
+          {
+            x0: 456,
+            z0: 26,
+            x1: 465,
+            z1: 90,
+            lv: 1,
+            col: COL.berm,
+            kind: 'berm',
+            name: 'Coastal Highway Berm (over lv0 Underpass S)',
+            floor: 'WALL.ROCK (lv1 solid cap)',
+            note: 'Solid lv1 highway embankment sealing lv0 Underpass South leg — ZERO skylight slits!',
+          },
+          // Snoozeland Pavilion, Ticket Hall & Main Street Preview (6.14–6.15)
+          {
+            x0: 469,
+            z0: 82,
+            x1: 475,
+            z1: 91,
+            lv: 1,
+            col: COL.concrete,
+            kind: 'concrete',
+            name: 'Snoozeland Entrance Pavilion (6.14 goal)',
+            floor: 'F.CONCRETE',
+            note: 'Misty entry plaza atop 4-wide pastel stairs beneath SNOOZELAND cotton-candy archway.',
+          },
+          {
+            x0: 476,
+            z0: 81,
+            x1: 487,
+            z1: 92,
+            lv: 1,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Snoozeland Ticket Hall Perimeter',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit walls; E wall (487, 85..88) holds 4-tile glass/turnstiles facing east onto Main Street.',
+          },
+          {
+            x0: 477,
+            z0: 82,
+            x1: 486,
+            z1: 91,
+            lv: 1,
+            col: COL.safe,
+            kind: 'safe',
+            name: 'Snoozeland Ticket Hall (Part End · 6.15)',
+            floor: 'F.SAFE (10×10 ch6b match)',
+            note: 'Exact 10×10 match for ch6b start safe room! Facing east (+x) onto foggy Main Street preview. Lore Note #13 & Pell Beat 4 (ticket).',
+          },
+          {
+            x0: 488,
+            z0: 77,
+            x1: 501,
+            z1: 79,
+            lv: 1,
+            col: '#d88fb0',
+            kind: 'facade',
+            name: 'Main Street North Pastel Shopfronts',
+            floor: 'WALL.BUILDING (9 m)',
+            note: 'Cotton-candy pastel park facades framing Main Street preview.',
+          },
+          {
+            x0: 488,
+            z0: 94,
+            x1: 501,
+            z1: 96,
+            lv: 1,
+            col: '#d88fb0',
+            kind: 'facade',
+            name: 'Main Street South Pastel Shopfronts',
+            floor: 'WALL.BUILDING (9 m)',
+            note: 'Cotton-candy pastel park facades framing Main Street preview.',
+          },
+          {
+            x0: 488,
+            z0: 80,
+            x1: 501,
+            z1: 93,
+            lv: 1,
+            col: '#625f7d',
+            kind: 'preview',
+            name: 'Snoozeland Main Street Preview',
+            floor: 'b.open() over lv0 4.2 m',
+            note: 'Visible through Ticket Hall east glass: Giant Snoozle Statue (494,86), marquee, sea fog — ZERO unreachable walkable tiles!',
+          },
+
+          // ==================== STOREY 2 ====================
+          {
+            x0: 157,
+            z0: 4,
+            x1: 165,
+            z1: 8,
+            lv: 2,
+            col: COL.sidewalk,
+            kind: 'lv2',
+            name: 'Photobooth Awning Perch (lv2)',
+            floor: 'F.SIDEWALK',
+            note: 'Optional sniper/loot roof deck (ladder 158,9,-z); stops west of x=168 seal wall.',
+          },
+          {
+            x0: 190,
+            z0: 18,
+            x1: 200,
+            z1: 26,
+            lv: 2,
+            col: COL.sidewalk,
+            kind: 'lv2',
+            name: 'Awning Catwalk (6.5 High-Ground Perch · lv2)',
+            floor: 'F.SIDEWALK',
+            note: 'Directly on boardwalk edge overlooking Parade Float & boardwalk crowd; strictly west of x=201 seal wall (no east descent!).',
+          },
+          {
+            x0: 241,
+            z0: 132,
+            x1: 248,
+            z1: 139,
+            lv: 2,
+            col: COL.sidewalk,
+            kind: 'lv2',
+            name: 'Main Lifeguard Tower Cab Deck (6.7 · lv2)',
+            floor: 'F.SIDEWALK',
+            note: '8×8 elevated sniper perch with flush cabin:lifeguard (245..247, 137..138), Stargazer rifle, medkit, Note #7; 360° view over Beach, Cove & Pier.',
+          },
+          {
+            x0: 245,
+            z0: 137,
+            x1: 247,
+            z1: 138,
+            lv: 2,
+            col: '#2bb3c2',
+            kind: 'hero',
+            name: 'Lifeguard Watch Cabin (3×2)',
+            floor: 'PropLook: lifeguard (flush)',
+            note: 'Deck-mounted cream/teal watch cabin on lv2 (no tower-on-tower).',
+          },
+          {
+            x0: 341,
+            z0: 160,
+            x1: 347,
+            z1: 169,
+            lv: 2,
+            col: COL.gantry,
+            kind: 'lv2',
+            name: 'Drawbridge Winch Gantry (6.9 · lv2)',
+            floor: 'F.CONCRETE',
+            note: 'Elevated steel deck overlooking bascule drawbridge leaf; ladder (340,164,+x).',
+          },
+          {
+            x0: 342,
+            z0: 161,
+            x1: 344,
+            z1: 163,
+            lv: 2,
+            col: COL.plant,
+            kind: 'lv2',
+            name: 'Enclosed Winch Cabin (lv2)',
+            floor: 'F.INTERIOR',
+            note: '3×3 enclosed steel winch room with east glass window overlooking the drawbridge.',
+          },
+          // Solid lv2 caps over Shark Tunnel F.WATER tank bays
+          {
+            x0: 434,
+            z0: 57,
+            x1: 436,
+            z1: 91,
+            lv: 2,
+            col: COL.cap,
+            kind: 'cap',
+            name: 'lv2 Tank Cap (West Shark Tank)',
+            floor: 'WALL.BUILDING (lv2 cap)',
+            note: 'Solid overhead cap sealing recessed F.WATER tank from sky.',
+          },
+          {
+            x0: 447,
+            z0: 57,
+            x1: 449,
+            z1: 91,
+            lv: 2,
+            col: COL.cap,
+            kind: 'cap',
+            name: 'lv2 Tank Cap (East Shark Tank)',
+            floor: 'WALL.BUILDING (lv2 cap)',
+            note: 'Solid overhead cap sealing recessed F.WATER tank from sky.',
+          },
+          {
+            x0: 366,
+            z0: 43,
+            x1: 432,
+            z1: 45,
+            lv: 2,
+            col: COL.cap,
+            kind: 'cap',
+            name: 'lv2 Tank Cap (North Deep-Bay)',
+            floor: 'WALL.BUILDING (lv2 cap)',
+            note: 'Solid overhead cap sealing recessed F.WATER tank from sky.',
+          },
+          {
+            x0: 366,
+            z0: 57,
+            x1: 432,
+            z1: 59,
+            lv: 2,
+            col: COL.cap,
+            kind: 'cap',
+            name: 'lv2 Tank Cap (South Deep-Bay)',
+            floor: 'WALL.BUILDING (lv2 cap)',
+            note: 'Solid overhead cap sealing recessed F.WATER tank from sky.',
+          },
+          // Aquarium Filter Gantry (lv 2) — true hollow perimeter walls + U-ring catwalk around open well (NEVER paints over lv1 open well!)
+          {
+            x0: 317,
+            z0: 11,
+            x1: 336,
+            z1: 11,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Filter Locker N Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 north perimeter wall.',
+          },
+          {
+            x0: 317,
+            z0: 20,
+            x1: 329,
+            z1: 20,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Filter Locker S Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 south perimeter wall.',
+          },
+          {
+            x0: 317,
+            z0: 11,
+            x1: 317,
+            z1: 20,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Filter Locker W Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 west perimeter wall.',
+          },
+          {
+            x0: 336,
+            z0: 11,
+            x1: 336,
+            z1: 15,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Filter Locker E Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 east wall north of gantry opening.',
+          },
+          {
+            x0: 329,
+            z0: 15,
+            x1: 329,
+            z1: 37,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Plant Wing Upper W Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 west perimeter wall.',
+          },
+          {
+            x0: 361,
+            z0: 15,
+            x1: 361,
+            z1: 37,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Plant Wing Upper E Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 east perimeter wall.',
+          },
+          {
+            x0: 336,
+            z0: 15,
+            x1: 361,
+            z1: 15,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Plant Wing Upper N Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 north perimeter wall above CP3 window.',
+          },
+          {
+            x0: 329,
+            z0: 37,
+            x1: 361,
+            z1: 37,
+            lv: 2,
+            col: COL.building,
+            kind: 'wall',
+            name: 'Plant Wing Upper S Wall (lv2)',
+            floor: 'WALL.BUILDING',
+            note: 'Explicit lv2 south perimeter wall (stair openings at 333..334 & 357..358).',
+          },
+          {
+            x0: 330,
+            z0: 16,
+            x1: 335,
+            z1: 36,
+            lv: 2,
+            col: COL.gantry,
+            kind: 'lv2',
+            name: 'Filter Gantry West Walkway (6.12–6.13 · lv2)',
+            floor: 'F.CONCRETE',
+            note: 'Steel catwalk overlooking lv1 open well, Bilge Pump (348,22), and flooded stairwell.',
+          },
+          {
+            x0: 357,
+            z0: 16,
+            x1: 360,
+            z1: 36,
+            lv: 2,
+            col: COL.gantry,
+            kind: 'lv2',
+            name: 'Filter Gantry East Walkway (6.12–6.13 · lv2)',
+            floor: 'F.CONCRETE',
+            note: 'Steel catwalk directly overlooking Bilge Pump & flooded underpass stairs.',
+          },
+          {
+            x0: 336,
+            z0: 33,
+            x1: 356,
+            z1: 36,
+            lv: 2,
+            col: COL.gantry,
+            kind: 'lv2',
+            name: 'Filter Gantry South Walkway (6.12–6.13 · lv2)',
+            floor: 'F.CONCRETE',
+            note: 'Connects West & East gantry wings; overlooks open well & CP3.',
+          },
+          {
+            x0: 318,
+            z0: 12,
+            x1: 335,
+            z1: 19,
+            lv: 2,
+            col: COL.plant,
+            kind: 'lv2',
+            name: 'Filter Gantry Locker (6.12 · Fuse #1)',
+            floor: 'F.INTERIOR (plant)',
+            note: 'Houses Pump Fuse #1 at (320, 14, lv2); opens south into West Gantry.',
+          },
+          {
+            x0: 336,
+            z0: 16,
+            x1: 356,
+            z1: 32,
+            lv: 2,
+            col: 'rgba(79,212,240,0.14)',
+            kind: 'openwell',
+            name: 'Open Well Void (b.open · lv2)',
+            floor: 'air=1 (open to lv1 well)',
+            note: 'Unobstructed sight & gunfire straight down onto lv1 Bilge Pump (348,22) & Flooded Underpass Stairs! Atrium/truss skylight at lv2+4.2m.',
+          },
+        ];
+
+        // Glass windows (barrier:glass in perimeter wall rows)
+        const GLASS = [
+          { x0: 7, z0: 21, x1: 10, z1: 21, lv: 1, name: '6.1 Station N Window → No. 9 Bus' },
+          {
+            x0: 260,
+            z0: 29,
+            x1: 267,
+            z1: 29,
+            lv: 1,
+            name: '6.6 Bathhouse S Panoramic Window → Beach & Aquarium',
+          },
+          {
+            x0: 340,
+            z0: 15,
+            x1: 347,
+            z1: 15,
+            lv: 1,
+            name: '6.12a CP3 Observation Window → Bilge Pump & Stairs',
+          },
+          {
+            x0: 487,
+            z0: 85,
+            x1: 487,
+            z1: 88,
+            lv: 1,
+            name: '6.15 Ticket Hall E Glass & Turnstiles → Main Street',
+          },
+          { x0: 437, z0: 57, x1: 437, z1: 91, lv: 1, name: 'Shark Tunnel West Acrylic Glass' },
+          { x0: 446, z0: 57, x1: 446, z1: 91, lv: 1, name: 'Shark Tunnel East Acrylic Glass' },
+          {
+            x0: 366,
+            z0: 46,
+            x1: 432,
+            z1: 46,
+            lv: 1,
+            name: 'Deep-Tank Gallery North Acrylic Glass',
+          },
+          {
+            x0: 366,
+            z0: 56,
+            x1: 432,
+            z1: 56,
+            lv: 1,
+            name: 'Deep-Tank Gallery South Acrylic Glass',
+          },
+          {
+            x0: 345,
+            z0: 161,
+            x1: 345,
+            z1: 163,
+            lv: 2,
+            name: 'Winch Cabin East Glass → Drawbridge',
+          },
+        ];
+
+        // 12 Quest Doors + 5 Burst Doors
+        const DOORS = [
+          {
+            id: '#0',
+            name: 'startDoor (shutter)',
+            x0: 16,
+            z0: 24,
+            x1: 16,
+            z1: 27,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.1 Radio Dot (14,24).',
+          },
+          {
+            id: '#1',
+            name: 'arcadeDoor (shutter)',
+            x0: 168,
+            z0: 19,
+            x1: 168,
+            z1: 22,
+            lv: 1,
+            col: COL.door,
+            info: 'Sole pass in x=168 seal wall; opened by 6.3 (4 tokens).',
+          },
+          {
+            id: '#2',
+            name: 'floatDoor (barricade:float)',
+            x0: 199,
+            z0: 26,
+            x1: 200,
+            z1: 31,
+            lv: 1,
+            col: COL.float,
+            info: '2×6 Snoozle Parade Float; opened by 6.5 (60 s) → rolls +6 tiles south onto z=32..37.',
+          },
+          {
+            id: '#3',
+            name: 'bathEntryDoor (shutter)',
+            x0: 257,
+            z0: 24,
+            x1: 257,
+            z1: 27,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.5, closed by 6.6 CP1.',
+          },
+          {
+            id: '#4',
+            name: 'bathExitDoor (fence)',
+            x0: 270,
+            z0: 21,
+            x1: 270,
+            z1: 24,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.6b latch (269,20).',
+          },
+          {
+            id: '#5',
+            name: 'drawbridge (bridge 4×6)',
+            x0: 348,
+            z0: 163,
+            x1: 351,
+            z1: 168,
+            lv: 1,
+            col: COL.bridge,
+            info: 'Hinged west x=348, lowers east across N–S Boat Channel; opened by 6.9 lever.',
+          },
+          {
+            id: '#6',
+            name: 'aquaEntryDoor (shutter)',
+            x0: 440,
+            z0: 107,
+            x1: 443,
+            z1: 107,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.9, closed by 6.10 CP2.',
+          },
+          {
+            id: '#7',
+            name: 'aquaBulkhead (shutter)',
+            x0: 440,
+            z0: 94,
+            x1: 443,
+            z1: 94,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.10b release (444,96).',
+          },
+          {
+            id: '#8',
+            name: 'pumpRoomDoor (shutter)',
+            x0: 337,
+            z0: 9,
+            x1: 337,
+            z1: 11,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.12 (3 fuses), closed by 6.12a CP3.',
+          },
+          {
+            id: '#9',
+            name: 'pumpExitDoor (shutter)',
+            x0: 350,
+            z0: 9,
+            x1: 350,
+            z1: 11,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.12b latch (349,12).',
+          },
+          {
+            id: '#10',
+            name: 'underpassGate (shutter)',
+            x0: 362,
+            z0: 20,
+            x1: 362,
+            z1: 23,
+            lv: 0,
+            col: COL.door,
+            info: 'Seals flooded underpass stair foot; opened by 6.13 Bilge Pump (75 s).',
+          },
+          {
+            id: '#11',
+            name: 'ticketDoor (shutter)',
+            x0: 476,
+            z0: 85,
+            x1: 476,
+            z1: 88,
+            lv: 1,
+            col: COL.doorSafe,
+            info: 'Opened by 6.13, closed by 6.15 part end.',
+          },
+        ];
+
+        // Stairs & Ladders (dir = rise direction)
+        const RAMPS = [
+          {
+            x0: 158,
+            z0: 9,
+            x1: 158,
+            z1: 9,
+            lv: 1,
+            dir: '-z',
+            ladder: true,
+            name: 'Photobooth Ladder (lv1→2)',
+          },
+          {
+            x0: 193,
+            z0: 15,
+            x1: 194,
+            z1: 17,
+            lv: 1,
+            dir: '+z',
+            ladder: false,
+            name: 'Awning Catwalk Stair (lv1→2)',
+          },
+          {
+            x0: 195,
+            z0: 17,
+            x1: 195,
+            z1: 17,
+            lv: 1,
+            dir: '+z',
+            ladder: true,
+            name: 'Alley Ladder to Awning Catwalk (lv1→2)',
+          },
+          {
+            x0: 271,
+            z0: 29,
+            x1: 274,
+            z1: 31,
+            lv: 0,
+            dir: '-z',
+            ladder: false,
+            name: 'Beach Timber Stairs (4-wide, lv0→1)',
+          },
+          {
+            x0: 243,
+            z0: 129,
+            x1: 244,
+            z1: 131,
+            lv: 0,
+            dir: '+z',
+            ladder: false,
+            name: 'Lifeguard Tower Stair 1 (lv0→1)',
+          },
+          {
+            x0: 246,
+            z0: 138,
+            x1: 246,
+            z1: 138,
+            lv: 0,
+            dir: '-z',
+            ladder: true,
+            name: 'Lifeguard Tower Ladder 1 (lv0→1)',
+          },
+          {
+            x0: 243,
+            z0: 134,
+            x1: 244,
+            z1: 136,
+            lv: 1,
+            dir: '+z',
+            ladder: false,
+            name: 'Lifeguard Tower Stair 2 (lv1→2)',
+          },
+          {
+            x0: 246,
+            z0: 133,
+            x1: 246,
+            z1: 133,
+            lv: 1,
+            dir: '-x',
+            ladder: true,
+            name: 'Lifeguard Tower Ladder 2 (lv1→2)',
+          },
+          {
+            x0: 333,
+            z0: 164,
+            x1: 336,
+            z1: 167,
+            lv: 0,
+            dir: '+x',
+            ladder: false,
+            name: 'Timber Jetty Ramp (4-wide, lv0→1)',
+          },
+          {
+            x0: 340,
+            z0: 164,
+            x1: 340,
+            z1: 164,
+            lv: 1,
+            dir: '+x',
+            ladder: true,
+            name: 'Winch Cabin Ladder (lv1→2)',
+          },
+          {
+            x0: 378,
+            z0: 169,
+            x1: 378,
+            z1: 169,
+            lv: 0,
+            dir: '-z',
+            ladder: true,
+            name: "Fisherman's Catwalk W Ladder (lv0→1)",
+          },
+          {
+            x0: 410,
+            z0: 169,
+            x1: 410,
+            z1: 169,
+            lv: 0,
+            dir: '-z',
+            ladder: true,
+            name: "Fisherman's Catwalk E Ladder (lv0→1)",
+          },
+          {
+            x0: 333,
+            z0: 37,
+            x1: 334,
+            z1: 39,
+            lv: 1,
+            dir: '-z',
+            ladder: false,
+            name: 'Filter Gantry W Stair (lv1→2)',
+          },
+          {
+            x0: 357,
+            z0: 37,
+            x1: 358,
+            z1: 39,
+            lv: 1,
+            dir: '-z',
+            ladder: false,
+            name: 'Filter Gantry E Stair (lv1→2)',
+          },
+          {
+            x0: 346,
+            z0: 41,
+            x1: 349,
+            z1: 43,
+            lv: 0,
+            dir: '+z',
+            ladder: false,
+            name: 'Chiller Basement Stairs (4-wide, lv0→1)',
+          },
+          {
+            x0: 358,
+            z0: 20,
+            x1: 361,
+            z1: 23,
+            lv: 0,
+            dir: '-x',
+            ladder: false,
+            name: 'Flooded Underpass Stairs (4-wide, lv0→1)',
+          },
+          {
+            x0: 465,
+            z0: 85,
+            x1: 468,
+            z1: 88,
+            lv: 0,
+            dir: '+x',
+            ladder: false,
+            name: 'Snoozeland Pastel Stairs (4-wide, lv0→1)',
+          },
+        ];
+
+        // Traps (Alarm Car + 6 Cross-Jamb Security Alarms) & Burst/Fake Doors
+        const TRAPS = [
+          {
+            id: 'A0',
+            kind: 'car',
+            x: 18.5,
+            z: 8,
+            lv: 1,
+            name: 'Alarm Car A0 (Seawall Rd)',
+            info: 'Optional car alarm on Seawall Rd; ≥36.8 m from A1.',
+          },
+          {
+            id: 'A1',
+            kind: 'alarm',
+            x: 30.5,
+            z: 21.5,
+            lv: 1,
+            dir: '+x',
+            name: 'Security Alarm A1 (Surf Shop)',
+            info: 'Cross-jamb sweep across 2-tile doorway (30..31, 21). Zero boardwalk spill.',
+          },
+          {
+            id: 'A2',
+            kind: 'alarm',
+            x: 62.5,
+            z: 21.5,
+            lv: 1,
+            dir: '+x',
+            name: 'Security Alarm A2 (Taffy Shop)',
+            info: 'Cross-jamb sweep (62..63, 21); 64 m from A1.',
+          },
+          {
+            id: 'A3',
+            kind: 'alarm',
+            x: 94.5,
+            z: 21.5,
+            lv: 1,
+            dir: '+x',
+            name: 'Security Alarm A3 (Postcard Gallery)',
+            info: 'Cross-jamb sweep (94..95, 21); 64 m from A2.',
+          },
+          {
+            id: 'A4',
+            kind: 'alarm',
+            x: 177.5,
+            z: 25.5,
+            lv: 1,
+            dir: '+x',
+            name: 'Security Alarm A4 (Arcade S Exit)',
+            info: 'Cross-jamb sweep (177..178, 25); 23 tiles from Float stand (>12).',
+          },
+          {
+            id: 'A5',
+            kind: 'alarm',
+            x: 329.5,
+            z: 35.5,
+            lv: 1,
+            dir: '+z',
+            name: 'Security Alarm A5 (Touch-Pool Store)',
+            info: 'Cross-jamb sweep (329, 35..36); 28 tiles from Bilge Pump (>12).',
+          },
+          {
+            id: 'A6',
+            kind: 'alarm',
+            x: 456.5,
+            z: 58.5,
+            lv: 0,
+            dir: '+z',
+            name: 'Security Alarm A6 (Underpass Kiosk)',
+            info: 'Cross-jamb sweep (456, 58..59, lv0).',
+          },
+        ];
+
+        const BURST_DOORS = [
+          { id: 'B1', x: 44, z: 21.5, lv: 1, real: true, name: 'Burst Door B1 (fuse)' },
+          { id: 'F1', x: 51, z: 21.5, lv: 1, real: false, name: 'Fake Door F1 (look-alike)' },
+          { id: 'F2', x: 79, z: 21.5, lv: 1, real: false, name: 'Fake Door F2 (look-alike)' },
+          { id: 'B2', x: 182, z: 4.5, lv: 1, real: true, name: 'Burst Door B2 (behind · Leaper)' },
+          { id: 'F3', x: 190, z: 4.5, lv: 1, real: false, name: 'Fake Door F3 (look-alike)' },
+          {
+            id: 'B3',
+            x: 226,
+            z: 22.5,
+            lv: 1,
+            real: true,
+            name: 'Burst Door B3 (either · Charger)',
+          },
+          { id: 'F4', x: 239, z: 22.5, lv: 1, real: false, name: 'Fake Door F4 (look-alike)' },
+          { id: 'B4', x: 344, z: 15.5, lv: 0, real: true, name: 'Burst Door B4 (fuse · Chiller)' },
+          { id: 'F5', x: 331, z: 15.5, lv: 0, real: false, name: 'Fake Door F5 (look-alike)' },
+          {
+            id: 'B5',
+            x: 465.5,
+            z: 72,
+            lv: 0,
+            real: true,
+            name: 'Burst Door B5 (behind · Piggyback)',
+          },
+          { id: 'F6', x: 465.5, z: 43, lv: 0, real: false, name: 'Fake Door F6 (look-alike)' },
+        ];
+
+        // 12 Verified Decision-Point Way Signs + Pell's 4-Beat Trail (#14)
+        const WAYSIGNS = [
+          { x: 126, z: 24, lv: 1, look: 'board', text: 'STALLS' },
+          { x: 165, z: 21, lv: 1, look: 'board', text: 'ARCADE' },
+          { x: 179, z: 13, lv: 1, look: 'neon', text: 'BACK ALLEY' },
+          { x: 200, z: 11, lv: 1, look: 'spray', text: 'FLOAT CAB' },
+          { x: 273, z: 27, lv: 1, look: 'board', text: 'BEACH' },
+          { x: 270, z: 35, lv: 0, look: 'post', text: 'PIER' },
+          { x: 342, z: 165, lv: 1, look: 'board', text: 'DRAWBRIDGE' },
+          { x: 441, z: 51, lv: 1, look: 'hang', text: 'PLANT WING' },
+          { x: 333, z: 41, lv: 1, look: 'hang', text: 'FILTER GANTRY' },
+          { x: 331, z: 35, lv: 1, look: 'hang', text: 'TOUCH-POOL' },
+          { x: 350, z: 45, lv: 1, look: 'spray', text: 'CHILLER' },
+          { x: 462, z: 86, lv: 0, look: 'hang', text: 'SNOOZELAND' },
+        ];
+
+        const PELL = [
+          {
+            x: 52,
+            z: 29,
+            lv: 1,
+            beat: 'Pell #1 (token)',
+            info: 'Brass tokens & G.P. luggage tag on boardwalk bench.',
+          },
+          {
+            x: 248,
+            z: 126,
+            lv: 0,
+            beat: 'Pell #2 (prints)',
+            info: 'Bare foot + silk slipper prints heading south on sand.',
+          },
+          {
+            x: 243,
+            z: 128,
+            lv: 0,
+            beat: 'Pell #3 (slipper)',
+            info: 'Plum-and-gold silk slipper by Lifeguard Tower stair.',
+          },
+          {
+            x: 485,
+            z: 86,
+            lv: 1,
+            beat: 'Pell #4 (ticket)',
+            info: 'VIP Dreamwell pass dropped at Snoozeland turnstiles.',
+          },
+        ];
+
+        // Hero Setpiece Points (objectives, tokens, fuses, statue)
+        const POIS = [
+          {
+            x: 14,
+            z: 24,
+            lv: 1,
+            badge: '6.1',
+            col: '#ff922b',
+            name: 'Radio Dot (Start)',
+            info: 'Opens #0 startDoor.',
+          },
+          {
+            x: 130,
+            z: 11,
+            lv: 1,
+            badge: 'T1',
+            col: '#ffd43b',
+            name: 'Token #1 (Taffy Shack)',
+            info: '6.3 collect 1/4.',
+          },
+          {
+            x: 162,
+            z: 11,
+            lv: 1,
+            badge: 'T2',
+            col: '#ffd43b',
+            name: 'Token #2 (Photobooth)',
+            info: '6.3 collect 2/4.',
+          },
+          {
+            x: 162,
+            z: 28,
+            lv: 1,
+            badge: 'T3',
+            col: '#ffd43b',
+            name: 'Token #3 (Ice Cream)',
+            info: '6.3 collect 3/4.',
+          },
+          {
+            x: 147,
+            z: 72,
+            lv: 1,
+            badge: 'T4',
+            col: '#ffd43b',
+            name: 'Token #4 (Plush Booth)',
+            info: '6.3 collect 4/4 + Tooth Fairy intro.',
+          },
+          {
+            x: 198,
+            z: 24,
+            lv: 1,
+            badge: '6.5',
+            col: '#f08fb2',
+            name: 'Parade Float Ignition (60 s)',
+            info: 'Crescendo 1; opens #2 floatDoor & #3 bathEntryDoor.',
+          },
+          {
+            x: 263,
+            z: 23,
+            lv: 1,
+            badge: 'CP1',
+            col: '#ff922b',
+            name: 'Pierhead Bathhouse (6.6)',
+            info: 'Checkpoint 1 safe room.',
+          },
+          {
+            x: 245,
+            z: 135,
+            lv: 2,
+            badge: '6.7',
+            col: '#2bb3c2',
+            name: 'Main Lifeguard Tower (lv2)',
+            info: 'Stargazer sniper deck; Floatie intro on beach.',
+          },
+          {
+            x: 296,
+            z: 166,
+            lv: 0,
+            badge: '6.8',
+            col: '#ff5a5a',
+            name: 'Lifeguard Brute "Deep End"',
+            info: 'East Cove Brute arena; wide Jetty Ramp east.',
+          },
+          {
+            x: 346,
+            z: 162,
+            lv: 1,
+            badge: '6.9',
+            col: '#ffd43b',
+            name: 'Drawbridge Lever',
+            info: 'Lowers #5 bascule leaf & opens #6 aquaEntryDoor.',
+          },
+          {
+            x: 441,
+            z: 100,
+            lv: 1,
+            badge: 'CP2',
+            col: '#ff922b',
+            name: 'Aquarium Gift Shop (6.10)',
+            info: 'Checkpoint 2 safe room.',
+          },
+          {
+            x: 320,
+            z: 14,
+            lv: 2,
+            badge: 'F1',
+            col: '#4fd4f0',
+            name: 'Pump Fuse #1 (Filter Gantry)',
+            info: '6.12 collect 1/3 (lv2 locker).',
+          },
+          {
+            x: 320,
+            z: 40,
+            lv: 1,
+            badge: 'F2',
+            col: '#4fd4f0',
+            name: 'Pump Fuse #2 (Touch-Pool)',
+            info: '6.12 collect 2/3 (alarmed A5).',
+          },
+          {
+            x: 320,
+            z: 18,
+            lv: 0,
+            badge: 'F3',
+            col: '#4fd4f0',
+            name: 'Pump Fuse #3 (Chiller)',
+            info: '6.12 collect 3/3 (lv0 plinth).',
+          },
+          {
+            x: 344,
+            z: 10,
+            lv: 1,
+            badge: 'CP3',
+            col: '#ff922b',
+            name: 'Pump Control Room (6.12a)',
+            info: 'Checkpoint 3 safe room overlooking Bilge Pump.',
+          },
+          {
+            x: 348,
+            z: 22,
+            lv: 1,
+            badge: '6.13',
+            col: '#ff5a5a',
+            name: 'Bilge Pump (75 s Holdout)',
+            info: 'Crescendo 2; drains underpass, opens #10 & #11.',
+          },
+          {
+            x: 481,
+            z: 86,
+            lv: 1,
+            badge: '6.15',
+            col: '#f08fb2',
+            name: 'Snoozeland Ticket Hall (End)',
+            info: 'Part-end safe room matching ch6b 10×10 start.',
+          },
+          {
+            x: 494,
+            z: 86,
+            lv: 1,
+            badge: '★',
+            col: '#ffd6e3',
+            name: 'Giant Snoozle Statue',
+            info: 'Main Street preview landmark in rolling sea fog.',
+          },
+        ];
+
+        // Key Sightline Cones [ox, oz, lv, angleRad, halfSpreadRad, lenTiles, label]
+        const SIGHTLINES = [
+          {
+            x: 8.5,
+            z: 21,
+            lv: 1,
+            ang: -Math.PI / 2,
+            spread: 0.42,
+            len: 12,
+            label: '6.1 → No. 9 Bus',
+          },
+          {
+            x: 16,
+            z: 26,
+            lv: 1,
+            ang: 0,
+            spread: 0.14,
+            len: 95,
+            label: '6.1 → Boardwalk & Float Vista',
+          },
+          {
+            x: 195,
+            z: 26,
+            lv: 2,
+            ang: Math.PI * 0.42,
+            spread: 0.48,
+            len: 16,
+            label: '6.5 Catwalk → Float',
+          },
+          {
+            x: 263.5,
+            z: 29,
+            lv: 1,
+            ang: Math.PI * 0.36,
+            spread: 0.42,
+            len: 125,
+            label: '6.6 Bathhouse → Beach & Aquarium',
+          },
+          {
+            x: 245,
+            z: 136,
+            lv: 2,
+            ang: Math.PI * 0.18,
+            spread: 0.62,
+            len: 72,
+            label: '6.7 Lifeguard Tower → Cove & Pier',
+          },
+          {
+            x: 343.5,
+            z: 15,
+            lv: 1,
+            ang: Math.PI * 0.42,
+            spread: 0.45,
+            len: 18,
+            label: '6.12a CP3 → Bilge Pump & Stairs',
+          },
+          {
+            x: 346,
+            z: 34,
+            lv: 2,
+            ang: -Math.PI / 2,
+            spread: 0.55,
+            len: 16,
+            label: '6.13 Gantry → Open Well',
+          },
+          {
+            x: 487,
+            z: 86.5,
+            lv: 1,
+            ang: 0,
+            spread: 0.38,
+            len: 15,
+            label: '6.15 Ticket Hall → Main St',
+          },
+        ];
+
+        // Critical Path Polylines by Stretch
+        const ROUTES = [
+          {
+            stretch: 's1',
+            col: '#ffd43b',
+            pts: [
+              [10, 26, 1],
+              [16, 25.5, 1],
+              [122, 26, 1],
+              [130, 11, 1],
+              [162, 11, 1],
+              [162, 28, 1],
+              [147, 72, 1],
+              [147, 26, 1],
+              [168, 20.5, 1],
+              [176, 12, 1],
+              [176, 8, 1],
+              [198, 8, 1],
+              [198, 24, 1],
+              [199.5, 28, 1],
+              [257, 25.5, 1],
+              [264, 23, 1],
+            ],
+          },
+          {
+            stretch: 's2',
+            col: '#63e6be',
+            pts: [
+              [264, 23, 1],
+              [270, 22.5, 1],
+              [272.5, 27, 1],
+              [272.5, 33, 0],
+              [244, 65, 0],
+              [244, 105, 0],
+              [244, 148, 0],
+              [254, 167, 0],
+              [334, 165.5, 0],
+              [342, 165.5, 1],
+              [346, 162, 1],
+              [350, 165.5, 1],
+              [442, 165.5, 1],
+              [442, 107, 1],
+              [441.5, 100, 1],
+            ],
+          },
+          {
+            stretch: 's3',
+            col: '#4fd4f0',
+            pts: [
+              [441.5, 100, 1],
+              [441.5, 94, 1],
+              [441.5, 51, 1],
+              [359, 51, 1],
+              [359, 45, 1],
+              [332, 35.5, 1],
+              [320, 40, 1],
+              [333.5, 39, 1],
+              [333.5, 35, 2],
+              [333, 16, 2],
+              [320, 14, 2],
+              [333.5, 35, 2],
+              [333.5, 41, 1],
+              [347.5, 43, 0],
+              [320, 18, 0],
+              [347.5, 43, 0],
+              [333, 35, 1],
+              [333, 10, 1],
+              [344, 10, 1],
+            ],
+          },
+          {
+            stretch: 's4',
+            col: '#f08fb2',
+            pts: [
+              [344, 10, 1],
+              [353, 10, 1],
+              [353, 22, 1],
+              [348, 22, 1],
+              [362, 21.5, 0],
+              [460.5, 21.5, 0],
+              [460.5, 86.5, 0],
+              [469, 86.5, 1],
+              [476, 86.5, 1],
+              [482, 86.5, 1],
+            ],
+          },
+        ];
+
+        // Zoom-aware curated map labels [x, z, lv, text, sub, minScale, priority]
+        const LABELS = [
+          { x: 11, z: 11, lv: 1, text: 'SEAWALL RD & NO. 9', sub: '6.1', minZ: 0.7, p: 9 },
+          { x: 10.5, z: 25.5, lv: 1, text: 'LIFEGUARD STN', sub: 'START 6.1', minZ: 0.5, p: 10 },
+          {
+            x: 70,
+            z: 27,
+            lv: 1,
+            text: 'PILLOW POINT BOARDWALK WEST',
+            sub: '6.2 · 3 alarmed shops',
+            minZ: 0.5,
+            p: 10,
+          },
+          { x: 30, z: 15, lv: 1, text: 'SURF SHOP', sub: 'A1', minZ: 1.4, p: 6 },
+          { x: 62, z: 15, lv: 1, text: 'TAFFY SHOP', sub: 'A2', minZ: 1.4, p: 6 },
+          { x: 94, z: 15, lv: 1, text: 'POSTCARD', sub: 'A3', minZ: 1.4, p: 6 },
+          { x: 146, z: 19, lv: 1, text: 'PIER SQUARE', sub: '6.3 · 4 Kiosks', minZ: 0.5, p: 10 },
+          {
+            x: 147,
+            z: 52,
+            lv: 1,
+            text: 'OVERLOOK PIER',
+            sub: 'Plush Booth · Tooth Fairy',
+            minZ: 0.7,
+            p: 9,
+          },
+          {
+            x: 179,
+            z: 18.5,
+            lv: 1,
+            text: 'PENNY ARCADE',
+            sub: '6.4 · Bubble + Ducks',
+            minZ: 0.9,
+            p: 8,
+          },
+          { x: 185, z: 8, lv: 1, text: 'BACK SERVICE ALLEY', sub: '6.4', minZ: 1.3, p: 7 },
+          { x: 195, z: 22, lv: 2, text: 'AWNING CATWALK', sub: 'lv2 Perch', minZ: 1.4, p: 7 },
+          {
+            x: 200,
+            z: 34.5,
+            lv: 1,
+            text: 'PARADE FLOAT #2',
+            sub: '6.5 (60 s) · rolls S',
+            minZ: 1.0,
+            p: 9,
+          },
+          { x: 230, z: 27, lv: 1, text: 'EAST TERRACE', sub: '6.6', minZ: 0.8, p: 8 },
+          { x: 263.5, z: 23, lv: 1, text: 'BATHHOUSE', sub: 'CP1 · 6.6', minZ: 0.5, p: 10 },
+          {
+            x: 115,
+            z: 115,
+            lv: 0,
+            text: 'PILLOW POINT OPEN BAY (F.WATER)',
+            sub: 'Unobstructed vista SE toward Tower & Aquarium · Lavender Hush Fog Bank South',
+            minZ: 0.4,
+            p: 9,
+          },
+          {
+            x: 256,
+            z: 84,
+            lv: 0,
+            text: 'PILLOW POINT BEACH',
+            sub: '6.7 · Groynes & Floaties',
+            minZ: 0.5,
+            p: 10,
+          },
+          {
+            x: 245,
+            z: 135,
+            lv: 2,
+            text: 'MAIN LIFEGUARD TOWER',
+            sub: 'lv0/1/2 · Stargazer',
+            minZ: 0.8,
+            p: 9,
+          },
+          {
+            x: 292,
+            z: 165,
+            lv: 0,
+            text: 'EAST COVE (BRUTE ARENA)',
+            sub: '6.8 · Lifeguard "Deep End"',
+            minZ: 0.5,
+            p: 10,
+          },
+          { x: 361, z: 118, lv: 0, text: 'N–S BOAT CHANNEL', sub: '54 m F.WATER', minZ: 0.6, p: 9 },
+          {
+            x: 348,
+            z: 157,
+            lv: 1,
+            text: 'DRAWBRIDGE #5 & WINCH',
+            sub: '6.9 · lv1/lv2',
+            minZ: 0.9,
+            p: 9,
+          },
+          {
+            x: 398,
+            z: 165.5,
+            lv: 1,
+            text: 'LONG SEAFRONT PIER',
+            sub: '6.10 · Catwalk lv0 below',
+            minZ: 0.6,
+            p: 10,
+          },
+          { x: 441.5, z: 100.5, lv: 1, text: 'AQ. GIFT SHOP', sub: 'CP2 · 6.10', minZ: 0.5, p: 10 },
+          {
+            x: 441.5,
+            z: 72,
+            lv: 1,
+            text: 'SHARK TUNNEL',
+            sub: '6.11 · Water Tanks',
+            minZ: 0.8,
+            p: 9,
+          },
+          {
+            x: 397,
+            z: 51,
+            lv: 1,
+            text: 'DEEP-TANK GALLERY',
+            sub: '6.11 · Dark uShade',
+            minZ: 0.7,
+            p: 9,
+          },
+          {
+            x: 346,
+            z: 26,
+            lv: 1,
+            text: 'PLANT WING & OPEN WELL',
+            sub: '6.12–6.13 · 3 Levels · Bilge Pump',
+            minZ: 0.5,
+            p: 10,
+          },
+          { x: 344, z: 10, lv: 1, text: 'PUMP CTRL', sub: 'CP3 · 6.12a', minZ: 0.7, p: 10 },
+          { x: 323, z: 36, lv: 1, text: 'TOUCH-POOL', sub: 'A5 · Fuse #2', minZ: 1.4, p: 7 },
+          { x: 336, z: 31, lv: 0, text: 'CHILLER BASEMENT', sub: 'lv0 · Fuse #3', minZ: 1.0, p: 8 },
+          {
+            x: 412,
+            z: 21.5,
+            lv: 0,
+            text: 'DRAINED HIGHWAY UNDERPASS (E)',
+            sub: '6.14 · lv0 F.TILES under solid lv1 berm',
+            minZ: 0.7,
+            p: 9,
+          },
+          { x: 460.5, z: 58, lv: 0, text: 'UNDERPASS (S)', sub: 'Kiosk A6 · B5', minZ: 0.9, p: 8 },
+          {
+            x: 481.5,
+            z: 86.5,
+            lv: 1,
+            text: 'TICKET HALL',
+            sub: 'END 6.15 · 10×10',
+            minZ: 0.5,
+            p: 10,
+          },
+          { x: 494.5, z: 86.5, lv: 1, text: 'MAIN ST', sub: 'ch6b preview', minZ: 1.0, p: 8 },
+        ];
+
+        // Sidebar Stretch & Step Data
+        const STRETCHES = [
+          {
+            id: 's1',
+            title: 'Stretch 1 · Boardwalk & Parade Float',
+            dist: '~870 m',
+            target: '850–1000 m',
+            box: [0, 0, 278, 82],
+            steps: [
+              {
+                n: '6.1',
+                cls: 'cp',
+                txt: 'Start Safe Room: Lifeguard Station',
+                sub: 'Radio Dot (14,24) → opens #0 · No. 9 outside N window',
+                at: [12, 24],
+              },
+              {
+                n: '6.2',
+                cls: '',
+                txt: 'Boardwalk West & 3 Alarmed Shops',
+                sub: 'Surf (A1), Taffy (A2), Postcard (A3), Burst B1',
+                at: [70, 24],
+              },
+              {
+                n: '6.3',
+                cls: '',
+                txt: 'Pier Square & 4 Staff Tokens',
+                sub: 'Taffy, Photobooth, Ice Cream, Plush Booth (Tooth Fairy) → #1',
+                at: [147, 36],
+              },
+              {
+                n: '6.4',
+                cls: '',
+                txt: 'Penny Arcade & Back Service Alley',
+                sub: 'Bubble Blaster + Ducks, Alarm A4, Burst B2 → Float Cab',
+                at: [186, 16],
+              },
+              {
+                n: '6.5',
+                cls: 'hold',
+                txt: 'Crescendo 1: Parade Float (60 s)',
+                sub: 'Ignition (198,24), Awning Catwalk lv2 → #2 rolls S, #3',
+                at: [198, 27],
+              },
+              {
+                n: '6.6',
+                cls: 'cp',
+                txt: 'CP1 Safe Room: Pierhead Bathhouse',
+                sub: 'Panoramic S window → Beach & Aquarium · closes #3',
+                at: [263, 23],
+              },
+            ],
+          },
+          {
+            id: 's2',
+            title: 'Stretch 2 · Beach, Cove & Seafront Pier',
+            dist: '~888 m',
+            target: '850–1000 m',
+            box: [228, 16, 456, 184],
+            steps: [
+              {
+                n: '6.6b',
+                cls: '',
+                txt: 'Safe-Room Exit: Beach Stairs Gate',
+                sub: 'Latch (269,20) → opens #4, 4-wide stairs down to sand',
+                at: [272, 26],
+              },
+              {
+                n: '6.7',
+                cls: '',
+                txt: 'Pillow Point Beach & Lifeguard Tower',
+                sub: 'Groynes #1/#2, Floatie intro, 3-level Tower (Stargazer)',
+                at: [252, 96],
+              },
+              {
+                n: '6.8',
+                cls: 'brute',
+                txt: 'East Cove · Lifeguard Brute "Deep End"',
+                sub: 'Boxed by cliff/Groyne #3/surf/breakwater → 4-wide Jetty Ramp',
+                at: [296, 164],
+              },
+              {
+                n: '6.9',
+                cls: '',
+                txt: 'Pier Drawbridge & Winch Cabin (lv2)',
+                sub: 'Lever (346,162) lowers #5 across 54 m Boat Channel → #6',
+                at: [346, 165],
+              },
+              {
+                n: '6.10',
+                cls: 'cp',
+                txt: 'CP2 Safe Room: Aquarium Gift Shop',
+                sub: '190 m Pier + Catwalk lv0 + 110 m Promenade · closes #6',
+                at: [441, 100],
+              },
+            ],
+          },
+          {
+            id: 's3',
+            title: 'Stretch 3 · Shark Tunnel & 3-Level Plant',
+            dist: '~940 m',
+            target: '800–950 m',
+            box: [312, 2, 456, 110],
+            steps: [
+              {
+                n: '6.10b',
+                cls: '',
+                txt: 'Safe-Room Exit: Aquarium Bulkhead',
+                sub: 'Release (444,96) → opens #7 into dark gallery',
+                at: [441, 94],
+              },
+              {
+                n: '6.11',
+                cls: '',
+                txt: 'Blue Glass Shark Tunnel & Gallery',
+                sub: 'Recessed F.WATER tanks (lv2 capped) + lv1 uShade darkness',
+                at: [415, 58],
+              },
+              {
+                n: '6.12',
+                cls: '',
+                txt: '3-Level Plant Wing · 3 Pump Fuses',
+                sub: 'Filter Gantry lv2, Touch-Pool lv1 (A5), Chiller lv0 (B4) → #8',
+                at: [338, 28],
+              },
+              {
+                n: '6.12a',
+                cls: 'cp',
+                txt: 'CP3 Safe Room: Pump Control Room',
+                sub: 'Observation window → Bilge Pump & flooded stairs · closes #8',
+                at: [344, 10],
+              },
+            ],
+          },
+          {
+            id: 's4',
+            title: 'Stretch 4 · Bilge Pump, Underpass & Ticket Hall',
+            dist: '~428 m + 75 s',
+            target: '≥300 m + hold',
+            box: [332, 4, 504, 102],
+            steps: [
+              {
+                n: '6.12b',
+                cls: '',
+                txt: 'Safe-Room Exit: Pump Control Latch',
+                sub: 'Latch (349,12) → opens #9 straight to Bilge Pump',
+                at: [352, 12],
+              },
+              {
+                n: '6.13',
+                cls: 'hold',
+                txt: 'Crescendo 2: Bilge Pump (75 s)',
+                sub: 'F.CONCRETE open well overlooked by lv2 Gantry → #10 & #11',
+                at: [348, 22],
+              },
+              {
+                n: '6.14',
+                cls: '',
+                txt: 'Drained Coastal Highway Underpass',
+                sub: 'lv0 F.TILES under solid lv1 berm · Kiosk A6, B5 → Pastel Stairs',
+                at: [446, 56],
+              },
+              {
+                n: '6.15',
+                cls: 'cp',
+                txt: 'Part End: Snoozeland Ticket Hall',
+                sub: 'Exact 10×10 ch6b match facing east onto foggy Main St',
+                at: [484, 86],
+              },
+            ],
+          },
+        ];
+
+        // State
+        let activeStorey = 'all'; // 'all' | '0' | '1' | '2'
+        const layers = {
+          route: true,
+          doors: true,
+          sight: true,
+          traps: true,
+          signs: true,
+          grid: false,
+        };
+        let camX = W / 2,
+          camZ = H / 2,
+          scale = 2.2;
+        let dragging = false,
+          dragSX = 0,
+          dragSY = 0,
+          dragCX = 0,
+          dragCZ = 0;
+
+        const viewport = document.getElementById('viewport');
+        const canvas = document.getElementById('mapCanvas');
+        const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        const readCoords = document.getElementById('readCoords');
+        const readZone = document.getElementById('readZone');
+        const readZoom = document.getElementById('readZoom');
+
+        function resize() {
+          const r = viewport.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          canvas.width = Math.max(1, Math.floor(r.width * dpr));
+          canvas.height = Math.max(1, Math.floor(r.height * dpr));
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          draw();
+        }
+
+        function fitBox(x0, z0, x1, z1, pad = 28) {
+          const r = viewport.getBoundingClientRect();
+          const bw = Math.max(10, x1 - x0),
+            bh = Math.max(10, z1 - z0);
+          scale = Math.min((r.width - pad * 2) / bw, (r.height - pad * 2) / bh);
+          scale = Math.max(0.6, Math.min(28, scale));
+          camX = (x0 + x1) / 2;
+          camZ = (z0 + z1) / 2;
+          draw();
+        }
+
+        function focusPoint(x, z, targetScale = 6.5) {
+          camX = x;
+          camZ = z;
+          scale = targetScale;
+          draw();
+        }
+
+        function worldToScreen(wx, wz) {
+          const r = viewport.getBoundingClientRect();
+          return [r.width / 2 + (wx - camX) * scale, r.height / 2 + (wz - camZ) * scale];
+        }
+        function screenToWorld(sx, sy) {
+          const r = viewport.getBoundingClientRect();
+          return [camX + (sx - r.width / 2) / scale, camZ + (sy - r.height / 2) / scale];
+        }
+
+        function showStorey(lv) {
+          return activeStorey === 'all' || Number(activeStorey) === lv;
+        }
+
+        // Draw rounded rect helper
+        function roundRect(x, y, w, h, rad) {
+          ctx.beginPath();
+          ctx.moveTo(x + rad, y);
+          ctx.arcTo(x + w, y, x + w, y + h, rad);
+          ctx.arcTo(x + w, y + h, x, y + h, rad);
+          ctx.arcTo(x, y + h, x, y, rad);
+          ctx.arcTo(x, y, x + w, y, rad);
+          ctx.closePath();
+        }
+
+        function draw() {
+          const r = viewport.getBoundingClientRect();
+          const vw = r.width,
+            vh = r.height;
+          ctx.clearRect(0, 0, vw, vh);
+          ctx.fillStyle = '#0b121e';
+          ctx.fillRect(0, 0, vw, vh);
+
+          const [mx0, mz0] = worldToScreen(0, 0);
+          const [mx1, mz1] = worldToScreen(W, H);
+
+          // Map border shadow
+          ctx.fillStyle = '#151d2e';
+          ctx.fillRect(mx0, mz0, mx1 - mx0, mz1 - mz0);
+
+          // 1. Draw Zones by Storey order
+          const storeyOrder = activeStorey === 'all' ? [0, 1, 2] : [Number(activeStorey)];
+          for (const lv of storeyOrder) {
+            // If viewing single upper storey, softly ghost lv0 ocean/beach underneath for spatial grounding
+            if (activeStorey !== 'all' && lv > 0) {
+              ctx.save();
+              ctx.globalAlpha = 0.22;
+              for (const z of ZONES) {
+                if (z.lv !== 0) continue;
+                const [x0, y0] = worldToScreen(z.x0, z.z0);
+                const [x1, y1] = worldToScreen(z.x1 + 1, z.z1 + 1);
+                ctx.fillStyle = z.col;
+                ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+              }
+              ctx.restore();
+            }
+            if (activeStorey === '2') {
+              ctx.save();
+              ctx.globalAlpha = 0.28;
+              for (const z of ZONES) {
+                if (z.lv !== 1 || z.kind === 'berm') continue;
+                const [x0, y0] = worldToScreen(z.x0, z.z0);
+                const [x1, y1] = worldToScreen(z.x1 + 1, z.z1 + 1);
+                ctx.fillStyle = z.col;
+                ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+              }
+              ctx.restore();
+            }
+
+            for (const z of ZONES) {
+              if (z.lv !== lv) continue;
+              // In stacked view, hide lv1 solid highway berm slightly translucent so lv0 underpass reads cleanly underneath!
+              const isBermStacked = activeStorey === 'all' && z.kind === 'berm';
+              const isCapStacked = activeStorey === 'all' && z.kind === 'cap';
+              const [x0, y0] = worldToScreen(z.x0, z.z0);
+              const [x1, y1] = worldToScreen(z.x1 + 1, z.z1 + 1);
+              const rw = x1 - x0,
+                rh = y1 - y0;
+              if (x1 < -20 || y1 < -20 || x0 > vw + 20 || y0 > vh + 20) continue;
+
+              ctx.save();
+              if (isBermStacked) {
+                ctx.globalAlpha = 0.28;
+              } else if (isCapStacked) {
+                ctx.globalAlpha = 0.16;
+              } else if (activeStorey === 'all' && lv === 2 && z.kind === 'lv2') {
+                ctx.globalAlpha = 0.88;
+              }
+              ctx.fillStyle = z.col;
+              ctx.fillRect(x0, y0, rw, rh);
+
+              // Subtle texture details when zoomed in enough
+              if (z.kind === 'water' || z.kind === 'tank') {
+                ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+                ctx.lineWidth = 1;
+                const step = Math.max(12, scale * 6);
+                for (let yy = y0 + step * 0.5; yy < y1; yy += step) {
+                  ctx.beginPath();
+                  ctx.moveTo(x0 + 3, yy);
+                  ctx.lineTo(x1 - 3, yy);
+                  ctx.stroke();
+                }
+              }
+              if (z.kind === 'berm') {
+                ctx.strokeStyle = 'rgba(255,243,176,0.45)';
+                ctx.setLineDash([4, 4]);
+                ctx.strokeRect(x0 + 0.5, y0 + 0.5, rw - 1, rh - 1);
+              }
+              if (z.kind === 'safe') {
+                ctx.strokeStyle = '#fff3d6';
+                ctx.lineWidth = Math.max(1.2, Math.min(2.5, scale * 0.35));
+                ctx.strokeRect(x0 + 0.5, y0 + 0.5, rw - 1, rh - 1);
+              }
+              if (z.kind === 'openwell') {
+                ctx.strokeStyle = '#4fd4f0';
+                ctx.lineWidth = 1.6;
+                ctx.setLineDash([5, 3]);
+                ctx.strokeRect(x0 + 0.5, y0 + 0.5, rw - 1, rh - 1);
+              }
+              if (z.kind === 'lv2' && activeStorey === 'all') {
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.2;
+                ctx.strokeRect(x0 + 0.5, y0 + 0.5, rw - 1, rh - 1);
+              }
+              if (z.kind === 'pad') {
+                ctx.strokeStyle = '#f08fb2';
+                ctx.lineWidth = 1.2;
+                ctx.setLineDash([3, 3]);
+                ctx.strokeRect(x0 + 0.5, y0 + 0.5, rw - 1, rh - 1);
+              }
+              ctx.restore();
+            }
+          }
+
+          // 2. Glass Windows
+          for (const g of GLASS) {
+            if (!showStorey(g.lv)) continue;
+            const [x0, y0] = worldToScreen(g.x0, g.z0);
+            const [x1, y1] = worldToScreen(g.x1 + 1, g.z1 + 1);
+            ctx.fillStyle = COL.glass;
+            ctx.fillRect(x0, y0, Math.max(2, x1 - x0), Math.max(2, y1 - y0));
+          }
+
+          // 3. Tile Grid Overlay
+          if (layers.grid) {
+            ctx.save();
+            const major = scale >= 6 ? 10 : 20;
+            const minor = scale >= 10 ? 1 : scale >= 4 ? 5 : 0;
+            if (minor > 0) {
+              ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+              ctx.lineWidth = 1;
+              for (let x = 0; x <= W; x += minor) {
+                const [sx] = worldToScreen(x, 0);
+                if (sx < 0 || sx > vw) continue;
+                ctx.beginPath();
+                ctx.moveTo(sx, mz0);
+                ctx.lineTo(sx, mz1);
+                ctx.stroke();
+              }
+              for (let z = 0; z <= H; z += minor) {
+                const [, sy] = worldToScreen(0, z);
+                if (sy < 0 || sy > vh) continue;
+                ctx.beginPath();
+                ctx.moveTo(mx0, sy);
+                ctx.lineTo(mx1, sy);
+                ctx.stroke();
+              }
+            }
+            ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+            ctx.lineWidth = 1;
+            ctx.font = '10px ui-monospace, monospace';
+            ctx.fillStyle = 'rgba(220,235,255,0.75)';
+            for (let x = 0; x <= W; x += major) {
+              const [sx] = worldToScreen(x, 0);
+              if (sx < -20 || sx > vw + 20) continue;
+              ctx.beginPath();
+              ctx.moveTo(sx, mz0);
+              ctx.lineTo(sx, mz1);
+              ctx.stroke();
+              ctx.fillText(String(x), sx + 2, Math.max(12, mz0 + 11));
+            }
+            for (let z = 0; z <= H; z += major) {
+              const [, sy] = worldToScreen(0, z);
+              if (sy < -20 || sy > vh + 20) continue;
+              ctx.beginPath();
+              ctx.moveTo(mx0, sy);
+              ctx.lineTo(mx1, sy);
+              ctx.stroke();
+              ctx.fillText(String(z), Math.max(4, mx0 + 3), sy - 2);
+            }
+            ctx.restore();
+          }
+
+          // 4. Stairs & Ladders
+          for (const rm of RAMPS) {
+            if (!showStorey(rm.lv) && !showStorey(rm.lv + 1)) continue;
+            const [x0, y0] = worldToScreen(rm.x0, rm.z0);
+            const [x1, y1] = worldToScreen(rm.x1 + 1, rm.z1 + 1);
+            const rw = Math.max(4, x1 - x0),
+              rh = Math.max(4, y1 - y0);
+            ctx.save();
+            ctx.fillStyle = rm.ladder ? '#ffb84a' : '#fff3b0';
+            ctx.fillRect(x0, y0, rw, rh);
+            ctx.strokeStyle = '#1a1226';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x0, y0, rw, rh);
+            // Rise arrow
+            const cx = (x0 + x1) / 2,
+              cy = (y0 + y1) / 2;
+            const dx = rm.dir === '+x' ? 1 : rm.dir === '-x' ? -1 : 0;
+            const dz = rm.dir === '+z' ? 1 : rm.dir === '-z' ? -1 : 0;
+            const len = Math.max(4, Math.min(rw, rh) * 0.45);
+            ctx.strokeStyle = '#1a1226';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx - dx * len, cy - dz * len);
+            ctx.lineTo(cx + dx * len, cy + dz * len);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 5. Sightline Cones Overlay
+          if (layers.sight) {
+            for (const s of SIGHTLINES) {
+              if (!showStorey(s.lv)) continue;
+              const [sx, sy] = worldToScreen(s.x, s.z);
+              const rad = s.len * scale;
+              ctx.save();
+              const grad = ctx.createRadialGradient(sx, sy, 2, sx, sy, rad);
+              grad.addColorStop(0, 'rgba(79,212,240,0.42)');
+              grad.addColorStop(1, 'rgba(79,212,240,0.03)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy);
+              ctx.arc(sx, sy, rad, s.ang - s.spread, s.ang + s.spread);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(79,212,240,0.6)';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // 6. Critical Path Overlay
+          if (layers.route) {
+            for (const rt of ROUTES) {
+              ctx.save();
+              ctx.strokeStyle = rt.col;
+              ctx.lineWidth = Math.max(2, Math.min(4, scale * 0.65));
+              ctx.setLineDash([7, 5]);
+              ctx.lineCap = 'round';
+              ctx.lineJoin = 'round';
+              ctx.beginPath();
+              let started = false;
+              for (let i = 0; i < rt.pts.length; i++) {
+                const [px, pz, plv] = rt.pts[i];
+                const [sx, sy] = worldToScreen(px, pz);
+                if (!started) {
+                  ctx.moveTo(sx, sy);
+                  started = true;
+                } else ctx.lineTo(sx, sy);
+              }
+              ctx.stroke();
+              // Direction chevrons along segments
+              ctx.setLineDash([]);
+              ctx.fillStyle = rt.col;
+              for (let i = 0; i < rt.pts.length - 1; i++) {
+                const [ax, az] = worldToScreen(rt.pts[i][0], rt.pts[i][1]);
+                const [bx, bz] = worldToScreen(rt.pts[i + 1][0], rt.pts[i + 1][1]);
+                const seg = Math.hypot(bx - ax, bz - az);
+                if (seg < 24) continue;
+                const mx = (ax + bx) / 2,
+                  my = (az + bz) / 2;
+                const ang = Math.atan2(bz - az, bx - ax);
+                ctx.save();
+                ctx.translate(mx, my);
+                ctx.rotate(ang);
+                ctx.beginPath();
+                ctx.moveTo(5, 0);
+                ctx.lineTo(-4, -3.5);
+                ctx.lineTo(-4, 3.5);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+              }
+              ctx.restore();
+            }
+          }
+
+          // 7. Doors & Locks Overlay
+          if (layers.doors) {
+            for (const d of DOORS) {
+              if (!showStorey(d.lv)) continue;
+              const [x0, y0] = worldToScreen(d.x0, d.z0);
+              const [x1, y1] = worldToScreen(d.x1 + 1, d.z1 + 1);
+              const rw = Math.max(4, x1 - x0),
+                rh = Math.max(4, y1 - y0);
+              ctx.save();
+              ctx.fillStyle = d.col;
+              ctx.fillRect(x0, y0, rw, rh);
+              ctx.strokeStyle = '#1a1226';
+              ctx.lineWidth = 1.4;
+              ctx.strokeRect(x0, y0, rw, rh);
+              if (scale >= 1.5) {
+                ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+                const tw = ctx.measureText(d.id).width;
+                const cx = (x0 + x1) / 2,
+                  cy = (y0 + y1) / 2;
+                ctx.fillStyle = 'rgba(17,22,34,0.88)';
+                ctx.fillRect(cx - tw / 2 - 3, cy - 7, tw + 6, 13);
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(d.id, cx, cy);
+              }
+              ctx.restore();
+            }
+          }
+
+          // 8. Alarms & Burst/Fake Doors Overlay
+          if (layers.traps) {
+            for (const t of TRAPS) {
+              if (!showStorey(t.lv)) continue;
+              const [sx, sy] = worldToScreen(t.x, t.z);
+              ctx.save();
+              if (t.kind === 'alarm') {
+                const ang = t.dir === '+x' ? 0 : Math.PI / 2;
+                ctx.fillStyle = 'rgba(255,90,90,0.32)';
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.arc(sx, sy, Math.max(8, 3.2 * scale), ang - 0.52, ang + 0.52);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.fillStyle = t.kind === 'car' ? '#ff922b' : '#ff5a5a';
+              ctx.beginPath();
+              ctx.arc(sx, sy, Math.max(3.5, Math.min(6, scale * 0.9)), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#1a1226';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+              if (scale >= 2.2) {
+                ctx.font = '700 9px ui-monospace, monospace';
+                ctx.fillStyle = '#ffd8d8';
+                ctx.textAlign = 'center';
+                ctx.fillText(t.id, sx, sy - 7);
+              }
+              ctx.restore();
+            }
+            for (const b of BURST_DOORS) {
+              if (!showStorey(b.lv)) continue;
+              const [sx, sy] = worldToScreen(b.x, b.z);
+              ctx.save();
+              ctx.fillStyle = b.real ? '#c77dff' : '#8f93a8';
+              ctx.fillRect(sx - 4, sy - 4, 8, 8);
+              ctx.strokeStyle = '#1a1226';
+              ctx.lineWidth = 1.1;
+              ctx.strokeRect(sx - 4, sy - 4, 8, 8);
+              if (scale >= 2.2) {
+                ctx.font = '700 9px ui-monospace, monospace';
+                ctx.fillStyle = b.real ? '#e6c6ff' : '#cfd8e6';
+                ctx.textAlign = 'center';
+                ctx.fillText(b.id, sx, sy - 7);
+              }
+              ctx.restore();
+            }
+          }
+
+          // 9. Way Signs & Pell's Trail Overlay
+          if (layers.signs) {
+            for (const w of WAYSIGNS) {
+              if (!showStorey(w.lv)) continue;
+              const [sx, sy] = worldToScreen(w.x + 0.5, w.z + 0.5);
+              ctx.save();
+              ctx.fillStyle = '#63e6be';
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - 4.5);
+              ctx.lineTo(sx + 4.5, sy);
+              ctx.lineTo(sx, sy + 4.5);
+              ctx.lineTo(sx - 4.5, sy);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = '#1a1226';
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.restore();
+            }
+            for (const p of PELL) {
+              if (!showStorey(p.lv)) continue;
+              const [sx, sy] = worldToScreen(p.x + 0.5, p.z + 0.5);
+              ctx.save();
+              ctx.fillStyle = '#ffd43b';
+              ctx.strokeStyle = '#5a2a5e';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // 10. Step / Objective Badges
+          const placedBoxes = [];
+          const collides = (x, y, w, h) =>
+            placedBoxes.some(
+              (b) => !(x + w < b.x || x > b.x + b.w || y + h < b.y || y > b.y + b.h),
+            );
+
+          for (const p of POIS) {
+            if (!showStorey(p.lv)) continue;
+            const [sx, sy] = worldToScreen(p.x + 0.5, p.z + 0.5);
+            if (sx < -30 || sy < -30 || sx > vw + 30 || sy > vh + 30) continue;
+            ctx.save();
+            ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+            const tw = ctx.measureText(p.badge).width;
+            const bw = Math.max(20, tw + 10),
+              bh = 16;
+            const bx = sx - bw / 2,
+              by = sy - bh / 2;
+            roundRect(bx, by, bw, bh, 8);
+            ctx.fillStyle = p.col;
+            ctx.fill();
+            ctx.strokeStyle = '#1a1226';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.fillStyle = '#1a1226';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(p.badge, sx, sy + 0.5);
+            ctx.restore();
+            placedBoxes.push({ x: bx - 2, y: by - 2, w: bw + 4, h: bh + 4 });
+          }
+
+          // 11. Smart Non-Overlapping Labels (priority-ordered)
+          const sortedLabels = [...LABELS].sort((a, b) => b.p - a.p);
+          for (const lb of sortedLabels) {
+            if (!showStorey(lb.lv)) continue;
+            if (scale < lb.minZ) continue;
+            const [sx, sy] = worldToScreen(lb.x, lb.z);
+            if (sx < -120 || sy < -40 || sx > vw + 120 || sy > vh + 40) continue;
+            ctx.save();
+            ctx.font = '700 11px ui-sans-serif, system-ui, sans-serif';
+            const w1 = ctx.measureText(lb.text).width;
+            ctx.font = '500 9.5px ui-sans-serif, system-ui, sans-serif';
+            const w2 = lb.sub ? ctx.measureText(lb.sub).width : 0;
+            const bw = Math.max(w1, w2) + 12;
+            const bh = lb.sub ? 26 : 16;
+            // Try centered, then nudged above/below if a badge occupies center
+            const offsets = [
+              [0, 0],
+              [0, -22],
+              [0, 22],
+              [0, -36],
+              [0, 36],
+            ];
+            let chosen = null;
+            for (const [ox, oy] of offsets) {
+              const bx = sx - bw / 2 + ox,
+                by = sy - bh / 2 + oy;
+              if (!collides(bx, by, bw, bh)) {
+                chosen = [bx, by];
+                break;
+              }
+            }
+            if (!chosen) {
+              ctx.restore();
+              continue;
+            }
+            const [bx, by] = chosen;
+            placedBoxes.push({ x: bx - 2, y: by - 2, w: bw + 4, h: bh + 4 });
+            roundRect(bx, by, bw, bh, 4);
+            ctx.fillStyle = 'rgba(13,19,31,0.82)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 11px ui-sans-serif, system-ui, sans-serif';
+            ctx.fillStyle = '#fff8e0';
+            ctx.fillText(lb.text, bx + bw / 2, by + 3);
+            if (lb.sub) {
+              ctx.font = '500 9.5px ui-sans-serif, system-ui, sans-serif';
+              ctx.fillStyle = '#99abc9';
+              ctx.fillText(lb.sub, bx + bw / 2, by + 15);
+            }
+            ctx.restore();
+          }
+
+          // Outer map frame
+          ctx.strokeStyle = '#3b4e73';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(mx0, mz0, mx1 - mx0, mz1 - mz0);
+
+          readZoom.textContent = Math.round((scale / 2.2) * 100) + '%';
+        }
+
+        // Hit-test for hover inspector
+        function inspectAt(wx, wz) {
+          const tx = Math.floor(wx),
+            tz = Math.floor(wz);
+          if (tx < 0 || tz < 0 || tx >= W || tz >= H) return null;
+
+          // Check POIs first
+          for (const p of POIS) {
+            if (!showStorey(p.lv)) continue;
+            if (Math.hypot(wx - (p.x + 0.5), wz - (p.z + 0.5)) < Math.max(2.2, 10 / scale)) {
+              return {
+                title: `${p.badge} · ${p.name}`,
+                meta: `Storey ${p.lv} · tile (${p.x}, ${p.z})`,
+                desc: p.info,
+              };
+            }
+          }
+          if (layers.doors) {
+            for (const d of DOORS) {
+              if (!showStorey(d.lv)) continue;
+              if (tx >= d.x0 - 1 && tx <= d.x1 + 1 && tz >= d.z0 - 1 && tz <= d.z1 + 1) {
+                return {
+                  title: `Door ${d.id} · ${d.name}`,
+                  meta: `Storey ${d.lv} · (${d.x0}..${d.x1}, ${d.z0}..${d.z1})`,
+                  desc: d.info,
+                };
+              }
+            }
+          }
+          if (layers.traps) {
+            for (const t of TRAPS) {
+              if (!showStorey(t.lv)) continue;
+              if (Math.hypot(wx - t.x, wz - t.z) < Math.max(2.0, 9 / scale)) {
+                return {
+                  title: t.name,
+                  meta: `Storey ${t.lv} · tile (${Math.floor(t.x)}, ${Math.floor(t.z)})`,
+                  desc: t.info,
+                };
+              }
+            }
+            for (const b of BURST_DOORS) {
+              if (!showStorey(b.lv)) continue;
+              if (Math.hypot(wx - b.x, wz - b.z) < Math.max(2.0, 9 / scale)) {
+                return {
+                  title: b.name,
+                  meta: `Storey ${b.lv} · tile (${Math.floor(b.x)}, ${Math.floor(b.z)})`,
+                  desc: b.real
+                    ? 'Live burst-room candidate (≥13 tiles from safe doors).'
+                    : 'Look-alike fake door matching real burst door.',
+                };
+              }
+            }
+          }
+          if (layers.signs) {
+            for (const p of PELL) {
+              if (!showStorey(p.lv)) continue;
+              if (Math.hypot(wx - (p.x + 0.5), wz - (p.z + 0.5)) < Math.max(2.0, 9 / scale)) {
+                return {
+                  title: p.beat,
+                  meta: `Storey ${p.lv} · tile (${p.x}, ${p.z})`,
+                  desc: p.info,
+                };
+              }
+            }
+            for (const w of WAYSIGNS) {
+              if (!showStorey(w.lv)) continue;
+              if (Math.hypot(wx - (w.x + 0.5), wz - (w.z + 0.5)) < Math.max(2.0, 9 / scale)) {
+                return {
+                  title: `Way Sign: "${w.text}"`,
+                  meta: `Storey ${w.lv} · look: '${w.look}' · (${w.x}, ${w.z})`,
+                  desc: 'Decision-point way sign verified against wall/floor rules.',
+                };
+              }
+            }
+          }
+          for (const rm of RAMPS) {
+            if (!showStorey(rm.lv) && !showStorey(rm.lv + 1)) continue;
+            if (tx >= rm.x0 && tx <= rm.x1 && tz >= rm.z0 && tz <= rm.z1) {
+              return {
+                title: rm.name,
+                meta: `lv ${rm.lv} → ${rm.lv + 1} · rises ${rm.dir}`,
+                desc: rm.ladder ? 'Service ladder (1-tile).' : 'Walkable Brute-safe stair flight.',
+              };
+            }
+          }
+          for (const g of GLASS) {
+            if (!showStorey(g.lv)) continue;
+            if (tx >= g.x0 && tx <= g.x1 && tz >= g.z0 && tz <= g.z1) {
+              return {
+                title: g.name,
+                meta: `Storey ${g.lv} · barrier:glass (solid=1, opaque=0)`,
+                desc: 'Framed glass observation wall / acrylic tank window.',
+              };
+            }
+          }
+          // Zones topmost first
+          const order = activeStorey === 'all' ? [2, 1, 0] : [Number(activeStorey)];
+          for (const lv of order) {
+            for (let i = ZONES.length - 1; i >= 0; i--) {
+              const z = ZONES[i];
+              if (z.lv !== lv) continue;
+              if (activeStorey === 'all' && (z.kind === 'berm' || z.kind === 'cap')) continue;
+              if (tx >= z.x0 && tx <= z.x1 && tz >= z.z0 && tz <= z.z1) {
+                return {
+                  title: z.name,
+                  meta: `Storey ${z.lv} (y=${(z.lv * 4.2).toFixed(1)}m) · ${z.floor} · (${z.x0}..${z.x1}, ${z.z0}..${z.z1})`,
+                  desc: z.note,
+                };
+              }
+            }
+          }
+          return null;
+        }
+
+        // Mouse Pan & Zoom
+        viewport.addEventListener('mousedown', (e) => {
+          dragging = true;
+          viewport.classList.add('dragging');
+          dragSX = e.clientX;
+          dragSY = e.clientY;
+          dragCX = camX;
+          dragCZ = camZ;
+        });
+        window.addEventListener('mouseup', () => {
+          dragging = false;
+          viewport.classList.remove('dragging');
+        });
+        window.addEventListener('mousemove', (e) => {
+          const r = viewport.getBoundingClientRect();
+          const sx = e.clientX - r.left,
+            sy = e.clientY - r.top;
+          if (dragging) {
+            camX = dragCX - (e.clientX - dragSX) / scale;
+            camZ = dragCZ - (e.clientY - dragSY) / scale;
+            draw();
+            tooltip.style.display = 'none';
+            return;
+          }
+          if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) {
+            tooltip.style.display = 'none';
+            return;
+          }
+          const [wx, wz] = screenToWorld(sx, sy);
+          const tx = Math.floor(wx),
+            tz = Math.floor(wz);
+          if (tx >= 0 && tz >= 0 && tx < W && tz < H) {
+            readCoords.textContent = `x: ${tx}, z: ${tz} (${tx * TILE} m, ${tz * TILE} m)`;
+            const hit = inspectAt(wx, wz);
+            if (hit) {
+              readZone.textContent = `${hit.title} — ${hit.meta}`;
+              tooltip.innerHTML = `<div class="tt-title">${hit.title}</div><div class="tt-meta">${hit.meta}</div><div class="tt-desc">${hit.desc}</div>`;
+              tooltip.style.display = 'block';
+              const tw = tooltip.offsetWidth,
+                th = tooltip.offsetHeight;
+              tooltip.style.left = Math.min(r.width - tw - 10, sx + 14) + 'px';
+              tooltip.style.top = Math.min(r.height - th - 10, sy + 14) + 'px';
+            } else {
+              readZone.textContent = 'Empty / air';
+              tooltip.style.display = 'none';
+            }
+          } else {
+            readCoords.textContent = 'outside map';
+            readZone.textContent = 'Hover map to inspect';
+            tooltip.style.display = 'none';
+          }
+        });
+        viewport.addEventListener('mouseleave', () => {
+          tooltip.style.display = 'none';
+        });
+        viewport.addEventListener(
+          'wheel',
+          (e) => {
+            e.preventDefault();
+            const r = viewport.getBoundingClientRect();
+            const sx = e.clientX - r.left,
+              sy = e.clientY - r.top;
+            const [wx, wz] = screenToWorld(sx, sy);
+            const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+            scale = Math.max(0.6, Math.min(28, scale * factor));
+            camX = wx - (sx - r.width / 2) / scale;
+            camZ = wz - (sy - r.height / 2) / scale;
+            draw();
+          },
+          { passive: false },
+        );
+
+        // Toolbar bindings
+        document.querySelectorAll('#storeyGroup button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document
+              .querySelectorAll('#storeyGroup button')
+              .forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeStorey = btn.dataset.storey;
+            draw();
+          });
+        });
+
+        const FOCUS_BOXES = {
+          all: [0, 0, W, H],
+          s1: STRETCHES[0].box,
+          s2: STRETCHES[1].box,
+          s3: STRETCHES[2].box,
+          s4: STRETCHES[3].box,
+        };
+        document.querySelectorAll('#viewGroup button').forEach((btn) => {
+          btn.addEventListener('click', () => fitBox(...FOCUS_BOXES[btn.dataset.focus]));
+        });
+        document.querySelectorAll('#overlayGroup button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const k = btn.dataset.layer;
+            layers[k] = !layers[k];
+            btn.classList.toggle('active', layers[k]);
+            draw();
+          });
+        });
+        document.getElementById('zoomIn').addEventListener('click', () => {
+          scale = Math.min(28, scale * 1.3);
+          draw();
+        });
+        document.getElementById('zoomOut').addEventListener('click', () => {
+          scale = Math.max(0.6, scale / 1.3);
+          draw();
+        });
+        document.getElementById('zoomFit').addEventListener('click', () => fitBox(0, 0, W, H));
+
+        const appEl = document.getElementById('app');
+        const toggleSide = document.getElementById('toggleSide');
+        toggleSide.addEventListener('click', () => {
+          appEl.classList.toggle('collapsed');
+          toggleSide.textContent = appEl.classList.contains('collapsed')
+            ? 'Show Sidebar'
+            : 'Hide Sidebar';
+          setTimeout(resize, 10);
+        });
+
+        // Sidebar Tabs
+        document.querySelectorAll('.side-tabs button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document
+              .querySelectorAll('.side-tabs button')
+              .forEach((b) => b.classList.remove('active'));
+            document.querySelectorAll('.side-pane').forEach((p) => p.classList.remove('active'));
+            btn.classList.add('active');
+            document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+          });
+        });
+
+        // Populate Steps Sidebar
+        const stepsPane = document.getElementById('tab-steps');
+        for (const st of STRETCHES) {
+          const card = document.createElement('div');
+          card.className = 'stretch-card';
+          card.innerHTML = `
+      <div class="stretch-top">
+        <span class="stretch-name">${st.title}</span>
+        <span class="stretch-dist">${st.dist}</span>
+      </div>
+      <div class="stretch-target">Target: ${st.target} · Click header to zoom stretch</div>
+      <div class="step-list"></div>
+    `;
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('.step-item')) return;
+            fitBox(...st.box, 20);
+          });
+          const list = card.querySelector('.step-list');
+          for (const s of st.steps) {
+            const row = document.createElement('div');
+            row.className = 'step-item';
+            row.innerHTML = `<span class="step-num ${s.cls}">${s.n}</span><span class="step-txt">${s.txt}<small>${s.sub}</small></span>`;
+            row.addEventListener('click', () => focusPoint(s.at[0], s.at[1], 7.5));
+            list.appendChild(row);
+          }
+          stepsPane.appendChild(card);
+        }
+
+        // Populate Legend
+        const floorLegend = [
+          [COL.water, 'F.WATER · Bay / Channel'],
+          [COL.waterTank, 'F.WATER · Shark Tanks'],
+          [COL.dirt, 'F.DIRT · Beach / Cove'],
+          [COL.sidewalk, 'F.SIDEWALK · Planks / Pier'],
+          [COL.wood, 'F.WOOD · Indoor Shops'],
+          [COL.arcade, 'F.INTERIOR · Arcade'],
+          [COL.asphalt, 'F.ASPHALT · Rd / Alley'],
+          [COL.safe, 'F.SAFE · Safe Rooms (×5)'],
+          [COL.tiles, 'F.TILES · Shark Tunnel'],
+          [COL.plant, 'F.INTERIOR · Plant / Chiller'],
+          [COL.openWell, 'F.CONCRETE · Open Well'],
+          [COL.gantry, 'F.CONCRETE · Lv2 Gantry'],
+          [COL.underpass, 'F.TILES · Underpass lv0'],
+          [COL.glass, 'barrier:glass · Windows'],
+          [COL.rock, 'WALL.ROCK · Cliffs / Groynes'],
+          ['#c93654', 'Seal Walls (x=168, x=201)'],
+        ];
+        document.getElementById('legendFloors').innerHTML = floorLegend
+          .map(
+            ([c, t]) =>
+              `<div class="leg"><span class="sw" style="background:${c}"></span><span>${t}</span></div>`,
+          )
+          .join('');
+
+        const markerLegend = [
+          ['#ff5a5a', 'Quest Door / Security Alarm'],
+          ['#ffd43b', 'Drawbridge / Tokens / Pell'],
+          ['#f08fb2', 'Parade Float / Ticket Hall'],
+          ['#4fd4f0', 'Sightlines / Pump Fuses'],
+          ['#c77dff', 'Burst Room Door (B1–B5)'],
+          ['#8f93a8', 'Look-alike Fake Door (F1–F6)'],
+          ['#63e6be', 'Way Signs (12 decision pts)'],
+          ['#fff3b0', 'Stairs (yellow) / Ladders (amber)'],
+        ];
+        document.getElementById('legendMarkers').innerHTML = markerLegend
+          .map(
+            ([c, t]) =>
+              `<div class="leg"><span class="sw" style="background:${c}"></span><span>${t}</span></div>`,
+          )
+          .join('');
+
+        document.getElementById('doorList').innerHTML = DOORS.map(
+          (d) =>
+            `<div style="background:var(--panel2);padding:5px 7px;border-radius:5px;border-left:3px solid ${d.col};cursor:pointer" data-dx="${(d.x0 + d.x1) / 2}" data-dz="${(d.z0 + d.z1) / 2}"><b style="color:var(--cream)">${d.id} ${d.name}</b> <span style="color:var(--muted)">(lv${d.lv})</span><div style="color:#cfd9eb">${d.info}</div></div>`,
+        ).join('');
+        document.querySelectorAll('#doorList > div').forEach((el) => {
+          el.addEventListener('click', () =>
+            focusPoint(Number(el.dataset.dx), Number(el.dataset.dz), 9),
+          );
+        });
+
+        window.addEventListener('resize', resize);
+        resize();
+        fitBox(0, 0, W, H);
+      })();
+    </script>
+  </body>
+</html>

@@ -923,7 +923,7 @@ export function buildCull(
     if (y0 < yLo - e) {
       const yb = Math.min(y1, yLo);
       let ok = true;
-      for (let p = slab; ok && p >= 1 && p * STOREY >= yb - e; p--)
+      for (let p = slab; ok && p >= 1 && p * STOREY >= yb - e && p * STOREY > y0 + e; p--)
         ok = through(p === slab ? belowSat : dnSat[p], p * STOREY, x0, z0, x1, z1, yb, y0);
       if (ok) return true;
     }

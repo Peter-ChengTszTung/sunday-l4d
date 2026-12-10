@@ -4,7 +4,7 @@
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, RAMP_DX, RAMP_DZ, isIndoor } from '../../shared/level';
-import { box, trs } from './geo';
+import { box, cylinder, trs } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, sideQuad, aabb, mul, mix3, SLAB_T } from './worldkit';
 import { floorColors } from './ground';
@@ -23,7 +23,12 @@ const RAIL = 0xd4d1e2,
 const STRINGER = 0x4a4662;
 const LADDER = 0xffb84a,
   RUNG = 0xfff1c9;
-const cube = box();
+const PIER_EDGE = 0x7a5b3e,
+  PIER_UNDER = 0x5e442e,
+  PILING = 0x6b4f35,
+  TIDE = 0x263845;
+const cube = box(),
+  cyl = cylinder(10);
 
 /** A box from point a to point b, `w` wide (level, across the run) and `t` thick: for anything that leans. */
 function bar(
@@ -79,6 +84,9 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     { levels, WH, wall, look, base, top } = ctx.S;
   const floorBase = floorColors(ctx.theme);
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
+  const coastal = def.id === 'ch6a' || def.id === 'ch6b';
+  const pierEdgeC = rgb(PIER_EDGE),
+    pierUnderC = rgb(PIER_UNDER);
 
   // ------------------------------------------------- slab edges and railings
   // A floor that ends in open air gets a kerb along the edge (the full slab thickness where the slab
@@ -112,7 +120,11 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
                     !isIndoor(look[n - WH]) &&
                     !(!out && wall[m - WH] && top[m - WH] >= yb - 0.01);
                   const rail = !def.ramp[n] && L.adj[n * 4 + d] < 0;
-                  k = 1 + (hangs ? 1 : 0) + (rail ? 2 : 0);
+                  const timber =
+                    coastal &&
+                    lv === 1 &&
+                    (def.floor[n - WH] === F.WATER || def.floor[n] === F.SIDEWALK);
+                  k = 1 + (hangs ? 1 : 0) + (rail ? 2 : 0) + (timber ? 4 : 0);
                 }
               }
             }
@@ -126,6 +138,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
                 yb,
                 (kind - 1) & 1,
                 (kind - 1) & 2,
+                ((kind - 1) & 4) !== 0,
               );
               start = -1;
             }
@@ -145,6 +158,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     yb: number,
     hangs: number,
     rail: number,
+    timber = false,
   ): void {
     const b = horiz
       ? batchFor((lo + hi) / 2, e - side * 0.1)
@@ -173,7 +187,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
         t = 0.02;
       const solid = newGeo(),
         hull = newGeo();
-      put(solid, edgeC, lo, hi, c0, c1, y0, y1);
+      put(solid, timber ? pierEdgeC : edgeC, lo, hi, c0, c1, y0, y1);
       put(
         hull,
         [1, 1, 1],
@@ -193,9 +207,21 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     const posts = [lo + 0.09];
     for (let a = lo + T; a < hi - 0.5; a += T) posts.push(a);
     posts.push(hi - 0.09);
-    for (const a of posts) b.add(cube, POST, at(a, yb + 0.62, 0.1, 1.04, 0.1), 'box', 0.018);
-    b.add(cube, RAIL, at((lo + hi) / 2, yb + 1.14, hi - lo, 0.1, 0.13), 'box', 0.02);
-    b.add(cube, RAIL, at((lo + hi) / 2, yb + 0.62, hi - lo, 0.06, 0.06), 'none');
+    for (const a of posts)
+      b.add(cube, timber ? PIER_UNDER : POST, at(a, yb + 0.62, 0.1, 1.04, 0.1), 'box', 0.018);
+    b.add(
+      cube,
+      timber ? PIER_EDGE : RAIL,
+      at((lo + hi) / 2, yb + 1.14, hi - lo, 0.1, 0.13),
+      'box',
+      0.02,
+    );
+    b.add(
+      cube,
+      timber ? PIER_EDGE : RAIL,
+      at((lo + hi) / 2, yb + 0.62, hi - lo, 0.06, 0.06),
+      'none',
+    );
   }
 
   // ---------------------------------------------------------------- undersides
@@ -219,8 +245,8 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
   // at chunk borders), with an ink hull; all of it hangs under the underside, inside the slab's own footprint.
   for (let lv = 1; lv < levels; lv++) {
     const yu = lv * STOREY - SLAB_T,
-      beamC = mul(underC, 0.8),
-      edgeBeamC = mul(rgb(EDGE), 0.8),
+      beamC = mul(coastal && lv === 1 ? pierUnderC : underC, 0.8),
+      edgeBeamC = mul(coastal && lv === 1 ? pierEdgeC : rgb(EDGE), 0.8),
       t = 0.018;
     const box = (c: V3, x0: number, z0: number, x1: number, z1: number, d: number) => {
       const solid = newGeo(),
@@ -293,9 +319,11 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
           x0 = x * T,
           z0 = z * T,
           yu = yb - SLAB_T;
+        const timberUnder =
+          coastal && lv === 1 && (def.floor[n - WH] === F.WATER || def.floor[n] === F.SIDEWALK);
         quad(
           g,
-          underC,
+          timberUnder ? pierUnderC : underC,
           [0, -1, 0],
           [x0, yu, z0, x0 + T, yu, z0, x0 + T, yu, z0 + T, x0, yu, z0 + T],
         );
@@ -305,10 +333,106 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
             const ax = x + [1, -1, 0, 0][di],
               az = z + [0, 0, 1, -1][di];
             if (inb(ax, az) && !def.air[lv * WH + az * W + ax]) continue;
-            sideQuad(g, edgeC, x, z, di, yu, yb);
+            sideQuad(g, timberUnder ? pierEdgeC : edgeC, x, z, di, yu, yb);
           }
         batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
       }
+
+  // ------------------------------------------------ coastal timber pilings
+  // Over F.WATER in ch6a/ch6b, ground every overhanging lv 1 pier / offshore platform on creosote timber pilings
+  // with wet tide bands and diagonal X-bracing. Skips drawbridge leaves, props, and walkable lv 0 catwalks.
+  if (coastal && levels > 1) {
+    const bridgeCell = new Uint8Array(WH);
+    for (const d of def.doors) {
+      if (d.kind !== 'bridge' || d.lv !== 1) continue;
+      for (let z = Math.max(0, d.z0); z <= Math.min(H - 1, d.z1); z++)
+        for (let x = Math.max(0, d.x0); x <= Math.min(W - 1, d.x1); x++) bridgeCell[z * W + x] = 1;
+    }
+    const deckAt = (x: number, z: number): boolean => {
+      if (!inb(x, z)) return false;
+      const c = z * W + x,
+        n1 = WH + c;
+      if (bridgeCell[c]) return false;
+      return def.floor[n1] !== F.NONE || (wall[n1] === 1 && Math.abs(base[n1] - STOREY) < 0.01);
+    };
+    const waterUnder = (x: number, z: number): boolean => {
+      if (!inb(x, z)) return false;
+      const c = z * W + x;
+      return (
+        def.floor[c] === F.WATER &&
+        !wall[c] &&
+        !def.propCell[c] &&
+        !def.ramp[c] &&
+        !def.ramp[WH + c] &&
+        deckAt(x, z)
+      );
+    };
+    const yBot = -0.5,
+      yTop = STOREY - SLAB_T - 0.02,
+      hPost = yTop - yBot;
+    /** 1 = interior piling, 2 = perimeter piling (candidate for X-bracing). */
+    const piling = new Uint8Array(WH);
+    for (let z = 0; z < H; z++)
+      for (let x = 0; x < W; x++) {
+        if (!waterUnder(x, z)) continue;
+        const eN = !deckAt(x, z - 1),
+          eS = !deckAt(x, z + 1),
+          eW = !deckAt(x - 1, z),
+          eE = !deckAt(x + 1, z);
+        const edgeH = eN || eS,
+          edgeV = eW || eE;
+        const perim = edgeH || edgeV;
+        const corner = edgeH && edgeV;
+        const place = perim
+          ? corner || (edgeH && x % 3 === 0) || (edgeV && z % 3 === 0)
+          : x % 4 === 0 && z % 4 === 0;
+        if (!place) continue;
+        piling[z * W + x] = perim ? 2 : 1;
+        const cx = (x + 0.5) * T,
+          cz = (z + 0.5) * T,
+          b = batchFor(cx, cz);
+        // Creosote timber cylinder, dark barnacle/wet waterline band, and deck cap pad
+        b.add(
+          cyl,
+          PILING,
+          trs(cx, yBot + hPost / 2, cz, 0, 0, 0, 0.22, hPost, 0.22),
+          'smooth',
+          0.022,
+        );
+        b.add(cyl, TIDE, trs(cx, 0.06, cz, 0, 0, 0, 0.242, 0.64, 0.242), 'none');
+        b.add(cube, PIER_UNDER, trs(cx, yTop - 0.11, cz, 0, 0, 0, 0.64, 0.22, 0.64), 'box', 0.015);
+      }
+    // Diagonal timber X-bracing between adjacent perimeter pilings (2..3 tiles apart over open F.WATER)
+    for (let z = 0; z < H; z++)
+      for (let x = 0; x < W; x++) {
+        if (piling[z * W + x] !== 2) continue;
+        for (const [dx, dz] of [
+          [1, 0],
+          [0, 1],
+        ] as const) {
+          for (let step = 2; step <= 3; step++) {
+            const nx = x + dx * step,
+              nz = z + dz * step;
+            if (!inb(nx, nz) || piling[nz * W + nx] !== 2) continue;
+            let clear = true;
+            for (let s = 1; s < step && clear; s++) {
+              const mx = x + dx * s,
+                mz = z + dz * s;
+              if (piling[mz * W + mx] || !waterUnder(mx, mz)) clear = false;
+            }
+            if (!clear) break;
+            const ax = (x + 0.5) * T,
+              az = (z + 0.5) * T,
+              bx = (nx + 0.5) * T,
+              bz = (nz + 0.5) * T;
+            const bb = batchFor((ax + bx) / 2, (az + bz) / 2);
+            bb.add(cube, PIER_UNDER, bar(ax, 0.5, az, bx, yTop - 0.35, bz, 0.11, 0.11), 'none');
+            bb.add(cube, PIER_UNDER, bar(ax, yTop - 0.35, az, bx, 0.5, bz, 0.11, 0.11), 'none');
+            break;
+          }
+        }
+      }
+  }
 
   // ----------------------------------------------------------- stairs, ladders
   for (const r of def.ramps) {

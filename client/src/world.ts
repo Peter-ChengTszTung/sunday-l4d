@@ -3454,40 +3454,86 @@ export function buildWorld(L: Level): World {
           bx(0xc9cfe0, -hl + 2.05, 2.3, sz * (deep / 2 - 0.12), 0.14, 2.4, 0.14, 0.02);
         wheels([-hl + 1.0, hl - 1.6, hl - 0.6]);
       } else if (d.look === 'float') {
-        // Snoozle Parade Float barricade: pastel-pink/gold chassis, bunting trim, teal cab, star arch & giant sheep mascot.
+        // Snoozle Parade Float barricade: pastel-pink/gold chassis, scalloped bunting, teal cab with headlamps &
+        // roof loudspeaker rack, side starter box, star arch & giant sheep mascot.
+        bx(0x2b2540, 0, 0.34, 0, len - 0.5, 0.24, deep - 0.45, 0.02);
         bx(0xffd6e3, 0, 0.82, 0, len - 0.15, 0.85, deep - 0.08);
         bx(0xfff3b0, 0, 1.28, 0, len, 0.12, deep);
+        bx(0xffd43b, 0, 0.46, 0, len - 0.12, 0.08, deep - 0.04, 0);
+        // Scalloped rose bunting along both flanks
         for (const sz of [-1, 1]) {
-          const n = Math.max(3, Math.floor(len / 1.1));
-          for (let i = 0; i < n; i++)
-            bx(
+          const n = Math.max(4, Math.floor(len / 1.0));
+          for (let i = 0; i < n; i++) {
+            const xk = -hl + ((i + 0.5) / n) * (len - 0.2);
+            bx(0xf08fb2, xk, 0.82, sz * (deep / 2 - 0.01), (len / n) * 0.68, 0.38, 0.06, 0);
+            b.add(
+              ball,
               0xf08fb2,
-              -hl + ((i + 0.5) / n) * (len - 0.2),
-              0.82,
-              sz * (deep / 2 - 0.01),
-              (len / n) * 0.65,
-              0.38,
-              0.06,
-              0,
+              trs(xk, 0.62, sz * (deep / 2 + 0.01), 0, 0, 0, (len / n) * 0.32, 0.16, 0.05),
+              'none',
             );
+          }
         }
-        bx(0x2bb3c2, -hl + 0.85, 1.72, 0, 1.5, 0.8, deep * 0.72);
-        bx(0x1a1226, -hl + 0.08, 1.78, 0, 0.05, 0.44, deep * 0.56, 0);
-        // Star arch & plush sheep mascot atop the float deck
-        for (const sz of [-1, 1]) bx(0xf08fb2, -0.1, 1.98, sz * (deep * 0.36), 0.14, 1.32, 0.14);
-        bx(0xfff3b0, -0.1, 2.66, 0, 0.18, 0.16, deep * 0.82);
-        b.add(ball, 0xf4f0ff, trs(0.65, 1.82, 0, 0, 0, 0, 0.72, 0.55, 0.68), 'smooth', 0.03);
-        b.add(ball, 0xcdb8ff, trs(0.25, 2.34, 0, 0, 0, 0, 0.36, 0.34, 0.36), 'smooth', 0.025);
-        b.add(ball, 0xf4f0ff, trs(0.4, 2.52, 0, 0, 0, 0, 0.38, 0.22, 0.36), 'smooth', 0.025);
-        for (const sz of [-1, 1])
+        // Forward teal driver cab (-X nose leads the way it rolls) + windscreen + twin warm headlamps
+        const cabX = -hl + 0.9;
+        bx(0x2bb3c2, cabX, 1.72, 0, 1.6, 0.86, deep * 0.74);
+        bx(0xfff3b0, cabX, 2.18, 0, 1.68, 0.08, deep * 0.78, 0.02);
+        bx(0x1a1226, -hl + 0.08, 1.78, 0, 0.05, 0.46, deep * 0.58, 0);
+        bx(0x7ec8e3, -hl + 0.06, 1.9, 0, 0.02, 0.16, deep * 0.52, 0);
+        for (const sz of [-1, 1]) {
+          bx(0xfff3a8, -hl - 0.01, 0.92, sz * (deep * 0.32), 0.08, 0.22, 0.26, 0);
+          bx(0x1a1226, cabX, 1.78, sz * (deep * 0.375), 0.9, 0.4, 0.03, 0);
+        }
+        // Roof loudspeaker rack: steel crossbar + twin angled megaphone horns broadcasting parade jingle
+        bx(0x3a3554, cabX, 2.28, 0, 0.14, 0.16, deep * 0.62, 0.015);
+        for (const sz of [-1, 1]) {
           b.add(
-            ball,
-            0xf7b2d9,
-            trs(0.25, 2.34, sz * 0.42, 0, 0, 0, 0.12, 0.08, 0.2),
+            cone,
+            0xfff3b0,
+            trs(cabX - 0.12, 2.48, sz * (deep * 0.22), 0, 0, Math.PI / 2, 0.22, 0.46, 0.22),
             'smooth',
             0.02,
           );
-        wheels([-hl + 1.0, hl - 1.0]);
+          b.add(
+            cyl,
+            0x2b2540,
+            trs(cabX - 0.34, 2.48, sz * (deep * 0.22), 0, 0, Math.PI / 2, 0.18, 0.04, 0.18),
+            'none',
+          );
+        }
+        // Rear/flank starter control box (+X tail end facing alley ignition alcove)
+        bx(0x54506e, hl - 0.35, 1.48, 0, 0.5, 0.56, deep * 0.46, 0.02);
+        bx(0xffd43b, hl - 0.08, 1.32, 0, 0.04, 0.1, deep * 0.38, 0);
+        bx(0x4fd4f0, hl - 0.08, 1.56, 0, 0.04, 0.16, deep * 0.24, 0);
+        // Star arch & gold star finials atop the float deck
+        for (const sz of [-1, 1]) {
+          bx(0xf08fb2, -0.1, 1.98, sz * (deep * 0.36), 0.14, 1.32, 0.14);
+          b.add(
+            ball,
+            0xffd43b,
+            trs(-0.1, 2.74, sz * (deep * 0.36), 0, 0, 0, 0.15, 0.15, 0.15),
+            'smooth',
+            0.015,
+          );
+        }
+        bx(0xfff3b0, -0.1, 2.66, 0, 0.18, 0.16, deep * 0.82);
+        // Giant reclining Snoozle sheep mascot sculpture on the rear deck (+X)
+        b.add(ball, 0xf4f0ff, trs(0.85, 1.84, 0, 0, 0, 0, 0.82, 0.58, 0.72), 'smooth', 0.03);
+        b.add(ball, 0xf4f0ff, trs(1.35, 1.88, -0.32, 0, 0, 0, 0.44, 0.4, 0.42), 'smooth', 0.025);
+        b.add(ball, 0xf4f0ff, trs(1.35, 1.88, 0.32, 0, 0, 0, 0.44, 0.4, 0.42), 'smooth', 0.025);
+        b.add(ball, 0xcdb8ff, trs(0.35, 2.38, 0, 0, 0, 0, 0.38, 0.36, 0.38), 'smooth', 0.025);
+        b.add(ball, 0xf4f0ff, trs(0.5, 2.58, 0, 0, 0, 0, 0.4, 0.24, 0.38), 'smooth', 0.025);
+        for (const sz of [-1, 1]) {
+          b.add(
+            ball,
+            0xf7b2d9,
+            trs(0.35, 2.38, sz * 0.44, 0, 0, 0, 0.12, 0.08, 0.22),
+            'smooth',
+            0.02,
+          );
+          b.add(ball, 0x8f61bd, trs(0.0, 2.42, sz * 0.14, 0, 0, 0, 0.04, 0.04, 0.09), 'none');
+        }
+        wheels([-hl + 1.1, hl - 1.1]);
       } else {
         cabAt(0x3fa56b);
         bx(0x8a5a3c, 1.05, 1.05, 0, len - 2.5, 0.22, deep, 0.03);

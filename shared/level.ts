@@ -249,7 +249,13 @@ export type PropLook =
   /** Cloud Monorail freight loco on 'bus'. */
   | 'monorail'
   /** Giant smiling Snoozle mascot statue on a tiered plinth, on 'pillar'. */
-  | 'snoozle';
+  | 'snoozle'
+  /** Marine-teal centrifugal bilge pump on 'gen' (ch6a). */
+  | 'bilgepump'
+  /** Round creosote timber piling stilt on 'pillar' (ch6a Lifeguard Tower). */
+  | 'stilt'
+  /** Coral/kelp/shark-ray aquarium reef cluster on 'rock' (ch6a Shark Tunnel tanks). */
+  | 'tankreef';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */

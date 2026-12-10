@@ -258,8 +258,8 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   // height, half a texel in u); alpha says how many storeys down the lit floor is (1 = this one).
   uniform sampler2D uLightMap; uniform vec2 uLightScale; uniform vec3 uLightLv;
   uniform float uCeil; uniform vec3 uCeilLight;
-  // A dark zone (setShade): metres x0, z0, x1, z1, and what the world light (not the torch) is scaled by inside it.
-  uniform vec4 uShade; uniform float uShadeK;
+  // A dark zone (setShade): metres x0, z0, x1, z1, y0..y1, indoor-only flag, and what the world light (not the torch) is scaled by inside it.
+  uniform vec4 uShade; uniform vec2 uShadeY; uniform float uShadeIn; uniform float uShadeK;
   ${FOG}
   // Four hard steps: the whole "cel" look lives in this function.
   float band(float x) { return x < 0.25 ? 0.37 : x < 0.5 ? 0.65 : x < 0.75 ? 0.9 : 1.0; }
@@ -300,14 +300,17 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     light = mix(light, uCeilLight + uLampCool * 0.5 * edge(0.86, 0.025, lm.b), uCeil);
     // Inside the dark zone everything but the flashlight dims (an empty zone, the default, touches nothing).
     vec2 inZone = step(uShade.xy, vW.xz) * step(vW.xz, uShade.zw);
-    light *= mix(1.0, uShadeK, inZone.x * inZone.y * uTorchUse);
+    float inY = step(uShadeY.x, vW.y) * step(vW.y, uShadeY.y);
+    float inShade = inZone.x * inZone.y * inY * mix(1.0, 1.0 - smoothstep(0.15, 0.45, lm.r), uShadeIn) * uTorchUse;
+    light *= mix(1.0, uShadeK, inShade);
     // Flashlights: yours, then any teammates' beams that are on (shared code above, so they look the same).
     // Each beam is only worked out when it is on (uTorchOn is 0 or 1, so the sum is the same as weighting by it).
     vec3 torch = vec3(0.0);
     if (uTorchOn > 0.5) torch = beam(uTorchPos, uTorchDir, n);
     for (int i = 0; i < ${MATE_TORCHES}; i++) { if (i >= uMateCount) break; torch += beam(uMateTorch[i].xyz, uMateDir[i], n); }
-    // uTorchK: how much the beam counts in this chapter's light (atmo.ts): next to nothing in daylight.
-    torch *= uTorchUse * uTorchK;
+    // uTorchK: how much the beam counts in this chapter's light (atmo.ts): next to nothing in daylight, boosted inside a dark zone.
+    float effTorch = mix(uTorchK, max(uTorchK, 0.82), inShade);
+    torch *= uTorchUse * effTorch;
     // The beam lights a surface as if it were no paler than 0.92 (hue kept), so white paint and glass do not burn out.
     float bm = max(base.r, max(base.g, base.b));
     // A little of the lamp colour is added outright so warm pools still show on dark, cool asphalt.
@@ -725,8 +728,15 @@ scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
  * A dark zone: inside the rect (metres, x0, z0, x1, z1) all the world light (ambient, moonlight, lamps, ceiling light) is
  * scaled by `k`; the flashlight is untouched. Null: none. Set per world (atmo.ts Look.shade).
  */
-export function setShade(rect: [number, number, number, number] | null, k = 1): void {
+export function setShade(
+  rect: [number, number, number, number] | null,
+  k = 1,
+  yRange?: [number, number],
+  indoorOnly = false,
+): void {
   scope.resolve('uShade').setValue(rect ?? [0, 0, -1, -1]);
+  scope.resolve('uShadeY').setValue(yRange ?? [-1e6, 1e6]);
+  scope.resolve('uShadeIn').setValue(rect && indoorOnly ? 1 : 0);
   scope.resolve('uShadeK').setValue(rect ? k : 1);
 }
 setShade(null);

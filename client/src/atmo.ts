@@ -50,7 +50,15 @@ interface Look {
   warmR?: number;
   zones?: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[];
   sun?: boolean;
-  shade?: { x0: number; z0: number; x1: number; z1: number; k: number };
+  shade?: {
+    x0: number;
+    z0: number;
+    x1: number;
+    z1: number;
+    k: number;
+    yRange?: [number, number];
+    indoorOnly?: boolean;
+  };
 }
 const LOOK: Record<string, Look> = {
   ch1: { torch: 0.9 },
@@ -91,13 +99,13 @@ const HUSH_BANK = 0xb9a6ee,
 const BANK_AT: Record<string, number> = {
   ch5a: Math.PI / 4,
   ch5b: Math.PI / 2,
-  ch6a: Math.PI * 0.55,
+  ch6a: Math.PI * 0.48,
   ch6b: Math.PI * 0.75,
 };
 const lookOf = (ctx: Ctx): Look =>
   LOOK[ctx.def.id] ?? (ctx.theme.time === 'day' ? DAY_LOOK : DEFAULT_LOOK);
 const AQUA_STYLE = AREA_STYLES.findIndex((s) => s.name === 'aquarium');
-/** World-metre bounds of any Aquarium named area per storey so ch6a keeps its glass hall dim and cyan-lit. */
+/** World-metre bounds of any Aquarium named area on storey 1 so ch6a keeps its glass hall dim and cyan-lit. */
 function aquariumZones(
   ctx: Ctx,
 ): { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] {
@@ -106,7 +114,8 @@ function aquariumZones(
     S = closedStoreys(ctx).S,
     areas = areaMap(ctx.def, S),
     out: { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] = [];
-  for (let lv = 0; lv < S.levels; lv++) {
+  if (S.levels > 1) {
+    const lv = 1;
     let x0 = W,
       z0 = H,
       x1 = -1,
@@ -919,11 +928,21 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         if (z.x1 > x1) x1 = z.x1;
         if (z.z1 > z1) z1 = z.z1;
       }
-      return { x0, z0, x1, z1, k: 0.42 };
+      return {
+        x0,
+        z0,
+        x1,
+        z1,
+        k: 0.38,
+        yRange: [STOREY - 0.1, 2 * STOREY - 0.05] as [number, number],
+        indoorOnly: true,
+      };
     })();
   setShade(
     aquaShade ? [aquaShade.x0, aquaShade.z0, aquaShade.x1, aquaShade.z1] : null,
     aquaShade?.k,
+    aquaShade?.yRange,
+    aquaShade?.indoorOnly,
   );
 
   const light = bakeLightMap(ctx);

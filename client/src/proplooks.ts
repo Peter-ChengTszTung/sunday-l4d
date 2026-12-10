@@ -2959,54 +2959,317 @@ export function drawPropLook(
       return true;
     }
     case 'lifeguard': {
-      // Stilted boardwalk lifeguard tower: timber deck/locker, cream cabin, teal slant roof, porch rail, buoy, "01" sign.
+      // Boardwalk lifeguard watch cabin: axes matched to faceOut() (local X along width, -Z front).
+      // On an elevated playable tower deck (lv >= 1), sits flush as a full watch booth (no double stilts);
+      // on ground sand (lv === 0), stands on short timber stilts with front steps.
+      if (p.type !== 'cabin') return false;
       faceOut();
-      const w = Math.min(wid - 0.15, 3.6),
-        l = Math.min(len - 0.15, 3.6);
-      // Solid timber base locker (keeps sight/PROP_TOP consistent) + protruding corner pilings
-      B(0x8a5a3c, 0, 0.55, 0.15, w - 0.5, 1.1, l - 0.7, 'box');
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1])
-          B(0x5a3a24, sx * (w * 0.44), 0.62, sz * (l * 0.44), 0.22, 1.24, 0.22, 'box');
-      // Timber lookout deck + front boardwalk steps (-Z)
-      B(0xc89d6c, 0, 1.16, 0, w, 0.14, l, 'box');
-      for (let i = 0; i < 4; i++)
-        B(0xb08456, 0, 0.16 + i * 0.25, -l / 2 - 0.45 + i * 0.15, w * 0.52, 0.12, 0.32, 'box');
-      // Porch railing
-      for (const sx of [-1, 1]) B(0xf4dfb4, sx * (w * 0.44), 1.6, -l * 0.36, 0.1, 0.76, 0.1, 'box');
-      B(0xf4dfb4, 0, 1.94, -l * 0.45, w * 0.9, 0.09, 0.09, 'box');
-      // Cream clapboard watch cabin (up to 2.55m) + shutters + teal pitched roof
-      const cw = w * 0.78,
-        cl = l * 0.62,
-        cz = l * 0.14;
-      B(0xf4dfb4, 0, 1.86, cz, cw, 1.32, cl, 'box');
-      for (const y of [1.45, 1.85, 2.25]) B(0xd8c094, 0, y, cz, cw + 0.04, 0.05, cl + 0.04, 'none');
-      B(DK, 0, 1.98, cz - cl / 2 - 0.02, cw * 0.68, 0.48, 0.04, 'none');
-      for (const sx of [-1, 1])
-        B(DK, sx * (cw / 2 + 0.02), 1.98, cz, 0.04, 0.48, cl * 0.56, 'none');
-      B(0x2bb3c2, 0, 2.66, cz - 0.08, cw + 0.45, 0.22, cl + 0.55, 'box');
-      B(0x1f8c99, 0, 2.86, cz - 0.08, cw * 0.7, 0.2, cl * 0.7, 'box');
-      // Bright orange rescue ring buoy on front wall + "01" station plate
+      const rotY = p.rot !== undefined ? Math.abs(Math.sin(p.rot)) > 0.5 : p.d > p.w;
+      const fx = (rotY ? p.d : p.w) * T,
+        fz = (rotY ? p.w : p.d) * T;
+      const w = Math.min(fx - 0.16, 5.8),
+        l = Math.min(fz - 0.16, 4.0);
+      const elevated = lv0 >= 1;
+      const cw = w * (elevated ? 0.86 : 0.78),
+        cl = l * (elevated ? 0.72 : 0.62),
+        cz = l * (elevated ? 0.08 : 0.14);
+      const cabBase = elevated ? 0.14 : 1.2;
+      const cabH = elevated ? 2.08 : 1.32;
+      const cabMid = cabBase + cabH / 2;
+      if (elevated) {
+        // Flush timber sill & front lookout porch apron
+        B(0x8a5a3c, 0, 0.07, 0, w * 0.94, 0.14, l * 0.92, 'box');
+        // Porch railing along the front apron (-Z)
+        for (const sx of [-1, 1])
+          B(0xf4dfb4, sx * (w * 0.44), 0.56, -l * 0.42, 0.1, 0.84, 0.1, 'box');
+        B(0xf4dfb4, 0, 0.96, -l * 0.42, w * 0.9, 0.09, 0.09, 'box');
+      } else {
+        // Solid timber base locker + protruding corner pilings + front beach steps (-Z)
+        B(0x8a5a3c, 0, 0.55, 0.15, w - 0.5, 1.1, l - 0.7, 'box');
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            B(0x5a3a24, sx * (w * 0.44), 0.62, sz * (l * 0.44), 0.22, 1.24, 0.22, 'box');
+        B(0xc89d6c, 0, 1.16, 0, w, 0.14, l, 'box');
+        for (let i = 0; i < 4; i++)
+          B(0xb08456, 0, 0.16 + i * 0.25, -l / 2 - 0.45 + i * 0.15, w * 0.52, 0.12, 0.32, 'box');
+        for (const sx of [-1, 1])
+          B(0xf4dfb4, sx * (w * 0.44), 1.6, -l * 0.36, 0.1, 0.76, 0.1, 'box');
+        B(0xf4dfb4, 0, 1.94, -l * 0.45, w * 0.9, 0.09, 0.09, 'box');
+      }
+      // Cream clapboard watch cabin + wraparound dark-tinted observation windows + coastal-teal hipped roof
+      B(0xf4dfb4, 0, cabMid, cz, cw, cabH, cl, 'box');
+      const bandYs = elevated ? [0.55, 0.95, 1.35, 1.85] : [1.45, 1.85, 2.25];
+      for (const y of bandYs) B(0xd8c094, 0, y, cz, cw + 0.04, 0.05, cl + 0.04, 'none');
+      const winY = cabBase + cabH * 0.62,
+        winH = elevated ? 0.68 : 0.48;
+      // Front lookout window + pale sky glint + mullions
+      B(0x1f2842, 0, winY, cz - cl / 2 - 0.02, cw * 0.76, winH, 0.04, 'none');
+      B(
+        0x7ec8e3,
+        0,
+        winY + winH * 0.24,
+        cz - cl / 2 - 0.045,
+        cw * 0.72,
+        winH * 0.24,
+        0.015,
+        'none',
+      );
+      B(0xfff3b0, 0, winY - winH / 2 - 0.04, cz - cl / 2 - 0.04, cw * 0.82, 0.07, 0.08, 'none');
+      for (const sx of [-1, 1]) {
+        B(0x1f2842, sx * (cw / 2 + 0.02), winY, cz, 0.04, winH, cl * 0.62, 'none');
+        B(
+          0x7ec8e3,
+          sx * (cw / 2 + 0.045),
+          winY + winH * 0.24,
+          cz,
+          0.015,
+          winH * 0.24,
+          cl * 0.58,
+          'none',
+        );
+      }
+      // Coastal-teal hipped overhang roof (within PROP_TOP.cabin = 2.62 m when elevated)
+      const roofY = cabBase + cabH + 0.12;
+      B(
+        0x2bb3c2,
+        0,
+        roofY,
+        cz - (elevated ? 0.2 : 0.08),
+        cw + 0.55,
+        0.2,
+        cl + (elevated ? 0.85 : 0.55),
+        'box',
+      );
+      B(
+        0x1f8c99,
+        0,
+        roofY + 0.18,
+        cz - (elevated ? 0.14 : 0.08),
+        cw * 0.74,
+        0.18,
+        cl * 0.74,
+        'box',
+      );
+      // Coral-red rescue ring buoy + torpedo buoy + "01" station plate on front wall
+      const frontZ = cz - cl / 2 - 0.06,
+        badgeY = elevated ? 0.82 : 1.65;
       b.add(
         ring(0.14, 0.28, 14),
         0xff5a5a,
-        at(trs(cw * 0.34, 1.65, cz - cl / 2 - 0.06, Math.PI / 2, 0, 0)),
+        at(trs(cw * 0.34, badgeY, frontZ, Math.PI / 2, 0, 0)),
         'none',
       );
       b.add(
         ring(0.14, 0.285, 14),
         0xfff8f4,
-        at(trs(cw * 0.34, 1.65, cz - cl / 2 - 0.07, Math.PI / 2, 0, 0, 0.35, 1, 0.35)),
+        at(trs(cw * 0.34, badgeY, frontZ - 0.012, Math.PI / 2, 0, 0, 0.35, 1, 0.35)),
         'none',
+      );
+      // Orange-red torpedo rescue buoy slung diagonally on left-front porch
+      b.add(
+        cyl,
+        0xff5a5a,
+        at(trs(-cw * 0.36, badgeY, frontZ - 0.03, 0, 0, 0.42, 0.08, 0.62, 0.08)),
+        'smooth',
+        0.015,
       );
       kit?.sign(
         '01',
-        at(trs(-cw * 0.22, 1.68, cz - cl / 2 - 0.05, 0, Math.PI, 0)),
-        0.55,
-        0.35,
+        at(trs(-cw * 0.08, badgeY + 0.04, frontZ + 0.01, 0, Math.PI, 0)),
+        0.58,
+        0.36,
         0x1a1226,
         0xfff3b0,
       );
+      return true;
+    }
+    case 'bilgepump': {
+      // Heavy industrial marine bilge pump on a 1x1 'gen' (<= 1.4 m): cast-iron volute drum, finned motor,
+      // flanged cyan pipes with red gate valves, brass pressure dial & amber strobe beacon.
+      if (p.type !== 'gen') return false;
+      faceOut();
+      const TEAL = 0x2b6e78,
+        CYAN = 0x2bb3c2,
+        RED = 0xe8413c;
+      // Steel sump skid + hazard base band
+      B(0x3a3554, 0, 0.07, 0, 1.56, 0.14, 1.36, 'box', 0.025);
+      B(0xffd43b, 0, 0.08, -0.695, 1.44, 0.09, 0.02, 'none');
+      for (let i = -2; i <= 2; i++) B(DK, i * 0.28, 0.08, -0.71, 0.11, 0.09, 0.015, 'none');
+      // Centrifugal volute pump drum (left) + bolted flange ring
+      b.add(
+        cyl,
+        TEAL,
+        at(trs(-0.24, 0.56, 0.06, Math.PI / 2, 0, 0, 0.4, 0.54, 0.4)),
+        'smooth',
+        0.025,
+      );
+      b.add(
+        cyl,
+        0x1e4d6b,
+        at(trs(-0.24, 0.56, -0.22, Math.PI / 2, 0, 0, 0.43, 0.07, 0.43)),
+        'none',
+      );
+      b.add(cyl, 0x1e4d6b, at(trs(-0.24, 0.56, 0.34, Math.PI / 2, 0, 0, 0.43, 0.07, 0.43)), 'none');
+      // Finned electric impeller motor (right) coupled to volute
+      b.add(
+        cyl,
+        STEEL,
+        at(trs(0.38, 0.5, 0.06, 0, 0, Math.PI / 2, 0.25, 0.62, 0.25)),
+        'smooth',
+        0.02,
+      );
+      for (const fx of [0.16, 0.29, 0.42, 0.55])
+        b.add(cyl, 0x54506e, at(trs(fx, 0.5, 0.06, 0, 0, Math.PI / 2, 0.275, 0.04, 0.275)), 'none');
+      // Swept intake & discharge pipes + flanges + twin red handwheel gate valves
+      for (const [px, pz] of [
+        [-0.44, -0.18],
+        [-0.04, 0.28],
+      ] as const) {
+        C(CYAN, px, 0.88, pz, 0.11, 0.56, 'smooth', 0.02);
+        C(0x54506e, px, 1.06, pz, 0.15, 0.06, 'none');
+        C(0x54506e, px, 1.18, pz, 0.03, 0.14, 'none');
+        b.add(ring(0.08, 0.16, 12), RED, at(trs(px, 1.25, pz)), 'none');
+        B(RED, px, 1.25, pz, 0.28, 0.03, 0.03, 'none');
+      }
+      // Discharge header bar linking the risers
+      b.add(
+        cyl,
+        CYAN,
+        at(trs(-0.24, 0.96, 0.06, 0, 0, Math.PI / 2, 0.09, 0.56, 0.09)),
+        'smooth',
+        0.015,
+      );
+      // Front pressure control console + brass dial + glowing cyan status strip
+      B(0x54506e, 0.36, 0.86, -0.44, 0.56, 0.52, 0.26, 'box', 0.02);
+      disc(ID, BRASS, 0.22, 0.94, -0.585, 0.11, 0.03, 'smooth');
+      disc(ID, CREAM, 0.22, 0.94, -0.602, 0.085, 0.015);
+      b.add(cube, RED, at(trs(0.24, 0.96, -0.614, 0, 0, -0.65, 0.018, 0.08, 0.01)), 'none');
+      lit(cube, 0x4fd4f0, trs(0.49, 0.94, -0.58, 0, 0, 0, 0.16, 0.14, 0.02));
+      // Top amber warning strobe beacon
+      C(DK, -0.24, 1.12, 0.06, 0.11, 0.08, 'none');
+      lit(ball, 0xffa94d, trs(-0.24, 1.24, 0.06, 0, 0, 0, 0.1, 0.12, 0.1));
+      const bp = at(trs(-0.24, 1.32, 0.06)).getTranslation();
+      kit?.blink(bp.x, bp.y, bp.z, 1.4, 0xffa94d);
+      return true;
+    }
+    case 'stilt': {
+      // Round creosote timber piling stilt on 'pillar' (Lifeguard Tower corners on beach sand):
+      // no parking-garage yellow stripes; timber column, iron bolting collars, sand mound & deck capital.
+      if (p.type !== 'pillar') return false;
+      const ph = STOREY - 0.02;
+      const rPost = Math.min(0.32, wid * 0.22);
+      // Sand mound collar around piling foot
+      C(0xe8d098, 0, 0.08, 0, rPost + 0.24, 0.16, 'smooth', 0.015);
+      // Weathered dark base + creosote timber column
+      C(0x4e3826, 0, 0.36, 0, rPost + 0.02, 0.72, 'none');
+      C(0x6b4f35, 0, ph / 2, 0, rPost, ph - 0.04, 'smooth', 0.025);
+      // Dark iron bolting bands
+      for (const by of [1.25, ph - 0.48]) C(DK, 0, by, 0, rPost + 0.03, 0.12, 'none');
+      // Heavy timber capital bracket supporting the slab underside above
+      B(0x5a3e28, 0, ph - 0.16, 0, rPost * 2.7, 0.28, rPost * 2.7, 'box', 0.02);
+      return true;
+    }
+    case 'tankreef': {
+      // Recessed Aquarium Shark Tunnel reef assembly on 'rock' inside F.WATER tank bays:
+      // seabed boulders, pastel coral heads, tall swaying kelp blades, hovering shark/manta silhouette & cyan caustic glow.
+      if (p.type !== 'rock') return false;
+      const h1 = hash2(p.x * 13 + 7, p.z * 17 + 3),
+        h2 = hash2(p.x * 29 + 5, p.z * 11 + 19),
+        CORALS = [0xff8fa3, 0xffd43b, 0x2bb3c2, 0xf08fb2, 0xffa94d];
+      // Deep seabed boulders rooted down below WATER_Y (-0.24 m)
+      E(0x1f3f58, 0, 0.18, 0, wid * 0.42, 0.48, len * 0.42, 'smooth', 0.03);
+      E(
+        0x28516e,
+        (h1 - 0.5) * 0.5,
+        0.36,
+        (h2 - 0.5) * 0.5,
+        wid * 0.28,
+        0.42,
+        len * 0.28,
+        'smooth',
+        0.025,
+      );
+      // Vibrant coral heads atop the reef rocks
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + h1 * 4,
+          rad = 0.32 + hash2(p.x + i * 5, p.z + i * 3) * 0.32,
+          cc = CORALS[Math.floor(hash2(p.x * 3 + i, p.z * 7 + i) * CORALS.length)];
+        if (i % 2 === 0)
+          E(
+            cc,
+            Math.cos(a) * rad,
+            0.68 + (i % 3) * 0.14,
+            Math.sin(a) * rad,
+            0.24,
+            0.22 + (i === 0 ? 0.12 : 0),
+            0.24,
+            'smooth',
+            0.02,
+          );
+        else
+          b.add(
+            cone,
+            cc,
+            at(trs(Math.cos(a) * rad, 0.85, Math.sin(a) * rad, 0.12, a, -0.1, 0.16, 0.65, 0.16)),
+            'smooth',
+            0.015,
+          );
+      }
+      // Tall kelp blades framing the tank depth
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + h2 * 5,
+          rad = 0.42 + (i % 2) * 0.24,
+          kh = 1.85 + hash2(p.x + i * 11, p.z + i * 7) * 1.15;
+        b.add(
+          cube,
+          i % 2 ? 0x1f7a72 : 0x2a9d8f,
+          at(
+            trs(
+              Math.cos(a) * rad,
+              0.25 + kh / 2,
+              Math.sin(a) * rad,
+              0.08 * Math.sin(a),
+              a,
+              0.1 * Math.cos(a),
+              0.14,
+              kh,
+              0.03,
+            ),
+          ),
+          'none',
+        );
+      }
+      // Suspended marine silhouette (reef shark or manta ray) cruising mid-tank at y = 2.2..2.9 m
+      const sy = 2.25 + h1 * 0.65,
+        syaw = h2 * Math.PI * 2;
+      const sf = (m: pc.Mat4) => at(trs(0, sy, 0, 0, syaw, 0).mul(m));
+      if (h1 < 0.55) {
+        // Reef shark silhouette: sleek navy torpedo body, pale underbelly, dorsal, pectoral & tail fins
+        b.add(ball, 0x18304d, sf(trs(0, 0, 0, 0, 0, 0, 0.22, 0.2, 0.92)), 'smooth', 0.02);
+        b.add(ball, 0x7ec8e3, sf(trs(0, -0.09, 0.04, 0, 0, 0, 0.17, 0.12, 0.72)), 'none');
+        b.add(cone, 0x18304d, sf(trs(0, 0.28, -0.05, -0.32, 0, 0, 0.06, 0.36, 0.18)), 'none');
+        for (const sx of [-1, 1])
+          b.add(
+            cube,
+            0x18304d,
+            sf(trs(sx * 0.32, -0.06, -0.1, 0, sx * -0.4, sx * -0.25, 0.42, 0.04, 0.2)),
+            'none',
+          );
+        b.add(cone, 0x18304d, sf(trs(0, 0.12, 0.96, 0.45, 0, 0, 0.04, 0.44, 0.16)), 'none');
+      } else {
+        // Gliding manta ray silhouette: broad diamond wings, pale underside, whip tail
+        b.add(ball, 0x18304d, sf(trs(0, 0, 0, 0, 0, 0, 0.85, 0.09, 0.56)), 'smooth', 0.02);
+        b.add(ball, 0x8fd3ff, sf(trs(0, -0.05, 0.02, 0, 0, 0, 0.65, 0.06, 0.42)), 'none');
+        b.add(
+          cyl,
+          0x18304d,
+          sf(trs(0, -0.02, 0.82, Math.PI / 2, 0, 0, 0.025, 0.78, 0.025)),
+          'none',
+        );
+      }
+      // Overhead cyan caustic bar + blue tank glow halo
+      lit(cube, 0x4fd4f0, trs(0, 3.55, 0, 0, 0, 0, wid * 0.65, 0.08, len * 0.65));
+      halo(0, 1.85, 0, 3.2, 0x4fd4f0, 0.72);
       return true;
     }
     case 'carousel': {

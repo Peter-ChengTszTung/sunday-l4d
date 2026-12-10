@@ -1,18 +1,25 @@
 // Chapter 6, part 1: "Daydream" — The Boardwalk. 1:30 p.m., hard coastal sun turning toward offshore sea fog.
-// Brief: docs/campaign2.md, "Part 1: The Boardwalk" (steps 6.1 to 6.15). Look spec: docs/ch6-look-spec.md.
+// Brief: docs/campaign2.md, "Part 1: The Boardwalk" (steps 6.1 to 6.15).
+// Look: docs/ch6-look-spec.md. Contract: docs/ch6-contract.md. Floorplan: docs/ch6a-floorplan.html.
 //
-// Three storeys (levels = 3):
-//   Storey 0 (y = 0):   Pillow Point Beach (sand & wet-sand surf), sea & boat channel (F.WATER), lower fisherman's
-//                       catwalk under the pier, Seafront Aquarium chiller basement, and the flooded highway underpass.
-//   Storey 1 (y = 4.2): Seawall road (Dot's No. 9), Pillow Point Boardwalk & pastel shops, Pier Square kiosks, Penny
-//                       Arcade & back alley, wedged Snoozle Parade Float, Pierhead Bathhouse, jetty drawbridge & long
-//                       pier, Seafront Aquarium gift shop, blue glass shark tunnel, concourse, touch-pool store,
-//                       Aquarium Pump Control Room (CP3), and the Snoozeland Ticket Hall (part-end safe room).
-//   Storey 2 (y = 8.4): Shop-awning catwalk above the parade float pinch, Main Lifeguard Tower cab, drawbridge winch
-//                       cabin, and the Aquarium overhead filter gantry.
+// Three storeys (W = 504, H = 184, levels = 3; 1 tile = 2 m, STOREY = 4.2 m):
+//   Storey 0 (y = 0):   Open coastal bay & N-S Boat Channel (F.WATER), Pillow Point Beach & East Cove (F.DIRT),
+//                       concrete groynes, Fisherman's Catwalk under the pier, Chiller Basement (F.INTERIOR),
+//                       and the L-shaped Drained Coastal Highway Underpass (F.TILES under solid lv1 highway berm).
+//   Storey 1 (y = 4.2): Seawall Road (Dot's No. 9), Lifeguard Station (start), Pillow Point Boardwalk & 3 alarmed
+//                       pastel shops, Pier Square & 4 kiosks + Overlook Pier, Penny Arcade & Back Service Alley,
+//                       wedged Snoozle Parade Float & East Terrace, Pierhead Bathhouse (CP1), Drawbridge & Long
+//                       Seafront Pier, Aquarium Gift Shop (CP2), Blue Glass Shark Tunnel & Deep-Tank Gallery
+//                       (recessed F.WATER tanks capped on lv2), Plant Wing & F.CONCRETE open well + Touch-Pool
+//                       Store + Pump Control Room (CP3), Snoozeland Entrance Pavilion & 10x10 Ticket Hall (end)
+//                       facing east onto foggy Main Street preview (matching ch6b).
+//   Storey 2 (y = 8.4): Photobooth Awning Perch, Awning Catwalk overlooking the Parade Float, Main Lifeguard
+//                       Tower Cab Deck, Drawbridge Winch Cabin, and Aquarium Filter Gantry + Locker ringing
+//                       the open Plant Wing well.
 //
-// Tile coordinates: x grows east, z grows south. Yaw 0 = +z (south), PI/2 = +x (east), -PI/2 = -x (west), PI = -z (north).
-import { LevelBuilder, F, WALL, hash2, type Theme } from '../level';
+// Tile coordinates: x grows east, z grows south. Yaw 0 = +z (S), PI/2 = +x (E), -PI/2 = -x (WEST), PI = -z (N).
+import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
+import { STOREY } from '../constants';
 
 export const META = {
   id: 'ch6a',
@@ -33,11 +40,13 @@ const CREAM = '#fff3b0',
   TEAL = '#2bb3c2',
   GOLD = '#ffd43b',
   RED = '#ff5a5a',
-  CYAN = '#4fd4f0';
-const STOREY_H = 4.2;
+  CYAN = '#4fd4f0',
+  SLATE = '#cfd8e6';
 const CARS = [0xffd6e3, 0xfff3b0, 0x2bb3c2, 0xf08fb2, 0xc7e8e4, 0xf7caa8, 0xe8e3f0, 0x9cd8e4];
+const SAND_ROCK = 0xe8d098;
+const STOREY_H = STOREY;
 
-/** 1:30 p.m. hard coastal sun: butter-cream horizon, turquoise sky, clear afternoon air, lavender fog bank offshore. */
+/** 1:30 p.m. hard coastal sun: butter-cream horizon, turquoise sky, clear air, lavender fog bank offshore. */
 const THEME: Theme = {
   time: 'day',
   sky: [0xfff3b0, 0x8ad6eb, 0x2b8ac4],
@@ -47,14 +56,14 @@ const THEME: Theme = {
   buildings: [0xfff3b0, 0xffd6e3, 0x2bb3c2, 0xf7caa8, 0xc7e8e4, 0xf08fb2, 0xe8e3f0],
   floors: {
     [F.ASPHALT]: 0x626576,
-    [F.CONCRETE]: 0xb2bac7,
-    [F.SIDEWALK]: 0xc89d6c, // Sun-bleached outdoor boardwalk & pier planks (F.WOOD is indoor/roofed)
+    [F.CONCRETE]: 0xaeb7c6,
+    [F.SIDEWALK]: 0xc89d6c, // Sun-bleached outdoor boardwalk, pier & catwalk timber planks
     [F.SAFE]: 0xf4dfb4,
     [F.DIRT]: 0xf2dfaa, // Bright white-cream beach sand
     [F.GRASS]: 0x9cc476,
-    [F.WATER]: 0x2e9ab8, // Sunlit coastal surf
+    [F.WATER]: 0x2e9ab8, // Sunlit coastal surf & deep bay
     [F.INTERIOR]: 0xf3e2da,
-    [F.WOOD]: 0x9b7454, // Indoor timber (shops, arcade, bathhouse trim)
+    [F.WOOD]: 0x9b7454, // Indoor shop & kiosk timber
     [F.TILES]: 0xcfe6ee, // Aquarium & underpass tiles
   },
 };
@@ -63,15 +72,32 @@ const INTRO =
   '1:30 p.m. At the county line the convoy turned north for the reception camp, and Dot turned the No. 9 south into the edge of the fog. Sand and sleepwalkers choke the sea wall road at Pillow Point, so she parks outside the boardwalk lifeguard station and the team goes on foot. The afternoon sun is fierce, the sea fog sits waiting just off the pier, and Snoozeland lies beyond the aquarium.';
 
 export function build() {
-  const W = 368,
-    H = 124;
+  const W = 504,
+    H = 184;
   const b = new LevelBuilder(W, H, 3);
 
+  const R = (x0: number, z0: number, x1: number, z1: number, lv?: number): Rect =>
+    lv !== undefined ? { x0, z0, x1, z1, lv } : { x0, z0, x1, z1 };
+  const bldg = (x0: number, z0: number, x1: number, z1: number, h = STOREY_H) => {
+    b.fill(x0, z0, x1, z1);
+    b.walls(x0, z0, x1, z1, WALL.BUILDING, h);
+  };
+  const rock = (x0: number, z0: number, x1: number, z1: number, h = STOREY_H) => {
+    b.fill(x0, z0, x1, z1);
+    b.walls(x0, z0, x1, z1, WALL.ROCK, h);
+  };
+  /** Hollow 1-tile perimeter wall ring around interior (x0..x1, z0..z1) on current storey. */
+  const wallBox = (x0: number, z0: number, x1: number, z1: number, h = STOREY_H) => {
+    bldg(x0, z0, x1, z0, h);
+    bldg(x0, z1, x1, z1, h);
+    bldg(x0, z0, x0, z1, h);
+    bldg(x1, z0, x1, z1, h);
+  };
   let ci = 0;
   const car = (x: number, z: number, w = 2, d = 1, color?: number) => {
     b.prop('car', x, z, w, d, {
       color: color ?? CARS[ci++ % CARS.length],
-      rot: (w > d ? Math.PI / 2 : 0) + (hash2(x, z) - 0.5) * 0.14,
+      rot: (w > d ? Math.PI / 2 : 0) + (hash2(x, z) - 0.5) * 0.12,
     });
   };
   const lightbox = (
@@ -81,883 +107,1551 @@ export function build() {
     text: string,
     o: { w: number; h: number; y: number; color: number; color2: number },
   ) => b.deco('lightbox', x, z, { rot, text, ...o });
+  const clue = (x: number, z: number, rot: number, text: string, y?: number) =>
+    b.deco('trail', x, z, { rot, text, y });
 
-  // Baseline storey-0 wall height 8.4 m (2 storeys) under landward buildings/blocks so Sight and arch.ts match cleanly;
-  // seaward of z = 33 is open beach (F.DIRT) and surf (F.WATER), leaving the seawall cleanly clamped under the z = 32 boardwalk!
-  b.walls(0, 0, W - 1, H - 1, WALL.BUILDING, 8.4);
-  for (let z = 0; z <= 3; z++)
-    for (let x = 0; x < W; x++)
-      b.walls(x, z, x, z, WALL.BUILDING, 7 + Math.floor(hash2(Math.floor(x / 3), z) * 3) * 2.2);
+  // =========================================================================
+  // 0. STOREY 0 — FULL COASTAL BASELINE, BAY, BEACH, COVE, CHANNEL, CATWALK,
+  //    CHILLER BASEMENT & DRAINED HIGHWAY UNDERPASS
+  // =========================================================================
+  b.level(0);
+  // Global 4.2 m coastal rock plinth so untouched cells NEVER default to 7-13.6 m buildings.
+  b.walls(0, 0, W - 1, H - 1, WALL.ROCK, STOREY_H);
 
-  // ------------------------------------------------------------------
-  // 0. Storey 0 terrain: seawall, Pillow Point Beach, surf/boat channel, lower fisherman's catwalk, chiller basement, underpass
-  // ------------------------------------------------------------------
-  // Stone seawall foundation along z = 32 (clamped cleanly to 4.2 m directly beneath the z = 32 boardwalk floor).
-  b.walls(0, 32, 315, 32, WALL.ROCK, 8.4);
+  // Open coastal bay (west of Pillow Point Beach), south ocean, and real N-S Boat Channel + East Sea.
+  b.carve(0, 32, 235, H - 1, F.WATER);
+  b.carve(236, 179, W - 1, H - 1, F.WATER);
+  b.carve(348, 70, W - 1, H - 1, F.WATER);
 
-  // Pillow Point Beach (x 4..306, z 33..73): continuous bright sand from west seawall to Aquarium seawall (x 307).
-  b.carve(4, 33, 306, 73, F.DIRT);
-  // Coastal surf & boat channel (z 74..123 across the beach & pier span).
-  b.carve(0, 74, W - 1, H - 1, F.WATER);
-  // Scalloped wet-sand / surf shoreline along z 72..73 so Floaties wade visually out of shallow surf.
+  // Re-fill solid landward east headland & Snoozeland park headland bedrock.
+  rock(358, 0, 450, 61, STOREY_H);
+  rock(451, 0, W - 1, 100, STOREY_H);
+  // Flat 4.2 m dark slate asphalt sub-base under Main Street preview (arch.ts roofTops).
+  bldg(488, 80, 501, 93, STOREY_H);
+
+  // Elevated coastal headland cliffs framing the north harbour cove and beach east flank.
+  b.walls(277, 0, 317, 69, WALL.ROCK, 10.0);
+  b.walls(277, 70, 320, 149, WALL.ROCK, 8.4);
+  // Continuous stone seawall supporting the z = 31 boardwalk edge.
+  b.walls(0, 31, 276, 31, WALL.ROCK, STOREY_H);
+  // Solid seawall pier plinth under the Parade Float's 6-tile south landing pad (199..200, 32..37).
+  rock(199, 32, 200, 37, STOREY_H);
+
+  // --- Pillow Point Beach (6.7, lv 0) ---
+  b.carve(236, 32, 276, 152, F.DIRT);
+  // Scalloped shallow surf inlets along west beach edge so Floaties wade out of water.
+  for (const [z0, z1] of [
+    [46, 55],
+    [78, 89],
+    [114, 124],
+  ])
+    b.carve(236, z0, 238, z1, F.WATER);
+  // Concrete Groynes #1 & #2 attached to east cliff (x = 277), 24 m open surfside pass at x = 236..247.
+  rock(248, 64, 276, 65, 2.0);
+  rock(248, 104, 276, 105, 2.0);
+
+  // Bathhouse Beach Stairs (4-wide, rises -z onto lv 1 Seaside Terrace z = 28).
+  b.stairs(271, 29, 274, 31, '-z', F.SIDEWALK);
+
+  // Main Lifeguard Tower base on sand (4 corner timber stilts + stair + ladder up to lv 1).
+  for (const [sx, sz] of [
+    [242, 132],
+    [247, 132],
+    [242, 137],
+    [247, 137],
+  ])
+    b.prop('pillar', sx, sz, 1, 1, { look: 'stilt', color: 0x6b4f35 });
+  b.stairs(243, 129, 244, 131, '+z', F.SIDEWALK);
+  b.ladder(246, 138, '-z', F.SIDEWALK);
+  // Timber X-bracing trusses beneath the lifeguard tower deck.
+  b.deco('truss', 242.5, 132.5, { x1: 247.5, z1: 132.5, y: 2.4, color: 0x6b4f35 });
+  b.deco('truss', 242.5, 137.5, { x1: 247.5, z1: 137.5, y: 2.4, color: 0x6b4f35 });
+
+  // Beach storytelling props: pastel huts along cliff, cabanas, overturned kayaks, driftwood, rocks.
+  for (const [hx, hz, col] of [
+    [270, 42, 0xffd6e3],
+    [270, 76, 0xfff3b0],
+    [270, 114, 0x2bb3c2],
+  ])
+    b.prop('cabin', hx, hz, 3, 2, { look: 'beachhut', color: col, rot: WEST });
+  for (const [tx, tz, col] of [
+    [258, 40, 0xf08fb2],
+    [262, 54, 0x2bb3c2],
+    [254, 72, 0xfff3b0],
+    [262, 86, 0xffd6e3],
+    [256, 114, 0x2bb3c2],
+    [264, 126, 0xf08fb2],
+  ])
+    b.prop('tent', tx, tz, 2, 2, { color: col });
+  // Overturned kayaks & driftwood logs + beach boulders + beach loungers & cabanas
+  for (const [bx, bz, col] of [
+    [242, 42, 0xff5a5a],
+    [241, 72, 0x2bb3c2],
+    [243, 98, 0xffd43b],
+    [241, 126, 0xf08fb2],
+    [256, 36, 0xfff3b0],
+    [264, 60, 0xffd6e3],
+    [250, 76, 0x2bb3c2],
+    [260, 96, 0xfff3b0],
+    [252, 118, 0xffd6e3],
+    [264, 134, 0x2bb3c2],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: col });
+  for (const [lx, lz] of [
+    [252, 48],
+    [254, 82],
+    [258, 120],
+    [244, 58],
+    [244, 92],
+  ])
+    b.prop('tank', lx, lz, 3, 1, { look: 'logs', color: 0x9b7b56 });
+  for (const [rx, rz] of [
+    [246, 62],
+    [246, 66],
+    [246, 102],
+    [246, 106],
+    [266, 36],
+    [268, 92],
+    [268, 138],
+    [274, 54],
+    [274, 86],
+    [274, 128],
+    [240, 38],
+    [240, 110],
+  ])
+    b.prop('rock', rx, rz, 1, 1, { color: 0x8d8694 });
+  for (const [cx, cz] of [
+    [264, 48],
+    [250, 96],
+    [266, 120],
+    [258, 50],
+    [262, 70],
+    [256, 108],
+    [266, 144],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0xc89d6c });
+  for (const [tx, tz, col] of [
+    [252, 60, 0xffd6e3],
+    [252, 100, 0xfff3b0],
+    [258, 140, 0x2bb3c2],
+  ])
+    b.prop('tent', tx, tz, 2, 2, { color: col });
+  b.pick('ammo', 268, 45);
+  b.pick('medkit', 268, 79);
+  b.pick('duck', 268, 117);
+  b.pick('vitamins', 252, 74);
+  b.pick('ammo', 258, 124);
+  b.label('PILLOW POINT BEACH', 256, 84, 24, CREAM, S);
+  b.label('LIFEGUARD TOWER', 245, 141, 14, TEAL, S);
+  b.waysign('post', 270, 35, S, { text: 'PIER', color: 0x2bb3c2 });
+  // Beach lighting + Pell Beats 2 & 3 + Sleeper trail #5
+  for (const [lx, lz] of [
+    [272, 34],
+    [248, 64],
+    [248, 104],
+  ])
+    b.lamp(lx, lz);
+  b.trail(240, 70, E);
+  clue(248, 126, S, 'prints');
+  clue(243, 128, S, 'slipper');
+
+  // --- East Cove — Lifeguard Brute Arena (6.8, lv 0) ---
+  b.carve(238, 152, 336, 178, F.DIRT);
+  // Shallow surf edges along south rim of East Cove.
   for (const [x0, x1] of [
-    [134, 142],
-    [160, 170],
-    [190, 202],
-    [224, 236],
-    [258, 270],
-    [288, 300],
-  ]) {
-    b.carve(x0, 72, x1, 73, F.WATER);
-  }
-  // Solid Aquarium foundation under the Plant Wing / Ticket Hall / East shops (clamped to 4.2 m under storey-1 floors).
-  b.walls(283, 34, 366, 74, WALL.BUILDING, 8.4);
-  b.walls(249, 4, 267, 22, WALL.BUILDING, 8.4);
+    [268, 282],
+    [298, 314],
+  ])
+    b.carve(x0, 176, x1, 178, F.WATER);
+  // Concrete Groyne #3 attached to north cliff (z = 150), boxing west edge of East Cove.
+  rock(254, 151, 255, 165, 2.0);
+  // 4-tile-wide Timber Jetty Ramp rising +x from East Cove onto lv 1 Drawbridge Apron (x = 337).
+  b.stairs(333, 164, 336, 167, '+x', F.SIDEWALK);
 
-  // Concrete groynes dividing the beach into surf coves (2.0 m low rock walls, open pass around ends).
-  const groyne = (x: number, z0: number, z1: number) => {
-    b.fill(x, z0, x + 1, z1);
-    b.walls(x, z0, x + 1, z1, WALL.ROCK, 2.0);
-  };
-  groyne(278, 33, 65); // Groyne 1: meets seawall at z 32, walk south around z 66..71
-  groyne(242, 42, 73); // Groyne 2: walk north around z 35..41
-  groyne(174, 33, 65); // Groyne 3: meets seawall at z 32, walk south around z 66..71
-  groyne(148, 42, 73); // Groyne 4: walk north around z 35..41 (guards east approach to Lifeguard Brute cove)
+  // Brute-safe cover islands (wide 6+ tile lanes around every obstacle).
+  for (const [tx, tz, col] of [
+    [268, 158, 0xfff3b0],
+    [288, 169, 0x2bb3c2],
+    [308, 157, 0xf08fb2],
+  ])
+    b.prop('tent', tx, tz, 2, 2, { color: col });
+  for (const [bx, bz, col] of [
+    [264, 168, 0xffd6e3],
+    [280, 156, 0xfff3b0],
+    [300, 168, 0x2bb3c2],
+    [322, 169, 0xf08fb2],
+    [260, 156, 0x2bb3c2],
+    [316, 156, 0xfff3b0],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: col });
+  b.prop('tank', 294, 163, 3, 1, { look: 'logs', color: 0x9b7b56 });
+  b.prop('tank', 274, 164, 3, 1, { look: 'logs', color: 0x9b7b56 });
+  for (const [rx, rz] of [
+    [274, 172],
+    [292, 154],
+    [314, 172],
+    [326, 156],
+    [250, 172],
+    [284, 174],
+    [324, 174],
+  ])
+    b.prop('rock', rx, rz, 2, 1, { color: 0x8d8694 });
+  for (const [cx, cz] of [
+    [266, 161],
+    [286, 168],
+    [306, 160],
+    [320, 161],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0xc89d6c });
+  b.prop('barrel', 332, 163, 1, 1, { color: 0x2bb3c2 });
+  b.prop('barrel', 332, 168, 1, 1, { color: 0x2bb3c2 });
+  b.pick('ammo', 272, 160);
+  b.pick('firebomb', 291, 168);
+  b.pick('medkit', 310, 160);
+  b.pick('ammo', 328, 162);
+  b.pick('rattle', 328, 170);
+  b.label('EAST COVE', 292, 165, 24, CREAM, E);
+  for (const [lx, lz] of [
+    [320, 162],
+    [320, 170],
+    [332, 162],
+    [332, 170],
+  ])
+    b.lamp(lx, lz);
 
-  // Beach dressing: striped shade tents, sunbeds, props, critters.
-  for (const [x, z, col] of [
-    [292, 42, 0xf08fb2],
-    [260, 46, 0x2bb3c2],
-    [222, 54, 0xfff3b0],
-    [162, 44, 0xf08fb2],
-    [134, 54, 0x2bb3c2],
-  ] as const) {
-    b.prop('tent', x, z, 3, 2, { color: col });
-  }
-  for (const [x, z] of [
-    [288, 56],
-    [254, 58],
-    [228, 42],
-    [206, 60],
-    [166, 58],
-    [136, 62],
-  ]) {
-    b.prop('bed', x, z, 2, 1, { look: 'mattress', color: 0xffd6e3 });
-  }
-  b.hide(288, 56, '+z');
-  b.hide(254, 58, '+z');
-  b.hide(166, 58, '+z');
-  b.prop('van', 112, 52, 3, 1, { color: 0xfff3b0 });
-  b.prop('rock', 108, 42, 3, 3);
-  b.prop('rock', 110, 62, 3, 3);
-  b.prop('barrel', 130, 48, 1, 1, { color: 0xff5a5a });
-  b.deco('critters', 266, 69, { text: 'duck' });
-  b.deco('critters', 160, 70, { text: 'duck' });
-  b.label('PILLOW POINT BEACH', 226, 58, 20, CREAM, E);
-  b.label('EAST COVE', 134, 58, 14, ROSE, E);
-  b.pick('ammo', 286, 64);
-  b.pick('ammo', 234, 38);
-  b.pick('medkit', 256, 52);
-  b.pick('ammo', 184, 66);
-  b.pick('duck', 168, 40);
-  b.pick('medkit', 138, 46);
-  b.pick('ammo', 124, 58);
+  // --- Fisherman's Catwalk under the Pier Pilings (lv 0) ---
+  b.carve(376, 164, 412, 170, F.SIDEWALK);
+  b.ladder(378, 169, '-z', F.SIDEWALK);
+  b.ladder(410, 169, '-z', F.SIDEWALK);
+  b.prop('pallet', 394, 166, 2, 1);
+  b.prop('barrel', 397, 166, 1, 1, { color: 0x2bb3c2 });
+  b.prop('crate', 385, 165, 1, 1, { color: 0x9b7454 });
+  b.prop('crate', 403, 165, 1, 1, { color: 0x9b7454 });
+  b.pick('autoshotgun', 394, 168);
+  b.pick('ammo', 395, 168);
+  b.pick('duck', 396, 168);
+  b.pick('espresso', 393, 168);
+  b.label("FISHERMAN'S CATWALK", 394, 169.5, 12, CREAM, E);
+  b.lamp(384, 167);
+  b.lamp(404, 167);
 
-  // Bathhouse beach stairs (storey 0 -> 1): 3 tiles wide (x 304..306, z 34..36), rising -z onto terrace z 33.
-  b.stairs(304, 34, 306, 36, '-z', F.SIDEWALK);
+  // --- Chiller Basement (6.12, lv 0, F.INTERIOR -> 'plant' style) ---
+  b.carve(318, 16, 354, 42, F.INTERIOR);
+  // Shallow runoff trench inside basement where Floaties wade.
+  b.carve(330, 26, 342, 28, F.WATER);
+  // 4-tile-wide concrete stairs rising +z to lv 1 Plant Wing Concourse (z = 44).
+  b.stairs(346, 41, 349, 43, '+z', F.CONCRETE);
+  // Machinery cover & dry concrete plinth for Fuse #3.
+  for (const [gx, gz] of [
+    [324, 21],
+    [324, 24],
+    [324, 33],
+    [324, 36],
+  ])
+    b.prop('gen', gx, gz, 1, 1, { color: 0x4b6370 });
+  b.prop('tank', 344, 33, 2, 2, { color: 0x5f7b8a });
+  b.prop('tank', 348, 22, 2, 2, { color: 0x5f7b8a });
+  for (const [bx, bz] of [
+    [328, 23],
+    [336, 23],
+    [334, 31],
+    [340, 31],
+    [330, 38],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0x3b6e7c });
+  for (const [cx, cz] of [
+    [322, 29],
+    [338, 37],
+    [352, 29],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0x7d8a96 });
+  b.prop('pallet', 319, 17, 1, 1); // dry plinth beside Fuse #3
+  b.item('fuse', 'fuses', 320, 18, 'Chiller Basement pump fuse');
+  b.pick('ammo', 321, 38);
+  b.pick('medkit', 321, 39);
+  b.pick('firebomb', 352, 18);
+  b.label('CHILLER BASEMENT', 336, 32, 18, CYAN, E);
+  for (const [lx, lz] of [
+    [322, 20],
+    [322, 37],
+    [338, 21],
+    [348, 37],
+  ])
+    b.lamp(lx, lz);
+  // Burst Room B4 & look-alike Fake Door F5 flush in z = 15 north wall.
+  b.burstRoom(R(342, 11, 345, 14), R(343, 15, 344, 15), '+z', { trigger: 'fuse' });
+  b.fakeDoor(330, 15, 331, 15, '+z');
 
-  // Main Lifeguard Tower base (x 194..206, z 44..54): 2-tile-wide stairs 0->1 + service ladder.
-  b.stairs(203, 48, 205, 49, '-x', F.SIDEWALK); // lands on storey 1 at x 202, z 48..49
-  b.ladder(194, 52, '+x', F.SIDEWALK); // service ladder up from beach onto storey 1 at x 195, z 52
-  b.prop('pillar', 195, 46, 1, 1, { color: 0xc89d6c });
-  b.prop('pillar', 201, 46, 1, 1, { color: 0xc89d6c });
-  b.prop('pillar', 195, 53, 1, 1, { color: 0xc89d6c });
-  b.prop('pillar', 201, 53, 1, 1, { color: 0xc89d6c });
+  // --- Flooded Underpass Stairs & Drained Coastal Highway Underpass (6.13–6.14, lv 0) ---
+  // 4-tile-wide stairs descending east from lv 1 Bilge Pump deck (x = 357) down to lv 0 gate (x = 362).
+  b.stairs(358, 20, 361, 23, '-x', F.CONCRETE);
+  // Carve F.TILES BEFORE b.door for #10 underpassGate (Fix 9).
+  b.carve(362, 20, 362, 23, F.TILES);
+  const underpassGate = b.door(362, 20, 362, 23, 'shutter', 'UNDERPASS DRAIN GATE');
+  // L-shaped underground tube (F.TILES -> AREA_STYLES['underpass'], capped by solid lv 1 highway berm!).
+  b.carve(363, 18, 464, 25, F.TILES);
+  b.carve(457, 26, 464, 90, F.TILES);
+  // Midpoint Alarmed Maintenance Kiosk (F.INTERIOR, doorway 456, 58..59).
+  b.carve(451, 56, 455, 62, F.INTERIOR);
+  b.carve(456, 58, 456, 59, F.INTERIOR);
+  b.securityAlarm(456, 58, '+z');
+  b.prop('counter', 452, 57, 2, 1, { color: 0x7d8a96 });
+  b.prop('shelf', 451, 61, 3, 1, { color: 0x5d6878 });
+  b.pick('armor', 452, 59);
+  b.pick('espresso', 453, 59);
+  b.pick('ammo', 454, 60);
+  b.note(
+    453,
+    58,
+    'Wet postcard',
+    'WISH YOU WERE HERE — Pillow Point! "Come for the boardwalk, stay for Snoozeland\'s brand-new Nap Pavilion!"',
+    'flyer',
+  );
+  // Underpass cover, stranded driftwood/kelp, puddles, Burst B5 & Fake F6.
+  for (const [bx, bz] of [
+    [378, 20],
+    [396, 23],
+    [416, 20],
+    [436, 23],
+    [450, 20],
+  ])
+    b.prop('barrier', bx, bz, 2, 1, { color: 0xffd43b });
+  b.prop('tank', 388, 24, 3, 1, { look: 'logs', color: 0x6f5a42 });
+  b.prop('tank', 458, 48, 1, 3, { look: 'logs', color: 0x6f5a42 });
+  for (const [bx, bz] of [
+    [459, 34],
+    [462, 52],
+    [459, 68],
+    [462, 78],
+  ])
+    b.prop('barrier', bx, bz, 2, 1, { color: 0x2bb3c2 });
+  for (const [cx, cz] of [
+    [370, 24],
+    [406, 19],
+    [426, 24],
+    [442, 19],
+    [458, 38],
+    [463, 62],
+    [458, 76],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0x7d8a96 });
+  for (const [rx, rz] of [
+    [382, 18],
+    [420, 25],
+    [457, 44],
+    [464, 58],
+  ])
+    b.prop('barrel', rx, rz, 1, 1, { color: 0x4b6370 });
+  b.pick('ammo', 410, 22);
+  b.pick('duck', 442, 22);
+  b.pick('medkit', 460, 74);
+  b.pick('ammo', 461, 74);
+  b.burstRoom(R(466, 70, 469, 73), R(465, 71, 465, 72), '-x', {
+    trigger: 'behind',
+    special: 'piggyback',
+  });
+  b.fakeDoor(465, 42, 465, 43, '-x');
+  // 4-tile-wide Pastel Snoozeland Entrance Stairs climbing +x onto lv 1 Entrance Pavilion (x = 469).
+  b.stairs(465, 85, 468, 88, '+x', F.CONCRETE);
+  b.label('HIGHWAY UNDERPASS', 410, 21.5, 20, SLATE, E);
+  b.label('HIGHWAY UNDERPASS', 460.5, 55, 18, SLATE, S);
+  b.waysign('hang', 462, 86, E, { text: 'SNOOZELAND', color: 0xf08fb2 });
+  b.trail(461, 64, S);
+  for (const [lx, lz] of [
+    [374, 21.5],
+    [392, 21.5],
+    [410, 21.5],
+    [428, 21.5],
+    [446, 21.5],
+    [460.5, 32],
+    [460.5, 48],
+    [460.5, 66],
+    [460.5, 82],
+  ])
+    b.lamp(lx, lz);
 
-  // Timber Jetty Ramp (6.8 -> 6.9): 4 tiles wide (x 125..128, z 68..71), rising +z onto storey 1 drawbridge apron at z 72.
-  b.stairs(125, 68, 128, 71, '+z', F.SIDEWALK);
-
-  // Lower Fisherman's Catwalk under the Seafront Pier (storey 0, x 186..202, z 79..83): timber deck over water.
-  b.carve(186, 79, 202, 83, F.SIDEWALK);
-  b.ladder(188, 79, '-z', F.SIDEWALK); // climbs -z onto pier storey 1 at (188, 78); low end at (188, 80) on catwalk!
-  b.prop('crate', 200, 80, 1, 1, { color: 0xc89d6c });
-  b.prop('barrel', 200, 82, 1, 1, { color: 0x2bb3c2 });
-  b.pick('ammo', 196, 81);
-  b.pick('espresso', 198, 81);
-  b.pick('duck', 194, 81);
-  b.label("FISHERMAN'S CATWALK", 194, 81, 9, TEAL, E);
-
-  // ------------------------------------------------------------------
-  // 1. Storey 1 West: Seawall Road (Dot's No. 9), Lifeguard Station (6.1), Boardwalk & Shops (6.2)
-  // ------------------------------------------------------------------
+  // =========================================================================
+  // 1. STOREY 1 — SEAWALL RD, LIFEGUARD STATION, BOARDWALK, 3 SHOPS, PIER SQ,
+  //    PENNY ARCADE, BACK ALLEY, PARADE FLOAT, BATHHOUSE, PIER, AQUARIUM,
+  //    SHARK TUNNEL, PLANT WING, PUMP CONTROL, SNOOZELAND TICKET HALL
+  // =========================================================================
   b.level(1);
 
-  // Seawall Road (x 2..15, z 11..32, F.ASPHALT) connected north-east round the station to boardwalk (x 16..24, z 14..22)
-  // so Dot's No. 9 is physically reachable and visible straight out the station window.
-  b.carve(2, 11, 15, 32, F.ASPHALT);
-  b.carve(16, 14, 24, 22, F.ASPHALT);
-  b.carve(19, 22, 23, 22, F.SIDEWALK);
-  b.paint(2, 11, 5, 32, F.DIRT);
-  b.paint(6, 11, 15, 13, F.DIRT);
-  car(4, 15, 2, 1);
-  car(4, 21, 2, 1);
-  car(4, 27, 2, 1);
-  // Dot's No. 9 bus parked directly outside the Lifeguard Station's north window, sand drifted round her bumper.
-  b.prop('bus', 8, 15, 5, 2, { color: 0xffc533 });
-  b.prop('barrier', 13, 15, 1, 2, { look: 'sandbags' });
-  b.label('NO. 9', 10.5, 14.3, 12, GOLD, E);
-  b.label('SEAWALL RD', 6.5, 29, 12, CREAM, S);
+  // --- 1A. Seawall Road & Dot's No. 9 + Lifeguard Station (6.1 Start) ---
+  b.carve(2, 4, 20, 20, F.ASPHALT);
+  b.carve(17, 21, 20, 21, F.ASPHALT); // connects Seawall Rd onto boardwalk east of Station
+  wallBox(1, 3, 21, 21, 7.4);
+  b.carve(17, 21, 20, 21, F.ASPHALT); // re-open apron through south kerb
+  // Dot's No. 9 bus block (areas.ts shell: 'bus', yellow/cream Mallow Bay Transit Route 9) + sand drifts.
+  bldg(6, 13, 10, 14, 3.2);
+  b.label('No. 9', 8.5, 16.5, 12, GOLD, E);
+  b.prop('rock', 11, 13, 1, 2, { color: SAND_ROCK }); // sand drifted against front bumper
+  b.prop('rock', 2, 12, 2, 3, { color: SAND_ROCK }); // county road choked west
+  car(3, 6, 2, 1, 0xffd6e3);
+  car(13, 5, 2, 1, 0x2bb3c2);
+  car(15, 16, 1, 2, 0xfff3b0);
+  b.alarmCar(18, 7, 1, 2, { color: 0xf08fb2 });
+  b.prop('crate', 16, 4, 1, 1);
+  b.pick('armor', 17, 4);
+  b.pick('espresso', 18, 4);
+  b.label('SEAWALL ROAD', 11, 9, 14, CREAM, E);
+  for (const [lx, lz] of [
+    [4, 10],
+    [11, 8],
+    [18, 12],
+    [14, 19],
+  ])
+    b.lamp(lx, lz);
 
-  // ---- 6.1 Start Safe Room: Boardwalk Lifeguard Station (x 9..16, z 21..28, F.SAFE)
-  b.fill(8, 20, 17, 29);
-  b.walls(8, 20, 17, 29, WALL.BUILDING, STOREY_H);
-  b.carve(9, 21, 16, 28, F.SAFE);
-  // Glass viewing window in north wall (z = 20, x 10..13) looking straight out at Dot's No. 9 bus!
-  b.carve(10, 20, 13, 20, F.SAFE);
-  b.prop('barrier', 10, 20, 4, 1, { look: 'glass' });
-  const startDoor = b.door(17, 24, 17, 25, 'shutter', 'LIFEGUARD STATION');
-  const radio = b.obj('radio', 16, 22, 'Radio Dot');
-  b.prop('bench', 10, 27, 3, 1);
-  b.prop('shelf', 9, 22, 1, 3, { color: 0x2bb3c2 });
+  // Lifeguard Station (6.1 Start Safe Room, 10x8 F.SAFE, explicit perimeter walls + N glass window).
+  wallBox(5, 21, 16, 30, STOREY_H);
+  b.carve(6, 22, 15, 29, F.SAFE);
+  // North observation window in perimeter wall z = 21 overlooking Dot's No. 9!
+  b.carve(7, 21, 10, 21, F.SAFE);
+  b.prop('barrier', 7, 21, 4, 1, { look: 'glass' });
+  b.carve(16, 24, 16, 27, F.SAFE);
+  const startDoor = b.door(16, 24, 16, 27, 'shutter', 'LIFEGUARD STATION');
+  const stationRadio = b.obj('radio', 14, 24, 'Radio Dot at the lifeguard station');
   b.start([
-    [11.5, 23.5],
-    [13.5, 23.5],
-    [11.5, 25.5],
-    [13.5, 25.5],
+    [9.5, 25.5],
+    [10.5, 25.5],
+    [9.5, 27.5],
+    [10.5, 27.5],
   ]);
-  b.pick('smg', 10, 22);
-  b.pick('shotgun', 11, 22);
-  b.pick('rifle', 12, 22);
-  b.pick('bubble', 13, 22);
-  b.pick('ammo', 10, 28);
-  b.pick('ammo', 11, 28);
-  b.pick('ammo', 12, 28);
-  for (const x of [13, 14, 15, 16]) b.pick('medkit', x, 28);
-  b.pick('duck', 11, 26);
-  b.pick('duck', 12, 26);
-  b.pick('bat', 14, 22);
-  b.pick('espresso', 15, 22);
+  b.prop('counter', 7, 28, 3, 1, { color: 0x2bb3c2 });
+  b.prop('bench', 12, 28, 3, 1, { color: 0xfff3b0 });
   b.note(
-    14,
+    8,
     24,
-    'Tide board, Lifeguard Station',
+    'Tide board',
     'PILLOW POINT PATROL. 1:00 p.m. Tide coming in. Strange lavender bank 400 yds offshore—NOT normal sea fog. Radio dead from town. Bus No. 9 parked on sea wall. Keep watch.',
     'whiteboard',
   );
-  b.label('SAFE ROOM', 12.5, 24.5, 16, RED, E);
-  b.label('LIFEGUARD STATION', 12.5, 26.2, 9, TEAL, E);
-  b.lamp(12.5, 24.5);
+  for (const [k, x, z] of [
+    ['smg', 6, 22],
+    ['shotgun', 7, 22],
+    ['rifle', 8, 22],
+    ['bubble', 9, 22],
+    ['bat', 11, 22],
+    ['machete', 12, 22],
+    ['duck', 13, 22],
+    ['duck', 14, 22],
+    ['ammo', 6, 25],
+    ['ammo', 6, 26],
+    ['medkit', 13, 27],
+    ['medkit', 14, 27],
+    ['medkit', 15, 27],
+    ['medkit', 15, 28],
+    ['espresso', 7, 27],
+  ] as const)
+    b.pick(k, x, z);
+  b.label('LIFEGUARD STATION', 10.5, 26, 13, TEAL, E);
+  lightbox(16.1, 25.5, E, 'LIFEGUARD STATION', {
+    w: 3.6,
+    h: 0.7,
+    y: 3.2,
+    color: 0x2bb3c2,
+    color2: 0xfff3b0,
+  });
+  b.lamp(8, 25);
+  b.lamp(13, 27);
 
-  // ---- 6.2 Boardwalk & Pastel Shops (x 18..131, z 23..32, F.SIDEWALK)
-  b.carve(18, 23, 131, 32, F.SIDEWALK);
-  b.label('PILLOW POINT BOARDWALK', 48, 28, 18, CREAM, E);
-  b.label('BOARDWALK', 104, 28, 16, CREAM, E);
+  // --- 1B. Boardwalk West & 3 Pastel Tourist Shops (6.2) ---
+  b.carve(17, 22, 124, 31, F.SIDEWALK);
+  // Solid 2-storey coastal shopfronts (h = 7.4 m above lv 1 so arch.ts auto-draws upper windows/awnings).
+  bldg(21, 8, 124, 21, 7.4);
 
-  const shopRoom = (
-    x0: number,
-    x1: number,
-    z0: number,
-    z1: number,
-    doorX: number,
-    floor: number,
-    name: string,
-    col: number,
-  ) => {
-    b.fill(x0, z0, x1, z1);
-    b.walls(x0, z0, x1, z1, WALL.BUILDING, STOREY_H);
-    b.carve(x0 + 1, z0 + 1, x1 - 1, z1 - 1, floor);
-    b.carve(doorX, z1, doorX + 1, z1, floor);
-    b.deco('awning', (x0 + x1 + 1) / 2, z1 + 1, {
-      w: x1 - x0 - 2,
-      d: 1.5,
-      y: 2.8,
-      rot: S,
-      color: col,
-    });
-    lightbox((x0 + x1 + 1) / 2, z1 + 0.98, S, name, {
-      w: Math.min(4, x1 - x0 - 2),
-      h: 0.7,
-      y: 3.4,
-      color: 0x2b2540,
-      color2: col,
-    });
-  };
+  // Shop 1: Surf Shop (24..36, 10..20, doorway 30..31, 21, Alarm A1)
+  b.carve(24, 10, 36, 20, F.WOOD);
+  b.carve(30, 21, 31, 21, F.WOOD);
+  b.securityAlarm(30, 21, '+x');
+  b.prop('shelf', 25, 11, 4, 1, { color: 0x2bb3c2 });
+  b.prop('shelf', 32, 11, 4, 1, { color: 0xfff3b0 });
+  b.prop('counter', 25, 16, 3, 1, { color: 0xffd6e3 });
+  b.prop('crate', 35, 17, 1, 2, { color: 0xc89d6c });
+  b.prop('bench', 33, 19, 2, 1, { color: 0x2bb3c2 });
+  b.pick('armor', 26, 12);
+  b.pick('medkit', 34, 12);
+  b.pick('ammo', 29, 14);
+  b.pick('vitamins', 35, 15);
+  b.label('SURF SHOP', 30, 15, 15, TEAL, E);
+  lightbox(30.5, 22.05, S, 'SURF SHOP', {
+    w: 4.0,
+    h: 0.75,
+    y: 3.2,
+    color: 0x2bb3c2,
+    color2: 0xfff3b0,
+  });
+  b.deco('awning', 30.5, 22.1, {
+    w: 12,
+    d: 1.4,
+    y: 2.75,
+    rot: S,
+    color: 0x2bb3c2,
+    color2: 0xfff3b0,
+  });
+  b.lamp(27, 14);
+  b.lamp(34, 14);
 
-  // Surf Shop (x 26..42, z 14..22)
-  shopRoom(26, 42, 14, 22, 34, F.WOOD, 'SURF SHOP', 0x2bb3c2);
-  b.prop('shelf', 28, 16, 5, 1, { color: 0x2bb3c2 });
-  b.prop('counter', 37, 16, 4, 1, { color: 0xfff3b0 });
-  b.pick('ammo', 29, 19);
-  b.pick('plaster', 39, 18);
-  b.lamp(34, 18);
-  b.securityAlarm(32, 23, '+z');
+  // Burst Room B1 + look-alike Fake Doors F1 & F2 flush in z = 21 north boardwalk wall.
+  b.burstRoom(R(42, 17, 45, 20), R(43, 21, 44, 21), '+z', { trigger: 'fuse' });
+  b.fakeDoor(50, 21, 51, 21, '+z');
+  b.fakeDoor(78, 21, 79, 21, '+z');
 
-  // Saltwater Taffy Store (x 52..70, z 14..22)
-  shopRoom(52, 70, 14, 22, 61, F.INTERIOR, 'SALTWATER TAFFY', 0xffd6e3);
-  b.prop('counter', 54, 16, 6, 1, { color: 0xf08fb2 });
-  b.prop('shelf', 64, 16, 4, 1, { color: 0xfff3b0 });
-  b.pick('ammo', 56, 19);
-  b.pick('vitamins', 66, 19);
-  b.lamp(61, 18);
-  b.securityAlarm(59, 23, '+z');
+  // Shop 2: Saltwater Taffy Shop (56..68, 10..20, doorway 62..63, 21, Alarm A2)
+  b.carve(56, 10, 68, 20, F.WOOD);
+  b.carve(62, 21, 63, 21, F.WOOD);
+  b.securityAlarm(62, 21, '+x');
+  b.prop('counter', 57, 11, 5, 1, { color: 0xffd6e3 });
+  b.prop('shelf', 64, 11, 4, 1, { color: 0xf08fb2 });
+  b.prop('desk', 58, 16, 2, 1, { look: 'table', color: 0xfff3b0 });
+  b.prop('desk', 65, 16, 2, 1, { look: 'table', color: 0xfff3b0 });
+  b.prop('crate', 57, 19, 2, 1, { color: 0xc89d6c });
   b.note(
-    63,
-    23,
-    'Notice taped to the Saltwater Taffy shop shutter',
+    61,
+    19,
+    'Stocktake notice',
     'CLOSED FOR STOCKTAKE. Security alarm ARMED—red box over door. Yes, even for staff. Shoot the sensor? NO, DO NOT SHOOT THE SENSOR, GARY.',
     'flyer',
   );
-
-  // Postcard Gallery (x 80..104, z 14..22) + Burst Room #0 tucked in its east wing
-  shopRoom(80, 104, 14, 22, 88, F.INTERIOR, 'POSTCARD GALLERY', 0xfff3b0);
-  b.prop('shelf', 82, 16, 4, 1, { color: 0x2bb3c2 });
-  b.prop('desk', 83, 19, 2, 1, { look: 'table' });
-  b.fill(95, 14, 104, 22);
-  b.walls(95, 14, 104, 22, WALL.BUILDING, STOREY_H);
-  b.burstRoom({ x0: 96, z0: 15, x1: 102, z1: 20 }, { x0: 98, z0: 21, x1: 99, z1: 21 }, '+z', {
-    trigger: 'either',
-  });
-  b.carve(98, 22, 99, 22, F.SIDEWALK);
-  b.fakeDoor(82, 22, 83, 22, '+z');
-  b.pick('medkit', 85, 17);
-  b.lamp(88, 18);
-  b.securityAlarm(86, 23, '+z');
-
-  // Boardwalk obstacles & carts
-  b.prop('van', 44, 26, 3, 1, { color: 0xffd6e3 });
-  b.prop('van', 72, 29, 3, 1, { color: 0xfff3b0 });
-  b.prop('van', 110, 25, 3, 1, { color: 0xc7e8e4 });
-  b.hide(44, 26, '+z');
-  b.hide(110, 25, '+z');
-  for (const x of [24, 50, 78, 106, 120]) b.prop('bench', x, 31, 2, 1, { color: 0x2bb3c2 });
-  for (const x of [38, 66, 94, 118]) b.prop('bush', x, 24, 1, 1);
-  for (const x of [28, 56, 84, 114]) b.lamp(x, 31.8);
-  b.pick('ammo', 47, 29);
-  b.pick('plaster', 75, 25);
-  b.pick('ammo', 107, 29);
-  b.pick('cocoa', 122, 25);
-
-  for (const x of [26, 40, 58, 76, 96, 116]) b.trail(x, 28.5, E);
-  b.note(
-    50,
-    30,
-    'Luggage tag on a boardwalk bench',
-    'Monogrammed leather tag: "G.P. — Dreamwell Executive." Torn off a briefcase handle and dropped beside a damp silk sock.',
-    'card',
-  );
-
-  // ------------------------------------------------------------------
-  // 2. Storey 1 Mid-Boardwalk: Pier Square & 4 Service Kiosks (6.3), Penny Arcade & Back Alley (6.4),
-  //    Wedged Parade Float & Shop-Awning Catwalk (6.5), Pierhead Bathhouse (6.6)
-  // ------------------------------------------------------------------
-  b.carve(132, 10, 194, 33, F.SIDEWALK);
-  b.label('PIER SQUARE', 162, 22, 20, PINK, E);
-  for (const [x, z] of [
-    [138, 22],
-    [162, 12],
-    [162, 31],
-    [188, 22],
-  ])
-    b.lamp(x, z);
-
-  const kiosk = (
-    x0: number,
-    z0: number,
-    x1: number,
-    z1: number,
-    openZ: number,
-    name: string,
-    col: number,
-  ) => {
-    b.fill(x0, z0, x1, z1);
-    b.walls(x0, z0, x1, z1, WALL.BUILDING, STOREY_H);
-    b.carve(x0 + 1, z0 + 1, x1 - 1, z1 - 1, F.WOOD);
-    b.carve(x0 + 2, openZ, x1 - 2, openZ, F.WOOD);
-    b.label(name, (x0 + x1 + 1) / 2, (z0 + z1 + 1) / 2, 9, CREAM, E);
-    b.deco('awning', (x0 + x1 + 1) / 2, openZ === z1 ? z1 + 1 : z0, {
-      w: x1 - x0 - 1,
-      d: 1.2,
-      y: 2.7,
-      rot: openZ === z1 ? S : N,
-      color: col,
-    });
-  };
-
-  kiosk(135, 27, 142, 32, 27, 'PHOTOBOOTH', 0xf08fb2);
-  b.prop('counter', 137, 30, 3, 1, { color: 0xf08fb2 });
-  const tok1 = b.item('part', 'tokens', 138, 29, 'staff token');
-  b.ladder(143, 29, '-x', F.SIDEWALK);
-
-  kiosk(135, 11, 142, 16, 16, 'TAFFY SHACK', 0xfff3b0);
-  b.prop('counter', 137, 13, 3, 1, { color: 0xfff3b0 });
-  const tok0 = b.item('part', 'tokens', 138, 14, 'staff token');
-
-  kiosk(166, 27, 173, 32, 27, 'ICE CREAM', 0x2bb3c2);
-  b.prop('counter', 168, 30, 3, 1, { color: 0x2bb3c2 });
-  const tok2 = b.item('part', 'tokens', 169, 29, 'staff token');
-
-  kiosk(185, 11, 192, 16, 16, 'PLUSH BOOTH', 0xffd6e3);
-  b.prop('counter', 187, 13, 3, 1, { color: 0xffd6e3 });
-  const tok3 = b.item('part', 'tokens', 188, 14, 'staff token');
-  b.note(
-    190,
-    14,
-    'Note in the Plush Booth till',
-    'STAFF TOKEN #1. Why is a kid in a pink tutu running up and down the boards jingling change? Dropped my keys and she bolted with them!',
-  );
-  void tok0;
-  void tok1;
-  void tok2;
-  void tok3;
-
-  b.prop('fountain', 162, 21, 2, 2, { color: 0x2bb3c2 });
-  for (const [x, z] of [
-    [154, 20],
-    [154, 23],
-    [170, 20],
-    [170, 23],
-  ])
-    b.prop('bench', x, z, 2, 1, { color: 0xffd6e3 });
-  b.pick('ammo', 150, 22);
-  b.pick('medkit', 178, 21);
-  b.pick('ammo', 182, 29);
-
-  // ---- Penny Arcade (x 196..214, z 14..23, F.WOOD) + Staff Pass-Door
-  b.fill(195, 14, 215, 24);
-  b.walls(195, 14, 215, 24, WALL.BUILDING, STOREY_H);
-  b.carve(196, 15, 214, 23, F.WOOD);
-  const arcadeDoor = b.door(195, 17, 195, 18, 'shutter', 'ARCADE STAFF DOOR');
-  b.carve(203, 24, 205, 24, F.WOOD); // front boardwalk exit
-  b.carve(200, 14, 201, 14, F.WOOD); // rear alley door
-  b.label('PENNY ARCADE', 205, 19, 14, ROSE, E);
-  lightbox(204, 24.98, S, 'PENNY ARCADE', {
-    w: 3.5,
-    h: 0.9,
+  b.pick('firebomb', 58, 13);
+  b.pick('vitamins', 66, 13);
+  b.pick('ammo', 60, 14);
+  b.pick('cocoa', 67, 19);
+  b.label('TAFFY SHOP', 62, 15, 15, PINK, E);
+  lightbox(62.5, 22.05, S, 'SALTWATER TAFFY', {
+    w: 5.0,
+    h: 0.75,
     y: 3.2,
     color: 0xffd6e3,
     color2: 0x2b2540,
   });
-  b.securityAlarm(202, 25, '+z');
-  for (const x of [198, 202, 207, 211]) b.prop('desk', x, 16, 2, 1, { color: 0x2bb3c2 });
-  b.prop('shelf', 197, 21, 4, 1, { color: 0xf08fb2 });
-  b.prop('counter', 209, 21, 5, 1, { color: 0xfff3b0 });
-  b.label('PRIZES', 211.5, 20, 9, GOLD, E);
-  b.pick('bubble', 210, 20);
-  b.pick('duck', 212, 20);
-  b.pick('ammo', 200, 19);
+  b.deco('awning', 62.5, 22.1, {
+    w: 12,
+    d: 1.4,
+    y: 2.75,
+    rot: S,
+    color: 0xf08fb2,
+    color2: 0xfff3b0,
+  });
+  b.lamp(59, 14);
+  b.lamp(66, 14);
+
+  // Shop 3: Postcard Gallery (88..100, 10..20, doorway 94..95, 21, Alarm A3)
+  b.carve(88, 10, 100, 20, F.INTERIOR);
+  b.carve(94, 21, 95, 21, F.INTERIOR);
+  b.securityAlarm(94, 21, '+x');
+  b.prop('shelf', 89, 11, 4, 1, { color: 0xfff3b0 });
+  b.prop('shelf', 96, 11, 4, 1, { color: 0x2bb3c2 });
+  b.prop('counter', 92, 15, 4, 1, { color: 0xffd6e3 });
+  b.prop('desk', 89, 18, 2, 1, { look: 'table', color: 0xfff3b0 });
+  b.prop('bench', 97, 18, 2, 1, { color: 0xf08fb2 });
+  b.pick('rattle', 90, 13);
+  b.pick('espresso', 98, 13);
+  b.pick('shotgun', 92, 17);
+  b.pick('ammo', 94, 17);
+  b.label('POSTCARD GALLERY', 94, 15, 13, CREAM, E);
+  lightbox(94.5, 22.05, S, 'POSTCARD GALLERY', {
+    w: 5.2,
+    h: 0.75,
+    y: 3.2,
+    color: 0xfff3b0,
+    color2: 0x2b2540,
+  });
+  b.deco('awning', 94.5, 22.1, {
+    w: 12,
+    d: 1.4,
+    y: 2.75,
+    rot: S,
+    color: 0xfff3b0,
+    color2: 0x2bb3c2,
+  });
+  b.lamp(91, 14);
+  b.lamp(98, 14);
+
+  // Boardwalk West promenade furniture, beach carts, telescopes, cover, trails & Pell Beat 1.
+  for (const [bx, col] of [
+    [22, 0x2bb3c2],
+    [42, 0xffd6e3],
+    [54, 0xfff3b0],
+    [72, 0xfff3b0],
+    [88, 0xffd6e3],
+    [102, 0x2bb3c2],
+    [116, 0xf08fb2],
+  ])
+    b.prop('bench', bx, 30, 2, 1, { color: col });
+  for (const tx of [36, 64, 82, 112]) b.prop('beacon', tx, 31, 1, 1, { look: 'telescope', rot: S });
+  // Stalled ice-cream / souvenir carts & beach-gear cover down the boardwalk
+  for (const [cx, col] of [
+    [35, 0xffd6e3],
+    [69, 0xfff3b0],
+    [100, 0x2bb3c2],
+  ]) {
+    b.prop('counter', cx, 26, 2, 1, { color: col });
+    b.deco('awning', cx + 1, 26.5, {
+      w: 2.6,
+      d: 1.4,
+      y: 2.3,
+      rot: S,
+      color: col,
+      color2: 0xffffff,
+    });
+  }
+  // Boardwalk kerb planters, cafe tables & beach-gear crates
+  for (const px of [24, 37, 56, 68, 88, 100, 118]) b.prop('bush', px, 22, 1, 1);
+  for (const [dx, dz] of [
+    [46, 23],
+    [74, 23],
+    [106, 23],
+  ])
+    b.prop('desk', dx, dz, 2, 1, { look: 'table', color: 0xfff3b0 });
+  for (const [bx, bz] of [
+    [27, 25],
+    [48, 28],
+    [56, 25],
+    [64, 28],
+    [84, 28],
+    [94, 25],
+    [108, 25],
+    [114, 28],
+  ])
+    b.prop('crate', bx, bz, 1, 1, { color: 0xc89d6c });
+  for (const [bx, bz] of [
+    [39, 25],
+    [76, 25],
+    [110, 29],
+  ])
+    b.prop('barrier', bx, bz, 2, 1, { color: 0x2bb3c2 });
+  for (const [bx, bz] of [
+    [21, 23],
+    [52, 23],
+    [82, 23],
+    [120, 23],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0xf08fb2 });
+  b.pick('ammo', 48, 27);
+  b.pick('plaster', 84, 27);
+  b.pick('ammo', 108, 26);
+  b.label('PILLOW POINT BOARDWALK', 70, 27.5, 22, CREAM, E);
+  b.trail(38, 26, E);
+  b.trail(86, 27, E);
+  clue(52, 29, E, 'token'); // Pell Beat 1
+  for (let lx = 20; lx <= 120; lx += 10) b.lamp(lx, 30);
+
+  // --- 1C. Pier Square, 4 Service Kiosks & Overlook Pier (6.3, Tooth Fairy intro) ---
+  b.carve(125, 8, 167, 31, F.SIDEWALK);
+  b.carve(139, 32, 155, 76, F.SIDEWALK); // Overlook Pier over F.WATER (auto pilings)
+  // North boundary wall behind Pier Square
+  bldg(125, 4, 167, 7, 7.4);
+
+  // Kiosk 1: Taffy Shack (NW)
+  wallBox(126, 8, 134, 15, STOREY_H);
+  b.carve(127, 9, 133, 14, F.WOOD);
+  b.carve(129, 15, 131, 15, F.WOOD);
+  b.prop('counter', 128, 10, 3, 1, { color: 0xffd6e3 });
+  b.item('key', 'tokens', 130, 11, 'Staff token (Taffy Shack)');
+  b.label('TAFFY SHACK', 130, 12.5, 11, PINK, E);
+  b.deco('awning', 130, 15.8, { w: 7, d: 1.4, y: 2.7, rot: S, color: 0xffd6e3, color2: 0xfff3b0 });
+  b.lamp(130, 12);
+
+  // Kiosk 2: Photobooth (NE) + ladder to lv 2 Photobooth Perch
+  wallBox(158, 8, 166, 15, STOREY_H);
+  b.carve(159, 9, 165, 14, F.WOOD);
+  b.carve(161, 15, 163, 15, F.WOOD);
+  b.carve(158, 9, 158, 10, F.SIDEWALK); // open nook for ladder west of Photobooth
+  b.ladder(158, 9, '-z', F.SIDEWALK); // climbs north onto lv 2 Photobooth Perch (157..165, 4..8)
+  b.prop('counter', 161, 10, 3, 1, { color: 0x2bb3c2 });
+  b.item('key', 'tokens', 162, 11, 'Staff token (Photobooth)');
+  b.label('PHOTOBOOTH', 162, 12.5, 11, TEAL, E);
+  b.deco('awning', 162, 15.8, { w: 7, d: 1.4, y: 2.7, rot: S, color: 0x2bb3c2, color2: 0xfff3b0 });
+  b.lamp(162, 12);
+
+  // Kiosk 3: Ice Cream Stand (SE)
+  wallBox(158, 24, 166, 31, STOREY_H);
+  b.carve(159, 25, 165, 30, F.WOOD);
+  b.carve(158, 27, 158, 29, F.WOOD);
+  b.prop('counter', 163, 26, 1, 3, { color: 0xfff3b0 });
+  b.item('key', 'tokens', 162, 28, 'Staff token (Ice Cream Stand)');
+  b.label('ICE CREAM STAND', 162, 27.5, 10, CREAM, E);
+  b.deco('awning', 157.5, 28, {
+    w: 6,
+    d: 1.4,
+    y: 2.7,
+    rot: WEST,
+    color: 0xfff3b0,
+    color2: 0xf08fb2,
+  });
+  b.lamp(162, 28);
+
+  // Kiosk 4: Snoozle Plush Booth (far south tip of Overlook Pier)
+  wallBox(143, 68, 151, 75, STOREY_H);
+  b.carve(144, 69, 150, 74, F.WOOD);
+  b.carve(146, 68, 148, 68, F.WOOD);
+  b.prop('counter', 145, 73, 4, 1, { color: 0xf08fb2 });
+  b.item('key', 'tokens', 147, 72, 'Staff token (Plush Booth)');
   b.note(
-    208,
-    22,
-    'High-score chalk slate, Penny Arcade',
+    147,
+    71,
+    'Plush Booth till note',
+    'STAFF TOKEN #1. Why is a kid in a pink tutu running up and down the boards jingling change? Dropped my keys and she bolted with them!',
+    'card',
+  );
+  b.label('PLUSH BOOTH', 147, 71, 11, ROSE, S);
+  b.deco('awning', 147, 67.5, { w: 7, d: 1.4, y: 2.7, rot: N, color: 0xf08fb2, color2: 0xffd6e3 });
+  b.lamp(147, 71);
+
+  // Pier Square & Overlook Pier dressing, fountain, patio tables, lanterns, way signs.
+  b.prop('fountain', 146, 22, 2, 2, { color: 0x9cd8e4 });
+  for (const [px, pz] of [
+    [144, 22],
+    [149, 22],
+    [144, 24],
+    [149, 24],
+    [127, 17],
+    [154, 12],
+  ])
+    b.prop('bush', px, pz, 1, 1);
+  for (const [dx, dz] of [
+    [134, 19],
+    [146, 17],
+    [154, 19],
+    [134, 27],
+    [128, 22],
+    [138, 12],
+    [150, 28],
+  ])
+    b.prop('desk', dx, dz, 2, 1, { look: 'table', color: 0xfff3b0 });
+  for (const [bx, bz] of [
+    [140, 42],
+    [154, 48],
+    [140, 56],
+    [154, 62],
+    [140, 64],
+    [154, 38],
+  ])
+    b.prop('bench', bx, bz, 1, 2, { color: 0x2bb3c2 });
+  // Move telescopes 1 tile outward so wraparound Overlook Pier south rim (143..151, 76) stays 100% reachable!
+  b.prop('beacon', 141, 76, 1, 1, { look: 'telescope', rot: S });
+  b.prop('beacon', 153, 76, 1, 1, { look: 'telescope', rot: S });
+  for (const [cx, cz] of [
+    [141, 36],
+    [153, 54],
+    [142, 49],
+    [152, 43],
+    [132, 30],
+    [156, 17],
+  ])
+    b.prop('crate', cx, cz, 1, 1);
+  b.prop('tent', 138, 9, 2, 2, { color: 0xffd6e3 });
+  b.prop('tent', 148, 9, 2, 2, { color: 0x2bb3c2 });
+  b.deco('lanterns', 128, 16, { x1: 164, z1: 16, h: 4.3 });
+  b.deco('lanterns', 140, 34, { x1: 154, z1: 34, h: 4.3 });
+  b.pick('ammo', 138, 22);
+  b.pick('duck', 148, 25);
+  b.pick('medkit', 140, 66);
+  b.pick('ammo', 153, 66);
+  b.label('PIER SQUARE', 146, 20, 18, CREAM, E);
+  b.waysign('board', 126, 24, E, { text: 'STALLS', color: 0x2bb3c2 });
+  b.waysign('board', 165, 21, E, { text: 'ARCADE', color: 0xf08fb2 });
+  b.trail(147, 56, N);
+  for (const [lx, lz] of [
+    [130, 22],
+    [142, 15],
+    [152, 15],
+    [142, 29],
+    [152, 29],
+    [164, 21],
+    [140, 38],
+    [154, 46],
+    [140, 54],
+    [154, 62],
+    [140, 70],
+  ])
+    b.lamp(lx, lz);
+
+  // --- 1D. Seal Wall x=168, Penny Arcade, Back Service Alley & Float Pinch (6.4–6.5) ---
+  // Unbroken vertical seal wall at x = 168 (z = 0..31); #1 arcadeDoor is the SOLE opening!
+  bldg(168, 0, 168, 31, 8.4);
+  b.carve(168, 19, 168, 22, F.INTERIOR);
+  const arcadeDoor = b.door(168, 19, 168, 22, 'shutter', 'ARCADE STAFF PASS');
+
+  // Penny Arcade (169..189, 13..24, F.INTERIOR -> 'arcade' style), unbroken E wall x=190 & S wall z=25!
+  wallBox(168, 12, 190, 25, 7.4);
+  b.carve(169, 13, 189, 24, F.INTERIOR);
+  b.carve(168, 19, 168, 22, F.INTERIOR); // preserve #1 arcadeDoor tile
+  b.carve(174, 12, 177, 12, F.INTERIOR); // North rear door to Back Service Alley
+  b.carve(177, 25, 178, 25, F.INTERIOR); // South boardwalk exit (alarmed A4)
+  b.securityAlarm(177, 25, '+x');
+  // Solid wall z = 25 (x = 190..198) + block (190..198, 18..25) separating Arcade Front from Cab Alcove!
+  bldg(190, 18, 198, 25, STOREY_H);
+  // Arcade cabinets, claw machines, Prize Counter with Bubble Blaster & Wind-Up Ducks, Note #4.
+  for (const [ax, az, col] of [
+    [171, 15, 0xf08fb2],
+    [171, 18, 0xfff3b0],
+    [171, 21, 0x2bb3c2],
+    [179, 15, 0xfff3b0],
+    [179, 18, 0xffd6e3],
+    [179, 21, 0xf08fb2],
+  ])
+    b.prop('shelf', ax, az, 4, 1, { color: col });
+  for (const [tx, tz] of [
+    [169, 14],
+    [169, 23],
+    [188, 20],
+  ])
+    b.prop('terminal', tx, tz, 1, 1, { color: 0x2bb3c2 });
+  b.prop('counter', 185, 15, 3, 1, { color: 0x2bb3c2 });
+  b.prop('bench', 186, 22, 2, 1, { color: 0xffd6e3 });
+  b.pick('bubble', 185, 16);
+  b.pick('duck', 186, 16);
+  b.pick('duck', 187, 16);
+  b.pick('ammo', 184, 16);
+  b.pick('espresso', 188, 16);
+  b.note(
+    183,
+    14,
+    'High-score chalk slate',
     'HIGH SCORES: 1. PIP? No, just kidding. 1. BUBBLES - 99,400. Prize counter: Bubble Blasters & Wind-Up Ducks (4 tokens or break glass in emergency).',
     'whiteboard',
   );
-  b.lamp(200, 19);
-  b.lamp(210, 19);
-
-  // ---- Main Boardwalk past Pier Square to Parade Float pinch (x 195..246, z 25..32)
-  b.carve(195, 25, 217, 32, F.SIDEWALK);
-  b.carve(218, 25, 221, 29, F.SIDEWALK);
-  b.carve(218, 30, 221, 34, F.SIDEWALK);
-  b.prop('barrier', 218, 30, 1, 5);
-  b.prop('barrier', 219, 30, 1, 5);
-  const floatDoor = b.door(218, 25, 219, 29, 'barricade', 'PARADE FLOAT', { look: 'float' });
-  b.carve(220, 25, 246, 32, F.SIDEWALK);
-
-  // ---- Shaded Service Alley behind the shops (6.4 bypass, x 186..245, z 4..13, F.CONCRETE)
-  b.carve(186, 4, 245, 13, F.CONCRETE);
-  b.fill(204, 7, 204, 13);
-  b.walls(204, 7, 204, 13, WALL.BUILDING, STOREY_H);
-  b.fill(211, 4, 212, 11);
-  b.walls(211, 4, 212, 11, WALL.BUILDING, STOREY_H);
-  b.fill(225, 6, 226, 14);
-  b.walls(225, 6, 226, 14, WALL.BUILDING, STOREY_H);
-  // Burst Room #1 tucked in the north-east alley wall (x 232..237, z 4..7)
-  b.fill(231, 4, 238, 8);
-  b.walls(231, 4, 238, 8, WALL.BUILDING, STOREY_H);
-  b.burstRoom({ x0: 232, z0: 4, x1: 237, z1: 7 }, { x0: 234, z0: 8, x1: 235, z1: 8 }, '+z', {
-    trigger: 'behind',
+  b.label('PENNY ARCADE', 179, 18.5, 16, ROSE, E);
+  lightbox(186.5, 14.1, S, 'PRIZES', { w: 2.6, h: 0.6, y: 2.9, color: 0x2bb3c2, color2: 0xfff3b0 });
+  b.deco('marquee', 179, 25.9, {
+    w: 8,
+    h: 1.2,
+    y: 3.1,
+    rot: S,
+    text: 'PENNY ARCADE',
+    color: 0xf08fb2,
   });
-  b.carve(227, 14, 241, 14, F.CONCRETE);
-  b.fakeDoor(236, 15, 237, 15, '-z');
-  b.prop('dumpster', 190, 5, 2, 1, { color: 0x2bb3c2 });
-  b.prop('crate', 219, 6, 2, 1, { color: 0xc89d6c });
-  b.prop('barrel', 240, 6, 1, 1, { color: 0xf08fb2 });
-  b.pick('ammo', 193, 9);
-  b.pick('plaster', 217, 11);
-  b.pick('ammo', 239, 11);
-  b.note(
-    220,
-    5,
-    'Costume shop receipt in the alley',
-    'DREAMWELL COSTUME WORKSHOP. Receipt #419: 1x Silk Executive Pyjama Set (plum), 1x Monogrammed Slipper Pair. Paid cash by G.P.',
-    'card',
-  );
-  b.label('SERVICE ALLEY', 218, 9, 12, CREAM, E);
-  b.lamp(192, 6);
-  b.lamp(207, 11);
-  b.lamp(218, 5.5);
-  b.lamp(243, 11);
+  b.waysign('neon', 179, 13, N, { wall: '-z', text: 'BACK ALLEY', color: 0xf08fb2 });
+  for (const [lx, lz] of [
+    [173, 17],
+    [173, 23],
+    [181, 17],
+    [181, 23],
+    [187, 17],
+    [187, 23],
+  ])
+    b.lamp(lx, lz);
 
-  // Shop block east of Arcade (x 216..241, z 15..24) carrying the storey-2 Shop-Awning Catwalk!
-  b.fill(216, 15, 241, 24);
-  b.walls(216, 15, 241, 24, WALL.BUILDING, STOREY_H);
-  b.carve(242, 14, 245, 24, F.CONCRETE);
+  // Arcade Boardwalk Front (169..198, 26..31, flush with z = 31 seawall, views wedged Parade Float).
+  b.carve(169, 26, 198, 31, F.SIDEWALK);
+  b.prop('bench', 173, 30, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 188, 30, 2, 1, { color: 0x2bb3c2 });
+  b.prop('crate', 194, 27, 1, 1);
+  b.pick('ammo', 195, 27);
 
-  // ---- 6.5 Parade Float Ignition & Perch Stairs/Ladder
-  const floatKey = b.obj('lever', 220, 27, 'Drive the parade float clear');
+  // Back Service Alley (169..200, 5..11; stair court 191..194, 13..17 keeping x=190 wall intact; S leg 195..200, 12..24).
+  bldg(169, 0, 200, 4, 7.4); // north alley wall for B2 & F3
+  b.carve(169, 5, 200, 11, F.ASPHALT);
+  b.carve(191, 12, 194, 17, F.ASPHALT); // stair court east of x=190 Arcade wall
+  b.carve(195, 12, 200, 24, F.ASPHALT); // south leg & Float Cab Alcove
+  b.carve(199, 25, 200, 25, F.SIDEWALK); // open apron behind float's north end
+  b.burstRoom(R(180, 1, 183, 3), R(181, 4, 182, 4), '+z', {
+    trigger: 'behind',
+    special: 'leaper',
+  });
+  b.fakeDoor(189, 4, 190, 4, '+z');
+  b.prop('dumpster', 172, 5, 2, 1, { color: 0x3b6e7c });
+  b.prop('gen', 184, 5, 1, 1, { look: 'hvac' });
+  b.prop('dumpster', 193, 5, 2, 1, { color: 0x4b5b6b });
+  b.prop('pallet', 170, 9, 2, 1);
+  b.prop('barrel', 199, 14, 1, 1, { color: 0xf08fb2 });
+  b.pick('firebomb', 171, 10);
+  b.pick('ammo', 197, 15);
+  // Stairs & service ladder climbing onto lv 2 Awning Catwalk (190..200, 18..26).
+  b.stairs(193, 15, 194, 17, '+z', F.SIDEWALK);
+  b.ladder(195, 17, '+z', F.SIDEWALK);
+  b.label('BACK ALLEY', 185, 8, 14, CREAM, E);
+  b.waysign('spray', 200, 11, S, { wall: '+x', text: 'FLOAT CAB', color: 0x2bb3c2 });
+  for (const [lx, lz] of [
+    [174, 9],
+    [186, 9],
+    [198, 9],
+    [197, 19],
+  ])
+    b.lamp(lx, lz);
+
+  // Unbroken East Seal Wall x = 201 (z = 0..25) — impossible to bypass #2 floatDoor!
+  bldg(201, 0, 201, 25, 8.4);
+
+  // Parade Float Pinch (6.5): #2 floatDoor (2x6, alongX=false, F.SIDEWALK carved first) + 6-tile south landing pad!
+  b.carve(199, 26, 200, 31, F.SIDEWALK);
+  const floatDoor = b.door(199, 26, 200, 31, 'barricade', 'SNOOZLE PARADE FLOAT', {
+    look: 'float',
+  });
+  // Full 6-tile south landing pad (199..200, 32..37) covered by solid low barrier curbs so float rolls +6 tiles south!
+  b.carve(199, 32, 200, 37, F.SIDEWALK);
+  for (let z = 32; z <= 37; z++) b.prop('barrier', 199, z, 2, 1, { color: 0xffd6e3 });
+  const floatIgnition = b.obj('terminal', 198, 24, 'Drive the parade float clear', 'ignition');
   b.note(
-    220,
-    26,
-    'Clipboard in the wedged Snoozle Parade Float cab',
+    197,
+    23,
+    'Parade float clipboard',
     'PARADE PREP. Float #3 audio stuck at MAX VOLUME. Do NOT turn ignition until route is clear of town! (Where did the driver go? Left his slippers in the footwell.)',
     'clipboard',
   );
-  b.stairs(224, 22, 225, 24, '-z', F.SIDEWALK);
-  b.ladder(234, 14, '+z', F.CONCRETE);
-  b.trail(228, 29, WEST);
-  b.trail(237, 27, WEST);
+  b.label('PARADE FLOAT', 199.5, 29, 12, ROSE, E);
+  b.lamp(197, 29);
+  b.lamp(202, 29);
 
-  // East Boardwalk running to Pierhead Bathhouse (x 247..299, z 24..32)
-  b.carve(247, 24, 299, 32, F.SIDEWALK);
-  b.prop('bench', 262, 31, 2, 1, { color: 0xfff3b0 });
-  b.prop('bench', 284, 31, 2, 1, { color: 0xffd6e3 });
-  b.prop('van', 270, 25, 3, 1, { color: 0xf08fb2 });
-  b.pick('ammo', 268, 29);
-  b.pick('medkit', 288, 26);
-  b.lamp(266, 31.8);
-  b.lamp(290, 31.8);
+  // --- 1E. East Boardwalk Terrace & Pierhead Bathhouse CP1 (6.6) ---
+  b.carve(201, 26, 256, 31, F.SIDEWALK);
+  b.carve(202, 23, 256, 25, F.SIDEWALK);
+  bldg(202, 14, 256, 22, 7.4); // north terrace shop facades for B3 & F4
+  b.burstRoom(R(224, 18, 227, 21), R(225, 22, 226, 22), '+z', {
+    trigger: 'either',
+    special: 'charger',
+  });
+  b.fakeDoor(238, 22, 239, 22, '+z');
+  for (const [bx, col] of [
+    [212, 0x2bb3c2],
+    [222, 0xfff3b0],
+    [232, 0xffd6e3],
+    [248, 0xfff3b0],
+  ]) {
+    b.prop('bench', bx, 23, 2, 1, { color: col });
+    b.deco('awning', bx + 1, 23.05, {
+      w: 4,
+      d: 1.2,
+      y: 2.75,
+      rot: S,
+      color: col,
+      color2: 0xffffff,
+    });
+  }
+  for (const px of [208, 229, 245, 253]) b.prop('bush', px, 23, 1, 1);
+  b.prop('counter', 236, 26, 2, 1, { color: 0xffd6e3 });
+  b.prop('beacon', 226, 31, 1, 1, { look: 'telescope', rot: S });
+  b.prop('beacon', 246, 31, 1, 1, { look: 'telescope', rot: S });
+  for (const [cx, cz] of [
+    [218, 28],
+    [230, 29],
+    [242, 27],
+    [252, 29],
+  ])
+    b.prop('crate', cx, cz, 1, 1);
+  b.pick('ammo', 218, 27);
+  b.pick('plaster', 242, 28);
+  b.label('EAST TERRACE', 230, 27, 16, CREAM, E);
+  b.trail(218, 27, WEST);
+  for (const lx of [212, 228, 242, 254]) b.lamp(lx, 30);
 
-  // ---- 6.6 Checkpoint Safe Room: Pierhead Bathhouse (x 301..310, z 22..29, F.SAFE)
-  b.fill(300, 21, 311, 30);
-  b.walls(300, 21, 311, 30, WALL.BUILDING, STOREY_H);
-  b.carve(301, 22, 310, 29, F.SAFE);
-  const bathEntryDoor = b.door(300, 25, 300, 26, 'shutter', 'PIERHEAD BATHHOUSE');
-  const bathTerraceDoor = b.door(305, 30, 306, 30, 'shutter', 'BEACH STAIRS GATE');
-  b.carve(301, 30, 304, 30, F.SAFE);
-  b.prop('barrier', 301, 30, 4, 1, { look: 'glass' });
-  const bathLatch = b.obj('lever', 309, 28, 'Open the beach stairs gate');
-  b.prop('bench', 302, 22, 3, 1, { color: 0x2bb3c2 });
-  b.prop('counter', 307, 22, 3, 1, { color: 0xfff3b0 });
-  b.pick('smg', 302, 28);
-  b.pick('shotgun', 303, 28);
-  b.pick('rifle', 304, 28);
-  b.pick('bubble', 305, 28);
-  b.pick('ammo', 302, 24);
-  b.pick('ammo', 303, 24);
-  b.pick('ammo', 304, 24);
-  for (const x of [306, 307, 308, 309]) b.pick('espresso', x, 23);
-  for (const x of [306, 307, 308, 309]) b.pick('medkit', x, 25);
-  b.pick('duck', 308, 27);
-  b.pick('armor', 310, 24);
+  // Pierhead Bathhouse CP1 (258..269, 18..28, F.SAFE; explicit perimeter walls + 8-tile panoramic S window).
+  wallBox(257, 17, 270, 29, STOREY_H);
+  b.carve(258, 18, 269, 28, F.SAFE);
+  b.carve(260, 29, 267, 29, F.SAFE);
+  b.prop('barrier', 260, 29, 8, 1, { look: 'glass' }); // panoramic view across Beach, Tower & Aquarium!
+  b.carve(257, 24, 257, 27, F.SAFE);
+  const bathEntryDoor = b.door(257, 24, 257, 27, 'shutter', 'PIERHEAD BATHHOUSE');
+  // Carve F.SIDEWALK before #4 bathExitDoor (Fix 9).
+  b.carve(270, 21, 270, 24, F.SIDEWALK);
+  const bathExitDoor = b.door(270, 21, 270, 24, 'fence', 'BEACH STAIRS GATE');
+  const bathLatch = b.obj('lever', 269, 20, 'Open the beach stairs gate');
+  // Changing cubicles, benches, attendant counter, Note #6, rich CP1 stock (center 263..264, 22..24 clear!).
+  for (const cx of [259, 262, 265]) b.prop('shelf', cx, 18, 1, 2, { color: 0x2bb3c2 });
+  b.prop('bench', 260, 27, 2, 1, { color: 0xfff3b0 });
+  b.prop('bench', 265, 27, 2, 1, { color: 0xffd6e3 });
+  b.prop('counter', 268, 18, 2, 1, { color: 0x2bb3c2 });
   b.note(
-    306,
-    24,
+    267,
+    20,
     'Bathhouse attendant log',
     '11:30 a.m. Half the beach walked out of the seafront motels in dressing gowns and lay down by the pier. Left their swim rings on. Looked peaceful till somebody honked.',
+    'book',
   );
-  b.label('SAFE ROOM', 305.5, 25.5, 16, RED, E);
-  b.label('PIERHEAD BATHHOUSE', 305.5, 27.2, 9, TEAL, E);
-  b.lamp(305.5, 25.5);
-  b.carve(301, 31, 310, 33, F.SIDEWALK);
+  for (const [k, x, z] of [
+    ['smg', 258, 21],
+    ['shotgun', 259, 21],
+    ['rifle', 260, 21],
+    ['autoshotgun', 261, 21],
+    ['bubble', 262, 21],
+    ['ammo', 258, 27],
+    ['ammo', 259, 27],
+    ['medkit', 268, 25],
+    ['medkit', 268, 26],
+    ['medkit', 269, 25],
+    ['medkit', 269, 26],
+    ['espresso', 268, 19],
+    ['espresso', 269, 19],
+    ['armor', 267, 18],
+    ['duck', 266, 21],
+  ] as const)
+    b.pick(k, x, z);
+  b.label('PIERHEAD BATHHOUSE', 263.5, 23, 13, TEAL, E);
+  lightbox(256.9, 25.5, WEST, 'PIERHEAD BATHHOUSE', {
+    w: 4.4,
+    h: 0.75,
+    y: 3.2,
+    color: 0x2bb3c2,
+    color2: 0xfff3b0,
+  });
+  b.lamp(261, 21);
+  b.lamp(266, 21);
+  b.lamp(264, 27);
 
-  // ------------------------------------------------------------------
-  // 3. Storey 1 Pierhead, Drawbridge & Long Seafront Pier (6.9 -> 6.10)
-  // ------------------------------------------------------------------
-  b.carve(122, 72, 130, 77, F.SIDEWALK);
-  b.fill(122, 72, 124, 77);
-  b.walls(122, 72, 124, 77, WALL.BUILDING, STOREY_H);
-  b.carve(123, 73, 123, 76, F.WOOD);
-  b.carve(124, 74, 124, 75, F.WOOD);
-  const bridgeLever = b.obj('lever', 123, 76, 'Lower the pier drawbridge');
+  // Seaside Terrace leading south to the 4-wide Beach Stairs (271..274, 29..31).
+  b.carve(271, 20, 276, 28, F.SIDEWALK);
+  b.waysign('board', 273, 27, S, { text: 'BEACH', color: 0x2bb3c2 });
+  b.lamp(274, 24);
+
+  // --- 1F. Main Lifeguard Tower Mid-Deck (lv 1) ---
+  b.carve(242, 132, 247, 137, F.SIDEWALK);
+  b.stairs(243, 134, 244, 136, '+z', F.SIDEWALK);
+  b.ladder(246, 133, '-x', F.SIDEWALK); // low end 247,133 walkable lv1; high end 245,133 walkable lv2!
+  b.lamp(242, 133);
+
+  // --- 1G. Drawbridge Apron, Bascule Bridge & Long Seafront Pier (6.8–6.10) ---
+  b.carve(337, 160, 347, 172, F.SIDEWALK);
+  // Drawbridge Pierhead Kiosk (343..346, 160..163, indoor wood hut).
+  wallBox(342, 159, 347, 164, STOREY_H);
+  b.carve(343, 160, 346, 163, F.WOOD);
+  b.carve(344, 164, 345, 164, F.WOOD); // south door onto Apron
+  const drawbridgeLever = b.obj('lever', 346, 162, 'Lower the pier drawbridge');
+  b.prop('counter', 343, 160, 2, 1, { color: 0x2bb3c2 });
   b.note(
-    123,
-    73,
-    "Piermaster's note, Drawbridge Kiosk",
+    345,
+    162,
+    "Piermaster's note",
     "DRAWBRIDGE UP for morning boat traffic. Lever stuck? Give it a hard pull. Keep clear of the lower fisherman's catwalk—tide's rising under the pilings.",
+    'card',
   );
-  b.ladder(125, 76, '-x', F.SIDEWALK);
-  b.pick('ammo', 129, 73);
-  b.lamp(127, 73);
+  b.ladder(340, 166, '+x', F.CONCRETE); // climbs east onto open lv 2 Winch Cabin deck (341, 166)
+  b.waysign('board', 342, 165, E, { text: 'DRAWBRIDGE', color: 0x2bb3c2 });
+  b.label('DRAWBRIDGE', 344, 168, 14, CREAM, E);
+  b.lamp(346, 162);
+  b.lamp(346, 170);
 
-  const drawbridge = b.door(131, 74, 135, 77, 'bridge', 'PIER DRAWBRIDGE');
+  // #5 Bascule Drawbridge Leaf (4x6 -> alongX=false, hinges west x=348, lowers east across Boat Channel!).
+  b.carve(348, 163, 351, 168, F.SIDEWALK);
+  const drawbridge = b.door(348, 163, 351, 168, 'bridge', 'PIER DRAWBRIDGE');
 
-  b.carve(136, 74, 264, 78, F.SIDEWALK);
-  b.label('SEAFRONT PIER', 165, 76, 16, CREAM, E);
-  b.label('SEAFRONT PIER', 228, 76, 16, CREAM, E);
-  for (const x of [146, 170, 194, 218, 242, 258]) b.lamp(x, 74.4);
-  for (const x of [154, 180, 206, 232, 252]) b.prop('bench', x, 74, 2, 1, { color: 0x2bb3c2 });
-  b.pick('ammo', 160, 77);
-  b.pick('medkit', 200, 75);
-  b.pick('ammo', 240, 77);
-
-  // ------------------------------------------------------------------
-  // 4. Storey 1 & 0 Seafront Aquarium: Gift Shop (6.10), Expanded Blue Glass Tunnel & Deep-Tank Hall (6.11),
-  //    3-Level Plant Wing (6.12), Pump Control Room CP3 (6.12a/b), Bilge Pump (6.13) & Drained Underpass (6.14) -> Snoozeland Ticket Hall (6.15)
-  // ------------------------------------------------------------------
-  // ---- 6.10 Checkpoint Safe Room: Seafront Aquarium Gift Shop (x 265..277, z 73..83, F.SAFE)
-  b.fill(264, 72, 278, 84);
-  b.walls(264, 72, 278, 84, WALL.BUILDING, STOREY_H);
-  b.carve(265, 73, 277, 83, F.SAFE);
-  const aqEntryDoor = b.door(264, 75, 264, 77, 'shutter', 'AQUARIUM GIFT SHOP');
-  const aqBulkheadDoor = b.door(271, 84, 273, 84, 'shutter', 'AQUARIUM BULKHEAD');
-  const aqBulkheadBtn = b.obj('lever', 275, 83, 'Open the aquarium bulkhead');
-  b.prop('counter', 268, 75, 5, 1, { color: 0x2bb3c2 });
-  b.prop('shelf', 266, 80, 3, 1, { color: 0xffd6e3 });
-  b.prop('shelf', 274, 75, 1, 4, { color: 0xfff3b0 });
-  b.pick('smg', 266, 74);
-  b.pick('shotgun', 267, 74);
-  b.pick('rifle', 269, 74);
-  b.pick('bubble', 270, 74);
-  b.pick('ammo', 266, 82);
-  b.pick('ammo', 267, 82);
-  b.pick('ammo', 268, 82);
-  for (const x of [273, 274, 275, 276]) b.pick('espresso', x, 74);
-  for (const x of [269, 270, 271, 272]) b.pick('medkit', x, 82);
-  b.pick('duck', 275, 80);
-  b.pick('armor', 276, 81);
-  b.note(
-    269,
-    77,
-    'Aquarium Gift Shop counter memo',
-    'SEAFRONT AQUARIUM. Shark tunnel emergency lights ONLY after 12:00—main breaker tripped when the fog hit the coast substation. Mind the dark!',
-  );
-  b.label('SAFE ROOM', 271, 78, 16, RED, E);
-  b.label('AQUARIUM GIFT SHOP', 271, 79.8, 9, TEAL, E);
-  b.lamp(271, 78);
-
-  // ---- 6.11 Blue Glass Shark Tunnel & Deep-Tank Hall (storey 1, x 268..354, z 74..115, F.TILES)
-  b.fill(268, 85, 355, 115);
-  b.walls(268, 85, 355, 115, WALL.BUILDING, STOREY_H);
-  b.fill(326, 72, 355, 85);
-  b.walls(326, 72, 355, 85, WALL.BUILDING, STOREY_H);
-  // S-curve shark tunnel: south -> east -> north -> east -> north into Deep-Tank Hall
-  b.carve(270, 85, 274, 112, F.TILES);
-  b.carve(270, 108, 304, 112, F.TILES);
-  b.carve(300, 92, 304, 112, F.TILES);
-  b.carve(300, 92, 347, 96, F.TILES);
-  b.carve(343, 74, 347, 96, F.TILES);
-  // Deep-Tank Hall (x 328..353, z 74..89) with central coral tank columns
-  b.carve(328, 74, 353, 89, F.TILES);
-  b.fill(334, 80, 336, 82);
-  b.fill(343, 80, 345, 82);
-  // Acrylic viewing glass barriers along the tunnel walls
-  b.prop('barrier', 270, 89, 1, 16, { look: 'glass' });
-  b.prop('barrier', 274, 89, 1, 16, { look: 'glass' });
-  b.prop('barrier', 278, 108, 20, 1, { look: 'glass' });
-  b.prop('barrier', 278, 112, 20, 1, { look: 'glass' });
-  b.prop('barrier', 300, 98, 1, 8, { look: 'glass' });
-  b.prop('barrier', 304, 98, 1, 8, { look: 'glass' });
-  b.prop('barrier', 308, 92, 32, 1, { look: 'glass' });
-  b.prop('barrier', 308, 96, 32, 1, { look: 'glass' });
-  for (const [x, z] of [
-    [288, 107.9],
-    [320, 91.9],
-    [336, 91.9],
+  // Long Seafront Pier (352..446, 163..168) + Bait Pavilion + North Aquarium Promenade (438..447, 108..162).
+  b.carve(352, 163, 446, 168, F.SIDEWALK);
+  b.carve(392, 160, 404, 171, F.SIDEWALK); // Mid-Pier Bait & Tackle Pavilion
+  b.carve(438, 108, 447, 162, F.SIDEWALK); // North Aquarium Pier Promenade
+  b.deco('canopy', 393, 161, { x1: 403, z1: 170, y: 3.6, color: 0x2bb3c2 });
+  b.prop('beacon', 404, 170, 1, 1, { look: 'telescope', rot: S });
+  b.prop('counter', 396, 161, 3, 1, { color: 0xfff3b0 });
+  b.prop('bench', 393, 169, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 400, 169, 2, 1, { color: 0x2bb3c2 });
+  for (const [cx, cz] of [
+    [356, 164],
+    [364, 164],
+    [382, 167],
+    [408, 164],
+    [418, 164],
+    [432, 167],
+    [439, 144],
+    [446, 128],
+    [439, 116],
   ])
-    lightbox(x, z, S, 'DEEP BAY', {
-      w: 3,
-      h: 1.2,
-      y: 2.2,
-      color: 0x9bf6ff,
-      color2: 0x1b6da8,
-    });
-  b.label('AQUARIUM', 272, 95, 14, CYAN, S);
-  b.label('TANK HALL', 339, 85, 16, CYAN, E);
-  b.note(
-    272,
-    87,
-    'Plaque by the Blue Glass Tunnel entrance',
-    'DEEP BAY TANK: 400,000 gallons. Please do not tap the acrylic. The sharks are shy. (So are the sleepers standing behind the pillars.)',
-  );
-  b.pick('ammo', 288, 110);
-  b.pick('medkit', 302, 102);
-  b.pick('ammo', 324, 94);
-  b.pick('autoshotgun', 339, 78);
-  b.pick('duck', 348, 86);
+    b.prop('crate', cx, cz, 1, 1, { color: 0xc89d6c });
+  for (const [bx, bz] of [
+    [372, 167],
+    [386, 164],
+    [426, 164],
+    [445, 152],
+    [440, 134],
+    [440, 122],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0xfff3b0 });
+  for (const [bx, bz] of [
+    [360, 167],
+    [393, 161],
+    [403, 161],
+    [414, 167],
+    [446, 138],
+    [446, 114],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0x2bb3c2 });
+  b.pick('ammo', 397, 163);
+  b.pick('medkit', 398, 163);
+  b.pick('rattle', 440, 144);
+  b.pick('ammo', 445, 128);
+  b.label('SEAFRONT PIER', 398, 165.5, 20, CREAM, E);
+  b.trail(442, 134, N);
+  for (const [lx, lz] of [
+    [358, 163.5],
+    [372, 167.5],
+    [388, 163.5],
+    [404, 167.5],
+    [420, 163.5],
+    [436, 167.5],
+    [445, 156],
+    [439, 140],
+    [445, 124],
+    [439, 110],
+  ])
+    b.lamp(lx, lz);
 
-  // ---- 6.12 Aquarium Plant & Filter Wing (Concourse lv 1, Filter Gantry lv 2, Chiller Basement lv 0)
-  b.fill(306, 53, 355, 74);
-  b.walls(306, 53, 355, 74, WALL.BUILDING, STOREY_H);
-  b.carve(307, 54, 354, 73, F.TILES);
-  b.carve(333, 74, 345, 74, F.TILES); // wide opening from Deep-Tank Hall into Concourse
-  b.label('PLANT WING', 330, 65, 16, TEAL, E);
-  b.lamp(318, 65);
-  b.lamp(344, 65);
+  // --- 1H. Seafront Aquarium Gift Shop CP2 (6.10) & Blue Glass Shark Tunnel (6.11) ---
+  wallBox(435, 94, 448, 107, STOREY_H);
+  b.carve(436, 95, 447, 106, F.SAFE);
+  b.carve(440, 107, 443, 107, F.SAFE);
+  const aquaEntryDoor = b.door(440, 107, 443, 107, 'shutter', 'SEAFRONT AQUARIUM');
+  b.carve(440, 94, 443, 94, F.SAFE);
+  const aquaBulkhead = b.door(440, 94, 443, 94, 'shutter', 'AQUARIUM BULKHEAD');
+  const bulkheadRelease = b.obj('lever', 444, 96, 'Open the aquarium bulkhead');
+  // Gift Shop shelves, plushies, snow globes, counter, Note #9, rich CP2 stock (center 441..442, 100..101 clear!).
+  b.prop('shelf', 436, 97, 1, 4, { color: 0x2bb3c2 });
+  b.prop('shelf', 447, 97, 1, 4, { color: 0xffd6e3 });
+  b.prop('counter', 436, 103, 3, 1, { color: 0x2bb3c2 });
+  b.prop('desk', 444, 103, 2, 1, { look: 'table', color: 0xfff3b0 });
   b.note(
-    338,
-    70,
-    "Engineer's whiteboard, Aquarium Plant Wing",
+    438,
+    102,
+    'Aquarium counter memo',
+    'SEAFRONT AQUARIUM. Shark tunnel emergency lights ONLY after 12:00—main breaker tripped when the fog hit the coast substation. Mind the dark!',
+    'card',
+  );
+  for (const [k, x, z] of [
+    ['bubble', 437, 104],
+    ['rifle', 438, 104],
+    ['shotgun', 437, 96],
+    ['smg', 438, 96],
+    ['ammo', 445, 97],
+    ['ammo', 446, 97],
+    ['medkit', 445, 104],
+    ['medkit', 446, 104],
+    ['medkit', 445, 105],
+    ['medkit', 446, 105],
+    ['espresso', 436, 105],
+    ['espresso', 437, 105],
+    ['duck', 446, 96],
+  ] as const)
+    b.pick(k, x, z);
+  b.label('AQUARIUM GIFT SHOP', 441.5, 100.5, 13, CYAN, N);
+  lightbox(441.5, 107.9, S, 'SEAFRONT AQUARIUM', {
+    w: 5.4,
+    h: 0.85,
+    y: 3.2,
+    color: 0x2bb3c2,
+    color2: 0xfff3b0,
+  });
+  b.lamp(438, 98);
+  b.lamp(445, 98);
+  b.lamp(441.5, 104);
+
+  // Blue Glass Shark Tunnel (N-bound) & Deep-Tank Viewing Gallery (W-bound) — F.TILES ('aquarium' + uShade!).
+  bldg(433, 46, 450, 93, STOREY_H);
+  bldg(357, 42, 437, 60, STOREY_H);
+  b.carve(438, 47, 445, 93, F.TILES);
+  b.carve(358, 47, 437, 55, F.TILES);
+  // Recessed 3-tile-deep glowing F.WATER tank bays behind continuous barrier:glass walls (capped solid on lv2!).
+  b.carve(434, 57, 436, 91, F.WATER);
+  b.carve(447, 57, 449, 91, F.WATER);
+  b.carve(437, 57, 437, 91, F.TILES);
+  b.carve(446, 57, 446, 91, F.TILES);
+  b.prop('barrier', 437, 57, 1, 35, { look: 'glass' });
+  b.prop('barrier', 446, 57, 1, 35, { look: 'glass' });
+
+  b.carve(366, 43, 432, 45, F.WATER);
+  b.carve(366, 57, 432, 59, F.WATER);
+  b.carve(366, 46, 432, 46, F.TILES);
+  b.carve(366, 56, 432, 56, F.TILES);
+  b.prop('barrier', 366, 46, 67, 1, { look: 'glass' });
+  b.prop('barrier', 366, 56, 67, 1, { look: 'glass' });
+
+  // 18 coral/kelp/shark-silhouette tankreef assemblies submerged inside the recessed water tanks!
+  for (const tz of [60, 68, 76, 84, 89]) {
+    b.prop('rock', 435, tz, 1, 1, { look: 'tankreef', color: 0x4fd4f0 });
+    b.prop('rock', 448, tz, 1, 1, { look: 'tankreef', color: 0xff8fa3 });
+  }
+  for (const tx of [372, 390, 408, 424]) {
+    b.prop('rock', tx, 44, 1, 1, { look: 'tankreef', color: 0x2bb3c2 });
+    b.prop('rock', tx + 4, 58, 1, 1, { look: 'tankreef', color: 0xffd43b });
+  }
+  // Display pillars & museum benches inside gallery (Tooth Fairy darting & cover) + Note #10.
+  for (const [px, pz] of [
+    [441, 82],
+    [441, 66],
+    [422, 51],
+    [404, 51],
+    [386, 51],
+    [370, 51],
+  ])
+    b.prop('pillar', px, pz, 1, 1, { color: 0x1e4d6b });
+  for (const [bx, bz] of [
+    [441, 74],
+    [412, 51],
+    [394, 51],
+    [378, 51],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0x4fd4f0 });
+  b.note(
+    439,
+    91,
+    'Deep Bay Tank plaque',
+    'DEEP BAY TANK: 400,000 gallons. Please do not tap the acrylic. The sharks are shy. (So are the sleepers standing behind the pillars.)',
+    'card',
+  );
+  b.pick('ammo', 440, 74);
+  b.pick('plaster', 413, 52);
+  b.pick('ammo', 385, 50);
+  b.pick('duck', 369, 52);
+  b.label('SHARK TUNNEL', 441.5, 72, 16, CYAN, N);
+  b.label('DEEP-TANK HALL', 398, 51, 18, CYAN, WEST);
+  b.waysign('hang', 441, 51, WEST, { text: 'PLANT WING', color: 0x4fd4f0 });
+  for (const [lx, lz] of [
+    [441.5, 86],
+    [441.5, 72],
+    [441.5, 58],
+    [432, 51],
+    [418, 51],
+    [404, 51],
+    [390, 51],
+    [376, 51],
+    [364, 51],
+  ])
+    b.lamp(lx, lz);
+
+  // Clean doorway 6.11 -> 6.12 (Fix 3): F.TILES -> F.INTERIOR threshold stops aquarium style & aquaShade!
+  b.carve(358, 46, 360, 46, F.INTERIOR);
+
+  // --- 1I. Plant Wing, Touch-Pool Store, Open Well, Bilge Pump & CP3 Pump Control (6.12–6.13) ---
+  wallBox(329, 15, 361, 46, STOREY_H);
+  b.carve(330, 16, 360, 45, F.INTERIOR);
+  b.carve(358, 46, 360, 46, F.INTERIOR); // preserve doorway from Gallery
+  // CRITICAL: Central 2-storey open well uses F.CONCRETE (!isIndoor) so arch.ts NEVER caps lv 2 b.open!
+  b.carve(336, 20, 356, 32, F.CONCRETE);
+  // Industrial skylight glazing bars & trusses overhead at lv 2 ceiling height (2 * STOREY).
+  b.deco('atrium', 336, 20, { x1: 357, z1: 33, h: 2 * STOREY + 0.1, color: 0x4b5b6b });
+  b.deco('truss', 336, 24, { x1: 357, z1: 24, y: 2 * STOREY - 0.5, color: 0x5d6e7e });
+  b.deco('truss', 336, 29, { x1: 357, z1: 29, y: 2 * STOREY - 0.5, color: 0x5d6e7e });
+
+  // Two wide steel stairs rising -z to lv 2 Filter Gantry (landing at z = 36).
+  b.stairs(333, 37, 334, 39, '-z', F.CONCRETE);
+  b.stairs(357, 37, 358, 39, '-z', F.CONCRETE);
+
+  // Bilge Pump Manifold (6.13 Crescendo 2 — 1x1 hero 'bilgepump' flanked by twin valves & sandbag cover).
+  const bilgePump = b.obj('gen', 348, 22, 'Drain the flooded underpass', 'bilgepump');
+  b.prop('valve', 346, 22, 1, 1, { color: 0xff5a5a });
+  b.prop('valve', 350, 22, 1, 1, { color: 0xff5a5a });
+  b.prop('barrier', 353, 20, 1, 2, { look: 'sandbags' });
+  b.prop('barrier', 353, 24, 1, 2, { look: 'sandbags' });
+  b.prop('tank', 332, 22, 2, 2, { color: 0x5d7a8a });
+  b.prop('tank', 332, 29, 2, 2, { color: 0x5d7a8a });
+  b.prop('crate', 340, 26, 1, 2);
+  b.prop('pallet', 344, 29, 2, 1);
+  b.prop('crate', 355, 34, 1, 1);
+  for (const [vx, vz] of [
+    [335, 22],
+    [335, 30],
+    [358, 28],
+    [340, 42],
+  ])
+    b.prop('valve', vx, vz, 1, 1, { color: 0xffd43b });
+  for (const [bx, bz] of [
+    [331, 38],
+    [359, 34],
+    [338, 38],
+    [352, 34],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0x3b6e7c });
+  b.note(
+    344,
+    44,
+    "Engineer's whiteboard",
     "UNDERPASS FLOODED AGAIN. Main bilge pump needs all 3 fuses: Filter Gantry (top), Touch-Pool Store (alarmed!), Chiller Basement. Don't drop them in the sump!",
     'whiteboard',
   );
+  b.pick('ammo', 345, 25);
+  b.pick('firebomb', 352, 26);
+  b.pick('duck', 342, 34);
+  b.pick('ammo', 356, 43);
+  b.label('PLANT WING', 346, 36, 16, GOLD, N);
+  b.label('BILGE PUMP', 348, 25, 13, RED, E);
+  b.waysign('hang', 333, 41, N, { text: 'FILTER GANTRY', color: 0xffd43b });
+  b.waysign('hang', 331, 35, WEST, { text: 'TOUCH-POOL', color: 0xffd43b });
+  b.waysign('spray', 350, 45, WEST, { wall: '+z', text: 'CHILLER', color: 0x2bb3c2 });
+  for (const [lx, lz] of [
+    [332, 26],
+    [332, 42],
+    [346, 42],
+    [358, 42],
+    [348, 21],
+    [355, 22],
+    [358, 19],
+    [340, 28],
+  ])
+    b.lamp(lx, lz);
 
-  // Fuse 1: Touch-Pool Storeroom (lv 1, x 288..305, z 57..71, doorway x 306, z 67..68)
-  b.fill(287, 56, 306, 72);
-  b.walls(287, 56, 306, 72, WALL.BUILDING, STOREY_H);
-  b.carve(288, 57, 305, 71, F.TILES);
-  b.carve(306, 67, 306, 68, F.TILES);
-  b.label('TOUCH-POOL STORE', 296, 63, 11, CYAN, E);
-  b.prop('tank', 293, 60, 4, 4, { color: 0x2bb3c2 });
-  b.prop('shelf', 289, 58, 1, 5, { color: 0x2bb3c2 });
-  b.securityAlarm(307, 66, '+x');
-  const fuse1 = b.item('fuse', 'pumpfuses', 291, 66, 'pump fuse');
-  b.pick('ammo', 290, 58);
-  b.pick('plaster', 300, 58);
-  b.lamp(296, 62);
+  // Touch-Pool Storeroom (318..328, 28..42, grounded on solid headland bedrock, Alarm A5 at doorway 329, 35..36).
+  wallBox(317, 27, 329, 43, STOREY_H);
+  b.carve(318, 28, 328, 42, F.INTERIOR);
+  b.carve(329, 35, 329, 36, F.INTERIOR);
+  b.securityAlarm(329, 35, '+z');
+  b.carve(320, 30, 325, 33, F.WATER);
+  b.prop('counter', 319, 36, 3, 1, { color: 0x2bb3c2 });
+  b.prop('shelf', 325, 39, 3, 1, { color: 0x5d7a8a });
+  b.prop('crate', 319, 41, 1, 1);
+  b.item('fuse', 'fuses', 320, 40, 'Touch-Pool Store pump fuse');
+  b.pick('ammo', 326, 38);
+  b.pick('espresso', 327, 30);
+  b.pick('medkit', 327, 31);
+  b.label('TOUCH-POOL STORE', 323, 36, 12, CYAN, WEST);
+  b.lamp(321, 35);
+  b.lamp(326, 35);
 
-  // Burst Room #2 in the Plant Wing's far east pump closet (x 356..360, z 60..66, door at 355, 62..63 — >13 tiles from CP3!)
-  b.fill(355, 59, 361, 67);
-  b.walls(355, 59, 361, 67, WALL.BUILDING, STOREY_H);
-  b.burstRoom({ x0: 356, z0: 60, x1: 360, z1: 66 }, { x0: 355, z0: 62, x1: 355, z1: 63 }, '-x', {
-    trigger: 'fuse',
+  // Pump Control Room CP3 (338..349, 6..14, F.SAFE) + explicit W & E vestibules (Fix 2).
+  wallBox(329, 8, 337, 15, STOREY_H);
+  b.carve(330, 9, 336, 15, F.INTERIOR); // W entry vestibule connecting Plant Wing to #8
+  wallBox(350, 8, 357, 15, STOREY_H);
+  b.carve(351, 9, 356, 15, F.INTERIOR); // E exit vestibule connecting #9 straight to Bilge Pump
+  wallBox(337, 5, 350, 15, STOREY_H);
+  b.carve(338, 6, 349, 14, F.SAFE);
+  // 8-tile south observation window directly overlooking Bilge Pump & flooded underpass stairs!
+  b.carve(340, 15, 347, 15, F.SAFE);
+  b.prop('barrier', 340, 15, 8, 1, { look: 'glass' });
+  b.carve(337, 9, 337, 11, F.SAFE);
+  const pumpRoomDoor = b.door(337, 9, 337, 11, 'shutter', 'PUMP CONTROL ROOM');
+  b.carve(350, 9, 350, 11, F.SAFE);
+  const pumpExitDoor = b.door(350, 9, 350, 11, 'shutter', 'PUMP CONTROL EXIT');
+  const pumpExitLatch = b.obj('lever', 349, 12, 'Open the pump control exit');
+  b.prop('counter', 340, 6, 4, 1, { look: 'leverframe', color: 0x5d7a8a });
+  b.prop('bed', 347, 6, 2, 1, { color: 0x2bb3c2 });
+  b.prop('desk', 340, 13, 2, 1, { color: 0x7d8a96 });
+  for (const [k, x, z] of [
+    ['stargazer', 338, 6],
+    ['autoshotgun', 339, 6],
+    ['bubble', 338, 7],
+    ['rifle', 339, 7],
+    ['ammo', 345, 7],
+    ['ammo', 346, 7],
+    ['medkit', 347, 13],
+    ['medkit', 348, 13],
+    ['medkit', 347, 14],
+    ['medkit', 348, 14],
+    ['espresso', 341, 12],
+    ['espresso', 342, 12],
+    ['armor', 338, 13],
+    ['firebomb', 339, 13],
+    ['rattle', 345, 13],
+  ] as const)
+    b.pick(k, x, z);
+  b.label('PUMP CONTROL ROOM', 344, 10, 12, GOLD, E);
+  lightbox(336.9, 10, WEST, 'PUMP CONTROL', {
+    w: 3.6,
+    h: 0.65,
+    y: 3.1,
+    color: 0xffd43b,
+    color2: 0x1a1226,
   });
+  b.lamp(333, 12);
+  b.lamp(354, 12);
+  b.lamp(341, 9);
+  b.lamp(346, 9);
+  b.lamp(344, 13);
 
-  // Steel stair up to Filter Gantry (lv 1 -> 2): 2-tile-wide x 346..347, z 66..69 rising -z onto z 65 on lv 2
-  b.stairs(346, 66, 347, 69, '-z', F.CONCRETE);
+  // --- 1J. Solid Coastal Highway Berm over lv 0 Underpass (ZERO skylight slits!) ---
+  rock(362, 17, 465, 26, 3.2);
+  rock(456, 26, 465, 90, 3.2);
 
-  // ---- 6.12a Checkpoint 3 Safe Room: Aquarium Pump Control Room (lv 1, x 342..354, z 39..49, F.SAFE)
-  // Entry vestibule from north-east concourse (z 50..53, x 346..350) -> shut by pumpCtrlIn;
-  // West exit opens onto pump gallery (x 316..340, z 42..46 & x 316..321, z 47..53) -> bilgePump!
-  b.fill(341, 38, 355, 50);
-  b.walls(341, 38, 355, 50, WALL.BUILDING, STOREY_H);
-  b.carve(342, 39, 354, 49, F.SAFE);
-  b.carve(346, 51, 350, 53, F.TILES); // entry vestibule from concourse
-  const pumpCtrlIn = b.door(347, 50, 348, 50, 'shutter', 'Pump control room door');
-  const pumpCtrlOut = b.door(341, 43, 341, 44, 'shutter', 'Pump control exit');
-  const pumpCtrlBtn = b.obj('lever', 343, 47, 'Open the pump control exit');
-  b.prop('counter', 344, 40, 6, 1, { color: 0x2bb3c2 });
-  b.prop('bench', 350, 48, 3, 1, { color: 0xfff3b0 });
-  b.prop('shelf', 353, 40, 1, 4, { color: 0xffd6e3 });
-  b.pick('smg', 343, 41);
-  b.pick('shotgun', 345, 41);
-  b.pick('rifle', 347, 41);
-  b.pick('bubble', 349, 41);
-  b.pick('ammo', 343, 48);
-  b.pick('ammo', 344, 48);
-  b.pick('ammo', 345, 48);
-  for (const x of [348, 349, 350, 351]) b.pick('espresso', x, 42);
-  for (const x of [348, 349, 350, 351]) b.pick('medkit', x, 45);
-  b.pick('duck', 352, 46);
-  b.pick('armor', 353, 47);
-  b.label('SAFE ROOM', 348, 43.5, 16, RED, E);
-  b.label('PUMP CONTROL ROOM', 348, 45.2, 9, TEAL, E);
-  b.lamp(348, 44);
+  // --- 1K. Snoozeland Entrance Pavilion, 10x10 Ticket Hall (6.15, ch6b match) & Main Street Preview ---
+  b.carve(469, 82, 475, 91, F.CONCRETE);
+  b.prop('bench', 471, 83, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 471, 90, 2, 1, { color: 0xfff3b0 });
+  b.deco('portico', 475.2, 86.5, { w: 6, h: 4.0, y: 0, rot: WEST, color: 0xffd6e3 });
+  b.deco('marquee', 475.5, 86.5, {
+    w: 6.4,
+    h: 1.2,
+    y: 3.2,
+    rot: WEST,
+    text: 'SNOOZELAND',
+    color: 0xf08fb2,
+  });
+  b.label('SNOOZELAND PLAZA', 472, 86.5, 12, PINK, E);
+  b.lamp(471, 84);
+  b.lamp(471, 89);
 
-  // Pump gallery (lv 1) west of CP3 exit leading out to the Bilge Pump manifold (318, 57)
-  b.fill(315, 41, 340, 53);
-  b.walls(315, 41, 340, 53, WALL.BUILDING, STOREY_H);
-  b.carve(316, 42, 340, 46, F.TILES);
-  b.carve(316, 47, 321, 53, F.TILES);
-  b.lamp(328, 44);
-  b.lamp(318, 50);
-
-  // Bilge pump manifold at top of Underpass Stairwell (6.13): x 318, z 57
-  const bilgePump = b.obj('gen', 318, 57, 'Drain the flooded underpass', 'pump');
-  b.label('BILGE PUMP', 318, 59, 10, GOLD, E);
-
-  // Open stairwell holes on storey 1 above the Chiller & Underpass stairs (so cull.ts matches storeys.ts!).
-  b.open(326, 54, 327, 55);
-  b.open(312, 54, 314, 55);
-
-  // Chiller Basement & Underpass Stairwell (lv 0 -> 1)
-  b.level(0);
-  b.carve(310, 39, 358, 52, F.TILES);
-  b.carve(311, 40, 312, 49, F.WATER);
-  b.carve(355, 40, 356, 49, F.WATER);
-  b.carve(317, 41, 350, 47, F.INTERIOR); // indoor dry plinth (uniformly roofed with Chiller Basement)
-  b.prop('gen', 320, 43, 1, 1, { look: 'hvac' });
-  b.prop('gen', 334, 43, 1, 1, { look: 'hvac' });
-  b.prop('gen', 346, 43, 1, 1, { look: 'hvac' });
-  b.prop('barrel', 314, 46, 1, 1, { color: 0x2bb3c2 });
-  const fuse2 = b.item('fuse', 'pumpfuses', 344, 42, 'pump fuse');
-  b.pick('ammo', 324, 46);
-  b.pick('medkit', 342, 46);
-  b.label('CHILLER BASEMENT', 334, 49, 12, CYAN, E);
-  b.lamp(322, 44);
-  b.lamp(344, 44);
-  b.stairs(326, 52, 327, 55, '+z', F.CONCRETE);
-  b.stairs(312, 52, 314, 55, '+z', F.CONCRETE);
-  const underpassGate = b.door(312, 51, 314, 51, 'fence', 'UNDERPASS DRAIN GATE');
-
-  // ---- 6.14 Drained Coastal Highway Underpass (storey 0: >=300 m loop north -> east -> north -> west -> Snoozeland stairs)
-  b.carve(310, 14, 316, 50, F.TILES); // north leg (z 50 -> 14)
-  b.carve(310, 14, 344, 19, F.TILES); // east detour leg (x 310 -> 344)
-  b.carve(339, 5, 344, 19, F.TILES); // north turn (z 19 -> 5)
-  b.carve(268, 5, 344, 10, F.TILES); // long west run under coastal highway (x 344 -> 268)
-  // Sump drainage gutter strips painted concrete along underpass edges (keeps underground tunnel uniformly roofed)
-  b.paint(310, 23, 310, 44, F.CONCRETE);
-  b.paint(276, 10, 330, 10, F.CONCRETE);
-  // Maintenance kiosk midway through the west tube (x 295..301, z 11..16) + Security Alarm #5 (wall behind at z 11!)
-  b.fill(295, 11, 301, 16);
-  b.walls(295, 11, 301, 16, WALL.BUILDING, STOREY_H);
-  b.carve(296, 12, 300, 15, F.CONCRETE);
-  b.carve(298, 11, 298, 11, F.CONCRETE);
-  b.carve(295, 10, 301, 10, F.TILES);
-  b.securityAlarm(297, 10, '-z'); // wall behind (297, 11) is solid kiosk wall; beams -z across tube!
+  // Snoozeland Ticket Hall (477..486, 82..91 = exact 10x10 F.SAFE match for ch6b start!).
+  wallBox(476, 81, 487, 92, STOREY_H);
+  b.carve(477, 82, 486, 91, F.SAFE);
+  b.carve(476, 85, 476, 88, F.SAFE);
+  const ticketDoor = b.door(476, 85, 476, 88, 'shutter', 'SNOOZELAND TICKET HALL');
+  // East 4-tile glass & turnstile wall (487, 85..88) facing EAST (+x) onto Main Street preview!
+  b.carve(487, 85, 487, 88, F.SAFE);
+  b.prop('barrier', 487, 85, 1, 4, { look: 'glass' });
+  b.prop('counter', 478, 86, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 482, 90, 2, 1, { color: 0xfff3b0 });
+  b.prop('shelf', 478, 82, 2, 1, { color: 0x2bb3c2 });
   b.note(
-    298,
-    13,
-    'Wet postcard pinned in the underpass kiosk',
-    'WISH YOU WERE HERE — Pillow Point! "Come for the boardwalk, stay for Snoozeland\'s brand-new Nap Pavilion!"',
-    'card',
-  );
-  b.pick('ammo', 299, 14);
-  b.pick('plaster', 297, 14);
-  b.pick('ammo', 313, 30);
-  b.pick('medkit', 328, 16);
-  b.pick('ammo', 278, 7);
-  b.label('HIGHWAY UNDERPASS', 298, 7.5, 16, TEAL, E);
-  b.lamp(313, 38);
-  b.lamp(313, 24);
-  b.lamp(328, 16.5);
-  b.lamp(306, 7.5);
-  b.lamp(280, 7.5);
-
-  // Wide pastel-painted stairs at far west end climbing back up to storey 1 (x 268..271, z 6..9 rising -x onto x 267)
-  b.stairs(268, 6, 271, 9, '-x', F.CONCRETE);
-
-  // ------------------------------------------------------------------
-  // 5. Storey 1 North-East: Snoozeland Entrance Apron & Part-End Safe Room (6.15 Snoozeland Ticket Hall)
-  // ------------------------------------------------------------------
-  b.level(1);
-  b.carve(264, 5, 267, 10, F.SIDEWALK);
-  b.label('SNOOZELAND PLAZA', 265.5, 7.5, 10, PINK, WEST);
-  b.lamp(265.5, 6);
-  // Snoozeland Ticket Hall (x 252..262, z 5..14, F.SAFE) — separated from Service Alley (x <= 245) by solid wall!
-  b.fill(251, 4, 263, 15);
-  b.walls(251, 4, 263, 15, WALL.BUILDING, STOREY_H);
-  b.carve(252, 5, 262, 14, F.SAFE);
-  const ticketHallEntryDoor = b.door(263, 6, 263, 9, 'shutter', 'SNOOZELAND ENTRANCE');
-  b.carve(251, 6, 251, 13, F.SAFE);
-  b.prop('barrier', 251, 6, 1, 8, { look: 'glass' });
-  b.prop('counter', 253, 6, 1, 3, { color: 0xffd43b });
-  b.prop('counter', 253, 11, 1, 3, { color: 0xffd43b });
-  b.deco('marquee', 250.5, 9.5, { w: 4, d: 1.5, y: 3.4, rot: WEST, color: 0xf08fb2 });
-  b.trail(252.5, 9.5, WEST);
-  b.note(
-    257,
-    7,
-    'Laminated map on the Snoozeland Ticket Hall wall',
+    481,
+    83,
+    'Snoozeland park map',
     "WELCOME TO SNOOZELAND! Turnstiles take 1 Staff Token. Today's attractions: Carousel, Mirror House, Haunted House, Dream Wheel, Nap Pavilion, Parade Plaza & Cloud Monorail!",
-    'flyer',
+    'whiteboard',
   );
-  b.pick('ammo', 257, 12);
-  b.pick('medkit', 259, 12);
-  b.label('SAFE ROOM', 257, 9.5, 15, RED, WEST);
-  b.label('TICKET HALL', 257, 11, 10, PINK, WEST);
-  b.lamp(257, 9.5);
+  b.label('SNOOZELAND TICKET HALL', 481.5, 86.5, 11, ROSE, E);
+  lightbox(486.9, 86.5, WEST, 'SNOOZELAND', {
+    w: 6.0,
+    h: 0.9,
+    y: 3.1,
+    color: 0xffd6e3,
+    color2: 0x2b2540,
+  });
+  clue(485, 86, E, 'ticket'); // Pell Beat 4
+  b.lamp(481, 84);
+  b.lamp(481, 89);
 
-  // ------------------------------------------------------------------
-  // 6. Storey 2 High Ground: Photobooth Awning, Shop-Awning Catwalk, Lifeguard Tower, Drawbridge Winch, Filter Gantry
-  // ------------------------------------------------------------------
+  // Main Street Preview (488..501, 80..93): untouched lv 1 -> air over lv 0 4.2 m slate asphalt (0 unreachable tiles!).
+  bldg(488, 77, 501, 79, 8.4); // North pastel Snoozeland shopfronts
+  bldg(488, 94, 501, 96, 8.4); // South pastel Snoozeland shopfronts
+  b.prop('pillar', 494, 86, 1, 1, { look: 'snoozle', color: 0xffd6e3 });
+  b.deco('awning', 494, 79.9, { w: 12, d: 1.5, y: 2.9, rot: S, color: 0xffd6e3, color2: 0xfff3b0 });
+  b.deco('awning', 494, 93.1, { w: 12, d: 1.5, y: 2.9, rot: N, color: 0xf08fb2, color2: 0xfff3b0 });
+  b.label('MAIN STREET', 494, 86.5, 16, PINK, E);
+  b.lamp(492, 82);
+  b.lamp(498, 91);
+
+  // =========================================================================
+  // 2. STOREY 2 — PHOTOBOOTH PERCH, AWNING CATWALK, MAIN LIFEGUARD TOWER CAB,
+  //    WINCH CABIN, SHARK TUNNEL TANK CAPS & AQUARIUM FILTER GANTRY
+  // =========================================================================
   b.level(2);
 
-  b.carve(136, 27, 142, 32, F.SIDEWALK);
-  b.pick('ammo', 138, 30);
+  // Photobooth Awning Perch (optional, west of x=168 seal wall)
+  b.carve(157, 4, 165, 8, F.SIDEWALK);
+  b.prop('crate', 160, 6, 1, 1, { color: 0xc89d6c });
+  b.pick('stargazer', 163, 6);
+  b.pick('ammo', 164, 6);
 
-  // Shop-Awning Catwalk (6.5 perch above Parade Float pinch, x 216..241, z 15..21, F.SIDEWALK)
-  b.carve(216, 15, 241, 21, F.SIDEWALK);
-  b.pick('ammo', 220, 18);
-  b.pick('medkit', 230, 18);
-  b.label('AWNING CATWALK', 224, 17, 10, CREAM, E);
+  // Awning Catwalk (6.5 high-ground perch directly overlooking Parade Float & boardwalk, west of x=201 seal wall!)
+  b.carve(190, 18, 200, 26, F.SIDEWALK);
+  b.prop('crate', 192, 24, 1, 1, { color: 0xc89d6c });
+  b.prop('crate', 198, 24, 1, 1, { color: 0xc89d6c });
+  b.pick('ammo', 193, 24);
+  b.pick('duck', 197, 24);
+  b.label('AWNING CATWALK', 195, 22, 12, CREAM, E);
+  b.lamp(193, 22);
+  b.lamp(199, 22);
 
-  // Main Lifeguard Tower (storey 1 deck + stairs 1->2 + storey 2 cab):
-  b.level(1);
-  b.carve(195, 46, 202, 53, F.SIDEWALK);
-  b.stairs(197, 46, 200, 47, '-x', F.SIDEWALK); // lands on storey 2 at x 196, z 46..47
-  b.ladder(201, 52, '-x', F.SIDEWALK); // service ladder 1->2 landing on storey 2 at x 200, z 52
-  b.trail(196, 48.5, WEST); // Pell's silk sock trail at the Lifeguard Tower stair rail
-  b.level(2);
-  b.carve(194, 46, 200, 53, F.SIDEWALK);
-  b.open(197, 46, 200, 47); // stairwell hole above stairs 1->2
-  b.prop('cabin', 195, 48, 3, 2, { look: 'lifeguard' });
-  b.pick('stargazer', 198, 51);
-  b.pick('medkit', 199, 51);
-  b.pick('ammo', 199, 49);
+  // Main Lifeguard Tower Cab Deck (6.7, lv 2, flush deck-mounted cabin:lifeguard + Stargazer + Note #7)
+  b.carve(241, 132, 248, 139, F.SIDEWALK);
+  b.prop('cabin', 245, 137, 3, 2, { look: 'lifeguard', color: 0xfff3b0, rot: S });
+  b.prop('crate', 242, 138, 1, 1, { color: 0x2bb3c2 });
+  b.pick('stargazer', 242, 136);
+  b.pick('medkit', 242, 137);
+  b.pick('ammo', 243, 138);
   b.note(
-    198,
-    50,
-    'Lifeguard tower clipboard, Main Lifeguard Tower',
+    244,
+    138,
+    'Lifeguard tower clipboard',
     'TOWER LOG. 12:10 p.m. Gentleman in silk pyjamas (one slipper, briefcase) crossed the beach heading for the underpass. Told him the tide was turning. Kept muttering "9:00".',
     'clipboard',
   );
-  b.label('LIFEGUARD TOWER', 197, 52, 9, GOLD, E);
+  b.lamp(244, 137);
 
-  // Drawbridge Winch Cabin (storey 2 above kiosk, x 122..124, z 72..76)
-  b.carve(122, 72, 124, 76, F.SIDEWALK);
-  b.pick('ammo', 123, 74);
-  b.label('WINCH CABIN', 123, 75, 8, GOLD, E);
+  // Drawbridge Winch Cabin (6.9, lv 2: concrete gantry deck + 3x3 enclosed steel winch room w/ E glass)
+  b.carve(341, 160, 347, 169, F.CONCRETE);
+  bldg(341, 160, 345, 160, STOREY_H);
+  bldg(341, 160, 341, 163, STOREY_H);
+  bldg(341, 164, 342, 164, STOREY_H);
+  bldg(344, 164, 345, 164, STOREY_H);
+  b.carve(342, 161, 344, 163, F.INTERIOR);
+  b.carve(343, 164, 343, 164, F.INTERIOR); // south entrance from deck
+  b.carve(345, 161, 345, 163, F.INTERIOR);
+  b.prop('barrier', 345, 161, 1, 3, { look: 'glass' }); // east glass overlooking bascule leaf!
+  b.prop('counter', 342, 161, 2, 1, { look: 'leverframe', color: 0x5d7a8a });
+  b.pick('ammo', 344, 162);
+  b.pick('rattle', 346, 167);
+  b.label('WINCH CABIN', 343, 162, 10, GOLD, E);
+  b.lamp(343, 162);
 
-  // Aquarium Overhead Filter Gantry (storey 2 above Plant Wing concourse, x 320..350, z 56..65)
-  b.carve(320, 56, 350, 65, F.SIDEWALK);
-  b.open(325, 59, 343, 63);
-  b.prop('gen', 328, 57, 1, 1, { look: 'hvac' });
-  b.prop('gen', 338, 57, 1, 1, { look: 'hvac' });
-  b.prop('gen', 346, 57, 1, 1, { look: 'hvac' });
-  const fuse0 = b.item('fuse', 'pumpfuses', 322, 57, 'pump fuse');
-  b.pick('ammo', 324, 57);
-  b.pick('medkit', 344, 57);
-  b.label('FILTER GANTRY', 334, 57, 11, CYAN, E);
-  void fuse0;
-  void fuse1;
-  void fuse2;
+  // Solid lv 2 caps over ALL 4 recessed Shark Tunnel / Deep-Tank F.WATER bays (ZERO skylight slits!).
+  bldg(434, 57, 436, 91, STOREY_H);
+  bldg(447, 57, 449, 91, STOREY_H);
+  bldg(366, 43, 432, 45, STOREY_H);
+  bldg(366, 57, 432, 59, STOREY_H);
 
-  // ------------------------------------------------------------------
-  // 7. Way Signs (decision points only; wall signs always sit on open floor with solid wall in `wall` dir!)
-  // ------------------------------------------------------------------
+  // Aquarium Filter Gantry (6.12–6.13, lv 2): explicit hollow perimeter + U-ring F.CONCRETE + Locker F.INTERIOR.
+  bldg(317, 11, 336, 11, STOREY_H);
+  bldg(317, 20, 329, 20, STOREY_H);
+  bldg(317, 11, 317, 20, STOREY_H);
+  bldg(336, 11, 336, 15, STOREY_H);
+  bldg(329, 15, 329, 37, STOREY_H);
+  bldg(361, 15, 361, 37, STOREY_H);
+  bldg(336, 15, 361, 15, STOREY_H);
+  bldg(329, 37, 361, 37, STOREY_H); // finishStoreys opens stairwell holes at 333..334 & 357..358
+  b.carve(330, 16, 335, 36, F.CONCRETE); // West Gantry
+  b.carve(357, 16, 360, 36, F.CONCRETE); // East Gantry
+  b.carve(336, 33, 356, 36, F.CONCRETE); // South Gantry
+  b.carve(318, 12, 335, 19, F.INTERIOR); // Filter Gantry Locker (opens south into West Gantry)
+  b.open(336, 16, 356, 32); // Central open well directly overlooking lv 1 F.CONCRETE well & Bilge Pump!
+  b.prop('shelf', 318, 12, 3, 1, { color: 0x5d7a8a });
+  b.prop('gen', 331, 22, 1, 1, { look: 'hvac' });
+  b.prop('gen', 359, 22, 1, 1, { look: 'hvac' });
+  b.prop('barrel', 342, 35, 1, 1, { color: 0xffd43b });
+  b.prop('barrel', 350, 35, 1, 1, { color: 0xffd43b });
+  b.item('fuse', 'fuses', 320, 14, 'Filter Gantry pump fuse');
+  b.pick('ammo', 332, 34);
+  b.pick('ammo', 358, 34);
+  b.pick('medkit', 326, 14);
+  b.label('FILTER GANTRY', 346, 34.5, 14, GOLD, E);
+  for (const [lx, lz] of [
+    [324, 15],
+    [332, 26],
+    [346, 34.5],
+    [358, 26],
+  ])
+    b.lamp(lx, lz);
+
+  // =========================================================================
+  // 3. UNDER-BED HIDE SPOTS (24 across all 4 stretches, zero in safe rooms)
+  // =========================================================================
   b.level(1);
-  b.waysign('board', 20, 25, E, { text: 'BOARDWALK' });
-  b.waysign('board', 129, 27, E, { text: 'PIER SQUARE' });
-  b.waysign('board', 193, 18, E, { face: WEST, text: 'ARCADE' });
-  b.waysign('neon', 200, 23, N, { wall: '+z', text: 'ALLEY BYPASS' });
-  b.waysign('spray', 202, 13, E, { wall: '+z', text: 'ALLEY' });
-  b.waysign('spray', 245, 12, S, { wall: '+x', text: 'FLOAT CAB' });
-  b.waysign('board', 243, 25, WEST, { face: E, text: 'FLOAT CAB' });
-  b.waysign('board', 227, 25, N, { text: 'CATWALK' });
-  b.waysign('board', 249, 28, E, { text: 'BATHHOUSE' });
-  b.waysign('board', 305, 32, S, { text: 'BEACH' });
-  b.waysign('plate', 125, 73, S, { wall: '-x', text: 'LEVER' });
-  b.waysign('board', 129, 75, E, { text: 'DRAWBRIDGE' });
-  b.waysign('board', 188, 76, S, { text: 'CATWALK' });
-  b.waysign('hang', 272, 86, S, { text: 'SHARK TUNNEL' });
-  b.waysign('hang', 339, 72, N, { text: 'PLANT WING' });
-  b.waysign('plate', 307, 69, WEST, { wall: '-x', text: 'TOUCH POOL' });
-  b.waysign('plate', 354, 68, N, { wall: '+x', text: 'FILTER GANTRY' });
-  b.waysign('plate', 328, 54, N, { wall: '-z', text: 'CHILLER' });
-  b.waysign('hang', 348, 52, N, { text: 'PUMP CONTROL' });
-  b.waysign('hang', 318, 60, N, { text: 'BILGE PUMP' });
-  b.waysign('hang', 313, 57, N, { text: 'UNDERPASS' });
+  for (const [hx, hz, f] of [
+    [3, 6, '+z'],
+    [13, 5, '+z'],
+    [15, 16, '-x'],
+    [25, 16, '+z'],
+    [58, 16, '+z'],
+    [92, 15, '+z'],
+    [22, 30, '-z'],
+    [72, 30, '-z'],
+    [102, 30, '-z'],
+    [134, 19, '+z'],
+    [154, 19, '+z'],
+    [140, 42, '+x'],
+    [186, 22, '-z'],
+    [172, 5, '+z'],
+    [212, 23, '+z'],
+    [248, 23, '+z'],
+    [372, 167, '-z'],
+    [412, 51, '+z'],
+    [378, 51, '+z'],
+    [319, 36, '+z'],
+  ] as const)
+    b.hide(hx, hz, f);
+
   b.level(0);
-  b.waysign('post', 305, 38, WEST, { text: 'BEACH' });
-  b.waysign('post', 278, 69, WEST, { text: 'TOWER' });
-  b.waysign('post', 206, 49, WEST, { text: 'TOWER' });
-  b.waysign('post', 174, 68, WEST, { text: 'PIER JETTY' });
-  b.waysign('post', 127, 65, S, { text: 'PIER' });
-  b.waysign('hang', 326, 51, S, { text: 'CONCOURSE' });
-  b.waysign('hang', 313, 17, E, { text: 'UNDERPASS' });
-  b.waysign('hang', 341, 16, N, { text: 'SNOOZELAND' });
-  b.waysign('neon', 273, 5, WEST, { wall: '-z', text: 'TICKET HALL' });
+  for (const [hx, hz, f] of [
+    [242, 42, '+z'],
+    [264, 168, '-z'],
+    [300, 168, '-z'],
+    [388, 24, '-z'],
+  ] as const)
+    b.hide(hx, hz, f);
+
+  // =========================================================================
+  // 4. WANDERER DENSITY TUNING
+  // =========================================================================
+  b.density(17, 22, 124, 31, 1.15);
+  b.density(125, 8, 167, 76, 1.1);
+  b.density(236, 32, 276, 152, 0.9);
+  b.density(238, 152, 336, 178, 0.85);
+  b.density(358, 47, 445, 93, 1.1);
+  b.density(363, 18, 464, 90, 1.15);
+
+  // =========================================================================
+  // 5. QUEST STEPS (6.1 through 6.15 — exact docs/campaign2.md progression)
+  // =========================================================================
   b.level(1);
 
-  // ------------------------------------------------------------------
-  // 8. Wanderer density tuning
-  // ------------------------------------------------------------------
-  b.density(19, 23, 131, 32, 1.3);
-  b.density(132, 10, 194, 33, 1.4);
-  b.density(186, 4, 245, 24, 1.3);
-  b.density(4, 33, 105, 73, 0.3);
-  b.density(106, 33, 306, 73, 1.3);
-  b.density(136, 74, 264, 78, 0.9);
-  b.density(268, 85, 354, 114, 1.1);
-  b.density(288, 39, 354, 73, 1.2);
-  b.density(268, 5, 344, 50, 1.1);
-
-  // ------------------------------------------------------------------
-  // 9. Quests (docs/campaign2.md 6.1 to 6.15 verbatim)
-  // ------------------------------------------------------------------
-  // 6.1
-  b.use(radio, {
+  // 6.1 Start safe room
+  b.use(stationRadio, {
     objective: 'Radio Dot at the lifeguard station',
     opens: [startDoor],
     radio: [
@@ -968,27 +1662,25 @@ export function build() {
     ],
   });
 
-  // 6.2
-  b.reach(
-    { x0: 127, z0: 23, x1: 131, z1: 32, lv: 1 },
-    {
-      objective: 'Walk the boardwalk past the shops',
-      radio: [
-        [
-          'Dot',
-          'Keep to the open boards or shoot those red boxes first. They ring loud across the cove.',
-        ],
-        ['Mochi', 'Sun, salt air, closed taffy shops. Worst beach holiday ever.'],
-        ['Taro', "Look at the sea past the pier. That fog hasn't drifted away—it's coming in."],
-        ['Pip', 'New zone unlocked! Watch the boardwalk awnings, sleepers are everywhere.'],
+  // 6.2 Boardwalk shops
+  b.reach(R(120, 22, 124, 31, 1), {
+    objective: 'Walk the boardwalk past the shops',
+    radio: [
+      [
+        'Dot',
+        'Keep to the open boards or shoot those red boxes first. They ring loud across the cove.',
       ],
-    },
-  );
+      ['Mochi', 'Sun, salt air, closed taffy shops. Worst beach holiday ever.'],
+      ['Taro', "Look at the sea past the pier. That fog hasn't drifted away—it's coming in."],
+      ['Pip', 'New zone unlocked! Watch the boardwalk awnings, sleepers are everywhere.'],
+    ],
+  });
 
-  // 6.3
+  // 6.3 Stalls & Tooth Fairy intro (4 staff tokens)
   b.collect('tokens', {
     objective: 'Find staff tokens in the stalls',
     opens: [arcadeDoor],
+    at: [147, 36, 1],
     radio: [
       ['Nori', "Kiosk note: 'Boardwalk staff tokens unlock the arcade alley gate. Four to a set.'"],
       ['Pip', 'A tiny sleeper in a TUTU just robbed my pocket! Loot Goblin! Get her!'],
@@ -997,29 +1689,44 @@ export function build() {
     ],
   });
 
-  // 6.4
-  b.reach(
-    { x0: 242, z0: 21, x1: 245, z1: 25, lv: 1 },
-    {
-      objective: 'Cut through the arcade alley',
-      radio: [
-        ['Pip', 'A Bubble Blaster! It traps sleepers in soap bubbles! Even pinning ones!'],
-        [
-          'Nori',
-          "'No refunds on jammed tokens.' Also, a giant sheep float is wedged across the boards.",
-        ],
-        ['Mochi', "Back alley bypass! Out the arcade rear door and round to the float's cab!"],
+  // 6.4 Arcade & back alley
+  b.reach(R(195, 21, 200, 24, 1), {
+    objective: 'Cut through the arcade alley',
+    radio: [
+      ['Pip', 'A Bubble Blaster! It traps sleepers in soap bubbles! Even pinning ones!'],
+      [
+        'Nori',
+        "'No refunds on jammed tokens.' Also, a giant sheep float is wedged across the boards.",
       ],
-    },
-  );
+      ['Mochi', "Back alley bypass! Out the arcade rear door and round to the float's cab!"],
+    ],
+  });
 
-  // 6.5
-  b.use(floatKey, {
+  // 6.5 Crescendo 1 — Parade float (60 s holdout)
+  b.use(floatIgnition, {
     objective: 'Drive the parade float clear',
-    hold: 60,
     horde: true,
+    hold: 60,
     cue: 'float',
     opens: [floatDoor, bathEntryDoor],
+    holdScript: [
+      { kind: 'wave', secs: 20, horde: 1.0, msg: 'Parade jingle drawing sleepers from the shops!' },
+      {
+        kind: 'specials',
+        secs: 15,
+        specials: 2,
+        msg: 'Watch the back alley and boardwalk flanks!',
+      },
+      { kind: 'breather', secs: 5 },
+      {
+        kind: 'final',
+        secs: 20,
+        horde: 1.2,
+        flank: true,
+        specials: 2,
+        msg: 'Almost clear of the pinch — hold the rail!',
+      },
+    ],
     radio: [
       ['Dot', "That float's got loudspeakers bolted to the roof! The moment it moves, it'll sing."],
       ['Pip', 'Un-skippable parade music! Up on the awning catwalk!'],
@@ -1028,76 +1735,58 @@ export function build() {
     ],
   });
 
-  // 6.6
-  b.gather(
-    { x0: 301, z0: 22, x1: 310, z1: 29, lv: 1 },
-    {
-      objective: 'Shelter in the Pierhead Bathhouse',
-      checkpoint: true,
-      closes: [bathEntryDoor],
-      radio: [
-        ['Mochi', 'Bathhouse safe room! Red door! Everybody inside!'],
-        ['Nori', "Sign on the lockers: 'Rinse sand before entering. Afternoon tide at 1:45.'"],
-        [
-          'Dot',
-          'Catch your breath, sweet peas. Next stretch is open sand all the way to the pier.',
-        ],
-      ],
-    },
-  );
+  // 6.6 Checkpoint safe room — Pierhead Bathhouse (CP1)
+  b.gather(R(258, 18, 269, 28, 1), {
+    objective: 'Shelter in the Pierhead Bathhouse',
+    checkpoint: true,
+    closes: [bathEntryDoor],
+    radio: [
+      ['Mochi', 'Bathhouse safe room! Red door! Everybody inside!'],
+      ['Nori', "Sign on the lockers: 'Rinse sand before entering. Afternoon tide at 1:45.'"],
+      ['Dot', 'Catch your breath, sweet peas. Next stretch is open sand all the way to the pier.'],
+    ],
+  });
 
-  // 6.6b
+  // 6.6b Safe-room exit
   b.use(bathLatch, {
     objective: 'Open the beach stairs gate',
-    opens: [bathTerraceDoor],
+    opens: [bathExitDoor],
     radio: [
       ['Taro', "Down the steps to the sand. Look out by the water's edge."],
       ['Pip', 'Beach level! Do zombies wear swimsuits in the beach level?'],
     ],
   });
 
-  // 6.7
-  b.reach(
-    { x0: 200, z0: 46, x1: 204, z1: 52, lv: 0 },
-    {
-      objective: 'Cross the beach to the pier',
-      radio: [
-        [
-          'Nori',
-          'Those sleepers have inflatable swim rings. Shove them and you bounce right back.',
-        ],
-        ['Pip', 'Bumper Boys! And their rings POP loud when you shoot them!'],
-        [
-          'Taro',
-          'Climb that lifeguard tower if you want the high view. Best sightline on the bay.',
-        ],
-        [
-          'Tuttle',
-          'Convoy radio check: sixty-one safe at the reception camp. Nobody napping. Keep going.',
-        ],
+  // 6.7 The beach & Floaties
+  b.reach(R(236, 146, 252, 152, 0), {
+    objective: 'Cross the beach to the pier',
+    radio: [
+      ['Nori', 'Those sleepers have inflatable swim rings. Shove them and you bounce right back.'],
+      ['Pip', 'Bumper Boys! And their rings POP loud when you shoot them!'],
+      ['Taro', 'Climb that lifeguard tower if you want the high view. Best sightline on the bay.'],
+      [
+        'Tuttle',
+        'Convoy radio check: sixty-one safe at the reception camp. Nobody napping. Keep going.',
       ],
-    },
-  );
+    ],
+  });
 
-  // 6.8
-  b.reach(
-    { x0: 125, z0: 72, x1: 129, z1: 76, lv: 1 },
-    {
-      objective: 'Get past the Lifeguard to the pier',
-      brute: true,
-      radio: [
-        ['Dot', "Oh dear. That big fella's still on lifeguard duty. Mind that rescue buoy!"],
-        ['Pip', "He's HUGE and he's got a giant buoy! Deep End! Watch out for Deep End!"],
-        ['Mochi', "Keep off the groynes! Don't let him knock you into the surf!"],
-        ['Nori', 'Focus him down, then up the ramp to the drawbridge!'],
-      ],
-    },
-  );
+  // 6.8 Brute — the Lifeguard ("Deep End")
+  b.reach(R(339, 162, 346, 170, 1), {
+    objective: 'Get past the Lifeguard to the pier',
+    brute: true,
+    radio: [
+      ['Dot', "Oh dear. That big fella's still on lifeguard duty. Mind that rescue buoy!"],
+      ['Pip', "He's HUGE and he's got a giant buoy! Deep End! Watch out for Deep End!"],
+      ['Mochi', "Keep off the groynes! Don't let him knock you into the surf!"],
+      ['Nori', 'Focus him down, then up the ramp to the drawbridge!'],
+    ],
+  });
 
-  // 6.9
-  b.use(bridgeLever, {
+  // 6.9 The pier drawbridge
+  b.use(drawbridgeLever, {
     objective: 'Lower the pier drawbridge',
-    opens: [drawbridge, aqEntryDoor],
+    opens: [drawbridge, aquaEntryDoor],
     radio: [
       ['Taro', "The bridge is up for the harbour boats. Lever's inside the little pier kiosk."],
       [
@@ -1108,58 +1797,50 @@ export function build() {
     ],
   });
 
-  // 6.10
-  b.gather(
-    { x0: 265, z0: 73, x1: 277, z1: 83, lv: 1 },
-    {
-      objective: 'Regroup in the aquarium gift shop',
-      checkpoint: true,
-      closes: [aqEntryDoor],
-      radio: [
-        ['Nori', "'Pillow Point Seafront Aquarium. Open 9 to 5.' Power's out past the gift shop."],
-        ['Pip', 'Look at the plush octopuses. Can I carry two? No? Fine.'],
-        ['Okafor', 'Good progress, team. Keep that Bubble Blaster handy—tunnels ahead look tight.'],
-      ],
-    },
-  );
+  // 6.10 Checkpoint safe room — Seafront Aquarium Gift Shop (CP2)
+  b.gather(R(436, 95, 447, 106, 1), {
+    objective: 'Regroup in the aquarium gift shop',
+    checkpoint: true,
+    closes: [aquaEntryDoor],
+    radio: [
+      ['Nori', "'Pillow Point Seafront Aquarium. Open 9 to 5.' Power's out past the gift shop."],
+      ['Pip', 'Look at the plush octopuses. Can I carry two? No? Fine.'],
+      ['Okafor', 'Good progress, team. Keep that Bubble Blaster handy—tunnels ahead look tight.'],
+    ],
+  });
 
-  // 6.10b
-  b.use(aqBulkheadBtn, {
+  // 6.10b Safe-room exit
+  b.use(bulkheadRelease, {
     objective: 'Open the aquarium bulkhead',
-    opens: [aqBulkheadDoor],
+    opens: [aquaBulkhead],
     radio: [
       ['Taro', "Torches ready. It's deep water and dark glass on the other side of this door."],
       ['Mochi', 'Through the tunnel, drain the underpass, next stop Snoozeland!'],
     ],
   });
 
-  // 6.11
-  b.reach(
-    { x0: 334, z0: 71, x1: 344, z1: 75, lv: 1 },
-    {
-      objective: 'Cross the aquarium glass tunnel',
-      radio: [
-        ['Pip', 'Okay, this is awesome and terrifying. Darkest room since the hospital.'],
-        [
-          'Nori',
-          "The Snoozeland underpass is flooded. Look—the bilge pump panel's dry on the wall.",
-        ],
-        [
-          'Taro',
-          'Mind the blue glare. Everything looks calmer through water till it grabs your sleeve.',
-        ],
-        [
-          'Wren',
-          "Be quick in there. The sea fog's thickening outside—I can see it on the bay weather cam.",
-        ],
+  // 6.11 The blue glass tunnel
+  b.reach(R(358, 47, 363, 55, 1), {
+    objective: 'Cross the aquarium glass tunnel',
+    radio: [
+      ['Pip', 'Okay, this is awesome and terrifying. Darkest room since the hospital.'],
+      ['Nori', "The Snoozeland underpass is flooded. Look—the bilge pump panel's dry on the wall."],
+      [
+        'Taro',
+        'Mind the blue glare. Everything looks calmer through water till it grabs your sleeve.',
       ],
-    },
-  );
+      [
+        'Wren',
+        "Be quick in there. The sea fog's thickening outside—I can see it on the bay weather cam.",
+      ],
+    ],
+  });
 
-  // 6.12
-  b.collect('pumpfuses', {
+  // 6.12 Plant wing sweep (3 pump fuses)
+  b.collect('fuses', {
     objective: 'Find fuses for the bilge pump',
-    opens: [pumpCtrlIn],
+    opens: [pumpRoomDoor],
+    at: [338, 28, 1],
     radio: [
       [
         'Nori',
@@ -1170,37 +1851,54 @@ export function build() {
     ],
   });
 
-  // 6.12a (Checkpoint 3: Aquarium Pump Control Room)
-  b.gather(
-    { x0: 342, z0: 39, x1: 354, z1: 49, lv: 1 },
-    {
-      objective: 'Shelter in the pump control room',
-      checkpoint: true,
-      closes: [pumpCtrlIn],
-      radio: [
-        ['Mochi', 'Pump control room! Red door by the manifold! Everybody in!'],
-        ['Nori', "Three fuses slotted. Bilge panel's just outside the exit door."],
-        ['Dot', "Catch your breath, sweet peas. That pump's going to wake the whole tank hall."],
-      ],
-    },
-  );
+  // 6.12a Checkpoint safe room — Aquarium Pump Control Room (CP3)
+  b.gather(R(338, 6, 349, 14, 1), {
+    objective: 'Shelter in the pump control room',
+    checkpoint: true,
+    closes: [pumpRoomDoor],
+    radio: [
+      ['Mochi', 'Pump control room! Red door by the manifold! Everybody in!'],
+      ['Nori', "Three fuses slotted. Bilge panel's just outside the exit door."],
+      ['Dot', "Catch your breath, sweet peas. That pump's going to wake the whole tank hall."],
+    ],
+  });
 
-  // 6.12b
-  b.use(pumpCtrlBtn, {
+  // 6.12b Safe-room exit
+  b.use(pumpExitLatch, {
     objective: 'Open the pump control exit',
-    opens: [pumpCtrlOut],
+    opens: [pumpExitDoor],
     radio: [
       ['Taro', 'Out to the bilge pump. Ready the gantry stairs before we throw it.'],
       ['Pip', 'Last holdout before Snoozeland! Lock and load!'],
     ],
   });
 
-  // 6.13
+  // 6.13 Crescendo 2 — The flooded underpass pump (75 s holdout)
   b.use(bilgePump, {
     objective: 'Drain the flooded underpass',
-    hold: 75,
     horde: true,
-    opens: [underpassGate, ticketHallEntryDoor],
+    hold: 75,
+    opens: [underpassGate, ticketDoor],
+    holdScript: [
+      { kind: 'wave', secs: 22, horde: 1.0, msg: 'Bilge pump roaring — sleepers surging up!' },
+      { kind: 'specials', secs: 16, specials: 2, msg: 'Specials pushing from the glass gallery!' },
+      { kind: 'breather', secs: 7 },
+      {
+        kind: 'wave',
+        secs: 12,
+        horde: 0.8,
+        flank: true,
+        msg: 'Water dropping — Floaties rising on the stairs!',
+      },
+      {
+        kind: 'final',
+        secs: 18,
+        horde: 1.3,
+        flank: true,
+        specials: 3,
+        msg: 'Sump nearly clear — hold the concourse!',
+      },
+    ],
     radio: [
       [
         'Dot',
@@ -1212,38 +1910,29 @@ export function build() {
     ],
   });
 
-  // 6.14
-  b.reach(
-    { x0: 264, z0: 6, x1: 267, z1: 9, lv: 1 },
-    {
-      objective: 'Cross the drained underpass',
-      radio: [
-        ['Nori', "Tiles are slick and there's an alarm box over that kiosk halfway down."],
-        ['Mochi', "Smell that? Sea fog and cotton candy. We're right under Snoozeland!"],
-        ['Pip', 'Part one boss? No—wait, the theme park gates are RIGHT THERE!'],
-      ],
-    },
-  );
+  // 6.14 The drained underpass
+  b.reach(R(469, 82, 475, 91, 1), {
+    objective: 'Cross the drained underpass',
+    radio: [
+      ['Nori', "Tiles are slick and there's an alarm box over that kiosk halfway down."],
+      ['Mochi', "Smell that? Sea fog and cotton candy. We're right under Snoozeland!"],
+      ['Pip', 'Part one boss? No—wait, the theme park gates are RIGHT THERE!'],
+    ],
+  });
 
-  // 6.15
-  b.gather(
-    { x0: 252, z0: 5, x1: 262, z1: 14, lv: 1 },
-    {
-      objective: 'Reach the Snoozeland ticket hall',
-      closes: [ticketHallEntryDoor],
-      radio: [
-        [
-          'Dot',
-          "You made it to Snoozeland! Look at that fog rolling off the water—it's thick now.",
-        ],
-        [
-          'Nori',
-          "Park map says Freight Siding sits behind Parade Plaza. That's where the coast track goes.",
-        ],
-        ['Mochi', 'Everybody inside the ticket hall! Quick breather, then we hit the rides!'],
+  // 6.15 Part-end safe room — Snoozeland Ticket Hall (exact 10x10 ch6b match)
+  b.gather(R(477, 82, 486, 91, 1), {
+    objective: 'Reach the Snoozeland ticket hall',
+    closes: [ticketDoor],
+    radio: [
+      ['Dot', "You made it to Snoozeland! Look at that fog rolling off the water—it's thick now."],
+      [
+        'Nori',
+        "Park map says Freight Siding sits behind Parade Plaza. That's where the coast track goes.",
       ],
-    },
-  );
+      ['Mochi', 'Everybody inside the ticket hall! Quick breather, then we hit the rides!'],
+    ],
+  });
 
   return b.done({
     id: META.id,

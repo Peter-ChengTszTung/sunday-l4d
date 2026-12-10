@@ -228,7 +228,19 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.fillRect(px, pz, PX, PX);
         const H2 = PX / 2,
           Q = PX / 4;
-        if (f === F.SIDEWALK) {
+        if (f === F.SIDEWALK && def.id === 'ch6a') {
+          // Chapter 6 Part 1 ("The Boardwalk"): sun-bleached outdoor timber boardwalk & pier planks (4 planks/tile).
+          for (let j = 0; j < 4; j++) {
+            const k = hash2(x * 3 + (j % 2), z * 4 + j);
+            g.fillStyle = css(mul(base, 0.93 + hash2(x >> 1, z * 4 + j) * 0.15));
+            g.fillRect(px, pz + j * 8, PX, 8);
+            g.fillStyle = INKC + '0.24)';
+            hl(px, pz + j * 8, px + PX);
+            if ((x + j) % 2 === 0) vl(px + Math.floor(k * (PX - 2)), pz + j * 8, pz + j * 8 + 8);
+            g.fillStyle = INKC + '0.07)';
+            hl(px + k * 10, pz + j * 8 + 4, px + k * 10 + 12);
+          }
+        } else if (f === F.SIDEWALK) {
           // Running-bond pavers, 1 m x 0.5 m, with hairline joints.
           for (let j = 0; j < 4; j++)
             for (let i = 0; i < 2; i++) {

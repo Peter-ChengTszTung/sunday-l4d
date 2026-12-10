@@ -80,20 +80,28 @@ const HINT = {
   OFFICE: 7,
   PARKING: 8,
   LAUNDRY: 9,
+  PLANT_AQ: 10,
+  ALLEY: 11,
 } as const;
-const HINTS: [RegExp, number, number][] = [
+const HINTS: [RegExp, number, number, number?][] = [
   [/PARKING|RAMP UP|PAY STATION|PARK & RIDE|AMBULANCE|BUS LOOP|FUEL POINT/, HINT.PARKING, 11],
+  [/PLANT WING|CHILLER|FILTER GANTRY|BILGE PUMP|TOUCH-?POOL/, HINT.PLANT_AQ, 10, 6],
+  [/BACK ALLEY|UNDERPASS/, HINT.ALLEY, 10, 6],
   [/OFFICE|YARDMASTER|SECURITY|DESK|CONTROL|TICKETS|INFORMATION|RANGER/, HINT.OFFICE, 6],
+  [/TICKET HALL|WINCH CABIN|LIFEGUARD STATION/, HINT.OFFICE, 6, 6],
   [/LIBRARY|SHHH|RECORDS|CLASS /, HINT.BOOKS, 8],
   [
     /FOOD COURT|NOODLE|TACO|BUBBLE TEA|PRETZEL|SUSHI|PIZZA|DINER|SOUP|BREAK ROOM|MART|TAKE A PIE/,
     HINT.FOOD,
     7,
   ],
+  [/TAFFY|ICE CREAM/, HINT.FOOD, 7, 6],
   [/GYM|ELEMENTARY|ASSEMBLY|SWINGS|JUNGLE/, HINT.SCHOOL, 8],
   [/LAUNDR|SUDS|LINEN/, HINT.LAUNDRY, 6],
+  [/BATHHOUSE/, HINT.LAUNDRY, 6, 6],
   [/GIFT|GET WELL/, HINT.GIFT, 5],
   [/TOYS|PLUSH/, HINT.TOYS, 7],
+  [/PHOTOBOOTH|POSTCARD|SURF/, HINT.TOYS, 7, 6],
   [/ARCADE|INSERT COIN/, HINT.ARCADE, 7],
 ];
 
@@ -115,6 +123,11 @@ const SG = {
   LABS: 14,
   SAWYARD: 15,
   SAWMILL: 16,
+  ARCADE_BW: 17,
+  AQUA_HALL: 18,
+  CHILLER: 19,
+  SURF_SHOP: 20,
+  TAFFY_SHOP: 21,
 } as const;
 
 const PASTEL = [0xff8fa3, 0x74c0fc, 0xffd43b, 0x8ce99a, 0xb197fc, 0xffa94d, 0x66d9e8, 0xf783ac];
@@ -189,8 +202,22 @@ export function buildDressing(
     'telescope',
     'shipbell',
   ]);
+  const CH6_FULL_LOOKS = new Set<string>([
+    'float',
+    'lifeguard',
+    'bilgepump',
+    'stilt',
+    'tankreef',
+    'carousel',
+    'mirror',
+    'ferris',
+    'highstriker',
+    'tanker13',
+    'monorail',
+    'snoozle',
+  ]);
   const keepClear = ctx.L.def.props
-    .filter((p) => p.look && FULL_LOOKS.has(p.look))
+    .filter((p) => p.look && (FULL_LOOKS.has(p.look) || (chap === 6 && CH6_FULL_LOOKS.has(p.look))))
     .map((p) => [p.x * T, p.z * T, (p.x + p.w) * T, (p.z + p.d) * T, p.lv ?? 0]);
   /** The item being placed is too near one of those: its parts are dropped (`prim`). */
   let veto = false;
@@ -2323,6 +2350,41 @@ export function buildDressing(
     woodpile,
   ];
   const K_PARK = [bushlet, bushlet, planter, bin, lowBench, rocks, fern, birdBath, bike];
+  const K_BEACH = [log, log, rocks, rocks, umbrella, umbrella, ball, lawnChair, bottleCrate];
+  const K_BOARDWALK = [
+    aboard,
+    bin,
+    planter,
+    lowBench,
+    umbrella,
+    ball,
+    boxes,
+    bottleCrate,
+    vending,
+    shopBags,
+  ];
+  const K_AQUA = [
+    stanchion,
+    stanchion,
+    lowBench,
+    wetSign,
+    mopBucket,
+    trashcan,
+    waterCooler,
+    hoseCoil,
+  ];
+  const K_COAST_SHOP = [
+    rack,
+    plush,
+    shopBags,
+    balloons,
+    cafeSet,
+    boxes,
+    trashcan,
+    lowBench,
+    vending,
+    aboard,
+  ];
   const K_SAFE = [
     sleepingBag,
     sleepingBag,
@@ -2388,6 +2450,7 @@ export function buildDressing(
     [HINT.BOOKS]: [bookStack, bookStack, bookStack, chair, plant, cabinet, boxes, lowBench],
     [HINT.OFFICE]: [cabinet, cabinet, chair, plant, waterCooler, boxes, bookStack, trashcan],
     [HINT.LAUNDRY]: [laundryBasket, laundryBasket, laundryCart, boxes, chair, mopBucket],
+    [HINT.PLANT_AQ]: K_PLANT,
   };
 
   // Signature rooms (`SG`) swap the chapter's stock kit for their own trade's.
@@ -2516,6 +2579,30 @@ export function buildDressing(
     drum,
     handTruck,
   ];
+  SIGKIT[SG.ARCADE_BW] = [
+    arcade,
+    arcade,
+    arcade,
+    arcade,
+    vending,
+    plush,
+    balloons,
+    stanchion,
+    trashcan,
+  ];
+  SIGKIT[SG.AQUA_HALL] = [stanchion, stanchion, lowBench, lowBench, wetSign, trashcan];
+  SIGKIT[SG.CHILLER] = [
+    pipeManifold,
+    valveStand,
+    drum,
+    drum,
+    hoseCoil,
+    toolbox,
+    pipeStack,
+    handTruck,
+  ];
+  SIGKIT[SG.SURF_SHOP] = [rack, rack, umbrella, ball, shopBags, boxes, aboard, palm];
+  SIGKIT[SG.TAFFY_SHOP] = [cafeSet, cafeSet, pieRack, balloons, shopBags, plush, aboard, boxes];
   /**
    * Signature rooms, found by their floor label: [chapter, label, room, tile rect round the label that bounds the room
    * (x0, z0, x1, z1), the floors it is made of, where to start looking from the label (default: on it)].
@@ -2552,6 +2639,11 @@ export function buildDressing(
     [4, /^SAWMILL/, SG.SAWMILL, [-9, -3, 9, 13], [F.WOOD], [0, 5]],
     [4, /^SAWMILL|^LOG LOADER/, SG.SAWYARD, [-16, -10, 16, 1], [F.DIRT]],
     [4, /^PINECONE LUMBER CO/, SG.SAWYARD, [-3, -23, 30, 4], [F.DIRT]],
+    [6, /PENNY ARCADE/, SG.ARCADE_BW, [-12, -8, 12, 8], [F.INTERIOR]],
+    [6, /SHARK TUNNEL|DEEP-TANK HALL/, SG.AQUA_HALL, [-45, -30, 45, 30], [F.TILES]],
+    [6, /CHILLER BASEMENT|PLANT WING|BILGE PUMP/, SG.CHILLER, [-22, -18, 22, 18], [F.INTERIOR]],
+    [6, /SURF SHOP/, SG.SURF_SHOP, [-8, -7, 8, 7], [F.WOOD]],
+    [6, /TAFFY SHOP|POSTCARD GALLERY/, SG.TAFFY_SHOP, [-8, -7, 8, 7], [F.WOOD, F.INTERIOR]],
   ];
   /** A safe room's own look, read off the labels in it: what is chalked on its walls and in what colours, the one thing it is known by, a wall piece, a dado. */
   interface SafeTheme {
@@ -2724,6 +2816,53 @@ export function buildDressing(
       heart: 0xffd43b,
       hero: [ammoCrates, ammoCrates],
     },
+    {
+      chap: 6,
+      re: /LIFEGUARD STATION/,
+      words: ['WATCH', 'TIDE'],
+      chalk: [0xfff3b0, 0x9fe8ff],
+      heart: 0xff5a5a,
+      hero: [radioCrate, lockers],
+      wall: [valleyMap],
+      dado: 0x2bb3c2,
+    },
+    {
+      chap: 6,
+      re: /PIERHEAD BATHHOUSE/,
+      words: ['RINSE', 'SAFE'],
+      chalk: [0xfff3b0, 0xffd6e3],
+      heart: 0x2bb3c2,
+      hero: [lockers, laundryBasket],
+      dado: 0x7fd0d8,
+    },
+    {
+      chap: 6,
+      re: /AQUARIUM GIFT SHOP/,
+      words: ['DEEP', 'SHARK'],
+      chalk: [0x9bf6ff, 0xfff3b0],
+      heart: 0xf08fb2,
+      hero: [bigPlush, toyShelf],
+      dado: 0x1e4d6b,
+    },
+    {
+      chap: 6,
+      re: /PUMP CONTROL/,
+      words: ['DRAIN', 'HOLD'],
+      chalk: [0xffd43b, 0x9bf6ff],
+      heart: 0xff5a5a,
+      hero: [leverFrame, toolChest],
+      dado: 0x33464f,
+    },
+    {
+      chap: 6,
+      re: /SNOOZELAND TICKET HALL/,
+      words: ['NEXT', 'RIDES'],
+      chalk: [0xffd6e3, 0xfff3b0],
+      heart: 0xf08fb2,
+      hero: [ticketMachine, bigPlush],
+      wall: [departures],
+      dado: 0xf08fb2,
+    },
   ];
 
   /** Dresses one storey. Storey 0 is the whole of a flat map; upper storeys add rooftop plant and railing-side bits. */
@@ -2864,8 +3003,8 @@ export function buildDressing(
         l.z + (across ? hw : hh),
         NO_FLOOR | NO_PAINT,
       );
-      for (const [re, id, rad] of HINTS)
-        if (re.test(l.text)) {
+      for (const [re, id, rad, ch] of HINTS)
+        if ((ch === undefined || ch === chap) && re.test(l.text)) {
           for (
             let z = Math.max(0, Math.floor(l.z - rad));
             z <= Math.min(H - 1, Math.floor(l.z + rad));
@@ -3191,20 +3330,35 @@ export function buildDressing(
       if (SIGKIT[sig[i]]) return SIGKIT[sig[i]]!;
       if (isIndoor(f)) {
         if (K_HINT[h]) return K_HINT[h];
-        if (f === F.TILES) return chap === 2 ? K_HOSP : K_LAB;
-        return chap === 2 ? K_MALL : chap === 3 ? K_PLANT : chap === 4 ? K_HOME : K_SHOP;
+        if (f === F.TILES) return chap === 2 ? K_HOSP : chap === 6 ? K_AQUA : K_LAB;
+        return chap === 2
+          ? K_MALL
+          : chap === 3
+            ? K_PLANT
+            : chap === 4
+              ? K_HOME
+              : chap === 6
+                ? K_COAST_SHOP
+                : K_SHOP;
       }
       if (roofCell(i, f)) return hint[i] === HINT.PARKING ? K_PARKING : K_ROOF;
       if (f === F.ASPHALT || f === F.SIDEWALK)
         return chap === 3
           ? K_INDUS
-          : h === HINT.PARKING
-            ? K_PARKING
-            : chap === 4
-              ? K_SUBURB_ST
-              : K_STREET;
+          : chap === 6
+            ? f === F.SIDEWALK
+              ? K_BOARDWALK
+              : h === HINT.ALLEY
+                ? K_INDUS
+                : K_PARKING
+            : h === HINT.PARKING
+              ? K_PARKING
+              : chap === 4
+                ? K_SUBURB_ST
+                : K_STREET;
       if (f === F.CONCRETE) return h === HINT.PARKING && chap !== 3 ? K_PARKING : K_INDUS;
       if (chap === 3) return K_RAIL;
+      if (chap === 6) return f === F.DIRT ? K_BEACH : K_PARK;
       if (chap !== 4) return K_PARK;
       return wallKind === WALL.BUILDING || wallKind === WALL.FENCE ? K_YARD : K_FOREST;
     };
@@ -3217,6 +3371,42 @@ export function buildDressing(
         pz = (z + 0.2 + hash2(x * 3 + 4, z * 7 + 6) * 0.6) * T;
       const yaw = q * 6.283;
       if (f === F.GRASS || f === F.DIRT) {
+        if (f === F.DIRT && chap === 6) {
+          // Coastal beach sand (ch6): seashells, smooth pebbles, bleached driftwood twigs & stray ticket stubs — never green grass or ferns.
+          const p = 0.16 * DENSITY;
+          if (r > p) return;
+          begin(px, pz, yaw);
+          stats.scatter++;
+          const k = r / p;
+          if (k < 0.54) {
+            const SHELL = [0xfff6e0, 0xf7caa8, 0xd8c8b0, 0xffd6e3];
+            for (let b = 0; b < 2 + Math.floor(q * 3); b++)
+              SP(
+                pick(R(b), SHELL),
+                (R(b + 3) - 0.5) * 0.85,
+                0.025,
+                (R(b + 7) - 0.5) * 0.85,
+                0.055 + R(b + 11) * 0.035,
+                0.028,
+                0.05 + R(b + 13) * 0.03,
+                0,
+              );
+          } else if (k < 0.82) {
+            B(0xb89c7a, 0, 0.028, 0, 0.42 + q * 0.25, 0.045, 0.065, 1, 0, q * 6);
+            if (q < 0.5) B(0xa38664, 0.18, 0.024, 0.12, 0.24, 0.036, 0.05, 0, 0, q * 4 + 1.1);
+          } else {
+            for (let b = 0; b < 2; b++)
+              sheet(
+                pick(R(b), [0xffd6e3, 0xfff3b0, 0xc7e8e4]),
+                (R(b + 2) - 0.5) * 0.65,
+                (R(b + 5) - 0.5) * 0.65,
+                0.15,
+                0.1,
+                R(b + 8) * 6,
+              );
+          }
+          return;
+        }
         const grass = f === F.GRASS,
           forest = chap === 4,
           p = (grass ? 0.3 : chap === 3 ? 0.1 : 0.2) * DENSITY;
@@ -3822,6 +4012,16 @@ export function buildDressing(
         } else if (id === SG.SAWMILL) {
           wallSet(c, [plankStack, leanPlanks], 4, 2);
           islands(c, [sawBench], 2, (x, z) => x % 5 === 0 && z % 4 === 1);
+        } else if (id === SG.ARCADE_BW) {
+          wallSet(c, [arcade, arcade, vending], 6, 1);
+        } else if (id === SG.AQUA_HALL) {
+          wallSet(c, [lowBench, stanchion], 3, 2);
+        } else if (id === SG.CHILLER) {
+          wallSet(c, [pipeManifold, valveStand], 5, 2);
+        } else if (id === SG.SURF_SHOP) {
+          wallSet(c, [rack, umbrella, palm], 4, 2);
+        } else if (id === SG.TAFFY_SHOP) {
+          wallSet(c, [pieRack, balloons], 3, 2);
         }
       }
 
@@ -4735,7 +4935,7 @@ export function buildDressing(
       }
     // Kerbside furniture: low things only, since this is away from any wall.
     const K_KERB = [hydrant, bollard, bollard, cone, bin, newsbox, bags];
-    if (chap !== 3)
+    if (chap !== 3 && chap !== 6)
       for (let z = 1; z < H - 1; z++)
         for (let x = 1; x < W - 1; x++) {
           const i = z * W + x;
@@ -5323,7 +5523,16 @@ export function buildDressing(
               continue;
             }
             if (f === F.TILES) {
-              if (k < 0.16) sanitiser(u);
+              if (chap === 6) {
+                // Aquarium / coastal underpass tiles: no hospital sanitisers or green medical crosses.
+                if (k < 0.18) board(0, 1.95);
+                else if (k < 0.34) extinguisher(u);
+                else if (k < 0.5) poster(u, 1.95);
+                else if (k < 0.64) fuseBox(u, 1.6);
+                else if (k < 0.78) signPlate(u, hi(2.9), 1);
+                else if (k < 0.9) signPlate(u, 2.0, 0);
+                else vent(u, hi(3.1));
+              } else if (k < 0.16) sanitiser(u);
               else if (k < 0.34) board(0, 1.95);
               else if (k < 0.46) signPlate(u, 2.0, 2);
               else if (k < 0.58) extinguisher(u);
@@ -5382,6 +5591,15 @@ export function buildDressing(
             if (k < 0.4) vent(u, 0.7);
             else if (k < 0.7) fuseBox(u, 1.4);
             else poster(u, 1.6);
+          } else if (chap === 6 && hint[i] !== HINT.ALLEY) {
+            // Pastel boardwalk & pier exteriors: seaside posters, coastal pictures & notices — keep ZZZ graffiti strictly in back alleys.
+            if (k < 0.38) {
+              poster(u - 0.34, 1.6);
+              if (q < 0.6) poster(u + 0.36, 1.66);
+            } else if (k < 0.64) picture(u, 1.65);
+            else if (k < 0.78) vent(u, 0.75);
+            else if (k < 0.9) fuseBox(u, 1.45);
+            else signPlate(u, 2.0, 3);
           } else {
             if (k < 0.34) graffiti(u, 1.5);
             else if (k < 0.62) {

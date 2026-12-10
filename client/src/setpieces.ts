@@ -9,7 +9,7 @@ import * as pc from 'playcanvas';
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { type Level, type Step } from '../../shared/level';
 import { RIDE_ST } from '../../shared/quests';
-import { box, cylinder, make, merge, trs, toMesh } from './geo';
+import { box, cylinder, ring, make, merge, trs, toMesh } from './geo';
 import {
   app,
   device,
@@ -241,41 +241,163 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
     };
   }
 
-  /** Parade float festoon lights & celebration sparkles during the boardwalk float holdout. */
+  /** Parade float festoon lights, speaker pulse rings & celebration sparkles on either a Door or Prop float. */
   function floatPiece(i: number, lx: number, lz: number) {
-    const floats = def.props.filter((p) => p.look === 'float');
-    const mid = (p: (typeof floats)[number]) => [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
-    const p = floats.sort(
+    const floatDoors = def.doors.filter((d) => d.look === 'float');
+    const floatProps = def.props.filter((p) => p.look === 'float');
+    const dMid = (d: (typeof floatDoors)[number]) =>
+      [((d.x0 + d.x1 + 1) / 2) * T, ((d.z0 + d.z1 + 1) / 2) * T] as const;
+    const pMid = (p: (typeof floatProps)[number]) =>
+      [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
+    const door = floatDoors.sort(
       (a, b) =>
-        Math.hypot(mid(a)[0] - lx, mid(a)[1] - lz) - Math.hypot(mid(b)[0] - lx, mid(b)[1] - lz),
+        Math.hypot(dMid(a)[0] - lx, dMid(a)[1] - lz) - Math.hypot(dMid(b)[0] - lx, dMid(b)[1] - lz),
     )[0];
-    if (!p) return () => {};
-    const [cx, cz] = mid(p),
+    const prop = floatProps.sort(
+      (a, b) =>
+        Math.hypot(pMid(a)[0] - lx, pMid(a)[1] - lz) - Math.hypot(pMid(b)[0] - lx, pMid(b)[1] - lz),
+    )[0];
+    if (!door && !prop) return () => {};
+
+    let cx: number,
+      cz: number,
+      base: number,
+      yawDeg: number,
+      len: number,
+      wid: number,
+      dx = 0,
+      dz = 0,
+      isDoor = false;
+    if (door) {
+      isDoor = true;
+      [cx, cz] = dMid(door);
+      const lv = door.lv ?? 0;
+      base = lv * STOREY;
+      const alongX = door.x1 - door.x0 >= door.z1 - door.z0;
+      len = (alongX ? door.x1 - door.x0 + 1 : door.z1 - door.z0 + 1) * T;
+      wid = Math.min(2.5, (alongX ? door.z1 - door.z0 + 1 : door.x1 - door.x0 + 1) * T - 0.2);
+      // Mirror world.ts rollers slide direction (toward low landing props -> away from tall props -> wall -> +)
+      const LOW = new Set(['barrier', 'pallet', 'crate', 'barrel']);
+      const W = def.W,
+        H = def.H,
+        WH = W * H;
+      const propAt = (tx: number, tz: number): boolean =>
+        tx >= 0 &&
+        tz >= 0 &&
+        tx < W &&
+        tz < H &&
+        !!def.propCell[lv * WH + tz * W + tx] &&
+        def.props.some(
+          (q) =>
+            (q.lv ?? 0) === lv &&
+            LOW.has(q.type) &&
+            tx >= q.x &&
+            tx < q.x + q.w &&
+            tz >= q.z &&
+            tz < q.z + q.d,
+        );
+      const tallAt = (tx: number, tz: number): boolean =>
+        tx >= 0 &&
+        tz >= 0 &&
+        tx < W &&
+        tz < H &&
+        !!def.propCell[lv * WH + tz * W + tx] &&
+        !propAt(tx, tz);
+      const lo: [number, number] = alongX ? [door.x0 - 1, door.z0] : [door.x0, door.z0 - 1];
+      const hi: [number, number] = alongX ? [door.x1 + 1, door.z0] : [door.x0, door.z1 + 1];
+      const pl = propAt(lo[0], lo[1]),
+        ph = propAt(hi[0], hi[1]);
+      const sgn =
+        pl !== ph
+          ? pl
+            ? -1
+            : 1
+          : tallAt(hi[0], hi[1]) && !tallAt(lo[0], lo[1])
+            ? -1
+            : tallAt(lo[0], lo[1]) && !tallAt(hi[0], hi[1])
+              ? 1
+              : 1;
+      yawDeg = (alongX ? 0 : -90) + (sgn > 0 ? 180 : 0);
+      dx = alongX ? sgn * len : 0;
+      dz = alongX ? 0 : sgn * len;
+    } else {
+      const p = prop!;
+      [cx, cz] = pMid(p);
       base = (p.lv ?? 0) * STOREY;
-    const ry = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0),
-      wid = Math.min(p.w, p.d) * T,
-      w = Math.min(wid - 0.15, 2.8);
+      yawDeg = (p.rot ?? (p.w > p.d ? Math.PI / 2 : 0)) * RAD;
+      len = Math.max(p.w, p.d) * T;
+      wid = Math.min(Math.min(p.w, p.d) * T - 0.15, 2.8);
+    }
+
     const frame = new pc.Entity('float-cue');
     frame.setPosition(cx, base, cz);
-    frame.setEulerAngles(0, ry * RAD, 0);
+    frame.setEulerAngles(0, yawDeg, 0);
     root.addChild(frame);
+
     const bulbs: pc.Entity[] = [];
-    for (let k = 0; k < 5; k++) {
-      const bx = ((k - 2) / 2) * (w * 0.42);
-      const b = meshEntity(
-        boxMesh(trs(bx, 2.82, -0.2, 0, 0, 0, 0.16, 0.16, 0.16)),
-        unlit(0x54506e),
-      );
-      frame.addChild(b);
-      bulbs.push(b);
+    const bulbBox = boxMesh(trs(0, 0, 0, 0, 0, 0, 0.16, 0.16, 0.16));
+    if (isDoor) {
+      // Door float frame: +X/-X is along length (cab at -hl + 0.9, star arch at x = -0.1), Z across width.
+      const hl = len / 2 - 0.1;
+      for (let k = 0; k < 5; k++) {
+        const bz = ((k - 2) / 2) * (wid * 0.36);
+        const b = meshEntity(bulbBox, unlit(0x54506e));
+        b.setLocalPosition(-0.1, 2.8, bz);
+        frame.addChild(b);
+        bulbs.push(b);
+      }
+      for (const sz of [-1, 1]) {
+        for (let k = 0; k < 4; k++) {
+          const bx = -hl + 1.4 + (k / 3) * Math.max(1.5, len - 2.8);
+          const b = meshEntity(bulbBox, unlit(0x54506e));
+          b.setLocalPosition(bx, 1.34, sz * (wid / 2 + 0.05));
+          frame.addChild(b);
+          bulbs.push(b);
+        }
+      }
+    } else {
+      // Prop float frame: X across width, Z along length.
+      for (let k = 0; k < 5; k++) {
+        const bx = ((k - 2) / 2) * (wid * 0.42);
+        const b = meshEntity(bulbBox, unlit(0x54506e));
+        b.setLocalPosition(bx, 2.82, -0.2);
+        frame.addChild(b);
+        bulbs.push(b);
+      }
     }
-    let sparkT = 0;
+
+    // Expanding roof loudspeaker sound-wave pulse ring (active during parade jingle holdout)
+    const ringMat = makeUnlit({
+      color: 0xffd43b,
+      alpha: 0.65,
+      blend: 'add',
+      fog: true,
+      cull: 'none',
+    });
+    materials.push(ringMat);
+    const ringM = toMesh(device, make(ring(0.84, 1.0, 24), 0xffffff));
+    meshes.push(ringM);
+    const wave = meshEntity(ringM, ringMat);
+    wave.setLocalPosition(isDoor ? -(len / 2 - 1.0) : 0, 2.55, isDoor ? 0 : -len * 0.28);
+    wave.enabled = false;
+    frame.addChild(wave);
+
+    let slideP = 0,
+      sparkT = 0;
     return (t: number, dt: number, step: number, hold: boolean) => {
       const active = step === i && hold,
         litUp = active || step > i;
+      if (isDoor) {
+        const goal = step > i ? 1 : 0;
+        if (slideP !== goal) {
+          slideP = goal > slideP ? Math.min(1, slideP + dt / 3.2) : Math.max(0, slideP - dt / 1.2);
+          const k = slideP * slideP * (3 - 2 * slideP);
+          frame.setPosition(cx + dx * k, base, cz + dz * k);
+        }
+      }
       for (let k = 0; k < bulbs.length; k++) {
         const pulse = active
-          ? Math.floor(t * 6 + k) % 2 === 0
+          ? Math.floor(t * 7 + k) % 2 === 0
             ? 0xffd43b
             : 0xf08fb2
           : litUp
@@ -283,18 +405,27 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
             : 0x54506e;
         setTint(bulbs[k], pulse);
       }
+      wave.enabled = active;
+      if (active) {
+        const beat = (t * 1.35) % 1;
+        const rScale = 0.55 + beat * 3.4;
+        wave.setLocalScale(rScale, 1, rScale);
+        ringMat.setParameter('uAlpha', (1 - beat) * 0.72);
+        ringMat.setParameter('uTint', beat < 0.5 ? [1, 0.83, 0.23] : [0.94, 0.56, 0.7]);
+      }
       if (!active) return;
       if ((sparkT -= dt) <= 0) {
-        sparkT = 0.65;
+        sparkT = 0.55;
+        const pos = frame.getPosition();
         fx.burst(
           {
-            x: cx + (Math.random() - 0.5) * 1.8,
-            y: base + 2.9,
-            z: cz + (Math.random() - 0.5) * 1.8,
+            x: pos.x + (Math.random() - 0.5) * 2.2,
+            y: base + 2.95,
+            z: pos.z + (Math.random() - 0.5) * 2.2,
           },
           Math.random() < 0.5 ? 0xffd43b : 0xf08fb2,
-          5,
-          3.8,
+          6,
+          4.0,
           0.12,
           true,
           0.35,
