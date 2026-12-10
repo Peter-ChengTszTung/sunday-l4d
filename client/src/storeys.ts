@@ -124,7 +124,14 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
                     coastal &&
                     lv === 1 &&
                     (def.floor[n - WH] === F.WATER || def.floor[n] === F.SIDEWALK);
-                  k = 1 + (hangs ? 1 : 0) + (rail ? 2 : 0) + (timber ? 4 : 0);
+                  const broken =
+                    def.id === 'ch6b' &&
+                    lv === 1 &&
+                    rail &&
+                    def.floor[n] === F.SIDEWALK &&
+                    !out &&
+                    def.floor[nz * W + nx] === F.WATER;
+                  k = 1 + (hangs ? 1 : 0) + (rail ? 2 : 0) + (timber ? 4 : 0) + (broken ? 8 : 0);
                 }
               }
             }
@@ -139,6 +146,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
                 (kind - 1) & 1,
                 (kind - 1) & 2,
                 ((kind - 1) & 4) !== 0,
+                ((kind - 1) & 8) !== 0,
               );
               start = -1;
             }
@@ -159,6 +167,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     hangs: number,
     rail: number,
     timber = false,
+    broken = false,
   ): void {
     const b = horiz
       ? batchFor((lo + hi) / 2, e - side * 0.1)
@@ -183,7 +192,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
       const c0 = e - side * 0.22,
         c1 = e + side * (hangs ? 0.06 : 0),
         y0 = hangs ? yb - SLAB_T - 0.015 : yb,
-        y1 = rail ? yb + 0.1 : yb - 0.015,
+        y1 = broken ? yb + 0.22 : rail ? yb + 0.1 : yb - 0.015,
         t = 0.02;
       const solid = newGeo(),
         hull = newGeo();
@@ -204,6 +213,18 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     const cc = e - side * 0.11,
       at = (a: number, y: number, sa: number, sy: number, sc: number) =>
         horiz ? trs(a, y, cc, 0, 0, 0, sa, sy, sc) : trs(cc, y, a, 0, 0, 0, sc, sy, sa);
+    if (broken) {
+      // ch6b Freight Pier drown-zone edges: low 0.22 m timber bull-rail kerb + snapped mooring bollards every ~3–4 tiles (no tall handrail).
+      for (let ti = Math.floor(lo / T); ti < Math.ceil(hi / T); ti++) {
+        if ((ti + Math.round(e / T)) % 3 !== 0) continue;
+        const a = ti * T + T * 0.5;
+        if (a <= lo + 0.15 || a >= hi - 0.15) continue;
+        const ph = 0.52 + ((ti * 7) % 3) * 0.09;
+        b.add(cube, PIER_UNDER, at(a, yb + 0.18 + ph / 2, 0.18, ph, 0.18), 'box', 0.018);
+        b.add(cube, PIER_EDGE, at(a, yb + 0.18 + ph + 0.03, 0.22, 0.06, 0.22), 'none');
+      }
+      return;
+    }
     const posts = [lo + 0.09];
     for (let a = lo + T; a < hi - 0.5; a += T) posts.push(a);
     posts.push(hi - 0.09);
@@ -428,6 +449,97 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
             const bb = batchFor((ax + bx) / 2, (az + bz) / 2);
             bb.add(cube, PIER_UNDER, bar(ax, 0.5, az, bx, yTop - 0.35, bz, 0.11, 0.11), 'none');
             bb.add(cube, PIER_UNDER, bar(ax, yTop - 0.35, az, bx, 0.5, bz, 0.11, 0.11), 'none');
+            break;
+          }
+        }
+      }
+  }
+
+  // Ground the elevated lv 2 Cloud Monorail Station (ch6b, 480..499, 51..65) on sea-weathered pilings down to y = 0.
+  if (def.id === 'ch6b' && levels > 2) {
+    const sx0 = 480,
+      sx1 = Math.min(W - 1, 499),
+      sz0 = 51,
+      sz1 = Math.min(H - 1, 65);
+    const deck2 = (x: number, z: number): boolean => {
+      if (x < sx0 || x > sx1 || z < sz0 || z > sz1) return false;
+      const c = z * W + x,
+        n2 = 2 * WH + c;
+      return (
+        def.floor[c] === F.WATER &&
+        !wall[c] &&
+        !def.propCell[c] &&
+        !def.ramp[c] &&
+        def.floor[WH + c] === F.NONE &&
+        !wall[WH + c] &&
+        !def.ramp[WH + c] &&
+        (def.floor[n2] !== F.NONE || (wall[n2] === 1 && Math.abs(base[n2] - 2 * STOREY) < 0.01))
+      );
+    };
+    const yBot2 = -0.5,
+      yTop2 = 2 * STOREY - SLAB_T - 0.02,
+      hPost2 = yTop2 - yBot2;
+    const piling2 = new Uint8Array(WH);
+    for (let z = sz0; z <= sz1; z++)
+      for (let x = sx0; x <= sx1; x++) {
+        if (!deck2(x, z)) continue;
+        const eN = !deck2(x, z - 1),
+          eS = !deck2(x, z + 1),
+          eW = !deck2(x - 1, z),
+          eE = !deck2(x + 1, z);
+        const edgeH = eN || eS,
+          edgeV = eW || eE;
+        const perim = edgeH || edgeV;
+        const corner = edgeH && edgeV;
+        const place = perim
+          ? corner || (edgeH && x % 3 === 0) || (edgeV && z % 3 === 0)
+          : x % 4 === 0 && z % 4 === 0;
+        if (!place) continue;
+        piling2[z * W + x] = perim ? 2 : 1;
+        const cx = (x + 0.5) * T,
+          cz = (z + 0.5) * T,
+          b = batchFor(cx, cz);
+        b.add(
+          cyl,
+          0x6f7a88,
+          trs(cx, yBot2 + hPost2 / 2, cz, 0, 0, 0, 0.28, hPost2, 0.28),
+          'smooth',
+          0.024,
+        );
+        b.add(cyl, TIDE, trs(cx, 0.08, cz, 0, 0, 0, 0.31, 0.72, 0.31), 'none');
+        b.add(cube, PIER_UNDER, trs(cx, STOREY, cz, 0, 0, 0, 0.72, 0.22, 0.72), 'box', 0.016);
+        b.add(cube, 0x8f93a8, trs(cx, yTop2 - 0.14, cz, 0, 0, 0, 0.86, 0.28, 0.86), 'box', 0.018);
+      }
+    for (let z = sz0; z <= sz1; z++)
+      for (let x = sx0; x <= sx1; x++) {
+        if (piling2[z * W + x] !== 2) continue;
+        for (const [dx, dz] of [
+          [1, 0],
+          [0, 1],
+        ] as const) {
+          for (let step = 2; step <= 3; step++) {
+            const nx = x + dx * step,
+              nz = z + dz * step;
+            if (!inb(nx, nz) || piling2[nz * W + nx] !== 2) continue;
+            let clear = true;
+            for (let s = 1; s < step && clear; s++) {
+              const mx = x + dx * s,
+                mz = z + dz * s;
+              if (piling2[mz * W + mx] || !deck2(mx, mz)) clear = false;
+            }
+            if (!clear) break;
+            const ax = (x + 0.5) * T,
+              az = (z + 0.5) * T,
+              bx = (nx + 0.5) * T,
+              bz = (nz + 0.5) * T;
+            const bb = batchFor((ax + bx) / 2, (az + bz) / 2);
+            for (const [ya, yb2] of [
+              [0.5, STOREY - 0.2],
+              [STOREY + 0.2, yTop2 - 0.35],
+            ] as const) {
+              bb.add(cube, PIER_UNDER, bar(ax, ya, az, bx, yb2, bz, 0.12, 0.12), 'none');
+              bb.add(cube, PIER_UNDER, bar(ax, yb2, az, bx, ya, bz, 0.12, 0.12), 'none');
+            }
             break;
           }
         }

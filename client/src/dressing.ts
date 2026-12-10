@@ -82,13 +82,17 @@ const HINT = {
   LAUNDRY: 9,
   PLANT_AQ: 10,
   ALLEY: 11,
+  PAVILION: 12,
 } as const;
 const HINTS: [RegExp, number, number, number?][] = [
   [/PARKING|RAMP UP|PAY STATION|PARK & RIDE|AMBULANCE|BUS LOOP|FUEL POINT/, HINT.PARKING, 11],
   [/PLANT WING|CHILLER|FILTER GANTRY|BILGE PUMP|TOUCH-?POOL/, HINT.PLANT_AQ, 10, 6],
+  [/FREIGHT SIDING/, HINT.PLANT_AQ, 24, 6],
+  [/NAP PAVILION|NAP MEZZANINE|DORMITORY/, HINT.PAVILION, 45, 6],
   [/BACK ALLEY|UNDERPASS/, HINT.ALLEY, 10, 6],
   [/OFFICE|YARDMASTER|SECURITY|DESK|CONTROL|TICKETS|INFORMATION|RANGER/, HINT.OFFICE, 6],
   [/TICKET HALL|WINCH CABIN|LIFEGUARD STATION/, HINT.OFFICE, 6, 6],
+  [/MONORAIL TICKET BOOTH/, HINT.OFFICE, 6, 6],
   [/LIBRARY|SHHH|RECORDS|CLASS /, HINT.BOOKS, 8],
   [
     /FOOD COURT|NOODLE|TACO|BUBBLE TEA|PRETZEL|SUSHI|PIZZA|DINER|SOUP|BREAK ROOM|MART|TAKE A PIE/,
@@ -96,13 +100,16 @@ const HINTS: [RegExp, number, number, number?][] = [
     7,
   ],
   [/TAFFY|ICE CREAM/, HINT.FOOD, 7, 6],
+  [/WAFFLE HOUSE|COTTON CANDY/, HINT.FOOD, 9, 6],
   [/GYM|ELEMENTARY|ASSEMBLY|SWINGS|JUNGLE/, HINT.SCHOOL, 8],
   [/LAUNDR|SUDS|LINEN/, HINT.LAUNDRY, 6],
   [/BATHHOUSE/, HINT.LAUNDRY, 6, 6],
   [/GIFT|GET WELL/, HINT.GIFT, 5],
   [/TOYS|PLUSH/, HINT.TOYS, 7],
   [/PHOTOBOOTH|POSTCARD|SURF/, HINT.TOYS, 7, 6],
+  [/SNOOZE PLUSHIES|SOUVENIR EMPORIUM/, HINT.TOYS, 9, 6],
   [/ARCADE|INSERT COIN/, HINT.ARCADE, 7],
+  [/CANDY ARCADE/, HINT.ARCADE, 9, 6],
 ];
 
 /** Signature rooms: named rooms dressed with their own set pieces (see `SIG_RULES` in buildDressing). */
@@ -128,6 +135,10 @@ const SG = {
   CHILLER: 19,
   SURF_SHOP: 20,
   TAFFY_SHOP: 21,
+  MIRROR_H: 22,
+  HAUNTED_H: 23,
+  WARDROBE: 24,
+  PAVILION: 25,
 } as const;
 
 const PASTEL = [0xff8fa3, 0x74c0fc, 0xffd43b, 0x8ce99a, 0xb197fc, 0xffa94d, 0x66d9e8, 0xf783ac];
@@ -215,6 +226,7 @@ export function buildDressing(
     'tanker13',
     'monorail',
     'snoozle',
+    'guideway',
   ]);
   const keepClear = ctx.L.def.props
     .filter((p) => p.look && (FULL_LOOKS.has(p.look) || (chap === 6 && CH6_FULL_LOOKS.has(p.look))))
@@ -1783,6 +1795,22 @@ export function buildDressing(
     }
     SP(0xff8fa3, 0, 0.9, 0.385, 0.045, 0.035, 0.03, 0);
   });
+  const coffeeBar = it(0.6, 1.35, () => {
+    B(WOODC, 0, 0.44, 0, 1.35, 0.88, 0.56);
+    B(CREAM, 0, 0.9, 0, 1.4, 0.05, 0.6, 0);
+    B(DARK, -0.35, 1.12, -0.05, 0.34, 0.38, 0.3);
+    C(STEEL, -0.35, 1.08, 0.1, 0.09, 0.24, 0);
+    GL(0xffa94d, -0.22, 1.24, 0.11, 0.04, 0.04, 0.01);
+    for (let i = 0; i < 3; i++)
+      C(i === 1 ? 0x2bb3c2 : PAPER, 0.12 + i * 0.18, 0.98, 0.04, 0.05, 0.11, 0);
+  });
+  const vipSofa = it(0.85, 0.95, () => {
+    B(0x54408a, 0, 0.24, 0.05, 1.75, 0.36, 0.72);
+    B(0x6b52c9, 0, 0.62, -0.24, 1.75, 0.58, 0.22);
+    for (const s of [-1, 1]) B(0x6b52c9, s * 0.82, 0.44, 0.04, 0.18, 0.42, 0.74);
+    for (const x of [-0.46, 0.46]) B(0xffd6e3, x, 0.48, 0.02, 0.32, 0.24, 0.22, 1, 0, 0.15);
+    for (const s of [-1, 1]) B(0xc9a04a, s * 0.76, 0.04, 0.26, 0.08, 0.08, 0.08, 0);
+  });
   const eegCart = it(0.5, 1.5, () => {
     B(0xe8e6f2, 0, 0.52, 0, 0.6, 0.8, 0.45);
     B(DARK, 0, 0.07, 0, 0.5, 0.14, 0.36, 0);
@@ -2451,6 +2479,17 @@ export function buildDressing(
     [HINT.OFFICE]: [cabinet, cabinet, chair, plant, waterCooler, boxes, bookStack, trashcan],
     [HINT.LAUNDRY]: [laundryBasket, laundryBasket, laundryCart, boxes, chair, mopBucket],
     [HINT.PLANT_AQ]: K_PLANT,
+    [HINT.PAVILION]: [
+      plush,
+      plush,
+      laundryBasket,
+      linenCart,
+      lowBench,
+      sleepingBag,
+      plant,
+      candles,
+      bookStack,
+    ],
   };
 
   // Signature rooms (`SG`) swap the chapter's stock kit for their own trade's.
@@ -2603,6 +2642,29 @@ export function buildDressing(
   ];
   SIGKIT[SG.SURF_SHOP] = [rack, rack, umbrella, ball, shopBags, boxes, aboard, palm];
   SIGKIT[SG.TAFFY_SHOP] = [cafeSet, cafeSet, pieRack, balloons, shopBags, plush, aboard, boxes];
+  SIGKIT[SG.MIRROR_H] = [stanchion, stanchion, stanchion, balloons, lowBench, plush, trashcan];
+  SIGKIT[SG.HAUNTED_H] = [candles, candles, lantern, boxes, bookStack, chair, lowBench, stanchion];
+  SIGKIT[SG.WARDROBE] = [
+    lockers,
+    lockers,
+    rack,
+    rack,
+    dressForm,
+    dressForm,
+    plush,
+    laundryBasket,
+    boxes,
+  ];
+  SIGKIT[SG.PAVILION] = [
+    linenCart,
+    linenCart,
+    laundryBasket,
+    plush,
+    lowBench,
+    sleepingBag,
+    candles,
+    plant,
+  ];
   /**
    * Signature rooms, found by their floor label: [chapter, label, room, tile rect round the label that bounds the room
    * (x0, z0, x1, z1), the floors it is made of, where to start looking from the label (default: on it)].
@@ -2644,6 +2706,18 @@ export function buildDressing(
     [6, /CHILLER BASEMENT|PLANT WING|BILGE PUMP/, SG.CHILLER, [-22, -18, 22, 18], [F.INTERIOR]],
     [6, /SURF SHOP/, SG.SURF_SHOP, [-8, -7, 8, 7], [F.WOOD]],
     [6, /TAFFY SHOP|POSTCARD GALLERY/, SG.TAFFY_SHOP, [-8, -7, 8, 7], [F.WOOD, F.INTERIOR]],
+    [6, /MIRROR HOUSE/, SG.MIRROR_H, [-24, -20, 24, 20], [F.TILES]],
+    [6, /HAUNTED HOUSE|ATTIC BOOTH/, SG.HAUNTED_H, [-40, -27, 40, 20], [F.INTERIOR]],
+    [6, /BACKSTAGE WARDROBE/, SG.WARDROBE, [-14, -18, 14, 18], [F.INTERIOR]],
+    [6, /NAP PAVILION|NAP MEZZANINE/, SG.PAVILION, [-40, -20, 40, 35], [F.INTERIOR, F.CONCRETE]],
+    [6, /CANDY ARCADE/, SG.ARCADE_BW, [-10, -6, 10, 6], [F.TILES, F.INTERIOR]],
+    [
+      6,
+      /COTTON CANDY|WAFFLE HOUSE/,
+      SG.TAFFY_SHOP,
+      [-10, -6, 10, 6],
+      [F.TILES, F.WOOD, F.INTERIOR],
+    ],
   ];
   /** A safe room's own look, read off the labels in it: what is chalked on its walls and in what colours, the one thing it is known by, a wall piece, a dado. */
   interface SafeTheme {
@@ -2862,6 +2936,43 @@ export function buildDressing(
       hero: [ticketMachine, bigPlush],
       wall: [departures],
       dado: 0xf08fb2,
+    },
+    {
+      chap: 6,
+      re: /STAFF BREAKROOM/,
+      words: ['BREAK', 'SHIFT'],
+      chalk: [0xfff3b0, 0xffd6e3],
+      heart: 0x2bb3c2,
+      hero: [coffeeBar, lockers],
+      dado: 0x6a5acd,
+    },
+    {
+      chap: 6,
+      re: /VIP SUITE/,
+      words: ['VIP', 'DREAM'],
+      chalk: [0xffd43b, 0xffd6e3],
+      heart: 0xf08fb2,
+      hero: [vipSofa, bigPlush],
+      dado: 0x54408a,
+    },
+    {
+      chap: 6,
+      re: /MONORAIL TICKET BOOTH/,
+      words: ['LAST', 'TRAIN'],
+      chalk: [0x9bf6ff, 0xffd43b],
+      heart: 0x2bb3c2,
+      hero: [ticketMachine, radioCrate],
+      wall: [departures],
+      dado: 0x2bb3c2,
+    },
+    {
+      chap: 6,
+      re: /CLOUD MONORAIL/,
+      words: ['HQ', 'EAST'],
+      chalk: [0x9bf6ff, 0xfff3b0],
+      heart: 0xf08fb2,
+      hero: [radioCrate, ammoCrates],
+      dado: 0x1e4d6b,
     },
   ];
 
@@ -3356,7 +3467,12 @@ export function buildDressing(
               : chap === 4
                 ? K_SUBURB_ST
                 : K_STREET;
-      if (f === F.CONCRETE) return h === HINT.PARKING && chap !== 3 ? K_PARKING : K_INDUS;
+      if (f === F.CONCRETE)
+        return chap === 6 && h === HINT.PAVILION
+          ? K_HINT[HINT.PAVILION]
+          : h === HINT.PARKING && chap !== 3
+            ? K_PARKING
+            : K_INDUS;
       if (chap === 3) return K_RAIL;
       if (chap === 6) return f === F.DIRT ? K_BEACH : K_PARK;
       if (chap !== 4) return K_PARK;
@@ -4022,6 +4138,16 @@ export function buildDressing(
           wallSet(c, [rack, umbrella, palm], 4, 2);
         } else if (id === SG.TAFFY_SHOP) {
           wallSet(c, [pieRack, balloons], 3, 2);
+        } else if (id === SG.MIRROR_H) {
+          wallSet(c, [posterCase], 5, 3, mask, true);
+          wallSet(c, [stanchion, lowBench], 5, 2);
+        } else if (id === SG.HAUNTED_H) {
+          wallSet(c, [posterCase], 5, 3, mask, true);
+          wallSet(c, [bookcase, candles, stanchion], 5, 3);
+        } else if (id === SG.WARDROBE) {
+          wallSet(c, [lockers, rack, dressForm], 7, 2);
+        } else if (id === SG.PAVILION) {
+          wallSet(c, [linenCart, laundryBasket, lowBench], 6, 3);
         }
       }
 
@@ -5201,6 +5327,17 @@ export function buildDressing(
             X: [
               [0, 0, 1, 1],
               [0, 1, 1, 0],
+            ],
+            V: [
+              [0, 1, 0.5, 0],
+              [0.5, 0, 1, 1],
+            ],
+            Q: [
+              [0, 0, 0, 1],
+              [0, 1, 1, 1],
+              [1, 1, 1, 0],
+              [1, 0, 0, 0],
+              [0.6, 0.35, 1.05, -0.05],
             ],
             4: [
               [0, 1, 0, 0.5],

@@ -1,15 +1,18 @@
 // Chapter 6, part 2: "Daydream" — Snoozeland, 2:15 p.m. sea fog rolling ashore.
 // Brief: docs/campaign2.md, "Part 2: Snoozeland" (steps 6.15b to 6.34).
-// Look: docs/ch6-look-spec.md. Contract: docs/ch6-contract.md.
+// Look: docs/ch6-look-spec.md. Contract: docs/ch6-contract.md. Floorplan: docs/ch6b-floorplan.html.
 //
-// Three storeys:
-//   - Storey 0: drained log-flume concrete trench, sandy beach under the pier (Lane C), and open sea water (F.WATER).
-//   - Storey 1: Snoozeland Ticket Hall (start), Main Street, Carousel Plaza, Mirror House, Haunted House ground hall,
-//               Staff Breakroom (checkpoint), Backstage Corridor, Dream Wheel loading deck, Fog Terrace, Midway Carnival,
-//               Nap Pavilion (800 beds), VIP Suite (checkpoint), Parade Plaza (Counting Sheep), Freight Siding (Tanker 13),
-//               Freight Pier walk, Monorail Pier Ticket Booth (checkpoint), and Pier Station Apron (Big Hold On).
-//   - Storey 2: Carousel bandstand gazebo, Haunted House Attic Control Booth (west upper gallery), Dream Wheel viewing
-//               gantry & apex gondola vantage, Nap Pavilion mezzanine gallery, and Cloud Monorail boarding platform.
+// Three storeys (504 x 184 x 3):
+//   - Storey 0: Solid 4.2 m park plinth (x <= 347), Carousel ornamental moat, drained curving log-flume trench,
+//               Parade Plaza under-stage pit, Ticket Booth sea caisson, Lane C sandy beach shoal, and open bay (F.WATER).
+//   - Storey 1: Snoozeland Ticket Hall (1:1 ch6a match), pastel Main Street (shops both sides), Carousel Plaza,
+//               5-chamber branching Mirror House, Haunted House ground floor, Staff Breakroom (CP1, S glass -> Dream Wheel),
+//               indoor Backstage Wardrobe, outdoor Dream Wheel Plaza, gated Fog Terrace, overhanging Log-Flume drop-rims,
+//               Midway Carnival (Strongman Brute), cavernous 140-bed Nap Pavilion (quiet), VIP Suite (CP2), octagonal
+//               Parade Plaza (Counting Sheep + hurdle), Freight Siding (Tanker 13), 110-tile damp-plank Freight Pier,
+//               Monorail Pier Ticket Booth (CP3), and Big Hold On Station Apron (Splash Cannon + Lanes A/B/C).
+//   - Storey 2: Outdoor Carousel Bandstand Gazebo, Haunted House Attic Control Booth (swA), full entry->exit Nap Pavilion
+//               Mezzanine Gallery overlooking the 140-bed atrium well, and grounded Cloud Monorail Station + Tanker 13.
 import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
 import { STOREY } from '../constants';
 
@@ -33,7 +36,8 @@ const CREAM = '#fff3b0',
   TEAL = '#2bb3c2',
   GOLD = '#ffd43b',
   RED = '#ff5a5a',
-  SLATE = '#cfd8e6';
+  SLATE = '#cfd8e6',
+  LAV = '#b9a6ee';
 
 const CARS = [0xffd6e3, 0x9cd8e4, 0xfff3b0, 0xf08fb2, 0xd8c6f0, 0xcfd8e6];
 
@@ -62,8 +66,8 @@ const INTRO =
   "2:15 p.m. The underpass drains into Snoozeland's ticket hall just as the sea fog rolls over the park wall. Somewhere behind the rides sits the coast-line freight siding—and Wren's missing thirteenth tanker. The rides are still humming on standby power, and Dreamwell's brand-new Nap Pavilion has eight hundred fresh beds waiting for nobody.";
 
 export function build() {
-  const W = 300,
-    H = 136;
+  const W = 504,
+    H = 184;
   const b = new LevelBuilder(W, H, 3);
 
   const R = (x0: number, z0: number, x1: number, z1: number, lv?: number): Rect =>
@@ -71,6 +75,12 @@ export function build() {
   const bldg = (x0: number, z0: number, x1: number, z1: number, h: number) => {
     b.fill(x0, z0, x1, z1);
     b.walls(x0, z0, x1, z1, WALL.BUILDING, h);
+  };
+  const wallBox = (x0: number, z0: number, x1: number, z1: number, h: number) => {
+    bldg(x0, z0, x1, z0, h);
+    bldg(x0, z1, x1, z1, h);
+    bldg(x0, z0, x0, z1, h);
+    bldg(x1, z0, x1, z1, h);
   };
   const fence = (x0: number, z0: number, x1: number, z1: number, h = 2.0) => {
     b.fill(x0, z0, x1, z1);
@@ -83,913 +93,1454 @@ export function build() {
     });
   const clue = (x: number, z: number, rot: number, text: string, y?: number) =>
     b.deco('trail', x, z, { rot, text, y });
+  const lightbox = (
+    x: number,
+    z: number,
+    rot: number,
+    text: string,
+    o: { w: number; h: number; y: number; color: number; color2: number },
+  ) => b.deco('lightbox', x, z, { rot, text, ...o });
 
-  // ------------------------------------------------------------------
-  // 0. Base Terrain & Open Sea (storey 0)
-  // ------------------------------------------------------------------
-  // Storey 0 across the park is a solid stone seawall/park plinth (STOREY = 4.2 m tall) so storey 1 is
-  // the park deck, except where storey 0 is carved (the drained log-flume trench, beach, and sea).
-  // South edge (z 124..135) and East edge (x 160..279) are open coastal water (F.WATER).
+  // =========================================================================
+  // 0. STOREY 0 — HEADLAND PLINTH, OPEN BAY, MOAT, LOG-FLUME TRENCH, PIT & BEACH
+  // =========================================================================
   b.level(0);
-  b.walls(0, 0, 159, 123, WALL.ROCK, STOREY);
-  b.carve(0, 124, W - 1, H - 1, F.WATER);
-  b.carve(160, 0, W - 1, H - 1, F.WATER);
+  // Continuous coastal headland plinth ending flush at x = 347 seawall.
+  b.walls(0, 0, 347, 176, WALL.ROCK, STOREY);
+  // Open bay east (x >= 348, facing pink Nine-Tier Tower) and south surf (z >= 177).
+  b.carve(348, 0, W - 1, H - 1, F.WATER);
+  b.carve(0, 177, 347, H - 1, F.WATER);
 
-  // Decorative distant park trees along the north-west boundary wall (above storey 1).
-  b.walls(0, 0, 159, 2, WALL.HEDGE, STOREY + 4.8);
-  for (let x = 0; x < 160; x += 4)
-    b.walls(x, 0, Math.min(159, x + 2), 1, WALL.HEDGE, STOREY + 4.5 + hash2(x, 7) * 2.5);
+  // North park boundary treeline strictly confined to z = 0..2 (never near shops or buildings).
+  b.walls(0, 0, 347, 2, WALL.HEDGE, STOREY + 4.8);
+  for (let x = 0; x < 348; x += 5)
+    b.walls(x, 0, Math.min(347, x + 2), 1, WALL.HEDGE, STOREY + 4.6 + hash2(x, 11) * 2.4);
 
-  // ------------------------------------------------------------------
-  // 1. Snoozeland Ticket Hall (6.15b start safe room, storey 1)
-  // ------------------------------------------------------------------
+  // Carousel Ornamental Moat (x 169..171, z 68..105 — real water channel under drawbridge).
+  b.carve(169, 68, 171, 105, F.WATER);
+
+  // Drained Log-Flume Concrete Canyon (6.24, lv 0 — organic curving S-bend).
+  b.carve(251, 83, 256, 110, F.CONCRETE); // Leg 1 south
+  b.carve(216, 107, 256, 113, F.CONCRETE); // Bend 1 west under canyon bluff
+  b.carve(216, 113, 221, 154, F.CONCRETE); // Leg 2 south waterfall chute
+  b.carve(216, 150, 254, 156, F.CONCRETE); // Bend 2 east splashdown basin
+  // Entry stairs descending +z from Fog Terrace landing (climbs -z onto lv 1 at z=79).
+  b.stairs(252, 80, 255, 82, '-z', F.CONCRETE);
+  // Exit stairs climbing +x out of splashdown basin onto Midway apron (x=258).
+  b.stairs(255, 151, 257, 154, '+x', F.CONCRETE);
+  // Stranded fibreglass log boats & canyon props for tight shotgun cover in the trench.
+  for (const [bx, bz, w, d, col] of [
+    [253, 94, 1, 2, 0x8a5a3c],
+    [252, 104, 1, 2, 0x7c4e32],
+    [238, 109, 2, 1, 0x8a5a3c],
+    [224, 110, 2, 1, 0x7c4e32],
+    [218, 124, 1, 2, 0x8a5a3c],
+    [219, 138, 1, 2, 0x7c4e32],
+    [230, 152, 2, 1, 0x8a5a3c],
+    [244, 153, 2, 1, 0x7c4e32],
+  ] as const)
+    b.prop('crate', bx, bz, w, d, { color: col });
+  for (const [px, pz] of [
+    [255, 89],
+    [251, 99],
+    [244, 112],
+    [231, 108],
+    [217, 118],
+    [220, 132],
+    [217, 146],
+    [237, 155],
+  ])
+    b.prop('barrel', px, pz, 1, 1, { color: 0x2bb3c2 });
+  b.pick('ammo', 240, 108);
+  b.pick('plaster', 217, 130);
+  b.pick('shotgun', 226, 155);
+  b.pick('rattle', 246, 151);
+  b.waysign('spray', 251, 113, WEST, { wall: '+z', text: 'LOG FLUME', color: 0x2bb3c2 });
+  b.waysign('post', 251, 152, E, { text: 'MIDWAY', color: 0xffd43b });
+  b.trail(218, 134, S);
+  b.label('LOG FLUME', 236, 110, 14, TEAL, WEST);
+  for (const [lx, lz] of [
+    [253.5, 88],
+    [253.5, 101],
+    [242, 110],
+    [226, 110],
+    [218.5, 122],
+    [218.5, 138],
+    [228, 153],
+    [246, 153],
+  ])
+    b.lamp(lx, lz);
+
+  // Parade Plaza Under-Stage Pit (optional loot/flank loop on lv 0, strictly south of bossSpots z <= 97).
+  b.carve(303, 100, 313, 105, F.CONCRETE);
+  b.stairs(300, 101, 302, 103, '-x', F.CONCRETE);
+  b.stairs(314, 101, 316, 103, '+x', F.CONCRETE);
+  b.prop('crate', 305, 103, 2, 1, { color: 0x54506e });
+  b.prop('crate', 310, 101, 1, 1, { color: 0xf08fb2 });
+  b.prop('barrel', 308, 104, 1, 1, { color: 0xffd43b });
+  b.pick('ammo', 308, 102);
+  b.pick('medkit', 311, 104);
+  b.lamp(305, 101.5);
+  b.lamp(311, 103.5);
+
+  // Solid caisson under Monorail Pier Ticket Booth (CP3) + Lane C Sandy Beach Shoal (6.33).
+  bldg(461, 59, 469, 67, STOREY);
+  b.carve(467, 68, 478, 75, F.DIRT);
+  b.stairs(470, 65, 472, 67, '-z', F.CONCRETE);
+  b.prop('rock', 468, 73, 2, 1, { color: 0x6b6e7a });
+  b.prop('barrel', 475, 72, 1, 1, { color: 0xff5a5a });
+  b.prop('crate', 476, 69, 1, 1, { color: 0x8f7a6e });
+  b.lamp(471, 70);
+  b.lamp(475, 71);
+
+  // =========================================================================
+  // 1. STOREY 1 — SNOOZELAND PARK DECK, SAFE ROOMS & FREIGHT MONORAIL PIER
+  // =========================================================================
   b.level(1);
-  b.carve(2, 4, 11, 13, F.SAFE);
-  bldg(1, 3, 12, 3, STOREY);
-  bldg(1, 14, 12, 14, STOREY);
-  bldg(1, 4, 1, 13, STOREY);
-  bldg(12, 4, 12, 6, STOREY);
-  bldg(12, 11, 12, 13, STOREY);
 
+  // --- 1A. Snoozeland Ticket Hall (6.15b Start Safe Room — 1:1 ch6a match!) ---
+  wallBox(1, 81, 12, 92, STOREY);
+  b.carve(2, 82, 11, 91, F.SAFE);
+  // East 4-tile turnstiles + flanking glass windows opening onto Main Street (+x).
+  b.carve(12, 83, 12, 90, F.SAFE);
+  b.prop('barrier', 12, 83, 1, 2, { look: 'glass' });
+  b.prop('barrier', 12, 89, 1, 2, { look: 'glass' });
+  const turnstiles = b.door(12, 85, 12, 88, 'fence', 'Snoozeland turnstiles');
+  const turnstileBox = b.obj('terminal', 11, 86, 'Feed a token to the turnstiles');
+  // Matching interior layout to ch6a end room (relative offsets identical).
+  b.prop('counter', 3, 86, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 7, 90, 2, 1, { color: 0xfff3b0 });
+  b.prop('shelf', 3, 82, 2, 1, { color: 0x2bb3c2 });
   b.start([
-    [5.5, 7.5],
-    [6.5, 7.5],
-    [5.5, 9.5],
-    [6.5, 9.5],
+    [5.5, 85.5],
+    [6.5, 85.5],
+    [5.5, 87.5],
+    [6.5, 87.5],
   ]);
   for (const [k, x, z] of [
-    ['smg', 3, 5],
-    ['shotgun', 4, 5],
-    ['rifle', 5, 5],
-    ['bubble', 6, 5],
-    ['bat', 7, 5],
-    ['ammo', 3, 12],
-    ['ammo', 4, 12],
-    ['duck', 6, 12],
-    ['espresso', 8, 5],
-    ['medkit', 9, 5],
-    ['plaster', 9, 12],
+    ['smg', 3, 84],
+    ['shotgun', 4, 84],
+    ['rifle', 5, 84],
+    ['bubble', 6, 84],
+    ['bat', 7, 83],
+    ['machete', 8, 83],
+    ['ammo', 3, 90],
+    ['ammo', 4, 90],
+    ['duck', 5, 90],
+    ['espresso', 9, 83],
+    ['espresso', 10, 83],
+    ['medkit', 9, 89],
+    ['medkit', 10, 89],
+    ['plaster', 10, 90],
   ] as const)
     b.pick(k, x, z);
-
-  b.prop('counter', 3, 8, 2, 1, { color: 0xffd6e3 });
-  b.prop('bench', 7, 12, 2, 1, { color: 0xfff3b0 });
-  b.label('SNOOZELAND TICKET HALL', 6.5, 8.5, 11, ROSE, E);
-  b.deco('lightbox', 11.9, 8.5, {
-    y: 3.1,
-    w: 6,
+  b.label('SNOOZELAND TICKET HALL', 6.5, 86.5, 11, ROSE, E);
+  lightbox(11.9, 86.5, WEST, 'SNOOZELAND', {
+    w: 6.0,
     h: 0.9,
-    text: 'SNOOZELAND',
+    y: 3.1,
     color: 0xffd6e3,
     color2: 0x2b2540,
-    rot: WEST,
   });
-  b.waysign('hang', 9, 8, E, { text: 'MAIN STREET' });
-  b.lamp(6.5, 8.5);
+  b.lamp(5, 84);
+  b.lamp(5, 89);
+  b.lamp(9.5, 86.5);
 
-  const turnstiles = b.door(12, 7, 12, 10, 'fence', 'Snoozeland turnstiles');
-  const turnstileBox = b.obj('terminal', 11, 8, 'Feed a token to the turnstiles');
+  // --- 1B. Snoozeland Main Street (6.16 — pastel shops on BOTH sides, 3 Snoozle statues) ---
+  b.carve(13, 78, 136, 95, F.ASPHALT);
+  b.paint(13, 78, 136, 79, F.SIDEWALK);
+  b.paint(13, 94, 136, 95, F.SIDEWALK);
 
-  // ------------------------------------------------------------------
-  // 2. Main Street (6.16, storey 1)
-  // ------------------------------------------------------------------
-  // Runs east x 13..116 (z 4..16), with two north shortcut shops (z 1..3), then south to x 104..116, z 17..20.
-  b.carve(13, 4, 116, 16, F.ASPHALT);
-  b.paint(13, 4, 116, 5, F.SIDEWALK);
-  b.paint(13, 15, 116, 16, F.SIDEWALK);
-  b.carve(104, 17, 116, 20, F.ASPHALT);
-  b.paint(104, 17, 104, 20, F.SIDEWALK);
-  b.paint(116, 17, 116, 20, F.SIDEWALK);
+  // Continuous 7.0 m pastel shopfront facades north (z=77) & south (z=96) of Main Street.
+  bldg(13, 70, 136, 77, 7.0);
+  bldg(13, 96, 136, 103, 7.0);
 
-  // Shop facades north & south of Main Street (height STOREY so roof never blocks Dream Wheel view).
-  bldg(13, 3, 31, 3, STOREY);
-  bldg(43, 3, 67, 3, STOREY);
-  bldg(79, 3, 117, 3, STOREY);
-  bldg(13, 17, 90, 17, STOREY);
-  bldg(117, 4, 117, 20, STOREY);
+  // North Walk-in Shops: Cotton Candy (A1), Snooze Plushies, Waffle House
+  b.carve(26, 71, 38, 76, F.TILES);
+  b.carve(30, 77, 33, 77, F.TILES);
+  b.prop('counter', 27, 71, 3, 1, { color: 0xffd6e3 });
+  b.prop('shelf', 35, 71, 3, 1, { color: 0xf08fb2 });
+  b.prop('bench', 27, 75, 2, 1, { color: 0xfff3b0 });
+  b.securityAlarm(30, 77, '+x'); // A1: cross-jamb on west jamb (29,77), zero street spill!
+  b.pick('ammo', 36, 73);
+  b.pick('vitamins', 37, 73);
+  b.label('COTTON CANDY', 32, 73.5, 10, PINK, S);
+  b.lamp(32, 73.5);
 
-  // Two Main Street shortcut shops with blinking security alarms (6.16) — clear sightlines to shoot boxes!
-  b.carve(32, 1, 42, 3, F.TILES);
-  bldg(32, 0, 42, 0, STOREY);
-  bldg(31, 1, 31, 3, STOREY);
-  bldg(43, 1, 43, 3, STOREY);
-  b.carve(35, 3, 39, 3, F.TILES);
-  b.prop('counter', 33, 1, 3, 1, { color: 0xffd6e3 });
-  b.securityAlarm(37, 1, '+z'); // First security alarm: open 5-tile wide room + street in front!
-  b.pick('ammo', 33, 2);
-  b.pick('vitamins', 41, 2);
+  b.carve(62, 71, 74, 76, F.TILES);
+  b.carve(66, 77, 69, 77, F.TILES);
+  b.prop('counter', 63, 71, 3, 1, { color: 0xb9a6ee });
+  b.prop('shelf', 70, 71, 3, 1, { color: 0x2bb3c2 });
+  b.prop('desk', 63, 74, 2, 1, { look: 'table', color: 0xffd6e3 });
+  b.pick('bubble', 72, 73);
+  b.pick('ammo', 64, 73);
+  b.label('SNOOZE PLUSHIES', 68, 73.5, 10, LAV, S);
+  b.lamp(68, 73.5);
 
-  b.carve(68, 1, 78, 3, F.TILES);
-  bldg(68, 0, 78, 0, STOREY);
-  bldg(67, 1, 67, 3, STOREY);
-  bldg(79, 1, 79, 3, STOREY);
-  b.carve(71, 3, 75, 3, F.TILES);
-  b.prop('counter', 69, 1, 3, 1, { color: 0xfff3b0 });
-  b.securityAlarm(73, 1, '+z');
-  b.pick('bubble', 77, 2);
+  b.carve(94, 71, 106, 76, F.TILES);
+  b.carve(98, 77, 101, 77, F.TILES);
+  b.prop('counter', 95, 71, 4, 1, { color: 0xfff3b0 });
+  b.prop('desk', 102, 72, 2, 1, { look: 'table', color: 0xffd6e3 });
+  b.prop('bench', 95, 75, 2, 1, { color: 0x2bb3c2 });
+  b.pick('espresso', 104, 73);
+  b.pick('plaster', 96, 73);
+  b.label('WAFFLE HOUSE', 100, 73.5, 10, CREAM, S);
+  b.lamp(100, 73.5);
 
-  // Giant smiling Snoozle statues down Main Street median + Note #1.
-  for (const sx of [26, 54, 86]) {
-    b.prop('pillar', sx, 10, 1, 1, { look: 'snoozle', color: 0xffd6e3 });
-    b.deco('awning', sx + 0.5, 4.1, {
-      w: 4,
+  // South Walk-in Shops: Souvenir Emporium, Candy Arcade (A2)
+  b.carve(34, 97, 46, 102, F.TILES);
+  b.carve(38, 96, 41, 96, F.TILES);
+  b.prop('counter', 35, 101, 3, 1, { color: 0x2bb3c2 });
+  b.prop('shelf', 42, 101, 3, 1, { color: 0xffd6e3 });
+  b.prop('bench', 43, 98, 2, 1, { color: 0xfff3b0 });
+  b.pick('ammo', 36, 99);
+  b.pick('duck', 44, 100);
+  b.label('SOUVENIR EMPORIUM', 40, 99.5, 10, TEAL, N);
+  b.lamp(40, 99.5);
+
+  b.carve(76, 97, 88, 102, F.TILES);
+  b.carve(80, 96, 83, 96, F.TILES);
+  b.prop('counter', 77, 101, 3, 1, { color: 0xf08fb2 });
+  b.prop('shelf', 84, 101, 3, 1, { color: 0xfff3b0 });
+  b.prop('crate', 86, 98, 1, 1, { color: 0x2bb3c2 });
+  b.securityAlarm(80, 96, '+x'); // A2: cross-jamb on west jamb (79,96)!
+  b.pick('shotgun', 85, 99);
+  b.pick('armor', 78, 99);
+  b.label('CANDY ARCADE', 82, 99.5, 10, ROSE, N);
+  b.lamp(82, 99.5);
+
+  // 3 Giant Smiling Snoozle Statues down Main Street median + Canon Lore Note #1.
+  for (const sx of [22, 62, 104]) {
+    b.prop('pillar', sx, 86, 1, 1, { look: 'snoozle', color: 0xffd6e3 });
+    b.deco('awning', sx + 0.5, 78.0, {
+      w: 5.5,
       d: 1.5,
-      y: 2.8,
+      y: 2.9,
+      rot: S,
       color: 0xf08fb2,
       color2: 0xfff3b0,
-      rot: S,
+    });
+    b.deco('awning', sx + 0.5, 95.0, {
+      w: 5.5,
+      d: 1.5,
+      y: 2.9,
+      rot: N,
+      color: 0xffd6e3,
+      color2: 0xfff3b0,
     });
   }
   b.note(
-    27,
-    10,
+    22,
+    87,
     'Snoozle statue plaque',
     '"SLEEP TIGHT, MALLOW BAY!" Dedicated by Gideon Pell. Snoozeland—Where Every Nap Is a Dream Come True.',
     'card',
   );
+  // Overhead carnival lantern strings zigzagging across Main Street.
+  for (const lx of [28, 48, 68, 88, 108, 126])
+    b.deco('lanterns', lx, 78.5, { x1: lx + 8, z1: 94.5, y: 3.9, color: 0xfff3b0 });
 
-  // Parked & alarmed maintenance carts / cars on Main Street (>= 15 tiles apart from alarms).
-  b.alarmCar(55, 6, 2, 1, { color: CARS[1] }); // First alarm car: wide street on all sides!
-  car(20, 14, 2, 1, 0);
-  car(94, 7, 2, 1, 2);
-  b.alarmCar(107, 12, 2, 1, { color: CARS[3] });
-  b.hide(20, 14, '-z');
-  b.hide(94, 7, '+z');
+  // Main Street street furniture, popcorn carts, benches, alarm cars & sleeper trails.
+  b.alarmCar(56, 82, 2, 1, { color: CARS[1] }); // C1 (>= 24 tiles from A1 & A2)
+  b.alarmCar(116, 89, 2, 1, { color: CARS[3] }); // C2 (>= 34 tiles from A2 & Carousel)
+  car(30, 91, 2, 1, 0);
+  car(86, 82, 2, 1, 2);
+  for (const [bx, bz] of [
+    [18, 79],
+    [44, 94],
+    [74, 79],
+    [96, 94],
+    [122, 79],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0xfff3b0 });
+  for (const [cx, cz] of [
+    [39, 86],
+    [78, 86],
+    [112, 82],
+    [126, 92],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0xf08fb2 });
+  for (const [bx, bz] of [
+    [25, 79],
+    [50, 94],
+    [89, 79],
+    [104, 94],
+    [130, 81],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0x2bb3c2 });
+  b.pick('ammo', 48, 87);
+  b.pick('rattle', 92, 86);
+  b.pick('ammo', 124, 86);
+  b.waysign('board', 15, 86, E, { text: 'MAIN STREET', color: 0xf08fb2 });
+  b.waysign('post', 132, 86, E, { text: 'CAROUSEL PLAZA', color: 0xffd43b });
+  b.trail(36, 86, E);
+  b.trail(72, 88, E);
+  b.trail(114, 85, E);
+  b.label('MAIN STREET', 74, 86.5, 16, PINK, E);
+  for (const lx of [18, 34, 50, 66, 82, 98, 114, 130]) {
+    b.lamp(lx, 79.2);
+    b.lamp(lx + 4, 93.8);
+  }
 
-  b.label('MAIN STREET', 56, 12, 16, PINK, E);
-  b.waysign('board', 22, 9, E, { text: 'CAROUSEL' });
-  b.waysign('neon', 116, 12, S, { wall: '+x', text: 'CAROUSEL' });
-  b.trail(44, 10, E);
-  b.trail(80, 11, E);
-  for (const lx of [22, 48, 76, 104]) b.lamp(lx, 5.2);
-  for (const lx of [34, 62, 90, 112]) b.lamp(lx, 14.8);
+  // --- 1C. Carousel Plaza (6.17 Crescendo 1, lv 1 + Bandstand lv 2 + Ornamental Moat) ---
+  b.carve(137, 70, 168, 103, F.CONCRETE);
+  b.paint(141, 74, 164, 99, F.ASPHALT);
+  bldg(137, 68, 168, 69, 6.5);
+  bldg(137, 104, 168, 105, 6.5);
+  // Seal Moat north (z=67) & south (z=106) across x=169..171!
+  bldg(169, 67, 171, 67, STOREY);
+  bldg(169, 106, 171, 106, STOREY);
+  // East perimeter fence on x=168 flanking the moat, set 1 tile clear of drawbridge hinge (85..88) for clean draw order!
+  fence(168, 70, 168, 83, 2.2);
+  fence(168, 90, 168, 103, 2.2);
 
-  // ------------------------------------------------------------------
-  // 3. Carousel Plaza (6.17, storey 1 + bandstand storey 2)
-  // ------------------------------------------------------------------
-  b.carve(92, 21, 118, 41, F.CONCRETE);
-  b.paint(94, 23, 116, 39, F.ASPHALT);
-  bldg(92, 18, 103, 20, STOREY);
-  bldg(119, 21, 119, 41, STOREY);
-  bldg(92, 42, 118, 42, STOREY);
-  bldg(91, 21, 91, 28, STOREY);
-  bldg(91, 33, 91, 41, STOREY);
-
-  // Carousel hero prop (6x6) + lever.
-  b.prop('tank', 100, 28, 6, 6, { look: 'carousel', color: 0xffd6e3 });
-  const carouselLever = b.obj('lever', 99, 31, 'Run the carousel to drop the bridge');
+  // Hero 6x6 Carousel + Drive Lever + Canon Lore Note #2 + Pell Beat #1 ('prints').
+  b.prop('tank', 149, 84, 6, 6, { look: 'carousel', color: 0xffd6e3 });
+  const carouselLever = b.obj('lever', 156, 90, 'Run the carousel to drop the bridge');
   b.note(
-    99,
-    29,
+    148,
+    86,
     'Carousel operator tag',
     'CAROUSEL #1. Calliope speaker relay welded ON for Dreamwell Promo Night. Bridge lowers ONLY after 1 full rotation. Keep kids clear!',
     'card',
   );
-  b.label('CAROUSEL PLAZA', 103, 25, 14, CREAM, S);
-  b.density(95, 24, 115, 38, 0.3);
+  clue(144, 86, E, 'prints'); // Pell Beat 1
+  b.trail(142, 82, S);
+  // Radial festoons & plaza seating.
+  for (const [bx, bz] of [
+    [140, 72],
+    [140, 100],
+    [158, 100],
+    [164, 94],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0xfff3b0 });
+  for (const [cx, cz] of [
+    [142, 78],
+    [142, 94],
+    [161, 93],
+    [152, 73],
+  ])
+    b.prop('barrel', cx, cz, 1, 1, { color: 0xf08fb2 });
+  b.prop('counter', 146, 71, 3, 1, { color: 0x2bb3c2 });
+  b.pick('ammo', 147, 73);
+  b.pick('medkit', 164, 98);
+  b.pick('firebomb', 142, 98);
+  b.waysign('post', 165, 84, E, { text: 'MIRROR HOUSE', color: 0x2bb3c2 });
+  b.label('CAROUSEL PLAZA', 152, 95, 14, CREAM, E);
+  b.density(141, 74, 164, 99, 0.35);
+  for (const [lx, lz] of [
+    [141, 75],
+    [152, 75],
+    [163, 75],
+    [141, 87],
+    [163, 87],
+    [141, 98],
+    [152, 98],
+    [163, 98],
+  ])
+    b.lamp(lx, lz);
 
-  // Bandstand gazebo platform on storey 2 (stairs 2 tiles wide rising +z).
-  b.stairs(112, 23, 115, 25, '+z', F.WOOD);
-  b.level(2);
-  b.carve(111, 26, 117, 35, F.WOOD);
-  b.pick('ammo', 114, 30);
-  b.pick('rifle', 116, 33);
-  b.level(1);
+  // Bandstand Gazebo Stairs (lv 1 -> lv 2, rises -z onto outdoor F.SIDEWALK deck 157..166, 71..80).
+  b.stairs(158, 81, 160, 83, '-z', F.CONCRETE);
 
-  // Drawbridge lowering west into the Mirror House!
-  const drawbridge = b.door(91, 29, 91, 32, 'bridge', 'Attraction drawbridge');
-  b.waysign('board', 94, 31, WEST, { text: 'MIRROR HOUSE' });
-  b.trail(97, 26, S); // Sleeper slipper trail drawn toward carousel speakers
-  clue(96, 34, WEST, 'slipper'); // Pell's silk slipper by the Carousel
-  b.lamp(96, 23);
-  b.lamp(110, 38);
+  // Attraction Drawbridge lowering EAST (+x) across F.WATER moat (169..171, 85..88, 3x4 -> alongX=false!).
+  // Pre-carve outdoor F.CONCRETE before b.door so it never gets an indoor roof.
+  b.carve(168, 85, 171, 88, F.CONCRETE);
+  const drawbridge = b.door(169, 85, 171, 88, 'bridge', 'Attraction drawbridge');
 
-  // ------------------------------------------------------------------
-  // 4. Snoozle's Mirror House (6.18, storey 1, AreaStyle: 'mirrorhouse')
-  // ------------------------------------------------------------------
-  b.carve(52, 19, 90, 44, F.TILES);
-  bldg(52, 18, 90, 18, STOREY);
-  bldg(52, 45, 90, 45, STOREY);
-  bldg(51, 19, 51, 29, STOREY);
-  bldg(51, 34, 51, 44, STOREY);
+  // --- 1D. Snoozle's Mirror House (6.18 — 5-chamber branching funhouse maze, ZERO parallel baffles!) ---
+  wallBox(172, 66, 216, 102, STOREY);
+  b.carve(173, 67, 215, 101, F.TILES);
+  // West entrance from drawbridge (172, 85..88) and North exit to Haunted Courtyard (191..194, 66).
+  b.carve(172, 85, 172, 88, F.TILES);
+  b.carve(191, 66, 194, 66, F.TILES);
 
-  b.label('MIRROR HOUSE', 87, 31, 12, ROSE, WEST);
-  b.deco('marquee', 90.9, 31, {
-    y: 3.1,
-    w: 6,
-    h: 1.0,
-    text: 'MIRROR HOUSE',
-    color: 0xf08fb2,
-    color2: 0xfff3b0,
-    rot: E,
-  });
+  // 5 genuine interconnected branching chambers separated by opaque shelf:mirror walls & structural pillars:
+  // Chamber 1: Entrance Lobby (173..181, 82..91) + Attendant Booth + Lore Note #3.
+  b.prop('counter', 173, 82, 2, 1, { color: 0xf08fb2 });
   b.note(
-    88,
-    33,
+    174,
+    86,
     'Mirror House attendant note',
     'MIRROR HOUSE. Glass polished 11:00 a.m. Note to night crew: stop putting sleepy plushies behind the mirrors, guests keep walking into panes.',
-  );
-
-  // Serpentine maze of opaque 'mirror' shelf runs (6 aisles, 5-tile bays -> 4-tile = 8 m wide passages!).
-  b.prop('shelf', 85, 19, 1, 22, { look: 'mirror', color: 0xf08fb2 });
-  b.prop('shelf', 79, 23, 1, 22, { look: 'mirror', color: 0xfff3b0 });
-  b.prop('shelf', 73, 19, 1, 22, { look: 'mirror', color: 0x9cd8e4 });
-  b.prop('shelf', 67, 23, 1, 22, { look: 'mirror', color: 0xf08fb2 });
-  b.prop('shelf', 61, 19, 1, 22, { look: 'mirror', color: 0xfff3b0 });
-  b.prop('shelf', 55, 23, 1, 22, { look: 'mirror', color: 0x9cd8e4 });
-  // Decorative glass dividers in dead-end corners (non-blocking path).
-  b.prop('barrier', 87, 21, 2, 1, { look: 'glass' });
-  b.prop('barrier', 81, 41, 2, 1, { look: 'glass' });
-  b.prop('barrier', 75, 21, 2, 1, { look: 'glass' });
-  b.prop('barrier', 69, 41, 2, 1, { look: 'glass' });
-  b.prop('barrier', 63, 21, 2, 1, { look: 'glass' });
-  b.pick('ammo', 81, 20);
-  b.pick('plaster', 69, 43);
-
-  b.waysign('hang', 83, 42, WEST, { text: 'EXIT' });
-  b.waysign('neon', 74, 19, WEST, { wall: '-z', text: 'MIRRORS' });
-  b.waysign('hang', 66, 39, WEST, { text: 'HAUNTED HOUSE' });
-  b.waysign('hang', 53, 38, WEST, { text: 'HAUNTED HOUSE' });
-  for (const [lx, lz] of [
-    [87, 31],
-    [81, 31],
-    [75, 31],
-    [69, 31],
-    [63, 31],
-    [57, 31],
-    [53, 31],
-  ])
-    b.lamp(lx, lz);
-
-  // ------------------------------------------------------------------
-  // 5. Snoozle's Spooky Slumber — Haunted House (6.19 split, storey 1 & 2)
-  // ------------------------------------------------------------------
-  // Outer two-storey dark ride (wallH = 2 * STOREY = 8.4 m so storey 2 has ceiling).
-  b.carve(16, 19, 50, 44, F.INTERIOR);
-  b.carve(51, 30, 51, 33, F.INTERIOR); // doorway from Mirror House
-  bldg(16, 18, 50, 18, 2 * STOREY);
-  bldg(16, 45, 50, 45, 2 * STOREY);
-  bldg(15, 19, 15, 38, 2 * STOREY);
-  bldg(15, 43, 15, 44, 2 * STOREY);
-
-  // Interior walls splitting ground hall (Crypt Exit Porch in south-east; west stairs up to Attic).
-  bldg(30, 26, 31, 44, STOREY);
-  bldg(38, 19, 39, 30, STOREY); // extra baffle on ground hall
-  bldg(32, 35, 43, 36, STOREY);
-  bldg(48, 35, 50, 36, STOREY); // leaves doorway x=44..47 open into Crypt Exit Porch!
-  b.label('HAUNTED HOUSE', 47, 31, 12, ROSE, WEST);
-
-  // Ground maintenance booth + Crypt Exit Porch switch (swB, storey 1, east ground hall).
-  b.carve(45, 38, 49, 43, F.TILES);
-  b.securityAlarm(40, 37, '+z');
-  const swB = b.obj('lever', 47, 43, 'Crypt breaker');
-  b.pick('ammo', 45, 43);
-  b.waysign('neon', 32, 38, S, { wall: '-x', text: 'CRYPT SWITCH' });
-
-  // Grand stairs up to storey 2 Attic Control Booth (2-tile wide run rising -z at x 19..21, z 36..39).
-  b.stairs(19, 36, 21, 39, '-z', F.WOOD);
-  b.waysign('hang', 24, 37, N, { text: 'ATTIC STAIRS' });
-  b.waysign('hang', 24, 41, WEST, { text: 'STAFF DOOR' });
-
-  b.level(2);
-  b.carve(17, 20, 46, 35, F.WOOD);
-  bldg(16, 19, 47, 19, STOREY);
-  bldg(16, 36, 47, 36, STOREY);
-  bldg(16, 20, 16, 35, STOREY);
-  bldg(47, 20, 47, 35, STOREY);
-  bldg(28, 20, 29, 30, STOREY); // Attic baffle wall
-  bldg(36, 24, 37, 35, STOREY);
-  // Second Haunted House maintenance doorway with security alarm on storey 2.
-  b.securityAlarm(32, 20, '+z');
-  const swA = b.obj('lever', 44, 22, 'Attic breaker');
-  b.note(
-    43,
-    22,
-    "Electrician's tag",
-    'HAUNTED HOUSE BREAKER RULE: Attic Booth (upstairs) and Crypt Exit (east hall) MUST be pulled together to release backstage fire door.',
     'card',
   );
-  b.pick('shotgun', 20, 22);
-  b.pick('espresso', 45, 34);
-  b.waysign('neon', 17, 24, E, { wall: '-x', text: 'ATTIC SWITCH' });
-  b.lamp(24, 27);
-  b.lamp(40, 27);
-  b.level(1);
-
+  // Chamber dividers (real branching doorways, dead-end reflection pockets & flanking loops — zero direct shortcut!):
+  // West-North mirror bulkhead separating Entrance from North Exit Corridor & Octagon
+  b.prop('shelf', 173, 79, 27, 1, { look: 'mirror', color: 0xf08fb2 });
+  b.prop('shelf', 182, 80, 1, 7, { look: 'mirror', color: 0xfff3b0 });
+  b.prop('shelf', 191, 80, 1, 12, { look: 'mirror', color: 0x9cd8e4 });
+  b.prop('shelf', 199, 80, 1, 14, { look: 'mirror', color: 0xf08fb2 });
+  // Chamber 2: South Crystal Gallery (173..199, 92..101) — branching loop + reflection dead end at (175,98).
+  b.prop('shelf', 178, 94, 1, 6, { look: 'mirror', color: 0xf08fb2 });
+  b.prop('shelf', 186, 92, 1, 6, { look: 'mirror', color: 0xfff3b0 });
+  b.prop('shelf', 194, 95, 1, 6, { look: 'mirror', color: 0x9cd8e4 });
+  // Chamber 3 & 4: East Funhouse Wing (200..215, 70..101) -> curves north into Central Octagon Mirror Hall (173..200, 72..78)!
+  b.prop('shelf', 200, 89, 10, 1, { look: 'mirror', color: 0x9cd8e4 });
+  b.prop('shelf', 207, 78, 1, 11, { look: 'mirror', color: 0xf08fb2 });
+  b.prop('shelf', 204, 71, 11, 1, { look: 'mirror', color: 0xfff3b0 });
+  b.prop('shelf', 211, 74, 1, 18, { look: 'mirror', color: 0x9cd8e4 });
+  // Chamber 5: North Exit Gallery (173..200, 67..72) — entered from far west mirror turn (173..176, 72..78)!
+  b.prop('shelf', 178, 72, 22, 1, { look: 'mirror', color: 0x9cd8e4 });
+  b.prop('shelf', 188, 75, 8, 1, { look: 'mirror', color: 0xf08fb2 });
+  b.prop('shelf', 199, 67, 1, 5, { look: 'mirror', color: 0xfff3b0 });
+  // Mirror House benches, hides, pickups & floor scuff trails.
+  for (const [bx, bz] of [
+    [174, 99],
+    [196, 99],
+    [212, 98],
+    [212, 74],
+    [175, 68],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0xffd6e3 });
+  for (const [px, pz] of [
+    [186, 86],
+    [197, 94],
+    [203, 82],
+    [184, 76],
+  ])
+    b.prop('pillar', px, pz, 1, 1, { color: 0xf08fb2 });
+  b.pick('duck', 175, 97); // reward in SW dead-end reflection alcove
+  b.pick('ammo', 197, 97);
+  b.pick('bubble', 213, 84);
+  b.pick('plaster', 185, 70);
+  b.waysign('hang', 193, 69, N, { text: 'HAUNTED HOUSE', color: 0xb9a6ee });
+  b.trail(184, 97, E);
+  b.trail(204, 88, N);
+  b.label('MIRROR HOUSE', 194, 85, 16, ROSE, N);
   for (const [lx, lz] of [
-    [45, 25],
-    [36, 25],
-    [25, 25],
-    [24, 41],
-    [40, 41],
+    [176, 87],
+    [182, 96],
+    [191, 96],
+    [187, 83],
+    [195, 84],
+    [204, 97],
+    [212, 86],
+    [204, 75],
+    [192, 77],
+    [176, 75],
+    [186, 69],
   ])
     b.lamp(lx, lz);
 
-  const backstageDoor = b.door(15, 39, 15, 42, 'shutter', 'Backstage breakroom door');
+  // Haunted House Courtyard (outdoor F.SIDEWALK breather between Mirror House & Haunted House).
+  b.carve(174, 54, 216, 65, F.SIDEWALK);
+  bldg(173, 54, 173, 65, STOREY);
+  bldg(217, 54, 217, 65, STOREY);
+  b.prop('bench', 180, 58, 2, 1, { color: 0x54506e });
+  b.prop('bench', 206, 58, 2, 1, { color: 0x54506e });
+  b.prop('barrel', 187, 55, 1, 1, { color: 0xb9a6ee });
+  b.prop('barrel', 199, 55, 1, 1, { color: 0xb9a6ee });
+  b.pick('ammo', 182, 56);
+  b.waysign('board', 198, 56, N, { text: 'ATTIC & CRYPT', color: 0xb9a6ee });
+  b.lamp(184, 60);
+  b.lamp(204, 60);
 
-  // ------------------------------------------------------------------
-  // 6. Staff Breakroom (6.20 checkpoint safe room, storey 1)
-  // ------------------------------------------------------------------
-  b.carve(4, 37, 14, 45, F.SAFE);
-  bldg(3, 36, 15, 36, STOREY);
-  bldg(3, 46, 7, 46, STOREY);
-  bldg(12, 46, 15, 46, STOREY);
-  bldg(3, 37, 3, 45, STOREY);
+  // --- 1E. Haunted House — Snoozle's Spooky Slumber (6.19 Split, lv 1 + lv 2, ZERO bursts!) ---
+  wallBox(174, 12, 224, 53, STOREY);
+  b.carve(175, 13, 223, 52, F.INTERIOR);
+  b.carve(191, 53, 194, 53, F.INTERIOR); // grand entrance from courtyard
+  // Internal dark-ride wing walls (creating atmospheric Parlor, Track Hall, & Crypt Exit Porch).
+  bldg(184, 30, 184, 46, STOREY);
+  bldg(205, 29, 205, 48, STOREY);
+  // Alarmed Maintenance Booth A (West Parlor, 175..181, 41..47) + Alarm A3!
+  wallBox(174, 40, 182, 48, STOREY);
+  b.carve(175, 41, 181, 47, F.INTERIOR);
+  b.carve(182, 43, 182, 45, F.INTERIOR);
+  b.securityAlarm(182, 43, '+z'); // A3: cross-jamb on north jamb (182,42)
+  b.pick('ammo', 177, 45);
+  b.pick('firebomb', 177, 42);
+  // Alarmed Maintenance Booth B (East Crypt, 215..223, 42..48) + Alarm A4!
+  wallBox(214, 41, 224, 49, STOREY);
+  b.carve(215, 42, 223, 48, F.INTERIOR);
+  b.carve(214, 44, 214, 46, F.INTERIOR);
+  b.securityAlarm(214, 44, '+z'); // A4: cross-jamb on north jamb (214,43) (>= 32 tiles from A3!)
+  b.pick('medkit', 221, 46);
+  b.pick('espresso', 221, 43);
 
-  b.prop('desk', 5, 38, 2, 1);
-  b.prop('counter', 9, 38, 3, 1, { color: 0xffd6e3 });
+  // West Grand Stair & East Back Stair (lv 1 -> lv 2, rising -z, with explicit b.open on lv 2!).
+  b.stairs(177, 28, 179, 30, '-z', F.INTERIOR);
+  b.stairs(209, 25, 211, 27, '-z', F.INTERIOR);
+
+  // Crypt Switch swB (lv 1) & Backstage Fire Door (#2) leading east into Staff Breakroom CP1!
+  const swB = b.obj('lever', 220, 34, 'Throw Crypt Exit breaker');
+  b.carve(224, 30, 224, 33, F.INTERIOR); // open Haunted House east wall into backstageDoor!
+  b.carve(225, 30, 225, 33, F.SAFE);
+  const backstageDoor = b.door(225, 30, 225, 33, 'shutter', 'Backstage breakroom door');
+
+  // Dark-ride track, velvet curtains, coffins, organ & props.
+  b.rail(187, 48, 187, 20);
+  b.rail(187, 20, 201, 20);
+  b.rail(201, 20, 201, 46);
+  for (const [bx, bz] of [
+    [176, 35],
+    [192, 42],
+    [196, 28],
+    [212, 36],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0x3b2854 });
+  for (const [cx, cz] of [
+    [188, 36],
+    [198, 38],
+    [191, 24],
+    [216, 30],
+    [219, 22],
+    [176, 16],
+  ])
+    b.prop('crate', cx, cz, 1, 2, { color: 0x2b2540 });
+  b.prop('counter', 193, 15, 3, 1, { color: 0x3b2854 });
+  b.prop('pillar', 190, 32, 1, 1, { color: 0x54408a });
+  b.prop('pillar', 199, 32, 1, 1, { color: 0x54408a });
+  b.pick('ammo', 194, 36);
+  b.pick('rattle', 216, 32);
+  b.waysign('hang', 198, 44, WEST, { text: 'ATTIC STAIRS', color: 0xffd43b });
+  b.trail(193, 47, N);
+  b.label('HAUNTED HOUSE', 199, 38, 16, LAV, N);
+  for (const [lx, lz] of [
+    [193, 49],
+    [179, 36],
+    [194, 34],
+    [194, 18],
+    [210, 34],
+    [220, 32],
+    [217, 19],
+    [179, 20],
+  ])
+    b.lamp(lx, lz);
+
+  // --- 1F. Staff Breakroom CP1 (6.20 — S glass framing Dream Wheel 38 m due south!) ---
+  wallBox(225, 25, 238, 38, STOREY);
+  b.carve(226, 26, 237, 37, F.SAFE);
+  // Preserve west entry door #2.
+  b.carve(225, 30, 225, 33, F.SAFE);
+  // South 8-tile panoramic observation window framing the turning Dream Wheel!
+  b.carve(228, 38, 235, 38, F.SAFE);
+  b.prop('barrier', 228, 38, 8, 1, { look: 'glass' });
+  // East exit corridor door #3 & lever.
+  b.carve(238, 30, 238, 33, F.SAFE);
+  const corridorDoor = b.door(238, 30, 238, 33, 'shutter', 'Breakroom corridor door');
+  const breakroomExit = b.obj('lever', 237, 34, 'Open the breakroom exit');
+
+  b.prop('counter', 228, 26, 4, 1, { color: 0x2bb3c2 });
+  b.prop('desk', 233, 27, 2, 1, { look: 'table', color: 0xffd6e3 });
+  b.prop('shelf', 226, 35, 2, 1, { color: 0x54506e });
   b.note(
-    7,
-    38,
-    'Staff Breakroom whiteboard',
+    231,
+    31,
+    'Staff breakroom whiteboard',
     'NEXT WEEKEND: Sweet Dreams Night II. Parade Plaza sheep suits #1–#9 charged & lit. All 800 beds delivered to Nap Pavilion!',
     'whiteboard',
   );
+  clue(224, 31, E, 'ticket'); // Pell Beat 2 (VIP pass outside Breakroom door)
   for (const [k, x, z] of [
-    ['smg', 4, 40],
-    ['shotgun', 4, 41],
-    ['rifle', 4, 42],
-    ['bubble', 4, 43],
-    ['ammo', 5, 44],
-    ['ammo', 6, 44],
-    ['espresso', 12, 38],
-    ['medkit', 13, 38],
-    ['duck', 13, 44],
+    ['bubble', 227, 28],
+    ['rifle', 228, 28],
+    ['shotgun', 229, 28],
+    ['smg', 230, 28],
+    ['bat', 231, 28],
+    ['ammo', 235, 27],
+    ['ammo', 236, 27],
+    ['medkit', 234, 35],
+    ['medkit', 235, 35],
+    ['medkit', 234, 36],
+    ['medkit', 235, 36],
+    ['espresso', 227, 36],
+    ['espresso', 228, 36],
+    ['duck', 236, 28],
   ] as const)
     b.pick(k, x, z);
+  b.label('STAFF BREAKROOM', 231.5, 31.5, 11, CREAM, E);
+  b.lamp(229, 30);
+  b.lamp(235, 30);
+  b.lamp(231.5, 35);
 
-  b.label('STAFF BREAKROOM', 9, 41, 10, CREAM, S);
-  b.lamp(9, 41);
+  // --- 1G. Backstage Wardrobe Corridor (6.21 — indoor F.INTERIOR ceiling, pre-wheel Stargazer!) ---
+  wallBox(238, 12, 261, 44, STOREY);
+  b.carve(239, 13, 260, 43, F.INTERIOR);
+  // Preserve corridorDoor from Breakroom + continuous seal x=261 (z=12..47).
+  b.carve(238, 30, 238, 33, F.INTERIOR);
+  bldg(261, 12, 261, 47, STOREY);
+  // Internal L-corridor walls creating natural backstage flow (N -> E -> S -> W onto Wheel Plaza ~150 m).
+  bldg(248, 23, 248, 39, STOREY);
+  bldg(239, 38, 247, 38, STOREY);
+  bldg(254, 13, 254, 21, STOREY);
+  bldg(249, 28, 256, 28, STOREY);
+  // South-west service exit onto Dream Wheel Plaza (243..246, 44).
+  b.carve(243, 44, 246, 44, F.INTERIOR);
+  // Alarmed Costume Bay A (North, 239..246, 13..19) + Alarm A5.
+  wallBox(238, 12, 247, 20, STOREY);
+  b.carve(239, 13, 246, 19, F.INTERIOR);
+  b.carve(242, 20, 244, 20, F.INTERIOR);
+  b.securityAlarm(242, 20, '+x'); // A5: cross-jamb on west jamb (241,20)
+  b.pick('armor', 240, 15);
+  b.pick('ammo', 245, 15);
+  // Alarmed Costume Bay B (East, 253..260, 31..39) + Alarm A6 + PRE-WHEEL STARGAZER!
+  wallBox(252, 30, 261, 40, STOREY);
+  b.carve(253, 31, 260, 39, F.INTERIOR);
+  b.carve(252, 34, 252, 36, F.INTERIOR);
+  b.securityAlarm(252, 34, '+z'); // A6: cross-jamb on north jamb (252,33) (>= 17 tiles from A5)
+  b.pick('stargazer', 258, 36);
+  b.pick('ammo', 258, 37);
 
-  const corridorDoor = b.door(8, 46, 11, 46, 'shutter', 'Breakroom corridor door');
-  const breakroomExit = b.obj('lever', 12, 45, 'Open the breakroom exit');
-
-  // ------------------------------------------------------------------
-  // 7. Backstage Wardrobe Corridor (6.21, storey 1)
-  // ------------------------------------------------------------------
-  b.carve(4, 47, 46, 75, F.CONCRETE);
-  bldg(3, 47, 3, 76, STOREY);
-  bldg(4, 76, 47, 76, STOREY);
-  bldg(15, 47, 47, 47, STOREY);
-  bldg(47, 48, 47, 61, STOREY);
-  bldg(47, 68, 47, 75, STOREY);
-
-  // Serpentine wardrobe bays forcing a clean ~150 m backstage sweep.
-  bldg(15, 48, 16, 68, STOREY);
-  bldg(28, 55, 29, 75, STOREY);
-  bldg(40, 48, 41, 68, STOREY);
-
-  b.prop('shelf', 6, 54, 1, 8, { color: 0xd8c6f0 });
-  b.prop('shelf', 20, 52, 1, 10, { color: 0xffd6e3 });
-  b.prop('shelf', 34, 58, 1, 10, { color: 0xfff3b0 });
-  b.prop('crate', 10, 72, 2, 2);
-  b.prop('crate', 35, 50, 2, 2);
-
-  // Two backstage costume-bay security alarms (>= 15 tiles apart).
-  b.securityAlarm(4, 62, '+x');
-  b.securityAlarm(42, 54, '+x');
-
-  b.label('WARDROBE', 22, 62, 12, PINK, E);
-  clue(10, 50, S, 'bottle'); // Pell's Pillow Mist bottle backstage
-  b.waysign('plate', 13, 75, E, { wall: '+z', text: 'DREAM WHEEL' });
-  b.waysign('plate', 38, 48, E, { wall: '-z', text: 'DREAM WHEEL' });
+  // Hanging Snoozle costume racks, vanity tables, sheep-head shelves.
+  for (const [sx, sz, w, d] of [
+    [241, 26, 4, 1],
+    [241, 34, 4, 1],
+    [251, 14, 1, 5],
+    [256, 14, 1, 5],
+    [250, 26, 3, 1],
+    [250, 42, 4, 1],
+  ])
+    b.prop('shelf', sx, sz, w, d, { color: 0xffd6e3 });
+  b.prop('desk', 257, 25, 2, 1, { look: 'table', color: 0xfff3b0 });
+  b.prop('bench', 240, 41, 2, 1, { color: 0xb9a6ee });
+  b.pick('plaster', 258, 22);
+  b.waysign('hang', 241, 31, N, { text: 'DREAM WHEEL', color: 0xf08fb2 });
+  b.trail(249, 20, E);
+  b.label('BACKSTAGE WARDROBE', 250, 27, 13, PINK, S);
   for (const [lx, lz] of [
-    [9, 58],
-    [22, 62],
-    [35, 62],
-    [44, 65],
+    [243, 31],
+    [243, 22],
+    [250, 17],
+    [258, 17],
+    [251, 28],
+    [250, 40],
+    [245, 41],
+    [256, 35],
   ])
     b.lamp(lx, lz);
 
-  // ------------------------------------------------------------------
-  // 8. Dream Wheel & Fog Terrace (6.22 ride, 6.23 valve, storey 1 & 2)
-  // ------------------------------------------------------------------
-  // Wide open plaza (no tall walls between x=66 and Tanker 13 at x=98 so apex sees Tanker 13 clearly!).
-  b.carve(47, 50, 80, 78, F.CONCRETE);
-  b.paint(48, 56, 66, 76, F.WOOD);
-  bldg(47, 49, 80, 49, STOREY); // Low boundary wall north of deck (4.2 m; below apex y=23.2 m)
-
-  // Dream Wheel (6x4 'pillar' with look: 'ferris', big: true) centred at tile (56, 66).
-  b.prop('pillar', 53, 64, 6, 4, { look: 'ferris', big: true, color: 0xfff3b0 });
-  const wheelSwitch = b.obj('lever', 56, 70, 'Start the Dream Wheel');
+  // --- 1H. Dream Wheel Plaza (6.22 Ride — outdoor F.CONCRETE/F.SIDEWALK, ZERO F.WOOD!) ---
+  // Sightline lawn directly south of Breakroom CP1 window (226..238, 39..44) connected cleanly to plaza!
+  b.carve(226, 39, 238, 44, F.GRASS);
+  b.carve(226, 45, 247, 76, F.CONCRETE);
+  b.paint(228, 47, 245, 74, F.SIDEWALK);
+  // Keep x=248 solid perimeter wall sealing Fog Terrace except fogTerraceGate (57..60)!
+  fence(248, 45, 248, 56, 2.2);
+  fence(248, 61, 248, 76, 2.2);
+  fence(225, 39, 225, 76, 2.2);
+  fence(226, 77, 247, 77, 2.2);
+  // Hero 6x4 Dream Wheel A-frame (hub 237,59 -> apex y=23.2m -> 62 m unobstructed due-east LOS to Tanker 13!).
+  b.prop('pillar', 234, 57, 6, 4, { look: 'ferris', big: true, color: 0xfff3b0 });
+  // Clear unobstructed boarding deck (233..240, 62..66) + switch on west deck + decorative queue rails + Lore Note #6!
+  b.prop('barrier', 228, 56, 6, 1, { color: 0x2bb3c2 });
+  b.prop('barrier', 240, 56, 7, 1, { color: 0x2bb3c2 });
+  b.prop('barrier', 231, 67, 14, 1, { color: 0x2bb3c2 });
+  const wheelSwitch = b.obj('lever', 233, 64, 'Ride the Ferris wheel over the fog');
   b.note(
-    53,
-    70,
+    235,
+    63,
     'Dream Wheel operator log',
     '1:15 p.m. Sea fog rolling straight in off the freight siding. From the top gondola you can see Tanker 13 venting by the fog cannon—someone left a valve open.',
     'clipboard',
   );
-  b.label('DREAM WHEEL', 56, 73, 14, CREAM, E);
-  b.density(48, 58, 66, 76, 0.25);
+  b.prop('counter', 230, 62, 2, 1, { color: 0x2bb3c2 });
+  b.prop('bench', 228, 50, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 242, 70, 2, 1, { color: 0xfff3b0 });
+  b.prop('crate', 229, 71, 1, 1, { color: 0xf08fb2 });
+  b.prop('barrel', 244, 50, 1, 1, { color: 0x2bb3c2 });
+  b.pick('ammo', 231, 64);
+  b.pick('medkit', 230, 65);
+  b.pick('duck', 242, 66);
+  b.waysign('post', 245, 58, E, { text: 'FOG TERRACE', color: 0x2bb3c2 });
+  b.label('DREAM WHEEL', 237, 68, 14, GOLD, E);
+  for (const [lx, lz] of [
+    [230, 48],
+    [244, 48],
+    [230, 58],
+    [244, 58],
+    [230, 68],
+    [244, 68],
+    [237, 73],
+    [232, 42],
+  ])
+    b.lamp(lx, lz);
 
-  // Optional storey-2 viewing gantry beside the wheel.
-  b.stairs(49, 53, 52, 55, '+x', F.WOOD);
-  b.level(2);
-  b.carve(53, 52, 59, 56, F.WOOD);
-  b.pick('rifle', 56, 54);
-  b.pick('ammo', 57, 54);
-  b.level(1);
+  // Gated Fog Terrace entry (#4) opened by 6.22 Dream Wheel ride!
+  b.carve(248, 57, 248, 60, F.CONCRETE);
+  const fogTerraceGate = b.door(248, 57, 248, 60, 'fence', 'Fog terrace gate');
 
-  // Fog Terrace (6.23): auxiliary fog cannon + main valve.
-  b.prop('gen', 71, 63, 2, 2, { look: 'fogmachine' });
-  const fogValve = b.obj('valve', 71, 66, 'Shut off the fog-cannon valve', 'leak');
+  // --- 1I. Fog Terrace (6.23 — outdoor F.CONCRETE, low 2.0 m east fence x=261) ---
+  b.carve(249, 48, 260, 74, F.CONCRETE);
+  fence(249, 47, 260, 47, 2.2);
+  // Low 2.0 m siding fence x=261 (z=48..74): seals Freight Siding while keeping clear Tanker 13 sightline!
+  fence(261, 48, 261, 74, 2.0);
+  fence(249, 75, 251, 75, 2.2);
+  fence(256, 75, 260, 75, 2.2);
+  // Main Fog Cannon (2x2 gen:fogmachine) + shutoff valve + Canon Lore Note #7.
+  b.prop('gen', 255, 58, 2, 2, { look: 'fogmachine', color: 0xb9a6ee });
+  const fogValve = b.obj('valve', 254, 60, 'Shut off the fog-cannon valve', 'leak');
   b.note(
-    74,
-    66,
+    254,
+    62,
     'Fog cannon valve tag',
     'DREAMWELL PROMO FOG CANNON #4. Auxiliary tap off Freight Siding. WARNING: Do not run unattended—will blanket midway and log flume.',
     'card',
   );
-  b.label('FOG TERRACE', 72, 70, 12, SLATE, S);
-  b.waysign('post', 64, 67, E, { text: 'FOG VALVE' });
-  b.waysign('post', 74, 75, S, { text: 'LOG FLUME' });
+  b.prop('barrel', 258, 52, 1, 1, { color: 0xb9a6ee });
+  b.prop('barrel', 258, 66, 1, 1, { color: 0xff5a5a });
+  b.prop('crate', 251, 52, 2, 1, { color: 0x54506e });
+  b.pick('ammo', 251, 66);
+  b.waysign('board', 253, 72, S, { text: 'LOG FLUME', color: 0x2bb3c2 });
+  b.label('FOG TERRACE', 254.5, 66, 12, SLATE, S);
+  b.lamp(252, 54);
+  b.lamp(258, 54);
+  b.lamp(252, 68);
+  b.lamp(258, 68);
 
-  // Low fence separating Fog Terrace (x=80) from Freight Siding (x=81..117) so Tanker 13 is visible over it!
-  fence(80, 50, 80, 78, 1.8);
-  bldg(47, 79, 72, 79, 2.0);
-  bldg(77, 79, 80, 79, 2.0);
-  const flumeGate = b.door(73, 79, 76, 79, 'fence', 'Log-flume access gate');
+  // Flume Gate (#5) opened by 6.23 fogValve!
+  b.carve(252, 75, 255, 75, F.CONCRETE);
+  const flumeGate = b.door(252, 75, 255, 75, 'fence', 'Log-flume access gate');
 
-  // ------------------------------------------------------------------
-  // 9. Drained Log-Flume Trench (6.24, storey 0 + storey 1 rim catwalks)
-  // ------------------------------------------------------------------
-  // Stairs down from Fog Terrace (storey 1, z=79) into storey 0 concrete trough (z=83+).
-  b.level(0);
-  b.stairs(73, 80, 76, 82, '-z', F.CONCRETE);
-  // Winding serpentine U-trough on storey 0 (~135 tiles = ~270 m):
-  b.carve(10, 83, 78, 88, F.CONCRETE); // Westward leg 1
-  b.carve(10, 89, 15, 102, F.CONCRETE); // South bend
-  b.carve(10, 99, 74, 104, F.CONCRETE); // Eastward leg 2
-  b.carve(69, 105, 74, 117, F.CONCRETE); // South bend 2
-  b.carve(14, 113, 74, 118, F.CONCRETE); // Westward leg 3? No, keep exit east!
-  // Let's make leg 3 turn back east cleanly: west at z 83..88 -> south at x 10..15 -> east at z 106..111 to x 78!
-  // Wait: let's avoid dead ends by carving exact clean serpentine:
-  // Fill back any extra from above and carve clean 2-leg + 3rd-leg U-bend:
-  b.fill(10, 83, 78, 118);
-  b.walls(10, 83, 78, 118, WALL.ROCK, STOREY + 0.5);
-  b.carve(72, 83, 77, 94, F.CONCRETE); // Drop in from stairs
-  b.carve(10, 90, 77, 94, F.CONCRETE); // Leg 1: west to x=10 (68 tiles)
-  b.carve(10, 95, 15, 115, F.CONCRETE); // Bend south to z=115
-  b.carve(10, 111, 78, 115, F.CONCRETE); // Leg 2: east to x=78 (68 tiles)
-
-  // Stranded log boats in the dry concrete trough (cars 2x1 so 3 tiles stay clear around each).
-  b.prop('car', 55, 92, 2, 1, { color: 0x8a5a3c });
-  b.prop('car', 28, 91, 2, 1, { color: 0x2bb3c2 });
-  b.prop('car', 24, 113, 2, 1, { color: 0xf08fb2 });
-  b.prop('car', 56, 112, 2, 1, { color: 0x8a5a3c });
-  b.pick('ammo', 12, 103);
-  b.pick('plaster', 46, 113);
+  // --- 1J. Log-Flume Entry Landing & Overhanging lv 1 Drop-Rims (6.24, 0 blocking walls!) ---
+  b.carve(250, 76, 257, 79, F.CONCRETE);
+  // Explicit b.open over the ENTIRE lv 0 Log-Flume trench + stairwells so sleepers drop cleanly!
+  b.open(252, 80, 255, 82);
+  b.open(251, 83, 256, 110);
+  b.open(216, 107, 256, 113);
+  b.open(216, 113, 221, 154);
+  b.open(216, 150, 254, 156);
+  b.open(255, 151, 257, 154);
+  // North Drop-Rims connected to Entry Landing (broken canyon gap z=107..117 -> zero bypass!).
+  b.carve(247, 78, 250, 106, F.SIDEWALK);
+  b.carve(257, 78, 260, 106, F.SIDEWALK);
+  // South Drop-Rims connected cleanly east to Midway at x=258 (0 unreachable tiles, 0 bypass!).
+  b.carve(222, 144, 257, 149, F.SIDEWALK);
+  b.carve(212, 118, 215, 159, F.SIDEWALK);
+  b.carve(216, 157, 257, 159, F.SIDEWALK);
+  // Canon Lore Note #8 on top landing (251, 79, lv 1 — off stair!).
   b.note(
-    72,
-    85,
-    'Log Flume notice',
+    251,
+    79,
+    'Log Flume maintenance notice',
     'LOG FLUME DRAINED FOR REPAIRS. Keep out of trough. (Why are park guests walking along the rim catwalks?)',
+    'card',
   );
-  b.waysign('spray', 77, 86, WEST, { wall: '+x', text: 'MIDWAY' });
-  b.waysign('spray', 10, 93, S, { wall: '-x', text: 'MIDWAY' });
-  b.waysign('spray', 10, 114, E, { wall: '-x', text: 'CARNIVAL' });
-  b.label('LOG FLUME', 44, 92, 14, TEAL, WEST);
-  for (const [lx, lz] of [
-    [60, 90.4],
-    [34, 90.4],
-    [10.4, 102],
-    [32, 111.4],
-    [60, 111.4],
-  ])
-    b.lamp(lx, lz);
+  b.pick('ammo', 248, 96);
+  b.pick('plaster', 259, 98);
+  b.pick('ammo', 213, 134);
+  b.lamp(253.5, 77.5);
+  b.lamp(248.5, 92);
+  b.lamp(258.5, 92);
+  b.lamp(213.5, 136);
+  b.lamp(238, 146.5);
 
-  // Wooden exit stairs up to Midway Carnival (storey 0 -> storey 1, rising +x at x 79..81, z 111..114).
-  b.stairs(79, 111, 81, 114, '+x', F.WOOD);
-
-  // Overhead rim catwalks on storey 1 where sleepers drop/patrol along the canyon edges (connected from storey 0 at x 16..19).
-  b.stairs(16, 96, 19, 98, '+x', F.WOOD);
-  b.level(1);
-  b.carve(20, 96, 68, 99, F.WOOD);
-  b.density(20, 96, 68, 99, 1.8);
-
-  // ------------------------------------------------------------------
-  // 10. Midway Carnival & Strongman Brute (6.25, storey 1)
-  // ------------------------------------------------------------------
-  b.carve(82, 89, 118, 120, F.ASPHALT);
-  bldg(81, 88, 118, 88, STOREY);
-  bldg(81, 89, 81, 110, STOREY);
-  bldg(81, 115, 81, 121, STOREY);
-  bldg(81, 121, 119, 121, STOREY);
-  bldg(119, 88, 119, 102, STOREY);
-  bldg(119, 107, 119, 121, STOREY);
-
-  // Carnival stall baffle guiding the player past the Strength-Tester Bell Tower.
-  bldg(93, 96, 94, 120, STOREY);
-  bldg(105, 89, 106, 113, STOREY);
-
-  // Strength-Tester Bell Tower (1x1 'beacon' with look: 'highstriker') + carnival booths.
-  b.prop('beacon', 100, 104, 1, 1, { look: 'highstriker' });
+  // --- 1K. Midway Carnival & Strongman Brute (6.25 — open 18-tile boulevard, flush at x=347!) ---
+  b.carve(258, 148, 347, 176, F.ASPHALT);
+  b.paint(258, 148, 347, 153, F.SIDEWALK);
+  b.paint(258, 171, 347, 176, F.SIDEWALK);
+  // East seawall flush at x=347 + south seafront booths (z=171..176 with 6.8 m tents).
+  fence(347, 148, 347, 176, 2.2);
+  bldg(258, 171, 275, 176, 6.8);
+  bldg(286, 171, 314, 176, 6.8);
+  bldg(324, 171, 346, 176, 6.8);
+  // North carnival booth pavilions west of Nap Pavilion entrance (z=147 wall separates Midway from Nap Pavilion).
+  bldg(258, 147, 340, 147, 6.8);
+  bldg(345, 147, 347, 147, 6.8);
+  // Hero Strength-Tester Bell Tower (1x1 beacon:highstriker) + Canon Lore Note #9!
+  b.prop('beacon', 304, 162, 1, 1, { look: 'highstriker' });
   b.note(
-    102,
-    104,
-    'Strength-Tester banner',
+    304,
+    160,
+    'Strength-Tester carnival banner',
     'TEST YOUR MIGHT! Ring the Snoozle Bell! Today\'s champion: "Big Stan" (Mallet weight: 40 lbs. Do NOT challenge while he is sleepwalking.)',
-    'flyer',
+    'card',
   );
-  b.prop('tent', 86, 92, 3, 2, { color: 0xf08fb2 });
-  b.prop('tent', 109, 92, 3, 2, { color: 0xfff3b0 });
-  b.prop('tent', 96, 115, 3, 2, { color: 0x2bb3c2 });
-  b.prop('counter', 108, 116, 4, 1, { color: 0xffd6e3 });
-  b.pick('ammo', 88, 96);
-  b.pick('autoshotgun', 110, 96);
-  b.pick('cocoa', 110, 115);
-
-  b.label('MIDWAY CARNIVAL', 98, 98, 14, GOLD, E);
-  b.waysign('board', 84, 112, E, { text: 'MIDWAY' });
-  b.waysign('neon', 118, 101, S, { wall: '+x', text: 'NAP PAVILION' });
-  for (const [lx, lz] of [
-    [88, 100],
-    [100, 96],
-    [114, 112],
+  // Criss-cross overhead carnival string lanterns along Midway.
+  for (const lx of [266, 282, 298, 314, 330])
+    b.deco('lanterns', lx, 153.5, { x1: lx + 10, z1: 170.5, y: 4.1, color: 0xffd43b });
+  // Booth counters, hay/crate cover, generous 2+ tile Brute clearance everywhere!
+  for (const [cx, cz, col] of [
+    [264, 149, 0xf08fb2],
+    [282, 149, 0xfff3b0],
+    [318, 149, 0x2bb3c2],
+    [292, 169, 0xffd6e3],
+    [332, 169, 0xfff3b0],
   ])
-    b.lamp(lx, lz);
+    b.prop('counter', cx, cz, 3, 1, { color: col });
+  for (const [bx, bz] of [
+    [272, 160],
+    [288, 158],
+    [318, 164],
+    [334, 160],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0xfff3b0 });
+  for (const [kx, kz] of [
+    [268, 165],
+    [295, 166],
+    [312, 157],
+    [328, 156],
+  ])
+    b.prop('barrel', kx, kz, 1, 1, { color: 0xf08fb2 });
+  // Pre-Nap Pavilion stealth & combat supply rack (machete, bat, bubble, autoshotgun, armor!).
+  for (const [k, x, z] of [
+    ['machete', 265, 151],
+    ['bat', 266, 151],
+    ['bubble', 283, 151],
+    ['autoshotgun', 319, 151],
+    ['armor', 320, 151],
+    ['ammo', 284, 151],
+    ['ammo', 333, 167],
+    ['medkit', 294, 168],
+    ['duck', 316, 166],
+  ] as const)
+    b.pick(k, x, z);
+  b.waysign('post', 342, 150, N, { text: 'NAP PAVILION', color: 0xf08fb2 });
+  b.trail(332, 154, N);
+  b.label('MIDWAY CARNIVAL', 304, 168, 16, GOLD, E);
+  for (const lx of [264, 280, 296, 312, 328, 342]) {
+    b.lamp(lx, 152);
+    b.lamp(lx, 169);
+  }
 
-  const pavilionDoor = b.door(119, 103, 119, 106, 'shutter', 'Nap Pavilion entrance');
+  // Nap Pavilion Entrance (#6) opened by 6.25 Strongman Brute!
+  b.carve(341, 146, 344, 147, F.INTERIOR);
+  const pavilionDoor = b.door(341, 147, 344, 147, 'shutter', 'Nap Pavilion entrance');
 
-  // ------------------------------------------------------------------
-  // 11. Nap Pavilion — 800 beds (6.26 quiet, storey 1 + mezzanine storey 2)
-  // ------------------------------------------------------------------
-  b.carve(120, 88, 156, 120, F.INTERIOR);
-  bldg(120, 87, 148, 87, 2 * STOREY);
-  bldg(153, 87, 157, 87, 2 * STOREY);
-  bldg(157, 88, 157, 121, 2 * STOREY);
-  bldg(120, 121, 157, 121, 2 * STOREY);
+  // --- 1L. Dreamwell Nap Pavilion (6.26 Quiet — 140 beds, F.CONCRETE atrium well, full lv 2 mezzanine!) ---
+  wallBox(270, 110, 347, 146, STOREY);
+  b.carve(271, 111, 346, 145, F.INTERIOR);
+  b.carve(341, 146, 344, 146, F.INTERIOR); // open Nap Pavilion south wall to pavilionDoor!
+  // Central showroom open well uses F.CONCRETE (!isIndoor) so arch.ts NEVER caps lv 2 b.open!
+  // (atmo.ts sky=0 override keeps it dim; ground.ts paints lavender terrazzo; overhead atrium+truss+chandeliers cap it!)
+  b.carve(277, 116, 340, 140, F.CONCRETE);
+  // Overhead glass conservatory atrium, rafters & 4 brass chandeliers at lv 2 roof height (verified against world.ts!).
+  b.deco('atrium', 277, 116, { x1: 341, z1: 141, y: 2 * STOREY, h: 4.0, color: 0xd8b8c8 });
+  for (const tz of [120, 128, 136])
+    b.deco('truss', 277, tz, { x1: 341, z1: tz, y: 2 * STOREY + 3.2, h: 0.8, color: 0x6a5a7a });
+  for (const [cx, cz] of [
+    [292, 122],
+    [324, 122],
+    [292, 134],
+    [324, 134],
+  ])
+    b.deco('chandelier', cx, cz, { y: 2 * STOREY + 1.8, w: 3 });
 
-  b.label('NAP PAVILION', 124, 105, 15, PINK, E);
+  // SE Entry Mezzanine Stairs & NW Exit Mezzanine Stairs (full entry->exit stealth route on lv 2!).
+  b.stairs(342, 137, 344, 139, '-z', F.INTERIOR);
+  b.stairs(272, 117, 274, 119, '-z', F.INTERIOR);
+
+  // 140 Dreamwell Showroom Beds (1x2 bed:sleeper/pod) in 5 clean rows x 14 pairs with 2-3 tile carpeted aisles!
+  const BED_COLS = [0xffd6e3, 0xfff3b0, 0xcfd8e6, 0xb9a6ee];
+  const BED_PAIRS_X = [279, 283, 287, 291, 295, 299, 303, 313, 317, 321, 325, 329, 333, 337];
+  const BED_ROWS_Z = [117, 121, 126, 131, 136];
+  for (let r = 0; r < BED_ROWS_Z.length; r++) {
+    const bz = BED_ROWS_Z[r];
+    for (let p = 0; p < BED_PAIRS_X.length; p++) {
+      const bx = BED_PAIRS_X[p];
+      const look = (r + p) % 3 === 0 ? 'pod' : 'sleeper';
+      b.prop('bed', bx, bz, 1, 2, { look, color: BED_COLS[(r + p) % BED_COLS.length] });
+      b.prop('bed', bx + 1, bz, 1, 2, { look, color: BED_COLS[(r + p + 1) % BED_COLS.length] });
+    }
+  }
+  // Central showroom rotunda display + Canon Lore Note #10.
+  b.prop('counter', 307, 127, 4, 1, { color: 0xffd6e3 });
   b.note(
-    122,
-    102,
+    308,
+    126,
     'Nap Pavilion price list',
     'DREAMWELL NAP PAVILION — 800 Luxury Sleep Pods & Frames. $199/NIGHT. Complimentary Hush mist included. Wake-up service: TBD.',
     'card',
   );
-
-  // Bed rows (1x2 'bed', look 'sleeper' / 'pod') across 4 bays with clean 2-tile aisles so players weave silently!
-  bldg(129, 88, 129, 114, STOREY);
-  bldg(138, 94, 138, 120, STOREY);
-  bldg(147, 88, 147, 114, STOREY);
-  for (const bx of [123, 126, 132, 135, 141, 144, 150, 153]) {
-    for (const bz of [92, 97, 102, 108, 114]) {
-      if (bx === 123 && bz === 102) continue; // keep entrance aisle open
-      b.prop('bed', bx, bz, 1, 2, { look: (bx + bz) % 2 === 0 ? 'sleeper' : 'pod' });
-      if ((bx + bz) % 3 === 0) b.deco('sleeper', bx + 0.5, bz + 1, { y: 0.85, rot: S });
-    }
-  }
-  b.hide(126, 102, '+x');
-  b.hide(141, 97, '-x');
-  b.trail(122, 105, E);
-  b.trail(134, 114, N);
-  b.waysign('hang', 125, 92, E, { text: 'VIP SUITE' });
-  b.waysign('hang', 134, 117, E, { text: 'VIP SUITE' });
-  b.waysign('hang', 143, 91, E, { text: 'VIP SUITE' });
-  b.waysign('hang', 150, 117, N, { text: 'VIP SUITE' });
-  b.pick('bubble', 125, 94);
-  b.pick('ammo', 134, 116);
-  b.pick('plaster', 152, 94);
-  b.density(120, 88, 156, 120, 1.35);
-
-  // Optional storey-2 mezzanine walkway along the east & north walls of Nap Pavilion.
-  b.stairs(154, 115, 156, 118, '-z', F.WOOD);
-  b.level(2);
-  b.carve(153, 89, 156, 114, F.WOOD);
-  b.carve(134, 89, 152, 92, F.WOOD);
-  b.pick('espresso', 140, 90);
-  b.level(1);
-
+  b.pick('bubble', 309, 129);
+  b.pick('ammo', 274, 134);
+  b.pick('plaster', 343, 122);
+  b.trail(334, 142, WEST);
+  b.trail(290, 124, WEST);
+  b.label('NAP PAVILION', 308, 128, 18, PINK, WEST);
   for (const [lx, lz] of [
-    [126, 98],
-    [138, 105],
-    [150, 100],
-    [137, 90],
+    [274, 142],
+    [296, 142],
+    [320, 142],
+    [343, 142],
+    [274, 113],
+    [308, 113],
+    [343, 113],
+    [308, 125],
+    [308, 134],
   ])
     b.lamp(lx, lz);
 
-  const vipDoor = b.door(149, 87, 152, 87, 'shutter', 'VIP suite door');
+  // Velvet Vestibule connecting Nap Pavilion NW corner to flush VIP Suite door (#7) — serves as 6.26 quiet Step.area!
+  wallBox(273, 104, 280, 110, STOREY);
+  b.carve(274, 105, 279, 109, F.INTERIOR);
+  b.carve(275, 110, 278, 110, F.INTERIOR); // open archway from Nap Pavilion
+  clue(276, 106, N, 'bottle'); // Pell Beat 3 (lavender Pillow Mist bottle outside VIP Suite)
+  b.lamp(276.5, 107);
 
-  // ------------------------------------------------------------------
-  // 12. Nap Pavilion VIP Suite (6.27 checkpoint safe room, storey 1)
-  // ------------------------------------------------------------------
-  b.carve(145, 77, 156, 86, F.SAFE);
-  bldg(144, 76, 148, 76, STOREY);
-  bldg(153, 76, 157, 76, STOREY);
-  bldg(144, 77, 144, 86, STOREY);
-  bldg(157, 77, 157, 86, STOREY);
+  // --- 1M. Nap Pavilion VIP Suite CP2 (6.27 — flush vipDoor #7 on south wall, ZERO leak!) ---
+  wallBox(270, 91, 283, 104, STOREY);
+  b.carve(271, 92, 282, 103, F.SAFE);
+  b.carve(275, 104, 278, 104, F.SAFE);
+  const vipDoor = b.door(275, 104, 278, 104, 'shutter', 'VIP suite door');
+  b.carve(283, 96, 283, 99, F.SAFE);
+  const vipBalcony = b.door(283, 96, 283, 99, 'shutter', 'VIP balcony door');
+  const vipExit = b.obj('lever', 282, 100, 'Open the VIP balcony door');
 
-  b.prop('bed', 146, 80, 2, 2, { look: 'pod' });
-  b.prop('desk', 153, 80, 2, 1);
+  b.prop('bed', 272, 93, 2, 1, { color: 0xf08fb2 });
+  b.prop('desk', 276, 95, 2, 1, { look: 'table', color: 0xfff3b0 });
+  b.prop('shelf', 272, 101, 2, 1, { color: 0xb9a6ee });
   b.note(
-    154,
-    81,
+    276,
+    97,
     'VIP Suite guestbook',
     'VIP LOG: G. Pell (Founder) — 1:40 p.m. Checked 800 frames. Satisfactory. Board meeting 9:00? Walking to Cloud Monorail for Nine-Tier Tower.',
     'book',
   );
   for (const [k, x, z] of [
-    ['smg', 146, 78],
-    ['shotgun', 147, 78],
-    ['rifle', 148, 78],
-    ['bubble', 149, 78],
-    ['ammo', 146, 85],
-    ['ammo', 147, 85],
-    ['espresso', 155, 78],
-    ['medkit', 155, 84],
-    ['duck', 154, 85],
+    ['bubble', 272, 96],
+    ['autoshotgun', 272, 97],
+    ['rifle', 272, 98],
+    ['stargazer', 272, 99],
+    ['ammo', 280, 93],
+    ['ammo', 281, 93],
+    ['medkit', 280, 101],
+    ['medkit', 281, 101],
+    ['medkit', 280, 102],
+    ['medkit', 281, 102],
+    ['espresso', 278, 93],
+    ['espresso', 279, 93],
+    ['armor', 274, 93],
+    ['duck', 281, 95],
   ] as const)
     b.pick(k, x, z);
+  b.label('VIP SUITE', 276.5, 97.5, 11, GOLD, E);
+  b.lamp(274, 95);
+  b.lamp(280, 95);
+  b.lamp(277, 101);
 
-  b.label('VIP SUITE', 150, 82, 11, CREAM, N);
-  b.lamp(150, 82);
+  // Supplied VIP Overlook Balcony Concourse (6.27b -> 6.28 Parade Plaza).
+  b.carve(284, 92, 287, 103, F.SIDEWALK);
+  fence(284, 91, 287, 91, 2.0);
+  fence(284, 104, 287, 104, 2.0);
+  b.prop('desk', 285, 93, 2, 1, { look: 'table', color: 0xfff3b0 });
+  b.pick('ammo', 285, 94);
+  b.pick('medkit', 286, 94);
+  b.pick('medkit', 286, 101);
+  b.waysign('board', 286, 95, E, { text: 'PARADE PLAZA', color: 0xffd43b });
+  b.lamp(285.5, 98);
 
-  const vipBalcony = b.door(149, 76, 152, 76, 'shutter', 'VIP balcony door');
-  const vipExit = b.obj('lever', 153, 77, 'Open the VIP balcony door');
+  // --- 1N. Parade Plaza & Signature Boss: Counting Sheep (6.28, octagonal + hurdle z=81) ---
+  b.carve(288, 74, 328, 108, F.CONCRETE);
+  b.paint(292, 77, 324, 105, F.ASPHALT);
+  // Chamfered octagonal silhouette corners (solid decorative carnival pavilions!).
+  bldg(288, 74, 293, 78, 5.0);
+  bldg(323, 74, 328, 78, 5.0);
+  bldg(288, 104, 293, 108, 5.0);
+  bldg(323, 104, 328, 108, 5.0);
+  // Perimeter walls (leaving east sidingGate 329, 88..91!).
+  fence(288, 73, 328, 73, 2.4);
+  fence(288, 109, 328, 109, 2.4);
+  fence(287, 74, 287, 91, 2.4);
+  fence(287, 104, 287, 108, 2.4);
+  fence(329, 74, 329, 87, 2.4);
+  fence(329, 92, 329, 108, 2.4);
 
-  // ------------------------------------------------------------------
-  // 13. Parade Plaza — Counting Sheep (6.28 signature boss, storey 1)
-  // ------------------------------------------------------------------
-  b.carve(120, 48, 156, 75, F.CONCRETE);
-  bldg(120, 47, 157, 47, STOREY);
-  bldg(157, 48, 157, 75, STOREY);
-  bldg(120, 76, 143, 76, STOREY);
-  bldg(119, 48, 119, 59, STOREY);
-  bldg(119, 64, 119, 75, STOREY);
+  // Explicit b.open over the optional lv 0 Under-Stage Pit & W/E stairs (strictly z >= 100, clear of sheep!).
+  b.open(303, 100, 313, 105);
+  b.open(300, 101, 302, 103);
+  b.open(314, 101, 316, 103);
 
-  // Supply stand right outside VIP balcony door + Note #12.
-  b.pick('ammo', 148, 74);
-  b.pick('medkit', 150, 74);
-  b.pick('medkit', 153, 74);
+  // Painted Wooden Jumping Fence across north arc (z = 81):
+  // Solid white-and-cream wings (298..303 & 313..318) framing zero-collision 'hurdle' rail (304..312, z=81)
+  // crossed directly by Counting Sheep bossSpots!
+  b.prop('barrier', 298, 81, 6, 1, { color: 0xfff3b0 });
+  b.prop('barrier', 313, 81, 6, 1, { color: 0xfff3b0 });
+  b.deco('hurdle', 308.5, 81.5, { w: 9, h: 0.55, rot: S, color: 0xfff3b0, color2: 0xf08fb2 });
+  // Low imperfect-cover float-barrier pillars around the plaza (2+ tiles clearance everywhere!).
+  for (const [px, pz] of [
+    [294, 86],
+    [294, 96],
+    [322, 86],
+    [322, 96],
+    [308, 91],
+  ])
+    b.prop('pillar', px, pz, 1, 1, { color: 0xffd6e3 });
   b.note(
-    147,
-    74,
-    'Parade Plaza schedule',
+    289,
+    96,
+    'Counting Sheep costume schedule',
     'PARADE PLAZA: Counting Sheep rehearsal! Suit #1 leads, #2–#9 follow over the fence in order. Spotlights track active number ONLY!',
-    'clipboard',
+    'card',
   );
-
-  // Low jumping hurdle fence & float-barrier pillars (imperfect cover, generous 2+ tile gaps everywhere).
-  b.prop('barrier', 133, 56, 3, 1, { color: 0xfff3b0 });
-  b.prop('barrier', 141, 56, 3, 1, { color: 0xfff3b0 });
-  b.prop('barrier', 124, 53, 1, 3, { color: 0xffd6e3 });
-  b.prop('barrier', 150, 53, 1, 3, { color: 0xffd6e3 });
-  b.prop('barrier', 124, 67, 1, 3, { color: 0x2bb3c2 });
-  b.prop('barrier', 150, 67, 1, 3, { color: 0x2bb3c2 });
-  b.label('PARADE PLAZA', 138, 62, 16, ROSE, WEST);
-  b.density(120, 48, 156, 75, 0);
-
-  const sidingGate = b.door(119, 60, 119, 63, 'fence', 'Freight siding gate');
+  b.pick('ammo', 296, 82);
+  b.pick('ammo', 320, 82);
+  b.pick('rattle', 321, 100);
+  b.waysign('post', 326, 87, E, { text: 'FREIGHT SIDING', color: 0xe89c42 });
+  b.trail(306, 94, N);
+  b.label('PARADE PLAZA', 308, 89, 16, LAV, E);
+  b.density(290, 75, 326, 107, 0);
   for (const [lx, lz] of [
-    [125, 51],
-    [151, 51],
-    [125, 71],
-    [151, 71],
+    [296, 78],
+    [308, 76],
+    [320, 78],
+    [292, 91],
+    [324, 91],
+    [296, 103],
+    [320, 103],
   ])
     b.lamp(lx, lz);
 
-  // ------------------------------------------------------------------
-  // 14. Freight Siding — Tanker 13 & Coupling Pin (6.29, 6.30, storey 1)
-  // ------------------------------------------------------------------
-  b.carve(81, 49, 118, 86, F.CONCRETE);
-  bldg(81, 48, 118, 48, STOREY);
-  bldg(81, 87, 118, 87, STOREY);
-  bldg(119, 44, 119, 47, STOREY);
+  // Freight Siding Gate (#9) — bossOpens on Counting Sheep defeat!
+  b.carve(329, 88, 329, 91, F.CONCRETE);
+  const sidingGate = b.door(329, 88, 329, 91, 'fence', 'Freight siding gate');
 
-  // Rail track running east along the siding + Tanker 13 (6x2) + Cloud Monorail shuttle (8x2) + fog cannon.
-  b.rail(84, 67, 116, 67);
-  b.prop('tank', 96, 66, 6, 2, { look: 'tanker13', color: 0xb9a6ee });
-  b.prop('bus', 105, 66, 8, 2, { look: 'monorail', color: 0x2bb3c2 });
-  b.prop('gen', 98, 69, 2, 2, { look: 'fogmachine' });
+  // --- 1O. Snoozeland Freight Siding & Tanker 13 (6.29–6.30, 62 m due E of Dream Wheel!) ---
+  b.carve(330, 71, 346, 96, F.CONCRETE); // East Freight Approach (holds 6.28 reach rect STRICTLY PAST #9!)
+  b.carve(262, 36, 346, 70, F.CONCRETE);
+  b.paint(264, 40, 344, 68, F.ASPHALT);
+  fence(262, 35, 347, 35, 2.4);
+  fence(262, 71, 329, 71, 2.4);
+  fence(330, 97, 347, 97, 2.4);
+  fence(347, 36, 347, 56, 2.4);
+  fence(347, 61, 347, 96, 2.4);
 
+  // Steel rail spurs running straight east out toward the Freight Monorail Pier!
+  b.rail(262, 59, 347, 59);
+  b.rail(262, 49, 336, 49);
+
+  // Hero Tanker 13 (6x2 tank:tanker13 at 265..270, 58..59 — 62 m due east of Dream Wheel Hub 237,59!)
+  b.prop('tank', 265, 58, 6, 2, { look: 'tanker13', color: 0xb9a6ee });
+  // Cloud Monorail Freight Shuttle coupled right east of Tanker 13 (facing +x east via rot: -Math.PI/2!).
+  b.prop('bus', 273, 58, 8, 2, { look: 'monorail', color: 0x2bb3c2, rot: WEST });
+  // All 3 shutoff valves (6.29 collect) directly ON / immediately flanking Tanker 13!
+  b.item('part', 'valves', 264, 59, 'Tanker 13 west manifold valve');
+  b.item('part', 'valves', 267, 57, 'Tanker 13 north catwalk valve');
+  b.item('part', 'valves', 269, 60, 'Tanker 13 south undercarriage valve');
   b.note(
-    95,
-    69,
+    267,
+    56,
     'Tanker 13 waybill',
     'HUSH WORKS TANKER #13 — HX-9 CONCENTRATE. Capacity: 80% remaining. Diverted per G. Pell 02:10 coast freight to Snoozeland Siding. KEEP VALVES SEALED!',
-    'clipboard',
+    'card',
   );
+  // Heavy Steel Coupling Pin (6.30 carry) at Siding Winch Rack (308, 43) -> carry ~76 m through yard cover to coupler!
+  b.item('part', 'coupling', 308, 43, 'Heavy steel coupling pin');
+  b.prop('gen', 308, 41, 1, 1, { color: 0x54506e }); // winch housing behind pin (1x1 PROP_SIZE clean!)
 
-  // 3 valves along Tanker 13 & siding manifold (6.29 collect — spread across siding yard for stretch target).
-  b.item('part', 'valves', 85, 52, 'Tanker 13 valve');
-  b.item('part', 'valves', 99, 65, 'Tanker 13 valve');
-  b.item('part', 'valves', 114, 82, 'Tanker 13 valve');
-
-  // Winch rack & coupling pin (6.30 carry: ~50 m across the misty yard to Tanker 13's coupler!).
-  b.prop('crate', 83, 82, 2, 2);
-  b.item('part', 'coupling', 85, 84, 'coupling pin');
-  b.prop('container', 90, 56, 6, 2, { color: 0x5d5c78 });
-  b.prop('container', 106, 54, 6, 2, { color: 0x8f93a8 });
-  b.prop('pallet', 84, 72, 2, 2);
-  b.pick('ammo', 88, 82);
-  b.pick('espresso', 95, 55);
-  b.label('FREIGHT SIDING', 98, 76, 15, SLATE, E);
-  b.waysign('plate', 118, 50, N, { wall: '+x', text: 'FREIGHT PIER' });
-
-  // Pier gate at north-east corner of Freight Siding (x 119, z 41..44).
-  b.carve(114, 41, 118, 48, F.CONCRETE);
-  bldg(114, 40, 119, 40, STOREY);
-  bldg(113, 41, 113, 47, STOREY);
-  const pierGate = b.door(119, 41, 119, 44, 'fence', 'Pier gate');
+  // Industrial freight containers, crates, rail-yard cover & supply drops across siding.
+  for (const [cx, cz, w, d, col] of [
+    [286, 44, 4, 2, 0x2bb3c2],
+    [296, 52, 4, 2, 0xf08fb2],
+    [318, 44, 4, 2, 0xfff3b0],
+    [322, 62, 4, 2, 0xb9a6ee],
+    [286, 64, 3, 2, 0x54506e],
+    [336, 76, 3, 2, 0x2bb3c2],
+    [334, 83, 2, 1, 0xffd43b],
+  ])
+    b.prop('crate', cx, cz, w, d, { color: col });
+  for (const [bx, bz] of [
+    [275, 44],
+    [294, 40],
+    [314, 56],
+    [332, 52],
+    [340, 64],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0xffd43b });
+  b.pick('ammo', 274, 55);
+  b.pick('ammo', 310, 44);
+  b.pick('medkit', 320, 48);
+  b.pick('firebomb', 298, 55);
+  b.pick('duck', 338, 72);
+  b.waysign('road', 343, 56, E, { face: WEST, text: 'MONORAIL PIER', color: 0x2bb3c2 });
+  b.trail(338, 80, N);
+  b.label('FREIGHT SIDING', 300, 50, 16, SLATE, E);
   for (const [lx, lz] of [
-    [86, 52],
-    [112, 52],
-    [86, 82],
-    [112, 82],
+    [268, 54],
+    [282, 54],
+    [296, 46],
+    [310, 46],
+    [326, 46],
+    [338, 58],
+    [304, 65],
+    [338, 82],
   ])
     b.lamp(lx, lz);
 
-  // ------------------------------------------------------------------
-  // 15. Foggy Freight Pier Walk (6.31, storey 1 over F.WATER on storey 0)
-  // ------------------------------------------------------------------
-  // Runs east from x=120 to x=159 on coastal causeway, then straight out over open sea (F.WATER on storey 0)
-  // from x=160 to x=275 (~156 tiles = ~312 m walk in heavy #cfd8e6 fog)!
-  b.carve(120, 41, 159, 45, F.CONCRETE);
-  bldg(120, 40, 159, 40, 2.0);
-  bldg(120, 46, 159, 46, 2.0);
-  b.carve(160, 41, 275, 45, F.WOOD);
+  // Freight Pier Gate (#10) in continuous x=347 seawall!
+  b.carve(347, 57, 347, 60, F.CONCRETE);
+  const pierGate = b.door(347, 57, 347, 60, 'fence', 'Freight pier gate');
 
-  // Parallel North Service Catwalk (Lane B, x 218..256, z 35..37, connects to pier apron at x 253..256).
-  b.carve(218, 35, 256, 37, F.WOOD);
-  b.carve(253, 38, 256, 40, F.WOOD);
+  // --- 1P. Foggy Freight Monorail Pier (6.31 — 110 tiles damp planks over F.WATER -> Nine-Tier Tower!) ---
+  // Main pier approach (348..437, 56..61, F.SIDEWALK over lv 0 F.WATER -> damp #8f7a6e planks + pilings!).
+  b.carve(348, 56, 437, 61, F.SIDEWALK);
+  // Elevated concrete monorail guideway piers along north edge (z=54, decorative structural rail beam).
+  for (let gx = 354; gx <= 416; gx += 12)
+    b.prop('pillar', gx, 56, 2, 1, { look: 'guideway', color: 0xaeb7c6 });
+  // Mid-pier baggage kiosks, luggage carts, bollards & shelter alcoves (NOT a barren plank!).
+  for (const [kx, kz, col] of [
+    [364, 57, 0x2bb3c2],
+    [394, 60, 0xf08fb2],
+    [418, 57, 0xfff3b0],
+  ])
+    b.prop('counter', kx, kz, 2, 1, { color: col });
+  for (const [cx, cz] of [
+    [358, 60],
+    [374, 57],
+    [388, 57],
+    [404, 60],
+    [412, 60],
+    [428, 60],
+  ])
+    b.prop('crate', cx, cz, 1, 1, { color: 0x8f7a6e });
+  for (const [bx, bz] of [
+    [368, 60],
+    [400, 57],
+    [420, 60],
+  ])
+    b.prop('barrel', bx, bz, 1, 1, { color: 0xffd43b });
+  b.pick('ammo', 366, 59);
+  b.pick('plaster', 396, 58);
+  b.pick('ammo', 420, 58);
+  b.pick('duck', 406, 58);
+  clue(432, 58, E, 'memo'); // Pell Beat 4 (HQ board-meeting agenda on solid pier deck!)
+  b.label('FREIGHT PIER', 396, 58.5, 16, SLATE, E);
+  // Yellow fog beacons guiding the walk through heavy #cfd8e6 sea mist!
+  for (let px = 354; px <= 446; px += 12) b.lamp(px, 58.5);
 
-  // Yellow fog beacons every ~12 tiles along the pier + Pell's trail + way signs.
-  for (let px = 132; px <= 268; px += 12) {
-    b.lamp(px, 41.3);
-    b.lamp(px, 44.7);
-  }
-  clue(180, 43, E, 'prints'); // Pell's bare+slipper footprints along the foggy pier
-  clue(224, 43, E, 'slipper');
-  b.waysign('road', 164, 43, E, { face: WEST, text: 'MONORAIL PIER', color: 0xffd43b });
-  b.waysign('board', 268, 44, S, { text: 'TICKET BOOTH' });
-  b.label('FREIGHT PIER', 200, 43, 16, SLATE, E);
-  b.pick('ammo', 196, 42);
-  b.pick('plaster', 236, 44);
+  // Front 20-tile Splash Cannon Drown Killzone:
+  // Lane A: 2 tiles (4 m) wide at 438..457, 57..58 (0.22 m broken bull-rails, pure F.WATER N & S!)
+  b.carve(438, 57, 457, 58, F.SIDEWALK);
+  // Lane B: 2 tiles (4 m) wide North Service Catwalk at 424..457, 53..54 (pure F.WATER z<=52 & z=55..56!)
+  b.carve(424, 53, 457, 54, F.SIDEWALK);
+  b.carve(424, 55, 425, 56, F.SIDEWALK); // west link from Main Pier so 100% of Lane B is walkable!
+  b.lamp(434, 53.5);
+  b.lamp(448, 53.5);
 
-  // ------------------------------------------------------------------
-  // 16. Monorail Pier Ticket Booth (6.32 checkpoint safe room, storey 1)
-  // ------------------------------------------------------------------
-  // Sits on the south-east side of the pier approach (x 268..275, z 48..54, F.SAFE, sealed on storey 1).
-  // Give the Ticket Booth a solid caisson on storey 0 beneath x 267..276, z 47..55.
-  b.level(0);
-  b.fill(267, 47, 276, 55);
-  b.walls(267, 47, 276, 55, WALL.BUILDING, STOREY);
-  // Sandy beach under the east end of the pier for Lane C Beach Stairs (storey 0, x 277..286, z 47..55).
-  b.carve(277, 47, 286, 55, F.DIRT);
-  b.stairs(278, 44, 280, 46, '-z', F.WOOD);
+  // CP3 Ticket Queue Bridge & Walk (sealed from Station Apron by open water 456..457,59..61 & wall z=61!).
+  b.carve(453, 59, 455, 64, F.SIDEWALK);
+  b.carve(456, 62, 460, 64, F.SIDEWALK);
+  bldg(458, 61, 460, 61, STOREY); // solid south wall separating Ticket Queue from Splash Cannon!
+  b.waysign('post', 455, 62, E, { text: 'MONORAIL STATION', color: 0x2bb3c2 });
+  b.lamp(454, 62);
+  b.lamp(458, 63);
 
-  b.level(1);
-  b.carve(269, 46, 272, 46, F.WOOD); // short deck threshold into booth
-  const pierBoothDoor = b.door(269, 47, 272, 47, 'fence', 'Monorail booth door');
-  b.carve(268, 48, 275, 54, F.SAFE);
-  bldg(267, 47, 268, 47, STOREY);
-  bldg(273, 47, 276, 47, STOREY);
-  bldg(267, 48, 267, 54, STOREY);
-  bldg(276, 48, 276, 50, STOREY);
-  bldg(276, 53, 276, 54, STOREY);
-  bldg(267, 55, 276, 55, STOREY);
+  // Locked pier gates at x=458 sealing Station Apron during 6.31 (opened in 6.32b for 6.33 hordes!):
+  // Airtight south jamb fence post at (458, 59) prevents diagonal corner skim past pierLaneAGate!
+  fence(458, 59, 458, 59, 2.2);
+  b.carve(458, 57, 458, 58, F.CONCRETE);
+  const pierLaneAGate = b.door(458, 57, 458, 58, 'fence', 'Main pier gate');
+  b.carve(458, 53, 458, 54, F.CONCRETE);
+  const pierLaneBGate = b.door(458, 53, 458, 54, 'fence', 'North catwalk gate');
 
-  b.prop('desk', 269, 53, 2, 1);
+  // --- 1Q. Monorail Pier Ticket Booth CP3 (6.32 — backs Splash Cannon, red north shutter!) ---
+  wallBox(461, 59, 469, 67, STOREY);
+  b.carve(462, 60, 468, 66, F.SAFE);
+  b.carve(461, 62, 461, 64, F.SAFE);
+  const pierBoothDoor = b.door(461, 62, 461, 64, 'shutter', 'Monorail booth door');
+  b.carve(464, 59, 466, 59, F.SAFE);
+  const cp3ExitDoor = b.door(464, 59, 466, 59, 'shutter', 'Monorail platform gate');
+  const boothExit = b.obj('lever', 467, 60, 'Open the monorail platform gate');
+
+  b.prop('desk', 463, 65, 2, 1, { color: 0x2bb3c2 });
   b.note(
-    271,
-    53,
+    465,
+    63,
     'Station logbook',
     'CLOUD MONORAIL FREIGHT PIER. 1:55 p.m. Gentleman in one silk slipper boarded passenger shuttle to HQ. Freight car left on siding. Fog too thick to see end of pier.',
     'book',
   );
   for (const [k, x, z] of [
-    ['smg', 268, 49],
-    ['shotgun', 268, 50],
-    ['rifle', 268, 51],
-    ['bubble', 268, 52],
-    ['ammo', 269, 54],
-    ['ammo', 270, 54],
-    ['duck', 273, 54],
-    ['espresso', 274, 54],
-    ['medkit', 274, 49],
+    ['bubble', 462, 60],
+    ['autoshotgun', 463, 60],
+    ['rifle', 462, 61],
+    ['stargazer', 463, 61],
+    ['ammo', 467, 65],
+    ['ammo', 468, 65],
+    ['medkit', 467, 62],
+    ['medkit', 468, 62],
+    ['medkit', 467, 63],
+    ['medkit', 468, 63],
+    ['espresso', 465, 65],
+    ['espresso', 466, 65],
+    ['armor', 462, 65],
+    ['duck', 468, 61],
   ] as const)
     b.pick(k, x, z);
+  b.label('MONORAIL TICKET BOOTH', 465, 63, 10, CREAM, N);
+  b.lamp(465, 63);
 
-  b.label('TICKET BOOTH', 271.5, 51, 9, CREAM, N);
-  b.lamp(271.5, 51);
+  // --- 1R. Big Hold On: Freight Monorail Station Apron (6.33 — Splash Cannon + Lanes A/B/C!) ---
+  b.carve(459, 53, 476, 58, F.CONCRETE); // wide 6-tile north apron in front of CP3 red shutter!
+  b.carve(459, 59, 460, 60, F.CONCRETE); // Splash Cannon sandbag nest salient backed by CP3 west wall (461,60) & queue wall (z=61)!
+  b.carve(470, 59, 476, 63, F.CONCRETE); // SE apron receiving Lane C Beach Stairs!
+  // Low imperfect apron cover (kept well clear of water drown edges!).
+  b.prop('crate', 463, 55, 1, 1, { color: 0xffd6e3 });
+  b.prop('barrel', 462, 54, 1, 1, { color: 0xffd43b });
+  b.prop('crate', 473, 61, 1, 1, { color: 0xfff3b0 });
 
-  const boothExit = b.obj('lever', 275, 50, 'Open the monorail platform gate');
-  const boothPlatformDoor = b.door(276, 51, 276, 52, 'shutter', 'Monorail platform gate');
-  b.carve(277, 47, 277, 52, F.CONCRETE); // exit walkway from east booth door onto station apron
-
-  // ------------------------------------------------------------------
-  // 17. Big Hold On: Freight Monorail Pier Apron (6.33, storey 1 & storey 2 escape)
-  // ------------------------------------------------------------------
-  // Apron: x 256..283, z 38..46 (F.CONCRETE, open air over F.WATER along z <= 37 and z >= 47 except booth & beach stairs!).
-  b.carve(256, 38, 283, 46, F.CONCRETE);
-  // Low imperfect cover on apron (never along the water edges z=38 or z=45 so Splash Cannon washes sleepers right off!).
-  b.prop('crate', 263, 42, 1, 1, { color: 0xffd6e3 });
-  b.prop('crate', 267, 40, 1, 1, { color: 0xfff3b0 });
-
-  // Splash Cannon mounted at x=275, z=42, facing '-x' straight west down Lane A (z 41..45) & Lane B (z 35..37)!
-  b.mount('splash', 275, 42, '-x');
+  // Splash Cannon Mount (459, 60, '-x') + Canon Lore Note #15 on open apron (460, 60)!
+  b.mount('splash', 459, 60, '-x');
   b.note(
-    275,
-    40,
+    460,
+    60,
     'Splash Cannon plaque',
     'SNOOZELAND FIRE CREW SPLASH CANNON. High-pressure sea-water jet (12 m/s). For pier fires & crowd clearance—DO NOT aim at pier staff over open water!',
     'card',
   );
 
-  // Lane C Beach Stairs gate at x=278..280, z=43 (top of stairs climbing -z from storey 0 beach).
-  const beachStairsGate = b.door(278, 43, 280, 43, 'fence', 'Beach stairs gate');
+  // Lane C Beach Stairs Gate (#15) at 470..472, 64 (14–16 m off-flank behind CP3, outside cannon arc!).
+  b.carve(470, 64, 472, 64, F.CONCRETE);
+  const beachStairsGate = b.door(470, 64, 472, 64, 'fence', 'Beach stairs gate');
 
-  // Monorail Charger Console + Big Hold On Supply Stand (all within 6 tiles of charger so kept!).
-  const charger = b.obj('terminal', 279, 40, 'Charge the freight monorail');
+  // Monorail Charger Console (465, 56 — <= 10 path tiles from Splash Cannon!) + Big Hold On Supply Stand (kept!).
+  const charger = b.obj('terminal', 465, 56, 'Charge the freight monorail');
   for (const [k, x, z] of [
-    ['medkit', 277, 39],
-    ['medkit', 278, 39],
-    ['medkit', 280, 39],
-    ['medkit', 281, 39],
-    ['ammo', 277, 41],
-    ['ammo', 278, 41],
-    ['duck', 280, 41],
-    ['firebomb', 281, 41],
-    ['espresso', 282, 40],
-    ['espresso', 282, 41],
+    ['medkit', 463, 54],
+    ['medkit', 464, 54],
+    ['medkit', 466, 54],
+    ['medkit', 467, 54],
+    ['ammo', 463, 57],
+    ['ammo', 464, 57],
+    ['duck', 466, 57],
+    ['firebomb', 467, 57],
+    ['espresso', 468, 55],
+    ['espresso', 468, 56],
   ] as const)
     b.pick(k, x, z);
 
-  b.label('MAIN PIER (A)', 246, 43, 12, GOLD, WEST);
-  b.label('CATWALK (B)', 246, 36, 11, GOLD, WEST);
-  b.label('BEACH STAIRS (C)', 279, 45, 10, RED, N);
-  b.density(256, 38, 283, 46, 0);
+  // Tactical Big Hold On lane callouts for the gunner & flank defenders.
+  b.deco('sign', 457.2, 57.5, {
+    w: 2.2,
+    h: 0.55,
+    y: 2.3,
+    rot: E,
+    text: 'MAIN PIER (A)',
+    color: 0xffd43b,
+  });
+  b.deco('sign', 457.2, 53.5, {
+    w: 2.2,
+    h: 0.55,
+    y: 2.3,
+    rot: E,
+    text: 'CATWALK (B)',
+    color: 0xffd43b,
+  });
+  b.deco('sign', 471.0, 63.5, {
+    w: 2.4,
+    h: 0.55,
+    y: 2.3,
+    rot: N,
+    text: 'BEACH STAIRS (C)',
+    color: 0xff5a5a,
+  });
+  b.label('MAIN PIER (A)', 448, 57.5, 11, GOLD, WEST);
+  b.label('CATWALK (B)', 446, 53.5, 11, GOLD, WEST);
+  b.label('BEACH STAIRS (C)', 471, 63, 10, RED, N);
+  b.density(458, 52, 478, 65, 0);
+  for (const [lx, lz] of [
+    [460, 55],
+    [466, 55],
+    [473, 55],
+    [473, 62],
+  ])
+    b.lamp(lx, lz);
 
-  // Boarding stairs up to Cloud Monorail Platform (storey 2, rising +x at x 284..286, z 39..42).
-  b.stairs(284, 39, 286, 42, '+x', F.CONCRETE);
+  // Wide Boarding Stairs climbing +x onto Grounded lv 2 Cloud Monorail Station (477..479, 55..58).
+  b.stairs(477, 55, 479, 58, '+x', F.CONCRETE);
+
+  // =========================================================================
+  // 2. STOREY 2 — BANDSTAND GAZEBO, HAUNTED HOUSE ATTIC, NAP PAVILION
+  //    MEZZANINE & GROUNDED CLOUD MONORAIL STATION
+  // =========================================================================
   b.level(2);
-  b.carve(287, 35, 298, 45, F.CONCRETE);
-  b.deco('canopy', 288, 35, { x1: 297, z1: 45, y: 4.0, color: 0x2bb3c2 });
-  b.deco('truss', 289, 36, { x1: 296, z1: 44, y: 3.6, color: 0xcfd8e6 });
 
-  // Cloud Monorail + Tanker 13 coupled on the elevated guideway beside the platform!
-  b.prop('bus', 290, 35, 8, 2, { look: 'monorail', color: 0x2bb3c2 });
-  b.prop('tank', 283, 35, 6, 2, { look: 'tanker13', color: 0xb9a6ee });
+  // Carousel Bandstand Gazebo (6.17, lv 2 — outdoor F.SIDEWALK, NEVER F.WOOD!)
+  b.carve(157, 71, 166, 80, F.SIDEWALK);
+  b.deco('canopy', 157, 71, { x1: 167, z1: 81, y: 3.4, color: 0xf08fb2 });
+  b.prop('crate', 164, 73, 1, 1, { color: 0xffd43b });
+  b.prop('bench', 158, 72, 2, 1, { color: 0xfff3b0 });
+  b.pick('rifle', 162, 74);
+  b.pick('ammo', 161, 75);
+  b.label('BANDSTAND', 161.5, 75.5, 11, CREAM, S);
+  b.lamp(161.5, 75.5);
 
-  // Escape car interior (F.SAFE, sealed on storey 2 behind monoDoor).
-  b.carve(292, 39, 297, 42, F.SAFE);
-  bldg(291, 38, 298, 38, STOREY);
-  bldg(291, 43, 298, 43, STOREY);
-  bldg(298, 39, 298, 42, STOREY);
-  const monoDoor = b.door(291, 39, 291, 42, 'shutter', 'Monorail doors');
-  b.label('CLOUD MONORAIL', 294, 41, 10, PINK, WEST);
-  b.density(287, 35, 298, 45, 0);
+  // Haunted House Attic Control Booth & Upper Gallery (6.19, lv 2 — explicit walls + b.open stairwells!)
+  wallBox(174, 12, 224, 34, STOREY);
+  b.carve(175, 13, 223, 33, F.INTERIOR);
+  // Explicit b.open over BOTH stairwells (zero walls blocking top landing!).
+  b.open(177, 28, 179, 30);
+  b.open(209, 25, 211, 27);
+  // Attic Control Booth Switch swA (182, 18, lv 2) + Canon Lore Note #4!
+  const swA = b.obj('lever', 182, 18, 'Throw Attic Control Booth breaker');
+  b.note(
+    182,
+    20,
+    "Electrician's tag",
+    'HAUNTED HOUSE BREAKER RULE: Attic Booth (upstairs) and Crypt Exit (east hall) MUST be pulled together to release backstage fire door.',
+    'card',
+  );
+  b.prop('counter', 176, 14, 3, 1, { color: 0x3b2854 });
+  b.prop('crate', 190, 14, 2, 1, { color: 0x54506e });
+  b.prop('crate', 202, 14, 2, 1, { color: 0x54506e });
+  b.prop('crate', 218, 16, 1, 2, { color: 0x3b2854 });
+  b.prop('bench', 196, 26, 2, 1, { color: 0x3b2854 });
+  b.pick('ammo', 184, 15);
+  b.pick('medkit', 218, 22);
+  b.label('ATTIC BOOTH', 186, 18, 12, LAV, E);
+  for (const [lx, lz] of [
+    [181, 18],
+    [194, 19],
+    [208, 19],
+    [219, 20],
+  ])
+    b.lamp(lx, lz);
+
+  // Nap Pavilion Full Entry->Exit Mezzanine Gallery (6.26, lv 2 — overlooking 140 beds!)
+  wallBox(270, 110, 347, 146, STOREY);
+  b.carve(271, 111, 346, 115, F.INTERIOR); // North Mezzanine
+  b.carve(271, 141, 346, 145, F.INTERIOR); // South Mezzanine
+  b.carve(271, 116, 276, 140, F.INTERIOR); // West Mezzanine
+  b.carve(341, 116, 346, 140, F.INTERIOR); // East Mezzanine
+  // Central open atrium well directly overlooking lv 1 F.CONCRETE terrazzo floor & 140 beds!
+  b.open(277, 116, 340, 140);
+  // Explicit b.open over BOTH Mezzanine stairwells!
+  b.open(342, 137, 344, 139);
+  b.open(272, 117, 274, 119);
+  for (const [bx, bz] of [
+    [292, 112],
+    [322, 112],
+    [292, 144],
+    [322, 144],
+  ])
+    b.prop('bench', bx, bz, 2, 1, { color: 0xffd6e3 });
+  b.pick('ammo', 308, 113);
+  b.pick('espresso', 273, 130);
+  b.waysign('hang', 274, 122, N, { text: 'VIP SUITE', color: 0xb9a6ee });
+  b.label('NAP MEZZANINE', 308, 113, 13, PINK, WEST);
+  for (const [lx, lz] of [
+    [284, 113],
+    [308, 113],
+    [332, 113],
+    [343, 128],
+    [273, 128],
+  ])
+    b.lamp(lx, lz);
+
+  // Grounded Cloud Monorail Station Platform (6.34, lv 2 — 480..499, 51..65 over storeys.ts pilings!)
+  b.carve(480, 51, 499, 65, F.CONCRETE);
+  b.deco('canopy', 480, 51, { x1: 500, z1: 66, y: 4.0, color: 0x2bb3c2 });
+  b.deco('truss', 481, 55, { x1: 499, z1: 55, y: 3.6, color: 0xcfd8e6 });
+  b.deco('truss', 481, 61, { x1: 499, z1: 61, y: 3.6, color: 0xcfd8e6 });
+  // BOTH Coupled Tanker 13 (481..486) & Cloud Monorail (488..495, facing +x east!) 100% grounded on platform!
+  b.prop('tank', 481, 52, 6, 2, { look: 'tanker13', color: 0xb9a6ee });
+  b.prop('bus', 488, 52, 8, 2, { look: 'monorail', color: 0x2bb3c2, rot: WEST });
+  // Guideway extension continuing east past locomotive into sea mist toward Nine-Tier Tower!
+  b.prop('pillar', 497, 52, 3, 2, { look: 'guideway', color: 0xaeb7c6 });
+  // Escape Car Safe Room (487..495, 57..61, F.SAFE) leaving full 2-tile (4 m) promenade z=54..55!
+  wallBox(486, 56, 496, 62, STOREY);
+  b.carve(487, 57, 495, 61, F.SAFE);
+  b.carve(486, 58, 486, 60, F.SAFE);
+  const monoDoor = b.door(486, 58, 486, 60, 'shutter', 'Monorail doors');
+  b.prop('bench', 490, 57, 2, 1, { color: 0xffd6e3 });
+  b.prop('bench', 490, 61, 2, 1, { color: 0xfff3b0 });
+  b.label('CLOUD MONORAIL', 491, 59, 10, PINK, WEST);
+  b.density(480, 51, 499, 65, 0);
+  b.lamp(483, 55);
+  b.lamp(491, 55);
+  b.lamp(491, 59);
+
+  // =========================================================================
+  // 3. BURST ROOMS (B1–B5) & IDENTICAL FLUSH FAKE DOORS (F1–F5) — ZERO IN HAUNTED HOUSE!
+  // =========================================================================
   b.level(1);
-
-  // ------------------------------------------------------------------
-  // 18. Burst Rooms & Look-Alike Doors (docs/burst-rooms.html)
-  // ------------------------------------------------------------------
-  // Main Street shop pockets (north wall, z 1..3, >= 13 tiles from safe rooms & holdouts).
-  bldg(48, 0, 54, 0, STOREY);
-  bldg(48, 1, 48, 3, STOREY);
-  bldg(54, 1, 54, 3, STOREY);
-  bldg(48, 3, 54, 3, STOREY);
-  b.burstRoom(R(49, 1, 53, 2), R(50, 3, 51, 3), '+z', {
+  // B1 & F1: Main Street North Wall (z=77, >= 36 tiles from Ticket Hall).
+  b.burstRoom(R(46, 71, 52, 76), R(48, 77, 49, 77), '+z', {
     trigger: 'behind',
     size: 16,
     special: 'leaper',
   });
-  b.fakeDoor(22, 3, 23, 3, '+z');
-  b.fakeDoor(84, 3, 85, 3, '+z');
+  b.fakeDoor(82, 77, 83, 77, '+z');
 
-  // Backstage wardrobe pocket (north wall, z 47, >= 13 tiles from Breakroom door x=8..11 & Dream Wheel).
-  bldg(31, 43, 37, 43, STOREY);
-  bldg(31, 44, 31, 46, STOREY);
-  bldg(37, 44, 37, 46, STOREY);
-  b.burstRoom(R(32, 44, 36, 46), R(33, 47, 34, 47), '+z', { trigger: 'fuse', size: 12 });
-  b.fakeDoor(22, 47, 23, 47, '+z');
-
-  // Midway pocket (south wall, z 121).
-  bldg(96, 122, 102, 125, STOREY);
-  b.burstRoom(R(97, 122, 101, 123), R(98, 121, 99, 121), '-z', {
+  // B2 & F2: Main Street South Wall (z=96, >= 48 tiles from Ticket Hall & >= 28 tiles from Carousel).
+  b.burstRoom(R(106, 97, 112, 102), R(108, 96, 109, 96), '-z', {
     trigger: 'either',
     size: 16,
     special: 'charger',
   });
-  b.fakeDoor(86, 121, 87, 121, '-z');
+  b.fakeDoor(60, 96, 61, 96, '-z');
 
-  // Untouched park gaps (uncarved on storey 0 and untouched on storey 1, excluding log-flume canyon walls)
-  // drop to low 1.4 m coastal scrub rather than sitting at y = 4.200 m on the storey-1 floor plane.
+  // B3 & F3: Backstage Wardrobe North Wall (z=12, >= 20 tiles from Breakroom exit).
+  bldg(243, 6, 251, 11, STOREY);
+  b.burstRoom(R(244, 7, 250, 11), R(246, 12, 247, 12), '+z', { trigger: 'fuse', size: 12 });
+  b.fakeDoor(257, 12, 258, 12, '+z');
+
+  // B4 & F4: Midway Carnival South Booth Wall (z=171, flush onto south sidewalk z=170).
+  bldg(277, 171, 285, 176, 6.8);
+  b.burstRoom(R(278, 172, 284, 175), R(280, 171, 281, 171), '-z', {
+    trigger: 'either',
+    size: 16,
+    special: 'charger',
+  });
+  b.fakeDoor(306, 171, 307, 171, '-z');
+
+  // B5 & F5: Freight Pier South Freight Shed Kiosk (z=61, >= 33 tiles from pierGate & >= 80 from CP3).
+  bldg(377, 62, 385, 66, STOREY);
+  bldg(377, 61, 385, 61, STOREY);
+  b.burstRoom(R(378, 62, 384, 65), R(380, 61, 381, 61), '-z', {
+    trigger: 'behind',
+    size: 14,
+    special: 'piggyback',
+  });
+  bldg(354, 61, 360, 65, STOREY);
+  b.fakeDoor(356, 61, 357, 61, '-z');
+
+  // =========================================================================
+  // 4. UNDER-BED HIDE SPOTS (24 across the park, 10 centerpiece Nap Pavilion beds, 0 in safe rooms!)
+  // =========================================================================
+  b.level(1);
+  for (const [hx, hz, f] of [
+    // Main Street & Shops (4)
+    [27, 75, '-z'],
+    [30, 91, '-z'],
+    [43, 98, '+z'],
+    [86, 82, '+z'],
+    // Carousel & Mirror House (3)
+    [140, 72, '+z'],
+    [174, 99, '-z'],
+    [212, 74, '+z'],
+    // Haunted House & Backstage Wardrobe (4)
+    [176, 35, '+z'],
+    [196, 28, '+z'],
+    [240, 41, '-z'],
+    [257, 25, '+z'],
+    // Midway Carnival (2)
+    [272, 160, '+z'],
+    [318, 164, '-z'],
+    // Nap Pavilion Centerpiece Hides (10 across bed rows!)
+    [280, 117, '+x'],
+    [288, 117, '+x'],
+    [296, 121, '+x'],
+    [304, 121, '+x'],
+    [313, 126, '-x'],
+    [321, 126, '-x'],
+    [329, 131, '-x'],
+    [337, 131, '-x'],
+    [284, 136, '+x'],
+    [318, 136, '+x'],
+  ] as const)
+    b.hide(hx, hz, f);
+
   b.level(0);
-  for (let z = 3; z < 124; z++)
-    for (let x = 0; x < 160; x++) {
-      if (x >= 10 && x <= 78 && z >= 83 && z <= 118) continue;
-      const i0 = z * W + x,
-        i1 = W * H + i0;
-      if (b.floor[i0] === F.NONE && !b.propCell[i0] && b.floor[i1] === F.NONE && b.wallH[i1] === 0)
-        b.walls(x, z, x, z, WALL.HEDGE, 1.4);
-    }
+  b.hide(305, 103, '-z'); // Parade Plaza under-stage pit crate (#24!)
   b.level(1);
 
-  // ------------------------------------------------------------------
-  // 19. Quest Steps (19 main steps + 4 "b" safe-room exits = 23 steps)
-  // ------------------------------------------------------------------
+  // =========================================================================
+  // 5. WANDERER DENSITY TUNING
+  // =========================================================================
+  b.density(14, 78, 135, 95, 1.1);
+  b.density(173, 67, 215, 101, 1.05);
+  b.density(175, 13, 223, 52, 1.0);
+  b.density(239, 13, 260, 43, 1.0);
+  b.density(216, 83, 256, 156, 1.05);
+  b.density(258, 148, 346, 175, 1.05);
+  b.density(271, 111, 346, 145, 1.25); // Nap Pavilion densely packed with quiet sleepers!
+  b.density(262, 36, 346, 70, 0.95);
+  b.density(348, 56, 452, 61, 0.9);
+
+  // =========================================================================
+  // 6. QUEST STEPS (19 main steps + 4 safe-room exits = 23 steps, docs/campaign2.md)
+  // =========================================================================
   // 6.15b
   b.use(turnstileBox, {
     objective: 'Feed a token to the turnstiles',
@@ -1001,7 +1552,7 @@ export function build() {
     ],
   });
   // 6.16
-  b.reach(R(105, 17, 115, 20, 1), {
+  b.reach(R(133, 78, 136, 95, 1), {
     objective: 'Walk down Snoozeland Main Street',
     radio: [
       ['Taro', 'Look at the big Snoozle statues. Every child in Mallow Bay has a photo under one.'],
@@ -1030,7 +1581,7 @@ export function build() {
     ],
   });
   // 6.18
-  b.reach(R(52, 29, 55, 34, 1), {
+  b.reach(R(190, 62, 195, 65, 1), {
     objective: 'Find a way through the Mirror House',
     radio: [
       ['Pip', 'Mirror House! Which gap is real and which one is just my handsome reflection?!'],
@@ -1052,7 +1603,7 @@ export function build() {
     ],
   });
   // 6.20
-  b.gather(R(4, 37, 14, 45, 1), {
+  b.gather(R(226, 26, 237, 37, 1), {
     objective: 'Regroup in the staff breakroom',
     checkpoint: true,
     closes: [backstageDoor],
@@ -1075,22 +1626,22 @@ export function build() {
     ],
   });
   // 6.21
-  b.reach(R(48, 63, 52, 71, 1), {
+  b.reach(R(241, 45, 246, 48, 1), {
     objective: 'Take the staff path to the wheel',
     radio: [
       ['Nori', 'Hundreds of sheep masks on racks. What were they planning for next weekend?'],
       ['Mochi', "Straight to the Ferris wheel base! Let's get eyes over this fog!"],
     ],
   });
-  // 6.22
+  // 6.22 — hold: 50 aligned with RIDE.duration = 50; opens: [fogTerraceGate] prevents early spoil!
   b.ride(wheelSwitch, {
     objective: 'Ride the Ferris wheel over the fog',
     horde: true,
-    hold: 60,
+    hold: 50,
     cue: 'ferris',
-    ride: { at: [56, 66, 1], r: 8.5, hubY: 14.7, face: '+x' },
-    area: R(53, 69, 59, 73, 1),
-    opens: [], // Fog terrace is open right beside wheel; valve opens flumeGate!
+    ride: { at: [237, 59, 1], r: 8.5, hubY: 14.7, face: '+x' },
+    area: R(233, 62, 240, 66, 1),
+    opens: [fogTerraceGate],
     radio: [
       ['Pip', 'Sniper Ferris wheel!! I can see the whole map from up here!'],
       ['Mochi', 'Keep covering the deck till the wheel sets us down! Next stop, that fog cannon!'],
@@ -1117,7 +1668,7 @@ export function build() {
     ],
   });
   // 6.24
-  b.reach(R(82, 110, 86, 115, 1), {
+  b.reach(R(258, 150, 262, 155, 1), {
     objective: 'Follow the drained log-flume trench',
     radio: [
       ['Pip', "They're dropping in from above! Watch the walls!"],
@@ -1126,7 +1677,7 @@ export function build() {
     ],
   });
   // 6.25
-  b.reach(R(115, 102, 118, 107, 1), {
+  b.reach(R(340, 148, 345, 153, 1), {
     objective: 'Get past the Strongman',
     brute: true,
     opens: [pavilionDoor],
@@ -1139,8 +1690,8 @@ export function build() {
       ['Nori', "Sign over the big building behind him: 'Grand Opening: Dreamwell Nap Pavilion.'"],
     ],
   });
-  // 6.26
-  b.quiet(R(148, 88, 153, 91, 1), {
+  // 6.26 — Step.area sits in velvet vestibule outside flush vipDoor (275..278, 104)!
+  b.quiet(R(274, 105, 279, 109, 1), {
     objective: 'Slip through the Nap Pavilion',
     opens: [vipDoor],
     radio: [
@@ -1157,7 +1708,7 @@ export function build() {
     ],
   });
   // 6.27
-  b.gather(R(145, 77, 156, 86, 1), {
+  b.gather(R(271, 92, 282, 103, 1), {
     objective: 'Get inside the VIP suite',
     checkpoint: true,
     closes: [vipDoor],
@@ -1179,21 +1730,22 @@ export function build() {
       ['Pip', 'Wait... are those guys in sheep suits jumping a FENCE?!'],
     ],
   });
-  // 6.28
-  b.reach(R(120, 59, 123, 64, 1), {
+  // 6.28 — reach rect STRICTLY PAST bossOpens sidingGate; bossSpots cross hurdle z=81 & stay z <= 97!
+  b.reach(R(332, 86, 336, 93, 1), {
     objective: 'Defeat Counting Sheep in the plaza',
     boss: 'sheep',
-    bossAt: [138, 61, 1],
+    bossAt: [308, 89, 1],
     bossSpots: [
-      [138, 52, 1],
-      [145, 54, 1],
-      [148, 60, 1],
-      [146, 67, 1],
-      [140, 70, 1],
-      [132, 69, 1],
-      [128, 63, 1],
-      [129, 56, 1],
-      [133, 52, 1],
+      [300, 84, 1],
+      [304, 82, 1],
+      [308, 78, 1],
+      [312, 82, 1],
+      [318, 86, 1],
+      [318, 93, 1],
+      [312, 97, 1],
+      [304, 97, 1],
+      [298, 93, 1],
+      [298, 86, 1],
     ],
     bossOpens: [sidingGate],
     radio: [
@@ -1220,7 +1772,7 @@ export function build() {
     ],
   });
   // 6.30
-  b.carry('coupling', R(101, 64, 105, 69, 1), {
+  b.carry('coupling', R(270, 56, 273, 61, 1), {
     objective: 'Carry the coupling pin to Tanker 13',
     opens: [pierGate],
     radio: [
@@ -1230,7 +1782,7 @@ export function build() {
     ],
   });
   // 6.31
-  b.reach(R(264, 41, 268, 45, 1), {
+  b.reach(R(455, 62, 460, 64, 1), {
     objective: 'Walk the pier to the monorail booth',
     opens: [pierBoothDoor],
     radio: [
@@ -1247,7 +1799,7 @@ export function build() {
     ],
   });
   // 6.32
-  b.gather(R(268, 48, 275, 54, 1), {
+  b.gather(R(462, 60, 468, 66, 1), {
     objective: 'Shelter in the monorail ticket booth',
     checkpoint: true,
     closes: [pierBoothDoor],
@@ -1266,24 +1818,24 @@ export function build() {
   // 6.32b
   b.use(boothExit, {
     objective: 'Open the monorail platform gate',
-    opens: [boothPlatformDoor, beachStairsGate],
+    opens: [cp3ExitDoor, pierLaneAGate, pierLaneBGate, beachStairsGate],
     radio: [
       ['Pip', 'Is that a giant firehose turret on the pier? Splash Cannon!'],
       ['Taro', "Mind those stairs coming up from the beach behind it. That's our blind side."],
     ],
   });
-  // 6.33
+  // 6.33 — THE BIG HOLD ON (150 s, Splash Cannon, Lanes A/B drown & Lane C beach flank!)
   b.use(charger, {
     objective: 'Charge the freight monorail',
     hold: 150,
     big: true,
     horde: true,
     cue: 'monorail',
-    at: [275, 42, 1],
+    at: [465, 56, 1],
     lanes: {
-      A: [R(222, 41, 244, 45, 1)],
-      B: [R(222, 35, 246, 37, 1)],
-      C: [R(277, 48, 285, 54, 0)],
+      A: [R(416, 57, 437, 58, 1)],
+      B: [R(426, 53, 442, 54, 1)],
+      C: [R(468, 68, 477, 74, 0)],
     },
     holdScript: [
       { kind: 'wave', secs: 35, lanes: ['A'], msg: 'Here they come out of the fog! Main pier!' },
@@ -1311,7 +1863,7 @@ export function build() {
     ],
   });
   // 6.34
-  b.gather(R(292, 39, 297, 42, 2), {
+  b.gather(R(487, 57, 495, 61, 2), {
     objective: 'Board the freight monorail!',
     closes: [monoDoor],
     radio: [

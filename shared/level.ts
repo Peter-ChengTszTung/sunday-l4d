@@ -255,7 +255,9 @@ export type PropLook =
   /** Round creosote timber piling stilt on 'pillar' (ch6a Lifeguard Tower). */
   | 'stilt'
   /** Coral/kelp/shark-ray aquarium reef cluster on 'rock' (ch6a Shark Tunnel tanks). */
-  | 'tankreef';
+  | 'tankreef'
+  /** Precast concrete monorail guideway T-beam & piers on 'barrier'/'pillar' (ch6b). */
+  | 'guideway';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -490,7 +492,9 @@ export type DecoKind =
   /** A ballroom chandelier hung from the ceiling over (x, z): two brass rings of bulbs, `y` its underside, `w` its width in tiles. */
   | 'chandelier'
   /** A few small birds, static: `text` says which, 'duck' (on the ground or water's edge) or 'pigeon' (on a ridge, `y` its height). */
-  | 'critters';
+  | 'critters'
+  /** Non-colliding striped Snoozeland jumping hurdle rail across a plaza lane (ch6b Parade Plaza): `(x, z)` centre with `w` & `rot`, or end-to-end `(x, z)` → `(x1, z1)`. */
+  | 'hurdle';
 export interface Deco {
   kind: DecoKind;
   x: number;

@@ -126,6 +126,25 @@ export const AREA_STYLES: AreaStyle[] = [
     ceil: 'dark',
     floor: 0x342a5c,
   },
+  // Chapter 6b (Daydream: Snoozeland)
+  {
+    name: 'haunted',
+    wallHi: 0x3b2854,
+    wallLo: 0x241738,
+    rail: 0xc9a04a,
+    strip: 0x9bf6ff,
+    ceil: 'dark',
+    floor: 0x2a1f3d,
+  },
+  {
+    name: 'wardrobe',
+    wallHi: 0xf4dce8,
+    wallLo: 0x5f4b78,
+    rail: 0xffd43b,
+    strip: 0xf08fb2,
+    ceil: 'timber',
+    floor: 0x4b3f66,
+  },
 ];
 const STYLE_ID: Record<string, number> = Object.fromEntries(AREA_STYLES.map((s, i) => [s.name, i]));
 
@@ -189,6 +208,19 @@ const AREA_RULES: AreaRule[] = [
   { ch: 'ch6a', re: /SHARK TUNNEL|DEEP-TANK HALL/, style: 'aquarium', r: 120 },
   { ch: 'ch6a', re: /PENNY ARCADE/, style: 'arcade', r: 25 },
   { ch: 'ch6a', re: /SURF SHOP|TAFFY SHOP|POSTCARD GALLERY/, style: 'boardwalk_shop', r: 20 },
+  // Chapter 6b (Daydream: Snoozeland): park interiors before generic catch-alls
+  { ch: 'ch6b', re: /HAUNTED HOUSE|ATTIC BOOTH/, style: 'haunted', r: 55 },
+  { ch: 'ch6b', re: /BACKSTAGE WARDROBE/, style: 'wardrobe', r: 30 },
+  { ch: 'ch6b', re: /MIRROR HOUSE/, style: 'mirrorhouse', r: 45 },
+  { ch: 'ch6b', re: /NAP PAVILION|NAP MEZZANINE/, style: 'pavilion', r: 65 },
+  {
+    ch: 'ch6b',
+    re: /COTTON CANDY|SNOOZE PLUSHIES|WAFFLE HOUSE|SOUVENIR EMPORIUM/,
+    style: 'boardwalk_shop',
+    r: 18,
+  },
+  { ch: 'ch6b', re: /CANDY ARCADE/, style: 'arcade', r: 18 },
+  { ch: 'ch6b', re: /FREIGHT SIDING/, style: 'industrial', r: 45 },
   { re: /AQUARIUM|TANK HALL|REEF|TOUCH-?POOL/, style: 'aquarium', r: 60 },
   { re: /MIRROR HOUSE|FUNHOUSE|MAZE/, style: 'mirrorhouse', r: 45 },
   { re: /NAP PAVILION|DORMITORY|SHOWROOM|SLEEP PAVILION/, style: 'pavilion', r: 50 },
@@ -656,6 +688,37 @@ const FACADE_RULES: FacadeRule[] = [
     plain: true,
     blank: true,
   },
+  // Chapter 6b (Daydream: Snoozeland): pastel Main Street shopfronts, dark rides, Nap Pavilion & Monorail station.
+  { ch: 'ch6b', re: /^COTTON CANDY$/, rect: [-10, -5, 10, 5], color: 0xffd6e3 },
+  { ch: 'ch6b', re: /^SNOOZE PLUSHIES$/, rect: [-10, -5, 10, 5], color: 0xb9a6ee },
+  { ch: 'ch6b', re: /^WAFFLE HOUSE$/, rect: [-10, -5, 10, 5], color: 0xfff3b0 },
+  { ch: 'ch6b', re: /^SOUVENIR EMPORIUM$/, rect: [-10, -5, 10, 5], color: 0x74c0fc },
+  { ch: 'ch6b', re: /^CANDY ARCADE$/, rect: [-10, -5, 10, 5], color: 0xf08fb2 },
+  { ch: 'ch6b', re: /^MIRROR HOUSE$/, rect: [-24, -20, 24, 20], color: 0x6b52c9, plain: true },
+  { ch: 'ch6b', re: /^HAUNTED HOUSE$/, rect: [-26, -27, 26, 16], color: 0x3b2854, plain: true },
+  {
+    ch: 'ch6b',
+    re: /^BACKSTAGE WARDROBE$/,
+    rect: [-12, -16, 12, 18],
+    color: 0xd8b8c8,
+    plain: true,
+  },
+  { ch: 'ch6b', re: /^NAP PAVILION$/, rect: [-40, -20, 40, 20], color: 0xffd6e3, plain: true },
+  {
+    ch: 'ch6b',
+    re: /^SNOOZELAND TICKET HALL$/,
+    rect: [-7, -7, 7, 7],
+    color: 0xffd6e3,
+    plain: true,
+  },
+  {
+    ch: 'ch6b',
+    re: /^MONORAIL TICKET BOOTH$/,
+    rect: [-6, -6, 6, 6],
+    color: 0x2bb3c2,
+    plain: true,
+  },
+  { ch: 'ch6b', re: /^CLOUD MONORAIL$/, rect: [-10, -6, 10, 6], color: 0x2bb3c2, plain: true },
 ];
 /** Chapters whose small buildings are houses and sheds under gabled roofs, each in one colour. */
 const GABLED = new Set(['ch4']);

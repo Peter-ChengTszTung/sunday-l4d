@@ -217,10 +217,33 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         let f = floorOf(x, z);
         if (f === F.NONE) continue;
         const st = AREA_STYLES[area[o + z * W + x]];
+        const ch6bPier =
+          def.id === 'ch6b' &&
+          lv === 1 &&
+          f === F.SIDEWALK &&
+          x >= 0 &&
+          z >= 0 &&
+          x < W &&
+          z < H &&
+          def.floor[z * W + x] === F.WATER;
+        const ch6bPavWell =
+          def.id === 'ch6b' &&
+          lv === 1 &&
+          f === F.CONCRETE &&
+          x >= 277 &&
+          x <= 340 &&
+          z >= 116 &&
+          z <= 140;
         const r = hash2(x, z),
           px = x * PX,
           pz = z * PX,
-          base = st.floor !== undefined ? rgb(st.floor) : floorBase(f);
+          base = ch6bPier
+            ? rgb(0x8f7a6e)
+            : ch6bPavWell
+              ? rgb(0xd4c2d8)
+              : st.floor !== undefined
+                ? rgb(st.floor)
+                : floorBase(f);
         // (An area of bare concrete with a painted floor is poured, not lino: a garage deck gets slab joints.)
         if (st.floor !== undefined && st.ceil === 'concrete' && f === F.INTERIOR) f = F.CONCRETE;
         const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;
@@ -228,8 +251,8 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.fillRect(px, pz, PX, PX);
         const H2 = PX / 2,
           Q = PX / 4;
-        if (f === F.SIDEWALK && def.id === 'ch6a') {
-          // Chapter 6 Part 1 ("The Boardwalk"): sun-bleached outdoor timber boardwalk & pier planks (4 planks/tile).
+        if (f === F.SIDEWALK && (def.id === 'ch6a' || ch6bPier)) {
+          // Chapter 6 timber boardwalk & damp pier planks (4 planks/tile; ch6b land sidewalks stay carnival pavers).
           for (let j = 0; j < 4; j++) {
             const k = hash2(x * 3 + (j % 2), z * 4 + j);
             g.fillStyle = css(mul(base, 0.93 + hash2(x >> 1, z * 4 + j) * 0.15));
@@ -320,6 +343,17 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2);
           }
           g.fillStyle = INKC + '0.14)';
+          hl(px, pz, px + PX);
+          vl(px, pz, pz + PX);
+        } else if (f === F.CONCRETE && ch6bPavWell) {
+          // Nap Pavilion atrium well (ch6b): soft lavender-cream terrazzo matching the surrounding 'pavilion' aisles.
+          for (let i = 0; i < 8; i++) {
+            const a = hash2(x * 7 + i, z * 3 + i),
+              b = hash2(x + i * 5, z * 11 + i);
+            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.16)' : INKC + '0.09)';
+            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2);
+          }
+          g.fillStyle = INKC + '0.13)';
           hl(px, pz, px + PX);
           vl(px, pz, pz + PX);
         } else if (f === F.CONCRETE) {

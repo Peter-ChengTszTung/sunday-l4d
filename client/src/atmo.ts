@@ -71,7 +71,16 @@ const LOOK: Record<string, Look> = {
   // Testing Room...
   testroom: { torch: 0.9, shade: { x0: 182, z0: 12, x1: 214, z1: 60, k: 0.28 } },
   ch6a: { day: true, sunEl: 60, torch: 0.18, amb: 1.05, warm: 0.12, cool: 0.9, sun: true },
-  ch6b: { day: true, sunEl: 30, torch: 0.38, amb: 0.92, warm: 0.55, cool: 0.95, sun: true },
+  ch6b: {
+    day: true,
+    sunEl: 28,
+    torch: 0.4,
+    amb: 0.9,
+    warm: 0.62,
+    cool: 0.95,
+    warmR: 12,
+    sun: true,
+  },
 };
 const DEFAULT_LOOK: Look = { torch: 0.85 };
 /**
@@ -100,7 +109,7 @@ const BANK_AT: Record<string, number> = {
   ch5a: Math.PI / 4,
   ch5b: Math.PI / 2,
   ch6a: Math.PI * 0.48,
-  ch6b: Math.PI * 0.75,
+  ch6b: 0,
 };
 const lookOf = (ctx: Ctx): Look =>
   LOOK[ctx.def.id] ?? (ctx.theme.time === 'day' ? DAY_LOOK : DEFAULT_LOOK);
@@ -133,6 +142,32 @@ function aquariumZones(
   }
   return out;
 }
+/** Dim interior zones for ch6b Snoozeland (Mirror House, Haunted House, Nap Pavilion). */
+const snoozelandZones = (
+  ctx: Ctx,
+): { x0: number; z0: number; x1: number; z1: number; lv: number; k: number }[] =>
+  ctx.def.id === 'ch6b'
+    ? [
+        { x0: 172 * T, z0: 66 * T, x1: 217 * T, z1: 103 * T, lv: 1, k: 0.72 },
+        { x0: 174 * T, z0: 12 * T, x1: 225 * T, z1: 54 * T, lv: 1, k: 0.42 },
+        { x0: 174 * T, z0: 12 * T, x1: 225 * T, z1: 54 * T, lv: 2, k: 0.42 },
+        { x0: 270 * T, z0: 110 * T, x1: 348 * T, z1: 147 * T, lv: 1, k: 0.5 },
+        { x0: 270 * T, z0: 110 * T, x1: 348 * T, z1: 147 * T, lv: 2, k: 0.5 },
+      ]
+    : [];
+/** Indoor-only dark-ride shade over ch6b's 2-storey Haunted House so flashlights slice through velvet-plum halls. */
+const hauntedShade = (ctx: Ctx): Look['shade'] =>
+  ctx.def.id === 'ch6b'
+    ? {
+        x0: 174 * T,
+        z0: 12 * T,
+        x1: 225 * T,
+        z1: 54 * T,
+        k: 0.48,
+        yRange: [4.0, 12.8],
+        indoorOnly: true,
+      }
+    : undefined;
 /** The low sun: 8 degrees up, a touch south of east (x grows east, z south). */
 const SUN_EL = (8 * Math.PI) / 180,
   SUN_AZ = 0.12;
@@ -156,7 +191,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     h = H * LM,
     n = w * h;
   const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
-  const zones = [...baseZones, ...aquariumZones(ctx)];
+  const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
   const px = T / LM,
     data = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
@@ -187,7 +222,9 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
         const nd = lv * WH + z * W + x,
           f = look[nd];
         if (wall[nd]) continue;
-        const v = isIndoor(f) || (levels > 1 && covered(nd)) ? 0 : 1;
+        const pavilionWell =
+          def.id === 'ch6b' && lv === 1 && x >= 277 && x <= 340 && z >= 116 && z <= 140;
+        const v = isIndoor(f) || pavilionWell || (levels > 1 && covered(nd)) ? 0 : 1;
         kind[z * W + x] = f === F.NONE ? 2 : 1;
         for (let j = 0; j < LM; j++)
           for (let i = 0; i < LM; i++) {
@@ -369,7 +406,15 @@ const disc = (dir: pc.Vec3, dist: number, size: number, wide = 1): Geo => {
  * Distant silhouettes on a ring that follows the camera: towers in town, rolling hills in the country.
  * `dipAt`: the skyline sinks to a fifth of its height round this bearing (radians from +x), so a low sun shows over it.
  */
-function skyline(ctx: Ctx, near: V3, far: V3, lit: V3, dipAt?: number, seaAt?: number): Geo {
+function skyline(
+  ctx: Ctx,
+  near: V3,
+  far: V3,
+  lit: V3,
+  dipAt?: number,
+  seaAt?: number,
+  fog?: V3,
+): Geo {
   const g = newGeo(),
     R = 250 * SKY_K,
     Y = SKY_K;
@@ -443,33 +488,66 @@ function skyline(ctx: Ctx, near: V3, far: V3, lit: V3, dipAt?: number, seaAt?: n
         ridge((i + 1) % N, 16, 6, seed + 9) * dip(a1),
       );
     }
-    return g;
-  }
-  // Near layer: blocky towers with a few lit windows and the odd roof detail.
-  const B = 150;
-  for (let i = 0; i < B;) {
-    const wdt = 1 + Math.floor(hash2(i + seed, 5) * 3),
-      r1 = hash2(i + seed, 11),
-      r2 = hash2(i + seed, 23);
-    const a0 = (i / B) * Math.PI * 2,
-      a1 = (Math.min(B, i + wdt) / B) * Math.PI * 2;
-    const hgt = r1 < 0.12 ? 0 : (14 + r1 * r1 * 62) * dip((a0 + a1) / 2);
-    if (hgt) {
-      panel(near, a0, a1, R, -30, hgt);
-      if (r2 < 0.3) panel(near, a0 + (a1 - a0) * 0.3, a0 + (a1 - a0) * 0.7, R, hgt, hgt + 5); // rooftop block
-      else if (r2 < 0.45)
-        panel(near, a0 + (a1 - a0) * 0.48, a0 + (a1 - a0) * 0.52, R, hgt, hgt + 13); // antenna
-      const cols = wdt * 2,
-        rows = Math.floor(hgt / 7);
-      for (let cy = 1; cy < rows; cy++)
-        for (let cx = 0; cx < cols; cx++) {
-          if (hash2(i * 13 + cx + seed, cy * 7) > 0.16) continue;
-          const u0 = a0 + ((cx + 0.3) / cols) * (a1 - a0),
-            u1 = a0 + ((cx + 0.7) / cols) * (a1 - a0);
-          panel(lit, u0, u1, R - 2, cy * 7, cy * 7 + 3);
-        }
+  } else {
+    // Near layer: blocky towers with a few lit windows and the odd roof detail.
+    const B = 150;
+    for (let i = 0; i < B;) {
+      const wdt = 1 + Math.floor(hash2(i + seed, 5) * 3),
+        r1 = hash2(i + seed, 11),
+        r2 = hash2(i + seed, 23);
+      const a0 = (i / B) * Math.PI * 2,
+        a1 = (Math.min(B, i + wdt) / B) * Math.PI * 2;
+      const hgt = r1 < 0.12 ? 0 : (14 + r1 * r1 * 62) * dip((a0 + a1) / 2);
+      if (hgt) {
+        panel(near, a0, a1, R, -30, hgt);
+        if (r2 < 0.3) panel(near, a0 + (a1 - a0) * 0.3, a0 + (a1 - a0) * 0.7, R, hgt, hgt + 5); // rooftop block
+        else if (r2 < 0.45)
+          panel(near, a0 + (a1 - a0) * 0.48, a0 + (a1 - a0) * 0.52, R, hgt, hgt + 13); // antenna
+        const cols = wdt * 2,
+          rows = Math.floor(hgt / 7);
+        for (let cy = 1; cy < rows; cy++)
+          for (let cx = 0; cx < cols; cx++) {
+            if (hash2(i * 13 + cx + seed, cy * 7) > 0.16) continue;
+            const u0 = a0 + ((cx + 0.3) / cols) * (a1 - a0),
+              u1 = a0 + ((cx + 0.7) / cols) * (a1 - a0);
+            panel(lit, u0, u1, R - 2, cy * 7, cy * 7 + 3);
+          }
+      }
+      i += wdt;
     }
-    i += wdt;
+  }
+  // Chapter 6b: distant pink Nine-Tier Tower (Dreamwell HQ) rising dead-ahead over the eastern sea mist (+X).
+  if (ctx.def.id === 'ch6b' && seaAt !== undefined && fog) {
+    const towerCol = mix3(rgb(0xe89ab4), fog, 0.46);
+    const tierTrim = mix3(rgb(0xb8749a), fog, 0.46);
+    const beaconPink = mix3(rgb(0xffb8d4), fog, 0.28);
+    const beaconLav = mix3(rgb(0xd8c6ff), fog, 0.28);
+    const rT = R + 6;
+    const rawPanel = (c: V3, a0: number, a1: number, r: number, y0: number, y1: number) =>
+      quad(g, c, null, [
+        ...at(a0, r, y0 * Y),
+        ...at(a1, r, y0 * Y),
+        ...at(a1, r, y1 * Y),
+        ...at(a0, r, y1 * Y),
+      ]);
+    for (let t = 0; t < 9; t++) {
+      const hw = 0.052 - t * 0.00475;
+      const y0 = t === 0 ? -10 : 6 + t * 11.2;
+      const y1 = 6 + (t + 1) * 11.2;
+      rawPanel(towerCol, seaAt - hw, seaAt + hw, rT, y0, y1);
+      rawPanel(tierTrim, seaAt - hw, seaAt + hw, rT - 1, y1 - 1.3, y1);
+      rawPanel(
+        t % 2 === 0 ? beaconPink : beaconLav,
+        seaAt - hw * 0.82,
+        seaAt + hw * 0.82,
+        rT - 1.5,
+        y1 - 4.1,
+        y1 - 2.2,
+      );
+    }
+    rawPanel(towerCol, seaAt - 0.011, seaAt + 0.011, rT, 106.8, 112);
+    rawPanel(beaconPink, seaAt - 0.0022, seaAt + 0.0022, rT - 1, 112, 132);
+    rawPanel(beaconLav, seaAt - 0.0045, seaAt + 0.0045, rT - 1.5, 130, 135);
   }
   return g;
 }
@@ -554,6 +632,7 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
           mix3(mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(rgb(0xffd98a), h0, 0.2), night),
           sunUp && !day ? SUN_AZ : undefined,
           day ? BANK_AT[ctx.def.id] : undefined,
+          fog,
         ),
       ),
       ctx.mat(drawAs(DRAW.SKY, makeUnlit({ fog: false, cull: 'none' }))),
@@ -915,6 +994,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     );
   const aquaShade =
     lk.shade ??
+    hauntedShade(ctx) ??
     (() => {
       const zs = aquariumZones(ctx);
       if (!zs.length) return undefined;

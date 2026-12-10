@@ -2922,6 +2922,58 @@ export function buildWorld(L: Level): World {
         }
         break;
       }
+      case 'hurdle': {
+        // Non-colliding Snoozeland equestrian / counting-sheep jumping fence (ch6b Parade Plaza):
+        // supports centered (x, z, w, rot) or end-to-end (x, z) -> (x1, z1). Zero collision so sheep leap cleanly over.
+        const hasEnd = d.x1 !== undefined || d.z1 !== undefined;
+        const x1 = d.x1 ?? d.x,
+          z1 = d.z1 ?? d.z;
+        const mx = hasEnd ? (d.x + x1) / 2 : d.x,
+          mz = hasEnd ? (d.z + z1) / 2 : d.z;
+        const span = hasEnd ? Math.hypot(x1 - d.x, z1 - d.z) : Math.max(2, d.w ?? 6);
+        const ang = hasEnd ? Math.atan2(-(z1 - d.z), x1 - d.x) : (d.rot ?? 0);
+        const topH = d.h ?? 0.55,
+          stripeC = d.color ?? 0xf08fb2,
+          cream = 0xfff3d6,
+          gold = 0xffd43b;
+        const hf = (m: pc.Mat4) => trs(mx, d.y, mz, 0, ang, 0).mul(m);
+        const ca = Math.cos(ang),
+          sa = Math.sin(ang);
+        const hbAt = (lx: number) => batchFor(mx + lx * ca, mz - lx * sa);
+        // Jump standards at both ends (+ intermediate support if wide)
+        const posts = span > 8 ? [-span / 2, 0, span / 2] : [-span / 2, span / 2];
+        for (const px of posts) {
+          const hb = hbAt(px);
+          hb.add(cube, cream, hf(trs(px, 0.06, 0, 0, 0, 0, 0.28, 0.12, 0.56)), 'box', 0.015);
+          hb.add(cube, cream, hf(trs(px, 0.42, 0, 0, 0, 0, 0.16, 0.72, 0.18)), 'box', 0.015);
+          hb.add(cube, stripeC, hf(trs(px, 0.42, 0, 0, 0, 0, 0.18, 0.14, 0.2)), 'none');
+          hb.add(ball, gold, hf(trs(px, 0.84, 0, 0, 0, 0, 0.11, 0.11, 0.11)), 'smooth', 0.012);
+        }
+        // Twin horizontal striped equestrian jump poles (lower & topH = 0.55 m)
+        const nSeg = Math.max(4, Math.round(span / 0.85)),
+          segL = span / nSeg;
+        for (const py of [topH * 0.5, topH]) {
+          for (let i = 0; i < nSeg; i++) {
+            const sx = -span / 2 + (i + 0.5) * segL;
+            hbAt(sx).add(
+              cyl,
+              i % 2 === 0 ? 0xffffff : stripeC,
+              hf(trs(sx, py, 0, 0, 0, Math.PI / 2, 0.055, segL + 0.01, 0.055)),
+              'smooth',
+              0.01,
+            );
+          }
+        }
+        // Centre Snoozle gold star crest plaque on top rail
+        hbAt(0).add(
+          cube,
+          gold,
+          hf(trs(0, topH + 0.02, 0, 0, 0, Math.PI / 4, 0.22, 0.22, 0.14)),
+          'box',
+          0.012,
+        );
+        break;
+      }
     }
   }
 

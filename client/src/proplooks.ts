@@ -3281,8 +3281,8 @@ export function drawPropLook(
       C(0xf4f0ff, 0, 1.9, 0, Math.max(0.45, R * 0.24), 3.1, 'smooth');
       C(0xf08fb2, 0, 0.75, 0, Math.max(0.52, R * 0.28), 0.35, 'smooth');
       C(0xffd43b, 0, 3.15, 0, Math.max(0.52, R * 0.28), 0.24, 'smooth');
-      // 6 brass poles with alternating miniature sheep & yellow ducks
-      const count = 6,
+      // 6 (or 10 on large hero carousels) brass poles with alternating miniature sheep & yellow ducks
+      const count = R > 4 ? 10 : 6,
         pr = R * 0.72;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2,
@@ -3308,8 +3308,9 @@ export function drawPropLook(
         'none',
       );
       C(0xffd43b, 0, 4.95, 0, 0.12, 0.5, 'smooth');
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+      const bulbs = R > 4 ? 12 : 8;
+      for (let i = 0; i < bulbs; i++) {
+        const a = (i / bulbs) * Math.PI * 2;
         lit(
           ball,
           i % 2 ? 0xfff3b0 : 0xffd6e3,
@@ -3367,7 +3368,7 @@ export function drawPropLook(
     case 'ferris': {
       // Monumental Dream Wheel A-frame support tower & boarding deck (wheel & gondolas animate in setpieces.ts).
       const hubH = 10.5,
-        spanX = Math.max(1.2, wid * 0.42),
+        spanX = Math.min(1.95, Math.max(1.55, wid * 0.42)),
         spanZ = Math.max(1.8, len * 0.42);
       // Boarding gantry base & safety railings
       B(0xc89d6c, 0, 0.2, 0, wid * 0.92, 0.4, len * 0.92, 'box');
@@ -3486,6 +3487,42 @@ export function drawPropLook(
       }
       // Rooftop AC pod & collector rail
       B(STEEL, 0, 2.74, 0.4, w * 0.52, 0.18, 1.2, 'box');
+      return true;
+    }
+    case 'guideway': {
+      // Precast concrete Snoozeland monorail guideway T-beam & tapered piers ('barrier' on-deck track or 'pillar' elevated viaduct).
+      if (p.type !== 'barrier' && p.type !== 'pillar') return false;
+      const bw = Math.min(wid - 0.12, 1.38),
+        elevated = p.type === 'pillar',
+        beamY = elevated ? 2.85 : 0.48,
+        beamH = elevated ? 0.68 : 0.52,
+        nPiers = Math.max(1, Math.round(len / 4));
+      // Tapered precast concrete piers & chamfered pier caps
+      for (let i = 0; i < nPiers; i++) {
+        const pz = nPiers === 1 ? 0 : -len / 2 + ((i + 0.5) * len) / nPiers;
+        const pH = beamY - beamH / 2;
+        if (pH > 0.12) {
+          B(0x8f93a8, 0, pH / 2, pz, bw * 0.58, pH, 0.52, 'box');
+          B(0xaeb7c6, 0, pH - 0.09, pz, bw * 0.84, 0.18, 0.72, 'box');
+          if (elevated) B(0x54506e, 0, 0.18, pz, bw * 0.78, 0.36, 0.74, 'box');
+        }
+      }
+      // Main precast concrete T-beam box girder & top running plate
+      B(0xaeb7c6, 0, beamY, 0, bw, beamH, len, 'box');
+      B(0xfff3b0, 0, beamY + beamH / 2 + 0.05, 0, bw * 0.76, 0.1, len, 'box');
+      // Boardwalk-teal safety stripe & stainless power collector busbar along both flanks
+      for (const sx of [-1, 1]) {
+        B(0x2bb3c2, sx * (bw / 2 + 0.025), beamY + 0.04, 0, 0.05, 0.16, len, 'none');
+        B(STEEL, sx * (bw / 2 + 0.03), beamY - 0.16, 0, 0.04, 0.06, len, 'none');
+      }
+      // Subtle amber pier navigation beacons on elevated viaduct spans
+      if (elevated) {
+        const nz = len * 0.36;
+        for (const sz of nPiers > 1 ? [-nz, nz] : [0]) {
+          lit(ball, 0xffd43b, trs(0, beamY + beamH / 2 + 0.22, sz, 0, 0, 0, 0.1, 0.1, 0.1));
+          halo(0, beamY + beamH / 2 + 0.24, sz, 1.4, 0xffd43b, 0.45);
+        }
+      }
       return true;
     }
     case 'snoozle': {
@@ -3831,6 +3868,16 @@ export function drawStoryTrail(
           sz = -0.5 + i * 0.58;
         b.add(cyl, 0xffd43b, at(trs(sx, 0.012, sz, 0, 0, 0, 0.08, 0.022, 0.08)), 'smooth', 0.01);
         b.add(cyl, 0xf0b429, at(trs(sx, 0.024, sz, 0, 0, 0, 0.045, 0.006, 0.045)), 'none');
+      }
+      return true;
+    }
+    case 'memo': {
+      // Dropped gold-trimmed Dreamwell executive stationery sheets in Penthouse/Boardroom corridors.
+      for (let i = 0; i < 2; i++) {
+        const m = (w: number, h: number, dd: number, y: number) =>
+          at(trs((i - 0.5) * 0.24, y, (i - 0.5) * 0.32, 0, i ? -0.45 : 0.3, 0, w, h, dd));
+        b.add(cube, 0xf4eefc, m(0.28, 0.01, 0.36, 0.008), 'box', 0.008);
+        b.add(cube, GOLD, m(0.18, 0.012, 0.04, 0.013), 'none');
       }
       return true;
     }
