@@ -143,7 +143,11 @@ export async function launchChromium(width = 960, height = 540): Promise<CdpPage
     async close() {
       ws.close();
       proc.kill('SIGTERM');
-      rmSync(userDataDir, { recursive: true, force: true });
+      try {
+        rmSync(userDataDir, { recursive: true, force: true });
+      } catch {
+        /* ignore race while browser finishes exiting */
+      }
     },
   };
   return page;

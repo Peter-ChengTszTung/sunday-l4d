@@ -27,6 +27,7 @@ if (!Number.isInteger(chIndex) || !CHAPTERS[chIndex]) {
 const L = getLevel(chIndex);
 const report = validateChapter(L);
 const baseUrl = flag('--url', 'http://localhost:3000');
+const fromIdx = Math.max(0, Number(flag('--from', '0')) || 0);
 const maxShots = Math.max(1, Number(flag('--max', '16')) || 16);
 const outPath = flag('--out', `docs/reviews/${L.def.id}-review.html`);
 
@@ -34,7 +35,8 @@ const page = await launchChromium(800, 450);
 try {
   await page.goto(`${baseUrl}/tools/level.html?ch=${chIndex}`);
   await page.eval(`(async () => {
-    for (let i = 0; i < 100 && !window.__level; i++) await new Promise(r => setTimeout(r, 50));
+    for (let i = 0; i < 400 && !window.__level; i++) await new Promise(r => setTimeout(r, 50));
+    if (!window.__level) throw new Error('window.__level did not initialize');
     await window.__level.set({ ui: false, markers: false });
   })()`);
 
@@ -42,7 +44,7 @@ try {
     await page.eval<{ index: number; name: string; kind: string; step: number }[]>(
       `window.__level.shots()`,
     );
-  const picks = shotList.slice(0, maxShots);
+  const picks = shotList.slice(fromIdx, fromIdx + maxShots);
   const captures: { title: string; dataUri: string }[] = [];
 
   for (const s of picks) {

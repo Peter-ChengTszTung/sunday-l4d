@@ -472,7 +472,26 @@ function showTab(tab: 'steps' | 'shots' | 'pins'): void {
   for (const b of $('tabs').querySelectorAll<HTMLElement>('button'))
     b.classList.toggle('on', b.dataset.tab === tab);
 }
-const reviewPins = new ReviewPins(() => renderPins());
+async function persistPins(silent = false): Promise<void> {
+  try {
+    const r = await fetch('/__dev/pins', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: reviewPins.exportBrief(step),
+    });
+    if (!r.ok) throw new Error(await r.text());
+    if (!silent) {
+      const out = (await r.json()) as { path: string };
+      toast(`Saved ${out.path}`);
+    }
+  } catch {
+    if (!silent) toast('Save failed (dev server only)');
+  }
+}
+const reviewPins = new ReviewPins(() => {
+  renderPins();
+  if (L) void persistPins(true);
+});
 function renderPins(): void {
   const box = $('pins');
   const pins = reviewPins.list();
@@ -482,21 +501,8 @@ function renderPins(): void {
   bar.style.marginBottom = '6px';
   const saveBtn = document.createElement('button');
   saveBtn.textContent = `Save (${pins.length})`;
-  saveBtn.title = 'Save pins to docs/reviews/<chapter>-pins.json';
-  saveBtn.onclick = async () => {
-    try {
-      const r = await fetch('/__dev/pins', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: reviewPins.exportBrief(step),
-      });
-      if (!r.ok) throw new Error(await r.text());
-      const out = (await r.json()) as { path: string };
-      toast(`Saved ${out.path}`);
-    } catch {
-      toast('Save failed (dev server only)');
-    }
-  };
+  saveBtn.title = 'Save pins to docs/reviews/<chapter>-pins.json (also auto-saves on every change)';
+  saveBtn.onclick = () => void persistPins(false);
   const copyBtn = document.createElement('button');
   copyBtn.textContent = 'Copy';
   copyBtn.title = 'Copy pins JSON to clipboard';

@@ -98,6 +98,8 @@ export interface PropBlueprint {
   faceOpen?: boolean;
   /** Scale vertical axis slightly to fit PROP_TOP[p.type] when shared across prop types. */
   fitHeight?: boolean;
+  /** Thin non-blocking vertical details (poles, signs, masts) extend above PROP_TOP. */
+  tallDetail?: boolean;
   /** Named skins built specifically for this blueprint. */
   skins?: Record<string, SkinDef>;
   parts: BlueprintNode[];

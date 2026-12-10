@@ -436,7 +436,178 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             for (let j = 0; j < 3; j++) g.fillRect(px + H2 - 4, cy - 4 + j * 3, 8, 2);
           }
         }
+        if (f === F.ASPHALT && !def.ramp[o + z * W + x]) {
+          // Road shoulder white edge lines along sidewalks/grass, plus multi-lane dividers on wide avenues.
+          const isEdge = (tx: number, tz: number) => {
+            const nf = floorOf(tx, tz);
+            return nf === F.SIDEWALK || nf === F.GRASS;
+          };
+          g.fillStyle = 'rgba(244,240,228,0.68)';
+          if (isEdge(x - 1, z)) g.fillRect(px + 2, pz, 2, PX);
+          if (isEdge(x + 1, z)) g.fillRect(px + PX - 4, pz, 2, PX);
+          if (isEdge(x, z - 1)) g.fillRect(px, pz + 2, PX, 2);
+          if (isEdge(x, z + 1)) g.fillRect(px, pz + PX - 4, PX, 2);
+
+          // Measure contiguous asphalt width across X and Z (up to 16 tiles) to paint lanes on 4-lane avenues.
+          let wl = 0,
+            wr = 0,
+            wu = 0,
+            wd = 0;
+          while (wl < 16 && floorOf(x - wl - 1, z) === F.ASPHALT) wl++;
+          while (wr < 16 && floorOf(x + wr + 1, z) === F.ASPHALT) wr++;
+          while (wu < 16 && floorOf(x, z - wu - 1) === F.ASPHALT) wu++;
+          while (wd < 16 && floorOf(x, z + wd + 1) === F.ASPHALT) wd++;
+          const spanX = wl + wr + 1;
+          const spanZ = wu + wd + 1;
+          if (spanX >= 8 && spanX <= 15 && spanZ >= 12) {
+            // N-S wide avenue (e.g. Marshmallow Ave): double yellow centre line + dashed white lane dividers
+            if (wl === wr) {
+              g.fillStyle = 'rgba(244,201,93,0.82)';
+              g.fillRect(px + H2 - 3, pz, 2, PX);
+              g.fillRect(px + H2 + 1, pz, 2, PX);
+            } else if ((wl === 2 || wr === 2) && z % 2 === 0) {
+              g.fillStyle = 'rgba(244,240,228,0.68)';
+              g.fillRect(px + H2 - 1, pz + 4, 2, PX - 8);
+            }
+          } else if (spanZ >= 8 && spanZ <= 15 && spanX >= 12) {
+            // E-W wide avenue
+            if (wu === wd) {
+              g.fillStyle = 'rgba(244,201,93,0.82)';
+              g.fillRect(px, pz + H2 - 3, PX, 2);
+              g.fillRect(px, pz + H2 + 1, PX, 2);
+            } else if ((wu === 2 || wd === 2) && x % 2 === 0) {
+              g.fillStyle = 'rgba(244,240,228,0.68)';
+              g.fillRect(px + 4, pz + H2 - 1, PX - 8, 2);
+            }
+          }
+        }
       }
+    // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,
+    // empty stalls fill the rest of each bay row, drive aisles get yellow centre dashes, and pillars stay clear.
+    {
+      const garageCars = def.props.filter((p) => {
+        if ((p.lv ?? 0) !== lv || (p.type !== 'car' && p.type !== 'van')) return false;
+        const mx = Math.min(W - 1, Math.max(0, p.x));
+        const mz = Math.min(H - 1, Math.max(0, p.z));
+        return Boolean(AREA_STYLES[area[o + mz * W + mx]].parking);
+      });
+      if (garageCars.length) {
+        const pillarCells = new Set<number>();
+        const pillarRows = new Set<number>();
+        for (const p of def.props) {
+          if ((p.lv ?? 0) !== lv || p.type !== 'pillar') continue;
+          for (let pz = p.z; pz < p.z + p.d; pz++) {
+            pillarRows.add(pz);
+            for (let px = p.x; px < p.x + p.w; px++) pillarCells.add(pz * W + px);
+          }
+        }
+        const isGarageFloor = (tx: number, tz: number) =>
+          tx >= 0 &&
+          tz >= 0 &&
+          tx < W &&
+          tz < H &&
+          floorOf(tx, tz) !== F.NONE &&
+          !def.ramp[o + tz * W + tx] &&
+          Boolean(AREA_STYLES[area[o + tz * W + tx]].parking);
+        const nearPillar = (tx: number, tz: number) => {
+          for (let dz = -1; dz <= 1; dz++)
+            for (let dx = -1; dx <= 1; dx++)
+              if (pillarCells.has((tz + dz) * W + (tx + dx))) return true;
+          return false;
+        };
+
+        // 1. Identify N-S parking bay rows from parked cars (d >= w)
+        const bayRows = new Map<string, { z0: number; z1: number; cars: typeof garageCars }>();
+        const bayZ = new Set<number>();
+        for (const p of garageCars) {
+          if (p.d < p.w) continue;
+          const key = `${p.z}:${p.z + p.d - 1}`;
+          let row = bayRows.get(key);
+          if (!row) {
+            row = { z0: p.z, z1: p.z + p.d - 1, cars: [] };
+            bayRows.set(key, row);
+          }
+          row.cars.push(p);
+          for (let rz = p.z; rz < p.z + p.d; rz++) bayZ.add(rz);
+        }
+
+        const PAD = 5; // ~0.3 m door-opening clearance on each side of a 2 m car tile
+        g.fillStyle = 'rgba(244,240,228,0.8)';
+        for (const row of bayRows.values()) {
+          if (row.z1 < cz0 - 1 || row.z0 > cz1 + 1) continue;
+          const bz0 = row.z0 * PX;
+          const bz1 = (row.z1 + 1) * PX;
+          const bh = bz1 - bz0;
+          // Track which x tiles are covered by a car stall so empty stalls don't collide with them
+          const usedX = new Set<number>();
+          for (const p of row.cars) {
+            for (let tx = p.x; tx < p.x + p.w; tx++) usedX.add(tx);
+            if (p.x + p.w < cx0 - 1 || p.x > cx1 + 1) continue;
+            const bx0 = p.x * PX - PAD;
+            const bx1 = (p.x + p.w) * PX + PAD;
+            // Left & right stall lines with generous clearance around the car
+            g.fillRect(bx0, bz0 + 2, 2, bh - 4);
+            g.fillRect(bx1 - 2, bz0 + 2, 2, bh - 4);
+            // Back wheel-stop line on the wall side (within 2 tiles of wall), leaving the drive-aisle side open
+            const wallN =
+              !isGarageFloor(p.x, row.z0 - 1) ||
+              !isGarageFloor(p.x, row.z0 - 2) ||
+              pillarRows.has(row.z0 - 1);
+            const wallS =
+              !isGarageFloor(p.x, row.z1 + 1) ||
+              !isGarageFloor(p.x, row.z1 + 2) ||
+              pillarRows.has(row.z1 + 1);
+            if (wallN) g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
+            else if (wallS) g.fillRect(bx0, bz1 - 4, bx1 - bx0, 2);
+            else g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
+          }
+          // Fill empty bays in the same row (skipping cars and pillars)
+          for (let tx = Math.max(0, cx0 - 1); tx <= Math.min(W - 1, cx1 + 1); tx += 2) {
+            if (usedX.has(tx) || usedX.has(tx - 1) || usedX.has(tx + 1)) continue;
+            if (
+              !isGarageFloor(tx, row.z0) ||
+              !isGarageFloor(tx, row.z1) ||
+              nearPillar(tx, row.z0) ||
+              nearPillar(tx, row.z1)
+            )
+              continue;
+            const bx0 = tx * PX - PAD;
+            const bx1 = (tx + 1) * PX + PAD;
+            g.fillRect(bx0, bz0 + 2, 2, bh - 4);
+            g.fillRect(bx1 - 2, bz0 + 2, 2, bh - 4);
+            const wallN =
+              !isGarageFloor(tx, row.z0 - 1) ||
+              !isGarageFloor(tx, row.z0 - 2) ||
+              pillarRows.has(row.z0 - 1);
+            const wallS =
+              !isGarageFloor(tx, row.z1 + 1) ||
+              !isGarageFloor(tx, row.z1 + 2) ||
+              pillarRows.has(row.z1 + 1);
+            if (wallN) g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
+            else if (wallS) g.fillRect(bx0, bz1 - 4, bx1 - bx0, 2);
+            else g.fillRect(bx0, bz0 + 2, bx1 - bx0, 2);
+          }
+        }
+
+        // 2. Drive-aisle amber centre dashes on open lanes between parking rows (never on bay/pillar rows)
+        g.fillStyle = 'rgba(244,201,93,0.75)';
+        for (let z = Math.max(0, cz0); z <= Math.min(H - 1, cz1); z++) {
+          if (bayZ.has(z) || pillarRows.has(z)) continue;
+          // Draw centre dash on the middle row of a multi-tile open aisle
+          const openN = !bayZ.has(z - 1) && !pillarRows.has(z - 1) && isGarageFloor(cx0 + 2, z - 1);
+          const openS = !bayZ.has(z + 1) && !pillarRows.has(z + 1) && isGarageFloor(cx0 + 2, z + 1);
+          if (!openN && !openS) continue;
+          if (openN && !openS) continue; // pick the northernmost middle tile of a 2-3 tile lane so only 1 line draws per lane
+          for (let x = Math.max(0, cx0); x <= Math.min(W - 1, cx1); x++) {
+            if (x % 2 !== 0) continue;
+            if (!isGarageFloor(x, z) || nearPillar(x, z)) continue;
+            // Keep clear of cross-aisle walls/ramps
+            if (!isGarageFloor(x - 1, z) || !isGarageFloor(x + 1, z)) continue;
+            g.fillRect(x * PX + 4, z * PX + PX / 2 - 1, PX - 8, 3);
+          }
+        }
+      }
+    }
     // Baked contact shadow: two flat steps of darkening along walls (and water banks from the wet side).
     for (let z = cz0 - 1; z <= cz1; z++, yield)
       for (let x = cx0 - 1; x <= cx1; x++) {

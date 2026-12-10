@@ -103,8 +103,8 @@ for (const bp of BLUEPRINTS.values()) {
         );
       }
 
-      // Height check vs PROP_TOP
-      if (top !== undefined && res.aabb.max[1] > top + TOP_TOL) {
+      // Height check vs PROP_TOP (waived for thin vertical poles/signs marked tallDetail)
+      if (!bp.tallDetail && top !== undefined && res.aabb.max[1] > top + TOP_TOL) {
         issues.push(
           `height ${res.aabb.max[1].toFixed(2)} m exceeds PROP_TOP.${propType} (${top} m + ${TOP_TOL} m tol)`,
         );

@@ -803,4 +803,120 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
       { kind: 'halo', at: [0, 1.42, -0.42], size: 1.0, color: '$glow', nightK: 0.5 },
     ],
   },
+
+  // 8. Roadside Traffic Signal & Street Sign ('beacon', PROP_TOP = 0.6 m base, thin pole above)
+  {
+    id: 'traffic_sign_kit',
+    types: ['beacon'],
+    tallDetail: true,
+    slots: {
+      pole: DK,
+      base: STEEL,
+      board: 0xffd43b,
+      trim: DK,
+      red: 0xff4d5e,
+      amber: 0xffd43b,
+      green: 0x63e6be,
+      signText: 'STOP',
+    },
+    skins: {
+      traffic_light: {
+        slots: { pole: DK, base: STEEL, red: 0xff4d5e, amber: 0xffd43b, green: 0x63e6be },
+        attach: [
+          {
+            id: 'head',
+            kind: 'box',
+            at: [0, 2.75, 0.08],
+            size: [0.34, 0.86, 0.28],
+            color: '$pole',
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0, 3.0, 0.23], size: [0.18, 0.18, 0.03], color: '$red' },
+          { kind: 'glow', at: [0, 2.75, 0.23], size: [0.18, 0.18, 0.03], color: '$amber' },
+          { kind: 'glow', at: [0, 2.5, 0.23], size: [0.18, 0.18, 0.03], color: '$green' },
+          { kind: 'blink', at: [0, 3.0, 0.26], size: 0.18, color: '$red' },
+          { kind: 'halo', at: [0, 2.8, 0.36], size: 1.1, color: '$red', nightK: 0.55 },
+        ],
+      },
+      stop: {
+        slots: { pole: STEEL, base: DK, board: 0xe8413c, trim: CREAM, signText: 'STOP' },
+        attach: [
+          {
+            kind: 'box',
+            at: [0, 2.55, 0.06],
+            size: [0.76, 0.76, 0.05],
+            color: '$board',
+            outline: 'box',
+          },
+          {
+            kind: 'sign',
+            at: [0, 2.55, 0.09],
+            size: [0.68, 0.32],
+            text: '$signText',
+            color: CREAM,
+            color2: 0xe8413c,
+          },
+        ],
+      },
+      crosswalk: {
+        slots: { pole: STEEL, base: DK, board: 0xffd43b, trim: DK, signText: 'XING' },
+        attach: [
+          {
+            kind: 'box',
+            at: [0, 2.55, 0.06],
+            rot: [0, 0, 45],
+            size: [0.62, 0.62, 0.05],
+            color: '$board',
+            outline: 'box',
+          },
+          {
+            kind: 'sign',
+            at: [0, 2.55, 0.09],
+            size: [0.56, 0.24],
+            text: '$signText',
+            color: DK,
+            color2: 0xffd43b,
+          },
+        ],
+      },
+      speed: {
+        slots: { pole: STEEL, base: DK, board: CREAM, trim: DK, signText: '40 KM' },
+        attach: [
+          {
+            kind: 'box',
+            at: [0, 2.55, 0.06],
+            size: [0.64, 0.76, 0.05],
+            color: '$board',
+            outline: 'box',
+          },
+          {
+            kind: 'sign',
+            at: [0, 2.55, 0.09],
+            size: [0.58, 0.36],
+            text: '$signText',
+            color: DK,
+            color2: CREAM,
+          },
+        ],
+      },
+    },
+    parts: [
+      {
+        id: 'foot',
+        kind: 'box',
+        at: [0, 0.18, 0],
+        size: [0.48, 0.36, 0.48],
+        color: '$base',
+        outline: 'box',
+      },
+      {
+        id: 'post',
+        kind: 'cyl',
+        onTopOf: 'foot',
+        size: [0.06, 2.8],
+        color: '$pole',
+        outline: 'smooth',
+      },
+    ],
+  },
 ];

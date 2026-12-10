@@ -130,9 +130,20 @@ const PARAPET = 1.1;
 export function build() {
   const b = new LevelBuilder(240, 180, 3);
   let ci = 0;
-  /** Abandoned car (1x2, facing north unless rotated). */
-  const car = (x: number, z: number, rot = N, w = 1, d = 2) =>
-    b.prop('car', x, z, w, d, { color: CAR[ci++ % CAR.length], rot });
+  /** Abandoned car (1x2, facing north unless rotated). Optional blueprint skin uses `car_kit`. */
+  const car = (
+    x: number,
+    z: number,
+    rot = N,
+    w = 1,
+    d = 2,
+    skin?: string | Record<string, number | string>,
+  ) =>
+    b.prop('car', x, z, w, d, {
+      color: CAR[ci++ % CAR.length],
+      rot,
+      ...(skin ? { look: 'car_kit', skin } : {}),
+    });
   /** The same car with a Snoozle alarm (a booby trap: docs/booby-traps.html), in the same paint order. */
   const alarmCar = (x: number, z: number, rot = N, w = 1, d = 2) =>
     b.alarmCar(x, z, w, d, { color: CAR[ci++ % CAR.length], rot });
@@ -173,8 +184,12 @@ export function build() {
   // ------------------------------------------------------------------
   // On the avenue's east side at its north end; the shutter opens west onto the avenue.
   b.carve(21, 3, 30, 10, F.SAFE);
+  b.prop('terminal', 21, 3, 1, 1, { look: 'vending_kit', skin: 'coffee' }); // 24h laundromat coffee machine
   b.prop('counter', 22, 3, 6, 1, { color: 0xe8e6f2, look: 'dryers' }); // the row of dryers (white front-loaders)
-  b.prop('counter', 24, 6, 3, 1, { color: 0xe8e6f2 }); // folding table, white like the machines
+  b.prop('desk', 24, 6, 2, 1, {
+    look: 'desk_kit',
+    skin: { body: 0xfff1e0, trim: 0x8f93a8 },
+  }); // folding table, crisp cream top like the machines
   const cbRadio = b.obj('radio', 28, 6, 'Answer the CB radio');
   b.carve(20, 5, 20, 7, F.SIDEWALK);
   const shutter = b.door(20, 5, 20, 7, 'shutter', 'SUDS & BUBBLES');
@@ -214,7 +229,16 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(3, 2, 19, 115, F.SIDEWALK);
   b.carve(6, 2, 16, 115, F.ASPHALT);
-  for (let x = 6; x <= 16; x += 2) b.paint(x, 52, x, 55, F.SIDEWALK); // zebra crossing
+  for (let x = 6; x <= 16; x += 2) b.paint(x, 52, x, 55, F.CONCRETE); // flat zebra crossing (no raised sidewalk curbs)
+  // Roadside traffic signals, crossing signs, and speed sign along Marshmallow Avenue
+  b.prop('beacon', 5, 51, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'traffic_light' });
+  b.prop('beacon', 17, 56, 1, 1, { rot: S, look: 'traffic_sign_kit', skin: 'traffic_light' });
+  b.prop('beacon', 17, 51, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'crosswalk' });
+  b.prop('beacon', 5, 22, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'speed' });
+  b.prop('beacon', 5, 86, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'stop' });
+  // Low centre median barriers separating north/south lanes on the open north stretch
+  b.prop('barrier', 11, 16, 1, 3);
+  b.prop('barrier', 11, 76, 1, 3);
   b.label('MARSHMALLOW AVE', 11.5, 8, 30, CREAM);
   // Tony's own sandwich board outside the laundromat: the first sign, the way south.
   b.waysign('board', 18, 9, S, { text: "TONY'S PIZZA" });
@@ -227,22 +251,22 @@ export function build() {
   b.lamp(5.6, 57);
   b.lamp(17.4, 54);
   car(8, 12);
-  car(13, 17);
-  b.prop('van', 10, 24, 1, 3, { color: 0xe8e3f0, rot: N });
+  car(13, 17, N, 1, 2, 'taxi');
+  b.prop('van', 10, 24, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
   car(15, 29);
   car(7, 34);
-  car(12, 38);
-  b.prop('van', 9, 42, 1, 3, { color: 0x63e6be, rot: N });
+  car(12, 38, N, 1, 2, 'dreamwell');
+  b.prop('van', 9, 42, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
   // The teaching alarm car (Dot warns about it on step 2): alone in the open east lane before the billboard.
   alarmCar(14, 45);
   car(8, 60);
-  car(15, 63);
-  b.prop('van', 11, 69, 1, 3, { color: 0xffd43b, rot: N });
+  car(15, 63, N, 1, 2, 'taxi');
+  b.prop('van', 11, 69, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
   car(7, 77);
-  car(13, 82);
+  car(13, 82, N, 1, 2, 'rust');
   car(9, 88);
-  b.prop('van', 15, 92, 1, 3, { color: 0x4dabf7, rot: N });
-  car(8, 98);
+  b.prop('van', 15, 92, 1, 3, { rot: N, look: 'van_kit', skin: 'ambulance' });
+  car(8, 98, N, 1, 2, 'police');
   // The pile-up that closes the avenue at the garage.
   b.prop('bus', 3, 113, 8, 2, { color: 0xffc94a });
   b.prop('truck', 11, 113, 8, 2);
@@ -358,7 +382,7 @@ export function build() {
   // Lane C: a service lane from Crumb Street down past the depot bay's roller door to the forecourt.
   b.carve(74, 70, 78, 108, F.ASPHALT);
   car(75, 76);
-  b.prop('van', 77, 86, 1, 3, { color: 0xe8e3f0, rot: N });
+  b.prop('van', 77, 86, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
   b.prop('crate', 74, 101);
   b.lamp(73.6, 84);
 
@@ -372,12 +396,20 @@ export function build() {
   b.fill(46, 103, 50, 107);
   b.carve(47, 104, 49, 106, F.INTERIOR);
   b.carve(46, 105, 46, 106, F.INTERIOR);
-  const garageLever = b.obj('lever', 49, 104, 'Raise the garage barrier (ALARM!)');
+  const garageLever = b.obj(
+    'terminal',
+    49,
+    104,
+    'Raise the garage barrier (ALARM!)',
+    'console_kit',
+    { body: 0x3b335c, accent: 0x4fd4f0, glow: 0x63e6be, signText: 'GATE CTRL' },
+  );
+  b.lamp(48, 105);
   b.prop('barrier', 26, 108, 3, 1);
   b.prop('barrier', 42, 111, 3, 1);
   b.prop('barrier', 58, 108, 1, 3);
   for (const x of [24, 25, 30, 31]) b.prop('bush', x, 101); // planters
-  b.prop('terminal', 55, 113);
+  b.prop('terminal', 55, 113, 1, 1, { look: 'console_kit', skin: 'industrial' });
   car(62, 104, E, 2, 1);
   b.prop('crate', 68, 101);
   b.prop('crate', 32, 106);
@@ -451,9 +483,12 @@ export function build() {
   for (const x of [33, 40, 70, 76, 82]) car(x, 117, S);
   for (const x of [36, 44, 72, 80]) car(x, 125, N);
   for (const x of [34, 42, 48, 70, 76, 86]) car(x, 133, N);
-  b.prop('desk', 55, 134, 2, 1);
-  b.prop('desk', 60, 134, 2, 1);
-  b.prop('terminal', 64, 135); // the pay machine
+  b.prop('desk', 55, 134, 2, 1, { look: 'desk_kit', skin: 'office' });
+  b.prop('desk', 60, 134, 2, 1, { look: 'desk_kit', skin: 'office' });
+  b.prop('terminal', 64, 135, 1, 1, {
+    look: 'console_kit',
+    skin: { body: 0x3b335c, accent: 0x4fd4f0, glow: 0x63e6be, signText: 'PAY HERE' },
+  }); // the pay machine
   b.pick('medkit', 58, 136);
   b.pick('ammo', 53, 136);
   b.label('LEVEL 2', 93.5, 126.6, 22, GOLD);
@@ -509,7 +544,7 @@ export function build() {
   b.carve(106, 118, 140, 133, F.GRASS);
   b.paint(106, 125, 140, 126, F.SIDEWALK);
   b.paint(122, 118, 123, 133, F.SIDEWALK);
-  b.prop('fountain', 121, 135, 3, 3);
+  b.prop('fountain', 121, 135, 3, 3, { big: true });
   // Trees (opaque) stay off the pier's sightline to the steps; bushes and benches are see-through.
   for (const [x, z] of [
     [108, 119],
@@ -534,8 +569,8 @@ export function build() {
     [145, 137],
   ])
     b.prop('bench', x, z, 1, 2);
-  car(101, 128, 0.3);
-  b.prop('van', 146, 122, 1, 3, { color: 0xf783ac, rot: 0.2 });
+  car(101, 128, 0.3, 1, 2, 'police');
+  b.prop('van', 146, 122, 1, 3, { rot: 0.2, look: 'van_kit', skin: 'ambulance' });
   b.prop('barrier', 104, 138, 3, 1);
   // City Hall steps: twelve fog machines under the SWEET DREAMS NIGHT banner.
   b.paint(102, 140, 146, 149, F.CONCRETE);
@@ -810,7 +845,7 @@ export function build() {
   b.prop('barrier', 158, 54, 1, 3);
   car(172, 46, E, 2, 1);
   car(183, 52, WEST, 2, 1);
-  b.prop('van', 188, 45, 3, 1, { color: 0x63e6be });
+  b.prop('van', 188, 45, 3, 1, { look: 'van_kit', skin: 'police' });
   b.prop('crate', 178, 55);
   b.prop('barrier', 168, 49, 1, 3);
   b.pick('medkit', 144, 57);
@@ -876,7 +911,8 @@ export function build() {
   b.deco('clocktower', 115, 48, { w: 1.6, d: 1.1, h: 12, color: 0x8a4a78 }); // the tower over it (scenery)
   b.prop('bench', 109, 44, 1, 2);
   b.prop('bench', 120, 50, 1, 2);
-  car(108, 54, E, 2, 1);
+  car(108, 54, E, 2, 1, 'taxi');
+  car(120, 56, WEST, 2, 1, 'police');
   b.prop('barrier', 122, 41, 1, 3);
   b.label('CLOCKTOWER CORNER', 115, 57, 24, CREAM);
   for (const [x, z] of [
@@ -1014,8 +1050,8 @@ export function build() {
   // the band's third row east of the corner's view of the gate.
   b.prop('truck', 80, 65, 2, 6, { color: GUARD });
   b.prop('truck', 116, 65, 7, 2, { color: GUARD });
-  car(86, 71, 0.4);
-  b.prop('van', 94, 75, 3, 1, { color: 0xe8e3f0 });
+  car(86, 71, 0.4, 1, 2, 'police');
+  b.prop('van', 94, 75, 3, 1, { look: 'van_kit', skin: 'ambulance' });
   // The evacuation post that fell asleep: a Guard tent against the truck, the cots they got up from either side of it
   // (north of the walk from the signal-box passage to the booth), olive supply crates.
   b.prop('tent', 117, 67, 2, 3, { color: GUARD });
@@ -1238,7 +1274,10 @@ export function build() {
   b.carve(46, 56, 80, 61, F.ASPHALT);
   b.paint(46, 56, 80, 56, F.SIDEWALK);
   b.paint(46, 61, 80, 61, F.SIDEWALK);
-  b.prop('van', 58, 59, 3, 1, { color: 0xff8fab }); // a crepe van, hatch still open
+  b.prop('van', 58, 59, 3, 1, {
+    look: 'van_kit',
+    skin: { body: 0xff8fab, stripe: 0xfff1e0, signText: 'CREPES' },
+  }); // a crepe van, hatch still open
   b.prop('counter', 66, 56, 3, 1, { color: 0x63e6be });
   b.prop('crate', 53, 61);
   b.prop('dumpster', 48, 61);
@@ -1293,7 +1332,7 @@ export function build() {
   b.fill(70, 30, 79, 35);
   b.carve(71, 30, 79, 34, F.INTERIOR);
   b.carve(74, 35, 75, 35, F.INTERIOR);
-  b.prop('desk', 76, 30, 2, 1);
+  b.prop('desk', 76, 30, 2, 1, { look: 'desk_kit', skin: 'executive' });
   b.prop('shelf', 79, 31, 1, 3);
   b.pick('deagle', 71, 30);
   b.pick('ammo', 72, 30);
@@ -1329,7 +1368,7 @@ export function build() {
   b.prop('barge', 104, 13, 6, 2, { color: 0x6a3a78 }); // moored barges
   car(52, 22, E, 2, 1);
   car(64, 22, WEST, 2, 1);
-  b.prop('van', 76, 22, 3, 1, { color: 0x9775fa });
+  b.prop('van', 76, 22, 3, 1, { look: 'van_kit', skin: 'dreamwell' });
   alarmCar(88, 21, E, 2, 1);
   car(100, 22, WEST, 2, 1);
   car(116, 22, E, 2, 1); // parked along the south kerb: the bank stays clear, the water shows
@@ -1382,8 +1421,8 @@ export function build() {
   b.carve(142, 24, 215, 25, F.SIDEWALK);
   car(150, 19, E, 2, 1);
   car(186, 22, WEST, 2, 1);
-  b.prop('van', 196, 19, 3, 1, { color: 0xe8e3f0 });
-  car(206, 21, E, 2, 1);
+  b.prop('van', 196, 19, 3, 1, { look: 'van_kit', skin: 'dreamwell' });
+  car(206, 21, E, 2, 1, 'taxi');
   b.prop('barge', 164, 13, 7, 2, { color: 0x2a7470 });
   b.prop('barge', 198, 12, 6, 2, { color: 0x8a4a78 });
   b.label('GUMDROP ST', 150, 21, 26, CREAM, E);
@@ -1486,6 +1525,8 @@ export function build() {
   b.carve(200, 68, 225, 79, F.TILES);
   b.carve(218, 67, 223, 67, F.TILES);
   b.prop('counter', 203, 69, 1, 6, { color: 0x2f5f78 }); // ticket windows; the office is behind them
+  b.prop('terminal', 208, 68, 1, 1, { look: 'vending_kit', skin: 'coffee' });
+  b.prop('terminal', 210, 68, 1, 1, { look: 'vending_kit', skin: 'snacks' });
   for (const x of [206, 210, 214, 218]) for (const z of [72, 76]) b.prop('bench', x, z, 3, 1);
   b.prop('barge', 226, 69, 2, 10, { color: 0xf4f0f8 }); // the Night Ferry, moored for the night
   const ferrySwitch = b.obj('terminal', 200, 69, 'Open the freight stairs (ALARMED!)');

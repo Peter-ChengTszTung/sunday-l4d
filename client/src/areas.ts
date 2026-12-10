@@ -43,6 +43,7 @@ export interface AreaStyle {
   ceilColor?: number;
   floor?: number;
   /** Drain lines on the floor (a wet market). */ drains?: boolean;
+  /** Painted parking-bay stall lines and drive-aisle dashes (a parking garage). */ parking?: boolean;
   pillar?: number;
 }
 /** Index 0 is "no area". */
@@ -57,6 +58,7 @@ export const AREA_STYLES: AreaStyle[] = [
     wallLo: 0x6a6788,
     ceil: 'concrete',
     floor: 0x4a4766,
+    parking: true,
     pillar: 0x9a94c0,
   },
   { name: 'underpass', wallHi: 0x7d7a94, wallLo: 0x5f5c78, ceil: 'concrete' },

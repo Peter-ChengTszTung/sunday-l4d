@@ -265,7 +265,8 @@ export type PropLook =
   | 'car_kit'
   | 'counter_kit'
   | 'shelf_kit'
-  | 'console_kit';
+  | 'console_kit'
+  | 'traffic_sign_kit';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
@@ -1400,8 +1401,18 @@ export class LevelBuilder {
   }
   /** An objective machine on tile (x,z) (solid). `label` is the use prompt. Returns the pickup id for a `use` step. */
   /** `as`: what the machine is drawn as when its type stands in for something else (Prop.look). */
-  obj(look: ObjLook, x: number, z: number, label: string, as?: PropLook): number {
-    this.prop(look, x, z, 1, 1, as ? { look: as } : {});
+  obj(
+    look: ObjLook,
+    x: number,
+    z: number,
+    label: string,
+    as?: PropLook,
+    skin?: SkinOverride,
+  ): number {
+    this.prop(look, x, z, 1, 1, {
+      ...(as ? { look: as } : {}),
+      ...(skin !== undefined ? { skin } : {}),
+    });
     this.pickups.push({
       id: this.pickups.length,
       kind: 'obj',
