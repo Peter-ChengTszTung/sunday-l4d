@@ -449,35 +449,47 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           if (isEdge(x, z + 1)) g.fillRect(px, pz + PX - 4, PX, 2);
 
           // Measure contiguous asphalt width across X and Z (up to 16 tiles) to paint lanes on 4-lane avenues.
-          let wl = 0,
-            wr = 0,
-            wu = 0,
-            wd = 0;
-          while (wl < 16 && floorOf(x - wl - 1, z) === F.ASPHALT) wl++;
-          while (wr < 16 && floorOf(x + wr + 1, z) === F.ASPHALT) wr++;
-          while (wu < 16 && floorOf(x, z - wu - 1) === F.ASPHALT) wu++;
-          while (wd < 16 && floorOf(x, z + wd + 1) === F.ASPHALT) wd++;
-          const spanX = wl + wr + 1;
-          const spanZ = wu + wd + 1;
-          if (spanX >= 8 && spanX <= 15 && spanZ >= 12) {
-            // N-S wide avenue (e.g. Marshmallow Ave): double yellow centre line + dashed white lane dividers
-            if (wl === wr) {
-              g.fillStyle = 'rgba(244,201,93,0.82)';
-              g.fillRect(px + H2 - 3, pz, 2, PX);
-              g.fillRect(px + H2 + 1, pz, 2, PX);
-            } else if ((wl === 2 || wr === 2) && z % 2 === 0) {
-              g.fillStyle = 'rgba(244,240,228,0.68)';
-              g.fillRect(px + H2 - 1, pz + 4, 2, PX - 8);
-            }
-          } else if (spanZ >= 8 && spanZ <= 15 && spanX >= 12) {
-            // E-W wide avenue
-            if (wu === wd) {
-              g.fillStyle = 'rgba(244,201,93,0.82)';
-              g.fillRect(px, pz + H2 - 3, PX, 2);
-              g.fillRect(px, pz + H2 + 1, PX, 2);
-            } else if ((wu === 2 || wd === 2) && x % 2 === 0) {
-              g.fillStyle = 'rgba(244,240,228,0.68)';
-              g.fillRect(px + 4, pz + H2 - 1, PX - 8, 2);
+          // Skip tiles covered by an explicit crosswalk marking so zebra stripes stay clean.
+          const onCrosswalk = def.roadMarkings?.some(
+            (m) =>
+              m.kind === 'crosswalk' &&
+              m.lv === lv &&
+              x >= m.x0 &&
+              x <= m.x1 &&
+              z >= m.z0 &&
+              z <= m.z1,
+          );
+          if (!onCrosswalk) {
+            let wl = 0,
+              wr = 0,
+              wu = 0,
+              wd = 0;
+            while (wl < 16 && floorOf(x - wl - 1, z) === F.ASPHALT) wl++;
+            while (wr < 16 && floorOf(x + wr + 1, z) === F.ASPHALT) wr++;
+            while (wu < 16 && floorOf(x, z - wu - 1) === F.ASPHALT) wu++;
+            while (wd < 16 && floorOf(x, z + wd + 1) === F.ASPHALT) wd++;
+            const spanX = wl + wr + 1;
+            const spanZ = wu + wd + 1;
+            if (spanX >= 8 && spanX <= 15 && spanZ >= 12) {
+              // N-S wide avenue (e.g. Marshmallow Ave): double yellow centre line + dashed white lane dividers
+              if (wl === wr) {
+                g.fillStyle = 'rgba(244,201,93,0.82)';
+                g.fillRect(px + H2 - 3, pz, 2, PX);
+                g.fillRect(px + H2 + 1, pz, 2, PX);
+              } else if ((wl === 2 || wr === 2) && z % 2 === 0) {
+                g.fillStyle = 'rgba(244,240,228,0.68)';
+                g.fillRect(px + H2 - 1, pz + 4, 2, PX - 8);
+              }
+            } else if (spanZ >= 8 && spanZ <= 15 && spanX >= 12) {
+              // E-W wide avenue
+              if (wu === wd) {
+                g.fillStyle = 'rgba(244,201,93,0.82)';
+                g.fillRect(px, pz + H2 - 3, PX, 2);
+                g.fillRect(px, pz + H2 + 1, PX, 2);
+              } else if ((wu === 2 || wd === 2) && x % 2 === 0) {
+                g.fillStyle = 'rgba(244,240,228,0.68)';
+                g.fillRect(px + 4, pz + H2 - 1, PX - 8, 2);
+              }
             }
           }
         }
@@ -605,6 +617,76 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             if (!isGarageFloor(x - 1, z) || !isGarageFloor(x + 1, z)) continue;
             g.fillRect(x * PX + 4, z * PX + PX / 2 - 1, PX - 8, 3);
           }
+        }
+      }
+    }
+    // Explicit RoadMarking entries (shared/roads.ts): crosswalk zebra bars, stop bars, medians, lane arrows, parking bays.
+    if (def.roadMarkings) {
+      for (const m of def.roadMarkings) {
+        if (m.lv !== lv) continue;
+        if (m.kind === 'lane_arrow') {
+          if (m.x < cx0 - 1 || m.x > cx1 + 1 || m.z < cz0 - 1 || m.z > cz1 + 1) continue;
+          const ax = (m.x + 0.5) * PX;
+          const az = (m.z + 0.5) * PX;
+          g.save();
+          g.translate(ax, az);
+          const ang =
+            m.dir === '+x'
+              ? Math.PI / 2
+              : m.dir === '-x'
+                ? -Math.PI / 2
+                : m.dir === '+z'
+                  ? Math.PI
+                  : 0;
+          g.rotate(ang);
+          g.fillStyle = 'rgba(244,240,228,0.78)';
+          g.fillRect(-2, -2, 4, 12);
+          g.beginPath();
+          g.moveTo(0, -11);
+          g.lineTo(-7, -1);
+          g.lineTo(7, -1);
+          g.closePath();
+          g.fill();
+          g.restore();
+          continue;
+        }
+        if (m.x1 < cx0 - 1 || m.x0 > cx1 + 1 || m.z1 < cz0 - 1 || m.z0 > cz1 + 1) continue;
+        const rx0 = m.x0 * PX,
+          rz0 = m.z0 * PX,
+          rw = (m.x1 - m.x0 + 1) * PX,
+          rh = (m.z1 - m.z0 + 1) * PX;
+        if (m.kind === 'crosswalk') {
+          g.fillStyle = 'rgba(244,240,228,0.85)';
+          if (m.axis === 'z') {
+            // Road runs along Z: zebra bars parallel to Z across X
+            for (let x = rx0 + 4; x < rx0 + rw - 4; x += 14) g.fillRect(x, rz0 + 4, 8, rh - 8);
+          } else {
+            // Road runs along X: zebra bars parallel to X across Z
+            for (let z = rz0 + 4; z < rz0 + rh - 4; z += 14) g.fillRect(rx0 + 4, z, rw - 8, 8);
+          }
+        } else if (m.kind === 'stopbar') {
+          g.fillStyle = 'rgba(244,240,228,0.88)';
+          if (m.side === '-z') g.fillRect(rx0 + 2, rz0 + 2, rw - 4, 4);
+          else if (m.side === '+z') g.fillRect(rx0 + 2, rz0 + rh - 6, rw - 4, 4);
+          else if (m.side === '-x') g.fillRect(rx0 + 2, rz0 + 2, 4, rh - 4);
+          else g.fillRect(rx0 + rw - 6, rz0 + 2, 4, rh - 4);
+        } else if (m.kind === 'median') {
+          g.fillStyle = 'rgba(244,201,93,0.88)';
+          if (m.axis === 'z') {
+            const cx = rx0 + rw / 2;
+            g.fillRect(cx - 3, rz0, 2, rh);
+            g.fillRect(cx + 1, rz0, 2, rh);
+          } else {
+            const cz = rz0 + rh / 2;
+            g.fillRect(rx0, cz - 3, rw, 2);
+            g.fillRect(rx0, cz + 1, rw, 2);
+          }
+        } else if (m.kind === 'parking_bay') {
+          g.fillStyle = 'rgba(244,240,228,0.82)';
+          if (m.open !== '-x') g.fillRect(rx0 + 1, rz0 + 1, 2, rh - 2);
+          if (m.open !== '+x') g.fillRect(rx0 + rw - 3, rz0 + 1, 2, rh - 2);
+          if (m.open !== '-z') g.fillRect(rx0 + 1, rz0 + 1, rw - 2, 2);
+          if (m.open !== '+z') g.fillRect(rx0 + 1, rz0 + rh - 3, rw - 2, 2);
         }
       }
     }

@@ -18,6 +18,7 @@ import {
   type PropType,
 } from '../../shared/level';
 import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/prefabs';
+import { MapLayout } from '../../shared/layout';
 import { BLUEPRINTS } from '../src/blueprints';
 import { PLAYER, STOREY, TILE } from '../../shared/constants';
 import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
@@ -353,6 +354,53 @@ function loadPrefabStudio(prefabId: string, skin?: string, rot: Rot90 = 0, theme
         title: `Prefab: ${prefabId}`,
         subtitle: `skin: ${skin ?? prefab.defaultSkin} · ${rot}°`,
         intro: 'Building prefab review studio',
+        theme,
+      }),
+    ),
+  );
+}
+
+/** Build a demo city block showcasing shared/roads.ts (4-lane avenue + intersection + corner_shop + parkingDeck). */
+function loadRoadDemo(themeCh = 0): void {
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 0).def.theme;
+  const b = new LevelBuilder(76, 68, 2);
+  b.walls(0, 0, 75, 67, WALL.BUILDING, 8.4);
+  const lay = new MapLayout(b);
+  const ave = lay.road({
+    id: 'main_ave',
+    axis: 'z',
+    from: 4,
+    to: 63,
+    at: 24,
+    preset: 'avenue',
+    median: 'barrier',
+    crosswalks: [14, 52],
+    traffic: { density: 0.45, dir: '-z' },
+  });
+  const cross = lay.road({
+    id: 'cross_st',
+    axis: 'x',
+    from: 4,
+    to: 71,
+    at: 34,
+    preset: 'street',
+    crosswalks: [54],
+    traffic: { density: 0.35, dir: '+x' },
+  });
+  lay.intersection(ave, cross, { crosswalks: true, signals: true, stopBars: true });
+  const shop = lay.stamp('corner_shop', { x: 40, z: 22, rot: 180, skin: 'diner', as: 'diner' });
+  const deck = lay.parkingDeck({ id: 'garage', x0: 40, z0: 40, x1: 68, z1: 56, occupancy: 0.55 });
+  b.carve(48, 39, 51, 39, F.CONCRETE);
+  b.start([[24, 6]]);
+  b.reach(shop.rooms.main, { objective: 'Inspect road demo' });
+  b.reach(deck, { objective: 'Inspect parking deck' });
+  mountLevel(
+    new Level(
+      b.done({
+        id: 'road_demo',
+        title: 'Road System Demo',
+        subtitle: 'Avenue + Intersection + Diner + Parking Deck',
+        intro: 'Road builder review studio',
         theme,
       }),
     ),
@@ -774,6 +822,7 @@ function hudText(): string {
 // ----------------------------------------------------------------------- go
 const bpParam = params.get('bp');
 const prefabParam = params.get('prefab');
+const roadParam = params.get('road');
 if (bpParam) {
   loadBlueprintStudio(
     bpParam,
@@ -788,6 +837,8 @@ if (bpParam) {
     (Number(params.get('rot') ?? 0) || 0) as Rot90,
     params.has('theme') ? Number(params.get('theme')) : 4,
   );
+} else if (roadParam) {
+  loadRoadDemo(params.has('theme') ? Number(params.get('theme')) : 0);
 } else {
   load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
 }

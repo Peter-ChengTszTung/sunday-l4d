@@ -10,6 +10,15 @@ import {
   type StampOpts,
   type StampResult,
 } from './prefabs';
+import {
+  buildIntersection,
+  buildParkingDeck,
+  buildRoad,
+  type IntersectionOpts,
+  type ParkingDeckSpec,
+  type RoadHandle,
+  type RoadSpec,
+} from './roads';
 
 export interface ZoneHandle extends Rect {
   id: string;
@@ -76,6 +85,7 @@ function alignStart(refStart: number, refLen: number, len: number, align: Align)
 
 export class MapLayout {
   readonly zones = new Map<string, ZoneHandle>();
+  readonly roads = new Map<string, RoadHandle>();
   readonly anchors = new Map<string, { x: number; z: number; lv: number }>();
   readonly doors = new Map<string, number>();
 
@@ -235,6 +245,33 @@ export class MapLayout {
     for (const [k, a] of Object.entries(res.anchors)) this.anchors.set(`${ns}.${k}`, a);
     for (const [k, id] of Object.entries(res.doors)) this.doors.set(`${ns}.${k}`, id);
     return res;
+  }
+
+  /** Build a grid-native road (sidewalks, markings, crosswalks, signals, lamps, traffic) and register it. */
+  road(spec: RoadSpec): RoadHandle {
+    const h = buildRoad(this.b, spec);
+    this.roads.set(spec.id, h);
+    this.anchors.set(`${spec.id}.start`, {
+      x: spec.axis === 'z' ? spec.at + 0.5 : h.from + 0.5,
+      z: spec.axis === 'z' ? h.from + 0.5 : spec.at + 0.5,
+      lv: h.lv,
+    });
+    this.anchors.set(`${spec.id}.end`, {
+      x: spec.axis === 'z' ? spec.at + 0.5 : h.to + 0.5,
+      z: spec.axis === 'z' ? h.to + 0.5 : spec.at + 0.5,
+      lv: h.lv,
+    });
+    return h;
+  }
+
+  /** Build a 4-way or T intersection joining two orthogonal roads. */
+  intersection(a: RoadHandle, c: RoadHandle, opts?: IntersectionOpts): Rect {
+    return buildIntersection(this.b, a, c, opts);
+  }
+
+  /** Build a structured parking deck with aligned bays, pillars, drive aisle, and parked cars. */
+  parkingDeck(spec: ParkingDeckSpec): Rect {
+    return buildParkingDeck(this.b, spec);
   }
 
   /** Register a named world anchor. */

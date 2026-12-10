@@ -27,6 +27,7 @@
     "check:wayfind": "tsx scripts/check-wayfind.ts",
     "check:blueprints": "tsx scripts/check-blueprints.ts",
     "check:prefabs": "tsx scripts/check-prefabs.ts",
+    "check:roads": "tsx scripts/check-roads.ts",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
   },

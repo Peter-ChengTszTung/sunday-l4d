@@ -755,8 +755,32 @@ export interface ChapterDef {
   areaOverrides?: AreaOverride[];
   /** Explicit exterior facade/roof overrides (client-only; evaluated before legacy label regexes in areas.ts). */
   facadeOverrides?: FacadeOverride[];
+  /** Explicit road & parking floor markings (client-only; painted by ground.ts with zero extra draw calls). */
+  roadMarkings?: RoadMarking[];
   theme: Theme;
 }
+export type RoadMarking =
+  | {
+      kind: 'crosswalk';
+      lv: number;
+      x0: number;
+      z0: number;
+      x1: number;
+      z1: number;
+      axis: 'x' | 'z';
+    }
+  | { kind: 'stopbar'; lv: number; x0: number; z0: number; x1: number; z1: number; side: RampDir }
+  | { kind: 'lane_arrow'; lv: number; x: number; z: number; dir: RampDir }
+  | { kind: 'median'; lv: number; x0: number; z0: number; x1: number; z1: number; axis: 'x' | 'z' }
+  | {
+      kind: 'parking_bay';
+      lv: number;
+      x0: number;
+      z0: number;
+      x1: number;
+      z1: number;
+      open: RampDir;
+    };
 export interface AreaOverride extends Rect {
   lv: number;
   style: string;
@@ -1042,6 +1066,7 @@ export class LevelBuilder {
   readonly densityRects: DensityRect[] = [];
   readonly areaOverrides: AreaOverride[] = [];
   readonly facadeOverrides: FacadeOverride[] = [];
+  readonly roadMarkings: RoadMarking[] = [];
   spawns: Vec2[] = [];
   startCell = { x: 0, z: 0, lv: 0 };
   theme: Theme = DEFAULT_THEME;
@@ -2239,6 +2264,12 @@ export class LevelBuilder {
     return this;
   }
 
+  /** Emit an explicit road or parking floor marking on the current storey (client-only, painted by ground.ts). */
+  roadMarking(m: RoadMarking): this {
+    this.roadMarkings.push(m);
+    return this;
+  }
+
   done(meta: {
     id: string;
     title: string;
@@ -2292,6 +2323,7 @@ export class LevelBuilder {
       density: this.densityRects,
       ...(this.areaOverrides.length ? { areaOverrides: this.areaOverrides } : {}),
       ...(this.facadeOverrides.length ? { facadeOverrides: this.facadeOverrides } : {}),
+      ...(this.roadMarkings.length ? { roadMarkings: this.roadMarkings } : {}),
     };
   }
 }

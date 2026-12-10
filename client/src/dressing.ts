@@ -3168,6 +3168,15 @@ export function buildDressing(
     for (const p of def.pickups)
       if (onGround(p))
         stamp(p.x / T, p.z / T, 2.0, p.kind === 'obj' ? NO_FLOOR | NO_WALL : NO_FLOOR);
+    // Keep crosswalks, stop bars, and parking bays free of random street furniture / planters / trash bags.
+    if (def.roadMarkings) {
+      for (const m of def.roadMarkings) {
+        if (m.lv !== lv) continue;
+        if (m.kind === 'crosswalk' || m.kind === 'stopbar')
+          rectMask(m.x0 - 1, m.z0 - 1, m.x1 + 1, m.z1 + 1, NO_FLOOR);
+        else if (m.kind === 'parking_bay') rectMask(m.x0, m.z0, m.x1, m.z1, NO_FLOOR);
+      }
+    }
 
     // Free run lengths through each cell (walls and props both narrow a passage).
     const runX = new Uint8Array(n),
