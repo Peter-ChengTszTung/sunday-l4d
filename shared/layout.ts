@@ -19,6 +19,17 @@ import {
   type RoadHandle,
   type RoadSpec,
 } from './roads';
+import { furnishRoom, type FurnishOpts, type FurnishResult } from './rooms';
+import {
+  buildAlley,
+  buildElevatedDeck,
+  buildPark,
+  buildPlaza,
+  type AlleySpec,
+  type ElevatedDeckSpec,
+  type ParkSpec,
+  type PlazaSpec,
+} from './sites';
 
 export interface ZoneHandle extends Rect {
   id: string;
@@ -126,7 +137,8 @@ export class MapLayout {
     const saved = this.b.storey;
     this.b.level(lv);
     this.b.carve(x0, z0, x1, z1, spec.floor);
-    if (spec.area) this.b.areaStyle(x0, z0, x1, z1, spec.area, spec.dressing);
+    if (spec.area || spec.dressing)
+      this.b.areaStyle(x0, z0, x1, z1, spec.area ?? 'none', spec.dressing);
     this.b.level(saved);
 
     const handle: ZoneHandle = {
@@ -272,6 +284,31 @@ export class MapLayout {
   /** Build a structured parking deck with aligned bays, pillars, drive aisle, and parked cars. */
   parkingDeck(spec: ParkingDeckSpec): Rect {
     return buildParkingDeck(this.b, spec);
+  }
+
+  /** Furnish a carved zone or room Rect using a declarative RoomKit. */
+  furnish(rect: Rect, kitId: string, opts?: FurnishOpts): FurnishResult {
+    return furnishRoom(this.b, rect, kitId, opts);
+  }
+
+  /** Build a civic plaza with optional centerpiece, perimeter benches/trees, and tactical cover ring. */
+  plaza(spec: PlazaSpec): Rect {
+    return buildPlaza(this.b, spec);
+  }
+
+  /** Build a service alley with alternating wall-tucked cover, Brute lane, and alley dressing. */
+  alley(spec: AlleySpec): Rect {
+    return buildAlley(this.b, spec);
+  }
+
+  /** Build a green park with paved cross-paths, quadrant foliage, benches, and park dressing. */
+  park(spec: ParkSpec): Rect {
+    return buildPark(this.b, spec);
+  }
+
+  /** Build an elevated deck / pier / viaduct with automatic open-air railings and under-deck pillars. */
+  elevatedDeck(spec: ElevatedDeckSpec): Rect {
+    return buildElevatedDeck(this.b, spec);
   }
 
   /** Register a named world anchor. */
