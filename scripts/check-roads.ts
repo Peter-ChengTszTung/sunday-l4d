@@ -9,7 +9,7 @@ import { STOREY, TILE } from '../shared/constants';
 import { CHAPTERS, getLevel } from '../shared/chapters';
 import { ALL_OPEN, F, Level, LevelBuilder, WALL } from '../shared/level';
 import { MapLayout } from '../shared/layout';
-import { validateChapter } from '../shared/validate';
+import { findLongStraightRoads, validateChapter } from '../shared/validate';
 
 /** BFS over 2x2 walkable tile blocks on a single storey (guarantees >= 2-tile Brute-width corridor). */
 function bruteReachable2x2(
@@ -80,6 +80,7 @@ const ave = lay.road({
   preset: 'avenue',
   median: 'barrier',
   crosswalks: [14, 52],
+  sightlineBreaks: 14,
   traffic: { density: 0.45, dir: '-z' },
 });
 const cross = lay.road({
@@ -90,11 +91,12 @@ const cross = lay.road({
   at: 34,
   preset: 'street',
   crosswalks: [54],
+  sightlineBreaks: 14,
   traffic: { density: 0.35, dir: '+x' },
 });
 lay.intersection(ave, cross, { crosswalks: true, signals: true, stopBars: true });
 
-// Highway with guardrails + median barrier + T-intersection with cross_st
+// Highway with guardrails + median barrier + sightline chicanes + T-intersection with cross_st
 const hwy = lay.road({
   id: 'east_hwy',
   axis: 'z',
@@ -102,16 +104,17 @@ const hwy = lay.road({
   to: 78,
   at: 76,
   preset: 'highway',
+  sightlineBreaks: 16,
   traffic: { density: 0.35 },
 });
 lay.intersection(hwy, cross, { crosswalks: true, signals: true, stopBars: true });
 
-// Narrow 3-tile alley with traffic (verifies Brute 2-tile lane stays clear!)
+// Narrow 3-tile alley with traffic (kept < 80 m straight; verifies Brute 2-tile lane stays clear!)
 lay.road({
   id: 'back_alley',
   axis: 'x',
   from: 4,
-  to: 46,
+  to: 42,
   at: 64,
   preset: 'alley',
   traffic: { density: 0.55, seed: 9 },
@@ -193,7 +196,7 @@ for (const [label, tx, tz] of [
   ['cross east end', 84, 34],
   ['highway south end', 73, 74],
   ['alley west end', 6, 65],
-  ['alley east end', 44, 65],
+  ['alley east end', 40, 65],
   ['diner interior', 45, 25],
   ['garage drive aisle', 54, 48],
 ] as const) {
@@ -203,7 +206,7 @@ for (const [label, tx, tz] of [
   ['ave south end', 21, 72],
   ['cross east end', 84, 34],
   ['highway south end', 73, 74],
-  ['alley east end', 44, 65],
+  ['alley east end', 40, 65],
   ['garage drive aisle', 54, 48],
 ] as const) {
   if (!bruteReachable2x2(L, 21, 6, tx, tz, 0)) {
@@ -309,6 +312,126 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     );
     if (!hasPoliceVan) {
       issues.push(`chapter ch1: featured police van_kit was deleted (check intersection overlap)`);
+    }
+  }
+}
+
+// 8. Verify lay.roadBend() (dogleg / S-bend), sightlineBreaks chicane, and findLongStraightRoads() constraint
+{
+  // 8a. Bent S-road (> 140 m total length across 3 orthogonal legs): Brute-passable and 0 long straight roads
+  const bb = new LevelBuilder(72, 68, 1);
+  bb.walls(0, 0, 71, 67, WALL.BUILDING, 4.2);
+  const bl = new MapLayout(bb);
+  const bend = bl.roadBend({
+    id: 's_bend',
+    waypoints: [
+      [14, 6],
+      [14, 32],
+      [42, 32],
+      [42, 60],
+    ],
+    preset: 'street',
+    median: 'double-yellow',
+    traffic: { density: 0.35, seed: 42 },
+  });
+  if (bend.segments.length !== 3 || bend.corners.length !== 2) {
+    issues.push(`roadBend expected 3 segments & 2 corners (got ${bend.segments.length}/${bend.corners.length})`);
+  }
+  bb.start([[14, 7]]);
+  bb.gather({ x0: 40, z0: 56, x1: 44, z1: 60 }, { objective: 'Finish S-bend' });
+  const BL = new Level(bb.done({ id: 'bend_check', title: 'Bend', subtitle: '', intro: '' }));
+  if (!bruteReachable2x2(BL, 14, 7, 42, 58, 0)) {
+    issues.push(`Brute (2x2) cannot traverse lay.roadBend() S-bend`);
+  }
+  const bendLong = findLongStraightRoads(BL);
+  if (bendLong.length > 0) {
+    issues.push(`lay.roadBend() S-bend unexpectedly flagged ${bendLong.length} long straight road(s)`);
+  }
+
+  // 8b. Straight 160 m road WITH sightlineBreaks: Brute-passable and 0 long straight runs >= 80 m
+  const cb = new LevelBuilder(96, 20, 1);
+  cb.walls(0, 0, 95, 19, WALL.BUILDING, 4.2);
+  const cl = new MapLayout(cb);
+  cl.road({
+    id: 'chicaned_st',
+    axis: 'x',
+    from: 4,
+    to: 88,
+    at: 10,
+    preset: 'street',
+    sightlineBreaks: true,
+    traffic: { density: 0.3, seed: 11 },
+  });
+  cb.start([[6, 10]]);
+  cb.gather({ x0: 84, z0: 8, x1: 88, z1: 12 }, { objective: 'Cross chicaned street' });
+  const CL = new Level(cb.done({ id: 'chicane_check', title: 'Chicane', subtitle: '', intro: '' }));
+  if (!bruteReachable2x2(CL, 6, 10, 86, 10, 0)) {
+    issues.push(`Brute (2x2) cannot weave through sightlineBreaks chicane road`);
+  }
+  if (findLongStraightRoads(CL).length > 0) {
+    issues.push(`sightlineBreaks failed to break straight sightlines below 80 m`);
+  }
+
+  // 8c. Negative tests for all 3 straight-road thresholds: >= 160m (max 0), >= 120m (max 1), >= 80m (max 5)
+  {
+    // 1 run >= 160 m must warn
+    const nb = new LevelBuilder(96, 20, 1);
+    nb.walls(0, 0, 95, 19, WALL.BUILDING, 4.2);
+    const nl = new MapLayout(nb);
+    nl.road({ id: 'too_long', axis: 'x', from: 4, to: 88, at: 10, preset: 'street' });
+    nb.start([[6, 10]]);
+    nb.gather({ x0: 84, z0: 8, x1: 88, z1: 12 }, { objective: 'End' });
+    const nReport = validateChapter(new Level(nb.done({ id: 'neg_160', title: '', subtitle: '', intro: '' })));
+    if (!nReport.warnings.some((w) => w.includes('>= 160 m (max 0)'))) {
+      issues.push(`validateChapter failed to warn on >= 160 m straight road (max 0)`);
+    }
+  }
+  {
+    // 2 runs >= 120 m must warn (max 1)
+    const nb = new LevelBuilder(80, 40, 1);
+    nb.walls(0, 0, 79, 39, WALL.BUILDING, 4.2);
+    const nl = new MapLayout(nb);
+    nl.road({ id: 'st120_a', axis: 'x', from: 4, to: 68, at: 10, preset: 'street' });
+    nl.road({ id: 'st120_b', axis: 'x', from: 4, to: 68, at: 28, preset: 'street' });
+    nb.carve(34, 13, 37, 25, F.SIDEWALK);
+    nb.start([[6, 10]]);
+    nb.gather({ x0: 64, z0: 26, x1: 68, z1: 30 }, { objective: 'End' });
+    const nReport = validateChapter(new Level(nb.done({ id: 'neg_120', title: '', subtitle: '', intro: '' })));
+    if (!nReport.warnings.some((w) => w.startsWith('too many straight roads >= 120 m:'))) {
+      issues.push(`validateChapter failed to warn on 2 straight roads >= 120 m (max 1)`);
+    }
+  }
+  {
+    // 6 runs >= 80 m must warn (max 5); 5 runs (incl. 1 >= 120 m) must pass with 0 straight-road warnings
+    const nb = new LevelBuilder(80, 96, 1);
+    nb.walls(0, 0, 79, 95, WALL.BUILDING, 4.2);
+    const nl = new MapLayout(nb);
+    for (let k = 0; k < 6; k++) {
+      nl.road({ id: `st80_${k}`, axis: 'x', from: 4, to: 48, at: 10 + k * 14, preset: 'street' });
+      if (k > 0) nb.carve(24, 10 + (k - 1) * 14 + 3, 27, 10 + k * 14 - 3, F.SIDEWALK);
+    }
+    nb.start([[6, 10]]);
+    nb.gather({ x0: 44, z0: 78, x1: 48, z1: 82 }, { objective: 'End' });
+    const nReport = validateChapter(new Level(nb.done({ id: 'neg_80', title: '', subtitle: '', intro: '' })));
+    if (!nReport.warnings.some((w) => w.startsWith('too many straight roads >= 80 m:'))) {
+      issues.push(`validateChapter failed to warn on 6 straight roads >= 80 m (max 5)`);
+    }
+
+    // Positive boundary test: 1 run at 128 m + 4 runs at 88 m (= 5 total >= 80 m, 1 >= 120 m, 0 >= 160 m) -> 0 warnings
+    const pb = new LevelBuilder(80, 82, 1);
+    pb.walls(0, 0, 79, 81, WALL.BUILDING, 4.2);
+    const pl = new MapLayout(pb);
+    pl.road({ id: 'ok_120', axis: 'x', from: 4, to: 67, at: 10, preset: 'street' });
+    for (let k = 1; k < 5; k++) {
+      pl.road({ id: `ok_80_${k}`, axis: 'x', from: 4, to: 47, at: 10 + k * 14, preset: 'street' });
+      pb.carve(24, 10 + (k - 1) * 14 + 3, 27, 10 + k * 14 - 3, F.SIDEWALK);
+    }
+    pb.start([[6, 10]]);
+    pb.gather({ x0: 43, z0: 64, x1: 47, z1: 68 }, { objective: 'End' });
+    const pReport = validateChapter(new Level(pb.done({ id: 'ok_budget', title: '', subtitle: '', intro: '' })));
+    const roadWarns = pReport.warnings.filter((w) => w.includes('straight road'));
+    if (roadWarns.length > 0) {
+      issues.push(`valid road budget (5x >=80m, 1x >=120m, 0x >=160m) unexpectedly warned: ${roadWarns.join('; ')}`);
     }
   }
 }

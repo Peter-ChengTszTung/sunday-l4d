@@ -349,6 +349,143 @@ function checkPropSizes(L: Level, warnings: string[]): void {
   }
 }
 
+/** Straight unobstructed asphalt road corridor found by `findLongStraightRoads`. */
+export interface StraightRoadRun {
+  lv: number;
+  axis: 'x' | 'z';
+  start: number;
+  end: number;
+  c0: number;
+  c1: number;
+  width: number;
+  lengthTiles: number;
+  lengthMetres: number;
+}
+
+/** Map-design constraint thresholds for preventing (multiple) long straight roads. */
+export const LONG_ROAD_80M_TILES = 40; // 80 m unobstructed straight asphalt run
+export const LONG_ROAD_120M_TILES = 60; // 120 m unobstructed straight asphalt run
+export const LONG_ROAD_160M_TILES = 80; // 160 m unobstructed straight asphalt run
+export const MAX_ROADS_80M = 5; // >= 80 m: max 5 per chapter
+export const MAX_ROADS_120M = 1; // >= 120 m: max 1 per chapter
+export const MAX_ROADS_160M = 0; // >= 160 m: max 0 per chapter (must bend, chicane, or detour)
+
+/**
+ * Scan every storey for straight unobstructed F.ASPHALT corridors (width >= 2 tiles,
+ * unbroken by opaque walls, opaque vehicles/props, or doors) of length >= `minTiles`.
+ */
+export function findLongStraightRoads(
+  L: Level,
+  minTiles = LONG_ROAD_80M_TILES,
+): StraightRoadRun[] {
+  const { W, H, levels, def } = L;
+  const runs: StraightRoadRun[] = [];
+
+  for (let lv = 0; lv < levels; lv++) {
+    const off = lv * W * H;
+    const clear = (x: number, z: number): boolean => {
+      if (x < 0 || z < 0 || x >= W || z >= H) return false;
+      const n = off + z * W + x;
+      return def.floor[n] === F.ASPHALT && !def.opaque[n] && def.doorCell[n] < 0;
+    };
+
+    const addRun = (axis: 'x' | 'z', s: number, e: number, cross: number) => {
+      const len = e - s + 1;
+      if (len < minTiles) return;
+      const hit = runs.find(
+        (r) =>
+          r.lv === lv &&
+          r.axis === axis &&
+          cross <= r.c1 + 2 &&
+          cross >= r.c0 - 2 &&
+          s <= r.end &&
+          e >= r.start,
+      );
+      if (hit) {
+        hit.c0 = Math.min(hit.c0, cross);
+        hit.c1 = Math.max(hit.c1, cross);
+        hit.width = hit.c1 - hit.c0 + 1;
+        hit.start = Math.min(hit.start, s);
+        hit.end = Math.max(hit.end, e);
+        if (len > hit.lengthTiles) {
+          hit.lengthTiles = len;
+          hit.lengthMetres = len * TILE;
+        }
+      } else {
+        runs.push({
+          lv,
+          axis,
+          start: s,
+          end: e,
+          c0: cross,
+          c1: cross,
+          width: 1,
+          lengthTiles: len,
+          lengthMetres: len * TILE,
+        });
+      }
+    };
+
+    for (let z = 0; z < H; z++) {
+      let cur = 0,
+        s = 0;
+      for (let x = 0; x <= W; x++) {
+        if (clear(x, z)) {
+          if (!cur) s = x;
+          cur++;
+        } else {
+          if (cur >= minTiles) addRun('x', s, x - 1, z);
+          cur = 0;
+        }
+      }
+    }
+    for (let x = 0; x < W; x++) {
+      let cur = 0,
+        s = 0;
+      for (let z = 0; z <= H; z++) {
+        if (clear(x, z)) {
+          if (!cur) s = z;
+          cur++;
+        } else {
+          if (cur >= minTiles) addRun('z', s, z - 1, x);
+          cur = 0;
+        }
+      }
+    }
+  }
+
+  return runs
+    .filter((r) => r.width >= 2 && r.lengthTiles >= minTiles)
+    .sort((a, b) => b.lengthTiles - a.lengthTiles);
+}
+
+function checkLongStraightRoads(L: Level, warnings: string[]): void {
+  const runs80 = findLongStraightRoads(L, LONG_ROAD_80M_TILES);
+  if (!runs80.length) return;
+  const fmt = (r: StraightRoadRun) =>
+    `${r.axis}-axis@${r.c0}..${r.c1}[${r.start}..${r.end}]${r.lv ? ` lv${r.lv}` : ''} (${r.lengthMetres} m)`;
+  const runs160 = runs80.filter((r) => r.lengthTiles >= LONG_ROAD_160M_TILES);
+  const runs120 = runs80.filter((r) => r.lengthTiles >= LONG_ROAD_120M_TILES);
+
+  for (const r of runs160) {
+    warnings.push(
+      `long straight road ${fmt(r)} >= ${LONG_ROAD_160M_TILES * TILE} m (max ${MAX_ROADS_160M}): break with a bend (lay.roadBend), opaque pile-up/chicane (sightlineBreaks), or indoor detour`,
+    );
+  }
+  if (runs120.length > MAX_ROADS_120M) {
+    const sample = runs120.slice(0, 4).map(fmt).join(', ');
+    warnings.push(
+      `too many straight roads >= ${LONG_ROAD_120M_TILES * TILE} m: ${runs120.length} runs (max ${MAX_ROADS_120M}): ${sample}`,
+    );
+  }
+  if (runs80.length > MAX_ROADS_80M) {
+    const sample = runs80.slice(0, 6).map(fmt).join(', ');
+    warnings.push(
+      `too many straight roads >= ${LONG_ROAD_80M_TILES * TILE} m: ${runs80.length} runs (max ${MAX_ROADS_80M}): ${sample}`,
+    );
+  }
+}
+
 export function validateChapter(L: Level): ChapterReport {
   const def = L.def,
     { W, H, N } = L;
@@ -867,6 +1004,7 @@ export function validateChapter(L: Level): ChapterReport {
   checkTraps(L, errors, warnings);
   checkCh5(L, errors, warnings);
   checkPropSizes(L, warnings);
+  checkLongStraightRoads(L, warnings);
 
   const usedDoors = new Set(def.steps.flatMap((s) => [...s.opens, ...(s.bossOpens ?? [])]));
   // A lift may stay shut for good (a faulted car is set dressing); any other door that never opens is a mistake.

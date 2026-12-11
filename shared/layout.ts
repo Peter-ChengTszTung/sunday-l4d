@@ -21,8 +21,11 @@ import {
   buildIntersection,
   buildParkingDeck,
   buildRoad,
+  buildRoadBend,
   type IntersectionOpts,
   type ParkingDeckSpec,
+  type RoadBendHandle,
+  type RoadBendSpec,
   type RoadHandle,
   type RoadSpec,
 } from './roads';
@@ -377,6 +380,17 @@ export class MapLayout {
       z: spec.axis === 'z' ? h.to + 0.5 : spec.at + 0.5,
       lv: h.lv,
     });
+    return h;
+  }
+
+  /** Build a multi-segment bent road (L-turn, dogleg, S-bend) from orthogonal waypoints to avoid long straight corridors. */
+  roadBend(spec: RoadBendSpec): RoadBendHandle {
+    const h = buildRoadBend(this.b, spec);
+    for (const seg of h.segments) this.roads.set(seg.id, seg);
+    const first = spec.waypoints[0];
+    const last = spec.waypoints[spec.waypoints.length - 1];
+    this.anchors.set(`${spec.id}.start`, { x: first[0] + 0.5, z: first[1] + 0.5, lv: h.lv });
+    this.anchors.set(`${spec.id}.end`, { x: last[0] + 0.5, z: last[1] + 0.5, lv: h.lv });
     return h;
   }
 

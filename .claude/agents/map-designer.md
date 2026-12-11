@@ -22,6 +22,7 @@ Design principles:
 - Clear critical path with guide arrows at every decision point; optional side pockets reward exploration with pickups.
 - Alternate tension and release: open fights, tight chokepoints, a breather, then the holdout. Holdouts need multiple zombie entry routes and defensible-but-not-perfect cover.
 - Sightlines: long sightlines favour the rifle, tight interiors the shotgun — vary them. Avoid spots where zombies can't path to players (cheese spots).
+- **No multiple long straight roads (hard design rule):** cap unobstructed straight `F.ASPHALT` road corridors per chapter at **`>= 80 m` (40 tiles): max 5**, **`>= 120 m` (60 tiles): max 1**, and **`>= 160 m` (80 tiles): max 0**. Break longer stretches with L-turns/doglegs/S-bends (`lay.roadBend()` in `shared/roads.ts`), staggered opaque pile-ups/chicanes (`sightlineBreaks: true` on `lay.road()`), or an interior building detour. `npm run check:maps` (`findLongStraightRoads()` in `shared/validate.ts`) flags violations — new or reworked maps must have **zero** `long straight road` / `too many straight roads` warnings.
 - Lighting: lamps mark the path and landmarks; dark stretches are for the flashlight.
 - Resource pacing: medkits/ammo before hard sections, not after.
 

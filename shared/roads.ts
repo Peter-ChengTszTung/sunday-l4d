@@ -45,6 +45,38 @@ export interface RoadSpec {
   lampsEvery?: number;
   /** Optional parked traffic along lanes (always preserves >= 2-tile Brute clearance). */
   traffic?: RoadTrafficOpts;
+  /**
+   * Automatically insert alternating staggered opaque vehicle/crate chicanes to break long straight
+   * sightlines while preserving a >= 2-tile Brute-width S-weave lane.
+   * `true` uses a 18-tile (36 m) spacing; pass a number >= 12 for custom spacing in tiles.
+   */
+  sightlineBreaks?: boolean | number;
+}
+
+export interface RoadBendSpec {
+  id: string;
+  /** Ordered orthogonal [x, z] centreline waypoints (>= 2 points; >= 3 points creates L-turns, doglegs, S-bends). */
+  waypoints: readonly [number, number][];
+  lv?: number;
+  preset?: RoadPreset;
+  lanes?: number;
+  sidewalk?: [number, number];
+  median?: MedianKind;
+  guardrail?: GuardrailSide;
+  lampsEvery?: number;
+  traffic?: RoadTrafficOpts;
+  sightlineBreaks?: boolean | number;
+  /** Paint crosswalks + stop bars at interior 90-degree bends (default false). */
+  cornerCrosswalks?: boolean;
+  /** Place traffic signals at interior 90-degree bends (default false). */
+  cornerSignals?: boolean;
+}
+
+export interface RoadBendHandle {
+  id: string;
+  lv: number;
+  segments: RoadHandle[];
+  corners: Rect[];
 }
 
 export interface RoadHandle {
@@ -392,6 +424,72 @@ export function buildRoad(b: LevelBuilder, spec: RoadSpec): RoadHandle {
         if (sidewalkNeg) placeLampClear(c0 - 0.4, pos);
         if (sidewalkPos && pos + Math.floor(lampsEvery / 2) <= hi - 4) {
           placeLampClear(c1 + 1.4, pos + Math.floor(lampsEvery / 2));
+        }
+      }
+    }
+
+    // 6.5. Optional staggered opaque sightline-breaking chicanes (breaks long sniper lanes while keeping >= 2-tile Brute weave)
+    if (spec.sightlineBreaks && asphaltW >= 6) {
+      const step =
+        typeof spec.sightlineBreaks === 'number'
+          ? Math.max(12, Math.round(spec.sightlineBreaks))
+          : 18;
+      const baseOff = lv * b.W * b.H;
+      const firstPos = lo + Math.max(10, Math.floor(step * 0.75));
+      const vanSkins = ['delivery', 'dreamwell', 'police', 'ambulance'] as const;
+      let side = 0;
+      for (let basePos = firstPos; basePos <= hi - 6; basePos += step, side++) {
+        // Nudge around mid-block crosswalks rather than dropping the sightline break
+        let pos = -1;
+        for (const dp of [0, -4, 4, -6, 6]) {
+          const cand = basePos + dp;
+          if (cand < lo + 4 || cand > hi - 4) continue;
+          if (cwSet.has(cand) || cwSet.has(cand + 1)) continue;
+          pos = cand;
+          break;
+        }
+        if (pos < 0) continue;
+        // Clear any road median or adjacent shoulder guardrail barrier in this chicane band
+        // so props never overlap and 1-tile highway shoulders never get boxed in between barriers and vehicles.
+        const clearLo = c0 - (sidewalkNeg ? 1 : 0);
+        const clearHi = c1 + (sidewalkPos ? 1 : 0);
+        if (spec.axis === 'z')
+          b.clearPropsIn(clearLo, pos - 1, clearHi, pos + 2, lv, (p) => p.type === 'barrier');
+        else b.clearPropsIn(pos - 1, clearLo, pos + 2, clearHi, lv, (p) => p.type === 'barrier');
+
+        const canFit = (px: number, pz: number, pw: number, pd: number) => {
+          for (let zz = pz; zz < pz + pd; zz++)
+            for (let xx = px; xx < px + pw; xx++)
+              if (b.propCell[baseOff + zz * b.W + xx]) return false;
+          return true;
+        };
+
+        const negSide = side % 2 === 0;
+        if (asphaltW >= 10) {
+          // 11-tile avenue/highway: crosswise 8x2 bus + 1x1 crate blocks 9 tiles, leaving >= 2-tile Brute lane
+          const busC = negSide ? c0 : c1 - 7;
+          const crateC = negSide ? c0 + 8 : c1 - 8;
+          if (spec.axis === 'z') {
+            if (canFit(busC, pos, 8, 2)) b.prop('bus', busC, pos, 8, 2);
+            if (canFit(crateC, pos, 1, 1)) b.prop('crate', crateC, pos, 1, 1);
+          } else {
+            if (canFit(pos, busC, 2, 8)) b.prop('bus', pos, busC, 2, 8);
+            if (canFit(pos, crateC, 1, 1)) b.prop('crate', pos, crateC, 1, 1);
+          }
+        } else {
+          // 6-tile street: crosswise 3x1 van_kit + 1x1 crate blocks 4 tiles, leaving 2-tile Brute lane
+          const vanC = negSide ? c0 : c1 - 2;
+          const crateC = negSide ? c0 + 3 : c1 - 3;
+          const skin = vanSkins[side % vanSkins.length];
+          if (spec.axis === 'z') {
+            if (canFit(vanC, pos, 3, 1))
+              b.prop('van', vanC, pos, 3, 1, { rot: negSide ? E : WEST, look: 'van_kit', skin });
+            if (canFit(crateC, pos, 1, 1)) b.prop('crate', crateC, pos, 1, 1);
+          } else {
+            if (canFit(pos, vanC, 1, 3))
+              b.prop('van', pos, vanC, 1, 3, { rot: negSide ? S : N, look: 'van_kit', skin });
+            if (canFit(pos, crateC, 1, 1)) b.prop('crate', pos, crateC, 1, 1);
+          }
         }
       }
     }
@@ -780,6 +878,132 @@ export function buildParkingDeck(b: LevelBuilder, spec: ParkingDeckSpec): Rect {
     }
 
     return { x0, z0, x1, z1, lv };
+  } finally {
+    b.level(saved);
+  }
+}
+
+/**
+ * Build a multi-segment bent road (L-turn, dogleg, S-bend, or U-turn) from orthogonal `[x, z]` waypoints,
+ * welding every 90-degree elbow cleanly with outer sidewalk aprons so long straight corridors are avoided.
+ */
+export function buildRoadBend(b: LevelBuilder, spec: RoadBendSpec): RoadBendHandle {
+  if (spec.waypoints.length < 2) {
+    throw new Error(`RoadBend '${spec.id}' requires at least 2 waypoints`);
+  }
+  const preset: RoadPreset = spec.preset ?? 'street';
+  const def = PRESET_DEFAULTS[preset];
+  const lv = spec.lv ?? b.storey;
+  const saved = b.storey;
+  const lanes = spec.lanes !== undefined ? spec.lanes : def.lanes;
+  const asphaltW = spec.lanes !== undefined ? (lanes >= 4 ? 11 : lanes >= 2 ? 6 : 3) : def.asphaltW;
+  const halfLo = Math.floor((asphaltW - 1) / 2);
+  const halfHi = asphaltW - 1 - halfLo;
+  const [swNeg, swPos] = spec.sidewalk ?? def.sidewalk;
+
+  // Validate orthogonality and merge consecutive collinear segments
+  interface RawLeg {
+    axis: RoadAxis;
+    at: number;
+    start: number;
+    end: number;
+  }
+  const legs: RawLeg[] = [];
+  for (let i = 0; i < spec.waypoints.length - 1; i++) {
+    const [x0, z0] = spec.waypoints[i];
+    const [x1, z1] = spec.waypoints[i + 1];
+    if (x0 === x1 && z0 === z1) continue;
+    if (x0 !== x1 && z0 !== z1) {
+      throw new Error(
+        `RoadBend '${spec.id}' segment ${i} (${x0},${z0})->(${x1},${z1}) must be orthogonal`,
+      );
+    }
+    const axis: RoadAxis = x0 === x1 ? 'z' : 'x';
+    const at = axis === 'z' ? x0 : z0;
+    const start = axis === 'z' ? z0 : x0;
+    const end = axis === 'z' ? z1 : x1;
+    const prev = legs[legs.length - 1];
+    if (prev && prev.axis === axis && prev.at === at) {
+      prev.end = end;
+    } else {
+      legs.push({ axis, at, start, end });
+    }
+  }
+  if (!legs.length) {
+    throw new Error(`RoadBend '${spec.id}' has no non-zero segments`);
+  }
+
+  try {
+    b.level(lv);
+    const segments: RoadHandle[] = [];
+    for (let i = 0; i < legs.length; i++) {
+      const leg = legs[i];
+      const forward = leg.end >= leg.start;
+      let lo = Math.min(leg.start, leg.end);
+      let hi = Math.max(leg.start, leg.end);
+      // Extend interior elbow ends to the far asphalt edge of the joining perpendicular leg
+      if (i > 0) {
+        if (forward) lo -= halfLo;
+        else hi += halfHi;
+      }
+      if (i < legs.length - 1) {
+        if (forward) hi += halfHi;
+        else lo -= halfLo;
+      }
+      const seg = buildRoad(b, {
+        id: `${spec.id}_${i}`,
+        axis: leg.axis,
+        from: lo,
+        to: hi,
+        at: leg.at,
+        lv,
+        preset,
+        lanes: spec.lanes,
+        sidewalk: spec.sidewalk,
+        median: spec.median,
+        guardrail: spec.guardrail,
+        lampsEvery: spec.lampsEvery,
+        sightlineBreaks: spec.sightlineBreaks,
+        traffic: spec.traffic
+          ? {
+              ...spec.traffic,
+              dir: undefined, // auto-orient per segment axis
+              seed: (spec.traffic.seed ?? 17) + i * 31,
+            }
+          : undefined,
+      });
+      segments.push(seg);
+    }
+
+    // Weld each 90-degree elbow and fill the outer sidewalk corner apron
+    const corners: Rect[] = [];
+    const baseOff = lv * b.W * b.H;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const sA = segments[i];
+      const sB = segments[i + 1];
+      const box = buildIntersection(b, sA, sB, {
+        crosswalks: spec.cornerCrosswalks ?? false,
+        signals: spec.cornerSignals ?? false,
+        stopBars: spec.cornerCrosswalks ?? false,
+      });
+      // Complete any missing outer corner sidewalk tiles around the elbow
+      if (swNeg > 0 || swPos > 0) {
+        const ax0 = Math.max(0, box.x0 - swNeg);
+        const az0 = Math.max(0, box.z0 - swNeg);
+        const ax1 = Math.min(b.W - 1, box.x1 + swPos);
+        const az1 = Math.min(b.H - 1, box.z1 + swPos);
+        for (let z = az0; z <= az1; z++) {
+          for (let x = ax0; x <= ax1; x++) {
+            if (b.floor[baseOff + z * b.W + x] === F.NONE) {
+              b.carve(x, z, x, z, F.SIDEWALK);
+            }
+          }
+        }
+      }
+      corners.push(box);
+    }
+
+    return { id: spec.id, lv, segments, corners };
   } finally {
     b.level(saved);
   }

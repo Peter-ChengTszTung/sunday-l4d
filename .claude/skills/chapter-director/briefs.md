@@ -18,7 +18,7 @@ A phase 2 agent knows only its brief and the files it reads. Every brief has the
 The specifics each role tends to miss. The agent's own definition covers the rest.
 
 - **map-designer**: copies objective, radio, note and label text verbatim from the brief; every stretch hits the
-  brief's stretch table (`shared/validate.ts` critical path); runs `check:maps`, `check:traps`, `check:bursts`,
+  brief's stretch table (`shared/validate.ts` critical path); respects the straight-road budget (`>= 80 m` max 5, `>= 120 m` max 1, `>= 160 m` max 0 — 0 straight-road warnings in `check:maps` via `lay.roadBend()`, `sightlineBreaks: true`, or interior detours); runs `check:maps`, `check:traps`, `check:bursts`,
   `check:gates`, then `npm run bake:cull <index>` and `check:cull`; places the hero props where the brief puts the
   story beats; reviews its own shot list in `client/tools/level.html?ch=<index>`. Its **Read first** names the
   art director's look spec; it builds with the existing prop kit, marks stand-ins `// PROP REQUEST: <name>`, and ends

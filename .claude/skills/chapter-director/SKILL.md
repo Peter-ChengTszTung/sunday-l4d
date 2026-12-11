@@ -28,7 +28,7 @@ its owner with the exact failure.
    every step with its kind, objective text, radio lines, notes and labels, and where it happens; safe rooms and
    checkpoints; the stretch table. `map-designer` reviews it for flow and length; `game-designer` for fun and scope.
    *Gate:* every step has a kind, objective, radio and a place; every stretch between safe rooms meets the campaign's
-   length rule; every new mechanic, enemy, prop and sound in the brief is on a list with an owner.
+   length rule; outdoor routes respect the straight-road budget (`>= 80 m`: max 5, `>= 120 m`: max 1, `>= 160 m`: max 0 per chapter — break longer stretches with `lay.roadBend()`, opaque chicanes/`sightlineBreaks`, or indoor detours); every new mechanic, enemy, prop and sound in the brief is on a list with an owner.
 
 3. **Contract and phase 1.** Write `docs/chN-contract.md` from [contract-template.md](contract-template.md), then
    land phase 1 yourself (or with one agent): types, wire protocol, builder API, validator rules, a small placeholder
