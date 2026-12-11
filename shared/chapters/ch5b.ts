@@ -208,9 +208,10 @@ export function build() {
   b.walls(60, 109, 61, 118, WALL.ROCK, 1.4); // the low rock east of the middle bend
   // Leg 2: the ramp down, and the bends and leg 3 on the ground.
   b.stairs(10, 105, 53, 108, '-x', F.ASPHALT);
-  b.carve(54, 105, 59, 118, F.ASPHALT); // bend E2
+  b.carve(54, 105, 59, 118, F.CONCRETE); // bend E2 (concrete hairpin turn apron)
   b.carve(10, 114, 53, 118, F.ASPHALT); // leg 3
-  b.carve(4, 114, 9, 128, F.ASPHALT); // bend W3, down to the coast road
+  b.paint(44, 114, 47, 117, F.DIRT); // earth & gorse dragged across leg 3 by Lou's furrow
+  b.carve(4, 114, 9, 128, F.CONCRETE); // bend W3, down to the coast road (concrete hairpin apron)
   b.paint(10, 118, 59, 118, F.SIDEWALK);
   // Hill-road dressing on the ground: cars facing every way, a Snoozle alarm, Lou's furrow across the bottom leg.
   b.alarmCar(34, 116, 2, 1, { color: CARS[3] });
@@ -228,11 +229,6 @@ export function build() {
     [9.6, 120],
   ])
     b.lamp(x, z);
-  // Sightline-breaking chicane on Leg 3 west of alarm car (34,116) (splits 112 m into <= 68 m, >= 2-tile Brute weave)
-  b.prop('crate', 26, 114, 1, 1);
-  b.prop('crate', 26, 115, 1, 1);
-  b.prop('crate', 30, 116, 1, 1);
-  b.prop('crate', 30, 117, 1, 1);
   b.label('ROUTE 9', 32, 116, 18, CREAM, WEST);
 
   b.level(1);
@@ -251,14 +247,11 @@ export function build() {
   });
   // Leg 1, the portal apron at its east end (an overlook over the scrub toward the motel), and bend W1.
   b.carve(10, 96, 68, 100, F.ASPHALT);
+  b.paint(58, 96, 68, 100, F.CONCRETE); // east portal concrete apron
+  b.paint(44, 97, 47, 100, F.DIRT); // earth & gorse dragged across leg 1 by Lou's furrow
   b.paint(10, 96, 59, 96, F.SIDEWALK);
-  b.carve(4, 96, 9, 108, F.ASPHALT);
+  b.carve(4, 96, 9, 108, F.CONCRETE); // bend W1 concrete hairpin apron
   b.label('EAST PORTAL', 63.5, 97.4, 10, GOLD, S);
-  // Sightline-breaking chicane on Leg 1 (lv 1, splits 130 m into <= 72 m, >= 2-tile Brute weave)
-  b.prop('crate', 32, 97, 1, 1);
-  b.prop('crate', 32, 98, 1, 1);
-  b.prop('crate', 37, 99, 1, 1);
-  b.prop('crate', 37, 100, 1, 1);
   b.label('ROUTE 9', 34, 98, 18, CREAM, WEST);
   // The east portal control room (start safe room): a little control block on the apron's seaward side, its window on
   // the coast.
@@ -378,7 +371,11 @@ export function build() {
     signals: false,
     lampsEvery: 0,
   });
-  b.roadMarking({ kind: 'median', lv: 0, x0: 72, z0: 133, x1: 116, z1: 133, axis: 'x' });
+  // Coastal sea-wall concrete bridge deck, steps/coach apron, and Sandy's seafront promenade apron
+  b.paint(28, 130, 35, 136, F.CONCRETE);
+  b.paint(55, 130, 62, 136, F.CONCRETE);
+  b.paint(100, 130, 118, 136, F.CONCRETE);
+  b.roadMarking({ kind: 'median', lv: 0, x0: 72, z0: 133, x1: 99, z1: 133, axis: 'x' });
   b.paint(10, 129, 197, 129, F.SIDEWALK);
   b.paint(4, 137, 197, 137, F.SIDEWALK);
   // The sea wall: a low stone wall, with one flight of steps down to the sand just short of the coach: a three-tile
@@ -441,12 +438,6 @@ export function build() {
   car(14, 131, 1, 2, 3);
   car(40, 130, 2, 1, 6);
   b.pick('ammo', 46, 130);
-  // Sightline-breaking coastal chicane east of alarm car (24,134) (splits 110 m into <= 64 m)
-  b.prop('van', 31, 130, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
-  b.prop('crate', 31, 133, 1, 1);
-  b.prop('crate', 35, 134, 1, 1);
-  b.prop('crate', 35, 135, 1, 1);
-  b.prop('crate', 35, 136, 1, 1);
   b.label('COAST ROAD', 30, 133, 22, CREAM, E);
   for (const x of [16, 34, 52]) b.lamp(x, 128.9);
   // The beach: soft sand, deckchairs, dressing gowns and slippers trailing down to the water, beach huts on stilts and
@@ -550,7 +541,7 @@ export function build() {
   b.lamp(100.6, 141);
   b.label('BEACH SHOP', 107.5, 136.4, 10, GOLD, S);
   // The lay-by: a bulge of the road toward the sea, with the coin telescope pointed at Pillow Point.
-  b.carve(111, 138, 118, 140, F.ASPHALT);
+  b.carve(111, 138, 118, 140, F.CONCRETE);
   b.fill(111, 141, 119, 141);
   b.fill(119, 138, 119, 140);
   b.walls(111, 138, 119, 141, WALL.ROCK, 1.1);
@@ -574,11 +565,6 @@ export function build() {
   later.push(() => b.hide(100, 134, '-x'));
   b.alarmCar(86, 131, 2, 1, { color: CARS[2] });
   for (const x of [76, 94, 112]) b.lamp(x, 128.9);
-  // Mid Coast Road S-chicane (clear of hides 78,135 & 100,134 and alarm car 86,131; splits 226 m & 100 m)
-  b.prop('van', 91, 131, 1, 3, { rot: S, look: 'van_kit', skin: 'dreamwell' });
-  b.prop('crate', 95, 134, 1, 1);
-  b.prop('crate', 95, 135, 1, 1);
-  b.prop('crate', 95, 136, 1, 1);
   b.label('ROUTE 9', 90, 133, 22, CREAM, E);
 
   // ------------------------------------------------------------------
@@ -629,14 +615,12 @@ export function build() {
     });
   b.alarmCar(166, 132, 2, 1, { color: CARS[2] });
   car(168, 132, 2, 1, 3);
-  // Forty Winks front road S-chicane (z=133..136 is 4 tiles wide; splits east Coast Road into <= 76 m)
-  b.prop('crate', 142, 133, 1, 1);
-  b.prop('crate', 142, 134, 1, 1);
-  b.prop('crate', 146, 135, 1, 1);
-  b.prop('crate', 146, 136, 1, 1);
+  // Forty Winks Motel front forecourt concrete apron
+  b.paint(145, 132, 158, 136, F.CONCRETE);
   b.label('FORTY WINKS MOTEL', 150.5, 134.6, 20, GOLD, S);
   // The car park's entrance, chained and boxed in (its sign on posts behind the two cars), and the rockfall.
   b.carve(173, 129, 178, 137, F.ASPHALT);
+  b.paint(173, 129, 178, 129, F.CONCRETE); // concrete driveway apron at the chained car park entrance
   b.deco('lightbox', 176.5, 129, {
     rot: S,
     y: 1.7,
@@ -1299,6 +1283,7 @@ export function build() {
   // across it, and the highways depot whose mess room is the safe room.
   lay.zone('j12_yard', { x: 10, z: 59, w: 54, d: 34, floor: F.ASPHALT, dressing: 'industrial' });
   b.paint(10, 70, 63, 73, F.CONCRETE);
+  b.paint(25, 59, 36, 92, F.CONCRETE); // Guard roadblock checkpoint & convoy staging slab
   bldg(48, 80, 63, 92, 6); // the depot's salt barn
   bldg(37, 81, 47, 90, STOREY); // the depot office block
   lay.zone('j12_mess', { x: 38, z: 82, w: 9, d: 8, floor: F.SAFE, dressing: 'industrial' });
@@ -1363,7 +1348,7 @@ export function build() {
     x1: 63,
     z1: 75,
     lv: 1,
-    floor: F.ASPHALT,
+    floor: F.CONCRETE,
     openSides: ['south'],
     pillars: false,
     cover: false,
@@ -1403,7 +1388,22 @@ export function build() {
   b.carve(20, 16, R9, 29, F.DIRT); // north dunes
   b.carve(20, 40, DX + 90, 53, F.DIRT); // south dunes
   b.carve(20, 30, R9, 39, F.ASPHALT); // Route 9
-  b.roadMarking({ kind: 'median', lv: 0, x0: 22, z0: 35, x1: R9 - 2, z1: 35, axis: 'x' });
+  // Coastal dune-culvert concrete bridge decks breaking the long highway asphalt structurally (flat open floor for convoy)
+  for (const [x0, x1] of [
+    [54, 61],
+    [92, 99],
+    [130, 137],
+    [166, 173],
+  ] as const)
+    b.paint(x0, 31, x1, 38, F.CONCRETE);
+  for (const [x0, x1] of [
+    [22, 53],
+    [62, 91],
+    [100, 129],
+    [138, 165],
+    [174, R9 - 2],
+  ] as const)
+    b.roadMarking({ kind: 'median', lv: 0, x0, z0: 35, x1, z1: 35, axis: 'x' });
   b.paint(20, 30, R9, 30, F.SIDEWALK);
   b.paint(20, 39, R9, 39, F.SIDEWALK);
   b.carve(26, 40, 34, 57, F.ASPHALT); // the J12 slip road
@@ -1477,24 +1477,6 @@ export function build() {
   // The jackknifed lorry closes the main carriageway east of the weigh lane's turn.
   b.prop('truck', DX + 98, 30, 2, 6, { color: 0xe8e3f0 });
   b.prop('container', DX + 98, 36, 2, 4, { color: 0xc8324b });
-  // Route 9 escort highway wrecks paired with 4 smooth cosine convoy S-weaves (breaks 346 m into blocks <= 76 m;
-  // convoy runs z=34.5 (z=33..35 clear) between weaves and z=37.0 (z=36..38 clear) around north wrecks z=31..35).
-  for (const [x0, x1] of [
-    [50, 68],
-    [87, 105],
-    [124, 142],
-    [160, 178],
-  ]) {
-    b.clearPropsIn(x0, 36, x1, 38, 0, (p) => p.type === 'car');
-  }
-  for (const x of [58, 95, 132, 168]) {
-    b.prop('van', x, 31, 1, 3, { rot: S, look: 'van_kit', skin: x % 2 ? 'dreamwell' : 'delivery' });
-    b.prop('crate', x, 34, 1, 1);
-    b.prop('crate', x, 35, 1, 1);
-  }
-  for (const x of [40, 77, 114, 154]) {
-    b.prop('van', x, 36, 1, 3, { rot: N, look: 'van_kit', skin: x % 4 === 0 ? 'police' : 'ambulance' });
-  }
   b.label('ROUTE 9', 60, 34.5, 26, CREAM, E);
   b.label('ROUTE 9', 140, 34.5, 26, CREAM, E);
   b.pick('ammo', 34, 41);
@@ -1538,7 +1520,7 @@ export function build() {
   // and the exit gate that only opens when the scale reads zero.
   b.carve(DX + 93, 43, DX + 140, 49, F.ASPHALT);
   fence(DX + 97, 40, DX + 140, 42, 2.4); // between the weigh lane and the main carriageway
-  b.paint(DX + 117, 45, DX + 124, 47, F.CONCRETE);
+  b.paint(DX + 117, 43, DX + 124, 49, F.CONCRETE); // full-width concrete scale pad
   b.label('SCALE', DX + 120.5, 44.2, 12, GOLD, E);
   b.label('WEIGH STATION', DX + 104, 46, 16, CREAM, E);
   b.carve(DX + 104, 50, DX + 118, 55, F.DIRT);
@@ -1673,8 +1655,9 @@ export function build() {
   //  43 BBBBBB|E 6 ##                                                          |   E: weigh exit
   //  52 BBBBBB   8 ##
   b.carve(DX + 100, 12, DX + 158, 39, F.ASPHALT); // the main carriageway (lane A)
-  b.carve(DX + 141, 40, DX + 158, 52, F.ASPHALT); // the exit road (lane B) and the merge
-  b.carve(DX + 159, 9, DX + 217, 52, F.ASPHALT); // the plaza
+  b.paint(DX + 128, 12, DX + 134, 39, F.CONCRETE); // toll-approach gantry concrete slab
+  b.carve(DX + 141, 40, DX + 158, 52, F.CONCRETE); // the weigh-exit merge apron (lane B)
+  b.carve(DX + 159, 9, DX + 217, 52, F.CONCRETE); // the reinforced concrete toll plaza apron
   for (const [x, z, k] of [
     [108, 14, 0],
     [116, 33, 3],
@@ -1689,43 +1672,6 @@ export function build() {
     car(DX + x, z, 2, 1, k);
   b.prop('truck', DX + 128, 28, 4, 2, { color: 0xe8e3f0 });
   b.prop('van', DX + 104, 22, 2, 1, { look: 'van_kit', skin: 'delivery' });
-  // Staggered Lane A highway-jam pile-ups across 3 offset columns (breaks 236 m east-west & 82-88 m north-south apron lanes; >= 3-tile zombie gaps)
-  for (const [ox, z0, z1] of [
-    [120, 12, 22],
-    [120, 26, 36],
-    [136, 18, 28],
-    [136, 32, 39],
-    [152, 12, 19],
-    [152, 23, 33],
-    [152, 37, 45],
-    [156, 46, 52],
-  ] as const) {
-    for (let z = z0; z <= z1; z++) b.prop('crate', DX + ox, z, 1, 1);
-  }
-  // Horizontal jam rows in Lane A & south apron flanks breaking the 82-88 m north-south runs off the gun-to-booths line
-  for (let ox = 141; ox <= 168; ox++) if (ox % 5 !== 0) b.prop('crate', DX + ox, 30, 1, 1);
-  b.prop('van', DX + 145, 30, 3, 1, { rot: E, look: 'van_kit', skin: 'delivery' });
-  b.prop('van', DX + 160, 30, 3, 1, { rot: WEST, look: 'van_kit', skin: 'police' });
-  b.prop('van', DX + 180, 42, 3, 1, { rot: E, look: 'van_kit', skin: 'ambulance' });
-  b.prop('crate', DX + 183, 42, 1, 1);
-  b.prop('crate', DX + 184, 42, 1, 1);
-  // Staggered south-apron cover south of the fuel island (z=37..52, well off the z=26..36 island & gun arc)
-  b.prop('crate', DX + 166, 22, 1, 1);
-  b.prop('crate', DX + 166, 23, 1, 1);
-  b.prop('crate', DX + 180, 37, 1, 1);
-  b.prop('crate', DX + 180, 38, 1, 1);
-  b.prop('crate', DX + 180, 41, 1, 1);
-  b.prop('crate', DX + 192, 39, 1, 1);
-  b.prop('crate', DX + 192, 40, 1, 1);
-  b.prop('crate', DX + 192, 43, 1, 1);
-  b.prop('crate', DX + 192, 44, 1, 1);
-  for (let z = 45; z <= 48; z++) b.prop('crate', DX + 190, z, 1, 1);
-  for (let z = 49; z <= 52; z++) b.prop('crate', DX + 195, z, 1, 1);
-  // Weigh-lane shoulder bollards outside the convoy's z=45..47 track (breaks the two 96 m shoulders z=43..44 & 48..49)
-  b.prop('crate', DX + 112, 43, 1, 1);
-  b.prop('crate', DX + 112, 44, 1, 1);
-  b.prop('crate', DX + 115, 48, 1, 1);
-  b.prop('crate', DX + 115, 49, 1, 1);
   b.label('ROUTE 9', DX + 130, 24, 22, CREAM, E);
   // The booths, each on its kerbed island: a low kerb (cover) either side of a booth.
   const booths = [12, 16, 20, 24, 35, 39, 43, 47];
@@ -1781,7 +1727,7 @@ export function build() {
   // The fuel island under its canopy. The convoy itself pulls up along it when the weigh-in is done (the 5.32 park,
   // below): the No. 9 at the front (east), its door side to the pump, the two Guard trucks behind it, the rear truck
   // right at the back of the gun's nest. Its footprint (z 28-30, x DX+188 to DX+202) is kept clear of props.
-  b.paint(DX + 187, 26, DX + 204, 36, F.CONCRETE);
+  b.paint(DX + 187, 26, DX + 204, 36, F.SIDEWALK);
   b.mount('minigun', DX + 187, 29, '-x');
   for (const [x, z] of [
     [189, 26],
@@ -2252,26 +2198,9 @@ export function build() {
   });
   // The convoy: the No. 9 leads, two Guard trucks follow. Parked at the roadblock from the start, facing north.
   // Every corner is a quarter arc of gentle vertices (22.5 degrees each), so the convoy eases round instead of swinging.
-  /** Smooth cosine S-weave along Route 9 (<= 16 deg per vertex): shifts z=34.5 -> z=37.0 across [x0..x1]. */
-  const weaveR9 = (x0: number, x1: number): [number, number][] => [
-    [x0, 34.5],
-    [x0 + 1.5, 34.87],
-    [x0 + 3, 35.75],
-    [x0 + 4.5, 36.63],
-    [x0 + 6, 37.0],
-    [x1 - 6, 37.0],
-    [x1 - 4.5, 36.63],
-    [x1 - 3, 35.75],
-    [x1 - 1.5, 34.87],
-    [x1, 34.5],
-  ];
   const convoyTrack: [number, number][] = [
     [30.5, 80.5],
     ...arc(34.5, 38.5, 4, Math.PI, Math.PI * 1.5), // up the slip road, turning east onto Route 9
-    ...weaveR9(50.5, 67.5),
-    ...weaveR9(87.5, 104.5),
-    ...weaveR9(124.5, 141.5),
-    ...weaveR9(160.5, 177.5),
     ...arc(DX + 91.5, 38.5, 4, -Math.PI / 2, 0), // east along Route 9, turning south into the weigh lane
     ...arc(DX + 98.5, 43.5, 3, Math.PI, Math.PI / 2), // south, turning east along the weigh lane
     [DX + 120.5, 46.5], // the bus on the scale (the escort's end)
