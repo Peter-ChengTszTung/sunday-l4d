@@ -60,6 +60,39 @@ export const isIndoor = (f: number): boolean =>
 export const WALL = { BUILDING: 0, ROCK: 1, HEDGE: 2, FENCE: 3, SCRAP: 4 } as const;
 export type WallKind = (typeof WALL)[keyof typeof WALL];
 
+/**
+ * 45° bevel cut on a solid wall cell. Each non-zero kind names the corner that is cut away (walkable),
+ * so the solid triangle occupies the opposite half of the tile.
+ * In tile-local coordinates u = x - tx * TILE, v = z - tz * TILE (W = -x, E = +x, N = -z, S = +z):
+ * - NW (1): NW corner (0, 0) is cut/walkable; solid triangle is SE half (u + v >= TILE), outward normal (-1, -1)/√2.
+ * - NE (2): NE corner (TILE, 0) is cut/walkable; solid triangle is SW half (u <= v), outward normal (+1, -1)/√2.
+ * - SW (3): SW corner (0, TILE) is cut/walkable; solid triangle is NE half (v <= u), outward normal (-1, +1)/√2.
+ * - SE (4): SE corner (TILE, TILE) is cut/walkable; solid triangle is NW half (u + v <= TILE), outward normal (+1, +1)/√2.
+ */
+export const BEVEL = { NONE: 0, NW: 1, NE: 2, SW: 3, SE: 4 } as const;
+export type BevelKind = (typeof BEVEL)[keyof typeof BEVEL];
+
+const INV_SQRT2 = Math.SQRT1_2;
+/** Outward unit normal (pointing from solid triangle into cut/walkable half) per BevelKind. */
+const BEVEL_NX = [0, -INV_SQRT2, INV_SQRT2, -INV_SQRT2, INV_SQRT2];
+const BEVEL_NZ = [0, -INV_SQRT2, -INV_SQRT2, INV_SQRT2, INV_SQRT2];
+
+/** Signed distance (metres) from a bevel's 45° diagonal face into its walkable side for tile-local (u, v). */
+function bevelSignedDist(kind: BevelKind, u: number, v: number): number {
+  switch (kind) {
+    case BEVEL.NW:
+      return (TILE - (u + v)) * INV_SQRT2;
+    case BEVEL.NE:
+      return (u - v) * INV_SQRT2;
+    case BEVEL.SW:
+      return (v - u) * INV_SQRT2;
+    case BEVEL.SE:
+      return (u + v - TILE) * INV_SQRT2;
+    default:
+      return -Infinity;
+  }
+}
+
 /** Ramp directions (the way the floor rises): +x, -x, +z, -z. 0 = flat. */
 export const RAMP = { NONE: 0, PX: 1, NX: 2, PZ: 3, NZ: 4 } as const;
 export type RampDir = '+x' | '-x' | '+z' | '-z';
@@ -757,7 +790,21 @@ export interface ChapterDef {
   facadeOverrides?: FacadeOverride[];
   /** Explicit road & parking floor markings (client-only; painted by ground.ts with zero extra draw calls). */
   roadMarkings?: RoadMarking[];
+  /** Optional 45° bevel mask per node (BEVEL values; same node indexing lv * W * H + z * W + x). Absent when unused. */
+  bevel?: Uint8Array;
+  /** Optional spline road centrelines for smooth curved Canvas2D ground rendering (client-only). */
+  roadSplines?: RoadSpline[];
   theme: Theme;
+}
+export interface RoadSpline {
+  id: string;
+  lv: number;
+  /** Densely sampled centreline points in tile coordinates ([tx, tz], ~0.5-tile spacing). */
+  samples: readonly [number, number][];
+  asphaltHalfW: number;
+  sidewalkHalfW: number;
+  median: 'none' | 'double-yellow' | 'barrier';
+  preset: 'alley' | 'street' | 'avenue' | 'highway';
 }
 export type RoadMarking =
   | {
@@ -1109,6 +1156,9 @@ export class LevelBuilder {
   readonly areaOverrides: AreaOverride[] = [];
   readonly facadeOverrides: FacadeOverride[] = [];
   readonly roadMarkings: RoadMarking[] = [];
+  readonly roadSplines: RoadSpline[] = [];
+  /** Lazily allocated 45° bevel mask per node (only allocated if `bevel()` is called with a non-NONE kind). */
+  private _bevel?: Uint8Array;
   spawns: Vec2[] = [];
   startCell = { x: 0, z: 0, lv: 0 };
   theme: Theme = DEFAULT_THEME;
@@ -1192,6 +1242,7 @@ export class LevelBuilder {
       this.touched[i] = 1;
       this.ramp[i] = 0;
       this.ladderCell[i] = 0;
+      if (this._bevel) this._bevel[i] = BEVEL.NONE;
     });
     return this;
   }
@@ -1213,6 +1264,7 @@ export class LevelBuilder {
       this.touched[i] = 1;
       this.ramp[i] = 0;
       this.ladderCell[i] = 0;
+      if (this._bevel) this._bevel[i] = BEVEL.NONE;
       if (this.lv > 0) this.wallH[i] = this.baseY + STOREY;
     });
     return this;
@@ -1232,6 +1284,7 @@ export class LevelBuilder {
       this.touched[i] = 1;
       this.ramp[i] = 0;
       this.ladderCell[i] = 0;
+      if (this._bevel) this._bevel[i] = BEVEL.NONE;
     });
     return this;
   }
@@ -2153,6 +2206,7 @@ export class LevelBuilder {
           this.air[i] = 0;
           this.wallH[i] = 0;
           this.wallKind[i] = this.wallKind[below];
+          if (this._bevel) this._bevel[i] = this._bevel[below];
           top[i] = top[below];
         } else {
           this.floor[i] = F.NONE;
@@ -2366,6 +2420,25 @@ export class LevelBuilder {
     return this;
   }
 
+  /**
+   * Cut a 45° bevel on solid wall cell `(x, z)` on storey `lv` (defaults to current storey).
+   * Lazily allocates the bevel array so chapters that never use bevels pay zero memory.
+   */
+  bevel(x: number, z: number, kind: BevelKind, lv = this.lv): void {
+    const i = this.idx(x, z, lv);
+    if (kind === BEVEL.NONE) {
+      if (this._bevel) this._bevel[i] = BEVEL.NONE;
+      return;
+    }
+    if (!this._bevel) this._bevel = new Uint8Array(this.WH * this.levels);
+    this._bevel[i] = kind;
+  }
+
+  /** Register a spline road centreline for smooth curved ground rendering (client-only). */
+  roadSpline(s: RoadSpline): void {
+    this.roadSplines.push(s);
+  }
+
   done(meta: {
     id: string;
     title: string;
@@ -2420,6 +2493,8 @@ export class LevelBuilder {
       ...(this.areaOverrides.length ? { areaOverrides: this.areaOverrides } : {}),
       ...(this.facadeOverrides.length ? { facadeOverrides: this.facadeOverrides } : {}),
       ...(this.roadMarkings.length ? { roadMarkings: this.roadMarkings } : {}),
+      ...(this._bevel ? { bevel: this._bevel } : {}),
+      ...(this.roadSplines.length ? { roadSplines: this.roadSplines } : {}),
     };
   }
 }
@@ -2527,6 +2602,12 @@ export class Level {
   /** Tile (tx,tz) on storey lv is out of bounds, solid or a closed door. */
   solidAt(tx: number, tz: number, open: number, lv = 0): boolean {
     return !this.inBounds(tx, tz) || this.blocked(this.node(tx, tz, lv), open);
+  }
+  /** 45° bevel kind on tile (tx, tz) on storey lv (BEVEL.NONE when un-bevelled or out of bounds). */
+  bevelAt(tx: number, tz: number, lv = 0): BevelKind {
+    const bv = this.def.bevel;
+    if (!bv || !this.inBounds(tx, tz) || lv < 0 || lv >= this.levels) return BEVEL.NONE;
+    return bv[lv * this.WH + tz * this.W + tx] as BevelKind;
   }
   isLadder(n: number): boolean {
     return this.def.ladder[n] === 1;
@@ -2702,6 +2783,67 @@ export class Level {
     return false;
   }
   /**
+   * True when tile `(tx, tz)` on the storey of `y` has a 45° bevel and the circle `(x, z, r)` lies
+   * completely on the cut/walkable side of its diagonal half-plane.
+   */
+  private bevelClear(
+    tx: number,
+    tz: number,
+    y: number,
+    x: number,
+    z: number,
+    r: number,
+    bv: Uint8Array,
+  ): boolean {
+    if (!this.inBounds(tx, tz)) return false;
+    const lv = this.storeyOf(y);
+    if (Math.abs(lv * STOREY - y) > STEP_UP) return false;
+    const kind = bv[lv * this.WH + tz * this.W + tx] as BevelKind;
+    if (!kind) return false;
+    return bevelSignedDist(kind, x - tx * TILE, z - tz * TILE) >= r;
+  }
+  /**
+   * Push a circle `(x, z, r)` out of any overlapping 45° bevel half-planes on storey `lv`.
+   * Returns the adjusted `[px, pz]` if any bevel pushed the circle, or `null` otherwise.
+   */
+  private pushOutBevel(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    bv: Uint8Array,
+  ): [number, number] | null {
+    const lv = this.storeyOf(y);
+    if (Math.abs(lv * STOREY - y) > STEP_UP) return null;
+    const off = lv * this.WH;
+    let px = x,
+      pz = z,
+      pushed = false;
+    for (let iter = 0; iter < 2; iter++) {
+      let moved = false;
+      const x0 = cellOf(px - r),
+        x1 = cellOf(px + r),
+        z0 = cellOf(pz - r),
+        z1 = cellOf(pz + r);
+      for (let tz = z0; tz <= z1; tz++)
+        for (let tx = x0; tx <= x1; tx++) {
+          if (!this.inBounds(tx, tz)) continue;
+          const kind = bv[off + tz * this.W + tx] as BevelKind;
+          if (!kind) continue;
+          const d = bevelSignedDist(kind, px - tx * TILE, pz - tz * TILE);
+          if (d < r) {
+            const pen = r - d + 1e-4;
+            px += BEVEL_NX[kind] * pen;
+            pz += BEVEL_NZ[kind] * pen;
+            moved = true;
+            pushed = true;
+          }
+        }
+      if (!moved) break;
+    }
+    return pushed ? [px, pz] : null;
+  }
+  /**
    * `from`: the node the walker stands on before this move (moveSlide passes it). When the move takes its
    * centre into another tile, that step must not cross a ramp's side (see sideStep).
    */
@@ -2710,6 +2852,7 @@ export class Level {
       x1 = cellOf(x + r),
       z0 = cellOf(z - r),
       z1 = cellOf(z + r);
+    const bv = this.def.bevel;
     // The surface under the walker's centre, extended to each probe point: on a ladder the floor keeps
     // rising to the tile edge, so the roof beyond is compared with the ladder's top, not the feet.
     let own = -1;
@@ -2725,12 +2868,19 @@ export class Level {
         const ref = own >= 0 ? this.heightAt(own, px, pz) : y;
         const centre =
           from >= 0 && tx === cellOf(x) && tz === cellOf(z) && from % this.WH !== tz * this.W + tx;
-        if (Number.isNaN(this.stepOnto(tx, tz, ref, px, pz, open, centre ? from : -1, y)))
+        if (Number.isNaN(this.stepOnto(tx, tz, ref, px, pz, open, centre ? from : -1, y))) {
+          if (bv) {
+            const dx = x - px,
+              dz = z - pz;
+            if (dx * dx + dz * dz >= r * r) continue;
+            if (this.bevelClear(tx, tz, ref, x, z, r, bv)) continue;
+          }
           return true;
+        }
       }
     return false;
   }
-  /** Axis-separated slide; `pos.y` is the floor height it stands on and follows stairs. Mutates and returns `pos`. */
+  /** Axis-separated slide (plus 45° bevel half-plane sliding when bevels exist); `pos.y` follows stairs. Mutates and returns `pos`. */
   moveSlide<T extends Pos3>(pos: T, dx: number, dz: number, r: number, open: number): T {
     const multi = this.levels > 1;
     const from = () => {
@@ -2738,8 +2888,48 @@ export class Level {
       const n = this.nodeAt(pos.x, pos.y, pos.z);
       return this.blocked(n, open) ? -1 : n;
     };
-    if (dx !== 0 && !this.boxBlocked(pos.x + dx, pos.y, pos.z, r, open, from())) pos.x += dx;
-    if (dz !== 0 && !this.boxBlocked(pos.x, pos.y, pos.z + dz, r, open, from())) pos.z += dz;
+    const bv = this.def.bevel;
+    if (bv) {
+      const nx = pos.x + dx,
+        nz = pos.z + dz;
+      const f = from();
+      if (!this.boxBlocked(nx, pos.y, nz, r, open, f)) {
+        pos.x = nx;
+        pos.z = nz;
+      } else {
+        const pushed = this.pushOutBevel(nx, pos.y, nz, r, bv);
+        if (pushed && !this.boxBlocked(pushed[0], pos.y, pushed[1], r, open, f)) {
+          pos.x = pushed[0];
+          pos.z = pushed[1];
+        } else {
+          if (dx !== 0) {
+            if (!this.boxBlocked(pos.x + dx, pos.y, pos.z, r, open, from())) {
+              pos.x += dx;
+            } else {
+              const px = this.pushOutBevel(pos.x + dx, pos.y, pos.z, r, bv);
+              if (px && !this.boxBlocked(px[0], pos.y, px[1], r, open, from())) {
+                pos.x = px[0];
+                pos.z = px[1];
+              }
+            }
+          }
+          if (dz !== 0) {
+            if (!this.boxBlocked(pos.x, pos.y, pos.z + dz, r, open, from())) {
+              pos.z += dz;
+            } else {
+              const pz = this.pushOutBevel(pos.x, pos.y, pos.z + dz, r, bv);
+              if (pz && !this.boxBlocked(pz[0], pos.y, pz[1], r, open, from())) {
+                pos.x = pz[0];
+                pos.z = pz[1];
+              }
+            }
+          }
+        }
+      }
+    } else {
+      if (dx !== 0 && !this.boxBlocked(pos.x + dx, pos.y, pos.z, r, open, from())) pos.x += dx;
+      if (dz !== 0 && !this.boxBlocked(pos.x, pos.y, pos.z + dz, r, open, from())) pos.z += dz;
+    }
     if (this.levels > 1) {
       const h = this.stepOnto(cellOf(pos.x), cellOf(pos.z), pos.y, pos.x, pos.z, open);
       if (!Number.isNaN(h)) pos.y = h;

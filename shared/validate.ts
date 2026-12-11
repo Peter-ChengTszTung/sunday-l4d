@@ -4,6 +4,7 @@
 import { TILE, STOREY, WEAPONS, PLAYER, MOUNT } from './constants';
 import {
   F,
+  BEVEL,
   ALL_OPEN,
   RAMP_DX,
   RAMP_DZ,
@@ -371,22 +372,28 @@ export const MAX_ROADS_120M = 1; // >= 120 m: max 1 per chapter
 export const MAX_ROADS_160M = 0; // >= 160 m: max 0 per chapter (must bend, chicane, or detour)
 
 /**
- * Scan every storey for straight unobstructed F.ASPHALT corridors (width >= 2 tiles,
- * unbroken by opaque walls, opaque vehicles/props, or doors) of length >= `minTiles`.
+ * Scan every storey for straight F.ASPHALT road geometry corridors (width >= 2 tiles) of length >= `minTiles`.
+ * Prop-blind: props (`def.propCell[n]`) do NOT break a straight road run — only non-prop solid walls,
+ * non-asphalt floors, elevation ramps (`def.ramp[n] !== 0`), doors (`def.doorCell[n] >= 0`), or
+ * 45° bevelled cells (`def.bevel[n] !== BEVEL.NONE`) break a run.
  */
-export function findLongStraightRoads(
-  L: Level,
-  minTiles = LONG_ROAD_80M_TILES,
-): StraightRoadRun[] {
+export function findLongStraightRoads(L: Level, minTiles = LONG_ROAD_80M_TILES): StraightRoadRun[] {
   const { W, H, levels, def } = L;
+  const bevel = def.bevel;
   const runs: StraightRoadRun[] = [];
 
   for (let lv = 0; lv < levels; lv++) {
     const off = lv * W * H;
-    const clear = (x: number, z: number): boolean => {
+    const isRoadGeometry = (x: number, z: number): boolean => {
       if (x < 0 || z < 0 || x >= W || z >= H) return false;
       const n = off + z * W + x;
-      return def.floor[n] === F.ASPHALT && !def.opaque[n] && def.doorCell[n] < 0;
+      return (
+        def.floor[n] === F.ASPHALT &&
+        (!def.solid[n] || def.propCell[n] === 1) &&
+        def.ramp[n] === 0 &&
+        def.doorCell[n] < 0 &&
+        (!bevel || bevel[n] === BEVEL.NONE)
+      );
     };
 
     const addRun = (axis: 'x' | 'z', s: number, e: number, cross: number) => {
@@ -430,7 +437,7 @@ export function findLongStraightRoads(
       let cur = 0,
         s = 0;
       for (let x = 0; x <= W; x++) {
-        if (clear(x, z)) {
+        if (isRoadGeometry(x, z)) {
           if (!cur) s = x;
           cur++;
         } else {
@@ -443,7 +450,7 @@ export function findLongStraightRoads(
       let cur = 0,
         s = 0;
       for (let z = 0; z <= H; z++) {
-        if (clear(x, z)) {
+        if (isRoadGeometry(x, z)) {
           if (!cur) s = z;
           cur++;
         } else {
@@ -459,6 +466,90 @@ export function findLongStraightRoads(
     .sort((a, b) => b.lengthTiles - a.lengthTiles);
 }
 
+/** Alternating cross-lane opaque prop chicane pattern detected inside a long straight asphalt corridor. */
+export interface ChicaneSpamReport {
+  run: StraightRoadRun;
+  /** Number of cross-lane opaque prop blockades detected along the corridor. */
+  blockades: number;
+  /** Number of consecutive opposite-side blockade alternations within chicane spacing. */
+  alternations: number;
+}
+
+/**
+ * Detect artificial S-chicane obstacle spam inside long straight asphalt corridors:
+ * alternating cross-lane opaque props blocking >= 40% (and >= 2 tiles) of road width on opposite sides.
+ */
+export function findChicaneSpam(L: Level, runs?: StraightRoadRun[]): ChicaneSpamReport[] {
+  const { W, def } = L;
+  const corridors = runs ?? findLongStraightRoads(L, LONG_ROAD_80M_TILES);
+  const out: ChicaneSpamReport[] = [];
+
+  for (const r of corridors) {
+    if (r.width < 4) continue;
+    const off = r.lv * W * L.H;
+    const mid = (r.c0 + r.c1) / 2;
+    const minBlockTiles = Math.max(2, Math.ceil(r.width * 0.4));
+
+    const blockades: { pos: number; side: -1 | 0 | 1 }[] = [];
+    let grpPosSum = 0,
+      grpCSum = 0,
+      grpCount = 0,
+      grpLastP = -999;
+
+    const flush = () => {
+      if (!grpCount) return;
+      const avgP = grpPosSum / grpCount;
+      const avgC = grpCSum / grpCount;
+      const side: -1 | 0 | 1 = avgC < mid - 0.25 ? -1 : avgC > mid + 0.25 ? 1 : 0;
+      blockades.push({ pos: avgP, side });
+      grpPosSum = 0;
+      grpCSum = 0;
+      grpCount = 0;
+    };
+
+    for (let p = r.start; p <= r.end; p++) {
+      let blocked = 0,
+        cSum = 0;
+      for (let c = r.c0; c <= r.c1; c++) {
+        const x = r.axis === 'x' ? p : c;
+        const z = r.axis === 'x' ? c : p;
+        const n = off + z * W + x;
+        if (def.propCell[n] === 1 && def.opaque[n] === 1) {
+          blocked++;
+          cSum += c;
+        }
+      }
+      if (blocked >= minBlockTiles) {
+        if (grpCount > 0 && p - grpLastP > 2) flush();
+        grpPosSum += p * blocked;
+        grpCSum += cSum;
+        grpCount += blocked;
+        grpLastP = p;
+      }
+    }
+    flush();
+
+    let alternations = 0;
+    let tightAlternations = 0;
+    let prev: { pos: number; side: -1 | 0 | 1 } | null = null;
+    for (const b of blockades) {
+      if (b.side === 0) continue;
+      if (prev && prev.side !== b.side) {
+        const gap = b.pos - prev.pos;
+        if (gap <= 24) {
+          alternations++;
+          if (gap <= 10) tightAlternations++;
+        }
+      }
+      prev = b;
+    }
+    if (alternations >= 2 || tightAlternations >= 1) {
+      out.push({ run: r, blockades: blockades.length, alternations });
+    }
+  }
+  return out;
+}
+
 function checkLongStraightRoads(L: Level, warnings: string[]): void {
   const runs80 = findLongStraightRoads(L, LONG_ROAD_80M_TILES);
   if (!runs80.length) return;
@@ -469,7 +560,7 @@ function checkLongStraightRoads(L: Level, warnings: string[]): void {
 
   for (const r of runs160) {
     warnings.push(
-      `long straight road ${fmt(r)} >= ${LONG_ROAD_160M_TILES * TILE} m (max ${MAX_ROADS_160M}): break with a bend (lay.roadBend), opaque pile-up/chicane (sightlineBreaks), or indoor detour`,
+      `long straight road ${fmt(r)} >= ${LONG_ROAD_160M_TILES * TILE} m (max ${MAX_ROADS_160M}): break with a bend (lay.roadBend), spline curve, 45° bevels, elevation ramp, or indoor detour`,
     );
   }
   if (runs120.length > MAX_ROADS_120M) {
@@ -482,6 +573,11 @@ function checkLongStraightRoads(L: Level, warnings: string[]): void {
     const sample = runs80.slice(0, 6).map(fmt).join(', ');
     warnings.push(
       `too many straight roads >= ${LONG_ROAD_80M_TILES * TILE} m: ${runs80.length} runs (max ${MAX_ROADS_80M}): ${sample}`,
+    );
+  }
+  for (const c of findChicaneSpam(L, runs80)) {
+    warnings.push(
+      `chicaneSpam on straight road ${fmt(c.run)}: ${c.blockades} cross-lane opaque prop blockades (${c.alternations} alternating) — reshape road geometry (bends, splines, bevels, ramps) instead of obstacle chicanes`,
     );
   }
 }
