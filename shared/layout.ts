@@ -19,16 +19,30 @@ import {
 } from './prefabs';
 import {
   buildIntersection,
+  buildOffsetJunction,
   buildParkingDeck,
   buildRoad,
   buildRoadBend,
+  buildRoadRamp,
+  buildRoundabout,
+  buildTerminatedStreet,
   type IntersectionOpts,
+  type OffsetJunctionHandle,
+  type OffsetJunctionSpec,
   type ParkingDeckSpec,
   type RoadBendHandle,
   type RoadBendSpec,
   type RoadHandle,
+  type RoadRampHandle,
+  type RoadRampSpec,
   type RoadSpec,
+  type RoundaboutHandle,
+  type RoundaboutSpec,
+  type TerminatedStreetHandle,
+  type TerminatedStreetSpec,
 } from './roads';
+import { planDistrict, type DistrictPlanResult, type DistrictPlanSpec } from './planner';
+import { buildSplineRoad, type SplineRoadHandle, type SplineRoadSpec } from './spline-roads';
 import { furnishRoom, type FurnishOpts, type FurnishResult, type RoomKitId } from './rooms';
 import {
   buildAlley,
@@ -137,7 +151,9 @@ export class MapLayout {
   /** Carve a named rectangular zone using absolute or relative coordinates. */
   zone(id: string, spec: ZoneSpec): ZoneHandle {
     if (!(spec.w >= 1 && spec.d >= 1)) {
-      throw new Error(`MapLayout.zone('${id}') requires w >= 1 and d >= 1 (got ${spec.w}x${spec.d})`);
+      throw new Error(
+        `MapLayout.zone('${id}') requires w >= 1 and d >= 1 (got ${spec.w}x${spec.d})`,
+      );
     }
     const relCount =
       Number(Boolean(spec.eastOf)) +
@@ -392,6 +408,57 @@ export class MapLayout {
     this.anchors.set(`${spec.id}.start`, { x: first[0] + 0.5, z: first[1] + 0.5, lv: h.lv });
     this.anchors.set(`${spec.id}.end`, { x: last[0] + 0.5, z: last[1] + 0.5, lv: h.lv });
     return h;
+  }
+
+  /** Build a short street (<= 30 tiles / 60 m) that terminates into a vista plaza or landmark building. */
+  terminatedStreet(spec: TerminatedStreetSpec): TerminatedStreetHandle {
+    const h = buildTerminatedStreet(this.b, spec);
+    this.roads.set(spec.id, h.road);
+    this.registerZone(`${spec.id}.terminus`, h.terminus, h.lv);
+    return h;
+  }
+
+  /** Build a staggered offset T-junction connecting two parallel streets via a short jog + corner plazas. */
+  offsetJunction(spec: OffsetJunctionSpec): OffsetJunctionHandle {
+    const h = buildOffsetJunction(this.b, spec);
+    this.roads.set(h.roadA.id, h.roadA);
+    this.roads.set(h.jog.id, h.jog);
+    this.roads.set(h.roadB.id, h.roadB);
+    return h;
+  }
+
+  /** Build an octagonal traffic roundabout with central island, 45-degree bevel corners, and up to 4 arms. */
+  roundabout(spec: RoundaboutSpec): RoundaboutHandle {
+    const h = buildRoundabout(this.b, spec);
+    this.registerZone(spec.id, h.bounds, h.lv);
+    for (const arm of Object.values(h.arms)) {
+      if (arm) this.roads.set(arm.id, arm);
+    }
+    return h;
+  }
+
+  /** Build a vertical road ramp: hill crest (lv->lv+1->lv), sunken underpass with bridge, or split-level ramp. */
+  roadRamp(spec: RoadRampSpec): RoadRampHandle {
+    const h = buildRoadRamp(this.b, spec);
+    this.registerZone(spec.id, h.bounds, h.lv);
+    return h;
+  }
+
+  /** Build a curved Catmull-Rom spline road, rasterizing to the 2 m grid and registering RoadSpline metadata. */
+  splineRoad(spec: SplineRoadSpec): SplineRoadHandle {
+    const h = buildSplineRoad(this.b, spec);
+    if (h.samples.length >= 2) {
+      const first = h.samples[0];
+      const last = h.samples[h.samples.length - 1];
+      this.anchors.set(`${spec.id}.start`, { x: first[0], z: first[1], lv: h.lv });
+      this.anchors.set(`${spec.id}.end`, { x: last[0], z: last[1], lv: h.lv });
+    }
+    return h;
+  }
+
+  /** Plan a city district anchor-first, routing constrained non-straight streets and returning buildable parcels. */
+  planDistrict(spec: DistrictPlanSpec): DistrictPlanResult {
+    return planDistrict(this, spec);
   }
 
   /** Build a 4-way or T intersection joining two orthogonal roads. */

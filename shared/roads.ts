@@ -2,7 +2,15 @@
 // Lets agents author city streets, 4-lane avenues, highways, signalized intersections, and parking decks
 // declaratively with automatic sidewalks, shoulders, lane markings, crosswalks, guardrails, lamps, and traffic signs.
 import { STOREY, TILE } from './constants';
-import { F, hash2, type LevelBuilder, type Rect, type RoadMarking } from './level';
+import {
+  F,
+  hash2,
+  WALL,
+  type LevelBuilder,
+  type RampDir,
+  type Rect,
+  type RoadMarking,
+} from './level';
 
 export type RoadPreset = 'alley' | 'street' | 'avenue' | 'highway';
 export type RoadAxis = 'x' | 'z';
@@ -46,9 +54,8 @@ export interface RoadSpec {
   /** Optional parked traffic along lanes (always preserves >= 2-tile Brute clearance). */
   traffic?: RoadTrafficOpts;
   /**
-   * Automatically insert alternating staggered opaque vehicle/crate chicanes to break long straight
-   * sightlines while preserving a >= 2-tile Brute-width S-weave lane.
-   * `true` uses a 18-tile (36 m) spacing; pass a number >= 12 for custom spacing in tiles.
+   * @deprecated No-op. Obstacle-spam chicanes no longer satisfy straight-road checks.
+   * Use `terminatedStreet`, `offsetJunction`, `roundabout`, `roadBend`, `roadRamp`, or `splineRoad` instead.
    */
   sightlineBreaks?: boolean | number;
 }
@@ -65,6 +72,7 @@ export interface RoadBendSpec {
   guardrail?: GuardrailSide;
   lampsEvery?: number;
   traffic?: RoadTrafficOpts;
+  /** @deprecated No-op. Use structural bends/offsets/ramps instead of obstacle spam. */
   sightlineBreaks?: boolean | number;
   /** Paint crosswalks + stop bars at interior 90-degree bends (default false). */
   cornerCrosswalks?: boolean;
@@ -213,9 +221,7 @@ export function buildRoad(b: LevelBuilder, spec: RoadSpec): RoadHandle {
   for (let i = 0; i < cwSorted.length; i++) {
     const cw = cwSorted[i];
     if (cw < lo + 1 || cw + 3 > hi) {
-      throw new Error(
-        `Road '${spec.id}' crosswalk at ${cw} spills outside [${lo + 1}..${hi - 3}]`,
-      );
+      throw new Error(`Road '${spec.id}' crosswalk at ${cw} spills outside [${lo + 1}..${hi - 3}]`);
     }
     if (i > 0 && cw - cwSorted[i - 1] < 5) {
       throw new Error(
@@ -428,71 +434,8 @@ export function buildRoad(b: LevelBuilder, spec: RoadSpec): RoadHandle {
       }
     }
 
-    // 6.5. Optional staggered opaque sightline-breaking chicanes (breaks long sniper lanes while keeping >= 2-tile Brute weave)
-    if (spec.sightlineBreaks && asphaltW >= 6) {
-      const step =
-        typeof spec.sightlineBreaks === 'number'
-          ? Math.max(12, Math.round(spec.sightlineBreaks))
-          : 18;
-      const baseOff = lv * b.W * b.H;
-      const firstPos = lo + Math.max(10, Math.floor(step * 0.75));
-      const vanSkins = ['delivery', 'dreamwell', 'police', 'ambulance'] as const;
-      let side = 0;
-      for (let basePos = firstPos; basePos <= hi - 6; basePos += step, side++) {
-        // Nudge around mid-block crosswalks rather than dropping the sightline break
-        let pos = -1;
-        for (const dp of [0, -4, 4, -6, 6]) {
-          const cand = basePos + dp;
-          if (cand < lo + 4 || cand > hi - 4) continue;
-          if (cwSet.has(cand) || cwSet.has(cand + 1)) continue;
-          pos = cand;
-          break;
-        }
-        if (pos < 0) continue;
-        // Clear any road median or adjacent shoulder guardrail barrier in this chicane band
-        // so props never overlap and 1-tile highway shoulders never get boxed in between barriers and vehicles.
-        const clearLo = c0 - (sidewalkNeg ? 1 : 0);
-        const clearHi = c1 + (sidewalkPos ? 1 : 0);
-        if (spec.axis === 'z')
-          b.clearPropsIn(clearLo, pos - 1, clearHi, pos + 2, lv, (p) => p.type === 'barrier');
-        else b.clearPropsIn(pos - 1, clearLo, pos + 2, clearHi, lv, (p) => p.type === 'barrier');
-
-        const canFit = (px: number, pz: number, pw: number, pd: number) => {
-          for (let zz = pz; zz < pz + pd; zz++)
-            for (let xx = px; xx < px + pw; xx++)
-              if (b.propCell[baseOff + zz * b.W + xx]) return false;
-          return true;
-        };
-
-        const negSide = side % 2 === 0;
-        if (asphaltW >= 10) {
-          // 11-tile avenue/highway: crosswise 8x2 bus + 1x1 crate blocks 9 tiles, leaving >= 2-tile Brute lane
-          const busC = negSide ? c0 : c1 - 7;
-          const crateC = negSide ? c0 + 8 : c1 - 8;
-          if (spec.axis === 'z') {
-            if (canFit(busC, pos, 8, 2)) b.prop('bus', busC, pos, 8, 2);
-            if (canFit(crateC, pos, 1, 1)) b.prop('crate', crateC, pos, 1, 1);
-          } else {
-            if (canFit(pos, busC, 2, 8)) b.prop('bus', pos, busC, 2, 8);
-            if (canFit(pos, crateC, 1, 1)) b.prop('crate', pos, crateC, 1, 1);
-          }
-        } else {
-          // 6-tile street: crosswise 3x1 van_kit + 1x1 crate blocks 4 tiles, leaving 2-tile Brute lane
-          const vanC = negSide ? c0 : c1 - 2;
-          const crateC = negSide ? c0 + 3 : c1 - 3;
-          const skin = vanSkins[side % vanSkins.length];
-          if (spec.axis === 'z') {
-            if (canFit(vanC, pos, 3, 1))
-              b.prop('van', vanC, pos, 3, 1, { rot: negSide ? E : WEST, look: 'van_kit', skin });
-            if (canFit(crateC, pos, 1, 1)) b.prop('crate', crateC, pos, 1, 1);
-          } else {
-            if (canFit(pos, vanC, 1, 3))
-              b.prop('van', pos, vanC, 1, 3, { rot: negSide ? S : N, look: 'van_kit', skin });
-            if (canFit(pos, crateC, 1, 1)) b.prop('crate', pos, crateC, 1, 1);
-          }
-        }
-      }
-    }
+    // 6.5. sightlineBreaks is deprecated (no-op): structural geometry (bends, offsets, ramps, splines)
+    // replaces auto-chicane prop spam.
 
     // 7. Optional parked traffic (staggered along outer lanes so >= 2-tile Brute clearance always remains)
     if (spec.traffic) {
@@ -505,14 +448,8 @@ export function buildRoad(b: LevelBuilder, spec: RoadSpec): RoadHandle {
       const laneSlots: [number, number][] =
         lanes >= 4
           ? [
-              [
-                c0 + 1,
-                spec.traffic.dir ? yawOf(spec.traffic.dir) : spec.axis === 'z' ? S : WEST,
-              ],
-              [
-                c1 - 1,
-                spec.traffic.dir ? yawOf(spec.traffic.dir) : spec.axis === 'z' ? N : E,
-              ],
+              [c0 + 1, spec.traffic.dir ? yawOf(spec.traffic.dir) : spec.axis === 'z' ? S : WEST],
+              [c1 - 1, spec.traffic.dir ? yawOf(spec.traffic.dir) : spec.axis === 'z' ? N : E],
             ]
           : [
               [
@@ -575,7 +512,9 @@ export function buildIntersection(
   if (a.axis === c.axis)
     throw new Error(`Intersection requires orthogonal roads (${a.id}, ${c.id})`);
   if (a.lv !== c.lv)
-    throw new Error(`Intersection requires roads on same storey (${a.id}@${a.lv}, ${c.id}@${c.lv})`);
+    throw new Error(
+      `Intersection requires roads on same storey (${a.id}@${a.lv}, ${c.id}@${c.lv})`,
+    );
   const zRoad = a.axis === 'z' ? a : c;
   const xRoad = a.axis === 'x' ? a : c;
   if (
@@ -1004,6 +943,977 @@ export function buildRoadBend(b: LevelBuilder, spec: RoadBendSpec): RoadBendHand
     }
 
     return { id: spec.id, lv, segments, corners };
+  } finally {
+    b.level(saved);
+  }
+}
+
+// ============================================================================
+// Idea 1: Structural Road Topology (Terminated Street, Offset T-Junction, Roundabout)
+// ============================================================================
+
+/** Maximum allowed length (in tiles) for a terminated street (30 tiles = 60 m). */
+export const MAX_TERMINATED_STREET_TILES = 30;
+
+export interface TerminatedStreetSpec {
+  id: string;
+  axis: RoadAxis;
+  /** Start tile along `axis`. */
+  from: number;
+  /** End tile along `axis` where the vista plaza or landmark sits (length <= 30 tiles / 60 m). */
+  to: number;
+  /** Centreline tile coordinate on the cross-axis. */
+  at: number;
+  lv?: number;
+  preset?: RoadPreset;
+  lanes?: number;
+  sidewalk?: [number, number];
+  median?: MedianKind;
+  guardrail?: GuardrailSide;
+  lampsEvery?: number;
+  traffic?: RoadTrafficOpts;
+  /** What terminates the sightline at `to` (default 'plaza'). */
+  terminus?: 'plaza' | 'landmark';
+  /** Terminus depth along `axis` in tiles (default 8 for plaza, 6 for landmark). */
+  terminusDepth?: number;
+  /** Terminus width across `axis` in tiles (default road bounds width + 4). */
+  terminusWidth?: number;
+  /** Centerpiece when `terminus === 'plaza'` (default 'fountain'). */
+  centerpiece?: 'fountain' | 'beacon' | 'none';
+  /** Wall height in metres when `terminus === 'landmark'` (default 8.4). */
+  landmarkHeight?: number;
+}
+
+export interface TerminatedStreetHandle {
+  id: string;
+  lv: number;
+  road: RoadHandle;
+  /** Vista plaza rect (when kind === 'plaza') or solid landmark building footprint (when kind === 'landmark'). */
+  terminus: Rect;
+  /** Walkable plaza or frontage apron in front of the landmark. */
+  apron: Rect;
+  kind: 'plaza' | 'landmark';
+}
+
+function clampTile(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function canPlaceProp(
+  b: LevelBuilder,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  lv: number,
+): boolean {
+  if (x < 0 || z < 0 || x + w > b.W || z + d > b.H) return false;
+  const baseOff = lv * b.W * b.H;
+  for (let zz = z; zz < z + d; zz++) {
+    for (let xx = x; xx < x + w; xx++) {
+      const ni = baseOff + zz * b.W + xx;
+      if (b.solid[ni] || b.propCell[ni] || b.floor[ni] === F.NONE || b.floor[ni] === F.WATER) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Build a short street (strictly <= 30 tiles / 60 m) that terminates into a vista plaza or landmark building.
+ */
+export function buildTerminatedStreet(
+  b: LevelBuilder,
+  spec: TerminatedStreetSpec,
+): TerminatedStreetHandle {
+  const len = Math.abs(spec.to - spec.from) + 1;
+  if (len > MAX_TERMINATED_STREET_TILES) {
+    throw new Error(
+      `TerminatedStreet '${spec.id}' length ${len} tiles (${len * TILE} m) exceeds max ${MAX_TERMINATED_STREET_TILES} tiles (${MAX_TERMINATED_STREET_TILES * TILE} m)`,
+    );
+  }
+  const lv = spec.lv ?? b.storey;
+  const saved = b.storey;
+  const kind = spec.terminus ?? 'plaza';
+  const dir = spec.to >= spec.from ? 1 : -1;
+
+  try {
+    b.level(lv);
+    const road = buildRoad(b, {
+      id: spec.id,
+      axis: spec.axis,
+      from: spec.from,
+      to: spec.to,
+      at: spec.at,
+      lv,
+      preset: spec.preset ?? 'street',
+      lanes: spec.lanes,
+      sidewalk: spec.sidewalk,
+      median: spec.median,
+      guardrail: spec.guardrail,
+      lampsEvery: spec.lampsEvery,
+      traffic: spec.traffic,
+    });
+
+    const roadCrossW =
+      spec.axis === 'z' ? road.bounds.x1 - road.bounds.x0 + 1 : road.bounds.z1 - road.bounds.z0 + 1;
+    const tDepth = Math.max(4, spec.terminusDepth ?? (kind === 'plaza' ? 8 : 6));
+    const tWidth = Math.max(roadCrossW, spec.terminusWidth ?? roadCrossW + 4);
+    const halfLo = Math.floor((tWidth - 1) / 2);
+    const halfHi = tWidth - 1 - halfLo;
+
+    const alongStart = spec.to + dir;
+    const alongEnd = spec.to + dir * tDepth;
+    const a0 = clampTile(Math.min(alongStart, alongEnd), 1, (spec.axis === 'z' ? b.H : b.W) - 2);
+    const a1 = clampTile(Math.max(alongStart, alongEnd), 1, (spec.axis === 'z' ? b.H : b.W) - 2);
+    const c0 = clampTile(spec.at - halfLo, 1, (spec.axis === 'z' ? b.W : b.H) - 2);
+    const c1 = clampTile(spec.at + halfHi, 1, (spec.axis === 'z' ? b.W : b.H) - 2);
+
+    const makeRect = (loA: number, hiA: number, loC: number, hiC: number): Rect =>
+      spec.axis === 'z'
+        ? { x0: loC, z0: loA, x1: hiC, z1: hiA, lv }
+        : { x0: loA, z0: loC, x1: hiA, z1: hiC, lv };
+
+    // Paint a 2-tile crosswalk right at the mouth of the terminus if the street is long enough
+    if (len >= 5) {
+      const cwLo = dir > 0 ? spec.to - 1 : spec.to;
+      const cwHi = dir > 0 ? spec.to : spec.to + 1;
+      const cwRect = makeRect(
+        cwLo,
+        cwHi,
+        spec.axis === 'z' ? road.asphalt.x0 : road.asphalt.z0,
+        spec.axis === 'z' ? road.asphalt.x1 : road.asphalt.z1,
+      );
+      b.roadMarking({
+        kind: 'crosswalk',
+        lv,
+        x0: cwRect.x0,
+        z0: cwRect.z0,
+        x1: cwRect.x1,
+        z1: cwRect.z1,
+        axis: spec.axis,
+      });
+    }
+
+    if (kind === 'plaza') {
+      const plaza = makeRect(a0, a1, c0, c1);
+      b.carve(plaza.x0, plaza.z0, plaza.x1, plaza.z1, F.SIDEWALK);
+      const pw = plaza.x1 - plaza.x0 + 1;
+      const pd = plaza.z1 - plaza.z0 + 1;
+      if (pw >= 6 && pd >= 6) {
+        b.carve(plaza.x0 + 1, plaza.z0 + 1, plaza.x1 - 1, plaza.z1 - 1, F.CONCRETE);
+      }
+      const cx = Math.floor((plaza.x0 + plaza.x1) / 2);
+      const cz = Math.floor((plaza.z0 + plaza.z1) / 2);
+      const cp = spec.centerpiece ?? 'fountain';
+      if (cp === 'fountain' && pw >= 6 && pd >= 6 && canPlaceProp(b, cx - 1, cz - 1, 2, 2, lv)) {
+        b.prop('fountain', cx - 1, cz - 1, 2, 2);
+      } else if (cp === 'beacon' && canPlaceProp(b, cx, cz, 1, 1, lv)) {
+        b.prop('beacon', cx, cz, 1, 1);
+      }
+      // Corner trees/lamps on the far side of the plaza
+      const farA = dir > 0 ? a1 - 1 : a0 + 1;
+      for (const sideC of [c0 + 1, c1 - 1]) {
+        const tx = spec.axis === 'z' ? sideC : farA;
+        const tz = spec.axis === 'z' ? farA : sideC;
+        if (canPlaceProp(b, tx, tz, 1, 1, lv)) b.prop('tree', tx, tz);
+      }
+      const lampA = dir > 0 ? a0 + 1 : a1 - 1;
+      for (const sideC of [c0 + 1, c1 - 1]) {
+        const lx = spec.axis === 'z' ? sideC : lampA;
+        const lz = spec.axis === 'z' ? lampA : sideC;
+        if (canPlaceProp(b, lx, lz, 1, 1, lv)) b.lamp(lx + 0.5, lz + 0.5);
+      }
+      return { id: spec.id, lv, road, terminus: plaza, apron: plaza, kind };
+    }
+
+    // Landmark building terminus: 2-tile walkable sidewalk apron + solid landmark building facade behind it
+    const apronEnd = spec.to + dir * 2;
+    const ap0 = clampTile(Math.min(alongStart, apronEnd), a0, a1);
+    const ap1 = clampTile(Math.max(alongStart, apronEnd), a0, a1);
+    const apron = makeRect(ap0, ap1, c0, c1);
+    b.carve(apron.x0, apron.z0, apron.x1, apron.z1, F.SIDEWALK);
+
+    const bldStart = spec.to + dir * 3;
+    const bl0 = clampTile(Math.min(bldStart, alongEnd), a0, a1);
+    const bl1 = clampTile(Math.max(bldStart, alongEnd), a0, a1);
+    const landmark = makeRect(bl0, bl1, c0, c1);
+    b.walls(
+      landmark.x0,
+      landmark.z0,
+      landmark.x1,
+      landmark.z1,
+      WALL.BUILDING,
+      spec.landmarkHeight ?? STOREY * 2,
+    );
+
+    const lampA = dir > 0 ? ap0 : ap1;
+    for (const sideC of [c0 + 1, c1 - 1]) {
+      const lx = spec.axis === 'z' ? sideC : lampA;
+      const lz = spec.axis === 'z' ? lampA : sideC;
+      if (canPlaceProp(b, lx, lz, 1, 1, lv)) b.lamp(lx + 0.5, lz + 0.5);
+    }
+
+    return { id: spec.id, lv, road, terminus: landmark, apron, kind };
+  } finally {
+    b.level(saved);
+  }
+}
+
+export interface OffsetJunctionSpec {
+  id: string;
+  /** Main travel axis of the two offset parallel streets ('x' or 'z'). */
+  axis: RoadAxis;
+  /** Start tile along `axis` for incoming street A. */
+  from: number;
+  /** Coordinate along `axis` where the lateral jog occurs. */
+  jogAt: number;
+  /** End tile along `axis` for outgoing street B. */
+  to: number;
+  /** Cross-axis centreline of incoming street A. */
+  atA: number;
+  /** Cross-axis centreline of outgoing street B (must be offset from `atA` by >= asphalt width). */
+  atB: number;
+  lv?: number;
+  preset?: RoadPreset;
+  lanes?: number;
+  sidewalk?: [number, number];
+  median?: MedianKind;
+  lampsEvery?: number;
+  traffic?: RoadTrafficOpts;
+  /** Add corner pocket plazas at the terminated T-faces of both elbows (default true). */
+  cornerPlazas?: boolean;
+  /** Paint crosswalks at both T-junction elbows (default true). */
+  crosswalks?: boolean;
+  /** Place traffic signals at both T-junction elbows (default false). */
+  signals?: boolean;
+}
+
+export interface OffsetJunctionHandle {
+  id: string;
+  lv: number;
+  roadA: RoadHandle;
+  jog: RoadHandle;
+  roadB: RoadHandle;
+  junctions: [Rect, Rect];
+  plazas: Rect[];
+}
+
+/**
+ * Build a staggered offset T-junction connecting two non-aligned parallel streets via a short perpendicular jog
+ * and corner pocket plazas so sightlines never align straight through.
+ */
+export function buildOffsetJunction(
+  b: LevelBuilder,
+  spec: OffsetJunctionSpec,
+): OffsetJunctionHandle {
+  const preset: RoadPreset = spec.preset ?? 'street';
+  const def = PRESET_DEFAULTS[preset];
+  const lanes = spec.lanes !== undefined ? spec.lanes : def.lanes;
+  const asphaltW = spec.lanes !== undefined ? (lanes >= 4 ? 11 : lanes >= 2 ? 6 : 3) : def.asphaltW;
+  const halfLo = Math.floor((asphaltW - 1) / 2);
+  const halfHi = asphaltW - 1 - halfLo;
+  const [swNeg, swPos] = spec.sidewalk ?? def.sidewalk;
+
+  if (Math.abs(spec.atB - spec.atA) < asphaltW) {
+    throw new Error(
+      `OffsetJunction '${spec.id}' requires |atB - atA| >= ${asphaltW} tiles (got ${Math.abs(spec.atB - spec.atA)}) so sightlines do not align`,
+    );
+  }
+  const lv = spec.lv ?? b.storey;
+  const saved = b.storey;
+  const crossAxis: RoadAxis = spec.axis === 'z' ? 'x' : 'z';
+
+  try {
+    b.level(lv);
+    const dirA = spec.jogAt >= spec.from ? 1 : -1;
+    const dirB = spec.to >= spec.jogAt ? 1 : -1;
+
+    // Extend each street to the far asphalt edge of the jog so buildIntersection welds cleanly
+    const aFrom = spec.from;
+    const aTo = dirA > 0 ? spec.jogAt + halfHi : spec.jogAt - halfLo;
+    const bFrom = dirB > 0 ? spec.jogAt - halfLo : spec.jogAt + halfHi;
+    const bTo = spec.to;
+
+    const jogLo = Math.min(spec.atA, spec.atB) - halfLo;
+    const jogHi = Math.max(spec.atA, spec.atB) + halfHi;
+
+    const roadA = buildRoad(b, {
+      id: `${spec.id}_a`,
+      axis: spec.axis,
+      from: aFrom,
+      to: aTo,
+      at: spec.atA,
+      lv,
+      preset,
+      lanes: spec.lanes,
+      sidewalk: spec.sidewalk,
+      median: spec.median,
+      lampsEvery: spec.lampsEvery,
+      traffic: spec.traffic ? { ...spec.traffic, dir: undefined } : undefined,
+    });
+    const jog = buildRoad(b, {
+      id: `${spec.id}_jog`,
+      axis: crossAxis,
+      from: jogLo,
+      to: jogHi,
+      at: spec.jogAt,
+      lv,
+      preset,
+      lanes: spec.lanes,
+      sidewalk: spec.sidewalk,
+      median: spec.median,
+      lampsEvery: spec.lampsEvery,
+    });
+    const roadB = buildRoad(b, {
+      id: `${spec.id}_b`,
+      axis: spec.axis,
+      from: bFrom,
+      to: bTo,
+      at: spec.atB,
+      lv,
+      preset,
+      lanes: spec.lanes,
+      sidewalk: spec.sidewalk,
+      median: spec.median,
+      lampsEvery: spec.lampsEvery,
+      traffic: spec.traffic
+        ? { ...spec.traffic, dir: undefined, seed: (spec.traffic.seed ?? 17) + 29 }
+        : undefined,
+    });
+
+    const jOpts: IntersectionOpts = {
+      crosswalks: spec.crosswalks ?? true,
+      signals: spec.signals ?? false,
+      stopBars: spec.crosswalks ?? true,
+    };
+    const j1 = buildIntersection(b, roadA, jog, jOpts);
+    const j2 = buildIntersection(b, roadB, jog, jOpts);
+
+    // Fill outer corner sidewalk aprons around both elbows
+    const baseOff = lv * b.W * b.H;
+    for (const box of [j1, j2]) {
+      if (swNeg > 0 || swPos > 0) {
+        const ax0 = Math.max(0, box.x0 - swNeg);
+        const az0 = Math.max(0, box.z0 - swNeg);
+        const ax1 = Math.min(b.W - 1, box.x1 + swPos);
+        const az1 = Math.min(b.H - 1, box.z1 + swPos);
+        for (let z = az0; z <= az1; z++) {
+          for (let x = ax0; x <= ax1; x++) {
+            if (b.floor[baseOff + z * b.W + x] === F.NONE) b.carve(x, z, x, z, F.SIDEWALK);
+          }
+        }
+      }
+    }
+
+    // Corner pocket plazas on the dead-end T-face opposite each incoming/outgoing street
+    const plazas: Rect[] = [];
+    if (spec.cornerPlazas ?? true) {
+      const carvePocket = (box: Rect, pushDir: 1 | -1) => {
+        const pDepth = 3;
+        const pRect: Rect =
+          spec.axis === 'z'
+            ? {
+                x0: clampTile(box.x0 - swNeg, 1, b.W - 2),
+                x1: clampTile(box.x1 + swPos, 1, b.W - 2),
+                z0: clampTile(pushDir > 0 ? box.z1 + 1 : box.z0 - pDepth, 1, b.H - 2),
+                z1: clampTile(pushDir > 0 ? box.z1 + pDepth : box.z0 - 1, 1, b.H - 2),
+                lv,
+              }
+            : {
+                x0: clampTile(pushDir > 0 ? box.x1 + 1 : box.x0 - pDepth, 1, b.W - 2),
+                x1: clampTile(pushDir > 0 ? box.x1 + pDepth : box.x0 - 1, 1, b.W - 2),
+                z0: clampTile(box.z0 - swNeg, 1, b.H - 2),
+                z1: clampTile(box.z1 + swPos, 1, b.H - 2),
+                lv,
+              };
+        for (let z = pRect.z0; z <= pRect.z1; z++) {
+          for (let x = pRect.x0; x <= pRect.x1; x++) {
+            const ni = baseOff + z * b.W + x;
+            if (b.floor[ni] === F.ASPHALT) continue;
+            b.carve(x, z, x, z, F.SIDEWALK);
+          }
+        }
+        const cx = Math.floor((pRect.x0 + pRect.x1) / 2);
+        const cz = Math.floor((pRect.z0 + pRect.z1) / 2);
+        if (canPlaceProp(b, cx, cz, 1, 1, lv)) b.prop('tree', cx, cz);
+        plazas.push(pRect);
+      };
+      carvePocket(j1, dirA);
+      carvePocket(j2, (dirB === 1 ? -1 : 1) as 1 | -1);
+    }
+
+    return { id: spec.id, lv, roadA, jog, roadB, junctions: [j1, j2], plazas };
+  } finally {
+    b.level(saved);
+  }
+}
+
+export type RoundaboutArmDir = 'north' | 'south' | 'east' | 'west';
+
+export interface RoundaboutSpec {
+  id: string;
+  /** Center tile coordinates of the roundabout. */
+  cx: number;
+  cz: number;
+  lv?: number;
+  /** Radius of the central green/fountain island in tiles (default 3, min 2). */
+  islandRadius?: number;
+  /** Width of the circular asphalt carriageway in tiles (default 4, min 3). */
+  ringWidth?: number;
+  /** Width of the outer sidewalk ring in tiles (default 2, min 1). */
+  sidewalkWidth?: number;
+  /** Central island feature (default 'fountain'). */
+  centerpiece?: 'fountain' | 'park' | 'beacon' | 'none';
+  /** Up to 4 connecting arms (length in tiles from outer roundabout edge, or true for 8 tiles). */
+  arms?: Partial<Record<RoundaboutArmDir, number | boolean>>;
+  /** Preset for connecting arms (default 'street'). */
+  armPreset?: RoadPreset;
+  /** Emit 45-degree bevels on the outer octagonal wall boundary via `b.bevel?.(...)` (default true). */
+  bevelCorners?: boolean;
+  /** Place perimeter lamps around the outer sidewalk (default true). */
+  lamps?: boolean;
+}
+
+export interface RoundaboutHandle {
+  id: string;
+  lv: number;
+  cx: number;
+  cz: number;
+  outerRadius: number;
+  bounds: Rect;
+  island: Rect;
+  arms: Partial<Record<RoundaboutArmDir, RoadHandle>>;
+}
+
+// Local bevel code constants matching shared/level.ts BEVEL contract (NW=1, NE=2, SW=3, SE=4)
+const BEVEL_CODE = { NW: 1, NE: 2, SW: 3, SE: 4 } as const;
+
+/**
+ * Build an octagonal traffic roundabout with central green/fountain island, 45-degree bevelled outer corners,
+ * and up to 4 connecting road arms.
+ */
+export function buildRoundabout(b: LevelBuilder, spec: RoundaboutSpec): RoundaboutHandle {
+  const lv = spec.lv ?? b.storey;
+  const saved = b.storey;
+  const islandR = Math.max(2, spec.islandRadius ?? 3);
+  const ringW = Math.max(3, spec.ringWidth ?? 4);
+  const swW = Math.max(1, spec.sidewalkWidth ?? 2);
+  const asphaltR = islandR + ringW;
+  const outerR = asphaltR + swW;
+
+  const octCut = (r: number) => Math.round(r * Math.SQRT2);
+  const inOct = (dx: number, dz: number, r: number, cut: number) =>
+    Math.abs(dx) <= r && Math.abs(dz) <= r && Math.abs(dx) + Math.abs(dz) <= cut;
+
+  const islandCut = octCut(islandR);
+  const asphaltCut = octCut(asphaltR);
+  const outerCut = octCut(outerR);
+
+  try {
+    b.level(lv);
+    const { cx, cz } = spec;
+
+    // 1. Carve concentric octagons: outer sidewalk -> asphalt ring -> central island
+    for (let dz = -outerR; dz <= outerR; dz++) {
+      for (let dx = -outerR; dx <= outerR; dx++) {
+        const x = cx + dx;
+        const z = cz + dz;
+        if (x < 1 || z < 1 || x >= b.W - 1 || z >= b.H - 1) continue;
+        if (!inOct(dx, dz, outerR, outerCut)) continue;
+        if (inOct(dx, dz, islandR, islandCut)) {
+          const isInner = inOct(dx, dz, Math.max(1, islandR - 1), octCut(Math.max(1, islandR - 1)));
+          b.carve(x, z, x, z, isInner ? F.GRASS : F.SIDEWALK);
+        } else if (inOct(dx, dz, asphaltR, asphaltCut)) {
+          b.carve(x, z, x, z, F.ASPHALT);
+        } else {
+          b.carve(x, z, x, z, F.SIDEWALK);
+        }
+      }
+    }
+
+    // 2. Central island centerpiece
+    const cp = spec.centerpiece ?? 'fountain';
+    if (cp === 'fountain' && islandR >= 3 && canPlaceProp(b, cx - 1, cz - 1, 2, 2, lv)) {
+      b.prop('fountain', cx - 1, cz - 1, 2, 2);
+    } else if (cp === 'park') {
+      if (canPlaceProp(b, cx, cz, 1, 1, lv)) b.prop('tree', cx, cz);
+      if (canPlaceProp(b, cx - 2, cz, 1, 1, lv)) b.prop('bench', cx - 2, cz);
+      if (canPlaceProp(b, cx + 2, cz, 1, 1, lv)) b.prop('bench', cx + 2, cz);
+    } else if (cp === 'beacon' && canPlaceProp(b, cx, cz, 1, 1, lv)) {
+      b.prop('beacon', cx, cz, 1, 1);
+    }
+
+    // 3. Connecting arms (up to 4)
+    const armsOut: Partial<Record<RoundaboutArmDir, RoadHandle>> = {};
+    const armPreset = spec.armPreset ?? 'street';
+    const armSpec = spec.arms ?? {};
+    const buildArm = (dir: RoundaboutArmDir, rawLen: number | boolean | undefined) => {
+      if (!rawLen) return;
+      const len = typeof rawLen === 'number' ? Math.max(4, rawLen) : 8;
+      const axis: RoadAxis = dir === 'north' || dir === 'south' ? 'z' : 'x';
+      const at = axis === 'z' ? cx : cz;
+      let from: number;
+      let to: number;
+      if (dir === 'north') {
+        from = clampTile(cz - outerR - len, 1, b.H - 2);
+        to = cz - asphaltR + 1;
+      } else if (dir === 'south') {
+        from = cz + asphaltR - 1;
+        to = clampTile(cz + outerR + len, 1, b.H - 2);
+      } else if (dir === 'west') {
+        from = clampTile(cx - outerR - len, 1, b.W - 2);
+        to = cx - asphaltR + 1;
+      } else {
+        from = cx + asphaltR - 1;
+        to = clampTile(cx + outerR + len, 1, b.W - 2);
+      }
+      const arm = buildRoad(b, {
+        id: `${spec.id}_${dir}`,
+        axis,
+        from,
+        to,
+        at,
+        lv,
+        preset: armPreset,
+      });
+      armsOut[dir] = arm;
+      // Clear any arm props that landed inside the asphalt ring and re-carve ring asphalt cleanly
+      const cwPos =
+        dir === 'north'
+          ? cz - asphaltR - 1
+          : dir === 'south'
+            ? cz + asphaltR
+            : dir === 'west'
+              ? cx - asphaltR - 1
+              : cx + asphaltR;
+      if (axis === 'z') {
+        b.roadMarking({
+          kind: 'crosswalk',
+          lv,
+          x0: arm.asphalt.x0,
+          z0: Math.min(cwPos, cwPos + (dir === 'north' ? -1 : 1)),
+          x1: arm.asphalt.x1,
+          z1: Math.max(cwPos, cwPos + (dir === 'north' ? -1 : 1)),
+          axis: 'z',
+        });
+      } else {
+        b.roadMarking({
+          kind: 'crosswalk',
+          lv,
+          x0: Math.min(cwPos, cwPos + (dir === 'west' ? -1 : 1)),
+          z0: arm.asphalt.z0,
+          x1: Math.max(cwPos, cwPos + (dir === 'west' ? -1 : 1)),
+          z1: arm.asphalt.z1,
+          axis: 'x',
+        });
+      }
+    };
+    buildArm('north', armSpec.north);
+    buildArm('south', armSpec.south);
+    buildArm('east', armSpec.east);
+    buildArm('west', armSpec.west);
+
+    // Re-carve asphalt ring so arm sidewalks never bite into the roundabout carriageway
+    for (let dz = -asphaltR; dz <= asphaltR; dz++) {
+      for (let dx = -asphaltR; dx <= asphaltR; dx++) {
+        if (!inOct(dx, dz, asphaltR, asphaltCut) || inOct(dx, dz, islandR, islandCut)) continue;
+        const x = cx + dx;
+        const z = cz + dz;
+        if (x < 1 || z < 1 || x >= b.W - 1 || z >= b.H - 1) continue;
+        b.carve(x, z, x, z, F.ASPHALT);
+      }
+    }
+
+    // 4. Emit 45-degree bevels along the 4 diagonal outer wall edges (when LevelBuilder.bevel is available)
+    const bevelFn = (
+      b as unknown as { bevel?: (x: number, z: number, kind: number, lv?: number) => void }
+    ).bevel;
+    if ((spec.bevelCorners ?? true) && typeof bevelFn === 'function') {
+      const baseOff = lv * b.W * b.H;
+      for (let dz = -outerR; dz <= outerR; dz++) {
+        for (let dx = -outerR; dx <= outerR; dx++) {
+          if (dx === 0 || dz === 0) continue;
+          if (Math.abs(dx) + Math.abs(dz) !== outerCut + 1) continue;
+          const x = cx + dx;
+          const z = cz + dz;
+          if (x < 1 || z < 1 || x >= b.W - 1 || z >= b.H - 1) continue;
+          if (!b.solid[baseOff + z * b.W + x]) continue;
+          // Open walkable roundabout lies toward the center; cut the corner facing (cx, cz)
+          const kind =
+            dx < 0 && dz < 0
+              ? BEVEL_CODE.SE
+              : dx > 0 && dz < 0
+                ? BEVEL_CODE.SW
+                : dx < 0 && dz > 0
+                  ? BEVEL_CODE.NE
+                  : BEVEL_CODE.NW;
+          bevelFn.call(b, x, z, kind, lv);
+        }
+      }
+    }
+
+    // 5. Perimeter lamps on the outer diagonal sidewalk corners (clear of arms & props)
+    if (spec.lamps ?? true) {
+      const d = Math.max(2, Math.floor((asphaltR + 1) / Math.SQRT2));
+      for (const [dx, dz] of [
+        [-d, -d],
+        [d, -d],
+        [-d, d],
+        [d, d],
+      ]) {
+        const lx = cx + dx;
+        const lz = cz + dz;
+        if (
+          canPlaceProp(b, lx, lz, 1, 1, lv) &&
+          b.floor[lv * b.W * b.H + lz * b.W + lx] === F.SIDEWALK
+        ) {
+          b.lamp(lx + 0.5, lz + 0.5);
+        }
+      }
+    }
+
+    const bounds: Rect = {
+      x0: clampTile(cx - outerR, 0, b.W - 1),
+      z0: clampTile(cz - outerR, 0, b.H - 1),
+      x1: clampTile(cx + outerR, 0, b.W - 1),
+      z1: clampTile(cz + outerR, 0, b.H - 1),
+      lv,
+    };
+    const island: Rect = {
+      x0: clampTile(cx - islandR, 0, b.W - 1),
+      z0: clampTile(cz - islandR, 0, b.H - 1),
+      x1: clampTile(cx + islandR, 0, b.W - 1),
+      z1: clampTile(cz + islandR, 0, b.H - 1),
+      lv,
+    };
+    return { id: spec.id, lv, cx, cz, outerRadius: outerR, bounds, island, arms: armsOut };
+  } finally {
+    b.level(saved);
+  }
+}
+
+// ============================================================================
+// Idea 4: Verticality & Grade Changes (Hill Crest, Sunken Underpass, Split-Level Ramp)
+// ============================================================================
+
+export type RoadRampKind = 'crest' | 'underpass' | 'split';
+
+export interface RoadRampSpec {
+  id: string;
+  /** 'crest': lv -> lv+1 -> lv hill crest; 'underpass': lv+1 -> lv -> lv+1 with overhead bridge; 'split': lv -> lv+1 with parallel lower frontage. */
+  kind: RoadRampKind;
+  axis: RoadAxis;
+  /** Starting tile along `axis`. */
+  from: number;
+  /** Centreline tile coordinate on the cross-axis. */
+  at: number;
+  /** Base (lower) storey (default 0; requires b.levels >= lv + 2). */
+  lv?: number;
+  /** Direction of travel along `axis` (default 1). */
+  dir?: 1 | -1;
+  /** Carriageway width in tiles (default 6, min 3). */
+  width?: number;
+  /** Flat approach length in tiles at each end (default 4, min 2). */
+  approachLen?: number;
+  /** Ramp flight length in tiles (default 6, min 3). */
+  rampLen?: number;
+  /** Crest / trough / upper-deck length in tiles (default 8, min 4). */
+  deckLen?: number;
+  /** For 'underpass': cross-axis span of the overhead bridge deck (default width + 8). */
+  bridgeSpan?: number;
+  /** For 'underpass': longitudinal depth of the overhead bridge deck (default 4). */
+  bridgeDepth?: number;
+  /** For 'split': carve a parallel 3-tile lower frontage lane on `lv` alongside the ramp/viaduct (default true). */
+  frontage?: boolean;
+  /** Place street lamps along flat decks (default true). */
+  lamps?: boolean;
+}
+
+export interface RoadRampHandle {
+  id: string;
+  kind: RoadRampKind;
+  axis: RoadAxis;
+  lv: number;
+  topLv: number;
+  bounds: Rect;
+  ramps: Rect[];
+  upperDeck: Rect;
+  lowerDeck?: Rect;
+  bridge?: Rect;
+}
+
+/**
+ * Build a grade-separated road feature (hill crest, sunken underpass with overhead bridge, or split-level ramp)
+ * using multi-storey `b.stairs(..., F.ASPHALT)` flights, retaining walls, guardrails, and lamps.
+ */
+export function buildRoadRamp(b: LevelBuilder, spec: RoadRampSpec): RoadRampHandle {
+  const lv = spec.lv ?? 0;
+  const topLv = lv + 1;
+  if (topLv >= b.levels) {
+    throw new Error(
+      `RoadRamp '${spec.id}' on storey ${lv} requires b.levels >= ${topLv + 1} (got ${b.levels})`,
+    );
+  }
+  const saved = b.storey;
+  const dir: 1 | -1 = spec.dir ?? 1;
+  const width = Math.max(3, spec.width ?? 6);
+  const approachLen = Math.max(2, spec.approachLen ?? 4);
+  const rampLen = Math.max(3, spec.rampLen ?? 6);
+  const deckLen = Math.max(4, spec.deckLen ?? 8);
+  const halfLo = Math.floor((width - 1) / 2);
+  const halfHi = width - 1 - halfLo;
+  const c0 = spec.at - halfLo;
+  const c1 = spec.at + halfHi;
+
+  const dirPos: RampDir = spec.axis === 'z' ? (dir > 0 ? '+z' : '-z') : dir > 0 ? '+x' : '-x';
+  const dirNeg: RampDir = spec.axis === 'z' ? (dir > 0 ? '-z' : '+z') : dir > 0 ? '-x' : '+x';
+
+  const segRect = (
+    startA: number,
+    lenA: number,
+    loC: number,
+    hiC: number,
+    storey: number,
+  ): Rect => {
+    const endA = startA + dir * (lenA - 1);
+    const a0 = Math.min(startA, endA);
+    const a1 = Math.max(startA, endA);
+    return spec.axis === 'z'
+      ? { x0: loC, z0: a0, x1: hiC, z1: a1, lv: storey }
+      : { x0: a0, z0: loC, x1: a1, z1: hiC, lv: storey };
+  };
+
+  const wallFlanks = (r: Rect, storey: number) => {
+    b.level(storey);
+    if (spec.axis === 'z') {
+      if (r.x0 - 1 >= 0) b.walls(r.x0 - 1, r.z0, r.x0 - 1, r.z1, WALL.BUILDING, STOREY);
+      if (r.x1 + 1 < b.W) b.walls(r.x1 + 1, r.z0, r.x1 + 1, r.z1, WALL.BUILDING, STOREY);
+    } else {
+      if (r.z0 - 1 >= 0) b.walls(r.x0, r.z0 - 1, r.x1, r.z0 - 1, WALL.BUILDING, STOREY);
+      if (r.z1 + 1 < b.H) b.walls(r.x0, r.z1 + 1, r.x1, r.z1 + 1, WALL.BUILDING, STOREY);
+    }
+  };
+
+  const addDeckGuardrails = (r: Rect, storey: number) => {
+    b.level(storey);
+    if (spec.axis === 'z') {
+      const len = r.z1 - r.z0 + 1;
+      for (let z = r.z0 + 1; z <= r.z1 - 2; z += 4) {
+        if (len >= 4) {
+          if (canPlaceProp(b, r.x0, z, 1, 2, storey)) b.prop('barrier', r.x0, z, 1, 2);
+          if (canPlaceProp(b, r.x1, z, 1, 2, storey)) b.prop('barrier', r.x1, z, 1, 2);
+        }
+      }
+    } else {
+      const len = r.x1 - r.x0 + 1;
+      for (let x = r.x0 + 1; x <= r.x1 - 2; x += 4) {
+        if (len >= 4) {
+          if (canPlaceProp(b, x, r.z0, 2, 1, storey)) b.prop('barrier', x, r.z0, 2, 1);
+          if (canPlaceProp(b, x, r.z1, 2, 1, storey)) b.prop('barrier', x, r.z1, 2, 1);
+        }
+      }
+    }
+  };
+
+  const addDeckLamps = (r: Rect, storey: number) => {
+    if (!(spec.lamps ?? true)) return;
+    b.level(storey);
+    const midA = Math.floor(((spec.axis === 'z' ? r.z0 + r.z1 : r.x0 + r.x1) as number) / 2);
+    const lx = spec.axis === 'z' ? r.x0 : midA;
+    const lz = spec.axis === 'z' ? midA : r.z0;
+    if (canPlaceProp(b, lx, lz, 1, 1, storey)) b.lamp(lx + 0.5, lz + 0.5);
+  };
+
+  try {
+    const ramps: Rect[] = [];
+
+    if (spec.kind === 'crest') {
+      // lv approach -> up-ramp -> lv+1 crest deck -> down-ramp -> lv exit
+      let cursor = spec.from;
+      const app1 = segRect(cursor, approachLen, c0, c1, lv);
+      cursor += dir * approachLen;
+      const ramp1 = segRect(cursor, rampLen, c0, c1, lv);
+      cursor += dir * rampLen;
+      const crest = segRect(cursor, deckLen, c0, c1, topLv);
+      cursor += dir * deckLen;
+      const ramp2 = segRect(cursor, rampLen, c0, c1, lv);
+      cursor += dir * rampLen;
+      const app2 = segRect(cursor, approachLen, c0, c1, lv);
+
+      // Build lower level approaches & ramps + solid retaining walls flanking ramps
+      b.level(lv);
+      b.carve(app1.x0, app1.z0, app1.x1, app1.z1, F.ASPHALT);
+      b.carve(app2.x0, app2.z0, app2.x1, app2.z1, F.ASPHALT);
+      // Solid embankment under crest on lv
+      b.walls(crest.x0, crest.z0, crest.x1, crest.z1, WALL.BUILDING, STOREY);
+      wallFlanks(ramp1, lv);
+      wallFlanks(ramp2, lv);
+      b.level(lv);
+      b.stairs(ramp1.x0, ramp1.z0, ramp1.x1, ramp1.z1, dirPos, F.ASPHALT);
+      b.stairs(ramp2.x0, ramp2.z0, ramp2.x1, ramp2.z1, dirNeg, F.ASPHALT);
+      ramps.push(ramp1, ramp2);
+
+      // Build elevated crest deck on topLv
+      b.level(topLv);
+      b.carve(crest.x0, crest.z0, crest.x1, crest.z1, F.ASPHALT);
+      if (width >= 6) addDeckGuardrails(crest, topLv);
+      addDeckLamps(crest, topLv);
+      addDeckLamps(app1, lv);
+      addDeckLamps(app2, lv);
+
+      const bounds: Rect = {
+        x0: Math.min(app1.x0, app2.x0),
+        z0: Math.min(app1.z0, app2.z0),
+        x1: Math.max(app1.x1, app2.x1),
+        z1: Math.max(app1.z1, app2.z1),
+        lv,
+      };
+      return {
+        id: spec.id,
+        kind: 'crest',
+        axis: spec.axis,
+        lv,
+        topLv,
+        bounds,
+        ramps,
+        upperDeck: crest,
+      };
+    }
+
+    if (spec.kind === 'underpass') {
+      // lv+1 approach -> down-ramp to lv -> sunken trough on lv (under lv+1 cross-bridge) -> up-ramp -> lv+1 exit
+      let cursor = spec.from;
+      const app1 = segRect(cursor, approachLen, c0, c1, topLv);
+      cursor += dir * approachLen;
+      const ramp1 = segRect(cursor, rampLen, c0, c1, lv);
+      cursor += dir * rampLen;
+      const trough = segRect(cursor, deckLen, c0, c1, lv);
+      cursor += dir * deckLen;
+      const ramp2 = segRect(cursor, rampLen, c0, c1, lv);
+      cursor += dir * rampLen;
+      const app2 = segRect(cursor, approachLen, c0, c1, topLv);
+
+      // Lower trough & ramps on lv
+      b.level(lv);
+      b.walls(app1.x0, app1.z0, app1.x1, app1.z1, WALL.BUILDING, STOREY);
+      b.walls(app2.x0, app2.z0, app2.x1, app2.z1, WALL.BUILDING, STOREY);
+      b.carve(trough.x0, trough.z0, trough.x1, trough.z1, F.ASPHALT);
+      wallFlanks(trough, lv);
+      wallFlanks(ramp1, lv);
+      wallFlanks(ramp2, lv);
+      b.level(lv);
+      // ramp1 descends from app1 into trough -> rises toward app1 (dirNeg)
+      b.stairs(ramp1.x0, ramp1.z0, ramp1.x1, ramp1.z1, dirNeg, F.ASPHALT);
+      // ramp2 ascends from trough to app2 -> rises toward app2 (dirPos)
+      b.stairs(ramp2.x0, ramp2.z0, ramp2.x1, ramp2.z1, dirPos, F.ASPHALT);
+      ramps.push(ramp1, ramp2);
+
+      // Upper approaches on topLv
+      b.level(topLv);
+      b.carve(app1.x0, app1.z0, app1.x1, app1.z1, F.ASPHALT);
+      b.carve(app2.x0, app2.z0, app2.x1, app2.z1, F.ASPHALT);
+
+      // Overhead cross-bridge spanning across the middle of the trough on topLv
+      const bDepth = Math.min(deckLen - 2, Math.max(2, spec.bridgeDepth ?? 4));
+      const bSpan = Math.max(width + 4, spec.bridgeSpan ?? width + 8);
+      const bHalfLo = Math.floor((bSpan - 1) / 2);
+      const bHalfHi = bSpan - 1 - bHalfLo;
+      const bc0 = clampTile(spec.at - bHalfLo, 1, (spec.axis === 'z' ? b.W : b.H) - 2);
+      const bc1 = clampTile(spec.at + bHalfHi, 1, (spec.axis === 'z' ? b.W : b.H) - 2);
+      const troughMid = Math.floor(
+        ((spec.axis === 'z' ? trough.z0 + trough.z1 : trough.x0 + trough.x1) as number) / 2,
+      );
+      const ba0 = troughMid - Math.floor((bDepth - 1) / 2);
+      const ba1 = ba0 + bDepth - 1;
+      const bridge: Rect =
+        spec.axis === 'z'
+          ? { x0: bc0, z0: ba0, x1: bc1, z1: ba1, lv: topLv }
+          : { x0: ba0, z0: bc0, x1: ba1, z1: bc1, lv: topLv };
+      b.level(topLv);
+      b.carve(bridge.x0, bridge.z0, bridge.x1, bridge.z1, F.CONCRETE);
+      addDeckLamps(trough, lv);
+      addDeckLamps(app1, topLv);
+      addDeckLamps(app2, topLv);
+
+      const bounds: Rect = {
+        x0: Math.min(app1.x0, app2.x0, bridge.x0),
+        z0: Math.min(app1.z0, app2.z0, bridge.z0),
+        x1: Math.max(app1.x1, app2.x1, bridge.x1),
+        z1: Math.max(app1.z1, app2.z1, bridge.z1),
+        lv,
+      };
+      return {
+        id: spec.id,
+        kind: 'underpass',
+        axis: spec.axis,
+        lv,
+        topLv,
+        bounds,
+        ramps,
+        upperDeck: app1,
+        lowerDeck: trough,
+        bridge,
+      };
+    }
+
+    // 'split': lv approach -> up-ramp -> lv+1 viaduct deck + optional parallel lower frontage lane on lv
+    let cursor = spec.from;
+    const app = segRect(cursor, approachLen, c0, c1, lv);
+    cursor += dir * approachLen;
+    const ramp1 = segRect(cursor, rampLen, c0, c1, lv);
+    cursor += dir * rampLen;
+    const viaduct = segRect(cursor, deckLen, c0, c1, topLv);
+
+    b.level(lv);
+    b.carve(app.x0, app.z0, app.x1, app.z1, F.ASPHALT);
+    b.walls(viaduct.x0, viaduct.z0, viaduct.x1, viaduct.z1, WALL.BUILDING, STOREY);
+    wallFlanks(ramp1, lv);
+    b.level(lv);
+    b.stairs(ramp1.x0, ramp1.z0, ramp1.x1, ramp1.z1, dirPos, F.ASPHALT);
+    ramps.push(ramp1);
+
+    b.level(topLv);
+    b.carve(viaduct.x0, viaduct.z0, viaduct.x1, viaduct.z1, F.ASPHALT);
+    if (width >= 6) addDeckGuardrails(viaduct, topLv);
+    addDeckLamps(viaduct, topLv);
+    addDeckLamps(app, lv);
+
+    let lowerDeck: Rect | undefined;
+    if (spec.frontage ?? true) {
+      // 3-tile parallel lower frontage lane on the positive cross-side (separated from ramp by 1-tile retaining wall)
+      const fc0 = c1 + 2;
+      const fc1 = fc0 + 2;
+      const maxC = (spec.axis === 'z' ? b.W : b.H) - 2;
+      if (fc1 <= maxC) {
+        const totalLen = approachLen + rampLen + deckLen;
+        lowerDeck = segRect(spec.from, totalLen, fc0, fc1, lv);
+        const conn = segRect(spec.from, approachLen, c1 + 1, fc0, lv);
+        b.level(lv);
+        b.carve(lowerDeck.x0, lowerDeck.z0, lowerDeck.x1, lowerDeck.z1, F.ASPHALT);
+        b.carve(conn.x0, conn.z0, conn.x1, conn.z1, F.ASPHALT);
+      }
+    }
+
+    const bounds: Rect = {
+      x0: Math.min(app.x0, viaduct.x0, lowerDeck?.x0 ?? app.x0),
+      z0: Math.min(app.z0, viaduct.z0, lowerDeck?.z0 ?? app.z0),
+      x1: Math.max(app.x1, viaduct.x1, lowerDeck?.x1 ?? app.x1),
+      z1: Math.max(app.z1, viaduct.z1, lowerDeck?.z1 ?? app.z1),
+      lv,
+    };
+    return {
+      id: spec.id,
+      kind: 'split',
+      axis: spec.axis,
+      lv,
+      topLv,
+      bounds,
+      ramps,
+      upperDeck: viaduct,
+      lowerDeck,
+    };
   } finally {
     b.level(saved);
   }
