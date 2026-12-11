@@ -11,6 +11,11 @@ import {
   PLAYER,
   FIRE,
   LURE,
+  BUBBLE,
+  DUCK,
+  SPLASH,
+  isBoss,
+  isCommon,
   armoredFront,
   TINPOT_FRONT,
   shotDamage,
@@ -22,7 +27,7 @@ import {
 import { RANGE_DUMMIES, type RangeDummy } from '../../shared/range';
 import type { Level } from '../../shared/level';
 import type { ClientMsg, GameEvent, ServerMsg, ZombieSnap } from '../../shared/protocol';
-import type { BlastDef } from '../../shared/constants';
+import type { BlastDef, WeaponDef } from '../../shared/constants';
 
 /** Seconds a dummy stays down before it stands back up. */
 const RESPAWN = 1.2;
@@ -43,6 +48,11 @@ interface Dummy {
   hp: number;
   st: number;
   flinch: number;
+  bubble: number;
+  bubbleGrace: number;
+  stun: number;
+  vx: number;
+  vz: number;
   phase: number;
   firstHit: number;
   shots: number;
@@ -86,9 +96,13 @@ export class ShootingRange {
   private nades = new Map<number, { x: number; z: number; w: number }>();
   private hits: { t: number; dmg: number }[] = [];
   /** Burning patches from thrown firebombs. */
-  private fires: { x: number; y: number; z: number; age: number; tick: number }[] = [];
+  private fires: { id: number; x: number; y: number; z: number; age: number; tick: number }[] = [];
   /** Rattle Bombs counting down to their blast (same fuse as the server: LURE.time). */
   private lures: { x: number; y: number; z: number; t: number; B: BlastDef }[] = [];
+  /** Wind-Up Ducks waddling forward until their blast (same rules as the server: DUCK.time). */
+  private ducks: { id: number; x: number; y: number; z: number; yaw: number; t: number; B: BlastDef }[] =
+    [];
+  private nextDuck = 1;
   stats: RangeStats = ShootingRange.freshStats();
 
   constructor(
@@ -131,6 +145,11 @@ export class ShootingRange {
       hp: ZTYPES[def.type].hp,
       st: ZSTATE.IDLE,
       flinch: 0,
+      bubble: 0,
+      bubbleGrace: 0,
+      stun: 0,
+      vx: 0,
+      vz: 0,
       phase: Math.random() * 6,
       firstHit: -1,
       shots: 0,
@@ -173,6 +192,10 @@ export class ShootingRange {
     const wi = m.w | 0,
       w = WEAPONS[wi];
     if (!w) return;
+    if (w.id === 'splash') {
+      this.onSplash(w);
+      return;
+    }
     if (w.blast) {
       this.nades.set(m.n ?? 0, { x: this.player.x, z: this.player.z, w: wi });
       return;
@@ -200,9 +223,88 @@ export class ShootingRange {
         nh > 0 && !front,
         true,
       );
+      if (d.hp > 0) {
+        if (w.melee) this.popBubble(d);
+        else if (w.id === 'bubble') this.bubbleDummy(d);
+      }
     }
     if (shot.zeds) this.stats.shotsHit++;
     this.stats.shot = shot;
+  }
+
+  /** Splash Cannon water cone: shove dummies, pop bubbles, and wash away fire patches. */
+  private onSplash(w: WeaponDef): void {
+    const fx = -Math.sin(this.player.ry),
+      fz = -Math.cos(this.player.ry);
+    const cosMin = Math.cos(SPLASH.coneHalf);
+    this.stats.shotsFired++;
+    const shot = { dmg: 0, body: 0, head: 0, zeds: 0, dist: -1, falloff: 1 };
+    for (const d of [...this.dummies.values()]) {
+      if (d.hp <= 0 || Math.abs(d.y - this.player.y) > SPLASH.dy) continue;
+      const dx = d.x - this.player.x,
+        dz = d.z - this.player.z,
+        dist = Math.hypot(dx, dz);
+      if (dist > w.range || dist < 0.01) continue;
+      if ((dx * fx + dz * fz) / dist < cosMin) continue;
+      if (!this.L.hasLOS(this.player.x, this.player.y + 0.9, this.player.z, d.x, d.y + 0.6, d.z, 0))
+        continue;
+      if (shot.dist < 0) {
+        shot.dist = dist;
+        shot.falloff = falloffAt(w, dist);
+      }
+      shot.zeds++;
+      shot.body++;
+      if (!isBoss(d.def.type)) {
+        this.popBubble(d);
+        d.stun = Math.max(d.stun, SPLASH.stun);
+        d.flinch = Math.max(d.flinch, SPLASH.stun);
+        d.vx = (dx / dist) * SPLASH.push;
+        d.vz = (dz / dist) * SPLASH.push;
+        d.st = ZSTATE.STAGGER;
+      }
+      if (w.dmg > 0) {
+        const dmg = Math.max(1, w.dmg * Math.max(0.4, 1 - (dist / w.range) * 0.5));
+        shot.dmg += this.damage(d, dmg, false, true);
+      }
+    }
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i];
+      if (Math.abs(f.y - this.player.y) > SPLASH.dy) continue;
+      const dx = f.x - this.player.x,
+        dz = f.z - this.player.z,
+        dist = Math.hypot(dx, dz);
+      if (
+        dist <= w.range + FIRE.r &&
+        (dist < 0.1 || (dx * fx + dz * fz) / dist >= cosMin) &&
+        this.L.hasLOS(this.player.x, this.player.y + 0.9, this.player.z, f.x, f.y + 0.3, f.z, 0)
+      ) {
+        this.fires.splice(i, 1);
+        this.events.push(['wash', 1, f.id]);
+      }
+    }
+    if (shot.zeds) this.stats.shotsHit++;
+    this.stats.shot = shot;
+  }
+
+  private bubbleDummy(d: Dummy): void {
+    if (isBoss(d.def.type) || d.hp <= 0) return;
+    if (d.bubble > 0) return;
+    if (!isCommon(d.def.type) && d.bubbleGrace > this.time) return;
+    d.bubble = isCommon(d.def.type) ? BUBBLE.commonSecs : BUBBLE.specialSecs;
+    d.stun = 0;
+    d.vx = d.vz = 0;
+    d.st = ZSTATE.BUBBLE;
+  }
+
+  private popBubble(d: Dummy): void {
+    if (d.bubble <= 0) return;
+    d.bubble = 0;
+    if (!isCommon(d.def.type)) d.bubbleGrace = this.time + BUBBLE.grace;
+  }
+
+  private popDuck(d: { x: number; y: number; z: number; B: BlastDef }): void {
+    this.events.push(['blast', 0, d.x, d.y + 0.4, d.z, 1]);
+    this.blastAt(d.B, d.x, d.y + 0.4, d.z, 1);
   }
 
   private onBlast(m: Extract<ClientMsg, { t: 'g' }>): void {
@@ -214,8 +316,23 @@ export class ShootingRange {
     // Fire and rattles lie on the floor under where it landed.
     const fy = this.L.groundY(m.x, m.y ?? 0, m.z);
     if (thrown === 'fire') {
-      this.fires.push({ x: m.x, y: fy, z: m.z, age: 0, tick: 0 });
-      this.events.push(['fire', this.nextId++, m.x, m.z, FIRE.r, FIRE.life, fy]);
+      const id = this.nextId++;
+      this.fires.push({ id, x: m.x, y: fy, z: m.z, age: 0, tick: 0 });
+      this.events.push(['fire', id, m.x, m.z, FIRE.r, FIRE.life, fy]);
+      return;
+    }
+    // A Wind-Up Duck waddles forward until its fuse pops (at most two out at once, as on the server).
+    if (thrown === 'duck') {
+      if (this.ducks.length >= 2) this.popDuck(this.ducks.shift()!);
+      this.ducks.push({
+        id: this.nextDuck++,
+        x: m.x,
+        y: fy,
+        z: m.z,
+        yaw: this.player.ry,
+        t: DUCK.time,
+        B,
+      });
       return;
     }
     // A Rattle Bomb rattles for its fuse first, as in a real room (the dummies just don't walk over to it).
@@ -248,6 +365,7 @@ export class ShootingRange {
       const zc = d.y + T.scale * 0.7,
         zd = Math.max(0, Math.hypot(d.x - m.x, zc - m.y, d.z - m.z) - T.radius);
       if (zd > R || !this.L.hasLOS(m.x, ly, m.z, d.x, Math.max(zc, d.y + 0.3), d.z, 0)) continue;
+      if (isCommon(d.def.type) && zd < R * 0.8) this.popBubble(d);
       shot.zeds++;
       shot.body++;
       shot.dmg += this.damage(d, blastDamage(B, power, zd), false, true);
@@ -272,6 +390,7 @@ export class ShootingRange {
       )
         continue;
       if (d.def.type === ZT.BRUTE) continue;
+      this.popBubble(d);
       this.damage(d, 8, false, false);
       // A shoved Tinpot reels as long as it does on the server: the window to shoot past its armour.
       if (d.def.type === ZT.TINPOT) d.flinch = 1.7;
@@ -334,16 +453,67 @@ export class ShootingRange {
       this.events.push(['blast', 0, l.x, l.y + 0.4, l.z, 1]);
       this.blastAt(l.B, l.x, l.y + 0.4, l.z, 1);
     }
+    for (let i = this.ducks.length - 1; i >= 0; i--) {
+      const dk = this.ducks[i];
+      let vx = -Math.sin(dk.yaw),
+        vz = -Math.cos(dk.yaw);
+      const step = DUCK.speed * dt,
+        dx = vx * step,
+        dz = vz * step;
+      const ox = dk.x,
+        oz = dk.z;
+      this.L.moveSlide(dk, dx, dz, DUCK.radius, 0);
+      const bx = Math.abs(dx) > 1e-4 && Math.abs(dk.x - ox) < Math.abs(dx) * 0.25;
+      const bz = Math.abs(dz) > 1e-4 && Math.abs(dk.z - oz) < Math.abs(dz) * 0.25;
+      if (bx || bz) {
+        if (bx) vx = -vx;
+        if (bz) vz = -vz;
+        dk.yaw = Math.atan2(-vx, -vz);
+        if (Math.hypot(dk.x - ox, dk.z - oz) < step * 0.25 && bx && bz) dk.yaw += Math.PI * 0.65;
+      }
+      if ((dk.t -= dt) > 0) continue;
+      this.ducks.splice(i, 1);
+      this.popDuck(dk);
+    }
     const z: ZombieSnap[] = [];
     for (const d of this.dummies.values()) {
-      if (d.def.sway) {
-        d.phase += (dt * (d.def.speed ?? 3)) / d.def.sway;
-        d.x = d.def.x + Math.sin(d.phase) * d.def.sway;
+      if (d.bubble > 0) {
+        d.bubble -= dt;
+        if (d.bubble <= 0) {
+          d.bubble = 0;
+          if (!isCommon(d.def.type)) d.bubbleGrace = this.time + BUBBLE.grace;
+        }
       }
-      // Face the shooter, flinch when hit, jog while strafing.
+      // Face the shooter, float while bubbled, slide while stunned by Splash Cannon, otherwise strafe or jog back to post.
       d.ry = Math.atan2(-(this.player.x - d.x), -(this.player.z - d.z));
-      d.flinch -= dt;
-      d.st = d.flinch > 0 ? ZSTATE.STAGGER : d.def.sway ? ZSTATE.RUN : ZSTATE.IDLE;
+      if (d.bubble > 0) {
+        d.st = ZSTATE.BUBBLE;
+      } else if (d.stun > 0) {
+        d.stun -= dt;
+        this.L.moveSlide(d, d.vx * dt, d.vz * dt, ZTYPES[d.def.type].radius, 0);
+        const damp = Math.pow(0.86, dt * 30);
+        d.vx *= damp;
+        d.vz *= damp;
+        d.st = ZSTATE.STAGGER;
+      } else {
+        if (d.def.sway) d.phase += (dt * (d.def.speed ?? 3)) / d.def.sway;
+        const hx = d.def.sway ? d.def.x + Math.sin(d.phase) * d.def.sway : d.def.x,
+          hz = d.def.z;
+        const rx = hx - d.x,
+          rz = hz - d.z,
+          rd = Math.hypot(rx, rz);
+        let returning = false;
+        if (rd > 0.05) {
+          const step = Math.min(rd, 4 * dt);
+          this.L.moveSlide(d, (rx / rd) * step, (rz / rd) * step, ZTYPES[d.def.type].radius, 0);
+          returning = !d.def.sway;
+        } else {
+          d.x = hx;
+          d.z = hz;
+        }
+        d.flinch -= dt;
+        d.st = d.flinch > 0 ? ZSTATE.STAGGER : d.def.sway || returning ? ZSTATE.RUN : ZSTATE.IDLE;
+      }
       z.push([
         d.id,
         d.def.type,
@@ -359,6 +529,15 @@ export class ShootingRange {
     this.stats.dps = this.hits.reduce((a, h) => a + h.dmg, 0) / span;
     const ev = this.events;
     this.events = [];
-    this.emit({ t: 's', st: 'play', g: 0, ho: -1, q: 0, qc: 0, p: [], z, ev });
+    const dk = this.ducks.length
+      ? this.ducks.flatMap((d) => [
+          d.id,
+          +d.x.toFixed(2),
+          +d.z.toFixed(2),
+          +d.y.toFixed(2),
+          +d.yaw.toFixed(3),
+        ])
+      : undefined;
+    this.emit({ t: 's', st: 'play', g: 0, ho: -1, q: 0, qc: 0, p: [], z, ev, dk });
   }
 }

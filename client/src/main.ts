@@ -1849,8 +1849,8 @@ function onGot(pickupId: number): void {
         }),
       );
     sfx.pickup();
-    // On the range nothing bites: taking one off the shelf leaves you hurt (and on your last legs) so there is something to treat.
-    if (range && (me.hp > 40 || !me.lastLegs)) {
+    // On the range nothing bites: taking a healing item off the shelf leaves you hurt (and on your last legs) so there is something to treat.
+    if (range && !MEDS[mk].boost && (me.hp > 40 || !me.lastLegs)) {
       me.hp = Math.min(me.hp, 40);
       me.lastLegs = true;
       rangeRegen.left = 0;
@@ -3131,6 +3131,9 @@ function enterRange(): void {
     meds: MEDS.map(() => 0),
     medSel: -1,
     lastLegs: false,
+    status: 0,
+    buzzT: 0,
+    buzzLie: 0,
     weapon: 0,
     primary: -1,
     sidearm: 0,
@@ -3522,11 +3525,13 @@ function updateMe(dt: number): void {
   if (!on || root) jumpBuf = 0;
   // Espresso buzz: your own clock, corrected by the snapshot's PSTATUS.BUZZ once the two have disagreed for half a second.
   me.buzzT = alive ? Math.max(0, me.buzzT - dt) : 0;
-  const bit = (me.status & PSTATUS.BUZZ) !== 0;
-  me.buzzLie = bit === buzzing() ? 0 : me.buzzLie + dt;
-  if (me.buzzLie > 0.5) {
-    me.buzzT = bit ? Math.max(me.buzzT, 1) : 0;
-    me.buzzLie = 0;
+  if (!range) {
+    const bit = (me.status & PSTATUS.BUZZ) !== 0;
+    me.buzzLie = bit === buzzing() ? 0 : me.buzzLie + dt;
+    if (me.buzzLie > 0.5) {
+      me.buzzT = bit ? Math.max(me.buzzT, 1) : 0;
+      me.buzzLie = 0;
+    }
   }
   if (me.sighted && !canSight()) setSighted(false);
   me.fireCd -= dt;
