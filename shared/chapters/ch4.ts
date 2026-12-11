@@ -568,7 +568,17 @@ export function build() {
     else b.prop('car', x, z, 2, 1, { color: CARS[c], look: 'car_kit', skin: { body: CARS[c] } });
   }
   b.prop('van', 58, 33, 2, 1, { color: 0xffffff, look: 'van_kit', skin: 'dreamwell' });
-  b.prop('barrier', 45, 31, 1, 2);
+  // Sightline-breaking suburban S-chicanes on Maple Loop (splits 218 m corridor into blocks <= 78 m, >= 2-tile Brute lanes)
+  // West chicane (x38..42, clear of alarm car 34,29 and crosswalk 24)
+  b.prop('van', 38, 29, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
+  b.prop('crate', 38, 32, 1, 1);
+  b.prop('crate', 42, 31, 1, 1);
+  b.prop('van', 42, 32, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
+  // East chicane (x74..78, past School Zone crosswalk 70 and clear of car 80,34)
+  b.prop('van', 74, 29, 1, 3, { rot: S, look: 'van_kit', skin: 'dreamwell' });
+  b.prop('crate', 74, 32, 1, 1);
+  b.prop('crate', 78, 31, 1, 1);
+  b.prop('van', 78, 32, 1, 3, { rot: N, look: 'van_kit', skin: 'ambulance' });
   for (const x of [18, 32, 46, 60, 74, 88]) {
     b.lamp(x, x % 28 === 4 ? 28.6 : 35.4);
   }
@@ -668,7 +678,9 @@ export function build() {
   b.label('BIRCH COURT', 126, 50, 16, PEACH, N);
   b.prop('car', 124, 60, 1, 2, { color: CARS[5], look: 'car_kit', skin: { body: CARS[5] } });
   b.prop('car', 128, 73, 1, 2, { color: CARS[4], look: 'car_kit', skin: { body: CARS[4] } });
-  b.prop('barrier', 126, 66, 1, 1);
+  // Mid-street S-chicane breaking the 158 m Birch Court sightline while preserving >= 2-tile Brute lanes
+  b.prop('van', 124, 64, 3, 1, { rot: E, look: 'van_kit', skin: 'delivery' });
+  b.prop('van', 126, 68, 3, 1, { rot: WEST, look: 'van_kit', skin: 'police' });
   for (const z of [46, 60, 74]) b.lamp(z === 60 ? 128.6 : 123.4, z);
   // Birch Court bulb.
   b.carve(118, 84, 146, 102, F.ASPHALT);

@@ -453,6 +453,23 @@ export function build() {
   b.trail(36, 86, E);
   b.trail(72, 88, E);
   b.trail(114, 85, E);
+  // Sightline-breaking Snoozeland parade-float S-chicanes (splits 248 m Main Street into 78 m / 94 m / 78 m, >= 4-tile Brute lanes)
+  // West float chicane (x=48..52, clear of ammo 48,87 & alarm car 56,82)
+  b.prop('bus', 48, 80, 2, 7, { color: 0xf08fb2 });
+  b.prop('crate', 49, 87, 1, 1, { color: 0xfff3b0 });
+  b.prop('crate', 49, 88, 1, 1, { color: 0x2bb3c2 });
+  b.prop('van', 52, 91, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
+  b.prop('crate', 52, 88, 1, 1, { color: 0xffd6e3 });
+  b.prop('crate', 52, 89, 1, 1, { color: 0xb9a6ee });
+  b.prop('crate', 52, 90, 1, 1, { color: 0xfff3b0 });
+  // East float chicane (x=97..101, clear of rattle 92,86 & alarm car 116,89)
+  b.prop('bus', 97, 80, 2, 8, { color: 0x2bb3c2 });
+  b.prop('crate', 97, 88, 1, 1, { color: 0xffd6e3 });
+  b.prop('crate', 97, 89, 1, 1, { color: 0xfff3b0 });
+  b.prop('van', 101, 91, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
+  b.prop('crate', 101, 88, 1, 1, { color: 0xf08fb2 });
+  b.prop('crate', 101, 89, 1, 1, { color: 0xb9a6ee });
+  b.prop('crate', 101, 90, 1, 1, { color: 0xfff3b0 });
   b.label('MAIN STREET', 74, 86.5, 16, PINK, E);
   for (const lx of [18, 34, 50, 66, 82, 98, 114, 130]) {
     b.lamp(lx, 79.2);
@@ -1036,6 +1053,29 @@ export function build() {
     b.pick(k, x, z);
   b.waysign('post', 342, 150, N, { text: 'NAP PAVILION', color: 0xf08fb2 });
   b.trail(332, 154, N);
+  // Two carnival game-tent S-chicanes flanking the High-Striker plaza (splits 178 m Midway into <= 68 m blocks, >= 6-tile lanes)
+  // West carnival tents (x=285..291, clear of bench 288,158)
+  b.prop('tent', 285, 154, 2, 3, { color: 0xf08fb2 });
+  b.prop('tent', 285, 158, 2, 3, { color: 0x2bb3c2 });
+  b.prop('crate', 285, 157, 1, 1, { color: 0xfff3b0 });
+  b.prop('crate', 285, 161, 1, 1, { color: 0xb9a6ee });
+  b.prop('crate', 285, 162, 1, 1, { color: 0xffd6e3 });
+  b.prop('tent', 290, 162, 2, 3, { color: 0xfff3b0 });
+  b.prop('tent', 290, 166, 2, 3, { color: 0xb9a6ee });
+  b.prop('crate', 290, 165, 1, 1, { color: 0xf08fb2 });
+  b.prop('crate', 290, 169, 1, 1, { color: 0x2bb3c2 });
+  b.prop('crate', 290, 170, 1, 1, { color: 0xffd6e3 });
+  // East carnival tents (x=313..321, clear of barrel 312,157, duck 316,166 & bench 318,164)
+  b.prop('tent', 313, 154, 2, 3, { color: 0x2bb3c2 });
+  b.prop('tent', 313, 158, 2, 3, { color: 0xf08fb2 });
+  b.prop('crate', 313, 157, 1, 1, { color: 0xfff3b0 });
+  b.prop('crate', 313, 161, 1, 1, { color: 0xb9a6ee });
+  b.prop('crate', 313, 162, 1, 1, { color: 0xffd6e3 });
+  b.prop('tent', 320, 162, 2, 3, { color: 0xb9a6ee });
+  b.prop('tent', 320, 166, 2, 3, { color: 0xfff3b0 });
+  b.prop('crate', 320, 165, 1, 1, { color: 0xf08fb2 });
+  b.prop('crate', 320, 169, 1, 1, { color: 0x2bb3c2 });
+  b.prop('crate', 320, 170, 1, 1, { color: 0xffd6e3 });
   b.label('MIDWAY CARNIVAL', 304, 168, 16, GOLD, E);
   for (const lx of [264, 280, 296, 312, 328, 342]) {
     b.lamp(lx, 152);
@@ -1332,6 +1372,14 @@ export function build() {
   b.pick('duck', 338, 72);
   b.waysign('road', 343, 56, E, { face: WEST, text: 'MONORAIL PIER', color: 0x2bb3c2 });
   b.trail(338, 80, N);
+  // Staggered freight-yard container/crate stacks at x=303..308 (breaks both 162 m siding runs <= 78 m;
+  // keeps Tanker 13 (265..270,58..59) sightline from Ferris Wheel / Fog Terrace and Coupling Pin (308,43) clear)
+  b.prop('container', 303, 40, 2, 6, { color: 0x2bb3c2 });
+  for (const z of [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]) b.prop('crate', 305, z, 1, 1, { color: 0x54506e });
+  b.prop('container', 307, 49, 2, 6, { color: 0xf08fb2 });
+  for (const z of [51, 52, 53, 54, 55, 56, 57, 58]) b.prop('crate', 309, z, 1, 1, { color: 0xfff3b0 });
+  b.prop('container', 303, 58, 2, 6, { color: 0xb9a6ee });
+  for (const z of [58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68]) b.prop('crate', 305, z, 1, 1, { color: 0x54506e });
   b.label('FREIGHT SIDING', 300, 50, 16, SLATE, E);
   for (const [lx, lz] of [
     [268, 54],

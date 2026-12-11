@@ -400,8 +400,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
   /** Wall (or off the map) at tile (x,z) of storey k. */
   const wallAt = (x: number, z: number, k: number) => !inb(x, z) || wall[k * WH + z * W + x] === 1;
-  // The highest an eye gets (top storey, mid-jump): wall tops above this are never seen from above.
-  const eyeMax = (levels - 1) * STOREY + 2.6;
+  // The highest an eye gets (top storey, including spectator/ride/lobby cameras up to the storey ceiling): wall tops above this are never seen from above.
+  const eyeMax = levels * STOREY;
   // Under a bright sky, lit glass and neon fall back towards unlit colours.
   const dim = (c: V3, k = 0.65): V3 => mix3(mix3(c, rgb(0x4a4470), k), c, night);
 

@@ -560,6 +560,18 @@ export function build() {
   b.walls(6, 114, 85, 116, WALL.FENCE, 3);
   b.walls(84, 101, 85, 113, WALL.FENCE, 3);
   b.label('CONTAINER TERMINAL', 60, 75.8, 22, SODIUM, 0);
+  // Sightline-breaking industrial S-chicanes on Terminal Road (splits 198 m into 3 blocks <= 76 m, >= 2-tile Brute lanes)
+  // West chicane (x39..44, between Reefer 7 and Stack B mouths) + north container aisle break (x38, z79..80)
+  b.prop('crate', 39, 74, 1, 1);
+  b.prop('crate', 39, 75, 1, 1);
+  b.prop('crate', 44, 76, 1, 1);
+  b.prop('crate', 44, 77, 1, 1);
+  b.prop('crate', 38, 79, 1, 1);
+  b.prop('crate', 38, 80, 1, 1);
+  // East chicane (x72..78, Crane Yard approach clear of yardmaster stairs x88..91)
+  b.prop('truck', 72, 74, 2, 4, { color: YELLOW });
+  b.prop('crate', 72, 78, 1, 1);
+  b.prop('truck', 78, 76, 2, 5, { color: 0xe8e3f0, rot: N });
   for (const x of [20, 44, 68, 96]) b.lamp(x, 76);
   // The office's back stairs: a 2-wide flight down from the back landing to the terminal road.
   b.fill(88, 74, 88, 76);
@@ -1889,9 +1901,9 @@ export function build() {
   b.prop('barrel', 76, 194);
   b.pick('ammo', 76, 181);
   b.pick('medkit', 83, 190); // before the market
-  // The Guard checkpoint: a sandbag line across the road and two trucks behind it.
+  // The Guard checkpoint: a sandbag line across the road and two trucks blocking the lanes behind it.
   b.prop('barrier', 75, 207, 10, 1, { look: 'sandbags' });
-  b.prop('truck', 76, 209, 2, 5, { color: OLIVE });
+  b.prop('truck', 76, 209, 6, 2, { color: OLIVE });
   b.prop('truck', 82, 210, 2, 5, { color: OLIVE });
   b.label('GUARD CHECKPOINT', 79.5, 204.6, 14, OLIVE_L);
   b.label('ROAD CLOSED', 79.5, 206.2, 11, RED);

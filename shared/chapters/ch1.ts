@@ -231,7 +231,6 @@ export function build() {
   b.prop('beacon', 5, 22, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'speed' });
   b.prop('beacon', 5, 86, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'stop' });
   b.prop('barrier', 11, 20, 1, 3);
-  b.prop('barrier', 11, 76, 1, 3);
   b.label('MARSHMALLOW AVE', 11.5, 8, 30, CREAM);
   b.waysign('board', 18, 9, S, { text: "TONY'S PIZZA" });
   // Snoozle billboards
@@ -244,7 +243,19 @@ export function build() {
   b.prop('van', 10, 24, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
   b.prop('van', 9, 42, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
   alarmCar(14, 45);
-  b.prop('van', 13, 75, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
+  // Sightline-breaking S-chicanes on Marshmallow Ave (splits 222 m corridor into 3 blocks <= 76 m, >= 2-tile Brute lanes)
+  // North crash site (z33..39) outside Kwik Mart — keeps car-climb lane (8,12), alarm car (14,45), and crosswalk (z52) clear
+  b.prop('bus', 6, 33, 8, 2, { color: 0xffc94a });
+  b.prop('crate', 14, 33, 1, 1);
+  b.prop('truck', 9, 38, 8, 2, { color: GUARD });
+  b.prop('crate', 8, 38, 1, 1);
+  // South Guard/police barricade (z73..79) outside Tony's Pizza — re-stages police van + Guard vehicles across lanes
+  b.clearPropsIn(6, 72, 16, 80, 0, (p) => p.type === 'car');
+  b.prop('truck', 6, 73, 8, 2, { color: GUARD });
+  b.prop('crate', 14, 73, 1, 1);
+  b.prop('bus', 9, 78, 8, 2, { color: 0xffc94a });
+  b.prop('crate', 8, 78, 1, 1);
+  b.prop('van', 13, 81, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
   b.prop('van', 13, 92, 1, 3, { rot: N, look: 'van_kit', skin: 'ambulance' });
   // Pile-up closing the avenue at the garage (avoiding lay.road outer lane slot z108..109)
   b.prop('bus', 3, 113, 8, 2, { color: 0xffc94a });
@@ -312,6 +323,9 @@ export function build() {
   b.paint(20, 64, 78, 64, F.SIDEWALK);
   b.paint(20, 69, 34, 69, F.SIDEWALK);
   car(42, 65, E, 2, 1, 'taxi');
+  // Mid-street accident S-chicane breaking the 146 m Crumb St sightline while leaving >= 2-tile Brute weave
+  b.prop('van', 40, 65, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
+  car(44, 68, N, 1, 2, 'police');
   b.prop('dumpster', 60, 67);
   b.lamp(30, 64.6);
   b.lamp(52, 69.4);
@@ -806,6 +820,13 @@ export function build() {
     lampsEvery: 0,
     seed: 137,
   });
+  // Mid-alley staggered chicanes (clear of rooftop ladder 170,84, waysign 170,80, and Fuse 3 at 193,82)
+  b.prop('van', 166, 77, 3, 1, { rot: E, look: 'van_kit', skin: 'delivery' });
+  b.prop('crate', 169, 82, 1, 1);
+  b.prop('dumpster', 170, 82);
+  b.prop('crate', 192, 75, 1, 1); // pairs with lay.alley dumpster at (193,75)
+  b.prop('dumpster', 190, 79);
+  b.prop('crate', 191, 79, 1, 1);
   lay.alley({
     id: 'cut_through',
     axis: 'x',
@@ -1577,7 +1598,12 @@ export function build() {
   car(64, 22, WEST, 2, 1);
   b.prop('van', 76, 22, 3, 1, { look: 'van_kit', skin: 'dreamwell' });
   alarmCar(88, 21, E, 2, 1);
-  car(100, 22, WEST, 2, 1);
+  // Dreamwell convoy S-chicane east of the 2nd canal bridge (keeps 130 m west vista, flanks via north towpath)
+  b.prop('van', 100, 18, 1, 3, { rot: S, look: 'van_kit', skin: 'dreamwell' });
+  b.prop('crate', 100, 21, 1, 1);
+  b.prop('crate', 105, 20, 1, 1);
+  b.prop('van', 105, 21, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
+  car(108, 22, WEST, 2, 1);
   car(116, 22, E, 2, 1);
   b.pick('ammo', 90, 21);
   b.prop('bench', 56, 17, 2, 1);
