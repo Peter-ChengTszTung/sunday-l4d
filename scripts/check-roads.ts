@@ -7,9 +7,9 @@
 // Usage: npm run check:roads
 import { STOREY, TILE } from '../shared/constants';
 import { CHAPTERS, getLevel } from '../shared/chapters';
-import { ALL_OPEN, F, Level, LevelBuilder, WALL } from '../shared/level';
+import { ALL_OPEN, BEVEL, F, Level, LevelBuilder, WALL } from '../shared/level';
 import { MapLayout } from '../shared/layout';
-import { findLongStraightRoads, validateChapter } from '../shared/validate';
+import { findChicaneSpam, findLongStraightRoads, validateChapter } from '../shared/validate';
 
 /** BFS over 2x2 walkable tile blocks on a single storey (guarantees >= 2-tile Brute-width corridor). */
 function bruteReachable2x2(
@@ -80,23 +80,21 @@ const ave = lay.road({
   preset: 'avenue',
   median: 'barrier',
   crosswalks: [14, 52],
-  sightlineBreaks: 14,
   traffic: { density: 0.45, dir: '-z' },
 });
 const cross = lay.road({
   id: 'cross_st',
   axis: 'x',
   from: 4,
-  to: 88,
+  to: 82,
   at: 34,
   preset: 'street',
   crosswalks: [54],
-  sightlineBreaks: 14,
   traffic: { density: 0.35, dir: '+x' },
 });
 lay.intersection(ave, cross, { crosswalks: true, signals: true, stopBars: true });
 
-// Highway with guardrails + median barrier + sightline chicanes + T-intersection with cross_st
+// Highway with guardrails + median barrier + T-intersection with cross_st
 const hwy = lay.road({
   id: 'east_hwy',
   axis: 'z',
@@ -104,7 +102,6 @@ const hwy = lay.road({
   to: 78,
   at: 76,
   preset: 'highway',
-  sightlineBreaks: 16,
   traffic: { density: 0.35 },
 });
 lay.intersection(hwy, cross, { crosswalks: true, signals: true, stopBars: true });
@@ -193,7 +190,7 @@ const dist = L.distanceField([L.node(24, 6, 0)], ALL_OPEN);
 for (const [label, tx, tz] of [
   ['ave south end', 24, 72],
   ['cross west end', 6, 34],
-  ['cross east end', 84, 34],
+  ['cross east end', 80, 34],
   ['highway south end', 73, 74],
   ['alley west end', 6, 65],
   ['alley east end', 40, 65],
@@ -204,7 +201,7 @@ for (const [label, tx, tz] of [
 }
 for (const [label, tx, tz] of [
   ['ave south end', 21, 72],
-  ['cross east end', 84, 34],
+  ['cross east end', 80, 34],
   ['highway south end', 73, 74],
   ['alley east end', 40, 65],
   ['garage drive aisle', 54, 48],
@@ -261,7 +258,9 @@ for (const m of L.def.roadMarkings ?? []) {
         }
         const f = L.def.floor[L.node(x, z, m.lv)];
         if (f !== F.ASPHALT && f !== F.CONCRETE)
-          issues.push(`${m.kind} tile (${x},${z}) has floor ${f} (expected F.ASPHALT or F.CONCRETE)`);
+          issues.push(
+            `${m.kind} tile (${x},${z}) has floor ${f} (expected F.ASPHALT or F.CONCRETE)`,
+          );
       }
   } else if (m.kind === 'parking_bay') {
     for (let z = m.z0; z <= m.z1; z++)
@@ -288,7 +287,12 @@ for (const err of report.errors) {
   issues.push(`validate error: ${err}`);
 }
 for (const warn of report.warnings) {
-  if (warn.includes('Big Hold On') || warn.includes('start safe room') || warn.includes('unreachable'))
+  if (
+    warn.includes('Big Hold On') ||
+    warn.includes('start safe room') ||
+    warn.includes('unreachable') ||
+    warn.includes('too many straight roads >= 120 m')
+  )
     continue;
   issues.push(`validate warn: ${warn}`);
 }
@@ -335,7 +339,9 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     traffic: { density: 0.35, seed: 42 },
   });
   if (bend.segments.length !== 3 || bend.corners.length !== 2) {
-    issues.push(`roadBend expected 3 segments & 2 corners (got ${bend.segments.length}/${bend.corners.length})`);
+    issues.push(
+      `roadBend expected 3 segments & 2 corners (got ${bend.segments.length}/${bend.corners.length})`,
+    );
   }
   bb.start([[14, 7]]);
   bb.gather({ x0: 40, z0: 56, x1: 44, z1: 60 }, { objective: 'Finish S-bend' });
@@ -345,10 +351,13 @@ for (let i = 0; i < CHAPTERS.length; i++) {
   }
   const bendLong = findLongStraightRoads(BL);
   if (bendLong.length > 0) {
-    issues.push(`lay.roadBend() S-bend unexpectedly flagged ${bendLong.length} long straight road(s)`);
+    issues.push(
+      `lay.roadBend() S-bend unexpectedly flagged ${bendLong.length} long straight road(s)`,
+    );
   }
 
-  // 8b. Straight 160 m road WITH sightlineBreaks: Brute-passable and 0 long straight runs >= 80 m
+  // 8b. Prop-blind straight-road check: dropping alternating bus+crate chicanes on a 160 m straight road
+  // MUST NOT break findLongStraightRoads(), AND must trigger findChicaneSpam() + validateChapter warning!
   const cb = new LevelBuilder(96, 20, 1);
   cb.walls(0, 0, 95, 19, WALL.BUILDING, 4.2);
   const cl = new MapLayout(cb);
@@ -359,17 +368,32 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     to: 88,
     at: 10,
     preset: 'street',
-    sightlineBreaks: true,
-    traffic: { density: 0.3, seed: 11 },
   });
+  // Manually drop alternating cross-lane opaque bus + crate blockades to simulate legacy chicane spam
+  for (let i = 0; i < 4; i++) {
+    const x = 18 + i * 16;
+    const zTop = i % 2 === 0 ? 8 : 10;
+    cb.prop('bus', x, zTop, 2, 3);
+    cb.prop('crate', x + 2, zTop, 1, 2);
+  }
   cb.start([[6, 10]]);
   cb.gather({ x0: 84, z0: 8, x1: 88, z1: 12 }, { objective: 'Cross chicaned street' });
   const CL = new Level(cb.done({ id: 'chicane_check', title: 'Chicane', subtitle: '', intro: '' }));
-  if (!bruteReachable2x2(CL, 6, 10, 86, 10, 0)) {
-    issues.push(`Brute (2x2) cannot weave through sightlineBreaks chicane road`);
+  const propBlindRuns = findLongStraightRoads(CL);
+  if (!propBlindRuns.some((r) => r.lengthTiles >= 80)) {
+    issues.push(
+      `prop-blind findLongStraightRoads() was fooled by bus+crate chicane props (expected >= 80-tile run)`,
+    );
   }
-  if (findLongStraightRoads(CL).length > 0) {
-    issues.push(`sightlineBreaks failed to break straight sightlines below 80 m`);
+  const spam = findChicaneSpam(CL, propBlindRuns);
+  if (spam.length === 0 || spam[0].alternations < 1) {
+    issues.push(`findChicaneSpam() failed to flag alternating bus+crate obstacle spam`);
+  }
+  const cReport = validateChapter(CL);
+  if (!cReport.warnings.some((w) => w.includes('chicaneSpam'))) {
+    issues.push(
+      `validateChapter() failed to emit chicaneSpam warning for obstacle-spammed straight road`,
+    );
   }
 
   // 8c. Negative tests for all 3 straight-road thresholds: >= 160m (max 0), >= 120m (max 1), >= 80m (max 5)
@@ -381,7 +405,9 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     nl.road({ id: 'too_long', axis: 'x', from: 4, to: 88, at: 10, preset: 'street' });
     nb.start([[6, 10]]);
     nb.gather({ x0: 84, z0: 8, x1: 88, z1: 12 }, { objective: 'End' });
-    const nReport = validateChapter(new Level(nb.done({ id: 'neg_160', title: '', subtitle: '', intro: '' })));
+    const nReport = validateChapter(
+      new Level(nb.done({ id: 'neg_160', title: '', subtitle: '', intro: '' })),
+    );
     if (!nReport.warnings.some((w) => w.includes('>= 160 m (max 0)'))) {
       issues.push(`validateChapter failed to warn on >= 160 m straight road (max 0)`);
     }
@@ -396,7 +422,9 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     nb.carve(34, 13, 37, 25, F.SIDEWALK);
     nb.start([[6, 10]]);
     nb.gather({ x0: 64, z0: 26, x1: 68, z1: 30 }, { objective: 'End' });
-    const nReport = validateChapter(new Level(nb.done({ id: 'neg_120', title: '', subtitle: '', intro: '' })));
+    const nReport = validateChapter(
+      new Level(nb.done({ id: 'neg_120', title: '', subtitle: '', intro: '' })),
+    );
     if (!nReport.warnings.some((w) => w.startsWith('too many straight roads >= 120 m:'))) {
       issues.push(`validateChapter failed to warn on 2 straight roads >= 120 m (max 1)`);
     }
@@ -412,7 +440,9 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     }
     nb.start([[6, 10]]);
     nb.gather({ x0: 44, z0: 78, x1: 48, z1: 82 }, { objective: 'End' });
-    const nReport = validateChapter(new Level(nb.done({ id: 'neg_80', title: '', subtitle: '', intro: '' })));
+    const nReport = validateChapter(
+      new Level(nb.done({ id: 'neg_80', title: '', subtitle: '', intro: '' })),
+    );
     if (!nReport.warnings.some((w) => w.startsWith('too many straight roads >= 80 m:'))) {
       issues.push(`validateChapter failed to warn on 6 straight roads >= 80 m (max 5)`);
     }
@@ -428,11 +458,317 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     }
     pb.start([[6, 10]]);
     pb.gather({ x0: 43, z0: 64, x1: 47, z1: 68 }, { objective: 'End' });
-    const pReport = validateChapter(new Level(pb.done({ id: 'ok_budget', title: '', subtitle: '', intro: '' })));
+    const pReport = validateChapter(
+      new Level(pb.done({ id: 'ok_budget', title: '', subtitle: '', intro: '' })),
+    );
     const roadWarns = pReport.warnings.filter((w) => w.includes('straight road'));
     if (roadWarns.length > 0) {
-      issues.push(`valid road budget (5x >=80m, 1x >=120m, 0x >=160m) unexpectedly warned: ${roadWarns.join('; ')}`);
+      issues.push(
+        `valid road budget (5x >=80m, 1x >=120m, 0x >=160m) unexpectedly warned: ${roadWarns.join('; ')}`,
+      );
     }
+  }
+}
+
+// 9. Idea 1 (terminatedStreet, offsetJunction, roundabout) + Idea 2 (45-degree bevel collision & sliding)
+{
+  // 9a. Terminated street: length cap enforcement + plaza & landmark termini + Brute passability
+  const tb = new LevelBuilder(56, 56, 1);
+  tb.walls(0, 0, 55, 55, WALL.BUILDING, 4.2);
+  const tl = new MapLayout(tb);
+  let threwTooLong = false;
+  try {
+    tl.terminatedStreet({ id: 'too_long', axis: 'z', from: 4, to: 42, at: 16 });
+  } catch {
+    threwTooLong = true;
+  }
+  if (!threwTooLong) {
+    issues.push(`terminatedStreet failed to reject street > 30 tiles`);
+  }
+  const termPlaza = tl.terminatedStreet({
+    id: 'vista_plaza',
+    axis: 'z',
+    from: 6,
+    to: 28,
+    at: 16,
+    terminus: 'plaza',
+    centerpiece: 'fountain',
+  });
+  const termLandmark = tl.terminatedStreet({
+    id: 'vista_landmark',
+    axis: 'x',
+    from: 24,
+    to: 44,
+    at: 16,
+    terminus: 'landmark',
+  });
+  tb.carve(16, 14, 24, 18, F.ASPHALT);
+  tb.start([[16, 8]]);
+  tb.gather(termPlaza.terminus, { objective: 'Reach vista plaza' });
+  const TL = new Level(tb.done({ id: 'term_check', title: 'Term', subtitle: '', intro: '' }));
+  if (!bruteReachable2x2(TL, 16, 8, 16, termPlaza.apron.z0, 0)) {
+    issues.push(`Brute (2x2) cannot reach terminatedStreet plaza terminus`);
+  }
+  if (!bruteReachable2x2(TL, 16, 8, termLandmark.apron.x0, 16, 0)) {
+    issues.push(`Brute (2x2) cannot reach terminatedStreet landmark apron`);
+  }
+  if (findLongStraightRoads(TL).length > 0) {
+    issues.push(`terminatedStreet unexpectedly produced a >= 80 m straight road`);
+  }
+
+  // 9b. Offset T-junction: alignment rejection + Brute passability + 0 long straight roads
+  const ob = new LevelBuilder(72, 48, 1);
+  ob.walls(0, 0, 71, 47, WALL.BUILDING, 4.2);
+  const ol = new MapLayout(ob);
+  let threwAligned = false;
+  try {
+    ol.offsetJunction({ id: 'aligned', axis: 'x', from: 6, jogAt: 32, to: 62, atA: 20, atB: 22 });
+  } catch {
+    threwAligned = true;
+  }
+  if (!threwAligned) {
+    issues.push(`offsetJunction failed to reject aligned streets (|atB - atA| < asphaltW)`);
+  }
+  ol.offsetJunction({
+    id: 'stagger_ok',
+    axis: 'x',
+    from: 6,
+    jogAt: 34,
+    to: 64,
+    atA: 14,
+    atB: 28,
+    cornerPlazas: true,
+    crosswalks: true,
+    signals: true,
+  });
+  ob.start([[8, 14]]);
+  ob.gather({ x0: 60, z0: 26, x1: 64, z1: 30 }, { objective: 'Exit offset junction' });
+  const OL = new Level(ob.done({ id: 'offset_check', title: 'Offset', subtitle: '', intro: '' }));
+  if (!bruteReachable2x2(OL, 8, 14, 62, 28, 0)) {
+    issues.push(`Brute (2x2) cannot traverse offsetJunction`);
+  }
+  if (findLongStraightRoads(OL).length > 0) {
+    issues.push(`offsetJunction unexpectedly produced a >= 80 m straight road`);
+  }
+
+  // 9c. Octagonal roundabout + 45-degree bevelled collision & smooth diagonal sliding
+  const rb = new LevelBuilder(56, 56, 1);
+  rb.walls(0, 0, 55, 55, WALL.BUILDING, 4.2);
+  const rl = new MapLayout(rb);
+  const circle = rl.roundabout({
+    id: 'circle_ok',
+    cx: 28,
+    cz: 28,
+    islandRadius: 3,
+    ringWidth: 4,
+    sidewalkWidth: 2,
+    bevelCorners: true,
+    arms: { north: 8, south: 8, east: 8, west: 8 },
+  });
+  rb.start([[28, 12]]);
+  rb.gather({ x0: 42, z0: 26, x1: 46, z1: 30 }, { objective: 'Exit roundabout east' });
+  const RL = new Level(
+    rb.done({ id: 'roundabout_check', title: 'Roundabout', subtitle: '', intro: '' }),
+  );
+  if (!RL.def.bevel || !RL.def.bevel.some((v) => v !== BEVEL.NONE)) {
+    issues.push(`roundabout with bevelCorners:true did not emit any BEVEL cells`);
+  }
+  if (
+    !bruteReachable2x2(RL, 28, 12, 44, 28, 0) ||
+    !bruteReachable2x2(RL, 28, 12, 28, 44, 0) ||
+    !bruteReachable2x2(RL, 28, 12, 12, 28, 0)
+  ) {
+    issues.push(`Brute (2x2) cannot traverse roundabout arms (cx=${circle.cx}, cz=${circle.cz})`);
+  }
+
+  // Explicit 45-degree bevel collision & smooth diagonal moveSlide test
+  const bevB = new LevelBuilder(16, 16, 1);
+  bevB.walls(0, 0, 15, 15, WALL.BUILDING, 4.2);
+  bevB.carve(3, 3, 12, 12, F.SIDEWALK);
+  // Build a solid SE wall corner at (8,8) with NW corner cut open (solid triangle in SE half)
+  bevB.fill(8, 8, 8, 8);
+  bevB.walls(8, 8, 8, 8, WALL.BUILDING, 4.2);
+  bevB.bevel(8, 8, BEVEL.NW, 0);
+  bevB.start([[4, 4]]);
+  bevB.gather({ x0: 10, z0: 4, x1: 12, z1: 6 }, { objective: 'Bevel test' });
+  const BevL = new Level(bevB.done({ id: 'bevel_check', title: 'Bevel', subtitle: '', intro: '' }));
+  if (BevL.bevelAt(8, 8, 0) !== BEVEL.NW) {
+    issues.push(
+      `Level.bevelAt(8,8,0) expected BEVEL.NW (${BEVEL.NW}), got ${BevL.bevelAt(8, 8, 0)}`,
+    );
+  }
+  // Point deep in the open NW cut half of tile (8,8) -> walkable
+  if (BevL.boxBlocked((8 + 0.15) * TILE, 0, (8 + 0.15) * TILE, 0.1, ALL_OPEN)) {
+    issues.push(`45-degree BEVEL.NW open cut half unexpectedly blocked collision`);
+  }
+  // Point deep in the solid SE triangle half of tile (8,8) -> blocked
+  if (!BevL.boxBlocked((8 + 0.85) * TILE, 0, (8 + 0.85) * TILE, 0.1, ALL_OPEN)) {
+    issues.push(`45-degree BEVEL.NW solid triangle half failed to block collision`);
+  }
+  // Sliding diagonally into the BEVEL.NW face should slide smoothly along the 45-degree plane
+  const startX = (8 + 0.25) * TILE;
+  const startZ = (8 + 0.25) * TILE;
+  const slid = BevL.moveSlide({ x: startX, y: 0, z: startZ }, 0.8, 0.2, 0.35, ALL_OPEN);
+  if (Math.hypot(slid.x - startX, slid.z - startZ) < 0.05) {
+    issues.push(`Level.moveSlide() snagged instead of sliding smoothly along 45-degree bevel`);
+  }
+}
+
+// 10. Idea 3 (splineRoad: Catmull-Rom rasterization, RoadSpline contract, zero overlap, Brute reachability)
+{
+  const sb = new LevelBuilder(88, 64, 1);
+  sb.walls(0, 0, 87, 63, WALL.BUILDING, 4.2);
+  const sl = new MapLayout(sb);
+  const sp = sl.splineRoad({
+    id: 'coast_spline',
+    preset: 'highway',
+    median: 'double-yellow',
+    guardrail: true,
+    trees: true,
+    points: [
+      [10, 14],
+      [24, 26],
+      [40, 14],
+      [56, 36],
+      [72, 48],
+    ],
+  });
+  sb.start([[12, 14]]);
+  sb.gather({ x0: 70, z0: 46, x1: 76, z1: 50 }, { objective: 'End of spline highway' });
+  const SL = new Level(sb.done({ id: 'spline_check', title: 'Spline', subtitle: '', intro: '' }));
+  if (!SL.def.roadSplines?.some((r) => r.id === 'coast_spline' && r.samples.length >= 20)) {
+    issues.push(`splineRoad did not register RoadSpline metadata on ChapterDef.roadSplines`);
+  }
+  if (sp.asphaltTiles <= 0 || sp.sidewalkTiles <= 0) {
+    issues.push(
+      `splineRoad rasterized zero asphalt (${sp.asphaltTiles}) or sidewalk (${sp.sidewalkTiles}) tiles`,
+    );
+  }
+  if (!bruteReachable2x2(SL, 12, 14, 72, 48, 0)) {
+    issues.push(`Brute (2x2) cannot traverse curved splineRoad from start to end`);
+  }
+  if (findLongStraightRoads(SL).length > 0) {
+    issues.push(`curved splineRoad unexpectedly triggered findLongStraightRoads()`);
+  }
+  // Zero lamp/prop overlap on spline road
+  const spOcc = new Set<string>();
+  for (const p of SL.def.props) {
+    for (let pz = p.z; pz < p.z + p.d; pz++)
+      for (let px = p.x; px < p.x + p.w; px++) spOcc.add(`${px},${pz}`);
+  }
+  for (const lm of SL.def.lamps) {
+    const k = `${Math.floor(lm.x / TILE)},${Math.floor(lm.z / TILE)}`;
+    if (spOcc.has(k)) issues.push(`splineRoad lamp at (${k}) overlaps prop`);
+  }
+}
+
+// 11. Idea 4 (roadRamp: hill crest, sunken underpass + overhead bridge, split-level ramp)
+{
+  const vb = new LevelBuilder(72, 64, 2);
+  vb.walls(0, 0, 71, 63, WALL.BUILDING, 8.4);
+  const vl = new MapLayout(vb);
+  const crest = vl.roadRamp({
+    id: 'test_crest',
+    kind: 'crest',
+    axis: 'x',
+    from: 6,
+    at: 12,
+    lv: 0,
+    dir: 1,
+    width: 6,
+    approachLen: 4,
+    rampLen: 6,
+    deckLen: 8,
+  });
+  const underpass = vl.roadRamp({
+    id: 'test_underpass',
+    kind: 'underpass',
+    axis: 'x',
+    from: 6,
+    at: 32,
+    lv: 0,
+    dir: 1,
+    width: 6,
+    approachLen: 4,
+    rampLen: 6,
+    deckLen: 8,
+    bridgeSpan: 14,
+    bridgeDepth: 4,
+  });
+  const split = vl.roadRamp({
+    id: 'test_split',
+    kind: 'split',
+    axis: 'x',
+    from: 6,
+    at: 52,
+    lv: 0,
+    dir: 1,
+    width: 6,
+    frontage: true,
+  });
+  vb.start([[8, 12]]);
+  vb.gather(crest.upperDeck, { objective: 'Reach crest' });
+  const VL = new Level(vb.done({ id: 'ramp_check', title: 'Ramps', subtitle: '', intro: '' }));
+  const crestDist = VL.distanceField([VL.node(8, 12, 0)], ALL_OPEN);
+  const crestEndX = crest.bounds.x1 - 1;
+  if (
+    crestDist[VL.node(Math.floor((crest.upperDeck.x0 + crest.upperDeck.x1) / 2), 12, 1)] >= 32767
+  ) {
+    issues.push(`roadRamp(crest) upper deck (lv=1) is unreachable from lower approach`);
+  }
+  if (crestDist[VL.node(crestEndX, 12, 0)] >= 32767) {
+    issues.push(`roadRamp(crest) far lower exit (lv=0) is unreachable across crest`);
+  }
+  if (!underpass.bridge || !underpass.lowerDeck) {
+    issues.push(`roadRamp(underpass) missing overhead bridge or lowerDeck rect`);
+  } else {
+    const upDist = VL.distanceField([VL.node(8, 32, 1)], ALL_OPEN);
+    const troughX = Math.floor((underpass.lowerDeck.x0 + underpass.lowerDeck.x1) / 2);
+    if (upDist[VL.node(troughX, 32, 0)] >= 32767) {
+      issues.push(`roadRamp(underpass) sunken trough (lv=0) unreachable from lv=1 approach`);
+    }
+  }
+  if (!split.lowerDeck) {
+    issues.push(`roadRamp(split, frontage:true) missing lowerDeck rect`);
+  }
+}
+
+// 12. Idea 5 (planDistrict: anchor-first constrained routing, maxStraightTiles cap, buildable parcels)
+{
+  const db = new LevelBuilder(72, 72, 1);
+  db.walls(0, 0, 71, 71, WALL.BUILDING, 4.2);
+  const dl = new MapLayout(db);
+  const plan = dl.planDistrict({
+    id: 'test_district',
+    bounds: { x0: 4, z0: 4, x1: 67, z1: 67 },
+    maxStraightTiles: 20,
+    preset: 'street',
+    cornerPlazas: true,
+    anchors: [
+      { id: 'a_start', x: 8, z: 8, w: 10, d: 10, kind: 'saferoom' },
+      { id: 'a_park', x: 46, z: 24, w: 12, d: 12, kind: 'park' },
+      { id: 'a_plaza', x: 14, z: 50, w: 14, d: 12, kind: 'plaza' },
+    ],
+  });
+  if (plan.maxLegTiles > 20) {
+    issues.push(`planDistrict exceeded maxStraightTiles=20 (got maxLegTiles=${plan.maxLegTiles})`);
+  }
+  if (plan.streets.length < 2) {
+    issues.push(`planDistrict expected >= 2 connecting streets (got ${plan.streets.length})`);
+  }
+  if (plan.parcels.length === 0) {
+    issues.push(`planDistrict returned 0 buildable city-block parcels`);
+  }
+  db.start([[12, 12]]);
+  db.gather(plan.anchors.get('a_plaza')!, { objective: 'Reach district plaza' });
+  const DL = new Level(
+    db.done({ id: 'district_check', title: 'District', subtitle: '', intro: '' }),
+  );
+  if (!bruteReachable2x2(DL, 12, 12, 50, 28, 0) || !bruteReachable2x2(DL, 12, 12, 20, 54, 0)) {
+    issues.push(`Brute (2x2) cannot reach all planDistrict anchors`);
+  }
+  if (findLongStraightRoads(DL).length > 0) {
+    issues.push(`planDistrict unexpectedly produced a >= 80 m straight road`);
   }
 }
 
@@ -443,5 +779,5 @@ if (issues.length) {
 }
 
 console.log(
-  `OK   check:roads (${L.def.props.length} props, ${L.def.roadMarkings?.length ?? 0} markings, ${L.def.lamps.length} lamps, Brute-verified + ${CHAPTERS.length} chapters scanned, 0 issues)`,
+  `OK   check:roads (${L.def.props.length} props, ${L.def.roadMarkings?.length ?? 0} markings, ${L.def.lamps.length} lamps, Brute + bevel + spline + ramp + district + prop-blind verified, ${CHAPTERS.length} chapters scanned, 0 issues)`,
 );

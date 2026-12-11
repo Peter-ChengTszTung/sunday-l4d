@@ -7,6 +7,7 @@ import * as pc from 'playcanvas';
 import { CHAPTERS, chapterNo, getLevel } from '../../shared/chapters';
 import {
   ALL_OPEN,
+  BEVEL,
   F,
   Level,
   LevelBuilder,
@@ -362,47 +363,170 @@ function loadPrefabStudio(prefabId: string, skin?: string, rot: Rot90 = 0, theme
   );
 }
 
-/** Build a demo city block showcasing shared/roads.ts (4-lane avenue + intersection + corner_shop + parkingDeck). */
-function loadRoadDemo(themeCh = 0): void {
-  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 0).def.theme;
-  const b = new LevelBuilder(76, 68, 2);
-  b.walls(0, 0, 75, 67, WALL.BUILDING, 8.4);
+/** Build a navigable 3D showcase of all 6 road-modeling systems (`?road=demo`). */
+function loadRoadDemo(themeCh = 4): void {
+  const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 4).def.theme;
+  const b = new LevelBuilder(140, 120, 2);
+  b.walls(0, 0, 139, 119, WALL.BUILDING, 8.4);
   const lay = new MapLayout(b);
-  const ave = lay.road({
-    id: 'main_ave',
+
+  // 1a. Terminated Street -> Vista Plaza (<= 30 tiles)
+  const vista = lay.terminatedStreet({
+    id: 'vista_st',
     axis: 'z',
-    from: 4,
-    to: 63,
-    at: 24,
-    preset: 'avenue',
-    median: 'barrier',
-    crosswalks: [14, 52],
-    traffic: { density: 0.45, dir: '-z' },
-  });
-  const cross = lay.road({
-    id: 'cross_st',
-    axis: 'x',
-    from: 4,
-    to: 71,
-    at: 34,
+    from: 6,
+    to: 28,
+    at: 18,
     preset: 'street',
-    crosswalks: [54],
-    traffic: { density: 0.35, dir: '+x' },
+    terminus: 'plaza',
+    centerpiece: 'fountain',
+    traffic: { density: 0.2, seed: 3 },
   });
-  lay.intersection(ave, cross, { crosswalks: true, signals: true, stopBars: true });
-  const shop = lay.stamp('corner_shop', { x: 40, z: 22, rot: 180, skin: 'diner', as: 'diner' });
-  const deck = lay.parkingDeck({ id: 'garage', x0: 40, z0: 40, x1: 68, z1: 56, occupancy: 0.55 });
-  b.carve(48, 39, 51, 39, F.CONCRETE);
-  b.start([[24, 6]]);
-  b.reach(shop.rooms.main, { objective: 'Inspect road demo' });
-  b.reach(deck, { objective: 'Inspect parking deck' });
+  b.label(18, 22, 'TERMINATED STREET');
+
+  // 1b. Staggered Offset T-Junction (sightlines never align straight through)
+  const stagger = lay.offsetJunction({
+    id: 'stagger_jct',
+    axis: 'x',
+    from: 18,
+    jogAt: 40,
+    to: 62,
+    atA: 14,
+    atB: 26,
+    preset: 'street',
+    cornerPlazas: true,
+    crosswalks: true,
+    signals: true,
+    traffic: { density: 0.2, seed: 7 },
+  });
+  lay.intersection(vista.road, stagger.roadA, { crosswalks: true, signals: true });
+  b.label(40, 20, 'OFFSET T-JUNCTION');
+
+  // Corner shop overlooking the plaza/offset elbow for architectural scale
+  lay.stamp('corner_shop', { x: 26, z: 24, rot: 180, skin: 'diner', as: 'diner' });
+
+  // 2. Octagonal Roundabout with 45-degree chamfered walls + diagonal curb promenade
+  const circle = lay.roundabout({
+    id: 'central_circle',
+    cx: 74,
+    cz: 26,
+    islandRadius: 3,
+    ringWidth: 4,
+    sidewalkWidth: 2,
+    centerpiece: 'fountain',
+    bevelCorners: true,
+    arms: { west: 12, east: 10, south: 12, north: 8 },
+  });
+  b.label(74, 26, '45° ROUNDABOUT');
+
+  // Explicit 45-degree chamfered diagonal corner promenade off the north arm
+  b.carve(68, 4, 80, 10, F.SIDEWALK);
+  b.bevel(67, 4, BEVEL.SE, 0);
+  b.bevel(68, 3, BEVEL.SE, 0);
+  b.bevel(81, 4, BEVEL.SW, 0);
+  b.bevel(80, 3, BEVEL.SW, 0);
+  b.bevel(67, 10, BEVEL.NE, 0);
+  b.bevel(81, 10, BEVEL.NW, 0);
+  b.label(74, 7, '45° CHAMFERED PLAZA');
+
+  // 3. Smooth Canvas2D Curved Spline Highway hugging the east flank
+  const spline = lay.splineRoad({
+    id: 'coast_curve',
+    preset: 'highway',
+    median: 'double-yellow',
+    guardrail: true,
+    trees: true,
+    points: [
+      [86, 26],
+      [104, 26],
+      [118, 36],
+      [124, 54],
+      [118, 72],
+      [104, 84],
+      [86, 84],
+    ],
+  });
+  b.label(118, 54, 'SPLINE HIGHWAY');
+
+  // 4a. Hill Crest (lv 0 -> lv 1 -> lv 0)
+  const crest = lay.roadRamp({
+    id: 'hill_crest',
+    kind: 'crest',
+    axis: 'x',
+    from: 50,
+    at: 58,
+    lv: 0,
+    dir: 1,
+    width: 6,
+    approachLen: 4,
+    rampLen: 6,
+    deckLen: 8,
+  });
+  // Connect roundabout south arm down to hill crest east approach
+  b.carve(72, 47, 77, 55, F.ASPHALT);
+  b.label(64, 58, 'HILL CREST');
+
+  // 4b. Sunken Underpass (lv 1 -> lv 0 trough -> lv 1 with overhead bridge deck)
+  const underpass = lay.roadRamp({
+    id: 'sunken_underpass',
+    kind: 'underpass',
+    axis: 'x',
+    from: 52,
+    at: 84,
+    lv: 0,
+    dir: 1,
+    width: 6,
+    approachLen: 4,
+    rampLen: 6,
+    deckLen: 8,
+    bridgeSpan: 14,
+    bridgeDepth: 4,
+  });
+  // Connect lv 0 spline highway east end to underpass lv 1 east approach via stairs
+  b.carve(80, 81, 88, 86, F.ASPHALT);
+  b.stairs(80, 82, 83, 85, '-x', F.ASPHALT);
+  b.label(66, 84, 'SUNKEN UNDERPASS');
+
+  // 5. Anchor-First District & Block Planner (southwest quarter)
+  const district = lay.planDistrict({
+    id: 'old_town',
+    bounds: { x0: 6, z0: 44, x1: 46, z1: 112 },
+    maxStraightTiles: 20,
+    preset: 'street',
+    cornerPlazas: true,
+    anchors: [
+      { id: 'safe_hub', x: 8, z: 48, w: 10, d: 10, kind: 'saferoom' },
+      { id: 'pocket_park', x: 28, z: 68, w: 12, d: 12, kind: 'park' },
+      { id: 'civic_plaza', x: 10, z: 94, w: 14, d: 12, kind: 'plaza' },
+    ],
+  });
+  // Connect vista plaza south to safe_hub, and old_town east to hill_crest west approach
+  b.carve(14, 36, 17, 48, F.SIDEWALK);
+  b.carve(40, 56, 50, 60, F.ASPHALT);
+  b.label(26, 74, 'ANCHOR-FIRST DISTRICT');
+
+  // Step waypoints so the viewer can jump directly to each showcase feature
+  b.start([[18, 10]]);
+  b.reach(vista.terminus, { objective: 'Terminated Street & Vista Plaza' });
+  b.reach(circle.bounds, { objective: 'Octagonal Roundabout & 45° Bevels' });
+  b.reach(
+    { x0: 118, z0: 50, x1: 126, z1: 58 },
+    { objective: `Smooth Spline Highway (${spline.samples.length} samples)` },
+  );
+  b.reach(crest.upperDeck, { objective: 'Hill Crest Overpass' });
+  b.reach(underpass.lowerDeck ?? underpass.bounds, { objective: 'Sunken Underpass & Bridge' });
+  const civic = district.anchors.get('civic_plaza')!;
+  b.reach(civic, {
+    objective: `Anchor-First District (${district.parcels.length} parcels)`,
+  });
+
   mountLevel(
     new Level(
       b.done({
         id: 'road_demo',
-        title: 'Road System Demo',
-        subtitle: 'Avenue + Intersection + Diner + Parking Deck',
-        intro: 'Road builder review studio',
+        title: 'Road Modeling Showcase',
+        subtitle: 'Terminated · Offset · 45° Roundabout · Spline · Crest/Underpass · District',
+        intro: 'All 6 structural road-modeling primitives in one navigable 3D studio',
         theme,
       }),
     ),
@@ -970,7 +1094,7 @@ if (bpParam) {
     params.has('theme') ? Number(params.get('theme')) : 4,
   );
 } else if (roadParam) {
-  loadRoadDemo(params.has('theme') ? Number(params.get('theme')) : 0);
+  loadRoadDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else if (dressParam) {
   loadDressingStudio(dressParam, params.has('theme') ? Number(params.get('theme')) : 4);
 } else if (roomParam) {
