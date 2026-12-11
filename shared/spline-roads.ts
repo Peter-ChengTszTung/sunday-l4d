@@ -2,7 +2,15 @@
 // Evaluates Catmull-Rom splines from control points, rasterizes F.ASPHALT + F.SIDEWALK cleanly
 // onto the 2 m grid, places tangent-aligned lamps/trees/guardrails along the outer setback,
 // and registers RoadSpline metadata for smooth Canvas2D rendering in client/src/ground.ts.
-import { F, WALL, type LevelBuilder, type Rect, type WallKind } from './level';
+import {
+  BEVEL,
+  F,
+  WALL,
+  type BevelKind,
+  type LevelBuilder,
+  type Rect,
+  type WallKind,
+} from './level';
 import type { MedianKind, RoadPreset } from './roads';
 
 /** Matches the shared/level.ts RoadSpline contract for smooth Canvas2D curved road rendering. */
@@ -43,8 +51,13 @@ export interface SplineRoadSpec {
   /** Guardrail spacing along outer setback in tiles (default 6). */
   guardrailEvery?: number;
   /**
-   * Optional open setback verge outside the sidewalk so curved roads never slice adjacent
-   * WALL.BUILDING blocks into jagged 1-tile stair-steps.
+   * Prune thin 1–2 tile protruding building slivers along the curve, auto-bevel 45° building corners,
+   * and assign cohesive ~14-tile building facade bands so curved urban roads have clean architecture
+   * (default `true` when `verge` is omitted).
+   */
+  smoothBuildingEdges?: boolean;
+  /**
+   * Optional open setback verge outside the sidewalk (e.g. rural parkway / coastal cliff).
    */
   verge?: {
     /** Extra setback width outside `sidewalkHalfW` in tiles (e.g. 4–6). */
@@ -367,6 +380,144 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
     for (const [x, z] of asphaltMask) {
       b.carve(x, z, x, z, F.ASPHALT);
       asphaltTiles++;
+    }
+
+    // 1b. Clean up jagged 1–2 tile building slivers along curved urban roads, auto-bevel 45° corners,
+    //     and assign cohesive per-building facade colors along the curve.
+    const smoothBuildings = spec.smoothBuildingEdges ?? vergeW === 0;
+    if (smoothBuildings) {
+      const sx0 = Math.max(1, bx0 - 2);
+      const sz0 = Math.max(1, bz0 - 2);
+      const sx1 = Math.min(b.W - 2, bx1 + 2);
+      const sz1 = Math.min(b.H - 2, bz1 + 2);
+      const isWalkable = (tx: number, tz: number) => {
+        if (tx < 0 || tz < 0 || tx >= b.W || tz >= b.H) return false;
+        const ni = baseOff + tz * b.W + tx;
+        return !b.solid[ni] && b.floor[ni] !== F.NONE && b.floor[ni] !== F.WATER;
+      };
+      const isSolidBldg = (tx: number, tz: number) => {
+        if (tx < 1 || tz < 1 || tx >= b.W - 1 || tz >= b.H - 1) return false;
+        const ni = baseOff + tz * b.W + tx;
+        return b.solid[ni] && b.floor[ni] === F.NONE && b.wallKind[ni] === WALL.BUILDING;
+      };
+
+      // Prune 1-tile peninsulas, 1-tile thin bridges, and shallow <=2-tile protruding teeth into F.SIDEWALK
+      for (let pass = 0; pass < 4; pass++) {
+        const toCarve: [number, number][] = [];
+        for (let z = sz0; z <= sz1; z++) {
+          for (let x = sx0; x <= sx1; x++) {
+            if (!isSolidBldg(x, z)) continue;
+            const oN = isWalkable(x, z - 1);
+            const oS = isWalkable(x, z + 1);
+            const oW = isWalkable(x - 1, z);
+            const oE = isWalkable(x + 1, z);
+            const openCount = (oN ? 1 : 0) + (oS ? 1 : 0) + (oW ? 1 : 0) + (oE ? 1 : 0);
+            if (openCount === 0) continue;
+            if (openCount >= 3 || (oN && oS) || (oW && oE)) {
+              toCarve.push([x, z]);
+              continue;
+            }
+            // Check local solid thickness along X and Z: prune tiny <=2-tile wide stubs
+            let runX = 1;
+            for (let dx = 1; dx <= 2 && isSolidBldg(x + dx, z); dx++) runX++;
+            for (let dx = 1; dx <= 2 && isSolidBldg(x - dx, z); dx++) runX++;
+            let runZ = 1;
+            for (let dz = 1; dz <= 2 && isSolidBldg(x, z + dz); dz++) runZ++;
+            for (let dz = 1; dz <= 2 && isSolidBldg(x, z - dz); dz++) runZ++;
+            if (runX <= 2 || runZ <= 2) {
+              toCarve.push([x, z]);
+            }
+          }
+        }
+        if (!toCarve.length) break;
+        for (const [x, z] of toCarve) {
+          b.carve(x, z, x, z, F.SIDEWALK);
+          sidewalkTiles++;
+        }
+      }
+
+      // Auto-bevel 45° corners where solid building walls turn along the curved sidewalk
+      const bevelFn = (b as { bevel?: (x: number, z: number, k: BevelKind, lv?: number) => void })
+        .bevel;
+      if (bevelFn) {
+        for (let z = sz0; z <= sz1; z++) {
+          for (let x = sx0; x <= sx1; x++) {
+            if (!isSolidBldg(x, z)) continue;
+            const oN = isWalkable(x, z - 1);
+            const oS = isWalkable(x, z + 1);
+            const oW = isWalkable(x - 1, z);
+            const oE = isWalkable(x + 1, z);
+            if (oN && oW && !oS && !oE) bevelFn.call(b, x, z, BEVEL.NW, lv);
+            else if (oN && oE && !oS && !oW) bevelFn.call(b, x, z, BEVEL.NE, lv);
+            else if (oS && oW && !oN && !oE) bevelFn.call(b, x, z, BEVEL.SW, lv);
+            else if (oS && oE && !oN && !oW) bevelFn.call(b, x, z, BEVEL.SE, lv);
+          }
+        }
+      }
+
+      // Group curve-adjacent building facades into ~14-tile coherent building blocks (per side)
+      // so each building has ONE unified paint color instead of 3x3 rainbow patchwork.
+      const CURVE_PALETTE = [
+        0xe8d5b7, // warm cream
+        0xc9d6df, // slate blue
+        0xe5c3b5, // terracotta
+        0xd5dfc8, // sage
+        0xd9c2a8, // sandstone
+        0xd8cce2, // soft lavender
+        0xe6d2a2, // ochre
+      ];
+      const buckets = new Map<
+        string,
+        { x0: number; z0: number; x1: number; z1: number; idx: number }
+      >();
+      const sampleArc: number[] = [0];
+      for (let i = 1; i < samples.length; i++) {
+        sampleArc.push(
+          sampleArc[i - 1] +
+            Math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]),
+        );
+      }
+      const facadeSq = (sidewalkHalfW + 5) * (sidewalkHalfW + 5);
+      for (let z = sz0; z <= sz1; z++) {
+        const pz = z + 0.5;
+        for (let x = sx0; x <= sx1; x++) {
+          if (!isSolidBldg(x, z)) continue;
+          const px = x + 0.5;
+          let bestSq = Infinity;
+          let bestIdx = 0;
+          let side = 1;
+          for (let i = 1; i < samples.length; i++) {
+            const ax = samples[i - 1][0];
+            const az = samples[i - 1][1];
+            const bx = samples[i][0];
+            const bz = samples[i][1];
+            const dSq = pointSegDistSq(px, pz, ax, az, bx, bz);
+            if (dSq < bestSq) {
+              bestSq = dSq;
+              bestIdx = i;
+              side = (bx - ax) * (pz - az) - (bz - az) * (px - ax) >= 0 ? 1 : 0;
+            }
+          }
+          if (bestSq > facadeSq) continue;
+          const station = Math.floor(sampleArc[bestIdx] / 14);
+          const key = `${side}:${station}`;
+          const cur = buckets.get(key);
+          if (cur) {
+            if (x < cur.x0) cur.x0 = x;
+            if (z < cur.z0) cur.z0 = z;
+            if (x > cur.x1) cur.x1 = x;
+            if (z > cur.z1) cur.z1 = z;
+          } else {
+            buckets.set(key, { x0: x, z0: z, x1: x, z1: z, idx: station * 2 + side });
+          }
+        }
+      }
+      for (const box of buckets.values()) {
+        b.facadeStyle(box.x0, box.z0, box.x1, box.z1, {
+          color: CURVE_PALETTE[box.idx % CURVE_PALETTE.length],
+          storeys: 2,
+        });
+      }
     }
 
     // 2. Place tangent-aligned lamps, trees, and guardrails along outer setback

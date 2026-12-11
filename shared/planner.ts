@@ -176,6 +176,17 @@ export function routeConstrainedWaypoints(
   return pts;
 }
 
+const PARCEL_PALETTE = [
+  0xe8d5b7, // warm cream
+  0xd9c2a8, // sandstone
+  0xc9d6df, // slate blue
+  0xe5c3b5, // terracotta
+  0xd5dfc8, // sage
+  0xd8cce2, // soft lavender
+  0xe6d2a2, // ochre
+  0xcfd8d3, // mint stone
+] as const;
+
 /** Extract maximal non-overlapping empty rectangles (w >= minSize && d >= minSize) from an occupancy grid. */
 function extractParcels(
   bounds: Rect,
@@ -392,6 +403,24 @@ export function planDistrict(lay: MapLayout, spec: DistrictPlanSpec): DistrictPl
   for (const pl of plazas) markRect(pl, 0);
 
   const parcels = extractParcels(bounds, lv, occupied, W, H, minParcel);
+
+  // 6. Assign distinct cohesive facadeStyle colors per parcel so each building is uniform
+  //    while neighboring city blocks vary naturally (avoiding both 3x3 rainbow patchwork and monotone districts).
+  try {
+    b.level(lv);
+    for (let i = 0; i < parcels.length; i++) {
+      const p = parcels[i];
+      const color = PARCEL_PALETTE[i % PARCEL_PALETTE.length];
+      // Expand by 1 tile to include the street-facing wall thickness around each parcel
+      const fx0 = Math.max(bx0, p.x0 - 1);
+      const fz0 = Math.max(bz0, p.z0 - 1);
+      const fx1 = Math.min(bx1, p.x1 + 1);
+      const fz1 = Math.min(bz1, p.z1 + 1);
+      b.facadeStyle(fx0, fz0, fx1, fz1, { color, storeys: 2 });
+    }
+  } finally {
+    b.level(saved);
+  }
 
   return {
     id: spec.id,
