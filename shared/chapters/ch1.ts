@@ -203,13 +203,13 @@ export function build() {
   b.deco('lanterns', 21.2, 14.5, { x1: 30.8, z1: 14.5, h: 3.2 });
 
   // ------------------------------------------------------------------
-  // 2. Marshmallow Avenue & Kwik Mart (4-lane avenue via lay.road + corner_shop prefab)
+  // 2. Marshmallow Avenue, Marshmallow Circle & Kwik Mart (4-lane avenue + roundabout + corner_shop prefab)
   // ------------------------------------------------------------------
-  const avenue = lay.road({
-    id: 'marshmallow_ave',
+  lay.road({
+    id: 'marshmallow_ave_n',
     axis: 'z',
     from: 2,
-    to: 115,
+    to: 58,
     at: 11,
     preset: 'avenue',
     median: 'double-yellow',
@@ -223,14 +223,38 @@ export function build() {
       seed: 17,
     },
   });
+  lay.road({
+    id: 'marshmallow_ave_s',
+    axis: 'z',
+    from: 72,
+    to: 115,
+    at: 11,
+    preset: 'avenue',
+    median: 'double-yellow',
+    signals: false,
+    lampsEvery: 12,
+    traffic: {
+      density: 0.4,
+      dir: '-z',
+      skins: ['default', 'taxi', 'dreamwell', 'police', 'rust'],
+      seed: 23,
+    },
+  });
   // Keep the north-avenue car-climb lane (tile 8,12 and east lane x11, z9..17) clear for common-climb-avenue-car
   b.clearPropsIn(6, 9, 12, 17, 0, (p) => p.type === 'car');
   car(8, 12);
+  // Kwik Mart / Bus Stop raised concrete transit plaza (breaks north avenue run into 64 m + 38 m)
+  b.clearPropsIn(6, 34, 16, 39, 0, (p) => p.type === 'car');
+  b.paint(6, 34, 16, 39, F.CONCRETE);
+  // Pell Plaza Forecourt concrete driveway apron across Marshmallow Ave (breaks south avenue run into 54 m + 24 m)
+  b.clearPropsIn(6, 100, 16, 103, 0, (p) => p.type === 'car');
+  b.paint(6, 100, 16, 103, F.CONCRETE);
   // Additional roadside signs (traffic signals at (5,51) & (17,55) are placed by lay.road)
   b.prop('beacon', 17, 51, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'crosswalk' });
   b.prop('beacon', 5, 22, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'speed' });
   b.prop('beacon', 5, 86, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'stop' });
   b.prop('barrier', 11, 20, 1, 3);
+  b.prop('barrier', 11, 76, 1, 3);
   b.label('MARSHMALLOW AVE', 11.5, 8, 30, CREAM);
   b.waysign('board', 18, 9, S, { text: "TONY'S PIZZA" });
   // Snoozle billboards
@@ -243,19 +267,7 @@ export function build() {
   b.prop('van', 10, 24, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
   b.prop('van', 9, 42, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
   alarmCar(14, 45);
-  // Sightline-breaking S-chicanes on Marshmallow Ave (splits 222 m corridor into 3 blocks <= 76 m, >= 2-tile Brute lanes)
-  // North crash site (z33..39) outside Kwik Mart — keeps car-climb lane (8,12), alarm car (14,45), and crosswalk (z52) clear
-  b.prop('bus', 6, 33, 8, 2, { color: 0xffc94a });
-  b.prop('crate', 14, 33, 1, 1);
-  b.prop('truck', 9, 38, 8, 2, { color: GUARD });
-  b.prop('crate', 8, 38, 1, 1);
-  // South Guard/police barricade (z73..79) outside Tony's Pizza — re-stages police van + Guard vehicles across lanes
-  b.clearPropsIn(6, 72, 16, 80, 0, (p) => p.type === 'car');
-  b.prop('truck', 6, 73, 8, 2, { color: GUARD });
-  b.prop('crate', 14, 73, 1, 1);
-  b.prop('bus', 9, 78, 8, 2, { color: 0xffc94a });
-  b.prop('crate', 8, 78, 1, 1);
-  b.prop('van', 13, 81, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
+  b.prop('van', 13, 75, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
   b.prop('van', 13, 92, 1, 3, { rot: N, look: 'van_kit', skin: 'ambulance' });
   // Pile-up closing the avenue at the garage (avoiding lay.road outer lane slot z108..109)
   b.prop('bus', 3, 113, 8, 2, { color: 0xffc94a });
@@ -306,12 +318,40 @@ export function build() {
   b.label('KWIK MART', 24, 34.5, 20, TEAL, E);
 
   // ------------------------------------------------------------------
-  // 3. Crumb Street, Tony's Pizza, Crust Alley and Lane C
+  // 3. Marshmallow Circle, Crumb Street, Tony's Pizza, Crust Alley and Lane C
   // ------------------------------------------------------------------
-  const crumbSt = lay.road({
+  // Octagonal civic roundabout at Marshmallow Ave x Crumb St (45° bevelled outer corners + central park island)
+  b.clearPropsIn(3, 58, 19, 74, 0, (p) => p.type === 'car');
+  lay.roundabout({
+    id: 'marshmallow_circle',
+    cx: 11,
+    cz: 66,
+    islandRadius: 2,
+    ringWidth: 4,
+    sidewalkWidth: 2,
+    centerpiece: 'park',
+    bevelCorners: true,
+    lamps: true,
+  });
+  // Concrete civic apron on the roundabout ring, north/south avenue entries & sidewalk tie-in outside Tony's Pizza
+  b.paint(5, 60, 17, 63, F.CONCRETE);
+  b.paint(5, 69, 17, 72, F.CONCRETE);
+  b.paint(5, 64, 8, 68, F.CONCRETE);
+  b.paint(14, 64, 17, 68, F.CONCRETE);
+  for (const [cx, cz] of [
+    [9, 64],
+    [13, 64],
+    [9, 68],
+    [13, 68],
+  ])
+    b.paint(cx, cz, cx, cz, F.CONCRETE);
+  b.paint(7, 58, 15, 59, F.CONCRETE);
+  b.paint(7, 73, 15, 74, F.CONCRETE);
+  b.carve(17, 72, 19, 74, F.SIDEWALK);
+  lay.road({
     id: 'crumb_st',
     axis: 'x',
-    from: 11,
+    from: 18,
     to: 78,
     at: 66,
     preset: 'street',
@@ -319,13 +359,11 @@ export function build() {
     sidewalk: [0, 0],
     lampsEvery: 0,
   });
-  lay.intersection(avenue, crumbSt, { crosswalks: true, signals: true });
   b.paint(20, 64, 78, 64, F.SIDEWALK);
   b.paint(20, 69, 34, 69, F.SIDEWALK);
+  // Mid-block raised concrete pedestrian crossing on Crumb St (breaks 122 m corridor into 60 m + 50 m)
+  b.paint(48, 65, 53, 68, F.CONCRETE);
   car(42, 65, E, 2, 1, 'taxi');
-  // Mid-street accident S-chicane breaking the 146 m Crumb St sightline while leaving >= 2-tile Brute weave
-  b.prop('van', 40, 65, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
-  car(44, 68, N, 1, 2, 'police');
   b.prop('dumpster', 60, 67);
   b.lamp(30, 64.6);
   b.lamp(52, 69.4);
@@ -820,13 +858,11 @@ export function build() {
     lampsEvery: 0,
     seed: 137,
   });
-  // Mid-alley staggered chicanes (clear of rooftop ladder 170,84, waysign 170,80, and Fuse 3 at 193,82)
-  b.prop('van', 166, 77, 3, 1, { rot: E, look: 'van_kit', skin: 'delivery' });
-  b.prop('crate', 169, 82, 1, 1);
-  b.prop('dumpster', 170, 82);
-  b.prop('crate', 192, 75, 1, 1); // pairs with lay.alley dumpster at (193,75)
-  b.prop('dumpster', 190, 79);
-  b.prop('crate', 191, 79, 1, 1);
+  // Concrete drainage aprons under the overhead Freight Bridge (z71..75) and at the cut-through junction (z91..93)
+  b.paint(166, 71, 170, 75, F.CONCRETE);
+  b.paint(190, 71, 193, 75, F.CONCRETE);
+  b.paint(166, 91, 170, 93, F.CONCRETE);
+  b.paint(190, 91, 193, 93, F.CONCRETE);
   lay.alley({
     id: 'cut_through',
     axis: 'x',
@@ -1027,6 +1063,7 @@ export function build() {
     lampsEvery: 14,
   });
   b.paint(142, 55, 164, 58, F.CONCRETE); // tram platform
+  b.paint(161, 45, 163, 54, F.CONCRETE); // pedestrian crossing under the tram footbridge
   b.prop('bus', 143, 47, 12, 3, { color: CHERRY, look: 'tram' });
   b.rail(128, 48.5, 200, 48.5);
   const tramLever = b.obj('lever', 152, 55, 'Power up the tram line (the bell is LOUD)');
@@ -1591,6 +1628,9 @@ export function build() {
   b.paint(40, 17, 127, 17, F.CONCRETE);
   b.carve(60, 12, 62, 16, F.CONCRETE);
   b.carve(96, 12, 98, 16, F.CONCRETE);
+  // Concrete canal bridgehead plazas extending both footbridges across Lantern Canal St (breaks 176 m into 38 m + 62 m + 56 m)
+  b.paint(59, 17, 63, 25, F.CONCRETE);
+  b.paint(95, 17, 99, 25, F.CONCRETE);
   b.prop('barge', 46, 13, 8, 2, { color: CHERRY });
   b.prop('barge', 72, 12, 7, 2, { color: 0x2f5f78 });
   b.prop('barge', 104, 13, 6, 2, { color: 0x6a3a78 });
@@ -1598,12 +1638,7 @@ export function build() {
   car(64, 22, WEST, 2, 1);
   b.prop('van', 76, 22, 3, 1, { look: 'van_kit', skin: 'dreamwell' });
   alarmCar(88, 21, E, 2, 1);
-  // Dreamwell convoy S-chicane east of the 2nd canal bridge (keeps 130 m west vista, flanks via north towpath)
-  b.prop('van', 100, 18, 1, 3, { rot: S, look: 'van_kit', skin: 'dreamwell' });
-  b.prop('crate', 100, 21, 1, 1);
-  b.prop('crate', 105, 20, 1, 1);
-  b.prop('van', 105, 21, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
-  car(108, 22, WEST, 2, 1);
+  car(100, 22, WEST, 2, 1);
   car(116, 22, E, 2, 1);
   b.pick('ammo', 90, 21);
   b.prop('bench', 56, 17, 2, 1);
@@ -1668,6 +1703,8 @@ export function build() {
     lampsEvery: 12,
   });
   b.paint(142, 17, 215, 17, F.CONCRETE);
+  // Concrete canal loading wharf / Snoozle Sleep Shop forecourt (breaks 148 m Gumdrop St into 48 m + 78 m)
+  b.paint(166, 17, 176, 25, F.CONCRETE);
   car(150, 19, E, 2, 1);
   car(186, 22, WEST, 2, 1);
   b.prop('van', 196, 19, 3, 1, { look: 'van_kit', skin: 'dreamwell' });
