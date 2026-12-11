@@ -554,24 +554,17 @@ export function build() {
   // 4. Container terminal: terminal road, container maze, crane yard, fuel point
   // ------------------------------------------------------------------
   b.carve(6, 74, 104, 77, F.ASPHALT);
-  b.carve(6, 78, 104, 100, F.ASPHALT);
-  b.carve(6, 101, 83, 113, F.ASPHALT);
+  // Heavy reinforced concrete slabs for the container stacking pad, crane yard, and fuel point.
+  b.carve(6, 78, 104, 100, F.CONCRETE);
+  b.carve(6, 101, 83, 113, F.CONCRETE);
+  // Concrete loading/weighbridge aprons breaking Terminal Road into port bays (Reefer 7, Crane Yard, Fuel Point).
+  b.paint(33, 74, 38, 77, F.CONCRETE);
+  b.paint(59, 74, 64, 77, F.CONCRETE);
+  b.paint(93, 74, 104, 77, F.CONCRETE);
   b.walls(4, 72, 5, 116, WALL.FENCE, 3);
   b.walls(6, 114, 85, 116, WALL.FENCE, 3);
   b.walls(84, 101, 85, 113, WALL.FENCE, 3);
   b.label('CONTAINER TERMINAL', 60, 75.8, 22, SODIUM, 0);
-  // Sightline-breaking industrial S-chicanes on Terminal Road (splits 198 m into 3 blocks <= 76 m, >= 2-tile Brute lanes)
-  // West chicane (x39..44, between Reefer 7 and Stack B mouths) + north container aisle break (x38, z79..80)
-  b.prop('crate', 39, 74, 1, 1);
-  b.prop('crate', 39, 75, 1, 1);
-  b.prop('crate', 44, 76, 1, 1);
-  b.prop('crate', 44, 77, 1, 1);
-  b.prop('crate', 38, 79, 1, 1);
-  b.prop('crate', 38, 80, 1, 1);
-  // East chicane (x72..78, Crane Yard approach clear of yardmaster stairs x88..91)
-  b.prop('truck', 72, 74, 2, 4, { color: YELLOW });
-  b.prop('crate', 72, 78, 1, 1);
-  b.prop('truck', 78, 76, 2, 5, { color: 0xe8e3f0, rot: N });
   for (const x of [20, 44, 68, 96]) b.lamp(x, 76);
   // The office's back stairs: a 2-wide flight down from the back landing to the terminal road.
   b.fill(88, 74, 88, 76);
@@ -848,6 +841,10 @@ export function build() {
   b.walls(104, 113, 111, 116, WALL.BUILDING, PIER_SHEDS_H);
   b.paint(106, 28, 106, 112, F.SIDEWALK);
   b.paint(111, 36, 111, 112, F.SIDEWALK);
+  // Concrete port aprons breaking Dock Road: Hush Works gate plaza, mid-road weigh-pad, and Terminal Gate approach.
+  b.paint(107, 28, 111, 38, F.CONCRETE);
+  b.paint(107, 68, 110, 73, F.CONCRETE);
+  b.paint(107, 89, 110, 98, F.CONCRETE);
   b.prop('truck', 107, 44, 2, 6, { color: 0xe8e3f0 });
   b.prop('truck', 109, 62, 2, 6, { color: 0xa8503c, rot: N });
   b.prop('truck', 107, 78, 2, 6, { color: 0x3f6f8a });
@@ -1885,6 +1882,9 @@ export function build() {
   b.paint(75, 180, 75, 206, F.SIDEWALK);
   b.paint(84, 180, 84, 185, F.SIDEWALK);
   b.paint(84, 190, 84, 206, F.SIDEWALK);
+  // Concrete Guard checkpoint apron and railhead level-crossing slab breaking Fish Dock Road.
+  b.paint(75, 207, 84, 215, F.CONCRETE);
+  b.paint(75, 237, 84, 244, F.CONCRETE);
   b.walls(73, 180, 74, 235, WALL.FENCE, 3);
   b.walls(73, 246, 74, 248, WALL.FENCE, 3);
   b.prop('truck', 76, 183, 2, 5, { color: WHITE }); // a reefer truck, its name on both sides
@@ -1901,9 +1901,9 @@ export function build() {
   b.prop('barrel', 76, 194);
   b.pick('ammo', 76, 181);
   b.pick('medkit', 83, 190); // before the market
-  // The Guard checkpoint: a sandbag line across the road and two trucks blocking the lanes behind it.
+  // The Guard checkpoint: a sandbag line across the road and two trucks behind it.
   b.prop('barrier', 75, 207, 10, 1, { look: 'sandbags' });
-  b.prop('truck', 76, 209, 6, 2, { color: OLIVE });
+  b.prop('truck', 76, 209, 2, 5, { color: OLIVE });
   b.prop('truck', 82, 210, 2, 5, { color: OLIVE });
   b.label('GUARD CHECKPOINT', 79.5, 204.6, 14, OLIVE_L);
   b.label('ROAD CLOSED', 79.5, 206.2, 11, RED);
@@ -2185,7 +2185,7 @@ export function build() {
   // pit sits in the middle (cross on its 2-wide deck or go round), the roundhouse blocks the north
   // with bays to run through or round, and the coal stage is a storey-1 perch (stairs and a ladder)
   // over it all. The mission is the sailors' chapel in the north-west corner.
-  b.carve(73, 236, 74, 245, F.ASPHALT); // level crossing
+  b.carve(73, 236, 74, 245, F.CONCRETE); // level crossing
   b.label('LEVEL CROSSING', 76, 240.5, 11, GOLD, WEST);
   lay.zone('old_steam_depot', {
     x: 6,
