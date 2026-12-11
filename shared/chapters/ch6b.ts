@@ -13,7 +13,7 @@
 //               Monorail Pier Ticket Booth (CP3), and Big Hold On Station Apron (Splash Cannon + Lanes A/B/C).
 //   - Storey 2: Outdoor Carousel Bandstand Gazebo, Haunted House Attic Control Booth (swA), full entry->exit Nap Pavilion
 //               Mezzanine Gallery overlooking the 140-bed atrium well, and grounded Cloud Monorail Station + Tanker 13.
-import { LevelBuilder, F, WALL, hash2, type Rect, type Theme } from '../level';
+import { LevelBuilder, F, WALL, BEVEL, hash2, type Rect, type Theme } from '../level';
 import { MapLayout } from '../layout';
 import { STOREY } from '../constants';
 
@@ -263,7 +263,7 @@ export function build() {
   b.lamp(5, 89);
   b.lamp(9.5, 86.5);
 
-  // --- 1B. Snoozeland Main Street (6.16 — pastel shops on BOTH sides, 3 Snoozle statues) ---
+  // --- 1B. Snoozeland Main Street (6.16 — pastel shops on BOTH sides, 3 Snoozle plazas) ---
   lay.zone('main_street', {
     x: 13,
     z: 78,
@@ -275,6 +275,28 @@ export function build() {
   });
   b.paint(13, 78, 136, 79, F.SIDEWALK);
   b.paint(13, 94, 136, 95, F.SIDEWALK);
+  // Three pedestrian Snoozle festival plazas break Main Street structurally into <= 52 m asphalt blocks:
+  // 1) West Ticket Entrance Plaza around Snoozle statue #1 (x=13..28)
+  b.paint(13, 80, 28, 93, F.SIDEWALK);
+  b.paint(20, 84, 24, 88, F.CONCRETE);
+  // 2) Central 45° chamfered Snoozle Town Square around Snoozle statue #2 (x=55..73)
+  b.paint(55, 80, 73, 93, F.SIDEWALK);
+  b.paint(59, 82, 66, 91, F.CONCRETE);
+  b.paint(61, 85, 63, 87, F.GRASS);
+  for (const [bx, bz, kind] of [
+    [55, 80, BEVEL.SE],
+    [73, 80, BEVEL.SW],
+    [55, 93, BEVEL.NE],
+    [73, 93, BEVEL.NW],
+  ] as const) {
+    b.fill(bx, bz, bx, bz);
+    b.walls(bx, bz, bx, bz, WALL.HEDGE, 1.4);
+    b.bevel(bx, bz, kind);
+  }
+  // 3) East Waffle-House Festival Crossing around Snoozle statue #3 (x=99..114)
+  b.paint(99, 80, 114, 93, F.SIDEWALK);
+  b.paint(101, 83, 107, 89, F.CONCRETE);
+  b.paint(103, 85, 105, 87, F.GRASS);
 
   // Continuous 7.0 m pastel shopfront facades north (z=77) & south (z=96) of Main Street.
   bldg(13, 70, 136, 77, 7.0);
@@ -453,23 +475,6 @@ export function build() {
   b.trail(36, 86, E);
   b.trail(72, 88, E);
   b.trail(114, 85, E);
-  // Sightline-breaking Snoozeland parade-float S-chicanes (splits 248 m Main Street into 78 m / 94 m / 78 m, >= 4-tile Brute lanes)
-  // West float chicane (x=48..52, clear of ammo 48,87 & alarm car 56,82)
-  b.prop('bus', 48, 80, 2, 7, { color: 0xf08fb2 });
-  b.prop('crate', 49, 87, 1, 1, { color: 0xfff3b0 });
-  b.prop('crate', 49, 88, 1, 1, { color: 0x2bb3c2 });
-  b.prop('van', 52, 91, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
-  b.prop('crate', 52, 88, 1, 1, { color: 0xffd6e3 });
-  b.prop('crate', 52, 89, 1, 1, { color: 0xb9a6ee });
-  b.prop('crate', 52, 90, 1, 1, { color: 0xfff3b0 });
-  // East float chicane (x=97..101, clear of rattle 92,86 & alarm car 116,89)
-  b.prop('bus', 97, 80, 2, 8, { color: 0x2bb3c2 });
-  b.prop('crate', 97, 88, 1, 1, { color: 0xffd6e3 });
-  b.prop('crate', 97, 89, 1, 1, { color: 0xfff3b0 });
-  b.prop('van', 101, 91, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
-  b.prop('crate', 101, 88, 1, 1, { color: 0xf08fb2 });
-  b.prop('crate', 101, 89, 1, 1, { color: 0xb9a6ee });
-  b.prop('crate', 101, 90, 1, 1, { color: 0xfff3b0 });
   b.label('MAIN STREET', 74, 86.5, 16, PINK, E);
   for (const lx of [18, 34, 50, 66, 82, 98, 114, 130]) {
     b.lamp(lx, 79.2);
@@ -983,18 +988,32 @@ export function build() {
   b.lamp(213.5, 136);
   b.lamp(238, 146.5);
 
-  // --- 1K. Midway Carnival & Strongman Brute (6.25 — open 18-tile boulevard, flush at x=347!) ---
+  // --- 1K. Midway Carnival & Strongman Brute (6.25 — open 18-tile carnival promenade, flush at x=347!) ---
   lay.zone('midway_carnival', {
     x: 258,
     z: 148,
     w: 90,
     d: 29,
     lv: 1,
-    floor: F.ASPHALT,
+    floor: F.SIDEWALK,
     dressing: 'boardwalk',
   });
-  b.paint(258, 148, 347, 153, F.SIDEWALK);
-  b.paint(258, 171, 347, 176, F.SIDEWALK);
+  // Central concrete fairground promenade + chamfered High-Striker festival court + bench lawn strips.
+  b.paint(264, 155, 342, 169, F.CONCRETE);
+  b.paint(296, 154, 312, 170, F.SIDEWALK);
+  b.paint(299, 158, 309, 166, F.CONCRETE);
+  b.paint(270, 159, 275, 161, F.GRASS);
+  b.paint(332, 159, 337, 161, F.GRASS);
+  for (const [bx, bz, kind] of [
+    [297, 156, BEVEL.SE],
+    [311, 156, BEVEL.SW],
+    [297, 168, BEVEL.NE],
+    [311, 168, BEVEL.NW],
+  ] as const) {
+    b.fill(bx, bz, bx, bz);
+    b.walls(bx, bz, bx, bz, WALL.HEDGE, 1.4);
+    b.bevel(bx, bz, kind);
+  }
   // East seawall flush at x=347 + south seafront booths (z=171..176 with 6.8 m tents).
   fence(347, 148, 347, 176, 2.2);
   bldg(258, 171, 275, 176, 6.8);
@@ -1053,29 +1072,6 @@ export function build() {
     b.pick(k, x, z);
   b.waysign('post', 342, 150, N, { text: 'NAP PAVILION', color: 0xf08fb2 });
   b.trail(332, 154, N);
-  // Two carnival game-tent S-chicanes flanking the High-Striker plaza (splits 178 m Midway into <= 68 m blocks, >= 6-tile lanes)
-  // West carnival tents (x=285..291, clear of bench 288,158)
-  b.prop('tent', 285, 154, 2, 3, { color: 0xf08fb2 });
-  b.prop('tent', 285, 158, 2, 3, { color: 0x2bb3c2 });
-  b.prop('crate', 285, 157, 1, 1, { color: 0xfff3b0 });
-  b.prop('crate', 285, 161, 1, 1, { color: 0xb9a6ee });
-  b.prop('crate', 285, 162, 1, 1, { color: 0xffd6e3 });
-  b.prop('tent', 290, 162, 2, 3, { color: 0xfff3b0 });
-  b.prop('tent', 290, 166, 2, 3, { color: 0xb9a6ee });
-  b.prop('crate', 290, 165, 1, 1, { color: 0xf08fb2 });
-  b.prop('crate', 290, 169, 1, 1, { color: 0x2bb3c2 });
-  b.prop('crate', 290, 170, 1, 1, { color: 0xffd6e3 });
-  // East carnival tents (x=313..321, clear of barrel 312,157, duck 316,166 & bench 318,164)
-  b.prop('tent', 313, 154, 2, 3, { color: 0x2bb3c2 });
-  b.prop('tent', 313, 158, 2, 3, { color: 0xf08fb2 });
-  b.prop('crate', 313, 157, 1, 1, { color: 0xfff3b0 });
-  b.prop('crate', 313, 161, 1, 1, { color: 0xb9a6ee });
-  b.prop('crate', 313, 162, 1, 1, { color: 0xffd6e3 });
-  b.prop('tent', 320, 162, 2, 3, { color: 0xb9a6ee });
-  b.prop('tent', 320, 166, 2, 3, { color: 0xfff3b0 });
-  b.prop('crate', 320, 165, 1, 1, { color: 0xf08fb2 });
-  b.prop('crate', 320, 169, 1, 1, { color: 0x2bb3c2 });
-  b.prop('crate', 320, 170, 1, 1, { color: 0xffd6e3 });
   b.label('MIDWAY CARNIVAL', 304, 168, 16, GOLD, E);
   for (const lx of [264, 280, 296, 312, 328, 342]) {
     b.lamp(lx, 152);
@@ -1316,7 +1312,15 @@ export function build() {
     area: 'industrial',
     dressing: 'industrial',
   });
-  b.paint(264, 40, 344, 68, F.ASPHALT);
+  // Railyard gravel ballast beds along both steel rail spurs + two short service-truck asphalt loading pads (<= 58 m)
+  // + 45° chamfered concrete winch loading dock framing the Coupling Pin station (308,43).
+  b.paint(262, 57, 346, 61, F.DIRT);
+  b.paint(262, 47, 338, 51, F.DIRT);
+  b.paint(266, 38, 292, 45, F.ASPHALT);
+  b.paint(316, 62, 344, 69, F.ASPHALT);
+  bldg(300, 36, 314, 38, 1.4);
+  b.bevel(300, 38, BEVEL.SW);
+  b.bevel(314, 38, BEVEL.SE);
   fence(262, 35, 347, 35, 2.4);
   fence(262, 71, 329, 71, 2.4);
   fence(330, 97, 347, 97, 2.4);
@@ -1372,14 +1376,6 @@ export function build() {
   b.pick('duck', 338, 72);
   b.waysign('road', 343, 56, E, { face: WEST, text: 'MONORAIL PIER', color: 0x2bb3c2 });
   b.trail(338, 80, N);
-  // Staggered freight-yard container/crate stacks at x=303..308 (breaks both 162 m siding runs <= 78 m;
-  // keeps Tanker 13 (265..270,58..59) sightline from Ferris Wheel / Fog Terrace and Coupling Pin (308,43) clear)
-  b.prop('container', 303, 40, 2, 6, { color: 0x2bb3c2 });
-  for (const z of [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]) b.prop('crate', 305, z, 1, 1, { color: 0x54506e });
-  b.prop('container', 307, 49, 2, 6, { color: 0xf08fb2 });
-  for (const z of [51, 52, 53, 54, 55, 56, 57, 58]) b.prop('crate', 309, z, 1, 1, { color: 0xfff3b0 });
-  b.prop('container', 303, 58, 2, 6, { color: 0xb9a6ee });
-  for (const z of [58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68]) b.prop('crate', 305, z, 1, 1, { color: 0x54506e });
   b.label('FREIGHT SIDING', 300, 50, 16, SLATE, E);
   for (const [lx, lz] of [
     [268, 54],
