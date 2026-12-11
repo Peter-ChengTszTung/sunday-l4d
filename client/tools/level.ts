@@ -429,13 +429,14 @@ function loadRoadDemo(themeCh = 4): void {
   b.bevel(81, 10, BEVEL.NW, 0);
   b.label('45° CHAMFERED PLAZA', 74, 7);
 
-  // 3. Smooth Canvas2D Curved Spline Highway hugging the east flank
+  // 3. Smooth Canvas2D Curved Spline Highway hugging the east flank (with open grass verge + treeline border)
   const spline = lay.splineRoad({
     id: 'coast_curve',
     preset: 'highway',
     median: 'double-yellow',
     guardrail: true,
     trees: true,
+    verge: { width: 5, floor: F.GRASS, border: WALL.HEDGE, borderHeight: 6.4 },
     points: [
       [86, 26],
       [104, 26],
@@ -504,6 +505,18 @@ function loadRoadDemo(themeCh = 4): void {
   b.carve(14, 36, 17, 48, F.SIDEWALK);
   b.carve(40, 56, 50, 60, F.ASPHALT);
   b.label('ANCHOR-FIRST DISTRICT', 26, 74);
+
+  // Cohesive per-building facade styles so every block has one unified paint color (never 3x3 rainbow patchwork)
+  b.facadeStyle(0, 0, 14, 43, { color: 0xe8d5b7, storeys: 2 }); // West block (warm cream)
+  b.facadeStyle(22, 0, 56, 10, { color: 0xd9c2a8, storeys: 2 }); // North street block (sandstone)
+  b.facadeStyle(44, 18, 62, 42, { color: 0xc9d6df, storeys: 2 }); // Offset elbow block (cool slate-blue)
+  b.facadeStyle(58, 0, 68, 20, { color: 0xe5c3b5, storeys: 2 }); // Roundabout NW corner (terracotta)
+  b.facadeStyle(67, 0, 81, 5, { color: 0xe2c7d5, storeys: 2 }); // North chamfered plaza facade (dusty rose)
+  b.facadeStyle(80, 0, 106, 18, { color: 0xd5dfc8, storeys: 2 }); // Roundabout NE corner (sage)
+  b.facadeStyle(56, 32, 68, 52, { color: 0xd8cce2, storeys: 2 }); // Roundabout SW corner (soft lavender)
+  b.facadeStyle(80, 32, 104, 50, { color: 0xe6d2a2, storeys: 2 }); // Roundabout SE / inner curve (ochre)
+  b.facadeStyle(0, 44, 52, 119, { color: 0xcfd8d3, storeys: 2 }); // Old Town district blocks (muted mint-stone)
+  b.facadeStyle(52, 64, 106, 119, { color: 0xdcc7b2, storeys: 2 }); // South viaduct / underpass blocks (warm taupe)
 
   // Step waypoints so the viewer can jump directly to each showcase feature
   b.start([[18, 10]]);

@@ -794,7 +794,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         const swW = sp.sidewalkHalfW * 2 * PX;
         const asW = sp.asphaltHalfW * 2 * PX;
         g.save();
-        g.lineCap = 'round';
+        g.lineCap = 'butt';
         g.lineJoin = 'round';
         g.setLineDash([]);
         // 1) Sidewalk outer band

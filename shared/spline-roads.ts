@@ -2,7 +2,7 @@
 // Evaluates Catmull-Rom splines from control points, rasterizes F.ASPHALT + F.SIDEWALK cleanly
 // onto the 2 m grid, places tangent-aligned lamps/trees/guardrails along the outer setback,
 // and registers RoadSpline metadata for smooth Canvas2D rendering in client/src/ground.ts.
-import { F, type LevelBuilder, type Rect } from './level';
+import { F, WALL, type LevelBuilder, type Rect, type WallKind } from './level';
 import type { MedianKind, RoadPreset } from './roads';
 
 /** Matches the shared/level.ts RoadSpline contract for smooth Canvas2D curved road rendering. */
@@ -42,6 +42,20 @@ export interface SplineRoadSpec {
   guardrail?: boolean;
   /** Guardrail spacing along outer setback in tiles (default 6). */
   guardrailEvery?: number;
+  /**
+   * Optional open setback verge outside the sidewalk so curved roads never slice adjacent
+   * WALL.BUILDING blocks into jagged 1-tile stair-steps.
+   */
+  verge?: {
+    /** Extra setback width outside `sidewalkHalfW` in tiles (e.g. 4–6). */
+    width: number;
+    /** Floor type for the verge (default `F.GRASS`). */
+    floor?: number;
+    /** Optional wall kind (e.g. `WALL.HEDGE` treeline or `WALL.ROCK` embankment) for the solid rim around the verge. */
+    border?: WallKind;
+    /** Optional height for the border walls (default 6.4 m). */
+    borderHeight?: number;
+  };
 }
 
 export interface SplineRoadHandle {
@@ -289,7 +303,14 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
   }
   const maxStraightTiles = maxStraightTangentLength(samples);
 
-  const pad = Math.ceil(sidewalkHalfW) + 1;
+  const vergeW = Math.max(0, spec.verge?.width ?? 0);
+  const vergeHalfW = sidewalkHalfW + vergeW;
+  const vergeFloor = spec.verge?.floor ?? F.GRASS;
+  const borderKind = spec.verge?.border;
+  const borderH = spec.verge?.borderHeight ?? 6.4;
+  const borderHalfW = borderKind !== undefined ? vergeHalfW + 3 : vergeHalfW;
+
+  const pad = Math.ceil(borderHalfW) + 1;
   const bx0 = Math.max(1, Math.floor(minX) - pad);
   const bz0 = Math.max(1, Math.floor(minZ) - pad);
   const bx1 = Math.min(b.W - 2, Math.ceil(maxX) + pad);
@@ -297,6 +318,8 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
 
   const asphaltSq = asphaltHalfW * asphaltHalfW;
   const sidewalkSq = sidewalkHalfW * sidewalkHalfW;
+  const vergeSq = vergeHalfW * vergeHalfW;
+  const borderSq = borderHalfW * borderHalfW;
 
   try {
     b.level(lv);
@@ -304,7 +327,7 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
     let asphaltTiles = 0;
     let sidewalkTiles = 0;
 
-    // 1. Rasterize F.SIDEWALK and F.ASPHALT onto the 2 m grid using exact distance to spline polyline
+    // 1. Rasterize optional verge + F.SIDEWALK + F.ASPHALT onto the 2 m grid using exact distance to spline polyline
     const asphaltMask: [number, number][] = [];
     for (let z = bz0; z <= bz1; z++) {
       const pz = z + 0.5;
@@ -322,12 +345,21 @@ export function buildSplineRoad(b: LevelBuilder, spec: SplineRoadSpec): SplineRo
           );
           if (dSq < bestSq) bestSq = dSq;
         }
+        const curFloor = b.floor[baseOff + z * b.W + x];
         if (bestSq <= asphaltSq) {
           asphaltMask.push([x, z]);
         } else if (bestSq <= sidewalkSq) {
-          if (b.floor[baseOff + z * b.W + x] !== F.ASPHALT) {
+          if (curFloor !== F.ASPHALT) {
             b.carve(x, z, x, z, F.SIDEWALK);
             sidewalkTiles++;
+          }
+        } else if (vergeW > 0 && bestSq <= vergeSq) {
+          if (curFloor === F.NONE) {
+            b.carve(x, z, x, z, vergeFloor);
+          }
+        } else if (borderKind !== undefined && bestSq <= borderSq) {
+          if (curFloor === F.NONE && b.solid[baseOff + z * b.W + x]) {
+            b.walls(x, z, x, z, borderKind, borderH);
           }
         }
       }
