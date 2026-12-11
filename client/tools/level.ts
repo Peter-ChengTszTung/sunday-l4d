@@ -382,7 +382,7 @@ function loadRoadDemo(themeCh = 4): void {
     centerpiece: 'fountain',
     traffic: { density: 0.2, seed: 3 },
   });
-  b.label(18, 22, 'TERMINATED STREET');
+  b.label('TERMINATED STREET', 18, 22);
 
   // 1b. Staggered Offset T-Junction (sightlines never align straight through)
   const stagger = lay.offsetJunction({
@@ -400,7 +400,7 @@ function loadRoadDemo(themeCh = 4): void {
     traffic: { density: 0.2, seed: 7 },
   });
   lay.intersection(vista.road, stagger.roadA, { crosswalks: true, signals: true });
-  b.label(40, 20, 'OFFSET T-JUNCTION');
+  b.label('OFFSET T-JUNCTION', 40, 20);
 
   // Corner shop overlooking the plaza/offset elbow for architectural scale
   lay.stamp('corner_shop', { x: 26, z: 24, rot: 180, skin: 'diner', as: 'diner' });
@@ -417,7 +417,7 @@ function loadRoadDemo(themeCh = 4): void {
     bevelCorners: true,
     arms: { west: 12, east: 10, south: 12, north: 8 },
   });
-  b.label(74, 26, '45° ROUNDABOUT');
+  b.label('45° ROUNDABOUT', 74, 26);
 
   // Explicit 45-degree chamfered diagonal corner promenade off the north arm
   b.carve(68, 4, 80, 10, F.SIDEWALK);
@@ -427,7 +427,7 @@ function loadRoadDemo(themeCh = 4): void {
   b.bevel(80, 3, BEVEL.SW, 0);
   b.bevel(67, 10, BEVEL.NE, 0);
   b.bevel(81, 10, BEVEL.NW, 0);
-  b.label(74, 7, '45° CHAMFERED PLAZA');
+  b.label('45° CHAMFERED PLAZA', 74, 7);
 
   // 3. Smooth Canvas2D Curved Spline Highway hugging the east flank
   const spline = lay.splineRoad({
@@ -446,7 +446,7 @@ function loadRoadDemo(themeCh = 4): void {
       [86, 84],
     ],
   });
-  b.label(118, 54, 'SPLINE HIGHWAY');
+  b.label('SPLINE HIGHWAY', 118, 54);
 
   // 4a. Hill Crest (lv 0 -> lv 1 -> lv 0)
   const crest = lay.roadRamp({
@@ -464,7 +464,7 @@ function loadRoadDemo(themeCh = 4): void {
   });
   // Connect roundabout south arm down to hill crest east approach
   b.carve(72, 47, 77, 55, F.ASPHALT);
-  b.label(64, 58, 'HILL CREST');
+  b.label('HILL CREST', 64, 58);
 
   // 4b. Sunken Underpass (lv 1 -> lv 0 trough -> lv 1 with overhead bridge deck)
   const underpass = lay.roadRamp({
@@ -485,7 +485,7 @@ function loadRoadDemo(themeCh = 4): void {
   // Connect lv 0 spline highway east end to underpass lv 1 east approach via stairs
   b.carve(80, 81, 88, 86, F.ASPHALT);
   b.stairs(80, 82, 83, 85, '-x', F.ASPHALT);
-  b.label(66, 84, 'SUNKEN UNDERPASS');
+  b.label('SUNKEN UNDERPASS', 66, 84);
 
   // 5. Anchor-First District & Block Planner (southwest quarter)
   const district = lay.planDistrict({
@@ -503,7 +503,7 @@ function loadRoadDemo(themeCh = 4): void {
   // Connect vista plaza south to safe_hub, and old_town east to hill_crest west approach
   b.carve(14, 36, 17, 48, F.SIDEWALK);
   b.carve(40, 56, 50, 60, F.ASPHALT);
-  b.label(26, 74, 'ANCHOR-FIRST DISTRICT');
+  b.label('ANCHOR-FIRST DISTRICT', 26, 74);
 
   // Step waypoints so the viewer can jump directly to each showcase feature
   b.start([[18, 10]]);
