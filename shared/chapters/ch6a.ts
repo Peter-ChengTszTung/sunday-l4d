@@ -654,10 +654,10 @@ export function build() {
   });
   b.carve(30, 21, 31, 21, F.WOOD);
   b.securityAlarm(30, 21, '+x');
-  b.prop('shelf', 25, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0x2bb3c2 } });
-  b.prop('shelf', 32, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0xfff3b0 } });
+  b.prop('shelf', 25, 11, 4, 1, { look: 'shelf_kit', skin: { frame: 0x2bb3c2 } });
+  b.prop('shelf', 32, 11, 4, 1, { look: 'shelf_kit', skin: { frame: 0xfff3b0 } });
   b.prop('counter', 25, 16, 3, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
-  b.prop('shelf', 35, 17, 1, 2, { look: 'shelf_kit', skin: { body: 0xc89d6c } });
+  b.prop('shelf', 35, 17, 1, 2, { look: 'shelf_kit', skin: { frame: 0xc89d6c } });
   b.prop('bench', 33, 19, 2, 1, { color: 0x2bb3c2 });
   lay.furnish(surfShop, 'retail', { applyStyle: false, lamps: false, seed: 601 });
   b.pick('armor', 26, 12);
@@ -702,7 +702,7 @@ export function build() {
   b.carve(62, 21, 63, 21, F.WOOD);
   b.securityAlarm(62, 21, '+x');
   b.prop('counter', 57, 11, 5, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
-  b.prop('shelf', 64, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0xf08fb2 } });
+  b.prop('shelf', 64, 11, 4, 1, { look: 'shelf_kit', skin: { frame: 0xf08fb2 } });
   b.prop('desk', 58, 16, 2, 1, { look: 'table', color: 0xfff3b0 });
   b.prop('desk', 65, 16, 2, 1, { look: 'table', color: 0xfff3b0 });
   b.prop('bench', 57, 19, 2, 1, { color: 0xc89d6c });
@@ -750,8 +750,8 @@ export function build() {
   });
   b.carve(94, 21, 95, 21, F.INTERIOR);
   b.securityAlarm(94, 21, '+x');
-  b.prop('shelf', 89, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0xfff3b0 } });
-  b.prop('shelf', 96, 11, 4, 1, { look: 'shelf_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('shelf', 89, 11, 4, 1, { look: 'shelf_kit', skin: { frame: 0xfff3b0 } });
+  b.prop('shelf', 96, 11, 4, 1, { look: 'shelf_kit', skin: { frame: 0x2bb3c2 } });
   b.prop('counter', 92, 15, 4, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
   b.prop('desk', 89, 18, 2, 1, { look: 'table', color: 0xfff3b0 });
   b.prop('bench', 97, 18, 2, 1, { color: 0xf08fb2 });
@@ -1651,7 +1651,7 @@ export function build() {
   b.securityAlarm(329, 35, '+z');
   b.carve(320, 30, 325, 33, F.WATER);
   b.prop('counter', 319, 36, 3, 1, { look: 'counter_kit', skin: { body: 0x2bb3c2 } });
-  b.prop('shelf', 325, 39, 3, 1, { look: 'shelf_kit', skin: { body: 0x5d7a8a } });
+  b.prop('shelf', 325, 39, 3, 1, { look: 'shelf_kit', skin: { frame: 0x5d7a8a } });
   b.prop('crate', 319, 41, 1, 1);
   lay.furnish(touchPool, 'storage', { applyStyle: false, lamps: false, seed: 605 });
   b.item('fuse', 'fuses', 320, 40, 'Touch-Pool Store pump fuse');

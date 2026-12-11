@@ -37,15 +37,15 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
           },
           {
             kind: 'box',
-            at: [0.87, 1.05, -0.45],
-            size: [0.03, 0.34, 0.1],
+            at: [0.848, 1.05, -0.45],
+            size: [0.02, 0.34, 0.1],
             color: '$stripe',
             mirrorX: true,
           },
           {
             kind: 'box',
-            at: [0.87, 1.05, -0.45],
-            size: [0.03, 0.1, 0.34],
+            at: [0.852, 1.05, -0.45],
+            size: [0.02, 0.1, 0.34],
             color: '$stripe',
             mirrorX: true,
           },
@@ -253,11 +253,12 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
     ],
   },
 
-  // 3. Modular Workstation Desk ('desk' 2x1, PROP_TOP = 0.8 m; small tabletop accessories sit inside thin sightlines)
+  // 3. Modular Workstation Desk ('desk' 2x1 or compact 1x1 via fitWidth, PROP_TOP = 0.8 m)
   {
     id: 'desk_kit',
     types: ['desk'],
     faceOpen: true,
+    fitWidth: true,
     slots: {
       body: 0xc89d6c,
       trim: DK,
@@ -503,9 +504,9 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
         color: '$taillight',
         mirrorX: true,
       },
-      // Wheels (scaled slightly compact for car)
-      { ref: 'kit_wheel_pair', at: [0, 0, 1.05], scale: [0.95, 0.92, 0.92] },
-      { ref: 'kit_wheel_pair', at: [0, 0, -1.05], scale: [0.95, 0.92, 0.92] },
+      // Wheels (uniformly scaled so tires stay circular and flush on y = 0)
+      { ref: 'kit_wheel_pair', at: [0, 0, 1.05], scale: 0.92 },
+      { ref: 'kit_wheel_pair', at: [0, 0, -1.05], scale: 0.92 },
     ],
   },
 
@@ -514,6 +515,7 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
     id: 'counter_kit',
     types: ['counter'],
     faceOpen: true,
+    tileStep: 2.0,
     slots: {
       body: 0xd9a877,
       top: CREAM,
@@ -609,6 +611,7 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
     id: 'shelf_kit',
     types: ['shelf'],
     faceOpen: true,
+    tileStep: 2.0,
     slots: {
       frame: DK,
       shelf: STEEL,

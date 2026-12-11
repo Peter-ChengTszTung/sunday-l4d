@@ -45,6 +45,8 @@ export interface DressZoneContext {
   NO_FLOOR: number;
   NO_WALL: number;
   isWallC: (cell: number) => boolean;
+  /** True when the wall face (wx, wz) facing direction `di` is a plain solid wall (not door/window/natural). */
+  isPlainWallFace?: (wx: number, wz: number, di: number, floorType: number) => boolean;
   roomTop: (floorType: number, wallCell: number, cell: number) => number;
   emitter: DressEmitter;
   onWall: () => void;
@@ -149,29 +151,65 @@ export function emitDressItem(
   }
 }
 
+/** Highest local Y coordinate reached by any part of a DressItemDef. */
+export function dressItemMaxY(item: DressItemDef): number {
+  let maxY = 0;
+  for (const p of item.parts) {
+    const [, sy] = partDims(p);
+    const top = p.kind === 'dome' ? p.at[1] + sy : p.kind === 'ball' ? p.at[1] + sy : p.at[1] + sy / 2;
+    if (top > maxY) maxY = top;
+  }
+  return maxY;
+}
+
 /** Dress every AreaStyleZone on this storey that specifies a declarative `dressing` kit. */
 export function dressAreaStyleZones(ctx: DressZoneContext): void {
   const { W, H, lv, zones, floor, doorCell, propCell, mask, taken, NO_FLOOR, NO_WALL } = ctx;
   const active = zones.filter((z) => z.lv === lv && z.dressing);
   if (!active.length) return;
 
-  for (const zone of active) {
+  // Last-zone-wins ownership per tile (matching client/src/areas.ts precedence for overlapping zones)
+  const owner = new Int32Array(W * H).fill(-1);
+  for (let zi = 0; zi < active.length; zi++) {
+    const zone = active[zi];
+    const x0 = Math.max(0, Math.min(zone.x0, zone.x1));
+    const z0 = Math.max(0, Math.min(zone.z0, zone.z1));
+    const x1 = Math.min(W - 1, Math.max(zone.x0, zone.x1));
+    const z1 = Math.min(H - 1, Math.max(zone.z0, zone.z1));
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) owner[z * W + x] = zi;
+    }
+  }
+
+  for (let zi = 0; zi < active.length; zi++) {
+    const zone = active[zi];
     const kit = resolveDressingKit(zone.dressing!);
     if (!kit) continue;
     const density = kit.density;
-    const x0 = Math.max(0, zone.x0);
-    const z0 = Math.max(0, zone.z0);
-    const x1 = Math.min(W - 1, zone.x1);
-    const z1 = Math.min(H - 1, zone.z1);
+    const x0 = Math.max(0, Math.min(zone.x0, zone.x1));
+    const z0 = Math.max(0, Math.min(zone.z0, zone.z1));
+    const x1 = Math.min(W - 1, Math.max(zone.x0, zone.x1));
+    const z1 = Math.min(H - 1, Math.max(zone.z0, zone.z1));
+    const zw = x1 - x0 + 1;
+    const zh = z1 - z0 + 1;
+
+    // Track placed wall faces (bitmask of dirs 0..3 per zone cell) for fast O(1) spacing + edge conflict avoidance
+    const wallFaces = new Uint8Array(zw * zh);
 
     // 1. Wall decor pass
     if (kit.walls.length) {
-      const placedWall = new Set<string>();
       for (let z = z0; z <= z1; z++) {
         for (let x = x0; x <= x1; x++) {
           const i = z * W + x;
+          if (owner[i] !== zi) continue;
           const f = floor[i];
-          if (f === F.NONE || f === F.WATER || doorCell[i] >= 0 || (mask[i] & NO_WALL) !== 0)
+          if (
+            f === F.NONE ||
+            f === F.WATER ||
+            propCell[i] ||
+            doorCell[i] >= 0 ||
+            (mask[i] & NO_WALL) !== 0
+          )
             continue;
           for (let di = 0; di < 4; di++) {
             const [dx, dz] = DIRS[di];
@@ -180,38 +218,47 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
             if (wx < 0 || wz < 0 || wx >= W || wz >= H) continue;
             const wc = wz * W + wx;
             if (!ctx.isWallC(wc)) continue;
+            if (ctx.isPlainWallFace && !ctx.isPlainWallFace(wx, wz, di, f)) continue;
             const topH = ctx.roomTop(f, wc, i);
-            const r = hash2(x * 19 + di * 7 + lv * 31, z * 23 + di * 11);
-            const rule = kit.walls[Math.floor(hash2(x * 13 + di, z * 29 + 5) * kit.walls.length)];
+            const r = hash2(x * 19 + di * 7 + lv * 31, z * 23 + di * 11 + lv * 13);
+            const rule =
+              kit.walls[
+                Math.floor(hash2(x * 13 + di + lv * 17, z * 29 + 5) * kit.walls.length)
+              ];
             const item = DRESS_ITEMS.get(rule.item);
             if (!item) continue;
             const chance = (rule.chance ?? 0.25) * density;
-            if (r > chance || topH < (rule.minHeight ?? 2.4)) continue;
+            const yOff = rule.yOffset ?? 0;
+            const needH = Math.max(rule.minHeight ?? 2.4, dressItemMaxY(item) + yOff);
+            if (r > chance || topH < needH) continue;
             const sp = rule.spacing ?? 2;
+            const dirBit = 1 << di;
             let tooClose = false;
             for (let k = -sp + 1; k < sp && !tooClose; k++) {
               const cx = dz ? x + k : x;
               const cz = dx ? z + k : z;
-              if (placedWall.has(`${cx},${cz},${di}`)) tooClose = true;
+              if (cx < x0 || cx > x1 || cz < z0 || cz > z1) continue;
+              if ((wallFaces[(cz - z0) * zw + (cx - x0)] & dirBit) !== 0) tooClose = true;
             }
             if (tooClose) continue;
-            placedWall.add(`${x},${z},${di}`);
+            wallFaces[(z - z0) * zw + (x - x0)] |= dirBit;
             const px = (x + 0.5 - dx * 0.5) * T;
             const pz = (z + 0.5 - dz * 0.5) * T;
             ctx.emitter.begin(px, pz, Math.atan2(dx, dz));
-            emitDressItem(ctx.emitter, item, kit.slots, rule.yOffset ?? 0);
+            emitDressItem(ctx.emitter, item, kit.slots, yOff);
             ctx.onWall();
           }
         }
       }
     }
 
-    // 2. Edge clutter pass (wall-hugging non-colliding items)
+    // 2. Edge clutter pass (wall-hugging non-colliding items, O(1) grid spacing, avoids occupied wall faces)
     if (kit.edges.length) {
-      const placedEdge: [number, number][] = [];
+      const edgeGrid = new Uint8Array(zw * zh);
       for (let z = z0; z <= z1; z++) {
         for (let x = x0; x <= x1; x++) {
           const i = z * W + x;
+          if (owner[i] !== zi) continue;
           const f = floor[i];
           if (
             f === F.NONE ||
@@ -222,15 +269,18 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
             (mask[i] & NO_FLOOR) !== 0
           )
             continue;
+          const startDir = Math.floor(hash2(x * 7 + lv * 23, z * 11 + 3) * 4);
           let wallDir = -1;
-          for (let di = 0; di < 4; di++) {
+          for (let step = 0; step < 4; step++) {
+            const di = (startDir + step) & 3;
             const [dx, dz] = DIRS[di];
             const wx = x - dx;
             const wz = z - dz;
-            if (wx >= 0 && wz >= 0 && wx < W && wz < H && ctx.isWallC(wz * W + wx)) {
-              wallDir = di;
-              break;
-            }
+            if (wx < 0 || wz < 0 || wx >= W || wz >= H || !ctx.isWallC(wz * W + wx)) continue;
+            if (ctx.isPlainWallFace && !ctx.isPlainWallFace(wx, wz, di, f)) continue;
+            if ((wallFaces[(z - z0) * zw + (x - x0)] & (1 << di)) !== 0) continue;
+            wallDir = di;
+            break;
           }
           if (wallDir < 0) continue;
           const rule =
@@ -240,8 +290,22 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
           const r = hash2(x * 29 + lv * 13, z * 31 + 9);
           if (r > (rule.chance ?? 0.18) * density) continue;
           const sp = rule.spacing ?? 2;
-          if (placedEdge.some(([ex, ez]) => Math.abs(ex - x) + Math.abs(ez - z) < sp)) continue;
-          placedEdge.push([x, z]);
+          let tooClose = false;
+          for (let dz = -sp + 1; dz < sp && !tooClose; dz++) {
+            const cz = z + dz;
+            if (cz < z0 || cz > z1) continue;
+            const rem = sp - 1 - Math.abs(dz);
+            for (let dx = -rem; dx <= rem; dx++) {
+              const cx = x + dx;
+              if (cx < x0 || cx > x1) continue;
+              if (edgeGrid[(cz - z0) * zw + (cx - x0)]) {
+                tooClose = true;
+                break;
+              }
+            }
+          }
+          if (tooClose) continue;
+          edgeGrid[(z - z0) * zw + (x - x0)] = 1;
           taken[i] = 1;
           const [dx, dz] = DIRS[wallDir];
           const inset = rule.inset ?? 0.34;
@@ -263,6 +327,7 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
       for (let z = z0 + minW; z <= z1 - minW; z++) {
         for (let x = x0 + minW; x <= x1 - minW; x++) {
           const i = z * W + x;
+          if (owner[i] !== zi) continue;
           const f = floor[i];
           if (
             f === F.NONE ||
@@ -293,7 +358,7 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
         const tx = idx % W;
         const tz = Math.floor(idx / W);
         taken[idx] = 1;
-        const yaw = hash2(tx * 17, tz * 19) < 0.5 ? 0 : Math.PI / 2;
+        const yaw = hash2(tx * 17 + lv * 29, tz * 19 + lv * 7) < 0.5 ? 0 : Math.PI / 2;
         ctx.emitter.begin((tx + 0.5) * T, (tz + 0.5) * T, yaw);
         emitDressItem(ctx.emitter, item, kit.slots);
         ctx.onItem();
@@ -305,6 +370,7 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
       for (let z = z0; z <= z1; z++) {
         for (let x = x0; x <= x1; x++) {
           const i = z * W + x;
+          if (owner[i] !== zi) continue;
           const f = floor[i];
           if (
             f === F.NONE ||
@@ -321,12 +387,13 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
           if (!item) continue;
           const r = hash2(x * 53 + lv * 19, z * 59 + 3);
           if (r > (rule.chance ?? 0.16) * density) continue;
-          const jx = (hash2(x * 61, z * 67) - 0.5) * 1.1;
-          const jz = (hash2(x * 71, z * 73) - 0.5) * 1.1;
-          const yaw = hash2(x * 79, z * 83) * Math.PI * 2;
+          const jx = (hash2(x * 61 + lv * 13, z * 67) - 0.5) * 1.1;
+          const jz = (hash2(x * 71, z * 73 + lv * 17) - 0.5) * 1.1;
+          const yaw = hash2(x * 79 + lv * 5, z * 83) * Math.PI * 2;
           let tint: number | undefined;
           if (rule.tints?.length) {
-            const ref = rule.tints[Math.floor(hash2(x * 89, z * 97) * rule.tints.length)];
+            const ref =
+              rule.tints[Math.floor(hash2(x * 89 + lv * 23, z * 97) * rule.tints.length)];
             tint = resolveDressColor(ref, kit.slots, item.slots);
           }
           ctx.emitter.begin((x + 0.5) * T + jx, (z + 0.5) * T + jz, yaw);
@@ -335,14 +402,13 @@ export function dressAreaStyleZones(ctx: DressZoneContext): void {
         }
       }
     }
+  }
 
-    // Prevent legacy heuristics in dressing.ts from double-dressing declarative zones.
-    for (let z = z0; z <= z1; z++) {
-      for (let x = x0; x <= x1; x++) {
-        const i = z * W + x;
-        mask[i] |= NO_FLOOR | NO_WALL;
-        taken[i] = 1;
-      }
+  // Prevent legacy heuristics in dressing.ts from double-dressing any declarative zone tiles.
+  for (let i = 0; i < owner.length; i++) {
+    if (owner[i] >= 0) {
+      mask[i] |= NO_FLOOR | NO_WALL;
+      taken[i] = 1;
     }
   }
 }

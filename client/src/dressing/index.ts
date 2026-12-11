@@ -1,6 +1,7 @@
 export { DRESS_ITEMS, DRESSING_KITS } from './kits';
 export {
   dressAreaStyleZones,
+  dressItemMaxY,
   emitDressItem,
   resolveDressColor,
   resolveDressingKit,

@@ -15,14 +15,76 @@ const CYL = cylinder(14);
 const CONE = cylinder(10, 0, 1);
 const BALL = sphere(10, 7);
 const DOME = sphere(10, 5, Math.PI / 2);
-const CAPS = capsule(1, 1, 10, 4);
-const PRISM: Geo = (() => {
+const CAPS_CACHE = new Map<string, Geo>();
+const RING_CACHE = new Map<string, Geo>();
+
+function getCapsule(r: number, len: number): Geo {
+  const key = `${r.toFixed(3)}:${len.toFixed(3)}`;
+  let g = CAPS_CACHE.get(key);
+  if (!g) {
+    g = capsule(r, len, 10, 4);
+    CAPS_CACHE.set(key, g);
+  }
+  return g;
+}
+
+function getRing(inner: number, outer: number): Geo {
+  const key = `${inner.toFixed(3)}:${outer.toFixed(3)}`;
+  let g = RING_CACHE.get(key);
+  if (!g) {
+    g = ring(inner, outer, 20);
+    RING_CACHE.set(key, g);
+  }
+  return g;
+}
+
+/** Unit ridge prism (ridge along Z) with recomputed slanted face normals. */
+export const PRISM: Geo = (() => {
   const g = box(),
-    pos = g.pos.slice();
+    pos = g.pos.slice(),
+    nor = g.nor.slice();
   for (let i = 0; i < pos.length; i += 3) if (pos[i + 1] > 0) pos[i] = 0;
-  return { ...g, pos };
+  // Recompute flat face normals for each triangle so slanted sides shade accurately
+  const outPos: number[] = [],
+    outNor: number[] = [],
+    outUv: number[] = [],
+    outIdx: number[] = [];
+  for (let t = 0; t < g.idx.length; t += 3) {
+    const i0 = g.idx[t] * 3,
+      i1 = g.idx[t + 1] * 3,
+      i2 = g.idx[t + 2] * 3;
+    const ax = pos[i0],
+      ay = pos[i0 + 1],
+      az = pos[i0 + 2];
+    const bx = pos[i1],
+      by = pos[i1 + 1],
+      bz = pos[i1 + 2];
+    const cx = pos[i2],
+      cy = pos[i2 + 1],
+      cz = pos[i2 + 2];
+    const e1x = bx - ax,
+      e1y = by - ay,
+      e1z = bz - az;
+    const e2x = cx - ax,
+      e2y = cy - ay,
+      e2z = cz - az;
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-6) continue; // drop degenerate collapsed top face
+    const base = outPos.length / 3;
+    outPos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    outNor.push(nx / l, ny / l, nz / l, nx / l, ny / l, nz / l, nx / l, ny / l, nz / l);
+    outUv.push(0, 0, 1, 0, 0.5, 1);
+    outIdx.push(base, base + 1, base + 2);
+  }
+  void nor;
+  return { pos: outPos, nor: outNor, col: [], uv: outUv, idx: outIdx };
 })();
-const BAG: Geo = (() => {
+
+/** Plump superquadric sack/bag mesh shared by blueprints and proplooks. */
+export const BAG: Geo = (() => {
   const g = sphere(10, 8),
     k = 0.62,
     f = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
@@ -45,7 +107,7 @@ const BAG: Geo = (() => {
 const _q = new pc.Quat();
 const _axis = new pc.Vec3();
 
-function spanMat(
+export function spanMat(
   a: readonly [number, number, number],
   c: readonly [number, number, number],
   r: number,
@@ -68,23 +130,41 @@ function spanMat(
   );
 }
 
-function openSideOf(p: Prop, open?: (tx: number, tz: number) => boolean): number {
-  if (!open) return 0;
+/**
+ * Determine the front yaw for a `faceOpen` blueprint (front is local -Z; yaw = PI faces +Z, 0 faces -Z,
+ * -PI/2 faces +X, +PI/2 faces -X). Checks all 4 cardinal walls when `p.w === p.d`.
+ */
+function faceOpenYaw(p: Prop, open?: (tx: number, tz: number) => boolean): number {
+  if (!open) return p.w >= p.d ? Math.PI : -Math.PI / 2;
+  if (p.w === p.d) {
+    const oS = open(p.x, p.z + 1);
+    const oN = open(p.x, p.z - 1);
+    const oE = open(p.x + 1, p.z);
+    const oW = open(p.x - 1, p.z);
+    // Prefer facing directly away from a backing wall into open floor
+    if (!oN && oS) return Math.PI; // backed by north wall → face south (+Z)
+    if (!oS && oN) return 0; // backed by south wall → face north (-Z)
+    if (!oW && oE) return -Math.PI / 2; // backed by west wall → face east (+X)
+    if (!oE && oW) return Math.PI / 2; // backed by east wall → face west (-X)
+    return Math.PI;
+  }
   let a = 0,
     c = 0;
-  if (p.w >= p.d) {
+  if (p.w > p.d) {
     for (let x = p.x; x < p.x + p.w; x++) {
       if (open(x, p.z + p.d)) a++;
       if (open(x, p.z - 1)) c++;
     }
-  } else {
-    for (let z = p.z; z < p.z + p.d; z++) {
-      if (open(p.x + p.w, z)) a++;
-      if (open(p.x - 1, z)) c++;
-    }
+    return c > a ? 0 : Math.PI;
   }
-  return a > c ? 1 : c > a ? -1 : 0;
+  for (let z = p.z; z < p.z + p.d; z++) {
+    if (open(p.x + p.w, z)) a++;
+    if (open(p.x - 1, z)) c++;
+  }
+  return c > a ? Math.PI / 2 : -Math.PI / 2;
 }
+
+const WARNED_ERRORS = new Set<string>();
 
 export function drawBlueprint(
   bp: PropBlueprint,
@@ -104,11 +184,7 @@ export function drawBlueprint(
   let yaw = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0);
   if (bp.faceOpen) {
     if (p.rot !== undefined) yaw = p.rot + Math.PI;
-    else {
-      const s = openSideOf(p, open);
-      if (p.w >= p.d) yaw = s < 0 ? 0 : Math.PI;
-      else yaw = s < 0 ? Math.PI / 2 : -Math.PI / 2;
-    }
+    else yaw = faceOpenYaw(p, open);
   }
 
   const root = trs(cx, y0, cz, 0, yaw, 0);
@@ -120,6 +196,14 @@ export function drawBlueprint(
     propType: p.type,
     propLen: len,
   });
+  if (res.errors.length) {
+    for (const err of res.errors) {
+      if (!WARNED_ERRORS.has(err)) {
+        WARNED_ERRORS.add(err);
+        console.warn(`[blueprint:${bp.id}] ${err}`);
+      }
+    }
+  }
 
   for (const pt of res.parts) {
     const [x, y, z] = pt.pos;
@@ -143,7 +227,13 @@ export function drawBlueprint(
         b.add(DOME, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
         break;
       case 'capsule':
-        b.add(CAPS, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
+        b.add(
+          getCapsule(sx, sy),
+          pt.color,
+          at(trs(x, y, z, rx, ry, rz, 1, 1, 1)),
+          pt.outline,
+          pt.outlineTh,
+        );
         break;
       case 'prism':
         b.add(PRISM, pt.color, at(trs(x, y, z, rx, ry, rz, sx, sy, sz)), pt.outline, pt.outlineTh);
@@ -153,7 +243,7 @@ export function drawBlueprint(
         break;
       case 'ring':
         b.add(
-          ring(sx, sz, 20),
+          getRing(sx, sz),
           pt.color,
           at(trs(x, y, z, rx, ry, rz, 1, 1, 1)),
           pt.outline,

@@ -1135,7 +1135,6 @@ export function build() {
     area: 'garage',
     dressing: 'garage',
   });
-  const parkGLamps = b.lamps.length;
   lay.parkingDeck({
     id: 'galleria_park_g_north',
     lv: 0,
@@ -1146,9 +1145,9 @@ export function build() {
     kind: 'indoor',
     pillarEvery: 0,
     occupancy: 0.45,
+    lamps: false,
     seed: 201,
   });
-  b.lamps.length = parkGLamps; // preserve dim flashlight deck
   const pillars = () => {
     for (const x of [176, 186, 196, 206])
       for (const z of [64, 74, 84, 94]) b.prop('pillar', x, z, 1, 1, { color: 0x9aa6b0 });
@@ -1736,7 +1735,6 @@ export function build() {
     area: 'garage',
     dressing: 'garage',
   });
-  const parkL1Lamps = b.lamps.length;
   lay.parkingDeck({
     id: 'galleria_park_l1_north',
     lv: 1,
@@ -1747,9 +1745,9 @@ export function build() {
     kind: 'indoor',
     pillarEvery: 0,
     occupancy: 0.45,
+    lamps: false,
     seed: 211,
   });
-  b.lamps.length = parkL1Lamps; // preserve dim flashlight deck
   pillars();
   b.fill(171, 96, 171, 101);
   b.stairs(167, 96, 170, 101, '-z'); // up to the roof (rises north)

@@ -1159,7 +1159,7 @@ export function build() {
     w: 9,
     d: 12,
     floor: F.TILES,
-    area: 'rdlab',
+    area: 'lab',
     dressing: 'clinic',
   });
   const labBDoor = b.door(136, 67, 139, 68, 'shutter', 'LAB B');
@@ -1181,7 +1181,7 @@ export function build() {
     w: 20,
     d: 12,
     floor: F.TILES,
-    area: 'rdlab',
+    area: 'lab',
     dressing: 'clinic',
   });
   for (const x of [141, 144, 147]) b.prop('terminal', x, 73);

@@ -915,11 +915,13 @@ export function buildWorld(L: Level): World {
         roofed =
           isIndoor(floorOf(tx, tz, lv)) ||
           (lv + 1 < def.levels && floorOf(tx, tz, lv + 1) !== F.NONE);
-      for (let i = fog0; i < fogSources.length; i++)
-        fogSources[i].rise = Math.min(
-          p.look === 'leak' ? 1.8 : 99, // a leak is a wisp, not a machine's plume
-          roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6,
-        );
+      const isBlueprint = p.look.endsWith('_kit');
+      for (let i = fog0; i < fogSources.length; i++) {
+        const cap = roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6;
+        fogSources[i].rise = isBlueprint
+          ? Math.min(fogSources[i].rise, cap)
+          : Math.min(p.look === 'leak' ? 1.8 : 99, cap);
+      }
       return;
     }
     switch (p.type) {

@@ -61,10 +61,10 @@ const DRESS_ITEM_LIST: DressItemDef[] = [
     mount: 'wall',
     slots: { metal: STEEL, trim: 0xf2c14e },
     parts: [
-      { kind: 'cyl', at: [-0.14, 1.35, 0.07], size: [0.045, 2.7], color: '$metal' },
-      { kind: 'cyl', at: [0.14, 1.35, 0.07], size: [0.035, 2.7], color: '$metal' },
-      { kind: 'box', at: [0, 0.75, 0.06], size: [0.42, 0.07, 0.1], color: '$trim' },
-      { kind: 'box', at: [0, 2.05, 0.06], size: [0.42, 0.07, 0.1], color: '$trim' },
+      { kind: 'cyl', at: [-0.14, 1.17, 0.07], size: [0.045, 2.34], color: '$metal' },
+      { kind: 'cyl', at: [0.14, 1.17, 0.07], size: [0.035, 2.34], color: '$metal' },
+      { kind: 'box', at: [0, 0.7, 0.06], size: [0.42, 0.07, 0.1], color: '$trim' },
+      { kind: 'box', at: [0, 1.85, 0.06], size: [0.42, 0.07, 0.1], color: '$trim' },
     ],
   },
   {
@@ -79,11 +79,11 @@ const DRESS_ITEM_LIST: DressItemDef[] = [
   {
     id: 'caution_sign',
     mount: 'wall',
-    slots: { base: 0xf2c14e, trim: DARK },
+    slots: { signBg: 0xf2c14e, signStripe: DARK },
     parts: [
-      { kind: 'box', at: [0, 1.65, 0.02], size: [0.56, 0.36, 0.03], color: '$base' },
-      { kind: 'sheet', at: [0, 1.75, 0.04], size: [0.48, 0.08], color: '$trim' },
-      { kind: 'sheet', at: [0, 1.55, 0.04], size: [0.48, 0.08], color: '$trim' },
+      { kind: 'box', at: [0, 1.65, 0.02], size: [0.56, 0.36, 0.03], color: '$signBg' },
+      { kind: 'sheet', at: [0, 1.75, 0.04], size: [0.48, 0.08], color: '$signStripe' },
+      { kind: 'sheet', at: [0, 1.55, 0.04], size: [0.48, 0.08], color: '$signStripe' },
     ],
   },
   {
@@ -114,7 +114,14 @@ const DRESS_ITEM_LIST: DressItemDef[] = [
       { kind: 'cyl', at: [0, 0.2, 0], size: [0.22, 0.4], color: '$pot' },
       { kind: 'cyl', at: [0, 0.41, 0], size: [0.2, 0.04], color: '$soil', outline: 'none' },
       { kind: 'ball', at: [0, 0.64, 0], size: [0.26, 0.28, 0.26], color: '$leaf' },
-      { kind: 'ball', at: [0.14, 0.78, 0.06], size: [0.16], color: '$leaf', mirrorX: true },
+      {
+        kind: 'ball',
+        at: [0.14, 0.78, 0.06],
+        size: [0.16],
+        color: '$leaf',
+        outline: 'none',
+        mirrorX: true,
+      },
     ],
   },
   {
@@ -147,11 +154,11 @@ const DRESS_ITEM_LIST: DressItemDef[] = [
   {
     id: 'mop_bucket',
     mount: 'floor',
-    slots: { body: 0xf2c14e, metal: STEEL, handle: WOOD },
+    slots: { bucket: 0xf2c14e, metal: STEEL, handle: WOOD },
     parts: [
-      { kind: 'box', at: [0, 0.2, 0], size: [0.42, 0.36, 0.34], color: '$body' },
-      { kind: 'box', at: [-0.14, 0.42, 0], size: [0.16, 0.14, 0.3], color: '$metal' },
-      { kind: 'cyl', at: [0.06, 0.65, 0], rot: [0, 0, -14], size: [0.025, 1.1], color: '$handle' },
+      { kind: 'box', at: [0, 0.18, 0], size: [0.42, 0.36, 0.34], color: '$bucket' },
+      { kind: 'box', at: [-0.14, 0.4, 0], size: [0.16, 0.14, 0.3], color: '$metal' },
+      { kind: 'cyl', at: [0.06, 0.63, 0], rot: [0, 0, -14], size: [0.025, 1.1], color: '$handle' },
     ],
   },
   {
@@ -169,7 +176,7 @@ const DRESS_ITEM_LIST: DressItemDef[] = [
         color: '$wood',
         mirrorX: true,
       },
-      { kind: 'box', at: [0.16, 1.24, 0.06], size: [0.24, 0.52, 0.14], color: '$accent' },
+      { kind: 'box', at: [0.16, 1.3, 0.06], size: [0.24, 0.52, 0.14], color: '$accent' },
     ],
   },
   {
@@ -367,7 +374,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'diner',
-    slots: { accent: 0xff6b6b, glow: 0xffe08a, base: 0xe85d75, trim: 0xfff1e0 },
+    slots: { accent: 0xff6b6b, glow: 0xffe08a },
     walls: [
       { item: 'menu_board', chance: 0.28, spacing: 3 },
       { item: 'wall_sconce', chance: 0.24, spacing: 3 },
@@ -383,7 +390,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'clinic',
-    slots: { accent: 0x63e6be, paper: 0xf4f8fc, glow: 0x9bf6ff },
+    slots: { accent: 0x63e6be, paper: 0xf4f8fc },
     walls: [
       { item: 'whiteboard', chance: 0.22, spacing: 4 },
       { item: 'poster_frame', chance: 0.24, spacing: 3 },
@@ -501,7 +508,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'laundry',
-    slots: { metal: STEEL, trim: 0x74c0fc, liquid: 0x6ec6e8, body: 0xf2c14e },
+    slots: { metal: STEEL, trim: 0x74c0fc, liquid: 0x6ec6e8, bucket: 0xf2c14e },
     walls: [
       { item: 'wall_pipes', chance: 0.26, spacing: 3 },
       { item: 'bulletin_board', chance: 0.18, spacing: 4 },
@@ -520,7 +527,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'transit',
-    slots: { trim: 0xf2c14e, glow: 0x63e6be, liquid: 0x3b4d5e },
+    slots: { glow: 0x63e6be, liquid: 0x3b4d5e },
     walls: [
       { item: 'caution_sign', chance: 0.22, spacing: 3 },
       { item: 'bulletin_board', chance: 0.18, spacing: 4 },
@@ -542,7 +549,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   {
     id: 'hospital',
     extends: 'clinic',
-    slots: { accent: 0x63e6be, paper: 0xf4f8fc, glow: 0xd8f3ff, base: 0xc3fae8, trim: 0x63e6be },
+    slots: { accent: 0x63e6be, paper: 0xf4f8fc, base: 0xc3fae8, trim: 0x63e6be },
     walls: [
       { item: 'whiteboard', chance: 0.24, spacing: 4 },
       { item: 'caution_sign', chance: 0.16, spacing: 4 },
@@ -558,7 +565,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   {
     id: 'industrial',
     extends: 'garage',
-    slots: { metal: STEEL, trim: 0xf2c14e, base: 0xf2c14e, liquid: 0x3b4d5e },
+    slots: { metal: STEEL, trim: 0xf2c14e, liquid: 0x3b4d5e },
     walls: [
       { item: 'wall_pipes', chance: 0.3, spacing: 3 },
       { item: 'caution_sign', chance: 0.24, spacing: 3 },

@@ -3794,6 +3794,7 @@ export function buildDressing(
         if (kind === 'ball') return BALL;
         return BOX;
       };
+      let kitTriStart = triCount;
       dressAreaStyleZones({
         W,
         H,
@@ -3807,9 +3808,13 @@ export function buildDressing(
         NO_FLOOR,
         NO_WALL,
         isWallC,
+        isPlainWallFace: (wx, wz, di, nf) => faceKind(wx, wz, di, nf) === PLAIN,
         roomTop,
         emitter: {
-          begin,
+          begin: (x, z, yaw) => {
+            kitTriStart = triCount;
+            begin(x, z, yaw);
+          },
           prim: (kind, color, x, y, z, sx, sy, sz, outline, rx, ry, rz) => {
             prim(
               tplFor(kind),
@@ -3827,18 +3832,35 @@ export function buildDressing(
               kind === 'glow' ? glow : S,
             );
           },
+          // Vertical wall card in local XY plane at (x, y, z) facing local +Z (outward wall normal [sa, 0, ca])
           sheet: (color, x, y, w, h, z) => {
-            sheet(color, x, y, w, h, 0, true, z);
+            if (veto) return;
+            const hw = w / 2,
+              hh = h / 2;
+            const p: number[] = [];
+            for (const [dx, dy] of [
+              [-hw, -hh],
+              [hw, -hh],
+              [hw, hh],
+              [-hw, hh],
+            ]) {
+              const lx = x + dx;
+              p.push(ox + ca * lx + sa * z, oy + y + dy, oz - sa * lx + ca * z);
+            }
+            quad(S, rgb(color), [sa, 0, ca], p);
+            triCount += 2;
           },
         },
         onWall: () => {
           stats.wall++;
+          stats.trisWall += triCount - kitTriStart;
         },
         onItem: () => {
           stats.items++;
         },
         onScatter: () => {
           stats.scatter++;
+          stats.trisScatter += triCount - kitTriStart;
         },
       });
     }

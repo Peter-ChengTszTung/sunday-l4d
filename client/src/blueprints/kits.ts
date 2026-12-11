@@ -98,9 +98,9 @@ export const SUB_KITS: PropBlueprint[] = [
   {
     id: 'kit_roof_rack',
     types: ['van', 'car'],
-    slots: { rail: DK, cargo: 0xd9a877 },
+    slots: { rail: DK },
     parts: [
-      { kind: 'box', at: [0.58, 0.07, 0], size: [0.07, 0.12, 2.0], color: '$rail', mirrorX: true },
+      { kind: 'box', at: [0.58, 0.06, 0], size: [0.07, 0.12, 2.0], color: '$rail', mirrorX: true },
       { kind: 'box', at: [0, 0.11, -0.85], size: [1.22, 0.06, 0.07], color: '$rail' },
       { kind: 'box', at: [0, 0.11, 0], size: [1.22, 0.06, 0.07], color: '$rail' },
       { kind: 'box', at: [0, 0.11, 0.85], size: [1.22, 0.06, 0.07], color: '$rail' },
@@ -135,7 +135,7 @@ export const SUB_KITS: PropBlueprint[] = [
         color: '$frame',
         outline: 'box',
       },
-      { kind: 'glow', at: [0, 0.27, -0.032], size: [0.46, 0.24, 0.02], color: '$screen' },
+      { kind: 'glow', at: [0, 0.27, -0.042], size: [0.46, 0.24, 0.014], color: '$screen' },
     ],
   },
   {

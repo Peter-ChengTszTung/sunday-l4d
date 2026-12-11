@@ -821,7 +821,7 @@ export function build() {
     color2: 0xbfe3d2,
   });
   b.prop('counter', 182, 27, 1, 1, { color: 0xffb36b }); // the pie warmer
-  b.prop('terminal', 182, 20, 1, 1, { look: 'vending_kit', skin: 'soda' }); // vending machines
+  b.prop('terminal', 182, 20, 1, 1, { look: 'vending_kit', skin: 'snacks' }); // vending machines
   b.prop('desk', 180, 20, 1, 1, { look: 'desk_kit', skin: 'office' });
   const barrierButton = b.obj('terminal', 181, 20, 'Lift the exit barrier');
   b.label('EXIT BARRIER', 181, 21.6, 8, YEL, E);

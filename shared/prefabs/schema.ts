@@ -1,5 +1,15 @@
 // Multi-storey Building Prefab & Skin schema (dependency-free, shared between server, client tools, and linters).
-import type { Door, PropLook, PropType, RampDir, Rect, SkinOverride, WallKind } from '../level';
+import type {
+  AreaStyleName,
+  Door,
+  DressingKitId,
+  PropLook,
+  PropType,
+  RampDir,
+  Rect,
+  SkinOverride,
+  WallKind,
+} from '../level';
 
 export type Rot90 = 0 | 90 | 180 | 270;
 
@@ -14,11 +24,9 @@ export interface BuildingSkin {
     blank?: boolean;
   };
   /** Per room-role interior AreaStyle & floor overrides (e.g. { main: { area: 'pizzeria', floor: F.TILES } }). */
-  rooms: Record<string, { area?: string; floor?: number; dressing?: string }>;
+  rooms: Record<string, { area?: AreaStyleName; floor?: number; dressing?: DressingKitId }>;
   /** Default prop skin overrides keyed by prop role. */
   propSkins?: Record<string, SkinOverride>;
-  /** Optional exterior sign text & colors. */
-  sign?: { text: string; color: number; color2: number };
 }
 
 export interface PrefabRoom {

@@ -105,25 +105,41 @@ export function stampBuilding(
   const savedLv = b.storey;
 
   // Resolve BuildingSkin
-  const baseSkin = skins.get(
-    typeof opts.skin === 'string' ? opts.skin : (opts.skin?.id ?? prefab.defaultSkin),
-  );
+  const skinKey = typeof opts.skin === 'string' ? opts.skin : (opts.skin?.id ?? prefab.defaultSkin);
+  const baseSkin = skins.get(skinKey);
+  if (!baseSkin) {
+    throw new Error(`Unknown BuildingSkin '${skinKey}' for prefab '${prefab.id}'`);
+  }
+  const mergedRooms: BuildingSkin['rooms'] = {};
+  for (const [role, entry] of Object.entries(baseSkin.rooms)) {
+    mergedRooms[role] = { ...entry };
+  }
+  if (typeof opts.skin === 'object' && opts.skin.rooms) {
+    for (const [role, entry] of Object.entries(opts.skin.rooms)) {
+      mergedRooms[role] = { ...(mergedRooms[role] ?? {}), ...entry };
+    }
+  }
   const skin: BuildingSkin = {
-    id: baseSkin?.id ?? prefab.defaultSkin,
+    id: baseSkin.id,
     facade: {
-      ...(baseSkin?.facade ?? { color: 0xe6dccc }),
+      ...baseSkin.facade,
       ...(typeof opts.skin === 'object' ? opts.skin.facade : undefined),
     },
-    rooms: {
-      ...(baseSkin?.rooms ?? {}),
-      ...(typeof opts.skin === 'object' ? opts.skin.rooms : undefined),
-    },
+    rooms: mergedRooms,
     propSkins: {
-      ...(baseSkin?.propSkins ?? {}),
+      ...(baseSkin.propSkins ?? {}),
       ...(typeof opts.skin === 'object' ? opts.skin.propSkins : undefined),
     },
-    sign: (typeof opts.skin === 'object' ? opts.skin.sign : undefined) ?? baseSkin?.sign,
   };
+
+  if (opts.doors) {
+    const validSockets = new Set(prefab.openings.map((o) => o.socket));
+    for (const key of Object.keys(opts.doors)) {
+      if (!validSockets.has(key)) {
+        throw new Error(`Unknown opening socket '${key}' on prefab '${prefab.id}'`);
+      }
+    }
+  }
 
   const rx = (x0: number, z0: number, x1: number, z1: number) =>
     xformRect(x0, z0, x1, z1, prefab.w, prefab.d, ox, oz, rot, mirrorX);
@@ -132,113 +148,144 @@ export function stampBuilding(
   const wallH = prefab.wallH ?? prefab.storeys * STOREY;
   const wallKind = prefab.wallKind ?? WALL.BUILDING;
 
-  // 1. Solid outer shell across all storeys of the building
-  b.level(baseLv);
-  b.fill(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1);
-  b.walls(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, wallKind, wallH);
-  b.facadeStyle(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, skin.facade);
-  for (let k = 1; k < prefab.storeys; k++) {
-    b.level(baseLv + k);
+  try {
+    // 1. Solid outer shell on base storey (upper perimeter walls continue automatically via finishStoreys()
+    // so multi-storey facades form a single continuous stack up to `wallH` and gable roofs sit at the real top).
+    b.level(baseLv);
     b.fill(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1);
-    b.walls(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, wallKind, STOREY);
-  }
+    b.walls(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, wallKind, wallH);
+    b.facadeStyle(worldRect.x0, worldRect.z0, worldRect.x1, worldRect.z1, {
+      ...skin.facade,
+      storeys: prefab.storeys,
+    });
 
-  // 2. Carve rooms & apply explicit AreaStyle overrides
-  const rooms: StampResult['rooms'] = {};
-  for (const rm of prefab.rooms) {
-    const r = rx(rm.x0, rm.z0, rm.x1, rm.z1);
-    const rs = skin.rooms[rm.role];
-    const lv = baseLv + rm.lv;
-    b.level(lv);
-    b.carve(r.x0, r.z0, r.x1, r.z1, rs?.floor ?? rm.floor);
-    if (rs?.area) b.areaStyle(r.x0, r.z0, r.x1, r.z1, rs.area, rs.dressing);
-    rooms[rm.id] = { ...r, lv };
-  }
-
-  // 3. Internal partitions / pillars & upper-storey air cutouts (mezzanines/balconies)
-  if (prefab.fills) {
-    for (const fl of prefab.fills) {
-      const r = rx(fl.x0, fl.z0, fl.x1, fl.z1);
-      b.level(baseLv + fl.lv);
-      b.fill(r.x0, r.z0, r.x1, r.z1);
-      b.walls(r.x0, r.z0, r.x1, r.z1, wallKind, STOREY);
+    // 2. Carve rooms & apply explicit AreaStyle / DressingKit overrides
+    const rooms: StampResult['rooms'] = {};
+    for (const rm of prefab.rooms) {
+      const r = rx(rm.x0, rm.z0, rm.x1, rm.z1);
+      const rs = skin.rooms[rm.role];
+      const lv = baseLv + rm.lv;
+      b.level(lv);
+      b.carve(r.x0, r.z0, r.x1, r.z1, rs?.floor ?? rm.floor);
+      if (rs?.area || rs?.dressing) {
+        b.areaStyle(r.x0, r.z0, r.x1, r.z1, rs.area ?? 'none', rs.dressing);
+      }
+      rooms[rm.id] = { ...r, lv };
     }
-  }
-  if (prefab.opens) {
-    for (const op of prefab.opens) {
+
+    // Fill any uncarved upper-storey interior cells sitting over carved lower rooms
+    // (perimeter cells stay untouched so finishStoreys merges them into continuous auto-walls).
+    for (let k = 1; k < prefab.storeys; k++) {
+      const lv = baseLv + k;
+      b.level(lv);
+      for (let z = worldRect.z0 + 1; z <= worldRect.z1 - 1; z++) {
+        for (let x = worldRect.x0 + 1; x <= worldRect.x1 - 1; x++) {
+          if (b.isTouched(x, z, lv)) continue;
+          const below = (lv - 1) * b.W * b.H + z * b.W + x;
+          if (b.floor[below] !== F.NONE) {
+            b.fill(x, z, x, z);
+            b.walls(x, z, x, z, wallKind, STOREY);
+          }
+        }
+      }
+    }
+
+    // 3. Internal partitions / pillars & upper-storey air cutouts (mezzanines/balconies)
+    if (prefab.fills) {
+      for (const fl of prefab.fills) {
+        const r = rx(fl.x0, fl.z0, fl.x1, fl.z1);
+        b.level(baseLv + fl.lv);
+        b.fill(r.x0, r.z0, r.x1, r.z1);
+        b.walls(r.x0, r.z0, r.x1, r.z1, wallKind, STOREY);
+      }
+    }
+    if (prefab.opens) {
+      for (const op of prefab.opens) {
+        const r = rx(op.x0, op.z0, op.x1, op.z1);
+        b.level(baseLv + op.lv);
+        b.open(r.x0, r.z0, r.x1, r.z1);
+      }
+    }
+
+    // 4. Stairs & ladders (LevelBuilder.stairs/ladder automatically opens the lv+1 stairwell cutout)
+    if (prefab.stairs) {
+      for (const st of prefab.stairs) {
+        const r = rx(st.x0, st.z0, st.x1, st.z1);
+        const dir = rotDir(st.dir, rot, mirrorX);
+        b.level(baseLv + st.lv);
+        if (st.ladder) {
+          if (r.x0 !== r.x1 || r.z0 !== r.z1) {
+            throw new Error(`Ladder rect must be 1x1 on prefab '${prefab.id}'`);
+          }
+          b.ladder(r.x0, r.z0, dir, st.floor ?? F.CONCRETE);
+        } else {
+          b.stairs(r.x0, r.z0, r.x1, r.z1, dir, st.floor ?? F.CONCRETE);
+        }
+      }
+    }
+
+    // 5. Openings & Doors
+    const doors: Record<string, number> = {};
+    for (const op of prefab.openings) {
+      const mode = opts.doors?.[op.socket] ?? op.kind;
+      if (mode === 'walled') continue;
       const r = rx(op.x0, op.z0, op.x1, op.z1);
       b.level(baseLv + op.lv);
-      b.open(r.x0, r.z0, r.x1, r.z1);
-    }
-  }
-
-  // 4. Stairs & ladders (LevelBuilder.stairs/ladder automatically opens the lv+1 stairwell cutout)
-  if (prefab.stairs) {
-    for (const st of prefab.stairs) {
-      const r = rx(st.x0, st.z0, st.x1, st.z1);
-      const dir = rotDir(st.dir, rot, mirrorX);
-      b.level(baseLv + st.lv);
-      if (st.ladder) b.ladder(r.x0, r.z0, dir, st.floor ?? F.CONCRETE);
-      else b.stairs(r.x0, r.z0, r.x1, r.z1, dir, st.floor ?? F.CONCRETE);
-    }
-  }
-
-  // 5. Openings & Doors
-  const doors: Record<string, number> = {};
-  for (const op of prefab.openings) {
-    const mode = opts.doors?.[op.socket] ?? op.kind;
-    if (mode === 'walled') continue;
-    const r = rx(op.x0, op.z0, op.x1, op.z1);
-    b.level(baseLv + op.lv);
-    if (mode === 'open') {
-      b.carve(r.x0, r.z0, r.x1, r.z1, op.floor ?? F.INTERIOR);
-    } else {
-      doors[op.socket] = b.door(r.x0, r.z0, r.x1, r.z1, mode, op.label);
-    }
-  }
-
-  // 6. Props (with rotated footprint, rotated yaw, and skin role lookup)
-  if (prefab.props) {
-    const yawDelta = (rot * Math.PI) / 180;
-    for (const p of prefab.props) {
-      const r = rx(p.x, p.z, p.x + p.w - 1, p.z + p.d - 1);
-      const w = r.x1 - r.x0 + 1;
-      const d = r.z1 - r.z0 + 1;
-      const skinVal = (p.role ? skin.propSkins?.[p.role] : undefined) ?? p.skin;
-      let propRot = p.rot;
-      if (propRot !== undefined) {
-        if (mirrorX) propRot = -propRot;
-        propRot -= yawDelta;
+      if (mode === 'open') {
+        b.carve(r.x0, r.z0, r.x1, r.z1, op.floor ?? F.INTERIOR);
+      } else {
+        if (op.floor !== undefined) b.carve(r.x0, r.z0, r.x1, r.z1, op.floor);
+        doors[op.socket] = b.door(r.x0, r.z0, r.x1, r.z1, mode, op.label);
       }
-      b.level(baseLv + p.lv);
-      b.prop(p.type, r.x0, r.z0, w, d, {
-        ...(p.color !== undefined ? { color: p.color } : {}),
-        ...(propRot !== undefined ? { rot: propRot } : {}),
-        ...(p.look ? { look: p.look } : {}),
-        ...(skinVal !== undefined ? { skin: skinVal } : {}),
-        ...(p.big ? { big: p.big } : {}),
-      });
     }
-  }
 
-  // 7. Lamps
-  if (prefab.lamps) {
-    for (const lm of prefab.lamps) {
-      const [lx, lz] = xformFloat(lm.x, lm.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
-      b.level(baseLv + lm.lv);
-      b.lamp(lx, lz);
+    // 6. Props (with rotated footprint, rotated yaw, and skin role lookup)
+    if (prefab.props) {
+      const yawDelta = (rot * Math.PI) / 180;
+      for (const p of prefab.props) {
+        const r = rx(p.x, p.z, p.x + p.w - 1, p.z + p.d - 1);
+        const w = r.x1 - r.x0 + 1;
+        const d = r.z1 - r.z0 + 1;
+        const skinVal = (p.role ? skin.propSkins?.[p.role] : undefined) ?? p.skin;
+        let propRot = p.rot;
+        if (propRot !== undefined) {
+          if (mirrorX) {
+            // Mirror across X axis: Z-forward props flip yaw sign; X-facing benches flip across PI/2
+            propRot = p.type === 'bench' ? Math.PI - propRot : -propRot;
+          }
+          propRot -= yawDelta;
+        }
+        b.level(baseLv + p.lv);
+        b.prop(p.type, r.x0, r.z0, w, d, {
+          ...(p.color !== undefined ? { color: p.color } : {}),
+          ...(propRot !== undefined ? { rot: propRot } : {}),
+          ...(p.look ? { look: p.look } : {}),
+          ...(skinVal !== undefined ? { skin: skinVal } : {}),
+          ...(p.big ? { big: p.big } : {}),
+        });
+      }
     }
-  }
 
-  // 8. Named anchors
-  const anchors: StampResult['anchors'] = {};
-  if (prefab.anchors) {
-    for (const [k, a] of Object.entries(prefab.anchors)) {
-      const [ax, az] = xformFloat(a.x, a.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
-      anchors[k] = { x: ax, z: az, lv: baseLv + a.lv };
+    // 7. Lamps
+    if (prefab.lamps) {
+      for (const lm of prefab.lamps) {
+        const [lx, lz] = xformFloat(lm.x, lm.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
+        b.level(baseLv + lm.lv);
+        b.lamp(lx, lz);
+      }
     }
-  }
 
-  b.level(savedLv);
-  return { rect: worldRect, doors, rooms, anchors };
+    // 8. Named anchors
+    const anchors: StampResult['anchors'] = {};
+    if (prefab.anchors) {
+      for (const [k, a] of Object.entries(prefab.anchors)) {
+        const [ax, az] = xformFloat(a.x, a.z, prefab.w, prefab.d, ox, oz, rot, mirrorX);
+        anchors[k] = { x: ax, z: az, lv: baseLv + a.lv };
+      }
+    }
+
+    return { rect: worldRect, doors, rooms, anchors };
+  } finally {
+    b.level(savedLv);
+  }
 }

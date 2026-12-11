@@ -416,6 +416,7 @@ function loadDressingStudio(kitId: string, themeCh = 4): void {
   const b = new LevelBuilder(24, 20, 1);
   b.walls(0, 0, 23, 19, WALL.BUILDING, 4.2);
   const lay = new MapLayout(b);
+  const dressId = kitId as import('../../shared/level').DressingKitId;
   const hall = lay.zone('main', {
     x: 3,
     z: 3,
@@ -423,7 +424,7 @@ function loadDressingStudio(kitId: string, themeCh = 4): void {
     d: 12,
     floor: F.TILES,
     area: kitId === 'diner' || kitId === 'garage' ? kitId : 'none',
-    dressing: kitId,
+    dressing: dressId,
   });
   const nook = lay.zone('nook', {
     eastOf: hall,
@@ -431,7 +432,7 @@ function loadDressingStudio(kitId: string, themeCh = 4): void {
     d: 8,
     align: 'center',
     floor: F.CONCRETE,
-    dressing: kitId,
+    dressing: dressId,
   });
   lay.connect(hall, nook, { width: 2, floor: F.TILES });
   b.lamp(7, 7);
@@ -453,7 +454,8 @@ function loadDressingStudio(kitId: string, themeCh = 4): void {
 
 /** Build a sample room furnished with a declarative RoomKit (`?room=<kit>`). */
 function loadRoomStudio(kitId: string, skin?: string, themeCh = 4): void {
-  if (!ROOM_KITS.has(kitId)) throw new Error(`Unknown RoomKit '${kitId}'`);
+  const roomKitId = kitId as import('../../shared/rooms').RoomKitId;
+  if (!ROOM_KITS.has(roomKitId)) throw new Error(`Unknown RoomKit '${kitId}'`);
   const theme = getLevel(CHAPTERS[themeCh] ? themeCh : 4).def.theme;
   const b = new LevelBuilder(24, 20, 1);
   b.walls(0, 0, 23, 19, WALL.BUILDING, 4.2);
@@ -468,7 +470,7 @@ function loadRoomStudio(kitId: string, skin?: string, themeCh = 4): void {
     floor: F.TILES,
   });
   lay.connect(entry, room, { width: 2, floor: F.TILES });
-  lay.furnish(room, kitId, { skin });
+  lay.furnish(room, roomKitId, { skin });
   b.start([[3, 9]]);
   b.reach(room, { objective: `Inspect room: ${kitId}` });
   mountLevel(
@@ -505,6 +507,7 @@ function loadSiteDemo(themeCh = 4): void {
   b.carve(24, 11, 27, 14, F.SIDEWALK); // plaza <-> park walkway
   b.carve(12, 22, 15, 30, F.SIDEWALK); // plaza <-> alley connector
   b.carve(38, 24, 41, 30, F.SIDEWALK); // park <-> alley connector
+  b.carve(8, 34, 40, 44, F.CONCRETE); // ground approach & under-deck pad before elevatedDeck so pillars land cleanly
   const deck = lay.elevatedDeck({
     id: 'overlook_deck',
     x0: 14,
@@ -515,7 +518,6 @@ function loadSiteDemo(themeCh = 4): void {
     floor: F.WOOD,
     openSides: ['west'],
   });
-  b.carve(8, 34, 15, 43, F.CONCRETE); // ground approach under deck
   b.stairs(10, 38, 13, 40, '+x');
   b.start([[10, 10]]);
   b.reach(park, { objective: 'Reach park' });

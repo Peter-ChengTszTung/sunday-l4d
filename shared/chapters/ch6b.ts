@@ -293,7 +293,7 @@ export function build() {
   });
   b.carve(30, 77, 33, 77, F.TILES);
   b.prop('counter', 27, 71, 3, 1, { look: 'counter_kit', skin: { body: 0xffd6e3 } });
-  b.prop('shelf', 35, 71, 3, 1, { look: 'shelf_kit', skin: { body: 0xf08fb2 } });
+  b.prop('shelf', 35, 71, 3, 1, { look: 'shelf_kit', skin: { frame: 0xf08fb2 } });
   b.prop('bench', 27, 75, 2, 1, { color: 0xfff3b0 });
   b.securityAlarm(30, 77, '+x'); // A1: cross-jamb on west jamb (29,77), zero street spill!
   b.pick('ammo', 36, 73);
@@ -313,7 +313,7 @@ export function build() {
   });
   b.carve(66, 77, 69, 77, F.TILES);
   b.prop('counter', 63, 71, 3, 1, { look: 'counter_kit', skin: { body: 0xb9a6ee } });
-  b.prop('shelf', 70, 71, 3, 1, { look: 'shelf_kit', skin: { body: 0x2bb3c2 } });
+  b.prop('shelf', 70, 71, 3, 1, { look: 'shelf_kit', skin: { frame: 0x2bb3c2 } });
   b.prop('desk', 63, 74, 2, 1, { look: 'table', color: 0xffd6e3 });
   lay.furnish(snoozePlushies, 'retail', { applyStyle: false, lamps: false, seed: 611 });
   b.pick('bubble', 72, 73);
@@ -354,7 +354,7 @@ export function build() {
   });
   b.carve(38, 96, 41, 96, F.TILES);
   b.prop('counter', 35, 101, 3, 1, { look: 'counter_kit', skin: { body: 0x2bb3c2 } });
-  b.prop('shelf', 42, 101, 3, 1, { look: 'shelf_kit', skin: { body: 0xffd6e3 } });
+  b.prop('shelf', 42, 101, 3, 1, { look: 'shelf_kit', skin: { frame: 0xffd6e3 } });
   b.prop('bench', 43, 98, 2, 1, { color: 0xfff3b0 });
   lay.furnish(souvenirEmporium, 'retail', { applyStyle: false, lamps: false, seed: 613 });
   b.pick('ammo', 36, 99);
@@ -374,7 +374,7 @@ export function build() {
   });
   b.carve(80, 96, 83, 96, F.TILES);
   b.prop('counter', 77, 101, 3, 1, { look: 'counter_kit', skin: { body: 0xf08fb2 } });
-  b.prop('shelf', 84, 101, 3, 1, { look: 'shelf_kit', skin: { body: 0xfff3b0 } });
+  b.prop('shelf', 84, 101, 3, 1, { look: 'shelf_kit', skin: { frame: 0xfff3b0 } });
   b.prop('terminal', 86, 98, 1, 1, { look: 'vending_kit', skin: { body: 0x2bb3c2 } });
   lay.furnish(candyArcade, 'arcade', { applyStyle: false, lamps: false, seed: 614 });
   b.securityAlarm(80, 96, '+x'); // A2: cross-jamb on west jamb (79,96)!
@@ -698,7 +698,7 @@ export function build() {
     [219, 22],
     [176, 16],
   ])
-    b.prop('shelf', cx, cz, 1, 2, { look: 'shelf_kit', skin: { body: 0x2b2540 } });
+    b.prop('shelf', cx, cz, 1, 2, { look: 'shelf_kit', skin: { frame: 0x2b2540 } });
   b.prop('counter', 193, 15, 3, 1, { color: 0x3b2854 });
   b.prop('pillar', 190, 32, 1, 1, { color: 0x54408a });
   b.prop('pillar', 199, 32, 1, 1, { color: 0x54408a });

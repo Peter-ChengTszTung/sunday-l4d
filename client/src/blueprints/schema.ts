@@ -100,6 +100,13 @@ export interface PropBlueprint {
   fitHeight?: boolean;
   /** Thin non-blocking vertical details (poles, signs, masts) extend above PROP_TOP. */
   tallDetail?: boolean;
+  /**
+   * Optional unit repeat step (metres) for `fill: 'run'` multi-tile props (e.g. 2.0 for shelf/counter).
+   * When `propLen > tileStep * 1.25`, structural parts tile along the prop's long axis to match collision.
+   */
+  tileStep?: number;
+  /** Shrink horizontally to fit inside `propLen` when placed on compact footprints (e.g. 1x1 desks). */
+  fitWidth?: boolean;
   /** Named skins built specifically for this blueprint. */
   skins?: Record<string, SkinDef>;
   parts: BlueprintNode[];

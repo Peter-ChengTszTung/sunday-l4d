@@ -10,57 +10,22 @@ import { hash2, type Deco, type Prop } from '../../shared/level';
 import { type Geo, box, sphere, cylinder, ring, trs, make, merge } from './geo';
 import type { Batch } from './gfx';
 import type { FogSource } from './atmo';
-import { BLUEPRINTS } from './blueprints';
-import { drawBlueprint } from './blueprints/render';
+import { BLUEPRINTS, liftColor as lift, toneColor as tone } from './blueprints';
+import { BAG as bag, drawBlueprint, PRISM as prism, spanMat } from './blueprints/render';
 
 const T = TILE;
 const cube = box(),
   cyl = cylinder(14),
   /** A bell: wide at the top (a funnel, a fog nozzle). */
-  bell = cylinder(14, 1, 0.42),
-  /** A plump bag: a sphere pushed out toward its box (a superquadric), so a stack reads as sacks, not as beads. */
-  bag: Geo = (() => {
-    const g = sphere(10, 8),
-      k = 0.62,
-      f = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
-    const pos: number[] = [],
-      nor: number[] = [];
-    for (let i = 0; i < g.pos.length; i += 3) {
-      const x = g.pos[i],
-        y = g.pos[i + 1],
-        z = g.pos[i + 2];
-      pos.push(f(x, k), f(y, k), f(z, k));
-      const nx = f(x, 2 - k),
-        ny = f(y, 2 - k),
-        nz = f(z, 2 - k),
-        l = Math.hypot(nx, ny, nz) || 1;
-      nor.push(nx / l, ny / l, nz / l);
-    }
-    return { ...g, pos, nor };
-  })();
+  bell = cylinder(14, 1, 0.42);
 const ball = sphere(10, 7),
-  cone = cylinder(10, 0, 1),
-  /** Unit ridge prism, its ridge along z (as world.ts has it): a pitched roof. */
-  prism: Geo = (() => {
-    const g = box(),
-      pos = g.pos.slice();
-    for (let i = 0; i < pos.length; i += 3) if (pos[i + 1] > 0) pos[i] = 0;
-    return { ...g, pos };
-  })();
+  cone = cylinder(10, 0, 1);
 const DK = 0x2b2540,
   STEEL = 0x8f93a8,
   CREAM = 0xfff1e0,
   BRASS = 0xc9a04a,
   /** A lever frame's lever colours (points black, signals red, distants yellow, locks blue), in the order they repeat. */
   LEVERS = [0xe8413c, 0xe8413c, 0x4f7fe0, 0x2b2540, 0xffd43b, 0xe8413c, 0x2b2540, 0x4f7fe0];
-const tone = (c: number, k: number): number => {
-  const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * k)));
-  return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
-};
-const lift = (c: number, k: number): number => {
-  const f = (v: number) => Math.round(v + (255 - v) * k);
-  return (f((c >> 16) & 255) << 16) | (f((c >> 8) & 255) << 8) | f(c & 255);
-};
 /** A library's cloth bindings. */
 const BOOKS = [0xb5524f, 0x3f7cc4, 0x4fa36a, 0xe3b23a, 0x8f61bd, 0xfff1c9];
 /** What a look may ask of the world besides its batch (world.ts hands these in). */
@@ -84,27 +49,9 @@ export interface LookKit {
 }
 type V3 = readonly [number, number, number];
 type Outline = 'box' | 'smooth' | 'none';
-const _q = new pc.Quat(),
-  _axis = new pc.Vec3();
 /** Unit-height geometry `g` (a cylinder: `r` its radius; a box: `r` its side) laid from `a` to `c`. */
-function span(g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
-  const dx = c[0] - a[0],
-    dy = c[1] - a[1],
-    dz = c[2] - a[2],
-    len = Math.hypot(dx, dy, dz) || 1e-6;
-  // Turn +Y onto the direction: about Y x d, by the angle between them.
-  _axis.set(dz, 0, -dx);
-  if (_axis.lengthSq() < 1e-12) _q.setFromAxisAngle(pc.Vec3.RIGHT, dy < 0 ? 180 : 0);
-  else
-    _q.setFromAxisAngle(
-      _axis.normalize(),
-      (Math.acos(Math.max(-1, Math.min(1, dy / len))) * 180) / Math.PI,
-    );
-  return new pc.Mat4().setTRS(
-    new pc.Vec3((a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2),
-    _q,
-    new pc.Vec3(r, len, r),
-  );
+function span(_g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
+  return spanMat(a, c, r);
 }
 
 /**

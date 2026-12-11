@@ -781,13 +781,55 @@ export type RoadMarking =
       z1: number;
       open: RampDir;
     };
+export type AreaStyleName =
+  | 'none'
+  | 'pizzeria'
+  | 'laundry'
+  | 'diner'
+  | 'garage'
+  | 'underpass'
+  | 'plant'
+  | 'lab'
+  | 'fish market'
+  | 'industrial'
+  | 'sleep clinic'
+  | 'cineplex'
+  | 'aquarium'
+  | 'mirrorhouse'
+  | 'pavilion'
+  | 'boardwalk_shop'
+  | 'arcade'
+  | 'haunted'
+  | 'wardrobe'
+  | 'office'
+  | 'retail';
+
+export type DressingKitId =
+  | 'office'
+  | 'diner'
+  | 'clinic'
+  | 'retail'
+  | 'garage'
+  | 'alley'
+  | 'park'
+  | 'arcade'
+  | 'library'
+  | 'laundry'
+  | 'transit'
+  | 'hospital'
+  | 'industrial'
+  | 'cabin'
+  | 'boardwalk';
+
 export interface AreaOverride extends Rect {
   lv: number;
-  style: string;
-  dressing?: string;
+  style: AreaStyleName;
+  dressing?: DressingKitId;
 }
 export interface FacadeOverride extends Rect {
   lv: number;
+  /** Optional number of storeys this facade spans (defaults to all storeys >= lv). */
+  storeys?: number;
   color: number;
   roof?: number;
   roofKind?: 'flat' | 'gable';
@@ -2225,20 +2267,68 @@ export class LevelBuilder {
     void H;
   }
 
+  /** Whether upper-storey cell (x, z, lv) was explicitly touched (carve/fill/open/door/stairs). */
+  isTouched(x: number, z: number, lv = this.lv): boolean {
+    if (x < 0 || z < 0 || x >= this.W || z >= this.H || lv < 0 || lv >= this.levels) return false;
+    return this.touched[lv * this.WH + z * this.W + x] === 1;
+  }
+
+  /**
+   * Remove all props on `lv` overlapping tile rect [x0..x1]x[z0..z1], clearing their
+   * solid/opaque/propCell flags cleanly. Optional `predicate` filters which props to remove.
+   */
+  clearPropsIn(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    lv = this.lv,
+    predicate?: (p: Prop) => boolean,
+  ): number {
+    const ax0 = Math.min(x0, x1);
+    const az0 = Math.min(z0, z1);
+    const ax1 = Math.max(x0, x1);
+    const az1 = Math.max(z0, z1);
+    let removed = 0;
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const p = this.props[i];
+      if ((p.lv ?? 0) !== lv) continue;
+      if (p.x + p.w - 1 < ax0 || p.x > ax1 || p.z + p.d - 1 < az0 || p.z > az1) continue;
+      if (predicate && !predicate(p)) continue;
+      for (let pz = p.z; pz < p.z + p.d; pz++) {
+        for (let px = p.x; px < p.x + p.w; px++) {
+          if (px < 0 || pz < 0 || px >= this.W || pz >= this.H) continue;
+          const cell = lv * this.WH + pz * this.W + px;
+          this.solid[cell] = 0;
+          this.opaque[cell] = 0;
+          this.propCell[cell] = 0;
+        }
+      }
+      this.props.splice(i, 1);
+      removed++;
+    }
+    return removed;
+  }
+
   /** Explicit interior AreaStyle override on the current storey (client-only; avoids label regexes in areas.ts). */
   areaStyle(
     x0: number,
     z0: number,
     x1: number,
     z1: number,
-    style: string,
-    dressing?: string,
+    style: AreaStyleName,
+    dressing?: DressingKitId,
   ): this {
+    const nx0 = Math.max(0, Math.min(x0, x1));
+    const nz0 = Math.max(0, Math.min(z0, z1));
+    const nx1 = Math.min(this.W - 1, Math.max(x0, x1));
+    const nz1 = Math.min(this.H - 1, Math.max(z0, z1));
+    if (nx0 > nx1 || nz0 > nz1) return this;
     this.areaOverrides.push({
-      x0,
-      z0,
-      x1,
-      z1,
+      x0: nx0,
+      z0: nz0,
+      x1: nx1,
+      z1: nz1,
       lv: this.lv,
       style,
       ...(dressing ? { dressing } : {}),
@@ -2252,6 +2342,7 @@ export class LevelBuilder {
     x1: number,
     z1: number,
     opts: {
+      storeys?: number;
       color: number;
       roof?: number;
       roofKind?: 'flat' | 'gable';
@@ -2260,7 +2351,12 @@ export class LevelBuilder {
       blank?: boolean;
     },
   ): this {
-    this.facadeOverrides.push({ x0, z0, x1, z1, lv: this.lv, ...opts });
+    const nx0 = Math.max(0, Math.min(x0, x1));
+    const nz0 = Math.max(0, Math.min(z0, z1));
+    const nx1 = Math.min(this.W - 1, Math.max(x0, x1));
+    const nz1 = Math.min(this.H - 1, Math.max(z0, z1));
+    if (nx0 > nx1 || nz0 > nz1) return this;
+    this.facadeOverrides.push({ x0: nx0, z0: nz0, x1: nx1, z1: nz1, lv: this.lv, ...opts });
     return this;
   }
 

@@ -147,6 +147,19 @@ export const AREA_STYLES: AreaStyle[] = [
     ceil: 'timber',
     floor: 0x4b3f66,
   },
+  {
+    name: 'office',
+    wallHi: 0xebe8f2,
+    wallLo: 0xc2bfd6,
+    rail: 0xdfe2ef,
+    ceil: 'concrete',
+  },
+  {
+    name: 'retail',
+    wallHi: 0xf4eee2,
+    wallLo: 0xd9cbb8,
+    rail: 0xfff3e0,
+  },
 ];
 const STYLE_ID: Record<string, number> = Object.fromEntries(AREA_STYLES.map((s, i) => [s.name, i]));
 
@@ -778,16 +791,18 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
         alongX: x1 - x0 >= z1 - z0,
       };
       facades.push(fac);
+      const topLv = Math.min(levels, o.storeys ? lv + o.storeys : levels);
       let btop = 0;
       for (let z = z0; z <= z1; z++)
         for (let x = x0; x <= x1; x++) {
-          for (let k = lv; k < levels; k++) {
+          for (let k = lv; k < topLv; k++) {
             const n = k * WH + z * W + x;
             if (!G.wall[n] || def.wallKind[n] !== WALL.BUILDING) continue;
             facadeOf[n] = id;
-            if (k === lv) btop = Math.max(btop, G.top[n]);
+            btop = Math.max(btop, G.top[n]);
           }
-          if (o.roof !== undefined && lv === 0) ruleRoof[z * W + x] = o.roof;
+          if (o.roof !== undefined && (lv === 0 || !ruleRoof[z * W + x]))
+            ruleRoof[z * W + x] = o.roof;
         }
       if (o.roofKind === 'gable' && btop >= OPEN_TOP_H) {
         roofs.push({

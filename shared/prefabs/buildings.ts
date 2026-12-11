@@ -12,7 +12,6 @@ export const BUILDING_SKINS: BuildingSkin[] = [
       back: { area: 'pizzeria', floor: F.CONCRETE },
     },
     propSkins: { kiosk: 'snacks', desk: 'reception' },
-    sign: { text: "TONY'S PIZZA", color: 0xfff1e0, color2: 0xc9584a },
   },
   {
     id: 'diner',
@@ -22,7 +21,6 @@ export const BUILDING_SKINS: BuildingSkin[] = [
       back: { area: 'diner', floor: F.CONCRETE },
     },
     propSkins: { kiosk: 'coffee', desk: 'office' },
-    sign: { text: 'STARLIGHT DINER', color: 0xfff1e0, color2: 0x2fa89c },
   },
   {
     id: 'surf_shop',
@@ -32,7 +30,6 @@ export const BUILDING_SKINS: BuildingSkin[] = [
       back: { area: 'boardwalk_shop', floor: F.WOOD },
     },
     propSkins: { kiosk: 'default', desk: 'reception' },
-    sign: { text: 'SURF & SNOOZE', color: 0xfff3d6, color2: 0x2bb3c2 },
   },
   {
     id: 'kwik_mart',
@@ -42,7 +39,6 @@ export const BUILDING_SKINS: BuildingSkin[] = [
       back: { area: 'boardwalk_shop', floor: F.CONCRETE },
     },
     propSkins: { kiosk: 'snacks', desk: 'reception' },
-    sign: { text: 'KWIK MART', color: 0xfff3d6, color2: 0x2a7470 },
   },
   {
     id: 'beach_shop',
@@ -52,7 +48,6 @@ export const BUILDING_SKINS: BuildingSkin[] = [
       back: { area: 'boardwalk_shop', floor: F.WOOD, dressing: 'boardwalk' },
     },
     propSkins: { kiosk: 'snacks', desk: 'reception' },
-    sign: { text: 'BEACH SHOP', color: 0xfff3d6, color2: 0x2bb3c2 },
   },
 
   // Two-storey house skins
@@ -80,7 +75,7 @@ export const BUILDING_SKINS: BuildingSkin[] = [
     id: 'dreamwell_hq',
     facade: { color: 0x6a2a86, roof: 0x2c2340, roofKind: 'flat' },
     rooms: {
-      lobby: { area: 'tower_lobby', floor: F.TILES },
+      lobby: { area: 'sleep clinic', floor: F.TILES },
       office: { area: 'office', floor: F.INTERIOR },
     },
     propSkins: { desk: 'office', reception: 'reception', kiosk: 'meds' },
@@ -89,8 +84,8 @@ export const BUILDING_SKINS: BuildingSkin[] = [
     id: 'rd_wing',
     facade: { color: 0x3f5560, roof: 0x2c2340, roofKind: 'flat' },
     rooms: {
-      lobby: { area: 'rdlab', floor: F.TILES },
-      office: { area: 'rdlab', floor: F.TILES },
+      lobby: { area: 'lab', floor: F.TILES },
+      office: { area: 'lab', floor: F.TILES },
     },
     propSkins: { desk: 'lab', reception: 'lab', kiosk: 'coffee' },
   },
@@ -183,7 +178,7 @@ export const BUILDING_SKINS: BuildingSkin[] = [
   {
     id: 'dreamwell_gate',
     facade: { color: 0x6a2a86, roof: 0x2c2340, roofKind: 'flat' },
-    rooms: { booth: { area: 'tower_lobby', floor: F.TILES } },
+    rooms: { booth: { area: 'sleep clinic', floor: F.TILES } },
     propSkins: { console: 'reactor' },
   },
   {
@@ -268,7 +263,7 @@ export const BUILDING_PREFABS: BuildingPrefab[] = [
     props: [
       { lv: 0, type: 'bench', x: 1, z: 2, w: 2, d: 1, look: 'sofa' },
       { role: 'desk', lv: 1, type: 'desk', x: 6, z: 2, w: 2, d: 1, look: 'desk_kit' },
-      { lv: 1, type: 'bed', x: 1, z: 1, w: 2, d: 2 },
+      { lv: 1, type: 'bed', x: 1, z: 1, w: 2, d: 2, rot: 0 },
     ],
     lamps: [
       { lv: 0, x: 5, z: 4 },
@@ -443,51 +438,64 @@ export const BUILDING_PREFABS: BuildingPrefab[] = [
     },
   },
 
-  // 6. Two-Storey Motel / Apartment Wing (14x8, 2 storeys): walkway + 2 rooms per floor + stair
+  // 6. Two-Storey Motel / Apartment Wing (14x9, 2 storeys): clear walkway + 2 rooms per floor + central stair core
   {
     id: 'motel_wing',
     w: 14,
-    d: 8,
+    d: 9,
     storeys: 2,
     wallKind: WALL.BUILDING,
     defaultSkin: 'forty_winks',
     skins: ['forty_winks', 'boardwalk_inn', 'apartments'],
     rooms: [
       { id: 'walkway_g', role: 'walkway', lv: 0, x0: 1, z0: 1, x1: 12, z1: 2, floor: F.CONCRETE },
-      { id: 'room_g1', role: 'room', lv: 0, x0: 1, z0: 3, x1: 6, z1: 6, floor: F.WOOD },
-      { id: 'room_g2', role: 'room', lv: 0, x0: 8, z0: 3, x1: 12, z1: 6, floor: F.WOOD },
+      { id: 'stair_hall_g', role: 'walkway', lv: 0, x0: 5, z0: 3, x1: 12, z1: 4, floor: F.CONCRETE },
+      { id: 'room_g1', role: 'room', lv: 0, x0: 1, z0: 3, x1: 4, z1: 7, floor: F.WOOD },
+      { id: 'room_g2', role: 'room', lv: 0, x0: 7, z0: 5, x1: 12, z1: 7, floor: F.WOOD },
       { id: 'walkway_u', role: 'walkway', lv: 1, x0: 1, z0: 1, x1: 12, z1: 2, floor: F.CONCRETE },
-      { id: 'room_u1', role: 'room', lv: 1, x0: 1, z0: 3, x1: 6, z1: 6, floor: F.WOOD },
-      { id: 'room_u2', role: 'room', lv: 1, x0: 8, z0: 3, x1: 12, z1: 6, floor: F.WOOD },
+      {
+        id: 'stair_landing_u',
+        role: 'walkway',
+        lv: 1,
+        x0: 10,
+        z0: 3,
+        x1: 12,
+        z1: 4,
+        floor: F.CONCRETE,
+      },
+      { id: 'room_u1', role: 'room', lv: 1, x0: 1, z0: 3, x1: 5, z1: 7, floor: F.WOOD },
+      { id: 'room_u2', role: 'room', lv: 1, x0: 7, z0: 5, x1: 12, z1: 7, floor: F.WOOD },
     ],
     fills: [
-      { lv: 0, x0: 1, z0: 3, x1: 2, z1: 3 },
-      { lv: 0, x0: 5, z0: 3, x1: 7, z1: 3 },
-      { lv: 0, x0: 11, z0: 3, x1: 12, z1: 3 },
-      { lv: 1, x0: 1, z0: 3, x1: 2, z1: 3 },
-      { lv: 1, x0: 5, z0: 3, x1: 7, z1: 3 },
-      { lv: 1, x0: 11, z0: 3, x1: 12, z1: 3 },
+      { lv: 0, x0: 1, z0: 3, x1: 1, z1: 3 },
+      { lv: 0, x0: 4, z0: 3, x1: 4, z1: 3 },
+      { lv: 0, x0: 7, z0: 5, x1: 9, z1: 5 },
+      { lv: 0, x0: 12, z0: 5, x1: 12, z1: 5 },
+      { lv: 1, x0: 1, z0: 3, x1: 1, z1: 3 },
+      { lv: 1, x0: 4, z0: 3, x1: 5, z1: 3 },
+      { lv: 1, x0: 7, z0: 5, x1: 9, z1: 5 },
+      { lv: 1, x0: 12, z0: 5, x1: 12, z1: 5 },
     ],
-    stairs: [{ lv: 0, x0: 10, z0: 1, x1: 12, z1: 2, dir: '-x', floor: F.CONCRETE }],
+    stairs: [{ lv: 0, x0: 7, z0: 3, x1: 9, z1: 4, dir: '+x', floor: F.CONCRETE }],
     openings: [
       { socket: 'west', lv: 0, x0: 0, z0: 1, x1: 0, z1: 2, floor: F.CONCRETE, kind: 'open' },
       { socket: 'east', lv: 0, x0: 13, z0: 1, x1: 13, z1: 2, floor: F.CONCRETE, kind: 'open' },
     ],
     props: [
-      { lv: 0, type: 'bed', x: 1, z: 5, w: 2, d: 2 },
-      { role: 'desk', lv: 0, type: 'desk', x: 10, z: 5, w: 2, d: 1, look: 'desk_kit' },
-      { lv: 1, type: 'bed', x: 1, z: 5, w: 2, d: 2 },
-      { role: 'kiosk', lv: 1, type: 'terminal', x: 12, z: 5, w: 1, d: 1, look: 'vending_kit' },
+      { lv: 0, type: 'bed', x: 1, z: 6, w: 2, d: 2, rot: Math.PI },
+      { role: 'desk', lv: 0, type: 'desk', x: 7, z: 6, w: 2, d: 1, look: 'desk_kit' },
+      { lv: 1, type: 'bed', x: 1, z: 6, w: 2, d: 2, rot: Math.PI },
+      { role: 'kiosk', lv: 1, type: 'terminal', x: 12, z: 6, w: 1, d: 1, look: 'vending_kit' },
     ],
     lamps: [
-      { lv: 0, x: 4, z: 5 },
-      { lv: 0, x: 10, z: 5 },
-      { lv: 1, x: 4, z: 5 },
-      { lv: 1, x: 10, z: 5 },
+      { lv: 0, x: 3, z: 5.5 },
+      { lv: 0, x: 10, z: 6.5 },
+      { lv: 1, x: 3, z: 5.5 },
+      { lv: 1, x: 10, z: 6.5 },
     ],
     anchors: {
-      groundWest: { lv: 0, x: 4, z: 5 },
-      upperEast: { lv: 1, x: 10, z: 5 },
+      groundWest: { lv: 0, x: 3, z: 5.5 },
+      upperEast: { lv: 1, x: 10, z: 6.5 },
     },
   },
 

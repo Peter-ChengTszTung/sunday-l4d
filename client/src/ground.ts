@@ -449,17 +449,21 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           if (isEdge(x, z + 1)) g.fillRect(px, pz + PX - 4, PX, 2);
 
           // Measure contiguous asphalt width across X and Z (up to 16 tiles) to paint lanes on 4-lane avenues.
-          // Skip tiles covered by an explicit crosswalk marking so zebra stripes stay clean.
-          const onCrosswalk = def.roadMarkings?.some(
-            (m) =>
-              m.kind === 'crosswalk' &&
-              m.lv === lv &&
-              x >= m.x0 &&
-              x <= m.x1 &&
-              z >= m.z0 &&
-              z <= m.z1,
-          );
-          if (!onCrosswalk) {
+          // Skip tiles covered by an explicit crosswalk or median marking so explicit road markings stay clean.
+          const hasExplicitMarking = def.roadMarkings?.some((m) => {
+            if (m.lv !== lv) return false;
+            if (m.kind === 'crosswalk') {
+              return x >= m.x0 && x <= m.x1 && z >= m.z0 && z <= m.z1;
+            }
+            if (m.kind === 'median') {
+              // Skip legacy auto-median across the entire carriageway when an explicit median exists
+              return m.axis === 'z'
+                ? z >= m.z0 && z <= m.z1 && Math.abs(x - (m.x0 + m.x1) / 2) <= 7
+                : x >= m.x0 && x <= m.x1 && Math.abs(z - (m.z0 + m.z1) / 2) <= 7;
+            }
+            return false;
+          });
+          if (!hasExplicitMarking) {
             let wl = 0,
               wr = 0,
               wu = 0,
@@ -496,11 +500,19 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       }
     // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,
     // empty stalls fill the rest of each bay row, drive aisles get yellow centre dashes, and pillars stay clear.
+    // Skip tiles already covered by explicit `parking_bay` roadMarkings (shared/roads.ts buildParkingDeck) so lines never double-draw.
     {
+      const explicitBayCells = new Set<number>();
+      for (const m of def.roadMarkings ?? []) {
+        if (m.lv !== lv || m.kind !== 'parking_bay') continue;
+        for (let mz = m.z0; mz <= m.z1; mz++)
+          for (let mx = m.x0; mx <= m.x1; mx++) explicitBayCells.add(mz * W + mx);
+      }
       const garageCars = def.props.filter((p) => {
         if ((p.lv ?? 0) !== lv || (p.type !== 'car' && p.type !== 'van')) return false;
         const mx = Math.min(W - 1, Math.max(0, p.x));
         const mz = Math.min(H - 1, Math.max(0, p.z));
+        if (explicitBayCells.has(mz * W + mx)) return false;
         return Boolean(AREA_STYLES[area[o + mz * W + mx]].parking);
       });
       if (garageCars.length) {
@@ -621,11 +633,17 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       }
     }
     // Explicit RoadMarking entries (shared/roads.ts): crosswalk zebra bars, stop bars, medians, lane arrows, parking bays.
+    // Clip drawing to walkable non-water floor tiles so markings never bleed onto walls/air gaps.
     if (def.roadMarkings) {
+      const hasWalkableTile = (tx: number, tz: number) => {
+        const f = floorOf(tx, tz);
+        return f !== F.NONE && f !== F.WATER;
+      };
       for (const m of def.roadMarkings) {
         if (m.lv !== lv) continue;
         if (m.kind === 'lane_arrow') {
           if (m.x < cx0 - 1 || m.x > cx1 + 1 || m.z < cz0 - 1 || m.z > cz1 + 1) continue;
+          if (!hasWalkableTile(m.x, m.z)) continue;
           const ax = (m.x + 0.5) * PX;
           const az = (m.z + 0.5) * PX;
           g.save();
@@ -658,30 +676,52 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         if (m.kind === 'crosswalk') {
           g.fillStyle = 'rgba(244,240,228,0.85)';
           if (m.axis === 'z') {
-            // Road runs along Z: zebra bars parallel to Z across X
-            for (let x = rx0 + 4; x < rx0 + rw - 4; x += 14) g.fillRect(x, rz0 + 4, 8, rh - 8);
+            for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
+              if (!hasWalkableTile(tx, m.z0)) continue;
+              const tx0 = tx * PX;
+              for (let x = tx0 + 4; x < tx0 + PX - 4; x += 14) g.fillRect(x, rz0 + 4, 8, rh - 8);
+            }
           } else {
-            // Road runs along X: zebra bars parallel to X across Z
-            for (let z = rz0 + 4; z < rz0 + rh - 4; z += 14) g.fillRect(rx0 + 4, z, rw - 8, 8);
+            for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
+              if (!hasWalkableTile(m.x0, tz)) continue;
+              const tz0 = tz * PX;
+              for (let z = tz0 + 4; z < tz0 + PX - 4; z += 14) g.fillRect(rx0 + 4, z, rw - 8, 8);
+            }
           }
         } else if (m.kind === 'stopbar') {
           g.fillStyle = 'rgba(244,240,228,0.88)';
-          if (m.side === '-z') g.fillRect(rx0 + 2, rz0 + 2, rw - 4, 4);
-          else if (m.side === '+z') g.fillRect(rx0 + 2, rz0 + rh - 6, rw - 4, 4);
-          else if (m.side === '-x') g.fillRect(rx0 + 2, rz0 + 2, 4, rh - 4);
-          else g.fillRect(rx0 + rw - 6, rz0 + 2, 4, rh - 4);
+          if (m.side === '-z' || m.side === '+z') {
+            const sy = m.side === '-z' ? rz0 + 2 : rz0 + rh - 6;
+            for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
+              if (!hasWalkableTile(tx, m.z0)) continue;
+              g.fillRect(tx * PX + 2, sy, PX - 4, 4);
+            }
+          } else {
+            const sx = m.side === '-x' ? rx0 + 2 : rx0 + rw - 6;
+            for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
+              if (!hasWalkableTile(m.x0, tz)) continue;
+              g.fillRect(sx, tz * PX + 2, 4, PX - 4);
+            }
+          }
         } else if (m.kind === 'median') {
           g.fillStyle = 'rgba(244,201,93,0.88)';
           if (m.axis === 'z') {
             const cx = rx0 + rw / 2;
-            g.fillRect(cx - 3, rz0, 2, rh);
-            g.fillRect(cx + 1, rz0, 2, rh);
+            for (let tz = Math.max(m.z0, cz0 - 1); tz <= Math.min(m.z1, cz1 + 1); tz++) {
+              if (!hasWalkableTile(m.x0, tz)) continue;
+              g.fillRect(cx - 3, tz * PX, 2, PX);
+              g.fillRect(cx + 1, tz * PX, 2, PX);
+            }
           } else {
             const cz = rz0 + rh / 2;
-            g.fillRect(rx0, cz - 3, rw, 2);
-            g.fillRect(rx0, cz + 1, rw, 2);
+            for (let tx = Math.max(m.x0, cx0 - 1); tx <= Math.min(m.x1, cx1 + 1); tx++) {
+              if (!hasWalkableTile(tx, m.z0)) continue;
+              g.fillRect(tx * PX, cz - 3, PX, 2);
+              g.fillRect(tx * PX, cz + 1, PX, 2);
+            }
           }
         } else if (m.kind === 'parking_bay') {
+          if (!hasWalkableTile(m.x0, m.z0)) continue;
           g.fillStyle = 'rgba(244,240,228,0.82)';
           if (m.open !== '-x') g.fillRect(rx0 + 1, rz0 + 1, 2, rh - 2);
           if (m.open !== '+x') g.fillRect(rx0 + rw - 3, rz0 + 1, 2, rh - 2);

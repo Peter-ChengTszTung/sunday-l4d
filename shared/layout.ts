@@ -1,7 +1,14 @@
 // Semantic Zone / Anchor Map Layout DSL over LevelBuilder & BuildingPrefabs.
 // Lets agents author maps with named zones, relative placement (`eastOf`, `southOf`, `above`),
 // corridors, and stamped prefabs—so resizing or shifting a zone automatically updates attached anchors.
-import { F, type Door, type LevelBuilder, type Rect } from './level';
+import {
+  F,
+  type AreaStyleName,
+  type Door,
+  type DressingKitId,
+  type LevelBuilder,
+  type Rect,
+} from './level';
 import {
   rotatedSize,
   stampPrefab,
@@ -19,7 +26,7 @@ import {
   type RoadHandle,
   type RoadSpec,
 } from './roads';
-import { furnishRoom, type FurnishOpts, type FurnishResult } from './rooms';
+import { furnishRoom, type FurnishOpts, type FurnishResult, type RoomKitId } from './rooms';
 import {
   buildAlley,
   buildElevatedDeck,
@@ -61,8 +68,8 @@ export interface ZoneSpec {
   /** Cross-axis alignment relative to the reference zone (default 'start'). */
   align?: Align;
   /** Optional explicit interior AreaStyle name (avoids areas.ts regexes). */
-  area?: string;
-  dressing?: string;
+  area?: AreaStyleName;
+  dressing?: DressingKitId;
 }
 
 export type CornerSlot =
@@ -102,8 +109,43 @@ export class MapLayout {
 
   constructor(readonly b: LevelBuilder) {}
 
+  private registerZone(id: string, r: Rect, lv: number): ZoneHandle {
+    const x0 = Math.min(r.x0, r.x1);
+    const z0 = Math.min(r.z0, r.z1);
+    const x1 = Math.max(r.x0, r.x1);
+    const z1 = Math.max(r.z0, r.z1);
+    const handle: ZoneHandle = {
+      id,
+      lv,
+      x0,
+      z0,
+      x1,
+      z1,
+      w: x1 - x0 + 1,
+      d: z1 - z0 + 1,
+      cx: (x0 + x1 + 1) / 2,
+      cz: (z0 + z1 + 1) / 2,
+    };
+    this.zones.set(id, handle);
+    this.anchors.set(`${id}.center`, { x: handle.cx, z: handle.cz, lv });
+    return handle;
+  }
+
   /** Carve a named rectangular zone using absolute or relative coordinates. */
   zone(id: string, spec: ZoneSpec): ZoneHandle {
+    if (!(spec.w >= 1 && spec.d >= 1)) {
+      throw new Error(`MapLayout.zone('${id}') requires w >= 1 and d >= 1 (got ${spec.w}x${spec.d})`);
+    }
+    const relCount =
+      Number(Boolean(spec.eastOf)) +
+      Number(Boolean(spec.westOf)) +
+      Number(Boolean(spec.southOf)) +
+      Number(Boolean(spec.northOf)) +
+      Number(Boolean(spec.above));
+    if (relCount > 1) {
+      throw new Error(`MapLayout.zone('${id}') accepts at most one relative anchor`);
+    }
+
     const gap = spec.gap ?? 0;
     const align = spec.align ?? 'start';
     let x0 = spec.x ?? 0;
@@ -135,27 +177,16 @@ export class MapLayout {
     const x1 = x0 + spec.w - 1;
     const z1 = z0 + spec.d - 1;
     const saved = this.b.storey;
-    this.b.level(lv);
-    this.b.carve(x0, z0, x1, z1, spec.floor);
-    if (spec.area || spec.dressing)
-      this.b.areaStyle(x0, z0, x1, z1, spec.area ?? 'none', spec.dressing);
-    this.b.level(saved);
+    try {
+      this.b.level(lv);
+      this.b.carve(x0, z0, x1, z1, spec.floor);
+      if (spec.area || spec.dressing)
+        this.b.areaStyle(x0, z0, x1, z1, spec.area ?? 'none', spec.dressing);
+    } finally {
+      this.b.level(saved);
+    }
 
-    const handle: ZoneHandle = {
-      id,
-      lv,
-      x0,
-      z0,
-      x1,
-      z1,
-      w: spec.w,
-      d: spec.d,
-      cx: (x0 + x1 + 1) / 2,
-      cz: (z0 + z1 + 1) / 2,
-    };
-    this.zones.set(id, handle);
-    this.anchors.set(`${id}.center`, { x: handle.cx, z: handle.cz, lv });
-    return handle;
+    return this.registerZone(id, { x0, z0, x1, z1, lv }, lv);
   }
 
   /** Carve a straight corridor connecting two same-storey zones, with an optional door in the middle. */
@@ -170,64 +201,126 @@ export class MapLayout {
       label?: string;
     } = {},
   ): { rect: Rect; doorId?: number } {
+    if (a.lv !== bZone.lv) {
+      throw new Error(
+        `MapLayout.connect('${a.id}', '${bZone.id}') requires same storey (${a.lv} !== ${bZone.lv})`,
+      );
+    }
     const w = opts.width ?? 3;
+    if (w < 1) throw new Error(`MapLayout.connect width must be >= 1 (got ${w})`);
     const floor = opts.floor ?? F.CONCRETE;
     const lv = a.lv;
     const saved = this.b.storey;
-    this.b.level(lv);
 
-    let rect: Rect;
-    let doorRect: Rect | null = null;
-    const horiz = Math.abs(a.cx - bZone.cx) >= Math.abs(a.cz - bZone.cz);
+    try {
+      this.b.level(lv);
+      let rect: Rect;
+      let doorRect: Rect | null = null;
+      const overlapZ0 = Math.max(a.z0, bZone.z0);
+      const overlapZ1 = Math.min(a.z1, bZone.z1);
+      const overlapX0 = Math.max(a.x0, bZone.x0);
+      const overlapX1 = Math.min(a.x1, bZone.x1);
+      const hasZOverlap = overlapZ0 <= overlapZ1;
+      const hasXOverlap = overlapX0 <= overlapX1;
 
-    if (horiz) {
-      const left = a.x1 < bZone.x0 ? a : bZone;
-      const right = left === a ? bZone : a;
-      const x0 = Math.min(left.x1, right.x0);
-      const x1 = Math.max(left.x1, right.x0);
-      const zMid = Math.round((Math.max(left.z0, right.z0) + Math.min(left.z1, right.z1)) / 2);
-      const z0 = zMid - Math.floor(w / 2);
-      const z1 = z0 + w - 1;
-      rect = { x0, z0, x1, z1, lv };
-      this.b.carve(x0, z0, x1, z1, floor);
-      if (opts.door) {
-        const mx = Math.floor((x0 + x1) / 2);
-        doorRect = { x0: mx, z0, x1: mx, z1, lv };
+      const horiz =
+        hasZOverlap && !hasXOverlap
+          ? true
+          : !hasZOverlap && hasXOverlap
+            ? false
+            : Math.abs(a.cx - bZone.cx) >= Math.abs(a.cz - bZone.cz);
+
+      if (horiz) {
+        const left = a.cx <= bZone.cx ? a : bZone;
+        const right = left === a ? bZone : a;
+        const gap = right.x0 - left.x1 - 1;
+        const x0 = gap >= 1 ? left.x1 + 1 : Math.min(left.x1, right.x0);
+        const x1 = gap >= 1 ? right.x0 - 1 : Math.max(left.x1, right.x0);
+        const spanZ0 = hasZOverlap ? overlapZ0 : Math.min(left.z1, right.z1);
+        const spanZ1 = hasZOverlap ? overlapZ1 : Math.max(left.z0, right.z0);
+        const effW = hasZOverlap ? Math.min(w, spanZ1 - spanZ0 + 1) : w;
+        const zMid = Math.round((spanZ0 + spanZ1) / 2);
+        let z0 = zMid - Math.floor(effW / 2);
+        let z1 = z0 + effW - 1;
+        if (hasZOverlap) {
+          if (z0 < spanZ0) {
+            z0 = spanZ0;
+            z1 = z0 + effW - 1;
+          }
+          if (z1 > spanZ1) {
+            z1 = spanZ1;
+            z0 = z1 - effW + 1;
+          }
+        }
+        rect = { x0, z0, x1, z1, lv };
+        if (gap >= 1) {
+          this.b.carve(x0, z0, x1, z1, floor);
+        } else if (!hasZOverlap) {
+          // Diagonal L-corridor fallback: vertical bridge from left to zMid then horizontal to right
+          const bx = Math.round(left.cx);
+          this.b.carve(bx, Math.min(left.z1, z0), bx + effW - 1, Math.max(left.z0, z1), floor);
+          this.b.carve(Math.min(bx, right.x0), z0, Math.max(bx, right.x1), z1, floor);
+        }
+        if (opts.door) {
+          const mx = Math.floor((x0 + x1) / 2);
+          doorRect = { x0: mx, z0, x1: mx, z1, lv };
+        }
+      } else {
+        const top = a.cz <= bZone.cz ? a : bZone;
+        const bot = top === a ? bZone : a;
+        const gap = bot.z0 - top.z1 - 1;
+        const z0 = gap >= 1 ? top.z1 + 1 : Math.min(top.z1, bot.z0);
+        const z1 = gap >= 1 ? bot.z0 - 1 : Math.max(top.z1, bot.z0);
+        const spanX0 = hasXOverlap ? overlapX0 : Math.min(top.x1, bot.x1);
+        const spanX1 = hasXOverlap ? overlapX1 : Math.max(top.x0, bot.x0);
+        const effW = hasXOverlap ? Math.min(w, spanX1 - spanX0 + 1) : w;
+        const xMid = Math.round((spanX0 + spanX1) / 2);
+        let x0 = xMid - Math.floor(effW / 2);
+        let x1 = x0 + effW - 1;
+        if (hasXOverlap) {
+          if (x0 < spanX0) {
+            x0 = spanX0;
+            x1 = x0 + effW - 1;
+          }
+          if (x1 > spanX1) {
+            x1 = spanX1;
+            x0 = x1 - effW + 1;
+          }
+        }
+        rect = { x0, z0, x1, z1, lv };
+        if (gap >= 1) {
+          this.b.carve(x0, z0, x1, z1, floor);
+        } else if (!hasXOverlap) {
+          const bz = Math.round(top.cz);
+          this.b.carve(Math.min(top.x1, x0), bz, Math.max(top.x0, x1), bz + effW - 1, floor);
+          this.b.carve(x0, Math.min(bz, bot.z0), x1, Math.max(bz, bot.z1), floor);
+        }
+        if (opts.door) {
+          const mz = Math.floor((z0 + z1) / 2);
+          doorRect = { x0, z0: mz, x1, z1: mz, lv };
+        }
       }
-    } else {
-      const top = a.z1 < bZone.z0 ? a : bZone;
-      const bot = top === a ? bZone : a;
-      const z0 = Math.min(top.z1, bot.z0);
-      const z1 = Math.max(top.z1, bot.z0);
-      const xMid = Math.round((Math.max(top.x0, bot.x0) + Math.min(top.x1, bot.x1)) / 2);
-      const x0 = xMid - Math.floor(w / 2);
-      const x1 = x0 + w - 1;
-      rect = { x0, z0, x1, z1, lv };
-      this.b.carve(x0, z0, x1, z1, floor);
-      if (opts.door) {
-        const mz = Math.floor((z0 + z1) / 2);
-        doorRect = { x0, z0: mz, x1, z1: mz, lv };
+
+      let doorId: number | undefined;
+      if (opts.door && doorRect) {
+        doorId = this.b.door(
+          doorRect.x0,
+          doorRect.z0,
+          doorRect.x1,
+          doorRect.z1,
+          opts.door,
+          opts.label,
+        );
+        if (opts.doorName) this.doors.set(opts.doorName, doorId);
       }
-    }
 
-    let doorId: number | undefined;
-    if (opts.door && doorRect) {
-      doorId = this.b.door(
-        doorRect.x0,
-        doorRect.z0,
-        doorRect.x1,
-        doorRect.z1,
-        opts.door,
-        opts.label,
-      );
-      if (opts.doorName) this.doors.set(opts.doorName, doorId);
+      return { rect, doorId };
+    } finally {
+      this.b.level(saved);
     }
-
-    this.b.level(saved);
-    return { rect, doorId };
   }
 
-  /** Stamp a BuildingPrefab at absolute coords or relative to a zone, registering its anchors and doors. */
+  /** Stamp a BuildingPrefab at absolute coords or relative to a zone, registering its rooms, anchors, and doors. */
   stamp(prefabId: string, opts: LayoutStampOpts): StampResult {
     const prefab = PREFABS.get(prefabId);
     if (!prefab) throw new Error(`Unknown BuildingPrefab '${prefabId}'`);
@@ -243,6 +336,11 @@ export class MapLayout {
       const [ix, iz] = opts.inset ?? [0, 0];
       const slot = opts.at ?? 'center';
       lv = opts.lv ?? zn.lv;
+      if (rw > zn.w || rd > zn.d) {
+        throw new Error(
+          `Prefab '${prefabId}' (${rw}x${rd}) does not fit inside zone '${zn.id}' (${zn.w}x${zn.d})`,
+        );
+      }
       if (slot.includes('west')) x = zn.x0 + ix;
       else if (slot.includes('east')) x = zn.x1 - rw + 1 - ix;
       else x = Math.round(zn.x0 + (zn.w - rw) / 2);
@@ -250,10 +348,16 @@ export class MapLayout {
       if (slot.includes('north')) z = zn.z0 + iz;
       else if (slot.includes('south')) z = zn.z1 - rd + 1 - iz;
       else z = Math.round(zn.z0 + (zn.d - rd) / 2);
+
+      // Clamp to stay inside the zone bounds
+      x = Math.max(zn.x0, Math.min(zn.x1 - rw + 1, x));
+      z = Math.max(zn.z0, Math.min(zn.z1 - rd + 1, z));
     }
 
     const res = stampPrefab(this.b, prefabId, { ...opts, x, z, lv });
     const ns = opts.as ?? prefabId;
+    this.registerZone(ns, res.rect, lv);
+    for (const [k, rm] of Object.entries(res.rooms)) this.registerZone(`${ns}.${k}`, rm, rm.lv);
     for (const [k, a] of Object.entries(res.anchors)) this.anchors.set(`${ns}.${k}`, a);
     for (const [k, id] of Object.entries(res.doors)) this.doors.set(`${ns}.${k}`, id);
     return res;
@@ -282,33 +386,38 @@ export class MapLayout {
   }
 
   /** Build a structured parking deck with aligned bays, pillars, drive aisle, and parked cars. */
-  parkingDeck(spec: ParkingDeckSpec): Rect {
-    return buildParkingDeck(this.b, spec);
+  parkingDeck(spec: ParkingDeckSpec): ZoneHandle {
+    const r = buildParkingDeck(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? this.b.storey);
   }
 
   /** Furnish a carved zone or room Rect using a declarative RoomKit. */
-  furnish(rect: Rect, kitId: string, opts?: FurnishOpts): FurnishResult {
+  furnish(rect: Rect, kitId: RoomKitId, opts?: FurnishOpts): FurnishResult {
     return furnishRoom(this.b, rect, kitId, opts);
   }
 
   /** Build a civic plaza with optional centerpiece, perimeter benches/trees, and tactical cover ring. */
-  plaza(spec: PlazaSpec): Rect {
-    return buildPlaza(this.b, spec);
+  plaza(spec: PlazaSpec): ZoneHandle {
+    const r = buildPlaza(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? this.b.storey);
   }
 
   /** Build a service alley with alternating wall-tucked cover, Brute lane, and alley dressing. */
-  alley(spec: AlleySpec): Rect {
-    return buildAlley(this.b, spec);
+  alley(spec: AlleySpec): ZoneHandle {
+    const r = buildAlley(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? this.b.storey);
   }
 
   /** Build a green park with paved cross-paths, quadrant foliage, benches, and park dressing. */
-  park(spec: ParkSpec): Rect {
-    return buildPark(this.b, spec);
+  park(spec: ParkSpec): ZoneHandle {
+    const r = buildPark(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? this.b.storey);
   }
 
   /** Build an elevated deck / pier / viaduct with automatic open-air railings and under-deck pillars. */
-  elevatedDeck(spec: ElevatedDeckSpec): Rect {
-    return buildElevatedDeck(this.b, spec);
+  elevatedDeck(spec: ElevatedDeckSpec): ZoneHandle {
+    const r = buildElevatedDeck(this.b, spec);
+    return this.registerZone(spec.id, r, r.lv ?? 1);
   }
 
   /** Register a named world anchor. */

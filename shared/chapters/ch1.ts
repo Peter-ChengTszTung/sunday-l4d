@@ -224,19 +224,7 @@ export function build() {
     },
   });
   // Keep the north-avenue car-climb lane (tile 8,12 and east lane x11, z9..17) clear for common-climb-avenue-car
-  for (let i = b.props.length - 1; i >= 0; i--) {
-    const p = b.props[i];
-    if (p.type === 'car' && (p.lv ?? 0) === 0 && p.x >= 6 && p.x <= 12 && p.z >= 9 && p.z <= 17) {
-      for (let pz = p.z; pz < p.z + p.d; pz++)
-        for (let px = p.x; px < p.x + p.w; px++) {
-          const cell = pz * b.W + px;
-          b.solid[cell] = 0;
-          b.opaque[cell] = 0;
-          b.propCell[cell] = 0;
-        }
-      b.props.splice(i, 1);
-    }
-  }
+  b.clearPropsIn(6, 9, 12, 17, 0, (p) => p.type === 'car');
   car(8, 12);
   // Additional roadside signs (traffic signals at (5,51) & (17,55) are placed by lay.road)
   b.prop('beacon', 17, 51, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'crosswalk' });
@@ -256,7 +244,7 @@ export function build() {
   b.prop('van', 10, 24, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
   b.prop('van', 9, 42, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
   alarmCar(14, 45);
-  b.prop('van', 11, 69, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
+  b.prop('van', 13, 75, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
   b.prop('van', 13, 92, 1, 3, { rot: N, look: 'van_kit', skin: 'ambulance' });
   // Pile-up closing the avenue at the garage (avoiding lay.road outer lane slot z108..109)
   b.prop('bus', 3, 113, 8, 2, { color: 0xffc94a });
@@ -469,7 +457,6 @@ export function build() {
     area: 'garage',
     dressing: 'garage',
   });
-  const lampsBeforeG = b.lamps.length;
   lay.parkingDeck({
     id: 'garage_g_west',
     lv: 0,
@@ -480,6 +467,7 @@ export function build() {
     kind: 'indoor',
     occupancy: 0.45,
     pillarEvery: 6,
+    lamps: false,
     seed: 31,
   });
   lay.parkingDeck({
@@ -492,9 +480,9 @@ export function build() {
     kind: 'indoor',
     occupancy: 0.45,
     pillarEvery: 6,
+    lamps: false,
     seed: 37,
   });
-  b.lamps.length = lampsBeforeG; // keep garage ground dark: only ramp lamps glow
   b.paint(52, 117, 64, 128, F.CONCRETE); // under collapsed level-2 slab
   b.carve(34, 115, 39, 115, F.CONCRETE);
   const garageDoor = b.door(34, 115, 39, 115, 'shutter', 'PELL PLAZA PARKING');
@@ -528,7 +516,6 @@ export function build() {
     area: 'garage',
     dressing: 'garage',
   });
-  const lampsBeforeL2 = b.lamps.length;
   lay.parkingDeck({
     id: 'garage_l2_west',
     lv: 1,
@@ -539,6 +526,7 @@ export function build() {
     kind: 'indoor',
     occupancy: 0.45,
     pillarEvery: 6,
+    lamps: false,
     seed: 41,
   });
   lay.parkingDeck({
@@ -551,9 +539,9 @@ export function build() {
     kind: 'indoor',
     occupancy: 0.45,
     pillarEvery: 6,
+    lamps: false,
     seed: 43,
   });
-  b.lamps.length = lampsBeforeL2; // dark level 2: only pay station & ramp lamps glow
   b.fill(34, 115, 39, 115); // lintel over gate
   b.open(52, 117, 64, 128); // collapsed slab opening down to ground deck
   b.fill(52, 116, 64, 116); // torn edge against north wall
