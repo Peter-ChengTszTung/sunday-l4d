@@ -60,6 +60,90 @@ const ROUND: Partial<Record<PropType, number>> = {
   beacon: 0.35,
 };
 const INKC = 'rgba(26,18,38,';
+/** Local mirror of shared/level.ts `RoadSpline` until core-grid merges. */
+interface RoadSpline {
+  id: string;
+  lv: number;
+  samples: readonly [number, number][];
+  asphaltHalfW: number;
+  sidewalkHalfW: number;
+  median: 'none' | 'double-yellow' | 'barrier';
+  preset: 'alley' | 'street' | 'avenue' | 'highway';
+}
+/**
+ * 45° bevel geometry in tile-local [0..1] coords (mirrors `BEVEL` in shared/level.ts: 1=NW, 2=NE, 3=SW, 4=SE).
+ * `cut` is the cut-open corner, `a`/`b` are the diagonal hypotenuse endpoints, `solid` is the opposite corner,
+ * `[nx, nz]` points from solid toward cut (unit normal), and `openN` lists neighbor offsets on the cut side.
+ */
+const BEVEL_2D: ReadonlyArray<{
+  cut: [number, number];
+  a: [number, number];
+  b: [number, number];
+  solid: [number, number];
+  nx: number;
+  nz: number;
+  openN: readonly [number, number][];
+  /** Neighbor directions (0:+x, 1:-x, 2:+z, 3:-z) that are cut open on this bevel cell. */
+  cutMask: number;
+} | null> = [
+  null,
+  {
+    cut: [0, 0],
+    a: [0, 1],
+    b: [1, 0],
+    solid: [1, 1],
+    nx: -Math.SQRT1_2,
+    nz: -Math.SQRT1_2,
+    openN: [
+      [-1, 0],
+      [0, -1],
+      [-1, -1],
+    ],
+    cutMask: (1 << 1) | (1 << 3),
+  },
+  {
+    cut: [1, 0],
+    a: [0, 0],
+    b: [1, 1],
+    solid: [0, 1],
+    nx: Math.SQRT1_2,
+    nz: -Math.SQRT1_2,
+    openN: [
+      [1, 0],
+      [0, -1],
+      [1, -1],
+    ],
+    cutMask: (1 << 0) | (1 << 3),
+  },
+  {
+    cut: [0, 1],
+    a: [1, 1],
+    b: [0, 0],
+    solid: [1, 0],
+    nx: -Math.SQRT1_2,
+    nz: Math.SQRT1_2,
+    openN: [
+      [-1, 0],
+      [0, 1],
+      [-1, 1],
+    ],
+    cutMask: (1 << 1) | (1 << 2),
+  },
+  {
+    cut: [1, 1],
+    a: [1, 0],
+    b: [0, 1],
+    solid: [0, 0],
+    nx: Math.SQRT1_2,
+    nz: Math.SQRT1_2,
+    openN: [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ],
+    cutMask: (1 << 0) | (1 << 2),
+  },
+];
 // Chunk textures are streamed: painted when a chunk comes within the fog distance plus LOAD metres of the
 // camera, and freed once it is DROP metres beyond it (the gap is hysteresis, so pacing a boundary is free).
 // Each chunk texture is ~5 MB with mips, so DROP stays tight: a chunk behind the fog is only worth a repaint.
@@ -144,7 +228,95 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
+  const curbC = (f: number) => mul(mix3(floorBase(f), [1, 1, 1], 0.28), 1.02);
   const sideDoor = closedStoreys(ctx).door;
+  const bevelArr = (def as { bevel?: Uint8Array }).bevel;
+  const roadSplines = (def as { roadSplines?: readonly RoadSpline[] }).roadSplines;
+  const bevelAt = (x: number, z: number, lv: number): number =>
+    bevelArr && x >= 0 && z >= 0 && x < W && z < H ? bevelArr[lv * WH + z * W + x] : 0;
+  // Precompute per-spline AABBs (tile coords) and a per-storey tile mask so chunks without splines pay zero cost,
+  // and spline-covered tiles skip rectangular shoulder lines, 3D staircase curbs, and axis-aligned 3D lane dashes.
+  interface PreparedSpline {
+    s: RoadSpline;
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    normals: [number, number][];
+  }
+  const splinesByLv: PreparedSpline[][] = Array.from({ length: levels }, () => []);
+  const splineMaskByLv: (Uint8Array | null)[] = Array.from({ length: levels }, () => null);
+  if (roadSplines && roadSplines.length) {
+    for (const s of roadSplines) {
+      if (s.lv < 0 || s.lv >= levels || s.samples.length < 2) continue;
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity;
+      const pts = s.samples;
+      const normals: [number, number][] = [];
+      for (let i = 0; i < pts.length; i++) {
+        const [tx, tz] = pts[i];
+        if (tx < minX) minX = tx;
+        if (tx > maxX) maxX = tx;
+        if (tz < minZ) minZ = tz;
+        if (tz > maxZ) maxZ = tz;
+        let dx = 0,
+          dz = 0;
+        if (i > 0) {
+          const ax = tx - pts[i - 1][0],
+            az = tz - pts[i - 1][1],
+            al = Math.hypot(ax, az);
+          if (al > 1e-6) {
+            dx += ax / al;
+            dz += az / al;
+          }
+        }
+        if (i + 1 < pts.length) {
+          const bx = pts[i + 1][0] - tx,
+            bz = pts[i + 1][1] - tz,
+            bl = Math.hypot(bx, bz);
+          if (bl > 1e-6) {
+            dx += bx / bl;
+            dz += bz / bl;
+          }
+        }
+        const len = Math.hypot(dx, dz) || 1;
+        normals.push([-dz / len, dx / len]);
+      }
+      const pad = Math.max(s.sidewalkHalfW, s.asphaltHalfW) + 1.5;
+      splinesByLv[s.lv].push({
+        s,
+        minX: minX - pad,
+        maxX: maxX + pad,
+        minZ: minZ - pad,
+        maxZ: maxZ + pad,
+        normals,
+      });
+      let mask = splineMaskByLv[s.lv];
+      if (!mask) mask = splineMaskByLv[s.lv] = new Uint8Array(WH);
+      const r = Math.max(s.sidewalkHalfW, s.asphaltHalfW) + 0.65;
+      const r2 = r * r;
+      const ir = Math.ceil(r);
+      for (let i = 0; i < pts.length; i++) {
+        const [sx, sz] = pts[i];
+        const x0 = Math.max(0, Math.floor(sx - ir)),
+          x1 = Math.min(W - 1, Math.ceil(sx + ir));
+        const z0 = Math.max(0, Math.floor(sz - ir)),
+          z1 = Math.min(H - 1, Math.ceil(sz + ir));
+        for (let tz = z0; tz <= z1; tz++)
+          for (let tx = x0; tx <= x1; tx++) {
+            const dx = tx + 0.5 - sx,
+              dz = tz + 0.5 - sz;
+            if (dx * dx + dz * dz <= r2) mask[tz * W + tx] = 1;
+          }
+      }
+    }
+  }
+  const inSpline = (x: number, z: number, lv: number): boolean => {
+    const mask = splineMaskByLv[lv];
+    return !!mask && x >= 0 && z >= 0 && x < W && z < H && mask[z * W + x] === 1;
+  };
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
   // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
   const area = areaMap(def, closedStoreys(ctx).S);
@@ -205,9 +377,26 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       o = lv * WH;
     // What casts a contact shadow: walls (upstairs, open air does not).
     // (A shut burst-room door's tile too: it has to look like the wall its look-alikes are.)
-    const wallish = (x: number, z: number) =>
-      (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) ||
-      (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1);
+    // A bevelled wall cell only casts an axis-aligned shadow across its non-cut sides.
+    const wallish = (x: number, z: number, fromDir = -1) => {
+      if (fromDir >= 0 && bevelArr) {
+        const bk = bevelAt(x, z, lv);
+        if (bk > 0 && BEVEL_2D[bk] && (BEVEL_2D[bk]!.cutMask & (1 << fromDir)) !== 0) return false;
+      }
+      return (
+        (lv ? ctx.isWall(x, z, lv) : floorOf(x, z) === F.NONE) ||
+        (x >= 0 && z >= 0 && x < W && z < H && sideDoor[o + z * W + x] === 1)
+      );
+    };
+    const bevelOpenFloor = (x: number, z: number, bk: number): number => {
+      const bg = BEVEL_2D[bk];
+      if (!bg) return F.SIDEWALK;
+      for (const [ox, oz] of bg.openN) {
+        const nf = floorOf(x + ox, z + oz);
+        if (nf !== F.NONE && nf !== F.WATER) return nf;
+      }
+      return F.SIDEWALK;
+    };
     const s = PX / 40; // decal strokes were authored for 40 px tiles
     const hl = (x0: number, y: number, x1: number) => g.fillRect(x0, y, x1 - x0, 1);
     const vl = (x: number, y0: number, y1: number) => g.fillRect(x, y0, 1, y1 - y0);
@@ -215,7 +404,26 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     for (let z = cz0 - 1; z <= cz1; z++, yield)
       for (let x = cx0 - 1; x <= cx1; x++) {
         let f = floorOf(x, z);
-        if (f === F.NONE) continue;
+        const bk = bevelAt(x, z, lv);
+        if (f === F.NONE) {
+          // Bevelled wall cell: its cut-open half-triangle is walkable and gets the adjacent floor tone.
+          if (bk > 0 && BEVEL_2D[bk]) {
+            const bg = BEVEL_2D[bk]!;
+            const of = bevelOpenFloor(x, z, bk);
+            const px = x * PX,
+              pz = z * PX;
+            g.save();
+            g.beginPath();
+            g.moveTo(px + bg.cut[0] * PX, pz + bg.cut[1] * PX);
+            g.lineTo(px + bg.a[0] * PX, pz + bg.a[1] * PX);
+            g.lineTo(px + bg.b[0] * PX, pz + bg.b[1] * PX);
+            g.closePath();
+            g.fillStyle = css(mul(floorBase(of), 0.985 + hash2(x, z) * 0.03));
+            g.fill();
+            g.restore();
+          }
+          continue;
+        }
         const st = AREA_STYLES[area[o + z * W + x]];
         const ch6bPier =
           def.id === 'ch6b' &&
@@ -436,7 +644,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             for (let j = 0; j < 3; j++) g.fillRect(px + H2 - 4, cy - 4 + j * 3, 8, 2);
           }
         }
-        if (f === F.ASPHALT && !def.ramp[o + z * W + x]) {
+        if (f === F.ASPHALT && !def.ramp[o + z * W + x] && !inSpline(x, z, lv)) {
           // Road shoulder white edge lines along sidewalks/grass, plus multi-lane dividers on wide avenues.
           const isEdge = (tx: number, tz: number) => {
             const nf = floorOf(tx, tz);
@@ -497,7 +705,182 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             }
           }
         }
+        // 45° diagonal curb/sidewalk edge transition on bevelled floor cells (zero staircase look).
+        if (bk > 0 && BEVEL_2D[bk]) {
+          const bg = BEVEL_2D[bk]!;
+          const of = bevelOpenFloor(x, z, bk);
+          if (of !== f) {
+            const ax = px + bg.a[0] * PX,
+              az = pz + bg.a[1] * PX;
+            const bx = px + bg.b[0] * PX,
+              bz = pz + bg.b[1] * PX;
+            g.save();
+            g.beginPath();
+            g.moveTo(px + bg.cut[0] * PX, pz + bg.cut[1] * PX);
+            g.lineTo(ax, az);
+            g.lineTo(bx, bz);
+            g.closePath();
+            g.fillStyle = css(mul(floorBase(of), 0.985 + r * 0.03));
+            g.fill();
+            g.restore();
+
+            // Crisp 45° diagonal curb stone, dark ink edge, and shoulder stripe.
+            const isCurb =
+              (f === F.SIDEWALK && of === F.ASPHALT) ||
+              (f === F.ASPHALT && of === F.SIDEWALK) ||
+              (f === F.GRASS && of === F.ASPHALT);
+            g.save();
+            g.lineCap = 'butt';
+            if (isCurb) {
+              const sgn = f === F.ASPHALT ? 1 : -1; // points toward sidewalk/grass side
+              const ox = bg.nx * sgn * 2.5,
+                oz = bg.nz * sgn * 2.5;
+              g.strokeStyle = css(curbC(F.SIDEWALK));
+              g.lineWidth = 4.5;
+              g.beginPath();
+              g.moveTo(ax + ox, az + oz);
+              g.lineTo(bx + ox, bz + oz);
+              g.stroke();
+              g.strokeStyle = INKC + '0.72)';
+              g.lineWidth = 2;
+              g.beginPath();
+              g.moveTo(ax, az);
+              g.lineTo(bx, bz);
+              g.stroke();
+              // White shoulder line just inside the asphalt side.
+              const wx = -bg.nx * sgn * 3.5,
+                wz = -bg.nz * sgn * 3.5;
+              g.strokeStyle = 'rgba(244,240,228,0.68)';
+              g.lineWidth = 2;
+              g.beginPath();
+              g.moveTo(ax + wx, az + wz);
+              g.lineTo(bx + wx, bz + wz);
+              g.stroke();
+            } else {
+              g.strokeStyle = INKC + '0.45)';
+              g.lineWidth = 1.5;
+              g.beginPath();
+              g.moveTo(ax, az);
+              g.lineTo(bx, bz);
+              g.stroke();
+            }
+            g.restore();
+          }
+        }
       }
+    // Smooth Canvas2D curved spline roads (Idea 3): sidewalk band -> dark curb ink -> asphalt -> lane markings.
+    const lvSplines = splinesByLv[lv];
+    if (lvSplines.length) {
+      const traceSpline = (pts: readonly [number, number][]) => {
+        g.beginPath();
+        g.moveTo(pts[0][0] * PX, pts[0][1] * PX);
+        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0] * PX, pts[i][1] * PX);
+      };
+      const traceOffset = (
+        pts: readonly [number, number][],
+        nrms: readonly [number, number][],
+        off: number,
+      ) => {
+        g.beginPath();
+        g.moveTo((pts[0][0] + nrms[0][0] * off) * PX, (pts[0][1] + nrms[0][1] * off) * PX);
+        for (let i = 1; i < pts.length; i++)
+          g.lineTo((pts[i][0] + nrms[i][0] * off) * PX, (pts[i][1] + nrms[i][1] * off) * PX);
+      };
+      for (const ps of lvSplines) {
+        if (ps.maxX < cx0 - 1 || ps.minX > cx1 + 1 || ps.maxZ < cz0 - 1 || ps.minZ > cz1 + 1)
+          continue;
+        const { s: sp, normals: nrms } = ps;
+        const pts = sp.samples;
+        const swW = sp.sidewalkHalfW * 2 * PX;
+        const asW = sp.asphaltHalfW * 2 * PX;
+        g.save();
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        g.setLineDash([]);
+        // 1) Sidewalk outer band
+        if (sp.sidewalkHalfW > sp.asphaltHalfW) {
+          traceSpline(pts);
+          g.strokeStyle = INKC + '0.35)';
+          g.lineWidth = swW + 3;
+          g.stroke();
+          g.strokeStyle = css(floorBase(F.SIDEWALK));
+          g.lineWidth = swW;
+          g.stroke();
+          if (swW > 12) {
+            g.strokeStyle = css(mul(floorBase(F.SIDEWALK), 1.04));
+            g.lineWidth = swW - 8;
+            g.stroke();
+          }
+        }
+        // 2) Raised curb stone lip + dark curb ink edge
+        traceSpline(pts);
+        g.strokeStyle = css(curbC(F.SIDEWALK));
+        g.lineWidth = asW + 10;
+        g.stroke();
+        g.strokeStyle = INKC + '0.72)';
+        g.lineWidth = asW + 4;
+        g.stroke();
+        // 3) Smooth asphalt roadbed
+        g.strokeStyle = css(floorBase(F.ASPHALT));
+        g.lineWidth = asW;
+        g.stroke();
+        // 4) Crisp lane markings following the spline curve
+        // Shoulder edge lines on streets/avenues/highways
+        if (sp.preset !== 'alley' && sp.asphaltHalfW >= 2.0) {
+          const shOff = sp.asphaltHalfW - 0.18;
+          g.strokeStyle = 'rgba(244,240,228,0.68)';
+          g.lineWidth = 2;
+          traceOffset(pts, nrms, -shOff);
+          g.stroke();
+          traceOffset(pts, nrms, shOff);
+          g.stroke();
+        }
+        // Median / centerline
+        if (sp.median === 'double-yellow') {
+          g.strokeStyle = 'rgba(244,201,93,0.88)';
+          g.lineWidth = 2.2;
+          traceOffset(pts, nrms, -0.08);
+          g.stroke();
+          traceOffset(pts, nrms, 0.08);
+          g.stroke();
+        } else if (sp.median === 'barrier') {
+          traceSpline(pts);
+          g.strokeStyle = INKC + '0.68)';
+          g.lineWidth = 12;
+          g.stroke();
+          g.strokeStyle = css(mul(floorBase(F.CONCRETE), 1.08));
+          g.lineWidth = 8;
+          g.stroke();
+          g.strokeStyle = 'rgba(244,201,93,0.86)';
+          g.lineWidth = 2;
+          traceOffset(pts, nrms, -0.24);
+          g.stroke();
+          traceOffset(pts, nrms, 0.24);
+          g.stroke();
+        } else if (sp.preset !== 'alley' && sp.asphaltHalfW >= 2.0) {
+          g.strokeStyle = 'rgba(244,240,228,0.75)';
+          g.lineWidth = 2.2;
+          g.setLineDash([PX * 0.85, PX * 0.85]);
+          traceSpline(pts);
+          g.stroke();
+          g.setLineDash([]);
+        }
+        // Multi-lane dashed white dividers on avenues & highways
+        if (sp.preset === 'avenue' || sp.preset === 'highway' || sp.asphaltHalfW >= 3.5) {
+          const laneOff = sp.asphaltHalfW * 0.5;
+          g.strokeStyle = 'rgba(244,240,228,0.72)';
+          g.lineWidth = 2;
+          g.setLineDash([PX * 0.8, PX * 0.8]);
+          traceOffset(pts, nrms, -laneOff);
+          g.stroke();
+          traceOffset(pts, nrms, laneOff);
+          g.stroke();
+          g.setLineDash([]);
+        }
+        g.restore();
+        yield;
+      }
+    }
     // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,
     // empty stalls fill the rest of each bay row, drive aisles get yellow centre dashes, and pillars stay clear.
     // Skip tiles already covered by explicit `parking_bay` roadMarkings (shared/roads.ts buildParkingDeck) so lines never double-draw.
@@ -734,20 +1117,52 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     for (let z = cz0 - 1; z <= cz1; z++, yield)
       for (let x = cx0 - 1; x <= cx1; x++) {
         const f = floorOf(x, z);
-        if (f === F.NONE || f === F.WATER) continue;
+        const bk = bevelAt(x, z, lv);
         const px = x * PX,
           pz = z * PX,
           a = Math.round(PX * 0.11),
           b = Math.round(PX * 0.27);
+        if (f === F.NONE) {
+          // 45° diagonal contact shadow inside the walkable cut-open triangle of a bevelled wall cell.
+          if (bk > 0 && BEVEL_2D[bk]) {
+            const bg = BEVEL_2D[bk]!;
+            const ax = px + bg.a[0] * PX,
+              az = pz + bg.a[1] * PX;
+            const bx = px + bg.b[0] * PX,
+              bz = pz + bg.b[1] * PX;
+            g.save();
+            g.beginPath();
+            g.moveTo(px + bg.cut[0] * PX, pz + bg.cut[1] * PX);
+            g.lineTo(ax, az);
+            g.lineTo(bx, bz);
+            g.closePath();
+            g.clip();
+            g.lineCap = 'square';
+            for (const [w, alpha] of [
+              [b * 2, 0.13],
+              [a * 2, 0.17],
+            ] as const) {
+              g.strokeStyle = `rgba(20,12,44,${alpha})`;
+              g.lineWidth = w;
+              g.beginPath();
+              g.moveTo(ax, az);
+              g.lineTo(bx, bz);
+              g.stroke();
+            }
+            g.restore();
+          }
+          continue;
+        }
+        if (f === F.WATER) continue;
         for (const [w, alpha] of [
           [b, 0.13],
           [a, 0.17],
         ] as const) {
           g.fillStyle = `rgba(20,12,44,${alpha})`;
-          const l = wallish(x - 1, z),
-            rr = wallish(x + 1, z),
-            u = wallish(x, z - 1),
-            d = wallish(x, z + 1);
+          const l = wallish(x - 1, z, 0),
+            rr = wallish(x + 1, z, 1),
+            u = wallish(x, z - 1, 2),
+            d = wallish(x, z + 1, 3);
           if (l) g.fillRect(px, pz, w, PX);
           if (rr) g.fillRect(px + PX - w, pz, w, PX);
           if (u) g.fillRect(px + (l ? w : 0), pz, PX - (l ? w : 0) - (rr ? w : 0), w);
@@ -928,7 +1343,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
       for (let z = cz0; z < cz1; z++)
         for (let x = cx0; x < cx1; x++) {
           const f = floorOf(x, z);
-          if (f === F.NONE) continue;
+          if (f === F.NONE && !bevelAt(x, z, 0)) continue;
           const ax = x * T,
             az = z * T,
             bx = ax + T,
@@ -1086,7 +1501,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           bz1 = -1;
         for (let z = cz0; z < cz1; z++)
           for (let x = cx0; x < cx1; x++)
-            if (ctx.floorOf(x, z, lv) !== F.NONE) {
+            if (ctx.floorOf(x, z, lv) !== F.NONE || bevelAt(x, z, lv) > 0) {
               bx0 = Math.min(bx0, x);
               bz0 = Math.min(bz0, z);
               bx1 = Math.max(bx1, x + 1);
@@ -1103,7 +1518,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         const y = b.lv * STOREY;
         for (let z = b.z0; z < b.z1; z++)
           for (let x = b.x0; x < b.x1; x++) {
-            if (ctx.floorOf(x, z, b.lv) === F.NONE) continue;
+            if (ctx.floorOf(x, z, b.lv) === F.NONE && !bevelAt(x, z, b.lv)) continue;
             const ax = x * T,
               az = z * T,
               bx = ax + T,
@@ -1161,7 +1576,6 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
 
   // ------------------------------------------------- curbs, banks, lane dashes
   // Runs of edge cells are merged into long boxes; each goes to the prop batch of its chunk.
-  const curbC = (f: number) => mul(mix3(floorBase(f), [1, 1, 1], 0.28), 1.02);
   /** `y`: floor height of the storey the strip sits on. */
   let y = 0;
   const strip = (
@@ -1214,10 +1628,23 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           let start = -1,
             kind = 0;
           for (let i = 0; i <= M; i++) {
-            const a = i < M ? (horiz ? floorOf(i, j) : floorOf(j, i)) : F.NONE,
-              b = i < M ? (horiz ? floorOf(i, j + side) : floorOf(j + side, i)) : F.NONE;
-            const k = i < M ? edgeKind(a, b) : 0,
-              brk = i % CHUNK === 0;
+            const ax = horiz ? i : j,
+              az = horiz ? j : i;
+            const bx = horiz ? i : j + side,
+              bz = horiz ? j + side : i;
+            const a = i < M ? floorOf(ax, az) : F.NONE,
+              b = i < M ? floorOf(bx, bz) : F.NONE;
+            let k = i < M ? edgeKind(a, b) : 0;
+            // Skip 3D staircase curb boxes on spline-covered roads and bevelled curb tiles (Canvas2D draws smooth edges).
+            if (
+              k === 1 &&
+              (inSpline(ax, az, lv) ||
+                inSpline(bx, bz, lv) ||
+                bevelAt(ax, az, lv) > 0 ||
+                bevelAt(bx, bz, lv) > 0)
+            )
+              k = 0;
+            const brk = i % CHUNK === 0;
             if (start >= 0 && (k !== kind || brk)) {
               const e = (side > 0 ? j + 1 : j) * T,
                 lo = start * T,
@@ -1253,7 +1680,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const paint = rgb(0xe9e2c4);
   for (let z = 0; z < H; z++)
     for (let x = 0; x < W; x++) {
-      if (floorOf(x, z) !== F.ASPHALT) continue;
+      if (floorOf(x, z) !== F.ASPHALT || inSpline(x, z, 0)) continue;
       const u = run(x, z, 0, -1),
         d = run(x, z, 0, 1),
         l = run(x, z, -1, 0),

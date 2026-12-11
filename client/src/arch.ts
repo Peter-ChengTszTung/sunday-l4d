@@ -143,6 +143,98 @@ const DIRS = [
   [0, 1],
   [0, -1],
 ];
+const OPP = [1, 0, 3, 2];
+const S2 = Math.SQRT1_2;
+/**
+ * 45° bevelled wall geometry (mirrors `BEVEL` in shared/level.ts: 1=NW, 2=NE, 3=SW, 4=SE).
+ * Each entry names the cut-open corner; the solid wall is the opposite right-triangle prism.
+ * `a`/`b` are the diagonal hypotenuse endpoints in tile-local [0..1] coords (running along tangent `t = (-nz, nx)`),
+ * `c` is the solid right-angle corner, `cut` is the open corner, `[nx, nz]` is the outward diagonal normal,
+ * `cutMask` marks which `DIRS` sides are cut away, `openN` lists neighbor offsets on the cut side,
+ * and `stepA`/`stepB` are the diagonal neighbors past `a` and `b`.
+ */
+const BEVEL_GEO: ReadonlyArray<{
+  a: [number, number];
+  b: [number, number];
+  c: [number, number];
+  cut: [number, number];
+  nx: number;
+  nz: number;
+  cutMask: number;
+  openN: readonly [number, number][];
+  stepA: [number, number];
+  stepB: [number, number];
+} | null> = [
+  null,
+  // 1 = NW cut open -> solid SE triangle (NE, SE, SW)
+  {
+    a: [0, 1],
+    b: [1, 0],
+    c: [1, 1],
+    cut: [0, 0],
+    nx: -S2,
+    nz: -S2,
+    cutMask: (1 << 1) | (1 << 3),
+    openN: [
+      [-1, 0],
+      [0, -1],
+      [-1, -1],
+    ],
+    stepA: [-1, 1],
+    stepB: [1, -1],
+  },
+  // 2 = NE cut open -> solid SW triangle (NW, SW, SE)
+  {
+    a: [0, 0],
+    b: [1, 1],
+    c: [0, 1],
+    cut: [1, 0],
+    nx: S2,
+    nz: -S2,
+    cutMask: (1 << 0) | (1 << 3),
+    openN: [
+      [1, 0],
+      [0, -1],
+      [1, -1],
+    ],
+    stepA: [-1, -1],
+    stepB: [1, 1],
+  },
+  // 3 = SW cut open -> solid NE triangle (NW, NE, SE)
+  {
+    a: [1, 1],
+    b: [0, 0],
+    c: [1, 0],
+    cut: [0, 1],
+    nx: -S2,
+    nz: S2,
+    cutMask: (1 << 1) | (1 << 2),
+    openN: [
+      [-1, 0],
+      [0, 1],
+      [-1, 1],
+    ],
+    stepA: [1, 1],
+    stepB: [-1, -1],
+  },
+  // 4 = SE cut open -> solid NW triangle (NW, NE, SW)
+  {
+    a: [1, 0],
+    b: [0, 1],
+    c: [0, 0],
+    cut: [1, 1],
+    nx: S2,
+    nz: S2,
+    cutMask: (1 << 0) | (1 << 2),
+    openN: [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ],
+    stepA: [1, -1],
+    stepB: [-1, 1],
+  },
+];
 const WHITE: V3 = [1, 1, 1];
 /** One visible stretch of a wall face: absolute y0..y1, and what it looks out on. */
 interface Piece {
@@ -398,6 +490,32 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   /** Height of the ceiling over indoor node `n` above its floor: CEIL_H, lower under low walls, 0 where the room is open to the sky. */
   const ceilH = (n: number): number => ceilingUnder(caps[n]);
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
+  const bevelArr = (def as { bevel?: Uint8Array }).bevel;
+  /** Bevel kind (0..4) at node `nd`, inheriting from the wall stack's base storey if auto-continued upward. */
+  const bevelOf = (nd: number): number => {
+    if (!bevelArr) return 0;
+    const v = bevelArr[nd];
+    if (v) return v;
+    if (!wall[nd]) return 0;
+    const baseLv = Math.round(segBase[nd] / STOREY);
+    const k = (nd / WH) | 0;
+    return baseLv < k ? bevelArr[baseLv * WH + (nd % WH)] : 0;
+  };
+  const bevelCuts = (bk: number, di: number): boolean =>
+    bk > 0 && bk < BEVEL_GEO.length && (BEVEL_GEO[bk]!.cutMask & (1 << di)) !== 0;
+  /** First non-wall neighbor node adjacent to a bevel's cut-open corner, for sampling indoor/outdoor look. */
+  const bevelOpenNode = (x: number, z: number, k: number, bk: number): number => {
+    const bg = BEVEL_GEO[bk];
+    if (!bg) return -1;
+    for (const [ox, oz] of bg.openN) {
+      const nx = x + ox,
+        nz = z + oz;
+      if (!inb(nx, nz)) continue;
+      const nn = k * WH + nz * W + nx;
+      if (!wall[nn]) return nn;
+    }
+    return -1;
+  };
   /** Wall (or off the map) at tile (x,z) of storey k. */
   const wallAt = (x: number, z: number, k: number) => !inb(x, z) || wall[k * WH + z * W + x] === 1;
   // The highest an eye gets (top storey, including spectator/ride/lobby cameras up to the storey ceiling): wall tops above this are never seen from above.
@@ -557,6 +675,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
     for (let k = 0; k < levels; k++) {
       const nA = k * WH + c;
       if (!wall[nA]) continue;
+      if (bevelCuts(bevelOf(nA), di)) continue;
       const yb = k * STOREY,
         aTop = k === levels - 1 ? segTop[nA] : Math.min(segTop[nA], yb + STOREY),
         nB = k * WH + cb;
@@ -582,7 +701,9 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         });
         continue;
       }
-      if (wall[nB]) {
+      const bkB = wall[nB] ? bevelOf(nB) : 0;
+      const bBlocks = wall[nB] && !bevelCuts(bkB, OPP[di]);
+      if (bBlocks) {
         // Wall against wall: only the taller one's face above the lower one's top (maps with storeys).
         if (!multi || segTop[nB] >= aTop - 0.05) continue;
         p = {
@@ -595,11 +716,12 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           n: nA,
         };
       } else {
-        const f = look[nB];
-        if (isIndoor(f)) {
+        const sampleN = wall[nB] ? bevelOpenNode(bx, bz, k, bkB) : nB;
+        const f = sampleN >= 0 ? look[sampleN] : F.NONE;
+        if (isIndoor(f) && sampleN >= 0) {
           // Up to the room's ceiling. In a room open to the sky (walls too low to carry one: a flatcar's sides), to the top
           // of the wall and no higher.
-          const ch = ceilH(nB),
+          const ch = ceilH(sampleN),
             y1 = ch > 0 ? yb + ch : Math.min(yb + CEIL_H, aTop);
           if (y1 <= yb + 0.05) continue;
           p = { y0: yb, y1, nf: f, indoor: true, ground: true, roof: false, n: nA };
@@ -609,7 +731,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             y1: aTop,
             nf: f,
             indoor: false,
-            ground: def.floor[nB] !== F.NONE,
+            ground: sampleN >= 0 ? def.floor[sampleN] !== F.NONE : k === 0,
             roof: false,
             n: nA,
           };
@@ -677,6 +799,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         if (!anyWall) continue;
         if (multi) roofTops(x, z);
         if (tree[c]) crowns(x, z);
+        if (bevelArr) bevelPrisms(x, z);
         for (let di = 0; di < 4; di++)
           for (const piece of pieces(x, z, di)) {
             const [dx, dz] = DIRS[di];
@@ -1610,6 +1733,305 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         }
       }
     }
+    /** 45° triangular prism faces, ink strokes, and triangular roof caps for bevelled wall cells. */
+    function bevelPrisms(x: number, z: number): void {
+      const c = z * W + x;
+      // Collect vertical stretches for bevelled storeys on column (x, z), merging stacked outdoor storeys.
+      const stretches: {
+        y0: number;
+        y1: number;
+        bk: number;
+        n: number;
+        rn: number;
+        indoor: boolean;
+        ground: boolean;
+        roof: boolean;
+      }[] = [];
+      for (let k = 0; k < levels; k++) {
+        const nd = k * WH + c;
+        if (!wall[nd]) continue;
+        const bk = bevelOf(nd);
+        if (!bk || !BEVEL_GEO[bk]) continue;
+        const yb = k * STOREY;
+        const aTop = k === levels - 1 ? segTop[nd] : Math.min(segTop[nd], yb + STOREY);
+        if (aTop <= yb + 0.01) continue;
+        const rn = bevelOpenNode(x, z, k, bk);
+        const nf = rn >= 0 ? look[rn] : F.NONE;
+        const indoor = rn >= 0 && isIndoor(nf);
+        const ground = rn >= 0 ? def.floor[rn] !== F.NONE : k === 0;
+        let y1 = aTop;
+        if (indoor) {
+          const ch = ceilH(rn);
+          y1 = ch > 0 ? yb + ch : Math.min(yb + CEIL_H, aTop);
+          if (y1 <= yb + 0.05) continue;
+          // Triangular ceiling over the cut-open half of an indoor bevelled cell.
+          if (ch > 0 && !doorNode[nd]) {
+            const bg = BEVEL_GEO[bk]!;
+            const st = AREA_STYLES[area[rn]];
+            const kindOf: CeilKind = st.ceil ?? (nf === F.WOOD ? 'timber' : 'tile');
+            const cl = CEILING[kindOf];
+            const cc = mix3(
+              rgb(st.ceilColor ?? cl.color ?? CEIL_TINT[nf] ?? 0xbcb8d4),
+              rgb(theme.fog),
+              kindOf === 'tile' && nf === F.INTERIOR ? 0.12 : cl.fog,
+            );
+            const yq =
+              ch < CEIL_H ? yb + ch : multi && k + 1 < levels ? yb + CEIL_H - 0.03 : yb + CEIL_H;
+            const ua = (cl.cell + 1 / 128) / CEIL_CELLS;
+            const ub = (cl.cell + 1 - 1 / 128) / CEIL_CELLS;
+            const pts: [number, number][] = [bg.cut, bg.a, bg.b];
+            const baseIdx = ceil.pos.length / 3;
+            for (const [ux, uz] of pts) {
+              ceil.pos.push((x + ux) * T, yq, (z + uz) * T);
+              ceil.nor.push(0, -1, 0);
+              ceil.col.push(cc[0], cc[1], cc[2]);
+              ceil.uv.push(ux ? ub : ua, z + uz);
+            }
+            // Wind to face -Y (downward).
+            const [p0, p1, p2] = pts;
+            const crossY = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]);
+            if (crossY > 0) ceil.idx.push(baseIdx, baseIdx + 1, baseIdx + 2);
+            else ceil.idx.push(baseIdx, baseIdx + 2, baseIdx + 1);
+          }
+        }
+        const last = stretches[stretches.length - 1];
+        if (
+          last &&
+          last.bk === bk &&
+          !last.indoor &&
+          !indoor &&
+          !ground &&
+          Math.abs(last.y1 - yb) < 0.01 &&
+          segBase[last.n] === segBase[nd]
+        ) {
+          last.y1 = y1;
+        } else {
+          stretches.push({ y0: yb, y1, bk, n: nd, rn, indoor, ground, roof: false });
+        }
+      }
+      for (const s of stretches) s.roof = s.y1 >= segTop[s.n] - 0.01;
+
+      const diagCont = (nx: number, nz: number, bk: number, y0: number, y1: number): boolean => {
+        if (!inb(nx, nz)) return false;
+        const k = Math.max(0, Math.min(levels - 1, Math.round(y0 / STOREY)));
+        const nn = k * WH + nz * W + nx;
+        return wall[nn] === 1 && bevelOf(nn) === bk && Math.abs(segTop[nn] - y1) < 0.05;
+      };
+
+      for (const s of stretches) {
+        const bg = BEVEL_GEO[s.bk]!;
+        const yb = s.y0,
+          h = s.y1 - yb,
+          kind = def.wallKind[s.n];
+        const nx = bg.nx,
+          nz = bg.nz,
+          n3: V3 = [nx, 0, nz];
+        const tx = -nz,
+          tz = nx;
+        const mx = (x + 0.5) * T,
+          mz = (z + 0.5) * T;
+        const HL = T * S2; // half-length of diagonal (sqrt(2) m)
+        const P = (u: number, y: number, o = 0): [number, number, number] => [
+          mx + tx * u + nx * o,
+          yb + y,
+          mz + tz * u + nz * o,
+        ];
+        const dRect = (
+          col: V3,
+          u0: number,
+          u1: number,
+          y0: number,
+          y1: number,
+          o = 0,
+          c2: V3 = col,
+        ) => {
+          poly(walls, [P(u1, y0, o), P(u0, y0, o), P(u0, y1, o), P(u1, y1, o)], n3, [
+            col,
+            col,
+            c2,
+            c2,
+          ]);
+        };
+        const dLit = (col: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => {
+          quad(flat, col, null, [
+            ...P(u1, y0, o),
+            ...P(u0, y0, o),
+            ...P(u0, y1, o),
+            ...P(u1, y1, o),
+          ]);
+        };
+        const dInk = (u0: number, y0: number, u1: number, y1: number, o = 0.02, t = 0.018) => {
+          const p0 = P(u0, y0, o),
+            p1 = P(u1, y1, o);
+          slant(ink, p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], t);
+        };
+        const ax = (x + bg.a[0]) * T,
+          az = (z + bg.a[1]) * T;
+        const bx = (x + bg.b[0]) * T,
+          bz = (z + bg.b[1]) * T;
+        const cx = (x + bg.c[0]) * T,
+          cz = (z + bg.c[1]) * T;
+
+        // Vertical ink edges at diagonal endpoints (omitted where smoothly continuing into another bevelled cell).
+        const contA = diagCont(x + bg.stepA[0], z + bg.stepA[1], s.bk, yb, s.y1);
+        const contB = diagCont(x + bg.stepB[0], z + bg.stepB[1], s.bk, yb, s.y1);
+        if (!contA) beam(ink, ax, yb, az, ax, s.y1, az, 0.022);
+        if (!contB) beam(ink, bx, yb, bz, bx, s.y1, bz, 0.022);
+        // Base ink line along diagonal.
+        dInk(-HL, 0.02, HL, 0.02, 0.01, 0.022);
+
+        if (s.indoor && s.rn >= 0) {
+          const st = AREA_STYLES[area[s.rn]];
+          const col = roomColor(s.rn);
+          const lo = st.wallLo !== undefined ? rgb(st.wallLo) : null;
+          const trim =
+            st.rail !== undefined
+              ? rgb(st.rail)
+              : look[s.rn] === F.SAFE
+                ? rgb(0xfff1c9)
+                : mix3(col, WHITE, 0.5);
+          const skirt = mul(mix3(lo ?? col, rgb(0x2a2440), 0.6), 0.9);
+          const hd = Math.min(1.1, h - 0.16),
+            ht = Math.min(1.26, h),
+            crownY = h - ht > 0.9 ? h - 0.4 : h;
+          dRect(skirt, -HL, HL, 0, 0.2, 0.01);
+          if (lo) dRect(mul(lo, 0.86), -HL, HL, 0.2, hd, 0, lo);
+          else dRect(mul(col, 0.66), -HL, HL, 0.2, hd, 0, mul(col, 0.74));
+          dRect(trim, -HL, HL, hd, ht);
+          if (h > ht) dRect(mul(col, 0.9), -HL, HL, ht, crownY, 0, col);
+          if (crownY < h) dRect(mul(col, 0.7), -HL, HL, crownY, h);
+          dInk(-HL, 0.2, HL, 0.2, 0.02, 0.012);
+          dInk(-HL, hd, HL, hd, 0.015, 0.01);
+          if (h > ht) dInk(-HL, ht, HL, ht, 0.015, 0.01);
+          if (crownY < h) dInk(-HL, crownY, HL, crownY, 0.015, 0.01);
+          dInk(-HL, h, HL, h, 0.01, 0.022);
+        } else {
+          const col =
+            kind === WALL.BUILDING
+              ? facadeColor(s.n, x, z)
+              : rgb(
+                  WALL_COLOR[kind][
+                    Math.floor(
+                      hash2(Math.floor(x / 3) + 91, Math.floor(z / 3) + 17) *
+                        WALL_COLOR[kind].length,
+                    )
+                  ],
+                );
+          const shade0 = yb > 0 ? 0.72 + 0.28 * Math.min(1, yb / s.y1) : 0.72;
+          if (kind === WALL.BUILDING) {
+            if (s.ground) {
+              dRect(mul(col, 0.5), -HL, HL, 0, 0.35);
+              dRect(mul(col, 0.72), -HL, HL, 0.35, h, 0, col);
+              dInk(-HL, 0.35, HL, 0.35, 0.014, 0.01);
+            } else {
+              dRect(mul(col, shade0), -HL, HL, 0, h, 0, col);
+            }
+            if (s.roof && h >= 2.5) {
+              // Diagonal cornice lip matching axis-aligned buildings.
+              const top = mix3(col, WHITE, 0.3);
+              const out = 0.14;
+              const yLo = h - 0.42,
+                yHi = h + 0.006;
+              dRect(top, -HL, HL, yLo, yHi, out);
+              poly(
+                walls,
+                [P(HL, yHi, 0), P(-HL, yHi, 0), P(-HL, yHi, out), P(HL, yHi, out)],
+                [0, 1, 0],
+                top,
+              );
+              poly(
+                walls,
+                [P(-HL, yLo, 0), P(HL, yLo, 0), P(HL, yLo, out), P(-HL, yLo, out)],
+                [0, -1, 0],
+                mul(top, 0.75),
+              );
+              dRect(mul(col, 0.6), -HL, HL, h - 0.72, h - 0.6, 0.012);
+              dInk(-HL, h, HL, h, out, 0.022);
+              dInk(-HL, yLo, HL, yLo, out, 0.014);
+            } else {
+              if (s.roof && h >= 0.6) {
+                const top = mix3(col, WHITE, 0.3);
+                const out = 0.06;
+                const yLo = h - 0.14,
+                  yHi = h + 0.006;
+                dRect(top, -HL, HL, yLo, yHi, out);
+                poly(
+                  walls,
+                  [P(HL, yHi, 0), P(-HL, yHi, 0), P(-HL, yHi, out), P(HL, yHi, out)],
+                  [0, 1, 0],
+                  top,
+                );
+                dInk(-HL, h, HL, h, out, 0.022);
+              } else {
+                dInk(-HL, h, HL, h, 0.01, 0.022);
+              }
+            }
+            // Upper windows on tall chamfered building corners.
+            const fac = facadeOf[s.n] >= 0 ? facades[facadeOf[s.n]] : null;
+            if (!fac?.blank && !fac?.boxes && !fac?.logs && h >= 4.2) {
+              let firstRow = 2.7;
+              if (yb > 0) {
+                let gy = 2.7 + 2.3 * Math.ceil((yb + 0.7 - 2.7) / 2.3) - yb;
+                while (gy < firstRow - 0.01) gy += 2.3;
+                firstRow = gy;
+              }
+              const wh = 1.2;
+              for (let y = firstRow, row = 0; y + wh < h - 0.75; y += 2.3, row++) {
+                const on = hash2(x * 7 + s.bk * 3 + row * 11, z * 13 + row) < 0.2 * night;
+                dLit(
+                  rgb(
+                    on
+                      ? WINDOW_LIT[Math.floor(hash2(x + row, z + s.bk) * WINDOW_LIT.length)]
+                      : WINDOW_DARK,
+                  ),
+                  -0.55,
+                  0.55,
+                  y,
+                  y + wh,
+                );
+                if (!on) dLit(rgb(0x3d3670), -0.55, 0.55, y + wh * 0.55, y + wh, 0.034);
+                dInk(-0.55, y, 0.55, y, 0.035, 0.016);
+                dInk(-0.55, y + wh, 0.55, y + wh, 0.035, 0.016);
+                dInk(-0.55, y, -0.55, y + wh, 0.035, 0.016);
+                dInk(0.55, y, 0.55, y + wh, 0.035, 0.016);
+                dInk(-0.55, y + wh * 0.55, 0.55, y + wh * 0.55, 0.035, 0.01);
+              }
+            }
+          } else {
+            dRect(mul(col, shade0), -HL, HL, 0, h, 0, col);
+            dInk(-HL, h, HL, h, 0.01, 0.022);
+            if (kind === WALL.HEDGE) dRect(mul(col, 1.18), -HL, HL, Math.max(0, h - 0.5), h, 0.012);
+          }
+        }
+
+        // Triangular roof cap at the top of this bevelled wall stack.
+        if (s.roof) {
+          const topY = segTop[s.n];
+          const kTop = Math.min(levels - 1, Math.floor(Math.max(0, topY - 0.01) / STOREY));
+          const blockedAbove =
+            kTop + 1 < levels &&
+            !def.air[(kTop + 1) * WH + c] &&
+            topY >= (kTop + 1) * STOREY - 0.01;
+          if (!blockedAbove) {
+            const roofCol =
+              kind === WALL.BUILDING
+                ? mix3(facadeColor(s.n, x, z), rgb(ROOF_C), 0.88)
+                : mul(TOP_COLOR[kind] ?? rgb(WALL_COLOR[kind][0]), 0.94);
+            poly(
+              walls,
+              [
+                [ax, topY, az],
+                [bx, topY, bz],
+                [cx, topY, cz],
+              ],
+              [0, 1, 0],
+              roofCol,
+            );
+          }
+        }
+      }
+    }
+
     /** Flat roofs on the wall stacks of column (x,z) that end in open air low enough to be looked down on. */
     function roofTops(x: number, z: number): void {
       const c = z * W + x;
@@ -1617,6 +2039,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         const nd = k * WH + c;
         if (!wall[nd] || (k + 1 < levels && wall[nd + WH] && segBase[nd + WH] === segBase[nd]))
           continue; // not the top of its stack
+        if (bevelOf(nd) > 0) continue; // bevelPrisms emits its triangular roof cap
         const t = segTop[nd];
         if (t > eyeMax || (k + 1 < levels && !def.air[nd + WH] && t >= (k + 1) * STOREY - 0.01))
           continue; // out of sight, or something stands on it
