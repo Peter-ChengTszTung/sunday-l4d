@@ -224,6 +224,16 @@ export function build() {
   b.carve(2, 40, X_AB - 1, 57, F.ASPHALT);
   b.paint(2, 40, X_AB - 1, 42, F.CONCRETE);
   b.paint(2, 56, X_AB - 1, 57, F.CONCRETE);
+  // Concrete viaduct deck transitions: expansion-joint span, mid-viaduct crossover slab, Exit 11 gantry & Pump 4
+  // HGV diesel apron, truck-park exit merge apron, and east abutment approach slab.
+  for (const [x0, x1] of [
+    [37, 39],
+    [76, 81],
+    [118, 129],
+    [186, 192],
+    [229, X_AB - 1],
+  ] as const)
+    b.paint(x0, 43, x1, 55, F.CONCRETE);
   b.roadMarking({ kind: 'median', lv: 1, x0: 6, z0: 46, x1: X_AB - 6, z1: 46, axis: 'x' });
   b.roadMarking({ kind: 'median', lv: 1, x0: 6, z0: 53, x1: X_AB - 6, z1: 53, axis: 'x' });
   b.label('ROUTE 9', 44, 44.5, 24, CREAM, E);
@@ -885,6 +895,10 @@ export function build() {
   b.carve(X_AB + 20, 40, TX - 15, 50, F.ASPHALT);
   b.paint(X_AB, 40, TX - 15, 42, F.CONCRETE);
   b.paint(X_AB + 20, 49, TX - 15, 50, F.DIRT); // the verge at the foot of the south bank
+  // Cutting concrete slabs: east abutment approach, culvert/HGV lay-by by Lou's lorry, and highways depot gate apron.
+  b.paint(X_AB, 43, X_AB + 3, 55, F.CONCRETE);
+  b.paint(X_AB + 37, 43, X_AB + 45, 48, F.CONCRETE);
+  b.paint(D0 + 27, 43, D0 + 39, 48, F.CONCRETE);
   b.roadMarking({ kind: 'median', lv: 1, x0: X_AB + 2, z0: 46, x1: TX - 18, z1: 46, axis: 'x' });
   b.label('MAPLE CUTTING', X_AB + 8, 44.5, 20, CREAM, E);
   // Halfway up the cutting, the highways authority's distance sign (story, not a fork).
@@ -1001,7 +1015,7 @@ export function build() {
   b.waysign('board', D0 + 22, 35, N, { text: 'SALT DOME', color: DEPOT });
 
   // ---- The portal apron (storey 1) at the head of the cutting: x TX-14..TX-1, z 40-52.
-  b.carve(TX - 14, 40, TX - 1, 52, F.ASPHALT);
+  b.carve(TX - 14, 40, TX - 1, 52, F.CONCRETE);
   b.label('MAPLE TUNNEL', TX - 6, 47.5, 20, CREAM, E);
   b.lamp(TX - 13, 51);
   // The fan house stair, cut into the north wall beside the station: a 2-wide flight up to the roof (storey 2).
@@ -1140,17 +1154,28 @@ export function build() {
     floor: F.CONCRETE,
     dressing: 'industrial',
   });
-  lay.road({
+  // Inside the roadworks compound (x 92..151): compacted dirt haul track across the concrete yard.
+  b.paint(92, 47, 150, 50, F.DIRT);
+  // Flats Road east of the compound gate (x 152..191): curved spline street weaving between the viaduct piers.
+  lay.splineRoad({
     id: 'flats_road',
-    axis: 'x',
-    from: 92,
-    to: 191,
-    at: 48,
     lv: 0,
+    points: [
+      [152, 47.5],
+      [160, 48.0],
+      [166, 51.0],
+      [176, 46.0],
+      [184, 48.5],
+      [191, 49.0],
+    ],
     preset: 'street',
-    sidewalk: [0, 0],
+    asphaltHalfW: 2.2,
+    sidewalkHalfW: 2.2,
     median: 'double-yellow',
     lampsEvery: 0,
+    trees: false,
+    guardrail: false,
+    smoothBuildingEdges: false,
   });
   // Pillar rows (piers), clear of the compound's buildings and the ways through.
   for (const x of [106, 118, 130, 158, 170, 182]) {
@@ -1263,7 +1288,7 @@ export function build() {
   // The compound fence and its gate; the site board.
   b.fill(152, 40, 152, 57);
   b.walls(152, 40, 152, 57, WALL.FENCE, 2.2);
-  b.carve(152, 46, 152, 49, F.ASPHALT);
+  b.carve(152, 46, 152, 49, F.CONCRETE);
   b.note(
     154,
     45,
@@ -1280,18 +1305,9 @@ export function build() {
     [97, 52],
   ] as const)
     b.lamp(x, z);
-  // Compound roadworks S-chicane (breaks 200 m Flats Road corridor inside the compound, >= 2-tile Brute lanes)
-  b.prop('crate', 130, 46, 1, 1);
-  b.prop('crate', 130, 47, 1, 1);
-  b.prop('crate', 138, 48, 1, 1);
-  b.prop('crate', 138, 49, 1, 1);
-  // Flats Road east of the compound: pillars, and the roadworks' yellow DIVERSION weave (opaque crates back the barriers).
+  // Flats Road east of the compound: pillars, and the roadworks' yellow DIVERSION weave.
   for (const z of [44, 46, 48]) b.prop('barrier', 166, z, 1, 2, { color: HIVIS });
-  b.prop('crate', 165, 46, 1, 1);
-  b.prop('crate', 165, 47, 1, 1);
   for (const z of [47, 49, 51]) b.prop('barrier', 176, z, 1, 2, { color: HIVIS });
-  b.prop('crate', 177, 48, 1, 1);
-  b.prop('crate', 177, 49, 1, 1);
   b.label('DIVERSION', 172, 48.5, 14, YEL, WEST);
   b.label('FLATS ROAD', 186, 49, 14, CREAM, WEST);
   // 5.6: off the landing yard north under the deck (not the haul road), west onto Flats Road, through the weave.
@@ -1462,94 +1478,25 @@ export function build() {
   // row, right down the exit lane through the exit barrier, left onto Route 9, east over the last spans and up the
   // cutting to the depot gate (LEG2). The last stretch to the west portal's barrier is never driven on screen: the step
   // that closes the station door parks the bus there (PARK). Every corner is an arc of 22.5-degree steps.
-  // Viaduct highway wrecks & smooth escort bus S-weaves (breaks 402 m & 222 m corridors into <= 118 m stretches;
-  // every weave keeps >= 1 tile clear on both sides of the bus track for checkCh5 laneBlock).
-  // 2A. West Viaduct (x=74..92): weave bus south around jack-knifed wreck in lane 1 (x=82..83, z=43..45)
-  //     plus south-lane wrecks at x=60, x=97 (east of hide 94,46), and x=112 where the bus runs on z=44.5.
-  b.clearPropsIn(74, 46, 92, 48, 1, (p) => p.type === 'car');
-  b.clearPropsIn(81, 49, 88, 49, 1, (p) => p.type === 'barrier');
-  b.prop('van', 82, 43, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
-  b.prop('crate', 83, 43, 1, 1);
-  b.prop('crate', 83, 44, 1, 1);
-  b.prop('crate', 83, 45, 1, 1);
-  for (const x of [60, 97, 112]) {
-    b.prop('crate', x, 46, 1, 1);
-    b.prop('crate', x, 48, 1, 1);
-    b.prop('crate', x, 49, 1, 1);
-  }
-  // 2B. Closed Span (x=151..191, bus detours via truck park): road-closed lorry barricade at x=182..183 (clear of hide 180,46 & bus arc 188.5)
-  b.clearPropsIn(182, 46, 185, 50, 1, (p) => p.type === 'car');
-  b.prop('truck', 182, 43, 2, 5, { color: HIVIS });
-  b.prop('crate', 182, 48, 1, 1);
-  b.prop('crate', 182, 49, 1, 1);
-  // 2C. Last Spans (x=229..247): weave bus south around a jack-knifed wreck at x=237..238, z=43..45
-  b.clearPropsIn(229, 46, 247, 48, 1, (p) => p.type === 'car');
-  b.prop('van', 237, 43, 1, 3, { rot: S, look: 'van_kit', skin: 'dreamwell' });
-  b.prop('crate', 238, 43, 1, 1);
-  b.prop('crate', 238, 44, 1, 1);
-  b.prop('crate', 238, 45, 1, 1);
-  b.prop('crate', 213, 46, 1, 1);
-  b.prop('crate', 213, 47, 1, 1);
-  b.prop('crate', 213, 48, 1, 1);
-  b.prop('crate', 213, 49, 1, 1);
-  // Break the south jam shoulder (z=51..55, x=195..251, 114 m) well clear of the bus track
-  b.prop('van', 222, 51, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
-  b.prop('crate', 222, 54, 1, 1);
-  b.prop('crate', 222, 55, 1, 1);
-  // 2D. Maple Cutting (x=283..301, east of Lou's lorry, west of hide 302,47): weave bus south around wreck at x=291..292
-  b.clearPropsIn(283, 46, 300, 48, 1, (p) => p.type === 'car');
-  b.prop('van', 291, 43, 1, 3, { rot: S, look: 'van_kit', skin: 'police' });
-  b.prop('crate', 292, 43, 1, 1);
-  b.prop('crate', 292, 44, 1, 1);
-  b.prop('crate', 292, 45, 1, 1);
-  b.prop('crate', 265, 46, 1, 1);
-  b.prop('crate', 265, 47, 1, 1);
-  b.prop('crate', 265, 48, 1, 1);
-  b.prop('crate', 311, 46, 1, 1);
-  b.prop('crate', 311, 47, 1, 1);
-  b.prop('crate', 311, 48, 1, 1);
-  // 2E. Truck Park outer row (x=151..191, z=8..10, 82 m): one crate pair breaks the 82 m lane
-  b.prop('crate', 170, 8, 1, 1);
-  b.prop('crate', 174, 10, 1, 1);
-
-  /** Smooth cosine S-weave along x (<= 18 deg per vertex so the bus never snaps): shifts from z=44.5 to z=47.5 across [x0..x1]. */
-  const weaveSouth = (x0: number, x1: number): [number, number][] => [
-    [x0, 44.5],
-    [x0 + 1.5, 44.94],
-    [x0 + 3, 46.0],
-    [x0 + 4.5, 47.06],
-    [x0 + 6, 47.5],
-    [x1 - 6, 47.5],
-    [x1 - 4.5, 47.06],
-    [x1 - 3, 46.0],
-    [x1 - 1.5, 44.94],
-    [x1, 44.5],
-  ];
   const DGX = DG + 0.5;
-  const leg1Track: [number, number][] = [
+  const track: [number, number][] = [
     [18.5, 41.5],
     [22.5, 41.5],
     [26.5, 42.5],
     [30.5, 44.5],
-    ...weaveSouth(74.5, 92.5),
     [127.5, 44.5],
-  ];
-  const track: [number, number][] = [
-    ...leg1Track,
     ...arc(131.5, 40.5, 4, Math.PI / 2, 0, 4),
     ...arc(139.5, 37.5, 4, Math.PI, 1.5 * Math.PI, 4),
     ...arc(184.5, 37.5, 4, 1.5 * Math.PI, 2 * Math.PI, 4),
     ...arc(192.5, 40.5, 4, Math.PI, Math.PI / 2, 4),
-    ...weaveSouth(229.5, 247.5),
-    ...weaveSouth(283.5, 300.5),
     [DGX, 44.5],
     [TX - 4.5, 44.5],
   ];
-  const cleanTrack = track.filter(
-    (p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 0.01,
+  const bus = b.vehicle(
+    'bus',
+    track.filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 0.01),
   );
-  const bus = b.vehicle('bus', cleanTrack);
-  const LEG1 = cleanTrack.findIndex((p) => p[0] === 127.5 && p[1] === 44.5),
+  const LEG1 = 4,
     PARK = b.vehicles[bus].track.length - 1,
     LEG2 = PARK - 1;
 
