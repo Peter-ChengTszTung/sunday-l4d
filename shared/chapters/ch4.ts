@@ -568,17 +568,13 @@ export function build() {
     else b.prop('car', x, z, 2, 1, { color: CARS[c], look: 'car_kit', skin: { body: CARS[c] } });
   }
   b.prop('van', 58, 33, 2, 1, { color: 0xffffff, look: 'van_kit', skin: 'dreamwell' });
-  // Sightline-breaking suburban S-chicanes on Maple Loop (splits 218 m corridor into blocks <= 78 m, >= 2-tile Brute lanes)
-  // West chicane (x38..42, clear of alarm car 34,29 and crosswalk 24)
-  b.prop('van', 38, 29, 1, 3, { rot: S, look: 'van_kit', skin: 'delivery' });
-  b.prop('crate', 38, 32, 1, 1);
-  b.prop('crate', 42, 31, 1, 1);
-  b.prop('van', 42, 32, 1, 3, { rot: N, look: 'van_kit', skin: 'police' });
-  // East chicane (x74..78, past School Zone crosswalk 70 and clear of car 80,34)
-  b.prop('van', 74, 29, 1, 3, { rot: S, look: 'van_kit', skin: 'dreamwell' });
-  b.prop('crate', 74, 32, 1, 1);
-  b.prop('crate', 78, 31, 1, 1);
-  b.prop('van', 78, 32, 1, 3, { rot: N, look: 'van_kit', skin: 'ambulance' });
+  // Raised concrete neighborhood crosswalk tables and Hollow Green traffic-calming median
+  // (breaks Maple Loop into <= 52 m suburban blocks while keeping >= 2-tile Brute lanes)
+  b.paint(23, 29, 26, 34, F.CONCRETE); // Station / Hollow Mart crosswalk table
+  b.paint(45, 29, 48, 34, F.CONCRETE); // Hollow Green park crossing plaza
+  b.paint(46, 31, 47, 32, F.GRASS);
+  b.prop('bush', 46, 31);
+  b.paint(69, 29, 72, 34, F.CONCRETE); // School Zone raised crossing table
   for (const x of [18, 32, 46, 60, 74, 88]) {
     b.lamp(x, x % 28 === 4 ? 28.6 : 35.4);
   }
@@ -605,11 +601,13 @@ export function build() {
     b.pick('medkit', x, z);
   }
   b.carve(99, 24, 133, 40, F.ASPHALT);
+  b.paint(99, 29, 101, 34, F.CONCRETE); // cul-de-sac entry apron
   b.fill(131, 24, 133, 25);
   b.fill(132, 26, 133, 26);
   b.fill(131, 39, 133, 40);
   b.fill(132, 38, 133, 38);
-  b.carve(112, 30, 120, 34, F.GRASS); // turning island
+  b.carve(111, 29, 121, 35, F.SIDEWALK); // curbed turning island
+  b.carve(112, 30, 120, 34, F.GRASS);
   b.prop('tree', 116, 32);
   b.prop('bush', 113, 31);
   b.prop('bush', 119, 33);
@@ -674,21 +672,26 @@ export function build() {
   }
   // The street.
   b.carve(124, 41, 128, 83, F.ASPHALT);
-  b.roadMarking({ kind: 'median', lv: 0, x0: 126, z0: 42, x1: 126, z1: 82, axis: 'z' });
+  b.paint(124, 40, 128, 41, F.CONCRETE); // Birch Court entry crosswalk apron
+  b.roadMarking({ kind: 'median', lv: 0, x0: 126, z0: 42, x1: 126, z1: 62, axis: 'z' });
+  b.roadMarking({ kind: 'median', lv: 0, x0: 126, z0: 67, x1: 126, z1: 82, axis: 'z' });
   b.label('BIRCH COURT', 126, 50, 16, PEACH, N);
   b.prop('car', 124, 60, 1, 2, { color: CARS[5], look: 'car_kit', skin: { body: CARS[5] } });
   b.prop('car', 128, 73, 1, 2, { color: CARS[4], look: 'car_kit', skin: { body: CARS[4] } });
-  // Mid-street S-chicane breaking the 158 m Birch Court sightline while preserving >= 2-tile Brute lanes
-  b.prop('van', 124, 64, 3, 1, { rot: E, look: 'van_kit', skin: 'delivery' });
-  b.prop('van', 126, 68, 3, 1, { rot: WEST, look: 'van_kit', skin: 'police' });
+  // Mid-street neighborhood crosswalk plaza with planter island (>= 2-tile Brute lanes on both sides)
+  b.paint(124, 63, 128, 66, F.CONCRETE);
+  b.paint(126, 64, 126, 65, F.GRASS);
+  b.prop('bush', 126, 64);
   for (const z of [46, 60, 74]) b.lamp(z === 60 ? 128.6 : 123.4, z);
   // Birch Court bulb.
   b.carve(118, 84, 146, 102, F.ASPHALT);
+  b.paint(124, 83, 128, 84, F.CONCRETE); // bulb entry threshold
   b.fill(144, 84, 146, 85);
   b.fill(145, 86, 146, 86);
   b.fill(144, 101, 146, 102);
   b.fill(145, 100, 146, 100);
   b.fill(118, 101, 119, 102);
+  b.carve(127, 89, 137, 97, F.SIDEWALK); // curbed turning island
   b.carve(128, 90, 136, 96, F.GRASS);
   b.prop('tree', 132, 93);
   b.prop('bush', 129, 91);
@@ -1749,7 +1752,9 @@ export function build() {
   // ------------------------------------------------------------------
   b.carve(91, 178, 97, 244, F.GRASS);
   b.carve(92, 178, 96, 244, F.ASPHALT);
-  b.roadMarking({ kind: 'median', lv: 0, x0: 94, z0: 179, x1: 94, z1: 239, axis: 'z' });
+  b.paint(92, 207, 96, 209, F.CONCRETE); // Mill Row / Lumber Yard crosswalk apron
+  b.roadMarking({ kind: 'median', lv: 0, x0: 94, z0: 179, x1: 94, z1: 206, axis: 'z' });
+  b.roadMarking({ kind: 'median', lv: 0, x0: 94, z0: 210, x1: 94, z1: 239, axis: 'z' });
   b.carve(92, 240, 99, 244, F.ASPHALT); // the bend into the yard gate
   b.label('MILL ROAD', 94, 186, 14, PEACH, N);
   // Nobody lies down south of the truck: the Bell doesn't carry to the flats.
@@ -2115,6 +2120,7 @@ export function build() {
   //   z196   CCCCCC.<<<<<<<  service lane                 C lane C spawns (Bridge Road)
   // ------------------------------------------------------------------
   b.carve(133, 164, 158, 178, F.ASPHALT);
+  b.paint(131, 164, 134, 176, F.CONCRETE); // checkpoint plaza west entry apron
   b.paint(133, 177, 158, 178, F.SIDEWALK);
   lay.zone('bridge_park', {
     x: 134,
