@@ -174,7 +174,8 @@ export const finishes = /* glsl */ `
         float cell=floor(vC.b*255.+.5);
         vec2 band=vec2(mod(cell,8.),floor(cell/8.));
         float filmGate=float(cell==${inkplate.feature}.);
-        vec2 scale=vec2(filmGate>.0?5.:(tube?2.:1.),1.);
+        bool beacon=cell==${inkplate.dispatch}.;
+        vec2 scale=vec2(filmGate>.0?5.:(tube||beacon?2.:1.),1.);
         vec2 st=vC.rg;
         vec4 grainPrint=texture2D(uAggregate,st*.79+vLot);
         // The same instanced door carries a different address at each plot.
@@ -214,7 +215,7 @@ export const finishes = /* glsl */ `
             emit=(1.22+.076*sin(87.*uTime))*vignette*flutter;
             strength=.067;rough=.93;dirt=0.;
           }
-          if(cell>=32.&&cell<=35.){emit=.67;coat=.46;rough=.246;dirt*=.21;}
+          if(beacon||(cell>=32.&&cell<=35.)){emit=.67;coat=.46;rough=.246;dirt*=.21;}
         }
       #endif
       }else if(tag==${M.marker}.){

@@ -55,6 +55,7 @@ import { shopping } from './shopfloor';
 import { displays, windowModel, tailors } from './dummies';
 import { lookingGlass, glassCase } from './silverwork';
 import { support, upper, bases } from './columns';
+import { clock, socle, fish, signalTower } from './landmarks';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -111,6 +112,10 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(socle, 0x80644c, 8.4, 2.059, 0.331, 0.174),
+  view(clock, 0xa6927b, 18, 4.76, 0.341, 0.159),
+  view(fish, 0x537766, 12, 3.674, 0.33, 0.072),
+  view(signalTower, 0xe3ddc4, 28.71, 9.622, 0.337, 0.134),
   ...upper.map((bp, i) => view(bp, bases[i], 6.698, 2.041, 0.413, 0.127)),
   ...[0, 1, 2].map((k) => view(glassCase(k), 0x5a3432, 4.451, 1.28, 0.376, 0.107)),
   ...displays.map((bp, i) => view(bp, i ? 0x907e89 : 0x839992, 2.919, 0.975, 0.359, 0.054)),

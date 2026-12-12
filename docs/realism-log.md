@@ -420,3 +420,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected 20 fixed torch-lit views in column0 and column1, isolated pieces in piers1 and the second parking level from 14.3 m in towers0/level2. All were readable. The old clock tower covers the support in the middle of the plaza. Next pass will address that tower.
 - TypeScript, 641 generated model entries, 3,723 placement checks, dressing, light grids and chapter 2 ordering passed. The timing samples during art iteration are short and unsuitable for final benchmarks.
 
+
+## 10:38 UTC · The plaza and fish market clocks, Dispatch Tower
+
+- Modelled dated clock faces stopped at three with a concentric minute track, Roman dial, tapered hands, standing-seam roofs, fanlights, louvres and masonry. The plaza base serves as the solid pillar and a four-sided public noticeboard. The roof piece at the fish market uses the short version. The offshore signal tower has inclined glazing, balconies, aerials and a backlit localised name. Kept the flashing mast at the original world position.
+- Reviewed towers0 vs towers1 from street level and above, plus close captures in port1 and portZh. Both clocks and the flashing beacon read from the route. The camera behind Dispatch is outside playable bounds and sees the underside of the distant city. The large studio subjects disappear into the turntable's short fog range. The game cameras look correct. Follow up on the studio.
+- 645 models, 3,723 placements, type checking, first map draw order and both languages passed. All changes remain client-side.
+

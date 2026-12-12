@@ -15,6 +15,7 @@ export const inkplate = {
   tide: 24,
   rail: 26,
   orbit: 28,
+  dispatch: 30,
   marquee: 32,
   menu: 36,
   box: 37,

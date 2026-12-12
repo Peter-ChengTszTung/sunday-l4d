@@ -46,6 +46,7 @@ import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
 import { markerLight, padArt } from './blueprints/landing';
+import { clock, fish as marketClock, signalTower } from './blueprints/landmarks';
 import { placementFor, surfaceModel } from './blueprints/surfaces';
 import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
@@ -2212,185 +2213,40 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       }
       case 'clocktower': {
         if (text) {
-          // With `text` it is a signal tower instead (chapter 1: Dot's Dispatch Tower across the river): a pale round
-          // column `w` across on a square plinth, a control cab with lit windows all round under a roof `h` up, the text
-          // lit on a collar below the cab, and a mast whose red beacon flashes 2.75 m over the roof (atmo.ts `blinks`).
-          const c = d.color ?? 0xe8e3f0,
-            acc = d.color2 ?? 0xe03131,
-            R = w / 2,
-            cabY = h - 2.3,
-            cabR = R + 0.9,
-            sc = w + 0.5,
-            sy = cabY - 1.9;
-          const round = (g: Geo, color: number, y0: number, y1: number, r: number, th = 0) =>
-            b.add(
-              g,
-              color,
-              f(trs(0, (y0 + y1) / 2, 0, 0, 0, 0, r, y1 - y0, r)),
-              th ? 'smooth' : 'none',
-              th,
-            );
-          b.add(
-            cube,
-            tone(c, 0.62),
-            f(trs(0, 0.45, 0, 0, 0, 0, w + 0.7, 0.9, w + 0.7)),
-            'box',
-            0.04,
-          );
-          round(cylinder(16, 0.84, 1), c, 0, cabY, R, 0.05);
-          for (const k of [0.3, 0.52]) {
-            const y = cabY * k;
-            round(cyl, acc, y, y + 0.7, R * (1 - 0.16 * (k + 0.35 / cabY)) + 0.03);
-          }
-          // The collar and its lettering, the same on all four sides.
-          b.add(cube, 0x2b2540, f(trs(0, sy, 0, 0, 0, 0, sc, 1.3, sc)), 'box', 0.035);
-          for (let k = 0; k < 4; k++) {
-            const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m));
-            sign(text, side(trs(0, sy, sc / 2 + 0.012)), sc - 0.3, 1.04, 0xffffff, acc, true);
-            const hp = side(trs(0, sy, sc / 2 + 0.5)).getTranslation();
-            glowSpots.push({
-              x: hp.x,
-              y: hp.y,
-              z: hp.z,
-              size: sc * 0.55,
-              color: acc,
-              k: 0.4 * (0.35 + 0.65 * ctx.night),
-            });
-          }
-          // The cab: a flare out of the column, a floor ring, a sill, the lit band behind its mullions, the roof.
-          round(cylinder(16, 1, 0.6), tone(c, 0.8), cabY - 0.9, cabY, cabR + 0.1, 0.04);
-          round(cyl, tone(c, 0.72), cabY, cabY + 0.25, cabR + 0.25, 0.035);
-          round(cyl, c, cabY + 0.25, cabY + 0.85, cabR);
-          glows.push(
-            make(cyl, 0xffe9b0, f(trs(0, cabY + 1.35, 0, 0, 0, 0, cabR - 0.06, 1.0, cabR - 0.06))),
-          );
-          for (let i = 0; i < 10; i++) {
-            const a = (i / 10) * Math.PI * 2;
-            b.add(
-              cube,
-              0x2b2540,
-              f(
-                trs(
-                  Math.sin(a) * (cabR - 0.03),
-                  cabY + 1.35,
-                  Math.cos(a) * (cabR - 0.03),
-                  0,
-                  a,
-                  0,
-                  0.13,
-                  1.0,
-                  0.1,
-                ),
-              ),
-              'none',
-            );
-            if (i % 5 === 0) {
-              const [gx, gy, gz] = pt(
-                Math.sin(a + 0.6) * (cabR + 0.5),
-                cabY + 1.35,
-                Math.cos(a + 0.6) * (cabR + 0.5),
-              );
-              glowSpots.push({
-                x: gx,
-                y: gy,
-                z: gz,
-                size: cabR * 1.5,
-                color: 0xffd9a0,
-                k: 0.4 * (0.35 + 0.65 * ctx.night),
-              });
-            }
-          }
-          round(cyl, tone(c, 0.72), h - 0.45, h, cabR + 0.3, 0.04);
-          round(cone, tone(c, 0.6), h, h + 0.5, cabR * 0.8);
-          // The mast: two aerials across it, a lamp cage at the top. The lamp itself is the flashing glow.
-          round(cyl, 0x54506e, h + 0.3, h + 2.55, 0.07);
-          b.add(cube, 0x54506e, f(trs(0, h + 1.25, 0, 0, 0, 0, 1.5, 0.06, 0.06)), 'none');
-          b.add(cube, 0x54506e, f(trs(0, h + 1.8, 0, 0, 0, 0, 0.06, 0.06, 1.0)), 'none');
-          round(cyl, 0x2b2540, h + 2.5, h + 2.6, 0.2);
-          const [lx, ly, lz] = pt(0, h + 2.75, 0);
-          blinks.push({ x: lx, y: ly, z: lz, size: 3.4, color: 0xff3344 });
-          break;
-        }
-        // A `w` square tower `h` tall under a cone roof, a lit cream clock face on each side, its hands stopped at 3:00.
-        const c = d.color ?? 0x8a4a78,
-          r = (d.d ?? 2.2) / 2,
-          cy = h - 2.4;
-        b.add(cube, c, f(trs(0, h / 2, 0, 0, 0, 0, w, h, w)), 'box', 0.04);
-        b.add(cube, tone(c, 0.72), f(trs(0, 0.35, 0, 0, 0, 0, w + 0.3, 0.7, w + 0.3)), 'box', 0.03);
-        for (const y of [h * 0.38, h - 4.3])
-          b.add(cube, tone(c, 0.8), f(trs(0, y, 0, 0, 0, 0, w + 0.14, 0.22, w + 0.14)), 'none');
-        b.add(
-          cube,
-          tone(c, 0.72),
-          f(trs(0, h - 0.2, 0, 0, 0, 0, w + 0.5, 0.4, w + 0.5)),
-          'box',
-          0.03,
-        );
-        b.add(
-          cone,
-          tone(c, 0.62),
-          f(trs(0, h + 1.25, 0, 0, 0, 0, w * 0.74, 2.5, w * 0.74)),
-          'smooth',
-          0.04,
-        );
-        b.add(ball, 0xffd43b, f(trs(0, h + 2.6, 0, 0, 0, 0, 0.18)), 'smooth', 0.02);
-        for (let k = 0; k < 4; k++) {
-          const side = (m: pc.Mat4) => f(trs(0, 0, 0, 0, (k * Math.PI) / 2, 0).mul(m)),
-            z = w / 2;
-          b.add(
-            cyl,
-            0x2b2540,
-            side(trs(0, cy, z + 0.02, Math.PI / 2, 0, 0, r + 0.14, 0.1, r + 0.14)),
-            'none',
-          );
-          glows.push(
-            make(cyl, 0xfff1c9, side(trs(0, cy, z + 0.06, Math.PI / 2, 0, 0, r, 0.06, r))),
-          );
-          for (let i = 0; i < 12; i++) {
-            const a = (i / 12) * Math.PI * 2;
-            glows.push(
-              make(
-                cube,
-                0x8a4a78,
-                side(
-                  trs(
-                    Math.sin(a) * r * 0.84,
-                    cy + Math.cos(a) * r * 0.84,
-                    z + 0.095,
-                    0,
-                    0,
-                    -a,
-                    0.07,
-                    i % 3 ? 0.14 : 0.24,
-                    0.02,
-                  ),
-                ),
-              ),
+          stock.place(surfaceModel(signalTower), f(trs(0, 0, 0)), d.color ?? 0xe3ddc4);
+          const [x, y, z] = pt(0, h + 2.75, 0);
+          blinks.push({ x, y, z, size: 3.4, color: 0xff3344 });
+          for (let i = 0; i < 4; i++) {
+            const a = i * Math.PI * 0.5;
+            halo(2.796 * Math.sin(a), 11.848, 2.796 * Math.cos(a), 2.074, 0xee4021, 0.312);
+            halo(
+              3.102 * Math.sin(a + 0.28),
+              14.827,
+              3.102 * Math.cos(a + 0.28),
+              2.87,
+              0xffce7e,
+              0.237,
             );
           }
-          // Three o'clock: the minute hand straight up, the hour hand to the right as you face it.
-          glows.push(
-            make(
-              cube,
-              0x2b2540,
-              side(trs(0, cy + r * 0.36, z + 0.1, 0, 0, 0, 0.09, r * 0.78, 0.02)),
-            ),
+        } else {
+          // The island's masonry base belongs to the solid support. The
+          // fish market turret is a single, non-colliding roof ornament.
+          const market = h < 7;
+          stock.place(
+            surfaceModel(market ? marketClock : clock),
+            f(trs(0, market ? 0 : h - 7.844, 0)),
           );
-          glows.push(
-            make(cube, 0x2b2540, side(trs(r * 0.25, cy, z + 0.1, 0, 0, 0, r * 0.56, 0.12, 0.02))),
-          );
-          glows.push(
-            make(cyl, 0x2b2540, side(trs(0, cy, z + 0.105, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11))),
-          );
-          const hp = side(trs(0, cy, z + 0.6)).getTranslation();
-          glowSpots.push({
-            x: hp.x,
-            y: hp.y,
-            z: hp.z,
-            size: r * 2.2,
-            color: 0xffe9b0,
-            k: 0.4 * (0.35 + 0.65 * ctx.night),
-          });
+          for (let i = 0; i < 4; i++) {
+            const a = i * Math.PI * 0.5;
+            halo(
+              (w * 0.5 + 0.414) * Math.sin(a),
+              h - 2.213,
+              (w * 0.5 + 0.414) * Math.cos(a),
+              market ? 2.04 : 2.64,
+              0xffcf81,
+              0.231,
+            );
+          }
         }
         break;
       }

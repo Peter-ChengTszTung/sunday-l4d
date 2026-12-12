@@ -400,7 +400,7 @@ function paper(p: Page) {
     p.oval(dark, 120, 151, 6);
     p.text('HIGH VOLTAGE', dark, 120, 206, 23, 207, 'center', 'sans-serif', 900);
   } else {
-    p.text('DISPATCH', dark, 11, 19, 21, 164);
+    p.text('WAYBILL', dark, 11, 19, 21, 164);
     p.fill(red, 177, 9, 53, 39);
     p.text('A2', cream, 204, 29, 24, 42, 'center');
     p.copy(dark, 11, 40, 151, 3, 6);
@@ -417,7 +417,7 @@ export function press() {
   cv.width = cv.height = 2048;
   const c = cv.getContext('2d')!;
   function cell(i: number, paint: (p: Page) => void) {
-    const w = i === inkplate.feature ? 1264 : i < 16 || (i >= 24 && i <= 28) ? 496 : 240;
+    const w = i === inkplate.feature ? 1264 : i < 16 || (i >= 24 && i <= 30) ? 496 : 240;
     const x = (i % 8) * 256 + 8,
       y = (i >> 3) * 256 + 8;
     c.save();
@@ -440,6 +440,14 @@ export function press() {
   for (let j = 32; j <= 35; j++) cell(j, marque);
   for (let j = 36; j <= 39; j++) cell(j, canteen);
   for (let j = 40; j < 44; j++) cell(j, cargo);
+  cell(inkplate.dispatch, (p) => {
+    const red = '#b72e23',
+      ivory = '#fff2d6';
+    p.fill('#501916', 0, 0, 496, 240);
+    p.fill(red, 5, 8, 486, 224);
+    for (const y of [25, 210]) p.fill('#ec8b61', 19, y, 458, 4);
+    p.text('DISPATCH', ivory, 248, 121, 116, 440, 'center', 'sans-serif', 800);
+  });
   cell(inkplate.collection, collection);
   cell(inkplate.shipping, shippingMarks);
   cell(inkplate.serial, (p) => {

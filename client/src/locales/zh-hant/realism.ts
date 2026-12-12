@@ -116,7 +116,7 @@ export default {
   FRAGILE: '易碎品',
   WARNING: '警告',
   'HIGH VOLTAGE': '高壓電',
-  DISPATCH: '發貨單',
+  WAYBILL: '運貨單',
   RESP: '呼吸',
   ECG: '心電圖',
   WATER: '飲用水',
