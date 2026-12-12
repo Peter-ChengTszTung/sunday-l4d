@@ -4,6 +4,7 @@ import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
+import { Footing } from './footing';
 import { Stride, stepLength, heelHeight } from './stride';
 import type { Pace } from './carriage';
 import { quatXYZ, quatYXZ } from '../geo';
@@ -135,6 +136,7 @@ export class Movement {
   private stride = 0;
   private cycle = 0.18;
   private readonly path = new Stride();
+  readonly floor = new Footing();
   private stepClock?: Pace;
   private energy = 0;
   private closed = 0;
@@ -203,6 +205,7 @@ export class Movement {
     this.state = 'idle';
     this.dying = this.planted = this.tracked = false;
     this.stepClock = undefined;
+    this.floor.reset();
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
@@ -393,7 +396,8 @@ export class Movement {
       0.042 * hit -
       0.169 * dz +
       ready * (0.108 - 0.061 * crouch) +
-      0.073 * energy * max(0, -this.travelZ);
+      0.073 * energy * max(0, -this.travelZ) +
+      this.floor.lean();
     const bend =
       work?.bend ?? lerp(lerp(stoop, 0.62, recovering), this.lastSupport?.bend ?? 0, returnMix);
     const angle = bend * ground * (this.dying ? 0.14 : 1);
@@ -433,6 +437,7 @@ export class Movement {
     if (sit) zhip = 0.073;
     zhip = lerp(zhip, -0.056, supported);
     hip.set(sway + 0.027 * knee + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
+    if (!this.dying && !prone && !seat) this.floor.seat(hip, weight);
     pelvis.setLocalPosition(hip);
     const yaw = -twist * 0.22 + 0.14 * swing * gait;
     turn(pelvis, -angle * 0.21 + 0.326 * supported, yaw, -sway * 1.4);
@@ -543,8 +548,8 @@ export class Movement {
     const limp = ill && right ? (kind === 'walker' ? 0.677 : kind === 'puffer' ? 0.596 : 0.911) : 1;
     const path = this.path;
     path.leg(offset, limp);
-    const toe = path.pitch,
-      lift = path.lift * gait;
+    let toe = path.pitch;
+    const lift = path.lift * gait;
     const side = abs(this.travelX);
     const open = 0.035 + 0.051 * weight + 0.049 * clamp(p.legZ * 2.7);
     const wide = open * (1 - 0.57 * gait) + 0.026 * side;
@@ -584,7 +589,9 @@ export class Movement {
       }
     }
     if (pose === 'rooted' && !right) end.y += max(0, sin(t * 7)) * 0.181;
-    if (pose === 'climb') {
+    if (!this.dying && !prone && !seat && !sit && kneel === 0 && this.floor.slope)
+      toe = this.floor.foot(end, s, lift, yaw, toe);
+    if (pose === 'climb' && !this.floor.climb) {
       end.y += 0.142 + 0.13 * sin(t * 7 + s * PI * 0.5);
       end.z -= 0.163;
     }
@@ -757,6 +764,23 @@ export class Movement {
       end.z += 0.11 * wind;
       wrist -= 0.78 * this.decay;
     }
+    if (
+      this.floor.climb &&
+      !this.dying &&
+      !prone &&
+      !this.handles &&
+      (person.infected
+        ? ['run', 'climb', 'shuffle', 'idle'].includes(pose)
+        : !right && (pose === 'aim' || pose === 'run'))
+    ) {
+      const reach = this.floor.reach(end, s, arm, length);
+      if (reach > 0) {
+        pole.set(s * 0.632, -0.77, 0.43);
+        if (!target) contact.copy(n[B.spine].getLocalRotation());
+        contact.slerp(local.copy(contact), quatXYZ(1.69, 1.021 * s, -0.069 * s, q), reach);
+        target = true;
+      }
+    }
     const help = this.help?.hands[+right];
     if (help) {
       end.copy(help.p);
@@ -769,7 +793,11 @@ export class Movement {
     }
     like(hand, lower, wrist, roll, s * 0.057 * sin(t * 1.91));
     if (target && !this.dying) {
-      q.slerp(hand.getLocalRotation(), contact, clamp(this.grip));
+      q.slerp(
+        hand.getLocalRotation(),
+        contact,
+        person.infected ? this.floor.climb : clamp(this.grip),
+      );
       hand.setLocalRotation(q);
     }
   }

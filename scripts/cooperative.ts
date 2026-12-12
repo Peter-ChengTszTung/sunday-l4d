@@ -111,6 +111,7 @@ export async function cooperative(
   capture: Capture,
   expected: readonly string[],
   rejoins = 0,
+  stairs = false,
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
@@ -129,6 +130,7 @@ export async function cooperative(
   assert.notEqual(ids[0], ids[1]);
   console.log('Two players connected', ids);
   await a.call("await t.clear('all');await t.freeze(true)");
+  if (stairs) return traverse(a, b);
   await both(async (p) => {
     const isA = p === a;
     await p.call(`await t.god(true);await t.tp('${isA ? '29,29' : '31.5,29.85'}');
@@ -305,4 +307,58 @@ export async function cooperative(
     assert.equal(mix.trips, 0);
   }
   console.log('Pair complete', audio);
+}
+
+// Real client-owned movement on two different surfaces. Teleport only
+// to the level approach. Use keyboard input for the entire round trip.
+async function traverse(a: Player, b: Player) {
+  for (const [name, view, start, yaw, tx, tz] of [
+    ['flight', '19.57,106.27', '16.23,103.37', -Math.PI / 2, 20.45, 103.37],
+    ['rungs', '32.23,119.72', '35,121.79', 0, 35, 119.15],
+  ] as const) {
+    await Promise.all(
+      [a, b].map(async (p) => {
+        await p.call(`await t.god(true);await t.tp('${p === a ? view : start}');await frames(18);
+       Object.assign(m, {yaw:${p === a ? 'Math.atan2(m.x-' + tx + ',m.z-' + tz + ')' : yaw}, pitch:${p === a ? 0.444 : 0.36}});
+       q.travel=[];`);
+      }),
+    );
+    await a.call('await frames(16)');
+    for (const up of [true, false]) {
+      const key = up ? 'KeyW' : 'KeyS';
+      const mark = name + '-' + (up ? 'ascent' : 'descent');
+      const snap = a.call(`for(let i=0;i<450;i++){
+       await frames(1);
+       const m=peer();q.travel.push([m.x,m.y,m.z,m.pace?.count]);
+       if(${up ? 'm.y>1.07' : 'm.y<1.9'}){q.frozen=true;return m.y}
+     }throw Error('Missed crossing')`);
+      await b.page.key(key, true);
+      try {
+        const crossing = await snap;
+        await a.shot(mark);
+        console.log(name, key, crossing);
+        await b.until(up ? 'm.gy>4.19' : 'm.gy<.01', 'far landing');
+      } finally {
+        await b.page.key(key, false);
+        await a.release();
+      }
+      await a.until(up ? 'peer()?.y>4.17' : 'peer()?.y<.03', 'other client sees crossing');
+      await b.call('await frames(14)');
+      await b.shot(mark);
+    }
+    // Hold at mid-height to inspect the settled support and the hand
+    // opposite the observer in the fast crossing.
+    await b.page.key('KeyW', true);
+    try {
+      await b.until('m.gy>1.06', 'first storey approach');
+    } finally {
+      await b.page.key('KeyW', false);
+    }
+    await a.call('await frames(59)');
+    const y = await a.call<number>('return peer().y');
+    assert(y > 0.84 && y < 3.84, 'mid-flight y ' + y);
+    await Promise.all([a.shot(name + '-stop'), b.shot(name + '-stop')]);
+    const heights = await a.call<number[]>('return q.travel.map(v=>v[1])');
+    assert(heights.some((y) => y > 0.93 && y < 3.28) && Math.max(...heights) < 4.25);
+  }
 }

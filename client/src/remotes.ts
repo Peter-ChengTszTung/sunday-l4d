@@ -776,6 +776,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       patient ? patient.y - m.y : undefined,
     );
     legs.help = aid ? m.care : undefined;
+    legs.floor.locate(riding ? null : this.sightOf, m.x, m.y, m.z, m.ry);
     legs.update(
       (m.anim & ANIM.CROUCH) !== 0 && !riding,
       m.x - px,
@@ -1025,6 +1026,14 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
           z.seen &&
           (p.x - cam.x) ** 2 + (p.z - cam.z) ** 2 > ASLEEP_FAR * ASLEEP_FAR;
         if (!lazy || z.idleT >= 1 / ASLEEP_HZ) {
+          z.chibi.motion?.floor.locate(
+            riding ? null : L,
+            z.x,
+            z.y,
+            z.z,
+            z.ry,
+            ZTYPES[z.type].scale,
+          );
           z.chibi.animate(zombiePose(z), time, z.idleT, z.aux);
           z.idleT = 0;
         }

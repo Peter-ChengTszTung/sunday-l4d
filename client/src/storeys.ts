@@ -7,6 +7,7 @@ import { F, RAMP_DX, RAMP_DZ, isIndoor } from '../../shared/level';
 import { box, cylinder, trs } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, sideQuad, aabb, mul, mix3, SLAB_T } from './worldkit';
+import { flight, ladderFoot, ladderLip, rungSpacing, rungWidth } from './realism/footing';
 import { roadGrade } from './realism/gradient';
 import { floorColors } from './ground';
 
@@ -559,11 +560,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
       ladder(b, (r.x0 + 0.5) * T, (r.z0 + 0.5) * T, dx, dz, yb);
       continue;
     }
-    const cells = alongX ? r.x1 - r.x0 + 1 : r.z1 - r.z0 + 1,
-      per = Math.max(3, Math.round(STOREY / cells / 0.2)),
-      n = cells * per;
-    const rise = STOREY / n,
-      run = (cells * T) / n;
+    const { cells, count: n, rise, run, road } = flight(L, r);
     // Low end of the flight along its axis, and its extent across.
     const low = (sgn > 0 ? (alongX ? r.x0 : r.z0) : (alongX ? r.x1 : r.z1) + 1) * T;
     const w0 = (alongX ? r.z0 : r.x0) * T,
@@ -571,7 +568,7 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     const f = def.floor[r.lv * WH + r.z0 * W + r.x0],
       tread = mix3(floorBase(f === F.NONE ? F.CONCRETE : f), [1, 1, 1], 0.32),
       ink = rgb(INKY);
-    if (f === F.ASPHALT && w1 - w0 > 4.7) {
+    if (road) {
       b.raw(roadGrade(low, cells * T, sgn, w0, w1, yb, alongX, 0x525260));
     } else {
       const g = newGeo();
@@ -633,10 +630,10 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     const px = -dz,
       pz = dx,
       HW = 0.34; // across the ladder
-    const fx = cx - dx * (T / 2 - 0.12),
-      fz = cz - dz * (T / 2 - 0.12); // foot
-    const hx = cx + dx * (T / 2 - 0.05),
-      hz = cz + dz * (T / 2 - 0.05),
+    const fx = cx - dx * (T / 2 - ladderFoot),
+      fz = cz - dz * (T / 2 - ladderFoot); // foot
+    const hx = cx + dx * (T / 2 - ladderLip),
+      hz = cz + dz * (T / 2 - ladderLip),
       hy = yb + STOREY; // head, at the edge it climbs to
     const len = Math.hypot(hx - fx, hy - yb, hz - fz),
       ux = (hx - fx) / len,
@@ -676,14 +673,14 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
       b.add(cube, LADDER, bar(tx + ox, hy, tz + oz, tx + ox, ty, tz + oz, 0.09, 0.09), 'box', 0.02);
       b.add(cube, POST, trs(fx + ox, yb + 0.03, fz + oz, 0, 0, 0, 0.2, 0.06, 0.2), 'none');
     }
-    for (let d = 0.3; d < len - 0.1; d += 0.3) {
+    for (let d = rungSpacing; d < len - 0.1; d += rungSpacing) {
       const x = fx + ux * d,
         y = yb + uy * d,
         z = fz + uz * d;
       b.add(
         cube,
         RUNG,
-        bar(x - px * HW, y, z - pz * HW, x + px * HW, y, z + pz * HW, 0.07, 0.07),
+        bar(x - px * HW, y, z - pz * HW, x + px * HW, y, z + pz * HW, rungWidth, rungWidth),
         'none',
       );
     }

@@ -173,6 +173,7 @@ try {
         capture,
         [first, second],
         Number(opt('turnover', '0')),
+        args.includes('--traverse'),
       );
     } finally {
       await peer.close();
