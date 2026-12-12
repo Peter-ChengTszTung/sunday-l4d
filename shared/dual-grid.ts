@@ -25,6 +25,7 @@ import {
   type PolyBuilding,
   type Rect,
   type Theme,
+  type WallKind,
 } from './level';
 
 export interface DualCitySpec {
@@ -37,12 +38,24 @@ export interface DualCitySpec {
   /** Sidewalk inset inside the Dual-Grid contour in micro-tiles (default 1.0 = 2 m). */
   sidewalkMargin?: number;
   lv?: number;
+  /** Open-ground floor fill for non-road cells when `fillBackground` is true (default `F.GRASS`). */
+  groundFloor?: number;
+  /** Perimeter wall kind around the map when `lv === 0` (default `WALL.HEDGE`; pass `null` to skip!). */
+  borderWall?: WallKind | null;
+  /** Whether to fill background ground/border across the grid footprint (default `lv === 0`; false for scoped/lv1 overlays). */
+  fillBackground?: boolean;
+  /** Default night window lighting rate for Tier 2 & Tier 3 PolyBuildings (default 0.22; 0 = dark dead-end zone). */
+  lit?: number;
+  /** Industrial/warehouse plain facade mode for Tier 2 & Tier 3 PolyBuildings (default false). */
+  plain?: boolean;
   /**
    * Multi-line ASCII macro-grid blueprint (1 char = 1 macro cell = 12 m x 12 m):
    *   '.' = Dual-Grid road (1 cell = 12 m street, 2 cells = 24 m avenue, auto-flares with 0 adapters!)
    *   'X' = Dual-Grid road blocked by a wrecked vehicle roadblock (forces shop/alley detour!)
    *   'P' = Civic plaza (F.SIDEWALK + fountain/benches/lamps)
    *   'G' = Open pocket park (F.GRASS + trees/benches)
+   *   '~' = Water / canal / river cell (F.WATER; clipped cleanly from adjacent Dual-Grid road paint!)
+   *   '_' = Reserved custom landmark slot (untouched by compiler — stamp bespoke garages, City Hall, rails, boss arenas here!)
    *   '#' = Tier 1 Building: auto 45° chamfered L-turn corners + gable/flat roofs (2 m grid)
    *   'R' = Tier 2 Building: concentric round-corner tower + conical turret & awning (PolyBuilding)
    *   'B' = Tier 3 Building: hybrid street-hugging 2D polygon parcel (convex/L-shaped + stepped roof terrace)
@@ -57,9 +70,15 @@ export interface DualCityResult {
   layer: DualRoadLayer;
   cellRect: (r: number, c: number) => Rect;
   cellCenter: (r: number, c: number) => [number, number];
+  /** Sample a smooth curved world-tile polyline `[tx, tz][]` along macro-cell waypoints (for `b.vehicle` escorts & `b.trail`!). */
+  track: (
+    waypoints: readonly [number, number][],
+    opts?: { arcSteps?: number; laneOffset?: number },
+  ) => [number, number][];
   shops: Rect[];
   plazas: Rect[];
   arcades: Rect[];
+  reserved: Rect[];
   buildings: number;
   tier1Count: number;
   tier2Count: number;
@@ -155,6 +174,8 @@ export function buildRoundCornerPoly(
     awningColor?: number;
     lv?: number;
     turret?: boolean;
+    lit?: number;
+    plain?: boolean;
     tag?: string;
   },
 ): PolyBuilding {
@@ -225,6 +246,8 @@ export function buildRoundCornerPoly(
     turret: turrets[0],
     turrets: turrets.length ? turrets : undefined,
     awnings: awnings.length ? awnings : undefined,
+    ...(opts.lit !== undefined ? { lit: opts.lit } : {}),
+    ...(opts.plain ? { plain: true } : {}),
     tag: opts.tag ?? 'tier2_round_corner',
   };
 }
@@ -264,6 +287,8 @@ export function buildStreetHuggingParcel(
     awningColor?: number;
     lv?: number;
     stepped?: boolean;
+    lit?: number;
+    plain?: boolean;
     tag?: string;
   },
 ): PolyBuilding | null {
@@ -461,8 +486,105 @@ export function buildStreetHuggingParcel(
     stepHeight: 2.0,
     stepInset: 0.72,
     awnings: awnings.length ? awnings : undefined,
+    ...(opts.lit !== undefined ? { lit: opts.lit } : {}),
+    ...(opts.plain ? { plain: true } : {}),
     tag: opts.tag ?? 'tier3_poly_parcel',
   };
+}
+
+/**
+ * Sample a smooth curved world-tile polyline `[tx, tz][]` through Dual-Grid macro-cell waypoints
+ * `[[r0, c0], [r1, c1], ...]`. Replaces 90° turns with exact quarter-circle arcs matching the
+ * Dual-Grid street curvature (`radius = S * 0.5`), ready for `b.vehicle()` escorts (`ch5a`/`ch5b`)
+ * and `b.trail()` slipper trails (`ch1`).
+ */
+export function dualTrack(
+  layer: Pick<DualRoadLayer, 'ox' | 'oz' | 'cellSize'>,
+  waypoints: readonly [number, number][],
+  opts?: { arcSteps?: number; laneOffset?: number },
+): [number, number][] {
+  if (!waypoints.length) return [];
+  const S = layer.cellSize;
+  const centers: [number, number][] = waypoints.map(([r, c]) => [
+    layer.ox + (c + 0.5) * S,
+    layer.oz + (r + 0.5) * S,
+  ]);
+  if (centers.length === 1) return centers;
+
+  const arcSteps = Math.max(2, opts?.arcSteps ?? 5);
+  const raw: [number, number][] = [centers[0]];
+
+  for (let i = 1; i < centers.length - 1; i++) {
+    const prev = centers[i - 1];
+    const cur = centers[i];
+    const next = centers[i + 1];
+    const dx0 = cur[0] - prev[0],
+      dz0 = cur[1] - prev[1];
+    const dx1 = next[0] - cur[0],
+      dz1 = next[1] - cur[1];
+    const len0 = Math.hypot(dx0, dz0);
+    const len1 = Math.hypot(dx1, dz1);
+    if (len0 < 1e-4 || len1 < 1e-4) continue;
+    const vx0 = dx0 / len0,
+      vz0 = dz0 / len0;
+    const vx1 = dx1 / len1,
+      vz1 = dz1 / len1;
+    const cross = vx0 * vz1 - vz0 * vx1;
+    const dot = vx0 * vx1 + vz0 * vz1;
+    if (Math.abs(cross) < 0.08) {
+      raw.push(cur);
+      continue;
+    }
+    const rArc = Math.min(S * 0.5, len0 * 0.45, len1 * 0.45);
+    const ax = cur[0] - vx0 * rArc,
+      az = cur[1] - vz0 * rArc;
+    const bx = cur[0] + vx1 * rArc,
+      bz = cur[1] + vz1 * rArc;
+    if (Math.abs(dot) < 0.08) {
+      // Exact 90° quarter-circle arc matching Dual-Grid street curvature!
+      const cx = ax + vx1 * rArc;
+      const cz = az + vz1 * rArc;
+      for (let k = 0; k <= arcSteps; k++) {
+        const ang = (Math.PI * 0.5 * k) / arcSteps;
+        const cs = Math.cos(ang),
+          sn = Math.sin(ang);
+        raw.push([cx + (-vx1 * cs + vx0 * sn) * rArc, cz + (-vz1 * cs + vz0 * sn) * rArc]);
+      }
+    } else {
+      // Smooth quadratic Bezier corner for non-90° bends
+      for (let k = 0; k <= arcSteps; k++) {
+        const t = k / arcSteps,
+          u = 1 - t;
+        raw.push([
+          u * u * ax + 2 * u * t * cur[0] + t * t * bx,
+          u * u * az + 2 * u * t * cur[1] + t * t * bz,
+        ]);
+      }
+    }
+  }
+  raw.push(centers[centers.length - 1]);
+
+  // Deduplicate near-coincident consecutive samples
+  const clean: [number, number][] = [];
+  for (const pt of raw) {
+    const prev = clean[clean.length - 1];
+    if (!prev || Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 0.08) clean.push(pt);
+  }
+
+  const off = opts?.laneOffset ?? 0;
+  if (Math.abs(off) < 1e-4 || clean.length < 2) return clean;
+
+  // Offset perpendicular to the right of travel: right normal of (tx, tz) in (x, z) is (-tz, tx).
+  return clean.map((pt, i) => {
+    const p0 = clean[Math.max(0, i - 1)];
+    const p1 = clean[Math.min(clean.length - 1, i + 1)];
+    const dx = p1[0] - p0[0],
+      dz = p1[1] - p0[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const rx = -dz / len,
+      rz = dx / len;
+    return [pt[0] + rx * off, pt[1] + rz * off] as [number, number];
+  });
 }
 
 /**
@@ -540,8 +662,11 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
   const oz = spec.oz ?? 6;
   const swMargin = spec.sidewalkMargin ?? 1.0;
   const lv = spec.lv ?? 0;
+  const fillBg = spec.fillBackground ?? lv === 0;
+  const groundFloor = spec.groundFloor ?? F.GRASS;
+  const borderWall = spec.borderWall !== undefined ? spec.borderWall : lv === 0 ? WALL.HEDGE : null;
 
-  const chAt = (r: number, c: number) => (r >= 0 && r < R && c >= 0 && c < C ? rows[r][c] : 'G');
+  const chAt = (r: number, c: number) => (r >= 0 && r < R && c >= 0 && c < C ? rows[r][c] : '_');
   const isRoad = (r: number, c: number) => {
     const ch = chAt(r, c);
     return ch === '.' || ch === 'X';
@@ -564,10 +689,20 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
     oz + r * S + Math.floor(S / 2),
   ];
 
-  // 1. Open-Ground Foundation: perimeter treeline border + open walkable grass inside!
+  // 1. Open-Ground Foundation (skipped for scoped overlays / upper-storey lv >= 1 viaducts & hilltops!)
   b.level(lv);
-  b.walls(0, 0, b.W - 1, b.H - 1, WALL.HEDGE, 6.4);
-  b.carve(ox - 2, oz - 2, ox + C * S + 1, oz + R * S + 1, F.GRASS);
+  if (fillBg) {
+    if (borderWall !== null) {
+      b.walls(0, 0, b.W - 1, b.H - 1, borderWall, 6.4);
+    }
+    b.carve(
+      Math.max(1, ox - 2),
+      Math.max(1, oz - 2),
+      Math.min(b.W - 2, ox + C * S + 1),
+      Math.min(b.H - 2, oz + R * S + 1),
+      groundFloor,
+    );
+  }
 
   // 2. Build & Register Dual-Grid Road Layer (exact 5 C1 shapes, 0 adapters)
   const cells: number[] = new Array(R * C).fill(0);
@@ -589,7 +724,8 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
   };
   b.dualRoad(layer);
 
-  // Rasterize exact Dual-Grid SDF onto the 2 m simulation grid (F.SIDEWALK at pad=0, F.ASPHALT at pad=-swMargin)
+  // Rasterize exact Dual-Grid SDF onto the 2 m simulation grid (F.SIDEWALK at pad=0, F.ASPHALT at pad=-swMargin).
+  // Respect reserved '_' and water '~' cells so Dual-Grid rasterization never overwrites bespoke landmarks or canals!
   for (let dr = -1; dr < R; dr++) {
     for (let dc = -1; dc < C; dc++) {
       const mask =
@@ -606,7 +742,11 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
       const tz1 = Math.min(b.H - 2, Math.ceil(dz0 + S) - 1);
       for (let tz = tz0; tz <= tz1; tz++) {
         const lz = tz + 0.5 - dz0;
+        const mr = Math.floor((tz - oz) / S);
         for (let tx = tx0; tx <= tx1; tx++) {
+          const mc = Math.floor((tx - ox) / S);
+          const mch = chAt(mr, mc);
+          if (mch === '_' || mch === '~') continue;
           const lx = tx + 0.5 - dx0;
           if (inDualShape(lx, lz, S, mask, -swMargin)) {
             b.carve(tx, tz, tx, tz, F.ASPHALT);
@@ -623,6 +763,7 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
   const shops: Rect[] = [];
   const plazas: Rect[] = [];
   const arcades: Rect[] = [];
+  const reserved: Rect[] = [];
   let buildings = 0;
   let tier1Count = 0;
   let tier2Count = 0;
@@ -638,7 +779,13 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
       const rect = cellRect(r, c);
       const [cx, cz] = cellCenter(r, c);
 
-      if (ch === 'P') {
+      if (ch === '_') {
+        // Reserved Custom Landmark Slot: untouched by compiler so bespoke landmarks/rails/garages stamp cleanly here!
+        reserved.push(rect);
+      } else if (ch === '~') {
+        // Canal / River / Water cell (clipped cleanly out of adjacent Dual-Grid road paint by ground.ts!)
+        b.carve(rect.x0, rect.z0, rect.x1, rect.z1, F.WATER);
+      } else if (ch === 'P') {
         // Civic Plaza (seamless paver courtyard abutting Dual-Grid streets)
         b.carve(rect.x0, rect.z0, rect.x1, rect.z1, F.SIDEWALK);
         if (S >= 6) {
@@ -806,6 +953,8 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
             awningColor: awnCol,
             lv,
             turret: true,
+            lit: spec.lit,
+            plain: spec.plain,
             tag: `tier2_round_${r}_${c}`,
           },
         );
@@ -856,6 +1005,8 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
           awningColor: awnCol,
           lv,
           stepped: true,
+          lit: spec.lit,
+          plain: spec.plain,
           tag: `tier3_parcel_${r}_${c}`,
         });
         if (pb) {
@@ -929,9 +1080,11 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
     layer,
     cellRect,
     cellCenter,
+    track: (waypoints, opts) => dualTrack(layer, waypoints, opts),
     shops,
     plazas,
     arcades,
+    reserved,
     buildings,
     tier1Count,
     tier2Count,
@@ -971,14 +1124,30 @@ export function buildDualGridDemoChapter(theme?: Theme): ChapterDef {
       G#G.#SS#.BB..#C#.G
       G#.##AA###G##.C..G
       G#..#AA#..RR..#..G
-      G#...PP..BGG..#G#G
-      G#...PP..BB..##..G
-      G##..RR...##..R..G
-      G#G##..##....##..G
+      G#...PP..BGG..#~~G
+      G#...PP..BB..##~~G
+      G##..RR...##..R~~G
+      G#G##..##....##~~G
       G################G
       GGGGGGGGGGGGGGGGGG
     `,
   });
+
+  // Wall-mounted neon waysign directly on a Tier 2 PolyBuilding facade + curved slipper trail via city.track()!
+  b.waysign('neon', 65, 23, Math.PI * 0.5, { wall: '+z', text: 'TIERS 1-3' });
+  const slipperPts = city.track(
+    [
+      [1, 3],
+      [3, 3],
+      [3, 4],
+    ],
+    { arcSteps: 4, laneOffset: -1.4 },
+  );
+  for (let i = 0; i < slipperPts.length - 1; i++) {
+    const [ax, az] = slipperPts[i];
+    const [bx, bz] = slipperPts[i + 1];
+    b.trail(ax, az, Math.atan2(bx - ax, bz - az));
+  }
 
   // Labels placed ONLY on open streets, plazas & courtyards (never clipped under building plinths!)
   const [stX, stZ] = city.cellCenter(1, 3);
