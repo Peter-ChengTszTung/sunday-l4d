@@ -299,3 +299,32 @@ export function carton(f: Supply, p: Point, a: number, size: Point, c = 0x987350
   }
   f.put(t.g, p, a);
 }
+
+// Extrusion across X of a laser-cut YZ outline. Either winding is valid.
+// Body and cut edges can carry distinct finishes.
+export function profile(
+  f: Supply,
+  c: Paint,
+  edge: Paint,
+  x: number,
+  width: number,
+  outline: readonly (readonly [number, number])[],
+) {
+  const points = (s: number) => outline.map(([y, z]): V => [x + s * width * 0.5, y, z]);
+  const front = points(1),
+    back = points(-1);
+  f.contour(c, front, [1, 0, 0]);
+  f.contour(c, back, [-1, 0, 0]);
+  const sign = Math.sign(
+    outline.reduce((n, [y, z], i) => {
+      const [v, w] = outline[(i + 1) % outline.length];
+      return n + y * w - z * v;
+    }, 0),
+  );
+  for (let i = 0; i < front.length; i++) {
+    const j = (i + 1) % front.length;
+    const [y, z] = outline[i],
+      [v, w] = outline[j];
+    f.face(edge, [front[i], back[i], back[j], front[j]], [0, sign * (w - z), sign * (y - v)]);
+  }
+}

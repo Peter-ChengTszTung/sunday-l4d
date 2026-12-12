@@ -124,4 +124,7 @@ export default {
   TISSUE: '紙巾',
   RICE: '米',
   BATTERIES: '電池',
+  TIDELINE: '潮汐',
+  'HOT RAIL': '極速快車',
+  ORBIT: '星軌',
 };

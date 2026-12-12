@@ -201,6 +201,8 @@ export type Placement = {
   stock: Stock;
   p: Prop;
   area: string;
+  chapter: string;
+  dressing?: string;
   x: number;
   y: number;
   z: number;
@@ -214,6 +216,8 @@ export function arrange(
   p: Prop,
   area: string,
   open: (x: number, z: number) => boolean,
+  chapter: string,
+  dressing?: string,
 ): Placement {
   const x = (p.x + p.w * 0.5) * TILE,
     z = (p.z + p.d * 0.5) * TILE;
@@ -221,7 +225,20 @@ export function arrange(
   const len = max(p.w, p.d) * TILE,
     wid = Math.min(p.w, p.d) * TILE;
   const yaw = p.rot ?? faceOpenYaw(p, open) + PI;
-  return { stock, p, area, x, y, z, len, wid, yaw, seed: hash2(p.x * 11 + 3, p.z * 13 + 5) };
+  return {
+    stock,
+    p,
+    area,
+    chapter,
+    dressing,
+    x,
+    y,
+    z,
+    len,
+    wid,
+    yaw,
+    seed: hash2(p.x * 11 + 3, p.z * 13 + 5),
+  };
 }
 export function furnish(
   place: Placement,

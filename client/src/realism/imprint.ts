@@ -12,6 +12,10 @@ export const inkplate = {
   arcade: 10,
   cinema: 12,
   station: 14,
+  tide: 24,
+  rail: 26,
+  orbit: 28,
+  marquee: 32,
   notice: 16,
   file: 17,
   postcard: 18,
@@ -25,7 +29,7 @@ export const inkplate = {
 export function printed(cell: number, u: number, v: number): Paint {
   return [
     Math.round(255 * u) * 65536 + Math.round(255 * v) * 256 + cell,
-    cell < 16 ? M.display : M.imprint,
+    cell < 16 || (cell >= 24 && cell <= 28) ? M.display : M.imprint,
   ];
 }
 export function imprint(

@@ -415,7 +415,7 @@ export function press() {
   cv.width = cv.height = 2048;
   const c = cv.getContext('2d')!;
   function cell(i: number, paint: (p: Page) => void) {
-    const w = i < 16 ? 496 : 240;
+    const w = i < 16 || (i >= 24 && i <= 28) ? 496 : 240;
     const x = (i % 8) * 256 + 8,
       y = (i >> 3) * 256 + 8;
     c.save();
@@ -434,5 +434,87 @@ export function press() {
   }
   screen.forEach((fn, i) => cell(i * 2, fn));
   for (let i = 16; i < 24; i++) cell(i, paper);
+  for (let j = 24; j <= 28; j += 2) cell(j, coin);
+  for (let j = 32; j <= 35; j++) cell(j, marque);
   return cv;
+}
+
+function coin(p: Page) {
+  const n = (p.id - 24) >> 1;
+  const shade = ['#13354a', '#391c30', '#171529'][n];
+  const hot = ['#76e4dc', '#f7a34a', '#e7a5ed'][n];
+  const cold = ['#32658a', '#813940', '#44397f'][n];
+  const label = ['TIDELINE', 'HOT RAIL', 'ORBIT'][n];
+  p.fill(shade);
+  if (n === 0) {
+    for (let i = 0; i < 9; i++) {
+      const x = 82 * i;
+      p.path('#7bd2dd23', [x, 0], [x + 67, 0], [x - 61, 180], [x - 82, 150]);
+      for (let j = 0; j < 9; j++) {
+        const r = hash2(j + 91, i);
+        p.oval('#7eacbf75', x - 46 + hash2(i, j) * 47, r * 180, 1 + r);
+      }
+    }
+    for (let i = 0; i < 32; i++) {
+      const x = 16 * i,
+        h = 48 * hash2(i, 77);
+      p.fill(cold, x, 207 - h, 19, 32 + h);
+      if (i % 5 === 1 || i % 6 === 1)
+        p.line(cold, 6, [x, 188], [x, 158], [x - 17, 149], [x - 21, 127]);
+    }
+    p.oval('#071c29', 287, 141, 87, 21);
+    p.fill('#0a2026', 251, 109, 53, 29);
+    p.fill('#0a2026', 260, 88, 7, 29);
+    p.path('#0a2026', [221, 140], [183, 115], [183, 168]);
+    for (let i = 0; i < 5; i++) p.oval(hot, 261 + 18 * i, 141, 5, 4);
+  } else if (n === 1) {
+    for (let i = 0; i < 18; i++) {
+      const y = 16 * i,
+        a = hash2(i, 66) * 0.71;
+      p.path(i % 2 ? cold : '#582542', [240, 79], [0, y], [0, y + 9]);
+      p.path(i % 2 ? cold : '#6d3743', [240, 79], [496, y], [496, y + 12]);
+      p.fill(hot, hash2(i, 7) * 423, y, 17 + 59 * a, 2);
+    }
+    p.path('#272031', [211, 92], [53, 240], [475, 240], [250, 92]);
+    for (const s of [-1, 1]) p.line('#fcbe67', 7, [232, 92], [233 + s * 146, 240]);
+    p.path('#722830', [176, 91], [327, 84], [333, 161], [326, 175], [173, 174]);
+    p.fill('#211d28', 181, 98, 140, 44);
+    p.fill('#9b462f', 241, 91, 8, 55);
+    p.fill(hot, 176, 146, 151, 6);
+    for (const x of [193, 311]) p.oval('#fffbdd', x, 162, 7);
+  } else {
+    for (let i = 0; i < 171; i++)
+      p.oval(
+        i % 3 ? cold : hot,
+        hash2(47, i) * 496,
+        hash2(i, 847) * 236,
+        0.27 + 1.27 * hash2(i, 13),
+      );
+    p.oval(cold, 281, 133, 69);
+    p.oval('#c96690', 287, 132, 66);
+    p.oval('#e69687', 296, 126, 57);
+    p.oval('#301d46', 265, 147, 56);
+    p.path('#b4d0e1', [69, 202], [444, 72], [389, 99], [190, 164]);
+    for (const x of [60, 102, 374, 410])
+      p.path(hot, [x, 173], [x - 5, 193], [x, 189], [x + 5, 193]);
+  }
+  for (let i = 0; i < 6; i++)
+    p.text(label, cold, 251, 55 - i * 2, 58, 418, 'center', 'sans-serif', 900);
+  p.text(label, hot, 249, 42, 58, 418, 'center', 'sans-serif', 900);
+  p.text('INSERT COIN', cream, 248, 214, 19, 341, 'center');
+}
+function marque(p: Page) {
+  const id = p.id - 32;
+  const hot = ['#efb562', '#94d1d6', '#ef8d52', '#d6a4d9'][id];
+  const cold = ['#692e38', '#125265', '#96332e', '#443963'][id];
+  const label = ['NIGHT SHIFT', 'TIDELINE', 'HOT RAIL', 'ORBIT'][id];
+  p.fill(hot);
+  p.fill(cold, 3, 13, 234, 214);
+  p.fill('#241d29', 5, 21, 230, 198);
+  for (let i = 0; i < 13; i++) {
+    const x = i * 20;
+    p.path(cold, [x, 24], [x - 25, 215], [x - 17, 215]);
+  }
+  p.text(label, cold, 121, 134, 156, 218, 'center', 'sans-serif', 900);
+  p.text(label, hot, 119, 117, 156, 218, 'center', 'sans-serif', 900);
 }

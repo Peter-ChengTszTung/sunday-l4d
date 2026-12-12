@@ -7,8 +7,9 @@ import { stores, bundles, tarpaulin } from './shelter';
 import { laundry, washer, washCart, washTable, washBasket, washingLine } from './laundry';
 
 import { desk, deskCases, office } from './office';
+import { controls, controlRoom, instruments } from './panel';
 export function setPiece(p: Placement) {
-  return laundry(p) || office(p) || dispatch(p) || vendor(p);
+  return laundry(p) || controlRoom(p) || office(p) || dispatch(p) || vendor(p);
 }
 export interface Exhibit {
   bp: SurfaceBlueprint;
@@ -29,6 +30,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...instruments.map((id, i) =>
+    view(
+      controls(id),
+      [0x6c7264, 0xa3afa7, 0x386777, 0x6b3824, 0x58646b, 0x743833, 0x397578, 0x803c37, 0x544063][i],
+      4.107,
+      0.964,
+      0.378,
+      0.14,
+    ),
+  ),
+  view(controls('power'), 0x574444, 4.107, 0.964, 0.507, 0.104, 'reactor'),
   ...deskCases.map((id, i) =>
     view(
       desk(id),

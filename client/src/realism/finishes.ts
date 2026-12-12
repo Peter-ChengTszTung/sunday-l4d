@@ -175,6 +175,7 @@ export const finishes = /* glsl */ `
         }else{
           dye*=1.+.22*(grit.b-.5)+.068*(grainPrint.b-.5);
           rough=.594;strength=.23;dirt*=.57;
+          if(cell>=32.&&cell<=35.){emit=.67;coat=.46;rough=.246;dirt*=.21;}
         }
       #endif
       }else if(tag==${M.marker}.){

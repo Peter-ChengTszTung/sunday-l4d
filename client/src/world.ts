@@ -838,7 +838,12 @@ export function buildWorld(L: Level): World {
       p,
       style?.style ?? areaAt(ux, uz, p.lv ?? 0).name,
       (x, z) => !isWall(x, z, p.lv ?? 0),
+      def.id,
+      style?.dressing,
     );
+    // Paired consoles use the arcade's original -Z face convention.
+    if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)
+      place.yaw = (p.rot ?? 0) + Math.PI;
     installation.accent(place);
     if (p.type === 'radio') {
       const a = place.yaw + (place.area === 'laundry' ? -0.306 : 0);

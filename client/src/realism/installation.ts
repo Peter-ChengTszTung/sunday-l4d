@@ -264,6 +264,25 @@ export function electrics(
       y = p.y,
       a = p.yaw,
       lv = p.p.lv ?? 0;
+    if (k === 'terminal' && (p.dressing === 'arcade' || p.area === 'arcade')) {
+      const warm = p.seed < 0.36 || (p.seed > 0.55 && p.seed < 0.762);
+      if (p.seed >= 0.167) {
+        const dx = sin(a),
+          dz = cos(a);
+        source(
+          x + 0.69 * dx,
+          y,
+          z + 0.69 * dz,
+          1.573,
+          warm ? Source.shop : Source.aqua,
+          0.493,
+          0,
+          false,
+        );
+        spot(x + 0.59 * dx, y + 1.776, z + 0.59 * dz, 0.873, warm ? 0xff9352 : 0x7db8ee, 0.29);
+      }
+      return;
+    }
     if (k === 'vending_kit' || k === 'coffee' || k === 'console_kit' || k === 'terminal') {
       const coffee = p.p.skin === 'coffee' || k === 'coffee';
       const wx = x + 0.802 * sin(a),

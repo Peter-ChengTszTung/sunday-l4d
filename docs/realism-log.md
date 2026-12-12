@@ -157,3 +157,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the two office desk families throughout the campaign with five two-detail assemblies. Screens, keyboard, phone with coiled lead, swivel chair, papers, cables, open filing drawers and housing stay within each physical footprint.
 - Reviewed desk-1 through desk-4 in Studio, including close inserts and reduced geometry. Corrected the duplicated sticky notes, inaccurate key legends, abrupt cable ends, live content and seating framing. Type checks, localisation and 254-model verification pass. Chapter-one matched captures render with the press sheet.
 
+
+## 06:22 UTC · Instrument bays and arcade
+
+- Replaced the default terminal and console look throughout the maps. Added induction monitors, ticket dispensers, industrial control panels, analog dials and cut arcade sides. Kept console skin labels and preserved the authored face direction for paired cabinets.
+- The controls-1 contact sheet caught a screen behind its own mounting plate. Moved the recess and created original displays and marquees for Night Shift, Tideline, Hot Rail and Orbit. Adjusted nearby emitters for warm and cool displays and left failed units unlit.
+- Inspected controls-2 and the opposite ends of the pairs in arcade-2. That 1440×810 chamber sample with 50 frames averaged 60.03 FPS and 6.48 ms GPU time. TypeScript and the expanded 264-model verification pass.
+
