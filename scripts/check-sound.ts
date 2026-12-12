@@ -6,6 +6,7 @@ import { diffuse, earPath, sourcePath, returnPath } from '../client/src/sound/ac
 import { levels } from '../client/src/sound/mixer';
 import { synthesize, rate, type Recipe } from '../client/src/sound/pcm';
 import { contact, sole, foley, footing, cadence } from '../client/src/sound/foley';
+import { roles, voice, type Call } from '../client/src/sound/tract';
 import { Bank } from '../client/src/sound/bank';
 import { F, type Level } from '../shared/level';
 
@@ -76,6 +77,7 @@ for (const mat of [
   'infected',
 ] as const)
   test(contact(mat));
+for (const id of Object.keys(roles) as Call[]) test(voice(id));
 const ground = (f: number, style = '', id = 'ch1', ladder = false) =>
   footing(
     {

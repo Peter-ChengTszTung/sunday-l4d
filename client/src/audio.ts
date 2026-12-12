@@ -27,6 +27,7 @@ import {
   type RoomProbe,
   type Routing,
 } from './sound/acoustics';
+import { voice, type Call } from './sound/tract';
 import { Bank } from './sound/bank';
 import { type Recipe, clip } from './sound/pcm';
 import {
@@ -48,6 +49,7 @@ import { UNDERBED } from '../../shared/specials';
 
 /** What the listener is doing; main.ts feeds this every frame through `update`. */
 export interface Listener {
+  look?: number;
   speed?: number;
   crouch?: boolean;
   x: number;
@@ -286,6 +288,11 @@ export class Sfx {
   groundAt?: (x: number, y: number, z: number) => Ground;
   private bank!: Bank;
   private held?: Listener;
+  // Per-character placement of the same expressive contour. Cast, health
+  // and movement all come from existing snapshots.
+  private register(look = this.lis.look ?? 0) {
+    return [1.136, 1.011, 1.172, 0.861, 1.092, 0.902, 0.946, 1.21][look] ?? 1;
+  }
   private events = { contacts: 0, steps: 0, infected: 0, landings: 0, falls: 0, lastFloor: '' };
   /** The active level and its current doors supply the reflection distances. */
   probe: RoomProbe | null = null;
@@ -343,6 +350,51 @@ export class Sfx {
   private ambT = 6;
   private dripT = 0;
   private beatT = 0;
+  private exertion = 0;
+  private breathT = 1.61;
+  private outBreath = false;
+  private breathing = false;
+  /** Inhale and exhale alternate on the context clock. Sustained exertion
+   * matters more than a single frame of abrupt movement. */
+  private breathe(l: Listener, dt: number) {
+    if (!this.ctx || l.dead || l.swallowed) {
+      this.exertion = 0;
+      this.breathing = false;
+      this.outBreath = false;
+      this.breathT = 0;
+      return;
+    }
+    const time = this.ctx.currentTime;
+    const pressure = l.down
+      ? 0.946
+      : l.pinned
+        ? 1
+        : clip(0.508 * clip(((l.speed ?? 0) - 1.07) / 4.11) + 0.389 * this.tension + 0.65 * l.hurt);
+    if (!fin(pressure)) return;
+    this.exertion +=
+      (pressure - this.exertion) * (1 - Math.exp(-dt * (pressure > this.exertion ? 0.793 : 0.184)));
+    const effort = this.exertion;
+    if (!this.breathing && effort > 0.246) {
+      this.breathing = true;
+      this.breathT = time + rnd(0.132, 0.416);
+    }
+    if (!this.breathing || time < this.breathT) return;
+    const out = this.outBreath;
+    this.outBreath = !out;
+    const recover = effort < 0.146 && out;
+    const call: Call = recover
+      ? 'sigh'
+      : out
+        ? 'exhale'
+        : effort > 0.786 && Math.random() < 0.43
+          ? 'gasp'
+          : 'inhale';
+    const rate = (0.841 + 0.384 * effort) * this.register() * rnd(0.976, 1.031);
+    const gain = (0.039 + 0.102 * effort ** 1.35) * (call === 'gasp' ? 0.861 : out ? 1 : 0.91);
+    this.flat(() => this.sample(voice(call), gain, 0, rate, out ? 0.041 : -0.061), this.personal);
+    this.breathT = time + (1.354 - 0.646 * effort) * (out ? 1.296 : 0.863) * rnd(0.891, 1.143);
+    if (recover) this.breathing = false;
+  }
   private ctlT = 0;
   private shell = 0;
   private tension = 0;
@@ -553,7 +605,10 @@ export class Sfx {
     }
     this.ctx = c;
     this.epoch++;
-    this.bank = new Bank(c);
+    const lowMemory =
+      ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 ||
+      matchMedia('(pointer: coarse)').matches;
+    this.bank = new Bank(c, lowMemory ? 22 * 1024 ** 2 : undefined);
     this.bank.prepare();
     // A new context's clock starts at 0: forget everything timed on the old one.
     this.voices = 0;
@@ -1039,6 +1094,8 @@ export class Sfx {
   reset(): void {
     if (!this.ctx) return;
     this.held = undefined;
+    this.exertion = this.breathT = 0;
+    this.breathing = this.outBreath = false;
     this.snorerGone();
     this.tubeFresh = true;
     this.rootUntil = 0;
@@ -1095,6 +1152,7 @@ export class Sfx {
     pitch = 1,
     pan?: number,
     variant?: number,
+    contour?: { duration: number; rise: number; bend: number },
   ) {
     const c = this.ctx;
     if (!c || gain <= 0.0001 || !fin(gain + pitch + when + (pan ?? 0))) return;
@@ -1102,15 +1160,28 @@ export class Sfx {
     const s = c.createBufferSource(),
       level = c.createGain();
     s.buffer = b;
-    s.playbackRate.value = clip(pitch * this.pj, 0.318, 2.7);
+    const at = c.currentTime + Math.max(0, when);
+    const speed = clip(pitch * this.pj, 0.318, 2.7);
+    s.playbackRate.value = speed;
     level.gain.value = gain;
+    if (contour) {
+      const len = clip(contour.duration, 0.033, 6);
+      s.playbackRate.setValueAtTime(speed, at);
+      s.playbackRate.exponentialRampToValueAtTime(clip(speed * contour.bend, 0.41, 2.7), at + len);
+      const a = Math.min(contour.rise, len * 0.55);
+      level.gain.setValueAtTime(0, at);
+      level.gain.linearRampToValueAtTime(gain, at + a);
+      level.gain.setValueAtTime(gain, at + len * 0.61);
+      level.gain.linearRampToValueAtTime(0, at + len);
+    }
     s.connect(level);
     if (pan !== undefined && !this.emitting) {
       const p = c.createStereoPanner();
       p.pan.value = clip(pan, -1, 1);
       level.connect(p).connect(this.out);
     } else level.connect(this.out);
-    s.start(c.currentTime + Math.max(0, when));
+    s.start(at);
+    if (contour) s.stop(at + Math.max(0.038, contour.duration + 0.005));
     this.track(s);
     return s;
   }
@@ -1190,7 +1261,9 @@ export class Sfx {
     return s;
   }
 
-  /** A throat: a buzzy source through two vowel formants with a wobble, plus a little chest. */
+  /** Preserve the duration and pitch direction of scripted cues, including
+   * very short chirps in compound boss tells. Common gestures have their
+   * own full-length performances instead of this compact articulation. */
   private vocal(
     f0: number,
     f1: number,
@@ -1200,47 +1273,46 @@ export class Sfx {
     attack: number,
     decay: number,
     when = 0,
-  ): void {
-    if (!fin(f0 + f1 + fa + fb) || f0 <= 0) {
-      this.flag(`vocal f ${f0} → ${f1} formants ${fa}/${fb}`);
+  ) {
+    if (!fin(f0 + f1 + fa + fb + vol + attack + decay + when) || f0 <= 0) {
+      this.flag('invalid call');
       return;
     }
-    const g = this.env(vol, attack, decay, when);
-    if (!g || !this.ctx) return;
-    const c = this.ctx,
-      t = c.currentTime + when,
-      end = t + attack + decay,
-      p = this.pj;
-    const o = c.createOscillator(),
-      vib = c.createOscillator(),
-      vd = c.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(f0 * p, t);
-    o.frequency.linearRampToValueAtTime(f0 * p * rnd(1.04, 1.18), t + (end - t) * rnd(0.2, 0.45));
-    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * p), end);
-    vib.frequency.value = rnd(4, 8);
-    vd.gain.value = f0 * p * rnd(0.02, 0.05);
-    vib.connect(vd).connect(o.frequency);
-    const a = c.createBiquadFilter(),
-      b = c.createBiquadFilter(),
-      chest = c.createBiquadFilter(),
-      mk = this.gain(2.6, g);
-    a.type = 'bandpass';
-    a.frequency.value = fa * p;
-    a.Q.value = 4;
-    b.type = 'bandpass';
-    b.frequency.value = fb * p;
-    b.Q.value = 6;
-    chest.type = 'lowpass';
-    chest.frequency.value = f0 * p * 3;
-    o.connect(a).connect(mk);
-    o.connect(b).connect(mk);
-    o.connect(chest).connect(this.gain(0.35, g));
-    o.start(t);
-    vib.start(t);
-    o.stop(end + 0.05);
-    vib.stop(end + 0.05);
-    this.track(o);
+    const length = attack + decay,
+      thin = fb > 1770,
+      deep = fa < 478 && f0 < 121;
+    const call: Call =
+      length < 0.228
+        ? 'bark'
+        : length < 0.423
+          ? deep
+            ? 'choke'
+            : thin
+              ? 'sting'
+              : 'effort'
+          : length < 0.71
+            ? deep
+              ? 'last'
+              : thin
+                ? 'lunge'
+                : 'gasp'
+            : length < 1.36
+              ? deep
+                ? 'rasp'
+                : thin
+                  ? 'wail'
+                  : 'moan'
+              : deep
+                ? 'roar'
+                : thin
+                  ? 'shriek'
+                  : 'pack';
+    const pitch = clip(Math.pow(f0 / (thin ? 248 : 116), 0.32), 0.729, 1.492) * (thin ? 1.096 : 1);
+    this.sample(voice(call), vol * 0.746, when, pitch, undefined, undefined, {
+      duration: length,
+      rise: attack * 0.66,
+      bend: clip(Math.sqrt(Math.max(0.01, f1 / f0)), 0.733, 1.389),
+    });
   }
 
   /** Struck metal (a pot, a tray, a blade): three inharmonic partials, the higher ones dying first. */
@@ -1253,42 +1325,23 @@ export class Sfx {
       this.tone('triangle', f * r, f * r * 0.995, vol * k, 0.001, decay / Math.sqrt(r), when);
   }
 
-  /** A rough growl: a low buzz through a dark filter, its level fluttered fast so it rattles in the throat. */
-  private growl(
-    f0: number,
-    f1: number,
-    vol: number,
-    attack: number,
-    decay: number,
-    when = 0,
-  ): void {
-    if (!fin(f0 + f1) || f0 <= 0) {
-      this.flag(`growl f ${f0} → ${f1}`);
-      return;
-    }
-    const g = this.env(vol, attack, decay, when);
-    if (!g || !this.ctx) return;
-    const c = this.ctx,
-      t = c.currentTime + when,
-      end = t + attack + decay;
-    const o = c.createOscillator(),
-      flut = c.createOscillator(),
-      lp = c.createBiquadFilter(),
-      am = this.gain(0.6, g);
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(f0 * this.pj, t);
-    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * this.pj), end);
-    lp.type = 'lowpass';
-    lp.frequency.value = f0 * this.pj * 9;
-    lp.Q.value = 1.5;
-    flut.frequency.value = rnd(22, 32);
-    flut.connect(this.gain(0.4)).connect(am.gain);
-    o.connect(lp).connect(am);
-    o.start(t);
-    flut.start(t);
-    o.stop(end + 0.05);
-    flut.stop(end + 0.05);
-    this.track(o);
+  private growl(f0: number, f1: number, vol: number, attack: number, decay: number, when = 0) {
+    const duration = attack + decay;
+    if (!fin(f0 + f1 + vol + duration + when) || f0 <= 0 || f1 <= 0) return;
+    const call = duration < 0.42 ? 'choke' : duration < 0.87 ? 'rasp' : 'roar';
+    this.sample(
+      voice(call),
+      vol * 0.74,
+      when,
+      clip(Math.sqrt(f0 / 108), 0.629, 0.978),
+      undefined,
+      undefined,
+      {
+        duration,
+        rise: attack * 0.74,
+        bend: clip(Math.sqrt(f1 / f0), 0.69, 1.35),
+      },
+    );
   }
 
   /** A short run of radio crackle (the shared pop buffer through a highpass). */
@@ -2016,6 +2069,7 @@ export class Sfx {
     if (fin(want))
       this.tension += (want - this.tension) * Math.min(1, dt * (want > this.tension ? 0.8 : 0.1));
     if (!fin(this.tension)) this.tension = 0;
+    this.breathe(l, dt);
 
     // Heartbeat when badly hurt or down: faster as health drops.
     if (!l.dead && (l.down || l.hurt > 0.62)) {
@@ -2898,18 +2952,24 @@ export class Sfx {
   }
 
   // ------------------------------------------------------------------ player
-  hurt(): void {
-    this.emit(null, { jit: 0.1 }, () => {
-      this.tone('sawtooth', 210, 70, 0.3, 0.004, 0.2);
-      this.hiss('lowpass', 900, 200, 0.5, 0.3, 0.003, 0.12);
-      this.vocal(rnd(300, 380), 240, 560 * 1.2, 1450 * 1.2, 0.3, 0.01, 0.16);
+  hurt(damage = 11, angle = 0): void {
+    const force = clip(damage / 22, 0.42, 1.26),
+      pan = clip(Math.sin(angle) * 0.49, -0.53, 0.53);
+    this.emit(null, { prio: true, jit: 0.047 }, () => {
+      this.sample(contact('infected'), 0.188 + 0.152 * force, 0, 0.85, pan);
+      this.sample(foley('settle'), 0.153 + 0.162 * force, 0, 1.21, -pan * 0.57);
+      if (this.every('hurt', 0.374)) {
+        this.sample(voice('sting'), 0.179 + 0.093 * force, 0.025, this.register());
+        if (damage > 17 && this.voices < 46)
+          this.sample(voice('gasp'), 0.12, 0.38, this.register(), 0.091);
+      }
     });
   }
-  /** A teammate getting bitten (a short "oof" where they are). */
-  oof(x: number, z: number): void {
-    this.emit([x, z], { jit: 0.12, wet: 0.25 }, () =>
-      this.vocal(rnd(320, 420), 260, 560 * 1.2, 1450 * 1.2, 0.35, 0.01, 0.16),
-    );
+  oof(x: number, z: number, look = 0): void {
+    this.emit([x, z], { jit: 0.072, wet: 0.276 }, () => {
+      this.sample(voice('sting'), 0.231, 0.016, this.register(look));
+      this.sample(foley('rush'), 0.197);
+    });
   }
   /** Material feedback follows the same actual surface hit as the visible
    * chips, droplets and grit. Limit one spray of pellets per material. */
@@ -3139,32 +3199,32 @@ export class Sfx {
   }
 
   // ------------------------------------------------------------------ common infected
-  /** An awake zombie moaning at (x, z); `big` for a Brute. */
-  groan(x: number, z: number, big = false): void {
-    this.emit([x, z], { jit: 0.12, wet: 0.35, reach: big ? 1.6 : 1 }, () => {
-      const [a, b] = pick(VOWELS),
-        s = big ? 0.7 : 1,
-        f = big ? rnd(48, 62) : rnd(85, 140),
-        len = rnd(0.45, 1.1);
-      this.vocal(f, f * rnd(0.6, 0.95), a * s, b * s, big ? 0.8 : 0.5, rnd(0.08, 0.2), len);
-      if (Math.random() < 0.4) this.hiss('bandpass', rnd(350, 650), 250, 3, 0.12, 0.1, len * 0.8);
+  /** Common infected have both sustained and broken calls. Their register
+   * follows their ID, not their distance, and stays stable on both clients. */
+  groan(x: number, z: number, big = false, id = 0): void {
+    const pitch = big ? 0.953 : 0.912 + 0.045 * (id % 5);
+    this.emit([x, z], { jit: 0.071, wet: 0.286, reach: big ? 1.81 : 1.02 }, () => {
+      this.sample(
+        voice(big ? 'roar' : Math.random() < 0.347 ? 'rasp' : 'moan'),
+        big ? 0.294 : 0.222,
+        0,
+        pitch,
+      );
     });
   }
-  /** A sleepwalker still dozing: a soft snore (in, then a rattly out). */
-  snore(x: number, z: number): void {
-    this.emit([x, z], { jit: 0.15, wet: 0.25, reach: 0.8 }, () => {
-      this.hiss('bandpass', 500, 950, 2, 0.06, 0.5, 0.3);
-      this.vocal(rnd(55, 70), 50, 450, 800, 0.22, 0.05, 0.45, 0.6);
-    });
+  snore(x: number, z: number, id = 0): void {
+    this.emit([x, z], { jit: 0.06, wet: 0.263, reach: 0.718 }, () =>
+      this.sample(voice('sleep'), 0.137, 0, 0.924 + 0.041 * (id % 5)),
+    );
   }
-  /** A swipe/bite: a whoosh and a snarl. */
   swipe(x: number, z: number): void {
-    this.emit([x, z], { jit: 0.12, wet: 0.2, reach: 0.9 }, () => {
-      this.hiss('bandpass', 700, 2600, 1.2, 0.2, 0.04, 0.1);
-      this.vocal(rnd(140, 185), 110, 650, 1080, 0.4, 0.02, 0.22);
+    this.emit([x, z], { jit: 0.087, wet: 0.24, reach: 0.94 }, () => {
+      this.sample(voice('lunge'), 0.252, 0);
+      this.sample(foley('rush'), 0.251, 0, 1.34);
     });
   }
-  /** A zombie popping on death; size follows the type, Brutes fall like a wardrobe. */
+  /** This is the terminal breath and clothing reaction. The floor
+   * contact comes separately when Collapse actually settles. */
   pop(x: number, z: number, type = 0): void {
     if (type >= ZT.SNACKER && type <= ZT.BELL) {
       this.bossPop(type, x, z);
@@ -3174,28 +3234,13 @@ export class Sfx {
       this.srcY = null;
       return;
     } // his end is BFX.SNORE_OFF (he rolls away, still snoring)
-    const big = type === ZT.BRUTE,
-      voiced = type === ZT.WEEPER || type === ZT.PIGGYBACK;
-    const s = big
-      ? 2.1
-      : type === ZT.CHARGER || type === ZT.PUFFER
-        ? 1.3
-        : type === ZT.SNATCHER || type === ZT.WEEPER
-          ? 1.15
-          : type === ZT.PIGGYBACK
-            ? 0.8
-            : 1;
-    this.emit([x, z], { jit: 0.1, wet: 0.3, prio: big }, () => {
-      this.tone('sine', 520 / s, 90 / s, 0.32, 0.002, 0.14 * s);
-      this.hiss('highpass', 1400, 3000, 0.5, 0.18, 0.002, 0.08);
-      this.hiss('lowpass', 1600, 200, 0.7, 0.22, 0.002, 0.1 * s);
-      if (big) {
-        this.vocal(55, 30, 315, 560, 0.8, 0.05, 1.3);
-        this.tone('sine', 70, 28, 0.8, 0.004, 0.5, 0.3);
-        this.hiss('lowpass', 900, 60, 0.5, 0.55, 0.004, 0.5, 0.3);
-      } else if (!voiced && Math.random() < 0.35) {
-        const [a, b] = pick(VOWELS);
-        this.vocal(rnd(110, 150), rnd(60, 80), a, b, 0.3, 0.02, 0.35);
+    const big = type === ZT.BRUTE;
+    const thin = type === ZT.WEEPER || type === ZT.PIGGYBACK || type === ZT.UNDERBED;
+    this.emit([x, z], { jit: 0.085, wet: 0.311, prio: big }, () => {
+      const size = big ? 0.66 : type === ZT.PUFFER ? 0.813 : thin ? 1.194 : 1;
+      this.sample(foley('drag'), 0.111 / size, 0.051, size);
+      if (big || (!thin && this.every('last', 0.144))) {
+        this.sample(voice(big ? 'roar' : 'last'), big ? 0.241 : 0.158, 0.019, big ? 0.812 : size);
       }
       switch (type) {
         // Pots and trays clattering to the ground.
@@ -3211,15 +3256,10 @@ export class Sfx {
           this.hiss('bandpass', 1600, 900, 3, 0.1, 0.05, 0.35, 0.05);
           break; // a last wheeze
         case ZT.WEEPER:
-          this.vocal(300, 180, 450 * 1.15, 800 * 1.15, 0.25, 0.03, 0.6, 0.1);
-          break; // a final whimper
         case ZT.PIGGYBACK:
-          this.vocal(560, 380, 800, 2000, 0.18, 0.01, 0.12, 0.05);
-          break; // "hee-"
         case ZT.UNDERBED:
-          this.vocal(700, 420, 320, 2300, 0.2, 0.01, 0.3, 0.04);
-          this.hiss('lowpass', 700, 200, 0.7, 0.1, 0.004, 0.08, 0.3);
-          break; // a thin nasal "eeee" and a slipper flopping down
+          this.sample(voice('last'), 0.195, 0.021, type === ZT.WEEPER ? 1.174 : 1.253);
+          break;
         case ZT.HARDHAT:
           for (let i = 0, w = 0.12; i < 3; i++, w += 0.16 - i * 0.04) {
             this.tone('triangle', 800, 640, 0.1 - i * 0.025, 0.001, 0.04, w);
@@ -3301,29 +3341,25 @@ export class Sfx {
     }
   }
 
-  /** The horde call: screams from all around, over a rising siren-like swell. */
+  /** An approaching crowd breaks out in waves. Several distances and
+   * heights in pitch carry the warning through a busy foreground. */
   horde(): void {
-    for (let i = 0; i < 6; i++) {
-      this.emit(
-        this.around(rnd(22, 45)),
-        { reach: 4, wet: 0.6, occlude: false, jit: 0.1, prio: true },
-        () =>
-          this.vocal(
-            rnd(170, 260),
-            rnd(100, 140),
-            650,
-            1080,
-            0.5,
-            0.15,
-            rnd(0.8, 1.4),
-            i * rnd(0.12, 0.25),
-          ),
-      );
+    const calls: Call[] = ['pack', 'roar', 'wail', 'rasp', 'pack', 'shriek', 'moan'];
+    this.dip(0.41, 0.47);
+    for (let i = 0; i < calls.length; i++) {
+      const point = this.around(rnd(19, 39));
+      this.emit(point, { reach: 3.416, wet: 0.465, occlude: false, jit: 0.12, prio: true }, () => {
+        this.sample(
+          voice(calls[i]),
+          i < 2 ? 0.256 : i === 5 ? 0.127 : 0.181,
+          0.029 + i * rnd(0.147, 0.254),
+          i === 4 ? 0.855 : 1,
+        );
+      });
     }
-    this.emit(null, {}, () => {
-      for (let i = 0; i < 4; i++)
-        this.tone('sawtooth', 190 + i * 37, 420 + i * 61, 0.07, 0.5, 1.7, i * 0.08);
-      this.hiss('bandpass', 500, 1500, 2, 0.2, 0.7, 1.6);
+    this.emit(null, { prio: true }, () => {
+      this.wind('lowpass', 181, 856, 1.23, 0.189, 0.316, 0.369, 1.72, 0, 9, 0.54);
+      this.tone('sine', 84, 39, 0.198, 0.323, 1.46, 0.15);
     });
   }
 
@@ -3338,35 +3374,16 @@ export class Sfx {
       o: Emit = { jit: 0.08, wet: 0.3, prio: true, reach: 1.3 };
     switch (type) {
       case ZT.LEAPER:
-        this.emit(at, o, () => {
-          for (let i = 0, w = 0; i < 4; i++, w += rnd(0.04, 0.08))
-            this.tone('square', rnd(1100, 1700), 950, 0.07, 0.002, 0.025, w);
-          this.hiss('highpass', 3000, 4000, 0.7, 0.05, 0.01, 0.15);
-        });
+        this.emit(at, o, () => this.sample(voice('chitter'), 0.273));
         return rnd(2.2, 4);
       case ZT.CHARGER:
-        this.emit(at, o, () => {
-          this.hiss('bandpass', 700, 400, 1.6, 0.3, 0.01, 0.12);
-          this.hiss('bandpass', 650, 380, 1.6, 0.26, 0.01, 0.12, 0.28);
-          this.vocal(70, 58, 315, 560, 0.45, 0.1, 0.5, 0.5);
-        });
+        this.emit(at, o, () => this.sample(voice('snort'), 0.316));
         return rnd(3, 5);
       case ZT.DROOLER:
-        this.emit(at, o, () => {
-          for (
-            let i = 0, w = 0, n = 3 + ((Math.random() * 3) | 0);
-            i < n;
-            i++, w += rnd(0.05, 0.16)
-          )
-            this.tone('sine', rnd(180, 320), 520, 0.13, 0.003, 0.05, w);
-        });
+        this.emit(at, o, () => this.sample(voice('phlegm'), 0.246));
         return rnd(2.5, 4.5);
       case ZT.PUFFER:
-        this.emit(at, o, () => {
-          this.hiss('bandpass', 700, 1700, 2.5, 0.11, 0.6, 0.2);
-          this.vocal(100, 78, 450, 800, 0.3, 0.05, 0.5, 0.8);
-          this.hiss('lowpass', 900, 300, 0.7, 0.05, 0.05, 0.5, 0.8);
-        });
+        this.emit(at, o, () => this.sample(voice('wheeze'), 0.267));
         return rnd(2.8, 4);
       case ZT.BRUTE:
         if (st === ZSTATE.RUN) {
@@ -3386,19 +3403,7 @@ export class Sfx {
         });
         return 1;
       case ZT.SNATCHER:
-        this.emit(at, o, () => {
-          // Either a dry two-part cough or a wheezy hum through a scarf.
-          if (Math.random() < 0.5) {
-            for (let i = 0; i < 2; i++) {
-              const w = i * rnd(0.15, 0.22);
-              this.hiss('bandpass', 1100, 550, 1.3, 0.22, 0.004, 0.09, w);
-              this.vocal(rnd(130, 160), 110, 560, 1450, 0.16, 0.004, 0.08, w);
-            }
-          } else {
-            this.hiss('bandpass', 1700, 2300, 5, 0.07, 0.25, 0.35);
-            this.vocal(rnd(105, 120), 98, 320, 900, 0.22, 0.15, 0.6);
-          }
-        });
+        this.emit(at, o, () => this.sample(voice('cough'), 0.263, 0, 0.95));
         return rnd(2.6, 4.2);
       case ZT.UNDERBED:
         // Out and about: fuzzy slippers scuttling (quick soft scuffs), a squeak and a snicker now and then. Holding
@@ -3453,65 +3458,23 @@ export class Sfx {
         });
         return st === ZSTATE.RUN || st === ZSTATE.CHARGE ? rnd(0.45, 0.7) : rnd(2.5, 4.2);
       case ZT.PIGGYBACK:
-        // A little "hee-hee-hee" cackle, each giggle a touch lower.
-        this.emit(at, o, () => {
-          for (let i = 0, n = 3 + ((Math.random() * 3) | 0); i < n; i++)
-            this.vocal(
-              rnd(430, 520) * (1 - i * 0.04),
-              rnd(360, 420),
-              800,
-              2000,
-              0.2,
-              0.008,
-              0.06,
-              i * rnd(0.09, 0.12),
-            );
-        });
+        this.emit(at, o, () => this.sample(voice('laugh'), 0.186));
         return rnd(2, 3.5);
       case ZT.WEEPER:
-        // Only while she sits: hitching breaths in, a wavering wail out, sometimes a sniffle. Carries ~30 m.
         if (st !== ZSTATE.IDLE && st !== ZSTATE.WINDUP) return 0.5;
         if (this.torchOn(x, z)) {
-          // Your torch is on her: the sobs come quicker, the wail climbs and frays, and a growl grows under it the
-          // longer the beam stays (her anger builds about 1/s server-side). Turn it off and she settles back.
           const k = Math.min(1, (this.weeperLit += 1) / 4);
-          this.emit(at, { ...o, reach: 2.2, wet: 0.45, jit: 0.04 }, () => {
-            for (let i = 0; i < 5; i++)
-              this.hiss('bandpass', 1200 + i * 180, 1800, 2.5, 0.1, 0.006, 0.04, i * 0.07);
-            this.vocal(
-              rnd(390, 430) + 60 * k,
-              rnd(470, 520) + 80 * k,
-              450 * 1.25,
-              800 * 1.3,
-              0.32,
-              0.05,
-              0.55,
-              0.36,
-            );
-            this.growl(82, 70, 0.08 + 0.25 * k, 0.2, 0.7, 0.3);
-            this.tone('sine', 110, 108, 0.04 + 0.08 * k, 0.2, 0.6, 0.3);
-            this.tone('sine', 116.5, 114, 0.04 + 0.08 * k, 0.2, 0.6, 0.3);
+          this.emit(at, { ...o, reach: 2.2, wet: 0.397, jit: 0.04 }, () => {
+            this.sample(voice('wail'), 0.171 + 0.06 * k, 0, 1.083 + k * 0.189);
+            this.sample(voice('rasp'), 0.04 + 0.176 * k, 0.169, 0.728);
           });
           return rnd(0.95, 1.25);
         }
         this.weeperLit = Math.max(0, this.weeperLit - 1);
         if (st !== ZSTATE.IDLE) return 0.5;
-        this.emit(at, { ...o, reach: 2.2, wet: 0.45, jit: 0.06 }, () => {
-          for (let i = 0; i < 3; i++)
-            this.hiss('bandpass', 1000 + i * 150, 1500, 2.5, 0.08, 0.01, 0.05, i * 0.11);
-          this.vocal(
-            rnd(330, 380),
-            rnd(230, 260),
-            450 * 1.15,
-            800 * 1.15,
-            0.3,
-            0.08,
-            rnd(0.6, 0.9),
-            0.38,
-          );
-          if (Math.random() < 0.5)
-            this.hiss('bandpass', 2400, 3200, 3, 0.05, 0.03, 0.1, rnd(1.2, 1.4));
-        });
+        this.emit(at, { ...o, reach: 2.2, wet: 0.42, jit: 0.06 }, () =>
+          this.sample(voice('sob'), 0.217),
+        );
         return rnd(1.8, 2.8);
       // --- Signature bosses. Each walks to its own rhythm so you can place it unseen: the Snacker's slow squelchy
       // plod, the Nurse's squeaky cart wheel, the piles' soft slipper patter (smaller = quicker), the Ringer's
@@ -3685,66 +3648,50 @@ export class Sfx {
   /** The Weeper stirs: the sob catches, then a low rattling growl with a slow beating underneath. Back off. */
   weeperWarn(x: number, z: number): void {
     this.emit([x, z], { reach: 2, wet: 0.3, prio: true, jit: 0.04 }, () => {
-      this.hiss('bandpass', 1300, 700, 2, 0.12, 0.004, 0.18);
-      this.growl(78, 62, 0.4, 0.35, 0.9, 0.12);
-      this.vocal(rnd(72, 82), 60, 450, 800, 0.35, 0.3, 0.9, 0.15);
-      this.tone('sine', 110, 104, 0.12, 0.4, 0.7, 0.1);
-      this.tone('sine', 116.5, 110, 0.1, 0.4, 0.7, 0.1);
+      this.sample(voice('gasp'), 0.337, 0, 1.171);
+      this.sample(voice('rasp'), 0.258, 0.153, 0.841);
     });
   }
-  /**
-   * She is awake (~1 s): a gasp, then a two-throated shriek that beats against itself, a rasp and a growl
-   * underneath. Ducks the beds; when close, a quiet dissonant stab in your ear.
-   */
   weeperScream(x: number, z: number): void {
     const d = Math.hypot(x - this.lis.x, z - this.lis.z);
-    this.emit([x, z], { reach: 2.6, wet: 0.5, prio: true, jit: 0.03 }, () => {
-      this.hiss('bandpass', 1500, 3200, 1.5, 0.25, 0.03, 0.12);
-      this.vocal(rnd(760, 820), 480, 1000, 2500, 0.55, 0.05, 0.9, 0.08);
-      this.vocal(rnd(830, 880), 530, 1150, 2900, 0.35, 0.07, 0.85, 0.1);
-      this.hiss('bandpass', 2600, 1800, 2, 0.15, 0.06, 0.8, 0.08);
-      this.growl(90, 55, 0.3, 0.1, 0.8, 0.1);
+    this.emit([x, z], { reach: 2.7, wet: 0.473, prio: true, jit: 0.03 }, () => {
+      this.sample(voice('shriek'), 0.379, 0.06);
+      this.sample(voice('gasp'), 0.227, 0, 1.28);
+      this.sample(voice('roar'), 0.167, 0.293, 0.923);
     });
-    this.dip(0.45, 0.7);
-    if (d < 25) {
-      const s = 1 - d / 25;
+    this.dip(0.39, 0.92);
+    if (d < 25)
       this.flat(() => {
-        this.tone('sine', 233, 225, 0.06 * s, 0.05, 1.1);
-        this.tone('sine', 247, 236, 0.06 * s, 0.05, 1.1);
-      });
-    }
+        this.tone('sine', 228, 213, 0.048 * (1 - d / 25), 0.065, 1.33);
+        this.tone('sine', 241, 222, 0.046 * (1 - d / 25), 0.084, 1.24);
+      }, this.score);
   }
   /** Leaper tell: a stuttering rise that breaks into a shriek (high register, fast rhythm). */
   leap(x: number, z: number): void {
     this.emit([x, z], { jit: 0.05, wet: 0.3, prio: true, reach: 1.4 }, () => {
-      for (let i = 0; i < 5; i++)
-        this.tone('sawtooth', 450 * 1.25 ** i, 500 * 1.25 ** i, 0.18, 0.003, 0.04, i * 0.055);
-      this.tone('sawtooth', 1300, 1750, 0.28, 0.01, 0.25, 0.3);
-      this.hiss('bandpass', 3000, 3600, 2, 0.18, 0.01, 0.3, 0.28);
+      this.sample(voice('chitter'), 0.32, 0, 1.422);
+      this.sample(voice('lunge'), 0.287, 0.307, 1.329);
     });
   }
-  /** Charger tell: a snorting bull huff and hooves-on-asphalt scraping (low register, slow rhythm). */
   chargeTell(x: number, z: number): void {
-    this.emit([x, z], { wet: 0.3, prio: true, reach: 1.67, jit: 0.04 }, () => {
-      this.hiss('bandpass', 900, 300, 1.2, 0.5, 0.02, 0.35);
-      this.tone('sawtooth', 90, 60, 0.45, 0.06, 0.5);
-      for (let i = 0; i < 3; i++)
-        this.hiss('highpass', 2600, 1200, 0.7, 0.3, 0.01, 0.12, 0.25 + i * 0.2);
+    this.emit([x, z], { wet: 0.325, prio: true, reach: 1.67, jit: 0.04 }, () => {
+      this.sample(voice('snort'), 0.371, 0, 0.94);
+      for (let i = 0; i < 3; i++) this.sample(foley('drag'), 0.213, 0.254 + i * 0.195, 0.814);
     });
   }
-  /** The rush itself: a rising bellow. */
   chargeGo(x: number, z: number): void {
-    this.emit([x, z], { wet: 0.3, prio: true, reach: 1.67 }, () => {
-      this.tone('sawtooth', 70, 160, 0.5, 0.05, 0.6);
-      this.hiss('lowpass', 700, 1800, 0.6, 0.35, 0.05, 0.5);
+    this.emit([x, z], { wet: 0.367, prio: true, reach: 1.74 }, () => {
+      this.sample(voice('roar'), 0.367, 0, 1.23);
+      this.sample(voice('lunge'), 0.239, 0.018, 0.873);
     });
   }
-  /** Charger meets wall (or survivor): a heavy cartoon thud. */
+  /** Charger meets wall (or survivor): a hard stop followed by settling weight. */
   thud(x: number, z: number): void {
     const d = Math.hypot(x - this.lis.x, z - this.lis.z);
     this.emit([x, z], { reach: 2, wet: 0.5, prio: true }, () => {
-      this.tone('sine', 85, 28, 0.9, 0.003, 0.4);
-      this.hiss('lowpass', 1200, 80, 0.5, 0.7, 0.003, 0.35);
+      this.sample(foley('settle'), 0.642, 0, 0.727);
+      this.sample(contact('stone'), 0.387, 0, 0.83);
+      this.sample(voice('choke'), 0.207, 0.071, 0.78);
     });
     this.dip(0.4, 0.3);
     this.shellshock(d, 3);
@@ -3752,10 +3699,8 @@ export class Sfx {
   /** Drooler tell: a gargle of rising bubbles that speeds up (mid register, irregular rhythm). */
   gurgle(x: number, z: number): void {
     this.emit([x, z], { wet: 0.3, prio: true, reach: 1.43, jit: 0.05 }, () => {
-      for (let i = 0, w = 0; i < 7; i++, w += 0.16 - i * 0.015)
-        this.tone('sine', rnd(170, 260), rnd(380, 520), 0.22, 0.004, 0.06, w);
-      this.vocal(140, 110, 450, 800, 0.3, 0.1, 0.5);
-      this.hiss('bandpass', 400, 900, 4, 0.18, 0.05, 0.5);
+      this.sample(voice('phlegm'), 0.316, 0, 1.046);
+      this.sample(voice('choke'), 0.169, 0.21, 1.21);
     });
   }
   spit(x: number, z: number): void {

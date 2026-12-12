@@ -144,12 +144,18 @@ export class Take {
     const p = this.pcm,
       n = p.length,
       dcRate = 1 - exp((-tau * bass) / rate);
-    let dc = 0,
+    // Asymmetric airflow can regain a DC offset after soft saturation.
+    // A final subsonic high-pass keeps repeated cues centred.
+    const servo = 1 - exp((-tau * 19) / rate);
+    let bias = 0,
+      dc = 0,
       peak = 0;
     for (let i = 0; i < n; i++) {
       dc += (p[i] - dc) * dcRate;
       const z = (p[i] - dc) * drive;
-      const v = (z / sqrt(1 + z * z)) * min(1, i / 11, (n - i - 1) / 134);
+      const voiced = z / sqrt(1 + z * z);
+      bias += (voiced - bias) * servo;
+      const v = (voiced - bias) * min(1, i / 11, (n - i - 1) / 134);
       p[i] = v;
       peak = max(peak, abs(v));
     }

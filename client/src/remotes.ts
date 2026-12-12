@@ -1131,8 +1131,8 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       );
       if (near.length) {
         const z = near[(Math.random() * near.length) | 0];
-        if (z.st === ZSTATE.IDLE) sfx.at(z.y).snore(z.x, z.z);
-        else sfx.at(z.y).groan(z.x, z.z);
+        if (z.st === ZSTATE.IDLE) sfx.at(z.y).snore(z.x, z.z, z.id);
+        else sfx.at(z.y).groan(z.x, z.z, false, z.id);
       }
     }
   }

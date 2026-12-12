@@ -642,3 +642,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - check:sound exercises 182 distinct takes (100.52 s), clamp, eviction, repeats, spatial paths and room impulses at 32 to 96 kHz. Typecheck and 48,387 rig frames passed. ears2 measured left/right direct contrast 17.5 dB, behind -4.3 dB vs front and wall -18.7 dB after rebalancing sends.
 - boots and boots2 detected stale worklet currentFrame reads. Added an isolated sample counter at a second input of the review sink. boots3 reproduced three stale/corrected pairs while the counter verified 1,602,048 contiguous frames (33.376 s), no gaps or clips. Kept both observations in report. Crouching -45 vs running -35 dB RMS on sand. Quality conclusions here are based on rendered signal analysis.
 
+
+## 14:23 UTC · Phase 7 · Infected calls and exertion
+
+- Added 25 nonverbal performances in sound/tract.ts. Variable fold shape, irregular and alternating closures, airflow noise, five moving mouth bands, chest and nasal resonance with independent contours for jaw, tone, tremor, pressure and aspiration. No recordings used. Replaced old sawtooth voice and growl helpers, common enemy voices and major special tells, including Weeper escalation on torch exposure, horde layers, survivor registers, pain direction and exertion breathing.
+- The signal suite caught post-saturation DC offsets. Added a 19 Hz blocker and rechecked 287 distinct takes (206.71 s). TypeScript and production import isolation passed.
+- stage4, sound4, calls1 and voices1 are actual final-bus recordings, no counter gaps or clipped samples. All 287 takes prepared in the worker (26,458,752 bytes) for stage4. The calls1 solo has snore -41, groan -30, scream -24 dB RMS. The 24-type sweep includes the quiet types and bosses with dedicated event-driven voices. Controlled -25.3 LUFS / -2.9 dBTP, live horde -20.1 / -3.1. Reduced close vocal levels after this test. Next rebalance combat and make the Alarm presence more legible.
+

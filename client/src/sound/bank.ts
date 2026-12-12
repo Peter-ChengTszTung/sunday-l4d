@@ -15,7 +15,7 @@ export class Bank {
   private worker?: Worker;
   constructor(
     private c: BaseAudioContext,
-    private budget = 20 * 1024 ** 2,
+    private budget = 40 * 1024 ** 2,
   ) {}
   /** Transfer generated PCM from one short-lived module worker. Playback is
    * always synchronous if a first event beats the worker or workers are blocked. */
@@ -52,6 +52,19 @@ export class Bank {
       const old = this.last.get(r.name);
       const next = Math.floor(this.random() * (r.variants - (old !== undefined ? 1 : 0)));
       variant = old !== undefined && next >= old && r.variants > 1 ? next + 1 : next;
+      // While warm-up is running, prefer a ready take in the same family
+      // over synthesising another full vocal tract on the game thread.
+      if (this.worker && !this.cache.has(r.name + '@' + variant)) {
+        let ready;
+        for (let i = 1; i < r.variants; i++) {
+          const candidate = (i + variant) % r.variants;
+          if (this.cache.has(r.name + '@' + candidate)) {
+            ready = candidate;
+            if (candidate !== old) break;
+          }
+        }
+        if (ready !== undefined) variant = ready;
+      }
       this.last.set(r.name, variant);
     }
     const key = r.name + '@' + variant;

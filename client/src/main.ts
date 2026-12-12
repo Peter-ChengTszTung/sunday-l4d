@@ -2454,7 +2454,7 @@ function onEvent(ev: GameEvent): void {
           const gain = Math.min(0.94, 0.36 + ev[2] * 0.023) / Math.max(0.05, Math.hypot(x, z));
           if ('motion' in m.chibi)
             m.chibi.motion?.impact((x * co - z * si) * gain, (x * si + z * co) * gain, false);
-          sfx.at(m.y).oof(m.x, m.z);
+          sfx.at(m.y).oof(m.x, m.z, roster.get(ev[1])?.look);
         }
         break;
       }
@@ -2467,7 +2467,7 @@ function onEvent(ev: GameEvent): void {
         );
         hud.hurt(angle, ev[2], me.yaw);
         carriage?.hurt(angle, ev[2]);
-        sfx.hurt();
+        sfx.hurt(ev[2], angle);
         me.slowT = 0.35;
         me.trauma = Math.min(1, me.trauma + 0.25 + ev[2] * 0.02);
       }
@@ -4192,6 +4192,7 @@ function listen(dt: number): void {
       ? Math.max(0, Math.min(1, qx[1] ?? 0))
       : undefined;
   sfx.update(dt, {
+    look: roster.get(me.id)?.look ?? 0,
     speed: inGame ? Math.hypot(me.vx, me.vz) : 0,
     crouch: me.crouched,
     x: cam.x,

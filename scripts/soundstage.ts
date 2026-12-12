@@ -169,6 +169,33 @@ function section(which: string) {
       await cue('landing',.8,()=>s.land(7.34,false));
       await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
       `;
+    case 'calls':
+      return `
+    s.mix.set('music',0);s.mix.set('environment',0);
+    await cue('settle',.9);
+    for(const [name,d,fn] of [
+      ['snore',1.73,()=>s.at(0).snore(29,25)],
+      ['moan',1.38,()=>s.at(0).groan(29,25)],
+      ['swipe',.72,()=>s.at(0).swipe(29,25)],
+      ['last',.92,()=>s.at(0).pop(29,25)],
+      ['chitter',1.21,()=>s.leap(29,25)],
+      ['charge',1.374,()=>s.chargeTell(29,25)],
+      ['bellow',1.71,()=>s.chargeGo(29,25)],
+      ['wake',1.41,()=>s.weeperWarn(29,25)],
+      ['scream',2.26,()=>s.weeperScream(29,25)],
+      ['gurgle',1.24,()=>s.gurgle(29,25)],
+      ['crowd',3.98,()=>s.horde()],
+    ])await cue(name,d,fn);
+    for (const i of [0,3,5,7]) {
+      ear.look=i; await cue('survivor'+i,.985,()=>s.hurt(19,1.27));
+    }
+    ear.speed=5.16;
+    await cue('run',5.742);
+    ear.speed=0;ear.hurt=.917;
+    await cue('injured',4.618);
+    ear.hurt=0;
+    await cue('release',4.15);
+    `;
     case 'voices':
       return `
     for(const z of Object.keys(types)){
