@@ -1,6 +1,22 @@
 import { rangeLight } from './orography';
 // Wet streets get a low, fast-moving overcast. Broken high clouds pick up
 // the warm limb of the sun on the east-bound part of the route.
+// Cast the low deck onto receivers using the same drift, field and
+// projection as the sky. Metres in world space keep the shade still
+// when the player turns or walks through a cloud break.
+export const projectedCloud = /* glsl */ `
+  vec2 lowDeck(vec3 origin,vec3 dir){
+    vec2 base=dir.xz/(.16+max(0.,dir.y));
+    vec2 motion=vec2(.00091,.00061)*uTime;
+    return (origin.xz/83.+(1.-origin.y/83.)*base)*vec2(.283,.221)+motion*2.67;
+  }
+  vec2 cloudCover(vec2 down,float blur){
+    vec4 fluid=textureLod(uWeather,down,blur);
+    vec4 curls=textureLod(uWeather,down*3.48+.126*fluid.gr,blur+1.05);
+    float murk=.49*fluid.r+.38*curls.g+.13*fluid.a;
+    return vec2(murk,smoothstep(.412,.671,murk+.061*uClimate.z+.017*uClimate.x));
+  }
+`;
 export const skyFragment = /* glsl */ `
   varying vec3 vDir;
   uniform vec3 uHaze;
@@ -11,6 +27,8 @@ export const skyFragment = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec4 uClimate;
 
+  uniform vec3 view_position;
+  ${projectedCloud}
   ${rangeLight}
   float cloud(vec2 p) {
     vec4 layer=texture2D(uWeather,p);
@@ -47,12 +65,9 @@ export const skyFragment = /* glsl */ `
     col=mix(col,vapour,density*.96);
     // The lower deck advances across the higher, sheared cloud layer.
     // Its lit edge, transmitted skylight and extinction use one thickness.
-    vec2 base=d.xz/(.16+h);
-    vec2 down=base*vec2(.283,.221)+drift*2.67;
-    vec4 fluid=texture2D(uWeather,down);
-    vec4 curls=texture2D(uWeather,down*3.48+.126*fluid.gr);
-    float murk=.49*fluid.r+.38*curls.g+.13*fluid.a;
-    float cover=smoothstep(.412,.671,murk+.061*rain+.017*day);
+    vec2 down=lowDeck(view_position*day,d);
+    vec2 bankSample=cloudCover(down,0.);
+    float murk=bankSample.x, cover=bankSample.y;
     float silver=clamp(.76-.67*cover+1.76*(murk-texture2D(uWeather,down+uSunDir.xz*.024).r),0.,1.);
     vec3 scud=mix(.89*darkCloud,white,.56*silver+.18*light);
     scud+=warmth*exp(-q*12.)*.18*silver;
@@ -62,7 +77,7 @@ export const skyFragment = /* glsl */ `
     if(night>.5){
       float glow=pow(max(.0,sin(7.197*d.x+3.61*d.z+.11)+.31),2.)*.35;
       float under=exp(-abs(h-.124)*6.34)*(.47+.53*density)*(.24+glow);
-      col+=mix(vec3(.114,.052,.029),vec3(.046,.076,.104),rain)*under*(.94+.21*fluid.g);
+      col+=mix(vec3(.114,.052,.029),vec3(.046,.076,.104),rain)*under*(.94+.21*murk);
     }
     // Smooth angular aureole. The cooler, softer lunar disc shows
     // texture and falls nearly dark under the lower cloud layer.

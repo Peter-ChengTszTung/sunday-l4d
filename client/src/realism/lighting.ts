@@ -2,6 +2,8 @@ import { venueFloor, venueCeiling } from './venue-surfaces';
 import { sources, localRadiance } from './ignition';
 import { M } from './forge';
 import { pile, carpet } from './picturehouse';
+import { projectedCloud } from './sky';
+import { boardwalk } from './seafront';
 import { topsoil } from './terrain';
 import { tiles, scuff, plaster, ceiling } from './erosion';
 import { ageing } from './stains';
@@ -207,6 +209,7 @@ ${pile}
           slope-=sign(local)*max(vec2(0.),rim-grout*.53)*.46*min(vec2(1.),.012/spread);
           strength+=.43*max(rim.x,rim.y);
           polish*=1.-.72*seam;
+          ${boardwalk}
         }else if(road>.5){
           // Binder, exposed stone and chipped thermoplastic markings.
           float bare=smoothstep(.568,.692,grit.b*.56+fine.b*.28+stains.g*.16);
@@ -382,6 +385,7 @@ ${foliage ? plantMask : ''}
   uniform vec2 uShadeY;
   uniform float uShadeIn;
   uniform float uShadeK;
+  ${projectedCloud}
   ${fogSource}
   ${sources}
   ${brdf}
@@ -458,6 +462,14 @@ ${foliage ? plantMask : ''}
        }
        sun=uSunCol*mix(.028,1.,lm.r)*mix(.10,1.,keyVisible)*(1.-.21*contact);
        ambient*=mix(.83,1.,keyVisible);
+    }
+    if(day>.5 && lm.r>.025){
+      // Soften cloud detail before projecting the cover on surfaces on
+      // the ground. Use the world eye for the view layer's moving hands.
+      float penumbra=cloudCover(lowDeck(samplePos,uSunDir),3.31).y;
+      float cover=penumbra*smoothstep(.025,.659,lm.r);
+      sun*=mix(vec3(1.102,1.083,1.021),vec3(.29,.327,.412),cover);
+      ambient*=mix(vec3(1.),vec3(.749,.837,.921),cover);
     }
     vec3 c=albedo*ambient*ao+directLight(n,eye,keyDir,albedo,specular,rough)*sun;
     if(scatterSkin>.0){

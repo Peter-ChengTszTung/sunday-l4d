@@ -986,3 +986,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - reel1 exposed buried fingertips. reel2/2a, reel3d–5d covered all ten items, the insert silhouette, knuckle curves, rounded pads and nail beds. observer2 exposed the partner's wrist entering the torso. observer3 and 3b confirm the new reach in the third person view. check:handling exposed an extra 6.84 mm of extension on one crouched pose, fixed with the contact offset. 10,112 frames across all survivors pass for reach, forward clearance, continuity of the endpoints, speed and grip slip. Also passed typecheck, 63,395 rig frames, carriage and 838 model tests.
 - gesture1 Realistic host and gesture2 Sharp host passed mixed combat, assistance and sound checks. Inspected normal gameplay frames from both directions including the teammate's action. A final close-up adjustment reduced the highlights on nails and creases.
 
+
+## 20:17 UTC · Salt air and cloud cover
+
+- strand0 with normal lighting and strand0no without shadows showed that the low contrast on the pier persisted even in direct sun. At ch6a-2, only 3,934 pixels varied by more than eight channel steps when shadows were removed, versus 72,231 at ch6a-16.
+- Replaced uniform exterior timber with grain that follows individual board joints, darkened end grain, splits, worn crowns and salt-stained fixings. Added a single directional ripple field to the beach. strand1 showed distant board noise and crossing waves. Filtered detail by footprint and replaced the competing waves. Shared the low cloud coordinates and coverage with the sunlight projection on the world, characters and hands. No new texture or render targets.
+- Verified strand2 across 13 fixed cameras (four chapters) and coastweather at 0, 17, 42, 91, 187 s on two cameras, each byte-stable on immediate repeat. Static silhouettes still need work, especially the long open sightlines. One of the supplemental coast0 camera probes started inside the back of a hut and is excluded from visual assessment. Typecheck passed. Skipped loading unrelated chapter zero in the selective capture path.
+

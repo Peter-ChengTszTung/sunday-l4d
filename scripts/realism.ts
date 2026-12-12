@@ -346,14 +346,16 @@ try {
     const filterById = selection.size > 0;
     const chapters = views.length
       ? [...new Set(views.map((v) => v.ch))]
-      : numbers('chapters', CHAPTERS.map((c) => c.index).join(','));
+      : numbers('chapters', CHAPTERS.map((c) => c.index).join(',')).filter(
+          (ch) => !filterById || [...selection].some((k) => k.startsWith(CHAPTERS[ch].id + '-')),
+        );
+    if (!chapters.length) throw Error('No matching chapters');
     await enter(
       (args.includes('--classic') ? '/tools/classic.html?ch=' : '/tools/level.html?ch=') +
         chapters[0],
       'window.__level',
     );
     for (const ch of chapters) {
-      if (filterById && ![...selection].some((k) => k.startsWith(CHAPTERS[ch].id + '-'))) continue;
       if (ch !== chapters[0]) await page.eval('__level.load(' + ch + ')');
       await page.eval(
         '__level.set({ui:false,markers:false,torch:' + args.includes('--torch') + '})',

@@ -1,6 +1,7 @@
 // Blend soil, buried aggregate and organic litter in metre coordinates.
 // The patch scale, grain scale and blade scale use different orientations
 // so the eye can't follow a repeat from one end of an open field to another.
+import { dunes } from './seafront';
 export const topsoil = /* glsl */ `
     if(lawn>.5){
       float sand=step(1.5,uTerrain)*step(5.,kind);
@@ -28,9 +29,7 @@ export const topsoil = /* glsl */ `
       float marbling=.42*(swale.r-.5)+.18*(silt.a-.49);
       vec3 drift=vec3(.619,.543,.431)+marbling;
       drift*=1.-.067*smoothstep(.31,.58,duff.r);
-      float ripple=sin(along.x*41.3+stains.g*12.6+swale.g*26.4+patina.a*6.4+along.y*2.8+2.9*sin(plane.y*1.79+swale.r*3.2));
-      float wind=sand*smoothstep(.37,.59,stains.a)*(.63+.29*swale.a)*(1.-smoothstep(.008,.074,length(footprint)));
-      drift*=.953+.071*wind*ripple+.21*(grit.b-.48);
+      drift*=.974+.21*(grit.b-.48);
       vec3 soil=mix(mix(earth,shoots,lawnMix),drift,sand);
       float lightGrain=clamp(grit.b*.45+fine.a*.30+clod.b*.25,0.,1.);
       float flint=smoothstep(.638,.726,lightGrain);
@@ -73,9 +72,10 @@ export const topsoil = /* glsl */ `
       soil=mix(soil,vec3(.758,.816,.817)*(.93+.27*patina.g),flood);
       film=max(film,.89*smoothstep(.015,.166,-vW.y))*(1.-.18*flood);
       mud=max(mud,film);
+      ${dunes}
       base=mix(soil,base,.047)*(1.-mud*(.42-.34*damp));
       strength=(1.54-.47*sand)*(1.-.52*film);
-      slope+=(clod.rg-.47)*.63+(straw.rg-.5)*.42*grass+vec2(.21,.087)*wind*ripple;
+      slope+=(clod.rg-.47)*.63+(straw.rg-.5)*.42*grass;
       puddle=max(puddle,mud);
       rough=mix(.87,.206,mud);
       ao*=.943-.28*hollow-.18*grass;
