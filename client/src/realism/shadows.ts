@@ -105,7 +105,7 @@ export class Shadows {
     app.scene.layers.push(casters);
     this.layer = casters.id;
   }
-  attach(view: pc.Entity) {
+  attach(view: pc.Entity, orbit?: () => number) {
     const app = this.app,
       d = app.graphicsDevice,
       scope = d.scope;
@@ -131,7 +131,7 @@ export class Shadows {
       dir = new pc.Vec3();
     const shift = new pc.Vec3();
     const snap = (axis: pc.Vec3) => {
-      const spacing = 58 / key.size,
+      const spacing = (2 * key.ent.camera!.orthoHeight) / key.size,
         x = axis.dot(position);
       shift.addScaled(axis, Math.round(x / spacing) * spacing - x);
     };
@@ -142,7 +142,13 @@ export class Shadows {
         forward = view.forward;
       const sd = sun.getValue();
       dir.set(sd[0], sd[1], sd[2]);
-      focus.copy(eye).addScaled(forward, 10);
+      // In Studio the target can be a handheld prop or a lighthouse.
+      // Keep projection and receiver offset proportional to its orbit.
+      const distance = orbit?.() ?? 10;
+      const extent = orbit ? Math.max(0.461, Math.min(53, distance * 0.782)) : 29;
+      if (orbit && key.ent.camera!.orthoHeight !== extent) key.ent.camera!.orthoHeight = extent;
+      controls[3] = extent / 29;
+      focus.copy(eye).addScaled(forward, distance);
       position.copy(focus).addScaled(dir, 65);
       key.ent.setPosition(position);
       key.ent.lookAt(focus);

@@ -427,3 +427,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reviewed towers0 vs towers1 from street level and above, plus close captures in port1 and portZh. Both clocks and the flashing beacon read from the route. The camera behind Dispatch is outside playable bounds and sees the underside of the distant city. The large studio subjects disappear into the turntable's short fog range. The game cameras look correct. Follow up on the studio.
 - 645 models, 3,723 placements, type checking, first map draw order and both languages passed. All changes remain client-side.
 
+
+## 10:40 UTC · Match the inspection stage to the subject
+
+- Studio camera orbit now controls backdrop, far clip, near clip, ground range, shadow target and receiver bias. Casts use the game's real materials and depth pass. The studio can back up for an 18.8 m tower without the model disappearing into fog. The narrower crop recovers fine self shadowing on figures and equipment. Gameplay retains its original 29 m orthographic radius, 10 m lead and full bias.
+- Compared port1, studioRange and studioLit across six subjects. TypeScript passed. Compared towers1 and towers2 in the map camera. towerstreet and oldfish were byte-identical. Of 1,166,400 pixels in island4, two changed with peak channel difference 5/255.
+

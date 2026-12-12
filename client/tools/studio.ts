@@ -56,7 +56,6 @@ camera.addComponent('camera', {
   clearColor: new pc.Color(0.092, 0.107, 0.123),
 });
 app.root.addChild(camera);
-installLens(app, camera);
 
 const sample = new pc.Entity('sample');
 app.root.addChild(sample);
@@ -79,6 +78,7 @@ const defaults = {
   time: 0,
 };
 const view = { ...defaults };
+installLens(app, camera, false, () => view.dist);
 const models = new Map<string, () => void>();
 const cleanup: (() => void)[] = [];
 const id = (q: string) => q.replace(/\//g, '-');
@@ -440,7 +440,7 @@ function light() {
   camera.camera!.clearColor = new pc.Color(
     ...(night ? ([0.024, 0.037, 0.052] as V) : ([0.121, 0.152, 0.172] as V)),
   );
-  setFog(night ? 0x0a131b : 0x20282c, 11, 28);
+  background();
   setAtmosphere(
     night ? [0.062, 0.056, 0.053] : [0.169, 0.145, 0.12],
     night ? [0.14, 0.21, 0.32] : [0.39, 0.481, 0.583],
@@ -450,6 +450,18 @@ function light() {
     { sunDir: i === 2 ? [-0.46, 0.68, 0.44] : [0.68, 0.93, 0.38] },
   );
   device.scope.resolve('uClimate').setValue(night ? [0, 0, 1, 0.6] : [0.75, 0.02, 0.1, 0.6]);
+}
+// The camera fits everything from a dressing to a signal tower. The
+// backdrop must recede with that fit or tall models dissolve into it.
+let lastRadius = 0;
+function background() {
+  const r = Math.max(3.85, view.dist);
+  setFog(view.day === 1 ? 0x0a131b : 0x20282c, r * 2.9, r * 8.1);
+  const s = Math.max(1, r * 0.161);
+  ground.setLocalScale(s, 1, s);
+  camera.camera!.farClip = Math.max(130, r * 9);
+  camera.camera!.nearClip = Math.max(0.018, Math.min(0.42, r * 0.005));
+  lastRadius = view.dist;
 }
 function fitSample() {
   if (fit) frameModel(fit.geo, fit.lift);
@@ -483,6 +495,7 @@ function show(key: string, overrides: Partial<typeof view> = {}) {
   return { key, vertices: used, triangles: nTris, view: { ...view } };
 }
 function tick(dt: number) {
+  if (lastRadius !== view.dist) background();
   view.time += dt;
   if (view.spin) view.yaw += dt * 0.38;
   const d = view.dist * Math.cos(view.pitch);
@@ -527,7 +540,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onwheel = (e) => {
   e.preventDefault();
-  view.dist = Math.max(0.04, Math.min(53, view.dist * Math.exp(e.deltaY * 0.0015)));
+  view.dist = Math.max(0.04, Math.min(140, view.dist * Math.exp(e.deltaY * 0.0015)));
 };
 show(query.get('model') || select.value);
 Object.assign(window, {

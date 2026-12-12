@@ -241,8 +241,13 @@ void main(){
 }
 `;
 
-export function installLens(app: pc.Application, entity: pc.Entity, local = false) {
-  if (!local) shadows.attach(entity);
+export function installLens(
+  app: pc.Application,
+  entity: pc.Entity,
+  local = false,
+  orbit?: () => number,
+) {
+  if (!local) shadows.attach(entity, orbit);
   const d = app.graphicsDevice,
     camera = entity.camera!;
   const params = new URLSearchParams(location.search);

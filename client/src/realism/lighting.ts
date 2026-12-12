@@ -431,7 +431,7 @@ ${foliage ? plantMask : ''}
     if(uShadowStep.x>0. && uTorchUse>.5 && lm.r>.01) {
        vec3 normal=normalize(vN);
        float grazing=1.-max(0.,dot(normal,keyDir));
-       keyVisible=visibility(uKeyDepth,uKeyClip,vW+normal*(.023+.033*grazing),uShadowStep.x,.00018+.00022*grazing);
+       keyVisible=visibility(uKeyDepth,uKeyClip,vW+normal*(.023+.033*grazing)*uShadowStep.w,uShadowStep.x,(.00018+.00022*grazing)*uShadowStep.w);
        sun=uSunCol*mix(.028,1.,lm.r)*mix(.10,1.,keyVisible)*(1.-.21*contact);
        ambient*=mix(.83,1.,keyVisible);
     }
