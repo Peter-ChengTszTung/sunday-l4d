@@ -1,0 +1,270 @@
+:root {
+  --cream: var(--paper);
+  --pink: var(--fire);
+  --yellow: var(--gold);
+  --teal: var(--aqua);
+  --green: var(--aqua);
+}
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  --gap: 7px;
+}
+#crosshair i {
+  position: absolute;
+  background: #fbfbef;
+  box-shadow:
+    0 0 0 1px #03060699,
+    0 1px 3px #0009;
+}
+#crosshair::before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  top: -1px;
+  left: -1px;
+  background: #fff;
+  box-shadow: 0 0 1px 1px #0006;
+}
+#crosshair.sighted::before {
+  display: none;
+}
+#crosshair i:nth-child(-n + 2) {
+  width: 2px;
+  height: 7px;
+  left: -1px;
+}
+#crosshair i:nth-child(1) {
+  top: calc(-7px - var(--gap));
+}
+#crosshair i:nth-child(2) {
+  top: var(--gap);
+}
+#crosshair i:nth-child(n + 3) {
+  width: 7px;
+  height: 2px;
+  top: -1px;
+}
+#crosshair i:nth-child(3) {
+  left: calc(-7px - var(--gap));
+}
+#crosshair i:nth-child(4) {
+  left: var(--gap);
+}
+#hitmark {
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  --c: #f2f3e6;
+  --wt: 2px;
+  opacity: 0;
+  transform: rotate(45deg);
+  background:
+    linear-gradient(var(--c), var(--c)) center / var(--wt) 100% no-repeat,
+    linear-gradient(var(--c), var(--c)) center / 100% var(--wt) no-repeat;
+  mask: radial-gradient(circle, transparent 6px, #000 6.5px);
+  filter: drop-shadow(0 1px 2px #000c);
+}
+#hitmark.plated {
+  --c: #aabec6;
+  --wt: 2px;
+  mask: radial-gradient(circle, transparent 10px, #000 10.5px);
+}
+#hitmark.critical {
+  --c: #fecd77;
+}
+#hitmark.fatal {
+  --c: #ff6240;
+  --wt: 3px;
+}
+#hitmark.on {
+  animation: hit 0.207s ease-out;
+}
+#hitmark.fatal.on {
+  animation-duration: 0.318s;
+}
+@keyframes hit {
+  0%,
+  26% {
+    opacity: 1;
+    transform: rotate(45deg) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: rotate(45deg) scale(1.3);
+  }
+}
+
+#vignette,
+#gas,
+#goo {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+#vignette canvas,
+#gas canvas,
+#goo canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#vignette {
+  background: radial-gradient(
+    ellipse closest-side,
+    transparent 37%,
+    rgba(65, 4, 3, 0.188) 76%,
+    rgba(93, 13, 5, 0.58) 114%,
+    rgba(39, 3, 2, 0.91) 151%
+  );
+}
+#gas {
+  background: radial-gradient(ellipse closest-side, #95884249, #86803894);
+  transition: opacity 0.083s linear;
+}
+#gas canvas {
+  opacity: 0.73;
+}
+#goo {
+  transform-origin: center top;
+  background: radial-gradient(ellipse closest-side, #b7bc5312, #8885347a);
+  transition: opacity 0.092s linear;
+}
+#dmgdir {
+  --r: clamp(71px, 14vmin, 144px);
+  position: absolute;
+  top: calc(50% - var(--r));
+  left: calc(50% - var(--r));
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+  opacity: 0;
+  filter: drop-shadow(0 1px 1px rgba(19, 4, 2, 0.72));
+}
+#dmgdir::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: conic-gradient(
+    from -40deg,
+    transparent,
+    #e74926d6 21deg,
+    #ffb39b 40deg,
+    #e74926d6 59deg,
+    transparent 80deg
+  );
+  mask: radial-gradient(closest-side, transparent 86%, #000 96%, #000 98%, transparent 99%);
+}
+#dmgdir::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 18px;
+  height: 7px;
+  transform: translate(-50%, -55%);
+  clip-path: polygon(0 100%, 50% 0, 100% 100%, 50% 58%);
+  background: #ffe4ce;
+}
+
+/* Scope overlay: a round lens in black (the lens's own shadow blacks out the rest of the screen), a soft dark rim, and
+   a reticle drawn twice (ink over a pale halo) so it reads on a bright road and in a dark tunnel alike. */
+#scope {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#scopelens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 86vmin;
+  height: 86vmin;
+  margin: -43vmin 0 0 -43vmin;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 200vmax #020505,
+    0 0 0 1.1vmin #151d1b inset,
+    0 0 7vmin 3vmin rgba(4, 9, 10, 0.863) inset;
+  background: radial-gradient(circle, transparent 55%, rgba(68, 129, 110, 0.087) 100%);
+  animation: scopein 0.12s ease-out;
+}
+#scopelens svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#scopelens path {
+  fill: none;
+  stroke-linecap: butt;
+  vector-effect: non-scaling-stroke;
+}
+#scopelens .halo path {
+  stroke: rgba(255, 246, 224, 0.75);
+  stroke-width: 4px;
+}
+#scopelens .fine path {
+  stroke: var(--ink);
+  stroke-width: 1.6px;
+}
+#scopelens .post path {
+  stroke: var(--ink);
+  stroke-width: 5px;
+}
+#scopelens .dot {
+  fill: var(--pink);
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+@keyframes scopein {
+  from {
+    transform: scale(1.35);
+    opacity: 0.3;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+#crosshair.sighted i {
+  display: none;
+}
+#crosshair.bubble i {
+  background: #8be9fd;
+}
+#crosshair.bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--gap) * 2 + 6px);
+  height: calc(var(--gap) * 2 + 6px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(139, 233, 253, 0.85);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  pointer-events: none;
+}
+#crosshair.bubble.sighted::after {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #scopelens {
+    animation: none;
+  }
+}

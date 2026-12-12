@@ -373,4 +373,10 @@ export default {
   Critical: '瀕危',
   Inventory: '隨身物品',
   Help: '求援',
+  Briefing: '任務簡報',
+  'Hold Use': '按住使用鍵',
+  Objective: '目標',
+  'Squad lost': '小隊全滅',
+  '{kills} infected eliminated · {time}': '擊倒 {kills} 名感染者 · {time}',
+  'Pause to read the full briefing.': '暫停遊戲可閱讀完整任務簡報。',
 };

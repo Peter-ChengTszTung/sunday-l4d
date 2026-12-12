@@ -7,7 +7,9 @@ import {
   condition,
   throwable as throwSlot,
 } from './realism/ui/kit';
-import { icon, node } from './realism/ui/symbols';
+import { mountMission, chapterBrief, cue, instructions, bearing } from './realism/ui/mission';
+import { type Icon, icon, node } from './realism/ui/symbols';
+import { Captions } from './realism/ui/captions';
 import { Distress } from './realism/distress';
 import { PSTATE, PLAYER } from '../../shared/constants';
 import { WAYFIND } from '../../shared/wayfind';
@@ -105,8 +107,6 @@ export class Hud {
     helps: $('helps'),
     wpdist: $('wpdist'),
     radio: $('radio'),
-    radiowho: $('radiowho'),
-    radioline: $('radioline'),
     intro: $('intro'),
     introch: $('introch'),
     introtitle: $('introtitle'),
@@ -139,8 +139,11 @@ export class Hud {
     endch: $('endch'),
     ammo: $('ammo'),
   };
+  private readonly captions = new Captions();
   constructor() {
     attachKit();
+    mountMission();
+    this.captions.watch();
     // Touch: tap a medical item's chip to make it the one HEAL uses (the chips take touches only in touch mode: style.css).
     this.el.meds.addEventListener('pointerdown', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('.med');
@@ -181,16 +184,9 @@ export class Hud {
     if (!this.mutedTag) {
       if (!on) return;
       const e = (this.mutedTag = document.createElement('div'));
-      e.className = 'outlined';
-      e.textContent = `${t('Sound off')} (M)`;
-      Object.assign(e.style, {
-        position: 'absolute',
-        top: '52px',
-        right: '14px',
-        fontSize: '13px',
-        opacity: '0.85',
-      });
-      this.el.hud.append(e);
+      e.id = 'silent';
+      e.append(icon('mute'), node('span', '', t('Sound off') + ' (M)'));
+      this.el.room.after(e);
     }
     this.mutedTag.hidden = !on;
   }
@@ -217,7 +213,7 @@ export class Hud {
     const caption = invite.querySelector('span')!;
     const label = t('Room {code}', { code }) + (diff === 'Normal' ? '' : ' · ' + t(diff));
     const reset = () => {
-      room.textContent = label;
+      room.replaceChildren(icon('squad'), node('span', '', label));
       caption.textContent = t('Copy invite link') + ' · ' + code;
     };
     reset();
@@ -370,6 +366,7 @@ export class Hud {
   /** Help markers, one per entry (pooled elements; text and classes only touched when they change). */
   private readonly helpEls: HTMLElement[] = [];
   help(list: HelpView[]): void {
+    if (!this.helpEls.length && !list.length) return;
     const box = this.el.helps,
       bw = box.clientWidth,
       bh = box.clientHeight;
@@ -398,12 +395,12 @@ export class Hud {
       }
       const cls = `help${v.held ? ' held' : ''}${v.helped ? ' helped' : ''}${v.edge ? ' edge' : ''}${side}`;
       if (e.className !== cls) e.className = cls;
-      const [icon, name, dist] = e.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
-      const ic = v.held ? '!' : '✚';
-      if (icon.textContent !== ic) icon.textContent = ic;
+      const [mark, name, dist] = e.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
+      cue(v.held ? 'warning' : v.helped ? 'vital' : 'rescue', mark);
+      if (v.edge) e.style.setProperty('--angle', bearing(v.x, v.y).toFixed(2) + 'rad');
       if (name.textContent !== v.name) {
         name.textContent = v.name;
-        name.style.color = v.color;
+        e.style.setProperty('--peer', v.color);
       }
       const d = `${v.tip ? `${v.tip} · ` : ''}${Math.round(v.dist)} m${v.vert > 0 ? ' ▲' : v.vert < 0 ? ' ▼' : ''}`;
       if (dist.textContent !== d) dist.textContent = d;
@@ -418,6 +415,7 @@ export class Hud {
     this.set('obj', text, (v) => {
       this.el.objective.textContent = v;
       this.el.objective.hidden = !v || v === '—';
+      this.el.objective.parentElement!.hidden = this.el.objective.hidden;
     });
   }
   flashObjective(): void {
@@ -436,6 +434,11 @@ export class Hud {
     });
     if (x === null) return;
     w.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+    if (edge) {
+      w.style.setProperty('--angle', bearing(x, y).toFixed(2) + 'rad');
+      const side = x < 55 ? 'l' : x > innerWidth - 55 ? 'r' : y < innerHeight * 0.25 ? 't' : 'b';
+      if (w.dataset.side !== side) w.dataset.side = side;
+    }
     this.set('wpEdge', String(edge), () => {
       w.classList.toggle('edge', edge);
     });
@@ -462,6 +465,7 @@ export class Hud {
     if (readyIn === null || readyIn <= 0) return;
     this.set('waySecs', String(Math.ceil(readyIn)), (v) => {
       e.waysecs.textContent = v;
+      $('tway').dataset.seconds = v;
     });
     this.set('wayRing', String(Math.ceil(readyIn * 10)), (v) => {
       // The ring's path is 100 long (pathLength): the offset is the share of the cooldown already served.
@@ -503,9 +507,8 @@ export class Hud {
       if (was) this.onRadioEnd?.(false);
       return;
     }
-    this.el.radiowho.textContent = line[0];
-    this.el.radioline.textContent = line[1];
     this.radioT = 2.6 + line[1].length * 0.05;
+    this.captions.open(line[0], line[1], this.radioT);
     this.onRadioLine?.(line[0], line[1], this.radioT);
   }
 
@@ -522,6 +525,7 @@ export class Hud {
     e.introch.textContent =
       t('CHAPTER {n}', { n: chapterNo }) +
       (part ? ` · ${t('PART {p} OF {of}', { p: part, of: parts })}` : '');
+    chapterBrief(title, text, e.introch.textContent);
     e.introtitle.textContent = title;
     e.introsub.textContent = subtitle;
     e.introtext.textContent = text;
@@ -579,11 +583,10 @@ export class Hud {
     });
   }
   /** The panel's first line: an icon (a shape, so colour is never the only signal), the text, a number on the right; `bad`: it wants something of you (pink). */
-  private questLine(icon: string, text: string, num: string, bad: boolean): void {
+  private questLine(icon: Icon | null, text: string, num: string, bad: boolean): void {
     this.set('ql', `${icon}|${text}|${num}|${bad}`, () => {
       const e = this.el;
-      e.qicon.textContent = icon;
-      e.qicon.hidden = !icon;
+      cue(icon, e.qicon);
       e.qtext.textContent = text;
       e.qnum.textContent = num;
       e.qnum.hidden = !num;
@@ -599,7 +602,7 @@ export class Hud {
   quest(text: string | null, bad = false, p = -1): void {
     this.questKind(text === null ? '' : 'line', p >= 0);
     if (text === null) return;
-    this.questLine('', text, '', bad);
+    this.questLine(null, text, '', bad);
     this.questBar(Math.max(0, p));
   }
   /**
@@ -608,20 +611,25 @@ export class Hud {
    */
   escort(text: string, stopped: boolean, p: number, done = false): void {
     this.questKind('escort', true);
-    this.questLine(done ? '✔' : stopped ? '■' : '▶', text, `${Math.round(p * 100)}%`, stopped);
+    this.questLine(
+      done ? 'check' : stopped ? 'stop' : 'escort',
+      text,
+      `${Math.round(p * 100)}%`,
+      stopped,
+    );
     this.questBar(p);
   }
   /** A carry job (a carry step, or a hold's carry gate): what to do now, and `have` of `need` delivered as pips. `urgent`: the timer is stopped for it. */
   carry(text: string, have: number, need: number, urgent = false): void {
     this.questKind('carry', false);
-    this.questLine(urgent ? '!' : '🛢', text, `${have}/${need}`, urgent);
+    this.questLine(urgent ? 'warning' : 'drum', text, `${have}/${need}`, urgent);
     this.set('qc', `${have}/${need}`, () => {
       this.el.qpips.replaceChildren(
         ...Array.from({ length: Math.max(0, need) }, (_, i) => {
           const e = document.createElement('i');
           if (i < have) {
             e.className = 'on';
-            e.textContent = '✔';
+            e.append(icon('check'));
           }
           return e;
         }),
@@ -635,7 +643,7 @@ export class Hud {
   split(text: string, left: number, a: SwitchView, b: SwitchView): void {
     const live = left > 0;
     this.questKind('split', false);
-    this.questLine(live ? '!' : '', text, '', live);
+    this.questLine(live ? 'timer' : 'gate', text, '', live);
     this.switchChip('qs0', this.el.qsw0, a);
     this.switchChip('qs1', this.el.qsw1, b);
     this.set('qw', live ? String(Math.ceil(left)) : '', (v) => {
@@ -648,11 +656,8 @@ export class Hud {
     this.set(key, `${v.name}|${v.who}|${pct}|${v.done}`, () => {
       const [name, state] = el.children as unknown as [HTMLElement, HTMLElement];
       name.textContent = v.name;
-      state.textContent = v.done
-        ? `✔ ${t('thrown')}`
-        : v.who
-          ? `${v.who} ${pct}%`
-          : `○ ${t('nobody on it')}`;
+      state.textContent = v.done ? t('thrown') : v.who ? `${v.who} ${pct}%` : t('nobody on it');
+      if (v.done) state.prepend(icon('check'));
       el.className = `qsw${v.done ? ' done' : v.who ? ' hold' : ''}`;
       el.style.setProperty('--p', `${pct}%`);
     });
@@ -756,7 +761,7 @@ export class Hud {
   prompt(html: string | null): void {
     this.set('prompt', html ?? '', (v) => {
       this.el.prompt.hidden = !v;
-      this.el.prompt.innerHTML = v;
+      instructions(v);
     });
   }
 
@@ -765,6 +770,9 @@ export class Hud {
       this.el.ring.hidden = frac === null;
     });
     if (frac === null) return;
+    this.set('ringHeld', String(Math.round(frac * 100)), (v) =>
+      this.el.ring.setAttribute('aria-valuenow', v),
+    );
     this.el.ringfg.style.strokeDashoffset = String(RING_LEN * (1 - Math.max(0, Math.min(1, frac))));
     this.set('ringLabel', label + color, () => {
       this.el.ringlabel.textContent = label;
@@ -817,6 +825,7 @@ export class Hud {
     if (this.radioT > 0 || this.radioQ.length) {
       this.radioT -= dt;
       if (this.radioT <= 0) this.nextRadio();
+      else this.captions.update(this.radioT);
     }
     if (this.introT > 0) {
       this.introT -= dt;
@@ -838,21 +847,22 @@ export class Hud {
     this.el.endnext.textContent = next;
     this.el.endch.textContent = where;
     this.el.endch.hidden = !where;
-    this.el.endtitle.textContent = won ? title || t('Chapter complete!') : t('Squad wiped…');
-    this.el.endtitle.style.color = won ? '#2f9e44' : '#c92a4b';
+    this.el.endtitle.textContent = won ? title || t('Chapter complete') : t('Squad lost');
+    this.el.end.classList.toggle('loss', !won);
     const m = Math.floor(seconds / 60),
       s = String(seconds % 60).padStart(2, '0');
-    this.el.endstats.textContent = t('{kills} zombies bonked in {time}', {
+    this.el.endstats.textContent = t('{kills} infected eliminated · {time}', {
       kills,
       time: `${m}:${s}`,
     });
     this.el.endboard.replaceChildren(
       ...board
+        .slice()
         .sort((a, b) => b.kills - a.kills)
         .map((r) => {
           const li = document.createElement('li');
           const a = document.createElement('span'),
-            b = document.createElement('span');
+            b = document.createElement('b');
           a.textContent = r.name;
           b.textContent = t('{n} kills', { n: r.kills });
           li.append(a, b);
@@ -869,7 +879,7 @@ export class Hud {
     const warn = !tripped && pct >= 80;
     this.questKind('quiet', true);
     this.questLine(
-      tripped ? '!' : warn ? '▲' : '·',
+      tripped || warn ? 'warning' : 'radio',
       t(
         tripped
           ? 'WOKEN! Fight through!'
@@ -889,10 +899,10 @@ export class Hud {
     this.set('qnoiseC', `${bucket}|${tripped}`, () => {
       const t0 = bucket / 100;
       const col = tripped
-        ? '#ff4d5e'
+        ? '#ff8060'
         : t0 < 0.5
-          ? lerpHex(0x7ddc6a, 0xffd43b, t0 / 0.5)
-          : lerpHex(0xffd43b, 0xff4d5e, (t0 - 0.5) / 0.5);
+          ? lerpHex(0x9edbce, 0xf0b65f, t0 / 0.5)
+          : lerpHex(0xf0b65f, 0xff6543, (t0 - 0.5) / 0.5);
       this.el.quest.style.setProperty('--noise-c', col);
     });
   }
@@ -900,7 +910,7 @@ export class Hud {
     const p = Math.max(0, Math.min(1, progress01));
     this.questKind('ride', running);
     this.questLine(
-      '◎',
+      'wheel',
       t(
         seated
           ? 'Dream Wheel — aim & cover!'
@@ -916,7 +926,7 @@ export class Hud {
   sheep(litNum: number, left: number): void {
     this.questKind('sheep', false);
     this.questLine(
-      '🐑',
+      'lightbulb',
       t('Counting: {n}', { n: litNum > 0 ? litNum : '—' }),
       t('{n} left', { n: left }),
       false,

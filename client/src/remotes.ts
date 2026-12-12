@@ -411,7 +411,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         return t('Reloading');
       case ACT.HEAL: {
         const med = MEDS[m.actW];
-        return med ? `${med.icon} ${t(med.name)}` : '';
+        return med ? t(med.name) : '';
       }
       case ACT.REVIVE:
         return t('Reviving');

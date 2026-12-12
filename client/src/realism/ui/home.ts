@@ -218,7 +218,7 @@ export function home(sfx: Sfx) {
   const medical = node('ul', 'kit-list');
   medical.id = 'care-list';
   inventory.append(contents, medical);
-  tools.append(inventory, controls, el('pausegfx'));
+  tools.append(inventory, el('briefing'), controls, el('pausegfx'));
   card.replaceChildren(info, tools);
   card.addEventListener('mousedown', (e) => e.stopPropagation());
   const gestures = node('div', 'gestures');

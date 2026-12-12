@@ -24,7 +24,7 @@ export async function overlay(
     const region={};
     for(const sel of ['#top','#banner','#feed','#radio','#room','#carry','#intro','#notecard','#status','#team','.pouch','#hpwrap','#ammo','#prompt','#ring','#spectate','#rooted','#pause','#end','#tstick','#tfire','#tuse','#tjump','#tthrow','#treload','#tshove','#tpause','#theal']){
       const e=document.querySelector(sel);
-      if(!e||!e.getClientRects().length||getComputedStyle(e).opacity==='0')continue;
+      if(!e||!e.getClientRects().length||getComputedStyle(e).opacity==='0'||getComputedStyle(e).visibility==='hidden')continue;
       const {x,y,width:w,height:h}=e.getBoundingClientRect();if(!w||!h)continue;
       if(x<-1||y<-1||x+w>innerWidth+1||y+h>innerHeight+1)missing.push(sel);
       for(const [id,[a,b,c,d]] of Object.entries(region)){
@@ -34,7 +34,14 @@ export async function overlay(
       }
       region[sel]=[x,y,w,h].map(Math.round);
     }
-    return {region,overlapping,missing};`);
+    const pages=h.captions?.pages;
+    const visible=region['#radio'];
+    let blocksAim=false;
+    if(visible){
+      const [x,y,w,r]=visible;
+      blocksAim=x<innerWidth/2+10&&x+w>innerWidth/2-10&&y<innerHeight/2+10&&y+r>innerHeight/2-10;
+    }
+    return {region,overlapping,missing,blocksAim,pages:visible?pages:undefined};`);
     await capture(key, box);
   };
   await body(`
@@ -192,12 +199,29 @@ export async function overlay(
   }
   if (has('scale')) {
     await body(`
-     const test=(id,v)=>{const e=document.querySelector('#pauseread input:nth-of-type(1)'); const input=document.querySelectorAll('#pauseread [type=range]')[id];input.value=v;input.dispatchEvent(new Event('input'))};
+     const test=(id,v)=>{const input=document.querySelectorAll('#pauseread [type=range]')[id];input.value=v;input.dispatchEvent(new Event('input'))};
      test(0,150);test(1,200);document.querySelector('#pauseread [type=checkbox]').click();
      data.narrate();
      window.undo=()=>{test(0,100);test(1,100);document.querySelector('#pauseread [type=checkbox]').click()};
     `);
     await snap('large');
+    if (has('captions')) {
+      await body(`data.narration=data.zh?'我看到橋上閃著紅燈。先找地方躲一下。我們約好明天在車站裏面碰頭，如果還沒收到通知，請在橋的另一邊等我。':'Red light on the bridge. Find some cover and give me a second. I was told to look for a checkpoint ahead, just past the other side of the tracks.';
+       h.radio([['Ren',data.narration]],true);h.update(.01);`);
+      await next(7);
+      const pages = await page.eval<number>(`(()=>{
+        const cap=__game.hud.captions;
+        const normalize=text=>text.replace(/\\s/g,'');
+        if(normalize(cap.pages.join(''))!==normalize(fixture.narration))throw Error('truncated captions '+cap.pages);
+        if(cap.duration!==2.6+fixture.narration.length*.05)throw Error('changed timing');
+        return cap.pages.length;
+      })()`);
+      for (let i = 0; i < pages; i++) {
+        await body(`const c=h.captions; c.update((1-(${i}+.5)/${pages})*c.duration);
+          if($('radioline').textContent!==c.pages[${i}])throw Error('skipped caption');`);
+        await snap('words-' + i, 3);
+      }
+    }
     await body('undo()');
   }
   await body(`data.clear();data.load();h.buzz(0);h.setMeds([1,2,0,0,0],0);h.setTeam(data.team.slice(0,3));h.setHealth(88,0);
