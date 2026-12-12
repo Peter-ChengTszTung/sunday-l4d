@@ -1,7 +1,7 @@
 // Turns a chapter's grid into weathered coastal scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
-import { TILE, CEIL_H, STOREY, WEAPONS, ZT, ZTYPES } from '../../shared/constants';
+import { TILE, CEIL_H, STOREY, ZT, ZTYPES } from '../../shared/constants';
 import {
   F,
   hash2,
@@ -41,10 +41,11 @@ import {
   setTint,
 } from './gfx';
 import { buildCull, type CullStats, type WorldCull } from './cull';
-import { worldGun } from './viewmodel';
+import { supplies } from './realism/supplies';
+import { archiveModel } from './realism/archive';
 import { snorerAsleepGeo } from './chibi';
-import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
-import { drawMoonSign, drawPropLook, drawStoryTrail, maskNoteGeo, type LookKit } from './proplooks';
+import { noteModel, signal } from './pickups';
+import { drawMoonSign, drawPropLook, drawStoryTrail, type LookKit } from './proplooks';
 import { drawShell } from './shells';
 import { SNOOZLE } from './trapgfx';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
@@ -411,14 +412,12 @@ function wakeUpPaint(fw: number, fh: number): SignPaint {
 
 export interface PickupView {
   def: Pickup;
-  group: pc.Entity;
-  float: pc.Entity;
+  light?: pc.Entity;
   taken: boolean;
   shown: boolean;
 }
 export interface NoteView {
   def: Note;
-  group: pc.Entity;
   read: boolean;
 }
 export interface World {
@@ -807,7 +806,6 @@ export function buildWorld(L: Level): World {
   }
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
   const dressing = buildDressing(ctx, batchFor, glows, glowSpots);
-  stock.load(ctx);
   for (const b of batches.values()) {
     // As Batch.build() would, but through the culling: the hulls are the solids a few centimetres bigger.
     const solids = b.take();
@@ -3483,154 +3481,38 @@ export function buildWorld(L: Level): World {
   };
 
   // ---------------------------------------------------------------- pickups
-  const RING: Record<string, number> = {
-    medkit: 0xff6b8a,
-    plaster: 0x63e6be,
-    vitamins: 0x63e6be,
-    cocoa: 0x63e6be,
-    espresso: 0x63e6be,
-    ammo: 0xa9e34b,
-    item: 0xffd43b,
-    armor: 0x74c0fc,
-    firebomb: 0xff7a3a,
-    rattle: 0xff7a3a,
-    duck: 0xff7a3a,
-  };
-  /** Ground ring colour: fixed for supplies, by tier for weapons (blue = basic, orange-gold = tier 2). */
-  const ringColor = (kind: string): number =>
-    RING[kind] ?? ((WEAPONS.find((w) => w.id === kind)?.tier ?? 1) >= 2 ? 0xffa53a : 0x74c0fc);
-  const arrowMesh = mesh(
-    make(cylinder(4, 0, 1), undefined, trs(0, 0, 0, Math.PI, 0, 0, 0.28, 0.5, 0.28)),
-  );
-  const objMat = mat(drawAs(DRAW.MARK, makeUnlit({ color: 0xffd43b, fog: false })));
-  // Pickup models (pickups.ts) are one mesh each, shared by every pickup of that kind.
-  const floatCache = new Map<string, pc.Mesh>();
-  const floatMesh = (key: string): pc.Mesh => {
-    let m = floatCache.get(key);
-    if (!m) {
-      m = mesh(pickupGeo(key));
-      floatCache.set(key, m);
-    }
-    return m;
-  };
-  // Floor rings and pedestals never move, so every one on the map shares two meshes (one draw each),
-  // rebuilt whenever a pickup appears or is taken (see `rebuildBases`).
-  const ringGeo = ring(0.42, 0.56, 24);
-  const pedGeo = inkGeo([[0.5, 0.36, 0.5, 0x54506e, 0, 0.18, 0]]),
-    notePedGeo = inkGeo([[0.5, 0.5, 0.5, 0x54506e, 0, 0.25, 0]]);
-  const ringsEnt = add(
-    meshEntity(mesh(make(ringGeo)), mat(makeUnlit({ alpha: 0.85, blend: 'normal' }))),
-  );
-  const pedsEnt = add(meshEntity(mesh(pedGeo), toonMat));
-  let basesDirty = true;
-
-  function buildPickup(p: Pickup): PickupView {
-    const group = new pc.Entity('pickup');
-    group.setPosition(p.x, p.y ?? 0, p.z);
-    const float = new pc.Entity('float');
-    float.setLocalPosition(0, 0.75, 0);
-    switch (p.kind) {
-      case 'medkit':
-      case 'ammo':
-      case 'armor':
-      case 'plaster':
-      case 'vitamins':
-      case 'cocoa':
-      case 'espresso':
-        float.addChild(meshEntity(floatMesh(p.kind), toonMat));
-        break;
-      case 'obj':
-        float.addChild(meshEntity(arrowMesh, objMat));
-        break;
-      case 'item':
-        float.addChild(meshEntity(floatMesh(p.look ?? 'part'), toonMat));
-        break;
-      default: {
-        const gun = worldGun(p.kind);
-        gun.setLocalScale(1.9, 1.9, 1.9);
-        gun.setLocalEulerAngles(0, 90, 0);
-        float.addChild(gun);
-      }
-    }
-    group.addChild(float);
-    add(group);
-    const shown = p.kind !== 'obj' && p.kind !== 'item';
-    group.enabled = shown;
-    return { def: p, group, float, taken: false, shown };
-  }
-  const pickups = def.pickups.map(buildPickup);
-
-  const noteMat = mat(drawAs(DRAW.MARK, makeUnlit({ color: 0xfff6e0 })));
-  const paperMesh = mesh(make(box(), undefined, trs(0, 0, 0, 0, 0, 0, 0.42, 0.02, 0.55)));
-  const noteMeshes = new Map<string, pc.Mesh>();
-  const noteMesh = (key: string): pc.Mesh => {
-    let m = noteMeshes.get(key);
-    if (!m) {
-      m = mesh(key === 'mask' ? maskNoteGeo() : noteGeo(key)!);
-      noteMeshes.set(key, m);
-    }
-    return m;
-  };
-  const notes: NoteView[] = def.notes.map((n) => {
-    const group = new pc.Entity('note');
-    group.setPosition(n.x, n.y ?? 0, n.z);
-    const model = n.look ? noteModel(n.look, n.title) : '';
-    if (model && (model === 'mask' || noteGeo(model))) {
-      // A look (pickups.ts noteGeo; proplooks.ts for the eye mask on its post): one lit mesh per model, shared by every
-      // note of that look.
-      const e = meshEntity(noteMesh(model), toonMat);
-      e.setLocalEulerAngles(0, hash2(n.id, 3) * 360, 0);
-      group.addChild(e);
+  // Supplies rest on their authored floor. Only the active instances are
+  // uploaded. Retaking or respawning a pickup changes the list, never the mesh.
+  const assembly = signal(),
+    postMesh = mesh(assembly.post),
+    lampMesh = mesh(assembly.lamp);
+  const pickups: PickupView[] = def.pickups.map((p) => {
+    const pv: PickupView = { def: p, taken: false, shown: p.kind !== 'obj' && p.kind !== 'item' };
+    if (p.kind === 'obj') {
+      const lamp = meshEntity(lampMesh, toonMat, undefined, 'status-light');
+      lamp.addChild(meshEntity(postMesh, toonMat));
+      lamp.setLocalPosition(p.x + 0.284, p.y, p.z + 0.112);
+      pv.light = add(lamp);
+      lamp.enabled = false;
     } else {
-      const paper = meshEntity(paperMesh, noteMat);
-      paper.setLocalPosition(0, 0.62, 0);
-      paper.setLocalEulerAngles(-25, hash2(n.id, 3) * 360, 0);
-      group.addChild(paper);
+      const id = p.kind === 'item' ? (p.look ?? 'part') : p.kind;
+      const yaw = (hash2(p.id, 17) - 0.5) * 1.52 + (hash2(p.id, 16) < 0.49 ? 0 : Math.PI);
+      stock.place(
+        supplies(id),
+        trs(p.x, p.y, p.z, 0, yaw, 0),
+        0xffffff,
+        () => pv.shown && !pv.taken,
+      );
     }
-    add(group);
-    return { def: n, group, read: false };
+    return pv;
   });
-
-  function rebuildBases(): void {
-    basesDirty = false;
-    const rings: Geo[] = [],
-      peds: Geo[] = [];
-    for (const p of pickups) {
-      if (!p.shown || p.taken || p.def.kind === 'obj') continue;
-      const py = p.def.y ?? 0;
-      rings.push(make(ringGeo, ringColor(p.def.kind), trs(p.def.x, py + 0.04, p.def.z)));
-      if (p.def.kind !== 'item') peds.push(make(pedGeo, undefined, trs(p.def.x, py, p.def.z)));
-    }
-    for (const n of def.notes) {
-      const ny = n.y ?? 0;
-      rings.push(make(ringGeo, 0xfff6e0, trs(n.x, ny + 0.04, n.z)));
-      // (A flyer's board and a whiteboard stand on the floor themselves.)
-      if (!(n.look && (n.look === 'mask' || noteStands(noteModel(n.look, n.title)))))
-        peds.push(make(notePedGeo, undefined, trs(n.x, ny, n.z)));
-    }
-    for (const [e, list] of [
-      [ringsEnt, rings],
-      [pedsEnt, peds],
-    ] as const) {
-      e.enabled = list.length > 0;
-      if (!list.length) continue;
-      // Unpinned: the mesh instance owns it. Swapping the mesh only drops the old one's reference,
-      // so free it here (the first, pinned mesh stays for dispose()), and reset the cached bounds:
-      // a fresh mesh has the same bounds version as the one it replaced, so they wouldn't recompute.
-      const mi = e.render!.meshInstances[0],
-        old = mi.mesh;
-      mi.mesh = toMesh(device, merge(list), false);
-      mi.setCustomAabb(null);
-      if (old && old.refCount < 1) old.destroy();
-    }
-  }
-
-  // Beacon light that blinks over the active objective machine.
-  const beacon = add(
-    meshEntity(mesh(make(ball)), mat(drawAs(DRAW.MARK, makeUnlit({ fog: false })))),
-  );
-  beacon.setLocalScale(0.16, 0.16, 0.16);
-  beacon.enabled = false;
+  const notes: NoteView[] = def.notes.map((n) => {
+    const key = noteModel(n.look ?? 'paper', n.title);
+    const yaw = hash2(n.id, 3) * Math.PI * 2;
+    stock.place(archiveModel(key), trs(n.x, n.y ?? 0, n.z, 0, yaw, 0));
+    return { def: n, read: false };
+  });
+  stock.load(ctx);
   let activeObj = -1;
   let shownStep = -1;
 
@@ -3685,9 +3567,8 @@ export function buildWorld(L: Level): World {
     setTaken(id, taken) {
       const p = pickups[id];
       if (p) {
-        if (p.taken !== taken) basesDirty = true;
+        if (p.taken !== taken) stock.invalidate();
         p.taken = taken;
-        p.group.enabled = p.shown && !taken;
       }
     },
     get step() {
@@ -3708,19 +3589,15 @@ export function buildWorld(L: Level): World {
         // A split step shows both of its switches (Step.pair); the beacon stays on a `use` step's one machine.
         else if (p.def.kind === 'obj')
           p.shown = p.def.id === activeObj || (s?.kind === 'split' && !!s.pair?.includes(p.def.id));
-        p.group.enabled = p.shown && !p.taken;
+        if (p.light) p.light.enabled = p.shown;
       }
-      basesDirty = true;
-      const o = pickups[activeObj];
-      beacon.enabled = !!o;
-      if (o) beacon.setPosition(o.def.x, (o.def.y ?? 0) + 2.2, o.def.z);
+      stock.invalidate();
     },
     setNoteRead(id) {
       const n = notes[id];
       if (n) n.read = true;
     },
     update(t, dt, camX, camY, camZ) {
-      if (basesDirty) rebuildBases();
       sideDoors.update(dt);
       for (const v of rollers) {
         const goal = v.open ? 1 : 0;
@@ -3754,29 +3631,11 @@ export function buildWorld(L: Level): World {
           placeDoor(v);
         }
       }
-      // Pickups are many small draw calls each: skip the ones the fog has already swallowed.
-      const far = theme.fogFar + 12;
       for (const p of pickups) {
-        p.group.enabled =
-          p.shown &&
-          !p.taken &&
-          (p.def.kind === 'obj' ||
-            (Math.abs(p.def.x - camX) < far && Math.abs(p.def.z - camZ) < far));
-        if (!p.group.enabled) continue;
-        p.float.setLocalEulerAngles(0, (t * 92 + p.def.id * 57) % 360, 0);
-        p.float.setLocalPosition(
-          0,
-          (p.def.kind === 'obj' ? 2.9 : 0.78) + Math.sin(t * 2.4 + p.def.id) * 0.07,
-          0,
-        );
+        if (!p.light?.enabled) continue;
+        const flash = Math.sin(t * (p.taken ? 14 : 4.62)) > 0.24;
+        setTint(p.light, p.taken ? (flash ? 0x6fe19d : 0x326048) : flash ? 0xff7940 : 0x8b341c);
       }
-      if (beacon.enabled) {
-        const used = pickups[activeObj]?.taken;
-        const blink = used ? Math.sin(t * 18) > 0 : Math.sin(t * 3) > 0.6;
-        setTint(beacon, used ? (blink ? 0x7dff8a : 0x1f6a34) : blink ? 0xff4d5e : 0x6a1f2a);
-      }
-      for (const n of notes)
-        n.group.enabled = Math.abs(n.def.x - camX) < far && Math.abs(n.def.z - camZ) < far;
       stock.update(camX, camY, camZ, theme.fogFar);
       cull.update(camX, camY, camZ);
       ground.update(camX, camY, camZ);

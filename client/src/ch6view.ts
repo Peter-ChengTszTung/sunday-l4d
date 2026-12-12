@@ -1,14 +1,13 @@
 // Chapter 6 runtime visuals (docs/ch6-contract.md, Look section).
-// Renders dynamic Tooth Fairy drops (with real pickup/weapon models + floor rings), waddling Wind-Up Ducks
+// Renders dynamic Tooth Fairy drops (the same field caches as on the map), waddling Wind-Up Ducks
 // (with rotating dorsal wind-up key, lure pulse rings, expiry flash & feather burst), iridescent soap bubbles
 // floating ZSTATE.BUBBLE zombies, and Pop/Splash/Wash particle & shock-ring bursts.
 import * as pc from 'playcanvas';
-import { DUCK, WEAPONS, ZSTATE, ZTYPES, type WeaponDef } from '../../shared/constants';
+import { DUCK, ZSTATE, ZTYPES } from '../../shared/constants';
 import type { LootKind } from '../../shared/level';
 import { app, meshEntity, device, toonMat, makeUnlit, setRot, rgb } from './gfx';
 import { box, cylinder, sphere, ring, make, merge, toMesh, trs } from './geo';
-import { pickupGeo } from './pickups';
-import { worldGun } from './viewmodel';
+import { supplies } from './realism/supplies';
 import type { FX } from './fx';
 import type { Zed } from './remotes';
 
@@ -24,8 +23,6 @@ interface DropView {
   y: number;
   z: number;
   ent: pc.Entity;
-  floatEnt: pc.Entity;
-  ringEnt: pc.Entity;
 }
 
 interface DuckView {
@@ -61,22 +58,6 @@ interface ShockRing {
   r1: number;
 }
 
-const RING_COLORS: Record<string, number> = {
-  medkit: 0x63e6be,
-  ammo: 0x74c0fc,
-  armor: 0xa78bfa,
-  firebomb: 0xff7a3a,
-  rattle: 0xff7a3a,
-  duck: 0xff7a3a,
-  plaster: 0xffd43b,
-  vitamins: 0xffd43b,
-  cocoa: 0xffd43b,
-  espresso: 0xffd43b,
-};
-const dropRingColor = (kind: string): number =>
-  RING_COLORS[kind] ?? ((WEAPONS.find((w) => w.id === kind)?.tier ?? 1) >= 2 ? 0xffa53a : 0x74c0fc);
-const isWeaponDrop = (kind: string): kind is WeaponDef['id'] => WEAPONS.some((w) => w.id === kind);
-
 export class Ch6View {
   private readonly root = new pc.Entity('ch6view');
   private readonly drops = new Map<number, DropView>();
@@ -87,8 +68,6 @@ export class Ch6View {
   private readonly spareRings: pc.Entity[] = [];
 
   private readonly dropMeshes = new Map<string, pc.Mesh>();
-  private readonly ringMesh: pc.Mesh;
-  private readonly ringMats = new Map<number, pc.Material>();
   private readonly duckBodyMesh: pc.Mesh;
   private readonly duckKeyMesh: pc.Mesh;
   private readonly bubbleMesh: pc.Mesh;
@@ -101,7 +80,6 @@ export class Ch6View {
 
   constructor(private readonly deps: Ch6ViewDeps) {
     app.root.addChild(this.root);
-    this.ringMesh = toMesh(device, make(ring(0.42, 0.56, 24)));
     this.shockMesh = toMesh(device, make(ring(0.76, 1, 28), 0xffffff));
     this.shockMat = makeUnlit({ blend: 'normal', alpha: 0.85, cull: 'none' });
 
@@ -153,17 +131,8 @@ export class Ch6View {
   private dropMesh(kind: string): pc.Mesh {
     let m = this.dropMeshes.get(kind);
     if (!m) {
-      m = toMesh(device, pickupGeo(kind));
+      m = toMesh(device, supplies(kind).build(true));
       this.dropMeshes.set(kind, m);
-    }
-    return m;
-  }
-
-  private ringMat(color: number): pc.Material {
-    let m = this.ringMats.get(color);
-    if (!m) {
-      m = makeUnlit({ color, alpha: 0.85, blend: 'normal' });
-      this.ringMats.set(color, m);
     }
     return m;
   }
@@ -199,20 +168,10 @@ export class Ch6View {
     this.takenKinds.delete(id);
     const group = new pc.Entity(`drop-${id}`);
     group.setPosition(x, y, z);
-    const floatEnt = isWeaponDrop(kind)
-      ? (() => {
-          const w = worldGun(kind);
-          w.setLocalScale(1.35, 1.35, 1.35);
-          return w;
-        })()
-      : meshEntity(this.dropMesh(kind), toonMat);
-    floatEnt.setLocalPosition(0, 0.65, 0);
-    const ringEnt = meshEntity(this.ringMesh, this.ringMat(dropRingColor(kind)));
-    ringEnt.setLocalPosition(0, 0.04, 0);
-    group.addChild(floatEnt);
-    group.addChild(ringEnt);
+    group.setLocalEulerAngles(0, (id * 57.29) % 360, 0);
+    group.addChild(meshEntity(this.dropMesh(kind), toonMat));
     this.root.addChild(group);
-    this.drops.set(id, { id, kind, x, y, z, ent: group, floatEnt, ringEnt });
+    this.drops.set(id, { id, kind, x, y, z, ent: group });
   }
 
   take(id: number): void {
@@ -334,10 +293,6 @@ export class Ch6View {
 
   update(dt: number): void {
     this.t += dt;
-    for (const d of this.drops.values()) {
-      d.floatEnt.setLocalPosition(0, 0.65 + Math.sin(this.t * 3 + d.id) * 0.08, 0);
-      d.floatEnt.setLocalEulerAngles(0, (this.t * 70 + d.id * 25) % 360, 0);
-    }
     const k = Math.min(1, dt * 14);
     for (const d of this.duckEnts.values()) {
       d.age += dt;

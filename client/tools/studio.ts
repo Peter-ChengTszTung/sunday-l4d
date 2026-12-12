@@ -23,6 +23,8 @@ import { Chibi, type Pose } from '../src/chibi';
 import { bagModels } from '../src/bossmodels';
 import { infusion } from '../src/realism/signatures';
 import { inventoryArt } from '../src/realism/carry';
+import { archiveList, archiveModel } from '../src/realism/archive';
+import { supplies, supplyList, extent } from '../src/realism/supplies';
 import { shelter, PIVOT_Y } from '../src/realism/nest';
 import { ViewModel } from '../src/viewmodel';
 import { GUN_Z } from '../src/realism/grasp';
@@ -210,6 +212,32 @@ for (let n = 0; n < 8; n++) figure('squad-' + n, survivorLook(n));
 for (let n = 0; n < 6; n++) figure('walker-' + n, zombieLook(0, n));
 for (let n = 1; n < SPECIAL_LOOKS.length; n++) figure('infected-' + n, SPECIAL_LOOKS[n]);
 
+for (const key of archiveList) {
+  models.set('archive-' + key, () => {
+    const g = archiveModel(key).build(view.near);
+    const { lo, hi } = extent(g);
+    addModel(g, 0xffffff);
+    Object.assign(view, {
+      dist: Math.max(hi[1] * 2.441, (hi[0] - lo[0]) * 1.75, 1.097),
+      y: hi[1] * 0.49,
+      yaw: 0.373,
+      pitch: hi[1] > 0.7 ? 0.146 : 0.648,
+    });
+  });
+}
+for (const tag of [...supplyList, ...WEAPONS.filter((w) => w.slot !== 'mount').map((w) => w.id)]) {
+  models.set('supply-' + tag, () => {
+    const g = supplies(tag).build(view.near);
+    const { lo, hi } = extent(g);
+    addModel(g, 0xffffff);
+    Object.assign(view, {
+      dist: Math.max(hi[1] * 2.59, (hi[0] - lo[0]) * 1.68, 0.933),
+      y: hi[1] * 0.49,
+      yaw: 0.487,
+      pitch: 0.494,
+    });
+  });
+}
 for (const w of WEAPONS) {
   if (w.slot === 'mount')
     models.set('post-' + w.id, () => {

@@ -118,6 +118,12 @@ export const finishes = /* glsl */ `
           slope+=vec2(0.,band*.261);
           metal=.0;coat=.61;rough=.38+.11*wear;
         }
+      }else if(tag==${M.marker}.){
+        // Return a legible patch of light at a distance. The pulse lives on
+        // the strip, no change to the surrounding diffuse response.
+        float glimmer=pow(max(0.,cos(2.071*uTime+dot(vW,vec3(.768,.113,.676)))),9.);
+        float range=smoothstep(4.,14.,distance(view_position,vW));
+        emit=.36+.59*range+.68*glimmer;rough=.27;coat=.54;dirt=0.;strength=.132;
       }else if(tag==${M.phosphor}.){
         dye*=.931+.1*grit.b;emit=2.29;strength=.04;rough=.216;coat=.68;dirt=0.;
       }else if(tag==${M.wood}.||tag==${M.bark}.){

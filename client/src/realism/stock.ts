@@ -20,6 +20,7 @@ interface Copy {
   y: number;
   z: number;
   level: number;
+  visible?: () => boolean;
 }
 interface SetOfCopies {
   model: Model;
@@ -38,7 +39,12 @@ export class Stock {
   private lastX = -1e6;
   private lastY = -1e6;
   private lastZ = -1e6;
-  place(model: Model, m: pc.Mat4, paint = 0xffffff) {
+  /** Changing an optional visibility predicate does not require rebuilding
+   * geometry. Reevaluate instance membership, even on a paused camera. */
+  invalidate() {
+    this.lastX = Infinity;
+  }
+  place(model: Model, m: pc.Mat4, paint = 0xffffff, visible?: () => boolean) {
     let group = this.byKey.get(model.key);
     if (!group) this.byKey.set(model.key, (group = { model, list: [] }));
     const row = new Float32Array(INST_FLOATS);
@@ -47,7 +53,7 @@ export class Stock {
     row[17] = ((paint >> 8) & 255) / 255;
     row[18] = (paint & 255) / 255;
     row[19] = 1;
-    group.list.push({ row, x: row[12], y: row[13], z: row[14], level: -2 });
+    group.list.push({ row, x: row[12], y: row[13], z: row[14], level: -2, visible });
   }
   load(ctx: Ctx) {
     for (const group of this.byKey.values()) {
@@ -86,7 +92,7 @@ export class Stock {
         // A short overlap in switching distance avoids a rapid LOD change
         // as the survivor rocks about a threshold during an idle animation.
         const detail = model.radius + model.detail + (p.level === 0 ? 1 : 0);
-        const to = d2 > limit ? -1 : d2 < detail * detail ? 0 : 1;
+        const to = d2 > limit || (p.visible && !p.visible()) ? -1 : d2 < detail * detail ? 0 : 1;
         if (to !== p.level) {
           p.level = to;
           dirty = true;

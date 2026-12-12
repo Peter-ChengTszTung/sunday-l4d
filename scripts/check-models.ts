@@ -1,3 +1,5 @@
+import { supplies, supplyList } from '../client/src/realism/supplies';
+import { archiveList, archiveModel } from '../client/src/realism/archive';
 import { hand } from '../client/src/realism/hands';
 import { forearm } from '../client/src/realism/forearms';
 import { shelter } from '../client/src/realism/nest';
@@ -305,6 +307,23 @@ record(
   'sandbagged post',
   verify('station', shelter(), { maxTris: 52000 }),
 );
+for (const m of [
+  ...supplyList.map(supplies),
+  ...WEAPONS.filter((w) => w.slot !== 'mount').map((w) => supplies(w.id)),
+  ...archiveList.map(archiveModel),
+]) {
+  const close = verify(m.key, m.build(true), { minY: 0, strict: true, maxTris: 12000 });
+  const far =
+    m.detail === Infinity
+      ? undefined
+      : verify(m.key, m.build(false), { minY: 0, strict: true, maxTris: 3200 });
+  const file = m.key.startsWith('supply/') ? 'supplies' : 'archive';
+  record(m.key, 'client/src/realism/' + file + '.ts', 'grounded supplies or lore', {
+    anchor: 'floor',
+    near: close,
+    far,
+  });
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
