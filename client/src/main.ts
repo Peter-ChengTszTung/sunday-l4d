@@ -229,7 +229,7 @@ hud.onRadioEnd = (cleared) => sfx.radioEnd(!cleared);
 const net = new Net();
 
 // --------------------------------------------------------------------- state
-const me = {
+const freshSurvivor = () => ({
   /**
    * `gy`: the floor height you stand on (follows stairs and ladders through `L.moveSlide`); `jy`: how far a
    * jump or knockback has lifted your feet off it; `y` = gy + jy, your feet (sent to the server, and the
@@ -261,9 +261,6 @@ const me = {
   lastLegs: false,
   weapon: 0,
   sighted: false,
-  get scoped(): boolean {
-    return this.sighted && !!WEAPONS[this.weapon].scope;
-  },
   primary: -1,
   sidearm: 0,
   mag: WEAPONS.map((w) => w.mag),
@@ -335,6 +332,12 @@ const me = {
   holdUse: -1,
   holdUseT: 0,
   carryFrom: -1,
+});
+const me = {
+  ...freshSurvivor(),
+  get scoped(): boolean {
+    return this.sighted && !!WEAPONS[this.weapon].scope;
+  },
 };
 /** Eye-height offset that eases a sudden floor change (a step onto a ledge) out of the camera; 0 on smooth stairs. */
 let camDip = 0;
@@ -3061,16 +3064,7 @@ net.onClose = () => {
     graphics.applyOnReturn();
     return;
   }
-  inGame = false;
-  sfx.reset();
-  if (testUi.active) {
-    testUi.show(false);
-    loadChapter(lobby.pickedChapter());
-  }
-  document.exitPointerLock();
-  hud.show(false);
-  hud.pause(false);
-  touch.show(false);
+  retireSession();
   $('lobby').hidden = false;
   lobby.message(t('Disconnected from the server.'));
   lobby.setButtons(true);
@@ -3145,6 +3139,46 @@ function clearZeds(): void {
   fx.clearGoo();
 }
 
+/** An ended connection cannot own actors, audio loops or input in the
+ * next session. Called only after closure or leaving offline practice.
+ * Checkpoint changes use the separate server-driven reset with keepGear. */
+function retireSession() {
+  inGame = false;
+  setPaused(true);
+  document.exitPointerLock();
+  if (testUi.active) {
+    testUi.show(false);
+    Reflect.deleteProperty(window, '__test');
+  }
+  testOverlay.clear();
+  bossView.clear();
+  ch5.clear();
+  ch6.clear();
+  clearZeds();
+  zombieTable.apply([]);
+  syncRoster([]);
+  selfBody?.chibi.dispose();
+  selfBody = null;
+  Object.assign(me, freshSurvivor());
+  rangeRegen.left = rangeRegen.frac = 0;
+  jumpBuf = lookDX = lookDY = ironSightBlend = 0;
+  downFrom = -1;
+  ownNade = null;
+  ownTracers.length = 0;
+  way.clear();
+  wayReadyAt = 0;
+  sfx.reset();
+  openNote = null;
+  target = null;
+  hud.note(null);
+  hud.hideEnd();
+  hud.scope(false);
+  hud.show(false);
+  hud.pause(false);
+  touch.show(false);
+  loadChapter(lobby.pickedChapter());
+}
+
 /** Offline practice: no room or server; ShootingRange answers our messages locally. */
 function enterRange(): void {
   sfx.unlock();
@@ -3210,19 +3244,9 @@ function enterRange(): void {
 
 function leaveRange(): void {
   if (!range) return;
-  setSighted(false);
-  ironSightBlend = 0;
   range = null;
   net.local = null;
-  inGame = false;
-  sfx.reset();
-  document.exitPointerLock();
-  clearZeds();
-  me.id = 0;
-  loadChapter(lobby.pickedChapter());
-  hud.show(false);
-  hud.pause(false);
-  touch.show(false);
+  retireSession();
   $('rangepanel').hidden = true;
   $('leaverange').hidden = true;
   $('lobby').hidden = false;

@@ -164,7 +164,14 @@ try {
       await peer.init(
         "try{localStorage.setItem('chibi.presentation','" + second + "')}catch{}\n" + inspect,
       );
-      await cooperative([page, peer], url, opt('query'), capture, [first, second]);
+      await cooperative(
+        [page, peer],
+        url,
+        opt('query'),
+        capture,
+        [first, second],
+        Number(opt('turnover', '0')),
+      );
     } finally {
       await peer.close();
     }

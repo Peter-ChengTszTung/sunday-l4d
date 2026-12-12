@@ -3,7 +3,7 @@
 // It can hold a displayed frame for capture without pausing the server.
 import assert from 'node:assert/strict';
 import type { CdpPage } from './cdp';
-import { WEAPONS } from '../shared/constants';
+import { PSTATUS, WEAPONS } from '../shared/constants';
 
 type Capture = (id: string, pose: unknown, page: CdpPage) => Promise<void>;
 export class Player {
@@ -108,6 +108,7 @@ export async function cooperative(
   query: string,
   capture: Capture,
   expected: readonly string[],
+  rejoins = 0,
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
@@ -136,6 +137,77 @@ export async function cooperative(
   await both((p) => p.until('g.zeds.size===1&&q.snaps>3', 'fixed target'));
   await both((p) => p.call('await frames(27)'));
   await shot('ready');
+  if (rejoins) {
+    // Disconnect only our disposable guest. Keep the host socket, retry
+    // the invite without navigating and compare resources on each join.
+    const inspect = () =>
+      b.call<{
+        z: number;
+        actors: number;
+        labels: number;
+        title: number;
+        boss: boolean;
+        continuous: boolean;
+        room: string;
+      }>(`
+      const root=engine.root;
+      return {z:g.zeds.size,actors:g.mates.size,labels:document.querySelectorAll('.nameplate').length,
+        title:root.find(n=>n.name.startsWith('Title ')).length,
+        boss:!!(g.bossView.inside||g.bossView.belly?.enabled||document.querySelector('#bossfx .sheet.on')),
+        continuous:q.audio===g.sound.ctx&&q.device===engine.graphicsDevice&&q.out===g.sound.outputNode,
+        room:location.hash,balanced:engine.stats.drawCalls.total};
+    `);
+    await b.call('q.audio=g.sound.ctx;q.out=g.sound.outputNode;q.device=engine.graphicsDevice');
+    for (let i = 0; i < rejoins; i++) {
+      const f = await b.call<number>('return m.id');
+      await b.call(`
+        q.frozen=true;
+        g.bossView.overlay(.1,{cam:g.camera.getPosition(),me:{...m,kdT:.6,sheetT:0,status:${PSTATUS.SWALLOWED},pinBy:651}},.55);
+      `);
+      assert((await inspect()).boss);
+      await b.shot('blocked-' + i);
+      await b.call('g.net.ws.close(1000,"end local guest test")');
+      await b.until(
+        "!g.state().inGame&&!document.getElementById('lobby').hidden",
+        'clean return',
+        35000,
+      );
+      await a.until('g.mates.size===0', 'departure');
+      await b.release();
+      await b.call('await frames(14)');
+      const closed = await inspect();
+      await capture('lobby-' + i, closed, b.page);
+      assert.deepEqual(
+        [closed.z, closed.actors, closed.labels, closed.title, closed.boss, closed.continuous],
+        [0, 0, 0, expected[1] === 'realistic' ? 4 : 0, false, true],
+      );
+      await b.page.click('#joininvite');
+      await b.until(
+        'g?.state().inGame&&m.id&&g.zeds.size===1&&peer()?.chibi.group.enabled',
+        'rejoin',
+        35000,
+      );
+      await a.until('g.mates.size===1&&peer()?.chibi.group.enabled', 'returning partner');
+      await b.call('await frames(14)');
+      const resumed = await inspect();
+      assert.deepEqual(
+        [
+          resumed.room,
+          resumed.actors,
+          resumed.labels,
+          resumed.title,
+          resumed.boss,
+          resumed.continuous,
+        ],
+        ['#' + code, 1, expected[1] === 'realistic' ? 1 : 0, 0, false, true],
+      );
+      assert.equal(await a.call('return m.id'), ids[0]);
+      assert.equal(await a.call('return peer().id'), await b.call('return m.id'));
+      await capture('joined-' + i, resumed, b.page);
+      console.log('returned after guest ' + f, resumed);
+    }
+    return;
+  }
   const shared = async (ev: string, action: () => Promise<unknown>, key: string) => {
     await both((p) => p.arm(ev));
     await action();

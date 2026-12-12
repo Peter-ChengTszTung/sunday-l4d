@@ -279,6 +279,26 @@
   gap: 0.66em;
   align-items: center;
 }
+/* Reserve room for the room error on shallow desktop windows. */
+@media (min-width: 741px) and (max-height: 716px) {
+  #lobby:has(#invite:not([hidden])) {
+    --pad: 0.92rem;
+  }
+  .station:has(#invite:not([hidden])) {
+    padding-block: 0;
+  }
+  .station:has(#invite:not([hidden])) .wordmark {
+    margin-bottom: 1.02rem;
+    width: min(100%, 46vh);
+  }
+  .station:has(#invite:not([hidden])) #invite {
+    margin-bottom: 0.77em;
+    padding-block: 0.355em;
+  }
+  .station:has(#invite:not([hidden])) #lobbymsg {
+    margin-top: 0.31em;
+  }
+}
 #invitecode {
   color: var(--gold);
   letter-spacing: 0.049em;
