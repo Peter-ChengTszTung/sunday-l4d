@@ -273,3 +273,12 @@ export function paintFor(p: Prop, key = 'body') {
   const slot = inherited ? resolveSkin(inherited, p.skin, p.color).slots[key] : undefined;
   return typeof slot === 'number' ? slot : p.color;
 }
+
+// A few original looks used a native longitudinal Z axis. Orient the
+// local X span along the footprint even with an explicit legacy rotation.
+export function along(a: Placement): Placement {
+  const { p, yaw } = a;
+  return p.w !== p.d && p.w > p.d !== Math.abs(Math.cos(yaw)) > 0.5
+    ? { ...a, yaw: yaw + PI * 0.5 }
+    : a;
+}

@@ -436,6 +436,7 @@ export function press() {
   for (let i = 16; i < 24; i++) cell(i, paper);
   for (let j = 24; j <= 28; j += 2) cell(j, coin);
   for (let j = 32; j <= 35; j++) cell(j, marque);
+  for (let j = 36; j <= 39; j++) cell(j, canteen);
   return cv;
 }
 
@@ -517,4 +518,60 @@ function marque(p: Page) {
   }
   p.text(label, cold, 121, 134, 156, 218, 'center', 'sans-serif', 900);
   p.text(label, hot, 119, 117, 156, 218, 'center', 'sans-serif', 900);
+}
+
+function canteen(p: Page) {
+  const bean = '#482c20',
+    eggshell = '#dac393',
+    cherry = '#a03524',
+    pine = '#225453';
+  if (p.id === inkplate.menu) {
+    p.fill(eggshell);
+    p.fill(cherry, 0, 0, 240, 12);
+    p.fill(pine, 0, 34, 240, 15);
+    for (let j = 0; j < 17; j++)
+      for (let i = 0; i < 2; i++) p.fill((i + j) % 2 ? bean : eggshell, 14 * j, 226 + i * 7, 14, 7);
+    p.oval(bean, 120, 39, 96, 29);
+    p.oval(eggshell, 120, 39, 93, 26);
+    p.text('ALL NIGHT', bean, 120, 39, 30, 154, 'center', 'serif', 900);
+    p.text('BREAKFAST', cherry, 120, 78, 16, 196, 'center', 'sans-serif');
+    p.line(cherry, 1.5, [14, 87], [226, 87]);
+    for (let j = 0; j < 4; j++) {
+      const y = 100 + j * 32;
+      p.text(['TWO EGGS', 'HOUSE WAFFLE', 'FRENCH TOAST', 'HOT COFFEE'][j], pine, 13, y, 15, 151);
+      p.text(['4.50', '6.00', '5.00', '1.20'][j], bean, 223, y, 14, 49, 'right');
+      p.copy(bean, 14, y + 11, 206, 2, 4);
+    }
+  } else if (p.id === inkplate.box) {
+    p.fill('#b88c57');
+    for (const s of [0, 1]) {
+      for (let j = 0; j < 12; j++)
+        for (let k = 0; k < 2; k++)
+          if ((k + j) % 2 === s) p.fill(cherry, j * 20, 212 * s + k * 14, 20, 14);
+    }
+    p.oval(cherry, 120, 120, 83);
+    p.oval('#b88c57', 120, 120, 77);
+    p.oval(cherry, 120, 120, 72);
+    p.path(eggshell, [86, 82], [120, 52], [159, 82], [139, 103], [100, 103]);
+    p.path(pine, [89, 87], [154, 85], [120, 170]);
+    for (let i = 0; i < 6; i++) p.oval(eggshell, 109 + 14 * sin(i * 13.9), 97 + i * 7, 6.67);
+    p.fill(eggshell, 7, 96, 226, 51);
+    p.text('PIZZA', cherry, 120, 125, 58, 201, 'center', 'serif', 900);
+    p.text('SINCE 1964', eggshell, 120, 170, 13, 86, 'center');
+    p.text('HOT • FRESH', pine, 120, 202, 12, 201, 'center');
+  } else if (p.id === inkplate.cafe) {
+    p.fill('#ded2b1');
+    for (let i = 0; i < 3; i++) p.fill(i === 1 ? cherry : pine, 10, 11 + i * 8, 220, 5);
+    p.text('COFFEE', bean, 120, 77, 61, 215, 'center', 'serif', 900);
+    p.text('REGULAR', cherry, 120, 123, 27, 198, 'center', 'serif');
+    p.oval(pine, 120, 181, 101, 31);
+    p.text('24 HRS', eggshell, 120, 181, 39, 147, 'center', 'sans-serif', 900);
+  } else {
+    p.fill(cherry);
+    p.fill('#d4c8a7', 9, 12, 222, 216);
+    p.fill(cherry, 12, 15, 216, 210);
+    p.text('SORRY', eggshell, 120, 63, 48, 161, 'center', 'serif');
+    p.text('CLOSED', cream, 120, 141, 101, 198, 'center', 'sans-serif', 900);
+    p.line(eggshell, 3, [28, 202], [212, 202]);
+  }
 }

@@ -11,9 +11,11 @@ import { controls, controlRoom, instruments } from './panel';
 import { wards, gurney, home, cot, frames, bolster } from './wards';
 import { pods, capsule } from './capsule';
 import { resting, sleeper } from './rest';
+import { dining, smallTable, barSeat } from './canteen';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    dining(p) ||
     resting(p) ||
     pods(p) ||
     wards(p) ||
@@ -42,6 +44,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(barSeat(), 0x8e352e, 2, 0.34),
+  ...[0, 1, 2, 3, 4].map((i) =>
+    view(
+      smallTable(i),
+      [0xb9ab86, 0x876447, 0xcdbf99, 0x947758, 0x734d35][i],
+      3,
+      0.537,
+      1.041,
+      0.453,
+    ),
+  ),
   ...[0, 1, 2, 3].map((i) =>
     view(
       sleeper(i),

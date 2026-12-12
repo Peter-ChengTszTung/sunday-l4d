@@ -185,3 +185,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reviewed rest-1 through rest-3 and the real hall in nap-1 and nap-2. Corrected pinched elbows, floating hands and corners, and blanket intersections. Sleeper meshes have 42–47k triangles nearby and 3.8–4.5k beyond the immediate rows. All eight LOD meshes pass geometry validation. The wider ch6b view ran at 60.02 fps over 90 frames (18.5 ms p95, 6.62 ms GPU). The repetitive bare roof and large open floor still need work.
 - Typecheck, procedural model checks (283), 45,747 rig samples passed.
 
+
+## 06:38 UTC · Places set before the evacuation
+
+- Replaced café tables in four maps (48 props, 96 settings). Bent wood frames and vinyl seating sit at real heights. Personal belongings, spills and utensils use the existing surface pipeline. Generated four new print plates and Traditional Chinese copy.
+- Inspected meal-1 in Studio, then the pizzeria at eye level in meal-floor. Corrected seat overhang and prevented duplicate settings within each pair. All six café models pass LOD checks. The wide and mostly empty restaurant still needs counter fittings and a pass on wall and ceiling detail.
+
