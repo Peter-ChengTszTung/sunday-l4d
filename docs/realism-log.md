@@ -1246,3 +1246,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Checked 27 repeated camera views across all chapters in `wind0` and `wind1`. Close views in `blot0` revealed that the ink and paper lacked the scene's brightness response. Shared the filmic response and checked `blot1`. In the Testing Room `sheetwake0`, walking with W threw two papers and triggered the sound cue. A staged cosmetic blast then lifted three. All landed. Inspected the seven frames. The headless test sampled 192 homes on eight maps, 1,890 landings and a long frame. Peak 330 of 368 instances. Typecheck, i18n, effects and sound passed. 574 synthesized takes, 447.02 s before reuse and looping.
 - `ledgerCost --bench=5 --release --width=2560 --memory --paper-cost` recorded 52.23 fps live contact, 48.61 fps surrounded. With the same final pose and lighting, 63 sheets added one draw. Two 127-frame intervals with paper averaged 57.95 and 58.42 fps, the two without averaged 58.22 and 58.17. The difference was below run-to-run variance.
 
+
+## 23:38 UTC · Height, weather and rooftop silhouettes
+
+- Added angular night and morning extinction to the enhanced surface fog. Keep the sunward band around dawn. Under the cloud ceiling, terrain and roofs recede into a cooler ridge. The existing volumetric pass now also carries low outdoor mist through the illuminated streets.
+- Inspected rendered ridgelines, the château approach and rain on the avenue across ceilingFog1–3 and the 23.37 s two-browser drizzle recording. In that normal-director start, Sharp and Realistic left the laundromat and reached the street. All 701 compositor samples on both sides, both sound mixes and shared events were captured. The recording also exposed the old bright rounded slippers in the path. Typecheck passed.
+

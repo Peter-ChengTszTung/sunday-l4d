@@ -39,6 +39,13 @@ void main(void){
   vec2 grid=vec2(textureSize(uLightGrid,0).xy)*vec2(1./uLightLv.x,.2);
   vec3 flame=vec3(.94,.923,.786);
   float headlight=.0;
+  // The cold ground layer gathers only in open air below the camera
+  // sightline. Two advected fields give it a ragged leading edge.
+  vec3 driftColour=mix(vec3(.479,.772,1.),vec3(1.,.779,.644),uClimate.y);
+  driftColour+=uClimate.z*vec3(.083,.042,.019);
+  float damp=1.-uClimate.x;
+  float lowMist=0.;
+
   if(uTorchOn>.5)headlight=.78*smoothstep(.875,.976,dot(d,uTorchDir));
   if(uLightCount==0){gl_FragColor=vec4(0.,0.,0.,1.);return;}
   for(int i=0;i<19;i++){
@@ -53,6 +60,14 @@ void main(void){
     float slab=max(0.,lv-floor(.5+3.*(1.-field.a)));
     vec2 wave=p.xz*.059+p.y*vec2(.016,-.037)+uTime*vec2(.003,-.0012);
     vec4 noise=textureLod(uWeather,wave,1.5);
+    if(damp>.5 && sky>.059 && t>4. && p.y<3.18){
+      vec2 ground=p.xz*vec2(.022,.028)+uTime*vec2(-.0043,.0027);
+      vec4 frost=textureLod(uWeather,ground+noise.rg*.043+p.y*vec2(.018,-.024),1.21);
+      float moisture=.57*frost.r+.25*frost.a+.18*noise.g;
+      float cap=.027+2.81*smoothstep(.408,.696,moisture);
+      float plume=1.-smoothstep(cap*.39,cap+.12,p.y);
+      lowMist+=plume*smoothstep(.391,.682,moisture)*sky*width*smoothstep(4.,11.,t);
+    }
     float density=max(.12,.62+1.34*(noise.g-.48)+.41*(noise.a-.5));
     density*=mix(.83,1.32*exp2(-max(0.,p.y)*.186),sky);
     density*=exp2(-t*.065);
@@ -94,6 +109,7 @@ void main(void){
     }
     column+=light*density*width;
   }
+  column+=driftColour*lowMist*(.255+.121*uClimate.z+.271*uClimate.y);
   float scale=(.146-.053*uClimate.x)+.042*uClimate.z;
   gl_FragColor=vec4(1.-exp(-column*scale),sqrt(min(depth,40.)*.025));
 }

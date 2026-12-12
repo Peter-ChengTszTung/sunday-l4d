@@ -33,7 +33,29 @@ export const fogSource = /* glsl */ `
     return mix(extinction,1.0,cutoff)*uFogOn;
   }
   vec3 fogged(vec3 c,vec3 w) {
-    return mix(c,uFogCol,air(w));
+    float cover=air(w);
+    vec3 horizon=uFogCol;
+    // More lit haze collects near street level than high against the
+    // overcast. At the culling limit the residual is purely angular,
+    // independent of the depth of the last building standing in the ray.
+    if(uClimate.x<.5 && cover>.168) {
+      vec3 d=w-view_position;
+      d*=inversesqrt(max(.0001,dot(d,d)));
+      float upper=smoothstep(-.021,.166,d.y);
+      float variation=d.x*d.z*(d.z*d.z-d.x*d.x)*.317;
+      vec3 band=mix(horizon,vec3(.087,.143,.192),.929*upper);
+      band*=.917+variation*(1.-.27*upper);
+      // Looking away from the rising sun the forest ridges sit under
+      // the blue-grey cloud ceiling. Keep the forward scattering lobe.
+      if(uClimate.y>.5){
+        float east=smoothstep(.481,1.,dot(d,vec3(.969,.216,.117)));
+        float ridge=smoothstep(-.027,.111,d.y);
+        band=mix(horizon,vec3(.342,.299,.282),(.81-.711*east)*ridge);
+        band*=.968+variation*.67;
+      }
+      horizon=mix(horizon,band,smoothstep(.168,.751,cover));
+    }
+    return mix(c,horizon,cover);
   }`;
 
 export const filmResponse = /* glsl */ `
