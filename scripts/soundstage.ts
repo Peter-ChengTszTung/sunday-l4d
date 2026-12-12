@@ -100,6 +100,48 @@ function section(which: string) {
     await cue('pickup',.93,()=>s.pickup());
     await cue('leave room',1.38,()=>s.heal());
   `;
+    case 'ears':
+      return `
+    const pulse=(sec=.24,wet=0)=>{
+      s.at(0).emit([33,29],{wet,jit:0,occlude:true,prio:true},()=>{
+        const n=c.createBufferSource(),g=c.createGain();
+        n.loop=true;n.buffer=s.noise;g.gain.value=.17;
+        n.connect(g).connect(s.out);
+        n.start();n.stop(c.currentTime+sec);s.track(n);
+      });
+    };
+    s.mix.set('music',0);s.mix.set('environment',0);
+    s.occluded=()=>false;
+    await cue('settle',.9);
+    await cue('right',.51,()=>pulse());
+    ear.fz=1; await pause(.12);
+    await cue('left',.51,()=>pulse());
+    ear.fz=0;ear.fx=1;
+    await cue('front',.51,()=>pulse());
+    ear.fx=-1;await cue('behind',.51,()=>pulse());
+    ear.fx=1;s.occluded=()=>true;
+    await cue('wall',.51,()=>pulse());
+    s.occluded=()=>false;ear.fx=0;ear.fz=-1;
+    await cue('turn1',.44,()=>pulse(1.05));
+    ear.fz=1;await cue('turn2',.85);
+    ear.fz=0;ear.fx=1;s.probe=()=>28;
+    await cue('empty',1);
+    await cue('street',1.65,()=>pulse(.073,.9));
+    ear.indoor=true;s.probe=(x,y,z)=>y>0?2.8:y<0?1.4:x>0?3.5:z<0?6.8:2;
+    await cue('inside',1.3);
+    await cue('hall',1.6,()=>pulse(.073,.9));
+    ear.tunnel=true;await cue('underpass',1.55);
+    await cue('tunnel',1.97,()=>pulse(.073,.9));
+    s.mix.set('effects',0);
+    await cue('zero',.7);
+    await cue('dry mute',.7,()=>pulse(.25,.84));
+    s.mix.set('effects',1);
+    s.setMuted(true);await cue('mute',.33);
+    await cue('global mute',.7,()=>pulse(.25,.84));
+    s.setMuted(false);
+    await cue('back',.64,()=>pulse(.24,0));
+    if(s.space.live.size!==0)throw Error('Audio route leak');
+    `;
     case 'voices':
       return `
     for(const z of Object.keys(types)){

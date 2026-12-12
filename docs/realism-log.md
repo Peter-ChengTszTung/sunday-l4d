@@ -610,3 +610,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - A parallel AudioWorklet captures the game's stereo output into float PCM. Checked continuity against the context's frame indices and observed compressor activity, peak level, channel energy and guard health. `npm run review:realism -- sound0 --sound=reference --width=898` and `stage0 --sound=play --width=960` produced 34.47 and 15.61 seconds at 48 kHz. Neither dropped a sample. The reference uses a controlled sequence. The second recording uses real gameplay on a live server. No mic, desktop capture or sound files are inputs.
 - Original mix measured −27.9 and −24.7 LUFS integrated, −3.6 and −3.0 dBTP respectively. Reviewed a spectrogram and the individual segments. In the reference the pavement steps were just 1 dB above the empty bed. Local fire and movement had left-right correlations close to +1 and the post-blast bed was dominated by sustained bass. Acoustic and synthesis references added. The tool now distinguishes sample and true peaks in JSON.
 
+
+## 13:46 UTC · Phase 7 · first spatial pass and new presentation request
+
+- Added a separate persisted mix for effects, ambience, music, radio and interface below master. Added procedural energy-matched stereo late fields, six reflection probes against the real map and door mask, and stereo direction, delay, occlusion and distance per event. Long sounds follow the listener. Soft overload ceiling and established sanitizers stay in circuit.
+- `sound1` measured −26.0 LUFS, −4.2 dBTP. `ears1` sent matching broadband pulses. The left/right lead changed by ±15.6 dB, the wall reduced front energy by 18.7 dB, the sustained source changed sides on turning, global mute went to digital zero. No capture gaps, guard trips or leaked point paths. Typecheck passed.
+- New priority at 13:45 UTC. Preserve c2d169c as the four ordinary presets. Establish a lazy presentation boundary on the existing game loop before continuing the new audio content or interface. Keep room rules and all gameplay common.
+

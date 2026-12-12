@@ -232,6 +232,7 @@ fx.contact = (at, dir, front, back) => world.contact(at, dir, front, back);
 fx.groundAt = (x, y, z) => L.floorBelow(x, y, z);
 // Walls (and floors) between you and a sound muffle it. A sound with no known floor is taken to be on the
 // floor nearest your own height there.
+sfx.probe = (dx, dy, dz) => L.ray(cam.x, cam.y, cam.z, dx, dy, dz, 28, doors);
 sfx.occluded = (x, z, y) =>
   !L.hasLOS(cam.x, cam.y, cam.z, x, (y ?? L.floorBelow(x, cam.y - 0.4, z)) + 1, z, doors);
 const hud = new Hud();

@@ -1,14 +1,11 @@
 // All sound is synthesised with WebAudio — no asset files to ship.
 //
-// Mix graph:
-//   positional voice ─► lowpass (air + occlusion + behind) ─► pan ─┬─► dry (distance) ─► world ─┐
-//                                                                 └─► send ─► reverb ──────────┤
-//   local voice (your gun, steps, foley) ─► local ─► world (+ a small reverb send) ────────────┤
-//   ambience beds ─► ambLP (dull indoors) ─┐                                                   │
-//   horde murmur, tension drone ───────────┴─► duck (dips under big blasts) ─► talk (dips under radio) ┤
-//                                                                                              ▼
-//                                     muffle (down / pinned / near death / shellshock) ─► master ─► limiter ─► out
-//   ui (pickups, stingers, heartbeat, tinnitus, radio chatter) ────────────────────────────────► master
+// The mix has separate effects, environmental, music, radio and UI trims.
+// A positional event shares a filtered propagation delay, stereo head shadow
+// and moving listener. Wet sends split before ear processing and after the
+// category trim. Reflections and the world feed are sanitised independently.
+// Radio and UI stay intelligible even when the world bus is muffled. The
+// compressor is followed by a soft overload ceiling and the output analyser.
 //
 // NaN safety (players lost ALL sound mid-game: one NaN/Inf sample latches a shared IIR filter or the limiter at NaN
 // forever). Every input to a SHARED stateful node passes a sanitizer worklet (non-finite → 0, clamp ±4) that reports
@@ -23,6 +20,15 @@
 // water-jet loop + drown splash + steam wash, Pool Floatie boing/pop, Tooth Fairy jingle/giggle/trip/escape, Counting
 // Sheep bleats/hop/windup/count/clink, `quiet` stealth tension drone + trip klaxon, Dream Wheel Ferris creak/hum, and
 // Chapter 6 coastal boardwalk (`ch6a`) + foggy Snoozeland (`ch6b`) beds.
+import {
+  Soundfield,
+  impulse,
+  type PointSource,
+  type RoomProbe,
+  type Routing,
+} from './sound/acoustics';
+import { Mixer, ceiling } from './sound/mixer';
+import { randomStream } from './sound/random';
 import { WEAPONS, ZT, ZSTATE, FEAT, MEDS, TRAP, DUCK } from '../../shared/constants';
 import { ESCORT_ST, CARRY_ST, SPLIT_ST, SPLIT, ESCORT } from '../../shared/quests';
 import type { TrapSkin } from '../../shared/level';
@@ -263,6 +269,18 @@ export class Sfx {
   /** Floor height of the next positional sound (see `at`); read and cleared by the next `emit`. */
   private srcY: number | null = null;
 
+  readonly mix = new Mixer();
+  /** The active level and its current doors supply the reflection distances. */
+  probe: RoomProbe | null = null;
+  private outputNode!: WaveShaperNode;
+  private space!: Soundfield;
+  private emitting?: PointSource;
+  private environment!: Routing;
+  private effects!: Routing;
+  private inBed = false;
+  private radio!: GainNode;
+  private personal!: GainNode;
+  private score!: GainNode;
   private world!: GainNode;
   private local!: GainNode;
   private ui!: GainNode;
@@ -538,37 +556,32 @@ export class Sfx {
       console.info(`[audio] context ${c.state} at ${c.currentTime.toFixed(1)} s`);
       if (c === this.ctx && c.state !== 'running' && c.state !== 'closed') this.armGesture();
     };
+    const noise = randomStream(0x85ee0e26);
     this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
     const d = this.noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < d.length; i++) d[i] = noise() * 2 - 1;
     this.wide = c.createBuffer(2, c.sampleRate * 4, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const w = this.wide.getChannelData(ch);
-      for (let i = 0; i < w.length; i++) w[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < w.length; i++) w[i] = noise() * 2 - 1;
     }
     // Crackle: ~35 pops a second, some in little clusters, each a 0.3-3 ms decaying burst.
     this.crackle = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const k = this.crackle.getChannelData(0);
     for (let n = 0; n < 70; n++) {
-      let at = Math.floor(Math.random() * k.length);
+      let at = Math.floor(noise() * k.length);
       for (
-        let j = 0, m = Math.random() < 0.25 ? 2 + ((Math.random() * 4) | 0) : 1;
+        let j = 0, m = noise() < 0.25 ? 2 + ((noise() * 4) | 0) : 1;
         j < m;
-        j++, at += Math.floor(rnd(0.002, 0.012) * c.sampleRate)
+        j++, at += Math.floor((0.002 + noise() * 0.01) * c.sampleRate)
       ) {
-        const len = Math.floor(rnd(0.0003, 0.003) * c.sampleRate),
-          amp = rnd(0.15, 1) * (Math.random() < 0.5 ? -1 : 1);
+        const len = Math.floor((0.0003 + noise() * 0.0027) * c.sampleRate),
+          amp = (0.15 + 0.85 * noise()) * (noise() < 0.5 ? -1 : 1);
         for (let i = 0; i < len; i++)
-          k[(at + i) % k.length] += amp * (Math.random() * 0.6 + 0.4) * (1 - i / len) ** 2;
+          k[(at + i) % k.length] += amp * (noise() * 0.6 + 0.4) * (1 - i / len) ** 2;
       }
     }
-    // Reverb: a long dark street with slapback off buildings, and a short bright room; crossfaded.
-    // The tunnel: a long, darker tail with flutter echoes off the walls 18 m apart (one round trip about 0.1 s).
-    this.irs = [
-      this.impulse(2.6, 2.4, 3200, [0.09, 0.17, 0.29, 0.43]),
-      this.impulse(0.9, 3.2, 6500, []),
-      this.impulse(3.4, 1.8, 2600, [0.105, 0.21, 0.315, 0.42, 0.525]),
-    ];
+    this.irs = [impulse(c, 'street'), impulse(c, 'room'), impulse(c, 'tunnel')];
     this.loadWorklet(c);
     this.graph();
     this.hook();
@@ -583,8 +596,7 @@ export class Sfx {
     const c = this.ctx!;
     this.teardown();
     this.streak.clear();
-    this.master = c.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.5;
+    this.master = this.mix.bind(c, 'master', undefined, 0.5);
     // A bus limiter, not a pumping compressor: single sounds pass untouched, pile-ups get caught.
     const lim = (this.lim = c.createDynamicsCompressor());
     lim.threshold.value = -8;
@@ -593,13 +605,14 @@ export class Sfx {
     lim.attack.value = 0.003;
     lim.release.value = 0.25;
     this.guard('master', this.master, lim);
-    lim.connect(c.destination);
+    this.outputNode = ceiling(c);
+    lim.connect(this.outputNode).connect(c.destination);
     // Watchdog taps, read once a second: the master before the limiter, and the limiter's output.
     const pre = c.createAnalyser(),
       post = c.createAnalyser();
     pre.fftSize = post.fftSize = this.tapBuf.length;
     this.master.connect(pre);
-    lim.connect(post);
+    this.outputNode.connect(post);
     this.taps = { pre, post };
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass';
@@ -608,14 +621,21 @@ export class Sfx {
     this.muffle.connect(this.master);
     this.muffleIn = this.gain(1);
     this.guard('world', this.muffleIn, this.muffle);
-    this.world = this.gain(1, this.muffleIn);
-    this.ui = this.gain(1);
-    this.guard('ui', this.ui, this.master);
-    this.verbIn = this.gain(1);
+    this.world = this.mix.bind(c, 'effects', this.muffleIn);
+    const direct = this.gain(1);
+    this.guard('ui', direct, this.master);
+    this.ui = this.mix.bind(c, 'interface', direct);
+    this.personal = this.mix.bind(c, 'effects', direct);
+    this.radio = this.mix.bind(c, 'radio', direct);
+    const send = this.gain(1);
+    this.verbIn = this.mix.bind(c, 'effects', send);
+    this.effects = { dry: this.world, wet: this.verbIn };
     const verb = this.gain(1),
       street = c.createConvolver(),
       room = c.createConvolver();
-    this.guard('verb', this.verbIn, verb);
+    this.guard('verb', send, verb);
+    this.space = new Soundfield(c, verb, this.muffleIn);
+    room.normalize = street.normalize = false;
     street.buffer = this.irs[0];
     room.buffer = this.irs[1];
     this.verbOut = this.gain(0.45, this.muffleIn);
@@ -623,24 +643,31 @@ export class Sfx {
     verb.connect(street).connect(this.verbOut);
     verb.connect(room).connect(this.verbRoom);
     const tube = c.createConvolver();
+    tube.normalize = false;
     tube.buffer = this.irs[2];
     this.verbTunnel = this.gain(0, this.muffleIn);
     verb.connect(tube).connect(this.verbTunnel);
     this.local = this.gain(1, this.world);
-    this.local.connect(this.gain(0.16, this.verbIn));
+    this.local.connect(this.gain(0.31, this.verbIn));
     this.out = this.local;
     this.talk = this.gain(1, this.muffleIn);
     this.duck = this.gain(1, this.talk);
+    this.score = this.mix.bind(c, 'music', this.duck);
+    this.environment = {
+      dry: this.mix.bind(c, 'environment', this.duck),
+      wet: this.mix.bind(c, 'environment', send),
+    };
     this.ambLP = c.createBiquadFilter();
     this.ambLP.type = 'lowpass';
     this.ambLP.frequency.value = 18000;
-    this.ambLP.connect(this.duck);
+    this.ambLP.connect(this.environment.dry);
     this.ambIn = this.gain(1);
     this.guard('amb', this.ambIn, this.ambLP);
 
     // Horde murmur: many throats through moving vowel filters, plus a detuned low moan. Silent until a crowd is near.
     const keep = this.core;
-    this.hordeG = this.gain(0, this.duck);
+    this.hordeG = this.mix.bind(c, 'effects', this.duck);
+    this.hordeG = this.gain(0, this.hordeG);
     const m1 = this.bedNoise('bandpass', 380, 1.4, 0.9, this.hordeG, keep),
       m2 = this.bedNoise('bandpass', 950, 3, 0.6, this.hordeG, keep);
     this.lfo(m1.f.frequency, 0.6, 150, keep);
@@ -655,7 +682,7 @@ export class Sfx {
       this.lfo(o.o.frequency, rnd(0.15, 0.4), f * 0.06, keep);
     }
     // Tension drone: a low open fifth that is barely there, and a minor-second rub that grows with the danger.
-    this.tensionG = this.gain(0, this.duck);
+    this.tensionG = this.gain(0, this.score);
     const breath = this.gain(0.75, this.tensionG);
     this.lfo(breath.gain, 0.07, 0.25, keep);
     const droneLP = c.createBiquadFilter();
@@ -679,6 +706,9 @@ export class Sfx {
         /* never started, or already stopped */
       }
     };
+    this.mix.detach();
+    this.space?.live.clear();
+    this.outputNode?.disconnect();
     this.core.forEach(stop);
     this.core = [];
     for (const e of this.engines.values()) e.srcs.forEach(stop);
@@ -974,7 +1004,7 @@ export class Sfx {
 
   setMuted(m: boolean): void {
     this.muted = m;
-    if (this.ctx) this.master.gain.value = m ? 0 : 0.5;
+    this.mix.mute(m);
   }
 
   /**
@@ -1022,35 +1052,13 @@ export class Sfx {
     return g;
   }
 
-  /** Synthesised impulse response: noise with a darkening tail and optional discrete echoes. */
-  private impulse(sec: number, decay: number, bright: number, echoes: number[]): AudioBuffer {
-    const c = this.ctx!,
-      sr = c.sampleRate,
-      n = Math.floor(sr * sec),
-      b = c.createBuffer(2, n, sr);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = b.getChannelData(ch);
-      let lp = 0;
-      for (let i = 0; i < n; i++) {
-        const t = i / n,
-          k = Math.exp((-2 * Math.PI * bright * (1 - 0.85 * t)) / sr);
-        lp = lp * k + (Math.random() * 2 - 1) * (1 - k);
-        d[i] = lp * (1 - t) ** decay;
-      }
-      for (const e of echoes) {
-        const at = Math.floor((e + ch * 0.011) * sr),
-          amp = 0.35 * (1 - e / sec);
-        for (let j = 0; j < 400 && at + j < n; j++)
-          d[at + j] += (Math.random() * 2 - 1) * amp * (1 - j / 400);
-      }
-    }
-    return b;
-  }
-
   private track(s: AudioScheduledSourceNode): void {
-    const e = this.epoch;
+    const e = this.epoch,
+      point = this.emitting;
+    point?.hold();
     this.voices++;
     s.onended = () => {
+      point?.release();
       if (e === this.epoch && this.voices > 0) this.voices--;
     };
   }
@@ -1633,10 +1641,13 @@ export class Sfx {
     const sy = this.srcY !== null && fin(this.srcY) ? this.srcY : null;
     this.srcY = null;
     if (!this.ctx) return;
-    const c = this.ctx,
-      prio = o.prio ?? false;
+    const prio = o.prio ?? false;
     if (this.voices >= MAX_VOICES && !prio) return;
-    let to: AudioNode = this.local;
+    let to: AudioNode = this.local,
+      point: PointSource | undefined;
+    const prev = this.emitting,
+      old = this.out,
+      pitch = this.pj;
     if (pos) {
       // Multi-storey maps: a sound on another floor is that much further away (flat maps: dy = 0).
       const l = this.lis,
@@ -1653,33 +1664,23 @@ export class Sfx {
       }
       const a = this.att(d / reach);
       if (a < 0.012 || (!prio && this.voices > MAX_VOICES * 0.6 && a < 0.25)) return;
-      let cut = Math.max(1100, 18000 * Math.exp(-d / (28 * Math.sqrt(reach)))),
-        dry = a,
-        pan = 0;
-      if (d > 0.5) {
-        const ux = dx / d,
-          uz = dz / d,
-          front = ux * l.fx + uz * l.fz;
-        if (front < 0) cut *= 1 + 0.4 * front;
-        pan = (ux * -l.fz + uz * l.fx) * 0.85 * Math.min(1, d / 3);
-        if (!fin(pan)) pan = 0; // a NaN facing
-        if (!fin(cut)) cut = 1100;
-      }
-      if (o.occlude !== false && d > 2 && this.occluded?.(pos[0], pos[1], sy)) {
-        cut = Math.min(cut, 650);
-        dry *= 0.5;
-      }
-      const lp = c.createBiquadFilter(),
-        p = c.createStereoPanner();
-      lp.type = 'lowpass';
-      lp.frequency.value = cut;
-      lp.Q.value = 0.5;
-      p.pan.value = pan;
-      lp.connect(p);
-      p.connect(this.gain(dry, this.world));
-      p.connect(this.gain(Math.sqrt(a) * (o.wet ?? 0.3), this.verbIn));
-      to = lp;
+      point = this.space.voice(
+        l,
+        {
+          pos,
+          y: sy,
+          reach,
+          wet: o.wet ?? 0.36,
+          occlude: o.occlude !== false,
+        },
+        d,
+        this.occluded,
+        this.inBed ? this.environment : this.effects,
+        prio,
+      );
+      to = point.input;
     }
+    this.emitting = point;
     const pj = 1 + (Math.random() * 2 - 1) * (o.jit ?? 0);
     this.out = to;
     this.pj = pj > 0.25 && pj < 4 ? pj : 1;
@@ -1687,18 +1688,20 @@ export class Sfx {
     try {
       body();
     } finally {
-      this.out = this.local;
-      this.pj = 1;
+      this.emitting = prev;
+      this.out = old;
+      this.pj = pitch;
     }
   }
   /** Straight to the master: UI and stingers (not muffled, no reverb). */
-  private flat(body: () => void): void {
+  private flat(body: () => void, dest: AudioNode = this.ui): void {
     if (!this.ctx) return;
-    this.out = this.ui;
+    const old = this.out;
+    this.out = dest;
     try {
       body();
     } finally {
-      this.out = this.local;
+      this.out = old;
     }
   }
   /** A point at `d` metres in a random direction from the listener (for distant ambience). */
@@ -1949,6 +1952,7 @@ export class Sfx {
       this.mapScene = this.scene;
     }
     if (this.built !== this.scene) this.buildScene();
+    this.space.update(l, this.occluded, this.probe);
     if (!(dt >= 0 && dt < 10)) dt = 0;
     this.shell = Math.max(0, this.shell - dt * 0.45);
     const want = Math.min(
@@ -1970,7 +1974,7 @@ export class Sfx {
           this.tone('sine', 62, 42, 0.3 + 0.25 * u, 0.008, 0.13);
           this.tone('triangle', 110, 70, 0.08, 0.008, 0.08);
           this.tone('sine', 55, 40, 0.2 + 0.15 * u, 0.008, 0.12, 0.17);
-        });
+        }, this.personal);
       }
     } else this.beatT = 0;
 
@@ -1984,7 +1988,7 @@ export class Sfx {
           this.tone('sine', 46, 30, 0.42, 0.012, 0.2);
           this.hiss('lowpass', 260, 90, 1, 0.12, 0.01, 0.16);
           this.tone('sine', 40, 28, 0.3, 0.012, 0.2, 0.24);
-        });
+        }, this.personal);
       }
       this.bellyGurgT -= dt;
       if (this.bellyGurgT <= 0) {
@@ -2001,22 +2005,26 @@ export class Sfx {
     } else if (this.belly) this.bellyOff();
 
     // Distant life of the dead city, and rain plinking nearby.
-    this.ambT -= dt;
-    if (this.ambT <= 0) {
-      this.ambT = rnd(7, 18);
-      if (this.voices < 40) this.distant();
-    }
-    if (this.scene === 0 && !l.indoor) {
-      this.dripT -= dt;
-      if (this.dripT <= 0) {
-        this.dripT = rnd(0.07, 0.4);
-        if (this.voices < 40)
-          this.emit(this.around(rnd(1.5, 6)), { occlude: false, wet: 0.1, jit: 0.3 }, () =>
-            this.tone('sine', 2600, 1500, rnd(0.015, 0.045), 0.001, 0.035),
-          );
+    this.inBed = true;
+    try {
+      this.ambT -= dt;
+      if (this.ambT <= 0) {
+        this.ambT = rnd(7, 18);
+        if (this.voices < 40) this.distant();
       }
+      if (this.scene === 0 && !l.indoor) {
+        this.dripT -= dt;
+        if (this.dripT <= 0) {
+          this.dripT = rnd(0.07, 0.4);
+          if (this.voices < 40)
+            this.emit(this.around(rnd(1.5, 6)), { occlude: false, wet: 0.1, jit: 0.3 }, () =>
+              this.tone('sine', 2600, 1500, rnd(0.015, 0.045), 0.001, 0.035),
+            );
+        }
+      }
+    } finally {
+      this.inBed = false;
     }
-
     this.ch5Tick(dt, l);
     this.ch6Tick(dt, l);
 
@@ -2031,9 +2039,9 @@ export class Sfx {
     // A road tunnel is roofed (its floor counts as indoor) but is not a room: its own reverb and bed, the road air kept.
     const tun = this.inTunnel(l),
       ind = l.indoor && !tun;
-    k(this.verbOut.gain, ind ? 0.08 : tun ? 0.1 : 0.45, 0.4);
-    k(this.verbRoom.gain, ind ? 0.5 : 0, 0.4);
-    k(this.verbTunnel.gain, tun ? 0.5 : 0, 0.5);
+    k(this.verbOut.gain, ind ? 0.04 : tun ? 0.075 : 0.51, 0.4);
+    k(this.verbRoom.gain, ind ? 0.67 : 0, 0.24);
+    k(this.verbTunnel.gain, tun ? 0.73 : 0, 0.36);
     if (this.bed) {
       k(this.bed.outdoor.gain, ind ? 0.35 : tun ? 0.18 : 1, 0.5);
       k(this.bed.indoor.gain, ind ? 1 : 0, 0.5);
@@ -2069,7 +2077,7 @@ export class Sfx {
   private bellyOn(): void {
     const c = this.ctx!,
       srcs: AudioScheduledSourceNode[] = [],
-      out = this.gain(0, this.ui);
+      out = this.gain(0, this.personal);
     out.gain.setTargetAtTime(1, c.currentTime, 0.15);
     const rumble = this.bedNoise('lowpass', 130, 1.2, 0.55, out, srcs);
     this.lfo(rumble.g.gain, 0.35, 0.25, srcs);
@@ -5128,7 +5136,7 @@ export class Sfx {
     const c = this.ctx!,
       now = c.currentTime,
       srcs: AudioScheduledSourceNode[] = [],
-      out = this.gain(0, this.ui);
+      out = this.gain(0, this.personal);
     out.gain.setValueAtTime(0, now);
     out.gain.setTargetAtTime(1, now + 0.7, 0.4); // after the gulp
     const trem = this.gain(0.65, out);
@@ -5984,7 +5992,7 @@ export class Sfx {
     const c = this.ctx,
       now = c.currentTime,
       srcs: AudioScheduledSourceNode[] = [];
-    const out = this.gain(0, this.duck);
+    const out = this.gain(0, this.score);
     out.gain.setTargetAtTime(0.08, now, 0.3);
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
@@ -6427,8 +6435,8 @@ export class Sfx {
         w0 + 0.005,
       );
       this.hiss('highpass', 4000, 2500, 0.7, 0.06, 0.002, 0.05, w0 + 0.005);
-    });
-    const out = this.gain(0, this.ui);
+    }, this.radio);
+    const out = this.gain(0, this.radio);
     out.gain.setValueAtTime(0, now);
     out.gain.setTargetAtTime(1, t0 + 0.05, 0.05);
     // The carrier breathes: AM wobble, much slower and deeper for the Voice.
@@ -6561,7 +6569,7 @@ export class Sfx {
           this.tone('sine', 1132, 688, 0.035, 0.02, 0.55, 0.05);
           break;
       }
-    });
+    }, this.radio);
   }
 
   /** A radio set sitting in the level, crackling to itself. Returns seconds until its next burst. */
