@@ -534,3 +534,28 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
   }
   return parts;
 }
+
+/** Shared compression wrap at the glove join, local and remote. */
+export function wristWrap(f: Forge, glove: number) {
+  // Compression wrap, bound hem and buckle bridge the hand and wrist.
+  const wrist = tailor(
+    f,
+    [
+      [-0.018, 0.018, 0.014],
+      [-0.009, 0.026, 0.022],
+      [-0.005, 0.029, 0.024],
+      [0.011, 0.031, 0.026],
+      [0.022, 0.032, 0.028],
+      [0.026, 0.031, 0.027],
+    ],
+    true,
+    26,
+    () => leather(tint(glove, 1.1)),
+    (a, y) => 0.00059 * cos(13 * a + 85 * y),
+    175,
+  );
+  for (const y of [0.004, 0.022])
+    seam(f, weave(tint(glove, 2.08)), (t) => wrist(t * tau, y, 0.00057), 32, 0.00071);
+  patch(f, leather(tint(glove, 0.79)), wrist, -0.94, 0.49, 0.003, 0.021, 0.00122);
+  f.block(steel(0x655f55), wrist(0.19, 0.012, 0.0016), [0.009, 0.022, 0.0035], 0.0014);
+}

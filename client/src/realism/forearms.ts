@@ -1,7 +1,18 @@
 // The inside edge of the cuff is as visible as its exterior when the
 // character reaches across the screen. Author both as actual surfaces.
 import { Forge, M, tint, mixPaint, tau, type V, type Paint } from './forge';
-import { leather, weave, canvas, steel, rubber, seam, patch, tailor, fold } from './garments';
+import {
+  leather,
+  weave,
+  canvas,
+  steel,
+  rubber,
+  seam,
+  patch,
+  tailor,
+  fold,
+  wristWrap,
+} from './garments';
 import type { Person } from './profile';
 import { fitted, sleeveDye, shortSleeve } from './workwear';
 const { cos, sin, PI } = Math;
@@ -104,27 +115,7 @@ export function forearm(p: Person, s: number) {
       0.00125,
     );
   }
-  // Compression wrap, bound hem and buckle bridge the hand and wrist.
-  const wrist = tailor(
-    f,
-    [
-      [-0.018, 0.018, 0.014],
-      [-0.009, 0.026, 0.022],
-      [-0.005, 0.029, 0.024],
-      [0.011, 0.031, 0.026],
-      [0.022, 0.032, 0.028],
-      [0.026, 0.031, 0.027],
-    ],
-    true,
-    26,
-    () => leather(tint(glove, 1.1)),
-    (a, y) => 0.00059 * cos(13 * a + 85 * y),
-    175,
-  );
-  for (const y of [0.004, 0.022])
-    seam(f, weave(tint(glove, 2.08)), (t) => wrist(t * tau, y, 0.00057), 32, 0.00071);
-  patch(f, leather(tint(glove, 0.79)), wrist, -0.94, 0.49, 0.003, 0.021, 0.00122);
-  f.block(steel(0x655f55), wrist(0.19, 0.012, 0.0016), [0.009, 0.022, 0.0035], 0.0014);
+  wristWrap(f, glove);
   if (s < 0) {
     // Broken field watch, left wrist. The same 3:17 on each survivor.
     const band = tailor(

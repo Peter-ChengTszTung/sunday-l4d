@@ -535,6 +535,43 @@ export const finishes = /* glsl */ `
         float clothSail=float(tag==${M.fly}.||tag==${M.sheet}.||tag==${M.bunting}.);
         float duck=max(clothSail,float(tag==${M.canvas}.));
         translucent=.27*clothSail;
+        #ifdef MATERIAL_ACTOR
+        // Two oblique grain fields stay continuous as the normal turns
+        // across a shoulder. A sleeve or trouser has a radial warp. Keep
+        // the number of warp threads integral around the hidden seam.
+        vec3 p=vBind;
+        float cell=max(length(dpdx),length(dpdy));
+        float lod=max(.0,log2(max(.00001,cell)*1840.));
+        bool limb=vWear.y>=${B.armL}.&&vWear.y<=${B.shinR}.;
+        float wrapAngle=atan(p.x+.00001,-p.z);
+        vec2 ab=vec2(p.x*.73+p.z*.679,p.y+.27*p.z);
+        vec2 cd=vec2(p.z*.73-p.x*.679,p.y-.21*p.x);
+        vec4 pile=textureLod(uAggregate,ab*5.1,lod);
+        vec4 fleck=textureLod(uWeather,cd*4.37,lod);
+        vec4 grain=textureLod(uWeather,ab*1.91,lod*.72);
+        float nap=.123*(pile.b-.5)+.134*(fleck.g-.5)+.144*(grain.r-.5);
+        float weft=1.-smoothstep(.00057,.00183,cell);
+        float acrossCloth=limb?wrapAngle*(93.+duck*12.):ab.x*1306.+cd.x*673.;
+        float alongCloth=p.y*(1728.+duck*138.)+(limb?0.:p.z*316.);
+        vec2 yarn=sin(vec2(acrossCloth,alongCloth)+fleck.gr*1.38);
+        float diagonal=sin(acrossCloth*.33333-alongCloth*.52+3.*grain.b);
+        float twill=diagonal*(1.-smoothstep(.00119,.00426,cell));
+        float thread=twill*.23+(yarn.x*yarn.y+.47*(pile.b-.5))*weft;
+        float darken=mix(.18,.093,skin);
+        float exposure=limb?smoothstep(-.23,.012,p.y):smoothstep(.142,.426,p.y);
+        exposure*=float(vWear.y<=${B.armR}.);
+        float damp=lm.r*uClimate.z*(.328+.383*exposure+.289*smoothstep(.376,.59,grain.r));
+        float fray=smoothstep(.492,.771,.64*fleck.a+.36*grain.r)*pile.b;
+        float lint=(.037+.056*duck)*fray;
+        dye*=.938+nap+.031*thread-.57*skin*nap-damp*darken;
+        dye+=vec3(1.,.952,.836)*lint*(1.-.56*damp);
+        dirt=.16*dirt+.062*fray;
+        scrape*=.24;
+        slope=(pile.rg-.5)*.36+(fleck.ga-.5)*.13+(yarn*weft*.067+vec2(twill,-twill)*.034)*(1.-skin);
+        rough=.888-.258*skin+.21*nap-.134*damp;
+        strength=.37+.26*duck+skin*.216;
+        ao=1.-clamp(.32*dirt+.054*grime,0.,.18);
+        #else
         vec4 nap=texture2D(uAggregate,plane*(6.+duck*1.9));
         vec4 flecks=texture2D(uWeather,plane*2.51);
         vec2 thread=plane*vec2(344.,378.);
@@ -549,6 +586,7 @@ export const finishes = /* glsl */ `
         strength=.42+.27*duck+skin*.15;
         rough=.861-.343*skin+.19*salt;
         ao=1.-clamp(.26*dirt+.168*grime,0.,.4);
+        #endif
       }else if(tag==${M.lock}.){
         // Reconstruct the along-strand tangent directly on the posed
         // surface. Filter out bands finer than the screen footprint.

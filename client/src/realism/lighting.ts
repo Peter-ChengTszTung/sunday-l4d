@@ -490,6 +490,7 @@ ${foliage ? plantMask : ''}
     // Healthy skin has much less specular return than the wet tissue
     // around it. The stronger broad lobe below used to flatten the nose.
     if(tag==${M.skin}.||tag==${M.scar}.)specular=vec3(.025,.023,.022);
+    if(tag==${M.weave}.||tag==${M.canvas}.||tag==${M.cloth}.)specular=vec3(.018+.008*lm.r*uClimate.z);
     #endif
     vec3 albedo=base*(1.-metal);
     ${foliage ? 'if(vSurface>=64.)specular=vec3(.016);' : ''} 

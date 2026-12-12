@@ -1265,3 +1265,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - A first-fit shelf packer compares sheet widths before committing the atlas. The maximum side in eight headless world builds went from 6148 to 3209 px, retaining every insert's resolution. Total area fell 7.33% against the enlarged boards under the previous row strategy. Maps load one at a time. The smaller-device fallback shrinks inserts together.
 - New check:ground cases fit 137 mixed plates into 4096 and 2048 bounds with disjoint gutters and repeatable output. The existing 588,486-address test passed. Inspected trail4, trailTC4 and eight views from the 32-view atlases run. No repeat mismatches. Started the complete visibility rebuild.
 
+
+## 23:52 UTC · Tailor the squad at co-op distance
+
+- Needle, gusset, button and clasp studies revealed projected stains jumping across the shoulders, a swollen elbow and visible skin crossing the glove closure. Compared the same poses under side light and a teammate torch. Filtered the twill, wrapped yarn around the limbs and used two continuous grain fields for the nap. Rain absorbs into exposed fabric. Restricted that material path to skinned actors.
+- Added directed folds, elastic, seams, a doubled elbow and a sewn harbour emblem. Kept one body draw. Reused the first-person compression wrap on the remote forearm. The model audit caught a degenerate pole in the embroidery. Changed to a square-to-disc mapping and passed all 866 models. Inspected reload keyframes and a live Sharp/Realistic pair (tailor5). The join can still intersect at extreme wrist angles.
+

@@ -315,6 +315,9 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       const belly = gauss((y - 0.196) / 0.14);
       const slope = ease((y - 0.324) / 0.109);
       q[2] -= cos(a) * space * (belly + 0.233);
+      const overlap = ease((abs(q[0]) - b.shoulder + 0.045) / 0.06) * slope;
+      q[0] += 0.0026 * overlap * Math.sign(q[0]);
+      q[1] += 0.004 * overlap;
       q[1] -= 0.0093 * slope * gauss((abs(q[0]) - 0.165) / 0.062);
       const edge = gauss((y - cut.length - 0.021) / 0.013);
       q[0] += sin(a) * 0.009 * edge;

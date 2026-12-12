@@ -525,3 +525,114 @@ export function outerwear(f: Forge, p: Person, k: Cut, at: Ellipse, near: boolea
   fasten(f, at, k, near, c);
   opening(f, at, k, near, c);
 }
+
+// The sleeve and its inset pieces share the same rest surface. These
+// elements inherit its shoulder weights and bend with the forearm.
+export function finishSleeve(
+  f: Forge,
+  cut: Cut,
+  top: Ellipse,
+  hem: number,
+  s: number,
+  colour: number,
+  elbow: number,
+) {
+  const shade = mixPaint(colour, cut.yoke, 0.61);
+  const binding = canvas(tint(shade, 0.687));
+  const yarn = weave(mixPaint(colour, cut.trim, 0.231));
+  const cap = (u: number, gap = 0, d = 0.0026) => {
+    const a = 0.079 + u * 2.986;
+    const y = -0.073 + 0.087 * sin(a) - 0.021 * cos(a) + gap;
+    return top(s * a, y, d);
+  };
+  seam(f, binding, (u) => cap(u), 32, 0.00253);
+  seam(f, yarn, (u) => cap(u, -0.0051, 0.003), 32, 0.00081);
+  // Doubled back seam and the pleat opening at the cuff.
+  const line = (t: number, gap = 0, r = 0.0028) => {
+    const a = 2.38 + 0.24 * sin(t * 3.81) + 0.087 * cos(9 * t) + gap;
+    return top(s * a, hem + 0.026 - (hem + 0.021) * t, r);
+  };
+  const n = Math.ceil(-hem * 107);
+  seam(f, binding, (u) => line(u), n, 0.0022);
+  seam(f, yarn, (u) => line(u, -0.112), n, 0.00093);
+  if (hem < -0.337) {
+    // Offset arch of a doubled elbow panel, sewn flat along the inside
+    // edge. Fleece and field jackets have a tougher contrast inset.
+    const strong = cut.key === 'fleece' || cut.key === 'field' || cut.key === 'watch';
+    const centre = 1.736;
+    const panel = (a: number, t: number, h: number) => {
+      const y = -elbow + 0.122 * t;
+      const x = centre + 0.846 * a * (0.92 - 0.21 * t * t) + 0.216 * t;
+      return top(x * s, y, h);
+    };
+    if (strong) {
+      f.surface(
+        (u, v) => canvas(tint(shade, 0.824 + 0.05 * cos(v * 7.7 + u * 2))),
+        14,
+        27,
+        (u, v) => panel(u * 2 - 1, v * 2 - 1, 0.0027),
+        { reverse: s > 0 },
+      );
+      for (const end of [-1, 1]) {
+        seam(f, binding, (u) => panel(end, u * 2 - 1, 0.0038), 27, 0.0024);
+        seam(f, yarn, (u) => panel(end * 0.881, u * 2 - 1, 0.0043), 27, 0.00086);
+        seam(f, binding, (u) => panel(u * 2 - 1, end, 0.0034), 14, 0.0023);
+      }
+    }
+    if (cut.key === 'fleece') {
+      // Compressed rows of rib knit beside the elastic.
+      f.surface(
+        (u, v) => weave(tint(shade, 0.727 + 0.116 * cos(u * tau * 26) + 0.064 * sin(v * 9))),
+        65,
+        4,
+        (u, v) => top(u * tau, hem + 0.024 * v, 0.0054 + 0.00087 * cos(tau * 26 * u)),
+        { loop: true, reverse: true },
+      );
+      seam(f, yarn, (u) => top(u * tau, hem + 0.023, 0.0064), 32, 0.001);
+    }
+  }
+  if (cut.key === 'watch')
+    for (let i = 0; i < 3; i++) {
+      const at = -0.089 - i * 0.059;
+      seam(f, binding, (u) => top(tau * u, at + 0.015 * sin(tau * u + 0.7), 0.0018), 28, 0.00153);
+    }
+  if ((cut.key === 'fleece' || cut.key === 'watch') && s > 0) {
+    // Embroidered roundel. Sunset over the harbour.
+    const at = (x: number, y: number, h = 0.0066) =>
+      top(s * (1.361 + x * 0.53), -0.077 + 0.034 * y, h);
+    f.surface(
+      (u, v) => weave(tint(0x283734, 0.86 + 0.13 * sin(u * 4.2))),
+      // Map a square to a disc without collapsing a row at the pole.
+      14,
+      14,
+      (u, v) => {
+        const x = u * 2 - 1,
+          y = v * 2 - 1;
+        return at(x * Math.sqrt(1 - 0.5 * y * y), y * Math.sqrt(1 - 0.5 * x * x), 0.004);
+      },
+      { reverse: s > 0 },
+    );
+    for (const k of [0.958, 0.827])
+      seam(
+        f,
+        weave(k > 0.9 ? 0x33332d : 0xc2b89a),
+        (u) => at(k * cos(tau * u), k * sin(tau * u), 0.005),
+        26,
+        k > 0.9 ? 0.00201 : 0.00112,
+      );
+    const orange = weave(0xbb7043);
+    for (let i = 0; i < 6; i++) {
+      const y = i * 0.057,
+        w = Math.sqrt(0.36 ** 2 - y * y);
+      seam(f, orange, (u) => at(w * (2 * u - 1), y + 0.071), 6, 0.00133);
+    }
+    for (const k of [1, 2, 3])
+      seam(
+        f,
+        weave(0xb0b3a0),
+        (u) => at((u - 0.5) * (1.41 - k * 0.21), 0.034 * sin(u * 8 + k) - 0.13 * k),
+        9,
+        0.00135,
+      );
+  }
+}
