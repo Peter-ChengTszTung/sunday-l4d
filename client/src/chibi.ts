@@ -19,6 +19,7 @@ import {
 } from './gfx';
 import { encode, type Segment } from './realism/skeleton';
 import { Forge, tau } from './realism/forge';
+import type { Collapse } from './realism/collapse';
 import { Movement } from './realism/movement';
 import { signature } from './realism/signatures';
 import { citizen } from './realism/wardrobe';
@@ -258,7 +259,7 @@ export class Chibi implements HordeItem {
   private readonly nodes = [this.body, this.head, this.armL, this.armR, this.legL, this.legR];
   readonly parts: Float32Array;
   readonly motion: Movement | null;
-  phase = Math.random() * 10;
+  phase = 0;
   punch = 0; // hit squash, decays to 0
   /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
   aimPitch = 0;
@@ -297,8 +298,18 @@ export class Chibi implements HordeItem {
   private readonly bellAt = { x: 0, y: 1.17, z: 0.44, rx: -0.18, rz: 0 };
   private readonly bellTo = { x: 0, y: 1.17, z: 0.44, rx: -0.18, rz: 0, k: 12 };
   /** What makes this one move unlike the next: how it carries its arms (0 both out, 1 one hanging + a limp, 2 hunched and low) and which way its head lolls. */
-  private readonly style = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? 1 : 2;
-  private readonly loll = (Math.random() - 0.5) * 0.5;
+  private style = 0;
+  private loll = 0;
+  /** Choose the same mannerisms for each actor on every client and pool reuse. */
+  manner(id: number) {
+    let v = (id ^ 0xa1be17) >>> 0;
+    const unit = () => (v = (Math.imul(v, 1664525) + 1013904223) >>> 0) / 4294967296;
+    unit();
+    this.phase = unit() * 10;
+    const k = unit();
+    this.style = k < 0.4 ? 0 : k < 0.7 ? 1 : 2;
+    this.loll = (unit() - 0.5) * 0.5;
+  }
   private readonly tgt: Target = restTarget({ ...REST, legL: 0, legR: 0 });
   // Smoothed pose values (kept here so we never read rotations back from the engine).
   private p = { ...EASED_REST };
@@ -308,6 +319,7 @@ export class Chibi implements HordeItem {
   /** The coarse mesh the horde draws it with when far off (null: always `mesh`). */
   readonly far: pc.Mesh | null;
   /** Where the ring shadow lies (a transform only when the horde draws it). */
+  private readonly shadowWidth: number;
   readonly shadowNode: pc.GraphNode;
   // Horde bookkeeping (see HordeItem).
   private _visible = true;
@@ -325,6 +337,7 @@ export class Chibi implements HordeItem {
     readonly instanced = false,
     farOnly = false,
   ) {
+    this.manner(look.skin ^ look.shirt);
     const k = [
       look.skin,
       look.shirt,
@@ -378,6 +391,7 @@ export class Chibi implements HordeItem {
       ? new pc.GraphNode('shadow')
       : meshEntity(shadowMesh, shadowMat));
     const ss = rig ? rig.shadow : z === 'brute' || z === 'puffer' ? 1.5 : z === 'charger' ? 1.3 : 1;
+    this.shadowWidth = ss;
     shadow.setLocalPosition(0, 0.017, 0);
     shadow.setLocalScale(ss, 1, ss);
     this.group.addChild(this.root);
@@ -1955,6 +1969,15 @@ export class Chibi implements HordeItem {
     }
   }
 
+  support = false;
+  settle(fall: Collapse, dt: number) {
+    if (fall.settled) return false;
+    const contact = fall.advance(dt, this.shadowNode);
+    this.support = fall.flat;
+    this.packParts();
+    return contact;
+  }
+
   /**
    * Death tumble, driven directly by the corpse animation: pitched back by `rx` at height `y`, `k` = 0..1 through it.
    * The limbs fly out and the head snaps back, and it swells a little just before it pops. `dt`: frame delta.
@@ -2002,7 +2025,11 @@ export class Chibi implements HordeItem {
 
   /** Back to a fresh standing pose, for reuse from a pool after a death tumble. */
   reset(): void {
+    this.support = false;
     this.motion?.reset();
+    this.shadowNode.setLocalPosition(0, 0.017, 0);
+    this.shadowNode.setLocalEulerAngles(0, 0, 0);
+    this.shadowNode.setLocalScale(this.shadowWidth, 1, this.shadowWidth);
     Object.assign(this.p, EASED_REST);
     this.punch = 0;
     this.act = 0;

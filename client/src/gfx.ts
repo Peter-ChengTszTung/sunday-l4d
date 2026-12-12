@@ -257,6 +257,7 @@ const toonVS = (
     }`
         : 'vec3 p = aPosition, nrm = aNormal;'
     }
+    ${horde ? 'if(aN1.w>.5 && p.y<.031) p.y=.003+.028*exp((p.y-.031)/.028);' : ''}
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
     ${
       scenery

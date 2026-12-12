@@ -1,6 +1,7 @@
 // What the server tells us about everyone else: teammates (from the roster and player snapshots) and
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
+import { Collapse } from './realism/collapse';
 import { Care } from './realism/care';
 import { GUN_Z } from './realism/grasp';
 import type { Mounts } from './mounts';
@@ -141,6 +142,8 @@ export interface Zed {
   lookT: number;
 }
 interface Corpse {
+  fall?: Collapse;
+  boss?: boolean;
   chibi: Chibi;
   t: number;
   vx: number;
@@ -368,6 +371,7 @@ export class Remotes {
   private onlyIn = -1;
   private figure(r: Pick<RosterEntry, 'id' | 'look' | 'name'>): Figure {
     const chibi = new Chibi(survivorLook(r.look));
+    chibi.manner(r.id);
     chibi.group.name = `mate-${r.id}`;
     const color = hex(SURVIVORS[r.look % SURVIVORS.length].shirt);
     chibi.group.enabled = false;
@@ -569,6 +573,7 @@ export class Remotes {
       let zd = this.zeds.get(id);
       if (!zd) {
         const chibi = this.takeChibi(zombieLook(type, id));
+        chibi.manner(id);
         chibi.group.name = `zed-${id}`;
         const sc = ZTYPES[type].scale;
         chibi.group.setLocalScale(sc, sc, sc);
@@ -640,18 +645,20 @@ export class Remotes {
       }
   }
 
-  /** Zombie `id` died: it tumbles away from you as a corpse and pops. */
-  kill(id: number, head: boolean): void {
+  /** Keep the source of an impact consistent across the squad. */
+  kill(id: number, head: boolean, by = 0, time = 0, doors = 0): void {
     const { me, sfx, fx } = this.deps;
     const zd = this.zeds.get(id);
     if (!zd) return;
     if (zd.st === ZSTATE.BUBBLE) sfx.at(zd.y).bubblePop(zd.x, zd.z);
     this.zeds.delete(id);
-    const dx = zd.x - me.x,
-      dz = zd.z - me.z,
+    const source = by === me.id ? me : this.mates.get(by);
+    const impulse = zd.impulse && time - zd.impulse.time < 0.46 ? zd.impulse : null;
+    const dx = impulse?.x ?? (source ? zd.x - source.x : Math.sin(zd.ry)),
+      dz = impulse?.z ?? (source ? zd.z - source.z : Math.cos(zd.ry)),
       d = Math.hypot(dx, dz) || 1;
     const s = ZTYPES[zd.type].scale;
-    zd.chibi.visible = true; // a fog-culled one still pops
+    zd.chibi.visible = true;
     if (zd.type === ZT.SNORER) {
       // Done for: he does not pop where he lies, he rolls off (BFX.SNORE_OFF told bosses.ts which way and for how long; it left that on the Zed).
       const yaw = zd.rollOff?.[0] ?? zd.ry + Math.PI,
@@ -670,17 +677,48 @@ export class Remotes {
       sfx.at(zd.y).pop(zd.x, zd.z, zd.type);
       return;
     }
-    this.corpses.push({
-      chibi: zd.chibi,
-      t: 0,
-      vx: (dx / d) * 3,
-      vz: (dz / d) * 3,
-      x: zd.x,
-      y: zd.y,
-      z: zd.z,
-      scale: s,
-    });
-    if (!isPillow(zd.type)) fx.settle(zd, s * (head ? 1.22 : 1));
+    const rig = zd.chibi,
+      dist = Math.hypot(zd.x - me.x, zd.y - me.gy, zd.z - me.z);
+    if (dist > 48 && !rig.onScreen) {
+      this.releaseChibi(rig);
+    } else {
+      while (this.corpses.length >= 18) {
+        const i = this.corpses.findIndex((c) => !c.roll && (!c.chibi.onScreen || c.t > 2.4));
+        const old = this.corpses.splice(Math.max(0, i), 1)[0];
+        this.releaseChibi(old.chibi);
+      }
+      const speed = (0.75 + 0.431 * (impulse?.force ?? 0.68)) / d;
+      const fall = rig.motion
+        ? new Collapse(rig.motion, rig.root, {
+            x: zd.x,
+            y: zd.y,
+            z: zd.z,
+            yaw: zd.ry,
+            scale: s,
+            seed: id,
+            high: head,
+            lift: rig.group.getPosition().y - zd.y,
+            vx: dx * speed,
+            vz: dz * speed,
+            level: this.sightOf ?? undefined,
+            doors,
+          })
+        : undefined;
+      rig.group.setLocalEulerAngles(0, zd.ry * RAD, 0);
+      this.corpses.push({
+        chibi: rig,
+        t: 0,
+        vx: fall ? 0 : dx * speed,
+        vz: fall ? 0 : dz * speed,
+        x: zd.x,
+        y: zd.y,
+        z: zd.z,
+        scale: s,
+        fall,
+        boss: isBoss(zd.type),
+      });
+      if (!fall && !isPillow(zd.type)) fx.settle(zd, s * (head ? 1.22 : 1));
+    }
     sfx.at(zd.y).pop(zd.x, zd.z, zd.type);
   }
 
@@ -1184,19 +1222,20 @@ export class Remotes {
         }
         continue;
       }
-      c.chibi.tumble(
-        Math.min(1.5, c.t * 6),
-        Math.sin(Math.min(1, c.t / 0.4) * Math.PI) * 0.35,
-        Math.min(1, c.t / 0.4),
-        dt,
-      );
-      if (c.t > 0.4) {
-        fx.poof(
-          { x: c.x, y: c.y + 0.2 * c.scale, z: c.z },
-          0xf3f0ff,
-          c.scale > 1.5 ? 14 : 6,
-          0.3 * c.scale,
-        );
+      if (c.fall) {
+        if (c.chibi.settle(c.fall, dt)) {
+          fx.settle(c.fall.place, c.scale);
+        }
+      } else {
+        // Non-humanoid bosses retain their authored pose path.
+        c.vx *= Math.exp(-dt * 3.84);
+        c.vz *= Math.exp(-dt * 3.84);
+        const k = Math.min(1, c.t / 0.72);
+        c.chibi.tumble(k * k * 1.47, Math.sin(Math.PI * k) * 0.087, k, dt);
+      }
+      // Prefer recycling unseen bodies. Bound both the retained poses
+      // and the age of still-visible debris in a prolonged holdout.
+      if (c.t > (c.boss ? 3 : 16) || (c.t > 2.4 && !c.chibi.onScreen)) {
         this.releaseChibi(c.chibi);
         this.corpses.splice(i, 1);
       }

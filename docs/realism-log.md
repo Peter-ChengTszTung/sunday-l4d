@@ -574,3 +574,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Gave the body, neck, eyes and hands a damped impulse in the target's frame. Inspected the `react0` sequence showing one survivable hit and one lethal shot. Still needs a weight-bearing collapse and treatment of corpses.
 - `check:contacts` used a real local server Room with two fake socket receivers. Confirmed the optional payload and rejection checks including the shot clock's intended jitter tolerance. `check:rig`, `check:horde`, typecheck passed. Live browser pair verification pending.
 
+
+## 13:17 UTC · Phase 6 · contact-driven collapse
+
+- Replaced the disappearing tumble for humanoids with a local 90 Hz constrained skeleton, projected back through the animation rig. Takes the actual displayed pose and the recent directional contact, checks world obstructions and floor heights, settles the shadow, and pools up to 18 bodies. Actor IDs seed gait and loll for each peer. This is cosmetic, with no new collision or hit areas. The Snorer roll and nonhumanoid poses have their own paths.
+- Inspected the 19-frame `react1`, `react2`, `react3` Testing Room runs against `react0`. Adjusted knee flexion, wrist and boot contact, skull constraint and soft cloth contact. The 76-trial test's fraction of vertices more than 3 cm low before cloth compression fell from 1.72% to 0.47%. Some accessories still flatten, and a radial collision envelope cannot match every stair or nearby piece of furniture. Differences in interpolated starting poses and nearby obstacles can still change a fall across clients.
+- `check:collapse` measured 3,107,396 posed vertices, 19,165 frames and identical final transforms at 30/60/144 Hz, with exactly one contact per trial. Typecheck, horde, contacts and rig passed. Verified the shader in the actual game using Chrome.
+

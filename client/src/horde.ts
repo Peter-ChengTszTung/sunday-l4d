@@ -33,6 +33,8 @@ import {
 
 /** What the horde draws of one zombie (a Chibi built `instanced`). */
 export interface HordeItem {
+  /** Resting on a horizontal floor. The vertex shader compresses loose cloth. */
+  support?: boolean;
   /** The look's merged mesh; its `aabb` is the root-space box holding every pose. */
   readonly mesh: pc.Mesh;
   /** The look's coarse mesh for far off (same parts, same box), or null to always draw `mesh`. */
@@ -268,7 +270,7 @@ export class Horde {
       data[o + 20] = nm[3];
       data[o + 21] = nm[4];
       data[o + 22] = nm[5];
-      data[o + 23] = 0;
+      data[o + 23] = it.support ? 1 : 0;
       data[o + 24] = nm[6];
       data[o + 25] = nm[7];
       data[o + 26] = nm[8];

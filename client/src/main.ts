@@ -2430,7 +2430,7 @@ function onEvent(ev: GameEvent): void {
       break;
     // The corpse falls where the zombie is shown (its own y); ev[7] is the floor it died on.
     case 'zdie':
-      remotes.kill(ev[1], ev[5] === 1);
+      remotes.kill(ev[1], ev[5] === 1, ev[6], time, doors);
       if (ev[6] === me.id) hud.hitmark(ev[5] === 1, true);
       break;
     case 'boom': {

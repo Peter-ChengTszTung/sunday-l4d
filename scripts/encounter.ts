@@ -69,6 +69,14 @@ export async function encounter(
     for (const [i, n] of [1, 4, 4, 7, 12].entries()) await mark('flinch-' + i, n);
     await act('m.pitch=-.148;g.fire()');
     for (const [i, n] of [4, 5, 6, 5, 5, 5, 6, 6, 7, 14, 46].entries()) await mark('fall-' + i, n);
+    await act(
+      `await t.tp('31.2,25.5'); await stepBy(18); Object.assign(m,{yaw:1.223,pitch:-.412});`,
+    );
+    await mark('landed', 8);
+    await act(
+      `await t.tp('28.72,23.26'); await stepBy(18); Object.assign(m,{yaw:-2.96,pitch:-.704});`,
+    );
+    await mark('rest', 7);
     await act(`await t.clear('zombies');g.give(3);await stepBy(22);`);
   }
   if (has('wall')) {
