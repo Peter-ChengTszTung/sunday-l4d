@@ -49,6 +49,8 @@ import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
+import { festivalLights } from './blueprints/strings';
+import { roost } from './blueprints/roost';
 import { webSpan, skylight } from './blueprints/girders';
 import { markerLight, padArt } from './blueprints/landing';
 import { clock, fish as marketClock, signalTower } from './blueprints/landmarks';
@@ -1406,108 +1408,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         );
         break;
       }
-      case 'critters': {
-        // A few small birds, static: ducks dozing on the ground (two in three with the head tucked back along the
-        // body, one awake), or pigeons roosting in a row along the piece's x (a ridge). How many and how they sit
-        // come from the place.
-        const pigeon = text === 'pigeon',
-          hx = Math.round(d.x * 4),
-          hz = Math.round(d.z * 4),
-          n = 3 + Math.floor(hash2(hx * 3 + 1, hz * 7 + 5) * 3);
-        const DKI = 0x2b2540;
-        for (let i = 0; i < n; i++) {
-          const k = hash2(hx + i * 13, hz * 3 + i * 7),
-            k2 = hash2(hx * 5 + i * 3, hz + i * 11),
-            // (Pigeons along the ridge, facing out one side or the other; ducks loosely together, any way round.)
-            o = pigeon
-              ? trs(
-                  (i - (n - 1) / 2) * 0.42 + (k - 0.5) * 0.12,
-                  0,
-                  (k2 - 0.5) * 0.06,
-                  0,
-                  k2 < 0.3 ? Math.PI : 0,
-                  0,
-                )
-              : trs(
-                  Math.cos(i * 2.4) * (0.35 + k * 0.55),
-                  0,
-                  Math.sin(i * 2.4) * (0.35 + k2 * 0.55),
-                  0,
-                  k * Math.PI * 2,
-                  0,
-                ),
-            at = (m: pc.Mat4) => f(o.clone().mul(m)),
-            blob = (
-              c: number,
-              x: number,
-              y: number,
-              z: number,
-              rx: number,
-              ry: number,
-              rz: number,
-            ) => b.add(ball, c, at(trs(x, y, z, 0, 0, 0, rx, ry, rz)), 'smooth', 0.012);
-          if (pigeon) {
-            // (It faces local +z.)
-            blob(0x9a98ac, 0, 0.11, 0, 0.12, 0.11, 0.18);
-            blob(0xb197fc, 0, 0.2, 0.11, 0.065, 0.06, 0.065);
-            blob(0x8a889c, 0, 0.27, 0.13, 0.07, 0.07, 0.07);
-            b.add(
-              cone,
-              0x54506e,
-              at(trs(0, 0.26, 0.215, Math.PI / 2, 0, 0, 0.022, 0.06, 0.022)),
-              'none',
-            );
-            b.add(cube, 0x6f6d82, at(trs(0, 0.1, -0.2, 0.35, 0, 0, 0.12, 0.02, 0.16)), 'none');
-            for (const s of [-1, 1])
-              b.add(
-                cube,
-                DKI,
-                at(trs(s * 0.045, 0.285, 0.185, 0, 0, 0, 0.012, 0.016, 0.012)),
-                'none',
-              );
-            continue;
-          }
-          const c = k2 < 0.55 ? 0xfff6e0 : 0x8a5a3c,
-            awake = i % 3 === 1;
-          blob(c, 0, 0.16, 0, 0.22, 0.16, 0.3);
-          b.add(ball, tone(c, 0.86), at(trs(0, 0.2, -0.27, -0.5, 0, 0, 0.1, 0.05, 0.1)), 'none');
-          if (awake) {
-            // Head up on its neck, bill forward (+z).
-            blob(c, 0, 0.3, 0.2, 0.07, 0.1, 0.07);
-            blob(c, 0, 0.42, 0.22, 0.1, 0.1, 0.1);
-            b.add(
-              cone,
-              0xffa94d,
-              at(trs(0, 0.4, 0.36, Math.PI / 2, 0, 0, 0.045, 0.12, 0.03)),
-              'none',
-            );
-            for (const s of [-1, 1])
-              b.add(
-                cube,
-                DKI,
-                at(trs(s * 0.085, 0.45, 0.27, 0, 0, 0, 0.014, 0.024, 0.024)),
-                'none',
-              );
-          } else {
-            // Asleep the ordinary way: the head turned back and laid on its own back, the bill tucked in the feathers.
-            blob(c, 0.05, 0.3, 0.02, 0.1, 0.095, 0.1);
-            b.add(
-              cone,
-              0xffa94d,
-              at(trs(0.07, 0.29, -0.1, -Math.PI / 2, 0, 0, 0.04, 0.1, 0.026)),
-              'none',
-            );
-            for (const s of [-1, 1])
-              b.add(
-                cube,
-                DKI,
-                at(trs(0.05 + s * 0.09, 0.32, 0.0, 0, 0, 0, 0.012, 0.01, 0.05)),
-                'none',
-              );
-          }
-        }
+      case 'critters':
+        roost(stock, d, def.id);
         break;
-      }
       case 'sleeper': {
         // Big Lou, fast asleep: the Snorer at his own scale, static, with a smooth ink hull like the other round props.
         // (The model faces -Z; a Deco's `rot` 0 faces +z.)
@@ -1682,50 +1585,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       case 'atrium':
         skylight(stock, glass, d, def.id);
         break;
-      case 'lanterns': {
-        // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between a pole at each end.
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
-          len = Math.hypot(x1 - d.x, z1 - d.z),
-          n = Math.max(2, Math.round(len / 3)),
-          top = d.y + (d.h ?? 4.4);
-        const at = (k: number): [number, number, number] => [
-          d.x + (x1 - d.x) * k,
-          top - 0.7 * Math.sin(Math.PI * k),
-          d.z + (z1 - d.z) * k,
-        ];
-        for (const [x, z] of [
-          [d.x, d.z],
-          [x1, z1],
-        ])
-          batchFor(x, z).add(
-            cube,
-            0x2b2840,
-            trs(x, (top + d.y - 0.3) / 2, z, 0, 0, 0, 0.09, top - d.y + 0.3, 0.09),
-            'none',
-          );
-        for (let i = 0; i < n; i++) {
-          const a = at(i / n),
-            c = at((i + 1) / n);
-          strut(b, 0x2b2840, a[0], a[1], a[2], c[0], c[1], c[2], 0.03);
-        }
-        for (let i = 0; i < n; i++) {
-          const [x, y, z] = at((i + 0.5) / n),
-            c = (i + Math.round(d.x / 3)) % 2 ? 0xff7ac8 : 0xffb84a;
-          glows.push(make(ball, c, trs(x, y - 0.2, z, 0, 0, 0, 0.125, 0.15, 0.125)));
-          b.add(cube, 0x2b2840, trs(x, y - 0.03, z, 0, 0, 0, 0.08, 0.05, 0.08), 'none');
-          if (i % 2 === 0)
-            glowSpots.push({
-              x,
-              y: y - 0.2,
-              z,
-              size: 1.0,
-              color: c,
-              k: 0.45 * (0.35 + 0.65 * ctx.night),
-            });
-        }
+      case 'lanterns':
+        festivalLights(stock, d, def.id, glowSpots, ctx.night);
         break;
-      }
       case 'canopy': {
         // A free-standing flat roof from (x, z) to (x1, z1), underside at y (a filling station's): a pale slab, a fascia
         // band in its colour all round with a white pinstripe, a darker soffit with recessed light panels underneath.

@@ -532,3 +532,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The original ground test caught the keel below grade. Kept the dry floor check and added water-only coverage of the entire footprint, exact 407 mm draft and clearance for both extremes of the animated sea. 4,230 placements at two resolutions, all 12 wetted hulls and TypeScript pass.
 - Inspected harbor0/1/2 and boats1. The eight short harbor2 samples were 56.95–60.05 fps with 5.28–6.43 ms GPU averages. All vessels remain tied to the original map positions.
 
+
+## 12:41 UTC · Night birds and festival lights
+
+- Rebuilt the seven flock placements with sleeping and awake ducks, pigeons and coastal terns. Combined layered plumage, a continuous throat and breast profile and independently timed glances. Aligned the pigeons with the ridge cap instead of the sloping roof. Shared vertex motion in the shadow and world passes.
+- Replaced the round dots with copper-capped ribbed paper shades, catenary approximations and paired cords. Fixed floating poles by accounting for the elevated carnival placement convention. Water piles pass below the trough.
+- Inspected seabirds0, bird1, birdstage, bird2 at three times, birdstage2 and 12 lantern1 camera angles from the canal to Main Street. Typecheck and both resolutions of 767 models passed.
+

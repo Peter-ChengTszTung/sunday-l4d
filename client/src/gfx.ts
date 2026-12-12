@@ -276,6 +276,21 @@ const toonVS = (
       p.xz=rotor*vec2(p.x-x,p.z)+vec2(x,0);
       nrm.xz=rotor*nrm.xz;
     }
+    if(slot==109.||slot==110.) {
+      float t=uTime*(.883+.286*vLot.y)+38.56*vLot.x;
+      p.y+=.0038*smoothstep(.046,.191,p.y)*sin(3.712*t);
+      if(slot==110.){
+        // A glance, hold and return. Rotate around the neck attachment
+        // with an independent seed for each bird and both shadow passes.
+        float sniff=sin(1.173*t)+.616*cos(2.671*t);
+        float a=.656*clamp(sniff*3.19,-1.,1.)+.076*sin(5.34*t);
+        mat2 neck=mat2(cos(a),sin(a),-sin(a),cos(a));
+        vec2 root=vec2(0.,.126);
+        p.xz=neck*(p.xz-root)+root;
+        nrm.xz=neck*nrm.xz;
+        p.y-=.008*pow(max(0.,sin(3.18*t)),7.);
+      }
+    }
     // Footings stay pinned while the fly and scalloped valance lift.
     if(slot==84.||slot==85.) {
       float t=uTime*1.81+vLot.x*31.;

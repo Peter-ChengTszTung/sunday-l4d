@@ -74,6 +74,8 @@ import { girderSet, roofKit } from './girders';
 import { airlift, crash } from './airlift';
 import { advertising, hoardings } from './marquee';
 import { shippingLane, moor } from './keels';
+import { roosts } from './roost';
+import { garlands } from './strings';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -147,6 +149,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...garlands.map((b, i) =>
+    view(
+      b,
+      0xffffff,
+      i === 0 ? 6 : i === 1 ? 3 : 1.12,
+      i === 0 ? 1.99 : i === 1 ? 0.037 : 0.295,
+      0.074,
+      0.107,
+    ),
+  ),
+  ...roosts.map((b) => view(b, 0xffffff, 1.109, 0.19, 0.822, 0.206)),
   ...shippingLane.map((b, i) =>
     view(
       b,

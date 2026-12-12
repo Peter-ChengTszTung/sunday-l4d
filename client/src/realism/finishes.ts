@@ -115,6 +115,13 @@ export const finishes = /* glsl */ `
         emit=mix(5.77,2.48,cover)*(.74+.451*grit.a);
         emit*=1.-.931*lm.r*uClimate.x;
         if(defect>.0)emit*=.57*current(uTime);
+      }else if(tag==${M.feather}.||tag==${M.nape}.){
+        rough=.685;
+        strength=.34;
+        emit=0.;
+        dirt*=.112;
+        coat=tag==${M.nape}.?.272:.142;
+        dye*=.893+.238*grit.a;
       }else if(tag==${M.blinker}.){
         float on=1.-step(${BLINK_ON},mod(uTime,${BLINK}));
         float prism=.5+.5*cos(plane.x*413.)*cos(plane.y*349.);
