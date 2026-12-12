@@ -55,6 +55,7 @@ import {
   rgb,
   WORLD,
 } from './gfx';
+import { infusion } from './realism/signatures';
 import { tube, snorerLayout, BOSS_RIG } from './bossmodels';
 import type { FX } from './fx';
 import type { Hud } from './hud';
@@ -124,7 +125,7 @@ const waveMat = glowUnlit(true);
 /** Floor marks that must read on bright ground too: ordinary blending, opacity in the vertices. */
 const markMat = makeUnlit({ blend: 'normal', vertexAlpha: true, cull: 'none' });
 /** The IV bags: unlit, so they glow in the dark wards. */
-const bagMat = makeUnlit({});
+
 /** The belly from inside: drawn over the whole world (no depth test), under the first-person weapon. */
 const insideMat = makeUnlit({ blend: 'normal', fog: false, depthTest: false });
 /** The Snorer's nose bubble: flat pale blue inside an ink line, like the Sleep-Charger's (opaque: it has to read in daylight). */
@@ -208,14 +209,15 @@ const BEAM = lazy(() => toMesh(device, make(box(), undefined, trs(0, 0, -0.5))))
 const BALL = lazy(() => toMesh(device, make(sphere(14, 10))));
 const _sbPos = new pc.Vec3(),
   _sbQuat = new pc.Quat(),
-  _sbRot = new pc.Mat4();
+  _sbRot = new pc.Mat4(),
+  _sbFrame = new pc.Mat4();
 const SHEEP_BADGE = lazy(() =>
   toMesh(
     device,
     merge([
-      // Body-local coordinates (scaled with zd.chibi.body's world transform, clearing ±0.40 fleece puffs).
-      make(quad(), 0xffffff, trs(0, 0.14, 0.44, 0, 0, 0, 0.38, 0.38, 1)),
-      make(quad(), 0xffffff, trs(0, 0.14, -0.44, 0, Math.PI, 0, 0.3, 0.3, 1)),
+      // Both sides of the rigid auction plate, in the moving vest frame.
+      make(quad(), 0xffffff, trs(0, 0.108, 0.313, 0, 0, 0, 0.268, 0.268, 1)),
+      make(quad(), 0xffffff, trs(0, 0.108, -0.313, 0, Math.PI, 0, 0.268, 0.268, 1)),
     ]),
   ),
 );
@@ -231,28 +233,28 @@ function sheepBadgeMat(n: number, lit: boolean): pc.Material {
       g.clearRect(0, 0, 128, 128);
       g.beginPath();
       g.arc(64, 64, 56, 0, Math.PI * 2);
-      g.fillStyle = lit ? '#fff3b0' : '#54506e';
+      g.fillStyle = lit ? '#f2bc57' : '#413d34';
       g.fill();
       g.lineWidth = lit ? 9 : 7;
-      g.strokeStyle = lit ? '#ffd43b' : '#2b2540';
+      g.strokeStyle = lit ? '#ffe5a2' : '#201d17';
       g.stroke();
       if (lit) {
         g.beginPath();
         g.arc(64, 64, 46, 0, Math.PI * 2);
         g.lineWidth = 4;
-        g.strokeStyle = '#f08fb2';
+        g.strokeStyle = '#a66639';
         g.stroke();
       }
-      g.font = '900 72px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif';
+      g.font = 'bold 78px "Arial Black", system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       if (lit) {
         g.lineWidth = 10;
-        g.strokeStyle = '#1a1226';
+        g.strokeStyle = '#442e17';
         g.lineJoin = 'round';
         g.strokeText(String(n), 64, 67);
       }
-      g.fillStyle = lit ? '#ffd43b' : '#8f93a8';
+      g.fillStyle = lit ? '#ffe5a2' : '#b0a995';
       g.fillText(String(n), 64, 67);
       return c;
     }, false);
@@ -456,18 +458,7 @@ function bagMesh(mask: number): [pc.Mesh, pc.Mesh] | null {
       y = p.y,
       z = -p.f,
       r = p.rad;
-    solid.push(
-      put(sphere(10, 8), HUSH, x, y, z, r * 0.74, r * 0.96, r * 0.42),
-      put(sphere(8, 6), 0xf0d8ff, x, y - r * 0.2, z - r * 0.1, r * 0.6, r * 0.62, r * 0.4),
-    );
-    solid.push(
-      put(box(), WHITE, x, y + r * 0.3, z - r * 0.4, r * 0.7, r * 0.34, r * 0.08),
-      put(box(), 0x8a4fd0, x, y + r * 0.3, z - r * 0.44, r * 0.5, r * 0.08, r * 0.06),
-    );
-    solid.push(
-      put(cylinder(6), 0xf0d8ff, x, y - r * 1.1, z, r * 0.1, r * 0.4, r * 0.1),
-      put(sphere(6, 4), 0xf0d8ff, x, y - r * 1.4, z, r * 0.16, r * 0.22, r * 0.16),
-    );
+    solid.push(infusion(x, y, z, r, p.part - BPART.BAG0));
     spots.push([x, y, z, r * 3.2, HUSH]);
   }
   m = solid.length ? [toMesh(device, merge(solid)), haloMesh(spots)] : null;
@@ -1916,7 +1907,7 @@ export class BossView {
       dr.bags = dr.bagHalo = undefined;
       const m = bagMesh(mask);
       if (m) {
-        dr.bags = this.newEnt(m[0], [bagMat, outlineMat]);
+        dr.bags = this.newEnt(m[0], toonMat);
         dr.bagHalo = this.newEnt(m[1], haloMat);
       }
       dr.mask = mask;
@@ -2069,7 +2060,7 @@ export class BossView {
     dr.heave += ((choke ? 1 : 0) - dr.heave) * Math.min(1, dt * 5);
     dr.bagHalo!.enabled = zd.shown && dr.heave > 0.03;
     if (dr.bagHalo!.enabled) {
-      const hr = 0.37 * BOSS_RIG.snorer.headS * sc * (1.06 + Math.sin(t * 23) * 0.03);
+      const hr = 0.127 * BOSS_RIG.snorer.headS * sc * (1.06 + Math.sin(t * 23) * 0.03);
       dr.bagHalo!.setPosition(
         zd.x - uz * L.head.x * sc - ux * L.head.z * sc,
         zd.y + L.head.y * sc,
@@ -2279,7 +2270,7 @@ export class BossView {
     if (!dr.badge) dr.badge = this.newEnt(SHEEP_BADGE(), sheepBadgeMat(n, lit));
     else if (key !== dr.mask) dr.badge.render!.meshInstances[0].material = sheepBadgeMat(n, lit);
     dr.mask = key;
-    const bm = zd.chibi.body.getWorldTransform();
+    const bm = _sbFrame.mul2(zd.chibi.root.getWorldTransform(), zd.chibi.body.getLocalTransform());
     const d = bm.data;
     const sx = Math.hypot(d[0], d[1], d[2]) || 1,
       sy = Math.hypot(d[4], d[5], d[6]) || 1,

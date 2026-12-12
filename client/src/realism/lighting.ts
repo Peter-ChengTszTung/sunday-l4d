@@ -295,7 +295,7 @@ export function surfaceShader(
   varying vec3 vBind;
   varying vec3 vBindNormal;
   varying vec3 vC;
-  varying float vSurface;
+  flat varying float vSurface;
   ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''}
   ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'}
   uniform float uTime;

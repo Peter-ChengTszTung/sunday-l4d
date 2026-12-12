@@ -427,7 +427,7 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         ? 0x414946
         : 0x302b24;
     const grip: Grip = p.infected
-      ? z === 'alarm' || z === 'tinpot' || charger
+      ? z === 'alarm' || z === 'tinpot' || z === 'bell' || z === 'nurse' || charger
         ? 'closed'
         : z === 'leaper'
           ? 'open'

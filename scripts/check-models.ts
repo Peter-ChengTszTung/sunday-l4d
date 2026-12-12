@@ -1,3 +1,5 @@
+import { isBossKind } from '../client/src/bossmodels';
+import { signature } from '../client/src/realism/signatures';
 // Run the procedural model code without a DOM or graphics device. Report
 // the actual geometry, including LODs and attachments, not proxy boxes.
 import assert from 'node:assert/strict';
@@ -180,9 +182,10 @@ for (const style of [
 const looks = [
   ...Array.from({ length: 8 }, (_, i) => survivorLook(i)),
   ...Array.from({ length: 6 }, (_, i) => zombieLook(0, i)),
-  ...SPECIAL_LOOKS.slice(1).filter((l) => l.zombie !== 'pillow'),
+  ...SPECIAL_LOOKS.slice(1),
 ];
 for (const [i, look] of looks.entries()) {
+  if (look.zombie === 'pillow' || look.zombie === 'sheep') continue;
   const p = casting(look);
   const id = 'cast/' + (look.zombie ?? 'survivor') + '-' + i;
   const make = (near: boolean) => groom(new Skull(p, near).make()).geo();
@@ -194,10 +197,10 @@ for (const [i, look] of looks.entries()) {
   record(id, 'client/src/realism/portrait.ts', 'head', { anchor: 'occipital hinge', near, far });
 }
 for (const [i, look] of looks.entries()) {
-  if (['snorer', 'bell', 'sheep', 'snacker', 'nurse'].includes(look.zombie ?? '')) continue;
+  const boss = look.zombie;
   const id = 'actor/' + (look.zombie ?? 'survivor') + '-' + i;
   const build = (near: boolean) => {
-    const segments = citizen(look, near);
+    const segments = isBossKind(boss) ? signature(boss, look) : citizen(look, near);
     const { ids, skin } = encode(segments);
     let triangles = 0,
       vertices = 0,
@@ -221,8 +224,14 @@ for (const [i, look] of looks.entries()) {
     assert(folded < triangles * 0.009, id + ' ' + folded + ' inverted faces of ' + triangles);
     return { triangles, vertices, folded, sha256: hash.digest('hex') };
   };
-  const near = build(true),
-    far = build(false);
+  const near = build(true);
+  if (isBossKind(boss)) {
+    assert(near.triangles < 155000, id + ' over budget');
+    assert.deepEqual(near, build(true), id + ' changed on rebuild');
+    record(id, 'client/src/realism/signatures.ts', 'signature costume', { anchor: 'floor', near });
+    continue;
+  }
+  const far = build(false);
   assert(near.triangles < 135000 && far.triangles < 17000, id + ' over budget');
   assert(far.triangles < near.triangles * 0.21);
   record(id, 'client/src/realism/wardrobe.ts', 'skinned body', { anchor: 'sole', near, far });

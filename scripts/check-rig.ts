@@ -10,7 +10,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
 const { Vec3 } = await import('playcanvas');
-const { isBossKind } = await import('../client/src/bossmodels');
+const { BACT, BFLAG, packAux } = await import('../shared/bosses');
+const { isBossKind, bagModels, bellyModel, clapperModel, BELL_H, snorerLayout } =
+  await import('../client/src/bossmodels');
 const actors = [
   ...Array.from({ length: 8 }, (_, i) => survivorLook(i)),
   ...Array.from({ length: 6 }, (_, i) => zombieLook(0, i)),
@@ -151,14 +153,71 @@ for (const [i, look] of actors.entries()) {
   c.dispose();
 }
 assert(maxLegError < 1e-5 && maxArmError < 1e-5, 'rig lengths ' + [maxLegError, maxArmError]);
+// Walk each signature animation on a live rig. Verify the world axes for
+// the detachable targets after settling, including breathing and recoil.
+const bosses = [];
+const point = (c: InstanceType<typeof Chibi>, joint: number, x: number, y: number, z: number) => {
+  const p = c.parts,
+    i = joint * 12;
+  const axis = (k: number) => p[i + k] * x + p[i + k + 1] * y + p[i + k + 2] * z + p[i + k + 3];
+  return c.root.getLocalTransform().transformPoint(new Vec3(axis(0), axis(4), axis(8)));
+};
+for (const look of SPECIAL_LOOKS.slice(1)) {
+  const kind = look.zombie;
+  if (!isBossKind(kind)) continue;
+  const c = new Chibi(look);
+  c.phase = 0.49;
+  const acts = Object.values(BACT[kind]);
+  const flags = kind === 'snacker' ? BFLAG.SNACKER_FULL : 0;
+  let maxError = 0,
+    frames = 0,
+    contacts = 0,
+    limit = 0;
+  for (const act of acts)
+    for (let i = 0; i < 147; i++) {
+      const pose = i < 13 ? 'stagger' : 'idle';
+      c.animate(pose, frames++ / 60, 1 / 60, packAux(act, flags));
+      assert(c.parts.every(Number.isFinite), kind + ' produced an invalid pose');
+      if (i < 100) continue;
+      const check = (
+        target: { x: number; y: number; z: number; r: number },
+        q: InstanceType<typeof Vec3>,
+        tol: number,
+      ) => {
+        const error = q.distance(new Vec3(target.x, target.y, target.z));
+        maxError = Math.max(error, maxError);
+        limit = tol;
+        contacts++;
+        assert(error <= tol, kind + ' missed by ' + error + ' at ' + i);
+      };
+      if (kind === 'bell' && act === BACT.bell.RAISE)
+        check(clapperModel(), point(c, B.loose, 0, -BELL_H, 0), 0.0001);
+      if (kind === 'nurse')
+        for (const bag of bagModels()) check(bag, point(c, B.loose, bag.x, bag.y, bag.z), 0.0001);
+      if (kind === 'snorer' && act === BACT.snorer.INHALE) {
+        const { nose, bubble } = snorerLayout();
+        check({ ...nose, r: bubble.r }, point(c, B.head, 0, 0.029, -0.111), 0.031);
+      }
+      if (kind === 'snacker' && act === BACT.snacker.CHEW) {
+        const b = bellyModel();
+        check(b, point(c, B.spine, 0, 0, b.z), 0.057);
+      }
+    }
+  bosses.push({ kind, size: look.size, frames, contacts, maxError, limit });
+  trials += frames;
+  c.dispose();
+}
+assert.equal(bosses.length, 8);
+console.table(bosses);
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
   dir + '/rig.json',
-  JSON.stringify({ trials, maxLegError, maxArmError, report }, null, 2) + '\n',
+  JSON.stringify({ trials, maxLegError, maxArmError, report, bosses }, null, 2) + '\n',
 );
 console.log(
   report.length +
+    bosses.length +
     ' body variants, ' +
     trials +
     ' frames. Largest link error ' +

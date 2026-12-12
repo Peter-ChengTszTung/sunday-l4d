@@ -1,24 +1,7 @@
-// Chibi characters: huge head, bean body, stubby limbs. Built from primitives,
-// vertex-coloured so every character shares one toon material, and animated
-// procedurally (no skeletons). Models face -Z so yaw matches the camera.
-// Each character is ONE merged mesh (toon pass + ink hull = 2 draws, plus its
-// shadow): every vertex carries its part index in the colour alpha, and the
-// vertex shader poses the parts from a small per-instance uniform array.
+// Local articulated actors. One opaque draw per rig, or a shared horde draw
+// with per-instance bone fetch. Model forward is -Z, positions in metres.
 import * as pc from 'playcanvas';
-import {
-  type Geo,
-  box,
-  sphere,
-  cylinder,
-  capsule,
-  ring,
-  quad,
-  make,
-  merge as mergeGeo,
-  trs,
-  quatXYZ,
-  toMesh,
-} from './geo';
+import { type Geo, quad, make, merge as mergeGeo, trs, toMesh } from './geo';
 import {
   device,
   draw,
@@ -37,8 +20,9 @@ import {
 import { encode, type Segment } from './realism/skeleton';
 import { Forge, tau } from './realism/forge';
 import { Movement } from './realism/movement';
+import { signature } from './realism/signatures';
 import { citizen } from './realism/wardrobe';
-import { type ChibiLook, SPECIAL_LOOKS, LEAPER_TRIM } from './realism/cast';
+import { type ChibiLook, SPECIAL_LOOKS } from './realism/cast';
 import { Horde, type HordeItem } from './horde';
 import {
   type BossKind,
@@ -47,7 +31,6 @@ import {
   BOSS_AABB,
   SNORER_AABB,
   isBossKind,
-  bossGeo,
   bellRaised,
   snorerLayout,
 } from './bossmodels';
@@ -97,55 +80,6 @@ export type Pose =
   | 'scope'
   | 'rooted';
 
-const HEAD_Y = 1.06;
-// The primitives every look is built from. Lower-poly balls for detail, by size on screen: a horde draws every
-// vertex of every zombie twice (toon + ink). `let`: a zombie's far mesh is built from the coarse set (see `coarse`).
-const NEAR_PRIMS = {
-  ball: sphere(18, 12),
-  mid: sphere(12, 8),
-  bit: sphere(8, 6),
-  nub: sphere(6, 4),
-  dome: sphere(18, 8, Math.PI / 2),
-  hood: sphere(18, 10, Math.PI * 0.68),
-  cone: cylinder(8, 0, 1),
-  hoop: cylinder(12),
-};
-/**
- * The far set (horde.ts LOD_PX): past the switch a pixel covers 3 cm or more, so a 10-sided head reads as round as an
- * 18-sided one (its facets bulge under 2 cm, under a pixel), and `put` parts under FAR_DROP are dropped outright.
- * About 60% fewer triangles a zombie (`npm run check:horde` prints it).
- */
-const FAR_PRIMS: typeof NEAR_PRIMS = {
-  ball: sphere(10, 7),
-  mid: sphere(7, 5),
-  bit: sphere(5, 4),
-  nub: sphere(4, 3),
-  dome: sphere(10, 4, Math.PI / 2),
-  hood: sphere(10, 6, Math.PI * 0.68),
-  cone: cylinder(5, 0, 1),
-  hoop: cylinder(7),
-};
-/** geo.ts `merge`, leaving out the empty pieces a far build makes of dropped details (an empty piece would cost the rest their normals). */
-const merge = (list: Geo[]): Geo => mergeGeo(list.filter((g) => g.pos.length > 0));
-/** In a far build, a `put` part whose largest scale is under this (m, model space: a ball's radius, a box's side) is left out: under two pixels across at LOD distance. */
-const FAR_DROP = 0.025;
-let { ball, mid, bit, nub, dome, hood, cone, hoop } = NEAR_PRIMS;
-/** Building a far mesh (see `coarse`). */
-let farBuild = false;
-/** Segments for a primitive made on the spot: about half as many in a far build. */
-const sg = (n: number): number => (farBuild ? Math.max(6, Math.round(n * 0.5)) : n);
-/** `build` run with the far primitive set, tiny parts dropped: a zombie look's far mesh. */
-function coarse<T>(build: () => T): T {
-  ({ ball, mid, bit, nub, dome, hood, cone, hoop } = FAR_PRIMS);
-  farBuild = true;
-  try {
-    return build();
-  } finally {
-    ({ ball, mid, bit, nub, dome, hood, cone, hoop } = NEAR_PRIMS);
-    farBuild = false;
-  }
-}
-const cube = box();
 function groundContact() {
   const f = new Forge();
   const levels = [0.001, 0.087, 0.183, 0.294, 0.425];
@@ -170,59 +104,13 @@ const shadowMat = makeUnlit({
 let horde: Horde | null = null;
 /** The horde, once there has been a zombie (its `stats`: what it drew last frame). For checks and `?debug`. */
 export const zombieHorde = (): Horde | null => horde;
-const CLOCK_BRASS = 0xffd43b;
-const DARK = 0x1a1226,
-  STEEL = 0xaab0c4,
-  IRON = 0x7d8399,
-  SLATE = 0x54506e,
-  CREAM = 0xfff3d6,
-  GOO = 0xb8ff6a,
-  TEAR = 0x8fd8ff;
-
-/** `color` darkened (f < 1) or lightened (f > 1). */
-function shade(color: number, f: number): number {
-  const c = (v: number) => Math.min(255, Math.round(v * f));
-  return (c((color >> 16) & 255) << 16) | (c((color >> 8) & 255) << 8) | c(color & 255);
-}
-/** A primitive placed, turned and scaled: centre, radii (or box size), then rotation. */
-const put = (
-  g: Geo,
-  color: number,
-  x: number,
-  y: number,
-  z: number,
-  sx: number,
-  sy = sx,
-  sz = sx,
-  rx = 0,
-  ry = 0,
-  rz = 0,
-): Geo =>
-  farBuild && Math.max(sx, sy, sz) < FAR_DROP
-    ? { pos: [], nor: [], col: [], uv: [], idx: [] }
-    : make(g, color, trs(x, y, z, rx, ry, rz, sx, sy, sz));
-/** An ellipsoid body section: radii and centre height. */
-type Egg = [ex: number, ey: number, ez: number, cy: number];
-/** A band round an egg at height `y` (belts, stripes, hems), `grow` times its girth there. */
-function band(color: number, y: number, [ex, ey, ez, cy]: Egg, h = 0.03, grow = 1.04): Geo {
-  const k = Math.sqrt(Math.max(0.04, 1 - ((y - cy) / ey) ** 2));
-  return put(hoop, color, 0, y, 0, ex * k * grow, h, ez * k * grow);
-}
-/** Z of an egg's front surface at (x, y): where buttons, patches and badges sit. */
-const front = (x: number, y: number, [ex, ey, ez, cy]: Egg): number =>
-  -ez * Math.sqrt(Math.max(0.04, 1 - (x / ex) ** 2 - ((y - cy) / ey) ** 2));
-
 // Part indices (vertex colour alpha / uParts slot).
 const BODY = 0,
   HEAD = 1,
   ARM_L = 2,
   ARM_R = 3,
   LEG_L = 4,
-  LEG_R = 5,
-  SHIN_L = 6,
-  SHIN_R = 7,
-  SHOE_L = 8,
-  SHOE_R = 9;
+  LEG_R = 5;
 // Root-space box that holds every pose (down, leap, raised arms) of every type.
 const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.14, 1.23, 1.81));
 
@@ -233,499 +121,13 @@ function cachedChibi(key: string, build: () => Segment[], aabb = POSE_AABB): pc.
   if (!m) {
     const parts = build();
     const { ids, skin } = encode(parts);
-    m = toMesh(device, merge(parts.map(([g]) => g)), true, ids, skin);
+    m = toMesh(device, mergeGeo(parts.map(([g]) => g)), true, ids, skin);
     m.aabb = aabb;
     cache.set(key, m);
   }
   return m;
 }
 
-/** Eyebrows: 1 = scowling (inner ends down), -1 = woeful (inner ends up). */
-function brows(skin: number, tilt: number): Geo[] {
-  const c = shade(skin, 0.45);
-  return [
-    put(cube, c, -0.135, 0.135, -0.315, 0.15, 0.035, 0.05, 0, 0, -0.38 * tilt),
-    put(cube, c, 0.14, 0.12, -0.32, 0.11, 0.03, 0.05, 0, 0, 0.38 * tilt),
-  ];
-}
-
-function headGeo(l: ChibiLook): Geo {
-  const parts: Geo[] = [make(ball, l.skin, trs(0, 0, 0, 0, 0, 0, 0.36, 0.335, 0.35))];
-  const dark = DARK,
-    z = l.zombie;
-  if (z) {
-    const glow = l.eye ?? 0xfff3a8,
-      sunk = shade(l.skin, 0.62);
-    // Mismatched goggly eyes in sunken sockets + a toothy grin.
-    if (l.extra !== 'specs') {
-      parts.push(put(mid, sunk, -0.135, -0.015, -0.283, 0.118, 0.128, 0.05));
-      parts.push(put(bit, sunk, 0.14, 0.005, -0.288, 0.086, 0.092, 0.04));
-    }
-    parts.push(put(mid, glow, -0.135, 0.0, -0.3, 0.095, 0.105, 0.05));
-    parts.push(put(mid, glow, 0.14, 0.02, -0.305, 0.065, 0.07, 0.04));
-    parts.push(put(bit, dark, -0.125, -0.01, -0.345, 0.028, 0.028, 0.02));
-    parts.push(put(nub, dark, 0.15, 0.03, -0.34, 0.022, 0.022, 0.02));
-    parts.push(make(cube, 0x4a1630, trs(0, -0.16, -0.315, 0.1, 0, 0, 0.2, 0.07, 0.05)));
-    parts.push(make(cube, 0xfff8ee, trs(-0.05, -0.135, -0.335, 0.1, 0, 0, 0.045, 0.04, 0.03)));
-    parts.push(make(cube, 0xfff8ee, trs(0.045, -0.185, -0.33, 0.1, 0, 0, 0.045, 0.04, 0.03)));
-    // A heavy lid drooping over the big eye (the wide-awake ones keep both eyes peeled), a nub of a nose, ears.
-    if (z !== 'alarm' && z !== 'piggyback' && z !== 'weeper' && z !== 'underbed' && z !== 'snorer')
-      parts.push(put(bit, shade(l.skin, 0.84), -0.135, 0.072, -0.305, 0.102, 0.052, 0.058, -0.2));
-    if (z !== 'snatcher')
-      parts.push(put(nub, shade(l.skin, 0.8), 0.01, -0.07, -0.345, 0.03, 0.024, 0.02));
-    for (const sx of [-1, 1])
-      parts.push(put(bit, l.skin, sx * 0.35, -0.02, 0.02, 0.05, 0.085, 0.06));
-    parts.push(put(nub, shade(l.skin, 0.7), 0.365, -0.05, 0.02, 0.03, 0.04, 0.035)); // a bite out of one ear
-  } else {
-    for (const s of [-1, 1]) {
-      parts.push(make(mid, dark, trs(s * 0.13, -0.02, -0.31, 0, 0, 0, 0.058, 0.082, 0.04)));
-      parts.push(
-        make(nub, 0xffffff, trs(s * 0.13 + 0.02, 0.015, -0.345, 0, 0, 0, 0.022, 0.026, 0.015)),
-      );
-      parts.push(
-        make(bit, 0xff9bb0, trs(s * 0.22, -0.11, -0.27, 0, s * -0.6, 0, 0.05, 0.03, 0.012)),
-      );
-    }
-    parts.push(make(bit, 0x8a3b4a, trs(0, -0.14, -0.325, 0, 0, 0, 0.03, 0.016, 0.012)));
-  }
-  // Small catchlights and sleepy cheek marks ride on the head mesh. Keep
-  // them off masked specials and omit the sub-pixel parts in the far LOD.
-  if (!farBuild && z === 'walker') {
-    parts.push(
-      put(nub, CREAM, -0.117, 0.001, -0.363, 0.009, 0.01, 0.006),
-      put(nub, CREAM, 0.158, 0.038, -0.357, 0.007, 0.008, 0.005),
-    );
-    for (const side of [-1, 1]) {
-      const dusk = shade(l.skin, 0.68);
-      parts.push(
-        put(
-          bit,
-          dusk,
-          side * 0.19,
-          -0.108,
-          -0.278,
-          0.051,
-          0.017,
-          0.011,
-          0.28,
-          -side * 0.64,
-          0.12 * side,
-        ),
-        put(nub, dusk, side * 0.224, -0.139, -0.234, 0.012),
-      );
-    }
-  }
-  // Swept locks interrupt the straight edge of the hair dome. Each
-  // ellipsoid follows the skull, with a lighter crest at the parting.
-  if ((!z || z === 'walker') && ['mess', 'spiky', 'buns', 'bob'].includes(l.style)) {
-    const fringe = l.style === 'bob' ? 0.023 : 0;
-    parts.push(
-      put(mid, l.hair, -0.119, 0.183 - fringe, -0.266, 0.157, 0.069, 0.074, 0.42, -0.24, 0.48),
-      put(
-        mid,
-        shade(l.hair, 1.12),
-        0.115,
-        0.191 - fringe,
-        -0.267,
-        0.145,
-        0.061,
-        0.079,
-        0.35,
-        0.23,
-        -0.52,
-      ),
-      put(bit, l.hair, 0.242, 0.118, -0.211, 0.063, 0.127, 0.061, 0.37, 0.12, 0.35),
-    );
-    if (!farBuild)
-      parts.push(
-        put(
-          bit,
-          shade(l.hair, 1.53),
-          0.093,
-          0.224 - fringe,
-          -0.329,
-          0.046,
-          0.013,
-          0.009,
-          0.32,
-          0.19,
-          -0.52,
-        ),
-      );
-  }
-  const tilt = 0.32;
-  switch (l.style) {
-    case 'cap':
-      parts.push(make(dome, l.hair, trs(0, 0.1, 0.02, tilt * 0.5, 0, 0, 0.375, 0.29, 0.37)));
-      parts.push(make(cube, l.hair, trs(0, 0.2, -0.38, -0.12, 0, 0, 0.34, 0.035, 0.2)));
-      break;
-    case 'spiky':
-      parts.push(make(dome, l.hair, trs(0, 0.01, 0.02, tilt, 0, 0, 0.38, 0.36, 0.37)));
-      for (const [x, y, z, rz, rx] of [
-        [0, 0.38, 0, 0, 0.2],
-        [-0.17, 0.32, 0.02, 0.55, 0.2],
-        [0.17, 0.32, 0.02, -0.55, 0.2],
-        [-0.08, 0.3, 0.2, 0.2, 0.9],
-        [0.1, 0.3, 0.2, -0.2, 0.9],
-      ]) {
-        parts.push(make(cone, l.hair, trs(x, y, z, rx, 0, rz, 0.09, 0.22, 0.09)));
-      }
-      break;
-    case 'buns':
-      parts.push(make(dome, l.hair, trs(0, 0.01, 0.02, tilt, 0, 0, 0.38, 0.36, 0.37)));
-      for (const s of [-1, 1])
-        parts.push(make(mid, l.hair, trs(s * 0.31, 0.27, 0.06, 0, 0, 0, 0.135)));
-      break;
-    case 'bob':
-      parts.push(make(hood, l.hair, trs(0, 0.0, 0.03, tilt * 1.6, 0, 0, 0.39, 0.37, 0.38)));
-      break;
-    case 'hood':
-      parts.push(make(hood, l.hair, trs(0, 0.0, 0.04, 0.62, 0, 0, 0.41, 0.4, 0.4)));
-      break;
-    case 'mess':
-      parts.push(make(dome, l.hair, trs(0, 0.03, 0.03, tilt * 1.2, 0, 0.1, 0.375, 0.33, 0.36)));
-      parts.push(make(cone, l.hair, trs(0.12, 0.34, 0.05, 0.2, 0, -0.7, 0.07, 0.2, 0.07)));
-      parts.push(make(cone, l.hair, trs(-0.2, 0.28, 0.1, 0.4, 0, 0.9, 0.06, 0.16, 0.06)));
-      if (z)
-        parts.push(make(cone, l.hair, trs(-0.02, 0.33, -0.12, -0.5, 0, 0.15, 0.06, 0.15, 0.06))); // bed-head tuft
-      break;
-    case 'bald':
-      break;
-  }
-  switch (l.extra) {
-    case 'bandage':
-      // Head wrapped in a bandage, a spot of red soaking through.
-      parts.push(put(hoop, 0xf3efe6, 0, 0.15, 0, 0.365, 0.08, 0.355, 0.12, 0, 0.22));
-      parts.push(put(hoop, 0xe3ddd0, 0, 0.19, 0, 0.345, 0.03, 0.335, 0.12, 0, 0.22));
-      parts.push(put(nub, 0xe8413c, -0.2, 0.2, -0.27, 0.05, 0.04, 0.03));
-      break;
-    case 'bow':
-      // A big bow, slipped sideways.
-      for (const sx of [-1, 1])
-        parts.push(
-          put(bit, 0xff6b8a, 0.2 + sx * 0.085, 0.36, -0.02, 0.085, 0.065, 0.045, 0, 0, sx * -0.35),
-        );
-      parts.push(put(nub, 0xd94a6c, 0.2, 0.355, -0.03, 0.04));
-      break;
-    case 'phones':
-      // Fell asleep with the headphones on.
-      parts.push(put(hoop, SLATE, 0, 0.08, 0.02, 0.385, 0.05, 0.39, Math.PI / 2));
-      for (const sx of [-1, 1]) {
-        parts.push(
-          put(hoop, 0xff6b6b, sx * 0.37, -0.02, 0.02, 0.115, 0.07, 0.115, 0, 0, Math.PI / 2),
-        );
-        parts.push(put(hoop, SLATE, sx * 0.405, -0.02, 0.02, 0.07, 0.02, 0.07, 0, 0, Math.PI / 2));
-      }
-      break;
-    case 'specs':
-      // Cracked glasses, and the toothbrush is still in.
-      parts.push(put(hoop, dark, -0.135, 0.0, -0.3, 0.128, 0.03, 0.138, Math.PI / 2));
-      parts.push(put(hoop, dark, 0.14, 0.02, -0.305, 0.098, 0.03, 0.104, Math.PI / 2));
-      parts.push(put(cube, dark, 0.01, 0.015, -0.335, 0.09, 0.022, 0.02));
-      for (const sx of [-1, 1])
-        parts.push(put(cube, dark, sx * 0.325, 0.02, -0.14, 0.02, 0.022, 0.3));
-      parts.push(put(cube, 0xffffff, -0.17, 0.05, -0.352, 0.012, 0.09, 0.008, 0, 0, 0.6));
-      parts.push(put(cube, 0x4dd4c6, 0.13, -0.17, -0.4, 0.022, 0.022, 0.2, 0, -0.5, 0));
-      parts.push(put(cube, 0xffffff, 0.085, -0.17, -0.325, 0.03, 0.04, 0.04, 0, -0.5, 0));
-      break;
-  }
-  switch (z) {
-    case 'snorer':
-      // Fast asleep: both lids shut with a lash line under each, a walrus moustache over a mouth hanging open, stubble, a red nose.
-      parts.push(
-        put(mid, shade(l.skin, 0.9), -0.135, 0.0, -0.3, 0.112, 0.122, 0.07),
-        put(mid, shade(l.skin, 0.9), 0.14, 0.02, -0.305, 0.082, 0.088, 0.06),
-      );
-      parts.push(
-        put(cube, dark, -0.135, -0.03, -0.365, 0.15, 0.018, 0.02, 0, 0, 0.1),
-        put(cube, dark, 0.14, -0.005, -0.36, 0.11, 0.018, 0.02, 0, 0, -0.1),
-      );
-      parts.push(
-        put(bit, 0x4a1630, 0, -0.19, -0.3, 0.1, 0.085, 0.06),
-        put(bit, 0xff8fab, 0.0, -0.225, -0.31, 0.06, 0.03, 0.04),
-      );
-      for (const sx of [-1, 1])
-        parts.push(
-          put(bit, 0x6a4a2a, sx * 0.085, -0.115, -0.33, 0.1, 0.045, 0.05, 0, 0, sx * -0.35),
-        );
-      parts.push(
-        put(bit, 0xe8846a, 0.01, -0.07, -0.35, 0.05, 0.042, 0.04),
-        put(bit, shade(l.skin, 0.8), 0, -0.26, -0.2, 0.2, 0.08, 0.14),
-      );
-      // The cap's front panel and its button: a trucker's foam cap, pushed back.
-      parts.push(
-        put(cube, CREAM, 0, 0.27, -0.3, 0.3, 0.17, 0.05, 0.35),
-        put(nub, CREAM, 0, 0.4, 0.02, 0.035, 0.02, 0.035),
-      );
-      break;
-    case 'hardhat': {
-      // A yellow hard hat pulled down to the brows (the whole point of it), a ridge along the crown, a wide brim, a chin strap.
-      const hat = 0xffd43b;
-      parts.push(
-        make(dome, hat, trs(0, 0.1, 0.0, 0, 0, 0, 0.395, 0.31, 0.385)),
-        put(hoop, hat, 0, 0.11, -0.03, 0.44, 0.03, 0.46),
-        put(cube, hat, 0, 0.14, -0.4, 0.4, 0.03, 0.14, -0.15),
-      );
-      parts.push(
-        put(cube, shade(hat, 0.82), 0, 0.37, 0.0, 0.07, 0.1, 0.62),
-        put(hoop, shade(hat, 0.82), 0, 0.14, -0.03, 0.4, 0.03, 0.39),
-      );
-      parts.push(put(cube, 0xfff5f5, 0, 0.23, -0.365, 0.11, 0.07, 0.03, 0.35)); // the site's sticker
-      for (const sx of [-1, 1])
-        parts.push(put(cube, SLATE, sx * 0.3, -0.12, -0.12, 0.02, 0.3, 0.035, 0, 0, sx * 0.25));
-      parts.push(put(cube, SLATE, 0, -0.3, -0.2, 0.3, 0.03, 0.05), ...brows(l.skin, 0.6));
-      break;
-    }
-    case 'underbed':
-      // Wide awake and delighted: a grin from ear to ear, dust bunnies and a cobweb in the hair, a sock stuck to the hood.
-      parts.push(put(cube, 0x4a1630, 0, -0.17, -0.31, 0.3, 0.1, 0.05, 0.1));
-      for (const x of [-0.11, -0.04, 0.03, 0.1])
-        parts.push(put(cube, 0xfff8ee, x, -0.14, -0.335, 0.05, 0.04, 0.03, 0.1));
-      for (const [x, y, zz, r] of [
-        [-0.22, 0.3, -0.12, 0.07],
-        [0.18, 0.34, 0.02, 0.085],
-        [0.02, 0.38, -0.16, 0.055],
-        [0.3, 0.2, -0.1, 0.05],
-      ]) {
-        parts.push(
-          put(bit, 0xcfc8d8, x, y, zz, r),
-          put(nub, 0xe9e4f5, x + r * 0.5, y + r * 0.4, zz - r * 0.3, r * 0.5),
-        );
-      }
-      parts.push(
-        put(cube, 0xfff5f5, -0.3, 0.12, -0.16, 0.012, 0.22, 0.012, 0, 0, 0.5),
-        put(cube, 0xfff5f5, -0.27, 0.16, -0.2, 0.012, 0.16, 0.012, 0, 0, -0.6),
-      );
-      parts.push(...brows(l.skin, -0.8));
-      break;
-    case 'leaper':
-      // Scowl, fangs, a pointed hood with its drawstrings swinging.
-      parts.push(...brows(l.skin, 1));
-      for (const sx of [-1, 1]) {
-        parts.push(put(cone, 0xfff8ee, sx * 0.075, -0.2, -0.33, 0.022, 0.07, 0.022, Math.PI));
-        parts.push(
-          put(cube, LEAPER_TRIM, sx * 0.1, -0.36, -0.23, 0.02, 0.17, 0.02, 0.15, 0, sx * 0.1),
-        );
-        parts.push(put(nub, 0xffd43b, sx * 0.11, -0.45, -0.245, 0.024));
-      }
-      parts.push(put(cone, l.hair, 0, 0.38, 0.2, 0.13, 0.26, 0.13, 0.95));
-      // A 4 cm stripe round the hood's rim, in the hood's own tilted frame (see the 'hood' style above).
-      parts.push(
-        make(
-          hoop,
-          LEAPER_TRIM,
-          new pc.Mat4().mul2(trs(0, 0, 0.04, 0.62), trs(0, -0.194, 0, 0, 0, 0, 0.366, 0.04, 0.357)),
-        ),
-      );
-      break;
-    case 'puffer':
-      // Blown-out cheeks, a lolling tongue, boils on the scalp.
-      for (const sx of [-1, 1])
-        parts.push(put(bit, shade(l.skin, 1.08), sx * 0.24, -0.1, -0.2, 0.1, 0.09, 0.085));
-      parts.push(put(bit, 0xff8fab, 0.03, -0.215, -0.34, 0.05, 0.03, 0.04));
-      for (const [x, y, zz, r] of [
-        [0.14, 0.29, -0.1, 0.05],
-        [-0.2, 0.24, 0.05, 0.06],
-        [0.02, 0.32, 0.12, 0.04],
-      ]) {
-        parts.push(put(nub, 0xe9f76a, x, y, zz, r));
-        parts.push(put(nub, 0xffffff, x + 0.012, y + r * 0.6, zz - r * 0.5, r * 0.3));
-      }
-      break;
-    case 'brute':
-      // One heavy brow ridge, a jutting jaw with tusks, a scar through the small eye.
-      parts.push(put(cube, shade(l.skin, 0.68), 0, 0.125, -0.285, 0.52, 0.085, 0.13, 0.22));
-      parts.push(put(bit, shade(l.skin, 0.92), 0, -0.21, -0.2, 0.22, 0.1, 0.15));
-      for (const sx of [-1, 1])
-        parts.push(put(cone, 0xfff8ee, sx * 0.115, -0.115, -0.335, 0.032, 0.1, 0.032));
-      parts.push(put(cube, shade(l.skin, 0.55), 0.21, 0.02, -0.285, 0.022, 0.24, 0.03, 0, 0, 0.35));
-      break;
-    case 'charger':
-      // Sleep mask shoved up onto the forehead like a headband; still snoring, with a bubble on the nose.
-      parts.push(
-        make(cylinder(sg(18)), 0x2a1f4a, trs(0, 0.13, 0.0, -0.12, 0, 0, 0.375, 0.09, 0.365)),
-      );
-      for (const sx of [-1, 1]) {
-        parts.push(
-          make(bit, 0xff9bd0, trs(sx * 0.12, 0.15, -0.355, -0.1, 0, 0, 0.085, 0.05, 0.03)),
-        );
-        parts.push(put(cube, 0x2a1f4a, sx * 0.12, 0.14, -0.385, 0.09, 0.012, 0.01, -0.1)); // stitched-shut eyes on the mask
-      }
-      parts.push(put(bit, 0xbfe9ff, 0.07, -0.06, -0.41, 0.065));
-      parts.push(put(nub, 0xffffff, 0.09, -0.03, -0.455, 0.018));
-      parts.push(put(bit, shade(l.skin, 0.78), 0, -0.25, -0.2, 0.2, 0.08, 0.13)); // stubbly chin
-      break;
-    case 'drooler':
-      // Hair curlers, puffed cheeks and a glowing rope of goo.
-      for (const [x, zz, c] of [
-        [-0.18, -0.05, 0xff8fb8],
-        [0.0, 0.02, 0x8fd8ff],
-        [0.18, -0.03, 0xff8fb8],
-        [-0.09, 0.2, 0x8fd8ff],
-        [0.11, 0.2, 0xff8fb8],
-      ]) {
-        const y = 0.4 - Math.abs(x) * 0.45;
-        parts.push(
-          make(cylinder(sg(10)), c, trs(x, y, zz - 0.02, 0, 0, Math.PI / 2, 0.075, 0.17, 0.075)),
-        );
-        parts.push(put(hoop, 0xfff5f5, x, y, zz - 0.02, 0.079, 0.03, 0.079, 0, 0, Math.PI / 2)); // the clip round each curler
-      }
-      for (const sx of [-1, 1])
-        parts.push(make(bit, 0xb7e37a, trs(sx * 0.2, -0.12, -0.25, 0, 0, 0, 0.1, 0.085, 0.07)));
-      parts.push(make(cone, GOO, trs(0.02, -0.3, -0.31, Math.PI, 0, 0, 0.05, 0.2, 0.05)));
-      parts.push(make(bit, GOO, trs(0.02, -0.42, -0.31, 0, 0, 0, 0.055)));
-      // More dribble at the corners of the mouth, and lashes over the big eye.
-      parts.push(put(cone, GOO, -0.09, -0.24, -0.3, 0.03, 0.11, 0.03, Math.PI));
-      parts.push(put(cone, GOO, 0.1, -0.22, -0.3, 0.025, 0.08, 0.025, Math.PI));
-      for (const [x, rz] of [
-        [-0.2, 0.5],
-        [-0.135, 0],
-        [-0.07, -0.5],
-      ])
-        parts.push(put(cube, dark, x, 0.135, -0.33, 0.014, 0.06, 0.014, 0, 0, rz));
-      break;
-    case 'toothfairy':
-      // Lopsided gold headband with pearly tooth & teal star emblem, wide cheeky grin.
-      parts.push(
-        put(hoop, 0xffd43b, 0.02, 0.23, 0.01, 0.34, 0.045, 0.34, -0.15, 0, -0.22),
-        put(cube, 0xfff8f4, 0.17, 0.34, -0.14, 0.06, 0.07, 0.035, 0, 0, -0.2),
-        put(cube, 0x2bb3c2, 0.23, 0.38, -0.13, 0.05, 0.05, 0.035, 0, 0, 0.78),
-        put(cube, 0x4a1630, 0, -0.18, -0.31, 0.22, 0.07, 0.04, 0.08),
-        put(cube, 0xfff8f4, 0, -0.17, -0.325, 0.16, 0.025, 0.02, 0.08),
-      );
-      break;
-    case 'floatie':
-      // Swim goggles pushed onto the forehead + bright white zinc sunscreen across nose.
-      parts.push(
-        put(hoop, 0x2b2540, 0, 0.16, 0, 0.355, 0.042, 0.355, -0.14),
-        put(cube, 0x2b2540, 0, 0.18, -0.355, 0.07, 0.024, 0.03),
-        put(cube, 0xfff8f4, 0, -0.055, -0.35, 0.14, 0.042, 0.04),
-      );
-      for (const sx of [-1, 1])
-        parts.push(
-          put(
-            cylinder(sg(12)),
-            0x2b2540,
-            sx * 0.125,
-            0.19,
-            -0.34,
-            Math.PI / 2,
-            0,
-            0,
-            0.085,
-            0.042,
-            0.085,
-          ),
-          put(
-            cylinder(sg(12)),
-            0x4fd4f0,
-            sx * 0.125,
-            0.19,
-            -0.35,
-            Math.PI / 2,
-            0,
-            0,
-            0.068,
-            0.044,
-            0.068,
-          ),
-        );
-      break;
-    case 'alarm':
-      // Floppy nightcap with a pompom and a fleecy trim; a bead of cold sweat.
-      parts.push(make(cone, 0x5a7fe0, trs(0.08, 0.36, 0.08, -0.5, 0, -0.35, 0.3, 0.45, 0.3)));
-      parts.push(make(mid, 0xfff3d6, trs(0.22, 0.5, 0.3, 0, 0, 0, 0.085)));
-      parts.push(put(hoop, 0xfff3d6, 0.0, 0.2, 0.0, 0.33, 0.075, 0.325, -0.25, 0, -0.18));
-      parts.push(put(hoop, 0x8fb4ff, 0.115, 0.4, 0.14, 0.2, 0.03, 0.2, -0.5, 0, -0.35));
-      parts.push(put(nub, TEAR, 0.28, 0.1, -0.2, 0.03, 0.045, 0.03));
-      break;
-    case 'snatcher':
-      // A long striped scarf wound round the neck, one end trailing: the lasso. A long nose poking over it.
-      for (const [y, c, r] of [
-        [-0.3, 0xff8fab, 0.3],
-        [-0.24, 0xfff5f5, 0.31],
-        [-0.18, 0xff8fab, 0.29],
-      ] as const) {
-        parts.push(make(cylinder(sg(16)), c, trs(0, y, 0.01, 0, 0, 0, r, 0.07, r)));
-      }
-      parts.push(make(cube, 0xff8fab, trs(0.2, -0.42, -0.2, 0.2, 0, -0.25, 0.1, 0.26, 0.04)));
-      parts.push(make(cube, 0xfff5f5, trs(0.23, -0.57, -0.22, 0.2, 0, -0.25, 0.1, 0.06, 0.045)));
-      parts.push(put(cube, 0xfff5f5, 0.195, -0.4, -0.2, 0.104, 0.05, 0.046, 0.2, 0, -0.25));
-      for (const dx of [-0.035, 0, 0.035])
-        parts.push(put(cube, 0xff8fab, 0.24 + dx, -0.625, -0.23, 0.02, 0.06, 0.02, 0.2, 0, -0.25));
-      parts.push(put(cone, shade(l.skin, 0.85), 0, -0.07, -0.4, 0.04, 0.14, 0.04, -Math.PI / 2));
-      parts.push(...brows(l.skin, -0.6));
-      break;
-    case 'piggyback':
-      // Animal-onesie hood with round ears, a snout and button eyes; a wide open grin underneath.
-      for (const sx of [-1, 1]) {
-        parts.push(make(mid, 0xffb3d1, trs(sx * 0.24, 0.33, 0.02, 0, 0, 0, 0.11, 0.11, 0.06)));
-        parts.push(make(bit, 0xff7fb0, trs(sx * 0.24, 0.33, -0.02, 0, 0, 0, 0.06, 0.06, 0.04)));
-        parts.push(put(nub, dark, sx * 0.13, 0.275, -0.275, 0.026));
-        parts.push(put(nub, 0x8a2f58, sx * 0.03, 0.34, -0.3, 0.014));
-      }
-      parts.push(put(hoop, 0xff7fb0, 0, 0.31, -0.27, 0.085, 0.06, 0.07, -0.71));
-      parts.push(put(cube, 0x4a1630, 0, -0.175, -0.31, 0.25, 0.11, 0.05, 0.1));
-      parts.push(put(bit, 0xff8fab, 0, -0.2, -0.33, 0.07, 0.03, 0.025));
-      break;
-    case 'weeper':
-      // Long lank hair falling past the shoulders and over the eyes, tear streaks ending in fat drops.
-      parts.push(make(cube, 0xe9e4f5, trs(-0.27, -0.28, 0.06, 0, 0, 0.08, 0.14, 0.5, 0.3)));
-      parts.push(make(cube, 0xe9e4f5, trs(0.27, -0.28, 0.06, 0, 0, -0.08, 0.14, 0.5, 0.3)));
-      parts.push(make(cube, 0xe9e4f5, trs(0, -0.26, 0.26, 0.1, 0, 0, 0.5, 0.56, 0.12)));
-      for (const sx of [-1, 1]) {
-        parts.push(make(cube, TEAR, trs(sx * 0.14, -0.13, -0.33, 0, 0, 0, 0.03, 0.13, 0.02)));
-        parts.push(put(nub, TEAR, sx * 0.14, -0.21, -0.33, 0.032, 0.04, 0.025));
-      }
-      for (const [x, h, rz] of [
-        [-0.22, 0.2, 0.12],
-        [-0.02, 0.15, -0.05],
-        [0.2, 0.24, -0.14],
-      ])
-        parts.push(put(cube, 0xe9e4f5, x, 0.27 - h / 2, -0.31, 0.15, h, 0.05, 0.3, 0, rz));
-      break;
-    case 'tinpot':
-      // A saucepan jammed on as a helmet, handle sticking out the back, and a colander-grey visor rim.
-      parts.push(make(cylinder(sg(16)), STEEL, trs(0, 0.2, 0.0, 0, 0, 0, 0.39, 0.3, 0.39)));
-      parts.push(make(cylinder(sg(16)), IRON, trs(0, 0.06, 0.0, 0, 0, 0, 0.42, 0.045, 0.42)));
-      parts.push(make(cube, SLATE, trs(0, 0.2, 0.52, 0, 0, 0, 0.07, 0.05, 0.34)));
-      // A bright top rim, a row of dents across the front, the handle's rivets and hanging loop.
-      parts.push(put(hoop, 0xc9cfe0, 0, 0.345, 0, 0.4, 0.022, 0.4));
-      for (const a of [-0.75, -0.3, 0.2, 0.65])
-        parts.push(
-          put(
-            nub,
-            IRON,
-            Math.sin(a) * 0.385,
-            0.2 + Math.cos(a * 7) * 0.05,
-            -Math.cos(a) * 0.385,
-            0.035,
-            0.03,
-            0.02,
-            0,
-            -a,
-          ),
-        );
-      for (const sx of [-1, 1]) parts.push(put(nub, 0xc9cfe0, sx * 0.02, 0.23, 0.4, 0.016));
-      parts.push(put(hoop, 0xc9cfe0, 0, 0.2, 0.7, 0.045, 0.02, 0.045));
-      parts.push(...brows(l.skin, 1));
-      break;
-    case 'raincoat':
-      // Sou'wester brim over the hood, drawstring toggles, rain still dripping off it.
-      parts.push(make(cylinder(sg(16)), 0xf2b90f, trs(0, 0.1, 0.04, 0.2, 0, 0, 0.47, 0.03, 0.47)));
-      for (const sx of [-1, 1]) {
-        parts.push(put(cube, SLATE, sx * 0.1, -0.34, -0.25, 0.016, 0.1, 0.016));
-        parts.push(put(nub, SLATE, sx * 0.1, -0.4, -0.25, 0.024));
-      }
-      parts.push(put(cone, TEAR, 0.3, 0.0, -0.34, 0.022, 0.07, 0.022, Math.PI));
-      parts.push(put(cone, TEAR, -0.38, 0.06, -0.2, 0.018, 0.05, 0.018, Math.PI));
-      parts.push(put(nub, TEAR, 0.1, 0.19, -0.3, 0.03, 0.012, 0.03));
-      break;
-  }
-  return merge(parts);
-}
-
-/** Twin-bell alarm clock held in the hand at the end of an arm of total length `len`. */
 /** Everything a pose can set; `animate` eases the character toward it. Angles in radians, offsets in model units. */
 const REST = {
   /** Legs: `leg` swings them opposite ways, `legB` both the same way, `limp` (0..1) shortens the right leg's swing, `legZ` splays them. */
@@ -900,7 +302,7 @@ export class Chibi implements HordeItem {
   private readonly tgt: Target = restTarget({ ...REST, legL: 0, legR: 0 });
   // Smoothed pose values (kept here so we never read rotations back from the engine).
   private p = { ...EASED_REST };
-  /** The toon and ink draws (see `onScreen`); none when the horde draws it. */
+  /** The rigged draws (see `onScreen`); none when the horde draws it. */
   private readonly draws: pc.MeshInstance[] | null = null;
   readonly mesh: pc.Mesh;
   /** The coarse mesh the horde draws it with when far off (null: always `mesh`). */
@@ -940,45 +342,23 @@ export class Chibi implements HordeItem {
     this.boss = boss;
     this.rig = rig;
     this.parts = new Float32Array((instanced ? CHIBI_PARTS : SURVIVOR_PARTS) * 12);
-    this.motion = boss ? null : new Movement(look, this.nodes);
-    const build = (): Segment[] => {
-      // Signature bosses: their own geometry in the same six part slots (bossmodels.ts).
-      if (boss)
-        return bossGeo(
-          boss,
-          {
-            skin: look.skin,
-            shirt: look.shirt,
-            pants: look.pants,
-            hair: look.hair,
-            eye: look.eye ?? 0xfff3a8,
-          },
-          boss === 'pillow' ? { pos: [], nor: [], col: [], uv: [], idx: [] } : headGeo(look),
-          look.size ?? 0,
-        );
-      return citizen(look, !farOnly);
-    };
+    this.motion =
+      boss && boss !== 'nurse' && boss !== 'bell' ? null : new Movement(look, this.nodes);
+    if (this.motion && boss === 'bell') this.motion.bell = this.bellAt;
+    const build = (): Segment[] => (boss ? signature(boss, look) : citizen(look, !farOnly));
     this.far = instanced && z && !boss ? cachedChibi(`${k}|far`, () => citizen(look, false)) : null;
     const mesh = cachedChibi(
       farOnly && !boss ? `${k}|far` : k,
       build,
       boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB,
     );
-    this.bodyBaseY = rig ? rig.bodyY : z === 'puffer' ? 0.62 : 0.55;
-    this.headBaseY = rig ? rig.headY : z === 'puffer' ? 1.16 : HEAD_Y;
-    this.headS = rig ? rig.headS : z === 'brute' ? 0.82 : z === 'charger' ? 0.9 : 1;
-    this.armX = rig
-      ? rig.armX
-      : z === 'brute'
-        ? 0.4
-        : z === 'puffer'
-          ? 0.37
-          : z === 'charger'
-            ? 0.33
-            : 0.25;
-    this.armY = rig ? rig.armY : 0.72;
-    const lx = rig ? rig.legX : z === 'brute' ? 0.17 : 0.11;
-    const hipY = 0.33;
+    this.bodyBaseY = rig?.bodyY ?? 0;
+    this.headBaseY = rig?.headY ?? 0;
+    this.headS = rig?.headS ?? 1;
+    this.armX = rig?.armX ?? 0;
+    this.armY = rig?.armY ?? 0;
+    const lx = rig?.legX ?? 0;
+    const hipY = boss === 'snacker' ? 0.43 : 0.397;
     this.legL.setLocalPosition(-lx, hipY, 0);
     this.legR.setLocalPosition(lx, hipY, 0);
     this.mesh = mesh;
@@ -2042,19 +1422,18 @@ export class Chibi implements HordeItem {
       ax = this.armX;
     setRot(this.legL, p.legL, 0, -p.legZ);
     setRot(this.legR, p.legR, 0, p.legZ);
-    const crouch = 0;
     // The shoulders ride the torso: round with its twist, forward with its lean, up and down with the step.
     setRot(this.armL, p.aL, 0, p.aLz);
     setRot(this.armR, p.aR, 0, p.aRz);
-    const shoulderY = this.armY + bob - 0.04 * crouch;
-    const shoulderZ = -p.lean * 0.05 - 0.06 * crouch;
+    const shoulderY = this.armY + bob;
+    const shoulderZ = -p.lean * 0.05;
     this.armL.setLocalPosition(-ax * ct, shoulderY, ax * st + shoulderZ);
     this.armR.setLocalPosition(ax * ct, shoulderY, -ax * st + shoulderZ);
     setRot(this.head, p.headX, p.headY, p.headZ);
     this.head.setLocalPosition(
       0,
-      this.headBaseY + bob * 1.4 - 0.09 * crouch,
-      -p.lean * 0.16 - 0.08 * crouch,
+      this.headBaseY + bob * 1.4,
+      -p.lean * 0.16 - (this.boss === 'snacker' ? 0.062 : 0),
     );
     const hs = this.headS * p.hs;
     this.head.setLocalScale(hs, hs, hs);
@@ -2503,14 +1882,7 @@ export class Chibi implements HordeItem {
     const p = this.p,
       pu = this.punch * 0.08;
     if (pu) this.body.setLocalScale(p.bw + pu, p.bh - pu * 0.5, p.bw + pu);
-    if (kind === 'nurse') {
-      // LEG_L: both feet under the hem, shuffling about the spine. LEG_R: the cart, rigid in the root (the IV bags'
-      // hit spheres are fixed in her frame), with just a rattle of the wheels' worth of nothing.
-      this.legL.setLocalPosition(0, 0, 0);
-      setRot(this.legL, 0, p.legL * 0.3, 0);
-      this.legR.setLocalPosition(0, 0, 0);
-      setRot(this.legR, 0, 0, 0);
-    } else if (kind === 'pillow') {
+    if (kind === 'pillow') {
       // The pillows ride the top of the hill as it squashes, leans and rolls.
       const h = this.headBaseY * (p.bh - pu * 0.5),
         lx = -p.lean * 0.6;
@@ -2559,11 +1931,6 @@ export class Chibi implements HordeItem {
       // The mattress keeps to the floor: the root's turn and lift undone (y' = y cos + z sin, z' = -y sin + z cos).
       setRot(this.armR, -a, 0, 0);
       this.armR.setLocalPosition(0, -(ry * ca + rz * sa), ry * sa - rz * ca);
-    } else if (kind === 'bell') {
-      const b = this.bellAt;
-      this.head.setLocalPosition(b.x, b.y, b.z);
-      setRot(this.head, b.rx, 0, b.rz);
-      this.head.setLocalScale(1, 1, 1);
     }
   }
 
@@ -2670,16 +2037,9 @@ export function snorerAsleepGeo(): Geo {
     [ARM_L]: trs(L.arm.x, L.arm.y, L.arm.z, 0.95, 0, -0.35),
     [LEG_L]: trs(L.hip.x, L.hip.y, L.hip.z),
   };
-  const colors = {
-    skin: look.skin,
-    shirt: look.shirt,
-    pants: look.pants,
-    hair: look.hair,
-    eye: look.eye ?? 0xfff3a8,
-  };
   return make(
     mergeGeo(
-      bossGeo('snorer', colors, headGeo(look))
+      signature('snorer', look)
         .filter(([, part]) => at[part])
         .map(([g, part]) => make(g, undefined, at[part])),
     ),

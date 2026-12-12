@@ -20,6 +20,8 @@ import { carModel, haulageModel } from '../src/realism/vehicles';
 import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
 import { Chibi, type Pose } from '../src/chibi';
+import { bagModels } from '../src/bossmodels';
+import { infusion } from '../src/realism/signatures';
 import { worldGun } from '../src/viewmodel';
 import { WEAPONS } from '../../shared/constants';
 import { survivorLook, zombieLook, SPECIAL_LOOKS, type ChibiLook } from '../src/realism/cast';
@@ -154,6 +156,18 @@ function figure(key: string, look: ChibiLook) {
       query.get('speed') ?? (pose === 'run' ? 4.23 : pose === 'shuffle' ? 0.815 : 0),
     );
     const aux = Number(query.get('aux') ?? 0);
+    if (look.zombie === 'nurse') {
+      for (const [i, b] of bagModels().entries()) {
+        if ((aux >> 4) & (1 << i)) continue;
+        const mesh = toMesh(device, infusion(b.x, b.y, b.z, b.r, i));
+        const ent = meshEntity(mesh, toonMat);
+        item.group.addChild(ent);
+        cleanup.push(() => {
+          ent.destroy();
+          mesh.destroy();
+        });
+      }
+    }
     const advance = (time: number, dt: number) => {
       if (dt <= 0) return;
       item.motion?.update(crouch, 0, -speed * dt, 0, dt);
@@ -169,7 +183,14 @@ function figure(key: string, look: ChibiLook) {
       yaw: 0.377,
       pitch: 0.041,
       y: crouch ? 0.56 : 0.739,
-      dist: 3.14,
+      dist:
+        look.zombie === 'snorer'
+          ? 4.44
+          : look.zombie === 'bell'
+            ? 4.7
+            : look.zombie === 'pillow'
+              ? 3.8
+              : 3.14,
       z: 0.026,
     });
   });

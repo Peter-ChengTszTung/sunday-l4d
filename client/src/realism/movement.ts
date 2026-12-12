@@ -106,6 +106,7 @@ export class Movement {
   mount?: GraphNode;
   held?: GraphNode | null;
   support = 0.11;
+  bell?: { x: number; y: number; z: number; rx: number; rz: number };
   /** Crouch interpolation, preserved through pose changes. */
   weight = 0;
   private travelX = 0;
@@ -340,6 +341,14 @@ export class Movement {
     like(pack, spine, 0.022 * wave * gait, -0.038 * swing * gait, 0.046 * sway);
     at(loose, spine, 0, 0, 0);
     like(loose, spine, 0.044 * sin(t * 3.31), 0.027 * cos(stride - 0.27), 0.042 * wave);
+    if (this.bell) {
+      const b = this.bell;
+      loose.setLocalPosition(b.x, b.y, b.z);
+      turn(loose, b.rx, 0, b.rz);
+    } else if (z === 'nurse') {
+      loose.setLocalPosition(0, 0, 0);
+      turn(loose, 0, 0, 0);
+    }
     if (!ill) {
       spine.getLocalTransform().transformPoint(v.set(0.083, SHOULDER - 0.011, 0), this.pivot);
       if (pose === 'reload') this.pivot.y -= 0.049;
@@ -458,6 +467,21 @@ export class Movement {
         n[B.head].getLocalTransform().transformPoint(v.set(0.058 * s, 0.006, -0.152), end);
         pole.set(s * 0.267, -1, -0.22);
         roll = s * 0.412;
+      }
+      if (z === 'nurse') {
+        const hold = 1 - ease((abs(armX - 1.33) + abs(armZ + s * 0.1) * 0.8 - 0.025) * 2.9);
+        end.lerp(end, v.set(s * 0.159, 0.832, -0.339), hold);
+        roll = lerp(roll, 0, hold);
+        wrist = lerp(wrist, 0.452, hold);
+      }
+      if (this.bell) {
+        // Carried on the back until both palms catch the yoke.
+        const hold = ease((0.443 - this.bell.z) * 8.8);
+        n[B.loose].getLocalTransform().transformPoint(v.set(0.248 * s, -0.245, 0.04), v);
+        end.lerp(end, v, hold);
+        pole.lerp(pole, v.set(0.98 * s, -0.66, 0.275), hold);
+        roll = lerp(roll, s * 1.184, hold);
+        wrist = lerp(wrist, -0.246, hold);
       }
       if (z === 'alarm' && right) {
         roll = 0.13;
