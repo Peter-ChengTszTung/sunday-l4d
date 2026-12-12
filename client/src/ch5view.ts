@@ -8,7 +8,7 @@
 import { convoy, paddle } from './realism/convoy';
 import { display } from './realism/stock';
 import * as pc from 'playcanvas';
-import { STOREY } from '../../shared/constants';
+import { receiving } from './realism/receiving';
 import type { Level, Rect, Vehicle, VehicleKind } from '../../shared/level';
 import {
   VEHICLES,
@@ -19,8 +19,8 @@ import {
   trackLen,
   type CarPose,
 } from '../../shared/quests';
-import { type Geo, merge, toMesh } from './geo';
-import { app, device, meshEntity, makeUnlit, toonMat, flatMat, rgb, setRot } from './gfx';
+import { type Geo, toMesh } from './geo';
+import { app, device, meshEntity, makeUnlit, toonMat, flatMat, setRot } from './gfx';
 import { cargoMesh, type Load } from './realism/portage';
 import type { FX } from './fx';
 import type { World } from './world';
@@ -501,11 +501,14 @@ export class Ch5View {
         s?.kind === 'carry' && s.area
           ? [s.area]
           : (s?.gates ?? []).filter((g) => g.carry !== undefined && g.area).map((g) => g.area!);
-      areaAlpha = [];
       if (rects.length) {
+        // Owned solely by this quest entity. Repeating a step frees its
+        // two previous meshes immediately, even after a checkpoint retry.
         this.area = meshEntity(
-          this.keep(toMesh(device, merge(rects.map((r) => areaGeo(L, r))), false, areaAlpha)),
-          this.areaMat,
+          receiving(L, rects, s.group).map((g) => toMesh(device, g, false)),
+          [toonMat, this.areaMat],
+          undefined,
+          'receiving-bay',
         );
         root.addChild(this.area);
       }
@@ -536,96 +539,6 @@ export class Ch5View {
       world.setControl(v.id, pull, v.flash > 0.75 ? 0xffe8b3 : c);
     }
     if (this.area)
-      this.area.render!.meshInstances[0].setParameter('uAlpha', 0.85 + Math.sin(t * 3) * 0.15);
+      this.area.render!.meshInstances[1].setParameter('uAlpha', 0.71 + Math.sin(t * 3) * 0.269);
   }
-}
-
-/** Per-vertex opacity of the last `areaGeo` calls, in order (toMesh's `alpha`). */
-let areaAlpha: number[] = [];
-/**
- * The delivery area on the floor: a yellow-and-black hazard border, a pale fill, chevrons pointing in from each side.
- * Drawn 3 cm up, blended, so it reads on asphalt and on concrete alike.
- */
-function areaGeo(L: Level, r: Rect): Geo {
-  const T = 2,
-    x0 = r.x0 * T,
-    z0 = r.z0 * T,
-    x1 = (r.x1 + 1) * T,
-    z1 = (r.z1 + 1) * T,
-    lv = r.lv ?? 0;
-  const y = L.groundY((x0 + x1) / 2, lv * STOREY + 1, (z0 + z1) / 2) + 0.03;
-  const parts: Geo[] = [];
-  const quad = (
-    ax: number,
-    az: number,
-    bx: number,
-    bz: number,
-    cx: number,
-    cz: number,
-    dx: number,
-    dz: number,
-    color: number,
-    a: number,
-  ) => {
-    const c = rgb(color);
-    parts.push({
-      pos: [ax, y, az, bx, y, bz, cx, y, cz, dx, y, dz],
-      nor: [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
-      col: [...c, ...c, ...c, ...c],
-      uv: [],
-      idx: [0, 1, 2, 0, 2, 3],
-    });
-    for (let i = 0; i < 4; i++) areaAlpha.push(Math.round(a * 255));
-  };
-  quad(x0, z0, x1, z0, x1, z1, x0, z1, 0xff8a1a, 0.4);
-  // The border: dashes of yellow and ink, 0.22 wide, all the way round.
-  const W = 0.42,
-    D = 0.6;
-  const run = (ax: number, az: number, bx: number, bz: number, nx: number, nz: number) => {
-    const len = Math.hypot(bx - ax, bz - az),
-      n = Math.max(1, Math.round(len / D)),
-      ux = (bx - ax) / len,
-      uz = (bz - az) / len;
-    for (let i = 0; i < n; i++) {
-      const a = (i * len) / n,
-        b = ((i + 1) * len) / n;
-      quad(
-        ax + ux * a,
-        az + uz * a,
-        ax + ux * b,
-        az + uz * b,
-        ax + ux * b + nx * W,
-        az + uz * b + nz * W,
-        ax + ux * a + nx * W,
-        az + uz * a + nz * W,
-        i % 2 ? 0x1a1226 : 0xffd43b,
-        1,
-      );
-    }
-  };
-  run(x0, z0, x1, z0, 0, 1);
-  run(x1, z0, x1, z1, -1, 0);
-  run(x1, z1, x0, z1, 0, -1);
-  run(x0, z1, x0, z0, 1, 0);
-  // A drum-sized ring in the middle: put it here.
-  const cx = (x0 + x1) / 2,
-    cz = (z0 + z1) / 2,
-    R = Math.min(0.8, (x1 - x0) / 4, (z1 - z0) / 4);
-  for (let i = 0; i < 16; i++) {
-    const a0 = (i / 16) * TAU,
-      a1 = ((i + 1) / 16) * TAU;
-    quad(
-      cx + Math.cos(a0) * R,
-      cz + Math.sin(a0) * R,
-      cx + Math.cos(a1) * R,
-      cz + Math.sin(a1) * R,
-      cx + Math.cos(a1) * (R + 0.26),
-      cz + Math.sin(a1) * (R + 0.26),
-      cx + Math.cos(a0) * (R + 0.26),
-      cz + Math.sin(a0) * (R + 0.26),
-      i % 2 ? 0xffd43b : 0x1a1226,
-      1,
-    );
-  }
-  return merge(parts);
 }

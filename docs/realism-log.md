@@ -874,3 +874,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected staged `--route=4` and `--route=7` (drive0, drive4, drive5), then two real mixed rooms. `npm run review:realism -- relay1 --pair --stage=carry --mixed --classic --width=1248`, reversed in relay2 without --classic, use private test commands to position cameras and start a real quest. E picked up item 32, X dropped it, the other player collected the same item. Item 33 was taken too. W walked both into the zone, both delivery events were received on both clients and both advanced to idle. Wrist assertion <9 mm at the intended grip for the Realistic observer, including crouch. The first review exposed an oversized drum obscuring the face and inverted end label, corrected in the later runs. Classic preserved, including the head occasionally hiding a teammate's drum.
 - `--sound=portage` clasp rendered 18.176 s of real stereo output at 48 kHz, −27.6 LUFS, −10.7 dBTP, no missing samples, trips or clips, left drum 7.09 dB / right pin 7.29 dB stronger on the expected side. Typecheck, chapter 5/6 contracts, all 779 model builds and check-sound passed. Static manifest and visibility rebake remain queued for the full map pass.
 
+
+## 18:20 UTC · Carry zones on the authored surface
+
+- Replaced the flat fill with edge paint, corner castings, inset reflectors, optical wash, inward-facing arrows and numbered markings inside the authored rectangles. Deduplicate the coincident toll gates. Mesh ownership ends with the quest entity. No collision or Area changes.
+- Inspected drive6-4, drive6-7 and the relay3 mixed-preset test. Verified 4, 5, 7 and 99 in Node, including equality of single and double toll footprints. Corrected the initial chevron direction after review.
+
