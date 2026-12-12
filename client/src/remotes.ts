@@ -776,7 +776,15 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       patient ? patient.y - m.y : undefined,
     );
     legs.help = aid ? m.care : undefined;
-    legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
+    legs.update(
+      (m.anim & ANIM.CROUCH) !== 0 && !riding,
+      m.x - px,
+      m.z - pz,
+      m.ry,
+      dt,
+      undefined,
+      m.pace,
+    );
     m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
   }
   // A reflection shares its pose, action timing and hand targets with teammates.

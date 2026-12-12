@@ -260,6 +260,7 @@ function figure(key: string, look: ChibiLook) {
       query.get('speed') ?? (pose === 'run' ? 4.23 : pose === 'shuffle' ? 0.815 : 0),
     );
     const aux = Number(query.get('aux') ?? 0);
+    const travel = Number(query.get('travel') ?? 0);
     if (look.zombie === 'nurse') {
       for (const [i, b] of bagModels().entries()) {
         if ((aux >> 4) & (1 << i)) continue;
@@ -274,7 +275,13 @@ function figure(key: string, look: ChibiLook) {
     }
     const advance = (time: number, dt: number) => {
       if (dt <= 0) return;
-      item.motion?.update(crouch, 0, -speed * dt, 0, dt);
+      item.motion?.update(
+        crouch,
+        Math.sin(travel) * speed * dt,
+        -Math.cos(travel) * speed * dt,
+        0,
+        dt,
+      );
       item.animate(pose, time, dt, aux);
     };
     for (let i = 67; i >= 0; i--) advance(view.time - i / 60, 1 / 60);

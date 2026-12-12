@@ -265,7 +265,11 @@ try {
         // Sample the very same transforms uploaded to the shader over
         // multiple rendered frames. Record one other exposure for inspection.
         const samples: { time: number; parts: number[] }[] = [];
-        for (let i = 0; i < 8; i++) {
+        const count = Math.min(60, Math.max(2, Number(opt('samples', '8'))));
+        const skip = Math.min(30, Math.max(1, Number(opt('advance', '3'))));
+        for (let i = 0; i < count; i++) {
+          if (i && args.includes('--exposures'))
+            await capture(id + '-v' + i, await page.eval('({...__studio.view})'));
           samples.push(
             await page.eval(`(()=>{
             const a=__studio.actor;
@@ -274,7 +278,7 @@ try {
             return {time:__studio.view.time,parts:Array.from(p)};
           })()`),
           );
-          await page.eval('__studio.advance(3)');
+          await page.eval('__studio.advance(' + skip + ')');
           await next(2);
         }
         const first = samples[0].parts;

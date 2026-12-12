@@ -1,6 +1,7 @@
 // One stride clock shared by sounds, the shoulder and the observer.
 // All translations are cosmetic metres in the eye frame. The game keeps
 // its authoritative eye, aim direction and player motion.
+import { stepLength } from './stride';
 import { PLAYER } from '../../../shared/constants';
 
 const { abs, min, max, PI, exp, sin, cos, hypot } = Math;
@@ -14,8 +15,14 @@ export class Pace {
   speed = 0;
   side = 0;
   surge = 0;
+  // Step length follows mean speed. Interpolation after each 15 Hz
+  // snapshot compresses travel into the first few frames. Only distance,
+  // not the apparent velocity of a single frame, should drive phase.
+  spacing = 0;
+  private mean = 0;
   private rest = 0;
   reset() {
+    this.spacing = 0;
     this.distance = this.count = this.rest = this.speed = this.surge = this.side = 0;
     this.phase = 0.568;
   }
@@ -34,6 +41,7 @@ export class Pace {
     const d = dist > dt * 12 || !ground ? 0 : min(dist, dt * limit);
     if (dt <= 0 || d < dt * 0.28) {
       if ((this.rest += dt) > 0.24) {
+        this.spacing = 0;
         this.phase = 0.568;
         this.distance = 0;
       }
@@ -43,10 +51,11 @@ export class Pace {
     const v = (this.speed = d / dt);
     this.side = ((cos(yaw) * dx - sin(yaw) * dz) * v) / dist;
     this.surge = ((-sin(yaw) * dx - cos(yaw) * dz) * v) / dist;
-    const stride =
-      (0.575 + min(v, 6.7) * 0.198) * (crouched ? 0.826 : 1) * (1 - (0.104 * abs(this.side)) / v);
+    this.mean += (v - this.mean) * (this.spacing ? 1 - exp(-dt * 10.56) : 1);
+    const stride = stepLength(this.mean, Number(crouched), this.side / v);
+    this.spacing += (stride - this.spacing) * (this.spacing ? 1 - exp(-dt * 5.17) : 1);
     this.distance += d;
-    this.phase += d / stride;
+    this.phase += d / this.spacing;
     if (this.phase >= 1) {
       this.phase %= 1;
       this.distance = 0;

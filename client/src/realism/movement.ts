@@ -4,7 +4,9 @@ import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
-import { quatXYZ } from '../geo';
+import { Stride, stepLength, heelHeight } from './stride';
+import type { Pace } from './carriage';
+import { quatXYZ, quatYXZ } from '../geo';
 import {
   B,
   BONES,
@@ -132,7 +134,8 @@ export class Movement {
   private cadence = 0;
   private stride = 0;
   private cycle = 0.18;
-  private crouchKnee = 0;
+  private readonly path = new Stride();
+  private stepClock?: Pace;
   private energy = 0;
   private closed = 0;
   private planted = false;
@@ -141,14 +144,11 @@ export class Movement {
   private prone = 0;
   private grip = 0;
   private dying = false;
-  private last = 0;
   private phase = 0;
   private timer = 0;
   private state: Pose = 'idle';
   private lastStep = 0;
-  private busyWalk = false;
   private effort = 0;
-  private angles = 0;
   private aim = 0;
   private decay = 0;
   private hitAge = 1;
@@ -201,11 +201,21 @@ export class Movement {
         0;
     this.cycle = 0.18;
     this.state = 'idle';
-    this.dying = this.planted = this.tracked = this.busyWalk = false;
+    this.dying = this.planted = this.tracked = false;
+    this.stepClock = undefined;
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
-  update(crouched: boolean, dx: number, dz: number, yaw: number, dt: number, gait?: Pose) {
+  update(
+    crouched: boolean,
+    dx: number,
+    dz: number,
+    yaw: number,
+    dt: number,
+    gait?: Pose,
+    clock?: Pace,
+  ) {
+    this.stepClock = clock;
     const k = 1 - exp(-17 * dt);
     this.weight += ((crouched ? 1 : 0) - this.weight) * k;
     if (this.weight < 0.0008) this.weight = 0;
@@ -237,8 +247,7 @@ export class Movement {
   private footfall(k: number, dragging: boolean, distance: number) {
     const drive = ease((this.cadence - 0.46) / 3.62) * (1 - this.weight * 0.68);
     this.energy += ((dragging ? 0.1 : drive) - this.energy) * k;
-    const stepLength =
-      (0.722 + 1.532 * this.energy) * (1 - 0.26 * this.weight) * (1 - 0.17 * abs(this.travelX));
+    const base = 2 * stepLength(this.cadence, this.weight, this.travelX);
     const z = this.person.look.zombie;
     const gaitScale =
       z === 'leaper'
@@ -252,7 +261,14 @@ export class Movement {
               : z === 'walker'
                 ? 1 + 0.085 * sin(this.person.seed * 4.578)
                 : 1;
-    this.stride = stepLength * gaitScale;
+    const target = base * gaitScale;
+    this.stride += (target - this.stride) * (this.stride ? k * 0.481 : 1);
+    const clock = this.stepClock;
+    if (clock && clock.speed > 0) {
+      this.cycle = clock.wave / tau;
+      this.stride = clock.spacing * 2;
+      return false;
+    }
     const next = this.cycle + distance / this.stride;
     const plant = Math.floor(next * 2) !== Math.floor(this.cycle * 2);
     this.cycle = next % 1;
@@ -369,7 +385,15 @@ export class Movement {
     const force = this.dying ? 0 : this.impulse * (1 - 0.42 * this.high);
     const dx = this.forceX * force,
       dz = this.forceZ * force;
-    const stoop = (ill ? 0.179 : 0.061) + 0.66 * bow + 0.091 * crouch - 0.042 * hit - 0.169 * dz;
+    const ready = this.handles || ill ? 0 : this.grip * ground * (1 - seat) * (1 - knee);
+    const stoop =
+      (ill ? 0.179 : 0.061) +
+      0.66 * bow +
+      0.091 * crouch -
+      0.042 * hit -
+      0.169 * dz +
+      ready * (0.108 - 0.061 * crouch) +
+      0.073 * energy * max(0, -this.travelZ);
     const bend =
       work?.bend ?? lerp(lerp(stoop, 0.62, recovering), this.lastSupport?.bend ?? 0, returnMix);
     const angle = bend * ground * (this.dying ? 0.14 : 1);
@@ -383,12 +407,18 @@ export class Movement {
         : (this.gear && !this.vertical && this.gear.support > 0 ? -0.248 : -0.094) * this.grip);
     const roll =
       (p.bodyZ * 0.73 - dx * 0.176 + p.rootZ * 0.21 + sway * 1.09 + 0.019 * cos(t * 1.18)) * ground;
-    const stepBounce = (-0.034 * energy - 0.022 * cos(2 * stride + 1.04)) * gait;
+    this.path.prepare(this.stride, energy, crouch, this.travelX, this.travelZ);
+    const stepBounce = -this.path.compression(this.cycle) * gait * (1 - 0.593 * crouch);
     const low = clamp((1 - p.squash) * 0.58, -0.036, 0.129);
     const drop = ill ? 0.028 : 0.016;
     const pelvis = n[B.pelvis];
     const spine = n[B.spine];
-    let root = HIP_H - (drop + 0.011 + 0.319 * crouch + low) * ground + stepBounce + 0.23 * bob;
+    let root =
+      HIP_H -
+      (drop + 0.011 + 0.319 * crouch + low) * ground +
+      stepBounce +
+      (0.23 - 0.214 * gait) * bob -
+      0.012 * ready;
     root =
       work?.height ?? lerp(lerp(root, 0.36, recovering), this.lastSupport?.height ?? 0, returnMix);
     if (sit) root = 0.147;
@@ -397,7 +427,7 @@ export class Movement {
     root = lerp(root, 0.515, seat);
     const supported = ease(this.sitBack);
     root = lerp(root, 0.146 + breath * 0.41, supported);
-    const leanBack = clamp(0.26 * angle, -0.052, 0.089);
+    const leanBack = clamp((0.178 - 0.182 * gait) * angle, -0.052, 0.084);
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     zhip = work?.hip ?? lerp(lerp(zhip, -0.051, recovering), this.lastSupport?.hip ?? 0, returnMix);
     if (sit) zhip = 0.073;
@@ -509,24 +539,25 @@ export class Movement {
     const ill = this.person.infected;
     const a = right ? p.legR : p.legL;
     const offset = (cycle + (right ? 0.5 : 0)) % 1;
-    const duty = 0.559 - 0.219 * energy;
-    const stance = offset < duty;
-    const pass = clamp((offset - duty) / (1 - duty));
-    const along = stance ? 0.5 - offset / duty : ease(pass) - 0.5;
-    const swing = sin(PI * pass);
-    const step = min(0.615, this.stride * duty) * (1 - 0.21 * abs(this.travelX));
-    const toe = swing * gait * ((0.1 + 0.3 * energy) * -cos(pass * PI) - 0.17 * energy);
-    const lift = swing * gait * (0.069 + 0.172 * energy);
     const kind = this.person.look.zombie;
-    const limp = ill && right ? (kind === 'walker' ? 0.774 : kind === 'puffer' ? 0.676 : 0.922) : 1;
-    const wide = 0.035 + 0.051 * weight + 0.049 * clamp(p.legZ * 2.7) + 0.023 * energy;
-    const lead = s * 0.085 * (1 - 0.93 * gait) + 0.036 * weight;
+    const limp = ill && right ? (kind === 'walker' ? 0.677 : kind === 'puffer' ? 0.596 : 0.911) : 1;
+    const path = this.path;
+    path.leg(offset, limp);
+    const toe = path.pitch,
+      lift = path.lift * gait;
+    const side = abs(this.travelX);
+    const open = 0.035 + 0.051 * weight + 0.049 * clamp(p.legZ * 2.7);
+    const wide = open * (1 - 0.57 * gait) + 0.026 * side;
+    const lead = s * (0.107 * (1 - gait) + 0.086 * side) + 0.039 * weight;
+    const yaw =
+      -s * (0.138 + 0.151 * weight + 0.076 * sin(t * 0.5) * this.effort) * (1 - 0.72 * gait) -
+      this.travelX * 0.387;
     const o = arm;
     n[B.pelvis].getLocalTransform().transformPoint(v.set(s * frame.hip, 0, 0), o);
     end.set(
-      s * (frame.hip + wide) + along * step * this.travelX * limp,
-      ANKLE + lift * limp,
-      lead + along * step * this.travelZ * limp,
+      s * (frame.hip + wide) + path.step * this.travelX + path.shift * sin(yaw),
+      heelHeight(toe) + lift,
+      lead + path.step * this.travelZ + path.shift * cos(yaw),
     );
     pole.set(s * (0.215 + weight * 0.33), 0, -1);
     if (sit) end.set(s * 0.213, ANKLE, -0.372);
@@ -541,10 +572,7 @@ export class Movement {
           o.z - sqrt(max(0.001, THIGH * THIGH - min(0.313, o.y - height) ** 2 - dx * dx));
         // Project the lower welt and the swept-up toe of boot() to
         // find the lowest support as the foot rolls off the heel.
-        const roll = 1.081 * kneel,
-          cc = cos(roll),
-          ss = sin(roll);
-        const heel = max(ANKLE * cc + 0.118 * ss, 0.056 * cc + 0.146 * ss, 0.05 * cc + 0.164 * ss);
+        const heel = heelHeight(-1.081 * kneel);
 
         const back = sqrt(SHIN * SHIN - (heel - height) ** 2 - 0.035 ** 2);
         end.lerp(end, v.set(o.x + dx + 0.035, heel, kneeZ + back), kneel);
@@ -588,12 +616,10 @@ export class Movement {
       pole.lerp(pole, v.set(s * (right ? 0.81 : 0.39), 1, -0.27), supported);
     }
     twoLink(thigh, shin, boot, o, end, pole, THIGH, SHIN);
-    turn(
-      boot,
-      toe - (right ? 1.081 : 0) * kneel + 0.39 * a * prone + (right ? 1.22 : 0.138) * supported,
-      -s * (0.128 + 0.14 * weight + 0.082 * sin(t * 0.5) * this.effort),
-      -0.062 * s * lift,
-    );
+    const pitch =
+      toe - (right ? 1.081 : 0) * kneel + 0.39 * a * prone + (right ? 1.22 : 0.138) * supported;
+    if (supported || kneel || prone || this.dying) turn(boot, pitch, yaw, -0.062 * s * lift);
+    else boot.setLocalRotation(quatYXZ(pitch, yaw, -0.062 * s * lift, q));
   }
   private arm(s: number, p: Target, bob: number) {
     let target = false;
