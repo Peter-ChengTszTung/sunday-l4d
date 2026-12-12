@@ -123,12 +123,15 @@ export async function cooperative(
   stairs = false,
   press = false,
   stage = '',
+  dir = '',
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
   const team = [a, b];
   const both = <T>(f: (p: Player) => Promise<T>) => Promise.all(team.map(f));
   const shot = (id: string) => both((p) => p.shot(id));
+  if (['carousel', 'tram', 'monorail'].includes(stage))
+    return (await import('./live-ride')).liveRide(a, b, url, query, expected, stage, dir);
   if (stage === 'ride') return (await import('./skyride')).skyride(a, b, url, query, expected);
   const code = await a.start(url, query);
   assert.match(code, /^[A-Z0-9]+$/);

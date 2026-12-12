@@ -1,3 +1,4 @@
+import { spindles, yoke } from '../client/src/blueprints/gallopers';
 import { gondola, rim } from '../client/src/blueprints/promenade';
 import { VEHICLES } from '../shared/quests';
 import { convoy, paddle } from '../client/src/realism/convoy';
@@ -141,6 +142,14 @@ const record = (id: string, path: string, role: string, technical: unknown) => {
     verification: { technical_checks_passed: true },
   });
 };
+record('gallopers', 'client/src/blueprints/gallopers.ts', 'ride', {
+  columns: verify('columns', spindles(), { strict: true, maxTris: 6000 }),
+  horses: [0, 1].map((i) => {
+    const group = verify('gallopers ' + i, yoke(i), { strict: true, maxTris: 19800 });
+    assert(group.bounds[0][1] + 1.539 - 0.174 > 0.415 && group.bounds[1][1] + 1.539 + 0.174 < 3.21);
+    return group;
+  }),
+});
 record('wheel', 'client/src/blueprints/promenade.ts', 'ride', {
   rim: verify('sky wheel', rim(8.5), { strict: true, maxTris: 19000 }),
   cabins: Array.from({ length: 12 }, (_, i) =>

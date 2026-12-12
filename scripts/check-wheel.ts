@@ -68,3 +68,44 @@ for (const index of [...CHAPTERS.map((_, i) => i), 99]) {
   }
 }
 assert(found > 0);
+
+import { FairClock } from '../client/src/realism/fair-clock';
+import { register, roll } from '../client/src/sound/organ';
+for (const hz of [24, 30, 60, 90, 144]) {
+  const clock = new FairClock(60);
+  const heard = new Set<number>();
+  let count = 0,
+    turn = 0,
+    low = 1,
+    high = -1;
+  for (let j = 0; j < 60 * hz; j++) {
+    const dt = 1 / hz;
+    clock.advance(dt, true, false, 60 - Math.floor(j * dt));
+    const beat = clock.beat;
+    if (beat >= 0) {
+      assert(!heard.has(beat));
+      heard.add(beat);
+      roll(beat, (step, volume, at) => {
+        const { name, speed } = register(step);
+        assert(speed > 0.321 && speed < 2.68 && volume <= 0.12 && at <= 0.05);
+        assert(
+          Math.abs((name === 'piccolo' ? 440 : 220) * speed - 220 * 2 ** (step / 12)) < 0.0001,
+        );
+        count++;
+      });
+    }
+    assert(clock.angle >= turn);
+    turn = clock.angle;
+    low = Math.min(low, clock.lift);
+    high = Math.max(high, clock.lift);
+  }
+  console.log(hz, 'Hz', heard.size, 'slots', count, 'notes', turn.toFixed(2), 'degrees');
+  assert.equal(heard.size, 240);
+  assert(low < -0.173 && high > 0.173);
+  clock.advance(0.1, false, true, -1);
+  assert(clock.angle > turn && clock.beat === -1);
+  clock.advance(0.1, false, false, -1);
+  assert.equal(clock.angle, 0);
+  clock.advance(0.1, true, false, 27);
+  assert.equal(clock.beat, 132);
+}

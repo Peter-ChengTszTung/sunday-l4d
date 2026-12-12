@@ -1862,54 +1862,6 @@ export function drawPropLook(
       B(0x5a3e28, 0, ph - 0.16, 0, rPost * 2.7, 0.28, rPost * 2.7, 'box', 0.02);
       return true;
     }
-    case 'carousel': {
-      // Tiered cream/rose carousel platform, fluted center column, miniature Snoozle figures on brass poles, circus canopy.
-      const R = Math.min(wid, len) * 0.48;
-      C(0xfff3b0, 0, 0.14, 0, R, 0.28, 'smooth');
-      C(0xf08fb2, 0, 0.34, 0, R * 0.92, 0.16, 'smooth');
-      // Fluted central core column
-      C(0xf4f0ff, 0, 1.9, 0, Math.max(0.45, R * 0.24), 3.1, 'smooth');
-      C(0xf08fb2, 0, 0.75, 0, Math.max(0.52, R * 0.28), 0.35, 'smooth');
-      C(0xffd43b, 0, 3.15, 0, Math.max(0.52, R * 0.28), 0.24, 'smooth');
-      // 6 (or 10 on large hero carousels) brass poles with alternating miniature sheep & yellow ducks
-      const count = R > 4 ? 10 : 6,
-        pr = R * 0.72;
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2,
-          px = Math.cos(a) * pr,
-          pz = Math.sin(a) * pr,
-          bob = (i % 2) * 0.24;
-        rod(BRASS, [px, 0.42, pz], [px, 3.35, pz], 0.045, 'smooth');
-        if (i % 2 === 0) {
-          E(0xf4f0ff, px, 1.25 + bob, pz, 0.3, 0.24, 0.38, 'smooth');
-          E(0xcdb8ff, px, 1.56 + bob, pz - 0.22, 0.18, 0.18, 0.18, 'smooth');
-        } else {
-          E(0xffd43b, px, 1.25 + bob, pz, 0.28, 0.22, 0.36, 'smooth');
-          E(0xff7a1a, px, 1.48 + bob, pz - 0.32, 0.14, 0.07, 0.14, 'none');
-        }
-      }
-      // Scalloped tent canopy & marquee lights
-      C(0xf08fb2, 0, 3.45, 0, R * 0.98, 0.32, 'smooth');
-      b.add(cone, 0xfff3b0, at(trs(0, 4.15, 0, 0, 0, 0, R * 1.02, 1.15, R * 1.02)), 'smooth', 0.02);
-      b.add(
-        cone,
-        0xf08fb2,
-        at(trs(0, 4.25, 0, 0, Math.PI / 6, 0, R * 0.72, 1.05, R * 0.72)),
-        'none',
-      );
-      C(0xffd43b, 0, 4.95, 0, 0.12, 0.5, 'smooth');
-      const bulbs = R > 4 ? 12 : 8;
-      for (let i = 0; i < bulbs; i++) {
-        const a = (i / bulbs) * Math.PI * 2;
-        lit(
-          ball,
-          i % 2 ? 0xfff3b0 : 0xffd6e3,
-          trs(Math.cos(a) * R * 0.95, 3.46, Math.sin(a) * R * 0.95, 0, 0, 0, 0.09, 0.09, 0.09),
-        );
-      }
-      halo(0, 3.6, 0, R * 1.4, 0xffd6e3, night * 0.6 + 0.3);
-      return true;
-    }
     case 'mirror': {
       // Opaque framed silver-blue funhouse mirror panel with diagonal white sheen and pink/gold marquee crest.
       const w = Math.max(0.5, wid - 0.08),

@@ -176,6 +176,7 @@ try {
         args.includes('--traverse'),
         args.includes('--press'),
         opt('stage'),
+        dir,
       );
     } finally {
       await peer.close();

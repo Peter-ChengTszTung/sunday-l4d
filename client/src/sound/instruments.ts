@@ -97,6 +97,8 @@ export const timbres = {
   rasp: [0.841, 2, 171],
   swell: [2.847, 2, 35],
   heart: [0.466, 4, 34],
+  pipe: [0.527, 3, 79],
+  piccolo: [0.527, 3, 147],
 } as const;
 export type Instrument = keyof typeof timbres;
 
@@ -131,6 +133,34 @@ export function instrument(id: Instrument): Recipe {
     drive: 1.21,
     render(t, index) {
       switch (id) {
+        case 'pipe':
+        case 'piccolo': {
+          // Air rises after the leather valve clicks. Unequal lengths
+          // and leaky seals blur the tuning of the two ranks.
+          const a = t.range(0.96, 1.04),
+            f = (id === 'piccolo' ? 440 : 220) * t.range(0.9965, 1.0035);
+          const jet = new Band().set(f * 4.2, 1.87);
+          let phase = 0;
+          for (let j = 0; j < t.pcm.length; j++) {
+            const v = j / rate;
+            const envelope =
+              clip(v / 0.051) ** 0.66 * clip((0.483 - 0.027 * index - v) / 0.101) ** 1.4;
+            const flutter = 0.00201 * sin(v * 28.1) + 0.00277 * sin(v * 19.67);
+            phase +=
+              (tau * f * (1 - 0.053 * exp(-v * 51) + flutter - 0.013 * (1 - envelope))) / rate;
+            const reed =
+              0.423 * sin(phase) +
+              0.114 * sin(2 * phase + 0.3) * a +
+              0.11 * sin(3 * phase + 0.5) +
+              0.057 * sin(5 * phase) +
+              0.026 * sin(8 * phase + 1.08);
+            t.pcm[j] += envelope * (reed + 0.022 * jet.tick(t.random() - 0.5) * jet.scale());
+          }
+          t.dust(0.001, 0.153, 0.062, 2446, 2, 0.003, 1543);
+          t.modes(0.002, 0.056, 0.059, [414, 721, 1649]);
+          t.dust(0.318, 0.109, 0.027, 1269, 1, 0.002, 791);
+          break;
+        }
         case 'bow':
           string(t, 110, 1.719, 'bow');
           string(t, index ? 109.36 : 110.79, 1.086, 'bow', 0.122);

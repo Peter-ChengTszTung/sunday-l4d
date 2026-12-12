@@ -1,3 +1,4 @@
+import { register, roll } from './sound/organ';
 // All sound is synthesised with WebAudio — no asset files to ship.
 //
 // The mix has separate effects, environmental, music, radio and UI trims.
@@ -2706,6 +2707,17 @@ export class Sfx {
         );
       this.tone('square', 118, 118, 0.09, 0.01, 1.4, 0.35);
       this.tone('square', 236, 236, 0.04, 0.01, 1.4, 0.35);
+    });
+  }
+  /** Short notes through the moving player's ordinary positional bus.
+   * No long-running source to survive a bridge reset or a chapter change. */
+  organ(x: number, z: number, beat: number) {
+    this.emit([x, z], { reach: 3.1, wet: 0.39, jit: 0.003 }, () => {
+      roll(beat, (step, vol, at) => {
+        const { name, speed } = register(step);
+        this.sample(instrument(name), vol, at, speed, undefined, beat % 3);
+      });
+      if (beat % 6 === 0) this.sample(gesture('latch'), 0.061, 0, 0.623);
     });
   }
   /** Heritage tram bell: a bright double clang. */

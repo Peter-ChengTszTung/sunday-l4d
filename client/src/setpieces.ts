@@ -1,3 +1,5 @@
+import { spindles, yoke } from './blueprints/gallopers';
+import { FairClock } from './realism/fair-clock';
 import { railBase } from './blueprints/bogie';
 import { shuttle, yawOf } from './blueprints/transit';
 import type { World } from './world';
@@ -8,7 +10,7 @@ import { bulbs as festivalLamps } from './blueprints/festival';
 //   lift: floor indicator over the nearest lift door counts down and faults when complete.
 //   tram / monorail: nearest carriage powers up headlamps, cabin lights and roof sparks.
 //   float: parade float festoon lights blink and celebrate as it clears.
-//   carousel: canopy marquee & ring spin during its cue.
+//   carousel: the organ and both yokes follow the shared hold.
 //   ferris: occupied basket and spectator view track the existing ride.
 import { gondola, rim, suspension } from './blueprints/promenade';
 import { WheelClock } from './realism/wheel-clock';
@@ -34,7 +36,14 @@ import type { FX } from './fx';
 
 export interface SetPieces {
   /** `step`: the quest step on now; `hold`: a holdout is running; `qx`: optional SnapMsg.qx state ([st, p] for ride). */
-  update(t: number, dt: number, step: number, hold: boolean, qx?: number[] | null): void;
+  update(
+    t: number,
+    dt: number,
+    step: number,
+    hold: boolean,
+    qx?: number[] | null,
+    remaining?: number,
+  ): void;
   dispose(): void;
 }
 
@@ -92,6 +101,7 @@ export function buildSetPieces(
     step: number,
     hold: boolean,
     qx?: number[] | null,
+    remaining?: number,
   ) => void)[] = [];
 
   def.steps.forEach((s, i) => {
@@ -278,58 +288,43 @@ export function buildSetPieces(
     };
   }
 
-  /** Carousel spinning marquee lights & pastel sparkles while active. */
+  /** The operator tag promises music while the bridge lowers. The two
+   * banks rise on their poles, then coast gradually once it is down. */
   function carouselPiece(i: number, lx: number, lz: number) {
-    const props = def.props.filter((p) => p.look === 'carousel');
-    const mid = (p: (typeof props)[number]) => [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
-    const p = props.sort(
-      (a, b) =>
-        Math.hypot(mid(a)[0] - lx, mid(a)[1] - lz) - Math.hypot(mid(b)[0] - lx, mid(b)[1] - lz),
-    )[0];
+    const mid = (p: (typeof def.props)[number]) =>
+      [(p.x + 0.5 * p.w) * T, (p.z + 0.5 * p.d) * T] as const;
+    const d = (p: (typeof def.props)[number]) => Math.hypot(mid(p)[0] - lx, mid(p)[1] - lz);
+    const p = def.props.filter((p) => p.look === 'carousel').sort((a, b) => d(a) - d(b))[0];
     if (!p) return () => {};
     const [cx, cz] = mid(p),
-      base = (p.lv ?? 0) * STOREY,
-      R = Math.min(p.w, p.d) * T * 0.48;
-    const ringPivot = new pc.Entity('carousel-cue');
-    ringPivot.setPosition(cx, base + 3.45, cz);
-    root.addChild(ringPivot);
-    const flags: pc.Entity[] = [];
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      const e = meshEntity(
-        boxMesh(trs(Math.cos(a) * R * 0.98, 0, Math.sin(a) * R * 0.98, 0, -a, 0, 0.24, 0.24, 0.1)),
-        unlit(k % 2 ? 0xffd43b : 0xf08fb2),
-      );
-      ringPivot.addChild(e);
-      flags.push(e);
-    }
-    let ang = 0,
-      moteT = 0;
-    return (t: number, dt: number, step: number, hold: boolean) => {
-      const active = step === i && hold;
-      if (active) ang = (ang + dt * 52) % 360;
-      else if (step > i) ang = (ang + dt * 16) % 360;
-      ringPivot.setLocalEulerAngles(0, ang, 0);
-      for (let k = 0; k < flags.length; k++)
-        setTint(
-          flags[k],
-          active && Math.floor(t * 8 + k) % 2 === 0 ? 0xffffff : k % 2 ? 0xffd43b : 0xf08fb2,
-        );
-      if (!active) return;
-      if ((moteT -= dt) <= 0) {
-        moteT = 0.55;
-        const a = Math.random() * Math.PI * 2;
-        fx.burst(
-          { x: cx + Math.cos(a) * R * 0.7, y: base + 1.8, z: cz + Math.sin(a) * R * 0.7 },
-          0xffd6e3,
-          4,
-          2.6,
-          0.11,
-          true,
-          0.35,
-          1,
-        );
-      }
+      base = (p.lv ?? 0) * STOREY;
+    const clock = new FairClock(def.steps[i].hold ?? 60);
+    const wheel = meshEntity(
+      toMesh(device, spindles(), false),
+      toonMat,
+      undefined,
+      'carousel-drive',
+    );
+    root.addChild(wheel);
+    wheel.setLocalPosition(cx, base, cz);
+    const horses = [0, 1].map((k) => {
+      const row = meshEntity(toMesh(device, yoke(k), false), toonMat, undefined, 'gallopers-' + k);
+      wheel.addChild(row);
+      return row;
+    });
+    return (
+      _t: number,
+      dt: number,
+      step: number,
+      hold: boolean,
+      _qx?: number[] | null,
+      remaining?: number,
+    ) => {
+      clock.advance(dt, step === i && hold, step > i, remaining);
+      wheel.setLocalEulerAngles(0, clock.angle % 360, 0);
+      horses[0].setLocalPosition(0, 1.539 + clock.lift, 0);
+      horses[1].setLocalPosition(0, 1.539 - clock.lift, 0);
+      if (clock.beat >= 0) sfx.at(base + 1.86).organ(cx, cz, clock.beat);
     };
   }
 
@@ -369,8 +364,8 @@ export function buildSetPieces(
   }
 
   return {
-    update(t, dt, step, hold, qx) {
-      for (const f of pieces) f(t, dt, step, hold, qx);
+    update(t, dt, step, hold, qx, remaining) {
+      for (const f of pieces) f(t, dt, step, hold, qx, remaining);
     },
     dispose() {
       station();
