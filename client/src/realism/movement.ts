@@ -4,6 +4,7 @@ import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
 import { grasp, type GripTarget } from './grasp';
 import { Hoist } from './hoist';
+import { Ends } from './ends';
 import { Attention } from './attention';
 import { Jostle } from './jostle';
 import type { Measurements } from './identity';
@@ -156,6 +157,7 @@ export class Movement {
   private stepClock?: Pace;
   private energy = 0;
   readonly expression = new Attention();
+  private readonly ends?: Ends;
   private closed = 0;
   private planted = false;
   private tracked = false;
@@ -190,6 +192,7 @@ export class Movement {
     readonly joints: GraphNode[],
   ) {
     this.person = casting(look);
+    if (look.style === 'bob' || look.style === 'mess') this.ends = new Ends();
     if (look.zombie === 'brute') this.hoist = new Hoist();
     if (look.zombie === 'walker') this.jostle = new Jostle();
     if (look.zombie === 'walker' && look.extra) this.pursuit = new Pursuit(look.extra);
@@ -231,6 +234,7 @@ export class Movement {
     this.pursuit?.reset();
     this.hoist?.reset();
     this.expression.reset();
+    this.ends?.reset();
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
@@ -254,6 +258,7 @@ export class Movement {
     const scale = live ? min(1, speed / 0.39) / dist : 0;
     const c = cos(yaw),
       s = sin(yaw);
+    this.ends?.facing(c, s);
     this.travelX += ((c * dx - s * dz) * scale - this.travelX) * k;
     this.travelZ += ((s * dx + c * dz) * scale - this.travelZ) * k;
     this.cadence += ((live ? speed : 0) - this.cadence) * (1 - exp(-9 * dt));
@@ -565,6 +570,7 @@ export class Movement {
       sy = scale * (this.build?.length ?? 1),
       sz = scale * (this.build?.bridge ?? 1);
     head.setLocalScale(sx, sy, sz);
+    this.ends?.pose(head, n[B.ends], this.carryDt);
     // Close the lash line about the eyelid crease, and rotate the jaw
     // independently about the ear in gasps, attacks and breathing.
     const lid = n[B.lid],

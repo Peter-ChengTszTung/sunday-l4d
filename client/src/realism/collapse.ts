@@ -381,6 +381,12 @@ export class Collapse {
     head.setLocalRotation(skull);
     const scale = this.motion.frame.head;
     head.setLocalScale(scale, scale, scale);
+    // Settle the free hair with the fallen head, independent of its
+    // last upright spring pose and the recycled character's next pose.
+    const hair = n[B.ends];
+    hair.setLocalPosition(local);
+    hair.setLocalRotation(skull);
+    hair.setLocalScale(scale, scale, scale);
     const brow = n[B.brow];
     brow.setLocalPosition(local);
     brow.setLocalRotation(skull);

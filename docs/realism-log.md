@@ -1271,3 +1271,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Needle, gusset, button and clasp studies revealed projected stains jumping across the shoulders, a swollen elbow and visible skin crossing the glove closure. Compared the same poses under side light and a teammate torch. Filtered the twill, wrapped yarn around the limbs and used two continuous grain fields for the nap. Rain absorbs into exposed fabric. Restricted that material path to skinned actors.
 - Added directed folds, elastic, seams, a doubled elbow and a sewn harbour emblem. Kept one body draw. Reused the first-person compression wrap on the remote forearm. The model audit caught a degenerate pole in the embroidery. Changed to a square-to-disc mapping and passed all 866 models. Inspected reload keyframes and a live Sharp/Realistic pair (tailor5). The join can still intersect at extreme wrist angles.
 
+
+## 23:58 UTC · The neck, nape and loose hair
+
+- Side-lit turns and rear views caught bright scalp through ears, a pinched lip and a dark join on the undercut. Recessed the temples, varied the edge locks, reworked the bridge from jaw through nape and compared sideLit0–3, backs0–2, flight1 and the torch studies. The hair still reads as bundles at close range.
+- The 23rd pose joint lets loose ends settle on a turn. Keeps the roots attached, costs 48 bytes in a full pose, handles frame hitches and resets with the actor. Measured 19 mm peak travel across 30/60/90/144 Hz, at most 0.12 mm divergence against the fastest sample. Checked 63,395 pose frames, 19,764 fall frames, 2,730 instanced crowd poses and all 866 catalogued models. Typecheck passed.
+- All eight Realistic visibility tables rebuilt. Both full culling checks underway. Stock survey found 740 stable names. No authored collision or motion changes.
+

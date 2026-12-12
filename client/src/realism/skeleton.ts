@@ -27,8 +27,9 @@ export const B = {
   loose: 19,
   brow: 20,
   gaze: 21,
+  ends: 22,
 } as const;
-export const BONES = 22;
+export const BONES = 23;
 export const HIP_H = 0.744;
 export const THIGH = 0.35;
 export const SHIN = 0.334;

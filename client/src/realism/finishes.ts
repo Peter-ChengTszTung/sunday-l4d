@@ -595,16 +595,18 @@ export const finishes = /* glsl */ `
         float key=dot(floor(vC.gb*255.+.5),vec2(256.,1.));
         vec3 pigment=vec3(floor(key/2048.),mod(floor(key/32.),64.),mod(key,32.))/vec3(31.,63.,31.);
         float off=fract(key*.3679);
-        float phase=vC.r+.0024*sin(dot(vBind,vec3(13.,161.,39.))+off*63.);
+        float phase=vC.r+.0073*sin(dot(vBind,vec3(47.,116.,51.))+off*63.);
+        phase+=.0043*sin(dot(vBind,vec3(124.,54.,107.))+off*122.);
         float w=length(across);
         float bundle=(sin(phase*28.+off*61.)+.63*cos(phase*41.-off*13.))*(1.-smoothstep(.058,.143,w));
         float hairs=(sin(phase*123.7+off*27.)+.69*sin(phase*86.+off*117.))*(1.-smoothstep(.012,.048,w));
         float strands=sin(phase*271.-off*37.)*(1.-smoothstep(.002,.021,w));
         float edge=smoothstep(.28,.49,abs(vC.r-.5))*(1.-smoothstep(.12,.64,w));
-        float variation=.165*bundle+.213*hairs+.18*strands-.36*edge;
-        dye=pigment*(.88+variation+.16*off);
+        float variation=.107*bundle+.186*hairs+.16*strands-.231*edge;
+        float wear=.91+.12*off+.043*sin(vBind.y*117.+off*47.);
+        dye=pigment*(wear+variation);
         dirt=0.;rough=.762-.171*variation;
-        ribbon=max(.0,.509+.93*variation);
+        ribbon=max(.0,.442+.81*variation);
         strength=.0;
         ao=.83+.15*ribbon;
       }else if(tag==${M.hair}.){

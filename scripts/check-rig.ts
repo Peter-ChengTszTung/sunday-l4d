@@ -2,6 +2,7 @@
 // offsets without a display or network. The companion studio renders inspect
 // lighting and silhouette in a hardware-backed web browser.
 import assert from 'node:assert/strict';
+import { Ends } from '../client/src/realism/ends';
 import { B, BONES, THIGH, SHIN, ANKLE } from '../client/src/realism/skeleton';
 import type { Pose } from '../client/src/chibi';
 import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
@@ -427,4 +428,62 @@ console.log(
     Math.max(maxLegError, maxArmError).toExponential(3) +
     ' m.',
 );
+
+// The hair follows a sudden turn with a bounded lag. The pivot remains
+// attached through non-uniform head scaling, pauses and pool reuse.
+{
+  const run = (hz: number) => {
+    const guide = new Ends(),
+      head = new GraphNode(),
+      ends = new GraphNode();
+    const reference = new Vec3(),
+      observed = new Vec3();
+    head.setLocalPosition(0, 1.291, -0.01);
+    head.setLocalScale(0.96, 0.929, 1.01);
+    const gap = (x: number, y: number, z: number) => {
+      head.getLocalTransform().transformPoint(reference.set(x, y, z), reference);
+      ends.getLocalTransform().transformPoint(observed.set(x, y, z), observed);
+      return reference.distance(observed);
+    };
+    const trace: number[] = [];
+    let peak = 0;
+    for (let i = 0; i <= hz; i++) {
+      const t = i / hz;
+      const yaw = Math.PI * 0.5 * (1 - Math.cos(Math.PI * Math.min(1, t / 0.25))) * 0.5;
+      head.setLocalEulerAngles(17 * Math.sin(2 * yaw), -6, 5);
+      guide.facing(Math.cos(yaw), Math.sin(yaw));
+      guide.pose(head, ends, 1 / hz);
+      const lag = gap(0, -0.012, 0.063);
+      assert(Number.isFinite(lag));
+      assert(gap(0, 0.097, 0) < 0.000002);
+      peak = Math.max(peak, lag);
+      if (!(i % (hz / 6))) trace.push(lag);
+    }
+    assert(peak > 0.006 && peak < 0.042);
+    assert(gap(0, -0.012, 0.063) < 0.00001);
+    head.setLocalEulerAngles(-34, 19, 7);
+    guide.pose(head, ends, 0.5);
+    assert(gap(0, -0.012, 0.063) < 0.000002);
+    guide.reset();
+    head.setLocalEulerAngles(22, -18, 0);
+    guide.pose(head, ends, 1 / hz);
+    assert(gap(0, -0.012, 0.063) < 0.000002);
+    return { peak, trace };
+  };
+  const baseline = run(144);
+  for (const hz of [30, 60, 90, 144]) {
+    const result = run(hz);
+    const drift = Math.max(...result.trace.map((v, i) => Math.abs(v - baseline.trace[i])));
+    console.log(
+      'Free ends',
+      hz,
+      'Hz',
+      Math.round(result.peak * 1000),
+      'mm peak',
+      (drift * 1000).toFixed(2),
+      'mm drift',
+    );
+    assert(drift < 0.004);
+  }
+}
 process.exit(0);

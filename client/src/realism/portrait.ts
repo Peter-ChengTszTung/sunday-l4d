@@ -71,6 +71,7 @@ const rim = (s: number) => 0.033 + pow(max(0, sin(s * PI)), 0.73);
 export class Skull {
   readonly f = new Forge();
   readonly layers: Layer[] = [];
+  mobileLocks?: [number, number];
   readonly shape: ReturnType<typeof landmarks>;
   readonly surface: number;
   readonly eyes: [number, number][] = [];
@@ -309,7 +310,20 @@ export class Skull {
             4.53 *
             bell((y - 45 - 1.76 * this.shape.cheek) / 5.72) *
             ease((this.shape.mouth - abs(loc[0])) / 9);
-        rgb = abs(t) < 1.48 ? this.complexion(loc[0], y) : tint(p.skin, 0.899);
+        const side = ease((abs(t) - 1.25) / 0.542);
+        rgb =
+          side === 1
+            ? tint(p.skin, 0.89)
+            : mixPaint(this.complexion(loc[0], y), tint(p.skin, 0.89), side);
+        // Recess the temporal surface underneath the ear canal. Without
+        // this relief a bit of the bright underlying scalp pokes through.
+        if (abs(t) > 1.1) {
+          const hollow = bell((loc[2] - 5) / 15.1) * bell((y - 89) / 17.77);
+          loc[0] -= Math.sign(t) * 4.31 * hollow;
+          const hollowShade = bell((loc[2] - 9) / 27.1) * bell((y - 88) / 28.2);
+          const nape = ease((abs(t) - 1.27) / 0.94) * 0.168 * bell((y - 52) / 25);
+          rgb = tint(rgb, 1 - 0.629 * hollow - 0.22 * hollowShade - nape);
+        }
         if (y > 161) rgb = tint(rgb, 1 - 0.14 * ease((y - 161) / 27));
         return loc;
       },
@@ -838,7 +852,7 @@ export class Skull {
             0.82 -
             0.83 * ease(v * 1.1) -
             0.62 * v ** 4 +
-            taper * (pad + 0.39 * (1 - v)) * p.lip;
+            taper * (pad + 0.39 * (1 - v)) * p.lip * (ill ? 1 : 0.741);
           if (v < 0.84) {
             const end = ease((v - 0.43) / 0.42);
             const edgeWeight = high ? 0 : 1;
@@ -896,7 +910,7 @@ export class Skull {
   ear(s: number) {
     const { f, p, near } = this;
     const skin = mixPaint(p.skin, 0x984438, p.infected ? 0.11 : 0.233);
-    const x0 = this.section(92)[0] - 1.19;
+    const x0 = this.section(92)[0] - 0.55;
     const scale = 0.89 + 0.099 * p.age + 0.049 * this.shape.alar;
     // Outer shell turns back toward the skull behind the helix. Carve
     // the concha, cymba and intertragic notch into the anterior surface.
@@ -924,7 +938,7 @@ export class Skull {
       const anti = spot(-10.47, -1.9 - 0.2 * y, 5.28, 5.66);
       const canal = spot(-2.79, -5.16, 5.14, 4.47);
       const relief =
-        3.26 * bridge +
+        3.43 * bridge +
         3.89 * ridge +
         3.19 * fork -
         1.92 * bowl +
@@ -949,8 +963,8 @@ export class Skull {
           10.6 + scale * (z + 0.217 * y - 0.23 * x),
         ] as V,
         tone:
-          0.893 -
-          0.311 * cavity -
+          0.868 -
+          0.259 * cavity -
           0.38 * canal -
           0.19 * notch -
           0.182 * bowl +

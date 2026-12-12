@@ -201,7 +201,10 @@ function scalp(sk: Skull) {
     61 * ease((abs(a) - 0.54) / 0.78) -
     (cropped && !port ? 3 : 16) * bell((abs(a) - 1.21) * 11) +
     11 * bell((abs(a) - 1.62) * 6) -
-    (sk.ill ? 56 : 66) * ease((abs(a) - 1.58) / 1.11);
+    (sk.ill ? 56 : 67) * ease((abs(a) - 1.58) / 1.11) -
+    (cropped && !p.infected ? 9.6 * bell((abs(a) - 1.58) / 0.29) : 0) +
+    (4.1 * sin(a * 9 + p.seed) + 3.39 * cos(a * 17.13) + 3.87 * sin(a * 5.17)) *
+      ease((abs(a) - 1.82) / 0.47);
   const port = cropped && p.look.zombie === 'walker';
   const poof = cropped ? (port ? 4.1 : 1.96) : coarse ? 9 : bob ? 8 : 5;
   const cap = (a: number, t: number, d = 0) => {
@@ -268,13 +271,17 @@ function scalp(sk: Skull) {
       const a = ((j - count * 0.5 + rnd() * 0.8) * tau) / count;
       const s = a < 0 ? -1 : 1;
       const fly = j % 3 === 1;
-      const dir = bun ? 0.52 * s : rag ? (rnd() - 0.5) * 0.91 : -0.48;
+      const dir = bun
+        ? 0.72 * s
+        : rag
+          ? (rnd() - 0.5) * 0.91
+          : -0.406 + 0.19 * sin(5 * a) + 0.122 * sin(19 * a);
       const tip = rnd() * (rag ? 24 : 12.8);
       const line: V[] = [];
       for (let m = 0; m < 8; m++) {
         const v = m / 7;
         const t = (1 - v) * (cropped && !port ? 0.42 : 0.92);
-        const theta = a + t * dir;
+        const theta = a + t * dir + 0.041 * sin(a * 14.73 + 5.14 * t) * sin(PI * t);
         const pt = cap(theta, t, 0.74 + 2.36 * sin(PI * v) + (rag ? rnd() * 2.5 : 0));
         // Feather the transition at the scalp. Let a few longer curls
         // cross the hairline instead of terminating every strip there.
@@ -289,11 +296,36 @@ function scalp(sk: Skull) {
       }
       lock(
         f,
-        tint(col, 0.7 + rnd() * 0.59),
+        tint(col, 0.724 + rnd() * 0.44),
         line,
-        fly ? 0.33 + rnd() * 0.44 : 1.51 + rnd() * 3.79,
+        fly ? 0.33 + rnd() * 0.44 : 1.54 + rnd() * 3.27,
         fly,
       );
+    }
+  }
+  // Short, fine secondary tufts interrupt the cut edge above the
+  // ears and at the nape. Independent seeds keep the main part stable.
+  if (near && !p.infected && !bob) {
+    const fibre = sampler(p.seed + 3103);
+    const n = coarse ? 95 : 156;
+    for (let i = 0; i < n; i++) {
+      const a = (1.233 + ((i + fibre()) / n) * (PI - 1.233)) * (i % 2 ? 1 : -1);
+      const lean = (fibre() - 0.54) * 0.27;
+      const curl = fibre() * tau;
+      const end = (coarse ? 3.9 : 6.2) + fibre() ** 2 * (coarse ? 7 : 14);
+      const w = 0.326 + fibre() * 0.702;
+      const line = Array.from({ length: 7 }, (_, m) => {
+        const v = m / 6,
+          t = (1 - v) * 0.306;
+        const delta = lean * t + 0.049 * sin(curl + 4.17 * v) * sin(PI * v);
+        const theta = a + delta;
+        const at = cap(theta, t, 1.39 + 1.81 * sin(PI * v));
+        at[1] -= end * v ** 3;
+        at[2] -= cos(a) * (1.67 + 1.64 * sin(curl + v * 5.03)) * v;
+        at[0] += sin(a) * v * 2.33;
+        return at;
+      });
+      lock(f, tint(col, 0.576 + 0.691 * fibre()), line, w, true, 0.69);
     }
   }
   // Split sideburns where the cap exposes the hairline. Each bundle
@@ -363,9 +395,22 @@ function scalp(sk: Skull) {
           f,
           tint(col, 0.56 + rnd() * 0.71),
           line,
-          j % 3 === 0 ? 0.54 : 3.26 + rnd() * 6.31,
+          j % 3 === 0 ? 0.54 : 2.84 + rnd() * 5.42,
           j % 3 === 0,
         );
+        if (!p.infected) {
+          // Carry thin hair past the end of some of the broad bundles.
+          const ends = line.map(([x, y, z], i): V => {
+            const t = i / (line.length - 1);
+            const fly = 2.1 + sin(7.4 * t + 19 * a) * 0.91;
+            return [
+              x + sin(a) * fly + cos(a) * 3.34 * sin(a * 33 + 5 * t),
+              y - (8.2 + 7.74 * sin(a * 28)) * t * t * t,
+              z - cos(a) * fly + sin(a) * sin(7 * t + a * 19) * 3.4,
+            ];
+          });
+          lock(f, tint(col, 0.84 + 0.296 * sin(a * 15)), ends, 0.394 + 0.236 * cos(a * 31), true);
+        }
       }
   }
 
@@ -464,6 +509,7 @@ function scalp(sk: Skull) {
       );
     }
   }
+  if (bob || rag) sk.mobileLocks = [hairStart, f.g.pos.length / 3];
   if (p.look.zombie === 'walker' && longEnds !== f.g.pos.length / 3)
     sk.layers.push([longEnds, f.g.pos.length / 3, LAYER.fringe]);
   if (coarse && near) {
@@ -494,12 +540,12 @@ function scalp(sk: Skull) {
         near ? 7 : 5,
       );
       f.tube(
-        [tint(p.shirt, 1.41), M.cloth],
+        [mixPaint(p.shirt, 0x302933, 0.74), M.cloth],
         [
           [cx * 0.74, cy - 23, cz - 17],
           [cx * 0.86, cy - 15, cz - 8],
         ],
-        26,
+        23,
         near ? 19 : 9,
       );
       if (near) {

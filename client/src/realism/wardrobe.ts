@@ -444,23 +444,56 @@ function neck(p: Person, b: Frame, near: boolean): Segment {
     f,
     [
       [-0.064, w * 1.56, 0.049, 0, 0.017],
-      [-0.039, w * 1.38, 0.048, 0, 0.016],
+      [-0.039, w * 1.38, 0.049, 0, 0.016],
       [-0.013, w * 1.12, 0.044, 0, 0.012],
-      [0.016, w, 0.042, 0, 0.004],
-      [0.034, w * 0.94, 0.046, 0, 0.001],
-      [0.056, w * 0.955, 0.054, 0, 0.002],
-      [0.076, w * 0.986, 0.061, 0, 0.007],
-      [0.092, w * 0.944, 0.058, 0, 0.003],
-      [0.113, w * 0.711, 0.049, 0, -0.003],
-      [0.129, w * 0.486, 0.036, 0, -0.009],
+      [0.013, w * 0.969, 0.043, 0, 0.006],
+      [0.032, w * 0.91, 0.046, 0, 0.005],
+      [0.048, w * 0.913, 0.049, 0, 0.004],
+      [0.063, w * 0.911, 0.052, 0, 0.003],
+      [0.082, w * 0.897, 0.055, 0, 0.002],
+      [0.107, w * 0.843, 0.053, 0, 0.001],
+      [0.124, w * 0.67, 0.046, 0, -0.006],
+      [0.14, w * 0.49, 0.034, 0, -0.009],
     ],
     near,
-    24,
-    (a, y) => [tint(p.skin, 0.74 + 0.096 * sin(a * 3) + 0.081 * cos(67 * y)), skin],
-    (a, y) =>
-      0.0045 * gauss((abs(a) - (0.969 + y * 5.1)) * 4.37) +
-      0.0053 * gauss(a * 3) * gauss((y - 0.035) / 0.016),
-    68,
+    31,
+    (a, y, wave) => {
+      const jaw = gauss((y - 0.055) / 0.042) * ease(1.19 + cos(a) * 1.04);
+      const occiput = ease((y - 0.046) / 0.048) * ease(0.08 - cos(a));
+      const collar = 1 - ease((y + 0.002) / 0.034);
+      return [
+        tint(
+          p.skin,
+          0.811 +
+            0.034 * cos(4 * a + 0.29) +
+            wave * 11 -
+            0.158 * jaw -
+            0.224 * occiput -
+            0.18 * collar,
+        ),
+        skin,
+      ];
+    },
+    (a, y) => {
+      const tendon = abs(a) - (0.571 + 8.46 * y);
+      const turn = gauss((y - 0.037) / 0.069);
+      return (
+        0.00413 * gauss(tendon * 4.62) * turn -
+        0.0026 * gauss((tendon - 0.39) * 4.32) * turn +
+        0.00252 * gauss(a * 3.81) * gauss((y - 0.03) / 0.012) +
+        0.00172 * gauss((abs(a) - 2.38) * 3.6)
+      );
+    },
+    106,
+    (q, a, y) => {
+      // Slope the nape into the occiput instead of capping it behind the
+      // jaw. Draw the skin forward where it joins the underside of the chin.
+      const back = ease(0.5 - cos(a));
+      const front = ease(cos(a));
+      q[1] += back * 0.013 * ease((y + 0.026) / 0.106);
+      q[2] -= front * 0.013 * gauss((y - 0.049) / 0.022);
+      return q;
+    },
   );
   return [
     f.g,
@@ -479,6 +512,11 @@ function head(p: Person, near: boolean): Segment {
   const skull = groom(new Skull(p, near, true).make());
   const geo = skull.geo();
   const skin: Weights = (x, y, z, i, g) => {
+    const range = skull.mobileLocks;
+    if (range && i >= range[0] && i < range[1]) {
+      const weight = ease((0.126 - y) / 0.137) * (0.49 + 0.46 * ease((0.091 - y) / 0.11));
+      return weight > 0 ? [B.ends, weight, 0, 0, 0] : null;
+    }
     const iris = skull.pupil.get(i);
     if (iris) return [B.gaze, 0, iris[0], iris[1], iris[2]];
     const lip = skull.mandible.get(i);
