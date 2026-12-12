@@ -634,6 +634,7 @@ export function toMesh(
   g: Geo,
   pin = true,
   alpha?: ArrayLike<number>,
+  skin?: Float32Array,
 ): pc.Mesh {
   const mesh = new pc.Mesh(device);
   const n = g.pos.length / 3;
@@ -649,7 +650,8 @@ export function toMesh(
     c[i * 4 + 3] = alpha ? alpha[i] : (g.finish?.[i] ?? 255);
   }
   mesh.setColors32(c);
-  if (g.uv.length) mesh.setUvs(0, new Float32Array(g.uv));
+  if (skin) mesh.setVertexStream(pc.SEMANTIC_TEXCOORD0, skin, 4);
+  else if (g.uv.length) mesh.setUvs(0, new Float32Array(g.uv));
   mesh.setIndices(n > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx));
   mesh.update(pc.PRIMITIVE_TRIANGLES);
   // Shared meshes outlive any single entity: hold a reference so destroying

@@ -1,0 +1,444 @@
+// Hand rest frame. Wrist at the origin, second metacarpal along -Y, palm
+// facing -Z. Every digit has its own length, palm arch, resting splay, curl
+// and tapered pads. The same hand can be posed on the local and remote rigs.
+import {
+  Forge,
+  M,
+  add,
+  clamp,
+  ease,
+  mad,
+  mixPaint,
+  mul,
+  tint,
+  unit,
+  sub,
+  cross,
+  samplePath,
+  tau,
+  type V,
+  type Paint,
+  type Section,
+} from './forge';
+import { tailor, fabric, patch, seam, canvas, leather, steel, weave, fold } from './garments';
+import { type Person } from './profile';
+import { B, SHOULDER, type Frame, type Segment, hinge } from './skeleton';
+
+const { sin, cos, abs, PI, max, exp } = Math;
+export type Grip = 'open' | 'slack' | 'closed' | 'brace' | 'point';
+export interface HandOptions {
+  s: number;
+  near: boolean;
+  skin: number;
+  ill?: boolean;
+  glove?: number;
+  grip: Grip;
+  scale?: number;
+  macro?: boolean;
+}
+export function hand({
+  s,
+  near,
+  skin,
+  ill = false,
+  glove,
+  grip,
+  scale = 1,
+  macro = false,
+}: HandOptions) {
+  const f = new Forge();
+  const cover = glove ?? skin;
+  const nail = mixPaint(skin, ill ? 0x42332c : 0xf9dcc0, ill ? 0.66 : 0.45);
+  const leatherTop = glove ? M.hide : ill ? M.infected : M.skin;
+  const hide: Paint = [tint(cover, 0.96), leatherTop];
+  const base: Paint = [skin, ill ? M.infected : M.skin];
+  const welt = glove ? weave(tint(cover, 1.52)) : base;
+  const closed = grip === 'closed' || grip === 'point',
+    brace = grip === 'brace';
+  const palm = tailor(
+    f,
+    [
+      [-0.088, 0.019, 0.009, 0, -0.005],
+      [-0.081, 0.032, 0.013, 0, -0.004, 0.74],
+      [-0.069, 0.038, 0.0145, 0, -0.003, 0.71],
+      [-0.059, 0.0386, 0.0142, 0, -0.002, 0.695],
+      [-0.038, 0.036, 0.0177, 0, -0.002, 0.72],
+      [-0.027, 0.033, 0.02, -s * 0.003, -0.003, 0.8],
+      [-0.013, 0.029, 0.021, -s * 0.002, -0.002, 0.86],
+      [0, 0.026, 0.021, 0, 0, 0.94],
+      [0.014, 0.025, 0.023],
+      [0.024, 0.021, 0.018],
+    ],
+    near,
+    macro ? 27 : 17,
+    (a, y, w) => [tint(cover, 0.99 - 0.15 * Math.cos(5 * a) ** 2 + w * 19), leatherTop],
+    (a, y) => 0.00088 * fold(a, y, 164, s),
+    116,
+    (q, a, y) => {
+      q[2] -= 3.86 * q[0] ** 2;
+      q[1] += 0.27 * s * q[0] * ease(-y * 19);
+      return q;
+    },
+  );
+  if (near && glove) {
+    patch(f, weave(tint(cover, 0.69)), palm, -PI, PI, -0.013, 0.009, 0.00194, 18, 3);
+    seam(f, welt, (t) => palm(t * tau, -0.012, 0.0026), 18, 0.00087);
+    patch(
+      f,
+      leather(tint(cover, 0.69)),
+      palm,
+      PI - 0.94,
+      PI + 0.94,
+      -0.061,
+      -0.024,
+      0.00146,
+      14,
+      6,
+    );
+    for (const x of [-1, 1])
+      seam(
+        f,
+        welt,
+        (t) => palm(PI + x * (0.529 + 0.35 * t), -0.026 - 0.034 * t, 0.0024),
+        9,
+        0.00079,
+      );
+    if (macro) {
+      for (const x of [-1, 1])
+        seam(
+          f,
+          welt,
+          (t) => palm(PI + x * (0.491 + 0.35 * t), -0.026 - 0.034 * t, 0.0024),
+          9,
+          0.00038,
+        );
+      for (let i = 0; i < 7; i++) {
+        const y = -0.029 - i * 0.0038;
+        seam(
+          f,
+          leather(tint(cover, 1.36)),
+          (t) => palm(PI + 0.832 * (t - 0.5), y + 0.003 * sin(t * PI), 0.003),
+          12,
+          0.00071,
+        );
+      }
+    }
+  }
+  function digit(k: number, path: V[], r: number, thumb = false) {
+    const steps = near ? (macro ? 5 : 3) : 1;
+    const line = samplePath(path, steps),
+      last = line.length - 1;
+    const joint = ill ? M.infected : M.skin;
+    const radii = line.map((v, i) => {
+      const a = i / last;
+      return (
+        r *
+        (1.07 - 0.28 * a + 0.062 * cos((i * tau) / steps)) *
+        (1 - 0.74 * ease((a - 0.851) * 6.72))
+      );
+    });
+    const covered = glove ? steps : 0;
+    const colour = (t: number, y: number, j: number, i: number): Paint => {
+      const coveredHere = covered > 0 && i <= covered;
+      const shade = 0.96 + 0.066 * cos(t * tau) - 0.081 * cos(y * 6 * PI);
+      const pigment = coveredHere ? cover : ill ? mixPaint(skin, 0x582a1d, y * y * 0.67) : skin;
+      return [tint(pigment, shade), coveredHere ? leatherTop : ill ? M.infected : joint];
+    };
+    f.tube(colour, line, radii, near ? (macro ? 12 : 8) : 5, true);
+    if (!near) return;
+    if (glove) {
+      const collar = line.slice(steps - 1, steps + 1);
+      f.tube(weave(tint(cover, 1.39)), collar, [r * 1.123, r * 1.16], macro ? 12 : 8, false);
+    }
+    const knuckle = path[thumb ? 0 : 1];
+    f.oval(hide, knuckle, [r * 1.12, r * 1.25, r * 1.18], macro ? 12 : 7, macro ? 7 : 4);
+    if (!thumb) {
+      const loc = path[0];
+      if (glove)
+        f.oval(
+          leather(tint(cover, 0.69)),
+          [loc[0], loc[1] + 0.007, loc[2] + 0.009],
+          [r * 0.903, r * 1.09, r * 0.936],
+          macro ? 12 : 8,
+          6,
+        );
+      const end: V = [loc[0] * 0.47, -0.022, 0.015];
+      f.tube(
+        hide,
+        samplePath([loc, [loc[0] * 0.83, loc[1] + 0.012, 0.012], end], 3),
+        [0.0043, 0.005, 0.0054, 0.004, 0.0035, 0.003, 0.0016],
+        5,
+        false,
+      );
+    }
+    // Nail plate on the distal phalanx, tilted with the end of the digit.
+    const dir = unit(sub(line[last], line[last - steps]));
+    const axis = unit(cross(thumb ? [0, s, 0] : [1, 0, 0], dir));
+    const n = mul(axis, -1);
+    const width = cross(n, dir);
+    const begin = line[last - steps];
+    const l = Math.hypot(...sub(line[last], begin));
+    f.surface(
+      [nail, M.tooth],
+      5,
+      3,
+      (u, v) => {
+        const x = u * 2 - 1;
+        return mad(
+          mad(mad(begin, dir, l * (0.206 + 0.538 * v)), width, x * r * (0.55 - 0.1 * x * x)),
+          n,
+          r * (0.96 - 0.171 * x * x - 0.142 * v),
+        );
+      },
+      { reverse: true },
+    );
+  }
+  for (let k = 0; k < 4; k++) {
+    const grasp =
+      grip === 'point' && k === 0
+        ? 0.38
+        : closed
+          ? 1
+          : brace
+            ? 0.89
+            : grip === 'open'
+              ? 0.07
+              : 0.32;
+    const bend = grasp * (0.92 + 0.04 * k);
+    const span = [0.068, 0.079, 0.074, 0.061][k];
+    const loc: V = [
+      s * (-0.026 + 0.0175 * k),
+      -0.079 + 0.0025 * (k - 1) ** 2 - 0.0018 * (k === 0 ? 1 : 0),
+      -0.003 - 0.0023 * (k - 1) ** 2,
+    ];
+    const path: V[] = [loc];
+    const flare = (k - 1.53) * (0.046 + 0.099 * (1 - bend)) + (ill ? 0.062 * sin(k * 4 + s) : 0);
+    let a = 0.08 + 0.87 * bend + (ill ? 0.088 * cos(k * 4) : 0);
+    for (let j = 0; j < 3; j++) {
+      const step = span * [0.446, 0.309, 0.245][j];
+      const pt = path[j];
+      path.push([pt[0] + step * s * flare, pt[1] - cos(a) * step, pt[2] - sin(a) * step]);
+      a += (j === 0 ? 1.36 : 0.816) * bend;
+    }
+    digit(k, path, [0.0088, 0.0091, 0.0086, 0.0073][k]);
+  }
+  const thumb: V[] = [
+    [-s * 0.019, -0.021, -0.004],
+    [-s * 0.034, -0.038, -0.017],
+    [-s * (closed ? 0.03 : 0.047), -0.055, closed ? -0.042 : -0.027],
+    [-s * (closed ? 0.017 : 0.058), -0.069, closed ? -0.052 : -0.031],
+  ];
+  digit(4, thumb, 0.012, true);
+  f.oval(hide, [-s * 0.02, -0.032, -0.009], [0.018, 0.027, 0.017], near ? 13 : 6, near ? 7 : 4);
+  if (scale !== 1) for (let i = 0; i < f.g.pos.length; i++) f.g.pos[i] *= scale;
+  return f.g;
+}
+
+export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
+  const parts: Segment[] = [];
+  const z = p.look.zombie;
+  const bare =
+    z === 'brute' || z === 'floatie' || z === 'drooler' || z === 'weeper' || z === 'toothfairy';
+  const short =
+    z === 'hardhat' ||
+    z === 'tinpot' ||
+    (z === 'walker' && p.look.extra !== 'bandage') ||
+    (!z && [2, 5, 6].includes(p.seed));
+  const shirt = z === 'hardhat' ? 0x555551 : p.shirt;
+  for (const s of [-1, 1]) {
+    const right = s > 0;
+    const f = new Forge(),
+      arm = b.arms[+right],
+      d = arm.upper,
+      e = arm.lower,
+      L = d + e;
+    const charger = z === 'charger' && right;
+    const build = arm.size,
+      skin: Paint = [p.skin, p.infected ? M.infected : M.skin];
+    const wrist = 0.0284 * arm.hand;
+    const seamAt = bare || charger ? 0.087 : short ? d - 0.028 : L - 0.031;
+    const hem = -seamAt;
+    const dress = z === 'weeper' || z === 'drooler' || z === 'toothfairy';
+    const armRadius = 0.0525 * build;
+    const rows: Section[] = [
+      [-L - 0.003, wrist * 0.86, wrist * 0.83],
+      [-L + 0.019, wrist, wrist * 0.86],
+      [-L + 0.027, wrist * 1.06, wrist * 0.87],
+      [-L + 0.036, wrist * 1.16, wrist * 0.998],
+      [-L + e * 0.22, 0.034 * build, 0.033 * build, 0, -0.0004],
+      [-L + e * 0.46, 0.039 * build, 0.043 * build, 0, -0.0032],
+      [-L + e * 0.69, 0.042 * build, 0.047 * build, 0, -0.0054],
+      [-d - 0.035, 0.041 * build, 0.046 * build, 0, -0.004],
+      [-d - 0.011, 0.038 * build, 0.038 * build, 0, 0.004],
+      [-d, 0.037 * build, 0.042 * build, 0, 0.007],
+      [-d + 0.028, 0.038 * build, 0.042 * build, 0, 0.002],
+      [-d + 0.051, 0.04 * build, 0.047 * build, 0, -0.001],
+      [-d * 0.668, 0.043 * build, 0.053 * build, 0, -0.002],
+      [-d * 0.483, 0.047 * build, 0.054 * build, 0, 0.001],
+      [-0.085, 0.052 * build, 0.057 * build],
+      [-0.039, armRadius * 1.078, 0.067 * build],
+      [-0.009, armRadius * 1.04, 0.064 * build],
+      [0.011, armRadius * 0.986, 0.058 * build],
+      [0.031, armRadius * 0.79, 0.048 * build],
+      [0.046, armRadius * 0.56, 0.035 * build],
+      [0.055, armRadius * 0.29, 0.021 * build],
+    ];
+    // Keep each face within a single finish. Flesh is exposed from the cuff
+    // down, with a separate turned-back hem over the transition.
+    const material = z === 'raincoat' || z === 'charger' ? M.hide : M.weave;
+    const print = (a: number, y: number, w: number): Paint => {
+      if (y < hem) {
+        const tone = p.infected
+          ? mixPaint(
+              p.skin,
+              0x5e2b23,
+              clamp(0.24 - 0.27 * cos(a * 5.9 + y * 27) + 0.22 * sin(y * 44)),
+            )
+          : p.skin;
+        return [tint(tone, 0.93 + w * 11 + 0.07 * sin(3 * a - y * 20)), skin[1]];
+      }
+      return fabric(p, shirt, a, y, w, 0.041, material);
+    };
+    const crease = (a: number, y: number) => {
+      const foldAt = exp(-(((y + d) / 0.047) ** 2));
+      const wrinkled =
+        fold(a, y, 102, s) *
+        (0.0029 + foldAt * 0.00383 + 0.0038 * exp(-(((y - hem) / 0.044) ** 2)));
+      return y < hem ? 0.00113 * sin(a * 3 + y * 28) : wrinkled;
+    };
+    // Two independent shells meet inside the rolled cuff.
+    const cut = (q: Section) => {
+      const out = q.slice() as number[];
+      out[0] = hem;
+      return out as unknown as Section;
+    };
+    let split = rows.findIndex((q) => q[0] >= hem);
+    const border = cut(rows[split]);
+    const n = near ? 23 : 17;
+    const clothSize = (q: V, a: number, y: number) => {
+      const radius = (dress ? 0.006 : 0.0078) + 0.003 * sin(4 * a + y * 12);
+      q[0] += sin(a) * radius;
+      q[2] -= cos(a) * radius;
+      return q;
+    };
+    tailor(
+      f,
+      [...rows.slice(0, split), [hem + 0.003, border[1], border[2], border[3], border[4]]],
+      near,
+      n,
+      (a, y, w) => print(a, Math.min(y, hem - 0.0001), w),
+      crease,
+      63,
+    );
+    const top = tailor(
+      f,
+      [border, ...rows.slice(split).filter((q) => q[0] > hem + 0.00001)],
+      near,
+      n,
+      print,
+      crease,
+      94,
+      clothSize,
+    );
+    patch(
+      f,
+      (u, v) => canvas(tint(shirt, 0.81 + 0.19 * cos(v * 12.4))),
+      top,
+      -PI,
+      PI,
+      hem + 0.001,
+      hem + 0.026,
+      0.0039,
+      near ? 22 : 9,
+      near ? 6 : 2,
+    );
+    if (near) {
+      for (const v of [0.004, 0.023])
+        seam(f, canvas(tint(shirt, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
+      if (!p.infected || z === 'hardhat') {
+        patch(f, canvas(tint(shirt, 0.65)), top, s * 0.64, s * 2.38, -0.074, -0.026, 0.004, 9, 4);
+        patch(
+          f,
+          canvas(!p.infected ? 0xccc0a0 : 0xcac8ab),
+          top,
+          s * 0.688,
+          s * 2.33,
+          -0.05,
+          -0.041,
+          0.006,
+          10,
+          1,
+        );
+      }
+      if (!p.infected && s < 0) {
+        const at = -L + 0.041;
+        const mid: V = [-0.033 * build, at, -0.019];
+        f.tube(
+          leather(0x282727),
+          [
+            [0, at - 0.014, 0],
+            [0, at + 0.014, 0],
+          ],
+          0.047 * build,
+          16,
+          false,
+        );
+        f.lathe(
+          steel(0x7b776e),
+          [-0.043 * build, at, 0],
+          0,
+          [
+            [-0.009, 0.019],
+            [0, 0.021],
+            [0.007, 0.018],
+          ],
+          14,
+        );
+        f.lathe(
+          [0x1e2524, M.glass],
+          [-0.053 * build, at, 0],
+          0,
+          [
+            [-0.002, 0.015],
+            [0.001, 0.015],
+          ],
+          13,
+        );
+      }
+    }
+    const joint = right ? B.foreR : B.foreL,
+      root = right ? B.armR : B.armL,
+      wristSlot = right ? B.handR : B.handL;
+    const elbow = hinge(joint, d, 0.053);
+    parts.push([
+      f.g,
+      root,
+      (x, y, z, i, g) => {
+        if (y > -0.064)
+          return [B.spine, 0.69 * ease((y + 0.064) / 0.095), s * b.shoulder, SHOULDER, 0];
+        return elbow(x, y, z, i, g);
+      },
+    ]);
+    const glove = p.infected
+      ? z === 'hardhat' || z === 'tinpot'
+        ? 0x593c22
+        : undefined
+      : p.seed === 2
+        ? 0x414946
+        : 0x302b24;
+    const grip: Grip = p.infected
+      ? z === 'alarm' || z === 'tinpot' || charger
+        ? 'closed'
+        : z === 'leaper'
+          ? 'open'
+          : 'slack'
+      : right
+        ? 'point'
+        : 'brace';
+    parts.push([
+      hand({ s, near, skin: p.skin, ill: p.infected, glove, grip, scale: arm.hand }),
+      wristSlot,
+    ]);
+  }
+  return parts;
+}

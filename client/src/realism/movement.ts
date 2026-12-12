@@ -1,0 +1,520 @@
+// Procedural animation for the playable cast. World and network transforms
+// stay untouched. The actor poses are in root-local metres, Y up, -Z forward.
+import { GraphNode, Vec3, Quat } from 'playcanvas';
+import { quatXYZ } from '../geo';
+import {
+  B,
+  BONES,
+  HIP_H,
+  THIGH,
+  SHIN,
+  ANKLE,
+  NECK,
+  PIVOT,
+  THROAT,
+  SHOULDER,
+  type Frame,
+  frame,
+} from './skeleton';
+import { casting, type Person } from './profile';
+import { clamp, ease, tau } from './forge';
+import type { ChibiLook, Pose } from '../chibi';
+
+const { PI, abs, max, min, cos, sin, hypot, sqrt, exp } = Math;
+const lerp = (x: number, y: number, t: number) => x + (y - x) * t;
+type Target = {
+  legL: number;
+  legR: number;
+  legZ: number;
+  aL: number;
+  aR: number;
+  aLz: number;
+  aRz: number;
+  headX: number;
+  headY: number;
+  headZ: number;
+  lean: number;
+  twist: number;
+  bodyZ: number;
+  bw: number;
+  bh: number;
+  rootX: number;
+  rootY: number;
+  rootZ: number;
+  squash: number;
+};
+const q = new Quat(),
+  q2 = new Quat();
+const hip = new Vec3(),
+  end = new Vec3(),
+  pole = new Vec3(),
+  axis = new Vec3(),
+  bend = new Vec3(),
+  hinge = new Vec3(),
+  arm = new Vec3(),
+  dir = new Vec3(),
+  v = new Vec3();
+function turn(node: GraphNode, x: number, y: number, z: number) {
+  node.setLocalRotation(quatXYZ(x, y, z, q));
+}
+function at(target: GraphNode, parent: GraphNode, x: number, y: number, z: number) {
+  parent.getLocalTransform().transformPoint(v.set(x, y, z), v);
+  target.setLocalPosition(v);
+}
+function like(target: GraphNode, parent: GraphNode, x: number, y: number, z: number) {
+  target.setLocalRotation(q.copy(parent.getLocalRotation()).mul(quatXYZ(x, y, z, q2)));
+}
+/** Analytic two-link IK with pole projection. Reach is clamped before the
+ * cosine law, and the opposite-axis singularity has a deterministic fallback. */
+export function twoLink(
+  upper: GraphNode,
+  lower: GraphNode,
+  tip: GraphNode,
+  origin: Vec3,
+  target: Vec3,
+  hint: Vec3,
+  a: number,
+  b: number,
+) {
+  axis.sub2(target, origin);
+  const span = axis.length();
+  if (span < 1e-6) axis.set(0, -1, 0);
+  else axis.mulScalar(1 / span);
+  const d = clamp(span, abs(a - b) + 0.002, a + b - 0.00023);
+  const along = (a * a - b * b + d * d) / (2 * d);
+  bend.copy(hint).addScaled(axis, -axis.dot(hint));
+  if (bend.lengthSq() < 1e-7) bend.cross(axis, abs(axis.x) < 0.92 ? Vec3.RIGHT : Vec3.UP);
+  bend.normalize();
+  hinge
+    .copy(origin)
+    .addScaled(axis, along)
+    .addScaled(bend, sqrt(max(0, a * a - along * along)));
+  tip.setLocalPosition(v.copy(origin).addScaled(axis, d));
+  lower.setLocalPosition(hinge);
+  upper.setLocalPosition(origin);
+  upper.setLocalRotation(q.setFromDirections(Vec3.DOWN, dir.sub2(hinge, origin).normalize()));
+  lower.setLocalRotation(
+    q.setFromDirections(Vec3.DOWN, dir.sub2(tip.getLocalPosition(), hinge).normalize()),
+  );
+}
+export class Movement {
+  readonly person: Person;
+  readonly frame: Frame;
+  readonly pivot = new Vec3();
+  /** Remote item in the same root frame. IK follows its animated local
+   * transform for recoil, sighting, carrying, throwing and shoving. */
+  mount?: GraphNode;
+  held?: GraphNode | null;
+  support = 0.11;
+  /** Crouch interpolation, preserved through pose changes. */
+  weight = 0;
+  private travelX = 0;
+  private travelZ = 0;
+  private cadence = 0;
+  private stride = 0;
+  private cycle = 0.18;
+  private crouchKnee = 0;
+  private energy = 0;
+  private closed = 0;
+  private planted = false;
+  private seat = 0;
+  private prone = 0;
+  private grip = 0;
+  private dying = false;
+  private last = 0;
+  private phase = 0;
+  private timer = 0;
+  private state: Pose = 'idle';
+  private lastStep = 0;
+  private busyWalk = false;
+  private effort = 0;
+  private angles = 0;
+  private aim = 0;
+  private decay = 0;
+
+  constructor(
+    look: ChibiLook,
+    readonly joints: GraphNode[],
+  ) {
+    this.person = casting(look);
+    this.frame = frame(this.person);
+    while (joints.length < BONES) joints.push(new GraphNode());
+  }
+  reset() {
+    this.weight =
+      this.travelX =
+      this.travelZ =
+      this.stride =
+      this.cadence =
+      this.energy =
+      this.closed =
+      this.prone =
+      this.grip =
+      this.effort =
+      this.seat =
+      this.decay =
+      this.phase =
+      this.timer =
+      this.aim =
+        0;
+    this.cycle = 0.18;
+    this.state = 'idle';
+    this.dying = this.planted = this.busyWalk = false;
+  }
+  /** Advance the contact phase by actual travel. Sudden corrections, teleports
+   * and vehicles don't introduce a high-speed running cycle. */
+  update(crouched: boolean, dx: number, dz: number, yaw: number, dt: number) {
+    const k = 1 - exp(-17 * dt);
+    this.weight += ((crouched ? 1 : 0) - this.weight) * k;
+    if (this.weight < 0.0008) this.weight = 0;
+    const dist = hypot(dx, dz);
+    const speed = dist / max(0.0001, dt);
+    const live = speed > 0.036 && speed < 13;
+    const scale = live ? min(1, speed / 0.39) / dist : 0;
+    const c = cos(yaw),
+      s = sin(yaw);
+    this.travelX += ((c * dx - s * dz) * scale - this.travelX) * k;
+    this.travelZ += ((s * dx + c * dz) * scale - this.travelZ) * k;
+    this.cadence += ((live ? speed : 0) - this.cadence) * (1 - exp(-9 * dt));
+    this.planted = true;
+    this.lastStep = live ? dist : 0;
+  }
+  advance(
+    pose: Pose,
+    t: number,
+    dt: number,
+    aim: number,
+    moving: boolean,
+    seat: number,
+    prone: boolean,
+  ) {
+    if (pose !== this.state) {
+      this.timer = 0;
+      this.state = pose;
+    }
+    this.timer += dt;
+    this.phase = t;
+    this.aim = aim;
+    const k = 1 - exp(-dt * 14);
+    const ill = this.person.infected;
+    const gait = pose === 'run' || pose === 'charge' || pose === 'shuffle' || moving;
+    const dragging = pose === 'shuffle' || this.person.look.zombie === 'puffer';
+    if (!this.planted) {
+      this.cadence += ((gait ? (dragging ? 0.93 : ill ? 3.43 : 4.6) : 0) - this.cadence) * k;
+      this.travelX *= 1 - k;
+      this.travelZ += ((gait ? -1 : 0) - this.travelZ) * k;
+      this.lastStep = dt * this.cadence;
+    }
+    const drive = ease((this.cadence - 0.46) / 3.62) * (1 - this.weight * 0.68);
+    this.energy += ((dragging ? 0.1 : drive) - this.energy) * k;
+    this.seat = seat;
+    this.prone += ((prone ? 1 : 0) - this.prone) * min(1, dt * 17);
+    const effort =
+      pose === 'attack' ||
+      pose === 'charge' ||
+      pose === 'leap' ||
+      pose === 'shove' ||
+      pose === 'alert' ||
+      pose === 'stagger';
+    this.effort += ((effort ? 1 : 0) - this.effort) * k;
+    const inHand = [
+      'aim',
+      'scope',
+      'run',
+      'swing',
+      'slash',
+      'reload',
+      'ride',
+      'lob',
+      'toss',
+      'shove',
+      'carry',
+    ].includes(pose);
+    this.grip += ((!ill && inHand ? 1 : 0) - this.grip) * min(1, dt * 24);
+    const stepLength =
+      (0.722 + 1.532 * this.energy) * (1 - 0.26 * this.weight) * (1 - 0.17 * abs(this.travelX));
+    this.stride = stepLength;
+    if (!prone && seat < 0.5) this.cycle = (this.cycle + this.lastStep / stepLength) % 1;
+    const wink = (t + sin(t * 0.86) * 0.17) % 4.42;
+    const shut =
+      pose === 'doze' ||
+      pose === 'down' ||
+      pose === 'rubEyes' ||
+      pose === 'stagger' ||
+      pose === 'sit';
+    this.closed = shut
+      ? min(1, this.closed + dt * 9)
+      : ill
+        ? 0
+        : 1 - ease(abs(wink - 1.31) / 0.099);
+    this.planted = false;
+  }
+  fall(k: number) {
+    this.dying = true;
+    this.decay = k;
+    this.closed = 1;
+  }
+  place(p: Target, bob: number, hit: number) {
+    const n = this.joints,
+      ill = this.person.infected,
+      pose = this.state,
+      z = this.person.look.zombie;
+    const { energy, weight, seat, phase: t, prone, effort, decay } = this;
+    const ground = 1 - prone;
+    const gait = clamp(hypot(this.travelX, this.travelZ)) * (1 - seat) * ground;
+    const stride = tau * this.cycle;
+    const wave = sin(stride),
+      swing = cos(stride),
+      sway = 0.022 * wave * gait;
+    const breath = sin(t * (ill ? 2.04 : 1.81)) * 0.005;
+    const crouch = weight * (1 - seat) * ground;
+    const sit = pose === 'sit' || (z === 'toothfairy' && p.rootY < -0.18);
+    const revive = pose === 'revive';
+    const dive = pose === 'leap';
+    const lunge = z === 'leaper' && !dive;
+    const bow = clamp(p.lean, -0.63, 1.27);
+    const stoop = (ill ? 0.179 : 0.061) + 0.66 * bow + 0.091 * crouch - 0.086 * hit;
+    const angle = stoop * ground * (this.dying ? 0.14 : 1);
+    const twist = p.twist * 0.79 - 0.107 * swing * gait + (ill ? 0 : -0.094 * this.grip);
+    const roll = (p.bodyZ * 0.73 + p.rootZ * 0.21 + sway * 1.09 + 0.019 * cos(t * 1.18)) * ground;
+    const stepBounce = (-0.034 * energy - 0.022 * cos(2 * stride + 1.04)) * gait;
+    const low = clamp((1 - p.squash) * 0.58, -0.036, 0.129);
+    const drop = ill ? 0.028 : 0.016;
+    const pelvis = n[B.pelvis];
+    const spine = n[B.spine];
+    let root = HIP_H - (drop + 0.011 + 0.319 * crouch + low) * ground + stepBounce + 0.23 * bob;
+    if (revive) root -= 0.144;
+    if (sit) root = 0.147;
+    if (lunge) root -= 0.137;
+    if (this.dying) root = HIP_H;
+    root = lerp(root, 0.515, seat);
+    const leanBack = clamp(0.26 * angle, -0.052, 0.089);
+    let zhip = ground * (leanBack + 0.063 * crouch);
+    if (sit) zhip = 0.073;
+    hip.set(sway, root, zhip);
+    pelvis.setLocalPosition(hip);
+    const yaw = -twist * 0.22 + 0.14 * swing * gait;
+    turn(pelvis, -angle * 0.21, yaw, -sway * 1.4);
+    spine.setLocalPosition(hip);
+    turn(spine, -angle, twist, roll);
+    spine.setLocalScale(
+      1 + (p.bw - 1) * 0.25,
+      1 + (p.bh - 1) * 0.32 + breath * 0.63,
+      1 + (p.bw - 1) * 0.32 + breath,
+    );
+    const neck = n[B.neck],
+      head = n[B.head];
+    at(neck, spine, 0, NECK, -THROAT);
+    like(neck, spine, angle * 0.38 + p.headX * 0.31, p.headY * 0.28, p.headZ * 0.28);
+    at(head, neck, 0, PIVOT - NECK, -0.017 - (ill ? 0.022 : 0.009) * ground);
+    const scan = sin(t * 0.83 + 0.67) * sin(t * 0.39) * (0.097 - 0.088 * this.grip);
+    const flinch = hit * 0.25;
+    const pitch = clamp(p.headX * 0.77 - 0.17 * angle + flinch + breath * 2, -0.76, 0.94);
+    turn(
+      head,
+      pitch,
+      p.headY * 0.85 + twist * 0.26 + scan,
+      p.headZ * 0.75 + roll * 0.48 + 0.033 * sin(t * 1.67) - hit * 0.22,
+    );
+    const scale = this.frame.head;
+    head.setLocalScale(scale, scale, scale);
+    // Close the lash line about the eyelid crease, and rotate the jaw
+    // independently about the ear in gasps, attacks and breathing.
+    const lid = n[B.lid],
+      jaw = n[B.jaw];
+    like(lid, head, 0, 0, 0);
+    const shut = this.closed * 0.979;
+    at(lid, head, 0, 0.0555 * shut, 0);
+    lid.setLocalScale(scale, scale * (1 - shut), scale);
+    const gape = this.dying
+      ? 0.1
+      : ill
+        ? 0.036 * (1 + sin(t * 3.74)) + 0.102 * effort
+        : 0.012 + 0.007 * sin(t * 2.17) + 0.025 * energy;
+    like(jaw, head, -gape, 0, 0);
+    at(jaw, head, 0, 0.038 * (1 - cos(gape)), 0.038 * sin(gape));
+    jaw.setLocalScale(scale, scale, scale);
+    const pack = n[B.pack],
+      loose = n[B.loose];
+    at(pack, spine, 0, -0.007 + 0.009 * sin(2 * stride - 0.71) * gait, 0.006);
+    like(pack, spine, 0.022 * wave * gait, -0.038 * swing * gait, 0.046 * sway);
+    at(loose, spine, 0, 0, 0);
+    like(loose, spine, 0.044 * sin(t * 3.31), 0.027 * cos(stride - 0.27), 0.042 * wave);
+    if (!ill) {
+      spine.getLocalTransform().transformPoint(v.set(0.083, SHOULDER - 0.011, 0), this.pivot);
+      if (pose === 'reload') this.pivot.y -= 0.049;
+      if (pose === 'scope') this.pivot.y += 0.043;
+      this.mount?.setLocalPosition(this.pivot);
+    }
+    this.leg(-1, p, root, gait, sit);
+    this.leg(1, p, root, gait, sit);
+    this.arm(-1, p, bob);
+    this.arm(1, p, bob);
+  }
+
+  private leg(s: number, p: Target, root: number, gait: number, sit: boolean) {
+    const right = s > 0,
+      n = this.joints;
+    const thigh = n[right ? B.legR : B.legL],
+      shin = n[right ? B.shinR : B.shinL],
+      boot = n[right ? B.bootR : B.bootL];
+    const { energy, phase: t, cycle, weight, frame, seat, prone, state: pose } = this;
+    const ill = this.person.infected;
+    const a = right ? p.legR : p.legL;
+    const offset = (cycle + (right ? 0.5 : 0)) % 1;
+    const duty = 0.559 - 0.219 * energy;
+    const stance = offset < duty;
+    const pass = clamp((offset - duty) / (1 - duty));
+    const along = stance ? 0.5 - offset / duty : ease(pass) - 0.5;
+    const swing = sin(PI * pass);
+    const step = min(0.615, this.stride * duty) * (1 - 0.21 * abs(this.travelX));
+    const toe = swing * gait * ((0.1 + 0.3 * energy) * -cos(pass * PI) - 0.17 * energy);
+    const lift = swing * gait * (0.069 + 0.172 * energy);
+    const limp = ill && right ? 0.82 : 1;
+    const wide = 0.035 + 0.051 * weight + 0.049 * clamp(p.legZ * 2.7) + 0.023 * energy;
+    const lead = s * 0.085 * (1 - 0.93 * gait) + 0.036 * weight;
+    const o = arm;
+    n[B.pelvis].getLocalTransform().transformPoint(v.set(s * frame.hip, 0, 0), o);
+    end.set(
+      s * (frame.hip + wide) + along * step * this.travelX * limp,
+      ANKLE + lift * limp,
+      lead + along * step * this.travelZ * limp,
+    );
+    pole.set(s * (0.215 + weight * 0.33), 0, -1);
+    if (sit) end.set(s * 0.213, ANKLE, -0.372);
+    if (pose === 'revive' && right) end.set(0.139, ANKLE, 0.374);
+    if (pose === 'rooted' && !right) end.y += max(0, sin(t * 7)) * 0.181;
+    if (pose === 'climb') {
+      end.y += 0.142 + 0.13 * sin(t * 7 + s * PI * 0.5);
+      end.z -= 0.163;
+    }
+    if (pose === 'pin') {
+      end.x += s * 0.107;
+      if (this.person.look.zombie === 'piggyback') end.set(s * 0.214, 0.389, -0.241);
+    }
+    if (seat > 0.001) end.lerp(end, v.set(s * 0.132, 0.157, -0.312), seat);
+    if (this.dying || prone > 0.001 || pose === 'leap') {
+      const blend = this.dying || pose === 'leap' ? 1 : prone;
+      end.lerp(
+        end,
+        v.set(
+          s * (frame.hip + 0.056 + p.legZ * 0.196),
+          o.y - 0.667 * cos(a * 0.72),
+          o.z - 0.591 * sin(a * 0.72),
+        ),
+        blend,
+      );
+    }
+    twoLink(thigh, shin, boot, o, end, pole, THIGH, SHIN);
+    turn(
+      boot,
+      toe + 0.39 * a * prone,
+      -s * (0.128 + 0.14 * weight + 0.082 * sin(t * 0.5) * this.effort),
+      -0.062 * s * lift,
+    );
+  }
+  private arm(s: number, p: Target, bob: number) {
+    const right = s > 0,
+      n = this.joints;
+    const upper = n[right ? B.armR : B.armL],
+      lower = n[right ? B.foreR : B.foreL],
+      hand = n[right ? B.handR : B.handL];
+    const { frame, phase: t, cycle, weight, state: pose, person, prone } = this;
+    const z = person.look.zombie;
+    const shoulder = frame.shoulder,
+      size = frame.arms[+right];
+    const length = size.upper + size.lower;
+    const armX = right ? p.aR : p.aL,
+      armZ = right ? p.aRz : p.aLz;
+    const wind = sin(t * 1.63 + s * 0.23),
+      step = sin(tau * cycle + 0.26);
+    const drift = wind * 0.028 + (person.infected ? 0.037 : 0);
+    const shrug = 0.014 * this.effort + 0.0027 * wind;
+    n[B.spine].getLocalTransform().transformPoint(v.set(s * shoulder, SHOULDER + shrug, 0), arm);
+    // Convert the authored gesture into a wrist trajectory. A lowered
+    // forearm bends towards the centre while the elbow clears the rib cage.
+    const pitch = armX + drift;
+    const abduction = armZ * 0.771 + s * (z === 'brute' || z === 'puffer' ? 0.197 : 0.063);
+    const r = length * clamp(0.967 - 0.089 * abs(sin(pitch)) + 0.1 * this.effort, 0.735, 0.998);
+    const side = sin(abduction) * r;
+    end.copy(arm);
+    end.x += side;
+    end.y -= r * cos(pitch) * cos(abduction);
+    end.z -= r * sin(pitch) * cos(abduction);
+    pole.set(0.79 * s, -0.96, 0.75);
+    let wrist = 0.14 + 0.132 * wind;
+    let roll = s * 1.28;
+    if (armX > 2.18) pole.set(s, -0.48, 1);
+    if (person.infected) {
+      end.z += s * 0.032 * step;
+      end.x += s * 0.01 * wind;
+      wrist += 0.199 * sin(t * 2.7 + s) + 0.14;
+      if ((pose === 'idle' || pose === 'run' || pose === 'attack') && z === 'leaper') {
+        end.set(s * 0.244, 0.132 + 0.174 * max(0, s * step), -0.316 + s * 0.194 * step);
+        pole.set(s * 0.63, 0.23, 0.91);
+        roll *= 0.34;
+      }
+      if (pose === 'sit' || (pose === 'rubEyes' && right)) {
+        n[B.head].getLocalTransform().transformPoint(v.set(0.058 * s, 0.006, -0.152), end);
+        pole.set(s * 0.267, -1, -0.22);
+        roll = s * 0.412;
+      }
+      if (z === 'alarm' && right) {
+        roll = 0.13;
+        wrist = -0.28;
+      }
+      if (z === 'snatcher' && pose === 'pin') end.x *= 0.51;
+    } else {
+      if (pose === 'heal' || pose === 'revive') {
+        if (pose === 'heal')
+          end.set(
+            0.038 * s + 0.073 * cos(t * 8.8 + s),
+            arm.y - 0.17 + 0.046 * sin(t * 8.8 + s),
+            arm.z - 0.183 + 0.026 * wind,
+          );
+        else end.set(0.09 * s, arm.y - 0.376 + 0.058 * cos(t * 6), arm.z - 0.139);
+        roll = s * 0.55;
+      }
+      if (pose === 'rubEyes')
+        n[B.head].getLocalTransform().transformPoint(v.set(0.061 * s, 0.015, -0.133), end);
+      if (
+        this.grip > 0.005 &&
+        (right || !(pose === 'lob' || pose === 'toss' || pose === 'carry'))
+      ) {
+        const reload = pose === 'reload' && !right;
+        const aim = this.aim;
+        const kick = right ? 0.0 : pose === 'shove' ? 0.058 : 0;
+        // The contact is offset from the wrist by the metacarpals.
+        if (this.mount && this.held) {
+          v.set(
+            right ? 0.012 : -0.061,
+            right ? -0.052 : reload ? -0.151 - 0.039 * sin(t * 9) : -0.068,
+            right ? 0.074 : reload ? 0.016 : -this.support,
+          );
+          this.held.getLocalTransform().transformPoint(v, v);
+          this.mount.getLocalTransform().transformPoint(v, v);
+        } else {
+          const z = right ? -0.298 : -0.391 + kick;
+          v.set(
+            this.pivot.x + (right ? 0.02 : -0.09),
+            this.pivot.y - 0.056 - z * sin(aim),
+            this.pivot.z + z * cos(aim),
+          );
+        }
+        if (reload) v.z += 0.092 * cos(t * 9);
+        end.lerp(end, v, this.grip);
+        pole.set(s * (0.491 - 0.19 * this.grip), -1, 0.614);
+        roll = s * (right ? 1.36 : 0.75);
+        wrist = -0.101 + aim * 0.23;
+      }
+    }
+    if (this.dying) {
+      end.x += s * 0.12;
+      end.y += 0.08 * cos(this.decay * PI);
+      end.z += 0.11 * wind;
+      wrist -= 0.78 * this.decay;
+    }
+    twoLink(upper, lower, hand, arm, end, pole, size.upper, size.lower);
+    like(hand, lower, wrist, roll, s * 0.057 * sin(t * 1.91));
+  }
+}

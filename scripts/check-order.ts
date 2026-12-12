@@ -27,6 +27,7 @@ const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters')
 const { buildWorld } = await import('../client/src/world');
 const gfx = await import('../client/src/gfx');
 const { Chibi, survivorLook, zombieLook, zombieHorde } = await import('../client/src/chibi');
+const { SPECIAL_LOOKS } = await import('../client/src/realism/cast');
 const { worldGun, buildGun } = await import('../client/src/viewmodel');
 const { FX } = await import('../client/src/fx');
 const { buildMounts } = await import('../client/src/mounts');
@@ -108,19 +109,39 @@ fx.update(0.016, new pc.Quat());
 {
   const looks = [
     ...Array.from({ length: 8 }, (_, i) => survivorLook(i)),
-    ...Array.from({ length: 48 }, (_, i) => zombieLook(i % 12, i)),
+    ...Array.from({ length: 6 }, (_, i) => zombieLook(0, i)),
+    ...SPECIAL_LOOKS.slice(1),
   ];
-  const made = looks.map((l) => new Chibi(l));
-  const draws = made.map((c) => c.root.render!.meshInstances[0] as MI);
-  const ties = coplanar(draws, new Map(draws.map((mi, i) => [mi, i])), (a, b) => a === b, true);
+  // Compare each unique look in isolation. A candidate pair can only
+  // share a transform and draw within the same mesh. This also bounds the
+  // working set for much denser skin and cloth meshes.
+  let checked = 0,
+    total = 0;
+  const seen = new Set<PC.Mesh>();
+  for (const l of looks)
+    for (const far of [false, true]) {
+      const c = new Chibi(l, false, far);
+      const mi = c.root.render!.meshInstances[0] as MI;
+      if (!seen.has(mi.mesh)) {
+        const name =
+          (l.zombie ?? 'survivor') +
+          '-' +
+          (l.extra ?? l.shirt.toString(16)) +
+          (far ? ' far' : ' near');
+        const ties = coplanar([mi], new Map([[mi, 0]]), () => true, true);
+        seen.add(mi.mesh);
+        total += ties.total;
+        checked++;
+        for (const [k, v] of ties.where)
+          fail(
+            `${name} part has surfaces in one plane: ${k} x${v.n}, e.g. at (${v.at.map((x) => x.toFixed(4)).join(', ')})`,
+          );
+      }
+      c.dispose();
+    }
   console.log(
-    `characters: ${looks.length} looks, surfaces of one part in one plane (overlapping, same side, differently coloured): ${ties.total}`,
+    `characters: ${checked} unique meshes, surfaces of one part in one plane (overlapping, same side, differently coloured): ${total}`,
   );
-  for (const [k, v] of ties.where)
-    fail(
-      `a character's part has surfaces in one plane: ${k} x${v.n}, e.g. at (${v.at.map((x) => x.toFixed(3)).join(', ')})`,
-    );
-  for (const c of made) c.dispose();
 }
 const inertSfx = new Proxy(function () {}, { get: () => () => undefined }) as never;
 
@@ -394,6 +415,21 @@ function coplanar(
           if (done.has(key)) continue;
           done.add(key);
           total++;
+          if (parts && process.env.TIES)
+            console.log(
+              'Joint',
+              A.part / 255,
+              'triangles',
+              A.id,
+              B.id,
+              'corners',
+              Array.from(A.p)
+                .map((x) => x.toFixed(4))
+                .join(','),
+              Array.from(B.p)
+                .map((x) => x.toFixed(4))
+                .join(','),
+            );
           const first = order.get(A.mi)! <= order.get(B.mi)! ? A : B,
             second = first === A ? B : A;
           const k =

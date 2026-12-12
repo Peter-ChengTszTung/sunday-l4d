@@ -97,7 +97,7 @@ const wear = /* glsl */ `
     float metal=0.;
     float rough=clamp(.75+age*.28-.1*grit.a,.4,.98);
     float ao=1.0;
-    float tag=actor>.5?255.:floor(vSurface+.5);
+    float tag=floor(vSurface+.5);
     // Use the screen-space differentials of the chosen projection to carry
     // the bump into the posed tangent plane even on skinned or rotated meshes.
     vec3 dpdx=dFdx(vW), dpdy=dFdy(vW);

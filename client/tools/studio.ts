@@ -8,6 +8,7 @@ import {
   setAtmosphere,
   setFog,
   setTime,
+  setTorch,
   toonMat,
   sceneryMat,
   INST_FORMAT,
@@ -18,7 +19,10 @@ import { installLens } from '../src/realism/lens';
 import { carModel, haulageModel } from '../src/realism/vehicles';
 import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
-import { survivorLook, zombieLook } from '../src/realism/cast';
+import { Chibi, type Pose } from '../src/chibi';
+import { worldGun } from '../src/viewmodel';
+import { WEAPONS } from '../../shared/constants';
+import { survivorLook, zombieLook, SPECIAL_LOOKS, type ChibiLook } from '../src/realism/cast';
 import { casting } from '../src/realism/profile';
 import { groom } from '../src/realism/groom';
 import { Skull } from '../src/realism/portrait';
@@ -119,6 +123,61 @@ for (let n = 0; n < 14; n++) {
     Object.assign(view, { pitch: 0.031, yaw: 0.211, dist: 0.573, y: 1.061, z: 0.014 });
   });
 }
+let actor: Chibi | null = null;
+function figure(key: string, look: ChibiLook) {
+  models.set(key, () => {
+    const item = new Chibi(look, false, !view.near);
+    actor = item;
+    item.phase = 0.711;
+    used = item.mesh.vertexBuffer.numVertices;
+    nTris = item.mesh.primitive[0].count / 3;
+    sample.addChild(item.group);
+    item.group.setLocalEulerAngles(0, 180, 0);
+    const pose = (query.get('action') || 'idle') as Pose;
+    const wi = query.get('weapon');
+    const weapon = WEAPONS.find((w) => w.id === wi);
+    if (weapon && item.motion) {
+      const pivot = new pc.Entity('gun-pivot'),
+        gun = worldGun(weapon.id);
+      item.root.addChild(pivot);
+      pivot.addChild(gun);
+      gun.setLocalPosition(0, 0, -0.36);
+      const rig = item.motion;
+      rig.held = gun;
+      rig.mount = pivot;
+      rig.support = weapon.id === 'pistol' ? -0.012 : 0.099;
+      item.aimPitch = Number(query.get('aim') ?? 0);
+      pivot.setLocalEulerAngles((180 / Math.PI) * item.aimPitch, 0, 0);
+    }
+    const crouch = query.has('crouch');
+    const speed = Number(
+      query.get('speed') ?? (pose === 'run' ? 4.23 : pose === 'shuffle' ? 0.815 : 0),
+    );
+    const aux = Number(query.get('aux') ?? 0);
+    const advance = (time: number, dt: number) => {
+      if (dt <= 0) return;
+      item.motion?.update(crouch, 0, -speed * dt, 0, dt);
+      item.animate(pose, time, dt, aux);
+    };
+    for (let i = 67; i >= 0; i--) advance(view.time - i / 60, 1 / 60);
+    updateFrame = advance;
+    cleanup.push(() => {
+      actor = null;
+      item.dispose();
+    });
+    Object.assign(view, {
+      yaw: 0.377,
+      pitch: 0.041,
+      y: crouch ? 0.56 : 0.739,
+      dist: 3.14,
+      z: 0.026,
+    });
+  });
+}
+for (let n = 0; n < 8; n++) figure('squad-' + n, survivorLook(n));
+for (let n = 0; n < 6; n++) figure('walker-' + n, zombieLook(0, n));
+for (let n = 1; n < SPECIAL_LOOKS.length; n++) figure('infected-' + n, SPECIAL_LOOKS[n]);
+
 function light() {
   const i = view.day;
   const night = i === 1;
@@ -167,6 +226,8 @@ function tick(dt: number) {
   camera.setPosition(x, Math.max(0.047, y), z);
   camera.lookAt(view.x, view.y, view.z);
   setTime(view.time);
+  const forward = camera.forward;
+  setTorch(query.has('torch'), x, y, z, forward.x, forward.y, forward.z);
   updateFrame(view.time, dt);
 }
 for (const key of models.keys()) select.add(new Option(key, key));
@@ -202,6 +263,15 @@ canvas.onwheel = (e) => {
   view.dist = Math.max(0.04, Math.min(53, view.dist * Math.exp(e.deltaY * 0.0015)));
 };
 show(query.get('model') || select.value);
-Object.assign(window, { __studio: { view, show, keys: [...models.keys()] } });
+Object.assign(window, {
+  __studio: {
+    view,
+    show,
+    get actor() {
+      return actor;
+    },
+    keys: [...models.keys()],
+  },
+});
 app.on('update', tick);
 app.start();

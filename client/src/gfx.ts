@@ -1,6 +1,7 @@
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
 import * as pc from 'playcanvas';
+import { BONES } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
@@ -163,12 +164,12 @@ const ATTR = {
   aColor: pc.SEMANTIC_COLOR,
 };
 const ATTR_UV = { ...ATTR, aUv: pc.SEMANTIC_TEXCOORD0 };
-// Rigid "part skinning" for characters merged into one mesh (see chibi.ts): the
-// vertex colour alpha holds a part index, and uParts holds each part's affine
-// transform as three row vec4s. Normals use the cofactor matrix (the inverse
-// transpose up to scale), so squashed parts light exactly as separate entities did.
-export const CHIBI_PARTS = 6;
-export const SURVIVOR_PARTS = CHIBI_PARTS + 4; // articulated shins and shoes
+// One or two influences per vertex. The primary joint is in vertex alpha.
+// TEXCOORD0 carries the offset into the second joint's rest frame, its index,
+// the weight and the material number. All unused influences cost no fetch.
+const SKIN_ATTR = { ...ATTR, aSkin: pc.SEMANTIC_TEXCOORD0 };
+export const CHIBI_PARTS = BONES;
+export const SURVIVOR_PARTS = BONES;
 // `horde`: the instanced form (see horde.ts). The rows come from one texel row of the pose texture `uPose`
 // (three texels a part, the row index riding in aN0.w) instead of a uniform array; the maths is the same text.
 const PARTS = (horde = false) => {
@@ -177,14 +178,15 @@ const PARTS = (horde = false) => {
   ${
     horde
       ? `uniform highp sampler2D uPose; vec4 hParts[3];
-  int partIndex() {
-    ivec2 at = ivec2(int(aColor.a * 255.0 + 0.5) * 3, int(aN0.w + 0.5));
+  int partIndex(int j) {
+    ivec2 at = ivec2(j*3, int(aN0.w + 0.5));
     hParts[0] = texelFetch(uPose, at, 0); hParts[1] = texelFetch(uPose, at + ivec2(1, 0), 0); hParts[2] = texelFetch(uPose, at + ivec2(2, 0), 0);
     return 0;
   }`
       : `uniform vec4 uParts[${SURVIVOR_PARTS * 3}];
-  int partIndex() { return int(aColor.a * 255.0 + 0.5) * 3; }`
+  int partIndex(int j) {return j*3;}`
   }
+  int primaryJoint(){return int(min(aColor.a * 255.0 + 0.5, ${BONES - 1}.));}
   vec3 partPos(int i, vec3 p) { vec4 q = vec4(p, 1.0); return vec3(dot(${a}[i], q), dot(${a}[i + 1], q), dot(${a}[i + 2], q)); }
   vec3 partNormal(int i, vec3 n) {
     vec3 a = vec3(${a}[i].x, ${a}[i + 1].x, ${a}[i + 2].x), b = vec3(${a}[i].y, ${a}[i + 1].y, ${a}[i + 2].y), c = vec3(${a}[i].z, ${a}[i + 1].z, ${a}[i + 2].z);
@@ -229,14 +231,26 @@ const toonVS = (
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; varying float vSurface;
+  ${parts ? 'attribute vec4 aSkin;' : ''}
   ${scenery ? 'varying vec3 vModelView; varying vec2 vLot;' : ''}
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
   void main(void) {
-    ${parts ? 'int pi = partIndex(); vec3 p = partPos(pi, aPosition), nrm = partNormal(pi, aNormal);' : 'vec3 p = aPosition, nrm = aNormal;'}
+    ${
+      parts
+        ? `int pi = partIndex(primaryJoint());
+    vec3 p = partPos(pi, aPosition), nrm = partNormal(pi, aNormal);
+    float influence = 2.0 * fract(aSkin.w);
+    if (influence>0.) {
+      int si = partIndex(int(mod(floor(aSkin.w),32.)));
+      p = mix(p,partPos(si,aPosition + aSkin.xyz),influence);
+      nrm = mix(nrm,partNormal(si,aNormal),influence);
+    }`
+        : 'vec3 p = aPosition, nrm = aNormal;'
+    }
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
     ${scenery ? 'nmat=transpose(inverse(nmat)); vLot=fract(aI3.xz*vec2(.2381,.7761)); vModelView=transpose(nmat)*(view_position-aI3.xyz)-p; if (abs(aColor.a*255.-11.)>.5) vTint=vec3(1.);' : ''}
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
-    vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=aColor.a*255.0;
+    vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=${parts ? 'floor(aSkin.w / 32.0)' : 'aColor.a*255.0'};
     gl_Position = matrix_viewProjection * w;
   }`;
 const toonFS = (uv: boolean, ink = false, inst = false, character = false) =>
@@ -267,7 +281,7 @@ const outlineVS = (parts = false, horde = false) => /* glsl */ `
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''}
   void main(void) {
     vec3 p = aPosition + normalize(aNormal) * uThickness;
-    ${parts ? 'p = partPos(partIndex(), p);' : ''}
+    ${parts ? 'p = partPos(partIndex(primaryJoint()), p);' : ''}
     vec4 w = ${horde ? 'mat4(aI0, aI1, aI2, aI3)' : 'matrix_model'} * vec4(p, 1.0); vW = w.xyz; gl_Position = matrix_viewProjection * w;
   }`;
 const outlineFS = /* glsl */ `
@@ -444,7 +458,7 @@ export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
 export const toonPartsMat = new pc.ShaderMaterial({
   uniqueName: 'ToonParts',
-  attributes: ATTR,
+  attributes: SKIN_ATTR,
   vertexGLSL: toonVS(false, true),
   fragmentGLSL: toonFS(false, false, false, true),
 });
@@ -482,7 +496,7 @@ const HORDE_ATTR = {
 };
 export const hordeToonMat = new pc.ShaderMaterial({
   uniqueName: 'ToonHorde',
-  attributes: { ...ATTR, ...HORDE_ATTR },
+  attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
   vertexGLSL: toonVS(false, true, false, false, true),
   fragmentGLSL: toonFS(false, false, false, true),
 });
@@ -608,12 +622,12 @@ export function setNearShrink(on: boolean): void {
   unlitInstMat.setParameter('uNear', on ? NEAR_SPARK : NEAR_OFF);
 }
 /** `makeUnlit`'s blended, fogged vertex colour drawn instanced (the horde's ring shadows): `alpha` for all, the colour per instance. */
-export function makeUnlitInst(alpha: number): pc.ShaderMaterial {
+export function makeUnlitInst(alpha: number, va = false): pc.ShaderMaterial {
   const m = new pc.ShaderMaterial({
-    uniqueName: 'UnlitInst',
+    uniqueName: va ? 'UnlitInstVA' : 'UnlitInst',
     attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR, ...INST_ATTR },
-    vertexGLSL: unlitVS(false, true),
-    fragmentGLSL: unlitFS(false, true),
+    vertexGLSL: unlitVS(false, true, false, va),
+    fragmentGLSL: unlitFS(false, true, va),
   });
   m.setParameter('uAlpha', alpha);
   m.setParameter('uFogOn', 1);
@@ -1030,6 +1044,7 @@ export function prewarmShaders(): void {
     mk(makeUnlit({ tex: whiteTex, vertexAlpha: true })),
     mk(makeGlow()),
     mk(makeUnlitInst(1)),
+    mk(makeUnlitInst(1, true)),
     mk(makeOutline(0.02)),
   ];
   for (const layer of app.scene.layers.layerList)
@@ -1039,7 +1054,7 @@ export function prewarmShaders(): void {
   mesh.setPositions(new Float32Array(9).fill(-1000));
   mesh.setNormals(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]));
   mesh.setColors32(new Uint8Array(12).fill(255));
-  mesh.setUvs(0, new Float32Array(6));
+  mesh.setVertexStream(pc.SEMANTIC_TEXCOORD0, new Float32Array(12), 4);
   mesh.setIndices(new Uint16Array([0, 1, 2]));
   mesh.update(pc.PRIMITIVE_TRIANGLES);
   // An instance of all zeros puts every vertex at the origin: still nothing drawn.

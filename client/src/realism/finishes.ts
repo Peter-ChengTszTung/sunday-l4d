@@ -122,6 +122,23 @@ export const finishes = /* glsl */ `
         coat=.33;rough=tag==${M.tooth}.?.42:.204;
         strength=.014;dirt=.0;
         ao=.96;
+      }else if(tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
+        float skin=float(tag==${M.hide}.);
+        float duck=float(tag==${M.canvas}.);
+        vec4 nap=texture2D(uAggregate,plane*(6.+duck*1.9));
+        vec4 flecks=texture2D(uWeather,plane*2.51);
+        vec2 thread=plane*vec2(344.,378.);
+        vec2 noise=sin(thread*6.283185+flecks.gr*1.38);
+        float visible=1.-smoothstep(.0008,.0033,max(footprint.x,footprint.y));
+        slope=(nap.rg-.5)*.44+(flecks.ga-.5)*.214+noise*visible*.21;
+        float salt=.18*(nap.b-.5)+.42*(flecks.g-.5)+.19*(flecks.r-.5);
+        dye*=1.+salt+.071*noise.x*noise.y*visible;
+        dye+=vec3(.057,.053,.044)*patina.b;
+        dye+=.044*scrape*skin;
+        dirt*=.46+.27*duck;
+        strength=.42+.27*duck+skin*.15;
+        rough=.861-.343*skin+.19*salt;
+        ao=1.-clamp(.26*dirt+.168*grime,0.,.4);
       }else if(tag==${M.hair}.){
         dye*=.92+.17*grit.b;
         rough=.673;
@@ -184,6 +201,10 @@ export const polish = /* glsl */ `
         c+=glassWash*vec3(.011,.016,.015)*(.25+.75*day);
       }
     #endif
+    if(tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
+       // Retro-reflection from short fibres along grazing folds.
+       c+=(ambient+.41*sun*sat(dot(n,uSunDir)))*(.04+.11*base)*pow(1.-nv,2.5)*ao;
+    }
     c+=emit*base;
     if(translucent>.01){
       vec3 soft=tag==${M.leaf}.?vec3(1.):vec3(1.18,.81,.67);

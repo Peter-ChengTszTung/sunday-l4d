@@ -12,6 +12,8 @@ import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/c
 import { Skull } from '../client/src/realism/portrait';
 import { groom } from '../client/src/realism/groom';
 import { casting } from '../client/src/realism/profile';
+import { citizen } from '../client/src/realism/wardrobe';
+import { encode, BONES } from '../client/src/realism/skeleton';
 const manifest: unknown[] = [];
 function verify(
   id: string,
@@ -190,6 +192,40 @@ for (const [i, look] of looks.entries()) {
     throw Error(id + ' excessive folded surfaces ' + near.folded);
   if (i === 1 || i === 8) assert.deepEqual(near, verify(id, make(true)));
   record(id, 'client/src/realism/portrait.ts', 'head', { anchor: 'occipital hinge', near, far });
+}
+for (const [i, look] of looks.entries()) {
+  if (['snorer', 'bell', 'sheep', 'snacker', 'nurse'].includes(look.zombie ?? '')) continue;
+  const id = 'actor/' + (look.zombie ?? 'survivor') + '-' + i;
+  const build = (near: boolean) => {
+    const segments = citizen(look, near);
+    const { ids, skin } = encode(segments);
+    let triangles = 0,
+      vertices = 0,
+      folded = 0;
+    const hash = createHash('sha256');
+    hash.update(ids).update(skin);
+    for (const [g, j] of segments) {
+      const info = verify(id + '/' + j, g);
+      triangles += info.triangles;
+      vertices += info.vertices;
+      folded += info.folded;
+      hash.update(info.sha256);
+    }
+    assert.equal(ids.length, vertices);
+    for (let k = 0; k < ids.length; k++) {
+      assert(ids[k] < BONES);
+      const c = skin[k * 4 + 3];
+      assert(Math.floor(c) % 32 < BONES && c - Math.floor(c) <= 0.501);
+      assert(Number.isFinite(skin[k * 4] + skin[k * 4 + 1] + skin[k * 4 + 2]));
+    }
+    assert(folded < triangles * 0.009, id + ' ' + folded + ' inverted faces of ' + triangles);
+    return { triangles, vertices, folded, sha256: hash.digest('hex') };
+  };
+  const near = build(true),
+    far = build(false);
+  assert(near.triangles < 135000 && far.triangles < 17000, id + ' over budget');
+  assert(far.triangles < near.triangles * 0.21);
+  record(id, 'client/src/realism/wardrobe.ts', 'skinned body', { anchor: 'sole', near, far });
 }
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });

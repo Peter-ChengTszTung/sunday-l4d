@@ -916,11 +916,12 @@ export class Remotes {
         m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
       }
       m.chibi.aimPitch = m.tilt;
-      const legs = m.chibi.survivorLegs!;
+      const legs = m.chibi.motion!;
+      legs.mount = m.gunPivot;
+      legs.held = m.gun;
+      legs.support = wd?.melee || wd?.thrown ? -0.06 : wd?.id === 'pistol' ? -0.012 : 0.099;
       legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
       m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
-      // Keep the grip at the lowered shoulder through the stance transition.
-      m.gunPivot.setLocalPosition(0.1, 0.74 - 0.04 * legs.weight, -0.09 * legs.weight);
       // Buzzing on an Espresso: sparks off the top of the head.
       if (near && m.status & PSTATUS.BUZZ && m.st === PSTATE.ALIVE && Math.random() < dt * 5)
         fx.puff(
@@ -944,10 +945,13 @@ export class Remotes {
     this.mateTorches(cam);
     let walled = 0;
     for (const z of this.zeds.values()) {
+      const oldX = z.x,
+        oldZ = z.z;
       z.x += (z.tx - z.x) * k;
       z.y += (z.ty - z.y) * k;
       z.z += (z.tz - z.z) * k;
       z.ry = lerpAngle(z.ry, z.tr, k);
+      z.chibi.motion?.update(false, z.x - oldX, z.z - oldZ, z.ry, dt);
       // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
       // (whichever way it is steering them), so it is never drawn in front of their face.
       const riding = z.type === ZT.PIGGYBACK && z.st === ZSTATE.PIN;

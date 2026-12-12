@@ -250,7 +250,7 @@ let compared = 0,
   ringsSeen = 0,
   farBodies = 0;
 /** horde.ts LOD_PX. */
-const LOD_PX = 0.03;
+const LOD_PX = 0.012;
 for (let frame = 0; frame < 40; frame++) {
   const t = frame * 0.05,
     dt = frame % 7 === 0 ? 0.05 : 1 / 60;

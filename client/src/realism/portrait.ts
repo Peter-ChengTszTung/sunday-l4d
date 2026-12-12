@@ -82,6 +82,7 @@ const rim = (s: number) => 0.033 + pow(max(0, sin(s * PI)), 0.73);
 export class Skull {
   readonly f = new Forge();
   readonly surface: number;
+  readonly eyes: [number, number][] = [];
   readonly rows = new Map<number, number[]>();
   readonly rnd: () => number;
   readonly ill: number;
@@ -269,6 +270,7 @@ export class Skull {
     const cols = near ? 22 : 6;
     const up0 = upper(0.5),
       lo0 = lower(0.5);
+    const firstEye = f.g.pos.length / 3;
     // Tear-film shading is baked only into the inner corners and lash
     // occlusion. Corneal reflections and iris fibres use the light shader.
     f.surface(
@@ -415,6 +417,7 @@ export class Skull {
         }
       }
     }
+    this.eyes.push([firstEye, f.g.pos.length / 3]);
     const eyebrow = mixPaint(p.hair, 0x261710, clamp(0.56 - p.age * 0.24));
     const brow = (u: number, v: number): V => {
       const x = span - 18 + 39 * u;

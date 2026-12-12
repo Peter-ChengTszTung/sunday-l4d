@@ -69,7 +69,7 @@ interface Look {
 const POSE_FLOATS = POSE_TEXELS * 4;
 const SHADOW_TINT = rgb(0x0a0614);
 /** A zombie is drawn with its far mesh once a pixel covers this much (m) where it stands; back with the near one under LOD_BACK of that. */
-const LOD_PX = 0.03,
+const LOD_PX = 0.012,
   LOD_BACK = 0.8;
 /** `?lod=off`: always the full mesh (to compare). */
 const LOD_ON =
@@ -138,7 +138,7 @@ export class Horde {
     shadowAlpha: number,
   ) {
     const ent = new pc.Entity('horde-shadows');
-    this.shadowDraw = new pc.MeshInstance(shadowMesh, makeUnlitInst(shadowAlpha));
+    this.shadowDraw = new pc.MeshInstance(shadowMesh, makeUnlitInst(shadowAlpha, true));
     // The rings lie on the floor under everything else that blends (smoke, glows, goo): draw them first of
     // the blended draws, rather than wherever one distance for the whole lot would sort them.
     this.shadowDraw.calculateSortDistance = () => 1e6;

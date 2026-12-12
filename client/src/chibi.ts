@@ -34,7 +34,10 @@ import {
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
-import { SurvivorLegs, LEG_LINK, SOLE } from './survivor-legs';
+import { encode, type Segment } from './realism/skeleton';
+import { Forge, tau } from './realism/forge';
+import { Movement } from './realism/movement';
+import { citizen } from './realism/wardrobe';
 import { type ChibiLook, SPECIAL_LOOKS, LEAPER_TRIM } from './realism/cast';
 import { Horde, type HordeItem } from './horde';
 import {
@@ -143,9 +146,26 @@ function coarse<T>(build: () => T): T {
   }
 }
 const cube = box();
-const shadowMesh = toMesh(device, make(ring(0, 0.36, 16)));
-const SHADOW_ALPHA = 0.38;
-const shadowMat = makeUnlit({ color: 0x0a0614, alpha: SHADOW_ALPHA, blend: 'normal' });
+function groundContact() {
+  const f = new Forge();
+  const levels = [0.001, 0.087, 0.183, 0.294, 0.425];
+  f.surface(
+    (_u, _v, _i, j) => [0xffffff, [237, 193, 97, 29, 0][j]],
+    20,
+    levels.length - 1,
+    (u, v, i, j) => [levels[j] * Math.sin(u * tau), 0, levels[j] * Math.cos(u * tau) * 0.812],
+    { loop: true },
+  );
+  return toMesh(device, f.g);
+}
+const shadowMesh = groundContact();
+const SHADOW_ALPHA = 0.486;
+const shadowMat = makeUnlit({
+  color: 0x09080a,
+  alpha: SHADOW_ALPHA,
+  blend: 'normal',
+  vertexAlpha: true,
+});
 /** The instanced zombie draws (see horde.ts); built with the first zombie. */
 let horde: Horde | null = null;
 /** The horde, once there has been a zombie (its `stats`: what it drew last frame). For checks and `?debug`. */
@@ -204,17 +224,16 @@ const BODY = 0,
   SHOE_L = 8,
   SHOE_R = 9;
 // Root-space box that holds every pose (down, leap, raised arms) of every type.
-const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.1, 1.05, 1.05));
+const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.14, 1.23, 1.81));
 
 const cache = new Map<string, pc.Mesh>();
 /** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
-function cachedChibi(key: string, build: () => [Geo, number][], aabb = POSE_AABB): pc.Mesh {
+function cachedChibi(key: string, build: () => Segment[], aabb = POSE_AABB): pc.Mesh {
   let m = cache.get(key);
   if (!m) {
     const parts = build();
-    const alpha: number[] = [];
-    for (const [g, i] of parts) for (let v = 0; v < g.pos.length / 3; v++) alpha.push(i);
-    m = toMesh(device, merge(parts.map(([g]) => g)), true, alpha);
+    const { ids, skin } = encode(parts);
+    m = toMesh(device, merge(parts.map(([g]) => g)), true, ids, skin);
     m.aabb = aabb;
     cache.set(key, m);
   }
@@ -707,857 +726,6 @@ function headGeo(l: ChibiLook): Geo {
 }
 
 /** Twin-bell alarm clock held in the hand at the end of an arm of total length `len`. */
-function clockGeo(len: number): Geo {
-  const y = -len - 0.1,
-    z = -0.04;
-  const parts = [
-    make(cylinder(sg(18)), CLOCK_BRASS, trs(0, y, z, Math.PI / 2, 0, 0, 0.17, 0.12, 0.17)),
-    make(cylinder(sg(18)), 0xfff6dc, trs(0, y, z - 0.062, Math.PI / 2, 0, 0, 0.135, 0.01, 0.135)),
-    make(cube, 0x1a1226, trs(0, y + 0.04, z - 0.07, 0, 0, 0, 0.018, 0.09, 0.01)),
-    make(cube, 0x1a1226, trs(0.03, y, z - 0.07, 0, 0, 0, 0.065, 0.016, 0.01)),
-    make(cube, 0xffd43b, trs(0, y + 0.19, z, 0, 0, 0, 0.02, 0.06, 0.02)),
-    // Hour marks, the hub of the hands, a chrome bezel, the winding key on the back, the hammer between the bells.
-    put(hoop, 0xfff0c2, 0, y, z - 0.05, 0.158, 0.03, 0.158, Math.PI / 2),
-    put(hoop, 0xe8453c, 0, y, z + 0.035, 0.174, 0.03, 0.174, Math.PI / 2),
-    put(nub, 0xe8453c, 0, y, z - 0.072, 0.016),
-    put(cube, 0xffd43b, 0, y, z + 0.085, 0.09, 0.03, 0.014),
-    put(cube, IRON, 0, y, z + 0.07, 0.02, 0.02, 0.03),
-    put(nub, 0xffd43b, 0, y + 0.225, z, 0.03),
-  ];
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2,
-      big = i % 3 === 0;
-    parts.push(
-      put(
-        cube,
-        0x1a1226,
-        Math.sin(a) * 0.108,
-        y + Math.cos(a) * 0.108,
-        z - 0.068,
-        big ? 0.014 : 0.008,
-        big ? 0.032 : 0.018,
-        0.006,
-        0,
-        0,
-        -a,
-      ),
-    );
-  }
-  for (const sx of [-1, 1]) {
-    parts.push(
-      make(dome, CLOCK_BRASS, trs(sx * 0.1, y + 0.15, z, 0, 0, sx * -0.5, 0.1, 0.095, 0.1)),
-    );
-    parts.push(
-      make(cube, 0xb0303a, trs(sx * 0.1, y - 0.15, z, 0, 0, sx * 0.4, 0.025, 0.07, 0.025)),
-    );
-    parts.push(put(nub, 0xfff0c2, sx * 0.135, y + 0.215, z, 0.02));
-    parts.push(put(nub, 0xb0303a, sx * 0.115, y - 0.19, z, 0.028, 0.016, 0.028));
-  }
-  // Blown up about its own centre: 0.41 across the face in model units, 0.37 m on the 0.9-scale Alarm Clock.
-  const k = 1.2;
-  return make(
-    merge(parts),
-    undefined,
-    new pc.Mat4().mul2(trs(0, y, z, 0, 0, 0, k), trs(0, -y, -z)),
-  );
-}
-
-function limbGeo(color: number, tip: number, r: number, len: number): Geo {
-  // Hangs down from the pivot (origin) along -Y, with a contrasting hand/shoe.
-  const total = len + 2 * r;
-  return merge([
-    make(capsule(r, len, sg(10), farBuild ? 3 : 4), color, trs(0, -total / 2, 0)),
-    make(mid, tip, trs(0, -total + r * 0.6, 0, 0, 0, 0, r * 1.25, r * 1.1, r * 1.3)),
-  ]);
-}
-
-/** Three claws on the end of an arm of radius `r` and total length `total`: `len` long, in `color`. */
-function claws(r: number, total: number, len: number, color: number): Geo[] {
-  return [-0.62, 0, 0.62].map((k) =>
-    put(
-      cone,
-      color,
-      k * r,
-      -total - len * 0.3,
-      -r * 0.5,
-      r * 0.3,
-      len,
-      r * 0.3,
-      Math.PI,
-      0,
-      k * 0.25,
-    ),
-  );
-}
-
-/** A zombie's arm (`side` -1 = left, 1 = right), hanging from the shoulder along -Y, palm side -Z. */
-function zombieArm(l: ChibiLook, side: number, r: number, len: number): Geo {
-  const z = l.zombie!,
-    total = len + 2 * r,
-    right = side > 0;
-  const sleeved =
-    z === 'raincoat' ||
-    z === 'snatcher' ||
-    z === 'alarm' ||
-    z === 'piggyback' ||
-    z === 'toothfairy' ||
-    (z === 'charger' && !right);
-  /** A band round the arm at `y`. */
-  const cuff = (color: number, y: number, h = 0.035, grow = 1.16) =>
-    put(hoop, color, 0, y, 0, r * grow, h, r * grow);
-  if (z === 'charger' && right) {
-    // The battering arm: burst out of its sleeve, bandaged at the forearm, knuckles like cobblestones.
-    const R = 0.14,
-      T = 0.3 + 2 * R,
-      parts = [
-        limbGeo(l.skin, l.skin, R, 0.3),
-        put(hoop, l.shirt, 0, -0.07, 0, R * 1.17, 0.09, R * 1.17),
-        put(hoop, shade(l.shirt, 0.7), 0, -0.12, 0, R * 1.2, 0.025, R * 1.2),
-      ];
-    for (const y of [-0.3, -0.355])
-      parts.push(put(hoop, 0xf0d9e8, 0, y, 0, R * 1.07, 0.04, R * 1.07, 0, 0, 0.12));
-    for (const x of [-0.095, -0.032, 0.032, 0.095])
-      parts.push(put(bit, shade(l.skin, 0.84), x, -T + 0.03, -0.11, 0.042, 0.042, 0.05));
-    parts.push(put(bit, shade(l.skin, 0.9), 0.06, -0.2, -0.1, 0.05, 0.09, 0.05)); // a vein standing out
-    return merge(parts);
-  }
-  const hand = z === 'piggyback' ? shade(l.shirt, 0.82) : l.skin;
-  const parts = [limbGeo(sleeved ? l.shirt : l.skin, hand, r, len)];
-  // Bare arms keep the stump of a short sleeve at the shoulder; long sleeves end in a cuff.
-  if (sleeved)
-    parts.push(
-      cuff(
-        z === 'raincoat'
-          ? shade(l.shirt, 0.8)
-          : z === 'alarm'
-            ? 0xdbe7ff
-            : z === 'piggyback'
-              ? 0xffd0e4
-              : z === 'toothfairy'
-                ? 0xf08fb2
-                : shade(l.shirt, 1.3),
-        -total + r * 1.75,
-      ),
-    );
-  else if (z !== 'puffer' && z !== 'brute')
-    parts.push(
-      put(mid, l.shirt, 0, -r * 0.75, 0, r * 1.32, r * 1.25, r * 1.32),
-      cuff(shade(l.shirt, 0.78), -r * 1.7, 0.025, 1.3),
-    );
-  // Hands: claws for most (long and red-tipped on the Weeper, hooked on the Leaper), mitts on the onesie.
-  const mitt = z === 'tinpot' && right;
-  if (z === 'weeper') parts.push(...claws(r, total, r * 2.6, 0xff4d6d));
-  else if (z === 'leaper') parts.push(...claws(r, total, r * 1.9, 0x2a2440));
-  else if (z === 'snatcher') parts.push(...claws(r, total, r * 1.9, shade(l.skin, 0.8)));
-  else if (z !== 'piggyback' && !mitt)
-    parts.push(...claws(r, total, r * (z === 'puffer' ? 0.7 : 1.15), CREAM));
-  switch (z) {
-    case 'walker':
-      if (l.extra === 'teddy' && !right) {
-        // Dragging a teddy bear by one leg.
-        const y = -total,
-          fur = 0xb07a4a;
-        parts.push(
-          put(nub, fur, 0.0, y - 0.03, 0, 0.026, 0.05, 0.026),
-          put(nub, fur, 0.055, y - 0.07, 0, 0.026, 0.045, 0.026, 0, 0, 0.9),
-        );
-        parts.push(
-          put(bit, fur, 0.01, y - 0.13, 0, 0.062, 0.07, 0.052),
-          put(bit, fur, 0.01, y - 0.225, 0, 0.058),
-        );
-        parts.push(
-          put(nub, 0xe8c79a, 0.01, y - 0.14, -0.04, 0.035, 0.04, 0.02),
-          put(nub, 0xe8c79a, 0.01, y - 0.235, -0.045, 0.028, 0.022, 0.022),
-        );
-        for (const sx of [-1, 1])
-          parts.push(
-            put(nub, fur, 0.01 + sx * 0.048, y - 0.275, 0, 0.024),
-            put(nub, DARK, 0.01 + sx * 0.022, y - 0.215, -0.052, 0.009),
-            put(nub, fur, 0.01 + sx * 0.07, y - 0.12, 0, 0.022, 0.04, 0.022, 0, 0, sx * 0.9),
-          );
-      }
-      if (l.extra === 'badge' && right)
-        parts.push(
-          cuff(0x2b2540, -total + r * 1.9, 0.03, 1.12),
-          put(cube, CREAM, 0, -total + r * 1.9, -r * 1.1, 0.045, 0.045, 0.02),
-        ); // wristwatch
-      break;
-    case 'brute':
-      // Broken shackles, with a couple of links still swinging, and scarred knuckles.
-      parts.push(
-        cuff(IRON, -total + r * 2.1, 0.07, 1.14),
-        cuff(STEEL, -total + r * 2.1, 0.02, 1.2),
-      );
-      parts.push(
-        put(hoop, IRON, side * r * 1.15, -total + r * 1.6, 0, 0.03, 0.05, 0.022),
-        put(hoop, STEEL, side * r * 1.15, -total + r * 1.05, 0, 0.022, 0.05, 0.03),
-      );
-      for (const x of [-0.07, 0, 0.07])
-        parts.push(put(bit, shade(l.skin, 0.82), x, -total + 0.02, -0.085, 0.036, 0.036, 0.045));
-      parts.push(
-        put(cube, shade(l.skin, 0.6), side * -0.02, -0.14, -r, 0.02, 0.12, 0.02, 0, 0, 0.5),
-      );
-      break;
-    case 'leaper':
-      parts.push(cuff(LEAPER_TRIM, -r * 2.3, 0.04, 1.24)); // hoodie sleeves shoved up past the elbow, orange cuffs
-      break;
-    case 'alarm':
-      for (const y of [-r * 1.2, -r * 2.6]) parts.push(cuff(0xdbe7ff, y, 0.025, 1.06)); // pyjama stripes
-      break;
-    case 'toothfairy':
-      for (const y of [-r * 1.1, -r * 2.4]) parts.push(cuff(0x8fd8ff, y, 0.025, 1.08));
-      break;
-    case 'snatcher':
-      parts.push(put(bit, 0xc9a04a, 0, -total * 0.5, r * 0.75, r * 0.75, r * 1.1, r * 0.4)); // elbow patch
-      break;
-    case 'tinpot':
-      if (mitt) {
-        // An oven mitt.
-        parts.push(
-          put(mid, 0xff8fab, 0, -total + r * 0.2, 0, r * 1.75, r * 1.9, r * 1.6),
-          put(bit, 0xff8fab, -r * 1.5, -total + r * 0.9, 0, r * 0.7, r * 0.9, r * 0.7),
-        );
-        parts.push(
-          cuff(0xfff5f5, -total + r * 2.0, 0.045, 1.6),
-          put(nub, 0xfff5f5, 0, -total + r * 0.1, -r * 1.5, r * 0.5),
-        );
-      } else {
-        // A wooden spoon to bang the pot with.
-        parts.push(
-          put(hoop, 0xc9a04a, 0, -total - 0.15, -0.015, 0.018, 0.34, 0.018),
-          put(bit, 0xdcb766, 0, -total - 0.36, -0.015, 0.055, 0.075, 0.028),
-          put(bit, 0xa07c30, 0, -total - 0.36, -0.03, 0.038, 0.055, 0.016),
-        );
-      }
-      break;
-    case 'raincoat':
-      parts.push(put(nub, SLATE, 0, -total + r * 1.75, -r * 1.2, 0.02)); // cuff stud
-      break;
-    case 'hardhat':
-      // A reflective band round the sleeve stump, a work glove.
-      parts.push(
-        cuff(0xdfe6f0, -r * 1.25, 0.03, 1.36),
-        put(mid, 0xc9a04a, 0, -total + r * 0.5, 0, r * 1.45, r * 1.3, r * 1.5),
-        cuff(0x8a6a4a, -total + r * 1.7, 0.03, 1.35),
-      );
-      break;
-    case 'underbed':
-      parts.push(cuff(0xf2a6c8, -total + r * 1.9, 0.035, 1.25)); // a frayed pink cuff
-      break;
-  }
-  return merge(parts);
-}
-
-/** A zombie's leg and whatever it went to bed (or out) wearing on that foot. */
-function zombieLeg(l: ChibiLook, side: number): Geo {
-  const z = l.zombie!,
-    r = 0.085;
-  /** A slipper pulled over the foot. */
-  const slipper = (c: number) => put(bit, c, 0, -0.262, -0.04, 0.11, 0.072, 0.15);
-  const toes = (c: number) =>
-    [-0.055, 0, 0.055].map((x) => put(nub, c, x, -0.277, -0.105, 0.03, 0.028, 0.034));
-  const cuff = (color: number, y: number, h = 0.03, grow = 1.14) =>
-    put(hoop, color, 0, y, 0, r * grow, h, r * grow);
-  const parts = [
-    limbGeo(
-      l.pants,
-      z === 'raincoat'
-        ? 0x2a3a4a
-        : z === 'snatcher'
-          ? 0x3a2f2f
-          : z === 'piggyback'
-            ? shade(l.pants, 0.82)
-            : l.skin,
-      r,
-      0.13,
-    ),
-  ];
-  switch (z) {
-    case 'raincoat':
-      // Wellies, turned down at the top, with a pale sole.
-      parts.push(
-        put(bit, 0x2a3a4a, 0, -0.262, -0.04, 0.108, 0.07, 0.145),
-        cuff(0x2a3a4a, -0.15, 0.09, 1.16),
-        cuff(0x4a6a8a, -0.11, 0.025, 1.24),
-        put(hoop, 0xdfe6f0, 0, -0.325, -0.035, 0.105, 0.02, 0.14),
-      );
-      break;
-    case 'snatcher':
-      // Long scuffed loafers and one striped sock showing.
-      parts.push(
-        put(bit, 0x3a2f2f, 0, -0.268, -0.07, 0.095, 0.06, 0.185),
-        cuff(side < 0 ? 0xff8fab : 0xfff5f5, -0.19, 0.03, 1.08),
-        cuff(0xfff5f5, -0.16, 0.02, 1.08),
-      );
-      break;
-    case 'drooler':
-      // Fluffy slippers with a pompom.
-      parts.push(
-        slipper(0xff9bd0),
-        put(bit, 0xfff5f5, 0, -0.215, -0.14, 0.048),
-        cuff(0xfff5f5, -0.2, 0.035, 1.2),
-      );
-      break;
-    case 'charger':
-      // Tartan carpet slippers.
-      parts.push(
-        slipper(0x7a4a3a),
-        cuff(0xf0d9e8, -0.215, 0.03, 1.2),
-        put(cube, 0xc9a04a, 0, -0.215, -0.13, 0.13, 0.02, 0.02),
-        put(cube, 0xc9a04a, 0, -0.225, -0.1, 0.02, 0.02, 0.14),
-      );
-      break;
-    case 'alarm': {
-      // Bunny slippers; pyjama stripes up the leg.
-      parts.push(
-        slipper(0xfff5f5),
-        put(nub, 0xff8fab, 0, -0.255, -0.19, 0.02),
-        cuff(0xdbe7ff, -0.12, 0.025, 1.06),
-      );
-      for (const sx of [-1, 1])
-        parts.push(
-          put(nub, 0xfff5f5, sx * 0.045, -0.17, -0.1, 0.026, 0.075, 0.02, -0.3, 0, sx * -0.3),
-          put(nub, 0xff8fab, sx * 0.045, -0.17, -0.112, 0.012, 0.05, 0.01, -0.3, 0, sx * -0.3),
-          put(nub, DARK, sx * 0.04, -0.235, -0.165, 0.012),
-        );
-      break;
-    }
-    case 'piggyback':
-      parts.push(
-        put(nub, 0x8a2f58, -0.03, -0.285, -0.1, 0.03, 0.02, 0.035),
-        put(nub, 0x8a2f58, 0.03, -0.285, -0.1, 0.03, 0.02, 0.035),
-      ); // trotters
-      break;
-    case 'brute':
-      parts.push(
-        ...toes(shade(l.skin, 0.85)),
-        cuff(IRON, -0.17, 0.05, 1.18),
-        cuff(shade(l.pants, 0.7), -0.11, 0.03, 1.2),
-      );
-      break;
-    case 'leaper':
-      // Clawed toes, a patched knee.
-      for (const x of [-0.055, 0, 0.055])
-        parts.push(put(cone, 0x2a2440, x, -0.285, -0.14, 0.022, 0.07, 0.022, -Math.PI / 2));
-      parts.push(
-        put(bit, shade(l.pants, 2.6), 0, -0.1, -0.075, 0.055, 0.06, 0.025),
-        cuff(LEAPER_TRIM, -0.185, 0.035, 1.16),
-      );
-      break;
-    case 'weeper':
-    case 'puffer':
-      parts.push(...toes(shade(l.skin, 0.9)));
-      break;
-    case 'toothfairy':
-      // Striped pyjama leggings + pink ballet slippers with ankle ribbons.
-      parts.push(
-        cuff(0x8fd8ff, -0.1, 0.026, 1.08),
-        cuff(0x8fd8ff, -0.18, 0.026, 1.08),
-        cuff(0xffd6e3, -0.22, 0.022, 1.12),
-        slipper(0xf08fb2),
-      );
-      break;
-    case 'floatie':
-      // Bare legs + teal flip-flops with coral straps.
-      parts.push(
-        put(cube, 0x2bb3c2, 0, -0.295, -0.045, 0.13, 0.032, 0.22),
-        put(cube, 0xff5a5a, 0, -0.268, -0.075, 0.11, 0.022, 0.045),
-      );
-      break;
-    case 'hardhat':
-      // Steel-toed boots, laces, trousers tucked in.
-      parts.push(
-        put(bit, 0x4a3526, 0, -0.258, -0.045, 0.115, 0.08, 0.16),
-        put(nub, 0x6a4a36, 0, -0.262, -0.15, 0.085, 0.06, 0.06),
-        put(hoop, 0xe8dcc0, 0, -0.33, -0.04, 0.112, 0.02, 0.155),
-        cuff(0x4a3526, -0.17, 0.06, 1.2),
-        cuff(0xffd43b, -0.2, 0.014, 1.24),
-      );
-      break;
-    case 'underbed':
-      // The slippers that give it away: big, pink and fluffy, each with a pompom and a pair of button eyes. Half as big again as anyone else's.
-      parts.push(
-        put(mid, 0xff8fc4, 0, -0.25, -0.06, 0.15, 0.1, 0.2),
-        put(bit, 0xfff5f5, 0, -0.17, -0.2, 0.065),
-        cuff(0xfff5f5, -0.185, 0.045, 1.5),
-        put(hoop, 0xd96a9c, 0, -0.335, -0.06, 0.14, 0.02, 0.19),
-      );
-      for (const sx of [-1, 1])
-        parts.push(
-          put(nub, DARK, sx * 0.05, -0.2, -0.235, 0.016),
-          put(nub, 0xffb3d9, sx * 0.1, -0.19, -0.02, 0.05, 0.07, 0.03, 0, 0, sx * -0.4),
-        );
-      break;
-    default:
-      // Barefoot, pyjama legs frayed at the ankle. The walker with the teddy kept his slippers; the one with glasses, one sock.
-      if (l.extra === 'teddy')
-        parts.push(slipper(0x5a7fe0), put(bit, 0xfff5f5, 0, -0.22, -0.13, 0.04));
-      else if (l.extra === 'specs' && side < 0)
-        parts.push(
-          put(bit, 0xfff5f5, 0, -0.255, -0.02, 0.112, 0.085, 0.14),
-          cuff(0xff6b6b, -0.19, 0.025, 1.1),
-        );
-      else parts.push(...toes(shade(l.skin, 0.9)));
-      parts.push(cuff(shade(l.pants, 0.75), -0.175, 0.03, 1.15));
-  }
-  return merge(parts);
-}
-
-function bodyGeo(l: ChibiLook): Geo {
-  const z = l.zombie;
-  if (z === 'puffer') {
-    const E: Egg = [0.36, 0.33, 0.34, 0];
-    const parts = [make(ball, l.shirt, trs(0, 0, 0, 0, 0, 0, 0.36, 0.33, 0.34))];
-    // Boils (each with a shine on it), big and small, all the way round.
-    // The four on the belly are big (about 0.12 m at the Puffer's 1.3 scale) and dark, so the front reads as blotched green; the rest stay pus-yellow.
-    for (const [x, y, zz, s, c = 0xe9f76a] of [
-      [0.2, 0.12, -0.24, 0.095, 0x4f8a3a],
-      [-0.16, -0.05, -0.29, 0.09, 0x4f8a3a],
-      [0.0, 0.22, -0.25, 0.08, 0x4f8a3a],
-      [-0.26, 0.14, -0.1, 0.08],
-      [0.28, -0.08, 0.0, 0.07],
-      [0.0, 0.1, 0.3, 0.09],
-      [0.15, -0.14, -0.26, 0.085, 0x4f8a3a],
-      [-0.27, -0.12, 0.12, 0.06],
-      [0.2, 0.16, 0.2, 0.065],
-      [-0.12, 0.24, 0.14, 0.05],
-      [0.31, 0.1, -0.08, 0.045],
-    ]) {
-      parts.push(make(s > 0.065 ? bit : nub, c, trs(x, y, zz, 0, 0, 0, s)));
-      parts.push(put(nub, 0xffffff, x * 1.12, y * 1.12 + s * 0.45, zz * 1.12, s * 0.28));
-    }
-    // What is left of the pyjamas: a waistband cutting in, one braces strap, a stitched seam about to give, a belly button.
-    parts.push(
-      band(l.pants, -0.19, E, 0.07, 1.02),
-      band(shade(l.pants, 0.75), -0.15, E, 0.02, 1.03),
-    );
-    parts.push(put(hoop, shade(l.pants, 0.8), 0, 0.02, 0, 0.366, 0.055, 0.346, 0, 0, 0.72));
-    parts.push(
-      put(cube, shade(l.shirt, 0.55), -0.07, 0.0, front(-0.07, 0, E) - 0.004, 0.018, 0.22, 0.02),
-    );
-    for (const y of [-0.07, 0, 0.07])
-      parts.push(
-        put(cube, shade(l.shirt, 0.55), -0.07, y, front(-0.07, y, E) - 0.006, 0.07, 0.016, 0.02),
-      );
-    parts.push(
-      put(nub, shade(l.shirt, 0.6), 0.05, -0.09, front(0.05, -0.09, E), 0.026, 0.03, 0.02),
-    );
-    return merge(parts);
-  }
-  if (z === 'charger') {
-    // Hulking dressing gown with a lopsided shoulder hump over the big arm.
-    const E: Egg = [0.3, 0.27, 0.25, 0.02],
-      trim = 0xf0d9e8;
-    const parts = [
-      make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, 0.3, 0.27, 0.25)),
-      make(mid, l.shirt, trs(0.16, 0.17, 0.04, 0, 0, -0.3, 0.2, 0.17, 0.2)),
-      make(mid, l.pants, trs(0, -0.13, 0, 0, 0, 0, 0.25, 0.14, 0.22)),
-      // Cord belt tied in front with the ends hanging, quilted lapels, a hanky in the pocket, the hem.
-      band(trim, -0.03, E, 0.05, 1.03),
-      put(bit, trim, 0.02, -0.03, front(0.02, -0.03, E) - 0.02, 0.045, 0.04, 0.03),
-      put(cube, trim, -0.01, -0.12, front(0, -0.1, E) - 0.012, 0.028, 0.14, 0.02, 0, 0, 0.12),
-      put(cube, trim, 0.05, -0.1, front(0.05, -0.1, E) - 0.012, 0.028, 0.1, 0.02, 0, 0, -0.2),
-      put(nub, trim, -0.02, -0.2, front(0, -0.14, E) - 0.012, 0.024),
-      put(
-        cube,
-        shade(l.shirt, 0.72),
-        -0.17,
-        -0.11,
-        front(-0.17, -0.11, E) - 0.003,
-        0.1,
-        0.085,
-        0.02,
-      ),
-      put(nub, 0xfff5f5, -0.17, -0.06, front(-0.17, -0.07, E) - 0.006, 0.035, 0.03, 0.015),
-      band(shade(l.shirt, 0.72), -0.2, E, 0.03, 1.05),
-    ];
-    for (const sx of [-1, 1])
-      parts.push(
-        put(
-          cube,
-          trim,
-          sx * 0.075,
-          0.1,
-          front(sx * 0.075, 0.1, E) - 0.005,
-          0.06,
-          0.23,
-          0.03,
-          0,
-          0,
-          sx * 0.42,
-        ),
-      );
-    return merge(parts);
-  }
-  const wide =
-    z === 'brute' ? 1.45 : z === 'leaper' || z === 'drooler' || z === 'snatcher' ? 0.85 : 1;
-  const E: Egg = [0.23 * wide, 0.25, 0.2 * (wide > 1 ? 1.25 : wide), 0.02];
-  /** On the chest at (x, y), `out` proud of the cloth. */
-  const at = (x: number, y: number, out = 0) => front(x, y, E) - out;
-  if (z === 'tinpot') {
-    // A baking tray strapped across the chest and a pot lid on the belly: the bulletproof front.
-    const parts = [
-      make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, 0.23, 0.25, 0.2)),
-      make(mid, l.pants, trs(0, -0.13, 0, 0, 0, 0, 0.2, 0.13, 0.18)),
-      make(cube, STEEL, trs(0, 0.04, -0.21, 0, 0, 0, 0.36, 0.3, 0.035)),
-      make(cylinder(sg(14)), IRON, trs(0, 0.0, -0.235, Math.PI / 2, 0, 0, 0.11, 0.03, 0.11)),
-      make(bit, 0xffd43b, trs(0, 0.0, -0.26, 0, 0, 0, 0.03)),
-      // The tray's rolled edge and a dent, the straps holding it on, an apron bow at the back, a ladle through the belt.
-      put(cube, 0xc9cfe0, 0, 0.19, -0.222, 0.38, 0.025, 0.045),
-      put(cube, 0xc9cfe0, 0, -0.11, -0.222, 0.38, 0.025, 0.045),
-      put(nub, IRON, 0.11, 0.12, -0.228, 0.04, 0.032, 0.008),
-      band(SLATE, 0.13, E, 0.035, 1.05),
-      band(SLATE, -0.05, E, 0.035, 1.05),
-      put(hoop, STEEL, 0.0, 0.0, -0.238, 0.118, 0.012, 0.118, Math.PI / 2),
-      put(hoop, 0xc9a04a, -0.2, 0.0, 0.1, 0.014, 0.26, 0.014, 0.25, 0, 0.1),
-      put(bit, IRON, -0.215, -0.14, 0.07, 0.045, 0.035, 0.045),
-    ];
-    for (const sx of [-1, 1]) {
-      for (const y of [0.15, -0.07]) parts.push(put(nub, SLATE, sx * 0.15, y, -0.232, 0.018));
-      parts.push(
-        put(bit, 0xfff5f5, sx * 0.055, -0.05, 0.2, 0.055, 0.035, 0.02, 0, 0, sx * -0.4),
-        put(cube, 0xfff5f5, sx * 0.03, -0.13, 0.19, 0.03, 0.12, 0.015, 0, 0, sx * 0.15),
-      );
-    }
-    return merge(parts);
-  }
-  if (z === 'weeper') {
-    // Long nightdress, flared at the hem.
-    const parts = [
-      make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, 0.2, 0.25, 0.18)),
-      make(cylinder(sg(14), 0.55, 1), l.shirt, trs(0, -0.17, 0, 0, 0, 0, 0.27, 0.26, 0.25)),
-      // Lace at the hem, a sash, a red ribbon at the throat, the front of the skirt gone grey with tears.
-      put(hoop, 0xe9e4f5, 0, -0.295, 0, 0.285, 0.03, 0.265),
-      put(hoop, 0xdcd4ee, 0, -0.262, 0, 0.268, 0.012, 0.249),
-      put(hoop, 0xdcd4ee, 0, -0.05, 0, 0.19, 0.035, 0.175),
-      put(nub, 0xff4d6d, 0, 0.16, -0.15, 0.022),
-      put(bit, 0xc9c2dc, 0.03, -0.17, -0.2, 0.09, 0.09, 0.03),
-      put(nub, 0xc9c2dc, -0.08, -0.22, -0.215, 0.05, 0.05, 0.02),
-    ];
-    for (const sx of [-1, 1]) {
-      parts.push(
-        put(nub, 0xff4d6d, sx * 0.04, 0.165, -0.145, 0.035, 0.022, 0.015, 0, 0, sx * 0.4),
-        put(cube, 0xff4d6d, sx * 0.02, 0.1, -0.165, 0.016, 0.09, 0.012, 0, 0, sx * 0.2),
-      );
-      for (const a of [0.5, 1.4, 2.3])
-        parts.push(
-          put(
-            nub,
-            0xe9e4f5,
-            Math.sin(a) * 0.285 * sx,
-            -0.315,
-            -Math.cos(a) * 0.265,
-            0.045,
-            0.03,
-            0.045,
-          ),
-        ); // scalloped hem
-    }
-    return merge(parts);
-  }
-  const parts = [
-    make(ball, l.shirt, trs(0, 0.02, 0, 0, 0, 0, E[0], 0.25, E[2])),
-    make(mid, l.pants, trs(0, -0.13, 0, 0, 0, 0, 0.2 * wide, 0.13, 0.18 * (wide > 1 ? 1.2 : wide))),
-  ];
-  // Survivors: a cream collar, bright in any chapter's light, so a shirt near the wall colour (Nori's lavender) still reads as a teammate.
-  if (!z) {
-    parts.push(band(CREAM, 0.17, E, 0.04, 1.06));
-    return merge(parts);
-  }
-  const buttons = (color: number, ys: number[], x = 0, r = 0.022) => {
-    for (const y of ys) parts.push(put(nub, color, x, y, at(x, y, 0.004), r, r, r * 0.7));
-  };
-  switch (z) {
-    case 'walker': {
-      // Pyjamas: buttons, a waistband, something spilt down the front, a rip showing the belly.
-      // Contrasting piping on the pyjama collar and little ivory snaps.
-      parts.push(band(shade(l.shirt, 0.65), 0.187, E, 0.042, 1.08));
-      parts.push(band(CREAM, 0.174, E, 0.012, 1.09));
-      buttons(CREAM, [0.125, 0.05, -0.03]);
-      parts.push(band(shade(l.pants, 1.35), -0.09, E, 0.03, 1.03));
-      parts.push(
-        put(bit, shade(l.shirt, 0.72), -0.1, 0.1, at(-0.1, 0.1) + 0.012, 0.065, 0.055, 0.02),
-        put(nub, shade(l.shirt, 0.72), -0.13, 0.02, at(-0.13, 0.02) + 0.012, 0.03, 0.04, 0.02),
-      );
-      parts.push(
-        put(bit, l.skin, 0.12, -0.02, at(0.12, -0.02) + 0.016, 0.06, 0.045, 0.022),
-        put(cube, shade(l.shirt, 0.6), 0.12, 0.025, at(0.12, 0.025), 0.1, 0.012, 0.02, 0, 0, 0.15),
-      );
-      if (l.extra === 'badge') {
-        // Night shift: a name badge and a satchel on a strap.
-        parts.push(
-          put(cube, 0xfff5f5, 0.1, 0.1, at(0.1, 0.1, 0.006), 0.075, 0.05, 0.02),
-          put(cube, 0xff6b6b, 0.1, 0.115, at(0.1, 0.115, 0.01), 0.075, 0.016, 0.02),
-        );
-        parts.push(
-          put(hoop, 0x3a2f2f, 0, 0.03, 0, 0.222, 0.04, 0.2, 0, 0, 0.75),
-          put(cube, 0x5a4a3a, -0.215, -0.11, 0.0, 0.09, 0.15, 0.17),
-          put(cube, 0x3a2f2f, -0.225, -0.07, 0.0, 0.085, 0.07, 0.175),
-        );
-      }
-      if (l.extra === 'bow')
-        for (const sx of [-1, 1])
-          parts.push(
-            put(
-              nub,
-              0xfff5f5,
-              sx * 0.07,
-              0.19,
-              at(sx * 0.07, 0.19, 0.01),
-              0.06,
-              0.03,
-              0.03,
-              0,
-              0,
-              sx * 0.5,
-            ),
-          ); // frilly collar
-      if (l.extra === 'phones')
-        parts.push(
-          put(hoop, SLATE, 0.05, 0.02, at(0.05, 0.02, 0.004), 0.008, 0.3, 0.008, 0, 0, 0.2),
-          put(cube, SLATE, 0.085, -0.13, at(0.085, -0.1, 0.01), 0.05, 0.07, 0.02),
-        ); // the player on its lead
-      break;
-    }
-    case 'leaper':
-      // Hoodie: zip, kangaroo pocket, ribbed hem.
-      parts.push(
-        put(cube, shade(l.shirt, 1.7), 0, 0.07, at(0, 0.07, 0.002), 0.014, 0.26, 0.02),
-        put(nub, LEAPER_TRIM, 0, 0.16, at(0, 0.16, 0.012), 0.018, 0.028, 0.012),
-      );
-      parts.push(
-        put(cube, shade(l.shirt, 1.45), 0, -0.04, at(0, -0.04, 0.004), 0.2, 0.085, 0.03),
-        band(shade(l.shirt, 1.45), -0.1, E, 0.035, 1.05),
-      );
-      break;
-    case 'brute': {
-      // A vest long since outgrown: two stretched stripes, a rope belt, slabs of shoulder, a scar down the chest.
-      parts.push(
-        band(shade(l.shirt, 1.35), 0.11, E, 0.035, 1.02),
-        band(shade(l.shirt, 1.35), 0.0, E, 0.035, 1.02),
-      );
-      parts.push(
-        band(0xc9a04a, -0.1, E, 0.04, 1.04),
-        put(bit, 0xc9a04a, 0.06, -0.1, at(0.06, -0.1, 0.02), 0.04, 0.035, 0.03),
-        put(cube, 0xc9a04a, 0.08, -0.17, at(0.08, -0.12, 0.02), 0.025, 0.11, 0.02, 0, 0, -0.2),
-      );
-      for (const sx of [-1, 1]) parts.push(put(mid, l.skin, sx * 0.27, 0.19, 0.0, 0.13, 0.1, 0.13));
-      parts.push(
-        put(
-          cube,
-          shade(l.skin, 0.6),
-          -0.1,
-          0.19,
-          at(-0.1, 0.19, 0.004),
-          0.02,
-          0.13,
-          0.02,
-          0,
-          0,
-          0.5,
-        ),
-      );
-      for (const k of [-1, 0, 1])
-        parts.push(
-          put(
-            cube,
-            shade(l.skin, 0.6),
-            -0.1 + k * 0.022,
-            0.19 + k * 0.04,
-            at(-0.1, 0.19, 0.008),
-            0.05,
-            0.012,
-            0.02,
-            0,
-            0,
-            0.5,
-          ),
-        );
-      break;
-    }
-    case 'drooler':
-      // Nightgown: a frill at the hem, a pink bow, goo down the front.
-      parts.push(band(0xfff5f5, -0.2, [0.2 * wide, 0.13, 0.18 * wide, -0.13], 0.035, 1.3));
-      for (const sx of [-1, 1])
-        parts.push(
-          put(
-            nub,
-            0xff8fb8,
-            sx * 0.04,
-            0.16,
-            at(sx * 0.04, 0.16, 0.006),
-            0.04,
-            0.025,
-            0.02,
-            0,
-            0,
-            sx * 0.5,
-          ),
-        );
-      parts.push(put(nub, 0xd96a94, 0, 0.16, at(0, 0.16, 0.012), 0.018));
-      parts.push(
-        put(bit, GOO, 0.03, 0.06, at(0.03, 0.06) + 0.01, 0.055, 0.07, 0.02),
-        put(nub, GOO, -0.05, -0.04, at(-0.05, -0.04) + 0.008, 0.035, 0.05, 0.02),
-        put(cone, GOO, 0.03, -0.04, at(0.03, -0.04) - 0.004, 0.02, 0.08, 0.02, Math.PI),
-      );
-      break;
-    case 'alarm':
-      // Striped pyjamas, buttoned up, with a breast pocket.
-      for (const y of [0.15, 0.06, -0.03]) parts.push(band(0xdbe7ff, y, E, 0.022, 1.015));
-      parts.push(
-        band(0x8fb4ff, -0.15, [0.2, 0.13, 0.18, -0.13], 0.02, 1.02),
-        band(shade(l.pants, 0.8), -0.09, E, 0.025, 1.03),
-      );
-      buttons(0xfff5f5, [0.105, 0.015], 0, 0.02);
-      parts.push(put(cube, 0x5a7fe0, 0.11, 0.1, at(0.11, 0.1, 0.002), 0.07, 0.06, 0.02));
-      break;
-    case 'snatcher':
-      // Cardigan: a darker placket with brass buttons, two sagging pockets, a ribbed hem.
-      parts.push(put(cube, shade(l.shirt, 0.65), 0, 0.02, at(0, 0.02, 0.003), 0.035, 0.26, 0.02));
-      buttons(0xffd43b, [0.09, 0.01, -0.07], 0, 0.018);
-      for (const sx of [-1, 1])
-        parts.push(
-          put(
-            cube,
-            shade(l.shirt, 0.7),
-            sx * 0.1,
-            -0.05,
-            at(sx * 0.1, -0.05, 0.002),
-            0.07,
-            0.06,
-            0.02,
-          ),
-        );
-      parts.push(band(shade(l.shirt, 0.7), -0.1, E, 0.035, 1.05));
-      break;
-    case 'piggyback':
-      // Onesie: pale tummy patch, a zip, a curly tail.
-      parts.push(
-        put(mid, 0xffd0e4, 0, -0.02, -0.15, 0.13, 0.17, 0.062),
-        put(cube, 0xff7fb0, 0, 0.06, at(0, 0.06, 0.012), 0.012, 0.2, 0.02),
-        put(nub, 0xffd43b, 0, 0.15, at(0, 0.15, 0.016), 0.02, 0.03, 0.012),
-      );
-      parts.push(
-        put(nub, 0xff7fb0, 0, -0.12, 0.19, 0.03),
-        put(nub, 0xff7fb0, 0.035, -0.09, 0.225, 0.028),
-        put(nub, 0xff7fb0, 0.0, -0.06, 0.25, 0.024),
-      );
-      break;
-    case 'hardhat': {
-      // Hi-vis vest: orange over a grey work shirt, two silver-yellow reflective bands round it and one over each shoulder,
-      // a tool belt with a hammer and a radio. Readable from the far end of a traffic jam.
-      const VEST = 0xff7a1a,
-        REFL = 0xf4ff6a;
-      parts.push(make(ball, VEST, trs(0, 0.03, 0, 0, 0, 0, E[0] * 1.06, 0.225, E[2] * 1.08)));
-      parts.push(
-        band(REFL, 0.1, E, 0.035, 1.1),
-        band(REFL, -0.02, E, 0.035, 1.1),
-        band(0xdfe6f0, 0.1, E, 0.012, 1.115),
-        band(0xdfe6f0, -0.02, E, 0.012, 1.115),
-      );
-      for (const sx of [-1, 1])
-        parts.push(
-          put(cube, REFL, sx * 0.1, 0.15, at(sx * 0.1, 0.15, 0.022), 0.04, 0.16, 0.03, 0.25),
-        );
-      parts.push(put(cube, shade(l.shirt, 0.8), 0, 0.04, at(0, 0.04, 0.026), 0.016, 0.3, 0.02)); // the vest's open front
-      parts.push(
-        band(0x5a4a3a, -0.1, E, 0.045, 1.08),
-        put(cube, 0xffd43b, 0.02, -0.1, at(0.02, -0.1, 0.03), 0.05, 0.05, 0.02),
-      );
-      parts.push(
-        put(cube, 0x8a6a4a, 0.2, -0.14, -0.03, 0.03, 0.16, 0.03),
-        put(cube, STEEL, 0.2, -0.22, -0.045, 0.045, 0.045, 0.1),
-        put(cube, 0x2b2540, -0.2, -0.1, -0.05, 0.05, 0.11, 0.08),
-        put(cube, 0x2b2540, -0.2, 0.0, -0.03, 0.012, 0.1, 0.012),
-      );
-      break;
-    }
-    case 'underbed':
-      // Pyjamas grey with dust, a patch on the belly, a cobweb strung shoulder to hip, a lost sock tucked in the waistband.
-      buttons(0xf2a6c8, [0.15, 0.06, -0.03]);
-      parts.push(
-        band(shade(l.pants, 0.8), -0.09, E, 0.03, 1.03),
-        put(bit, 0xf2a6c8, 0.1, -0.02, at(0.1, -0.02) + 0.012, 0.07, 0.06, 0.022),
-      );
-      parts.push(
-        put(cube, 0xfff5f5, -0.06, 0.06, at(-0.06, 0.06, 0.006), 0.012, 0.3, 0.012, 0, 0, 0.7),
-        put(cube, 0xfff5f5, -0.1, 0.02, at(-0.1, 0.02, 0.006), 0.012, 0.14, 0.012, 0, 0, -0.5),
-      );
-      for (const [x, y] of [
-        [-0.15, 0.12],
-        [0.14, 0.1],
-        [0.05, -0.15],
-      ])
-        parts.push(put(nub, 0xcfc8d8, x, y, at(x, y, 0.01), 0.04, 0.035, 0.025));
-      parts.push(
-        put(cube, 0xff6b6b, -0.17, -0.12, at(-0.17, -0.09, 0.01), 0.05, 0.1, 0.03, 0, 0, 0.2),
-      );
-      break;
-    case 'raincoat':
-      // Slicker: flared skirt, toggles, a reflective band, pocket flaps.
-      parts.push(
-        put(cylinder(sg(14), 0.72, 1), l.shirt, 0, -0.13, 0, 0.26, 0.2, 0.235),
-        put(hoop, shade(l.shirt, 0.82), 0, -0.225, 0, 0.268, 0.022, 0.242),
-      );
-      parts.push(
-        band(0xdfe6f0, 0.07, E, 0.035, 1.03),
-        put(cube, shade(l.shirt, 0.82), 0, 0.02, at(0, 0.02, 0.003), 0.02, 0.3, 0.02),
-      );
-      for (const y of [0.15, 0.02, -0.1])
-        parts.push(
-          put(cube, SLATE, 0.03, y, y < -0.05 ? -0.225 : at(0.03, y, 0.008), 0.06, 0.022, 0.02),
-        );
-      for (const sx of [-1, 1])
-        parts.push(
-          put(cube, shade(l.shirt, 0.82), sx * 0.12, -0.1, -0.205, 0.085, 0.03, 0.03, 0.1),
-        );
-      break;
-    case 'toothfairy': {
-      // Striped butter/sky pyjama top, frilly layered rose tutu, crooked cardboard+tinsel wings, oversized gold coin pouch.
-      for (const y of [0.15, 0.06, -0.03]) parts.push(band(0x8fd8ff, y, E, 0.024, 1.02));
-      parts.push(
-        put(cylinder(sg(16), 0.34, 0.22), 0xf08fb2, 0, -0.11, 0, 0.38, 0.13, 0.34),
-        put(cylinder(sg(16), 0.42, 0.26), 0xffd6e3, 0, -0.15, 0, 0.41, 0.08, 0.36),
-        // Waist bow
-        put(bit, 0xf08fb2, -0.05, -0.06, -0.22, 0.06, 0.035, 0.025, 0, 0, 0.4),
-        put(bit, 0xf08fb2, 0.05, -0.06, -0.22, 0.06, 0.035, 0.025, 0, 0, -0.4),
-        // Crooked cardboard & tinsel wings on back (+Z)
-        put(cube, 0xd8c6ff, -0.22, 0.16, 0.24, 0.34, 0.24, 0.022, 0.15, -0.25, 0.42),
-        put(cube, 0xffd43b, -0.23, 0.17, 0.255, 0.36, 0.03, 0.026, 0.15, -0.25, 0.42),
-        put(cube, 0xd8c6ff, 0.21, 0.08, 0.24, 0.31, 0.22, 0.022, 0.12, 0.28, -0.25),
-        put(cube, 0x9bf6ff, 0.22, 0.09, 0.255, 0.33, 0.03, 0.026, 0.12, 0.28, -0.25),
-        // Oversized drawstring coin pouch at right hip/back
-        put(mid, 0xffd43b, 0.24, -0.06, 0.14, 0.13, 0.16, 0.12),
-        put(hoop, 0x8a6220, 0.24, 0.07, 0.14, 0.08, 0.028, 0.08),
-        put(cone, 0xffd43b, 0.24, 0.11, 0.14, 0.08, 0.07, 0.08),
-        put(cube, 0x2bb3c2, 0.26, -0.07, 0.255, 0.065, 0.075, 0.025),
-      );
-      break;
-    }
-    case 'floatie': {
-      // Beach tank top + bold striped coral/cream inflatable swim ring around torso + white valve plug.
-      for (const sx of [-1, 1])
-        parts.push(put(cube, l.skin, sx * 0.13, 0.22, 0, 0.08, 0.06, 0.2, 0, 0, 0));
-      const N = 12,
-        ringR = 0.295;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2,
-          c = i % 2 === 0 ? 0xff5a5a : 0xfff3b0;
-        parts.push(
-          put(mid, c, Math.cos(a) * ringR, -0.06, Math.sin(a) * ringR, 0.125, 0.11, 0.125, 0, -a),
-        );
-      }
-      // White plastic air valve plug on front-right of ring
-      parts.push(
-        put(cylinder(sg(8)), 0xfff8f4, 0.23, 0.04, -0.2, 0, 0, 0, 0.028, 0.055, 0.028),
-        put(nub, 0xfff8f4, 0.23, 0.075, -0.2, 0.032, 0.015, 0.032),
-      );
-      break;
-    }
-  }
-  return merge(parts);
-}
-
 /** Everything a pose can set; `animate` eases the character toward it. Angles in radians, offsets in model units. */
 const REST = {
   /** Legs: `leg` swings them opposite ways, `legB` both the same way, `limp` (0..1) shortens the right leg's swing, `legZ` splays them. */
@@ -1674,14 +842,6 @@ const sin = Math.sin,
 /** Now and then (about one second in seven) something in a zombie twitches: 0, briefly up to 1. */
 const ticOf = (ph: number, phase: number): number => pos(sin(ph * 0.9 + phase) - 0.93) / 0.07;
 
-const _seatHip = new pc.Vec3(),
-  _seatKnee = new pc.Vec3(),
-  _seatAnkle = new pc.Vec3(),
-  _seatV = new pc.Vec3(),
-  _seatLink = new pc.Vec3(0, -LEG_LINK, 0),
-  _seatQ = new pc.Quat(),
-  _seatWant = new pc.Quat();
-
 export class Chibi implements HordeItem {
   readonly group = new pc.Entity('chibi');
   readonly root = new pc.Entity('root'); // tilts/squashes without touching the shadow; draws the merged mesh
@@ -1695,7 +855,7 @@ export class Chibi implements HordeItem {
   readonly legR = new pc.GraphNode();
   private readonly nodes = [this.body, this.head, this.armL, this.armR, this.legL, this.legR];
   readonly parts: Float32Array;
-  readonly survivorLegs: SurvivorLegs | null;
+  readonly motion: Movement | null;
   phase = Math.random() * 10;
   punch = 0; // hit squash, decays to 0
   /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
@@ -1761,6 +921,7 @@ export class Chibi implements HordeItem {
   constructor(
     readonly look: ChibiLook,
     readonly instanced = false,
+    farOnly = false,
   ) {
     const k = [
       look.skin,
@@ -1779,21 +940,8 @@ export class Chibi implements HordeItem {
     this.boss = boss;
     this.rig = rig;
     this.parts = new Float32Array((instanced ? CHIBI_PARTS : SURVIVOR_PARTS) * 12);
-    this.survivorLegs = z ? null : new SurvivorLegs();
-    if (this.survivorLegs) {
-      const { shinL, shinR, shoeL, shoeR } = this.survivorLegs;
-      this.nodes.push(shinL, shinR, shoeL, shoeR);
-    }
-    const armR = z === 'brute' ? 0.11 : z === 'drooler' ? 0.055 : 0.065;
-    const armLen =
-      z === 'leaper' || z === 'drooler' || z === 'weeper'
-        ? 0.24
-        : z === 'snatcher'
-          ? 0.3
-          : z === 'brute'
-            ? 0.22
-            : 0.15;
-    const build = (): [Geo, number][] => {
+    this.motion = boss ? null : new Movement(look, this.nodes);
+    const build = (): Segment[] => {
       // Signature bosses: their own geometry in the same six part slots (bossmodels.ts).
       if (boss)
         return bossGeo(
@@ -1808,53 +956,11 @@ export class Chibi implements HordeItem {
           boss === 'pillow' ? { pos: [], nor: [], col: [], uv: [], idx: [] } : headGeo(look),
           look.size ?? 0,
         );
-      if (!z) {
-        const arm = merge([
-            limbGeo(look.shirt, look.skin, armR, armLen),
-            put(
-              hoop,
-              CREAM,
-              0,
-              -(armLen + 2 * armR) + armR * 1.75,
-              0,
-              armR * 1.18,
-              0.035,
-              armR * 1.18,
-            ),
-          ]),
-          thigh = put(mid, look.pants, 0, -LEG_LINK / 2, 0, 0.085, 0.129, 0.09),
-          shin = put(mid, look.pants, 0, -LEG_LINK / 2, 0, 0.076, 0.116, 0.078),
-          shoe = put(mid, 0x2b2540, 0, 0, -0.025, 0.098, SOLE, 0.12);
-        return [
-          [bodyGeo(look), BODY],
-          [headGeo(look), HEAD],
-          [arm, ARM_L],
-          [arm, ARM_R],
-          [thigh, LEG_L],
-          [thigh, LEG_R],
-          [shin, SHIN_L],
-          [shin, SHIN_R],
-          [shoe, SHOE_L],
-          [shoe, SHOE_R],
-        ];
-      }
-      // Per-type arms: the Charger's huge battering arm, the Alarm Clock's clock, the Tinpot's spoon and oven mitt...
-      const right = zombieArm(look, 1, armR, armLen);
-      return [
-        [bodyGeo(look), BODY],
-        [headGeo(look), HEAD],
-        [zombieArm(look, -1, armR, armLen), ARM_L],
-        [z === 'alarm' ? merge([right, clockGeo(armLen + 2 * armR)]) : right, ARM_R],
-        [zombieLeg(look, -1), LEG_L],
-        [zombieLeg(look, 1), LEG_R],
-      ];
+      return citizen(look, !farOnly);
     };
-    // The horde's far mesh: the same look from the coarse primitives (bosses have their own geometry and keep theirs).
-    // Made before the near one: of two meshes in one row of the draw order the newer is drawn first (gfx.ts DRAW), and
-    // the near zombies should fill the depth buffer before the far ones are shaded.
-    this.far = instanced && z && !boss ? cachedChibi(`${k}|far`, () => coarse(build)) : null;
+    this.far = instanced && z && !boss ? cachedChibi(`${k}|far`, () => citizen(look, false)) : null;
     const mesh = cachedChibi(
-      k,
+      farOnly && !boss ? `${k}|far` : k,
       build,
       boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB,
     );
@@ -1872,7 +978,7 @@ export class Chibi implements HordeItem {
             : 0.25;
     this.armY = rig ? rig.armY : 0.72;
     const lx = rig ? rig.legX : z === 'brute' ? 0.17 : 0.11;
-    const hipY = z ? 0.33 : 2 * LEG_LINK + SOLE;
+    const hipY = 0.33;
     this.legL.setLocalPosition(-lx, hipY, 0);
     this.legR.setLocalPosition(lx, hipY, 0);
     this.mesh = mesh;
@@ -1892,7 +998,7 @@ export class Chibi implements HordeItem {
       ? new pc.GraphNode('shadow')
       : meshEntity(shadowMesh, shadowMat));
     const ss = rig ? rig.shadow : z === 'brute' || z === 'puffer' ? 1.5 : z === 'charger' ? 1.3 : 1;
-    shadow.setLocalPosition(0, 0.03, 0);
+    shadow.setLocalPosition(0, 0.017, 0);
     shadow.setLocalScale(ss, 1, ss);
     this.group.addChild(this.root);
     this.group.addChild(shadow);
@@ -2863,7 +1969,7 @@ export class Chibi implements HordeItem {
       T.leg = s * 0.95;
       T.bob = abs(cos(ph * 13)) * 0.05;
     }
-    const crouch = this.survivorLegs?.weight ?? 0;
+    const crouch = this.motion?.weight ?? 0;
     T.lean += 0.58 * crouch;
     T.bob *= 1 - 0.85 * crouch;
     const k = Math.min(1, dt * 14),
@@ -2908,57 +2014,35 @@ export class Chibi implements HordeItem {
     if (this.hopT > 0) this.hopT = Math.max(0, this.hopT - dt);
     this.seatW += ((pose === 'ride' || (!z && aux === 2) ? 1 : 0) - this.seatW) * k;
     if (this.seatW < 0.001) this.seatW = 0;
-    setRot(this.root, p.rootX, this.rootYaw, p.rootZ);
-    const hips = this.survivorLegs?.hips;
-    this.root.setLocalPosition(
-      hips?.x ?? 0,
-      p.rootY * (1 - crouch) - 0.14 * this.seatW + (hips?.y ?? 0),
-      this.rootOff + (hips?.z ?? 0),
-    );
-    this.root.setLocalScale(1 + pu, p.squash - pu * 0.5, 1 + pu);
+    if (this.motion) {
+      const flat = lying || pose === 'down';
+      this.motion.advance(pose, ph, dt, this.aimPitch, !z && aux === 1, this.seatW, flat);
+      const tipping = flat || Math.abs(p.rootX) > 0.92 || pose === 'leap';
+      setRot(this.root, tipping ? p.rootX : p.rootX * 0.37, this.rootYaw, p.rootZ * 0.24);
+      this.root.setLocalPosition(0, tipping ? p.rootY : Math.max(0, p.rootY * 0.42), this.rootOff);
+      this.root.setLocalScale(1, 1, 1);
+    } else {
+      setRot(this.root, p.rootX, this.rootYaw, p.rootZ);
+      this.root.setLocalPosition(0, p.rootY, this.rootOff);
+      this.root.setLocalScale(1 + pu, p.squash - pu * 0.5, 1 + pu);
+    }
     this.place(T.bob);
   }
 
   /** Pose the parts from the eased values (`bob`: step bounce) and hand them to the shader. */
   private place(bob: number): void {
+    if (this.motion) {
+      this.motion.place(this.p, bob, this.punch);
+      this.packParts();
+      return;
+    }
     const p = this.p,
       ct = Math.cos(p.twist),
       st = Math.sin(p.twist),
       ax = this.armX;
     setRot(this.legL, p.legL, 0, -p.legZ);
     setRot(this.legR, p.legR, 0, p.legZ);
-    const legs = this.survivorLegs;
-    const crouch = legs?.weight ?? 0;
-    if (legs) {
-      legs.pose(this.legL, legs.shinL, legs.shoeL, -1);
-      legs.pose(this.legR, legs.shinR, legs.shoeR, 1);
-      if (this.seatW > 0.001) {
-        const sw = this.seatW;
-        const sitLeg = (
-          thigh: pc.GraphNode,
-          shin: pc.GraphNode,
-          shoe: pc.GraphNode,
-          side: number,
-        ) => {
-          _seatHip.copy(thigh.getLocalPosition());
-          _seatQ.copy(thigh.getLocalRotation());
-          quatXYZ(Math.PI / 2, 0, side * 0.14, _seatWant);
-          thigh.setLocalRotation(_seatQ.slerp(_seatQ, _seatWant, sw));
-          _seatWant.transformVector(_seatLink, _seatKnee).add(_seatHip);
-          _seatV.copy(shin.getLocalPosition());
-          shin.setLocalPosition(_seatV.lerp(_seatV, _seatKnee, sw));
-          _seatQ.copy(shin.getLocalRotation());
-          shin.setLocalRotation(_seatQ.slerp(_seatQ, pc.Quat.IDENTITY, sw));
-          _seatAnkle.copy(_seatKnee).add(_seatLink);
-          _seatV.copy(shoe.getLocalPosition());
-          shoe.setLocalPosition(_seatV.lerp(_seatV, _seatAnkle, sw));
-          _seatQ.copy(shoe.getLocalRotation());
-          shoe.setLocalRotation(_seatQ.slerp(_seatQ, pc.Quat.IDENTITY, sw));
-        };
-        sitLeg(this.legL, legs.shinL, legs.shoeL, -1);
-        sitLeg(this.legR, legs.shinR, legs.shoeR, 1);
-      }
-    }
+    const crouch = 0;
     // The shoulders ride the torso: round with its twist, forward with its lean, up and down with the step.
     setRot(this.armL, p.aL, 0, p.aLz);
     setRot(this.armR, p.aR, 0, p.aRz);
@@ -3532,7 +2616,8 @@ export class Chibi implements HordeItem {
     p.rootX = rx;
     p.rootY = y;
     p.rootZ = 0;
-    const s = 1 + pos(k - 0.55) * 0.5;
+    this.motion?.fall(k);
+    const s = this.motion ? 1 : 1 + pos(k - 0.55) * 0.5;
     setRot(this.root, rx, 0, 0);
     this.root.setLocalPosition(0, y, 0);
     this.root.setLocalScale(s, s, s);
@@ -3550,6 +2635,7 @@ export class Chibi implements HordeItem {
 
   /** Back to a fresh standing pose, for reuse from a pool after a death tumble. */
   reset(): void {
+    this.motion?.reset();
     Object.assign(this.p, EASED_REST);
     this.punch = 0;
     this.act = 0;
