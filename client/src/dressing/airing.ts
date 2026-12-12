@@ -110,8 +110,16 @@ function towel(
   }
   for (const s of sides) peg(f, x + s * w * 0.368, k > 1.5 ? timber(0xb79767) : steel(0x6b746b));
 }
-function shirt(f: Construction, x: number, c: number, k: number) {
-  const y = yAt(x) - 0.174;
+export function shirt(
+  f: Construction,
+  x: number,
+  c: number,
+  k: number,
+  wireHeight = yAt(x),
+  depth = 0.203,
+  tucked = false,
+) {
+  const y = wireHeight - 0.174;
   const rod = steel(0x767676);
   f.cord(
     rod,
@@ -188,8 +196,12 @@ function shirt(f: Construction, x: number, c: number, k: number) {
         r = 0.112 - 0.021 * t;
       const q = cos(a) * r * (1 + 0.09 * sin(4 * a + k));
       return [
-        x + s * (0.166 + 0.19 * t + (0.57 + 0.26 * t) * q),
-        y - 0.122 - 0.227 * t + 0.54 * q,
+        x +
+          s *
+            (tucked
+              ? 0.181 + 0.054 * t + (0.72 + 0.06 * t) * q
+              : 0.166 + 0.19 * t + (0.57 + 0.26 * t) * q),
+        y - 0.122 - (tucked ? 0.312 : 0.227) * t + (tucked ? 0.156 : 0.54) * q,
         depth + 0.019 * t + (0.24 + 0.36 * t) * r * sin(a) + 0.012 * t * cos(t * 5 + a + k),
       ];
     };

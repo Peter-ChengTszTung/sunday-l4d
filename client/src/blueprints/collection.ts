@@ -51,9 +51,12 @@ import { handrails, curtains, bedside, portable } from './bays';
 import { care } from './rounds';
 import { boards } from './pavement';
 import { rack, shelve, contents } from './stacks';
+import { shopping } from './shopfloor';
+import { displays, windowModel, tailors } from './dummies';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    windowModel(p) ||
     shelve(p) ||
     receiving(p) ||
     icon(p) ||
@@ -104,6 +107,18 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...displays.map((bp, i) => view(bp, i ? 0x907e89 : 0x839992, 2.919, 0.975, 0.359, 0.054)),
+  view(tailors, 0xae9b79, 2.116, 0.759, 0.51, 0.12),
+  ...shopping.map((bp, i) =>
+    view(
+      bp,
+      i === 1 ? 0xb7a38b : i < 6 ? 0x694431 : 0x608074,
+      [2.445, 1.226, 1.072, 1.116, 3.388, 3.388, 3.03, 2.929, 3.083, 3.188][i],
+      [0.724, 0.333, 0.196, 0.201, 1.118, 1.118, 0.96, 0.866, 0.942, 0.94][i],
+      0.339,
+      0.142,
+    ),
+  ),
   ...contents.flatMap((k) =>
     [0, 1, 2].map((j) =>
       view(rack(k, j), k === 'reading' ? 0x754a31 : 0x6e786d, 3.823, 1.095, 0.254, 0.13),

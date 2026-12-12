@@ -1,3 +1,5 @@
+import { tailors } from './blueprints/dummies';
+import { shopping } from './blueprints/shopfloor';
 import { boards } from './blueprints/pavement';
 import { care } from './blueprints/rounds';
 import { gurney as medicalBed } from './blueprints/wards';
@@ -557,6 +559,7 @@ export function buildDressing(
   const boxes = it('boxes', 0.62, 0.8, (r) => furnished(collected(r < 0.6 ? 'stack' : 'stack2')));
   const sawhorse = it('sawhorse', 0.4, 0.95, () => furnished(sitework[2]));
   const [folder, , beachBall, brolly, parasol] = seafront;
+  const soft = (r: number) => pick(r, [0xc9bca1, 0x98846d, 0xa37871, 0x738684, 0x90838c]);
   const cloth = (r: number) =>
     pick(r, [0x923c31, 0x3a645d, 0xd59844, 0x365367, 0x96564e, 0x8c7131]);
   const umbrella = it('umbrella', 0.8, 0.84, (r) =>
@@ -679,31 +682,8 @@ export function buildDressing(
       B(i % 2 ? CREAM : c, -0.48 + i * 0.32, 2.0, 0.05, 0.32, 0.05, 0.8, 0, 0.3);
     B(DARK, 0, 2.0, 0.05, 1.3, 0.04, 0.82, 1, 0.3);
   });
-  const dressForm = it('dressForm', 0.4, 1.5, (r) => {
-    C(0x54506e, 0, 0.02, 0, 0.19, 0.04, 0);
-    C(STEEL, 0, 0.45, 0, 0.02, 0.86, 0);
-    TP(pick(r, PASTEL), 0, 1.15, 0, 0.19, 0.56);
-    D(CREAM, 0, 1.43, 0, 0.19, 0.06, 0.19, 0);
-  });
-  const rack = it('rack', 0.5, 1.5, (r) => {
-    for (const s of [-1, 1]) {
-      B(STEEL, s * 0.7, 0.72, 0, 0.04, 1.44, 0.04, 0);
-      B(STEEL, s * 0.7, 0.02, 0, 0.06, 0.04, 0.46, 0);
-    }
-    B(STEEL, 0, 1.42, 0, 1.44, 0.04, 0.04, 0);
-    for (let i = 0; i < 4; i++)
-      B(
-        pick(R(i + 9), PASTEL),
-        -0.5 + i * 0.33,
-        1.0 - R(i + 5) * 0.12,
-        0,
-        0.09,
-        0.7 + R(i + 5) * 0.2,
-        0.4,
-        i % 2 ? 0 : 1,
-      );
-    void r;
-  });
+  const dressForm = it('dressForm', 0.4, 1.5, (r) => furnished(tailors, soft(r)));
+  const rack = it('rack', 0.5, 1.5, () => furnished(shopping[0]));
   const shopBags = it('shopBags', 0.4, 0.5, () => furnished(collected('shopping')));
   const cafeSet = it('cafeSet', 0.9, 0.78, (r) => {
     C(CREAM, 0, 0.73, 0, 0.36, 0.05);
@@ -741,35 +721,12 @@ export function buildDressing(
     }
     B(0xe8413c, 0, 0.8, 0, 1.36, 0.06, 0.04, 0);
   });
-  const plush = it('plush', 0.5, 0.62, (r) => {
-    const c = pick(r, [0xfff1e0, 0xffc9d6, 0xc9b8ff, 0xbfeaff]);
-    SP(c, 0, 0.19, 0, 0.2, 0.19, 0.18);
-    SP(c, 0, 0.44, 0.02, 0.15, 0.14, 0.14);
-    for (const s of [-1, 1]) B(c, s * 0.07, 0.64, 0, 0.06, 0.2, 0.04, 1, 0, 0, -s * 0.2);
-    for (const s of [-1, 1]) B(DARK, s * 0.055, 0.46, 0.155, 0.045, 0.012, 0.01, 0); // closed, sleepy eyes
-    if (R(1) < 0.4) {
-      SP(pick(R(2), [0xffc9d6, 0xbfeaff]), 0.36, 0.13, 0.05, 0.14, 0.13, 0.13, 0);
-      SP(pick(R(2), [0xffc9d6, 0xbfeaff]), 0.36, 0.3, 0.06, 0.1, 0.1, 0.1, 0);
-    }
-  });
-  const balloons = it('balloons', 0.4, 1.9, (r) => {
-    B(0x54506e, 0, 0.05, 0, 0.16, 0.1, 0.16);
-    for (let i = 0; i < 3; i++) {
-      const x = (i - 1) * 0.2,
-        y = 1.45 + (i % 2) * 0.26;
-      SP(
-        pick(R(i), [0xff8fa3, 0xffd43b, 0x74c0fc, 0xb197fc]),
-        x,
-        y,
-        (i % 2) * 0.08,
-        0.16,
-        0.19,
-        0.16,
-      );
-      B(CREAM, x / 2, y / 2, (i % 2) * 0.04, 0.012, y - 0.18, 0.012, 0, 0, 0, -Math.atan2(x, y));
-    }
-    void r;
-  });
+  const plush = it('plush', 0.5, 0.62, (r) =>
+    furnishedScaled(shopping[1], 0.854, 0.854, 0.854, 0, soft(r)),
+  );
+  const balloons = it('balloons', 0.4, 1.9, () =>
+    furnishedScaled(shopping[9], 0.96, 0.96, 0.96, 0, 0xc1a98d),
+  );
   const trashcan = it('trashcan', 0.44, 0.9, (r) =>
     furnished(collected('mall'), r < 0.5 ? 0x676965 : 0x67625d),
   );
@@ -781,23 +738,7 @@ export function buildDressing(
     }
     for (const s of [-1, 1]) B(STEEL, s * 0.2, 0.22, 0, 0.04, 0.44, 0.4, 0);
   });
-  const bookStack = it('bookStack', 0.42, 0.6, (r) => {
-    const n = 3 + Math.floor(r * 3);
-    for (let i = 0; i < n; i++)
-      B(
-        pick(R(i), [0xe8413c, 0x3f7cc4, 0x4fa36a, 0xffc94a, 0x8f6fb0, 0xfff1e0]),
-        (R(i + 7) - 0.5) * 0.06,
-        0.045 + i * 0.09,
-        0,
-        0.34 - R(i + 3) * 0.06,
-        0.085,
-        0.26,
-        i === n - 1 || i === 0 ? 1 : 0,
-        0,
-        (R(i + 5) - 0.5) * 0.6,
-      );
-    if (R(9) < 0.5) B(pick(R(8), PASTEL), 0.36, 0.14, 0, 0.07, 0.28, 0.22, 1, 0, 0, -0.25);
-  });
+  const bookStack = it('bookStack', 0.42, 0.6, (r) => furnished(shopping[r < 0.46 ? 2 : 3]));
   const backpack = it('backpack', 0.36, 0.5, (r) => {
     const c = pick(r, PASTEL);
     SP(c, 0, 0.23, 0, 0.19, 0.24, 0.14);
@@ -1148,28 +1089,9 @@ export function buildDressing(
     }
   });
   const foldTable = it('foldTable', 0.8, 1.1, () => furnished(washTable(false)));
-  const bookcase = it('bookcase', 0.44, 2.3, (r) => {
-    B(0x8a5a3c, 0, 1.12, 0, 1.6, 2.24, 0.42);
-    for (let j = 0, k = 0; j < 4; j++) {
-      const y0 = 0.16 + j * 0.53;
-      B(0x4a2f22, 0, y0 + 0.2, 0.19, 1.44, 0.42, 0.06, 0);
-      for (let x = -0.68, end = j === 2 && r < 0.5 ? 0.1 : 0.6; x < end; k += 2) {
-        const w = 0.1 + R(k) * 0.1,
-          hh = 0.26 + R(k + 1) * 0.13;
-        B(
-          pick(R(k + 40), [RED, 0x3f7cc4, 0x4fa36a, 0xffc94a, 0x8f6fb0, CREAM, 0xff8fa3]),
-          x + w / 2,
-          y0 + hh / 2,
-          0.2,
-          w - 0.014,
-          hh,
-          0.08,
-          0,
-        );
-        x += w;
-      }
-    }
-  });
+  const bookcase = it('bookcase', 0.44, 2.3, (r) =>
+    furnished(shopping[r < 0.481 ? 4 : 5], r < 0.29 ? 0x69463a : 0x634331),
+  );
   const leverFrame = it('leverFrame', 0.6, 1.4, () => {
     B(0x3a3654, 0, 0.2, 0, 1.7, 0.4, 0.5);
     B(STEEL, 0, 0.42, 0, 1.6, 0.04, 0.36, 0);
@@ -1332,22 +1254,7 @@ export function buildDressing(
     B(0x3f7cc4, -0.1, 0.73, 0, 0.5, 0.2, 0.36, 1, 0, r * 0.4);
     B(CREAM, -0.2, 0.43, 0.215, 0.12, 0.06, 0.012, 0);
   });
-  const peachShelf = it('peachShelf', 0.5, 1.95, () => {
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.74, 0.96, q * 0.2, 0.05, 1.92, 0.05, 0);
-    for (let j = 0; j < 4; j++) {
-      const y = 0.15 + j * 0.55;
-      B(0xc9c6d6, 0, y, 0, 1.5, 0.04, 0.46, j === 3 ? 1 : 0);
-      if (j < 3)
-        for (let i = 0; i < 5; i++)
-          if (R(j * 5 + i) < 0.85) {
-            const x = -0.56 + i * 0.28,
-              z = (i % 2) * 0.1 - 0.05;
-            C(0xffa94d, x, y + 0.115, z, 0.085, 0.19, i === 0 ? 2 : 0);
-            C(CREAM, x, y + 0.115, z, 0.089, 0.08, 0);
-          }
-    }
-  });
+  const peachShelf = it('peachShelf', 0.5, 1.95, () => furnished(shopping[6]));
   const ammoCrates = it('ammoCrates', 0.7, 1.15, (r) => {
     B(OLIVE, 0, 0.21, 0, 1.3, 0.42, 0.6);
     B(0x5f6e42, -0.15, 0.62, 0, 0.9, 0.38, 0.56, 1, 0, (r - 0.5) * 0.3);
@@ -1366,27 +1273,7 @@ export function buildDressing(
     }
     if (r < 0.7) C(DARK, 0.68, 0.3, 0.05, 0.3, 0.2, 2, HP - 0.3);
   });
-  const pieRack = it('pieRack', 0.5, 1.75, () => {
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.42, 0.86, q * 0.2, 0.04, 1.72, 0.04, 0);
-    for (let j = 0; j < 4; j++) {
-      const y = 0.3 + j * 0.42;
-      B(0xc9c6d6, 0, y, 0, 0.86, 0.03, 0.44, j === 3 ? 1 : 0);
-      for (const s of [-1, 1])
-        if (R(j * 2 + s + 1) < 0.8) {
-          C(0xd9a05a, s * 0.2, y + 0.05, 0, 0.17, 0.07, s < 0 ? 2 : 0);
-          C(
-            pick(R(j + s + 9), [0xfff1c9, 0xd9534f, 0xffc94a]),
-            s * 0.2,
-            y + 0.09,
-            0,
-            0.13,
-            0.014,
-            0,
-          );
-        }
-    }
-  });
+  const pieRack = it('pieRack', 0.5, 1.75, () => furnished(shopping[7]));
   const privacyScreen = it('privacyScreen', 0.3, 1.8, () => furnished(portable, 0x658787));
   const palletJack = it('palletJack', 0.7, 1.25, (r) => {
     for (const s of [-1, 1]) B(0xffc94a, 0.1, 0.08, s * 0.18, 1.1, 0.06, 0.14);
@@ -1405,18 +1292,9 @@ export function buildDressing(
     B(0x3f7cc4, 0, 1.6, 0.256, 0.3, 0.14, 0.012, 0);
     B(STEEL, 0, 0.72, 0.28, 0.3, 0.05, 0.08, 0);
   });
-  const bigPlush = it('bigPlush', 0.95, 1.5, (r) => {
-    const c = pick(r, [0xfff1e0, 0xffc9d6, 0xc9b8ff, 0xbfeaff]);
-    SP(c, 0, 0.42, 0, 0.48, 0.42, 0.42);
-    SP(c, 0, 0.96, 0.06, 0.36, 0.32, 0.33);
-    for (const s of [-1, 1]) {
-      B(c, s * 0.18, 1.34, 0.04, 0.12, 0.34, 0.08, 1, 0, 0, -s * 0.2);
-      B(DARK, s * 0.13, 0.99, 0.378, 0.1, 0.024, 0.012, 0);
-      SP(c, s * 0.44, 0.5, 0.1, 0.14, 0.2, 0.14, 0);
-      SP(c, s * 0.22, 0.13, 0.36, 0.16, 0.12, 0.18, 0);
-    }
-    SP(0xff8fa3, 0, 0.9, 0.385, 0.045, 0.035, 0.03, 0);
-  });
+  const bigPlush = it('bigPlush', 0.95, 1.5, (r) =>
+    furnishedScaled(shopping[1], 2.08, 2.08, 2.08, 0, soft(r)),
+  );
   const coffeeBar = it('coffeeBar', 0.6, 1.35, () => {
     B(WOODC, 0, 0.44, 0, 1.35, 0.88, 0.56);
     B(CREAM, 0, 0.9, 0, 1.4, 0.05, 0.6, 0);
@@ -1480,34 +1358,9 @@ export function buildDressing(
     for (let i = 0; i < 4; i++) B(CREAM, -0.3 + i * 0.2, 0.52, 0.256, 0.08, 0.7, 0.012, 0);
     popper(0, 0.9, 0);
   });
-  const toyShelf = it('toyShelf', 0.5, 1.95, (r) => {
-    const c = pick(r, [0xff8fa3, 0x74c0fc, 0xffd43b, 0x8ce99a, 0xb197fc]);
-    for (const s of [-1, 1]) B(c, s * 0.76, 0.95, 0, 0.06, 1.9, 0.46);
-    B(CREAM, 0, 0.95, -0.2, 1.46, 1.9, 0.05, 0);
-    for (let j = 0; j < 4; j++) {
-      const y = 0.12 + j * 0.58;
-      B(c, 0, y, 0, 1.46, 0.05, 0.46, j === 3 ? 1 : 0);
-      if (j === 3) break;
-      for (let i = 0; i < 3; i++) {
-        const x = -0.46 + i * 0.46,
-          t = Math.floor(R(j * 3 + i) * 4),
-          tc = pick(R(j * 3 + i + 11), PASTEL),
-          b = y + 0.025;
-        if (t === 0) SP(tc, x, b + 0.15, 0.02, 0.15, 0.15, 0.15, i === 1 ? 2 : 0);
-        else if (t === 1) {
-          B(tc, x, b + 0.09, 0, 0.18, 0.18, 0.18, 0);
-          B(pick(R(i + 20), PASTEL), x + 0.03, b + 0.26, 0, 0.16, 0.16, 0.16, 0, 0, 0.5);
-        } else if (t === 2) {
-          SP(tc, x, b + 0.12, 0, 0.13, 0.12, 0.12, 0);
-          SP(tc, x, b + 0.3, 0.01, 0.1, 0.09, 0.09, 0);
-          for (const s of [-1, 1]) B(tc, x + s * 0.05, b + 0.42, 0, 0.04, 0.1, 0.03, 0);
-        } else {
-          C(PAPER, x, b + 0.14, 0, 0.07, 0.28, 0);
-          K(RED, x, b + 0.36, 0, 0.08, 0.16, 0);
-        }
-      }
-    }
-  });
+  const toyShelf = it('toyShelf', 0.5, 1.95, (r) =>
+    furnished(shopping[8], r < 0.52 ? 0x43655e : 0x694943),
+  );
   const toyBin = it('toyBin', 0.8, 0.75, (r) => {
     TP(pick(r, PASTEL), 0, 0.25, 0, 0.42, 0.5);
     for (let i = 0; i < 6; i++) {

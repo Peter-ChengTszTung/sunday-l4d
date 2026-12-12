@@ -393,3 +393,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected stock0, stock0b, stock1, racks1, aisles-zh and books2. In the longer torch test at 1440×810 (73 warmup, 164 observed frames) the five EN/zh-Hant matched locations rendered at 59.81–60.00 FPS with 7.04–8.19 ms mean GPU time for the zh-Hant run. Captured the 48 m library sightline, desk-height details in the ER and an upper concourse.
 - Type checking, translation coverage, 611 models, placement checks (3,571 prop sites) and the chapter 1 draw-order audit passed. The rerender after testing fixed repeat titles on one shelf. Merchandise still shares pack shapes and the fairly orderly runs reflect a recent evacuation.
 
+
+## 10:11 UTC · Walkable displays and Dream Shop
+
+- Added library wall cases and loose volumes, rail-mounted shirts, sleepy stitched rabbits, toy trains and blocks, helium balloons, preserves and pies. Reused the original wall and obstruction tests. Tucked the sleeves to bring the rail depth from 849 to 455 mm.
+- Built a calico tailor's form and two poses of the Dream Shop display with resin head, separate fingers and pinstriped nightwear. Reviewed runners0/1, wallparts1, showroom0–3 and waxworks1. Changed the angle at the wrist and replaced broken piping after comparing the cuffs at arm's length.
+- Confirmed an intermediate build with 624 models and both detail levels, 3,577 placed props, dressing, type checking and draw order for chapter 2. Checked the corrected seams again in close crops of tagcheck. The alignment and labels on the Dream Shop podium are decorative.
+
