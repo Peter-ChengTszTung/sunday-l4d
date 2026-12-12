@@ -1152,3 +1152,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected locks1/3/7/13, collar1/13, collarRun, collarSide and neckline1/13/Side. Filled a cropped scalp that was exposed when a cap was absent. Added a separate skin surface inside the neckline and reshaped the shoulder line. Corrected the remaining rim of dyed cloth at the neck. Type, pose and geometry checks passed (866 models). multitude3 on the 1440×810 coast road showed the mixed crowd and 24 kills with 59.8 FPS during contact, then 59.4 with the camera in the crowd. This run also exposed conspicuously large particle streaks near the camera.
 - finalPvs completed all eight tables. 1,200 eyes, 83,402,273 rays including 49,840,233 instanced, none of the tested culled parts visible.
 
+
+## 22:21 UTC · Clear the line of sight for squad labels
+
+- The Chapter 6B handoff image showed a name superimposed on the briefing. Realistic mode now projects action-first, near-to-far labels into free space above the player's head. It keeps the aiming point, text, and roster clear and hides a tag when the alternative is detaching it from its owner. Layout dimensions come from resize observers outside the frame loop.
+- Added a four-profile test with three teammates in a line. First pass lost the third name to the displacement limit. In `stack1 --party=labels --width=944` all three fit above the reticle, yield to the chapter card, and reappear on input with no overlap. Inspected all three frames. Both roster probes saw one WebSocket, game WebGL context and audio context per client. Typecheck and the eight-map draw-order suite passed.
+

@@ -1,6 +1,7 @@
 /* Team channel. Each message uses the width it needs. */
 #hud .upper {
   position: absolute;
+  z-index: 1;
   top: var(--top);
   right: var(--right);
   display: flex;
@@ -297,6 +298,7 @@
 
 #intro {
   position: absolute;
+  z-index: 1;
   left: var(--left);
   top: max(calc(var(--top-h, 0px) + var(--top) + 2.08em), 18.8vh);
   width: min(38.3vw, 33.66em);

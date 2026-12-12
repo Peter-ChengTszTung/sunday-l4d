@@ -1047,6 +1047,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         m.st === PSTATE.DOWN,
       );
     }
+    Nameplate.arrange();
     this.mateTorches(cam);
     let walled = 0;
     for (const z of this.zeds.values()) {

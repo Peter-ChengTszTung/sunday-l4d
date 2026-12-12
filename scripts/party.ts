@@ -196,6 +196,7 @@ export async function party(
     await group.roster('entry');
     if (stage === 'campaign') await (await import('./crossing')).crossing(group, chapter, legs);
     else if (stage === 'room') await exercise(group);
+    else if (stage === 'labels') await plates(group);
     else if (stage === 'quests') await switches(group);
     else if (stage === 'boss') await boss(group);
     else if (stage === 'all') {
@@ -404,4 +405,55 @@ async function boss(g: Party) {
     assert(r.shots > 0);
   }
   g.log('boss', reports);
+}
+
+// Line up the other players in front of a Realistic observer and turn
+// the camera to put the same heads under the opening chapter briefing.
+async function plates(group: Party) {
+  const [host, , observer] = group.team;
+  await host.call("await t.clear('all');await t.freeze(true)");
+  await group.teleport([
+    [29.1, 29, Math.PI],
+    [29.1, 26, Math.PI],
+    [29, 33, 0, -0.03],
+    [29.1, 23, Math.PI],
+  ]);
+  async function check(key: string, briefing: boolean) {
+    await group.frames(26);
+    const result = await observer.call<{ tags: string[]; overlaps: string[]; briefing: boolean }>(`
+    const rects=[];
+    const tags=[],overlaps=[];
+    const add=(label,r,test=false)=>{
+      if(r.width===0||r.height===0)return;
+      if(test)for(const [name,b] of rects)
+       if(b.left<r.right && r.left<b.right && b.top<r.bottom && r.top<b.bottom)
+         overlaps.push(label+' overlaps '+name);
+      rects.push([label,r]);
+    };
+    for(const b of document.querySelectorAll('#intro:not(.leaving),#top,#room,#team,#status,#prompt,#radio')){
+       add(b.id,b.getBoundingClientRect());
+    }
+    add('reticle',new DOMRect(innerWidth/2-16,innerHeight/2-16,32,32));
+    for(const el of document.querySelectorAll('.nameplate')){
+      if(el.hidden||getComputedStyle(el).visibility!=='visible')continue;
+      const r=el.getBoundingClientRect();
+      add(el.textContent,r,true);
+      tags.push([el.textContent,Math.round(r.left),Math.round(r.top)].join(' '));
+    }
+    return {tags,overlaps,briefing:!!document.querySelector('#intro:not([hidden],.leaving)')};`);
+    group.log(key, result);
+    await observer.shot(key);
+    assert.equal(result.briefing, briefing);
+    assert.deepEqual(result.overlaps, []);
+    if (!briefing) assert.equal(result.tags.length, 3);
+  }
+  await check('stack', false);
+  const d = getLevel(4).def;
+  await observer.call(
+    `m.yaw=-0.53;g.hud.intro(...${JSON.stringify([5, d.title, d.subtitle, d.intro, 1, 2])})`,
+  );
+  await check('brief', true);
+  await observer.page.key('KeyW', true);
+  await observer.page.key('KeyW', false);
+  await check('returned', false);
 }
