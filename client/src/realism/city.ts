@@ -6,6 +6,7 @@ import type { V3 } from '../gfx';
 import type { Geo } from '../geo';
 import { quad } from '../worldkit';
 import { t } from '../i18n';
+import { EPHEMERA, printCell } from './ephemera';
 import { fogSource } from './lighting';
 
 export const SHOPS = [
@@ -38,12 +39,13 @@ export const PRINT = {
   diner: 23,
   warning: 24,
   safe: 25,
+  ...EPHEMERA,
 } as const;
 
 export function streetPrints(): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = 2048;
-  cv.height = 1024;
+  cv.height = 2048;
   const g = cv.getContext('2d')!;
   const fill = (col: string, x: number, y: number, w: number, h: number) => {
     g.fillStyle = col;
@@ -84,7 +86,7 @@ export function streetPrints(): HTMLCanvasElement {
     if (i % 3 === 0) fill('#30393d', x + w * 0.08, y + 0.19 * h, w * 0.39, h * 0.31);
     fill(i % 2 ? red : '#8e886e', x + w * 0.49, y + h * 0.01, 4, 4);
   };
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 48; i++) {
     const kind = i + 2;
     g.save();
     g.translate((i % 4) * 512, Math.floor(i / 4) * 168);
@@ -155,6 +157,8 @@ export function streetPrints(): HTMLCanvasElement {
       fill(warn ? '#552716' : '#264334', 9, 10, 494, 78);
       label(warn ? 'CAUTION' : 'SHELTER', 255, 73, 61, 440, '#eee6d6', '900');
       label(warn ? 'KEEP CLEAR' : 'MUNICIPAL EMERGENCY NETWORK', 255, 139, 51, 445, dark, '700');
+    } else if (kind >= PRINT.wash) {
+      printCell(g, kind, label, fill);
     } else {
       // A portrait sheet stored horizontally in its atlas cell. The shader
       // changes the sampling aspect for paper prints.
@@ -373,14 +377,14 @@ void main(){
     float id=floor(vLayout-1.5);
     vec2 uv=vec2(vUV.x,1.-vUV.y);
     vec2 cell=vec2(mod(id,4.)*512.,floor(id/4.)*168.);
-    vec2 tap=(cell+mix(vec2(3.),vec2(509.,165.),uv))/vec2(2048.,1024.);
+    vec2 tap=(cell+mix(vec2(3.),vec2(509.,165.),uv))/vec2(2048.);
     vec3 paint=texture2D(uTex,tap).rgb;
     float lv=clamp(floor((vPos.y+.01)/uLightLv.y),0.,uLightLv.x-1.);
     vec2 lp=(vPos.xz+vN.xz*.42)*uLightScale+vec2(lv/uLightLv.x,0.);
     vec3 lm=texture2D(uLightMap,lp).rgb;
     float exposure=lm.r*(.15+.68*day)+.21+lm.g*.77+lm.b*.86;
     if(vLayout<13.5) exposure=max(exposure,.97+.09*sin(uTime*1.4+vPos.x*.1));
-    if(vLayout>21.5 && vLayout<23.5)exposure=max(exposure,.82);
+    if((vLayout>21.5 && vLayout<23.5)||abs(vLayout-26.)<.1)exposure=max(exposure,.82);
     exposure+=cone*.64;
     c=paint*exposure*(1.08-dust*.26+.24*(speck.b-.5));
   }

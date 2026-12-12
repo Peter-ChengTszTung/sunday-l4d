@@ -2921,6 +2921,7 @@ export function buildDressing(
       NO_PLANT = 8;
     const mask = new Uint8Array(n),
       hint = new Uint8Array(n);
+    if (ctx.hung) for (let i = 0; i < n; i++) if (ctx.hung[o + i]) mask[i] |= NO_WALL;
     const stamp = (cx: number, cz: number, rad: number, bits: number) => {
       for (
         let z = Math.max(0, Math.floor(cz - rad));

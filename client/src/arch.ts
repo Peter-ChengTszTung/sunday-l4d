@@ -13,6 +13,8 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import { toonMat, cityMat, ceilMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import type { Geo } from './geo';
+import { interiors } from './dressing/interiors';
+import type { Stock } from './realism/stock';
 import { facade, streetPrints, PRINT, SHOPS } from './realism/city';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
@@ -376,7 +378,8 @@ function crown(
   for (let i = 1; i < 5; i++) g.idx.push(q, q + i, q + i + 1);
 }
 
-export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
+export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): void {
+  const fit = interiors(ctx, stock);
   const { def, W, H, theme, night } = ctx;
   // Walls as they stand while every burst-room door is shut (sidedoors.ts): a real door's tiles are wall here,
   // like its look-alikes', so the two get the same facade, roofline and lintel. What those tiles keep of an
@@ -904,6 +907,25 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 }
               }
               if (cut) continue;
+              if (
+                fit({
+                  rn,
+                  room: room[rn],
+                  h,
+                  mx,
+                  mz,
+                  dx,
+                  dz,
+                  di,
+                  yb,
+                  hL,
+                  hR,
+                  place,
+                  lbox,
+                  industrial,
+                })
+              )
+                continue;
               const siteSign =
                 st.name === 'laundry' || (safe && def.id === 'ch1' && safeNo.get(room[rn]) === 0)
                   ? PRINT.laundry

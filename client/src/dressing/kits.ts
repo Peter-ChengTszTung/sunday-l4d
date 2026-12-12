@@ -356,7 +356,22 @@ export const DRESS_ITEMS: ReadonlyMap<string, DressItemDef> = new Map(
 
 const DRESSING_KIT_LIST: DressingKit[] = [
   {
+    id: 'refuge',
+    services: {
+      runs: ['supply', null, 'duct', 'steam'],
+      fittings: ['reel', 'clock', 'meter', 'exhaust'],
+      signs: ['lost', 'noticeboard', 'incident', 'aid', 'radio', 'shelter'],
+      density: 0.584,
+    },
+  },
+  {
     id: 'office',
+    services: {
+      runs: [null, null, 'duct', null],
+      fittings: ['clock', 'reel'],
+      signs: ['shift', 'clockIn', 'noticeboard', 'quiet'],
+      density: 0.235,
+    },
     slots: { accent: 0x4dabf7, paper: 0xf7f4eb },
     walls: [
       { item: 'whiteboard', chance: 0.22, spacing: 4 },
@@ -374,6 +389,13 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'diner',
+    services: {
+      runs: ['duct', 'supply', null, null],
+      fittings: ['clock', 'exhaust'],
+      signs: ['menu', 'treats', 'quiet'],
+      focus: ['menu', 'treats'],
+      density: 0.371,
+    },
     slots: { accent: 0xff6b6b, glow: 0xffe08a },
     walls: [
       { item: 'menu_board', chance: 0.28, spacing: 3 },
@@ -390,6 +412,13 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'clinic',
+    services: {
+      runs: [null, null, 'duct', null],
+      fittings: ['clock', 'meter', 'reel'],
+      signs: ['shift', 'noticeboard', 'triage', 'aid'],
+      focus: ['triage', 'aid'],
+      density: 0.346,
+    },
     slots: { accent: 0x63e6be, paper: 0xf4f8fc },
     walls: [
       { item: 'whiteboard', chance: 0.22, spacing: 4 },
@@ -407,6 +436,12 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'retail',
+    services: {
+      runs: [null, null, 'duct', null],
+      fittings: ['clock'],
+      signs: ['clockIn', 'noticeboard', 'treats'],
+      density: 0.247,
+    },
     slots: { accent: 0xf08fb2, glow: 0xffd43b },
     walls: [
       { item: 'poster_frame', chance: 0.3, spacing: 2 },
@@ -426,6 +461,13 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'garage',
+    services: {
+      runs: ['supply', 'steam', 'duct', null],
+      fittings: ['reel', 'exhaust', 'meter'],
+      signs: ['garage', 'inspection', 'clockIn', 'safety'],
+      focus: ['garage', 'safety'],
+      density: 0.45,
+    },
     slots: { trim: 0xf2c14e, metal: STEEL, liquid: 0x2d2a3d },
     walls: [
       { item: 'wall_pipes', chance: 0.28, spacing: 3 },
@@ -479,6 +521,12 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'arcade',
+    services: {
+      runs: [null, null, null, 'supply'],
+      fittings: ['meter', 'clock'],
+      signs: ['treats', 'quiet'],
+      density: 0.201,
+    },
     extends: 'retail',
     slots: { accent: 0xc77dff, glow: 0x63e6be, seat: 0xff6b8b, base: 0x3b2866, trim: 0x63e6be },
     walls: [
@@ -492,6 +540,12 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'library',
+    services: {
+      runs: [null, null, null, null],
+      fittings: ['clock'],
+      signs: ['quiet', 'noticeboard'],
+      density: 0.221,
+    },
     slots: { frame: WOOD, accent: 0x4fa36a, glow: 0xffe08a, base: 0x7b3f4f, trim: 0xd9b36c },
     walls: [
       { item: 'poster_frame', chance: 0.2, spacing: 3 },
@@ -508,6 +562,19 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'laundry',
+    services: {
+      runs: ['supply', 'steam', 'duct', 'supply'],
+      fittings: ['shirt', 'towels', 'exhaust', 'meter', 'reel', 'clock'],
+      signs: ['washFee', 'washGuide', 'linen', 'lost', 'noticeboard'],
+      focus: ['wash', 'shirt'],
+      bays: [
+        {},
+        { [-2]: 'clock', 0: 'aid', 2: 'reel' },
+        { [-2]: 'washFee', 2: 'washGuide', 4: 'exhaust' },
+        { 1: 'towels', [-2]: 'linen', 3: 'meter' },
+      ],
+      density: 0.219,
+    },
     slots: { metal: STEEL, trim: 0x74c0fc, liquid: 0x6ec6e8, bucket: 0xf2c14e },
     walls: [
       { item: 'wall_pipes', chance: 0.26, spacing: 3 },
@@ -527,6 +594,13 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'transit',
+    services: {
+      runs: ['supply', null, 'duct', null],
+      fittings: ['reel', 'exhaust', 'clock'],
+      signs: ['station', 'departures', 'lost', 'incident'],
+      focus: ['station', 'departures'],
+      density: 0.422,
+    },
     slots: { glow: 0x63e6be, liquid: 0x3b4d5e },
     walls: [
       { item: 'caution_sign', chance: 0.22, spacing: 3 },
@@ -548,6 +622,13 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'hospital',
+    services: {
+      runs: [null, 'supply', 'duct', null],
+      fittings: ['clock', 'meter', 'reel'],
+      signs: ['aid', 'triage', 'department', 'quiet', 'shift', 'inspection'],
+      focus: ['department', 'aid'],
+      density: 0.37,
+    },
     extends: 'clinic',
     slots: { accent: 0x63e6be, paper: 0xf4f8fc, base: 0xc3fae8, trim: 0x63e6be },
     walls: [
@@ -564,6 +645,13 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'industrial',
+    services: {
+      runs: ['steam', 'supply', 'duct', null],
+      fittings: ['meter', 'exhaust', 'reel'],
+      signs: ['inspection', 'safety', 'incident', 'clockIn', 'fleet'],
+      focus: ['safety', 'fleet'],
+      density: 0.355,
+    },
     extends: 'garage',
     slots: { metal: STEEL, trim: 0xf2c14e, liquid: 0x3b4d5e },
     walls: [
@@ -581,6 +669,12 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'cabin',
+    services: {
+      runs: [null, null, null, null],
+      fittings: ['clock', 'towels'],
+      signs: ['lost', 'noticeboard'],
+      density: 0.155,
+    },
     slots: { frame: WOOD, wood: WOOD, glow: 0xffe08a, base: 0x8a5a44, trim: 0xd9b36c, leaf: LEAF },
     walls: [
       { item: 'bulletin_board', chance: 0.18, spacing: 4 },
@@ -595,6 +689,12 @@ const DRESSING_KIT_LIST: DressingKit[] = [
   },
   {
     id: 'boardwalk',
+    services: {
+      runs: [null, null, null, null],
+      fittings: ['exhaust'],
+      signs: ['treats', 'lost'],
+      density: 0.234,
+    },
     slots: { accent: 0xff8fab, glow: 0x5ff2e0, leaf: 0x4b9e62, pot: 0x2bb3c2 },
     walls: [
       { item: 'poster_frame', chance: 0.26, spacing: 3 },

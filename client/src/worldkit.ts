@@ -27,6 +27,8 @@ export interface Ctx {
   root: pc.Entity;
   /** Water spills from dressing items. World metres, projected into the polish atlas. */
   spills?: V3[];
+  /** Avoid putting kit boards on top of architectural fixtures. One bit per indoor node. */
+  hung?: Uint8Array;
   /** Textures to destroy with the world. */ textures: pc.Texture[];
   /** Uploads `g` and remembers the mesh so `dispose()` can free it. */
   mesh(g: Geo): pc.Mesh;

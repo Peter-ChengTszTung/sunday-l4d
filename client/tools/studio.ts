@@ -18,6 +18,7 @@ import { box, make, toMesh, trs, type Geo } from '../src/geo';
 import { installLens } from '../src/realism/lens';
 import { carModel, haulageModel } from '../src/realism/vehicles';
 import { surfaceModel } from '../src/blueprints/surfaces';
+import { services, service } from '../src/dressing/utilities';
 import { luminaire, lamps } from '../src/realism/luminaires';
 import { exhibit } from '../src/blueprints/collection';
 import type { Model } from '../src/realism/stock';
@@ -83,10 +84,10 @@ const id = (q: string) => q.replace(/\//g, '-');
 let updateFrame = (time: number, _dt: number) => {};
 let used = 0;
 let nTris = 0;
-function model(m: Model, colour = 0xffffff, pose: Partial<typeof defaults> = {}) {
+function model(m: Model, colour = 0xffffff, pose: Partial<typeof defaults> = {}, lift = 0) {
   models.set(id(m.key), () => {
     const geo = m.build(view.near);
-    addModel(geo, colour);
+    addModel(geo, colour, new pc.Mat4().setTranslate(0, lift, 0));
     Object.assign(view, pose);
   });
 }
@@ -110,6 +111,34 @@ function addModel(geo: Geo, colour: number, frame = new pc.Mat4()) {
     mi.setInstancing(null);
     vb.destroy();
   });
+}
+for (const k of services) {
+  const dist = {
+    duct: 2.86,
+    outlet: 2.86,
+    supply: 2.46,
+    steam: 2.46,
+    meter: 3.7,
+    clock: 1.25,
+    reel: 2.1,
+    exhaust: 2.18,
+    shirt: 2.78,
+    towels: 2.78,
+  }[k];
+  const y = {
+    duct: 0.34,
+    outlet: 0.34,
+    supply: 0.24,
+    steam: 0.127,
+    meter: 1,
+    clock: 0.314,
+    reel: 0.572,
+    exhaust: 0.53,
+    shirt: 0.761,
+    towels: 0.761,
+  }[k];
+  const lift = k === 'steam' ? 0.407 : k === 'meter' ? 0.215 : 0.066;
+  model(service(k), 0x858c86, { dist: dist * 1.25, y: y + lift, yaw: 0.313, pitch: 0.076 }, lift);
 }
 for (const k of lamps) {
   const outdoor = k === 'arc' || k === 'quay',

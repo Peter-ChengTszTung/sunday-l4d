@@ -72,6 +72,7 @@ export function resolveDressingKit(id: string): ResolvedDressingKit | null {
   chain.reverse();
 
   let density = 1;
+  let services: ResolvedDressingKit['services'];
   const slots: Record<string, number> = {};
   let walls: ResolvedDressingKit['walls'] = [];
   let edges: ResolvedDressingKit['edges'] = [];
@@ -81,13 +82,14 @@ export function resolveDressingKit(id: string): ResolvedDressingKit | null {
   for (const cid of chain) {
     const k = DRESSING_KITS.get(cid)!;
     if (k.density !== undefined) density = k.density;
+    if (k.services) services = k.services;
     if (k.slots) Object.assign(slots, k.slots);
     if (k.walls) walls = k.walls;
     if (k.edges) edges = k.edges;
     if (k.islands) islands = k.islands;
     if (k.scatter) scatter = k.scatter;
   }
-  return { id, density, slots, walls, edges, islands, scatter };
+  return { id, density, slots, walls, edges, islands, scatter, services };
 }
 
 export function resolveDressColor(

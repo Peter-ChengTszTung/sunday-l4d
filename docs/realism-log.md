@@ -117,3 +117,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The wall finish now varies its coordinate field across parallel walls. Added moisture and salt, an exposed undercoat, old plaster and stained mineral-fibre ceiling pads. New floor-field bits describe bordering walls without another texture. Grout and ceramic chips, edge dirt, old wax and replacement tiles modulate albedo, normals and roughness.
 - `salt-1` had too many black patches and outlined joints. Reduced and localised the peeling, reduced the edge contrast, lowered the frequency of replacement tiles, and checked both night and day again in `salt-2`. Both test views ran above 59 FPS over 32 frames.
 
+
+## 05:52 UTC · Washing, ventilation and printed matter
+
+- Added ten sets of wall fittings and continuous services to the DressingKit language and the inspection stage. Each mounts in the closed-door wall frame, respects landing and shutter buffers and reserves occupied bays against secondary decor. Twenty-four additional generated notices and signs share the city atlas, including the laundromat masthead, bilingual rate card and machine diagrams. The language setting selects the type.
+- The first service pass put an older sign through both of the new landmark boards. The second reserves a bay on each side. Lower shelters now accept compact pipe runs. Reviewed `facilities-1`, `facilities-2`, `services-1`, `services-2`, `services-south`, `services-north` and `services-north2`. Fixed folded cloth hems, meter cable and shirt sleeves, a clipped inspection floor, and missing cable terminations.
+- Four 1440×810 chapter cameras, 40 frames each, 58.3–60.2 FPS and 5.94–7.70 ms average GPU per view. Typecheck, 221-model mesh check, dressing and content translations pass. The floor and supply rows still look too pristine and orderly. The old shutter treatment and wall-mounted furniture are conspicuous.
+

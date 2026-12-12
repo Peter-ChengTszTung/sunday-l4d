@@ -352,6 +352,14 @@ for (const k of lamps) {
   const far = verify(m.key, m.build(false), { strict: true, minY: 0, maxTris: 1200 });
   record(m.key, 'client/src/realism/luminaires.ts', 'luminaire', { near, far });
 }
+import { service, services } from '../client/src/dressing/utilities';
+for (const k of services) {
+  const m = service(k);
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 16000 });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 2050 });
+  assert(near.bounds[0][2] >= -0.0001, m.key + ' behind wall');
+  record(m.key, 'client/src/dressing/utilities.ts', 'wall service', { near, far });
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
