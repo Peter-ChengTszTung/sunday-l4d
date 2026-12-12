@@ -1,3 +1,4 @@
+import { switchBase } from './busbar';
 import { Construction, coated, glass, lit, timber, type Placement } from './surfaces';
 import { nickel, brushed, pitch } from './joinery';
 import { M, mixPaint, type Paint, type V } from '../realism/forge';
@@ -773,6 +774,7 @@ export function interlocks(a: Placement) {
                 (chapter === 'ch5a' && p.x === 94)
               ? 1
               : 0;
+  if (k !== 3) switchBase(a);
   if (p.rot != null) a.yaw = p.rot + PI;
   if (k === 2) a.yaw = PI * 0.5;
   a.lamp = k === 3 ? [0.253, -0.056] : k === 4 ? [0.354, -0.22] : [0.308, -0.194];

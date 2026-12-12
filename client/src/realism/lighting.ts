@@ -157,6 +157,7 @@ const wear = /* glsl */ `
     } else {
       // Retain the authored paint hue on trims and signage, subdue the
       // saturated palette on large planes to leave room for coloured light.
+      vec3 districtDye=base;
       base=desat(base,.36);
       base*=vec3(1.,.994,.94);
       if(isGround>.5){
@@ -229,6 +230,19 @@ ${pile}
           base=mix(base,vec3(.305,.28,.247)*(.70+detail*(.41*ridge+.1*bar)),lid);
           strength+=.38*lid;
           metal=lid*.53;
+        }
+        if (uTerrain>1.5 && (paving+road+wood)>.5) {
+          // Detect the darker, saturated russet and verdigris mosaics
+          // on the apron. Let the grain of the underlying boards and
+          // pavers break up the old enamel at walking distance.
+          float teal=min(districtDye.b,districtDye.g)-districtDye.r;
+          float red=districtDye.r-districtDye.g;
+          float colour=max(smoothstep(.043,.19,teal),smoothstep(.103,.21,red));
+          float faded=smoothstep(.418,.682,.34*stains.g+.22*grit.b+.35*patina.a+.22*fine.a);
+          float cover=colour*(1.-.672*faded);
+          vec3 coloured=mix(districtDye,base,.347);
+          base=mix(base,coloured,cover);
+          polish=mix(polish,.446,cover);
         }
         base*=1.+age*(.64+strength*.58)-crack*(paving+road+.24*tile)*.83;
         base*=1.-wet*.22-puddle*.22;

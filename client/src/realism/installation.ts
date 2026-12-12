@@ -409,6 +409,34 @@ export function electrics(
       y = p.y,
       a = p.yaw,
       lv = p.p.lv ?? 0;
+    if (k === 'lever' && p.chapter === 'ch6b') {
+      // Two wired breakers across the two-storey dark ride. A warm
+      // impulse above each desk competes with the dying fluorescents.
+      const booth = p.p.x === 182 && p.p.z === 18;
+      const crypt = p.p.x === 220 && p.p.z === 34;
+      if (booth || crypt) {
+        const dx = booth ? -0.459 : 0.09,
+          dz = booth ? 0.584 : 0.771;
+        const h = ceiling(x + dx, z + dz, lv);
+        if (h > 3.08) overhead(x + dx, z + dz, lv, h, 'shade', 2.723);
+      }
+      source(
+        x + 0.55 * sin(a),
+        y,
+        z + 0.55 * cos(a),
+        1.716,
+        Source.shop,
+        booth || crypt ? 0.761 : 0.298,
+        3,
+        false,
+      );
+    }
+    if (k === 'carousel') {
+      for (let j = 0; j < 8; j++) {
+        const b = j * PI * 0.25;
+        source(x + sin(b) * 5.116, y, z + cos(b) * 5.116, 3.09, Source.filament, 0.517, 3, false);
+      }
+    }
     if (k === 'souppot') {
       const [u, h, v] = lampCentre;
       source(

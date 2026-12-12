@@ -1,3 +1,4 @@
+import { paving } from './realism/esplanade';
 import { inlay, hospitalInlay } from './realism/inlay';
 import { venues } from './realism/venues';
 // The ground: one painted texture per chunk (paving, grout, baked contact
@@ -356,6 +357,7 @@ export function buildGround(
       yield;
     }
     hospitalInlay(g, def, PX, lv, cx0, cz0, cx1, cz1);
+    paving(g, def, PX, lv, cx0, cz0, cx1, cz1);
     // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,
     // empty stalls fill the rest of each bay row, drive aisles get yellow centre dashes, and pillars stay clear.
     // Skip tiles already covered by explicit `parking_bay` roadMarkings (shared/roads.ts buildParkingDeck) so lines never double-draw.

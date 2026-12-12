@@ -1012,3 +1012,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected fete1 at twelve earlier camera positions and wind2 at six additional eye-level views over three clock samples. The new standards follow existing lamp positions in the actual build, with drooping spans, missing bulbs and a stitched edge kept stationary as the cloth ripples below it. Added the same deformation to the shadow path.
 - Repaired a hanging bracket origin 10 mm below its advertised bounds and four inverted normals at a torn hem. Kept the runs clear of indoor lamps and upper decks. check:lights now verifies 76 existing mounting positions and samples 44 spans through open air. All 849 generated models passed the deterministic rebuild and geometry checks. Immediate repeats were byte-stable in Chromium.
 
+
+## 20:36 UTC · Aprons, power feeds and task light
+
+- Inspected control0 and control1 on thirteen common views and fete2 on the approach. The two breakers received shielded drop lights without raising the ambient light in the rest of the haunted house. Connected the carousel bulbs to the existing clustered light grid. Added clipped surveys, enamel and inlaid compass faces to the streamed textures for both seaside maps.
+- Service plates and cut-in chevrons under the existing switches stop inside their tiles. Routed paired leads to the two ride motors and junction boxes in the dark ride. The first close-up in control2 showed a lead ending beside the plinth. Converged both curves into the housing and inspected the new termination in control3. Shapes passed the 854-model rebuild. Typecheck and the 77-object control audit passed.
+

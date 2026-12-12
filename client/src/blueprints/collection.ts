@@ -1,3 +1,4 @@
+import { access, looms } from './busbar';
 import { festa } from './fete';
 import { softwalls } from '../dressing/auditorium';
 // The assets used in play are also the catalogue, Studio and QA inputs.
@@ -174,6 +175,8 @@ export const exhibit: Exhibit[] = [
       0.261,
     ),
   ),
+  view(access, 0xffffff, 2.805, 0.03, 0.447, 0.893),
+  ...looms.map((b) => view(b, 0xffffff, 9, 0.03, 0.293, 1.015)),
   ...festa.map((b, i) =>
     view(
       b,
