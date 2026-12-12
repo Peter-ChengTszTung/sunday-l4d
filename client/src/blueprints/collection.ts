@@ -77,8 +77,10 @@ import { shippingLane, moor } from './keels';
 import { roosts } from './roost';
 import { garlands } from './strings';
 import { dockCranes, equipment } from './port';
+import { midway, towers } from './promenade';
 export function setPiece(p: Placement) {
   return (
+    midway(p) ||
     laundry(p) ||
     dockCranes(p) ||
     moor(p) ||
@@ -151,6 +153,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(towers, 0x357366, 21, 6.13, 0.72, 0.18),
   ...equipment.map((b, i) =>
     view(
       b,

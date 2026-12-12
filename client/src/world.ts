@@ -1,3 +1,4 @@
+import { showObjectives } from './quest-target';
 import type { Point as ImpactPoint } from './realism/suspension';
 import { Probe, type Contact } from './realism/contact';
 import { Actuation } from './realism/actuation';
@@ -2310,7 +2311,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   });
   glass.build(ctx);
   stock.load(ctx, cull);
-  let activeObj = -1;
   let shownStep = -1;
 
   const atmo = buildAtmosphere(ctx, glowSpots, {
@@ -2404,18 +2404,8 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       }
       shownStep = step;
       const s = def.steps[step];
-      activeObj = s?.kind === 'use' && s.target !== undefined ? s.target : -1;
       for (const p of pickups) {
-        // Items show in a collect or carry step, or in a holdout that waits on them (Step.gates items or carry).
-        if (p.def.kind === 'item')
-          p.shown =
-            (s?.kind === 'collect' ||
-              s?.kind === 'carry' ||
-              !!s?.gates?.some((g) => g.items !== undefined || g.carry !== undefined)) &&
-            s?.group === p.def.group;
-        // A split step shows both of its switches (Step.pair); the beacon stays on a `use` step's one machine.
-        else if (p.def.kind === 'obj')
-          p.shown = p.def.id === activeObj || (s?.kind === 'split' && !!s.pair?.includes(p.def.id));
+        showObjectives(s, p);
         if (p.light) p.light.enabled = p.shown;
       }
       stock.invalidate();

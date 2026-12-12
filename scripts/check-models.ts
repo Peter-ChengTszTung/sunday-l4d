@@ -1,3 +1,4 @@
+import { gondola, rim } from '../client/src/blueprints/promenade';
 import { VEHICLES } from '../shared/quests';
 import { convoy, paddle } from '../client/src/realism/convoy';
 import { supplies, supplyList } from '../client/src/realism/supplies';
@@ -140,6 +141,12 @@ const record = (id: string, path: string, role: string, technical: unknown) => {
     verification: { technical_checks_passed: true },
   });
 };
+record('wheel', 'client/src/blueprints/promenade.ts', 'ride', {
+  rim: verify('sky wheel', rim(8.5), { strict: true, maxTris: 19000 }),
+  cabins: Array.from({ length: 12 }, (_, i) =>
+    verify('gondola ' + i, gondola(i), { strict: true, maxTris: 4500 }),
+  ),
+});
 for (const [id, build, maxTris] of [
   ['patient', patient, 52000],
   ['slab', slab, 7500],

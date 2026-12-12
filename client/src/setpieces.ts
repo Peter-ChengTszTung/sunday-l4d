@@ -7,12 +7,13 @@ import { bulbs as festivalLamps } from './blueprints/festival';
 //   tram / monorail: nearest carriage powers up headlamps, cabin lights and roof sparks.
 //   float: parade float festoon lights blink and celebrate as it clears.
 //   carousel: canopy marquee & ring spin during its cue.
-//   ferris: full Dream Wheel (rims, spokes, 12 level pastel gondolas) rotates synced to `ridePose` / `qx[1]`.
+//   ferris: occupied basket and spectator view track the existing ride.
+import { gondola, rim, suspension } from './blueprints/promenade';
+import { WheelClock } from './realism/wheel-clock';
 import * as pc from 'playcanvas';
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { type Level, type Step } from '../../shared/level';
-import { RIDE_ST } from '../../shared/quests';
-import { box, cylinder, make, merge, trs, toMesh } from './geo';
+import { box, make, trs, toMesh } from './geo';
 import {
   app,
   device,
@@ -64,6 +65,7 @@ export function buildSetPieces(
   sfx: Sfx,
   fx: FX,
   world: Pick<World, 'obstacle'>,
+  riding?: () => { x: number; y: number; z: number } | undefined,
 ): SetPieces {
   const def = L.def;
   const root = new pc.Entity('setpieces');
@@ -344,109 +346,38 @@ export function buildSetPieces(
     };
   }
 
-  /**
-   * Dream Wheel Ferris wheel (StepKind 'ride'): rotating twin steel/teal rims, 12 spokes & 12 pastel gondolas
-   * hanging level while the wheel spins around (r.cx, r.hubY, r.cz) synced directly to `ridePose` / `qx[1]`.
-   */
+  /** Move the hanging cars around the rider line. Their roof bearings
+   * describe a congruent circle one hanger height higher on the tower. */
   function ferrisPiece(i: number, s: Step, ox: number, oz: number) {
     const r = s.ride ?? { cx: ox, hubY: 14.5, cz: oz, r: 8.5, yaw: 0 };
-    const wheelFrame = new pc.Entity('ferris-frame');
+    const clock = new WheelClock(r),
+      wheelFrame = new pc.Entity('ferris-frame');
     wheelFrame.setPosition(r.cx, r.hubY, r.cz);
     wheelFrame.setLocalEulerAngles(0, r.yaw * RAD, 0);
     root.addChild(wheelFrame);
     const wheelSpin = new pc.Entity('ferris-spin');
     wheelFrame.addChild(wheelSpin);
-
-    // Build twin wheel rims + 12 pairs of spokes + hub lights in one static wheel mesh.
-    const cyl = cylinder(12),
-      cb = box(),
-      wheelParts = [];
-    const N = 12,
-      halfW = 1.15;
-    for (const sx of [-1, 1]) {
-      const rx = sx * halfW;
-      wheelParts.push(make(cyl, 0xf08fb2, trs(rx, 0, 0, 0, 0, Math.PI / 2, 0.75, 0.24, 0.75)));
-      for (let k = 0; k < N; k++) {
-        const a0 = (k / N) * Math.PI * 2,
-          a1 = ((k + 1) / N) * Math.PI * 2,
-          am = (a0 + a1) / 2;
-        const ym = Math.sin(am) * r.r,
-          zm = -Math.cos(am) * r.r,
-          segLen = 2 * r.r * Math.sin(Math.PI / N) + 0.08;
-        // Rim segment tangent to wheel at angle am (along rotated Y)
-        wheelParts.push(make(cb, 0x2bb3c2, trs(rx, ym, zm, am, 0, 0, 0.2, segLen, 0.24)));
-        // Radial spoke along rotated Z + inner brace tangent along rotated Y
-        wheelParts.push(
-          make(
-            cb,
-            0xfff3b0,
-            trs(rx, Math.sin(a0) * r.r * 0.5, -Math.cos(a0) * r.r * 0.5, a0, 0, 0, 0.11, 0.11, r.r),
-          ),
-        );
-        wheelParts.push(
-          make(
-            cb,
-            0xf08fb2,
-            trs(
-              rx,
-              Math.sin(am) * r.r * 0.62,
-              -Math.cos(am) * r.r * 0.62,
-              am,
-              0,
-              0,
-              0.1,
-              2 * r.r * 0.62 * Math.sin(Math.PI / N) + 0.05,
-              0.1,
-            ),
-          ),
-        );
-      }
+    const ring = meshEntity(toMesh(device, rim(r.r), false), toonMat);
+    // Only the rotor turns above the chassis. Keep the pivot offset in
+    // parent space so the axle never travels around its own centre.
+    const drive = new pc.Entity('rim-drive');
+    wheelFrame.addChild(drive);
+    drive.setLocalPosition(0, suspension, 0);
+    drive.addChild(ring);
+    const cars: pc.Entity[] = [];
+    for (let j = 0; j < 12; j++) {
+      const e = meshEntity(toMesh(device, gondola(j), false), toonMat, undefined, 'gondola-' + j);
+      const a = (j * Math.PI) / 6;
+      e.setLocalPosition(0, -Math.cos(a) * r.r, -Math.sin(a) * r.r);
+      wheelSpin.addChild(e);
+      cars.push(e);
     }
-    const wheelMesh = toMesh(device, merge(wheelParts));
-    meshes.push(wheelMesh);
-    wheelSpin.addChild(meshEntity(wheelMesh, toonMat));
-
-    // Gondola meshes: 6 pastel basket meshes sharing `toonMat` + shared cream canopy & slate hangers.
-    const PAL = [0xff5a5a, 0xffd43b, 0x2bb3c2, 0xf08fb2, 0xd8c6ff, 0xfff3b0];
-    const basketMeshes = PAL.map((c) => {
-      const m = toMesh(device, make(cb, c, trs(0, -0.35, 0, 0, 0, 0, 1.35, 0.65, 1.35)));
-      meshes.push(m);
-      return m;
-    });
-    const frameMesh = toMesh(
-      device,
-      merge([
-        make(cb, 0xfff3b0, trs(0, 0.82, 0, 0, 0, 0, 1.48, 0.18, 1.48)),
-        make(cb, 0x54506e, trs(-halfW, 0.35, 0, 0, 0, 0, 0.1, 0.95, 0.1)),
-        make(cb, 0x54506e, trs(halfW, 0.35, 0, 0, 0, 0, 0.1, 0.95, 0.1)),
-        make(cb, 0x54506e, trs(0, 0.02, 0, 0, 0, Math.PI / 2, 0.12, halfW * 2.05, 0.12)),
-      ]),
-    );
-    meshes.push(frameMesh);
-    const gondolas: pc.Entity[] = [];
-    for (let k = 0; k < N; k++) {
-      // k = 0 sits at bottom (theta = -PI/2, local (0, -r.r, 0)), matching ridePose(r, 0).
-      const theta = -Math.PI / 2 + (k / N) * Math.PI * 2;
-      const g = meshEntity(basketMeshes[k % PAL.length], toonMat);
-      g.addChild(meshEntity(frameMesh, toonMat));
-      g.setLocalPosition(0, Math.sin(theta) * r.r, -Math.cos(theta) * r.r);
-      wheelSpin.addChild(g);
-      gondolas.push(g);
-    }
-
-    let localP = 0;
-    const base = r.hubY - r.r;
     return (_t: number, dt: number, step: number, hold: boolean, qx?: number[] | null) => {
-      const hasQx = !!qx && qx.length >= 2 && (qx[0] === RIDE_ST.RUNNING || qx[0] === RIDE_ST.DONE);
-      const running = hasQx ? qx![0] === RIDE_ST.RUNNING : step === i && hold;
-      if (hasQx) localP = qx![1];
-      else if (step === i && hold) localP = Math.min(1, localP + dt / (s.hold ?? 50));
-      else if (step > i) localP = 1;
-      else localP = 0;
-      const deg = localP * 360;
-      wheelSpin.setLocalEulerAngles(deg, 0, 0);
-      for (const g of gondolas) g.setLocalEulerAngles(-deg, 0, 0);
-      sfx.at(base).ferris(running, r.cx, r.cz);
+      const angle = clock.sync(dt, step === i, step > i, hold, qx, riding?.()) * 360;
+      wheelSpin.setLocalEulerAngles(angle, 0, 0);
+      drive.setLocalEulerAngles(angle, 0, 0);
+      for (const e of cars) e.setLocalEulerAngles(-angle, 0, 0);
+      sfx.at(r.hubY - r.r).ferris(clock.moving, r.cx, r.cz);
     };
   }
 

@@ -39,12 +39,20 @@ export class Player {
       }));
     })()`);
   }
-  async start(base: string, query: string, code = '') {
+  async start(base: string, query: string, code = '', chapter?: number) {
     const room = code ? '#' + code : '';
-    await this.page.goto(`${base}/?debug&name=${this.label}&${query}${room}`);
+    await this.page.goto(
+      `${base}/?debug&name=${this.label}&${chapter === undefined ? '' : 'ch=' + chapter + '&'}${query}${room}`,
+    );
     await this.until('g&&window.engine', 'menu', 45000);
-    await this.page.click(room ? '#joininvite' : '#testroom');
-    await this.until('g?.state().inGame&&t&&m.id&&location.hash', 'join', 45000);
+    if (chapter !== undefined && !room)
+      await this.call("document.getElementById('priv').checked=true");
+    await this.page.click(room ? '#joininvite' : chapter === undefined ? '#testroom' : '#play');
+    await this.until(
+      'g?.state().inGame&&' + (chapter === undefined ? 't' : 'g.level') + '&&m.id&&location.hash',
+      'join',
+      45000,
+    );
     await this.call(`
       const stats=document.querySelector('[name=gfxstats]');
       if(stats?.checked)stats.click();
@@ -121,6 +129,7 @@ export async function cooperative(
   const team = [a, b];
   const both = <T>(f: (p: Player) => Promise<T>) => Promise.all(team.map(f));
   const shot = (id: string) => both((p) => p.shot(id));
+  if (stage === 'ride') return (await import('./skyride')).skyride(a, b, url, query, expected);
   const code = await a.start(url, query);
   assert.match(code, /^[A-Z0-9]+$/);
   const guest = await b.start(url, query, code);

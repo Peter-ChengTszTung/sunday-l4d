@@ -1,3 +1,4 @@
+import { consoleId, showObjectives } from '../quest-target';
 // Turns a chapter's grid into cel-shaded scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
@@ -5754,18 +5755,9 @@ export function buildWorld(L: Level): World {
     setStep(step) {
       shownStep = step;
       const s = def.steps[step];
-      activeObj = s?.kind === 'use' && s.target !== undefined ? s.target : -1;
+      activeObj = consoleId(s);
       for (const p of pickups) {
-        // Items show in a collect or carry step, or in a holdout that waits on them (Step.gates items or carry).
-        if (p.def.kind === 'item')
-          p.shown =
-            (s?.kind === 'collect' ||
-              s?.kind === 'carry' ||
-              !!s?.gates?.some((g) => g.items !== undefined || g.carry !== undefined)) &&
-            s?.group === p.def.group;
-        // A split step shows both of its switches (Step.pair); the beacon stays on a `use` step's one machine.
-        else if (p.def.kind === 'obj')
-          p.shown = p.def.id === activeObj || (s?.kind === 'split' && !!s.pair?.includes(p.def.id));
+        showObjectives(s, p);
         p.group.enabled = p.shown && !p.taken;
       }
       basesDirty = true;

@@ -1,3 +1,4 @@
+import { objectiveSwitch } from './quest-target';
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
@@ -1593,9 +1594,7 @@ function findTarget(): Target {
     !!sc0 &&
     serverState === 'play' &&
     (pk.kind === 'obj'
-      ? holdout < 0 &&
-        (((sc0.kind === 'use' || sc0.kind === 'ride') && sc0.target === pk.id) ||
-          (sc0.kind === 'split' && !!sc0.pair?.includes(pk.id)))
+      ? holdout < 0 && objectiveSwitch(sc0, pk.id)
       : pk.kind === 'item' &&
         pk.group === sc0.group &&
         (sc0.kind === 'collect' || sc0.kind === 'carry' || holdout >= 0));
