@@ -1,5 +1,6 @@
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, PROP_TOP, type Prop, type Vec2 } from '../../shared/level';
+import { saltLine } from './realism/foreshore';
 import type { Storeys } from './worldkit';
 
 // Matches the light map's storeys and texel centres. R = occlusion on the
@@ -144,5 +145,6 @@ export function surfaceAtlas(
         data[k] = Math.max(data[k], Math.min(255, Math.round(302 - 94 * d)));
       }
   }
+  saltLine(data, width, w, h, cells, look);
   return data;
 }

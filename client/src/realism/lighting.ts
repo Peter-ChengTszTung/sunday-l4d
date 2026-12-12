@@ -82,7 +82,7 @@ const wear = /* glsl */ `
     vec2 coarseUv=plane*mix(.072,.86,closeup);
     float side=dot(vBind,axis);
     float phase=hash21(vec2(floor(side*.5+.0001),axis.x+7.*axis.y));
-    if(closeup<.5&&vSurface<9.){
+    if(closeup<.5&&vSurface<9.&&isGround<.5){
       coarseUv+=mix(vec2(phase,-.423*phase),vec2(.037*side,-.091*side),axis.y);
       coarseUv+=vec2(.0071,-.0091)*sin(plane.yx*.89+side*.1);
     }
@@ -376,6 +376,7 @@ ${foliage ? plantMask : ''}
     vec2 finish=texture2D(uSurfaceMap,lp).rg;
     vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
     float kind=mod(fixtures.a,16.);
+    ${uv ? 'if(vSurface==6.||vSurface==3.) {kind=vSurface;isGround=1.;finish.g=.85;}' : ''}
     ${!inst && !actor && !equipment && !uv ? 'if(vSurface==4.) {kind=1.;isGround=1.;}' : ''}
     ${foliage ? plantFinish : wear}
 

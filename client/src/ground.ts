@@ -36,7 +36,7 @@ const DPX = 128,
 const ATLAS_W = 1024;
 const FONT =
   '"Arial Narrow", "Helvetica Neue", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
-const WATER_Y = -0.24;
+import { inlet, WATER_Y } from './realism/foreshore';
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
 const FLOOR_BASE: Record<number, number> = {
@@ -118,8 +118,16 @@ export interface Ground {
 const waterVS = /* glsl */ `
   attribute vec3 aPosition; attribute vec4 aColor;
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
-  varying vec3 vW; varying float vShore;
-  void main(void) { vec4 w = matrix_model * vec4(aPosition, 1.0); vW = w.xyz; vShore = aColor.r; gl_Position = matrix_viewProjection * w; }`;
+  varying vec3 vW; varying float vShore; varying float vShelf;
+  uniform float uTime;
+  void main(void) {
+    vec4 w=matrix_model*vec4(aPosition,1.);
+    vShore=aColor.r; vShelf=aColor.g;
+    float swell=sin(dot(w.xz,vec2(.42,.29))+.91*uTime);
+    float chop=sin(dot(w.xz,vec2(2.63,-1.35))+uTime*2.31);
+    w.y+=smoothstep(.03,.66,vShelf)*(.055*swell+.018*chop);
+    vW=w.xyz; gl_Position=matrix_viewProjection*w;
+  }`;
 export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch): Ground {
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
@@ -723,18 +731,22 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
             bx = ax + T,
             bz = az + T;
           if (f === F.WATER) {
-            const b = water.pos.length / 3;
-            water.pos.push(ax, WATER_Y, az, ax, WATER_Y, bz, bx, WATER_Y, bz, bx, WATER_Y, az);
-            for (const [cx, cz] of [
-              [x, z],
-              [x, z + 1],
-              [x + 1, z + 1],
-              [x + 1, z],
-            ]) {
-              const k = shore(cx, cz);
-              water.col.push(k, k, k);
+            const beach = inlet(floorOf, x, z);
+            if (beach) beach(geo, water, (x + 0.5 - cx0) / cw, (z + 0.5 - cz0) / chh);
+            else {
+              const b = water.pos.length / 3;
+              water.pos.push(ax, WATER_Y, az, ax, WATER_Y, bz, bx, WATER_Y, bz, bx, WATER_Y, az);
+              for (const [cx, cz] of [
+                [x, z],
+                [x, z + 1],
+                [x + 1, z + 1],
+                [x + 1, z],
+              ]) {
+                const k = shore(cx, cz);
+                water.col.push(k, 0, 0);
+              }
+              water.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
             }
-            water.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
             // At the map edge the water runs on out into the fog (a river or quay does not just stop).
             for (const [ox, oz] of [
               [-1, 0],
@@ -773,7 +785,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
               );
               const k0 = ox ? shore(ox > 0 ? x + 1 : x, z) : shore(x, oz > 0 ? z + 1 : z),
                 k1 = ox ? shore(ox > 0 ? x + 1 : x, z + 1) : shore(x + 1, oz > 0 ? z + 1 : z);
-              water.col.push(k0, k0, k0, k1, k1, k1, k1, k1, k1, k0, k0, k0);
+              water.col.push(k0, 0, 0, k1, 0, 0, 0, 0, 0, 0, 0, 0);
               // Wind both ways round: which face is up depends on the side.
               water.idx.push(
                 b2,
@@ -989,7 +1001,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const edgeKind = (a: number, b: number) =>
     a === F.SIDEWALK && b === F.ASPHALT
       ? 1
-      : a !== F.WATER && a !== F.NONE && b === F.WATER
+      : a !== F.WATER && a !== F.NONE && a !== F.DIRT && a !== F.GRASS && b === F.WATER
         ? 2
         : 0;
   for (let lv = 0; lv < levels; lv++)

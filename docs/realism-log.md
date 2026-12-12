@@ -242,3 +242,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added an instance library for salt-split timber, stumps, conical scales, fungi, fallen leaves, shell valves, twigs and curled pier scraps. After inspecting strand-1, reduced the trunk corrugation, smoothed the growth rings on sawn ends and broke up the bark with curling scales. Changed a woven cap texture, then reduced its gloss after strand-2. Checked the beach, cliff, strand and hillside in shore-3 (59.9–60.2 fps, 5.75–6.60 ms GPU, 40 frames each). Type check and 394 geometry checks passed before the final finish revisions.
 - The residual threshold pixel difference disappears if shadows are switched off, and persists without the camera frustum stage. Track static PVS vs shadow casting independently.
 
+
+## 07:33 UTC · Foreshore and run-up
+
+- Kept the original dry ground heights and all water collision. On wet cells adjacent to natural banks only, added a graded substrate with no changes above water to quays. Generated dampness in the unused polish channel for dirt and grass within 5 m of the water, and matched the lap of the wave to vertex displacement. Initial foreshore-1 inspection showed a bright line where the atlas was filtered against an empty water tile. Continued the field across the boundary. foreshore-2 captures of the matched eight views show a broken foam front, no bright line, 59.71–60.13 fps and 5.05–6.73 ms GPU (30 frames). Then reduced foam on inland water and regularity in sand ripples.
+- Vegetation checks now compare edge heights across chunk boundaries including a concave cove, the wetness ramp, grass, dirt and a control quay. Typecheck and Chapter 6A check-order passed. The overall rectilinear coastline layout and invisible barrier at the water are gameplay constraints.
+

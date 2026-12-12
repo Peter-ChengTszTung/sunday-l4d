@@ -5,6 +5,7 @@ export const topsoil = /* glsl */ `
     if(lawn>.5){
       float sand=step(1.5,uTerrain)*step(5.,kind);
       float grass=float(kind==3.);
+      float wetShore=max(smoothstep(.02,.79,finish.g),smoothstep(.006,.046,-vW.y));
       vec2 bend=.061*(stains.ag-.51)+.017*(grit.rb-.49);
       vec2 along=mat2(.932,.368,-.368,.932)*(plane+bend);
       vec4 silt=texture2D(uWeather,plane*.038+.013*patina.bg);
@@ -22,10 +23,14 @@ export const topsoil = /* glsl */ `
       float live=smoothstep(.414,.56,.47*silt.r+.36*patina.g+.17*clod.b);
       vec3 shoots=mix(dry,vec3(.19,.272,.082),live);
       float lawnMix=grass*smoothstep(.301,.487,elevation+.35*(grit.b-.5));
-      vec3 drift=vec3(.632,.546,.421)+(.18*silt.a-.069);
-      float ripple=sin(along.x*43.5+stains.g*9.2+patina.a*4.1+along.y*3.1);
-      float wind=sand*smoothstep(.38,.62,stains.a)*(1.-smoothstep(.008,.074,length(footprint)));
-      drift*=.953+.058*wind*ripple+.21*(grit.b-.48);
+      float estuary=smoothstep(.04,.63,finish.g);
+      vec4 swale=texture2D(uWeather,mat2(.841,.541,-.541,.841)*plane*.014+.031*silt.rg);
+      float marbling=.42*(swale.r-.5)+.18*(silt.a-.49);
+      vec3 drift=vec3(.619,.543,.431)+marbling;
+      drift*=1.-.067*smoothstep(.31,.58,duff.r);
+      float ripple=sin(along.x*41.3+stains.g*12.6+swale.g*26.4+patina.a*6.4+along.y*2.8+2.9*sin(plane.y*1.79+swale.r*3.2));
+      float wind=sand*smoothstep(.37,.59,stains.a)*(.63+.29*swale.a)*(1.-smoothstep(.008,.074,length(footprint)));
+      drift*=.953+.071*wind*ripple+.21*(grit.b-.48);
       vec3 soil=mix(mix(earth,shoots,lawnMix),drift,sand);
       float lightGrain=clamp(grit.b*.45+fine.a*.30+clod.b*.25,0.,1.);
       float flint=smoothstep(.638,.726,lightGrain);
@@ -45,12 +50,34 @@ export const topsoil = /* glsl */ `
       soil+=grass*vec3(-.009,.011,.016);
       slope+=(turf.ab-.5)*.49*(1.-.62*sand);
       float mud=uClimate.z*(1.-grass)*(1.-sand)*smoothstep(.39,.84,hollow)*.62;
-      soil=mix(soil,drift,.594*sand);
-      base=mix(soil,base,.047)*(1.-mud*.42);
-      strength=1.54-.74*sand;
+      soil=mix(soil,drift,.386*sand);
+      float brink=finish.g+(.41*(swale.r-.5)+.34*(silt.a-.51)+.203*(stains.g-.51)+.14*(clod.r-.51))*estuary;
+      brink+=.062*estuary*sin(plane.x*.431+plane.y*.216+2.47*swale.r);
+      float wash=smoothstep(.712,.826,brink);
+      float damp=.22*wetShore+.53*smoothstep(.366,.617,brink)+.25*wash;
+      float strand=(1.-smoothstep(.012,.039,abs(brink-.604)))*smoothstep(.284,.662,patina.g);
+      float shell=smoothstep(.417,.585,.51*clod.b+.49*fine.b);
+      float spray=clamp(.53*strand+.31*shell,.0,1.);
+      soil=mix(soil,soil*vec3(.53,.511,.464),damp*(.79+.25*silt.g));
+      soil=mix(soil,soil*vec3(.38,.46,.47),spray*(.35+.45*damp)*strand);
+      float film=smoothstep(.704,.859,brink+.116*(clod.g-.51))*.65+.22*wash;
+      film=max(film,.72*smoothstep(.691,.854,finish.g));
+      // The wave laps beyond its line of intersection with the sand.
+      // Match the displaced water elevation, then dissipate it inland.
+      float swell=sin(dot(plane,vec2(.42,.29))+.91*uTime);
+      float rush=.24+vW.y+(.848-finish.g)*1.632;
+      float wave=rush-.125*swell-.041*sin(dot(plane,vec2(2.63,-1.35))+uTime*2.31);
+      float swash=1.-smoothstep(.013,.139,wave-.21*(patina.a-.38)-.21*(clod.b-.49)-.05*(.5+.5*sin(dot(plane,vec2(.22,.29))+1.75*uTime)));
+      float white=smoothstep(.31,.61,.61*fine.r+.39*clod.b+.194*swash-.044);
+      float flood=swash*white*mix(.126,.871,uClimate.x);
+      soil=mix(soil,vec3(.758,.816,.817)*(.93+.27*patina.g),flood);
+      film=max(film,.89*smoothstep(.015,.166,-vW.y))*(1.-.18*flood);
+      mud=max(mud,film);
+      base=mix(soil,base,.047)*(1.-mud*(.42-.34*damp));
+      strength=(1.54-.47*sand)*(1.-.52*film);
       slope+=(clod.rg-.47)*.63+(straw.rg-.5)*.42*grass+vec2(.21,.087)*wind*ripple;
       puddle=max(puddle,mud);
-      rough=mix(.87,.24,mud);
+      rough=mix(.87,.206,mud);
       ao*=.943-.28*hollow-.18*grass;
     }`;
 

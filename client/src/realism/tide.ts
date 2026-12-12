@@ -24,6 +24,7 @@ export const waterFragment = /* glsl */ `
   ${fogSource}
   varying vec3 vW;
   varying float vShore;
+  varying float vShelf;
   uniform float uTime;
   uniform vec3 uSunDir;
   uniform vec3 uSunCol;
@@ -45,8 +46,20 @@ export const waterFragment = /* glsl */ `
     vec4 ripples=texture2D(uWeather,p*1.75+n.xz*1.26+.053*uTime);
     float surf=smoothstep(.47,.95,vShore-.28*stain.r+n.z*.93+.06*sin(uTime*1.63+p.y));
     float foam=smoothstep(.43,.79,ripples.r*.67+stain.g*.33+surf*.27)*surf;
+    float column=1.-vShelf+vW.y;
+    float broken=column+.141*(ripples.b-.43)+.19*(stain.a-.51)+.038*sin(27.*column+uTime*2.);
+    float bubble=1.-smoothstep(.016,.214,broken);
+    float tide=max(0.,1.-smoothstep(.34,.83,column));
+    float foamLine=bubble*smoothstep(.34,.61,ripples.a*.48+stain.r*.34+ripples.r*.18+.23*bubble-.05);
+    float eddy=tide*(1.-smoothstep(.041,.151,abs(broken-.224+.131*sin(p.x*.5+p.y*.61+uTime*1.44))));
+    float wave=clamp(.76*foamLine+.58*eddy*smoothstep(.32,.58,ripples.r),0.,1.);
+    foam=mix(foam*.38,wave,smoothstep(.07,.49,vShelf))*mix(.16,.97,day);
     vec3 deep=mix(vec3(.018,.056,.066),vec3(.048,.217,.219),day);
     deep*=.68+.64*stain.g;
+    deep=mix(deep,vec3(.071,.263,.241)*(.44+.58*day),tide);
+    float shallow=1.-smoothstep(.083,.446,column);
+    vec3 sediment=mix(vec3(.109,.092,.067),vec3(.303,.241,.132),day);
+    deep=mix(deep,sediment*(.59+.71*stain.r),.89*shallow);
     vec3 sky=mix(uFogCol*1.07,mix(vec3(.104,.168,.223),vec3(.31,.56,.74),day),smoothstep(-.1,.49,r.y));
     float sun=clamp(dot(uSunDir,r),0.,1.);
     vec3 sparkle=(pow(sun,80.)*.39+pow(sun,873.)*1.91)*uSunCol;
@@ -54,7 +67,7 @@ export const waterFragment = /* glsl */ `
     vec2 lamp=texture2D(uLightMap,lp+r.xz*4.3*uLightScale/max(.15,r.y)).gb;
     vec3 spill=(uLampWarm*pow(lamp.x,4.)+uLampCool*pow(lamp.y,4.))*.47;
     vec3 c=mix(deep,sky,.22+.78*f)+spill*(.09+.91*f)+sparkle;
-    c=mix(c,mix(vec3(.33,.42,.49),vec3(.73,.82,.81),day),foam);
+    c=mix(c,mix(vec3(.41,.43,.46),vec3(.86,.92,.93),day),foam);
     // Reserve very low alpha for water. The post pass uses it to choose
     // the matching dynamic normal instead of the asphalt roughness field.
     gl_FragColor=vec4(fogged(c,vW),.015);

@@ -10,8 +10,10 @@ import { coverPlants } from '../client/src/blueprints/turf';
 import { surfaceModel } from '../client/src/blueprints/surfaces';
 import { roadGrade } from '../client/src/realism/gradient';
 import { stones } from '../client/src/blueprints/geology';
-import { PROP_TOP } from '../shared/level';
-import { STOREY } from '../shared/constants';
+import { inlet, saltLine, WATER_Y } from '../client/src/realism/foreshore';
+import type { Geo } from '../client/src/geo';
+import { F, PROP_TOP } from '../shared/level';
+import { STOREY, TILE } from '../shared/constants';
 import { M } from '../client/src/realism/forge';
 
 // Generated boulders fit the one-cell obstacle and share its sight height.
@@ -39,6 +41,46 @@ for (const xAxis of [true, false])
     }
     assert.equal(length, 88);
   }
+// Partition a beach at a chunk boundary. Keeping edge heights and
+// water displacement equal prevents transparent cracks at changing tide.
+const makeGeo = (): Geo => ({ pos: [], nor: [], idx: [], uv: [], col: [] });
+for (const bare of [F.DIRT, F.GRASS]) {
+  const shore = (x: number, z: number) => (x <= 0 || (x === 1 && z === 4) ? bare : F.WATER);
+  const edges = new Map<string, number[]>();
+  for (let z = 0; z < 4; z++) {
+    const land = makeGeo(),
+      water = makeGeo();
+    const build = inlet(shore, 1, z);
+    assert(build);
+    build(land, water, 0, 0);
+    assert(water.idx.length > land.idx.length && land.idx.length);
+    assert(land.nor.every(Number.isFinite));
+    for (let i = 0; i < land.pos.length; i += 3) {
+      const [x, y, d] = land.pos.slice(i, i + 3);
+      assert(y <= 0 && land.nor[i + 1] > 0);
+      assert.equal(land.finish![i / 3], bare);
+      assert.equal(water.pos[i + 1], WATER_Y);
+      if (x === TILE) assert(Math.abs(y) < 1e-6);
+      if (d > z * TILE + 0.0001 && d < (z + 1) * TILE - 0.0001) continue;
+      const key = x + ',' + d;
+      if (edges.has(key)) {
+        const [py, amplitude] = edges.get(key)!;
+        assert(Math.abs(y - py) < 1e-6);
+        assert.equal(water.col[i + 1], amplitude);
+      } else edges.set(key, [y, water.col[i + 1]]);
+    }
+  }
+  const data = new Uint8Array(6 * 4 * 4 * 2);
+  saltLine(data, 24, 6, 1, 4, [bare, bare, bare, bare, F.WATER, F.SIDEWALK]);
+  assert.equal(data[1], 0);
+  assert.equal(data[45], 0);
+  for (let j = 4; j < 17; j++) assert(data[j * 2 + 1] >= data[j * 2 - 1]);
+  assert(Math.abs(data[31] - data[33]) < 23);
+}
+assert.equal(
+  inlet((x) => (x === 0 ? F.CONCRETE : F.WATER), 1, 1),
+  null,
+);
 const material = makeLoam();
 assert.equal(material.length, LOAM_SIZE ** 2 * 4);
 assert.deepEqual(material, makeLoam());
