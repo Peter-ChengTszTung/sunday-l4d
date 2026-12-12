@@ -13,7 +13,7 @@
 // It also fails when a chapter's baked table (client/src/pvs/) is not the one for its geometry: run
 // `npm run bake:cull` then. cull.ts mirrors what arch.ts, storeys.ts and ground.ts draw across each
 // floor line: run this after changing any of them. Exit code 1 on errors.
-// Usage: npm run check:cull [chapterIndex] [eyes, default 150]
+// Usage: npm run check:cull -- [chapterIndex] [eyes, default 150] [--classic]
 //   CULL=off: counts without culling.  CULL=live: checks the rules themselves, without the baked table.
 import type * as PC from 'playcanvas';
 
@@ -23,11 +23,25 @@ await import('./headless');
 const pc = await import('playcanvas');
 const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters');
 const { TILE, STOREY, PLAYER } = await import('../shared/constants');
-const { buildWorld } = await import('../client/src/world');
-const gfx = await import('../client/src/gfx');
-
-const only = process.argv[2] !== undefined ? Number(process.argv[2]) : -1,
-  EYES = Number(process.argv[3] ?? 150);
+const classic = process.argv.includes('--classic');
+const argv = process.argv.slice(2).filter((k) => k !== '--classic');
+const { buildWorld } = classic
+  ? await import('../client/src/classic/world')
+  : await import('../client/src/world');
+const gfx = classic ? await import('../client/src/classic/gfx') : await import('../client/src/gfx');
+const city = 'cityMat' in gfx ? gfx.cityMat : undefined;
+const only = Number(argv[0] ?? -1),
+  EYES = Number(argv[1] ?? 150);
+if (
+  argv.length > 2 ||
+  !Number.isInteger(only) ||
+  only < -1 ||
+  only >= chapterCount() ||
+  !Number.isInteger(EYES) ||
+  EYES < 0
+)
+  throw Error('Usage: check-cull [chapter index] [eyes] [--classic]');
+console.log(classic ? 'Classic' : 'Realistic', 'visibility audit');
 /** Triangles sampled per hidden mesh, and the eye height the counts are taken at. */
 const PER = 60,
   EYE = 1.6;
@@ -102,7 +116,9 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   }
   if (mode === 'live' && !process.env.CULL) {
     console.log(
-      `   ERROR the baked table in client/src/pvs/ is missing or not for this geometry: run \`npm run bake:cull\``,
+      classic
+        ? '   ERROR the table in client/src/classic/pvs/ is missing or Classic geometry drifted from its checkpoint'
+        : '   ERROR the baked table in client/src/pvs/ is missing or stale. Run npm run bake:cull',
     );
     failed = true;
   }
@@ -124,10 +140,10 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     [gfx.ceilMat, 'solid'],
     [gfx.toonTexMat, 'solid'],
     [gfx.flatMat, 'solid'],
-    [gfx.cityMat, 'solid'],
     [gfx.inkLineMat, 'line'],
     [gfx.inkBack, 'hull'],
   ]);
+  if (city) kindOf.set(city, 'solid');
   const parts: Part[] = [];
   for (const e of root.children as PC.Entity[])
     for (const mi of e.render?.meshInstances ?? []) {
@@ -270,7 +286,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   // ---------------------------------------------------------------- rays
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
   const cover = parts.filter(
-    (m) => m.kind === 'solid' && m.mi.material !== gfx.flatMat && m.mi.material !== gfx.cityMat,
+    (m) => m.kind === 'solid' && m.mi.material !== gfx.flatMat && m.mi.material !== city,
   );
   let nt = 0;
   for (const m of cover) nt += m.idx.length / 3;
@@ -392,7 +408,9 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   // A false entrance is solid in the simulation. Its wall must stay
   // opaque even if the instanced hinges, frames and leaves are absent.
   let cores = 0;
-  for (const d of L.def.fakeDoors ?? []) {
+  // Classic bakes the complete false door into the opaque set. Only
+  // independent Realistic instances need a separate continuous core.
+  for (const d of classic ? [] : (L.def.fakeDoors ?? [])) {
     const dx = d.face === '+x' ? 1 : d.face === '-x' ? -1 : 0,
       dz = d.face === '+z' ? 1 : d.face === '-z' ? -1 : 0;
     for (let i = d.x0; i <= d.x1; i++)
@@ -533,7 +551,9 @@ for (let ch = 0; ch < chapterCount(); ch++) {
           `   ERROR hidden but in sight: eye (${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}) -> ${m.kind}${lip ? ' lip' : ''} at (${qx.toFixed(3)}, ${qy.toFixed(3)}, ${qz.toFixed(3)})`,
         );
     };
-    for (const { mesh, row: m, key } of world.debugHiddenStock()) {
+    for (const { mesh, row: m, key } of 'debugHiddenStock' in world
+      ? world.debugHiddenStock()
+      : []) {
       const d2 = (x - m[12]) ** 2 + (y - m[13]) ** 2 + (z - m[14]) ** 2;
       if (d2 > (far + 32) ** 2) continue;
       const points = stockPoints(mesh);

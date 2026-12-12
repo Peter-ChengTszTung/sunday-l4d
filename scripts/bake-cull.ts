@@ -2,27 +2,43 @@
 // (client/src/cull.ts), and writes the tables to client/src/pvs/. No browser: the world is built
 // against a stand-in for WebGL. Run it after changing a map, or what the world builders draw; a
 // stale table is never used (cull.ts checks it against the geometry at load, and `npm run check:cull`
-// fails on one). Takes a minute or two per chapter; without an argument the chapters run side by side.
+// fails on one). Pass one chapter or set CULL_JOBS to bound the number of simultaneous worlds.
 // Usage: npm run bake:cull [chapterIndex]
 import { spawn } from 'node:child_process';
+import { totalmem, availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const only = process.argv[2] !== undefined ? Number(process.argv[2]) : -1;
 if (only < 0) {
   const { chapterCount } = await import('../shared/chapters');
-  const codes = await Promise.all(
-    Array.from(
-      { length: chapterCount() },
-      (_, i) =>
-        new Promise<number>((done) => {
-          spawn(process.execPath, [...process.execArgv, process.argv[1], String(i)], {
-            stdio: 'inherit',
-          }).on('exit', (code) => done(code ?? 1));
-        }),
-    ),
+  // Each child owns the CPU mesh data for a complete chapter. Stagger
+  // builds on desktop machines and let the OS reclaim each finished world.
+  const count = chapterCount();
+  const parallel = Number(
+    process.env.CULL_JOBS ?? Math.max(1, Math.floor(totalmem() / (5 * 1024 ** 3))),
   );
-  process.exit(codes.some((c) => c !== 0) ? 1 : 0);
+  if (!Number.isSafeInteger(parallel) || parallel < 1) throw Error('Invalid CULL_JOBS');
+  const jobs = Math.min(parallel, count, availableParallelism());
+  console.log('Baking', count, 'chapters with', jobs, 'workers');
+  let next = 0;
+  const failed: number[] = [];
+  async function worker() {
+    while (next < count) {
+      const i = next++;
+      const child = spawn(process.execPath, [...process.execArgv, process.argv[1], String(i)], {
+        stdio: 'inherit',
+      });
+      const ok = await new Promise<boolean>((resolve, reject) => {
+        child.once('error', reject);
+        child.once('exit', (code) => resolve(code === 0));
+      });
+      if (!ok) failed.push(i);
+    }
+  }
+  await Promise.all(Array.from({ length: jobs }, worker));
+  if (failed.length) console.error('Failed chapters:', failed.join(', '));
+  process.exit(failed.length ? 1 : 0);
 }
 
 process.env.CULL = 'live'; // (not from the table that is being replaced)
@@ -49,5 +65,6 @@ writeFileSync(
 console.log(
   `${id}: ${data ? `${(data.length / 1024).toFixed(0)} KB` : 'a flat map: nothing to bake'}, ${((Date.now() - began) / 1000).toFixed(0)} s -> client/src/pvs/${id}.ts`,
 );
+console.log(id, 'peak resident memory', Math.round(process.resourceUsage().maxRSS / 1024), 'MiB');
 world.dispose();
 process.exit(0);

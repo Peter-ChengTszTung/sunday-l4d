@@ -1063,3 +1063,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Close infected now submit their existing articulated distance mesh to depth cameras with the same pose row, floor support, joints and instance stream as the screen mesh. No additional uploads. Checks compare actual assigned meshes, layers, buffer identity and instance counts besides the existing 2,730 pose comparisons. Typecheck and check:horde passed.
 - On M3 Pro at 1920×1080, crowd primitives across passes fell from 21.7M to 9.62M on average in paceT1080 vs paceT2hd, live rates 41.2 → 44.0 fps. At 1152×648 paceT1 vs paceT2, 16.7M → 7.99M and 54.1 → 59.2 fps. Live waves vary with frame cadence. One close-up (paceT2hd) showed a walker leaning through the near plane. Need better close contact posture and further optimisation before final measurements.
 
+
+## 21:19 UTC · Bake and verify both visibility paths
+
+- Rebuilt Realistic visibility for all eight campaign maps (105,534 tiles). The baker bounds simultaneous chapter builds by physical memory and logical processors with an optional CULL_JOBS limit. Three workers on this machine. The largest reported child peak was 1,010 MiB.
+- `npm run check:cull` validated every enhanced table at 150 eyes per map, including instanced parts, architectural panels and 2,052 extra rays aimed through fake doors. 83,402,273 rays in the general sweep (49,840,233 instanced), no hidden surfaces in sight. All eight lobby starts and spawns used baked data. As in Classic, off-route jumps can require a local sweep.
+- `npm run check:cull -- --classic` runs the same camera audit against the original Classic world including its ink geometry. The check now specifically reports Classic geometry drift instead of advising regeneration of unrelated files.
+
