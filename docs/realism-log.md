@@ -993,3 +993,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced uniform exterior timber with grain that follows individual board joints, darkened end grain, splits, worn crowns and salt-stained fixings. Added a single directional ripple field to the beach. strand1 showed distant board noise and crossing waves. Filtered detail by footprint and replaced the competing waves. Shared the low cloud coordinates and coverage with the sunlight projection on the world, characters and hands. No new texture or render targets.
 - Verified strand2 across 13 fixed cameras (four chapters) and coastweather at 0, 17, 42, 91, 187 s on two cameras, each byte-stable on immediate repeat. Static silhouettes still need work, especially the long open sightlines. One of the supplemental coast0 camera probes started inside the back of a hut and is excluded from visual assessment. Typecheck passed. Skipped loading unrelated chapter zero in the selective capture path.
 
+
+## 20:20 UTC · Sheltered coves and the high-water line
+
+- Added seeded raised bands of driftwood, twisted weed and shingle. A placement pass follows the shore inward, keeps the tideline clear and groups pale sea oats against rock. It runs after existing clearance masks and uses the ordinary wind and hardware instance paths.
+- coast1 showed pale disconnected patches beneath the grass. Aligned the shader with world-space beach coordinates, varied the offsets and thinned the bands. Reviewed coast2 including wall and kelp at eye level. Three short 992×558 probes ran at 57.6–60.1 fps, 6.3–7.3 ms GPU. Corrected the supplemental beach camera. Typecheck, check:dressing and 840 model builds passed.
+

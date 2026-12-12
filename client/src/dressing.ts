@@ -25,6 +25,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
 import { collected } from './blueprints/waste';
+import { backshore, margin } from './blueprints/backshore';
 import { woodlandFloor, floorLitter } from './blueprints/strand';
 import { seafront } from './blueprints/seafront';
 import { rooftop } from './blueprints/climate';
@@ -2919,8 +2920,46 @@ export function buildDressing(
       const yaw = q * 6.283;
       if (f === F.GRASS || f === F.DIRT) {
         if (f === F.DIRT && chap === 6) {
-          // Coastal beach sand (ch6): seashells, smooth pebbles, bleached driftwood twigs & stray ticket stubs — never green grass or ferns.
-          const p = 0.16 * DENSITY;
+          // The open path mask already rejected walkways and interactables.
+          // Salt meadow only at the dry, sheltered edge. Leave the surf bare.
+          const { dry, wet, bank, grass, wrack } = margin(x, z, floorOf);
+          if ((grass || wrack || r < 0.042) && wet > 1) {
+            const cx = (x + 0.5 + (dry === 1 ? 0.224 : 0.372) * Math.sin(yaw)) * T,
+              cz = (z + 0.5 + (dry === 1 ? 0.224 : 0.372) * Math.cos(yaw)) * T;
+            const mat = wrack || (dry <= 1 ? r < 0.74 : grass ? r < 0.49 : r < 0.021);
+            begin(cx, cz, yaw);
+            if (!veto) {
+              stats.scatter++;
+              if (mat) {
+                const angle = wrack
+                  ? floorOf(x, z + wet) === F.WATER || floorOf(x, z - wet) === F.WATER
+                    ? 0
+                    : HP
+                  : yaw;
+                const scale = wrack ? 1.04 : grass ? 0.66 + 0.35 * r : 0.42 + 0.517 * q;
+                furnishedScaled(
+                  backshore[wrack || q < 0.27 ? 1 : 0],
+                  scale,
+                  grass ? 0.73 + 0.27 * q : 0.47 + 0.396 * q,
+                  scale * (0.713 + 0.36 * q),
+                  angle - yaw + 0.581 * (r - 0.5),
+                  wrack ? 0xc6c1b1 : 0xfff5dc,
+                  -0.008,
+                );
+              }
+              if (grass) {
+                const w = (dry <= 1 ? 0.799 : 0.517) + 0.492 * r;
+                const h = (dry <= 1 ? 1.283 : 0.819) * (0.566 + 0.79 * q + 0.21 * bank);
+                stock.place(
+                  field[1],
+                  trs(cx, yb, cz, 0, yaw, 0, w * 1.27, h, w * 0.873),
+                  q > 0.78 ? 0xc4d189 : q > 0.31 ? 0xe6e7cf : 0xae997d,
+                );
+              }
+            }
+            if (mat || grass) return;
+          }
+          const p = (wet < 5 ? 0.248 : 0.153) * DENSITY;
           if (r > p) return;
           begin(px, pz, yaw);
           stats.scatter++;

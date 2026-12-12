@@ -95,6 +95,9 @@ const wear = /* glsl */ `
     vec2 plane=axis.y>0.5?vBind.xz:vec2(dot(vBind.xz,axis.zx),vBind.y);
     #ifdef MATERIAL_SCENERY
       plane+=vLot*vec2(15.,11.);
+      // The storm ridge grows out of the beach. Carry the world-space
+      // projection across its contact with the underlying terrain.
+      if (vSurface==6.) plane=vW.xz;
     #endif
     float closeup=max(item,actor);
     // Independent orientation and shifts on parallel walls. Vary patches
@@ -410,6 +413,7 @@ ${foliage ? plantMask : ''}
     vec2 finish=texture2D(uSurfaceMap,lp).rg;
     vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
     float kind=mod(fixtures.a,16.);
+    ${scenery ? 'if(vSurface==6. && uTerrain>1.5){kind=6.; isGround=1.;}' : ''}
     ${uv ? 'if(vSurface==6.||vSurface==3.) {kind=vSurface;isGround=1.;finish.g=.85;}' : ''}
     ${!inst && !actor && !equipment && !uv ? 'if(vSurface==4.) {kind=1.;isGround=1.;}' : ''}
     float scatterSkin=0.;

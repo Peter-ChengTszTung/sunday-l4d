@@ -22,6 +22,7 @@ import { discards, collected, refuse } from './waste';
 import { copse, thicket, patches } from './woodland';
 import { coverPlants } from './turf';
 import { stones, gravel, outcrop, strata, ledge } from './geology';
+import { backshore } from './backshore';
 import { woodlandFloor, floorLitter } from './strand';
 import { markerLight, padArt } from './landing';
 import { rooftop } from './climate';
@@ -423,6 +424,7 @@ export const exhibit: Exhibit[] = [
   view(padArt(), 0xffffff, 17, 0.07, 0.18, 0.74),
   view(markerLight(false), 0xffffff, 1.32, 0.108, 0.32, 0.38),
   view(markerLight(true), 0xffffff, 1.32, 0.108, 0.32, 0.38),
+  ...backshore.map((b) => view(b, 0xffffff, 2.474, 0.078, 0.413, 0.68)),
   ...[...woodlandFloor, ...floorLitter].map((b, i) =>
     view(b, 0xffffff, 1.75, i < 4 ? 0.23 : 0.06, 0.657, i < 4 ? 0.34 : 0.62),
   ),
