@@ -96,6 +96,9 @@ export const M = {
   lock: 111,
   coach: 112,
   lorry: 113,
+  tram: 114,
+  shuttle: 115,
+  headlight: 116,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

@@ -1,3 +1,5 @@
+import { railBase } from './blueprints/bogie';
+import { shuttle, yawOf } from './blueprints/transit';
 import type { World } from './world';
 import { Supply } from './realism/supply';
 import { bulbs as festivalLamps } from './blueprints/festival';
@@ -24,6 +26,7 @@ import {
   canvasTexture,
   freeTexture,
   setTint,
+  station,
   toonMat,
 } from './gfx';
 import type { Sfx } from './audio';
@@ -97,8 +100,8 @@ export function buildSetPieces(
     const ox = obj?.x ?? s.at.x;
     const oz = obj?.z ?? s.at.z;
     if (s.cue === 'lift' && obj) pieces.push(liftPiece(i, s, obj.x, obj.z));
-    else if (s.cue === 'tram' && obj) pieces.push(tramPiece(i, s, obj.x, obj.z));
-    else if (s.cue === 'monorail') pieces.push(tramPiece(i, s, ox, oz, 'monorail'));
+    else if (s.cue === 'tram' && obj) pieces.push(tramPiece(i, obj.x, obj.z));
+    else if (s.cue === 'monorail') pieces.push(tramPiece(i, ox, oz, 'monorail'));
     else if (s.cue === 'float') pieces.push(floatPiece(i, ox, oz));
     else if (s.cue === 'carousel') pieces.push(carouselPiece(i, ox, oz));
     else if (s.cue === 'ferris') pieces.push(ferrisPiece(i, s, ox, oz));
@@ -180,10 +183,8 @@ export function buildSetPieces(
   }
 
   /** Headlamps, cabin lights, pantograph sparks and the bell on the tram or monorail nearest the lever. */
-  function tramPiece(i: number, _s: Step, lx: number, lz: number, look?: 'monorail') {
-    const all = def.props.filter((p) => p.type === 'bus');
-    const pool = look ? all.filter((p) => p.look === look) : all;
-    const trams = pool.length ? pool : all;
+  function tramPiece(i: number, lx: number, lz: number, look?: 'monorail') {
+    const trams = def.props.filter((p) => p.type === 'bus' && p.look === (look ?? 'tram'));
     const mid = (p: (typeof trams)[number]) => [(p.x + p.w / 2) * T, (p.z + p.d / 2) * T] as const;
     const p = trams.sort(
       (a, b) =>
@@ -192,57 +193,43 @@ export function buildSetPieces(
     if (!p) return () => {};
     const [cx, cz] = mid(p),
       base = (p.lv ?? 0) * STOREY;
-    const ry = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0);
-    const len = Math.max(p.w, p.d) * T,
-      wid = Math.min(p.w, p.d) * T,
-      w = Math.min(wid - 0.2, 2.5),
-      l = len - 0.3;
-    const frame = new pc.Entity(look ?? 'tram');
-    frame.setPosition(cx, base, cz);
-    frame.setEulerAngles(0, ry * RAD, 0);
-    root.addChild(frame);
-    const lampMat = unlit(0x3a3a46),
-      cabinMat = unlit(look === 'monorail' ? 0xcff8ff : 0xfff1b0);
-    const lamps: pc.Entity[] = [];
-    for (const sx of [-1, 1]) {
-      const e = meshEntity(
-        boxMesh(trs(sx * w * 0.28, 0.95, -l / 2 - 0.05, 0, 0, 0, 0.36, 0.24, 0.06)),
-        lampMat,
-      );
-      frame.addChild(e);
-      lamps.push(e);
-    }
-    const cabin = meshEntity(
-      boxMesh(trs(0, look === 'monorail' ? 1.85 : 2.0, 0, 0, 0, 0, w + 0.09, 0.64, l * 0.8)),
-      cabinMat,
-    );
-    cabin.enabled = false;
-    frame.addChild(cabin);
-    const roof = (): { x: number; y: number; z: number } => ({
-      x: cx + (Math.random() - 0.5) * 2,
-      y: base + 2.85,
-      z: cz + (Math.random() - 0.5) * 2,
+    const a = yawOf(p);
+    const roof = () => ({
+      x: cx + Math.sin(a) * 0.159 + (Math.random() - 0.5) * 0.59,
+      y: base + railBase + (shuttle(p) ? 2.71 : 3.678),
+      z: cz + Math.cos(a) * 0.159 + (Math.random() - 0.5) * 0.59,
     });
     let on = false,
       bellT = 0,
-      sparkT = 0;
+      sparkT = 0,
+      charge = 0;
     const powerUp = (live: boolean) => {
       on = true;
-      cabin.enabled = true;
-      for (const e of lamps) setTint(e, look === 'monorail' ? 0xe0fcff : 0xfff6d0);
+      bellT = sparkT = 0;
+      charge = live ? 0 : 1;
+      station(cx, cz, charge);
       if (live) {
-        sfx.tramPower(cx, cz);
+        sfx.at(base).tramPower(cx, cz);
         for (let k = 0; k < 2; k++) fx.burst(roof(), 0x9bf6ff, 10, 4, 0.07, true, 0.4, 6);
       }
     };
     return (_t: number, dt: number, step: number, hold: boolean) => {
-      if (!on && (step > i || (step === i && hold))) powerUp(step === i);
+      const lit = step > i || (step === i && hold);
+      if (!lit && on) {
+        on = false;
+        station();
+      }
+      if (!on && lit) powerUp(step === i);
+      if (on && charge < 1) {
+        charge = Math.min(1, charge + dt * 1.817);
+        station(cx, cz, charge * (1 - (0.05 + 0.05 * Math.cos(28 * charge)) * (1 - charge)));
+      }
       if (!(step === i && hold)) return;
       bellT -= dt;
       sparkT -= dt;
       if (bellT <= 0) {
         bellT = 2.4;
-        sfx.tramBell(cx, cz);
+        sfx.at(base).tramBell(cx, cz);
       }
       if (sparkT <= 0) {
         sparkT = 1.4 + Math.random() * 2.2;
@@ -386,6 +373,7 @@ export function buildSetPieces(
       for (const f of pieces) f(t, dt, step, hold, qx);
     },
     dispose() {
+      station();
       root.destroy();
       for (const m of meshes) m.destroy();
       for (const m of materials) m.destroy();

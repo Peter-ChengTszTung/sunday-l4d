@@ -377,6 +377,8 @@ export function onRails(p: Prop, chapter: string) {
     p.look === 'loco' ||
     p.look === 'boxcar' ||
     p.look === 'tanker13' ||
+    p.look === 'tram' ||
+    p.look === 'monorail' ||
     (p.type === 'hopper' && min(p.w, p.d) >= 2) ||
     (p.type === 'tank' && !p.look && p.w !== p.d && (chapter === 'ch1' || chapter === 'ch3'))
   );
@@ -398,6 +400,9 @@ export function railPlan(def: ChapterDef) {
       extent = TILE * max(p.w, p.d) * 0.5;
     const from = center - extent,
       to = center + extent;
+    // A one-tile pedestrian gap separates the shuttle and its tank
+    // wagon at the elevated station. Continue the rails across it.
+    const reach = p.look === 'monorail' ? TILE : 0;
     // Exclude bends and paths entering the turnout fan.
     const line = lines.find(
       (l) =>
@@ -405,8 +410,8 @@ export function railPlan(def: ChapterDef) {
         l.y === y &&
         l[b] === l[cross] &&
         abs(l[b] - spot) <= 1 &&
-        l[a] <= to &&
-        l[end] >= from,
+        l[a] <= to + reach &&
+        l[end] >= from - reach,
     );
     if (line) {
       line[b] = line[cross] = spot;

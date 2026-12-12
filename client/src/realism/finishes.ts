@@ -1,3 +1,4 @@
+import { cabin } from './transit-light';
 import { lithology } from './terrain';
 import { inkplate } from './imprint';
 import { BLINK, BLINK_ON } from './gridlights';
@@ -85,7 +86,7 @@ export const finishes = /* glsl */ `
         film=.85;
         coat=.94;
         dirt*=.05;
-      }else if(tag==${M.glass}.||tag==${M.window}.||tag==${M.coach}.||tag==${M.lorry}.){
+      }else if(tag==${M.glass}.||tag==${M.window}.||tag==${M.shuttle}.||tag==${M.tram}.||tag==${M.coach}.||tag==${M.lorry}.){
         metal=.27;
         rough=.193+.033*grime;
         coat=.79;strength=.033;
@@ -137,13 +138,20 @@ export const finishes = /* glsl */ `
         strength=.072;
         dye*=.41+.54*on+.181*prism;
         emit=on*(2.45+prism);
-      }else if(tag==${M.lamp}.||tag==${M.brake}.||tag==${M.lit}.){
+      }else if(tag==${M.lamp}.||tag==${M.headlight}.||tag==${M.brake}.||tag==${M.lit}.){
         rough=.203;metal=.22;
         strength=.068;
         coat=.64;
         float prism=.5+.5*cos(plane.x*273.)*cos(plane.y*209.);
         dye*=1.+prism*.11;
         emit=tag==${M.lit}.?1.47:tag==${M.lamp}.?.32:.16;
+        #ifdef MATERIAL_SCENERY
+        if(tag==${M.headlight}.){
+          float k=uDepot.z*float(distance(vW.xz,uDepot.xy)<13.);
+          dye*=.43+.57*k;
+          emit=.02+k*(4.8+1.1*prism);
+        }
+        #endif
         dirt*=.5;
       }else if(tag==${M.oxide}.||tag==${M.machined}.||tag==${M.knurl}.||tag==${M.wipe}.||tag==${M.cork}.){
         // Fine machined surfaces. The hatch frequency is in model metres
@@ -545,7 +553,7 @@ export const polish = /* glsl */ `
       c+=shadeLight*(clear*coat*.63+film*(.086+clear*.84));
     }
     #ifdef MATERIAL_SCENERY
-      if(tag==${M.coach}.||tag==${M.lorry}.){
+      ${cabin}if(tag==${M.coach}.||tag==${M.lorry}.){
         // Look through the cabin to the first opposite window or bulkhead.
         // All distances are in the moving coach's frame. The dark passengers
         // shift independently of the paint and the reflection on the glass.

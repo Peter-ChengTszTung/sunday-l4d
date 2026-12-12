@@ -78,8 +78,10 @@ import { roosts } from './roost';
 import { garlands } from './strings';
 import { dockCranes, equipment } from './port';
 import { midway, towers } from './promenade';
+import { railcar, streetcar, commuter } from './transit';
 export function setPiece(p: Placement) {
   return (
+    railcar(p) ||
     midway(p) ||
     laundry(p) ||
     dockCranes(p) ||
@@ -153,6 +155,8 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(streetcar, 0xffffff, 20.5, 1.33, 1.03, 0.13),
+  view(commuter, 0xffffff, 14.5, 1.349, 0.9, 0.113),
   view(towers, 0x357366, 21, 6.13, 0.72, 0.18),
   ...equipment.map((b, i) =>
     view(

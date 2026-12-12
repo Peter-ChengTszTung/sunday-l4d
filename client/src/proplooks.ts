@@ -1,7 +1,7 @@
 // What a prop is drawn as when it stands in for something its type has no look for (shared/level.ts PropLook):
 // a fuel pump on a 'gen' or a 'terminal', a fog machine on a 'gen', a fuel filler on a 'valve', an ignition panel on a 'terminal', sandbags
 // on a 'barrier', a swing frame or a basketball hoop on a 'beacon', a laundromat's machines or a signal box's lever frame
-// on a 'counter', rooftop air-con plant on a 'gen', bus seats on a 'bench', a heritage tram on a 'bus', an evacuation
+// on a 'counter', rooftop air-con plant on a 'gen', bus seats on a 'bench', an evacuation
 // siren on a 'beacon', library stacks on a 'shelf', a wire-topped roadblock on a 'barrier'. Looks only: each keeps inside its type's tile
 // footprint and about its gameplay height (PROP_TOP), and goes into the same per-chunk batch as any other prop.
 import * as pc from 'playcanvas';
@@ -56,7 +56,7 @@ function span(_g: Geo, a: V3, c: V3, r: number): pc.Mat4 {
  * `fog`: a fog machine adds the mouth of each of its nozzles (the world gives each its plume: atmo.ts; `rise` is the caller's to set).
  * `open`: whether tile (x, z) on the prop's storey is floor, not wall; a look with a front (dryers, a lever frame) turns
  * it to the side that is, and bus seats put their aisle there. Without it they face south or east.
- * `kit`: lettered plates and flashing lamps (a tram's destination board, a siren's lamp); without it those are left off.
+ * `kit`: lettered plates and flashing lamps (a siren's lamp); without it those are left off.
  */
 export function drawPropLook(
   b: Batch,
@@ -413,105 +413,6 @@ export function drawPropLook(
         }
       }
       sub = null;
-      return true;
-    }
-    // A heritage tram: a cherry lower body and a cream upper one either side of a gold waist rail, a dark window band
-    // with cream mullions, rounded ends, a clerestory roof, bogies in place of road wheels, a brass bell and a
-    // destination board on the front (local -z, as the bus's windscreen), and one trolley pole raked back off the roof.
-    // Width and length are the bus's own numbers: setpieces.ts `tramPiece` hangs its headlamps and cabin glow off them.
-    case 'tram': {
-      if (p.type !== 'bus') return false;
-      const c = col ?? 0xc8324b,
-        TCREAM = 0xfff1c9,
-        ROOF = 0x8a2a3c,
-        GLASS = 0x3b3a66,
-        w = Math.min(wid - 0.2, 2.5),
-        l = len - 0.3,
-        cap = Math.min(0.5, l * 0.08), // how far each rounded end reaches
-        lb = l - 2 * cap, // the straight body between them
-        ze = l / 2 - cap;
-      /** A slice of the rounded ends from `ya` to `yb`, standing `out` proud of the body. */
-      const ends = (
-        color: number,
-        ya: number,
-        yb: number,
-        out = 0,
-        outline: Outline = 'smooth',
-      ) => {
-        for (const s of [-1, 1])
-          b.add(
-            cyl,
-            color,
-            at(trs(0, (ya + yb) / 2, s * ze, 0, 0, 0, w / 2 + out, yb - ya, cap + out)),
-            outline,
-            0.03,
-          );
-      };
-      // Bogies and their axles, a dark fender across each end.
-      for (const s of [-1, 1]) {
-        const bl = Math.min(3.2, l * 0.2);
-        B(DK, 0, 0.3, s * l * 0.32, w * 0.82, 0.36, bl, 'box', 0.02);
-        for (const k of [-1, 1])
-          b.add(
-            cyl,
-            0x54506e,
-            at(trs(0, 0.3, s * l * 0.32 + k * bl * 0.3, 0, 0, Math.PI / 2, 0.3, w * 0.94, 0.3)),
-            'smooth',
-            0.02,
-          );
-        B(DK, 0, 0.425, s * (l / 2 - 0.13), w * 0.9, 0.25, 0.3, 'box', 0.02);
-      }
-      // The two halves of the body (0.3 .. 1.45 .. 2.55) and the rail between them.
-      B(c, 0, 0.875, 0, w, 1.15, lb, 'box');
-      ends(c, 0.3, 1.45);
-      B(TCREAM, 0, 2.0, 0, w, 1.1, lb, 'box');
-      ends(TCREAM, 1.45, 2.55);
-      B(0xffd43b, 0, 1.45, 0, w + 0.05, 0.08, lb);
-      ends(0xffd43b, 1.41, 1.49, 0.025, 'none');
-      B(tone(c, 0.72), 0, 0.37, 0, w + 0.03, 0.12, lb);
-      // Windows: a band down each side and round the ends, a hair proud, mullions about every 2 m. (The set piece's lit
-      // cabin is a box 1.65 .. 2.35 m, 4 cm proud: the band keeps inside it, the mullions stand through it.)
-      B(GLASS, 0, 2.0, 0, w + 0.04, 0.68, Math.min(lb, l * 0.88));
-      ends(GLASS, 1.66, 2.34, 0.02, 'none');
-      const nm = Math.max(1, Math.round((l * 0.88) / 2));
-      for (let i = 0; i <= nm; i++)
-        B(TCREAM, 0, 2.0, -l * 0.44 + (i * l * 0.88) / nm, w + 0.12, 0.72, 0.1);
-      // The roof: a dark cherry slab over the body, the clerestory along it (to the bus's height, PROP_TOP).
-      B(ROOF, 0, 2.59, 0, w + 0.2, 0.08, lb, 'box', 0.02);
-      ends(ROOF, 2.55, 2.63, 0.1);
-      const cw = w * 0.44,
-        cl = l * 0.8;
-      B(TCREAM, 0, 2.69, 0, cw, 0.14, cl, 'box', 0.02);
-      B(GLASS, 0, 2.69, 0, cw + 0.02, 0.07, cl - 0.5);
-      B(ROOF, 0, 2.78, 0, cw + 0.1, 0.04, cl + 0.1);
-      // The front: headlamp housings where the set piece's lamps go, the destination board, the bell. Tail lamps behind.
-      for (const s of [-1, 1]) {
-        B(DK, s * w * 0.32, 0.95, -l / 2 + 0.11, 0.54, 0.42, 0.2, 'box', 0.015);
-        B(0xfff3a8, s * w * 0.32, 0.95, -l / 2 - 0.004, 0.36, 0.24, 0.02);
-        B(0xff4d5e, s * w * 0.32, 0.95, l / 2 - 0.09, 0.24, 0.16, 0.06);
-      }
-      B(DK, 0, 2.45, -l / 2 + 0.04, 1.42, 0.24, 0.1, 'box', 0.012);
-      kit?.sign(
-        'CHERRY ST',
-        at(trs(0, 2.45, -l / 2 - 0.016, 0, Math.PI, 0)),
-        1.36,
-        0.18,
-        DK,
-        TCREAM,
-      );
-      b.add(ball, BRASS, at(trs(0, 2.7, -l / 2 + cap * 0.7, 0, 0, 0, 0.09)), 'smooth', 0.012);
-      // The trolley pole: a sprung base on the roof, the pole raked back to its wheel (thin: see-through, as a beacon's pole).
-      B(DK, 0, 2.84, 0, 0.3, 0.08, 0.44);
-      const tip: V3 = [0, 4.6, Math.min(3.2, l * 0.3)];
-      rod(0x54506e, [0, 2.86, 0], tip, 0.035, 'smooth', 0.012);
-      rod(STEEL, [0, 2.88, 0.24], [0, 3.14, 0.5 * (tip[2] / 3.2)], 0.02);
-      b.add(
-        cyl,
-        BRASS,
-        at(trs(tip[0], tip[1], tip[2], 0, 0, Math.PI / 2, 0.075, 0.06, 0.075)),
-        'smooth',
-        0.01,
-      );
       return true;
     }
     // An evacuation siren: the beacon's own base and pole, a red motor box at its head, two cream horns pointing
@@ -2105,32 +2006,6 @@ export function drawPropLook(
       C(0xffd43b, 0, 4.72, 0.06, 0.26, 0.3, 'smooth');
       E(0xffe066, 0, 4.9, 0.06, 0.16, 0.14, 0.16, 'smooth');
       halo(0, 4.75, 0.06, 1.4, 0xffd43b, night * 0.6 + 0.35);
-      return true;
-    }
-    case 'monorail': {
-      // Streamlined boardwalk-teal & cream Snoozeland monorail tram on elevated guideway beam.
-      const w = Math.min(wid - 0.2, 2.55),
-        l = Math.max(2.6, len - 0.25),
-        hullC = col ?? 0x2bb3c2;
-      // Concrete guideway beam underneath
-      B(0xaeb7c6, 0, 0.3, 0, w * 0.56, 0.6, len, 'box');
-      // Aerodynamic main carriage & cream roof crown (PROP_TOP.bus = 2.8m)
-      B(hullC, 0, 1.5, 0, w, 1.8, l - 0.6, 'box');
-      B(0xfff3b0, 0, 2.52, 0, w - 0.18, 0.32, l - 0.8, 'box');
-      // Tapered front & rear noses
-      for (const sz of [-1, 1]) {
-        const nz = sz * (l / 2 - 0.25);
-        B(hullC, 0, 1.38, nz, w * 0.88, 1.5, 0.55, 'box');
-        B(DK, 0, 1.85, nz + sz * 0.29, w * 0.72, 0.54, 0.05, 'none');
-      }
-      // Twin front headlamps (-Z) + side pastel pink stripe & dark passenger windows
-      for (const sx of [-1, 1]) {
-        B(0xfff3b0, sx * w * 0.28, 0.96, -l / 2 - 0.04, 0.34, 0.22, 0.06, 'none');
-        B(0xf08fb2, sx * (w / 2 + 0.03), 1.05, 0, 0.04, 0.24, l * 0.84, 'none');
-        B(DK, sx * (w / 2 + 0.03), 1.85, 0, 0.04, 0.62, l * 0.78, 'none');
-      }
-      // Rooftop AC pod & collector rail
-      B(STEEL, 0, 2.74, 0.4, w * 0.52, 0.18, 1.2, 'box');
       return true;
     }
     case 'guideway': {
