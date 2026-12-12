@@ -27,6 +27,7 @@ import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
 import { Chibi, type Pose } from '../src/chibi';
 import { bagModels } from '../src/bossmodels';
+import { patient } from '../src/realism/patient';
 import { infusion } from '../src/realism/signatures';
 import { inventoryArt } from '../src/realism/carry';
 import { archiveList, archiveModel } from '../src/realism/archive';
@@ -313,6 +314,10 @@ for (let n = 0; n < 8; n++) figure('squad-' + n, survivorLook(n));
 for (let n = 0; n < 6; n++) figure('walker-' + n, zombieLook(0, n));
 for (let n = 1; n < SPECIAL_LOOKS.length; n++) figure('infected-' + n, SPECIAL_LOOKS[n]);
 
+models.set('ward-patient', () => {
+  addModel(patient(), 0xffffff);
+  Object.assign(view, { dist: 1.92, y: 0.14, z: 0.067, yaw: 1.975, pitch: 0.627 });
+});
 for (const key of archiveList) {
   models.set('archive-' + key, () => {
     const g = archiveModel(key).build(view.near);

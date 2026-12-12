@@ -826,3 +826,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared ward0 through ward4 using a live two-browser Testing Room plus controlled view event replay. Reviewed both sides of the throw, standing, moving into a crouch and release. Fixed a visible tip piercing the sheet in the front view, a 35 mm hem penetration and a sharp snap on a raised hand. Final Sharp host / Realistic observer passed the mesh reuse assertion. This is a visual fixture, separate from the authoritative boss test.
 - check:bedsheet checks 529 frames at 30, 60 and 144 Hz including a throw, 3,842 vertices, matching lining and normals, mesh area, continuity and floor height. Min draped vertex 18.7 mm above the floor, largest coordinate change 251 mm during 30 Hz landing. Typecheck passed. Cloth is a fitted approximation. Extreme poses and nearby walls can still intersect.
 
+
+## 17:39 UTC · Nurse revival at player height
+
+- Rebuilt the TUCK patient in the Realistic view from the posed infected head, a wristband and slack hand, shaped gown, indented pillow and a pieced and stained blanket following hips, knees and feet. Each resurrection shares the generated solid. Replaced whole-body inflation and box beam with short breaths, a fine core and a soft violet falloff. No changes to when an infected stands up, beam cancellation, targeting, snapshots or Classic.
+- Compared ward0 with ward5 (Sharp and Realistic clients) in the real room with controlled view events. Reviewed patient0–3 from above and both sides, filled a gap under the collar, fixed the neck stretch and moved below-ground fingertips onto the floor. Final patient3 repeated exactly. Added strict normal, area, grounding, 52k triangle budget and repeatability checks to check:models. 775 models and typecheck passed before the last fit correction. Include the revised mesh again on the next run.
+

@@ -11,6 +11,7 @@
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
 import { comfort } from './gfxsettings';
+import { patient } from './realism/patient';
 import { Drapery } from './realism/drapery';
 import { interior } from './realism/obstruction';
 import { shroud } from './realism/ui/shroud';
@@ -206,7 +207,32 @@ function sector(half: number, r0: number, r1: number, seg = 10, a0 = -half, a1 =
   }
   return g;
 }
-const BEAM = lazy(() => toMesh(device, make(box(), undefined, trs(0, 0, -0.5))));
+// An axial falloff and a broad, faint penumbra keep the connection
+// readable from the side without bleaching the patient behind it.
+const BEAM = lazy(() => {
+  const pieces: [Geo, number][] = [];
+  for (const [radius, alpha] of [
+    [0.58, 0.16],
+    [0.86, 0.108],
+    [1.27, 0.063],
+    [1.95, 0.032],
+    [2.63, 0.014],
+  ]) {
+    const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
+    for (let j = 0; j <= 16; j++) {
+      const x = radius * Math.sin((j * TAU) / 16),
+        y = radius * Math.cos((j * TAU) / 16);
+      g.pos.push(x * 0.72, y * 0.72, 0, x, y, -1);
+      g.nor.push(0, 1, 0, 0, 1, 0);
+      if (j !== 16) {
+        const k = j * 2;
+        g.idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+      }
+    }
+    pieces.push([make(g, 0xffffff), alpha]);
+  }
+  return decal(pieces);
+});
 const BALL = lazy(() => toMesh(device, make(sphere(14, 10))));
 const _sbPos = new pc.Vec3(),
   _sbQuat = new pc.Quat(),
@@ -324,19 +350,7 @@ const ROCK = lazy(() =>
     ]),
   ),
 );
-/** A patient tucked in on the floor: a quilt over a lump, a pillow, a green head on it. */
-const TUCKED = lazy(() =>
-  toMesh(
-    device,
-    merge([
-      put(sphere(12, 5, Math.PI / 2), LILAC, 0, 0, 0.12, 0.42, 0.26, 0.62),
-      put(tube(12, 1, 1.05), HUSH, 0, 0.02, 0.12, 0.42, 0.04, 0.62),
-      put(sphere(10, 6), WHITE, 0, 0.06, -0.52, 0.3, 0.08, 0.17),
-      put(sphere(8, 6), 0x9ccf7a, 0, 0.17, -0.5, 0.15, 0.13, 0.15),
-      put(box(), WHITE, 0, 0.2, -0.24, 0.8, 0.03, 0.12, 0.25),
-    ]),
-  ),
-);
+const TUCKED = lazy(() => toMesh(device, patient()));
 /** The material uses the continuous viewing direction on a shell.
  * An inside-out proxy covers all pitches without a second camera. */
 const INSIDE = lazy(() => toMesh(device, insideOut(make(sphere(18, 14)))));
@@ -1268,9 +1282,9 @@ export class BossView {
     if (this.beams.length >= 4) return;
     const b = this.spareBeams.pop() ?? {
       zid,
-      ent: this.newEnt(BEAM(), beamMat),
-      core: this.newEnt(BEAM(), beamMat),
-      bed: this.newEnt(TUCKED(), [toonMat, outlineMat]),
+      ent: this.newEnt(BEAM(), waveMat),
+      core: this.newEnt(BEAM(), waveMat),
+      bed: this.newEnt(TUCKED(), toonMat),
       x,
       y,
       z,
@@ -1281,9 +1295,9 @@ export class BossView {
     b.ent.render!.meshInstances[0].setParameter('uTint', rgb(HUSH));
     b.core.render!.meshInstances[0].setParameter('uTint', rgb(0xfff0ff));
     b.ent.enabled = b.core.enabled = b.bed.enabled = true;
-    b.bed.setPosition(x, y + 0.02, z);
+    b.bed.setPosition(x, y + 0.005, z);
     b.bed.setLocalEulerAngles(0, (x * 53 + z * 31) % 360, 0);
-    b.bed.setLocalScale(0.01, 0.01, 0.01);
+    b.bed.setLocalScale(1, 0.89, 1);
     this.beams.push(b);
   }
   /** The patient at (x, z) got up (or the beam ran out): put the bed away. */
@@ -1619,9 +1633,9 @@ export class BossView {
         this.endBeam(i);
         continue;
       }
-      const grow = Math.min(1, b.t / 0.3),
-        bs = grow * (1 + Math.sin(t * 5) * 0.03);
-      b.bed.setLocalScale(bs, bs, bs);
+      const strain = Math.min(1, b.t / b.dur);
+      const breath = (0.019 + 0.024 * strain) * Math.sin(5.8 * b.t + 7 * strain * strain);
+      b.bed.setLocalScale(1, 0.89 + Math.min(0.11, b.t * 0.51) + breath, 1);
       const lit = !!zd && b.t < b.dur;
       b.ent.enabled = b.core.enabled = lit;
       if (!lit || !zd) continue;
@@ -1632,17 +1646,17 @@ export class BossView {
         ty = b.y + 0.3,
         tz = b.z;
       const len = Math.hypot(tx - from.x, ty - from.y, tz - from.z),
-        w = 0.13 + Math.sin(t * 22) * 0.035;
+        w = 0.061 + Math.sin(t * 14) * 0.009;
       for (const [e, k, al] of [
-        [b.ent, 1, 0.5],
-        [b.core, 0.33, 0.95],
+        [b.ent, 1, 0.603],
+        [b.core, 0.187, 0.884],
       ] as const) {
         e.setPosition(from.x, from.y, from.z);
         e.lookAt(tx, ty, tz);
         e.setLocalScale(w * k, w * k, Math.max(0.05, len));
         e.render!.meshInstances[0].setParameter('uAlpha', al * Math.min(1, b.t / 0.12));
       }
-      if (Math.random() < dt * 22) {
+      if (Math.random() < dt * 14) {
         const k = Math.random();
         F.puff(
           from.x + (tx - from.x) * k,
@@ -1652,8 +1666,8 @@ export class BossView {
           rnd(0.2, 0.9),
           rnd(-0.4, 0.4),
           Math.random() < 0.5 ? HUSH : 0xf0d8ff,
-          0.1,
-          0.45,
+          0.039,
+          0.37,
           -0.5,
           0,
           true,
