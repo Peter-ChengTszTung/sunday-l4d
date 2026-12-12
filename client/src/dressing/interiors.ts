@@ -91,7 +91,25 @@ export function interiors(ctx: Ctx, stock: Stock) {
     if (d.kind === 'trail') continue;
     const lv = floor((d.y + 0.05) / STOREY);
     const j = offset(floor(d.x / TILE), floor(d.z / TILE), lv);
-    busy[j] = 1;
+    if (d.kind !== 'poster') {
+      if (!busy[j]) busy[j] = 1;
+      continue;
+    }
+    // The centre of a lightbox is exactly on a seam. Reserve its
+    // entire face on the side the reader stands on (also negative X/Z).
+    const a = d.rot ?? 0,
+      dx = Math.sin(a),
+      dz = Math.cos(a),
+      half = (d.w ?? 2) * 0.5 + 0.048;
+    for (let i = -1; i <= 1; i++) {
+      const k = offset(
+        floor((d.x + dx * 0.17 + dz * half * i) / TILE),
+        floor((d.z + dz * 0.17 - dx * half * i) / TILE),
+        lv,
+      );
+      busy[k] = 2;
+      hung[k] = 1;
+    }
   }
   for (const p of def.lamps) {
     const lv = floor(((p.y ?? 0) + 0.05) / STOREY);
@@ -103,6 +121,7 @@ export function interiors(ctx: Ctx, stock: Stock) {
   const last = new Map<string, number>();
   return function wall(b: Bay) {
     const { rn, room, h, di, mx, mz, dx, dz, yb, hL, hR, place, lbox, industrial } = b;
+    if (busy[rn] === 2) return true;
     const safe = def.floor[rn] === F.SAFE;
     const owner = zones[region[rn] - 1];
     const plan = owner?.plan ?? (safe ? sentinel : undefined);

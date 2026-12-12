@@ -15,12 +15,32 @@ const { wallCaps, ceilingUnder } = await import('../client/src/areas');
 const { counters } = await import('../client/src/dressing/counters');
 const { supplyRuns } = await import('../client/src/dressing/refuge');
 let hanging = 0;
+const { trials } = await import('../client/src/blueprints/clinical');
 const all = new Set<Venue>();
 const count = new Map<string, number>();
 let n = 0;
 for (const c of CHAPTERS) {
   const level = getLevel(c.index);
   const d = level.def;
+  const clinic = trials(d);
+  if (d.id === 'ch2') {
+    const ids = clinic.map((b) => b.id);
+    assert.equal(ids.length, 23);
+    assert(!ids.includes(11) && new Set(ids).size === 23);
+    for (const b of clinic) {
+      const held = d.props.find(
+        (p) =>
+          p.look === 'pod' && p.lv === 2 && (p.x + 1) * TILE === b.x && (p.z + 1.5) * TILE === b.z,
+      );
+      assert.equal(!!held, b.id !== 20);
+      assert.equal(b.state === 'vacant', b.id === 20);
+      if (b.id === 12) assert.equal(b.x, 90);
+      for (const p of d.lamps) {
+        if (Math.abs((p.y ?? 0) - b.y) > 0.3) continue;
+        assert(Math.abs(b.x - p.x) > 1.94 || Math.abs(b.z - p.z) > 2.08);
+      }
+    }
+  } else assert.equal(clinic.length, 0);
   const before = d.floor.slice();
   const sites = venues(d);
   assert.equal(sites, venues(d));

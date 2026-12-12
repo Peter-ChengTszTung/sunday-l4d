@@ -404,6 +404,19 @@ for (const { bp, skin } of exhibit) {
     attrs,
   });
 }
+import { trialRig, trialKinds } from '../client/src/blueprints/clinical';
+for (const k of trialKinds) {
+  const m = trialRig(k);
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 7500 });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 1250 });
+  for (const {
+    bounds: [low, high],
+  } of [near, far]) {
+    assert(high[1] <= 4.2 && low[0] > -2 && high[0] < 2 && low[2] > -3 && high[2] < 3);
+    if (k === 'vacant') assert(low[1] > 2.178);
+  }
+  record(m.key, 'client/src/blueprints/clinical.ts', 'overhead', { near, far });
+}
 import { lamps, luminaire } from '../client/src/realism/luminaires';
 for (const k of lamps) {
   const m = luminaire(k);

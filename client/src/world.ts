@@ -1,3 +1,5 @@
+import { poster } from './realism/campaign-print';
+import { trials, trialRig, callHeight, callZ } from './blueprints/clinical';
 import { showObjectives } from './quest-target';
 import type { Point as ImpactPoint } from './realism/suspension';
 import { Probe, type Contact } from './realism/contact';
@@ -551,6 +553,24 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       stock,
       lookKit,
     );
+  for (const bay of trials(def)) {
+    const { x, y, z, state, id } = bay;
+    stock.place(
+      trialRig(state),
+      trs(x, y, z),
+      state === 'vacant' ? 0xa16843 : state === 'working' ? 0x577973 : 0x6e6e6a,
+    );
+    for (const s of [-1, 1])
+      sign(
+        String(id).padStart(2, '0'),
+        trs(x, y + callHeight, z + callZ + 0.071 * s, 0, s > 0 ? 0 : Math.PI, 0),
+        0.611,
+        0.399,
+        state === 'vacant' ? 0xf3ad68 : 0xc2d7cd,
+        0x24363e,
+        state === 'working',
+      );
+  }
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
   const dressing = buildDressing(ctx, batchFor, glows, glowSpots, stock, observeDetail);
   for (const b of batches.values()) {
@@ -1520,18 +1540,53 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         break;
       }
       case 'poster': {
-        // A poster light box: a dark frame, the lit sheet, and a simple picture on it (a moon over a band of colour).
-        const c = d.color ?? 0x74c0fc;
-        b.add(cube, 0x2b2540, f(trs(0, h / 2, 0.05, 0, 0, 0, w, h, 0.12)), 'box', 0.02);
-        glow(cube, c, trs(0, h / 2, 0.115, 0, 0, 0, w - 0.2, h - 0.2, 0.02));
-        glow(cube, tone(c, 0.55), trs(0, h * 0.24, 0.13, 0, 0, 0, w - 0.26, h * 0.3, 0.02));
-        glow(
-          cyl,
-          0xfff1c9,
-          trs(w * 0.12, h * 0.66, 0.13, Math.PI / 2, 0, 0, w * 0.2, 0.02, w * 0.2),
+        const { key, paint, lit, colour } = poster(def.id, d);
+        const lip = lit ? 0.064 : 0.013;
+        b.add(
+          cube,
+          lit ? 0x343b3b : 0xb8b097,
+          f(trs(0, h / 2, 0.056, 0, 0, 0, w, h, 0.116)),
+          'box',
+          0.01,
         );
-        glow(cube, 0xfff1c9, trs(0, h * 0.14, 0.142, 0, 0, 0, w * 0.6, h * 0.05, 0.02));
-        halo(0, h / 2, 0.5, 1.4, c, 0.35);
+        if (lit)
+          for (const s of [-1, 1]) {
+            b.add(
+              cube,
+              0x847e68,
+              f(trs((w - lip) * 0.5 * s, h / 2, 0.118, 0, 0, 0, 0.022, h - 0.035, 0.031)),
+              'none',
+            );
+            b.add(
+              cube,
+              0x53504a,
+              f(trs(0, h / 2 + s * (h - lip) * 0.5, 0.124, 0, 0, 0, w - 0.022, 0.028, 0.045)),
+              'none',
+            );
+          }
+        signArt(
+          key,
+          f(trs(0, h / 2, 0.123)),
+          w - lip * 1.71,
+          h - lip * 1.71,
+          paint,
+          lit ? 0.964 : paintK,
+        );
+        if (lit) {
+          halo(0, h / 2, 0.35, 1.47, colour, 0.192);
+          const [wx, y, wz] = pt(0, h / 2, 0.341);
+          const floor = Math.floor((d.y + 0.03) / STOREY) * STOREY;
+          installation.source(
+            wx,
+            floor,
+            wz,
+            y - floor,
+            colour === 0xabbedd ? Source.aqua : Source.shop,
+            0.192,
+            0,
+            false,
+          );
+        }
         break;
       }
       case 'facade': {

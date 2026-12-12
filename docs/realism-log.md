@@ -920,3 +920,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inlaid timber, chipped lane paint, castor and heel wear, mosaic borders and patterned retail floors generated into the existing streamed floor canvas. Compared venue2 and venue3 for all 38 cameras, then venue4 with the working downlights, and venue4Zh. The hospital markings sit beneath original labels. The floor is still unbroken and a wide field of view makes some of these rooms look very sparse.
 - check:venues including localisation and placement, check:dressing, check:i18n, typecheck passed. Chapter 1 order passed before the last placement tweaks. Additional full checks scheduled after the structural work.
 
+
+## 19:07 UTC · Dreamwell sleep trials
+
+- 23 numbered overhead stations match the existing controller lights, with suspended tubing, folding arms, compressors and examination lights. Bed 12 is below the correct patient chart. The stair at 11 is left open. Number 20 casts amber onto the missing pod's discarded effects with torn ends above the walkable tile. Kept all added low lines on the occupied footprint. No change to the collision array.
+- Reviewed clinic1, triage1 and clinic2 against the near-empty ward in postcard0. Split the arm at its bearing after the mesh test flagged folded triangles at the sharp bend. 788 procedural models pass both distance checks, including the empty bay's minimum clearance and both working states. check:venues verifies panel numbers and lamp clearances against actual maps.
+- Replaced the ten legacy glowing moon blocks with procedural clinic, marathon and shift calendar prints in the original shared sign sheet. bills1 showed a meter covering a wall print and the lithograph threshold bleeding down the calendar. Reserved both sides of a tile seam across the full sign width and clipped the mountain print to its frame. Inspected all five bills2 views in Traditional Chinese including the cleared advertisement. Typecheck, check:dressing and check:i18n passed.
+

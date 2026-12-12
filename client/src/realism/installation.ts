@@ -1,3 +1,4 @@
+import { trials } from '../blueprints/clinical';
 import type { Counter } from '../dressing/counters';
 import { venues } from './venues';
 import { fitTheatres } from '../dressing/auditorium';
@@ -207,6 +208,17 @@ export function electrics(
           0x383f3e,
         );
     }
+  }
+  for (const bay of trials(def)) {
+    const { x, y, z, state } = bay;
+    for (const i of [-0.9, 0.9])
+      for (const j of [-2, 0, 2]) seen.add(at(floor((x + i) / T), floor((z + j) / T), 2));
+    if (state === 'isolated') continue;
+    const live = state === 'working';
+    source(x, y, z - 0.37, 2.337, live ? Source.aqua : Source.guard, live ? 0.977 : 0.409, 3, true);
+    spot(x, y + 2.435, z - 0.19, 1.346, live ? 0x96e1da : 0xfe8353, live ? 0.253 : 0.076);
+    if (live)
+      for (const s of [-1, 1]) spot(x + 1.093 * s, y + 2.89, z - 1.447, 0.691, 0x9dc8ce, 0.175);
   }
   // Don't run a fluorescent tube through a suspended plaque.
   for (const b of counters) {
