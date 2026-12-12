@@ -46,7 +46,7 @@ float rim(vec2 c){
 void main(){
    float mist=air(w);
    if(mist>.999)discard;
-   if(mode>2.5){
+   if(mode>2.5&&mode<3.5){
      vec2 p=w.xz;
      vec2 flow=uTime*vec2(.0184,-.0135);
      vec4 a=texture2D(uWeather,p*.253+flow);
@@ -60,6 +60,26 @@ void main(){
      float feather=smoothstep(.0,.174,uv.y);
      float k=fade*feather*(.044+.081*shaft+.039*frame+.146*ridge*ridge)*(.46+.624*shaft);
      gl_FragColor=vec4(.166,.657,.673,(1.-mist)*k);
+     return;
+   }
+   if(mode>3.5){
+     // Looking through coated roof glass. Accumulated rainwater, salt
+     // and the dusty unwashed strip inside each gasket catch the sun.
+     vec3 eye=normalize(view_position-w);
+     vec4 stain=texture2D(uWeather,w.xz*.31);
+     vec4 sky=texture2D(uWeather,w.zx*.059);
+     float streak=texture2D(uAggregate,w.xz*vec2(1.2,.327)).a;
+     float frame=1.-smoothstep(.015,.106+.087*stain.a,rim(uv));
+     float lip=1.-smoothstep(.009,.028,rim(uv));
+     float weather=clamp((stain.a+.37*stain.g+.52*sky.b-.558)*.687+.48*frame+.376*lip,0.,1.);
+     float glint=pow(max(0.,dot(-eye,uSunDir)),18.);
+     float rimLight=pow(1.-abs(eye.y),3.6);
+     float mask=clamp(.189+.488*weather+.41*rimLight,.097,.846);
+     vec3 c=mix(vec3(.164,.258,.276),vec3(.54,.572,.537),weather*(.651+.56*streak));
+     c=mix(c,vec3(.085,.116,.122),rimLight*.73);
+     c+=uSunCol*(glint*.56+.04*streak);
+     c*=.226+.774*uClimate.x;
+     gl_FragColor=vec4(c,(1.-mist)*mask);
      return;
    }
    vec3 n=normalize(face);
@@ -155,6 +175,37 @@ export function glazing() {
       }
     }
   }
+
+  function roof(x: number, y: number, z: number, w: number, d: number, damage = 0) {
+    const node = (u: number, v: number) =>
+      out.vertex(
+        [x + u * w, y, z + v * d],
+        [0, 1, 0],
+        [(Math.round(u * 255) << 16) + (Math.round(v * 255) << 8), 4],
+      );
+    if (!damage) {
+      out.quad(node(0, 0), node(0, 1), node(1, 1), node(1, 0));
+      return;
+    }
+    // The remaining corners are still clipped to the retaining rails.
+    for (let j = 0; j < 4; j++) {
+      const u = j < 2 ? 0 : 1,
+        v = j === 0 || j === 3 ? 0 : 1;
+      const len = 0.114 + 0.46 * Math.abs(Math.sin(damage * 31 + j * 7.23));
+      const a = node(u, v),
+        b = node(u + (1 - 2 * u) * len * 0.87, v),
+        c = node(u + (1 - 2 * u) * len * 0.28, v + (1 - 2 * v) * (len * 0.655 + 0.084)),
+        e = node(u + (1 - 2 * u) * len * 0.16, v + (1 - 2 * v) * len * 0.52),
+        end = node(u, v + (1 - 2 * v) * len * 0.74);
+      out.g.idx.push(a, b, c, a, c, e, a, e, end);
+    }
+  }
+  function clerestory(x: number, y: number, z: number, dx: number, dz: number, h: number) {
+    const n: V = [dz === 0 ? 0 : 1, 0, dx === 0 ? 0 : 1];
+    const pt = (u: number, v: number) =>
+      out.vertex([x + dx * u, y + h * v, z + dz * u], n, [0xff0000 * u + 0xff00 * v, 0]);
+    out.quad(pt(0, 0), pt(1, 0), pt(1, 1), pt(0, 1));
+  }
   function build(ctx: Ctx) {
     if (!out.g.idx.length) return;
     const m = ctx.mat(
@@ -176,5 +227,5 @@ export function glazing() {
     m.update();
     ctx.add(meshEntity(ctx.mesh(out.g), m, undefined, 'Observation glass'));
   }
-  return { pane, build };
+  return { pane, roof, clerestory, build };
 }

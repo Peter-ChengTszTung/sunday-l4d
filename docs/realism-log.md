@@ -504,3 +504,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Studied posts0, lightpost1, cycle1 (three phases), streetzh, posts1, posts-zh, pole-stage and girders0. Adjusted the east promenade viewer toward the coast using an eye-height reverse view. Verified the pedestal and beach/sea composition again in viewfix.
 - Passed typecheck, i18n, both mesh levels (735 models) and the 4,206 prop placement checks. No simulation changes.
 
+
+## 12:20 UTC · Steelwork and weathered skylights
+
+- Surveyed all 17 truss spans. Replaced open-ended diagonals with six families of instanced structural bays. Added lapped timber, plate connections, twin flanges, cable droop and explicit height limits at fascia and canopy joins.
+- Added framed glazing with salt, lip grime and specular response to all three atria. Reused the transparent architectural pass, included a raised clerestory at the Nap Pavilion and broken panes over the food court. The plant wing's upper walk is kept open.
+- Compared girders0, girders1, skylights1 in Chromium. Eight glass roof cameras ranged from 58 to 60 fps in short 20-frame samples. Type checking, module geometry and ch2 draw-order check passed. The chopper still crosses the mall grid. Next cut out that bay, rebuild Larry’s crash and inspect the joins.
+

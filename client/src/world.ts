@@ -48,6 +48,7 @@ import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
+import { webSpan, skylight } from './blueprints/girders';
 import { markerLight, padArt } from './blueprints/landing';
 import { clock, fish as marketClock, signalTower } from './blueprints/landmarks';
 import { placementFor, surfaceModel } from './blueprints/surfaces';
@@ -1955,42 +1956,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         }
         break;
       }
-      case 'atrium': {
-        // Glazing bars over a court: 0.15 m beams on a 4 m grid at roof height `h`, from (x, z) to (x1, z1).
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
-          c = d.color ?? 0x54506e,
-          y = d.y + h;
-        const nx = Math.max(1, Math.round((x1 - d.x) / 4)),
-          nz = Math.max(1, Math.round((z1 - d.z) / 4));
-        for (let i = 0; i <= nx; i++) {
-          const x = d.x + ((x1 - d.x) * i) / nx;
-          for (let j = 0; j < nz; j++) {
-            const za = d.z + ((z1 - d.z) * j) / nz,
-              zb = d.z + ((z1 - d.z) * (j + 1)) / nz;
-            batchFor(x, (za + zb) / 2).add(
-              cube,
-              c,
-              trs(x, y, (za + zb) / 2, 0, 0, 0, 0.15, 0.15, zb - za - 0.15),
-              'none',
-            );
-          }
-        }
-        for (let j = 0; j <= nz; j++) {
-          const z = d.z + ((z1 - d.z) * j) / nz;
-          for (let i = 0; i < nx; i++) {
-            const xa = d.x + ((x1 - d.x) * i) / nx,
-              xb = d.x + ((x1 - d.x) * (i + 1)) / nx;
-            batchFor((xa + xb) / 2, z).add(
-              cube,
-              c,
-              trs((xa + xb) / 2, y + 0.02, z, 0, 0, 0, xb - xa, 0.19, 0.15),
-              'none',
-            );
-          }
-        }
+      case 'atrium':
+        skylight(stock, glass, d, def.id);
         break;
-      }
       case 'lanterns': {
         // A string of paper lanterns from (x, z) to (x1, z1), `h` above the ground, sagging between a pole at each end.
         const x1 = d.x1 ?? d.x,
@@ -2353,35 +2321,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
           );
         break;
       }
-      case 'truss': {
-        // A steel truss from (x, z) to (x1, z1), `h` high above `y`: posts every 3 m, a top chord, diagonals.
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
-          len = Math.hypot(x1 - d.x, z1 - d.z),
-          n = Math.max(1, Math.round(len / 3)),
-          c = d.color ?? 0x54506e;
-        const at = (k: number): [number, number] => [
-          d.x + ((x1 - d.x) * k) / n,
-          d.z + ((z1 - d.z) * k) / n,
-        ];
-        for (let i = 0; i <= n; i++) {
-          const [x, z] = at(i);
-          batchFor(x, z).add(
-            cube,
-            c,
-            trs(x, d.y + h / 2, z, 0, Math.atan2(x1 - d.x, z1 - d.z), 0, 0.14, h, 0.14),
-            'none',
-          );
-        }
-        for (let i = 0; i < n; i++) {
-          const [ax, az] = at(i),
-            [bx, bz] = at(i + 1),
-            bb = batchFor((ax + bx) / 2, (az + bz) / 2);
-          strut(bb, c, ax, d.y + h, az, bx, d.y + h, bz, 0.16, 'box');
-          strut(bb, c, ax, d.y + (i % 2 ? h : 0.08), az, bx, d.y + (i % 2 ? 0.08 : h), bz, 0.08);
-        }
+      case 'truss':
+        webSpan(stock, d, def.id);
         break;
-      }
       case 'hurdle': {
         // Non-colliding Snoozeland equestrian / counting-sheep jumping fence (ch6b Parade Plaza):
         // supports centered (x, z, w, rot) or end-to-end (x, z) -> (x1, z1). Zero collision so sheep leap cleanly over.
