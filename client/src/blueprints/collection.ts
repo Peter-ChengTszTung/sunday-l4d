@@ -16,9 +16,11 @@ import { atCounter, counter, fronts, tasks, serve } from './counter';
 import { stall } from './market';
 import { shades, shade } from './awning';
 import { bay, workshop, barrels, barrelsAt } from './yard';
+import { loaded, consignment, freight } from './cargo';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    freight(p) ||
     barrelsAt(p) ||
     serve(p) ||
     dining(p) ||
@@ -50,6 +52,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[0, 1, 2, 3, 4, 5].map((k) =>
+    view(
+      consignment(k),
+      [0x78523a, 0x846753, 0x566a62, 0x936046, 0x704938, 0x856844][k],
+      5.214,
+      1.597,
+      0.479,
+      0.168,
+    ),
+  ),
+  ...[0, 1, 2, 3, 4].map((k) => view(loaded(k), 0x7d563c, 4, 0.553, 0.436, 0.342)),
   ...workshop.map((id, i) =>
     view(
       bay(id),

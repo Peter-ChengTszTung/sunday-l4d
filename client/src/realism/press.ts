@@ -437,6 +437,7 @@ export function press() {
   for (let j = 24; j <= 28; j += 2) cell(j, coin);
   for (let j = 32; j <= 35; j++) cell(j, marque);
   for (let j = 36; j <= 39; j++) cell(j, canteen);
+  for (let j = 40; j < 44; j++) cell(j, cargo);
   return cv;
 }
 
@@ -574,4 +575,47 @@ function canteen(p: Page) {
     p.text('CLOSED', cream, 120, 141, 101, 198, 'center', 'sans-serif', 900);
     p.line(eggshell, 3, [28, 202], [212, 202]);
   }
+}
+
+function cargo(p: Page) {
+  const deep = '#122421',
+    brick = '#87341c',
+    box = '#cbb995',
+    id = p.id - inkplate.freight;
+  p.fill(box);
+  p.fill(id % 2 ? brick : deep, 6, 6, 228, 50);
+  p.text(
+    ['TRANSIT', 'WAREHOUSE', 'COLD CHAIN', 'DOCKSIDE'][id],
+    cream,
+    120,
+    32,
+    33,
+    203,
+    'center',
+    'sans-serif',
+    900,
+  );
+  p.line(deep, 4, [12, 157], [228, 157]);
+  p.line(deep, 3, [161, 56], [161, 156]);
+  p.text(['W71', 'AB3', '04K', 'P-09'][id], deep, 84, 106, 82, 129, 'center', 'sans-serif', 900);
+  p.bars(deep, 12, 170, 109, 36, 59);
+  p.text('06571' + p.id * 4527, deep, 13, 221, 12, 106);
+  if (id === 2) {
+    p.text('2–5°', deep, 199, 119, 29, 64, 'center');
+    for (let k = 0; k < 3; k++)
+      p.line(
+        deep,
+        3,
+        [196 + 17 * sin((k * PI) / 3), 80 + 17 * cos((k * PI) / 3)],
+        [196 - 17 * sin((k * PI) / 3), 80 - 17 * cos((k * PI) / 3)],
+      );
+  } else {
+    for (const x of [182, 211]) {
+      p.fill(brick, x - 5, 89, 10, 34);
+      p.path(brick, [x, 74], [x - 13, 93], [x + 13, 93]);
+    }
+    p.fill(brick, 171, 126, 52, 6);
+  }
+  p.copy(deep, 133, 171, 91, 7, 6);
+  p.fill(brick, 133, 217, 93, 8);
 }

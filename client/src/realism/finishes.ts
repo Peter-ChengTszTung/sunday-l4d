@@ -251,6 +251,25 @@ export const finishes = /* glsl */ `
         rough=.673;
         strength=.286;
         dirt=.0;
+      }else if(tag==${M.wrap}.){
+        // Hairline corrugations under tension on a pallet of goods.
+        vec2 p=plane*vec2(.471,11.4);
+        float slant=stains.g*.39+.18*sin(vBind.y*4.17)+.132*cos(6.7*p.x);
+        p.y+=plane.x*slant+.24*patina.g;
+        vec4 pleat=texture2D(uWeather,p);
+        float vis=1.-smoothstep(.009,.042,max(footprint.x,footprint.y));
+        float ly=p.y*.354+.086*sin(plane.x*6.3+patina.a*.3)+pleat.g*.013;
+        float lap=fract(ly);
+        float ridge=(1.-smoothstep(.004,.014+.36*fwidth(ly),abs(lap-.56)))*vis;
+        float twist=p.y+sin(plane.x*3.82+patina.g*.71)*.89;
+        vec4 edge=texture2D(uAggregate,vec2(p.x*.78,twist)*vec2(.831,2.01));
+        float gather=smoothstep(.547,.684,pleat.g*.44+edge.g*.56);
+        float scuff=smoothstep(.43,.62,runoff.a+.337*patina.b);
+        float fold=sin(31.*twist+cos(9.6*p.x)*3.04+edge.b*4.34);
+        dye=mix(dye,vec3(.75,.761,.74),clamp(.047+.076*ridge+.196*gather+.168*scuff*lap+.071*pleat.r+.024*fold*vis,0.,1.));
+        slope+=vec2(.31*(pleat.r-.5),(.671*(edge.g-.5)+.781*(pleat.g-.5)+fold*.117)*vis+.34*ridge);
+        coat=.447;rough=.267+.197*(pleat.r-.5)+.17*edge.b-.051*ridge;
+        strength=.64;dirt*=.471;
       }else if(tag==${M.leaf}.){
         dye*=1.+age*.54;
         translucent=.47;rough=.51;strength=.31;

@@ -204,3 +204,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced all 215 colliding barrel sites with one of four loads, plus the matching loose decorative drums. Fitted new work yard kits to the hose, pipes, cable reels, tyre stacks, cans, toolboxes and cylinder racks across chapters. Distinct subdued decorative cans keep pickup markings on gameplay objects.
 - Inspected yard-1, yard-2 and yard-floor. Fixed disappearing grade bands on the paired cylinders by matching their tessellation. The near coil and market views logged 60.04 and 60.03 fps (7.17 / 7.96 ms GPU), up to 239 draws. Typecheck, models (326), dressing passed before the stripe adjustment.
 
+
+## 06:52 UTC · Freight
+
+- Added battered export cases with fitted diagonal bracing, transit boxes, corner clamps, pallets and pressure creases in the shrink film. All 373 crate and 80 ordinary pallet placements keep their original footprint logic and cover rules. Generated four new bilingual freight labels.
+- Inspected shipping-1 and shipping-2, then dockyard-1 and dockyard-2 at quay, lane, fair and boxes. Moved labels to the open triangle beside diagonal braces. Reduced regular rippling and reflections in the wrap. One test camera initially sat inside the old low-poly vegetation. Moved it to a verified clear lane facing the load. That exposed an important weakness in the exterior views, including the solid cone trees, blocky rocky silhouettes and pale horizon. 337 models and typecheck passed.
+

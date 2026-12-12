@@ -57,6 +57,7 @@ export const M = {
   hardwood: 58,
   coverlet: 59,
   sleepwear: 60,
+  wrap: 61,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

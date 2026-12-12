@@ -139,4 +139,7 @@ export default {
   '24 HRS': '24 小時',
   SORRY: '抱歉',
   CLOSED: '休息中',
+  WAREHOUSE: '倉庫',
+  'COLD CHAIN': '冷鏈',
+  DOCKSIDE: '碼頭',
 };

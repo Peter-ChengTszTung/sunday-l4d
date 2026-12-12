@@ -20,6 +20,7 @@ export const inkplate = {
   box: 37,
   cafe: 38,
   closed: 39,
+  freight: 40,
   notice: 16,
   file: 17,
   postcard: 18,
