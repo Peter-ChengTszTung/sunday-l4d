@@ -24,6 +24,7 @@
     "review:realism": "tsx scripts/realism.ts",
     "check:reflection": "tsx scripts/check-reflection.ts",
     "check:rig": "tsx scripts/check-rig.ts",
+    "check:controls": "tsx scripts/check-controls.ts",
     "check:aquarium": "tsx scripts/check-aquarium.ts",
     "check:lights": "tsx scripts/check-lights.ts",
     "check:vegetation": "tsx scripts/check-vegetation.ts",

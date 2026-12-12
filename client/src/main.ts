@@ -4615,7 +4615,7 @@ app.on('update', (dt: number) => {
         pinBy: me.pinned ? me.pinBy : 0,
       },
     });
-    ch5.update(dt, { myId: me.id, x: me.x, y: me.y, z: me.z, yaw: me.yaw });
+    ch5.update(dt, { myId: me.id, x: me.x, y: me.y, z: me.z, yaw: me.yaw, quest: qx });
     ch6.update(dt);
     // Sound: each vehicle's engine, where its lead car is drawn, at the speed it is drawn moving (audio.ts vehicle).
     for (const v of L.def.vehicles) {

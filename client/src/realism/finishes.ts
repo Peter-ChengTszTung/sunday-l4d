@@ -69,6 +69,17 @@ export const finishes = /* glsl */ `
           dye*=1.21-.56*smoothstep(.142,.24,length(bowl));
           dye+=.041*grit.b+.115*smoothstep(.612,.77,runoff.a+.16*(grit.b-.5));
         #endif
+      }else if(tag==${M.oil}.){
+        float thickness=stains.r*.65+grit.a*.173+patina.g*.285;
+        vec3 sheen=.5+.5*cos(vec3(1.,1.14,1.29)*thickness*28.);
+        dye*=.715+thickness*.34;
+        dye+=.092*sheen*smoothstep(.22,.56,thickness);
+        strength=.039;
+        rough=.113+.076*grime;
+        metal=.34;
+        film=.85;
+        coat=.94;
+        dirt*=.05;
       }else if(tag==${M.glass}.||tag==${M.window}.){
         metal=.27;
         rough=.193+.033*grime;

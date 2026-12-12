@@ -296,4 +296,9 @@ export default {
   PAINT: '油漆',
   GLOSS: '亮漆',
   FILTER: '濾芯',
+  'LOWER BRIDGE': '降下吊橋',
+  'DOOR RELEASE': '開門裝置',
+  'MAIN SWITCH': '總開關',
+  IGNITION: '啟動開關',
+  INTERLOCK: '聯鎖裝置',
 };

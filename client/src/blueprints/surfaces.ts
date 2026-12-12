@@ -1,3 +1,4 @@
+import type { Link } from '../realism/actuation';
 import { routes, landing, type Route } from '../realism/routes';
 // Blueprint parts with an optional parametric surface in the same local
 // envelope. Placement, palette inheritance and attachment names are the
@@ -235,6 +236,10 @@ export type Placement = {
   chapter: string;
   floor?: number;
   berth?: Route;
+  link?: (v: Link) => void;
+  lamp?: readonly [number, number];
+  /** Local nozzle, with direction toward the second point. */
+  exhaust?: readonly [V, V];
   height?: number;
   dressing?: string;
   x: number;

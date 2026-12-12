@@ -4,7 +4,7 @@
 // Nothing here touches the sim. Keep the public methods' signatures: main.ts calls them.
 //
 // Draws: a car is its body (toon + ink, one merged mesh each), its lamps (one unlit mesh, only while it is stopped) and,
-// on the bus, the stop arm (toon + ink). A drum is one draw. A switch is five, and only during its split step.
+// on the bus, the stop arm (toon + ink). A drum is one draw. Split switches drive the placed machines.
 import * as pc from 'playcanvas';
 import { PLAYER, STOREY } from '../../shared/constants';
 import type { Level, Rect, Vehicle, VehicleKind } from '../../shared/level';
@@ -17,7 +17,7 @@ import {
   trackLen,
   type CarPose,
 } from '../../shared/quests';
-import { type Geo, box, cylinder, sphere, star, make, merge, toMesh, trs } from './geo';
+import { type Geo, box, cylinder, star, make, merge, toMesh, trs } from './geo';
 import {
   app,
   device,
@@ -51,6 +51,8 @@ export interface Ch5Frame {
   y: number;
   z: number;
   yaw: number;
+  /** Live hold progress uses the existing split counts from the snapshot. */
+  quest?: readonly number[] | null;
 }
 
 export interface Ch5Deps {
@@ -66,8 +68,7 @@ const RAD = 180 / Math.PI,
 /** How fast a drawn vehicle catches up with the server's (1/s): snapshots come at 15 Hz and it only crawls. */
 const EASE = 8;
 const cube = box(),
-  wheelGeo = cylinder(14),
-  orb = sphere(10, 8);
+  wheelGeo = cylinder(14);
 // Chapter 5's palette: warm yellow, cream, sky blue, asphalt grey.
 const YELLOW = 0xffc533,
   CREAM = 0xfff3d6,
@@ -230,40 +231,9 @@ function carBatch(kind: VehicleKind): Batch {
   return b;
 }
 
-/** A split's switch: a hazard-striped post with a control box on it. The lever and the lamp are separate (they move and change colour). */
-function switchBatch(): Batch {
-  const b = new Batch();
-  const bx = (
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
-    t = 0.025,
-  ) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, h, d), t > 0 ? 'box' : 'none', t);
-  bx(ASPHALT, 0, 0.04, 0, 0.5, 0.08, 0.5);
-  bx(ASPHALT, 0, 0.55, 0, 0.12, 1.0, 0.12);
-  bx(YELLOW, 0, 1.22, 0, 0.46, 0.56, 0.22);
-  for (let i = 0; i < 3; i++)
-    for (const sz of [-1, 1])
-      b.add(
-        cube,
-        TYRE,
-        trs(-0.14 + i * 0.14, 0.99, sz * 0.112, 0, 0, 0.6, 0.05, 0.14, 0.01),
-        'none',
-      );
-  for (const sz of [-1, 1]) {
-    bx(TYRE, 0, 1.24, sz * 0.113, 0.1, 0.3, 0.01, 0);
-    bx(CREAM, 0, 1.44, sz * 0.113, 0.3, 0.06, 0.01, 0);
-  }
-  bx(ASPHALT, 0, 1.56, 0, 0.12, 0.12, 0.12, 0.02);
-  return b;
-}
 /** A vehicle not on an escort leg (before its first 'esc', after a reset, on any other step): standing quiet, no hazards, no stop arm, no exhaust. */
 const PARKED = -1;
-const LAMP = { idle: rgb(0xe8413c), live: rgb(0xffa53a), done: rgb(0x51cf66), dim: rgb(0x6a2a2a) };
+const LAMP = { idle: 0xe8413c, live: 0xffa53a, done: 0x51cf66, dim: 0x6a2a2a };
 
 interface CarView {
   root: pc.Entity;
@@ -287,14 +257,8 @@ interface VehView {
 }
 interface SwitchView {
   id: number;
-  root: pc.Entity;
-  lever: pc.Entity;
-  lamp: pc.Entity;
-  tint: Float32Array;
-  a: number;
   flash: number;
 }
-
 export class Ch5View {
   private root: pc.Entity | null = null;
   private L: Level | null = null;
@@ -317,7 +281,6 @@ export class Ch5View {
     cull: 'none',
     vertexAlpha: true,
   });
-  private readonly lampMat = makeUnlit({});
   private scoped = false;
   /** The world camera (found on first need): a drum of your own is fixed to its frame. */
   private cam: pc.Entity | null = null;
@@ -494,8 +457,10 @@ export class Ch5View {
     const v = this.swViews[index];
     if (!v) return;
     v.flash = 1;
-    const p = v.root.getPosition(),
-      at = { x: p.x, y: p.y + 1.45, z: p.z };
+    const light = this.d.world().pickups[v.id]?.light;
+    if (!light) return;
+    const p = light.getPosition(),
+      at = { x: p.x, y: p.y + 2.146, z: p.z };
     if (state === SPLIT_ST.LIVE) this.d.fx.burst(at, 0xffa53a, 6, 3.5, 0.13, true, 0.4, 2);
     else if (state === SPLIT_ST.BACK) this.d.fx.burst(at, 0xe8413c, 5, 3, 0.1, false, 0.4, 9);
     else if (state === SPLIT_ST.DONE) this.d.fx.burst(at, 0x51cf66, 9, 4.5, 0.16, true, 0.6, 1);
@@ -566,7 +531,7 @@ export class Ch5View {
       }
     }
     this.place(Math.min(1, dt * 5));
-    this.stepThings(dt, t);
+    this.stepThings(dt, t, f.quest);
     for (const [id, it] of this.items) {
       const e = this.drums.get(id);
       if (!e || it.state !== CARRY_ST.HELD) continue;
@@ -686,7 +651,7 @@ export class Ch5View {
   }
 
   /** What the step in play puts in the world: a split's two switches, a carry's delivery area (rebuilt when the step changes). */
-  private stepThings(dt: number, t: number): void {
+  private stepThings(dt: number, t: number, quest?: readonly number[] | null): void {
     const L = this.L,
       root = this.root;
     if (!L || !root) return;
@@ -703,39 +668,12 @@ export class Ch5View {
             e.vel = 0;
           }
       }
-      for (const v of this.swViews) v.root.destroy();
       this.swViews = [];
       this.area?.destroy();
       this.area = null;
       const s = L.def.steps[si];
       if (s?.kind === 'split' && s.pair) {
-        s.pair.forEach((id, i) => {
-          const p = L.def.pickups[id];
-          if (!p) return;
-          const e = new pc.Entity(`switch-${i}`),
-            lever = new pc.Entity('lever');
-          e.addChild(switchBatch().build(undefined, false, this.meshes));
-          const handle = inkBox(0.07, 0.42, 0.07, 0xe8413c, 0.02),
-            knob = inkBox(0.13, 0.13, 0.13, 0x2b2540, 0.02);
-          handle.setLocalPosition(0, 0.21, 0);
-          knob.setLocalPosition(0, 0.44, 0);
-          lever.addChild(handle);
-          lever.addChild(knob);
-          lever.setLocalPosition(0.27, 1.2, 0);
-          const lamp = meshEntity(this.lampMesh(), this.lampMat),
-            tint = new Float32Array(LAMP.idle);
-          lamp.setLocalPosition(0, 1.7, 0);
-          lamp.setLocalScale(0.11, 0.11, 0.11);
-          lamp.render!.meshInstances[0].setParameter('uTint', tint);
-          e.addChild(lever);
-          e.addChild(lamp);
-          // Half a metre to one side of its pickup (whose arrow floats over the spot you hold E at), inside the same tile.
-          const a = (id % 4) * (Math.PI / 2) + Math.PI / 4;
-          e.setPosition(p.x + Math.cos(a) * 0.55, p.y, p.z + Math.sin(a) * 0.55);
-          e.setEulerAngles(0, 90 - a * RAD, 0);
-          root.addChild(e);
-          this.swViews[i] = { id, root: e, lever, lamp, tint, a: -0.7, flash: 0 };
-        });
+        this.swViews = s.pair.map((id) => ({ id, flash: 0 }));
       }
       const rects: Rect[] =
         s?.kind === 'carry' && s.area
@@ -755,10 +693,13 @@ export class Ch5View {
       if (!v) continue;
       const st = this.switches[i],
         down = st === SPLIT_ST.LIVE || st === SPLIT_ST.DONE;
-      // The lever: up when idle, hauled down when thrown, and it springs back with a quiver.
       v.flash = Math.max(0, v.flash - dt * 3);
-      v.a += ((down ? 0.9 : -0.7) - v.a) * Math.min(1, dt * 14);
-      setRot(v.lever, 0, 0, -v.a + (st === SPLIT_ST.BACK ? Math.sin(t * 40) * 0.25 * v.flash : 0));
+      const partial = quest?.[i * 3] ?? 0;
+      const pull = down
+        ? 1
+        : st === SPLIT_ST.BACK && v.flash > 0
+          ? 0.084 * v.flash * Math.abs(Math.sin(t * 27))
+          : Math.min(0.91, partial * 0.91);
       // The lamp: red (waiting), amber and blinking faster as its time runs (live), green (both thrown).
       const c =
         st === SPLIT_ST.DONE
@@ -770,17 +711,10 @@ export class Ch5View {
             : (t * 1.2 + i * 0.5) % 1 < 0.75
               ? LAMP.idle
               : LAMP.dim;
-      const w = v.flash * 0.7;
-      v.tint[0] = c[0] + (1 - c[0]) * w;
-      v.tint[1] = c[1] + (1 - c[1]) * w;
-      v.tint[2] = c[2] + (1 - c[2]) * w;
+      world.setControl(v.id, pull, v.flash > 0.75 ? 0xffe8b3 : c);
     }
     if (this.area)
       this.area.render!.meshInstances[0].setParameter('uAlpha', 0.85 + Math.sin(t * 3) * 0.15);
-  }
-  private lampMeshMemo: pc.Mesh | null = null;
-  private lampMesh(): pc.Mesh {
-    return (this.lampMeshMemo ??= toMesh(device, make(orb)));
   }
 }
 

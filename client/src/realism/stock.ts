@@ -24,6 +24,8 @@ export interface Model {
   foliage?: boolean;
   /** Aquatic model with conservative local-space travel extents. */
   current?: readonly [number, number, number];
+  /** Radius around a moving joint, including its entire swept arc. */
+  sweep?: number;
   /** Short ground cover retracts into the terrain before this limit. */
   range?: number;
   build: (near: boolean) => Geo;
@@ -45,6 +47,7 @@ interface Copy {
 interface SetOfCopies {
   model: Model;
   list: Copy[];
+  changed?: boolean;
 }
 interface Stream {
   mi: pc.MeshInstance;
@@ -73,11 +76,26 @@ export class Stock {
   invalidate() {
     this.lastX = Infinity;
   }
-  place(model: Model, m: pc.Mat4, paint = 0xffffff, visible?: () => boolean) {
+  place(
+    model: Model,
+    m: pc.Mat4,
+    paint = 0xffffff,
+    visible?: () => boolean,
+    attach?: (set: (pose: pc.Mat4) => void) => void,
+  ) {
     let group = this.byKey.get(model.key);
     if (!group) this.byKey.set(model.key, (group = { model, list: [] }));
     const row = paintRow(paint);
     row.set(m.data);
+    if (attach) {
+      if (!model.sweep) throw Error('Missing swept extent for ' + model.key);
+      const stream = group;
+      attach((pose) => {
+        row.set(pose.data);
+        stream.changed = true;
+        this.invalidate();
+      });
+    }
     group.list.push({
       row,
       bounds: new pc.BoundingBox(),
@@ -125,6 +143,11 @@ export class Stock {
           bounds: new pc.BoundingBox(),
           tris: geo.idx.length / 3,
         });
+      }
+      if (group.model.sweep) {
+        const r = group.model.sweep;
+        size.center.set(0, 0, 0);
+        size.halfExtents.set(r, r, r);
       }
       if (group.model.current) {
         const [x, y, z] = group.model.current;
@@ -190,12 +213,11 @@ export class Stock {
     this.lastX = x;
     this.lastY = y;
     this.lastZ = z;
-    for (const {
-      group: { model, list },
-      lod,
-    } of this.streams) {
+    for (const { group, lod } of this.streams) {
+      const { model, list } = group;
       const limit = (Math.min(far, model.range ?? Infinity) + model.radius + 1) ** 2;
-      let dirty = false;
+      let dirty = group.changed === true;
+      if (dirty) group.changed = false;
       for (let i = 0; i < list.length; i++) {
         const p = list[i],
           d2 = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2;

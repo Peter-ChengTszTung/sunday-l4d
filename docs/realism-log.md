@@ -470,3 +470,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The four mapped dead steam engines now have individual road numbers, cast fronts, cab and superstructure, pipework, spoked drivers, counterweights and side rods. The chimney clears the slab and the wheel flanges sit at the same rail datum as the adjacent wagons.
 - tanks0 vs shed1/2 and iron1–4 showed the open ends of the curved cab roof. Capped the ends, added ventilation louvers and enclosed the underside. Brought the distance variant down from 12,154 to 8,190 triangles. Typecheck and 4,035 prop placements passed. The three torch-lit yardperf runs reported 59.89–60.02 fps, 5.71–6.92 ms mean GPU and no frames over 25 ms (120 samples each).
 
+
+## 11:39 UTC · Working controls and vapour
+
+- Connected Stock pivots to existing objective IDs and paired quest state. Thirteen control designs cover 58 placed mechanisms including every split switch, with sampled partial travel, reset, a grounded illuminated signal and translated plaques. The big wheel, cap chain, slotted interlocks and fuel-counter rollers are generated geometry. The pump marquee now has rear brackets.
+- Replaced flat lavender fog discs with a lit, advected spray using the same procedural turbulence and light sampler as the other plumes, retaining nozzle anchors and per-room lift bounds. Added a wet film with an irregular edge for the leaking flanges.
+- Inspected switch0 / switch1, switchstage, throw1, pump0 / pump1, fuels, hydroThrow, plates-zh, power0 / vaporA, vaporSeq and runoff. In the last three lamp-on views the 90-frame samples yielded 59.74–60.00 fps and 5.77–5.99 ms GPU. Frame captures of the full throw use a stepped viewer preview. Runtime still takes states from the existing game.
+- Typecheck, translations, 704 models, 4,097 placement checks, light grids, ch3 draw order and chapter 5 progression passed. New check:controls covered 3,686 positions and 6.38 million transformed vertex samples including both levels of detail and return to rest.
+

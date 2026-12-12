@@ -13,12 +13,7 @@ export const cloudAttribs = {
   aCentre: pc.SEMANTIC_ATTR14,
   aTint: pc.SEMANTIC_ATTR15,
 };
-export const cloudVS = /* glsl */ `
-attribute vec3 aPosition;
-attribute vec4 aShape;
-attribute vec4 aFlow;
-attribute vec4 aCentre;
-attribute vec4 aTint;
+const plumeLight = /* glsl */ `
 uniform mat4 matrix_view;
 uniform mat4 matrix_projection;
 uniform sampler2D uLightMap;
@@ -35,8 +30,7 @@ varying vec2 q;
 varying vec2 wind;
 varying vec4 paint;
 varying vec4 motion;
-void main(){
- vec3 w=aCentre.xyz;
+vec3 cloudLight(vec3 w){
  float lv=clamp(floor((w.y+.01)/uLightLv.y),0.,uLightLv.x-1.);
  vec2 uv=w.xz*uLightScale;
  uv.x=clamp(uv.x,uLightLv.z,1./uLightLv.x-uLightLv.z)+lv/uLightLv.x;
@@ -46,6 +40,18 @@ void main(){
  float d=length(ray);
  float lamp=uTorchOn*smoothstep(.884,.996,dot(uTorchDir,ray)/max(d,.001))/(1.+.021*d*d);
  light+=vec3(.82,.763,.637)*lamp;
+ return light;
+}`;
+export const cloudVS = /* glsl */ `
+attribute vec3 aPosition;
+attribute vec4 aShape;
+attribute vec4 aFlow;
+attribute vec4 aCentre;
+attribute vec4 aTint;
+${plumeLight}
+void main(){
+ vec3 w=aCentre.xyz;
+ vec3 light=cloudLight(w);
  light=mix(light,vec3(1.),aFlow.z);
  q=aPosition.xy*2.;
  float angle=aShape.z;
@@ -62,7 +68,49 @@ void main(){
  gl_Position=matrix_projection*view;
 }`;
 
-const cloudFS = /* glsl */ `
+export const ventVS = /* glsl */ `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec4 aColor;
+attribute vec2 aUv;
+uniform float uTime;
+uniform vec3 uTint;
+uniform float uAlpha;
+${plumeLight}
+void main(){
+  float k=aNormal.z;
+  float age=fract(aUv.y+uTime*.134);
+  float h=aUv.x;
+  float steam=1.-smoothstep(1.94,3.35,h);
+  vec3 dir=aColor.rgb*2.-1.;
+  float phase=k*6.283;
+  // Directed jet gives way to buoyant eddies as each parcel slows.
+  // Horizontal drift follows one coherent wind, scaled back indoors.
+  float reach=min(.954-.437*steam,h*.67);
+  float path=(1.-exp(-8.3*age))*reach;
+  vec3 w=aPosition+dir*path;
+  w.y+=(h-dir.y*reach)*age*(.68+.32*age);
+  vec2 sway=vec2(sin(uTime*.75+phase),cos(uTime*.53+phase*1.72));
+  w.xz+=sway*(.024+age*.54)*min(1.,.25+.15*h)
+       +vec2(1.58,.63)*(age*age*min(1.,h*.26))
+       +vec2(cos(uTime*.64-3.56*age),sin(uTime*.73-4.47*age))*(age*.37);
+  vec4 view=matrix_view*vec4(w,1.);
+  q=aNormal.xy;
+  float turn=phase+(.35-k)*3.58*age;
+  vec2 a=vec2(cos(turn),sin(turn));
+  float r=(.164+1.365*sqrt(age))*(.813+.51*k)*min(1.,.41+h*.14);
+  view.xy+=mat2(a,vec2(-a.y,a.x))*(q*vec2(.931,1.105))*r;
+  wind=vec2(k*.784,fract(k*17.92));
+  float opacity=smoothstep(0.,.048,age)*(1.-smoothstep(.41,1.,age))*
+  smoothstep(.146,.78+.4*r,-view.z);
+  float haze=air(w);
+  vec3 reflected=mix(cloudLight(w),vec3(1.),.234);
+  vec3 vapor=reflected*uTint+vec3(.116,.088,.207)*(1.-smoothstep(.02,.31,age));
+  paint=vec4(mix(vapor,uFogCol,haze),uAlpha*opacity*(1.-haze*.62));
+  motion=vec4(age,0.,0.,0.);
+  gl_Position=matrix_projection*view;
+}`;
+export const cloudFS = /* glsl */ `
 uniform sampler2D uWeather;
 varying vec2 q;
 varying vec2 wind;

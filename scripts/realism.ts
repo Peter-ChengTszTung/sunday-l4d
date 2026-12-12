@@ -279,6 +279,22 @@ try {
           const pose = await page.eval(
             `({...__level.pose(),chapter:${ch},step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
           );
+          if (opt('stroke')) {
+            const range = numbers('stroke', '0,1');
+            for (let k = 0; k < range.length; k++) {
+              const position = range[k];
+              const target = await page.eval<Record<string, number>>(
+                '__level.control(' + position + ')',
+              );
+              await capture(v.id + '-' + k, {
+                ...(pose as Record<string, number>),
+                ...target,
+                position,
+              });
+            }
+            await page.eval('__level.control()');
+            continue;
+          }
           const timeline = opt('sequence') ? numbers('sequence', '0') : [];
           if (!timeline.length) await capture(v.id, pose);
           for (let i = 0; i < timeline.length; i++) {

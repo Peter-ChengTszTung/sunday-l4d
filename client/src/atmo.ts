@@ -658,8 +658,8 @@ function particles(
   return e;
 }
 
-// --------------------------------------------------------------- fog puffs
-/** Where a fog machine breathes out (proplooks.ts 'fogmachine'): the mouth of a nozzle, the unit way it points, how far the fog rises (m). */
+import { ventVS, cloudFS } from './realism/plume';
+/** Mouth, unit axis and available lift in metres for one fog emitter. */
 export interface FogSource {
   x: number;
   y: number;
@@ -669,44 +669,9 @@ export interface FogSource {
   dz: number;
   rise: number;
 }
-/** Puffs per nozzle, and the seconds one lives: out of the bell, then slowly up, swelling and thinning. */
-const PUFFS = 9,
-  PUFF_LIFE = 7.5;
-// All of it runs in the vertex shader off `uTime`: every puff is one quad of a single static mesh, looping for ever.
-// aNormal = (corner.x, corner.y, seed); aUv = (rise in metres, phase); aColor.rgb = the nozzle's direction (packed).
-const puffVS = /* glsl */ `
-  attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; attribute vec2 aUv;
-  uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform vec3 view_position;
-  uniform float uTime; uniform vec2 uFogRange;
-  varying vec2 vQ; varying vec2 vA;
-  void main(void) {
-    float life = fract(uTime * ${(1 / PUFF_LIFE).toFixed(5)} + aUv.y), s = aNormal.z * 6.283, rise = aUv.x;
-    vec3 dir = aColor.rgb * 2.0 - 1.0;
-    // Blown out along the bell (it soon stalls), then up; a slow wander, and a lean down the wind as it climbs.
-    vec3 p = aPosition + dir * (0.9 * (1.0 - exp(-life * 6.0)));
-    p.y += rise * life * (0.6 + 0.4 * life);
-    float w = life * life * min(1.0, rise * 0.25);
-    p.xz += vec2(sin(uTime * 0.31 + s), cos(uTime * 0.23 + s * 1.7)) * (0.25 + 0.75 * life) * 0.45
-          + vec2(1.5, 0.6) * w;
-    float r = mix(0.2, 1.25, sqrt(life)) * (0.8 + 0.4 * aNormal.z) * min(1.0, 0.45 + rise * 0.1);
-    float dist = distance(p, view_position);
-    float f = clamp((dist - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-    // In quickly, out slowly; thinner (not gone) in the far fog; nothing in the camera's face.
-    vA = vec2(smoothstep(0.0, 0.07, life) * (1.0 - smoothstep(0.5, 1.0, life)) * (1.0 - 0.5 * f)
-              * smoothstep(0.5, 2.5, dist), f);
-    vQ = aNormal.xy;
-    vec4 v = matrix_view * vec4(p, 1.0);
-    v.xy += aNormal.xy * r;
-    gl_Position = matrix_projection * v;
-  }`;
-const puffFS = /* glsl */ `
-  varying vec2 vQ; varying vec2 vA; uniform vec3 uTint; uniform vec3 uFogCol; uniform float uAlpha;
-  void main(void) {
-    float r = length(vQ), core = step(r, 0.52);
-    // A flat paler heart inside a soft rim: drawn, not blurred.
-    vec3 c = mix(uTint * (0.86 + 0.14 * core), uFogCol, vA.y * 0.3);
-    gl_FragColor = vec4(c, uAlpha * vA.x * (1.0 - smoothstep(0.6, 1.0, r)) * (0.72 + 0.28 * core));
-  }`;
+// aNormal.xy is the billboard corner, aNormal.z the eddy seed.
+// aUv carries lift and phase. aColor carries the packed jet direction.
+const PUFFS = 19;
 /** Every fog machine's plume as one mesh and one blended draw, animated on the GPU. */
 function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
   const g = newGeo();
@@ -746,13 +711,13 @@ function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
         aColor: pc.SEMANTIC_COLOR,
         aUv: pc.SEMANTIC_TEXCOORD0,
       },
-      vertexGLSL: puffVS,
-      fragmentGLSL: puffFS,
+      vertexGLSL: ventVS,
+      fragmentGLSL: cloudFS,
     }),
   );
-  // Lavender, a little under full brightness at night so it reads as lit fog and not as neon.
-  m.setParameter('uTint', mul(rgb(0xb79be0), 1 - 0.14 * ctx.night));
-  m.setParameter('uAlpha', 0.44);
+  m.setParameter('uTint', rgb(0xbdb0cf));
+  m.setParameter('uAlpha', 0.72);
+  m.setParameter('uFogOn', 1);
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
   m.cull = pc.CULLFACE_NONE;

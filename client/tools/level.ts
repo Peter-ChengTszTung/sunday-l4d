@@ -101,6 +101,7 @@ let picked: PickInfo | null = null;
 /** Storey for the minimap and the cutaway: -1 follows the camera, else fixed. */
 let storeyChoice = -1;
 let time = 0;
+let previewHandle: { id: number; position: number } | undefined;
 
 // ------------------------------------------------------------------ toggles
 /** A two-state button: the `on` class follows the value. */
@@ -688,6 +689,7 @@ function loadSiteDemo(themeCh = 4): void {
 // -------------------------------------------------------------------- steps
 /** Show the map as it stands when quest step `i` begins: its items and objective marker, the doors, the vehicles. */
 function setStep(i: number, instant = true): void {
+  previewHandle = undefined;
   const steps = L.def.steps;
   step = Math.max(0, Math.min(steps.length - 1, i | 0));
   world.setStep(step);
@@ -1049,6 +1051,15 @@ app.on('update', (dt: number) => {
   // The culling answers for an eye in the fog, under the ceilings: with either gone (or switched off here), draw
   // everything. An eye off the map's storeys is told the same by cull.ts itself.
   drawAll = !culling.get() || !fog.get() || cutY < Infinity;
+  if (previewHandle) {
+    const { id, position } = previewHandle;
+    world.setControl(
+      id,
+      position,
+      position === 1 ? 0x4dce90 : position === 0 ? 0xde4522 : 0xedab47,
+      true,
+    );
+  }
   world.update(time, dt, x, y, z, drawAll, camera);
   traps.update(time, dt, x, y, z);
   pieces.update(time, dt, step, false);
@@ -1170,6 +1181,24 @@ const api = {
     load(id, atStep);
     await settle();
     return api.stats();
+  },
+  /** Lock the nearest quest handle to a known point along its stroke. */
+  async control(position?: number) {
+    if (position == null) {
+      if (previewHandle) world.setControl(previewHandle.id, 0, undefined, true);
+      previewHandle = undefined;
+      await settle();
+      return;
+    }
+    const d = (p: { x: number; y: number; z: number }) =>
+      Math.hypot(p.x - fly.x, p.y + 1.112 - fly.y, p.z - fly.z);
+    const p = L.def.pickups.filter((p) => p.kind === 'obj').sort((a, b) => d(a) - d(b))[0];
+    if (!p || d(p) > 9) throw Error('No machine within nine metres');
+    const i = L.def.steps.findIndex((s) => s.target === p.id || s.pair?.includes(p.id));
+    if (i >= 0 && step !== i) setStep(i);
+    previewHandle = { id: p.id, position };
+    await settle();
+    return { target: p.id, label: p.label, step: i };
   },
   /** Set the animation clock for renders made with an externally paused app. */
   async atTime(t: number) {

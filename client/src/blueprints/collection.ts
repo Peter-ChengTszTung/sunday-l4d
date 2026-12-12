@@ -62,9 +62,13 @@ import { shark, skate, school, branching, environments, outcrops } from './shoal
 import { silos, storage, diameters } from './reservoirs';
 import { lines, cisterns, liquids } from './cisterns';
 import { engines, roundhouse } from './colliery';
+import { switches, switchPaint, interlocks } from './switchgear';
+import { pipelines, counters, valves, loader } from './piping';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    pipelines(p) ||
+    interlocks(p) ||
     roundhouse(p) ||
     liquids(p) ||
     storage(p) ||
@@ -124,6 +128,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...valves, loader, ...counters].map((m, i) =>
+    view(
+      m.complete,
+      [0x496764, 0x6b5877, 0x9b3524, 0x9a3826, 0xac7830, 0x8c3529][i],
+      3.19,
+      0.865,
+      0.373,
+      0.297,
+    ),
+  ),
+  ...switches.map((m, i) => view(m.complete, switchPaint[i], 3.102, 0.964, 0.371, 0.219)),
   ...engines.map((bp, i) =>
     view(bp, [0x484445, 0x452a26, 0x244d34, 0x38352e][i], 12.712, 1.952, 1.127, 0.155),
   ),

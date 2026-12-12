@@ -37,6 +37,7 @@ export const inkplate = {
   mountain: 60,
   emergency: 61,
   safety: 62,
+  operation: 63,
   notice: 16,
   file: 17,
   postcard: 18,
@@ -53,6 +54,16 @@ export function printed(cell: number, u: number, v: number): Paint {
     cell < 16 || (cell >= 24 && cell <= 28) ? M.display : M.imprint,
   ];
 }
+export const operations = [
+  'LOWER BRIDGE',
+  'HANDBRAKE',
+  'DOOR RELEASE',
+  'MAIN SWITCH',
+  'IGNITION',
+  'INTERLOCK',
+  'PUMP 4',
+  'MORNING BELL',
+] as const;
 export function imprint(
   f: Forge,
   cell: number,

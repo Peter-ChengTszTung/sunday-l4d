@@ -190,46 +190,6 @@ export function drawPropLook(
   };
 
   switch (p.look) {
-    // A forecourt fuel pump on its island: cabinet, a display each side, nozzle and hose on one flank, a sign on top.
-    case 'pump': {
-      // On a 'gen' or a 'terminal': the cabinet stands to that type's gameplay height (PROP_TOP: 1.4 / 1.93), the
-      // same pump either way, the taller one with a longer lower door.
-      if (p.type !== 'gen' && p.type !== 'terminal') return false;
-      const c = col ?? 0xe8413c,
-        top = p.type === 'terminal' ? 1.93 : 1.4,
-        u = top - 1.4; // what sits in the head of the cabinet rides up by this
-      // Over more than one tile it is a row of pumps on one island, a pump a tile, the island along the long side
-      // and the displays facing the lanes either side of it.
-      const n = Math.max(1, Math.round(len / T));
-      if (p.w !== p.d) yaw = p.w > p.d ? 0 : Math.PI / 2;
-      B(0xa9a6ba, 0, 0.08, 0, len - 0.5, 0.16, 1.0, 'box');
-      for (let i = 0; i < n; i++) {
-        sub = trs((i - (n - 1) / 2) * (len / n), 0, 0);
-        B(c, 0, (top + 0.16) / 2, 0, 0.95, top - 0.16, 0.6, 'box', 0.03);
-        B(tone(c, 0.72), 0, 0.25, 0, 0.97, 0.18, 0.62);
-        B(CREAM, 0, 1.14 + u, 0, 0.97, 0.4, 0.62);
-        for (const s of [-1, 1]) {
-          B(DK, 0, 1.14 + u, s * 0.315, 0.66, 0.26, 0.02);
-          B(0x6cf0c2, -0.08, 1.2 + u, s * 0.33, 0.4, 0.07, 0.02);
-          B(0xffd43b, -0.08, 1.09 + u, s * 0.33, 0.4, 0.07, 0.02);
-          B(CREAM, 0, 0.64 + u / 2, s * 0.305, 0.52, 0.3 + u, 0.02);
-          B(c, 0, 0.64 + u / 2, s * 0.31, 0.3, 0.1, 0.02);
-        }
-        // The flank: holster, the nozzle hung in it (handle down, spout up into the boot), a looping hose.
-        B(DK, 0.5, 1.0 + u, 0, 0.08, 0.4, 0.24, 'box', 0.015);
-        rod(0x54506e, [0.575, 1.12 + u, 0], [0.63, 0.8 + u, 0], 0.045, 'smooth');
-        rod(STEEL, [0.575, 1.1 + u, 0], [0.55, 1.26 + u, 0], 0.028);
-        rod(DK, [0.63, 0.82 + u, 0], [0.67, 0.34, 0.1], 0.03);
-        rod(DK, [0.67, 0.34, 0.1], [0.6, 0.3, 0.26], 0.03);
-        rod(DK, [0.6, 0.3, 0.26], [0.47, 0.62, 0.22], 0.03);
-        // The sign over it, on two short posts (thin: see-through, like a beacon's pole).
-        for (const s of [-1, 1]) rod(DK, [s * 0.36, top, 0], [s * 0.36, top + 0.28, 0], 0.035);
-        B(CREAM, 0, top + 0.42, 0, 1.1, 0.34, 0.14, 'box');
-        B(c, 0, top + 0.33, 0, 1.12, 0.1, 0.16);
-        B(c, -0.3, top + 0.48, 0, 0.2, 0.13, 0.16);
-      }
-      return true;
-    }
     // A "Sweet Dreams Night" fog unit: a squat lilac machine on a skid, a tank across its back, a bell nozzle
     // rising forward out of it, vents and a dial on the front.
     case 'fogmachine': {
@@ -303,43 +263,6 @@ export function drawPropLook(
           fog.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
         }
       }
-      return true;
-    }
-    // A locomotive's fuel filler on a short standpipe: an open funnel neck, its cap on a chain, a crank, a hose.
-    case 'filler': {
-      if (p.type !== 'valve') return false;
-      const red = col ?? 0xe8413c;
-      B(0x54506e, 0, 0.05, 0, 0.8, 0.1, 0.8, 'box');
-      b.add(cyl, STEEL, at(trs(0, 0.525, 0, 0, 0, 0, 0.12, 0.85, 0.12)), 'smooth', 0.02);
-      b.add(cyl, 0x6f7388, at(trs(0, 0.93, 0, 0, 0, 0, 0.16, 0.1, 0.16)), 'none');
-      rod(STEEL, [0, 0.9, 0], [0, 1.17, -0.2], 0.13, 'smooth', 0.02);
-      b.add(bell, red, at(span(bell, [0, 1.13, -0.17], [0, 1.41, -0.38], 0.3)), 'smooth', 0.025);
-      rod(DK, [0, 1.39, -0.365], [0, 1.415, -0.385], 0.255);
-      // Cap on its chain (left), "DIESEL" plate on the post.
-      rod(DK, [-0.12, 1.02, -0.04], [-0.3, 0.7, 0], 0.012);
-      b.add(cyl, 0xffd43b, at(trs(-0.31, 0.66, 0, 0, 0, 0.5, 0.11, 0.06, 0.11)), 'smooth', 0.015);
-      B(0xffd43b, 0, 0.5, -0.135, 0.3, 0.24, 0.03, 'box', 0.015);
-      B(DK, 0, 0.5, -0.155, 0.2, 0.05, 0.012);
-      // Crank (right): hub, arm, a red grip.
-      b.add(
-        cyl,
-        0x54506e,
-        at(trs(0.17, 0.62, 0, 0, 0, Math.PI / 2, 0.1, 0.14, 0.1)),
-        'smooth',
-        0.015,
-      );
-      bar(DK, [0.27, 0.62, 0], [0.27, 0.92, 0.14], 0.05);
-      b.add(
-        cyl,
-        red,
-        at(trs(0.4, 0.92, 0.14, 0, 0, Math.PI / 2, 0.045, 0.26, 0.045)),
-        'smooth',
-        0.015,
-      );
-      // Hose off the back of the post, down and away along the ground to a brass coupling.
-      rod(DK, [0, 0.42, 0.08], [0, 0.1, 0.5], 0.045, 'smooth');
-      rod(DK, [0, 0.1, 0.5], [0.16, 0.06, 0.86], 0.045, 'smooth');
-      rod(0xc9a04a, [0.16, 0.06, 0.84], [0.19, 0.06, 0.92], 0.06);
       return true;
     }
     // A vehicle's ignition panel on a post: a key in its switch (with a red fob), a green start button, a gauge.
@@ -1957,67 +1880,6 @@ export function drawPropLook(
         'smooth',
         0.015,
       );
-      return true;
-    }
-    // A leaking valve: the valve as it is, with a split flange a little way along its pipe, a lavender stain down the
-    // pipe's side, a drip and a small puddle, and a wisp of the fog leaking up out of the split (the world keeps it low).
-    case 'leak': {
-      if (p.type !== 'valve') return false;
-      const LAV = 0xc9a8ff;
-      b.add(cyl, STEEL, at(trs(0, 0.6, 0, Math.PI / 2, 0, 0, 0.35, 1.9, 0.35)), 'smooth');
-      C(0xff6b6b, 0, 1.25, 0, 0.55, 0.08, 'none');
-      C(STEEL, 0, 1.0, 0, 0.08, 0.5, 'none');
-      for (const dz of [-0.07, 0.07])
-        b.add(
-          cyl,
-          0x6f7388,
-          at(trs(0, 0.6, 0.45 + dz, Math.PI / 2, 0, 0, 0.43, 0.08, 0.43)),
-          'smooth',
-          0.015,
-        );
-      b.add(cyl, DK, at(trs(0, 0.6, 0.45, Math.PI / 2, 0, 0, 0.355, 0.06, 0.355)), 'none');
-      E(LAV, 0.3, 0.48, 0.45, 0.09, 0.3, 0.14, 'none');
-      E(LAV, -0.05, 0.93, 0.45, 0.16, 0.05, 0.1, 'none');
-      rod(LAV, [0.24, 0.3, 0.45], [0.24, 0.05, 0.45], 0.02);
-      E(LAV, 0.24, 0.16, 0.45, 0.035, 0.05, 0.035, 'none');
-      b.add(cyl, LAV, at(trs(0.3, 0.012, 0.5, 0, 0.4, 0, 0.5, 0.02, 0.34)), 'none');
-      if (fog) {
-        const m = at(trs(0, 1.0, 0.45)).getTranslation(),
-          v = at(trs(0.25, 1.9, 0.75))
-            .getTranslation()
-            .sub(m)
-            .normalize();
-        fog.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
-      }
-      return true;
-    }
-    // A big red button: the lever's pedestal with a sloping yellow top plate in black chevrons, one very large red dome
-    // on a dark collar, its clear guard flipped up behind it, a white-on-red plate on the front (the open side, or `rot`).
-    case 'redbutton': {
-      if (p.type !== 'lever') return false;
-      faceOut();
-      const c = col ?? 0x6f7f9a,
-        RED = 0xe03131,
-        P = trs(0, 1.17, 0, -0.35, 0, 0),
-        on = (m: pc.Mat4) => at(P.clone().mul(m));
-      B(0x3a3554, 0, 0.05, 0, 0.94, 0.1, 0.64);
-      B(c, 0, 0.6, 0, 0.9, 1.0, 0.6, 'box');
-      B(c, 0, 1.14, 0.13, 0.86, 0.14, 0.3);
-      b.add(cube, 0xffd43b, on(trs(0, 0, 0, 0, 0, 0, 0.9, 0.06, 0.66)), 'box', 0.02);
-      for (const s of [-1, 1])
-        for (let i = -1; i <= 1; i++)
-          b.add(
-            cube,
-            DK,
-            on(trs(s * 0.36, 0.034, i * 0.2, 0, s * 0.6, 0, 0.06, 0.012, 0.2)),
-            'none',
-          );
-      b.add(cyl, DK, on(trs(0, 0.06, -0.02, 0, 0, 0, 0.23, 0.07, 0.23)), 'smooth', 0.015);
-      b.add(ball, RED, on(trs(0, 0.11, -0.02, 0, 0, 0, 0.2, 0.14, 0.2)), 'smooth', 0.015);
-      b.add(ball, 0xff6b6b, on(trs(-0.05, 0.2, -0.06, 0, 0, 0, 0.08, 0.035, 0.08)), 'none');
-      b.add(cube, 0xbfe6ff, on(trs(0, 0.25, 0.27, -0.2, 0, 0, 0.52, 0.46, 0.02)), 'box', 0.012);
-      B(tone(RED, 0.6), 0, 0.72, -0.306, 0.74, 0.24, 0.012);
-      kit?.sign('LOWER BRIDGE', at(trs(0, 0.72, -0.314, 0, Math.PI, 0)), 0.7, 0.2, 0xffffff, RED);
       return true;
     }
     // Logs. A stack: a pyramid of logs lying along the footprint, pale round ends showing, between four stakes, two

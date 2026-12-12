@@ -4,7 +4,7 @@ import { movie } from './picturehouse';
 // program. Coordinates are in the live area of a label (240 x 240)
 // or an equipment screen (496 x 240). Colours are display encoded.
 import { t } from '../i18n';
-import { inkplate } from './imprint';
+import { inkplate, operations } from './imprint';
 import { hash2 } from '../../../shared/level';
 const { sin, cos, PI, exp, pow } = Math;
 type Context = CanvasRenderingContext2D;
@@ -484,6 +484,25 @@ export function press() {
   for (let i = inkplate.quarantine; i <= inkplate.mountain; i++) cell(i, broadside);
   cell(inkplate.emergency, plates);
   cell(inkplate.safety, plates);
+  cell(inkplate.operation, (p) => {
+    const h = 240 / operations.length;
+    operations.forEach((label, i) => {
+      const safety = i < 3;
+      p.fill(safety ? '#9c3025' : i === 6 ? '#e3af45' : '#263938', 0, i * h, 240, h);
+      p.text(
+        label,
+        i === 6 ? dark : cream,
+        120,
+        (i + 0.537) * h,
+        21,
+        214,
+        'center',
+        'sans-serif',
+        720,
+      );
+      for (let x of [5, 235]) p.oval('#988976', x, i * h + h * 0.5, 2.2, 2.2);
+    });
+  });
   cell(inkplate.address, (p) => {
     p.fill('#e8dfc7');
     for (let i = 0; i < 16; i++) {

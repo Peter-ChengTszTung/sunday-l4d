@@ -1,3 +1,4 @@
+import { Actuation } from './realism/actuation';
 import { habitatFor } from './blueprints/shoal';
 import { glazing } from './realism/partitions';
 import { house } from './realism/lookingglass';
@@ -417,6 +418,7 @@ function wakeUpPaint(fw: number, fh: number): SignPaint {
 export interface PickupView {
   def: Pickup;
   light?: pc.Entity;
+  indicator?: number;
   taken: boolean;
   shown: boolean;
 }
@@ -442,6 +444,7 @@ export interface World {
    */
   breakDoor(doorId: number, burstId: number): void;
   setTaken(id: number, taken: boolean): void;
+  setControl(id: number, position: number, indicator?: number, instant?: boolean): void;
   /** Shows the active step's items / objective marker. */
   setStep(step: number): void;
   /** The step last given to `setStep` (-1 before the first): ch5view.ts reads it for a split's switches and a carry's delivery area. */
@@ -722,9 +725,12 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
   const glass = glazing();
   const placement = placementFor(stock, ctx, areaAt, caps);
+  const actions = new Actuation();
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
     storeyOfY(y, S.levels) * WH + Math.floor(z / T) * W + Math.floor(x / T);
+  const objectIds = new Map<number, number>();
+  for (const p of def.pickups) if (p.kind === 'obj') objectIds.set(tileID(p.x, p.y, p.z), p.id);
   for (const p of def.props)
     if (!built.noses.has(p) && !vehicle(stock, p))
       drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
@@ -850,12 +856,40 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         cz - 0.81 * Math.sin(a) - 0.464 * Math.cos(a),
       ]);
     }
-    if (setPiece(place)) return;
-    // Standing in for something else (Prop.look): drawn by proplooks.ts, in this same batch.
+    const address = tileID(cx, place.y, cz);
+    const control = objectIds.get(address);
+    if (control !== undefined) place.link = (v) => actions.attach(control, v);
     const fog0 = fogSources.length;
+    const claimed = setPiece(place);
+    if (claimed) {
+      if (place.exhaust) {
+        const a = place.yaw;
+        const point = ([x, y, z]: [number, number, number]) =>
+          new pc.Vec3(
+            cx + x * Math.cos(a) + z * Math.sin(a),
+            place.y + y,
+            cz + z * Math.cos(a) - x * Math.sin(a),
+          );
+        const [from, to] = place.exhaust;
+        const m = point(from),
+          v = point(to).sub(m).normalize();
+        fogSources.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
+      }
+      if (place.lamp) {
+        const [x, z] = place.lamp,
+          a = place.yaw;
+        lightFoot.set(address, [
+          cx + x * Math.cos(a) + z * Math.sin(a),
+          cz + z * Math.cos(a) - x * Math.sin(a),
+        ]);
+      }
+      if (fog0 === fogSources.length) return;
+    }
+    // Both generated and inherited nozzle mounts use the same ceiling limit.
     if (
-      p.look &&
-      drawPropLook(b, p, def.props, fogSources, (x, z) => !isWall(x, z, p.lv ?? 0), lookKit)
+      claimed ||
+      (p.look &&
+        drawPropLook(b, p, def.props, fogSources, (x, z) => !isWall(x, z, p.lv ?? 0), lookKit))
     ) {
       // A fog machine's plume climbs well over the rooftops in the open; under a roof or a slab it stops short of that.
       const lv = p.lv ?? 0,
@@ -864,7 +898,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         roofed =
           isIndoor(floorOf(tx, tz, lv)) ||
           (lv + 1 < def.levels && floorOf(tx, tz, lv + 1) !== F.NONE);
-      const isBlueprint = p.look.endsWith('_kit');
+      const isBlueprint = p.look?.endsWith('_kit');
       for (let i = fog0; i < fogSources.length; i++) {
         const cap = roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6;
         fogSources[i].rise = isBlueprint
@@ -1171,21 +1205,11 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         b.add(cube, 0x2b2540, at(trs(0, 0.85, -0.66, 0, 0, 0, 1.0, 0.6, 0.04)), 'none');
         b.add(cyl, 0x5a5670, at(trs(0.5, 1.6, 0.3, 0, 0, 0, 0.12, 0.5, 0.12)), 'smooth');
         break;
-      case 'lever':
-        b.add(cube, 0x6f7f9a, at(trs(0, 0.7, 0, 0, 0, 0, 0.9, 1.4, 0.6)));
-        b.add(cyl, 0xff6b6b, at(trs(0, 1.6, -0.1, 0.5, 0, 0, 0.07, 0.8, 0.07)), 'none');
-        b.add(ball, 0x2b2540, at(trs(0, 1.95, -0.3, 0, 0, 0, 0.14)), 'none');
-        break;
       case 'terminal':
         // (`color` paints the casing; the screen stays dark with its green glow.)
         b.add(cube, col ?? 0x6f7f9a, at(trs(0, 0.6, 0, 0, 0, 0, 1.3, 1.2, 0.9)));
         b.add(cube, 0x2b2540, at(trs(0, 1.55, 0.15, -0.3, 0, 0, 1.1, 0.75, 0.12)));
         b.add(cube, 0x6cf0c2, at(trs(0, 1.55, 0.08, -0.3, 0, 0, 0.9, 0.58, 0.02)), 'none');
-        break;
-      case 'valve':
-        b.add(cyl, 0x8f93a8, at(trs(0, 0.6, 0, Math.PI / 2, 0, 0, 0.35, 1.9, 0.35)), 'smooth');
-        b.add(cyl, 0xff6b6b, at(trs(0, 1.25, 0, 0, 0, 0, 0.55, 0.08, 0.55)), 'none');
-        b.add(cyl, 0x8f93a8, at(trs(0, 1.0, 0, 0, 0, 0, 0.08, 0.5, 0.08)), 'none');
         break;
       case 'battery':
         b.add(cube, 0x3b3a66, at(trs(0, 0.55, 0, 0, 0, 0, 1.4, 1.1, 1.0)));
@@ -2832,17 +2856,32 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     breakDoor(doorId) {
       sideDoors.set(doorId, true);
     },
+    setControl(id, position, indicator, instant) {
+      const p = pickups[id];
+      if (!p || p.def.kind !== 'obj') return;
+      actions.set(id, position, instant);
+      p.indicator = indicator;
+    },
     setTaken(id, taken) {
       const p = pickups[id];
       if (p) {
         if (p.taken !== taken) stock.invalidate();
         p.taken = taken;
+        if (p.def.kind === 'obj') actions.set(id, Number(taken));
       }
     },
     get step() {
       return shownStep;
     },
     setStep(step) {
+      for (let i = 0; i < def.steps.length; i++) {
+        const q = def.steps[i];
+        if (q.kind !== 'split' || !q.pair) continue;
+        for (const id of q.pair) {
+          actions.set(id, i < step ? 1 : 0, shownStep < 0);
+          if (pickups[id]) pickups[id].indicator = undefined;
+        }
+      }
       shownStep = step;
       const s = def.steps[step];
       activeObj = s?.kind === 'use' && s.target !== undefined ? s.target : -1;
@@ -2866,6 +2905,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       if (n) n.read = true;
     },
     update(t, dt, camX, camY, camZ, drawAll = false, view) {
+      actions.update(dt);
       sideDoors.update(dt);
       for (const v of rollers) v.update(dt);
       for (const v of bossPiles) {
@@ -2896,7 +2936,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       for (const p of pickups) {
         if (!p.light?.enabled) continue;
         const flash = Math.sin(t * (p.taken ? 14 : 4.62)) > 0.24;
-        setTint(p.light, p.taken ? (flash ? 0x6fe19d : 0x326048) : flash ? 0xff7940 : 0x8b341c);
+        setTint(
+          p.light,
+          p.indicator ?? (p.taken ? (flash ? 0x6fe19d : 0x326048) : flash ? 0xff7940 : 0x8b341c),
+        );
       }
       cull.update(camX, drawAll ? 1e6 : camY, camZ);
       mirrorHouse?.update(view);
