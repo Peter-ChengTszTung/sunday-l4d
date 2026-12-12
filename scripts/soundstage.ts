@@ -22,6 +22,7 @@ export async function soundstage(
   await p.call(`await t.clear('all');await t.god(true);await t.freeze(true);await t.tp('29,29');
    await frames(28);Object.assign(m,{yaw:0,pitch:-.136});`);
   await p.until('window.__audio?.sanitizer && __audio.state==="running"', 'audio safeguards');
+  if (which === 'guard') return guard(p, dir);
   const output = join(dir, 'master');
   await listenAtOutput(page);
   const table = WEAPONS.map((w) => w.id);
@@ -169,6 +170,21 @@ function section(which: string) {
       await cue('landing',.8,()=>s.land(7.34,false));
       await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
       `;
+    case 'radio':
+      return `
+      for(const strip of ['environment','music','interface','effects'])s.mix.set(strip,0);
+      s.radioEnd(false);await cue('wait',.86);
+      await cue('dot',4.23,()=>s.radioLine('dot',4.23,'Incoming. They are coming from below!'));
+      await cue('team',3.25,()=>s.radioLine('team',3.25,'收到。別出聲！'));
+      await cue('voice',4.87,()=>s.radioLine('voice',4.87,'Everything will be fine... Take a rest.'));
+      await cue('disengage',1.72,()=>s.radioEnd());
+      await cue('interrupt',.69,()=>s.radioLine('dot',5.2,'Back here, I think I found something!'));
+      await cue('abort',1.22,()=>s.radioEnd(false));
+      if(s.line!==null)throw Error('radio stuck on air');
+      s.mix.set('radio',0);
+      await cue('mute',2.07,()=>s.radioLine('team',2.2,'Somebody help!'));
+      s.radioEnd(false);
+      `;
     case 'fields':
       return `
       // Compare the diffuse palettes without testing-room fixtures.
@@ -301,4 +317,57 @@ function section(which: string) {
     default:
       throw Error('Unknown sound review ' + which);
   }
+}
+
+async function guard(p: Player, dir: string) {
+  const report = await p.call(`
+    const s=g.sound, a=window.__audio;
+    const baseline={guards:s.guards.length,routes:s.mix.inputs.length};
+    const logs=[];
+    const check=async(name)=>{
+      await wait(360);
+      const x=new Float32Array(s.taps.post.fftSize);
+      s.wayfind();
+      let max=0;
+      for(let i=0;i<15;i++){
+        await wait(14);s.taps.post.getFloatTimeDomainData(x);
+        for(const v of x)max=Math.max(max,Math.abs(v));
+      }
+      logs.push({name,max,ctx:a.state,nonFinite:a.nonFinite,trips:a.trips,rebuilds:a.rebuilds,last:a.lastTrip?.bus});
+      if(!a.sanitizer || a.state!=='running' || s.mix.inputs.length!==baseline.routes ||
+        s.guards.length!==baseline.guards || !s.guards.every(g=>g.node) ||
+        !Number.isFinite(max) || max<.0001 || max>1)throw Error('silent or damaged chain '+JSON.stringify(logs));
+    };
+    await check('before');
+    for(const bus of ['voice','ui','muffle','limiter']){
+      const bad=a.nonFinite, start=a.rebuilds, trips=a.trips;
+      const context=s.ctx, bank=s.bank;
+      a.poison(bus);
+      await wait(1125);
+      a.check();
+      await wait(320);
+      if(bus==='voice'||bus==='ui'){
+        if(a.nonFinite<=bad || a.rebuilds!==start || a.trips<=trips)throw Error('unguarded '+bus+' '+JSON.stringify(a.snapshot()));
+      }
+      if(bus==='muffle'||bus==='limiter'){
+        if(a.rebuilds===start)throw Error('no recovery '+bus+' '+JSON.stringify(a.snapshot()));
+        if(context!==s.ctx && (context.state!=='closed'|| !bank.ready))throw Error('resources not retired');
+      }
+      await check(bus);
+      if(bus==='muffle')await wait(520); // beyond the rebuild backoff
+    }
+    s.radioLine('team',4,'A. B. C.');
+    s.mix.set('music',.29);
+    const context=s.ctx, bank=s.bank;
+    if(a.heal(true)!=='context')throw Error('could not replace context');
+    await check('new context');
+    if(s.line!==null || context===s.ctx||context.state!=='closed'||!bank.ready||s.mix.levels.music!==.29)throw Error('unclean replacement');
+    const current=s.ctx;
+    if(a.heal(false)!=='graph')throw Error('could not replace graph');
+    await check('new graph');
+    if(s.ctx!==current)throw Error('unexpected context');
+    return {baseline,logs,snapshot:a.snapshot()};
+  `);
+  writeFileSync(join(dir, 'guard.json'), JSON.stringify(report, null, 2));
+  console.log(report);
 }

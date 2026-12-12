@@ -585,3 +585,105 @@ export function voice(id: Call): Recipe {
     },
   };
 }
+
+/** Broken, unintelligible speech under the subtitles. A take is one breath
+ * group. Shape a single continuous vocal tract across the whole group to
+ * keep pitch inflections and the transitions between vowels connected. */
+export type Dispatch = 'dot' | 'team' | 'voice';
+export function transmission(id: Dispatch): Recipe {
+  const dot = id === 'dot',
+    deep = id === 'voice';
+  const seconds = deep ? 1.118 : dot ? 0.841 : 0.712;
+  return {
+    name: 'dispatch/' + id,
+    seconds,
+    variants: 6,
+    bass: 178,
+    drive: 1.54,
+    render(t, variant) {
+      const stressed = variant % 3;
+      const skin: Texture = {
+        rough: deep ? 0.428 : dot ? 0.069 : 0.217,
+        length: deep ? 0.906 : dot ? 1.11 : 1.013,
+        pitch: 1,
+        wobble: deep ? 5.97 : 10,
+        vibrato: deep ? 0.055 : 0.013,
+        wet: 0.033,
+      };
+      const n = (deep ? 3 : 4) + (variant % 2);
+      const f = deep ? 102 : dot ? 193 : 144;
+      const seg = Array.from(
+        { length: n },
+        (_, i) => t.range(0.657, 1.191) * (i === stressed ? 1.52 : 1),
+      );
+      const length = seg.reduce((a, b) => a + b);
+      let front = t.range(0.24, 0.9),
+        u = 0,
+        f0 = f;
+      const shape: Shape[] = [[0, 0, f, 0.09, front, 0.71]];
+      for (let i = 0; i < n; i++) {
+        const d = seg[i] / length;
+        const a = t.range(0.16, 0.89),
+          b = t.range(0.038, 0.973);
+        const end = i === n - 1,
+          accent = i === stressed;
+        const p = f * (end ? (variant === 4 ? 1.17 : 0.85) : accent ? 1.19 : t.range(0.913, 1.063));
+        const pressure = accent ? 0.97 : t.range(0.55, 0.81);
+        const stop = i === 0 || t.random() < 0.4;
+        const time = u * seconds,
+          s = d * seconds;
+        if (stop || t.random() < 0.38) {
+          const air = t.random() < 0.42;
+          const corner = air ? t.range(3514, 5702) : t.range(1047, 2689);
+          t.dust(
+            time,
+            air ? s * 0.45 : 0.021,
+            air ? 0.3 : 0.224,
+            corner,
+            1.43,
+            air ? 0.014 : 0.001,
+            corner * 0.69,
+          );
+        }
+        shape.push(
+          [u + d * 0.133, stop ? 0.038 : 0.29, f0, 0.14, front, stop ? 0.78 : 0.26],
+          [u + d * 0.31, pressure * 0.88, lerp(f0, p, 0.67), a * 0.67, lerp(front, b, 0.72), 0.26],
+          [u + d * 0.55, pressure, p, a, b, 0.092],
+          [u + d * 0.791, pressure * 0.83, p * t.range(0.936, 1.05), a * 0.88, b, 0.153],
+          [u + d, end ? 0 : 0.22, p, 0.135, b, end ? 0.86 : 0.28],
+        );
+        front = b;
+        u += d;
+        f0 = p;
+      }
+      utter(t, 0, seconds, 1, skin, shape);
+    },
+  };
+}
+
+/** Find breaths near phrase boundaries in either locale. Playback time is
+ * still defined by the HUD. No string, speaker or cadence goes on the wire. */
+export function phrases(caption: string, length: number, voice: Dispatch) {
+  const parts = (caption.match(/[^,.;:!?。！？，；：…]+/gu) ?? [])
+    .map((p) => p.trim().length)
+    .filter(Boolean);
+  if (!parts.length) parts.push(1);
+  const slot = transmission(voice).seconds;
+  const out: { start: number; rate: number }[] = [];
+  const count = parts.reduce((a, b) => a + b, 0);
+  let elapsed = 0,
+    next = 0.135;
+  for (const size of parts) {
+    elapsed += size;
+    const end = (elapsed / count) * length;
+    while (end - next > slot * 0.566) {
+      const space = end - next;
+      const fit = clip(space / (space > slot * 1.62 ? 2 : 1) / slot, 0.85, 1.11);
+      const span = slot * fit;
+      out.push({ start: next, rate: 1 / fit });
+      next += span + 0.028;
+    }
+    if (next > end - slot * 0.36) next = max(end + 0.121, next + 0.044);
+  }
+  return out;
+}

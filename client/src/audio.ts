@@ -10,7 +10,7 @@
 // NaN safety (players lost ALL sound mid-game: one NaN/Inf sample latches a shared IIR filter or the limiter at NaN
 // forever). Every input to a SHARED stateful node passes a sanitizer worklet (non-finite → 0, clamp ±4) that reports
 // what it replaced: `world` (into muffle), `verb` (into the convolvers), `amb` (into ambLP), `ui` and `master` (into the
-// limiter). Analysers tap the master (pre) and limiter (post). A once-a-second watchdog heals: rebuild the whole graph
+// limiter), and `out` (into the soft ceiling). Analysers tap the master (pre) and limiter (post). A once-a-second watchdog heals: rebuild the whole graph
 // on the same context, or a new AudioContext if that already failed recently, with backoff. `window.__audio` polls it.
 //
 // Chapter 5 (docs/ch5-contract.md) adds: a third reverb (a long tunnel with flutter echoes, only up inside Maple
@@ -28,7 +28,7 @@ import {
   type Routing,
 } from './sound/acoustics';
 import { gesture, type Gesture, report, reports, reportKey } from './sound/pulse';
-import { voice, type Call } from './sound/tract';
+import { voice, type Call, type Dispatch, phrases, transmission } from './sound/tract';
 import { instrument } from './sound/instruments';
 import { Score, type Cue } from './sound/score';
 import { Air, sceneEvents, type Place } from './sound/atmosphere';
@@ -101,15 +101,11 @@ const VOWELS: readonly [number, number][] = [
   [560, 1450],
 ];
 /** Radio voice colour: Dot is a clean dispatcher, the squad are cheap walkie-talkies, the Voice is warbled and detuned. */
-export type RadioVoice = 'dot' | 'team' | 'voice';
-/** Per voice: carrier hiss level, crackle level, AM wobble depth, murmur pitch (Hz), syllable length range (s). */
-const RADIO: Record<
-  RadioVoice,
-  { hiss: number; crack: number; am: number; mur: number; f0: number; syl: [number, number] }
-> = {
-  dot: { hiss: 0.09, crack: 0.035, am: 0.18, mur: 0.07, f0: 205, syl: [0.08, 0.17] },
-  team: { hiss: 0.12, crack: 0.06, am: 0.28, mur: 0.06, f0: 290, syl: [0.07, 0.15] },
-  voice: { hiss: 0.14, crack: 0.05, am: 0.45, mur: 0.05, f0: 175, syl: [0.16, 0.34] },
+export type RadioVoice = Dispatch;
+const RADIO = {
+  dot: { hiss: 0.038, crack: 0.039, am: 0.13, gain: 0.141, cut: 3220 },
+  team: { hiss: 0.065, crack: 0.066, am: 0.34, gain: 0.173, cut: 2775 },
+  voice: { hiss: 0.071, crack: 0.058, am: 0.51, gain: 0.261, cut: 2460 },
 };
 /**
  * Snoozle's lullaby (Brahms' "Wiegenlied" in C, the alarm car's register): [eighth note from the pickup, Hz, length
@@ -185,8 +181,11 @@ interface Engine {
  */
 const SANITIZE_SRC = `
 class SfxSanitize extends AudioWorkletProcessor {
-  constructor() { super(); this.bad = 0; this.sent = -1; }
+  constructor() { super(); this.bad = 0; this.sent = -1; this.closed = false;
+    this.port.onmessage = () => { this.closed = true; this.port.close(); };
+  }
   process(inputs, outputs) {
+    if (this.closed) return false;
     const inp = inputs[0], out = outputs[0];
     if (inp && inp.length) {
       let bad = 0;
@@ -691,13 +690,16 @@ export class Sfx {
     lim.release.value = 0.25;
     this.guard('master', this.master, lim);
     this.outputNode = ceiling(c);
-    lim.connect(this.outputNode).connect(c.destination);
+    // A faulty compressor can emit a burst shorter than the watchdog
+    // interval. Check before the soft ceiling can disguise the NaNs.
+    this.guard('out', lim, this.outputNode);
+    this.outputNode.connect(c.destination);
     // Watchdog taps, read once a second: the master before the limiter, and the limiter's output.
     const pre = c.createAnalyser(),
       post = c.createAnalyser();
     pre.fftSize = post.fftSize = this.tapBuf.length;
     this.master.connect(pre);
-    this.outputNode.connect(post);
+    lim.connect(post);
     this.taps = { pre, post };
     this.muffle = c.createBiquadFilter();
     this.muffle.type = 'lowpass';
@@ -834,6 +836,8 @@ export class Sfx {
     for (const g of this.guards)
       if (g.node) {
         g.node.port.onmessage = null;
+        g.node.port.postMessage('close');
+        g.node.port.close();
         g.node.disconnect();
       }
     this.guards = [];
@@ -914,7 +918,11 @@ export class Sfx {
     this.streak.set(bus, s);
     // The master's only stateful input is muffle: NaN there means it latched, rebuild now. Elsewhere a voice is the
     // usual culprit and the sanitizer already contained it; only rebuild if it keeps coming (a shared bed latched).
-    this.trip(bus, `${n} non-finite samples replaced`, bus === 'master' || s.n >= 3);
+    this.trip(
+      bus,
+      `${n} non-finite samples replaced`,
+      bus === 'master' || bus === 'out' || s.n >= 3,
+    );
   }
   /** Something went wrong on `bus`: remember it, warn (with the culprit ring), and heal if asked. */
   private trip(bus: Bus, what: string, heal: boolean): void {
@@ -5961,9 +5969,9 @@ export class Sfx {
    * burst of open-squelch static, then, until `radioEnd`, a bed of band-limited hiss and crackle whose
    * level wobbles like a weak carrier, with a faint formant murmur in syllables to suggest talking.
    * If a line is already up it unkeys first, so back-and-forth chatter sounds like two handsets.
-   * Plays on the UI bus (in your ear: not occluded or muffled) and dips the ambience a little.
+   * Plays on the radio bus (in your ear: not occluded or muffled) and dips the ambience a little.
    */
-  radioLine(voice: RadioVoice, sec: number): void {
+  radioLine(voice: RadioVoice, sec: number, caption = ''): void {
     if (!this.ctx) return;
     if (!fin(sec) || sec <= 0) {
       this.flag(`radioLine sec ${sec}`);
@@ -6015,63 +6023,35 @@ export class Sfx {
     cs.start(t0, Math.random() * 2);
     srcs.push(cs);
 
-    // Garbled voice: a buzz through two moving vowel formants, squeezed into the 350-2700 Hz radio band,
-    // gated in syllables and words. The Voice gets a detuned second throat, vibrato and a pitch drift.
-    const fa = c.createBiquadFilter(),
-      fb = c.createBiquadFilter(),
-      hp = c.createBiquadFilter(),
+    // Keep the carrier audible between bursts of vowel and stop sounds.
+    // End the phrase before the handover, even with short subtitles.
+    const hp = c.createBiquadFilter(),
       lp = c.createBiquadFilter(),
-      syl = this.gain(0, am);
-    fa.type = 'bandpass';
-    fa.Q.value = 4;
-    fb.type = 'bandpass';
-    fb.Q.value = 6;
+      presence = c.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 350;
+    hp.frequency.value = 283;
+    presence.type = 'peaking';
+    presence.frequency.value = 1420;
+    presence.Q.value = 1.34;
+    presence.gain.value = 4.25;
     lp.type = 'lowpass';
-    lp.frequency.value = 2700;
-    const mk = this.gain(1.6, hp);
-    fa.connect(mk);
-    fb.connect(mk);
-    hp.connect(lp).connect(syl);
-    const throats: OscillatorNode[] = [];
-    for (let i = 0, n = voice === 'voice' ? 2 : 1; i < n; i++) {
-      const o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = v.f0;
-      o.detune.value = i * rnd(18, 30);
-      o.connect(fa);
-      o.connect(fb);
-      o.start(t0);
-      srcs.push(o);
-      throats.push(o);
+    lp.frequency.value = v.cut;
+    const receiver = this.gain(v.gain, am);
+    hp.connect(presence).connect(lp).connect(receiver);
+    const utterance = transmission(voice);
+    const len = Math.max(0.01, sec - w0 - 0.098);
+    receiver.gain.setTargetAtTime(0, t0 + len, 0.035);
+    for (const phrase of phrases(caption, len, voice)) {
+      const b = c.createBufferSource();
+      b.buffer = this.bank.get(utterance);
+      b.playbackRate.value = rnd(0.958, 1.037) * phrase.rate;
       if (voice === 'voice') {
-        this.lfo(o.frequency, rnd(4.5, 5.5), v.f0 * 0.05, srcs);
-        this.lfo(o.frequency, rnd(0.2, 0.35), v.f0 * 0.07, srcs);
+        this.lfo(b.detune, rnd(3.87, 5.62), 41, srcs);
       }
+      b.connect(hp);
+      b.start(t0 + phrase.start);
+      srcs.push(b);
     }
-    const f0 = v.f0 * rnd(0.92, 1.08),
-      soft = voice === 'voice' ? 0.04 : 0.012;
-    let s = t0 + rnd(0.15, 0.3),
-      inWord = 0;
-    while (s < end - 0.3) {
-      const len = rnd(v.syl[0], v.syl[1]),
-        [a, b] = pick(VOWELS),
-        last = Math.random() < 0.3 || inWord > 3;
-      const p = f0 * rnd(0.9, 1.12) * (last ? 0.88 : 1);
-      for (const o of throats) o.frequency.setTargetAtTime(p, s, 0.02);
-      fa.frequency.setTargetAtTime(a, s, 0.015);
-      fb.frequency.setTargetAtTime(b, s, 0.015);
-      syl.gain.setTargetAtTime(v.mur * rnd(0.5, 1), s, soft);
-      syl.gain.setTargetAtTime(0, s + len * 0.7, 0.03);
-      s += len;
-      inWord++;
-      if (last) {
-        inWord = 0;
-        s += Math.random() < 0.1 ? rnd(0.3, 0.5) : rnd(0.06, 0.2);
-      }
-    }
-    syl.gain.setTargetAtTime(0, end - 0.3, 0.03);
     // Safety: never outlive the line by long, even if the HUD stalls.
     for (const src of srcs) src.stop(end + 1.5);
     for (const src of srcs) this.track(src);
@@ -6137,8 +6117,14 @@ export class Sfx {
       this.pops(rnd(0.08, 0.14), 1200, len + rnd(0.1, 0.4));
       // Now and then a ghost of a voice, or a heterodyne whistle drifting.
       if (Math.random() < 0.3) {
-        const [a, b] = pick(VOWELS);
-        this.vocal(rnd(190, 260), rnd(170, 230), a, b, 0.05, 0.02, rnd(0.12, 0.2), len * 0.4);
+        this.via('bandpass', 1530, 1.14, () => {
+          this.sample(
+            transmission(pick(['dot', 'voice', 'team'] as const)),
+            0.134,
+            len * 0.43,
+            rnd(0.89, 1.14),
+          );
+        });
       }
       if (Math.random() < 0.2) {
         const f = rnd(1800, 2600);

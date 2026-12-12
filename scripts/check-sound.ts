@@ -6,7 +6,7 @@ import { diffuse, earPath, sourcePath, returnPath } from '../client/src/sound/ac
 import { levels } from '../client/src/sound/mixer';
 import { synthesize, rate, type Recipe } from '../client/src/sound/pcm';
 import { contact, sole, foley, footing, cadence } from '../client/src/sound/foley';
-import { roles, voice, type Call } from '../client/src/sound/tract';
+import { roles, voice, phrases, transmission, type Call } from '../client/src/sound/tract';
 import {
   reports,
   gestures,
@@ -89,6 +89,15 @@ for (const mat of [
   'infected',
 ] as const)
   test(contact(mat));
+for (const voice of ['dot', 'team', 'voice'] as const) {
+  test(transmission(voice));
+  for (const text of ['短暫。再見！', 'Hello, are you there? Anyone?', 'Go!', '']) {
+    const spans = phrases(text, 3.86, voice);
+    assert(spans.length >= 2 && spans.length <= 6);
+    for (const span of spans)
+      assert(span.start >= 0 && span.start < 3.86 && span.rate >= 0.85 && span.rate <= 1.22);
+  }
+}
 for (const id of Object.keys(roles) as Call[]) test(voice(id));
 for (const id of Object.keys(reports) as ReportID[]) test(report(id));
 for (const id of Object.keys(gestures) as Gesture[]) test(gesture(id));
