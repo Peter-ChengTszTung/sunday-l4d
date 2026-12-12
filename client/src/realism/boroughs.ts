@@ -42,6 +42,7 @@ export function boroughs(seed: number, night: boolean, headquarters?: number) {
     h: number,
     d: number,
     phase = tint,
+    underside = true,
   ) {
     // The bottom edge of each block can be visible from below.
     const X = x0 + x * ca + z * sa,
@@ -79,7 +80,7 @@ export function boroughs(seed: number, night: boolean, headquarters?: number) {
     side(-1, 0, w, d);
     side(0, 1, d, w);
     side(0, -1, d, w);
-    if (y > 0) {
+    if (underside && y > 0) {
       const b = g.pos.length / 3;
       for (const [xx, zz] of [
         [-1, -1],
@@ -167,7 +168,9 @@ export function boroughs(seed: number, night: boolean, headquarters?: number) {
       const y = k === 0 ? -32 : 12 + k * 18.8;
       const up = 12 + (k + 1) * 18.8;
       const h = up - y;
-      mass(sanctuary, 0, y, 0, w, h, depth, terrace);
+      // Each inset tier rests wholly inside the preceding floor.
+      // Its hidden soffit would overlap all four rib bases in one plane.
+      mass(sanctuary, 0, y, 0, w, h, depth, terrace, false);
       mass(ribs, 0, up - 2.07, 0, w + 1.114, 1.839, depth + 1.127);
       mass(k % 2 === 0 ? pink : violet, 0, up - 4.617, 0, w + 0.51, 1.892, depth + 0.521);
       mass(gold, 0, up - 2.623, 0, w + 0.814, 0.564, depth + 0.819);

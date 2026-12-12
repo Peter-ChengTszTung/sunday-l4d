@@ -408,3 +408,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - mirror-on/off/low at 1440×810 over 131 measured frames after 70 warmup. Four inside views measured 59.20–59.69 FPS with 11.43–13.45 ms mean GPU for two reflection slots, 10.22–12.12 ms on low (one slot) and 6.50–7.17 ms off. Outside the solid north wall all three have the same pixels and 179 draws. No infinite recursion. The far and secondary surfaces in a reflection use the dark backing.
 - Type check, 627 models, 3,591 placements, 2,729 horde animation comparisons and the new projection/clipping checks passed. The chapter draw audit found 96 skyline overlaps at 30.8 m, investigated next.
 
+
+## 10:25 UTC · Nine-floor skyline
+
+- Isolated the 96 chapter 6b coplanar pairs to bottom faces wholly inside the larger tier beneath each of Dreamwell's stepped floors. Suppressed those hidden polygons. Individual mesh and chapter 6b draw checks now pass. Compared sky-fix/nine against the identical saved camera in beyond-5. Only 180 pixels changed and maximum channel delta was 6/255.
+
