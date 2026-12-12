@@ -28,6 +28,7 @@
     "check:blueprints": "tsx scripts/check-blueprints.ts",
     "check:prefabs": "tsx scripts/check-prefabs.ts",
     "check:roads": "tsx scripts/check-roads.ts",
+    "check:dsl": "tsx scripts/check-dsl.ts",
     "check:dressing": "tsx scripts/check-dressing.ts",
     "check:rooms": "tsx scripts/check-rooms.ts",
     "check:sites": "tsx scripts/check-sites.ts",

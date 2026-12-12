@@ -20,6 +20,7 @@ import {
 } from '../../shared/level';
 import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/prefabs';
 import { MapLayout } from '../../shared/layout';
+import { buildDslDemoChapter } from '../../shared/dsl';
 import { ROOM_KITS } from '../../shared/rooms';
 import { BLUEPRINTS } from '../src/blueprints';
 import { DRESSING_KITS } from '../src/dressing/index';
@@ -546,6 +547,12 @@ function loadRoadDemo(themeCh = 4): void {
       }),
     ),
   );
+}
+
+/** Studio mode (`?dsl=demo`): mounts the coordinate-free MapDSL mini-chapter showcase. */
+function loadDslDemo(themeIdx = 4): void {
+  const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
+  mountLevel(new Level(buildDslDemoChapter(theme)));
 }
 
 /** Build a sample room + corridor dressed with a declarative DressingKit (`?dress=<kit>`). */
@@ -1094,6 +1101,7 @@ const roadParam = params.get('road');
 const dressParam = params.get('dress');
 const roomParam = params.get('room');
 const siteParam = params.get('site');
+const dslParam = params.get('dsl');
 if (bpParam) {
   loadBlueprintStudio(
     bpParam,
@@ -1120,6 +1128,8 @@ if (bpParam) {
   );
 } else if (siteParam) {
   loadSiteDemo(params.has('theme') ? Number(params.get('theme')) : 4);
+} else if (dslParam) {
+  loadDslDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else {
   load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
 }
