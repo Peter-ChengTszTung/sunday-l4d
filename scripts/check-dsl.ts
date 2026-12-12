@@ -64,7 +64,7 @@ assert.ok(
     `,
   );
   assert.equal(res.bevels, 8, `expected 8 inferred 45° bevels, got ${res.bevels}`);
-  assert.equal(res.props, 4, `expected 4 fountain tiles, got ${res.props}`);
+  assert.equal(res.props, 1, `expected 1 merged 2x2 fountain, got ${res.props}`);
 }
 
 console.log(

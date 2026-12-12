@@ -58,6 +58,8 @@ export type DslNodeSpec =
       sidewalkWidth?: number;
       centerpiece?: 'fountain' | 'beacon' | 'park' | 'none';
       bevelCorners?: boolean;
+      /** Only generate arms on connected directions (defaults to no extra stub arms). */
+      arms?: Partial<Record<PortDir, number>>;
       at?: [number, number];
       lv?: number;
     }
@@ -232,14 +234,30 @@ export function stampAscii(
       }
     }
 
-    // 3. Place props & lamps
+    // 3. Place props & lamps (merge 2x2 'F' blocks into a single 2x2 fountain)
+    const usedF = new Set<number>();
     for (let rz = 0; rz < h; rz++) {
       for (let rx = 0; rx < w; rx++) {
         const ch = rows[rz][rx];
         const tx = originX + rx;
         const tz = originZ + rz;
         if (ch === 'F') {
-          b.prop('fountain', tx, tz, 1, 1);
+          if (usedF.has(rz * w + rx)) continue;
+          if (
+            rx + 1 < w &&
+            rz + 1 < h &&
+            rows[rz][rx + 1] === 'F' &&
+            rows[rz + 1][rx] === 'F' &&
+            rows[rz + 1][rx + 1] === 'F'
+          ) {
+            usedF.add(rz * w + rx);
+            usedF.add(rz * w + rx + 1);
+            usedF.add((rz + 1) * w + rx);
+            usedF.add((rz + 1) * w + rx + 1);
+            b.prop('fountain', tx, tz, 2, 2);
+          } else {
+            b.prop('fountain', tx, tz, 1, 1);
+          }
           props++;
         } else if (ch === 'T') {
           b.prop('tree', tx, tz, 1, 1);
@@ -412,14 +430,15 @@ export class DslNode {
       } else if (this.spec.kind === 'plaza') {
         b.carve(x0, z0, x1, z1, this.spec.floor ?? F.SIDEWALK);
         if (this.spec.bevelCorners ?? true) {
-          b.bevel(x0 - 1, z0, BEVEL.SE, this.lv);
-          b.bevel(x0, z0 - 1, BEVEL.SE, this.lv);
-          b.bevel(x1 + 1, z0, BEVEL.SW, this.lv);
-          b.bevel(x1, z0 - 1, BEVEL.SW, this.lv);
-          b.bevel(x0 - 1, z1, BEVEL.NE, this.lv);
-          b.bevel(x0, z1 + 1, BEVEL.NE, this.lv);
-          b.bevel(x1 + 1, z1, BEVEL.NW, this.lv);
-          b.bevel(x1, z1 + 1, BEVEL.NW, this.lv);
+          // Chamfer the plaza's own 4 interior corner cells (clean 45° corners, no concave wall notches)
+          b.fill(x0, z0, x0, z0);
+          b.bevel(x0, z0, BEVEL.SE, this.lv);
+          b.fill(x1, z0, x1, z0);
+          b.bevel(x1, z0, BEVEL.SW, this.lv);
+          b.fill(x0, z1, x0, z1);
+          b.bevel(x0, z1, BEVEL.NE, this.lv);
+          b.fill(x1, z1, x1, z1);
+          b.bevel(x1, z1, BEVEL.NW, this.lv);
         }
         const cp = this.spec.centerpiece ?? 'fountain';
         if (cp === 'fountain') b.prop('fountain', this.cx - 1, this.cz - 1, 2, 2);
@@ -444,7 +463,7 @@ export class DslNode {
           sidewalkWidth: this.spec.sidewalkWidth ?? 2,
           centerpiece: this.spec.centerpiece ?? 'fountain',
           bevelCorners: this.spec.bevelCorners ?? true,
-          arms: { north: 2, south: 2, east: 2, west: 2 },
+          arms: this.spec.arms ?? {},
         });
         this.bounds = h.bounds;
       } else if (this.spec.kind === 'prefab') {
@@ -634,10 +653,16 @@ export class MapDSL {
     let samples: [number, number][] = [];
 
     if (spec.kind === 'spline') {
-      const mid1X = startX + fx * (spec.length * 0.35) + rx * bend;
-      const mid1Z = startZ + fz * (spec.length * 0.35) + rz * bend;
-      const mid2X = startX + fx * (spec.length * 0.7) + rx * (bend * 0.65);
-      const mid2Z = startZ + fz * (spec.length * 0.7) + rz * (bend * 0.65);
+      // Perpendicular lead-in & lead-out tangent points ensure flush 0° junctions at both node ports
+      const lead = Math.min(4, Math.max(2, Math.floor(spec.length * 0.14)));
+      const leadInX = startX + fx * lead;
+      const leadInZ = startZ + fz * lead;
+      const leadOutX = endX - fx * lead;
+      const leadOutZ = endZ - fz * lead;
+      const mid1X = startX + fx * (spec.length * 0.38) + rx * bend;
+      const mid1Z = startZ + fz * (spec.length * 0.38) + rz * bend;
+      const mid2X = startX + fx * (spec.length * 0.66) + rx * (bend * 0.72);
+      const mid2Z = startZ + fz * (spec.length * 0.66) + rz * (bend * 0.72);
       const h = this.lay.splineRoad({
         id: edgeId,
         lv,
@@ -648,8 +673,10 @@ export class MapDSL {
         trees: spec.trees,
         points: [
           [startX, startZ],
+          [leadInX, leadInZ],
           [mid1X, mid1Z],
           [mid2X, mid2Z],
+          [leadOutX, leadOutZ],
           [endX, endZ],
         ],
       });
@@ -789,6 +816,7 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
     ringWidth: 4,
     sidewalkWidth: 2,
     centerpiece: 'fountain',
+    arms: { west: 2, east: 2 },
   });
   const garden = m.node('ascii_courtyard', {
     kind: 'ascii',
@@ -798,8 +826,8 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
       ###/..,,,,,,..\\###
       ##/..,gggggg,..\\##
       #/...gT,,,,Tg...\\#
-      .....g,,FF,,g.....
-      .....g,,FF,,g.....
+      .....g,,FF,,g....#
+      .....g,,FF,,g....#
       #\\...gT,,,,Tg.../#
       ##\\..,gggggg,../##
       ###\\..,,,,,,../###
