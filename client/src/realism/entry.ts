@@ -21,6 +21,7 @@ import { buildTraps } from '../traps';
 import { createWayView } from '../wayview';
 export { graphics, gunMuzzle };
 export { zombieHorde } from '../chibi';
+import { Landmarks } from '../sound/scenery';
 import { footing } from '../sound/foley';
 import { Carriage } from './carriage';
 import { installLens } from './lens';
@@ -52,6 +53,7 @@ export function start(L: Level) {
       L = next;
       world = buildWorld(L);
     }
+    sfx.landmarks = new Landmarks(L, world.areaName);
     const pieces = buildSetPieces(L, sfx, fx, world),
       mounts = buildMounts(L),
       traps = buildTraps(L, sfx);

@@ -31,6 +31,8 @@ import { gesture, type Gesture, report, reports, reportKey } from './sound/pulse
 import { voice, type Call } from './sound/tract';
 import { instrument } from './sound/instruments';
 import { Score, type Cue } from './sound/score';
+import { Air, sceneEvents, type Place } from './sound/atmosphere';
+import { weather, type Landmarks, type Texture } from './sound/scenery';
 import { Bank } from './sound/bank';
 import { type Recipe, clip } from './sound/pcm';
 import {
@@ -347,15 +349,9 @@ export class Sfx {
   /** Chapter index whose ambience should play (-1 = the shooting range), and the one that is built. */
   private scene = -2;
   private built = -2;
-  private bed: {
-    srcs: AudioScheduledSourceNode[];
-    out: GainNode;
-    outdoor: GainNode;
-    indoor: GainNode;
-    /** In a tunnel (scene 4). */ tunnel?: GainNode;
-  } | null = null;
+  private bed: Air | null = null;
+  landmarks?: Landmarks;
   private ambT = 6;
-  private dripT = 0;
   private beatT = 0;
   private exertion = 0;
   private breathT = 1.61;
@@ -533,6 +529,8 @@ export class Sfx {
       bank: this.bank?.stats(),
       routes: this.space?.live.size,
       actions: this.pending.size,
+      air: this.bed?.status(),
+      fixtures: this.landmarks?.count,
       music: this.ensemble?.status(),
       notes: this.musicians.size,
       events: { ...this.events },
@@ -1687,13 +1685,6 @@ export class Sfx {
     this.hiss('bandpass', 7000, 4500, 1, vol * 0.35, 0.002, 0.04, when);
     this.hiss('highpass', 5200, 2400, 0.6, vol, 0.006, len, when);
   }
-  /** A gull's "kee-ow", or a laughing run of `n` getting shorter and lower. Call inside an emit. */
-  private gull(n: number, when = 0): void {
-    for (let i = 0, w = when; i < n; i++, w += rnd(0.2, 0.3)) {
-      const f = rnd(1100, 1400) * (1 - i * 0.03);
-      this.vocal(f, f * 0.62, 2300, 3400, 0.1, 0.02, i === 0 ? 0.42 : 0.2, w);
-    }
-  }
   /**
    * The Under-Bed's snicker: `n` quick nasal "hn"s through the nose (a tight "ee" throat and a puff of breath each),
    * each a touch lower. `muffled`: under a car or a bed, dull, with the hollow of the body over it. Call inside an emit.
@@ -1897,143 +1888,22 @@ export class Sfx {
       for (const s of old.srcs) s.stop(t + 3);
     }
     this.built = this.scene;
-    const srcs: AudioScheduledSourceNode[] = [];
-    const out = this.gain(0, this.ambIn),
-      outdoor = this.gain(1, out),
-      indoor = this.gain(0, out);
-    out.gain.setTargetAtTime(1, t, 1.5);
-    this.bed = { srcs, out, outdoor, indoor };
-    // Every room hums a little; fluorescent buzz in the hospital.
-    this.bedNoise('lowpass', 160, 0.7, 0.05, indoor, srcs);
-    this.bedTone('sine', 100, 0.006, indoor, srcs);
-    if (this.scene < 0) return;
-    // Wind and a far-off city/sea rumble.
-    const wind = this.bedNoise('bandpass', 420, 0.7, this.scene === 2 ? 0.09 : 0.05, outdoor, srcs);
-    this.lfo(wind.f.frequency, 0.06, 220, srcs);
-    this.lfo(wind.g.gain, 0.11, 0.03, srcs);
-    this.bedNoise('lowpass', 110, 0.5, 0.12, out, srcs);
-    switch (this.scene) {
-      case 0: {
-        // rain on a downtown street
-        const rain = this.bedNoise('highpass', 1300, 0.5, 0.05, outdoor, srcs);
-        this.lfo(rain.g.gain, 0.09, 0.012, srcs);
-        this.bedNoise('bandpass', 5200, 0.7, 0.03, outdoor, srcs);
-        this.bedNoise('lowpass', 500, 0.7, 0.05, indoor, srcs); // rain on the roof
-        break;
-      }
-      case 1: {
-        // hospital/mall: ballast buzz indoors
-        const buzz = c.createBiquadFilter();
-        buzz.type = 'bandpass';
-        buzz.frequency.value = 2400;
-        buzz.Q.value = 6;
-        buzz.connect(indoor);
-        this.bedTone('sawtooth', 120, 0.025, buzz, srcs);
-        break;
-      }
-      case 2: {
-        // docks: water slapping the pilings
-        const water = this.bedNoise('lowpass', 450, 0.8, 0.06, outdoor, srcs);
-        this.lfo(water.g.gain, 0.32, 0.045, srcs);
-        this.lfo(water.f.frequency, 0.21, 150, srcs);
-        break;
-      }
-      case 3: {
-        // pre-dawn suburb: crickets
-        const cr = this.bedNoise('bandpass', 4600, 18, 0.12, outdoor, srcs);
-        this.lfo(cr.g.gain, 28, 0.12, srcs);
-        const gate = this.gain(0.5, outdoor);
-        cr.g.disconnect();
-        cr.g.connect(gate);
-        this.lfo(gate.gain, 0.55, 0.5, srcs);
-        break;
-      }
-      // Daylight (chapter 5): no crickets, no drones. Open bright air, a heat-shimmer hush that drifts in and out.
-      case 4: {
-        // 9:10 a.m. on the Route 9 viaduct: hot still air, engines left idling somewhere in the jam
-        const air = this.bedNoise('highpass', 2600, 0.5, 0.014, outdoor, srcs);
-        this.lfo(air.g.gain, 0.05, 0.006, srcs);
-        const shim = this.bedNoise('bandpass', 6800, 1.2, 0.012, outdoor, srcs);
-        this.lfo(shim.f.frequency, 0.13, 1800, srcs);
-        this.lfo(shim.g.gain, 0.21, 0.007, srcs);
-        // Far-off idling diesels: two slightly apart, so they throb lazily against each other.
-        const idle = c.createBiquadFilter();
-        idle.type = 'lowpass';
-        idle.frequency.value = 150;
-        idle.Q.value = 0.7;
-        idle.connect(this.gain(0.045, outdoor));
-        const e1 = this.bedTone('sawtooth', 29, 0.3, idle, srcs);
-        this.bedTone('sawtooth', 31.3, 0.25, idle, srcs);
-        this.lfo(e1.o.frequency, 0.05, 0.6, srcs);
-        // Maple Tunnel (faded in by `update` while you are in it): the ventilation fans' slow roar and a lamp hum.
-        const tunnel = this.gain(0, out);
-        this.bed.tunnel = tunnel;
-        const fan = this.bedNoise('lowpass', 240, 0.8, 0.11, tunnel, srcs);
-        this.lfo(fan.g.gain, 0.09, 0.035, srcs);
-        const blade = c.createBiquadFilter();
-        blade.type = 'bandpass';
-        blade.frequency.value = 100;
-        blade.Q.value = 3;
-        blade.connect(tunnel);
-        this.bedTone('sawtooth', 50, 0.06, blade, srcs);
-        this.bedTone('sine', 120, 0.004, tunnel, srcs);
-        break;
-      }
-      case 5: {
-        // late morning on the coast road: surf rolling in under a salt breeze
-        const surf = this.bedNoise('lowpass', 520, 0.6, 0.05, outdoor, srcs);
-        this.lfo(surf.g.gain, 0.085, 0.037, srcs);
-        this.lfo(surf.f.frequency, 0.085, 180, srcs);
-        const foam = this.bedNoise('bandpass', 2400, 0.6, 0.022, outdoor, srcs);
-        this.lfo(foam.g.gain, 0.085, 0.017, srcs);
-        const air = this.bedNoise('highpass', 3200, 0.5, 0.011, outdoor, srcs);
-        this.lfo(air.g.gain, 0.06, 0.005, srcs);
-        break;
-      }
-      case 6: {
-        // ch6a (1:30 p.m. Pillow Point Boardwalk): warm coastal surf, bright shore foam, salt breeze and boardwalk awning flutter;
-        // indoors (Aquarium / gift shop): cool deep tank filter hum.
-        const surf = this.bedNoise('lowpass', 560, 0.65, 0.058, outdoor, srcs);
-        this.lfo(surf.g.gain, 0.095, 0.04, srcs);
-        this.lfo(surf.f.frequency, 0.095, 210, srcs);
-        const foam = this.bedNoise('bandpass', 2600, 0.65, 0.025, outdoor, srcs);
-        this.lfo(foam.g.gain, 0.095, 0.018, srcs);
-        const breeze = this.bedNoise('highpass', 3000, 0.5, 0.014, outdoor, srcs);
-        this.lfo(breeze.g.gain, 0.07, 0.006, srcs);
-        const banner = this.bedNoise('bandpass', 820, 1.1, 0.012, outdoor, srcs);
-        this.lfo(banner.g.gain, 0.24, 0.008, srcs);
-        const tank = this.bedNoise('lowpass', 140, 0.9, 0.055, indoor, srcs);
-        this.lfo(tank.g.gain, 0.14, 0.015, srcs);
-        this.bedNoise('bandpass', 320, 2.2, 0.018, indoor, srcs);
-        break;
-      }
-      case 7: {
-        // ch6b (2:15 p.m. Snoozeland rolling sea fog): cool damp mist wind, pier water slapping pilings, and a faint ghostly
-        // carnival organ resonance drifting through the fog.
-        const mist = this.bedNoise('bandpass', 340, 0.85, 0.05, outdoor, srcs);
-        this.lfo(mist.f.frequency, 0.08, 120, srcs);
-        this.lfo(mist.g.gain, 0.12, 0.022, srcs);
-        const pierWater = this.bedNoise('lowpass', 390, 0.75, 0.05, outdoor, srcs);
-        this.lfo(pierWater.g.gain, 0.26, 0.036, srcs);
-        this.lfo(pierWater.f.frequency, 0.17, 130, srcs);
-        const damp = this.bedNoise('highpass', 2300, 0.5, 0.01, outdoor, srcs);
-        this.lfo(damp.g.gain, 0.05, 0.004, srcs);
-        const ghostBP = c.createBiquadFilter();
-        ghostBP.type = 'bandpass';
-        ghostBP.frequency.value = 380;
-        ghostBP.Q.value = 2.4;
-        const ghostG = this.gain(0.006, outdoor);
-        ghostBP.connect(ghostG);
-        this.lfo(ghostG.gain, 0.07, 0.004, srcs);
-        const g1 = this.bedTone('sine', 261.6, 0.6, ghostBP, srcs);
-        this.bedTone('sine', 329.6, 0.4, ghostBP, srcs);
-        this.lfo(g1.o.frequency, 0.19, 3.2, srcs);
-        break;
-      }
-    }
+    this.bed = new Air(this.scene, c, this.wide, this.ambIn);
+    this.ambT = rnd(2.5, 6.373);
   }
+  private ambience = (p: Place) => {
+    const r = weather(p.texture);
+    if (!this.bank.has(r)) return;
+    const near = p.kind === 'near';
+    this.at(p.y).emit(
+      [p.x, p.z],
+      { reach: near ? 0.84 : 1.56, wet: near ? 0.331 : 0.473, occlude: near, jit: 0.067 },
+      () => {
+        this.sample(r, p.volume, 0, p.rate);
+      },
+    );
+  };
 
-  /** Call every frame with the listener; drives the beds, ducking, muffling and heartbeat. */
   /**
    * The next positional sound is on the floor at height y (multi-storey maps): it counts the height
    * difference in its distance and checks walls and floor slabs at that height. `sfx.at(y).groan(x, z)`.
@@ -2106,22 +1976,21 @@ export class Sfx {
       }
     } else if (this.belly) this.bellyOff();
 
-    // Distant life of the dead city, and rain plinking nearby.
     this.inBed = true;
     try {
-      this.ambT -= dt;
-      if (this.ambT <= 0) {
-        this.ambT = rnd(7, 18);
-        if (this.voices < 40) this.distant();
-      }
-      if (this.scene === 0 && !l.indoor) {
-        this.dripT -= dt;
-        if (this.dripT <= 0) {
-          this.dripT = rnd(0.07, 0.4);
-          if (this.voices < 40)
-            this.emit(this.around(rnd(1.5, 6)), { occlude: false, wet: 0.1, jit: 0.3 }, () =>
-              this.tone('sine', 2600, 1500, rnd(0.015, 0.045), 0.001, 0.035),
-            );
+      if (this.mix.levels.environment > 0) {
+        this.bed?.tick(
+          this.ctx.currentTime,
+          l,
+          this.inTunnel(l),
+          this.tension,
+          this.voices > 47,
+          this.landmarks,
+          this.ambience,
+        );
+        if (this.scene >= 0 && (this.ambT -= dt) <= 0) {
+          this.ambT = rnd(8.67, 19.31);
+          if (this.voices < 32 && this.tension < 0.743) this.distant();
         }
       }
     } finally {
@@ -2145,11 +2014,11 @@ export class Sfx {
     k(this.verbRoom.gain, ind ? 0.493 : 0, 0.24);
     k(this.verbTunnel.gain, tun ? 0.57 : 0, 0.36);
     if (this.bed) {
-      k(this.bed.outdoor.gain, ind ? 0.35 : tun ? 0.18 : 1, 0.5);
+      k(this.bed.outdoor.gain, ind ? 0.189 : tun ? 0.174 : 1, 0.581);
       k(this.bed.indoor.gain, ind ? 1 : 0, 0.5);
       if (this.bed.tunnel) k(this.bed.tunnel.gain, tun ? 1 : 0, 0.8);
     }
-    k(this.ambLP.frequency, ind ? 650 : 18000, 0.5);
+    k(this.ambLP.frequency, ind ? 3980 : tun ? 3170 : 18000, 0.418);
     const crowd = Math.min(1, Math.max(0, (l.threat - 3) / 20)) || 0;
     k(this.hordeG.gain, crowd * 0.26 + (l.holdout ? 0.021 : 0), 0.879);
     k(this.squeeze.gain, 1 / (1 + 0.329 * crowd), 0.293);
@@ -2219,207 +2088,106 @@ export class Sfx {
     }
   }
 
-  /** One far-off event from the chapter's palette, somewhere 35-90 m away. */
-  private distant(): void {
-    const at = this.around(rnd(35, 90)),
-      o: Emit = { reach: 6, wet: 0.8, occlude: false, jit: 0.06 };
-    const howl = () =>
-      this.emit(at, o, () => {
-        const [a, b] = pick(VOWELS);
-        this.vocal(rnd(170, 260), rnd(90, 130), a, b, 0.35, 0.2, rnd(0.9, 1.6));
-      });
-    const gunfire = () =>
-      this.emit(at, o, () => {
-        let w = 0;
-        for (let i = 0, n = 2 + ((Math.random() * 5) | 0); i < n; i++) {
-          w += rnd(0.08, 0.35);
-          this.hiss('bandpass', 1500, 500, 0.8, 0.35, 0.002, 0.08, w);
-          this.tone('sine', 120, 50, 0.25, 0.002, 0.1, w);
-        }
-      });
-    const list: (() => void)[] = [howl, howl, gunfire];
-    switch (this.scene) {
-      case 0:
-        list.push(
-          () =>
-            this.emit(at, { ...o, reach: 10 }, () => {
-              this.hiss('lowpass', 320, 60, 0.6, 0.55, 0.35, 3.8);
-              this.tone('sine', 48, 30, 0.35, 0.4, 3);
-            }), // thunder
-          () =>
-            this.emit(at, { ...o, reach: 9 }, () => {
-              for (let i = 0; i < 4; i++) {
-                this.tone('triangle', 640, 920, 0.07, 0.05, 0.75, i * 0.85);
-                this.tone('triangle', 920, 640, 0.07, 0.05, 0.75, i * 0.85 + 0.42);
-              }
-            }),
-        ); // siren
-        break;
-      case 1:
-        list.push(
-          () =>
-            this.emit(at, { ...o, reach: 7 }, () => {
-              this.tone('triangle', 784, 784, 0.12, 0.01, 1.1);
-              this.tone('triangle', 622, 622, 0.12, 0.01, 1.4, 0.45);
-            }), // PA chime
-          () =>
-            this.emit(at, o, () => {
-              this.hiss('bandpass', 2400, 900, 1, 0.3, 0.003, 0.5);
-              this.tone('triangle', 1250, 1210, 0.08, 0.002, 0.9);
-            }),
-        ); // something falls over
-        break;
-      case 2:
-        list.push(
-          () =>
-            this.emit(at, { ...o, reach: 12 }, () => {
-              this.tone('sawtooth', 82, 80, 0.3, 0.4, 3);
-              this.tone('square', 41, 40, 0.15, 0.4, 3);
-            }), // foghorn
-          () =>
-            this.emit(at, { ...o, reach: 10 }, () => {
-              for (const f of [311, 370, 466]) this.tone('sawtooth', f, f * 0.98, 0.07, 0.15, 2.2);
-            }), // train horn
-          () =>
-            this.emit(at, o, () => {
-              this.tone('triangle', 1300, 1260, 0.12, 0.002, 1.2);
-              this.tone('triangle', 2140, 2100, 0.06, 0.002, 0.9);
-            }),
-        ); // clank
-        break;
-      case 3:
-        list.push(
-          () =>
-            this.emit(this.around(rnd(12, 30)), { wet: 0.4, occlude: false, jit: 0.15 }, () => {
-              for (let i = 0, n = 3 + ((Math.random() * 4) | 0); i < n; i++)
-                this.tone('sine', 2900, 4300, 0.05, 0.01, 0.06, i * 0.13);
-            }), // bird
-          () =>
-            this.emit(at, { ...o, reach: 12 }, () => {
-              for (const r of [1, 2, 2.4, 3, 4.2])
-                this.tone('sine', 392 * r, 392 * r, 0.12 / r, 0.003, 3 / Math.sqrt(r));
-            }),
-        ); // a far bell
-        break;
-      case 4:
-        list.push(
-          () =>
-            this.emit(at, { ...o, reach: 7 }, () => {
-              for (let i = 0, n = 2 + ((Math.random() * 2) | 0); i < n; i++)
-                this.vocal(
-                  rnd(560, 640),
-                  rnd(470, 520),
-                  1300,
-                  2600,
-                  0.15,
-                  0.01,
-                  0.16,
-                  i * rnd(0.3, 0.42),
-                );
-            }), // a crow
-          () =>
-            this.emit(this.around(rnd(14, 30)), { wet: 0.3, occlude: false, jit: 0.12 }, () => {
-              for (let i = 0, n = 4 + ((Math.random() * 4) | 0); i < n; i++)
-                this.tone(
-                  'sine',
-                  rnd(3500, 4200),
-                  rnd(4300, 5000),
-                  0.04,
-                  0.004,
-                  0.04,
-                  i * rnd(0.08, 0.14),
-                );
-            }), // sparrows on the guardrail
-          () =>
-            this.emit(at, { ...o, reach: 6 }, () => {
-              this.tone('triangle', 240, 170, 0.18, 0.002, 0.1);
-              this.hiss('lowpass', 1100, 200, 0.7, 0.25, 0.003, 0.12);
-            }), // a car door blowing shut
-          () =>
-            this.emit(at, { ...o, reach: 5 }, () =>
-              this.wind('bandpass', 900, 700, 1, 0.12, 0.1, 0.8, 0.4, 0, 9, 0.45),
-            ), // a loose tarp flapping
-          () =>
-            this.emit(at, { ...o, reach: 6, jit: 0.01 }, () =>
-              this.via('bandpass', 1500, 2.5, () =>
-                [523, 659, 784, 659, 880].forEach((f, i) =>
-                  this.tone('square', f, f, 0.05, 0.004, 0.16, i * 0.19),
-                ),
-              ),
-            ),
-        ); // a car radio left on
-        break;
-      case 5:
-        list.push(
-          () => this.emit(at, { ...o, reach: 7 }, () => this.gull(1 + ((Math.random() * 4) | 0))), // gulls
-          () => this.emit(at, { ...o, reach: 7 }, () => this.gull(1)),
-          () =>
-            this.emit(at, { ...o, reach: 9 }, () =>
-              this.wind('lowpass', 1500, 300, 0.6, 0.25, 0.6, 0.4, 1.6),
-            ), // a wave breaking on the sea wall
-          () =>
-            this.emit(at, { ...o, reach: 12 }, () => {
-              this.bell(330, 0.04, 2.2);
-              this.bell(330, 0.035, 2, rnd(1.4, 2));
-            }),
-        ); // a bell buoy offshore
-        break;
-      case 6:
-        list.push(
-          () => this.emit(at, { ...o, reach: 7 }, () => this.gull(1 + ((Math.random() * 4) | 0))),
-          () => this.emit(at, { ...o, reach: 7 }, () => this.gull(1)),
-          () =>
-            this.emit(at, { ...o, reach: 9 }, () =>
-              this.wind('lowpass', 1600, 320, 0.6, 0.28, 0.55, 0.45, 1.5),
-            ), // surf breaking on the sand
-          () =>
-            this.emit(at, { ...o, reach: 12 }, () => {
-              this.bell(349, 0.04, 2.2);
-              this.bell(349, 0.035, 2, rnd(1.4, 2));
-            }), // offshore bell buoy
-          () =>
-            this.emit(at, { ...o, reach: 6, jit: 0.015 }, () =>
-              this.via('bandpass', 1650, 2.2, () =>
-                [523, 659, 784, 1047].forEach((f, i) =>
-                  this.tone('triangle', f, f, 0.06, 0.004, 0.14, i * 0.14),
-                ),
-              ),
-            ), // distant boardwalk arcade jingle
-          () =>
-            this.emit(at, { ...o, reach: 5 }, () =>
-              this.wind('bandpass', 850, 680, 1, 0.11, 0.08, 0.7, 0.35, 0, 8, 0.42),
-            ), // loose beach canopy flapping
-        );
-        break;
-      case 7:
-        list.push(
-          () =>
-            this.emit(at, { ...o, reach: 13 }, () => {
-              this.tone('sawtooth', 73, 71, 0.3, 0.45, 3.2);
-              this.tone('square', 36.5, 35.5, 0.14, 0.45, 3.2);
-            }), // harbour foghorn
-          () =>
-            this.emit(at, { ...o, reach: 11 }, () => {
-              this.bell(294, 0.045, 2.4);
-              this.bell(294, 0.035, 2.1, rnd(1.5, 2.2));
-            }), // harbour bell buoy in the mist
-          () =>
-            this.emit(at, { ...o, reach: 7, jit: 0.01 }, () =>
-              this.via('bandpass', 1200, 2.4, () =>
-                [587, 740, 880, 740, 659].forEach((f, i) =>
-                  this.tine(f * rnd(0.985, 1.015), 0.055, 0.4, i * 0.24, 0.96),
-                ),
-              ),
-            ), // warped carnival calliope/music-box fragment in the fog
-          () =>
-            this.emit(at, { ...o, reach: 7 }, () =>
-              this.creak(rnd(26, 34), 20, rnd(600, 850), 0.09, 0.08, 0.7),
-            ), // distant park ride creak
-          () => this.emit(at, { ...o, reach: 6 }, () => this.gull(1 + ((Math.random() * 2) | 0))),
-        );
-        break;
-    }
-    pick(list)();
+  /** Soft, infrequent sounds from beyond the playable space. The water
+   * and traffic layers nearer the listener use fixed scene objects. */
+  private distant() {
+    const point = this.around(rnd(38, 61));
+    const volume = this.lis.indoor ? 0.69 : 1;
+    const far: Emit = { reach: 6.86, wet: 0.649, jit: 0.077, occlude: false };
+    const pickOne = pick(sceneEvents[this.scene] ?? ['metal']);
+    this.emit(point, far, () => {
+      const world = (id: Texture, v: number, pitch = 1) => {
+        const r = weather(id);
+        if (this.bank.has(r)) this.sample(r, v * volume, 0, pitch);
+      };
+      switch (pickOne) {
+        case 'rain':
+          if (this.bank.has(report('thunder')))
+            this.sample(report('thunder'), 0.314 * volume, 0, 0.789);
+          break;
+        case 'siren':
+          this.wind(
+            'bandpass',
+            442,
+            943,
+            4.85,
+            0.104 * volume,
+            0.52,
+            0.73,
+            0.882,
+            0.011,
+            4.27,
+            0.319,
+          );
+          this.tone('sine', 466, 791, 0.081 * volume, 0.46, 1.11, 0.016);
+          this.tone('sine', 721, 422, 0.074 * volume, 0.24, 1.09, 1.146);
+          this.tone('sine', 949, 1544, 0.032 * volume, 0.578, 1.07, 0.015);
+          break;
+        case 'gull':
+          world('gull', 0.138, 0.931);
+          break;
+        case 'tap':
+          world('colony', 0.109);
+          break;
+        case 'steel':
+          world('steel', 0.228, 0.76);
+          break;
+        case 'light':
+          world('static', 0.173, 1.23);
+          this.sample(gesture('chime'), 0.09, 0.051, 1.427);
+          break;
+        case 'radio':
+          world('static', 0.271, 0.881);
+          break;
+        case 'docks':
+          world('groan', 0.164, 0.706);
+          break;
+        case 'wind':
+          world('leaves', 0.173, 0.622);
+          world('cover', 0.135, 0.811);
+          break;
+        case 'cable':
+          world('line', 0.222, 0.961);
+          break;
+        case 'wing':
+          world('wing', 0.134);
+          break;
+        case 'sea':
+          world('wave', 0.235, 0.788);
+          break;
+        case 'freight':
+          world('groan', 0.143, 1.38);
+          this.sample(gesture('machine'), 0.147, 0.387, 0.737);
+          break;
+        case 'engine':
+          this.sample(gesture('machine'), 0.217, 0.011, 0.665);
+          break;
+        case 'door':
+          this.sample(gesture('heavy'), 0.24, 0, 0.657);
+          this.sample(gesture('latch'), 0.187, 0.344, 0.835);
+          break;
+        case 'chime':
+          this.sample(gesture('chime'), 0.119, 0, 0.531);
+          this.sample(gesture('chime'), 0.083, 0.472, 0.691);
+          break;
+        case 'warning':
+          this.sample(gesture('chime'), 0.081, 0.035, 0.832);
+          world('static', 0.138, 1.05);
+          break;
+        case 'distant':
+          for (let i = 0, t = 0, n = rnd(1, 4); i < n; i++, t += rnd(0.082, 0.316)) {
+            this.sample(report('rifle'), 0.169 * volume, t, 0.763);
+          }
+          break;
+        case 'cry':
+          this.sample(voice('wail'), 0.145 * volume, 0, 0.871);
+          break;
+        case 'metal':
+          this.sample(gesture('splinter'), 0.197 * volume, 0.117, 0.794);
+          this.sample(contact('metal'), 0.214 * volume);
+          break;
+      }
+    });
   }
 
   // ------------------------------------------------------------------ combat
@@ -4833,7 +4601,6 @@ export class Sfx {
   private carrying = false;
   /** Where the listener was last frame (a teleport is a reset: `ch5Tick`). */
   private lisAt: [number, number] = [0, 0];
-  private gullT = 4;
 
   private ch5Tick(dt: number, l: Listener): void {
     const now = this.ctx!.currentTime;
@@ -4905,18 +4672,6 @@ export class Sfx {
         bb.hum.frequency.setTargetAtTime(62, now, 0.5);
         bb.out.gain.setTargetAtTime(0, now, 0.45);
       } else if (left >= 1.5 && bb.ending) this.buzzOff(0.05); // a second cup as the first wore off: start afresh next frame
-    }
-    // Gulls along the coast (chapter 5-2 and chapter 6-1, outdoors), on top of the distant palette.
-    if ((this.scene === 5 || this.scene === 6) && !l.indoor) {
-      if ((this.gullT -= dt) <= 0) {
-        this.gullT = this.scene === 6 ? rnd(5, 12) : rnd(6, 14);
-        if (this.voices < 40)
-          this.emit(
-            this.around(rnd(20, 50)),
-            { reach: 6, wet: 0.5, occlude: false, jit: 0.08 },
-            () => this.gull(1 + ((Math.random() * 3) | 0)),
-          );
-      }
     }
   }
   /** One beat of being held by the ankle: your shoe scraping as you pull, a strained breath every other, and its snicker under you every third. */

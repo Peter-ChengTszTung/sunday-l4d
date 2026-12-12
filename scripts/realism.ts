@@ -139,6 +139,7 @@ try {
     );
     writeFileSync(join(dir, 'quality.json'), JSON.stringify(result, null, 2) + '\n');
   } else if (opt('sound')) {
+    if (args.includes('--mobile')) await page.device(852, 393, 2.625, true);
     const { soundstage } = await import('./soundstage');
     await soundstage(page, url, opt('query'), opt('sound'), dir, capture);
   } else if (args.includes('--pair')) {

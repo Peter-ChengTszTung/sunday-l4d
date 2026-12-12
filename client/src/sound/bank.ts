@@ -96,6 +96,11 @@ export class Bank {
     }
     return b;
   }
+  has(recipe: Recipe) {
+    for (let i = 0; i < recipe.variants; i++)
+      if (this.cache.has(recipe.name + '@' + i)) return true;
+    return false;
+  }
   get ready() {
     return !this.worker;
   }

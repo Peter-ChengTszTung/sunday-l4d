@@ -17,6 +17,8 @@ import {
 } from '../client/src/sound/pulse';
 import { timbres, instrument, type Instrument } from '../client/src/sound/instruments';
 import { Score, danger } from '../client/src/sound/score';
+import { textures, weather, type Texture, Landmarks } from '../client/src/sound/scenery';
+import { getLevel, CHAPTERS } from '../shared/chapters';
 import { Bank } from '../client/src/sound/bank';
 import { F, type Level } from '../shared/level';
 
@@ -145,6 +147,21 @@ for (let ch = 0; ch < 8; ch++) {
   compositions.add(expected);
 }
 assert.equal(compositions.size, 8);
+for (const id of Object.keys(textures) as Texture[]) test(weather(id));
+let fixtures = 0;
+for (let ch = 0; ch < CHAPTERS.length; ch++) {
+  const level = getLevel(ch),
+    sites = new Landmarks(level, () => ''),
+    { lamps } = level.def;
+  assert(sites.count >= lamps.length && sites.count > 50);
+  for (let i = 0; i < lamps.length; i += 4) {
+    const { x, y, z } = lamps[i];
+    const f = sites.nearest(x, y ?? 0, z);
+    assert(f && Math.hypot(f.x - x, f.y - (y ?? 0), f.z - z) < 11);
+  }
+  fixtures += sites.count;
+}
+console.log('Mapped ' + fixtures + ' acoustic fixtures across ' + CHAPTERS.length + ' chapters');
 const ground = (f: number, style = '', id = 'ch1', ladder = false) =>
   footing(
     {

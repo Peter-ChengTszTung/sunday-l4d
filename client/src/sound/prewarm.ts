@@ -4,6 +4,7 @@
 import { type Recipe, synthesize } from './pcm';
 import { gesture, report, reports, gestures, type Gesture, type ReportID } from './pulse';
 import { instrument, timbres, type Instrument } from './instruments';
+import { weather, textures, type Texture } from './scenery';
 import { voice, roles, type Call } from './tract';
 import { contact, sole, foley } from './foley';
 const queue: Recipe[] = [
@@ -51,6 +52,7 @@ const queue: Recipe[] = [
   contact('cloth'),
   contact('earth'),
   foley('tape'),
+  ...(Object.keys(textures) as Texture[]).map(weather),
 ];
 for (const call of Object.keys(roles) as Call[]) {
   const recipe = voice(call);

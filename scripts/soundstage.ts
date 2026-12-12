@@ -50,7 +50,7 @@ export async function soundstage(
    ${section(which)}
    await cue('tail',2.1);
    clearInterval(window.ctl);
-   return {audio:__audio.snapshot(),recent:__audio.recent().slice(-12)};
+   return {air:window.ambience,audio:__audio.snapshot(),recent:__audio.recent().slice(-12)};
  `);
   writeFileSync(join(dir, 'sound.json'), JSON.stringify(result, null, 2));
   console.log(result);
@@ -168,6 +168,30 @@ function section(which: string) {
       }
       await cue('landing',.8,()=>s.land(7.34,false));
       await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
+      `;
+    case 'fields':
+      return `
+      // Compare the diffuse palettes without testing-room fixtures.
+      for(const strip of ['music','interface','effects','radio'])s.mix.set(strip,0);
+      s.landmarks=undefined;
+      s.probe=(x,y,z)=>ear.indoor?(y?2.25:x?5:3):28;
+      s.occluded=()=>false;
+      window.ambience=[];
+      for(let scene=0;scene<8;scene++){
+        ear.indoor=false;ear.tunnel=false;
+        s.setScene(scene);
+        await cue('open-'+scene,4.41);
+        ear.indoor=true;
+        ear.tunnel=scene===4;
+        await cue('roof-'+scene,3.36);
+        const stats=s.bed.status();
+        if(stats.scene!==scene||!stats.clouds)throw Error('Missing air layers '+scene);
+        ambience.push(stats);
+      }
+      s.setScene(-1);ear.indoor=false;
+      await cue('practice',3.34);
+      s.mix.set('environment',0);
+      await cue('isolation',2.86);
       `;
     case 'score':
       return `
