@@ -1,3 +1,4 @@
+import { movie } from './picturehouse';
 // A single per-context press sheet. The only source is this drawing
 // program. Coordinates are in the live area of a label (240 x 240)
 // or an equipment screen (496 x 240). Colours are display encoded.
@@ -415,7 +416,7 @@ export function press() {
   cv.width = cv.height = 2048;
   const c = cv.getContext('2d')!;
   function cell(i: number, paint: (p: Page) => void) {
-    const w = i < 16 || (i >= 24 && i <= 28) ? 496 : 240;
+    const w = i === inkplate.feature ? 1264 : i < 16 || (i >= 24 && i <= 28) ? 496 : 240;
     const x = (i % 8) * 256 + 8,
       y = (i >> 3) * 256 + 8;
     c.save();
@@ -439,6 +440,7 @@ export function press() {
   for (let j = 36; j <= 39; j++) cell(j, canteen);
   for (let j = 40; j < 44; j++) cell(j, cargo);
   cell(inkplate.collection, collection);
+  cell(inkplate.feature, feature);
   cell(inkplate.address, (p) => {
     p.fill('#e8dfc7');
     for (let i = 0; i < 16; i++) {
@@ -637,4 +639,85 @@ function collection(p: Page) {
   p.line(dark, 3, [13, 163], [227, 163]);
   p.text('LOT  008  314', dark, 121, 197, 41, 203, 'center');
   p.line(dark, 4, [13, 225], [227, 225]);
+}
+
+function feature(p: Page) {
+  const c = p.g,
+    w = 1264;
+  const sky = c.createLinearGradient(0, 0, 0, 240);
+  sky.addColorStop(0, '#0f1727');
+  sky.addColorStop(0.382, '#234052');
+  sky.addColorStop(0.734, '#77969b');
+  sky.addColorStop(1, '#d59e64');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, w, 240);
+  const glow = c.createRadialGradient(196, 79, 27, 196, 79, 179);
+  glow.addColorStop(0, '#ffeea980');
+  glow.addColorStop(1, '#8cc4c000');
+  c.fillStyle = glow;
+  c.fillRect(0, 0, 534, 240);
+  for (let i = 0; i < 900; i++)
+    p.oval('#d2e6dc80', w * hash2(i, 31), 158 * hash2(i, 24), 0.91 * hash2(i, 437));
+  p.oval('#f5e4b6', 196, 79, 51);
+  for (let i = 0; i < 396; i++)
+    p.oval(
+      '#bed2d11a',
+      w * hash2(i, 254),
+      43 + 154 * hash2(i, 852),
+      76 * hash2(i, 755),
+      3.7 * hash2(i, 372),
+    );
+  for (let j = 0; j < 3; j++) {
+    for (let x = 0; x < w; x++) {
+      let y =
+        159 +
+        24 * j +
+        12 * cos(0.023 * x + j) +
+        6 * sin(x * 0.042 + 3) +
+        3 * sin(x * 0.071 + 2) +
+        hash2(x, j) * 3;
+      p.fill(['#416374', '#294656', '#102334'][j], x, y, 1.5, 110);
+    }
+  }
+
+  for (let i = 0; i < 76; i++) {
+    const x = hash2(i, 241) * w;
+    if (x > 272 && x < 1108) continue;
+    const y = 206 + 16 * hash2(i, 144),
+      h = 43 + 84 * hash2(i, 373);
+    p.fill('#101e28', x - 2, y - h, 4, h + 8);
+    for (let j = 0; j < 12; j++) {
+      const u = h * 0.028 + 0.92 * j;
+      p.path(
+        '#101e28',
+        [x, y - h + j * h * 0.06],
+        [x - 2.221 * u, y - h + u * 6.3],
+        [x + 1.82 * u, y - h + u * 6.5],
+      );
+    }
+  }
+  for (let i = 0; i < 10; i++) {
+    const x = 950 + i * 36,
+      y = 163 + 3 * i;
+    p.line('#141f2b', 4, [x, y], [x - 4, y + 71]);
+    p.line('#141f2b', 3, [x, y + 12], [x + 45, y + 16]);
+    p.line('#141f2b', 3, [x, y + 21], [x + 45, y + 25]);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = 1004 + i * 53,
+      y = 137 - 56 * sin(i * 0.963);
+    for (let j = 0; j < 5; j++) p.oval('#e4d5ae', x + j * 5, y + 5 * cos(j * 1.51), 8.1);
+    p.oval('#121a24', x + 26, y - 0.5, 5.4, 8.6, 0.76);
+    for (let j = 0; j < 2; j++) p.line('#191e2a', 3, [x + 13 * j, y + 8], [x - 6 + j * 23, y + 18]);
+  }
+  c.shadowBlur = 13;
+  c.shadowColor = '#1d1b22';
+  c.shadowOffsetY = 3;
+  p.text(movie, '#ffe9ac', 623, 106, 67, 714, 'center', 'serif', 700);
+  c.shadowBlur = 0;
+  c.shadowColor = 'transparent';
+  p.line('#f0dca9', 1, [364, 55], [866, 55]);
+  p.line('#f0dca9', 1, [394, 151], [835, 151]);
+  p.fill('#0b1019', 0, 0, w, 9);
+  p.fill('#0b1019', 0, 231, w, 9);
 }

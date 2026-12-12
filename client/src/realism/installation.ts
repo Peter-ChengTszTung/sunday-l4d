@@ -1,3 +1,5 @@
+import { fitTheatres } from '../dressing/auditorium';
+import { auditorium } from './picturehouse';
 // A visual plan of the electrical fixtures. It never mutates authored
 // lamps, floor IDs or visibility used by the simulation.
 import type { Threshold } from '../sidedoors';
@@ -162,10 +164,11 @@ export function electrics(
       const a = def.areaOverrides?.find(
         (o) => tx >= o.x0 && tz >= o.z0 && tx <= o.x1 && tz <= o.z1 && lv === o.lv,
       );
-      const warm = kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
+      const house = auditorium(def.id, lv, tx, tz);
+      const warm = house || kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
       const lamp = h < 3.68 ? 'recess' : warm ? 'dome' : 'shop';
       const yaw = a?.style === 'laundry' || floorOf(tx - 1, tz, lv) === kind ? 0 : PI / 2;
-      overhead(p.x, p.z, lv, h, lamp, kind === F.SAFE ? 0.782 : 0.936, yaw);
+      overhead(p.x, p.z, lv, h, lamp, house ? 0.394 : kind === F.SAFE ? 0.782 : 0.936, yaw);
     } else {
       const roof = atria.find(
         (a) =>
@@ -196,7 +199,7 @@ export function electrics(
     for (let z = 1; z < H - 1; z += 3) {
       for (let x = 1; x < W - 1; x += 3) {
         const f = floorOf(x, z, lv);
-        if (!isIndoor(f) || !space(x, z, lv)) continue;
+        if (!isIndoor(f) || !space(x, z, lv) || auditorium(def.id, lv, x, z)) continue;
         const r = hash2(71 * x + 139 * lv, z * 337);
         const safe = f === F.SAFE;
         if (!safe && r > 0.394) continue;
@@ -344,6 +347,22 @@ export function electrics(
         spot(cx + 0.511 * sin(ang), y + 1.972, z + 1.531 * s, 0.879, 0xffbd72, 0.194);
       }
     }
+    if (k === 'counter' && auditorium(p.chapter, lv, p.p.x, p.p.z) === 2 && p.len === 36) {
+      for (const s of [-2, -1, 0, 1, 2]) {
+        source(x - 0.823, y, z + s * 3.38, 2.417, Source.aqua, s === 0 ? 0.689 : 0.443, 0, false);
+      }
+      for (const s of [-1, 1])
+        for (let j = 0; j < 3; j++) {
+          const dz = (10.14 + j * 3.271) * s;
+          source(x - 0.72, y, z + dz, 1.138, Source.guard, 0.224, 0, false);
+        }
+    }
+    if (k === 'bench' && p.p.color === 0x8a2b4a && auditorium(p.chapter, lv, p.p.x, p.p.z)) {
+      // An amber aisle pool along the strips at either end of a riser.
+      const wx = x + (p.p.rot === 0 ? -0.582 : 0.582);
+      for (const s of [-1, 1])
+        source(wx, y, z + s * (p.len * 0.5 - 0.104), 0.213, Source.shop, 0.1, 0, false);
+    }
     if (k === 'radio') {
       const h = ceiling(x, z, lv),
         inside = isIndoor(floorOf(floor(x / T), floor(z / T), lv));
@@ -365,6 +384,7 @@ export function electrics(
       }
     }
   }
+  fitTheatres(ctx, stock, lights);
   return { lights, accent, wallLamp, overhead, source };
 }
 const cable = {

@@ -1,3 +1,4 @@
+import { auditorium } from './realism/picturehouse';
 // Set dressing: deterministic, purely decorative clutter scattered over a
 // chapter (street furniture, ward trolleys, mall kiosks, yard junk, forest
 // floor, wall posters and scribbles). Nothing here collides or blocks sight:
@@ -248,9 +249,12 @@ export function buildDressing(
   /** Start an item at world metres (x, z), rotated `yaw` about Y (local +Z maps to (sin yaw, cos yaw)). */
   const begin0 = (x: number, z: number, yaw: number, y = 0, seed = 0): void => {
     const slv = Math.round(y / STOREY);
-    veto = keepClear.some(
-      ([x0, z0, x1, z1, lv]) => lv === slv && x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1,
-    );
+    veto =
+      !!auditorium(def.id, slv, Math.floor(x / T), Math.floor(z / T)) ||
+      keepClear.some(
+        ([x0, z0, x1, z1, lv]) =>
+          lv === slv && x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1,
+      );
     const cx = Math.floor(x / (CHUNK * T)),
       cz = Math.floor(z / (CHUNK * T)),
       k = cz * 1000 + cx;
@@ -3923,7 +3927,7 @@ export function buildDressing(
       for (const p of def.props) {
         if ((p.lv ?? 0) !== lv || p.rot !== undefined || p.x < 0 || p.z < 0 || p.x >= W || p.z >= H)
           continue;
-        if (p.look) continue; // drawn as something else (proplooks.ts): not this type's furniture
+        if (p.look || auditorium(def.id, lv, p.x, p.z)) continue; // drawn as something else (proplooks.ts): not this type's furniture
         const id = sig[Math.floor(p.z) * W + Math.floor(p.x)];
         if (!id || (p.type !== 'counter' && p.type !== 'pillar' && p.type !== 'terminal')) continue;
         const cx = (p.x + p.w / 2) * T,
@@ -4531,6 +4535,7 @@ export function buildDressing(
         if (
           (f === F.INTERIOR || f === F.WOOD) &&
           chap === 2 &&
+          !auditorium(def.id, lv, x, z) &&
           runX[i] >= 9 &&
           runZ[i] >= 9 &&
           !walls.length &&

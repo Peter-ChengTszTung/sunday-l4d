@@ -1,3 +1,4 @@
+import { movie } from './realism/picturehouse';
 // Turns a chapter's grid into weathered coastal scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
@@ -1679,6 +1680,9 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'sign': {
+        // The curved screen and its translated title card belong to
+        // the stage below it. Suppress the original flat sign here.
+        if (text === movie && def.id === 'ch2') break;
         // A painted plate against a surface: `color` the lettering, `color2` the plate.
         const bg = d.color2 ?? 0x2b2540;
         b.add(

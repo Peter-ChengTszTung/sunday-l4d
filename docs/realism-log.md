@@ -294,3 +294,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reinterpreted the seven racks on the sand as the chapter’s kayaks, with cut-out cockpits, grab loops, elastic rigging, upside-down craft, deck covers and paddles. The four boats in the drained flume have ribbed fibreglass hulls, passenger wells, padded seats, metal handles, ride rollers and number plaques. Story props retain their tank/logs identifiers and positions.
 - Compared rafts-1/2 and lagoon-1/2. Rounded carry loops, adjusted water staining, corrected cap normals and reduced hull subdivisions on the five-boat rack to 8,156 distant triangles. All 24 original logs placements checked in both detail levels. Lagoon-2 sampled 59.9–60.1 fps and 5.5–6.6 ms GPU.
 
+
+## 08:26 UTC · Cineplex, waiting room and shuttle seating
+
+- Built linked coach seats, hospital and station chairs and 101 two-level cinema row segments with folding seats, cup holders and scattered popcorn. Replaced a generic 36-metre retail counter in Screen 2 with a stage, scalloped velvet wings, speakers and the original translated film title on a curved projection. The second auditorium has a dead screen. Added worn fan-pattern broadloom, acoustic fabric, sconces and aisle lights. No changes to the map, signs needed to navigate or director logic.
+- Compared cinema-0 to cinema-1, then removed hall fluorescents, adjusted dark seat fill with reflected screen light, fixed mall banner and queue placement, and inspected cinema-2/3/4 and film-chinese. Clear screen from the aisle and at the stage. Cinema-4 at 1440 × 810 over 15 views of 44 frames sampled 59.87–60.20 fps and 6.28–10.4 ms GPU. Passed geometry (447), zh-Hant, typecheck, light-grid and chapter 2 depth-order checks. Wide row spacing remains inherent to the original map.
+

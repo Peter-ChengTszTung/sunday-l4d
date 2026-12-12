@@ -1,3 +1,4 @@
+import { softwalls } from '../dressing/auditorium';
 // The assets used in play are also the catalogue, Studio and QA inputs.
 import type { SkinOverride } from '../../../shared/level';
 import type { SurfaceBlueprint, Placement } from './surfaces';
@@ -29,9 +30,13 @@ import { cabin, stations } from './waterside';
 import { camp, tarp } from './camp';
 import { yardwood, logs } from './sawmill';
 import { marina, rentals, boatRide } from './watercraft';
+import { rows, banks, corn, cornBag } from './seating';
+import { projection, proscenium } from './cinema';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    projection(p) ||
+    banks(p) ||
     marina(p) ||
     yardwood(p) ||
     camp(p) ||
@@ -72,6 +77,21 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...softwalls.map((b) => view(b, 0x5e3840, 4.5, 1.89, 0.251, 0.043)),
+  view(proscenium, 0x8e3930, 22, 1.972, 0.171, 0.051),
+  ...[...rows, corn, cornBag].map((b, i) =>
+    view(
+      b,
+      [
+        0x9a2741, 0x8c324b, 0x85313a, 0x448287, 0x5c8282, 0x809c92, 0x6c767b, 0x7f9397, 0x996549,
+        0xa4895a,
+      ][i],
+      4.91,
+      0.62,
+      0.376,
+      0.181,
+    ),
+  ),
   ...[...rentals, boatRide].map((b, i) =>
     view(b, i === 0 ? 0xad4e26 : 0x437c82, 6.72, 1.104, i === 2 ? 0.904 : 0.692, 0.246),
   ),

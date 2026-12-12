@@ -23,6 +23,7 @@ export const inkplate = {
   freight: 40,
   collection: 44,
   address: 45,
+  feature: 48,
   notice: 16,
   file: 17,
   postcard: 18,

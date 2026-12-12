@@ -1,3 +1,4 @@
+import { pile, carpet } from './picturehouse';
 import { topsoil } from './terrain';
 import { tiles, scuff, plaster, ceiling } from './erosion';
 import { finishes, polish } from './finishes';
@@ -154,7 +155,9 @@ const wear = /* glsl */ `
         float indoorSpill=smoothstep(.925,.959,finish.g+.26*(patina.g-.51)+.15*coarse)*(1.-lm.r);
         puddle=max(puddle,indoorSpill);
         float polish=finish.g*(1.0-wet);
-        if(tile+paving+wood>.5){
+        if(kind==${carpet}.){
+${pile}
+        }else if(tile+paving+wood>.5){
           vec2 scale=kind==2.?vec2(1.44,3.16):kind==7.?vec2(.417):kind==4.?vec2(1.667):kind==5.||kind==8.?vec2(4.):wood>.5?vec2(.49,6.):vec2(3.125);
           vec2 grid=plane*scale;
           if(wood+paving>.5 && kind!=7.)grid.x+=mod(floor(grid.y),2.)*.5;
@@ -224,6 +227,7 @@ const wear = /* glsl */ `
       }else if(uCeil>.5){
         base=desat(base,.55);
         ${ceiling}
+        if(kind==${carpet}.)base*=vec3(.37,.364,.399);
       }else{
         float panel=float(tag==1.||tag==2.||tag==3.);
         float wall=max(panel,float(tag==5.||tag==6.));
@@ -397,6 +401,16 @@ ${foliage ? plantMask : ''}
     float contact=smoothstep(.06,.93,finish.r)*(1.-smoothstep(.03,1.72,ly));
     float outdoors=mix(.225+.29*day,1.,lm.r);
     vec3 ambient=bounce*outdoors*(1.-.44*contact);
+    // Soft bounce off the wide screen. It also reaches the seat tops
+    // and the exposed edge of a player standing in front of the image.
+    if(kind==${carpet}.){
+      vec3 screen=vW.x>372.?vec3(439.6,10.75,34.):vec3(334.4,10.75,80.);
+      screen.z+=clamp(.72*(vW.z-screen.z),-6.,6.);
+      vec3 spillDir=normalize(screen-vW);
+      float fall=1./(1.+.00088*dot(screen-vW,screen-vW));
+      float wrap=.44+.56*sat(.22+dot(n,spillDir));
+      ambient+=(vec3(.061,.052,.057)+vec3(.184,.218,.242)*wrap*fall)*(1.-.67*contact);
+    }
     vec3 sun=uSunCol*mix(.028,1.,lm.r)*(1.-.82*contact);
     vec3 keyDir=uSunDir;
     if(uTorchUse<.5)keyDir=normalize(vec3(-.53,.83,-.37));

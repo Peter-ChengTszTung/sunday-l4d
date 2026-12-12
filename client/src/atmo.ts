@@ -1,3 +1,4 @@
+import { auditorium, carpet } from './realism/picturehouse';
 // Light and air: the baked world light map, per-theme light colours, the sky
 // dome with its haze and skyline, additive glow sprites and weather particles.
 import * as pc from 'playcanvas';
@@ -249,7 +250,9 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
                 (def.id === 'ch6b' && lv === 1 && def.floor[z * W + x] === F.WATER));
             directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = deck
               ? F.WOOD
-              : f | (border << 4);
+              : auditorium(def.id, lv, x, z)
+                ? carpet
+                : f | (border << 4);
             open[k] = 1;
           }
       }
