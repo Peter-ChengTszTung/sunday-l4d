@@ -13,6 +13,7 @@ import { installLens } from './realism/lens';
 import { Care, type Track } from './realism/care';
 import { Clearance } from './realism/clearance';
 import { Portage, type Load } from './realism/portage';
+import { handling } from './realism/handling';
 import { Arm } from './realism/reach';
 import { clamp, ease } from './realism/forge';
 export { worldGun, gunMuzzle, buildGun, type Gun } from './realism/gear';
@@ -294,7 +295,8 @@ export class ViewModel {
     this.swayX += (clamp(-lookDX * perFrame * 0.00048, -0.047, 0.047) - this.swayX) * damp;
     this.swayY += (clamp(lookDY * perFrame * 0.00052, -0.041, 0.041) - this.swayY) * damp;
     const r = sin(PI * clamp(this.reload)),
-      re = ease(r * 1.19);
+      motion = handling(id, this.reload, gun.support <= 0),
+      re = motion.lift;
     const hip = 1 - sights,
       dip = ease(this.swap);
     const wave = this.bob;
@@ -314,29 +316,34 @@ export class ViewModel {
     const hipDrop = close ? 0.119 : gun.sightY > 0.12 ? 0.164 : 0.146;
     const pitch = close ? 0.028 : 0.041;
     const shove = sin(this.shoveT * PI);
-    let x = (inward - 0.016 * crouch + drift + this.swayX) * hip + 0.024 * re + 0.056 * shove;
+    let x = (inward - 0.016 * crouch + drift + this.swayX) * hip + motion.x + 0.056 * shove;
     let y =
       (-hipDrop + 0.011 * crouch + heave + this.swayY) * hip -
       aimHeight * sights -
-      dip * 0.34 -
-      0.054 * r -
+      dip * 0.34 +
+      motion.y -
       0.152 * shove;
     let z =
-      -rear + sights * (close ? -0.012 : -0.058) + 0.034 * impulse + 0.032 * shove + breath * hip;
+      -rear +
+      sights * (close ? -0.012 : -0.058) +
+      0.034 * impulse +
+      0.032 * shove +
+      breath * hip +
+      motion.z;
     let rx =
       pitch * hip +
-      lift -
-      re * 0.186 -
+      lift +
+      motion.rx -
       dip * 0.78 -
       0.16 * shove +
       ((body?.armPitch ?? 0.013 * m * sin(wave)) - 0.09 * this.swayY) * hip;
     let ry =
       (0.153 + this.swayX * 1.34 + (body?.armYaw ?? -0.012 * m * sin(wave * 0.5))) * hip +
-      0.447 * re +
+      motion.ry +
       impulse * 0.016 * sin(this.flashSeed);
     let rz =
-      (-0.044 + (body?.armRoll ?? drift * 1.6) + this.swayX * 1.46) * hip -
-      0.602 * re -
+      (-0.044 + (body?.armRoll ?? drift * 1.6) + this.swayX * 1.46) * hip +
+      motion.rz -
       0.061 * impulse * cos(this.flashSeed);
     if (melee) {
       const sw = SWINGS[id];

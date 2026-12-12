@@ -332,6 +332,23 @@ export function compact(f: Project) {
     for (let i = 0; i < 3; i++) f.block(edge, [0, 9 + i * 3, 52.67], [16, 1.33, 0.723], 0.29);
   }
   f.piece('cell', [0, -92, 22], (g) => {
+    // Expose the dark insert in the gloved hand's silhouette.
+    g.loft(
+      oxide(0x3c3c3b),
+      [
+        [-111, 14, 22, 0, 22, 0.42],
+        [-103, 14, 22, 0, 22, 0.42],
+        [-48, 13, 21, 0, 12, 0.467],
+        [-31, 11, 19, 0, 8, 0.596],
+        [-25, 9, 17, 0, 8, 0.63],
+      ],
+      f.near ? 16 : 9,
+    );
+    if (f.near)
+      for (const s of sides) {
+        for (let j = 0; j < 5; j++) g.rivet(13.1, -48 - 9 * j, 14 + j * 1.45, 1.95, s, black);
+        g.stripe(s, 13.55, -69, 3, 39, 2.4, -0.177, patina);
+      }
     g.slab(black, -8, 51, 30, -111, 12, 2);
     g.slab(coat, -7, 51, 35, -116, 7, 2);
     g.block(brass, [0, -116, 51.7], [13, 2, 2], 0.4);

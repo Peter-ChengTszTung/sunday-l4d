@@ -39,6 +39,7 @@
     "check:stride": "tsx scripts/check-stride.ts",
     "check:stains": "tsx scripts/check-stains.ts",
     "check:attention": "tsx scripts/check-attention.ts",
+    "check:handling": "tsx scripts/check-handling.ts",
     "check:rig": "tsx scripts/check-rig.ts",
     "check:controls": "tsx scripts/check-controls.ts",
     "check:aquarium": "tsx scripts/check-aquarium.ts",

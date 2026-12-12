@@ -270,6 +270,13 @@ try {
       );
       await next(8);
       await capture(id, pose);
+      if (opt('timeline')) {
+        for (const [i, k] of numbers('timeline', '').entries()) {
+          const frame = await page.eval('__studio.exposure(' + k + ')');
+          await next(2);
+          await capture(id + '-k' + i, frame);
+        }
+      }
       if (args.includes('--motion')) {
         // Sample the very same transforms uploaded to the shader over
         // multiple rendered frames. Record one other exposure for inspection.

@@ -36,7 +36,7 @@ import { archiveList, archiveModel } from '../src/realism/archive';
 import { supplies, supplyList, extent } from '../src/realism/supplies';
 import { shelter, PIVOT_Y } from '../src/realism/nest';
 import { ViewModel } from '../src/viewmodel';
-import { GUN_Z } from '../src/realism/grasp';
+import { GUN_Z, partnerAction } from '../src/realism/handling';
 import { handledGun, articulate, pulse } from '../src/realism/gear';
 import { Care } from '../src/realism/care';
 import { MEDS, WEAPONS } from '../../shared/constants';
@@ -86,6 +86,7 @@ installLens(app, camera, false, () => view.dist);
 const models = new Map<string, () => void>();
 const cleanup: (() => void)[] = [];
 const id = (q: string) => q.replace(/\//g, '-');
+let sampleAction: ((progress: number) => void) | undefined;
 let updateFrame = (time: number, _dt: number) => {};
 let used = 0;
 let nTris = 0;
@@ -254,7 +255,21 @@ function figure(key: string, look: ChibiLook) {
       rig.reload = Number(query.get('reload') ?? 0);
       if (weapon.melee || weapon.thrown) gun.setLocalEulerAngles(weapon.thrown ? 80 : 61, 0, 0);
       if (query.has('fire')) pulse(carried);
-      articulate(carried, 1 / 60, Number(query.get('reload') ?? 0));
+      if (pose === 'reload') {
+        let phase = rig.reload;
+        partnerAction(gun, carried.id, phase, carried.support <= 0);
+        sampleAction = (progress) => {
+          const frames = Math.max(1, Math.round((progress - phase) * 60 * weapon.reload));
+          for (let j = 1; j <= frames; j++) {
+            const u = (rig.reload = phase + ((progress - phase) * j) / frames);
+            partnerAction(gun, carried.id, u, carried.support <= 0);
+            articulate(carried, 1 / 60, u);
+            tick(1 / 60);
+          }
+          phase = progress;
+        };
+      }
+      articulate(carried, 1 / 60, rig.reload);
       item.aimPitch = Number(query.get('aim') ?? 0);
       pivot.setLocalEulerAngles((180 / Math.PI) * item.aimPitch, 0, 0);
     }
@@ -436,6 +451,16 @@ for (const w of WEAPONS) {
       vm.setAim(false, false);
     }
     for (let i = 0; i < Number(query.get('frame') ?? 1); i++) next(0, 1 / 60);
+    let phase = 0;
+    sampleAction = (progress) => {
+      const frames = Math.max(1, Math.round((progress - phase) * 60 * w.reload));
+      const delta = (progress - phase) / frames;
+      for (let j = 1; j <= frames; j++) {
+        vm.setReload(phase + delta * j);
+        tick(1 / 60);
+      }
+      phase = progress;
+    };
     updateFrame = next;
     Object.assign(view, { dist: 2, y: 1.32, pitch: -0.194, yaw: 0, fov: 72 });
     cleanup.push(() => vm.dispose());
@@ -510,6 +535,7 @@ function show(key: string, overrides: Partial<typeof view> = {}) {
   for (const child of [...sample.children]) child.destroy();
   used = nTris = 0;
   updateFrame = () => {};
+  sampleAction = undefined;
   sample.setLocalPosition(0, 0, 0);
   sample.setLocalEulerAngles(0, 0, 0);
   ground.enabled = true;
@@ -584,6 +610,14 @@ Object.assign(window, {
   __studio: {
     view,
     show,
+    exposure(progress: number) {
+      if (!sampleAction)
+        throw Error('Select a first person model or a survivor with a reload action');
+      if (!Number.isFinite(progress) || progress < 0 || progress > 1)
+        throw Error('Bad action fraction');
+      sampleAction(progress);
+      return { ...view, progress };
+    },
     advance(frames: number) {
       for (let i = 0; i < frames; i++) tick(1 / 60);
       return view.time;

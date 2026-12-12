@@ -4779,6 +4779,8 @@ app.on('update', (dt: number) => {
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
     vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
     if ('setLook' in vm) {
+      // A status or inventory update can interrupt the local gesture between frames.
+      if (me.reloadT <= 0) vm.setReload(0);
       vm.setLook(roster.get(me.id)?.look ?? 0, me.hp, me.st === PSTATE.DOWN);
       if (me.healT > 0) vm.setCare(MEDS[me.medSel].id, me.healT / medTime(me.medSel));
       else if (me.reviving && target?.kind === 'revive') vm.setCare('revive', target.mate.rev);

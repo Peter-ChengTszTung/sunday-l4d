@@ -978,3 +978,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - injured4 exposed adjacent sectors on the two Realistic clients due to the posed item offset on the observing peer. Use the last replicated actor locations for the mark and keep the animation vectors for transient effects. injured5 observed exactly the same 3.015625 on both, as did the two Realistic peers in the opposite mixed configurations injured6 and injured7. All three completed the revive and audio checks. Moving actors can still vary slightly between client snapshot times.
 - Typecheck, check:stains (262,144 round trips, eight health ranges, blocked and liquid hits, pooling), contacts, effect bounds, horde and first campaign chapter draw order passed.
 
+
+## 20:12 UTC · Gesture and contact in both cameras
+
+- Built a studio timeline with normalized samples for the first person rig and its actual counterpart on a survivor. Use `--studio=fp-pistol,fp-bubble --timeline=0.09,0.19,0.287,0.386,0.5,0.631,0.715,0.816,0.932,1` or `--studio=squad-2 --query='weapon=pistol&action=reload'` with the same times.
+- reel0 exposed the lost supporting hand. Overlapped arcs and finger accents for the existing audio schedule, including a separate high path for the fictional bubble bottle. Derive the moving contact from the animated part's transform. Clear an abandoned gesture if the inventory or state changes. No simulation, timing, Classic, or protocol changes.
+- reel1 exposed buried fingertips. reel2/2a, reel3d–5d covered all ten items, the insert silhouette, knuckle curves, rounded pads and nail beds. observer2 exposed the partner's wrist entering the torso. observer3 and 3b confirm the new reach in the third person view. check:handling exposed an extra 6.84 mm of extension on one crouched pose, fixed with the contact offset. 10,112 frames across all survivors pass for reach, forward clearance, continuity of the endpoints, speed and grip slip. Also passed typecheck, 63,395 rig frames, carriage and 838 model tests.
+- gesture1 Realistic host and gesture2 Sharp host passed mixed combat, assistance and sound checks. Inspected normal gameplay frames from both directions including the teammate's action. A final close-up adjustment reduced the highlights on nails and creases.
+

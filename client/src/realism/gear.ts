@@ -7,7 +7,8 @@ import * as pc from 'playcanvas';
 import { VM, WORLD, device, meshEntity, toonVM, toonInkMat, setRot } from '../gfx';
 import { make, merge, toMesh, trs } from '../geo';
 import { inventoryArt } from './carry';
-import { offsetSlide, feed } from './grasp';
+import { offsetSlide } from './grasp';
+import { animateCell } from './handling';
 import { clamp, type V } from './forge';
 import type { ActionPart, ItemId } from './workshop';
 
@@ -51,6 +52,7 @@ export interface Gun {
   sightY: number;
   support: number;
   parts: Part<pc.Entity>[];
+  cell?: Part<pc.Entity>;
   velocity: number;
   angle: number;
   light?: pc.Entity;
@@ -85,6 +87,7 @@ export function buildGun(id: ItemId, local = true): Gun {
     sightY: d.sight,
     support: d.support,
     parts,
+    cell: parts.find((p) => p.action === 'cell'),
     velocity: 0,
     angle: 0,
     time: 0,
@@ -115,11 +118,8 @@ export function articulate(g: Gun, dt: number, reload = 0) {
   g.angle = (g.angle + g.velocity * dt) % (2 * PI);
   g.slide = max(0, g.slide - dt * (g.id === 'shotgun' ? 2.4 : 6.9));
   const t = 1 - g.slide;
-  for (const {
-    action,
-    node,
-    origin: [x, y, z],
-  } of g.parts) {
+  for (const { action, node, origin } of g.parts) {
+    const [x, y, z] = origin;
     switch (action) {
       case 'rotor':
         setRot(node, 0, 0, g.angle);
@@ -135,9 +135,7 @@ export function articulate(g: Gun, dt: number, reload = 0) {
         node.setLocalPosition(x, y, z + offsetSlide(t));
         break;
       case 'cell': {
-        const r = feed(reload);
-        node.setLocalPosition(x - 0.039 * r, y - 0.267 * r, z + 0.029 * r);
-        setRot(node, 0.34 * r, -0.16 * r, -0.13 * r);
+        animateCell(node, origin, g.id, reload);
         break;
       }
       case 'bob':

@@ -15,7 +15,7 @@ import { fatigue } from './realism/stains';
 import { Pace } from './realism/carriage';
 import { Collapse } from './realism/collapse';
 import { Care } from './realism/care';
-import { GUN_Z } from './realism/grasp';
+import { GUN_Z, partnerAction } from './realism/handling';
 import type { Mounts } from './mounts';
 import * as pc from 'playcanvas';
 import {
@@ -661,7 +661,6 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     m.kick = Math.max(0, m.kick - (m.kick === 1 ? Math.min(dt, 0.032) : dt) * 6.65);
     const impulse = impulseAt(m.kick);
     const progress = act === ACT.RELOAD ? Math.min(1, this.actProgress(m)) : 0;
-    const reload = Math.sin(Math.PI * progress);
     const wd = WEAPONS[m.gunW],
       alive = m.st === PSTATE.ALIVE;
     // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
@@ -713,10 +712,9 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     let pivotX = m.tilt * RAD,
       pivotY = 0,
       gunX = wd?.melee ? CARRIED : wd?.thrown ? 80 : 0,
-      gunZ = !wd?.melee && !wd?.thrown ? -34 * reload : 0,
+      gunZ = 0,
       gunPush = 0,
       hidden = false;
-    if (reload && !wd?.melee && !wd?.thrown) gunX = -16 * reload;
     m.chibi.swingYaw = null;
     const sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
     if (sw) {
@@ -767,12 +765,23 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     if (m.gun) {
       m.gun.enabled =
         (alive || covering) && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
-      m.gun.setLocalEulerAngles(gunX, reload * 24, gunZ);
-      m.gun.setLocalPosition(
-        0.023 * fold,
-        -0.051 * fold - 0.019 * reload,
-        GUN_Z + 0.066 * fold - gunPush + impulse * 0.046 + reload * 0.04,
-      );
+      if (progress && m.carried && !wd?.melee && !wd?.thrown)
+        partnerAction(
+          m.gun,
+          m.carried.id,
+          progress,
+          m.carried.support <= 0,
+          gunX / RAD,
+          gunPush - impulse * 0.046,
+        );
+      else {
+        m.gun.setLocalEulerAngles(gunX, 0, gunZ);
+        m.gun.setLocalPosition(
+          0.023 * fold,
+          -0.051 * fold,
+          GUN_Z + 0.066 * fold - gunPush + impulse * 0.046,
+        );
+      }
     }
     if (m.carried) articulate(m.carried, dt, progress);
     m.chibi.aimPitch = m.tilt;

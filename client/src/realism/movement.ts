@@ -2,8 +2,7 @@
 // stay untouched. The actor poses are in root-local metres, Y up, -Z forward.
 import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
-import type { Gun } from './gear';
-import { grasp } from './grasp';
+import { grasp, type GripTarget } from './grasp';
 import { Hoist } from './hoist';
 import { Attention } from './attention';
 import { Pursuit } from './pursuit';
@@ -120,7 +119,7 @@ export class Movement {
   handles?: GraphNode;
   readonly stationToBody = new Mat4();
   held?: GraphNode | null;
-  gear?: Pick<Gun, 'id' | 'support' | 'slide'> | null;
+  gear?: GripTarget | null;
   vertical = false;
   thrown = false;
   reload = 0;
