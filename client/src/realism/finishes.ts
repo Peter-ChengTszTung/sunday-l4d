@@ -8,6 +8,8 @@ import { M } from './forge';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
 // fields, before the lighting loop. Base colour is still in display space.
+// CAST_ONLY omits material families that never occur on an articulated
+// body. Keep the character whitelist in check-models in sync.
 export const finishes = /* glsl */ `
     float coat=0.;
     float emit=0.;
@@ -59,6 +61,7 @@ export const finishes = /* glsl */ `
         dye*=1.+age*.47;
         strength=.26+tyre*.28;
         dye+=.047*scrape;
+      #ifndef CAST_ONLY
       }else if(tag==${M.port}.){
         // Curved appliance glass, with a parallax drum in the recess.
         // The fill line is irregular because the cloth lies in a heap.
@@ -91,6 +94,7 @@ export const finishes = /* glsl */ `
         film=.85;
         coat=.94;
         dirt*=.05;
+      #endif
       }else if(tag==${M.glass}.||tag==${M.sash}.||tag==${M.window}.||tag==${M.shuttle}.||tag==${M.tram}.||tag==${M.coach}.||tag==${M.lorry}.){
         metal=.27;
         rough=.193+.033*grime;
@@ -120,6 +124,7 @@ export const finishes = /* glsl */ `
           film*=.59;
         }
         #endif
+      #ifndef CAST_ONLY
       }else if(tag==${M.tube}.||tag==${M.spent}.||tag==${M.opal}.){
         float defect=float(tag==${M.spent}.);
         float cover=float(tag==${M.opal}.);
@@ -143,6 +148,7 @@ export const finishes = /* glsl */ `
         strength=.072;
         dye*=.41+.54*on+.181*prism;
         emit=on*(2.45+prism);
+      #endif
       }else if(tag==${M.lamp}.||tag==${M.headlight}.||tag==${M.brake}.||tag==${M.lit}.){
         rough=.203;metal=.22;
         strength=.068;
@@ -158,6 +164,7 @@ export const finishes = /* glsl */ `
         }
         #endif
         dirt*=.5;
+      #ifndef CAST_ONLY
       }else if(tag==${M.oxide}.||tag==${M.machined}.||tag==${M.knurl}.||tag==${M.wipe}.||tag==${M.cork}.){
         // Fine machined surfaces. The hatch frequency is in model metres
         // and is filtered once it is smaller than two screen pixels.
@@ -337,6 +344,7 @@ export const finishes = /* glsl */ `
         slope+=(grain.rg-.5)*(.53+.93*loose)+(splits.ra-.5)*vec2(.15,.41);
         strength=.43+.85*loose+.38*chip;
         rough=.51+.23*chip+.161*grime;
+      #endif
       }else if(tag==${M.wood}.||tag==${M.hardwood}.||tag==${M.bark}.){
         float bark=float(tag==${M.bark}.);
         vec4 fiber=texture2D(uWeather,(face.y>.5?plane:plane.yx)*vec2(.72,11.1)+vec2(0.,stains.a*.16));
@@ -344,6 +352,7 @@ export const finishes = /* glsl */ `
         slope+=vec2(.19,.68)*(fiber.ga-.5);
         strength=.57+1.05*bark;
         rough=.69+.19*bark;
+      #ifndef CAST_ONLY
       }else if(tag==${M.coke}.){
         vec4 shard=texture2D(uLoam,plane*.238+.011*grit.rg);
         vec4 gritstone=texture2D(uWeather,plane*vec2(1.37,3.32));
@@ -402,6 +411,7 @@ export const finishes = /* glsl */ `
         rough=.306+.206*haze+.276*scale+.075*grit.a-.114*exposed;
         strength=.143+.336*haze+scale*1.24;
         coat=max(0.,.802-.32*haze-scale);
+      #endif
       }else if(tag==${M.rust}.||tag==${M.stone}.){
         dye*=1.+.71*age-.18*crack;
         if(tag==${M.rust}.){
@@ -564,6 +574,7 @@ export const finishes = /* glsl */ `
         rough=.673;
         strength=.286;
         dirt=.0;
+      #ifndef CAST_ONLY
       }else if(tag==${M.wrap}.){
         // Hairline corrugations under tension on a pallet of goods.
         vec2 p=plane*vec2(.471,11.4);
@@ -603,6 +614,7 @@ export const finishes = /* glsl */ `
         dye*=1.+age*.54;
         translucent=.47;rough=.51;strength=.31;
         dirt*=.12;
+      #endif
       }else{
         rough=.65;
         dye*=1.+age*.47;

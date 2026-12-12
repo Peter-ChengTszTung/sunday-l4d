@@ -248,6 +248,42 @@ for (const style of [
     });
   }
 }
+// The actor shader strips the branches for venue surfaces, vehicle
+// cabins, machined parts and other non-wearables. Reject any future
+// costume that introduces an unreviewed material, including far meshes.
+const wardrobe = new Set<number>([
+  M.steel,
+  M.alloy,
+  M.trim,
+  M.enamel,
+  M.dye,
+  M.ceramic,
+  M.rubber,
+  M.plastic,
+  M.glass,
+  M.lamp,
+  M.lit,
+  M.wood,
+  M.rust,
+  M.stone,
+  M.skin,
+  M.infected,
+  M.wet,
+  M.scar,
+  M.cornea,
+  M.clouded,
+  M.eye,
+  M.iris,
+  M.tooth,
+  M.cloth,
+  M.canvas,
+  M.hide,
+  M.weave,
+  M.lock,
+  M.hair,
+  M.paper,
+  M.tape,
+]);
 const looks = [
   ...Array.from({ length: 8 }, (_, i) => survivorLook(i)),
   ...Array.from({ length: 6 }, (_, i) => zombieLook(0, i)),
@@ -328,6 +364,8 @@ for (const [i, look] of looks.entries()) {
       assert((ids[k] & 31) < BONES);
       assert(ids[k] >> 5 <= (boss === 'walker' ? 4 : 0));
       const c = skin[k * 4 + 3];
+      if (!wardrobe.has(Math.floor(c / 32)))
+        throw Error(id + ' unexpected actor finish ' + Math.floor(c / 32));
       assert(Math.floor(c) % 32 < BONES && c - Math.floor(c) <= 0.501);
       assert(Number.isFinite(skin[k * 4] + skin[k * 4 + 1] + skin[k * 4 + 2]));
     }

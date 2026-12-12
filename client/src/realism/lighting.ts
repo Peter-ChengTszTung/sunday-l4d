@@ -378,6 +378,7 @@ ${foliage ? plantMask : ''}
     uniform float uCondition;
     uniform vec3 uHandSkin;
   #endif
+  ${actor ? '#ifndef ALL_SURFACES\n#define CAST_ONLY\n#endif\n' : ''}
   ${actor ? '#define MATERIAL_ACTOR\nflat varying vec3 vWear;' : ''}
   ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;\nuniform sampler2D uImprints; uniform sampler2D uLedger; uniform vec3 uDepot;' : ''}
   ${foliage ? 'varying vec2 vRoot;' : ''}
@@ -394,7 +395,13 @@ ${foliage ? plantMask : ''}
   uniform vec3 uTorchPos;
   uniform vec3 uTorchDir;
   uniform float uTorchOn;
-  uniform float uTorchUse;
+  // Every actor is in the world. The second key and moving exposure
+  // are for the separate local camera only.
+  #ifdef CAST_ONLY
+    const float uTorchUse=1.;
+  #else
+    uniform float uTorchUse;
+  #endif
   uniform float uGlint;
   uniform float uTorchK;
   uniform vec4 uMateTorch[${mates}];

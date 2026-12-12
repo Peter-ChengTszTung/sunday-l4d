@@ -156,6 +156,7 @@ export async function benchmark(
   injury = false,
   depthOrder = false,
   tight = false,
+  tailor = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -292,12 +293,33 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
-    if (tight || depthOrder || study) {
+    if (tight || depthOrder || study || tailor) {
       // The normal moving benchmark ends above. During the optional GPU
       // comparisons leave the server running and count incoming packets,
       // but don't let a new spawn change a fixed pose between captures.
       await p.call(`q.frozen=true;
         g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};`);
+    }
+    if (tailor) {
+      assert.equal(mode, 'realistic');
+      // Hold poses and switch only the common material used by all
+      // instanced skin draws. Warm both shader variants outside timing.
+      for (const [name, shared] of [
+        ['wholeA', true],
+        ['castA', false],
+        ['castB', false],
+        ['wholeB', true],
+      ] as const) {
+        await p.call(`const h=g.hordeView(), surface=h.looks.values().next().value.near.colour.material;
+          surface.setDefine("ALL_SURFACES",${shared});surface.update();`);
+        await log(await sample(p, name, 119, 30));
+      }
+      const [a, b, c, d] = samples.slice(-4);
+      assert(a.data.bodies.mean > 0);
+      for (const s of [b, c, d]) {
+        assert.equal(a.data.hordeTris.mean, s.data.hordeTris.mean);
+        assert.equal(a.data.casterTris.mean, s.data.casterTris.mean);
+      }
     }
     if (tight) {
       assert.equal(mode, 'realistic');

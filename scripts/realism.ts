@@ -199,6 +199,7 @@ try {
       args.includes('--injury'),
       args.includes('--depth'),
       args.includes('--tight'),
+      args.includes('--tailor'),
     );
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--quality')) {
