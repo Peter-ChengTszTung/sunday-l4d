@@ -114,7 +114,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   /** Triangles a mesh instance draws now. */
   const trisOf = (mi: PC.MeshInstance): number => {
     const r = world.cull.debugRanges(mi);
-    if (!r) return (mi.mesh?.primitive[0].count ?? 0) / 3;
+    if (!r) return ((mi.mesh?.primitive[0].count ?? 0) / 3) * Math.max(1, mi.instancingCount);
     let n = 0;
     for (let i = 1; i < r.length; i += 2) n += r[i];
     return n / 3;
@@ -412,6 +412,28 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     if (edge) edgy.push(n);
   }
   const far = L.def.theme.fogFar + 8;
+  const samples = new Map<PC.Mesh, Float32Array>();
+  let checks = 0;
+  // Sample the surfaces of both stock LODs, including the parts whose
+  // transforms lie across a PVS cell edge. No second copy of the world.
+  function stockPoints(mesh: PC.Mesh) {
+    const cached = samples.get(mesh);
+    if (cached) return cached;
+    const p: number[] = [],
+      t: number[] = [];
+    mesh.getPositions(p);
+    mesh.getIndices(t);
+    const n = Math.min(28, t.length / 3),
+      points = new Float32Array(n * 3);
+    for (let j = 0; j < n; j++) {
+      const base = Math.floor(((j + 0.5) / n) * (t.length / 3)) * 3;
+      for (let d = 0; d < 3; d++)
+        points[j * 3 + d] =
+          0.62 * p[t[base] * 3 + d] + 0.19 * (p[t[base + 1] * 3 + d] + p[t[base + 2] * 3 + d]);
+    }
+    samples.set(mesh, points);
+    return points;
+  }
   let rays = 0,
     lipRays = 0,
     bad = 0,
@@ -460,7 +482,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     world.update(0.016, 0.016, x, y, z);
     /** Casts at a point of a hidden part (with its triangle's normal); `lip`: one of its lip points. */
     const probe = (
-      m: Part,
+      m: { kind: string },
       deco: boolean,
       qx: number,
       qy: number,
@@ -485,6 +507,22 @@ for (let ch = 0; ch < chapterCount(); ch++) {
           `   ERROR hidden but in sight: eye (${x.toFixed(3)}, ${y.toFixed(3)}, ${z.toFixed(3)}) -> ${m.kind}${lip ? ' lip' : ''} at (${qx.toFixed(3)}, ${qy.toFixed(3)}, ${qz.toFixed(3)})`,
         );
     };
+    for (const { mesh, row: m, key } of world.debugHiddenStock()) {
+      const d2 = (x - m[12]) ** 2 + (y - m[13]) ** 2 + (z - m[14]) ** 2;
+      if (d2 > (far + 32) ** 2) continue;
+      const points = stockPoints(mesh);
+      for (let j = 0; j < points.length; j += 3) {
+        const a = points[j],
+          b = points[j + 1],
+          c = points[j + 2];
+        const qx = m[0] * a + m[4] * b + m[8] * c + m[12],
+          qy = m[1] * a + m[5] * b + m[9] * c + m[13],
+          qz = m[2] * a + m[6] * b + m[10] * c + m[14];
+        if ((x - qx) ** 2 + (y - qy) ** 2 + (z - qz) ** 2 > far * far) continue;
+        checks++;
+        probe({ kind: key }, true, qx, qy, qz, 0, 0, 0, false);
+      }
+    }
     for (let ci = 0; ci < cullParts.length; ci++) {
       const cp = cullParts[ci];
       // Drawn: inside a range that is on.
@@ -541,7 +579,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     }
   }
   console.log(
-    `ch${chapterNo(ch)}: ${EYES} eyes, ${Math.round(hidden / EYES)} of ${cullParts.length} parts hidden on average, ${rays} rays (${lipRays} at lips), ${bad} in sight${bad ? ': ' + [...where].map(([k, v]) => `${k} x${v}`).join(', ') : ''}; culling update avg ${(upMs / ups).toFixed(3)} ms max ${upMax.toFixed(2)} ms over ${ups} jumps to somewhere else, ${world.culled().sweeps - lives0} tiles worked out on the spot`,
+    `ch${chapterNo(ch)}: ${EYES} eyes, ${Math.round(hidden / EYES)} of ${cullParts.length} parts hidden on average, ${rays} rays (${lipRays} at lips, ${checks} instanced), ${bad} in sight${bad ? ': ' + [...where].map(([k, v]) => `${k} x${v}`).join(', ') : ''}; culling update avg ${(upMs / ups).toFixed(3)} ms max ${upMax.toFixed(2)} ms over ${ups} jumps to somewhere else, ${world.culled().sweeps - lives0} tiles worked out on the spot`,
   );
   if (bad) failed = true;
   world.dispose();

@@ -72,7 +72,7 @@ async function capture(id: string, pose: unknown) {
  const d=engine.graphicsDevice,gl=d.canvas.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
  const failed=programs.filter(p=>gl.isProgram(p)&&!gl.getProgramParameter(p,gl.LINK_STATUS));
  if(gl.isContextLost()||failed.length||errors.length)throw Error([...errors,...failed.map(p=>gl.getProgramInfoLog(p))].join(' ').slice(0,12000));
- return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),browser:navigator.userAgent,version:engineInfo.version,width:d.width,height:d.height,draws:engine.stats.drawCalls.total,vram:d._vram};
+ return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),browser:navigator.userAgent,version:engineInfo.version,width:d.width,height:d.height,draws:engine.stats.drawCalls.total,vram:d._vram, stock:globalThis.__level?.stats().stock,cull:globalThis.__level?.stats().cull?.mode};
  })()`);
   const png = await page.screenshot();
   writeFileSync(join(dir, id + '.png'), png);

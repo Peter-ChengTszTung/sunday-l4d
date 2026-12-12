@@ -419,6 +419,8 @@ export interface World {
   L: Level;
   /** Set-dressing counts for the debug overlay and tuning. */ dressing: DressStats;
   /** Debug: how much of the static scenery is being drawn (cull.ts). */ culled(): CullStats;
+  stockStats(): ReturnType<Stock['stats']>;
+  debugHiddenStock(): ReturnType<Stock['debugHidden']>;
   /** Dev scripts (bake-cull.ts, check-cull.ts). */ cull: WorldCull;
   pickups: PickupView[];
   notes: NoteView[];
@@ -434,7 +436,7 @@ export interface World {
   /** The step last given to `setStep` (-1 before the first): ch5view.ts reads it for a split's switches and a carry's delivery area. */
   readonly step: number;
   setNoteRead(id: number): void;
-  update(t: number, dt: number, camX: number, camY: number, camZ: number): void;
+  update(t: number, dt: number, camX: number, camY: number, camZ: number, drawAll?: boolean): void;
   dispose(): void;
 }
 
@@ -3439,7 +3441,7 @@ export function buildWorld(L: Level): World {
     stock.place(archiveModel(key), trs(n.x, n.y ?? 0, n.z, 0, yaw, 0));
     return { def: n, read: false };
   });
-  stock.load(ctx);
+  stock.load(ctx, cull);
   let activeObj = -1;
   let shownStep = -1;
 
@@ -3455,6 +3457,8 @@ export function buildWorld(L: Level): World {
     pickups,
     notes,
     culled: cull.stats,
+    stockStats: () => stock.stats(),
+    debugHiddenStock: () => stock.debugHidden(),
     cull,
     setDoors(mask, instant) {
       if (moonOn && moonOff && moonDoor) {
@@ -3528,7 +3532,7 @@ export function buildWorld(L: Level): World {
       const n = notes[id];
       if (n) n.read = true;
     },
-    update(t, dt, camX, camY, camZ) {
+    update(t, dt, camX, camY, camZ, drawAll = false) {
       sideDoors.update(dt);
       for (const v of rollers) {
         const goal = v.open ? 1 : 0;
@@ -3567,8 +3571,8 @@ export function buildWorld(L: Level): World {
         const flash = Math.sin(t * (p.taken ? 14 : 4.62)) > 0.24;
         setTint(p.light, p.taken ? (flash ? 0x6fe19d : 0x326048) : flash ? 0xff7940 : 0x8b341c);
       }
-      stock.update(camX, camY, camZ, theme.fogFar);
-      cull.update(camX, camY, camZ);
+      cull.update(camX, drawAll ? 1e6 : camY, camZ);
+      stock.update(camX, camY, camZ, drawAll ? Infinity : theme.fogFar, cull.regions());
       ground.update(camX, camY, camZ);
       atmo.update(t, dt, camX, camY, camZ);
     },

@@ -101,7 +101,7 @@ const LOBBY = { r: 4, lift: 3.2 };
 /** How far (tiles) from a floor's edge a jump can carry a player out over a drop: those tiles are baked for a falling eye. */
 const DROP_REACH = 3;
 /** Bump when the rules above or the table's layout change: older bakes then read as stale. */
-const VERSION = 2,
+const VERSION = 3,
   MAGIC = 0x31535650,
   HEAD = 28;
 /** Tiles per side of the squares the baked table has an answer for (the union over every eye in the square). */
@@ -129,6 +129,7 @@ interface Batch {
  * MULTI, entry i is also drawn as runs `runAt[i]`..`runAt[i + 1] - 1` (index ranges `rBase`, `rCount`), inside its range.
  */
 interface DrawList {
+  regions: Uint8Array;
   slot: Int32Array;
   base: Int32Array;
   count: Int32Array;
@@ -162,6 +163,10 @@ export interface WorldCull {
    */
   put(g: Geo, mat: pc.Material, deco?: boolean): pc.MeshInstance[];
   update(camX: number, camY: number, camZ: number): void;
+  /** Stock groups share these conservative witness boxes with the
+   * baked and live sweeps. No dummy vertices or material slots. */
+  watch(bounds: Float32Array): number;
+  regions(): Uint8Array | undefined;
   stats(): CullStats;
   dispose(): void;
   /** Settles once the chapter's baked table is in use, or known to be missing or stale. */
@@ -288,6 +293,7 @@ export function buildCull(
   const { W, H } = L,
     def = L.def,
     { levels, WH, wall, base, top, look } = S;
+  const regions: Float32Array[] = [];
   const off = MODE === 'off';
   /** Storeys, walls and floors hide things only on maps that have storeys (a flat map draws no wall-against-wall faces). */
   const occl = !off && levels > 1;
@@ -1011,7 +1017,7 @@ export function buildCull(
     if (occl) sweep(tx, tz, n, k);
     const b = boxes,
       hard = MODE === 'hard';
-    for (let p = 0; p < vis.length; p++) {
+    for (let p = 0; p < pBase.length; p++) {
       const fog = hard || batches[pBatch[p]].deco;
       let show = 0;
       for (let i = pBox[p] * 6, end = pBox[p + 1] * 6; i < end && !show; i += 6) {
@@ -1029,6 +1035,10 @@ export function buildCull(
         }
       }
       vis[p] = show;
+    }
+    for (let j = 0; j < regions.length; j++) {
+      const q = regions[j];
+      vis[pBase.length + j] = !occl || visible(q[0], q[1], q[2], q[3], q[4], q[5]) ? 1 : 0;
     }
   }
 
@@ -1132,6 +1142,7 @@ export function buildCull(
     const n = out.length / 9,
       ns = subs.length / 2;
     const dl: DrawList = {
+      regions: v.slice(pBase.length),
       slot: new Int32Array(n),
       base: new Int32Array(n),
       count: new Int32Array(n),
@@ -1299,6 +1310,8 @@ export function buildCull(
         ...BANDS.flat(),
       ),
     );
+    h.add(regions.length);
+    for (const region of regions) h.floats(region);
     h.all(pBase);
     h.all(pCount);
     h.all(pBox);
@@ -1332,7 +1345,7 @@ export function buildCull(
         head.getUint32(0, true) === MAGIC &&
         head.getUint32(4, true) === ha &&
         head.getUint32(8, true) === hb &&
-        head.getUint32(12, true) === pBase.length &&
+        head.getUint32(12, true) === vis.length &&
         head.getUint32(24, true) === nCells
       ) {
         const nSets = head.getUint32(16, true),
@@ -1348,7 +1361,7 @@ export function buildCull(
             m *= 128;
           }
         };
-        classOf = new Uint16Array(pBase.length);
+        classOf = new Uint16Array(vis.length);
         for (let p = 0; p < classOf.length; p++) classOf[p] = u();
         // Runs of squares without and with a set, in turn; then each set as the classes that differ from a guess.
         const tb = new Int32Array(nCells).fill(-1);
@@ -1392,7 +1405,7 @@ export function buildCull(
   function seal(): void {
     if (sealed) return;
     sealed = true;
-    vis = new Uint8Array(pBase.length).fill(1);
+    vis = new Uint8Array(pBase.length + regions.length).fill(1);
     pBound = new Float32Array(pBase.length * 6);
     for (let p = 0; p < pBase.length; p++) {
       const o = p * 6;
@@ -1577,7 +1590,7 @@ export function buildCull(
     seal();
     if (!occl) return null;
     const bands = bakeBands(),
-      P = pBase.length,
+      P = vis.length,
       bytes = (P + 7) >> 3;
     // Per square: the bands to bake. (Any tile of it says so. The answer is for every eye in the square.)
     const want = new Uint8Array(perBand);
@@ -1710,6 +1723,13 @@ export function buildCull(
 
   return {
     put,
+    watch(bounds) {
+      if (sealed) throw new Error('cull: watch after seal');
+      return regions.push(bounds) - 1;
+    },
+    regions() {
+      return current?.regions;
+    },
     update,
     bake,
     get ready() {

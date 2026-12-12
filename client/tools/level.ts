@@ -1046,11 +1046,10 @@ app.on('update', (dt: number) => {
   setTorch(torch.get(), x, y - 0.1, z, f[0], f[1], f[2]);
   mounts.update(dt, () => null);
   ch5.update(dt, { myId: 0, x, y: y - EYE, z, yaw: fly.yaw });
-  world.update(time, dt, x, y, z);
   // The culling answers for an eye in the fog, under the ceilings: with either gone (or switched off here), draw
   // everything. An eye off the map's storeys is told the same by cull.ts itself.
   drawAll = !culling.get() || !fog.get() || cutY < Infinity;
-  if (drawAll) world.cull.update(x, 1e6, z);
+  world.update(time, dt, x, y, z, drawAll);
   traps.update(time, dt, x, y, z);
   pieces.update(time, dt, step, false);
   fx.update(dt, rot);
@@ -1253,6 +1252,7 @@ const api = {
     fps: Math.round(app.stats.frame.fps),
     drawCalls: app.stats.drawCalls.total,
     cull: { ...world.culled(), everything: drawAll },
+    stock: world.stockStats(),
     dressing: world.dressing,
     shots: shots.length,
   }),

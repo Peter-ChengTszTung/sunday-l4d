@@ -735,7 +735,7 @@ export function setLightMap(
   grid?: pc.Texture,
 ): void {
   const lights = new URLSearchParams(location.search).get('lights');
-  const low = lights === 'low' || matchMedia('(pointer: coarse)').matches;
+  const low = lights === 'low' || globalThis.matchMedia?.('(pointer: coarse)')?.matches;
   scope.resolve('uLightGrid').setValue(grid ?? blankLight);
   scope.resolve('uLightCount').setValue(!grid || lights === '0' ? 0 : low ? 2 : 4);
   if (!tex) scope.resolve('uFixtures').setValue(blankLight);

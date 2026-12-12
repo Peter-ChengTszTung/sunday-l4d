@@ -1,10 +1,13 @@
 // Hardware instances for substantial repeated props. The reference geometry
 // belongs to this world, never to an individual placement. Visibility uses
-// distance and the chapter fog cut, so it also works on dynamic debug maps.
+// actual near/far mesh extents, the same PVS as the architecture, a fog
+// cut and a per-camera frustum check on each surviving hardware stream.
 import * as pc from 'playcanvas';
 import { device, INST_FLOATS, INST_FORMAT, meshEntity, sceneryMat } from '../gfx';
 import type { Geo } from '../geo';
 import type { Ctx } from '../worldkit';
+import type { WorldCull } from '../cull';
+import { STOREY } from '../../../shared/constants';
 
 export interface Model {
   key: string;
@@ -16,6 +19,8 @@ export interface Model {
 }
 interface Copy {
   row: Float32Array;
+  bounds: pc.BoundingBox;
+  region: number;
   x: number;
   y: number;
   z: number;
@@ -31,11 +36,15 @@ interface Stream {
   vb: pc.VertexBuffer;
   data: Float32Array;
   count: number;
+  bounds: pc.BoundingBox;
+  tris: number;
 }
 
 export class Stock {
   private byKey = new Map<string, SetOfCopies>();
   private streams: { group: SetOfCopies; lod: Stream[] }[] = [];
+  private lastSet?: Uint8Array;
+  private optimized = new URLSearchParams(location.search).get('stock') !== '0';
   private lastX = -1e6;
   private lastY = -1e6;
   private lastZ = -1e6;
@@ -53,30 +62,85 @@ export class Stock {
     row[17] = ((paint >> 8) & 255) / 255;
     row[18] = (paint & 255) / 255;
     row[19] = 1;
-    group.list.push({ row, x: row[12], y: row[13], z: row[14], level: -2, visible });
+    group.list.push({
+      row,
+      bounds: new pc.BoundingBox(),
+      region: -1,
+      x: row[12],
+      y: row[13],
+      z: row[14],
+      level: -2,
+      visible,
+    });
   }
-  load(ctx: Ctx) {
+  load(ctx: Ctx, cull: WorldCull) {
+    // Keep the visibility table small by grouping copies that share a
+    // 4 m square on one storey. Use the union of both LODs. Quantize
+    // outwards for a generous guard against round-off and small overhangs.
+    const bins = new Map<string, { bounds: Float32Array; index: number }>();
+    const m = new pc.Mat4();
+    const size = new pc.BoundingBox();
     for (const group of this.byKey.values()) {
       const lod: Stream[] = [];
       const count = group.list.length;
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
         const geo = group.model.build(l === 0);
-        const entity = ctx.add(
-          meshEntity(ctx.mesh(geo), sceneryMat, undefined, group.model.key + '-' + l),
-        );
+        const mesh = ctx.mesh(geo);
+        const entity = ctx.add(meshEntity(mesh, sceneryMat, undefined, group.model.key + '-' + l));
         const mi = entity.render!.meshInstances[0];
         const vb = new pc.VertexBuffer(device, INST_FORMAT, count, { usage: pc.BUFFER_DYNAMIC });
-        mi.setInstancing(vb);
+        if (l === 0) size.copy(mesh.aabb);
+        else size.add(mesh.aabb);
+        mi.setInstancing(vb, this.optimized);
         mi.instancingCount = 0;
         mi.visible = false;
-        lod.push({ mi, vb, data: new Float32Array(count * INST_FLOATS), count: 0 });
+        lod.push({
+          mi,
+          vb,
+          data: new Float32Array(count * INST_FLOATS),
+          count: 0,
+          bounds: new pc.BoundingBox(),
+          tris: geo.idx.length / 3,
+        });
+      }
+      for (const p of group.list) {
+        m.data.set(p.row.subarray(0, 16));
+        p.bounds.setFromTransformedAabb(size, m);
+        const key =
+          Math.floor(p.x / 4) + ',' + Math.floor(p.z / 4) + ',' + Math.floor((p.y + 0.01) / STOREY);
+        let bin = bins.get(key);
+        if (!bin) {
+          const bounds = Float32Array.of(
+            Infinity,
+            Infinity,
+            Infinity,
+            -Infinity,
+            -Infinity,
+            -Infinity,
+          );
+          bins.set(key, (bin = { bounds, index: cull.watch(bounds) }));
+        }
+        const b = bin.bounds,
+          min = p.bounds.getMin(),
+          max = p.bounds.getMax();
+        b[0] = Math.min(b[0], Math.floor(min.x * 8 - 0.5) / 8);
+        b[1] = Math.min(b[1], Math.floor(min.y * 64 + 0.001) / 64);
+        b[2] = Math.min(b[2], Math.floor(min.z * 8 - 0.5) / 8);
+        b[3] = Math.max(b[3], Math.ceil(max.x * 8 + 0.5) / 8);
+        b[4] = Math.max(b[4], Math.ceil(max.y * 64 - 0.001) / 64);
+        b[5] = Math.max(b[5], Math.ceil(max.z * 8 + 0.5) / 8);
+        p.region = bin.index;
       }
       this.streams.push({ group, lod });
     }
   }
-  update(x: number, y: number, z: number, far: number) {
-    if (Math.abs(x - this.lastX) + Math.abs(y - this.lastY) + Math.abs(z - this.lastZ) < 0.32)
+  update(x: number, y: number, z: number, far: number, regions?: Uint8Array) {
+    if (
+      this.lastSet === regions &&
+      Math.abs(x - this.lastX) + Math.abs(y - this.lastY) + Math.abs(z - this.lastZ) < 0.32
+    )
       return;
+    this.lastSet = regions;
     this.lastX = x;
     this.lastY = y;
     this.lastZ = z;
@@ -92,7 +156,16 @@ export class Stock {
         // A short overlap in switching distance avoids a rapid LOD change
         // as the survivor rocks about a threshold during an idle animation.
         const detail = model.radius + model.detail + (p.level === 0 ? 1 : 0);
-        const to = d2 > limit || (p.visible && !p.visible()) ? -1 : d2 < detail * detail ? 0 : 1;
+        // Retain near off-screen casters beside doorways. The light camera
+        // and game camera independently frustum-test the final stream box.
+        const concealed =
+          this.optimized && regions && !regions[p.region] && d2 > (model.radius + 6) ** 2;
+        const to =
+          d2 > limit || concealed || (p.visible && !p.visible())
+            ? -1
+            : d2 < detail * detail
+              ? 0
+              : 1;
         if (to !== p.level) {
           p.level = to;
           dirty = true;
@@ -103,16 +176,49 @@ export class Stock {
       for (const p of list)
         if (p.level >= 0) {
           const s = lod[p.level];
+          if (s.count) s.bounds.add(p.bounds);
+          else s.bounds.copy(p.bounds);
           s.data.set(p.row, s.count++ * INST_FLOATS);
         }
       for (const s of lod) {
-        if (s.count) s.vb.setData(s.data);
+        if (s.count) {
+          if (this.optimized) s.mi.setCustomAabb(s.bounds);
+          s.vb.setData(s.data);
+        }
         s.mi.instancingCount = s.count;
         s.mi.visible = s.count > 0;
       }
     }
   }
+  /** Samples in check-cull use the same packed transforms the GPU sees. */
+  *debugHidden() {
+    if (!this.optimized || !this.lastSet) return;
+    for (const { group, lod } of this.streams)
+      for (const p of group.list) {
+        if (p.level >= 0 || this.lastSet[p.region]) continue;
+        for (const s of lod) yield { mesh: s.mi.mesh!, row: p.row, key: group.model.key };
+      }
+  }
+  stats() {
+    let total = 0,
+      near = 0,
+      far = 0,
+      draws = 0,
+      tris = 0;
+    for (const { group, lod } of this.streams) {
+      total += group.list.length;
+      near += lod[0].count;
+      far += lod[1]?.count ?? 0;
+      for (const s of lod)
+        if (s.count) {
+          draws++;
+          tris += s.count * s.tris;
+        }
+    }
+    return { total, near, far, draws, tris, regions: this.lastSet?.length ?? 0 };
+  }
   dispose() {
+    this.lastSet = undefined;
     for (const { lod } of this.streams)
       for (const s of lod) {
         s.mi.setInstancing(null);
