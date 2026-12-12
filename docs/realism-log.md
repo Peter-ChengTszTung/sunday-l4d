@@ -26,7 +26,6 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added multisample depth resolve, depth-based ambient occlusion, ray-marched screen reflections, bloom, vignette and fine grain. First experiment on a camera callback produced black despite successful shader links. Moving the chain into PlayCanvas camera render passes fixed it. Matched reconstructed rays to exact texel centres after finding banding on the floor. The capture tool now samples the engine frame to reject empty output.
 - Inspected `shadow-1` against baseline for the laundromat, intersection, diner and daytime road. Short 30-frame tests across eight poses ran at about 57–60 FPS on the development GPU. Two paused views repeated exactly in `pass-check`. `live-1` confirmed the same lighting in a private game. Wall friezes, floating supplies, pink toy model and bright UI still need replacement.
 
-
 ## Streets, rooms and tidal water
 
 - Added procedural interior mapping for the city windows, independent reflections across the street, weathered AC housings and blinds. The print atlas draws original local shop lettering, public notices, transit diagrams and shelter boards in English or Traditional Chinese. Reworked the wall profiles and lower surfaces, service trunking and ashlar joints.
@@ -35,7 +34,6 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the water bands with coherent swell, wind chop, foam, highlights and a shared animated slope for the reflection pass. Inspected 17 matched capture results for repeatability in `tide-1` and moved the camera to the pier rail in `tide-2`. The horizon mountains, skyline and existing railings still read as simple silhouettes.
 - Type checking and translation checks passed. Chapter 1 draw ordering initially reported that creating the storefront material per scene would change depth ties against moving effects. Sharing it in the pane bucket resolved that. Reused the engine's standard texture binding for the warmup draw after a live GPU check caught a missing sampler there.
 
-
 ## Surface construction and first vehicles
 
 - Added the working brief in `docs/realism-art.md`, the device-independent Forge geometry generator, an industrial stroke alphabet, tagged shader responses and a two-level instance pool. Surface sampling, contour lofts, tangent fillets, lathes and transported tubes are the source art. There are no imported model files.
@@ -43,9 +41,13 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected the wet street (`traffic-1`), taxi in the beam (`traffic-2`, `traffic-3`) and front, side and rear angles in `garage-1` through `garage-5`. Removed protruding mirrors and a long deck seam. Rolled the grille and lights into the body, closed a gap at the corner, replaced bars on the plates, changed wear by placement and added cabin silhouettes and condensation. Replaced a final unwanted triangular lens fragment with a small side repeater.
 - Type checking and Chapter 1 draw order passed. The new `check:models` measures real geometry including bounds, surface normals, orientation, grounding, topology, deterministic hashes and LOD budgets. It emits the generated asset inventory. The initial six traffic poses ran at 58.85–60.07 FPS and 4.00–6.36 ms mean GPU in short, still-camera tests. These are development samples, not the final cooperative measurements.
 
-
 ## Fleet
 
 - Extended the instanced builder to commercial vans, emergency responders, transit buses, box trucks and relief convoys at their authored lengths. The standard car, bus, truck and van boxes are retired. Existing special story vehicles such as the heritage tram and parade float keep their unique looks for now.
 - Reviewed `fleet-1` and `fleet-2`. Corrected a step through a wheel, the canvas bows, windscreen edges and a residual side-lens fragment on the taxi. Native output in `fleet-play` covered twelve poses across Chapters 1, 5a and 5b. The model test now verifies 37 designs and lengths with both LODs. The 44 existing blueprint variants and type checking passed.
 
+## 04:14 UTC · Cast and facial surfaces
+
+- Separated the existing wardrobe identifiers and survivor / infected lookup from the renderer. Added a parameterised skull, sculpted face, lids and cropped iris caps, mouth and damaged teeth, concha, hair guides, weathered skin and dress-specific treatments. All lengths in the head generator are millimetres, converted at the occipital hinge. Palettes and source in `client/src/realism/{cast,profile,portrait,groom,finishes}.ts`. They are on the inspection stage first. Body attachment follows.
+- Compared actual WebGL turntables `anatomy-2`, `anatomy-2p`, `anatomy-3`, `groom-1`, `groom-1b`, `groom-2`, `groom-3`, `groom-far`. Removed gaps below the visor, hair through hat, overstated freckles and angular lips. Replaced a trial cluster of individual curls that looked like beads. Corrected elongated pore projection after the last comparison. Faces at half a metre still have stylised features, especially fringe edges, ears and gaze.
+- `npm run typecheck` passed. `check-models` now runs 71 models including 34 face / hair combinations in two detail levels. Found and fixed a nonfinite normal on a stray eyebrow hair. The skin shader and animation still require evaluation under live gameplay lighting.

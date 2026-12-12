@@ -18,6 +18,10 @@ import { installLens } from '../src/realism/lens';
 import { carModel, haulageModel } from '../src/realism/vehicles';
 import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
+import { survivorLook, zombieLook } from '../src/realism/cast';
+import { casting } from '../src/realism/profile';
+import { groom } from '../src/realism/groom';
+import { Skull } from '../src/realism/portrait';
 import { t } from '../src/i18n';
 
 const query = new URLSearchParams(location.search);
@@ -71,11 +75,11 @@ function model(m: Model, colour = 0xffffff, pose: Partial<typeof defaults> = {})
   });
 }
 
-function addModel(geo: Geo, colour: number) {
+function addModel(geo: Geo, colour: number, frame = new pc.Mat4()) {
   const mesh = toMesh(device, geo, false);
   const group = meshEntity(mesh, sceneryMat);
   const row = new Float32Array(INST_FLOATS);
-  row.set(new pc.Mat4().data);
+  row.set(frame.data);
   row[16] = ((colour >> 16) & 255) / 255;
   row[17] = ((colour >> 8) & 255) / 255;
   row[18] = (colour & 255) / 255;
@@ -107,6 +111,14 @@ model(haulageModel('freight', 10), 0x848d8a, { dist: 13.28, y: 1.5 });
 model(haulageModel('relief', 10), 0x5a6744, { dist: 13.28, y: 1.5 });
 model(haulageModel('citybus', 12), 0x647878, { dist: 14.9, y: 1.53 });
 
+for (let n = 0; n < 14; n++) {
+  const look = n < 8 ? survivorLook(n) : zombieLook(0, n - 8);
+  models.set('face-' + n, () => {
+    const skull = new Skull(casting(look), view.near).make();
+    addModel(groom(skull).geo(), 0xffffff, trs(0, 1, 0, 0, Math.PI, 0));
+    Object.assign(view, { pitch: 0.031, yaw: 0.211, dist: 0.573, y: 1.061, z: 0.014 });
+  });
+}
 function light() {
   const i = view.day;
   const night = i === 1;

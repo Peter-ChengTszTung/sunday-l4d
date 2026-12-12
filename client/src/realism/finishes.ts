@@ -93,6 +93,40 @@ export const finishes = /* glsl */ `
           metal=.44*(1.-grime);
         }
         strength=1.11;rough=.87;
+      }else if(tag==${M.skin}.||tag==${M.infected}.||tag==${M.wet}.||tag==${M.scar}.){
+        float dead=float(tag==${M.infected}.);
+        float damp=float(tag==${M.wet}.);
+        float cut=float(tag==${M.scar}.);
+        // Small pores, larger mottling and the warm term of the diffuse
+        // scatter have different scales. Avoid city-sized weathering on skin.
+        vec3 wt=face*face;
+        wt/=max(dot(vec3(1.),wt),.0001);
+        vec3 q=vBind*6.27;
+        vec4 cap=texture2D(uWeather,q.zy)*wt.x+texture2D(uWeather,q.xz)*wt.y+texture2D(uWeather,q.xy)*wt.z;
+        q=vBind*22.51;
+        vec4 pores=texture2D(uAggregate,q.zy)*wt.x+texture2D(uAggregate,q.xz)*wt.y+texture2D(uAggregate,q.xy)*wt.z;
+        float freckles=smoothstep(.799,.98,pores.b+.17*(cap.a-.5));
+        float mottling=.58*(cap.g-.5)+.51*(cap.a-.5)+.15*(pores.b-.5);
+        dye*=1.+mottling*(.34+.73*dead)-(.166+.19*dead)*freckles;
+        dye+=vec3(.054,-.023,-.057)*mottling;
+        float mark=clamp(dead*(smoothstep(.57,.73,cap.g+.11*cap.b)*.41+cap.b*.32),0.,.8);
+        dye=mix(dye,vec3(.27,.069,.046),mark);
+        dirt= .19*dead*mark;
+        slope=(pores.rg-.5)*.47+(cap.ag-.5)*.12;
+        strength=.259+.27*dead;
+        rough=.623-.151*mark-.108*damp+.11*cut+.064*mottling;
+        coat=damp*.09;
+        translucent=.26-.17*dead;
+      }else if(tag==${M.eye}.||tag==${M.iris}.||tag==${M.tooth}.){
+        emit=tag==${M.iris}.?.59:.0;
+        coat=.33;rough=tag==${M.tooth}.?.42:.204;
+        strength=.014;dirt=.0;
+        ao=.96;
+      }else if(tag==${M.hair}.){
+        dye*=.92+.17*grit.b;
+        rough=.673;
+        strength=.286;
+        dirt=.0;
       }else if(tag==${M.leaf}.){
         dye*=1.+age*.54;
         translucent=.47;rough=.51;strength=.31;
@@ -152,6 +186,7 @@ export const polish = /* glsl */ `
     #endif
     c+=emit*base;
     if(translucent>.01){
-      c+=translucent*base*(ambient*.61+sun*sat(dot(-n,uSunDir))*.56);
+      vec3 soft=tag==${M.leaf}.?vec3(1.):vec3(1.18,.81,.67);
+      c+=soft*translucent*base*(ambient*.49+sun*sat(.31+dot(-n,uSunDir))*.56);
     }
 `;

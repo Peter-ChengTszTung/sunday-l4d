@@ -8,6 +8,10 @@ import type { Geo } from '../client/src/geo';
 import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
 import { carModel, haulageModel } from '../client/src/realism/vehicles';
 
+import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
+import { Skull } from '../client/src/realism/portrait';
+import { groom } from '../client/src/realism/groom';
+import { casting } from '../client/src/realism/profile';
 const manifest: unknown[] = [];
 function verify(
   id: string,
@@ -170,6 +174,22 @@ for (const style of [
       far,
     });
   }
+}
+const looks = [
+  ...Array.from({ length: 8 }, (_, i) => survivorLook(i)),
+  ...Array.from({ length: 6 }, (_, i) => zombieLook(0, i)),
+  ...SPECIAL_LOOKS.slice(1).filter((l) => l.zombie !== 'pillow'),
+];
+for (const [i, look] of looks.entries()) {
+  const p = casting(look);
+  const id = 'cast/' + (look.zombie ?? 'survivor') + '-' + i;
+  const make = (near: boolean) => groom(new Skull(p, near).make()).geo();
+  const near = verify(id, make(true), { maxTris: 47000 });
+  const far = verify(id, make(false), { maxTris: 4400 });
+  if (near.folded > near.triangles * 0.008)
+    throw Error(id + ' excessive folded surfaces ' + near.folded);
+  if (i === 1 || i === 8) assert.deepEqual(near, verify(id, make(true)));
+  record(id, 'client/src/realism/portrait.ts', 'head', { anchor: 'occipital hinge', near, far });
 }
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
