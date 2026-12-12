@@ -5,6 +5,7 @@ import type { CdpPage } from './cdp';
 
 type Report = {
   quality: string;
+  sockets: number;
   presentation: string;
   names: string[];
   values: string[];
@@ -72,12 +73,12 @@ window.bench=()=>{
  // Check module boundaries in development. Production's equivalent
  // check uses the bundle graph and the downloaded hashed filenames.
  const prohibited=loaded.filter(m=>style==='classic'?
-  /\\/src\\/(realism\\/|sound\\/|audio\\.ts|chibi\\.ts|world\\.ts|gfx\\.ts|fx\\.ts|hud\\.ts)|\\/realistic\\.css/.test(m):/\\/src\\/classic\\//.test(m));
+  /\\/src\\/(realism\\/|sound\\/|audio\\.ts|chibi\\.ts|world\\.ts|gfx\\.ts|fx\\.ts|hud\\.ts)|\\/realistic\\.css|\\/assets\\/(?:prepare|prewarm)-/.test(m):/\\/src\\/classic\\//.test(m));
  const options=[...select.options];
  return {
   presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
   cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:d.samples>1,
-  worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,connected:e.connections.some(s=>s.readyState===1),
+  worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,sockets:e.connections.length,connected:e.connections.some(s=>s.readyState===1),
   js:performance.memory?.usedJSHeapSize,vram:d._vram.tex+d._vram.vb+d._vram.ib,ms:performance.now(),entry:performance.timeOrigin,
   loaded,prohibited,resources:modules.reduce((a,b)=>a+b.encodedBodySize,0),draft:form(),summary:document.querySelector('#pausegfx .gfxnote[role=status]').textContent
  };
@@ -123,6 +124,7 @@ export async function checkQuality(
     assert.deepEqual(info.values, ['0.75', '1', '1.25', '2', 'realistic']);
     assert.equal(info.quality, preset);
     assert.equal(info.worlds, 1);
+    assert(info.sockets <= 1);
     assert(info.sound <= 1);
     console.log(
       name,
@@ -191,12 +193,27 @@ export async function checkQuality(
   const enhanced = await record('enhanced', 'realistic', true);
   assert.equal(enhanced.presentation, 'realistic');
   assert.equal(enhanced.cap, 2);
+  const entries = (r: Report) => r.loaded.filter((m) => m.startsWith('/assets/entry-')).sort();
+  if (entries(initial).length || entries(enhanced).length) {
+    // A release must load exactly one render entry and one stylesheet.
+    for (const r of [initial, enhanced]) {
+      assert.deepEqual(
+        entries(r)
+          .map((m) => m.split('.').at(-1))
+          .sort(),
+        ['css', 'js'],
+      );
+    }
+    assert(!entries(initial).some((m) => entries(enhanced).includes(m)));
+    assert(enhanced.loaded.some((m) => m.startsWith('/assets/prepare-worker-')));
+  }
   assert.deepEqual(enhanced.draft, draft);
   await transition('2', enhanced);
   await open();
   const back = await record('restored', '2', true);
   assert.equal(back.presentation, 'classic');
   assert.deepEqual(back.draft, draft);
+  assert.deepEqual(entries(back), entries(initial));
   await transition('realistic', back);
   const again = await record('again', 'realistic');
   assert.equal(again.presentation, 'realistic');
@@ -243,5 +260,51 @@ export async function checkQuality(
   }
   await enter('realistic', '0.75', 'to-fastest');
   await enter('0.75', 'realistic', 'to-realistic');
+  // A switch on the submit frame must not race the CONNECTING socket.
+  // Only close this test client after checking it has stayed in the room.
+  async function queued(preset: string, request: string, label: string, joining: boolean) {
+    const before = await record(label + '-lobby', preset);
+    await page.eval(`(()=>{
+     document.querySelector('#priv').checked=true;
+     if(${joining})document.querySelector('#create').addEventListener('submit',()=>{
+        window.atRequest=observer.connections.at(-1)?.readyState;
+        pick('lobby','${request}');
+     },{once:true});
+    })()`);
+    await page.click('#play');
+    await wait('observer.snaps>10');
+    if (joining) assert.equal(await page.eval('window.atRequest'), 0);
+    else {
+      for (const q of ['0.75', '1', '1.25', '2']) {
+        await select(q, true);
+        const r = await record(label + '-playing-' + q, q);
+        assert.equal(r.cap, Number(q));
+        assert.equal(r.entry, before.entry);
+        assert(r.connected);
+      }
+      await select(request, true);
+    }
+    const pending = await record(label + '-pending', request);
+    assert.equal(pending.entry, before.entry);
+    assert.equal(pending.presentation, before.presentation);
+    assert.equal(pending.sound, 1);
+    assert(pending.connected);
+    assert(await page.eval("!document.querySelector('#pausegfx .gfxnote[role=status]').hidden"));
+    await wait('observer.snaps>' + (pending.snaps + 10));
+    await page.eval(
+      "setTimeout(()=>observer.connections.at(-1).close(1000,'end private test'),35)",
+    );
+    await wait('performance.timeOrigin!==' + before.entry);
+    const result = await record(label + '-applied', request);
+    assert.equal(result.sockets, 0);
+    assert.equal(result.sound, 0);
+    assert.notEqual(result.presentation, before.presentation);
+    assert.deepEqual(
+      entries(result),
+      entries(result.presentation === 'classic' ? initial : enhanced),
+    );
+  }
+  await queued('realistic', '2', 'joining', true);
+  await queued('2', 'realistic', 'playing', false);
   return results;
 }
