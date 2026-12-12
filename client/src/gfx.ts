@@ -262,7 +262,7 @@ const toonVS = (
     vLot=fract(aI3.xz*vec2(.2381,.7761));
     vModelView=transpose(nmat)*(view_position-aI3.xyz)-p;
     float slot=floor(aColor.a*255.+.5);
-    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.&&slot!=83.) vTint=vec3(1.);
+    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.&&slot!=83.&&slot!=84.) vTint=vec3(1.);
     // A rotor's swept circle fits inside the static shroud and grid.
     // The depth passes use this same source and clock.
     if(slot==81.||slot==82.) {
@@ -272,6 +272,15 @@ const toonVS = (
       mat2 rotor=mat2(cos(a),sin(a),-sin(a),cos(a));
       p.xz=rotor*vec2(p.x-x,p.z)+vec2(x,0);
       nrm.xz=rotor*nrm.xz;
+    }
+    // Footings stay pinned while the fly and scalloped valance lift.
+    if(slot==84.||slot==85.) {
+      float t=uTime*1.81+vLot.x*31.;
+      float wave=sin(2.61*p.x+3.13*p.z-t+1.4*p.y);
+      float ripple=sin(5.3*p.y-3.99*p.x-.73*t);
+      float gust=(wave*.014+.011*ripple)*smoothstep(.036,.32,p.y);
+      p.xz+=vec2(1.,-.51)*gust;
+      p.y+=.32*gust;
     }
     // Garment and blanket share one ribcage rise with a shorter inhale.
     if (slot==59.||slot==60.) {

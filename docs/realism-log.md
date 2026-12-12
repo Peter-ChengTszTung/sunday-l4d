@@ -276,3 +276,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Rebuilt all 16 cabin props with seven building patterns. Fitted louvres, opening trim, raised bases, sloped metal seams, stepped decks, drainpipes, firewood, reflective buoy bands and cage fronts to each job. The bathing chalet has open stilts beneath its middle for the chapter 5 hiding place. The two public toilets have moulded walls and vented roof caps. Instance-based address plates vary on adjacent cabins with one atlas cell.
 - Compared sheds-0/1/2 from the campaign and jetty-1/2 from Studio. First shader pass misread the sparse crack channel, leaving brown siding everywhere. Restored the original tints beneath split paint, lifted low bracing, moved the tower plate to the rail face and checked rendered results. All 16 placements fit their collision envelope (≤2.619 m), and no triangle folds. Typecheck and check-models pass with 417 models.
 
+
+## 08:10 UTC · Flexible shelters and midway trades
+
+- Replaced all 41 solid tents with seven shelter and stall designs at two detail levels. Added bowed flies, tension seams, clear stakes, netting, new corner gussets, medical markers, octagonal striped cabanas, ring-toss and milk-can stalls. Generated prize animals and price boards are visible from the lane. The lights use the room light grid, canvas movement runs in colour and depth, and shared gameplay code is unchanged.
+- Inspected canvas-0 through canvas-4 in play space and pitch-1 through pitch-4 on stage. Turned triage doors to face the walkable side, repaired an invisible underside and leaking edge under the canopy, fitted opaque cabana liners, lowered the festoon and restored prize heads and ears in the far view. Nine canvas-2 views sampled 59.6–60.5 fps, 6.1–6.8 ms GPU. Checked the transformed bounds at both levels. Typecheck and light-grid checks passed, and the model checks reached 424 entries.
+

@@ -251,9 +251,11 @@ export const finishes = /* glsl */ `
         coat=.33;rough=tag==${M.tooth}.?.42:.204;
         strength=.014;dirt=.0;
         ao=.96;
-      }else if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
+      }else if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
         float skin=float(tag==${M.hide}.);
-        float duck=float(tag==${M.canvas}.);
+        float clothSail=float(tag==${M.fly}.||tag==${M.sheet}.);
+        float duck=max(clothSail,float(tag==${M.canvas}.));
+        translucent=.27*clothSail;
         vec4 nap=texture2D(uAggregate,plane*(6.+duck*1.9));
         vec4 flecks=texture2D(uWeather,plane*2.51);
         vec2 thread=plane*vec2(344.,378.);
@@ -361,7 +363,7 @@ export const polish = /* glsl */ `
         c+=glassWash*vec3(.011,.016,.015)*(.25+.75*day);
       }
     #endif
-    if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
+    if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
        // Retro-reflection from short fibres along grazing folds.
        c+=(ambient+.41*sun*sat(dot(n,uSunDir)))*(.04+.11*base)*pow(1.-nv,2.5)*ao;
     }

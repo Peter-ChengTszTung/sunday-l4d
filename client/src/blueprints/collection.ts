@@ -26,9 +26,11 @@ import { markerLight, padArt } from './landing';
 import { rooftop } from './climate';
 import { seafront, holiday } from './seafront';
 import { cabin, stations } from './waterside';
+import { camp, tarp } from './camp';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    camp(p) ||
     cabin(p) ||
     holiday(p) ||
     outcrop(p) ||
@@ -66,6 +68,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...tarp.map((b, i) =>
+    view(
+      b,
+      [0x3b8286, 0x9b7440, 0x6c7746, 0xdad4c7, 0x776145, 0x843344, 0x669279][i],
+      6.28,
+      1.162,
+      i >= 5 ? 0.278 : 0.681,
+      0.143,
+    ),
+  ),
   ...stations.map((b, i) =>
     view(
       b,

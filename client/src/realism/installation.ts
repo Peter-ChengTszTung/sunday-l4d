@@ -7,6 +7,7 @@ import { type Ctx, lampIndoor, storeyOfY } from '../worldkit';
 import { trs } from '../geo';
 import { type GlowSpot } from '../atmo';
 import { type Stock } from './stock';
+import { midwayYaw } from '../blueprints/camp';
 import { type Placement } from '../blueprints/surfaces';
 import { luminaire, type Lamp } from './luminaires';
 import { Supply, iron } from './supply';
@@ -334,6 +335,14 @@ export function electrics(
         b = z - 0.731 * cos(yaw);
       spot(a, y + 0.794, b, 0.871, 0x7ad5c4, 0.381);
       source(a, y, b, 0.772, Source.aqua, 0.166, 0, false);
+    }
+    if (k === 'tent' && p.chapter === 'ch6b') {
+      const ang = midwayYaw(p.p.x);
+      const cx = x + 1.177 * sin(ang);
+      for (const s of [-1, 1]) {
+        source(cx, y, z + 1.531 * s, 2.063, Source.shop, 0.387, 0, false);
+        spot(cx + 0.511 * sin(ang), y + 1.972, z + 1.531 * s, 0.879, 0xffbd72, 0.194);
+      }
     }
     if (k === 'radio') {
       const h = ceiling(x, z, lv),
