@@ -29,7 +29,8 @@ import { shelter, PIVOT_Y } from '../src/realism/nest';
 import { ViewModel } from '../src/viewmodel';
 import { GUN_Z } from '../src/realism/grasp';
 import { handledGun, articulate, pulse } from '../src/realism/gear';
-import { WEAPONS } from '../../shared/constants';
+import { Care } from '../src/realism/care';
+import { MEDS, WEAPONS } from '../../shared/constants';
 import { survivorLook, zombieLook, SPECIAL_LOOKS, type ChibiLook } from '../src/realism/cast';
 import { casting } from '../src/realism/profile';
 import { groom } from '../src/realism/groom';
@@ -235,6 +236,35 @@ for (const tag of [...supplyList, ...WEAPONS.filter((w) => w.slot !== 'mount').m
       y: hi[1] * 0.49,
       yaw: 0.487,
       pitch: 0.494,
+    });
+  });
+}
+for (const med of [...MEDS.map((m) => m.id), 'revive'] as const) {
+  models.set('use-' + med, () => {
+    const vm = new ViewModel(['pistol']);
+    vm.setLook(Number(query.get('look') ?? 0));
+    const other = new Chibi(survivorLook(3));
+    sample.addChild(other.group);
+    other.group.setLocalEulerAngles(0, 180, 0);
+    const care = new Care(other.root);
+    const step = (time: number, dt: number) => {
+      const k = query.has('progress') ? Number(query.get('progress')) : time % 1;
+      vm.setCare(med, k);
+      vm.update(dt, 0, 0, 0);
+      care.channel(med, k);
+      if (dt > 0) {
+        const rig = other.motion!;
+        rig.help = care.hands;
+        rig.update(false, 0, 0, 0, dt);
+        other.animate(med === 'revive' ? 'revive' : 'heal', time, dt);
+      }
+    };
+    for (let i = 0; i < 35; i++) step(view.time, 1 / 60);
+    updateFrame = step;
+    Object.assign(view, { dist: 2.18, y: 1.041, pitch: 0.226, yaw: 1.17, z: 0.149, fov: 46 });
+    cleanup.push(() => {
+      vm.dispose();
+      other.dispose();
     });
   });
 }

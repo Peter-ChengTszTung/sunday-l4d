@@ -1,6 +1,7 @@
 // What the server tells us about everyone else: teammates (from the roster and player snapshots) and
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
+import { Care } from './realism/care';
 import { GUN_Z } from './realism/grasp';
 import type { Mounts } from './mounts';
 import * as pc from 'playcanvas';
@@ -50,6 +51,7 @@ export interface Mate {
   /** Shirt colour as CSS, for the name tag and HUD. */ color: string;
   chibi: Chibi;
   tag: pc.Entity;
+  care?: Care;
   carried: Gun | null;
   gun: pc.Entity | null;
   gunW: number;
@@ -931,6 +933,10 @@ export class Remotes {
       legs.thrown = !!wd?.thrown;
       legs.shove = m.shove / MATE_SHOVE;
       legs.reload = act === ACT.RELOAD ? this.actProgress(m) : 0;
+      const aid = pose === 'heal' ? MEDS[m.actW]?.id : pose === 'revive' ? 'revive' : null;
+      if (aid && !m.care) m.care = new Care(m.chibi.root);
+      m.care?.channel(aid, this.actProgress(m), legs.weight * 0.319);
+      legs.help = aid ? m.care?.hands : undefined;
       legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
       m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
       // Buzzing on an Espresso: sparks off the top of the head.

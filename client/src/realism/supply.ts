@@ -386,7 +386,7 @@ export function vest(f: Supply) {
   }
 }
 
-export function smallMed(f: Supply, key: string) {
+export function smallMed(f: Supply, key: string, open = false) {
   if (key === 'plaster') {
     f.block(chalk, [0, 0.028, 0], [0.116, 0.056, 0.043], 0.003);
     f.block(paper(0x486f67), [0, 0.047, 0], [0.1167, 0.014, 0.044]);
@@ -450,24 +450,35 @@ export function smallMed(f: Supply, key: string) {
         f.n,
         false,
       );
-    f.lathe(
-      plastic(0xd8ceba),
-      [0, 0, 0],
-      1,
-      [
-        [0.105, 0.026],
-        [0.108, 0.029],
-        [0.127, 0.029],
-        [0.131, 0.024],
-      ],
-      f.n,
-    );
-    f.cross(strip(0x4fb292), 0, 0.1314, 0, 0.028, true);
+    if (open) {
+      f.lathe(
+        iron,
+        [0, 0, 0],
+        1,
+        [
+          [0.104, 0.022],
+          [0.111, 0.023],
+          [0.113, 0.023],
+          [0.114, 0.02],
+          [0.114, 0.017],
+          [0.108, 0.017],
+        ],
+        f.n,
+        false,
+        true,
+      );
+      f.lathe(
+        rub,
+        [0, 0, 0],
+        1,
+        [
+          [0.1141, 0.016],
+          [0.1145, 0.016],
+        ],
+        f.n,
+      );
+    } else bottleCap(f);
     if (f.near) {
-      for (let i = 0; i < 27; i++) {
-        const a = (tau * i) / 27;
-        f.block(plastic(0xc1bfb5), [sin(a) * 0.028, 0.118, cos(a) * 0.028], [0.003, 0.017, 0.003]);
-      }
       f.print(paper(0x215651), glass ? 'RX' : 'VIT', 0, 0.057, 0.036, 0.009);
       f.print(ink, glass ? '04' : 'C', 0, 0.039, 0.036, 0.014);
       for (let i = 0; i < 13; i++) {
@@ -524,7 +535,36 @@ export function smallMed(f: Supply, key: string) {
     ],
     f.n,
   );
-  f.block(rub, [0, h + 0.02, 0.027], [0.019, 0.002, 0.006], 0.001);
+  f.block(rub, [0, h + 0.02, 0.029], [0.019, 0.002, 0.006], 0.001);
+  if (f.near) {
+    const edging = plastic(coffee ? 0x4a3127 : 0xc2b9aa);
+    f.lathe(
+      edging,
+      [0, h + 0.02, 0],
+      1,
+      [
+        [0, 0.022],
+        [0.0017, 0.022],
+        [0.003, 0.019],
+        [0.0017, 0.018],
+        [0, 0.018],
+      ],
+      29,
+      false,
+      true,
+    );
+    f.print(edging, 'HOT', 0, h + 0.0206, 0, 0.009, true);
+    for (let j = 0; j < 24; j++) {
+      const a = (j * tau) / 24;
+      f.block(
+        edging,
+        [sin(a) * (r - 0.01), h + 0.0204, cos(a) * (r - 0.01)],
+        [0.002, 0.001, 0.002],
+        0.00043,
+      );
+    }
+    f.oval([0x532f1b, M.wet], [0.007, h + 0.021, 0.025], [0.006, 0.00068, 0.0026], 13, 5);
+  }
   for (const s of sides) {
     f.oval(
       paper(0xdfc698),
@@ -553,7 +593,6 @@ export function smallMed(f: Supply, key: string) {
       false,
       s,
     );
-    f.stamp(strip(0x61987c), 0, h + 0.0206, 0.012 * s, 0.043, 0.004, true);
   }
 }
 
@@ -640,4 +679,26 @@ export function carrier(f: Supply, accent: number) {
     false,
   );
   return 0.113;
+}
+
+export function bottleCap(f: Supply) {
+  f.lathe(
+    plastic(0xd8ceba),
+    [0, 0, 0],
+    1,
+    [
+      [0.105, 0.026],
+      [0.108, 0.029],
+      [0.127, 0.029],
+      [0.131, 0.024],
+    ],
+    f.n,
+  );
+  f.cross(strip(0x4fb292), 0, 0.1314, 0, 0.028, true);
+  if (f.near) {
+    for (let i = 0; i < 27; i++) {
+      const a = (tau * i) / 27;
+      f.block(plastic(0xc1bfb5), [sin(a) * 0.028, 0.118, cos(a) * 0.028], [0.003, 0.017, 0.003]);
+    }
+  }
 }

@@ -7,6 +7,7 @@ import { WEAPONS, type WeaponDef } from '../../shared/constants';
 import { buildGun, pulse, articulate, type Gun } from './realism/gear';
 import { burn, flare } from './realism/pulse';
 import { installLens } from './realism/lens';
+import { Care, type Track } from './realism/care';
 import { Arm } from './realism/reach';
 import { clamp, ease } from './realism/forge';
 export { worldGun, gunMuzzle, buildGun, type Gun } from './realism/gear';
@@ -73,6 +74,9 @@ function swingPose(keys: SwingKey[], k: number): SwingKey {
 
 export class ViewModel {
   private root = new pc.Entity('viewmodel');
+  private readonly care = new Care(this.root, true);
+  private action: Track | null = null;
+  private progress = 0;
   private cam = new pc.Entity('vm-camera');
   private rig = new pc.Entity('rig');
   private guns: Gun[] = [];
@@ -133,6 +137,11 @@ export class ViewModel {
     this.setWeapon(0);
   }
 
+  setCare(action: Track | null, progress = 0) {
+    if (this.action && !action) this.swap = 0.735;
+    this.action = action;
+    this.progress = progress;
+  }
   setLook(look: number) {
     if (this.look === look) return;
     for (const arm of this.arms) arm.dispose();
@@ -320,6 +329,13 @@ export class ViewModel {
     setRot(this.rig, rx, ry, rz);
     gun.ent.enabled = !thrown || this.held;
     articulate(gun, dt, this.reload);
+    const help = this.shoveT > 0 || this.tossT > 0 || k > 0 ? null : this.action;
+    this.care.channel(help, this.progress);
+    this.rig.enabled = !help;
+    if (help) {
+      for (const arm of this.arms) arm.help(this.care.hands);
+      return;
+    }
     for (const arm of this.arms)
       arm.follow(
         this.rig,

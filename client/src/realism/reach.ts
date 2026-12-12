@@ -6,6 +6,7 @@ import { casting, type Person } from './profile';
 import { survivorLook } from './cast';
 import { forearm } from './forearms';
 import { ease } from './forge';
+import type { Wrist } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
 
@@ -66,6 +67,10 @@ export class Arm {
     this.sleeve.setLocalPosition(pos);
     this.sleeve.setLocalRotation(p);
     this.sleeve.setLocalScale(size, Math.max(0.92 * size, l / 0.378), size);
+  }
+  help(hands: Wrist[]) {
+    const h = hands[this.s > 0 ? 1 : 0];
+    this.pose(h.grip, h.p, h.q, 1, 0);
   }
   follow(
     rig: pc.Entity,

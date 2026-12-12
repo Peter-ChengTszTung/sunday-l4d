@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { B, BONES, THIGH, SHIN, ANKLE } from '../client/src/realism/skeleton';
 import type { Pose } from '../client/src/chibi';
 import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
-import { PLAYER, WEAPONS } from '../shared/constants';
+import { PLAYER, WEAPONS, MEDS } from '../shared/constants';
 import { mkdirSync, writeFileSync } from 'node:fs';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
@@ -269,11 +269,55 @@ for (const e of equipment) {
   assert(e.right < 0.001, e.id + ' carried too far from the right hand');
   assert(e.left < 0.005, e.id + ' left arm beyond reach');
 }
+const { Care } = await import('../client/src/realism/care');
+const careSamples = [];
+for (const id of [...MEDS.map((m) => m.id), 'revive'] as const) {
+  const avatar = new Chibi(survivorLook(4)),
+    rig = avatar.motion!;
+  const peer = new Care(avatar.root),
+    local = new Care(avatar.root, true);
+  let error = 0;
+  const path = [0, 0];
+  const previous = [new Vec3(), new Vec3()];
+  for (let frame = 0; frame <= 60; frame++) {
+    const t = frame / 60;
+    local.channel(id, t);
+    peer.channel(id, t);
+    rig.help = peer.hands;
+    rig.update(false, 0, 0, 0, 1 / 60);
+    avatar.animate(id === 'revive' ? 'revive' : 'heal', t, 1 / 60);
+    for (const side of [0, 1]) {
+      const h = local.hands[side];
+      assert(h.p.z < 0 && Math.abs(h.q.length() - 1) < 0.00001);
+      const value = peer.hands[side];
+      const actual = rig.joints[side === 0 ? B.handL : B.handR].getLocalPosition();
+      error = Math.max(error, actual.distance(value.p));
+      if (frame) path[side] += h.p.distance(previous[side]);
+      previous[side].copy(h.p);
+    }
+    trials++;
+  }
+  assert(
+    path.every((x) => x > 0.05 && x < 3),
+    id + ' wrist trajectory ' + path,
+  );
+  local.channel(null, 0);
+  peer.channel(null, 0);
+  careSamples.push({ id, frames: 61, error, path });
+  avatar.dispose();
+}
+console.table(careSamples);
+for (const row of careSamples)
+  assert(row.error < (row.id === 'revive' ? 0.03 : 0.001), row.id + ' reach ' + row.error);
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
   dir + '/rig.json',
-  JSON.stringify({ trials, maxLegError, maxArmError, report, bosses, equipment }, null, 2) + '\n',
+  JSON.stringify(
+    { trials, maxLegError, maxArmError, report, bosses, equipment, careSamples },
+    null,
+    2,
+  ) + '\n',
 );
 console.log(
   report.length +

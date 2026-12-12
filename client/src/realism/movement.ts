@@ -1,6 +1,7 @@
 // Procedural animation for the playable cast. World and network transforms
 // stay untouched. The actor poses are in root-local metres, Y up, -Z forward.
 import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
+import type { Wrist } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
 import { quatXYZ } from '../geo';
@@ -115,6 +116,7 @@ export class Movement {
   vertical = false;
   thrown = false;
   reload = 0;
+  help?: Wrist[];
   shove = 0;
   bell?: { x: number; y: number; z: number; rx: number; rz: number };
   /** Crouch interpolation, preserved through pose changes. */
@@ -581,7 +583,16 @@ export class Movement {
       end.z += 0.11 * wind;
       wrist -= 0.78 * this.decay;
     }
+    const help = this.help?.[+right];
+    if (help) {
+      end.copy(help.p);
+      pole.set(s * 0.523, -0.876, 0.217);
+    }
     twoLink(upper, lower, hand, arm, end, pole, size.upper, size.lower);
+    if (help) {
+      hand.setLocalRotation(help.q);
+      return;
+    }
     like(hand, lower, wrist, roll, s * 0.057 * sin(t * 1.91));
     if (target && !this.dying) {
       q.slerp(hand.getLocalRotation(), contact, clamp(this.grip));

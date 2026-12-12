@@ -84,3 +84,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The 1,971 authored pickup slots across the eight maps now use grounded stock, physical labels, reflective tape and caged status lights. Added the 16 supply and salvage looks, 15 portable equipment displays and nine note designs. Shared the generated assets with the campaign carry state and dynamic drops. Pickup visibility follows the existing taken and active step flags. Changes invalidate just the membership of the affected instance groups.
 - Inspected the cards, folded vest, containers, notes and medical items in `supplies-1`, `supplies-2` and `paper-1`. Changed the repeated drink container and plaster supports, repaired a folded lanyard, kept the tags visible at a distance. `grounded-1` checked nine matching cameras, with `play-grounded` checking a private room. 183 models now pass. Empty floor space, repetitive overhead lights, plain walls and box-like appliances are conspicuous next to the clothing and new items. The labels are artwork. Localized interaction names and story text stay in their original panels.
 
+
+## 05:16 UTC · Treatment and assistance
+
+- `realism/care.ts` follows the existing local channel and remote action bits. All five healing items and the help-up motion drive the local forearms and the full-body wrist solver. The bottle cap, gauze and adhesive strip are separate moving pieces. The equipped item returns from below on interruption or completion.
+- Rendered both camera rigs together for the six actions in `aid-1` and `aid-2`. Moved a cup away from the middle of the screen, added a rim and stain, corrected a pinching gesture, adjusted the gauze. TypeScript, 183 models and 45,747 pose frames pass, including 366 new channel samples. Settled medical wrist targets are within 1 mm. Revive reaches toward the downed actor with up to 26.5 mm of shortening from the IK solver, without locking to a specific body contact.
+
