@@ -604,3 +604,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - `pair2` and `pair3` passed, including the matching accepted contact, removal, shove, reload, incapacitation, cover from the ground, partner revive, return to 30 HP and live audio with zero guard trips. Inspected both views including a close view of the helper. Hands follow the aid gesture but stop short when the target is at the edge of interaction range. Further pose, face and HUD work is due in phases 8 and 9. Typecheck, horde and expanded rig tests passed (48,387 rig frames).
 - Priorities reassessed. Broad effects, camera and peer goals have live coverage. The sound inventory already has substantial event coverage and a NaN watchdog. Keep the event contracts, replace the flat tones and beds, and measure the output at the listener before moving to the interface.
 
+
+## 13:41 UTC · Phase 7 · stereo recording and mix baseline
+
+- A parallel AudioWorklet captures the game's stereo output into float PCM. Checked continuity against the context's frame indices and observed compressor activity, peak level, channel energy and guard health. `npm run review:realism -- sound0 --sound=reference --width=898` and `stage0 --sound=play --width=960` produced 34.47 and 15.61 seconds at 48 kHz. Neither dropped a sample. The reference uses a controlled sequence. The second recording uses real gameplay on a live server. No mic, desktop capture or sound files are inputs.
+- Original mix measured −27.9 and −24.7 LUFS integrated, −3.6 and −3.0 dBTP respectively. Reviewed a spectrogram and the individual segments. In the reference the pavement steps were just 1 dB above the empty bed. Local fire and movement had left-right correlations close to +1 and the post-blast bed was dominated by sustained bass. Acoustic and synthesis references added. The tool now distinguishes sample and true peaks in JSON.
+

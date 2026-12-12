@@ -1,0 +1,130 @@
+// Repeatable sound checks on a live game mixer. "reference" and the category
+// solos cue the game's events on a controlled listener. "play" leaves the
+// full server loop running. Times and recorded signals use the context clock.
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { Player } from './cooperative';
+import type { CdpPage } from './cdp';
+import { listenAtOutput, saveOutput } from './audio-probe';
+import { ZT, ZSTATE, WEAPONS } from '../shared/constants';
+
+export async function soundstage(
+  page: CdpPage,
+  url: string,
+  query: string,
+  which: string,
+  dir: string,
+  capture: (id: string, pose: unknown, page: CdpPage) => Promise<void>,
+) {
+  const p = new Player(page, 'Ear', capture);
+  await p.start(url, query);
+  await p.call(`await t.clear('all');await t.god(true);await t.freeze(true);await t.tp('29,29');
+   await frames(28);Object.assign(m,{yaw:0,pitch:-.136});`);
+  await p.until('window.__audio?.sanitizer && __audio.state==="running"', 'audio safeguards');
+  const output = join(dir, 'master');
+  await listenAtOutput(page);
+  const table = WEAPONS.map((w) => w.id);
+  const result = await p.call(`
+   const s=g.sound,c=s.ctx;
+   const types=${JSON.stringify(ZT)},states=${JSON.stringify(ZSTATE)},items=${JSON.stringify(table)};
+   const wi=id=>items.indexOf(id);
+   const pause=async seconds=>{
+     const end=c.currentTime+seconds;
+     const deadline=performance.now()+seconds*1000+3000;
+     while(c.currentTime<end&&performance.now()<deadline)await wait(Math.min(22,(end-c.currentTime)*1e3));
+   };
+   const mark=name=>rec.mark(name);
+   const cue=async(name,time,fn)=>{mark(name);fn?.();await pause(time)};
+   const oldListener={...s.lis};
+   if(${JSON.stringify(which)}!=='play'){
+     q.frozen=true;
+     // Keep updating the mix at the normal control rate, even while the
+     // render pose is held. No sample replacement, muting or bypasses.
+     const ear=window.ear={...oldListener,x:29,y:0,z:29,fx:0,fz:-1,threat:0,down:false,hurt:0,dead:false,pinned:false,indoor:false,holdout:false};
+     const events=window.ctl=setInterval(()=>s.update(.033,ear),33);
+     let seed=0x25713;
+     Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+     s.update(.017,ear);
+   }
+   ${section(which)}
+   await cue('tail',2.1);
+   clearInterval(window.ctl);
+   return {audio:__audio.snapshot(),recent:__audio.recent().slice(-12)};
+ `);
+  console.log(result);
+  await p.shot('end');
+  const { summary } = await saveOutput(page, output);
+  assert(summary.peak > -64);
+  assert.deepEqual(summary.health, [0, 0, 0]);
+  await p.call('q.frozen=false;');
+}
+
+function section(which: string) {
+  switch (which) {
+    case 'reference':
+      return `
+    await cue('open air',1);
+    mark('pavement');
+    for(let i=0;i<7;i++){s.step(false);await pause(.39);}
+    await cue('landing',.63,()=>s.land(6.41,false));
+    await cue('left',1.45,()=>s.at(0).groan(25,26));
+    await cue('right',1.45,()=>s.at(0).groan(33,26));
+    await cue('behind',1.45,()=>s.at(0).groan(29,34,true));
+    await cue('near fire',1.36,()=>s.shoot(0));
+    await cue('reload',1.34,()=>s.reload(0));
+    s.reloadDone(0);
+    await cue('distant fire',1.36,()=>s.at(0).shoot(0,36,21));
+    ear.indoor=true;
+    await cue('enter room',1.31);
+    mark('interior');
+    for(let i=0;i<5;i++){s.step(true);await pause(.39);}
+    await cue('room fire',1.36,()=>s.shoot(0));
+    await cue('close warning',1.44,()=>s.special(types.LEAPER,30,25,states.IDLE));
+    await cue('wound',1.1,()=>{s.swipe(29,28);s.hurt()});
+    ear.threat=16;ear.holdout=true;
+    await cue('horde',1.55,()=>s.horde());
+    mark('automatic');
+    for(let i=0;i<16;i++){
+      s.shoot(wi('rifle'));
+      if(i%3===0){s.impact?.({x:32,y:.9,z:25},'metal',1);s.hit(false)}
+      if(i%4===0)s.at(0).pop(32,25);
+      if(i%4===1)s.groan(25,31);
+      if(i%2===0)s.at(0).shoot(wi('smg'),33,24);
+      await pause(.104);
+    }
+    await cue('blast',2.24,()=>s.at(0).blast(29,24));
+    ear.holdout=false;ear.threat=0;ear.hurt=.83;
+    await cue('low health',2.4);
+    await cue('care',1.94,()=>s.bandage());
+    ear.hurt=0;ear.indoor=false;
+    await cue('pickup',.93,()=>s.pickup());
+    await cue('leave room',1.38,()=>s.heal());
+  `;
+    case 'voices':
+      return `
+    for(const z of Object.keys(types)){
+      await cue(z,1.945,()=>s.at(0).special(types[z],28,26,states.IDLE));
+    }
+  `;
+    case 'play':
+      return `
+    mark('pavement');g.keys.add('KeyW');await pause(.863);g.keys.clear();
+    g.keys.add('Space');await pause(.039);g.keys.clear();await pause(.82);
+    await t.tp('29,29');await frames(25);
+    await t.spawn('walker','29,24.7',{frozen:true});
+    await pause(.85);
+    mark('hit');m.pitch=-.141;g.fire();await pause(.45);m.pitch=-.145;g.fire();
+    await pause(1.3);
+    mark('attack');await t.clear('zombies');await t.god(false);await t.freeze(false);
+    await t.spawn('walker','29.42,28.04',{awake:true});await pause(2.36);
+    g.shove();await pause(.84);
+    g.give(wi('rifle'));await pause(.51);
+    mark('horde');await t.god(true);await t.spawn('walker','29,22',{count:16,awake:true});
+    for(let i=0;i<27;i++){m.yaw=.25*Math.sin(i*.47);m.pitch=-.093;g.fire();await pause(.127);}
+    await pause(1.1);
+    await t.clear('all');
+  `;
+    default:
+      throw Error('Unknown sound review ' + which);
+  }
+}

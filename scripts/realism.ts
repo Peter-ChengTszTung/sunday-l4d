@@ -124,7 +124,10 @@ try {
  }
  `;
   await page.init(inspect);
-  if (args.includes('--pair')) {
+  if (opt('sound')) {
+    const { soundstage } = await import('./soundstage');
+    await soundstage(page, url, opt('query'), opt('sound'), dir, capture);
+  } else if (args.includes('--pair')) {
     const { cooperative } = await import('./cooperative');
     const peer = await launchChromium(width, height, !args.includes('--software'));
     try {

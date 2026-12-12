@@ -4786,6 +4786,7 @@ if (DEBUG)
       mouse,
       net,
       camera,
+      sound: sfx,
       pose: () => [
         carriage.pace.count,
         carriage.pace.speed,
