@@ -1006,3 +1006,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - First sand traces looked orange. Adjusted the furrow and raised rim and corrected the test's mistaken assumption about near-to-far blending. Inspected trace1, trace2 and trace4. In private ch6a with debug approaches, both players witnessed two 8 m keyboard walks in each of trace2 (Realistic hosting), trace3 (both Realistic) and trace4 (Sharp hosting). Both sides of each walk checked simulated travel, contacts, audio material and sanitizer trips where applicable. Sharp had no track resources.
 - Passed typecheck, check:effects (including 2,000 extra footsteps, 128 simultaneous combat marks and expiry), check:sound, check:stride and check:controls.
 
+
+## 20:32 UTC · Shore wind and park perimeter
+
+- Inspected fete1 at twelve earlier camera positions and wind2 at six additional eye-level views over three clock samples. The new standards follow existing lamp positions in the actual build, with drooping spans, missing bulbs and a stitched edge kept stationary as the cloth ripples below it. Added the same deformation to the shadow path.
+- Repaired a hanging bracket origin 10 mm below its advertised bounds and four inverted normals at a torn hem. Kept the runs clear of indoor lamps and upper decks. check:lights now verifies 76 existing mounting positions and samples 44 spans through open air. All 849 generated models passed the deterministic rebuild and geometry checks. Immediate repeats were byte-stable in Chromium.
+

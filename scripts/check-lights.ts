@@ -1,3 +1,4 @@
+import { fete } from '../client/src/realism/fete';
 import { strict as assert } from 'node:assert';
 import { cluster, Source, type Luminaire } from '../client/src/realism/gridlights';
 import { STOREY } from '../shared/constants';
@@ -53,6 +54,35 @@ let total = 0,
   n = 0;
 for (let id = 0; id < CHAPTERS.length; id++) {
   const { def } = getLevel(id);
+  const fair = fete(def.id);
+  if (fair) {
+    for (const { x, z } of fair.mounts.values()) {
+      const i = def.W * (def.H + Math.floor(z / 2)) + Math.floor(x / 2);
+      assert(def.lamps.some((p) => p.x === x && p.z === z && p.y === STOREY));
+      assert(
+        !isIndoor(def.floor[i]) && !def.floor[i + def.W * def.H],
+        def.id + ' unsupported flag at ' + [x, z],
+      );
+    }
+    let spans = 0;
+    for (const row of fair.runs)
+      for (let j = 1; j < row.length; j++) {
+        const [x, z] = row[j - 1],
+          [a, b] = row[j];
+        assert(Math.hypot(x - a, z - b) > 10 && Math.hypot(x - a, z - b) <= 48);
+        for (let k = 0; k <= 80; k++) {
+          const i =
+            def.W * (def.H + Math.floor((z + ((b - z) * k) / 80) / 2)) +
+            Math.floor((x + ((a - x) * k) / 80) / 2);
+          assert(
+            !def.floor[i + def.W * def.H] && !isIndoor(def.floor[i]),
+            'cable across building at ' + [x, z, a, b],
+          );
+        }
+        spans++;
+      }
+    console.log(def.id, fair.mounts.size, 'flag brackets', spans, 'outdoor spans');
+  }
   const g = cluster(def.W, def.H, def.levels);
   assert(g.width <= 4096 && g.height <= 4096, 'texture exceeds WebGL2 portable size');
   const list = [...canopies(def).values()];

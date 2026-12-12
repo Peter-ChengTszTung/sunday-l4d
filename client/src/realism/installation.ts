@@ -1,3 +1,5 @@
+import { fete } from './fete';
+import { streetFair } from '../blueprints/fete';
 import { canopies, shelterAt } from './canopy';
 import { saloonCeiling, aisle, headliner, straps } from '../blueprints/saloon';
 import { desks, datum, underside, length as trayLength } from '../blueprints/outpatients';
@@ -39,6 +41,8 @@ export function electrics(
 ) {
   const { def, S, floorOf, isWall, W, H } = ctx;
   const lights: Luminaire[] = [];
+  const fair = fete(def.id),
+    fitted = new Set<number>();
   const sites = venues(def);
   const shelters = [...canopies(def).values()];
   const atria = def.decos.filter((a) => a.kind === 'atrium');
@@ -161,6 +165,7 @@ export function electrics(
       trs(x, y, z, 0, yaw, 0),
       r < 0.74 ? 0x505958 : 0x425558,
     );
+    if (fair && lv === 1) fitted.add(fair.key(x, z));
     const a = x + (arc ? sin(yaw) * 1.414 : 0),
       b = z + (arc ? cos(yaw) * 1.414 : 0),
       h = arc ? 3.982 : 3.439;
@@ -218,6 +223,7 @@ export function electrics(
         );
     }
   }
+  if (fair) streetFair(stock, fair, glows, fitted);
   for (const a of shelters) {
     for (const [x, z, power] of a.lamps) {
       const h = a.y - STOREY * a.lv;

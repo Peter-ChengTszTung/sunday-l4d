@@ -1,3 +1,4 @@
+import { festa } from './fete';
 import { softwalls } from '../dressing/auditorium';
 // The assets used in play are also the catalogue, Studio and QA inputs.
 import type { SkinOverride } from '../../../shared/level';
@@ -171,6 +172,16 @@ export const exhibit: Exhibit[] = [
       [4.16, 4.16, 1, 1, 1, 5.3, 2.55][i],
       i === 5 ? -1.12 : 0.538,
       0.261,
+    ),
+  ),
+  ...festa.map((b, i) =>
+    view(
+      b,
+      0xffffff,
+      [5.6, 3.6, 0.562][i] ?? 1.683,
+      [1.85, 0.034, 0.146][i] ?? 0.511,
+      0.225,
+      0.078,
     ),
   ),
   ...garlands.map((b, i) =>

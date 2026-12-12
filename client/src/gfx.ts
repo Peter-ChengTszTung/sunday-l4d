@@ -295,6 +295,25 @@ const toonVS = (
         p.y-=.008*pow(max(0.,sin(3.18*t)),7.);
       }
     }
+    if(slot==${M.bunting}.) {
+      // A stiff heading, softer bias and a wave falling to the cut edge.
+      // Bend the normal with the surface in all colour and depth passes.
+      float h=clamp(1.-p.y,0.,1.);
+      float d=dot(aI3.xz,vec2(.82,.41));
+      float t=uTime*3.68-.591*d;
+      float wave=sin(.413*t+.22*sin(.9*t));
+      float k=.58+.71*smoothstep(-.29,.92,wave);
+      float a=5.33*p.x-3.69*h+t;
+      float b=11.81*h+4.68*p.x-2.78*t+vLot.x*11.;
+      float sway=dot(normalize(aI2.xz),vec2(.914,.405))*.194;
+      float lift=sway+.089*sin(a)+.026*sin(b);
+      p.z+=k*h*lift;
+      p.x+=.03*h*k*cos(.71*t);
+      p.y+=.37*h*k*lift*lift;
+      vec2 slope=vec2(h*(.474*cos(a)+.122*cos(b)),
+         -lift+h*(.328*cos(a)-.307*cos(b)));
+      nrm.xy-=nrm.z*k*slope;
+    }
     // Footings stay pinned while the fly and scalloped valance lift.
     if(slot==84.||slot==85.) {
       float t=uTime*1.81+vLot.x*31.;
