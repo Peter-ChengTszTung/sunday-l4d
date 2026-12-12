@@ -219,7 +219,7 @@ export const towersVS = /* glsl */ `
   attribute vec4 aColor;
   attribute vec2 aUv;
   uniform mat4 matrix_model;
-  uniform mat4 matrix_viewProjection;
+  uniform mat4 matrix_view; uniform mat4 matrix_projection;
   varying vec3 vD;
   varying vec3 vNorm;
   varying vec3 vInfo;
@@ -229,7 +229,7 @@ export const towersVS = /* glsl */ `
     vNorm=aNormal;
     vInfo=aColor.rgb;
     vWin=aUv;
-    gl_Position=matrix_viewProjection*matrix_model*vec4(aPosition,1.);
+    gl_Position=matrix_projection * (matrix_view * (matrix_model*vec4(aPosition,1.)));
   }
 `;
 export const towersFS = /* glsl */ `

@@ -16,7 +16,8 @@ function key(n: string) {
 const opt = (k: string, d = '') =>
   args.find((a) => a.startsWith('--' + k + '='))?.slice(k.length + 3) ?? d;
 const numbers = (k: string, d: string) => opt(k, d).split(',').map(Number);
-const width = Number(opt('width', '1440'));
+const projection = args.includes('--projection');
+const width = Number(opt('width', projection ? '896' : '1440'));
 const height = Number(opt('height', String(Math.round((width * 9) / 16))));
 const dir = join('docs/reviews/realism', key(name));
 const compare = opt('compare');
@@ -317,6 +318,39 @@ try {
         );
         writeFileSync(join(dir, id + '-bones.json'), JSON.stringify({ changed, samples }) + '\n');
       }
+    }
+  } else if (projection) {
+    // At the far end of Dunes the writing used to disappear behind its
+    // own backing plate as the eye moved. Read the pixels *inside* the
+    // border of the actual world sign, excluding the white outline.
+    await enter('/tools/level.html?ch=5', 'window.__level');
+    await page.eval('__level.set({ui:false,markers:false,torch:false})');
+    await page.eval('__level.step(17)');
+    for (let i = 0; i < 6; i++) {
+      const view = [569 + 1.51 * i, 1.22, 13 + 0.48 * i, -77.47119229084849, -1.987873937413109];
+      await page.eval('__level.goto(' + view.join(',') + ')');
+      const legible = await page.eval<number>(`new Promise(done=>engine.once('frameend',()=>{
+        const canvas=engine.graphicsDevice.canvas, w=canvas.width, h=canvas.height;
+        const sample=document.createElement('canvas');sample.width=w;sample.height=h;
+        const ctx=sample.getContext('2d');
+        ctx.drawImage(canvas,0,0);
+        const rgb=ctx.getImageData(0,0,w,h).data;
+        const cam=__level.camera, point=cam.getPosition().clone();
+        let total=0,white=0;
+        for(let j=-12;j<=12;j++)for(let k=-32;k<=32;k++){
+          point.set(580.954,2.45+j*.025,17+k*.023);
+          const p=cam.camera.worldToScreen(point);
+          const x=Math.floor(p.x*w/canvas.clientWidth),y=Math.floor(p.y*h/canvas.clientHeight);
+          if(x<0||y<0||x>=w||y>=h)continue;
+          const at=(x+y*w)*4;
+          if(Math.min(rgb[at],rgb[at+1],rgb[at+2])>165)white++;
+          total++;
+        }
+        done(white/total);
+      }))`);
+      await capture('toll' + i, { view, legible });
+      console.log(i, 'sign coverage', legible);
+      assert(legible > 0.092 && legible < 0.46, 'missing toll office lettering at ' + view);
     }
   } else if (opt('items')) {
     await enter('/tools/guide.html', 'window.__guide');

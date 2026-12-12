@@ -9,11 +9,11 @@ import * as pc from 'playcanvas';
 const vertexGLSL = /* glsl */ `
   attribute vec3 aPosition;
   uniform mat4 matrix_model;
-  uniform mat4 matrix_viewProjection;
+  uniform mat4 matrix_view; uniform mat4 matrix_projection;
   varying vec3 vShell;
   void main(void){
     vShell=aPosition;
-    gl_Position=matrix_viewProjection*matrix_model*vec4(aPosition,1.);
+    gl_Position=matrix_projection * (matrix_view * (matrix_model*vec4(aPosition,1.)));
   }`;
 const fragmentGLSL = /* glsl */ `
   uniform highp sampler2D uWeather;

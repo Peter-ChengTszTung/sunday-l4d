@@ -7,7 +7,7 @@ import { toMesh, sphere } from '../geo';
 const vertexGLSL = /* glsl */ `
 attribute vec3 aPosition;
 uniform mat4 matrix_model;
-uniform mat4 matrix_viewProjection;
+uniform mat4 matrix_view; uniform mat4 matrix_projection;
 varying vec3 world;
 varying vec3 localN;
 varying vec3 normalW;
@@ -15,7 +15,7 @@ void main(){
   localN=aPosition;
   normalW=transpose(inverse(mat3(matrix_model)))*aPosition;
   world=(matrix_model*vec4(aPosition,1.)).xyz;
-  gl_Position=matrix_viewProjection*vec4(world,1.);
+  gl_Position=matrix_projection * (matrix_view * vec4(world,1.));
 }`;
 const fragmentGLSL = /* glsl */ `
 uniform vec3 view_position;

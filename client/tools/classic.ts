@@ -52,14 +52,17 @@ let shots = buildShots(level),
   step = 0,
   torch = false,
   time = 0;
-function pose(i: number, high = false) {
-  const shot = shots[i];
-  step = shot.step;
+function setStep(index: number) {
+  step = index;
   world.setStep(step);
   world.setDoors(level.doorsAfter(step), true);
   if (level.def.vehicles.length)
     ch5.vehicles(level.def.vehicles.map((v) => vehicleAt(level.def.steps, v.id, step)));
   ch5.step();
+}
+function pose(i: number, high = false) {
+  const shot = shots[i];
+  setStep(shot.step);
   fly.goto(high ? shot.high : shot.eye);
 }
 function mount() {
@@ -112,6 +115,10 @@ Object.assign(window, {
     },
     stats: () => ({ step, cull: world.culled() }),
     shots: () => shots.map(({ name }, index) => ({ name, index })),
+    step(i: number) {
+      setStep(i);
+      return settled();
+    },
     shot(i: number, high: boolean) {
       pose(i, high);
       return settled();

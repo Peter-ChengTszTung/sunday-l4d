@@ -21,7 +21,7 @@ const silverVS = /*glsl*/ `
  attribute vec3 vertex_position;
  attribute vec3 vertex_normal;
  attribute vec4 vertex_color;
- uniform mat4 matrix_viewProjection;
+ uniform mat4 matrix_view; uniform mat4 matrix_projection;
  varying vec4 vScreen;
  varying vec3 vPos;
  varying vec3 vNormal;
@@ -32,7 +32,7 @@ const silverVS = /*glsl*/ `
    vNormal=vertex_normal;
    vSt=vertex_color.rg;
    vIndex=floor(vertex_color.b*255.+.5);
-   gl_Position=vScreen=matrix_viewProjection*vec4(vPos,1.);
+   gl_Position=vScreen=matrix_projection * (matrix_view * vec4(vPos,1.));
  }
 `;
 const silverFS = /*glsl*/ `

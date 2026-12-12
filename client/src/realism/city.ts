@@ -425,10 +425,10 @@ varying vec3 vN;
 varying vec3 vCol;
     varying vec2 vUV;
     varying float vLayout;
-    uniform mat4 matrix_viewProjection;
+    uniform mat4 matrix_view; uniform mat4 matrix_projection;
     void main(){
       vPos=aPosition;vN=aNormal;vUV=aUv;vCol=aColor.rgb;vLayout=aColor.a*255.;
-      gl_Position=matrix_viewProjection*vec4(vPos,1.);
+      gl_Position=matrix_projection * (matrix_view * vec4(vPos,1.));
     }
    `,
     fragmentGLSL: fs,

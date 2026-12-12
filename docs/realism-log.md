@@ -1031,3 +1031,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Light now refracts across the aquarium floor. Thirty-one mounted moving projectors share one small circuit plan with the shader. Inspected 17 views in limelightT1 and T2. Moved a curtain clear of an open stair, then hung all 41 valances below the actual height of the steel girders. No collision, navigation or shared light data was changed.
 - Typecheck, 862 generated models, lights, reflection and chapter 6b draw order passed. Inspected limelightT3 at three times in each of three views. Short 48-frame runs at 1152×648 ranged from 59.41 to 60.14 fps and 5.80 to 6.94 ms GPU. Full visibility bake still pending.
 
+
+## 20:58 UTC · Depth precision away from the origin
+
+- In asphalt0 ch5b-20 the sign at x=581 m showed only the bottom strip of the artwork. Eight poses approaching it in toll0–3 reproduced the same problem at both step 17 and 0, with or without the compositor or the culler. The same camera in tollC reproduces the original issue. Left the Classic game shaders alone. Added the missing direct step setter to the developer Classic viewer.
+- Keep the view transform separate from projection in the enhanced world and overlay passes to avoid cancelling two large numbers in projected depth. Repeated toll4 at the same positions. The lettering holds through the approach, until one walks under it. In the final close pose the top is already offscreen. New browser regression `npm run review:realism -- depth1 --projection --repeat` measures actual white pixels inside the border in each of six unobstructed views (22.0–23.9%). Typecheck, mirror and aquarium checks passed.
+

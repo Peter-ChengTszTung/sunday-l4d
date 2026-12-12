@@ -203,6 +203,10 @@ const PARTS = (horde = false) => {
 // Per-instance model matrix (four columns) and normal matrix (three columns; aN0.w = pose texture row) of a horde draw.
 const HORDE_VS = /* glsl */ `attribute vec4 aI0; attribute vec4 aI1; attribute vec4 aI2; attribute vec4 aI3; attribute vec4 aN0; attribute vec4 aN1; attribute vec4 aN2;`;
 // `ink`: vertices whose colour alpha is 0 are an ink hull baked into the same mesh (see toonInkMat).
+// Keep world to view separate from projection. With world coordinates
+// approaching a kilometre, pre-multiplying folds large translations into
+// both depth and W. Their rounded results can put a wall in front of its
+// own text or decals as the eye turns. Do the cancellation in metres.
 // `inst`: hardware-instanced (see INST_FORMAT): the model matrix and tint come per instance, not as uniforms.
 // Instances are scaled uniformly, so the model matrix's upper 3x3 serves for normals.
 const INST_VS = /* glsl */ `attribute vec4 aI0; attribute vec4 aI1; attribute vec4 aI2; attribute vec4 aI3; attribute vec4 aITint; varying vec3 vTint;`;
@@ -238,7 +242,7 @@ const toonVS = (
   foliage = false,
 ) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
-  uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
+  uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
   ${parts ? 'attribute vec4 aSkin; flat varying vec2 vWear;' : ''}
   ${parts && !horde ? 'uniform float uCondition;' : ''}
@@ -367,19 +371,19 @@ const toonVS = (
     }`
         : ''
     }
-    gl_Position = matrix_viewProjection * w;
+    gl_Position = matrix_projection * (matrix_view * w);
   }`;
 const toonFS = (uv: boolean, ink = false, inst = false, character = false) =>
   surfaceShader(MATE_TORCHES, uv, ink, inst, character);
 // `near`: instances shrink close to the eye (see NEAR_VS). `va`: the vertex colour's alpha is the vertex's opacity.
 const unlitVS = (uv: boolean, inst = false, near = false, va = false) => /* glsl */ `
   attribute vec3 aPosition; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
-  uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
+  uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection;
   varying vec3 vW; varying vec3 vC; ${va ? 'varying float vA;' : ''} ${inst ? INST_VS : ''} ${near ? NEAR_VS : ''}
   void main(void) {
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); vTint = aITint.rgb;' : 'mat4 model = matrix_model;'}
     vec4 w = model * vec4(aPosition, 1.0); ${near ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
-    vW = w.xyz; vC = aColor.rgb; ${va ? 'vA = aColor.a;' : ''} ${uv ? 'vUv = aUv;' : ''} gl_Position = matrix_viewProjection * w;
+    vW = w.xyz; vC = aColor.rgb; ${va ? 'vA = aColor.a;' : ''} ${uv ? 'vUv = aUv;' : ''} gl_Position = matrix_projection * (matrix_view * w);
   }`;
 const unlitFS = (uv: boolean, inst = false, va = false) => /* glsl */ `
   varying vec3 vW; varying vec3 vC; ${va ? 'varying float vA;' : ''} ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''}
@@ -392,13 +396,13 @@ const unlitFS = (uv: boolean, inst = false, va = false) => /* glsl */ `
 
 const outlineVS = (parts = false, horde = false) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; ${parts ? 'attribute vec4 aColor;' : ''}
-  uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform float uThickness;
+  uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform float uThickness;
   varying vec3 vW;
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''}
   void main(void) {
     vec3 p = aPosition + normalize(aNormal) * uThickness;
     ${parts ? 'p = partPos(partIndex(primaryJoint()), p);' : ''}
-    vec4 w = ${horde ? 'mat4(aI0, aI1, aI2, aI3)' : 'matrix_model'} * vec4(p, 1.0); vW = w.xyz; gl_Position = matrix_viewProjection * w;
+    vec4 w = ${horde ? 'mat4(aI0, aI1, aI2, aI3)' : 'matrix_model'} * vec4(p, 1.0); vW = w.xyz; gl_Position = matrix_projection * (matrix_view * w);
   }`;
 const outlineFS = /* glsl */ `
   varying vec3 vW; uniform vec3 uTint;

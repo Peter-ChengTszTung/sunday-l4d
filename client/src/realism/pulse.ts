@@ -10,7 +10,6 @@ const styles = new Map<boolean, pc.ShaderMaterial>();
 const vs = /* glsl */ `
 attribute vec3 aPosition;
 uniform mat4 matrix_model;
-uniform mat4 matrix_viewProjection;
 uniform mat4 matrix_view;
 uniform mat4 matrix_projection;
 uniform vec4 uPulse;

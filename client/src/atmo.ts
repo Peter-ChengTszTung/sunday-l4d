@@ -479,8 +479,8 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
     new pc.ShaderMaterial({
       uniqueName: 'Sky',
       attributes: { aPosition: pc.SEMANTIC_POSITION },
-      vertexGLSL: /* glsl */ `attribute vec3 aPosition; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; varying vec3 vDir;
-      void main(void) { vDir = normalize(aPosition); gl_Position = matrix_viewProjection * matrix_model * vec4(aPosition, 1.0); }`,
+      vertexGLSL: /* glsl */ `attribute vec3 aPosition; uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection; varying vec3 vDir;
+      void main(void) { vDir = normalize(aPosition); gl_Position = matrix_projection * (matrix_view * (matrix_model * vec4(aPosition, 1.0))); }`,
       fragmentGLSL: skyFragment,
     }),
   );

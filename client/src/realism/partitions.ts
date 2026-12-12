@@ -13,7 +13,7 @@ const paneVS = /* glsl */ `
 attribute vec3 aPosition;
 attribute vec3 aNormal;
 attribute vec4 aColor;
-uniform mat4 matrix_viewProjection;
+uniform mat4 matrix_view; uniform mat4 matrix_projection;
 varying vec3 w;
 varying vec3 face;
 varying vec2 uv;
@@ -22,7 +22,7 @@ void main(){
    w=aPosition;face=aNormal;
    uv=aColor.rg;
    mode=aColor.a*255.;
-   gl_Position=matrix_viewProjection*vec4(w,1.);
+   gl_Position=matrix_projection * (matrix_view * vec4(w,1.));
 }`;
 const paneFS = /* glsl */ `
 varying vec3 w;

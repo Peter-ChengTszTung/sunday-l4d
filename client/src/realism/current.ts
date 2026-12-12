@@ -18,7 +18,7 @@ varying float distanceInWater;
 varying float elevation;
 flat varying float surface;
 uniform float uTime;
-uniform mat4 matrix_viewProjection;
+uniform mat4 matrix_view; uniform mat4 matrix_projection;
 void main(){
    mat4 m=mat4(aI0,aI1,aI2,aI3);
    surface=floor(aColor.a*255.+.5);
@@ -95,7 +95,7 @@ void main(){
    else {distanceInWater=max(.0,depth-p.z*length(aI2.xyz));elevation=(aI3.y-${STOREY})+p.y*length(aI1.xyz);}
    nrm=normalize(transpose(inverse(mat3(m)))*n);
    world=(m*vec4(p,1.)).xyz;
-   gl_Position=matrix_viewProjection*vec4(world,1.);
+   gl_Position=matrix_projection * (matrix_view * vec4(world,1.));
 }`;
 
 export const seaFS = /* glsl */ `

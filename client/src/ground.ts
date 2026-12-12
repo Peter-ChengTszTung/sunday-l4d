@@ -124,7 +124,7 @@ export interface Ground {
 
 const waterVS = /* glsl */ `
   attribute vec3 aPosition; attribute vec4 aColor;
-  uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
+  uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection;
   varying vec3 vW; varying float vShore; varying float vShelf;
   uniform float uTime;
   void main(void) {
@@ -133,7 +133,7 @@ const waterVS = /* glsl */ `
     float swell=sin(dot(w.xz,vec2(.42,.29))+.91*uTime);
     float chop=sin(dot(w.xz,vec2(2.63,-1.35))+uTime*2.31);
     w.y+=smoothstep(.03,.66,vShelf)*(.055*swell+.018*chop);
-    vW=w.xyz; gl_Position=matrix_viewProjection*w;
+    vW=w.xyz; gl_Position=matrix_projection * (matrix_view * w);
   }`;
 export function buildGround(
   ctx: Ctx,
