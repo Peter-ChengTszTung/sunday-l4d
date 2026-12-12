@@ -198,6 +198,22 @@ import { findChicaneSpam, findLongStraightRoads, validateChapter } from '../shar
   ]);
   assert.ok(track2D.length >= 10, `expected >= 10 centerline waypoints, got ${track2D.length}`);
   assert.equal(track2D.length, track3D.length);
+  // Verify KitCenterlineOpts (laneOffset + arcSteps + arcRadius) on mixed MapDSL + RoadKit tracks
+  const rawTurnTrack = m.centerlineOf([startNode, taper, bridge, stAlley, alleySeg]);
+  const offsetTrack = m.centerlineOf([startNode, taper, bridge, stAlley, alleySeg], {
+    laneOffset: 2,
+    arcSteps: 4,
+    arcRadius: 3,
+  });
+  assert.ok(
+    offsetTrack.length >= rawTurnTrack.length,
+    `expected arcSteps to preserve or increase waypoints (${offsetTrack.length} vs ${rawTurnTrack.length})`,
+  );
+  // Initial travel is east, so right-hand normal (+2 laneOffset) shifts +z by ~2 tiles
+  assert.ok(
+    Math.abs(offsetTrack[0][1] - rawTurnTrack[0][1] - 2) < 0.25,
+    `expected laneOffset +2 to shift initial z by +2 (got ${offsetTrack[0][1] - rawTurnTrack[0][1]})`,
+  );
   // Ensure unknown ID throws cleanly
   assert.throws(() => m.centerlineOf(['does_not_exist']), /unknown piece\/edge\/node/);
 
@@ -222,6 +238,64 @@ import { findChicaneSpam, findLongStraightRoads, validateChapter } from '../shar
     rep.steps.every((s) => s.reachable),
     true,
     `bridge test unreachable steps: ${JSON.stringify(rep.steps)}`,
+  );
+}
+
+// 4b. Verify Round 2 lot_entry adapter + enriched straight (len/verge/asphaltBreak/clearLane) + symbolic piece.prop
+{
+  const b = new LevelBuilder(100, 100, 1);
+  b.walls(0, 0, 99, 99, WALL.BUILDING, 8.4);
+  const m = new MapDSL(b);
+
+  const root = m.kit(
+    'r2_st',
+    {
+      kind: 'straight',
+      socket: 'street',
+      len: 12,
+      verge: 'grass',
+      asphaltBreak: true,
+      dressing: {
+        lamps: true,
+        median: 'double-yellow',
+        traffic: { density: 0.5, seed: 7, clearLane: 'left' },
+      },
+    },
+    { x: 20, z: 45, dir: 'east' },
+  );
+  root.prop(0.5, 'left', 'bench', 1, 1);
+
+  const lotAd = m.adapter(root.port('out'), 'r2_lot_entry', 'lot_entry', {
+    socket: 'street',
+    turn: 'right',
+    gate: 'boom',
+  });
+  const lotPlaza = m.node('r2_lot_plaza', {
+    kind: 'plaza',
+    size: [12, 12],
+    socket: lotAd.port('lot').socket,
+    centerpiece: 'none',
+  });
+  m.attach(lotAd.port('lot'), lotPlaza);
+  assert.equal(lotPlaza.placed, true);
+
+  b.start([[22, 45]]);
+  lotPlaza.reach('Enter Lot Plaza via lot_entry adapter');
+  const L = new Level(
+    b.done({
+      id: 'dsl_lot_entry_test',
+      title: 'DSL lot_entry Test',
+      subtitle: 'Round 2 test',
+      intro: 'Test',
+    }),
+  );
+  const rep = validateChapter(L);
+  const errs = rep.errors.filter((e) => !e.includes('start safe room'));
+  assert.equal(errs.length, 0, `lot_entry test errors: ${errs.join('; ')}`);
+  assert.equal(
+    rep.steps.every((s) => s.reachable),
+    true,
+    `lot_entry test unreachable steps: ${JSON.stringify(rep.steps)}`,
   );
 }
 

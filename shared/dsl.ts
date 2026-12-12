@@ -28,10 +28,12 @@ import {
   assertSocketMatch,
   registerKitPiece,
   socketOfPreset,
+  type KitCenterlineOpts,
   type KitDressingOpts,
   type KitPieceKind,
   type KitPieceSpec,
   type KitPort,
+  type KitVerge,
   type RoadSocket,
 } from './road-kit';
 import { PREFABS, type Rot90 } from './prefabs/index';
@@ -41,10 +43,12 @@ export {
   KitPiece,
   RoadKit,
   registerKitPiece,
+  type KitCenterlineOpts,
   type KitDressingOpts,
   type KitPieceKind,
   type KitPieceSpec,
   type KitPort,
+  type KitVerge,
   type RoadSocket,
 };
 
@@ -71,6 +75,7 @@ export type KitAdapterKind =
   | 't_ave_st'
   | 't_st_alley'
   | 'hub_roundabout'
+  | 'lot_entry'
   | (string & {});
 
 /** Reference accepted by `MapDSL.centerlineOf()` / `centerline3DOf()`. */
@@ -674,6 +679,73 @@ export class DslEdge {
   }
 }
 
+function offsetPolyline2D(pts: [number, number][], offset: number): [number, number][] {
+  if (Math.abs(offset) < 1e-6 || pts.length < 2) return pts;
+  const out: [number, number][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    let nx = 0;
+    let nz = 0;
+    if (i > 0) {
+      const dx = pts[i][0] - pts[i - 1][0];
+      const dz = pts[i][1] - pts[i - 1][1];
+      const len = Math.hypot(dx, dz) || 1;
+      nx += -dz / len;
+      nz += dx / len;
+    }
+    if (i < pts.length - 1) {
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dz = pts[i + 1][1] - pts[i][1];
+      const len = Math.hypot(dx, dz) || 1;
+      nx += -dz / len;
+      nz += dx / len;
+    }
+    const nLen = Math.hypot(nx, nz) || 1;
+    out.push([pts[i][0] + (nx / nLen) * offset, pts[i][1] + (nz / nLen) * offset]);
+  }
+  return out;
+}
+
+function roundCorners2D(
+  pts: [number, number][],
+  arcSteps: number,
+  radius: number,
+): [number, number][] {
+  if (arcSteps <= 0 || pts.length < 3) return pts;
+  const out: [number, number][] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+    const ax = prev[0] - curr[0];
+    const az = prev[1] - curr[1];
+    const bx = next[0] - curr[0];
+    const bz = next[1] - curr[1];
+    const la = Math.hypot(ax, az);
+    const lb = Math.hypot(bx, bz);
+    if (la < 0.5 || lb < 0.5) {
+      out.push(curr);
+      continue;
+    }
+    const cos = (ax * bx + az * bz) / (la * lb);
+    if (cos < -0.866) {
+      out.push(curr);
+      continue;
+    }
+    const d = Math.min(radius, la * 0.4, lb * 0.4);
+    const pStart: [number, number] = [curr[0] + (ax / la) * d, curr[1] + (az / la) * d];
+    const pEnd: [number, number] = [curr[0] + (bx / lb) * d, curr[1] + (bz / lb) * d];
+    for (let s = 0; s <= arcSteps; s++) {
+      const u = s / arcSteps;
+      const omt = 1 - u;
+      const x = omt * omt * pStart[0] + 2 * omt * u * curr[0] + u * u * pEnd[0];
+      const z = omt * omt * pStart[1] + 2 * omt * u * curr[1] + u * u * pEnd[1];
+      out.push([x, z]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
 export const DSL_MAX_STRAIGHT_TILES = 30;
 
 /**
@@ -802,9 +874,15 @@ export class MapDSL {
   /**
    * Extract a deduplicated tile-space `[x, z]` centerline track across any ordered mix of
    * RoadKit piece IDs, `KitPiece`s, `DslEdge`s, and `DslNode`s (ready for `b.vehicle(...)`).
+   * Supports `KitCenterlineOpts` (`laneOffset`, `arcSteps`, `arcRadius`) matching `RoadKit.centerlineOf`.
    */
-  centerlineOf(refs: readonly CenterlineRef[]): [number, number][] {
-    return this.centerline3DOf(refs).map(([x, z]) => [x, z]);
+  centerlineOf(refs: readonly CenterlineRef[], opts?: KitCenterlineOpts): [number, number][] {
+    let pts = this.centerline3DOf(refs).map(([x, z]): [number, number] => [x, z]);
+    if (opts?.laneOffset) pts = offsetPolyline2D(pts, opts.laneOffset);
+    if (opts?.arcSteps && opts.arcSteps > 0) {
+      pts = roundCorners2D(pts, opts.arcSteps, opts.arcRadius ?? 3);
+    }
+    return pts;
   }
 
   /**
