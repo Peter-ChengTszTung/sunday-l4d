@@ -1566,47 +1566,6 @@ export function drawPropLook(
       }
       return true;
     }
-    // A glass partition: a waist-high sill, slim posts every 2 m and a top rail, the panes left empty but for a pale
-    // band over the sill and two white glints each (the barrier lets sight and shots through, so no pane is drawn solid).
-    // Under a ceiling it is a window to 2.4 m; in the open, or under an atrium's glazing, a balustrade to 1.1 m.
-    case 'glass': {
-      if (p.type !== 'barrier') return false;
-      const c = col ?? 0x9aa6b8,
-        ch = kit?.ceil?.(Math.floor(p.x + p.w / 2), Math.floor(p.z + p.d / 2), lv0) ?? 0,
-        H = ch > 0 ? Math.min(2.4, ch - 0.1) : 1.1,
-        L = len - 0.1,
-        n = Math.max(1, Math.round(L / 2)),
-        bay = L / n;
-      B(tone(c, 0.8), 0, 0.04, 0, 0.26, 0.08, L);
-      B(c, 0, 0.27, 0, 0.2, 0.46, L, 'box', 0.025);
-      B(c, 0, H, 0, 0.1, 0.07, L, 'box', 0.015);
-      for (let i = 0; i <= n; i++)
-        B(
-          c,
-          0,
-          (0.5 + H) / 2,
-          Math.max(-L / 2 + 0.04, Math.min(L / 2 - 0.04, -L / 2 + i * bay)),
-          0.08,
-          H - 0.5,
-          0.08,
-        );
-      for (let i = 0; i < n; i++) {
-        const z = -L / 2 + (i + 0.5) * bay,
-          gh = H - 0.5;
-        B(0xbfe8f0, 0, Math.min(0.7, 0.5 + gh * 0.35), z, 0.02, Math.min(0.4, gh * 0.7), bay - 0.1);
-        for (const [o, k] of [
-          [-0.16, 0.5],
-          [0.1, 0.28],
-        ])
-          b.add(
-            cube,
-            0xffffff,
-            at(trs(0, 0.5 + gh * 0.62, z + o * bay, 0.52, 0, 0, 0.012, gh * k, 0.035)),
-            'none',
-          );
-      }
-      return true;
-    }
     // A café table: a plain top on four legs, no monitor. Long footprints are a refectory table with a bench down each
     // side; a single tile is a small square table with two stools. A tray with two cups on some.
     case 'table': {

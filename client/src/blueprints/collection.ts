@@ -57,9 +57,11 @@ import { lookingGlass, glassCase } from './silverwork';
 import { support, upper, bases } from './columns';
 import { clock, socle, fish, signalTower } from './landmarks';
 import { dividers, precast, bundled, balusters, particular } from './barricades';
+import { separation, panes } from './glazing';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    separation(p) ||
     support(p) ||
     lookingGlass(p) ||
     windowModel(p) ||
@@ -114,6 +116,9 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...panes.map((bp, i) =>
+    view(bp, 0x54686a, [3.352, 7.67, 7.93][i], [0.649, 2.05, 2.047][i], 0.351, 0.071),
+  ),
   ...[...precast, ...balusters, ...particular].map((bp) =>
     view(bp, bp.id === 'edge-plant' ? 0xda9834 : 0x3c6267, 4.24, 0.511, 0.444, 0.312),
   ),

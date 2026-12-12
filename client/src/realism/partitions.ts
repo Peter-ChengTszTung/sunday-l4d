@@ -1,0 +1,152 @@
+// One depth-tested translucent batch for architectural glass. The frames
+// go through normal stock visibility. The sheet never writes depth or
+// participates in collision, AI sight or picking.
+import * as pc from 'playcanvas';
+import { meshEntity } from '../gfx';
+import type { Ctx } from '../worldkit';
+import { partition } from '../blueprints/glazing';
+import type { Placement } from '../blueprints/surfaces';
+import { Forge, type V } from './forge';
+import { fogSource } from './lighting';
+
+const paneVS = /* glsl */ `
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec4 aColor;
+uniform mat4 matrix_viewProjection;
+varying vec3 w;
+varying vec3 face;
+varying vec2 uv;
+varying float mode;
+void main(){
+   w=aPosition;face=aNormal;
+   uv=aColor.rg;
+   mode=aColor.a*255.;
+   gl_Position=matrix_viewProjection*vec4(w,1.);
+}`;
+const paneFS = /* glsl */ `
+varying vec3 w;
+varying vec3 face;
+varying vec2 uv;
+varying float mode;
+uniform sampler2D uWeather;
+uniform sampler2D uAggregate;
+uniform float uTime;
+uniform vec3 uSunDir;
+uniform vec3 uSunCol;
+uniform vec3 uTorchPos;
+uniform vec3 uTorchDir;
+uniform float uTorchOn;
+${fogSource}
+
+float rim(vec2 c){
+ vec2 e=min(c,1.-c);
+ return min(e.x,e.y);
+}
+void main(){
+   float mist=air(w);
+   if(mist>.999)discard;
+   vec3 n=normalize(face);
+   vec3 a=vec3(n.z,0.,-n.x);
+   vec2 p=vec2(dot(w,a),w.y);
+   vec3 eye=normalize(view_position-w);
+   vec4 skin=texture2D(uWeather,p*vec2(.348,.242));
+   vec4 fleck=texture2D(uAggregate,p*.997);
+   vec4 rain=texture2D(uWeather,p*vec2(1.31,.181)+skin.ga*.011);
+   vec3 b=vec3(0.,1.,0.);
+   float facing=dot(n,eye);
+   n*=sign(facing);
+   n=normalize(n+.019*(skin.a-.5)*a+.017*(skin.g-.5)*b+(.007*fleck.r-.003)*a);
+   vec3 refl=reflect(-eye,n);
+   float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),4.);
+   float lip=1.-smoothstep(.008,.072+.082*skin.a,rim(uv));
+   float runs=smoothstep(.616,.821,rain.a)*(.416+.573*rain.r);
+   float grime=clamp(.72*lip+.31*runs+.448*smoothstep(.56,.811,skin.g)*skin.a,0.,1.);
+   float beam=0.;
+   if(uTorchOn>.5){
+      vec3 d=uTorchPos-w;
+      vec3 light=d/max(.001,length(d));
+      float field=smoothstep(.912,.997,-dot(uTorchDir,light))/(1.+.046*dot(d,d));
+      beam=field*(.18+grime+.413*pow(max(0.,dot(refl,light)),171.));
+   }
+   vec3 coat=vec3(.261,.396,.404);
+   float alpha=.062+.091*grime+.32*fresnel;
+   if(mode<.5){
+      float horizon=smoothstep(-.078,.183,refl.y);
+      float glint=pow(max(dot(refl,uSunDir),0.),176.);
+      vec3 env=mix(vec3(.154,.171,.153),vec3(.729,.812,.867),horizon);
+      coat=mix(coat,env,.632)*(.28+.72*uClimate.x);
+      coat+=glint*uSunCol;
+      alpha+=.112*horizon+.183*glint;
+   }else if(mode<1.5){
+      // Tinted observation glazing with a partial silver coating toward
+      // the ward. The reflected ceiling lattice slides with parallax.
+      float k=clamp((10.02-w.y)/max(.082,refl.y),0.,27.);
+      vec2 tile=(w.xz+refl.xz*k)*.261;
+      vec2 cell=abs(fract(tile)-.5);
+      float strip=(1.-smoothstep(.152,.184,cell.x))*(1.-smoothstep(.029,.056,cell.y));
+      strip*=smoothstep(.106,.44,refl.y);
+      coat=mix(vec3(.085,.175,.166),vec3(.689,.868,.812),strip*.76);
+      float dark=step(facing,0.);
+      alpha+=.141+.113*dark+.143*strip;
+   }else{
+      // Oblique rays through a thick water column. Some suspended
+      // particulate is close to the glass and catches the spill.
+      float incidence=1./(.21+max(0.,dot(n,eye)));
+      float path=1.-exp(-.22*incidence);
+      float caustic=texture2D(uWeather,p*.078+vec2(.022,.013)*uTime).b;
+      coat=mix(vec3(.014,.114,.128),vec3(.141,.55,.604),uv.y*.63+caustic*.114);
+      alpha+=.061+.297*path;
+      vec2 r=vec2(p.x,w.y)-.198*vec2(dot(eye,a),eye.y)*incidence;
+      float mote=texture2D(uAggregate,.143*r-vec2(.001,.009)*uTime).b;
+      float sparkle=.096*smoothstep(.869,.983,mote)*(1.-smoothstep(.015,.079,fwidth(p.y)));
+      alpha+=sparkle;
+      coat+=vec3(.446,.826,.841)*sparkle;
+   }
+   coat+=vec3(.256,.311,.287)*grime+.444*vec3(.861,.926,1.)*beam;
+   alpha+=beam*.254;
+   gl_FragColor=vec4(coat,clamp(alpha,0.,.743)*(1.-mist));
+}`;
+export function glazing() {
+  const out = new Forge();
+  function pane(p: Placement) {
+    const info = partition(p);
+    if (!info) return;
+    const { code, width, count, bottom, top, yaw } = info;
+    const cs = Math.cos(yaw),
+      sn = Math.sin(yaw);
+    const normal: V = [sn, 0, cs];
+    for (let j = 0; j < count; j++) {
+      const vertex = (u: number, v: number) => {
+        const x = width * (j - count * 0.5 + u) + (1 - 2 * u) * [0.053, 0.052, 0.085][code];
+        return out.vertex([p.x + cs * x, p.y + (v ? top : bottom), p.z - sn * x], normal, [
+          0xff0000 * u + 0x00ff00 * v,
+          code,
+        ]);
+      };
+      out.quad(vertex(0, 0), vertex(1, 0), vertex(1, 1), vertex(0, 1));
+    }
+  }
+  function build(ctx: Ctx) {
+    if (!out.g.idx.length) return;
+    const m = ctx.mat(
+      new pc.ShaderMaterial({
+        uniqueName: 'Laminated',
+        attributes: {
+          aPosition: pc.SEMANTIC_POSITION,
+          aNormal: pc.SEMANTIC_NORMAL,
+          aColor: pc.SEMANTIC_COLOR,
+        },
+        vertexGLSL: paneVS,
+        fragmentGLSL: paneFS,
+      }),
+    );
+    m.blendType = pc.BLEND_NORMAL;
+    m.depthWrite = false;
+    m.cull = pc.CULLFACE_NONE;
+    m.setParameter('uFogOn', 1);
+    m.update();
+    ctx.add(meshEntity(ctx.mesh(out.g), m, undefined, 'Observation glass'));
+  }
+  return { pane, build };
+}

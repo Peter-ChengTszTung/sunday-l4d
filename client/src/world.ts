@@ -1,3 +1,4 @@
+import { glazing } from './realism/partitions';
 import { house } from './realism/lookingglass';
 import { movie } from './realism/picturehouse';
 // Turns a chapter's grid into weathered coastal scenery. Everything hangs off one
@@ -718,6 +719,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
   const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
+  const glass = glazing();
   const placement = placementFor(stock, ctx, areaAt, caps);
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
@@ -836,6 +838,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const col = p.color;
     const place = placement(p);
     installation.accent(place);
+    if (p.look === 'glass') glass.pane(place);
     if (p.type === 'radio') {
       const a = place.yaw + (place.area === 'laundry' ? -0.306 : 0);
       lightFoot.set(tileID(cx, place.y, cz), [
@@ -2768,6 +2771,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     stock.place(archiveModel(key), trs(n.x, n.y ?? 0, n.z, 0, yaw, 0));
     return { def: n, read: false };
   });
+  glass.build(ctx);
   stock.load(ctx, cull);
   let activeObj = -1;
   let shownStep = -1;

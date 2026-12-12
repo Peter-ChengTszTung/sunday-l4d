@@ -439,3 +439,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced 220 plain, wire and cotton sack barrier placements. Recovered map intent where identical striped blocks stood for the roller conveyor, flume, vat railings, auction ring, bike stands, ploughs, queue and horse-jump wings. Moving landings still go through the existing berth modules. Removed the superseded fallback builds.
 - Reviewed fourteen matched field angles across all maps and the standalone set in blocks1. First captures (barrels1) showed a straight gap between stacked bags, a false opening in the auction ring and grain running across planks. The next set (barrels2) closes the joins, aligns the grain and preserves the central entrances. TypeScript, 660 models and 3,943 placements passed.
 
+
+## 10:50 UTC · Pressure glazing and observation windows
+
+- Replaced painted bars and white glints with three frame assemblies and a depth-tested two-sided film that responds to incidence, environment, torch beam and condensation. All panes share a translucent draw. Glass placement reads the existing prop geometry and takes no part in sight checks.
+- Inspected panels1 in the ward from both sides, plaza stair, beach and two aquarium halls. Toned down cyan speckles on the first tank film. The submerged area still uses old scenery and needs rebuilding. The mall stairs are unusually bare. TypeScript, chapter 2 ordering and 3,962 placement checks passed.
+
