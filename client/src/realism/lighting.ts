@@ -398,6 +398,7 @@ ${foliage ? plantMask : ''}
     float kind=mod(fixtures.a,16.);
     ${uv ? 'if(vSurface==6.||vSurface==3.) {kind=vSurface;isGround=1.;finish.g=.85;}' : ''}
     ${!inst && !actor && !equipment && !uv ? 'if(vSurface==4.) {kind=1.;isGround=1.;}' : ''}
+    float scatterSkin=0.;
     ${foliage ? plantFinish : wear}
 
     vec3 specular=mix(vec3(.04),base,metal);
@@ -435,10 +436,29 @@ ${foliage ? plantMask : ''}
        vec3 normal=normalize(vN);
        float grazing=1.-max(0.,dot(normal,keyDir));
        keyVisible=visibility(uKeyDepth,uKeyClip,vW+normal*(.023+.033*grazing)*uShadowStep.w,uShadowStep.x,(.00018+.00022*grazing)*uShadowStep.w);
+       // Diffuse light spreads through tissue across the shadow edge.
+       // Sample in millimetres, keeping the extra taps to close views.
+       if(scatterSkin>.0 && uShadowStep.w<.21){
+          float spread=.0041;
+          vec3 pos=vW+normal*.00137;
+          float a=visibility(uKeyDepth,uKeyClip,pos+vec3(spread,0.,0.),uShadowStep.x*3.4,.000016);
+          float b=visibility(uKeyDepth,uKeyClip,pos+vec3(-spread*.5,spread*.87,0.),uShadowStep.x*3.4,.000016);
+          float v=visibility(uKeyDepth,uKeyClip,pos-vec3(spread*.5,spread*.87,0.),uShadowStep.x*3.4,.000016);
+          keyVisible=mix(keyVisible,(a+b+v)*.3333,scatterSkin*.72);
+       }
        sun=uSunCol*mix(.028,1.,lm.r)*mix(.10,1.,keyVisible)*(1.-.21*contact);
        ambient*=mix(.83,1.,keyVisible);
     }
     vec3 c=albedo*ambient*ao+directLight(n,eye,keyDir,albedo,specular,rough)*sun;
+    if(scatterSkin>.0){
+      // Longer red transport at grazing incidence, shorter green and
+      // blue travel. Preserve contrast on the specular lobe.
+      vec3 range=vec3(.53,.317,.253);
+      float cosine=dot(n,keyDir);
+      vec3 wrap=max(vec3(0.),(cosine+range)/(1.+range));
+      vec3 soft=albedo*(wrap-max(0.,cosine));
+      c+=scatterSkin*soft*(sun+.13*uSunCol*lm.r);
+    }
     // Evaluate a soft area around the brightest visible fixture with its
     // true incident direction. Less dominant sources contribute diffuse fill.
     vec2 offset=(fixtures.rg-128.)*.125+(.5-fract(lp*vec2(textureSize(uLightMap,0))))*.5;

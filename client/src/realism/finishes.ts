@@ -407,14 +407,17 @@ export const finishes = /* glsl */ `
         float mark=clamp(dead*(smoothstep(.57,.73,cap.g+.11*cap.b)*.41+cap.b*.32),0.,.8);
         dye=mix(dye,vec3(.27,.069,.046),mark);
         dirt= .19*dead*mark;
-        slope=(pores.rg-.5)*.47+(cap.ag-.5)*.12;
+        float region=clamp(.57*cap.a+.27*pores.b+.31*cap.g,0.,1.);
+        slope=(pores.rg-.5)*.68+(cap.ag-.5)*.16;
+        scatterSkin=mix(.81-.48*dead,.35,cut);
+        dye=mix(dye,vec3(dot(dye,vec3(.27,.65,.08))),.046+.114*dead);
         strength=.259+.27*dead;
-        rough=.623-.151*mark-.108*damp+.11*cut+.064*mottling;
+        rough=.592-.132*mark-.083*damp+.15*cut+.149*(region-.5);
         coat=damp*.09;
-        translucent=.26-.17*dead;
+        translucent=.106-.065*dead;
       }else if(tag==${M.eye}.||tag==${M.iris}.||tag==${M.tooth}.){
-        emit=tag==${M.iris}.?.59:.0;
-        coat=.33;rough=tag==${M.tooth}.?.42:.204;
+        emit=tag==${M.iris}.?.113:.0;
+        coat=.71;rough=tag==${M.tooth}.?.42:.187;
         strength=.014;dirt=.0;
         ao=.96;
       }else if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
@@ -536,6 +539,12 @@ export const polish = /* glsl */ `
     if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
        // Retro-reflection from short fibres along grazing folds.
        c+=(ambient+.41*sun*sat(dot(n,uSunDir)))*(.04+.11*base)*pow(1.-nv,2.5)*ao;
+    }
+    if(tag==${M.eye}.||tag==${M.iris}.){
+      // Sky opening and a soft rectangular highlight from the fixture.
+      float sky=pow(sat(r.y*.85+.25),4.);
+      float gleam=pow(sat(dot(r,normalize(vec3(-.61,.59,.41)))),151.);
+      c+=(.057*sky+.397*gleam)*env+.21*pow(sat(dot(l,r)),74.)*glow;
     }
     c+=emit*base;
     if(translucent>.01){

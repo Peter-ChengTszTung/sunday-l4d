@@ -753,3 +753,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Deferred Realistic instance streams until something is in view, including the dust and shards from a door. Only upload the occupied prefix for subsequent updates. mem1 first lobby uses 2,015 engine buffers (112,112 bytes uninitialized), down from 2,526 (846,752 bytes uninitialized). Vertex byte counter matches actual registered buffer size every load. Room GL buffers 748–749, 65 textures, 12 framebuffers, 45 programs. Sharp mem1C has 561 GL buffers, 45 textures, 1 framebuffer, 23 programs in the same room.
 - mem2 (4 round trips) and mem2C (3) passed new resource growth assertions. This checks live GL objects and PlayCanvas backing stores over controlled repeat visits. It cannot exclude JS or driver leaks outside that sample. Typecheck, ch1 draw order and production dependency checks passed.
 
+
+## 16:22 UTC · Cast differentiation and eye motion · phase 9
+
+- Inspected the same 14 front views and seven side and three-quarter studies. tailor0 through tailor3 use the actual head generator. Added individual landmark sets for the eight survivors and deterministic asymmetric infection. Resculpted the mandibles, zygomatic arch, soft tissue, bridge and alae. Replaced the stamped lips, redrew the orbital creases, lashes and brow and gave the ears a folded shell. More restrained eyes with reflected light. Added longer red light transport at grazing angles and softened small-scale shadow transitions.
+- Reviewed posed heads in tailor2A-live. Reweighted the eyelids to leave the outer rim attached. tailor3B down showed only the actor's feet, so sampled a real blink at t=.456 in tailor3C. Adjusted the ear silhouette from the front in 3D/E. The captured eyes and jaws still have limited expression.
+- Rig 48,387 frames passed. Model test found that sleeping civilians use arbitrary dressing seeds. Switched to the original roster look for the facial landmarks and reran. 774 models, typecheck and ch1 order passed. The new civilian extents will be included in the final visibility bake.
+

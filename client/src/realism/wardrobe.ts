@@ -5,28 +5,19 @@ import {
   Forge,
   M,
   add,
-  sub,
-  dot,
-  cross,
   mix,
-  mad,
-  unit,
-  mul,
-  clamp,
   ease,
   tau,
   samplePath,
   mixPaint,
   tint,
   type V,
-  type Point,
   type Paint,
   type Section,
 } from './forge';
 import {
   B,
   NECK,
-  PIVOT,
   THROAT,
   SHOULDER,
   frame,
@@ -34,14 +25,12 @@ import {
   type Segment,
   type Weights,
 } from './skeleton';
-import { type Person, sampler, casting } from './profile';
+import { type Person, casting } from './profile';
 import { letter } from './lettering';
 import {
   canvas,
-  leather,
   steel,
   weave,
-  rubber,
   gunmetal,
   brass,
   zipper,
@@ -60,7 +49,7 @@ import { Skull } from './portrait';
 import { groom } from './groom';
 import type { ChibiLook } from './cast';
 
-const { sin, cos, exp, abs, sqrt, max, min, PI } = Math;
+const { sin, cos, exp, abs, max, PI } = Math;
 const gauss = (x: number) => exp(-x * x);
 const lerp = (x: number, y: number, t: number) => x + (y - x) * t;
 const fabricColour = (p: Person) => (p.look.zombie === 'hardhat' ? 0xbb6220 : p.shirt);
@@ -574,7 +563,7 @@ function head(p: Person, near: boolean): Segment {
       z < -0.037 &&
       skull.eyes.some((pair) => i >= pair[0] && i < pair[1])
     )
-      return [B.lid, 1, 0, 0, 0];
+      return [B.lid, skull.crease.get(i) ?? 1, 0, 0, 0];
     if (y < 0.022 && z < 0.012 && g.finish?.[i] !== M.hair) {
       const edge = p.infected ? -0.006 : -0.002;
       const w = (1 - ease((y - edge + 0.011) / 0.019)) * ease((0.007 - z) / 0.042);
