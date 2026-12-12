@@ -53,6 +53,24 @@ export function spec(
     faceOpen: true,
   };
 }
+/** Small decorative stock placed at floor level by the room and district kits. */
+export function ornament(
+  id: string,
+  w: number,
+  h: number,
+  d: number,
+  detail: number,
+  build: Surface,
+) {
+  return spec(id, [], {}, detail, form('detail', [0, h * 0.5, 0], [w, h, d], build));
+}
+/** Settle an irregular silhouette on its lowest point before placement. */
+export function settle(f: Supply, base = 0) {
+  const { pos } = f.g;
+  let y = Infinity;
+  for (let i = 1; i < pos.length; i += 3) y = Math.min(y, pos[i]);
+  for (let i = 1; i < pos.length; i += 3) pos[i] += base - y;
+}
 // The body slot is selected per instance, everything else is determined by
 // the profile. White is neutral. A secondary coat can age it locally.
 export const coated = (k = 1): Paint => [tint(0xffffff, k), M.enamel];

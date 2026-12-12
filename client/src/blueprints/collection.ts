@@ -21,6 +21,7 @@ import { discards, collected, refuse } from './waste';
 import { copse, thicket, patches } from './woodland';
 import { coverPlants } from './turf';
 import { stones, gravel, outcrop, strata, ledge } from './geology';
+import { woodlandFloor, floorLitter } from './strand';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -59,6 +60,9 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...woodlandFloor, ...floorLitter].map((b, i) =>
+    view(b, 0xffffff, 1.75, i < 4 ? 0.23 : 0.06, 0.657, i < 4 ? 0.34 : 0.62),
+  ),
   ...[...strata, ledge].map((b) => view(b, 0x978a74, 5.64, 1.31, 0.59, 0.128)),
   ...stones.map((b, k) =>
     view(b, [0x5f5c54, 0x827c6d, 0x796956, 0xb7a07f][k], 3.78, 0.79, 0.674, 0.17),

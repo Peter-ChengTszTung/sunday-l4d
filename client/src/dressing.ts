@@ -8,6 +8,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
 import { collected } from './blueprints/waste';
+import { woodlandFloor, floorLitter } from './blueprints/strand';
 import { gravel } from './blueprints/geology';
 import { field, coverPlants } from './blueprints/turf';
 import { bay } from './blueprints/yard';
@@ -994,31 +995,11 @@ export function buildDressing(
   // ---- yards and forest
   const fern = it(0.6, 0.6, (r) => furnished(coverPlants[5], r > 0.62 ? 0xf7edc7 : 0xe2e9d9));
   const bushlet = it(0.6, 0.55, (r) => furnished(coverPlants[4], r > 0.47 ? 0xe9f1f6 : 0xffd799));
-  const log = it(0.5, 0.42, (r) => {
-    C(0x8a5a3c, 0, 0.2, 0, 0.2, 1.3 + r * 0.3, 2, 0, HP);
-    for (const s of [-1, 1]) C(0xd9b98a, s * (0.655 + r * 0.15), 0.2, 0, 0.15, 0.01, 0, 0, HP);
-    if (R(1) < 0.4) {
-      C(CREAM, 0.2, 0.42, 0, 0.03, 0.1, 0);
-      D(0xe8413c, 0.2, 0.45, 0, 0.09, 0.07, 0.09, 0);
-    }
-  });
-  const stump = it(0.6, 0.4, (r) => {
-    C(0x8a5a3c, 0, 0.16, 0, 0.26, 0.32);
-    C(0xd9b98a, 0, 0.325, 0, 0.21, 0.01, 0);
-    if (r < 0.3) {
-      B(STEEL, 0.05, 0.5, 0, 0.22, 0.14, 0.03, 1, 0, 0, 0.5);
-      B(WOODC, 0.22, 0.56, 0, 0.5, 0.04, 0.04, 0, 0, 0, 0.5);
-    }
-  });
-  const mushrooms = it(0.4, 0.3, (r) => {
-    for (let i = 0; i < 2 + Math.floor(r * 2.5); i++) {
-      const x = (R(i) - 0.5) * 0.4,
-        z = (R(i + 4) - 0.5) * 0.3,
-        s = 0.7 + R(i + 8) * 0.7;
-      C(CREAM, x, 0.06 * s, z, 0.03 * s, 0.12 * s, 0);
-      D(r < 0.6 ? 0xe8413c : 0xc98f6a, x, 0.11 * s, z, 0.1 * s, 0.08 * s, 0.1 * s, i ? 0 : 2);
-    }
-  });
+  const [timberStump, rotten, drift, bleached, mushroomCaps, twig, shells, cockles] = woodlandFloor;
+  const [leafFall, leafFall2, cones, stubs] = floorLitter;
+  const log = it(0.5, 0.46, (r) => furnished(chap === 6 ? (r > 0.52 ? drift : bleached) : rotten));
+  const stump = it(0.6, 0.4, () => furnished(timberStump));
+  const mushrooms = it(0.4, 0.3, () => furnished(mushroomCaps));
   const pebbles = gravel();
   const rocks = it(0.5, 0.35, (r) => furnished(pebbles, r < 0.61 ? 0x736b5b : 0x938778));
   const gnome = it(0.36, 0.62, (r) => {
@@ -3282,7 +3263,6 @@ export function buildDressing(
     };
 
     // ----------------------------------------------------------- open scatter
-    const LEAF = [0xffa94d, 0xffd43b, 0xe8793c, 0xc98f6a];
     function scatter(f: number, x: number, z: number, i: number, r: number, edge: boolean): void {
       const q = hash2(x * 11 + 3, z * 19 + 7),
         px = (x + 0.2 + hash2(x * 5 + 1, z * 3 + 2) * 0.6) * T,
@@ -3296,33 +3276,7 @@ export function buildDressing(
           begin(px, pz, yaw);
           stats.scatter++;
           const k = r / p;
-          if (k < 0.54) {
-            const SHELL = [0xfff6e0, 0xf7caa8, 0xd8c8b0, 0xffd6e3];
-            for (let b = 0; b < 2 + Math.floor(q * 3); b++)
-              SP(
-                pick(R(b), SHELL),
-                (R(b + 3) - 0.5) * 0.85,
-                0.025,
-                (R(b + 7) - 0.5) * 0.85,
-                0.055 + R(b + 11) * 0.035,
-                0.028,
-                0.05 + R(b + 13) * 0.03,
-                0,
-              );
-          } else if (k < 0.82) {
-            B(0xb89c7a, 0, 0.028, 0, 0.42 + q * 0.25, 0.045, 0.065, 1, 0, q * 6);
-            if (q < 0.5) B(0xa38664, 0.18, 0.024, 0.12, 0.24, 0.036, 0.05, 0, 0, q * 4 + 1.1);
-          } else {
-            for (let b = 0; b < 2; b++)
-              sheet(
-                pick(R(b), [0xffd6e3, 0xfff3b0, 0xc7e8e4]),
-                (R(b + 2) - 0.5) * 0.65,
-                (R(b + 5) - 0.5) * 0.65,
-                0.15,
-                0.1,
-                R(b + 8) * 6,
-              );
-          }
+          furnished(k < 0.54 ? (q > 0.48 ? shells : cockles) : k < 0.82 ? twig : stubs);
           return;
         }
         const grass = f === F.GRASS,
@@ -3362,17 +3316,7 @@ export function buildDressing(
         begin(px, pz, yaw);
         stats.scatter++;
         if (k < 0.073 && (forest || chap === 1)) {
-          for (let b = 0; b < 3 + Math.floor(q * 4); b++)
-            sheet(
-              pick(R(b), LEAF),
-              (R(b + 4) - 0.5) * 1.1,
-              (R(b + 9) - 0.5) * 1.1,
-              0.13,
-              0.08,
-              R(b + 14) * 6,
-              false,
-              0.022,
-            );
+          furnished(q < 0.47 ? leafFall : leafFall2);
         } else if (k < 0.119) {
           if (!veto)
             stock.place(
@@ -3381,13 +3325,8 @@ export function buildDressing(
               q < 0.61 ? 0x746e5d : 0x847663,
             );
         } // pebble
-        else if (k < 0.133 && forest) {
-          C(CREAM, 0, 0.06, 0, 0.03, 0.12, 0);
-          D(q < 0.6 ? 0xe8413c : 0xc98f6a, 0, 0.11, 0, 0.1, 0.08, 0.1, 0);
-        } else if (k < 0.149 && forest && !grass) {
-          prim(BLADE, 0x8a5a3c, 0, 0.05, 0, 0.05, 0.14, 0.05, 0, HP * 0.9);
-          prim(BLADE, 0x7a4f35, 0.3, 0.05, 0.2, 0.045, 0.12, 0.045, 0, HP * 0.9, 1);
-        } // pinecones
+        else if (k < 0.133 && forest) furnished(mushroomCaps);
+        else if (k < 0.149 && forest && !grass) furnished(cones);
         else if (forest && (!grass || edge || q < 0.36)) fern.f(q);
         return;
       }
@@ -3433,18 +3372,7 @@ export function buildDressing(
             ); // flyers
       } else {
         if (k < 0.5 && chap === 1) umbrella.f(q);
-        else if (k < 0.52 && chap === 4)
-          for (let b = 0; b < 5; b++)
-            sheet(
-              pick(R(b), LEAF),
-              (R(b + 4) - 0.5) * 1.1,
-              (R(b + 9) - 0.5) * 1.1,
-              0.13,
-              0.08,
-              R(b + 14) * 6,
-              false,
-              0.022,
-            );
+        else if (k < 0.52 && chap === 4) furnished(q < 0.47 ? leafFall : leafFall2);
         else if (k < 0.57) cone.f(q * 0.5);
         else if (k < 0.7) cardboard.f(q);
         else if (k < 0.8) {
