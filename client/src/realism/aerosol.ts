@@ -180,7 +180,7 @@ const fs = /* glsl */ `
         alpha=(1.-smoothstep(.19,.69,abs(q.x+(dust-.5)*.775)))*(.13+dust*.94);
         c*=(light+.47+spark.rgb);
       }else if(kind==${A.DRIP}.){
-        alpha=1.-smoothstep(.52,1.,r2);
+        alpha=1.-smoothstep(.18,1.,sq(q.x*(1.12-.374*q.y))+sq(q.y));
         c*=(light+.17+spark.rgb);
         c+=.393*pow(max(0.,1.-length(q+vec2(.314,-.413))),12.);
       }else{
@@ -224,6 +224,14 @@ const fs = /* glsl */ `
         float glow=smoothstep(.53,.84,ridges*.6+.49*fleck.r+.53*fresh.r+smoothstep(.63,.891,d)*.146);
         c=vec3(.084,.068,.057)*(light+spark.rgb)+fire(glow)*glow;
         alpha=(1.-smoothstep(.774,.994,d))*edge;
+      }else if(kind==${A.SHATTER}.){
+        float a=atan(q.y,q.x);
+        float radial=abs(sin(5.*a+.57*sin(a*7.+seed.x*3.)+ridges*.43));
+        float trace=1.-smoothstep(.0,.102/(radius+.051),radial);
+        float branches=(1.-smoothstep(.024,.1,abs(fract(4.*radius+ridges*.25)-.5)))*.372;
+        float core=1.-smoothstep(.041,.179,d);
+        c=mix(vec3(.642,.733,.769)*light+spark.rgb,vec3(.063),core);
+        alpha=max(core,trace+branches)*(1.-smoothstep(.62,1.,radius));
       }else if(kind==${A.CRATER}.){
         // Pulverised edges, an exposed bevel and a recessed core.
         float chip=d+.062*(grain.b-.5);

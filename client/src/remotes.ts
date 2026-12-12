@@ -20,6 +20,7 @@ import {
   animMed,
   isCommon,
   isBoss,
+  isPillow,
   BUBBLE,
   PIGGY,
 } from '../../shared/constants';
@@ -678,14 +679,7 @@ export class Remotes {
       z: zd.z,
       scale: s,
     });
-    if (head) fx.burst({ x: zd.x, y: zd.y + 1.1 * s, z: zd.z }, 0xffd43b, 5, 4, 0.14, true, 0.4, 5);
-    fx.burst(
-      { x: zd.x, y: zd.y + 0.8 * s, z: zd.z },
-      0xb4f05a,
-      isBoss(zd.type) ? 16 : zd.type === ZT.CHARGER ? 9 : 4,
-      4,
-      0.1 * s,
-    );
+    if (!isPillow(zd.type)) fx.settle(zd, s * (head ? 1.22 : 1));
     sfx.at(zd.y).pop(zd.x, zd.z, zd.type);
   }
 

@@ -560,3 +560,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Read PlayCanvas's CPU backing stores without retaining a second copy of the world. A cosmetic projection checks a short span around the existing endpoint against the culling bins, static prop transforms and ground, and resolves a surface finish and normal. No targeting or collision changes. The ground lives outside the culler, so the first attempt missed it. Added an explicit test against both floor streams.
 - `check:effects` covers the Testing Room wall, bare floor, elevated wood, the irregular face of a rubber tyre and an empty-space negative. Two headless Chapter 5B samples averaged 0.24 ms for a covered vehicle and 0.08 ms for the deck (48 repetitions each in Node). Restored the headless dev fixture for campaign worlds whose posters require Path2D. Browser painting remains native. Typecheck passed.
 
+
+## 13:04 UTC · Phase 6 · impacts, sparks and fragments
+
+- Replaced the old star and sphere pools with an instanced shard and feather pass, tapered streaks, surface-specific marks, splashes, light returns, knocked-off material and vapor. Special encounters keep their authored effect lifetimes and hues through adapters. Airborne novelty items use the carried models. Removed the exported star mesh.
+- Captured `fx3` (all 18 views). The initial hit smoke hid the victim, flecks were too large, and the flash still looked like an asterisk. Reduced these, generated a turbulent flash, and inspected `fx4` (hit and wall). The wall retains a ragged crater under the torch. Reactions still have the old arm fling and instantaneous disappearance. Typecheck and effect regressions passed.
+- Contact effects are client-side. At this point peers see the same travel and muzzle cues but lack an authoritative list of victims in the shot event.
+

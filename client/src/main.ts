@@ -224,6 +224,7 @@ let traps = buildTraps(L, sfx);
 fx.onSplat = (x, y, z) => sfx.at(y).splat(x, z);
 fx.onCrackle = (x, y, z) => sfx.at(y).fireCrackle(x, z);
 fx.onRattle = (x, y, z) => sfx.at(y).rattle(x, z);
+fx.contact = (at, dir, front, back) => world.contact(at, dir, front, back);
 fx.groundAt = (x, y, z) => L.floorBelow(x, y, z);
 // Walls (and floors) between you and a sound muffle it. A sound with no known floor is taken to be on the
 // floor nearest your own height there.
@@ -925,7 +926,10 @@ function flushOwnShots(): void {
     if (ex * mx + ey * my + ez * mz > mx * mx + my * my + mz * mz) {
       if (ownTracerKind === 'bubble') fx.bubbleShot(_muz, _end);
       else if (ownTracerKind === 'splash') fx.waterJet(_muz, _end);
-      else fx.tracer(_muz, _end, ownTracers[i + 3]);
+      else {
+        fx.tracer(_muz, _end, ownTracers[i + 3]);
+        if (!i) fx.vapor(_muz, _end, ownTracers.length > 4 ? 1.31 : 1);
+      }
     }
   }
   ownTracers.length = 0;
@@ -970,17 +974,17 @@ function swing(wi: number): void {
     }
   near.sort((a, b) => a.d - b.d);
   near.length = Math.min(near.length, M.cleave);
+  const swingDir = { x: fxd, y: 0, z: fzd };
   let unlitSheep = near.length > 0;
   for (const { z } of near) {
     z.chibi.punch = 1;
     const p = { x: z.x, y: z.y + 0.9 * ZTYPES[z.type].scale, z: z.z };
     if (z.type === ZT.SHEEP && !sheepLit(z.aux)) {
-      fx.burst(p, 0x9aa5b1, 3, 2.8, 0.08, true, 0.2, 3);
+      fx.hard(p, swingDir, 0.67);
       tipUnlitSheep();
     } else {
       unlitSheep = false;
-      fx.burst(p, 0xb4f05a, 4, 4, 0.09);
-      fx.burst(p, 0xffffff, 3, 4, 0.14, true, 0.25, 3);
+      fx.wound(p, swingDir, 1.06, false, isPillow(z.type));
     }
   }
   sendPos(); // the server checks the swing against where it has you facing: make that now
@@ -1207,7 +1211,7 @@ function fire(): void {
           front = armoredFront(zd.type, zd.st, zd.ry, zd.x, zd.z, me.x, me.z);
         landed = true;
         if (front) {
-          fx.burst(p, 0xfff1a8, 3, 3.5, 0.1, true, 0.22, 3);
+          fx.hard(p, _d, w.pellets > 1 ? 0.52 : 1);
           remotes.tinpotTip();
           const e: HitClaim = hits.get(zd.id) ?? [zd.id, 0, 0];
           if (hit.head) e[2]++;
@@ -1232,15 +1236,17 @@ function fire(): void {
         bossView.localHit(hit.zed, hit.part, p);
         if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
         if (unlitSheep) {
-          fx.burst(p, 0x9aa5b1, 3, 2.8, 0.08, true, 0.2, 3);
+          fx.hard(p, _d, 0.67);
           tipUnlitSheep();
         } else {
-          fx.burst(p, 0xb4f05a, 2, 3, 0.07);
-          if (bonus) fx.burst(p, 0xffd43b, 2, 3.5, 0.12, true, 0.3, 4);
+          const k = w.pellets > 1 ? 0.54 : bonus ? 1.13 : 0.91;
+          if (hit.head && zd.type === ZT.HARDHAT) fx.hard(p, _d, k);
+          else if (w.id !== 'bubble' && w.id !== 'splash')
+            fx.wound(p, _d, k, bonus, isPillow(zd.type));
         }
       }
-      if (!shot.hits.length && shot.t < w.range)
-        fx.burst(_end, 0xfff1a8, 2, 2.5, 0.07, true, 0.22, 3);
+      if (!shot.hits.length && shot.t < w.range && w.id !== 'bubble' && w.id !== 'splash')
+        fx.surface(_end, _d, w.pellets > 1 ? 0.747 : 1);
     }
   }
   if (landed) {
@@ -1383,7 +1389,7 @@ function launchNade(wi: number): [number, number, number] {
     mine: true,
     ox: me.x,
     oz: me.z,
-    shell: fx.shell(),
+    shell: fx.shell(WEAPONS[wi].id),
     trail: 0,
     mx: 0,
     my: 0,
@@ -2206,7 +2212,7 @@ function onEvent(ev: GameEvent): void {
           mine: false,
           ox: 0,
           oz: 0,
-          shell: fx.shell(),
+          shell: fx.shell(w.id),
           trail: 0,
           mx: 0,
           my: 0,
@@ -2220,7 +2226,7 @@ function onEvent(ev: GameEvent): void {
       else {
         remotes.fired(m);
         if (w?.id !== 'bubble' && w?.id !== 'splash')
-          fx.burst(_muz, 0xffd43b, 1, 0.5, 0.16, true, 0.08, 0);
+          fx.vapor(_muz, _end, w?.pellets > 1 ? 1.31 : 1);
       }
       sfx.at(m.y).shoot(ev[2], m.x, m.z);
       break;

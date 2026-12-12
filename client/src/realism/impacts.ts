@@ -1,0 +1,493 @@
+// Gameplay hit events -> render-only surface reactions, using the same
+// response library whether the origin is our view or a remote teammate.
+import type { Contact, Surface } from './contact';
+import { seedStream } from './grain';
+import { A, Suspension, type Point } from './suspension';
+import { Fragments } from './fragments';
+
+const { sin, cos, min, max, sqrt, hypot, PI } = Math;
+const colours: Record<Surface, number> = {
+  stone: 0xb7ada1,
+  tile: 0xd2c8b8,
+  earth: 0x80664a,
+  timber: 0xc09767,
+  metal: 0x9c9a93,
+  cloth: 0x77685a,
+  glass: 0xbce2ec,
+  water: 0x9bc6d8,
+};
+type Substance = Surface | 'infected' | 'armour';
+export class Impacts {
+  readonly air = new Suspension();
+  readonly debris = new Fragments();
+  readonly down = new Fragments(true);
+  private random = seedStream(0x8c06bd);
+  private probeAt = { x: 0, y: 0, z: 0 };
+
+  private count = 0;
+  private last: Substance | null = null;
+  private strikeCount = 0;
+  private injuries = 0;
+  private gunfire = 0;
+  private budget = 0;
+  contact?: (p: Point, d: Point, front?: number, back?: number) => Contact | null;
+  onContact?: (p: Point, kind: Substance, weight: number) => void;
+  stats() {
+    return {
+      ...this.air.stats(),
+      chips: this.debris.count,
+      feathers: this.down.count,
+      last: this.last,
+      strikes: this.strikeCount,
+      injuries: this.injuries,
+      discharges: this.gunfire,
+    };
+  }
+  clear() {
+    this.air.reset();
+    this.debris.clear();
+    this.down.clear();
+    this.gunfire = this.injuries = this.strikeCount = this.count = this.budget = 0;
+    this.last = null;
+  }
+  newFrame(dt: number) {
+    this.count = 0;
+    this.budget = max(0, this.budget - dt * 1320);
+  }
+  private point(x: number, y: number, z: number) {
+    const p = this.probeAt;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    return p;
+  }
+  trace(from: Point, to: Point, width: number, c: number, jet = false) {
+    const x = to.x - from.x,
+      y = to.y - from.y,
+      z = to.z - from.z;
+    const len = hypot(x, y, z);
+    if (len < 0.061) return;
+    const r = this.random;
+    if (jet) {
+      this.air
+        .puff(A.JET, from.x + x * 0.5, from.y + y * 0.5, from.z + z * 0.5, width, c, 0.94, 0.103)
+        .motion(x, y, z);
+      return;
+    }
+    // A brief segment of the moving trail, brighter towards its leading end.
+    const reach = min(0.968, (3.8 + r() * 5.4) / len);
+    const u = (1 - reach) * (0.4 + 0.56 * r()) + 0.5 * reach;
+    this.air
+      .puff(A.TRACE, from.x + x * u, from.y + y * u, from.z + z * u, width * 0.465, c, 0.558, 0.05)
+      .motion(x * reach, y * reach, z * reach)
+      .hot(1.12);
+  }
+  vapor(from: Point, to: Point, weight = 1) {
+    const x = to.x - from.x,
+      y = to.y - from.y,
+      z = to.z - from.z;
+    const h = hypot(x, y, z);
+    if (h < 0.15) return;
+    this.gunfire++;
+    const r = this.random,
+      k = 1 / h;
+    this.air.light.add(from, 1.384 * weight, 3.75, 0.59, 0xff9740, 0.094);
+    for (let i = 0; i < 3; i++) {
+      const v = k * (0.43 + r() * 2.74);
+      this.air
+        .puff(
+          A.SMOKE,
+          from.x + x * k * 0.057,
+          from.y + y * k * 0.057,
+          from.z + z * k * 0.057,
+          (0.054 + 0.04 * r()) * weight,
+          0xb2b7b9,
+          0.103,
+          0.23 + r() * 0.28,
+        )
+        .motion(x * v + (r() - 0.5) * 0.46, y * v + 0.319, z * v + (r() - 0.5) * 0.46, -0.563, 4.86)
+        .swell(1.71 + r(), (r() - 0.5) * 4.34, 1.12);
+    }
+  }
+  blast(p: Point, k: number) {
+    this.air.ignite(p, k);
+    const fl = this.air.floor(p.x, p.y + 0.18, p.z);
+    const r = this.random;
+    for (let i = 0; i < 29 * k; i++) {
+      const a = r() * 2 * PI,
+        v = (0.73 + r() * 7.8) * k;
+      this.debris.emit(
+        p,
+        fl,
+        v * cos(a),
+        k * (1.53 + 7.18 * r()),
+        v * sin(a),
+        0.012 + 0.046 * r(),
+        i % 3 ? 0x554c45 : 0x8c7e6c,
+        0.71 + 1.341 * r(),
+        0.6 + 1.18 * r(),
+      );
+    }
+  }
+  private splash(at: Point, c: number, n: number, up: number, v: number) {
+    const r = this.random,
+      fl = this.air.floor(at.x, at.y + 0.13, at.z);
+    for (let i = 0; i < n; i++) {
+      const a = r() * 2 * PI,
+        speed = v * (0.23 + 0.74 * r());
+      this.air
+        .puff(A.DRIP, at.x, at.y, at.z, 0.009 + 0.024 * r(), c, 0.77, 0.15 + r() * 0.624)
+        .motion(speed * cos(a), up * (0.55 + r() * 0.69), speed * sin(a), 10, 1.07)
+        .hot(1.18, 0.013)
+        .ground(fl + 0.009);
+    }
+  }
+  jet(from: Point, to: Point, bubbles: boolean) {
+    const x = to.x - from.x,
+      y = to.y - from.y,
+      z = to.z - from.z;
+    const L = hypot(x, y, z) || 1,
+      r = this.random;
+    this.trace(from, to, bubbles ? 0.049 : 0.117, bubbles ? 0x83b8ca : 0xadc9d2, true);
+    const n = min(14, Math.ceil(L * 1.47));
+    for (let i = 0; i < n; i++) {
+      const q = (i + 0.5) / n;
+      const px = from.x + x * q,
+        py = from.y + y * q,
+        pz = from.z + z * q,
+        v = bubbles ? 0.45 / L : 4.9 / L;
+      this.air
+        .puff(
+          bubbles ? A.FOAM : A.SMOKE,
+          px,
+          py,
+          pz,
+          0.059 + r() * 0.087,
+          0xc9e3e6,
+          0.76,
+          0.23 + r() * 0.32,
+        )
+        .motion(v * x + r() - 0.5, v * y + 0.68, v * z + r() - 0.5, bubbles ? -0.65 : 6.1)
+        .swell(0.573, 1.61);
+    }
+    this.splash(to, 0xc0dfef, 12, 2.7, 4.8);
+  }
+  private cue(at: Point, material: Substance, power: number) {
+    this.last = material;
+    this.onContact?.(at, material, power);
+  }
+  hard(at: Point, dir: Point, weight = 1) {
+    const { x, y, z } = at;
+    const fl = this.air.floor(x, y, z);
+    this.cue(at, 'armour', weight);
+    this.air.fan(x, y, z, -dir.x, -dir.y, -dir.z, 0xffc379, Math.ceil(10 * weight), 8.21, fl);
+    this.air.puff(A.GLOW, x, y, z, 0.38, 0xffaf4c, 0.76, 0.102).hot(1.64);
+    this.air.light.add(at, 0.395, 1.81, 0.316, 0xffaa41, 0.093);
+  }
+  // A cloud of cloth dust follows the hit direction. A smaller fraction
+  // kicks out towards the camera, where the silhouette stays readable.
+  wound(at: Point, dir: Point, weight = 1, head = false, dry = false) {
+    const { x, y, z } = at;
+    const { air, random: r } = this;
+    const fl = air.floor(x, y + 0.13, z);
+    this.injuries++;
+    this.cue(at, 'infected', weight);
+    const c = dry ? 0x776655 : 0x7b2017;
+    for (let j = 0; j < 4; j++) {
+      const k = (j === 0 ? 2.67 : -0.63) * weight;
+      air
+        .puff(
+          A.SMOKE,
+          x,
+          y,
+          z,
+          (0.093 + r() * 0.117) * weight,
+          j ? c : 0xb4a99a,
+          0.48,
+          0.253 + r() * 0.246,
+        )
+        .motion(
+          k * dir.x + r() - 0.5,
+          k * dir.y + 0.47 + r() * 0.76,
+          k * dir.z + r() - 0.5,
+          1.785,
+          2.32,
+        )
+        .swell(0.936 + r() * 0.57, (r() - 0.5) * 3);
+    }
+    if (dry) return;
+    const drops = Math.ceil((head ? 22 : 14) * weight);
+    for (let i = 0; i < drops; i++) {
+      const t = r() * 2 * PI,
+        k = (i % 3 ? -1.67 : 2.93) * r(),
+        v = 1.13 + r() * 2.63;
+      const vx = dir.x * k + cos(t) * v,
+        vy = dir.y * k - 0.931 + r() * 3.658,
+        vz = dir.z * k + sin(t) * v;
+      air
+        .puff(
+          A.DRIP,
+          x,
+          y,
+          z,
+          (0.005 + 0.0101 * r()) * weight,
+          i % 2 ? 0x550a07 : 0x9e2c1b,
+          0.936,
+          0.23 + r() * 0.281,
+        )
+        .motion(vx, vy, vz, 10.56, 1.123)
+        .hot(1, 0.012 + r() * 0.012)
+        .ground(fl + 0.007);
+    }
+    if (this.budget < 106) {
+      this.budget += 16;
+      // Blood on a nearby backing wall only. The surface query stops large
+      // hovering splashes when a hit has nothing behind it.
+      const back = this.contact?.(at, dir, 0, 1.42);
+      if (back && back.material !== 'water' && back.radius > 0.049) {
+        const { nx, ny, nz } = back;
+        air.decal(
+          A.STAIN,
+          back.x + nx * 0.007,
+          back.y + ny * 0.007,
+          back.z + nz * 0.007,
+          min(0.54, back.radius * 3.3) * weight,
+          0x591511,
+          0.81,
+          14,
+          nx,
+          ny,
+          nz,
+        );
+      }
+    }
+    if (y - fl < 3.9) {
+      const u = 0.23 + 0.46 * r();
+      air.decal(
+        A.STAIN,
+        x + u * dir.x,
+        fl + 0.018,
+        z + u * dir.z,
+        (0.172 + 0.217 * r()) * weight,
+        c,
+        0.7,
+        16,
+      );
+    }
+  }
+  settle(at: Point, scale: number) {
+    this.air
+      .decal(A.STAIN, at.x, at.y + 0.019, at.z, 0.249 * scale, 0x431410, 0.78, 18)
+      .swell(1.01, 0, 1.29);
+    this.air.plume(at, 0x776960, 4, 0.198 * scale, 0.03);
+  }
+
+  surface(at: Point, dir: Point, weight = 1, remote = false) {
+    if (this.count >= 12 || this.budget > 132) return;
+    this.count++;
+    this.budget += 13;
+    const { random: r, air } = this;
+    const hit = this.contact?.(at, dir);
+    this.strikeCount++;
+    if (!hit) {
+      // Moving doors, special triggers and collision proxies have no
+      // reliable mark plane. Keep the response transient.
+      if (!remote) {
+        air.plume(at, 0xb0aea9, 2, 0.077);
+        this.cue(at, 'stone', weight * 0.5);
+      }
+      return;
+    }
+    const { material: m, nx, ny, nz } = hit;
+    const x = hit.x + nx * 0.034,
+      y = hit.y + ny * 0.034,
+      z = hit.z + nz * 0.034;
+    const fl = air.floor(x, y + 0.03, z);
+    this.cue(hit, m, weight);
+    if (m === 'water') {
+      this.splash(hit, 0xadb7c1, 13, 3.71, 2.39);
+      air.decal(A.WAVE, x, y, z, 0.146, 0xaeb4b8, 0.77, 0.921).swell(5.63, 0);
+      return;
+    }
+    const stone = m === 'stone' || m === 'tile';
+    const metal = m === 'metal',
+      glass = m === 'glass',
+      soft = m === 'cloth';
+    const radius = min(hit.radius, (glass ? 0.179 : soft ? 0.081 : 0.127) * weight);
+    const c = colours[m];
+    air.decal(
+      glass ? A.SHATTER : A.CRATER,
+      hit.x + nx * 0.0056,
+      hit.y + ny * 0.0056,
+      hit.z + nz * 0.0056,
+      radius,
+      c,
+      0.934,
+      23,
+      nx,
+      ny,
+      nz,
+    );
+    if (metal || stone) {
+      const n = metal ? 12 : 3;
+      air.fan(
+        x,
+        y,
+        z,
+        nx,
+        ny,
+        nz,
+        metal ? 0xffbc6c : 0xee9e62,
+        Math.ceil(n * weight),
+        metal ? 8.34 : 4.73,
+        fl,
+      );
+      air
+        .puff(A.GLOW, x, y, z, (metal ? 0.68 : 0.241) * weight, 0xffbe65, 0.841, 0.106)
+        .hot(metal ? 2.11 : 1.34);
+      if (metal) air.light.add(hit, 0.863 * weight, 1.87, 0.42, 0xff8834, 0.117);
+    }
+    const k = glass ? 0.371 : metal ? 0.428 : soft ? 0.448 : 1;
+    for (let i = 0; i < Math.ceil(5 * k); i++) {
+      const v = 1.46 + r() * 2.14;
+      air
+        .puff(
+          A.SMOKE,
+          x,
+          y,
+          z,
+          (0.074 + 0.076 * r()) * weight,
+          c,
+          0.263 + 0.192 * r(),
+          0.228 + 0.465 * r(),
+        )
+        .motion(
+          nx * v + (r() - 0.5) * 2.2,
+          ny * v + (r() - 0.279) * 1.6,
+          nz * v + (r() - 0.5) * 2.2,
+          0.476,
+          5.718,
+        )
+        .swell(1.8 + r(), (r() - 0.5) * 2.44);
+    }
+    if (!soft)
+      for (let i = 0; i < Math.ceil((glass ? 15 : metal ? 4 : 8) * weight); i++) {
+        const t = r() * 2 * PI,
+          v = 1.67 + r() * 2.49,
+          spread = 0.27 + r() * 2.272;
+        const sx = nx * v + cos(t) * spread,
+          sy = ny * v + (r() - 0.413) * 4,
+          sz = nz * v + sin(t) * spread;
+        const radius = (0.0054 + r() * 0.0114) * weight;
+        this.debris.emit(
+          this.point(x, y, z),
+          fl,
+          sx,
+          sy,
+          sz,
+          radius,
+          i % 4 ? c : hit.colour,
+          0.54 + r() * 1.32,
+          m === 'timber' ? 3.4 : glass ? 2.12 : r() + 0.68,
+          glass ? 0.38 : 1,
+        );
+        if (glass)
+          air
+            .puff(A.SPARK, x, y, z, 0.012, 0x9ccdff, 0.81, 0.159 + r() * 0.31)
+            .motion(sx, sy, sz, 11)
+            .hot(1.36, 0.009)
+            .ground(fl + 0.013, 0.32);
+      }
+  }
+  // Shared adapter for authored special and boss cues. Preserve their
+  // velocity, lifespan, warning colour and gravity in the new layers.
+  plumeParticle(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    c: number,
+    size: number,
+    life: number,
+    gravity = 0,
+    grow = 0,
+    hot = false,
+  ) {
+    const { air, random: r } = this;
+    if (hot) {
+      air
+        .puff(A.SPARK, x, y, z, min(0.048, size * 0.33), c, 0.939, life)
+        .motion(vx, vy, vz, gravity)
+        .hot(1.42, 0.019)
+        .ground(air.floor(x, y, z) + 0.018, 0.37);
+    } else {
+      const cloud = grow > 0 || size > 0.146;
+      const p = air
+        .puff(
+          cloud ? A.SMOKE : A.DRIP,
+          x,
+          y,
+          z,
+          size * (cloud ? 1.11 : 0.32),
+          c,
+          cloud ? 0.532 : 0.76,
+          life,
+        )
+        .motion(vx, vy, vz, gravity, cloud ? 1.104 : 0);
+      if (cloud) p.swell(max(0.48, grow), (r() - 0.5) * 1.673);
+      else p.hot(1, 0.009).ground(air.floor(x, y, z) + 0.012, 0.37);
+    }
+  }
+  burst(
+    pos: Point,
+    color: number,
+    n: number,
+    speed: number,
+    size: number,
+    hot = false,
+    life = 0.45,
+    grav = 9,
+  ) {
+    const r = this.random;
+    for (let i = 0; i < n; i++) {
+      const a = r() * PI * 2,
+        u = r() * 2 - 1,
+        s = sqrt(1 - u * u),
+        v = speed * (0.4 + r() * 0.6);
+      this.plumeParticle(
+        pos.x,
+        pos.y,
+        pos.z,
+        cos(a) * s * v,
+        Math.abs(u) * v + 0.87,
+        sin(a) * s * v,
+        color,
+        size * (0.6 + r() * 0.73),
+        life * (0.7 + r() * 0.6),
+        grav,
+        0,
+        hot,
+      );
+    }
+  }
+  feathers(pos: Point, n: number, speed = 3, life = 2.2, color = 0xe6dfce) {
+    const fl = this.air.floor(pos.x, pos.y, pos.z),
+      r = this.random;
+    for (let i = 0; i < n; i++) {
+      const a = r() * PI * 2,
+        v = speed * (0.3 + r() * 0.7);
+      this.down.emit(
+        pos,
+        fl,
+        cos(a) * v,
+        0.77 + r() * speed * 0.67,
+        sin(a) * v,
+        0.069 + r() * 0.063,
+        r() < 0.24 ? 0x968e85 : color,
+        life * (0.6 + r() * 0.6),
+      );
+    }
+  }
+}

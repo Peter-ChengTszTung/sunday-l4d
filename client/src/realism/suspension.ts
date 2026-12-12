@@ -22,6 +22,7 @@ export const A = {
   CHAR: 15,
   WAVE: 16,
   EMBER: 17,
+  SHATTER: 18,
 } as const;
 export type Effect = (typeof A)[keyof typeof A];
 
@@ -34,7 +35,7 @@ const { abs, max, min, sin, cos, sqrt, exp } = Math;
 const TAU = Math.PI * 2;
 const transient = 512,
   marks = 128,
-  continuous = 244;
+  continuous = 282;
 export const AIR_LIMIT = transient + marks + continuous;
 const byDepth = (a: Parcel, b: Parcel) => b.order - a.order;
 class Parcel {
@@ -506,6 +507,18 @@ export class Suspension {
           .hot(1.7, 0.006 + r() * 0.011);
       }
     }
+  }
+  glob(x: number, y: number, z: number, t: number, dt: number) {
+    const g = this.patch(A.GLOB, x, y, z, 0.384 + 0.021 * cos(t * 21.7), 1, 12.21, t);
+    g.stretch = 0.956 + 0.093 * sin(t * 23.54);
+    g.colour = 0xa9bc41;
+    g.angle = t * 2.1;
+    this.patch(A.GLOW, x, y, z, 0.536, 0.488, 42, t).colour = 0x94ad2a;
+    this.light.add({ x, y, z }, 1.15, 2.11, 0.61, 0x9cd415, -1);
+    if (this.rand() < dt * 36)
+      this.puff(A.DRIP, x, y, z, 0.042, 0xc3d065, 0.864, 0.436)
+        .motion(0.23, 0.13, 0.18, 2.4)
+        .hot(1, 0.016);
   }
   spill(p: Point, id: number, age: number, k: number, radius: number, dt: number) {
     const { x, y, z } = p;

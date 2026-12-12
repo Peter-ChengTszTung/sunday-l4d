@@ -1,8 +1,8 @@
 // First-person weapon rig. Lives in its own layer and is drawn by a second
 // camera that clears depth, so the gun never clips into walls.
 import * as pc from 'playcanvas';
-import { make, star, toMesh } from './geo';
-import { app, device, setRot, setGlint, VM } from './gfx';
+
+import { app, setRot, setGlint, VM } from './gfx';
 import { WEAPONS, type WeaponDef } from '../../shared/constants';
 import { buildGun, pulse, articulate, type Gun } from './realism/gear';
 import { burn, flare } from './realism/pulse';
@@ -12,8 +12,6 @@ import { Arm } from './realism/reach';
 import { clamp, ease } from './realism/forge';
 export { worldGun, gunMuzzle, buildGun, type Gun } from './realism/gear';
 type GunId = WeaponDef['id'];
-
-export const STAR_MESH = toMesh(device, make(star(6, 1, 0.42)));
 
 /** Vertical FOV of the first-person camera: fixed, so the gun looks the same whatever the world FOV is. */
 const VM_FOV = 52;

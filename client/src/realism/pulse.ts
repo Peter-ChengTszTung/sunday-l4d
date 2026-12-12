@@ -21,20 +21,24 @@ void main(){
   gl_Position=matrix_projection*view;
 }`;
 const fs = /* glsl */ `
+uniform sampler2D uWeather;
 uniform vec3 uPulse;
 varying vec2 q;
 void main(){
   float p=uPulse.x,seed=uPulse.y;
-  float a=atan(q.y,q.x);
+  vec2 uv=fract(seed*vec2(.127,.423))+q*vec2(.353,.262);
+  vec4 wind=texture2D(uWeather,uv+vec2(.071*p,-.181*p));
+  vec4 detail=texture2D(uWeather,uv*3.141+wind.rg*.365+.136*p);
+  vec2 warped=q+.411*(wind.ag-.5)+.139*(detail.rg-.5);
   float r=length(q);
-  float w=sin(a*7.+seed)+.61*cos(a*13.+1.3+seed);
-  float j=sin(a*19.-.27+seed)*cos(a*33.+seed)*.41;
-  float k=r*(1.72-.53*w-.43*j);
-  float f=exp(-k*k*(27.-16.*p));
-  float streak=exp(-r*5.5)*(smoothstep(.71,1.4,w+j)+.13);
-  float haze=pow(max(1.-r,0.),3.2);
-  vec3 flame=mix(vec3(1.,.365,.062),vec3(1.,.93,.64),f);
-  vec3 c=vec3(.864,.337,.102)*haze*.623+flame*(2.3*f+.91*streak);
+  float radial=length(warped);
+  float island=.41*(wind.a-.5)+.59*(detail.r-.5)+.24*(detail.g-.5);
+  float hot=.56-.229*p-1.38*radial+island;
+  float core=exp(-r*r*62.);
+  float glow=exp(-3.46*r)*(1.-p*.47);
+  vec3 flame=mix(vec3(1.,.232,.022),vec3(1.,.762,.358),smoothstep(.013,.392,hot));
+  vec3 c=vec3(.72,.342,.123)*glow+flame*smoothstep(-.093,.313,hot)*1.146
+        +vec3(1.31,1.14,.81)*core;
   gl_FragColor=vec4(c*(1.-smoothstep(.1,1.,p))*(1.-smoothstep(.69,1.,r)),0.);
 }`;
 export function flare(local = false) {

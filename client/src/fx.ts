@@ -1,80 +1,18 @@
-import { DROOLER, FIRE } from '../../shared/constants';
-// World FX. A depth-sorted layer handles optical effects and surface marks.
-// Tumbled solids use the opaque instancing path, all lights are shared.
-import { A, AIR_LIMIT, Suspension } from './realism/suspension';
+// Shared effects in the gameplay client and the level inspector. The server
+// owns the life and footprint of hazards. World marks, vapour and debris are
+// cosmetic, including camera-dependent sorting and near-field attenuation.
+import { DROOLER, FIRE, type WeaponId } from '../../shared/constants';
+import { A, AIR_LIMIT, type Suspension, type Point } from './realism/suspension';
 import { makeAerosol } from './realism/aerosol';
+import { Impacts } from './realism/impacts';
+import { worldGun } from './realism/gear';
+import { Forge, M } from './realism/forge';
 import * as pc from 'playcanvas';
-import { box, sphere, ring, make, merge, toMesh, trs } from './geo';
-import {
-  setHeat,
-  app,
-  device,
-  DRAW,
-  drawAs,
-  meshEntity,
-  makeUnlit,
-  toonMat,
-  outlineMat,
-  tintOf,
-  rgb,
-  toonInstMat,
-  unlitInstMat,
-  INST_FORMAT,
-  INST_FLOATS,
-} from './gfx';
-import { STAR_MESH } from './viewmodel';
+import { box, ring, make, toMesh, trs } from './geo';
+import { setHeat, app, device, DRAW, drawAs, meshEntity, makeUnlit, toonMat } from './gfx';
 
-interface Particle {
-  /** Tint (shared array from tintOf). */ tint: readonly number[];
-  vx: number;
-  vy: number;
-  vz: number;
-  life: number;
-  max: number;
-  size: number;
-  grav: number;
-  spin: number;
-  grow: number;
-  x: number;
-  y: number;
-  z: number;
-  /** Streaks: length (m). Feathers: sway. */ len: number;
-  /** Floor height under where it was spawned (it bounces there). */ fl: number;
-}
-/** Particles of one kind. `free` is a stack of the indices in `items` that are dead, so spawning never searches. */
-/** Particles of one kind, all drawn in one instanced draw: `data` is the per-instance buffer (INST_FORMAT) refilled every frame. */
-/** `streak`: each instance is a line laid along its velocity, `size` wide and `len` long (airflow, speed lines), instead of a billboard or a ball. */
-interface Pool {
-  items: Particle[];
-  free: number[];
-  star: boolean;
-  streak?: boolean;
-  mi: pc.MeshInstance;
-  vb: pc.VertexBuffer;
-  data: Float32Array;
-}
-function makePool(
-  mesh: pc.Mesh,
-  mat: pc.Material,
-  star: boolean,
-  name = star ? 'fx-stars' : 'fx-blobs',
-): Pool {
-  const cap = POOL_MAX + 1;
-  const vb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
-  const ent = meshEntity(mesh, mat, undefined, name);
-  const mi = ent.render!.meshInstances[0];
-  mi.setInstancing(vb); // not culled: the instances roam anywhere near the camera
-  mi.instancingCount = 0;
-  app.root.addChild(ent);
-  return { items: [], free: [], star, mi, vb, data: new Float32Array(cap * INST_FLOATS) };
-}
-interface Tracer {
-  ent: pc.Entity;
-  life: number;
-}
 /** Drooler goo in flight: a ballistic arc from (x0, y0, z0) to (x1, y1, z1) (y: floor heights; multi-storey maps). */
 interface Glob {
-  ent: pc.Entity;
   x0: number;
   z0: number;
   x1: number;
@@ -113,77 +51,35 @@ interface Rattle {
   t: number;
   snd: number;
 }
-export interface P3 {
-  x: number;
-  y: number;
-  z: number;
-}
-/** Most particles of one kind alive at once; further spawns are dropped. */
-const POOL_MAX = 220;
-
-// Blobs, globs and shells all draw with the shared toon material; only the per-instance `uTint` differs.
-const BLOB_MESH = toMesh(device, make(sphere(8, 6)));
-// Unit box stretched along -Z so lookAt() points it at the target.
+export type P3 = Point;
 const TRACER_MESH = toMesh(device, make(box(), undefined, trs(0, 0, -0.5)));
-const WHITE: readonly number[] = [1, 1, 1];
-// A feather: a pointed vane with a darker quill, in the XY plane (billboarded and spun like the stars).
-const FEATHER_MESH = toMesh(
-  device,
-  merge([
-    {
-      pos: [0, 1, 0, 0.3, 0.35, 0, 0.24, -0.5, 0, 0, -0.8, 0, -0.24, -0.5, 0, -0.3, 0.35, 0],
-      nor: [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
-      col: [],
-      uv: [],
-      idx: [0, 5, 1, 5, 4, 1, 1, 4, 2, 4, 3, 2],
-    },
-    make(box(), 0xc9c2dc, trs(0, -0.1, 0.01, 0, 0, 0, 0.05, 2.0, 0.01)),
-  ]),
-);
-const tracerMat = drawAs(DRAW.SPARK, makeUnlit({ color: 0xfff1a8, fog: false }));
-// Launcher grenade: a chunky candy-pink egg with a yellow band.
-const SHELL_MESH = toMesh(
-  device,
-  make(sphere(10, 8), 0xff6fae, trs(0, 0, 0, 0, 0, 0, 0.09, 0.09, 0.13)),
-);
-const SHELL_BAND = toMesh(
-  device,
-  make(sphere(10, 4), 0xffd43b, trs(0, 0, 0, 0, 0, 0, 0.095, 0.095, 0.05)),
-);
-const _q = new pc.Quat(),
-  _spin = new pc.Quat(),
-  _pos = new pc.Vec3(),
-  _scl = new pc.Vec3(),
-  _m = new pc.Mat4();
+// Plaited cord under tension, with a small colour band on each repeat.
+function ropeMesh() {
+  const f = new Forge();
+  for (let i = 0; i < 4; i++) {
+    const path: [number, number, number][] = [];
+    for (let k = 0; k <= 27; k++) {
+      const t = k / 27,
+        a = i * Math.PI * 0.5 + t * 3 * Math.PI;
+      path.push([0.232 * Math.sin(a), 0.232 * Math.cos(a), -t]);
+    }
+    f.tube([i === 0 ? 0xd2c4a4 : i === 2 ? 0x852b22 : 0x5c1917, M.weave], path, 0.187, 6);
+  }
+  return toMesh(device, f.g);
+}
+const ROPE = ropeMesh();
 const _p: P3 = { x: 0, y: 0, z: 0 };
 export const GOO = 0xaac759,
   GOO_DARK = 0x5c722f;
 const puddleMat = makeUnlit({ alpha: 0.82, blend: 'normal' });
-const ROPE_COLORS = [0xff8fab, 0xfff5f5];
-const ropeMats = ROPE_COLORS.map((color) => drawAs(DRAW.SPARK, makeUnlit({ color, fog: false })));
 // Throw preview: pale dashes and a ring where it lands.
 const arcMat = drawAs(DRAW.SPARK, makeUnlit({ color: 0xfff1a8, fog: false }));
 const ARC_RING = toMesh(device, make(ring(0.78, 1, 28), 0xffd43b));
 
-export class FX {
-  readonly air = new Suspension();
+export class FX extends Impacts {
   private aerosol = makeAerosol(AIR_LIMIT);
-  stats() {
-    return this.air.stats();
-  }
-  private stars = makePool(STAR_MESH, unlitInstMat, true);
-  private blobs = makePool(BLOB_MESH, toonInstMat, false);
-  // Boss effects (bosses.ts): feathers that drift down, and lines laid along their own motion. One draw each, none while empty.
-  private feathers = makePool(FEATHER_MESH, unlitInstMat, true, 'fx-feathers');
-  private streaks = Object.assign(makePool(TRACER_MESH, unlitInstMat, false, 'fx-streaks'), {
-    streak: true,
-  });
-  private tracers: Tracer[] = [];
   private globs: Glob[] = [];
   private puddles: Puddle[] = [];
-  // Parked (disabled) goo entities, reused instead of being destroyed and rebuilt.
-  private spareGlobs: pc.Entity[] = [];
-
   private shells: pc.Entity[] = [];
   private flames: Flame[] = [];
 
@@ -215,15 +111,7 @@ export class FX {
 
   /** Drooler goo glob: flies the same arc the server simulates, from floor height y0 to y1. */
   glob(x0: number, z0: number, x1: number, z1: number, flight: number, y0 = 0, y1 = 0): void {
-    let ent = this.spareGlobs.pop();
-    if (ent) ent.enabled = true;
-    else {
-      ent = meshEntity(BLOB_MESH, [toonMat, outlineMat]);
-      ent.render!.meshInstances[0].setParameter('uTint', tintOf(GOO)); // toon pass only; the ink hull keeps its colour
-      app.root.addChild(ent);
-    }
-    ent.setLocalScale(0.32, 0.32, 0.32);
-    this.globs.push({ ent, x0, z0, x1, z1, y0, y1, t: 0, flight });
+    this.globs.push({ x0, z0, x1, z1, y0, y1, t: 0, flight });
   }
 
   /** A goo puddle on the floor at height y. */
@@ -232,14 +120,9 @@ export class FX {
     while (this.puddles.length >= DROOLER.maxPuddles) this.puddles.shift();
     this.puddles.push({ id, x, y, z, r, age: 0, life });
   }
-  private parkGlob(g: Glob): void {
-    g.ent.enabled = false;
-    this.spareGlobs.push(g.ent);
-  }
   /** Remove every glob, puddle, fire and rattle (chapter reset). */
   clearGoo(): void {
-    for (const g of this.globs) this.parkGlob(g);
-    this.air.reset();
+    this.clear();
     this.globs.length = 0;
     this.puddles.length = 0;
 
@@ -287,16 +170,16 @@ export class FX {
 
   /** Draw a Snatcher's scarf from `a` to `b` for this frame only (call every frame while it holds someone). */
   rope(a: P3, b: P3): void {
-    const segs = 6;
+    const segs = 9;
     for (let i = 0; i < segs; i++) {
       let e = this.ropes[this.ropeN];
       if (!e) {
-        e = meshEntity(TRACER_MESH, ropeMats[this.ropeN % 2]);
+        e = meshEntity(ROPE, toonMat);
         app.root.addChild(e);
         this.ropes.push(e);
       }
       this.ropeN++;
-      // Striped segments with a little sag in the middle.
+      // Tension leaves a little sag between endpoints.
       const k0 = i / segs,
         k1 = (i + 1) / segs,
         sag = (k: number) => -Math.sin(k * Math.PI) * 0.25;
@@ -311,7 +194,7 @@ export class FX {
       if (!e.enabled) continue;
       e.setPosition(x0, y0, z0);
       e.lookAt(x1, y1, z1);
-      e.setLocalScale(0.1, 0.1, len); // 10 cm: a couple of pixels wide at the lasso's full 20 m, so teammates can find the Snatcher along it
+      e.setLocalScale(0.097, 0.097, len + 0.006);
     }
   }
 
@@ -375,19 +258,9 @@ export class FX {
       if ((r.snd -= dt) <= 0) {
         r.snd = 0.2;
         this.onRattle?.(r.x, r.y, r.z);
-        this.spawn(
-          this.stars,
-          Math.random() < 0.5 ? 0xffd43b : 0x74c0fc,
-          r.x,
-          r.y + 0.5,
-          r.z,
-          (Math.random() - 0.5) * 3,
-          2.5,
-          (Math.random() - 0.5) * 3,
-          0.16,
-          0.35,
-          4,
-        );
+        this.air.puff(A.GLOW, r.x, r.y + 0.24, r.z, 0.45, 0xff6721, 0.91, 0.136).hot(1.43);
+        this.air.light.add(r, 1.2, 1.9, 0.36, 0xff551e, 0.148, 0.19);
+        this.air.fan(r.x, r.y + 0.21, r.z, 0, 1, 0, 0xffbb73, 3, 2.47, r.y);
       }
     }
     // Scarves not redrawn this frame disappear.
@@ -408,12 +281,8 @@ export class FX {
       const x = g.x0 + (g.x1 - g.x0) * s,
         z = g.z0 + (g.z1 - g.z0) * s,
         y = g.y0 + 1.3 + (g.y1 + 0.1 - g.y0 - 1.3) * s + 4 * h * s * (1 - s);
-      g.ent.setPosition(x, y, z);
-      const wob = 0.32 + Math.sin(g.t * 25) * 0.04;
-      g.ent.setLocalScale(wob, 0.64 - wob, wob);
-      if (Math.random() < dt * 30) this.spawn(this.blobs, GOO, x, y, z, 0, 0, 0, 0.09, 0.35, 2);
+      this.air.glob(x, y, z, g.t, dt);
       if (s >= 1) {
-        this.parkGlob(g);
         this.globs.splice(i, 1);
         _p.x = x;
         _p.y = g.y1 + 0.2;
@@ -441,136 +310,11 @@ export class FX {
     return false;
   }
 
-  private spawn(
-    pool: Pool,
-    color: number,
-    x: number,
-    y: number,
-    z: number,
-    vx: number,
-    vy: number,
-    vz: number,
-    size: number,
-    life: number,
-    grav: number,
-    grow = 0,
-  ): void {
-    let p: Particle;
-    if (pool.free.length) p = pool.items[pool.free.pop()!];
-    else {
-      if (pool.items.length > POOL_MAX) return;
-      p = {
-        tint: WHITE,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        life: 0,
-        max: 1,
-        size: 1,
-        grav: 0,
-        spin: 0,
-        grow: 0,
-        x: 0,
-        y: 0,
-        z: 0,
-        fl: 0,
-        len: 0,
-      };
-      pool.items.push(p);
-    }
-    p.tint = tintOf(color);
-    p.x = x;
-    p.y = y;
-    p.z = z;
-    p.vx = vx;
-    p.vy = vy;
-    p.vz = vz;
-    p.fl = grav > 0 && this.groundAt ? this.groundAt(x, y, z) : 0;
-    p.life = life;
-    p.max = life;
-    p.size = size;
-    p.grav = grav;
-    p.grow = grow;
-    p.spin = (Math.random() - 0.5) * 12;
-    p.len = 0;
-    // Nothing would ever retire a particle born dead: hand it straight back.
-    if (!(life > 0)) {
-      p.life = 0;
-      pool.free.push(pool.items.indexOf(p));
-    }
+  puff(...args: Parameters<Impacts['plumeParticle']>) {
+    this.plumeParticle(...args);
   }
-
-  /** Radial burst. `star` = flat comic stars, otherwise chunky blobs. */
-  burst(
-    pos: P3,
-    color: number,
-    n: number,
-    speed: number,
-    size: number,
-    star = false,
-    life = 0.45,
-    grav = 9,
-  ): void {
-    const pool = star ? this.stars : this.blobs;
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2,
-        u = Math.random() * 2 - 1,
-        s = Math.sqrt(1 - u * u),
-        v = speed * (0.4 + Math.random() * 0.6);
-      this.spawn(
-        pool,
-        color,
-        pos.x,
-        pos.y,
-        pos.z,
-        Math.cos(a) * s * v,
-        Math.abs(u) * v + 1,
-        Math.sin(a) * s * v,
-        size * (0.6 + Math.random() * 0.7),
-        life * (0.7 + Math.random() * 0.6),
-        grav,
-      );
-    }
-  }
-
-  /** One particle, spelt out (bosses.ts): a comic star (`star`) or a lit blob, `grow` > 0 swells it like a poof. */
-  puff(
-    x: number,
-    y: number,
-    z: number,
-    vx: number,
-    vy: number,
-    vz: number,
-    color: number,
-    size: number,
-    life: number,
-    grav = 0,
-    grow = 0,
-    star = false,
-  ): void {
-    this.spawn(star ? this.stars : this.blobs, color, x, y, z, vx, vy, vz, size, life, grav, grow);
-  }
-
-  /** Feathers knocked loose at `pos`: thrown out at up to `speed` m/s, then they see-saw slowly down for about `life` s. */
-  featherPuff(pos: P3, n: number, speed = 3, life = 2.2, color = 0xfff8f4): void {
-    const pool = this.feathers;
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2,
-        v = speed * (0.3 + Math.random() * 0.7);
-      this.spawn(
-        pool,
-        Math.random() < 0.25 ? 0xe4dcf8 : color,
-        pos.x,
-        pos.y,
-        pos.z,
-        Math.cos(a) * v,
-        0.8 + Math.random() * speed * 0.7,
-        Math.sin(a) * v,
-        0.11 + Math.random() * 0.08,
-        life * (0.6 + Math.random() * 0.6),
-        2.2,
-      );
-    }
+  featherPuff(...args: Parameters<Impacts['feathers']>) {
+    this.feathers(...args);
   }
 
   /** A line `len` m long and `width` wide flying at (vx, vy, vz), laid along its motion: airflow, speed lines. It thins away over `life` s. */
@@ -586,215 +330,58 @@ export class FX {
     width: number,
     life: number,
   ): void {
-    const pool = this.streaks,
-      n = pool.free.length ? pool.free[pool.free.length - 1] : pool.items.length;
-    this.spawn(pool, color, x, y, z, vx, vy, vz, width, life, 0);
-    const p = pool.items[n];
-    if (p && p.life > 0) p.len = len;
+    this.air
+      .puff(A.STREAK, x, y, z, width, color, 0.634, life)
+      .motion(vx, vy, vz)
+      .hot(1, (len * 0.5) / Math.max(0.001, Math.hypot(vx, vy, vz)));
   }
-
   poof(pos: P3, color: number, n = 7, size = 0.32, dy = 0): void {
     this.air.plume(pos, color, n, size, dy);
   }
 
-  tracer(from: P3, to: P3, width = 0.03, color = 0xfff1a8): void {
-    let t = this.tracers.find((q) => q.life <= 0);
-    if (!t) {
-      if (this.tracers.length > 40) return;
-      t = { ent: meshEntity(TRACER_MESH, tracerMat), life: 0 };
-      app.root.addChild(t.ent);
-      this.tracers.push(t);
-    }
-    const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
-    if (len < 0.05) return;
-    t.ent.render!.meshInstances[0].setParameter('uTint', rgb(color));
-    t.ent.setPosition(from.x, from.y, from.z);
-    t.ent.lookAt(to.x, to.y, to.z);
-    t.ent.setLocalScale(width, width, len);
-    t.ent.enabled = true;
-    t.life = 0.07;
+  tracer(from: P3, to: P3, width = 0.03, color = 0xffd6a2) {
+    this.trace(from, to, width, color);
+  }
+  bubbleShot(from: P3, to: P3) {
+    this.jet(from, to, true);
+  }
+  waterJet(from: P3, to: P3) {
+    this.jet(from, to, false);
   }
 
-  /** Bubble Blaster stream: cyan soap-bubble tracer + drifting iridescent soap blobs along the shot. */
-  bubbleShot(from: P3, to: P3): void {
-    this.tracer(from, to, 0.04, 0x9bf6ff);
-    const dx = to.x - from.x,
-      dy = to.y - from.y,
-      dz = to.z - from.z,
-      dist = Math.hypot(dx, dy, dz) || 1;
-    const count = Math.min(6, Math.max(2, Math.floor(dist / 2.2)));
-    for (let i = 0; i < count; i++) {
-      const q = (i + 0.5) / count;
-      this.spawn(
-        this.blobs,
-        i % 2 ? 0x9bf6ff : 0xffd6e3,
-        from.x + dx * q + (Math.random() - 0.5) * 0.22,
-        from.y + dy * q + (Math.random() - 0.5) * 0.22,
-        from.z + dz * q + (Math.random() - 0.5) * 0.22,
-        (Math.random() - 0.5) * 0.9,
-        0.5 + Math.random() * 0.6,
-        (Math.random() - 0.5) * 0.9,
-        0.09 + Math.random() * 0.05,
-        0.45,
-        -0.5,
-        0.8,
-      );
-    }
-  }
-
-  /** Splash Cannon water jet: foaming cyan-white stream + pressurized spray droplets at impact. */
-  waterJet(from: P3, to: P3): void {
-    this.tracer(from, to, 0.09, 0x4fd4f0);
-    const dx = to.x - from.x,
-      dy = to.y - from.y,
-      dz = to.z - from.z,
-      dist = Math.hypot(dx, dy, dz) || 1;
-    const steps = Math.min(8, Math.max(3, Math.floor(dist / 1.8)));
-    for (let i = 0; i < steps; i++) {
-      const q = i / steps;
-      this.spawn(
-        this.blobs,
-        i % 2 ? 0xf4fbff : 0x4fd4f0,
-        from.x + dx * q + (Math.random() - 0.5) * 0.2,
-        from.y + dy * q + (Math.random() - 0.5) * 0.2,
-        from.z + dz * q + (Math.random() - 0.5) * 0.2,
-        (dx / dist) * 6 + (Math.random() - 0.5) * 2.2,
-        (dy / dist) * 6 + Math.random() * 1.6,
-        (dz / dist) * 6 + (Math.random() - 0.5) * 2.2,
-        0.08 + q * 0.08,
-        0.28,
-        6,
-        0.4,
-      );
-    }
-    this.burst(to, 0xf4fbff, 5, 5.5, 0.1, false, 0.3, 8);
-    this.burst(to, 0x4fd4f0, 4, 4.5, 0.08, false, 0.28, 8);
-  }
-
-  /** A pooled grenade shell (enabled). Hand it back with `dropShell`. */
-  shell(): pc.Entity {
-    let e = this.shells.find((q) => !q.enabled);
+  /** The carried prop and its airborne counterpart share the same meshes. */
+  shell(id: WeaponId = 'rattle'): pc.Entity {
+    const kind = id === 'firebomb' || id === 'duck' ? id : 'rattle';
+    let e = this.shells.find((q) => !q.enabled && q.name === 'prop-' + kind);
     if (!e) {
-      e = meshEntity(SHELL_MESH, toonMat);
-      e.addChild(meshEntity(SHELL_BAND, toonMat));
+      e = worldGun(kind);
       app.root.addChild(e);
       this.shells.push(e);
     }
     e.enabled = true;
     return e;
   }
-  dropShell(e: pc.Entity): void {
+  dropShell(e: pc.Entity) {
     e.enabled = false;
   }
-
-  /** Little cream puffs left behind a grenade in flight. */
-  trail(pos: P3): void {
-    this.spawn(
-      this.blobs,
-      0xfff1c9,
-      pos.x,
-      pos.y,
-      pos.z,
-      (Math.random() - 0.5) * 0.6,
-      0.3 + Math.random() * 0.4,
-      (Math.random() - 0.5) * 0.6,
-      0.08,
-      0.32,
-      -0.4,
-      1.2,
-    );
+  trail(pos: P3) {
+    this.air
+      .puff(A.SMOKE, pos.x, pos.y, pos.z, 0.08, 0xc4c1b8, 0.326, 0.429)
+      .motion(0.11, 0.31, 0.032, -0.54, 1.37)
+      .swell(1.312, 0.81);
+  }
+  override blast(pos: P3, power = 1) {
+    super.blast(pos, power < 1 ? 0.5 : 1);
   }
 
-  blast(pos: P3, power = 1): void {
-    this.air.ignite(pos, power < 1 ? 0.5 : 1);
-  }
-
-  private step(pool: Pool, dt: number, camRot: pc.Quat): void {
-    const items = pool.items,
-      data = pool.data;
-    let n = 0;
-    for (let i = 0; i < items.length; i++) {
-      const p = items[i];
-      if (p.life <= 0) continue;
-      p.life -= dt;
-      if (p.life <= 0) {
-        pool.free.push(i);
-        continue;
-      }
-      p.vy -= p.grav * dt;
-      if (pool === this.feathers) {
-        // Feathers: thrown, then held up by the air, see-sawing as they sink.
-        const drag = Math.max(0, 1 - dt * 2.4);
-        p.vx *= drag;
-        p.vz *= drag;
-        if (p.vy < -0.7) p.vy = -0.7;
-        p.x += Math.sin((p.max - p.life) * 3 + p.spin) * 0.5 * dt;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-      if (p.y < p.fl + 0.05 && p.grav > 0) {
-        p.y = p.fl + 0.05;
-        p.vy *= -0.35;
-        p.vx *= 0.6;
-        p.vz *= 0.6;
-      }
-      const k = p.life / p.max;
-      // Swell first (for poofs), then shrink to nothing.
-      const s = Math.max(
-        0.001,
-        p.size * (p.grow ? (1 + p.grow * (1 - k)) * Math.min(1, k * 3.2) : Math.min(1, k * 2.2)),
-      );
-      if (pool.star) {
-        _spin.setFromAxisAngle(pc.Vec3.BACK, p.spin * (p.max - p.life) * 57.3);
-        _q.copy(camRot).mul(_spin);
-      } else _q.copy(pc.Quat.IDENTITY);
-      if (pool.streak) {
-        // The line's -Z along its velocity (TRACER_MESH runs from its origin down -Z), `size` wide, `len` long.
-        const v = Math.hypot(p.vx, p.vy, p.vz) || 1,
-          w = p.size * Math.min(1, k * 3);
-        _m.setLookAt(
-          _pos.set(p.x, p.y, p.z),
-          _scl.set(p.x + p.vx / v, p.y + p.vy / v, p.z + p.vz / v),
-          Math.abs(p.vy) > 0.98 * v ? pc.Vec3.RIGHT : pc.Vec3.UP,
-        );
-        const d = _m.data;
-        d[0] *= w;
-        d[1] *= w;
-        d[2] *= w;
-        d[4] *= w;
-        d[5] *= w;
-        d[6] *= w;
-        d[8] *= p.len;
-        d[9] *= p.len;
-        d[10] *= p.len;
-      } else _m.setTRS(_pos.set(p.x, p.y, p.z), _q, _scl.set(s, s, s));
-      const o = n++ * INST_FLOATS;
-      data.set(_m.data, o);
-      data[o + 16] = p.tint[0];
-      data[o + 17] = p.tint[1];
-      data[o + 18] = p.tint[2];
-      data[o + 19] = 1;
-    }
-    if (n) pool.vb.setData(data);
-    pool.mi.instancingCount = n;
-  }
-
-  /** `camRot` is the camera's world rotation, used to billboard the stars. */
   update(dt: number, camRot: pc.Quat, eye: P3): void {
     this.updateGoo(dt);
     this.updateFire(dt);
     this.aerosol.upload(this.air.frame(dt, eye, this.aerosol.data));
     const l = this.air.light;
     setHeat(l.count, l.heat, l.emission);
-    this.step(this.stars, dt, camRot);
-    this.step(this.blobs, dt, camRot);
-    this.step(this.feathers, dt, camRot);
-    this.step(this.streaks, dt, camRot);
-    for (const t of this.tracers) {
-      if (t.life <= 0) continue;
-      t.life -= dt;
-      if (t.life <= 0) t.ent.enabled = false;
-    }
+    this.down.update(dt, camRot);
+    this.debris.update(dt, camRot);
+    this.newFrame(dt);
   }
 }
