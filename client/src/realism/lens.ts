@@ -122,7 +122,7 @@ uniform sampler2D scene;
 uniform vec2 texel;
 vec3 highlight(vec2 at){
   vec3 c=texture2D(scene,at).rgb;
-  return c*c*smoothstep(.54,.98,max(c.r,max(c.g,c.b)));
+  return c*c*smoothstep(.71,1.,max(c.r,max(c.g,c.b)));
 }
 void main(void){
  vec2 t=texel*vec2(1.,-1.);
@@ -181,7 +181,7 @@ void main(void) {
     bright+=texture2D(highlights,uv+.58*offset*d).rgb*.38;
  }
  float night=1.-uClimate.x;
- rgb+=(.067*bright+.22*halo+.18*bloom)*(.54+.84*night)*(1.-rgb*.85);
+ rgb+=(.065*bright+.21*halo+.154*bloom)*(.52+.74*night)*(1.-rgb*.958);
  ${integrate}
  // Shape the toe and shoulder gently, keeping black fabric legible.
  float l=dot(rgb,vec3(.2126,.7152,.0722));

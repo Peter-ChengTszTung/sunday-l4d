@@ -131,3 +131,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Authored parameterised bedding, medicine tubs, pallets, logistics cases, sacks, printed cans and dentable bottles. Inspected `shelter-1` in Studio and `shelter-2` from the first indoor review pose on every map. 57.3–60.0 FPS and 6.16–7.96 ms GPU over 32 frames each. Ch4 overexposure and flat door panels remain.
 - Typecheck, 235-model geometry check and dressing checks passed. Added layout coverage for duplicate, out-of-level or floating supply groups, door and ramp cells, missing supplies and unsupported backdrop placement.
 
+
+## 05:58 UTC · Fluorescent exposure
+
+- Rebalanced tube-light intensity, reduced broad diffuse spill and raised the threshold for veiling glare. Kept morning light warm. Checked the first two fixed shots in four maps (`stocklight-1`), including morning and daylight exteriors. In the bright ch4 radio view the fraction of pixels over 235/255 greyscale dropped from 27.22% to 0.24%, retaining ceiling and wall detail. In ch1 the fraction below 15/255 changed from 0.02% to 0.05%.
+

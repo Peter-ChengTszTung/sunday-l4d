@@ -157,7 +157,7 @@ export const gridEval = /* glsl */ `
         vis=min(vis,.094+.906*shadow);
       }
       float attenuation=1.-.87*sat(-incoming.y);
-      if(tone==0||tone==6)attenuation*=1.-.223*day;
+      if(tone==0||tone==6)attenuation*=.76-.141*day;
 
       vec3 diffuse=radiance*attenuation;
       vec3 line=vec3(0.);
@@ -174,8 +174,8 @@ export const gridEval = /* glsl */ `
       }
       c+=directLight(n,eye,incoming,albedo,specular,max(.281,rough))*diffuse*vis;
       c+=line*specular*vis*(2.6-rough*2.4);
-      top+=radiance*(.142+.079*max(n.y,.0))*(.56+.44*vis);
+      top+=radiance*(.108+.061*max(n.y,.0))*(.56+.44*vis);
     }
-    c+=(.142*glow+top)*albedo*ao;
+    c+=(.117*glow+top)*albedo*ao;
     c+=uCeil*albedo*(.018+top*.596+glow*.067);
 `;

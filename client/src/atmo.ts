@@ -71,7 +71,7 @@ const LOOK: Record<string, Look> = {
   // Night Freight: darker dusk, wider and stronger sodium pools (bright band out to 9 m): islands of light in the fog.
   ch3: { torch: 0.8, amb: 0.85, warm: 1.2, warmR: 13.5 },
   // Morning Bell: daylight. The beam is a hint on the wall, and the sun is up.
-  ch4: { torch: 0.35, sun: true },
+  ch4: { torch: 0.35, sun: true, cool: 0.83 },
   // Testing Room...
   testroom: { torch: 0.9, shade: { x0: 182, z0: 12, x1: 214, z1: 60, k: 0.28 } },
   ch6a: { day: true, sunEl: 60, torch: 0.18, amb: 1.05, warm: 0.12, cool: 0.9, sun: true },
