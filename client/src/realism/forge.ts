@@ -58,6 +58,7 @@ export const M = {
   coverlet: 59,
   sleepwear: 60,
   wrap: 61,
+  spray: 64, // 64..79 identify the sixteen leaf and grass masks
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

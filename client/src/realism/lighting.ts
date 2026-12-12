@@ -1,6 +1,7 @@
 import { tiles, scuff, plaster, ceiling } from './erosion';
 import { finishes, polish } from './finishes';
 import { gridUniforms, gridEval } from './gridlights';
+import { plantMask, plantFinish, transmission, treeLine } from './silva';
 import { shadowCode } from './shadows';
 // Common to the level viewer, the live world, the rigged crowd and the local
 // view layer. Resolve the original draw buckets to one linear lighting model.
@@ -279,6 +280,14 @@ const wear = /* glsl */ `
       }
     }
     ${finishes}
+    #ifdef WOODLAND
+    if(tag==9.){
+      vec4 recessed=understory(plane,axis,eye,n,footprint);
+      base=recessed.rgb;
+      rough=.88; strength=.16; ao=.69;
+      emit=.11+.54*recessed.a;
+    }
+    #endif
     n=normalize(n+(du*slope.x+dv*slope.y)*tangentScale*strength);
     rough=clamp(rough,.18,.98);
     base=pow(clamp(base,.018,1.),vec3(2.2));
@@ -291,13 +300,17 @@ export function surfaceShader(
   actor = false,
   decal = false,
   scenery = false,
+  foliage = false,
 ) {
   return /* glsl */ `
+${foliage ? plantMask : ''}
 #ifdef OCCLUDER_PASS
-  void main(void){gl_FragColor=vec4(1.);}
+  ${foliage ? 'varying vec3 vC; flat varying float vSurface;' : ''}
+  void main(void){${foliage ? 'spray(vSurface,vC.rg);' : ''}gl_FragColor=vec4(1.);}
 #else
   ${shadowCode}
   ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;\nuniform sampler2D uImprints;' : ''}
+  ${foliage ? 'varying vec2 vRoot;' : ''}
   varying vec3 vN;
   varying vec3 vW;
   varying vec3 vBind;
@@ -338,9 +351,11 @@ export function surfaceShader(
   uniform float uShadeK;
   ${fogSource}
   ${brdf}
+  ${!inst && !actor && !equipment && !uv ? '#define WOODLAND\n' + treeLine : ''}
   void main(void) {
     const float actor=${actor ? '1.0' : '0.0'};
     float item=${equipment ? '1.0' : '1.0-uTorchUse'};
+    ${foliage ? 'vec4 buds=spray(vSurface,vC.rg);' : ''}
     vec3 n=normalize(vN);
     vec4 paint=${uv ? 'texture2D(uTex,vUv)' : 'vec4(1.)'};
     vec3 base=vC*${inst ? 'vTint' : 'uTint'}*paint.rgb;
@@ -357,10 +372,14 @@ export function surfaceShader(
     vec2 finish=texture2D(uSurfaceMap,lp).rg;
     vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
     float kind=mod(fixtures.a,16.);
-    ${wear}
+    ${foliage ? plantFinish : wear}
 
     vec3 specular=mix(vec3(.04),base,metal);
     vec3 albedo=base*(1.-metal);
+    ${foliage ? 'if(vSurface>=64.)specular=vec3(.016);' : ''} 
+    #ifdef WOODLAND
+    if(tag==9.)specular=vec3(.001);
+    #endif
     float day=uClimate.x;
     float shadeArea=step(uShade.x,samplePos.x)*step(uShade.y,samplePos.z)*step(samplePos.x,uShade.z)*step(samplePos.z,uShade.w);
     shadeArea*=step(uShadeY.x,samplePos.y)*step(samplePos.y,uShadeY.y)*mix(1.,1.-smoothstep(.15,.45,lm.r),uShadeIn);
@@ -419,6 +438,10 @@ export function surfaceShader(
     vec3 r=reflect(-eye,n);
     vec3 env=mix(uAmbLo,uAmbHi*1.6,smoothstep(-.36,.62,r.y))*outdoors;
     vec3 f=fresnel(specular,nv)*sqr(1.-.74*rough);
+    ${foliage ? 'if(vSurface>=64.)f*=.087;' : ''}
+    #ifdef WOODLAND
+    if(tag==9.)f*=.021;
+    #endif
     c+=env*f*ao*(1.-.55*contact);
     if(uTorchUse<.5){
       // The foreground has its own projection. Couple its exposure to the
@@ -438,7 +461,7 @@ export function surfaceShader(
       lights=pow(lights,vec2(5.))*smoothstep(vec2(.016),vec2(.19),lm.gb);
       c+=(uLampWarm*lights.x+uLampCool*lights.y)*f*(.92+puddle*1.23);
     }
-    ${polish}
+    ${foliage ? transmission : polish}
     c*=shade;
     // Shared player and network beam falloff. Preserve colour and shape cues
     // on very dark clothing without lifting unlit parts of the room.

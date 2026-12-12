@@ -12,7 +12,9 @@ import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import { toonMat, cityMat, ceilMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
-import type { Geo } from './geo';
+import { type Geo, trs } from './geo';
+import { crowns as pines, patchModels } from './blueprints/woodland';
+import { tint } from './realism/forge';
 import { interiors } from './dressing/interiors';
 import type { Stock } from './realism/stock';
 import { facade, streetPrints, PRINT, SHOPS } from './realism/city';
@@ -34,7 +36,7 @@ const T = TILE;
 const SAFE_WALLS = [0xe0884f, 0xe89a52, 0xd97a56, 0xe6935f, 0xd88a44, 0xe58a6a];
 const WALL_COLOR: Record<number, number[]> = {
   [WALL.ROCK]: [0x7d6f73, 0x8a7a72, 0x6f6578],
-  [WALL.HEDGE]: [0x3f8f5a, 0x4a9a62, 0x37804f],
+  [WALL.HEDGE]: [0x414d29, 0x485732, 0x39452b],
   [WALL.FENCE]: [0x8f93a8, 0x9a9db0],
   // Scrap (chapter 5's breaker's yard): the rust between the shells; each shell's paint comes from SCRAP_PAINT.
   [WALL.SCRAP]: [0x8a5a44, 0x7d5a50, 0x94684a],
@@ -118,10 +120,8 @@ const CEIL_TINT: Record<number, number> = {
   [F.INTERIOR]: 0xbcb8d4,
 };
 const CEIL_CELLS = 4;
-/** Tree lines (tall hedge walls): the trunk band and how high it goes, the canopy's greens, how many rows of crowns stand behind an edge. */
-const TRUNK = 0x2f5a44,
-  TRUNK_H = 2.5,
-  CANOPY = [0x2f6f4a, 0x3a8056, 0x4a9a62],
+/** Number of rows between the path and the forest horizon. */
+const TRUNK_H = 2.5,
   FOREST_MIN = 3,
   TREE_ROWS = 3;
 /** Stretches of forest that close in overhead, by the label that names them: tiles from the label's (x0, z0, x1, z1), how much darker, how much bigger the crowns. */
@@ -338,46 +338,6 @@ function poly(g: Geo, pts: number[][], n: V3, cols: V3 | V3[]): void {
     else g.idx.push(o, o + i, o + i + 1);
   }
 }
-/** A tree crown: a six-sided cone from a ring of radius `r` at `y0` to its tip at `y1`, darker at the foot; `cap` closes it underneath. */
-function crown(
-  g: Geo,
-  cx: number,
-  cz: number,
-  y0: number,
-  y1: number,
-  r: number,
-  c: V3,
-  turn: number,
-  cap: boolean,
-): void {
-  const o = g.pos.length / 3,
-    lo = mul(c, 0.74),
-    hi = mul(c, 1.12),
-    slope = r / (y1 - y0),
-    nl = Math.hypot(1, slope);
-  for (let i = 0; i < 6; i++) {
-    const a = turn + (i * Math.PI) / 3,
-      ca = Math.cos(a),
-      sa = Math.sin(a);
-    g.pos.push(cx + ca * r, y0, cz + sa * r);
-    g.nor.push(ca / nl, slope / nl, sa / nl);
-    g.col.push(lo[0], lo[1], lo[2]);
-  }
-  g.pos.push(cx, y1, cz);
-  g.nor.push(0, 1, 0);
-  g.col.push(hi[0], hi[1], hi[2]);
-  for (let i = 0; i < 6; i++) g.idx.push(o + 6, o + ((i + 1) % 6), o + i);
-  if (!cap) return;
-  const q = g.pos.length / 3,
-    under = mul(c, 0.66);
-  for (let i = 0; i < 6; i++) {
-    g.pos.push(g.pos[(o + i) * 3], y0, g.pos[(o + i) * 3 + 2]);
-    g.nor.push(0, -1, 0);
-    g.col.push(under[0], under[1], under[2]);
-  }
-  for (let i = 1; i < 5; i++) g.idx.push(q, q + i, q + i + 1);
-}
-
 export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): void {
   const fit = interiors(ctx, stock);
   const { def, W, H, theme, night } = ctx;
@@ -982,33 +942,76 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
             // Walls shade from dark at the ground to full colour at the top; a stretch that starts higher up picks the gradient up where it is.
             const shade0 = yb > 0 ? 0.72 + 0.28 * Math.min(1, yb / piece.y1) : 0.72;
             if (trees) {
-              // ---- tree line: trunks in the gloom up to TRUNK_H, dark canopy above (the crowns stand in front of it and over it).
+              // The blocking plane stays in place behind the open growth.
+              // Raised shelves and gaps by a bridge expose only part of it.
               const dark = woods[c0 * 2],
-                leaf = mul(rgb(CANOPY[0]), 0.78 * dark);
-              if (!ground) {
-                rect(leaf, -1, 1, 0, h, 0, mul(leaf, 1.12));
-                continue;
-              }
-              const trunk = mul(rgb(TRUNK), dark);
-              rect(mul(trunk, 0.7), -1, 1, y0, TRUNK_H, 0, trunk);
-              rect(mul(leaf, 0.9), -1, 1, TRUNK_H, h, 0, mul(leaf, 1.15));
-              // Two or three boles a tile, and a ragged hem where the canopy comes down over them.
-              for (let i = 0; i < 3; i++) {
-                const k = hash2(x * 5 + i * 3 + di, z * 7 + i);
-                if (i === 2 && k < 0.5) continue;
-                const u = -0.9 + i * 0.62 + k * 0.3,
-                  w = 0.12 + hash2(x + i, z * 3 + di) * 0.1;
-                rect(mul(trunk, 0.5), u, u + w, y0, TRUNK_H, 0.012, mul(trunk, 0.62));
-              }
-              for (let i = 0; i < 4; i++) {
-                const d = 0.15 + hash2(x * 3 + i, z * 5 + di * 7) * 0.45;
-                rect(
-                  mul(leaf, 0.9),
-                  -1 + i * 0.5,
-                  -0.5 + i * 0.5,
-                  TRUNK_H - d,
-                  TRUNK_H + 0.02,
-                  0.014,
+                key = hash2(x + di * 71, z * 3 + 61);
+              const shadow = mul(rgb(0x262d1f), dark);
+              rect(mul(shadow, 0.5), -1, 1, y0, h, 0, mul(shadow, 1.18), 9);
+              if (h - cut > 0.141) {
+                const level = yb + Math.max(0, cut);
+                const extent = h - Math.max(0, cut);
+                const lean = hash2(x * 7 + di, z * 23 + 74);
+                if (ground && extent > 4.5) {
+                  const w = 0.83 + 0.42 * key;
+                  const stature = extent + 2.13 + 3.45 * lean;
+                  const base = P((lean - 0.5) * 1.13, 0, -0.255 - 0.24 * key);
+                  if (key < 0.71)
+                    stock.place(
+                      pines[lean < 0.21 ? 2 : 1],
+                      trs(base[0], base[1], base[2], 0, lean * 6.283, 0, w, stature / 7.57, w),
+                      tint(lean > 0.52 ? 0xfff1c8 : 0xe4eff6, dark * (0.83 + 0.194 * key)),
+                    );
+                  stock.place(
+                    patchModels[lean < 0.21 ? 5 : 4],
+                    trs(
+                      mx - 0.091 * dx,
+                      level + extent - 3.16 - 0.71 * key,
+                      mz - 0.091 * dz,
+                      0,
+                      key * 6.28,
+                      0,
+                      1.26,
+                      1.13 + 0.28 * lean,
+                      1.26,
+                    ),
+                    tint(0xf4f1ea, 0.79 + 0.21 * lean),
+                  );
+                }
+                if (ground && extent > 2.57) {
+                  // One outward-facing cluster straddles the top lip,
+                  // including on a raised road looking across the crowns.
+                  const t = extent - 1.86 - 0.27 * key;
+                  stock.place(
+                    patchModels[6],
+                    trs(
+                      mx,
+                      level + t,
+                      mz,
+                      0,
+                      Math.atan2(dx, dz),
+                      0,
+                      1,
+                      0.94 + lean * 0.22,
+                      0.67 + key * 0.46,
+                    ),
+                    tint(0xf4f2e8, 0.76 + 0.24 * lean),
+                  );
+                }
+                stock.place(
+                  patchModels[key > 0.43 ? 1 : 0],
+                  trs(
+                    mx,
+                    level,
+                    mz,
+                    0,
+                    Math.atan2(dx, dz),
+                    0,
+                    1,
+                    extent / (4.98 + 1.32 * lean),
+                    ground ? 0.74 + 0.273 * key : 0.52,
+                  ),
+                  tint(0xfffaee, dark * (0.891 + 0.18 * key)),
                 );
               }
               continue;
@@ -1052,19 +1055,15 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                 line(-1, 0.1, 1, 0.1, 0.03, 0.01);
                 line(-1, 0, -1, h, 0.03, 0.03);
               } else if (kind === WALL.HEDGE) {
-                rect(mul(c, 1.18), -1, 1, h - 0.5, h, 0.012);
-                // A darker sprig on half the faces, kept inside the face: on a short face (a low hedge, or the step
-                // where one hedge stands above another) it would otherwise poke out of the top as a floating box.
-                const sprigTop = Math.min(h, 1.5 + hash2(z, x) * (h - 2.4));
-                if (hash2(x * 3 + di, z * 7) < 0.5 && sprigTop > 0.6)
-                  rect(
-                    mul(c, 0.82),
-                    -0.7 + hash2(x, z + di) * 0.8,
-                    0.1 + hash2(x + di, z) * 0.8,
-                    0.5,
-                    sprigTop,
-                    0.012,
+                const lo = Math.max(0, cut);
+                if (h - lo > 0.038) {
+                  const k = hash2(x + di * 37, z * 3 + 5);
+                  stock.place(
+                    patchModels[k > 0.41 ? 2 : 3],
+                    trs(mx, yb + lo, mz, 0, Math.atan2(dx, dz), 0, 1, h - lo, 0.858),
+                    tint(0xfaf7e8, 0.86 + 0.162 * k),
                   );
+                }
               } else if (kind === WALL.SCRAP) {
                 // Crushed car shells stacked flat, one to a tile and about 1.15 m to a layer, each its own paint: a squashed
                 // strip of window, a dark wheel arch at one end or the other, a chrome bumper line, ink between the layers.
@@ -1778,45 +1777,46 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
           col = mul(TOP_COLOR[kind] ?? rgb(WALL_COLOR[kind][0]), (rim ? 0.9 : 1) * drift);
           // A stand of trees from above: the dark of its canopy, between the crowns.
           if (kind === WALL.HEDGE && forest[c] && segBase[nd] === 0)
-            col = mul(rgb(CANOPY[0]), 0.86 * woods[c * 2] * drift);
+            col = mul(rgb(0x37482c), 0.86 * woods[c * 2] * drift);
         }
         quad(walls, col, [0, 1, 0], [x0, t, z0, x0, t, z0 + T, x0 + T, t, z0 + T, x0 + T, t, z0]);
       }
     }
 
-    /** The crowns of the trees of forest column (x,z): one, or two along the edge, tips above the canopy's top by up to 3 m. */
-    function crowns(x: number, z: number): void {
+    /** Rooted conifers along the playable edge. The shelter belt in the
+     * next two rows rises from behind the dark blocking plane. */
+    function crowns(x: number, z: number) {
       const c = z * W + x,
         row = tree[c],
         top = segTop[c],
-        dark = woods[c * 2],
-        grow = woods[c * 2 + 1];
-      for (let i = 0; i < (row === 1 ? 2 : 1); i++) {
-        const k1 = hash2(x * 7 + i * 13 + 1, z * 5 + 3),
-          k2 = hash2(x * 3 + 11, z * 11 + i * 7 + 5),
-          k3 = hash2(x + 29 + i * 3, z * 13 + 7),
-          k4 = hash2(x * 17 + i, z + 41);
-        const r = (1.6 + 0.6 * k1) * grow,
-          hgt = 4 + 2 * k2,
-          tip = top + 0.5 + 2.6 * k3 + (grow - 1) * 6;
-        // Rows stand staggered: the edge row's two crowns either side of the tile, the next rows off-centre the other way.
-        const px = (x + 0.5 + (i ? 0.3 : -0.3) * (row === 1 ? 1 : 0) + (k4 - 0.5) * 0.6) * T,
-          pz = (z + 0.5 + (hash2(x + i * 5, z * 3 + 17) - 0.5) * (row === 1 ? 0.5 : 0.9)) * T;
-        const col = mul(
-          rgb(CANOPY[Math.floor(hash2(x * 5 + i, z * 3 + 9) * CANOPY.length)]),
-          dark * (row === 1 ? 1 : row === 2 ? 0.94 : 0.88),
+        dark = woods[2 * c],
+        grow = woods[2 * c + 1];
+      const a = hash2(x * 7 + 1, z * 5 + 3),
+        b = hash2(x * 3 + 11, z * 11 + 5),
+        k = hash2(x + 29, z * 13 + 7),
+        v = hash2(x * 17, z + 41),
+        r = hash2(x * 37 + 37, z + 43);
+      const px = (x + 0.5) * T + (a - 0.5) * 1.38,
+        pz = (z + 0.5) * T + (v - 0.5) * 1.38;
+      const tip = top + 1.47 + 4.71 * k + (grow - 1) * 7.13;
+      const w = (0.966 + 0.382 * a) * grow;
+      const paint = tint(
+        r > 0.69 ? 0xe6f4ee : r > 0.27 ? 0xf9f8ef : 0xfdeecc,
+        dark * (0.812 + 0.201 * b),
+      );
+      if (row === 1 && v > 0.54) {
+        stock.place(
+          pines[b < 0.42 ? 2 : 1],
+          trs(px, 0, pz, 0, r * 6.28, 0, w, Math.max(1, tip / 7.57), w),
+          paint,
         );
-        // Its foot stays well over head height (the edge row leans out over the path), and only the edge row's shows from below.
-        crown(
-          walls,
-          px,
-          pz,
-          Math.max(grow > 1 ? 3.0 : 3.4, tip - hgt * (grow > 1 ? 1.2 : 1)),
-          tip,
-          r,
-          col,
-          k1 * 1.05,
-          row === 1,
+      } else if (row === 2 || v > 0.39) {
+        const ht = tip - top + 4.23,
+          s = w * 1.18;
+        stock.place(
+          patchModels[4 + (r < 0.13 ? 1 : 0)],
+          trs(px, top - 3.21, pz, 0, b * 6.28, 0, s, ht / 5.46, s),
+          paint,
         );
       }
     }

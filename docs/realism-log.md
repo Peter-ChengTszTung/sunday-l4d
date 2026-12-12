@@ -215,3 +215,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - Added new dumpsters at all 35 sites and shared dressing for collection bins, rubbish, reusable bottle crates, shopping bags, folded card and cartons. Reviewed curb-1, curb-2 and curb-3. Adjusted liner dimensions, rim clearance and the pitch of the printed municipal label on the tapered side panel. All 351 procedural models, typecheck, i18n and dressing checks passed before those final placement tweaks.
 
+
+## 07:06 UTC · Pines, sycamores and the forest edge
+
+- Replaced solid cones and ellipsoids on pine, tree and bush cells and on the campaign forest perimeter. New dimensioned stand, verge and hedge blueprints carry bark, basal flares, clipped boughs, leaf sprays and distance crowns. The collision grid remains authoritative. The back plane traces trunk and forest floor layers in view space behind the near trees.
+- Generated a 4×4 herbarium by drawing bent branches, folded and veined leaves, cones of needles, ivy and grass blades at startup. Wind and alpha cutoff also run in the shadow pass. Stock grows visibility bounds by the maximum wind displacement.
+- Compared preforest, woodland-1, forest-1/2 and forest-3/4 in hardware. The first forest was repetitive with silvery horizontal bands. Adjusted the grazing reflection, broke up the upper boundary and moved additional trees to the boundary lip. Forest-4 lane, edge, under and shrub were 59.8–60.0 fps, GPU 6.57–7.45 ms (30 frames, 1440×810). Some tall stems still repeat up close. The fields and floor debris are next.
+- Typecheck and the 365-model inspection pass. Static visibility needs another bake after world building.
+

@@ -1,5 +1,7 @@
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
+import { herbarium } from './realism/herbarium';
+import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
 import { BONES } from './realism/skeleton';
@@ -229,11 +231,13 @@ const toonVS = (
   horde = false,
   scenery = false,
   guide = false,
+  foliage = false,
 ) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
   ${parts ? 'attribute vec4 aSkin;' : ''}
+  ${foliage ? 'uniform float uTime; varying vec2 vRoot;' : ''}
   ${guide ? 'uniform vec4 uSlide;' : ''}
   ${scenery ? 'uniform float uTime; varying vec3 vModelView; varying vec2 vLot;' : ''}
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
@@ -288,6 +292,7 @@ const toonVS = (
         : ''
     }
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
+    ${foliage ? 'vRoot=aI3.xz;float slot=floor(aColor.a*255.+.5); nmat=transpose(inverse(nmat));' + wind : ''}
     vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=${parts ? 'floor(aSkin.w / 32.0)' : 'aColor.a*255.0'};
     gl_Position = matrix_viewProjection * w;
   }`;
@@ -472,6 +477,20 @@ sceneryMat.setParameter('uCeil', 0);
 sceneryMat.setParameter('uNear', NEAR_OFF);
 sceneryMat.update();
 drawAs(DRAW.SOLID, sceneryMat);
+
+export const foliageMat = new pc.ShaderMaterial({
+  uniqueName: 'Canopy',
+  attributes: { ...ATTR, ...INST_ATTR },
+  vertexGLSL: toonVS(false, false, false, true, false, false, false, true),
+  fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, false, true),
+});
+foliageMat.setParameter('uFogOn', 1);
+foliageMat.setParameter('uTorchUse', 1);
+foliageMat.setParameter('uCeil', 0);
+foliageMat.setParameter('uNear', NEAR_OFF);
+foliageMat.cull = pc.CULLFACE_NONE;
+foliageMat.update();
+drawAs(DRAW.SOLID, foliageMat);
 
 export const toonMat = drawAs(DRAW.SOLID, makeToon());
 
@@ -761,6 +780,7 @@ const blankLight = new pc.Texture(device, {
   magFilter: pc.FILTER_NEAREST,
   levels: [new Uint8Array([255, 0, 0, 255])],
 });
+scope.resolve('uHerbarium').setValue(blankLight);
 /**
  * World light map covering `w` x `h` metres from the origin; null restores the blank one. With
  * `levels` > 1 the texture holds that many storeys side by side along u, each `storey` m tall.
@@ -877,7 +897,7 @@ export function setMateTorches(list: readonly MateTorch[]): void {
 
 // ----------------------------------------------------------------- entities
 /** Entity drawing `mesh` once per material (e.g. toon pass + ink hull). */
-let imprints: pc.Texture | undefined;
+let imprints: pc.Texture | undefined, cutouts: pc.Texture | undefined;
 export function meshEntity(
   mesh: pc.Mesh | pc.Mesh[],
   mats: pc.Material | pc.Material[],
@@ -886,6 +906,10 @@ export function meshEntity(
 ): pc.Entity {
   const e = new pc.Entity(name);
   const ms = Array.isArray(mats) ? mats : [mats];
+  if (!cutouts && ms.includes(foliageMat)) {
+    cutouts = canvasTexture(herbarium);
+    scope.resolve('uHerbarium').setValue(cutouts);
+  }
   if (!imprints && ms.includes(sceneryMat)) {
     imprints = canvasTexture(press);
     sceneryMat.setParameter('uImprints', imprints);
@@ -901,6 +925,7 @@ export function meshEntity(
         (m) =>
           m === toonMat ||
           m === sceneryMat ||
+          m === foliageMat ||
           m === toonInkMat ||
           m === toonInstSolid ||
           m === toonTexMat ||

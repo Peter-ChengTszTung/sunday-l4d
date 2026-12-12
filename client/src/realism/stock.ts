@@ -3,7 +3,7 @@
 // actual near/far mesh extents, the same PVS as the architecture, a fog
 // cut and a per-camera frustum check on each surviving hardware stream.
 import * as pc from 'playcanvas';
-import { device, INST_FLOATS, INST_FORMAT, meshEntity, sceneryMat } from '../gfx';
+import { device, INST_FLOATS, INST_FORMAT, meshEntity, sceneryMat, foliageMat } from '../gfx';
 import type { Geo } from '../geo';
 import type { Ctx } from '../worldkit';
 import type { WorldCull } from '../cull';
@@ -11,6 +11,7 @@ import { STOREY } from '../../../shared/constants';
 
 export interface Model {
   key: string;
+  foliage?: boolean;
   build: (near: boolean) => Geo;
   /** Maximum radius around the placement pivot including any overhang. */
   radius: number;
@@ -86,7 +87,14 @@ export class Stock {
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
         const geo = group.model.build(l === 0);
         const mesh = ctx.mesh(geo);
-        const entity = ctx.add(meshEntity(mesh, sceneryMat, undefined, group.model.key + '-' + l));
+        const entity = ctx.add(
+          meshEntity(
+            mesh,
+            group.model.foliage ? foliageMat : sceneryMat,
+            undefined,
+            group.model.key + '-' + l,
+          ),
+        );
         const mi = entity.render!.meshInstances[0];
         const vb = new pc.VertexBuffer(device, INST_FORMAT, count, { usage: pc.BUFFER_DYNAMIC });
         if (l === 0) size.copy(mesh.aabb);
@@ -106,6 +114,13 @@ export class Stock {
       for (const p of group.list) {
         m.data.set(p.row.subarray(0, 16));
         p.bounds.setFromTransformedAabb(size, m);
+        if (group.model.foliage) {
+          // Keep the maximum lateral deflection and tip movement in PVS.
+          const extent = p.bounds.halfExtents;
+          extent.x += 0.21;
+          extent.y += 0.027;
+          extent.z += 0.12;
+        }
         const key =
           Math.floor(p.x / 4) + ',' + Math.floor(p.z / 4) + ',' + Math.floor((p.y + 0.01) / STOREY);
         let bin = bins.get(key);

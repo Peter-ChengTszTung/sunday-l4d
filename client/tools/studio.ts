@@ -11,6 +11,7 @@ import {
   setTorch,
   toonMat,
   sceneryMat,
+  foliageMat,
   INST_FORMAT,
   INST_FLOATS,
 } from '../src/gfx';
@@ -124,15 +125,15 @@ function frameModel(geo: Geo, lift: number) {
 function model(m: Model, colour = 0xffffff, pose: Partial<typeof defaults> = {}, lift = 0) {
   models.set(id(m.key), () => {
     const geo = m.build(view.near);
-    addModel(geo, colour, new pc.Mat4().setTranslate(0, lift, 0));
+    addModel(geo, colour, new pc.Mat4().setTranslate(0, lift, 0), m.foliage);
     Object.assign(view, pose);
     fit = { geo, lift };
   });
 }
 
-function addModel(geo: Geo, colour: number, frame = new pc.Mat4()) {
+function addModel(geo: Geo, colour: number, frame = new pc.Mat4(), foliage = false) {
   const mesh = toMesh(device, geo, false);
-  const group = meshEntity(mesh, sceneryMat);
+  const group = meshEntity(mesh, foliage ? foliageMat : sceneryMat);
   const row = new Float32Array(INST_FLOATS);
   row.set(frame.data);
   row[16] = ((colour >> 16) & 255) / 255;
