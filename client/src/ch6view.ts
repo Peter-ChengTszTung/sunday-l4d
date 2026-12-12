@@ -6,7 +6,11 @@ import * as pc from 'playcanvas';
 import { DUCK, ZSTATE, ZTYPES } from '../../shared/constants';
 import type { LootKind } from '../../shared/level';
 import { app, meshEntity, device, toonMat, makeUnlit, setRot, rgb } from './gfx';
-import { box, cylinder, sphere, ring, make, merge, toMesh, trs } from './geo';
+import { toMesh } from './geo';
+import { Forge, tau } from './realism/forge';
+import { comfort } from './gfxsettings';
+import { steps } from './realism/escapement';
+import { runningDecoy } from './realism/clockwork';
 import { bubble } from './realism/film';
 import { supplies } from './realism/supplies';
 import type { FX } from './fx';
@@ -29,6 +33,8 @@ interface DropView {
 interface DuckView {
   id: number;
   ent: pc.Entity;
+  body: pc.Entity;
+  feet: pc.Entity[];
   keyPivot: pc.Entity;
   x: number;
   y: number;
@@ -39,7 +45,7 @@ interface DuckView {
   tz: number;
   try: number;
   age: number;
-  pulseT: number;
+  lastTick: number;
   tint: Float32Array;
 }
 
@@ -59,6 +65,53 @@ interface ShockRing {
   r1: number;
 }
 
+function ringProfile(radii: number[], opacity: number[], length = 1) {
+  const f = new Forge();
+  f.surface(
+    (u, v, i, j) => [0xffffff, opacity[j]],
+    64,
+    radii.length - 1,
+    (u, v, i, j) => [radii[j] * Math.sin(u * tau), 0, radii[j] * Math.cos(u * tau) * length],
+    { loop: true },
+  );
+  return toMesh(device, f.g);
+}
+
+function mechanism() {
+  const art = runningDecoy();
+  const shell = toMesh(device, art.shell),
+    key = toMesh(device, art.key);
+  const shoes = art.feet.map((g) => toMesh(device, g));
+  const shade = ringProfile([0.001, 0.09, 0.176, 0.241, 0.285], [213, 159, 73, 24, 0], 1.43);
+  const contactMat = makeUnlit({
+    color: 0x0a0806,
+    vertexAlpha: true,
+    blend: 'normal',
+    alpha: 0.656,
+  });
+  return () => {
+    const ent = new pc.Entity('Wind-up duck'),
+      body = meshEntity(shell, toonMat);
+    ent.addChild(body);
+    const keyPivot = meshEntity(key, toonMat);
+    keyPivot.setLocalPosition(...art.spindle);
+    body.addChild(keyPivot);
+    const feet = shoes.map((mesh, i) => {
+      const foot = meshEntity(mesh, toonMat);
+      foot.setLocalPosition(...art.pivots[i]);
+      ent.addChild(foot);
+      return foot;
+    });
+    const shadeEnt = meshEntity(shade, contactMat);
+    ent.addChild(shadeEnt);
+    shadeEnt.setLocalPosition(0, 0.014, 0);
+    const tint = new Float32Array([1, 1, 1]);
+    for (const e of [body, keyPivot, ...feet])
+      e.render!.meshInstances[0].setParameter('uTint', tint);
+    return { ent, body, keyPivot, feet, tint };
+  };
+}
+
 export class Ch6View {
   private readonly root = new pc.Entity('ch6view');
   private readonly drops = new Map<number, DropView>();
@@ -69,48 +122,15 @@ export class Ch6View {
   private readonly spareRings: pc.Entity[] = [];
 
   private readonly dropMeshes = new Map<string, pc.Mesh>();
-  private readonly duckBodyMesh: pc.Mesh;
-  private readonly duckKeyMesh: pc.Mesh;
+  private decoy?: ReturnType<typeof mechanism>;
   private readonly shockMesh: pc.Mesh;
   private readonly shockMat: pc.Material;
   private t = 0;
 
   constructor(private readonly deps: Ch6ViewDeps) {
     app.root.addChild(this.root);
-    this.shockMesh = toMesh(device, make(ring(0.76, 1, 28), 0xffffff));
-    this.shockMat = makeUnlit({ blend: 'normal', alpha: 0.85, cull: 'none' });
-
-    // Procedural Wind-Up Duck world mesh: canary-yellow body+head, orange flat bill+feet, glossy dark eyes.
-    const sph = sphere(12, 8),
-      cube = box(),
-      cyl = cylinder(12);
-    this.duckBodyMesh = toMesh(
-      device,
-      merge([
-        make(sph, 0xffd43b, trs(0, 0.16, 0.02, 0, 0, 0, 0.16, 0.13, 0.21)),
-        make(sph, 0xffd43b, trs(0, 0.33, -0.11, 0, 0, 0, 0.11, 0.105, 0.11)),
-        make(cube, 0xffd43b, trs(0, 0.24, 0.2, -0.5, 0, 0, 0.08, 0.06, 0.09)),
-        make(sph, 0xf0b429, trs(-0.145, 0.17, 0.02, 0, 0, 0, 0.035, 0.075, 0.14)),
-        make(sph, 0xf0b429, trs(0.145, 0.17, 0.02, 0, 0, 0, 0.035, 0.075, 0.14)),
-        // Flat orange bill & webbed orange feet
-        make(cube, 0xff7a1a, trs(0, 0.31, -0.235, 0, 0, 0, 0.12, 0.042, 0.11)),
-        make(cube, 0xff7a1a, trs(-0.075, 0.02, -0.02, 0, 0, 0, 0.075, 0.026, 0.12)),
-        make(cube, 0xff7a1a, trs(0.075, 0.02, -0.02, 0, 0, 0, 0.075, 0.026, 0.12)),
-        // Eyes
-        make(sph, 0x1a1226, trs(-0.072, 0.36, -0.185, 0, 0, 0, 0.024)),
-        make(sph, 0x1a1226, trs(0.072, 0.36, -0.185, 0, 0, 0, 0.024)),
-      ]),
-    );
-    // Brass T-shaped wind-up key spinning about its dorsal stem.
-    this.duckKeyMesh = toMesh(
-      device,
-      merge([
-        make(cyl, 0xf0b429, trs(0, 0.06, 0, 0, 0, 0, 0.022, 0.14, 0.022)),
-        make(cyl, 0xf0b429, trs(0, 0.135, 0, 0, 0, Math.PI / 2, 0.024, 0.17, 0.024)),
-        make(cyl, 0xffe066, trs(-0.075, 0.135, 0, Math.PI / 2, 0, 0, 0.034, 0.028, 0.034)),
-        make(cyl, 0xffe066, trs(0.075, 0.135, 0, Math.PI / 2, 0, 0, 0.034, 0.028, 0.034)),
-      ]),
-    );
+    this.shockMesh = ringProfile([0.743, 0.877, 0.948, 0.966, 0.994, 1], [0, 13, 57, 174, 115, 0]);
+    this.shockMat = makeUnlit({ blend: 'normal', vertexAlpha: true, alpha: 0.85, cull: 'none' });
   }
 
   private dropMesh(kind: string): pc.Mesh {
@@ -187,13 +207,7 @@ export class Ch6View {
         seen.add(id);
         let d = this.duckEnts.get(id);
         if (!d) {
-          const ent = meshEntity(this.duckBodyMesh, toonMat);
-          const keyPivot = meshEntity(this.duckKeyMesh, toonMat);
-          keyPivot.setLocalPosition(0, 0.24, 0.08);
-          ent.addChild(keyPivot);
-          const tint = new Float32Array([1, 1, 1]);
-          ent.render!.meshInstances[0].setParameter('uTint', tint);
-          keyPivot.render!.meshInstances[0].setParameter('uTint', tint);
+          const { ent, body, keyPivot, feet, tint } = (this.decoy ??= mechanism())();
           ent.setPosition(x, y, z);
           setRot(ent, 0, yaw, 0);
           this.root.addChild(ent);
@@ -201,6 +215,8 @@ export class Ch6View {
             id,
             ent,
             keyPivot,
+            body,
+            feet,
             x,
             y,
             z,
@@ -210,7 +226,7 @@ export class Ch6View {
             tz: z,
             try: yaw,
             age: 0,
-            pulseT: 0.2,
+            lastTick: -1,
             tint,
           };
           this.duckEnts.set(id, d);
@@ -223,12 +239,11 @@ export class Ch6View {
     }
     for (const [id, d] of this.duckEnts) {
       if (!seen.has(id)) {
-        // Playful duck burst: yellow feathers + comic stars + golden lure pop ring.
-        const pos = { x: d.x, y: d.y + 0.35, z: d.z };
-        this.deps.fx.featherPuff(pos, 14, 4.5, 2.2);
-        this.deps.fx.burst(pos, 0xffd43b, 14, 6.5, 0.22, true, 0.45, 2);
-        this.deps.fx.poof(pos, 0xfff3b0, 9, 0.45);
-        this.pulse(d.x, d.y + 0.08, d.z, 0.3, 3.2, 0.45, 0xffd43b);
+        const pos = { x: d.x, y: d.y + 0.271, z: d.z };
+        this.deps.fx.feathers(pos, 8, 3.41, 1.8, 0xcfb278);
+        this.deps.fx.air.fan(d.x, d.y + 0.157, d.z, 0, 1, 0, 0xffab57, 12, 5.46, d.y);
+        this.deps.fx.air.plume(pos, 0xa3967a, 7, 0.251, 0.128);
+        this.pulse(d.x, d.y + 0.04, d.z, 0.3, 3.2, 0.465, 0xe5a854);
         d.ent.destroy();
         this.duckEnts.delete(id);
       }
@@ -282,21 +297,43 @@ export class Ch6View {
       d.z += (d.tz - d.z) * k;
       const dy = Math.atan2(Math.sin(d.try - d.yaw), Math.cos(d.try - d.yaw));
       d.yaw += dy * k;
-      const waddleRad = Math.sin(d.age * 16) * ((14 * Math.PI) / 180),
-        hop = Math.abs(Math.sin(d.age * 16)) * 0.04;
-      d.ent.setPosition(d.x, d.y + hop, d.z);
-      setRot(d.ent, 0, d.yaw, waddleRad);
+      const crank = steps(d.age),
+        angle = Math.PI * crank;
+      const roll = Math.cos(angle);
       const hurry = d.age > DUCK.time - 1.5;
-      d.keyPivot.setLocalEulerAngles(0, (d.age * (hurry ? -720 : -360)) % 360, 0);
-      if (hurry) {
-        const f = Math.sin(this.t * 28) > 0 ? 1 : 0;
-        d.tint[0] = 1 + f * 0.4;
-        d.tint[1] = 1 - f * 0.45;
-        d.tint[2] = 1 - f * 0.55;
+      d.ent.setPosition(d.x, d.y, d.z);
+      setRot(d.ent, 0, d.yaw, 0);
+      const lift = Math.abs(Math.sin(angle));
+      d.body.setLocalPosition(0, 0.002 + 0.007 * lift, 0);
+      setRot(d.body, 0.027 * Math.sin(angle * 2), 0, -0.093 * roll);
+      for (let i = 0; i < 2; i++) {
+        const s = i ? 1 : -1;
+        const off = Math.max(0, -s * roll);
+        const shoe = d.feet[i];
+        shoe.setLocalPosition(
+          0.068944 * s,
+          0.054 + 0.029 * off,
+          -0.002224 + 0.039 * s * Math.sin(angle),
+        );
+        setRot(shoe, -0.203 * off * lift, 0, 0);
       }
-      if ((d.pulseT -= dt) <= 0) {
-        d.pulseT = hurry ? 0.24 : 0.48;
-        this.pulse(d.x, d.y + 0.06, d.z, 0.2, 1.8, 0.42, hurry ? 0xff7a1a : 0xffd43b);
+      d.keyPivot.setLocalEulerAngles(0, -(crank * 76 + 4.19 * Math.sin(angle * 2)) % 360, 0);
+      const flash = hurry ? Math.pow(0.5 + 0.5 * Math.cos(angle * 2), 2) * comfort.flash : 0;
+      d.tint[0] = 1 + 0.478 * flash;
+      d.tint[1] = 1 - 0.319 * flash;
+      d.tint[2] = 1 - 0.437 * flash;
+      const beat = Math.floor(crank * 0.5);
+      if (beat !== d.lastTick) {
+        d.lastTick = beat;
+        this.pulse(
+          d.x,
+          d.y + 0.031,
+          d.z,
+          0.189,
+          1.8,
+          hurry ? 0.278 : 0.421,
+          hurry ? 0xed7935 : 0xf9b84e,
+        );
       }
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -313,10 +350,8 @@ export class Ch6View {
       r.ent.setLocalScale(s, 1, s);
       r.ent.render!.meshInstances[0].setParameter('uAlpha', (1 - p) * 0.8);
     }
-    const seen = new Set<number>();
     for (const z of this.deps.zeds.values()) {
       if (z.st !== ZSTATE.BUBBLE) continue;
-      seen.add(z.id);
       const scale = Math.max(0.75, ZTYPES[z.type].scale * 0.78);
       let b = this.bubbleEnts.get(z.id);
       if (!b) {
@@ -340,7 +375,7 @@ export class Ch6View {
       b.ent.setLocalScale(b.scale * sq, b.scale / sq, b.scale * sq);
     }
     for (const [id, b] of this.bubbleEnts) {
-      if (!seen.has(id)) {
+      if (this.deps.zeds.get(id)?.st !== ZSTATE.BUBBLE) {
         const pos = { x: b.x, y: b.y, z: b.z };
         this.deps.fx.rupture(pos, b.scale);
         b.ent.destroy();

@@ -53,6 +53,12 @@ export async function soundstage(
    clearInterval(window.ctl);
    return {air:window.ambience,audio:__audio.snapshot(),recent:__audio.recent().slice(-12)};
  `);
+  if (which === 'decoy') {
+    const { air } = result as { air: [number, number, number, boolean, boolean][] };
+    assert(air.length >= 39 && air.length <= 42, 'Unexpected number of crank sounds ' + air.length);
+    assert(air[0][1] < 24 && air.at(-1)![1] > 34, 'No stereo crossing');
+    assert(air.filter((a) => a[3]).length >= 9, 'Missing rush before release');
+  }
   writeFileSync(join(dir, 'sound.json'), JSON.stringify(result, null, 2));
   console.log(result);
   await p.shot('end');
@@ -64,6 +70,34 @@ export async function soundstage(
 
 function section(which: string) {
   switch (which) {
+    case 'decoy':
+      return `
+      for(const strip of ['music','environment','radio'])s.mix.set(strip,0);
+      await cue('key',.557,()=>s.duckWind());
+      mark('walk');
+      // Keep the real duck clock and mix running. Move past the
+      // listener with the same 15 Hz update rate as a room snapshot.
+      const feed=s.ducks.bind(s),old=s.duckQuack.bind(s);
+      // The connected host has no live ducks. Isolate its empty dk rows
+      // from the controlled crossing without bypassing any sound code.
+      s.ducks=()=>{};
+      const start=c.currentTime;let changed=false;
+      const calls=window.ambience=[];
+      s.duckQuack=(...args)=>{calls.push([c.currentTime-start,...args]);old(...args)};
+
+      const from=22, length=14;
+      while(c.currentTime-start<8){
+        const elapsed=c.currentTime-start;
+        if(!changed&&elapsed>6.5){changed=true;mark('urgency');}
+        feed([1,from+length*elapsed/8,27,0,-1.57]);
+        await pause(1/15);
+      }
+      feed(undefined);
+      delete s.ducks;
+      delete s.duckQuack;
+      await cue('release',1.356,()=>s.at(0).blast(36,27));
+      await cue('bubble',.757,()=>s.at(0).bubblePop(27.1,27));
+      `;
     case 'reference':
       return `
     await cue('open air',1);

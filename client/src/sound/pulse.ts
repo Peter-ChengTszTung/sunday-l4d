@@ -1,7 +1,7 @@
 /** Fictional equipment and blasts. One event mixes its immediate body
  * and microphone detail into one seeded transient. Wall, tunnel and open
  * air responses are computed separately by the room at playback time. */
-import { type Recipe, type Take, rate } from './pcm';
+import { type Recipe, type Take, Band, rate } from './pcm';
 const { pow, min, exp } = Math;
 type Report = {
   length: number;
@@ -213,6 +213,9 @@ export const gestures = {
   catch: 1.169,
   splinter: 1.11,
   break: 0.517,
+  escapement: 0.16,
+  reed: 0.306,
+  droplets: 0.367,
   ratchet: 0.401,
   chime: 1.087,
   machine: 1.17,
@@ -415,6 +418,59 @@ export function gesture(id: Gesture): Recipe {
           }
           break;
         }
+        case 'escapement':
+          clack(t, 0.001, 0.571, p * 1.12, fibre, 0.041);
+          clack(t, 0.017, 0.716, p * 1.29, spring, 0.081, 0.513);
+          t.modes(0.002, 0.129, 0.277, [721, 1163, 1932, 2781], 0.014);
+          t.dust(0.018, 0.046, 0.139, p * 3613, 1.071, 0.00073, 2701);
+          break;
+        case 'reed': {
+          // Air escapes through the toy's reed. The slot closes for
+          // part of each oscillation and squeals as the pressure falls.
+          const amount = t.range(0.139, 0.193),
+            n = Math.floor(amount * rate);
+          let phase = 0,
+            flutter = 0;
+          const horn = new Band().set(962, 3.11),
+            tube = new Band().set(1691, 4.72);
+          for (let i = 0; i < n; i++) {
+            const u = i / n,
+              age = i / rate;
+            const open = (1 - exp(-age * 240)) * (1 - exp(-86 * (amount - age)));
+            flutter += 0.207 * (t.random() - 0.5 - flutter);
+            const pressure =
+              open * (0.98 - 0.27 * u + 0.083 * Math.sin(154 * age) + 0.122 * flutter);
+            const f = p * (241 + 113 * pressure + 38 * Math.sin(6.18 * u) + 29 * flutter);
+            phase += (6.283185 * f) / rate;
+            const flow = Math.max(
+              0,
+              Math.sin(phase) + 0.296 * Math.sin(phase * 2) - 0.47 + 0.519 * pressure,
+            );
+            const v = flow * pressure + 0.117 * pressure * flutter;
+            if (!(i & 31)) horn.set(754 + pressure * 241, 3.23);
+            t.pcm[i + 211] += 0.173 * v + 0.711 * horn.tick(v) + 0.517 * tube.tick(v);
+          }
+          t.dust(0.001, 0.168, 0.117, p * 2471, 1.36, 0.024, p * 891, 3.26);
+          t.modes(0.006 + amount, 0.082, 0.098, [1054, 1948, 2697]);
+          break;
+        }
+        case 'droplets':
+          t.dust(0, 0.074, 0.671, 4522, 0.519, 0.0005, 1847);
+          t.ring(0.001, 0.089, 0.742, 1361 * p, 211 * p, 0.0014);
+          for (let i = 0; i < 13; i++) {
+            const f = t.range(937, 3619);
+            const at = 0.006 + 0.225 * t.random() ** 2;
+            t.ring(
+              at,
+              t.range(0.021, 0.114),
+              t.range(0.081, 0.231),
+              f,
+              f * t.range(1.11, 1.74),
+              0.0018,
+            );
+            t.dust(at, 0.047, 0.063, f, 0.91, 0.0014);
+          }
+          break;
         case 'ratchet': {
           const n = 7 + Math.floor(t.random() * 4);
           for (let i = 0; i < n; i++) {

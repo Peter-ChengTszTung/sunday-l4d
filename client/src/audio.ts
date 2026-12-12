@@ -27,6 +27,7 @@ import {
   type RoomProbe,
   type Routing,
 } from './sound/acoustics';
+import { steps as decoySteps } from './realism/escapement';
 import { gesture, type Gesture, report, reports, reportKey } from './sound/pulse';
 import { voice, type Call, type Dispatch, phrases, transmission } from './sound/tract';
 import { instrument, exciter } from './sound/instruments';
@@ -5141,7 +5142,7 @@ export class Sfx {
   /** Active Wind-Up Ducks from `ducks()`, and recently vanished ducks for detecting duck end blasts in `blast()`. */
   private ducksLive = new Map<
     number,
-    { x: number; y: number; z: number; start: number; seen: number; tickT: number; step: number }
+    { x: number; y: number; z: number; start: number; seen: number; step: number }
   >();
   private ducksGone: { x: number; z: number; at: number }[] = [];
   /** Continuous Splash Cannon jet loops keyed by `'me'` or gunner spot. */
@@ -5231,11 +5232,9 @@ export class Sfx {
     this.vocal(f, f * rnd(0.8, 0.9), 580, 1320, vol, 0.015, len, when);
     this.growl(f * 0.5, f * 0.44, vol * 0.28, 0.015, len, when);
   }
-  /** Cartoon rubber duck "quack!" inside an emit. */
+  /** The short reed call on the same spring as the foot crank. */
   private duckVoice(vol: number, when = 0, hurry = false): void {
-    const p = hurry ? 1.24 : 1;
-    this.vocal(380 * p, 275 * p, 820 * p, 1680 * p, vol, 0.008, 0.11, when);
-    this.hiss('bandpass', 1500 * p, 950 * p, 2.2, vol * 0.35, 0.005, 0.08, when);
+    this.sample(gesture('reed'), 0.861 * vol, when, hurry ? 1.277 : 1);
   }
 
   /** Soap-bubble pop SFX when a zombie is released from `ZSTATE.BUBBLE` or killed while bubbled. */
@@ -5245,49 +5244,31 @@ export class Sfx {
       return;
     }
     this.emit([x, z], { reach: 1.6, wet: 0.3, jit: 0.12 }, () => {
-      this.hiss('highpass', 3400, 6800, 0.5, 0.36, 0.0008, 0.035);
-      this.tone('sine', 1150, 230, 0.32, 0.001, 0.08);
-      for (let i = 0; i < 3; i++)
-        this.tone('sine', rnd(1800, 3100), rnd(2600, 3900), 0.045, 0.002, 0.025, 0.015 + i * 0.02);
+      this.sample(gesture('droplets'), 0.441);
+      this.sample(gesture('jet'), 0.094, 0.012, 0.61);
     });
   }
 
-  /** Wind-Up Duck ratchet clicks when winding/aiming to throw. */
   duckWind(): void {
     if (!this.every('duckWind', 0.25)) return;
     this.emit(null, { jit: 0.04 }, () => {
-      for (let i = 0; i < 5; i++) {
-        const w = i * 0.055;
-        this.tone('square', 1350 + i * 70, 1050 + i * 50, 0.06, 0.001, 0.014, w);
-        this.tone('triangle', 2500 + i * 110, 2100 + i * 90, 0.05, 0.001, 0.012, w);
-        this.hiss('bandpass', 3200, 2400, 2, 0.05, 0.001, 0.015, w);
-      }
-      this.squeak(580, 740, 0.05, 0.005, 0.06, 0.04);
+      this.sample(gesture('ratchet'), 0.248, 0, 1.137);
+      this.sample(gesture('escapement'), 0.196, 0.261, 0.874);
     });
   }
-
-  /** Wind-Up Duck rhythmic quack + plastic waddle tick while active. */
   duckQuack(x: number, z: number, hurry = false, withQuack = true): void {
     this.emit([x, z], { reach: 2.2, wet: 0.3, prio: true, jit: 0.06 }, () => {
-      const p = hurry ? 1.18 : 1;
-      this.tone('triangle', 950 * p, 620 * p, 0.09, 0.001, 0.02);
-      this.hiss('bandpass', 2400 * p, 1600, 2.2, 0.07, 0.001, 0.02);
-      this.tone('triangle', 2800 * p, 2400 * p, 0.04, 0.001, 0.012, 0.025);
+      this.sample(gesture('escapement'), hurry ? 0.216 : 0.17, 0, hurry ? 1.133 : 1);
       if (withQuack) this.duckVoice(hurry ? 0.32 : 0.26, 0.01, hurry);
     });
   }
-
-  /** Wind-Up Duck playful blast pop at end of fuse. */
   duckPop(x: number, z: number): void {
     const d = Math.hypot(x - this.lis.x, z - this.lis.z);
     this.emit([x, z], { reach: 2.6, wet: 0.45, prio: true, jit: 0.04 }, () => {
-      this.squeak(420, 1450, 0.24, 0.005, 0.085);
-      this.tone('sine', 240, 36, 0.75, 0.002, 0.34, 0.02);
-      this.hiss('lowpass', 2200, 140, 0.5, 0.68, 0.002, 0.42, 0.02);
-      this.pops(0.18, 2200, 0.28, 0.04);
-      for (let i = 0; i < 4; i++)
-        this.ping(rnd(1400, 2600), 0.06, 0.18, 0.05 + i * rnd(0.03, 0.06));
-      this.vocal(520, 230, 820, 1650, 0.25, 0.01, 0.22, 0.04);
+      this.duckVoice(0.189, 0.002, true);
+      this.sample(report('blast'), reports.blast.level * 0.81, 0.029, 1.22);
+      this.sample(gesture('brass'), 0.237, 0.19, 0.792);
+      this.sample(gesture('ratchet'), 0.139, 0.277, 0.561);
     });
     this.dip(0.35, 0.3);
     this.shellshock(d, 4);
@@ -5313,7 +5294,7 @@ export class Sfx {
           cur.z = z;
           cur.seen = now;
         } else {
-          this.ducksLive.set(id, { x, y, z, start: now, seen: now, tickT: 0.05, step: 0 });
+          this.ducksLive.set(id, { x, y, z, start: now, seen: now, step: -1 });
         }
       }
     }
@@ -5646,10 +5627,12 @@ export class Sfx {
       }
       const age = now - d.start;
       const hurry = age > DUCK.time - 1.5;
-      if ((d.tickT -= dt) <= 0) {
-        d.tickT = hurry ? 0.14 : 0.22;
-        const withQuack = hurry || d.step % 2 === 0;
-        d.step++;
+      // Gate ticks by crank angle, avoiding accumulated frame error
+      // and a backlog of catch-up ticks after tab suspension.
+      const tick = Math.floor(decoySteps(age));
+      if (tick !== d.step) {
+        const withQuack = hurry || tick % 2 === 0;
+        d.step = tick;
         this.srcY = d.y;
         this.duckQuack(d.x, d.z, hurry, withQuack);
       }

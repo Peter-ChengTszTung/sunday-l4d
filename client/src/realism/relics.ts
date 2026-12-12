@@ -1,22 +1,6 @@
 // Found objects from the boardwalk shops and old field. Expressions of the
 // existing inventory silhouettes, with the same hand-local -Z convention.
-import {
-  M,
-  tau,
-  add,
-  mix,
-  mul,
-  sub,
-  mad,
-  cross,
-  unit,
-  clamp,
-  tint,
-  mixPaint,
-  samplePath,
-  type V,
-  type Paint,
-} from './forge';
+import { M, tau, clamp, tint, type V, type Paint } from './forge';
 import {
   Shop,
   Project,
@@ -28,21 +12,16 @@ import {
   black,
   dark,
   pale,
-  edge,
   brass,
-  lacquer,
   tire,
   mark,
   charcoal,
   sides,
-  right,
-  rear,
-  up,
 } from './workshop';
+import { heldDecoy } from './clockwork';
 import { letter } from './lettering';
-const { sin, cos, PI, abs, max, min } = Math;
-const paper: Paint = [0xd6c492, M.paper],
-  rust: Paint = [0x76361f, M.rust];
+const { sin, cos, min } = Math;
+const paper: Paint = [0xd6c492, M.paper];
 function wrap(f: Shop, z1: number, z2: number, r: number, c: Paint, turns: number) {
   f.pipe(c, z1, z2, 0, r);
   if (!f.near) return;
@@ -200,82 +179,11 @@ export function salvaged(f: Project) {
     );
   }
 }
-function duck(f: Project) {
-  const yellow: Paint = [0xddaf3d, M.ceramic],
-    bill: Paint = [0xcf6027, M.rubber];
-  const n = f.near ? 32 : 13;
-  f.front = [0, 0, -166];
-  f.oval(yellow, [0, 4, -35], [69, 99, 61], n, f.near ? 20 : 8);
-  f.oval(yellow, [0, -47, -104], [55, 53, 53], n, f.near ? 20 : 8);
-  f.oval([0x422616, M.rubber], [0, -110, -97], [35, 28, 6], n, 8);
-  f.oval(bill, [0, -108, -103], [39, 35, 9], n, 8);
-  f.oval(bill, [0, -106, -90], [37, 29, 7], n, 8);
-  f.tube(
-    yellow,
-    [
-      [0, 49, -39],
-      [0, 87, -49],
-      [0, 118, -81],
-      [0, 124, -87],
-    ],
-    [49, 31, 11, 2.13],
-    n,
-  );
-  f.pipe(black, -7, 18, 0, 54);
-  for (const s of sides) {
-    f.oval(charcoal, [s * 29, -88, -118], [9, 9, 11], n, 8);
-    if (f.near) f.oval(mark, [s * 31, -96, -123], [3, 3, 3], 9, 6);
-    f.oval(yellow, [s * 58, 9, -39], [18, 64, 35], n, 11);
-    f.oval(bill, [s * 37, -41, 17], [26, 37, 7], n, 8);
-    if (f.near)
-      for (let i = 0; i < 3; i++)
-        f.cable(
-          oxide(0x985529),
-          [
-            [s * 73, -4, -58 + i * 13],
-            [s * 74, 24, -55 + i * 13],
-            [s * 67, 53, -48 + i * 13],
-          ],
-          1.29,
-        );
-  }
-  f.piece('bob', [0, 74, -72], (g) => {
-    g.lathe(
-      brass,
-      [0, 0, -53],
-      1,
-      [
-        [78, 6],
-        [99, 6],
-        [104, 4],
-        [134, 5],
-      ],
-      12,
-    );
-    for (const s of sides)
-      g.lathe(
-        brass,
-        [s * 18, 137, -53],
-        2,
-        [
-          [-4, 14],
-          [-3, 19],
-          [3, 19],
-          [4, 14],
-          [4, 10],
-          [-4, 10],
-        ],
-        g.near ? 17 : 9,
-        false,
-        true,
-      );
-  });
-}
 export function trinket(f: Project) {
   f.left = -61;
   f.sight = 61;
   if (f.id === 'duck') {
-    duck(f);
+    heldDecoy(f);
   } else if (f.id === 'firebomb') {
     // Sealed, wax-capped hot sauce from the local diner.
     f.front = [0, 0, -176];

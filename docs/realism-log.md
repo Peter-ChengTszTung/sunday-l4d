@@ -852,3 +852,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared ward10, 12 and 13 with mixed clients on the local server and controlled poses. PlayCanvas rejected grouped shader uniforms in ward11. Split declarations and reran all cases. Reduced distracting strip reflections, checked the bright weak spot and hit blink, then centred the breakup on the real partWorld position. Foam and falling spray leave an expanding wet ripple. Drenched and extinguished areas now use that same splash vocabulary. Reduced the largest drop size after the close-up.
 - Typecheck and check:rig passed. Analytic facade and strip highlights move with the camera but cannot reflect an arbitrary moving actor.
 
+
+## 18:00 UTC · One clockwork lure across all Realistic views
+
+- Designed the split pressed casing, formed wings, slotted pivots, beak, winding key, crank shoes and bearing in clockwork.ts. The same source supplies the player, teammate, ground case, walking lure and regenerated HUD silhouette. Deployed pieces build lazily. A soft pulse replaces the broad disc. The warning tint respects flash comfort. Compared duck0, duck1 and duck1f in the studio, then ward10 and ward14 in the mixed room.
+- Added seeded resonant foot ticks, bellows reed and droplet recipes. Key rotation, feet, warning and tick event cadence use one phase curve. Phase is local to first sight, since the original server sends no start time. The existing voice limits, safety worklets and sound paths remain in place.
+- Soundstage decoy passes a live moving source at 15 Hz through the Web Audio graph. The connected room's empty dk snapshots reset the first scripted crossing so spring0 is excluded. Isolated that input during the repeat. spring1 recorded 41 ticks including 11 urgent, 13.035 s stereo at 48 kHz, −26.9 LUFS, −7 dBTP, zero clipping, missing samples or sanitizer strikes. Inspected the spectrogram, left/right measurements and trigger times. No subjective listening claim.
+- check:sound passed 563 distinct reproducible PCM takes, 441.11 seconds. 776 model checks, 19 icon profiles, typecheck and check-ch6 passed.
+
