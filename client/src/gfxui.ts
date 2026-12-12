@@ -4,7 +4,7 @@
 // together. A live session is only left by the explicit reload button.
 import { rememberLobby } from './lobby';
 import * as pc from 'playcanvas';
-import { app, device, setRenderScale, AA_REQUESTED } from './presentation';
+import { app, device, sceneSamples, setRenderScale, AA_REQUESTED } from './presentation';
 import {
   SCALES,
   comfort,
@@ -98,8 +98,8 @@ export function initGraphicsUi(
 
   /** What the next load will use; AA_REQUESTED is what this one is using. */
   let aaNext = AA_REQUESTED;
-  /** The browser cannot multisample the backbuffer (the engine turns it off on some), so the switch would do nothing. */
-  const aaUnsupported = AA_REQUESTED && device.samples <= 1;
+  /** The browser cannot multisample the scene (the engine turns it off on some), so the switch would do nothing. */
+  const aaUnsupported = AA_REQUESTED && sceneSamples <= 1;
   const panels: Panel[] = [];
 
   const sync = (): void => {

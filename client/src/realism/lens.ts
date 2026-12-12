@@ -4,7 +4,7 @@
 import * as pc from 'playcanvas';
 import { WIDTH, HEIGHT, residue } from './meniscus';
 import { condition, runoff, impairment } from './distress';
-import { shadows } from '../gfx';
+import { sceneSamples, shadows } from '../gfx';
 import { volume, integrate } from './veil';
 import { tide } from './tide';
 
@@ -353,7 +353,7 @@ export function installLens(
     return new pc.RenderTarget({
       colorBuffer: image(name, w, h),
       depthBuffer: depth ? image('World depth', w, h, true) : undefined,
-      samples: depth ? d.samples : 1,
+      samples: depth ? sceneSamples : 1,
       depth,
     });
   };

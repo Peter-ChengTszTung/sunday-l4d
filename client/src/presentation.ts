@@ -20,4 +20,6 @@ export const {
   setNearShrink,
   prewarmShaders,
 } = view.graphics;
+export const sceneSamples =
+  'sceneSamples' in view.graphics ? view.graphics.sceneSamples : device.samples;
 document.documentElement.dataset.presentation = presentation;

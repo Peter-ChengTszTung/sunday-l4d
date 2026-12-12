@@ -153,6 +153,7 @@ export async function benchmark(
   study = false,
   travel = false,
   injury = false,
+  depthOrder = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -173,7 +174,8 @@ export async function benchmark(
    const ext=gl.getExtension('WEBGL_debug_renderer_info');
    const files=performance.getEntriesByType('resource').filter(it=>it.name.startsWith(location.origin+'/'));
    return {menu,enter,play,readyMs:menu,playMs:play-enter,long,origin:location.origin,
-     presentation:g.presentation,chapter:g.level.def.id,screen:[d.width,d.height],samples:d.samples,
+     presentation:g.presentation,chapter:g.level.def.id,screen:[d.width,d.height],
+     samples:g.camera.camera.renderTarget?.samples??d.samples,backBuffer:d.samples,
      renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
      modules:files.map(f=>new URL(f.name).pathname),
      requestedBytes:files.reduce((s,f)=>s+f.transferSize,0)};
@@ -288,6 +290,25 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
+    if (depthOrder) {
+      assert.equal(mode, 'realistic');
+      // Compare the same posed bodies and world while changing just the
+      // position of the colourless prepass within the opaque bucket order.
+      await p.call('q.frozen=true;');
+      for (const [name, bucket] of [
+        ['afterA', 191],
+        ['earlyA', 251],
+        ['earlyB', 251],
+        ['afterB', 191],
+      ] as const) {
+        await p.call(`const h=g.hordeView();let draws=0;
+        for(const group of h.looks.values())for(const band of [group.near,group.middle]){
+          if(band?.pre){band.pre.drawBucket=${bucket};draws+=band.pre.instancingCount;}
+        }
+        if(!draws)throw Error('no active depth groups');`);
+        await log(await sample(p, name, 107, 14));
+      }
+    }
     if (study) {
       // Same camera and articulated poses for each mesh budget. The room
       // continues to send snapshots, but hold the local animation clock.

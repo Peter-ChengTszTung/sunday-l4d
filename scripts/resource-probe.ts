@@ -3,8 +3,32 @@
 // buffers. A requested byte counter alone can count never-uploaded streams.
 export const resources = `
 window.allocations={};
+// Track the storage dimensions requested by the engine. Renderbuffers
+// are absent from PlayCanvas' texture counters. No JS references to the
+// underlying objects survive a delete or block GC.
+const renderbuffers=new Map();
 {
   const gl=WebGL2RenderingContext.prototype;
+  const ids=new WeakMap(),bound=new WeakMap();
+  let serial=0;
+  const bind=gl.bindRenderbuffer;
+  gl.bindRenderbuffer=function(target,buffer){
+    bound.set(this,buffer);
+    return bind.call(this,target,buffer);
+  };
+  for(const key of ['renderbufferStorage','renderbufferStorageMultisample']){
+    const storage=gl[key];
+    gl[key]=function(...args){
+      const result=storage.apply(this,args);
+      const buffer=bound.get(this);
+      if(!buffer)return result;
+      const [format,width,height]=args.slice(-3), samples=Math.max(1,args.length===5?args[1]:1);
+      let id=ids.get(buffer);
+      if(!id)ids.set(buffer,id=++serial);
+      renderbuffers.set(id,{format,width,height,samples});
+      return result;
+    };
+  }
   for(const k of ['Texture','Buffer','Framebuffer','Renderbuffer','VertexArray','Program','Shader','Sampler','Query']){
     const objects=new WeakSet();
     const name='create'+k,old=gl[name];
@@ -17,6 +41,10 @@ window.allocations={};
     };
     gl[remove]=function(value){
       if(value&&objects.delete(value))allocations[k]--;
+      if(k==='Renderbuffer'&&value){
+        renderbuffers.delete(ids.get(value));
+        if(bound.get(this)===value)bound.delete(this);
+      }
       return drop.call(this,value);
     }
   }
@@ -35,7 +63,7 @@ window.census=()=>{
     const k=t.name||'unnamed';
     tex[k]=(tex[k]??0)+t.gpuSize;
   }
-  return {allocations, buffers:d.buffers.size,totals,textures:d.textures.size,tex,
+  return {allocations, storage:[...renderbuffers.values()], buffers:d.buffers.size,totals,textures:d.textures.size,tex,
           elements:document.getElementsByTagName('*').length,
           engine:{...d._vram},views:engine.root.find(e=>e.camera).length};
 };

@@ -20,9 +20,21 @@ export const INK = 0x1a1226;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 /** Anti-aliasing (4x MSAA) asked for at start-up: the sample count is fixed when the device is created, so a change needs a reload. */
 export const AA_REQUESTED = antialias();
+// When both cameras use the lens, only two full-screen triangles reach
+// the browser's framebuffer. Their inputs have already been multisampled
+// and resolved. A third 4x colour and depth pair here just repeats that
+// work. Keep the engine's backbuffer policy on the direct-render paths
+// and on Firefox, where some drivers require its capability blacklist.
+const flags = new URLSearchParams(location.search);
+const composite =
+  !['0', 'low'].includes(flags.get('post') || '') &&
+  flags.get('focus') !== '0' &&
+  flags.get('resolve') !== 'full' &&
+  (typeof matchMedia === 'undefined' || !matchMedia('(pointer: coarse)').matches) &&
+  pc.platform.browserName !== 'firefox';
 export const app = new pc.Application(canvas, {
   graphicsDeviceOptions: {
-    antialias: AA_REQUESTED,
+    antialias: AA_REQUESTED && !composite,
     alpha: false,
     powerPreference: 'high-performance',
   },
@@ -46,6 +58,7 @@ window.addEventListener('resize', () => app.resizeCanvas());
 // Longest step any update sees (after a hitch or a background tab), so nothing tunnels or overshoots.
 app.maxDeltaTime = 0.05;
 export const device = app.graphicsDevice;
+export const sceneSamples = composite && AA_REQUESTED ? device.maxSamples : device.samples;
 
 export const WORLD = app.scene.layers.getLayerByName('World')!.id;
 export const shadows = new Shadows(app);
@@ -79,13 +92,13 @@ export const rgb = (c: number): [number, number, number] => [
  * bucket first, then the newer material, then the newer mesh (check with `npm run check:order`).
  *
  *   bucket      tie  what                                                             material
+ *   HORDE_DEPTH 251 < crowd cover with a positive depth bias and no colour writes    hordeSurface
  *   ITEM   250  <=   guns in hands, pick-up models, mounted guns (ink in the mesh)    toonInkMat
  *   SOLID  240  <=   walls, props, slab edges, stairs, clutter: the big occluders     toonMat
  *   DOOR   230  <    doors                                                            a chapter's makeToon
  *   GOO_INK 220 <    the ink hull of a goo glob                                       outlineMat
  *   CHAR   210  <    survivors, and zombies drawn one by one                          toonPartsMat
  *   CHAR_INK 200 <   their ink hulls                                                  outlinePartsMat
- *   HORDE_DEPTH 191 < near and middle crowd occlusion, no colour writes               hordeSurface
  *   HORDE  190  <    the instanced horde                                              hordeToonMat
  *   HORDE_INK 180 <  its ink hulls                                                    hordeInkMat
  *   FLOOR  170  <    ground and upper floors (the anisotropic texture)                toonTexMat
@@ -124,13 +137,13 @@ export const rgb = (c: number): [number, number, number] => [
  * Blended draws are sorted back to front by the engine and must stay on the default bucket.
  */
 export const DRAW = {
+  HORDE_DEPTH: 251,
   ITEM: 250,
   SOLID: 240,
   DOOR: 230,
   GOO_INK: 220,
   CHAR: 210,
   CHAR_INK: 200,
-  HORDE_DEPTH: 191,
   HORDE: 190,
   HORDE_INK: 180,
   FLOOR: 170,

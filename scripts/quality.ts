@@ -77,7 +77,7 @@ window.bench=()=>{
  const options=[...select.options];
  return {
   presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
-  cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:d.samples>1,
+  cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:(engine.root.findByName('camera')?.camera?.renderTarget?.samples??d.samples)>1,
   worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,sockets:e.connections.length,connected:e.connections.some(s=>s.readyState===1),
   js:performance.memory?.usedJSHeapSize,vram:d._vram.tex+d._vram.vb+d._vram.ib,ms:performance.now(),entry:performance.timeOrigin,
   loaded,prohibited,resources:modules.reduce((a,b)=>a+b.encodedBodySize,0),draft:form(),summary:document.querySelector('#pausegfx .gfxnote[role=status]').textContent
