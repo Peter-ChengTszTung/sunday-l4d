@@ -238,8 +238,10 @@ export type Placement = {
   berth?: Route;
   link?: (v: Link) => void;
   lamp?: readonly [number, number];
-  /** Local nozzle, with direction toward the second point. */
-  exhaust?: readonly [V, V];
+  /** Local jets, each aimed toward its second point. */
+  jets?: [from: V, to: V, lift?: number][];
+  /** A steady halo takes an intensity. Without one, the lamp flashes. */
+  fixtures?: [center: V, diameter: number, color: number, intensity?: number][];
   height?: number;
   dressing?: string;
   x: number;

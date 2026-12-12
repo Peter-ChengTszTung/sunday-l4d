@@ -65,9 +65,13 @@ import { engines, roundhouse } from './colliery';
 import { switches, switchPaint, interlocks } from './switchgear';
 import { pipelines, counters, valves, loader } from './piping';
 import { ignition, morningBell, signalBox, leverFrames, bells } from './signalbox';
+import { standby, backup, powerSet, sump } from './standby';
+import { airHandlers, climate } from './climate';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    climate(p) ||
+    standby(p) ||
     signalBox(p) ||
     pipelines(p) ||
     interlocks(p) ||
@@ -130,6 +134,12 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...airHandlers.map((b, i) =>
+    view(b, 0x858984, [3.914, 6.666, 7.91, 9.16][i], 0.809, 0.514, 0.61),
+  ),
+  view(backup, 0x425962, 3.383, 0.511, 0.426, 0.511),
+  view(powerSet.complete, 0xb78737, 3.746, 0.816, 0.571, 0.289),
+  view(sump.complete, 0x346867, 3.811, 0.746, 0.592, 0.435),
   view(bells, 0x405864, 4.284, 1.076, 0.289, 0.159),
   ...leverFrames.map((b) => view(b, 0x475456, 4.53, 1.01, 0.416, 0.313)),
   view(ignition.complete, 0x426c68, 3.47, 0.967, 0.329, 0.176),

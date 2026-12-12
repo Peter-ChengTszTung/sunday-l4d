@@ -862,26 +862,28 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const fog0 = fogSources.length;
     const claimed = setPiece(place);
     if (claimed) {
-      if (place.exhaust) {
-        const a = place.yaw;
+      if (place.jets || place.fixtures || place.lamp) {
+        const a = place.yaw,
+          sn = Math.sin(a),
+          cs = Math.cos(a);
         const point = ([x, y, z]: [number, number, number]) =>
-          new pc.Vec3(
-            cx + x * Math.cos(a) + z * Math.sin(a),
-            place.y + y,
-            cz + z * Math.cos(a) - x * Math.sin(a),
-          );
-        const [from, to] = place.exhaust;
-        const m = point(from),
-          v = point(to).sub(m).normalize();
-        fogSources.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise: 0 });
-      }
-      if (place.lamp) {
-        const [x, z] = place.lamp,
-          a = place.yaw;
-        lightFoot.set(address, [
-          cx + x * Math.cos(a) + z * Math.sin(a),
-          cz + z * Math.cos(a) - x * Math.sin(a),
-        ]);
+          new pc.Vec3(cx + x * cs + z * sn, place.y + y, cz + z * cs - x * sn);
+        if (place.jets)
+          for (const [from, to, rise = 6] of place.jets) {
+            const m = point(from),
+              v = point(to).sub(m).normalize();
+            fogSources.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise });
+          }
+        if (place.fixtures)
+          for (const [at, d, rgb, intensity] of place.fixtures) {
+            const { x, y, z } = point(at);
+            if (intensity === undefined) lookKit.blink(x, y, z, d, rgb);
+            else lookKit.halo?.(x, y, z, d, rgb, intensity);
+          }
+        if (place.lamp) {
+          const v = point([place.lamp[0], 0, place.lamp[1]]);
+          lightFoot.set(address, [v.x, v.z]);
+        }
       }
       if (fog0 === fogSources.length) return;
     }
@@ -901,9 +903,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       const isBlueprint = p.look?.endsWith('_kit');
       for (let i = fog0; i < fogSources.length; i++) {
         const cap = roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6;
-        fogSources[i].rise = isBlueprint
-          ? Math.min(fogSources[i].rise, cap)
-          : Math.min(p.look === 'leak' ? 1.8 : 99, cap);
+        fogSources[i].rise =
+          claimed || isBlueprint
+            ? Math.min(fogSources[i].rise, cap)
+            : Math.min(p.look === 'leak' ? 1.8 : 99, cap);
       }
       return;
     }
@@ -1204,12 +1207,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         b.add(cube, col ?? 0xf2c14e, at(trs(0, 0.7, 0, 0, 0, 0, 1.6, 1.4, 1.3)));
         b.add(cube, 0x2b2540, at(trs(0, 0.85, -0.66, 0, 0, 0, 1.0, 0.6, 0.04)), 'none');
         b.add(cyl, 0x5a5670, at(trs(0.5, 1.6, 0.3, 0, 0, 0, 0.12, 0.5, 0.12)), 'smooth');
-        break;
-      case 'battery':
-        b.add(cube, 0x3b3a66, at(trs(0, 0.55, 0, 0, 0, 0, 1.4, 1.1, 1.0)));
-        b.add(cyl, 0xff6b6b, at(trs(-0.35, 1.2, 0, 0, 0, 0, 0.12, 0.2, 0.12)), 'none');
-        b.add(cyl, 0x2b2540, at(trs(0.35, 1.2, 0, 0, 0, 0, 0.12, 0.2, 0.12)), 'none');
-        b.add(cube, 0xffd43b, at(trs(0, 0.7, -0.51, 0, 0, 0, 0.8, 0.25, 0.02)), 'none');
         break;
       case 'tank': {
         const c = col ?? 0xc9a8ff;

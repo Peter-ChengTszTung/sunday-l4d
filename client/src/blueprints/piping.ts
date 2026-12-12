@@ -994,11 +994,7 @@ export function pipelines(a: Placement) {
   if (p.type === 'valve') {
     const leak = p.look === 'leak',
       fill = p.look === 'filler';
-    if (leak)
-      a.exhaust = [
-        [0.162, 0.803, 0.401],
-        [0.436, 1.73, 0.734],
-      ];
+    if (leak) a.jets = [[[0.162, 0.803, 0.401], [0.436, 1.73, 0.734], 1.8]];
     a.lamp = [0.518, -0.389];
     const rgb = fill ? 0x9e3823 : mixPaint(p.color ?? (leak ? 0x786383 : 0x42615e), 0x69706b, 0.43);
     mount(a, fill ? loader : valves[+leak], rgb);

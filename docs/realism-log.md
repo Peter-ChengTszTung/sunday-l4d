@@ -484,3 +484,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Framed the shuttle and float ignition key, Morning Bell lever and stand, ship's bell, and six numbered five-lever banks. Stations are assembled in 2 m bays to fit four, eight or twelve metres. Switched the first chapter starter to the side where players approach the shuttle. No collision or objective edits.
 - Viewed box0, box1, keys1, box3 and tenders, including the back of the shuttle and contrast in two signal rooms. The shuttle shell's dashboard and glass still need a pass. Fixed a generator name clash before recapturing. Typecheck, 713 models, 61 control sweeps, 4,106 real placements passed.
 
+
+## 11:50 UTC · Emergency supply and rooftop plant
+
+- Replaced 15 block generators, the battery racks and the tunnel pump. Wired the cap and drain wheel to the actual objective state, retaining the amber beacon. Local fixtures and nozzle positions transform with the full placement yaw. Rebuilt 17 roof units in four sizes using the animated rotor, guard cage, disconnect box and formed return duct.
+- Inspected power0, standby1, cabinets, duct1 and ductMotion at three fixed times. Typecheck, 5,014 stepped control poses, 720 models, 4,143 placement checks. Level-view sequences keep the camera fixed to separate blade motion from movement.
+
