@@ -13,18 +13,7 @@ import {
   type Prop,
   type Deco,
 } from '../../shared/level';
-import {
-  type Geo,
-  box,
-  sphere,
-  cylinder,
-  ring,
-  make,
-  merge,
-  trs,
-  toMesh,
-  inflateSmooth,
-} from './geo';
+import { type Geo, box, sphere, cylinder, make, merge, trs, toMesh, inflateSmooth } from './geo';
 import {
   app,
   device,
@@ -54,6 +43,7 @@ import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
+import { markerLight, padArt } from './blueprints/landing';
 import { arrange, surfaceModel } from './blueprints/surfaces';
 import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
@@ -2028,22 +2018,13 @@ export function buildWorld(L: Level): World {
       case 'helipad': {
         // A painted landing circle `w` across with a block H, and perimeter lights alternating green and amber.
         const R = w / 2;
-        b.raw(make(ring(R - 0.4, R, 48), 0xf4f4ff, f(trs(0, 0.02, 0))));
-        for (const sx of [-1, 1])
-          b.add(
-            cube,
-            0xf4f4ff,
-            f(trs(sx * R * 0.26, 0.012, 0, 0, 0, 0, R * 0.13, 0.024, R * 0.9)),
-            'none',
-          );
-        b.add(cube, 0xf4f4ff, f(trs(0, 0.011, 0, 0, 0, 0, R * 0.38, 0.022, R * 0.13)), 'none');
+        stock.place(surfaceModel(padArt()), f(trs(0, 0, 0, 0, 0, 0, w / 10, 1, w / 10)));
         for (let i = 0, n = 12; i < n; i++) {
           const a = (i / n) * Math.PI * 2,
             x = Math.sin(a) * (R + 0.6),
             z = Math.cos(a) * (R + 0.6),
             c = i % 2 ? 0xffd43b : 0x63e6be;
-          b.add(cyl, 0x2b2540, f(trs(x, 0.06, z, 0, 0, 0, 0.14, 0.12, 0.14)), 'none');
-          glow(ball, c, trs(x, 0.16, z, 0, 0, 0, 0.09));
+          stock.place(surfaceModel(markerLight(i % 2 === 0)), f(trs(x, 0, z, 0, a, 0)));
           halo(x, 0.2, z, 0.9, c, 0.5);
         }
         break;

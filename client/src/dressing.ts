@@ -2929,6 +2929,11 @@ export function buildDressing(
       mask[tz * W + tx] |= d.kind === 'trail' ? NO_FLOOR : NO_FLOOR | NO_WALL;
       if (!onWall) stamp(d.x / T, d.z / T, d.kind === 'trail' ? 0.8 : 1.1, NO_FLOOR);
     }
+    // Leave the full radius of the landing lights clear of loose roof
+    // furniture, even where a quest only marks its central approach.
+    for (const d of def.decos)
+      if (d.kind === 'helipad' && onGround(d))
+        stamp(d.x / T, d.z / T, ((d.w ?? 2) * 0.5 + 1.93) / T, NO_PLANT | NO_FLOOR | NO_PAINT);
     const last = def.steps[def.steps.length - 1];
     // Upstairs, every place the quest sends the team to (a helipad, a holdout deck) stays clear of rooftop plant.
     if (upper)

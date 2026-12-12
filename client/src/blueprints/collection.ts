@@ -22,6 +22,7 @@ import { copse, thicket, patches } from './woodland';
 import { coverPlants } from './turf';
 import { stones, gravel, outcrop, strata, ledge } from './geology';
 import { woodlandFloor, floorLitter } from './strand';
+import { markerLight, padArt } from './landing';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -60,6 +61,9 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(padArt(), 0xffffff, 17, 0.07, 0.18, 0.74),
+  view(markerLight(false), 0xffffff, 1.32, 0.108, 0.32, 0.38),
+  view(markerLight(true), 0xffffff, 1.32, 0.108, 0.32, 0.38),
   ...[...woodlandFloor, ...floorLitter].map((b, i) =>
     view(b, 0xffffff, 1.75, i < 4 ? 0.23 : 0.06, 0.657, i < 4 ? 0.34 : 0.62),
   ),

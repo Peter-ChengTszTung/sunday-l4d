@@ -21,6 +21,7 @@ import {
   type V3,
 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
+import { M as Finish } from './realism/forge';
 import { surfaceShader } from './realism/lighting';
 import { waterFragment } from './realism/tide';
 import { t } from './i18n';
@@ -1126,7 +1127,10 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           ],
         );
       }
-      if (g.idx.length) batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
+      if (g.idx.length) {
+        g.finish = Array(g.pos.length / 3).fill(Finish.marking);
+        batchFor((x + 0.5) * T, (z + 0.5) * T).raw(g);
+      }
     }
 
   // ------------------------------------------------- floor lettering and guide arrows

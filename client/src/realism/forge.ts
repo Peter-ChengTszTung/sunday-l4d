@@ -62,6 +62,7 @@ export const M = {
   rock: 62,
   culm: 63,
   spray: 64, // 64..79 identify the sixteen leaf and grass masks
+  marking: 80,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

@@ -271,6 +271,16 @@ export const finishes = /* glsl */ `
         slope+=vec2(.31*(pleat.r-.5),(.671*(edge.g-.5)+.781*(pleat.g-.5)+fold*.117)*vis+.34*ridge);
         coat=.447;rough=.267+.197*(pleat.r-.5)+.17*edge.b-.051*ridge;
         strength=.64;dirt*=.471;
+      }else if(tag==${M.marking}.){
+        // Aggregate breaks through old traffic paint under repeated wear.
+        vec4 scar=texture2D(uWeather,plane*vec2(.127,.189)+patina.rb*.056);
+        vec4 sand=texture2D(uAggregate,plane*1.838);
+        float dragged=smoothstep(.38,.57,.39*scar.g+.27*stains.g+.2*grit.b+.14*sand.b);
+        float tear=min(1.,patina.b*1.29+stains.b*1.27);
+        float loss=smoothstep(.688,.895,.59*dragged+.28*sand.b+.46*tear+.27*(fine.b-.47));
+        vec3 sub=vec3(.174,.162,.151)*(.62+.87*stains.a);
+        dye=mix(dye*(.956+.24*age+.226*(sand.b-.5)),sub,.047+.776*loss);
+        rough=.65+.23*loss;strength=1.071;dirt*=.58;
       }else if(tag==${M.rock}.){
         ${lithology}
       }else if(tag==${M.leaf}.){

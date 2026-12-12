@@ -254,3 +254,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced 120 straight mountain segments with four eroded terrain strips rasterised onto a cylindrical 4,096 × 288 relief map in roughly 100 ms in Node. The map supplies normals, coverage and distance, relit in the sky material alongside the weather layers. Added three rings of city geometry and filtered windows on the night route. Nine lantern bands, returns, communication mast and the secondary towers preserve the narrative bearing of the pink headquarters in the mist. Two cloud layers drift over the sun and moon. Sky follows the viewer, so there is no long-range parallax on these buildings.
 - Inspected beyond-0 to 6. Reduced the fine terrain gradient after an icy first pass. Rebalanced distance haze on the slopes. Ground and rooftop views showed the skyline through the rain. The high overview shows Nine-Tier Tower, the ferry camera showed a very bare last shelter interior, and the mooring shot hit the shutter. Latter two are unsuitable for a tower gallery. Beyond-5 12-shot inspection was 59.42–60.16 fps, GPU 5.01–9.77 ms. Typecheck, dressing and the expanded vegetation tests passed, including atlas seam, projection and nine-tier checks.
 
+
+## 07:43 UTC · Landing pad
+
+- Added gasketed rooftop marker lights, bolted plinths, connecting cable, mooring eyes and aged paint. Reused the aggregate wear response on the long straight asphalt dashes. Compared airside-1 and airside-2. Moved the rooftop decoration mask clear of all twelve lights after an equipment cabinet appeared inside the ring. Reduced the erosion on the H and perimeter lines so they remain readable from above and the entrance. Airside-2 59.88–60.13 fps on 30-frame samples.
+
