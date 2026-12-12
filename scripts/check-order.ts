@@ -104,7 +104,7 @@ fx.rope(at, { x: 1, y: 1, z: 1 });
 fx.aimArc([0, 1, 0, 1, 1, 1, 2, 1, 2]);
 fx.burst(at, 0xffffff, 3, 1, 0.2, true);
 fx.burst(at, 0xffffff, 3, 1, 0.2);
-fx.update(0.016, new pc.Quat());
+fx.update(0.016, new pc.Quat(), at);
 // The characters' own meshes: their material tests "less" now, so within one a tie goes to the first triangle.
 {
   const looks = [

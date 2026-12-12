@@ -122,7 +122,11 @@ try {
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
  `);
-  if (args.includes('--mirror')) {
+  if (opt('encounter')) {
+    const { encounter } = await import('./encounter');
+    await enter('/?debug&testroom', 'window.__test && __game.state().inGame');
+    await encounter(page, capture, next, opt('encounter'));
+  } else if (args.includes('--mirror')) {
     await enter('/?debug&calm&god&ch=7', 'window.__game');
     await page.eval(
       `document.getElementById('priv').checked=true;document.getElementById('play').click()`,

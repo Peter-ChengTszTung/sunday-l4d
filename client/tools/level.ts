@@ -1063,7 +1063,7 @@ app.on('update', (dt: number) => {
   world.update(time, dt, x, y, z, drawAll, camera);
   traps.update(time, dt, x, y, z);
   pieces.update(time, dt, step, false);
-  fx.update(dt, rot);
+  fx.update(dt, rot, camera.getPosition());
 
   const lv = shownStorey();
   map.lv = lv;

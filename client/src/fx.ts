@@ -1,9 +1,12 @@
 import { DROOLER, FIRE } from '../../shared/constants';
-// Pooled comic-book effects: tracers, star bursts, goo blobs and poof clouds.
-// Particles shrink instead of fading so they stay opaque and cel-flat.
+// World FX. A depth-sorted layer handles optical effects and surface marks.
+// Tumbled solids use the opaque instancing path, all lights are shared.
+import { A, AIR_LIMIT, Suspension } from './realism/suspension';
+import { makeAerosol } from './realism/aerosol';
 import * as pc from 'playcanvas';
-import { type Geo, box, sphere, ring, make, merge, toMesh, trs } from './geo';
+import { box, sphere, ring, make, merge, toMesh, trs } from './geo';
 import {
+  setHeat,
   app,
   device,
   DRAW,
@@ -83,7 +86,6 @@ interface Glob {
 }
 /** `y`: the floor height it lies on. */
 interface Puddle {
-  ent: pc.Entity;
   id: number;
   x: number;
   y: number;
@@ -91,11 +93,8 @@ interface Puddle {
   r: number;
   age: number;
   life: number;
-  bub: number;
 }
-/** A firebomb's burning patch: scorch disc plus a steady stream of flame blobs. `snd`: seconds to the next crackle. */
 interface Flame {
-  ent: pc.Entity;
   id: number;
   x: number;
   y: number;
@@ -157,45 +156,9 @@ const _q = new pc.Quat(),
   _scl = new pc.Vec3(),
   _m = new pc.Mat4();
 const _p: P3 = { x: 0, y: 0, z: 0 };
-export const GOO = 0x8cf07a,
-  GOO_DARK = 0x3a8f52;
-// Unit-radius puddle: a dark rim around a bright pool with a few highlight spots, one mesh.
-// These floor decals are see-through (COAT) and up to 3.6 m across, so under your feet they fill the view, and
-// each coat laid over another is a second blend of every pixel. They used to be a whole rim-coloured disc with
-// the pool laid over it: two coats nearly everywhere. Now the rim is only the band that shows, and the pool is
-// one coat that comes out the same colour as the two did (`over`).
-const COAT = 0.82,
-  COAT2 = 1 - (1 - COAT) * (1 - COAT);
-/** The colour that, drawn once at opacity COAT2, gives what `top` at COAT over `under` at COAT gave. */
-function over(top: number, under: number): number {
-  const ch = (s: number) =>
-    Math.round((COAT * ((top >> s) & 255) + COAT * (1 - COAT) * ((under >> s) & 255)) / COAT2);
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-/** A decal mesh from [geometry, opacity] parts, drawn with `decalMat` (the opacity rides in the vertex colour's alpha). */
-function decal(parts: [Geo, number][]): pc.Mesh {
-  const alpha: number[] = [];
-  for (const [g, a] of parts)
-    for (let i = 0; i < g.pos.length / 3; i++) alpha.push(Math.round(a * 255));
-  return toMesh(device, merge(parts.map(([g]) => g)), true, alpha);
-}
-const decalMat = makeUnlit({ blend: 'normal', vertexAlpha: true });
-const PUDDLE_MESH = decal([
-  [make(ring(0.86, 1, 28), GOO_DARK, trs(0, 0.004, 0)), COAT],
-  [make(ring(0, 0.86, 28), over(GOO, GOO_DARK), trs(0, 0.004, 0)), COAT2],
-  [make(ring(0, 0.16, 12), 0xe6ffd0, trs(-0.35, 0.008, -0.2)), COAT],
-  [make(ring(0, 0.09, 10), 0xe6ffd0, trs(0.3, 0.008, 0.32)), COAT],
-  [make(ring(0, 0.12, 10), 0xc8ffb0, trs(0.15, 0.008, -0.45)), COAT],
-]);
-/** The throw preview's landing ring. */
-const puddleMat = makeUnlit({ alpha: COAT, blend: 'normal' });
-// Scorch mark under a fire: a dark disc with a glowing rim.
-const SCORCH_MESH = decal([
-  [make(ring(0.9, 1, 28), 0xff922b, trs(0, 0.004, 0)), COAT],
-  [make(ring(0, 0.9, 28), over(0x3a1f1a, 0xff922b), trs(0, 0.004, 0)), COAT2],
-  [make(ring(0, 0.45, 20), 0x1a1226, trs(0.1, 0.008, -0.05)), COAT],
-]);
-const FLAME_COLORS = [0xff5a1f, 0xff922b, 0xffd43b, 0xfff1a8];
+export const GOO = 0xaac759,
+  GOO_DARK = 0x5c722f;
+const puddleMat = makeUnlit({ alpha: 0.82, blend: 'normal' });
 const ROPE_COLORS = [0xff8fab, 0xfff5f5];
 const ropeMats = ROPE_COLORS.map((color) => drawAs(DRAW.SPARK, makeUnlit({ color, fog: false })));
 // Throw preview: pale dashes and a ring where it lands.
@@ -203,6 +166,11 @@ const arcMat = drawAs(DRAW.SPARK, makeUnlit({ color: 0xfff1a8, fog: false }));
 const ARC_RING = toMesh(device, make(ring(0.78, 1, 28), 0xffd43b));
 
 export class FX {
+  readonly air = new Suspension();
+  private aerosol = makeAerosol(AIR_LIMIT);
+  stats() {
+    return this.air.stats();
+  }
   private stars = makePool(STAR_MESH, unlitInstMat, true);
   private blobs = makePool(BLOB_MESH, toonInstMat, false);
   // Boss effects (bosses.ts): feathers that drift down, and lines laid along their own motion. One draw each, none while empty.
@@ -215,10 +183,10 @@ export class FX {
   private puddles: Puddle[] = [];
   // Parked (disabled) goo entities, reused instead of being destroyed and rebuilt.
   private spareGlobs: pc.Entity[] = [];
-  private sparePuddles: pc.Entity[] = [];
+
   private shells: pc.Entity[] = [];
   private flames: Flame[] = [];
-  private spareScorch: pc.Entity[] = [];
+
   private rattles: Rattle[] = [];
   /** Snatcher scarves drawn this frame (see `rope`); `ropeN` of them are in use. */
   private ropes: pc.Entity[] = [];
@@ -238,7 +206,12 @@ export class FX {
    * Floor height at or below height y at (x, z) (set by main.ts), so particles bounce on the storey they
    * were spawned over. Unset: the ground (y = 0).
    */
-  groundAt: ((x: number, y: number, z: number) => number) | null = null;
+  set groundAt(fn: Suspension['groundAt']) {
+    this.air.groundAt = fn;
+  }
+  get groundAt() {
+    return this.air.groundAt;
+  }
 
   /** Drooler goo glob: flies the same arc the server simulates, from floor height y0 to y1. */
   glob(x0: number, z0: number, x1: number, z1: number, flight: number, y0 = 0, y1 = 0): void {
@@ -256,33 +229,20 @@ export class FX {
   /** A goo puddle on the floor at height y. */
   puddle(id: number, x: number, z: number, r: number, life: number, y = 0): void {
     // Same cap as the server, which drops its oldest puddle silently.
-    while (this.puddles.length >= DROOLER.maxPuddles) this.parkPuddle(this.puddles.shift()!);
-    let ent = this.sparePuddles.pop();
-    if (ent) ent.enabled = true;
-    else {
-      ent = meshEntity(PUDDLE_MESH, decalMat);
-      app.root.addChild(ent);
-    }
-    ent.setPosition(x, y + 0.035 + (id % 7) * 0.002, z); // tiny offset so overlapping puddles don't z-fight
-    ent.setLocalScale(0.01, 1, 0.01);
-    this.puddles.push({ ent, id, x, y, z, r, age: 0, life, bub: 0 });
+    while (this.puddles.length >= DROOLER.maxPuddles) this.puddles.shift();
+    this.puddles.push({ id, x, y, z, r, age: 0, life });
   }
   private parkGlob(g: Glob): void {
     g.ent.enabled = false;
     this.spareGlobs.push(g.ent);
   }
-  private parkPuddle(p: Puddle): void {
-    p.ent.enabled = false;
-    this.sparePuddles.push(p.ent);
-  }
-
   /** Remove every glob, puddle, fire and rattle (chapter reset). */
   clearGoo(): void {
     for (const g of this.globs) this.parkGlob(g);
-    for (const p of this.puddles) this.parkPuddle(p);
+    this.air.reset();
     this.globs.length = 0;
     this.puddles.length = 0;
-    for (const f of this.flames) this.parkFlame(f);
+
     this.flames.length = 0;
     for (const r of this.rattles) this.dropShell(r.ent);
     this.rattles.length = 0;
@@ -290,32 +250,16 @@ export class FX {
 
   /** A firebomb burst: a flash of flame, then a patch that burns for `life` seconds on the floor at height y. */
   fire(id: number, x: number, z: number, r: number, life: number, y = 0): void {
-    while (this.flames.length >= FIRE.max) this.parkFlame(this.flames.shift()!);
-    let ent = this.spareScorch.pop();
-    if (ent) ent.enabled = true;
-    else {
-      ent = meshEntity(SCORCH_MESH, decalMat);
-      app.root.addChild(ent);
-    }
-    ent.setPosition(x, y + 0.03 + (id % 7) * 0.002, z);
-    ent.setLocalScale(0.01, 1, 0.01);
-    this.flames.push({ ent, id, x, y, z, r, age: 0, life, snd: 0 });
-    _p.x = x;
-    _p.y = y + 0.3;
-    _p.z = z;
-    this.burst(_p, 0xff922b, 18, 7, 0.26);
-    this.burst(_p, 0xffd43b, 8, 5, 0.3, true, 0.4, 3);
-  }
-  private parkFlame(f: Flame): void {
-    f.ent.enabled = false;
-    this.spareScorch.push(f.ent);
+    while (this.flames.length >= FIRE.max) this.flames.shift();
+    this.flames.push({ id, x, y, z, r, age: 0, life, snd: 0 });
+    this.air.ignite({ x, y: y + 0.23, z }, 0.86, true);
   }
   removePuddle(id: number): P3 | null {
     const i = this.puddles.findIndex((p) => p.id === id);
     if (i < 0) return null;
     const p = this.puddles[i];
     const at = { x: p.x, y: p.y, z: p.z };
-    this.parkPuddle(p);
+
     this.puddles.splice(i, 1);
     return at;
   }
@@ -324,7 +268,7 @@ export class FX {
     if (i < 0) return null;
     const f = this.flames[i];
     const at = { x: f.x, y: f.y, z: f.z };
-    this.parkFlame(f);
+
     this.flames.splice(i, 1);
     return at;
   }
@@ -409,48 +353,11 @@ export class FX {
       const f = this.flames[i];
       f.age += dt;
       if (f.age >= f.life) {
-        this.parkFlame(f);
         this.flames.splice(i, 1);
         continue;
       }
-      const k = Math.min(1, f.age / 0.3) * Math.min(1, (f.life - f.age) / 1.2),
-        s = f.r * k;
-      f.ent.setLocalScale(Math.max(0.01, s), 1, Math.max(0.01, s));
-      // Flame tongues: blobs that rise, swell and pop, thinning out as the fire dies.
-      for (let n = Math.random() < dt * 34 * k ? (Math.random() < 0.4 ? 2 : 1) : 0; n > 0; n--) {
-        const a = Math.random() * Math.PI * 2,
-          d = Math.sqrt(Math.random()) * s * 0.92;
-        const c = FLAME_COLORS[(Math.random() * FLAME_COLORS.length) | 0];
-        this.spawn(
-          this.blobs,
-          c,
-          f.x + Math.cos(a) * d,
-          f.y + 0.1,
-          f.z + Math.sin(a) * d,
-          (Math.random() - 0.5) * 0.5,
-          1.6 + Math.random() * 1.6,
-          (Math.random() - 0.5) * 0.5,
-          0.2 + Math.random() * 0.18,
-          0.45 + Math.random() * 0.3,
-          -1.5,
-          0.9,
-        );
-      }
-      if (Math.random() < dt * 3 * k)
-        this.spawn(
-          this.blobs,
-          0x4a4458,
-          f.x + (Math.random() - 0.5) * s,
-          f.y + 1.2,
-          f.z + (Math.random() - 0.5) * s,
-          0,
-          1.2,
-          0,
-          0.3,
-          0.9,
-          -0.3,
-          1.5,
-        );
+      const k = Math.min(1, f.age / 0.3) * Math.min(1, (f.life - f.age) / 1.2);
+      this.air.burn(f, f.id, f.age, k, f.r, dt);
       if ((f.snd -= dt) <= 0) f.snd = this.onCrackle?.(f.x, f.y, f.z) ?? 1;
     }
     for (let i = this.rattles.length - 1; i >= 0; i--) {
@@ -519,38 +426,11 @@ export class FX {
       const p = this.puddles[i];
       p.age += dt;
       if (p.age >= p.life) {
-        this.parkPuddle(p);
         this.puddles.splice(i, 1);
         continue;
       }
-      // Spread out quickly, slosh a little, shrink away at the end.
       const k = Math.min(1, p.age / 0.4) * Math.min(1, (p.life - p.age) / 0.8);
-      const s = p.r * k * (1 + Math.sin(p.age * 3 + p.id) * 0.03);
-      p.ent.setLocalScale(
-        Math.max(0.01, s),
-        1,
-        Math.max(0.01, s * (1 + Math.sin(p.age * 2.3) * 0.03)),
-      );
-      p.bub -= dt;
-      if (p.bub <= 0) {
-        p.bub = 0.12 + Math.random() * 0.2;
-        const a = Math.random() * Math.PI * 2,
-          d = Math.sqrt(Math.random()) * s * 0.85;
-        this.spawn(
-          this.blobs,
-          Math.random() < 0.5 ? GOO : 0xd8ffc0,
-          p.x + Math.cos(a) * d,
-          p.y + 0.08,
-          p.z + Math.sin(a) * d,
-          0,
-          0.9,
-          0,
-          0.1 + Math.random() * 0.08,
-          0.5,
-          -0.4,
-          1.2,
-        );
-      }
+      this.air.spill(p, p.id, p.age, k, p.r, dt);
     }
   }
 
@@ -713,25 +593,8 @@ export class FX {
     if (p && p.life > 0) p.len = len;
   }
 
-  /** Cartoon dust cloud: blobs swell up and then pop away. */
   poof(pos: P3, color: number, n = 7, size = 0.32, dy = 0): void {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
-      this.spawn(
-        this.blobs,
-        color,
-        pos.x + Math.cos(a) * 0.15,
-        pos.y + dy + Math.random() * 0.5,
-        pos.z + Math.sin(a) * 0.15,
-        Math.cos(a) * 1.8,
-        0.8 + Math.random() * 1.2,
-        Math.sin(a) * 1.8,
-        size,
-        0.5 + Math.random() * 0.2,
-        -0.5,
-        1.4,
-      );
-    }
+    this.air.plume(pos, color, n, size, dy);
   }
 
   tracer(from: P3, to: P3, width = 0.03, color = 0xfff1a8): void {
@@ -842,15 +705,8 @@ export class FX {
     );
   }
 
-  /** Grenade boom: a white flash star, orange/yellow chunks, comic stars and a cream smoke ring. `power` < 1 = half-armed pop. */
   blast(pos: P3, power = 1): void {
-    const k = power < 1 ? 0.5 : 1;
-    this.spawn(this.stars, 0xffffff, pos.x, pos.y + 0.3, pos.z, 0, 0, 0, 2.2 * k, 0.13, 0);
-    this.spawn(this.stars, 0xffd43b, pos.x, pos.y + 0.3, pos.z, 0, 0, 0, 3.0 * k, 0.2, 0);
-    this.burst(pos, 0xff922b, Math.round(22 * k), 9 * k, 0.24);
-    this.burst(pos, 0xffd43b, Math.round(12 * k), 7 * k, 0.3, true, 0.5, 4);
-    this.poof(pos, 0xfff1c9, Math.round(12 * k), 0.6 * k);
-    this.poof(pos, 0x8f87a8, Math.round(7 * k), 0.45 * k, 0.6);
+    this.air.ignite(pos, power < 1 ? 0.5 : 1);
   }
 
   private step(pool: Pool, dt: number, camRot: pc.Quat): void {
@@ -925,9 +781,12 @@ export class FX {
   }
 
   /** `camRot` is the camera's world rotation, used to billboard the stars. */
-  update(dt: number, camRot: pc.Quat): void {
+  update(dt: number, camRot: pc.Quat, eye: P3): void {
     this.updateGoo(dt);
     this.updateFire(dt);
+    this.aerosol.upload(this.air.frame(dt, eye, this.aerosol.data));
+    const l = this.air.light;
+    setHeat(l.count, l.heat, l.emission);
     this.step(this.stars, dt, camRot);
     this.step(this.blobs, dt, camRot);
     this.step(this.feathers, dt, camRot);

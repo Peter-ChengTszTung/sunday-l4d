@@ -546,3 +546,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Mid-development review requested by the user. Keep all completed work and close this environmental pass. Baselines and research are in place. World materials, daylight and night lighting, characters, equipment, procedural models and campaign coverage are playable and will receive a gameplay-focused pass in Phase 9. Phase 6 combat, reactions, motion and camera feedback now take priority, followed by audio in Phase 7 and interface in Phase 8. Full visibility bake and populated profiling in Phase 10, multiplayer and regression audit in Phase 11 and final matched media with sound in Phase 12. Evidence already collected is developmental until repeated against the final build. Smaller props including loader0 and transit equipment return only after the major systems.
 - No remote git, merge, publish or deploy actions.
 
+
+## 12:56 UTC · Phase 6 · atmospheric combat effects
+
+- Added `review:realism -- fx0 --encounter=all` for 18 actual game frames from the private Testing Room with fixed update stepping, including two incoming server hazards. Saved the legacy effects (`fx0`) before replacing them. The scene still uses the old HUD, first-person motion and stars on direct hits.
+- `realism/soot.ts` traces optical depth through four turbulent volumes at startup. New premultiplied WebGL2 instancing in `aerosol.ts` and a bounded simulation in `suspension.ts` integrate hot gas, self-shaded plumes, pressure dust, sparks with shutter trails, burning pools and acid with the level light map. Four transient emitters at most can illuminate PBR materials.
+- Inspected `fx1` and `fx2` (blast,fire). Pulled back the overexposed initial gas and moved the flame bases up into irregular glowing embers after seeing a flat clip line. Typecheck and `check:effects` passed. The latter forced 14,573 particles through a capped pool while keeping all 3 fires and 5 acid patches legible in the instance stream. M3 Pro Node baked soot in ~48 ms. Final browser performance measurements still pending.
+- Light spill is local and height-limited but these extra sources have no shadow maps. Smoke uses advancing projections and cannot represent arbitrary volumetric intersections.
+

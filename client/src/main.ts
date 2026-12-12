@@ -4667,7 +4667,7 @@ app.on('update', (dt: number) => {
   traps.update(time, dt, cam.x, cam.y, cam.z);
   pieces.update(time, dt, step, inGame && holdout >= 0, qx);
   listen(dt);
-  fx.update(dt, cam.rot);
+  fx.update(dt, cam.rot, cam);
   way.update(dt);
 });
 app.start();

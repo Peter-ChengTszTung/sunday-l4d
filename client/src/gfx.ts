@@ -743,7 +743,9 @@ unlitInstMat.cull = pc.CULLFACE_NONE;
 unlitInstMat.update();
 drawAs(DRAW.SPARK, unlitInstMat);
 /** Debug (`__game.nearFx(false)`): turn the close-to-the-eye shrink of particles off and on, to compare. */
+device.scope.resolve('uCapDust').setValue(1);
 export function setNearShrink(on: boolean): void {
+  device.scope.resolve('uCapDust').setValue(on ? 1 : 0);
   toonInstMat.setParameter('uNear', on ? NEAR_PUFF : NEAR_OFF);
   unlitInstMat.setParameter('uNear', on ? NEAR_SPARK : NEAR_OFF);
 }
@@ -807,6 +809,15 @@ const torchPos = new Float32Array([0, -100, 0]),
 sTorchPos.setValue(torchPos);
 sTorchDir.setValue(torchDir);
 sTorchOn.setValue(0);
+const sHeat = scope.resolve('uHeat[0]'),
+  sRadiance = scope.resolve('uEmission[0]'),
+  sHeatCount = scope.resolve('uHeatCount');
+export function setHeat(count: number, heat: Float32Array, emission: Float32Array) {
+  sHeatCount.setValue(count);
+  sHeat.setValue(heat);
+  sRadiance.setValue(emission);
+}
+setHeat(0, new Float32Array(16), new Float32Array(16));
 const sMateTorch = scope.resolve('uMateTorch[0]'),
   sMateDir = scope.resolve('uMateDir[0]'),
   sMateCount = scope.resolve('uMateCount');
