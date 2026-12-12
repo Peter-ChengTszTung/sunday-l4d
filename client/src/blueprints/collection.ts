@@ -60,9 +60,11 @@ import { dividers, precast, bundled, balusters, particular } from './barricades'
 import { separation, panes } from './glazing';
 import { shark, skate, school, branching, environments, outcrops } from './shoal';
 import { silos, storage, diameters } from './reservoirs';
+import { lines, cisterns, liquids } from './cisterns';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    liquids(p) ||
     storage(p) ||
     branching(p) ||
     separation(p) ||
@@ -120,6 +122,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...cisterns.map((bp, i) =>
+    view(
+      bp,
+      [0x81827b, 0x8e9291, 0x7e7f87, 0xcdc7d4, 0xcdc7d4, 0x9585be, 0xe6dec7][i],
+      lines[i][1] * 1.076,
+      1.921,
+      1.167,
+      0.179,
+    ),
+  ),
   ...silos.map((bp, i) =>
     view(
       bp,

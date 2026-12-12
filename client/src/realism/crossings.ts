@@ -82,10 +82,13 @@ function obstruction(ctx: Stage, r: Route) {
       : undefined;
   const body = display(ctx, frame, f.g, paint, id);
   const deg = 180 / PI;
-  const bearing = yaw * deg;
+  // Meadow's tractor backs across the fallen barriers. Its coupling
+  // must face the disconnected trailer, with the cab facing away.
+  const reverse = id === 'tanker';
+  const bearing = yaw * deg + (reverse ? 180 : 0);
   const place = (p: number) => {
     const k = ease(p),
-      distance = hypot(dx, dz) * k;
+      distance = hypot(dx, dz) * k * (reverse ? -1 : 1);
     const arc = p === 0 || p === 1 ? 0 : sin(PI * p);
     const lift =
       id === 'wagon'

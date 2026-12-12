@@ -458,3 +458,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced 30 upright storage props with six plate, jacket, ladder, service and manifold assemblies. Sampled the full footprint for slab clearance. The low versions stop at 3.778 m beneath the lab or service ceiling. The original story plates attach to welded standoffs.
 - Reviewed tanks0 vs silos1 and silos2–4 in both torch and area light. Added a return bend and rotated tall ladder cages into the unused corners, reducing their maximum high overhang from 645 mm to zero. Typecheck passed and the two-level placement sweep now covers 4,010 props, with no vessel overhang at any height.
 
+
+## 11:16 UTC · Freight siding, Tanker 13 and Meadow Fuels
+
+- Seven new profile and livery combinations place 20 rail tankers and one road trailer. Welded heads, ladders, hazard panels, suspension, dome walks, underframe and landing legs distinguish the rigs. The hero car carries its number even at distance. Kept the translated nameplates. Inspected tanks0–2 and kettle1/2, compressed road bogie and head detail in tanks-far. The trailer is 39,634/8,012 triangles.
+- Inspected chapter 5A handbrake travel at multiple times from two sides. hitch1 exposed a nose-first approach. Reversed the tractor's facing and signed wheel rotation, leaving the actual route, landing components and timing intact. hitch2 and hitch-close show it backing up to the trailer. Extended the five-gate regression to test wheel spin against world motion and enforce the tractor's direction. Placement tests passed with 4,031 props, typecheck and all 687 registered models passed.
+

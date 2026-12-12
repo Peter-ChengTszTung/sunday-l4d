@@ -75,10 +75,14 @@ export function testObstacles(scene: Pick<Ctx, 'def' | 'isWall'>) {
       const y = p.y - r.base;
       if (u === 0 || u === 1)
         assert(abs(y - (u ? landed : rest)) < 0.001, key + ' contact at ' + u);
+      // Project actual travel onto the vehicle's longitudinal axis.
+      const mat = frame.getWorldTransform().data;
+      const advance = mat[8] * r.dx + mat[10] * r.dz;
+      if (r.id === 'tanker') assert(advance < -r.len + 0.001, key + ' cab facing its trailer');
       for (const a of axes) {
         packed(a);
         const v = a.getLocalRotation();
-        const angle = (s * r.len) / radius;
+        const angle = (s * advance) / radius;
         assert(
           abs(abs(v.x * sin(angle * 0.5) + v.w * Math.cos(angle * 0.5)) - 1) < 1e-5,
           key + ' skid',

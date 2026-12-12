@@ -3136,51 +3136,6 @@ export function drawPropLook(
       halo(0, 4.75, 0.06, 1.4, 0xffd43b, night * 0.6 + 0.35);
       return true;
     }
-    case 'tanker13': {
-      // Coast-line Dreamwell rail tank car (Tanker 13): rail sleepers/tracks, steel bogies, lavender tank, "NO. 13" sign.
-      const R = Math.min(wid / 2 - 0.15, 1.3),
-        cy = 0.75 + R,
-        tl = Math.max(2.2, len - 0.6);
-      // Rails & wooden sleepers
-      for (let z = -len / 2 + 0.35; z <= len / 2 - 0.3; z += 0.7)
-        B(0x6b452e, 0, 0.05, z, wid * 0.86, 0.1, 0.22, 'box');
-      for (const sx of [-1, 1]) B(STEEL, sx * 0.72, 0.13, 0, 0.1, 0.08, len, 'box');
-      // Steel chassis bolster, bogies & flanged rail wheels
-      B(DK, 0, 0.62, 0, wid * 0.68, 0.22, len - 0.4, 'box');
-      for (const sz of [-1, 1]) {
-        const bz = sz * (len * 0.34);
-        B(DK, 0, 0.45, bz, wid * 0.74, 0.22, 1.4, 'box');
-        for (const dz of [-0.42, 0.42])
-          for (const sx of [-1, 1]) wheel(STEEL, sx * 0.74, 0.38, bz + dz, 0.32, 0.14);
-        B(0x54506e, 0, 0.62, sz * (len * 0.48), 0.34, 0.22, 0.34, 'box'); // coupler pocket
-      }
-      // Massive lavender-and-slate cylindrical tank + end domes + saddle straps
-      const tankC = col ?? 0xb9a6ee;
-      b.add(cyl, tankC, at(trs(0, cy, 0, Math.PI / 2, 0, 0, R, tl, R)), 'smooth', 0.025);
-      for (const sz of [-1, 1]) E(tankC, 0, cy, sz * (tl / 2), R, R, R * 0.38, 'smooth');
-      for (const sz of [-1, 0, 1])
-        b.add(
-          cyl,
-          DK,
-          at(trs(0, cy, sz * tl * 0.3, Math.PI / 2, 0, 0, R + 0.03, 0.16, R + 0.03)),
-          'none',
-        );
-      // Cream-gold hazard band along sides & rooftop catwalk + hatch dome
-      for (const sx of [-1, 1])
-        B(0xffd43b, sx * (R + 0.03), cy - 0.12, 0, 0.04, 0.18, tl * 0.82, 'none');
-      B(STEEL, 0, cy + R + 0.05, 0, 0.65, 0.06, tl * 0.65, 'box');
-      C(DK, 0, cy + R + 0.12, 0, 0.36, 0.16, 'smooth');
-      for (const sx of [-1, 1])
-        kit?.sign(
-          'NO. 13',
-          at(trs(sx * (R + 0.05), cy + 0.14, 0, 0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 0)),
-          1.35,
-          0.48,
-          0x1a1226,
-          0xfff3b0,
-        );
-      return true;
-    }
     case 'monorail': {
       // Streamlined boardwalk-teal & cream Snoozeland monorail tram on elevated guideway beam.
       const w = Math.min(wid - 0.2, 2.55),
