@@ -37,6 +37,7 @@
     "check:bedsheet": "tsx scripts/check-bedsheet.ts",
     "check:pursuit": "tsx scripts/check-pursuit.ts",
     "check:stride": "tsx scripts/check-stride.ts",
+    "check:attention": "tsx scripts/check-attention.ts",
     "check:rig": "tsx scripts/check-rig.ts",
     "check:controls": "tsx scripts/check-controls.ts",
     "check:aquarium": "tsx scripts/check-aquarium.ts",

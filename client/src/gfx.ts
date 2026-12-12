@@ -6,7 +6,8 @@ import { seaVS, seaFS } from './realism/current';
 import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
-import { BONES } from './realism/skeleton';
+import { M } from './realism/forge';
+import { B, BONES } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
@@ -333,6 +334,18 @@ const toonVS = (
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
     ${foliage ? 'vRoot=aI3.xz;float slot=floor(aColor.a*255.+.5); nmat=transpose(inverse(nmat));' + wind : ''}
     vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=${parts ? 'floor(aSkin.w / 32.0)' : 'aColor.a*255.0'};
+    ${
+      parts
+        ? `if(vSurface==${M.cornea}.||vSurface==${M.clouded}.){
+      // Unclipped millimetre centre from the generator. The signed
+      // displacement and pupil radius ride the existing pose texture.
+      int gi=partIndex(${B.gaze});
+      vec3 move=partPos(gi,vec3(0.));
+      vBind=vec3(aPosition.xy+vec2(0.,.047)-aSkin.xy*.001-move.xy,aSkin.z);
+      vBindNormal=vec3(move.z,0.,1.);
+    }`
+        : ''
+    }
     gl_Position = matrix_viewProjection * w;
   }`;
 const toonFS = (uv: boolean, ink = false, inst = false, character = false) =>

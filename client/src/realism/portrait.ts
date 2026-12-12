@@ -72,6 +72,8 @@ export class Skull {
   readonly shape: ReturnType<typeof landmarks>;
   readonly surface: number;
   readonly eyes: [number, number][] = [];
+  readonly pupil = new Map<number, V>();
+  readonly mandible = new Map<number, number>();
   readonly crease = new Map<number, number>();
   readonly rows = new Map<number, number[]>();
   readonly rnd: () => number;
@@ -81,6 +83,7 @@ export class Skull {
   constructor(
     readonly p: Person,
     readonly near: boolean,
+    readonly rigged = false,
   ) {
     this.shape = landmarks(p);
     this.surface = p.infected ? M.infected : M.skin;
@@ -257,6 +260,10 @@ export class Skull {
         const t = angle(u),
           y = rows[j];
         const loc = this.around(t, y);
+        // Clear the inside of the lips at full articulation. The surface
+        // retained behind the teeth is always dark, even in profile.
+        if (this.rigged && abs(t) < 0.59)
+          loc[2] += 4.53 * bell((y - 44) / 5.72) * ease((this.shape.mouth - abs(loc[0])) / 9);
         rgb = abs(t) < 1.48 ? this.complexion(loc[0], y) : tint(p.skin, 0.899);
         if (y > 161) rgb = tint(rgb, 1 - 0.14 * ease((y - 161) / 27));
         return loc;
@@ -338,84 +345,104 @@ export class Skull {
     const up0 = upper(0.5),
       lo0 = lower(0.5);
     const firstEye = f.g.pos.length / 3;
-    // Tear-film shading is baked only into the inner corners and lash
-    // occlusion. Corneal reflections and iris fibres use the light shader.
-    f.surface(
-      (u, v) => [
-        tint(
-          mixPaint(ill ? 0x905e53 : 0xc6b9ac, ill ? 0x682820 : 0x9b5745, pow(abs(u - 0.5) * 2, 3)),
-          1 - 0.49 * v * v - 0.27 * sq(2 * u - 1),
-        ),
-        M.eye,
-      ],
-      cols,
-      near ? 7 : 2,
-      (u, v) => cornea(u, lower(u) + (upper(u) - lower(u)) * v),
-      { reverse: s > 0 },
-    );
-    const cx = s * (span - 1.31) + 0.26 * this.shape.skew + ill * drift * scarSide * 0.67,
-      cy = line(0.5) + 0.29 + ill * 0.37 * s;
-    if (near) {
-      const radius = 5.91 - ill * 0.43;
-      const ri = ill ? mixPaint(p.iris, s === scarSide ? 0x838578 : 0x94896d, 0.67) : p.iris;
-      // Polar cap cropped against the curved lid edges, with radial spoke
-      // variation, a limbal ring and a dark pupil, all on one surface.
-      const rings = [0.047, 0.34, 0.42, 0.457, 0.53, 0.73, 0.89, 0.95, 1];
-      const spokes = Array.from({ length: 28 }, () => this.rnd());
-      const pigment = ill ? M.iris : M.eye;
-      const start = f.surface(
-        (_u, _v, i, j) => {
-          let c =
-            j < 3
-              ? ill
-                ? 0x3c3730
-                : 0x100d0c
-              : j > 6
-                ? tint(ri, 0.39)
-                : tint(ri, 0.68 + 0.54 * spokes[i]);
-          if (j === 4) c = mixPaint(c, 0x966c39, 0.34);
-          return [tint(c, 1 - 0.45 * max(0, sin(_u * tau))), pigment];
+    const cx = s * (span - 0.81) + 0.26 * this.shape.skew + ill * drift * scarSide * 0.67,
+      cy = line(0.5) + 0.61 + ill * 0.37 * s;
+    const ri = ill ? mixPaint(p.iris, s === scarSide ? 0x838578 : 0x94896d, 0.67) : p.iris;
+    if (this.rigged) {
+      // Draw directly on the wet eye so the pupil slides under the lids.
+      // No transparent cards or hovering irises in a profile view.
+      f.surface(
+        [ri, ill ? M.clouded : M.cornea],
+        cols,
+        near ? 7 : 2,
+        (u, v) => {
+          this.pupil.set(f.g.pos.length / 3, [cx, cy, v]);
+          return cornea(u, lower(u) + (upper(u) - lower(u)) * v);
         },
-        spokes.length,
-        rings.length - 1,
-        (u, v, i, j) => {
-          const a = u * tau;
-          const r = rings[j] * radius;
-          const dx = r * cos(a);
-          const x = cx + dx;
-          const edge = (s * x - span + size) / (size * 2);
-          const y = clamp(cy + r * sin(a), lower(edge) - 0.016 * r, upper(edge) + 0.016 * r);
-          return [x, y, -depth(x, y) - 0.287 - r * 0.012];
-        },
-        { loop: true },
+        { reverse: s > 0 },
       );
-      // An image of the bright half of the sky on the curved cornea.
-      for (const [dx, dy, r] of [
-        [-1.96, 1.41, 0.696],
-        [-1.13, 1.62, 0.236],
-        [2.26, -1.51, 0.19],
-      ]) {
+      // Keep subsequent individual brow, lash and tooth details invariant
+      // against the static sculpture used on non-articulated figures.
+      if (near) for (let i = 0; i < 28; i++) this.rnd();
+    } else {
+      f.surface(
+        (u, v) => [
+          tint(
+            mixPaint(
+              ill ? 0x905e53 : 0xc6b9ac,
+              ill ? 0x682820 : 0x9b5745,
+              pow(abs(u - 0.5) * 2, 3),
+            ),
+            1 - 0.49 * v * v - 0.27 * sq(2 * u - 1),
+          ),
+          M.eye,
+        ],
+        cols,
+        near ? 7 : 2,
+        (u, v) => cornea(u, lower(u) + (upper(u) - lower(u)) * v),
+        { reverse: s > 0 },
+      );
+      if (near) {
+        const radius = 5.91 - ill * 0.43;
+        // Polar cap cropped against the curved lid edges, with radial spoke
+        // variation, a limbal ring and a dark pupil, all on one surface.
+        const rings = [0.047, 0.34, 0.42, 0.457, 0.53, 0.73, 0.89, 0.95, 1];
+        const spokes = Array.from({ length: 28 }, () => this.rnd());
+        const pigment = ill ? M.iris : M.eye;
+        const start = f.surface(
+          (_u, _v, i, j) => {
+            let c =
+              j < 3
+                ? ill
+                  ? 0x3c3730
+                  : 0x100d0c
+                : j > 6
+                  ? tint(ri, 0.39)
+                  : tint(ri, 0.68 + 0.54 * spokes[i]);
+            if (j === 4) c = mixPaint(c, 0x966c39, 0.34);
+            return [tint(c, 1 - 0.45 * max(0, sin(_u * tau))), pigment];
+          },
+          spokes.length,
+          rings.length - 1,
+          (u, v, i, j) => {
+            const a = u * tau;
+            const r = rings[j] * radius;
+            const dx = r * cos(a);
+            const x = cx + dx;
+            const edge = (s * x - span + size) / (size * 2);
+            const y = clamp(cy + r * sin(a), lower(edge) - 0.016 * r, upper(edge) + 0.016 * r);
+            return [x, y, -depth(x, y) - 0.287 - r * 0.012];
+          },
+          { loop: true },
+        );
+        // An image of the bright half of the sky on the curved cornea.
+        for (const [dx, dy, r] of [
+          [-1.96, 1.41, 0.696],
+          [-1.13, 1.62, 0.236],
+          [2.26, -1.51, 0.19],
+        ]) {
+          f.oval(
+            [0xdccab4, M.eye],
+            [cx + dx, cy + dy, -depth(cx + dx, cy + dy) - 0.49],
+            [r, 0.86 * r, 0.24],
+            7,
+            4,
+          );
+        }
+        f.face(
+          [ill ? 0x3c3730 : 0x100d0c, pigment],
+          Array.from({ length: spokes.length }, (_, i) => f.get(start + i)),
+          [0, 0, -1],
+        );
+      } else {
         f.oval(
-          [0xdccab4, M.eye],
-          [cx + dx, cy + dy, -depth(cx + dx, cy + dy) - 0.49],
-          [r, 0.86 * r, 0.24],
+          [ill ? p.iris : 0x241b19, ill ? M.iris : M.eye],
+          [cx, 105, -zc - 0.032],
+          [5.61, 4.91, 0.96],
           7,
           4,
         );
       }
-      f.face(
-        [ill ? 0x3c3730 : 0x100d0c, pigment],
-        Array.from({ length: spokes.length }, (_, i) => f.get(start + i)),
-        [0, 0, -1],
-      );
-    } else {
-      f.oval(
-        [ill ? p.iris : 0x241b19, ill ? M.iris : M.eye],
-        [cx, 105, -zc - 0.032],
-        [5.61, 4.91, 0.96],
-        7,
-        4,
-      );
     }
     const arc = (edge: number, u: number, v: number): V => {
       const high = edge === 1;
@@ -601,11 +628,23 @@ export class Skull {
       return this.at(x, y, d);
     };
     const count = near ? 36 : 10;
+    // Skin both lips to different sides of the oral fissure. At a corner
+    // they share exactly one weight. Across the dark inner wall and teeth
+    // vary the amount smoothly, independent of the rest gap's width.
+    const attach = (u: number, v: number, rimFade = 1) => {
+      if (!this.rigged) return;
+      const along = ease((1 - abs(2 * u - 1)) * 1.62);
+      const weight = 0.42 + (0.09 + along * (v - 0.51)) * rimFade;
+      this.mandible.set(f.g.pos.length / 3, clamp(weight));
+    };
     f.surface(
       (u, v) => [v > 0.2 && v < 0.8 ? 0x1d0c0d : 0x390f10, M.scar],
       count,
       near ? 6 : 1,
-      (u, v) => pos(u, v, 0.68),
+      (u, v) => {
+        attach(u, 1 - v);
+        return pos(u, v, 0.69);
+      },
       { reverse: true },
     );
     const shade = mixPaint(p.skin, ill ? 0x581e21 : 0x944139, ill ? 0.72 : 0.46);
@@ -651,11 +690,17 @@ export class Skull {
             (high ? 2.03 : 2.54) * bell((v - (high ? 0.213 : 0.317)) / (high ? 0.31 : 0.334));
           const d =
             0.82 - 0.83 * ease(v * 1.1) - 0.62 * v ** 4 + taper * (pad + 0.39 * (1 - v)) * p.lip;
+          if (v < 0.84) {
+            const end = ease((v - 0.43) / 0.42);
+            const edgeWeight = high ? 0 : 1;
+            const natural = 1 - ease((y - (ill ? 30 : 34)) / 19);
+            attach(u, (1 - end) * edgeWeight + end * natural);
+          }
           return this.at(x, y, d);
         },
         { reverse: high },
       );
-      if (near && ill) {
+      if (near && (ill || this.rigged)) {
         const top = high ? 1 : 0;
         const widths = high
           ? [0.152, 0.134, 0.121, 0.084, 0.059]
@@ -664,9 +709,15 @@ export class Skull {
           let at = 0.5;
           for (let j = 0; j < widths.length; j++) {
             const next = at + s * widths[j] * 0.844;
-            const height = (0.269 + this.rnd() * 0.134 - 0.017 * j) * (high ? 1 : 0.616);
-            const tooth = mixPaint(0xd4bc96, 0x7e5b43, this.rnd() * 0.53);
-            if (this.rnd() > 0.13)
+            const height = ill
+              ? (0.269 + this.rnd() * 0.134 - 0.017 * j) * (high ? 1 : 0.616)
+              : high
+                ? 0.32 - 0.016 * j
+                : 0.112;
+            const tooth = ill
+              ? mixPaint(0xd4bc96, 0x7e5b43, this.rnd() * 0.53)
+              : mixPaint(0xd4bca4, 0x5f4342, 0.172 + 0.063 * j);
+            if (!ill || this.rnd() > 0.13)
               f.surface(
                 (u, v) => [
                   tint(tooth, (0.52 + 0.44 * v - 0.19 * (abs(u - 0.5) * 2) ** 4) * (1 - j * 0.118)),
@@ -676,10 +727,12 @@ export class Skull {
                 3,
                 (u, v) => {
                   const t = at + (next - at) * (0.014 + 0.972 * u);
+                  const slide = top - side * height * v * (0.81 + 0.22 * rim(u));
+                  attach(t, 1 - slide);
                   return pos(
                     t,
-                    top - side * height * v * (0.81 + 0.22 * rim(u)),
-                    1.16 + 0.59 * rim(u) + v * 0.39,
+                    slide,
+                    ill ? 1.16 + 0.59 * rim(u) + v * 0.39 : 0.811 + 0.166 * rim(u) + 0.072 * v,
                   );
                 },
                 { reverse: s * side < 0 },

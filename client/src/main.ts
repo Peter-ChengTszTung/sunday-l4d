@@ -225,7 +225,7 @@ sfx.occluded = (x, z, y) =>
   !L.hasLOS(cam.x, cam.y, cam.z, x, (y ?? L.floorBelow(x, cam.y - 0.4, z)) + 1, z, doors);
 // Radio chatter: crackle under each subtitle line and a sign-off when it ends; the speaker picks the handset.
 hud.onRadioLine = (who, text, sec) =>
-  sfx.radioLine(who === t('Voice') ? 'voice' : who === t('Dot') ? 'dot' : 'team', sec, text);
+  sfx.radioLine(who === t('Voice') ? 'voice' : who === t('Dot') ? 'dot' : 'team', sec, text, who);
 hud.onRadioEnd = (cleared) => sfx.radioEnd(!cleared);
 const net = new Net();
 

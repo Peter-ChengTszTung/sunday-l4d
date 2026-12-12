@@ -5,6 +5,7 @@ import type { Care } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
 import { Hoist } from './hoist';
+import { Attention } from './attention';
 import { Pursuit } from './pursuit';
 import { Footing } from './footing';
 import { Stride, stepLength, heelHeight } from './stride';
@@ -146,6 +147,7 @@ export class Movement {
   floating = 0;
   private stepClock?: Pace;
   private energy = 0;
+  readonly expression = new Attention();
   private closed = 0;
   private planted = false;
   private tracked = false;
@@ -218,6 +220,7 @@ export class Movement {
     this.floor.reset();
     this.pursuit?.reset();
     this.hoist?.reset();
+    this.expression.reset();
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
@@ -373,7 +376,18 @@ export class Movement {
       'carry',
     ].includes(pose);
     this.grip += ((!ill && (inHand || this.braced) ? 1 : 0) - this.grip) * min(1, dt * 24);
-    const wink = (t + sin(t * 0.86) * 0.17) % 4.42;
+    this.expression.advance(
+      pose,
+      t,
+      dt,
+      this.energy,
+      ill,
+      max(0, this.impulse),
+      this.effort,
+      this.reload,
+      this.braced,
+    );
+    const wink = (t + sin(t * 0.86) * 0.17 + 0.27 * sin(t * 0.51)) % 4.42;
     const shut =
       pose === 'doze' ||
       (pose === 'down' && !this.braced) ||
@@ -504,7 +518,7 @@ export class Movement {
       p.headZ * 0.28,
     );
     at(head, neck, 0, PIVOT - NECK, -0.017 - (ill ? 0.022 : 0.009) * ground);
-    const scan = sin(t * 0.83 + 0.67) * sin(t * 0.39) * (0.097 - 0.088 * this.grip);
+    const face = this.expression;
     const lag = max(0, this.hitAge - 0.029);
     const whip =
       this.dying || lag > 0.54
@@ -512,7 +526,8 @@ export class Movement {
         : 1.92 * exp(-10.31 * lag) * sin(26.3 * lag) * (0.182 + 0.219 * this.high);
     const flinch = hit * 0.063 + whip * this.forceZ;
     const pitch = clamp(
-      p.headX * 0.77 -
+      p.headX * 0.77 +
+        face.pitch -
         0.17 * angle +
         flinch +
         breath * 2 -
@@ -521,11 +536,13 @@ export class Movement {
       -0.76,
       0.94,
     );
+    const heading = p.headY * 0.85 + twist * 0.26 + face.yaw - this.forceX * whip * 0.84;
     turn(
       head,
       pitch,
-      p.headY * 0.85 + twist * 0.26 + scan - this.forceX * whip * 0.84,
+      heading,
       p.headZ * 0.75 +
+        face.roll +
         roll * 0.48 +
         0.033 * sin(t * 1.67) -
         hit * 0.046 -
@@ -538,16 +555,22 @@ export class Movement {
     const lid = n[B.lid],
       jaw = n[B.jaw];
     like(lid, head, 0, 0, 0);
-    const shut = max(this.closed, 0.88 * max(0, this.impulse)) * 0.979;
+    const shut = (this.closed + (1 - this.closed) * face.squint) * 0.979;
     at(lid, head, 0, 0.0555 * shut, 0);
     lid.setLocalScale(scale, scale * (1 - shut), scale);
-    const gape = this.dying
-      ? 0.1
-      : ill
-        ? 0.036 * (1 + sin(t * 3.74)) + 0.102 * effort
-        : 0.012 + 0.007 * sin(t * 2.17) + 0.025 * energy;
+    // Pitch is in the snapshot aim frame. When the hands become the
+    // task the eyes also come down and lead the chin.
+    const busy = pose === 'heal' || pose === 'reload' || pose === 'revive';
+    const target = busy ? -0.341 : ill ? pitch * 0.683 : this.aim;
+    const gaze = n[B.gaze];
+    gaze.setLocalPosition(face.horizontal(heading), face.vertical(target, pitch), face.pupil);
+    const brow = n[B.brow];
+    like(brow, head, 0, 0, 0);
+    at(brow, head, 0, face.brow, -0.07 * abs(face.brow));
+    brow.setLocalScale(scale * (1 + min(0, face.brow) * 24), scale, scale);
+    const gape = this.dying ? 0.1 : face.jaw;
     like(jaw, head, -gape, 0, 0);
-    at(jaw, head, 0, 0.038 * (1 - cos(gape)), 0.038 * sin(gape));
+    at(jaw, head, 0, 0.026 * (1 - cos(gape)), 0.026 * sin(gape));
     jaw.setLocalScale(scale, scale, scale);
     const pack = n[B.pack],
       loose = n[B.loose];

@@ -257,6 +257,10 @@ function figure(key: string, look: ChibiLook) {
       item.aimPitch = Number(query.get('aim') ?? 0);
       pivot.setLocalEulerAngles((180 / Math.PI) * item.aimPitch, 0, 0);
     }
+    if (item.motion) {
+      item.motion.expression.speech = Number(query.get('speaking') ?? 0);
+      item.motion.expression.wounded = Number(query.get('hurt') ?? 0);
+    }
     const crouch = query.has('crouch');
     const speed = Number(
       query.get('speed') ?? (pose === 'run' ? 4.23 : pose === 'shuffle' ? 0.815 : 0),

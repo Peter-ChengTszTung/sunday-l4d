@@ -820,6 +820,45 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     }
     legs.cargo = m.cargo;
     legs.help = aid ? m.care : undefined;
+    const focus = legs.expression;
+    const { sfx, me } = this.deps;
+    const speaking = sfx.speaker;
+    focus.speech = speaking ? sfx.reading(t(SURVIVORS[m.look % SURVIVORS.length].name)) : 0;
+    focus.wounded = alive ? Math.max(0, 1 - m.hp / 68) : 1;
+    focus.fire = m.kick;
+    focus.begin();
+    if ((covering || pose === 'aim' || pose === 'ride') && m.mount < 0 && m.speed < 0.96) {
+      const eye = covering ? 0.664 : PLAYER.eye - legs.weight * (PLAYER.eye - PLAYER.crouchEye);
+      if (me.id !== m.id && me.st !== PSTATE.DEAD) {
+        const down = me.st === PSTATE.DOWN;
+        const talking =
+          speaking && t(SURVIVORS[sfx.listenerLook % SURVIVORS.length].name) === speaking;
+        focus.partner(
+          m,
+          eye,
+          m.ry,
+          me,
+          down ? 0.674 : PLAYER.eye,
+          down || covering ? 1 : talking ? 0.78 : 0,
+          this.sight,
+        );
+      }
+      for (const other of this.mates.values()) {
+        if (other === m || other.st === PSTATE.DEAD) continue;
+        const down = other.st === PSTATE.DOWN;
+        const talking = speaking && t(SURVIVORS[other.look % SURVIVORS.length].name) === speaking;
+        const height = down ? 0.674 : other.anim & ANIM.CROUCH ? PLAYER.crouchEye : PLAYER.eye;
+        focus.partner(
+          m,
+          eye,
+          m.ry,
+          other,
+          height,
+          down || other.act === ACT.REVIVE ? 1 : talking ? 0.78 : 0,
+          this.sight,
+        );
+      }
+    }
     legs.floor.locate(riding ? null : this.sightOf, m.x, m.y, m.z, m.ry);
     legs.update(
       (m.anim & ANIM.CROUCH) !== 0 && !riding,

@@ -35,6 +35,7 @@ import { instrument, exciter } from './sound/instruments';
 import { Score, type Cue } from './sound/score';
 import { Air, sceneEvents, type Place } from './sound/atmosphere';
 import { weather, type Landmarks, type Texture } from './sound/scenery';
+import { Reading } from './sound/reading';
 import { Bank } from './sound/bank';
 import { type Recipe, clip } from './sound/pcm';
 import {
@@ -397,9 +398,23 @@ export class Sfx {
   private tension = 0;
   /** Scheduled reload foley, cut short if the reload is cancelled. */
   private pending = new Map<object, { g: GainNode; sources: AudioScheduledSourceNode[] }>();
+  get listenerLook() {
+    return this.lis.look ?? 0;
+  }
+  get speaker() {
+    return this.line?.reading?.who;
+  }
+  reading(who: string) {
+    const lips = this.line?.reading;
+    return lips?.who === who ? lips.at(this.ctx!.currentTime) : 0;
+  }
   /** The radio line playing now: its output gain and every source to stop when it ends. */
-  private line: { out: GainNode; srcs: AudioScheduledSourceNode[]; voice: RadioVoice } | null =
-    null;
+  private line: {
+    out: GainNode;
+    srcs: AudioScheduledSourceNode[];
+    voice: RadioVoice;
+    reading?: Reading;
+  } | null = null;
 
   // ------------------------------------------------------------------ NaN safety and diagnostics (see the top)
   /** Shared-filter fronts: everything bound for muffle / ambLP enters here, then the sanitizer. */
@@ -6006,7 +6021,7 @@ export class Sfx {
    * If a line is already up it unkeys first, so back-and-forth chatter sounds like two handsets.
    * Plays on the radio bus (in your ear: not occluded or muffled) and dips the ambience a little.
    */
-  radioLine(voice: RadioVoice, sec: number, caption = ''): void {
+  radioLine(voice: RadioVoice, sec: number, caption = '', who = ''): void {
     if (!this.ctx) return;
     if (!fin(sec) || sec <= 0) {
       this.flag(`radioLine sec ${sec}`);
@@ -6074,6 +6089,7 @@ export class Sfx {
     const receiver = this.gain(v.gain, am);
     hp.connect(presence).connect(lp).connect(receiver);
     const utterance = transmission(voice);
+    const reading = voice === 'team' && who ? new Reading(who) : undefined;
     const len = Math.max(0.01, sec - w0 - 0.098);
     receiver.gain.setTargetAtTime(0, t0 + len, 0.035);
     for (const phrase of phrases(caption, len, voice)) {
@@ -6084,13 +6100,14 @@ export class Sfx {
         this.lfo(b.detune, rnd(3.87, 5.62), 41, srcs);
       }
       b.connect(hp);
+      reading?.cue(b.buffer, t0 + phrase.start, b.playbackRate.value);
       b.start(t0 + phrase.start);
       srcs.push(b);
     }
     // Safety: never outlive the line by long, even if the HUD stalls.
     for (const src of srcs) src.stop(end + 1.5);
     for (const src of srcs) this.track(src);
-    this.line = { out, srcs, voice };
+    this.line = { out, srcs, voice, reading };
     const g = this.talk.gain;
     g.cancelScheduledValues(now);
     g.setValueAtTime(g.value, now);

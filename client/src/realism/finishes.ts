@@ -431,6 +431,34 @@ export const finishes = /* glsl */ `
         rough=.592-.132*mark-.083*damp+.15*cut+.149*(region-.5);
         coat=damp*.09;
         translucent=.106-.065*dead;
+      #ifdef MATERIAL_ACTOR
+      }else if(tag==${M.cornea}.||tag==${M.clouded}.){
+        // The surface itself is the aperture. Everything outside the eye
+        // disappears naturally behind the lash line as the lid descends.
+        float sick=float(tag==${M.clouded}.);
+        vec2 xy=vBind.xy*1000.;
+        float aperture=clamp(vBind.z,0.,1.);
+        float px=clamp(length(footprint)*475.,.061,4.);
+        float rr=length(xy);
+        float radius=5.89-.443*sick;
+        float disc=1.-smoothstep(radius-px,radius+px,rr);
+        float pupilSize=clamp(vBindNormal.x*1000.,1.31,3.62);
+        float pupil=1.-smoothstep(pupilSize-px,pupilSize+px,rr);
+        float limb=smoothstep(radius-1.08-px,radius-.42+px,rr);
+        float angle=atan(xy.y,xy.x+.0001);
+        float spokes=(.144*sin(angle*29.+.42*rr)+.154*cos(angle*47.-.44*rr))
+             *(1.-smoothstep(.082,.367,px));
+        float edge=smoothstep(5.,14.,abs(xy.x));
+        vec3 white=mix(vec3(.776,.735,.671),vec3(.613,.414,.369),sick);
+        white=mix(white,vec3(.451,.183,.124),(.471+.247*sick)*edge);
+        vec3 colour=dye*(1.13+spokes-.63*limb);
+        colour=mix(colour,vec3(.48,.317,.146),.286*exp(-3.5*sqr(rr-pupilSize-.45)));
+        colour=mix(colour,mix(vec3(.047,.035,.032),vec3(.211,.183,.139),sick),pupil);
+        dye=mix(white,colour,disc)*(1.-.419*aperture*aperture-.172*edge);
+        emit=.082*sick*disc;
+        coat=.93;rough=.161;
+        strength=.0;dirt=.0;ao=.984;
+      #endif
       }else if(tag==${M.eye}.||tag==${M.iris}.||tag==${M.tooth}.){
         emit=tag==${M.iris}.?.113:.0;
         coat=.71;rough=tag==${M.tooth}.?.42:.187;
@@ -665,7 +693,7 @@ export const polish = /* glsl */ `
       vec3 fibre=(sun*lit*band+.27*strip*glow+ambient*(.43+.39*whiteEdge));
       c+=fibre*(.043+.21*base)*ribbon*min(1.,dot(strand,strand));
     }
-    if(tag==${M.eye}.||tag==${M.iris}.){
+    if(tag==${M.eye}.||tag==${M.iris}.||tag==${M.cornea}.||tag==${M.clouded}.){
       // Sky opening and a soft rectangular highlight from the fixture.
       float sky=pow(sat(r.y*.85+.25),4.);
       float gleam=pow(sat(dot(r,normalize(vec3(-.61,.59,.41)))),151.);

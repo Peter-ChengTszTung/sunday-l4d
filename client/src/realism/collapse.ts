@@ -381,6 +381,11 @@ export class Collapse {
     head.setLocalRotation(skull);
     const scale = this.motion.frame.head;
     head.setLocalScale(scale, scale, scale);
+    const brow = n[B.brow];
+    brow.setLocalPosition(local);
+    brow.setLocalRotation(skull);
+    brow.setLocalScale(scale, scale, scale);
+    n[B.gaze].setLocalPosition(0, 0, 0.002);
     const lid = n[B.lid],
       jaw = n[B.jaw];
     head

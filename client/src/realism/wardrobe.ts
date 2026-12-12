@@ -466,9 +466,13 @@ function neck(p: Person, b: Frame, near: boolean): Segment {
 }
 
 function head(p: Person, near: boolean): Segment {
-  const skull = groom(new Skull(p, near).make());
+  const skull = groom(new Skull(p, near, true).make());
   const geo = skull.geo();
   const skin: Weights = (x, y, z, i, g) => {
+    const iris = skull.pupil.get(i);
+    if (iris) return [B.gaze, 0, iris[0], iris[1], iris[2]];
+    const lip = skull.mandible.get(i);
+    if (lip !== undefined) return lip > 0 ? [B.jaw, lip, 0, 0, 0] : null;
     if (
       y > 0.03 &&
       y < 0.079 &&
@@ -476,6 +480,13 @@ function head(p: Person, near: boolean): Segment {
       skull.eyes.some((pair) => i >= pair[0] && i < pair[1])
     )
       return [B.lid, skull.crease.get(i) ?? 1, 0, 0, 0];
+    if (y > 0.056 && y < 0.097 && z < -0.059) {
+      // Move the entire ridge and surrounding tissue, easing out into
+      // the forehead and temples. An inward furrow moves most at the nose.
+      const ridge =
+        (1 - ease((Math.abs(y - 0.073) - 0.007) / 0.014)) * ease((0.061 - Math.abs(x)) / 0.041);
+      if (ridge > 0) return [B.brow, ridge, 0, 0, 0];
+    }
     if (y < 0.022 && z < 0.012 && g.finish?.[i] !== M.hair && g.finish?.[i] !== M.lock) {
       const edge = p.infected ? -0.006 : -0.002;
       const w = (1 - ease((y - edge + 0.011) / 0.019)) * ease((0.007 - z) / 0.042);

@@ -25,8 +25,10 @@ export const B = {
   jaw: 17,
   pack: 18,
   loose: 19,
+  brow: 20,
+  gaze: 21,
 } as const;
-export const BONES = 20;
+export const BONES = 22;
 export const HIP_H = 0.744;
 export const THIGH = 0.35;
 export const SHIN = 0.334;
@@ -96,7 +98,9 @@ export function encode(segments: Segment[]) {
     const pos = g.pos;
     for (let v = 0, k = 0; k < pos.length; v++, k += 3, id++) {
       const w = weight?.(pos[k], pos[k + 1], pos[k + 2], v, g);
-      ids[id] = joint;
+      // Corneas follow the lid entirely. Their other bind vector stores
+      // the centre in the socket and the distance along the aperture.
+      ids[id] = w && w[0] === B.gaze ? B.lid : joint;
       const i = id * 4;
       let code = (g.finish?.[v] ?? M.bare) * 32;
       if (w) {
