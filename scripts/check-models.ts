@@ -345,6 +345,13 @@ for (const { bp, skin } of exhibit) {
     attrs,
   });
 }
+import { lamps, luminaire } from '../client/src/realism/luminaires';
+for (const k of lamps) {
+  const m = luminaire(k);
+  const near = verify(m.key, m.build(true), { strict: true, minY: 0, maxTris: 5000 });
+  const far = verify(m.key, m.build(false), { strict: true, minY: 0, maxTris: 1200 });
+  record(m.key, 'client/src/realism/luminaires.ts', 'luminaire', { near, far });
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(

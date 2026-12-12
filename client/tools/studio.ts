@@ -18,6 +18,7 @@ import { box, make, toMesh, trs, type Geo } from '../src/geo';
 import { installLens } from '../src/realism/lens';
 import { carModel, haulageModel } from '../src/realism/vehicles';
 import { surfaceModel } from '../src/blueprints/surfaces';
+import { luminaire, lamps } from '../src/realism/luminaires';
 import { exhibit } from '../src/blueprints/collection';
 import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
@@ -108,6 +109,17 @@ function addModel(geo: Geo, colour: number, frame = new pc.Mat4()) {
   cleanup.push(() => {
     mi.setInstancing(null);
     vb.destroy();
+  });
+}
+for (const k of lamps) {
+  const outdoor = k === 'arc' || k === 'quay',
+    wall = k === 'watch' || k === 'exit' || k === 'bulkhead',
+    ring = k === 'dome' || k === 'shade';
+  model(luminaire(k), outdoor ? 0x486057 : ring || wall ? 0x71817a : 0x9e9f92, {
+    dist: outdoor ? 9.52 : ring ? 2.96 : wall ? 1.23 : 2.68,
+    y: outdoor ? 2.1 : ring ? 0.552 : wall ? 0.156 : 0.311,
+    yaw: outdoor ? 0.864 : 0.426,
+    pitch: outdoor ? 0.014 : wall ? 0.09 : 0.182,
   });
 }
 for (const { bp, colour, pose, skin } of exhibit) model(surfaceModel(bp, skin), colour, pose);

@@ -92,6 +92,15 @@ export const finishes = /* glsl */ `
           film*=.59;
         }
         #endif
+      }else if(tag==${M.tube}.||tag==${M.spent}.||tag==${M.opal}.){
+        float defect=float(tag==${M.spent}.);
+        float cover=float(tag==${M.opal}.);
+        rough=.239;strength=.036;coat=.53;dirt*=.162;
+        float bands=.06*cos(plane.x*137.)+.05*sin(plane.y*234.);
+        dye*=.942+cover*bands;
+        emit=mix(5.77,2.48,cover)*(.74+.451*grit.a);
+        emit*=1.-.931*lm.r*uClimate.x;
+        if(defect>.0)emit*=.57*current(uTime);
       }else if(tag==${M.lamp}.||tag==${M.brake}.||tag==${M.lit}.){
         rough=.203;metal=.22;
         strength=.068;

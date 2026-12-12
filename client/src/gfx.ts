@@ -732,7 +732,12 @@ export function setLightMap(
   levels = 1,
   storey = 4.2,
   surfaces?: pc.Texture,
+  grid?: pc.Texture,
 ): void {
+  const lights = new URLSearchParams(location.search).get('lights');
+  const low = lights === 'low' || matchMedia('(pointer: coarse)').matches;
+  scope.resolve('uLightGrid').setValue(grid ?? blankLight);
+  scope.resolve('uLightCount').setValue(!grid || lights === '0' ? 0 : low ? 2 : 4);
   if (!tex) scope.resolve('uFixtures').setValue(blankLight);
   scope.resolve('uSurfaceMap').setValue(surfaces ?? blankLight);
   scope.resolve('uLightMap').setValue(tex ?? blankLight);

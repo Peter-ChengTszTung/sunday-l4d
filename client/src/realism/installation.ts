@@ -1,0 +1,293 @@
+// A visual plan of the electrical fixtures. It never mutates authored
+// lamps, floor IDs or visibility used by the simulation.
+import { TILE, STOREY } from '../../../shared/constants';
+import { F, isIndoor, hash2, type Vec2 } from '../../../shared/level';
+import { type Ctx, lampIndoor, storeyOfY } from '../worldkit';
+import { trs } from '../geo';
+import { type GlowSpot } from '../atmo';
+import { type Stock } from './stock';
+import { type Placement } from '../blueprints/surfaces';
+import { luminaire, type Lamp } from './luminaires';
+import { Supply, iron } from './supply';
+import { type Luminaire, Source } from './gridlights';
+
+const { PI, sin, cos, floor, min } = Math;
+const T = TILE;
+type Ceiling = (x: number, z: number, lv: number) => number;
+export function electrics(ctx: Ctx, stock: Stock, glows: GlowSpot[], ceiling: Ceiling) {
+  const { def, S, floorOf, isWall, W, H } = ctx;
+  const lights: Luminaire[] = [];
+  const atria = def.decos.filter((a) => a.kind === 'atrium');
+  // Keep long fixtures parallel in one room. Reject suspended fixtures
+  // under low roofs, where even the flex needs a shorter mounting.
+  function spot(x: number, y: number, z: number, size: number, color: number, k: number) {
+    glows.push({ x, y, z, size, color, k });
+  }
+  function source(
+    x: number,
+    y: number,
+    z: number,
+    height: number,
+    hue: number,
+    power: number,
+    axis = 0,
+    pool = true,
+  ) {
+    if (power <= 0.004) return;
+    lights.push({ x, y, z, height, hue, power, axis, pool });
+  }
+  const seen = new Set<number>();
+  const at = (x: number, z: number, lv: number) => x + z * W + lv * S.WH;
+  const space = (x: number, z: number, lv: number) => {
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        if (seen.has(at(x + i, z + j, lv))) return false;
+      }
+    return true;
+  };
+  function overhead(
+    x: number,
+    z: number,
+    lv: number,
+    h: number,
+    key: Lamp,
+    power: number,
+    yaw = 0,
+  ) {
+    const y = lv * STOREY;
+    seen.add(at(floor(x / T), floor(z / T), lv));
+    const pendant = key === 'dome' || key === 'shade';
+    const length = pendant ? 1.14 : key === 'recess' ? 0.207 : 0.62;
+    const f = h - 0.013 - length,
+      sourceH = f + (pendant ? 0.043 : 0.007);
+    const paint =
+      key === 'dome'
+        ? 0x45635e
+        : key === 'shade'
+          ? 0x72584a
+          : key === 'fault'
+            ? 0x8c9390
+            : 0xb0afa4;
+    stock.place(luminaire(key), trs(x, y + f, z, 0, yaw, 0), paint);
+    if (key === 'dead') return;
+    const hue = key === 'fault' ? Source.ballast : pendant ? Source.filament : Source.fluorescent;
+    source(x, y, z, sourceH, hue, power, pendant ? 0 : yaw === 0 ? 1 : 2);
+    if (pendant) spot(x, y + f + 0.081, z, 1.456, 0xffc880, 0.36 * power);
+    else
+      for (const s of [-1, 0, 1])
+        spot(
+          x + s * 0.48 * cos(yaw),
+          y + f - 0.031,
+          z - s * 0.48 * sin(yaw),
+          1.079,
+          0xb9e7f2,
+          0.229 * power,
+        );
+  }
+  function street(p: Vec2, lv: number) {
+    const y = p.y ?? 0,
+      x = p.x,
+      z = p.z;
+    // Select the nearest kerb, aiming the long arm over open asphalt.
+    let yaw = 0,
+      arc = false;
+    for (const span of [1.65, 3.3, 4.6]) {
+      if (arc) break;
+      for (const a of [0, PI, -PI * 0.5, PI * 0.5]) {
+        const tx = floor((x + span * sin(a)) / T),
+          tz = floor((z + span * cos(a)) / T);
+        const armX = floor((x + 1.5 * sin(a)) / T),
+          armZ = floor((z + 1.5 * cos(a)) / T);
+        if (floorOf(tx, tz, lv) !== F.ASPHALT || isWall(armX, armZ, lv)) continue;
+        yaw = a;
+        arc = true;
+        break;
+      }
+    }
+    // Beneath a structural deck stick to the pedestrian lantern.
+    if (arc && lv + 1 < S.levels && floorOf(floor(x / T), floor(z / T), lv + 1) !== F.NONE)
+      arc = false;
+    const r = hash2(floor(x * 17 + 5), floor(z * 11 + 3));
+    stock.place(
+      luminaire(arc ? 'arc' : 'quay'),
+      trs(x, y, z, 0, yaw, 0),
+      r < 0.74 ? 0x505958 : 0x425558,
+    );
+    const a = x + (arc ? sin(yaw) * 1.414 : 0),
+      b = z + (arc ? cos(yaw) * 1.414 : 0),
+      h = arc ? 3.982 : 3.439;
+    spot(a, y + h, b, arc ? 2.704 : 1.83, 0xffb55e, 0.6);
+    source(a, y, b, h, Source.sodium, 0.823 + 0.173 * r);
+  }
+  for (const p of def.lamps) {
+    const y = p.y ?? 0,
+      lv = storeyOfY(y, S.levels);
+    const h = lampIndoor(ctx, p) ? ceiling(p.x, p.z, lv) : 0;
+    const tx = floor(p.x / T),
+      tz = floor(p.z / T),
+      kind = floorOf(tx, tz, lv);
+    if (h > 0) {
+      const a = def.areaOverrides?.find(
+        (o) => tx >= o.x0 && tz >= o.z0 && tx <= o.x1 && tz <= o.z1 && lv === o.lv,
+      );
+      const warm = kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
+      const lamp = h < 3.68 ? 'recess' : warm ? 'dome' : 'shop';
+      const yaw = a?.style === 'laundry' || floorOf(tx - 1, tz, lv) === kind ? 0 : PI / 2;
+      overhead(p.x, p.z, lv, h, lamp, kind === F.SAFE ? 0.782 : 0.936, yaw);
+    } else {
+      const roof = atria.find(
+        (a) =>
+          Math.abs(a.y - y) < 0.5 &&
+          p.x >= a.x &&
+          p.x <= (a.x1 ?? a.x) &&
+          p.z >= a.z &&
+          p.z <= (a.z1 ?? a.z),
+      );
+      if (!roof) {
+        street(p, lv);
+        continue;
+      }
+      const top = roof.h ?? 8;
+      const bottom = 4.018;
+      overhead(p.x, p.z, lv, bottom, 'shade', 0.827);
+      if (top > bottom)
+        stock.place(
+          cable,
+          trs(p.x, y + bottom - 0.019, p.z, 0, 0, 0, 1, top - bottom + 0.025, 1),
+          0x383f3e,
+        );
+    }
+  }
+  // Emergency lighting in otherwise unlit working bays. A mix of
+  // failed and functioning tubes. Skip pools intentionally kept dark.
+  for (let lv = 0; lv < S.levels; lv++) {
+    for (let z = 1; z < H - 1; z += 3) {
+      for (let x = 1; x < W - 1; x += 3) {
+        const f = floorOf(x, z, lv);
+        if (!isIndoor(f) || !space(x, z, lv)) continue;
+        const r = hash2(71 * x + 139 * lv, z * 337);
+        const safe = f === F.SAFE;
+        if (!safe && r > 0.394) continue;
+        const foyer = def.areaOverrides?.find(
+          (o) => o.lv === lv && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1,
+        );
+        if (foyer?.style === 'laundry' || foyer?.style === 'haunted' || foyer?.style === 'aquarium')
+          continue;
+        const wx = x * T + 1,
+          wz = z * T + 1;
+        const h = ceiling(wx, wz, lv);
+        if (h < 3.64) continue;
+        const solidX = isWall(x - 1, z, lv) || isWall(x + 1, z, lv);
+        const solidZ = isWall(x, z - 1, lv) || isWall(x, z + 1, lv);
+        if (solidX && solidZ) continue;
+        const failed = r < (safe ? 0.22 : 0.16);
+        const key = failed ? 'dead' : f === F.WOOD ? 'dome' : r < 0.28 ? 'fault' : 'shop';
+        overhead(wx, wz, lv, h, key, safe ? 0.38 : 0.285, solidX ? PI * 0.5 : 0);
+      }
+    }
+  }
+  for (const d of def.doors) {
+    if (d.kind !== 'shutter' && d.kind !== 'lift') continue;
+    const horizontal = d.x0 !== d.x1;
+    const u = horizontal ? 1 : 0,
+      v = horizontal ? 0 : 1;
+    // A caged red lamp on the inside of an emergency shutter. A second
+    // cooler lamp marks the opposite jamb where there is wall to hold it.
+    for (const side of [-1, 1]) {
+      const tx = d.x0 + v * side,
+        tz = d.z0 + u * side;
+      if (!isIndoor(floorOf(tx, tz, d.lv))) continue;
+      for (const edge of [-1, 1]) {
+        const x = edge < 0 ? tx - u : d.x1 + v * side + u;
+        const z = edge < 0 ? tz - v : d.z1 + u * side + v;
+        if (!isIndoor(floorOf(x, z, d.lv)) || !isWall(x - v * side, z - u * side, d.lv)) continue;
+        const wx = x * T + 1 - v * side * 0.974,
+          wz = z * T + 1 - u * side * 0.974;
+        const h = min(2.733, ceiling(wx, wz, d.lv) - 0.384);
+        wallLamp(wx, wz, d.lv, h, Math.atan2(v * side, u * side), edge < 0 ? 'exit' : 'watch');
+      }
+    }
+  }
+  function wallLamp(
+    x: number,
+    z: number,
+    lv: number,
+    h: number,
+    yaw: number,
+    key: 'watch' | 'exit' | 'bulkhead',
+  ) {
+    const red = key === 'exit',
+      warm = key === 'watch';
+    const y = lv * STOREY;
+    stock.place(luminaire(key), trs(x, y + h - 0.167, z, 0, yaw, 0), 0x64716b);
+    const a = x + 0.234 * sin(yaw),
+      b = z + 0.234 * cos(yaw);
+    spot(a, y + h, b, 1.212, red ? 0xff4a28 : warm ? 0xffaf58 : 0xa7e3e6, 0.34);
+    source(a, y, b, h, red ? Source.guard : warm ? Source.shop : Source.aqua, 0.654, 0, false);
+  }
+  /** Room-kit additions share the same light set as authored ceiling lamps. */
+  function accent(p: Placement) {
+    const k = p.p.look ?? p.p.type;
+    const x = p.x,
+      z = p.z,
+      y = p.y,
+      a = p.yaw,
+      lv = p.p.lv ?? 0;
+    if (k === 'vending_kit' || k === 'coffee' || k === 'console_kit' || k === 'terminal') {
+      const coffee = p.p.skin === 'coffee' || k === 'coffee';
+      const wx = x + 0.802 * sin(a),
+        wz = z + 0.802 * cos(a);
+      source(
+        wx,
+        y,
+        wz,
+        1.503,
+        coffee ? Source.shop : Source.aqua,
+        coffee ? 0.563 : 0.294,
+        0,
+        false,
+      );
+      spot(wx, y + 1.618, wz, 0.964, coffee ? 0xffb669 : 0x72d1cf, 0.15);
+    }
+    if (k === 'radio') {
+      const h = ceiling(x, z, lv),
+        inside = isIndoor(floorOf(floor(x / T), floor(z / T), lv));
+      if (inside && h > 3.6 && space(floor(x / T), floor(z / T), lv))
+        overhead(x, z, lv, h, 'dome', 0.614);
+      // Tuning dial and amber status light spilling onto the desk.
+      source(x + 0.667 * sin(a), y, z + 0.667 * cos(a), 1.358, Source.shop, 0.221, 0, false);
+    }
+    if (k === 'dryers' && p.p.type === 'counter') {
+      // Light the front edge of the laundry, with parallel rows of
+      // fixtures above the service and waiting lanes.
+      for (let i = 0; i < 3; i++) {
+        const t = ((i - 1) * p.len) / 3;
+        const wx = x + t * cos(a) + 2.111 * sin(a),
+          wz = z - t * sin(a) + 2.111 * cos(a);
+        const h = ceiling(wx, wz, lv);
+        if (h >= 3.64)
+          overhead(wx, wz, lv, h, (['fault', 'dead', 'shop'] as const)[i], i === 0 ? 0.611 : 0.473);
+      }
+    }
+  }
+  return { lights, accent, wallLamp, overhead, source };
+}
+const cable = {
+  key: 'light/flex',
+  detail: Infinity,
+  radius: 8,
+  build() {
+    const f = new Supply(false);
+    f.lathe(
+      iron,
+      [0, 0, 0],
+      1,
+      [
+        [0, 0.018],
+        [1, 0.017],
+      ],
+      7,
+    );
+    return f.g;
+  },
+};

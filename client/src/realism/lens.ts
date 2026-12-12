@@ -3,6 +3,7 @@
 // UI and the separate first-person camera are composited after the world.
 import * as pc from 'playcanvas';
 import { shadows } from '../gfx';
+import { volume, integrate } from './veil';
 import { tide } from './tide';
 
 const vertex = /* glsl */ `
@@ -148,6 +149,8 @@ const develop = /* glsl */ `
 ${inputs}
 uniform sampler2D indirectMap;
 uniform sampler2D glow;
+uniform sampler2D mistMap;
+uniform float useVolume;
 uniform sampler2D highlights;
 void main(void) {
  vec4 orig=texture2D(scene,uv);
@@ -179,6 +182,7 @@ void main(void) {
  }
  float night=1.-uClimate.x;
  rgb+=(.067*bright+.22*halo+.18*bloom)*(.54+.84*night)*(1.-rgb*.85);
+ ${integrate}
  // Shape the toe and shoulder gently, keeping black fabric legible.
  float l=dot(rgb,vec3(.2126,.7152,.0722));
  rgb=mix(vec3(l),rgb,.94);
@@ -273,6 +277,7 @@ export function installLens(app: pc.Application, entity: pc.Entity, local = fals
   };
   const frame = target(local ? 'Foreground' : 'World colour and reflection mask', 1, true);
   const div = reduced ? 3 : 2;
+  const mist = local || reduced || params.get('haze') === '0' ? null : target('Inscatter', 4);
   const contact = local ? null : target('Contact and reflections', div);
   const highlights = local ? null : target('Highlights', 4),
     bloom = local ? null : target('Glare', 8);
@@ -292,6 +297,7 @@ export function installLens(app: pc.Application, entity: pc.Entity, local = fals
     ? [pass('Foreground', foreground, null)]
     : [
         pass('Indirect', indirect, contact),
+        ...(mist ? [pass('Fog', inputs + volume, mist)] : []),
         pass('Highlights', threshold, highlights),
         pass('Diffusion', diffusion, bloom),
         pass('Develop', develop, null),
@@ -313,10 +319,13 @@ export function installLens(app: pc.Application, entity: pc.Entity, local = fals
   const glow = d.scope.resolve('glow'),
     peaks = d.scope.resolve('highlights'),
     ambient = d.scope.resolve('indirectMap');
+  const scatter = d.scope.resolve('mistMap'),
+    veil = d.scope.resolve('useVolume');
   const resize = () => {
     for (const [rt, factor] of [
       [frame, 1],
       [contact, div],
+      [mist, 4],
       [highlights, 4],
       [bloom, 8],
     ] as const) {
@@ -344,6 +353,8 @@ export function installLens(app: pc.Application, entity: pc.Entity, local = fals
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
     if (local) return;
+    veil.setValue(mist ? 1 : 0);
+    scatter.setValue(mist?.colorBuffer ?? contact!.colorBuffer);
     peaks.setValue(highlights!.colorBuffer);
     ambient.setValue(contact!.colorBuffer);
     glow.setValue(bloom!.colorBuffer);
@@ -351,7 +362,7 @@ export function installLens(app: pc.Application, entity: pc.Entity, local = fals
   entity.once('destroy', () => {
     d.off('resizecanvas', resize);
     for (const stage of stages) stage.destroy();
-    for (const rt of [frame, contact, highlights, bloom]) {
+    for (const rt of [frame, contact, highlights, bloom, mist]) {
       if (!rt) continue;
       rt.destroyTextureBuffers();
       rt.destroy();

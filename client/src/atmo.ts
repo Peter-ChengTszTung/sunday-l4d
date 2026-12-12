@@ -21,6 +21,7 @@ import {
   setTime,
   type V3,
 } from './gfx';
+import { cluster, reach, isWarm, Source, type Luminaire } from './realism/gridlights';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
 import { skyFragment } from './realism/sky';
 import { surfaceAtlas } from './surfaces';
@@ -182,7 +183,7 @@ const SUN_EL = (8 * Math.PI) / 180,
  * fixtures. Lamp light is ray-checked against walls, so it never leaks into
  * the next room, and every lamp on the map lights the scene at a fixed cost.
  */
-function bakeLightMap(ctx: Ctx): pc.Texture {
+function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
   // Walls as they stand with every burst-room door shut (sidedoors.ts): a real one's tile is wall here, as a look-alike's
   // is, or the light on the two would differ. (Once it breaks open, its passage keeps the light of the wall it was.)
   const { W, H, def } = ctx,
@@ -195,6 +196,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     n = w * h;
   const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
   const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
+  const grid = cluster(W, H, levels);
   const px = T / LM,
     data = new Uint8Array(n * levels * 4),
     directions = new Uint8Array(n * levels * 4);
@@ -247,15 +249,17 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     const wallAt = (tx: number, tz: number) =>
       ctx.isWall(tx, tz, lv) ||
       (tx >= 0 && tz >= 0 && tx < W && tz < H && sideDoor[lv * WH + tz * W + tx] === 1);
-    for (const l of def.lamps) {
+    for (const l of lights) {
       if (storeyOfY(l.y, levels) !== lv) continue;
-      const indoor = lampIndoor(ctx, l),
-        R = indoor ? 9.5 : warmR,
+      const indoor = !isWarm(l.hue),
+        R = l.hue === Source.sodium ? warmR : reach(l.hue),
         ch = indoor ? cool : warm;
       let dim = 1;
       for (const zn of zones)
         if (zn.lv === lv && l.x >= zn.x0 && l.x <= zn.x1 && l.z >= zn.z0 && l.z <= zn.z1)
           dim = zn.k;
+      grid.add(l, lv, dim, wallAt);
+      dim *= l.power;
       const lcx = Math.floor(l.x / T),
         lcz = Math.floor(l.z / T),
         los = !wallAt(lcx, lcz);
@@ -283,10 +287,9 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
             }
             if (hit) continue;
           }
-          // A bright core with a softer skirt. Keep multiple overlapping
-          // fixtures from washing out the cel bands across an entire room.
+          // The filtered field supplies indirect light and distant reflections.
           const falloff = 1 - d / R;
-          const a = falloff * (0.38 + 0.62 * falloff) * dim;
+          const a = Math.min(1, falloff * (0.38 + 0.62 * falloff) * dim);
           if (a > Math.max(warm[k], cool[k])) {
             const o = (tz * w * levels + lv * w + tx) * 4;
             directions[o] = Math.round(128 + 8 * (l.x - wx));
@@ -366,7 +369,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     }
     // Wall tops you can look down on (maps with storeys) are under the open sky.
     if (levels > 1) for (let k = 0; k < n; k++) if (!open[k]) sky[k] = 1;
-    // 3x3 blur on the lamp channels softens the ray-check staircase before the shader bands it.
+    // Soften steps in the visibility of the indirect component.
     const blur = (src: Float32Array, x: number, z: number) => {
       let s = 0,
         c = 0;
@@ -410,7 +413,20 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
   });
   ctx.textures.push(lamps);
   device.scope.resolve('uFixtures').setValue(lamps);
-  return new pc.Texture(device, {
+  const bins = new pc.Texture(device, {
+    name: 'Clustered local lights',
+    width: grid.width,
+    height: grid.height,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: false,
+    minFilter: pc.FILTER_NEAREST,
+    magFilter: pc.FILTER_NEAREST,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+    levels: [grid.field],
+  });
+  ctx.textures.push(bins);
+  const light = new pc.Texture(device, {
     width: w * levels,
     height: h,
     format: pc.PIXELFORMAT_RGBA8,
@@ -421,6 +437,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
     addressV: pc.ADDRESS_CLAMP_TO_EDGE,
     levels: [data],
   });
+  return { light, bins };
 }
 
 // --------------------------------------------------------------------- sky
@@ -872,6 +889,7 @@ function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
 export interface AtmoExtras {
   fog?: FogSource[];
   blinks?: GlowSpot[];
+  lights?: Luminaire[];
 }
 /** A beacon's flash: on for the first part of every `BLINK` seconds, a dull ember between (stepped, like the objective beacon). */
 const BLINK = 1.7,
@@ -956,8 +974,18 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     aquaShade?.indoorOnly,
   );
 
-  shadows.lamps = ctx.def.lamps;
-  const light = bakeLightMap(ctx);
+  const lights =
+    extras.lights ??
+    ctx.def.lamps.map((l) => ({
+      ...l,
+      height: 3.89,
+      hue: lampIndoor(ctx, l) ? Source.fluorescent : Source.sodium,
+      power: 1,
+      axis: 0,
+      pool: true,
+    }));
+  shadows.lamps = lights;
+  const { light, bins } = bakeLightMap(ctx, lights);
   const surfaces = new pc.Texture(device, {
     name: 'Ground shadow and polish',
     width: light.width,
@@ -975,7 +1003,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         LM,
         closedStoreys(ctx).S,
         ctx.def.props,
-        ctx.def.lamps,
+        lights.filter((l) => l.pool),
         sunDir,
         !!RAINY[ctx.def.id],
         ctx.spills,
@@ -983,7 +1011,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     ],
   });
   ctx.textures.push(light, surfaces);
-  setLightMap(light, ctx.W * T, ctx.H * T, ctx.S.levels, STOREY, surfaces);
+  setLightMap(light, ctx.W * T, ctx.H * T, ctx.S.levels, STOREY, surfaces, bins);
 
   const sky = buildSky(ctx, fog);
   ctx.root.addChild(sky);

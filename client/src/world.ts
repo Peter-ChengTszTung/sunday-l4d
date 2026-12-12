@@ -49,18 +49,11 @@ import { drawMoonSign, drawPropLook, drawStoryTrail, type LookKit } from './prop
 import { drawShell } from './shells';
 import { SNOOZLE } from './trapgfx';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
-import {
-  type Ctx,
-  type Storeys,
-  CHUNK,
-  lampIndoor,
-  nightOf,
-  storeysOf,
-  storeyOfY,
-} from './worldkit';
+import { type Ctx, type Storeys, CHUNK, nightOf, storeysOf, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
+import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
 import { arrange } from './blueprints/surfaces';
 import { setPiece } from './blueprints/collection';
@@ -525,8 +518,7 @@ export function buildWorld(L: Level): World {
   const cube = box(),
     cyl = cylinder(14),
     cone = cylinder(10, 0, 1),
-    ball = sphere(10, 7),
-    shade = cylinder(12, 0.4, 1);
+    ball = sphere(10, 7);
   const glows: Geo[] = [];
   /** Fog machines' nozzles (their plumes) and lamps that flash (a signal tower's beacon): the atmosphere animates both. */
   const fogSources: FogSource[] = [],
@@ -705,6 +697,7 @@ export function buildWorld(L: Level): World {
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
   const stock = new Stock();
+  const installation = electrics(ctx, stock, glowSpots, ceilingAt);
   const overridePriority = def.areaOverrides?.slice().reverse();
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
@@ -721,95 +714,6 @@ export function buildWorld(L: Level): World {
       (x, z) => x >= 0 && z >= 0 && x < W && z < H && closedS.wall[sh.lv * WH + z * W + x] === 1,
       lookKit,
     );
-  for (const l of def.lamps) {
-    // `ly`: the floor the lamp stands on (or hangs over).
-    const ly = l.y ?? 0,
-      b = batchFor(l.x, l.z),
-      at = (m: pc.Mat4) => trs(l.x, ly, l.z).mul(m);
-    const llv = storeyOfY(ly, S.levels);
-    // The ceiling it hangs from: lower in a hut, a cab, a bus. None in a room open to the sky (a flatcar, a pen):
-    // such a lamp stands on a post like one in the street.
-    const ch = lampIndoor(ctx, l) ? ceilingAt(l.x, l.z, llv) : 0,
-      low = ch < CEIL_H - 0.01;
-    if (ch > 0) {
-      // Ceiling fixtures indoors: a pendant in wooden rooms, a fluorescent panel elsewhere.
-      if (floorOf(Math.floor(l.x / T), Math.floor(l.z / T), llv) === F.WOOD) {
-        // (Under a low ceiling the flex is shorter, so the shade stays above head height.)
-        const rod = low ? Math.max(0.15, Math.min(0.8, ch - 2.75)) : 0.8;
-        b.add(cyl, 0x2b2840, at(trs(0, ch - rod / 2, 0, 0, 0, 0, 0.02, rod, 0.02)), 'none');
-        b.add(
-          shade,
-          0xe8a44f,
-          at(trs(0, ch - rod - 0.15, 0, 0, 0, 0, 0.42, 0.32, 0.42)),
-          'smooth',
-          0.02,
-        );
-        glows.push(make(ball, 0xffe9b0, trs(l.x, ly + ch - rod - 0.32, l.z, 0, 0, 0, 0.15)));
-        glowSpots.push({
-          x: l.x,
-          y: ly + ch - rod - 0.35,
-          z: l.z,
-          size: 1.3,
-          color: 0xffd9a0,
-          k: 0.55,
-        });
-      } else {
-        const ry = hash2(Math.round(l.x * 3) + 7, Math.round(l.z * 3) + 13) < 0.5 ? 0 : Math.PI / 2;
-        // (With a floor right above, the panel hangs a hair lower so its ink outline stays out of that floor.
-        // A lowered ceiling has its own roof over it, not a floor.)
-        const drop = !low && S.levels > 1 ? 0.025 : 0;
-        b.add(
-          cube,
-          0x3a3654,
-          at(trs(0, ch - 0.045 - drop, 0, 0, ry, 0, 1.56, 0.09, 0.56)),
-          'box',
-          0.018,
-        );
-        glows.push(
-          make(cube, 0xf2fbff, trs(l.x, ly + ch - 0.1 - drop, l.z, 0, ry, 0, 1.4, 0.04, 0.4)),
-        ); // 3 cm under the panel either way
-        glowSpots.push({ x: l.x, y: ly + ch - 0.3, z: l.z, size: 1.5, color: 0xcfeaff, k: 0.4 });
-      }
-    } else if (
-      atria.some(
-        (a) =>
-          Math.abs(a.y - ly) < 0.5 &&
-          l.x >= a.x &&
-          l.x <= (a.x1 ?? a.x) &&
-          l.z >= a.z &&
-          l.z <= (a.z1 ?? a.z),
-      )
-    ) {
-      // Under an atrium's glazing: a mall pendant on a long rod from the glazing bars, a drum shade, a warm globe.
-      const top =
-        atria.find(
-          (a) =>
-            Math.abs(a.y - ly) < 0.5 &&
-            l.x >= a.x &&
-            l.x <= (a.x1 ?? a.x) &&
-            l.z >= a.z &&
-            l.z <= (a.z1 ?? a.z),
-        )!.h ?? 8;
-      b.add(
-        cyl,
-        0x2b2840,
-        at(trs(0, (top + 3.5) / 2, 0, 0, 0, 0, 0.025, top - 3.5, 0.025)),
-        'none',
-      );
-      b.add(cyl, 0xff8fc8, at(trs(0, 3.25, 0, 0, 0, 0, 0.5, 0.5, 0.5)), 'smooth', 0.025);
-      b.add(cyl, 0xfff1e0, at(trs(0, 3.25, 0, 0, 0, 0, 0.505, 0.12, 0.505)), 'none');
-      glows.push(make(ball, 0xffe9b0, trs(l.x, ly + 2.92, l.z, 0, 0, 0, 0.24)));
-      glowSpots.push({ x: l.x, y: ly + 2.95, z: l.z, size: 1.8, color: 0xffd9a0, k: 0.6 });
-    } else {
-      // Street lamp: footing, post, a lantern under a flat cap.
-      b.add(cyl, 0x2b2840, at(trs(0, 0.22, 0, 0, 0, 0, 0.15, 0.44, 0.15)), 'smooth', 0.018);
-      b.add(cyl, 0x2b2840, at(trs(0, 1.75, 0, 0, 0, 0, 0.055, 3.1, 0.055)), 'smooth', 0.014);
-      b.add(cube, 0x2b2840, at(trs(0, 3.24, 0, 0, 0, 0, 0.34, 0.07, 0.34)), 'none');
-      b.add(cube, 0x2b2840, at(trs(0, 3.66, 0, 0, 0, 0, 0.62, 0.09, 0.62)), 'box', 0.018);
-      glows.push(make(cube, 0xffe9b0, trs(l.x, ly + 3.44, l.z, 0, 0, 0, 0.42, 0.34, 0.42)));
-      glowSpots.push({ x: l.x, y: ly + 3.44, z: l.z, size: 1.9, color: 0xffc46b, k: 0.6 });
-    }
-  }
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
   const dressing = buildDressing(ctx, batchFor, glows, glowSpots, stock);
   for (const b of batches.values()) {
@@ -922,6 +826,7 @@ export function buildWorld(L: Level): World {
       style?.style ?? areaAt(ux, uz, p.lv ?? 0).name,
       (x, z) => !isWall(x, z, p.lv ?? 0),
     );
+    installation.accent(place);
     if (p.type === 'radio') {
       const a = place.yaw + (place.area === 'laundry' ? -0.306 : 0);
       lightFoot.set(tileID(cx, place.y, cz), [
@@ -3538,7 +3443,11 @@ export function buildWorld(L: Level): World {
   let activeObj = -1;
   let shownStep = -1;
 
-  const atmo = buildAtmosphere(ctx, glowSpots, { fog: fogSources, blinks }); // light map, sky, skyline, glows, weather
+  const atmo = buildAtmosphere(ctx, glowSpots, {
+    fog: fogSources,
+    blinks,
+    lights: installation.lights,
+  }); // light map, sky, skyline, glows, weather
 
   const world: World = {
     L,

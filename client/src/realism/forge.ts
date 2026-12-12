@@ -48,6 +48,9 @@ export const M = {
   cork: 49,
   marker: 50,
   port: 51,
+  tube: 52,
+  spent: 53,
+  opal: 54,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

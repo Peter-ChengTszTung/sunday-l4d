@@ -1,4 +1,5 @@
 import { finishes, polish } from './finishes';
+import { gridUniforms, gridEval } from './gridlights';
 import { shadowCode } from './shadows';
 // Common to the level viewer, the live world, the rigged crowd and the local
 // view layer. Resolve the original draw buckets to one linear lighting model.
@@ -323,6 +324,7 @@ export function surfaceShader(
   uniform sampler2D uAggregate;
   uniform sampler2D uSurfaceMap;
   uniform sampler2D uFixtures;
+  ${gridUniforms}
   uniform vec4 uShade;
   uniform vec2 uShadeY;
   uniform float uShadeIn;
@@ -385,6 +387,9 @@ export function surfaceShader(
     vec3 warm=uLampWarm*lm.g*lampFalloff, cool=uLampCool*lm.b;
     vec3 glow=warm+cool;
     vec3 lamp=(warm*lm.g+cool*lm.b)*(.8+1.15*sat(ly*.32));
+    if(uLightCount>0){
+      ${gridEval}
+    }else{
     vec3 scatter=(glow*.24+lamp*.13)*albedo*ao;
     vec3 source=directLight(n,eye,l,albedo,specular,max(.31,rough));
     float poolVisibility=1.-contact*.67;
@@ -399,6 +404,7 @@ export function surfaceShader(
     }
     c+=scatter+source*local*lamp*poolVisibility;
     c+=uCeil*albedo*(.035+cool*.34+lamp*.21);
+    }
     if(uTorchUse<.5)c+=albedo*(.052+.12*max(n.y,0.));
 
     // Specular sky proxy and local light field for offscreen rays.

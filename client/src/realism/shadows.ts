@@ -2,7 +2,7 @@
 // scene. This reuses its pose textures, frame selection, streaming and PVS.
 // The light cameras never enter the World layer or participate in aiming.
 import * as pc from 'playcanvas';
-import type { Vec2 } from '../../../shared/level';
+import type { Luminaire } from './gridlights';
 
 export const shadowCode = /* glsl */ `
   uniform highp sampler2DShadow uKeyDepth;
@@ -99,7 +99,7 @@ function caster(
 
 export class Shadows {
   readonly layer: number;
-  lamps: readonly Vec2[] = [];
+  lamps: readonly Luminaire[] = [];
   constructor(private app: pc.Application) {
     const casters = new pc.Layer({ name: 'Occluders' });
     app.scene.layers.push(casters);
@@ -135,7 +135,7 @@ export class Shadows {
         x = axis.dot(position);
       shift.addScaled(axis, Math.round(x / spacing) * spacing - x);
     };
-    let last: Vec2 | null = null;
+    let last: Luminaire | null = null;
     const update = () => {
       if (off) return;
       const eye = view.getPosition(),
@@ -155,10 +155,11 @@ export class Shadows {
       if (!lite) {
         // Project the dominant fixture a few metres ahead. A retained lamp
         // wins near ties so its shadow remains still across a tiny head turn.
-        let nearest: Vec2 | null = null;
+        let nearest: Luminaire | null = null;
         focus.copy(eye).addScaled(forward, 4.6);
         let best = 12 * 12;
         for (const lamp of this.lamps) {
+          if (!lamp.pool) continue;
           const dy = eye.y - (lamp.y ?? 0);
           if (dy < -0.3 || dy > 4.9) continue;
           const dx = focus.x - lamp.x,
@@ -172,7 +173,7 @@ export class Shadows {
         last = nearest;
         if (nearest) {
           origin[0] = nearest.x;
-          origin[1] = (nearest.y ?? 0) + 3.89;
+          origin[1] = (nearest.y ?? 0) + nearest.height;
           origin[2] = nearest.z;
           light.setValue(origin);
           pool.ent.setPosition(origin[0], origin[1], origin[2]);
