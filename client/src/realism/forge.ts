@@ -40,6 +40,12 @@ export const M = {
   tape: 41,
   ash: 42,
   dye: 43,
+  oxide: 44,
+  machined: 45,
+  knurl: 46,
+  wipe: 47,
+  phosphor: 48,
+  cork: 49,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -172,6 +178,43 @@ export class Forge {
     for (let i = 0; i < points.length; i++) {
       this.vertex(points[i], normal, c);
       if (i > 1) this.tri(base, base + i - 1, base + i, flip);
+    }
+  }
+  /** Ear clip a simple, concave, planar boundary. Unlike a fan this also
+   * works on hooked silhouettes and curved ribbons cut from sheet stock. */
+  contour(c: Paint, points: readonly Point[], outward: Point) {
+    const n = unit(outward);
+    const vertices = points.map((p, i) => i);
+    const sign = (a: number, b: number, c: number) =>
+      dot(n, cross(sub(points[b], points[a]), sub(points[c], points[a])));
+    if (vertices.slice(2).reduce((s, i) => s + sign(0, i - 1, i), 0) < 0) vertices.reverse();
+    const base = this.g.pos.length / 3;
+    for (const p of points) this.vertex(p, n, c);
+    for (let length = vertices.length; length >= 3; length--) {
+      let ear = false;
+      for (let i = 0; i < length; i++) {
+        const a = vertices[(i + length - 1) % length],
+          b = vertices[i],
+          d = vertices[(i + 1) % length];
+        if (sign(a, b, d) <= 1e-13) continue;
+        if (
+          vertices.some(
+            (k) =>
+              k !== a &&
+              k !== b &&
+              k !== d &&
+              sign(a, b, k) >= -1e-13 &&
+              sign(b, d, k) >= -1e-13 &&
+              sign(d, a, k) >= -1e-13,
+          )
+        )
+          continue;
+        this.tri(base + a, base + b, base + d);
+        vertices.splice(i, 1);
+        ear = true;
+        break;
+      }
+      if (!ear) throw Error('Degenerate or self-intersecting outline');
     }
   }
   /** A rectangular sampling grid. Loops share vertices across the seam.
@@ -322,6 +365,8 @@ export class Forge {
   /** A parallel-transported frame keeps bent hoses, rolled hems, limbs and
    * cable runs from twisting at the point where they turn upright. */
   tube(c: Dye, path: readonly Point[], radius: number | readonly number[], seg = 8, cap = true) {
+    if (typeof radius !== 'number' && radius.length !== path.length)
+      throw Error('Supply one tube radius per knot');
     let x: V = [0, 0, 0];
     const frames = path.map((p, j) => {
       const dir = unit(sub(path[Math.min(j + 1, path.length - 1)], path[Math.max(j - 1, 0)]));

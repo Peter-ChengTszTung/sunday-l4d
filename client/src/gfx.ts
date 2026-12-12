@@ -664,6 +664,9 @@ const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
 scope.resolve('uSunDir').setValue(SUN_DIR);
 scope.resolve('uTorchK').setValue(1);
+const surfaceGlint = scope.resolve('uGlint');
+export const setGlint = (energy: number) => surfaceGlint.setValue(energy);
+setGlint(0);
 scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
 scope.resolve('uFogRange').setValue([24, 105]);
 // Set every frame: keep the scope ids and reuse the value arrays.

@@ -1,6 +1,8 @@
 // Procedural animation for the playable cast. World and network transforms
 // stay untouched. The actor poses are in root-local metres, Y up, -Z forward.
-import { GraphNode, Vec3, Quat } from 'playcanvas';
+import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
+import type { Gun } from './gear';
+import { grasp } from './grasp';
 import { quatXYZ } from '../geo';
 import {
   B,
@@ -44,7 +46,9 @@ type Target = {
   squash: number;
 };
 const q = new Quat(),
-  q2 = new Quat();
+  q2 = new Quat(),
+  contact = new Quat(),
+  local = new Quat();
 const hip = new Vec3(),
   end = new Vec3(),
   pole = new Vec3(),
@@ -104,8 +108,14 @@ export class Movement {
   /** Remote item in the same root frame. IK follows its animated local
    * transform for recoil, sighting, carrying, throwing and shoving. */
   mount?: GraphNode;
+  handles?: GraphNode;
+  readonly stationToBody = new Mat4();
   held?: GraphNode | null;
-  support = 0.11;
+  gear?: Pick<Gun, 'id' | 'support' | 'slide'> | null;
+  vertical = false;
+  thrown = false;
+  reload = 0;
+  shove = 0;
   bell?: { x: number; y: number; z: number; rx: number; rz: number };
   /** Crouch interpolation, preserved through pose changes. */
   weight = 0;
@@ -290,7 +300,12 @@ export class Movement {
     const bow = clamp(p.lean, -0.63, 1.27);
     const stoop = (ill ? 0.179 : 0.061) + 0.66 * bow + 0.091 * crouch - 0.086 * hit;
     const angle = stoop * ground * (this.dying ? 0.14 : 1);
-    const twist = p.twist * 0.79 - 0.107 * swing * gait + (ill ? 0 : -0.094 * this.grip);
+    const twist =
+      p.twist * 0.79 -
+      0.107 * swing * gait +
+      (ill || this.handles
+        ? 0
+        : (this.gear && !this.vertical && this.gear.support > 0 ? -0.248 : -0.094) * this.grip);
     const roll = (p.bodyZ * 0.73 + p.rootZ * 0.21 + sway * 1.09 + 0.019 * cos(t * 1.18)) * ground;
     const stepBounce = (-0.034 * energy - 0.022 * cos(2 * stride + 1.04)) * gait;
     const low = clamp((1 - p.squash) * 0.58, -0.036, 0.129);
@@ -304,14 +319,14 @@ export class Movement {
     if (this.dying) root = HIP_H;
     root = lerp(root, 0.515, seat);
     const leanBack = clamp(0.26 * angle, -0.052, 0.089);
-    let zhip = ground * (leanBack + 0.063 * crouch);
+    let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     if (sit) zhip = 0.073;
     hip.set(sway, root, zhip);
     pelvis.setLocalPosition(hip);
     const yaw = -twist * 0.22 + 0.14 * swing * gait;
     turn(pelvis, -angle * 0.21, yaw, -sway * 1.4);
     spine.setLocalPosition(hip);
-    turn(spine, -angle, twist, roll);
+    turn(spine, -angle - (this.handles ? 0.22 : 0), twist, roll);
     spine.setLocalScale(
       1 + (p.bw - 1) * 0.25,
       1 + (p.bh - 1) * 0.32 + breath * 0.63,
@@ -438,6 +453,7 @@ export class Movement {
     );
   }
   private arm(s: number, p: Target, bob: number) {
+    let target = false;
     const right = s > 0,
       n = this.joints;
     const upper = n[right ? B.armR : B.armL],
@@ -522,18 +538,19 @@ export class Movement {
         n[B.head].getLocalTransform().transformPoint(v.set(0.061 * s, 0.015, -0.133), end);
       if (
         this.grip > 0.005 &&
-        (right || !(pose === 'lob' || pose === 'toss' || pose === 'carry'))
+        (right || (!this.vertical && !(pose === 'lob' || pose === 'toss' || pose === 'carry')))
       ) {
         const reload = pose === 'reload' && !right;
         const aim = this.aim;
         const kick = right ? 0.0 : pose === 'shove' ? 0.058 : 0;
         // The contact is offset from the wrist by the metacarpals.
-        if (this.mount && this.held) {
-          v.set(
-            right ? 0.012 : -0.061,
-            right ? -0.052 : reload ? -0.151 - 0.039 * sin(t * 9) : -0.068,
-            right ? 0.074 : reload ? 0.016 : -this.support,
-          );
+        if (this.handles) {
+          this.handles.getWorldTransform().transformPoint(v.set(s * 0.166, 0.049, 0.209), v);
+          this.stationToBody.transformPoint(v, v);
+        } else if (this.mount && this.held && this.gear) {
+          target = true;
+          grasp(this.gear, s, v, local, false, this.vertical, this.thrown, false, this.reload);
+          contact.mul2(this.mount.getLocalRotation(), this.held.getLocalRotation()).mul(local);
           this.held.getLocalTransform().transformPoint(v, v);
           this.mount.getLocalTransform().transformPoint(v, v);
         } else {
@@ -544,12 +561,19 @@ export class Movement {
             this.pivot.z + z * cos(aim),
           );
         }
-        if (reload) v.z += 0.092 * cos(t * 9);
+        if (!target && reload) v.z += 0.092 * cos(t * 9);
         end.lerp(end, v, this.grip);
         pole.set(s * (0.491 - 0.19 * this.grip), -1, 0.614);
         roll = s * (right ? 1.36 : 0.75);
         wrist = -0.101 + aim * 0.23;
       }
+    }
+    if (!person.infected && !right && pose === 'shove') {
+      const reach = sin(clamp(this.shove) * PI);
+      end.lerp(end, v.set(-0.026, arm.y + 0.044, -0.584), reach);
+      if (!target) contact.copy(n[B.spine].getLocalRotation());
+      contact.slerp(local.copy(contact), quatXYZ(-0.472, -0.229, PI - 0.34, q), reach);
+      target = true;
     }
     if (this.dying) {
       end.x += s * 0.12;
@@ -559,5 +583,9 @@ export class Movement {
     }
     twoLink(upper, lower, hand, arm, end, pole, size.upper, size.lower);
     like(hand, lower, wrist, roll, s * 0.057 * sin(t * 1.91));
+    if (target && !this.dying) {
+      q.slerp(hand.getLocalRotation(), contact, clamp(this.grip));
+      hand.setLocalRotation(q);
+    }
   }
 }

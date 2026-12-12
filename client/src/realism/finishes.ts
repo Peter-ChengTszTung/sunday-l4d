@@ -79,6 +79,47 @@ export const finishes = /* glsl */ `
         dye*=1.+prism*.11;
         emit=tag==${M.lit}.?1.47:tag==${M.lamp}.?.32:.16;
         dirt*=.5;
+      }else if(tag==${M.oxide}.||tag==${M.machined}.||tag==${M.knurl}.||tag==${M.wipe}.||tag==${M.cork}.){
+        // Fine machined surfaces. The hatch frequency is in model metres
+        // and is filtered once it is smaller than two screen pixels.
+        vec4 grit2=texture2D(uAggregate,plane*7.1+vec2(.358,.471));
+        vec2 brushed=axis.x>.5?plane:plane.yx;
+        vec4 lines=texture2D(uWeather,brushed*vec2(.81,51.2)+vec2(.056,.138));
+        vec4 scuffs=texture2D(uWeather,mat2(5.2,-4.7,4.7,5.2)*plane+vec2(.127,.327));
+        float cut=smoothstep(.64,.805,scuffs.r*.54+.58*grit2.a);
+        float chip=smoothstep(.52,.681,scuffs.a*.51+grit2.b*.71+lines.b*.28);
+        float satin=float(tag==${M.machined}.);
+        float pat=lines.g-.5;
+        float wear=grit2.b-.5;
+        float salt=stains.r-.5;
+        dye*=1.+.29*pat+.14*wear+.21*salt+.074*(scuffs.r-.5);
+        float nick=smoothstep(.64,.85,scuffs.g+grit2.a*.25)*scuffs.b;
+        dye+=min(.048,.043*chip)+.044*cut+.212*nick;
+        dye+=vec3(.037,.026,.016)*scuffs.b;
+        rough=.403-.117*satin+.109*wear+.26*cut+.117*pat;
+        metal=.653+.256*satin;
+        slope=(grit2.rg-.5)*.316+(lines.ga-.5)*.26;
+        strength=.24-.071*satin;
+        coat=.28;
+        dirt*=.31;
+        if(tag==${M.knurl}.||tag==${M.cork}.){
+          vec2 pitch=vec2(plane.x+plane.y,plane.x-plane.y)*282.;
+          float fade=1.-smoothstep(.00072,.0021,max(footprint.x,footprint.y));
+          vec2 grid=cos(pitch*6.2832);
+          float diamond=min(grid.x,grid.y);
+          dye*=1.+.119*diamond*fade+.108*wear;
+          slope+=vec2(grid.x-grid.y,grid.x+grid.y)*fade*.219;
+          metal=0.;coat=.038;strength=.47;
+          rough=.674+.064*diamond*fade+.217*wear;
+        } else if(tag==${M.wipe}.){
+          vec4 grain=texture2D(uWeather,vec2(brushed.x*.69,brushed.y*14.1+patina.r*.091));
+          float band=sin(28.*grain.g+grit2.b*.3);
+          dye*=.911+.39*(grain.g-.5)+.111*band+.24*salt;
+          slope+=vec2(0.,band*.261);
+          metal=.0;coat=.61;rough=.38+.11*wear;
+        }
+      }else if(tag==${M.phosphor}.){
+        dye*=.931+.1*grit.b;emit=2.29;strength=.04;rough=.216;coat=.68;dirt=0.;
       }else if(tag==${M.wood}.||tag==${M.bark}.){
         float bark=float(tag==${M.bark}.);
         vec4 fiber=texture2D(uWeather,(face.y>.5?plane:plane.yx)*vec2(.72,11.1)+vec2(0.,stains.a*.16));

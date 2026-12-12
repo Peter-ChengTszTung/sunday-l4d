@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { B, BONES, THIGH, SHIN, ANKLE } from '../client/src/realism/skeleton';
 import type { Pose } from '../client/src/chibi';
 import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
-import { PLAYER } from '../shared/constants';
+import { PLAYER, WEAPONS } from '../shared/constants';
 import { mkdirSync, writeFileSync } from 'node:fs';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
-const { Vec3 } = await import('playcanvas');
+const { Vec3, GraphNode, Quat } = await import('playcanvas');
+const { GUN_Z, grasp } = await import('../client/src/realism/grasp');
+const { inventoryArt } = await import('../client/src/realism/carry');
 const { BACT, BFLAG, packAux } = await import('../shared/bosses');
 const { isBossKind, bagModels, bellyModel, clapperModel, BELL_H, snorerLayout } =
   await import('../client/src/bossmodels');
@@ -209,11 +211,69 @@ for (const look of SPECIAL_LOOKS.slice(1)) {
 }
 assert.equal(bosses.length, 8);
 console.table(bosses);
+// Posed attachments use the actual prop anchor and both solved wrists.
+// Check the world presentation against the authored local contact, allowing
+// shortening for fully extended left arms. Do not stretch the bones.
+const equipment: { id: string; right: number; left: number; frames: number }[] = [];
+const rotation = new Quat();
+const layouts = WEAPONS.filter((w) => w.slot !== 'mount').map((w) => ({
+  w,
+  support: inventoryArt(w.id, false).left,
+}));
+for (const { w, support } of layouts) {
+  let right = 0,
+    left = 0,
+    frames = 0;
+  for (let i = 0; i < 8; i++) {
+    const c = new Chibi(survivorLook(i));
+    const rig = c.motion!;
+    const pivot = (rig.mount = new GraphNode());
+    const prop = (rig.held = new GraphNode());
+    c.root.addChild(pivot);
+    pivot.addChild(prop);
+    prop.setLocalPosition(0, 0, GUN_Z);
+    const vertical = !!(w.melee || w.thrown);
+    if (vertical) prop.setLocalEulerAngles(w.thrown ? 80 : 61, 0, 0);
+    const gear = { id: w.id, slide: 0, support };
+    rig.gear = gear;
+    rig.vertical = vertical;
+    rig.thrown = !!w.thrown;
+    for (let k = 0; k < 44; k++) {
+      const dt = 1 / 60;
+      rig.update(false, 0, 0, 0, dt);
+      c.animate('aim', k * dt, dt);
+      if (k > 28) {
+        for (const s of [1, -1]) {
+          if (s < 0 && vertical) continue;
+          grasp(gear, s, want, rotation, false, vertical, !!w.thrown, false, 0);
+          prop.getLocalTransform().transformPoint(want, want);
+          pivot.getLocalTransform().transformPoint(want, want);
+          const actual = rig.joints[s > 0 ? B.handR : B.handL];
+          const error = actual.getLocalPosition().distance(want);
+          if (s > 0) right = Math.max(right, error);
+          else left = Math.max(left, error);
+          assert(
+            Number.isFinite(error) && Math.abs(actual.getLocalRotation().length() - 1) < 0.0001,
+          );
+        }
+      }
+      frames++;
+    }
+    c.dispose();
+  }
+  equipment.push({ id: w.id, right, left, frames });
+  trials += frames;
+}
+console.table(equipment);
+for (const e of equipment) {
+  assert(e.right < 0.001, e.id + ' carried too far from the right hand');
+  assert(e.left < 0.005, e.id + ' left arm beyond reach');
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
   dir + '/rig.json',
-  JSON.stringify({ trials, maxLegError, maxArmError, report, bosses }, null, 2) + '\n',
+  JSON.stringify({ trials, maxLegError, maxArmError, report, bosses, equipment }, null, 2) + '\n',
 );
 console.log(
   report.length +

@@ -191,12 +191,64 @@ void main(void) {
  gl_FragColor=vec4(rgb,1.);
 }`;
 
-export function installLens(app: pc.Application, entity: pc.Entity) {
-  shadows.attach(entity);
+// Optically composite the foreground over the developed world. Premultiplied
+// scene edges keep MSAA coverage, with alpha zero for additive flashes. There
+// is still no depth interaction with a nearby wall or a teammate.
+const foreground = /* glsl */ `
+${inputs}
+void main(){
+  vec4 center=textureLod(scene,uv,0.);
+  if(center.a<.001){gl_FragColor=center;return;}
+  vec3 p=point(uv);
+  if(p.z < -2.){gl_FragColor=center;return;}
+  vec3 l=p-point(uv-vec2(texel.x,0.)),r=point(uv+vec2(texel.x,0.))-p;
+  vec3 b=p-point(uv-vec2(0.,texel.y)),t=point(uv+vec2(0.,texel.y))-p;
+  vec3 u=cross(abs(l.z)<abs(r.z)?l:r,abs(t.z)<abs(b.z)?t:b);
+  vec3 n=u*inversesqrt(max(dot(u,u),1.e-18));
+  float theta=rand(floor(gl_FragCoord.xy))*6.283185;
+  vec2 rot=vec2(cos(theta),sin(theta));
+  vec2 spread=min(vec2(.27),-.022/(p.z*projection.xy));
+  float blocked=0.;
+  float blur=.37+3.27*(1.-smoothstep(.102,.297,-p.z))+.88*smoothstep(.57,1.13,-p.z);
+  vec4 colour=center*2.6;
+  const mat2 turn=mat2(-.73737,.67549,-.67549,-.73737);
+  for(int i=0;i<16;i++){
+    float t=(float(i)+.65)/16.;
+    vec3 v=point(uv+rot*spread*(.043+t*t))-p;
+    float d=dot(v,v);
+    float omega=max(0.,dot(v,n)-.00035)*inversesqrt(d+.0000003);
+    blocked+=min(omega,.83)*(1.-smoothstep(.00023,.0043,d))*(1.05-.21*t);
+    if(i<9) colour+=textureLod(scene,uv+texel*rot*blur*sqrt(.234+t*1.7),0.);
+    rot=turn*rot;
+  }
+  colour/=11.6;
+  float visibility=max(.419,1.-blocked*.101);
+  vec3 c=colour.rgb*visibility;
+  float a=colour.a;
+  float lum=dot(c,vec3(.2126,.7152,.0722));
+  c=mix(vec3(lum),c,.861);
+  c=mix(c,c*c*(3.-2.*c),.214);
+  vec2 st=(uv-.5)*vec2(1.22,1.);
+  c*=1.-smoothstep(.07,.76,dot(st,st))*.24;
+  c+=a*vec3(.002,.006,.009)*(1.-smoothstep(0.,.34,lum));
+  float grain=rand(gl_FragCoord.xy+floor(uTime*24.)*19.173)-.5;
+  c+=a*grain*(.014+.011*(1.-uClimate.x));
+  gl_FragColor=vec4(c,a);
+}
+`;
+
+export function installLens(app: pc.Application, entity: pc.Entity, local = false) {
+  if (!local) shadows.attach(entity);
   const d = app.graphicsDevice,
     camera = entity.camera!;
   const params = new URLSearchParams(location.search);
   if (params.get('post') === '0') return;
+  const reduced = matchMedia('(pointer: coarse)').matches || params.get('post') === 'low';
+  if (local) {
+    if (reduced || params.get('focus') === '0') return;
+    camera.clearColor = new pc.Color(0, 0, 0, 0);
+    camera.clearColorBuffer = true;
+  }
   const image = (name: string, w: number, h: number, depth = false) =>
     new pc.Texture(d, {
       name,
@@ -219,12 +271,11 @@ export function installLens(app: pc.Application, entity: pc.Entity) {
       depth,
     });
   };
-  const frame = target('World colour and reflection mask', 1, true);
-  const reduced = matchMedia('(pointer: coarse)').matches || params.get('post') === 'low';
+  const frame = target(local ? 'Foreground' : 'World colour and reflection mask', 1, true);
   const div = reduced ? 3 : 2;
-  const contact = target('Contact and reflections', div);
-  const highlights = target('Highlights', 4),
-    bloom = target('Glare', 8);
+  const contact = local ? null : target('Contact and reflections', div);
+  const highlights = local ? null : target('Highlights', 4),
+    bloom = local ? null : target('Glare', 8);
   const pass = (name: string, fragmentGLSL: string, dest: pc.RenderTarget | null) => {
     const p = new pc.RenderPassShaderQuad(d);
     p.name = name;
@@ -237,12 +288,21 @@ export function installLens(app: pc.Application, entity: pc.Entity) {
     p.init(dest);
     return p;
   };
-  const stages = [
-    pass('Indirect', indirect, contact),
-    pass('Highlights', threshold, highlights),
-    pass('Diffusion', diffusion, bloom),
-    pass('Develop', develop, null),
-  ];
+  const stages = local
+    ? [pass('Foreground', foreground, null)]
+    : [
+        pass('Indirect', indirect, contact),
+        pass('Highlights', threshold, highlights),
+        pass('Diffusion', diffusion, bloom),
+        pass('Develop', develop, null),
+      ];
+  if (local)
+    stages[0].blendState = new pc.BlendState(
+      true,
+      pc.BLENDEQUATION_ADD,
+      pc.BLENDMODE_ONE,
+      pc.BLENDMODE_ONE_MINUS_SRC_ALPHA,
+    );
   const projection = new Float32Array(4),
     texel = new Float32Array(2);
   const scene = d.scope.resolve('scene'),
@@ -260,7 +320,7 @@ export function installLens(app: pc.Application, entity: pc.Entity) {
       [highlights, 4],
       [bloom, 8],
     ] as const) {
-      rt.resize(
+      rt?.resize(
         Math.max(1, Math.floor(d.width / factor)),
         Math.max(1, Math.floor(d.height / factor)),
       );
@@ -283,14 +343,16 @@ export function installLens(app: pc.Application, entity: pc.Entity) {
     scene.setValue(frame.colorBuffer);
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
-    peaks.setValue(highlights.colorBuffer);
-    ambient.setValue(contact.colorBuffer);
-    glow.setValue(bloom.colorBuffer);
+    if (local) return;
+    peaks.setValue(highlights!.colorBuffer);
+    ambient.setValue(contact!.colorBuffer);
+    glow.setValue(bloom!.colorBuffer);
   };
   entity.once('destroy', () => {
     d.off('resizecanvas', resize);
     for (const stage of stages) stage.destroy();
     for (const rt of [frame, contact, highlights, bloom]) {
+      if (!rt) continue;
       rt.destroyTextureBuffers();
       rt.destroy();
     }

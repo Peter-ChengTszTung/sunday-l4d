@@ -304,6 +304,7 @@ export function surfaceShader(
   uniform vec3 uTorchDir;
   uniform float uTorchOn;
   uniform float uTorchUse;
+  uniform float uGlint;
   uniform float uTorchK;
   uniform vec4 uMateTorch[${mates}];
   uniform vec3 uMateDir[${mates}];
@@ -406,6 +407,16 @@ export function surfaceShader(
     vec3 env=mix(uAmbLo,uAmbHi*1.6,smoothstep(-.36,.62,r.y))*outdoors;
     vec3 f=fresnel(specular,nv)*sqr(1.-.74*rough);
     c+=env*f*ao*(1.-.55*contact);
+    if(uTorchUse<.5){
+      // The foreground has its own projection. Couple its exposure to the
+      // current room and its responses to the torch and pulse.
+      vec3 sky=vec3(.39,.47,.59)*(.53+.56*day+.17*uTorchOn);
+      float strip=smoothstep(.51,.68,r.y+.21*r.x)*(1.-smoothstep(.82,.98,r.y+.21*r.x));
+      float slash=exp(-29.*abs(r.x-.78*r.z+.42));
+      c+=f*sky*(.52+strip*.724+slash*1.32);
+      c+=directLight(n,eye,normalize(vec3(-.783,.5,.374)),albedo,specular,rough)*vec3(.413,.47,.53);
+      c+=directLight(n,eye,normalize(vec3(.131,.53,-1.)),albedo,specular,rough)*vec3(4.12,1.73,.58)*uGlint;
+    }
     if(isGround>.5){
       vec2 ray=lp+r.xz*(3.8/max(.11,r.y))*uLightScale;
       vec2 lo=vec2(lv/uLightLv.x+uLightLv.z,0.);

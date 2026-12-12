@@ -2165,22 +2165,7 @@ function onEvent(ev: GameEvent): void {
       const w = WEAPONS[ev[2]];
       const mt = m.mount >= 0 ? L.def.mounts[m.mount] : undefined;
       if (mt && w && m.st === PSTATE.ALIVE) {
-        // Matches mounts.ts pivot/tilt/gun scale (GUN_SCALE 1.8, PIVOT_Y 1.0, local offset (0, -0.06 * S, -0.05)).
-        const S = 1.8,
-          [gx, gy, gz] = gunMuzzle(w.id),
-          pitch = Math.max(MOUNT.pitchDown, Math.min(MOUNT.pitchUp, m.pitch)),
-          cp = Math.cos(pitch),
-          sp = Math.sin(pitch),
-          cy = Math.cos(m.ry),
-          sy = Math.sin(m.ry);
-        const lx = gx * S,
-          ly = (gy - 0.06) * S,
-          lz = gz * S - 0.05;
-        const y1 = ly * cp - lz * sp,
-          z1 = ly * sp + lz * cp;
-        _muz.x = mt.x + lx * cy + z1 * sy;
-        _muz.y = mt.y + 1.0 + y1;
-        _muz.z = mt.z - lx * sy + z1 * cy;
+        mounts.fire(m.mount, _muz);
       } else if (m.gun && WEAPONS[m.gunW] && m.st === PSTATE.ALIVE) {
         // From the muzzle of the gun the chibi is holding (as posed last frame).
         const [gx, gy, gz] = gunMuzzle(WEAPONS[m.gunW].id);
@@ -4604,7 +4589,8 @@ app.on('update', (dt: number) => {
     if (range) updateRangePanel();
     updateMe(dt);
     updateCamera(dt);
-    remotes.update(dt, time, { cam, listenY, level: L });
+    mounts.update(dt, mountAim);
+    remotes.update(dt, time, { cam, listenY, level: L, mounts });
     testOverlay.update(dt, zeds.values(), cam);
     bossView.update(dt, {
       cam,
@@ -4622,7 +4608,6 @@ app.on('update', (dt: number) => {
         pinBy: me.pinned ? me.pinBy : 0,
       },
     });
-    mounts.update(dt, mountAim);
     ch5.update(dt, { myId: me.id, x: me.x, y: me.y, z: me.z, yaw: me.yaw });
     ch6.update(dt);
     // Sound: each vehicle's engine, where its lead car is drawn, at the speed it is drawn moving (audio.ts vehicle).
@@ -4637,6 +4622,7 @@ app.on('update', (dt: number) => {
     updateHud(dt);
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
     vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
+    vm.setLook(roster.get(me.id)?.look ?? 0);
     vm.update(dt, moving, lookDX, lookDY, crouchPose, ironSightBlend);
     flushOwnShots();
     lookDX = lookDY = 0;

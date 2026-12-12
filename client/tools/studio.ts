@@ -22,7 +22,11 @@ import type { V } from '../src/realism/forge';
 import { Chibi, type Pose } from '../src/chibi';
 import { bagModels } from '../src/bossmodels';
 import { infusion } from '../src/realism/signatures';
-import { worldGun } from '../src/viewmodel';
+import { inventoryArt } from '../src/realism/carry';
+import { shelter, PIVOT_Y } from '../src/realism/nest';
+import { ViewModel } from '../src/viewmodel';
+import { GUN_Z } from '../src/realism/grasp';
+import { handledGun, articulate, pulse } from '../src/realism/gear';
 import { WEAPONS } from '../../shared/constants';
 import { survivorLook, zombieLook, SPECIAL_LOOKS, type ChibiLook } from '../src/realism/cast';
 import { casting } from '../src/realism/profile';
@@ -140,14 +144,21 @@ function figure(key: string, look: ChibiLook) {
     const weapon = WEAPONS.find((w) => w.id === wi);
     if (weapon && item.motion) {
       const pivot = new pc.Entity('gun-pivot'),
-        gun = worldGun(weapon.id);
+        carried = handledGun(weapon.id),
+        gun = carried.ent;
       item.root.addChild(pivot);
       pivot.addChild(gun);
-      gun.setLocalPosition(0, 0, -0.36);
+      gun.setLocalPosition(0, 0, GUN_Z);
       const rig = item.motion;
       rig.held = gun;
       rig.mount = pivot;
-      rig.support = weapon.id === 'pistol' ? -0.012 : 0.099;
+      rig.gear = carried;
+      rig.vertical = !!(weapon.melee || weapon.thrown);
+      rig.thrown = !!weapon.thrown;
+      rig.reload = Number(query.get('reload') ?? 0);
+      if (weapon.melee || weapon.thrown) gun.setLocalEulerAngles(weapon.thrown ? 80 : 61, 0, 0);
+      if (query.has('fire')) pulse(carried);
+      articulate(carried, 1 / 60, Number(query.get('reload') ?? 0));
       item.aimPitch = Number(query.get('aim') ?? 0);
       pivot.setLocalEulerAngles((180 / Math.PI) * item.aimPitch, 0, 0);
     }
@@ -199,6 +210,89 @@ for (let n = 0; n < 8; n++) figure('squad-' + n, survivorLook(n));
 for (let n = 0; n < 6; n++) figure('walker-' + n, zombieLook(0, n));
 for (let n = 1; n < SPECIAL_LOOKS.length; n++) figure('infected-' + n, SPECIAL_LOOKS[n]);
 
+for (const w of WEAPONS) {
+  if (w.slot === 'mount')
+    models.set('post-' + w.id, () => {
+      const mesh = toMesh(device, shelter(), false);
+      sample.addChild(meshEntity(mesh, toonMat));
+      const g = handledGun(w.id);
+      const tilt = new pc.Entity('pivot');
+      sample.addChild(tilt);
+      tilt.setLocalPosition(0, PIVOT_Y, 0);
+      tilt.setLocalEulerAngles((Number(query.get('aim') ?? 0.12) * 180) / Math.PI, 0, 0);
+      g.ent.setLocalScale(1.39, 1.39, 1.39);
+      tilt.addChild(g.ent);
+      g.ent.setLocalPosition(0, -0.019, 0.037);
+      const op = new Chibi(survivorLook(1));
+      op.group.setLocalPosition(0, 0, 0.9);
+      sample.addChild(op.group);
+      const rig = op.motion!;
+      rig.handles = g.ent;
+      rig.stationToBody.copy(op.root.getWorldTransform()).invert();
+      const advance = (t: number, dt: number) => {
+        if (dt <= 0) return;
+        articulate(g, dt);
+        rig.update(false, 0, 0, 0, dt);
+        op.animate('aim', t, dt);
+      };
+      for (let i = 45; i >= 0; i--) advance(view.time - i / 60, 1 / 60);
+      updateFrame = advance;
+      cleanup.push(() => op.dispose());
+      Object.assign(view, { dist: 4.79, y: 0.663, pitch: 0.203, yaw: 2.55 });
+    });
+  models.set('fp-' + w.id, () => {
+    const vm = new ViewModel([w.id]);
+    vm.setLook(Number(query.get('look') ?? 0));
+    const action = query.get('action');
+    const move = Number(query.get('moving') ?? 0);
+    const sights = Number(query.get('sight') ?? 0);
+    const next = (_: number, dt: number) =>
+      vm.update(dt, move, 0, 0, Number(query.has('crouch')), sights);
+    vm.setAim(action === 'aim', true);
+    for (let i = 0; i < 32; i++) next(0, 1 / 60);
+    vm.setReload(Number(query.get('reload') ?? 0));
+    if (action === 'fire') vm.fire();
+    if (action === 'shove') vm.shove();
+    if (action === 'toss') {
+      vm.toss();
+      vm.setAim(false, false);
+    }
+    for (let i = 0; i < Number(query.get('frame') ?? 1); i++) next(0, 1 / 60);
+    updateFrame = next;
+    Object.assign(view, { dist: 2, y: 1.32, pitch: -0.194, yaw: 0, fov: 72 });
+    cleanup.push(() => vm.dispose());
+  });
+  models.set('kit-' + w.id, () => {
+    const art = inventoryArt(w.id, view.near);
+    const rear = Math.max(...art.body.pos.filter((v, i) => i % 3 === 2));
+    const center = (art.front[2] + rear) * 0.5;
+    const attach = (geo: Geo, offset: number[]) => {
+      const mesh = toMesh(device, geo);
+      const part = meshEntity(mesh, toonMat);
+      part.setLocalPosition(offset[0], offset[1], offset[2]);
+      sample.addChild(part);
+      used += geo.pos.length / 3;
+      nTris += geo.idx.length / 3;
+    };
+    attach(art.body, [0, 0, 0]);
+    for (const p of art.parts) attach(p.mesh, p.origin);
+    sample.setLocalPosition(-center, 0.789, 0);
+    sample.setLocalEulerAngles(0, 90, 0);
+    Object.assign(view, {
+      y: 0.781,
+      pitch: 0.246,
+      dist: Math.max(0.615, (rear - art.front[2]) * 1.42),
+      yaw: 0.304,
+    });
+    if (w.thrown) {
+      sample.setLocalEulerAngles(90, 90, 0);
+      sample.setLocalPosition(0, 0.789 + center, 0);
+      Object.assign(view, { yaw: 0.473, dist: 0.628, pitch: 0.221 });
+    } else if (w.slot === 'mount') {
+      Object.assign(view, { dist: 1.65, y: 0.817 });
+    }
+  });
+}
 function light() {
   const i = view.day;
   const night = i === 1;

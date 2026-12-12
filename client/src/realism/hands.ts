@@ -14,6 +14,7 @@ import {
   unit,
   sub,
   cross,
+  dot,
   samplePath,
   tau,
   type V,
@@ -25,7 +26,7 @@ import { type Person } from './profile';
 import { B, SHOULDER, type Frame, type Segment, hinge } from './skeleton';
 
 const { sin, cos, abs, PI, max, exp } = Math;
-export type Grip = 'open' | 'slack' | 'closed' | 'brace' | 'point';
+export type Grip = 'open' | 'slack' | 'closed' | 'cradle' | 'brace' | 'point';
 export interface HandOptions {
   s: number;
   near: boolean;
@@ -54,7 +55,7 @@ export function hand({
   const base: Paint = [skin, ill ? M.infected : M.skin];
   const welt = glove ? weave(tint(cover, 1.52)) : base;
   const closed = grip === 'closed' || grip === 'point',
-    brace = grip === 'brace';
+    brace = grip === 'brace' || grip === 'cradle';
   const palm = tailor(
     f,
     [
@@ -137,18 +138,37 @@ export function hand({
         (1 - 0.74 * ease((a - 0.851) * 6.72))
       );
     });
-    const covered = glove ? steps : 0;
+    const covered = glove ? steps + (macro && thumb ? 2 : 0) : 0;
     const colour = (t: number, y: number, j: number, i: number): Paint => {
       const coveredHere = covered > 0 && i <= covered;
       const shade = 0.96 + 0.066 * cos(t * tau) - 0.081 * cos(y * 6 * PI);
       const pigment = coveredHere ? cover : ill ? mixPaint(skin, 0x582a1d, y * y * 0.67) : skin;
       return [tint(pigment, shade), coveredHere ? leatherTop : ill ? M.infected : joint];
     };
-    f.tube(colour, line, radii, near ? (macro ? 12 : 8) : 5, true);
+    if (glove && macro) {
+      const hue = mixPaint(skin, 0x70402e, 0.19);
+      const tone = (t: number, y: number, j: number, i: number): Paint => {
+        const ridge = cos(t * tau) * 0.068 + 0.051 * sin(y * 12.55 + k);
+        const crease = 0.157 * Math.exp(-((y - (thumb ? 0.365 : 0.5)) ** 2) * 245);
+        const flush = mixPaint(hue, 0x7d3825, 0.054 + 0.143 * cos(13 * y) ** 2);
+        return [tint(flush, 0.944 + ridge - crease), M.skin];
+      };
+      f.tube(leather(cover), line.slice(0, covered + 1), radii.slice(0, covered + 1), 16, true);
+      f.tube(tone, line.slice(covered - 1), radii.slice(covered - 1), 16, true);
+    } else f.tube(colour, line, radii, near ? 8 : 5, true);
     if (!near) return;
     if (glove) {
-      const collar = line.slice(steps - 1, steps + 1);
-      f.tube(weave(tint(cover, 1.39)), collar, [r * 1.123, r * 1.16], macro ? 12 : 8, false);
+      const collar = line.slice(covered - 1, covered + 1);
+      f.tube(weave(tint(cover, 1.39)), collar, [r * 1.123, r * 1.16], macro ? 16 : 8, false);
+      if (macro) {
+        f.tube(
+          leather(tint(cover, 0.724)),
+          [mad(collar[0], sub(collar[1], collar[0]), 0.67), collar[1]],
+          [r * 1.189, r * 1.16],
+          16,
+          true,
+        );
+      }
     }
     const knuckle = path[thumb ? 0 : 1];
     f.oval(hide, knuckle, [r * 1.12, r * 1.25, r * 1.18], macro ? 12 : 7, macro ? 7 : 4);
@@ -173,25 +193,60 @@ export function hand({
     }
     // Nail plate on the distal phalanx, tilted with the end of the digit.
     const dir = unit(sub(line[last], line[last - steps]));
-    const axis = unit(cross(thumb ? [0, s, 0] : [1, 0, 0], dir));
-    const n = mul(axis, -1);
+    const back: V = [-s * 0.779, 0.437, -0.95];
+    const n = thumb ? unit(mad(back, dir, -dot(dir, back))) : unit(cross(dir, [1, 0, 0]));
     const width = cross(n, dir);
     const begin = line[last - steps];
     const l = Math.hypot(...sub(line[last], begin));
-    f.surface(
-      [nail, M.tooth],
-      5,
-      3,
-      (u, v) => {
-        const x = u * 2 - 1;
-        return mad(
-          mad(mad(begin, dir, l * (0.206 + 0.538 * v)), width, x * r * (0.55 - 0.1 * x * x)),
-          n,
-          r * (0.96 - 0.171 * x * x - 0.142 * v),
-        );
-      },
-      { reverse: true },
-    );
+    if (macro) {
+      const lift = thumb ? 0.796 : 0.816;
+      const nailBed = mixPaint(nail, 0xad6b5a, 0.44);
+      const top = mixPaint(nail, 0x674731, 0.59);
+      f.surface(
+        (u, y) => [
+          mixPaint(nailBed, top, clamp(0.92 * (u * 2 - 1) ** 4 + 0.83 * (1 - y) ** 5)),
+          M.tooth,
+        ],
+        10,
+        7,
+        (u, v) => {
+          const x = u * 2 - 1;
+          const t = 0.187 + 0.542 * v + x * x * (0.109 - 0.19 * v);
+          const p = mad(mad(begin, dir, l * t), width, x * r * (0.606 - 0.114 * (1 - v) ** 2));
+          return mad(p, n, r * (lift + 0.049 * sin(v * PI) - 0.172 * x * x - 0.009 * v));
+        },
+        { reverse: true },
+      );
+      for (const o of [0.068, 0.135]) {
+        const ridge: V[] = [];
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 7 - 0.5) * 1.39;
+          ridge.push(
+            mad(
+              mad(mad(begin, dir, l * (o - 0.041 * cos(a * 2.86))), width, sin(a) * r * 0.94),
+              n,
+              r * 0.94 * cos(a),
+            ),
+          );
+        }
+        f.tube([mixPaint(skin, 0x682b1c, 0.4), M.skin], ridge, r * 0.018, 4, false);
+      }
+    } else {
+      f.surface(
+        [nail, M.tooth],
+        5,
+        3,
+        (u, v) => {
+          const x = u * 2 - 1;
+          return mad(
+            mad(mad(begin, dir, l * (0.206 + 0.538 * v)), width, x * r * (0.55 - 0.1 * x * x)),
+            n,
+            r * (0.96 - 0.171 * x * x - 0.142 * v),
+          );
+        },
+        { reverse: true },
+      );
+    }
   }
   for (let k = 0; k < 4; k++) {
     const grasp =
@@ -228,7 +283,20 @@ export function hand({
     [-s * (closed ? 0.03 : 0.047), -0.055, closed ? -0.042 : -0.027],
     [-s * (closed ? 0.017 : 0.058), -0.069, closed ? -0.052 : -0.031],
   ];
-  digit(4, thumb, 0.012, true);
+  if (grip === 'point') {
+    thumb[1] = [-s * 0.026, -0.024, -0.03];
+    thumb[2] = [-s * 0.03, -0.043, -0.056];
+    thumb[3] = [-s * 0.031, -0.079, -0.06];
+  } else if (grip === 'cradle') {
+    thumb[1] = [-s * 0.031, -0.039, -0.011];
+    thumb[2] = [-s * 0.04, -0.061, -0.009];
+    thumb[3] = [-s * 0.046, -0.095, -0.017];
+  } else if (grip === 'brace') {
+    thumb[1] = [-s * 0.032, -0.04, -0.016];
+    thumb[2] = [-s * 0.037, -0.069, -0.026];
+    thumb[3] = [-s * 0.036, -0.103, -0.035];
+  }
+  digit(4, thumb, 0.0113, true);
   f.oval(hide, [-s * 0.02, -0.032, -0.009], [0.018, 0.027, 0.017], near ? 13 : 6, near ? 7 : 4);
   if (scale !== 1) for (let i = 0; i < f.g.pos.length; i++) f.g.pos[i] *= scale;
   return f.g;
@@ -460,7 +528,15 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         ? 'point'
         : 'brace';
     parts.push([
-      hand({ s, near, skin: p.skin, ill: p.infected, glove, grip, scale: arm.hand }),
+      hand({
+        s: p.infected ? s : -s,
+        near,
+        skin: p.skin,
+        ill: p.infected,
+        glove,
+        grip,
+        scale: arm.hand,
+      }),
       wristSlot,
     ]);
   }

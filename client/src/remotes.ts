@@ -1,6 +1,8 @@
 // What the server tells us about everyone else: teammates (from the roster and player snapshots) and
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
+import { GUN_Z } from './realism/grasp';
+import type { Mounts } from './mounts';
 import * as pc from 'playcanvas';
 import {
   PLAYER,
@@ -32,7 +34,7 @@ import {
   type ChibiLook,
   type Pose,
 } from './chibi';
-import { worldGun } from './viewmodel';
+import { type Gun, handledGun, pulse, articulate } from './realism/gear';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
 import { Sight } from './sight';
 import type { FX } from './fx';
@@ -48,6 +50,7 @@ export interface Mate {
   /** Shirt colour as CSS, for the name tag and HUD. */ color: string;
   chibi: Chibi;
   tag: pc.Entity;
+  carried: Gun | null;
   gun: pc.Entity | null;
   gunW: number;
   /** At the shoulder, holding `gun`: tilted by `tilt`, their look pitch while the gun is up (eased back to level when not). */
@@ -145,6 +148,7 @@ export interface SelfView {
 }
 /** The listener for a frame: the camera (position and rotation), the floor under it, and the level. */
 export interface RemotesView {
+  mounts: Mounts;
   cam: V3 & { rot: pc.Quat };
   listenY: number;
   level: Level;
@@ -204,8 +208,6 @@ const MATE_SWINGS: Partial<
     ],
   },
 };
-/** How far in front of the shoulder pivot a teammate holds their weapon (m). */
-const GUN_Z = -0.36;
 /** A teammate's throw (s), and the part of it spent with the arm drawn back. */
 const MATE_TOSS = 0.4,
   TOSS_BACK = 0.3;
@@ -366,6 +368,7 @@ export class Remotes {
       color,
       chibi,
       tag,
+      carried: null,
       gun: null,
       gunW: -1,
       gunPivot,
@@ -445,12 +448,12 @@ export class Remotes {
       }
       m.chibi.group.enabled = st !== PSTATE.DEAD;
       if (m.gunW !== w) {
-        // The gun meshes are shared per weapon (see worldGun), so swapping only replaces a small entity.
+        // The gun meshes are shared per weapon (see handledGun), so swapping only replaces a small entity.
         m.gun?.destroy();
-        m.gun = worldGun(WEAPONS[w]?.id ?? 'pistol');
+        m.carried = handledGun(WEAPONS[w]?.id ?? 'pistol');
+        m.gun = m.carried.ent;
         // Posed every frame in update: a close-in weapon held upright, a bottle or rattle neck up, a gun pointed.
         m.gun.setLocalPosition(0, 0, GUN_Z);
-        m.gun.setLocalScale(1.15, 1.15, 1.15);
         m.gunPivot.addChild(m.gun);
         m.gunW = w;
       }
@@ -476,6 +479,7 @@ export class Remotes {
   /** Teammate `m` fired a gun (a 'shot' event): it kicks back in their hands. */
   fired(m: Mate): void {
     m.kick = 1;
+    if (m.carried && m.mount < 0) pulse(m.carried);
   }
 
   /** Teammate `m` started, finished or dropped a hands-busy action: cue its sound where they stand. */
@@ -915,11 +919,18 @@ export class Remotes {
         m.gun.setLocalEulerAngles(gunX, 0, gunZ);
         m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
       }
+      if (m.carried) articulate(m.carried, dt, act === ACT.RELOAD ? this.actProgress(m) : 0);
       m.chibi.aimPitch = m.tilt;
       const legs = m.chibi.motion!;
+      legs.handles = m.mount >= 0 ? view.mounts.handles(m.mount) : undefined;
+      if (legs.handles) legs.stationToBody.copy(m.chibi.root.getWorldTransform()).invert();
       legs.mount = m.gunPivot;
       legs.held = m.gun;
-      legs.support = wd?.melee || wd?.thrown ? -0.06 : wd?.id === 'pistol' ? -0.012 : 0.099;
+      legs.gear = m.carried;
+      legs.vertical = !!(wd?.melee || wd?.thrown);
+      legs.thrown = !!wd?.thrown;
+      legs.shove = m.shove / MATE_SHOVE;
+      legs.reload = act === ACT.RELOAD ? this.actProgress(m) : 0;
       legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
       m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
       // Buzzing on an Espresso: sparks off the top of the head.

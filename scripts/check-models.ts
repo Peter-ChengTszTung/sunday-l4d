@@ -1,3 +1,8 @@
+import { hand } from '../client/src/realism/hands';
+import { forearm } from '../client/src/realism/forearms';
+import { shelter } from '../client/src/realism/nest';
+import { WEAPONS } from '../shared/constants';
+import { inventoryArt } from '../client/src/realism/carry';
 import { isBossKind } from '../client/src/bossmodels';
 import { signature } from '../client/src/realism/signatures';
 // Run the procedural model code without a DOM or graphics device. Report
@@ -236,6 +241,70 @@ for (const [i, look] of looks.entries()) {
   assert(far.triangles < near.triangles * 0.21);
   record(id, 'client/src/realism/wardrobe.ts', 'skinned body', { anchor: 'sole', near, far });
 }
+for (const { id } of WEAPONS) {
+  const design = (near: boolean) => {
+    const { body, parts, front, sight, left } = inventoryArt(id, near);
+    const housing = verify(id, body, { strict: true });
+    const moving = parts.map(({ action, mesh, origin }) => ({
+      action,
+      origin,
+      ...verify(id + '/' + action, mesh, { strict: true }),
+    }));
+    const triangles = moving.reduce((k, p) => k + p.triangles, housing.triangles);
+    const vertices = moving.reduce((k, p) => k + p.vertices, housing.vertices);
+    assert(triangles < (near ? 58000 : 17000), id + ' high polygon count ' + triangles);
+    assert(Number.isFinite(sight + left + front[1]) && front[2] < 0, id + ' invalid effect anchor');
+    assert(front[2] <= housing.bounds[0][2] + 0.06, id + ' effect anchor too far inside prop');
+    return { triangles, vertices, housing, moving, front, sight, left };
+  };
+  const near = design(true),
+    far = design(false);
+  assert.deepEqual(near.front, far.front, id + ' changed effect anchor');
+  assert.equal(near.left, far.left, id + ' changed palm anchor');
+  assert.equal(near.sight, far.sight, id + ' changed alignment');
+  assert.deepEqual(
+    near.moving.map((p) => [p.action, p.origin]),
+    far.moving.map((p) => [p.action, p.origin]),
+  );
+  assert.deepEqual(near, design(true), id + ' changed on rebuild');
+  record('gear/' + id, 'client/src/realism/carry.ts', 'equipment', { anchor: 'grip', near, far });
+}
+for (let n = 0; n < 8; n++) {
+  const p = casting(survivorLook(n));
+  for (const side of [-1, 1]) {
+    const id = 'arms/' + n + '/' + (side === 1 ? 'right' : 'left');
+    const sleeve = verify(id, forearm(p, side), { maxTris: 24800 });
+    const poses = ['slack', 'point', 'brace', 'cradle', 'closed', 'open'] as const;
+    const shapes = poses.map((grip) =>
+      verify(
+        id + '/' + grip,
+        hand({
+          s: -side,
+          near: true,
+          macro: true,
+          skin: p.skin,
+          grip,
+          glove: p.seed === 2 ? 0x414946 : 0x302b24,
+        }),
+        { maxTris: 18400 },
+      ),
+    );
+    for (const m of [sleeve, ...shapes])
+      assert(m.folded < m.triangles * 0.004, id + ' inverted faces ' + m.folded);
+    record(id, 'client/src/realism/forearms.ts', 'first-person rig', {
+      anchor: 'wrist',
+      sleeve,
+      poses,
+      shapes,
+    });
+  }
+}
+record(
+  'station',
+  'client/src/realism/nest.ts',
+  'sandbagged post',
+  verify('station', shelter(), { maxTris: 52000 }),
+);
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
