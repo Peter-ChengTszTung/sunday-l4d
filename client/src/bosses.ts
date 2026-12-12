@@ -14,6 +14,7 @@ import { comfort } from './gfxsettings';
 import { B } from './realism/skeleton';
 import { ease } from './realism/forge';
 import { slab } from './realism/slab';
+import { bubble } from './realism/film';
 import { patient } from './realism/patient';
 import { Drapery } from './realism/drapery';
 import { interior } from './realism/obstruction';
@@ -133,10 +134,6 @@ const beamMat = glowUnlit(false);
 const waveMat = glowUnlit(true);
 /** Floor marks that must read on bright ground too: ordinary blending, opacity in the vertices. */
 const markMat = makeUnlit({ blend: 'normal', vertexAlpha: true, cull: 'none' });
-/** The Snorer's nose bubble: flat pale blue inside an ink line, like the Sleep-Charger's (opaque: it has to read in daylight). */
-const bubbleMat = makeUnlit({ color: 0xffffff });
-const bubbleInk = makeOutline(0.075);
-const shineMat = makeUnlit({ color: 0xffffff });
 /** The flush over his face while he chokes: a red glaze, blended. */
 const blushMat = makeUnlit({ color: 0xff2a1a, alpha: 0.4, blend: 'normal' });
 const BUBBLE = 0xbfe9ff,
@@ -951,11 +948,8 @@ export class BossView {
           dr.ramp = 0;
           dr.flash = 0;
         }
-        // Pop: a white star, a spray of drops falling, a ring where it was.
-        F.burst(at(0), 0xffffff, 1, 0, 0.9, true, 0.14, 0);
-        F.burst(at(0), BUBBLE, 22, 8, 0.1, false, 0.7, 12);
-        F.burst(at(0), 0xffffff, 8, 6, 0.16, true, 0.5, 2);
-        this.pulse(x, y - 0.1, z, 0.3, 2.2, 0.35, BUBBLE);
+        const part = bossParts(ZT.SNORER, packAux(BACT.snorer.INHALE, 0))[0];
+        F.rupture(at(0), part?.rad ?? 0.49, true);
         break;
       }
       case BFX.SNORE_ROLL: {
@@ -1449,7 +1443,7 @@ export class BossView {
       if (type === ZT.NURSE) this.nurse(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.SNACKER) this.snacker(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.BELL) this.bell(zd, this.dressFor(zd), dt, t);
-      else if (type === ZT.SNORER) this.snorer(zd, this.dressFor(zd), dt, t, f.cam);
+      else if (type === ZT.SNORER) this.snorer(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.SHEEP) this.sheep(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.TOOTH_FAIRY) this.fairy(zd, this.dressFor(zd), dt, t);
       else if (type === ZT.ALARM) {
@@ -1953,18 +1947,14 @@ export class BossView {
    * shots.ts tests and the Testing Room overlay draws) through the first half of an inhale and trembles there. Between
    * breaths, Zs drift up off him; choking, sweat flies.
    */
-  private snorer(zd: Zed, dr: Dress, dt: number, t: number, cam: V3): void {
+  private snorer(zd: Zed, dr: Dress, dt: number, t: number): void {
     const A = BACT.snorer,
       act = auxAct(zd.aux),
       p = bossParts(zd.type, packAux(A.INHALE, 0))[0];
     if (!p) return;
     if (!dr.glow) {
-      dr.glow = this.newEnt(BALL(), [bubbleMat, bubbleInk]);
-      dr.glow.render!.meshInstances[0].setParameter(
-        'uTint',
-        (dr.tint = new Float32Array(rgb(BUBBLE))),
-      );
-      dr.shell = this.newEnt(BALL(), shineMat);
+      dr.glow = bubble(true);
+      app.root.addChild(dr.glow);
     }
     // The line his breath reaches (and beyond which shots at him do nothing): dashes right across the road SNORER.gustRange m
     // in front of him, which go with him when he rolls. And the flush that comes up his face when he chokes.
@@ -2025,7 +2015,7 @@ export class BossView {
       : Math.max(0, dr.ramp - dt * 9);
     dr.flash = Math.max(0, dr.flash - dt * 5);
     const on = zd.shown && dr.ramp > 0.02;
-    dr.glow.enabled = dr.shell!.enabled = on;
+    dr.glow.enabled = on;
     if (on) {
       const fx = -Math.sin(zd.ry),
         fz = -Math.cos(zd.ry),
@@ -2048,31 +2038,7 @@ export class BossView {
         bz = nz + (cz - nz) * k;
       dr.glow.setPosition(bx, by, bz);
       dr.glow.setLocalScale(r, r, r);
-      // Hit: it blinks white.
-      const c = rgb(BUBBLE),
-        w = dr.flash,
-        tint = dr.tint!;
-      tint[0] = c[0] + (1 - c[0]) * w;
-      tint[1] = c[1] + (1 - c[1]) * w;
-      tint[2] = c[2] + (1 - c[2]) * w;
-      // The shine sits on the side you look from, up and to one side.
-      let dx = cam.x - bx,
-        dy = cam.y - by + 0.9 * r,
-        dz = cam.z - bz;
-      const dl = Math.hypot(dx, dy, dz) || 1;
-      dx /= dl;
-      dy /= dl;
-      dz /= dl;
-      const sx = dx - dz * 0.45,
-        sy = dy + 0.5,
-        sz = dz + dx * 0.45,
-        sl = Math.hypot(sx, sy, sz) || 1;
-      dr.shell!.setPosition(
-        bx + (sx / sl) * r * 0.86,
-        by + (sy / sl) * r * 0.86,
-        bz + (sz / sl) * r * 0.86,
-      );
-      dr.shell!.setLocalScale(r * 0.2, r * 0.2, r * 0.2);
+      dr.glow.render!.meshInstances[0].setParameter('uStruck', dr.flash * comfort.flash);
     }
     if (!zd.shown || (dr.emit -= dt) > 0) return;
     const s = ZTYPES[zd.type].scale,

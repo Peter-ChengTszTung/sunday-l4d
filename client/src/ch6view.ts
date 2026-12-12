@@ -7,6 +7,7 @@ import { DUCK, ZSTATE, ZTYPES } from '../../shared/constants';
 import type { LootKind } from '../../shared/level';
 import { app, meshEntity, device, toonMat, makeUnlit, setRot, rgb } from './gfx';
 import { box, cylinder, sphere, ring, make, merge, toMesh, trs } from './geo';
+import { bubble } from './realism/film';
 import { supplies } from './realism/supplies';
 import type { FX } from './fx';
 import type { Zed } from './remotes';
@@ -70,10 +71,6 @@ export class Ch6View {
   private readonly dropMeshes = new Map<string, pc.Mesh>();
   private readonly duckBodyMesh: pc.Mesh;
   private readonly duckKeyMesh: pc.Mesh;
-  private readonly bubbleMesh: pc.Mesh;
-  private readonly bubbleShineMesh: pc.Mesh;
-  private readonly bubbleMat: pc.Material;
-  private readonly bubbleShineMat: pc.Material;
   private readonly shockMesh: pc.Mesh;
   private readonly shockMat: pc.Material;
   private t = 0;
@@ -114,18 +111,6 @@ export class Ch6View {
         make(cyl, 0xffe066, trs(0.075, 0.135, 0, Math.PI / 2, 0, 0, 0.034, 0.028, 0.034)),
       ]),
     );
-
-    // Iridescent soap bubble orb + crisp cartoon specular crescent patch.
-    this.bubbleMesh = toMesh(device, make(sphere(18, 12), 0xbfe9ff));
-    this.bubbleShineMesh = toMesh(
-      device,
-      merge([
-        make(sphere(8, 6), 0xffffff, trs(-0.34, 0.42, -0.58, 0.3, -0.4, 0, 0.22, 0.11, 0.06)),
-        make(sphere(6, 5), 0xffffff, trs(-0.48, 0.22, -0.62, 0.2, -0.4, 0, 0.09, 0.08, 0.04)),
-      ]),
-    );
-    this.bubbleMat = makeUnlit({ color: 0xbfe9ff, alpha: 0.34, blend: 'normal', fog: true });
-    this.bubbleShineMat = makeUnlit({ color: 0xffffff, alpha: 0.78, blend: 'normal', fog: true });
   }
 
   private dropMesh(kind: string): pc.Mesh {
@@ -261,19 +246,15 @@ export class Ch6View {
 
   splash(x: number, y: number, z: number): void {
     const pos = { x, y: y + 0.3, z };
-    this.deps.fx.burst(pos, 0x4fd4f0, 18, 7.5, 0.2, false, 0.55, 10);
-    this.deps.fx.burst(pos, 0xf4fbff, 10, 6, 0.16, true, 0.4, 3);
-    this.deps.fx.poof(pos, 0xbfe9ff, 6, 0.45);
-    this.pulse(x, y + 0.08, z, 0.35, 2.6, 0.4, 0x4fd4f0);
+    this.deps.fx.drench(pos);
   }
 
   wash(kind: number, id: number): void {
     const pos = kind === 0 ? this.deps.fx.removePuddle(id) : this.deps.fx.removeFire(id);
     if (!pos) return;
     const p = { x: pos.x, y: pos.y + 0.2, z: pos.z };
-    this.deps.fx.poof(p, 0xf4fbff, 9, 0.5, 0.4);
-    this.deps.fx.burst(p, 0x9bf6ff, 10, 4.5, 0.12, false, 0.38, 6);
-    this.pulse(pos.x, pos.y + 0.08, pos.z, 0.3, 1.8, 0.35, 0x9bf6ff);
+    this.deps.fx.drench(p);
+    this.deps.fx.poof(p, 0xdcefe8, kind === 0 ? 4 : 11, 0.268, 0.386);
   }
 
   clear(): void {
@@ -339,8 +320,7 @@ export class Ch6View {
       const scale = Math.max(0.75, ZTYPES[z.type].scale * 0.78);
       let b = this.bubbleEnts.get(z.id);
       if (!b) {
-        const ent = meshEntity(this.bubbleMesh, this.bubbleMat);
-        ent.addChild(meshEntity(this.bubbleShineMesh, this.bubbleShineMat));
+        const ent = bubble();
         this.root.addChild(ent);
         b = {
           ent,
@@ -362,9 +342,7 @@ export class Ch6View {
     for (const [id, b] of this.bubbleEnts) {
       if (!seen.has(id)) {
         const pos = { x: b.x, y: b.y, z: b.z };
-        this.deps.fx.burst(pos, 0x9bf6ff, 12, 5.5, 0.12, false, 0.35, 8);
-        this.deps.fx.burst(pos, 0xffffff, 4, 4, 0.14, true, 0.25, 1);
-        this.pulse(b.x, b.y - 0.3, b.z, 0.3, 1.5, 0.28, 0x9bf6ff);
+        this.deps.fx.rupture(pos, b.scale);
         b.ent.destroy();
         this.bubbleEnts.delete(id);
       }

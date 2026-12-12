@@ -991,6 +991,10 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       if (z.chibi.motion) {
         const scale = ZTYPES[z.type].scale;
         const pose = zombiePose(z);
+        const motion = z.chibi.motion;
+        if (z.st === ZSTATE.BUBBLE)
+          motion.floating += (1 - motion.floating) * (1 - Math.exp(-dt * 12));
+        else if (motion.floating) motion.floating = Math.max(0, motion.floating - dt * 7.8);
         const side = z.chibi.motion.update(
           false,
           (z.x - oldX) / scale,

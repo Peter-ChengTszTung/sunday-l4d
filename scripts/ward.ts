@@ -2,8 +2,8 @@
 // its real server-spawned actor and a scripted playback of its view
 // events. Server authority and damage are exercised in other tests.
 import assert from 'node:assert/strict';
-import { BFX } from '../shared/bosses';
-import { ANIM, ZT, WEAPONS, BRUTE, ZSTATE } from '../shared/constants';
+import { BFX, BACT, packAux, SNORER, bossParts, partWorld } from '../shared/bosses';
+import { ANIM, ZT, WEAPONS, BRUTE, ZSTATE, DUCK } from '../shared/constants';
 import type { Player } from './cooperative';
 export async function ward(a: Player, b: Player, stage: string) {
   const both = [a, b];
@@ -20,7 +20,7 @@ export async function ward(a: Player, b: Player, stage: string) {
     await b.call(`q.frozen=true;
     const fx=g.bossView,peer1=peer(),z=[...g.zeds.values()][0];
     ${body};
-    for(let i=0;i<${n};i++){if(q.hold){z.st=${ZSTATE.WINDUP};z.ry=z.tr=3.14159;}q.step(1/60);}
+    for(let i=0;i<${n};i++){if(q.hold){z.st=${ZSTATE.WINDUP};z.ry=z.tr=3.14159;}if(q.floating)z.st=${ZSTATE.BUBBLE};if(q.breath){z.ry=z.tr=Math.PI;z.aux=q.breath;}q.step(1/60);}
     await frames(2);
   `);
     await b.shot(key);
@@ -35,6 +35,50 @@ export async function ward(a: Player, b: Player, stage: string) {
     await b.until(`[...g.zeds.values()].some(z=>z.type===${id})`, kind);
     await b.call('await frames(24)');
   };
+  if (stage === 'suds' || stage === 'lure' || stage === 'all') {
+    await a.call("await t.tp('24,32')");
+    await spawn('walker', ZT.WALKER);
+    await face(30.73, 27.72, 0.091);
+    await paint('held', 10, `m.yaw=0;q.floating=true;`);
+    await paint('orb', 41);
+    await paint('free', 7, `q.floating=false;z.st=${ZSTATE.IDLE};`);
+    await face(29.49, 30.452, -0.594);
+    await paint(
+      'lure',
+      18,
+      `
+     q.ducks=g.ch6.ducks.bind(g.ch6);g.ch6.ducks=()=>{};
+     q.ducks([1,29,29,0,2.724]);
+    `,
+    );
+    await paint('turn', 17, `q.ducks([1,29.216,29.12,0,1.907]);`);
+    await paint(
+      'urgent',
+      15,
+      `q.ducks([1,29.142,29.096,0,.495]);g.ch6.duckEnts.get(1).age=${DUCK.time}-.997;`,
+    );
+    await paint('burst', 7, `q.ducks(undefined);delete g.ch6.ducks;`);
+    await paint('splash', 8, `g.ch6.splash(29,0,29);`);
+    await paint('pop', 14, `g.ch6.pop(29,0,29);`);
+  }
+  if (stage === 'suds' || stage === 'sleep' || stage === 'all') {
+    await spawn('snorer', ZT.SNORER);
+    await face(30.73, 31.76, 0.085);
+    const part = bossParts(ZT.SNORER, packAux(BACT.snorer.INHALE, 0))[0];
+    const contact = { x: 0, y: 0, z: 0 };
+    partWorld(part, 30.73, 0, 24.74, Math.PI, contact);
+    const xyz = [contact.x, contact.y, contact.z].join(',');
+    await paint('inhale', 12, `m.yaw=0;q.breath=${packAux(BACT.snorer.INHALE, 0)};`);
+    await paint('inflate', Math.round(SNORER.inhale * 32));
+    await paint('tremble', 5, `fx.fx(z.id,${BFX.BUBBLE_HIT},${xyz},2,0);`);
+    await paint(
+      'pop-off',
+      6,
+      `q.breath=${packAux(BACT.snorer.CHOKE, 0)};fx.fx(z.id,${BFX.BUBBLE_POP},${xyz},0,0)`,
+    );
+    await paint('choke', 25);
+    await b.call('q.breath=0');
+  }
   if (stage === 'nurse' || stage === 'all') {
     await spawn('nurse', ZT.NURSE);
     await paint('bare', 5);

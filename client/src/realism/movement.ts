@@ -141,6 +141,7 @@ export class Movement {
   readonly floor = new Footing();
   readonly hoist?: Hoist;
   private readonly pursuit?: Pursuit;
+  floating = 0;
   private stepClock?: Pace;
   private energy = 0;
   private closed = 0;
@@ -183,6 +184,7 @@ export class Movement {
     while (joints.length < BONES) joints.push(new GraphNode());
   }
   reset() {
+    this.floating = 0;
     this.braced = false;
     this.kneel = 0;
     this.lastSupport = undefined;
@@ -654,6 +656,20 @@ export class Movement {
         blend,
       );
     }
+    if (this.floating && !this.dying) {
+      const buoy = this.floating;
+      const wobble = sin(3.41 * t + s * 1.71 + this.person.seed * 0.016);
+      // No floor contacts. Hold one knee high and let the other toe
+      // trail until gravity takes over at the pop.
+      const h = (right ? 0.261 : 0.178) + 0.056 * wobble;
+      end.lerp(
+        end,
+        v.set(s * (0.133 + 0.031 * wobble), h, 0.048 + 0.088 * wobble + (right ? 0 : 0.111)),
+        buoy,
+      );
+      pole.lerp(pole, v.set(s * 0.351, 0.09, -0.973), buoy);
+      toe = lerp(toe, -0.647 - 0.134 * wobble, buoy);
+    }
     const supported = ease(this.sitBack);
     if (supported) {
       // One heel stretched out and the other knee raised off the floor.
@@ -744,6 +760,22 @@ export class Movement {
         n[B.head].getLocalTransform().transformPoint(v.set(0.058 * s, 0.006, -0.152), end);
         pole.set(s * 0.267, -1, -0.22);
         roll = s * 0.412;
+      }
+      if (this.floating) {
+        const buoy = this.floating;
+        const wave = sin(t * 3.836 + s * 1.57 + this.person.seed * 0.029);
+        end.lerp(
+          end,
+          v.set(
+            s * (0.362 + 0.041 * wave),
+            0.906 + 0.148 * wave + s * 0.061,
+            -0.309 + 0.067 * step,
+          ),
+          buoy,
+        );
+        pole.lerp(pole, v.set(s, -0.831, 0.321), buoy);
+        roll = lerp(roll, s * 1.127, buoy);
+        wrist = lerp(wrist, -0.418 + 0.281 * wave, buoy);
       }
       if (z === 'nurse') {
         const hold = 1 - ease((abs(armX - 1.33) + abs(armZ + s * 0.1) * 0.8 - 0.025) * 2.9);

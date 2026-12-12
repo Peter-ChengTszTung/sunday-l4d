@@ -993,6 +993,17 @@ export class Chibi implements HordeItem {
           break;
         }
         case 'stagger':
+          if (this.motion?.floating) {
+            T.lean = 0.159 + 0.147 * sin(ph * 3.826);
+            T.aL = 0.61;
+            T.aR = 1.01;
+            T.headZ = 0.17 * cos(ph * 3.26);
+            T.headX = -0.18 + 0.291 * sin(ph * 2.29);
+            T.bodyZ = 0.091 * sin(ph * 3.71);
+            T.twist = 0.317 * cos(ph * 2.3);
+            T.rootY = -0.041;
+            break;
+          }
           T.lean = -0.55;
           T.aL = T.aR = -0.6;
           T.aLz = -0.9;

@@ -845,3 +845,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The front and side views in ward7–9 showed the original hands-up offset was gone. Broke up the underside after its radial mesh read like a fan during release. Measured a 1.243 m head centre offset during the first deep crouch against the unchanged 0.7497 m head radius. Changed the grip to roll the slab out of the ground with a shallower bend. Maximum head offset is now 0.598 m. The slab clearance check covers the principal section and excludes chips and bent bar ends.
 - check:hoist passes 12 throws, including recovery and pool reset, at 30/60/90/144 Hz. Worst wrist midpoint error 9 mm. check:rig passed 37 variants across 63,395 frames. All 776 generated models and typecheck passed. ward9 replayed the windup, release, recovery and impact in a real mixed Testing Room. Both throw cycles returned a single slab, boundary and advancing front to their pools.
 
+
+## 17:54 UTC · Soap film, buoyancy and spray
+
+- One lazy WebGL2 film shared by the Snorer and the floating infected. Replaced opaque blue sphere, ink and fixed shine geometry with moving thin-film colour, analytic reflections, flash response, sunlight and flashlight glints. Sources and approximation are described in realism-research.md. Held infected now trail their feet and struggle in suspension. Original boss target, hit events and BUBBLE lift stay intact.
+- Compared ward10, 12 and 13 with mixed clients on the local server and controlled poses. PlayCanvas rejected grouped shader uniforms in ward11. Split declarations and reran all cases. Reduced distracting strip reflections, checked the bright weak spot and hit blink, then centred the breakup on the real partWorld position. Foam and falling spray leave an expanding wet ripple. Drenched and extinguished areas now use that same splash vocabulary. Reduced the largest drop size after the close-up.
+- Typecheck and check:rig passed. Analytic facade and strip highlights move with the camera but cannot reflect an arbitrary moving actor.
+

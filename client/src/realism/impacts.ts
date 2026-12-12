@@ -190,6 +190,53 @@ export class Impacts {
       );
     }
   }
+  // Drops start across the wet surface itself. The thin upper part
+  // tears first while the heavier drops near the base fall quickly.
+  rupture(p: Point, radius: number, strong = false) {
+    const n = strong ? 57 : 36;
+    const fl = this.air.floor(p.x, p.y, p.z);
+    const r = seedStream((p.x * 841) ^ (p.y * 1319) ^ (p.z * 83));
+    for (let i = 0; i < n; i++) {
+      const h = (2 * (i + 0.5)) / n - 1;
+      const a = i * 2.39996 + 0.3 * r();
+      const s = sqrt(1 - h * h),
+        x = cos(a) * s,
+        z = sin(a) * s;
+      const v = (strong ? 2.1 : 1.19) * (0.31 + r());
+      const size = (0.017 + 0.019 * r()) * (1.28 - 0.61 * h);
+      const fog = i % 6 === 0;
+      this.air
+        .puff(
+          fog ? A.FOAM : A.DRIP,
+          p.x + x * radius,
+          p.y + h * radius,
+          p.z + z * radius,
+          size * (fog ? 2.16 : 0.651),
+          i % 3 ? 0xb8d2df : 0xe2ddbe,
+          0.91,
+          0.291 + 0.423 * r(),
+        )
+        .motion(v * x, 0.812 + v * h, v * z, fog ? 1.73 : 9.81, 0.692)
+        .hot(fog ? 0.81 : 1.239, fog ? 0 : 0.012)
+        .ground(fl + 0.007);
+    }
+    this.air
+      .puff(A.GLOW, p.x, p.y, p.z, radius * 1.64, 0xa8dbec, 0.451, 0.113)
+      .hot(strong ? 1.33 : 0.89);
+    this.air
+      .decal(A.WAVE, p.x, fl + 0.019, p.z, radius * 0.521, 0xd2e4ea, 0.411, 1.14)
+      .swell(2.43, 0);
+  }
+  drench(p: Point) {
+    this.splash(p, 0xb6dadc, 34, 2.73, 4.33);
+    const fl = this.air.floor(p.x, p.y + 0.1, p.z);
+    for (let i = 0; i < 2; i++) {
+      this.air
+        .decal(A.WAVE, p.x, fl + 0.017, p.z, 0.261 + i * 0.303, 0x9ed3d9, 0.66, 0.964)
+        .swell(4.397 - i * 0.99, 0);
+    }
+    this.air.plume(p, 0xb9cfce, 7, 0.316, 0.091);
+  }
   private splash(at: Point, c: number, n: number, up: number, v: number) {
     const r = this.random,
       fl = this.air.floor(at.x, at.y + 0.13, at.z);

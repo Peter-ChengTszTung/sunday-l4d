@@ -31,3 +31,9 @@ These are design options for the browser renderer. The sources describe techniqu
 - **Design a voice in two parts.** Use a periodic glottal source, noise and breath as excitation. Animate tract resonances independently for vowel and strain changes. [Praat's source-filter synthesis reference](https://praat.org/manual/Source-filter_synthesis.html)
 - **Keep rhythm independent of display time.** Use the Web Audio clock for a short window of upcoming notes. Skip expired time on a stalled frame and align the following events from there. [Wilson on audio scheduling](https://web.dev/articles/audio-scheduling)
 - **Allow sound to decay inside the instrument.** Feed an excitation into a delay line, control high frequency losses on each trip and colour the output with the resonant body. [Jaffe and Smith on extending plucked strings](https://musicweb.ucsd.edu/~trsmyth/papers/KSExtensions.pdf) and [Smith and Karjalainen on body modelling](https://quod.lib.umich.edu/cgi/p/pod/dod-idx/body-modeling-techniques-for-string-instrument-synthesis.pdf?c=icmc%3Bidno%3Dbbp2372.1996.072%3Bformat%3Dpdf)
+
+## Thin films in gameplay
+
+- A soap film has one phase reversal on reflection. The effect depends on optical path length through the film. [OpenStax on interference in thin films](https://openstax.org/books/university-physics-volume-3/pages/3-4-interference-in-thin-films)
+- For visible bands moving across a curved surface, resolve the variation in thickness and reduce contrast where the variation outpaces the pixel grid. [Belcour and Barla on iridescence](https://belcour.github.io/blog/research/publication/2017/05/01/brdf-thin-film.html)
+- The game uses three representative wavelengths, hand-tuned opacity and analytic reflections. It approximates the variation over a pixel with screen derivatives. The rendering cost is one draw per visible film, with no additional frame buffer or scene capture. The suspended actor or boss stays at the same game coordinates.
