@@ -249,7 +249,38 @@ export class Skull {
       );
   }
 
-  eye(s: number) {
+  lids(s: number) {
+    const { p, f, near } = this;
+    const size = 15.24;
+    const lid = (u: number, v: number, d = 0): V => {
+      const k = Math.max(0, sin(u * PI)) ** 0.64;
+      const x = s * (p.span + (u * 2 - 1) * size);
+      const y = 104.7 + 2.16 * (u - 0.5) - 2.11 * k + v * (0.42 + 10.21 * k);
+      return this.at(x, y, 0.51 + k * (1.11 + 2.27 * sin(PI * (v + 0.28))) + d);
+    };
+    f.surface(
+      (u, v) => [mixPaint(p.skin, 0x783c34, 0.18 + 0.19 * ease(v)), M.skin],
+      near ? 18 : 7,
+      near ? 6 : 2,
+      (u, v) => lid(u, v),
+      { reverse: s > 0 },
+    );
+    const path = (v: number, d: number) =>
+      Array.from({ length: near ? 18 : 7 }, (_, i) => lid(i / (near ? 17 : 6), v, d));
+    f.tube([tint(p.hair, 0.616), M.hair], path(0, 0.07), near ? 0.594 : 0.87, near ? 6 : 4);
+    if (near) {
+      f.tube([tint(p.skin, 0.69), M.skin], path(0.768, 0.089), 0.284, 5);
+      for (let j = 0; j < 21; j++) {
+        const u = 0.133 + (0.796 * j) / 21;
+        const a = lid(u, 0, 0.12),
+          b = lid(u + 0.019, 0, 0.12),
+          edge = lid(u + 0.037, -0.157, 1.48);
+        f.face([p.hair, M.hair], [a, b, edge], [0, 0, -1]);
+      }
+    }
+  }
+
+  private openEye(s: number) {
     const { p, f, near, ill } = this;
     const span = p.span,
       size = 14.1 + (p.jaw - 0.4) * 0.7;
@@ -418,6 +449,12 @@ export class Skull {
       }
     }
     this.eyes.push([firstEye, f.g.pos.length / 3]);
+  }
+  eye(s: number, shut = false) {
+    if (shut) this.lids(s);
+    else this.openEye(s);
+    const { p, f, near } = this;
+    const span = p.span;
     const eyebrow = mixPaint(p.hair, 0x261710, clamp(0.56 - p.age * 0.24));
     const brow = (u: number, v: number): V => {
       const x = span - 18 + 39 * u;
@@ -632,10 +669,10 @@ export class Skull {
     f.oval([colour, this.surface], pt(0.22, -2, 5), [3.61, 6.78, 4.7], 8, 5);
     f.oval([colour, this.surface], pt(0.51, -20, 2), [5.31, 6.92, 6.7], 8, 4);
   }
-  make() {
+  make(shut = false) {
     this.skin();
     for (const s of [-1, 1]) {
-      this.eye(s);
+      this.eye(s, shut);
       this.ear(s);
       this.nostril(s);
     }

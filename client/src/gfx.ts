@@ -235,7 +235,7 @@ const toonVS = (
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
   ${parts ? 'attribute vec4 aSkin;' : ''}
   ${guide ? 'uniform vec4 uSlide;' : ''}
-  ${scenery ? 'varying vec3 vModelView; varying vec2 vLot;' : ''}
+  ${scenery ? 'uniform float uTime; varying vec3 vModelView; varying vec2 vLot;' : ''}
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
   void main(void) {
     ${
@@ -251,7 +251,21 @@ const toonVS = (
         : 'vec3 p = aPosition, nrm = aNormal;'
     }
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
-    ${scenery ? 'nmat=transpose(inverse(nmat)); vLot=fract(aI3.xz*vec2(.2381,.7761)); vModelView=transpose(nmat)*(view_position-aI3.xyz)-p; float slot=floor(aColor.a*255.+.5); if (slot!=11.&&slot!=57.&&slot!=58.) vTint=vec3(1.);' : ''}
+    ${
+      scenery
+        ? `nmat=transpose(inverse(nmat));
+    vLot=fract(aI3.xz*vec2(.2381,.7761));
+    vModelView=transpose(nmat)*(view_position-aI3.xyz)-p;
+    float slot=floor(aColor.a*255.+.5);
+    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.) vTint=vec3(1.);
+    // Garment and blanket share one ribcage rise with a shorter inhale.
+    if (slot==59.||slot==60.) {
+      float lift=smoothstep(.081,.272,p.y)*(1.-smoothstep(.09,.494,abs(p.z+.218)));
+      float breath=uTime*(1.44+.341*vLot.y)+13.62*vLot.x;
+      p.y+=.0061*(sin(breath)-.217*cos(2.*breath))*lift;
+    }`
+        : ''
+    }
     ${
       guide
         ? `// Local-space door tracks. Closed bounds contain the full travel.

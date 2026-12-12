@@ -10,9 +10,17 @@ import { desk, deskCases, office } from './office';
 import { controls, controlRoom, instruments } from './panel';
 import { wards, gurney, home, cot, frames, bolster } from './wards';
 import { pods, capsule } from './capsule';
+import { resting, sleeper } from './rest';
 export function setPiece(p: Placement) {
   return (
-    laundry(p) || pods(p) || wards(p) || controlRoom(p) || office(p) || dispatch(p) || vendor(p)
+    laundry(p) ||
+    resting(p) ||
+    pods(p) ||
+    wards(p) ||
+    controlRoom(p) ||
+    office(p) ||
+    dispatch(p) ||
+    vendor(p)
   );
 }
 export interface Exhibit {
@@ -34,6 +42,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[0, 1, 2, 3].map((i) =>
+    view(
+      sleeper(i),
+      [0x77877e, 0x708088, 0x80624e, 0x776074][i],
+      2.644,
+      0.215,
+      i === 1 || i === 2 ? -1.748 : 1.748,
+      0.651,
+    ),
+  ),
   ...[true, false].flatMap((w) =>
     [true, false].map((on) =>
       view(capsule(w, on), on ? 0x778787 : 0x71627b, w ? 6.928 : 4.927, 0.762, 0.887, 0.377),

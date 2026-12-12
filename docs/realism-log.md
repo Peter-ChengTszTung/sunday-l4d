@@ -178,3 +178,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected the actual clinic in ch2 and both variants in Studio. Corrected a twice-applied hood offset and the instrument gauges floating over the mattress. A perspective solve now frames every instanced asset from its actual vertices unless a manual camera is requested. Reviewed the resulting six-model sheet in clinic-3.
 - TypeScript and 279-model validation passed. In the clinic interior the 60-frame sample averaged 59.53 FPS at 1440×810 (6.41 ms GPU).
 
+
+## 06:34 UTC · Sleeping hall
+
+- Reused the articulated survivors' face, hair and hand construction to make four fully clothed resting adults with closed eyelids. A spatial mask and per-instance phases animate the torso, sleeves and quilt together. The 105 existing paired sites still occupy their original gameplay footprints.
+- Reviewed rest-1 through rest-3 and the real hall in nap-1 and nap-2. Corrected pinched elbows, floating hands and corners, and blanket intersections. Sleeper meshes have 42–47k triangles nearby and 3.8–4.5k beyond the immediate rows. All eight LOD meshes pass geometry validation. The wider ch6b view ran at 60.02 fps over 90 frames (18.5 ms p95, 6.62 ms GPU). The repetitive bare roof and large open floor still need work.
+- Typecheck, procedural model checks (283), 45,747 rig samples passed.
+

@@ -55,6 +55,8 @@ export const M = {
   imprint: 56,
   linen: 57,
   hardwood: 58,
+  coverlet: 59,
+  sleepwear: 60,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -174,6 +176,26 @@ export class Forge {
   quad(a: number, b: number, c: number, d: number, flip = false) {
     this.tri(a, b, c, flip);
     this.tri(a, c, d, flip);
+  }
+  /** Keep fine curved relief front-facing after a deformation folds
+   * an edge past the sampling interval. Only unanimous normals can
+   * reverse a triangle. Mixed or silhouette cases retain their winding. */
+  orient() {
+    const { idx, nor } = this.g;
+    for (let j = 0; j < idx.length; j += 3) {
+      const a = idx[j],
+        b = idx[j + 1],
+        c = idx[j + 2];
+      const p = this.get(a),
+        n = cross(sub(this.get(b), p), sub(this.get(c), p));
+      const back = (i: number) =>
+        nor[i * 3] * n[0] + nor[i * 3 + 1] * n[1] + nor[i * 3 + 2] * n[2] < 0;
+      if (back(a) && back(b) && back(c)) {
+        idx[j + 1] = c;
+        idx[j + 2] = b;
+      }
+    }
+    return this;
   }
   /** Convex, coplanar polygon. Optional vector disambiguates winding. */
   face(c: Paint, points: readonly Point[], outward?: Point) {
