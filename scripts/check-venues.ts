@@ -4,7 +4,7 @@ import { LOCALES } from '../client/src/i18n';
 // local finish, including one-tile legs and storeys stacked in XZ.
 import assert from 'node:assert/strict';
 import { getLevel, CHAPTERS } from '../shared/chapters/index';
-import { F } from '../shared/level';
+import { F, isIndoor } from '../shared/level';
 import { STOREY, TILE } from '../shared/constants';
 import { footing } from '../client/src/sound/foley';
 import { venues, venueAt, floors, type Venue } from '../client/src/realism/venues';
@@ -15,6 +15,10 @@ const { wallCaps, ceilingUnder } = await import('../client/src/areas');
 const { counters } = await import('../client/src/dressing/counters');
 const { supplyRuns } = await import('../client/src/dressing/refuge');
 let hanging = 0;
+const { servicePlan } = await import('../client/src/dressing/service-plan');
+const { desks, deskLabel } = await import('../client/src/blueprints/outpatients');
+let serviceSections = 0,
+  serviceRuns = 0;
 const { trials } = await import('../client/src/blueprints/clinical');
 const all = new Set<Venue>();
 const count = new Map<string, number>();
@@ -93,9 +97,49 @@ for (const c of CHAPTERS) {
       }
   }
   hanging += signs.length;
+  const desksHere = desks(d);
+  assert.equal(desksHere.length, c.index === 1 ? 12 : 0);
+  for (const b of desksHere) {
+    const p = d.props.find(
+      (p) =>
+        p.type === 'counter' &&
+        (p.lv ?? 0) === Math.round(b.y / STOREY) &&
+        b.x === (p.x + p.w * 0.5) * TILE &&
+        b.z === (p.z + p.d * 0.5) * TILE,
+    );
+    assert(p && deskLabel(p) === b.text);
+    assert(LOCALES['zh-hant'][b.text], b.text);
+  }
+  const plan = servicePlan(d, (n) => ceilingUnder(caps[n]), signs);
+  const covered = new Set<number>();
+  for (const [i, s] of plan.entries()) {
+    const lv = Math.floor(s.y / STOREY);
+    const index = (lv * d.H + Math.floor(s.z / TILE)) * d.W + Math.floor(s.x / TILE);
+    assert(!covered.has(index));
+    covered.add(index);
+    assert(isIndoor(d.floor[index]) && !d.ramp[index] && d.doorCell[index] < 0);
+    assert(s.y - lv * STOREY > 4.08);
+    for (const b of desksHere)
+      if (Math.round(b.y / STOREY) === lv)
+        assert(Math.max(Math.abs(b.x - s.x), Math.abs(b.z - s.z)) > b.width * 0.5 + 0.119);
+    if (s.first) {
+      assert(i === 0 || plan[i - 1].last);
+      serviceRuns++;
+    } else {
+      const a = plan[i - 1];
+      assert(!a.last && s.key === a.key && s.direction === a.direction && s.y === a.y);
+      assert.equal(s.x - a.x, s.direction === 0 ? TILE : 0);
+      assert.equal(s.z - a.z, s.direction === 0 ? 0 : TILE);
+    }
+  }
+  if (plan.length) assert(plan.at(-1)?.last);
+  serviceSections += plan.length;
   assert.equal(active, sites.size);
   assert.deepEqual(d.floor, before);
 }
+console.log(serviceSections, 'overhead bays in', serviceRuns, 'contiguous runs');
+assert.equal(serviceSections, 1138);
+assert.equal(serviceRuns, 105);
 assert.equal(all.size, 39);
 assert.equal(hanging, 61);
 console.log(hanging, 'hanging signs at stocked first aid and equipment stations');

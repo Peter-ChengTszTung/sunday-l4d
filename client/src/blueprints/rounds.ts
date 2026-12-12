@@ -31,7 +31,7 @@ function label(f: Construction, x: number, y: number, z: number, text: string, w
   f.stamp(chalk, x, y, z + 0.003, w, 0.023);
   f.print(ink, text, x, y, z + 0.0034, 0.012);
 }
-function bottle(
+export function bottle(
   f: Construction,
   x: number,
   y: number,

@@ -1,3 +1,5 @@
+import { desks, datum } from './blueprints/outpatients';
+import { board } from './realism/wayboard';
 import { poster } from './realism/campaign-print';
 import { trials, trialRig, callHeight, callZ } from './blueprints/clinical';
 import { showObjectives } from './quest-target';
@@ -358,7 +360,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   };
 
   const stock = new Stock();
-  const { runs, suspended } = buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
+  const { runs, suspended, racks } = buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
   const ground = buildGround(ctx, batchFor, stock); // ground textures, curbs, lane paint, water
   if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
   const sideDoors = buildSideDoors(ctx, stock); // burst-room doors and their look-alikes
@@ -531,7 +533,15 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
-  const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings, suspended);
+  const installation = electrics(
+    ctx,
+    stock,
+    glowSpots,
+    ceilingAt,
+    sideDoors.openings,
+    suspended,
+    racks,
+  );
   const glass = glazing();
   const placement = placementFor(stock, ctx, areaAt, caps);
   const actions = new Actuation();
@@ -553,6 +563,15 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       stock,
       lookKit,
     );
+  for (const b of desks(def)) {
+    const { x, y, z, angle, width, index } = b;
+    for (const k of [-1, 1]) {
+      const mat = trs(x, y + datum, z, 0, angle, 0).mul(
+        trs(0, 0, k * 0.264, 0, k > 0 ? 0 : Math.PI, 0),
+      );
+      signArt('department/' + index, mat, width * 0.948, 0.657, board(b), 0.831);
+    }
+  }
   for (const bay of trials(def)) {
     const { x, y, z, state, id } = bay;
     stock.place(

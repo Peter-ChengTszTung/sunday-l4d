@@ -1,5 +1,6 @@
 // Printed material in the city, interface and equipment markings.
 export default {
+  'Patient waiting area': '候診室',
   'WEST PORTAL': '西隧道口',
   'Suds & Bubbles': '泡泡洗衣店',
   'COIN LAUNDRY': '投幣式自助洗衣',

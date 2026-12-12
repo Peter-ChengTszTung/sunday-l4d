@@ -39,7 +39,9 @@ import { shade } from './awning';
 import { stall } from './market';
 import { along } from './surfaces';
 import { lacquer } from './bedding';
-import { screen, telephone, clipboard } from './office';
+import { deskLabel } from './outpatients';
+import { bottle } from './rounds';
+import { monitor, keyboard, screen, telephone, clipboard } from './office';
 import { dish, cutlery, endOfMeal, condiments, takeaway, puddle } from './canteen';
 
 export const fronts = ['bar', 'lobby', 'steel', 'market'] as const;
@@ -500,6 +502,10 @@ export const tasks = [
   'closed',
   'break',
   'office',
+  'intake',
+  'monitoring',
+  'dosette',
+  'filing',
 ] as const;
 type Task = (typeof tasks)[number];
 export function atCounter(id: Task) {
@@ -602,6 +608,92 @@ export function atCounter(id: Task) {
             imprint(f, inkplate.closed, [0, 0.136, 0.0067 * s], 0.311, 0.226, s === 1 ? 0 : PI);
           break;
         }
+        case 'monitoring':
+        case 'intake': {
+          const watch = id === 'monitoring';
+          const a = new Construction(f.near, {});
+          monitor(a, watch ? inkplate.pulse : inkplate.roster, watch);
+          const b = new Supply(f.near);
+          keyboard(b, watch);
+          a.put(b.g, [-0.041, 0, 0.372], watch ? 0.109 : -0.034);
+          f.put(a.g, [-0.148, 0, -0.149], watch ? 0.216 : -0.087);
+          if (watch) {
+            const c = new Construction(f.near, {});
+            monitor(c, inkplate.roster, true);
+            f.put(c.g, [0.483, 0, -0.051], -0.54);
+            clipboard(f, inkplate.file, [0.335, 0, 0.322], -0.15);
+          } else {
+            bell(f, [-0.596, 0, 0.239]);
+            const c = new Construction(f.near, {});
+            telephone(c);
+            f.put(c.g, [0.407, 0, -0.131], -0.33);
+            documentPile(f, [0.263, 0, 0.239], -0.122, 0.051, 1);
+          }
+          break;
+        }
+        case 'filing': {
+          const rack = coated(0x536961),
+            manila = paper(0xbca67d);
+          const t = new Construction(f.near, {});
+          t.block(rack, [0, 0.011, 0], [0.583, 0.022, 0.325], 0.005);
+          for (let j = 0; j < 9; j++) {
+            const x = (j - 4) * 0.062,
+              h = 0.324 + 0.034 * sin(j * 19);
+            if (j % 4 === 0) {
+              t.block(rack, [x, 0.14, 0], [0.009, 0.267, 0.317], 0.003);
+              continue;
+            }
+            const cover = j === 2 ? paper(0x874438) : j < 5 ? manila : paper(0x46716f);
+            t.block(paper(0xc3beab), [x, h * 0.5 + 0.022, 0], [0.046, h, 0.251]);
+            for (const s of sides)
+              t.block(cover, [x + 0.024 * s, h * 0.5 + 0.022, 0], [0.003, h, 0.257]);
+            t.block(cover, [x, h * 0.5 + 0.022, 0.13], [0.051, h, 0.005]);
+            t.stamp(chalk, x, h - 0.052, 0.13271, 0.037, 0.11);
+            if (f.near) {
+              for (let i = 0; i < 6; i++)
+                t.stamp(
+                  ink,
+                  x,
+                  h - 0.016 - i * 0.012,
+                  0.13298,
+                  i === 0 ? 0.025 : 0.019,
+                  i === 0 ? 0.004 : 0.0013,
+                );
+              t.print(chalk, String(j), x, h * 0.37, 0.133, 0.024);
+            }
+          }
+          f.put(t.g, [0.156, 0, -0.11], -0.15);
+          documentPile(f, [-0.361, 0, 0.108], 0.187, 0.174, 1);
+          clipboard(f, inkplate.file, [0.16, 0, 0.286], 1.91);
+          break;
+        }
+        case 'dosette': {
+          const tray = new Construction(f.near, {});
+          tray.block(brushed, [0, 0.006, 0], [0.618, 0.012, 0.353], 0.005);
+          for (const s of sides) {
+            tray.block(nickel, [s * 0.305, 0.031, 0], [0.008, 0.057, 0.354], 0.003);
+            tray.block(nickel, [0, 0.031, s * 0.173], [0.603, 0.057, 0.008], 0.003);
+          }
+          for (let j = 0; j < 3; j++)
+            for (let i = 0; i < 5; i++) {
+              if ((i === 3 || i === 0) && j === 2) continue;
+              bottle(
+                tray,
+                (i - 2) * 0.11 + 0.006 * sin(18 * i + 7 * j),
+                0.012,
+                (j - 1) * 0.109,
+                0.046 - 0.005 * j,
+                0.268 - j * 0.045 + 0.016 * sin(i * 3.14 + j),
+                (i + j * 2) % 3,
+              );
+            }
+          f.put(tray.g, [-0.194, 0, 0.121], 0.12);
+          carton(f, [0.365, 0, -0.095], -0.17, [0.351, 0.231, 0.253], 0xbcac84);
+          carton(f, [0.379, 0.231, -0.088], 0.029, [0.304, 0.158, 0.214], 0x92a5a0);
+          bottle(f, 0.317, 0, 0.181, 0.049, 0.203, 1);
+          bottle(f, 0.481, 0, 0.218, 0.041, 0.182, 2);
+          break;
+        }
         case 'records': {
           documentPile(f, [0.134, 0, -0.086], 0.46, 0.067, 1);
           clipboard(f, inkplate.file, [-0.257, 0, 0.146], 0.216);
@@ -646,7 +738,9 @@ export function serve(place: Placement) {
     kiosk = dressing === 'kiosk',
     pie = area === 'pizzeria',
     food = kiosk || pie || area === 'diner' || dressing === 'diner' || p.skin === 'diner';
-  const hospital = dressing === 'clinic' || dressing === 'hospital' || area === 'sleep clinic';
+  const ward = place.chapter === 'ch2' ? deskLabel(p) : undefined;
+  const hospital =
+    !!ward || dressing === 'clinic' || dressing === 'hospital' || area === 'sleep clinic';
   const admin = hospital || area === 'office' || dressing === 'office' || dressing === 'library';
   const industrial = dressing === 'industrial' || dressing === 'garage' || p.skin === 'industrial';
   const outdoor = dressing === 'boardwalk' || area === 'cineplex';
@@ -679,17 +773,25 @@ export function serve(place: Placement) {
     m = round(wid / 2);
   if (fish && m === 2 && len >= 8 && seed < 0.428)
     furnish(a, shade('quay'), 0x416568, 0, 0, 0, 0, (len - 0.321) / 6, 1, 1.63);
-  const list: (Task | undefined)[] = food
-    ? pie
-      ? ['pies', 'meal', 'dishes', 'coffee', 'pies', 'closed']
-      : ['coffee', 'meal', 'dishes', 'break', 'cold', undefined]
-    : admin
-      ? ['records', 'phone', undefined, 'delivery', 'office']
-      : industrial
-        ? ['records', 'delivery', undefined, 'break']
-        : outdoor
-          ? ['delivery', 'cold', 'break', 'records', 'closed', undefined]
-          : ['records', undefined, 'break', 'phone', undefined, 'delivery'];
+  const list: (Task | undefined)[] = ward
+    ? ward === 'PHARMACY' || ward === 'PATH LAB'
+      ? ['dosette', 'filing', 'intake', 'records', 'dosette', 'delivery']
+      : ward === 'BREAK ROOM' || ward === 'DAY ROOM'
+        ? ['coffee', 'meal', 'dishes', 'phone', 'break', 'records']
+        : ward === 'INFORMATION' || ward === 'MAIN LOBBY' || ward === 'Patient waiting area'
+          ? ['intake', 'filing', 'records', 'phone', 'intake', 'delivery', 'office']
+          : ['monitoring', 'intake', 'filing', 'records', 'monitoring', 'dosette', 'phone']
+    : food
+      ? pie
+        ? ['pies', 'meal', 'dishes', 'coffee', 'pies', 'closed']
+        : ['coffee', 'meal', 'dishes', 'break', 'cold', undefined]
+      : admin
+        ? ['records', 'phone', undefined, 'delivery', 'office']
+        : industrial
+          ? ['records', 'delivery', undefined, 'break']
+          : outdoor
+            ? ['delivery', 'cold', 'break', 'records', 'closed', undefined]
+            : ['records', undefined, 'break', 'phone', undefined, 'delivery'];
   for (let j = 0; j < m; j++) {
     const center = round((n - 1) * (0.236 + 0.522 * seed)),
       index = floor(hash2(59 * p.x, 73 * p.z + 17 * j) * list.length);
@@ -737,7 +839,14 @@ export function serve(place: Placement) {
             ? 'till'
             : list[(i + index) % list.length];
         if (!task) continue;
-        const turn = task === 'till' || task === 'coffee' || task === 'phone' ? PI : 0;
+        const turn =
+          ward && (task === 'intake' || task === 'filing' || task === 'monitoring')
+            ? ward === 'INFORMATION' || (ward !== 'MAIN LOBBY' && task === 'intake')
+              ? PI
+              : 0
+            : task === 'till' || task === 'coffee' || task === 'phone'
+              ? PI
+              : 0;
         furnish(
           a,
           atCounter(task),

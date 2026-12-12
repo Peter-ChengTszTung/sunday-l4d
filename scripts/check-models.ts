@@ -404,6 +404,14 @@ for (const { bp, skin } of exhibit) {
     attrs,
   });
 }
+import { underside } from '../client/src/blueprints/outpatients';
+{
+  const m = underside;
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 2900 });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 490 });
+  assert(Math.min(near.bounds[0][1], far.bounds[0][1]) > 2.31);
+  record(m.key, 'client/src/blueprints/outpatients.ts', 'hospital desk light', { near, far });
+}
 import { trialRig, trialKinds } from '../client/src/blueprints/clinical';
 for (const k of trialKinds) {
   const m = trialRig(k);
@@ -423,6 +431,24 @@ for (const k of lamps) {
   const near = verify(m.key, m.build(true), { strict: true, minY: 0, maxTris: 5000 });
   const far = verify(m.key, m.build(false), { strict: true, minY: 0, maxTris: 1200 });
   record(m.key, 'client/src/realism/luminaires.ts', 'luminaire', { near, far });
+}
+import { rack, spans, riser } from '../client/src/dressing/rack';
+for (const k of spans)
+  for (const accent of [false, true]) {
+    const m = rack(k, accent);
+    const near = verify(m.key, m.build(true), { strict: true, maxTris: 4200 });
+    const far = verify(m.key, m.build(false), { strict: true, maxTris: 490 });
+    for (const b of [near, far]) {
+      const [lo, hi] = b.bounds;
+      assert(lo[1] >= -1.6 && hi[1] < 0.003 && lo[0] >= -1.003 && hi[0] <= 1.003);
+    }
+    record(m.key, 'client/src/dressing/rack.ts', 'hanging service', { near, far });
+  }
+for (const duct of [true, false]) {
+  const m = riser(duct);
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 2500 });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 490 });
+  record(m.key, 'client/src/dressing/rack.ts', 'service return', { near, far });
 }
 import { service, services } from '../client/src/dressing/utilities';
 for (const k of services) {

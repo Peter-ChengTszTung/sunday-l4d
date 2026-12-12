@@ -927,3 +927,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reviewed clinic1, triage1 and clinic2 against the near-empty ward in postcard0. Split the arm at its bearing after the mesh test flagged folded triangles at the sharp bend. 788 procedural models pass both distance checks, including the empty bay's minimum clearance and both working states. check:venues verifies panel numbers and lamp clearances against actual maps.
 - Replaced the ten legacy glowing moon blocks with procedural clinic, marathon and shift calendar prints in the original shared sign sheet. bills1 showed a meter covering a wall print and the lithograph threshold bleeding down the calendar. Reserved both sides of a tile seam across the full sign width and clipped the mountain print to its frame. Inspected all five bills2 views in Traditional Chinese including the cleared advertisement. Typecheck, check:dressing and check:i18n passed.
 
+
+## 19:18 UTC · Overhead services and the hospital concourse
+
+- Added linked ducting, return risers, catenary cable and different ceiling fittings in large interiors on all maps. Reduced the initial 2,691 sections to 1,138 across 105 continuous runs, reserving doors, lamps, the clinic and cabinets. Inspected 33 fixed poses in overhead1. The signal box and library gained overhead structure without the first layout's density.
+- Gave 12 existing counters bilingual hanging boards and different working surfaces. outpatients2 showed equipment disappearing at game distance. Compared outpatients3 then outpatients4, ten campaign angles in triage4 and the four bedtest1 views including the vacant bay and main lobby. A worn vinyl line now wraps the two joined counters. Extended the streamed region for their full depth after the render, and corrected the clinic crescent curve.
+- Strict typecheck, 803 model checks, 4,251 placed props, check:venues including all services and desk anchors, check:dressing, translations and chapter 2 draw order passed. Realistic only. Static cull data awaits the final world bake.
+

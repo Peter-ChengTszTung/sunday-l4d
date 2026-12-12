@@ -1,3 +1,4 @@
+import { servicePlan } from './dressing/service-plan';
 import { supplyRuns } from './dressing/refuge';
 import { counters } from './dressing/counters';
 import { dispensary } from './realism/dispensary';
@@ -2033,5 +2034,5 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
 
     for (const mi of ctx.put(ceil, ceilMat)) mi.setParameter('uTex', ceilTex);
   });
-  return { runs, suspended };
+  return { runs, suspended, racks: servicePlan(def, ceilH, suspended) };
 }

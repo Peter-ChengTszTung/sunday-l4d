@@ -230,3 +230,164 @@ export function inlay(
   }
   g.restore();
 }
+
+import { F, type ChapterDef } from '../../../shared/level';
+import { STOREY } from '../../../shared/constants';
+import { desks } from '../blueprints/outpatients';
+import { trials } from '../blueprints/clinical';
+
+// Wheel-worn contrasting vinyl courses around the registration islands,
+// and the floor fixings at each bed in the upstairs trial ward.
+export function hospitalInlay(
+  g: CanvasRenderingContext2D,
+  def: ChapterDef,
+  pixels: number,
+  lv: number,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+) {
+  if (def.id !== 'ch2') return;
+  const intersects = (x: number, z: number, u: number, v: number) =>
+    x + u >= (x0 - 1) * TILE &&
+    x - u <= (x1 + 1) * TILE &&
+    z + v >= (z0 - 1) * TILE &&
+    z - v <= (z1 + 1) * TILE;
+  const desksHere = desks(def).filter(
+    (b) =>
+      b.y === lv * STOREY &&
+      intersects(
+        b.x,
+        b.index === 3 ? b.z - 4 : b.z,
+        b.angle ? 6 : b.span * 0.5 + 6,
+        b.angle ? b.span * 0.5 + 6 : b.index === 3 ? 11 : 6,
+      ),
+  );
+  const beds = trials(def).filter(
+    (b) => b.y === lv * STOREY && intersects(b.x, b.z, 4, b.state === 'vacant' ? 9 : 5),
+  );
+  if (!beds.length && !desksHere.length) return;
+  g.save();
+  g.beginPath();
+  for (let z = max(0, z0 - 1); z <= min(def.H - 1, z1); z++)
+    for (let x = max(0, x0 - 1); x <= min(def.W - 1, x1); x++) {
+      const idx = (lv * def.H + z) * def.W + x,
+        f = def.floor[idx];
+      if ((f === F.TILES || f === F.INTERIOR) && !def.ramp[idx])
+        g.rect(x * pixels, z * pixels, pixels, pixels);
+    }
+  g.clip();
+  g.scale(pixels / TILE, pixels / TILE);
+  const rail = (
+    colour: string,
+    thick: number,
+    x: number,
+    z: number,
+    r: number,
+    opacity: number,
+  ) => {
+    g.beginPath();
+    g.moveTo(-x + r, -z);
+    g.arcTo(x, -z, x, z, r);
+    g.arcTo(x, z, -x, z, r);
+    g.arcTo(-x, z, -x, -z, r);
+    g.arcTo(-x, -z, x, -z, r);
+    g.closePath();
+    g.strokeStyle = colour;
+    g.globalAlpha = opacity;
+    g.lineWidth = thick;
+    g.stroke();
+  };
+  for (const b of desksHere) {
+    // The information and lobby counters are joined by a shorter return.
+    if (b.index === 2) continue;
+    const double = b.index === 3;
+    g.save();
+    g.translate(b.x, b.z - (double ? 4 : 0));
+    g.rotate(-b.angle);
+    const w = b.span * 0.5,
+      depth = double ? 5 : 1,
+      body = paint(b.ink);
+    rail(body, 1.63, w + 1, depth + 1, 1.875, 0.302);
+    rail(body, 0.32, w + 2, depth + 2, 2.875, 0.917);
+    rail('#d6c79d', 0.122, w + 2.22, depth + 2.22, 3.095, 0.79);
+    rail(body, 0.131, w + 2.431, depth + 2.431, 3.306, 0.804);
+    for (const side of [-1, 1]) {
+      g.save();
+      g.scale(side, side);
+      g.translate(0, depth + 2);
+      g.globalAlpha = 0.87;
+      g.fillStyle = body;
+      g.beginPath();
+      g.arc(0, 0, 1.193, 0, PI * 2);
+      g.fill();
+      g.lineWidth = 0.07;
+      g.strokeStyle = '#e1d4b6';
+      g.beginPath();
+      g.arc(0, 0, 0.998, 0, PI * 2);
+      g.stroke();
+      g.fillStyle = '#dddbc1';
+      if (b.y === 2 * STOREY) {
+        g.beginPath();
+        g.arc(0, 0, 0.69, -0.34, PI * 1.55);
+        g.bezierCurveTo(
+          -0.431,
+          -0.137,
+          0.261,
+          0.404,
+          0.69 * Math.cos(-0.34),
+          0.69 * Math.sin(-0.34),
+        );
+        g.fill();
+      } else {
+        g.fillRect(-0.192, -0.675, 0.384, 1.35);
+        g.fillRect(-0.675, -0.192, 1.35, 0.384);
+      }
+      // Abrasion follows the two queue lanes rather than the UV tile.
+      for (let i = 0; i < 85; i++) {
+        const a = hash2(23 * i + 9, b.index + side),
+          k = hash2(239 * i, b.index * 51 + 117 * side);
+        g.globalAlpha = 0.274 * k;
+        g.fillStyle = i % 3 ? '#cecbb2' : '#4a403c';
+        g.fillRect((2 * a - 1) * w - 0.23, (2 * k - 1) * 0.52, 0.145 + 0.504 * k, 0.07);
+      }
+      g.restore();
+    }
+    g.restore();
+  }
+  for (const b of beds) {
+    g.save();
+    g.translate(b.x, b.z);
+    rail('#2d3554', 0.178, 2.246, 3.26, 0.341, 0.772);
+    rail('#dfd4b9', 0.089, 2.426, 3.44, 0.521, 0.783);
+    if (b.state === 'vacant') {
+      g.fillStyle = '#565043';
+      g.globalAlpha = 0.49;
+      g.fillRect(-1.913, -2.77, 3.826, 5.54);
+      rail('#2c2a30', 0.16, 1.841, 2.729, 0.184, 0.66);
+      for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+          const x = 1.634 * side,
+            z = 2.512 * end;
+          g.globalAlpha = 0.78;
+          g.fillStyle = '#5e4231';
+          g.fillRect(x - 0.188, z - 0.188, 0.376, 0.376);
+          g.fillStyle = '#171819';
+          g.fillRect(x - 0.069, z - 0.069, 0.138, 0.138);
+        }
+        for (let i = 0; i < 7; i++) {
+          const x = 1.61 * side + (i - 3) * 0.069;
+          g.beginPath();
+          g.moveTo(x, 2.423);
+          g.bezierCurveTo(x + 0.36, 5, x + 0.09, 5, x + 1, 6.15 + 2.35 * hash2(32 * i + 7, side));
+          g.globalAlpha = 0.12 + 0.205 * hash2(14, 23 * i + 7);
+          g.lineWidth = 0.046 + 0.116 * hash2(13, i + 18);
+          g.stroke();
+        }
+      }
+    }
+    g.restore();
+  }
+  g.restore();
+}

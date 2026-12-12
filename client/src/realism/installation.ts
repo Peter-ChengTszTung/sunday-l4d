@@ -1,3 +1,6 @@
+import { desks, datum, underside, length as trayLength } from '../blueprints/outpatients';
+import type { servicePlan } from '../dressing/service-plan';
+import { rack, riser } from '../dressing/rack';
 import { trials } from '../blueprints/clinical';
 import type { Counter } from '../dressing/counters';
 import { venues } from './venues';
@@ -30,6 +33,7 @@ export function electrics(
   ceiling: Ceiling,
   openings: readonly Threshold[],
   counters: readonly Counter[],
+  racks: ReturnType<typeof servicePlan>,
 ) {
   const { def, S, floorOf, isWall, W, H } = ctx;
   const lights: Luminaire[] = [];
@@ -209,6 +213,21 @@ export function electrics(
         );
     }
   }
+  for (const b of desks(def)) {
+    const { x, y, z, angle, width, ink } = b;
+    const dx = cos(angle),
+      dz = -sin(angle);
+    const lv = Math.round(y / STOREY);
+    stock.place(underside, trs(x, y, z, 0, angle, 0, width / trayLength, 1, 1), ink);
+    for (let i = -width / 2; i <= width / 2; i += 0.611)
+      seen.add(at(floor((x + dx * i) / T), floor((z + dz * i) / T), lv));
+    for (const s of [-1, 1]) {
+      const sx = x + dx * s * width * 0.25,
+        sz = z + dz * s * width * 0.25;
+      source(sx, y, sz, datum - 0.626, Source.fluorescent, 0.584, angle === 0 ? 1 : 2, true);
+      spot(sx, y + datum - 0.576, sz, 2.071, 0xcdebe7, 0.242);
+    }
+  }
   for (const bay of trials(def)) {
     const { x, y, z, state } = bay;
     for (const i of [-0.9, 0.9])
@@ -219,6 +238,26 @@ export function electrics(
     spot(x, y + 2.435, z - 0.19, 1.346, live ? 0x96e1da : 0xfe8353, live ? 0.253 : 0.076);
     if (live)
       for (const s of [-1, 1]) spot(x + 1.093 * s, y + 2.89, z - 1.447, 0.691, 0x9dc8ce, 0.175);
+  }
+  const avoid = new Set<number>();
+  for (const bay of racks) {
+    const { x, y, z, key, direction: r, variation: q } = bay;
+    const lv = floor((y - 1) / STOREY);
+    // Leave just the suspended row free of low emergency luminaires.
+    const n = at(floor(x / T), floor(z / T), lv);
+    const accent =
+      q < (key === 'hook' ? 0.56 : key === 'main' ? 0.224 : key === 'trunk' ? 0.383 : 0.33);
+    stock.place(rack(key, accent), trs(x, y, z, 0, r, 0), bay.tint);
+    if ((key === 'trunk' || key === 'main') && (bay.first || bay.last)) {
+      const duct = key === 'trunk';
+      const u = (bay.first ? -1 : 1) * (duct ? 0.617 : 0.816);
+      stock.place(riser(duct), trs(x + u * cos(r), y, z - u * sin(r), 0, r, 0), bay.tint);
+    }
+    if (key === 'crown' && accent) {
+      source(x, lv * STOREY, z, y - lv * STOREY - 0.898, Source.shop, 0.284, 3, false);
+      spot(x, y - 0.87, z, 0.912, 0xffc283, 0.129);
+    }
+    avoid.add(n);
   }
   // Don't run a fluorescent tube through a suspended plaque.
   for (const b of counters) {
@@ -242,7 +281,13 @@ export function electrics(
     for (let z = 1; z < H - 1; z += 3) {
       for (let x = 1; x < W - 1; x += 3) {
         const f = floorOf(x, z, lv);
-        if (!isIndoor(f) || !space(x, z, lv) || auditorium(def.id, lv, x, z)) continue;
+        if (
+          !isIndoor(f) ||
+          !space(x, z, lv) ||
+          avoid.has(at(x, z, lv)) ||
+          auditorium(def.id, lv, x, z)
+        )
+          continue;
         const r = hash2(71 * x + 139 * lv, z * 337);
         const safe = f === F.SAFE;
         if (!safe && r > 0.394) continue;
