@@ -264,6 +264,35 @@ export function electrics(
       y = p.y,
       a = p.yaw,
       lv = p.p.lv ?? 0;
+    if (
+      p.p.type === 'counter' &&
+      !p.p.look &&
+      (p.dressing === 'diner' || p.area === 'fish market')
+    ) {
+      const fish = p.area === 'fish market';
+      const count = Math.max(1, Math.round(p.len / 4));
+      for (let i = 0; i < count; i++) {
+        const t = ((i + 0.5) / count - 0.5) * p.len,
+          offset = fish ? 0 : 0.53;
+        const wx = x + t * cos(a) + offset * sin(a),
+          wz = z - t * sin(a) + offset * cos(a);
+        const tx = floor(wx / T),
+          tz = floor(wz / T);
+        if (!isIndoor(floorOf(tx, tz, lv)) || seen.has(at(tx, tz, lv))) continue;
+        const h = ceiling(wx, wz, lv);
+        const r = hash2(tx * 17, 13 * tz);
+        if (h >= 3.62)
+          overhead(
+            wx,
+            wz,
+            lv,
+            h,
+            fish ? (r < 0.224 ? 'dead' : r < 0.392 ? 'fault' : 'shop') : 'shade',
+            fish ? 0.411 : r > 0.417 ? 0.251 : 0.104,
+            Math.abs(cos(a)) > 0.5 ? 0 : PI * 0.5,
+          );
+      }
+    }
     if (k === 'terminal' && (p.dressing === 'arcade' || p.area === 'arcade')) {
       const warm = p.seed < 0.36 || (p.seed > 0.55 && p.seed < 0.762);
       if (p.seed >= 0.167) {

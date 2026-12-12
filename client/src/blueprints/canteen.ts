@@ -98,7 +98,7 @@ export function cutlery(f: Supply, p: Point, yaw: number, spoon = false) {
       );
     }
   }
-  f.put(g.g, p, yaw);
+  f.put(g.g, add(p, [0, 0.00174, 0]), yaw);
 }
 export function dish(f: Supply, p: Point, w = 1, stain = 0, turned = 0.417) {
   const m = f.near ? 36 : 12;
@@ -316,7 +316,7 @@ export function takeaway(f: Supply, p: Point, yaw: number, c = 0x615243, fallen 
     a.print(chalk, 'R', 0, 0.063, 0.0403, 0.021);
     a.block(rub, [0, 0.144, 0.036], [0.012, 0.002, 0.004]);
   }
-  f.put(a.g, add(p, [0, fallen ? 0.0316 : 0, 0]), yaw, fallen ? PI * 0.5 - 0.135 : 0);
+  f.put(a.g, add(p, [0, fallen ? 0.03313 : 0, 0]), yaw, fallen ? PI * 0.5 - 0.135 : 0);
 }
 
 export function cafeChair(f: Supply, finish: Paint = trim) {
@@ -688,7 +688,8 @@ export function smallTable(id: number) {
 }
 export function dining(place: Placement) {
   const { p, len, seed } = place;
-  if (p.look !== 'table') return false;
+  if (p.look !== 'table' && !(p.type === 'desk' && !p.look && place.dressing === 'diner'))
+    return false;
   const a = along(place);
   const n = round(len / 2);
   let previous = -1;

@@ -7,6 +7,7 @@ import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
+import { barSeat } from './blueprints/canteen';
 import { washer as washMachine, washCart, washTable, washBasket } from './blueprints/laundry';
 import { type Geo, trs, box, sphere, cylinder } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
@@ -4169,14 +4170,7 @@ export function buildDressing(
           continue;
         if (p.look) continue; // drawn as something else (proplooks.ts): not this type's furniture
         const id = sig[Math.floor(p.z) * W + Math.floor(p.x)];
-        if (
-          !id ||
-          (p.type !== 'desk' &&
-            p.type !== 'counter' &&
-            p.type !== 'pillar' &&
-            p.type !== 'terminal')
-        )
-          continue;
+        if (!id || (p.type !== 'counter' && p.type !== 'pillar' && p.type !== 'terminal')) continue;
         const cx = (p.x + p.w / 2) * T,
           cz = (p.z + p.d / 2) * T,
           ry = p.w > p.d ? HP : 0,
@@ -4185,8 +4179,7 @@ export function buildDressing(
         const ux = Math.cos(ry),
           uz = -Math.sin(ry),
           vx = Math.sin(ry),
-          vz = Math.cos(ry),
-          pr = hash2(p.x * 31 + 7, p.z * 17 + 3);
+          vz = Math.cos(ry);
         /** How many tiles beside the prop, `dist` m out on side `s`, are free. */
         const sideFree = (s: number, dist: number): number => {
           let k = 0;
@@ -4228,8 +4221,6 @@ export function buildDressing(
           }
           return k;
         };
-        const top = 1.165,
-          till = 0.125 * len + 0.4; // a counter's top, and the middle stretch its till may stand in
         if (p.type === 'pillar') {
           // Level number on every face of a car-park pillar, above its safety band.
           if (id !== SG.GARAGE || p.w !== p.d) continue;
@@ -4241,301 +4232,30 @@ export function buildDressing(
             digit(DARK, lv + 1, 0, 2.34, fz + 0.024, 0.34);
           }
           stats.items++;
-        } else if (p.type === 'desk') {
-          if (id !== SG.PIZZA && id !== SG.DINER) continue;
-          // A tablecloth to the floor over the desk, and something on it where the monitor was.
-          const tw = wid * 0.8 + 0.1,
-            tl = len * 0.8 + 0.1,
-            pizza = id === SG.PIZZA;
-          begin(cx, cz, ry);
-          B(pizza ? PAPER : CREAM, 0, 0.495, 0, tw, 0.75, tl);
-          B(pizza ? RED : TEAL, 0, 0.2, 0, tw + 0.02, 0.07, tl + 0.02, 0);
-          if (pizza) {
-            const nx = Math.round(tw / 0.42),
-              nz = Math.round(tl / 0.42);
-            for (let a = 0; a < nx; a++)
-              for (let b = 0; b < nz; b++)
-                if ((a + b) & 1)
-                  sheet(
-                    RED,
-                    -tw / 2 + (a + 0.5) * (tw / nx),
-                    -tl / 2 + (b + 0.5) * (tl / nz),
-                    tw / nx,
-                    tl / nz,
-                    0,
-                    false,
-                    0.882,
-                  );
-            for (let k = 0; k < 5; k++)
-              B(
-                k % 2 ? CREAM : 0xfff1c9,
-                0,
-                0.925 + k * 0.1,
-                0,
-                0.72,
-                0.096,
-                0.72,
-                k === 0 || k === 4 ? 1 : 0,
-                0,
-                (hash2(p.x + k, p.z * 3) - 0.5) * 0.3,
-              );
-            B(RED, 0, 1.378, 0, 0.3, 0.012, 0.3, 0, 0, 0.5);
-            C(0xf2c14e, 0, 0.89, -tl * 0.3, 0.3, 0.03, 2);
-            C(0xd9534f, 0, 0.91, -tl * 0.3, 0.24, 0.014, 0);
-          } else {
-            B(CREAM, 0, 0.9, 0, 0.8, 0.06, 0.8);
-            B(0xbfe6ff, 0, 1.15, 0, 0.72, 0.46, 0.72);
-            B(RED, 0, 1.41, 0, 0.82, 0.06, 0.82);
-            C(0xd9a05a, 0, 1.47, 0, 0.2, 0.07, 2);
-            C(0xfff1c9, 0, 1.51, 0, 0.15, 0.014, 0);
-            for (const s of [-1, 1])
-              for (const q of [-1, 1]) {
-                C(PAPER, s * tw * 0.26, 0.878, q * tl * 0.3, 0.16, 0.016, 0);
-                C(
-                  pick(hash2(p.x + s, p.z + q), [RED, 0xffd43b]),
-                  s * tw * 0.26 + 0.2,
-                  0.93,
-                  q * tl * 0.3 + 0.1,
-                  0.035,
-                  0.12,
-                  0,
-                );
-              }
-            // Booth benches down both long sides, where the floor beside the table is free.
-            for (const s of [-1, 1]) {
-              const bx = s * (wid * 0.4 + 0.42);
-              if (sideFree(s, wid * 0.4 + 0.5) < Math.round(len / T)) continue;
-              B(RED, bx, 0.25, 0, 0.5, 0.5, len * 0.8);
-              B(RED, bx + s * 0.22, 0.8, 0, 0.14, 0.8, len * 0.8);
-              B(CREAM, bx + s * 0.22, 1.22, 0, 0.16, 0.05, len * 0.8 + 0.02, 0);
-              claim(s, wid * 0.4 + 0.5);
-            }
-          }
-          stats.items++;
         } else if (p.type === 'terminal') {
           // The take-a-number machine of a waiting room: a queue rope in front of it.
           if (id === SG.WAIT) {
             const s = bestSide(T * 2);
             if (s && !rope(s, T * 2)) rope(s, T * 3);
           }
-        } else if (id === SG.LAUNDRY) {
-          // A counter here is a bank of washers: a round door every metre down each open face, soap and towels on top.
-          begin(cx, cz, ry);
-          const nw = Math.max(1, Math.round(len / 1.0));
-          for (const s of [-1, 1]) {
-            const c = cellOf(cx + ux * s * (wid * 0.4 + 0.6), cz + uz * s * (wid * 0.4 + 0.6));
-            if (c < 0 || isWallC(c)) continue;
-            for (let k = 0; k < nw; k++) {
-              const z = -len / 2 + (k + 0.5) * (len / nw),
-                fx = s * wid * 0.4;
-              C(STEEL, fx, 0.56, z, 0.3, 0.07, 2, 0, HP);
-              C(
-                hash2(p.x + k, p.z + s) < 0.3
-                  ? pick(hash2(p.x * 3 + k, p.z + s), PASTEL)
-                  : 0x9fd8ff,
-                fx + s * 0.03,
-                0.56,
-                z,
-                0.22,
-                0.05,
-                0,
-                0,
-                HP,
-              );
-              B(
-                pick(hash2(p.x + k * 7, p.z - s), [RED, TEAL, 0xffd43b]),
-                fx + s * 0.012,
-                0.98,
-                z + 0.28,
-                0.02,
-                0.06,
-                0.1,
-                0,
-              );
-            }
+        } else if (id === SG.DINER) {
+          // Counters own the worktop. Put the seats on a free side only.
+          const dist = wid * 0.4 + 0.457,
+            s = bestSide(dist);
+          if (!s) continue;
+          for (let t = -len / 2 + 0.6; t < len / 2 - 0.3; t += 1.2) {
+            const x = cx + ux * s * dist + vx * t,
+              z = cz + uz * s * dist + vz * t;
+            const cell = cellOf(x, z);
+            if (cell < 0 || !freeAt(cell)) continue;
+            begin(x, z, ry);
+            furnished(barSeat());
+            stats.items++;
           }
-          for (let k = 0; k < nw; k += 3) {
-            const z = -len / 2 + (k + 0.5) * (len / nw);
-            if (Math.abs(z) < till) continue;
-            if (k % 2) {
-              C(0x74c0fc, 0, top + 0.14, z, 0.1, 0.28);
-              C(PAPER, 0, top + 0.31, z, 0.045, 0.06, 0);
-            } else
-              for (let j = 0; j < 3; j++)
-                B(
-                  pick(hash2(p.x + k, p.z + j), [PAPER, 0xbfeaff, 0xffc9d6]),
-                  0,
-                  top + 0.035 + j * 0.07,
-                  z,
-                  0.4,
-                  0.065,
-                  0.32,
-                  j === 2 ? 1 : 0,
-                );
-          }
-          stats.items++;
-        } else if (id === SG.MARKET) {
-          // Crates of produce on a market stall.
-          begin(cx, cz, ry);
-          if (len < 3) produce(0, top, -0.62, pr);
-          else
-            for (const f of [-0.4, -0.27, 0.27, 0.4])
-              if (Math.abs(f * len) > till + 0.3)
-                produce(
-                  (hash2(p.x * 3 + Math.round(f * 10), p.z) - 0.5) * 0.3,
-                  top,
-                  f * len,
-                  hash2(p.x + Math.round(f * 20), p.z * 5 + 1),
-                );
-          stats.items++;
-        } else if (id === SG.PIZZA || id === SG.DINER) {
-          begin(cx, cz, ry);
-          if (id === SG.PIZZA) {
-            for (const f of [-0.38, 0.24]) {
-              C(0xf2c14e, 0, top + 0.015, f * len, 0.3, 0.03, 2);
-              C(0xd9534f, 0, top + 0.036, f * len, 0.24, 0.014, 0);
-            }
-            for (let k = 0; k < 4; k++)
-              B(
-                k % 2 ? CREAM : 0xfff1c9,
-                0.1,
-                top + 0.03 + k * 0.06,
-                0.36 * len,
-                0.42,
-                0.055,
-                0.42,
-                k === 0 || k === 3 ? 1 : 0,
-                0,
-                (hash2(p.x + k, p.z) - 0.5) * 0.4,
-              );
-            for (let k = 0; k < 3; k++)
-              C(
-                pick(hash2(p.x, p.z + k), [RED, 0x74c0fc, 0xffd43b]),
-                -0.2 + k * 0.2,
-                top + 0.09,
-                -0.26 * len,
-                0.06,
-                0.18,
-                k === 1 ? 2 : 0,
-              );
-          } else {
-            // Pies under a cover, a coffee pot, and chrome stools down the side people sit at.
-            for (const f of [-0.36, 0.3]) {
-              C(STEEL, 0, top + 0.02, f * len, 0.26, 0.04, 2);
-              C(0xd9a05a, 0, top + 0.08, f * len, 0.2, 0.08, 0);
-              C(
-                pick(hash2(p.x, p.z + Math.round(f * 9)), [0xfff1c9, 0xd9534f]),
-                0,
-                top + 0.127,
-                f * len,
-                0.15,
-                0.014,
-                0,
-              );
-            }
-            C(DARK, 0, top + 0.03, 0.42 * len, 0.14, 0.06);
-            C(0x8a5a3c, 0, top + 0.17, 0.42 * len, 0.1, 0.22);
-            C(DARK, 0, top + 0.3, 0.42 * len, 0.06, 0.04, 0);
-            const s = bestSide(wid * 0.4 + 0.5);
-            if (s)
-              for (let t = -len / 2 + 0.6; t < len / 2 - 0.3; t += 1.2) {
-                const c = cellOf(
-                    cx + ux * s * (wid * 0.4 + 0.45) + vx * t,
-                    cz + uz * s * (wid * 0.4 + 0.45) + vz * t,
-                  ),
-                  sxx = s * (wid * 0.4 + 0.45);
-                if (c < 0 || !freeAt(c)) continue;
-                C(STEEL, sxx, 0.02, t, 0.2, 0.04, 0);
-                C(STEEL, sxx, 0.34, t, 0.04, 0.64, 0);
-                C(RED, sxx, 0.7, t, 0.2, 0.1);
-                C(STEEL, sxx, 0.64, t, 0.21, 0.03, 0);
-              }
-            if (s) claim(s, wid * 0.4 + 0.5);
-          }
-          stats.items++;
-        } else if (id === SG.CINE) {
-          // The concession counter: popcorn machines, cups and sweets, and a rope line for the queue.
-          if (len < 6) continue;
-          begin(cx, cz, ry);
-          for (const f of [-0.38, 0.36]) popper(0, top, f * len);
-          for (const f of [-0.26, -0.2, 0.2, 0.26]) {
-            TP(
-              pick(hash2(p.x + Math.round(f * 30), p.z), [RED, 0x74c0fc, 0xffd43b]),
-              0.1,
-              top + 0.11,
-              f * len,
-              0.07,
-              0.22,
-            );
-            C(PAPER, 0.1, top + 0.23, f * len, 0.075, 0.02, 0);
-          }
-          for (let k = 0; k < 5; k++)
-            B(
-              pick(hash2(p.x + k, p.z + 5), PASTEL),
-              -0.3,
-              top + 0.05,
-              (0.27 + k * 0.012) * len,
-              0.24,
-              0.09,
-              0.16,
-              k === 0 ? 1 : 0,
-              0,
-              0.2,
-            );
+          claim(s, dist);
+        } else if ((id === SG.CINE || id === SG.LOBBY || id === SG.WAIT) && len >= 6) {
           const s = bestSide(T * 2);
           if (s) rope(s, T * 2);
-          stats.items++;
-        } else if (id === SG.LOBBY || id === SG.WAIT) {
-          if (len >= 6) {
-            const s = bestSide(T * 2);
-            if (s) rope(s, T * 2);
-          }
-        } else if (id === SG.FISH) {
-          // A slab of ice each side of the till, fish laid out on it, a price flag; a teal awning over some of the big stalls.
-          begin(cx, cz, ry);
-          const z1 = len / 2 - 0.25,
-            sw = wid * 0.8 - 0.3;
-          if (z1 - till >= 0.7)
-            for (const s of [-1, 1]) {
-              const zc = (s * (till + z1)) / 2,
-                sl = z1 - till,
-                nf = Math.max(1, Math.round((sl * sw) / 1.6));
-              B(ICE, 0, top + 0.03, zc, sw, 0.08, sl);
-              for (let k = 0; k < nf; k++)
-                fish(
-                  (hash2(p.x * 5 + k, p.z + s) - 0.5) * (sw - 0.6),
-                  top + 0.1,
-                  zc + ((k + 0.5) / nf - 0.5) * (sl - 0.3),
-                  0.42 + hash2(p.x + k, p.z * 3 + s) * 0.22,
-                  (hash2(p.x + s, p.z + k * 7) - 0.5) * 1.4,
-                  hash2(p.x + k * 3, p.z - s),
-                );
-              B(STEEL, sw * 0.4, top + 0.17, zc, 0.015, 0.2, 0.015, 0);
-              B(PAPER, sw * 0.4, top + 0.3, zc, 0.16, 0.12, 0.012, 0);
-            }
-          if (len >= 8 && wid >= 3 && pr < 0.45) {
-            const al = len * 0.72,
-              ns = 6;
-            for (const s of [-1, 1])
-              for (const q of [-1, 1])
-                C(STEEL, s * (wid * 0.43 - 0.08), top + 0.76, q * al * 0.46, 0.035, 1.52, 0);
-            B(DARK, 0, 2.7, 0, wid + 0.5, 0.04, al + 0.04, 1, 0, 0, 0.06);
-            for (let k = 0; k < ns; k++)
-              B(
-                k % 2 ? CREAM : TEAL,
-                0,
-                2.735,
-                -al / 2 + (k + 0.5) * (al / ns),
-                wid + 0.46,
-                0.04,
-                al / ns,
-                0,
-                0,
-                0,
-                0.06,
-              );
-          }
-          stats.items++;
         }
       }
 

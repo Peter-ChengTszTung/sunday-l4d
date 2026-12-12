@@ -390,7 +390,11 @@ export function laundry(place: Placement) {
     furnish(place, washTable(full), 0xbdbfb4);
     return true;
   }
-  if (place.p.look !== 'dryers') return false;
+  if (
+    place.p.look !== 'dryers' &&
+    !(place.p.type === 'counter' && !place.p.look && place.area === 'laundry')
+  )
+    return false;
   const { p, len } = place;
   const n = Math.round(len);
   for (let j = 0; j < (p.type === 'shelf' ? 2 : 1); j++) {

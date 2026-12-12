@@ -195,13 +195,39 @@ try {
       await capture(id, await page.eval('({...__guide.view})'));
     }
   } else {
-    const chapters = numbers('chapters', CHAPTERS.map((c) => c.index).join(','));
+    const views = opt('views')
+      ? opt('views')
+          .split('+')
+          .map((v) => {
+            const [id, ...args] = v.split(',');
+            const [ch, ...pose] = args.map(Number);
+            assert.ok(
+              CHAPTERS[ch] && pose.length === 5 && pose.every(Number.isFinite),
+              'Use --views=name,chapter,x,y,z,yaw,pitch+...',
+            );
+            return { id: key(id), ch, pose };
+          })
+      : [];
+    const chapters = views.length
+      ? [...new Set(views.map((v) => v.ch))]
+      : numbers('chapters', CHAPTERS.map((c) => c.index).join(','));
     await enter('/tools/level.html?ch=' + chapters[0], 'window.__level');
     for (const ch of chapters) {
       if (ch !== chapters[0]) await page.eval('__level.load(' + ch + ')');
       await page.eval(
         '__level.set({ui:false,markers:false,torch:' + args.includes('--torch') + '})',
       );
+      if (views.length) {
+        await page.eval('__level.shot(0,false)');
+        for (const v of views.filter((v) => v.ch === ch)) {
+          await page.eval(`__level.goto(...${JSON.stringify(v.pose)})`);
+          const pose = await page.eval(
+            `({...__level.pose(),chapter:${ch},step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
+          );
+          await capture(v.id, pose);
+        }
+        continue;
+      }
       if (opt('portal')) {
         for (const id of numbers('portal', '0')) {
           await page.eval(`__level.portal(${id},${Number(opt('dist', '0'))})`);

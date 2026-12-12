@@ -12,9 +12,13 @@ import { wards, gurney, home, cot, frames, bolster } from './wards';
 import { pods, capsule } from './capsule';
 import { resting, sleeper } from './rest';
 import { dining, smallTable, barSeat } from './canteen';
+import { atCounter, counter, fronts, tasks, serve } from './counter';
+import { stall } from './market';
+import { shades, shade } from './awning';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    serve(p) ||
     dining(p) ||
     resting(p) ||
     pods(p) ||
@@ -44,6 +48,14 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...shades.map((k) => view(shade(k), 0x51675c, 6, 1.27, 0.473, 0.019)),
+  ...[0, 1, 2, 3, 4].map((i) => view(stall(i), 0x9a7346, 2, 0.17, 0.327, 0.612)),
+  ...fronts.map((k, i) =>
+    view(counter(k), [0x4d7169, 0x805f44, 0x6c7874, 0x557476][i], 3, 0.56, 0.597, 0.283),
+  ),
+  ...tasks.map((k, i) =>
+    view(atCounter(k), 0x7e4341, 2, 0.23, k === 'till' ? -0.34 : 0.577, 0.512),
+  ),
   view(barSeat(), 0x8e352e, 2, 0.34),
   ...[0, 1, 2, 3, 4].map((i) =>
     view(

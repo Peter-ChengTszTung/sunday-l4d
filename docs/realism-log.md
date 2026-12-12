@@ -191,3 +191,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced café tables in four maps (48 props, 96 settings). Bent wood frames and vinyl seating sit at real heights. Personal belongings, spills and utensils use the existing surface pipeline. Generated four new print plates and Traditional Chinese copy.
 - Inspected meal-1 in Studio, then the pizzeria at eye level in meal-floor. Corrected seat overhang and prevented duplicate settings within each pair. All six café models pass LOD checks. The wide and mostly empty restaurant still needs counter fittings and a pass on wall and ceiling detail.
 
+
+## 06:46 UTC · Stalls, kitchens and street lighting
+
+- Fitted modular counters with worktops at the existing 1.14 m hit height. Combined dishware, register, telephone, documents, coffee brewer, soft-serve kiosk, branded pizza packaging, crates of fruit and ice trays. Existing washer banks still use washers. Kept the lane and floor-claim checks around stanchions and stools and removed redundant overlaid furniture.
+- Introduced tailored roof sections with wall brackets for elevated shop awnings and pole supports at stalls. Matched pools of amber light under the canopies, pendant lights in food areas and cool fluorescents in the fish hall. Light grids, dressing checks, 313 models, typecheck and i18n passed.
+- Added named repeat cameras to scripts/realism.ts, e.g. --views=stall,0,101.4,1.62,101.88,-58,-10+pie,0,57.2,1.58,155.8,148,-11. Inspected stalls-1 and fare-pie, fare-stall, fare-fish, fare2 and fare3. Dimmed the first bright pools, changed the counter facing and fixed floating supports on the boardwalk. The five fare3 views ran 59.96–60.14 fps, 6.37–7.23 ms GPU over 60 frames. Some original painted signs and angular scatters remain.
+

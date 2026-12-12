@@ -224,7 +224,26 @@ export function arrange(
   const y = (p.lv ?? 0) * STOREY;
   const len = max(p.w, p.d) * TILE,
     wid = Math.min(p.w, p.d) * TILE;
-  const yaw = p.rot ?? faceOpenYaw(p, open) + PI;
+  let yaw = p.rot ?? faceOpenYaw(p, open) + PI;
+  // A single-tile test often finds both sides of a counter open.
+  // Prefer the broad dining floor to the narrow staff passage.
+  if (p.rot == null && p.type === 'counter' && p.w !== p.d) {
+    const broad = p.w > p.d;
+    const room = (s: number) => {
+      let score = 0;
+      for (let i = 0; i < max(p.w, p.d); i++)
+        for (let j = 0; j < 5; j++) {
+          const u = broad ? i : s < 0 ? -1 - j : p.w + j,
+            v = !broad ? i : s < 0 ? -1 - j : p.d + j;
+          if (!open(p.x + u, p.z + v)) break;
+          score += j === 0 ? 6 : 1;
+        }
+      return score;
+    };
+    const gap = room(-1) - room(1);
+    if (gap > 0) yaw = broad ? PI : -PI / 2;
+    else if (gap < 0) yaw = broad ? 0 : PI / 2;
+  }
   return {
     stock,
     p,

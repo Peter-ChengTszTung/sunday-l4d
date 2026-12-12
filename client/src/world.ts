@@ -55,6 +55,8 @@ import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
 import { arrange, surfaceModel } from './blueprints/surfaces';
+import { shade } from './blueprints/awning';
+import { mixPaint } from './realism/forge';
 import { setPiece } from './blueprints/collection';
 import {
   deck,
@@ -712,6 +714,7 @@ export function buildWorld(L: Level): World {
   const built = buildings(def, closedS);
   const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
   const overridePriority = def.areaOverrides?.slice().reverse();
+  const marketBays = def.decos.filter((d) => d.kind === 'awning');
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
     storeyOfY(y, S.levels) * WH + Math.floor(z / T) * W + Math.floor(x / T);
@@ -839,7 +842,14 @@ export function buildWorld(L: Level): World {
       style?.style ?? areaAt(ux, uz, p.lv ?? 0).name,
       (x, z) => !isWall(x, z, p.lv ?? 0),
       def.id,
-      style?.dressing,
+      p.type === 'counter' &&
+        marketBays.some(
+          (d) => d.x === cx && d.z === cz && (p.lv ?? 0) === Math.floor((d.y + 0.01) / STOREY),
+        )
+        ? style?.dressing === 'boardwalk'
+          ? 'kiosk'
+          : 'market'
+        : style?.dressing,
     );
     // Paired consoles use the arcade's original -Z face convention.
     if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)
@@ -2189,65 +2199,36 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'awning': {
-        // A striped stall awning over a `w` x `d` counter: corner posts inside the counter's footprint, bulbs along both edges.
-        const c = d.color ?? 0xff8fab,
-          depth = dp + 1.3,
-          n = Math.max(2, Math.round(w / 0.5)),
-          sw = (w + 0.3) / n;
-        for (const sx of [-1, 1])
-          for (const sz of [-1, 1])
-            b.add(
-              cube,
-              0x54506e,
-              f(trs(sx * (w / 2 - 0.12), 1.75, sz * (dp / 2 - 0.2), 0, 0, 0, 0.07, 1.3, 0.07)),
-              'none',
+        // Shop anchors are at the lintel. A low roof over a free-standing
+        // stall has posts and is supported at ground level.
+        const y = Math.floor((d.y + 0.01) / STOREY) * STOREY;
+        const attached = d.y - y > 2.42,
+          colour = mixPaint(0x433b34, d.color ?? 0x7d3431, 0.538);
+        if (attached) {
+          const n = Math.max(1, Math.round(w / 2)),
+            span = w / n;
+          const canvas = surfaceModel(shade('apron'));
+          for (let j = 0; j < n; j++)
+            stock.place(
+              canvas,
+              f(trs((j + 0.5) * span - w / 2, -0.822, -0.152, 0, 0, 0, span * 0.5, 1, dp / 2.8)),
+              colour,
             );
-        for (const sgn of [-1, 1]) {
-          // Two pitches meeting over the middle of the counter.
-          for (let i = 0; i < n; i++)
-            b.add(
-              cube,
-              i % 2 ? 0xfff1e0 : c,
-              f(
-                trs(
-                  -(w + 0.3) / 2 + (i + 0.5) * sw,
-                  2.42,
-                  (sgn * depth) / 4,
-                  sgn * 0.16,
-                  0,
-                  0,
-                  sw,
-                  0.05,
-                  depth / 2 + 0.02,
-                ),
-              ),
-              'none',
-            );
-          b.add(
-            cube,
-            0x54506e,
-            f(trs(0, 2.375, (sgn * depth) / 4, sgn * 0.16, 0, 0, w + 0.26, 0.03, depth / 2 - 0.03)),
-            'box',
-            0.04,
+        } else {
+          const depth = dp + 1.3;
+          stock.place(
+            surfaceModel(shade('stall')),
+            trs(d.x, y, d.z, 0, yaw, 0, w / 6, 1, depth / 3.41),
+            colour,
           );
-          b.add(
-            cube,
-            tone(c, 0.8),
-            f(trs(0, 2.26, sgn * (depth / 2 + 0.005), 0, 0, 0, w + 0.3, 0.16, 0.03)),
-            'none',
-          );
-          for (let i = 0, m = Math.max(2, Math.round(w / 1.6)); i < m; i++) {
-            const x = -w / 2 + ((i + 0.5) * w) / m;
-            b.add(
-              cube,
-              0x2b2840,
-              f(trs(x, 2.12, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.02, 0.18, 0.02)),
-              'none',
-            );
-            glow(ball, 0xffe9b0, trs(x, 1.98, sgn * (depth / 2 - 0.12), 0, 0, 0, 0.07));
+          for (const side of [-1, 1]) {
+            for (const sx of [-1, 1]) {
+              const [x, , z] = pt(sx * w * 0.279, 0, depth * 0.373 * side);
+              installation.source(x, y, z, 2.107, Source.shop, 0.391, 0, false);
+              glowSpots.push({ x, y: y + 2.103, z, size: 0.826, color: 0xffbe73, k: 0.197 });
+            }
           }
         }
-        halo(0, 2.0, 0, 1.5, 0xffd9a0, 0.4);
         break;
       }
       case 'portico': {
