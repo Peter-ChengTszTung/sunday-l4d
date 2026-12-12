@@ -50,21 +50,28 @@ async function capture(id: string, pose: unknown) {
     ? await page.eval(`new Promise(done=>{
    const p=engine.graphicsDevice.gpuProfiler;
    if(p)p.enabled=true;
-   let last, skip=30;
+   let last,previous=-1,skip=${Math.max(30, Math.round(Number(opt('warmup', '30'))))};
    const ms=[],draws=[],gpu=[],cpu=[];
    function tick(){
      const t=performance.now();
      if(skip--<=0){
        ms.push(t-last);draws.push(engine.stats.drawCalls.total);cpu.push(engine.stats.frame.renderTime);
-       if(Number.isFinite(p?.frameTime))gpu.push(p.frameTime);
+       // The driver can return an older timer query. Count a render
+       // version once even when its result survives two frame ends.
+       if(Number.isFinite(p?.frameTime)&&p.renderVersion!==previous){
+         previous=p.renderVersion;
+         gpu.push(p.frameTime);
+       }
      }
      last=t;
      if(ms.length<${frames})return;
      engine.off('frameend',tick);
      if(p)p.enabled=false;
      const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
-     const percentile=q=>ms.slice().sort((a,b)=>a-b)[Math.ceil(q*ms.length)-1];
-     done({frames:ms.length,mean:avg(ms),p95:percentile(.95),p99:percentile(.99),fps:1000/avg(ms),draws:avg(draws),gpu:avg(gpu),cpu:avg(cpu)});
+     const at=(a,q)=>a.length?a.slice().sort((x,y)=>x-y)[Math.ceil(q*a.length)-1]:null;
+     done({frames:ms.length,mean:avg(ms),median:at(ms,.5),p95:at(ms,.95),p99:at(ms,.99),fps:1000/avg(ms),
+       over25:ms.filter(t=>t>25).length,over50:ms.filter(t=>t>50).length,
+       draws:avg(draws),gpu:avg(gpu),gpuSamples:gpu.length,gpuMedian:at(gpu,.5),gpu95:at(gpu,.95),gpuMax:at(gpu,1),cpu:avg(cpu),cpu95:at(cpu,.95)});
    }engine.on('frameend',tick);
  })`)
     : undefined;

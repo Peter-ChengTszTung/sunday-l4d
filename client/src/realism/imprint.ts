@@ -25,6 +25,8 @@ export const inkplate = {
   address: 45,
   rule: 46,
   feature: 48,
+  shipping: 53,
+  serial: 54,
   notice: 16,
   file: 17,
   postcard: 18,

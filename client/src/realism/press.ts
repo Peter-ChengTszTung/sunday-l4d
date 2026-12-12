@@ -440,6 +440,25 @@ export function press() {
   for (let j = 36; j <= 39; j++) cell(j, canteen);
   for (let j = 40; j < 44; j++) cell(j, cargo);
   cell(inkplate.collection, collection);
+  cell(inkplate.shipping, shippingMarks);
+  cell(inkplate.serial, (p) => {
+    const strings = [
+      'MBRU 350842 1',
+      'BNKU 827703 4',
+      'MPDU 107259 6',
+      'DWRU 512772 9',
+      'SBAU 657055 8',
+      'QAXU 928313 3',
+      'BFSU 570881 0',
+      'SSCU 952935 3',
+    ];
+    p.fill('#272923');
+    for (let j = 0; j < 8; j++) {
+      const y = j * 30;
+      p.text(strings[j], cream, 116, y + 16, 23, 211, 'center', 'monospace', 700);
+      p.line(cream, 1, [201, y + 4], [226, y + 4], [226, y + 26], [201, y + 26], [201, y + 4]);
+    }
+  });
   cell(inkplate.rule, (p) => {
     p.fill('#ddcfad');
     const c = p.g;
@@ -599,6 +618,39 @@ function canteen(p: Page) {
   }
 }
 
+function shippingMarks(p: Page) {
+  const bone = '#ffffff',
+    night = '#000000';
+  p.fill(night);
+  p.path(
+    bone,
+    [8, 51],
+    [16, 8],
+    [30, 36],
+    [43, 8],
+    [52, 51],
+    [41, 51],
+    [38, 32],
+    [30, 49],
+    [22, 32],
+    [18, 51],
+  );
+  p.text('MALLOW BAY', bone, 59, 32, 34, 174, 'left', 'sans-serif', 950);
+  for (let i = 0; i < 3; i++) {
+    const y = 75 + i * 12;
+    p.line(bone, 6, [6, y + 3], [15, y], [27, y + 3], [38, y], [49, y + 3]);
+  }
+  p.text('QUAY UNION', bone, 59, 91, 33, 174, 'left', 'serif', 850);
+  p.oval(bone, 31, 150, 23);
+  p.oval(night, 31, 150, 18);
+  p.line(bone, 4, [23, 162], [23, 138], [39, 138], [39, 162], [23, 162]);
+  p.line(bone, 3, [15, 150], [49, 150]);
+  p.text('FROSTLINE', bone, 63, 149, 34, 170, 'left', 'sans-serif', 700);
+  p.line(bone, 3, [64, 167], [231, 167]);
+  for (let i = 0; i < 3; i++)
+    p.path(bone, [7 + i * 14, 224], [27 + i * 14, 193], [37 + i * 14, 193], [17 + i * 14, 224]);
+  p.text('EASTERN', bone, 75, 211, 36, 156, 'left', 'sans-serif', 900);
+}
 function cargo(p: Page) {
   const deep = '#122421',
     brick = '#87341c',

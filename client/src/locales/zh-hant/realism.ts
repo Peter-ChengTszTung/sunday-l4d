@@ -146,4 +146,8 @@ export default {
   'MUNICIPAL SERVICES': '市政服務',
   'NO SLEEPING': '請勿睡在',
   'ON THE SOFAS': '沙發上',
+  'QUAY UNION': '碼頭聯運',
+  FROSTLINE: '霜線',
+  EASTERN: '東方航運',
+  'MALLOW BAY': '棉花糖灣',
 };

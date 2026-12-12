@@ -160,6 +160,10 @@ export const finishes = /* glsl */ `
         vec2 st=vC.rg;
         vec4 grainPrint=texture2D(uAggregate,st*.79+vLot);
         // The same instanced door carries a different address at each plot.
+        if(cell==${inkplate.serial}.){
+          float i=floor(fract(vLot.x*3.4+vLot.y*2.43)*8.);
+          st.y=(i+.043+st.y*.914)*.125;
+        }
         if(cell==${inkplate.address}.){
           float i=floor(fract(vLot.x+vLot.y*7.)*16.);
           st=(vec2(mod(i,4.),floor(i*.25))+.037+st*.926)*.25;
@@ -275,10 +279,27 @@ export const finishes = /* glsl */ `
         dye*=(.423+.937*raised+.67*(grit.a-.39))*(1.-.293*oil);
         slope+=(a.ab-.5)+.64*(b.ab-.5);
         rough=.841;strength=1.33;
-      }else if(tag==${M.rail}.||tag==${M.marine}.||tag==${M.bulk}.){
+      }else if(tag==${M.rail}.||tag==${M.marine}.||tag==${M.bulk}.||tag==${M.container}.){
         // Stoved enamel. Filament corrosion grows under a moist topcoat.
         // Broader scabs expose the primer, then the dark core of each pit.
-        float ship=float(tag==${M.bulk}.);
+                #ifdef MATERIAL_SCENERY
+        // Pigment printed on the formed steel follows every fold. Pick a
+        // different company by lot without adding an alpha or decal draw.
+        if(tag==${M.container}.){
+          float fleet=floor(fract(vLot.x*1.3+vLot.y*4.517)*5.);
+          float k=min(3.,fleet);
+          vec2 st=vC.rg*2.-1.;
+          vec2 banner=st*vec2(.5+.97*vC.b,1.099)+vec2(.645,.589);
+          vec2 origin=vec2(mod(${inkplate.shipping}.,8.),floor(${inkplate.shipping}./8.))*.125;
+          vec2 q=origin+(.03125+.9375*vec2(banner.x,(k+banner.y)*.25))*.125;
+          vec2 grid=vec2(1./2048.);
+          float logo=textureGrad(uImprints,clamp(q,origin+grid,origin+.125-grid),dFdx(q),dFdy(q)).r;
+          float clip=step(.005,min(min(banner.x,banner.y),min(1.-banner.x,1.-banner.y)))*step(fleet,3.);
+          float paint=logo*clip;
+          dye=mix(vTint,vec3(.896,.862,.729),paint*(.946-.24*grit.b));
+        }
+        #endif
+        float ship=float(tag==${M.bulk}.||tag==${M.container}.);
         float lampblack=1.-smoothstep(.22,1.67,ly);
         float drip=texture2D(uWeather,plane*vec2(1.67,.083)+.018*grit.rg).r;
         float bleed=clamp((runoff.g-.4)*1.27+(drip-.48)*1.94,0.,1.)*upright;

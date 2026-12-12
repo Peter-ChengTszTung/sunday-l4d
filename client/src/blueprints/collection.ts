@@ -36,9 +36,11 @@ import { concourse, seats, chairs } from './concourse';
 import { switchers, locomotive } from './hillline';
 import { carriage, panelWall } from './guardcar';
 import { rails, sleepers, elbow } from './track';
+import { loads, intermodal } from './shipping';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    intermodal(p) ||
     locomotive(p) ||
     projection(p) ||
     banks(p) ||
@@ -83,6 +85,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...loads.map((b, i) =>
+    view(
+      b,
+      [0x814030, 0x345d77, 0x607c6f, 0xb89a3b, 0x916148, 0x8f3431][i],
+      10,
+      1.31,
+      0.876,
+      0.138,
+    ),
+  ),
   ...[elbow(5, true), elbow(10, true), elbow(10)].map((b) =>
     view(b, 0x704b38, 13, 0.06, 1.09, 0.65),
   ),
