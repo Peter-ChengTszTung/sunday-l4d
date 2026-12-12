@@ -464,3 +464,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Seven new profile and livery combinations place 20 rail tankers and one road trailer. Welded heads, ladders, hazard panels, suspension, dome walks, underframe and landing legs distinguish the rigs. The hero car carries its number even at distance. Kept the translated nameplates. Inspected tanks0–2 and kettle1/2, compressed road bogie and head detail in tanks-far. The trailer is 39,634/8,012 triangles.
 - Inspected chapter 5A handbrake travel at multiple times from two sides. hitch1 exposed a nose-first approach. Reversed the tractor's facing and signed wheel rotation, leaving the actual route, landing components and timing intact. hitch2 and hitch-close show it backing up to the trailer. Extended the five-gate regression to test wheel spin against world motion and enforce the tractor's direction. Placement tests passed with 4,031 props, typecheck and all 687 registered models passed.
 
+
+## 11:20 UTC · Roundhouse and depot line
+
+- The four mapped dead steam engines now have individual road numbers, cast fronts, cab and superstructure, pipework, spoked drivers, counterweights and side rods. The chimney clears the slab and the wheel flanges sit at the same rail datum as the adjacent wagons.
+- tanks0 vs shed1/2 and iron1–4 showed the open ends of the curved cab roof. Capped the ends, added ventilation louvers and enclosed the underside. Brought the distance variant down from 12,154 to 8,190 triangles. Typecheck and 4,035 prop placements passed. The three torch-lit yardperf runs reported 59.89–60.02 fps, 5.71–6.92 ms mean GPU and no frames over 25 ms (120 samples each).
+
