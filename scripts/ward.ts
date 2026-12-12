@@ -3,7 +3,7 @@
 // events. Server authority and damage are exercised in other tests.
 import assert from 'node:assert/strict';
 import { BFX } from '../shared/bosses';
-import { ANIM, ZT, WEAPONS } from '../shared/constants';
+import { ANIM, ZT, WEAPONS, BRUTE, ZSTATE } from '../shared/constants';
 import type { Player } from './cooperative';
 export async function ward(a: Player, b: Player, stage: string) {
   const both = [a, b];
@@ -20,7 +20,7 @@ export async function ward(a: Player, b: Player, stage: string) {
     await b.call(`q.frozen=true;
     const fx=g.bossView,peer1=peer(),z=[...g.zeds.values()][0];
     ${body};
-    for(let i=0;i<${n};i++)q.step(1/60);
+    for(let i=0;i<${n};i++){if(q.hold){z.st=${ZSTATE.WINDUP};z.ry=3.10;}q.step(1/60);}
     await frames(2);
   `);
     await b.shot(key);
@@ -71,11 +71,22 @@ export async function ward(a: Player, b: Player, stage: string) {
   if (stage === 'brute' || stage === 'all') {
     await a.call("await t.tp('24,32')");
     await spawn('brute', ZT.BRUTE);
+    await face(30.73, 29.95, 0.173);
+    await b.call('m.yaw=0;await frames(9)');
+    await paint('stoop', 13, `q.hold=true;fx.heave(z.id,${BRUTE.heave})`);
+    await paint('heft', 15);
+    await paint('brute', 21);
+    await paint('cast', 21);
     await face(29, 31.73, 0.196);
-    await paint('brute', 32, 'fx.heave(z.id,.78)');
-    await paint('rock', 23, `m.pitch=.266;fx.debris(z.id,30.73,2.542,24.74,29,0,29,.685)`);
-    await paint('drop', 14, 'm.pitch=-.012');
-    await paint('crash', 7, 'm.pitch=-.16;fx.crash(29,29,0,2.6)');
+    await paint(
+      'rock',
+      23,
+      `q.hold=false;m.pitch=.266;fx.debris(z.id,30.73,${BRUTE.handY},24.74,29,0,29,.685)`,
+    );
+    await paint('drop', 14, 'm.pitch=-.09');
+    await paint('crash', 7, `m.pitch=-.211;fx.crash(29,29,0,${BRUTE.debrisR})`);
+    await paint('dust', 22);
+    await paint('scuff', 87);
   }
   await b.release();
 }

@@ -27,6 +27,7 @@ import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
 import { Chibi, type Pose } from '../src/chibi';
 import { bagModels } from '../src/bossmodels';
+import { slab } from '../src/realism/slab';
 import { patient } from '../src/realism/patient';
 import { infusion } from '../src/realism/signatures';
 import { inventoryArt } from '../src/realism/carry';
@@ -314,6 +315,10 @@ for (let n = 0; n < 8; n++) figure('squad-' + n, survivorLook(n));
 for (let n = 0; n < 6; n++) figure('walker-' + n, zombieLook(0, n));
 for (let n = 1; n < SPECIAL_LOOKS.length; n++) figure('infected-' + n, SPECIAL_LOOKS[n]);
 
+models.set('ward-slab', () => {
+  addModel(slab(), 0xffffff, trs(0, 0.304, 0));
+  Object.assign(view, { dist: 1.39, y: 0.296, yaw: 0.713, pitch: 0.523 });
+});
 models.set('ward-patient', () => {
   addModel(patient(), 0xffffff);
   Object.assign(view, { dist: 1.92, y: 0.14, z: 0.067, yaw: 1.975, pitch: 0.627 });

@@ -11,6 +11,7 @@
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
 import { comfort } from './gfxsettings';
+import { slab } from './realism/slab';
 import { patient } from './realism/patient';
 import { Drapery } from './realism/drapery';
 import { interior } from './realism/obstruction';
@@ -310,46 +311,70 @@ const CONE = lazy(() => {
   for (const r of [0.32, 0.54, 0.76]) parts.push([sector(h * 0.8, r, r + 0.035), 0.45]);
   return decal(parts.map(([g, a]) => [make(g, 0xffffff), a]));
 });
-/** Where debris will land, at unit radius: a hard rim, a faint fill, four ticks. */
-const MARK = lazy(() =>
-  decal([
-    [make(ring(0.88, 1, 32), 0xff5a3d), 0.95],
-    [make(ring(0, 0.88, 32), 0xff8a3d), 0.2],
-    ...[0, 1, 2, 3].map((i): [Geo, number] => [
-      make(
-        box(),
-        0xff5a3d,
-        trs(
-          Math.sin((i * Math.PI) / 2) * 0.7,
-          0.002,
-          Math.cos((i * Math.PI) / 2) * 0.7,
-          0,
-          (i * Math.PI) / 2,
-          0,
-          0.07,
-          0.001,
-          0.36,
-        ),
-      ),
-      0.95,
-    ]),
-  ]),
-);
-const MARK_FILL = lazy(() => decal([[make(ring(0, 1, 28), 0xff5a3d), 0.42]]));
-/** A slab of street: concrete lumps, a strip of road paint, a twist of rebar. About 0.5 m in radius. */
-const ROCK = lazy(() =>
-  toMesh(
-    device,
-    merge([
-      put(sphere(7, 5), 0x8f87a8, 0, 0, 0, 0.5, 0.36, 0.44, 0.2, 0.4),
-      put(box(), 0x7d7694, 0.16, 0.1, -0.1, 0.5, 0.36, 0.42, 0.5, 0.3, 0.2),
-      put(box(), 0x9a93b0, -0.2, -0.08, 0.14, 0.42, 0.3, 0.4, -0.3, 0.8, 0.4),
-      put(sphere(6, 4), 0x6f6888, -0.1, 0.24, -0.2, 0.22),
-      put(box(), 0xffd43b, 0.1, 0.3, 0.02, 0.36, 0.03, 0.1, 0.5, 0.3, 0.2),
-      put(cylinder(6), 0x54506e, 0.36, 0.2, 0.2, 0.025, 0.5, 0.025, 0.6, 0, 1.0),
-    ]),
-  ),
-);
+// A sharp silhouette at the server radius. The more transparent
+// moving front reaches this fixed rim at impact, including in daylight.
+function boundary(moving: boolean) {
+  const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] },
+    alpha: number[] = [];
+  const profile = moving
+    ? [
+        [0, 0.127, 0xfe8038],
+        [0.79, 0.082, 0xee6735],
+        [0.961, 0.223, 0xff6927],
+        [0.98, 0.765, 0xffad53],
+        [1, 0.526, 0xff884a],
+      ]
+    : [
+        [0, 0.07, 0xff6d31],
+        [0.779, 0.053, 0xf65d24],
+        [0.955, 0.248, 0xff5c24],
+        [0.973, 0.447, 0xff5820],
+        [0.979, 0.991, 0xffcc8a],
+        [1, 1, 0xff692c],
+      ];
+  const n = 96;
+  for (let j = 0; j < profile.length; j++) {
+    const [rad, a, c] = profile[j],
+      colour = rgb(c);
+    for (let i = 0; i < n; i++) {
+      const t = (i * TAU) / n;
+      g.pos.push(rad * Math.sin(t), 0, rad * Math.cos(t));
+      g.nor.push(0, 1, 0);
+      g.col.push(...colour);
+      alpha.push(Math.round(255 * a));
+      if (j > 0) {
+        const u = (j - 1) * n + i,
+          v = (j - 1) * n + ((i + 1) % n);
+        if (j > 1) g.idx.push(u, v, u + n);
+        g.idx.push(u + n, v, v + n);
+      }
+    }
+  }
+  if (!moving) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i * TAU) / 16,
+        r = i % 4 ? 0.917 : 0.826,
+        b = 0.009;
+      const k = g.pos.length / 3;
+      for (const [radius, angle] of [
+        [r, a - b],
+        [r, a + b],
+        [0.966, a - b],
+        [0.966, a + b],
+      ]) {
+        g.pos.push(radius * Math.sin(angle), 0.001, radius * Math.cos(angle));
+        g.nor.push(0, 1, 0);
+        g.col.push(1, 0.757, 0.441);
+        alpha.push(i % 4 ? 152 : 245);
+      }
+      g.idx.push(k, k + 1, k + 2, k + 1, k + 2, k + 3);
+    }
+  }
+  return toMesh(device, g, true, alpha);
+}
+const MARK = lazy(() => boundary(false));
+const MARK_FILL = lazy(() => boundary(true));
+const ROCK = lazy(() => toMesh(device, slab()));
 const TUCKED = lazy(() => toMesh(device, patient()));
 /** The material uses the continuous viewing direction on a shell.
  * An inside-out proxy covers all pitches without a second camera. */
@@ -1057,13 +1082,13 @@ export class BossView {
     if (!zd) return;
     const dr = this.dressFor(zd);
     if (!dr.rock) {
-      dr.rock = this.spare.rock.pop() ?? this.newEnt(ROCK(), [toonMat, outlineMat]);
+      dr.rock = this.spare.rock.pop() ?? this.newEnt(ROCK(), toonMat);
     }
     dr.rock.enabled = true;
     dr.heaveT = 0;
     dr.heave = Math.max(0.2, secs);
-    this.d.fx.poof({ x: zd.x, y: zd.y + 0.15, z: zd.z }, 0xd8cfe8, 7, 0.4);
-    this.d.fx.burst(ahead(zd, 0.8, 0.3), 0x8f87a8, 8, 4, 0.14);
+    const p = ahead(zd, 0.994, 0);
+    this.d.fx.rubble(p.x, zd.y, p.z, BRUTE.debrisR, true);
   }
 
   /** Debris in flight from (x0, y0 absolute, z0) to (x1, y1 floor, z1) over `flight` s: arc and a landing marker for the whole flight. */
@@ -1103,13 +1128,7 @@ export class BossView {
       const f = this.flights[i];
       if (f.rock && Math.hypot(f.x1 - x, f.z1 - z) < 1) this.endFlight(i, false);
     }
-    const F = this.d.fx,
-      p = { x, y: y + 0.3, z };
-    F.burst(p, 0x8f87a8, 16, 7, 0.22);
-    F.burst(p, 0x6f6888, 8, 5, 0.3);
-    F.burst(p, 0xffd43b, 8, 6, 0.2, true, 0.4, 3);
-    F.poof({ x, y: y + 0.15, z }, 0xd8cfe8, 12, 0.34 * r);
-    this.pulse(x, y + 0.08, z, 0.3, r * 1.25, 0.3, 0xffb38a);
+    this.d.fx.rubble(x, y, z, r);
   }
 
   /** A Drooler's puddle is burning survivor `pid`: `ramp` 0..1 = how far its damage has built up (the 'sizzle' event). */
@@ -1333,7 +1352,7 @@ export class BossView {
   ): void {
     if (this.flights.length >= 8) return;
     const sheet = rock ? undefined : (this.spare.sheet.pop() ?? new Drapery());
-    const ent = sheet?.ent ?? this.spare.rock.pop() ?? this.newEnt(ROCK(), [toonMat, outlineMat]);
+    const ent = sheet?.ent ?? this.spare.rock.pop() ?? this.newEnt(ROCK(), toonMat);
     ent.enabled = true;
     ent.setPosition(x0, y0, z0);
     ent.setLocalScale(1, 1, 1);
@@ -1708,7 +1727,18 @@ export class BossView {
           0.6 + 0.4 * Math.abs(Math.sin(q.t * (8 + s * 14))),
         );
         if (Math.random() < dt * 30)
-          F.puff(x, y, z, rnd(-0.4, 0.4), rnd(-0.2, 0.5), rnd(-0.4, 0.4), 0xb8b0cc, 0.12, 0.35, 2);
+          F.puff(
+            x,
+            y,
+            z,
+            rnd(-0.4, 0.4),
+            rnd(-0.2, 0.5),
+            rnd(-0.4, 0.4),
+            0x998774,
+            0.078,
+            0.374,
+            2.6,
+          );
       } else {
         q.sheet!.toss(q.t, s, q.x1 - q.x0, q.z1 - q.z0);
       }
@@ -2321,8 +2351,8 @@ export class BossView {
         rnd(-1, 1),
         rnd(1, 3),
         rnd(-1, 1),
-        0x8f87a8,
-        0.1,
+        0x817667,
+        0.089,
         0.4,
         9,
       );

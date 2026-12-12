@@ -6,6 +6,7 @@ import { shelter } from '../client/src/realism/nest';
 import { WEAPONS } from '../shared/constants';
 import { inventoryArt } from '../client/src/realism/carry';
 import { isBossKind } from '../client/src/bossmodels';
+import { slab } from '../client/src/realism/slab';
 import { patient } from '../client/src/realism/patient';
 import { signature } from '../client/src/realism/signatures';
 // Run the procedural model code without a DOM or graphics device. Report
@@ -137,7 +138,10 @@ const record = (id: string, path: string, role: string, technical: unknown) => {
     verification: { technical_checks_passed: true },
   });
 };
-for (const [id, build, maxTris] of [['patient', patient, 52000]] as const) {
+for (const [id, build, maxTris] of [
+  ['patient', patient, 52000],
+  ['slab', slab, 7500],
+] as const) {
   const geo = verify(id, build(), { strict: true, maxTris });
   if (id === 'patient') assert(Math.abs(geo.bounds[0][1]) < 0.001);
   assert.deepEqual(geo, verify(id, build()), 'non-deterministic ' + id);

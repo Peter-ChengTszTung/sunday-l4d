@@ -109,6 +109,67 @@ export class Impacts {
         .swell(1.71 + r(), (r() - 0.5) * 4.34, 1.12);
     }
   }
+  // Match the large trajectories on both clients, independent of what
+  // they drew earlier. Small chips land, skid and disappear in the dust.
+  rubble(x: number, y: number, z: number, radius: number, lift = false) {
+    const air = this.air,
+      k = lift ? 0.43 : 1;
+    const r = seedStream(((x * 15311) ^ (z * 2809) ^ (y * 6091)) + (lift ? 177 : 1319));
+    const dark = 0x564e44,
+      bone = 0x968b77;
+    air.decal(A.CRATER, x, y + 0.017, z, 0.696 * k, 0x887561, 0.976, 17).swell(1.103, 0, 1.17);
+    for (let i = 0; i < (lift ? 15 : 46); i++) {
+      const a = 2 * PI * r(),
+        sx = cos(a),
+        sz = sin(a),
+        shard = i % 5 !== 0;
+      const distance = radius * (shard ? 0.68 + 1.074 * r() : 0.387 + 0.942 * r()) * k;
+      const at = this.point(x + sx * 0.122, y + 0.111 + r() * 0.123, z + sz * 0.122);
+      const up = (shard ? 1.19 + 3.67 * r() : 0.89 + 1.51 * r()) * k;
+      const v = distance / (0.369 + 0.147 * up);
+      const size = (shard ? 0.009 + 0.031 * r() : 0.074 + 0.139 * r()) * (0.639 + 0.361 * k);
+      this.debris.emit(
+        at,
+        y,
+        v * sx,
+        up,
+        v * sz,
+        size,
+        i % 8 === 1 ? 0xba9247 : i % 3 ? dark : bone,
+        k * (1.946 + 2.791 * r()),
+        0.787 + 1.036 * r(),
+        0.713 + 0.52 * r(),
+      );
+    }
+    for (let i = 0; i < (lift ? 7 : 22); i++) {
+      const a = 2 * PI * r(),
+        sx = cos(a),
+        sz = sin(a),
+        ground = i % 4 !== 1;
+      const spread = radius * k * (ground ? 2.95 + r() * 2.947 : 0.417 + r() * 1.14);
+      const d = 0.253 * r() * k;
+      air
+        .puff(
+          A.SMOKE,
+          x + d * sx,
+          y + 0.061 + r() * 0.146,
+          z + d * sz,
+          (0.241 + r() * 0.31) * k,
+          ground ? bone : 0xb5a697,
+          ground ? 0.558 : 0.453,
+          0.611 + r() * (ground ? 0.753 : 1.017),
+        )
+        .motion(
+          sx * spread,
+          ground ? 0.403 + 0.589 * r() : 1.39 + 2.11 * r(),
+          sz * spread,
+          ground ? -0.071 : 0.219,
+          ground ? 4.321 : 2.47,
+        )
+        .swell(ground ? 1.824 : 2.619, 1.17 * (r() - 0.5), ground ? 0.578 : 1.096);
+    }
+    if (!lift) air.fan(x, y + 0.043, z, 0, 1, 0, 0xffb878, 8, 4.82, y);
+  }
   blast(p: Point, k: number) {
     this.air.ignite(p, k);
     const fl = this.air.floor(p.x, p.y + 0.18, p.z);

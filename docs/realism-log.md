@@ -832,3 +832,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Rebuilt the TUCK patient in the Realistic view from the posed infected head, a wristband and slack hand, shaped gown, indented pillow and a pieced and stained blanket following hips, knees and feet. Each resurrection shares the generated solid. Replaced whole-body inflation and box beam with short breaths, a fine core and a soft violet falloff. No changes to when an infected stands up, beam cancellation, targeting, snapshots or Classic.
 - Compared ward0 with ward5 (Sharp and Realistic clients) in the real room with controlled view events. Reviewed patient0–3 from above and both sides, filled a gap under the collar, fixed the neck stretch and moved below-ground fingertips onto the floor. Final patient3 repeated exactly. Added strict normal, area, grounding, 52k triangle budget and repeatability checks to check:models. 775 models and typecheck passed before the last fit correction. Include the revised mesh again on the next run.
 
+
+## 17:43 UTC · Broken pavement and landing feedback
+
+- Replaced the Brute's throw with a generated pavement section, fractured courses, split road stripe and bent steel. Routed the dig and impact into positional seeded fragments, dust, brief metal flecks and a lasting scar in the bounded particle pools. The graduated outer warning still uses BRUTE.debrisR. The inner front reaches it at the original flight time.
+- Inspected slab0, slab1 and the nine phases of ward6 with a Sharp host, Realistic observer and controlled view playback. Switched the cracks from raised lines to flat tapered forks. The old lift starts with the hands up and crosses the face, which calls for a separate pose correction next. 776 generated models including the revised patient, slab and all prior assets passed check:models. Typecheck passed.
+
