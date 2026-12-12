@@ -303,7 +303,7 @@ export function radio() {
 
 export function dispatch(p: Placement) {
   if (p.p.type === 'radio') {
-    furnish(p, radio(), 0x737b67, 0, 0, 0, p.area === 'laundry' ? -0.306 : 0);
+    furnish(p, radio(), 0x737b67, 0, 0, 0, p.area === 'laundry' ? -0.243 : 0);
     return true;
   }
   return false;

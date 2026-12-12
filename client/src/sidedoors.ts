@@ -96,7 +96,7 @@ export interface Closed {
   topOf(r: Rect, lv: number): number;
 }
 const closedOf = new WeakMap<Storeys, Closed>();
-export function closedStoreys(ctx: Ctx): Closed {
+export function closedStoreys(ctx: Pick<Ctx, 'S' | 'def' | 'W'>): Closed {
   let out = closedOf.get(ctx.S);
   if (out) return out;
   const { def } = ctx,

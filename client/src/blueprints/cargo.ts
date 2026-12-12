@@ -443,18 +443,21 @@ export function freight(place: Placement) {
         slot = hash2(p.x * 31 + j * 7 + 3, p.z * 53 + k * 19);
       const id = p.type === 'pallet' ? floor(roll * 5) : floor(roll * 6);
       const paint = mixPaint(dyes[id], p.color ?? 0x9a805c, p.color ? 0.32 : 0.094);
-      const yaw = (slot - 0.5) * 0.054 + floor(seed * 4) * PI * 0.5;
+      const turn = floor(seed * 4);
+      const yaw = (slot - 0.5) * 0.054 + turn * PI * 0.5;
+      const w = len / nx,
+        d = wid / nz;
       furnish(
         a,
         p.type === 'pallet' ? loaded(id) : consignment(id),
         paint,
-        j * 2 + 1 - nx,
-        k * 2 + 1 - nz,
+        (j + 0.5 - nx * 0.5) * w,
+        (k + 0.5 - nz * 0.5) * d,
         0,
         yaw,
-        len / (nx * 2),
+        (turn % 2 ? d : w) * 0.5,
         1,
-        wid / (nz * 2),
+        (turn % 2 ? w : d) * 0.5,
       );
     }
   return true;

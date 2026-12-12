@@ -742,7 +742,7 @@ export function serve(place: Placement) {
           a,
           atCounter(task),
           colour,
-          x + 0.198 * sin(41 * random),
+          x + (task === 'cold' ? 0.144 : 0.198) * sin(41 * random),
           z + 0.108 * cos(random * 31),
           1.14,
           yaw + turn + 0.18 * (random - 0.5),

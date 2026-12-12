@@ -331,3 +331,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Fit all 29 boxcars, 12 coal wagons and four tubs. Retained the authored distribution of slide-open doors. Adapted the bogies for a short two-axle frame and moved all free axles onto matching rail centres. Added spur supports from the prop layout for parked vehicles and kept the same level, height and door data.
 - Compared haul-0 with rolling-1 and hauls-1. The folded sheet stayed shut even with the door frame open. Attached it to the door and recessed the timber inside, then checked rolling-2 and hauls-2 under torchlight. Reviewed angular coal loads and wheel contact in coal-1 and stack-1 across three levels. The moving crossing still has the old barrier model. Both LODs remain inside the 45 footprints, and typecheck and the 492-model audit passed.
 
+
+## 09:02 UTC · Street and freight clearance
+
+- Extracted the live placement context so that `npm run check:placements` exercises each storey, blueprint and repeated unit with the actual client choices on every campaign and sandbox. Recorded both level-of-detail envelopes, rail supports and other rendering paths in placements.json. Kept the full canopy extent in the report and separately check rigid vertices within 1.94 m of grade, with 2 mm tolerance.
+- Resolved inconsistent heading conventions, clearance at the mirrors, a misplaced narrow counter, a radio, two tree varieties' lower limbs and uneven pallet subdivisions. Fixed the 2.977 m excursion of the relief truck at the ch3 depot. No changes to map data.
+- Typecheck, 492 asset checks, 28,179 vegetation samples and 3,374 prop units of 208 designs passed. Visually confirmed the turning space and pavement in roll0/dispatchend and fendercam. Legacy rollers, roadside debris and service hardware still visibly clash.
+

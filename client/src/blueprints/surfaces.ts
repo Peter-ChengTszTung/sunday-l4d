@@ -329,3 +329,49 @@ export function along(a: Placement): Placement {
     ? { ...a, yaw: yaw + PI * 0.5 }
     : a;
 }
+
+import type { Ctx } from '../worldkit';
+/** Resolve all map-dependent orientation and kit decisions once, using the
+ * same storey grid for the renderer and the placement audit. */
+export function placementFor(
+  stock: Stock,
+  { def, isWall, floorOf }: Pick<Ctx, 'def' | 'isWall' | 'floorOf'>,
+  areaAt: (x: number, z: number, lv: number) => { name: string },
+) {
+  const overridePriority = def.areaOverrides?.slice().reverse();
+  const marketBays = def.decos.filter((d) => d.kind === 'awning');
+
+  return (p: Prop) => {
+    const T = TILE,
+      cx = (p.x + p.w * 0.5) * T,
+      cz = (p.z + p.d * 0.5) * T;
+    // Safe rooms have neutral wall styles but still participate in the
+    // furnishings of the surrounding business.
+    const ux = Math.floor(cx / T),
+      uz = Math.floor(cz / T);
+    const style = overridePriority?.find(
+      (o) => o.lv === (p.lv ?? 0) && ux >= o.x0 && ux <= o.x1 && uz >= o.z0 && uz <= o.z1,
+    );
+    const place = arrange(
+      stock,
+      p,
+      style?.style ?? areaAt(ux, uz, p.lv ?? 0).name,
+      (x, z) => !isWall(x, z, p.lv ?? 0),
+      def.id,
+      p.type === 'counter' &&
+        marketBays.some(
+          (d) => d.x === cx && d.z === cz && (p.lv ?? 0) === Math.floor((d.y + 0.01) / STOREY),
+        )
+        ? style?.dressing === 'boardwalk'
+          ? 'kiosk'
+          : 'market'
+        : style?.dressing,
+    );
+    place.floor = floorOf(ux, uz, p.lv ?? 0);
+    // Paired consoles use the arcade's original -Z face convention.
+    if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)
+      place.yaw = (p.rot ?? 0) + Math.PI;
+
+    return place;
+  };
+}

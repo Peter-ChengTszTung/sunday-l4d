@@ -45,7 +45,7 @@ import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
 import { markerLight, padArt } from './blueprints/landing';
-import { arrange, surfaceModel } from './blueprints/surfaces';
+import { placementFor, surfaceModel } from './blueprints/surfaces';
 import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
 import { setPiece } from './blueprints/collection';
@@ -712,8 +712,7 @@ export function buildWorld(L: Level): World {
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
   const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
-  const overridePriority = def.areaOverrides?.slice().reverse();
-  const marketBays = def.decos.filter((d) => d.kind === 'awning');
+  const placement = placementFor(stock, ctx, areaAt);
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
     storeyOfY(y, S.levels) * WH + Math.floor(z / T) * W + Math.floor(x / T);
@@ -829,32 +828,7 @@ export function buildWorld(L: Level): World {
       wid = Math.min(p.w, p.d) * T;
     const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
     const col = p.color;
-    // Safe rooms have neutral wall styles but still participate in the
-    // furnishings of the surrounding business.
-    const ux = Math.floor(cx / T),
-      uz = Math.floor(cz / T);
-    const style = overridePriority?.find(
-      (o) => o.lv === (p.lv ?? 0) && ux >= o.x0 && ux <= o.x1 && uz >= o.z0 && uz <= o.z1,
-    );
-    const place = arrange(
-      stock,
-      p,
-      style?.style ?? areaAt(ux, uz, p.lv ?? 0).name,
-      (x, z) => !isWall(x, z, p.lv ?? 0),
-      def.id,
-      p.type === 'counter' &&
-        marketBays.some(
-          (d) => d.x === cx && d.z === cz && (p.lv ?? 0) === Math.floor((d.y + 0.01) / STOREY),
-        )
-        ? style?.dressing === 'boardwalk'
-          ? 'kiosk'
-          : 'market'
-        : style?.dressing,
-    );
-    place.floor = floorOf(ux, uz, p.lv ?? 0);
-    // Paired consoles use the arcade's original -Z face convention.
-    if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)
-      place.yaw = (p.rot ?? 0) + Math.PI;
+    const place = placement(p);
     installation.accent(place);
     if (p.type === 'radio') {
       const a = place.yaw + (place.area === 'laundry' ? -0.306 : 0);

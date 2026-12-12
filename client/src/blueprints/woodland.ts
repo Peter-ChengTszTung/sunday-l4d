@@ -170,7 +170,9 @@ function spruce(f: Construction, kind: number) {
     if (f.near) {
       const m = mad(mix(start, q, 0.49), sag, 0.94);
       const r = 0.009 + 0.017 * (1 - t);
-      f.tube(bark, [p, m, q], [r * 1.39, r * 0.83, 0.002], 5);
+      // Street pines are pruned below head height. Keep flexible outer sprays.
+      const end = garden && q[1] < 2.12 ? mix(p, q, min(1, 0.842 / reach)) : q;
+      f.tube(bark, [p, m, end], [r * 1.39, r * 0.83, 0.002], 5);
       for (const u of sides) {
         const b = a + u * (0.49 + 0.174 * sin(j));
         const v = off(m, b, reach * 0.55, reach * (0.14 * cos(j * 6.53) - 0.066));
@@ -208,7 +210,7 @@ function maple(f: Construction, kind: number) {
   for (let j = 0; j < 11; j++) {
     const a = j * 2.401 + R() * 0.45;
     const t = j / 10;
-    const y = 1.23 + t * 1.7 + R() * 0.28;
+    const y = 1.412 + t * 1.533 + R() * 0.28;
     const d = (1.13 - 0.62 * t) * (0.96 + 0.23 * R());
     const p = s(y / 3.81),
       q = off(p, a, d, 0.89 + 0.38 * R());

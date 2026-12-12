@@ -42,11 +42,37 @@ const vans: Record<string, Commercial> = {
   delivery: 'delivery',
   dreamwell: 'dreamwell',
 };
+// Old placements mix absolute heading with skew relative to the long
+// axis. Project the nearest quarter-turn onto the collision rectangle,
+// then preserve the small parking angles. The mirrors are the outboard
+// limit, so narrow just the track on skewed vehicles, keeping tyres round.
+function parked(p: Prop) {
+  const { PI, abs, round, min, max } = Math;
+  const axis = p.w > p.d ? PI * 0.5 : 0;
+  let requested = p.rot ?? axis;
+  if (p.w !== p.d && Math.abs(Math.cos(requested - axis)) < Math.SQRT1_2) requested += PI * 0.5;
+  const heading = p.w === p.d ? requested : axis + round((requested - axis) / PI) * PI;
+  const car = p.type === 'car',
+    van = p.type === 'van',
+    wide = min(p.w, p.d) > 2;
+  const cap = car ? 0.074 : van ? 0.028 : wide ? 0.18 : 0.04;
+  const skew = max(-cap, min(cap, requested - heading));
+  const yaw = heading + skew + (p.look === 'car_kit' || p.look === 'van_kit' ? 0 : PI);
+  return trs(
+    (p.x + p.w * 0.5) * TILE,
+    (p.lv ?? 0) * STOREY,
+    (p.z + p.d * 0.5) * TILE,
+    0,
+    yaw,
+    0,
+    1 - abs(skew) * (car ? 0.63 : van ? 1.88 : 0),
+    1,
+    wide ? 0.995 : 1,
+  );
+}
 function placeLarge(stock: Stock, p: Prop) {
   if (p.type !== 'van' && p.type !== 'truck' && p.type !== 'bus') return false;
   if (p.look && p.look !== 'van_kit' && p.look !== 'ambulance') return false;
-  const yaw = (p.rot ?? (p.w > p.d ? Math.PI * 0.5 : 0)) + (p.look === 'van_kit' ? 0 : Math.PI);
-  const m = trs((p.x + p.w * 0.5) * TILE, (p.lv ?? 0) * STOREY, (p.z + p.d * 0.5) * TILE, 0, yaw);
   let style: Commercial, paint: number;
   if (p.type === 'van') {
     const name =
@@ -65,7 +91,7 @@ function placeLarge(stock: Stock, p: Prop) {
     style = p.type === 'bus' ? 'citybus' : army ? 'relief' : 'freight';
     paint = mixPaint(p.color ?? (p.type === 'bus' ? 0xb69442 : 0xc4c3b9), 0x535c58, 0.26);
   }
-  stock.place(haulageModel(style, Math.max(p.w, p.d) * TILE), m, paint);
+  stock.place(haulageModel(style, Math.max(p.w, p.d) * TILE), parked(p), paint);
   return true;
 }
 
@@ -84,14 +110,6 @@ export function vehicle(stock: Stock, p: Prop) {
   const colour =
     fleet[style] ??
     (p.skin || p.color !== undefined ? mixPaint(Number(slots.body), brush, 0.41) : brush);
-  const yaw = (p.rot ?? (p.w > p.d ? Math.PI * 0.5 : 0)) + (p.look ? 0 : Math.PI);
-  const root = trs(
-    (p.x + p.w * 0.5) * TILE,
-    (p.lv ?? 0) * STOREY,
-    (p.z + p.d * 0.5) * TILE,
-    0,
-    yaw,
-  );
-  stock.place(carModel(style), root, colour);
+  stock.place(carModel(style), parked(p), colour);
   return true;
 }
