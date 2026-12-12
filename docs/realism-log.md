@@ -760,3 +760,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reviewed posed heads in tailor2A-live. Reweighted the eyelids to leave the outer rim attached. tailor3B down showed only the actor's feet, so sampled a real blink at t=.456 in tailor3C. Adjusted the ear silhouette from the front in 3D/E. The captured eyes and jaws still have limited expression.
 - Rig 48,387 frames passed. Model test found that sleeping civilians use arbitrary dressing seeds. Switched to the original roster look for the facial landmarks and reran. 774 models, typecheck and ch1 order passed. The new civilian extents will be included in the final visibility bake.
 
+
+## 16:26 UTC · Headgear fit in motion
+
+- tailor3E-live revealed a broken wrap, detached cable and glasses bridge. Wind bandage and straps on the actual wearer, with layered fibre edges and a stain embedded in the fabric. Added a folded ribbon and fitted the spectacles. Checked in 4 and 4A. Replaced the Charger's eye pads with one padded sleep mask.
+- 4B showed bare skull through the Alarm's cap. Compared two versions through a three-angle turn in 5 and 6. Selected one continuous bent surface for the full cloth. Extended the nape under the skull and blended the upper rings into the head joint so it follows a sideways lurch. Typecheck, 774 models passed. Inspected front, side and rear renders of the new geometry.
+

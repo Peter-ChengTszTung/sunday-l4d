@@ -18,6 +18,7 @@ import {
 import {
   B,
   NECK,
+  PIVOT,
   THROAT,
   SHOULDER,
   frame,
@@ -526,17 +527,19 @@ function neck(p: Person, b: Frame, near: boolean): Segment {
   const f = new Forge(),
     w = 0.051 * p.muscle;
   const skin = p.infected ? M.infected : M.skin;
-  const shape = tailor(
+  tailor(
     f,
     [
       [-0.064, w * 1.56, 0.049, 0, 0.017],
       [-0.039, w * 1.38, 0.048, 0, 0.016],
       [-0.013, w * 1.12, 0.044, 0, 0.012],
       [0.016, w, 0.042, 0, 0.004],
-      [0.042, w * 0.91, 0.051, 0, -0.001],
-      [0.072, w * 0.94, 0.052, 0, -0.008],
-      [0.087, w * 0.877, 0.048, 0, -0.009],
-      [0.097, w * 0.676, 0.041, 0, -0.015],
+      [0.034, w * 0.94, 0.046, 0, 0.001],
+      [0.056, w * 0.955, 0.054, 0, 0.002],
+      [0.076, w * 0.986, 0.061, 0, 0.007],
+      [0.092, w * 0.944, 0.058, 0, 0.003],
+      [0.113, w * 0.711, 0.049, 0, -0.003],
+      [0.129, w * 0.486, 0.036, 0, -0.009],
     ],
     near,
     24,
@@ -549,7 +552,13 @@ function neck(p: Person, b: Frame, near: boolean): Segment {
   return [
     f.g,
     B.neck,
-    (_x, y) => (y < 0.019 ? [B.spine, 1 - ease((y + 0.034) / 0.053), 0, NECK, -THROAT] : null),
+    // The nape rides up the occiput, the front stays below the jaw.
+    // Upper rings follow the head even on a large sideways lurch.
+    (_x, y, z) => {
+      if (y < 0.019) return [B.spine, 1 - ease((y + 0.034) / 0.053), 0, NECK, -THROAT];
+      const blend = ease((y - 0.019) / 0.077);
+      return [B.head, blend, 0, NECK - PIVOT, 0.003 + 0.007 * ease(-z / 0.056)];
+    },
   ];
 }
 

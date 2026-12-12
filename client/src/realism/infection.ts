@@ -24,6 +24,7 @@ import {
 } from './forge';
 import { B, type Segment, type Frame } from './skeleton';
 import { sampler, type Person } from './profile';
+import { Skull } from './portrait';
 import { letter } from './lettering';
 import {
   canvas,
@@ -502,51 +503,83 @@ function alarm(f: Forge, near: boolean) {
   seam(f, brass, (u) => face(0.408 * (u - 0.5), 0.104, 0.007), 9, 0.004);
 }
 
-function capBand(f: Forge, near: boolean, c: number, y = 0.101) {
-  const at = tailor(
-    f,
-    [
-      [y - 0.016, 0.089, 0.097, 0, 0.004],
-      [y, 0.091, 0.098, 0, 0.005],
-      [y + 0.016, 0.09, 0.096, 0, 0.005],
-    ],
-    near,
-    24,
-    (a, h) => weave(tint(c, 0.87 + 0.09 * cos(h * 449 + a * 3))),
-    undefined,
-    197,
-  );
-  if (near) seam(f, weave(tint(c, 0.64)), (t) => at(t * tau, y + 0.013, 0.001), 29, 0.0018);
+// Wind the cloth on the same head cross-sections as its wearer.
+// All distances up to the return from gauze() are in the portrait's mm.
+function capBand(f: Forge, p: Person, near: boolean, c: number, y: number) {
+  const head = new Skull(p, near);
+  const hair = p.look.style === 'bald' ? 0 : 7;
+  const binding = p.look.extra === 'bandage';
+  const gauze = (u: number, v: number, layer: number, raised = 0): V => {
+    const a = tau * u;
+    const tilt =
+      layer === 0
+        ? 4.6 * sin(a - 0.42)
+        : layer === 1
+          ? 15.3 * sin(a - 0.94)
+          : -13.51 * cos(a + 0.87);
+    const h = 47 + 1000 * y + tilt + (v - 0.5) * (layer === 0 ? 31.1 : 26.4) - layer * 9.31;
+    const fold = (1 + 0.28 * cos(3 * a)) * sin(v * 18 + 5 * sin(a * 3.61 + v));
+    const d =
+      3.3 +
+      hair +
+      3.14 * layer +
+      0.71 * fold +
+      raised +
+      (binding ? 2.77 * stain((sin(a) - 0.46) / 0.53) * max(0, cos(a)) : 0);
+    const [x, b, z] = head.around(a, h, d);
+    return [0.001 * x, 0.001 * (b - 47), 0.001 * (z - 11)];
+  };
+  const n = near ? 62 : 24;
+  for (let j = 0; j < (binding ? 3 : 1); j++) {
+    const paint = (u: number, v: number) => {
+      const a = tau * u;
+      const soak =
+        stain((sin(a) - 0.49 + 0.061 * sin(14 * v)) / 0.27) *
+        max(0, cos(a)) *
+        (0.71 + 0.29 * sin(v * 11.51 - 3 * a));
+      const d =
+        0.86 +
+        0.11 * sin(27 * v + 4 * cos(a * 2.4)) -
+        0.079 * sin(a * 13.4 + v * 11.3) -
+        0.15 * stain((v - 0.12) / 0.094);
+      return weave(
+        tint(binding ? mixPaint(c, 0x67251d, clamp(soak * (j === 0 ? 0.56 : 1.61))) : c, d),
+      );
+    };
+    f.surface(paint, n, near ? 11 : 3, (u, v) => gauze(u, v, j), { loop: true, reverse: true });
+    if (!near) continue;
+    for (const edge of [0, 1])
+      f.tube(
+        (u, v) => paint(v, edge),
+        Array.from({ length: n + 1 }, (_, i) => gauze(i / n, edge, j, -0.23)),
+        0.00122,
+        4,
+        false,
+      );
+  }
+  if (binding && near) {
+    for (let i = 0; i < 8; i++) {
+      const top = gauze(0.207 + i * 0.0041, 0, 2, -1.4);
+      seam(
+        f,
+        weave(tint(c, 0.62 + i * 0.037)),
+        (u) =>
+          add(top, [
+            0.011 * u + 0.003 * sin(PI * u),
+            -(0.031 + 0.019 * sin(i * 1.34)) * u,
+            0.0021 * sin(PI * u) + 0.013 * u,
+          ]),
+        7,
+        0.00085,
+      );
+    }
+  }
 }
 function walker(f: Forge, parts: Segment[], p: Person, near: boolean) {
   const w = p.look.extra;
   switch (w) {
     case 'bandage': {
-      capBand(f, near, 0xbca990, 0.104);
-      if (near) {
-        f.surface(
-          (u, v) => canvas(tint(0xb7a58c, 0.837 + 0.11 * sin(v * 41 + 3 * u))),
-          17,
-          9,
-          (u, v) => {
-            const a = 1.171 - u * 1.963;
-            return [
-              0.082 * sin(a),
-              0.092 - 0.038 * u + 0.032 * (v - 0.49),
-              0.002 - 0.096 * cos(a) - 0.007 * sin(v * PI),
-            ];
-          },
-        );
-        f.oval(bruise, [0.032, 0.066, -0.093], [0.016, 0.009, 0.004], 11, 6);
-        for (let i = 0; i < 5; i++)
-          seam(
-            f,
-            weave(0xb6a683),
-            (u) => [0.087 - 0.024 * u, 0.077 - u * 0.069, 0.013 + i * 0.004],
-            6,
-            0.0022,
-          );
-      }
+      capBand(f, p, near, 0xbca990, 0.103);
       break;
     }
     case 'teddy': {
@@ -579,29 +612,55 @@ function walker(f: Forge, parts: Segment[], p: Person, near: boolean) {
       break;
     }
     case 'bow': {
-      const c = canvas(0x933333);
-      for (const s of sides) {
-        f.tube(
-          c,
-          [
-            [0.055, 0.15, 0.038],
-            [0.045 + 0.022 * s, 0.167, 0.034],
-            [0.041 + 0.048 * s, 0.164, 0.027],
-            [0.043 + 0.057 * s, 0.149, 0.022],
-          ],
-          [0.009, 0.022, 0.021, 0.009],
-          near ? 12 : 6,
+      // Two hollow satin loops gathered into a seam at the pin. The
+      // returned tails settle on the crown and fold down behind the ear.
+      const dye = (u: number, v: number) =>
+        canvas(
+          tint(
+            0x792025,
+            0.781 + 0.21 * sin(11 * v + 0.6) + 0.14 * cos(17 * u) + 0.27 * stain((v - 0.93) * 31),
+          ),
         );
-        if (near)
-          seam(
-            f,
-            c,
-            (u) => [0.05 + 0.033 * u * s, 0.156 - 0.079 * u, 0.047 + 0.042 * u],
-            11,
-            0.011,
+      const knot: V = [0.053, 0.148, 0.031];
+      const onCap = (x: number, y: number, z: number): V =>
+        add(knot, [0.55 * x + 0.72 * y, -0.74 * x + 0.48 * y, z + 0.27 * x + 0.41 * y]);
+      for (const s of sides) {
+        const loop = (u: number, v: number, d = 0): V => {
+          const angle = tau * u;
+          const r = 0.5 - 0.5 * cos(angle);
+          const w = (v - 0.5) * (0.018 + 0.025 * r);
+          const x = s * (0.005 + 0.043 * r + 0.003 * sin(PI * v));
+          const y = 0.002 + 0.016 * r + 0.013 * sin(angle) + 0.0021 * sin(21 * v + 3 * u) + d;
+          return onCap(x, y, w + 0.0023 * sin(PI * u));
+        };
+        f.surface(dye, near ? 24 : 10, near ? 9 : 4, (u, v) => loop(u, v), {
+          loop: true,
+          reverse: s < 0,
+        });
+        if (near) {
+          f.surface(dye, 21, 7, (u, v) => loop(u, v, 0.00047 * cos(tau * u)), {
+            loop: true,
+            reverse: s > 0,
+          });
+          for (const edge of [0, 1]) seam(f, weave(0x962b26), (u) => loop(u, edge), 26, 0.00078);
+          f.surface(
+            dye,
+            12,
+            6,
+            (u, v) => {
+              const t = u * (0.89 + 0.11 * abs(2 * v - 1)),
+                r = sin(t * PI);
+              return add(knot, [
+                0.024 * r + 0.018 * t + s * 0.009 * t,
+                -0.126 * t + 0.011 * s * r + 0.004 * sin(7 * v + 11 * t),
+                0.022 * (v - 0.5) + s * 0.022 * t + 0.016 * r + 0.011 * t,
+              ]);
+            },
+            { reverse: true },
           );
+        }
       }
-      f.oval(leather(0x6e2725), [0.049, 0.159, 0.022], [0.019, 0.013, 0.025], 11, 6);
+      f.oval(canvas(0x731f22), knot, [0.017, 0.014, 0.013], near ? 13 : 8, near ? 8 : 4);
       break;
     }
     case 'phones':
@@ -647,7 +706,7 @@ function walker(f: Forge, parts: Segment[], p: Person, near: boolean) {
         seam(
           f,
           rubber(0x292723),
-          (u) => [0.099 + 0.026 * cos(u * 6), 0.017 - 0.273 * u, 0.008 - 0.041 * sin(u * 4.7)],
+          (u) => [0.101 + 0.022 * sin(u * 6), 0.026 - 0.216 * u, 0.008 - 0.037 * sin(u * 4.7)],
           19,
           0.0016,
         );
@@ -655,11 +714,11 @@ function walker(f: Forge, parts: Segment[], p: Person, near: boolean) {
     case 'specs':
       for (const s of sides) {
         const lens = (a: number): V => [
-          s * (0.034 + 0.027 * spow(sin(a), 0.694)),
+          s * (0.034 + 0.026 * spow(sin(a), 0.694)),
           0.056 + 0.019 * spow(cos(a), 0.711) + s * 0.005,
-          -0.092 + 0.006 * sin(a),
+          -0.108 + 0.009 * sin(a),
         ];
-        seam(f, tar, (t) => lens(t * tau), near ? 26 : 13, 0.003);
+        seam(f, tar, (t) => lens(t * tau), near ? 26 : 13, 0.00204);
         f.tube(
           tar,
           [
@@ -672,15 +731,17 @@ function walker(f: Forge, parts: Segment[], p: Person, near: boolean) {
           6,
         );
         if (s > 0 && near) {
-          f.tube(steel(0xc3bca9), [lens(PI), [0.04, 0.056, -0.095], lens(0.952)], 0.0009, 4);
+          f.tube(steel(0xc3bca9), [lens(PI), [0.04, 0.056, -0.107], lens(0.952)], 0.0009, 4);
         }
       }
       f.tube(
         tar,
         [
-          [-0.01, 0.053, -0.092],
-          [0, 0.063, -0.094],
-          [0.01, 0.061, -0.094],
+          [-0.008, 0.053, -0.117],
+          [-0.003, 0.057, -0.121],
+          [0, 0.059, -0.121],
+          [0.003, 0.06, -0.121],
+          [0.008, 0.062, -0.117],
         ],
         0.0024,
         6,
@@ -761,52 +822,108 @@ function putHead(f: Forge, parts: Segment[], p: Person, near: boolean) {
     case 'raincoat':
       hood(f, p, near);
       break;
-    case 'charger':
-      capBand(f, near, 0x442627, 0.105);
-      for (const s of sides) {
-        f.oval(
-          leather(0x302827),
-          [s * 0.036, 0.113, -0.078],
-          [0.045, 0.034, 0.022],
-          n,
-          near ? 11 : 5,
-        );
-        if (near)
-          seam(
-            f,
-            canvas(0x998669),
-            (t) => [s * 0.036 + 0.041 * sin(t * tau), 0.113 + 0.028 * cos(t * tau), -0.087],
-            23,
-            0.0019,
-          );
-      }
-      f.block(leather(0x302827), [0, 0.11, -0.091], [0.026, 0.031, 0.011], 0.003);
-      break;
-    case 'alarm': {
-      capBand(f, near, 0x9ba5a6, 0.099);
-      f.tube(
+    case 'charger': {
+      capBand(f, p, near, 0x442627, 0.105);
+      const pad = (u: number, v: number, off = 0): V => {
+        const t = 2 * u - 1;
+        const h = 1.44 + 26 * stain((abs(t) - 0.42) / 0.511) + 10 * stain((abs(t) - 0.71) / 0.316);
+        const arch = 12 * stain(t / 0.178) + 5.3 * t;
+        const z = -0.106 + 0.069 * t * t - 0.004 * sin(v * PI) * stain((abs(t) - 0.41) / 0.463);
+        return [
+          0.081 * t,
+          0.107 + 0.001 * (h * (2 * v - 1) + arch),
+          z + off - 0.00116 * sin(v * 9 + t * 9) - 0.0041 * sin(v * PI),
+        ];
+      };
+      const edging = leather(0x382c26);
+      f.surface(
         (u, v) =>
-          weave(
-            tint(cos(tau * u * 6 + v * 7) > 0.1 ? 0x33597f : 0x737f93, 0.812 + 0.134 * sin(v * 32)),
-          ),
-        samplePath(
-          [
-            [0, 0.112, 0.003],
-            [-0.002, 0.142, 0.004],
-            [0.019, 0.178, 0.025],
-            [0.075, 0.201, 0.059],
-            [0.124, 0.171, 0.058],
-            [0.147, 0.092, 0.046],
-          ],
-          near ? 17 : 7,
-        ),
-        Array.from(
-          { length: (near ? 17 : 7) * 5 + 1 },
-          (_, i) => 0.089 - (0.082 * i) / ((near ? 17 : 7) * 5),
-        ),
-        n,
+          weave(tint(0x503733, 0.69 + 0.18 * sin(21 * u + 3 * v) + 0.097 * cos(34 * u - 7 * v))),
+        near ? 32 : 14,
+        near ? 13 : 5,
+        (u, v) => pad(u, v),
+        { reverse: true },
       );
-      f.oval(thread, [0.147, 0.088, 0.046], [0.021, 0.026, 0.022], n, near ? 9 : 5);
+      f.surface(
+        () => leather(0x2a1f1d),
+        near ? 27 : 14,
+        near ? 9 : 5,
+        (u, v) => pad(u, v, 0.0031),
+      );
+      for (const edge of [0, 1]) {
+        seam(f, edging, (t) => pad(t, edge), near ? 32 : 14, 0.0036);
+        if (near) seam(f, weave(0xaf8662), (t) => pad(t, 0.09 + edge * 0.82, -0.0019), 39, 0.00093);
+      }
+      if (near) {
+        for (const s of sides) {
+          const start = 0.5 + s * 0.226;
+          for (let j = 0; j < 7; j++)
+            seam(
+              f,
+              weave(0x8a6e53),
+              (t) => pad(start + 0.022 * (j - 3) + 0.011 * t, 0.5 + 0.053 * sin(t * PI), -0.0011),
+              4,
+              0.00084,
+            );
+        }
+      }
+      break;
+    }
+    case 'alarm': {
+      // A single cloth surface turns over the crown and falls down to
+      // the bobble. Independently shape the inside and outside of the fold.
+      const head = new Skull(p, near);
+      const m = near ? 4 : 2;
+      const center = samplePath(
+        [
+          [0, 0.097, -0.002],
+          [0, 0.118, -0.002],
+          [0, 0.145, 0.002],
+          [0.005, 0.169, 0.004],
+          [0.019, 0.193, 0.007],
+          [0.048, 0.205, 0.013],
+          [0.082, 0.204, 0.019],
+          [0.115, 0.185, 0.027],
+          [0.139, 0.152, 0.032],
+          [0.147, 0.118, 0.039],
+          [0.146, 0.076, 0.042],
+        ],
+        m,
+      );
+      const rings = samplePath(
+        [
+          [0.079, 0.096, 0],
+          [0.081, 0.097, 0.043],
+          [0.081, 0.093, 0.139],
+          [0.074, 0.084, 0.279],
+          [0.064, 0.071, 0.697],
+          [0.048, 0.059, 1.29],
+          [0.034, 0.041, 1.81],
+          [0.028, 0.032, 2.26],
+          [0.022, 0.023, 2.739],
+          [0.016, 0.017, 3.037],
+          [0.009, 0.01, 3.16],
+        ],
+        m,
+      );
+      const cap = (u: number, v: number, i: number, j: number): V => {
+        const a = tau * u;
+        const [x, y, z] = center[j],
+          [rx, rz, turn] = rings[j];
+        const fold =
+          (0.78 + 0.22 * cos(a * 13 + v * 7)) * 0.0043 * (1 - v) + 0.0011 * cos(9 * a + v * 13);
+        const contracted = 1 - 0.72 * ease((sin(a) - 0.42) / 0.58) * stain((v - 0.415) / 0.171);
+        const lateral = sin(a) * (rx + fold) * contracted;
+        const top: V = [x + cos(turn) * lateral, y - sin(turn) * lateral, z - (rz + fold) * cos(a)];
+        if (v > 0.26) return top;
+        const [xx, yy, zz] = head.around(a, 139 + 244 * v + 1.81 * sin(a), 4.22 + v * 32);
+        return mix([0.001 * xx, 0.001 * (yy - 47), 0.001 * (zz - 11)], top, ease(v * 5));
+      };
+      const night = (u: number, v: number) =>
+        weave(mixPaint(0x27456b, 0x878e90, ease((sin(tau * (u * 9 + 0.17 * v)) - 0.37) * 6)));
+      f.surface(night, near ? 79 : 31, rings.length - 1, cap, { loop: true, reverse: true });
+      capBand(f, p, near, 0x9ba5a6, 0.097);
+      f.oval(thread, [0.146, 0.064, 0.042], [0.021, 0.026, 0.022], n, near ? 9 : 5);
       const g = new Forge();
       alarm(g, near);
       parts.push([g.g, B.handR]);
@@ -918,7 +1035,7 @@ function putHead(f: Forge, parts: Segment[], p: Person, near: boolean) {
       }
       break;
     case 'toothfairy':
-      capBand(f, near, 0x9f8053, 0.119);
+      capBand(f, p, near, 0x9f8053, 0.119);
       for (let i = -2; i <= 2; i++) {
         const x = 0.0315 * i;
         f.tube(
