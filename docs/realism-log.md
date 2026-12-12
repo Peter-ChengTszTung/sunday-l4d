@@ -400,3 +400,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Built a calico tailor's form and two poses of the Dream Shop display with resin head, separate fingers and pinstriped nightwear. Reviewed runners0/1, wallparts1, showroom0–3 and waxworks1. Changed the angle at the wrist and replaced broken piping after comparing the cuffs at arm's length.
 - Confirmed an intermediate build with 624 models and both detail levels, 3,577 placed props, dressing, type checking and draw order for chapter 2. Checked the corrected seams again in close crops of tagcheck. The alignment and labels on the Dream Shop podium are decorative.
 
+
+## 10:23 UTC · Live silver in the Mirror House
+
+- Replaced 14 painted bulkheads with 326 individual silvered panes, warm and failed bulbs, joinery, bevels, a dark glass back and shared gilt frames. A masked screen-area test selects up to two planes, mirrors the eye, crops the projection and clips to the polished surface. A weak map shares reflection frusta with the instance and crowd renderers. A separate render layer uses the same animated figure, equipment and stance logic for your own reflection as teammates see. No extra player entry or duplicate sounds.
+- Reviewed glasses0b, leaves1, glass1, glass2 and self1/2. Thinned the oxide, excluded faces through walls and retained mirrored bodies outside the main camera. The dev-only --mirror sequence joined a private chapter 6b room. The body stayed on its private layer. An active walker behind the eye was visible both in the silver and in the direct view after turning around.
+- mirror-on/off/low at 1440×810 over 131 measured frames after 70 warmup. Four inside views measured 59.20–59.69 FPS with 11.43–13.45 ms mean GPU for two reflection slots, 10.22–12.12 ms on low (one slot) and 6.50–7.17 ms off. Outside the solid north wall all three have the same pixels and 179 draws. No infinite recursion. The far and secondary surfaces in a reflection use the dark backing.
+- Type check, 627 models, 3,591 placements, 2,729 horde animation comparisons and the new projection/clipping checks passed. The chapter draw audit found 96 skyline overlaps at 30.8 m, investigated next.
+

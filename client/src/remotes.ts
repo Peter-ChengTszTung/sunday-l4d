@@ -44,6 +44,17 @@ import type { Hud } from './hud';
 import type { V3 } from './shots';
 import { t } from './i18n';
 
+type Figure = Omit<Mate, 'tag' | 'actTag'>;
+type LocalPose = SelfView & {
+  st: number;
+  status: number;
+  pitch: number;
+  mount: number;
+  weapon: number;
+  shoveRest: number;
+  healT: number;
+  reloadT: number;
+};
 export interface Mate {
   id: number;
   name: string;
@@ -348,28 +359,26 @@ export class Remotes {
   constructor(private readonly deps: RemotesDeps) {}
 
   // ------------------------------------------------------------- teammates
-  private addMate(r: RosterEntry): Mate {
+  private reflected?: Figure;
+  get hasDouble() {
+    return !!this.reflected?.chibi.group.enabled;
+  }
+  private onlyIn = -1;
+  private figure(r: Pick<RosterEntry, 'id' | 'look' | 'name'>): Figure {
     const chibi = new Chibi(survivorLook(r.look));
     chibi.group.name = `mate-${r.id}`;
     const color = hex(SURVIVORS[r.look % SURVIVORS.length].shirt);
-    const tag = nameTag(r.name, color);
-    tag.setLocalPosition(0, 1.72, 0);
-    chibi.group.addChild(tag);
-    const actTag = new ActionTag();
-    actTag.entity.setLocalPosition(0, 2.12, 0);
-    chibi.group.addChild(actTag.entity);
     chibi.group.enabled = false;
     app.root.addChild(chibi.group);
     const gunPivot = new pc.Entity('gun-pivot');
     gunPivot.setLocalPosition(0.1, 0.74, 0);
     chibi.root.addChild(gunPivot);
-    const m: Mate = {
+    return {
       id: r.id,
       name: r.name,
       look: r.look,
       color,
       chibi,
-      tag,
       carried: null,
       gun: null,
       gunW: -1,
@@ -403,8 +412,19 @@ export class Remotes {
       act: 0,
       actW: 0,
       actT: 0,
-      actTag,
     };
+  }
+  private addMate(r: RosterEntry): Mate {
+    const base = this.figure(r),
+      { chibi, color } = base;
+    const tag = nameTag(r.name, color);
+    tag.setLocalPosition(0, 1.72, 0);
+    chibi.group.addChild(tag);
+    const actTag = new ActionTag();
+    actTag.entity.setLocalPosition(0, 2.12, 0);
+    chibi.group.addChild(actTag.entity);
+
+    const m: Mate = { ...base, tag, actTag };
     this.mates.set(r.id, m);
     return m;
   }
@@ -449,26 +469,17 @@ export class Remotes {
         m.aim = rx;
       }
       m.chibi.group.enabled = st !== PSTATE.DEAD;
-      if (m.gunW !== w) {
-        // The gun meshes are shared per weapon (see handledGun), so swapping only replaces a small entity.
-        m.gun?.destroy();
-        m.carried = handledGun(WEAPONS[w]?.id ?? 'pistol');
-        m.gun = m.carried.ent;
-        // Posed every frame in update: a close-in weapon held upright, a bottle or rattle neck up, a gun pointed.
-        m.gun.setLocalPosition(0, 0, GUN_Z);
-        m.gunPivot.addChild(m.gun);
-        m.gunW = w;
-      }
+      this.equip(m, w);
     }
   }
 
   /** Teammate `m` swung close-in weapon `wi` (a 'shot' event): play the swing on their chibi. */
-  swung(m: Mate, wi: number): void {
+  swung(m: Figure, wi: number): void {
     m.swing = MATE_SWINGS[WEAPONS[wi]?.id]?.secs ?? 0.4;
     m.swings++;
   }
   /** Teammate `m` threw something (a 'shot' event with a throwable): the arm goes back and over. */
-  tossed(m: Mate): void {
+  tossed(m: Figure): void {
     // Drawn back to aim already: straight into the fling.
     m.toss = m.anim & ANIM.LOB ? MATE_TOSS * (1 - TOSS_BACK) : MATE_TOSS;
   }
@@ -479,7 +490,7 @@ export class Remotes {
     if (Math.hypot(m.x - me.x, m.y - me.gy, m.z - me.z) < ACT_HEAR) sfx.at(m.y).shove(m.x, m.z);
   }
   /** Teammate `m` fired a gun (a 'shot' event): it kicks back in their hands. */
-  fired(m: Mate): void {
+  fired(m: Figure): void {
     m.kick = 1;
     if (m.carried && m.mount < 0) pulse(m.carried);
   }
@@ -527,7 +538,7 @@ export class Remotes {
   }
 
   /** How far along teammate `m`'s action is (0..1): their reload or med by its time, a revive by the downed one's progress. */
-  private actProgress(m: Mate): number {
+  private actProgress(m: Figure): number {
     if (m.act === ACT.RELOAD) return m.actT / (WEAPONS[m.actW]?.reload || 1);
     if (m.act === ACT.HEAL) return m.actT / (MEDS[m.actW]?.time || 1);
     // Reviving: the nearest downed teammate's revive bar (yours is on your own HUD; then count the revive time).
@@ -691,6 +702,9 @@ export class Remotes {
 
   /** Drop every zombie and corpse on screen, and every hold. */
   clear(): void {
+    this.reflected?.chibi.dispose();
+    this.reflected = undefined;
+    this.onlyIn = -1;
     for (const z of this.zeds.values()) this.releaseChibi(z.chibi);
     this.zeds.clear();
     for (const c of this.corpses) this.releaseChibi(c.chibi);
@@ -782,6 +796,199 @@ export class Remotes {
     setMateTorches(torches);
   }
 
+  private equip(m: Figure, w: number) {
+    if (m.gunW !== w) {
+      // The gun meshes are shared per weapon (see handledGun), so swapping only replaces a small entity.
+      m.gun?.destroy();
+      m.carried = handledGun(WEAPONS[w]?.id ?? 'pistol');
+      m.gun = m.carried.ent;
+      // Posed every frame in update: a close-in weapon held upright, a bottle or rattle neck up, a gun pointed.
+      m.gun.setLocalPosition(0, 0, GUN_Z);
+      m.gunPivot.addChild(m.gun);
+      m.gunW = w;
+    }
+  }
+  private pose(m: Figure, px: number, pz: number, dt: number, time: number, mounts: Mounts) {
+    // Manning a mounted gun, the hands are on it (drawn by mounts.ts), not on a gun of their own.
+    // Patching up or reviving, they are in use: the gun is put away. Reloading, it is tipped over to work the magazine.
+    const act = m.st === PSTATE.ALIVE ? m.act : ACT.NONE;
+    m.actT += dt;
+    m.swing -= dt;
+    m.toss -= dt;
+    m.shove -= dt;
+    m.kick = Math.max(0, m.kick - dt * 10);
+    const wd = WEAPONS[m.gunW],
+      alive = m.st === PSTATE.ALIVE;
+    // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
+    // back to aim (ANIM.LOB) holds the drawn-back pose.
+    const tossK = m.toss > 0 ? 1 - m.toss / MATE_TOSS : -1,
+      lob = alive && m.toss <= 0 && (m.anim & ANIM.LOB) !== 0;
+    const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
+    // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
+    const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
+      rooted = (m.status & PSTATUS.ROOTED) !== 0,
+      riding = alive && (m.status & PSTATUS.RIDE) !== 0;
+    const pose: Pose =
+      m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED
+        ? 'down'
+        : rooted
+          ? 'rooted'
+          : this.pinned.has(m.id)
+            ? 'stagger'
+            : m.swing > 0
+              ? wd?.id === 'machete'
+                ? 'slash'
+                : 'swing'
+              : m.shove > 0
+                ? 'shove'
+                : lob || (tossK >= 0 && tossK < TOSS_BACK)
+                  ? 'lob'
+                  : tossK >= 0
+                    ? 'toss'
+                    : busy
+                      ? ACT_POSE[act]
+                      : carry
+                        ? 'carry'
+                        : m.anim & ANIM.SCOPE && alive
+                          ? 'scope'
+                          : riding
+                            ? 'ride'
+                            : m.speed > 1
+                              ? 'run'
+                              : 'aim';
+    // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
+    const up =
+      m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
+    m.tilt +=
+      ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
+      Math.min(1, dt * 14);
+    // What is in their hands, posed on the pivot each frame: swept round by a swing (MATE_SWINGS, the arms follow
+    // it), drawn back over the shoulder and flung forward by a throw, thrust out by a shove, kicked back by a shot.
+    let pivotX = m.tilt * RAD,
+      pivotY = 0,
+      gunX = wd?.melee ? CARRIED : wd?.thrown ? 80 : 0,
+      gunZ = act === ACT.RELOAD && !wd?.melee && !wd?.thrown ? 40 : 0,
+      gunPush = 0,
+      hidden = false;
+    if (act === ACT.RELOAD && !wd?.melee && !wd?.thrown) gunX = -30;
+    m.chibi.swingYaw = null;
+    const sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
+    if (sw) {
+      const keys = m.swings % 2 === 0 && sw.alt ? sw.alt : sw.keys;
+      const [, yaw, pitch] = mateSwingPose(keys, 1 - m.swing / sw.secs);
+      pivotY = yaw * RAD;
+      gunX = pitch;
+      m.chibi.swingYaw = yaw;
+      m.chibi.swingPitch = pitch / RAD;
+    } else if (wd?.thrown && (pose === 'lob' || pose === 'toss')) {
+      // The bottle or rattle rides the throwing hand: up behind the head, then over and out (gone once it leaves).
+      const f = pose === 'lob' ? 0 : Math.min(1, (tossK - TOSS_BACK) / 0.25);
+      pivotX = 110 - f * 130;
+      hidden = tossK > TOSS_BACK + 0.2;
+    } else if (pose === 'lob' || pose === 'toss') {
+      // A quick throw (G) with a gun in hand: the gun is put by while the throwing hand is busy.
+      hidden = true;
+    } else if (pose === 'shove') {
+      gunPush = Math.sin(Math.min(1, 1 - m.shove / MATE_SHOVE) * Math.PI) * 0.16;
+    }
+    if (!wd?.melee && !wd?.thrown) gunX += m.kick * 9;
+    m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
+    if (m.gun) {
+      m.gun.enabled = alive && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
+      m.gun.setLocalEulerAngles(gunX, 0, gunZ);
+      m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
+    }
+    if (m.carried) articulate(m.carried, dt, act === ACT.RELOAD ? this.actProgress(m) : 0);
+    m.chibi.aimPitch = m.tilt;
+    const legs = m.chibi.motion!;
+    legs.handles = m.mount >= 0 ? mounts.handles(m.mount) : undefined;
+    if (legs.handles) legs.stationToBody.copy(m.chibi.root.getWorldTransform()).invert();
+    legs.mount = m.gunPivot;
+    legs.held = m.gun;
+    legs.gear = m.carried;
+    legs.vertical = !!(wd?.melee || wd?.thrown);
+    legs.thrown = !!wd?.thrown;
+    legs.shove = m.shove / MATE_SHOVE;
+    legs.reload = act === ACT.RELOAD ? this.actProgress(m) : 0;
+    const aid = pose === 'heal' ? MEDS[m.actW]?.id : pose === 'revive' ? 'revive' : null;
+    if (aid && !m.care) m.care = new Care(m.chibi.root);
+    m.care?.channel(aid, this.actProgress(m), legs.weight * 0.319);
+    legs.help = aid ? m.care?.hands : undefined;
+    legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
+    m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
+  }
+  // A reflection shares its pose, action timing and hand targets with teammates.
+  // No network actor, nameplate, simulation entity, footsteps or second torch.
+  reflect(
+    layer: number | undefined,
+    me: LocalPose,
+    look: number,
+    anim: number,
+    mounts: Mounts,
+    time: number,
+    dt: number,
+  ) {
+    if (layer == null || me.st === PSTATE.DEAD || me.status & PSTATUS.SWALLOWED) {
+      if (this.reflected) this.reflected.chibi.group.enabled = false;
+      return;
+    }
+    if (!this.reflected || this.reflected.look !== look || this.reflected.id !== me.id) {
+      this.reflected?.chibi.dispose();
+      this.reflected = this.figure({ id: me.id, name: '', look });
+      this.reflected.chibi.group.name = 'Local reflection';
+      this.onlyIn = -1;
+    }
+    const m = this.reflected,
+      body = m.chibi.group;
+    const reset = !body.enabled || Math.hypot(me.x - m.x, me.z - m.z) > 2.5;
+    const px = reset ? me.x : m.x,
+      pz = reset ? me.z : m.z;
+    const act = actOf(anim),
+      w = act === ACT.HEAL ? animMed(anim) : me.weapon;
+    const refresh = this.onlyIn !== layer || m.gunW !== me.weapon || act !== m.act || w !== m.actW;
+    if (act !== m.act || w !== m.actW) m.actT = 0;
+    if (act === ACT.RELOAD) m.actT = Math.max(0, (WEAPONS[w]?.reload ?? 1) - me.reloadT - dt);
+    if (act === ACT.HEAL) m.actT = Math.max(0, me.healT - dt);
+    m.anim = anim;
+    m.act = act;
+    m.actW = w;
+    m.status = me.status;
+    m.st = me.st;
+    m.mount = me.mount;
+    m.aim = me.pitch;
+    m.ry = me.yaw;
+    m.x = me.x;
+    m.y = me.y;
+    m.z = me.z;
+    m.speed += (Math.hypot(m.x - px, m.z - pz) / Math.max(dt, 0.001) - m.speed) * 0.24;
+    m.shove = MATE_SHOVE - me.shoveRest + dt;
+    if (reset) {
+      m.tilt = me.pitch;
+      m.chibi.motion?.reset();
+      m.toss = 0;
+      m.swing = 0;
+      m.kick = 0;
+    }
+    body.enabled = true;
+    body.setPosition(m.x, m.y, m.z);
+    body.setLocalEulerAngles(0, m.ry * RAD, 0);
+    this.equip(m, me.weapon);
+    this.pose(m, px, pz, dt, time, mounts);
+    if (refresh) {
+      this.onlyIn = layer;
+      for (const render of body.findComponents('render') as pc.RenderComponent[])
+        render.layers = [layer];
+    }
+  }
+  reflectUse(wi: number) {
+    const m = this.reflected;
+    if (!m?.chibi.group.enabled) return;
+    const w = WEAPONS[wi];
+    if (w?.melee) this.swung(m, wi);
+    else if (w?.thrown) this.tossed(m);
+    else this.fired(m);
+  }
+
   /** Ease everyone toward their latest snapshot, pose and draw them, and voice the crowd. */
   update(dt: number, time: number, view: RemotesView): void {
     const { me, sfx, fx } = this.deps;
@@ -832,113 +1039,8 @@ export class Remotes {
         near &&
         !(m.status & PSTATUS.SWALLOWED) &&
         !(Math.hypot(m.x - cam.x, m.z - cam.z) < 0.55 && cam.y > m.y - 0.1 && cam.y < m.y + 1.9);
-      // Manning a mounted gun, the hands are on it (drawn by mounts.ts), not on a gun of their own.
-      // Patching up or reviving, they are in use: the gun is put away. Reloading, it is tipped over to work the magazine.
+      this.pose(m, px, pz, dt, time, view.mounts);
       const act = m.st === PSTATE.ALIVE ? m.act : ACT.NONE;
-      m.actT += dt;
-      m.swing -= dt;
-      m.toss -= dt;
-      m.shove -= dt;
-      m.kick = Math.max(0, m.kick - dt * 10);
-      const wd = WEAPONS[m.gunW],
-        alive = m.st === PSTATE.ALIVE;
-      // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
-      // back to aim (ANIM.LOB) holds the drawn-back pose.
-      const tossK = m.toss > 0 ? 1 - m.toss / MATE_TOSS : -1,
-        lob = alive && m.toss <= 0 && (m.anim & ANIM.LOB) !== 0;
-      const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
-      // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
-      const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
-        rooted = (m.status & PSTATUS.ROOTED) !== 0,
-        riding = alive && (m.status & PSTATUS.RIDE) !== 0;
-      const pose: Pose =
-        m.st === PSTATE.DOWN || m.status & PSTATUS.KNOCKED
-          ? 'down'
-          : rooted
-            ? 'rooted'
-            : this.pinned.has(m.id)
-              ? 'stagger'
-              : m.swing > 0
-                ? wd?.id === 'machete'
-                  ? 'slash'
-                  : 'swing'
-                : m.shove > 0
-                  ? 'shove'
-                  : lob || (tossK >= 0 && tossK < TOSS_BACK)
-                    ? 'lob'
-                    : tossK >= 0
-                      ? 'toss'
-                      : busy
-                        ? ACT_POSE[act]
-                        : carry
-                          ? 'carry'
-                          : m.anim & ANIM.SCOPE && alive
-                            ? 'scope'
-                            : riding
-                              ? 'ride'
-                              : m.speed > 1
-                                ? 'run'
-                                : 'aim';
-      // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
-      const up =
-        m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
-      m.tilt +=
-        ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
-        Math.min(1, dt * 14);
-      // What is in their hands, posed on the pivot each frame: swept round by a swing (MATE_SWINGS, the arms follow
-      // it), drawn back over the shoulder and flung forward by a throw, thrust out by a shove, kicked back by a shot.
-      let pivotX = m.tilt * RAD,
-        pivotY = 0,
-        gunX = wd?.melee ? CARRIED : wd?.thrown ? 80 : 0,
-        gunZ = act === ACT.RELOAD && !wd?.melee && !wd?.thrown ? 40 : 0,
-        gunPush = 0,
-        hidden = false;
-      if (act === ACT.RELOAD && !wd?.melee && !wd?.thrown) gunX = -30;
-      m.chibi.swingYaw = null;
-      const sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
-      if (sw) {
-        const keys = m.swings % 2 === 0 && sw.alt ? sw.alt : sw.keys;
-        const [, yaw, pitch] = mateSwingPose(keys, 1 - m.swing / sw.secs);
-        pivotY = yaw * RAD;
-        gunX = pitch;
-        m.chibi.swingYaw = yaw;
-        m.chibi.swingPitch = pitch / RAD;
-      } else if (wd?.thrown && (pose === 'lob' || pose === 'toss')) {
-        // The bottle or rattle rides the throwing hand: up behind the head, then over and out (gone once it leaves).
-        const f = pose === 'lob' ? 0 : Math.min(1, (tossK - TOSS_BACK) / 0.25);
-        pivotX = 110 - f * 130;
-        hidden = tossK > TOSS_BACK + 0.2;
-      } else if (pose === 'lob' || pose === 'toss') {
-        // A quick throw (G) with a gun in hand: the gun is put by while the throwing hand is busy.
-        hidden = true;
-      } else if (pose === 'shove') {
-        gunPush = Math.sin(Math.min(1, 1 - m.shove / MATE_SHOVE) * Math.PI) * 0.16;
-      }
-      if (!wd?.melee && !wd?.thrown) gunX += m.kick * 9;
-      m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
-      if (m.gun) {
-        m.gun.enabled = alive && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
-        m.gun.setLocalEulerAngles(gunX, 0, gunZ);
-        m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
-      }
-      if (m.carried) articulate(m.carried, dt, act === ACT.RELOAD ? this.actProgress(m) : 0);
-      m.chibi.aimPitch = m.tilt;
-      const legs = m.chibi.motion!;
-      legs.handles = m.mount >= 0 ? view.mounts.handles(m.mount) : undefined;
-      if (legs.handles) legs.stationToBody.copy(m.chibi.root.getWorldTransform()).invert();
-      legs.mount = m.gunPivot;
-      legs.held = m.gun;
-      legs.gear = m.carried;
-      legs.vertical = !!(wd?.melee || wd?.thrown);
-      legs.thrown = !!wd?.thrown;
-      legs.shove = m.shove / MATE_SHOVE;
-      legs.reload = act === ACT.RELOAD ? this.actProgress(m) : 0;
-      const aid = pose === 'heal' ? MEDS[m.actW]?.id : pose === 'revive' ? 'revive' : null;
-      if (aid && !m.care) m.care = new Care(m.chibi.root);
-      m.care?.channel(aid, this.actProgress(m), legs.weight * 0.319);
-      legs.help = aid ? m.care?.hands : undefined;
-      legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
-      m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
       // Buzzing on an Espresso: sparks off the top of the head.
       if (near && m.status & PSTATUS.BUZZ && m.st === PSTATE.ALIVE && Math.random() < dt * 5)
         fx.puff(

@@ -991,6 +991,7 @@ function swing(wi: number): void {
     e: [cam.x + cam.fx * M.reach, cam.y + cam.fy * M.reach, cam.z + cam.fz * M.reach],
   });
   vm.fire();
+  remotes.reflectUse(wi);
   sfx.shoot(wi);
   if (near.length) {
     hud.hitmark(false, false, unlitSheep);
@@ -1052,6 +1053,7 @@ function doThrow(k: number): void {
   me.thrAt[k] = time;
   me.throwCd = 0.9;
   vm.toss();
+  remotes.reflectUse(wi);
   sfx.shoot(wi);
 }
 /** G: quick throw, without taking it in hand first (the kind in your hand if there is one, else the last one selected). */
@@ -1247,6 +1249,7 @@ function fire(): void {
   }
   net.send({ t: 'f', w: wi, h: [...hits.values()], e: first, ...(w.blast ? { n: nadeSeq } : {}) });
   vm.fire();
+  remotes.reflectUse(wi);
   sfx.shoot(wi);
   me.recoil += w.recoil;
   me.bloom = Math.min(w.bloom[1], me.bloom + w.bloom[0]);
@@ -3888,6 +3891,17 @@ function clearVehicle(v: Level['def']['vehicles'][number], s: number): boolean {
 const medTime = (k: number): number =>
   (MEDS[k]?.time ?? PLAYER.healTime) / (buzzing() ? ESPRESSO.use : 1);
 const _po = { x: 0, z: 0 };
+function poseBits() {
+  // What teammates should see you doing (ANIM): a mounted gun cooling down is not a reload.
+  return (
+    (torchOn ? ANIM.TORCH : 0) |
+    (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) |
+    (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0) |
+    (me.sighted ? ANIM.SCOPE : 0) |
+    (me.crouched ? ANIM.CROUCH : 0) |
+    (me.aiming ? ANIM.LOB : 0)
+  );
+}
 function sendPos(): void {
   sendT = 0.05;
   // y: your feet (floor height plus any jump).
@@ -3901,14 +3915,7 @@ function sendPos(): void {
       k = Math.max(1, Math.hypot(f, s));
     mv = [+((-sin * f + cos * s) / k).toFixed(2), +((-cos * f - sin * s) / k).toFixed(2)];
   }
-  // What teammates should see you doing (ANIM): a mounted gun cooling down is not a reload.
-  const a =
-    (torchOn ? ANIM.TORCH : 0) |
-    (me.reloadT > 0 && WEAPONS[me.weapon].slot !== 'mount' ? ANIM.RELOAD : 0) |
-    (me.healT > 0 ? ANIM.HEAL + me.medSel * ANIM_MED : 0) |
-    (me.sighted ? ANIM.SCOPE : 0) |
-    (me.crouched ? ANIM.CROUCH : 0) |
-    (me.aiming ? ANIM.LOB : 0);
+  const a = poseBits();
   net.send({
     t: 'p',
     x: +me.x.toFixed(2),
@@ -4646,6 +4653,17 @@ app.on('update', (dt: number) => {
     mounts.update(dt, () => null);
   }
   world.update(time, dt, cam.x, cam.y, cam.z, false, camera);
+  if (world.reflectionLayer !== undefined || remotes.hasDouble) {
+    remotes.reflect(
+      inGame && !selfBody?.chibi.group.enabled ? world.reflectionLayer : undefined,
+      me,
+      roster.get(me.id)?.look ?? 0,
+      poseBits() | (me.reviving ? ANIM.REVIVE : 0),
+      mounts,
+      time,
+      dt,
+    );
+  }
   traps.update(time, dt, cam.x, cam.y, cam.z);
   pieces.update(time, dt, step, inGame && holdout >= 0, qx);
   listen(dt);

@@ -1,3 +1,4 @@
+import { mirrorVolumes } from './realism/reflection';
 // The zombie horde, drawn instanced: every zombie sharing a mesh (a look) is one toon draw and one ink-hull
 // draw, and all their ring shadows are one more. Each zombie is still posed on the CPU (chibi.ts); once a
 // frame, just before rendering, the ones in view are written out here:
@@ -244,7 +245,7 @@ export class Horde {
   /** The camera that draws the world. */
   private camera(): pc.CameraComponent | null {
     for (const c of app.systems.camera!.cameras)
-      if (c.enabled && c.entity.enabled && c.layers.includes(WORLD)) return c;
+      if (c.enabled && c.entity.enabled && c.priority >= 0 && c.layers.includes(WORLD)) return c;
     return null;
   }
 
@@ -308,6 +309,9 @@ export class Horde {
     _view.copy(_inv).invert();
     _vp.mul2(cam.projectionMatrix, _view);
     _frustum.setFromMat4(_vp);
+    const mirrors = mirrorVolumes.get(cam);
+    const visible = () =>
+      _frustum.containsAabb(_box) || !!mirrors?.some((v) => v.containsAabb(_box));
     // Squared distances (m²) past which a zombie goes to its far mesh, and under which it comes back.
     const farD = (this.lodScale * LOD_PX) / Math.max(pixelAngle(), 1e-6),
       far2 = this.lod ? farD * farD : Infinity,
@@ -331,7 +335,7 @@ export class Horde {
         }
         const sw = it.shadowNode.getWorldTransform();
         _box.setFromTransformedAabb(ringBox, sw);
-        if (_frustum.containsAabb(_box)) {
+        if (visible()) {
           const o = rings++ * INST_FLOATS;
           shadow.set(sw.data, o);
           shadow[o + 16] = SHADOW_TINT[0];
@@ -341,7 +345,7 @@ export class Horde {
         }
         const w = it.root.getWorldTransform();
         _box.setFromTransformedAabb(box!, w);
-        if (!(it.drawn = _frustum.containsAabb(_box))) continue;
+        if (!(it.drawn = visible())) continue;
         const d = w.data,
           dx = d[12] - cx,
           dy = d[13] - cy,

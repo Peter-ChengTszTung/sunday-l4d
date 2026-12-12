@@ -1,3 +1,4 @@
+import { house } from './realism/lookingglass';
 import { movie } from './realism/picturehouse';
 // Turns a chapter's grid into weathered coastal scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
@@ -422,6 +423,7 @@ export interface NoteView {
 }
 export interface World {
   L: Level;
+  readonly reflectionLayer?: number;
   /** Set-dressing counts for the debug overlay and tuning. */ dressing: DressStats;
   /** Debug: how much of the static scenery is being drawn (cull.ts). */ culled(): CullStats;
   obstacle(id: number): pc.Entity | undefined;
@@ -491,6 +493,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       for (let cx = 0; cx < W; cx += CHUNK)
         fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
   };
+  const mirrorHouse = house(def, isWall);
   const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh);
   const ctx: Ctx = {
     L,
@@ -2991,6 +2994,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
 
   const world: World = {
     L,
+    get reflectionLayer() {
+      return mirrorHouse?.layer;
+    },
     dressing,
     pickups,
     notes,
@@ -3099,6 +3105,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         setTint(p.light, p.taken ? (flash ? 0x6fe19d : 0x326048) : flash ? 0xff7940 : 0x8b341c);
       }
       cull.update(camX, drawAll ? 1e6 : camY, camZ);
+      mirrorHouse?.update(view);
       stock.update(
         camX,
         camY,
@@ -3111,6 +3118,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       atmo.update(t, dt, camX, camY, camZ);
     },
     dispose() {
+      mirrorHouse?.dispose();
       atmo.dispose();
       sideDoors.dispose();
       ground.dispose();

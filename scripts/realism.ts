@@ -122,7 +122,55 @@ try {
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
  `);
-  if (args.includes('--game')) {
+  if (args.includes('--mirror')) {
+    await enter('/?debug&calm&god&ch=7', 'window.__game');
+    await page.eval(
+      `document.getElementById('priv').checked=true;document.getElementById('play').click()`,
+    );
+    await page.eval(`(async()=>{
+       const wait=()=>new Promise(r=>setTimeout(r,50));
+       for(let i=0;i<500&&!__game.state().inGame;i++)await wait();
+       if(!__game.state().inGame||__game.level.def.id!=='ch6b')throw Error('Mirror room unavailable '+JSON.stringify(__game.state()));
+       __game.jump(3);
+       for(let i=0;i<250&&__game.state().step!==3;i++)await wait();
+       if(__game.state().step!==3)throw Error('Mirror quest unavailable');
+       document.getElementById('stats')?.style.setProperty('display','none','important');
+    })()`);
+    await next(53);
+    await page.eval(
+      `Object.assign(__game.me,{x:355,y:4.2,gy:4.2,jy:0,z:161.679,yaw:0,pitch:-.182})`,
+    );
+    await next(96);
+    const actors = () =>
+      page.eval(`(()=>{
+       const g=__game,m=g.me,c=g.camera.getPosition(),l=g.world.reflectionLayer;
+       const self=g.app.root.findByName('Local reflection');
+       return {x:m.x,y:m.y,z:m.z,st:m.st,eye:[c.x,c.y,c.z],layer:l,
+          self:self?.enabled,leak:self?.findComponents('render').some(r=>r.layers.some(k=>k!==l)),
+          infected:[...g.zeds.values()].map(it=>[it.x,it.y,it.z,it.chibi.drawn]),horde:g.horde};
+    })()`);
+    const portrait = await actors();
+    await capture('self', portrait);
+    await page.eval(`__game.spawn(0,352.7,166.9)`);
+    await next(20);
+    const behind = (await actors()) as {
+      infected: [number, number, number, boolean][];
+      horde: { bodies: number };
+    };
+    assert(
+      behind.infected.some((it) => it[2] > 162 && it[3]) && behind.horde.bodies > 0,
+      'Walker behind the player was not reflected',
+    );
+    await capture('behind', behind);
+    await page.eval(`__game.me.yaw=Math.PI`);
+    await next(27);
+    await capture('direct', await actors());
+    console.log({ portrait, behind });
+    assert(
+      (portrait as { self?: boolean }).self && !(portrait as { leak?: boolean }).leak,
+      'Incorrect reflection layer',
+    );
+  } else if (args.includes('--game')) {
     await enter('/?debug&calm&god&ch=' + Number(opt('chapter', '0')), 'window.__game');
     await capture('lobby', null);
     await page.eval(

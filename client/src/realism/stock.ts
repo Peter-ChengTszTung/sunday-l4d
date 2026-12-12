@@ -2,6 +2,7 @@
 // belongs to this world, never to an individual placement. Visibility uses
 // actual near/far mesh extents, the same PVS as the architecture, a fog
 // cut and a per-camera frustum check on each surviving hardware stream.
+import { mirrorVolumes } from './reflection';
 import { Sight } from './sight';
 import * as pc from 'playcanvas';
 import { device, INST_FLOATS, INST_FORMAT, meshEntity, sceneryMat, foliageMat } from '../gfx';
@@ -52,6 +53,7 @@ export class Stock {
   private grass = new URLSearchParams(location.search).get('grass');
   private clip = new URLSearchParams(location.search).get('frustum') !== '0';
   private sight = new Sight();
+  private reflected = false;
   private sunlight = device.scope.resolve('uSunDir');
   private lastX = -1e6;
   private lastY = -1e6;
@@ -157,12 +159,19 @@ export class Stock {
       this.optimized && this.clip ? view : undefined,
       this.sunlight.getValue(),
     );
+    // A reflection also draws from the instanced stream. Update it during
+    // a head turn even when the player is below the normal movement threshold.
+    const mirrors = view?.camera ? mirrorVolumes.get(view.camera) : undefined;
+    const reflecting = !!mirrors?.length;
     if (
+      !reflecting &&
+      !this.reflected &&
       !switched &&
       this.lastSet === regions &&
       Math.abs(x - this.lastX) + Math.abs(y - this.lastY) + Math.abs(z - this.lastZ) < 0.32
     )
       return;
+    this.reflected = reflecting;
     this.lastSet = regions;
     this.lastX = x;
     this.lastY = y;
@@ -188,7 +197,8 @@ export class Stock {
           d2 > limit ||
           concealed ||
           (p.visible && !p.visible()) ||
-          this.sight.outside(p.bounds, x, y, z, d2)
+          (this.sight.outside(p.bounds, x, y, z, d2) &&
+            !mirrors?.some((v) => v.containsAabb(p.bounds)))
             ? -1
             : (this.grass !== 'low' || !model.range) && d2 < detail * detail
               ? 0

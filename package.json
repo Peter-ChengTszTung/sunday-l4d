@@ -22,6 +22,7 @@
     "check:order": "tsx scripts/check-order.ts",
     "check:graphics": "tsx scripts/check-graphics.ts",
     "review:realism": "tsx scripts/realism.ts",
+    "check:reflection": "tsx scripts/check-reflection.ts",
     "check:rig": "tsx scripts/check-rig.ts",
     "check:lights": "tsx scripts/check-lights.ts",
     "check:vegetation": "tsx scripts/check-vegetation.ts",
