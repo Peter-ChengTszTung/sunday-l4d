@@ -3,10 +3,13 @@
 import { Forge, M, tint, mixPaint, tau, type V, type Paint } from './forge';
 import { leather, weave, canvas, steel, rubber, seam, patch, tailor, fold } from './garments';
 import type { Person } from './profile';
+import { fitted, sleeveDye, shortSleeve } from './workwear';
 const { cos, sin, PI } = Math;
 export function forearm(p: Person, s: number) {
   const f = new Forge();
-  const bare = [2, 5, 6].includes(p.seed);
+  const bare = shortSleeve(p);
+  const cloth = sleeveDye(p),
+    finish = fitted(p)?.finish ?? M.weave;
   const glove = p.seed === 2 ? 0x414946 : 0x302b24;
   const skin = mixPaint(p.skin, 0x634c38, 0.097);
   const skinAt = tailor(
@@ -67,7 +70,7 @@ export function forearm(p: Person, s: number) {
     36,
     (a, y, w) => {
       const shade = 0.85 + w * 23 + 0.056 * cos(a * 7 + y * 36);
-      return [tint(p.shirt, shade * (y < y0 + 0.039 ? 0.634 : 1)), M.weave];
+      return [tint(cloth, shade * (y < y0 + 0.039 ? 0.634 : 1)), finish];
     },
     (a, y) =>
       0.0021 * fold(a, y, 161, s) +
@@ -78,7 +81,7 @@ export function forearm(p: Person, s: number) {
   for (const y of [y0 + 0.002, y0 + 0.028, y0 + 0.035]) {
     seam(
       f,
-      weave(tint(p.shirt, y === y0 + 0.028 ? 0.59 : 1.11)),
+      weave(tint(cloth, y === y0 + 0.028 ? 0.59 : 1.11)),
       (t) => shell(t * tau, y, 0.00077),
       48,
       0.00105,
@@ -96,7 +99,7 @@ export function forearm(p: Person, s: number) {
   for (const k of [-1, 1]) {
     seam(
       f,
-      weave(tint(p.shirt, k > 0 ? 0.75 : 1.04)),
+      weave(tint(cloth, k > 0 ? 0.75 : 1.04)),
       (t) => shell(s * 1.45 + 0.033 * k + 0.231 * t, y0 + 0.039 + 0.151 * t, 0.00093),
       32,
       0.00125,

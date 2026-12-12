@@ -4,12 +4,10 @@
 import {
   Forge,
   M,
-  add,
   clamp,
   ease,
   mad,
   mixPaint,
-  mul,
   tint,
   unit,
   sub,
@@ -21,11 +19,23 @@ import {
   type Paint,
   type Section,
 } from './forge';
-import { tailor, fabric, patch, seam, canvas, leather, steel, weave, fold } from './garments';
+import {
+  gunmetal,
+  tailor,
+  fabric,
+  patch,
+  seam,
+  canvas,
+  leather,
+  steel,
+  weave,
+  fold,
+} from './garments';
 import { type Person } from './profile';
+import { fitted, shortSleeve, sleeveDye } from './workwear';
 import { B, SHOULDER, type Frame, type Segment, hinge } from './skeleton';
 
-const { sin, cos, abs, PI, max, exp } = Math;
+const { sin, cos, PI, max, exp } = Math;
 export type Grip = 'open' | 'slack' | 'closed' | 'cradle' | 'brace' | 'point';
 export interface HandOptions {
   s: number;
@@ -311,8 +321,9 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
     z === 'hardhat' ||
     z === 'tinpot' ||
     (z === 'walker' && p.look.extra !== 'bandage') ||
-    (!z && [2, 5, 6].includes(p.seed));
-  const shirt = z === 'hardhat' ? 0x555551 : p.shirt;
+    shortSleeve(p);
+  const cut = fitted(p);
+  const shirt = z === 'hardhat' ? 0x555551 : sleeveDye(p);
   for (const s of [-1, 1]) {
     const right = s > 0;
     const f = new Forge(),
@@ -324,7 +335,14 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
     const build = arm.size,
       skin: Paint = [p.skin, p.infected ? M.infected : M.skin];
     const wrist = 0.0284 * arm.hand;
-    const seamAt = bare || charger ? 0.087 : short ? d - 0.028 : L - 0.031;
+    const seamAt =
+      bare || charger
+        ? 0.087
+        : short
+          ? cut
+            ? d + (cut.key === 'apron' ? -0.043 : 0.032)
+            : d - 0.028
+          : L - (cut && !right ? 0.058 : 0.031);
     const hem = -seamAt;
     const dress = z === 'weeper' || z === 'drooler' || z === 'toothfairy';
     const armRadius = 0.0525 * build;
@@ -349,11 +367,13 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
       [0.011, armRadius * 0.986, 0.058 * build],
       [0.031, armRadius * 0.79, 0.048 * build],
       [0.046, armRadius * 0.56, 0.035 * build],
-      [0.055, armRadius * 0.29, 0.021 * build],
+      [0.053, armRadius * 0.304, 0.022 * build],
+      [0.057, armRadius * 0.138, 0.008 * build],
+      [0.0585, armRadius * 0.028, 0.0016 * build],
     ];
     // Keep each face within a single finish. Flesh is exposed from the cuff
     // down, with a separate turned-back hem over the transition.
-    const material = z === 'raincoat' || z === 'charger' ? M.hide : M.weave;
+    const material = z === 'raincoat' || z === 'charger' ? M.hide : (cut?.finish ?? M.weave);
     const print = (a: number, y: number, w: number): Paint => {
       if (y < hem) {
         const tone = p.infected
@@ -365,14 +385,21 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
           : p.skin;
         return [tint(tone, 0.93 + w * 11 + 0.07 * sin(3 * a - y * 20)), skin[1]];
       }
-      return fabric(p, shirt, a, y, w, 0.041, material);
+      const inner = ease((-s * sin(a) + 0.3) * 0.77);
+      const pinch = exp(-(((y + d + 0.003) / 0.054) ** 2));
+      const cast =
+        0.08 +
+        0.13 * inner +
+        0.16 * inner * exp(-(((y + 0.072) / 0.093) ** 2)) +
+        0.1 * pinch * max(0, cos(a));
+      return fabric(p, shirt, a, y, w, cast, material);
     };
     const crease = (a: number, y: number) => {
       const foldAt = exp(-(((y + d) / 0.047) ** 2));
       const wrinkled =
         fold(a, y, 102, s) *
         (0.0029 + foldAt * 0.00383 + 0.0038 * exp(-(((y - hem) / 0.044) ** 2)));
-      return y < hem ? 0.00113 * sin(a * 3 + y * 28) : wrinkled;
+      return y < hem ? 0.00113 * sin(a * 3 + y * 28) : wrinkled * (1 - ease((y - 0.016) / 0.04));
     };
     if (z === 'brute' || z === 'floatie') {
       const exposed = tailor(
@@ -398,18 +425,32 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
       }
     } else {
       // Two independent shells meet inside the rolled cuff.
-      const cut = (q: Section) => {
+      const cutAtHem = (q: Section) => {
         const out = q.slice() as number[];
         out[0] = hem;
         return out as unknown as Section;
       };
       let split = rows.findIndex((q) => q[0] >= hem);
-      const border = cut(rows[split]);
+      const border = cutAtHem(rows[split]);
       const n = near ? 23 : 17;
       const clothSize = (q: V, a: number, y: number) => {
-        const radius = (dress ? 0.006 : 0.0078) + 0.003 * sin(4 * a + y * 12);
-        q[0] += sin(a) * radius;
-        q[2] -= cos(a) * radius;
+        const cuff = ease((y - hem) / 0.067);
+        const elbow = exp(-(((y + d) / 0.052) ** 2));
+        const cap = ease((y + 0.068) / 0.122);
+        const radius =
+          (dress ? 0.006 : 0.0078) +
+          0.0022 * sin(4 * a + y * 12) +
+          (cut ? (0.003 + cut.ease * 0.34 + 0.0067 * elbow) * cuff : 0);
+        const fill = 1 - ease((y - 0.032) / 0.025);
+        q[0] += sin(a) * radius * fill;
+        q[2] -= cos(a) * radius * fill;
+        // Wrap the sleeve head over the acromion. The inboard edge
+        // disappears under the yoke, the outside falls down the arm.
+        q[0] -= s * cap * (cut ? 0.036 : 0.024) * Math.min(1.36, build);
+        q[1] -=
+          (0.014 + 0.009 * s * sin(a) * (1 - ease((y - 0.023) / 0.036))) * cap +
+          0.009 * elbow * max(0, -cos(a));
+        q[2] += cap * 0.006;
         return q;
       };
       tailor(
@@ -446,7 +487,7 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
       if (near) {
         for (const v of [0.004, 0.023])
           seam(f, canvas(tint(shirt, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
-        if (!p.infected || z === 'hardhat') {
+        if ((cut && ['courier', 'rescue', 'slicker'].includes(cut.key)) || z === 'hardhat') {
           patch(f, canvas(tint(shirt, 0.65)), top, s * 0.64, s * 2.38, -0.074, -0.026, 0.004, 9, 4);
           patch(
             f,
@@ -461,9 +502,24 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
             1,
           );
         }
+        if (cut && ['scrubs', 'apron', 'field'].includes(cut.key) && s === 1) {
+          patch(
+            f,
+            canvas(tint(shirt, 0.731)),
+            top,
+            s * 0.98,
+            s * 2.18,
+            -0.156,
+            -0.086,
+            0.004,
+            9,
+            9,
+          );
+          patch(f, canvas(tint(shirt, 0.95)), top, s * 0.94, s * 2.21, -0.103, -0.081, 0.006, 9, 4);
+          f.oval(gunmetal, top(1.62, -0.099, 0.007), [0.004, 0.004, 0.004], 8, 4);
+        }
         if (!p.infected && s < 0) {
           const at = -L + 0.041;
-          const mid: V = [-0.033 * build, at, -0.019];
           f.tube(
             leather(0x282727),
             [
@@ -506,8 +562,11 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
       f.g,
       root,
       (x, y, z, i, g) => {
-        if (y > -0.064)
-          return [B.spine, 0.69 * ease((y + 0.064) / 0.095), s * b.shoulder, SHOULDER, 0];
+        if (y > -0.091) {
+          const medial = ease((0.047 - x * s) / 0.086);
+          const w = (0.681 + 0.28 * medial) * ease((y + 0.072 + 0.019 * medial) / 0.119);
+          return [B.spine, w, s * b.shoulder, SHOULDER, 0];
+        }
         return elbow(x, y, z, i, g);
       },
     ]);

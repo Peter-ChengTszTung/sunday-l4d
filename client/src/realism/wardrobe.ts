@@ -27,7 +27,7 @@ import {
   type Weights,
 } from './skeleton';
 import { type Person, casting } from './profile';
-import { letter } from './lettering';
+import { harness, backpack } from './packs';
 import {
   canvas,
   steel,
@@ -45,6 +45,7 @@ import {
   trousers,
 } from './garments';
 import { distinctive, infectedVest, infectionMap } from './infection';
+import { fitted, facing, drape, outerwear } from './workwear';
 import { sleeves } from './hands';
 import { Skull } from './portrait';
 import { groom } from './groom';
@@ -54,46 +55,57 @@ const { sin, cos, exp, abs, max, PI } = Math;
 const gauss = (x: number) => exp(-x * x);
 const lerp = (x: number, y: number, t: number) => x + (y - x) * t;
 const fabricColour = (p: Person) => (p.look.zombie === 'hardhat' ? 0xbb6220 : p.shirt);
-const medic = 0x934638;
 
 function collar(f: Forge, p: Person, b: Frame, at: Ellipse, near: boolean) {
-  const material = p.look.zombie === 'raincoat' ? M.hide : M.canvas;
+  const cut = fitted(p);
+  const material = p.look.zombie === 'raincoat' ? M.hide : (cut?.finish ?? M.canvas);
   const c = fabricColour(p),
     shade = tint(c, 0.7);
   const hood = p.look.style === 'hood' || (!p.infected && [1, 4, 7].includes(p.seed));
   const wrap = p.look.zombie === 'snatcher' || (!p.infected && p.seed === 3);
   const open = !p.infected || p.look.zombie === 'charger';
-  const dark = 0x272926;
+  const dark = cut?.key === 'apron' || cut?.key === 'fleece' ? shade : (cut?.lining ?? 0x272926);
   const neck = tailor(
     f,
-    [
-      [0.407, 0.081, 0.083, 0, -0.013],
-      [0.427, 0.078, 0.079, 0, -0.014],
-      [0.452, 0.077, 0.075, 0, -0.014],
-      [0.466, 0.07, 0.073, 0, -0.012],
-      [0.477, 0.063, 0.069, 0, -0.012],
-      [0.478, 0.045, 0.052, 0, -0.013],
-    ],
+    cut
+      ? [
+          [0.42, 0.061, 0.054, 0, -0.008],
+          [0.438, 0.067, 0.061, 0, -0.01],
+          [0.45, 0.071, 0.067, 0, -0.011],
+          [0.468, 0.069, 0.061, 0, -0.013],
+          [0.475, 0.065, 0.057, 0, -0.014],
+          [0.478, 0.051, 0.05, 0, -0.015],
+        ]
+      : [
+          [0.407, 0.081, 0.083, 0, -0.013],
+          [0.427, 0.078, 0.079, 0, -0.014],
+          [0.452, 0.077, 0.075, 0, -0.014],
+          [0.466, 0.07, 0.073, 0, -0.012],
+          [0.477, 0.063, 0.069, 0, -0.012],
+          [0.478, 0.045, 0.052, 0, -0.013],
+        ],
     near,
     29,
     (a, y) => weave(tint(open ? dark : shade, y > 0.451 ? 1.39 : 0.94)),
     (a, y) => 0.002 * sin(a * 5 + 23 * y),
     67,
     (q, a, y) => {
-      q[1] -= 0.009 * cos(a) * ease((y - 0.411) / 0.036);
+      q[1] -= (cut ? 0.006 * cos(a) : 0.009 * cos(a)) * ease((y - 0.411) / 0.036);
       return q;
     },
   );
   if (near) seam(f, canvas(tint(shade, 1.33)), (t) => neck(t * tau, 0.476, 0.0012), 31, 0.0016);
-  if (open) {
+  if (open && !cut) {
     for (const s of [-1, 1]) {
       const leaf = (u: number, v: number, d = 0): V => {
-        const a = s * lerp(0.056, 0.977, u);
-        const root = at(a, 0.328 + 0.061 * u, 0.004);
-        const end: V = [s * (0.042 + 0.053 * u), 0.449 + 0.016 * u, -0.093 + 0.054 * u];
+        const a = s * lerp(0.039, 0.774, u);
+        const root = at(a, 0.326 + 0.069 * u, 0.005);
+        const end: V = [s * (0.032 + 0.052 * u), 0.45 + 0.012 * u, -0.091 + 0.043 * u];
         const q = mix(root, end, v);
-        q[2] -= 0.017 * sin(PI * v) + d;
-        q[1] += 0.033 * sin(v * PI) * u;
+        const fold = sin(v * PI);
+        q[2] -= (0.009 + 0.007 * u - 0.008 * sin(PI * u)) * fold + d;
+        q[1] += 0.009 * fold * u + 0.002 * sin(3 * PI * u) * v;
+        q[0] += s * (0.011 * u - 0.005 * fold) * fold;
         return q;
       };
       f.surface(
@@ -147,14 +159,17 @@ function collar(f: Forge, p: Person, b: Frame, at: Ellipse, near: boolean) {
           patch(f, weave(tint(0xb69980, 0.76)), ring, -PI, PI, u, u + 0.004, 0.003, 33, 2);
       else
         for (const s of [-1, 1]) {
-          const end = at(0.39 * s, 0.299, 0.021);
+          const end = at(0.34 * s, 0.283 + 0.016 * s, 0.011);
+          const eye = at(0.337 * s, 0.391, 0.018);
+          f.oval(gunmetal, eye, [0.005, 0.006, 0.003], 8, 5);
           f.tube(
             weave(0x998877),
             samplePath(
               [
-                ring(0.34 * s, 0.449, 0.002),
-                at(0.36 * s, 0.382, 0.019),
-                at(0.41 * s, 0.322, 0.029),
+                eye,
+                at(0.284 * s, 0.383, 0.022),
+                at(0.28 * s, 0.361, 0.021),
+                at(0.337 * s, 0.322, 0.021),
                 end,
               ],
               3,
@@ -170,6 +185,7 @@ function collar(f: Forge, p: Person, b: Frame, at: Ellipse, near: boolean) {
 
 function vest(p: Person, b: Frame, near: boolean): Segment {
   const f = new Forge();
+  const cut = fitted(p);
   const z = p.look.zombie;
   const heavy = z === 'puffer' || z === 'snacker' || z === 'snorer';
   const bulky = z === 'brute' || z === 'charger';
@@ -185,8 +201,9 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
   const open = !p.infected || z === 'charger';
   const c = fabricColour(p);
   const n = near ? (z === 'brute' || z === 'puffer' ? 63 : 42) : 28;
-  const waist = 0.131 * b.bulk,
-    chest = 0.145 * p.muscle + (heavy ? 0.04 : 0);
+  const space = cut?.ease ?? 0;
+  const waist = 0.131 * b.bulk + space,
+    chest = 0.145 * p.muscle + (heavy ? 0.04 : space * 0.74);
   const rows: Section[] = [
     [0.047, waist * 0.94, 0.097, 0, 0.001, 0.78],
     [0.071, waist + 0.008, 0.106, 0, 0.002, 0.79],
@@ -198,15 +215,16 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     [0.204, waist - (slim ? 0.009 : 0), 0.098, 0, -0.002, 0.81],
     [0.238, waist * 0.53 + chest * 0.47, 0.097, 0, 0.001, 0.83],
     [0.286, chest * 0.946, 0.098, 0, 0.008, 0.79],
-    [0.323, chest, 0.105, 0, 0.003, 0.81],
-    [0.363, chest * 1.09, 0.103, 0, 0.006, 0.78],
-    [0.387, chest * 1.14, 0.099, 0, 0.011, 0.76],
-    [0.407, b.shoulder + 0.025, 0.091, 0, 0.01, 0.71],
-    [0.425, b.shoulder + 0.013, 0.079, 0, 0.009, 0.71],
-    [0.442, b.shoulder - 0.008, 0.069, 0, 0.008, 0.779],
-    [0.452, b.shoulder - 0.046, 0.061, 0, 0.003, 0.816],
-    [0.467, 0.073, 0.053, 0, -0.003, 0.898],
-    [0.469, 0.048, 0.043, 0, -0.005, 0.89],
+    [0.323, chest, 0.105 + space * 0.5, 0, 0.003, 0.858],
+    [0.363, chest * 1.067, 0.102 + space * 0.5, 0, 0.006, 0.846],
+    [0.387, chest * 1.118, 0.097 + space * 0.4, 0, 0.01, 0.843],
+    [0.405, b.shoulder + 0.024, 0.091 + space * 0.38, 0, 0.01, 0.786],
+    [0.422, b.shoulder + 0.012, 0.082 + space * 0.3, 0, 0.009, 0.795],
+    [0.437, b.shoulder - 0.012, 0.071, 0, 0.007, 0.825],
+    [0.447, b.shoulder - 0.044, 0.063, 0, 0.003, 0.85],
+    [0.458, 0.087, 0.059, 0, -0.003, 0.898],
+    [0.466, 0.063, 0.049, 0, -0.01, 0.94],
+    [0.467, 0.045, 0.037, 0, -0.014, 0.962],
   ];
   const skin = p.infected ? M.infected : M.skin;
   const print = (a: number, y: number, w: number): Paint => {
@@ -234,9 +252,26 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     }
     const pits = 0.31 * gauss((abs(a) - 1.55) * 3.47) * gauss((y - 0.35) * 13);
     const fabricId =
-      z === 'raincoat' ? M.hide : z === 'alarm' || z === 'piggyback' ? M.cloth : M.weave;
-    let colour = fabric(p, c, a, y, w, pits + 0.16 * gauss((y - 0.102) * 43), fabricId);
-    if (open && abs(a) < 0.34 * ease((y - 0.316) * 8)) colour = weave(0x2c302f);
+      z === 'raincoat'
+        ? M.hide
+        : z === 'alarm' || z === 'piggyback'
+          ? M.cloth
+          : (cut?.finish ?? M.weave);
+    const cast = cut
+      ? 0.094 * gauss((abs(a) - 0.774) / 0.22) * gauss((y - 0.274) * 5.2) +
+        0.141 * gauss((y - 0.424) * 28) * gauss(a / 0.47)
+      : 0;
+    let colour = fabric(
+      p,
+      cut ? facing(p, cut, a, y) : c,
+      a,
+      y,
+      w,
+      cast + pits + 0.16 * gauss((y - 0.102) * 43),
+      fabricId,
+    );
+    if (!cut && open && abs(a) < 0.274 * ease((y - 0.316) * 8))
+      colour = weave(tint(0x2c302f, 0.782));
     if (z === 'underbed' || z === 'piggyback') {
       const pin = cos(a * 24 + y * 3);
       const col = z === 'underbed' ? 0x7b8195 : p.shirt;
@@ -251,7 +286,8 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       0.00462 * gauss((y - 0.16) * 12) +
       0.0034 * gauss((y - 0.273) * 13) +
       0.002 * gauss((y - 0.376) * 51);
-    return (naked ? 0.32 : 1) * folds * fold(a, y, 94 + 2 * sin(a * 3.5), (0.257 * p.seed) % 5);
+    const w = (naked ? 0.32 : 1) * folds * fold(a, y, 94 + 2 * sin(a * 3.5), (0.257 * p.seed) % 5);
+    return cut ? drape(cut, a, y, w) : w;
   };
   const at = tailor(f, rows, near, n, print, wrinkle, 99, (q, a, y) => {
     if (z === 'puffer' || z === 'brute') {
@@ -269,7 +305,19 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       const abs = gauss((y - 0.191) / 0.109);
       q[2] -= fr * (0.008 * sin(102 * y) * abs + 0.009 * chestLine) * gauss(a / 0.78);
     }
-    if (y < 0.136) {
+    if (cut) {
+      const tuck = ease((y - cut.length) / 0.054);
+      const belly = gauss((y - 0.196) / 0.14);
+      const slope = ease((y - 0.324) / 0.109);
+      q[2] -= cos(a) * space * (belly + 0.233);
+      q[1] -= 0.0093 * slope * gauss((abs(q[0]) - 0.165) / 0.062);
+      const edge = gauss((y - cut.length - 0.021) / 0.013);
+      q[0] += sin(a) * 0.009 * edge;
+      q[2] -= cos(a) * 0.007 * edge;
+      q[0] *= 0.768 + 0.232 * tuck;
+      q[2] *= 0.747 + 0.253 * tuck;
+      q[1] += (0.006 * cos(3 * a) + 0.004 * sin(a + p.seed)) * (1 - ease((y - 0.119) / 0.117));
+    } else if (y < 0.136) {
       // Tuck into the waistband with clearance for the twist between
       // pelvis and chest. The trouser shell remains the outer layer.
       const t = ease((0.136 - y) / 0.038);
@@ -278,7 +326,11 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     }
     return q;
   });
-  if (!naked) {
+  if (cut) {
+    collar(f, p, b, at, near);
+    outerwear(f, p, cut, at, near);
+    harness(f, p, b, at, near);
+  } else if (!naked) {
     collar(f, p, b, at, near);
     const dark = tint(c, 0.68),
       light = tint(c, 1.19);
@@ -344,60 +396,22 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       if (open || uniform || z === 'tinpot') {
         for (const s of [-1, 1])
           pouch(f, tint(c, 1.04), at, s * 0.176, s * 0.747, 0.233, 0.328, 0.011, near);
-        if (!p.infected) {
-          const name = at(0.457, 0.346, 0.011);
-          f.block(canvas(0x393932), name, [0.062, 0.019, 0.008], 0.0024);
-          letter(
-            f,
-            canvas(0xb3ab83),
-            'MB-' + (p.seed + 1),
-            add(name, [0, 0, -0.0042]),
-            [-1, 0, 0],
-            [0, 1, 0],
-            0.0097,
-            0.179,
-          );
-        }
       }
     }
-    if (uniform || (!p.infected && [0, 5].includes(p.seed))) {
-      for (const y of uniform ? [0.172, 0.219] : [0.21])
-        patch(
-          f,
-          canvas(0xb6ae8e),
-          at,
-          -PI,
-          PI,
-          y,
-          y + (uniform ? 0.024 : 0.01),
-          0.005,
-          near ? 48 : 13,
-          near ? 5 : 2,
-        );
-      if (uniform)
-        for (const s of [-1, 1])
-          patch(
-            f,
-            canvas(0xddd1a4),
-            at,
-            s * 0.51,
-            s * 0.782,
-            0.229,
-            0.429,
-            0.007,
-            5,
-            near ? 19 : 4,
-          );
+    if (uniform) {
+      for (const y of [0.172, 0.219])
+        patch(f, canvas(0xb6ae8e), at, -PI, PI, y, y + 0.024, 0.005, near ? 48 : 13, near ? 5 : 2);
+      for (const s of [-1, 1])
+        patch(f, canvas(0xddd1a4), at, s * 0.51, s * 0.782, 0.229, 0.429, 0.007, 5, near ? 19 : 4);
     }
-    if (!p.infected) harness(f, p, b, at, near);
   }
   if (p.infected) infectedVest(f, p, near, at);
   const weight: Weights = (x, y, z) => {
     if (y < 0.229) return [B.pelvis, 1 - ease((y - 0.105) / 0.124), 0, 0, 0];
-    if (y > 0.336 && abs(x) > b.shoulder * 0.57)
+    if (y > 0.301 && abs(x) > b.shoulder * 0.58)
       return [
         x > 0 ? B.armR : B.armL,
-        0.24 * ease((abs(x) - b.shoulder * 0.57) / 0.111) * ease((y - 0.336) / 0.078),
+        0.376 * ease((abs(x) - b.shoulder * 0.58) / 0.098) * ease((y - 0.301) / 0.086),
         -Math.sign(x) * b.shoulder,
         -SHOULDER,
         0,
@@ -405,122 +419,6 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     return null;
   };
   return [f.g, B.spine, weight];
-}
-
-function harness(f: Forge, p: Person, b: Frame, at: Ellipse, near: boolean) {
-  const straps = 0x38342c;
-  for (const s of [-1, 1]) {
-    const line = (u: number, v: number, h = 0) => {
-      const q = at(
-        (0.648 + 0.223 * u + 0.084 * sin(v * PI)) * s,
-        0.107 + v * 0.293,
-        0.0029 + 0.0071 * sin(v * PI) + h,
-      );
-      q[2] -= 0.0041 * sin(PI * u);
-      q[0] += 0.009 * u * s;
-      return q;
-    };
-    f.surface(
-      (u, v) => canvas(tint(straps, 0.91 + 0.26 * sin(u * 15.13))),
-      6,
-      near ? 28 : 8,
-      (u, v) => line(u, v),
-      { reverse: s > 0 },
-    );
-    const back = (u: number, v: number) => {
-      const q = line(u, 1);
-      const to: V = [s * (0.066 + 0.034 * u), 0.389, 0.119];
-      const at = mix(q, to, v);
-      at[1] += 0.071 * sin(PI * v);
-      return at;
-    };
-    f.surface((u, v) => canvas(tint(straps, 0.89 + 0.27 * sin(u * 15.1))), 6, near ? 17 : 4, back, {
-      reverse: s > 0,
-    });
-    if (near) {
-      for (const x of [0.04, 0.96]) {
-        seam(f, canvas(tint(straps, 1.61)), (v) => line(x, v, 0.0017), 25, 0.00174);
-        seam(f, canvas(tint(straps, 1.64)), (v) => back(x, v), 19, 0.0019);
-      }
-      const k = line(0.46, 0.444, 0.011);
-      f.block([0x242426, M.plastic], k, [0.039, 0.045, 0.013], 0.004);
-      f.block(canvas(0x544b3b), add(k, [0, 0.002, -0.008]), [0.023, 0.037, 0.006], 0.002);
-      f.block(gunmetal, add(k, [0, 0.004, -0.012]), [0.036, 0.006, 0.005], 0.0013);
-    }
-  }
-}
-function backpack(p: Person, b: Frame, near: boolean): Segment {
-  const f = new Forge();
-  const c = [0x743533, 0x323938, 0x394242, 0x69604e, 0x614939, 0x353b41, 0x42463e, 0x444243][
-    p.seed
-  ];
-  const size = p.seed === 0 ? 1.13 : p.seed === 3 ? 1.05 : 0.94;
-  const bag = tailor(
-    f,
-    [
-      [0.072, 0.08, 0.038, 0, 0.154, 0.58],
-      [0.089, 0.111, 0.069, 0, 0.157, 0.49],
-      [0.111, 0.121, 0.077, 0, 0.157, 0.53],
-      [0.193, 0.122, 0.078, 0, 0.158, 0.63],
-      [0.294, 0.116, 0.074, 0, 0.158, 0.59],
-      [0.347, 0.112, 0.073, 0, 0.149, 0.59],
-      [0.377, 0.102, 0.064, 0, 0.141, 0.68],
-      [0.398, 0.083, 0.058, 0, 0.135, 0.77],
-      [0.405, 0.057, 0.043, 0, 0.13, 0.74],
-    ],
-    near,
-    28,
-    (a, y, w) => fabric(p, c, a, y, w, y < 0.117 ? 0.35 : 0, M.canvas),
-    (a, y) => 0.00292 * fold(a, y, 76, 1),
-    64,
-    (q, a, y) => [q[0] * size, q[1], q[2] * size],
-  );
-  pouch(f, tint(c, 0.91), bag, PI - 1.036, PI + 1.036, 0.118, 0.294, 0.039, near);
-  if (near) {
-    for (const s of [-1, 1]) {
-      pouch(f, tint(c, 0.86), bag, s * 1.014, s * 1.942, 0.127, 0.262, 0.023, near);
-      for (const y of [0.198, 0.212, 0.277, 0.298]) {
-        seam(f, canvas(tint(c, 0.54)), (u) => bag(s * (1.381 + 0.782 * u), y, 0.026), 14, 0.006);
-      }
-      seam(f, zipper, (v) => bag(s * 1.941, lerp(0.242, 0.368, v), 0.0041), 11, 0.0021);
-      seam(
-        f,
-        weave(tint(c, 0.61)),
-        (v) => bag(s * 2.073, lerp(0.228, 0.366, v), 0.004),
-        10,
-        0.00571,
-      );
-      f.block(steel(0x696256), bag(s * 1.942, 0.265, 0.0091), [0.01, 0.021, 0.007], 0.0023);
-    }
-    const path = samplePath(
-      [
-        [-0.056, 0.388, 0.146],
-        [-0.043, 0.428, 0.151],
-        [0, 0.434, 0.154],
-        [0.046, 0.425, 0.151],
-        [0.052, 0.391, 0.146],
-      ],
-      3,
-    );
-    f.tube(canvas(0x302d28), path, 0.0087, 6);
-    f.block(canvas(0x2c302c), [0, 0.329, 0.238 * size], [0.108, 0.036, 0.012], 0.004);
-    letter(
-      f,
-      canvas(0xbba67e),
-      ['COURIER', 'NORTH', 'MED', 'WATCH', 'BAY', 'RESCUE', 'MT-7', 'FIELD'][p.seed],
-      [0, 0.329, 0.245 * size],
-      [1, 0, 0],
-      [0, 1, 0],
-      0.0127,
-      0.173,
-    );
-    if (p.seed === 2 || p.seed === 5) {
-      f.block(weave(0xb8aa8b), [0, 0.199, 0.283 * size], [0.061, 0.065, 0.009], 0.0021);
-      f.block(weave(medic), [0, 0.199, 0.29 * size], [0.015, 0.049, 0.005], 0.0013);
-      f.block(weave(medic), [0, 0.199, 0.291 * size], [0.049, 0.015, 0.006], 0.0013);
-    }
-  }
-  return [f.g, B.pack];
 }
 
 function neck(p: Person, b: Frame, near: boolean): Segment {
@@ -593,7 +491,7 @@ export function citizen(look: ChibiLook, near = true): Segment[] {
     ...trousers(p, b, near),
     ...sleeves(p, b, near),
   ];
-  if (!p.infected) parts.push(backpack(p, b, near));
+  if (!p.infected) parts.push(backpack(p, near));
   else parts.push(...distinctive(p, b, near));
   return parts;
 }

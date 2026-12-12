@@ -779,3 +779,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected fieldaid1, fieldaid2 and five side angles through the motion. Rerolled the trailing boot over its toe box, adjusted the wrists and corrected a crouched-start jump. 63,395 rig frames pass including interrupted and sloped revives across all eight survivors. Deepest measured support penetration reduced from 17.9 mm to 0.8 mm. The solve does not teleport the helper across the full interaction range, so the hands can stop short at longer distances.
 - fieldaid3 and fieldaid3C passed in Chromium with real teammates in each order of Sharp and Realistic. Checked the actual knee and head positions at mid-channel in the Realistic patient's client, the original poses in Sharp, and recovery to 30 HP. Typecheck, horde parity and chapter 1 draw order passed.
 
+
+## 16:51 UTC · Work clothes, movement and multiplayer silhouette
+
+- tailor9 revealed almost identical silhouettes in side, front and reverse views. Changed the shoulders to slope across the sleeve head and reduced the angular lapels. Built eight cuts in workwear.ts, including a courier jacket with reflective piping, marled fleece, pharmacy scrubs with a staff pass and a watch coat with quilted panels. Mapped the first-person cuffs to the same cloth. No change to roster or collision dimensions.
+- Compared 10–14 at player height and in a tight collar/arm study. Addressed a shadowed local name producing NaN vertices and an omitted material import, retested. Reduced the bright circular end caps, moved yoke straps outside the cloth, anchored the loose hood cords, ran webbing under the arms and built distinct packs on the existing load joint. Small intersections remain in extreme arm poses. The most detailed survivor is now roughly 107k triangles near and the largest distant version is 8.2k.
+- Typecheck, 774 models, 63,395 rig frames, 2,730 horde frames and chapter 1 order passed. wear13 two-client contact and revive passed in Chromium. Inspected first and third person in the same room. The facing teammate still looks rather upright when aiming. Next measure stance and locomotion.
+
