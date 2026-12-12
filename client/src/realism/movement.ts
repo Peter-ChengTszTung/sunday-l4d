@@ -5,6 +5,7 @@ import type { Care } from './care';
 import { grasp, type GripTarget } from './grasp';
 import { Hoist } from './hoist';
 import { Attention } from './attention';
+import { Jostle } from './jostle';
 import { Pursuit } from './pursuit';
 import { Footing } from './footing';
 import { Stride, stepLength, heelHeight } from './stride';
@@ -143,6 +144,7 @@ export class Movement {
   readonly floor = new Footing();
   readonly hoist?: Hoist;
   private readonly pursuit?: Pursuit;
+  readonly jostle?: Jostle;
   floating = 0;
   private stepClock?: Pace;
   private energy = 0;
@@ -182,11 +184,13 @@ export class Movement {
   ) {
     this.person = casting(look);
     if (look.zombie === 'brute') this.hoist = new Hoist();
+    if (look.zombie === 'walker') this.jostle = new Jostle();
     if (look.zombie === 'walker' && look.extra) this.pursuit = new Pursuit(look.extra);
     this.frame = frame(this.person);
     while (joints.length < BONES) joints.push(new GraphNode());
   }
   reset() {
+    this.jostle?.reset();
     this.floating = 0;
     this.braced = false;
     this.kneel = 0;
@@ -517,6 +521,8 @@ export class Movement {
       p.headZ * 0.28,
     );
     at(head, neck, 0, PIVOT - NECK, -0.017 - (ill ? 0.022 : 0.009) * ground);
+    if (this.dying || prone > 0.1) this.jostle?.reset();
+    else this.jostle?.settle(spine, neck, head);
     const face = this.expression;
     const lag = max(0, this.hitAge - 0.029);
     const whip =
@@ -925,6 +931,7 @@ export class Movement {
       if (carry) pole.set(-1, -0.773, -0.211);
       else pole.set(s * 0.523, -0.876, 0.217);
     }
+    this.jostle?.guide(end, n[B.spine].getLocalPosition(), s);
     twoLink(upper, lower, hand, arm, end, pole, size.upper, size.lower);
     if (help) {
       hand.setLocalRotation(help.q);

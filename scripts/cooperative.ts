@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { compareResources, type Resources } from './resource-probe';
 import type { CdpPage } from './cdp';
 import { B } from '../client/src/realism/skeleton';
-import { PSTATUS, WEAPONS } from '../shared/constants';
+import { PLAYER, PSTATUS, WEAPONS, ZSTATE } from '../shared/constants';
 
 type Capture = (id: string, pose: unknown, page: CdpPage) => Promise<void>;
 export class Player {
@@ -151,6 +151,7 @@ export async function cooperative(
   assert.notEqual(ids[0], ids[1]);
   console.log('Two players connected', ids);
   await a.call("await t.clear('all');await t.freeze(true)");
+  if (stage === 'contact') return contact(a, b);
   if (stage === 'radio') return (await import('./radio')).radio(a, b);
   if (stage === 'carry') return (await import('./hand-off')).handOff(a, b);
   if (stage) return (await import('./ward')).ward(a, b, stage);
@@ -447,4 +448,44 @@ async function personalSpace(a: Player, b: Player) {
     assert(Math.abs(aimed.other[1] - free.other[1]) < 0.001);
   }
   console.log('Personal space', free, guard, aimed, back);
+}
+
+// Compare how the same skeletal constraint reads looking straight at
+// the oncoming walker and from a teammate's side view. Only this shot
+// sequence drives the state of the already spawned actor on the client.
+async function contact(a: Player, b: Player) {
+  const both = [a, b];
+  await Promise.all(
+    both.map((p) =>
+      p.call(`await t.god(true);await t.tp('${p === a ? '29,29' : '30.98,28.65'}');
+  await frames(18);
+  Object.assign(m,{yaw:${p === a ? 0 : 1.56},pitch:${p === a ? -0.029 : -0.188}});g.give(0);`),
+    ),
+  );
+  await a.call("await t.spawn('walker','29,28.53',{frozen:true})");
+  await Promise.all(both.map((p) => p.until('g.zeds.size===1', 'close actor')));
+  await Promise.all(both.map((p) => p.call('await frames(31);q.frozen=true;')));
+  for (const [k, key] of ['reach', 'brush', 'recover'].entries()) {
+    const distances = await Promise.all(
+      both.map(async (p) => {
+        const distance = await p.call<number>(`
+       const z=[...g.zeds.values()][0],c=z.chibi;
+       for(let i=0;i<${[8, 11, 24][k]};i++){
+         z.st=${ZSTATE.ATTACK};z.ry=z.tr=Math.PI;q.step(1/60);
+       }
+       await frames(2);
+       if(g.presentation==='classic')return -1;
+       const pivot=c.root.getWorldTransform().transformPoint(c.head.getLocalPosition());
+       const target=${p === a ? 'm' : 'peer()'};
+       return Math.hypot(pivot.x-target.x,pivot.y-(target.gy??target.y)-${PLAYER.eye},pivot.z-target.z);
+      `);
+        await p.shot(key);
+        return distance;
+      }),
+    );
+    console.log(key, distances);
+    for (const d of distances) assert(d === -1 || d > 0.31);
+    if (distances.every((d) => d > 0))
+      assert(Math.abs(distances[0] - distances[1]) < 0.036, 'contact posture diverged');
+  }
 }

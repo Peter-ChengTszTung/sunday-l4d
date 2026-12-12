@@ -63,6 +63,7 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
     const start=q.events.length;
     const xz=[m.x,m.z];
     let previous=-1;
+    const pos=g.camera.getPosition().clone();
     const began=performance.now();
     let last=began;
     ${cmd}
@@ -76,6 +77,18 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
           emit('draws',s.drawCalls.total);emit('primitives',f.primitives);
           emit('update',f.updateTime);emit('render',f.renderTime);
           emit('cpu',f.updateTime+f.renderTime);
+          if(${JSON.stringify(name)}==='crowd' && g.presentation==='realistic') {
+            const eye=g.camera.getPosition();
+            let min=Infinity;
+            for(const z of g.zeds.values()){
+              if(z.type || (z.x-eye.x)**2+(z.z-eye.z)**2>3)continue;
+              const c=z.chibi;
+              c.root.getWorldTransform().transformPoint(c.head.getLocalPosition(),pos);
+              min=Math.min(min,eye.distance(pos));
+            }
+            emit('closest',min);
+            emit('interior',+(min<.227));
+          }
           emit('population',g.zeds.size);emit('bodies',g.horde?.bodies||0);
           emit('far',g.horde?.far||0);emit('hordeTris',g.horde?.tris);
           emit('casterTris',g.horde?.casters??g.horde?.tris);
@@ -103,7 +116,7 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
     for(const [key,values] of Object.entries(data)){
       values.sort((a,b)=>a-b);
       const pick=q=>values[Math.ceil(q*values.length)-1];
-      summary[key]={mean:values.reduce((a,b)=>a+b,0)/values.length,median:pick(.5),p95:pick(.95),p99:pick(.99),peak:pick(1),count:values.length};
+      summary[key]={min:values[0],mean:values.reduce((a,b)=>a+b,0)/values.length,median:pick(.5),p95:pick(.95),p99:pick(.99),peak:pick(1),count:values.length};
     }
     return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
   `);

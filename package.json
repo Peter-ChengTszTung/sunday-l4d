@@ -35,6 +35,7 @@
     "check:wheel": "tsx scripts/check-wheel.ts",
     "check:hoist": "tsx scripts/check-hoist.ts",
     "check:bedsheet": "tsx scripts/check-bedsheet.ts",
+    "check:jostle": "tsx scripts/check-jostle.ts",
     "check:pursuit": "tsx scripts/check-pursuit.ts",
     "check:stride": "tsx scripts/check-stride.ts",
     "check:stains": "tsx scripts/check-stains.ts",

@@ -1142,6 +1142,19 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
             z.ry,
             ZTYPES[z.type].scale,
           );
+          const space = z.chibi.motion?.jostle;
+          if (space) {
+            space.begin(z.chibi.root);
+            space.consider(cam.x, cam.y, cam.z);
+            for (const mate of this.mates.values())
+              if (mate.st === PSTATE.ALIVE) {
+                space.consider(
+                  mate.x,
+                  mate.y + (mate.anim & ANIM.CROUCH ? PLAYER.crouchEye : PLAYER.eye),
+                  mate.z,
+                );
+              }
+          }
           z.chibi.animate(zombiePose(z), time, z.idleT, z.aux);
           z.idleT = 0;
         }

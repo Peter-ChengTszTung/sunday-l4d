@@ -1070,3 +1070,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - `npm run check:cull` validated every enhanced table at 150 eyes per map, including instanced parts, architectural panels and 2,052 extra rays aimed through fake doors. 83,402,273 rays in the general sweep (49,840,233 instanced), no hidden surfaces in sight. All eight lobby starts and spawns used baked data. As in Classic, off-route jumps can require a local sweep.
 - `npm run check:cull -- --classic` runs the same camera audit against the original Classic world including its ink geometry. The check now specifically reports Classic geometry drift instead of advising regeneration of unrelated files.
 
+
+## 21:20 UTC · Keep close infected outside the eye
+
+- Found the inside of a walker's head visible in an actual crowd capture. Added torso deflection around the hip pivot, preserved neck length and guided grasp contact toward the near shoulder using the nearest visible survivor or teammate position. The inputs affect presentation joints only. No change to root motion, floor contact, damage, hit volumes, camera, server or Classic.
+- `check:jostle` compared 33,696 animated pairs over six walkers, six approach angles and 30/60/144 Hz. Minimum eye-to-head pivot separation 0.154 → 0.366 m. The feet, knees, pelvis and root agreed exactly and the complete pose was identical outside contact range. Rig, pursuit, carriage, footing and TypeScript passed.
+- In `contact1` the first camera check incorrectly used the original teleport position. The game naturally separated the player and walker by 0.203 m. Rechecked using actual positions (`contact2`, `contact3`, `contact3C`). A staged attack on a real server actor measured 0.382 m from each perspective. Inspected both. Live high-density benchmark `paceT3hd` had no frames within 0.227 m of a walker head pivot. A pivot test is a proxy, not a proof of every vertex clearing the camera.
+
