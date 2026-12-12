@@ -144,4 +144,6 @@ export default {
   DOCKSIDE: '碼頭',
   'CITY WASTE': '市政清潔',
   'MUNICIPAL SERVICES': '市政服務',
+  'NO SLEEPING': '請勿睡在',
+  'ON THE SOFAS': '沙發上',
 };

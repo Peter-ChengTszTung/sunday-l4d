@@ -440,6 +440,17 @@ export function press() {
   for (let j = 36; j <= 39; j++) cell(j, canteen);
   for (let j = 40; j < 44; j++) cell(j, cargo);
   cell(inkplate.collection, collection);
+  cell(inkplate.rule, (p) => {
+    p.fill('#ddcfad');
+    const c = p.g;
+    c.strokeStyle = '#542f1e';
+    c.lineWidth = 3;
+    c.strokeRect(9, 11, 222, 219);
+    p.text('NO SLEEPING', red, 119, 76, 51, 197, 'center', 'sans-serif', 900);
+    p.text('ON THE SOFAS', dark, 118, 129, 42, 198, 'center', 'sans-serif', 800);
+    for (let j = 0; j < 3; j++)
+      p.line(red, 4, [32 + 4 * j, 171 + j * 11], [117, 169 + j * 11], [213 - 7 * j, 166 + j * 9]);
+  });
   cell(inkplate.feature, feature);
   cell(inkplate.address, (p) => {
     p.fill('#e8dfc7');

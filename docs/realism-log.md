@@ -300,3 +300,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Built linked coach seats, hospital and station chairs and 101 two-level cinema row segments with folding seats, cup holders and scattered popcorn. Replaced a generic 36-metre retail counter in Screen 2 with a stage, scalloped velvet wings, speakers and the original translated film title on a curved projection. The second auditorium has a dead screen. Added worn fan-pattern broadloom, acoustic fabric, sconces and aisle lights. No changes to the map, signs needed to navigate or director logic.
 - Compared cinema-0 to cinema-1, then removed hall fluorescents, adjusted dark seat fill with reflected screen light, fixed mall banner and queue placement, and inspected cinema-2/3/4 and film-chinese. Clear screen from the aisle and at the stage. Cinema-4 at 1440 × 810 over 15 views of 44 frames sampled 59.87–60.20 fps and 6.28–10.4 ms GPU. Passed geometry (447), zh-Hant, typecheck, light-grid and chapter 2 depth-order checks. Wide row spacing remains inherent to the original map.
 
+
+## 08:31 UTC · Chapel, promenade and driver’s lounge
+
+- Replaced the remaining benches with slatted, cast and tubular designs, pews with hymn racks, a hospital transit chair, changing room benches and upholstered high backs. Modelled the drivers’ triple-underlined notice in both languages. Kept one notice after the first comparison showed four identical messages and gave the remaining seats different signs of use.
+- Inspected chairs-1 and hall-1/2, including the wheelchair at the sky bridge, and hall-zh. Corrected wall-side review cameras at the bus stop and the pier. Typecheck, 457-model audit and translation checks passed. The bus interior is too dark and parts of the pier store are still generic.
+

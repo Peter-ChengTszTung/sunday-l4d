@@ -32,6 +32,7 @@ import { yardwood, logs } from './sawmill';
 import { marina, rentals, boatRide } from './watercraft';
 import { rows, banks, corn, cornBag } from './seating';
 import { projection, proscenium } from './cinema';
+import { concourse, seats, chairs } from './concourse';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -42,6 +43,7 @@ export function setPiece(p: Placement) {
     camp(p) ||
     cabin(p) ||
     holiday(p) ||
+    concourse(p) ||
     outcrop(p) ||
     thicket(p) ||
     refuse(p) ||
@@ -77,6 +79,19 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...chairs, ...seats].map((b, i) =>
+    view(
+      b,
+      [
+        0x354a62, 0x906043, 0x887342, 0x986642, 0x678683, 0xcf8c48, 0xaf5548, 0x976950, 0xc78f50,
+        0x896347,
+      ][i],
+      3.567,
+      0.513,
+      0.563,
+      0.187,
+    ),
+  ),
   ...softwalls.map((b) => view(b, 0x5e3840, 4.5, 1.89, 0.251, 0.043)),
   view(proscenium, 0x8e3930, 22, 1.972, 0.171, 0.051),
   ...[...rows, corn, cornBag].map((b, i) =>
