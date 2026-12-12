@@ -1,0 +1,154 @@
+// Dev-only. Save review frames from actual engine cameras with the chapter/step,
+// projection and physical framebuffer dimensions needed to compare later builds.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { launchChromium } from './cdp';
+import { CHAPTERS } from '../shared/chapters';
+
+const [name, ...args] = process.argv.slice(2);
+function key(n: string) {
+  if (!/^[a-zA-Z0-9_-]+$/.test(n)) throw Error('Name the review with letters, digits or dashes');
+  return n;
+}
+const opt = (k: string, d = '') =>
+  args.find((a) => a.startsWith('--' + k + '='))?.slice(k.length + 3) ?? d;
+const numbers = (k: string, d: string) => opt(k, d).split(',').map(Number);
+const width = Number(opt('width', '1440'));
+const height = Number(opt('height', String(Math.round((width * 9) / 16))));
+const dir = join('docs/reviews/realism', key(name));
+const compare = opt('compare');
+mkdirSync(dir, { recursive: true });
+const url = 'http://127.0.0.1:' + (process.env.PORT || 3000);
+const page = await launchChromium(width, height, !args.includes('--software'));
+const shots: Record<string, unknown> = {};
+const base = compare
+  ? JSON.parse(readFileSync(join(dir, '..', key(compare), 'shots.json'), 'utf-8'))
+  : null;
+const frames = Number(opt('frames', '0'));
+const repeat = args.includes('--repeat');
+const hash = (png: Buffer) => createHash('sha256').update(png).digest('hex');
+const next = (count: number) =>
+  page.eval(
+    `new Promise(done=>{ let n=${count}; function wait(){ if(--n>0) engine.once('frameend',wait); else done(true); } engine.once('frameend',wait)})`,
+  );
+async function enter(path: string, ready: string) {
+  const sep = path.includes('?') ? '&' : '?';
+  await page.goto(url + path + sep + opt('query'));
+  await page.eval(`(async()=>{
+ for(let n=0;n<600;n++) {
+  if(window.engine && (${ready}))return;
+  if(errors.length)throw Error(errors.join(' '));
+  await new Promise(r=>setTimeout(r,50));
+ }throw Error('Load timeout '+location.href)
+ })()`);
+}
+async function capture(id: string, pose: unknown) {
+  if (base) assert.deepEqual(pose, base[id]?.pose, 'Changed camera ' + id);
+  const perf = frames
+    ? await page.eval(`new Promise(done=>{
+   const p=engine.graphicsDevice.gpuProfiler;
+   if(p)p.enabled=true;
+   let last, skip=30;
+   const ms=[],draws=[],gpu=[],cpu=[];
+   function tick(){
+     const t=performance.now();
+     if(skip--<=0){
+       ms.push(t-last);draws.push(engine.stats.drawCalls.total);cpu.push(engine.stats.frame.renderTime);
+       if(Number.isFinite(p?.frameTime))gpu.push(p.frameTime);
+     }
+     last=t;
+     if(ms.length<${frames})return;
+     engine.off('frameend',tick);
+     if(p)p.enabled=false;
+     const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+     const percentile=q=>ms.slice().sort((a,b)=>a-b)[Math.ceil(q*ms.length)-1];
+     done({frames:ms.length,mean:avg(ms),p95:percentile(.95),p99:percentile(.99),fps:1000/avg(ms),draws:avg(draws),gpu:avg(gpu),cpu:avg(cpu)});
+   }engine.on('frameend',tick);
+ })`)
+    : undefined;
+  const info = await page.eval(`(()=>{
+ const d=engine.graphicsDevice,gl=d.canvas.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
+ const failed=programs.filter(p=>gl.isProgram(p)&&!gl.getProgramParameter(p,gl.LINK_STATUS));
+ if(gl.isContextLost()||failed.length||errors.length)throw Error([...errors,...failed.map(p=>gl.getProgramInfoLog(p))].join(' ').slice(0,12000));
+ return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),browser:navigator.userAgent,version:engineInfo.version,width:d.width,height:d.height,draws:engine.stats.drawCalls.total,vram:d._vram};
+ })()`);
+  const png = await page.screenshot();
+  writeFileSync(join(dir, id + '.png'), png);
+  const sha = hash(png);
+  const identical = repeat ? sha === hash(await page.screenshot()) : undefined;
+  shots[id] = { pose, perf, info, sha, identical };
+  writeFileSync(join(dir, 'shots.json'), JSON.stringify(shots, null, 2) + '\n');
+  console.log(id, identical === false ? 'CHANGED' : '', perf ?? '');
+}
+try {
+  await page.init(`
+ window.errors=[]; window.programs=[];
+ const report=(...a)=>{errors.push(a.join(' '))};
+ const oldError=console.error;
+ console.error=(...args)=>{report(...args);oldError(...args)};
+ addEventListener('error',e=>report(e.message,e.error?.stack));
+ addEventListener('unhandledrejection',e=>report(e.reason?.stack||e.reason));
+ const p=WebGL2RenderingContext.prototype,link=p.linkProgram;
+ p.linkProgram=function(program){link.call(this,program);programs.push(program)};
+ const sym=Symbol.for('playcanvas.inspector'), prev=window[sym];
+ window[sym]={register(app,info){
+ window.engine=app; window.engineInfo=info;
+ if(location.pathname.startsWith('/tools/'))app.timeScale=0;
+ prev?.register?.(app,info)
+ },unregister(app){ prev?.unregister?.(app)}};
+ if(location.pathname.startsWith('/tools/')){
+ let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
+ }
+ `);
+  if (args.includes('--game')) {
+    await enter('/?debug&calm&god&ch=' + Number(opt('chapter', '0')), 'window.__game');
+    await capture('lobby', null);
+    await page.eval(
+      `document.getElementById('priv').checked=true; document.getElementById('play').click()`,
+    );
+    await page.eval(
+      `(async()=>{for(let i=0;i<400;i++){if(__game.state().inGame)return;await new Promise(r=>setTimeout(r,50))}throw Error(errors.join(' ')||'Room timeout')})()`,
+    );
+    await next(12);
+    await capture('start', null);
+    await page.eval(
+      `document.getElementById('stats')?.style.setProperty('display','none','important')`,
+    );
+    await next(390);
+    await capture('live', null);
+  } else if (opt('items')) {
+    await enter('/tools/guide.html', 'window.__guide');
+    for (const id of opt('items').split(',')) {
+      key(id);
+      await page.eval(
+        `__guide.select(__guide.items.find(it=>it.key===${JSON.stringify(id)})); Object.assign(__guide.view,{spin:false,yaw:${Number(opt('yaw', '0.48'))}${opt('dist') ? ',dist:' + Number(opt('dist')) : ''}})`,
+      );
+      await next(5);
+      await capture(id, await page.eval('({...__guide.view})'));
+    }
+  } else {
+    const chapters = numbers('chapters', CHAPTERS.map((c) => c.index).join(','));
+    await enter('/tools/level.html?ch=' + chapters[0], 'window.__level');
+    for (const ch of chapters) {
+      if (ch !== chapters[0]) await page.eval('__level.load(' + ch + ')');
+      await page.eval(
+        '__level.set({ui:false,markers:false,torch:' + args.includes('--torch') + '})',
+      );
+      const all = await page.eval<{ index: number; name: string }[]>('__level.shots()');
+      const indices = numbers('shots', all.map((s) => s.index).join(','));
+      for (const i of indices) {
+        if (!all[i]) continue;
+        await page.eval(`__level.shot(${i},${args.includes('--high')})`);
+        if (opt('pose')) await page.eval(`__level.goto(...${JSON.stringify(numbers('pose', ''))})`);
+        const pose = await page.eval(
+          `({...__level.pose(),step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
+        );
+        await capture(CHAPTERS[ch]?.id + '-' + i, pose);
+      }
+    }
+  }
+} finally {
+  await page.close();
+}
