@@ -313,3 +313,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Kept the unusual walkable 12 × 8 m room behind Bertha’s hood at the dock. Built a Guard conversion with the story signage, both original openings, radiator shutters, the front connection and a fitted interior bank of twelve instruments. It remains wider than the mountain locomotive because of the gameplay footprint.
 - Reviewed train-1/2, rail-0/1/2 and wide-0, including the cab interior and both flanks. Corrected four folded cable faces and reduced the carriage at distance to 8,448 triangles. Rail-2 sampled 59.68–60.18 fps at 1440 × 810, 5.4–7.1 ms GPU across fifteen views. Typecheck, 463 procedural entries and chapter 3 depth ordering passed.
 
+
+## 08:46 UTC · Ballast, curves and switch points
+
+- Routed all rail decos through instanced track stock with a bright extruded rail head, oxidised I web, clips, spikes, darkened sleeper fractures, an irregular verge and a granular bed. The first near mesh spent 19,542 triangles per three sleepers. A five-face angular stone generator brought that down to 2,445, with 60 at distance plus the rails.
+- Compared permanent-1/2 at grade, above the city and at the level crossing. The original switching yard fanned four independent straight pairs out of the same point. Solved a common approach and swept four connections to the authored sidings. Connected the dark ride’s right angles with tangent arcs. Reviewed permanent-3 and haul-0, corrected the last metre into shutter 35. Junction checks sampled 59.92–60.47 fps, 5.5–6.3 ms GPU. One camera landed inside Tanker 13 and is excluded. Typecheck and 470 model entries passed.
+

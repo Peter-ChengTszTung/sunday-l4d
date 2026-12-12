@@ -525,7 +525,7 @@ export function buildWorld(L: Level): World {
 
   const stock = new Stock();
   buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
-  const ground = buildGround(ctx, batchFor); // ground textures, curbs, lane paint, water
+  const ground = buildGround(ctx, batchFor, stock); // ground textures, curbs, lane paint, water
   if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
   const sideDoors = buildSideDoors(ctx, stock); // burst-room doors and their look-alikes
 

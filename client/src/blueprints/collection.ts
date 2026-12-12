@@ -35,6 +35,7 @@ import { projection, proscenium } from './cinema';
 import { concourse, seats, chairs } from './concourse';
 import { switchers, locomotive } from './hillline';
 import { carriage, panelWall } from './guardcar';
+import { rails, sleepers, elbow } from './track';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -82,6 +83,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[elbow(5, true), elbow(10, true), elbow(10)].map((b) =>
+    view(b, 0x704b38, 13, 0.06, 1.09, 0.65),
+  ),
+  view(rails, 0x69513e, 3.11, 0.081, 0.58, 0.42),
+  ...sleepers.map((s) => view(s, 0x624f3a, 4, 0.032, 1.13, 0.574)),
   view(carriage, 0x9b3233, 19, 1.734, -0.57, 0.13),
   view(panelWall, 0x576755, 5.4, 1.452, 0.364, 0.052),
   ...switchers.map((b, i) =>

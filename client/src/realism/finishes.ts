@@ -265,6 +265,16 @@ export const finishes = /* glsl */ `
         slope+=vec2(.19,.68)*(fiber.ga-.5);
         strength=.57+1.05*bark;
         rough=.69+.19*bark;
+      }else if(tag==${M.ballast}.){
+        // Continuous over the joints between three-tie sections.
+        vec2 at=vW.xz*.166+vBind.y*.127;
+        vec4 a=texture2D(uLoam,at);
+        vec4 b=texture2D(uLoam,mat2(.976,-1.428,1.428,.976)*at);
+        float raised=max(a.g,b.g*.83);
+        float oil=1.-smoothstep(.031,.251,abs(abs(vBind.x)-.721));
+        dye*=(.423+.937*raised+.67*(grit.a-.39))*(1.-.293*oil);
+        slope+=(a.ab-.5)+.64*(b.ab-.5);
+        rough=.841;strength=1.33;
       }else if(tag==${M.rail}.||tag==${M.marine}.||tag==${M.bulk}.){
         // Stoved enamel. Filament corrosion grows under a moist topcoat.
         // Broader scabs expose the primer, then the dark core of each pit.

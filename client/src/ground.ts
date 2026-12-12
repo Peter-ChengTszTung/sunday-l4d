@@ -21,6 +21,8 @@ import {
   type V3,
 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
+import type { Stock } from './realism/stock';
+import { permanentWay, connectedRails, turn } from './blueprints/track';
 import { M as Finish } from './realism/forge';
 import { surfaceShader } from './realism/lighting';
 import { waterFragment } from './realism/tide';
@@ -129,7 +131,11 @@ const waterVS = /* glsl */ `
     w.y+=smoothstep(.03,.66,vShelf)*(.055*swell+.018*chop);
     vW=w.xyz; gl_Position=matrix_viewProjection*w;
   }`;
-export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch): Ground {
+export function buildGround(
+  ctx: Ctx,
+  batchFor: (x: number, z: number) => Batch,
+  stock: Stock,
+): Ground {
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
@@ -1346,11 +1352,8 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   }
 
   // ------------------------------------------------- railway track
-  // Two rails on sleepers along every 'rail' deco, in the prop batches of the chunks it crosses.
+  // Three-tie units share instanced profiles along every rail deco.
   {
-    const unit = box(),
-      GAUGE = 1.44,
-      STEP = 0.7;
     // No sleeper lies over floor lettering or an arrow (they are paint on the ballast between the rails): [x, z, cos, sin, half width, half height] in metres.
     const paint: number[][] = [];
     for (const a of def.arrows) paint.push([a.x * T, a.z * T, 1, 0, 1.5 * T, 1.5 * T, a.y]);
@@ -1377,8 +1380,8 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
     const railCaps = def.decos.some((d) => d.kind === 'rail')
       ? wallCaps(def, closedStoreys(ctx).S)
       : new Float32Array(0);
-    for (const d of def.decos) {
-      if (d.kind !== 'rail' || d.x1 === undefined || d.z1 === undefined) continue;
+    for (const d of connectedRails(def.decos)) {
+      if (d.bend) turn(stock, d.bend, d.y);
       const dx = d.x1 - d.x,
         dz = d.z1 - d.z,
         len = Math.hypot(dx, dz);
@@ -1400,30 +1403,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         if (!isIndoor(f) || tx < 0 || tz < 0 || tx >= def.W || tz >= def.H) return true;
         return ceilingUnder(railCaps[lv * WH + tz * def.W + tx]) >= CEIL_H - 0.01;
       };
-      // Sleepers: 2.4 m x 0.25 m, every 0.7 m.
-      for (let i = 0, n = Math.floor(len / STEP); i <= n; i++) {
-        const x = d.x + ux * (i + 0.5) * (len / (n + 1)),
-          z = d.z + uz * (i + 0.5) * (len / (n + 1));
-        if (dry(x, z) && !painted(x, z, d.y))
-          batchFor(x, z).raw(
-            make(unit, 0x4a3a34, trs(x, d.y + 0.03, z, 0, yaw, 0, 2.4, 0.06, 0.25)),
-          );
-      }
-      // Rails: 0.08 m x 0.12 m steel with a worn bright top, in pieces of a tile's length (so each lands in its own chunk,
-      // and the track stops within a tile of where it may not go).
-      for (let i = 0, n = Math.max(1, Math.ceil(len / 2)); i < n; i++) {
-        const sl = len / n,
-          x = d.x + ux * (i + 0.5) * sl,
-          z = d.z + uz * (i + 0.5) * sl;
-        if (!dry(x, z)) continue;
-        for (const s of [-GAUGE / 2, GAUGE / 2]) {
-          const rx = x + uz * s,
-            rz = z - ux * s,
-            b = batchFor(x, z);
-          b.raw(make(unit, 0x6a6478, trs(rx, d.y + 0.12, rz, 0, yaw, 0, 0.08, 0.12, sl)));
-          b.raw(make(unit, 0xb8b0c4, trs(rx, d.y + 0.183, rz, 0, yaw, 0, 0.05, 0.01, sl)));
-        }
-      }
+      permanentWay(stock, d.x, d.y, d.z, len, yaw, dry, painted);
     }
   }
 
