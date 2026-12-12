@@ -518,3 +518,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared the same eight below, side and overhead cameras in news0/news1 and checked larry in the studio. Added folded purlins at the points where the hull rests on the torn opening. Added crumpled ducting and checked again in news2 with the player flashlight (58.7–60.6 fps in 24-frame samples).
 - TypeScript, 745 model checks and 4,207 cross-map prop placements passed. The overhead shards reach into the second broken bay. The rigid geometry below 1.94 m stays inside the collision footprint.
 
+
+## 12:30 UTC · The final sleep campaign
+
+- Replaced the sticker-like Snoozle roundel with a deterministic landscape poster. Paired a moonlit hillside and layered fleece with printing seams, edge runoff and bilingual graffiti. Fitted all 11 signs with working-light and service frames. Rebuilt Forty Winks with a double crescent and swept phosphor strokes. Power still comes from ROAD BLOCKER.
+- Added --step to the named-camera runner for matching positions on opposite sides of a quest. Compared posts0, nightlight0, hoarding1/2, sleepzh, sleep2zh/3zh and winks1/2. Opened counters in the Traditional Chinese warning after the first spray pass obscured them. Corrected foreshortening at sharp bends on the motel text. Confirmed power transition in the day scene from the same camera.
+- 4,218 metered placements passed. Typecheck and i18n passed. Reused the script translation 夢泉 to align new decals with established Dreamwell copy.
+

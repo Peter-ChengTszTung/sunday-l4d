@@ -72,9 +72,11 @@ import { fieldKitchen, cookhouse } from './cookhouse';
 import { roadside, wayPosts, supports, viewers } from './curb';
 import { girderSet, roofKit } from './girders';
 import { airlift, crash } from './airlift';
+import { advertising, hoardings } from './marquee';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    advertising(p) ||
     crash(p) ||
     roadside(p) ||
     cookhouse(p) ||
@@ -143,6 +145,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...hoardings.map((b, i) => view(b, 0x766958, i === 0 ? 9 : 15.2, 2.596, -2.59, 0.24)),
   view(airlift, 0xb43e28, 18.45, 6.324, 1.055, 0.073),
   ...[...girderSet, ...roofKit].map((b) => view(b, 0x675951, 5.87, 0.64, 0.52, 0.43)),
   view(viewers, 0x366c65, 3.731, 0.985, 2.786, 0.166),

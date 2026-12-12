@@ -38,9 +38,10 @@ import { supplies } from './realism/supplies';
 import { archiveModel } from './realism/archive';
 import { snorerAsleepGeo } from './chibi';
 import { noteModel, signal } from './pickups';
-import { drawMoonSign, drawPropLook, drawStoryTrail, type LookKit } from './proplooks';
+import { motelLight } from './blueprints/marquee';
+import { drawPropLook, drawStoryTrail, type LookKit } from './proplooks';
 import { drawShell } from './shells';
-import { SNOOZLE } from './trapgfx';
+import { campaignPrint } from './realism/outdoor';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
 import { type Ctx, type Storeys, CHUNK, nightOf, storeysOf, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
@@ -227,194 +228,6 @@ const prism: Geo = (() => {
 const SIGN_PX = 128,
   SIGN_W = 1024;
 const hex = (c: number): string => '#' + c.toString(16).padStart(6, '0');
-
-/**
- * A billboard's face, `fw` x `fh` m: Snoozle the sheep asleep on a night-sky roundel (the nightlight's sheep head on:
- * a wool cloud, a lilac face with closed eyes, pink cheeks, drooping ears; trapgfx.ts `sheepGeo`), "zZ" drifting off
- * him, the slogan beside him in two lines and a pink band along the foot.
- */
-function snoozlePaint(fw: number, fh: number): SignPaint {
-  return (c, pw, ph) => {
-    const INK = '#2b2540',
-      wool = hex(SNOOZLE.wool),
-      face = hex(SNOOZLE.face);
-    c.fillStyle = '#fff1e0';
-    c.fillRect(-1, -1, pw + 2, ph + 2);
-    // (The picture in metres, the origin at the face's top left corner; the lettering after it in pixels again.)
-    const px = pw / fw;
-    c.save();
-    c.scale(px, ph / fh);
-    c.lineJoin = c.lineCap = 'round';
-    const band = Math.min(0.6, fh * 0.22);
-    c.fillStyle = '#ff8fc8';
-    c.fillRect(-0.1, fh - band, fw + 0.2, band + 0.1);
-    c.fillStyle = INK;
-    c.fillRect(-0.1, fh - band - 0.02, fw + 0.2, 0.04);
-    const R = Math.min(1.0, (fh - band) / 2 - 0.08, fw / 2 - 0.1),
-      sx = Math.min(R + 0.2, fw / 2),
-      sy = (fh - band) / 2,
-      u = R / 1.0;
-    const blob = (x: number, y: number, rx: number, ry: number, rot = 0) => {
-      c.beginPath();
-      c.ellipse(sx + x * u, sy + y * u, rx * u, ry * u, rot, 0, Math.PI * 2);
-    };
-    // The roundel: night sky, a few stars.
-    blob(0, 0, 1, 1);
-    c.fillStyle = '#6a4fa8';
-    c.fill();
-    c.lineWidth = 0.05 * u;
-    c.strokeStyle = INK;
-    c.stroke();
-    c.fillStyle = '#ffe066';
-    for (const [x, y, r] of [
-      [-0.72, -0.5, 0.05],
-      [0.62, -0.66, 0.04],
-      [0.8, 0.3, 0.035],
-      [-0.82, 0.22, 0.03],
-      [0.2, -0.86, 0.03],
-    ]) {
-      blob(x, y, r, r);
-      c.fill();
-    }
-    // Wool: one cloud (every disc's edge inked first, then every disc filled, so the ink is round the lot).
-    const cloud: [number, number, number][] = [[0, 0, 0.52]];
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
-      cloud.push([Math.cos(a) * 0.46, Math.sin(a) * 0.4, 0.34]);
-    }
-    c.lineWidth = 0.09 * u;
-    for (const [x, y, r] of cloud) {
-      blob(x, y, r, r);
-      c.stroke();
-    }
-    c.fillStyle = wool;
-    for (const [x, y, r] of cloud) {
-      blob(x, y, r, r);
-      c.fill();
-    }
-    // Ears, the face, a tuft of wool over its brow.
-    c.lineWidth = 0.045 * u;
-    c.fillStyle = face;
-    for (const s of [-1, 1]) {
-      blob(s * 0.47, 0.14, 0.2, 0.09, s * 0.5);
-      c.fill();
-      c.stroke();
-    }
-    blob(0, 0.14, 0.37, 0.31);
-    c.fill();
-    c.stroke();
-    c.fillStyle = wool;
-    blob(0, -0.2, 0.2, 0.15);
-    c.fill();
-    c.stroke();
-    // Closed eyes (a little smile-shaped arc each), cheeks.
-    c.lineWidth = 0.04 * u;
-    for (const s of [-1, 1]) {
-      c.beginPath();
-      c.arc(sx + s * 0.16 * u, sy + 0.1 * u, 0.085 * u, 0.15 * Math.PI, 0.85 * Math.PI);
-      c.stroke();
-    }
-    c.fillStyle = hex(SNOOZLE.pink);
-    for (const s of [-1, 1]) {
-      blob(s * 0.25, 0.27, 0.06, 0.045);
-      c.fill();
-    }
-    c.restore();
-    // "zZ", then the slogan (broken at its comma) in what is left of the board.
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    const x0 = (sx + R + 0.15) * px,
-      room = pw - x0 - 0.25 * px;
-    if (room < 1.2 * px) return;
-    c.fillStyle = '#8f61bd';
-    c.font = `900 ${0.42 * u * px}px ${SIGN_FONT}`;
-    c.save();
-    c.translate(x0 + 0.3 * u * px, (sy - R * 0.72) * px);
-    c.rotate(-0.16);
-    c.fillText(tr('zZ'), 0, 0);
-    c.restore();
-    const lines = tr('SLEEP TIGHT, MALLOW BAY!')
-      .split(/(?<=[,，])\s*/)
-      .filter(Boolean)
-      .slice(0, 2);
-    let size = Math.min(0.5, (fh - band) * 0.2) * px;
-    c.font = `900 ${size}px ${SIGN_FONT}`;
-    const wide = Math.max(...lines.map((l) => c.measureText(l).width));
-    if (wide > room) size *= room / wide;
-    c.font = `900 ${size}px ${SIGN_FONT}`;
-    c.fillStyle = '#e64980';
-    const cy = (sy + R * 0.18) * px;
-    lines.forEach((l, i) =>
-      c.fillText(l, x0 + room / 2, cy + (i - (lines.length - 1) / 2) * size * 1.2),
-    );
-  };
-}
-/**
- * The Snoozle sheet after somebody got to it (the `wakeup` look): the same painting, then WAKE UP in dripping red spray
- * in two lines across its lower two thirds, a little off level, and the sheep's closed eyes painted over wide open.
- */
-function wakeUpPaint(fw: number, fh: number): SignPaint {
-  const under = snoozlePaint(fw, fh);
-  return (c, pw, ph) => {
-    c.save();
-    under(c, pw, ph);
-    c.restore();
-    const px = pw / fw,
-      RED = '#e03131';
-    c.save();
-    c.scale(px, ph / fh);
-    c.lineJoin = c.lineCap = 'round';
-    // The eyes (where snoozlePaint puts the face: the roundel's middle, a little under it).
-    const band = Math.min(0.6, fh * 0.22),
-      R = Math.min(1.0, (fh - band) / 2 - 0.08, fw / 2 - 0.1),
-      sx = Math.min(R + 0.2, fw / 2),
-      sy = (fh - band) / 2;
-    for (const s of [-1, 1]) {
-      c.beginPath();
-      c.ellipse(sx + s * 0.15 * R, sy + 0.12 * R, 0.12 * R, 0.13 * R, 0, 0, Math.PI * 2);
-      c.fillStyle = '#ffffff';
-      c.fill();
-      c.lineWidth = 0.045 * R;
-      c.strokeStyle = RED;
-      c.stroke();
-      c.beginPath();
-      c.arc(sx + s * 0.15 * R, sy + 0.12 * R, 0.04 * R, 0, Math.PI * 2);
-      c.fillStyle = '#2b2540';
-      c.fill();
-    }
-    // The words: fat strokes with a soft edge, three drips.
-    c.translate(fw / 2, fh * 0.62);
-    c.rotate((-6 * Math.PI) / 180);
-    const size = Math.min(fh * 0.34, fw * 0.2);
-    c.font = `900 ${size}px ${SIGN_FONT}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    for (const [w, a] of [
-      [0.09, 0.25],
-      [0.03, 1],
-    ]) {
-      c.lineWidth = size * w;
-      c.strokeStyle = `rgba(224,49,49,${a})`;
-      c.fillStyle = `rgba(224,49,49,${a})`;
-      c.strokeText('WAKE', 0, -size * 0.52);
-      c.strokeText('UP', 0, size * 0.52);
-      c.fillText('WAKE', 0, -size * 0.52);
-      c.fillText('UP', 0, size * 0.52);
-    }
-    c.fillStyle = RED;
-    for (const [x, y, l] of [
-      [-size * 1.0, -size * 0.2, 0.42],
-      [size * 0.9, -size * 0.2, 0.3],
-      [size * 0.35, size * 0.85, 0.55],
-    ]) {
-      c.fillRect(x - 0.025, y, 0.05, l);
-      c.beginPath();
-      c.arc(x, y + l, 0.045, 0, Math.PI * 2);
-      c.fill();
-    }
-    c.restore();
-  };
-}
 
 export interface PickupView {
   def: Pickup;
@@ -850,6 +663,41 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const fog0 = fogSources.length;
     const claimed = setPiece(place);
     if (claimed) {
+      if (p.type === 'billboard') {
+        const bw = len - 0.4,
+          f = (m: pc.Mat4) => at(m, place.yaw);
+        if (p.look === 'moonsign') {
+          moonTubes.push(motelLight(f(trs(0, 0, 0))));
+          return;
+        }
+        // The sleep campaign and its defaced counterpart share the same plate.
+        const fw = bw - 0.3,
+          fh = 2.7,
+          dark = ctx.night >= 0.5;
+        // (`wakeup`: the same sheet with WAKE UP sprayed across it in red and the sheep's eyes painted open.)
+        const wake = p.look === 'wakeup';
+        signArt(
+          wake ? 'snoozle-wakeup' : 'snoozle',
+          f(trs(0, 3.5, 0.118)),
+          fw,
+          fh,
+          campaignPrint(wake),
+          dark ? 0.935 : paintK,
+        );
+        if (dark) {
+          const v = f(trs(0, 3.5, 0.9)).getTranslation();
+          glowSpots.push({
+            x: v.x,
+            y: v.y,
+            z: v.z,
+            size: Math.max(2.6, fw * 0.55),
+            color: 0xffdcac,
+            k: 0.17 * (0.35 + 0.65 * ctx.night),
+          });
+        }
+        return;
+      }
+
       if (place.jets || place.fixtures || place.lamp) {
         const a = place.yaw,
           sn = Math.sin(a),
@@ -1254,54 +1102,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
                 at(trs(sx * wid * 0.3, 0.4, sz * len, 0, 0, Math.PI / 2, 0.4, 0.25, 0.4)),
                 'smooth',
               );
-        }
-        break;
-      }
-      case 'billboard': {
-        // A Snoozle hoarding: a 3 m board raised 2 m on two posts, its face looking along `rot` (0 = +z).
-        const face = p.rot ?? (p.w > p.d ? 0 : Math.PI / 2),
-          bw = len - 0.4,
-          f = (m: pc.Mat4) => at(m, face);
-        for (const sx of [-1, 1])
-          b.add(
-            cube,
-            0x5a4a5e,
-            f(trs(sx * (bw / 2 - 0.9), 1.6, -0.22, 0, 0, 0, 0.25, 3.2, 0.25)),
-            'box',
-            0.02,
-          );
-        if (p.look === 'moonsign') {
-          // The Forty Winks sign: the legs are all that is solid; the open frame and its tubes are built with the doors.
-          moonTubes.push(drawMoonSign(b, p));
-          break;
-        }
-        b.add(cube, 0x5a4a5e, f(trs(0, 3.5, 0, 0, 0, 0, bw, 3, 0.2)));
-        b.add(cube, 0xfff1e0, f(trs(0, 3.5, 0.105, 0, 0, 0, bw - 0.3, 2.7, 0.02)), 'none');
-        // Its face is one painted sheet: Snoozle asleep (the nightlight's sheep, trapgfx.ts), "zZ", the slogan over a
-        // pink band. Lit like a light box when the chapter is dark, with one pink halo, so it reads down the street.
-        const fw = bw - 0.3,
-          fh = 2.7,
-          dark = ctx.night >= 0.5;
-        // (`wakeup`: the same sheet with WAKE UP sprayed across it in red and the sheep's eyes painted open.)
-        const wake = p.look === 'wakeup';
-        signArt(
-          wake ? 'snoozle-wakeup' : 'snoozle',
-          f(trs(0, 3.5, 0.118)),
-          fw,
-          fh,
-          wake ? wakeUpPaint(fw, fh) : snoozlePaint(fw, fh),
-          dark ? 1 : paintK,
-        );
-        if (dark) {
-          const v = f(trs(0, 3.5, 0.9)).getTranslation();
-          glowSpots.push({
-            x: v.x,
-            y: v.y,
-            z: v.z,
-            size: Math.max(2.6, fw * 0.55),
-            color: 0xff8fc8,
-            k: 0.5 * (0.35 + 0.65 * ctx.night),
-          });
         }
         break;
       }
@@ -2620,7 +2420,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       e.setPosition(cx, base, cz);
       return { d, e, base, open: false, p: 0 };
     });
-  // The Forty Winks sign's tubes (proplooks.ts drawMoonSign): dead grey glass until the chapter's power is back, which
+  // The Forty Winks sign's tubes (marquee.ts motelLight): dead grey glass until the chapter's power is back, which
   // is when the door labelled ROAD BLOCKER opens; then the lit set, unshaded. With no such door they stay dead.
   const moonDoor = def.doors.find((d) => d.label === 'ROAD BLOCKER'),
     moonOff = moonTubes.length

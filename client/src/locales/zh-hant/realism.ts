@@ -34,7 +34,7 @@ export default {
   'EQUIPMENT LOG': '設備紀錄',
   'STAFF ONLY': '職員專用',
   'BAY TRANSIT': '海灣交通',
-  DREAMWELL: '夢安',
+  DREAMWELL: '夢泉',
   SERVICE: '維修',
   DOCKLAND: '船塢',
   'PASSENGER SERVICES': '客運服務',

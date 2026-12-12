@@ -274,6 +274,7 @@ try {
       );
       if (views.length) {
         await page.eval('__level.shot(0,false)');
+        if (opt('step')) await page.eval('__level.step(' + Number(opt('step')) + ')');
         for (const v of views.filter((v) => v.ch === ch)) {
           await page.eval(`__level.goto(...${JSON.stringify(v.pose)})`);
           const pose = await page.eval(
