@@ -1,0 +1,242 @@
+// Two actual clients in one room. Use the existing developer controls for
+// scenery, loadout and population. Feed movement, actions and trigger input
+// through Chromium. Debug clients have no pointer lock, so pan their view
+// using elapsed time and the game's exposed yaw/pitch.
+import assert from 'node:assert/strict';
+import { setTimeout as wait } from 'node:timers/promises';
+import { WEAPONS } from '../shared/constants';
+import type { Player } from './cooperative';
+import { film, type Cue } from './recording';
+
+type Team = [Player, Player];
+const both = <T>(pair: Team, fn: (p: Player, i: number) => Promise<T>) => Promise.all(pair.map(fn));
+const move = (p: Player, key: string, held: boolean) => p.page.key(key, held);
+async function trigger(p: Player, held: boolean) {
+  const [x, y] = await p.call<number[]>('return [innerWidth/2,innerHeight/2]');
+  await p.page.press(x, y, held);
+}
+const turn = (p: Player, yaw: number, pitch: number, ms: number) =>
+  p.call(`
+ const y=m.yaw,v=m.pitch,start=performance.now();
+ const dy=Math.atan2(Math.sin(${yaw}-y),Math.cos(${yaw}-y));
+ for(;;){
+   const t=Math.min(1,(performance.now()-start)/${ms}),u=t*t*(3-2*t);
+   m.yaw=y+u*dy;
+   m.pitch=v+u*(${pitch}-v);
+   if(t>=1)break;
+   await frames(1);
+ }
+`);
+
+export async function take(
+  a: Player,
+  b: Player,
+  url: string,
+  query: string,
+  expected: readonly string[],
+  scene: string,
+  dir: string,
+) {
+  const pair: Team = [a, b];
+  assert.deepEqual([...expected].sort(), ['classic', 'realistic']);
+  const flags = scene === 'opening' ? query : 'god&calm&' + query;
+  const chapter = scene === 'opening' ? 0 : 5;
+  const code = await a.start(url, flags, '', chapter);
+  assert.equal(await b.start(url, flags, code, chapter), code);
+  await both(pair, (p) =>
+    p.until(
+      'g.mates.size===1&&peer()?.chibi.group.enabled&&g.world.culled().mode!=="loading"',
+      'playable',
+    ),
+  );
+  assert.deepEqual(await both(pair, (p) => p.call('return g.presentation')), expected);
+  await both(pair, (p) => p.page.fitWindow());
+  console.log('Room', code, 'Mara and Ren', expected);
+  let perform: (cue: Cue) => Promise<void>;
+  if (scene === 'apron' || scene === 'sync') {
+    perform = await tolls(pair, scene === 'sync');
+  } else if (scene === 'opening') perform = await opening(pair);
+  else throw Error('Unknown take ' + scene);
+  await both(pair, (p) => p.shot('ready'));
+  const data = await film(dir, pair, perform);
+  await both(pair, (p) => p.shot('end'));
+  const events = data.results.map((r) =>
+    r.events.filter((e) =>
+      ['zdie', 'shot', 'down', 'revived', 'shove', 'got'].includes(String(e[0])),
+    ),
+  );
+  const summary = events[0].reduce<Record<string, number>>((a, e) => {
+    const id = String(e[0]);
+    a[id] = (a[id] || 0) + 1;
+    return a;
+  }, {});
+  console.log('Shared events', summary);
+  if (scene === 'opening') assert(summary.got >= 2);
+  assert(summary.shot > 0);
+  assert.deepEqual(events[0], events[1], 'events in recordings');
+}
+
+async function tolls(pair: Team, short: boolean) {
+  const [a, b] = pair;
+  await a.call('g.jump(17)');
+  await both(pair, (p) => p.until('g.state().step===17', 'weighbridge apron'));
+  await both(pair, async (p, i) => {
+    const gun = WEAPONS.findIndex((w) => w.id === (i ? 'smg' : 'rifle'));
+    await p.call(
+      `await frames(20);Object.assign(m,{x:${i ? 417.5 : 420.1},z:${i ? 92.87 : 90.96},gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:-.031});g.give(${gun});await frames(27);`,
+    );
+    await p.key('KeyW');
+    await p.call('await frames(23)');
+  });
+  if (!short) {
+    // Start off looking at the other survivor. Use the debug spawn only
+    // outside their view, then play through in real time.
+    await Promise.all([turn(a, 2.16, -0.156, 750), turn(b, -0.689, -0.14, 912)]);
+    await both(pair, (p) => p.call('await frames(85)'));
+    return (cue: Cue) => apron(pair, cue);
+  }
+  return async (cue: Cue) => {
+    await a.call(`for(let j=0;j<3;j++){
+     for(let i=0;i<7;i++)g.spawn(0,439+j*1.44+.47*Math.cos(i*7.17),92+(i-3)*1.13+.51*(j%2));
+   }`);
+    await both(pair, (p) => p.until('g.zeds.size>15', 'walkers on the apron'));
+    await both(pair, (p) => move(p, 'KeyW', true));
+    await wait(640);
+    await cue('approach');
+    await wait(680);
+    await both(pair, (p) => move(p, 'KeyW', false));
+    await trigger(a, true);
+    await wait(250);
+    await trigger(b, true);
+    await wait(680);
+    await cue('contact');
+    await both(pair, (p, i) => turn(p, -Math.PI / 2 + (i ? 0.101 : -0.085), -0.02, 486));
+    await both(pair, (p) => trigger(p, false));
+    await both(pair, (p) => p.key('KeyR'));
+    await wait(850);
+    await cue('reload');
+    await wait(1250);
+  };
+}
+
+async function apron(pair: Team, cue: Cue) {
+  const [a, b] = pair;
+  const steer = (offset: number, pitch: number, ms: number) =>
+    both(pair, (p, i) => turn(p, -Math.PI / 2 + (i ? offset : -offset), pitch, ms));
+  await a.call(`for(let j=0;j<9;j++){
+   for(let i=0;i<7;i++){
+    const n=j*7+i;
+    g.spawn(0,456+j*1.925+2.09*Math.cos(n*7.17),92+(i-3)*1.16+.51*Math.sin(n*11.94));
+   }
+ }`);
+  await both(pair, (p) => p.until('g.zeds.size>43', 'walkers on the apron'));
+  await wait(386);
+  await cue('squad');
+  await steer(0.042, -0.017, 1022);
+  await both(pair, (p) => move(p, 'KeyW', true));
+  await wait(1269);
+  await cue('approach');
+  await steer(-0.019, -0.019, 480);
+  await both(pair, (p) => move(p, 'KeyW', false));
+  await wait(493);
+  await trigger(a, true);
+  await wait(365);
+  await trigger(b, true);
+  await steer(0.065, -0.015, 725);
+  await cue('contact');
+  await steer(-0.11, -0.032, 802);
+  await trigger(a, false);
+  await move(a, 'KeyS', true);
+  await a.key('KeyR');
+  await steer(0.174, -0.036, 645);
+  await trigger(b, false);
+  await move(a, 'KeyS', false);
+  await move(b, 'KeyS', true);
+  await b.key('KeyR');
+  await cue('reload');
+  await wait(554);
+  await move(b, 'KeyS', false);
+  await steer(-0.134, -0.015, 738);
+  await trigger(a, true);
+  await wait(321);
+  await trigger(b, true);
+  await steer(0.226, -0.044, 845);
+  await cue('crossfire');
+  await steer(-0.03, -0.03, 856);
+  await both(pair, (p) => trigger(p, false));
+  await both(pair, (p) => p.key('KeyV'));
+  await wait(472);
+  await steer(0.371, -0.068, 520);
+  await both(pair, (p) => trigger(p, true));
+  await wait(596);
+  await both(pair, (p) => trigger(p, false));
+  await both(pair, (p) => p.key('KeyR'));
+  await steer(0.217, -0.315, 749);
+  await cue('road');
+  await wait(812);
+  await steer(0, -0.037, 614);
+  await both(pair, (p) => move(p, 'KeyW', true));
+  await wait(2521);
+  await both(pair, (p) => move(p, 'KeyW', false));
+  await cue('end');
+  await wait(416);
+}
+
+async function walk(p: Player, x: number, z: number, pitch: number, ms: number) {
+  const [a, b] = await p.call<number[]>('return [m.x,m.z]');
+  const yaw = Math.atan2(a - x, b - z);
+  await turn(p, yaw, pitch, ms);
+  if (Math.hypot(a - x, b - z) < 0.48) return;
+  await move(p, 'KeyW', true);
+  try {
+    await p.call(`
+     const dx=${x - a},dz=${z - b};
+     const limit=performance.now()+${1500 + 250 * Math.hypot(a - x, b - z)};
+     for(;;){
+       const along=((${x}-m.x)*dx+(${z}-m.z)*dz)/Math.hypot(dx,dz);
+       if(along<=.42)break;
+       if(performance.now()>limit)throw Error('Stopped short '+JSON.stringify({x:m.x,z:m.z,dx,dz,along}));
+       await frames(1);
+     }`);
+  } finally {
+    await move(p, 'KeyW', false);
+  }
+  await p.call('await frames(11)');
+}
+
+// Play the original opening at normal difficulty with unmodified server
+// pacing. Pick up the two supplies, answer Dispatch and exit by the shutter.
+async function opening(pair: Team) {
+  const [a, b] = pair;
+  await both(pair, (p, i) => turn(p, i ? -1.688 : -1.803, -0.198, 568));
+  return async (cue: Cue) => {
+    await wait(786);
+    await both(pair, (p, i) => walk(p, i ? 52.61 : 56.6, i ? 20.54 : 20.57, -0.39, 515));
+    await cue('supplies');
+    await both(pair, (p) => p.key('KeyE'));
+    await both(pair, (p) => p.until('m.primary>=0', 'supply pickup'));
+    await wait(840);
+    await Promise.all([turn(a, 0.987, -0.189, 1015), walk(b, 56.94, 14.91, -0.149, 716)]);
+    await turn(b, 0, -0.242, 454);
+    await cue('radio');
+    await b.key('KeyE');
+    await both(pair, (p) => p.until('g.state().step===1&&(g.state().doors&1)', 'radio answers'));
+    await wait(312);
+    await Promise.all([walk(a, 44.8, 13.17, -0.088, 665), turn(b, 1.67, -0.071, 882)]);
+    await cue('shutter');
+    await Promise.all([walk(a, 31.38, 12.746, -0.036, 419), walk(b, 40.6, 15.12, -0.049, 361)]);
+    await Promise.all([turn(a, 2.83, -0.054, 622), walk(b, 28.135, 15.4, -0.061, 367)]);
+    await cue('avenue');
+    await both(pair, (p, i) => turn(p, i ? 3.21 : 3.04, -0.034, 545));
+    await both(pair, (p) => move(p, 'KeyW', true));
+    await wait(1635);
+    await cue('street');
+    await both(pair, (p) => trigger(p, true));
+    await wait(1776);
+    await both(pair, (p) => trigger(p, false));
+    await both(pair, (p) => move(p, 'KeyW', false));
+    await both(pair, (p) => p.key('KeyR'));
+    await cue('cover');
+    await wait(1966);
+  };
+}

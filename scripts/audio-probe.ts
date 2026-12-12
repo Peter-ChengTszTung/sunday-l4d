@@ -156,6 +156,7 @@ export function loudness(file: string) {
 export async function saveOutput(page: CdpPage, stem: string) {
   const meta = await page.eval<{
     sampleRate: number;
+    first: number;
     monitor: { shifts: [number, number][]; unconnected: number; checked: number; gaps: number[][] };
     stamps: [number, number][];
     marks: [string, number][];
@@ -255,5 +256,5 @@ export async function saveOutput(page: CdpPage, stem: string) {
   }));
   writeFileSync(stem + '.json', JSON.stringify({ summary, takes, ...meta }, null, 2) + '\n');
   console.log(summary);
-  return { summary, takes };
+  return { summary, takes, first: meta.first };
 }

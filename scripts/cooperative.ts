@@ -134,6 +134,8 @@ export async function cooperative(
   const team = [a, b];
   const both = <T>(f: (p: Player) => Promise<T>) => Promise.all(team.map(f));
   const shot = (id: string) => both((p) => p.shot(id));
+  if (stage.startsWith('record-'))
+    return (await import('./takes')).take(a, b, url, query, expected, stage.slice(7), dir);
   if (['carousel', 'tram', 'monorail'].includes(stage))
     return (await import('./live-ride')).liveRide(a, b, url, query, expected, stage, dir);
   if (stage === 'tracks')

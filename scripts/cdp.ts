@@ -33,6 +33,13 @@ export interface CdpPage {
     points?: Array<{ x: number; y: number; id?: number }>,
   ): Promise<void>;
   screenshot(): Promise<Buffer>;
+  /** Request an unobscured native content area for screencast capture. */
+  fitWindow(): Promise<void>;
+  /** Timestamped compositor frames including WebGL and the real DOM HUD. */
+  record(
+    receive: (image: Buffer, epochMs: number) => void,
+    quality?: number,
+  ): Promise<() => Promise<void>>;
   close(): Promise<void>;
 }
 
@@ -183,12 +190,30 @@ export async function launchChromium(
     for (const request of pending.values()) request.reject(Error('Chromium closed: ' + diagnostic));
     pending.clear();
   });
+  let recording: ((image: Buffer, epochMs: number) => void) | undefined;
+  let videoError: Error | undefined;
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(String(ev.data)) as {
       id?: number;
       result?: unknown;
       error?: { message: string };
+      method?: string;
+      params?: { metadata: { timestamp?: number }; sessionId: number; data: string };
     };
+    if (msg.method === 'Page.screencastFrame' && msg.params) {
+      const { sessionId, data, metadata } = msg.params;
+      // Acknowledge promptly. Encoding the movie runs after capture.
+      void send('Page.screencastFrameAck', { sessionId }).catch((e) => {
+        videoError ??= e;
+      });
+      try {
+        if (!Number.isFinite(metadata.timestamp)) throw Error('Compositor frame missing timestamp');
+        if (!videoError) recording?.(Buffer.from(data, 'base64'), metadata.timestamp! * 1000);
+      } catch (e) {
+        videoError ??= e as Error;
+      }
+      return;
+    }
     if (msg.id && pending.has(msg.id)) {
       const p = pending.get(msg.id)!;
       pending.delete(msg.id);
@@ -335,6 +360,52 @@ export async function launchChromium(
         key,
         windowsVirtualKeyCode,
       });
+    },
+    async fitWindow() {
+      // In new headless Chrome a metrics override affects screenshots but
+      // not the video compositor. Its native view can end above the HUD.
+      await send('Emulation.clearDeviceMetricsOverride');
+      // Apply the resize before checking the viewport. Runtime.evaluate
+      // immediately after the command can still report the emulated size.
+      const settle = () =>
+        page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      await settle();
+      const { windowId } = await send<{ windowId: number }>('Browser.getWindowForTarget');
+      for (let pass = 0; pass < 4; pass++) {
+        const [w, h] = await page.eval<number[]>('[innerWidth,innerHeight]');
+        if (w === width && h === height) {
+          if ((w | h) & 1) throw Error('Use even video dimensions for YUV 4:2:0');
+          return;
+        }
+        const { bounds } = await send<{ bounds: { width: number; height: number } }>(
+          'Browser.getWindowBounds',
+          { windowId },
+        );
+        const size = { width: bounds.width + width - w, height: bounds.height + height - h };
+        console.log('Native viewport', w, h, '→', width, height, 'window', size);
+        await send('Browser.setWindowBounds', { windowId, bounds: size });
+        await settle();
+      }
+      throw Error('Unusable video viewport ' + (await page.eval('[innerWidth,innerHeight]')));
+    },
+    async record(receive, quality = 94) {
+      if (recording) throw Error('Already recording');
+      videoError = undefined;
+      recording = receive;
+      try {
+        await send('Page.startScreencast', { format: 'jpeg', quality, everyNthFrame: 1 });
+      } catch (e) {
+        recording = undefined;
+        throw e;
+      }
+      return async () => {
+        try {
+          await send('Page.stopScreencast');
+        } finally {
+          recording = undefined;
+        }
+        if (videoError) throw videoError;
+      };
     },
     async screenshot(): Promise<Buffer> {
       const res = await send<{ data: string }>('Page.captureScreenshot', { format: 'png' });
