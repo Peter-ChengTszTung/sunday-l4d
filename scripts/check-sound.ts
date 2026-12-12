@@ -15,6 +15,8 @@ import {
   type Gesture,
   type ReportID,
 } from '../client/src/sound/pulse';
+import { timbres, instrument, type Instrument } from '../client/src/sound/instruments';
+import { Score, danger } from '../client/src/sound/score';
 import { Bank } from '../client/src/sound/bank';
 import { F, type Level } from '../shared/level';
 
@@ -88,6 +90,61 @@ for (const mat of [
 for (const id of Object.keys(roles) as Call[]) test(voice(id));
 for (const id of Object.keys(reports) as ReportID[]) test(report(id));
 for (const id of Object.keys(gestures) as Gesture[]) test(gesture(id));
+for (const id of Object.keys(timbres) as Instrument[]) test(instrument(id));
+assert.equal(danger(3, 2, 4, 0.001), 2);
+assert.equal(danger(4, 2, 4, 0.001), 1);
+assert.equal(danger(8, 2, 4, 0.71), 2);
+assert.equal(danger(8, 2, 4, 0.73), 2);
+assert.equal(danger(8, 2, 4, 0.74), 3);
+const listener = { x: 0, y: 0, z: 0, fx: 0, fz: -1, indoor: true };
+const compositions = new Set<string>();
+for (let ch = 0; ch < 8; ch++) {
+  let expected = '';
+  for (const fps of [30, 60, 144]) {
+    const sequence: string[] = [];
+    let now = 0;
+    const music = new Score((instrument, t, v, pitch, pan) => {
+      assert(t >= now - 0.007 && Number.isFinite(t + v + pitch + pan));
+      assert(v < 0.45 && v > 0 && abs(pan) < 1);
+      if (t < 36) sequence.push([instrument, t.toFixed(4), pitch].join('/'));
+    });
+    const l = {
+      ...listener,
+      dead: false,
+      holdout: false,
+      pinned: false,
+      threat: 0,
+      down: false,
+      hurt: 0,
+    };
+    for (let frame = 0; frame < 38 * fps; frame++) {
+      now = frame / fps;
+      music.update(now, ch, l, 0.218, true);
+    }
+    assert.equal(music.status().skips, 0);
+    assert(sequence.length > 36 && sequence.length < 143);
+    if (expected) assert.equal(expected, sequence.join(','));
+    else expected = sequence.join(',');
+    // A stall spanning several bars must not reschedule the missed notes at once.
+    now = 59;
+    const last = music.status().notes;
+    music.update(now, ch, l, 0.943, true);
+    assert.equal(music.status().skips, 1);
+    assert(music.status().notes - last <= 5);
+    for (let frame = 1; frame <= fps * 12; frame++) {
+      now = 59 + frame / fps;
+      music.update(now, ch, l, frame <= fps ? 0.943 : 0, true);
+      if (frame === fps * 2) assert.equal(music.status().band, 3);
+    }
+    assert.equal(music.status().band, 0);
+    music.cue(now, 'win');
+    assert(music.status().ended);
+    music.reset();
+    assert(!music.status().ended);
+  }
+  compositions.add(expected);
+}
+assert.equal(compositions.size, 8);
 const ground = (f: number, style = '', id = 'ch1', ladder = false) =>
   footing(
     {
@@ -110,7 +167,6 @@ assert.equal(ground(F.GRASS, '', 'ch5a', true), 'steel');
 assert(cadence(5, true).gain < cadence(5, false).gain);
 assert(cadence(1, true).gain < cadence(5, true).gain);
 
-const listener = { x: 0, y: 0, z: 0, fx: 0, fz: -1, indoor: true };
 const side = { pos: [5, 0] as const, y: 0, reach: 1, wet: 0.34, occlude: true };
 const direct = sourcePath(listener, side, false);
 const wall = sourcePath(listener, side, true);

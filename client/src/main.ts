@@ -4192,6 +4192,7 @@ function listen(dt: number): void {
       ? Math.max(0, Math.min(1, qx[1] ?? 0))
       : undefined;
   sfx.update(dt, {
+    menu: !inGame,
     look: roster.get(me.id)?.look ?? 0,
     speed: inGame ? Math.hypot(me.vx, me.vz) : 0,
     crouch: me.crouched,

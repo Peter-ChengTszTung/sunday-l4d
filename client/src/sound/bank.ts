@@ -96,6 +96,9 @@ export class Bank {
     }
     return b;
   }
+  get ready() {
+    return !this.worker;
+  }
   stats() {
     return {
       samples: this.cache.size,

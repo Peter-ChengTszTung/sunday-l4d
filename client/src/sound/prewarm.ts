@@ -3,6 +3,7 @@
 // the browser from spending a whole frame copying a backlog of buffers.
 import { type Recipe, synthesize } from './pcm';
 import { gesture, report, reports, gestures, type Gesture, type ReportID } from './pulse';
+import { instrument, timbres, type Instrument } from './instruments';
 import { voice, roles, type Call } from './tract';
 import { contact, sole, foley } from './foley';
 const queue: Recipe[] = [
@@ -14,6 +15,7 @@ const queue: Recipe[] = [
   voice('lunge'),
   voice('last'),
   voice('pack'),
+  ...(Object.keys(timbres) as Instrument[]).map(instrument),
   sole('tile'),
   sole('concrete'),
   foley('belt'),

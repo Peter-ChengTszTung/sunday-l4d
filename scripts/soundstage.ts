@@ -169,6 +169,25 @@ function section(which: string) {
       await cue('landing',.8,()=>s.land(7.34,false));
       await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
       `;
+    case 'score':
+      return `
+      s.setScene(0);
+      for(const strip of ['environment','interface','effects','radio'])s.mix.set(strip,0);
+      await cue('empty street',7);
+      ear.threat=4;await cue('watch',6);
+      await cue('siege',8.29,()=>{ear.threat=16;ear.holdout=true;s.horde()});
+      if(s.ensemble.status().band!==3)throw Error('music failed to reach siege');
+      ear.threat=0;ear.holdout=false;ear.down=true;
+      await cue('down',3.47,()=>s.down());
+      ear.down=false;
+      await cue('revived',6,()=>s.heal());
+      await cue('depart',4.54,()=>s.win());
+      s.mix.set('music',0);
+      await cue('quiet',3.81);
+      s.mix.set('music',1);
+      await cue('restart',6.47,()=>{s.reset();s.setScene(7)});
+      await cue('loss',5.44,()=>s.lose());
+      `;
     case 'equipment':
       return `
       s.mix.set('music',0);s.mix.set('environment',0);

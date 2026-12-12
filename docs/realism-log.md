@@ -656,3 +656,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - 466 seeded takes, 312.84 s of signals, typecheck and production split passed. equipment1 swept all 19 items, sustained and spatial playback, fire, interruptions, reload and release. 2,118,144 reference frames, 0 gaps, -22.2 LUFS / -4.9 dBTP, routes and action queues empty. sound5 -23.1 LUFS / -3.4 dBTP, single-shot body now -31 dB RMS from -41 without raising its peak. stage5 live horde at -19.4 / -3.2 still hot. 459 prewarmed buffers / 39.56 MB, 0 main-thread renders. Plan final balance against an extended play sample.
 - pair5 mixed Chromium room compared synchronized impact screenshots and exercised remote reload + recovery with 1 running context on each client and no sanitizer trips. Original HUD still visible in both at this stage.
 
+
+## 14:36 UTC · Phase 7 · Adaptive acoustic score
+
+- Added original bowed, plucked and muted delay-line strings, beating wires and plates, pulsing drum skins, filtered percussion, injury pulse and sympathetic swells. Bow test music0 produced an almost pure fundamental. A changing stick/slip curve (music1) moved H2 from -38 dB to -7 dB relative to the fundamental.
+- Eight chapter motifs plus a title phrase, gaps between statements, four intensity layers with hysteresis, 217 ms audio-clock lookahead, independent threat and exercise cues, down/rescue/goal/results. Replaced the old continuous tension and crowd oscillators. All eight distinct note and timing sequences matched at 30, 60 and 144 fps. A simulated 21 s frame stall resumed without replaying stale events. Typecheck and 491-take regression passed.
+- orchestra exposed >1 stale timestamp quantum despite a continuous reference ramp. Report the clock deviation separately from the independent per-sample integrity assertion. orchestra2 isolated music -31.3 LUFS / -16.5 dBTP, 2,561,280 consecutive frames and no lingering music nodes. Rebalanced the quiet opening after noticing a persistent pan. sound6 full controlled -25.1 / -4.9 after rebalancing. stage6 intense horde -20.5 / -6.0.
+

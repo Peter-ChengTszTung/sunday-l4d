@@ -29,6 +29,8 @@ import {
 } from './sound/acoustics';
 import { gesture, type Gesture, report, reports, reportKey } from './sound/pulse';
 import { voice, type Call } from './sound/tract';
+import { instrument } from './sound/instruments';
+import { Score, type Cue } from './sound/score';
 import { Bank } from './sound/bank';
 import { type Recipe, clip } from './sound/pcm';
 import {
@@ -50,6 +52,7 @@ import { UNDERBED } from '../../shared/specials';
 
 /** What the listener is doing; main.ts feeds this every frame through `update`. */
 export interface Listener {
+  menu?: boolean;
   look?: number;
   speed?: number;
   crouch?: boolean;
@@ -319,8 +322,11 @@ export class Sfx {
   private talk!: GainNode;
   private ambLP!: BiquadFilterNode;
   private hordeG!: GainNode;
-  private tensionG!: GainNode;
-  private dissG!: GainNode;
+  private squeeze!: GainNode;
+  private ensemble?: Score;
+  private scoreGate?: GainNode;
+  private musicians = new Set<AudioBufferSourceNode>();
+  private crowdTime = 0;
   /** Where helper voices connect and a pitch multiplier; both are set for the duration of `emit`. */
   private out!: AudioNode;
   private pj = 1;
@@ -412,7 +418,7 @@ export class Sfx {
   private lim!: DynamicsCompressorNode;
   /** Reverb impulses (street, room, tunnel), made with the context. */
   private irs!: [AudioBuffer, AudioBuffer, AudioBuffer];
-  /** The horde murmur and tension drone sources (built with the graph, stopped when it is rebuilt). */
+  /** The diffuse crowd sources (built with the graph, stopped when it is rebuilt). */
   private core: AudioScheduledSourceNode[] = [];
   private guards: Guard[] = [];
   /** The sanitizer module has loaded on this context. */
@@ -527,6 +533,8 @@ export class Sfx {
       bank: this.bank?.stats(),
       routes: this.space?.live.size,
       actions: this.pending.size,
+      music: this.ensemble?.status(),
+      notes: this.musicians.size,
       events: { ...this.events },
     };
   }
@@ -675,7 +683,7 @@ export class Sfx {
     const c = this.ctx!;
     this.teardown();
     this.streak.clear();
-    this.master = this.mix.bind(c, 'master', undefined, 0.5);
+    this.master = this.mix.bind(c, 'master', undefined, 0.432);
     // A bus limiter, not a pumping compressor: single sounds pass untouched, pile-ups get caught.
     const lim = (this.lim = c.createDynamicsCompressor());
     lim.threshold.value = -8;
@@ -700,7 +708,8 @@ export class Sfx {
     this.muffle.connect(this.master);
     this.muffleIn = this.gain(1);
     this.guard('world', this.muffleIn, this.muffle);
-    this.world = this.mix.bind(c, 'effects', this.muffleIn);
+    this.squeeze = this.gain(1, this.muffleIn);
+    this.world = this.mix.bind(c, 'effects', this.squeeze);
     const direct = this.gain(1);
     this.guard('ui', direct, this.master);
     this.ui = this.mix.bind(c, 'interface', direct);
@@ -743,36 +752,40 @@ export class Sfx {
     this.ambIn = this.gain(1);
     this.guard('amb', this.ambIn, this.ambLP);
 
-    // Horde murmur: many throats through moving vowel filters, plus a detuned low moan. Silent until a crowd is near.
+    // Diffuse crowd mass. Individual calls and shuffling foot plants are
+    // positioned independently, including those behind the listener.
     const keep = this.core;
-    this.hordeG = this.mix.bind(c, 'effects', this.duck);
-    this.hordeG = this.gain(0, this.hordeG);
-    const m1 = this.bedNoise('bandpass', 380, 1.4, 0.9, this.hordeG, keep),
-      m2 = this.bedNoise('bandpass', 950, 3, 0.6, this.hordeG, keep);
-    this.lfo(m1.f.frequency, 0.6, 150, keep);
-    this.lfo(m2.f.frequency, 1.3, 320, keep);
-    this.lfo(m2.g.gain, 2.7, 0.35, keep);
-    const moanLP = c.createBiquadFilter();
-    moanLP.type = 'lowpass';
-    moanLP.frequency.value = 520;
-    moanLP.connect(this.gain(0.14, this.hordeG));
-    for (const f of [78, 91, 104, 123]) {
-      const o = this.bedTone('sawtooth', f, 0.25, moanLP, keep);
-      this.lfo(o.o.frequency, rnd(0.15, 0.4), f * 0.06, keep);
-    }
-    // Tension drone: a low open fifth that is barely there, and a minor-second rub that grows with the danger.
-    this.tensionG = this.gain(0, this.score);
-    const breath = this.gain(0.75, this.tensionG);
-    this.lfo(breath.gain, 0.07, 0.25, keep);
-    const droneLP = c.createBiquadFilter();
-    droneLP.type = 'lowpass';
-    droneLP.frequency.value = 420;
-    droneLP.connect(breath);
-    this.bedTone('sine', 55, 0.6, droneLP, keep);
-    this.bedTone('triangle', 82.4, 0.3, droneLP, keep);
-    this.dissG = this.gain(0, droneLP);
-    this.bedTone('sine', 58.3, 0.5, this.dissG, keep);
-    this.bedTone('triangle', 116.5, 0.25, this.dissG, keep);
+    this.hordeG = this.gain(0, this.mix.bind(c, 'effects', this.duck));
+    const low = this.bedNoise('bandpass', 354, 1.74, 0.39, this.hordeG, keep);
+    const high = this.bedNoise('bandpass', 936, 2.71, 0.242, this.hordeG, keep);
+    this.lfo(low.f.frequency, 0.419, 114, keep);
+    this.lfo(high.f.frequency, 0.754, 217, keep);
+    this.lfo(high.g.gain, 1.75, 0.111, keep);
+
+    this.score.connect(this.gain(0.381, send));
+    this.scoreGate = this.gain(1, this.score);
+    this.ensemble = new Score((i, at, gain, step, pan) => {
+      if (!this.scoreGate || !this.mix.levels.music || this.musicians.size > 31) return;
+      this.flat(() => {
+        const node = this.sample(instrument(i), gain, at - c.currentTime, 2 ** (step / 12), pan);
+        if (node) {
+          this.musicians.add(node);
+          node.addEventListener('ended', () => this.musicians.delete(node), { once: true });
+        }
+      }, this.scoreGate);
+    });
+  }
+  private cue(cue: Cue) {
+    if (!this.ctx || !this.ensemble) return;
+    if (cue === 'win' || cue === 'loss') this.haltScore();
+    this.ensemble.cue(this.ctx.currentTime, cue);
+  }
+  private haltScore() {
+    if (!this.ctx || !this.scoreGate) return;
+    this.hush(this.scoreGate, 0.063);
+    for (const node of this.musicians) node.stop(this.ctx.currentTime + 0.367);
+    this.scoreGate = this.gain(1, this.score);
+    this.ensemble?.reset();
   }
 
   /** Stop and drop the current graph's long-lived parts (beds, belly, radio, reload foley) and unhook it from the output. */
@@ -785,6 +798,10 @@ export class Sfx {
         /* never started, or already stopped */
       }
     };
+    this.ensemble = undefined;
+    this.musicians.forEach(stop);
+    this.musicians.clear();
+    this.scoreGate = undefined;
     this.mix.detach();
     this.space?.live.clear();
     this.outputNode?.disconnect();
@@ -1045,39 +1062,13 @@ export class Sfx {
     return `poisoned ${to ? where : 'voice'}; poll __audio.snapshot()`;
   }
 
-  /**
-   * Tab wayfinder (docs/wayfinding-and-story-props.md): the Zzz trail just appeared. A soft, dreamy rising chime (four sine notes of
-   * a major-9 arpeggio, each sliding up a hair, the top one doubled a few cents sharp so it shimmers) over a breathy
-   * "zzz" (high bandpassed noise fluttered at a buzz rate, its filter drifting up). Quiet and round-edged so it can be
-   * pressed mid-fight without reading as an alarm; about 1.05 s, on the UI bus. Each press shifts the key and the
-   * note spacing slightly. Seven short-lived sources, none while muted.
-   */
+  /** Tab wayfinder (docs/wayfinding-and-story-props.md). A catch followed by two short string responses. */
   wayfind(): void {
     if (this.muted || !this.every('wayfind', 0.5)) return;
-    const root = 587 * 2 ** (pick([-2, 0, 0, 2]) / 12) * rnd(0.995, 1.005),
-      gap = rnd(0.085, 0.11);
     this.flat(() => {
-      // Root, fifth, major seventh, ninth: open and unresolved, nothing like the pickup's square blips.
-      [1, 1.5, 1.888, 2.245].forEach((r, i) => {
-        const f = root * r,
-          w = i * gap + rnd(0, 0.012);
-        this.tone('sine', f, f * 1.012, 0.055 - i * 0.006, 0.018, 0.6 + i * 0.03, w);
-        if (i === 3) this.tone('sine', f * 1.004, f * 1.016, 0.018, 0.02, 0.66, w);
-      });
-      // The "zzz": a breath of air up high, fluttered at a buzz rate so it hums like a snore's z.
-      this.wind(
-        'bandpass',
-        rnd(4200, 4800),
-        rnd(6200, 7000),
-        2.2,
-        0.03,
-        0.14,
-        0.18,
-        0.6,
-        0.04,
-        rnd(24, 30),
-        0.35,
-      );
+      this.sample(gesture('latch'), 0.091, 0, 1.282, -0.213);
+      this.sample(instrument('felt'), 0.123, 0.041, 1.181, 0.161);
+      this.sample(instrument('wire'), 0.084, 0.164, 1.77, -0.144);
     });
   }
 
@@ -1095,6 +1086,8 @@ export class Sfx {
   reset(): void {
     if (!this.ctx) return;
     for (const a of this.pending.keys()) this.releaseAction(a, false);
+    this.haltScore();
+    this.tension = this.crowdTime = this.beatT = this.shell = 0;
     this.held = undefined;
     this.exertion = this.breathT = 0;
     this.breathing = this.outBreath = false;
@@ -2072,18 +2065,18 @@ export class Sfx {
       this.tension += (want - this.tension) * Math.min(1, dt * (want > this.tension ? 0.8 : 0.1));
     if (!fin(this.tension)) this.tension = 0;
     this.breathe(l, dt);
+    this.ensemble?.update(this.ctx.currentTime, this.scene, l, this.tension, this.bank.ready);
 
     // Heartbeat when badly hurt or down: faster as health drops.
     if (!l.dead && (l.down || l.hurt > 0.62)) {
       this.beatT -= dt;
       if (this.beatT <= 0) {
         const u = l.down ? 0.4 : (l.hurt - 0.62) / 0.38;
-        this.beatT = l.down ? 1.1 : 0.95 - 0.4 * u;
-        this.flat(() => {
-          this.tone('sine', 62, 42, 0.3 + 0.25 * u, 0.008, 0.13);
-          this.tone('triangle', 110, 70, 0.08, 0.008, 0.08);
-          this.tone('sine', 55, 40, 0.2 + 0.15 * u, 0.008, 0.12, 0.17);
-        }, this.personal);
+        this.beatT = l.down ? 1.088 : 0.938 - 0.326 * u;
+        this.flat(
+          () => this.sample(instrument('heart'), 0.226 + 0.157 * u, 0, 0.936 + 0.118 * u, -0.046),
+          this.personal,
+        );
       }
     } else this.beatT = 0;
 
@@ -2158,9 +2151,20 @@ export class Sfx {
     }
     k(this.ambLP.frequency, ind ? 650 : 18000, 0.5);
     const crowd = Math.min(1, Math.max(0, (l.threat - 3) / 20)) || 0;
-    k(this.hordeG.gain, crowd * crowd * 0.32 + (l.holdout ? 0.03 : 0), 0.8);
-    k(this.tensionG.gain, 0.012 + this.tension * 0.07, 0.6);
-    k(this.dissG.gain, this.tension * this.tension, 0.6);
+    k(this.hordeG.gain, crowd * 0.26 + (l.holdout ? 0.021 : 0), 0.879);
+    k(this.squeeze.gain, 1 / (1 + 0.329 * crowd), 0.293);
+    if (crowd > 0.084 && now > this.crowdTime && this.voices < 49 && !l.dead) {
+      this.crowdTime = now + rnd(0.79, 1.368) / (crowd + 0.257);
+      this.flat(() => {
+        this.sample(
+          voice(Math.random() < 0.65 ? 'pack' : 'moan'),
+          0.087 + 0.113 * crowd,
+          0,
+          rnd(0.712, 1.134),
+          rnd(-0.814, 0.814),
+        );
+      }, this.hordeG);
+    }
     let cut = l.dead
       ? 20000
       : l.swallowed
@@ -2426,6 +2430,7 @@ export class Sfx {
     const remote = x !== undefined && z !== undefined,
       w = WEAPONS[weapon],
       id = w?.id;
+    if (this.ctx && !remote) this.ensemble?.combat(this.ctx.currentTime);
     const position = remote ? ([x, z] as const) : null;
     if (w?.melee || w?.thrown) {
       this.swing(id, position);
@@ -2826,11 +2831,8 @@ export class Sfx {
     this.flat(() => this.sample(foley('bag'), 0.192, 0, 1.06, 0.161));
   }
   heal(): void {
-    this.flat(() =>
-      [523, 659, 784, 1046].forEach((f, i) =>
-        this.tone('triangle', f, f, 0.18, 0.004, 0.14, i * 0.09),
-      ),
-    );
+    this.cue('rescue');
+    this.flat(() => this.sample(foley('belt'), 0.082, 0, 0.818));
   }
   down(): void {
     // An Under-Bed lets go of you because you went down ('unpin' comes just before): no "foot pops free, hah" over this.
@@ -2838,31 +2840,21 @@ export class Sfx {
       this.hush(this.relief.g, 0.01);
       this.relief = null;
     }
-    this.flat(() =>
-      [440, 330, 220, 147].forEach((f, i) =>
-        this.tone('sawtooth', f, f * 0.94, 0.2, 0.004, 0.2, i * 0.15),
-      ),
-    );
+    this.cue('down');
+    this.flat(() => this.sample(gesture('heavy'), 0.141, 0, 0.713));
   }
   win(): void {
-    this.flat(() =>
-      [523, 659, 784, 1046, 1318].forEach((f, i) =>
-        this.tone('square', f, f, 0.16, 0.004, 0.22, i * 0.12),
-      ),
-    );
+    this.cue('win');
   }
   lose(): void {
-    this.flat(() =>
-      [392, 370, 349, 262].forEach((f, i) =>
-        this.tone('sawtooth', f, f * 0.97, 0.2, 0.01, 0.4, i * 0.3),
-      ),
-    );
+    this.cue('loss');
   }
   gate(): void {
-    this.emit(null, {}, () => {
-      this.hiss('lowpass', 300, 900, 1, 0.45, 0.2, 1.6);
-      this.tone('square', 660, 660, 0.12, 0.01, 0.2);
-      this.tone('square', 880, 880, 0.12, 0.01, 0.3, 0.25);
+    this.cue('goal');
+    this.emit(null, { jit: 0.058 }, () => {
+      this.sample(gesture('heavy'), 0.322, 0, 0.777);
+      this.sample(gesture('machine'), 0.177, 0.089, 0.681);
+      this.sample(gesture('slide'), 0.218, 1.17, 0.67);
     });
   }
 
@@ -3082,6 +3074,7 @@ export class Sfx {
   /** An approaching crowd breaks out in waves. Several distances and
    * heights in pitch carry the warning through a busy foreground. */
   horde(): void {
+    this.cue('pursuit');
     const calls: Call[] = ['pack', 'roar', 'wail', 'rasp', 'pack', 'shriek', 'moan'];
     this.dip(0.41, 0.47);
     for (let i = 0; i < calls.length; i++) {

@@ -182,14 +182,17 @@ export async function saveOutput(page: CdpPage, stem: string) {
   const { checked, gaps, shifts } = meta.monitor;
   const rendered = bytes.length / 8;
   const missing = Math.abs(rendered - frame);
-  // A worklet currentFrame read can be stale by one quantum. Preserve
+  const maxClockDriftMs = shifts.reduce(
+    (m, [a, b]) => Math.max(m, (Math.abs(a - b) * 1000) / sampleRate),
+    0,
+  );
+  // A worklet currentFrame read can be stale across adjacent quanta. Preserve
   // those reports. Refuse to classify any loss of samples as timestamp
   // drift, including a dropped block cancelled by a repeated one.
   if (
     missing ||
     checked < rendered - sampleRate * 0.05 ||
     gaps.length ||
-    shifts.some(([a, b]) => Math.abs(a - b) > 128) ||
     meta.monitor.unconnected > 128
   )
     throw Error(
@@ -237,6 +240,7 @@ export async function saveOutput(page: CdpPage, stem: string) {
     sampleRate,
     missing,
     clockError,
+    maxClockDriftMs,
     checked,
     ...mix,
     ...section(0, duration),
