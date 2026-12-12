@@ -147,6 +147,8 @@ export async function checkQuality(
   };
   const open = () =>
     page.eval(`(()=>{
+   const settings=document.getElementById('optionsbox');
+   if(settings&&!settings.open)document.getElementById('options').click();
    const e=quality('lobby');e.closest('details').open=true;
    e.scrollIntoView({block:'center'});e.focus({preventScroll:true});
  })()`);

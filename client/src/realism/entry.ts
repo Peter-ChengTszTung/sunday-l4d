@@ -23,6 +23,7 @@ export { graphics, gunMuzzle };
 export { zombieHorde } from '../chibi';
 import { Landmarks } from '../sound/scenery';
 import { footing } from '../sound/foley';
+import { home } from './ui/home';
 import { TitleScene } from './ui/sequence';
 import { Carriage } from './carriage';
 import { installLens } from './lens';
@@ -145,6 +146,7 @@ export function start(L: Level) {
     preview(ch: number, dt: number, camera: Entity, cam: Parameters<TitleScene['view']>[4]) {
       title.view(ch, L, dt, camera, cam, fx);
     },
+    menus: () => home(sfx),
     leaveTitle: () => title.leave(),
   };
 }

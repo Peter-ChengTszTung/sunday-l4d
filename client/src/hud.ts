@@ -204,22 +204,37 @@ export class Hud {
   /** When the pause card last opened (performance.now() ms). */
   pauseAt = 0;
 
-  /** `diff`: difficulty label (English), shown unless Normal. */
+  private inviteTimer = 0;
+  /** The pause screen makes the invite accessible even with pointer lock. */
   setRoom(code: string, diff = 'Normal'): void {
-    const b = this.el.room,
-      label =
-        t('Room {code}', { code }) +
-        (diff === 'Normal' ? '' : ` · ${t(diff)}`) +
-        ` · ${t('copy invite')}`;
-    b.textContent = label;
-    b.onclick = () => {
-      void navigator.clipboard?.writeText(location.href).then(() => {
-        b.textContent = t('Invite link copied!');
-        setTimeout(() => {
-          b.textContent = label;
-        }, 1600);
-      });
+    clearTimeout(this.inviteTimer);
+    const room = this.el.room,
+      invite = $<HTMLButtonElement>('pauseinvite');
+    const caption = invite.querySelector('span')!;
+    const label = t('Room {code}', { code }) + (diff === 'Normal' ? '' : ' · ' + t(diff));
+    const reset = () => {
+      room.textContent = label;
+      caption.textContent = t('Copy invite link') + ' · ' + code;
     };
+    reset();
+    invite.hidden = false;
+    const display = (message: string) => {
+      if (room.onclick !== copy) return;
+      clearTimeout(this.inviteTimer);
+      room.textContent = caption.textContent = message;
+      this.inviteTimer = window.setTimeout(reset, 2050);
+    };
+    function copy() {
+      const fallback = () => display(label);
+      if (!navigator.clipboard) {
+        fallback();
+        return;
+      }
+      void navigator.clipboard
+        .writeText(location.href)
+        .then(() => display(t('Invite link copied!')), fallback);
+    }
+    room.onclick = invite.onclick = copy;
   }
 
   /**

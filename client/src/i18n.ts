@@ -94,8 +94,10 @@ export function translatePage(): void {
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const raw = n.nodeValue ?? '',
-      key = raw.trim();
-    if (key && key in dict) n.nodeValue = raw.replace(key, dict[key]);
+      text = raw.trim(),
+      // A formatted HTML line wrap renders as one space in the controls.
+      key = text in dict ? text : text.replace(/\s+/g, ' ');
+    if (key && key in dict) n.nodeValue = raw.replace(text, dict[key]);
   }
   for (const el of document.querySelectorAll<HTMLElement>('[title], [placeholder], [aria-label]')) {
     for (const a of ['title', 'placeholder', 'aria-label']) {

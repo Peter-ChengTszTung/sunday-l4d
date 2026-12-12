@@ -1802,6 +1802,24 @@ export class Sfx {
     return [this.lis.x + Math.cos(a) * d, this.lis.z + Math.sin(a) * d];
   }
 
+  /** Short dry mechanical contacts in the interface mix. */
+  interfaceCue(action: 'accept' | 'open' | 'set' | 'back'): void {
+    if (!this.every('interface', 0.084)) return;
+    this.flat(() => {
+      const accept = action === 'accept';
+      this.sample(
+        gesture('latch'),
+        action === 'set' ? 0.048 : 0.088,
+        0,
+        action === 'back' ? 0.85 : action === 'open' ? 1.27 : accept ? 1.011 : 1.54,
+      );
+      if (accept) {
+        this.sample(gesture('slide'), 0.086, 0.063, 0.874);
+        this.tone('sine', 142, 92, 0.048, 0.018, 0.17, 0.079);
+      }
+    });
+  }
+
   /** Dip ambience and the horde/tension beds under a big event. */
   private dip(depth: number, hold: number): void {
     if (!this.ctx) return;

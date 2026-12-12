@@ -83,7 +83,12 @@ export class TitleScene {
       this.anchor.y = h + ground;
       return this.anchor;
     };
-    const eye = mark(0.052 * sin(t * 0.21), 0.045 * sin(t * 0.126), 1.124 + 0.009 * sin(t * 0.27));
+    const portrait = aspect < 0.94;
+    const eye = mark(
+      0.052 * sin(t * 0.21),
+      0.045 * sin(t * 0.126),
+      (portrait ? 1.058 : 1.124) + 0.009 * sin(t * 0.27),
+    );
     cam.x = eye.x;
     cam.y = eye.y;
     cam.z = eye.z;
@@ -95,14 +100,14 @@ export class TitleScene {
     cam.fx = -sin(yaw) * cos(pitch);
     cam.fz = -cos(yaw) * cos(pitch);
     cam.fy = sin(pitch);
-    const distance = (0.952 * tan(21 * deg)) / tan(fov / 2);
+    const distance = ((portrait ? 1.123 : 0.952) * tan(21 * deg)) / tan(fov / 2);
     focusTitle(distance);
-    const bias = aspect < 0.9 ? 0.284 : 0.512;
+    const bias = portrait ? 0.763 : 0.512;
     const fore = bias * distance * tan(fov / 2) * aspect;
     const lead = this.cast[0];
     const focus = mark(fore, distance, 0);
     lead.group.setPosition(focus.x, focus.y, focus.z);
-    lead.group.setEulerAngles(0, bearing + 24, 0);
+    lead.group.setEulerAngles(0, bearing + (portrait ? 49 : 24), 0);
     lead.animate('idle', t, dt);
     // A warm source off the left shoulder and an opposing broad sky fill.
     const key = fx.air.light;

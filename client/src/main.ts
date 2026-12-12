@@ -3083,6 +3083,8 @@ const graphics = initGraphicsUi(
   () => inGame || net.connected,
 );
 
+if ('menus' in stage) stage.menus();
+
 function enterGame(): void {
   if ('leaveTitle' in stage) stage.leaveTitle();
   inGame = true;
