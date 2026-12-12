@@ -6,6 +6,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import { type Geo, sphere, ring, make, merge } from './geo';
 import {
   app,
+  shadows,
   device,
   DRAW,
   drawAs,
@@ -949,6 +950,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     aquaShade?.indoorOnly,
   );
 
+  shadows.lamps = ctx.def.lamps;
   const light = bakeLightMap(ctx);
   const surfaces = new pc.Texture(device, {
     name: 'Ground shadow and polish',
@@ -1024,6 +1026,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
       dust.render!.meshInstances[0].setParameter('uAlpha', 0.34 * inside);
     },
     dispose() {
+      shadows.lamps = [];
       setLightMap(null);
     },
   };

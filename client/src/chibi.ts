@@ -30,6 +30,7 @@ import {
   setRot,
   rgb,
   WORLD,
+  CAST,
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
@@ -1908,7 +1909,7 @@ export class Chibi implements HordeItem {
         meshInstances,
         castShadows: false,
         receiveShadows: false,
-        layers: [WORLD],
+        layers: [WORLD, CAST],
       });
     }
     this.place(0);

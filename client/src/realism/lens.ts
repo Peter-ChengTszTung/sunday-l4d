@@ -1,0 +1,295 @@
+// Camera-local resolve. The world renders into an RGBA8 target with a
+// sampleable depth attachment. It contains display RGB and 1 - reflectivity.
+// UI and the separate first-person camera are composited after the world.
+import * as pc from 'playcanvas';
+import { shadows } from '../gfx';
+
+const vertex = /* glsl */ `
+attribute vec2 aPosition;
+varying vec2 uv;
+void main(void) {
+  gl_Position=vec4(aPosition,0.,1.);
+  uv=aPosition*.5+.5;
+}`;
+
+const inputs = /* glsl */ `
+varying vec2 uv;
+uniform highp sampler2D scene;
+uniform highp sampler2D depthImage;
+uniform vec4 projection; // horizontal tan, vertical tan, near, far
+uniform mat4 eyeWorld;
+uniform vec2 texel;
+uniform float uTime;
+uniform vec4 uClimate;
+float linearZ(vec2 at) {
+  float z=textureLod(depthImage,at,0.).r;
+  return (projection.z*projection.w)/(projection.w+z*(projection.z-projection.w));
+}
+vec3 ray(vec2 at){return vec3((at*2.-1.)*projection.xy,-1.);}
+vec3 point(vec2 at){
+  // Snap the reconstructed ray and the depth fetch to the same texel.
+  // A half-resolution uv lies on the boundary between four depth samples.
+  vec2 q=(floor(at/texel+.001)+.5)*texel;
+  return ray(q)*linearZ(q);
+}
+float rand(vec2 v){return fract(52.982*(fract(dot(v,vec2(.06711,.00583715)))));}
+`;
+
+// Scalable obscurance and a short geometric march against the visible depth
+// surface. Reflection rays are traced only on flagged horizontal receivers.
+const indirect = /* glsl */ `
+${inputs}
+uniform highp sampler2D uWeather;
+vec3 ssr(vec3 p,vec3 n,float jitter){
+  vec3 d=reflect(normalize(p),n);
+  float spacing=.095-.035*p.z;
+  float low=spacing*.32, high=low;
+  vec2 at=uv;
+  float gap=0.;
+  bool hit=false;
+  for(int i=0;i<23;i++){
+    low=high;
+    high+=spacing*(.75+.42*jitter);
+    spacing*=1.145;
+    vec3 q=p+d*high;
+    at=.5-.5*q.xy/(q.z*projection.xy);
+    if(q.z>-.09||any(lessThan(at,vec2(.001)))||any(greaterThan(at,vec2(.999))))break;
+    gap=-q.z-linearZ(at);
+    if(gap>0.){
+      if(gap<spacing*2.+.37)hit=true;
+      break;
+    }
+  }
+  if(!hit)return vec3(0.);
+  for(int j=0;j<4;j++){
+    float t=(low+high)*.5;
+    vec3 q=p+d*t;
+    at=.5-.5*q.xy/(q.z*projection.xy);
+    gap=-q.z-linearZ(at);
+    if(gap>0.)high=t;else low=t;
+  }
+  vec2 edge=min(at,1.-at);
+  float weight=smoothstep(.0,.095,min(edge.x,edge.y))*(1.-smoothstep(.16,.66,abs(gap)));
+  vec3 sampleRgb=textureLod(scene,at,0.).rgb;
+  return weight*sampleRgb*sampleRgb;
+}
+void main(void){
+  vec3 p=point(uv);
+  if(p.z< -82.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+  // Use the neighbour closest in depth to avoid normals made from both
+  // sides of a silhouette. Reconstruct in eye space, positive Z toward eye.
+  vec3 left=p-point(uv-vec2(texel.x,0.));
+  vec3 right=point(uv+vec2(texel.x,0.))-p;
+  vec3 down=p-point(uv-vec2(0.,texel.y));
+  vec3 up=point(uv+vec2(0.,texel.y))-p;
+  vec3 n=normalize(cross(abs(right.z)<abs(left.z)?right:left,abs(up.z)<abs(down.z)?up:down));
+  float jitter=rand(floor(gl_FragCoord.xy));
+  float theta=jitter*6.283185;
+  vec2 rot=vec2(cos(theta),sin(theta));
+  float radius=clamp(.47-p.z*.026,.35,1.34);
+  vec2 spread=min(vec2(.22),-.5*radius/(p.z*projection.xy));
+  float occ=0.;
+  for(int i=0;i<12;i++){
+    float f=(float(i)+.47+jitter*.39)/12.;
+    vec2 at=uv+rot*spread*(.09*f+.91*f*f);
+    vec3 d=point(at)-p;
+    float dd=dot(d,d);
+    float proj=max(0.,dot(d,n)-.005+.0009*p.z);
+    occ+=max(0.,proj*inversesqrt(dd+.0007)-.075)*max(0.,1.-dd/(radius*radius));
+    rot=mat2(-.737369,.67549,-.67549,-.737369)*rot;
+  }
+  float ao=clamp(1.-occ*.187,.39,1.);
+  float wet=1.-textureLod(scene,uv,0.).a;
+  vec3 reflection=vec3(0.);
+  vec3 wn=mat3(eyeWorld)*n;
+  if(wet>.035 && wn.y>.91 && p.z> -45.){
+    vec2 w=(eyeWorld*vec4(p,1.)).xz;
+    vec2 ripples=textureLod(uWeather,w*vec2(.68,1.4),max(0.,log2(-p.z)-1.)).ra-.5;
+    vec3 bumped=normalize(vec3(ripples.x*.072,1.,ripples.y*.145));
+    n=transpose(mat3(eyeWorld))*bumped;
+    reflection=ssr(p,n,jitter);
+  }
+  gl_FragColor=vec4(reflection,ao);
+}`;
+
+const threshold = /* glsl */ `
+varying vec2 uv;
+uniform sampler2D scene;
+uniform vec2 texel;
+vec3 highlight(vec2 at){
+  vec3 c=texture2D(scene,at).rgb;
+  return c*c*smoothstep(.54,.98,max(c.r,max(c.g,c.b)));
+}
+void main(void){
+ vec2 t=texel*vec2(1.,-1.);
+ gl_FragColor=vec4(.25*(highlight(uv+texel)+highlight(uv-texel)+highlight(uv+t)+highlight(uv-t)),1.);
+}`;
+
+const diffusion = /* glsl */ `
+varying vec2 uv;
+uniform sampler2D highlights;
+uniform vec2 texel;
+void main(void){
+  vec3 sum=vec3(0.);
+  vec2 dir=vec2(1.,0.);
+  for(int i=0;i<18;i++){
+    float f=(float(i)+.5)/18.;
+    vec2 p=uv+dir*texel*(4.+f*46.);
+    sum+=texture2D(highlights,p).rgb*(1.5-f);
+    dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
+  }
+  gl_FragColor=vec4(sum/18.,1.);
+}`;
+
+const develop = /* glsl */ `
+${inputs}
+uniform sampler2D indirectMap;
+uniform sampler2D glow;
+uniform sampler2D highlights;
+void main(void) {
+ vec4 orig=texture2D(scene,uv);
+ vec2 stepUV=texel*1.38;
+ float depth=linearZ(uv);
+ vec4 gathered=texture2D(indirectMap,uv)*1.8;
+ float num=1.8;
+ for(int i=0;i<4;i++){
+   vec2 p=uv+stepUV*vec2(i%2==0?-1.:1.,i<2?-1.:1.);
+   float w=1.-smoothstep(.0,.016*depth+.014,abs(depth-linearZ(p)));
+   gathered+=texture2D(indirectMap,p)*w;
+   num+=w;
+ }
+ gathered/=num;
+ vec3 rgb=orig.rgb;
+ vec3 bright=texture2D(highlights,uv).rgb;
+ vec3 halo=texture2D(glow,uv).rgb;
+ vec3 reflected=gathered.rgb*(1.-orig.a);
+ rgb=sqrt(rgb*rgb+reflected*.58);
+ // Fine and broad veiling glare. Shadows pick up a little more scattered
+ // light than the centre of a tube or a sunlit surface.
+ rgb*=mix(.17,1.,gathered.a);
+ vec3 bloom=vec3(0.);
+ vec2 offset=vec2(texel.x,texel.y)*7.;
+ for(int i=0;i<4;i++){
+    vec2 d=vec2(i%2==0?-1.:1.,i<2?-1.:1.);
+    bloom+=texture2D(glow,uv+2.45*offset*d).rgb*.25;
+    bright+=texture2D(highlights,uv+.58*offset*d).rgb*.38;
+ }
+ float night=1.-uClimate.x;
+ rgb+=(.067*bright+.22*halo+.18*bloom)*(.54+.84*night)*(1.-rgb*.85);
+ // Shape the toe and shoulder gently, keeping black fabric legible.
+ float l=dot(rgb,vec3(.2126,.7152,.0722));
+ rgb=mix(vec3(l),rgb,.94);
+ rgb=mix(rgb,rgb*rgb*(3.-2.*rgb),.145);
+ rgb+=vec3(.004,.008,.011)*(1.-smoothstep(0.,.34,l));
+ vec2 radius=(uv-.5)*vec2(1.22,1.);
+ rgb*=1.-smoothstep(.07,.76,dot(radius,radius))*.24;
+ float grain=rand(gl_FragCoord.xy+floor(uTime*24.)*19.173)-.5;
+ rgb+=grain*(.008+.014*night)*(.47+1.4*l*(1.-l));
+ gl_FragColor=vec4(rgb,1.);
+}`;
+
+export function installLens(app: pc.Application, entity: pc.Entity) {
+  shadows.attach(entity);
+  const d = app.graphicsDevice,
+    camera = entity.camera!;
+  const params = new URLSearchParams(location.search);
+  if (params.get('post') === '0') return;
+  const image = (name: string, w: number, h: number, depth = false) =>
+    new pc.Texture(d, {
+      name,
+      width: w,
+      height: h,
+      mipmaps: false,
+      format: depth ? pc.PIXELFORMAT_DEPTH : pc.PIXELFORMAT_RGBA8,
+      addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+      addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+      minFilter: depth ? pc.FILTER_NEAREST : pc.FILTER_LINEAR,
+      magFilter: depth ? pc.FILTER_NEAREST : pc.FILTER_LINEAR,
+    });
+  const target = (name: string, divisor: number, depth = false) => {
+    const w = Math.max(1, Math.floor(d.width / divisor)),
+      h = Math.max(1, Math.floor(d.height / divisor));
+    return new pc.RenderTarget({
+      colorBuffer: image(name, w, h),
+      depthBuffer: depth ? image('World depth', w, h, true) : undefined,
+      samples: depth ? d.samples : 1,
+      depth,
+    });
+  };
+  const frame = target('World colour and reflection mask', 1, true);
+  const reduced = matchMedia('(pointer: coarse)').matches || params.get('post') === 'low';
+  const div = reduced ? 3 : 2;
+  const contact = target('Contact and reflections', div);
+  const highlights = target('Highlights', 4),
+    bloom = target('Glare', 8);
+  const pass = (name: string, fragmentGLSL: string, dest: pc.RenderTarget | null) => {
+    const p = new pc.RenderPassShaderQuad(d);
+    p.name = name;
+    p.shader = pc.ShaderUtils.createShader(d, {
+      uniqueName: name,
+      attributes: { aPosition: pc.SEMANTIC_POSITION },
+      vertexGLSL: vertex,
+      fragmentGLSL,
+    });
+    p.init(dest);
+    return p;
+  };
+  const stages = [
+    pass('Indirect', indirect, contact),
+    pass('Highlights', threshold, highlights),
+    pass('Diffusion', diffusion, bloom),
+    pass('Develop', develop, null),
+  ];
+  const projection = new Float32Array(4),
+    texel = new Float32Array(2);
+  const scene = d.scope.resolve('scene'),
+    depth = d.scope.resolve('depthImage');
+  const proj = d.scope.resolve('projection'),
+    view = d.scope.resolve('eyeWorld');
+  const invSize = d.scope.resolve('texel');
+  const glow = d.scope.resolve('glow'),
+    peaks = d.scope.resolve('highlights'),
+    ambient = d.scope.resolve('indirectMap');
+  const resize = () => {
+    for (const [rt, factor] of [
+      [frame, 1],
+      [contact, div],
+      [highlights, 4],
+      [bloom, 8],
+    ] as const) {
+      rt.resize(
+        Math.max(1, Math.floor(d.width / factor)),
+        Math.max(1, Math.floor(d.height / factor)),
+      );
+    }
+    texel[0] = 1 / frame.width;
+    texel[1] = 1 / frame.height;
+  };
+  resize();
+  d.on('resizecanvas', resize);
+  camera.renderTarget = frame;
+  camera.afterPasses.push(...stages);
+  stages[0].onBefore = () => {
+    if (frame.samples > 1) frame.resolve(false, true);
+    projection[1] = Math.tan((camera.fov * Math.PI) / 360);
+    projection[0] = (projection[1] * frame.width) / frame.height;
+    projection[2] = camera.nearClip;
+    projection[3] = camera.farClip;
+    proj.setValue(projection);
+    invSize.setValue(texel);
+    scene.setValue(frame.colorBuffer);
+    depth.setValue(frame.depthBuffer);
+    view.setValue(entity.getWorldTransform().data);
+    peaks.setValue(highlights.colorBuffer);
+    ambient.setValue(contact.colorBuffer);
+    glow.setValue(bloom.colorBuffer);
+  };
+  entity.once('destroy', () => {
+    d.off('resizecanvas', resize);
+    for (const stage of stages) stage.destroy();
+    for (const rt of [frame, contact, highlights, bloom]) {
+      rt.destroyTextureBuffers();
+      rt.destroy();
+    }
+  });
+}

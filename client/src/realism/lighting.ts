@@ -1,3 +1,4 @@
+import { shadowCode } from './shadows';
 // Common to the level viewer, the live world, the rigged crowd and the local
 // view layer. Resolve the original draw buckets to one linear lighting model.
 // The compiler eliminates unused material families per shader variant.
@@ -193,6 +194,10 @@ export function surfaceShader(
   decal = false,
 ) {
   return /* glsl */ `
+#ifdef OCCLUDER_PASS
+  void main(void){gl_FragColor=vec4(1.);}
+#else
+  ${shadowCode}
   varying vec3 vN;
   varying vec3 vW;
   varying vec3 vBind;
@@ -266,6 +271,14 @@ export function surfaceShader(
     vec3 sun=uSunCol*mix(.028,1.,lm.r)*(1.-.82*contact);
     vec3 keyDir=uSunDir;
     if(uTorchUse<.5)keyDir=normalize(vec3(-.53,.83,-.37));
+    float keyVisible=1.;
+    if(uShadowStep.x>0. && uTorchUse>.5 && lm.r>.01) {
+       vec3 normal=normalize(vN);
+       float grazing=1.-max(0.,dot(normal,keyDir));
+       keyVisible=visibility(uKeyDepth,uKeyClip,vW+normal*(.023+.033*grazing),uShadowStep.x,.00018+.00022*grazing);
+       sun=uSunCol*mix(.028,1.,lm.r)*mix(.10,1.,keyVisible)*(1.-.21*contact);
+       ambient*=mix(.83,1.,keyVisible);
+    }
     vec3 c=albedo*ambient*ao+directLight(n,eye,keyDir,albedo,specular,rough)*sun;
     // Evaluate a soft area around the brightest visible fixture with its
     // true incident direction. Less dominant sources contribute diffuse fill.
@@ -279,7 +292,17 @@ export function surfaceShader(
     vec3 lamp=(warm*lm.g+cool*lm.b)*(.8+1.15*sat(ly*.32));
     vec3 scatter=(glow*.24+lamp*.13)*albedo*ao;
     vec3 source=directLight(n,eye,l,albedo,specular,max(.31,rough));
-    c+=scatter+source*local*lamp*(1.-contact*.77);
+    float poolVisibility=1.-contact*.67;
+    if(uShadowStep.y>0. && local>.5 && uTorchUse>.5){
+      vec3 nearest=vW+toLamp;
+      float matches=1.-smoothstep(.56,.94,distance(nearest,uPoolOrigin));
+      if(matches>.0){
+        float vis=visibility(uPoolDepth,uPoolClip,vW+normalize(vN)*.036,uShadowStep.y,.00054);
+        poolVisibility=mix(poolVisibility,.08+.92*vis,matches);
+        scatter*=.71+.29*poolVisibility;
+      }
+    }
+    c+=scatter+source*local*lamp*poolVisibility;
     c+=uCeil*albedo*(.035+cool*.34+lamp*.21);
     if(uTorchUse<.5)c+=albedo*(.052+.12*max(n.y,0.));
 
@@ -304,7 +327,9 @@ export function surfaceShader(
     if(uTorchUse>.5){
       if(uTorchOn>.5){
         vec3 delta=vW-uTorchPos;
-        torch+=flashlight(uTorchPos,uTorchDir,delta)*directLight(n,eye,normalize(-delta),albedo,specular,max(.46,rough));
+        float blocked=1.;
+        if(uShadowStep.z>0.)blocked=.06+.94*visibility(uBeamDepth,uBeamClip,vW+normalize(vN)*.017,uShadowStep.z,.00013);
+        torch+=blocked*flashlight(uTorchPos,uTorchDir,delta)*directLight(n,eye,normalize(-delta),albedo,specular,max(.46,rough));
       }
       for(int i=0;i<${mates};i++){
         if(i>=uMateCount)break;
@@ -314,6 +339,9 @@ export function surfaceShader(
     }
     c+=torch*vec3(.98,.97,.86)*mix(uTorchK,max(uTorchK,.9),shadeArea);
     c=printFilm(c*uGrade);
-    gl_FragColor = vec4(fogged(c, vW), ${decal ? 'paint.a' : '1.0'});
-  }`;
+    float mirror=isGround*min(.92,(puddle*.89+finish.g*(1.-uClimate.z*lm.r)*.33)*(.49+fifth(1.-nv)*.61))*(1.-air(vW));
+    gl_FragColor=vec4(fogged(c,vW),${decal ? 'paint.a' : '1.-mirror'});
+  }
+#endif
+`;
 }

@@ -1,6 +1,7 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
+import { installLens } from './realism/lens';
 import {
   TILE,
   CEIL_H,
@@ -145,6 +146,7 @@ function fitFov(): void {
 fitFov();
 window.addEventListener('resize', fitFov);
 app.root.addChild(camera);
+installLens(app, camera);
 let wantsPointerLock = false;
 /** The browser may refuse capture just after Esc. The next gameplay input can try again. */
 function lockPointer(): void {

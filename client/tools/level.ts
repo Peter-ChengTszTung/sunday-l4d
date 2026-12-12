@@ -4,6 +4,7 @@
 // Dev server: http://localhost:3000/tools/level.html (?ch&step&x&y&z&yaw&pitch keep the view; angles in degrees).
 // Scripts and agents: `window.__level` (bottom of this file). README.md "Level viewer" lists the controls.
 import * as pc from 'playcanvas';
+import { installLens } from '../src/realism/lens';
 import { CHAPTERS, chapterNo, getLevel } from '../../shared/chapters';
 import {
   ALL_OPEN,
@@ -75,6 +76,7 @@ function fitFov(): void {
 fitFov();
 window.addEventListener('resize', fitFov);
 app.root.addChild(camera);
+installLens(app, camera);
 
 const fly = new FlyCam(canvas);
 const map = new Minimap($<HTMLCanvasElement>('minimap'));

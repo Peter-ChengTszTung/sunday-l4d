@@ -18,6 +18,7 @@ import {
   device,
   draw,
   WORLD,
+  CAST,
   rgb,
   pixelAngle,
   hordeToonMat,
@@ -175,7 +176,7 @@ export class Horde {
         meshInstances: far ? [...near.draws, ...far.draws] : near.draws,
         castShadows: false,
         receiveShadows: false,
-        layers: [WORLD],
+        layers: [WORLD, CAST],
       });
       app.root.addChild(ent);
       L = { list: [], near, far, ent };

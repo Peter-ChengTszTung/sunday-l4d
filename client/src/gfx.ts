@@ -2,6 +2,7 @@
 // stable. All solid surfaces share the linear model in realism/lighting.
 import * as pc from 'playcanvas';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
+import { Shadows } from './realism/shadows';
 import { makeGrain, GRAIN_SIZE } from './realism/grain';
 import { fogSource as FOG, surfaceShader } from './realism/lighting';
 import { antialias, anisotropyFor, renderScale } from './gfxsettings';
@@ -38,6 +39,8 @@ app.maxDeltaTime = 0.05;
 export const device = app.graphicsDevice;
 
 export const WORLD = app.scene.layers.getLayerByName('World')!.id;
+export const shadows = new Shadows(app);
+export const CAST = shadows.layer;
 const vmLayer = new pc.Layer({ name: 'Viewmodel' });
 app.scene.layers.push(vmLayer);
 /** Layer for the first-person weapon, drawn by its own camera over the world. */
@@ -47,7 +50,8 @@ export const VM = vmLayer.id;
 export function pixelAngle(): number {
   let a = 0;
   for (const c of app.systems.camera!.cameras)
-    a = Math.max(a, (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, device.height));
+    if (!c.layers.includes(CAST))
+      a = Math.max(a, (2 * Math.tan((c.fov * Math.PI) / 360)) / Math.max(1, device.height));
   return a;
 }
 
@@ -804,7 +808,18 @@ export function meshEntity(
     meshInstances,
     castShadows: false,
     receiveShadows: false,
-    layers: [layer],
+    layers:
+      layer === WORLD &&
+      ms.every(
+        (m) =>
+          m === toonMat ||
+          m === toonInkMat ||
+          m === toonInstSolid ||
+          m === toonTexMat ||
+          drawRows.get(m) === DRAW.DOOR,
+      )
+        ? [layer, CAST]
+        : [layer],
   });
   return e;
 }

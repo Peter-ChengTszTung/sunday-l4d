@@ -3,6 +3,7 @@
 // props and scenery drawn by the game's world code (props.ts); and the chapter map viewer (maps.ts).
 // Dev server: http://localhost:3000/tools/guide.html
 import * as pc from 'playcanvas';
+import { installLens } from '../src/realism/lens';
 import {
   WEAPONS,
   ZTYPES,
@@ -354,6 +355,7 @@ camera.addComponent('camera', {
   clearColor: new pc.Color(0.13, 0.1, 0.2),
 });
 app.root.addChild(camera);
+installLens(app, camera);
 // A stage disc so the model has a floor to stand on.
 const stage = meshEntity(
   [

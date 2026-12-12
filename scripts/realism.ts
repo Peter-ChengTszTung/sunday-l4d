@@ -76,6 +76,19 @@ async function capture(id: string, pose: unknown) {
  })()`);
   const png = await page.screenshot();
   writeFileSync(join(dir, id + '.png'), png);
+  // Reject an empty framebuffer even if the programs linked.
+  if (id !== 'lobby') {
+    const span = await page.eval<number>(`new Promise(done=>engine.once('frameend',()=>{
+      const cv=document.createElement('canvas'); cv.width=96;cv.height=54;
+      const ctx=cv.getContext('2d');
+      ctx.drawImage(engine.graphicsDevice.canvas,0,0,96,54);
+      const pixels=ctx.getImageData(0,0,96,54).data;
+      let low=255,high=0;
+      for(let i=0;i<pixels.length;i+=4){low=Math.min(low,pixels[i+1]); high=Math.max(high,pixels[i+1]);}
+      done(high-low);
+    }))`);
+    if (span < 2) throw Error('Empty capture ' + id);
+  }
   const sha = hash(png);
   const identical = repeat ? sha === hash(await page.screenshot()) : undefined;
   shots[id] = { pose, perf, info, sha, identical };
