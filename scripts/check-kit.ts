@@ -1,17 +1,24 @@
-// Exhaustive automated checks for shared/road-kit.ts (Finite Modular Road Kit + Typed Sockets) & MapDSL socket checks.
+// Exhaustive automated checks for shared/road-kit.ts (Finite Modular Road Kit + Extensible Registry) & MapDSL socket checks.
 // Tests:
 //   1. kit_demo end-to-end validation (0 errors, 0 straight-road warnings, 0 chicaneSpam, all steps reachable).
 //   2. 4-rotation (north/south/east/west) x handedness (left/right) seam-continuity & Brute reachability
-//      for every core piece and every A->B adapter!
+//      for every built-in core/vertical piece and every A->B adapter!
 //   3. Build-time socket mismatch rejection in both RoadKit.snap() and MapDSL.connect().
 //   4. Consecutive straight-run cap (> MAX_CONSECUTIVE_STRAIGHTS throws).
+//   5. Extensible piece registry (KIT_PIECES + registerKitPiece), living-street dressing, piece.prop(t, side), & kit.centerlineOf().
 import assert from 'node:assert/strict';
 import { F, Level, LevelBuilder, WALL } from '../shared/level';
 import {
+  DIR_VEC,
+  KIT_PIECES,
   MAX_CONSECUTIVE_STRAIGHTS,
+  OPPOSITE_DIR,
+  KitPiece,
   RoadKit,
   SOCKET_SPEC,
   buildRoadKitDemoChapter,
+  carveSocketStrip,
+  registerKitPiece,
   type KitDir,
   type KitPieceSpec,
   type KitPort,
@@ -34,40 +41,48 @@ function assertPortCrossSection(b: LevelBuilder, port: KitPort, context: string)
     const f = b.floor[off + tz * b.W + tx];
     assert.ok(
       f === F.ASPHALT || f === F.CONCRETE || f === F.SIDEWALK,
-      `${context}: port ${port.piece.id}.${port.name} (${port.dir}, ${port.socket}) tile (${tx},${tz}) is floor=${f} (expected walkable road/plaza floor)`,
+      `${context}: port ${port.piece.id}.${port.name} (${port.dir}, ${port.socket}, lv=${port.lv}) tile (${tx},${tz}) is floor=${f} (expected walkable road/plaza floor)`,
     );
   }
 }
 
-/** Test a piece in isolation: snap straight_in -> piece -> straight_out in every direction & verify reachability + seams. */
+let matrixCases = 0;
+
+/** Test a piece in isolation: snap straight_in -> piece -> straight_out (if outPortName given) in every direction. */
 function testPieceAllRotations(
   label: string,
   spec: KitPieceSpec,
   inSocket: RoadSocket,
-  outPortName: string,
-  outSocket: RoadSocket,
+  outPortName: string | null,
+  outSocket?: RoadSocket,
 ): void {
   for (const dir of DIRS) {
-    const b = new LevelBuilder(140, 140, 2);
-    b.walls(0, 0, 139, 139, WALL.BUILDING, 8.4);
+    matrixCases++;
+    const b = new LevelBuilder(150, 150, 2);
+    b.walls(0, 0, 149, 149, WALL.BUILDING, 8.4);
     const kit = new RoadKit(b);
-    const entry = kit.place('entry', { kind: 'straight', socket: inSocket }, { x: 70, z: 70, dir });
+    const entry = kit.place('entry', { kind: 'straight', socket: inSocket }, { x: 75, z: 75, dir });
     const mid = kit.snap(entry.port('out'), 'mid', spec);
-    const outPort = mid.port(outPortName);
-    assert.equal(
-      outPort.socket,
-      outSocket,
-      `${label} [${dir}]: expected out port '${outPortName}' socket '${outSocket}', got '${outPort.socket}'`,
-    );
-    const exit = kit.snap(outPort, 'exit', { kind: 'straight', socket: outSocket });
 
     assertPortCrossSection(b, entry.port('out'), `${label} [${dir}] entry.out`);
     assertPortCrossSection(b, mid.port('in'), `${label} [${dir}] mid.in`);
-    assertPortCrossSection(b, outPort, `${label} [${dir}] mid.${outPortName}`);
-    assertPortCrossSection(b, exit.port('in'), `${label} [${dir}] exit.in`);
+
+    let targetBounds = mid.bounds;
+    if (outPortName && outSocket) {
+      const outPort = mid.port(outPortName);
+      assert.equal(
+        outPort.socket,
+        outSocket,
+        `${label} [${dir}]: expected out port '${outPortName}' socket '${outSocket}', got '${outPort.socket}'`,
+      );
+      const exit = kit.snap(outPort, 'exit', { kind: 'straight', socket: outSocket });
+      assertPortCrossSection(b, outPort, `${label} [${dir}] mid.${outPortName}`);
+      assertPortCrossSection(b, exit.port('in'), `${label} [${dir}] exit.in`);
+      targetBounds = exit.bounds;
+    }
 
     b.start([[entry.port('in').x, entry.port('in').z]]);
-    b.reach(exit.bounds, { objective: `${label} [${dir}]` });
+    b.reach(targetBounds, { objective: `${label} [${dir}]` });
     const def = b.done({
       id: `test_${label}_${dir}`,
       title: label,
@@ -78,7 +93,7 @@ function testPieceAllRotations(
     const rep = validateChapter(L);
     const errs = rep.errors.filter((e) => !e.includes('start safe room'));
     assert.equal(errs.length, 0, `${label} [${dir}] errors: ${errs.join('; ')}`);
-    assert.equal(rep.steps[0].reachable, true, `${label} [${dir}] exit not reachable`);
+    assert.equal(rep.steps[0].reachable, true, `${label} [${dir}] target not reachable`);
   }
 }
 
@@ -101,7 +116,7 @@ assert.equal(
 );
 assert.equal(findChicaneSpam(L).length, 0, 'kit_demo must have 0 chicaneSpam');
 
-// 2. Exhaustive 4-rotation x handedness x socket matrix
+// 2. Exhaustive 4-rotation x handedness x socket matrix (all 11 core/vertical + 4 adapters)
 testPieceAllRotations(
   'straight_alley',
   { kind: 'straight', socket: 'alley' },
@@ -111,14 +126,22 @@ testPieceAllRotations(
 );
 testPieceAllRotations(
   'straight_street',
-  { kind: 'straight', socket: 'street' },
+  {
+    kind: 'straight',
+    socket: 'street',
+    dressing: { lamps: true, trees: true, guardrail: 'right', traffic: { density: 0.5, seed: 7 } },
+  },
   'street',
   'out',
   'street',
 );
 testPieceAllRotations(
   'straight_avenue',
-  { kind: 'straight', socket: 'avenue' },
+  {
+    kind: 'straight',
+    socket: 'avenue',
+    dressing: { lamps: true, crosswalks: true, signals: true, traffic: { density: 0.5, seed: 11 } },
+  },
   'avenue',
   'out',
   'avenue',
@@ -156,7 +179,65 @@ testPieceAllRotations('t_junction_R', { kind: 't_junction' }, 'street', 'right',
 testPieceAllRotations('cross_4way', { kind: 'cross_4way' }, 'street', 'out', 'street');
 testPieceAllRotations('roundabout', { kind: 'roundabout' }, 'street', 'out', 'street');
 testPieceAllRotations('plaza', { kind: 'plaza' }, 'street', 'out', 'street');
-testPieceAllRotations('hill_crest', { kind: 'hill_crest' }, 'street', 'out', 'street');
+testPieceAllRotations('cul_de_sac_st', { kind: 'cul_de_sac', socket: 'street' }, 'street', null);
+testPieceAllRotations('cul_de_sac_alley', { kind: 'cul_de_sac', socket: 'alley' }, 'alley', null);
+testPieceAllRotations(
+  'hill_crest_st',
+  { kind: 'hill_crest', socket: 'street' },
+  'street',
+  'out',
+  'street',
+);
+testPieceAllRotations(
+  'hill_crest_ave',
+  { kind: 'hill_crest', socket: 'avenue' },
+  'avenue',
+  'out',
+  'avenue',
+);
+testPieceAllRotations(
+  'underpass_st',
+  { kind: 'underpass', socket: 'street' },
+  'street',
+  'out',
+  'street',
+);
+testPieceAllRotations(
+  'underpass_ave',
+  { kind: 'underpass', socket: 'avenue' },
+  'avenue',
+  'out',
+  'avenue',
+);
+testPieceAllRotations('bridge_st', { kind: 'bridge', socket: 'street' }, 'street', 'out', 'street');
+testPieceAllRotations(
+  'bridge_ave',
+  { kind: 'bridge', socket: 'avenue' },
+  'avenue',
+  'out',
+  'avenue',
+);
+testPieceAllRotations(
+  'viaduct_split_st_out',
+  { kind: 'viaduct_split', socket: 'street', turn: 'right' },
+  'street',
+  'out',
+  'street',
+);
+testPieceAllRotations(
+  'viaduct_split_st_frontage',
+  { kind: 'viaduct_split', socket: 'street', turn: 'left' },
+  'street',
+  'frontage',
+  'alley',
+);
+testPieceAllRotations(
+  'viaduct_split_ave_out',
+  { kind: 'viaduct_split', socket: 'avenue', turn: 'right' },
+  'avenue',
+  'out',
+  'avenue',
+);
 testPieceAllRotations('taper_ave_st', { kind: 'taper_ave_st' }, 'avenue', 'out', 'street');
 testPieceAllRotations(
   't_ave_st_R',
@@ -225,7 +306,53 @@ testPieceAllRotations('hub_roundabout', { kind: 'hub_roundabout' }, 'avenue', 'o
   );
 }
 
-// 5. Verify MapDSL also enforces strict socket type checking on connect()
+// 5. Verify extensible piece registry (KIT_PIECES + registerKitPiece), piece.prop(t, side), & kit.centerlineOf()
+{
+  assert.ok(KIT_PIECES.size >= 15, `Expected >= 15 built-in pieces, got ${KIT_PIECES.size}`);
+  registerKitPiece({
+    kind: 'custom_tollbooth',
+    category: 'custom',
+    label: 'Custom Toll Booth (Test)',
+    sockets: ['street'],
+    entrySocket: () => 'street',
+    build(ctx) {
+      const { b, id, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
+      const [fx, fz] = DIR_VEC[dir];
+      const bounds = carveSocketStrip(b, inX, inZ, dir, 8, 'street', lv, false);
+      styleBounds(bounds);
+      const outX = inX + fx * 7;
+      const outZ = inZ + fz * 7;
+      const p = new KitPiece(b, id, 'custom_tollbooth', lv, bounds, 0, [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ]);
+      addPort(p, 'in', OPPOSITE_DIR[dir], 'street', inX, inZ);
+      addPort(p, 'out', dir, 'street', outX, outZ);
+      return p;
+    },
+  });
+
+  const b = new LevelBuilder(100, 80, 1);
+  b.walls(0, 0, 99, 79, WALL.BUILDING, 8.4);
+  const kit = new RoadKit(b);
+  const s1 = kit.place('s1', { kind: 'straight', socket: 'street' }, { x: 10, z: 40, dir: 'east' });
+  const toll = kit.snap(s1.port('out'), 'toll', { kind: 'custom_tollbooth' });
+  const c90 = kit.snap(toll.port('out'), 'c90', {
+    kind: 'curve_90',
+    socket: 'street',
+    turn: 'right',
+  });
+  // Parametric prop placement along sidewalk margin
+  assert.equal(s1.prop(0.5, 4, 'crate', 1, 1), true, 'piece.prop(0.5, 4) should place on sidewalk');
+  // Centerline extraction for escort vehicles
+  const track = kit.centerlineOf(['s1', 'toll', 'c90']);
+  assert.ok(
+    track.length >= 6,
+    `Expected >= 6 centerline points across 3 pieces, got ${track.length}`,
+  );
+}
+
+// 6. Verify MapDSL also enforces strict socket type checking on connect()
 {
   const b = new LevelBuilder(80, 80, 1);
   b.walls(0, 0, 79, 79, WALL.BUILDING, 8.4);
@@ -241,5 +368,5 @@ testPieceAllRotations('hub_roundabout', { kind: 'hub_roundabout' }, 'avenue', 'o
 }
 
 console.log(
-  `OK   check:kit (kit_demo: ${report.steps.length} steps, 19 piece configs x 4 rotations = 76 matrix tests PASS, 0 errors, 0 straight-road warnings)`,
+  `OK   check:kit (kit_demo: ${report.steps.length} steps, ${matrixCases} matrix tests PASS, ${KIT_PIECES.size} registered pieces, 0 errors, 0 straight-road warnings)`,
 );
