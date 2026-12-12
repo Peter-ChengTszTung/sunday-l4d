@@ -5,7 +5,7 @@ import { routes, landing, type Route } from '../realism/routes';
 // levels of detail rather than tessellated into every world chunk.
 import type { Prop, PropType, SkinOverride } from '../../../shared/level';
 import { ceilingUnder } from '../areas';
-import { hash2, isIndoor } from '../../../shared/level';
+import { hash2, isIndoor, F } from '../../../shared/level';
 import { TILE, STOREY } from '../../../shared/constants';
 import { BLUEPRINTS, resolveSkin, type PrimPart, type PropBlueprint, type V3 } from './index';
 import { faceOpenYaw } from './render';
@@ -379,6 +379,18 @@ export function placementFor(
     if (p.type === 'barrier' || p.type === 'pallet')
       place.berth = gates.find((r) => landing(r, cx, place.y, cz));
     place.floor = floorOf(ux, uz, p.lv ?? 0);
+    if (p.type === 'tank' && !p.look && p.w === p.d) {
+      // Keep the whole vessel beneath a lab slab, including when
+      // only its outer rim falls under an upstairs room.
+      const lv = p.lv ?? 0;
+      for (let z = p.z; z < p.z + p.d; z++)
+        for (let x = p.x; x < p.x + p.w; x++) {
+          const floor = floorOf(x, z, lv);
+          if (floor === F.NONE) continue;
+          const above = ((lv + 1) * def.H + z) * def.W + x;
+          if (isIndoor(floor) || (lv + 1 < def.levels && !def.air[above])) place.height = STOREY;
+        }
+    }
     if (p.type === 'pillar') {
       const cover = canopies.find(
         (d) =>

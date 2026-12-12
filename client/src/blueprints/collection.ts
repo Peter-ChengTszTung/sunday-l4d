@@ -59,9 +59,11 @@ import { clock, socle, fish, signalTower } from './landmarks';
 import { dividers, precast, bundled, balusters, particular } from './barricades';
 import { separation, panes } from './glazing';
 import { shark, skate, school, branching, environments, outcrops } from './shoal';
+import { silos, storage, diameters } from './reservoirs';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    storage(p) ||
     branching(p) ||
     separation(p) ||
     support(p) ||
@@ -118,6 +120,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...silos.map((bp, i) =>
+    view(
+      bp,
+      [0x8a8e96, 0x6c9494, 0x716843, 0xb4a6be, 0x91654b, 0xb0a8bc][i],
+      diameters[i][1] ? 8.935 : diameters[i][0] * 1.46 + 3.15,
+      diameters[i][1] ? 1.961 : diameters[i][0] * 0.33 + 1.946,
+      0.31,
+      0.19,
+    ),
+  ),
   ...environments.map((bp) => view(bp, 0xffffff, 11.721, 1.872, 0.163, 0.041)),
   ...outcrops.map((bp) => view(bp, 0xffffff, 4.14, 0.935, 0.516, 0.159)),
   view(shark, 0xffffff, 3.45, 0.347, 0.314, 0.156),

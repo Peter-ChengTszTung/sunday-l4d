@@ -452,3 +452,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected panels1, marine1, shark1–4, reef1–6 and sweep1/2. Lowered the water plane under the slab, buried exposed stems, varied the foreground and replaced the flat bright surface with moving waves. The matched tankRoom, reefHall and tunnelA runs (seaLong, seaLate, 1440×810, 180 frames each with hardware timing) gave 59.1–59.5 fps initially, 59.7–59.8 fps in the torch-lit rerun. GPU means 6.49–7.11 ms in the latter.
 - Added `npm run check:aquarium`. Sweeping the placed models through 144 headings with full tail or wing excursions found a ray extending 12 cm past its visibility box. Expanded the bounds and verified all 31,961,952 point samples including both levels of detail. At least 83 cm from the glass and 32 cm from the waterline. Fixed a 3.5 mm offset on the low glass rail discovered during model validation. Typecheck, 674 models, 3,980 prop placements, 1,190 light sources and chapter 6A draw order passed.
 
+
+## 11:11 UTC · Grounded storage and process vessels
+
+- Replaced 30 upright storage props with six plate, jacket, ladder, service and manifold assemblies. Sampled the full footprint for slab clearance. The low versions stop at 3.778 m beneath the lab or service ceiling. The original story plates attach to welded standoffs.
+- Reviewed tanks0 vs silos1 and silos2–4 in both torch and area light. Added a return bend and rotated tall ladder cages into the unused corners, reducing their maximum high overhang from 645 mm to zero. Typecheck passed and the two-level placement sweep now covers 4,010 props, with no vessel overhang at any height.
+
