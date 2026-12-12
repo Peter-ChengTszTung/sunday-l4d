@@ -404,6 +404,20 @@ for (const { bp, skin } of exhibit) {
     attrs,
   });
 }
+import { saloonParts } from '../client/src/blueprints/saloon';
+for (const m of saloonParts) {
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 15500 });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 3100 });
+  for (const {
+    bounds: [lo, hi],
+  } of [near, far]) {
+    for (let k = 0; k < 3; k++)
+      assert(Math.max(Math.abs(lo[k]), Math.abs(hi[k])) < m.radius, m.key);
+    if (m.key.startsWith('saloon/hang'))
+      assert(lo[1] + (m.key.endsWith('1') ? 3.478 : 2.8) - 0.085 > 2.028, m.key);
+  }
+  record(m.key, 'client/src/blueprints/saloon.ts', 'boarding interior', { near, far });
+}
 import { underside } from '../client/src/blueprints/outpatients';
 {
   const m = underside;

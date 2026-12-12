@@ -1,5 +1,7 @@
 import { desks, datum } from './blueprints/outpatients';
-import { board } from './realism/wayboard';
+import { venues } from './realism/venues';
+import { indication, consoleDeck } from './blueprints/saloon';
+import { board, destination } from './realism/wayboard';
 import { poster } from './realism/campaign-print';
 import { trials, trialRig, callHeight, callZ } from './blueprints/clinical';
 import { showObjectives } from './quest-target';
@@ -563,6 +565,26 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       stock,
       lookKit,
     );
+  for (const v of new Set(venues(def).values())) {
+    if (v.style !== 'carriage') continue;
+    const x = (v.x + v.w) * T,
+      z = (v.z + v.d * 0.5) * T,
+      y = v.lv * STOREY,
+      rx = -Math.PI / 2;
+    const panel = trs(x - 0.36, y + (v.lv === 2 ? 2.818 : 2.374), z, 0, rx, 0);
+    stock.place(indication, panel, v.dado);
+    const n = ['04', '09', '13'][v.lv],
+      name = v.lv === 1 ? 'MALLOW BAY TRANSIT' : v.name;
+    signArt(
+      'saloon/' + n,
+      panel.clone().mul(trs(0, 0, 0.121)),
+      2.533,
+      0.318,
+      destination(n, name),
+      0.931,
+    );
+    if (v.lv !== 2) stock.place(consoleDeck, trs(x, y, z + (v.lv === 1 ? 1 : 2), 0, rx, 0), v.dado);
+  }
   for (const b of desks(def)) {
     const { x, y, z, angle, width, index } = b;
     for (const k of [-1, 1]) {

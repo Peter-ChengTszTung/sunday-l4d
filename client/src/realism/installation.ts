@@ -1,3 +1,4 @@
+import { saloonCeiling, aisle, headliner, straps } from '../blueprints/saloon';
 import { desks, datum, underside, length as trayLength } from '../blueprints/outpatients';
 import type { servicePlan } from '../dressing/service-plan';
 import { rack, riser } from '../dressing/rack';
@@ -178,6 +179,7 @@ export function electrics(
       const house = auditorium(def.id, lv, tx, tz);
       const warm = house || kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
       const site = kind === F.SAFE ? sites.get(at(tx, tz, lv)) : undefined;
+      if (site?.style === 'carriage') continue;
       const lamp = h < 3.68 ? 'recess' : (site?.lamp ?? (warm ? 'dome' : 'shop'));
       const yaw = a?.style === 'laundry' || floorOf(tx - 1, tz, lv) === kind ? 0 : PI / 2;
       overhead(
@@ -211,6 +213,28 @@ export function electrics(
           trs(p.x, y + bottom - 0.019, p.z, 0, 0, 0, 1, top - bottom + 0.025, 1),
           0x383f3e,
         );
+    }
+  }
+  for (const vehicle of new Set(sites.values())) {
+    if (vehicle.style !== 'carriage') continue;
+    const metro = vehicle.lv === 2;
+    for (const p of aisle(def, vehicle)) {
+      const { x, y, z, active, hang } = p;
+      const h = saloonCeiling(ceiling(x, z, vehicle.lv));
+      stock.place(headliner(active), trs(x, y + h, z), vehicle.trim);
+      if (hang) stock.place(straps(metro), trs(x, y + h - 0.085, z + hang), vehicle.trim);
+      if (active) {
+        source(
+          x,
+          y,
+          z,
+          h - 0.201,
+          vehicle.lv === 1 ? Source.filament : Source.fluorescent,
+          metro ? 0.306 : vehicle.lv === 1 ? 0.513 : x < 194 ? 0.192 : 0.392,
+          1,
+        );
+        spot(x, y + h - 0.173, z, 1.367, vehicle.lv === 1 ? 0xffcc94 : 0xc4e5e8, 0.196);
+      }
     }
   }
   for (const b of desks(def)) {
@@ -304,6 +328,7 @@ export function electrics(
         const solidZ = isWall(x, z - 1, lv) || isWall(x, z + 1, lv);
         if (solidX && solidZ) continue;
         const site = safe ? sites.get(at(x, z, lv)) : undefined;
+        if (site?.style === 'carriage') continue;
         if (site && (r < 0.119 || r > 0.851)) continue;
         const failed = r < (safe ? 0.29 : 0.16);
         const key = failed

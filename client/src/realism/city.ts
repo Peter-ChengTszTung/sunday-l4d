@@ -248,6 +248,7 @@ export function streetPrints(sites: readonly Venue[] = []): HTMLCanvasElement {
 // The local origin is at the window centre and +Z points into the virtual
 // room. Shade its nearest wall, ceiling or floor, then test furniture planes
 // in front of it, and finally accumulate weather and reflected light on glass.
+import { passing } from './passing';
 const fs = /* glsl */ `
 #ifdef OCCLUDER_PASS
 void main(){gl_FragColor=vec4(1.);}
@@ -347,6 +348,7 @@ vec3 across(vec3 r,vec3 w,float day){
  float lit=step(.83,noiseAt(floor(q)))*outline(fract(q)-.5,vec2(.23,.21),clamp(fwidth(q),vec2(.012),vec2(.46)));
  return amb*(.12+.74*sky)+vec3(.97,.72,.39)*lit*(1.-sky)*(1.-.8*day)*.53;
 }
+${passing}
 void main(){
   vec3 view=normalize(vPos-view_position);
   vec3 axis=vec3(vN.z,0.,-vN.x);
@@ -358,7 +360,9 @@ void main(){
   vec3 c=vec3(0.);
   vec3 delta=vPos-uTorchPos;
   float cone=smoothstep(.92,.99,dot(normalize(delta),uTorchDir))*uTorchOn/(1.+.02*dot(delta,delta));
-  if(vLayout<1.5){
+  if(vLayout>100.5){
+    c=throughPane(view,axis,dust,speck.r,cone,grime);
+  }else if(vLayout<1.5){
     float seed=floor(vUV.x*.5+.05)/256.;
     vec2 uv=vec2(vUV.x-512.*seed,vUV.y);
     float face=clamp(-dot(view,vN),0.,1.);

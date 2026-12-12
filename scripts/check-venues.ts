@@ -17,6 +17,9 @@ const { supplyRuns } = await import('../client/src/dressing/refuge');
 let hanging = 0;
 const { servicePlan } = await import('../client/src/dressing/service-plan');
 const { desks, deskLabel } = await import('../client/src/blueprints/outpatients');
+const { aisle, saloonCeiling } = await import('../client/src/blueprints/saloon');
+let passengerAreas = 0,
+  headliners = 0;
 let serviceSections = 0,
   serviceRuns = 0;
 const { trials } = await import('../client/src/blueprints/clinical');
@@ -77,6 +80,23 @@ for (const c of CHAPTERS) {
   }
   const closed = closedStoreys({ def: d, W: d.W, S: storeysOf(level) }),
     caps = wallCaps(d, closed.S);
+  for (const site of new Set(sites.values())) {
+    if (site.style !== 'carriage') continue;
+    passengerAreas++;
+    const bays = aisle(d, site);
+    assert(bays.some((b) => b.active));
+    const map = new Set();
+    for (const b of bays) {
+      const j = (site.lv * d.H + Math.floor(b.z / TILE)) * d.W + Math.floor(b.x / TILE);
+      assert(sites.get(j) === site && d.doorCell[j] < 0 && !map.has(j));
+      assert(saloonCeiling(ceilingUnder(caps[j])) >= 2.79);
+      if (b.hang) assert(sites.get(j + d.W) === site);
+      map.add(j);
+      headliners++;
+    }
+    for (const [j, target] of sites)
+      if (site === target) assert.equal(d.doorCell[j] < 0, map.has(j));
+  }
   const runs = supplyRuns(d, closed.S.wall, closed.door);
   const signs = counters(d, runs, (n) => ceilingUnder(caps[n]));
   for (const b of signs) {
@@ -140,6 +160,8 @@ for (const c of CHAPTERS) {
 console.log(serviceSections, 'overhead bays in', serviceRuns, 'contiguous runs');
 assert.equal(serviceSections, 1138);
 assert.equal(serviceRuns, 105);
+assert.equal(passengerAreas, 3);
+assert.equal(headliners, 90);
 assert.equal(all.size, 39);
 assert.equal(hanging, 61);
 console.log(hanging, 'hanging signs at stocked first aid and equipment stations');

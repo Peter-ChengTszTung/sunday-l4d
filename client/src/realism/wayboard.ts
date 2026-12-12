@@ -34,3 +34,19 @@ export function board({ index, ink, text, y }: Desk): SignPaint {
     p.fill('#ffffff2f', 0, 5, width, 0.7);
   };
 }
+
+/** Phosphor matrix signs on the bulkhead, sharing the translation table
+ * with the mission and paper maps. */
+export function destination(n: string, caption: string): SignPaint {
+  return (g, w, h) => {
+    const p = new Page(g, 12);
+    g.scale(w / 672, h / 80);
+    const gold = '#ffb95e';
+    p.fill('#131918', 0, 0, 672, 80);
+    p.text(n, gold, 46, 41, 60, 76, 'center', 'monospace', 800);
+    p.fill('#cd943d', 97, 8, 3, 64);
+    p.text(caption, gold, 378, 41, 55, 526, 'center', 'Arial', 700);
+    for (let i = 0; i < 673; i += 4) p.fill('#0b100f8a', i, 0, 1, 80);
+    for (let i = 0; i < 80; i += 4) p.fill('#0b100fa8', 0, i, 672, 1);
+  };
+}

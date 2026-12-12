@@ -7,7 +7,7 @@ import type { Probe } from './realism/contact';
 import * as pc from 'playcanvas';
 import { TILE, STOREY, CEIL_H } from '../../shared/constants';
 import { F, isIndoor, hash2, type PropType } from '../../shared/level';
-import { type Geo, box, make, trs } from './geo';
+import { type Geo } from './geo';
 import {
   Batch,
   DRAW,
@@ -1222,7 +1222,11 @@ export function buildGround(
           upper ||= a.y > 0.5;
         }
       for (const l of def.labels)
-        if (inChunk(l.x, l.z)) {
+        if (
+          inChunk(l.x, l.z) &&
+          schemes.get((Math.round(l.y / STOREY) * H + Math.floor(l.z)) * W + Math.floor(l.x))
+            ?.style !== 'carriage'
+        ) {
           const text = t(l.text),
             key = `${text}|${l.size}|${l.color}`;
           let sp = sprites.get(key);

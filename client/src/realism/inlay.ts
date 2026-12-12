@@ -12,7 +12,7 @@ export function inlay(
   belongs: (x: number, z: number) => boolean,
 ) {
   const { x, z, d, w, deck, style } = v;
-  if (style === 'carriage' || style === 'quay') return;
+  if (style === 'quay') return;
   g.save();
   g.beginPath();
   for (let j = 0; j < d; j++)
@@ -54,6 +54,33 @@ export function inlay(
     g.closePath();
     g.fillStyle = c;
     g.fill();
+  }
+  if (style === 'carriage') {
+    // Non-slip ribbed strips either side of a centre aisle and two
+    // lines at each boarding sill. Dimensions are in vehicle coordinates.
+    const centre = v.lv === 0 ? -0.62 : 0;
+    g.globalAlpha = 0.764;
+    rect('#38403e', -W, centre - 1.291, W * 2, 2.582);
+    for (let i = -9; i <= 9; i++) rect('#252520', -W, centre + i * 0.127, W * 2, 0.061);
+    for (const k of [-1, 1]) {
+      rect('#202621', -W, centre + k * 1.211 - 0.086, W * 2, 0.172);
+      rect('#b69e6a', -W, centre + k * 1.225 - 0.042, W * 2, 0.084);
+      if (v.lv === 2) {
+        rect('#233131', -W, k * 3.46 - 0.7, W * 2, 1.4);
+        rect('#d7bd7d', -W, k * 2.7 - 0.06, W * 2, 0.12);
+      }
+    }
+    g.globalAlpha = 0.893;
+    if (v.lv === 0) {
+      rect('#292c26', 6, -D, 6, 0.331);
+      rect('#d4a031', 6, -D + 0.021, 6, 0.18);
+    } else {
+      const r = v.lv === 2 ? 2 : 0;
+      rect('#292c26', -W + r, -D, 0.31, 2 * D);
+      rect('#d4a031', -W + r + 0.043, -D, 0.171, 2 * D);
+    }
+    g.restore();
+    return;
   }
   const seed = x * 53 + z * 13;
   const ceremonial =

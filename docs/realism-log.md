@@ -934,3 +934,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Gave 12 existing counters bilingual hanging boards and different working surfaces. outpatients2 showed equipment disappearing at game distance. Compared outpatients3 then outpatients4, ten campaign angles in triage4 and the four bedtest1 views including the vacant bay and main lobby. A worn vinyl line now wraps the two joined counters. Extended the streamed region for their full depth after the render, and corrected the clinic crescent curve.
 - Strict typecheck, 803 model checks, 4,251 placed props, check:venues including all services and desk anchors, check:dressing, translations and chapter 2 draw order passed. Realistic only. Static cull data awaits the final world bake.
 
+
+## 19:26 UTC · Boarding interiors
+
+- Replaced the old blue rectangles on Shuttle 4 and the safe-room finish on the bridge bus and Cloud Monorail. Coached window surrounds, grab loops, cabin luminaires, controls, bilingual destination matrices and rubber flooring share the original wall, shutter and seat cells. The 90 panel centres are checked against the ceiling and door grid at three heights. Sharp keeps its original bus.
+- Compared coach0, coach1, coach2 and saloon3. The platform truss and canopy showed through the early ceiling and the rear seats in the shuttle were over-lit. Moved the suspended rail car lining below the truss and lowered the lamps there and in the rain. Six lateral camera positions exposed an angular jump in the sunrise scene. Switched to world-space concentric horizons. Reviewed saloonShift2 including two Traditional Chinese approaches. These are parallax views and reflections generated at an opaque wall. The player cannot look through to other actors, matching the original collision rules.
+- 813 generated models, typecheck, dressing, venues and chapter 4 draw order verified. The original scale of the 10 m wide end room remains very apparent and the exterior is still visibly a building.
+

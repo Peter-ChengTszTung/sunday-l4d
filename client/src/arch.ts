@@ -3,6 +3,16 @@ import { supplyRuns } from './dressing/refuge';
 import { counters } from './dressing/counters';
 import { dispensary } from './realism/dispensary';
 import { BRANCH } from './realism/plaque';
+import {
+  stopBox,
+  saloonCeiling,
+  carriagePane,
+  pelmet,
+  glassW,
+  glassTop,
+  glassFace,
+  sill as paneSill,
+} from './blueprints/saloon';
 import { venues } from './realism/venues';
 // Architecture: wall faces (interior trim, exterior shopfronts, windows,
 // cornices), door frames at floor changes, and ceilings. Built per chunk as
@@ -825,6 +835,27 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
               const safe = nf === F.SAFE,
                 site = safe ? schemes.get(rn) : undefined,
                 raw = roomColor(rn);
+              if (site?.style === 'carriage' && h >= 2.69 && cut === 0) {
+                // The shutter recess keeps the regular door trim.
+                if (def.doorCell[rn] < 0) {
+                  rect(rgb(0x283231), -1, 1, 0, h, 0, rgb(0x272a26), 3);
+                  const yaw = Math.atan2(dx, dz);
+                  stock.place(carriagePane, trs(mx, yb, mz, 0, yaw, 0), site.dado);
+                  stock.place(
+                    pelmet(site.lv === 2),
+                    trs(mx, yb + saloonCeiling(h), mz, 0, yaw, 0),
+                    site.dado,
+                  );
+                  if (dz !== 0 && x % 3 === 1)
+                    stock.place(
+                      stopBox,
+                      trs(mx, yb + 1.276, mz, 0, yaw, 0).mul(trs(-0.96, 0, 0.108)),
+                      site.trim,
+                    );
+                  place(101 + site.lv, -glassW, glassW, paneSill, glassTop, glassFace);
+                  continue;
+                }
+              }
               const tile =
                 safe ||
                 nf === F.TILES ||
