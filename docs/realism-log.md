@@ -539,3 +539,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the round dots with copper-capped ribbed paper shades, catenary approximations and paired cords. Fixed floating poles by accounting for the elevated carnival placement convention. Water piles pass below the trough.
 - Inspected seabirds0, bird1, birdstage, bird2 at three times, birdstage2 and 12 lantern1 camera angles from the canal to Main Street. Typecheck and both resolutions of 767 models passed.
 
+
+## 12:45 UTC · Dock lifting machinery and phase review
+
+- Resolved four complete rectangles from 16 individually colliding pillars and the nearest water survey. The original 32×16 m container trolley and three boom positions now have box trackways, caged ladders, pulleys, cabins and hoists. Coordinated the flash with the original warning lights. Inspected harbor0 and crane1/2/3 from the pier, stack yard and overhead. Replaced a blocked inspection camera to confirm that the trolley, winch and hanging frame meet. Typecheck and all 4,246 placement checks passed.
+- Mid-development review requested by the user. Keep all completed work and close this environmental pass. Baselines and research are in place. World materials, daylight and night lighting, characters, equipment, procedural models and campaign coverage are playable and will receive a gameplay-focused pass in Phase 9. Phase 6 combat, reactions, motion and camera feedback now take priority, followed by audio in Phase 7 and interface in Phase 8. Full visibility bake and populated profiling in Phase 10, multiplayer and regression audit in Phase 11 and final matched media with sound in Phase 12. Evidence already collected is developmental until repeated against the final build. Smaller props including loader0 and transit equipment return only after the major systems.
+- No remote git, merge, publish or deploy actions.
+

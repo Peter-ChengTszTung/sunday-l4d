@@ -519,7 +519,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       tx >= 0 && tz >= 0 && tx < W && tz < H && isIndoor(floorOf(tx, tz, lv))
         ? ceilingUnder(caps[lv * WH + tz * W + tx])
         : 0,
-    water: (tx, tz) => tx < 0 || tz < 0 || tx >= W || tz >= H || def.floor[tz * W + tx] === F.WATER,
   };
   /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];

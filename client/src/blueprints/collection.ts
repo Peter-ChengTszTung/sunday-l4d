@@ -76,9 +76,11 @@ import { advertising, hoardings } from './marquee';
 import { shippingLane, moor } from './keels';
 import { roosts } from './roost';
 import { garlands } from './strings';
+import { dockCranes, equipment } from './port';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    dockCranes(p) ||
     moor(p) ||
     advertising(p) ||
     crash(p) ||
@@ -149,6 +151,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...equipment.map((b, i) =>
+    view(
+      b,
+      0xd18a31,
+      [14, 15, 18, 33, 41, 26, 10][i],
+      [4.16, 4.16, 1, 1, 1, 5.3, 2.55][i],
+      i === 5 ? -1.12 : 0.538,
+      0.261,
+    ),
+  ),
   ...garlands.map((b, i) =>
     view(
       b,

@@ -1,3 +1,4 @@
+import { portals, type Portal } from '../realism/docks';
 import type { Link } from '../realism/actuation';
 import { routes, landing, type Route } from '../realism/routes';
 // Blueprint parts with an optional parametric surface in the same local
@@ -236,6 +237,7 @@ export type Placement = {
   chapter: string;
   floor?: number;
   berth?: Route;
+  portal?: Portal;
   link?: (v: Link) => void;
   lamp?: readonly [number, number];
   /** Local jets, each aimed toward its second point. */
@@ -352,6 +354,7 @@ export function placementFor(
   areaAt: (x: number, z: number, lv: number) => { name: string },
   caps: Float32Array,
 ) {
+  const frames = portals({ def, floorOf });
   const gates = routes({ def, isWall });
   const overridePriority = def.areaOverrides?.slice().reverse();
   const canopies = def.decos.filter((d) => d.kind === 'canopy');
@@ -385,6 +388,7 @@ export function placementFor(
     );
     if (p.type === 'barrier' || p.type === 'pallet')
       place.berth = gates.find((r) => landing(r, cx, place.y, cz));
+    if (p.look === 'crane') place.portal = frames.get(p);
     place.floor = floorOf(ux, uz, p.lv ?? 0);
     if (p.type === 'tank' && !p.look && p.w === p.d) {
       // Keep the whole vessel beneath a lab slab, including when
