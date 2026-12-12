@@ -4,7 +4,7 @@
 
 The player is a survivor moving through a port town after an evacuation order, looking for friends, equipment and a route out. A 2 m grid and 4.2 m floor spacing define the authored set. Movement, the 1.22 m gameplay eye, hit envelopes, routes and objectives are fixed. Work in metres, Y up, Z along the length of props. Centre each prop pivot in the footprint at floor height. Use the supplied orientation of each procedural kit. Hands, faces and suits need to work from arm's length and at the far end of a street.
 
-The reference viewport is 1440 × 810 at 74° vertical field of view. Keep signs, squad actions and threats legible on smaller browser windows and touch devices. All runtime models, textures, effects and audio are generated in the repository. The runtime uses PlayCanvas, WebGL2 GLSL and WebAudio. No remote files, baked photographic detail or external artwork.
+The reference viewport is 1440 × 810 at 74° vertical field of view. Target desktop play with a mouse and keyboard. Keep signs, squad actions and threats legible from a small browser window through a high-density desktop display. All runtime models, textures, effects and audio are generated in the repository. The runtime uses PlayCanvas, WebGL2 GLSL and WebAudio. No remote files, baked photographic detail or external artwork.
 
 ## Visual system
 

@@ -1,4 +1,4 @@
-// npm run check:graphics -- <run-name> [--software] [--game-only]
+// npm run check:graphics -- <run-name> [--software] [--game-only] [--realistic]
 // Requires the local dev server. The model travels through a temporary GLB. Review files go under docs/reviews.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -80,7 +80,9 @@ checkSurfaces();
 const bytes = args.includes('--game-only') ? null : build();
 console.log('Launching Chromium');
 const page = await launchChromium(1152, 648, !args.includes('--software'));
-const report: Record<string, unknown> = { date: new Date().toISOString() };
+const realistic = args.includes('--realistic');
+const mode = realistic ? 'realistic' : 'classic';
+const report: Record<string, unknown> = { date: new Date().toISOString(), presentation: mode };
 function save(name: string, result: unknown) {
   report[name] = result;
   writeFileSync(join(out, 'results.json'), JSON.stringify(report, null, 2) + '\n');
@@ -158,6 +160,7 @@ const measure = () =>
 
 try {
   await page.init(`
+    if (location.pathname==='/') localStorage.setItem('chibi.presentation','${mode}');
     window.failures = [];
     // Check link status after timing so the query never stalls the measured frames.
     window.programs = [];
@@ -173,7 +176,7 @@ try {
     const key = Symbol.for('playcanvas.inspector'), prev = window[key];
     window[key] = {
       register(app,info) {
-        if (['/tools/guide.html','/tools/level.html'].includes(location.pathname)) app.timeScale=0;
+        if (['/tools/guide.html','/tools/level.html','/tools/classic.html'].includes(location.pathname)) app.timeScale=0;
         window.engine=app; window.engineInfo=info; prev?.register?.(app,info)
       },
       unregister(app) {prev?.unregister?.(app)}
@@ -228,19 +231,22 @@ try {
     }
     throw Error('Could not enter a private room');
   })()`);
+  assert.equal(await page.eval('__game.presentation'), mode);
   save('game', await measure());
   await capture('game');
 
-  await enter('/tools/guide.html', 'window.__guide');
+  await enter('/tools/guide.html' + (realistic ? '' : '?classic'), 'window.__guide');
   await page.eval(`engine.timeScale=0;
+    let seed=6259;
+    Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
     __guide.select(__guide.items.find(it=>it.z===0));
     Object.assign(__guide.view,{spin:false,dist:3.25,yaw:0.48});
   `);
   save('character', await measure());
   await capture('character');
 
-  await enter('/tools/level.html?ch=0', 'window.__level');
-  await page.eval('engine.timeScale=0; __level.set({ui:false,markers:false})');
+  await enter(realistic ? '/tools/level.html?ch=0' : '/tools/classic.html?ch=0', 'window.__level');
+  await page.eval('engine.timeScale=0; __level.set({ui:false,markers:false,torch:false})');
   for (const [chapter, index] of [
     [0, 1],
     [0, 2],
@@ -256,6 +262,11 @@ try {
     const sample = await measure();
     const first = await capture(key);
     const second = await page.screenshot();
+    assert.equal(
+      first,
+      createHash('sha256').update(second).digest('hex'),
+      'unstable camera ' + key,
+    );
     save(key, {
       pose,
       sample,

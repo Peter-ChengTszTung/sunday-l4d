@@ -24,6 +24,8 @@
     "check:sight": "tsx scripts/check-sight.ts",
     "check:order": "tsx scripts/check-order.ts",
     "check:graphics": "tsx scripts/check-graphics.ts",
+    "check:gallery": "tsx scripts/check-gallery.ts",
+    "review:compare": "tsx scripts/compare-cameras.ts",
     "bake:icons": "tsx scripts/draw-inventory.ts && oxfmt client/src/realism/ui/silhouettes.ts",
     "check:icons": "tsx scripts/draw-inventory.ts --check",
     "review:realism": "tsx scripts/realism.ts",
