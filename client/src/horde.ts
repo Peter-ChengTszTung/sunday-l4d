@@ -1,7 +1,7 @@
 import { mirrorVolumes } from './realism/reflection';
-// The zombie horde, drawn instanced: every zombie sharing a mesh (a look) is one toon draw and one ink-hull
-// draw, and all their ring shadows are one more. Each zombie is still posed on the CPU (chibi.ts); once a
-// frame, just before rendering, the ones in view are written out here:
+// All bodies of the same appearance share a draw at each level of detail.
+// The world, reflection and depth passes consume the same instance buffer
+// and pose rows. Each frame, just before rendering, write out:
 //   - per look, an instance buffer (HORDE_FORMAT): the root's world matrix and normal matrix, exactly the
 //     values the engine set as `matrix_model` / `matrix_normal` when each zombie was its own draw, and a row index;
 //   - one RGBA32F pose texture, a row per zombie in view: its joint transforms, as `uParts` held them;
@@ -9,9 +9,9 @@ import { mirrorVolumes } from './realism/reflection';
 // The engine cannot cull single instances, so the frustum test it ran per zombie is run here instead (the same
 // test on the same box), which also tells remotes.ts which zombies were on screen.
 //
-// Level of detail: a look may have a coarse far mesh (chibi.ts `coarse`). A zombie switches to it once it is far
+// Level of detail: a look may have a coarse far mesh (chibi.ts `far`). A zombie switches to it once it is far
 // enough that a pixel covers LOD_PX metres, and back a fifth nearer (so one on the line does not flicker between
-// the two); each mesh of a look is its own pair of draws. Each list is written nearest first, so the bodies in
+// the two); each mesh of a look has its own draw. Each list is written nearest first, so the bodies in
 // front fill the depth buffer before the ones they hide are shaded.
 import * as pc from 'playcanvas';
 import {
@@ -56,19 +56,20 @@ export interface HordeItem {
   lod: number;
 }
 
-/** One mesh's pair of instanced draws (toon, ink) and their instance buffer. */
+/** A colour draw, its depth counterpart, and their shared instance buffer. */
 interface Draws {
   cap: number;
   vb: pc.VertexBuffer;
   data: Float32Array;
-  draws: pc.MeshInstance[];
+  colour: pc.MeshInstance;
+  depth: pc.MeshInstance;
   tris: number;
+  castTris: number;
 }
 interface Look {
   list: HordeItem[];
   near: Draws;
   far: Draws | null;
-  ent: pc.Entity;
 }
 
 const POSE_FLOATS = POSE_TEXELS * 4;
@@ -130,8 +131,8 @@ export class Horde {
   private readonly shadowDraw: pc.MeshInstance;
   private readonly nearOrder = new Order();
   private readonly farOrder = new Order();
-  /** Last flush: zombies drawn (of them with the far mesh), shadows drawn, draw calls they took, and triangles (toon + ink). */
-  readonly stats = { bodies: 0, far: 0, shadows: 0, draws: 0, tris: 0 };
+  /** Visible bodies and rings. Triangle counts are per colour pass and per shadow pass. */
+  readonly stats = { bodies: 0, far: 0, shadows: 0, draws: 0, tris: 0, casters: 0 };
   /** Draw far-off zombies with their coarse mesh (`?lod=off`: never). */
   lod = LOD_ON;
   /** Debug: scales the switch distance (0: the far mesh at any distance, to look at it up close). */
@@ -158,13 +159,31 @@ export class Horde {
     app.on('prerender', () => this.flush(this.camera()));
   }
 
-  private draws(mesh: pc.Mesh): Draws {
+  private draws(mesh: pc.Mesh, shadow: pc.Mesh = mesh): Draws {
+    // Shadow texels are centimetres wide. The articulated distance mesh
+    // has the same joints, contact and outline but avoids projecting
+    // eyelashes, teeth and clothing seams into every depth map.
+    const attach = (geometry: pc.Mesh, layers: number[]) => {
+      const ent = new pc.Entity('horde');
+      const mi = draw(geometry, hordeToonMat);
+      ent.addComponent('render', {
+        meshInstances: [mi],
+        castShadows: false,
+        receiveShadows: false,
+        layers,
+      });
+      app.root.addChild(ent);
+      return mi;
+    };
+    const colour = attach(mesh, mesh === shadow ? [WORLD, CAST] : [WORLD]);
     const D: Draws = {
       cap: 0,
       vb: null as unknown as pc.VertexBuffer,
       data: new Float32Array(0),
-      draws: [draw(mesh, hordeToonMat)],
+      colour,
+      depth: mesh === shadow ? colour : attach(shadow, [CAST]),
       tris: trisOf(mesh),
+      castTris: trisOf(shadow),
     };
     this.size(D, 16);
     return D;
@@ -174,17 +193,9 @@ export class Horde {
     if (it.hordeAt >= 0) return;
     let L = this.looks.get(it.mesh);
     if (!L) {
-      const ent = new pc.Entity('horde');
-      const near = this.draws(it.mesh),
+      const near = this.draws(it.mesh, it.far ?? it.mesh),
         far = it.far ? this.draws(it.far) : null;
-      ent.addComponent('render', {
-        meshInstances: far ? [...near.draws, ...far.draws] : near.draws,
-        castShadows: false,
-        receiveShadows: false,
-        layers: [WORLD, CAST],
-      });
-      app.root.addChild(ent);
-      L = { list: [], near, far, ent };
+      L = { list: [], near, far };
       this.looks.set(it.mesh, L);
     }
     it.hordeAt = L.list.length;
@@ -212,10 +223,9 @@ export class Horde {
     D.cap = cap;
     D.vb = new pc.VertexBuffer(device, HORDE_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
     D.data = new Float32Array(cap * HORDE_FLOATS);
-    for (const mi of D.draws) {
-      mi.setInstancing(D.vb);
-      mi.instancingCount = 0;
-    }
+    D.colour.setInstancing(D.vb);
+    if (D.depth !== D.colour) D.depth.setInstancing(D.vb);
+    D.depth.instancingCount = D.colour.instancingCount = 0;
     old?.destroy();
   }
 
@@ -281,10 +291,11 @@ export class Horde {
     }
     if (n) {
       D.vb.setData(data);
-      this.stats.draws += D.draws.length;
-      this.stats.tris += n * D.tris * D.draws.length;
+      this.stats.draws++;
+      this.stats.tris += n * D.tris;
+      this.stats.casters += n * D.castTris;
     }
-    for (const mi of D.draws) mi.instancingCount = n;
+    D.depth.instancingCount = D.colour.instancingCount = n;
     return row;
   }
 
@@ -294,12 +305,12 @@ export class Horde {
    */
   flush(cam: pc.CameraComponent | null): void {
     const st = this.stats;
-    st.bodies = st.far = st.shadows = st.draws = st.tris = 0;
+    st.bodies = st.far = st.shadows = st.draws = st.tris = st.casters = 0;
     if (!cam) {
       for (const L of this.looks.values()) {
         for (const it of L.list) it.drawn = false;
-        for (const mi of L.near.draws) mi.instancingCount = 0;
-        if (L.far) for (const mi of L.far.draws) mi.instancingCount = 0;
+        L.near.depth.instancingCount = L.near.colour.instancingCount = 0;
+        if (L.far) L.far.depth.instancingCount = L.far.colour.instancingCount = 0;
       }
       this.shadowDraw.instancingCount = 0;
       return;
@@ -378,6 +389,8 @@ export class Horde {
   peek(mesh: pc.Mesh): {
     data: Float32Array;
     n: number;
+    display: pc.MeshInstance;
+    caster: pc.MeshInstance;
     farData: Float32Array | null;
     farN: number;
     pose: Float32Array;
@@ -387,9 +400,11 @@ export class Horde {
     return L
       ? {
           data: L.near.data,
-          n: L.near.draws[0].instancingCount,
+          n: L.near.colour.instancingCount,
+          display: L.near.colour,
+          caster: L.near.depth,
           farData: L.far?.data ?? null,
-          farN: L.far?.draws[0].instancingCount ?? 0,
+          farN: L.far?.colour.instancingCount ?? 0,
           pose: this.pose,
           shadow: this.shadowData,
         }

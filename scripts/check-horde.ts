@@ -1,7 +1,7 @@
 // Dev check for client/src/horde.ts, no browser: builds zombies against a stand-in for WebGL, each one twice
 // (drawn the plain way with its own mesh instances and uniforms, and drawn by the horde), poses both alike, and
 // checks that what the horde hands the GPU is bit for bit what the plain path's uniforms held:
-//   - per zombie in view: the model matrix, the normal matrix, the six part transforms (pose texture row),
+//   - per zombie in view: the model matrix, the normal matrix, joint transforms (pose texture row),
 //     and the shadow ring's matrix;
 //   - which zombies are in view: the engine's own frustum test on the plain one's mesh instance;
 //   - hiding, pooling (remove) and growing past the first buffer sizes;
@@ -298,7 +298,8 @@ for (let frame = 0; frame < 40; frame++) {
   // The engine's view of the same frame.
   (cam.camera as unknown as { updateFrustum(): void }).updateFrustum();
   const fr = cam.camera.frustum;
-  let expectDraws = 0;
+  let expectDraws = 0,
+    expectedDepth = 0;
   const byMesh = new Map<PC.Mesh, Twin[]>();
   for (const tw of twins) {
     let l = byMesh.get(tw.inst.mesh);
@@ -332,6 +333,22 @@ for (let frame = 0; frame < 40; frame++) {
       );
       continue;
     }
+    // The depth pass must consume the colour pass's exact instance
+    // buffer at every reallocation and never draw both meshes on top.
+    const castLayer = gfx.app.scene.layers.getLayerById(gfx.CAST)!.meshInstances;
+    const worldLayer = gfx.app.scene.layers.getLayerById(gfx.WORLD)!.meshInstances;
+    const caster = list[0].inst.far ?? mesh;
+    if (
+      pk.caster.mesh !== caster ||
+      pk.caster.instancingCount !== pk.n ||
+      !pk.caster.instancingData ||
+      pk.caster.instancingData.vertexBuffer !== pk.display.instancingData?.vertexBuffer ||
+      !castLayer.includes(pk.caster) ||
+      !worldLayer.includes(pk.display) ||
+      (mesh !== caster && (castLayer.includes(pk.display) || worldLayer.includes(pk.caster)))
+    )
+      fail(`frame ${frame}: depth and colour streams disagree`);
+    expectedDepth += ((pk.n + pk.farN) * caster.primitive[0].count) / 3;
     if (pk.n) expectDraws++;
     if (pk.farN) expectDraws++;
     if (pk.farN && !pk.farData) fail(`frame ${frame}: far instances of a look with no far mesh`);
@@ -424,6 +441,8 @@ for (let frame = 0; frame < 40; frame++) {
   }
   if (rings) expectDraws++;
   if (st.bodies !== bodies) fail(`frame ${frame}: ${st.bodies} pose rows, expected ${bodies}`);
+  if (st.casters !== expectedDepth)
+    fail(`frame ${frame}: ${st.casters} shadow triangles vs ${expectedDepth}`);
   if (st.shadows !== rings) fail(`frame ${frame}: ${st.shadows} shadow rings, expected ${rings}`);
   if (st.draws !== expectDraws) fail(`frame ${frame}: ${st.draws} draws, expected ${expectDraws}`);
   if (frame === 39) {

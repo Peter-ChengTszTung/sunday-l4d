@@ -126,12 +126,27 @@ try {
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
  `;
+  if (opt('bench')) {
+    const { meter } = await import('./live-benchmark');
+    await page.init(meter);
+  }
   const settings =
     args.includes('--classic') || args.includes('--quality')
       ? ''
       : "try{localStorage.setItem('chibi.presentation','realistic')}catch{}\n";
   await page.init(settings + inspect);
-  if (args.includes('--quality')) {
+  if (opt('bench')) {
+    const { benchmark } = await import('./live-benchmark');
+    const data = await benchmark(
+      page,
+      url,
+      capture,
+      Number(opt('bench')),
+      args.includes('--classic') ? 'classic' : 'realistic',
+      opt('query'),
+    );
+    writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (args.includes('--quality')) {
     const { checkQuality } = await import('./quality');
     const result = await checkQuality(
       page,

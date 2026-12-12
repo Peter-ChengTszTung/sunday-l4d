@@ -1,0 +1,223 @@
+// Single-client, unpaused, private server benchmarks. Only the setup uses
+// debug commands. The horde is spawned by Room, moves and attacks normally,
+// and arrives via the regular 15 Hz snapshots. No synthetic pose playback.
+import assert from 'node:assert/strict';
+import type { CdpPage } from './cdp';
+import { Player } from './cooperative';
+import { WEAPONS } from '../shared/constants';
+
+type Capture = ConstructorParameters<typeof Player>[2];
+
+export const meter = `
+{
+  const boot=window.loadTimes={long:[]};
+  performance.setResourceTimingBufferSize(4096);
+  if(PerformanceObserver.supportedEntryTypes.includes('longtask')){
+    new PerformanceObserver(list=>{
+      for(const entry of list.getEntries())boot.long.push([entry.startTime,entry.duration]);
+    }).observe({type:'longtask',buffered:true});
+  }
+  document.addEventListener('click',ev=>{
+    if(ev.target.closest('#play'))boot.enter=performance.now();
+  },true);
+  requestAnimationFrame(function check(){
+    const g=window.__game;
+    if(g){
+      if(!boot.menu)boot.menu=performance.now();
+      if(g.state().inGame&&g.me.id){
+        boot.play=performance.now();
+        return;
+      }
+    }
+    requestAnimationFrame(check);
+  });
+}
+`;
+
+export interface Sample {
+  name: string;
+  frames: number;
+  ms: number;
+  fps: number;
+  snapshots: number;
+  data: Record<
+    string,
+    { mean: number; median: number; p95: number; p99: number; peak: number; count: number }
+  >;
+  over25: number;
+  over50: number;
+  xz: number[];
+  events: Record<string, number>;
+  cull: string;
+  voices?: number;
+}
+async function sample(p: Player, name: string, n: number, skip: number, cmd = '', end = '') {
+  const v = await p.call<Sample>(`
+    const device=g.app.graphicsDevice, gpu=device.gpuProfiler, prev=gpu?.enabled;
+    if(gpu)gpu.enabled=true;
+    const data={}, emit=(key,value)=>{
+      if(Number.isFinite(value))(data[key]??=[]).push(value);
+    };
+    await frames(${skip});
+    const before=q.snaps;
+    const start=q.events.length;
+    const xz=[m.x,m.z];
+    let previous=-1;
+    const began=performance.now();
+    let last=began;
+    ${cmd}
+    try{
+      await new Promise(ok=>{
+        const record=()=>{
+          const now=performance.now();
+          const s=engine.stats, f=s.frame;
+          emit('interval',now-last);
+          last=now;
+          emit('draws',s.drawCalls.total);emit('primitives',f.primitives);
+          emit('update',f.updateTime);emit('render',f.renderTime);
+          emit('cpu',f.updateTime+f.renderTime);
+          emit('population',g.zeds.size);emit('bodies',g.horde?.bodies||0);
+          emit('far',g.horde?.far||0);emit('hordeTris',g.horde?.tris);
+          emit('casterTris',g.horde?.casters??g.horde?.tris);
+          emit('shadowRings',g.horde?.shadows);emit('voices',s.audio?.voices);
+          if(gpu&&gpu.renderVersion!==previous && Number.isFinite(gpu.frameTime)){
+            previous=gpu.renderVersion;
+            emit('gpu',gpu.frameTime);
+          }
+          if(data.interval.length>=${n}){g.app.off('frameend',record);ok();}
+        };
+        g.app.on('frameend',record);
+      });
+    } finally {
+      ${end}
+      if(gpu)gpu.enabled=prev;
+    }
+    const events={};
+    for(let i=start;i<q.events.length;i++){
+      const k=q.events[i][0];
+      events[k]=(events[k]||0)+1;
+    }
+    const ms=last-began, count=data.interval.length;
+    const over25=data.interval.filter(v=>v>25).length,over50=data.interval.filter(v=>v>50).length;
+    const summary={};
+    for(const [key,values] of Object.entries(data)){
+      values.sort((a,b)=>a-b);
+      const pick=q=>values[Math.ceil(q*values.length)-1];
+      summary[key]={mean:values.reduce((a,b)=>a+b,0)/values.length,median:pick(.5),p95:pick(.95),p99:pick(.99),peak:pick(1),count:values.length};
+    }
+    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
+  `);
+  const t = v.data;
+  console.log(
+    name,
+    'fps',
+    v.fps.toFixed(2),
+    'p95',
+    t.interval.p95.toFixed(2),
+    'gpu',
+    t.gpu?.mean.toFixed(2),
+    'cpu',
+    t.cpu.mean.toFixed(2),
+    'crowd',
+    t.population.peak,
+    t.bodies.peak,
+    'draws',
+    t.draws.mean.toFixed(0),
+    'snaps',
+    v.snapshots,
+  );
+  assert(v.snapshots > 0, 'no server data during ' + name);
+  return v;
+}
+
+export async function benchmark(
+  page: CdpPage,
+  url: string,
+  capture: Capture,
+  chapter: number,
+  mode: string,
+  query: string,
+) {
+  const p = new Player(page, 'Rain', capture);
+  await p.start(url, 'calm&god&' + query, '', chapter);
+  await p.until('window.loadTimes.play && g.world.culled().mode!=="loading"', 'steady world');
+  const startup = await p.call<{
+    presentation: string;
+    chapter: string;
+    readyMs: number;
+    playMs: number;
+    modules: string[];
+    requestedBytes: number;
+    renderer: string;
+    screen: number[];
+    samples: number;
+  }>(`
+   const {menu,enter,play,long}=window.loadTimes;
+   const d=g.app.graphicsDevice,gl=d.canvas.getContext('webgl2');
+   const ext=gl.getExtension('WEBGL_debug_renderer_info');
+   const files=performance.getEntriesByType('resource').filter(it=>it.name.startsWith(location.origin+'/'));
+   return {menu,enter,play,readyMs:menu,playMs:play-enter,long,origin:location.origin,
+     presentation:g.presentation,chapter:g.level.def.id,screen:[d.width,d.height],samples:d.samples,
+     renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
+     modules:files.map(f=>new URL(f.name).pathname),
+     requestedBytes:files.reduce((s,f)=>s+f.transferSize,0)};
+ `);
+  assert.equal(startup.presentation, mode);
+  const forbidden =
+    mode === 'classic' ? /\/src\/(realism|sound)\/|realistic\.css/ : /\/src\/classic\//;
+  assert.deepEqual(
+    startup.modules.filter((s) => forbidden.test(s)),
+    [],
+  );
+  console.log(
+    'lobby',
+    startup.readyMs.toFixed(0),
+    'enter to play',
+    startup.playMs.toFixed(0),
+    'bytes',
+    startup.requestedBytes,
+    startup.screen,
+  );
+  const samples: Sample[] = [];
+  const log = async (s: Sample) => {
+    samples.push(s);
+    await p.shot(s.name);
+  };
+  const memory = () =>
+    p.call(
+      'return {gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}',
+    );
+  await log(await sample(p, 'arrival', 120, 32));
+  const initial = await memory();
+  if (chapter === 5) {
+    // The final weighbridge apron opens onto the straight before the tolls.
+    await p.call('g.jump(17)');
+    await p.until('g.state().step===17', 'open road');
+    const gun = WEAPONS.findIndex((w) => w.id === 'smg');
+    await p.call(`await frames(18);
+     Object.assign(m,{x:421,z:92,gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0});
+     g.give(${gun}); await frames(48);`);
+    await log(await sample(p, 'street', 144, 18, "g.keys.add('KeyW');", "g.keys.delete('KeyW');"));
+    const [x, , finish] = samples[1].xz;
+    assert(finish - x > 5, 'did not walk');
+    const a = await p.call<number>(`
+     Object.assign(m,{x:431,z:92,gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0});
+     await frames(6);
+     const count=g.zeds.size;
+     for(let j=0;j<12;j++){
+       for(let i=0;i<8;i++)g.spawn(0,445+j*1.27,92+(i-3.5)*.98+.14*(j%2));
+       if(j%4===3)await frames(1);
+     }
+     return count;
+   `);
+    await p.until('g.zeds.size>=' + (a + 90), 'server walk-in wave', 5000);
+    await log(await sample(p, 'surge', 140, 5, "g.keys.add('KeyS');", "g.keys.delete('KeyS');"));
+    assert(samples.at(-1)!.data.bodies.peak >= 72, 'insufficient bodies actually drawn');
+    await log(await sample(p, 'contact', 165, 4, 'g.mouse.left=true;', 'g.mouse.left=false;'));
+    assert(samples.at(-1)!.events.shot > 0, 'no combat');
+    await p.key('KeyR');
+    await log(await sample(p, 'crowd', 151, 48));
+  }
+  const final = await memory();
+  return { startup, initial, final, samples };
+}
