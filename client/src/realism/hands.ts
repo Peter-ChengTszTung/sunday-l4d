@@ -270,7 +270,8 @@ export function hand({
             : grip === 'open'
               ? 0.07
               : 0.32;
-    const bend = grasp * (0.92 + 0.04 * k);
+    const bend =
+      grasp * (0.92 + 0.04 * k) + (ill && grip === 'slack' ? 0.096 + 0.092 * cos(3 * k + s) : 0);
     const span = [0.068, 0.079, 0.074, 0.061][k];
     const loc: V = [
       s * (-0.026 + 0.0175 * k),
@@ -584,7 +585,12 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         ? 0x414946
         : 0x302b24;
     const grip: Grip = p.infected
-      ? z === 'alarm' || z === 'tinpot' || z === 'bell' || z === 'nurse' || charger
+      ? z === 'alarm' ||
+        z === 'tinpot' ||
+        z === 'bell' ||
+        z === 'nurse' ||
+        charger ||
+        (p.look.extra === 'teddy' && !right)
         ? 'closed'
         : z === 'leaper'
           ? 'open'

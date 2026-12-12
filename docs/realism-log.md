@@ -806,3 +806,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Examined identical field of view in tailor15–18. The six accessories survived the first overhaul, but every person in the street still had the same silhouette and stains. Added different patterns for a frayed overshirt, torn patient's top, service apron, port uniform, varsity jacket and open cardigan. Fit their colours, wrap, sleeves and seams to the shoulders and hips at both detail levels, and vary trouser cut, dirt and shoes.
 - Fixed a zero-area fold in a torn panel caught by check:models, reduced the wide neck bands in tailor16, fixed a reversed back print and brought the apron closer. Some small seams intersect during extreme bends. Rechecked the 774 models, typecheck and horde, which still uses one draw per look. Next address repeated upper-body motion.
 
+
+## 17:19 UTC · Walker pursuit and contact frames
+
+- The six exposures in tailor15-reach swung the same hand across each face. Give each pursuer a leading side, lag, asymmetrical stance and weight transfer. The free hand and shoulder balance the reach, and keep the teddy in a trailing hand. Trigger the visible attack from the attack pose and estimate the repeat if the short run in between is missed. Existing events, cadence, hit rules and HP stay server-owned.
+- Inspected attack19, faces19, incident19, attack20, tailor20 and mixed incident20 in Chromium. Revised the palm orientation and finger curl. check:pursuit simulates 240 swings including two back to back, five identity seeds per outfit and 30–144 Hz. The wrist is within 12 mm of its peak extension at 300 ms. The measurements are relative to pose onset, not a latency guarantee. Typecheck, models, rig, horde, stride passed during this iteration. The next issue visible in incident19 is equipment obscuring the attacker's face in close quarters.
+

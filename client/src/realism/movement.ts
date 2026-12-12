@@ -4,6 +4,7 @@ import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
+import { Pursuit } from './pursuit';
 import { Footing } from './footing';
 import { Stride, stepLength, heelHeight } from './stride';
 import type { Pace } from './carriage';
@@ -137,6 +138,7 @@ export class Movement {
   private cycle = 0.18;
   private readonly path = new Stride();
   readonly floor = new Footing();
+  private readonly pursuit?: Pursuit;
   private stepClock?: Pace;
   private energy = 0;
   private closed = 0;
@@ -173,6 +175,7 @@ export class Movement {
     readonly joints: GraphNode[],
   ) {
     this.person = casting(look);
+    if (look.zombie === 'walker' && look.extra) this.pursuit = new Pursuit(look.extra);
     this.frame = frame(this.person);
     while (joints.length < BONES) joints.push(new GraphNode());
   }
@@ -206,6 +209,7 @@ export class Movement {
     this.dying = this.planted = this.tracked = false;
     this.stepClock = undefined;
     this.floor.reset();
+    this.pursuit?.reset();
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
@@ -276,6 +280,22 @@ export class Movement {
     const plant = Math.floor(next * 2) !== Math.floor(this.cycle * 2);
     this.cycle = next % 1;
     return plant;
+  }
+  pursue(
+    target: Parameters<Pursuit['animate']>[0],
+    pose: Pose,
+    t: number,
+    dt: number,
+    style: number,
+  ) {
+    this.pursuit?.animate(
+      target,
+      pose,
+      (pose === this.state ? this.timer : 0) + dt,
+      t,
+      this.cycle,
+      style,
+    );
   }
   advance(
     pose: Pose,
@@ -358,6 +378,7 @@ export class Movement {
     this.planted = false;
   }
   fall(k: number) {
+    this.pursuit?.reset();
     this.dying = true;
     this.decay = k;
     this.closed = 1;
@@ -434,6 +455,7 @@ export class Movement {
     const leanBack = clamp((0.178 - 0.182 * gait) * angle, -0.052, 0.084);
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     zhip = work?.hip ?? lerp(lerp(zhip, -0.051, recovering), this.lastSupport?.hip ?? 0, returnMix);
+    if (this.pursuit) zhip -= 0.067 * this.pursuit.contact;
     if (sit) zhip = 0.073;
     zhip = lerp(zhip, -0.056, supported);
     hip.set(sway + 0.027 * knee + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
@@ -665,6 +687,34 @@ export class Movement {
       end.z += s * 0.032 * step;
       end.x += s * 0.01 * wind;
       wrist += 0.199 * sin(t * 2.7 + s) + 0.14;
+      const action = this.pursuit;
+      if (action) {
+        const leading = s === action.lead;
+        const strike = leading ? action.contact : 0;
+        const burden = person.look.extra === 'teddy' && !right;
+        const balance = leading ? 1 : -0.43;
+        // Carry the torso's angular momentum through the wrist after
+        // contact. The off hand carries a load or counters the reach.
+        end.z -= strike * 0.103;
+        pole.x += s * (0.17 + 0.19 * action.tension);
+        pole.z -= 0.452 * strike;
+        wrist += balance * action.pitch - 0.14 * step - 0.222 * strike;
+        // Turn the palm towards the other hand as the arm comes
+        // forward, then pronate to curl the fingers over the contact.
+        const forwards = ease((pitch - 0.37) / 0.89);
+        roll =
+          s *
+          (1.226 +
+            0.796 * forwards +
+            0.443 * strike +
+            0.386 * action.turn * balance +
+            0.194 * step);
+        if (burden) {
+          wrist = -0.132 + 0.12 * wind;
+          roll = -0.616 + 0.17 * step;
+          end.x -= 0.042;
+        }
+      }
       if ((pose === 'idle' || pose === 'run' || pose === 'attack') && z === 'leaper') {
         end.set(s * 0.244, 0.132 + 0.174 * max(0, s * step), -0.316 + s * 0.194 * step);
         pole.set(s * 0.63, 0.23, 0.91);

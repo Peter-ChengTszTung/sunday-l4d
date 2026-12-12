@@ -1361,10 +1361,11 @@ export class Chibi implements HordeItem {
       T.leg = s * 0.95;
       T.bob = abs(cos(ph * 13)) * 0.05;
     }
+    if (kind === 'walker') this.motion?.pursue(T, pose, ph, dt, style);
     const crouch = this.motion?.weight ?? 0;
     T.lean += 0.58 * crouch;
     T.bob *= 1 - 0.85 * crouch;
-    const k = Math.min(1, dt * 14),
+    const k = Math.min(1, dt * (kind === 'walker' && pose === 'attack' ? 22 : 14)),
       p = this.p;
     T.legL = T.leg + T.legB;
     T.legR = -T.leg * (1 - T.limp) + T.legB;

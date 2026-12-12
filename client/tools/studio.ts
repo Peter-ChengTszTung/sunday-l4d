@@ -284,7 +284,10 @@ function figure(key: string, look: ChibiLook) {
       );
       item.animate(pose, time, dt, aux);
     };
-    for (let i = 67; i >= 0; i--) advance(view.time - i / 60, 1 / 60);
+    const settled = query.has('windup')
+      ? Math.max(0, Math.min(300, Number(query.get('windup'))))
+      : 68;
+    for (let i = settled - 1; i >= 0; i--) advance(view.time - i / 60, 1 / 60);
     updateFrame = advance;
     cleanup.push(() => {
       actor = null;

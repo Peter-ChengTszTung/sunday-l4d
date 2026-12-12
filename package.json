@@ -32,6 +32,7 @@
     "check:effects": "tsx scripts/check-effects.ts",
     "check:reflection": "tsx scripts/check-reflection.ts",
     "check:footing": "tsx scripts/check-footing.ts",
+    "check:pursuit": "tsx scripts/check-pursuit.ts",
     "check:stride": "tsx scripts/check-stride.ts",
     "check:rig": "tsx scripts/check-rig.ts",
     "check:controls": "tsx scripts/check-controls.ts",
