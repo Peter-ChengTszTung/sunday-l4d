@@ -346,3 +346,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared roll0 and roll1, exit-1 through exit-4 (initial underside lacked detail), mascot-1, prom-1/2, r1-cars/rail/float and r2-cars/back/rail. Caught the changing company on the moving container and the bridge clipping in r1 and visually verified both fixes in r2. 1,248 × 702 roll1 reported 60 FPS, 5.74–6.79 ms GPU over 30 samples. The bare cylindrical tanker and floating lever still detract from Meadow Fuels.
 - Typecheck passed. 501 models and 3,389 placements passed. New regression exercises five live rigs for 267 poses each, reads back packed matrices and paint identity, checks spins against distance, overhead clearance, restores and instant seeks. These headless pose checks complement the visual review.
 
+
+## 09:17 UTC · Cycles and measured dressing priorities
+
+- Replaced the bicycle, tricycle and kick scooter, used 194 times. Studied the torch on the street in bikes3, the close assets in bikes1 and the light mesh in bikes2. Adjusted the termination of the brake cables, rim segmentation and the luggage carrier in bikes4/5.
+- Added `npm run survey:dressing`. This captures the true results of the chapter’s furniture and street-clutter callbacks, with transforms for revisiting the spots. Linked models are reported separately from static material batches. Typecheck passed. The initial nine-world survey recorded 6,948 item calls over 120 designs and 4,710 linked to the new models. Of the 2,238 others, cones (587), planters (166) and road barricades (155) are conspicuous priorities. These counts cover the item scatter system, not all geometry.
+

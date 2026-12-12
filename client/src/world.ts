@@ -65,7 +65,7 @@ import { Stock } from './realism/stock';
 import { crossings } from './realism/crossings';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
-import { buildDressing, type DressStats } from './dressing';
+import { buildDressing, type DressStats, type ObserveDetail } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings } from './areas';
 
@@ -454,7 +454,7 @@ export interface World {
   dispose(): void;
 }
 
-export function buildWorld(L: Level): World {
+export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   const def = L.def,
     { W, H } = L,
     theme = def.theme;
@@ -732,7 +732,7 @@ export function buildWorld(L: Level): World {
       lookKit,
     );
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
-  const dressing = buildDressing(ctx, batchFor, glows, glowSpots, stock);
+  const dressing = buildDressing(ctx, batchFor, glows, glowSpots, stock, observeDetail);
   for (const b of batches.values()) {
     // As Batch.build() would, but through the culling: the hulls are the solids a few centimetres bigger.
     const solids = b.take();

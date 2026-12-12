@@ -42,6 +42,7 @@ import { mineral, coalCars } from './anthracite';
 import { prime, upset } from './recovery';
 import { monument, icon, floatArt } from './festival';
 import { plates, receiving } from './berths';
+import { cycles } from './cycles';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -94,6 +95,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...cycles.map((bp, i) => view(bp, [0x866345, 0xbd4638, 0x377067][i], 2.143, 0.49, 0.47, 0.212)),
   ...plates.map((bp) => view(bp, 0x837563, 7.1, 0.249, 0.811, 0.426)),
   view(floatArt, 0x957a54, 10.32, 2.1, 1.182, 0.173),
   view(monument, 0xbb7b74, 3.93, 1.75, 0.417, 0.038),

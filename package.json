@@ -27,6 +27,7 @@
     "check:vegetation": "tsx scripts/check-vegetation.ts",
     "check:models": "tsx scripts/check-models.ts",
     "check:placements": "tsx scripts/check-placements.ts",
+    "survey:dressing": "tsx scripts/survey-dressing.ts",
     "check:i18n": "tsx scripts/i18n.ts",
     "check:traps": "tsx scripts/check-traps.ts",
     "check:gates": "tsx scripts/check-gates.ts",
