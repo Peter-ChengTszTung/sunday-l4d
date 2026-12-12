@@ -3,6 +3,7 @@ import type { SkinOverride } from '../../../shared/level';
 import type { SurfaceBlueprint, Placement } from './surfaces';
 import { vending, vendor } from './vending';
 import { dispatch, radio } from './dispatch';
+import { stores, bundles, tarpaulin } from './shelter';
 import { laundry, washer, washCart, washTable, washBasket, washingLine } from './laundry';
 
 export function setPiece(p: Placement) {
@@ -27,6 +28,21 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[1, 2, 3, 4].flatMap((n) =>
+    [true, false].map((aid) =>
+      view(tarpaulin(n, aid), 0x878579, n * 2.117 + 0.317, 0.024, 0.225, 0.712),
+    ),
+  ),
+  ...bundles.map((id) =>
+    view(
+      stores(id),
+      0x53554b,
+      2.617,
+      id === 'clinic' ? 0.512 : id === 'camp' ? 0.267 : 0.338,
+      0.393,
+      0.251,
+    ),
+  ),
   ...[undefined, 'coffee', 'snacks', 'meds'].map((skin, i) =>
     view(vending(), [0xb04437, 0x734b38, 0x426895, 0xe1d9ce][i], 4.11, 0.946, 0.354, 0.117, skin),
   ),

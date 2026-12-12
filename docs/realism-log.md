@@ -124,3 +124,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The first service pass put an older sign through both of the new landmark boards. The second reserves a bay on each side. Lower shelters now accept compact pipe runs. Reviewed `facilities-1`, `facilities-2`, `services-1`, `services-2`, `services-south`, `services-north` and `services-north2`. Fixed folded cloth hems, meter cable and shirt sleeves, a clipped inspection floor, and missing cable terminations.
 - Four 1440×810 chapter cameras, 40 frames each, 58.3–60.2 FPS and 5.94–7.70 ms average GPU per view. Typecheck, 221-model mesh check, dressing and content translations pass. The floor and supply rows still look too pristine and orderly. The old shutter treatment and wall-mounted furniture are conspicuous.
 
+
+## 05:57 UTC · Shelter stocks
+
+- Generated 274 field and medical ground sheets fitted to 519 supplies across the eight campaign maps. Keep the same XZ, interaction height and availability. The visual pivot sits 16 mm higher on the cloth. Low relief stores sit against closed walls. The added lanterns feed the local lighting system.
+- Authored parameterised bedding, medicine tubs, pallets, logistics cases, sacks, printed cans and dentable bottles. Inspected `shelter-1` in Studio and `shelter-2` from the first indoor review pose on every map. 57.3–60.0 FPS and 6.16–7.96 ms GPU over 32 frames each. Ch4 overexposure and flat door panels remain.
+- Typecheck, 235-model geometry check and dressing checks passed. Added layout coverage for duplicate, out-of-level or floating supply groups, door and ramp cells, missing supplies and unsupported backdrop placement.
+

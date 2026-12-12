@@ -55,8 +55,11 @@ import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
-import { arrange } from './blueprints/surfaces';
+import { arrange, surfaceModel } from './blueprints/surfaces';
 import { setPiece } from './blueprints/collection';
+import { supplyRuns } from './dressing/refuge';
+import { stores, matRise, tarpaulin } from './blueprints/shelter';
+import { Source } from './realism/gridlights';
 import { Stock } from './realism/stock';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
@@ -3414,6 +3417,24 @@ export function buildWorld(L: Level): World {
   const assembly = signal(),
     postMesh = mesh(assembly.post),
     lampMesh = mesh(assembly.lamp);
+  const matYaws = new Map<number, number>();
+  for (const run of supplyRuns(def, closedS.wall, closedStoreys(ctx).door)) {
+    const { items, aid, x, y, z, dx, dz, yaw } = run;
+    stock.place(surfaceModel(tarpaulin(items.length, aid)), trs(x, y, z, 0, yaw, 0));
+    for (const { p, yaw: angle, goods } of items) {
+      matYaws.set(p.id, angle);
+      if (!goods) continue;
+      const bx = p.x - dx * 0.707,
+        bz = p.z - dz * 0.707;
+      stock.place(surfaceModel(stores(goods)), trs(bx, y, bz, 0, yaw, 0, 1, 1, 0.889));
+      if (goods === 'lamp') {
+        const lx = bx + 0.181 * dz,
+          lz = bz - 0.181 * dx;
+        installation.source(lx, y, lz, 0.461, Source.shop, 0.143, 0, false);
+        glowSpots.push({ x: lx, y: y + 0.461, z: lz, size: 0.649, color: 0xffbc68, k: 0.29 });
+      }
+    }
+  }
   const pickups: PickupView[] = def.pickups.map((p) => {
     const pv: PickupView = { def: p, taken: false, shown: p.kind !== 'obj' && p.kind !== 'item' };
     if (p.kind === 'obj') {
@@ -3425,10 +3446,12 @@ export function buildWorld(L: Level): World {
       lamp.enabled = false;
     } else {
       const id = p.kind === 'item' ? (p.look ?? 'part') : p.kind;
-      const yaw = (hash2(p.id, 17) - 0.5) * 1.52 + (hash2(p.id, 16) < 0.49 ? 0 : Math.PI);
+      const yaw =
+        matYaws.get(p.id) ??
+        (hash2(p.id, 17) - 0.5) * 1.52 + (hash2(p.id, 16) < 0.49 ? 0 : Math.PI);
       stock.place(
         supplies(id),
-        trs(p.x, p.y, p.z, 0, yaw, 0),
+        trs(p.x, p.y + (matYaws.has(p.id) ? matRise : 0), p.z, 0, yaw, 0),
         0xffffff,
         () => pv.shown && !pv.taken,
       );
