@@ -73,9 +73,11 @@ import { roadside, wayPosts, supports, viewers } from './curb';
 import { girderSet, roofKit } from './girders';
 import { airlift, crash } from './airlift';
 import { advertising, hoardings } from './marquee';
+import { shippingLane, moor } from './keels';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    moor(p) ||
     advertising(p) ||
     crash(p) ||
     roadside(p) ||
@@ -145,6 +147,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...shippingLane.map((b, i) =>
+    view(
+      b,
+      [0x4a4240, 0x544039, 0x224461, 0x577c76, 0x416474, 0x933520][i],
+      i < 3 ? 21 : 16,
+      1.99,
+      -1.982,
+      0.291,
+    ),
+  ),
   ...hoardings.map((b, i) => view(b, 0x766958, i === 0 ? 9 : 15.2, 2.596, -2.59, 0.24)),
   view(airlift, 0xb43e28, 18.45, 6.324, 1.055, 0.073),
   ...[...girderSet, ...roofKit].map((b) => view(b, 0x675951, 5.87, 0.64, 0.52, 0.43)),

@@ -18,6 +18,8 @@ const { storeysOf } = await import('../client/src/worldkit');
 const { closedStoreys } = await import('../client/src/sidedoors');
 const { placementFor } = await import('../client/src/blueprints/surfaces');
 const { setPiece } = await import('../client/src/blueprints/collection');
+const { boatDraft } = await import('../client/src/blueprints/keels');
+const { WATER_Y } = await import('../client/src/realism/foreshore');
 const { railBase } = await import('../client/src/blueprints/bogie');
 const { onRails, railPlan } = await import('../client/src/blueprints/track');
 const { vehicle } = await import('../client/src/realism/vehicles');
@@ -130,6 +132,12 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
       t = p.z * TILE,
       b = (p.z + p.d) * TILE;
     const rolling = onRails(p, def.id);
+    const vessel = p.type === 'barge';
+    if (vessel)
+      for (let z = p.z; z < p.z + p.d; z++)
+        for (let x = p.x; x < p.x + p.w; x++)
+          assert.equal(floorOf(x, z, p.lv ?? 0), F.WATER, id + ' hull over dry land');
+    const datum = vessel ? WATER_Y - boatDraft : 0;
     if (rolling) {
       const x = (l + r) * 0.5,
         z = (t + b) * 0.5;
@@ -173,11 +181,20 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
             data.worst = over;
           }
           data.height = max(data.height, h - y0);
-          data.floor = min(data.floor, y - y0);
+          data.floor = min(data.floor, y - y0 - datum);
           results.set(k, data);
           low = min(low, y - y0);
         }
       assert(Number.isFinite(low), id + ' missing level of detail');
+      if (vessel) {
+        assert(abs(low - datum) < 0.002, id + ' keel offset ' + low);
+        // ground.ts displaces the sea by at most 55+18 mm. Even the
+        // trough must cover the keel, and the crest must clear the rub rail.
+        assert(
+          low < WATER_Y - 0.073 && low + 1.55 > WATER_Y + 0.073,
+          id + ' exposed keel or submerged deck',
+        );
+      }
       if (rolling) assert(abs(low - railBase) < 0.003, id + ' flange ' + low);
     }
     tested++;

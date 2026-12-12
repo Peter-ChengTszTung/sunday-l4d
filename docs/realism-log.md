@@ -525,3 +525,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added --step to the named-camera runner for matching positions on opposite sides of a quest. Compared posts0, nightlight0, hoarding1/2, sleepzh, sleep2zh/3zh and winks1/2. Opened counters in the Traditional Chinese warning after the first spray pass obscured them. Corrected foreshortening at sharp bends on the motel text. Confirmed power transition in the day scene from the same camera.
 - 4,218 metered placements passed. Typecheck and i18n passed. Reused the script translation 夢泉 to align new decals with established Dreamwell copy.
 
+
+## 12:35 UTC · Working waterfront
+
+- Replaced a single slab-like watercraft look with three trawler lengths, a low passenger ferry and two loaded barges. Built waterlines, swept hulls, rigging, cabin variants, deck gear, nets on winches, rails, worn fenders and hatches. The studio and dock shots revealed obscured markings and overly blank passenger windows. Moved numbers to the gaps and added seats, blinds and hatch details.
+- The original ground test caught the keel below grade. Kept the dry floor check and added water-only coverage of the entire footprint, exact 407 mm draft and clearance for both extremes of the animated sea. 4,230 placements at two resolutions, all 12 wetted hulls and TypeScript pass.
+- Inspected harbor0/1/2 and boats1. The eight short harbor2 samples were 56.95–60.05 fps with 5.28–6.43 ms GPU averages. All vessels remain tied to the original map positions.
+
