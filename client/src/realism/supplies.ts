@@ -34,6 +34,7 @@ export const supplyList = [
   'medicine',
   'fuel',
   'jug',
+  'coupling',
   'drum',
   'tape',
   'fuse',
@@ -145,7 +146,8 @@ export function supplies(key: string): Model {
     build: (near: boolean) => {
       if (weapon) return fieldPack(weapon.id, near);
       const goods = itemGeo(key, near);
-      if (['drum', 'jug', 'fuel', 'armor', 'ammo', 'medkit'].includes(key)) return goods;
+      if (['coupling', 'drum', 'jug', 'fuel', 'armor', 'ammo', 'medkit'].includes(key))
+        return goods;
       const f = new Supply(near);
       const med = ['plaster', 'vitamins', 'medicine', 'cocoa', 'espresso'].includes(key);
       const coffee = key === 'cocoa' || key === 'espresso';

@@ -2555,7 +2555,10 @@ export class Sfx {
             pos ? undefined : -side * 0.318,
           );
         }
-        if (!pos && this.carrying)
+        if (!pos && this.carrying === 'coupling') {
+          this.sample(gesture('seat'), 0.041 * amp, 0.041, 1.43 * pace, -0.413);
+          if (side < 0) this.sample(contact('metal'), 0.021 * amp, 0.089, 1.257, -0.39);
+        } else if (!pos && this.carrying)
           this.wind('lowpass', 650, 380, 1, 0.057, 0.03, 0.05, 0.22, 0.03, 5, 0.4);
       },
     );
@@ -4629,8 +4632,8 @@ export class Sfx {
     hum: OscillatorNode;
     ending: boolean;
   } | null = null;
-  /** You are carrying a drum (your footsteps slosh). */
-  private carrying = false;
+  /** Your own carried load. The pin's retrieval eye chatters at heel strike. */
+  private carrying: false | 'coupling' | 'drum' = false;
   /** Where the listener was last frame (a teleport is a reset: `ch5Tick`). */
   private lisAt: [number, number] = [0, 0];
 
@@ -4995,15 +4998,42 @@ export class Sfx {
     }
   }
   /**
-   * A carry item (a diesel drum) changed state (shared/quests.ts CARRY_ST); `mine`: it was you. Call through `at(y)`
+   * A diesel drum or coupling pin changed state (shared/quests.ts CARRY_ST); `mine`: it was you. Call through `at(y)`
    * where it is. Picked up: "hup!", a scrape and a slosh (and your footsteps slosh while you carry it). Dropped: a
    * hollow steel BONNG, a slosh, a short roll. Delivered: a thunk aboard and fuel glugging in, and a two-note ping
    * for the whole team. Put back: a soft "fwip".
    */
-  carry(state: number, mine: boolean, x: number, z: number): void {
-    if (mine) this.carrying = state === CARRY_ST.HELD;
+  carry(state: number, mine: boolean, x: number, z: number, group?: string): void {
+    const pin = group === 'coupling';
+    if (mine) this.carrying = state === CARRY_ST.HELD && (pin ? 'coupling' : 'drum');
     else if (state === CARRY_ST.HOME) this.carrying = false;
     const body = (): void => {
+      if (pin && state !== CARRY_ST.HOME) {
+        // Cast steel and a loose eye. The solid shaft has no liquid in it.
+        if (state === CARRY_ST.HELD) {
+          this.sample(voice('effort'), 0.239, 0, 0.92);
+          this.sample(foley('bag'), 0.204, 0.028, 0.731);
+          this.sample(gesture('seat'), 0.136, 0.093, 1.441);
+          this.sample(contact('metal'), 0.095, 0.163, 1.194);
+        } else if (state === CARRY_ST.DROPPED) {
+          this.sample(gesture('heavy'), 0.201, 0, 0.486);
+          this.sample(contact('metal'), 0.26, 0.008, 0.773);
+          this.sample(contact('stone'), 0.142, 0.073, 0.762);
+          for (let i = 0; i < 4; i++)
+            this.sample(
+              gesture('seat'),
+              0.155 / (1 + i),
+              0.098 + 0.084 * i - 0.009 * i * i,
+              1.146 + i * 0.086,
+            );
+        } else {
+          this.sample(gesture('heavy'), 0.278, 0.026, 0.538);
+          this.sample(contact('metal'), 0.227, 0.04, 0.555);
+          this.sample(gesture('seat'), 0.313, 0.226, 0.674);
+          this.sample(contact('metal'), 0.143, 0.268, 1.281);
+        }
+        return;
+      }
       switch (state) {
         case CARRY_ST.HELD:
           this.sample(voice('effort'), 0.24, 0, 0.98);

@@ -68,6 +68,9 @@ export class Arm {
     this.sleeve.setLocalRotation(p);
     this.sleeve.setLocalScale(size, Math.max(0.92 * size, l / 0.378), size);
   }
+  steady(h: Wrist) {
+    this.pose(h.grip, h.p, h.q, 0.94, 0);
+  }
   help(hands: Wrist[]) {
     const h = hands[this.s > 0 ? 1 : 0];
     this.pose(h.grip, h.p, h.q, 1, 0);

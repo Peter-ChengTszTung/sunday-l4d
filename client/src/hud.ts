@@ -634,10 +634,17 @@ export class Hud {
     );
     this.questBar(p);
   }
+  private loadMark: Icon = 'drum';
+  cargo(group?: string) {
+    const next = group === 'coupling' ? 'coupling' : 'drum';
+    if (this.loadMark === next) return;
+    this.loadMark = next;
+    this.el.carry.querySelector('i')!.replaceChildren(icon(next));
+  }
   /** A carry job (a carry step, or a hold's carry gate): what to do now, and `have` of `need` delivered as pips. `urgent`: the timer is stopped for it. */
   carry(text: string, have: number, need: number, urgent = false): void {
     this.questKind('carry', false);
-    this.questLine(urgent ? 'warning' : 'drum', text, `${have}/${need}`, urgent);
+    this.questLine(urgent ? 'warning' : this.loadMark, text, `${have}/${need}`, urgent);
     this.set('qc', `${have}/${need}`, () => {
       this.el.qpips.replaceChildren(
         ...Array.from({ length: Math.max(0, need) }, (_, i) => {

@@ -11,6 +11,7 @@ import { burn, flare, impulseAt } from './realism/pulse';
 import { installLens } from './realism/lens';
 import { Care, type Track } from './realism/care';
 import { Clearance } from './realism/clearance';
+import { Portage, type Load } from './realism/portage';
 import { Arm } from './realism/reach';
 import { clamp, ease } from './realism/forge';
 export { worldGun, gunMuzzle, buildGun, type Gun } from './realism/gear';
@@ -112,6 +113,7 @@ export class ViewModel {
   private swayY = 0;
   visible = true;
   space = 0;
+  private cargo?: Portage;
   private readonly clearance = new Clearance();
 
   constructor(ids: GunId[]) {
@@ -140,6 +142,11 @@ export class ViewModel {
     this.setWeapon(0);
   }
 
+  setLoad(key?: Load) {
+    if (this.cargo?.key === key) return;
+    this.cargo?.node.destroy();
+    this.cargo = key ? new Portage(this.root, key, true) : undefined;
+  }
   setCare(action: Track | null, progress = 0) {
     if (this.action && !action) this.swap = 0.735;
     this.action = action;
@@ -369,6 +376,11 @@ export class ViewModel {
       ry -= 0.041 * fold;
       rz -= 0.211 * fold;
     }
+    if (this.cargo) {
+      this.cargo.first(dt, this.clock, this.cam.camera!.aspectRatio, drift, heave, re);
+      rz -= 0.083 * hip;
+      x += 0.02 * hip;
+    }
     this.rig.setLocalPosition(x, y, z);
     setRot(this.rig, rx, ry, rz);
     gun.ent.enabled = !thrown || this.held;
@@ -380,7 +392,13 @@ export class ViewModel {
       for (const arm of this.arms) arm.help(this.care.hands);
       return;
     }
-    for (const arm of this.arms)
+    for (const arm of this.arms) {
+      // The support hand leaves the load briefly to help a partner,
+      // reload, shove or throw. It cannot also brace the sidearm.
+      if (this.cargo && arm === this.arms[0] && !this.shoveT && !this.tossT && this.reload <= 0) {
+        arm.steady(this.cargo.hand);
+        continue;
+      }
       arm.follow(
         this.rig,
         gun,
@@ -394,6 +412,7 @@ export class ViewModel {
         this.tossT,
         this.clock,
       );
+    }
   }
   dispose() {
     this.root.destroy();

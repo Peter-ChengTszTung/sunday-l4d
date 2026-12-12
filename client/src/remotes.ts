@@ -40,6 +40,7 @@ import { isIndoor, type Level } from '../../shared/level';
 import type { RosterEntry } from '../../shared/protocol';
 import { SNORER } from '../../shared/bosses';
 import { Chibi, survivorLook, zombieLook, type ChibiLook, type Pose } from './chibi';
+import { Portage, type Load } from './realism/portage';
 import { Clearance, crowding } from './realism/clearance';
 import { Nameplate } from './realism/ui/nameplate';
 import { type Gun, handledGun, pulse, articulate } from './realism/gear';
@@ -74,6 +75,7 @@ export interface Mate extends Companion<Chibi> {
   pace: Pace;
   clearance: Clearance;
   care?: Care;
+  cargo?: Portage;
   assistYaw?: number;
   assistTime?: number;
   carried: Gun | null;
@@ -124,6 +126,7 @@ export interface RemotesView {
 }
 
 export interface RemotesDeps {
+  loadFor?: (id: number) => Load | undefined;
   camera: pc.Entity;
   fx: FX;
   sfx: Sfx;
@@ -810,6 +813,12 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       patient ? Math.hypot(patient.x - m.x, patient.z - m.z) : undefined,
       patient ? patient.y - m.y : undefined,
     );
+    const key = alive ? this.deps.loadFor?.(m.id) : undefined;
+    if (key !== m.cargo?.key) {
+      m.cargo?.node.destroy();
+      m.cargo = key ? new Portage(m.chibi.root, key) : undefined;
+    }
+    legs.cargo = m.cargo;
     legs.help = aid ? m.care : undefined;
     legs.floor.locate(riding ? null : this.sightOf, m.x, m.y, m.z, m.ry);
     legs.update(
@@ -880,8 +889,9 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     body.setPosition(m.x, m.y, m.z);
     body.setLocalEulerAngles(0, m.ry * RAD, 0);
     this.equip(m, me.weapon);
+    const cargo = m.cargo;
     this.pose(m, px, pz, dt, time, mounts);
-    if (refresh) {
+    if (refresh || m.cargo !== cargo) {
       this.onlyIn = layer;
       for (const render of body.findComponents('render') as pc.RenderComponent[])
         render.layers = [layer];

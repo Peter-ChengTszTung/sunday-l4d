@@ -2366,7 +2366,7 @@ function onEvent(ev: GameEvent): void {
           : mine
             ? { x: me.x, z: me.z, y: me.gy }
             : (mates.get(pid) ?? L.def.pickups[item] ?? { x: me.x, z: me.z, y: me.gy });
-      sfx.at(at.y ?? 0).carry(st, mine, at.x, at.z);
+      sfx.at(at.y ?? 0).carry(st, mine, at.x, at.z, L.def.pickups[item]?.group);
       // Knocked off your shoulder by a hard hit (not put down by you): your hands are no good for CARRY.fumble s (the server
       // refuses E). A drop from going down, a grab or a knockdown is no fumble: those cancel it ('pin', 'kd', down).
       if (

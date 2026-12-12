@@ -70,6 +70,16 @@ export async function soundstage(
 
 function section(which: string) {
   switch (which) {
+    case 'portage':
+      return `
+      for(const strip of ['music','environment','radio'])s.mix.set(strip,0);
+      for(const group of ['diesel','coupling']){
+        for(const i of [1,2,1,3]){
+          await cue(group+'-'+i,1.08,()=>s.at(0).carry(i,true,30,29,group))
+          if(i===1)for(let j=0;j<3;j++){s.step(false);await pause(.38)}
+        }
+        await cue(group+'-remote',1.3,()=>s.at(0).carry(2,false,group==='diesel'?26:32,28,group))
+      }`;
     case 'decoy':
       return `
       for(const strip of ['music','environment','radio'])s.mix.set(strip,0);

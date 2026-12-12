@@ -108,6 +108,8 @@ export function twoLink(
   );
 }
 export class Movement {
+  cargo?: import('./portage').Portage;
+  private carryDt = 0;
   readonly person: Person;
   readonly frame: Frame;
   readonly pivot = new Vec3();
@@ -317,6 +319,7 @@ export class Movement {
       this.timer = 0;
       this.state = pose;
     }
+    this.carryDt = dt;
     this.timer += dt;
     if (pose === 'revive') {
       this.lastSupport = this.help?.assist;
@@ -568,6 +571,7 @@ export class Movement {
     }
     this.leg(-1, p, root, gait, sit);
     this.leg(1, p, root, gait, sit);
+    this.cargo?.shoulder(spine, this.carryDt);
     this.arm(-1, p, bob);
     this.arm(1, p, bob);
   }
@@ -892,10 +896,12 @@ export class Movement {
         load.weight,
       );
     }
-    const help = this.help?.hands[+right];
+    const carry = !right && pose === 'carry' ? this.cargo?.hand : undefined;
+    const help = this.help?.hands[+right] ?? carry;
     if (help) {
       end.copy(help.p);
-      pole.set(s * 0.523, -0.876, 0.217);
+      if (carry) pole.set(-1, -0.773, -0.211);
+      else pole.set(s * 0.523, -0.876, 0.217);
     }
     twoLink(upper, lower, hand, arm, end, pole, size.upper, size.lower);
     if (help) {

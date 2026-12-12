@@ -56,6 +56,7 @@ export function start(L: Level, camera: Entity) {
       L = next;
       world = buildWorld(L);
     }
+    hud.cargo(L.def.steps.find((step) => step.kind === 'carry')?.group);
     sfx.landmarks = new Landmarks(L, world.areaName);
     const pieces = buildSetPieces(L, sfx, fx, world),
       mounts = buildMounts(L),
@@ -67,16 +68,25 @@ export function start(L: Level, camera: Entity) {
     return { world, pieces, mounts, traps, flash };
   }
   function actors(me: SelfView, inRange: () => boolean) {
-    const remotes = new Remotes({ camera, fx, sfx, hud, me, inRange });
+    const remotes: Remotes = new Remotes({
+      camera,
+      fx,
+      sfx,
+      hud,
+      me,
+      inRange,
+      loadFor: (id) => ch5.loadFor(id),
+    });
     const { zeds, mates } = remotes;
     const bossView = new BossView({ fx, hud, zeds, mates });
-    const ch5 = new Ch5View({ fx, world: () => world, mates });
+    const ch5: Ch5View = new Ch5View({ fx, world: () => world, mates });
     ch5.level(L);
     const ch6 = new Ch6View({ fx, zeds });
     return {
       ...routeEvents(remotes, bossView),
       update(dt: number, time: number, cam: RemotesView['cam'], listenY: number, doors = 0) {
         remotes.update(dt, time, { cam, level: L, listenY, mounts: activeMounts, doors });
+        vm.setLoad(ch5.loadFor(me.id));
         vm.space = crowding(L, doors, zeds, me.x, cam.y, me.z, me.yaw, me.pitch);
       },
       mirror: {

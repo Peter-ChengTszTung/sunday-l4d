@@ -264,6 +264,145 @@ function keyring(f: Supply, card: boolean) {
     0.0063,
   );
 }
+// Heavy steel coupling pin for Tanker 13, with a worn yellow collar,
+// two machine-finished bearing surfaces and a hinged retrieval eye.
+// Axis Y, on its base at home. The eye end leads when shouldered.
+function couplingPin(f: Supply) {
+  const n = f.near ? 32 : 14,
+    bright = machined(0xb0aea2),
+    dark = oxide(0x4a4741),
+    ochre = oxide(0xd2942d);
+  f.lathe(
+    dark,
+    [0, 0, 0],
+    1,
+    [
+      [0, 0.055],
+      [0.013, 0.071],
+      [0.054, 0.072],
+      [0.067, 0.067],
+      [0.292, 0.067],
+      [0.295, 0.062],
+      [0.3, 0.062],
+      [0.306, 0.067],
+      [0.459, 0.067],
+      [0.471, 0.081],
+      [0.477, 0.089],
+      [0.535, 0.089],
+      [0.541, 0.082],
+      [0.545, 0.066],
+    ],
+    n,
+  );
+  for (const y of [0.082, 0.39]) {
+    f.lathe(
+      bright,
+      [0, 0, 0],
+      1,
+      [
+        [y, 0.066],
+        [y + 0.004, 0.071],
+        [y + 0.049, 0.071],
+        [y + 0.055, 0.066],
+      ],
+      n,
+      false,
+    );
+    if (f.near)
+      for (const h of [0.012, 0.018, 0.038])
+        f.lathe(
+          machined(0x666059),
+          [0, 0, 0],
+          1,
+          [
+            [y + h, 0.0713],
+            [y + h + 0.0021, 0.0713],
+          ],
+          n,
+          false,
+        );
+  }
+  f.lathe(
+    ochre,
+    [0, 0, 0],
+    1,
+    [
+      [0.474, 0.089],
+      [0.478, 0.096],
+      [0.522, 0.096],
+      [0.527, 0.09],
+    ],
+    n,
+  );
+  f.lathe(
+    ochre,
+    [0, 0, 0],
+    1,
+    [
+      [0.02, 0.071],
+      [0.026, 0.079],
+      [0.044, 0.079],
+      [0.051, 0.071],
+    ],
+    n,
+    false,
+  );
+  f.lathe(
+    bright,
+    [0, 0.569, 0],
+    0,
+    [
+      [-0.06, 0.017],
+      [-0.048, 0.022],
+      [0.049, 0.022],
+      [0.061, 0.017],
+    ],
+    n,
+  );
+  for (const s of sides) {
+    f.block(dark, [s * 0.043, 0.559, 0], [0.02, 0.073, 0.058], 0.009);
+    f.lathe(
+      iron,
+      [0, 0.569, 0],
+      0,
+      [
+        [s * 0.063 - 0.006, 0.021],
+        [s * 0.063 + 0.006, 0.021],
+      ],
+      8,
+    );
+    f.pin(brass, s * 0.067, 0.569, 0, 0.009, 0);
+    if (f.near) f.print(chalk, '13', 0, 0.503, s * 0.097, 0.023, false, s);
+  }
+  const path: V[] = [
+    [-0.024, 0.567, 0],
+    [-0.035, 0.614, 0],
+    [-0.036, 0.642, 0],
+    [-0.028, 0.661, 0],
+    [0, 0.669, 0],
+    [0.028, 0.661, 0],
+    [0.036, 0.642, 0],
+    [0.035, 0.614, 0],
+    [0.024, 0.567, 0],
+  ];
+  f.cord(ochre, path, 0.013);
+  // An old cloth sling lashed round the cold steel.
+  for (let j = 0; j < 8; j++) {
+    const a = j * 0.047;
+    const at = (u: number, v: number): V => {
+      const t = a + tau * u,
+        r = 0.073 + 0.00089 * Math.sin(u * 17 + v * 2 + j);
+      return [
+        Math.sin(t) * r,
+        0.148 + j * 0.016 + v * 0.0159 + 0.006 * Math.sin(t),
+        Math.cos(t) * r,
+      ];
+    };
+    f.surface(canvas(j === 1 || j === 6 ? 0x936331 : 0x504637), n, 1, at, { loop: true });
+  }
+  f.orient();
+}
+
 export function salvage(f: Supply, key: string) {
   switch (key) {
     case 'fuel':
@@ -272,6 +411,8 @@ export function salvage(f: Supply, key: string) {
     case 'keycard':
     case 'key':
       return keyring(f, key === 'keycard');
+    case 'coupling':
+      return couplingPin(f);
     case 'drum':
       return fuelDrum(f);
     case 'fuse': {

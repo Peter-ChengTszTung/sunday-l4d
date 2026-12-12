@@ -77,6 +77,7 @@ export async function route(
       -0.093,
       `g.ch5.carry(${i},1,m.id,0,0,0);m.status|=${PSTATUS.CARRY}`,
     );
+    await take('held', x - 0.43, 4.2, z + 2.5, x, z, -0.093, 'compose(36)');
     await take(
       'fallen',
       x - 0.43,

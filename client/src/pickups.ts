@@ -15,9 +15,9 @@ export function pickupGeo(key: string): Geo {
   let g = loose.get(key);
   if (!g) {
     g = itemGeo(key, true);
-    if (key === 'drum') {
-      // ch5view rolls it on its side about the drum's centre.
-      for (let i = 1; i < g.pos.length; i += 3) g.pos[i] -= 0.251;
+    if (key === 'drum' || key === 'coupling') {
+      // Ch5View and both carry rigs use a common centred longitudinal axis.
+      for (let i = 1; i < g.pos.length; i += 3) g.pos[i] -= key === 'drum' ? 0.251 : 0.339;
     }
     loose.set(key, g);
   }

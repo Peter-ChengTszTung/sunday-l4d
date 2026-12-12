@@ -8,7 +8,7 @@
 import { convoy, paddle } from './realism/convoy';
 import { display } from './realism/stock';
 import * as pc from 'playcanvas';
-import { PLAYER, STOREY } from '../../shared/constants';
+import { STOREY } from '../../shared/constants';
 import type { Level, Rect, Vehicle, VehicleKind } from '../../shared/level';
 import {
   VEHICLES,
@@ -20,8 +20,8 @@ import {
   type CarPose,
 } from '../../shared/quests';
 import { type Geo, merge, toMesh } from './geo';
-import { app, device, meshEntity, makeUnlit, toonMat, flatMat, rgb, setRot, WORLD } from './gfx';
-import { pickupGeo } from './pickups';
+import { app, device, meshEntity, makeUnlit, toonMat, flatMat, rgb, setRot } from './gfx';
+import { cargoMesh, type Load } from './realism/portage';
 import type { FX } from './fx';
 import type { World } from './world';
 import type { Mate } from './remotes';
@@ -96,9 +96,9 @@ export class Ch5View {
   private vehs: VehView[] = [];
   private readonly meshes: pc.Mesh[] = [];
   private readonly items = new Map<number, CarryItem>();
-  /** One drum model per carry item away from home (on the floor, or on its carrier). */
+  /** Only dropped loads live here. Carriers attach the same mesh to their respective rigs. */
   private readonly drums = new Map<number, pc.Entity>();
-  private drumMesh: pc.Mesh | null = null;
+
   private readonly switches = [SPLIT_ST.IDLE, SPLIT_ST.IDLE] as number[];
   /** The switches of the split step in play (built when it begins, gone when it ends), and the step they were built for. */
   private swViews: SwitchView[] = [];
@@ -119,8 +119,7 @@ export class Ch5View {
     cull: 'none',
   });
   private scoped = false;
-  /** The world camera (found on first need): a drum of your own is fixed to its frame. */
-  private cam: pc.Entity | null = null;
+  private readonly last = { myId: 0, x: 0, y: 0, z: 0 };
   private time = 0;
   private readonly pose: CarPose = { x: 0, z: 0, yaw: 0 };
 
@@ -276,32 +275,35 @@ export class Ch5View {
     }
     this.items.set(item, { state, pid, x, z, y });
     world.setTaken(item, true); // away from home (or delivered): its pickup is not there
-    if (state === CARRY_ST.DONE) {
-      // Delivered: it goes in a puff and a ring of stars where it was set down.
-      const e = this.drums.get(item);
-      if (e) {
-        const p = e.getPosition();
-        this.d.fx.poof({ x: p.x, y: p.y, z: p.z }, 0xfff3d6, 8, 0.4);
-        this.d.fx.burst({ x: p.x, y: p.y + 0.3, z: p.z }, 0xffd43b, 8, 4, 0.16, true, 0.6, 2);
-      }
+    if (state === CARRY_ST.DONE || state === CARRY_ST.HELD) {
       this.dropDrum(item);
+      if (state === CARRY_ST.DONE) {
+        const carrier = pid === this.last.myId ? this.last : this.d.mates.get(pid);
+        if (carrier)
+          this.d.fx.poof({ x: carrier.x, y: carrier.y + 0.19, z: carrier.z }, 0xb7a37c, 6, 0.28);
+      }
       return;
     }
+    const key = this.itemKey(item);
     let e = this.drums.get(item);
     if (!e) {
-      this.drumMesh ??= toMesh(device, pickupGeo('drum'));
-      e = meshEntity(this.drumMesh, toonMat);
+      e = meshEntity(cargoMesh(key), toonMat, undefined, 'dropped-' + key);
       (this.root ?? app.root).addChild(e);
       this.drums.set(item, e);
     }
-    e.enabled = true;
-    if (state === CARRY_ST.DROPPED) {
-      // On its side where it fell, at whatever angle it rolled to.
-      e.setPosition(x, y + 0.215, z);
-      e.setEulerAngles(90, (item * 57) % 360, 0);
-      e.setLocalScale(1, 1, 1);
-      this.d.fx.poof({ x, y: y + 0.2, z }, 0xd8cfe8, 5, 0.32);
-    }
+    // The collar is slightly wider than the heel. Tip the pin down
+    // towards the heel so both rings make contact with the floor.
+    const pin = key === 'coupling';
+    e.setPosition(x, y + (pin ? 0.089 : 0.215), z);
+    e.setEulerAngles(pin ? 87.91 : 90, (item * 57) % 360, 0);
+    this.d.fx.poof({ x, y: y + 0.144, z }, 0xb3a387, 5, 0.32);
+  }
+  private itemKey(item: number): Load {
+    return this.L?.def.pickups[item]?.group === 'coupling' ? 'coupling' : 'drum';
+  }
+  loadFor(pid: number) {
+    const held = this.heldBy(pid);
+    if (held >= 0 && (!this.scoped || pid !== this.last.myId)) return this.itemKey(held);
   }
   /** The carry item survivor `pid` has on their shoulder (a pickup id), or -1. */
   heldBy(pid: number): number {
@@ -399,59 +401,10 @@ export class Ch5View {
     }
     this.place(Math.min(1, dt * 5));
     this.stepThings(dt, t, f.quest);
-    for (const [id, it] of this.items) {
-      const e = this.drums.get(id);
-      if (!e || it.state !== CARRY_ST.HELD) continue;
-      if (it.pid === f.myId) {
-        // Yours: on your left shoulder, a blue curve at the edge of the view that sways as you walk. Not across a scope.
-        // Fixed to the view (the world camera's own frame), so it sits at the left edge at any pitch: half size, its side
-        // and yellow band toward you, well clear of the crosshair and the sidearm. Without a camera, where it was: by your shoulder.
-        const sway = Math.sin(t * 6.5) * 0.008,
-          cam = (this.cam ??=
-            app.systems.camera!.cameras.find((q) => q.layers.includes(WORLD))?.entity ?? null);
-        e.enabled = !this.scoped;
-        e.setLocalScale(0.5, 0.5, 0.5);
-        if (cam) {
-          const p = cam.getPosition(),
-            fw = cam.forward,
-            rt = cam.right,
-            up = cam.up,
-            k = Math.tan((cam.camera!.fov * Math.PI) / 360) * cam.camera!.aspectRatio;
-          // 0.7 m out; sideways to 88% of the half-width of the view at that depth (whatever the screen's shape), a little below the middle.
-          const dz = 0.7,
-            dx = -dz * k * 0.88,
-            dy = -dz * 0.12 + sway;
-          e.setPosition(
-            p.x + fw.x * dz + rt.x * dx + up.x * dy,
-            p.y + fw.y * dz + rt.y * dx + up.y * dy,
-            p.z + fw.z * dz + rt.z * dx + up.z * dy,
-          );
-          e.setRotation(cam.getRotation());
-          e.rotateLocal(-12, 0, 14);
-        } else {
-          const s = Math.sin(f.yaw),
-            c = Math.cos(f.yaw);
-          e.setPosition(
-            f.x - s * 0.62 - c * 0.66,
-            f.y + PLAYER.eye - 0.2 + sway,
-            f.z - c * 0.62 + s * 0.66,
-          );
-          e.setEulerAngles(62, f.yaw * RAD + 25, 0);
-        }
-        continue;
-      }
-      // A teammate's: lying along their left shoulder under the raised arm (chibi.ts 'carry' pose).
-      const m = this.d.mates.get(it.pid);
-      e.enabled = !!m && m.chibi.group.enabled && m.near;
-      e.setLocalScale(1, 1, 1);
-      // Across both shoulders behind the head, high enough to clear it: it shows from either side, from the front and from behind.
-      if (m) {
-        const s = Math.sin(m.ry),
-          c = Math.cos(m.ry);
-        e.setPosition(m.x + s * 0.2, m.y + 1.5, m.z + c * 0.2);
-        e.setEulerAngles(0, m.ry * RAD, 90);
-      }
-    }
+    this.last.myId = f.myId;
+    this.last.x = f.x;
+    this.last.y = f.y;
+    this.last.z = f.z;
   }
 
   /** A 'reset': every item home (main.ts then marks the taken ones), switches idle. Vehicles keep their place until the next `vh`. */
