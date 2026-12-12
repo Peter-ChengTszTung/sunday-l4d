@@ -14,6 +14,8 @@ const fade = (x: number) => {
 };
 const tau = PI * 2;
 // The world lens reads shock, blood loss, gas and residue in this order.
+// World depth is invalid during a capture. Daze softens only the periphery.
+export const impairment = new Float32Array(2);
 export const condition = new Float32Array(4);
 export const runoff = new Float32Array([1, 1]);
 

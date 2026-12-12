@@ -2,7 +2,7 @@
 // individual presentation states over the engine frame. These are layout
 // fixtures, kept distinct from actual co-op, progression and combat tests.
 import type { CdpPage } from './cdp';
-import { WEAPONS } from '../shared/constants';
+import { WEAPONS, PSTATUS } from '../shared/constants';
 type Capture = (key: string, pose: unknown) => Promise<void>;
 
 export async function overlay(
@@ -132,6 +132,41 @@ export async function overlay(
     g.me.yaw=-1.58;g.me.pitch=-.08;
   `);
   await next(43);
+  if (has('affliction')) {
+    await body(`
+      const b=g.bossView;
+      engine.update=()=>{};
+      h.radio([],true);$('intro').hidden=true;$('feed').replaceChildren();
+      data.status=(override={},dt=.1,time=5.5)=>{
+        b.overlay(dt,{cam:g.camera.getPosition(),me:{...g.me,kdT:0,sheetT:0,status:0,pinBy:0,...override}},time);
+      };
+      data.status({kdT:.55});
+      h.banner(data.t('Knocked flat!'),true);
+    `);
+    await snap('dazed', 27);
+    await body(
+      "g.bossView.sizzle(g.me.id,.91);data.status({},.27);$('banner').classList.remove('on')",
+    );
+    await snap('scald');
+    await body(
+      "data.status({},1);data.status({sheetT:2},1.25);h.banner(data.t('A sheet! Get a teammate to shove it off'),true)",
+    );
+    await snap('covered', 34);
+    await body(
+      `data.status({status:${PSTATUS.SWALLOWED},pinBy:3});h.banner(data.t('SWALLOWED! Shoot your way out!'),true)`,
+    );
+    await snap('swallowed', 35);
+    await body(
+      `g.bossView.gutFlash=.83;g.bossView.gutBreak=.94;data.status({status:${PSTATUS.SWALLOWED},pinBy:3},.01,8.1)`,
+    );
+    await snap('escape', 8);
+    await body("g.bossView.clear();$('banner').classList.remove('on')");
+    await snap('clear', 24);
+    await body(
+      `if(Array.from(document.querySelectorAll('#bossfx div')).some(e=>getComputedStyle(e).opacity>.01&&e.getBoundingClientRect().bottom>1))throw Error('overlay not retired')`,
+    );
+    if (modes === 'affliction') return;
+  }
   if (has('route')) {
     const trail = () =>
       body(

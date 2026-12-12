@@ -3,7 +3,7 @@
 // UI and the separate first-person camera are composited after the world.
 import * as pc from 'playcanvas';
 import { WIDTH, HEIGHT, residue } from './meniscus';
-import { condition, runoff } from './distress';
+import { condition, runoff, impairment } from './distress';
 import { shadows } from '../gfx';
 import { volume, integrate } from './veil';
 import { tide } from './tide';
@@ -159,6 +159,7 @@ uniform sampler2D indirectMap;
 uniform sampler2D glow;
 uniform sampler2D mistMap;
 uniform vec4 uCondition;
+uniform vec2 uImpaired;
 uniform sampler2D uLiquid;
 uniform vec2 uRunoff;
 uniform sampler2D uWeather;
@@ -167,6 +168,11 @@ uniform float uTitle;
 uniform sampler2D highlights;
 void main(void) {
  vec4 orig=texture2D(scene,uv);
+ // The opaque interior is drawn last over ordinary geometry. Its depth is
+ // intentionally absent. Do not reconstruct the outside scene through it.
+ if(uImpaired.x>.5){
+    gl_FragColor=vec4(orig.rgb,1.);return;
+ }
  vec2 stepUV=texel*1.38;
  float depth=linearZ(uv);
  vec4 gathered=texture2D(indirectMap,uv)*1.8;
@@ -239,7 +245,7 @@ void main(void) {
  }
  // Peripheral contrast and focus fail first. The warning overlay is
  // still present when this pass is disabled. Never deflect the reticle.
- float shock=uCondition.x, loss=uCondition.y;
+ float shock=max(uCondition.x,.803*uImpaired.y), loss=uCondition.y;
  float chemical=max(uCondition.z,uCondition.w);
  if(shock+loss+chemical>.002){
     float peripheral=smoothstep(.084,.591,length(radius));
@@ -391,6 +397,7 @@ export function installLens(
     view = d.scope.resolve('eyeWorld');
   const invSize = d.scope.resolve('texel'),
     health = d.scope.resolve('uCondition'),
+    restraint = d.scope.resolve('uImpaired'),
     focus = d.scope.resolve('uTitle');
   const glow = d.scope.resolve('glow'),
     peaks = d.scope.resolve('highlights'),
@@ -434,6 +441,7 @@ export function installLens(
     if (local) return;
     focus.setValue(title);
     health.setValue(condition);
+    restraint.setValue(impairment);
     stretch.setValue(runoff);
     if (condition[3] > 0 && !fluid) {
       fluid = new pc.Texture(d, {

@@ -10,6 +10,10 @@
 // Everything is built in code, pooled, and costs nothing while unused (entities are made on first use and parked).
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
+import { comfort } from './gfxsettings';
+import { interior } from './realism/obstruction';
+import { shroud } from './realism/ui/shroud';
+import { impairment } from './realism/distress';
 import { BRUTE, DROOLER, PSTATUS, ZSTATE, ZT, ZTYPES, isPillow } from '../../shared/constants';
 import {
   BACT,
@@ -124,10 +128,6 @@ const beamMat = glowUnlit(false);
 const waveMat = glowUnlit(true);
 /** Floor marks that must read on bright ground too: ordinary blending, opacity in the vertices. */
 const markMat = makeUnlit({ blend: 'normal', vertexAlpha: true, cull: 'none' });
-/** The IV bags: unlit, so they glow in the dark wards. */
-
-/** The belly from inside: drawn over the whole world (no depth test), under the first-person weapon. */
-const insideMat = makeUnlit({ blend: 'normal', fog: false, depthTest: false });
 /** The Snorer's nose bubble: flat pale blue inside an ink line, like the Sleep-Charger's (opaque: it has to read in daylight). */
 const bubbleMat = makeUnlit({ color: 0xffffff });
 const bubbleInk = makeOutline(0.075);
@@ -376,73 +376,10 @@ const TUCKED = lazy(() =>
     ]),
   ),
 );
-/** The belly from the inside, at unit radius: ribbed walls, a pool of juice, and what it ate earlier. */
-const INSIDE = lazy(() => {
-  const wall = insideOut(make(sphere(28, 18)));
-  wall.col = [];
-  for (let i = 0; i < wall.pos.length; i += 3) {
-    const y = wall.pos[i + 1],
-      a = Math.atan2(wall.pos[i + 2], wall.pos[i]);
-    // Under the surface of the juice: lime. Above: fleshy bands, darker toward the top, a paler rib every so often.
-    const rib = Math.floor((a / TAU + 1) * 12) % 2,
-      band = Math.floor((y + 1) * 7) % 2;
-    const c =
-      y < -0.42
-        ? y < -0.5
-          ? [0.62, 0.86, 0.36]
-          : [0.84, 0.98, 0.56]
-        : rib
-          ? [1.0 - band * 0.06, 0.52 - (y + 0.4) * 0.14, 0.56 - (y + 0.4) * 0.1]
-          : [0.9 - band * 0.06 - (y + 0.4) * 0.1, 0.36 - (y + 0.4) * 0.1, 0.46 - (y + 0.4) * 0.08];
-    wall.col.push(c[0], c[1], c[2]);
-  }
-  const bits: Geo[] = [];
-  const at = (a: number, y: number, r: number) => [Math.sin(a) * r, y, -Math.cos(a) * r] as const;
-  // A pizza slice, a drumstick, peas, a slipper, a sock, a spoon: drawn after the wall (no depth test: mesh order).
-  {
-    const [x, y, z] = at(0.5, -0.3, 0.72);
-    bits.push(
-      put(cylinder(3), 0xffc46a, x, y, z, 0.13, 0.02, 0.13, 0.6, 0.4, 0.3),
-      put(sphere(6, 4), 0xe8413c, x + 0.02, y + 0.02, z + 0.02, 0.035, 0.02, 0.035),
-      put(sphere(6, 4), 0xe8413c, x - 0.04, y + 0.01, z - 0.02, 0.03, 0.02, 0.03),
-    );
-  }
-  {
-    const [x, y, z] = at(2.2, -0.36, 0.7);
-    bits.push(
-      put(sphere(8, 6), 0xa8632e, x, y, z, 0.09, 0.07, 0.07),
-      put(cylinder(6), 0xfff3d6, x + 0.1, y + 0.03, z, 0.018, 0.14, 0.018, 0, 0, 1.2),
-      put(sphere(6, 4), 0xfff3d6, x + 0.17, y + 0.05, z, 0.03),
-    );
-  }
-  {
-    const [x, y, z] = at(3.6, -0.34, 0.74);
-    bits.push(
-      put(sphere(8, 6), 0xff9bd0, x, y, z, 0.11, 0.055, 0.07, 0, 0.6),
-      put(sphere(6, 4), 0xfff5f5, x - 0.08, y + 0.04, z + 0.03, 0.035),
-    );
-  }
-  {
-    const [x, y, z] = at(5.1, -0.38, 0.68);
-    bits.push(
-      put(box(), 0x8fb4ff, x, y, z, 0.07, 0.16, 0.05, 0.3, 0.5, 1.1),
-      put(box(), 0xfff5f5, x + 0.07, y + 0.02, z + 0.03, 0.07, 0.04, 0.052, 0.3, 0.5, 1.1),
-    );
-  }
-  for (const a of [1.2, 1.5, 2.9, 4.3, 5.8, 0.1]) {
-    const [x, y, z] = at(a, -0.4 + (a % 0.3) * 0.2, 0.6 + (a % 0.7) * 0.2);
-    bits.push(put(sphere(6, 4), 0x7ad65a, x, y, z, 0.03));
-  }
-  // Drips hanging from the roof.
-  for (const a of [0.9, 2.6, 4.0, 5.5]) {
-    const [x, , z] = at(a, 0, 0.45);
-    bits.push(
-      put(cylinder(6, 1, 0.2), 0xd8f7a0, x, 0.72, z, 0.03, 0.2, 0.03),
-      put(sphere(6, 4), 0xd8f7a0, x, 0.6, z, 0.035, 0.05, 0.035),
-    );
-  }
-  return toMesh(device, merge([wall, ...bits]));
-});
+/** The material uses the continuous viewing direction on a shell.
+ * An inside-out proxy covers all pitches without a second camera. */
+const INSIDE = lazy(() => toMesh(device, insideOut(make(sphere(18, 14)))));
+const insideMat = lazy(interior);
 
 /** An IV bag's solid (glowing pouch, fill line, label, drip) and halo meshes for the bags still up: `mask` = popped bits. */
 const bagMeshes = new Map<number, [pc.Mesh, pc.Mesh] | null>();
@@ -634,21 +571,6 @@ function ahead(z: Zed, f: number, up: number, out: V3 = _a): V3 {
   return out;
 }
 
-const CSS = `
-#bossfx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-#bossfx > div { position: absolute; inset: 0; opacity: 0; will-change: opacity, transform; }
-#bossfx .belly { background: radial-gradient(ellipse at 50% 52%, transparent 30%, rgba(150, 30, 60, 0.5) 62%, rgba(70, 8, 30, 0.94) 100%); }
-#bossfx .acid { background: radial-gradient(ellipse at 50% 108%, rgba(190, 250, 110, 0.85) 0%, rgba(140, 230, 80, 0.4) 34%, transparent 62%); }
-#bossfx .kd { background: radial-gradient(ellipse at center, transparent 26%, rgba(26, 18, 38, 0.82) 100%); }
-#bossfx .kd b { position: absolute; font-size: 44px; line-height: 0; color: #ffd43b; text-shadow: -2px -2px 0 #1a1226, 2px -2px 0 #1a1226, -2px 2px 0 #1a1226, 2px 2px 0 #1a1226; }
-#bossfx .sheet { inset: -8%; opacity: 1; transform: translateY(-112%) rotate(-3deg); transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.12);
-  background: repeating-linear-gradient(97deg, rgba(255, 255, 255, 0) 0 70px, rgba(176, 160, 220, 0.34) 110px, rgba(255, 255, 255, 0) 165px),
-    repeating-linear-gradient(8deg, rgba(255, 255, 255, 0) 0 120px, rgba(176, 160, 220, 0.2) 170px, rgba(255, 255, 255, 0) 230px),
-    radial-gradient(ellipse at 50% 42%, rgba(255, 253, 248, 0.9) 0%, rgba(240, 234, 250, 0.96) 55%, rgba(205, 190, 235, 1) 100%);
-  box-shadow: inset 0 0 0 10px #cdb8ff, inset 0 0 0 14px #1a1226; }
-#bossfx .sheet.on { transform: none; }
-#bossfx .sheet.off { transform: translateY(-112%) rotate(5deg); transition: transform 0.28s ease-in; }`;
-
 export class BossView {
   private readonly dress = new Map<number, Dress>();
   private readonly pulses: Pulse[] = [];
@@ -683,21 +605,17 @@ export class BossView {
   private acidTo = 0;
   private acidHold = 0;
   private belly: pc.Entity | null = null;
-  private readonly bellyTint = new Float32Array([1, 1, 1]);
+  private readonly pressure = new Float32Array([1, 1, 1]);
   /** DOM overlays inside #hud, and the last values written to them (styles are only touched on change). */
   private readonly dom: {
     belly: HTMLElement;
     acid: HTMLElement;
     kd: HTMLElement;
     sheet: HTMLElement;
-    stars: HTMLElement[];
   };
   private readonly shown = { belly: -1, acid: -1, kd: -1, sheet: 0 };
 
   constructor(private readonly d: BossViewDeps) {
-    const style = document.createElement('style');
-    style.textContent = CSS;
-    document.head.appendChild(style);
     const root = document.createElement('div');
     root.id = 'bossfx';
     const div = (cls: string) => {
@@ -711,14 +629,8 @@ export class BossView {
       acid: div('acid'),
       kd: div('kd'),
       sheet: div('sheet'),
-      stars: [],
     };
-    for (let i = 0; i < 3; i++) {
-      const s = document.createElement('b');
-      s.textContent = '★';
-      this.dom.kd.appendChild(s);
-      this.dom.stars.push(s);
-    }
+    root.setAttribute('aria-hidden', 'true');
     // Over the world and the damage vignettes, under the crosshair and every readout.
     const hud = document.getElementById('hud'),
       before = document.getElementById('dmgdir');
@@ -730,6 +642,11 @@ export class BossView {
   /** A signature boss (ZT `type`) arrived ('boss' event). main.ts already shows the banner and plays sfx.bossArrive. */
   arrive(type: number, zid: number): void {
     this.arriving.set(zid, type);
+    if (type === ZT.NURSE && !this.dom.sheet.firstChild) {
+      // The earliest throw comes several seconds after arrival.
+      if ('requestIdleCallback' in window)
+        window.requestIdleCallback(() => shroud(this.dom.sheet), { timeout: 1630 });
+    }
   }
 
   /** A boss effect ('bfx', shared/bosses.ts BFX): see BFX for what (x, y, z), `a` and `b` mean per effect. */
@@ -2450,26 +2367,26 @@ export class BossView {
     else if (this.inside && me.pinBy === 0 && (this.gutFlash -= dt * 2) <= 0) this.inside = 0; // spat out without the event
     this.gutFlash = Math.max(0, this.gutFlash - dt * 2.5);
     const inside = this.inside !== 0;
+    impairment[0] = inside ? 1 : 0;
     if (inside) {
       const e = (this.belly ??= (() => {
-        const b = this.newEnt(INSIDE(), insideMat);
-        b.render!.meshInstances[0].setParameter('uTint', this.bellyTint);
+        const b = this.newEnt(INSIDE(), insideMat());
+        b.render!.meshInstances[0].setParameter('uPressure', this.pressure);
         return b;
       })());
       e.enabled = true;
-      // Round the camera, far enough to clear the weapon; it heaves with every chew and turns slowly, so the supper drifts by.
-      const sq = Math.sin(t * 5.5) * 0.05,
-        r = 2.3;
+      const clock = t * comfort.motion;
+      const sq = Math.sin(clock * 5.5) * 0.035;
       e.setPosition(f.cam.x, f.cam.y - 0.25, f.cam.z);
-      e.setLocalScale(r * (1 + sq), r * (0.86 - sq), r * (1 + sq));
-      e.setLocalEulerAngles(Math.sin(t * 1.3) * 3, t * 7, Math.cos(t * 1.7) * 3);
-      // Lit from outside by every hit on it, and brighter the nearer it is to bursting.
-      const k = 0.82 + Math.sin(t * 5.5) * 0.06 + this.gutBreak * 0.35 + this.gutFlash * 0.9;
-      this.bellyTint[0] = k;
-      this.bellyTint[1] = k * (0.94 + this.gutFlash * 0.06);
-      this.bellyTint[2] = k * (0.9 + this.gutFlash * 0.1);
+      e.setLocalScale(2.3 * (1 + sq), 2.3 * (0.86 - sq), 2.3 * (1 + sq));
+      e.setLocalEulerAngles(Math.sin(clock * 1.3) * 3, clock * 4, Math.cos(clock * 1.7) * 3);
+      this.pressure[0] = clock;
+      this.pressure[1] = comfort.flash * this.gutFlash;
+      this.pressure[2] = this.gutBreak;
     } else if (this.belly) this.belly.enabled = false;
-    const bellyA = inside ? 0.75 + Math.sin(t * 5.5) * 0.2 - this.gutFlash * 0.4 : 0;
+    const bellyA = inside
+      ? 0.82 + Math.sin(t * 5.5) * 0.11 * comfort.motion - this.gutFlash * 0.25 * comfort.flash
+      : 0;
     if (Math.abs(bellyA - S.belly) > 0.01) {
       S.belly = bellyA;
       D.belly.style.opacity = bellyA.toFixed(2);
@@ -2485,25 +2402,20 @@ export class BossView {
       D.acid.style.opacity = acidA.toFixed(2);
     }
 
-    // Knocked flat: the edges go dark and three stars go round.
+    // Focus falls off at the periphery, preserving aim and readable instructions.
     const kd = me.kdT > 0 ? Math.min(1, me.kdT / 0.25) : 0;
+    impairment[1] = kd * comfort.motion;
     if (Math.abs(kd - S.kd) > 0.01) {
       S.kd = kd;
       D.kd.style.opacity = kd.toFixed(2);
     }
-    if (kd > 0)
-      for (let i = 0; i < D.stars.length; i++) {
-        const a = t * 3.2 + (i * TAU) / 3,
-          st = D.stars[i].style;
-        st.left = `${(50 + Math.cos(a) * 16).toFixed(1)}%`;
-        st.top = `${(30 + Math.sin(a) * 7).toFixed(1)}%`;
-        st.transform = `scale(${(0.75 + Math.sin(a) * 0.3).toFixed(2)}) rotate(${Math.round(t * 200 + i * 40)}deg)`;
-      }
 
     // The sheet: dropped over the whole view, whipped away when it comes off.
     const sheet = me.sheetT > 0 ? 1 : 0;
     if (sheet !== S.sheet) {
       S.sheet = sheet;
+      D.sheet.parentElement!.classList.toggle('still', !comfort.motion);
+      if (sheet) shroud(D.sheet);
       D.sheet.className = sheet ? 'sheet on' : 'sheet off';
     }
   }
@@ -2536,6 +2448,7 @@ export class BossView {
     D.belly.style.opacity = D.acid.style.opacity = D.kd.style.opacity = '0';
     D.sheet.className = 'sheet';
     S.belly = S.acid = S.kd = 0;
+    impairment.fill(0);
     S.sheet = 0;
   }
 }

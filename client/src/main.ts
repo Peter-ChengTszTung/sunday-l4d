@@ -4894,6 +4894,7 @@ if (DEBUG)
         if (debugServer) net.send({ t: 'dbgz', zt, x, z });
       },
       /** Dev server: a signature boss ('snacker' | 'nurse' | 'pillow' | 'bell', or its ZT id) `ahead` m in front of you. */ boss: spawnBoss,
+      /** Event response and obstruction layer used by the overlay review. */ bossView,
       /** Chapter 5's quest view (vehicles, carry items, switches). */ ch5,
       /** Chapter 6's runtime view (drops, ducks, bubbles). */ ch6,
       state: () => ({ inGame, locked, ended, chapter, step, qc, qx, doors, holdout, serverState }),
