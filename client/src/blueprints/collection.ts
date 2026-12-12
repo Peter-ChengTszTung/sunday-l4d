@@ -1,3 +1,4 @@
+import { playhouses, valance, hood, rim } from './proscenium';
 import { access, looms } from './busbar';
 import { festa } from './fete';
 import { softwalls } from '../dressing/auditorium';
@@ -175,6 +176,10 @@ export const exhibit: Exhibit[] = [
       0.261,
     ),
   ),
+  view(hood, 0x774137, 8.29, 0.816, 0.44, 0.108),
+  view(rim, 0x3f675f, 15.449, 1.957, 0.253, 0.063),
+  ...playhouses.map((bp) => view(bp, 0x45696b, 17.7, 5, 0.253, 0.097)),
+  view(valance, 0x964d34, 7.19, 1.04, 0.262, 0.192),
   view(access, 0xffffff, 2.805, 0.03, 0.447, 0.893),
   ...looms.map((b) => view(b, 0xffffff, 9, 0.03, 0.293, 1.015)),
   ...festa.map((b, i) =>

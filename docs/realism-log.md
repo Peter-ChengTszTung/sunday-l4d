@@ -1018,3 +1018,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected control0 and control1 on thirteen common views and fete2 on the approach. The two breakers received shielded drop lights without raising the ambient light in the rest of the haunted house. Connected the carousel bulbs to the existing clustered light grid. Added clipped surveys, enamel and inlaid compass faces to the streamed textures for both seaside maps.
 - Service plates and cut-in chevrons under the existing switches stop inside their tiles. Routed paired leads to the two ride motors and junction boxes in the dark ride. The first close-up in control2 showed a lead ending beside the plinth. Converged both curves into the housing and inspected the new termination in control3. Shapes passed the 854-model rebuild. Typecheck and the 77-object control audit passed.
 
+
+## 20:42 UTC · Snoozeland skyline
+
+- In entry0 the north and south openings off the courtyard looked identical at player height. In entry1 a crescent and tall copper spires mark the haunted house and a fan and blue trim mark the mirror house. Preserved the existing eight-metre openings. Columns are set outside the jamb. The shutters, bridge, barriers and routes still use the existing level data.
+- Inspected the revised silhouettes and localized signs across 17 views in entry2 (Traditional Chinese), plus entry2en. One eye position on the Midway lines up exactly with the lamp in front of Nap Pavilion. Kept the original lamp. Verified the rooftop supports from seven extra elevated and rear views in entryRoof1. Reduced distant entrance meshes from 8,088/8,254 to 5,592/5,670 triangles. Five short 1088×612 runs at 58.8–60.2 fps and 5.24–6.33 ms GPU. Typecheck and 859 model builds passed.
+

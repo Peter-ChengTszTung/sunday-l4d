@@ -1,3 +1,5 @@
+import { playhouses, facades, valance, fronts, hood, rim } from './blueprints/proscenium';
+import { playbill } from './realism/playbill';
 import { canopies } from './realism/canopy';
 import { buildCanopy } from './blueprints/veranda';
 import { desks, datum } from './blueprints/outpatients';
@@ -546,6 +548,67 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     suspended,
     racks,
   );
+  if (def.id === 'ch6b') {
+    const crest = surfaceModel(valance);
+    const eave = surfaceModel(hood),
+      signboard = surfaceModel(rim);
+    for (const { x, z, a, title, n, h, ink } of fronts) {
+      const m = trs(x, STOREY, z, 0, a, 0);
+      const local = (x: number, y: number, z: number) => m.clone().mul(trs(x, y, z));
+      for (let j = -n; j < n; j++) {
+        const u = 8 * (j + 0.5);
+        const seed = hash2(x + 3 * j, z);
+        const col = seed > 0.78 ? 0x355657 : seed < 0.184 ? 0x84734b : ink;
+        if (seed < 0.109) continue;
+        stock.place(eave, local(u, 2.57, 0), col);
+        if (seed < 0.82) {
+          const p = local(u + 1.273, 2.941, 1.353).getTranslation();
+          installation.source(p.x, STOREY, p.z, 2.91, Source.shop, 0.42, 3, false);
+        }
+      }
+      if (title) {
+        stock.place(signboard, local(0, h - 0.081, -0.318), ink);
+        signArt(
+          'rooftop/' + title + ink,
+          local(0, h + 1.538, -0.158),
+          10.496,
+          1.738,
+          playbill(title, ink, false),
+          0.911,
+        );
+      }
+    }
+    for (const { x, z, yaw, ink, title, night, span } of facades) {
+      const model = surfaceModel(playhouses[night ? 0 : 1]);
+      const m = trs(x, STOREY, z, 0, yaw, 0);
+      const local = (a: number, h: number, b: number) => m.clone().mul(trs(a, h, b));
+      stock.place(model, m, ink);
+      signArt(
+        'theatre/' + title,
+        local(0, 5.049, 0.854),
+        7.891,
+        1.384,
+        playbill(title, ink, night),
+        0.976,
+      );
+      for (const sign of [-1, 1]) {
+        for (let k = 0; k < span; k++)
+          stock.place(crest, local(sign * (10.38 + k * 8), 3.739, 0), ink);
+        const p = local(sign * 2.951, 3.473, 0.911).getTranslation();
+        installation.source(
+          p.x,
+          STOREY,
+          p.z,
+          3.439,
+          night ? Source.guard : Source.shop,
+          0.841,
+          3,
+          false,
+        );
+        glowSpots.push({ x: p.x, y: p.y, z: p.z, size: 1.036, color: 0xffc075, k: 0.189 });
+      }
+    }
+  }
   const glass = glazing();
   const placement = placementFor(stock, ctx, areaAt, caps);
   const actions = new Actuation();
