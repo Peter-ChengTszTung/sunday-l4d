@@ -1,8 +1,16 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
-import { peerStrike, strike } from './realism/strike';
-import { installLens } from './realism/lens';
+import {
+  view,
+  app,
+  setTorch,
+  setNearShrink,
+  prewarmShaders,
+  type Zed,
+  type Mate,
+  type Character,
+} from './presentation';
 import {
   TILE,
   CEIL_H,
@@ -83,28 +91,15 @@ import {
   type RosterEntry,
   type ServerMsg,
 } from '../../shared/protocol';
-import { BossView } from './bosses';
-import { Ch5View } from './ch5view';
-import { Ch6View } from './ch6view';
-import { buildWorld, type PickupView, type NoteView, type World } from './world';
-import { buildSetPieces } from './setpieces';
-import { createWayView } from './wayview';
+import type { PickupView, NoteView } from './world';
+import type { MountAim } from './mounts';
 import { wayPath, WAYFIND } from '../../shared/wayfind';
-import { buildMounts, type MountAim } from './mounts';
-import { Chibi, survivorLook, zombieHorde } from './chibi';
-import { ViewModel, gunMuzzle } from './viewmodel';
-import { app, setTorch, setNearShrink, prewarmShaders } from './gfx';
 import { quatYXZ } from './geo';
-import { FX } from './fx';
-import { Carriage } from './realism/carriage';
-import { comfort } from './gfxsettings';
-import { Sfx } from './audio';
-import { buildTraps } from './traps';
-import { Hud, type MateView, type HelpView, type SwitchView } from './hud';
+import { comfort, presentation } from './gfxsettings';
+import type { MateView, HelpView, SwitchView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
-import { initLobby, chapterParts, chapterName } from './lobby';
-import { Remotes, type Mate, type Zed } from './remotes';
+import { draft, initLobby, chapterParts, chapterName } from './lobby';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
 import { rangePanelHtml } from './rangepanel';
 import { rangeLevel } from '../../shared/range';
@@ -149,7 +144,7 @@ function fitFov(): void {
 fitFov();
 window.addEventListener('resize', fitFov);
 app.root.addChild(camera);
-installLens(app, camera);
+const carriage = view.install(camera);
 let wantsPointerLock = false;
 /** The browser may refuse capture just after Esc. The next gameplay input can try again. */
 function lockPointer(): void {
@@ -157,18 +152,21 @@ function lockPointer(): void {
   const p = canvas.requestPointerLock() as Promise<void> | undefined; // older browsers return nothing
   p?.catch((e: unknown) => console.debug('pointer lock refused:', e));
 }
-const carriage = new Carriage();
+const { gunMuzzle, zombieHorde } = view;
 const cam = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rot: new pc.Quat() };
 
 let chapter = Math.max(
   0,
   Math.min(
     CHAPTERS.length - 1,
-    Number(params.get('ch') ?? localStorage.getItem('chibi.ch') ?? 0) || 0,
+    Number(draft?.chapter ?? params.get('ch') ?? localStorage.getItem('chibi.ch') ?? 0) || 0,
   ),
 );
 let L: Level = getLevel(chapter);
-let world: World = buildWorld(L);
+const stage = view.start(L);
+// Each presentation supplies the Tab trail (docs/wayfinding-and-story-props.md).
+const { fx, sfx, hud, vm, way, marks } = stage;
+let { world, pieces, mounts, traps, flash } = stage.scenery();
 /** Metres from (x, y, z) to the nearest booby trap (a car's footprint or a nightlight), Infinity if none. */
 function trapNear(x: number, y: number, z: number): number {
   let best = Infinity;
@@ -197,10 +195,7 @@ function useLevel(next: Level): void {
   mounts.dispose();
   traps.dispose();
   L = next;
-  world = buildWorld(L);
-  pieces = buildSetPieces(L, sfx, fx, world);
-  mounts = buildMounts(L);
-  traps = buildTraps(L, sfx);
+  ({ world, pieces, mounts, traps, flash } = stage.scenery(L));
   prewarmShaders(); // the new chapter's own materials (water, weather...), before anyone sees them
   me.mount = -1;
   way.clear();
@@ -211,37 +206,24 @@ function useLevel(next: Level): void {
   ch5.level(L);
   ch6.clear();
 }
-const fx = new FX();
-const sfx = new Sfx();
-/** The Tab wayfinder's trail (client/src/wayview.ts, docs/wayfinding-and-story-props.md). */
-const way = createWayView();
 /** performance.now() (ms) from which Tab works again. */
 let wayReadyAt = 0;
 // The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
 Object.assign(app.stats, { audio: sfx.perf });
-/** Scripted moments on cue steps (the elevator, the tram). */
-let pieces = buildSetPieces(L, sfx, fx, world);
-/** Mounted guns in the world. */
-let mounts = buildMounts(L);
-/** Booby traps: alarm cars and nightlights (client/src/traps.ts). */
-let traps = buildTraps(L, sfx);
 fx.onSplat = (x, y, z) => sfx.at(y).splat(x, z);
 fx.onCrackle = (x, y, z) => sfx.at(y).fireCrackle(x, z);
 fx.onRattle = (x, y, z) => sfx.at(y).rattle(x, z);
-fx.contact = (at, dir, front, back) => world.contact(at, dir, front, back);
 fx.groundAt = (x, y, z) => L.floorBelow(x, y, z);
 // Walls (and floors) between you and a sound muffle it. A sound with no known floor is taken to be on the
 // floor nearest your own height there.
-sfx.probe = (dx, dy, dz) => L.ray(cam.x, cam.y, cam.z, dx, dy, dz, 28, doors);
+if ('probe' in sfx) sfx.probe = (dx, dy, dz) => L.ray(cam.x, cam.y, cam.z, dx, dy, dz, 28, doors);
 sfx.occluded = (x, z, y) =>
   !L.hasLOS(cam.x, cam.y, cam.z, x, (y ?? L.floorBelow(x, cam.y - 0.4, z)) + 1, z, doors);
-const hud = new Hud();
 // Radio chatter: crackle under each subtitle line and a sign-off when it ends; the speaker picks the handset.
 hud.onRadioLine = (who, _text, sec) =>
   sfx.radioLine(who === t('Voice') ? 'voice' : who === t('Dot') ? 'dot' : 'team', sec);
 hud.onRadioEnd = (cleared) => sfx.radioEnd(!cleared);
 const net = new Net();
-const vm = new ViewModel(WEAPONS.map((w) => w.id));
 
 // --------------------------------------------------------------------- state
 const me = {
@@ -354,7 +336,8 @@ const me = {
 /** Eye-height offset that eases a sudden floor change (a step onto a ledge) out of the camera; 0 on smooth stairs. */
 let camDip = 0;
 let crouchPose = 0;
-let floorRoll = 0;
+let floorRoll = 0,
+  stride = 0;
 /** Put yourself at (x, z) on the floor at height y, feet down (spawn, teleport, checkpoint). */
 function placeMe(x: number, y: number, z: number): void {
   me.x = x;
@@ -367,7 +350,7 @@ function placeMe(x: number, y: number, z: number): void {
   me.crouched = false;
   crouchPose = 0;
   camDip = floorRoll = 0;
-  carriage.reset();
+  carriage?.reset();
 }
 const _mv = { x: 0, y: 0, z: 0 };
 /** Slide yourself by (dx, dz) with collision; your floor height follows stairs and ladders. */
@@ -442,13 +425,8 @@ let roomDiff: DifficultyId = 'normal';
 const rescueIn = (secs: number): string =>
   Number.isFinite(secs) ? t('rescue in {s}s', { s: secs }) : t('rescue at the next safe room');
 /** Teammates and zombies as the server reports them (drawn, eased, voiced). */
-const remotes = new Remotes({ fx, sfx, hud, me, inRange: () => range !== null });
-/** Signature bosses and the new special/survivor effects (client/src/bosses.ts). */
-const bossView = new BossView({ fx, hud, zeds: remotes.zeds, mates: remotes.mates });
-/** Chapter 5's quest things: escorted vehicles, carried drums, split switches (client/src/ch5view.ts). */
-const ch5 = new Ch5View({ fx, world: () => world, mates: remotes.mates });
-ch5.level(L);
-const ch6 = new Ch6View({ fx, zeds: remotes.zeds });
+const actors = stage.actors(me, () => range !== null);
+const { remotes, bossView, ch5, ch6 } = actors;
 /** Snapshot `qx`: the active quest step's live numbers (shared/protocol.ts: escort [state, progress], split [progress, left, by] x 2), or null. */
 let qx: number[] | null = null;
 /** Fills in the [id] stubs of each snapshot's zombie list (see ZombieWire). */
@@ -934,7 +912,7 @@ function flushOwnShots(): void {
       else if (ownTracerKind === 'splash') fx.waterJet(_muz, _end);
       else {
         fx.tracer(_muz, _end, ownTracers[i + 3]);
-        if (!i) fx.vapor(_muz, _end, ownTracers.length > 4 ? 1.31 : 1);
+        if (!i) marks.vapor(_muz, _end, ownTracers.length > 4 ? 1.31 : 1, false);
       }
     }
   }
@@ -983,14 +961,14 @@ function swing(wi: number): void {
   const swingDir = { x: fxd, y: 0, z: fzd };
   let unlitSheep = near.length > 0;
   for (const { z } of near) {
-    strike(z, swingDir, false, 1, time);
+    actors.strike(z.id, swingDir, false, 1, time);
     const p = { x: z.x, y: z.y + 0.9 * ZTYPES[z.type].scale, z: z.z };
     if (z.type === ZT.SHEEP && !sheepLit(z.aux)) {
-      fx.hard(p, swingDir, 0.67);
+      marks.hard(p, swingDir, 0.67, true);
       tipUnlitSheep();
     } else {
       unlitSheep = false;
-      fx.wound(p, swingDir, 1.06, false, isPillow(z.type));
+      marks.wound(p, swingDir, 1.06, false, isPillow(z.type), true, false, false);
     }
   }
   sendPos(); // the server checks the swing against where it has you facing: make that now
@@ -1001,7 +979,7 @@ function swing(wi: number): void {
     e: [cam.x + cam.fx * M.reach, cam.y + cam.fy * M.reach, cam.z + cam.fz * M.reach],
   });
   vm.fire();
-  remotes.reflectUse(wi);
+  if ('reflectUse' in remotes) remotes.reflectUse(wi);
   sfx.shoot(wi);
   if (near.length) {
     hud.hitmark(false, false, unlitSheep);
@@ -1063,7 +1041,7 @@ function doThrow(k: number): void {
   me.thrAt[k] = time;
   me.throwCd = 0.9;
   vm.toss();
-  remotes.reflectUse(wi);
+  if ('reflectUse' in remotes) remotes.reflectUse(wi);
   sfx.shoot(wi);
 }
 /** G: quick throw, without taking it in hand first (the kind in your hand if there is one, else the last one selected). */
@@ -1186,7 +1164,7 @@ function fire(): void {
     const zd = zeds.get(me.pinBy);
     if (zd) {
       zd.chibi.punch = 1;
-      bossView.localHit(zd, BPART.BELLY, { x: me.x, y: me.y + 1, z: me.z });
+      actors.localHit(zd.id, BPART.BELLY, { x: me.x, y: me.y + 1, z: me.z });
     }
   } else if (w.blast) {
     onlyUnlitSheep = false;
@@ -1196,7 +1174,7 @@ function fire(): void {
     for (let i = 0; i < w.pellets; i++) {
       onlyUnlitSheep = false;
       spreadDir(b, spread, _d);
-      const shot = castShot(L, doors, zeds.values(), cam, _d, w.range, w.pierce);
+      const shot = castShot<Zed>(L, doors, zeds.values(), cam, _d, w.range, w.pierce);
       _end.x = cam.x + _d.x * shot.t;
       _end.y = cam.y + _d.y * shot.t;
       _end.z = cam.z + _d.z * shot.t;
@@ -1217,13 +1195,13 @@ function fire(): void {
           front = armoredFront(zd.type, zd.st, zd.ry, zd.x, zd.z, me.x, me.z);
         landed = true;
         if (front) {
-          fx.hard(p, _d, w.pellets > 1 ? 0.52 : 1);
+          marks.hard(p, _d, w.pellets > 1 ? 0.52 : 1);
           remotes.tinpotTip();
           const e: HitClaim = hits.get(zd.id) ?? [zd.id, 0, 0];
           if (hit.head) e[2]++;
           else e[1]++;
           hits.set(zd.id, e);
-          strike(zd, _d, hit.head, 0.5, time);
+          actors.strike(zd.id, _d, hit.head, 0.5, time);
           break;
         }
         // A boss weak spot (shared/bosses.ts BPART) gets its own entry: [id, hits, 0, part], keyed apart from the body's.
@@ -1238,21 +1216,28 @@ function fire(): void {
           if (bonus && !unlitSheep) anyHead = true;
         } else e[1]++;
         hits.set(key, e);
-        strike(zd, _d, hit.head, unlitSheep ? 0.45 : 1, time);
-        bossView.localHit(hit.zed, hit.part, p);
+        actors.strike(zd.id, _d, hit.head, unlitSheep ? 0.45 : 1, time);
+        actors.localHit(hit.zed.id, hit.part, p);
         if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
         if (unlitSheep) {
-          fx.hard(p, _d, 0.67);
+          marks.hard(p, _d, 0.67, true);
           tipUnlitSheep();
         } else {
           const k = w.pellets > 1 ? 0.54 : bonus ? 1.13 : 0.91;
-          if (hit.head && zd.type === ZT.HARDHAT) fx.hard(p, _d, k);
-          else if (w.id !== 'bubble' && w.id !== 'splash')
-            fx.wound(p, _d, k, bonus, isPillow(zd.type));
+          marks.wound(
+            p,
+            _d,
+            k,
+            bonus,
+            isPillow(zd.type),
+            false,
+            w.id === 'bubble' || w.id === 'splash',
+            hit.head && zd.type === ZT.HARDHAT,
+          );
         }
       }
-      if (!shot.hits.length && shot.t < w.range && w.id !== 'bubble' && w.id !== 'splash')
-        fx.surface(_end, _d, w.pellets > 1 ? 0.747 : 1);
+      if (!shot.hits.length && shot.t < w.range)
+        marks.surface(_end, _d, w.pellets > 1 ? 0.747 : 1, w.id === 'bubble' || w.id === 'splash');
     }
   }
   if (landed) {
@@ -1261,7 +1246,7 @@ function fire(): void {
   }
   net.send({ t: 'f', w: wi, h: [...hits.values()], e: first, ...(w.blast ? { n: nadeSeq } : {}) });
   vm.fire();
-  remotes.reflectUse(wi);
+  if ('reflectUse' in remotes) remotes.reflectUse(wi);
   sfx.shoot(wi);
   me.recoil += w.recoil;
   me.bloom = Math.min(w.bloom[1], me.bloom + w.bloom[0]);
@@ -2180,8 +2165,12 @@ function onEvent(ev: GameEvent): void {
       const w = WEAPONS[ev[2]];
       const mt = m.mount >= 0 ? L.def.mounts[m.mount] : undefined;
       if (mt && w && m.st === PSTATE.ALIVE) {
-        mounts.fire(m.mount, _muz);
-      } else if (m.gun?.enabled && WEAPONS[m.gunW] && m.st !== PSTATE.DEAD) {
+        flash(m.mount, _muz, ev[2], m.pitch, m.ry);
+      } else if (
+        m.gun &&
+        WEAPONS[m.gunW] &&
+        (carriage ? m.gun.enabled && m.st !== PSTATE.DEAD : m.st === PSTATE.ALIVE)
+      ) {
         // From the muzzle of the gun the chibi is holding (as posed last frame).
         const [gx, gy, gz] = gunMuzzle(WEAPONS[m.gunW].id);
         m.gun.getWorldTransform().transformPoint(_v3.set(gx, gy, gz), _v3);
@@ -2194,10 +2183,10 @@ function onEvent(ev: GameEvent): void {
         _muz.y = m.y + (m.st === PSTATE.DOWN ? 0.3 : 0.78);
         _muz.z = m.z - Math.cos(m.ry) * 0.5;
       }
-      if (w && !w.blast) peerStrike(fx, zeds, w, _muz, _end, ev[6], time);
+      if (w && !w.blast) actors.peerStrike(w, _muz, _end, ev[6], time);
       if (w?.melee) {
         // A swing: no tracer, just the pose and the whoosh.
-        remotes.swung(m, ev[2]);
+        actors.action(m.id, 'swung', ev[2]);
         sfx.at(m.y).shoot(ev[2], m.x, m.z);
         break;
       }
@@ -2229,18 +2218,18 @@ function onEvent(ev: GameEvent): void {
       } else if (w?.id === 'bubble') fx.bubbleShot(_muz, _end);
       else if (w?.id === 'splash') fx.waterJet(_muz, _end);
       else fx.tracer(_muz, _end, w?.pierce > 2 ? 0.05 : 0.03);
-      if (w?.thrown) remotes.tossed(m);
+      if (w?.thrown) actors.action(m.id, 'tossed');
       else {
-        remotes.fired(m);
+        actors.action(m.id, 'fired');
         if (w?.id !== 'bubble' && w?.id !== 'splash')
-          fx.vapor(_muz, _end, w?.pellets > 1 ? 1.31 : 1);
+          marks.vapor(_muz, _end, w?.pellets > 1 ? 1.31 : 1, true);
       }
       sfx.at(m.y).shoot(ev[2], m.x, m.z);
       break;
     }
     case 'shove': {
       const m = ev[1] === me.id ? undefined : mates.get(ev[1]);
-      if (m) remotes.shoved(m);
+      if (m) actors.action(m.id, 'shoved');
       break;
     }
     case 'pk':
@@ -2463,7 +2452,8 @@ function onEvent(ev: GameEvent): void {
             co = Math.cos(m.ry),
             si = Math.sin(m.ry);
           const gain = Math.min(0.94, 0.36 + ev[2] * 0.023) / Math.max(0.05, Math.hypot(x, z));
-          m.chibi.motion?.impact((x * co - z * si) * gain, (x * si + z * co) * gain, false);
+          if ('motion' in m.chibi)
+            m.chibi.motion?.impact((x * co - z * si) * gain, (x * si + z * co) * gain, false);
           sfx.at(m.y).oof(m.x, m.z);
         }
         break;
@@ -2476,7 +2466,7 @@ function onEvent(ev: GameEvent): void {
           -dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw),
         );
         hud.hurt(angle, ev[2], me.yaw);
-        carriage.hurt(angle, ev[2]);
+        carriage?.hurt(angle, ev[2]);
         sfx.hurt();
         me.slowT = 0.35;
         me.trauma = Math.min(1, me.trauma + 0.25 + ev[2] * 0.02);
@@ -3057,7 +3047,7 @@ net.onClose = () => {
   $('lobby').hidden = false;
   lobby.message(t('Disconnected from the server.'));
   lobby.setButtons(true);
-  void lobby.refreshRooms();
+  if (!graphics.applyOnReturn()) void lobby.refreshRooms();
 };
 
 // --------------------------------------------------------------------- lobby
@@ -3084,7 +3074,13 @@ for (const id of ['pauseclose', 'resume'])
     else if (!locked) lockPointer();
   });
 // Graphics settings: the same section on the lobby card and (open) on the pause card.
-initGraphicsUi([{ host: $('lobbygfx') }, { host: $('pausegfx'), open: true, leaves: true }]);
+const graphics = initGraphicsUi(
+  [
+    { host: $('lobbygfx'), open: draft?.settings },
+    { host: $('pausegfx'), open: true, leaves: true },
+  ],
+  () => inGame || net.connected,
+);
 
 function enterGame(): void {
   inGame = true;
@@ -3195,7 +3191,7 @@ function leaveRange(): void {
   $('leaverange').hidden = true;
   $('lobby').hidden = false;
   lobby.setButtons(true);
-  void lobby.refreshRooms();
+  if (!graphics.applyOnReturn()) void lobby.refreshRooms();
 }
 $('range').addEventListener('click', enterRange);
 // Testing Room: a lobby button on dev builds (or with ?debug), and `?testroom` joins one straight away.
@@ -3205,7 +3201,7 @@ if (import.meta.env.DEV || DEBUG) {
     'click',
     () => void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true }),
   );
-  if (params.has('testroom'))
+  if (!draft && params.has('testroom'))
     void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true });
 }
 // Inside the pause card: don't let the card's own mousedown re-grab the pointer.
@@ -3228,7 +3224,7 @@ function updateRangePanel(): void {
 let rangeHtml = '';
 
 // `?room=X&step=N` (from the map viewer) joins straight away and jumps to that quest step on a dev server.
-if ((DEBUG || params.has('step')) && params.has('room'))
+if (!draft && (DEBUG || params.has('step')) && params.has('room'))
   void lobby.join({ room: lobby.inviteCode, ch: chapter });
 
 function showIntro(): void {
@@ -3647,7 +3643,7 @@ function updateMe(dt: number): void {
       me.onGround = true;
     } else {
       if (jump) {
-        carriage.takeoff();
+        carriage?.takeoff();
         me.vy = 6.4;
         me.onGround = false;
         jumpBuf = 0;
@@ -3657,17 +3653,25 @@ function updateMe(dt: number): void {
       me.jy += me.vy * dt;
       if (me.jy <= 0) {
         if (!me.onGround) {
-          carriage.land(-me.vy);
+          carriage?.land(-me.vy);
           sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z));
         }
         me.jy = 0;
         me.vy = 0;
         me.onGround = true;
       }
+      if (!carriage && me.onGround) {
+        stride += Math.hypot(me.vx, me.vz) * dt;
+        if (stride > 1.8) {
+          stride = 0;
+          sfx.step(indoorAt(me.x, me.gy, me.z));
+        }
+      }
     }
     // Count only distance made by the player's own movement, before
     // resolving crowd pressure. A wall, ride or pull cannot drive a gait.
     if (
+      carriage &&
       carriage.pace.advance(
         dt,
         me.x - x0,
@@ -3758,7 +3762,7 @@ function updateMe(dt: number): void {
         slideMe(ux * push, uz * push);
       }
   } else {
-    carriage.pace.reset();
+    carriage?.pace.reset();
     me.vx = me.vz = 0;
     me.jy = 0;
     me.vy = 0;
@@ -3969,7 +3973,7 @@ function sendPos(): void {
 let rideCam = 0;
 const RIDE_CAM = { dist: 3.6, lift: 0.55, secs: 0.28 };
 /** Your own survivor, built the first time the camera leaves your head (`look`: roster look it was built for). */
-let selfBody: { chibi: Chibi; look: number } | null = null;
+let selfBody: { chibi: Character; look: number } | null = null;
 /** Draw (or hide) your own survivor at your position. */
 function updateSelfBody(dt: number, show: boolean): void {
   if (!show) {
@@ -3979,7 +3983,7 @@ function updateSelfBody(dt: number, show: boolean): void {
   const look = roster.get(me.id)?.look ?? 0;
   if (!selfBody || selfBody.look !== look) {
     selfBody?.chibi.dispose();
-    selfBody = { chibi: new Chibi(survivorLook(look)), look };
+    selfBody = { chibi: view.survivor(look), look };
     app.root.addChild(selfBody.chibi.group);
   }
   // Facing the way you look, as teammates see you: the camera is then always behind your back, and the rider on it.
@@ -4002,7 +4006,7 @@ function updateCamera(dt: number): void {
         ? 2 * RAD * Math.atan(Math.tan(baseFov / (2 * RAD)) * sightLookScale())
         : baseFov;
   me.trauma = Math.max(0, me.trauma - dt * 2.2);
-  fx.air.flashGain = comfort.flash;
+  if ('air' in fx) fx.air.flashGain = comfort.flash;
   if (me.st === PSTATE.DEAD) {
     // Watch the first teammate still standing, else the first one who is only down.
     let m: Mate | undefined, alt: Mate | undefined;
@@ -4071,29 +4075,40 @@ function updateCamera(dt: number): void {
       cam.z = _po.z;
     }
   updateSelfBody(dt, rideCam > 0.2);
-  const move = down || flat || rideCam > 0 || onRide() ? 0 : comfort.motion;
-  carriage.step(
-    dt,
-    crouchPose,
-    me.scoped || me.mount >= 0 ? 1 : ironSightBlend,
-    me.vy,
-    me.trauma,
-    Math.max(0, 1 - me.hp / 41),
-    move,
-  );
-  // A brief cant, with a usable horizon for players covering a revive.
-  floorRoll += ((down ? 0.095 : flat ? -0.214 : 0) - floorRoll) * (1 - Math.exp(-dt * 12.25));
-  quatYXZ(
-    pitch + carriage.pitch,
-    me.yaw + carriage.pan,
-    floorRoll * comfort.motion + carriage.roll,
-    cam.rot,
-  );
-  camera.setPosition(
-    cam.x + Math.cos(me.yaw) * carriage.x,
-    cam.y + carriage.y,
-    cam.z - Math.sin(me.yaw) * carriage.x,
-  );
+  if (carriage) {
+    const move = down || flat || rideCam > 0 || onRide() ? 0 : comfort.motion;
+    carriage.step(
+      dt,
+      crouchPose,
+      me.scoped || me.mount >= 0 ? 1 : ironSightBlend,
+      me.vy,
+      me.trauma,
+      Math.max(0, 1 - me.hp / 41),
+      move,
+    );
+    // A brief cant, with a usable horizon for players covering a revive.
+    floorRoll += ((down ? 0.095 : flat ? -0.214 : 0) - floorRoll) * (1 - Math.exp(-dt * 12.25));
+    quatYXZ(
+      pitch + carriage.pitch,
+      me.yaw + carriage.pan,
+      floorRoll * comfort.motion + carriage.roll,
+      cam.rot,
+    );
+    camera.setPosition(
+      cam.x + Math.cos(me.yaw) * carriage.x,
+      cam.y + carriage.y,
+      cam.z - Math.sin(me.yaw) * carriage.x,
+    );
+  } else {
+    const shake = me.trauma * me.trauma * 0.05;
+    quatYXZ(
+      pitch + (Math.random() - 0.5) * shake,
+      me.yaw + (Math.random() - 0.5) * shake,
+      down ? 0.35 : flat ? -0.3 : (Math.random() - 0.5) * shake,
+      cam.rot,
+    );
+    camera.setPosition(cam.x, cam.y, cam.z);
+  }
   camera.setRotation(cam.rot);
   setTorch(torchOn && !down, cam.x, cam.y - 0.1, cam.z, cam.fx, cam.fy, cam.fz);
 }
@@ -4242,7 +4257,7 @@ function updateHud(dt: number): void {
     v.hp = m.hp;
     v.st = m.st;
     v.respawn = m.respawn;
-    v.act = remotes.actText(m);
+    v.act = actors.actText(m.id);
     n++;
   }
   team.length = n;
@@ -4645,7 +4660,8 @@ app.on('update', (dt: number) => {
     updateMe(dt);
     updateCamera(dt);
     mounts.update(dt, mountAim);
-    remotes.update(dt, time, { cam, listenY, level: L, mounts });
+    if ('fire' in mounts) remotes.update(dt, time, { cam, listenY, level: L, mounts });
+    else if (!('reflect' in remotes)) remotes.update(dt, time, { cam, listenY, level: L });
     testOverlay.update(dt, zeds.values(), cam);
     bossView.update(dt, {
       cam,
@@ -4677,10 +4693,12 @@ app.on('update', (dt: number) => {
     updateHud(dt);
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
     vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
-    vm.setLook(roster.get(me.id)?.look ?? 0);
-    if (me.healT > 0) vm.setCare(MEDS[me.medSel].id, me.healT / medTime(me.medSel));
-    else if (me.reviving && target?.kind === 'revive') vm.setCare('revive', target.mate.rev);
-    else vm.setCare(null);
+    if ('setLook' in vm) {
+      vm.setLook(roster.get(me.id)?.look ?? 0);
+      if (me.healT > 0) vm.setCare(MEDS[me.medSel].id, me.healT / medTime(me.medSel));
+      else if (me.reviving && target?.kind === 'revive') vm.setCare('revive', target.mate.rev);
+      else vm.setCare(null);
+    }
     vm.update(dt, moving, lookDX, lookDY, crouchPose, ironSightBlend, carriage);
     flushOwnShots();
     lookDX = lookDY = 0;
@@ -4701,7 +4719,12 @@ app.on('update', (dt: number) => {
     mounts.update(dt, () => null);
   }
   world.update(time, dt, cam.x, cam.y, cam.z, false, camera);
-  if (world.reflectionLayer !== undefined || remotes.hasDouble) {
+  if (
+    'reflect' in remotes &&
+    'stockStats' in world &&
+    'fire' in mounts &&
+    (world.reflectionLayer !== undefined || remotes.hasDouble)
+  ) {
     remotes.reflect(
       inGame && !selfBody?.chibi.group.enabled ? world.reflectionLayer : undefined,
       me,
@@ -4788,13 +4811,11 @@ if (DEBUG)
       net,
       camera,
       sound: sfx,
-      pose: () => [
-        carriage.pace.count,
-        carriage.pace.speed,
-        carriage.y,
-        carriage.roll,
-        ...vm.placement(),
-      ],
+      presentation,
+      pose: () =>
+        carriage && 'placement' in vm
+          ? [carriage.pace.count, carriage.pace.speed, carriage.y, carriage.roll, ...vm.placement()]
+          : [],
       app,
       fx,
       /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() {

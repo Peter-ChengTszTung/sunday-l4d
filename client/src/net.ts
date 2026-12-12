@@ -9,6 +9,11 @@ export class Net {
   /** Offline play (the shooting range): messages go here instead of the socket. */
   local: ((m: ClientMsg) => void) | null = null;
 
+  /** Includes CONNECTING, so a quality change cannot interrupt joining. */
+  get connected(): boolean {
+    return this.ws !== null && this.ws.readyState !== WebSocket.CLOSED;
+  }
+
   connect(opts: JoinOpts): Promise<void> {
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(

@@ -123,16 +123,38 @@ try {
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
  `;
-  await page.init(inspect);
-  if (opt('sound')) {
+  const settings =
+    args.includes('--classic') || args.includes('--quality')
+      ? ''
+      : "try{localStorage.setItem('chibi.presentation','realistic')}catch{}\n";
+  await page.init(settings + inspect);
+  if (args.includes('--quality')) {
+    const { checkQuality } = await import('./quality');
+    const result = await checkQuality(
+      page,
+      url,
+      capture,
+      args.includes('--mobile'),
+      opt('lang', 'en'),
+    );
+    writeFileSync(join(dir, 'quality.json'), JSON.stringify(result, null, 2) + '\n');
+  } else if (opt('sound')) {
     const { soundstage } = await import('./soundstage');
     await soundstage(page, url, opt('query'), opt('sound'), dir, capture);
   } else if (args.includes('--pair')) {
     const { cooperative } = await import('./cooperative');
     const peer = await launchChromium(width, height, !args.includes('--software'));
     try {
-      await peer.init(inspect);
-      await cooperative([page, peer], url, opt('query'), capture);
+      const first = args.includes('--classic') ? 'classic' : 'realistic';
+      const second = args.includes('--mixed')
+        ? first === 'classic'
+          ? 'realistic'
+          : 'classic'
+        : first;
+      await peer.init(
+        "try{localStorage.setItem('chibi.presentation','" + second + "')}catch{}\n" + inspect,
+      );
+      await cooperative([page, peer], url, opt('query'), capture, [first, second]);
     } finally {
       await peer.close();
     }
@@ -284,7 +306,11 @@ try {
     const chapters = views.length
       ? [...new Set(views.map((v) => v.ch))]
       : numbers('chapters', CHAPTERS.map((c) => c.index).join(','));
-    await enter('/tools/level.html?ch=' + chapters[0], 'window.__level');
+    await enter(
+      (args.includes('--classic') ? '/tools/classic.html?ch=' : '/tools/level.html?ch=') +
+        chapters[0],
+      'window.__level',
+    );
     for (const ch of chapters) {
       if (ch !== chapters[0]) await page.eval('__level.load(' + ch + ')');
       await page.eval(

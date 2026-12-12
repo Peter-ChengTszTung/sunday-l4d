@@ -1,0 +1,245 @@
+// Verify the user-facing selector and reload guard in a real tab, without
+// relying on the renderer's own debug state. Track only this game's socket.
+import assert from 'node:assert/strict';
+import type { CdpPage } from './cdp';
+
+type Report = {
+  quality: string;
+  presentation: string;
+  names: string[];
+  values: string[];
+  cap: number;
+  w: number;
+  h: number;
+  ratio: number;
+  antialias: boolean;
+  worlds: number;
+  sound: number;
+  connected: boolean;
+  snaps: number;
+  js: number;
+  vram: number;
+  ms: number;
+  loaded: string[];
+  prohibited: string[];
+  resources: number;
+  entry: number;
+  draft: string[];
+  summary: string;
+};
+type Capture = (name: string, pose: Report, page: CdpPage) => Promise<void>;
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const hooks = `
+performance.setResourceTimingBufferSize(4096);
+window.observer={contexts:new Set(),sound:0,connections:[],snaps:0};
+const get=HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext=function(type,...args){
+  const c=get.call(this,type,...args);
+  if(c&&type==='webgl2'&&this.id==='game')observer.contexts.add(c);
+  return c;
+};
+const output=window.AudioContext;
+window.AudioContext=class extends output{
+ constructor(...args){super(...args);observer.sound++;}
+};
+const Socket=window.WebSocket;
+window.WebSocket=class extends Socket{
+ constructor(...args){
+  super(...args);
+  if(new URL(this.url).pathname==='/ws'){
+    observer.connections.push(this);
+    this.addEventListener('message',e=>{
+      if(JSON.parse(e.data).t==='s')observer.snaps++;
+    });
+  }
+ }
+};
+window.form=()=>['name','chapter','startat','difficulty','priv'].map(id=>{
+ const e=document.getElementById(id);return e.type==='checkbox'?String(e.checked):e.value;
+});
+window.quality=place=>document.querySelector('#'+place+'gfx [name=gfxscale]');
+window.pick=(place,value)=>{
+ const e=quality(place);
+ e.value=value;
+ if(e.value!==value)throw Error('Quality unavailable '+value);
+ e.dispatchEvent(new Event('change',{bubbles:true}));
+};
+window.bench=()=>{
+ const select=quality('lobby'),e=observer,d=engine.graphicsDevice;
+ const style=document.documentElement.dataset.presentation;
+ const modules=performance.getEntriesByType('resource');
+ const loaded=modules.map(o=>new URL(o.name).pathname);
+ // Check module boundaries in development. Production's equivalent
+ // check uses the bundle graph and the downloaded hashed filenames.
+ const prohibited=loaded.filter(m=>style==='classic'?
+  /\\/src\\/(realism\\/|sound\\/|audio\\.ts|chibi\\.ts|world\\.ts|gfx\\.ts|fx\\.ts|hud\\.ts)|\\/realistic\\.css/.test(m):/\\/src\\/classic\\//.test(m));
+ const options=[...select.options];
+ return {
+  presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
+  cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:d.samples>1,
+  worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,connected:e.connections.some(s=>s.readyState===1),
+  js:performance.memory?.usedJSHeapSize,vram:d._vram.tex+d._vram.vb+d._vram.ib,ms:performance.now(),entry:performance.timeOrigin,
+  loaded,prohibited,resources:modules.reduce((a,b)=>a+b.encodedBodySize,0),draft:form(),summary:document.querySelector('#pausegfx .gfxnote[role=status]').textContent
+ };
+};
+`;
+
+export async function checkQuality(
+  page: CdpPage,
+  url: string,
+  capture: Capture,
+  mobile: boolean,
+  lang: string,
+) {
+  const results: Record<string, Report> = {};
+  const place = mobile ? 'mobile' : 'desktop';
+  if (mobile) await page.device(409, 862, 2.625, true);
+  await page.init(hooks);
+  const target = url + '/?lang=' + lang;
+  const wait = async (cond: string) => {
+    const end = Date.now() + 60000;
+    while (Date.now() < end) {
+      try {
+        const done = await page.eval<boolean>(
+          `!!(window.observer&&window.engine&&window.quality&&quality('lobby')?.options.length&&(${cond}))`,
+        );
+        if (done) return;
+      } catch (e) {
+        if (!/(context|navigated|page|object id)/i.test(String(e))) throw e;
+      }
+      await delay(90);
+    }
+    throw Error('Timeout ' + cond + ' ' + JSON.stringify(await page.eval('window.errors')));
+  };
+  const next = async (n = 4) =>
+    page.eval(
+      `(async()=>{for(let i=0;i<${n};i++)await new Promise(r=>engine.once('frameend',()=>r()))})()`,
+    );
+  const record = async (name: string, preset: string, picture = false) => {
+    await next();
+    const info = await page.eval<Report>('bench()');
+    results[name] = info;
+    assert.deepEqual(info.prohibited, []);
+    assert.deepEqual(info.values, ['0.75', '1', '1.25', '2', 'realistic']);
+    assert.equal(info.quality, preset);
+    assert.equal(info.worlds, 1);
+    assert(info.sound <= 1);
+    console.log(
+      name,
+      info.presentation,
+      preset,
+      [info.w, info.h],
+      info.loaded.length,
+      info.vram,
+      info.sound,
+      info.snaps,
+    );
+    if (picture) await capture(place + '-' + name, info, page);
+    return info;
+  };
+  const select = async (q: string, inRoom = false) => {
+    await page.eval(`pick('${inRoom ? 'pause' : 'lobby'}','${q}')`);
+  };
+  const transition = async (q: string, old: Report) => {
+    await page.eval(`setTimeout(()=>pick('lobby','${q}'),32)`);
+    await wait('performance.timeOrigin!==' + old.entry);
+    await next(8);
+  };
+  const open = () =>
+    page.eval(`(()=>{
+   const e=quality('lobby');e.closest('details').open=true;
+   e.scrollIntoView({block:'center'});e.focus({preventScroll:true});
+ })()`);
+  await page.goto(target);
+  await wait('true');
+  await open();
+  const initial = await record('default', '2', true);
+  assert.equal(initial.presentation, 'classic');
+  assert.equal(initial.cap, 2);
+  assert.equal(initial.sound, 0);
+  if (lang === 'en') {
+    assert.deepEqual(
+      initial.names.map((s) => s.split(':')[0]),
+      ['Fastest', 'Fast', 'Balanced', 'Sharp', 'Realistic'],
+    );
+    assert(initial.names[4].includes('slightly more detail'));
+  } else assert(initial.names[4].includes('寫實') && initial.names[4].includes('細節稍多'));
+  for (const q of ['0.75', '1', '1.25', '2', '1.25']) {
+    await select(q);
+    const r = await record('live-' + q, q);
+    assert.equal(r.cap, Number(q));
+    assert.equal(r.entry, initial.entry);
+  }
+  await page.eval('setTimeout(()=>location.reload(),45)');
+  await wait('performance.timeOrigin!==' + initial.entry);
+  await open();
+  const saved = await record('saved', '1.25');
+  assert.equal(saved.presentation, 'classic');
+
+  const draft = await page.eval<string[]>(`(()=>{
+   document.querySelector('#name').value='Night Watch';
+   const i=document.querySelector('#chapter');i.value='1';i.dispatchEvent(new Event('change'));
+   document.querySelector('#difficulty').selectedIndex=1;
+   const cp=document.querySelector('#startat');cp.selectedIndex=cp.options.length-1;
+   document.querySelector('#priv').checked=true;
+   return form();
+ })()`);
+  await transition('realistic', saved);
+  await open();
+  const enhanced = await record('enhanced', 'realistic', true);
+  assert.equal(enhanced.presentation, 'realistic');
+  assert.equal(enhanced.cap, 2);
+  assert.deepEqual(enhanced.draft, draft);
+  await transition('2', enhanced);
+  await open();
+  const back = await record('restored', '2', true);
+  assert.equal(back.presentation, 'classic');
+  assert.deepEqual(back.draft, draft);
+  await transition('realistic', back);
+  const again = await record('again', 'realistic');
+  assert.equal(again.presentation, 'realistic');
+  assert.deepEqual(again.draft, draft);
+  async function enter(preset: string, request: string, label: string) {
+    await page.click('#play');
+    await wait('observer.snaps>8');
+    await page.eval('document.exitPointerLock()');
+    await next(10);
+    if (await page.eval("document.getElementById('pause').hidden")) {
+      await page.key('Escape', true);
+      await page.key('Escape', false);
+    }
+    await wait("!document.getElementById('pause').hidden");
+    const room = await record(label + '-room', preset);
+    assert.equal(room.sound, 1);
+    assert(room.connected);
+    await select(request, true);
+    await wait('observer.snaps>' + (room.snaps + 8));
+    await page.eval(
+      "document.querySelector('#pausegfx .gfxnote[role=status]').scrollIntoView({block:'center'})",
+    );
+    const warn = await record(label + '-warn', request, true);
+    assert.equal(room.entry, warn.entry);
+    assert.equal(warn.presentation, room.presentation);
+    assert(warn.connected);
+    assert(warn.summary.includes(lang === 'en' ? 'Reloading leaves this game' : '退出本局'));
+    assert(await page.eval("!document.querySelector('#pausegfx .gfxnote[role=status]').hidden"));
+    await select(preset, true);
+    await wait('observer.snaps>' + (warn.snaps + 3));
+    const cancel = await record(label + '-cancel', preset);
+    assert(await page.eval("document.querySelector('#pausegfx .gfxnote[role=status]').hidden"));
+    assert.equal(cancel.entry, warn.entry);
+    assert.equal(cancel.presentation, warn.presentation);
+    assert(cancel.connected);
+    // Intentionally leave only this disposable private room via the warning.
+    await select(request, true);
+    await page.click('#pausegfx .gfxnote[role=status] button');
+    await wait('performance.timeOrigin!==' + warn.entry);
+    const changed = await record(label + '-result', request);
+    assert.equal(changed.sound, 0);
+    assert(!changed.connected);
+    assert.notEqual(changed.presentation, warn.presentation);
+  }
+  await enter('realistic', '0.75', 'to-fastest');
+  await enter('0.75', 'realistic', 'to-realistic');
+  return results;
+}

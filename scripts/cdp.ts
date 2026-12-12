@@ -8,6 +8,7 @@ import { join } from 'node:path';
 
 export interface CdpPage {
   init(source: string): Promise<void>;
+  device(width: number, height: number, ratio: number, touch?: boolean): Promise<void>;
   goto(url: string): Promise<void>;
   eval<T = unknown>(expr: string): Promise<T>;
   /** Chromium input events, including trusted user activation for WebAudio. */
@@ -214,6 +215,15 @@ export async function launchChromium(
   }
 
   const page: CdpPage = {
+    async device(width, height, ratio, touch = false) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: ratio,
+        mobile: touch,
+      });
+      await send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: 5 });
+    },
     async init(source) {
       await send('Page.addScriptToEvaluateOnNewDocument', { source });
     },

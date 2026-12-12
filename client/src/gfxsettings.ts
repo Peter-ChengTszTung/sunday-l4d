@@ -4,23 +4,23 @@
 //   Anti-aliasing  localStorage `chibi.aa` ('0' = off), `?aa=0` / `?aa=1` overrides. Needs a reload:
 //                  the engine picks the backbuffer's sample count once, when the device is created.
 //   Stats panel    localStorage `chibi.stats` ('1' = shown); `?debug` always shows it. Live.
-// Nothing here changes on its own: the game never lowers the resolution by itself. Only the defaults (what a
-// player who never chose gets) depend on the device: a phone or tablet starts on Balanced, and a touch or
-// high-density (2x and up) screen starts with anti-aliasing off, since there the cost of 4x MSAA is greatest
-// and its gain smallest. The player's own choice always wins.
-
+// Presentation is independent of the numeric cap. Existing devices
+// with a saved resolution keep it. A fresh install starts on Sharp.
 export const SCALE_KEY = 'chibi.scale';
 export const AA_KEY = 'chibi.aa';
 export const STATS_KEY = 'chibi.stats';
 /** The sharpest render scale preset: native pixels, up to 2x. */
 export const SCALE_DEFAULT = 2;
-/** The resolution choices offered, sharpest first. `label` and `hint` are English i18n keys. */
-export const SCALES: readonly { v: number; label: string; hint: string }[] = [
-  { v: SCALE_DEFAULT, label: 'Sharp', hint: 'full detail' },
-  { v: 1.25, label: 'Balanced', hint: 'a little softer, faster' },
-  { v: 1, label: 'Fast', hint: 'softer, much faster' },
+export type Presentation = 'classic' | 'realistic';
+export const PRESENTATION_KEY = 'chibi.presentation';
+export const SCALES = [
   { v: 0.75, label: 'Fastest', hint: 'blurry, for slow computers' },
-];
+  { v: 1, label: 'Fast', hint: 'softer, much faster' },
+  { v: 1.25, label: 'Balanced', hint: 'a little softer, faster' },
+  { v: SCALE_DEFAULT, label: 'Sharp', hint: 'full detail' },
+  { v: 'realistic', label: 'Realistic', hint: 'slightly more detail' },
+] as const;
+export type Quality = number | 'realistic';
 
 /** A touch-only device (phone, tablet): the same test as the touch controls (touch.ts). */
 const touchOnly = (): boolean =>
@@ -31,7 +31,7 @@ const touchOnly = (): boolean =>
 const dense = (): boolean => typeof devicePixelRatio !== 'undefined' && devicePixelRatio >= 2;
 /** Render scale cap for a player who never chose one: Balanced on phones and tablets, else Sharp. */
 export function defaultScale(): number {
-  return touchOnly() ? 1.25 : SCALE_DEFAULT;
+  return SCALE_DEFAULT;
 }
 
 const query = (k: string): string | null =>
@@ -50,6 +50,19 @@ const store = (k: string, v: string): void => {
     /* private mode */
   }
 };
+export function selection(): Presentation {
+  return stored(PRESENTATION_KEY) === 'realistic' ? 'realistic' : 'classic';
+}
+/** Immutable for the life of one WebGL context. Dev tools use their own
+ * fixed renderers. Settings changed in another tab apply at the next load. */
+export const presentation = selection();
+export function chooseQuality(value: Quality): boolean {
+  if (value !== 'realistic' && !(Number.isFinite(value) && value > 0)) return false;
+  const next = value === 'realistic' ? 'realistic' : 'classic';
+  store(PRESENTATION_KEY, next);
+  if (value !== 'realistic') saveRenderScale(value);
+  return selection() === next;
+}
 const clampScale = (v: number): number => Math.min(Math.max(v, 0.25), 3);
 
 /**
@@ -58,7 +71,7 @@ const clampScale = (v: number): number => Math.min(Math.max(v, 0.25), 3);
  */
 export function renderScale(): number {
   let v = Number(query('scale'));
-  if (!(v > 0)) v = Number(stored(SCALE_KEY));
+  if (!(v > 0)) v = presentation === 'realistic' ? SCALE_DEFAULT : Number(stored(SCALE_KEY));
   return v > 0 ? clampScale(v) : defaultScale();
 }
 /**

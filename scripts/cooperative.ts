@@ -33,7 +33,7 @@ export class Player {
       const g=window.__game;
       throw Error('${this.label} timeout waiting for '+${JSON.stringify(task)}+' '+JSON.stringify({
         state:g?.state(),msg:document.getElementById('lobbymsg')?.textContent,
-        self:g?.me.id,others:g?.mates.size,infected:g?.zeds.size,fx:g?.fx.stats(),events:window.pair?.events.slice(-6)
+        self:g?.me.id,others:g?.mates.size,infected:g?.zeds.size,fx:g?.fx.stats?.(),events:window.pair?.events.slice(-6)
       }));
     })()`);
   }
@@ -82,9 +82,9 @@ export class Player {
         weapon:m.weapon,ammo:m.mag[m.weapon],rig:g.pose(),fps:g.app.stats.frame.fps,
         partner:a&&{id:a.id,name:a.name,x:a.x,y:a.y,z:a.z,ry:a.ry,weapon:a.gunW,anim:a.anim,st:a.st,hp:a.hp,aim:a.aim,
            act:a.act,shove:a.shove,kick:a.kick,visible:a.chibi.group.enabled,held:a.gun?.enabled,care:a.care?.active,rev:a.rev,light:!!a.carried?.light?.enabled,
-           peak:q.peak,steps:a.pace.count,phase:a.chibi.phase,torso:a.chibi.motion?.joints[0].getLocalPosition().toString()},
+           peak:q.peak,steps:a.pace?.count,phase:a.chibi.phase,torso:a.chibi.motion?.joints[0].getLocalPosition().toString()},
         crowd:[...g.zeds.values()].slice(0,6).map(z=>[z.x,z.y,z.z,z.st,z.ry,z.chibi.punch,z.impulse?.force,z.chibi.phase]),
-        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,effects:g.fx.stats(),horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
+        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,presentation:g.presentation,effects:g.fx.stats?.()??{tracers:g.fx.tracers.filter(t=>t.life>0).length},horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
       }`);
     await this.capture(key + '-' + this.label.toLowerCase(), data, this.page);
   }
@@ -107,6 +107,7 @@ export async function cooperative(
   url: string,
   query: string,
   capture: Capture,
+  expected: readonly string[],
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
@@ -118,6 +119,9 @@ export async function cooperative(
   const guest = await b.start(url, query, code);
   assert.equal(guest, code);
   await both((p) => p.until('g.mates.size===1&&peer()?.chibi.group.enabled', 'other survivor'));
+  const presentations = await both((p) => p.call<string>('return g.presentation'));
+  assert.deepEqual(presentations, expected);
+  console.log('Client presentations', presentations);
   const ids = await both((p) => p.call<number>('return m.id'));
   assert.notEqual(ids[0], ids[1]);
   console.log('Two players connected', ids);
@@ -140,7 +144,7 @@ export async function cooperative(
       p.call<unknown[]>('return q.events.find(e=>e[0]===' + JSON.stringify(ev) + ')'),
     );
     assert.deepEqual(ea, eb);
-    if (ev === 'shot')
+    if (ev === 'shot' && presentations[1] === 'realistic')
       assert(await b.call('return peer()?.carried?.light?.enabled'), 'missing partner pulse');
     await shot(key);
     await both((p) => p.release());
@@ -151,7 +155,7 @@ export async function cooperative(
   assert(Array.isArray(hit[6]) && hit[6].length === 1, 'missing accepted contact');
   await both((p) =>
     p.until(
-      'g.zeds.size===1&&g.fx.stats().injuries===1&&g.fx.stats().discharges===1',
+      "g.zeds.size===1&&(g.presentation==='classic'?g.fx.tracers.some(t=>t.life>0):g.fx.stats().injuries===1&&g.fx.stats().discharges===1)",
       'visible responses',
     ),
   );
@@ -159,7 +163,12 @@ export async function cooperative(
   await a.until('m.fireCd<0', 'ready');
   const fatal = await shared('zdie', () => a.call('m.pitch=-.147;g.fire()'), 'lethal');
   assert.equal(fatal[6], ids[0]);
-  await both((p) => p.until('g.zeds.size===0&&g.fx.stats().injuries>=2', 'removal and response'));
+  await both((p) =>
+    p.until(
+      "g.zeds.size===0&&(g.presentation==='classic'||g.fx.stats().injuries>=2)",
+      'removal and response',
+    ),
+  );
   await both((p) => p.call('await frames(8)'));
   await shot('fall');
   await both((p) => p.call('await frames(60)'));

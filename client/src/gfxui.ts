@@ -1,15 +1,19 @@
-// The "Graphics" section of the lobby card and the pause card: resolution (applies at once) and
-// anti-aliasing (applies after a reload). Both copies show the same state; the DOM is only
-// touched when a choice or the window size changes, never per frame.
+// Both settings panels write one quality preference. Resolution changes
+// within the current renderer are live. Renderer swaps use a fresh page
+// so all its DOM, AudioContext, PlayCanvas handlers and GPU storage retire
+// together. A live session is only left by the explicit reload button.
+import { rememberLobby } from './lobby';
 import * as pc from 'playcanvas';
-import { app, device, setRenderScale, AA_REQUESTED } from './gfx';
+import { app, device, setRenderScale, AA_REQUESTED } from './presentation';
 import {
   SCALES,
   comfort,
   saveComfort,
   type MotionAmount,
   renderScale,
-  saveRenderScale,
+  presentation,
+  chooseQuality,
+  type Quality,
   saveAntialias,
   statsOn,
   saveStats,
@@ -21,6 +25,9 @@ interface Panel {
   res: HTMLElement;
   aa: HTMLInputElement;
   note: HTMLElement;
+  explanation: HTMLElement;
+  button: HTMLButtonElement;
+  leaves: boolean;
   stats: HTMLInputElement;
   motion: HTMLSelectElement;
   dim: HTMLInputElement;
@@ -82,9 +89,13 @@ const el = <K extends keyof HTMLElementTagNameMap>(
  */
 export function initGraphicsUi(
   hosts: { host: HTMLElement; open?: boolean; leaves?: boolean }[],
-): void {
+  active: () => boolean,
+) {
   /** The cap in force (a `?scale=` or hand-saved value may not be one of the presets). */
-  let scale = renderScale();
+  let scale: Quality = presentation === 'realistic' ? 'realistic' : renderScale();
+  const changed = () => (scale === 'realistic') !== (presentation === 'realistic');
+  let denied = false;
+
   /** What the next load will use; AA_REQUESTED is what this one is using. */
   let aaNext = AA_REQUESTED;
   /** The browser cannot multisample the backbuffer (the engine turns it off on some), so the switch would do nothing. */
@@ -95,26 +106,48 @@ export function initGraphicsUi(
     const custom = !SCALES.some((s) => s.v === scale);
     const res = t('Drawing {w} × {h} pixels', { w: device.width, h: device.height });
     for (const p of panels) {
-      const opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]')!;
-      opt.hidden = opt.disabled = !custom;
+      let opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]');
       if (custom) {
+        if (!opt) {
+          opt = el('option');
+          opt.dataset.custom = '1';
+          p.scale.append(opt);
+        }
         opt.value = String(scale);
         opt.textContent = t('Custom ({n}×)', { n: scale });
-      }
+      } else opt?.remove();
       p.scale.value = String(scale);
       if (p.res.textContent !== res) p.res.textContent = res;
       p.aa.checked = !aaUnsupported && aaNext;
-      p.note.hidden = aaUnsupported || aaNext === AA_REQUESTED;
+      const leave = active() || p.leaves;
+      p.note.hidden = !denied && !changed() && (aaUnsupported || aaNext === AA_REQUESTED);
+      p.explanation.textContent = denied
+        ? t('This browser could not save the quality setting.')
+        : changed()
+          ? t(
+              'Quality changes on return to the lobby or after a reload. Reloading leaves this game.',
+            )
+          : leave
+            ? t('Smooth edges change after a reload. Reloading leaves this game.')
+            : t('Smooth edges change after a reload.');
+      p.button.hidden = denied;
+      p.button.textContent = leave ? t('RELOAD AND LEAVE') : t('RELOAD NOW');
       p.stats.checked = !!mini;
       p.motion.value = String(comfort.motion);
       p.dim.checked = comfort.dim;
     }
   };
-  const pickScale = (v: number): void => {
-    if (!(v > 0)) return;
-    scale = v;
-    saveRenderScale(v);
-    setRenderScale(v);
+  const pickScale = (v: Quality): void => {
+    if (!SCALES.some((s) => s.v === v)) return;
+    denied = !chooseQuality(v);
+    if (!denied) {
+      scale = v;
+      if (!changed()) setRenderScale(v === 'realistic' ? renderScale() : v);
+      else if (!active()) {
+        reload();
+        return;
+      }
+    }
     sync();
   };
   const pickAa = (on: boolean): void => {
@@ -128,9 +161,14 @@ export function initGraphicsUi(
     sync();
   };
   /** Reload so the anti-aliasing choice takes hold; a `?aa=` in the address would override it, so drop that. */
+  let loading = false;
   const reload = (): void => {
+    if (loading) return;
+    loading = true;
+    if (changed()) rememberLobby(!active());
     const u = new URL(location.href);
     u.searchParams.delete('aa');
+    if (changed()) u.searchParams.delete('scale');
     if (u.href === location.href) location.reload();
     else location.replace(u.href);
   };
@@ -142,7 +180,7 @@ export function initGraphicsUi(
     box.append(el('summary', '', t('Graphics')));
     const body = el('div', 'gfxbody');
 
-    const scaleLabel = el('label', '', t('Resolution'));
+    const scaleLabel = el('label', '', t('Graphics quality'));
     const scaleSel = el('select');
     scaleSel.name = 'gfxscale';
     scaleSel.setAttribute('aria-describedby', `${id}res`);
@@ -151,14 +189,12 @@ export function initGraphicsUi(
       o.value = String(s.v);
       scaleSel.append(o);
     }
-    const customOpt = el('option');
-    customOpt.dataset.custom = '1';
-    customOpt.hidden = customOpt.disabled = true;
-    scaleSel.append(customOpt);
     scaleLabel.append(scaleSel);
     const res = el('small', 'gfxres');
     res.id = `${id}res`;
-    scaleSel.addEventListener('change', () => pickScale(Number(scaleSel.value)));
+    scaleSel.addEventListener('change', () =>
+      pickScale(scaleSel.value === 'realistic' ? 'realistic' : Number(scaleSel.value)),
+    );
 
     const aaLabel = el('label', 'check');
     const aaBox = el('input');
@@ -175,18 +211,8 @@ export function initGraphicsUi(
     const btn = el('button', 'btn', t('RELOAD NOW'));
     btn.type = 'button';
     btn.addEventListener('click', reload);
-    note.append(
-      el(
-        'span',
-        '',
-        t(
-          leaves
-            ? 'Smooth edges change after a reload. Reloading leaves this game.'
-            : 'Smooth edges change after a reload.',
-        ),
-      ),
-      btn,
-    );
+    const explanation = el('span');
+    note.append(explanation, btn);
 
     const statsLabel = el('label', 'check');
     const statsBox = el('input');
@@ -219,18 +245,38 @@ export function initGraphicsUi(
     };
     dim.addEventListener('change', update);
     motion.addEventListener('change', update);
-    body.append(scaleLabel, res, aaLabel, motionLabel, dimLabel, statsLabel);
+    body.append(scaleLabel, res, aaLabel);
+    if (presentation === 'realistic') body.append(motionLabel, dimLabel);
+    body.append(statsLabel);
     if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
     body.append(note);
     box.append(body);
     // On the pause card a click anywhere re-grabs the mouse: not while using these controls.
     box.addEventListener('mousedown', (e) => e.stopPropagation());
     host.append(box);
-    panels.push({ scale: scaleSel, res, aa: aaBox, note, stats: statsBox, motion, dim });
+    panels.push({
+      scale: scaleSel,
+      res,
+      aa: aaBox,
+      note,
+      explanation,
+      button: btn,
+      leaves: !!leaves,
+      stats: statsBox,
+      motion,
+      dim,
+    });
   }
 
   // gfx.ts resizes the canvas on the same event (its listener is registered first), so the size read here is the new one.
   window.addEventListener('resize', sync);
   showStats(statsOn());
   sync();
+  return {
+    applyOnReturn() {
+      if (!changed() || active()) return false;
+      reload();
+      return true;
+    },
+  };
 }

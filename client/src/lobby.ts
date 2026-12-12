@@ -5,12 +5,51 @@ import { DIFFICULTIES, difficultyLabel, parseDifficulty } from '../../shared/con
 import type { Level } from '../../shared/level';
 import type { RoomInfo } from '../../shared/protocol';
 import type { Net, JoinOpts } from './net';
-import type { Sfx } from './audio';
 import { t, tMsg, lang, LANGS, setLang, type Lang } from './i18n';
+
+type Draft = {
+  chapter: string;
+  startat: string;
+  difficulty: string;
+  name: string;
+  priv: boolean;
+  settings: boolean;
+};
+const once = 'chibi.quality.return';
+/** Preserve the unsubmitted form in this tab only. No game state, room
+ * token, automatic join or connection gets replayed by a renderer reload. */
+export function rememberLobby(settings: boolean) {
+  const value = (id: string) => $<HTMLInputElement>(id).value;
+  const data: Draft = {
+    chapter: value('chapter'),
+    startat: value('startat'),
+    difficulty: value('difficulty'),
+    name: value('name'),
+    priv: $<HTMLInputElement>('priv').checked,
+    settings,
+  };
+  try {
+    sessionStorage.setItem(once, JSON.stringify(data));
+  } catch {
+    /* storage disabled */
+  }
+}
+function restore(): Draft | undefined {
+  try {
+    const saved = sessionStorage.getItem(once);
+    if (!saved) return;
+    sessionStorage.removeItem(once);
+    const d: Draft = JSON.parse(saved);
+    if (CHAPTERS.some((c) => String(c.index) === d.chapter)) return d;
+  } catch {
+    /* private mode or stale data */
+  }
+}
+export const draft = restore();
 
 export interface LobbyDeps {
   net: Net;
-  sfx: Sfx;
+  sfx: { unlock(): void };
   /** URL query parameters (`name`, `room`). */
   params: URLSearchParams;
   /** The chapter shown (and offered for a new room). */
@@ -94,8 +133,10 @@ export function initLobby(deps: LobbyDeps): Lobby {
       return o;
     }),
   );
-  diffSelect.value = parseDifficulty(localStorage.getItem('chibi.diff') ?? 'normal');
-  nameInput.value = params.get('name') ?? localStorage.getItem('chibi.name') ?? '';
+  diffSelect.value = parseDifficulty(
+    draft?.difficulty ?? localStorage.getItem('chibi.diff') ?? 'normal',
+  );
+  nameInput.value = draft?.name ?? params.get('name') ?? localStorage.getItem('chibi.name') ?? '';
   const inviteCode = (params.get('room') ?? location.hash.slice(1))
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
@@ -256,6 +297,11 @@ export function initLobby(deps: LobbyDeps): Lobby {
     );
   }
   fillStarts();
+  if (draft) {
+    if ([...startSelect.options].some((o) => o.value === draft.startat))
+      startSelect.value = draft.startat;
+    $<HTMLInputElement>('priv').checked = draft.priv;
+  }
   chapterSelect.addEventListener('change', () => {
     deps.loadChapter(Number(chapterSelect.value));
     fillStarts();

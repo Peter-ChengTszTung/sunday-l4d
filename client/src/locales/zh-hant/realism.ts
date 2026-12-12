@@ -313,4 +313,11 @@ export default {
   'Reduced motion': '減少動態',
   'Steady camera': '穩定鏡頭',
   'Reduce bright flashes': '減少強光閃爍',
+  'Graphics quality': '畫質',
+  Realistic: '寫實',
+  'slightly more detail': '細節稍多',
+  'Quality changes on return to the lobby or after a reload. Reloading leaves this game.':
+    '回到大廳或重新載入後，畫質設定才會生效。重新載入會退出本局。',
+  'This browser could not save the quality setting.': '此瀏覽器無法儲存畫質設定。',
+  'RELOAD AND LEAVE': '重新載入並離開',
 };
