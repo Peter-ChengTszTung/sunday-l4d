@@ -626,3 +626,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected `classic01` and `enhanced01` in private gameplay. `mixed01` and `mixed03` passed live two-client holds, contacts, kills, shove, teammate reload, infected attack, downed cover and revive with each presentation hosting in turn. `mixed02` was interrupted by a development page reload during test work. Inspected the two perspectives in mixed01.
 - `npm run review:realism -- classic-all --classic --compare=before --repeat` exercised the original map builders. All 206 cameras matched the starting transforms. 195 PNGs were byte identical. Ten had a maximum channel difference of 1/255. The remaining camera (ch6a-9) had 45 pixels above a difference of 3, maximum 5/255. Checking the camera harness for the source of those tiny differences.
 
+
+## 14:02 UTC · Preset isolation · shared snapshot state and production check
+
+- Moved both presentations' roster, player and infected packet handling, held-state tracking, interpolation, action transitions and event lookup into common TypeScript. Gameplay reads these positions and uses identical abilities and hit tests. Actor creation, animation, audio and camera responses stay in their respective modules.
+- Added `npm run check:presentation`. It builds production in memory and rejects eager presentation or cross-presentation dependencies, including scenery generators. The first audit reported 377.6 KiB gzip in the initial JS and 759.0 or 1,143.3 KiB on the respective dynamic paths including common deferred dependencies. Visibility tables are deferred separately.
+- Fixed layout of the room form at narrow widths and verified in `qualityzh1`. Checked `classic-pair`, `mixed04` and `mixed05` in Chromium, plus typecheck, contacts and horde. Classic camera checks now use the viewer's own explicit perspective and fog setup. In a separate, reordered sample the tiny differences changed position and magnitude. No camera drift or scene differences visible. The original complete, sequential comparison is the baseline for reporting.
+- Continuing the remaining Phase 7 work in the enhanced graph. Mixed-room boss, quest, pickup and transition exercises plus production load, memory, performance and recordings remain in Phases 10–12.
+

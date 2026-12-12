@@ -1709,7 +1709,17 @@ select {
 }
 @media (max-width: 720px) {
   .lobbycols {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #create,
+  .lobbycols label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lobbycols :is(select, form, section),
+  .gfxset label,
+  #lobbygfx .gfxbody {
+    min-width: 0;
+    max-width: 100%;
   }
 }
 .lobbycols section {
@@ -1987,7 +1997,7 @@ label.check input {
   font-size: 14px;
 }
 #lobbygfx .gfxbody {
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   align-items: end;
 }
 #lobbygfx .gfxres,

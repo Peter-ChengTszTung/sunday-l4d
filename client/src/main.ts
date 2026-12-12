@@ -968,7 +968,7 @@ function swing(wi: number): void {
       tipUnlitSheep();
     } else {
       unlitSheep = false;
-      marks.wound(p, swingDir, 1.06, false, isPillow(z.type), true, false, false);
+      marks.wound(p, swingDir, 1.06, { type: z.type, kind: 'melee' });
     }
   }
   sendPos(); // the server checks the swing against where it has you facing: make that now
@@ -979,7 +979,7 @@ function swing(wi: number): void {
     e: [cam.x + cam.fx * M.reach, cam.y + cam.fy * M.reach, cam.z + cam.fz * M.reach],
   });
   vm.fire();
-  if ('reflectUse' in remotes) remotes.reflectUse(wi);
+  actors.mirror?.use(wi);
   sfx.shoot(wi);
   if (near.length) {
     hud.hitmark(false, false, unlitSheep);
@@ -1041,7 +1041,7 @@ function doThrow(k: number): void {
   me.thrAt[k] = time;
   me.throwCd = 0.9;
   vm.toss();
-  if ('reflectUse' in remotes) remotes.reflectUse(wi);
+  actors.mirror?.use(wi);
   sfx.shoot(wi);
 }
 /** G: quick throw, without taking it in hand first (the kind in your hand if there is one, else the last one selected). */
@@ -1224,16 +1224,16 @@ function fire(): void {
           tipUnlitSheep();
         } else {
           const k = w.pellets > 1 ? 0.54 : bonus ? 1.13 : 0.91;
-          marks.wound(
-            p,
-            _d,
-            k,
+          marks.wound(p, _d, k, {
+            type: zd.type,
             bonus,
-            isPillow(zd.type),
-            false,
-            w.id === 'bubble' || w.id === 'splash',
-            hit.head && zd.type === ZT.HARDHAT,
-          );
+            kind:
+              hit.head && zd.type === ZT.HARDHAT
+                ? 'helmet'
+                : w.id === 'bubble' || w.id === 'splash'
+                  ? 'liquid'
+                  : 'normal',
+          });
         }
       }
       if (!shot.hits.length && shot.t < w.range)
@@ -1246,7 +1246,7 @@ function fire(): void {
   }
   net.send({ t: 'f', w: wi, h: [...hits.values()], e: first, ...(w.blast ? { n: nadeSeq } : {}) });
   vm.fire();
-  if ('reflectUse' in remotes) remotes.reflectUse(wi);
+  actors.mirror?.use(wi);
   sfx.shoot(wi);
   me.recoil += w.recoil;
   me.bloom = Math.min(w.bloom[1], me.bloom + w.bloom[0]);
@@ -2183,7 +2183,7 @@ function onEvent(ev: GameEvent): void {
         _muz.y = m.y + (m.st === PSTATE.DOWN ? 0.3 : 0.78);
         _muz.z = m.z - Math.cos(m.ry) * 0.5;
       }
-      if (w && !w.blast) actors.peerStrike(w, _muz, _end, ev[6], time);
+      if (w && !w.blast) actors.peerStrike?.(w, _muz, _end, ev[6], time);
       if (w?.melee) {
         // A swing: no tracer, just the pose and the whoosh.
         actors.action(m.id, 'swung', ev[2]);
@@ -3032,6 +3032,7 @@ net.onMessage = (m: ServerMsg) => {
 net.onClose = () => {
   if (!inGame) {
     lobby.setButtons(true);
+    graphics.applyOnReturn();
     return;
   }
   inGame = false;
@@ -4660,8 +4661,7 @@ app.on('update', (dt: number) => {
     updateMe(dt);
     updateCamera(dt);
     mounts.update(dt, mountAim);
-    if ('fire' in mounts) remotes.update(dt, time, { cam, listenY, level: L, mounts });
-    else if (!('reflect' in remotes)) remotes.update(dt, time, { cam, listenY, level: L });
+    actors.update(dt, time, cam, listenY);
     testOverlay.update(dt, zeds.values(), cam);
     bossView.update(dt, {
       cam,
@@ -4719,22 +4719,14 @@ app.on('update', (dt: number) => {
     mounts.update(dt, () => null);
   }
   world.update(time, dt, cam.x, cam.y, cam.z, false, camera);
-  if (
-    'reflect' in remotes &&
-    'stockStats' in world &&
-    'fire' in mounts &&
-    (world.reflectionLayer !== undefined || remotes.hasDouble)
-  ) {
-    remotes.reflect(
-      inGame && !selfBody?.chibi.group.enabled ? world.reflectionLayer : undefined,
-      me,
-      roster.get(me.id)?.look ?? 0,
-      poseBits() | (me.reviving ? ANIM.REVIVE : 0),
-      mounts,
-      time,
-      dt,
-    );
-  }
+  actors.mirror?.render(
+    inGame && !selfBody?.chibi.group.enabled,
+    me,
+    roster.get(me.id)?.look ?? 0,
+    poseBits() | (me.reviving ? ANIM.REVIVE : 0),
+    time,
+    dt,
+  );
   traps.update(time, dt, cam.x, cam.y, cam.z);
   pieces.update(time, dt, step, inGame && holdout >= 0, qx);
   listen(dt);

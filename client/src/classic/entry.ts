@@ -1,7 +1,8 @@
 import '../../style.css';
 import type { Entity } from 'playcanvas';
-import { WEAPONS, type WeaponDef, MOUNT } from '../../../shared/constants';
+import { WEAPONS, MOUNT } from '../../../shared/constants';
 import type { Level } from '../../../shared/level';
+import { routeEvents, type Wound } from '../view-events';
 import type { V3 } from '../shots';
 import { Chibi, survivorLook } from './chibi';
 import * as graphics from './gfx';
@@ -9,7 +10,7 @@ import { FX } from './fx';
 import { Sfx } from './audio';
 import { Hud } from './hud';
 import { ViewModel, gunMuzzle } from './viewmodel';
-import { Remotes, type SelfView } from './remotes';
+import { Remotes, type RemotesView, type SelfView } from './remotes';
 import { BossView } from './bosses';
 import { Ch5View } from './ch5view';
 import { Ch6View } from './ch6view';
@@ -73,6 +74,11 @@ export function start(L: Level) {
     ch5.level(L);
     const ch6 = new Ch6View({ fx, zeds });
     return {
+      ...routeEvents(remotes, bossView),
+      update(dt: number, time: number, cam: RemotesView['cam'], listenY: number) {
+        remotes.update(dt, time, { cam, level: L, listenY });
+      },
+      mirror: undefined,
       remotes,
       bossView,
       ch5,
@@ -81,27 +87,7 @@ export function start(L: Level) {
         const z = zeds.get(id);
         if (z) z.chibi.punch = force;
       },
-      localHit(id: number, part: number, p: V3) {
-        const z = zeds.get(id);
-        if (z) bossView.localHit(z, part, p);
-      },
-      peerStrike(
-        w: WeaponDef,
-        from: V3,
-        to: V3,
-        codes: readonly number[] | undefined,
-        time: number,
-      ) {},
-      action(id: number, verb: 'swung' | 'shoved' | 'tossed' | 'fired', wi = 0) {
-        const m = mates.get(id);
-        if (!m) return;
-        if (verb === 'swung') remotes.swung(m, wi);
-        else remotes[verb](m);
-      },
-      actText(id: number) {
-        const m = mates.get(id);
-        return m ? remotes.actText(m) : '';
-      },
+      peerStrike: undefined,
     };
   }
   const marks = {
@@ -112,17 +98,8 @@ export function start(L: Level) {
       if (shield) fx.burst(p, 0x9aa5b1, 3, 2.8, 0.08, true, 0.2, 3);
       else fx.burst(p, 0xfff1a8, 3, 3.5, 0.1, true, 0.22, 3);
     },
-    wound(
-      p: V3,
-      dir: V3,
-      k: number,
-      bonus: boolean,
-      pillow: boolean,
-      melee: boolean,
-      water: boolean,
-      helmet: boolean,
-    ) {
-      if (melee) {
+    wound(p: V3, dir: V3, k: number, { kind, bonus }: Wound) {
+      if (kind === 'melee') {
         fx.burst(p, 0xb4f05a, 4, 4, 0.09);
         fx.burst(p, 0xffffff, 3, 4, 0.14, true, 0.25, 3);
       } else {

@@ -1,6 +1,14 @@
-// What the server tells us about everyone else: teammates (from the roster and player snapshots) and
-// zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
-// crowd's voices. main.ts owns the event handling and calls through here.
+// Presentation of remote actors. Roster, snapshots and interpolation are common.
+import {
+  RemoteState,
+  type Companion,
+  type Infected,
+  ACT,
+  ACT_HEAR,
+  interpolate,
+  movePartner,
+} from '../remote-state';
+export { ACT } from '../remote-state';
 import * as pc from 'playcanvas';
 import {
   PLAYER,
@@ -14,14 +22,13 @@ import {
   SURVIVORS,
   ANIM,
   MEDS,
-  animMed,
   isCommon,
   isBoss,
   BUBBLE,
   PIGGY,
 } from '../../../shared/constants';
 import { isIndoor, type Level } from '../../../shared/level';
-import type { PlayerSnap, RosterEntry, ZombieSnap } from '../../../shared/protocol';
+import type { RosterEntry } from '../../../shared/protocol';
 import { SNORER } from '../../../shared/bosses';
 import {
   Chibi,
@@ -41,32 +48,16 @@ import type { Hud } from './hud';
 import type { V3 } from '../shots';
 import { t } from '../i18n';
 
-export interface Mate {
-  id: number;
+export interface Mate extends Companion<Chibi> {
   name: string;
   look: number;
-  /** Shirt colour as CSS, for the name tag and HUD. */ color: string;
-  chibi: Chibi;
+  color: string;
   tag: pc.Entity;
   gun: pc.Entity | null;
   gunW: number;
-  /** At the shoulder, holding `gun`: tilted by `tilt`, their look pitch while the gun is up (eased back to level when not). */
   gunPivot: pc.Entity;
   tilt: number;
-  x: number;
-  y: number;
-  z: number;
-  ry: number;
-  tx: number;
-  ty: number;
-  tz: number;
-  tr: number;
-  hp: number;
-  st: number;
-  respawn: number;
-  rev: number;
-  speed: number;
-  /** Metres since the last footstep sound. */ stride: number;
+  stride: number;
   /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
   swings: number;
   /** Seconds left of a throw (MATE_TOSS) and of a shove (MATE_SHOVE); a gun's kick from its last shot (1 -> 0). */
@@ -74,54 +65,12 @@ export interface Mate {
   shove: number;
   kick: number;
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
-  /** Mounted gun they man (ChapterDef.mounts index, -1 = none) and their look pitch (the gun follows both). */ mount: number;
-  pitch: number;
-  /** Look pitch eased toward `pitch`, for their flashlight beam (so it sweeps instead of hopping each snapshot). */ aim: number;
-  /** PSTATUS bits (PlayerSnap[16]): knocked flat, under a sheet, swallowed (not drawn). */ status: number;
-  /** ANIM bits they send (PlayerSnap[11]): torch on, reloading, healing, reviving. */ anim: number;
-  /** What their hands are busy with (ACT), the weapon or med it is for, seconds since it began, and the tag over their head that shows it. */
-  act: number;
-  actW: number;
-  actT: number;
   actTag: ActionTag;
 }
-/** A teammate's hands-busy action, from their ANIM bits. */
-export const ACT = { NONE: 0, RELOAD: 1, HEAL: 2, REVIVE: 3 } as const;
-const actOf = (a: number): number =>
-  a & ANIM.REVIVE ? ACT.REVIVE : a & ANIM.HEAL ? ACT.HEAL : a & ANIM.RELOAD ? ACT.RELOAD : ACT.NONE;
 const ACT_POSE: Pose[] = ['aim', 'reload', 'heal', 'revive'];
 /** Bar colours: reload yellow, meds pink, revive green (as on the HUD). */
 const ACT_COLOR = [0xffffff, 0xffd43b, 0xff7eb6, 0x6be675];
-/** A teammate's reload or patching-up is heard within this many metres. */
-const ACT_HEAR = 20;
-/** `y`/`ty`: the floor height it stands on (shown / latest snapshot); `sfxT`: alarm-ring timer; `vox`: seconds until a special's next presence cue. */
-export interface Zed {
-  id: number;
-  type: number;
-  chibi: Chibi;
-  x: number;
-  y: number;
-  z: number;
-  ry: number;
-  tx: number;
-  ty: number;
-  tz: number;
-  tr: number;
-  st: number;
-  sfxT: number;
-  vox: number;
-  /** Bosses: ZombieSnap[7] (shared/bosses.ts packAux: act and flags); 0 otherwise. */ aux: number;
-  /** The Snorer, once BFX.SNORE_OFF has come (bosses.ts sets it): the yaw he rolls off toward and for how many seconds. */ rollOff?: [
-    number,
-    number,
-  ];
-  /** Drawn last frame (not fog-hidden, not behind a wall), posed last frame (on screen), and seconds of animation skipped while asleep far off (see update). */ shown: boolean;
-  seen: boolean;
-  idleT: number;
-  /** Behind walls (see `hide`): hidden now, the last time a sight line reached it, and when to look again (seconds, update's `time`). */ walled: boolean;
-  sawT: number;
-  lookT: number;
-}
+export type Zed = Infected<Chibi>;
 interface Corpse {
   chibi: Chibi;
   t: number;
@@ -225,10 +174,6 @@ function mateSwingPose(keys: MateSwingKey[], k: number): MateSwingKey {
   return _msw;
 }
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-const lerpAngle = (a: number, b: number, k: number) => {
-  const d = ((((b - a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
-  return a + d * k;
-};
 /** Chibis farther than this past the fog's far distance are fully fogged: not drawn (m). */
 const FOG_CULL = 2;
 /** Spare zombie chibis kept per look for reuse (a Big Hold On spawns and kills hundreds). */
@@ -320,20 +265,13 @@ const torchPool: (MateTorch & { d: number })[] = Array.from({ length: MATE_TORCH
 }));
 const torches: (MateTorch & { d: number })[] = [];
 
-export class Remotes {
-  readonly mates = new Map<number, Mate>();
-  readonly zeds = new Map<number, Zed>();
-  /** Survivors currently held (pinned, lassoed, ridden): drawn staggered. */
-  readonly pinned = new Set<number>();
-  /** Zombie id -> survivor id it has hold of (from 'pin'), for the Snatcher's scarf and the Piggyback's ride. */
-  readonly pinBy = new Map<number, number>();
+export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   /** Awake infected within 22 m of the listener, for the horde murmur and tension bed (see main.ts `listen`). */
   threat = 0;
   private readonly corpses: Corpse[] = [];
   private readonly seenTypes = new Set<number>([ZT.WALKER, ZT.BRUTE]);
   private tinpotTipped = false;
   private groanT = 2;
-  private lastSwipe = 0;
   /** Walls the zombies hide behind, for the level they were worked out for. */
   private sight: Sight | null = null;
   private sightOf: Level | null = null;
@@ -341,10 +279,13 @@ export class Remotes {
   /** Zombies hidden behind walls last frame (for `?debug`). */
   walled = 0;
 
-  constructor(private readonly deps: RemotesDeps) {}
+  protected infected(type: number, id: number) {
+    const rig = this.takeChibi(zombieLook(type, id));
+    return rig;
+  }
 
   // ------------------------------------------------------------- teammates
-  private addMate(r: RosterEntry): Mate {
+  protected addMate(r: RosterEntry): Mate {
     const chibi = new Chibi(survivorLook(r.look));
     chibi.group.name = `mate-${r.id}`;
     const color = hex(SURVIVORS[r.look % SURVIVORS.length].shirt);
@@ -404,59 +345,18 @@ export class Remotes {
     return m;
   }
 
-  /** The room's roster changed: drop teammates who left, add those who joined (not `myId`). */
-  sync(list: RosterEntry[], myId: number): void {
-    const ids = new Set(list.map((r) => r.id));
-    for (const [id, m] of this.mates)
-      if (!ids.has(id)) {
-        m.chibi.dispose();
-        this.mates.delete(id);
-      }
-    for (const r of list) if (r.id !== myId && !this.mates.has(r.id)) this.addMate(r);
-  }
-
-  /** Teammates' part of a snapshot (your own entry, `myId`, is skipped). */
-  applyMates(list: PlayerSnap[], myId: number): void {
-    for (const p of list) {
-      const [id, x, y, z, ry, rx, hp, st, w, , rev, anim, respawn] = p;
-      if (id === myId) continue;
-      const m = this.mates.get(id);
-      if (!m) continue;
-      const fresh = !m.chibi.group.enabled && st !== PSTATE.DEAD;
-      m.tx = x;
-      m.ty = y;
-      m.tz = z;
-      m.tr = ry;
-      m.hp = hp;
-      m.st = st;
-      m.rev = rev;
-      m.respawn = respawn;
-      m.mount = p[15] ?? -1;
-      m.pitch = rx;
-      m.status = p[16] ?? 0;
-      m.anim = anim ?? 0;
-      this.setAct(m, actOf(m.anim), m.anim & ANIM.HEAL ? animMed(m.anim) : w);
-      if (fresh || Math.hypot(x - m.x, z - m.z) > 8 || Math.abs(y - m.y) > 2) {
-        m.x = x;
-        m.y = y;
-        m.z = z;
-        m.ry = ry;
-        m.aim = rx;
-      }
-      m.chibi.group.enabled = st !== PSTATE.DEAD;
-      if (m.gunW !== w) {
-        // The gun meshes are shared per weapon (see worldGun), so swapping only replaces a small entity.
-        m.gun?.destroy();
-        m.gun = worldGun(WEAPONS[w]?.id ?? 'pistol');
-        // Posed every frame in update: a close-in weapon held upright, a bottle or rattle neck up, a gun pointed.
-        m.gun.setLocalPosition(0, 0, GUN_Z);
-        m.gun.setLocalScale(1.15, 1.15, 1.15);
-        m.gunPivot.addChild(m.gun);
-        m.gunW = w;
-      }
+  protected equip(m: Mate, w: number) {
+    if (m.gunW !== w) {
+      // The gun meshes are shared per weapon (see worldGun), so swapping only replaces a small entity.
+      m.gun?.destroy();
+      m.gun = worldGun(WEAPONS[w]?.id ?? 'pistol');
+      // Posed every frame in update: a close-in weapon held upright, a bottle or rattle neck up, a gun pointed.
+      m.gun.setLocalPosition(0, 0, GUN_Z);
+      m.gun.setLocalScale(1.15, 1.15, 1.15);
+      m.gunPivot.addChild(m.gun);
+      m.gunW = w;
     }
   }
-
   /** Teammate `m` swung close-in weapon `wi` (a 'shot' event): play the swing on their chibi. */
   swung(m: Mate, wi: number): void {
     m.swing = MATE_SWINGS[WEAPONS[wi]?.id]?.secs ?? 0.4;
@@ -476,24 +376,6 @@ export class Remotes {
   /** Teammate `m` fired a gun (a 'shot' event): it kicks back in their hands. */
   fired(m: Mate): void {
     m.kick = 1;
-  }
-
-  /** Teammate `m` started, finished or dropped a hands-busy action: cue its sound where they stand. */
-  private setAct(m: Mate, act: number, what: number): void {
-    if (act === m.act && what === m.actW) return;
-    const { sfx, me } = this.deps;
-    const near =
-        m.st === PSTATE.ALIVE && Math.hypot(m.tx - me.x, m.ty - me.gy, m.tz - me.z) < ACT_HEAR,
-      at = [m.tx, m.tz] as const;
-    // A reload that ran its course (not cut short by a weapon swap) racks the gun.
-    if (m.act === ACT.RELOAD && near && m.actT >= (WEAPONS[m.actW]?.reload ?? 1) * 0.75)
-      sfx.at(m.ty).reloadDone(m.actW, at);
-    m.act = act;
-    m.actW = what;
-    m.actT = 0;
-    if (!near) return;
-    if (act === ACT.RELOAD) sfx.at(m.ty).reload(what, at);
-    else if (act === ACT.HEAL) sfx.at(m.ty).bandage(at);
   }
 
   /** What teammate `m` is busy with, for the team panel ('' = nothing). */
@@ -539,88 +421,6 @@ export class Remotes {
   }
 
   // --------------------------------------------------------------- zombies
-  /** A zombie snapshot: add new ones, update targets, cue state changes, drop the ones gone. */
-  applyZombies(list: ZombieSnap[], time: number): void {
-    const { me, sfx, fx } = this.deps;
-    const seen = new Set<number>();
-    for (const zs of list) {
-      const [id, type, x, z, ry, st] = zs,
-        y = zs[6] ?? 0;
-      seen.add(id);
-      let zd = this.zeds.get(id);
-      if (!zd) {
-        const chibi = this.takeChibi(zombieLook(type, id));
-        chibi.group.name = `zed-${id}`;
-        const sc = ZTYPES[type].scale;
-        chibi.group.setLocalScale(sc, sc, sc);
-        chibi.group.setPosition(x, y, z);
-        zd = {
-          id,
-          type,
-          chibi,
-          x,
-          y,
-          z,
-          ry,
-          tx: x,
-          ty: y,
-          tz: z,
-          tr: ry,
-          st,
-          sfxT: 0,
-          vox: Math.random() * 3,
-          shown: false,
-          seen: false,
-          idleT: 0,
-          aux: 0,
-          walled: false,
-          sawT: -1e9,
-          lookT: 0,
-        };
-        this.zeds.set(id, zd);
-      }
-      zd.tx = x;
-      zd.ty = y;
-      zd.tz = z;
-      zd.tr = ry;
-      zd.aux = zs[7] ?? 0;
-      if (st !== zd.st) {
-        if (zd.st === ZSTATE.BUBBLE) sfx.at(zd.y).bubblePop(zd.x, zd.z);
-        const dist = Math.hypot(x - me.x, y - me.gy, z - me.z);
-        if (st === ZSTATE.WINDUP) {
-          if (type === ZT.CHARGER) {
-            sfx.at(y).chargeTell(x, z);
-            if (dist < 24) fx.poof({ x, y: y + 0.1, z }, 0xd8cfe8, 4, 0.22);
-          } else if (type === ZT.DROOLER) sfx.at(y).gurgle(x, z);
-          else if (type === ZT.SNATCHER) sfx.at(y).lasso(x, z);
-          else if (type === ZT.WEEPER) sfx.at(y).weeperWarn(x, z);
-          else if (isBoss(type)) sfx.at(y).bossWindup(type, x, z); // sound: bosses tell through their own cue (or 'bfx'), not the Leaper's
-          else if (
-            type !== ZT.UNDERBED &&
-            type !== ZT.SNORER &&
-            type !== ZT.HARDHAT &&
-            type !== ZT.TOOTH_FAIRY &&
-            type !== ZT.FLOATIE &&
-            type !== ZT.SHEEP
-          )
-            sfx.at(y).leap(x, z); // never chapter 5/6 types without a lunge
-        }
-        if (st === ZSTATE.CHARGE) sfx.at(y).chargeGo(x, z);
-        // Swipes: at most ~7 a second however big the crowd around you is.
-        if (st === ZSTATE.ATTACK && dist < 14 && time - this.lastSwipe > 0.14) {
-          this.lastSwipe = time;
-          sfx.at(y).swipe(x, z);
-        }
-      }
-      zd.st = st;
-    }
-    for (const [id, zd] of this.zeds)
-      if (!seen.has(id)) {
-        this.releaseChibi(zd.chibi);
-        this.zeds.delete(id);
-      }
-  }
-
   /** Zombie `id` died: it tumbles away from you as a corpse and pops. */
   kill(id: number, head: boolean): void {
     const { me, sfx, fx } = this.deps;
@@ -672,17 +472,6 @@ export class Remotes {
     sfx.at(zd.y).pop(zd.x, zd.z, zd.type);
   }
 
-  /** Survivor `pid` is held by zombie `zid`. */
-  pin(pid: number, zid: number): void {
-    this.pinned.add(pid);
-    this.pinBy.set(zid, pid);
-  }
-  /** Survivor `pid` is free. */
-  unpin(pid: number): void {
-    this.pinned.delete(pid);
-    for (const [zid, p] of this.pinBy) if (p === pid) this.pinBy.delete(zid);
-  }
-
   /** Drop every zombie and corpse on screen, and every hold. */
   clear(): void {
     for (const z of this.zeds.values()) this.releaseChibi(z.chibi);
@@ -705,7 +494,7 @@ export class Remotes {
     return c;
   }
   /** Done with a zombie chibi: hidden and kept for reuse (destroyed if that look's pool is full). */
-  private releaseChibi(c: Chibi): void {
+  protected releaseChibi(c: Chibi): void {
     let list = this.pool.get(c.look);
     if (!list) this.pool.set(c.look, (list = []));
     if (list.length >= POOL_MAX) {
@@ -793,12 +582,7 @@ export class Remotes {
       if (!m.chibi.group.enabled) continue;
       const px = m.x,
         pz = m.z;
-      m.x += (m.tx - m.x) * k;
-      m.y += (m.ty - m.y) * k;
-      m.z += (m.tz - m.z) * k;
-      m.ry = lerpAngle(m.ry, m.tr, k);
-      m.aim += (m.pitch - m.aim) * k;
-      m.speed += (Math.hypot(m.x - px, m.z - pz) / Math.max(dt, 1e-4) - m.speed) * 0.2;
+      movePartner(m, k, dt);
       if (m.st === PSTATE.ALIVE && m.speed > 1 && m.speed < 12) {
         const fl = L.floorBelow(m.x, m.y + 0.3, m.z);
         if (Math.abs(m.y - fl) < 0.1) {
@@ -944,10 +728,7 @@ export class Remotes {
     this.mateTorches(cam);
     let walled = 0;
     for (const z of this.zeds.values()) {
-      z.x += (z.tx - z.x) * k;
-      z.y += (z.ty - z.y) * k;
-      z.z += (z.tz - z.z) * k;
-      z.ry = lerpAngle(z.ry, z.tr, k);
+      interpolate(z, k);
       // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
       // (whichever way it is steering them), so it is never drawn in front of their face.
       const riding = z.type === ZT.PIGGYBACK && z.st === ZSTATE.PIN;

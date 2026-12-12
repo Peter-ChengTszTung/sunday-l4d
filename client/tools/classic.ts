@@ -4,7 +4,7 @@ import * as pc from 'playcanvas';
 import { getLevel } from '../../shared/chapters';
 import { vehicleAt } from '../../shared/level';
 import { PLAYER } from '../../shared/constants';
-import { app, prewarmShaders, setTorch } from '../src/classic/gfx';
+import { app, prewarmShaders, setTorch, setFog } from '../src/classic/gfx';
 import { quatYXZ } from '../src/geo';
 import { buildWorld } from '../src/classic/world';
 import { buildMounts } from '../src/classic/mounts';
@@ -28,6 +28,11 @@ camera.addComponent('camera', {
 const aspect = canvas.clientWidth / canvas.clientHeight;
 if (aspect > 16 / 9)
   camera.camera!.fov = (2 * Math.atan((Math.tan(37 * DEG) * 16) / 9 / aspect)) / DEG;
+// Match the viewer's explicit projection when the cut plane is off.
+camera.camera!.calculateProjection = (m) => {
+  const c = camera.camera!;
+  m.setPerspective(c.fov, c.aspectRatio, c.nearClip, c.farClip, c.horizontalFov);
+};
 app.root.addChild(camera);
 const fly = new FlyCam(canvas),
   rot = new pc.Quat(),
@@ -60,6 +65,8 @@ function pose(i: number, high = false) {
 function mount() {
   ch5.level(level);
   prewarmShaders();
+  const th = level.def.theme;
+  setFog(th.fog, th.fogNear, th.fogFar);
   for (const p of world.pickups) world.setTaken(p.def.id, false);
   pose(0);
 }
