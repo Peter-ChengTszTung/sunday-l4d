@@ -1395,9 +1395,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         // Slippers, a pillow, a gown; with a `text`, one piece of Pell's or Lou's own trail (proplooks.ts).
         const tx = Math.floor(d.x / T),
           tz = Math.floor(d.z / T),
-          fl = floorOf(tx, tz, storeyOfY(d.y, S.levels));
+          trailLevel = storeyOfY(d.y, S.levels),
+          fl = floorOf(tx, tz, trailLevel);
         if (!text || !drawStoryTrail(b, d, fl === F.DIRT || fl === F.GRASS, lookKit, def.props))
-          drawTrail(b, d);
+          drawTrail(b, d, L, trailLevel);
         break;
       }
       case 'chandelier': {

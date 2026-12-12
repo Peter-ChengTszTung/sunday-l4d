@@ -1252,3 +1252,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added angular night and morning extinction to the enhanced surface fog. Keep the sunward band around dawn. Under the cloud ceiling, terrain and roofs recede into a cooler ridge. The existing volumetric pass now also carries low outdoor mist through the illuminated streets.
 - Inspected rendered ridgelines, the château approach and rain on the avenue across ceilingFog1–3 and the 23.37 s two-browser drizzle recording. In that normal-director start, Sharp and Realistic left the laundromat and reached the street. All 701 compositor samples on both sides, both sound mixes and shared events were captured. The recording also exposed the old bright rounded slippers in the path. Typecheck passed.
 
+
+## 23:44 UTC · Follow the sleepwalkers through the rain
+
+- Inspected two angles of the recorded pink object on the avenue. It was a sleepwalker clue. Replaced the generic enhanced trail geometry with lined open slippers, a stuffed pillow and an asymmetrically folded gown with piping and waist tie. Kept the seeded layout and direction. Found one out of 117 plain trail anchors inside a crash barrier. Drop its visual group on the closest open cell of the same storey. No collision or chapter edits.
+- Compared trail0–3 and trailTC3 in Chromium. The arrow, new street type, wear and fasteners read in English and Traditional Chinese. Enlarged the small pavement insert in the existing atlas. A size survey turned up tall chapter sheets, up to 6148 texels with the old row packing.
+- Inspected crane0–2 around the Exit 11 objective. The flat black overhead was the roof of the crane. Added an underside, lighting strips, rotary gland, conduit, corner gussets and weathered steelwork, and moved the counterweight outside the cab diagonal. Matched poses repeat. Typecheck and chapter 5A depth ordering passed.
+

@@ -7,15 +7,16 @@
 //   - the sleepwalkers' trail: dropped slippers, sometimes a pillow or a dressing gown, flat on the floor.
 // The lettering and the painted arrows are quads cut from the chapter's sign atlas (world.ts), painted here; the solid
 // parts go into the chunk batches like every other deco. Nothing here adds a draw call.
+import { discardedPillow, mule, robe } from './realism/sleeptrail';
 import * as pc from 'playcanvas';
-import { CEIL_H } from '../../shared/constants';
-import { hash2, type Deco } from '../../shared/level';
-import { type Geo, box, cylinder, sphere, trs } from './geo';
+import { CEIL_H, TILE } from '../../shared/constants';
+import { hash2, type Deco, type Level } from '../../shared/level';
+import { type Geo, make, box, cylinder, sphere, trs } from './geo';
 import { type Batch, INK } from './gfx';
 import { t as tr } from './i18n';
 
 export const SIGN_FONT =
-  'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+  '"Helvetica Neue", Arial, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 
 /** Paints one sprite of the sign atlas: the context is moved to its top-left corner and clipped to its `pw` x `ph` pixels. Must be repeatable. */
 export type SignPaint = (c: CanvasRenderingContext2D, pw: number, ph: number) => void;
@@ -35,14 +36,14 @@ export interface WayKit {
 
 const PINK = 0xff5ca8,
   TEAL = 0x5ff2e0,
-  GUARD = 0xffd43b,
-  CREAM = 0xfff1c9,
-  DARK = 0x2b2540,
+  GUARD = 0xf2be37,
+  CREAM = 0xeee8d9,
+  DARK = 0x1b2529,
   RAIL = 0xf2c14e, // rail yellow: Mallow Bay Rail's and the port's plates
-  HIGHWAY = 0x2f7d4f, // the highways authority's green
+  HIGHWAY = 0x175e48, // the highways authority's green
   RANGER = 0x4a7a5a, // the ranger service's finger boards
   MINT = 0x2a9d8f, // St. Marigold's wayfinding
-  STEEL = 0x8f93a8,
+  STEEL = 0x828788,
   TIMBER = 0x8a6a48;
 const cube = box(),
   ball = sphere(8, 5),
@@ -297,7 +298,10 @@ function fingerLayout(text: string, w: number, h: number): Layout {
 const SHAFT = [0, -0.42, 0, 0.4],
   HEAD = [-0.3, 0.1, 0, 0.42, 0.3, 0.1];
 // The block arrow (board), pointing up in a unit box, y up.
-const BLOCK = [0, 0.5, 0.46, 0.02, 0.17, 0.02, 0.17, -0.5, -0.17, -0.5, -0.17, 0.02, -0.46, 0.02];
+const BLOCK = [
+  0, 0.5, 0.47, 0.03, 0.311, -0.123, 0.109, 0.085, 0.109, -0.5, -0.109, -0.5, -0.109, 0.085, -0.311,
+  -0.123, -0.47, 0.03,
+];
 
 /**
  * Lettering, each line centred on the picture and shrunk to fit `room` pixels: `each` draws one line at (0, 0) of a
@@ -450,32 +454,63 @@ function neonPaint(L: Layout, c1: number, c2: number, back: number): SignPaint {
   };
 }
 
-/** A sandwich board's face: cream, a block arrow in `accent` with an ink edge, hand-lettered ink under it. */
+/** Edge wear, water runs and flaked paint, printed once into each small atlas tile. */
+function weather(c: CanvasRenderingContext2D, w: number, h: number, seed: number) {
+  const r = rng(541 + seed + w * 21 + h);
+  c.save();
+  const fade = c.createLinearGradient(0, 0, w * 0.14, h);
+  fade.addColorStop(0, '#1d110a70');
+  fade.addColorStop(0.086, '#3b241019');
+  fade.addColorStop(0.52, '#fff3cb13');
+  fade.addColorStop(0.91, '#431c0f14');
+  fade.addColorStop(1, '#21181078');
+  c.fillStyle = fade;
+  c.fillRect(0, 0, w, h);
+  const scale = Math.max(1, Math.min(w, h) / 180);
+  for (let i = 0; i < 76; i++) {
+    const x = r() * w;
+    const drop = h * (0.02 + 0.45 * r() ** 3);
+    c.fillStyle = i % 3 ? '#482c1618' : '#f6ecc211';
+    c.fillRect(x, 0, scale * (0.48 + r()), drop);
+  }
+  for (let i = 0; i < 390; i++) {
+    const x = r() * w,
+      y = h * (i % 2 ? r() ** 3 : 1 - r() ** 3);
+    c.fillStyle = i % 5 === 0 ? '#fbfcf23d' : i % 4 === 0 ? '#723f2534' : '#17181137';
+    c.fillRect(x, y, scale * (0.47 + r() ** 3 * 3.2), scale * (0.37 + r() * 1.17));
+  }
+  c.restore();
+}
+
+/** Raised print on a replaceable street insert, secured at four corners. */
 function boardPaint(L: Layout, accent: number, seed: number): SignPaint {
   return (c, pw, ph) => {
-    const s = pw / L.w,
-      r = rng(seed);
+    const s = pw / L.w;
     c.fillStyle = css(CREAM);
     c.fillRect(-1, -1, pw + 2, ph + 2);
-    const e = Math.max(2, 0.012 * s);
-    c.strokeStyle = 'rgba(26,18,38,0.55)';
+    const e = Math.max(1, 0.008 * s);
+    const ink = css(mixc(accent, 0x4e3929, 0.17));
+    c.strokeStyle = ink;
     c.lineWidth = e;
-    c.strokeRect(e * 1.6, e * 1.6, pw - e * 3.2, ph - e * 3.2);
-    c.lineJoin = 'round';
-    c.save();
-    toArrow(c, L, s, 0.94);
-    c.rotate((r() - 0.5) * 0.05);
-    c.beginPath();
-    for (let i = 0; i < BLOCK.length; i += 2) c.lineTo(BLOCK[i], BLOCK[i + 1]);
-    c.closePath();
-    c.lineWidth = 0.05 / (L.ar * 0.94);
-    c.strokeStyle = css(INK);
-    c.stroke();
-    c.fillStyle = css(accent);
-    c.fill();
-    c.restore();
+    c.strokeRect(e * 3, e * 3, pw - e * 6, ph - e * 6);
+    c.fillStyle = ink;
+    const barBottom = (L.ay + L.ar * 0.5 + 0.016) * s;
+    if (L.lines.length) {
+      c.fillRect(e * 3, e * 3, pw - e * 6, barBottom - e * 3);
+      blockArrow(c, L, s, css(CREAM));
+    } else blockArrow(c, L, s, ink);
     c.fillStyle = css(DARK);
     letters(c, L, s, pw - 0.09 * s, (line, x, y) => c.fillText(line, x, y));
+    for (const x of [e * 5, pw - e * 5])
+      for (const y of [e * 5, ph - e * 5]) {
+        c.fillStyle = '#291e14ad';
+        c.beginPath();
+        c.arc(x, y, e * 1.2, 0, 7);
+        c.fill();
+        c.fillStyle = '#faf3de';
+        c.fillRect(x - 0.61 * e, y - 0.87 * e, 1.21 * e, 0.48 * e);
+      }
+    weather(c, pw, ph, seed);
   };
 }
 
@@ -517,6 +552,7 @@ function platePaint(
     letters(c, L, s, (L.tx === undefined ? L.w - 0.2 : L.w - L.ar - 0.3) * s, (line, x, y) =>
       c.fillText(line, x, y),
     );
+    weather(c, pw, ph, seed);
     if (!stencil) return;
     // Two bolts, and rust running down from one.
     const side = seed % 2 ? 1 : -1,
@@ -548,6 +584,7 @@ function fingerPaint(L: Layout, ground: number, fg: number): SignPaint {
     c.lineJoin = 'round';
     c.strokeRect(e * 1.6, e * 1.6, pw - e * 3.2, ph - e * 3.2);
     letters(c, L, s, pw - 0.16 * s, (line, x, y) => c.fillText(line, x, y));
+    weather(c, pw, ph, ground);
   };
 }
 /** `kit.art`, painted `res` times as fine as the sign atlas's own grain (small lettering read close up). */
@@ -573,7 +610,7 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
     pick = placeSeed(d);
   if (d.look === 'board') {
     // An A-frame: two leaves hinged at the top, each with the arrow as its own side reads it.
-    const accent = d.color ?? [0xe8457f, 0x12a594][pick % 2],
+    const accent = d.color ?? [0xb23a28, 0x10575b][pick % 2],
       W = 0.72,
       H = 1.12,
       lean = Math.atan2(0.2, H);
@@ -582,7 +619,17 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
         f(trs(0, 0, 0, 0, side * Math.PI, 0).mul(trs(0, H / 2 - 0.012, 0.105, -lean, 0, 0).mul(m)));
       const L = boardLayout(text, wayDir(to, rot + side * Math.PI), W - 0.1, H - 0.2);
       b.add(cube, DARK, leaf(trs(0, 0, 0, 0, 0, 0, W, H, 0.04)), 'box', 0.02);
-      kit.art(
+      for (const sx of [-1, 1]) {
+        b.add(cube, 0x575753, leaf(trs(sx * (W / 2 - 0.014), 0, 0.024, 0, 0, 0, 0.024, H, 0.017)));
+        b.add(
+          cube,
+          0x25241e,
+          leaf(trs(sx * (W / 2 - 0.052), 0.015 - H / 2, 0.001, 0, 0, 0, 0.1, 0.051, 0.079)),
+        );
+      }
+      fineArt(
+        kit,
+        2.5,
         ['board', L.dir, text, accent, pick % 3].join('|'),
         leaf(trs(0, 0.03, 0.03)),
         L.w,
@@ -602,7 +649,7 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
     // roadworks crew's (ink on yellow, on sandbagged feet); a dark one the highways authority's (white on green).
     const ground = d.color ?? HIGHWAY,
       pale = luma(ground) > 0.6,
-      fg = pale ? 0x1a1226 : 0xffffff,
+      fg = pale ? 0x20272b : CREAM,
       W = 1.8,
       H = 0.9,
       Y = 2.0;
@@ -724,7 +771,7 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
     // A stencilled steel plate standing off the wall (a fence, a container) on two bolts: `color` its ground.
     const ground = d.color ?? RAIL,
       k = luma(ground),
-      fg = k > 0.88 ? 0x8f61bd : k > 0.45 ? DARK : CREAM,
+      fg = k > 0.45 ? DARK : CREAM,
       L = wallLayout(text, dir, 0.1),
       cy = L.h / 2 - L.ar / 2 - 0.1;
     b.add(cube, ground, f(trs(0, cy, 0, 0, 0, 0, L.w + 0.03, L.h + 0.03, 0.03)), 'box', 0.018);
@@ -818,15 +865,36 @@ export function drawWaySign(d: Deco, kit: WayKit): void {
   );
 }
 
-const SLIPPERS = [0xff9ec4, 0xfff1d0, 0x8fd3ff],
-  GOWNS = [0x9db7f5, 0xf2a7c3, 0xb9e3c6];
+const SLIPPERS = [0xb86167, 0xc3ab85, 0x6a98ac],
+  GOWNS = [0x6b7d92, 0xa9686d, 0x819788];
 /**
  * The sleepwalkers' trail (`Deco` 'trail'): two or three slippers dropped mid-stride over about 1.5 x 1.5 m, toes the
  * way they walked (`rot`), with a pillow or a dressing gown now and then. The mix comes from the place.
  */
-export function drawTrail(b: Batch, d: Deco): void {
+export function drawTrail(b: Batch, d: Deco, level: Level, lv: number): void {
+  let cx = d.x,
+    cz = d.z;
+  const tx = Math.floor(cx / TILE),
+    tz = Math.floor(cz / TILE);
+  // An old clue is centred inside a crash barrier. Lay the same set down
+  // on the closest clear tile. Never edit the authored data or seed.
+  if (level.solidAt(tx, tz, 0, lv)) {
+    let nearest = Infinity;
+    for (let z = tz - 1; z <= tz + 1; z++)
+      for (let x = tx - 1; x <= tx + 1; x++) {
+        if (level.solidAt(x, z, 0, lv)) continue;
+        const px = (x + 0.5) * TILE,
+          pz = (z + 0.5) * TILE;
+        const gap = Math.hypot(px - d.x, pz - d.z);
+        if (gap < nearest) {
+          cx = px;
+          cz = pz;
+          nearest = gap;
+        }
+      }
+  }
   const r = rng(placeSeed(d, 7)),
-    at = (m: pc.Mat4) => trs(d.x, d.y, d.z, 0, d.rot ?? 0, 0).mul(m);
+    at = (m: pc.Mat4) => trs(cx, d.y, cz, 0, d.rot ?? 0, 0).mul(m);
   const n = r() < 0.45 ? 3 : 2,
     c0 = Math.floor(r() * 3),
     pillow = r() < 0.38,
@@ -838,53 +906,15 @@ export function drawTrail(b: Batch, d: Deco): void {
       x = (i % 2 ? 0.17 : -0.17) + (r() - 0.5) * 0.22,
       z = -0.45 + (i * 0.9) / (n - 1) + (r() - 0.5) * 0.2,
       s = at(trs(x, 0, z, 0, (r() - 0.5) * 1.1, 0));
-    b.add(
-      ball,
-      mixc(c, INK, 0.2),
-      s.clone().mul(trs(0, 0.022, 0, 0, 0, 0, 0.06, 0.024, 0.14)),
-      'smooth',
-      0.012,
-    );
-    b.add(ball, c, s.clone().mul(trs(0, 0.04, 0.06, 0, 0, 0, 0.066, 0.056, 0.08)), 'smooth', 0.012);
-    if ((c0 + i) % 2 === 0)
-      b.add(ball, 0xffffff, s.clone().mul(trs(0, 0.092, 0.085, 0, 0, 0, 0.026)), 'smooth', 0.008);
+    b.raw(make(mule(c, i % 2 ? 1 : -1, (c0 + i) % 2 === 0), undefined, s));
   }
   if (pillow) {
     const p = at(trs(0.42 + r() * 0.12, 0, (r() - 0.5) * 0.7, 0, r() * 3, 0));
-    b.add(cube, 0xf6f2ff, p.clone().mul(trs(0, 0.065, 0, 0, 0, 0, 0.5, 0.13, 0.32)), 'box', 0.016);
-    b.add(ball, 0xf6f2ff, p.clone().mul(trs(0, 0.105, 0, 0, 0, 0, 0.2, 0.06, 0.12)), 'none');
-    for (const sx of [-1, 1])
-      b.add(
-        cube,
-        0x9fc5f8,
-        p.clone().mul(trs(sx * 0.17, 0.066, 0, 0, 0, 0, 0.035, 0.134, 0.324)),
-        'none',
-      );
+    b.raw(make(discardedPillow(placeSeed(d, 2)), undefined, p));
   }
   if (gown) {
     const c = GOWNS[Math.floor(r() * 3)],
       g = at(trs(-0.45 - r() * 0.1, 0, (r() - 0.5) * 0.5, 0, (r() - 0.5) * 1.4, 0));
-    b.add(cube, c, g.clone().mul(trs(0, 0.02, 0, 0, 0, 0, 0.4, 0.04, 0.78)), 'box', 0.014);
-    for (const sx of [-1, 1])
-      b.add(
-        cube,
-        c,
-        g.clone().mul(trs(sx * 0.3, 0.015, 0.2, 0, sx * (0.7 + r() * 0.5), 0, 0.15, 0.03, 0.46)),
-        'box',
-        0.014,
-      );
-    // The collar, and the belt trailing off behind.
-    b.add(
-      cube,
-      mixc(c, 0xffffff, 0.55),
-      g.clone().mul(trs(0, 0.025, 0.33, 0, 0, 0, 0.22, 0.045, 0.1)),
-      'none',
-    );
-    b.add(
-      cube,
-      mixc(c, INK, 0.3),
-      g.clone().mul(trs(0.12, 0.024, -0.3, 0, 0.5 + r() * 0.6, 0, 0.05, 0.045, 0.62)),
-      'none',
-    );
+    b.raw(make(robe(c, 0.7 + r() * 0.5, 0.7 + r() * 0.5, 0.5 + r() * 0.6), undefined, g));
   }
 }

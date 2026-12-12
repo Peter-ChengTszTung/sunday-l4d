@@ -7,7 +7,8 @@
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { hash2 } from '../../shared/level';
-import { box, cylinder, sphere, trs } from './geo';
+import { box, cylinder, make, sphere, trs } from './geo';
+import { platformRoof } from './realism/platform-roof';
 import type { Batch } from './gfx';
 import type { Shell } from './areas';
 import type { Stock } from './realism/stock';
@@ -577,7 +578,7 @@ function trailerShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
 function craneShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
   const F = frameOf(b, sh, solid),
     { LEN, WID, y0, H, at, faces, panel, bar } = F;
-  const steel = sh.color2 ?? 0xf2c230,
+  const steel = 0xcf9132,
     all = [faces.left, faces.right, faces.front, faces.back];
   // ---- the mast: corner posts, and an X in every 2 m bay of every face.
   const bays = Math.max(1, Math.round(H / 2.1)),
@@ -627,6 +628,7 @@ function craneShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
     for (let u = -half + T; u < half - 0.1; u += T)
       panel(f, steel, u - 0.025, u + 0.025, H, H + 1.0, -0.03, 0.05);
   }
+  b.raw(make(platformRoof(LEN, WID), undefined, at(trs(0, ry - 0.12, 0))));
   b.add(cube, DK, at(trs(0, ry - 0.06, 0, 0, 0, 0, LEN + 0.3, 0.12, WID + 0.3)), 'none');
   b.add(cube, steel, at(trs(0, ry + 0.1, 0, 0, 0, 0, LEN + 0.2, 0.2, WID + 0.2)), 'box', 0.03);
   b.add(cyl, GREY, at(trs(0, ry + 0.45, 0, 0, 0, 0, 1.2, 0.5, 1.2)), 'smooth', 0.03);
@@ -659,7 +661,8 @@ function craneShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
     t: number,
     ink: Ink = 'none',
   ) => b.add(cube, steel, jb(span(x, y, z, x1, y1, z1, t)), ink, 0.02);
-  const z0 = -5,
+  // Keep the suspended weights outside the diagonal of the operator platform.
+  const z0 = -Math.hypot(LEN / 2, WID / 2) - 2.1,
     z1 = reach + 1;
   strut(0, yt, z0, 0, yt, z1, 0.16, 'box');
   for (const sx of [-1, 1]) strut(sx * 0.5, ya, z0, sx * 0.5, ya, z1, 0.14, 'box');
@@ -676,7 +679,13 @@ function craneShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
   b.add(cube, steel, jb(trs(0, yt + 1.1, 0, 0, 0, 0, 0.3, 2.2, 0.3)), 'box', 0.02);
   strut(0, yt + 2.2, 0, 0, yt + 0.1, reach * 0.55, 0.06);
   strut(0, yt + 2.2, 0, 0, yt + 0.1, z0 + 0.6, 0.06);
-  b.add(cube, GREY, jb(trs(0, ya - 0.5, z0 + 0.9, 0, 0, 0, 1.2, 1.2, 1.6)), 'box', 0.03);
+  for (let i = 0; i < 4; i++)
+    b.add(cube, 0x827e70, jb(trs(0, ya - 0.135 - i * 0.32, z0 + 0.9, 0, 0, 0, 1.21, 0.304, 1.56)));
+  for (const z of [0.37, 1.43]) {
+    for (const side of [-1, 1])
+      b.add(cube, steel, jb(trs(0.608 * side, ya - 0.691, z0 + z, 0, 0, 0, 0.065, 1.435, 0.137)));
+    b.add(cube, 0x383632, jb(trs(0, ya - 1.36, z0 + z, 0, 0, 0, 1.32, 0.117, 0.142)));
+  }
   const hy = 3.4; // the hook block's middle over the pit floor
   b.add(cube, DK, jb(trs(0, (ya + hy) / 2, reach, 0, 0, 0, 0.04, ya - hy, 0.04)), 'none');
   b.add(cube, steel, jb(trs(0, ya - 0.18, reach, 0, 0, 0, 0.6, 0.3, 0.5)), 'box', 0.02);
