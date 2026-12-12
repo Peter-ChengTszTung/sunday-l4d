@@ -148,6 +148,35 @@ export const finishes = /* glsl */ `
           slope+=vec2(0.,band*.261);
           metal=.0;coat=.61;rough=.38+.11*wear;
         }
+      #ifdef MATERIAL_SCENERY
+      }else if(tag==${M.display}.||tag==${M.imprint}.){
+        bool tube=tag==${M.display}.;
+        float cell=floor(vC.b*255.+.5);
+        vec2 band=vec2(mod(cell,8.),floor(cell/8.));
+        vec2 scale=vec2(tube?2.:1.,1.);
+        vec2 st=vC.rg;
+        vec4 grainPrint=texture2D(uAggregate,st*.79+vLot);
+        vec2 atlas=(band+.03125+st*(scale-.0625))*.125;
+        // Clamp the filter footprint within the guard band to prevent a
+        // neighbouring print bleeding across a package at grazing angles.
+        vec2 gx=clamp(dFdx(atlas),vec2(-.0031),vec2(.0031));
+        vec2 gy=clamp(dFdy(atlas),vec2(-.0031),vec2(.0031));
+        dye=textureGrad(uImprints,atlas,gx,gy).rgb;
+        if(tube){
+          float t=uTime+.56*vLot.y;
+          float row=st.y*112.;
+          float lines=cos(6.2832*row)*(1.-smoothstep(.13,.46,fwidth(row)));
+          float refresh=fract(.51*st.y-.27*t);
+          float drift=(1.-smoothstep(.0,.094,abs(refresh-.5)));
+          float edge=smoothstep(.07,.58,dot(st-.5,st-.5));
+          dye*=1.+.073*lines+.089*drift-.26*edge+.26*(grainPrint.b-.5);
+          metal=.19;coat=.422;strength=.073;rough=.236;emit=.877;dirt=0.;
+          if(cell==4.)dye=mix(dye,vec3(grainPrint.b),.065+.033*sin(t*11.));
+        }else{
+          dye*=1.+.22*(grit.b-.5)+.068*(grainPrint.b-.5);
+          rough=.594;strength=.23;dirt*=.57;
+        }
+      #endif
       }else if(tag==${M.marker}.){
         // Return a legible patch of light at a distance. The pulse lives on
         // the strip, no change to the surrounding diffuse response.

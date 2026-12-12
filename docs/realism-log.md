@@ -150,3 +150,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reviewed sequences at doors ch1/14, ch2/18, ch3/14 and ch4/12. The first capture exposed opaque balls of dust and a post in the falling panels. Replaced the former with advected, illuminated translucent plumes and tapered slivers and moved lamps in the swept area of either kind of opening onto the lintel. Re-inspected the schoolyard after the fix. The corridor in ch2 is still dark.
 - Type checking, the eight-map burst test, 249-entry model audit including 48 side-door combinations and chapter-one draw order passed. Full visibility regeneration remains deferred until the static build is settled.
 
+
+## 06:18 UTC · Shared printing and the intake desks
+
+- Built a 2048-pixel canvas press sheet for medical traces, ward lists, power schematics, ticket and till displays, the fictional game, illustrated CCTV views and printed forms. UV and cell coordinates ride in the existing paint bytes. Surface shading adds a moving scan band and filters down the screen details before they alias. These displays are environmental graphics and the CCTV is an illustration.
+- Replaced the two office desk families throughout the campaign with five two-detail assemblies. Screens, keyboard, phone with coiled lead, swivel chair, papers, cables, open filing drawers and housing stay within each physical footprint.
+- Reviewed desk-1 through desk-4 in Studio, including close inserts and reduced geometry. Corrected the duplicated sticky notes, inaccurate key legends, abrupt cable ends, live content and seating framing. Type checks, localisation and 254-model verification pass. Chapter-one matched captures render with the press sheet.
+

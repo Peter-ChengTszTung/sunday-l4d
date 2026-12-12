@@ -297,7 +297,7 @@ export function surfaceShader(
   void main(void){gl_FragColor=vec4(1.);}
 #else
   ${shadowCode}
-  ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;' : ''}
+  ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;\nuniform sampler2D uImprints;' : ''}
   varying vec3 vN;
   varying vec3 vW;
   varying vec3 vBind;

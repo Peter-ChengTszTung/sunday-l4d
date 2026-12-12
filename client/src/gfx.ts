@@ -1,5 +1,6 @@
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
+import { press } from './realism/press';
 import * as pc from 'playcanvas';
 import { BONES } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
@@ -862,6 +863,7 @@ export function setMateTorches(list: readonly MateTorch[]): void {
 
 // ----------------------------------------------------------------- entities
 /** Entity drawing `mesh` once per material (e.g. toon pass + ink hull). */
+let imprints: pc.Texture | undefined;
 export function meshEntity(
   mesh: pc.Mesh | pc.Mesh[],
   mats: pc.Material | pc.Material[],
@@ -870,6 +872,10 @@ export function meshEntity(
 ): pc.Entity {
   const e = new pc.Entity(name);
   const ms = Array.isArray(mats) ? mats : [mats];
+  if (!imprints && ms.includes(sceneryMat)) {
+    imprints = canvasTexture(press);
+    sceneryMat.setParameter('uImprints', imprints);
+  }
   const meshInstances = ms.map((m, i) => draw(Array.isArray(mesh) ? mesh[i] : mesh, m));
   e.addComponent('render', {
     meshInstances,

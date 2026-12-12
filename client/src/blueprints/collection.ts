@@ -6,8 +6,9 @@ import { dispatch, radio } from './dispatch';
 import { stores, bundles, tarpaulin } from './shelter';
 import { laundry, washer, washCart, washTable, washBasket, washingLine } from './laundry';
 
+import { desk, deskCases, office } from './office';
 export function setPiece(p: Placement) {
-  return laundry(p) || dispatch(p) || vendor(p);
+  return laundry(p) || office(p) || dispatch(p) || vendor(p);
 }
 export interface Exhibit {
   bp: SurfaceBlueprint;
@@ -28,6 +29,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...deskCases.map((id, i) =>
+    view(
+      desk(id),
+      [0x928e79, 0x747972, 0x887463, 0x8a8981, 0x6a5241][i],
+      id === 'compact' || id === 'clerk' ? 3.68 : 4.871,
+      0.595,
+      0.368,
+      0.316,
+    ),
+  ),
   ...[1, 2, 3, 4].flatMap((n) =>
     [true, false].map((aid) =>
       view(tarpaulin(n, aid), 0x878579, n * 2.117 + 0.317, 0.024, 0.225, 0.712),
