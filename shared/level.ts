@@ -794,7 +794,24 @@ export interface ChapterDef {
   bevel?: Uint8Array;
   /** Optional spline road centrelines for smooth curved Canvas2D ground rendering (client-only). */
   roadSplines?: RoadSpline[];
+  /** Optional Dual-Grid macro-road layers (5 rounded tile shapes, 0 width adapters, client-only Canvas2D). */
+  dualRoads?: DualRoadLayer[];
   theme: Theme;
+}
+export interface DualRoadLayer {
+  id: string;
+  lv: number;
+  /** Macro cell size in micro-tiles (e.g. 6 = 12 m). */
+  cellSize: number;
+  /** Origin of macro grid in micro-tiles. */
+  ox: number;
+  oz: number;
+  cols: number;
+  rows: number;
+  /** Row-major occupancy (0 = non-road, 1 = road asphalt). */
+  cells: readonly number[];
+  /** Sidewalk band width around the Dual-Grid road contour in micro-tiles (e.g. 1.5). */
+  sidewalkMargin: number;
 }
 export interface RoadSpline {
   id: string;
@@ -1157,6 +1174,7 @@ export class LevelBuilder {
   readonly facadeOverrides: FacadeOverride[] = [];
   readonly roadMarkings: RoadMarking[] = [];
   readonly roadSplines: RoadSpline[] = [];
+  readonly dualRoads: DualRoadLayer[] = [];
   /** Lazily allocated 45° bevel mask per node (only allocated if `bevel()` is called with a non-NONE kind). */
   private _bevel?: Uint8Array;
   spawns: Vec2[] = [];
@@ -2439,6 +2457,11 @@ export class LevelBuilder {
     this.roadSplines.push(s);
   }
 
+  /** Register a Dual-Grid macro-road layer for smooth 5-shape Canvas2D ground rendering (client-only). */
+  dualRoad(layer: DualRoadLayer): void {
+    this.dualRoads.push(layer);
+  }
+
   done(meta: {
     id: string;
     title: string;
@@ -2495,6 +2518,7 @@ export class LevelBuilder {
       ...(this.roadMarkings.length ? { roadMarkings: this.roadMarkings } : {}),
       ...(this._bevel ? { bevel: this._bevel } : {}),
       ...(this.roadSplines.length ? { roadSplines: this.roadSplines } : {}),
+      ...(this.dualRoads.length ? { dualRoads: this.dualRoads } : {}),
     };
   }
 }

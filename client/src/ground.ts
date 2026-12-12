@@ -3,7 +3,7 @@
 // curbs, lane dashes, sunken animated water and its banks.
 import * as pc from 'playcanvas';
 import { TILE, STOREY, CEIL_H } from '../../shared/constants';
-import { F, isIndoor, hash2, type PropType } from '../../shared/level';
+import { F, isIndoor, hash2, type DualRoadLayer, type PropType } from '../../shared/level';
 import { type Geo, box, make, trs } from './geo';
 import {
   Batch,
@@ -232,6 +232,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   const sideDoor = closedStoreys(ctx).door;
   const bevelArr = (def as { bevel?: Uint8Array }).bevel;
   const roadSplines = (def as { roadSplines?: readonly RoadSpline[] }).roadSplines;
+  const dualRoads = (def as { dualRoads?: readonly DualRoadLayer[] }).dualRoads;
   const bevelAt = (x: number, z: number, lv: number): number =>
     bevelArr && x >= 0 && z >= 0 && x < W && z < H ? bevelArr[lv * WH + z * W + x] : 0;
   // Precompute per-spline AABBs (tile coords) and a per-storey tile mask so chunks without splines pay zero cost,
@@ -310,6 +311,26 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
               dz = tz + 0.5 - sz;
             if (dx * dx + dz * dz <= r2) mask[tz * W + tx] = 1;
           }
+      }
+    }
+  }
+  const dualByLv: DualRoadLayer[][] = Array.from({ length: levels }, () => []);
+  if (dualRoads && dualRoads.length) {
+    for (const dr of dualRoads) {
+      if (dr.lv < 0 || dr.lv >= levels) continue;
+      dualByLv[dr.lv].push(dr);
+      let mask = splineMaskByLv[dr.lv];
+      if (!mask) mask = splineMaskByLv[dr.lv] = new Uint8Array(WH);
+      const S = dr.cellSize;
+      for (let r = 0; r < dr.rows; r++) {
+        for (let c = 0; c < dr.cols; c++) {
+          if (!dr.cells[r * dr.cols + c]) continue;
+          const x0 = Math.max(0, dr.ox + c * S);
+          const x1 = Math.min(W - 1, dr.ox + (c + 1) * S - 1);
+          const z0 = Math.max(0, dr.oz + r * S);
+          const z1 = Math.min(H - 1, dr.oz + (r + 1) * S - 1);
+          for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) mask[tz * W + tx] = 1;
+        }
       }
     }
   }
@@ -887,6 +908,292 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           traceOffset(pts, nrms, laneOff);
           g.stroke();
           g.setLineDash([]);
+        }
+        g.restore();
+        yield;
+      }
+    }
+    // Smooth Dual-Grid macro-road layers (5 C1-continuous tile shapes, 0 width adapters).
+    // Contour at pad = 0 sits flush on the macro-cell edge (sidewalk); pad = -sidewalkMargin insets to smooth asphalt!
+    const lvDuals = dualByLv[lv];
+    if (lvDuals.length) {
+      const fillDual = (
+        x: number,
+        z: number,
+        sz: number,
+        mask: number,
+        pad: number,
+        col: string,
+      ) => {
+        if (mask === 0) return;
+        const ra = Math.max(1, Math.min(sz - 1, sz * 0.5 + pad));
+        const rb = Math.max(1, Math.min(sz - 1, sz * 0.5 - pad));
+        g.fillStyle = col;
+        if (mask === 15) {
+          g.fillRect(x, z, sz, sz);
+          return;
+        }
+        // 1-corner outer quarter-circles
+        if (mask === 1) {
+          g.beginPath();
+          g.moveTo(x, z);
+          g.arc(x, z, ra, 0, Math.PI * 0.5);
+          g.closePath();
+          g.fill();
+          return;
+        }
+        if (mask === 2) {
+          g.beginPath();
+          g.moveTo(x + sz, z);
+          g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
+          g.closePath();
+          g.fill();
+          return;
+        }
+        if (mask === 4) {
+          g.beginPath();
+          g.moveTo(x + sz, z + sz);
+          g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
+          g.closePath();
+          g.fill();
+          return;
+        }
+        if (mask === 8) {
+          g.beginPath();
+          g.moveTo(x, z + sz);
+          g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
+          g.closePath();
+          g.fill();
+          return;
+        }
+        // 2-adjacent straight edges
+        if (mask === 3) {
+          g.fillRect(x, z, sz, ra);
+          return;
+        }
+        if (mask === 6) {
+          g.fillRect(x + sz - ra, z, ra, sz);
+          return;
+        }
+        if (mask === 12) {
+          g.fillRect(x, z + sz - ra, sz, ra);
+          return;
+        }
+        if (mask === 9) {
+          g.fillRect(x, z, ra, sz);
+          return;
+        }
+        // 2-opposite saddle (two opposite quarter-circles)
+        if (mask === 5) {
+          g.beginPath();
+          g.moveTo(x, z);
+          g.arc(x, z, ra, 0, Math.PI * 0.5);
+          g.closePath();
+          g.fill();
+          g.beginPath();
+          g.moveTo(x + sz, z + sz);
+          g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
+          g.closePath();
+          g.fill();
+          return;
+        }
+        if (mask === 10) {
+          g.beginPath();
+          g.moveTo(x + sz, z);
+          g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
+          g.closePath();
+          g.fill();
+          g.beginPath();
+          g.moveTo(x, z + sz);
+          g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
+          g.closePath();
+          g.fill();
+          return;
+        }
+        // 3-corner concave inner fillet (full square minus 1 quarter-circle at the empty corner)
+        g.beginPath();
+        if (mask === 14) {
+          g.moveTo(x + rb, z);
+          g.lineTo(x + sz, z);
+          g.lineTo(x + sz, z + sz);
+          g.lineTo(x, z + sz);
+          g.lineTo(x, z + rb);
+          g.arc(x, z, rb, Math.PI * 0.5, 0, true);
+        } else if (mask === 13) {
+          g.moveTo(x, z);
+          g.lineTo(x + sz - rb, z);
+          g.arc(x + sz, z, rb, Math.PI, Math.PI * 0.5, true);
+          g.lineTo(x + sz, z + sz);
+          g.lineTo(x, z + sz);
+        } else if (mask === 11) {
+          g.moveTo(x, z);
+          g.lineTo(x + sz, z);
+          g.lineTo(x + sz, z + sz - rb);
+          g.arc(x + sz, z + sz, rb, Math.PI * 1.5, Math.PI, true);
+          g.lineTo(x, z + sz);
+        } else if (mask === 7) {
+          g.moveTo(x, z);
+          g.lineTo(x + sz, z);
+          g.lineTo(x + sz, z + sz);
+          g.lineTo(x + rb, z + sz);
+          g.arc(x, z + sz, rb, 0, Math.PI * 1.5, true);
+        }
+        g.closePath();
+        g.fill();
+      };
+
+      const strokeDual = (
+        x: number,
+        z: number,
+        sz: number,
+        mask: number,
+        pad: number,
+        col: string,
+        lw: number,
+      ) => {
+        if (mask === 0 || mask === 15) return;
+        const ra = Math.max(1, Math.min(sz - 1, sz * 0.5 + pad));
+        const rb = Math.max(1, Math.min(sz - 1, sz * 0.5 - pad));
+        g.strokeStyle = col;
+        g.lineWidth = lw;
+        g.beginPath();
+        if (mask === 1) g.arc(x, z, ra, 0, Math.PI * 0.5);
+        else if (mask === 2) g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
+        else if (mask === 4) g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
+        else if (mask === 8) g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
+        else if (mask === 3) {
+          g.moveTo(x, z + ra);
+          g.lineTo(x + sz, z + ra);
+        } else if (mask === 6) {
+          g.moveTo(x + sz - ra, z);
+          g.lineTo(x + sz - ra, z + sz);
+        } else if (mask === 12) {
+          g.moveTo(x, z + sz - ra);
+          g.lineTo(x + sz, z + sz - ra);
+        } else if (mask === 9) {
+          g.moveTo(x + ra, z);
+          g.lineTo(x + ra, z + sz);
+        } else if (mask === 5) {
+          g.arc(x, z, ra, 0, Math.PI * 0.5);
+          g.moveTo(x + sz, z + sz - ra);
+          g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
+        } else if (mask === 10) {
+          g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
+          g.moveTo(x, z + sz - ra);
+          g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
+        } else if (mask === 14) g.arc(x, z, rb, 0, Math.PI * 0.5);
+        else if (mask === 13) g.arc(x + sz, z, rb, Math.PI * 0.5, Math.PI);
+        else if (mask === 11) g.arc(x + sz, z + sz, rb, Math.PI, Math.PI * 1.5);
+        else if (mask === 7) g.arc(x, z + sz, rb, Math.PI * 1.5, Math.PI * 2);
+        g.stroke();
+      };
+
+      for (const dr of lvDuals) {
+        const S = dr.cellSize;
+        const sz = S * PX;
+        const swPad = -Math.min(S * 0.35, Math.max(0.5, dr.sidewalkMargin)) * PX;
+        const cellAt = (r: number, c: number) =>
+          r >= 0 && r < dr.rows && c >= 0 && c < dr.cols && dr.cells[r * dr.cols + c] === 1 ? 1 : 0;
+        const dc0 = Math.max(-1, Math.floor((cx0 - dr.ox) / S - 1.5));
+        const dc1 = Math.min(dr.cols - 1, Math.ceil((cx1 - dr.ox) / S + 0.5));
+        const dr0 = Math.max(-1, Math.floor((cz0 - dr.oz) / S - 1.5));
+        const dr1 = Math.min(dr.rows - 1, Math.ceil((cz1 - dr.oz) / S + 0.5));
+        if (dc0 > dc1 || dr0 > dr1) continue;
+
+        g.save();
+        g.lineCap = 'butt';
+        g.lineJoin = 'round';
+        g.setLineDash([]);
+
+        const tiles: [number, number, number][] = [];
+        for (let r = dr0; r <= dr1; r++) {
+          for (let c = dc0; c <= dc1; c++) {
+            const mask =
+              (cellAt(r, c) ? 1 : 0) |
+              (cellAt(r, c + 1) ? 2 : 0) |
+              (cellAt(r + 1, c + 1) ? 4 : 0) |
+              (cellAt(r + 1, c) ? 8 : 0);
+            if (!mask) continue;
+            tiles.push([(dr.ox + (c + 0.5) * S) * PX, (dr.oz + (r + 0.5) * S) * PX, mask]);
+          }
+        }
+
+        const swCol = css(floorBase(F.SIDEWALK));
+        const curbCol = css(curbC(F.SIDEWALK));
+        const asCol = css(floorBase(F.ASPHALT));
+        // 1) Smooth Dual-Grid sidewalk band flush on macro-cell edge (pad = 0)
+        for (const [x, z, mask] of tiles) fillDual(x, z, sz, mask, 0, swCol);
+        for (const [x, z, mask] of tiles) strokeDual(x, z, sz, mask, 0, INKC + '0.32)', 2.2);
+        // 2) Raised curb lip slightly outside asphalt edge
+        for (const [x, z, mask] of tiles) fillDual(x, z, sz, mask, swPad + 5, curbCol);
+        // 3) Smooth curved asphalt roadbed + dark curb ink outline
+        for (const [x, z, mask] of tiles) fillDual(x, z, sz, mask, swPad, asCol);
+        for (const [x, z, mask] of tiles) strokeDual(x, z, sz, mask, swPad, INKC + '0.76)', 3.2);
+        // 4) Crisp white shoulder line inset from curb
+        for (const [x, z, mask] of tiles)
+          strokeDual(x, z, sz, mask, swPad - 6, 'rgba(244,240,228,0.62)', 2);
+        // 5) Subtle dashed centerline along 1-cell corridors & double-yellow along 2-cell avenues
+        g.setLineDash([PX * 0.75, PX * 0.75]);
+        g.strokeStyle = 'rgba(244,240,228,0.68)';
+        g.lineWidth = 2;
+        for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 1, dr1 + 1); r++) {
+          for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 1, dc1 + 1); c++) {
+            if (!cellAt(r, c)) continue;
+            const cx = (dr.ox + (c + 0.5) * S) * PX;
+            const cz = (dr.oz + (r + 0.5) * S) * PX;
+            const n = cellAt(r - 1, c),
+              s = cellAt(r + 1, c),
+              wN = cellAt(r, c - 1),
+              eN = cellAt(r, c + 1);
+            if (eN && !n && !s && !cellAt(r - 1, c + 1) && !cellAt(r + 1, c + 1)) {
+              g.beginPath();
+              g.moveTo(cx, cz);
+              g.lineTo(cx + sz, cz);
+              g.stroke();
+            }
+            if (s && !wN && !eN && !cellAt(r + 1, c - 1) && !cellAt(r + 1, c + 1)) {
+              g.beginPath();
+              g.moveTo(cx, cz);
+              g.lineTo(cx, cz + sz);
+              g.stroke();
+            }
+          }
+        }
+        g.setLineDash([]);
+        g.strokeStyle = 'rgba(244,201,93,0.85)';
+        g.lineWidth = 2.2;
+        for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 2, dr1); r++) {
+          for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 2, dc1); c++) {
+            if (cellAt(r, c) && cellAt(r, c + 1) && cellAt(r + 1, c) && cellAt(r + 1, c + 1)) {
+              const hAve =
+                !cellAt(r - 1, c) &&
+                !cellAt(r - 1, c + 1) &&
+                !cellAt(r + 2, c) &&
+                !cellAt(r + 2, c + 1);
+              const vAve =
+                !cellAt(r, c - 1) &&
+                !cellAt(r + 1, c - 1) &&
+                !cellAt(r, c + 2) &&
+                !cellAt(r + 1, c + 2);
+              const x0 = (dr.ox + (c + 0.5) * S) * PX;
+              const z0 = (dr.oz + (r + 0.5) * S) * PX;
+              if (hAve && !vAve) {
+                g.beginPath();
+                g.moveTo(x0, z0 + sz * 0.5 - 3);
+                g.lineTo(x0 + sz, z0 + sz * 0.5 - 3);
+                g.moveTo(x0, z0 + sz * 0.5 + 3);
+                g.lineTo(x0 + sz, z0 + sz * 0.5 + 3);
+                g.stroke();
+              } else if (vAve && !hAve) {
+                g.beginPath();
+                g.moveTo(x0 + sz * 0.5 - 3, z0);
+                g.lineTo(x0 + sz * 0.5 - 3, z0 + sz);
+                g.moveTo(x0 + sz * 0.5 + 3, z0);
+                g.lineTo(x0 + sz * 0.5 + 3, z0 + sz);
+                g.stroke();
+              }
+            }
+          }
         }
         g.restore();
         yield;

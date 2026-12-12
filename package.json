@@ -30,6 +30,7 @@
     "check:roads": "tsx scripts/check-roads.ts",
     "check:dsl": "tsx scripts/check-dsl.ts",
     "check:kit": "tsx scripts/check-kit.ts",
+    "check:dual": "tsx scripts/check-dual.ts",
     "check:dressing": "tsx scripts/check-dressing.ts",
     "check:rooms": "tsx scripts/check-rooms.ts",
     "check:sites": "tsx scripts/check-sites.ts",

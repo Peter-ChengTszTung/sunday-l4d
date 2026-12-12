@@ -22,6 +22,7 @@ import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/pref
 import { MapLayout } from '../../shared/layout';
 import { buildDslDemoChapter } from '../../shared/dsl';
 import { buildRoadKitDemoChapter } from '../../shared/road-kit';
+import { buildDualGridDemoChapter } from '../../shared/dual-grid';
 import { ROOM_KITS } from '../../shared/rooms';
 import { BLUEPRINTS } from '../src/blueprints';
 import { DRESSING_KITS } from '../src/dressing/index';
@@ -560,6 +561,12 @@ function loadDslDemo(themeIdx = 4): void {
 function loadKitDemo(themeIdx = 4): void {
   const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
   mountLevel(new Level(buildRoadKitDemoChapter(theme)));
+}
+
+/** Studio mode (`?dual=demo`): mounts the Open-Ground 12 m Macro-Grid + Dual-Grid City prototype. */
+function loadDualDemo(themeIdx = 4): void {
+  const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
+  mountLevel(new Level(buildDualGridDemoChapter(theme)));
 }
 
 /** Build a sample room + corridor dressed with a declarative DressingKit (`?dress=<kit>`). */
@@ -1110,6 +1117,7 @@ const roomParam = params.get('room');
 const siteParam = params.get('site');
 const dslParam = params.get('dsl');
 const kitParam = params.get('kit');
+const dualParam = params.get('dual');
 if (bpParam) {
   loadBlueprintStudio(
     bpParam,
@@ -1140,6 +1148,8 @@ if (bpParam) {
   loadDslDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else if (kitParam) {
   loadKitDemo(params.has('theme') ? Number(params.get('theme')) : 4);
+} else if (dualParam) {
+  loadDualDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else {
   load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
 }
