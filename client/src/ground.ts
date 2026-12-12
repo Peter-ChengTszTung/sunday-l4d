@@ -22,6 +22,7 @@ import {
 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import { surfaceShader } from './realism/lighting';
+import { waterFragment } from './realism/tide';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, ceilingUnder, wallCaps } from './areas';
@@ -34,7 +35,7 @@ const DPX = 128,
 /** Widest a decal atlas gets (pixels); its sprites are packed in rows. */
 const ATLAS_W = 1024;
 const FONT =
-  'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+  '"Arial Narrow", "Helvetica Neue", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
 const WATER_Y = -0.24;
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
@@ -43,7 +44,7 @@ const FLOOR_BASE: Record<number, number> = {
   [F.SIDEWALK]: 0x9a97bd,
   [F.GRASS]: 0x5aae7a,
   [F.INTERIOR]: 0x9d8fa5,
-  [F.SAFE]: 0xe6b67a,
+  [F.SAFE]: 0xb1afa0,
   [F.DIRT]: 0xa47e5e,
   [F.CONCRETE]: 0x8b8a9c,
   [F.TILES]: 0xc9d3dc,
@@ -119,29 +120,6 @@ const waterVS = /* glsl */ `
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection;
   varying vec3 vW; varying float vShore;
   void main(void) { vec4 w = matrix_model * vec4(aPosition, 1.0); vW = w.xyz; vShore = aColor.r; gl_Position = matrix_viewProjection * w; }`;
-const waterFS = /* glsl */ `
-  varying vec3 vW; varying float vShore;
-  uniform vec3 uTint; uniform vec3 uSkyTint; uniform vec3 uBandTint; uniform float uTime;
-  uniform vec3 uAmbHi; uniform vec3 uSunCol; uniform vec3 uLampWarm; uniform vec3 uLampCool; uniform sampler2D uLightMap; uniform vec2 uLightScale;
-  uniform vec3 uFogCol; uniform vec2 uFogRange; uniform vec3 view_position;
-  void main(void) {
-    vec2 p = vW.xz;
-    // Three crossing swells, quantised into flat bands that drift.
-    float w = sin(p.x * 0.9 + uTime * 0.7) + sin(p.y * 1.2 - uTime * 0.55) + sin((p.x + p.y) * 0.6 + uTime * 0.4);
-    float b = floor((w / 6.0 + 0.5) * 4.0) / 3.0;
-    vec3 c = mix(uTint * 0.72, uBandTint, clamp(b, 0.0, 1.0) * 0.55);
-    // Thin glints riding a fourth, warped wave.
-    float gl = sin(p.x * 2.3 - uTime * 0.9 + sin(p.y * 1.1 + uTime * 0.35) * 1.6) * sin(p.y * 0.7 + uTime * 0.2);
-    c = mix(c, uSkyTint * 0.6 + 0.5, step(0.93, gl) * 0.75);
-    // Foam line lapping at the banks.
-    c = mix(c, vec3(0.86, 0.94, 0.97), step(0.8 + 0.09 * sin(uTime * 1.3 + (p.x + p.y) * 1.7), vShore) * 0.7);
-    vec3 lm = texture2D(uLightMap, p * uLightScale).rgb;
-    vec3 light = uAmbHi + uSunCol * 0.9 + uLampWarm * step(0.3, lm.g) * 1.2 + uLampCool * step(0.3, lm.b);
-    c *= light;
-    float f = clamp((distance(vW, view_position) - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-    gl_FragColor = vec4(mix(c, uFogCol, f), 1.0);
-  }`;
-
 export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch): Ground {
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
@@ -150,24 +128,16 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
   // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
   const area = areaMap(def, closedStoreys(ctx).S);
-  const rainy = (theme.floors?.[F.ASPHALT] ?? 0x5a5d84) < 0x404060; // dark wet asphalt: more puddles
   let hasWater = false;
   for (let i = 0; i < WH && !hasWater; i++) hasWater = def.floor[i] === F.WATER;
-  const skyTint = rgb(theme.sky[0]);
 
   const waterMat = ctx.mat(
     new pc.ShaderMaterial({
       uniqueName: 'Water',
       attributes: { aPosition: pc.SEMANTIC_POSITION, aColor: pc.SEMANTIC_COLOR },
       vertexGLSL: waterVS,
-      fragmentGLSL: waterFS,
+      fragmentGLSL: waterFragment,
     }),
-  );
-  waterMat.setParameter('uTint', floorBase(F.WATER));
-  waterMat.setParameter('uSkyTint', skyTint);
-  waterMat.setParameter(
-    'uBandTint',
-    mix3(floorBase(F.WATER), mix3(rgb(theme.sky[1]), rgb(theme.fog), 0.5), 0.5),
   );
   waterMat.update();
   drawAs(DRAW.WATER, waterMat);
@@ -251,170 +221,20 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;
         g.fillStyle = css(mul(base, flatTone ? 0.985 + r * 0.03 : 0.96 + r * 0.08));
         g.fillRect(px, pz, PX, PX);
-        const H2 = PX / 2,
-          Q = PX / 4;
-        if (f === F.SIDEWALK && (def.id === 'ch6a' || ch6bPier)) {
-          // Chapter 6 timber boardwalk & damp pier planks (4 planks/tile; ch6b land sidewalks stay carnival pavers).
-          for (let j = 0; j < 4; j++) {
-            const k = hash2(x * 3 + (j % 2), z * 4 + j);
-            g.fillStyle = css(mul(base, 0.93 + hash2(x >> 1, z * 4 + j) * 0.15));
-            g.fillRect(px, pz + j * 8, PX, 8);
-            g.fillStyle = INKC + '0.24)';
-            hl(px, pz + j * 8, px + PX);
-            if ((x + j) % 2 === 0) vl(px + Math.floor(k * (PX - 2)), pz + j * 8, pz + j * 8 + 8);
-            g.fillStyle = INKC + '0.07)';
-            hl(px + k * 10, pz + j * 8 + 4, px + k * 10 + 12);
-          }
-        } else if (f === F.SIDEWALK) {
-          // Running-bond pavers, 1 m x 0.5 m, with hairline joints.
-          for (let j = 0; j < 4; j++)
-            for (let i = 0; i < 2; i++) {
-              const k = hash2(x * 2 + i + j * 31, z * 4 + j);
-              if (k < 0.3) {
-                g.fillStyle = css(mul(base, k < 0.15 ? 1.07 : 0.93));
-                g.fillRect(px + ((i * H2 + (j % 2) * Q) % PX), pz + j * 8, H2, 8);
-                if (j % 2 && i === 1) g.fillRect(px, pz + j * 8, Q, 8);
-              }
-            }
-          g.fillStyle = INKC + '0.24)';
-          for (let j = 0; j < 4; j++) {
-            hl(px, pz + j * 8, px + PX);
-            vl(px + (j % 2 ? Q : 0), pz + j * 8, pz + j * 8 + 8);
-            vl(px + (j % 2 ? Q : 0) + H2, pz + j * 8, pz + j * 8 + 8);
-          }
-        } else if (f === F.TILES) {
-          // 1 m tiles: pale grout, faint checker, the odd chipped one.
-          for (let j = 0; j < 2; j++)
-            for (let i = 0; i < 2; i++) {
-              const k = hash2(x * 2 + i, z * 2 + j);
-              g.fillStyle = css(mul(base, (x * 2 + i + z * 2 + j) % 2 ? 1.035 : 0.975));
-              g.fillRect(px + i * H2, pz + j * H2, H2, H2);
-              if (k < 0.06) {
-                g.fillStyle = css(mul(base, 0.86));
-                g.fillRect(px + i * H2 + 1, pz + j * H2 + 1, H2 - 1, H2 - 1);
-              }
-            }
-          g.fillStyle = INKC + '0.2)';
-          hl(px, pz, px + PX);
-          hl(px, pz + H2, px + PX);
-          vl(px, pz, pz + PX);
-          vl(px + H2, pz, pz + PX);
-          g.fillStyle = 'rgba(255,255,255,0.3)';
-          hl(px + 1, pz + 1, px + PX);
-          hl(px + 1, pz + H2 + 1, px + PX);
-        } else if (f === F.GRASS) {
-          g.fillStyle = css(mul(base, 0.96 + hash2(x >> 1, z >> 1) * 0.1));
+        const H2 = PX / 2;
+        // The streamed canvas carries large stains and authored markings.
+        // Fine, world-aligned joints and chipped aggregate are evaluated
+        // directly at the pixel in the surface shader.
+        if (f === F.ASPHALT && r > 0.93 && r < 0.95) {
+          g.save();
+          g.fillStyle = css(mul(base, 0.76));
+          g.translate(px + H2, pz + H2);
+          g.rotate((hash2(x + 16, z) - 0.5) * 0.14);
+          g.fillRect(-10, -8, 20, 14);
+          g.restore();
+        } else if (f === F.GRASS || f === F.DIRT) {
+          g.fillStyle = css(mul(base, 0.95 + hash2(x >> 1, z >> 1) * 0.09));
           g.fillRect(px, pz, PX, PX);
-          for (let i = 0; i < 7; i++) {
-            const a = hash2(x * 3 + i, z * 5 + i),
-              b = hash2(x + i * 7, z * 2 + i);
-            g.fillStyle = css(mul(base, i % 3 ? 1.22 : 0.8));
-            g.fillRect(px + a * (PX - 2), pz + b * (PX - 5), 1.5, 3 + (i % 3) * 1.5);
-          }
-          if (r < 0.1) {
-            g.fillStyle = r < 0.05 ? '#fff1c9' : '#ffb3d1';
-            g.fillRect(px + r * 200, pz + 9 + r * 90, 2, 2);
-          }
-        } else if (f === F.DIRT) {
-          for (let i = 0; i < 5; i++) {
-            const a = hash2(x * 5 + i, z * 3 + i),
-              b = hash2(x + i * 3, z * 7 + i);
-            g.fillStyle = css(mul(base, i % 2 ? 0.82 : 1.12));
-            g.beginPath();
-            g.ellipse(px + a * PX, pz + b * PX, 1 + (i % 3), 1 + (i % 2), a * 6, 0, 7);
-            g.fill();
-          }
-        } else if (f === F.WOOD) {
-          // Four planks per tile with staggered butt joints.
-          for (let j = 0; j < 4; j++) {
-            const k = hash2(x * 3 + (j % 2), z * 4 + j);
-            g.fillStyle = css(mul(base, 0.92 + hash2(x >> 1, z * 4 + j) * 0.16));
-            g.fillRect(px, pz + j * 8, PX, 8);
-            g.fillStyle = INKC + '0.26)';
-            hl(px, pz + j * 8, px + PX);
-            if ((x + j) % 2 === 0) vl(px + Math.floor(k * (PX - 2)), pz + j * 8, pz + j * 8 + 8);
-            g.fillStyle = INKC + '0.08)';
-            hl(px + k * 10, pz + j * 8 + 4, px + k * 10 + 12);
-          }
-        } else if (f === F.INTERIOR) {
-          // Lino: fine fleck and one seam per tile.
-          for (let i = 0; i < 9; i++) {
-            const a = hash2(x * 7 + i, z * 3 + i),
-              b = hash2(x + i * 5, z * 11 + i);
-            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.10)' : INKC + '0.10)';
-            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2);
-          }
-          g.fillStyle = INKC + '0.14)';
-          hl(px, pz, px + PX);
-          vl(px, pz, pz + PX);
-        } else if (f === F.CONCRETE && ch6bPavWell) {
-          // Nap Pavilion atrium well (ch6b): soft lavender-cream terrazzo matching the surrounding 'pavilion' aisles.
-          for (let i = 0; i < 8; i++) {
-            const a = hash2(x * 7 + i, z * 3 + i),
-              b = hash2(x + i * 5, z * 11 + i);
-            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.16)' : INKC + '0.09)';
-            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 2);
-          }
-          g.fillStyle = INKC + '0.13)';
-          hl(px, pz, px + PX);
-          vl(px, pz, pz + PX);
-        } else if (f === F.CONCRETE) {
-          for (let i = 0; i < 6; i++) {
-            const a = hash2(x * 7 + i, z * 3 + i),
-              b = hash2(x + i * 5, z * 11 + i);
-            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.08)' : INKC + '0.10)';
-            g.fillRect(px + a * (PX - 2), pz + b * (PX - 2), 2, 1);
-          }
-          g.fillStyle = INKC + '0.22)';
-          if (z % 2 === 0) hl(px, pz, px + PX);
-          if (x % 2 === 0) vl(px, pz, pz + PX);
-          if (r < 0.1) {
-            g.fillStyle = INKC + '0.10)';
-            g.beginPath();
-            g.ellipse(px + H2, pz + H2, 11 * s, 7 * s, r * 60, 0, 7);
-            g.fill();
-          }
-        } else if (f === F.SAFE) {
-          g.fillStyle = INKC + '0.2)';
-          hl(px, pz, px + PX);
-          hl(px, pz + H2, px + PX);
-          vl(px + (z % 2 ? Q : Q * 3), pz, pz + H2);
-          vl(px + (z % 2 ? Q * 3 : Q), pz + H2, pz + PX);
-        } else if (f === F.ASPHALT) {
-          for (let i = 0; i < 6; i++) {
-            const a = hash2(x * 7 + i, z * 3 + i),
-              b = hash2(x + i * 5, z * 11 + i);
-            g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : INKC + '0.16)';
-            g.fillRect(px + a * (PX - 1), pz + b * (PX - 1), 1, 1);
-          }
-          if (r < 0.07) {
-            g.strokeStyle = INKC + '0.4)';
-            g.lineWidth = 1;
-            g.beginPath();
-            g.moveTo(px + 5 * s, pz + 7 * s);
-            g.lineTo(px + 17 * s, pz + 16 * s);
-            g.lineTo(px + 13 * s, pz + 27 * s);
-            g.lineTo(px + 24 * s, pz + 38 * s);
-            g.moveTo(px + 17 * s, pz + 16 * s);
-            g.lineTo(px + 30 * s, pz + 12 * s);
-            g.stroke();
-          } else if (r > 0.985) {
-            // Manhole cover.
-            g.fillStyle = INKC + '0.5)';
-            g.beginPath();
-            g.arc(px + H2, pz + H2, 8, 0, 7);
-            g.fill();
-            g.fillStyle = css(mul(base, 1.25));
-            g.beginPath();
-            g.arc(px + H2, pz + H2, 6.5, 0, 7);
-            g.fill();
-            g.fillStyle = INKC + '0.4)';
-            hl(px + H2 - 5, pz + H2 - 2, px + H2 + 5);
-            hl(px + H2 - 5, pz + H2 + 2, px + H2 + 5);
-          } else if (r > 0.93 && r < 0.95) {
-            g.fillStyle = css(mul(base, 0.84));
-            g.fillRect(px + 4, pz + 6, 20, 14);
-          } // tar patch
         } else if (f === F.WATER) {
           g.fillStyle = css(mul(base, 0.5));
           g.fillRect(px, pz, PX, PX);
@@ -816,40 +636,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           px = x * PX,
           pz = z * PX;
         const outdoor = !isIndoor(f);
-        if (
-          outdoor &&
-          (f === F.ASPHALT || f === F.CONCRETE || f === F.DIRT || f === F.SIDEWALK) &&
-          r < (rainy ? 0.07 : 0.03) * (f === F.SIDEWALK ? 0.25 : 1)
-        ) {
-          // A shallow puddle: a thin dark rim, then flat bands of reflected sky getting lighter inwards, and a glint.
-          const cx = px + PX * (0.35 + q * 0.3),
-            cz = pz + PX * (0.35 + ((r * 4) % 0.3)),
-            rx = PX * (0.26 + q * 0.2),
-            rz = PX * (0.16 + q * 0.1),
-            rot = q * 6;
-          const blob = (k: number) => {
-            g.beginPath();
-            g.ellipse(cx, cz, rx * k, rz * k, rot, 0, 7);
-            g.ellipse(cx + rx * 0.5, cz + rz * 0.45, rx * 0.55 * k, rz * 0.65 * k, rot + 1, 0, 7);
-            g.fill();
-          };
-          const wet = mix3(floorBase(f), skyTint, 0.3);
-          g.fillStyle = 'rgba(14,10,40,0.3)';
-          blob(1.08);
-          g.fillStyle = css(mul(wet, 1.0));
-          blob(1);
-          g.fillStyle = css(mix3(wet, skyTint, 0.35));
-          blob(0.68);
-          g.fillStyle = css(mix3(mix3(wet, skyTint, 0.6), [1, 1, 1], 0.2));
-          g.beginPath();
-          g.ellipse(cx - rx * 0.1, cz - rz * 0.1, rx * 0.34, rz * 0.3, rot, 0, 7);
-          g.fill();
-          g.strokeStyle = 'rgba(255,255,255,0.75)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.ellipse(cx, cz, rx * 0.5, rz * 0.44, rot, 3.5, 4.6);
-          g.stroke();
-        } else if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.035 : 0.022)) {
+        if (f !== F.GRASS && f !== F.DIRT && q < (outdoor ? 0.035 : 0.022)) {
           // A dropped sheet of paper (or two).
           for (let i = 0; i < (r < 0.4 ? 2 : 1); i++) {
             g.save();
@@ -1426,16 +1213,19 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
                 py: 0,
                 k: 1,
                 draw: (g) => {
-                  g.font = `900 ${l.size}px ${FONT}`;
+                  g.font = `700 ${l.size * 0.66}px ${FONT}`;
                   g.textAlign = 'center';
                   g.textBaseline = 'middle';
                   const tw = g.measureText(text).width + 8;
-                  if (tw > w) g.scale(w / tw, w / tw);
-                  g.lineWidth = 5;
-                  g.strokeStyle = '#1a1226';
-                  g.lineJoin = 'round';
-                  g.strokeText(text, 0, 0);
-                  g.fillStyle = l.color;
+                  g.scale(Math.min(0.84, w / tw), 1);
+                  // White or amber site stencils, abraded by grit in the decal shader.
+                  const emergency = /SAFE ROOM|EXIT|LADDER|UP:|DOWN:|CLEAR|DANGER/.test(l.text);
+                  g.fillStyle = emergency ? '#e4b669' : '#ded8bd';
+                  g.globalAlpha = emergency ? 0.89 : 0.57;
+                  if (emergency) {
+                    g.fillRect(-tw * 0.5, -l.size * 0.53, tw, 0.76);
+                    g.fillRect(-tw * 0.5, l.size * 0.53, tw, 0.76);
+                  }
                   g.fillText(text, 0, 0);
                 },
               }),

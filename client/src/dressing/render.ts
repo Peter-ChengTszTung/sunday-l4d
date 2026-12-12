@@ -14,6 +14,8 @@ const DIRS: readonly [number, number][] = [
 ];
 
 export interface DressEmitter {
+  /** Optional procedural detailing pass. Return true when rendered. */
+  detail?: (item: DressItemDef, slots: Record<string, number>, y: number) => boolean;
   begin: (x: number, z: number, yaw: number) => void;
   prim: (
     kind: 'box' | 'cyl' | 'cone' | 'dome' | 'ball' | 'glow',
@@ -133,6 +135,7 @@ export function emitDressItem(
   primaryTint?: number,
 ): void {
   const slots = primaryTint !== undefined ? { ...kitSlots, primary: primaryTint } : kitSlots;
+  if (emitter.detail?.(item, slots, yOffset)) return;
   for (const p of item.parts) {
     const col = resolveDressColor(p.color, slots, item.slots);
     const [sx, sy, sz] = partDims(p);

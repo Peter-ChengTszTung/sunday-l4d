@@ -14,6 +14,7 @@ export function surfaceAtlas(
   lamps: readonly Vec2[],
   sun: readonly [number, number, number],
   rain: boolean,
+  spills: readonly [number, number, number][] = [],
 ) {
   const { WH, levels, look, wall, top } = stack;
   const width = w * cells * levels;
@@ -122,6 +123,26 @@ export function surfaceAtlas(
       const scale = 0.78 / Math.max(STOREY, Math.sqrt(near));
       cast(p.x, p.z, p.w, p.d, Math.min(1.85, height), 192, dx * scale, dz * scale);
     }
+  }
+  // Keep the highest indoor polish values for actual water. Half-metre
+  // texels store only its broad shape. Shader noise breaks up the meniscus.
+  for (const [x, y, z] of spills) {
+    const lv = Math.round(y / STOREY);
+    const cx = Math.floor((x * cells) / TILE),
+      cz = Math.floor((z * cells) / TILE);
+    if (lv < 0 || lv >= levels) continue;
+    for (let j = cz - 3; j <= cz + 3; j++)
+      for (let i = cx - 3; i <= cx + 3; i++) {
+        if (i < 0 || i >= w * cells || j < 0 || j >= h * cells) continue;
+        const dx = ((i + 0.5) * TILE) / cells - x,
+          dz = ((j + 0.5) * TILE) / cells - z;
+        const d = Math.min(
+          Math.hypot(dx * 0.89, dz * 1.4),
+          Math.hypot((dx - 0.36) * 1.1, (dz - 0.24) * 1.6) + 0.14,
+        );
+        const k = 2 * (j * width + lv * w * cells + i) + 1;
+        data[k] = Math.max(data[k], Math.min(255, Math.round(302 - 94 * d)));
+      }
   }
   return data;
 }

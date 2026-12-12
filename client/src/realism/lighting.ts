@@ -103,6 +103,8 @@ const wear = /* glsl */ `
     float tangentScale=inversesqrt(max(1.e-20,max(dot(du,du),dot(dv,dv))))*sign(dot(dpx,dpdx));
     vec2 brick=plane*vec2(3.52,9.4);
     vec2 aa=max(fwidth(brick),vec2(.001));
+    vec2 footprint=abs(dFdx(plane))+abs(dFdy(plane));
+    vec4 fibers=texture2D(uWeather,plane*vec2(.52,8.5)+vec2(0.,patina.r*.039));
     if(closeup>.5){
       base=desat(base,item*.27+actor*.13);
       float scratches=pow(sat(runoff.r*1.47-.32),6.);
@@ -130,15 +132,75 @@ const wear = /* glsl */ `
         if(paving>.5)base=stone*vec3(.89,.91,.95);
         if(lawn>.5)base=mix(base,vec3(.29,.32,.165),.4+.5*mottle);
         strength=1.23*road+.9*paving+1.31*lawn+.33*tile+.51*wood;
-        float wet=uClimate.z*lm.r*(road+.66*paving)*(.96-.55*paint);
+        // Damp can rise on the exposed timber decks too.
+        float wet=uClimate.z*lm.r*(road+.66*paving+.51*wood)*(.96-.39*paint);
         puddle=wet*smoothstep(.45,.57,mottle-.053*coarse);
+        float indoorSpill=smoothstep(.925,.959,finish.g+.26*(patina.g-.51)+.15*coarse)*(1.-lm.r);
+        puddle=max(puddle,indoorSpill);
         float polish=finish.g*(1.0-wet);
+        if(tile+paving+wood>.5){
+          vec2 scale=kind==2.?vec2(1.44,3.16):kind==7.?vec2(.417):kind==4.?vec2(1.667):wood>.5?vec2(.49,6.):vec2(3.125);
+          vec2 grid=plane*scale;
+          if(wood+paving>.5 && kind!=7.)grid.x+=mod(floor(grid.y),2.)*.5;
+          vec2 local=fract(grid)-.5;
+          float bond=hash21(floor(grid));
+          vec2 mm=(.5-abs(local))/scale;
+          vec2 halfJoint=vec2(.00225+.002*wood+.002*paving)+.0027*(grit.rg-.48);
+          vec2 spread=clamp(footprint*.60,.00065,.125);
+          vec2 grout=1.-smoothstep(halfJoint-spread,halfJoint+spread,mm);
+          vec2 rim=1.-smoothstep(halfJoint+.002-spread,halfJoint+.005+spread,mm);
+          vec2 fade=1.-smoothstep(.21,1.,footprint*scale);
+          rim*=fade;
+          grout*=fade*min(vec2(1.),2.1*halfJoint/spread);
+          float seam=max(grout.x,grout.y);
+          base*=1.+(bond-.5)*(.119+.18*wood)*fade.x*fade.y;
+          if(kind==8.||kind==5.){
+            float check=mod(floor(grid.x)+floor(grid.y),2.);
+            base=mix(base,vec3(.53,.54,.477),kind==5.?.46:.17);
+            base*=1.-check*(kind==5.?.089:.22)*min(fade.x,fade.y);
+          }
+          if(wood>.5){
+            base=mix(base,vec3(.456,.315,.215),.36);
+            base*=.97+.66*(fibers.r-.49)+.28*(fibers.a-.52);
+            slope.y+=(fibers.g-.52)*.46;
+          }
+          if(kind==7.)base*=.83;
+          base=mix(base,vec3(.18,.17,.148)+.135*grit.b,seam*.82);
+          slope-=sign(local)*max(vec2(0.),rim-grout*.53)*.46*min(vec2(1.),.012/spread);
+          strength+=.43*max(rim.x,rim.y);
+          polish*=1.-.72*seam;
+        }else if(road>.5){
+          // Binder, exposed stone and chipped thermoplastic markings.
+          float bare=smoothstep(.568,.692,grit.b*.56+fine.b*.28+stains.g*.16);
+          float flake=smoothstep(.418,.485,(.69-.15*patina.g)*(.8*grit.b+.2*patina.r));
+          base=mix(base,vec3(.20,.21,.212),paint*(.08+.76*flake+.44*bare));
+          base*=1.+.24*bare+.055*(fine.a-.5);
+          float cover=step(.984,hash21(floor(plane*.5)));
+          vec2 q=mod(plane,2.)-1.;
+          float r=length(q);
+          float lid=cover*(1.-smoothstep(.369,.39,r));
+          float ridge=1.-smoothstep(.003,.012,abs(mod(r,.067)-.034));
+          float bar=sin(110.*(q.x+q.y))*sin(110.*(q.x-q.y));
+          float detail=1.-smoothstep(.008,.042,footprint.y);
+          base=mix(base,vec3(.305,.28,.247)*(.70+detail*(.41*ridge+.1*bar)),lid);
+          strength+=.38*lid;
+          metal=lid*.53;
+        }
         base*=1.+age*(.64+strength*.58)-crack*(paving+road+.24*tile)*.83;
         base*=1.-wet*.22-puddle*.22;
         base=mix(base,base*.62+vec3(.054,.041,.021),abrasion*.48);
         rough=mix(.87,.39,polish)-.13*wet;
         rough=mix(rough,.22,puddle)+.22*(patina.a-.5);
         strength*=1.-.83*puddle;
+        if(wet>.14 && puddle>.09){
+          vec2 cells=plane*3.68;
+          float seed=hash21(floor(cells));
+          vec2 center=fract(cells)-.5+.24*(vec2(seed,fract(79.*seed))-.5);
+          float d=length(center);
+          float phase=fract(seed*1.715+uTime*(.87+seed*.31));
+          float ring=sin((d-.39*phase)*94.)*exp(-abs(d-.39*phase)*25.)*(1.-phase);
+          slope+=center/max(.026,d)*ring*puddle*(1.-smoothstep(.004,.018,footprint.y));
+        }
         ao=1.-.22*finish.r;
       }else if(uCeil>.5){
         base=desat(base,.55)*(.87+age*.55);
@@ -175,6 +237,29 @@ const wear = /* glsl */ `
           strength=.96;
           ao*=1.-.25*seam;
         }
+        if(tag==3.){
+          base=desat(base,.39);
+          vec2 panel=plane/vec2(1.99,1.41);
+          vec2 edge=.5-abs(fract(panel)-.5);
+          vec2 blur=clamp(footprint*.51,.001,.26);
+          vec2 line=(1.-smoothstep(.002-blur,.002+blur,edge))*min(vec2(1.),.004/blur);
+          float tie=distance(edge,vec2(.089,.104));
+          base*=1.-.36*max(line.x,line.y)-.34*(1.-smoothstep(.006,.014,tie));
+          strength=.91;
+        }
+        if(tag==7. || tag==8.){
+          vec2 grid=plane*(tag==7.?vec2(4.,8.):vec2(6.7,.01));
+          grid.x+=mod(floor(grid.y),2.)*.5;
+          vec2 m=fract(grid)-.5;
+          vec2 f=clamp(footprint*(tag==7.?vec2(2.,4.):vec2(3.35,.005)),vec2(.002),vec2(.6));
+          vec2 joint=(1.-smoothstep(.011-f,.011+f,.5-abs(m)))*min(vec2(1.),.023/f);
+          base*=.82+.24*hash21(floor(grid))+.08*patina.g;
+          float seam=max(joint.x,joint.y);
+          base=mix(base,vec3(.22,.24,.201),seam*.86);
+          slope-=sign(m)*joint*.56;
+          rough=(tag==7.?.32:.51)+seam*.22;
+          strength=.51;
+        }
         if(tag==5.||tag==6.){
           base*=.85+age*.67-patina.b*.43;
           strength=1.78;
@@ -206,6 +291,7 @@ export function surfaceShader(
   varying float vSurface;
   ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''}
   ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'}
+  uniform float uTime;
   uniform vec3 uSunDir;
   uniform vec3 uTorchPos;
   uniform vec3 uTorchDir;
@@ -340,7 +426,7 @@ export function surfaceShader(
     c+=torch*vec3(.98,.97,.86)*mix(uTorchK,max(uTorchK,.9),shadeArea);
     c=printFilm(c*uGrade);
     float mirror=isGround*min(.92,(puddle*.89+finish.g*(1.-uClimate.z*lm.r)*.33)*(.49+fifth(1.-nv)*.61))*(1.-air(vW));
-    gl_FragColor=vec4(fogged(c,vW),${decal ? 'paint.a' : '1.-mirror'});
+    gl_FragColor=vec4(fogged(c,vW),${decal ? 'paint.a*(1.-smoothstep(.48,.77,grit.b*.6+patina.r*.4)*.97)' : '1.-mirror'});
   }
 #endif
 `;

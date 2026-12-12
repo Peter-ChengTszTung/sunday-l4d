@@ -2,6 +2,7 @@
 // stable. All solid surfaces share the linear model in realism/lighting.
 import * as pc from 'playcanvas';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
+import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
 import { makeGrain, GRAIN_SIZE } from './realism/grain';
 import { fogSource as FOG, surfaceShader } from './realism/lighting';
@@ -505,6 +506,7 @@ ceilMat.setParameter('uCeil', 1);
 ceilMat.update();
 drawAs(DRAW.CEIL, ceilMat);
 /** Shared flat (unlit, fogged) vertex-colour material and the double-sided ink used for beam strokes. */
+export const cityMat = drawAs(DRAW.PANE, cityMaterial());
 export const flatMat = drawAs(DRAW.PANE, makeUnlit({}));
 export const inkLineMat = drawAs(DRAW.LINE, makeUnlit({ color: INK, cull: 'none' }));
 /** Back-face ink for hulls whose geometry is already inflated. */

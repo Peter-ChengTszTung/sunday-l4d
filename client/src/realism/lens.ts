@@ -3,6 +3,7 @@
 // UI and the separate first-person camera are composited after the world.
 import * as pc from 'playcanvas';
 import { shadows } from '../gfx';
+import { tide } from './tide';
 
 const vertex = /* glsl */ `
 attribute vec2 aPosition;
@@ -40,6 +41,7 @@ float rand(vec2 v){return fract(52.982*(fract(dot(v,vec2(.06711,.00583715)))));}
 const indirect = /* glsl */ `
 ${inputs}
 uniform highp sampler2D uWeather;
+${tide}
 vec3 ssr(vec3 p,vec3 n,float jitter){
   vec3 d=reflect(normalize(p),n);
   float spacing=.095-.035*p.z;
@@ -106,6 +108,7 @@ void main(void){
     vec2 w=(eyeWorld*vec4(p,1.)).xz;
     vec2 ripples=textureLod(uWeather,w*vec2(.68,1.4),max(0.,log2(-p.z)-1.)).ra-.5;
     vec3 bumped=normalize(vec3(ripples.x*.072,1.,ripples.y*.145));
+    if(wet>.94)bumped=tideNormal(w,max(0.,log2(-p.z)-1.));
     n=transpose(mat3(eyeWorld))*bumped;
     reflection=ssr(p,n,jitter);
   }

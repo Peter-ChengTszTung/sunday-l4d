@@ -175,9 +175,8 @@ export function buildDressing(
   let triCount = 0; // running total, for the per-category split in `stats`
 
   // ---------------------------------------------------------------- emitter
-  const chunkGeo = new Map<number, { s: Geo; h: Geo; x: number; z: number }>();
-  let S: Geo = newGeo(),
-    HULL: Geo = newGeo();
+  const chunkGeo = new Map<number, { s: Geo; x: number; z: number }>();
+  let S: Geo = newGeo();
   const glow = newGeo();
   let ox = 0,
     oy = 0,
@@ -245,11 +244,10 @@ export function buildDressing(
       k = cz * 1000 + cx;
     let c = chunkGeo.get(k);
     if (!c) {
-      c = { s: newGeo(), h: newGeo(), x, z };
+      c = { s: newGeo(), x, z };
       chunkGeo.set(k, c);
     }
     S = c.s;
-    HULL = c.h;
     ox = x;
     oy = y;
     oz = z;
@@ -263,10 +261,6 @@ export function buildDressing(
   const pick = <V>(r: number, a: readonly V[]): V =>
     a[Math.min(a.length - 1, Math.floor(r * a.length))];
 
-  /** Tops of the parts built so far for the item being placed (reset when the placement changes), for `prim`. */
-  const itemTops: { y: number; x0: number; x1: number; z0: number; z1: number }[] = [];
-  let itemKey = '';
-  /** One primitive in item space. `o`: 0 = no ink, 1 = box hull, 2 = smooth hull. */
   function prim(
     tp: Tpl,
     color: number,
@@ -326,22 +320,6 @@ export function buildDressing(
     const cr = ((color >> 16) & 255) / 255,
       cg = ((color >> 8) & 255) / 255,
       cb = (color & 255) / 255;
-    const hull = o && into === S ? HULL : null,
-      hb = hull ? hull.pos.length / 3 : 0;
-    const t = Math.max(0.007, Math.min(0.02, Math.min(sx * tp.ex, sy * tp.ey, sz * tp.ez) * 0.22));
-    const kx = 1 + t / (sx * tp.ex),
-      ky = 1 + t / (sy * tp.ey),
-      kz = 1 + t / (sz * tp.ez);
-    const key = `${ox},${oy},${oz},${ca}`;
-    if (key !== itemKey) {
-      itemKey = key;
-      itemTops.length = 0;
-    }
-    let topY = -Infinity,
-      bx0 = Infinity,
-      bx1 = -Infinity,
-      bz0 = Infinity,
-      bz1 = -Infinity;
     for (let i = 0; i < n; i++) {
       const px = P[i * 3] * sx,
         py = P[i * 3 + 1] * sy,
@@ -362,52 +340,9 @@ export function buildDressing(
       into.pos.push(wx, wy, wz);
       into.nor.push(nx, ny, nz);
       into.col.push(cr, cg, cb);
-      topY = Math.max(topY, wy);
-      bx0 = Math.min(bx0, wx);
-      bx1 = Math.max(bx1, wx);
-      bz0 = Math.min(bz0, wz);
-      bz1 = Math.max(bz1, wz);
-      if (hull) {
-        let qx2: number, qy2: number, qz2: number;
-        if (o === 1) {
-          const hx = px * kx,
-            hy = py * ky,
-            hz = pz * kz;
-          qx2 = a00 * hx + a01 * hy + a02 * hz + tx;
-          qy2 = m10 * hx + m11 * hy + m12 * hz + ty;
-          qz2 = a20 * hx + a21 * hy + a22 * hz + tz;
-        } else {
-          qx2 = wx + nx * t;
-          qy2 = wy + ny * t;
-          qz2 = wz + nz * t;
-        }
-        // An outline's underside that lands within a centimetre of what the part stands on (a floor, or the top
-        // of a part of the same item under it: a bottle on its cooler) flickers with it, a dark ring round the
-        // part: sink it 1.5 cm into that surface. Its sides still draw the ring.
-        if (qy2 < wy) {
-          const fy = Math.round(qy2 / STOREY) * STOREY;
-          if (Math.abs(qy2 - fy) < 0.012) qy2 = fy - 0.015;
-          else
-            for (const u of itemTops)
-              if (
-                Math.abs(qy2 - u.y) < 0.012 &&
-                qx2 > u.x0 - 0.05 &&
-                qx2 < u.x1 + 0.05 &&
-                qz2 > u.z0 - 0.05 &&
-                qz2 < u.z1 + 0.05
-              ) {
-                qy2 = u.y - 0.015;
-                break;
-              }
-        }
-        hull.pos.push(qx2, qy2, qz2);
-        hull.nor.push(nx, ny, nz);
-      }
     }
     for (let i = 0; i < I.length; i++) into.idx.push(base + I[i]);
-    if (into === S) itemTops.push({ y: topY, x0: bx0, x1: bx1, z0: bz0, z1: bz1 });
-    triCount += (I.length / 3) * (hull ? 2 : 1);
-    if (hull) for (let i = 0; i < I.length; i++) hull.idx.push(hb + I[i]);
+    triCount += I.length / 3;
   }
   // Shorthands. All take the centre of the primitive except D (dome), which takes its base.
   const B = (
@@ -3811,6 +3746,22 @@ export function buildDressing(
         isPlainWallFace: (wx, wz, di, nf) => faceKind(wx, wz, di, nf) === PLAIN,
         roomTop,
         emitter: {
+          detail: (item) => {
+            if (veto) return true;
+            if (item.id === 'wet_puddle') {
+              (ctx.spills ??= []).push([ox, oy, oz]);
+              return true;
+            }
+            if (item.id === 'floor_grate') {
+              B(0x514f47, 0, 0.009, 0, 0.528, 0.018, 0.64, 0);
+              B(0x191b18, 0, 0.019, 0, 0.492, 0.004, 0.61, 0);
+              for (let i = -7; i <= 7; i++)
+                B(i % 3 ? 0x726f62 : 0x858476, 0, 0.023, i * 0.04, 0.499, 0.012, 0.014, 0);
+              for (const u of [-0.171, 0, 0.171]) B(0x414038, u, 0.021, 0, 0.016, 0.009, 0.615, 0);
+              return true;
+            }
+            return false;
+          },
           begin: (x, z, yaw) => {
             kitTriStart = triCount;
             begin(x, z, yaw);
@@ -5955,7 +5906,7 @@ export function buildDressing(
   stats.trisWall = triCount - stats.trisItems - stats.trisScatter;
   // ---------------------------------------------------------------- handoff
   for (const c of chunkGeo.values()) {
-    batchFor(c.x, c.z).raw(c.s, c.h);
+    batchFor(c.x, c.z).raw(c.s);
   }
   if (glow.idx.length) glows.push(glow);
   stats.tris = triCount;

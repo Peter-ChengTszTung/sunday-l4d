@@ -25,6 +25,8 @@ export interface Ctx {
   theme: Theme;
   /** 1 at night, falling to 0 under a bright dawn sky: scales lit windows, neon, glows and lamp light. */ night: number;
   root: pc.Entity;
+  /** Water spills from dressing items. World metres, projected into the polish atlas. */
+  spills?: V3[];
   /** Textures to destroy with the world. */ textures: pc.Texture[];
   /** Uploads `g` and remembers the mesh so `dispose()` can free it. */
   mesh(g: Geo): pc.Mesh;

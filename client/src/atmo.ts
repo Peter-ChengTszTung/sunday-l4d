@@ -234,7 +234,13 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
           for (let i = 0; i < LM; i++) {
             const k = (z * LM + j) * w + x * LM + i;
             sky[k] = v;
-            directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = f;
+            const deck =
+              f === F.SIDEWALK &&
+              (def.id === 'ch6a' ||
+                (def.id === 'ch6b' && lv === 1 && def.floor[z * W + x] === F.WATER));
+            directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = deck
+              ? F.WOOD
+              : f;
             open[k] = 1;
           }
       }
@@ -972,6 +978,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         ctx.def.lamps,
         sunDir,
         !!RAINY[ctx.def.id],
+        ctx.spills,
       ),
     ],
   });

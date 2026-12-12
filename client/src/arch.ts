@@ -1,6 +1,6 @@
 // Architecture: wall faces (interior trim, exterior shopfronts, windows,
 // cornices), door frames at floor changes, and ceilings. Built per chunk as
-// three merged meshes (toon, flat/unlit, ink strokes) plus one ceiling mesh.
+// merged solids, fronts with virtual interiors, and a ceiling mesh.
 //
 // Storeys: a wall column shows a face wherever the space beside it is open at that height, so each
 // (cell, direction) yields a list of `Piece`s: one per storey band, with outdoor bands that have
@@ -10,9 +10,10 @@
 // can be looked down on, and a roof over rooms with nothing built on them.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
-import { toonMat, ceilMat, flatMat, canvasTexture, rgb, type V3 } from './gfx';
+import { toonMat, cityMat, ceilMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import type { Geo } from './geo';
+import { facade, streetPrints, PRINT, SHOPS } from './realism/city';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
 import {
@@ -654,6 +655,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
   const roofY = (nd: number): number =>
     ((nd / WH) | 0) * STOREY + (ceilH(nd) < CEIL_H ? ceilH(nd) : CEIL_H) + ROOF_T;
 
+  const fronts = canvasTexture(streetPrints);
+  ctx.textures.push(fronts);
   const ceilTex = canvasTexture(ceilingTexture, true, true);
   ctx.textures.push(ceilTex);
 
@@ -708,6 +711,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               y1: number,
               o = 0,
               c2: V3 = c,
+              finish = 0,
             ) => {
               if (y1 <= cut) return;
               if (y0 < cut) {
@@ -721,31 +725,46 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 [...P(u1, y0, o), ...P(u0, y0, o), ...P(u0, y1, o), ...P(u1, y1, o)],
                 c2,
               );
-              if (y1 - y0 > 0.28 && u1 - u0 > 1.5) {
+              if (finish || (y1 - y0 > 0.28 && u1 - u0 > 1.5)) {
                 const tags = (walls.finish ??= []);
                 const end = walls.pos.length / 3;
-                const style = piece.indoor
-                  ? 1
-                  : kind === WALL.ROCK
-                    ? 5
-                    : kind === WALL.HEDGE
-                      ? 6
-                      : kind === WALL.BUILDING
-                        ? 2
-                        : 3;
+                const style =
+                  finish ||
+                  (piece.indoor
+                    ? 1
+                    : kind === WALL.ROCK
+                      ? 5
+                      : kind === WALL.HEDGE
+                        ? 6
+                        : kind === WALL.BUILDING
+                          ? 2
+                          : 3);
                 for (let k = end - 4; k < end; k++) tags[k] = style;
               }
             };
-            const lit = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => {
-              if (y1 > cut) {
-                y0 = Math.max(y0, cut);
-                quad(flat, c, null, [
-                  ...P(u1, y0, o),
-                  ...P(u0, y0, o),
-                  ...P(u0, y1, o),
-                  ...P(u1, y1, o),
-                ]);
-              }
+            const place = facade(flat, n, P, cut);
+            const pane = (
+              c: V3,
+              u0: number,
+              u1: number,
+              y0: number,
+              y1: number,
+              retail = false,
+            ) => {
+              if (y0 < cut) return;
+              const frame = rgb(0x424641);
+              rect(rgb(0x151a1d), u0 - 0.055, u1 + 0.055, y0 - 0.066, y1 + 0.065, 0.025);
+              rect(frame, u0 - 0.036, u1 + 0.036, y0 - 0.031, y1 + 0.034, 0.034);
+              place(
+                retail ? PRINT.shop : PRINT.apartment,
+                u0,
+                u1,
+                y0,
+                y1,
+                0.043,
+                c,
+                hash2(x * 61 + Math.round(y0 * 11) + di * 179, z * 73 + Math.round(u0 * 13)),
+              );
             };
             const lbox = (
               c: V3,
@@ -812,80 +831,116 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             }
 
             if (piece.indoor) {
-              // ---- interior: skirting, darker dado with panel seams, rail, wall, shadowed crown. A named area (areas.ts)
-              // brings its own colours: a wainscot, a rail (hazard-striped in a plant), a signage strip.
               const rn = Math.round(yb / STOREY) * WH + (z + dz) * W + x + dx,
                 st = AREA_STYLES[area[rn]];
-              const c = roomColor(rn),
-                safe = nf === F.SAFE;
-              const lo = st.wallLo !== undefined ? rgb(st.wallLo) : null;
-              const trim =
-                  st.rail !== undefined ? rgb(st.rail) : safe ? rgb(0xfff1c9) : mix3(c, WHITE, 0.5),
-                skirt = mul(mix3(lo ?? c, rgb(0x2a2440), 0.6), 0.9);
-              // Under a low wall (a flatcar's side, a hut) the bands close up: the rail becomes the wall's cap.
-              const hd = Math.min(1.1, h - 0.16),
-                ht = Math.min(1.26, h),
-                crownY = h - ht > 0.9 ? h - 0.4 : h;
-              lbox(skirt, -1, 1, 0, 0.2, 0, 0.045);
-              if (lo) rect(mul(lo, 0.86), -1, 1, 0.2, hd, 0, lo);
-              else rect(mul(c, 0.66), -1, 1, 0.2, hd, 0, mul(c, 0.74));
-              rect(trim, -1, 1, hd, ht);
+              const safe = nf === F.SAFE,
+                raw = roomColor(rn);
+              const tile =
+                safe ||
+                nf === F.TILES ||
+                st.name === 'laundry' ||
+                st.name === 'diner' ||
+                st.name === 'fish market';
+              const industrial = !!(st.hazard || st.ceil === 'concrete' || st.ceil === 'dark');
+              const c = mix3(
+                raw,
+                rgb(industrial ? 0x928d82 : safe ? 0xcfccbb : 0xbab8aa),
+                industrial ? 0.48 : 0.63,
+              );
+              const lower =
+                st.wallLo !== undefined
+                  ? mix3(rgb(st.wallLo), rgb(0x565c55), 0.47)
+                  : safe
+                    ? rgb(0x516664)
+                    : mul(c, 0.67);
+              const trim = st.hazard
+                ? rgb(0xac8940)
+                : st.rail
+                  ? mix3(rgb(st.rail), rgb(0x41463e), 0.62)
+                  : mul(lower, 0.68);
+              const hd = Math.min(1.04, h - 0.12);
+              const ht = Math.min(h, hd + 0.082);
+              const panel = tile ? 7 : nf === F.WOOD ? 8 : industrial ? 3 : 1;
+              const r = hash2(x * 91 + di * 113 + Math.round(yb), z * 41 + 67);
+              const q = hash2(x * 11 + di * 41, z * 67 + 23);
+              // Layered skirting, glazed dado or T&G boards, impact rail.
+              lbox(mul(lower, 0.5), -1, 1, 0, Math.min(0.123, h), 0, 0.031);
+              if (hd > 0.119) rect(mul(lower, 0.71), -1, 1, 0.116, hd, 0, lower, panel);
+              lbox(trim, -1, 1, hd, ht, 0, 0.024);
+              rect(mul(trim, 0.48), -1, 1, hd, hd + 0.013, 0.027);
               if (st.hazard)
-                for (let u = -0.95; u < 1; u += 0.5)
-                  rect(rgb(0x2a2440), u, u + 0.22, hd + 0.015, ht - 0.015, 0.012);
-              if (h > ht) rect(mul(c, 0.9), -1, 1, ht, crownY, 0, c);
-              if (crownY < h) rect(mul(c, 0.7), -1, 1, crownY, h);
-              // A midnight-blue frieze with gold stars marks the safe rooms.
-              // Keep its top level across tile boundaries and clear of the
-              // header on doors. The little facets share the wall batch.
-              if (safe && !plain && st.strip === undefined && crownY >= 3.6 && cut < 2.76) {
-                const night = rgb(0x29315d),
-                  gold = rgb(0xffce68),
-                  pearl = rgb(0xfff3d4);
-                rect(mul(c, 0.69), -1, 1, 2.76, 3.56, 0.006);
-                rect(gold, -1, 1, 2.82, 3.52, 0.012);
-                rect(night, -1, 1, 2.87, 3.47, 0.018, rgb(0x495890));
-                for (const sign of [-1, 1]) {
-                  rect(gold, sign < 0 ? -1 : 0.27, sign < 0 ? -0.27 : 1, 3.15, 3.19, 0.024);
-                  rect(
-                    mul(night, 0.65),
-                    sign < 0 ? -1 : 0.27,
-                    sign < 0 ? -0.27 : 1,
-                    3.1,
-                    3.14,
-                    0.024,
-                  );
-                }
-                const star = (u: number, y: number, r: number, o: number, color: V3) =>
-                  quad(walls, color, n, [
-                    ...P(u + r, y, o),
-                    ...P(u, y - r, o),
-                    ...P(u - r, y, o),
-                    ...P(u, y + r, o),
+                for (let u = -0.95; u < 1; u += 0.48)
+                  quad(walls, rgb(0x222424), n, [
+                    ...P(u + 0.16, hd, 0.032),
+                    ...P(u, hd, 0.032),
+                    ...P(u + 0.074, ht, 0.032),
+                    ...P(u + 0.234, ht, 0.032),
                   ]);
-                star(0, 3.17, 0.244, 0.026, gold);
-                star(0, 3.17, 0.134, 0.032, pearl);
-                star(-0.54, 3.31, 0.063, 0.026, pearl);
-                star(0.54, 3.01, 0.063, 0.026, pearl);
-                // Routed panels below the handrail.
-                if (!cut && !st.hazard) {
-                  rect(mul(c, 0.44), -0.91, 0.91, 0.29, 1.02, 0.006);
-                  rect(mul(c, 0.76), -0.86, 0.86, 0.33, 0.96, 0.012, mul(c, 0.6));
-                  rect(mul(c, 0.9), -0.91, 0.91, 0.27, 0.3, 0.012);
+              if (h > ht) rect(c, -1, 1, ht, h, 0, mul(c, 0.78), industrial ? 3 : 1);
+              if (plain || h < 2.4) continue;
+              if (st.strip !== undefined && h > 3.43)
+                rect(mix3(rgb(st.strip), c, 0.34), -1, 1, 2.37, 2.49, 0.012);
+              if (h >= 3.1) {
+                const serviceY = h - (industrial ? 0.58 : 0.263);
+                // Surface-mounted trunking and a narrow raceway below it.
+                lbox(
+                  rgb(industrial ? 0x575754 : 0x908d82),
+                  -1,
+                  1,
+                  serviceY,
+                  serviceY + 0.094,
+                  0,
+                  0.088,
+                );
+                rect(rgb(0x444842), -1, 1, serviceY - 0.027, serviceY, 0.003);
+                if (industrial || safe)
+                  lbox(rgb(0x514539), -1, 1, serviceY - 0.135, serviceY - 0.095, 0.009, 0.047);
+                if (q < 0.66)
+                  lbox(rgb(0x4e5047), -0.73, -0.692, serviceY - 0.012, serviceY + 0.105, 0, 0.096);
+                if (industrial && r < 0.29) {
+                  lbox(rgb(0x55514b), 0.756, 0.895, 0.009, serviceY, 0.002, 0.115);
+                  for (let i = 0.19; i < serviceY; i += 1.4)
+                    lbox(rgb(0x292c2b), 0.732, 0.919, i, i + 0.036, 0, 0.126);
                 }
               }
-              if (st.strip !== undefined && h > 3.4) {
-                rect(rgb(st.strip), -1, 1, 2.72, 2.94, 0.012);
-                line(-1, 2.72, 1, 2.72, 0.02, 0.008);
-                line(-1, 2.94, 1, 2.94, 0.02, 0.008);
+              if (cut) continue;
+              const siteSign =
+                st.name === 'laundry' || (safe && def.id === 'ch1' && safeNo.get(room[rn]) === 0)
+                  ? PRINT.laundry
+                  : st.name === 'diner'
+                    ? PRINT.diner
+                    : safe
+                      ? PRINT.safe
+                      : 0;
+              const top = Math.min(h - (industrial ? 0.91 : 0.68), 3.47);
+              if (siteSign && top > 2.74 && (tx ? x : z) % 7 === 3 && hL && hR) {
+                lbox(rgb(0x393831), -0.976, 0.976, top - 0.655, top, 0.015, 0.136);
+                place(siteSign, -0.94, 0.94, top - 0.62, top - 0.037, 0.148);
+              } else if (q > 0.79 && top > 2.63) {
+                lbox(rgb(0x6d7067), -0.45, 0.45, top - 0.39, top, 0, 0.085);
+                place(PRINT.grille, -0.432, 0.432, top - 0.36, top - 0.024, 0.096);
+              } else if (r < 0.18 && q > 0.28) {
+                lbox(rgb(0x463b30), -0.64, 0.64, 1.31, 2.09, 0.003, 0.04);
+                place(PRINT.bulletin, -0.61, 0.61, 1.35, 2.05, 0.049);
+              } else if ((r > 0.55 && r < 0.79) || (safe && r > 0.84)) {
+                const a = 0.79 * (q - 0.5);
+                place(PRINT.notice + Math.floor(q * 5), a - 0.146, a + 0.146, 1.35, 1.764, 0.013);
+                if (q < 0.56)
+                  place(
+                    r < 0.49 ? PRINT.missing : PRINT.curfew,
+                    a + 0.155,
+                    a + 0.451,
+                    1.46,
+                    1.857,
+                    0.015,
+                  );
+              } else if (q < 0.19) {
+                const a = 0.57 - r;
+                lbox(rgb(0x393c35), a - 0.081, a + 0.081, 1.207, 1.316, 0, 0.035);
+                rect(rgb(0xb3b1a4), a - 0.076, a + 0.076, 1.215, 1.31, 0.038);
+                for (const dx of [-0.04, 0.031])
+                  lbox(rgb(0x716e5d), a + dx - 0.017, a + dx + 0.017, 1.234, 1.285, 0.038, 0.05);
               }
-              line(-1, 0.2, 1, 0.2, 0.05, 0.012);
-              line(-1, hd, 1, hd, 0.012, 0.01);
-              if (h > ht) line(-1, ht, 1, ht, 0.012, 0.01);
-              if (crownY < h) line(-1, crownY, 1, crownY, 0.012, 0.01);
-              line(-1, h, 1, h, 0, 0.022);
-              line(-1, 0.2, -1, hd, 0.012, 0.009);
-              if (nf === F.TILES && crownY > ht) line(-1, ht, -1, crownY, 0.012, 0.006); // tiled wards: seams run full height
               continue;
             }
 
@@ -1127,8 +1182,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 line(-1, h, 1, h, 0, 0.022);
               }
               if (ground && h >= 2.6 && along === 1 && hash2(bx * 5 + di + x, bz * 3 + z) < 0.6) {
-                lit(rgb(WINDOW_DARK), -0.42, 0.42, 1.3, 2.2);
-                lit(rgb(0x3d3670), -0.42, 0.42, 1.8, 2.2, 0.034);
+                pane(rgb(WINDOW_DARK), -0.42, 0.42, 1.3, 2.2);
                 frame(-0.42, 0.42, 1.3, 2.2);
                 line(0, 1.3, 0, 2.2, 0.035, 0.01);
                 lbox(mul(c, 0.6), -0.52, 0.52, 1.2, 1.3, 0, 0.08);
@@ -1198,17 +1252,18 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                   : rgb(0x3a3466);
               if (along === 1 && hash2(bx + di, bz) < 0.5) {
                 // Shop door with a lit transom.
-                lit(rgb(0x241d3d), -0.55, 0.55, 0.05, 2.25);
-                lit(glass, -0.55, 0.55, 2.3, 2.6);
-                lit(mul(glass, 0.8), -0.4, 0.4, 1.1, 2.05, 0.04);
-                frame(-0.55, 0.55, 0.05, 2.6);
-                line(-0.55, 2.27, 0.55, 2.27, 0.035, 0.014);
+                lbox(rgb(0x303836), -0.6, 0.6, 0.035, 2.67, 0.008, 0.032);
+                pane(glass, -0.52, 0.52, 2.27, 2.58, true);
+                pane(glass, -0.44, 0.44, 0.4, 2.16, true);
+                lbox(rgb(0x77736c), -0.53, 0.53, 0.06, 0.26, 0.04, 0.063);
+                lbox(rgb(0x847a65), 0.38, 0.414, 0.88, 1.27, 0.044, 0.11);
+                if (hash2(x + 38, z) < 0.55) place(PRINT.notice, -0.28, 0.027, 1.27, 1.68, 0.061);
               } else {
-                lit(glass, -0.82, 0.82, 0.6, 2.5);
-                lit(mul(glass, 0.82), -0.82, 0.82, 0.6, 0.95, 0.035);
-                frame(-0.82, 0.82, 0.6, 2.5);
-                line(0, 0.6, 0, 2.5, 0.035, 0.012);
-                lbox(mix3(c, WHITE, 0.25), -0.9, 0.9, 0.5, 0.6, 0, 0.09);
+                pane(glass, -0.82, 0.82, 0.53, 2.53, true);
+                lbox(rgb(0x45433e), -0.022, 0.022, 0.526, 2.55, 0.04, 0.072);
+                lbox(mix3(c, WHITE, 0.25), -0.9, 0.9, 0.44, 0.52, 0, 0.12);
+                if (hash2(x + 371, z + 92) < 0.12)
+                  place(PRINT.blind, -0.85, 0.85, 1.03, 2.6, 0.083);
                 if (!cut && shopK < 0.42 && along === 0 && night > 0.3)
                   glows.push({
                     x: P(0, 1.6, 0.3)[0],
@@ -1230,7 +1285,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 for (let sIdx = 0; sIdx < 2; sIdx++) {
                   const u0 = sIdx - 1,
                     u1 = sIdx,
-                    col = sIdx ? rgb(0xfff1e0) : accent;
+                    col = mix3(rgb(0x473d2d), accent, sIdx ? 0.18 : 0.23);
                   quad(walls, col, up, [
                     ...P(u1, yb, out),
                     ...P(u0, yb, out),
@@ -1251,17 +1306,9 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                   line(-1, ya, -1, yb, out / 2, 0.012);
               }
               if (along === 1) {
-                // Small neon sign: a few glowing "letter" bars on a dark board.
-                const col = dim(
-                  rgb(NEON[Math.floor(hash2(bx * 3 + di, bz + 9) * NEON.length)]),
-                  0.45,
-                );
-                lit(rgb(0x1d1733), -0.78, 0.78, 3.08, 3.48, 0.05);
-                for (let i = 0, u = -0.66; i < 5 && u < 0.6; i++) {
-                  const wd = 0.14 + hash2(bx + i, bz * 3 + di) * 0.2;
-                  lit(col, u, Math.min(0.68, u + wd), 3.15, 3.41, 0.07);
-                  u += wd + 0.07;
-                }
+                const idx = Math.floor(hash2(bx * 3 + di, bz + 9) * SHOPS.length);
+                lbox(rgb(0x222623), -0.974, 0.974, 2.96, 3.636, 0.015, 0.136);
+                place(PRINT.sign + idx, -0.93, 0.93, 3.008, 3.59, 0.146);
                 const gp = P(0, 3.28, 0.25);
                 if (!cut)
                   glows.push({
@@ -1269,8 +1316,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                     y: gp[1],
                     z: gp[2],
                     size: 1.5,
-                    color: NEON[Math.floor(hash2(bx * 3 + di, bz + 9) * NEON.length)],
-                    k: 0.6,
+                    color: parseInt(SHOPS[idx][3].slice(1), 16),
+                    k: 0.28,
                   });
               }
             } else if (
@@ -1281,9 +1328,12 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               nf !== F.WATER
             ) {
               // Plain back door with a little lamp-lit step.
-              lit(rgb(0x2b2444), -0.5, 0.5, 0.05, 2.2);
-              frame(-0.5, 0.5, 0.05, 2.2);
-              lit(mul(accent, 0.9), 0.22, 0.34, 1.0, 1.12, 0.04);
+              lbox(rgb(0x252621), -0.53, 0.53, 0.045, 2.26, 0, 0.026);
+              rect(rgb(0x4c5651), -0.487, 0.487, 0.065, 2.2, 0.038);
+              lbox(rgb(0x84867d), 0.28, 0.429, 0.99, 1.046, 0.04, 0.091);
+              lbox(rgb(0x45433e), -0.695, 0.695, 2.29, 2.36, 0.0, 0.21);
+              place(PRINT.warning, -0.24, 0.24, 1.34, 1.5, 0.045);
+              place(PRINT.grille, -0.302, 0.302, 0.28, 0.47, 0.047);
               lbox(mul(c, 0.5), -0.65, 0.65, 0, 0.12, 0, 0.3);
               firstRow = 4.1;
             }
@@ -1311,7 +1361,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               for (let pi = 0; pi < panes.length; pi++) {
                 const [u0, u1] = panes[pi];
                 const on = hash2(x * 7 + di * 3 + row * 11 + pi * 5, z * 13 + row) < 0.2 * night;
-                lit(
+                pane(
                   rgb(
                     on
                       ? WINDOW_LIT[Math.floor(hash2(x + row, z + pi) * WINDOW_LIT.length)]
@@ -1322,9 +1372,6 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                   y,
                   y + wh,
                 );
-                if (!on) lit(rgb(0x3d3670), u0, u1, y + wh * 0.55, y + wh, 0.034); // a paler reflection band keeps dark panes from reading as holes
-                frame(u0, u1, y, y + wh);
-                if (style !== 1) line(u0, y + wh * 0.55, u1, y + wh * 0.55, 0.035, 0.01);
               }
               lbox(
                 sill,
@@ -1335,9 +1382,9 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 0,
                 0.08,
               );
-              if (row > 0 && hash2(x * 5 + row, z * 3 + di) < 0.05) {
+              if (y > 3.6 && hash2(x * 5 + row, z * 3 + di) < 0.11) {
                 lbox(rgb(0xc9c6d6), -0.4, 0.4, y - 0.62, y - 0.14, 0, 0.36); // AC unit
-                lit(rgb(0x4a4666), -0.3, 0.3, y - 0.54, y - 0.22, 0.37);
+                place(PRINT.grille, -0.385, 0.385, y - 0.6, y - 0.165, 0.372);
               }
             }
           }
@@ -1837,7 +1884,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
 
     // Lit panes and ink strokes lie on the wall faces (within a few centimetres): "deco", dropped once in the fog.
     ctx.put(walls, toonMat);
-    ctx.put(flat, flatMat, true);
+    for (const mi of ctx.put(flat, cityMat, true)) mi.setParameter('uTex', fronts);
 
     for (const mi of ctx.put(ceil, ceilMat)) mi.setParameter('uTex', ceilTex);
   });
