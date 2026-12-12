@@ -288,3 +288,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Built timber racks at 6, 10 and 12 m and a fallen tree with root ball, ragged branches and cut trunk at Pinecone Hollow. Added a radial growth-ring finish, variable end checks, faded marks, oriented patchy bark and tensioning belts. Fixed folded centre caps with a regular heartwood boundary and eased the bends on the little roots. Reduced the tree yaw inside the one-tile collision width.
 - Reviewed timber-0/1/2 in the chapter 4 sunset and wet underpass and yardwood-1 on stage. Toned down the bright cut faces and filtered receding cracks. Six shots in the revised shader pass measured 59.9–60.1 fps and 6.0–8.7 ms GPU time. Geometry checks cover 429 entries.
 
+
+## 08:16 UTC · Boat rentals and stranded log ride
+
+- Reinterpreted the seven racks on the sand as the chapter’s kayaks, with cut-out cockpits, grab loops, elastic rigging, upside-down craft, deck covers and paddles. The four boats in the drained flume have ribbed fibreglass hulls, passenger wells, padded seats, metal handles, ride rollers and number plaques. Story props retain their tank/logs identifiers and positions.
+- Compared rafts-1/2 and lagoon-1/2. Rounded carry loops, adjusted water staining, corrected cap normals and reduced hull subdivisions on the five-boat rack to 8,156 distant triangles. All 24 original logs placements checked in both detail levels. Lagoon-2 sampled 59.9–60.1 fps and 5.5–6.6 ms GPU.
+

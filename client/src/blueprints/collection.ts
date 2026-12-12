@@ -28,9 +28,11 @@ import { seafront, holiday } from './seafront';
 import { cabin, stations } from './waterside';
 import { camp, tarp } from './camp';
 import { yardwood, logs } from './sawmill';
+import { marina, rentals, boatRide } from './watercraft';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    marina(p) ||
     yardwood(p) ||
     camp(p) ||
     cabin(p) ||
@@ -70,6 +72,9 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...rentals, boatRide].map((b, i) =>
+    view(b, i === 0 ? 0xad4e26 : 0x437c82, 6.72, 1.104, i === 2 ? 0.904 : 0.692, 0.246),
+  ),
   ...logs.map((b, i) => view(b, 0x8b4835, 7.03, 0.993, i < 3 ? 1.046 : 0.607, 0.195)),
   ...tarp.map((b, i) =>
     view(
