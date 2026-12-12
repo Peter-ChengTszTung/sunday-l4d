@@ -246,8 +246,8 @@ const toonVS = (
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
-  ${parts ? 'attribute vec4 aSkin; flat varying vec2 vWear;' : ''}
-  ${parts && !horde ? 'uniform float uCondition;' : ''}
+  ${parts ? 'attribute vec4 aSkin; flat varying vec3 vWear;' : ''}
+  ${parts && !horde ? 'uniform float uCondition; uniform float uIdentity;' : ''}
   ${foliage ? 'uniform float uTime; uniform vec3 uTorchPos; varying vec2 vRoot;' : ''}
   ${guide ? 'uniform vec4 uSlide;' : ''}
   ${scenery ? 'uniform float uTime; varying vec3 vModelView; varying vec2 vLot;' : ''}
@@ -255,7 +255,7 @@ const toonVS = (
   void main(void) {
     ${
       parts
-        ? `vWear=vec2(${horde ? 'aN2.w' : 'uCondition'},float(primaryJoint()));
+        ? `vWear=vec3(${horde ? 'aN2.w' : 'uCondition'},float(primaryJoint()),${horde ? 'max(-aN1.w,aN1.w-1.)' : 'uIdentity'});
         int pi = partIndex(primaryJoint());
     vec3 p = partPos(pi, aPosition), nrm = partNormal(pi, aNormal);
     float influence = 2.0 * fract(aSkin.w);
@@ -618,6 +618,7 @@ export const toonPartsMat = new pc.ShaderMaterial({
 });
 toonPartsMat.setParameter('uTint', [1, 1, 1]);
 toonPartsMat.setParameter('uCondition', 0);
+toonPartsMat.setParameter('uIdentity', 0);
 toonPartsMat.setParameter('uFogOn', 1);
 toonPartsMat.setParameter('uTorchUse', 1);
 toonPartsMat.setParameter('uCeil', 0);

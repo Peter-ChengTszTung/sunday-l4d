@@ -234,6 +234,8 @@ function figure(key: string, look: ChibiLook) {
       item.root.render!.meshInstances[0].mesh = item.middle;
     }
     actor = item;
+    if (look.zombie === 'walker' && query.has('identity'))
+      item.manner(Number(query.get('identity')));
     item.phase = 0.711;
     used = item.mesh.vertexBuffer.numVertices;
     nTris = item.root.render!.meshInstances[0].mesh!.primitive[0].count / 3;

@@ -1,6 +1,7 @@
 // Common infected upper body. Angles are rest-relative radians. The
 // controller only supplies gesture targets to the existing IK solver.
 import { TICK_HZ, ZT, ZTYPES } from '../../../shared/constants';
+import type { Measurements } from './identity';
 import type { WalkerExtra } from './cast';
 import type { Pose } from '../chibi';
 import { ease, tau } from './forge';
@@ -41,7 +42,7 @@ type Target = {
   legZ: number;
 };
 export class Pursuit {
-  private readonly k;
+  private k: readonly number[];
   contact = 0;
   lead = 1;
   tension = 0;
@@ -49,6 +50,21 @@ export class Pursuit {
   turn = 0;
   constructor(private readonly type: WalkerExtra) {
     this.k = manner[type];
+  }
+  fit(m: Measurements) {
+    const [lead, bend, lean, back, reach, flare, height] = manner[this.type];
+    // A torn blanket occupies the left hand of this costume. Otherwise
+    // change the leading arm independently of the cut of the jacket.
+    this.k = [
+      this.type === 'teddy' || m.loose > 0.09 ? lead : -lead,
+      bend + 0.107 * m.slouch,
+      lean + 0.127 * m.balance,
+      back + 0.257 * m.loose,
+      reach + 0.283 * m.reach,
+      flare + 0.099 * m.slouch,
+      height + 0.175 * m.balance,
+    ];
+    this.reset();
   }
   reset() {
     this.contact = this.pitch = this.tension = this.turn = 0;

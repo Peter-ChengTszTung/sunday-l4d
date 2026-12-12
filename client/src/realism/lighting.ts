@@ -8,6 +8,7 @@ import { projectedCloud } from './sky';
 import { boardwalk } from './seafront';
 import { topsoil } from './terrain';
 import { tiles, scuff, plaster, ceiling } from './erosion';
+import { pigment } from './identity';
 import { ageing } from './stains';
 import { finishes, polish } from './finishes';
 import { gridUniforms, gridEval } from './gridlights';
@@ -328,6 +329,7 @@ ${pile}
       }
     }
     ${finishes}
+    ${pigment}
     ${ageing}
     #ifdef WOODLAND
     ${screen}
@@ -362,7 +364,7 @@ ${foliage ? plantMask : ''}
   #ifdef MATERIAL_HAND
     uniform float uCondition;
   #endif
-  ${actor ? '#define MATERIAL_ACTOR\nflat varying vec2 vWear;' : ''}
+  ${actor ? '#define MATERIAL_ACTOR\nflat varying vec3 vWear;' : ''}
   ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;\nuniform sampler2D uImprints; uniform sampler2D uLedger; uniform vec3 uDepot;' : ''}
   ${foliage ? 'varying vec2 vRoot;' : ''}
   varying vec3 vN;

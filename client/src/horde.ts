@@ -1,3 +1,4 @@
+import { fitting } from './realism/identity';
 import { mirrorVolumes } from './realism/reflection';
 // All bodies of the same appearance share a draw at each level of detail.
 // The world, reflection and depth passes consume the same instance buffer
@@ -36,6 +37,8 @@ import {
 export interface HordeItem {
   /** Resting on a horizontal floor. The vertex shader compresses loose cloth. */
   support?: boolean;
+  /** Deterministic fit and coloration. Shares the support channel. */
+  readonly variation?: number;
   /** Bind-space contact marks packed in the final normal-matrix padding slot. */
   readonly condition?: number;
   /** The look's merged mesh; its `aabb` is the root-space box holding every pose. */
@@ -306,7 +309,7 @@ export class Horde {
       data[o + 20] = nm[3];
       data[o + 21] = nm[4];
       data[o + 22] = nm[5];
-      data[o + 23] = it.support ? 1 : 0;
+      data[o + 23] = fitting(it.variation ?? 0, !!it.support);
       data[o + 24] = nm[6];
       data[o + 25] = nm[7];
       data[o + 26] = nm[8];

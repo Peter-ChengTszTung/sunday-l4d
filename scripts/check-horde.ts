@@ -236,6 +236,7 @@ for (let i = 0; i < N; i++) {
   const plain = new Chibi(look);
   seed = s0;
   const inst = new Chibi(look, true);
+  for (const c of [plain, inst]) c.manner(84000 + i);
   gfx.app.root.addChild(plain.group);
   twins.push({ plain, inst, type, dead: i % 17 === 0 ? 1 : 0 });
 }
@@ -283,6 +284,8 @@ for (let frame = 0; frame < 40; frame++) {
     if (frame === 30 && i % 10 === 3) {
       tw.plain.reset();
       tw.inst.reset();
+      // Reuse a pooled figure under a new network id on both paths.
+      for (const c of [tw.plain, tw.inst]) c.manner(i + 83);
     }
   }
   // Pooled spares are thrown away mid-run: the rest must still line up.
@@ -434,6 +437,20 @@ for (let frame = 0; frame < 40; frame++) {
         continue;
       }
       left.delete(hit);
+      const packed = buf[o + 23],
+        identity = Math.max(-packed, packed - 1);
+      if (identity !== hit.inst.variation || packed > 0.5 !== hit.inst.support)
+        fail('instance fit or contact with ground lost');
+      if (hit.type === 0) {
+        const u = (
+          hit.plain.root.render!.meshInstances[0].getParameter('uIdentity') as unknown as {
+            data: number;
+          }
+        ).data;
+        if (identity !== u || identity < 1 || identity > 4194304)
+          fail('crowd and studio fitted different people');
+      } else if (identity !== 0) fail('changed signature character');
+      if (buf[o + 27] !== Math.fround(hit.inst.condition)) fail('instance wear lost');
       const nm = hit.plain.root.normalMatrix.data;
       if (
         !same(buf, o + 16, nm.subarray(0, 3), 3) ||

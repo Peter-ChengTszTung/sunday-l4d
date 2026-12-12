@@ -6,6 +6,7 @@ import { grasp, type GripTarget } from './grasp';
 import { Hoist } from './hoist';
 import { Attention } from './attention';
 import { Jostle } from './jostle';
+import type { Measurements } from './identity';
 import { Pursuit } from './pursuit';
 import { Footing } from './footing';
 import { Stride, stepLength, heelHeight } from './stride';
@@ -144,6 +145,12 @@ export class Movement {
   readonly floor = new Footing();
   readonly hoist?: Hoist;
   private readonly pursuit?: Pursuit;
+  private build?: Measurements;
+  fit(m: Measurements) {
+    this.build = m;
+    this.cycle = 0.5 + 0.475 * m.balance;
+    this.pursuit?.fit(m);
+  }
   readonly jostle?: Jostle;
   floating = 0;
   private stepClock?: Pace;
@@ -281,7 +288,7 @@ export class Movement {
             : z === 'snatcher'
               ? 1.1
               : z === 'walker'
-                ? 1 + 0.085 * sin(this.person.seed * 4.578)
+                ? 1 + 0.066 * sin(this.person.seed * 4.578) + 0.066 * (this.build?.reach ?? 0)
                 : 1;
     const target = base * gaitScale;
     this.stride += (target - this.stride) * (this.stride ? k * 0.481 : 1);
@@ -554,7 +561,10 @@ export class Movement {
         this.forceX * whip * 0.739,
     );
     const scale = this.frame.head;
-    head.setLocalScale(scale, scale, scale);
+    const sx = scale * (this.build?.skull ?? 1),
+      sy = scale * (this.build?.length ?? 1),
+      sz = scale * (this.build?.bridge ?? 1);
+    head.setLocalScale(sx, sy, sz);
     // Close the lash line about the eyelid crease, and rotate the jaw
     // independently about the ear in gasps, attacks and breathing.
     const lid = n[B.lid],
@@ -562,7 +572,7 @@ export class Movement {
     like(lid, head, 0, 0, 0);
     const shut = (this.closed + (1 - this.closed) * face.squint) * 0.979;
     at(lid, head, 0, 0.0555 * shut, 0);
-    lid.setLocalScale(scale, scale * (1 - shut), scale);
+    lid.setLocalScale(sx, sy * (1 - shut), sz);
     // Pitch is in the snapshot aim frame. When the hands become the
     // task the eyes also come down and lead the chin.
     const busy = pose === 'heal' || pose === 'reload' || pose === 'revive';
@@ -572,11 +582,11 @@ export class Movement {
     const brow = n[B.brow];
     like(brow, head, 0, 0, 0);
     at(brow, head, 0, face.brow, -0.07 * abs(face.brow));
-    brow.setLocalScale(scale * (1 + min(0, face.brow) * 24), scale, scale);
+    brow.setLocalScale(sx * (1 + min(0, face.brow) * 24), sy, sz);
     const gape = this.dying ? 0.1 : face.jaw;
     like(jaw, head, -gape, 0, 0);
     at(jaw, head, 0, 0.026 * (1 - cos(gape)), 0.026 * sin(gape));
-    jaw.setLocalScale(scale, scale, scale);
+    jaw.setLocalScale(sx, sy, sz);
     const pack = n[B.pack],
       loose = n[B.loose];
     at(pack, spine, 0, -0.007 + 0.009 * sin(2 * stride - 0.71) * gait, 0.006);

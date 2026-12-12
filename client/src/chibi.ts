@@ -18,6 +18,8 @@ import { garment, outfit, type Garment } from './realism/garment';
 import type { Segment } from './realism/skeleton';
 import { Forge, tau } from './realism/forge';
 import type { Collapse } from './realism/collapse';
+import { B } from './realism/skeleton';
+import { identity, measure, type Measurements } from './realism/identity';
 import { Movement } from './realism/movement';
 import { signature } from './realism/signatures';
 import { citizen } from './realism/wardrobe';
@@ -332,6 +334,8 @@ export class Chibi implements HordeItem {
   private readonly bellAt = { x: 0, y: 1.17, z: 0.44, rx: -0.18, rz: 0 };
   private readonly bellTo = { x: 0, y: 1.17, z: 0.44, rx: -0.18, rz: 0, k: 12 };
   /** What makes this one move unlike the next: how it carries its arms (0 both out, 1 one hanging + a limp, 2 hunched and low) and which way its head lolls. */
+  variation = 0;
+  private fit?: Measurements;
   private style = 0;
   private loll = 0;
   /** Choose the same mannerisms for each actor on every client and pool reuse. */
@@ -343,6 +347,12 @@ export class Chibi implements HordeItem {
     const k = unit();
     this.style = k < 0.4 ? 0 : k < 0.7 ? 1 : 2;
     this.loll = (unit() - 0.5) * 0.5;
+    if (this.motion && this.look.zombie === 'walker') {
+      this.variation = identity(id);
+      this.fit = measure(this.variation);
+      this.motion.fit(this.fit);
+      if (this.draws) for (const d of this.draws) d.setParameter('uIdentity', this.variation);
+    }
   }
   private readonly tgt: Target = restTarget({ ...REST, legL: 0, legR: 0 });
   // Smoothed pose values (kept here so we never read rotations back from the engine).
@@ -2007,6 +2017,14 @@ export class Chibi implements HordeItem {
       out[o + 9] = d[6];
       out[o + 10] = d[10];
       out[o + 11] = d[14];
+      // Apply the build to the posed figure as a whole, including
+      // translations. The gaze slot contains optical data, not vertices.
+      if (this.fit && i !== B.gaze) {
+        for (let j = 0; j < 4; j++) {
+          out[o + j] *= this.fit.width;
+          out[o + 8 + j] *= this.fit.depth;
+        }
+      }
     }
   }
 
