@@ -17,7 +17,7 @@ import {
   type V,
   type Paint,
 } from './forge';
-import { B, type Segment, type Frame } from './skeleton';
+import { B, LAYER, type Segment, type Frame } from './skeleton';
 import { sampler, type Person } from './profile';
 import { Skull } from './portrait';
 import { letter } from './lettering';
@@ -554,7 +554,7 @@ function walker(f: Forge, parts: Segment[], p: Person, near: boolean) {
       }
       h.oval(faded, [0.014, -0.091, -0.048], [0.031, 0.025, 0.019], n, m);
       h.oval(leather(0x341f15), [0.014, -0.081, -0.067], [0.011, 0.008, 0.005], 8, 4);
-      parts.push([h.g, B.handL]);
+      parts.push([h.g, B.handL, undefined, [[0, h.g.pos.length / 3, LAYER.belonging]]]);
       break;
     }
     case 'bow': {
@@ -1210,7 +1210,13 @@ export function distinctive(p: Person, b: Frame, near: boolean): Segment[] {
     drape = new Forge();
   const z = p.look.zombie;
   putHead(head, parts, p, near);
-  if (head.g.pos.length) parts.push([head.g, B.head]);
+  if (head.g.pos.length)
+    parts.push([
+      head.g,
+      B.head,
+      undefined,
+      z === 'walker' ? [[0, head.g.pos.length / 3, LAYER.headgear]] : undefined,
+    ]);
   if (
     z === 'toothfairy' ||
     z === 'weeper' ||

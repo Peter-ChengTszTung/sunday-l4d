@@ -301,6 +301,16 @@ for (const [i, look] of looks.entries()) {
       },
       id + ' transfer drift',
     );
+    // A hidden vertex must never pull a visible triangle across the
+    // viewport, including when a coarser index buffer is selected.
+    for (const index of [received.idx, received.middle])
+      if (index) {
+        for (let j = 0; j < index.length; j += 3) {
+          const mask: number = ids[index[j]] >> 5;
+          assert.equal(ids[index[j + 1]] >> 5, mask);
+          assert.equal(ids[index[j + 2]] >> 5, mask);
+        }
+      }
     let triangles = 0,
       vertices = 0,
       folded = 0;
@@ -315,7 +325,8 @@ for (const [i, look] of looks.entries()) {
     }
     assert.equal(ids.length, vertices);
     for (let k = 0; k < ids.length; k++) {
-      assert(ids[k] < BONES);
+      assert((ids[k] & 31) < BONES);
+      assert(ids[k] >> 5 <= (boss === 'walker' ? 4 : 0));
       const c = skin[k * 4 + 3];
       assert(Math.floor(c) % 32 < BONES && c - Math.floor(c) <= 0.501);
       assert(Number.isFinite(skin[k * 4] + skin[k * 4 + 1] + skin[k * 4 + 2]));

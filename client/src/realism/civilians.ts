@@ -117,6 +117,13 @@ export function streetShape(q: V, w: WalkerExtra, k: StreetCut, a: number, y: nu
   q[0] += sin(a) * hem;
   q[2] -= cos(a) * (hem + k.space * (0.486 + spot((y - 0.153) / 0.131)));
   q[1] -= 0.013 * shoulder * spot((abs(q[0]) - 0.16) / 0.056);
+  // The clavicles dip into the notch between them. Follow this curve
+  // with the binding, both facings and any hanging accessories.
+  const front = max(0, cos(a));
+  const lower = 0.007 + 0.019 * front * front + 0.008 * spot(a / 0.235);
+  const nearNeck = 1 - ease((abs(q[0]) - 0.055) / 0.078);
+  q[1] -= lower * nearNeck * ease((y - 0.328) / 0.139);
+  q[2] -= 0.0056 * front * spot((y - 0.38) / 0.039) * spot((abs(a) - 0.315) / 0.17);
   q[0] *= 1 - 0.246 * (1 - fit);
   q[2] *= 1 - 0.297 * (1 - fit);
   if (!tuck) {
@@ -223,15 +230,46 @@ function gauze(f: Forge, p: Person, at: Ellipse, near: boolean) {
 }
 
 // Stretched neck binding. Different dropped necklines follow the shoulders.
-function binding(f: Forge, at: Ellipse, k: StreetCut, w: WalkerExtra, near: boolean) {
+function binding(f: Forge, at: Ellipse, k: StreetCut, w: WalkerExtra, near: boolean, p: Person) {
   const drop = w === 'badge' ? 0.057 : w === 'bandage' ? 0.043 : w === 'bow' ? 0.022 : 0.013;
   const vneck = w === 'badge' || w === 'bandage';
+  const height = (a: number, v: number) => {
+    const fr = max(0, cos(a));
+    const open = vneck ? Math.exp(-((abs(a) / 0.41) ** 1.72)) : fr ** 3;
+    return 0.453 + 0.009 * v + 0.003 * abs(sin(a)) - drop * open;
+  };
+  // A separate skin surface from the inside lip of the collar to the
+  // base of the neck. Its colour and specular response stay with the
+  // person when cotton and denim are dyed.
+  const count = near ? 46 : 18;
+  f.surface(
+    (u, v) => {
+      const a = (u - 0.5) * tau;
+      const shade = 0.592 + 0.179 * sin(v * PI) - 0.117 * spot(a / 0.29) + 0.064 * sin(2.9 * a);
+      return [tint(p.skin, shade), M.infected];
+    },
+    count,
+    near ? 8 : 3,
+    (u, v) => {
+      const a = (u - 0.5) * tau;
+      const lo = height(a, 0.79);
+      const h = lo + (0.4665 - lo) * min(1, 1.27 * v);
+      const q = at(a, h, 0.0037 + 0.0018 * sin(PI * v));
+      const fr = max(0, cos(a));
+      q[1] += 0.0064 * sin(PI * v) * fr * spot((abs(a) - 0.39) / 0.32);
+      q[2] -= 0.0032 * fr * spot((abs(a) - 0.47 - 0.35 * v) / 0.18) * sin(PI * v);
+      // Turn under the neck before the shirt cap becomes exposed.
+      const join = ease((v - 0.782) / 0.218);
+      q[0] += (0.038 * p.muscle * sin(a) - q[0]) * join;
+      q[2] += (-0.012 - 0.035 * cos(a) - q[2]) * join;
+      q[1] += 0.0047 * v + 0.0018 * sin(PI * v) + (0.463 - q[1]) * join;
+      return q;
+    },
+    { loop: true, reverse: true },
+  );
   const ring = (t: number, v: number, d = 0) => {
     const a = (t - 0.5) * tau;
-    const fr = max(0, cos(a));
-    const open = vneck ? max(0, 1 - abs(a) * 1.483) : fr ** 3;
-    const h = 0.453 + 0.009 * v + 0.003 * abs(sin(a)) - drop * open;
-    return at(a, h, 0.0024 + 0.0026 * sin(PI * v) + d);
+    return at(a, height(a, v), 0.0024 + 0.0034 * sin(PI * v) + d);
   };
   f.surface(
     (u, v) => weave(tint(k.neck, 0.773 + 0.179 * cos(8 * v))),
@@ -354,7 +392,7 @@ function rag(f: Forge, at: Ellipse, p: Person, a: number, y: number, span: numbe
 export function civilians(f: Forge, p: Person, k: StreetCut, at: Ellipse, near: boolean) {
   const w = p.look.extra!;
   const c = p.shirt;
-  binding(f, at, k, w, near);
+  binding(f, at, k, w, near, p);
   if (w !== 'badge') {
     const y = k.hem + 0.034;
     patch(

@@ -1,6 +1,7 @@
 // Solid caps, direction fields and overlapping locks. Ribbons have a convex
 // cross section, tapered ends and varying albedo across the fibres. The same
 // guides support hand-tied styles, chopped layers and matted clumps.
+import { LAYER } from './skeleton';
 import {
   Forge,
   M,
@@ -183,6 +184,7 @@ function scalp(sk: Skull) {
     cropped = style === 'cap',
     bun = style === 'buns',
     rag = style === 'mess';
+  const streetHair = rag && p.look.zombie === 'walker';
   const older = !sk.ill && p.seed === 3;
   const loose = p.look.zombie === 'weeper';
   const coarse = !sk.ill && p.seed === 6;
@@ -196,19 +198,20 @@ function scalp(sk: Skull) {
     16 * bell((abs(a) - 1.21) * 11) +
     11 * bell((abs(a) - 1.62) * 6) -
     56 * ease((abs(a) - 1.65) / 1);
-  const poof = cropped ? 1.96 : coarse ? 9 : bob ? 8 : 5;
+  const port = cropped && p.look.zombie === 'walker';
+  const poof = cropped ? (port ? 4.1 : 1.96) : coarse ? 9 : bob ? 8 : 5;
   const cap = (a: number, t: number, d = 0) => {
     const y = lerp(root(a), 216.9, 1 - pow(1 - t, 1.44));
     const rr =
       (0.041 + ease(11 * t) * 1.123) *
-      (poof + 1.1 * sin(a * 28 - t * 3) + 2.35 * cos(a * 9 + t * 3.1));
+      (poof + (port ? 0.4 : 1) * (1.1 * sin(a * 28 - t * 3) + 2.35 * cos(a * 9 + t * 3.1)));
     const frizz = coarse
       ? 2.6 * sin(28 * a + 6 * sin(t * 19)) * sin(41 * t + 4 * sin(a * 9)) +
         1.47 * cos(a * 29 - t * 41)
       : 0;
     const pt = sk.around(a, y, d + (rr + frizz) * (1 - 0.81 * t));
     pt[1] += (rr + frizz) * ease(t * 1.61);
-    if (cropped) {
+    if (cropped && p.look.zombie !== 'walker') {
       const k = ease((pt[1] - 117) / 32);
       pt[0] *= 1 - k * 0.115;
       pt[2] *= 1 - k * 0.062;
@@ -231,7 +234,7 @@ function scalp(sk: Skull) {
   );
   // Fine tapered roots. Bury the first row of every large strip,
   // expose small staggered hairs along the forehead and sideburns.
-  if (near && !cropped) {
+  if (near && (!cropped || port)) {
     const random = sampler(p.seed + 862);
     const hairs = coarse ? 104 : 176;
     for (let i = 0; i < hairs; i++) {
@@ -249,7 +252,7 @@ function scalp(sk: Skull) {
     }
   }
   if (near && !coarse) {
-    const count = cropped ? 62 : 123;
+    const count = cropped && !port ? 62 : 123;
     for (let j = 0; j < count; j++) {
       const a = ((j - count * 0.5 + rnd() * 0.8) * tau) / count;
       const s = a < 0 ? -1 : 1;
@@ -259,7 +262,7 @@ function scalp(sk: Skull) {
       const line: V[] = [];
       for (let m = 0; m < 8; m++) {
         const v = m / 7;
-        const t = (1 - v) * (cropped ? 0.42 : 0.92);
+        const t = (1 - v) * (cropped && !port ? 0.42 : 0.92);
         const theta = a + t * dir;
         const pt = cap(theta, t, 0.74 + 2.36 * sin(PI * v) + (rag ? rnd() * 2.5 : 0));
         // Feather the transition at the scalp. Let a few longer curls
@@ -282,6 +285,7 @@ function scalp(sk: Skull) {
       );
     }
   }
+  const hairStart = f.g.pos.length / 3;
   if (bob || rag) {
     const amount = near ? (bob ? 76 : 41) : 14;
     const longer = loose ? 128 : older ? 19 : bob ? 54 : 6;
@@ -330,10 +334,13 @@ function scalp(sk: Skull) {
       }
   }
 
+  const longEnds = f.g.pos.length / 3;
+  if (p.look.zombie === 'walker' && longEnds !== hairStart)
+    sk.layers.push([hairStart, longEnds, LAYER.locks]);
   // Manage the part and the fall of the long fringe separately from the
   // back locks. The arc clears the forehead before curling towards the skin.
   if (bob || rag || (style === 'spiky' && !coarse)) {
-    const count = near ? (style === 'spiky' ? 93 : 63) : 11;
+    const count = near ? (style === 'spiky' ? 93 : streetHair ? 68 : 63) : 11;
     for (let j = 0; j < count; j++) {
       const u = (j + rnd() * 0.8) / count;
       const fly = j % (bob ? 4 : 3) === 0;
@@ -366,7 +373,29 @@ function scalp(sk: Skull) {
         if (rag) {
           const t = abs(x);
           const edge = cap(a, 0.04, 12);
-          line = samplePath([q, r, edge, add(edge, [k, -18 - rnd() * 57, 4 * t])], 2);
+          if (!streetHair)
+            line = samplePath([q, r, edge, add(edge, [k, -18 - rnd() * 57, 4 * t])], 2);
+          else {
+            const bend = -6 + 13 * cos(x * 6.22 + 0.9) + 7 * sin(x * 19);
+            const wet = 15 + 15 * (0.5 + 0.5 * sin(12 * x - 1.13)) + rnd() * 31;
+            // Damp bundles part at the brow. A fine strand departs from
+            // either side of a clump instead of ending in the same spike.
+            const end = add(edge, [
+              0.38 * k + bend,
+              -wet - (fly ? abs(k) * 1.42 : 0),
+              4 * t - 3 * cos(x * 2.65),
+            ]);
+            line = samplePath(
+              [
+                q,
+                add(r, [-0.4 * bend, 2, 1]),
+                edge,
+                add(edge, [0.27 * k + 0.4 * bend, -0.48 * wet, -3 + 2 * t]),
+                end,
+              ],
+              2,
+            );
+          }
         } else {
           const xi = 58 * x,
             y = 214 - abs(x) * 20 + rnd() * 4.37;
@@ -385,7 +414,11 @@ function scalp(sk: Skull) {
           );
         }
       }
-      const width = fly ? 0.41 : near ? (bob ? 1.43 : 2.37) + rnd() * (bob ? 4.9 : 5.9) : 13.4;
+      const width = fly
+        ? 0.41
+        : near
+          ? (bob ? 1.43 : streetHair ? 1.07 : 2.37) + rnd() * (bob ? 4.9 : streetHair ? 4.32 : 5.9)
+          : 13.4;
       lock(
         f,
         tint(col, 0.583 + 0.52 * rnd()),
@@ -396,6 +429,8 @@ function scalp(sk: Skull) {
       );
     }
   }
+  if (p.look.zombie === 'walker' && longEnds !== f.g.pos.length / 3)
+    sk.layers.push([longEnds, f.g.pos.length / 3, LAYER.fringe]);
   if (coarse && near) {
     for (let i = 0; i < 370; i++) {
       const a = i * 2.399 + 2.71;
@@ -563,6 +598,11 @@ function cap(sk: Skull) {
 export function groom(sk: Skull) {
   makeup(sk);
   scalp(sk);
-  if (sk.p.look.style === 'cap') cap(sk);
+  if (sk.p.look.style === 'cap') {
+    const first = sk.f.g.pos.length / 3;
+    cap(sk);
+    if (sk.p.look.zombie === 'walker')
+      sk.layers.push([first, sk.f.g.pos.length / 3, LAYER.headgear]);
+  }
   return sk;
 }

@@ -7,7 +7,7 @@ import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
 import { M } from './realism/forge';
-import { B, BONES } from './realism/skeleton';
+import { B, BONES, LAYER } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
@@ -195,7 +195,8 @@ const PARTS = (horde = false) => {
       : `uniform vec4 uParts[${SURVIVOR_PARTS * 3}];
   int partIndex(int j) {return j*3;}`
   }
-  int primaryJoint(){return int(min(aColor.a * 255.0 + 0.5, ${BONES - 1}.));}
+  int jointCode(){return int(aColor.a * 255.0 + 0.5);}
+  int primaryJoint(){return jointCode() & 31;}
   vec3 partPos(int i, vec3 p) { vec4 q = vec4(p, 1.0); return vec3(dot(${a}[i], q), dot(${a}[i + 1], q), dot(${a}[i + 2], q)); }
   vec3 partNormal(int i, vec3 n) {
     vec3 a = vec3(${a}[i].x, ${a}[i + 1].x, ${a}[i + 2].x), b = vec3(${a}[i].y, ${a}[i + 1].y, ${a}[i + 2].y), c = vec3(${a}[i].z, ${a}[i + 1].z, ${a}[i + 2].z);
@@ -374,6 +375,22 @@ const toonVS = (
         : ''
     }
     gl_Position = matrix_projection * (matrix_view * w);
+    ${
+      parts
+        ? `// All vertices in a removable piece share a code. Collapse a
+    // complete primitive in clip space, including its shadow and prepass.
+    int layer=jointCode()>>5;
+    if(layer>0&&vWear.z>.5){
+      int seed=int(vWear.z);
+      int lot=seed^(seed>>8)^(seed>>15);
+      bool hide=(layer==${LAYER.headgear}&&(lot&7)<4)||
+                (layer==${LAYER.belonging}&&((lot>>4)&7)<5)||
+                (layer==${LAYER.fringe}&&((lot>>8)&7)<3)||
+                (layer==${LAYER.locks}&&((lot>>11)&7)<2);
+      if(hide)gl_Position=vec4(2.,2.,2.,1.);
+    }`
+        : ''
+    }
   }`;
 const toonFS = (uv: boolean, ink = false, inst = false, character = false) =>
   surfaceShader(MATE_TORCHES, uv, ink, inst, character);

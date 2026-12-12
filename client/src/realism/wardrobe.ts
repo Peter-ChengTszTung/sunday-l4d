@@ -17,6 +17,8 @@ import {
 } from './forge';
 import {
   B,
+  LAYER,
+  type Layer,
   NECK,
   PIVOT,
   THROAT,
@@ -410,7 +412,12 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
         patch(f, canvas(0xddd1a4), at, s * 0.51, s * 0.782, 0.229, 0.429, 0.007, 5, near ? 19 : 4);
     }
   }
+  const attachments = f.g.pos.length / 3;
   if (p.infected) infectedVest(f, p, near, at);
+  const layers: Layer[] | undefined =
+    street && p.look.extra === 'badge'
+      ? [[attachments, f.g.pos.length / 3, LAYER.belonging]]
+      : undefined;
   const weight: Weights = (x, y, z) => {
     if (y < 0.229) return [B.pelvis, 1 - ease((y - 0.105) / 0.124), 0, 0, 0];
     if (y > 0.301 && abs(x) > b.shoulder * 0.58)
@@ -423,7 +430,7 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       ];
     return null;
   };
-  return [f.g, B.spine, weight];
+  return [f.g, B.spine, weight, layers];
 }
 
 function neck(p: Person, b: Frame, near: boolean): Segment {
@@ -494,7 +501,7 @@ function head(p: Person, near: boolean): Segment {
     }
     return null;
   };
-  return [geo, B.head, skin];
+  return [geo, B.head, skin, skull.layers];
 }
 
 export function citizen(look: ChibiLook, near = true): Segment[] {

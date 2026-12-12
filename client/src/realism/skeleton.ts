@@ -64,7 +64,7 @@ export function frame(p: Person) {
   };
   return {
     hip: 0.083 + 0.024 * (p.stock - 1),
-    shoulder: 0.164 * p.muscle + (heavy ? 0.023 : 0),
+    shoulder: (z === 'walker' ? 0.156 : 0.164) * p.muscle + (heavy ? 0.023 : 0),
     arms: [arm(-1), arm(1)],
     thighWidth: 0.062 + 0.014 * p.stock,
     bulk: heavy ? 1.39 : p.stock,
@@ -80,7 +80,11 @@ export type Weight = readonly [
   dz: number,
 ];
 export type Weights = (x: number, y: number, z: number, i: number, g: Geo) => Weight | null;
-export type Segment = [geo: Geo, joint: number, weight?: Weights];
+/** Whole connected pieces only. The three high bits of the joint byte
+ * mark costume pieces that can vary within a single instanced draw. */
+export const LAYER = { headgear: 1, belonging: 2, fringe: 3, locks: 4 } as const;
+export type Layer = [first: number, end: number, kind: (typeof LAYER)[keyof typeof LAYER]];
+export type Segment = [geo: Geo, joint: number, weight?: Weights, layers?: Layer[]];
 /** Blend the vertices of a sleeve or trouser from a parent joint toward its
  * child in a band centred on the joint. Offset maps between bind spaces. */
 export const hinge =
@@ -94,7 +98,8 @@ export function encode(segments: Segment[]) {
   const skin = new Float32Array(count * 4);
   const ids = new Uint8Array(count);
   let id = 0;
-  for (const [g, joint, weight] of segments) {
+  for (const [g, joint, weight, layers] of segments) {
+    const start = id;
     const pos = g.pos;
     for (let v = 0, k = 0; k < pos.length; v++, k += 3, id++) {
       const w = weight?.(pos[k], pos[k + 1], pos[k + 2], v, g);
@@ -111,6 +116,10 @@ export function encode(segments: Segment[]) {
       }
       skin[i + 3] = code;
     }
+    if (layers)
+      for (const [a, b, kind] of layers) {
+        for (let i = start + a; i < start + b; i++) ids[i] |= kind << 5;
+      }
   }
   return { ids, skin };
 }
