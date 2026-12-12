@@ -5,18 +5,15 @@ import {
   Forge,
   M,
   type V,
-  type Point,
   type Paint,
   mixPaint,
   tint,
   add,
   unit,
-  mul,
   mad,
   sub,
   ease,
   dot,
-  mix,
   cross,
   samplePath,
   tau,
@@ -25,7 +22,7 @@ import {
 import { Skull } from './portrait';
 import { letter } from './lettering';
 import { sampler } from './profile';
-const { sin, cos, sqrt, PI, abs, max, min, exp, pow } = Math;
+const { sin, cos, PI, abs, max, min, exp, pow } = Math;
 const bell = (x: number) => exp(-x * x);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -40,21 +37,21 @@ function lock(f: Forge, colour: number, line: V[], width: number, thin = false, 
     return { side, normal };
   });
   const cols = thin ? 1 : 4;
+  // Reserve the red byte for the interpolated coordinate across a lock.
+  // Pack its base shade in the other two (RGB565). No additional streams
+  // in the skinned crowd and no transparent hair draws to sort.
+  const pigment =
+    (Math.round((((colour >> 16) & 255) * 31) / 255) << 11) |
+    (Math.round((((colour >> 8) & 255) * 63) / 255) << 5) |
+    Math.round(((colour & 255) * 31) / 255);
   f.surface(
-    (u, v, i, j) => [
-      tint(
-        colour,
-        (0.86 + 0.14 * sin(v * PI) + 0.16 * sin(v * 7.1 + i * 3)) *
-          (thin ? 1.21 : [0.72, 1.13, 0.87, 1.24, 0.68][i]),
-      ),
-      M.hair,
-    ],
+    (u) => [Math.round(u * 255) * 65536 + pigment, M.lock],
     cols,
     line.length - 1,
     (u, v, i, j) => {
       const { side, normal } = half[j];
       const widthAt = width * lerp(base, 1, ease(v * 2.7)) * pow(1.0001 - v, 0.62);
-      return mad(mad(line[j], side, (2 * u - 1) * widthAt), normal, 0.376 * widthAt * sin(PI * u));
+      return mad(mad(line[j], side, (2 * u - 1) * widthAt), normal, 0.284 * widthAt * sin(PI * u));
     },
     { normal: (u, v, i, j) => unit(mad(half[j].normal, half[j].side, (u - 0.5) * 0.944)) },
   );
@@ -65,11 +62,11 @@ function makeup(sk: Skull) {
   const rnd = sampler(p.seed + 44);
   // Short, broken strokes in the beard line and at the corners of the eyes.
   if (p.beard > 0.12) {
-    for (let j = 0; j < (p.infected ? 744 : 3124) * p.beard; j++) {
+    for (let j = 0; j < (p.infected ? 512 : 3358) * pow(p.beard, 0.72); j++) {
       const s = j % 2 ? 1 : -1;
       const u = rnd(),
         r = rnd();
-      const y = 1.4 + r ** 1.4 * 71,
+      const y = 1.4 + r ** 1.19 * 74,
         theta = (0.01 + 1.41 * u) * s;
       const loc = sk.around(theta, y, 1);
       const x = abs(loc[0]);
@@ -80,14 +77,14 @@ function makeup(sk: Skull) {
         (y > 55 && x < 18)
       )
         continue;
-      const b = sk.around(theta + 0.009 * s, y - 0.18, 1.1);
+      const b = sk.around(theta + 0.0067 * s, y - 0.176, 1.1);
       const d = sk.around(
         theta - 0.009 * s + 0.032 * (rnd() - 0.5),
-        max(0.21, y - 1.2 - rnd() * 3.12),
+        max(0.21, y - 0.47 - rnd() * (0.74 + p.beard * 3.41)),
         1.7,
       );
       f.face(
-        [mixPaint(tint(p.hair, 0.69 + rnd() * 0.52), p.skin, 0.36), M.hair],
+        [mixPaint(tint(p.hair, 0.67 + rnd() * 0.52), p.skin, 0.291), M.hair],
         [loc, b, d],
         [loc[0], 0, loc[2]],
       );
@@ -105,7 +102,7 @@ function makeup(sk: Skull) {
             ],
             2,
           );
-          lock(f, tint(p.hair, 0.59 + rnd() * 0.64), line, 0.29 + 1.68 * rnd());
+          lock(f, tint(p.hair, 0.59 + rnd() * 0.64), line, 0.147 + 1.11 * rnd());
         }
       }
     }
@@ -203,7 +200,7 @@ function scalp(sk: Skull) {
   const cap = (a: number, t: number, d = 0) => {
     const y = lerp(root(a), 216.9, 1 - pow(1 - t, 1.44));
     const rr =
-      (0.43 + ease(t * 9) * 0.78) *
+      (0.041 + ease(11 * t) * 1.123) *
       (poof + 1.1 * sin(a * 28 - t * 3) + 2.35 * cos(a * 9 + t * 3.1));
     const frizz = coarse
       ? 2.6 * sin(28 * a + 6 * sin(t * 19)) * sin(41 * t + 4 * sin(a * 9)) +
@@ -232,12 +229,31 @@ function scalp(sk: Skull) {
     Array.from({ length: k }, (_, i) => f.get(b + (near ? (coarse ? 39 : 16) : 6) * k + i)),
     [0, 1, 0],
   );
+  // Fine tapered roots. Bury the first row of every large strip,
+  // expose small staggered hairs along the forehead and sideburns.
+  if (near && !cropped) {
+    const random = sampler(p.seed + 862);
+    const hairs = coarse ? 104 : 176;
+    for (let i = 0; i < hairs; i++) {
+      const a = ((i + random()) / hairs - 0.5) * 2.81;
+      const start = a + (bun ? 0.136 * Math.sign(a) : -0.166);
+      const edge = root(a),
+        d = random() * 7.49;
+      const media = [
+        cap(start, 0.229, 2.58),
+        cap(lerp(a, start, 0.49), 0.11, 2.19),
+        sk.around(a, edge + 2.1, 2.11),
+        sk.around(a + 0.022 * sin(3.91 * i), edge - d, 1.21),
+      ];
+      lock(f, tint(col, 0.68 + random() * 0.63), media, 0.132 + random() * 0.62, true, 0.41);
+    }
+  }
   if (near && !coarse) {
-    const count = cropped ? 67 : 117;
+    const count = cropped ? 62 : 123;
     for (let j = 0; j < count; j++) {
       const a = ((j - count * 0.5 + rnd() * 0.8) * tau) / count;
       const s = a < 0 ? -1 : 1;
-      const fly = j % 4 === 1;
+      const fly = j % 3 === 1;
       const dir = bun ? 0.52 * s : rag ? (rnd() - 0.5) * 0.91 : -0.48;
       const tip = rnd() * (rag ? 24 : 12.8);
       const line: V[] = [];
@@ -246,7 +262,11 @@ function scalp(sk: Skull) {
         const t = (1 - v) * (cropped ? 0.42 : 0.92);
         const theta = a + t * dir;
         const pt = cap(theta, t, 0.74 + 2.36 * sin(PI * v) + (rag ? rnd() * 2.5 : 0));
-        pt[1] -= tip * v ** 6;
+        // Feather the transition at the scalp. Let a few longer curls
+        // cross the hairline instead of terminating every strip there.
+        pt[1] -= (tip + (fly ? 5.7 : 0)) * v ** 4;
+        pt[0] += (fly ? 2.1 : 1.31) * sin(a * 31 + 8 * v) * v;
+        pt[2] -= cos(a) * 1.97 * v ** 5;
         if (fly) {
           pt[0] += s * 3 * bell((v - 0.42) * 4);
           pt[1] += 3;
@@ -257,7 +277,7 @@ function scalp(sk: Skull) {
         f,
         tint(col, 0.7 + rnd() * 0.59),
         line,
-        fly ? 0.33 + rnd() * 0.44 : 1.52 + rnd() * 4.52,
+        fly ? 0.33 + rnd() * 0.44 : 1.51 + rnd() * 3.79,
         fly,
       );
     }
@@ -304,7 +324,7 @@ function scalp(sk: Skull) {
           f,
           tint(col, 0.56 + rnd() * 0.71),
           line,
-          j % 3 === 0 ? 0.91 : 4.1 + rnd() * 6.71,
+          j % 3 === 0 ? 0.54 : 3.26 + rnd() * 6.31,
           j % 3 === 0,
         );
       }
@@ -313,10 +333,10 @@ function scalp(sk: Skull) {
   // Manage the part and the fall of the long fringe separately from the
   // back locks. The arc clears the forehead before curling towards the skin.
   if (bob || rag || (style === 'spiky' && !coarse)) {
-    const count = near ? 61 : 11;
+    const count = near ? (style === 'spiky' ? 93 : 63) : 11;
     for (let j = 0; j < count; j++) {
       const u = (j + rnd() * 0.8) / count;
-      const fly = j % 5 === 0;
+      const fly = j % (bob ? 4 : 3) === 0;
       const x = 2 * u - 1,
         s = x > 0 ? 1 : -1;
 
@@ -339,7 +359,7 @@ function scalp(sk: Skull) {
         );
       } else {
         const a = x * 1.44;
-        const start = cap(a, 0.01, 0);
+        const start = cap(a, 0.023, -1.17);
         const q = cap(a, 0.76, 4);
         const r = cap(a, 0.53, 5);
         const k = (rnd() - 0.5) * 29;
@@ -348,23 +368,32 @@ function scalp(sk: Skull) {
           const edge = cap(a, 0.04, 12);
           line = samplePath([q, r, edge, add(edge, [k, -18 - rnd() * 57, 4 * t])], 2);
         } else {
-          const xi = 53 * x,
-            y = 209 - abs(x) * 18 + rnd() * 9;
-          const movement = 11 + rnd() * 28;
+          const xi = 58 * x,
+            y = 214 - abs(x) * 20 + rnd() * 4.37;
+          const movement = 7 + 18 * rnd() + 5.3 * sin(9 * x);
+          const root = add(start, [1.93 * x - 0.533, -rnd() * 3.12, 1.27]);
           line = samplePath(
             [
-              start,
-              add(cap(a, 0.27), [-7, 1, -3]),
-              [xi - 14 - rnd() * 7, y - 5, -72 + 26 * abs(x)],
-              [xi - 19 + rnd() * 6, y + 4, -47 + rnd() * 11],
-              [xi - movement, y + 17 + rnd() * 11, -18 + rnd() * 16],
+              root,
+              add(cap(a, 0.243), [-7, 1, -4]),
+              [xi - 15 - rnd() * 4, y - 7, -74 + 27 * abs(x)],
+              [xi - 21 + rnd() * 5, y + 6, -54 + rnd() * 12],
+              [xi - movement - 3, y + 9 + rnd() * 9, -26 + rnd() * 19],
+              [xi - movement + 9, y + 3 + rnd() * 7, 3 + rnd() * 17],
             ],
             2,
           );
         }
       }
-      const width = fly ? 0.58 : near ? (bob ? 0.97 : 3.41) + rnd() * (bob ? 4.6 : 6.7) : 13.4;
-      lock(f, tint(col, 0.65 + 0.64 * rnd()), line, width, fly && near);
+      const width = fly ? 0.41 : near ? (bob ? 1.43 : 2.37) + rnd() * (bob ? 4.9 : 5.9) : 13.4;
+      lock(
+        f,
+        tint(col, 0.583 + 0.52 * rnd()),
+        line,
+        width,
+        fly && near,
+        style === 'spiky' ? 0.061 : 0.452,
+      );
     }
   }
   if (coarse && near) {

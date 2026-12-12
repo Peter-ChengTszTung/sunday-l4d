@@ -766,3 +766,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - tailor3E-live revealed a broken wrap, detached cable and glasses bridge. Wind bandage and straps on the actual wearer, with layered fibre edges and a stain embedded in the fabric. Added a folded ribbon and fitted the spectacles. Checked in 4 and 4A. Replaced the Charger's eye pads with one padded sleep mask.
 - 4B showed bare skull through the Alarm's cap. Compared two versions through a three-angle turn in 5 and 6. Selected one continuous bent surface for the full cloth. Extended the nape under the skull and blended the upper rings into the head joint so it follows a sideways lurch. Typecheck, 774 models passed. Inspected front, side and rear renders of the new geometry.
 
+
+## 16:31 UTC · Hair, facial hair and wardrobe survey
+
+- The ribbon material stores the across-strand coordinate and RGB565 pigment in the existing vertex colour bytes. It reconstructs strand direction in the animated frame and filters fine bands before they become subpixel. No additional draw calls. Retapered the fringe, added short fine roots, reworked cropped and swept cuts and varied the length and density of stubble.
+- Inspected 7 and 8 live rig closeups, angled and head-on. Chose the less abrupt hairline in 8. Thin locks can still alias and some silhouettes remain pointed. The 774 models, 48,387 frames and TypeScript checks pass. tailor8-shape, cover and sleeve revealed rigid shoulder silhouettes and a test-only item on the floor by the infected when previewing a survivor action. tags1 from both clients revealed the standing revive problem.
+

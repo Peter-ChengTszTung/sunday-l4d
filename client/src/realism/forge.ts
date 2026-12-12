@@ -93,6 +93,7 @@ export const M = {
   blinker: 108,
   feather: 109,
   nape: 110,
+  lock: 111,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

@@ -573,7 +573,7 @@ function head(p: Person, near: boolean): Segment {
       skull.eyes.some((pair) => i >= pair[0] && i < pair[1])
     )
       return [B.lid, skull.crease.get(i) ?? 1, 0, 0, 0];
-    if (y < 0.022 && z < 0.012 && g.finish?.[i] !== M.hair) {
+    if (y < 0.022 && z < 0.012 && g.finish?.[i] !== M.hair && g.finish?.[i] !== M.lock) {
       const edge = p.infected ? -0.006 : -0.002;
       const w = (1 - ease((y - edge + 0.011) / 0.019)) * ease((0.007 - z) / 0.042);
       return w > 0 ? [B.jaw, w, 0, 0, 0] : null;

@@ -11,6 +11,10 @@ export const finishes = /* glsl */ `
     float film=0.;
     float glassWash=0.;
     float translucent=0.;
+    // Projection of the across-lock coordinate, computed before divergent branches.
+    vec2 across=vec2(dFdx(vC.r),dFdy(vC.r));
+    vec3 strand=vec3(0.);
+    float ribbon=0.;
     if(tag>=10.&&tag<255.){
       // Start from undirtied vertex paint. Wear includes dust below the belt,
       // salt streaks and exposed metal where the paint has flaked off.
@@ -439,6 +443,26 @@ export const finishes = /* glsl */ `
         strength=.42+.27*duck+skin*.15;
         rough=.861-.343*skin+.19*salt;
         ao=1.-clamp(.26*dirt+.168*grime,0.,.4);
+      }else if(tag==${M.lock}.){
+        // Reconstruct the along-strand tangent directly on the posed
+        // surface. Filter out bands finer than the screen footprint.
+        vec3 t=across.x*dpdy-across.y*dpdx;
+        strand=t*inversesqrt(max(dot(t,t),1.e-24));
+        float key=dot(floor(vC.gb*255.+.5),vec2(256.,1.));
+        vec3 pigment=vec3(floor(key/2048.),mod(floor(key/32.),64.),mod(key,32.))/vec3(31.,63.,31.);
+        float off=fract(key*.3679);
+        float phase=vC.r+.0024*sin(dot(vBind,vec3(13.,161.,39.))+off*63.);
+        float w=length(across);
+        float bundle=(sin(phase*28.+off*61.)+.63*cos(phase*41.-off*13.))*(1.-smoothstep(.058,.143,w));
+        float hairs=(sin(phase*123.7+off*27.)+.69*sin(phase*86.+off*117.))*(1.-smoothstep(.012,.048,w));
+        float strands=sin(phase*271.-off*37.)*(1.-smoothstep(.002,.021,w));
+        float edge=smoothstep(.28,.49,abs(vC.r-.5))*(1.-smoothstep(.12,.64,w));
+        float variation=.165*bundle+.213*hairs+.18*strands-.36*edge;
+        dye=pigment*(.88+variation+.16*off);
+        dirt=0.;rough=.762-.171*variation;
+        ribbon=max(.0,.509+.93*variation);
+        strength=.0;
+        ao=.83+.15*ribbon;
       }else if(tag==${M.hair}.){
         dye*=.92+.17*grit.b;
         rough=.673;
@@ -539,6 +563,17 @@ export const polish = /* glsl */ `
     if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
        // Retro-reflection from short fibres along grazing folds.
        c+=(ambient+.41*sun*sat(dot(n,uSunDir)))*(.04+.11*base)*pow(1.-nv,2.5)*ao;
+    }
+    if(tag==${M.lock}.){
+      // Two broad anisotropic highlights at slightly different angles to
+      // the fibre. Use illuminance at this position to avoid a flat rim.
+      float lit=sat(dot(keyDir,n)*.77+.29);
+      float direct=dot(normalize(keyDir+eye),strand);
+      float band=exp(-62.*sqr(abs(direct)-.063))+.32*exp(-24.*sqr(abs(direct)-.216));
+      float strip=exp(-47.*sqr(dot(normalize(l+eye),strand)));
+      float whiteEdge=fifth(1.-nv);
+      vec3 fibre=(sun*lit*band+.27*strip*glow+ambient*(.43+.39*whiteEdge));
+      c+=fibre*(.043+.21*base)*ribbon*min(1.,dot(strand,strand));
     }
     if(tag==${M.eye}.||tag==${M.iris}.){
       // Sky opening and a soft rectangular highlight from the fixture.
