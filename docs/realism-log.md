@@ -1085,3 +1085,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Revised crowd5: private ch5b at 1920×1080. Live contact 59.4 fps, close crowd 55.9. With camera and 87 displayed poses held, 59.7 fps with depth, 38.5 without it, 59.6 with it restored. The two depth captures were identical. Six of 2,073,600 pixels differed from single pass, maximum channel deviation 25, mean maximum per pixel 0.0001/255.
 - Added `--study` to the live benchmark for this fixed-pose comparison. Added `--profile=CH` for local CPU samples (DevTools format), per-site inclusive and exclusive time, long tasks and texture inventory. first0 and first5 show 1,169/746 ms under Stock.load respectively, vs 2,168/1,818 ms total world construction. This is a CPU sample separate from performance trials.
 
+
+## 21:35 UTC · Stage procedural scenery when a camera can see it
+
+- Added bake:stock and check:stock. Measured 740 unique near/far unions over eight maps and the Testing Room without a name collision. An unknown or uncatalogued model always builds eagerly. PVS and order verification, offline measurements and the development flag stream=0 can still build everything. Each game world keeps its own generated meshes and disposal list.
+- At 1280×720, first0 vs roll0 cold startup traces fell from 3,393 to 2,559 ms through eight frames. Lobby ready 2,866 → 1,762 ms with first render stall 412 → 706 ms. Only 89 of 669 detailed and distant variants constructed, vertex plus index allocations 158 → 64 MiB. first5 vs roll5 3,074 → 2,723 ms with 44 of 474 variants constructed, 91 → 42 MiB. CPU profiles include instrumentation.
+- cullEarly and cullLazy compared six fixed views on every campaign map at 896×504. 47 of 48 PNGs identical, one pixel differed by 4/255. Typecheck and catalogue regeneration passed. In retire7 the Realistic guest left and rejoined a Sharp host four times. From the second return the same 461 buffers and 67 textures were allocated on entry. The moving menu camera between joins had 57–59 textures. Each change left 46 programs and four queries.
+

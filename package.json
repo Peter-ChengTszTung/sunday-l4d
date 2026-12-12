@@ -16,6 +16,8 @@
     "check:ch6": "tsx scripts/check-ch6.ts",
     "check:maps": "tsx scripts/check-chapters.ts",
     "check:cull": "tsx scripts/check-cull.ts",
+    "bake:stock": "tsx scripts/stock-catalog.ts --write",
+    "check:stock": "tsx scripts/stock-catalog.ts",
     "bake:cull": "tsx scripts/bake-cull.ts",
     "check:horde": "tsx scripts/check-horde.ts",
     "check:sight": "tsx scripts/check-sight.ts",

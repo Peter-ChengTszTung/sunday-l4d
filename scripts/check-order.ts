@@ -25,6 +25,10 @@ await import('./headless');
 const pc = await import('playcanvas');
 const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters');
 const { buildWorld } = await import('../client/src/world');
+// Derive order and visibility from all procedural geometry, even variants
+// which the production client defers until the camera needs them.
+const { Stock } = await import('../client/src/realism/stock');
+Stock.eager = true;
 const gfx = await import('../client/src/gfx');
 const { Chibi, survivorLook, zombieLook, zombieHorde } = await import('../client/src/chibi');
 const { SPECIAL_LOOKS } = await import('../client/src/realism/cast');

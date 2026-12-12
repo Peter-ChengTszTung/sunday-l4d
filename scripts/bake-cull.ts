@@ -45,6 +45,10 @@ process.env.CULL = 'live'; // (not from the table that is being replaced)
 await import('./headless');
 const { getLevel } = await import('../shared/chapters');
 const { buildWorld } = await import('../client/src/world');
+// Derive order and visibility from all procedural geometry, even variants
+// which the production client defers until the camera needs them.
+const { Stock } = await import('../client/src/realism/stock');
+Stock.eager = true;
 
 const L = getLevel(only),
   id = L.def.id,

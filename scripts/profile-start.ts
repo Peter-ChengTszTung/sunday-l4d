@@ -80,7 +80,7 @@ export async function profileStart(
       const r=textures[key]??={count:0,mb:0};r.count++;r.mb+=t.gpuSize/1048576;
     }
     return {timing:window.loadTimes,draws:engine.stats.drawCalls.total,
-      screen:[d.width,d.height],actual:window.__game.level.def.id,
+      screen:[d.width,d.height],actual:window.__game.level.def.id,stock:window.__game.world.stockStats?.(),
       memory:{heap:performance.memory?.usedJSHeapSize,...d._vram},
       textures:Object.entries(textures).map(([name,x])=>({name,...x})).sort((a,b)=>b.mb-a.mb)};
   })()`);

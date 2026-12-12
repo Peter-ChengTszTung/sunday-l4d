@@ -2,6 +2,7 @@
 // belongs to this world, never to an individual placement. Visibility uses
 // actual near/far mesh extents, the same PVS as the architecture, a fog
 // cut and a per-camera frustum check on each surviving hardware stream.
+import { stockBounds } from './stock-bounds';
 import type { Probe } from './contact';
 import { mirrorVolumes } from './reflection';
 import { Sight } from './sight';
@@ -51,7 +52,8 @@ interface SetOfCopies {
   changed?: boolean;
 }
 interface Stream {
-  mi: pc.MeshInstance;
+  mi?: pc.MeshInstance;
+  open(): pc.MeshInstance;
   vb?: pc.VertexBuffer;
   data?: Float32Array;
   count: number;
@@ -60,10 +62,16 @@ interface Stream {
 }
 
 export class Stock {
+  /** Offline catalogue generation and complete stand-in renderer audits. */
+  static measure?: (key: string, box: pc.BoundingBox, triangles: number) => void;
+  static eager = false;
   private byKey = new Map<string, SetOfCopies>();
   private streams: { group: SetOfCopies; lod: Stream[] }[] = [];
   private lastSet?: Uint8Array;
   private optimized = new URLSearchParams(location.search).get('stock') !== '0';
+  private streaming = new URLSearchParams(location.search).get('stream') !== '0';
+  private opened = 0;
+  private variants = 0;
   private grass = new URLSearchParams(location.search).get('grass');
   private clip = new URLSearchParams(location.search).get('frustum') !== '0';
   private sight = new Sight();
@@ -117,31 +125,54 @@ export class Stock {
     const size = new pc.BoundingBox();
     for (const group of this.byKey.values()) {
       const lod: Stream[] = [];
+      // Bake and audit against the actual meshes. At runtime a known
+      // model can join the same visibility grid with zero geometry.
+      const cached =
+        this.streaming && !Stock.eager && !Stock.measure ? stockBounds[group.model.key] : undefined;
+      if (cached) {
+        size.center.set(cached[0], cached[1], cached[2]);
+        size.halfExtents.set(cached[3], cached[4], cached[5]);
+      }
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
-        const geo = group.model.build(l === 0);
-        const mesh = ctx.mesh(geo);
-        const entity = ctx.add(
-          meshEntity(
-            mesh,
-            group.model.foliage ? foliageMat : group.model.current ? oceanMat : sceneryMat,
-            undefined,
-            group.model.key + '-' + l,
-          ),
-        );
-        const mi = entity.render!.meshInstances[0];
-        if (l === 0) size.copy(mesh.aabb);
-        else size.add(mesh.aabb);
-        // Declare a zero-count instance draw. Many LODs never enter view,
-        // particularly in the lobby. Allocate only on the first visible copy.
-        mi.setInstancing(true, this.optimized);
-        mi.visible = false;
-        lod.push({
-          mi,
+        const stream: Stream = {
           count: 0,
           bounds: new pc.BoundingBox(),
-          tris: geo.idx.length / 3,
-        });
+          tris: 0,
+          open: () => {
+            if (stream.mi) return stream.mi;
+            const model = group.model;
+            const geo = model.build(l === 0);
+            const mesh = ctx.mesh(geo);
+            const entity = ctx.add(
+              meshEntity(
+                mesh,
+                model.foliage ? foliageMat : model.current ? oceanMat : sceneryMat,
+                undefined,
+                model.key + '-' + l,
+              ),
+            );
+            const mi = entity.render!.meshInstances[0];
+            mi.setInstancing(true, this.optimized);
+            mi.visible = false;
+            stream.mi = mi;
+            stream.tris = geo.idx.length / 3;
+            this.opened++;
+            return mi;
+          },
+        };
+        if (!cached) {
+          const mesh = stream.open().mesh!;
+          if (l === 0) size.copy(mesh.aabb);
+          else size.add(mesh.aabb);
+        }
+        this.variants++;
+        lod.push(stream);
       }
+      Stock.measure?.(
+        group.model.key,
+        size,
+        lod.reduce((sum, s) => sum + s.tris, 0),
+      );
       if (group.model.sweep) {
         const r = group.model.sweep;
         size.center.set(0, 0, 0);
@@ -253,13 +284,14 @@ export class Stock {
             s.vb = new pc.VertexBuffer(device, INST_FORMAT, list.length, {
               usage: pc.BUFFER_DYNAMIC,
             });
-            s.mi.setInstancing(s.vb, this.optimized);
+            s.open().setInstancing(s.vb, this.optimized);
             // The default backing store is an ArrayBuffer until setData is called.
             s.data = new Float32Array(s.vb.lock() as ArrayBuffer);
           }
           s.data.set(p.row, s.count++ * INST_FLOATS);
         }
       for (const s of lod) {
+        if (!s.mi) continue;
         if (s.count) {
           if (this.optimized) s.mi.setCustomAabb(s.bounds);
           // The first unlock initializes the whole store. On subsequent
@@ -279,7 +311,7 @@ export class Stock {
       if (model.foliage || model.sweep || model.current) continue;
       for (const copy of list) {
         if (!query.box(copy.bounds) || (copy.visible && !copy.visible())) continue;
-        query.range(lod[0].mi.mesh!, 0, lod[0].tris * 3, copy.row);
+        query.range(lod[0].open().mesh!, 0, lod[0].tris * 3, copy.row);
       }
     }
   }
@@ -289,7 +321,7 @@ export class Stock {
     for (const { group, lod } of this.streams)
       for (const p of group.list) {
         if (p.level >= 0 || this.lastSet[p.region]) continue;
-        for (const s of lod) yield { mesh: s.mi.mesh!, row: p.row, key: group.model.key };
+        for (const s of lod) yield { mesh: s.open().mesh!, row: p.row, key: group.model.key };
       }
   }
   stats() {
@@ -308,15 +340,25 @@ export class Stock {
           tris += s.count * s.tris;
         }
     }
-    return { total, near, far, draws, tris, regions: this.lastSet?.length ?? 0 };
+    return {
+      total,
+      near,
+      far,
+      draws,
+      tris,
+      regions: this.lastSet?.length ?? 0,
+      built: this.opened,
+      variants: this.variants,
+    };
   }
   dispose() {
     this.lastSet = undefined;
     for (const { lod } of this.streams)
       for (const s of lod) {
-        s.mi.setInstancing(null);
+        s.mi?.setInstancing(null);
         s.vb?.destroy();
       }
+    this.opened = this.variants = 0;
     this.streams.length = 0;
     this.byKey.clear();
   }
