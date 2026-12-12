@@ -561,7 +561,7 @@ export class RoadKit {
         kind: 'crest',
         axis,
         from: axis === 'x' ? inX : inZ,
-        at: (axis === 'x' ? inZ : inX) + 1,
+        at: axis === 'x' ? inZ : inX,
         lv,
         dir: stepDir,
         width: 6,
