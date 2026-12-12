@@ -1,3 +1,4 @@
+import { contact, fatigue } from '../src/realism/stains';
 // In-engine inspection and screenshot stage. Mount the very same generators,
 // shaders, geometry and rigs as the game. The browser drives all rendering.
 import * as pc from 'playcanvas';
@@ -257,6 +258,11 @@ function figure(key: string, look: ChibiLook) {
       item.aimPitch = Number(query.get('aim') ?? 0);
       pivot.setLocalEulerAngles((180 / Math.PI) * item.aimPitch, 0, 0);
     }
+    if (query.has('injury')) {
+      item.condition = look.zombie
+        ? contact(contact(0, 0.072, 1, false), -0.441, 1, true, look.shirt)
+        : fatigue(Number(query.get('hp') ?? 22), false, item.motion?.person.seed);
+    }
     if (item.motion) {
       item.motion.expression.speech = Number(query.get('speaking') ?? 0);
       item.motion.expression.wounded = Number(query.get('hurt') ?? 0);
@@ -356,7 +362,7 @@ for (const tag of [...supplyList, ...WEAPONS.filter((w) => w.slot !== 'mount').m
 for (const med of [...MEDS.map((m) => m.id), 'revive'] as const) {
   models.set('use-' + med, () => {
     const vm = new ViewModel(['pistol']);
-    vm.setLook(Number(query.get('look') ?? 0));
+    vm.setLook(Number(query.get('look') ?? 0), Number(query.get('hp') ?? 100));
     const other = new Chibi(survivorLook(3));
     sample.addChild(other.group);
     other.group.setLocalEulerAngles(0, 180, 0);
@@ -414,7 +420,7 @@ for (const w of WEAPONS) {
     });
   models.set('fp-' + w.id, () => {
     const vm = new ViewModel([w.id]);
-    vm.setLook(Number(query.get('look') ?? 0));
+    vm.setLook(Number(query.get('look') ?? 0), Number(query.get('hp') ?? 100));
     const action = query.get('action');
     const move = Number(query.get('moving') ?? 0);
     const sights = Number(query.get('sight') ?? 0);

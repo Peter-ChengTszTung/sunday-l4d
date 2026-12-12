@@ -58,7 +58,7 @@ export class Player {
       if(stats?.checked)stats.click();
       document.getElementById('testpanel')?.style.setProperty('display','none','important');
       const old=g.net.onMessage;
-      const obs=window.pair={events:[],snaps:0,watch:'',remaining:0,frozen:false,peak:0};
+      const obs=window.pair={events:[],snaps:0,watch:'',remaining:0,frozen:false,peak:0,traced:0};
       g.net.onMessage=msg=>{
         if(msg.t==='s'){
           obs.snaps++;
@@ -78,6 +78,10 @@ export class Player {
         if(obs.frozen)return;
         step(dt);
         obs.peak=Math.max(obs.peak,peer()?.kick||0);
+        // The owner's tracer begins immediately. Its 70 ms lifetime can
+        // end before the 15 Hz server echo plus one displayed frame.
+        if(g.presentation==='classic'&&g.fx.tracers.some(t=>t.life>0&&t.ent.enabled))
+          obs.traced++;
         if(obs.remaining>0&&--obs.remaining===0)obs.frozen=true;
       };
       await frames(6);
@@ -93,14 +97,14 @@ export class Player {
         weapon:m.weapon,ammo:m.mag[m.weapon],rig:g.pose(),fps:g.app.stats.frame.fps,
         partner:a&&{id:a.id,name:a.name,x:a.x,y:a.y,z:a.z,ry:a.ry,weapon:a.gunW,anim:a.anim,st:a.st,hp:a.hp,aim:a.aim,
            act:a.act,shove:a.shove,kick:a.kick,visible:a.chibi.group.enabled,held:a.gun?.enabled,care:a.care?.active,rev:a.rev,light:!!a.carried?.light?.enabled,
-           peak:q.peak,steps:a.pace?.count,phase:a.chibi.phase,torso:a.chibi.motion?.joints[0].getLocalPosition().toString()},
-        crowd:[...g.zeds.values()].slice(0,6).map(z=>[z.x,z.y,z.z,z.st,z.ry,z.chibi.punch,z.impulse?.force,z.chibi.phase]),
-        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,presentation:g.presentation,effects:g.fx.stats?.()??{tracers:g.fx.tracers.filter(t=>t.life>0).length},horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
+           condition:a.chibi.condition,peak:q.peak,steps:a.pace?.count,phase:a.chibi.phase,torso:a.chibi.motion?.joints[0].getLocalPosition().toString()},
+        crowd:[...g.zeds.values()].slice(0,6).map(z=>[z.x,z.y,z.z,z.st,z.ry,z.chibi.punch,z.impulse?.force,z.chibi.phase,z.chibi.condition]),
+        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,presentation:g.presentation,effects:g.fx.stats?.()??{displayedFrames:q.traced,tracers:g.fx.tracers.filter(t=>t.life>0).length},horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
       }`);
     await this.capture(key + '-' + this.label.toLowerCase(), data, this.page);
   }
   async arm(event: string) {
-    await this.call(`q.watch=${JSON.stringify(event)};q.events.length=0;q.peak=0;`);
+    await this.call(`q.watch=${JSON.stringify(event)};q.events.length=0;q.peak=0;q.traced=0;`);
   }
   async waitHeld() {
     await this.until('q.frozen', 'shared event');
@@ -254,10 +258,17 @@ export async function cooperative(
   assert(Array.isArray(hit[6]) && hit[6].length === 1, 'missing accepted contact');
   await both((p) =>
     p.until(
-      "g.zeds.size===1&&(g.presentation==='classic'?g.fx.tracers.some(t=>t.life>0):g.fx.stats().injuries===1&&g.fx.stats().discharges===1)",
+      "g.zeds.size===1&&(g.presentation==='classic'?q.traced>0:g.fx.stats().injuries===1&&g.fx.stats().discharges===1&&[...g.zeds.values()][0].chibi.condition>2)",
       'visible responses',
     ),
   );
+  if (presentations.every((s) => s === 'realistic')) {
+    const wear = await both((p) =>
+      p.call<number>('return [...g.zeds.values()][0].chibi.condition'),
+    );
+    assert.equal(wear[0], wear[1], 'inconsistent mark on the stationary walker');
+    console.log('Shared contact state', wear);
+  }
   assert(await b.call('return q.peak>0'), 'missing kick on teammate');
   await a.until('m.fireCd<0', 'ready');
   const fatal = await shared('zdie', () => a.call('m.pitch=-.147;g.fire()'), 'lethal');
@@ -287,6 +298,10 @@ export async function cooperative(
   await b.call('m.pitch=-.332;m.yaw=1.31;');
   await b.until('peer()?.st===1', 'partner down');
   await both((p) => p.call('await frames(26)'));
+  if (presentations[1] === 'realistic') {
+    const wear = await b.call<number>('return Math.abs(peer().chibi.condition)%1');
+    assert.equal(wear, 0.875, 'missing downed teammate wear');
+  }
   await shot('down');
   await a.until('m.fireCd<0', 'ready on ground');
   await shared('shot', () => a.call('g.fire()'), 'defence');
@@ -314,6 +329,10 @@ export async function cooperative(
   }
   await b.until('peer().st===0&&peer().hp>1', 'both standing');
   await both((p) => p.call('await frames(22)'));
+  if (presentations[1] === 'realistic') {
+    const wear = await b.call<number>('return Math.abs(peer().chibi.condition)%1');
+    assert(wear > 0 && wear < 0.875, 'teammate clothing did not reflect healing');
+  }
   await shot('recovery');
   const id = await a.call<number[]>('return q.events.find(ev=>ev[0]==="revived")');
   assert.deepEqual(id, ['revived', ids[0], ids[1]]);

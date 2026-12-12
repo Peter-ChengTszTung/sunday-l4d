@@ -1980,6 +1980,15 @@ export class Chibi implements HordeItem {
     }
   }
 
+  private wear = 0;
+  get condition() {
+    return this.wear;
+  }
+  set condition(amount: number) {
+    if (this.wear === amount) return;
+    this.wear = amount;
+    if (this.draws) for (const mi of this.draws) mi.setParameter('uCondition', amount);
+  }
   support = false;
   settle(fall: Collapse, dt: number) {
     if (fall.settled) return false;
@@ -2036,6 +2045,7 @@ export class Chibi implements HordeItem {
 
   /** Back to a fresh standing pose, for reuse from a pool after a death tumble. */
   reset(): void {
+    this.condition = 0;
     this.support = false;
     this.motion?.reset();
     this.shadowNode.setLocalPosition(0, 0.017, 0);

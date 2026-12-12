@@ -970,3 +970,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The very close camera showed a bright border around the lips. Feathered colour and normals of each inset into the underlying mesh by sampling the original grid. This removed the bright upper lip seam in the open-mouth review. Minor borders at the eye corners and a stylised hair line remain at extreme close range. Checked the attack close-ups and all eight resting faces.
 - Typecheck, 838 generated models, contacts and the expression checks passed. Rebuild visibility after completing static edits, since sleeping civilians also use this face generator.
 
+
+## 20:02 UTC · Wear during combat and aid
+
+- Survivors' clothes, skin and first-person sleeves and gloves now reflect replicated health, incapacitation and recovery. Contacts on the infected leave an attached mark on the appropriate side of the moving body. Reused one padding float in the crowd data, with independent upper and lower contacts and a per-actor seed. Damage is visual, with no mesh mutation, collision edits or network fields. Compared stain0–2 and revised the repeated cheek pattern, excessive sleeve coverage and wetness.
+- injured1 exposed a timing assumption in the test. The original owner's tracer can time out after 70 ms before an echo is captured. Track actual visible frames during the transaction. No changes to Classic lifetimes. Inspected both sides of injured2 and injured3, including contact, fall, defence, incapacitation, the helping hand and recovery to 30 HP.
+- injured4 exposed adjacent sectors on the two Realistic clients due to the posed item offset on the observing peer. Use the last replicated actor locations for the mark and keep the animation vectors for transient effects. injured5 observed exactly the same 3.015625 on both, as did the two Realistic peers in the opposite mixed configurations injured6 and injured7. All three completed the revive and audio checks. Moving actors can still vary slightly between client snapshot times.
+- Typecheck, check:stains (262,144 round trips, eight health ranges, blocked and liquid hits, pooling), contacts, effect bounds, horde and first campaign chapter draw order passed.
+

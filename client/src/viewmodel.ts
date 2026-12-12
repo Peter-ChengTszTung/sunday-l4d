@@ -1,11 +1,12 @@
 // First-person weapon rig. Lives in its own layer and is drawn by a second
 // camera that clears depth, so the gun never clips into walls.
+import { fatigue } from './realism/stains';
 import { comfort } from './gfxsettings';
 import type { Carriage } from './realism/carriage';
 import * as pc from 'playcanvas';
 
 import { app, setRot, setGlint, VM } from './gfx';
-import { WEAPONS, type WeaponDef } from '../../shared/constants';
+import { PLAYER, WEAPONS, type WeaponDef } from '../../shared/constants';
 import { buildGun, pulse, articulate, type Gun } from './realism/gear';
 import { burn, flare, impulseAt } from './realism/pulse';
 import { installLens } from './realism/lens';
@@ -152,10 +153,13 @@ export class ViewModel {
     this.action = action;
     this.progress = progress;
   }
-  setLook(look: number) {
-    if (this.look === look) return;
-    for (const arm of this.arms) arm.dispose();
-    this.arms = [new Arm(this.root, -1, look), new Arm(this.root, 1, look)];
+  setLook(look: number, hp: number = PLAYER.hp, down = false) {
+    if (this.look !== look) {
+      for (const arm of this.arms) arm.dispose();
+      this.arms = [new Arm(this.root, -1, look), new Arm(this.root, 1, look)];
+    }
+    const value = fatigue(hp, down, look);
+    for (const arm of this.arms) arm.wear(value);
     this.look = look;
   }
   setWeapon(i: number) {

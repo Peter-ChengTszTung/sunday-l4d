@@ -240,7 +240,8 @@ const toonVS = (
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
-  ${parts ? 'attribute vec4 aSkin;' : ''}
+  ${parts ? 'attribute vec4 aSkin; flat varying vec2 vWear;' : ''}
+  ${parts && !horde ? 'uniform float uCondition;' : ''}
   ${foliage ? 'uniform float uTime; uniform vec3 uTorchPos; varying vec2 vRoot;' : ''}
   ${guide ? 'uniform vec4 uSlide;' : ''}
   ${scenery ? 'uniform float uTime; varying vec3 vModelView; varying vec2 vLot;' : ''}
@@ -248,7 +249,8 @@ const toonVS = (
   void main(void) {
     ${
       parts
-        ? `int pi = partIndex(primaryJoint());
+        ? `vWear=vec2(${horde ? 'aN2.w' : 'uCondition'},float(primaryJoint()));
+        int pi = partIndex(primaryJoint());
     vec3 p = partPos(pi, aPosition), nrm = partNormal(pi, aNormal);
     float influence = 2.0 * fract(aSkin.w);
     if (influence>0.) {
@@ -419,6 +421,7 @@ export function makeGlow(alpha = 1): pc.ShaderMaterial {
 }
 
 export interface ToonOpts {
+  firstPerson?: boolean;
   guide?: boolean;
   fog?: boolean;
   torch?: boolean;
@@ -427,15 +430,16 @@ export interface ToonOpts {
 export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   const uv = !!o.tex;
   const m = new pc.ShaderMaterial({
-    uniqueName: o.guide ? 'SlidingLeaf' : uv ? 'ToonTex' : 'Toon',
+    uniqueName: o.firstPerson ? 'FirstPerson' : o.guide ? 'SlidingLeaf' : uv ? 'ToonTex' : 'Toon',
     attributes: uv ? ATTR_UV : ATTR,
     vertexGLSL: toonVS(uv, false, false, false, false, false, o.guide),
-    fragmentGLSL: toonFS(uv),
+    fragmentGLSL: (o.firstPerson ? '#define MATERIAL_HAND\n' : '') + toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
   m.setParameter('uFogOn', o.fog === false ? 0 : 1);
   m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
   m.setParameter('uCeil', 0);
+  if (o.firstPerson) m.setParameter('uCondition', 0);
   if (o.guide) m.setParameter('uSlide', [0, 0, 0, 0]);
   if (o.tex) m.setParameter('uTex', o.tex);
   m.update();
@@ -575,7 +579,10 @@ toonInkMat.setParameter('uCeil', 0);
 toonInkMat.setParameter('uInk', rgb(INK));
 toonInkMat.update();
 drawAs(DRAW.ITEM, toonInkMat);
-export const toonVM = drawAs(DRAW.VM_SOLID, makeToon({ fog: false, torch: false }));
+export const toonVM = drawAs(
+  DRAW.VM_SOLID,
+  makeToon({ firstPerson: true, fog: false, torch: false }),
+);
 export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
 export const toonPartsMat = new pc.ShaderMaterial({
@@ -585,6 +592,7 @@ export const toonPartsMat = new pc.ShaderMaterial({
   fragmentGLSL: toonFS(false, false, false, true),
 });
 toonPartsMat.setParameter('uTint', [1, 1, 1]);
+toonPartsMat.setParameter('uCondition', 0);
 toonPartsMat.setParameter('uFogOn', 1);
 toonPartsMat.setParameter('uTorchUse', 1);
 toonPartsMat.setParameter('uCeil', 0);

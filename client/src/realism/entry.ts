@@ -119,9 +119,9 @@ export function start(L: Level, camera: Entity) {
       bossView,
       ch5,
       ch6,
-      strike(id: number, dir: V3, head: boolean, force: number, time: number) {
+      strike(id: number, dir: V3, head: boolean, force: number, time: number, liquid = false) {
         const z = zeds.get(id);
-        if (z) strike(z, dir, head, force, time);
+        if (z) strike(z, dir, head, force, time, liquid, me);
       },
       peerStrike(
         w: WeaponDef,
@@ -129,8 +129,9 @@ export function start(L: Level, camera: Entity) {
         to: V3,
         codes: readonly number[] | undefined,
         time: number,
+        id: number,
       ) {
-        peerStrike(fx, zeds, w, from, to, codes, time);
+        peerStrike(fx, zeds, w, from, to, codes, time, mates.get(id));
       },
     };
   }

@@ -1241,7 +1241,14 @@ function fire(): void {
           if (bonus && !unlitSheep) anyHead = true;
         } else e[1]++;
         hits.set(key, e);
-        actors.strike(zd.id, _d, hit.head, unlitSheep ? 0.45 : 1, time);
+        actors.strike(
+          zd.id,
+          _d,
+          hit.head,
+          unlitSheep ? 0.45 : 1,
+          time,
+          w.id === 'bubble' || w.id === 'splash',
+        );
         actors.localHit(hit.zed.id, hit.part, p);
         if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
         if (unlitSheep) {
@@ -2211,7 +2218,7 @@ function onEvent(ev: GameEvent): void {
         _muz.y = m.y + (m.st === PSTATE.DOWN ? 0.3 : 0.78);
         _muz.z = m.z - Math.cos(m.ry) * 0.5;
       }
-      if (w && !w.blast) actors.peerStrike?.(w, _muz, _end, ev[6], time);
+      if (w && !w.blast) actors.peerStrike?.(w, _muz, _end, ev[6], time, ev[1]);
       if (w?.melee) {
         // A swing: no tracer, just the pose and the whoosh.
         actors.action(m.id, 'swung', ev[2]);
@@ -4772,7 +4779,7 @@ app.on('update', (dt: number) => {
     const moving = Math.min(1, Math.hypot(me.vx, me.vz) / PLAYER.speed) * (me.onGround ? 1 : 0.2);
     vm.visible = (me.st === PSTATE.ALIVE || downShooter()) && rideCam < 0.05 && !me.scoped; // none in the ride camera, or through a scope
     if ('setLook' in vm) {
-      vm.setLook(roster.get(me.id)?.look ?? 0);
+      vm.setLook(roster.get(me.id)?.look ?? 0, me.hp, me.st === PSTATE.DOWN);
       if (me.healT > 0) vm.setCare(MEDS[me.medSel].id, me.healT / medTime(me.medSel));
       else if (me.reviving && target?.kind === 'revive') vm.setCare('revive', target.mate.rev);
       else vm.setCare(null);

@@ -4,7 +4,7 @@ import { mirrorVolumes } from './realism/reflection';
 // frame, just before rendering, the ones in view are written out here:
 //   - per look, an instance buffer (HORDE_FORMAT): the root's world matrix and normal matrix, exactly the
 //     values the engine set as `matrix_model` / `matrix_normal` when each zombie was its own draw, and a row index;
-//   - one RGBA32F pose texture, a row per zombie in view: its six part transforms, as `uParts` held them;
+//   - one RGBA32F pose texture, a row per zombie in view: its joint transforms, as `uParts` held them;
 //   - one instance buffer (INST_FORMAT) of shadow ring matrices.
 // The engine cannot cull single instances, so the frustum test it ran per zombie is run here instead (the same
 // test on the same box), which also tells remotes.ts which zombies were on screen.
@@ -35,6 +35,8 @@ import {
 export interface HordeItem {
   /** Resting on a horizontal floor. The vertex shader compresses loose cloth. */
   support?: boolean;
+  /** Bind-space contact marks packed in the final normal-matrix padding slot. */
+  readonly condition?: number;
   /** The look's merged mesh; its `aabb` is the root-space box holding every pose. */
   readonly mesh: pc.Mesh;
   /** The look's coarse mesh for far off (same parts, same box), or null to always draw `mesh`. */
@@ -42,7 +44,7 @@ export interface HordeItem {
   /** World transform of the body (tilt, squash and all) and of the shadow ring. */
   readonly root: pc.GraphNode;
   readonly shadowNode: pc.GraphNode;
-  /** The six part transforms, three row vec4s each (POSE_TEXELS * 4 floats). */
+  /** The joint transforms, three row vec4s each (POSE_TEXELS * 4 floats). */
   readonly parts: Float32Array;
   /** Wanted on screen (not pooled, not swallowed by the fog, not behind a wall). */
   visible: boolean;
@@ -274,7 +276,7 @@ export class Horde {
       data[o + 24] = nm[6];
       data[o + 25] = nm[7];
       data[o + 26] = nm[8];
-      data[o + 27] = 0;
+      data[o + 27] = it.condition ?? 0;
       pose.set(it.parts, row++ * POSE_FLOATS);
     }
     if (n) {

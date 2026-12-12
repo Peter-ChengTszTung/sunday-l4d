@@ -3,14 +3,40 @@ import { isPillow, zedHitSpheres, ZT, ZTYPES, type WeaponDef } from '../../../sh
 import { readContact } from '../../../shared/protocol';
 import type { Zed } from '../remotes';
 import type { Point } from './suspension';
+import { contact } from './stains';
 import type { Impacts } from './impacts';
 
 /** Transform one world impulse into the victim's facing frame. These
  * values drive presentation alone. Leave network pose and centres intact. */
-export function strike(z: Zed, dir: Point, head: boolean, force: number, clock: number) {
+export function strike(
+  z: Zed,
+  dir: Point,
+  head: boolean,
+  force: number,
+  clock: number,
+  liquid = false,
+  source?: Pick<Point, 'x' | 'z'>,
+) {
   const a = Math.cos(z.ry),
     b = Math.sin(z.ry);
   const k = force / Math.max(1, ZTYPES[z.type].scale);
+  if (
+    z.chibi.motion &&
+    !liquid &&
+    !(z.type === ZT.SHEEP && !sheepLit(z.aux)) &&
+    !isPillow(z.type) &&
+    force > 0.5 &&
+    !(head && z.type === ZT.HARDHAT)
+  ) {
+    // Use the replicated positions for the stain. The incoming animation
+    // vector starts on the posed item on a peer and at the eye locally.
+    // That difference was enough to displace a mark by a whole sector.
+    const u = source ? z.tx - source.x : dir.x;
+    const v = source ? z.tz - source.z : dir.z;
+    const c = Math.cos(z.tr),
+      s = Math.sin(z.tr);
+    z.chibi.condition = contact(z.chibi.condition, u * c - v * s, u * s + v * c, head, z.id);
+  }
   z.chibi.punch = Math.max(z.chibi.punch, k);
   z.chibi.motion?.impact((dir.x * a - dir.z * b) * k, (dir.x * b + dir.z * a) * k, head);
   z.impulse = { x: dir.x, z: dir.z, time: clock, force: k };
@@ -26,6 +52,7 @@ export function peerStrike(
   to: Point,
   codes: readonly number[] | undefined,
   time: number,
+  shooter?: Pick<Zed, 'tx' | 'tz'>,
 ) {
   const distance = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
   if (!codes?.length) {
@@ -73,7 +100,15 @@ export function peerStrike(
       p.z -= dir.z * radius * 0.72;
     }
     const stopped = hard || (z.type === ZT.SHEEP && !sheepLit(z.aux));
-    strike(z, dir, head, stopped ? 0.48 : 1, time);
+    strike(
+      z,
+      dir,
+      head,
+      stopped ? 0.48 : 1,
+      time,
+      weapon.id === 'bubble' || weapon.id === 'splash',
+      shooter ? { x: shooter.tx, z: shooter.tz } : undefined,
+    );
     const k = weapon.pellets > 1 ? 0.647 : weapon.melee ? 1.06 : head ? 1.13 : 0.91;
     if (stopped) fx.hard(p, dir, k);
     else if (weapon.id !== 'bubble' && weapon.id !== 'splash')

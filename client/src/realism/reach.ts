@@ -30,6 +30,14 @@ export class Arm {
     this.sleeve = meshEntity(toMesh(device, forearm(this.avatar, s), false), toonVM, VM, 'sleeve');
     frame.addChild(this.sleeve);
   }
+  private condition = 0;
+  wear(value: number) {
+    if (value === this.condition) return;
+    this.condition = value;
+    this.sleeve.render!.meshInstances[0].setParameter('uCondition', value);
+    for (const e of this.shapes.values())
+      e.render!.meshInstances[0].setParameter('uCondition', value);
+  }
   dispose() {
     this.sleeve.destroy();
     for (const e of this.shapes.values()) e.destroy();
@@ -47,6 +55,7 @@ export class Arm {
         glove: this.avatar.seed === 2 ? 0x414946 : 0x302b24,
       });
       e = meshEntity(toMesh(device, g, false), toonVM, VM, 'hand-' + grip);
+      if (this.condition) e.render!.meshInstances[0].setParameter('uCondition', this.condition);
       this.shapes.set(grip, e);
       this.frame.addChild(e);
     }

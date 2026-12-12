@@ -11,6 +11,7 @@ import {
 } from './remote-state';
 export { ACT } from './remote-state';
 import { impulseAt } from './realism/pulse';
+import { fatigue } from './realism/stains';
 import { Pace } from './realism/carriage';
 import { Collapse } from './realism/collapse';
 import { Care } from './realism/care';
@@ -54,6 +55,7 @@ import { t } from './i18n';
 
 type Figure = Omit<Mate, 'tag'>;
 type LocalPose = SelfView & {
+  hp?: number;
   st: number;
   status: number;
   pitch: number;
@@ -824,6 +826,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     const { sfx, me } = this.deps;
     const speaking = sfx.speaker;
     focus.speech = speaking ? sfx.reading(t(SURVIVORS[m.look % SURVIVORS.length].name)) : 0;
+    m.chibi.condition = fatigue(m.hp, !alive, m.look);
     focus.wounded = alive ? Math.max(0, 1 - m.hp / 68) : 1;
     focus.fire = m.kick;
     focus.begin();
@@ -906,6 +909,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     m.anim = anim;
     m.act = act;
     m.actW = w;
+    m.hp = me.hp ?? PLAYER.hp;
     m.status = me.status;
     m.st = me.st;
     m.mount = me.mount;
