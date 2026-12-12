@@ -1,3 +1,4 @@
+import { printLedger } from './realism/ledger';
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
 import { herbarium } from './realism/herbarium';
@@ -954,6 +955,7 @@ export function meshEntity(
   if (!imprints && ms.includes(sceneryMat)) {
     imprints = canvasTexture(press);
     sceneryMat.setParameter('uImprints', imprints);
+    sceneryMat.setParameter('uLedger', canvasTexture(printLedger));
   }
   const meshInstances = ms.map((m, i) => draw(Array.isArray(mesh) ? mesh[i] : mesh, m));
   e.addComponent('render', {

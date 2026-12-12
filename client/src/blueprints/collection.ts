@@ -50,9 +50,11 @@ import { fittings, plumbing } from './maintenance';
 import { handrails, curtains, bedside, portable } from './bays';
 import { care } from './rounds';
 import { boards } from './pavement';
+import { rack, shelve, contents } from './stacks';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    shelve(p) ||
     receiving(p) ||
     icon(p) ||
     mineral(p) ||
@@ -102,6 +104,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...contents.flatMap((k) =>
+    [0, 1, 2].map((j) =>
+      view(rack(k, j), k === 'reading' ? 0x754a31 : 0x6e786d, 3.823, 1.095, 0.254, 0.13),
+    ),
+  ),
   ...boards.map((bp, i) => view(bp, 0x8b7748, i ? 1.216 : 0.881, i ? 0.456 : 0.307, 0.312, 0.15)),
   ...care.map((bp, i) =>
     view(

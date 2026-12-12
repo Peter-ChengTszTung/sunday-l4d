@@ -386,3 +386,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - rounds0 vs rounds1 show the same carts and seats, with rounds2 and rounds3 for the smaller pieces. Studio crops in carts1/2 prompted a switch from puffy cushions to sewn towels on the trolley (18,584 to 13,180 close triangles). Fixed the label error spotted in cleaners/form-sterile in dispatch3. 584 models, type and dressing checks passed before the last label adjustment, then checked that mesh at both distances again.
 - The 25-frame o2 sample dipped to 55.95 fps, so I repeated three live map cameras with torch, 106 warmup frames and 187 measured frames each. rounds-perf gave 59.52–59.82 fps, CPU p95 2.1–3.0 ms, GPU mean 6.10–6.90 ms and frame p95 19.2–19.7 ms. Four of 561 frames exceeded 25 ms, none exceeded 50.
 
+
+## 10:04 UTC · Library, pharmacy and retail runs
+
+- Built a 2048×1024 press for 64 shop labels and 64 spine designs with bilingual titles, price tickets and file strips. One textured finish handles all of them. A deterministic edition shift keeps adjacent cases distinct. Nine inventory families with three stock layouts each share instanced near and far models. A tilted book reserves a taller upright neighbour. Each shelf uses the original collider and mounting location.
+- Inspected stock0, stock0b, stock1, racks1, aisles-zh and books2. In the longer torch test at 1440×810 (73 warmup, 164 observed frames) the five EN/zh-Hant matched locations rendered at 59.81–60.00 FPS with 7.04–8.19 ms mean GPU time for the zh-Hant run. Captured the 48 m library sightline, desk-height details in the ER and an upper concourse.
+- Type checking, translation coverage, 611 models, placement checks (3,571 prop sites) and the chapter 1 draw-order audit passed. The rerender after testing fixed repeat titles on one shelf. Merchandise still shares pack shapes and the fairly orderly runs reflect a recent evacuation.
+

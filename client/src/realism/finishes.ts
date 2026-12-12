@@ -151,6 +151,24 @@ export const finishes = /* glsl */ `
           metal=.0;coat=.61;rough=.38+.11*wear;
         }
       #ifdef MATERIAL_SCENERY
+      }else if(tag==${M.ledger}.){
+        // English and Traditional Chinese labels share the same guard bands.
+        // Shuffle only within one stock family so a clinic never sells cereal.
+        float cell=floor(vC.b*255.+.5);
+        float book=step(63.5,cell);
+        float groupSize=mix(8.,64.,book);
+        float col=mix(8.,16.,book);
+        float shift=floor(fract(dot(vLot,vec2(4.917,7.551)))*groupSize);
+        cell=mod(cell+shift,groupSize)+floor(cell/groupSize)*groupSize-64.*book;
+        vec2 dims=mix(vec2(128.),vec2(64.,256.),book);
+        vec2 page=vec2(mod(cell,col),floor(cell/col))*dims+vec2(book*1024.,0.);
+        float gap=mix(8.,6.,book);
+        vec2 coord=(page+gap+vC.rg*(dims-2.*gap))/vec2(2048.,1024.);
+        vec2 limit=vec2(.0024,.0048);
+        dye=textureGrad(uLedger,coord,clamp(dFdx(coord),-limit,limit),clamp(dFdy(coord),-limit,limit)).rgb;
+        dye*=.939+.158*(grit.b-.5)+.067*stains.g;
+        rough=.419+.251*book+.109*grime;
+        coat=.09+.124*(1.-book);strength=.165+.13*book;dirt*=.48;
       }else if(tag==${M.display}.||tag==${M.imprint}.){
         bool tube=tag==${M.display}.;
         float cell=floor(vC.b*255.+.5);
