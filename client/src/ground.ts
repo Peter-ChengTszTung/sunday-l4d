@@ -1378,6 +1378,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           tz = Math.floor(z / T),
           f = ctx.floorOf(tx, tz, lv);
         if (f === F.NONE || f === F.WATER) return false;
+        // The leaf owns this run, including the bright rail top.
+        const id = def.doorCell[(lv * H + tz) * W + tx];
+        if (id >= 0 && def.doors[id]?.kind === 'bridge') return false;
         if (!isIndoor(f) || tx < 0 || tz < 0 || tx >= def.W || tz >= def.H) return true;
         return ceilingUnder(railCaps[lv * WH + tz * def.W + tx]) >= CEIL_H - 0.01;
       };

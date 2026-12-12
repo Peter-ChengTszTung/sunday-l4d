@@ -360,6 +360,47 @@ for (const k of services) {
   assert(near.bounds[0][2] >= -0.0001, m.key + ' behind wall');
   record(m.key, 'client/src/dressing/utilities.ts', 'wall service', { near, far });
 }
+import {
+  aperture,
+  leaf,
+  pivotArm,
+  pivotStand,
+  deck,
+  closureTone,
+} from '../client/src/realism/closures';
+const closureFile = 'client/src/realism/closures.ts';
+for (const kind of ['shutter', 'lift', 'barricade', 'fence'] as const) {
+  const colour = closureTone(kind, 2);
+  const samples = [
+    [4, 2],
+    [6, 4.17],
+    [8, 3.38],
+    [12, 4.2],
+  ].map(([w, h]) => {
+    const frame = verify(kind, aperture(kind, w, h, colour), {
+      strict: true,
+      maxTris: 4800,
+      minY: 0,
+    });
+    const panel = verify(kind, leaf(kind, w, h, colour), { strict: true, maxTris: 22000, minY: 0 });
+    assert(
+      Math.max(frame.bounds[1][1], panel.bounds[1][1]) <= h + 0.0001,
+      kind + ' protrudes into next floor',
+    );
+    return { w, h, frame, panel };
+  });
+  record('door/' + kind, closureFile, 'moving closure', { samples });
+}
+for (const [name, g] of [
+  ['stand', pivotStand(1.05)],
+  ['arm', pivotArm(8.65)],
+  ['deck', deck(12, 8)],
+  ['track', deck(8, 4, true)],
+] as const) {
+  record('door/' + name, closureFile, 'hinged assembly', {
+    mesh: verify(name, g, { strict: true, maxTris: 18500 }),
+  });
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(

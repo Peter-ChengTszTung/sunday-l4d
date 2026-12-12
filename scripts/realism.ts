@@ -202,6 +202,21 @@ try {
       await page.eval(
         '__level.set({ui:false,markers:false,torch:' + args.includes('--torch') + '})',
       );
+      if (opt('portal')) {
+        for (const id of numbers('portal', '0')) {
+          await page.eval(`__level.portal(${id},${Number(opt('dist', '0'))})`);
+          if (opt('pose'))
+            await page.eval(`__level.goto(...${JSON.stringify(numbers('pose', ''))})`);
+          for (const t of numbers('operate', '0')) {
+            await page.eval(`__level.operate(${id},${t})`);
+            const pose = await page.eval(
+              `({...__level.pose(),door:${id},seconds:${t},fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
+            );
+            await capture(CHAPTERS[ch].id + '-door-' + id + '-' + Math.round(1000 * t), pose);
+          }
+        }
+        continue;
+      }
       const all = await page.eval<{ index: number; name: string }[]>('__level.shots()');
       const indices = numbers('shots', all.map((s) => s.index).join(','));
       for (const i of indices) {

@@ -1656,7 +1656,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
               break;
             }
           }
-        const col = entrance
+        const frameBase = entrance
           ? mix3(
               jamb >= 0
                 ? facadeColor(jamb, hx, hz)
@@ -1672,6 +1672,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
               0.2,
             )
           : mul(mix3(wallC, WHITE, 0.25), 0.8);
+        const col = mix3(frameBase, rgb(entrance ? 0x55564f : 0x7f817b), entrance ? 0.796 : 0.737);
         const ex = (x + ox) * T,
           ez = (z + oz) * T; // edge origin
         // An entrance's header stands proud of the ceiling line, unless a floor is laid over either side of it.
@@ -1693,16 +1694,17 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
           bz0 = ox ? a0 : ez - th,
           bz1 = ox ? a1 : ez + th;
         aabb(walls, col, bx0, ylo, bz0, bx1, yhi, bz1);
-        const e = th + 0.005;
-        for (const s of [-e, e]) {
-          const yt = floored ? yhi - 0.022 : yhi; // under a floor, the top stroke stays below it
-          if (ox) {
-            beam(ink, ex + s, ylo, a0, ex + s, ylo, a1, 0.014);
-            if (entrance) beam(ink, ex + s, yt, a0, ex + s, yt, a1, 0.02);
-          } else {
-            beam(ink, a0, ylo, ez + s, a1, ylo, ez + s, 0.014);
-            if (entrance) beam(ink, a0, yt, ez + s, a1, yt, ez + s, 0.02);
-          }
+        // Galvanised lower lip and a dark recess on both faces. Extend the
+        // coping to protect exterior joints without intruding into a slab.
+        const wrap = (c: V3, u0: number, u1: number, y0: number, y1: number, d: number) => {
+          if (ox) aabb(walls, c, ex - d, y0, u0, ex + d, y1, u1);
+          else aabb(walls, c, u0, y0, ez - d, u1, y1, ez + d);
+        };
+        wrap(rgb(0x313330), a0, a1, ylo - 0.01, ylo + 0.11, th + 0.021);
+        wrap(rgb(0x777c73), a0, a1, ylo + 0.029, ylo + 0.059, th + 0.037);
+        if (entrance) {
+          wrap(mul(col, 0.54), a0, a1, yhi - 0.155, yhi - 0.121, th + 0.02);
+          wrap(rgb(0x494b47), a0, a1, yhi - 0.064, yhi + 0.002, th + 0.071);
         }
         // Jambs where the opening ends at a wall.
         for (const side of [-1, 1]) {
@@ -1723,12 +1725,21 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
             q1 = side < 0 ? q + 0.14 : q;
           if (ox) aabb(walls, col, ex - th, yb, q0, ex + th, ylo, q1);
           else aabb(walls, col, q0, yb, ez - th, q1, ylo, ez + th);
-          const qi = side < 0 ? q1 + 0.005 : q0 - 0.005;
-          const yf = k ? yb + 0.017 : yb; // upstairs, the stroke's foot stays above the slab
-          for (const s of [-e, e]) {
-            if (ox) beam(ink, ex + s, yf, qi, ex + s, ylo, qi, 0.014);
-            else beam(ink, qi, yf, ez + s, qi, ylo, ez + s, 0.014);
+          // Replace the painted edge at kick height with a bolted guard.
+          const a = side < 0 ? q1 - 0.03 : q0,
+            b = a + 0.03;
+          wrap(rgb(0x3a3d38), a, b, yb + 0.012, ylo, th + 0.011);
+          const plate = entrance ? 0x5e6057 : 0x717671;
+          wrap(rgb(plate), q0, q1, yb + 0.009, yb + 0.546, th + 0.026);
+          wrap(rgb(0x363831), q0, q1, yb + 0.034, yb + 0.107, th + 0.031);
+          if (entrance) {
+            for (let j = 0; j < 3; j++) {
+              const y = yb + 0.597 + 0.127 * j;
+              wrap(rgb(j === 1 ? 0x272a29 : 0xa78046), q0, q1, y, y + 0.127, th + 0.017);
+            }
           }
+          for (const y of [yb + 0.154, yb + 0.49])
+            wrap(rgb(0x383832), q0 + 0.052, q1 - 0.051, y, y + 0.031, th + 0.037);
         }
       }
     }

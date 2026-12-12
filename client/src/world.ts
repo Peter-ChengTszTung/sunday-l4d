@@ -37,7 +37,6 @@ import {
   meshEntity,
   canvasTexture,
   freeTexture,
-  whiteTex,
   setTint,
 } from './gfx';
 import { buildCull, type CullStats, type WorldCull } from './cull';
@@ -57,6 +56,15 @@ import { electrics } from './realism/installation';
 import { vehicle } from './realism/vehicles';
 import { arrange, surfaceModel } from './blueprints/surfaces';
 import { setPiece } from './blueprints/collection';
+import {
+  deck,
+  pivotArm,
+  pivotStand,
+  leaf,
+  aperture,
+  closureTone,
+  type Closure,
+} from './realism/closures';
 import { supplyRuns } from './dressing/refuge';
 import { stores, matRise, tarpaulin } from './blueprints/shelter';
 import { Source } from './realism/gridlights';
@@ -2674,161 +2682,8 @@ export function buildWorld(L: Level): World {
   }
 
   // ------------------------------------------------------------------ doors
-  /** One 128 px texture per door kind, shared by every door of that kind. */
-  const paintDoor = (kind: string): HTMLCanvasElement => {
-    const cv = document.createElement('canvas');
-    cv.width = 128;
-    cv.height = 128;
-    const g = cv.getContext('2d')!;
-    if (kind === 'shutter') {
-      g.fillStyle = '#ffd43b';
-      g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#1a1226';
-      for (let i = -128; i < 256; i += 48) {
-        g.beginPath();
-        g.moveTo(i, 128);
-        g.lineTo(i + 24, 128);
-        g.lineTo(i + 152, 0);
-        g.lineTo(i + 128, 0);
-        g.fill();
-      }
-    } else if (kind === 'barricade') {
-      g.fillStyle = '#7a5235';
-      g.fillRect(0, 0, 128, 128);
-      for (let y = 0; y < 128; y += 32) {
-        g.fillStyle = y % 64 ? '#b5894f' : '#a0743f';
-        g.fillRect(0, y + 3, 128, 26);
-      }
-      g.strokeStyle = '#1a1226';
-      g.lineWidth = 6;
-      g.beginPath();
-      g.moveTo(8, 8);
-      g.lineTo(120, 120);
-      g.moveTo(120, 8);
-      g.lineTo(8, 120);
-      g.stroke();
-    } else if (kind === 'boom') {
-      // Army checkpoint barrier: olive panel, a red-and-white striped arm across it, a stop disc.
-      g.fillStyle = '#5f6b3f';
-      g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#4a5530';
-      for (let y = 8; y < 128; y += 24) g.fillRect(0, y, 128, 4);
-      g.fillStyle = '#f4f4ff';
-      g.fillRect(0, 44, 128, 26);
-      g.fillStyle = '#e03131';
-      for (let x = -26; x < 128; x += 32) {
-        g.beginPath();
-        g.moveTo(x, 70);
-        g.lineTo(x + 16, 70);
-        g.lineTo(x + 42, 44);
-        g.lineTo(x + 26, 44);
-        g.fill();
-      }
-      g.strokeStyle = '#1a1226';
-      g.lineWidth = 3;
-      g.strokeRect(0, 44, 128, 26);
-      // No lettering: the one texture shows on both faces, so words read mirrored from one side.
-      g.fillStyle = '#e03131';
-      g.beginPath();
-      g.arc(64, 98, 16, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = '#f4f4ff';
-      g.lineWidth = 4;
-      g.beginPath();
-      g.arc(64, 98, 11, 0, Math.PI * 2);
-      g.stroke();
-    } else if (kind === 'boomArm') {
-      // A checkpoint boom arm: red and white bands.
-      for (let x = 0; x < 128; x += 32) {
-        g.fillStyle = '#f4f4ff';
-        g.fillRect(x, 0, 16, 128);
-        g.fillStyle = '#e03131';
-        g.fillRect(x + 16, 0, 16, 128);
-      }
-    } else if (kind === 'lift') {
-      // Brushed-steel elevator doors: two leaves, a centre seam, a dark sill and header.
-      const grad = g.createLinearGradient(0, 0, 128, 0);
-      grad.addColorStop(0, '#9aa3b4');
-      grad.addColorStop(0.45, '#d6dbe6');
-      grad.addColorStop(0.5, '#8c94a6');
-      grad.addColorStop(0.55, '#d6dbe6');
-      grad.addColorStop(1, '#9aa3b4');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 128, 128);
-      g.fillStyle = '#2a2f3d';
-      g.fillRect(0, 0, 128, 10);
-      g.fillRect(0, 120, 128, 8);
-      g.fillRect(62, 10, 4, 110);
-      g.strokeStyle = 'rgba(255,255,255,0.35)';
-      g.lineWidth = 1;
-      for (let x = 6; x < 128; x += 9) {
-        if (x > 58 && x < 70) continue;
-        g.beginPath();
-        g.moveTo(x, 12);
-        g.lineTo(x, 118);
-        g.stroke();
-      }
-    } else if (kind === 'bridge') {
-      // The underside of a raised drawbridge leaf: steel deck plates, rivet lines, hazard bands top and bottom.
-      g.fillStyle = '#5a6074';
-      g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = '#3a3f52';
-      g.lineWidth = 3;
-      for (let x = 0; x <= 128; x += 32) {
-        g.beginPath();
-        g.moveTo(x, 0);
-        g.lineTo(x, 128);
-        g.stroke();
-      }
-      for (let y = 22; y <= 106; y += 28) {
-        g.beginPath();
-        g.moveTo(0, y);
-        g.lineTo(128, y);
-        g.stroke();
-      }
-      g.fillStyle = '#c9ccdc';
-      for (let x = 8; x < 128; x += 16) for (let y = 30; y < 100; y += 28) g.fillRect(x, y, 3, 3);
-      for (const y0 of [0, 112]) {
-        g.fillStyle = '#f4f4ff';
-        g.fillRect(0, y0, 128, 16);
-        g.fillStyle = '#e03131';
-        for (let x = 0; x < 128; x += 32) g.fillRect(x, y0, 16, 16);
-      }
-    } else {
-      g.fillStyle = '#4a4e66';
-      g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = '#c9ccdc';
-      g.lineWidth = 3;
-      for (let i = -128; i < 256; i += 16) {
-        g.beginPath();
-        g.moveTo(i, 0);
-        g.lineTo(i + 128, 128);
-        g.moveTo(i + 128, 0);
-        g.lineTo(i, 128);
-        g.stroke();
-      }
-    }
-    return cv;
-  };
-  const doorTex = new Map<string, pc.Texture>();
-  // One textured toon material for every door of the chapter; each door sets its own `uTex`. (Its own,
-  // not the ground's: doors have their own row of the draw order, straight after the walls. See gfx.ts `DRAW`.)
-  const doorMat = mat(drawAs(DRAW.DOOR, makeToon({ tex: whiteTex })));
-  const texFor = (kind: string): pc.Texture => {
-    let tex = doorTex.get(kind);
-    if (!tex) {
-      tex = canvasTexture(() => paintDoor(kind));
-      doorTex.set(kind, tex);
-      textures.push(tex);
-    }
-    return tex;
-  };
-  /** A box (in the parent's space) with a door texture. */
-  const texBox = (parent: pc.Entity, kind: string, m: pc.Mat4): pc.Entity => {
-    const e = add(meshEntity(mesh(make(box(), undefined, m)), doorMat), parent);
-    e.render!.meshInstances[0].setParameter('uTex', texFor(kind));
-    return e;
-  };
+  const leafMat = mat(drawAs(DRAW.DOOR, makeToon({ guide: true })));
+  const moving = (parent: pc.Entity, g: Geo) => add(meshEntity(mesh(g), leafMat), parent);
   /**
    * Hinged doors swing instead of sliding. Each hinge is a pivot whose local +z is the moving part's
    * length; `closed` and `open` are its two rotations, blended by the view's progress.
@@ -2851,11 +2706,23 @@ export function buildWorld(L: Level): World {
       // A bascule leaf hinged on the gap's near edge: raised it stands upright, lowered it lies on the deck
       // across the gap (a hair proud of it, so the two never share a plane).
       const len = alongX ? dd : w,
-        wid = alongX ? w : dd,
-        th = 0.14;
+        wid = alongX ? w : dd;
       const pivot = add(new pc.Entity('leaf'), root);
       pivot.setPosition(d.x0 * T + (alongX ? w / 2 : 0), base, d.z0 * T + (alongX ? 0 : dd / 2));
-      texBox(pivot, 'bridge', trs(0, th / 2 + 0.03, len / 2, 0, 0, 0, wid, th, len));
+      const cx = (d.x0 + d.x1 + 1) * T * 0.5,
+        cz = (d.z0 + d.z1 + 1) * T * 0.5;
+      const rail = def.decos.some(
+        (a) =>
+          a.kind === 'rail' &&
+          a.z1 !== undefined &&
+          a.x1 !== undefined &&
+          Math.abs(a.y - base) < 0.01 &&
+          Math.min(a.x, a.x1) <= cx &&
+          Math.max(a.x, a.x1) >= cx &&
+          Math.min(a.z, a.z1) <= cz &&
+          Math.max(a.z, a.z1) >= cz,
+      );
+      moving(pivot, deck(wid, len, rail));
       const yaw = alongX ? 0 : 90;
       return [{ pivot, closed: yawed(yaw, -90), open: yawed(yaw, 0) }];
     }
@@ -2868,11 +2735,13 @@ export function buildWorld(L: Level): World {
         off = 0.3;
       const px = alongX ? d.x0 * T + (end ? w - off : off) : d.x0 * T + w / 2;
       const pz = alongX ? d.z0 * T + dd / 2 : d.z0 * T + (end ? dd - off : off);
-      texBox(root, 'boom', trs(px, base + armY / 2 + 0.1, pz, 0, 0, 0, 0.36, armY + 0.2, 0.36));
+      const stand = moving(root, pivotStand(armY));
+      stand.setPosition(px, base, pz);
+      if (alongX) stand.setEulerAngles(0, 90, 0);
       const pivot = add(new pc.Entity('arm'), root);
       pivot.setPosition(px, base + armY, pz);
       const len = L / 2 - off - 0.05;
-      texBox(pivot, 'boomArm', trs(0, 0, len / 2 + 0.18, 0, 0, 0, 0.16, 0.16, len));
+      moving(pivot, pivotArm(len));
       const yaw = alongX ? (sgn > 0 ? 90 : -90) : sgn > 0 ? 0 : 180;
       out.push({ pivot, closed: yawed(yaw, 0), open: yawed(yaw, -82) });
     }
@@ -2885,8 +2754,7 @@ export function buildWorld(L: Level): World {
     .map((d) => {
       const w = (d.x1 - d.x0 + 1) * T,
         dd = (d.z1 - d.z0 + 1) * T;
-      const sx = w >= dd ? w : 0.4,
-        sz = w >= dd ? 0.4 : dd;
+
       if (d.kind === 'bridge' || d.kind === 'boom') {
         const e = add(new pc.Entity(d.kind));
         const base = (d.lv ?? 0) * STOREY;
@@ -2899,7 +2767,7 @@ export function buildWorld(L: Level): World {
           x: 0,
           z: 0,
           base,
-          fold: 0,
+          slide: new Float32Array(4),
           h: CEIL_H,
           y: CEIL_H / 2,
           open: false,
@@ -2910,7 +2778,6 @@ export function buildWorld(L: Level): World {
         for (const h of hinges) h.pivot.setLocalRotation(h.closed);
         return v;
       }
-      const tex = texFor(d.kind);
       // With storeys the door stops 3 cm under the floor above (at the hung ceiling): its top on that floor flickered.
       const dh = S.levels > 1 ? 0.03 : 0;
       const lv = d.lv ?? 0,
@@ -2938,81 +2805,35 @@ export function buildWorld(L: Level): World {
             jamb(cx, d.z1 + 1);
           }
       }
-      const short = dhh < CEIL_H - dh - 0.001;
-      // (The box hangs from the entity so that a full-height door's centre is the entity: it spans 0 .. dhh over the floor when shut.)
-      const e = add(
-        meshEntity(
-          mesh(
-            make(
-              box(),
-              undefined,
-              new pc.Mat4().setTRS(
-                new pc.Vec3(0, (dhh - CEIL_H) / 2, 0),
-                pc.Quat.IDENTITY,
-                new pc.Vec3(sx, dhh, sz),
-              ),
-            ),
-          ),
-          doorMat,
-        ),
-      );
-      e.render!.meshInstances[0].setParameter('uTex', tex);
       const x = ((d.x0 + d.x1 + 1) / 2) * T,
         z = ((d.z0 + d.z1 + 1) / 2) * T;
-      // A flat map's door slides away whole: a shutter up into the wall above, the others down into the
-      // ground. With storeys that would poke into the room above or below, so there it rolls up (or
-      // folds down) in place: `fold` squashes it against the ceiling (1) or the floor (-1).
-      let fold = 0;
-      if (S.levels > 1) {
-        const up = d.kind === 'shutter',
-          k = up ? lv + 1 : lv - 1;
-        let clear = k >= 0 && k < S.levels;
-        for (let cz = d.z0; cz <= d.z1 && clear; cz++)
-          for (let cx = d.x0; cx <= d.x1; cx++)
-            if (!S.wall[k * WH + cz * W + cx]) {
-              clear = false;
-              break;
-            }
-        // A shutter with nothing built over it (the top storey, or open air above) still has headroom where the
-        // walls at both ends of the doorway carry on up past the rolled-up door: it slides up between them.
-        if (!clear && up) {
-          let open = true;
-          if (k < S.levels)
-            for (let cz = d.z0; cz <= d.z1 && open; cz++)
-              for (let cx = d.x0; cx <= d.x1; cx++)
-                if (!def.air[k * WH + cz * W + cx]) {
-                  open = false;
-                  break;
-                }
-          const tall = (cx: number, cz: number): boolean => {
-            const n = lv * WH + cz * W + cx;
-            return (
-              cx >= 0 &&
-              cz >= 0 &&
-              cx < W &&
-              cz < H &&
-              S.wall[n] === 1 &&
-              S.top[n] >= base + 2 * CEIL_H - 0.35
-            );
-          };
-          const alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-          clear =
-            open &&
-            (alongX
-              ? tall(d.x0 - 1, d.z0) && tall(d.x1 + 1, d.z0)
-              : tall(d.x0, d.z0 - 1) && tall(d.x0, d.z1 + 1));
-        }
-        if (!clear && !(k < 0)) fold = up ? 1 : -1;
+      const kind = d.kind as Closure;
+      const len = Math.max(w, dd),
+        tone = closureTone(kind, d.id + Math.floor(x * 2) + Math.floor(z));
+      const frame = add(
+        meshEntity(mesh(aperture(kind, len, dhh, tone)), leafMat, undefined, 'door-surround'),
+      );
+      const e = add(
+        meshEntity(mesh(leaf(kind, len, dhh, tone)), leafMat, undefined, kind + '-leaf'),
+      );
+      for (const part of [frame, e]) {
+        part.setPosition(x, base, z);
+        if (w < dd) part.setEulerAngles(0, 90, 0);
       }
-      // A shutter in a low wall has nothing above it to slide into: it rolls up under its own top, on any map.
-      if (short && d.kind === 'shutter') fold = 1;
+      const slide = new Float32Array([
+        kind === 'shutter' ? 1 : kind === 'lift' ? 2 : 3,
+        0,
+        dhh,
+        len * 0.5,
+      ]);
+      e.render!.meshInstances[0].setParameter('uSlide', slide);
       const v = {
         d,
         e,
         x,
         z,
         base,
-        fold,
+        slide,
         h: dhh,
         y: CEIL_H / 2,
         open: false,
@@ -3020,7 +2841,6 @@ export function buildWorld(L: Level): World {
         p: 0,
         secs: 0,
       };
-      e.setPosition(x, base + v.y, z);
       return v;
     });
   // What stands in a 'boss' door's cells while it is shut (the Snorer's, docs/ch5-contract.md): the load off his lorry.
@@ -3396,19 +3216,10 @@ export function buildWorld(L: Level): World {
   const doorTarget = (v: DoorView) =>
     CEIL_H / 2 + (v.open ? (v.d.kind === 'shutter' ? CEIL_H - 0.3 : -CEIL_H - 0.1) : 0);
   const placeDoor = (v: DoorView): void => {
-    if (!v.fold) {
-      v.e.setPosition(v.x, v.base + v.y, v.z);
-      return;
-    }
-    // How far it has travelled, as the fraction of itself that has rolled away.
-    const k = Math.max(0.05, 1 - Math.abs(v.y - CEIL_H / 2) / (CEIL_H - 0.3));
-    v.e.setLocalScale(1, k, 1);
-    // (Rolled up, its top stays where it was shut, `h` over the floor; folded down, its foot stays on the floor.)
-    v.e.setPosition(
-      v.x,
-      v.base + (v.fold > 0 ? v.h - k * (v.h - CEIL_H / 2) : (CEIL_H * k) / 2),
-      v.z,
-    );
+    const extent = v.d.kind === 'shutter' ? CEIL_H - 0.3 : CEIL_H + 0.1;
+    const travel = Math.min(1, Math.abs(v.y - CEIL_H / 2) / extent);
+    v.slide[1] = travel;
+    v.e.enabled = travel < 0.998;
   };
 
   // ---------------------------------------------------------------- pickups

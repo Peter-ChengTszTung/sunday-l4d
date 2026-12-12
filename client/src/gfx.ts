@@ -227,11 +227,13 @@ const toonVS = (
   inst = false,
   horde = false,
   scenery = false,
+  guide = false,
 ) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
   ${parts ? 'attribute vec4 aSkin;' : ''}
+  ${guide ? 'uniform vec4 uSlide;' : ''}
   ${scenery ? 'varying vec3 vModelView; varying vec2 vLot;' : ''}
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
   void main(void) {
@@ -249,6 +251,27 @@ const toonVS = (
     }
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
     ${scenery ? 'nmat=transpose(inverse(nmat)); vLot=fract(aI3.xz*vec2(.2381,.7761)); vModelView=transpose(nmat)*(view_position-aI3.xyz)-p; if (abs(aColor.a*255.-11.)>.5) vTint=vec3(1.);' : ''}
+    ${
+      guide
+        ? `// Local-space door tracks. Closed bounds contain the full travel.
+    // Stop at the cassette before crossing a storey, keeping the slat
+    // pitch and handle dimensions constant throughout the animation.
+    if(uSlide.x==1.){
+      p.y+=uSlide.y*uSlide.z;
+      float turn=max(0.,p.y-uSlide.z+.298);
+      if(turn>0.){
+        float a=min(turn/.157,1.57);
+        mat2 rot=mat2(cos(a),sin(a),-sin(a),cos(a));
+        p.yz=vec2(uSlide.z-.298,.147)+rot*vec2(0.,p.z-.147);
+        nrm.yz=rot*nrm.yz;
+      }
+    }else if(uSlide.x==2.){
+      p.x=clamp(p.x+sign(p.x)*uSlide.y*uSlide.w,-uSlide.w,uSlide.w);
+    }else if(uSlide.x==3.){
+      p.y=max(-.023,p.y-uSlide.y*(uSlide.z+.034));
+    }`
+        : ''
+    }
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
     vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=${parts ? 'floor(aSkin.w / 32.0)' : 'aColor.a*255.0'};
     gl_Position = matrix_viewProjection * w;
@@ -324,6 +347,7 @@ export function makeGlow(alpha = 1): pc.ShaderMaterial {
 }
 
 export interface ToonOpts {
+  guide?: boolean;
   fog?: boolean;
   torch?: boolean;
   tex?: pc.Texture;
@@ -331,15 +355,16 @@ export interface ToonOpts {
 export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   const uv = !!o.tex;
   const m = new pc.ShaderMaterial({
-    uniqueName: uv ? 'ToonTex' : 'Toon',
+    uniqueName: o.guide ? 'SlidingLeaf' : uv ? 'ToonTex' : 'Toon',
     attributes: uv ? ATTR_UV : ATTR,
-    vertexGLSL: toonVS(uv),
+    vertexGLSL: toonVS(uv, false, false, false, false, false, o.guide),
     fragmentGLSL: toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
   m.setParameter('uFogOn', o.fog === false ? 0 : 1);
   m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
   m.setParameter('uCeil', 0);
+  if (o.guide) m.setParameter('uSlide', [0, 0, 0, 0]);
   if (o.tex) m.setParameter('uTex', o.tex);
   m.update();
   return m;

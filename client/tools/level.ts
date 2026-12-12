@@ -1223,6 +1223,27 @@ const api = {
     await settle();
     return api.pose();
   },
+  /** Fixed, level camera normal to door id. Negative distance gives the reverse view. */
+  async portal(id: number, distance?: number) {
+    const d = L.def.doors.find((d) => d.id === id);
+    if (!d) throw Error('Unknown door ' + id);
+    const horizontal = d.x1 - d.x0 >= d.z1 - d.z0;
+    const length = TILE * (1 + Math.max(d.x1 - d.x0, d.z1 - d.z0));
+    const dist = distance || Math.max(4.38, 0.523 * length);
+    const dx = horizontal ? 0 : dist,
+      dz = horizontal ? dist : 0;
+    const x = (d.x0 + d.x1 + 1) * TILE * 0.5,
+      z = (d.z0 + d.z1 + 1) * TILE * 0.5;
+    return api.goto(x + dx, 1.58 + d.lv * STOREY, z + dz, Math.atan2(dx, dz) / DEG, 3.1);
+  },
+  /** Inspect actual door travel through the normal world update at a fixed rate. */
+  async operate(id: number, seconds: number) {
+    setDoorMode('closed', true);
+    world.setDoors(1 << id);
+    const ticks = Math.round(Math.min(10, Math.max(seconds, 0)) * 60);
+    for (let j = 0; j < ticks; j++) world.update(j / 60, 1 / 60, fly.x, fly.y, fly.z, drawAll);
+    await settle();
+  },
   /** Show the map at quest step `i` (no camera move). */
   async step(i: number) {
     setStep(i);

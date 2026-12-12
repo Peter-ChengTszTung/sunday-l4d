@@ -136,3 +136,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - Rebalanced tube-light intensity, reduced broad diffuse spill and raised the threshold for veiling glare. Kept morning light warm. Checked the first two fixed shots in four maps (`stocklight-1`), including morning and daylight exteriors. In the bright ch4 radio view the fraction of pixels over 235/255 greyscale dropped from 27.22% to 0.24%, retaining ceiling and wall detail. In ch1 the fraction below 15/255 changed from 0.02% to 0.05%.
 
+
+## 06:04 UTC · Travelling doors and bridges
+
+- Replaced the repeating hazard square with two-sided, individually formed rolling shutters on tracks, metal lift doors, timber barricades, fabric-backed welded fences, checkpoint arms and bridge decks. Stopped stretching the panels when they open. The vertex stage rolls, parts or lowers the leaf inside closed bounds. The door still uses the original simulation state and time constants.
+- New deterministic `--portal=ID --operate=0,.32,1,4` path in the review harness. Inspected `shutter-1/2`, `lift-1/2`, `swing-1/2/3` and `boom-1`. Fixed the lift backing sticking at zero, pink block arch, and mismatched rail on the moving deck. Checked the railway span from both ends. The first front checkpoint pose met an adjacent shutter, so recaptured from 5.8 m.
+- 243 models verified. Draw-order test exposed 938 depth ties in ch1. Refit the base plates, guards and backing layers and moved the warning plaque clear of its rivets. The engine test passes in ch1. Ran its plane overlap test separately on the leaf and surround of four designs × five widths × four heights, no remaining ties.
+
