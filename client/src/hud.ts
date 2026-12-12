@@ -1,6 +1,15 @@
 // DOM heads-up display. Only touches the DOM when a value actually changes.
+import {
+  treatments,
+  attachKit,
+  compartments,
+  armament,
+  condition,
+  throwable as throwSlot,
+} from './realism/ui/kit';
+import { icon, node } from './realism/ui/symbols';
 import { Distress } from './realism/distress';
-import { PSTATE, PLAYER, MEDS } from '../../shared/constants';
+import { PSTATE, PLAYER } from '../../shared/constants';
 import { WAYFIND } from '../../shared/wayfind';
 import { t } from './i18n';
 
@@ -55,21 +64,15 @@ export interface SwitchView {
 export class Hud {
   private el = {
     hud: $('hud'),
-    hpbar: $('hpbar'),
-    hptext: $('hptext'),
     meds: $('meds'),
     armor: $('armor'),
     armorbar: $('armorbar'),
     throwable: $('throwable'),
-    throwname: $('throwname'),
-    throwkey: $('throwkey'),
-    wname: $('wname'),
     mag: $('mag'),
     reserve: $('reserve'),
     acount: $('acount'),
     aheat: $('aheat'),
     aheatfill: $('aheatfill'),
-    slots: $('slots'),
     team: $('team'),
     feed: $('feed'),
     banner: $('banner'),
@@ -137,6 +140,7 @@ export class Hud {
     ammo: $('ammo'),
   };
   constructor() {
+    attachKit();
     // Touch: tap a medical item's chip to make it the one HEAL uses (the chips take touches only in touch mode: style.css).
     this.el.meds.addEventListener('pointerdown', (e) => {
       const chip = (e.target as HTMLElement).closest<HTMLElement>('.med');
@@ -243,14 +247,7 @@ export class Hud {
    */
   setMeds(counts: readonly number[], sel: number): void {
     this.set('meds', `${counts.join(',')}|${sel}`, () => {
-      const kinds = counts.filter((n) => n > 0).length;
-      this.el.meds.hidden = kinds === 0;
-      this.el.meds.innerHTML =
-        MEDS.map((m, k) =>
-          counts[k] > 0
-            ? `<div class="med${k === sel ? ' sel' : ''}" data-k="${k}" title="${t(m.name)}">${m.icon}${counts[k] > 1 ? `<b>${counts[k]}</b>` : ''}${k === sel ? '<small>Q</small>' : ''}</div>`
-            : '',
-        ).join('') + (kinds > 1 ? '<div class="medkey">Z</div>' : '');
+      treatments(counts, sel);
     });
   }
 
@@ -258,31 +255,18 @@ export class Hud {
   setHealth(hp: number, st: number, armor = 0, armorMax = 1, throwable = '', throwKey = 'G'): void {
     const shown = Math.max(0, Math.min(PLAYER.hp, hp));
     this.set('hp', `${shown}|${st}`, () => {
-      this.el.hpbar.style.width = `${shown}%`;
-      this.el.hpbar.style.background =
-        st === PSTATE.DOWN
-          ? 'var(--pink)'
-          : shown > 60
-            ? 'var(--green)'
-            : shown > 30
-              ? 'var(--yellow)'
-              : 'var(--pink)';
-      this.el.hptext.textContent =
-        st === PSTATE.DOWN
-          ? t('DOWN! {hp}', { hp: shown })
-          : st === PSTATE.DEAD
-            ? t('OUT')
-            : String(shown);
+      condition(shown, st);
     });
     const ar = Math.max(0, Math.min(armorMax, armor));
-    this.set('ar', String(ar), () => {
+    this.set('ar', ar + '|' + armorMax, () => {
       this.el.armor.hidden = ar <= 0;
+      this.el.armor.querySelector('b')!.textContent = String(ar);
+      this.el.armor.setAttribute('aria-valuemax', String(armorMax));
+      this.el.armor.setAttribute('aria-valuenow', String(ar));
       this.el.armorbar.style.width = `${(ar / armorMax) * 100}%`;
     });
     this.set('th', `${throwable}|${throwKey}`, () => {
-      this.el.throwable.hidden = !throwable;
-      this.el.throwname.textContent = throwable;
-      this.el.throwkey.textContent = throwKey;
+      throwSlot(throwable, throwKey);
     });
     this.distress.health(shown, st);
   }
@@ -308,14 +292,13 @@ export class Hud {
   ): void {
     const endless = !Number.isFinite(mag);
     this.set('wn', name + reloading + kind, () => {
-      this.el.wname.textContent = reloading ? `${name} · ${t('reloading…')}` : name;
-      this.el.ammo.classList.toggle('bubble', kind === 'bubble');
+      armament(name, kind, reloading);
     });
     this.set('mag', endless ? '∞' : String(mag), (v) => {
       this.el.mag.textContent = v;
     });
     this.set('res', endless || reserve < 0 ? '' : String(reserve), (v) => {
-      this.el.reserve.textContent = !v ? '' : Number.isFinite(reserve) ? `/ ${v}` : '/ ∞';
+      this.el.reserve.textContent = !v ? '' : Number.isFinite(reserve) ? v : '∞';
     });
     this.set('low', String(!endless && mag <= magSize * 0.25), (v) => {
       this.el.acount.classList.toggle('low', v === 'true');
@@ -324,63 +307,61 @@ export class Hud {
     this.set('heat', String(heatPct), () => {
       this.el.aheat.hidden = heatPct < 0;
       if (heatPct < 0) return;
+      this.el.aheat.setAttribute('aria-valuenow', String(heatPct));
       const t0 = heatPct / 100;
       this.el.aheatfill.style.setProperty('--p', `${heatPct}%`);
       this.el.aheatfill.style.setProperty(
         '--heat-c',
         t0 < 0.5
-          ? lerpHex(0x39c5bb, 0xffd43b, t0 / 0.5)
-          : lerpHex(0xffd43b, 0xff4d5e, (t0 - 0.5) / 0.5),
+          ? lerpHex(0x9edbce, 0xf0b65f, t0 / 0.5)
+          : lerpHex(0xf0b65f, 0xff6543, (t0 - 0.5) / 0.5),
       );
     });
     this.set('slots', `${primary}|${sidearm}|${melee}|${throws.join('|')}|${slot}`, () => {
-      const cell = (n: number, label: string) => {
-        const s = document.createElement('span');
-        if (slot === n) s.className = 'on';
-        s.textContent = `${n} ${label || '—'}`;
-        return s;
-      };
-      this.el.slots.replaceChildren(
-        cell(1, primary),
-        cell(2, sidearm),
-        ...(melee ? [cell(3, melee)] : []),
-        ...throws.flatMap((label, k) => (label ? [cell(4 + k, label)] : [])),
-      );
+      compartments([primary, sidearm, melee, ...throws], slot);
     });
   }
 
   setTeam(mates: MateView[]): void {
     const key = mates
-      .map((m) => `${m.id}:${m.name}:${m.hp}:${m.st}:${m.respawn}:${m.act}`)
+      .map((m) => `${m.id}:${m.name}:${m.hp}:${m.st}:${m.respawn}:${m.act}:${m.color}`)
       .join('|');
     this.set('team', key, () => {
+      this.el.team.classList.toggle('crowded', mates.length > 4);
       this.el.team.replaceChildren(
         ...mates.map((m) => {
-          const d = document.createElement('div');
-          d.className = `mate ${m.st === PSTATE.DOWN ? 'down' : m.st === PSTATE.DEAD ? 'dead' : ''}`;
-          const n = document.createElement('div');
-          n.style.color = m.color;
-          n.textContent =
-            m.st === PSTATE.DOWN
+          const down = m.st === PSTATE.DOWN,
+            dead = m.st === PSTATE.DEAD;
+          const tile = node(
+            'div',
+            'mate' + (down ? ' down' : dead ? ' dead' : m.hp <= 30 ? ' critical' : ''),
+          );
+          tile.style.setProperty('--mate', m.color);
+          const n = node('b', '', m.name);
+          const state = dead
+            ? m.respawn < 0
+              ? t('Safe room')
+              : t('{s}s', { s: m.respawn })
+            : down
+              ? t('Help')
+              : m.act;
+          const current = node('span', 'act', state);
+          const track = node('div', 'track');
+          const fill = node('i');
+          fill.style.width = Math.max(0, Math.min(100, m.hp)) + '%';
+          track.append(fill);
+          tile.append(icon(down ? 'rescue' : dead ? 'loss' : 'user'), n, current, track);
+          tile.setAttribute(
+            'aria-label',
+            down
               ? t('{who} — needs help!', { who: m.name })
-              : m.st === PSTATE.DEAD
+              : dead
                 ? m.respawn < 0
                   ? t('{who} — rescue at the safe room', { who: m.name })
                   : t('{who} — back in {s}s', { who: m.name, s: m.respawn })
-                : m.name;
-          const bar = document.createElement('div');
-          bar.className = 'bar';
-          const fill = document.createElement('i');
-          fill.style.width = `${Math.max(0, Math.min(100, m.hp))}%`;
-          if (m.act) {
-            const a = document.createElement('span');
-            a.className = 'act';
-            a.textContent = m.act;
-            n.append(a);
-          }
-          bar.append(fill);
-          d.append(n, bar);
-          return d;
+                : m.name + ', ' + t('Health') + ' ' + m.hp + ' ' + state,
+          );
+          return tile;
         }),
       );
     });

@@ -65,6 +65,27 @@ export function navigateMenus() {
       if (parent.hidden && popup.open) popup.close();
     }).observe(parent, { attributes: true, attributeFilter: ['hidden'] });
   }
+  // The touch layer pauses on pointerdown. On a narrow screen it gets
+  // hidden under that finger and Chromium may retarget the completed click
+  // to the new close/settings controls. A new press always owns its click.
+  let openingTouch = false;
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      openingTouch = e.pointerType === 'touch' && !!(e.target as Element).closest?.('#tpause');
+    },
+    true,
+  );
+  pause.addEventListener(
+    'click',
+    (e) => {
+      if (!openingTouch || !e.detail) return;
+      openingTouch = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
   pause.setAttribute('role', 'dialog');
   pause.setAttribute('aria-modal', 'true');
   pause.setAttribute('aria-labelledby', 'paused-title');

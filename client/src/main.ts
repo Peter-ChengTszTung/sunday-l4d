@@ -4824,6 +4824,7 @@ if (DEBUG)
       net,
       camera,
       sound: sfx,
+      hud,
       presentation,
       pose: () =>
         carriage && 'placement' in vm

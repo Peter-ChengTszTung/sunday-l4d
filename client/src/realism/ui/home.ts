@@ -7,7 +7,7 @@ import { t } from '../../i18n';
 import { button, el, icon, node, type Icon } from './symbols';
 import { wordmark } from './brand';
 import { navigateMenus } from './navigation';
-import { configure } from './settings';
+import { configure, fold } from './settings';
 
 function panel(name: string, caption: string, mark: Icon, content: HTMLElement) {
   const opener = button(mark, caption);
@@ -113,7 +113,40 @@ function destination() {
   return picker;
 }
 
+// The existing handlers delegate from #touch by data-code. Preserve
+// button IDs, context switches, pointer capture and the floating joystick.
+function contactPad() {
+  const pad = node('div', 'touch-pad');
+  const quick = node('div', 'touch-top');
+  const bindings: Record<string, Icon> = {
+    tway: 'route',
+    ttorch: 'torch',
+    tpause: 'pause',
+    tswap: 'swap',
+    tthrow: 'toss',
+    treload: 'retry',
+    tuse: 'take',
+    theal: 'rescue',
+    tjump: 'jump',
+    tshove: 'shove',
+    tfire: 'cross',
+    tscope: 'cross',
+    tdrop: 'drop',
+  };
+  for (const [id, mark] of Object.entries(bindings)) {
+    const b = el(id);
+    const small = b.classList.contains('tsmall');
+    const text = b.getAttribute('aria-label') ?? b.textContent!.trim();
+    b.setAttribute('aria-label', text);
+    b.replaceChildren(icon(mark));
+    if (!small) b.append(node('span', '', text));
+    (small ? quick : pad).append(b);
+  }
+  el('touch').append(quick, pad);
+}
+
 export function home(sfx: Sfx) {
+  contactPad();
   const lobby = el('lobby');
   const surface = node('main', 'home');
   const station = node('div', 'station');
@@ -178,7 +211,14 @@ export function home(sfx: Sfx) {
   const controls = el('pausekeys');
   controls.querySelector('summary')!.prepend(icon('keys'));
   info.append(close, title, card.querySelector('p')!, card.querySelector('.pausebtns')!, invite);
-  tools.append(controls, el('pausegfx'));
+  const inventory = fold(t('Inventory'), 'pack');
+  inventory.id = 'pauseinventory';
+  const contents = node('ul', 'kit-list');
+  contents.id = 'kit-list';
+  const medical = node('ul', 'kit-list');
+  medical.id = 'care-list';
+  inventory.append(contents, medical);
+  tools.append(inventory, controls, el('pausegfx'));
   card.replaceChildren(info, tools);
   card.addEventListener('mousedown', (e) => e.stopPropagation());
   const gestures = node('div', 'gestures');

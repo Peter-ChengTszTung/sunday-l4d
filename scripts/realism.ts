@@ -138,6 +138,11 @@ try {
       opt('lang', 'en'),
     );
     writeFileSync(join(dir, 'quality.json'), JSON.stringify(result, null, 2) + '\n');
+  } else if (opt('hud')) {
+    if (args.includes('--mobile')) await page.device(width, height, Number(opt('dpr', '1')), true);
+    await enter('/?debug&calm&god&ch=' + Number(opt('chapter', '0')), 'window.__game');
+    const { overlay } = await import('./overlay');
+    await overlay(page, capture, next, opt('hud'));
   } else if (opt('front')) {
     if (args.includes('--mobile')) await page.device(width, height, Number(opt('dpr', '1')), true);
     const { front } = await import('./front');

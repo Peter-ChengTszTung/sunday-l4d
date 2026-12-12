@@ -21,6 +21,8 @@
     "check:sight": "tsx scripts/check-sight.ts",
     "check:order": "tsx scripts/check-order.ts",
     "check:graphics": "tsx scripts/check-graphics.ts",
+    "bake:icons": "tsx scripts/draw-inventory.ts && oxfmt client/src/realism/ui/silhouettes.ts",
+    "check:icons": "tsx scripts/draw-inventory.ts --check",
     "review:realism": "tsx scripts/realism.ts",
     "check:carriage": "tsx scripts/check-carriage.ts",
     "check:collapse": "tsx scripts/check-collapse.ts",

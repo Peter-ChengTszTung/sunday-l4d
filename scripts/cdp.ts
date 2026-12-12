@@ -14,6 +14,10 @@ export interface CdpPage {
   /** Chromium input events, including trusted user activation for WebAudio. */
   click(selector: string): Promise<void>;
   key(code: string, pressed: boolean): Promise<void>;
+  touch(
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    points?: Array<{ x: number; y: number; id?: number }>,
+  ): Promise<void>;
   screenshot(): Promise<Buffer>;
   close(): Promise<void>;
 }
@@ -275,6 +279,9 @@ export async function launchChromium(
         buttons: 0,
         clickCount: 1,
       });
+    },
+    async touch(type, points = []) {
+      await send('Input.dispatchTouchEvent', { type, touchPoints: points });
     },
     async key(code, pressed) {
       const key = code.startsWith('Key')
