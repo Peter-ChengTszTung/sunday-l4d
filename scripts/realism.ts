@@ -22,7 +22,24 @@ const height = Number(opt('height', String(Math.round((width * 9) / 16))));
 const dir = join('docs/reviews/realism', key(name));
 const compare = opt('compare');
 mkdirSync(dir, { recursive: true });
-const url = 'http://127.0.0.1:' + (process.env.PORT || 3000);
+// Test the production client and its dynamic imports on loopback. Forward
+// just the room list and game socket to the ordinary local server.
+const local = 'http://127.0.0.1:' + (process.env.PORT || 3000);
+const bundled = args.includes('--release')
+  ? await (
+      await import('vite')
+    ).preview({
+      logLevel: 'error',
+      preview: {
+        host: '127.0.0.1',
+        port: 0,
+        proxy: { '/api/rooms': local, '/ws': { target: local, ws: true } },
+      },
+    })
+  : undefined;
+const address = bundled?.httpServer.address();
+const url = address && typeof address !== 'string' ? 'http://127.0.0.1:' + address.port : local;
+if (bundled) console.log('Local production client', url);
 const page = await launchChromium(width, height, !args.includes('--software'));
 const shots: Record<string, unknown> = {};
 const base = compare
@@ -134,8 +151,22 @@ try {
     args.includes('--classic') || args.includes('--quality')
       ? ''
       : "try{localStorage.setItem('chibi.presentation','realistic')}catch{}\n";
+  if (args.includes('--blocked'))
+    await page.init(
+      "window.Worker=class {constructor(){throw new DOMException('worker disabled by test','SecurityError')}}",
+    );
   await page.init(settings + inspect);
-  if (opt('profile')) {
+  if (opt('restore')) {
+    const { recover } = await import('./recover');
+    await enter('/?debug&calm&ch=' + Number(opt('restore')), 'window.__game');
+    const result = await recover(
+      page,
+      capture,
+      args.includes('--blocked'),
+      !args.includes('--classic'),
+    );
+    writeFileSync(join(dir, 'restore.json'), JSON.stringify(result, null, 2) + '\n');
+  } else if (opt('profile')) {
     const { profileStart } = await import('./profile-start');
     await profileStart(page, url, Number(opt('profile')), dir, opt('query'));
   } else if (opt('bench')) {
@@ -478,4 +509,5 @@ try {
   }
 } finally {
   await page.close();
+  await bundled?.close();
 }

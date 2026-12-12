@@ -2,6 +2,9 @@
 // application, material libraries, CSS and audio graph belong to that graph.
 // Simulation, controls, networking and all gameplay state live above it.
 import { presentation } from './gfxsettings';
+// Give the worker its own small, device-independent entry before
+// loading the renderer. It can paint while the main thread builds.
+if (presentation === 'realistic') await import('./realism/prepare');
 export const view =
   presentation === 'realistic' ? await import('./realism/entry') : await import('./classic/entry');
 

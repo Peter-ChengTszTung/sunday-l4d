@@ -199,7 +199,7 @@ export async function benchmark(
   };
   const memory = () =>
     p.call(
-      'return {stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}',
+      'return {preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}',
     );
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();

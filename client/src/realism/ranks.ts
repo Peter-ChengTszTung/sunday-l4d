@@ -16,7 +16,7 @@ function nearest(x: number, steps: number, budget: number, loop: boolean) {
   const a = round((round((x * budget) / steps) * steps) / budget);
   return loop && a === steps ? 0 : a;
 }
-export function rankIndices(parts: Segment[], trace: Topology, src: number[], n: number) {
+export function rankIndices(parts: Segment[], trace: Topology, src: ArrayLike<number>, n: number) {
   const map = new Uint32Array(n);
   for (let i = 0; i < n; i++) map[i] = i;
   let offset = 0;

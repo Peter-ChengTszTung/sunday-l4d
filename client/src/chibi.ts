@@ -14,9 +14,9 @@ import {
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
-import { rankIndices } from './realism/ranks';
-import { encode, type Segment } from './realism/skeleton';
-import { Forge, tau, traceGrids, type Topology } from './realism/forge';
+import { garment, outfit, type Garment } from './realism/garment';
+import type { Segment } from './realism/skeleton';
+import { Forge, tau } from './realism/forge';
 import type { Collapse } from './realism/collapse';
 import { Movement } from './realism/movement';
 import { signature } from './realism/signatures';
@@ -114,6 +114,12 @@ const BODY = 0,
 const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.14, 1.23, 1.81));
 
 const cache = new Map<string, pc.Mesh>();
+// Worker results wait in CPU memory only until the first actor of this
+// appearance is requested. Earlier play can always win the race.
+const clothes = new Map<string, Garment>();
+export function prepareActor(key: string, packet: Garment) {
+  if (!cache.has(key)) clothes.set(key, packet);
+}
 /** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
 function cachedChibi(
   key: string,
@@ -123,17 +129,22 @@ function cachedChibi(
 ): pc.Mesh {
   let m = cache.get(key);
   if (!m) {
-    const trace: Topology | undefined = ranks ? new WeakMap() : undefined;
-    const parts = trace ? traceGrids(trace, build) : build();
-    const { ids, skin } = encode(parts);
-    const combined = mergeGeo(parts.map(([g]) => g));
-    m = toMesh(device, combined, true, ids, skin);
+    const data = clothes.get(key) ?? garment(build, ranks);
+    clothes.delete(key);
+    m = new pc.Mesh(device);
+    m.setPositions(data.pos);
+    if (data.nor.length) m.setNormals(data.nor);
+    m.setColors32(data.col);
+    m.setVertexStream(pc.SEMANTIC_TEXCOORD0, data.skin, 4);
+    m.setIndices(data.idx);
+    m.update(pc.PRIMITIVE_TRIANGLES);
+    m.incRefCount();
     m.aabb = aabb;
     cache.set(key, m);
-    if (trace) {
+    if (data.middle) {
       // Both views are pinned together for the lifetime of the model
       // cache. Only an index buffer and draw range are additional.
-      const indices = rankIndices(parts, trace, combined.idx, ids.length);
+      const indices = data.middle;
       const rank = new pc.Mesh(device);
       rank.vertexBuffer = m.vertexBuffer;
       rank.indexBuffer[0] = new pc.IndexBuffer(
@@ -362,17 +373,7 @@ export class Chibi implements HordeItem {
     farOnly = false,
   ) {
     this.manner(look.skin ^ look.shirt);
-    const k = [
-      look.skin,
-      look.shirt,
-      look.pants,
-      look.hair,
-      look.style,
-      look.zombie ?? 'p',
-      look.eye ?? 0,
-      look.extra ?? '',
-      look.size ?? 0,
-    ].join('|');
+    const k = outfit(look);
     const z = look.zombie,
       boss = isBossKind(z) ? z : null,
       rig = boss ? BOSS_RIG[boss] : null;

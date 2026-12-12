@@ -40,7 +40,7 @@ export function survivorLook(i: number): ChibiLook {
   return { skin: 0xffdcc2, shirt: s.shirt, pants: 0x3d4a7a, hair: s.hair, style: s.style };
 }
 
-const WALKER_LOOKS: ChibiLook[] = [
+export const WALKER_LOOKS: ChibiLook[] = [
   {
     skin: 0x9ccf7a,
     shirt: 0x6d7fb3,

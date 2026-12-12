@@ -19,7 +19,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { PROP_TOP } from '../shared/level';
-import type { Geo } from '../client/src/geo';
+import { merge, type Geo } from '../client/src/geo';
+import { garment, buffers } from '../client/src/realism/garment';
+import { rankIndices } from '../client/src/realism/ranks';
+import { traceGrids, type Topology } from '../client/src/realism/forge';
 import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
 import { carModel, haulageModel } from '../client/src/realism/vehicles';
 
@@ -266,8 +269,38 @@ for (const [i, look] of looks.entries()) {
   const boss = look.zombie;
   const id = 'actor/' + (look.zombie ?? 'survivor') + '-' + i;
   const build = (near: boolean) => {
-    const segments = isBossKind(boss) ? signature(boss, look) : citizen(look, near);
+    const recipe = () => (isBossKind(boss) ? signature(boss, look) : citizen(look, near));
+    const trace: Topology | undefined = near && boss === 'walker' ? new WeakMap() : undefined;
+    const segments = trace ? traceGrids(trace, recipe) : recipe();
     const { ids, skin } = encode(segments);
+    // Reference the full merged geometry and original byte packing. A
+    // transferred actor must be identical, including its middle index set.
+    const merged = merge(segments.map(([g]) => g));
+    const data = garment(recipe, !!trace);
+    const transfers = buffers(data);
+    const received = structuredClone(data, { transfer: transfers });
+    assert(
+      transfers.every((b) => !b.byteLength),
+      id + ' copied payload',
+    );
+    const color = new Uint8Array(ids.length * 4);
+    for (let v = 0; v < ids.length; v++) {
+      for (let k = 0; k < 3; k++) color[v * 4 + k] = Math.round(merged.col[v * 3 + k] * 255);
+      color[v * 4 + 3] = ids[v];
+    }
+    const element = ids.length > 65535 ? Uint32Array : Uint16Array;
+    assert.deepEqual(
+      received,
+      {
+        pos: new Float32Array(merged.pos),
+        nor: new Float32Array(merged.nor),
+        col: color,
+        idx: new element(merged.idx),
+        skin,
+        middle: trace ? rankIndices(segments, trace, merged.idx, ids.length) : undefined,
+      },
+      id + ' transfer drift',
+    );
     let triangles = 0,
       vertices = 0,
       folded = 0;

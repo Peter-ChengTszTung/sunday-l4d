@@ -4,10 +4,64 @@ import { sampler } from './profile';
 import { mixPaint, tint } from './forge';
 const { sin, cos, PI, abs, sqrt, hypot, atan2, max, min } = Math;
 const css = (rgb: number) => '#' + rgb.toString(16).padStart(6, '0');
-export function herbarium() {
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 2048;
+export const sheetSize = 2048;
+let prepared: ImageBitmap | undefined;
+let used = false;
+let bitmapPaint = false;
+export function leafBitmap(onCanvas?: () => void) {
+  const cv = new OffscreenCanvas(sheetSize, sheetSize);
   const c = cv.getContext('2d')!;
+  onCanvas?.();
+  paintLeaves(c);
+  return cv.transferToImageBitmap();
+}
+export function stageLeaves(art?: ImageBitmap) {
+  prepared?.close();
+  if (used) {
+    art?.close();
+    return;
+  }
+  prepared = art;
+}
+
+export function herbarium() {
+  used = true;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = sheetSize;
+  let first = prepared;
+  // On restoration, repaint on the same kind of canvas when available.
+  if (!first && bitmapPaint) {
+    try {
+      first = leafBitmap();
+    } catch {
+      bitmapPaint = false;
+    }
+  }
+  prepared = undefined;
+  if (first) {
+    try {
+      const transfer = cv.getContext('bitmaprenderer');
+      if (transfer) transfer.transferFromImageBitmap(first);
+      else cv.getContext('2d')!.drawImage(first, 0, 0);
+      bitmapPaint = true;
+      return cv;
+    } catch {
+      bitmapPaint = false;
+      // Some engines expose bitmaprenderer but cannot transfer this source.
+      const fallback = document.createElement('canvas');
+      fallback.width = fallback.height = sheetSize;
+      paintLeaves(fallback.getContext('2d')!);
+      return fallback;
+    } finally {
+      first.close();
+    }
+  }
+  paintLeaves(cv.getContext('2d')!);
+  return cv;
+}
+
+// Shared by the one-shot worker, synchronous fallback and context restore.
+function paintLeaves(c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) {
   const R = sampler(34713);
   const range = (a: number, b: number) => a + (b - a) * R();
   // Elliptic blades with a fold down the midrib. Preserve the two lobes at
@@ -383,5 +437,4 @@ export function herbarium() {
     else crown(i);
     c.restore();
   }
-  return cv;
 }

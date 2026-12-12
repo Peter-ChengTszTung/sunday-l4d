@@ -171,6 +171,7 @@ const { fx, sfx, hud, vm, way, marks } = stage;
 const gear = (w: (typeof WEAPONS)[number]) => ('gear' in hud ? hud.gear[w.id] : t(w.name));
 const touchHints = () => presentation === 'realistic' && touch.enabled;
 let { world, pieces, mounts, traps, flash } = stage.scenery();
+if ('painting' in view) await view.painting?.after();
 /** Metres from (x, y, z) to the nearest booby trap (a car's footprint or a nightlight), Infinity if none. */
 function trapNear(x: number, y: number, z: number): number {
   let best = Infinity;
@@ -4897,6 +4898,7 @@ if (DEBUG)
       sound: sfx,
       hud,
       presentation,
+      preparation: 'preparation' in view ? view.preparation : undefined,
       pose: () =>
         carriage && 'placement' in vm
           ? [carriage.pace.count, carriage.pace.speed, carriage.y, carriage.roll, ...vm.placement()]

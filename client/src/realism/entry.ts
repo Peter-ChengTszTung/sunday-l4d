@@ -29,6 +29,12 @@ import { TitleScene } from './ui/sequence';
 import { Carriage } from './carriage';
 import { installLens } from './lens';
 import { peerStrike, strike } from './strike';
+import { accept, painting } from './prepare';
+import { prepareActor } from '../chibi';
+import { stageLeaves } from './herbarium';
+export { preparation, painting } from './prepare';
+accept({ actor: prepareActor, leaves: stageLeaves });
+if (painting) await painting.before();
 export function survivor(look: number) {
   return new Chibi(survivorLook(look));
 }
