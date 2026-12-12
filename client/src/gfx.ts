@@ -251,7 +251,7 @@ const toonVS = (
         : 'vec3 p = aPosition, nrm = aNormal;'
     }
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
-    ${scenery ? 'nmat=transpose(inverse(nmat)); vLot=fract(aI3.xz*vec2(.2381,.7761)); vModelView=transpose(nmat)*(view_position-aI3.xyz)-p; if (abs(aColor.a*255.-11.)>.5) vTint=vec3(1.);' : ''}
+    ${scenery ? 'nmat=transpose(inverse(nmat)); vLot=fract(aI3.xz*vec2(.2381,.7761)); vModelView=transpose(nmat)*(view_position-aI3.xyz)-p; float slot=floor(aColor.a*255.+.5); if (slot!=11.&&slot!=57.&&slot!=58.) vTint=vec3(1.);' : ''}
     ${
       guide
         ? `// Local-space door tracks. Closed bounds contain the full travel.
@@ -445,7 +445,7 @@ const INST_ATTR = {
   aITint: pc.SEMANTIC_ATTR15,
 };
 // Instanced solid scenery keeps its individual baked paint slots. A colour
-// only replaces enamel on these models, leaving tyres, trim and lights alone.
+// replaces the enamel, dyed linen and hardwood slots, leaving trim and lights alone.
 export const sceneryMat = new pc.ShaderMaterial({
   uniqueName: 'Scenery',
   attributes: { ...ATTR, ...INST_ATTR },

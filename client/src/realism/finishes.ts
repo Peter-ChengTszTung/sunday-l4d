@@ -186,7 +186,7 @@ export const finishes = /* glsl */ `
         emit=.36+.59*range+.68*glimmer;rough=.27;coat=.54;dirt=0.;strength=.132;
       }else if(tag==${M.phosphor}.){
         dye*=.931+.1*grit.b;emit=2.29;strength=.04;rough=.216;coat=.68;dirt=0.;
-      }else if(tag==${M.wood}.||tag==${M.bark}.){
+      }else if(tag==${M.wood}.||tag==${M.hardwood}.||tag==${M.bark}.){
         float bark=float(tag==${M.bark}.);
         vec4 fiber=texture2D(uWeather,(face.y>.5?plane:plane.yx)*vec2(.72,11.1)+vec2(0.,stains.a*.16));
         dye*=.66+.32*age+.64*fiber.r+.12*(fiber.a-.5);
@@ -229,7 +229,7 @@ export const finishes = /* glsl */ `
         coat=.33;rough=tag==${M.tooth}.?.42:.204;
         strength=.014;dirt=.0;
         ao=.96;
-      }else if(tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
+      }else if(tag==${M.linen}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
         float skin=float(tag==${M.hide}.);
         float duck=float(tag==${M.canvas}.);
         vec4 nap=texture2D(uAggregate,plane*(6.+duck*1.9));
@@ -308,7 +308,7 @@ export const polish = /* glsl */ `
         c+=glassWash*vec3(.011,.016,.015)*(.25+.75*day);
       }
     #endif
-    if(tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
+    if(tag==${M.linen}.||tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
        // Retro-reflection from short fibres along grazing folds.
        c+=(ambient+.41*sun*sat(dot(n,uSunDir)))*(.04+.11*base)*pow(1.-nv,2.5)*ao;
     }

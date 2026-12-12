@@ -8,8 +8,9 @@ import { laundry, washer, washCart, washTable, washBasket, washingLine } from '.
 
 import { desk, deskCases, office } from './office';
 import { controls, controlRoom, instruments } from './panel';
+import { wards, gurney, home, cot, frames, bolster } from './wards';
 export function setPiece(p: Placement) {
-  return laundry(p) || controlRoom(p) || office(p) || dispatch(p) || vendor(p);
+  return laundry(p) || wards(p) || controlRoom(p) || office(p) || dispatch(p) || vendor(p);
 }
 export interface Exhibit {
   bp: SurfaceBlueprint;
@@ -30,6 +31,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[0, 1].flatMap((i) => [
+    view(home(true, i), i ? 0x887861 : 0x8a655b, 5.273, 0.492, 0.501, 0.392),
+    view(home(false, i), i ? 0x5e7176 : 0x8b5349, 4.369, 0.563, 0.962, 0.331),
+    view(cot(i), i ? 0x6e754e : 0x475563, 4.376, 0.4, 1.021, 0.358),
+  ]),
+  view(frames(), 0xa18763, 3.941, 0.369, 0.693, 0.388),
+  view(bolster(), 0x958d8f, 7.539, 0.431, 0.928, 0.331),
+
+  ...[0, 1, 2].map((v, i) =>
+    view(gurney(v), [0x82938f, 0x889291, 0x719696][i], 4.843, 0.877, 0.966, 0.316),
+  ),
   ...instruments.map((id, i) =>
     view(
       controls(id),

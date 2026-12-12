@@ -164,3 +164,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The controls-1 contact sheet caught a screen behind its own mounting plate. Moved the recess and created original displays and marquees for Night Shift, Tideline, Hot Rail and Orbit. Adjusted nearby emitters for warm and cool displays and left failed units unlit.
 - Inspected controls-2 and the opposite ends of the pairs in arcade-2. That 1440×810 chamber sample with 50 frames averaged 60.03 FPS and 6.48 ms GPU time. TypeScript and the expanded 264-model verification pass.
 
+
+## 06:26 UTC · Ward trolleys and sleeping quarters
+
+- Added a parameterised folded and edged duvet, tailored mattresses, medical drip and tracing screens, bedside tables, cots, cases, steel and timber beds, transported frames and the oversized bedding load. Linen and hardwood have their own per-instance pigment slots.
+- Measured reduced meshes and examined wardbeds-1 to wardbeds-3 plus the same ch2 ward in office-1 and office-2. Widened the fabric over the welts, inset the side rails, reattached the hem, shifted the size label and eased full-height folds below the existing 85 cm cover line. Thin rails, poles and displays remain above it and remain non-blocking. The tallest cot now measures 84.8 cm.
+- Type checking and 275-model audit passed. Compact and full meshes agree on footprint. Empty aisles in larger treatment rooms still need more detail.
+
