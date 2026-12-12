@@ -1024,3 +1024,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - In entry0 the north and south openings off the courtyard looked identical at player height. In entry1 a crescent and tall copper spires mark the haunted house and a fan and blue trim mark the mirror house. Preserved the existing eight-metre openings. Columns are set outside the jamb. The shutters, bridge, barriers and routes still use the existing level data.
 - Inspected the revised silhouettes and localized signs across 17 views in entry2 (Traditional Chinese), plus entry2en. One eye position on the Midway lines up exactly with the lamp in front of Nap Pavilion. Kept the original lamp. Verified the rooftop supports from seven extra elevated and rear views in entryRoof1. Reduced distant entrance meshes from 8,088/8,254 to 5,592/5,670 triangles. Five short 1088×612 runs at 58.8–60.2 fps and 5.24–6.33 ms GPU. Typecheck and 859 model builds passed.
 
+
+## 20:53 UTC · Projectors, interior haze and reflections
+
+- Compared limelight0–2 on 18 aquarium and ghost train views. The steel ceiling striped under motion. Separate runs without the lens, shadows and haze all retained it. Isolating the shading terms showed an aliased sine in the perturbed normal. Matched rib direction to the texture and filtered against the pixel footprint. Softer varnish ripples, one more reflection bisection, less ray jitter and a distant fade remove much of the sparkle from tile. Darken the far haze progressively as the eye enters the two interiors.
+- Light now refracts across the aquarium floor. Thirty-one mounted moving projectors share one small circuit plan with the shader. Inspected 17 views in limelightT1 and T2. Moved a curtain clear of an open stair, then hung all 41 valances below the actual height of the steel girders. No collision, navigation or shared light data was changed.
+- Typecheck, 862 generated models, lights, reflection and chapter 6b draw order passed. Inspected limelightT3 at three times in each of three views. Short 48-frame runs at 1152×648 ranged from 59.41 to 60.14 fps and 5.80 to 6.94 ms GPU. Full visibility bake still pending.
+

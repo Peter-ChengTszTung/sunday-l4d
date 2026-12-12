@@ -54,7 +54,7 @@ vec3 ssr(vec3 p,vec3 n,float jitter){
   bool hit=false;
   for(int i=0;i<23;i++){
     low=high;
-    high+=spacing*(.75+.42*jitter);
+    high+=spacing*(.924+.098*jitter);
     spacing*=1.145;
     vec3 q=p+d*high;
     at=.5-.5*q.xy/(q.z*projection.xy);
@@ -66,7 +66,7 @@ vec3 ssr(vec3 p,vec3 n,float jitter){
     }
   }
   if(!hit)return vec3(0.);
-  for(int j=0;j<4;j++){
+  for(int j=0;j<5;j++){
     float t=(low+high)*.5;
     vec3 q=p+d*t;
     at=.5-.5*q.xy/(q.z*projection.xy);
@@ -110,10 +110,12 @@ void main(void){
   if(wet>.035 && wn.y>.91 && p.z> -45.){
     vec2 w=(eyeWorld*vec4(p,1.)).xz;
     vec2 ripples=textureLod(uWeather,w*vec2(.68,1.4),max(0.,log2(-p.z)-1.)).ra-.5;
+    // Worn tile polish has shallower ripples than open rain puddles.
+    ripples*=mix(.26,1.,smoothstep(.27,.53,wet));
     vec3 bumped=normalize(vec3(ripples.x*.072,1.,ripples.y*.145));
     if(wet>.94)bumped=tideNormal(w,max(0.,log2(-p.z)-1.));
     n=transpose(mat3(eyeWorld))*bumped;
-    reflection=ssr(p,n,jitter);
+    reflection=ssr(p,n,jitter)*(1.-smoothstep(17.,45.,-p.z));
   }
   gl_FragColor=vec4(reflection,ao);
 }`;

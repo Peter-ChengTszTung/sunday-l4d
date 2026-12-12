@@ -798,7 +798,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
   const fog = rgb(haze[ctx.def.id] ?? 0x415562);
   device.scope
     .resolve('uTerrain')
-    .setValue(ctx.def.id.startsWith('ch6') ? 2 : ctx.def.id === 'ch4' ? 1 : 0);
+    .setValue(ctx.def.id === 'ch6b' ? 3 : ctx.def.id === 'ch6a' ? 2 : ctx.def.id === 'ch4' ? 1 : 0);
   device.scope.resolve('uClimate').setValue([day, dawn, rainfall, day ? 0.64 : 1.39]);
   setFog(haze[ctx.def.id] ?? 0x415562, theme.fogNear, theme.fogFar);
   const el = ((lk.sunEl ?? (dawn ? 13 : 40)) * Math.PI) / 180;
@@ -923,11 +923,31 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     particles(ctx, 110, [11, 5, 11], [0.04, 0.05, 0.03], [0.011, 0.011, 0.35], 0xfff3d6),
   );
   // (Heat haze is the ripple in the sky's lowest bands only, buildSky: threads of it over the ground read as rain.)
+  // A long indoor sightline must not turn into the bright sea horizon.
+  // Use geometric proximity to both entrances, including the stair landings.
+  const air = device.scope.resolve('uFogCol');
+  const tint = rgb(ctx.def.id === 'ch6b' ? 0x39495b : 0x455864);
+  let density = 0;
   let inside = 0;
   return {
     update(t, dt, camX, camY, camZ) {
       setTime(t);
       sky.setPosition(camX, camY, camZ);
+      if (aquaShade?.yRange) {
+        const {
+          x0,
+          z0,
+          x1,
+          z1,
+          yRange: [bottom, top],
+        } = aquaShade;
+        const edge = Math.min(camX - x0, x1 - camX, camZ - z0, z1 - camZ);
+        const f = Math.max(0, Math.min(1, (edge + 0.51) / 8, camY - bottom, top - camY));
+        if (f !== density) {
+          density = f;
+          air.setValue(mix3(fog, tint, f * f * (3 - 2 * f)));
+        }
+      }
       blink?.setParameter('uAlpha', t % BLINK < BLINK_ON ? 1 : 0.1);
       // The storey the camera's owner stands on decides indoors or out (rain stops, dust motes show).
       const f =

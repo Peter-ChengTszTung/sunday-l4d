@@ -1,3 +1,4 @@
+import { tabs, lantern as winter, lamp as projector } from './witching';
 import { playhouses, valance, hood, rim } from './proscenium';
 import { access, looms } from './busbar';
 import { festa } from './fete';
@@ -176,6 +177,9 @@ export const exhibit: Exhibit[] = [
       0.261,
     ),
   ),
+  view(tabs, 0xffffff, 6.773, 0.523, 0.238, 0.061),
+  view(winter, 0xffffff, 2.916, 0.681, 0.18, 0.019),
+  view(projector, 0xffffff, 1.991, 0.466, 0.539, -0.149),
   view(hood, 0x774137, 8.29, 0.816, 0.44, 0.108),
   view(rim, 0x3f675f, 15.449, 1.957, 0.253, 0.063),
   ...playhouses.map((bp) => view(bp, 0x45696b, 17.7, 5, 0.253, 0.097)),

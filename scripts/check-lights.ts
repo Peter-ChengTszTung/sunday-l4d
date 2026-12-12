@@ -1,3 +1,4 @@
+import { projectors, tabsPlan } from '../client/src/realism/limelight';
 import { fete } from '../client/src/realism/fete';
 import { strict as assert } from 'node:assert';
 import { cluster, Source, type Luminaire } from '../client/src/realism/gridlights';
@@ -54,6 +55,35 @@ let total = 0,
   n = 0;
 for (let id = 0; id < CHAPTERS.length; id++) {
   const { def } = getLevel(id);
+  if (def.id === 'ch6b')
+    for (const { x, z, lv } of projectors()) {
+      for (const dx of [-0.513, 0.513])
+        for (const dz of [-0.513, 0.513]) {
+          const n = (lv * def.H + Math.floor((z + dz) / 2)) * def.W + Math.floor((x + dx) / 2);
+          assert(
+            isIndoor(def.floor[n]) && !def.ramp[n],
+            'projector outside ceiling at ' + [x, z, lv],
+          );
+        }
+      for (const l of def.lamps)
+        if (l.y === lv * STOREY) assert(Math.hypot(l.x - x, l.z - z) > 2.26);
+    }
+  if (def.id === 'ch6b') {
+    for (const { x, z, lv } of tabsPlan) {
+      for (const dz of [-0.209, 0.209])
+        for (let i = -16; i <= 16; i++) {
+          const a = x + i * 0.249;
+          const k = (lv * def.H + Math.floor((z + dz) / 2)) * def.W + Math.floor(a / 2);
+          assert(isIndoor(def.floor[k]) && !def.ramp[k], 'tabs crossing void ' + [a, z, lv]);
+          for (const l of def.lamps)
+            if (l.y === lv * STOREY)
+              assert(Math.hypot(l.x - a, l.z - z) > 1.336, 'intersects chandelier');
+          for (const l of projectors())
+            if (l.lv === lv) assert(Math.hypot(l.x - a, l.z - z) > 0.87, 'intersects projector');
+        }
+    }
+    console.log(tabsPlan.length, 'suspended valances', projectors().length, 'pattern projectors');
+  }
   const fair = fete(def.id);
   if (fair) {
     for (const { x, z } of fair.mounts.values()) {

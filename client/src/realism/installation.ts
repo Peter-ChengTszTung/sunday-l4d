@@ -1,3 +1,6 @@
+import { batten, gather, tabs, lantern as winter, lamp as projector } from '../blueprints/witching';
+import { surfaceModel } from '../blueprints/surfaces';
+import { projectors, tabsPlan } from './limelight';
 import { fete } from './fete';
 import { streetFair } from '../blueprints/fete';
 import { canopies, shelterAt } from './canopy';
@@ -172,6 +175,30 @@ export function electrics(
     spot(a, y + h, b, arc ? 2.704 : 1.83, 0xffb55e, 0.6);
     source(a, y, b, h, Source.sodium, 0.823 + 0.173 * r);
   }
+  if (def.id === 'ch6b') {
+    const curtain = surfaceModel(tabs);
+    for (const { x, z, lv, lamp } of tabsPlan) {
+      const h = ceiling(x, z, lv);
+      const y = lv * STOREY;
+      const drop = batten * gather;
+      stock.place(curtain, trs(x, y + h - drop, z, 0, 0, 0, 1, gather, 1));
+      if (lamp) {
+        for (const s of [-1, 1]) {
+          source(x, y, z + s * 0.58, h - drop + 0.591, Source.filament, 0.77, 0, false);
+          spot(x, y + h - drop + gather * 1.03, z + s * 0.213, 0.895, 0xff7742, 0.32);
+        }
+      }
+    }
+    const gobo = surfaceModel(projector);
+    for (const { x, z, lv, row, column } of projectors()) {
+      const h = ceiling(x, z, lv) - 1.046,
+        y = lv * STOREY;
+      const q = hash2(row + 19 * lv, column);
+      stock.place(gobo, trs(x, y + h, z, 0, q * PI, 0));
+      source(x, y, z, h - 0.04, Source.aqua, 0.445, 3, false);
+      spot(x, y + h - 0.034, z, 1.816, 0x94bafd, 0.464);
+    }
+  }
   for (const p of def.lamps) {
     const y = p.y ?? 0,
       lv = storeyOfY(y, S.levels);
@@ -183,6 +210,32 @@ export function electrics(
       const a = def.areaOverrides?.find(
         (o) => tx >= o.x0 && tz >= o.z0 && tx <= o.x1 && tz <= o.z1 && lv === o.lv,
       );
+      if (
+        def.id === 'ch6b' &&
+        lv >= 1 &&
+        p.x > 348 &&
+        p.x < 450 &&
+        p.z > 24 &&
+        p.z < 108 &&
+        h > 3.93
+      ) {
+        const drop = h - 1.628;
+        stock.place(surfaceModel(winter), trs(p.x, y + drop, p.z, 0, p.x * 3.14 + p.z, 0));
+        source(p.x, y, p.z, drop + 0.76, Source.filament, 1.717, 0, true);
+        for (let j = 0; j < 4; j++) {
+          const a = j * PI * 0.5;
+          spot(
+            p.x + sin(a) * 0.772,
+            y + drop + 0.839,
+            p.z + cos(a) * 0.772,
+            1.441,
+            0xffac57,
+            0.344,
+          );
+        }
+        seen.add(at(tx, tz, lv));
+        continue;
+      }
       const house = auditorium(def.id, lv, tx, tz);
       const warm = house || kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
       const site = kind === F.SAFE ? sites.get(at(tx, tz, lv)) : undefined;

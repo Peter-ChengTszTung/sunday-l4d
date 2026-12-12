@@ -66,12 +66,18 @@ export const venueCeiling = /*glsl*/ `
           slope.y+=.34*(fibers.g-.48);
           strength=.41;
         }else if(tag==5.){
-          float roll=sin(plane.y*38.);
-          float band=1.-smoothstep(.418,.548,abs(roll));
-          float keep=1.-smoothstep(.037,.18,footprint.y);
-          base*=.896+.24*age+.182*roll*keep;
-          slope.y+=(band-.5)*keep*.91;
-          strength=1.084;metal=.441;
+          // Eight standing seams per 2 m tile. Match the steel atlas
+          // (incl. its half-pixel border) and integrate the facet slope
+          // across the logical pixel on grazing views.
+          float cycles=plane.x*4.;
+          float width=4.*footprint.x;
+          float blend=1.-smoothstep(.073,.61,width);
+          vec2 slopeDir=vec2(sin(6.2831853*cycles),0.);
+          float bead=cos(6.2831853*cycles);
+          base*=.935+.24*age-.117*bead*blend;
+          slope=slope*.401+slopeDir*blend*.214;
+          rough=.639-.132*blend;
+          strength=.82;metal=.374;
         }else if(tag==1.){
           vec2 grid=fract(plane*vec2(.83333,.20833));
           float groove=1.-smoothstep(.002,.006+.39*footprint.x,min(grid.x,1.-grid.x));

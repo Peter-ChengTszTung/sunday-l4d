@@ -1,3 +1,4 @@
+import { stageLight } from './limelight';
 import { venueFloor, venueCeiling } from './venue-surfaces';
 import { sources, localRadiance } from './ignition';
 import { M } from './forge';
@@ -559,6 +560,7 @@ ${foliage ? plantMask : ''}
     }
     ${foliage ? transmission : polish}
     c*=shade;
+    ${stageLight}
     // Shared player and network beam falloff. Preserve colour and shape cues
     // on very dark clothing without lifting unlit parts of the room.
     vec3 torch=vec3(0.);
