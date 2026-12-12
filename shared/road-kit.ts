@@ -4,7 +4,7 @@
 //   - 'street' (10 tiles: 2 sidewalk + 6 asphalt + 2 sidewalk)
 //   - 'avenue' (16 tiles: 2 sidewalk + 12 asphalt + 2 sidewalk)
 //
-// Core Pieces (8): straight, curve_90, s_bend, t_junction, cross_4way, roundabout, plaza, hill_crest
+// Core Pieces (7): straight, curve_90, t_junction, cross_4way, roundabout, plaza, hill_crest
 // A->B Adapters (4): taper_ave_st, t_ave_st, t_st_alley, hub_roundabout
 //
 // Build-time socket checking ensures Type A never connects directly to Type B without an explicit adapter,
@@ -69,7 +69,6 @@ export interface KitPort {
 export type KitPieceKind =
   | 'straight'
   | 'curve_90'
-  | 's_bend'
   | 't_junction'
   | 'cross_4way'
   | 'roundabout'
@@ -83,11 +82,11 @@ export type KitPieceKind =
 
 export interface KitPieceSpec {
   kind: KitPieceKind;
-  /** Primary socket type (for straight / curve_90 / s_bend / hill_crest). Defaults to 'street'. */
+  /** Primary socket type (for straight / curve_90 / hill_crest). Defaults to 'street'. */
   socket?: RoadSocket;
   /** Which cardinal ports to open on roundabout / plaza / hub_roundabout. */
   ports?: Partial<Record<KitDir, RoadSocket>>;
-  /** Turn/shift handedness for curve_90 / s_bend / t_ave_st / t_st_alley ('right' | 'left', default 'right'). */
+  /** Turn/branch handedness for curve_90 / t_ave_st / t_st_alley ('right' | 'left', default 'right'). */
   turn?: 'right' | 'left';
   /** Optional facade color for walls surrounding this piece. */
   facadeColor?: number;
@@ -283,7 +282,7 @@ export class RoadKit {
     const nextChain = spec.kind === 'straight' ? fromPort.piece.straightChain + 1 : 0;
     if (nextChain > MAX_CONSECUTIVE_STRAIGHTS) {
       throw new Error(
-        `RoadKit straight-run limit exceeded at '${id}': ${nextChain} consecutive 'straight' pieces (> ${MAX_CONSECUTIVE_STRAIGHTS} max = ${MAX_CONSECUTIVE_STRAIGHTS * 20} m). Insert 'curve_90', 's_bend', 'roundabout', 'plaza', or 'hill_crest'.`,
+        `RoadKit straight-run limit exceeded at '${id}': ${nextChain} consecutive 'straight' pieces (> ${MAX_CONSECUTIVE_STRAIGHTS} max = ${MAX_CONSECUTIVE_STRAIGHTS * 20} m). Insert 'curve_90', 'roundabout', 'plaza', or 'hill_crest'.`,
       );
     }
 
@@ -371,7 +370,18 @@ export class RoadKit {
       const R = socket === 'avenue' ? 20 : 16; // Guaranteed > asphaltHalfW + 8 so zero offset cusps!
       const outX = inX + fx * R + sx * R;
       const outZ = inZ + fz * R + sz * R;
-      const k = 0.55228475; // Exact quarter-circle cubic Bézier tangent factor
+      // Align spline centreline to the exact geometric midpoint of even-width carveSocketStrip tiles
+      // (tiles [c - halfLo .. c + halfHi] span [c - halfLo, c + halfHi + 1], whose midpoint is c + 1.0!).
+      const offX = dir === 'north' || dir === 'south' ? 1 : 0;
+      const offZ = dir === 'east' || dir === 'west' ? 1 : 0;
+      const outOffX = sideDir === 'north' || sideDir === 'south' ? 1 : 0;
+      const outOffZ = sideDir === 'east' || sideDir === 'west' ? 1 : 0;
+      const p0x = inX + offX;
+      const p0z = inZ + offZ;
+      const p3x = outX + outOffX;
+      const p3z = outZ + outOffZ;
+      const cornerX = dir === 'east' || dir === 'west' ? p3x : p0x;
+      const cornerZ = dir === 'east' || dir === 'west' ? p0z : p3z;
       const h = this.lay.splineRoad({
         id,
         lv,
@@ -382,52 +392,19 @@ export class RoadKit {
         trees: false,
         guardrail: false,
         points: [
-          [inX, inZ],
-          [inX + fx * Math.round(R * 0.35), inZ + fz * Math.round(R * 0.35)],
+          [p0x, p0z],
+          [p0x + (cornerX - p0x) * 0.42, p0z + (cornerZ - p0z) * 0.42],
           [
-            inX + fx * Math.round(R * (0.5 + k * 0.45)) + sx * Math.round(R * 0.25),
-            inZ + fz * Math.round(R * (0.5 + k * 0.45)) + sz * Math.round(R * 0.25),
+            p0x + (cornerX - p0x) * 0.78 + (p3x - cornerX) * 0.22,
+            p0z + (cornerZ - p0z) * 0.78 + (p3z - cornerZ) * 0.22,
           ],
-          [
-            inX + fx * Math.round(R * 0.85) + sx * Math.round(R * 0.65),
-            inZ + fz * Math.round(R * 0.85) + sz * Math.round(R * 0.65),
-          ],
-          [outX, outZ],
+          [p3x - (p3x - cornerX) * 0.42, p3z - (p3z - cornerZ) * 0.42],
+          [p3x, p3z],
         ],
       });
       piece = new KitPiece(id, spec.kind, lv, h.bounds, 0);
       addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
       addPort(piece, 'out', sideDir, socket, outX, outZ);
-    } else if (spec.kind === 's_bend') {
-      const socket = spec.socket ?? 'street';
-      const sp = SOCKET_SPEC[socket];
-      const len = socket === 'avenue' ? 32 : 26;
-      const shift = 10;
-      const outX = inX + fx * len + sx * shift;
-      const outZ = inZ + fz * len + sz * shift;
-      const h = this.lay.splineRoad({
-        id,
-        lv,
-        preset: sp.preset,
-        asphaltHalfW: sp.asphaltW / 2,
-        sidewalkHalfW: sp.totalW / 2,
-        median: socket === 'avenue' ? 'double-yellow' : 'none',
-        trees: false,
-        guardrail: false,
-        points: [
-          [inX, inZ],
-          [inX + fx * 5, inZ + fz * 5],
-          [
-            inX + fx * Math.round(len * 0.5) + sx * Math.round(shift * 0.5),
-            inZ + fz * Math.round(len * 0.5) + sz * Math.round(shift * 0.5),
-          ],
-          [outX - fx * 5, outZ - fz * 5],
-          [outX, outZ],
-        ],
-      });
-      piece = new KitPiece(id, spec.kind, lv, h.bounds, 0);
-      addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
-      addPort(piece, 'out', dir, socket, outX, outZ);
     } else if (spec.kind === 't_junction' || spec.kind === 'cross_4way') {
       const socket: RoadSocket = 'street';
       const span = 14;
@@ -584,7 +561,7 @@ export class RoadKit {
         kind: 'crest',
         axis,
         from: axis === 'x' ? inX : inZ,
-        at: axis === 'x' ? inZ : inX,
+        at: (axis === 'x' ? inZ : inX) + 1,
         lv,
         dir: stepDir,
         width: 6,
@@ -603,8 +580,12 @@ export class RoadKit {
       const midX = inX + fx * 5;
       const midZ = inZ + fz * 5;
       const rB = carveSocketStrip(b, midX, midZ, dir, 5, 'street', lv, false);
-      // Transition crosswalk right at the funnel neck
-      paintSocketCrosswalk(b, inX + fx * 4, inZ + fz * 4, dir, 'street', lv);
+      // Raised concrete pedestrian crosswalk band right at the funnel neck (16t -> 10t)
+      const cxN = inX + fx * 4;
+      const czN = inZ + fz * 4;
+      if (dir === 'east' || dir === 'west') b.carve(cxN - 1, czN - 2, cxN + 1, czN + 3, F.CONCRETE);
+      else b.carve(cxN - 2, czN - 1, cxN + 3, czN + 1, F.CONCRETE);
+      paintSocketCrosswalk(b, cxN, czN, dir, 'street', lv);
       const bounds: Rect = {
         x0: Math.min(rA.x0, rB.x0),
         z0: Math.min(rA.z0, rB.z0),
@@ -618,13 +599,27 @@ export class RoadKit {
       addPort(piece, 'out', dir, 'street', inX + fx * 9, inZ + fz * 9);
     } else if (spec.kind === 't_ave_st') {
       // ADAPTER 2: Avenue (16) straight-through + Street (10) T-branch
+      // Carve branch FIRST so the main avenue asphalt stays 100% clean (no sidewalks poking across the avenue!)
       const len = 12;
       const cx = inX + fx * 6;
       const cz = inZ + fz * 6;
+      const rBranch = carveSocketStrip(b, cx, cz, sideDir, 13, 'street', lv, false);
       const rMain = carveSocketStrip(b, inX, inZ, dir, len, 'avenue', lv, true);
-      const rBranch = carveSocketStrip(b, cx, cz, sideDir, 11, 'street', lv, false);
-      // Crosswalk across the branching street mouth
-      paintSocketCrosswalk(b, cx + sx * 7, cz + sz * 7, sideDir, 'street', lv);
+      // Open the street's asphalt mouth cleanly through the avenue's side sidewalk
+      const bAs = SOCKET_SPEC.street.asphaltW;
+      const bLo = Math.floor((bAs - 1) / 2);
+      const bHi = bAs - 1 - bLo;
+      if (sideDir === 'south' || sideDir === 'north') {
+        const zA = Math.min(cz, cz + sz * 9);
+        const zB = Math.max(cz, cz + sz * 9);
+        b.carve(cx - bLo, zA, cx + bHi, zB, F.ASPHALT);
+      } else {
+        const xA = Math.min(cx, cx + sx * 9);
+        const xB = Math.max(cx, cx + sx * 9);
+        b.carve(xA, cz - bLo, xB, cz + bHi, F.ASPHALT);
+      }
+      // Crosswalk across the branching street mouth just outside the avenue curb
+      paintSocketCrosswalk(b, cx + sx * 9, cz + sz * 9, sideDir, 'street', lv);
       const bounds: Rect = {
         x0: Math.min(rMain.x0, rBranch.x0),
         z0: Math.min(rMain.z0, rBranch.z0),
@@ -636,14 +631,27 @@ export class RoadKit {
       piece = new KitPiece(id, spec.kind, lv, bounds, 0);
       addPort(piece, 'in', OPPOSITE_DIR[dir], 'avenue', inX, inZ);
       addPort(piece, 'out', dir, 'avenue', inX + fx * (len - 1), inZ + fz * (len - 1));
-      addPort(piece, 'branch', sideDir, 'street', cx + sx * 10, cz + sz * 10);
+      addPort(piece, 'branch', sideDir, 'street', cx + sx * 12, cz + sz * 12);
     } else {
       // ADAPTER 3: t_st_alley — Street (10) straight-through + Alley (4) curb-cut branch
+      // Carve alley FIRST so the main street's asphalt stays unbroken
       const len = 12;
       const cx = inX + fx * 6;
       const cz = inZ + fz * 6;
+      const rBranch = carveSocketStrip(b, cx, cz, sideDir, 10, 'alley', lv, false);
       const rMain = carveSocketStrip(b, inX, inZ, dir, len, 'street', lv, false);
-      const rBranch = carveSocketStrip(b, cx, cz, sideDir, 9, 'alley', lv, false);
+      // Open the 4-tile alley mouth cleanly through the street's side sidewalk
+      const aLo = 1;
+      const aHi = 2;
+      if (sideDir === 'south' || sideDir === 'north') {
+        const zA = Math.min(cz, cz + sz * 6);
+        const zB = Math.max(cz, cz + sz * 6);
+        b.carve(cx - aLo, zA, cx + aHi, zB, F.ASPHALT);
+      } else {
+        const xA = Math.min(cx, cx + sx * 6);
+        const xB = Math.max(cx, cx + sx * 6);
+        b.carve(xA, cz - aLo, xB, cz + aHi, F.ASPHALT);
+      }
       const bounds: Rect = {
         x0: Math.min(rMain.x0, rBranch.x0),
         z0: Math.min(rMain.z0, rBranch.z0),
@@ -655,7 +663,7 @@ export class RoadKit {
       piece = new KitPiece(id, spec.kind, lv, bounds, 0);
       addPort(piece, 'in', OPPOSITE_DIR[dir], 'street', inX, inZ);
       addPort(piece, 'out', dir, 'street', inX + fx * (len - 1), inZ + fz * (len - 1));
-      addPort(piece, 'branch', sideDir, 'alley', cx + sx * 8, cz + sz * 8);
+      addPort(piece, 'branch', sideDir, 'alley', cx + sx * 9, cz + sz * 9);
     }
 
     this.pieces.set(id, piece);
@@ -669,57 +677,54 @@ export class RoadKit {
  * with strict build-time socket type-checking.
  */
 export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
-  const b = new LevelBuilder(140, 120, 2);
-  b.walls(0, 0, 139, 119, WALL.BUILDING, 8.4);
+  const b = new LevelBuilder(150, 130, 2);
+  b.walls(0, 0, 149, 129, WALL.BUILDING, 8.4);
   const kit = new RoadKit(b);
 
-  // 1. Start on a 16-tile Avenue T-adapter (branches a 10-tile street south!)
+  // 1. Start on a 16-tile Avenue T-adapter (branches a 10-tile street south) with generous spacing
   const tAveSt = kit.place(
     't_ave_st',
     { kind: 't_ave_st', turn: 'right' },
-    { x: 24, z: 22, dir: 'east' },
+    { x: 26, z: 22, dir: 'east' },
   );
 
-  // 2. Main avenue funnels Avenue (16) -> Street (10) via taper_ave_st -> 90° curve south -> S-bend -> Plaza
+  // 2. Main avenue -> Taper Adapter (16t -> 10t) -> Straight Street buffer -> 90° Curve south -> Straight -> Plaza
   const taper = kit.snap(tAveSt.port('out'), 'taper_ave_st', { kind: 'taper_ave_st' });
-  const curve = kit.snap(taper.port('out'), 'curve_90', {
+  const stNorth = kit.snap(taper.port('out'), 'st_north', { kind: 'straight', socket: 'street' });
+  const curve = kit.snap(stNorth.port('out'), 'curve_90', {
     kind: 'curve_90',
     socket: 'street',
     turn: 'right',
   });
-  const sbend = kit.snap(curve.port('out'), 's_bend', {
-    kind: 's_bend',
-    socket: 'street',
-    turn: 'right',
-  });
-  const plaza = kit.snap(sbend.port('out'), 'plaza_south', {
+  const stEast = kit.snap(curve.port('out'), 'st_east', { kind: 'straight', socket: 'street' });
+  const stEast2 = kit.snap(stEast.port('out'), 'st_east_2', { kind: 'straight', socket: 'street' });
+  const plaza = kit.snap(stEast2.port('out'), 'plaza_south', {
     kind: 'plaza',
     ports: { north: 'street', west: 'street' },
   });
 
-  // 3. West from Plaza -> Hill Crest -> Street-to-Alley adapter -> Service Alley
-  const crest = kit.snap(plaza.port('west'), 'hill_crest', { kind: 'hill_crest' });
+  // 3. West from Plaza -> Straight buffer -> Hill Crest -> Street-to-Alley adapter -> Service Alley
+  const stSouth = kit.snap(plaza.port('west'), 'st_south', { kind: 'straight', socket: 'street' });
+  const crest = kit.snap(stSouth.port('out'), 'hill_crest', { kind: 'hill_crest' });
   const tStAlley = kit.snap(crest.port('out'), 't_st_alley', { kind: 't_st_alley', turn: 'right' });
   const alley = kit.snap(tStAlley.port('branch'), 'alley_north', {
     kind: 'straight',
     socket: 'alley',
   });
 
-  // 4. South street branch off t_ave_st -> Hub Roundabout (Street in, Street out)
-  const branchSt = kit.snap(tAveSt.port('branch'), 'branch_st', {
+  // 4. South street branch off t_ave_st -> Straight buffer -> Hub Roundabout
+  const branchSt1 = kit.snap(tAveSt.port('branch'), 'branch_st_1', {
     kind: 'straight',
     socket: 'street',
   });
-  const hub = kit.snap(branchSt.port('out'), 'hub_roundabout', {
+  const hub = kit.snap(branchSt1.port('out'), 'hub_roundabout', {
     kind: 'hub_roundabout',
-    ports: { north: 'street', west: 'street', south: 'street' },
+    ports: { north: 'street', west: 'street' },
   });
 
-  b.label('AVENUE 16t', 15, 22);
-  b.label('ADAPTER: T AVE->ST', 28, 22);
-  b.label('ADAPTER: TAPER 16->10', 40, 22);
-  b.label('CURVE 90', 58, 34);
-  b.label('S-BEND', 55, 58);
+  b.label('T AVE->ST', 32, 22);
+  b.label('TAPER 16->10', 43, 22);
+  b.label('CURVE 90', 70, 34);
   b.label('PLAZA', plaza.bounds.x0 + 8, plaza.bounds.z0 + 8);
   b.label(
     'HILL CREST',
@@ -727,7 +732,7 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
     Math.round((crest.bounds.z0 + crest.bounds.z1) / 2),
   );
   b.label(
-    'ADAPTER: ST->ALLEY',
+    'ST->ALLEY',
     Math.round((tStAlley.bounds.x0 + tStAlley.bounds.x1) / 2),
     Math.round((tStAlley.bounds.z0 + tStAlley.bounds.z1) / 2),
   );
@@ -737,9 +742,9 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
     Math.round((hub.bounds.z0 + hub.bounds.z1) / 2),
   );
 
-  b.start([[26, 22]]);
+  b.start([[28, 22]]);
   b.reach(taper.bounds, { objective: 'Adapter: Avenue (16t) -> Street (10t) Taper' });
-  b.reach(sbend.bounds, { objective: 'Modular 90° Curve & S-Bend (Zero Cusps)' });
+  b.reach(curve.bounds, { objective: 'Modular 90° Curve (Exact Socket Alignment)' });
   b.reach(plaza.bounds, { objective: '45° Chamfered Modular Plaza' });
   b.reach(crest.bounds, { objective: 'Modular Hill Crest Overpass' });
   b.reach(alley.bounds, { objective: 'Adapter: Street (10t) -> Alley (4t)' });
@@ -748,7 +753,7 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   return b.done({
     id: 'kit_demo',
     title: 'Modular Road Kit Showcase',
-    subtitle: '3 Typed Sockets (4/10/16t) · 8 Core Pieces · 4 A->B Adapters',
+    subtitle: '3 Typed Sockets (4/10/16t) · 7 Core Pieces · 4 A->B Adapters',
     intro: 'Finite modular road pieces snapped together with build-time socket type checking',
     theme,
   });
