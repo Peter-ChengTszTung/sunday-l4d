@@ -849,6 +849,7 @@ export function buildWorld(L: Level): World {
           : 'market'
         : style?.dressing,
     );
+    place.floor = floorOf(ux, uz, p.lv ?? 0);
     // Paired consoles use the arcade's original -Z face convention.
     if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)
       place.yaw = (p.rot ?? 0) + Math.PI;

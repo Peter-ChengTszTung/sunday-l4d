@@ -9,6 +9,7 @@ import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
 import { collected } from './blueprints/waste';
 import { woodlandFloor, floorLitter } from './blueprints/strand';
+import { seafront } from './blueprints/seafront';
 import { rooftop } from './blueprints/climate';
 import { gravel } from './blueprints/geology';
 import { field, coverPlants } from './blueprints/turf';
@@ -543,12 +544,10 @@ export function buildDressing(
     for (const s of [-1, 1])
       for (const q of [-1, 1]) B(0x54506e, s * 0.55, 0.38, q * 0.13, 0.05, 0.78, 0.05, 0, q * 0.3);
   });
-  const umbrella = it(0.8, 0.6, (r) => {
-    const c = pick(r, [0xff7ac8, 0x5ff0e0, 0xffd45e, 0x9d8cff, 0xe8413c]);
-    K(c, 0, 0.3, 0, 0.4, 0.26, 2, 0, 1.9);
-    C(DARK, 0.2, 0.23, 0, 0.014, 0.66, 0, 0, 1.9);
-    B(DARK, 0.5, 0.12, 0, 0.04, 0.1, 0.04, 0);
-  });
+  const [folder, , beachBall, brolly, parasol] = seafront;
+  const cloth = (r: number) =>
+    pick(r, [0x923c31, 0x3a645d, 0xd59844, 0x365367, 0x96564e, 0x8c7131]);
+  const umbrella = it(0.8, 0.84, (r) => furnished(chap === 6 ? parasol : brolly, cloth(r)));
   const cardboard = it(0.7, 0.1, (r) => furnished(collected(r < 0.46 ? 'paper' : 'paper2')));
   const scooter = it(0.3, 1.0, (r) => {
     const c = pick(r, PASTEL);
@@ -910,9 +909,7 @@ export function buildDressing(
     B(DARK, 0, 0.36, 0.13, 0.16, 0.02, 0.02, 0);
   });
   const laundryBasket = it(0.5, 0.6, () => furnished(washBasket()));
-  const ball = it(0.36, 0.36, (r) => {
-    SP(pick(r, [0xff8a3c, 0xe8413c, 0xfff1e0, 0x74c0fc]), 0, 0.17, 0, 0.17);
-  });
+  const ball = it(0.36, 0.36, (r) => furnished(beachBall, cloth(r)));
 
   // ---- industrial
   const palletGoods = it(0.95, 0.95, (r) => {
@@ -1018,14 +1015,7 @@ export function buildDressing(
     B(DARK, 0.3, 0.6, 0, 0.05, 0.05, 0.38, 0);
     B(CREAM, -0.16, 0.3, 0, 0.2, 0.05, 0.18, 0);
   });
-  const lawnChair = it(0.6, 0.85, (r) => {
-    const c = pick(r, [0xff8fa3, 0x74c0fc, 0xffd43b, 0x8ce99a]);
-    for (let i = 0; i < 3; i++) B(i % 2 ? PAPER : c, 0, 0.36, -0.15 + i * 0.17, 0.5, 0.04, 0.17, 0);
-    B(DARK, 0, 0.345, 0.02, 0.52, 0.02, 0.53);
-    B(c, 0, 0.62, -0.33, 0.5, 0.56, 0.04, 1, -0.3);
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.24, 0.17, q * 0.2, 0.03, 0.36, 0.03, 0, q * 0.25);
-  });
+  const lawnChair = it(0.6, 0.99, (r) => furnished(folder, cloth(r)));
   const pickets = it(0.2, 0.7, (r) => {
     for (let i = 0; i < 5; i++) {
       if (R(i) < 0.15) continue;

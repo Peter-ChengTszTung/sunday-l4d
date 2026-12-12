@@ -229,6 +229,7 @@ export type Placement = {
   p: Prop;
   area: string;
   chapter: string;
+  floor?: number;
   dressing?: string;
   x: number;
   y: number;

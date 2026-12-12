@@ -264,3 +264,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - Condensers, control cabinets, two rain caps and curved vents for the existing roof dressing. Rotors spin in local space within the stationary housing in camera and depth passes. Visually checked plant-1…4, including a top view of both rotors at 0.05 and 0.17 seconds. Corrected a locally folded hose bend. Typecheck, 403 models and dressing passed.
 
+
+## 07:58 UTC · Beach furniture and staging
+
+- Replaced beach cover and independent beach dressing with hinged timber slings, faded striped fabric, coolers, water bottles, draped towels, sandals, sewn beach balls and two collapsed umbrellas. Applied to 20 existing footprints on the two beaches. No changes to chapter definitions or solid/opaque flags.
+- Reviewed the game from both sides and overhead in boardwalk-0/1/2 and checked the props individually on pier-1. The initial third seat protruded at the rear. Re-spaced all layouts and projected every near and distant vertex through the actual transforms. All 20 groups sit on the ground and inside their cover with at least 16 mm clearance. Boardwalk-2 sampled seven views at 59.9–60.3 fps with 5.3–9.5 ms GPU time.
+

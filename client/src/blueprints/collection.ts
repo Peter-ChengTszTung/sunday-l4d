@@ -24,9 +24,11 @@ import { stones, gravel, outcrop, strata, ledge } from './geology';
 import { woodlandFloor, floorLitter } from './strand';
 import { markerLight, padArt } from './landing';
 import { rooftop } from './climate';
+import { seafront, holiday } from './seafront';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    holiday(p) ||
     outcrop(p) ||
     thicket(p) ||
     refuse(p) ||
@@ -62,6 +64,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...seafront.map((b, i) =>
+    view(
+      b,
+      [0xac443d, 0x4a8986, 0xc7322c, 0x5c4f75, 0x538888, 0x996834, 0x516959][i],
+      2.312,
+      0.34,
+      0.59,
+      0.23,
+    ),
+  ),
   ...rooftop.map((b, i) =>
     view(
       b,
