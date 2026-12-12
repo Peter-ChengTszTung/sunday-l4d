@@ -1,3 +1,5 @@
+import type { Point as ImpactPoint } from './realism/suspension';
+import { Probe, type Contact } from './realism/contact';
 import { Actuation } from './realism/actuation';
 import { habitatFor } from './blueprints/shoal';
 import { glazing } from './realism/partitions';
@@ -243,6 +245,7 @@ export interface NoteView {
   read: boolean;
 }
 export interface World {
+  contact(at: ImpactPoint, dir: ImpactPoint, front?: number, back?: number): Contact | null;
   L: Level;
   readonly reflectionLayer?: number;
   /** Set-dressing counts for the debug overlay and tuning. */ dressing: DressStats;
@@ -2314,7 +2317,15 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     lights: installation.lights,
   }); // light map, sky, skyline, glows, weather
 
+  const probe = new Probe();
   const world: World = {
+    contact(at, dir, front, back) {
+      probe.begin(at, dir, front, back);
+      ground.probe(probe);
+      cull.probe(probe);
+      stock.probe(probe);
+      return probe.result(L);
+    },
     L,
     get reflectionLayer() {
       return mirrorHouse?.layer;

@@ -70,3 +70,34 @@ sim.reset();
 assert.equal(sim.frame(1 / 60, at, out), 0);
 assert.equal(sim.stats().lights, 0);
 console.log({ bakeMs: bake, peak, limit: AIR_LIMIT, stats });
+
+// Real interleaved/planar PlayCanvas streams via the project's null renderer.
+// Include an instanced curved model and two floors in the unlisted chapter.
+await import('./headless');
+const { testRoomLevel } = await import('../shared/testroom');
+const { buildWorld } = await import('../client/src/world');
+const { STOREY } = await import('../shared/constants');
+const { M } = await import('../client/src/realism/forge');
+const level = testRoomLevel(),
+  world = buildWorld(level);
+try {
+  const north = { x: 0, y: 0, z: -1 },
+    down = { x: 0, y: -1, z: 0 };
+  const shot = (x: number, y: number, z: number, d: typeof north) => world.contact({ x, y, z }, d);
+  const wall = shot(29, 1.13, 12, north);
+  assert(wall && wall.material === 'stone' && wall.nz > 0.999 && Math.abs(wall.z - 12) < 0.01);
+  const floor = shot(29, 0, 32.93, down);
+  assert(floor && floor.ny > 0.99 && Math.abs(floor.y) < 0.01);
+  const deck = shot(169.63, STOREY, 17.42, down);
+  assert(
+    deck && deck.material === 'timber' && deck.ny > 0.99 && Math.abs(deck.y - STOREY) < 0.01,
+    JSON.stringify(deck),
+  );
+  const tyre = shot(29, 0, 35.257, { ...north, y: -0.7 });
+  assert(tyre && tyre.finish === M.rubber && tyre.nz > 0.85);
+  const door = shot(31, 1.2, 24, north);
+  assert(!door, 'Do not create a floating mark in air');
+  console.log('Checked a wall, concrete, elevated wood, a rubber tyre and empty air.');
+} finally {
+  world.dispose();
+}

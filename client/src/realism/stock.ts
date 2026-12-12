@@ -2,6 +2,7 @@
 // belongs to this world, never to an individual placement. Visibility uses
 // actual near/far mesh extents, the same PVS as the architecture, a fog
 // cut and a per-camera frustum check on each surviving hardware stream.
+import type { Probe } from './contact';
 import { mirrorVolumes } from './reflection';
 import { Sight } from './sight';
 import * as pc from 'playcanvas';
@@ -260,6 +261,18 @@ export class Stock {
         }
         s.mi.instancingCount = s.count;
         s.mi.visible = s.count > 0;
+      }
+    }
+  }
+  // Inspect stationary copies in their original model space. Use high
+  // detail irrespective of the active camera's LOD and PVS.
+  probe(query: Probe) {
+    for (const { group, lod } of this.streams) {
+      const { model, list } = group;
+      if (model.foliage || model.sweep || model.current) continue;
+      for (const copy of list) {
+        if (!query.box(copy.bounds) || (copy.visible && !copy.visible())) continue;
+        query.range(lod[0].mi.mesh!, 0, lod[0].tris * 3, copy.row);
       }
     }
   }

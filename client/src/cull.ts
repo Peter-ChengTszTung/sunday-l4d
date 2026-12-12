@@ -45,6 +45,7 @@
 // up: the ride camera, and the spectator's over a jumping teammate), the same rules are worked out on
 // the spot for the tile the camera enters (1 to 4 ms), and kept. `npm run check:cull` casts rays at
 // everything hidden, either way.
+import type { Probe } from './realism/contact';
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, normalizePoly, pointInPoly, type Level } from '../../shared/level';
@@ -157,6 +158,7 @@ export interface CullStats {
     | 'off';
 }
 export interface WorldCull {
+  probe(query: Probe): void;
   /**
    * Adds static world geometry drawn with `mat`. `deco`: it lies within a few centimetres of solid geometry put here too.
    * Returns its mesh instances (one per draw range: per-mesh parameters go on each).
@@ -311,6 +313,7 @@ export function buildCull(
   /** Per part: its range of the index buffer (indices), its boxes `pBox[p]..pBox[p + 1]`, its mesh. */
   const pBase: number[] = [],
     pCount: number[] = [],
+    bFrom: number[] = [],
     pBox: number[] = [0],
     pBatch: number[] = [];
 
@@ -468,6 +471,7 @@ export function buildCull(
             for (let i = pi; i < Math.min(nbx, pi + RB); i++) {
               const k = (s * nbz + j) * nbx + i;
               if (!bCount[k]) continue;
+              bFrom[nb] = at;
               bAt[k] = at;
               at += bCount[k] * 3;
               if ((nb + 1) * 6 > boxes.length) {
@@ -1751,6 +1755,34 @@ export function buildCull(
         sweeps: lives,
         mode: off ? 'off' : table ? 'baked' : stale ? 'live' : 'loading',
       };
+    },
+    probe(query) {
+      for (let p = 0; p < pBase.length; p++) {
+        const batch = batches[pBatch[p]];
+        if (batch.deco) continue;
+        const mesh = slotMesh[batch.slot];
+        if (off) {
+          if (query.box(mesh.aabb)) query.range(mesh, pBase[p], pCount[p]);
+          continue;
+        }
+        const end = pBox[p + 1];
+        for (let b = pBox[p]; b < end; b++) {
+          const i = b * 6;
+          if (
+            query.touches(
+              boxes[i],
+              boxes[i + 1],
+              boxes[i + 2],
+              boxes[i + 3],
+              boxes[i + 4],
+              boxes[i + 5],
+            )
+          ) {
+            const to = b + 1 < end ? bFrom[b + 1] : pBase[p] + pCount[p];
+            query.range(mesh, bFrom[b], to - bFrom[b]);
+          }
+        }
+      }
     },
     debugRanges(mi) {
       const s = slotMi.indexOf(mi);

@@ -554,3 +554,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected `fx1` and `fx2` (blast,fire). Pulled back the overexposed initial gas and moved the flame bases up into irregular glowing embers after seeing a flat clip line. Typecheck and `check:effects` passed. The latter forced 14,573 particles through a capped pool while keeping all 3 fires and 5 acid patches legible in the instance stream. M3 Pro Node baked soot in ~48 ms. Final browser performance measurements still pending.
 - Light spill is local and height-limited but these extra sources have no shadow maps. Smoke uses advancing projections and cannot represent arbitrary volumetric intersections.
 
+
+## 13:00 UTC · Phase 6 · surface contact
+
+- Read PlayCanvas's CPU backing stores without retaining a second copy of the world. A cosmetic projection checks a short span around the existing endpoint against the culling bins, static prop transforms and ground, and resolves a surface finish and normal. No targeting or collision changes. The ground lives outside the culler, so the first attempt missed it. Added an explicit test against both floor streams.
+- `check:effects` covers the Testing Room wall, bare floor, elevated wood, the irregular face of a rubber tyre and an empty-space negative. Two headless Chapter 5B samples averaged 0.24 ms for a covered vehicle and 0.08 ms for the deck (48 repetitions each in Node). Restored the headless dev fixture for campaign worlds whose posters require Path2D. Browser painting remains native. Typecheck passed.
+

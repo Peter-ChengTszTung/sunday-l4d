@@ -1,6 +1,7 @@
 // The ground: one painted texture per chunk (paving, grout, baked contact
 // shadows, puddles, litter, floor signage), plus the geometry that sits on it:
 // curbs, lane dashes, sunken animated water and its banks.
+import type { Probe } from './realism/contact';
 import * as pc from 'playcanvas';
 import { TILE, STOREY, CEIL_H } from '../../shared/constants';
 import { F, isIndoor, hash2, type PropType } from '../../shared/level';
@@ -112,6 +113,7 @@ export const floorColors =
   (f: number): V3 =>
     rgb(theme.floors?.[f] ?? FLOOR_BASE[f] ?? 0x9d8fa5);
 export interface Ground {
+  probe(query: Probe): void;
   /** Loads / frees chunk textures around the camera. Call every frame before rendering. */
   update(camX: number, camY: number, camZ: number): void;
   dispose(): void;
@@ -689,6 +691,7 @@ export function buildGround(
   const floorOf = (x: number, z: number) => ctx.floorOf(x, z, 0);
 
   const chunks: Chunk[] = [];
+  const waterBodies: pc.Mesh[] = [];
   ctx.chunks((cx0, cz0, cx1, cz1) => {
     let any = false;
     for (let z = cz0; z < cz1 && !any; z++)
@@ -873,7 +876,11 @@ export function buildGround(
         plan: () => planChunk(cx0, cz0, cx1, cz1),
       });
     }
-    if (water.idx.length) ctx.add(meshEntity(ctx.mesh(water), waterMat));
+    if (water.idx.length) {
+      const mesh = ctx.mesh(water);
+      ctx.add(meshEntity(mesh, waterMat));
+      waterBodies.push(mesh);
+    }
   });
 
   // -------------------------------------------------------------- upper floors
@@ -1408,6 +1415,14 @@ export function buildGround(
     if (c.decal) c.mi.visible = true;
   };
   return {
+    probe(query) {
+      for (const c of chunks) {
+        const mesh = c.mi.mesh;
+        if (!c.decal && mesh && query.box(mesh.aabb)) query.range(mesh, 0, mesh.primitive[0].count);
+      }
+      for (const mesh of waterBodies)
+        if (query.box(mesh.aabb)) query.range(mesh, 0, mesh.primitive[0].count);
+    },
     update(camX, camY, camZ) {
       // With MSAA, a pixel the chunk only partly covers is shaded at the pixel centre, which can lie just
       // off the chunk: on the ground up to half a pixel nearer the camera, and at a grazing angle a pixel

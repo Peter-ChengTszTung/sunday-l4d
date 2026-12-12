@@ -112,6 +112,9 @@ const element = () =>
 const game = fakeCanvas();
 Object.assign(g, {
   window: g,
+  // Procedural posters pass SVG paths to the inert 2D canvas in this
+  // no-render fixture. Chromium still exercises the real Path2D.
+  Path2D: class {},
   self: g,
   addEventListener() {},
   removeEventListener() {},
