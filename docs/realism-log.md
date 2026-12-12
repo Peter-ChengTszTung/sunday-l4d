@@ -364,3 +364,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced four solid placeholder silhouettes with curved fronds, flower stems, broad blades, lipped concrete/wood beds, ceramic pots and mulched earth. Separated rooted leaf instances from their rigid planters. Typecheck, dual geometry checks and the 28,179-sample vegetation check passed.
 - Looked at raised0, raised1 and raised2. The same night bed, daylight hedge, indoor corner and clinic palm now read as individual planting in their own containers. The indoor pot is still dark without a torch. Traced the conspicuous floating sleep letters across the road to the old wall graffiti strokes.
 
+
+## 09:33 UTC · Handwriting and rain damage
+
+- Removed the floating bright sleep glyphs on the street. Seeded pressure variation, overspray, runs, pigment losses, handprints and chalk are generated in a compact level sheet and rendered through the same light and erosion path as the floor. Added a wall mode to the placement survey and translated the inscriptions by phrase.
+- Inspected scrawl1–5 including all eight street designs, English and Traditional Chinese with the light on, raised1 vs scrawl1 at boxbed, and six repeated positions in shelters. The close views revealed writing over two curfew bills and nearly white chalk on pale plaster. Claimed those notice panels in the room builder, limited repeated words, darkened the chalk, and saw the bills clear in scrawl5. Corrected the repeated choice of secondary curfew notice seen there as well.
+- The six scrawl5 views ran 59.95–60.19 fps, 6.08–6.68 ms GPU over 27 frames each on the reference system. Type checking, locale, dressing and Chapter 1 draw order passed during this iteration. Full occlusion bake remains pending.
+

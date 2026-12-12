@@ -12,7 +12,7 @@ import {
   device,
   meshEntity,
   toonTexMat,
-  MATE_TORCHES,
+  makeDecal,
   canvasTexture,
   freeTexture,
   whiteTex,
@@ -24,7 +24,6 @@ import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from '
 import type { Stock } from './realism/stock';
 import { permanentWay, railPlan, turn } from './blueprints/track';
 import { M as Finish } from './realism/forge';
-import { surfaceShader } from './realism/lighting';
 import { waterFragment } from './realism/tide';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
@@ -1145,30 +1144,7 @@ export function buildGround(
   // is streamed with the ground around the camera. The decal material is the ground's own shader with the
   // texture's alpha let through, so paint takes the lamps, the torch and the fog exactly as the floor under it.
   {
-    const desc = (
-      toonTexMat as unknown as {
-        shaderDesc: {
-          vertexGLSL: string;
-          fragmentGLSL: string;
-          attributes: Record<string, string>;
-        };
-      }
-    ).shaderDesc;
-    const decalMat = ctx.mat(
-      new pc.ShaderMaterial({
-        uniqueName: 'ToonDecal',
-        attributes: desc.attributes,
-        vertexGLSL: desc.vertexGLSL,
-        fragmentGLSL: surfaceShader(MATE_TORCHES, true, false, false, false, true),
-      }),
-    );
-    decalMat.setParameter('uTint', [1, 1, 1]);
-    decalMat.setParameter('uFogOn', 1);
-    decalMat.setParameter('uTorchUse', 1);
-    decalMat.setParameter('uCeil', 0);
-    decalMat.blendType = pc.BLEND_NORMAL;
-    decalMat.depthWrite = false;
-    decalMat.update();
+    const decalMat = ctx.mat(makeDecal());
     /** A sprite of the atlas: `w` x `h` in authoring units (40 to a tile), at pixel (px, py). */
     interface Sprite {
       w: number;

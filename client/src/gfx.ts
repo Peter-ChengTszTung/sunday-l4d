@@ -611,6 +611,24 @@ toonTexMat.setParameter('uTorchUse', 1);
 toonTexMat.setParameter('uCeil', 0);
 toonTexMat.update();
 drawAs(DRAW.FLOOR, toonTexMat);
+/** Shared optical model for worn paint applied to structure and paving.
+ * Its alpha is coverage, never the floor’s screen-reflection strength. */
+export function makeDecal() {
+  const m = new pc.ShaderMaterial({
+    uniqueName: 'ToonDecal',
+    attributes: ATTR_UV,
+    vertexGLSL: toonVS(true),
+    fragmentGLSL: surfaceShader(MATE_TORCHES, true, false, false, false, true),
+  });
+  m.setParameter('uTint', [1, 1, 1]);
+  m.setParameter('uFogOn', 1);
+  m.setParameter('uTorchUse', 1);
+  m.setParameter('uCeil', 0);
+  m.blendType = pc.BLEND_NORMAL;
+  m.depthWrite = false;
+  m.update();
+  return m;
+}
 /** Textured toon material for ceilings: flat lit, ignores the lamp pools of the light map. Set `uTex` per mesh instance. */
 export const ceilMat = new pc.ShaderMaterial({
   uniqueName: 'ToonTex',

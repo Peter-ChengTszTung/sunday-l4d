@@ -11,6 +11,7 @@ const folder = 'docs/reviews/realism';
 const samples: (DetailSample & { ch: number })[] = [];
 const counts = new Map<string, { batch: number; shared: number; total: number; plain: number }>();
 const summary = [];
+const walls = process.argv.includes('--walls');
 const target = process.argv
   .slice(2)
   .filter((s) => /^\d+$/.test(s))
@@ -21,6 +22,7 @@ for (const ch of target.length
   const l = getLevel(ch);
   const start = samples.length;
   const world = buildWorld(l, (s) => {
+    if ((s.mount != null) !== walls) return;
     const { id, models, batch, x, y, z, yaw } = s;
     assert([x, y, z, yaw, batch].every(Number.isFinite), 'invalid position or batch in ' + id);
     samples.push({ ch, ...s });
@@ -44,7 +46,8 @@ mkdirSync(folder, { recursive: true });
 const byFrequency = Array.from(counts).sort(
   ([, a], [, b]) => b.plain - a.plain || b.total - a.total,
 );
-const file = folder + (target.length ? '/survey-' + target.join('-') : '/survey') + '.json';
+const file =
+  folder + (walls ? '/walls' : '/survey') + (target.length ? '-' + target.join('-') : '') + '.json';
 writeFileSync(
   file,
   JSON.stringify({ summary, counts: Object.fromEntries(byFrequency), samples }, null, 1) + '\n',

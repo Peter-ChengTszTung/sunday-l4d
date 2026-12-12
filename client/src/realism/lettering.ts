@@ -3,7 +3,7 @@
 // Each path is a sequence of grid coordinates encoded as pairs of digits.
 import { Forge, type Point, type Paint, mad, mul, add, unit, cross } from './forge';
 
-const paths: Record<string, string> = {
+export const glyphPaths: Record<string, string> = {
   A: '00163640 1333',
   B: '00063645433403 3342413000',
   C: '4536160501103041',
@@ -43,6 +43,7 @@ const paths: Record<string, string> = {
   '-': '0343',
   '/': '0046',
   '.': '1020',
+  '?': '0516364544322322 2030',
   '+': '0343 2125',
 };
 
@@ -61,7 +62,7 @@ export function letter(
     wd = h * 0.574;
   const n = unit(cross(x, y));
   for (let i = 0; i < text.length; i++) {
-    const glyph = paths[text[i]];
+    const glyph = glyphPaths[text[i]];
     if (!glyph) continue;
     const origin = mad(mad(center, x, pitch * (i - (text.length - 1) / 2) - wd * 0.5), y, -h * 0.5);
     for (const path of glyph.split(' ')) {

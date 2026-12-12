@@ -917,14 +917,16 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                 lbox(rgb(0x6d7067), -0.45, 0.45, top - 0.39, top, 0, 0.085);
                 place(PRINT.grille, -0.432, 0.432, top - 0.36, top - 0.024, 0.096);
               } else if (r < 0.18 && q > 0.28) {
+                ctx.hung![rn] = 1;
                 lbox(rgb(0x463b30), -0.64, 0.64, 1.31, 2.09, 0.003, 0.04);
                 place(PRINT.bulletin, -0.61, 0.61, 1.35, 2.05, 0.049);
               } else if ((r > 0.55 && r < 0.79) || (safe && r > 0.84)) {
+                ctx.hung![rn] = 1;
                 const a = 0.79 * (q - 0.5);
                 place(PRINT.notice + Math.floor(q * 5), a - 0.146, a + 0.146, 1.35, 1.764, 0.013);
                 if (q < 0.56)
                   place(
-                    r < 0.49 ? PRINT.missing : PRINT.curfew,
+                    Math.floor(q * 5) === 2 ? PRINT.missing : PRINT.curfew,
                     a + 0.155,
                     a + 0.451,
                     1.46,

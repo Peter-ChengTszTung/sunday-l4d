@@ -1,3 +1,4 @@
+import { wallPaint } from './realism/scrawl';
 import { vessels, shoots } from './blueprints/gardens';
 import { sitework } from './blueprints/roadworks';
 import { cycles } from './blueprints/cycles';
@@ -45,6 +46,8 @@ export type DetailSample = {
   yaw: number;
   batch: number;
   models: string[];
+  /** Height on the wall relative to y, for fixture surveys. */
+  mount?: number;
 };
 export type ObserveDetail = (sample: DetailSample) => void;
 export interface DressStats {
@@ -185,6 +188,7 @@ export function buildDressing(
   observe?: ObserveDetail,
 ): DressStats {
   const t0 = performance.now();
+  const marks = wallPaint(ctx);
   const { def, W, H, L: LV } = ctx,
     { levels, WH, wall: SW, top: STOP } = ctx.S;
   // How high the walls let each room's ceiling be (areas.ts; arch.ts hangs the ceilings from the same numbers). Read with
@@ -4591,7 +4595,7 @@ export function buildDressing(
 
     stats.trisItems = triCount - stats.trisScatter - stats.trisWall;
     // ---------------------------------------------------------- pass 2: walls
-    const NEONS = [0xff7ac8, 0x5ff0e0, 0xffd45e, 0x9d8cff, 0xff8a6a];
+    const written = new Set<string>();
     for (let z = 0; z < H; z++)
       for (let x = 0; x < W; x++) {
         const i = z * W + x,
@@ -4939,28 +4943,24 @@ export function buildDressing(
               rq(PAPER, u, y, 0.22, 0.03, 0.055);
             } // red notice
           };
+          const noteWall = (id: string, p: number[], batch = 2, models: string[] = []) =>
+            observe?.({
+              id,
+              x: p[0],
+              y: yb,
+              z: p[2],
+              mount: p[1] - yb,
+              yaw: Math.atan2(dx, dz),
+              batch,
+              models,
+            });
           const graffiti = (u: number, y: number) => {
-            const c = pick(q, NEONS),
-              k = hash2(x * 7 + di, z * 3 + 5);
-            if (k < 0.45) {
-              write('Z', c, -u - 0.4, y - 0.1, 0.36, 0.06);
-              write('Z', c, -u - 0.05, y + 0.05, 0.5, 0.07);
-              write('Z', pick(1 - q, NEONS), -u + 0.42, y + 0.3, 0.3, 0.05);
-            } else if (k < 0.7) {
-              write('<', c, -u - 0.3, y - 0.2, 0.6, 0.07);
-            } else {
-              for (let s = 0; s < 4; s++)
-                stroke(
-                  c,
-                  -u - 0.5 + s * 0.26,
-                  y - 0.25 + (s % 2) * 0.5,
-                  -u - 0.24 + s * 0.26,
-                  y + 0.25 - (s % 2) * 0.5,
-                  0.07,
-                );
-              stroke(pick(1 - q, NEONS), -u - 0.55, y - 0.36, -u + 0.55, y - 0.36, 0.05);
-            }
-            if (k > 0.8 || k < 0.1) rq(c, u + 0.2, y - 0.5, 0.02, 0.14, 0.03); // a drip
+            if (veto) return;
+            const k = hash2(x * 7 + di, z * 3 + 5);
+            const p = P(u * 0.56, y, 0.014);
+            const design = marks.mark(p, nrm, k, q);
+            if (observe) noteWall('paint-' + design, p);
+            triCount += 2;
           };
           const pipeRun = (y: number, c: number) => {
             prim(CYL_S, c, 0, y, 0.1, 0.06, 2, 0.06, 2, 0, 0, HP);
@@ -5090,22 +5090,22 @@ export function buildDressing(
               continue;
             }
             const k = r / 0.55;
-            /** A word centred on the panel, sized to fit it. */
-            const word = (text: string, y: number) => {
-              const sz = Math.min(0.42, 1.5 / (text.length * 0.85));
-              write(text, chalk, (-(text.length * 0.85 - 0.25) * sz) / 2, y, sz, 0.02 + sz * 0.07);
+            const scrawl = (text: string, y: number, offset = 0) => {
+              if (veto) return;
+              const place = tn + ' ' + text;
+              if (written.has(place)) return;
+              written.add(place);
+              const p = P(offset, y, 0.015);
+              marks.chalk(p, nrm, text, text === '*' ? heart : chalk, q);
+              if (observe) noteWall('chalk-' + text, p);
+              triCount += 2;
             };
             if (k < 0.28) {
-              word(th ? th.words[0] : 'SAFE', 1.7);
-              write('<', heart, 0.3, 2.3, 0.3, 0.05);
+              scrawl(th?.words[0] ?? 'SAFE', 1.77);
             } else if (k < 0.42) {
-              for (let s = 0; s < 4; s++)
-                stroke(chalk, -0.3 + s * 0.14, 1.6, -0.3 + s * 0.14 + 0.02, 2.0, 0.04);
-              stroke(chalk, -0.4, 1.66, 0.24, 1.94, 0.04);
-            } // days survived
-            else if (k < 0.56) {
-              word(th ? th.words[1] : 'OK', 1.7);
-              write('<', heart, th ? 0.3 : 0.36, th ? 2.3 : 1.72, 0.3, 0.05);
+              scrawl('/', 1.75);
+            } else if (k < 0.56) {
+              scrawl(th?.words[1] ?? 'OK', 1.73);
             } else if (k < 0.7) picture(u, 1.95);
             else if (k < 0.84) poster(u, 1.95);
             else if (tn % 3 === 0) board(0, 1.95);
@@ -5123,7 +5123,7 @@ export function buildDressing(
                   0.04,
                   (hash2(x * 5 + s, z + di) - 0.5) * 0.3,
                 );
-              write('<', heart, -0.15, 2.35, 0.26, 0.04);
+              scrawl('*', 2.34, 0.175);
             } // taped-up notes
             continue;
           }
@@ -5209,7 +5209,7 @@ export function buildDressing(
             else if (k < 0.7) fuseBox(u, 1.4);
             else poster(u, 1.6);
           } else if (chap === 6 && hint[i] !== HINT.ALLEY) {
-            // Pastel boardwalk & pier exteriors: seaside posters, coastal pictures & notices — keep ZZZ graffiti strictly in back alleys.
+            // On the boardwalk, leave the scratched warnings in the alleys.
             if (k < 0.38) {
               poster(u - 0.34, 1.6);
               if (q < 0.6) poster(u + 0.36, 1.66);
@@ -5347,6 +5347,7 @@ export function buildDressing(
     batchFor(c.x, c.z).raw(c.s);
   }
   if (glow.idx.length) glows.push(glow);
+  marks.finish();
   stats.tris = triCount;
   stats.ms = Math.round(performance.now() - t0);
   return stats;
