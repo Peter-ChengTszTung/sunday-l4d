@@ -111,3 +111,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Corrected the headless estimate to count every instance. With the corrected counter the spawn survey at eight headings averaged 602k triangles before and 302k after. The old counter reported 456k and 249k. Added a ray test of surface points on hidden instances as well. Fixed an unavailable `matchMedia` call in the headless renderer.
 - The six day/night pairs from `stock-1` and `haze-2` are byte-identical. After rebuilding chapter 1, all three `stock-baked` matches loaded the new table and reproduced the original pixels exactly. 40 headless eyes, 1,238,998 rays including 151,660 instanced probes, no misses. Table version changed. Full regeneration for all maps follows final static art.
 
+
+## 05:43 UTC · Materials under local light
+
+- The wall finish now varies its coordinate field across parallel walls. Added moisture and salt, an exposed undercoat, old plaster and stained mineral-fibre ceiling pads. New floor-field bits describe bordering walls without another texture. Grout and ceramic chips, edge dirt, old wax and replacement tiles modulate albedo, normals and roughness.
+- `salt-1` had too many black patches and outlined joints. Reduced and localised the peeling, reduced the edge contrast, lowered the frequency of replacement tiles, and checked both night and day again in `salt-2`. Both test views ran above 59 FPS over 32 frames.
+

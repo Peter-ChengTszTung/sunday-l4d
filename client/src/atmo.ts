@@ -232,6 +232,13 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
           def.id === 'ch6b' && lv === 1 && x >= 277 && x <= 340 && z >= 116 && z <= 140;
         const v = isIndoor(f) || pavilionWell || (levels > 1 && covered(nd)) ? 0 : 1;
         kind[z * W + x] = f === F.NONE ? 2 : 1;
+        const border =
+          f === F.SAFE || f === F.TILES
+            ? (x > 0 && wall[nd - 1] ? 1 : 0) |
+              (x + 1 < W && wall[nd + 1] ? 2 : 0) |
+              (z > 0 && wall[nd - W] ? 4 : 0) |
+              (z + 1 < H && wall[nd + W] ? 8 : 0)
+            : 0;
         for (let j = 0; j < LM; j++)
           for (let i = 0; i < LM; i++) {
             const k = (z * LM + j) * w + x * LM + i;
@@ -242,7 +249,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
                 (def.id === 'ch6b' && lv === 1 && def.floor[z * W + x] === F.WATER));
             directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = deck
               ? F.WOOD
-              : f;
+              : f | (border << 4);
             open[k] = 1;
           }
       }
@@ -398,7 +405,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
   // Store the offset to the strongest visible lamp separately from the
   // filtered irradiance. Quantization is 1/8 m, with each sample relative
   // to its texel centre. B distinguishes street from ceiling lights. A is
-  // the floor finish. Fetch discretely to keep transitions at the kerb.
+  // the floor finish and wall adjacency. Fetch discretely to keep transitions at the kerb.
   const lamps = new pc.Texture(device, {
     name: 'Visible fixture / floor type',
     width: w * levels,

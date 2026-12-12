@@ -1,3 +1,4 @@
+import { tiles, scuff, plaster, ceiling } from './erosion';
 import { finishes, polish } from './finishes';
 import { gridUniforms, gridEval } from './gridlights';
 import { shadowCode } from './shadows';
@@ -74,7 +75,15 @@ const wear = /* glsl */ `
       plane+=vLot*vec2(15.,11.);
     #endif
     float closeup=max(item,actor);
+    // Independent orientation and shifts on parallel walls. Vary patches
+    // without a discontinuity at each tile boundary.
     vec2 coarseUv=plane*mix(.072,.86,closeup);
+    float side=dot(vBind,axis);
+    float phase=hash21(vec2(floor(side*.5+.0001),axis.x+7.*axis.y));
+    if(closeup<.5&&vSurface<9.){
+      coarseUv+=mix(vec2(phase,-.423*phase),vec2(.037*side,-.091*side),axis.y);
+      coarseUv+=vec2(.0071,-.0091)*sin(plane.yx*.89+side*.1);
+    }
     vec4 stains=texture2D(uWeather,coarseUv);
     vec4 patina=texture2D(uWeather,plane*mix(.192,2.34,closeup)+stains.ag*.034);
     vec4 runoff=texture2D(uWeather,plane*vec2(.72,.057));
@@ -84,7 +93,7 @@ const wear = /* glsl */ `
     float scum=.68*patina.g+.32*grit.b;
     float abrasion=smoothstep(.56,.77,scum+.24*(mottle-.5));
     float spill=smoothstep(.5,.71,.68*runoff.g+.32*runoff.a);
-    float crack=max(stains.b*.73,patina.b*.62);
+    float crack=max(stains.b*.694,patina.b*.573)*(.286+.713*smoothstep(.366,.591,stains.a));
     float upright=1.0-abs(n.y);
     float foot=1.-smoothstep(.02,.91+stains.a*.62,ly);
     float crown=(1.0-lm.r)*smoothstep(3.02,4.26,ly);
@@ -144,7 +153,7 @@ const wear = /* glsl */ `
         puddle=max(puddle,indoorSpill);
         float polish=finish.g*(1.0-wet);
         if(tile+paving+wood>.5){
-          vec2 scale=kind==2.?vec2(1.44,3.16):kind==7.?vec2(.417):kind==4.?vec2(1.667):wood>.5?vec2(.49,6.):vec2(3.125);
+          vec2 scale=kind==2.?vec2(1.44,3.16):kind==7.?vec2(.417):kind==4.?vec2(1.667):kind==5.||kind==8.?vec2(4.):wood>.5?vec2(.49,6.):vec2(3.125);
           vec2 grid=plane*scale;
           if(wood+paving>.5 && kind!=7.)grid.x+=mod(floor(grid.y),2.)*.5;
           vec2 local=fract(grid)-.5;
@@ -162,7 +171,8 @@ const wear = /* glsl */ `
           if(kind==8.||kind==5.){
             float check=mod(floor(grid.x)+floor(grid.y),2.);
             base=mix(base,vec3(.53,.54,.477),kind==5.?.46:.17);
-            base*=1.-check*(kind==5.?.089:.22)*min(fade.x,fade.y);
+            base*=1.-check*(kind==5.?.057:.18)*min(fade.x,fade.y);
+            ${tiles}
           }
           if(wood>.5){
             base=mix(base,vec3(.456,.315,.215),.36);
@@ -206,11 +216,11 @@ const wear = /* glsl */ `
           float ring=sin((d-.39*phase)*94.)*exp(-abs(d-.39*phase)*25.)*(1.-phase);
           slope+=center/max(.026,d)*ring*puddle*(1.-smoothstep(.004,.018,footprint.y));
         }
+        ${scuff}
         ao=1.-.22*finish.r;
       }else if(uCeil>.5){
-        base=desat(base,.55)*(.87+age*.55);
-        base=mix(base,base*vec3(.56,.48,.36),smoothstep(.64,.73,scum*.37+mottle*.63));
-        strength=.4;
+        base=desat(base,.55);
+        ${ceiling}
       }else{
         float panel=float(tag==1.||tag==2.||tag==3.);
         float wall=max(panel,float(tag==5.||tag==6.));
@@ -220,10 +230,7 @@ const wear = /* glsl */ `
         if(tag==1.) {
           base=desat(base,.39);
           base*=vec3(1.045,1.046,1.028);
-          float chips=smoothstep(.445,.505,(1.0-mottle)*scum+dust*.19);
-          base=mix(base,vec3(.34,.29,.22)*(.65+grit.b*.65),chips*.72);
-          ao*=1.-.31*chips;
-          strength=.57+chips*.45;
+          ${plaster}
         }
         if(tag==2.){
           brick.x+=mod(floor(brick.y),2.)*.5;
@@ -349,7 +356,7 @@ export function surfaceShader(
     float ly=samplePos.y-(lv-(1.-lightMap.a)*3.)*uLightLv.y;
     vec2 finish=texture2D(uSurfaceMap,lp).rg;
     vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
-    float kind=fixtures.a;
+    float kind=mod(fixtures.a,16.);
     ${wear}
 
     vec3 specular=mix(vec3(.04),base,metal);
