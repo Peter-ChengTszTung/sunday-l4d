@@ -1,20 +1,28 @@
 // Open-Ground 12 m (6x6t) Macro-Grid + Dual-Grid City Compiler (dependency-free, shared/ module).
-// Implements Route 1 from docs/tile-road-paradigms.zh-hant.html:
+// Implements Route 1 (Dual-Grid 5-Shape Roads) + Building Tiers 1–3 from docs/dual-grid-buildings.zh-hant.html:
 //   1. Open-Ground First: starts with open F.GRASS + perimeter treeline (no dungeon-carving from WALL.BUILDING!).
 //   2. Dual-Grid Roads (5 C1-continuous shapes, 0 width adapters): paint 1 cell wide for a 12 m street,
 //      2 cells wide for a 24 m avenue, or 2x2 for a smooth rounded plaza/hub — all flaring seamlessly.
-//   3. Discrete Standalone Buildings: non-road '#' cells become coherent single-color buildings with varied heights
-//      and clean setbacks (zero 1-tile jagged teeth, zero 3x3 rainbow patchwork).
+//   3. Three Composable Building Tiers matching smooth curved streets:
+//      - Tier 1 ('#'): Auto 45° Chamfered Corner Buildings (2-tile b.bevel() on L-turn corners -> +2.34 m sidewalk)
+//                      + gable pitched roofs & varied heights (zero engine changes!).
+//      - Tier 2 ('R'): Concentric Round Corner Towers (PolyBuilding with 6–8 segment circular arcs concentric
+//                      with the Dual-Grid asphalt curve rb -> constant 2.0 m curved sidewalk + conical corner turret!).
+//      - Tier 3 ('B'): Hybrid Street-Hugging 2D Polygon Exterior Parcels (PolyBuilding traced from connected B cells,
+//                      supporting convex AND concave L-shaped blocks with uniform street setbacks, curved corners,
+//                      and stepped penthouse terraces; enterable S/C buildings stay cleanly on the 2 m grid!).
 //   4. Special Routes Without Road Seams:
-//      - 'S': Front-Door -> Interior Shop -> Back-Door pass-through building (ROAD = 0).
+//      - 'S': Front-Door -> Interior Shop -> Back-Door pass-through building (ROAD = 0, auto exterior corner bevels).
 //      - 'A': Service back-alley connecting behind shops via curb-cuts.
 //      - 'C': Multi-storey covered arcade (lv0 paved passage under lv1 upper building).
 import {
+  BEVEL,
   F,
   LevelBuilder,
   WALL,
   type ChapterDef,
   type DualRoadLayer,
+  type PolyBuilding,
   type Rect,
   type Theme,
 } from './level';
@@ -35,7 +43,9 @@ export interface DualCitySpec {
    *   'X' = Dual-Grid road blocked by a wrecked vehicle roadblock (forces shop/alley detour!)
    *   'P' = Civic plaza (F.SIDEWALK + fountain/benches/lamps)
    *   'G' = Open pocket park (F.GRASS + trees/benches)
-   *   '#' = Discrete standalone building (cohesive single color, varied height, setback)
+   *   '#' = Tier 1 Building: auto 45° chamfered L-turn corners + gable/flat roofs (2 m grid)
+   *   'R' = Tier 2 Building: concentric round-corner tower + conical turret & awning (PolyBuilding)
+   *   'B' = Tier 3 Building: hybrid street-hugging 2D polygon parcel (convex/L-shaped + stepped roof terrace)
    *   'S' = Front-to-Back Pass-Through Shop (ROAD=0, walkable F.INTERIOR, auto front & back doors!)
    *   'A' = Service alley (F.CONCRETE behind shops with dumpsters & lamps)
    *   'C' = Covered multi-storey arcade (lv0 paved corridor under lv1 upper building!)
@@ -51,6 +61,16 @@ export interface DualCityResult {
   plazas: Rect[];
   arcades: Rect[];
   buildings: number;
+  tier1Count: number;
+  tier2Count: number;
+  tier3Count: number;
+}
+
+export interface CornerFlags {
+  nw?: boolean;
+  ne?: boolean;
+  sw?: boolean;
+  se?: boolean;
 }
 
 const BLDG_PALETTE = [
@@ -63,6 +83,10 @@ const BLDG_PALETTE = [
   0xe6d2a2, // ochre
   0xcfd8d3, // mint stone
 ] as const;
+
+const GABLE_ROOFS = [0x8a5a6a, 0x526378, 0x7c5548, 0x4b6a5d] as const;
+const TURRET_ROOFS = [0x4e6478, 0x6a536b, 0x496862, 0x7a574a] as const;
+const AWNING_COLORS = [0xd96b43, 0x2f857b, 0xc78932, 0x78569c] as const;
 
 const BLDG_HEIGHTS = [5.2, 6.4, 8.4, 8.4] as const;
 
@@ -109,7 +133,403 @@ export function inDualShape(lx: number, lz: number, S: number, mask: number, pad
 }
 
 /**
- * Compile an open-ground 12 m macro-grid + Dual-Grid city onto `LevelBuilder`.
+ * Tier 2 reusable builder: generate a Concentric Round Corner Tower `PolyBuilding` whose exposed
+ * L-turn road corners are replaced by smooth circular arcs of exact radius `arcRadius` (concentric
+ * with the Dual-Grid asphalt curve `rb = S/2 + swMargin`), plus a conical European turret roof
+ * seated cleanly over the primary curved corner and striped awnings along curved storefront faces.
+ *
+ * `x0..x1`, `z0..z1` are exclusive world-tile bounds (i.e. `[rect.x0, rect.x1 + 1]`).
+ */
+export function buildRoundCornerPoly(
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  corners: CornerFlags,
+  opts: {
+    arcRadius?: number;
+    arcSegs?: number;
+    height: number;
+    color: number;
+    roofColor?: number;
+    awningColor?: number;
+    lv?: number;
+    turret?: boolean;
+    tag?: string;
+  },
+): PolyBuilding {
+  const w = x1 - x0;
+  const d = z1 - z0;
+  const r = Math.min(opts.arcRadius ?? 3.0, w * 0.48, d * 0.48);
+  const segs = Math.max(4, opts.arcSegs ?? 6);
+
+  // Build points in polySignedArea > 0 order (NW -> NE -> SE -> SW clockwise in (x, z)).
+  const pts: [number, number][] = [];
+  const awnings: { edge: number; color: number; depth: number; door: boolean }[] = [];
+  const turrets: { cx: number; cz: number; r: number; rise: number }[] = [];
+
+  const pushArc = (
+    cx: number,
+    cz: number,
+    a0: number,
+    a1: number,
+    diagX: number,
+    diagZ: number,
+  ) => {
+    const startIdx = pts.length;
+    for (let i = 0; i <= segs; i++) {
+      const a = a0 + ((a1 - a0) * i) / segs;
+      pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+    }
+    // Curved corner shopfront: one centered entrance door + matching adjacent curved display window!
+    const mid = startIdx + Math.floor(segs / 2);
+    const awnCol = opts.awningColor ?? 0xd96b43;
+    awnings.push({ edge: mid - 1, color: awnCol, depth: 0.78, door: false });
+    awnings.push({ edge: mid, color: awnCol, depth: 0.78, door: true });
+    if (opts.turret !== false && r >= 2.0) {
+      // Seat turret drum 100% solidly inside the curved corner quadrant (reach = 0.92 * r < r).
+      const turR = r * 0.46;
+      const off = r * 0.46 * Math.SQRT1_2;
+      turrets.push({
+        cx: cx + diagX * off,
+        cz: cz + diagZ * off,
+        r: turR,
+        rise: 2.6,
+      });
+    }
+  };
+
+  // NW corner (x0, z0)
+  if (corners.nw) pushArc(x0 + r, z0 + r, Math.PI, Math.PI * 1.5, -1, -1);
+  else pts.push([x0, z0]);
+
+  // NE corner (x1, z0)
+  if (corners.ne) pushArc(x1 - r, z0 + r, -Math.PI * 0.5, 0, 1, -1);
+  else pts.push([x1, z0]);
+
+  // SE corner (x1, z1)
+  if (corners.se) pushArc(x1 - r, z1 - r, 0, Math.PI * 0.5, 1, 1);
+  else pts.push([x1, z1]);
+
+  // SW corner (x0, z1)
+  if (corners.sw) pushArc(x0 + r, z1 - r, Math.PI * 0.5, Math.PI, -1, 1);
+  else pts.push([x0, z1]);
+
+  return {
+    points: pts,
+    lv: opts.lv ?? 0,
+    height: opts.height,
+    color: opts.color,
+    roofKind: turrets.length ? 'turret' : 'flat',
+    roofColor: opts.roofColor ?? 0x4e6478,
+    turret: turrets[0],
+    turrets: turrets.length ? turrets : undefined,
+    awnings: awnings.length ? awnings : undefined,
+    tag: opts.tag ?? 'tier2_round_corner',
+  };
+}
+
+interface MacroLoopEdge {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  dx: number;
+  dz: number;
+  /** Outward normal in macro-cell coords (one of ±1 on x or z). */
+  nx: number;
+  nz: number;
+  facesRoad: boolean;
+}
+
+/**
+ * Tier 3 reusable builder: trace the exact outer boundary of ANY simply-connected component of
+ * macro-cells (1x1, 2x1, 2x2, or concave L-shaped / T-shaped blocks!), inset edges cleanly from
+ * surrounding streets, and round every exposed road-turn convex corner concentrically with the
+ * Dual-Grid road curve — producing a street-hugging 2D polygon building with a stepped penthouse!
+ */
+export function buildStreetHuggingParcel(
+  cells: readonly [number, number][],
+  S: number,
+  ox: number,
+  oz: number,
+  isRoad: (r: number, c: number) => boolean,
+  opts: {
+    streetInset?: number;
+    sideInset?: number;
+    arcSegs?: number;
+    height: number;
+    color: number;
+    roofColor?: number;
+    awningColor?: number;
+    lv?: number;
+    stepped?: boolean;
+    tag?: string;
+  },
+): PolyBuilding | null {
+  if (!cells.length) return null;
+  const set = new Set(cells.map(([r, c]) => `${r},${c}`));
+  const has = (r: number, c: number) => set.has(`${r},${c}`);
+
+  // 1. Collect directed unit macro-edges in polySignedArea > 0 order (interior on right, outward normal = (+dz, -dx)).
+  const rawEdges: MacroLoopEdge[] = [];
+  for (const [r, c] of cells) {
+    if (!has(r - 1, c)) {
+      rawEdges.push({
+        x0: c,
+        z0: r,
+        x1: c + 1,
+        z1: r,
+        dx: 1,
+        dz: 0,
+        nx: 0,
+        nz: -1,
+        facesRoad: isRoad(r - 1, c),
+      });
+    }
+    if (!has(r, c + 1)) {
+      rawEdges.push({
+        x0: c + 1,
+        z0: r,
+        x1: c + 1,
+        z1: r + 1,
+        dx: 0,
+        dz: 1,
+        nx: 1,
+        nz: 0,
+        facesRoad: isRoad(r, c + 1),
+      });
+    }
+    if (!has(r + 1, c)) {
+      rawEdges.push({
+        x0: c + 1,
+        z0: r + 1,
+        x1: c,
+        z1: r + 1,
+        dx: -1,
+        dz: 0,
+        nx: 0,
+        nz: 1,
+        facesRoad: isRoad(r + 1, c),
+      });
+    }
+    if (!has(r, c - 1)) {
+      rawEdges.push({
+        x0: c,
+        z0: r + 1,
+        x1: c,
+        z1: r,
+        dx: 0,
+        dz: -1,
+        nx: -1,
+        nz: 0,
+        facesRoad: isRoad(r, c - 1),
+      });
+    }
+  }
+  if (rawEdges.length < 4) return null;
+
+  // 2. Chain directed edges into one closed outer boundary loop (taking rightmost turn at kissing vertices).
+  const byStart = new Map<string, MacroLoopEdge[]>();
+  for (const e of rawEdges) {
+    const k = `${e.x0},${e.z0}`;
+    const list = byStart.get(k);
+    if (list) list.push(e);
+    else byStart.set(k, [e]);
+  }
+  // Pick top-left-most edge so we always trace the outer perimeter.
+  rawEdges.sort((a, b) => a.z0 - b.z0 || a.x0 - b.x0);
+  const used = new Set<MacroLoopEdge>();
+  const loop: MacroLoopEdge[] = [];
+  let cur = rawEdges[0];
+  while (cur && !used.has(cur)) {
+    used.add(cur);
+    loop.push(cur);
+    const nexts = (byStart.get(`${cur.x1},${cur.z1}`) ?? []).filter((e) => !used.has(e));
+    if (!nexts.length) break;
+    if (nexts.length === 1) {
+      cur = nexts[0];
+    } else {
+      // Prefer clockwise/rightmost outer turn (cross > 0)
+      nexts.sort((a, b) => {
+        const ca = cur.dx * a.dz - cur.dz * a.dx;
+        const cb = cur.dx * b.dz - cur.dz * b.dx;
+        return cb - ca;
+      });
+      cur = nexts[0];
+    }
+  }
+  if (loop.length < 4) return null;
+
+  // 3. Merge collinear consecutive edges while preserving whether each side faces a road.
+  const merged: MacroLoopEdge[] = [];
+  for (const e of loop) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.dx === e.dx && prev.dz === e.dz) {
+      prev.x1 = e.x1;
+      prev.z1 = e.z1;
+      prev.facesRoad = prev.facesRoad || e.facesRoad;
+    } else {
+      merged.push({ ...e });
+    }
+  }
+  if (merged.length > 1) {
+    const first = merged[0];
+    const last = merged[merged.length - 1];
+    if (first.dx === last.dx && first.dz === last.dz) {
+      first.x0 = last.x0;
+      first.z0 = last.z0;
+      first.facesRoad = first.facesRoad || last.facesRoad;
+      merged.pop();
+    }
+  }
+  if (merged.length < 4) return null;
+
+  // 4. Convert to world-tile coords with clean inward street/side setbacks, then round convex road corners!
+  const streetIn = opts.streetInset ?? 0.45;
+  const sideIn = opts.sideInset ?? 0.5;
+  const segs = Math.max(4, opts.arcSegs ?? 6);
+  const m = merged.length;
+
+  // Compute inset corner positions (every vertex is the intersection of two orthogonal offset lines).
+  const insetCorners: [number, number][] = [];
+  for (let i = 0; i < m; i++) {
+    const prev = merged[(i + m - 1) % m];
+    const curE = merged[i];
+    const inPrev = prev.facesRoad ? streetIn : sideIn;
+    const inCur = curE.facesRoad ? streetIn : sideIn;
+    const vx = ox + curE.x0 * S - (prev.nx * inPrev + curE.nx * inCur);
+    const vz = oz + curE.z0 * S - (prev.nz * inPrev + curE.nz * inCur);
+    insetCorners.push([vx, vz]);
+  }
+
+  const pts: [number, number][] = [];
+  const awnings: { edge: number; color: number; depth: number }[] = [];
+  const awnCol = opts.awningColor ?? 0x2f857b;
+
+  for (let i = 0; i < m; i++) {
+    const prev = merged[(i + m - 1) % m];
+    const curE = merged[i];
+    const [vx, vz] = insetCorners[i];
+    const [pvx, pvz] = insetCorners[(i + m - 1) % m];
+    const [nvx, nvz] = insetCorners[(i + 1) % m];
+    const lenPrev = Math.hypot(vx - pvx, vz - pvz);
+    const lenNext = Math.hypot(nvx - vx, nvz - vz);
+    const cross = prev.dx * curE.dz - prev.dz * curE.dx; // > 0 convex, < 0 concave
+
+    if (cross > 0 && prev.facesRoad && curE.facesRoad) {
+      // Exposed road-turn convex corner -> smooth concentric circular arc!
+      const r = Math.min(S * 0.5 - streetIn, lenPrev * 0.46, lenNext * 0.46);
+      if (r >= 0.8) {
+        // Entry point on incoming edge, exit point on outgoing edge, center inward along (-prev.n - cur.n)
+        const sx = vx - prev.dx * r;
+        const sz = vz - prev.dz * r;
+        const cx = sx - prev.nx * r;
+        const cz = sz - prev.nz * r;
+        const a0 = Math.atan2(sz - cz, sx - cx);
+        let a1 = Math.atan2(vz + curE.dz * r - cz, vx + curE.dx * r - cx);
+        // Ensure clockwise (+angle in (x,z) screen coords) sweep of +pi/2
+        while (a1 <= a0) a1 += Math.PI * 2;
+        if (a1 - a0 > Math.PI) a1 -= Math.PI * 2;
+        const startIdx = pts.length;
+        for (let k = 0; k <= segs; k++) {
+          const a = a0 + ((a1 - a0) * k) / segs;
+          pts.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]);
+        }
+        awnings.push({ edge: startIdx + Math.floor(segs / 2), color: awnCol, depth: 0.75 });
+        continue;
+      }
+    } else if (cross > 0 && (prev.facesRoad || curE.facesRoad)) {
+      // Street-to-side convex corner -> subtle architectural 45° chamfer (0.75t = 1.5 m)
+      const ch = Math.min(0.75, lenPrev * 0.25, lenNext * 0.25);
+      if (ch >= 0.35) {
+        pts.push([vx - prev.dx * ch, vz - prev.dz * ch]);
+        pts.push([vx + curE.dx * ch, vz + curE.dz * ch]);
+        continue;
+      }
+    }
+    pts.push([vx, vz]);
+  }
+
+  return {
+    points: pts,
+    lv: opts.lv ?? 0,
+    height: opts.height,
+    color: opts.color,
+    roofKind: opts.stepped !== false ? 'stepped' : 'flat',
+    roofColor: opts.roofColor ?? 0x4a4662,
+    stepHeight: 2.0,
+    stepInset: 0.72,
+    awnings: awnings.length ? awnings : undefined,
+    tag: opts.tag ?? 'tier3_poly_parcel',
+  };
+}
+
+/**
+ * Apply Tier 1 automatic 45° corner chamfers (`b.bevel`) to a solid grid building rect `[bx0..bx1] x [bz0..bz1]`
+ * on every exposed L-turn road corner. Restores +2.34 m corner sidewalk clearance with zero engine changes!
+ */
+function applyTier1Chamfers(
+  b: LevelBuilder,
+  bx0: number,
+  bz0: number,
+  bx1: number,
+  bz1: number,
+  corners: CornerFlags,
+  lv: number,
+): boolean {
+  const w = bx1 - bx0 + 1;
+  const d = bz1 - bz0 + 1;
+  const twoTile = w >= 5 && d >= 5;
+  let chamfered = false;
+
+  if (corners.nw) {
+    chamfered = true;
+    if (twoTile) {
+      b.carve(bx0, bz0, bx0, bz0, F.SIDEWALK);
+      b.bevel(bx0 + 1, bz0, BEVEL.NW, lv);
+      b.bevel(bx0, bz0 + 1, BEVEL.NW, lv);
+    } else {
+      b.bevel(bx0, bz0, BEVEL.NW, lv);
+    }
+  }
+  if (corners.ne) {
+    chamfered = true;
+    if (twoTile) {
+      b.carve(bx1, bz0, bx1, bz0, F.SIDEWALK);
+      b.bevel(bx1 - 1, bz0, BEVEL.NE, lv);
+      b.bevel(bx1, bz0 + 1, BEVEL.NE, lv);
+    } else {
+      b.bevel(bx1, bz0, BEVEL.NE, lv);
+    }
+  }
+  if (corners.sw) {
+    chamfered = true;
+    if (twoTile) {
+      b.carve(bx0, bz1, bx0, bz1, F.SIDEWALK);
+      b.bevel(bx0 + 1, bz1, BEVEL.SW, lv);
+      b.bevel(bx0, bz1 - 1, BEVEL.SW, lv);
+    } else {
+      b.bevel(bx0, bz1, BEVEL.SW, lv);
+    }
+  }
+  if (corners.se) {
+    chamfered = true;
+    if (twoTile) {
+      b.carve(bx1, bz1, bx1, bz1, F.SIDEWALK);
+      b.bevel(bx1 - 1, bz1, BEVEL.SE, lv);
+      b.bevel(bx1, bz1 - 1, BEVEL.SE, lv);
+    } else {
+      b.bevel(bx1, bz1, BEVEL.SE, lv);
+    }
+  }
+  return chamfered;
+}
+
+/**
+ * Compile an open-ground 12 m macro-grid + Dual-Grid city onto `LevelBuilder`, supporting all three
+ * building tiers (`#` Tier 1 chamfer+gable, `R` Tier 2 concentric round-corner tower, `B` Tier 3
+ * street-hugging polygon parcel) alongside enterable `S` pass-through shops & `C` covered arcades!
  */
 export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityResult {
   const rows = parseMacroRows(spec.grid);
@@ -126,6 +546,7 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
     const ch = chAt(r, c);
     return ch === '.' || ch === 'X';
   };
+  const isBldgChar = (ch: string) => ch === '#' || ch === 'R' || ch === 'B' || ch === 'S';
   const isWalkZone = (r: number, c: number) => {
     const ch = chAt(r, c);
     return ch === '.' || ch === 'X' || ch === 'P' || ch === 'A' || ch === 'G' || ch === 'C';
@@ -203,6 +624,9 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
   const plazas: Rect[] = [];
   const arcades: Rect[] = [];
   let buildings = 0;
+  let tier1Count = 0;
+  let tier2Count = 0;
+  let tier3Count = 0;
 
   // 3. Stamp non-road macro cells onto the Open Ground
   const usedBldg = new Set<number>();
@@ -220,7 +644,6 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
         if (S >= 6) {
           b.carve(rect.x0 + 1, rect.z0 + 1, rect.x1 - 1, rect.z1 - 1, F.CONCRETE);
         }
-        // Only place fountain on top-left of a plaza group (or standalone plaza)
         if (chAt(r - 1, c) !== 'P' && chAt(r, c - 1) !== 'P') {
           if (chAt(r, c + 1) === 'P' && chAt(r + 1, c) === 'P') {
             b.prop('fountain', rect.x1, rect.z1, 2, 2);
@@ -236,8 +659,7 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
         if ((r + c) % 2 === 0) {
           b.lamp(cx + 0.5, cz + 0.5);
         }
-        // Optional dumpster tucked at corner if bounded by a building
-        if (chAt(r - 1, c) === '#' || chAt(r - 1, c) === 'S') {
+        if (isBldgChar(chAt(r - 1, c))) {
           b.prop('dumpster', rect.x0 + 1, rect.z0, 1, 1);
         }
       } else if (ch === 'G') {
@@ -252,7 +674,6 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
         // Roadblock across a street cell — forces players into adjacent 'S' pass-through shop!
         const horiz = isRoad(r, c - 1) || isRoad(r, c + 1);
         if (horiz) {
-          // Block full vertical cross-section across the street so players must use the shop!
           b.prop('truck', cx - 1, rect.z0, 2, Math.min(4, S), { color: 0xc2410c });
           b.prop('barrier', cx - 1, rect.z1 - 1, 2, 2);
         } else {
@@ -260,13 +681,13 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
           b.prop('barrier', rect.x1 - 1, cz - 1, 2, 2);
         }
       } else if (ch === 'S') {
-        // Front-Door -> Interior Shop -> Back-Door Pass-Through Building (ROAD = 0!)
-        // Fill perimeter walls of this 6x6 (or 12x6 if paired) shop, carve interior, punch auto doors!
+        // Enterable 2 m Grid Front-Door -> Interior Shop -> Back-Door Pass-Through Building (ROAD = 0!)
         if (usedBldg.has(r * C + c)) continue;
         const mergeRight = chAt(r, c + 1) === 'S' && !usedBldg.has(r * C + c + 1);
         usedBldg.add(r * C + c);
         if (mergeRight) usedBldg.add(r * C + c + 1);
 
+        const cEnd = mergeRight ? c + 1 : c;
         const sx0 = rect.x0;
         const sz0 = rect.z0;
         const sx1 = mergeRight ? rect.x1 + S : rect.x1;
@@ -278,25 +699,29 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
         b.carve(sx0 + 1, sz0 + 1, sx1 - 1, sz1 - 1, F.INTERIOR);
         b.facadeStyle(sx0, sz0, sx1, sz1, { color: col, storeys: 2 });
 
+        // Clean 1-tile exterior corner bevels on any L-turn road corners (never touches centered doors!)
+        if (isRoad(r - 1, c) && isRoad(r, c - 1)) b.bevel(sx0, sz0, BEVEL.NW, lv);
+        if (isRoad(r - 1, cEnd) && isRoad(r, cEnd + 1)) b.bevel(sx1, sz0, BEVEL.NE, lv);
+        if (isRoad(r + 1, c) && isRoad(r, c - 1)) b.bevel(sx0, sz1, BEVEL.SW, lv);
+        if (isRoad(r + 1, cEnd) && isRoad(r, cEnd + 1)) b.bevel(sx1, sz1, BEVEL.SE, lv);
+
         const midX = Math.floor((sx0 + sx1) / 2);
         const midZ = Math.floor((sz0 + sz1) / 2);
-        // Punch Front & Back doors on every side facing a walkable street / alley / plaza!
         if (isWalkZone(r - 1, c) || (mergeRight && isWalkZone(r - 1, c + 1))) {
-          b.carve(midX - 1, sz0, midX, sz0, F.INTERIOR); // North Front Door (2 tiles wide for Brutes)
+          b.carve(midX - 1, sz0, midX, sz0, F.INTERIOR);
           b.lamp(midX, sz0 - 0.8);
         }
         if (isWalkZone(r + 1, c) || (mergeRight && isWalkZone(r + 1, c + 1))) {
-          b.carve(midX - 1, sz1, midX, sz1, F.INTERIOR); // South Back Door
+          b.carve(midX - 1, sz1, midX, sz1, F.INTERIOR);
           b.lamp(midX, sz1 + 1.8);
         }
         if (isWalkZone(r, c - 1)) {
-          b.carve(sx0, midZ - 1, sx0, midZ, F.INTERIOR); // West Door
+          b.carve(sx0, midZ - 1, sx0, midZ, F.INTERIOR);
         }
         if (isWalkZone(r, mergeRight ? c + 2 : c + 1)) {
-          b.carve(sx1, midZ - 1, sx1, midZ, F.INTERIOR); // East Door
+          b.carve(sx1, midZ - 1, sx1, midZ, F.INTERIOR);
         }
 
-        // Interior shop furnishing (side shelves + counter, keeping central Brute-wide aisle clear!)
         if (sx1 - sx0 >= 9) {
           b.prop('shelf', sx0 + 2, sz0 + 2, 1, 2);
           b.prop('shelf', sx1 - 2, sz0 + 2, 1, 2);
@@ -308,7 +733,6 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
       } else if (ch === 'C') {
         // Multi-Storey Covered Arcade: lv0 paved walkthrough under lv1 upper building rooms!
         b.carve(rect.x0, rect.z0, rect.x1, rect.z1, F.CONCRETE);
-        // Corner pillars supporting lv1 overhead building
         b.fill(rect.x0, rect.z0, rect.x0, rect.z0);
         b.walls(rect.x0, rect.z0, rect.x0, rect.z0, WALL.BUILDING, 8.4);
         b.fill(rect.x1, rect.z0, rect.x1, rect.z0);
@@ -326,20 +750,132 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
           b.level(lv);
         }
         arcades.push(rect);
+      } else if (ch === 'R') {
+        // Tier 2: Concentric Round Corner Tower (PolyBuilding with exact concentric Dual-Grid arc!)
+        if (usedBldg.has(r * C + c)) continue;
+        const mergeRight = chAt(r, c + 1) === 'R' && !usedBldg.has(r * C + c + 1);
+        usedBldg.add(r * C + c);
+        if (mergeRight) usedBldg.add(r * C + c + 1);
+        const cEnd = mergeRight ? c + 1 : c;
+
+        // Clean sidewalk apron beneath the rounded building so curved sidewalk wraps flush to plinth!
+        const x0Tile = rect.x0;
+        const z0Tile = rect.z0;
+        const x1Tile = mergeRight ? rect.x1 + S : rect.x1;
+        const z1Tile = rect.z1;
+        b.carve(x0Tile, z0Tile, x1Tile, z1Tile, F.SIDEWALK);
+
+        // Set back 0.45t from adjacent non-road buildings so round towers stay distinct silhouettes
+        const padW = isBldgChar(chAt(r, c - 1)) ? 0.5 : 0;
+        const padE = isBldgChar(chAt(r, cEnd + 1)) ? 0.5 : 0;
+        const padN = isBldgChar(chAt(r - 1, c)) || isBldgChar(chAt(r - 1, cEnd)) ? 0.5 : 0;
+        const padS = isBldgChar(chAt(r + 1, c)) || isBldgChar(chAt(r + 1, cEnd)) ? 0.5 : 0;
+
+        const corners: CornerFlags = {
+          nw: isRoad(r - 1, c) && isRoad(r, c - 1),
+          ne: isRoad(r - 1, cEnd) && isRoad(r, cEnd + 1),
+          sw: isRoad(r + 1, c) && isRoad(r, c - 1),
+          se: isRoad(r + 1, cEnd) && isRoad(r, cEnd + 1),
+        };
+        // If no strict 2-road L-turn, softly round whichever corner faces an open plaza/road!
+        if (!corners.nw && !corners.ne && !corners.sw && !corners.se) {
+          corners.ne = isRoad(r - 1, cEnd) || isRoad(r, cEnd + 1);
+          corners.se = !corners.ne && (isRoad(r + 1, cEnd) || isRoad(r, cEnd + 1));
+          corners.nw = !corners.ne && !corners.se;
+        }
+
+        const col =
+          tier2Count === 0 ? 0xd8cce2 : BLDG_PALETTE[(bldgColorIdx + 5) % BLDG_PALETTE.length];
+        const roofCol = TURRET_ROOFS[tier2Count % TURRET_ROOFS.length];
+        const awnCol = AWNING_COLORS[tier2Count % AWNING_COLORS.length];
+        const h = tier2Count === 0 ? 7.6 : BLDG_HEIGHTS[(bldgColorIdx + 2) % BLDG_HEIGHTS.length];
+        bldgColorIdx++;
+
+        const pb = buildRoundCornerPoly(
+          x0Tile + padW,
+          z0Tile + padN,
+          x1Tile + 1 - padE,
+          z1Tile + 1 - padS,
+          corners,
+          {
+            arcRadius: S * 0.5,
+            arcSegs: 6,
+            height: h,
+            color: col,
+            roofColor: roofCol,
+            awningColor: awnCol,
+            lv,
+            turret: true,
+            tag: `tier2_round_${r}_${c}`,
+          },
+        );
+        b.polyBuilding(pb);
+        tier2Count++;
+        buildings++;
+      } else if (ch === 'B') {
+        // Tier 3: Hybrid Street-Hugging 2D Polygon Exterior Parcel (flood-fill connected 'B' cells!)
+        if (usedBldg.has(r * C + c)) continue;
+        const comp: [number, number][] = [];
+        const q: [number, number][] = [[r, c]];
+        usedBldg.add(r * C + c);
+        while (q.length) {
+          const [cr, cc] = q.shift()!;
+          comp.push([cr, cc]);
+          for (const [dr, dc] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const nr = cr + dr,
+              nc = cc + dc;
+            if (nr < 0 || nr >= R || nc < 0 || nc >= C) continue;
+            if (rows[nr][nc] === 'B' && !usedBldg.has(nr * C + nc)) {
+              usedBldg.add(nr * C + nc);
+              q.push([nr, nc]);
+            }
+          }
+        }
+        // Carve clean sidewalk apron beneath every cell of the polygon parcel
+        for (const [cr, cc] of comp) {
+          const crRect = cellRect(cr, cc);
+          b.carve(crRect.x0, crRect.z0, crRect.x1, crRect.z1, F.SIDEWALK);
+        }
+        const col = BLDG_PALETTE[(bldgColorIdx + 2) % BLDG_PALETTE.length];
+        const awnCol = AWNING_COLORS[(tier3Count + 1) % AWNING_COLORS.length];
+        const h = tier3Count % 2 === 0 ? 6.4 : 5.4;
+        bldgColorIdx++;
+
+        const pb = buildStreetHuggingParcel(comp, S, ox, oz, isRoad, {
+          streetInset: 0.45,
+          sideInset: 0.45,
+          arcSegs: 6,
+          height: h,
+          color: col,
+          roofColor: 0x4a4662,
+          awningColor: awnCol,
+          lv,
+          stepped: true,
+          tag: `tier3_parcel_${r}_${c}`,
+        });
+        if (pb) {
+          b.polyBuilding(pb);
+          tier3Count++;
+          buildings++;
+        }
       } else if (ch === '#') {
-        // Discrete Standalone Building on Open Ground (merge up to 2x1 horizontally for nice variety,
-        // leaving a 1-tile perimeter setback so adjacent buildings NEVER mash into a monolithic blob!)
+        // Tier 1: Auto 45° Chamfered Corner Building + Gable/Flat Roof Variety (zero engine changes!)
         if (usedBldg.has(r * C + c)) continue;
         const mergeRight =
           chAt(r, c + 1) === '#' && !usedBldg.has(r * C + c + 1) && (r * 3 + c) % 2 === 0;
         usedBldg.add(r * C + c);
         if (mergeRight) usedBldg.add(r * C + c + 1);
 
-        // Set back 1 tile on edges facing another building (creates natural 2-tile urban gaps/edge alleys!)
-        const padW = chAt(r, c - 1) === '#' ? 1 : 0;
-        const padE = chAt(r, mergeRight ? c + 2 : c + 1) === '#' ? 1 : 0;
-        const padN = chAt(r - 1, c) === '#' ? 1 : 0;
-        const padS = chAt(r + 1, c) === '#' ? 1 : 0;
+        const cEnd = mergeRight ? c + 1 : c;
+        const padW = isBldgChar(chAt(r, c - 1)) ? 1 : 0;
+        const padE = isBldgChar(chAt(r, cEnd + 1)) ? 1 : 0;
+        const padN = isBldgChar(chAt(r - 1, c)) || isBldgChar(chAt(r - 1, cEnd)) ? 1 : 0;
+        const padS = isBldgChar(chAt(r + 1, c)) || isBldgChar(chAt(r + 1, cEnd)) ? 1 : 0;
 
         const bx0 = rect.x0 + padW;
         const bz0 = rect.z0 + padN;
@@ -347,15 +883,31 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
         const bz1 = rect.z1 - padS;
 
         if (bx1 - bx0 >= 3 && bz1 - bz0 >= 3) {
-          const h = BLDG_HEIGHTS[bldgColorIdx % BLDG_HEIGHTS.length];
+          const corners: CornerFlags = {
+            nw: padN === 0 && padW === 0 && isRoad(r - 1, c) && isRoad(r, c - 1),
+            ne: padN === 0 && padE === 0 && isRoad(r - 1, cEnd) && isRoad(r, cEnd + 1),
+            sw: padS === 0 && padW === 0 && isRoad(r + 1, c) && isRoad(r, c - 1),
+            se: padS === 0 && padE === 0 && isRoad(r + 1, cEnd) && isRoad(r, cEnd + 1),
+          };
+          const hasCorner = !!(corners.nw || corners.ne || corners.sw || corners.se);
           const col = BLDG_PALETTE[bldgColorIdx % BLDG_PALETTE.length];
+          const useGable = !hasCorner && bldgColorIdx % 3 === 1;
+          const h = useGable ? 5.6 : BLDG_HEIGHTS[bldgColorIdx % BLDG_HEIGHTS.length];
+          const roofCol = GABLE_ROOFS[bldgColorIdx % GABLE_ROOFS.length];
           bldgColorIdx++;
+
           b.fill(bx0, bz0, bx1, bz1);
           b.walls(bx0, bz0, bx1, bz1, WALL.BUILDING, h);
           b.facadeStyle(bx0, bz0, bx1, bz1, {
             color: col,
-            storeys: h >= 10 ? 3 : 2,
+            storeys: h >= 8 ? 2 : 1,
+            ...(useGable ? { roofKind: 'gable' as const, roof: roofCol } : {}),
           });
+
+          if (hasCorner) {
+            applyTier1Chamfers(b, bx0, bz0, bx1, bz1, corners, lv);
+          }
+          tier1Count++;
           buildings++;
         }
       }
@@ -373,22 +925,38 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
     }
   }
 
-  return { layer, cellRect, cellCenter, shops, plazas, arcades, buildings };
+  return {
+    layer,
+    cellRect,
+    cellCenter,
+    shops,
+    plazas,
+    arcades,
+    buildings,
+    tier1Count,
+    tier2Count,
+    tier3Count,
+  };
 }
 
 /**
  * Live 3D Prototype (`/tools/level.html?dual=demo`):
  * Open-Ground + 12 m (6x6t) Macro-Grid + Dual-Grid Roads (5 shapes, 0 width adapters!) +
- * Front-Door -> Shop -> Back-Door Pass-Through + Service Alley + Multi-Storey Covered Arcade!
+ * All 3 Building Tiers side-by-side:
+ *   - Tier 1 ('#'): Auto 45° Chamfered Corner Buildings + Gable Roofs
+ *   - Tier 2 ('R'): Concentric Round Corner Towers + Conical Turrets + Curved Awnings
+ *   - Tier 3 ('B'): Hybrid Street-Hugging 2D Polygon Parcels (incl. concave L-shaped curved blocks + Stepped Terraces!)
+ *   - Enterable 2 m Grid Buildings: Front-to-Back Pass-Through Shop ('SS') + Multi-Storey Covered Arcade ('C')
  */
 export function buildDualGridDemoChapter(theme?: Theme): ChapterDef {
   // 18x13 macro cells x 6 tiles/cell = 108x78 tiles (+ 6-tile perimeter = 120x90 map!)
   const b = new LevelBuilder(120, 90, 2);
 
-  // Look how concise & coordinate-free an entire multi-width city district is:
-  //   - Top-left: 2-cell (24 m) Avenue smoothly flaring into a 1-cell (12 m) curved street — 0 adapters!
-  //   - Center: 'X' roadblock forces players into 'SS' Kwik Mart Front Door -> Shop -> Back Door -> 'A' Alley!
-  //   - Bottom-right: 'PP' Civic Plaza + 'C' Covered Multi-Storey Arcade connecting back to the eastern street!
+  // Notice the exact camera bookmark at (152, 6.18, 41.81, yaw=128.5) looks right across all 3 building tiers:
+  //   - Center (r=3, c=9..10):  'RR' Tier 2 Concentric Round Corner Tower (exact 2 m curved sidewalk + conical turret!)
+  //   - Left   (r=4, c=9..10):  'BB' Tier 3 Street-Hugging Polygon Parcel (stepped terrace + curved corner!)
+  //   - Right  (r=2, c=7 & r=1): '#' Tier 1 Auto 45° Chamfered Corner Buildings + Gable Roofs!
+  //   - South-East (r=7..8, c=9..10 + r=8, c=11): Concave L-shaped Tier 3 Polygon Parcel hugging the curved bend!
   const city = compileDualCity(b, {
     id: 'dual_city_demo',
     cellSize: 6,
@@ -397,27 +965,26 @@ export function buildDualGridDemoChapter(theme?: Theme): ChapterDef {
     sidewalkMargin: 1.0,
     grid: `
       GGGGGGGGGGGGGGGGGG
-      G##..####..##..##G
+      G##..####..BB..##G
       G##..#G#....#..##G
-      G##...X..##..##..G
-      G#G.#SS#.##..#C#.G
+      G##...X..RR..##..G
+      G#G.#SS#.BB..#C#.G
       G#.##AA###G##.C..G
-      G#..#AA#..##..#..G
-      G#...PP..#G#..#G#G
-      G#...PP..##..##..G
-      G##..##...##..#..G
+      G#..#AA#..RR..#..G
+      G#...PP..BGG..#G#G
+      G#...PP..BB..##..G
+      G##..RR...##..R..G
       G#G##..##....##..G
       G################G
       GGGGGGGGGGGGGGGGGG
     `,
   });
 
-  // Labels & quest steps walking through every key Dual-Grid concept!
+  // Labels placed ONLY on open streets, plazas & courtyards (never clipped under building plinths!)
   const [stX, stZ] = city.cellCenter(1, 3);
   b.label('2-CELL AVE (24m)', ...city.cellCenter(1, 3));
-  b.label('AUTO-FLARE 2->1', ...city.cellCenter(3, 3));
-  b.label('ROADBLOCK', ...city.cellCenter(3, 6));
-  b.label('FRONT->BACK SHOP', ...city.cellCenter(4, 5));
+  b.label('TIERS 1-3', ...city.cellCenter(2, 10));
+  b.label('L-COURTYARD', ...city.cellCenter(7, 10));
   b.label('BACK ALLEY', ...city.cellCenter(5, 5));
   b.label('CIVIC PLAZA', ...city.cellCenter(7, 5));
   b.label('COVERED ARCADE', ...city.cellCenter(5, 14));
@@ -428,6 +995,9 @@ export function buildDualGridDemoChapter(theme?: Theme): ChapterDef {
   });
   b.reach(city.shops[0], { objective: 'Bypass Roadblock via Shop Front Door -> Back Door' });
   b.reach(city.cellRect(5, 5), { objective: 'Exit Back Door into Service Alley' });
+  b.reach(city.cellRect(3, 11), {
+    objective: 'Inspect Tiers 1–3 Buildings (45° Chamfer · Round Tower · Poly Parcel)',
+  });
   b.reach(city.plazas[0], { objective: 'Reach Civic Plaza (Seamless Dual-Grid Curb)' });
   b.reach(city.arcades[0], {
     objective: 'Pass Through Covered Multi-Storey Arcade (lv0 under lv1)',
@@ -435,10 +1005,10 @@ export function buildDualGridDemoChapter(theme?: Theme): ChapterDef {
 
   return b.done({
     id: 'dual_demo',
-    title: 'Dual-Grid City Prototype (12 m Macro-Grid)',
-    subtitle: 'Open Ground · 5 Dual-Grid Shapes (0 Adapters) · Front-to-Back Shop · Covered Arcade',
+    title: 'Dual-Grid City Prototype (Tiers 1–3 Buildings)',
+    subtitle: '45° Chamfer + Gables · Concentric Round Towers · Hybrid Street-Hugging Poly Parcels',
     intro:
-      'Route 1 3D prototype: 12 m (6x6t) macro-grid compiled onto open ground with Dual-Grid Canvas2D roads',
+      '12 m macro-grid Dual-Grid city showcasing Tier 1 (45° chamfer), Tier 2 (concentric round corner tower), and Tier 3 (hybrid 2D polygon parcel) alongside enterable 2 m grid interiors',
     theme,
   });
 }
