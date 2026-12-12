@@ -21,6 +21,7 @@ import {
 import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/prefabs';
 import { MapLayout } from '../../shared/layout';
 import { buildDslDemoChapter } from '../../shared/dsl';
+import { buildRoadKitDemoChapter } from '../../shared/road-kit';
 import { ROOM_KITS } from '../../shared/rooms';
 import { BLUEPRINTS } from '../src/blueprints';
 import { DRESSING_KITS } from '../src/dressing/index';
@@ -553,6 +554,12 @@ function loadRoadDemo(themeCh = 4): void {
 function loadDslDemo(themeIdx = 4): void {
   const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
   mountLevel(new Level(buildDslDemoChapter(theme)));
+}
+
+/** Studio mode (`?kit=demo`): mounts the finite Modular Road Kit showcase (3 sockets, 8 pieces, 4 A->B adapters). */
+function loadKitDemo(themeIdx = 4): void {
+  const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
+  mountLevel(new Level(buildRoadKitDemoChapter(theme)));
 }
 
 /** Build a sample room + corridor dressed with a declarative DressingKit (`?dress=<kit>`). */
@@ -1102,6 +1109,7 @@ const dressParam = params.get('dress');
 const roomParam = params.get('room');
 const siteParam = params.get('site');
 const dslParam = params.get('dsl');
+const kitParam = params.get('kit');
 if (bpParam) {
   loadBlueprintStudio(
     bpParam,
@@ -1130,6 +1138,8 @@ if (bpParam) {
   loadSiteDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else if (dslParam) {
   loadDslDemo(params.has('theme') ? Number(params.get('theme')) : 4);
+} else if (kitParam) {
+  loadKitDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else {
   load(Number(params.get('ch') ?? 0) || 0, Number(params.get('step') ?? 0) || 0, urlPose());
 }

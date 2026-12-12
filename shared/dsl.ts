@@ -19,6 +19,7 @@ import {
 } from './level';
 import { MapLayout } from './layout';
 import type { MedianKind, RoadPreset } from './roads';
+import { assertSocketMatch, socketOfPreset, type RoadSocket } from './road-kit';
 import { PREFABS, type Rot90 } from './prefabs/index';
 
 export type DslPropOpts = Parameters<LevelBuilder['prop']>[5];
@@ -28,6 +29,8 @@ export type PortDir = 'north' | 'south' | 'east' | 'west';
 export interface NodePort {
   readonly node: DslNode;
   readonly dir: PortDir;
+  /** Canonical road socket type ('alley' | 'street' | 'avenue') enforced on connect(). */
+  readonly socket: RoadSocket;
   /** World tile coordinate of the port anchor (valid once `node` is placed). */
   x(): number;
   z(): number;
@@ -37,6 +40,8 @@ export type DslNodeSpec =
   | {
       kind: 'saferoom';
       size?: [number, number];
+      socket?: RoadSocket;
+      sockets?: Partial<Record<PortDir, RoadSocket>>;
       at?: [number, number];
       lv?: number;
       facadeColor?: number;
@@ -47,6 +52,8 @@ export type DslNodeSpec =
       floor?: number;
       centerpiece?: 'fountain' | 'beacon' | 'none';
       bevelCorners?: boolean;
+      socket?: RoadSocket;
+      sockets?: Partial<Record<PortDir, RoadSocket>>;
       at?: [number, number];
       lv?: number;
       facadeColor?: number;
@@ -60,6 +67,8 @@ export type DslNodeSpec =
       bevelCorners?: boolean;
       /** Only generate arms on connected directions (defaults to no extra stub arms). */
       arms?: Partial<Record<PortDir, number>>;
+      socket?: RoadSocket;
+      sockets?: Partial<Record<PortDir, RoadSocket>>;
       at?: [number, number];
       lv?: number;
     }
@@ -68,6 +77,8 @@ export type DslNodeSpec =
       prefab: string;
       rot?: Rot90;
       skin?: string;
+      socket?: RoadSocket;
+      sockets?: Partial<Record<PortDir, RoadSocket>>;
       at?: [number, number];
       lv?: number;
     }
@@ -75,6 +86,8 @@ export type DslNodeSpec =
       kind: 'ascii';
       /** Multi-line ASCII tile template (see `stampAscii` legend). */
       grid: string;
+      socket?: RoadSocket;
+      sockets?: Partial<Record<PortDir, RoadSocket>>;
       at?: [number, number];
       lv?: number;
       facadeColor?: number;
@@ -343,6 +356,7 @@ export class DslNode {
     const mkPort = (dir: PortDir): NodePort => ({
       node: this,
       dir,
+      socket: spec.sockets?.[dir] ?? spec.socket ?? 'street',
       x: () => {
         this.assertPlaced();
         if (dir === 'east') return this.bounds.x1;
@@ -622,9 +636,21 @@ export class MapDSL {
     const [fx, fz] = DIR_VEC[dir];
     const [rx, rz] = RIGHT_VEC[dir];
     const preset: RoadPreset = spec.preset ?? 'street';
+    const edgeSocket = socketOfPreset(preset);
     const halfW = preset === 'highway' || preset === 'avenue' ? 5.5 : preset === 'alley' ? 1.5 : 3;
     const edgeId = spec.id ?? `${fromPort.node.id}_to_${toNode.id}`;
     const lv = fromPort.node.lv;
+
+    // Enforce strict build-time socket compatibility at both ends of the edge
+    const oppPort = toNode[OPPOSITE[dir]];
+    assertSocketMatch(
+      { socket: fromPort.socket, label: `${fromPort.node.id}.${fromPort.dir}` },
+      { socket: edgeSocket, label: `edge '${edgeId}' (${preset})` },
+    );
+    assertSocketMatch(
+      { socket: edgeSocket, label: `edge '${edgeId}' (${preset})` },
+      { socket: oppPort.socket, label: `${toNode.id}.${oppPort.dir}` },
+    );
 
     if (spec.kind === 'street' && spec.length > DSL_MAX_STRAIGHT_TILES) {
       throw new Error(
@@ -646,7 +672,6 @@ export class MapDSL {
       toNode._materializeAt(endCenterX, endCenterZ, this.colorSeq++);
     }
 
-    const oppPort = toNode[OPPOSITE[dir]];
     const endX = oppPort.x();
     const endZ = oppPort.z();
 
