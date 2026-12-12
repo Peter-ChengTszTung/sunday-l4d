@@ -58,9 +58,11 @@ import { support, upper, bases } from './columns';
 import { clock, socle, fish, signalTower } from './landmarks';
 import { dividers, precast, bundled, balusters, particular } from './barricades';
 import { separation, panes } from './glazing';
+import { shark, skate, school, branching, environments, outcrops } from './shoal';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    branching(p) ||
     separation(p) ||
     support(p) ||
     lookingGlass(p) ||
@@ -116,6 +118,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...environments.map((bp) => view(bp, 0xffffff, 11.721, 1.872, 0.163, 0.041)),
+  ...outcrops.map((bp) => view(bp, 0xffffff, 4.14, 0.935, 0.516, 0.159)),
+  view(shark, 0xffffff, 3.45, 0.347, 0.314, 0.156),
+  view(skate, 0xffffff, 4.374, 0.211, 0.94, 0.771),
+  view(school, 0xffffff, 3.1, 0.29, 0.639, 0.419),
   ...panes.map((bp, i) =>
     view(bp, 0x54686a, [3.352, 7.67, 7.93][i], [0.649, 2.05, 2.047][i], 0.351, 0.071),
   ),

@@ -1,3 +1,4 @@
+import { habitatFor } from './blueprints/shoal';
 import { glazing } from './realism/partitions';
 import { house } from './realism/lookingglass';
 import { movie } from './realism/picturehouse';
@@ -838,7 +839,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const col = p.color;
     const place = placement(p);
     installation.accent(place);
-    if (p.look === 'glass') glass.pane(place);
+    if (p.look === 'glass') {
+      glass.pane(place);
+      habitatFor(place);
+    }
     if (p.type === 'radio') {
       const a = place.yaw + (place.area === 'laundry' ? -0.306 : 0);
       lightFoot.set(tileID(cx, place.y, cz), [

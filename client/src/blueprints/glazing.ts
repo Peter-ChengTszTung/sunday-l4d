@@ -248,7 +248,7 @@ function pressure(f: Construction) {
   f.block(glow(0x9fdce2), [0, 3.806, 0.315], [0.909, 0.073, 0.021], 0.013);
 }
 export const panes = [
-  spec('glass-rail', ['barrier'], {}, 10, form('frame', [0, 0.61, 0], [2, 1.227, 0.398], low)),
+  spec('glass-rail', ['barrier'], {}, 10, form('frame', [0, 0.6135, 0], [2, 1.227, 0.398], low)),
   spec(
     'glass-observation',
     ['barrier'],

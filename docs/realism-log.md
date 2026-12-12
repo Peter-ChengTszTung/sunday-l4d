@@ -445,3 +445,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced painted bars and white glints with three frame assemblies and a depth-tested two-sided film that responds to incidence, environment, torch beam and condensation. All panes share a translucent draw. Glass placement reads the existing prop geometry and takes no part in sight checks.
 - Inspected panels1 in the ward from both sides, plaza stair, beach and two aquarium halls. Toned down cyan speckles on the first tank film. The submerged area still uses old scenery and needs rebuilding. The mall stairs are unusually bare. TypeScript, chapter 2 ordering and 3,962 placement checks passed.
 
+
+## 11:07 UTC · Water behind the glass
+
+- Filled the four recessed aquarium walls in chapter 6A with 52 sand, rock, kelp and coral beds, 18 mapped reefs and 61 groups of swimming animals. The shark tail, ray wings, fish, suspended matter, bubble streams and kelp move with the shader clock. Warm light attenuates at depth. The water-to-air reflection samples a procedural pool, not a second render. Added frozen-time sequences to the review tool.
+- Inspected panels1, marine1, shark1–4, reef1–6 and sweep1/2. Lowered the water plane under the slab, buried exposed stems, varied the foreground and replaced the flat bright surface with moving waves. The matched tankRoom, reefHall and tunnelA runs (seaLong, seaLate, 1440×810, 180 frames each with hardware timing) gave 59.1–59.5 fps initially, 59.7–59.8 fps in the torch-lit rerun. GPU means 6.49–7.11 ms in the latter.
+- Added `npm run check:aquarium`. Sweeping the placed models through 144 headings with full tail or wing excursions found a ray extending 12 cm past its visibility box. Expanded the bounds and verified all 31,961,952 point samples including both levels of detail. At least 83 cm from the glass and 32 cm from the waterline. Fixed a 3.5 mm offset on the low glass rail discovered during model validation. Typecheck, 674 models, 3,980 prop placements, 1,190 light sources and chapter 6A draw order passed.
+

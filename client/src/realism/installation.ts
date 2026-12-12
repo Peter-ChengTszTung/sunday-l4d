@@ -9,6 +9,7 @@ import { type Ctx, lampIndoor, storeyOfY } from '../worldkit';
 import { trs } from '../geo';
 import { type GlowSpot } from '../atmo';
 import { type Stock } from './stock';
+import { partition } from '../blueprints/glazing';
 import { midwayYaw } from '../blueprints/camp';
 import { type Placement } from '../blueprints/surfaces';
 import { luminaire, type Lamp } from './luminaires';
@@ -268,6 +269,21 @@ export function electrics(
       y = p.y,
       a = p.yaw,
       lv = p.p.lv ?? 0;
+    if (k === 'glass') {
+      const info = partition(p);
+      if (info?.code === 2) {
+        const { count, width, yaw } = info;
+        for (let j = 0; j < count; j++) {
+          const dx = (j - (count - 1) * 0.5) * width;
+          const wx = x + dx * cos(yaw) + 0.46 * sin(yaw);
+          const wz = z - dx * sin(yaw) + 0.46 * cos(yaw);
+          if (j % 2 === 0) {
+            source(wx, y, wz, 2.936, Source.aqua, 0.683, Math.abs(cos(yaw)) > 0.5 ? 1 : 2, false);
+          }
+          spot(wx, y + 3.799, wz, 1.383, 0x77d7ec, 0.219);
+        }
+      }
+    }
     if (k === 'pillar' && p.area === 'mirrorhouse') {
       const h = (2.458 * (p.height ?? 4.184)) / 4.184;
       for (let i = 0; i < 4; i++) {

@@ -78,6 +78,17 @@ export const M = {
   coke: 93,
   reflector: 94,
   ledger: 95,
+  reef: 96,
+  weed: 97,
+  seabed: 98,
+  polyp: 99,
+  shark: 100,
+  ray: 101,
+  shoal: 102,
+  deep: 103,
+  surface: 104,
+  bubble: 105,
+  plankton: 106,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

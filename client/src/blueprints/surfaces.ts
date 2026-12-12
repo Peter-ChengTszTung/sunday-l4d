@@ -26,6 +26,7 @@ export interface Form extends PrimPart {
 export interface SurfaceBlueprint extends PropBlueprint {
   parts: Form[];
   foliage?: boolean;
+  current?: V;
   range?: number;
   detail: number;
 }
@@ -222,6 +223,7 @@ export function surfaceModel(bp: SurfaceBlueprint, skin?: SkinOverride) {
     detail: bp.detail,
     build,
     foliage: bp.foliage,
+    current: bp.current,
     range: bp.range,
   } satisfies Model;
 }

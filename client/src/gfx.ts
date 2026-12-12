@@ -2,6 +2,7 @@ import { printLedger } from './realism/ledger';
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
 import { herbarium } from './realism/herbarium';
+import { seaVS, seaFS } from './realism/current';
 import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
@@ -499,6 +500,17 @@ sceneryMat.setParameter('uCeil', 0);
 sceneryMat.setParameter('uNear', NEAR_OFF);
 sceneryMat.update();
 drawAs(DRAW.SOLID, sceneryMat);
+
+export const oceanMat = new pc.ShaderMaterial({
+  uniqueName: 'Aquarium',
+  attributes: { ...ATTR, ...INST_ATTR },
+  vertexGLSL: seaVS,
+  fragmentGLSL: seaFS,
+});
+oceanMat.setParameter('uFogOn', 1);
+oceanMat.cull = pc.CULLFACE_NONE;
+oceanMat.update();
+drawAs(DRAW.SOLID, oceanMat);
 
 export const foliageMat = new pc.ShaderMaterial({
   uniqueName: 'Canopy',

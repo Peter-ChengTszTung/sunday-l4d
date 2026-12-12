@@ -46,6 +46,22 @@ float rim(vec2 c){
 void main(){
    float mist=air(w);
    if(mist>.999)discard;
+   if(mode>2.5){
+     vec2 p=w.xz;
+     vec2 flow=uTime*vec2(.0184,-.0135);
+     vec4 a=texture2D(uWeather,p*.253+flow);
+     vec4 b=texture2D(uWeather,p.yx*.302+flow.yx*-1.17);
+     vec4 crest=texture2D(uAggregate,p*.083+flow*.54);
+     float diff=abs(a.a-b.g+.235*(b.r-a.r));
+     float ridge=1.-smoothstep(.001,.033+.261*fwidth(diff),diff);
+     float shaft=smoothstep(.149,.761,crest.a+.291*(a.r-.5));
+     float frame=1.-smoothstep(.228,.50,abs(uv.x-.5));
+     float fade=1.-smoothstep(.096,1.,uv.y);
+     float feather=smoothstep(.0,.174,uv.y);
+     float k=fade*feather*(.044+.081*shaft+.039*frame+.146*ridge*ridge)*(.46+.624*shaft);
+     gl_FragColor=vec4(.166,.657,.673,(1.-mist)*k);
+     return;
+   }
    vec3 n=normalize(face);
    vec3 a=vec3(n.z,0.,-n.x);
    vec2 p=vec2(dot(w,a),w.y);
@@ -125,6 +141,18 @@ export function glazing() {
         ]);
       };
       out.quad(vertex(0, 0), vertex(1, 0), vertex(1, 1), vertex(0, 1));
+      if (code === 2) {
+        const project = (u: number, v: number) => {
+          const x = width * (j - count * 0.5 + u),
+            z = 0.252 + v * 6.06;
+          return out.vertex(
+            [p.x + cs * x + sn * z, p.y + 0.014, p.z - sn * x + cs * z],
+            [0, 1, 0],
+            [0xff0000 * u + 0xff00 * v, 3],
+          );
+        };
+        out.quad(project(0, 0), project(0, 1), project(1, 1), project(1, 0));
+      }
     }
   }
   function build(ctx: Ctx) {

@@ -279,7 +279,13 @@ try {
           const pose = await page.eval(
             `({...__level.pose(),chapter:${ch},step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
           );
-          await capture(v.id, pose);
+          const timeline = opt('sequence') ? numbers('sequence', '0') : [];
+          if (!timeline.length) await capture(v.id, pose);
+          for (let i = 0; i < timeline.length; i++) {
+            const time = timeline[i];
+            await page.eval('__level.atTime(' + time + ')');
+            await capture(v.id + '-' + i, { ...(pose as Record<string, number>), time });
+          }
         }
         continue;
       }

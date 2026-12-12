@@ -1171,6 +1171,12 @@ const api = {
     await settle();
     return api.stats();
   },
+  /** Set the animation clock for renders made with an externally paused app. */
+  async atTime(t: number) {
+    if (!Number.isFinite(t)) throw Error('Invalid scene time');
+    time = t;
+    await settle();
+  },
   /** Load a PropBlueprint in the studio courtyard for contact-sheet capture. */
   async loadBlueprint(bpId: string, skin?: string, type?: PropType, themeCh = 4) {
     loadBlueprintStudio(bpId, skin, type, themeCh);

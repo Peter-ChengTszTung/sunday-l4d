@@ -5,7 +5,15 @@
 import { mirrorVolumes } from './reflection';
 import { Sight } from './sight';
 import * as pc from 'playcanvas';
-import { device, INST_FLOATS, INST_FORMAT, meshEntity, sceneryMat, foliageMat } from '../gfx';
+import {
+  device,
+  INST_FLOATS,
+  INST_FORMAT,
+  meshEntity,
+  sceneryMat,
+  foliageMat,
+  oceanMat,
+} from '../gfx';
 import type { Geo } from '../geo';
 import type { Ctx } from '../worldkit';
 import type { WorldCull } from '../cull';
@@ -14,6 +22,8 @@ import { STOREY } from '../../../shared/constants';
 export interface Model {
   key: string;
   foliage?: boolean;
+  /** Aquatic model with conservative local-space travel extents. */
+  current?: readonly [number, number, number];
   /** Short ground cover retracts into the terrain before this limit. */
   range?: number;
   build: (near: boolean) => Geo;
@@ -95,7 +105,7 @@ export class Stock {
         const entity = ctx.add(
           meshEntity(
             mesh,
-            group.model.foliage ? foliageMat : sceneryMat,
+            group.model.foliage ? foliageMat : group.model.current ? oceanMat : sceneryMat,
             undefined,
             group.model.key + '-' + l,
           ),
@@ -115,6 +125,10 @@ export class Stock {
           bounds: new pc.BoundingBox(),
           tris: geo.idx.length / 3,
         });
+      }
+      if (group.model.current) {
+        const [x, y, z] = group.model.current;
+        size.halfExtents.add(new pc.Vec3(x, y, z));
       }
       for (const p of group.list) {
         m.data.set(p.row.subarray(0, 16));
