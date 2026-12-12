@@ -174,6 +174,7 @@ try {
         [first, second],
         Number(opt('turnover', '0')),
         args.includes('--traverse'),
+        args.includes('--press'),
       );
     } finally {
       await peer.close();

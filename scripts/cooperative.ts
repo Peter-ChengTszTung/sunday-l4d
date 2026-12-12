@@ -112,6 +112,7 @@ export async function cooperative(
   expected: readonly string[],
   rejoins = 0,
   stairs = false,
+  press = false,
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
@@ -131,6 +132,7 @@ export async function cooperative(
   console.log('Two players connected', ids);
   await a.call("await t.clear('all');await t.freeze(true)");
   if (stairs) return traverse(a, b);
+  if (press) return personalSpace(a, b);
   await both(async (p) => {
     const isA = p === a;
     await p.call(`await t.god(true);await t.tp('${isA ? '29,29' : '31.5,29.85'}');
@@ -361,4 +363,50 @@ async function traverse(a: Player, b: Player) {
     const heights = await a.call<number[]>('return q.travel.map(v=>v[1])');
     assert(heights.some((y) => y > 0.93 && y < 3.28) && Math.max(...heights) < 4.25);
   }
+}
+
+// Approach, then stand clear of a teammate's line of sight. No pose or
+// presentation hint is sent by the host. Inspect the guest's actual rig.
+async function personalSpace(a: Player, b: Player) {
+  const rifle = WEAPONS.findIndex((w) => w.id === 'rifle');
+  const both = [a, b];
+  await Promise.all(
+    both.map((p) =>
+      p.call(`await t.god(true);
+   await t.tp('${p === a ? '29,29' : '31.28,28.83'}');
+   await frames(16);
+   Object.assign(m,{yaw:${p === a ? 0 : 1.43},pitch:${p === a ? -0.051 : -0.14}});
+   g.give(${p === a ? rifle : 0});
+ `),
+    ),
+  );
+  await b.until('peer()?.gunW===' + rifle, 'shared equipment');
+  const sample = async (key: string) => {
+    await Promise.all(both.map((p) => p.call('await frames(38)')));
+    await Promise.all(both.map((p) => p.shot(key)));
+    const local = await a.call<number[]>('return g.pose?.()??[]');
+    const other = await b.call<number[]>(
+      'const g1=peer().gun.getLocalPosition();return [g1.x,g1.y,g1.z];',
+    );
+    return { local, other };
+  };
+  const free = await sample('open');
+  await a.call("await t.spawn('walker','29.22,28.04',{frozen:true})");
+  await b.until('g.zeds.size===1', 'incoming');
+  const guard = await sample('crowd');
+  await a.call('m.sighted=true');
+  const aimed = await sample('line');
+  await a.call("m.sighted=false;await t.clear('zombies')");
+  await b.until('!g.zeds.size', 'cleared');
+  const back = await sample('away');
+  if ((await a.call('return g.presentation')) === 'realistic') {
+    assert(guard.local[5] + 0.041 < free.local[5], JSON.stringify(guard.local));
+    assert(Math.abs(back.local[5] - free.local[5]) < 0.016);
+  }
+  if ((await b.call('return g.presentation')) === 'realistic') {
+    assert(guard.other[1] + 0.043 < free.other[1], JSON.stringify(guard.other));
+    assert(Math.abs(back.other[1] - free.other[1]) < 0.001);
+    assert(Math.abs(aimed.other[1] - free.other[1]) < 0.001);
+  }
+  console.log('Personal space', free, guard, aimed, back);
 }

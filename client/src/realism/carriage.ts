@@ -73,7 +73,7 @@ export class Pace {
 // Closed form transition of a damped harmonic oscillator. Impulses are
 // velocities. Time constants, the first crest and the release agree at
 // high refresh rates and on a phone dropping frames.
-class Spring {
+export class Spring {
   x = 0;
   v = 0;
   constructor(

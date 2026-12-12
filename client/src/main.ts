@@ -4740,7 +4740,7 @@ app.on('update', (dt: number) => {
     updateMe(dt);
     updateCamera(dt);
     mounts.update(dt, mountAim);
-    actors.update(dt, time, cam, listenY);
+    actors.update(dt, time, cam, listenY, doors);
     testOverlay.update(dt, zeds.values(), cam);
     bossView.update(dt, {
       cam,

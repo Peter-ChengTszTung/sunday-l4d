@@ -10,6 +10,7 @@ import { buildGun, pulse, articulate, type Gun } from './realism/gear';
 import { burn, flare, impulseAt } from './realism/pulse';
 import { installLens } from './realism/lens';
 import { Care, type Track } from './realism/care';
+import { Clearance } from './realism/clearance';
 import { Arm } from './realism/reach';
 import { clamp, ease } from './realism/forge';
 export { worldGun, gunMuzzle, buildGun, type Gun } from './realism/gear';
@@ -110,6 +111,8 @@ export class ViewModel {
   private swayX = 0;
   private swayY = 0;
   visible = true;
+  space = 0;
+  private readonly clearance = new Clearance();
 
   constructor(ids: GunId[]) {
     this.ids = ids;
@@ -240,7 +243,10 @@ export class ViewModel {
   ): void {
     this.root.enabled = this.visible;
     setGlint(0);
-    if (!this.visible) return;
+    if (!this.visible) {
+      this.clearance.reset();
+      return;
+    }
     if (!this.arms.length) this.setLook(0);
     const { sin, cos, PI, min, max } = Math;
     const i = this.current,
@@ -349,6 +355,19 @@ export class ViewModel {
       rx = k * 0.029 - r * 0.253 - dip * 0.623;
       ry = this.swayX;
       rz = 0;
+    }
+    // Leave more of the contact in view. Aiming and full gestures
+    // own the camera plane, and share the exact original transforms.
+    const tuck = this.clearance.settle(dt, this.space);
+    if (!mount && !melee && !thrown) {
+      const fold =
+        comfort.motion * tuck * hip * (1 - re) * (1 - dip) * (1 - shove) * (1 - 0.491 * impulse);
+      x += 0.019 * fold;
+      y -= (close ? 0.038 : 0.065) * fold;
+      z += (close ? 0.033 : 0.041) * fold;
+      rx -= (close ? 0.066 : 0.085) * fold;
+      ry -= 0.041 * fold;
+      rz -= 0.211 * fold;
     }
     this.rig.setLocalPosition(x, y, z);
     setRot(this.rig, rx, ry, rz);

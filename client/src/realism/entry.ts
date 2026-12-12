@@ -10,6 +10,7 @@ import { FX } from '../fx';
 import { Sfx } from '../audio';
 import { Hud } from '../hud';
 import { ViewModel, gunMuzzle } from '../viewmodel';
+import { crowding } from './clearance';
 import { Remotes, type RemotesView, type SelfView } from '../remotes';
 import { BossView } from '../bosses';
 import { Ch5View } from '../ch5view';
@@ -74,8 +75,9 @@ export function start(L: Level, camera: Entity) {
     const ch6 = new Ch6View({ fx, zeds });
     return {
       ...routeEvents(remotes, bossView),
-      update(dt: number, time: number, cam: RemotesView['cam'], listenY: number) {
-        remotes.update(dt, time, { cam, level: L, listenY, mounts: activeMounts });
+      update(dt: number, time: number, cam: RemotesView['cam'], listenY: number, doors = 0) {
+        remotes.update(dt, time, { cam, level: L, listenY, mounts: activeMounts, doors });
+        vm.space = crowding(L, doors, zeds, me.x, cam.y, me.z, me.yaw, me.pitch);
       },
       mirror: {
         use: (wi: number) => remotes.reflectUse(wi),

@@ -2,6 +2,9 @@
 // Exercise uneven pacing as well as the fixed-refresh reference traces.
 import assert from 'node:assert/strict';
 import { Carriage } from '../client/src/realism/carriage';
+import { getLevel } from '../shared/chapters/index';
+import { TESTROOM_CH } from '../shared/testroom';
+import { Clearance, crowding } from '../client/src/realism/clearance';
 import { PLAYER } from '../shared/constants';
 
 const inputs = [30, 60, 72, 90, 144, 243];
@@ -96,3 +99,44 @@ for (const fps of inputs) {
 }
 console.log('Worst matched sample difference (metres or radians)', maxDelta);
 assert(maxDelta < 0.009);
+
+// A solid at the end of a clear lane and actors approaching from
+// different floors. All inputs stay in world units and are read only.
+const L = getLevel(TESTROOM_CH);
+const target = { x: 29.28, y: 0, z: 28.03, type: 0 };
+const crowd = new Map([[0, target]]);
+const measure = (z: number, yaw = 0, pitch = 0) =>
+  crowding(L, 0, crowd, 29, PLAYER.eye, z, yaw, pitch);
+assert(measure(29) > 0.962);
+assert.equal(measure(29, Math.PI), 0);
+assert.equal(measure(29, 0, -1.28), 0);
+target.y = 4.2;
+assert.equal(measure(29), 0);
+target.y = 0;
+target.x = 30.41;
+assert.equal(measure(29), 0);
+crowd.clear();
+assert.equal(measure(12.43), 1);
+assert.equal(measure(12.43, Math.PI), 0);
+let last = 1;
+for (let i = 0; i <= 40; i++) {
+  const c = measure(12.46 + 0.03 * i);
+  assert(c <= last);
+  last = c;
+}
+assert.equal(last, 0);
+for (const hz of inputs) {
+  const c = new Clearance();
+  for (const goal of [1, 0]) {
+    let w = 0;
+    for (let i = 0; i < hz; i++) {
+      w = c.settle(1 / hz, goal);
+      assert(w >= 0 && w <= 1);
+      if (i === Math.ceil(hz * 0.145)) assert(Math.abs(goal - w) < 0.161);
+    }
+    assert(Math.abs(goal - w) < 0.00001);
+  }
+  c.reset();
+  assert.equal(c.settle(0.2, 0), 0);
+}
+console.log('Shoulder clearance passed, including release at every refresh rate.');

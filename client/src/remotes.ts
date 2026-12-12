@@ -40,6 +40,7 @@ import { isIndoor, type Level } from '../../shared/level';
 import type { RosterEntry } from '../../shared/protocol';
 import { SNORER } from '../../shared/bosses';
 import { Chibi, survivorLook, zombieLook, type ChibiLook, type Pose } from './chibi';
+import { Clearance, crowding } from './realism/clearance';
 import { Nameplate } from './realism/ui/nameplate';
 import { type Gun, handledGun, pulse, articulate } from './realism/gear';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
@@ -71,6 +72,7 @@ export interface Mate extends Companion<Chibi> {
   gunPivot: pc.Entity;
   tilt: number;
   pace: Pace;
+  clearance: Clearance;
   care?: Care;
   assistYaw?: number;
   assistTime?: number;
@@ -108,11 +110,13 @@ export interface SelfView {
   z: number;
   gy: number;
   yaw: number;
+  pitch: number;
   st: number;
   rev: number;
 }
 /** The listener for a frame: the camera (position and rotation), the floor under it, and the level. */
 export interface RemotesView {
+  doors: number;
   mounts: Mounts;
   cam: V3 & { rot: pc.Quat };
   listenY: number;
@@ -295,6 +299,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   /** Walls the zombies hide behind, for the level they were worked out for. */
   private sight: Sight | null = null;
   private sightOf: Level | null = null;
+  private openDoors = 0;
   private frame = 0;
   /** Zombies hidden behind walls last frame (for `?debug`). */
   walled = 0;
@@ -346,6 +351,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       rev: 0,
       speed: 0,
       pace: new Pace(),
+      clearance: new Clearance(),
       swing: 0,
       swings: 0,
       toss: 0,
@@ -727,12 +733,41 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       gunPush = Math.sin(Math.min(1, 1 - m.shove / MATE_SHOVE) * Math.PI) * 0.16;
     }
     if (!wd?.melee && !wd?.thrown) gunX += impulse * (m.carried?.support ? 6 : 9);
+    const rest =
+      !riding &&
+      alive &&
+      m.mount < 0 &&
+      !wd?.melee &&
+      !wd?.thrown &&
+      (pose === 'aim' || pose === 'run');
+    const tuck = m.clearance.settle(
+      dt,
+      rest && this.sightOf
+        ? crowding(
+            this.sightOf,
+            this.openDoors,
+            this.zeds,
+            m.x,
+            m.y + PLAYER.eye - m.chibi.motion!.weight * (PLAYER.eye - PLAYER.crouchEye),
+            m.z,
+            m.ry,
+            m.tilt,
+          )
+        : 0,
+    );
+    const fold = rest ? tuck * (1 - 0.491 * impulse) : 0;
+    pivotX -= fold * 5.75;
+    gunZ -= fold * 10.41;
     m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
     if (m.gun) {
       m.gun.enabled =
         (alive || covering) && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
       m.gun.setLocalEulerAngles(gunX, reload * 24, gunZ);
-      m.gun.setLocalPosition(0, -0.019 * reload, GUN_Z - gunPush + impulse * 0.046 + reload * 0.04);
+      m.gun.setLocalPosition(
+        0.023 * fold,
+        -0.051 * fold - 0.019 * reload,
+        GUN_Z + 0.066 * fold - gunPush + impulse * 0.046 + reload * 0.04,
+      );
     }
     if (m.carried) articulate(m.carried, dt, progress);
     m.chibi.aimPitch = m.tilt;
@@ -836,6 +871,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     if (reset) {
       m.tilt = me.pitch;
       m.chibi.motion?.reset();
+      m.clearance.reset();
       m.toss = 0;
       m.swing = 0;
       m.kick = 0;
@@ -864,6 +900,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   update(dt: number, time: number, view: RemotesView): void {
     const { me, sfx, fx } = this.deps;
     const { cam, level: L } = view;
+    this.openDoors = view.doors;
     if (this.sightOf !== L) {
       this.sightOf = L;
       this.sight = new Sight(L);

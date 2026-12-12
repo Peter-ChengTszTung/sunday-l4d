@@ -99,6 +99,28 @@ export async function encounter(
     await act(`g.keys.clear()`);
     await mark('halt', 9);
   }
+  if (has('press')) {
+    await act(`await t.tp('29,29');await t.clear('zombies');
+      g.give(${WEAPONS.findIndex((w) => w.id === 'rifle')});
+      await stepBy(24);
+      Object.assign(m,{yaw:0,pitch:-.051});`);
+    await mark('open', 20);
+    await act("await t.spawn('walker','29.32,28.04',{frozen:true})");
+    await mark('arrive', 9);
+    await mark('crowd', 31);
+    await act('m.sighted=true');
+    await mark('line', 24);
+    await act('m.sighted=false;g.give(0)');
+    await mark('backup', 31);
+    await act(
+      "await t.clear('zombies');await stepBy(40);await t.tp('29,12.51');await stepBy(21);Object.assign(m,{yaw:0,pitch:-.051});",
+    );
+    await mark('corner', 25);
+    await act('m.yaw=Math.PI');
+    await mark('away', 34);
+    await act('m.yaw=0;');
+    await act(`g.give(${WEAPONS.findIndex((w) => w.id === 'rifle')});await stepBy(28);`);
+  }
   if (has('hurt')) {
     await act(`await t.tp('29,29');await t.clear('zombies');await t.hp(36);await t.god(false);await t.freeze(false);
      Object.assign(m,{yaw:0,pitch:-.09});await stepBy(22);await t.spawn('walker','29.34,28.16',{awake:true});
