@@ -719,3 +719,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the enhanced billboard canvases, text textures, plate meshes and progress bars with one screen-space label per active partner. Project its head joint and show actions and progress, including through a wall. A rescue cue takes its place while down or caught.
 - tags0 showed that the pose palette is outside the entity graph. Corrected the local-to-world transform, validated reload and revive placement from both cameras in tags1. Folded the duplicate name into the new help cue in tags2 with Classic host and Realistic guest. Checked held, assisted and injured layouts at 667×375 zh-Hant (tags2L). Typecheck and wayfinding contracts passed.
 
+
+## 15:52 UTC · Route display · phase 8
+
+- Replaced the enhanced route glyphs with a broken line of amber light just above the walking surface, sparks along its course and an outward pulse. One instanced draw with depth tests. The shared path, sampling, active window, cooldown and input are unchanged.
+- The real keyboard and touch tests in overlay.ts check action, cooldown after a second press and instance retirement. Inspected path0 (desktop) and path0L (Chinese touch) in front of the ch1 radio and path0C for the original floating lavender glyphs. path0D exercised the dimmed/motion preferences in ch5a but this camera looks away from its target. Typecheck passed.
+

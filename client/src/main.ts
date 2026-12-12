@@ -3447,7 +3447,7 @@ function updateWaypoint(): void {
 }
 
 /**
- * Tab: a trail of Zzz along the shortest walk to the objective the waypoint marks (shared/wayfind.ts), for WAYFIND.show
+ * Tab: a trail along the shortest walk to the objective the waypoint marks (shared/wayfind.ts), for WAYFIND.show
  * seconds, then WAYFIND.cooldown seconds (from the press) before it works again. Client-side only.
  */
 function findWay(): void {

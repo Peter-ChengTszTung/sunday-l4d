@@ -132,6 +132,34 @@ export async function overlay(
     g.me.yaw=-1.58;g.me.pitch=-.08;
   `);
   await next(43);
+  if (has('route')) {
+    const trail = () =>
+      body(
+        `const e=engine.root.findByName('wayfinder');return e.render.meshInstances[0].instancingCount;`,
+      );
+    const trigger = async () => {
+      if (await page.eval('document.body.classList.contains("touch")')) {
+        await page.touch('touchStart', [await at('#tway')]);
+        await page.touch('touchEnd');
+      } else {
+        await page.key('Tab', true);
+        await page.key('Tab', false);
+      }
+    };
+    if (await trail()) throw Error('Lit before input');
+    await trigger();
+    await snap('trail', 46);
+    if (!(await trail())) throw Error('Missing route');
+    await trigger();
+    await body('g.me.pitch=-.365');
+    await snap('steps', 37);
+    await body(
+      `for(let n=0;n<168&&engine.root.findByName('wayfinder').render.meshInstances[0].instancingCount;++n)await new Promise(r=>setTimeout(r,47));g.me.pitch=-.08;`,
+    );
+    if (await trail()) throw Error('Route did not expire');
+    await snap('cooling', 5);
+    await body("if(!$('wayhint').classList.contains('cool'))throw Error('Drifted cooldown')");
+  }
   await body(`
    engine.update=()=>{};
    data.clear();
