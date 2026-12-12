@@ -56,6 +56,7 @@ import { displays, windowModel, tailors } from './dummies';
 import { lookingGlass, glassCase } from './silverwork';
 import { support, upper, bases } from './columns';
 import { clock, socle, fish, signalTower } from './landmarks';
+import { dividers, precast, bundled, balusters, particular } from './barricades';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -64,6 +65,7 @@ export function setPiece(p: Placement) {
     windowModel(p) ||
     shelve(p) ||
     receiving(p) ||
+    dividers(p) ||
     icon(p) ||
     mineral(p) ||
     wagons(p) ||
@@ -112,6 +114,10 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...precast, ...balusters, ...particular].map((bp) =>
+    view(bp, bp.id === 'edge-plant' ? 0xda9834 : 0x3c6267, 4.24, 0.511, 0.444, 0.312),
+  ),
+  ...bundled.map((bp) => view(bp, 0x9d896e, 3.047, 0.459, 0.43, 0.213)),
   view(socle, 0x80644c, 8.4, 2.059, 0.331, 0.174),
   view(clock, 0xa6927b, 18, 4.76, 0.341, 0.159),
   view(fish, 0x537766, 12, 3.674, 0.33, 0.072),

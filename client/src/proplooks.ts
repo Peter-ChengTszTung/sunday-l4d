@@ -381,54 +381,6 @@ export function drawPropLook(
         b.add(cube, CREAM, on(trs(x, -0.16, -0.15, 0, 0, 0, 0.2, 0.05, 0.012)), 'none');
       return true;
     }
-    // A sandbag wall over the barrier's footprint, to the barrier's height: four courses in running bond.
-    case 'sandbags': {
-      if (p.type !== 'barrier') return false;
-      const c = col ?? 0xc9b38a,
-        run = len - 0.1,
-        n = Math.max(1, Math.round(run / 0.7)),
-        L = run / n,
-        // (Side by side across a barrier more than a tile thick.)
-        files = Math.max(1, Math.round((wid * 0.4) / 0.8)),
-        fw = (wid * 0.42) / files;
-      for (let row = 0; row < 4; row++) {
-        const odd = row % 2 === 1,
-          rx = fw / 2 - row * 0.012;
-        for (let f = 0; f < files; f++)
-          for (let j = 0; j < (odd ? n + 1 : n); j++) {
-            // Odd courses are shifted half a bag, with a half bag at each end, so the wall ends square.
-            const half = odd && (j === 0 || j === n),
-              z = odd
-                ? j === 0
-                  ? -run / 2 + L / 4
-                  : j === n
-                    ? run / 2 - L / 4
-                    : -run / 2 + j * L
-                : -run / 2 + (j + 0.5) * L,
-              h = hash2(p.x * 13 + j * 7 + row * 3 + f, p.z * 11 + row * 5 + j);
-            b.add(
-              bag,
-              tone(c, 0.9 + h * 0.16),
-              at(
-                trs(
-                  (f - (files - 1) / 2) * fw + (h - 0.5) * 0.03,
-                  0.14 + row * 0.215,
-                  z,
-                  0,
-                  (h - 0.5) * 0.14,
-                  0,
-                  rx,
-                  0.14,
-                  (half ? L / 4 : L / 2) * 1.05,
-                ),
-              ),
-              'smooth',
-              0.02,
-            );
-          }
-      }
-      return true;
-    }
     // A playground swing: one bay per prop (two A-frames, the top rail, a seat on two chains, all inside the tile),
     // and the rail carried on across the gap to the next swing prop in line, so a row of them is one swing set.
     case 'swing': {
@@ -992,48 +944,6 @@ export function drawPropLook(
           );
         }
       });
-      return true;
-    }
-    // A Guard roadblock: the jersey barrier as it is, with a Y-shaped picket about every 2 m along its top carrying
-    // three strands of wire on each arm, to about 1.4 m. Thin and see-through over the barrier, as the barrier is.
-    case 'wire': {
-      if (p.type !== 'barrier') return false;
-      B(col ?? 0xc9c6d6, 0, 0.45, 0, wid * 0.4, 0.9, len - 0.1, 'box', 0.03);
-      B(0xff6b6b, 0, 0.75, 0, wid * 0.42, 0.12, len - 0.08);
-      B(
-        col !== undefined ? tone(col, 0.84) : 0xa9a6ba,
-        0,
-        0.12,
-        0,
-        wid * 0.62,
-        0.24,
-        len - 0.06,
-        'box',
-      );
-      for (let i = 0, n = Math.max(2, Math.round(len / 1.0)); i < n; i++)
-        B(0xfff6e0, 0, 0.75, -len / 2 + (i + 0.5) * (len / n), wid * 0.44, 0.15, (len / n) * 0.34);
-      // Pickets: a foot plate, two arms splayed 30 degrees either way.
-      const np = Math.max(2, Math.round(len / 2) + 1),
-        z0 = -len / 2 + 0.35,
-        ax = 0.5 * Math.sin(Math.PI / 6),
-        ay = 0.5 * Math.cos(Math.PI / 6);
-      for (let i = 0; i < np; i++) {
-        const z = z0 + (i * (len - 0.7)) / (np - 1);
-        B(DK, 0, 0.92, z, 0.2, 0.04, 0.12);
-        for (const s of [-1, 1]) bar(DK, [0, 0.9, z], [s * ax, 0.9 + ay, z], 0.045);
-      }
-      // The strands, end to end of the prop (so a row of them reads as one run), with a barb knot between pickets.
-      for (const s of [-1, 1])
-        for (const k of [0.4, 0.7, 1]) {
-          const x = s * ax * k,
-            y = 0.9 + ay * k;
-          rod(STEEL, [x, y, -len / 2 + 0.04], [x, y, len / 2 - 0.04], 0.011);
-        }
-      for (let i = 0; i + 1 < np; i++) {
-        const z = z0 + ((i + 0.5) * (len - 0.7)) / (np - 1);
-        for (const s of [-1, 1])
-          b.add(cube, STEEL, at(trs(s * ax, 0.9 + ay, z, 0.8, 0, 0.8, 0.05, 0.05, 0.05)), 'none');
-      }
       return true;
     }
     // Larry's helicopter, stuck through a skylight like a dart: the egg cabin up in the glazing, the tail boom slanting

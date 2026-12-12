@@ -902,38 +902,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         );
         break;
       }
-      case 'barrier':
-        // (`color` paints the concrete, the foot a shade darker; the red stripe and its reflectors stay.)
-        b.add(cube, col ?? 0xc9c6d6, at(trs(0, 0.45, 0, 0, 0, 0, wid * 0.4, 0.9, len - 0.1)));
-        b.add(cube, 0xff6b6b, at(trs(0, 0.75, 0, 0, 0, 0, wid * 0.42, 0.12, len - 0.08)), 'none');
-        // Splayed concrete foot, white reflector blocks along the stripe.
-        b.add(
-          cube,
-          col !== undefined ? tone(col, 0.84) : 0xa9a6ba,
-          at(trs(0, 0.12, 0, 0, 0, 0, wid * 0.62, 0.24, len - 0.06)),
-          'box',
-          0.02,
-        );
-        for (let i = 0, n = Math.max(2, Math.round(len / 1.0)); i < n; i++)
-          b.add(
-            cube,
-            0xfff6e0,
-            at(
-              trs(
-                0,
-                0.75,
-                -len / 2 + (i + 0.5) * (len / n),
-                0,
-                0,
-                0,
-                wid * 0.44,
-                0.15,
-                (len / n) * 0.34,
-              ),
-            ),
-            'none',
-          ); // 1.5 cm proud of the stripe (5 mm flickered)
-        break;
       case 'pallet':
         b.add(cube, 0xb5894f, at(trs(0, 0.15, 0, 0, 0, 0, wid * 0.85, 0.3, len * 0.85)));
         b.add(cube, 0xd9c08a, at(trs(0, 0.65, 0, 0, r, 0, wid * 0.6, 0.7, len * 0.55)));

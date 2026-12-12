@@ -433,3 +433,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Studio camera orbit now controls backdrop, far clip, near clip, ground range, shadow target and receiver bias. Casts use the game's real materials and depth pass. The studio can back up for an 18.8 m tower without the model disappearing into fog. The narrower crop recovers fine self shadowing on figures and equipment. Gameplay retains its original 29 m orthographic radius, 10 m lead and full bias.
 - Compared port1, studioRange and studioLit across six subjects. TypeScript passed. Compared towers1 and towers2 in the map camera. towerstreet and oldfish were byte-identical. Of 1,166,400 pixels in island4, two changed with peak channel difference 5/255.
 
+
+## 10:47 UTC · Cast dividers and public works
+
+- Replaced 220 plain, wire and cotton sack barrier placements. Recovered map intent where identical striped blocks stood for the roller conveyor, flume, vat railings, auction ring, bike stands, ploughs, queue and horse-jump wings. Moving landings still go through the existing berth modules. Removed the superseded fallback builds.
+- Reviewed fourteen matched field angles across all maps and the standalone set in blocks1. First captures (barrels1) showed a straight gap between stacked bags, a false opening in the auction ring and grain running across planks. The next set (barrels2) closes the joins, aligns the grain and preserves the central entrances. TypeScript, 660 models and 3,943 placements passed.
+
