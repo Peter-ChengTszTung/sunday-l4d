@@ -2,6 +2,7 @@
 // one local private room. The driver observes the real event handlers.
 // It can hold a displayed frame for capture without pausing the server.
 import assert from 'node:assert/strict';
+import { compareResources, type Resources } from './resource-probe';
 import type { CdpPage } from './cdp';
 import { PSTATUS, WEAPONS } from '../shared/constants';
 
@@ -140,6 +141,7 @@ export async function cooperative(
   if (rejoins) {
     // Disconnect only our disposable guest. Keep the host socket, retry
     // the invite without navigating and compare resources on each join.
+    let reference: Resources | undefined;
     const inspect = () =>
       b.call<{
         z: number;
@@ -149,13 +151,14 @@ export async function cooperative(
         boss: boolean;
         continuous: boolean;
         room: string;
+        resources: Resources;
       }>(`
       const root=engine.root;
       return {z:g.zeds.size,actors:g.mates.size,labels:document.querySelectorAll('.nameplate').length,
         title:root.find(n=>n.name.startsWith('Title ')).length,
         boss:!!(g.bossView.inside||g.bossView.belly?.enabled||document.querySelector('#bossfx .sheet.on')),
         continuous:q.audio===g.sound.ctx&&q.device===engine.graphicsDevice&&q.out===g.sound.outputNode,
-        room:location.hash,balanced:engine.stats.drawCalls.total};
+        room:location.hash,draws:engine.stats.drawCalls.total,resources:census()};
     `);
     await b.call('q.audio=g.sound.ctx;q.out=g.sound.outputNode;q.device=engine.graphicsDevice');
     for (let i = 0; i < rejoins; i++) {
@@ -204,7 +207,9 @@ export async function cooperative(
       assert.equal(await a.call('return m.id'), ids[0]);
       assert.equal(await a.call('return peer().id'), await b.call('return m.id'));
       await capture('joined-' + i, resumed, b.page);
-      console.log('returned after guest ' + f, resumed);
+      if (reference) compareResources(reference, resumed.resources);
+      if (i === 1) reference = resumed.resources;
+      console.log('returned after guest ' + f, resumed.room);
     }
     return;
   }

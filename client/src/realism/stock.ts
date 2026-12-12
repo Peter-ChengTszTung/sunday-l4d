@@ -52,8 +52,8 @@ interface SetOfCopies {
 }
 interface Stream {
   mi: pc.MeshInstance;
-  vb: pc.VertexBuffer;
-  data: Float32Array;
+  vb?: pc.VertexBuffer;
+  data?: Float32Array;
   count: number;
   bounds: pc.BoundingBox;
   tris: number;
@@ -117,7 +117,6 @@ export class Stock {
     const size = new pc.BoundingBox();
     for (const group of this.byKey.values()) {
       const lod: Stream[] = [];
-      const count = group.list.length;
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
         const geo = group.model.build(l === 0);
         const mesh = ctx.mesh(geo);
@@ -130,16 +129,14 @@ export class Stock {
           ),
         );
         const mi = entity.render!.meshInstances[0];
-        const vb = new pc.VertexBuffer(device, INST_FORMAT, count, { usage: pc.BUFFER_DYNAMIC });
         if (l === 0) size.copy(mesh.aabb);
         else size.add(mesh.aabb);
-        mi.setInstancing(vb, this.optimized);
-        mi.instancingCount = 0;
+        // Declare a zero-count instance draw. Many LODs never enter view,
+        // particularly in the lobby. Allocate only on the first visible copy.
+        mi.setInstancing(true, this.optimized);
         mi.visible = false;
         lod.push({
           mi,
-          vb,
-          data: new Float32Array(count * INST_FLOATS),
           count: 0,
           bounds: new pc.BoundingBox(),
           tris: geo.idx.length / 3,
@@ -252,12 +249,22 @@ export class Stock {
           const s = lod[p.level];
           if (s.count) s.bounds.add(p.bounds);
           else s.bounds.copy(p.bounds);
+          if (!s.data) {
+            s.vb = new pc.VertexBuffer(device, INST_FORMAT, list.length, {
+              usage: pc.BUFFER_DYNAMIC,
+            });
+            s.mi.setInstancing(s.vb, this.optimized);
+            // The default backing store is an ArrayBuffer until setData is called.
+            s.data = new Float32Array(s.vb.lock() as ArrayBuffer);
+          }
           s.data.set(p.row, s.count++ * INST_FLOATS);
         }
       for (const s of lod) {
         if (s.count) {
           if (this.optimized) s.mi.setCustomAabb(s.bounds);
-          s.vb.setData(s.data);
+          // The first unlock initializes the whole store. On subsequent
+          // frames only the packed visible prefix needs to cross the bus.
+          s.vb!.unlock(0, s.count * INST_FLOATS * Float32Array.BYTES_PER_ELEMENT);
         }
         s.mi.instancingCount = s.count;
         s.mi.visible = s.count > 0;
@@ -308,7 +315,7 @@ export class Stock {
     for (const { lod } of this.streams)
       for (const s of lod) {
         s.mi.setInstancing(null);
-        s.vb.destroy();
+        s.vb?.destroy();
       }
     this.streams.length = 0;
     this.byKey.clear();

@@ -235,7 +235,7 @@ interface Bit {
 interface Bits {
   ent: pc.Entity;
   mi: pc.MeshInstance;
-  vb: pc.VertexBuffer;
+  vb?: pc.VertexBuffer;
   data: Float32Array;
   items: Bit[];
   dust: boolean;
@@ -450,8 +450,6 @@ export function buildSideDoors(ctx: Ctx, stock: Stock): SideDoors {
 
   // ------------------------------------------------------------ chips and dust
   const mkBits = (g: Geo, dust: boolean): Bits => {
-    const vb = new pc.VertexBuffer(device, INST_FORMAT, BITS_MAX, { usage: pc.BUFFER_DYNAMIC });
-    vbs.push(vb);
     const ent = ctx.add(
       meshEntity(
         ctx.mesh(g),
@@ -461,10 +459,9 @@ export function buildSideDoors(ctx: Ctx, stock: Stock): SideDoors {
       ),
     );
     const mi = ent.render!.meshInstances[0];
-    mi.setInstancing(vb);
-    mi.instancingCount = 0;
+    mi.setInstancing(true);
     ent.enabled = false;
-    return { ent, mi, vb, data: new Float32Array(BITS_MAX * INST_FLOATS), items: [], dust };
+    return { ent, mi, data: new Float32Array(BITS_MAX * INST_FLOATS), items: [], dust };
   };
   // Made only where there is a door that can break.
   const shards = reals.length ? mkBits(flake(), false) : null,
@@ -568,7 +565,16 @@ export function buildSideDoors(ctx: Ctx, stock: Stock): SideDoors {
       b.data[o + 18] = p.tint[2];
       b.data[o + 19] = b.dust ? 0.91 * k : 1;
     }
-    if (n) b.vb.setData(b.data);
+    if (n) {
+      if (!b.vb) {
+        b.vb = new pc.VertexBuffer(device, INST_FORMAT, BITS_MAX, {
+          usage: pc.BUFFER_DYNAMIC,
+          data: b.data,
+        });
+        b.mi.setInstancing(b.vb);
+        vbs.push(b.vb);
+      } else b.vb.unlock(0, n * INST_FLOATS * Float32Array.BYTES_PER_ELEMENT);
+    }
     b.mi.instancingCount = n;
     if (!n) b.ent.enabled = false;
   };

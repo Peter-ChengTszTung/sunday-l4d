@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { resources } from './resource-probe';
 import { launchChromium } from './cdp';
 import { CHAPTERS } from '../shared/chapters';
 
@@ -105,6 +106,7 @@ async function capture(id: string, pose: unknown, page = host) {
 }
 try {
   const inspect = `
+ ${opt('turnover') || args.includes('--memory') ? resources : ''}
  window.errors=[]; window.programs=[];
  const report=(...a)=>{errors.push(a.join(' '))};
  const oldError=console.error;

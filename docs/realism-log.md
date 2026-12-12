@@ -746,3 +746,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - turn1 (three Realistic rejoins to a Sharp host) and turn1C (two Sharp rejoins to Realistic) passed. Context identity, title actor counts, labels, capture release, roster, room and host identity checked every cycle. practice5 passed as well. PlayCanvas vertex counters increased by 887,040 bytes between Realistic room loads. Need a buffer census before calling memory stable.
 - Phases 1–8 have substantial implementations, including the recovered Classic graph, both sound graphs, combat, presentation settings and accessible menus. Next major quality gaps are actor finish and rescue animation, visible primitives, map-specific review, final baking and frame pacing, broader co-op and progression coverage, and delivery evidence.
 
+
+## 16:14 UTC · Allocation census and instance uploads
+
+- The WebGL probe counts paired creates/deletes with weak sets. PlayCanvas 2.24.4 charges vertex bytes in the constructor and credits only initialized buffers on destroy. mem0 and mem0C showed stable live buffers on warm rejoin despite rising counters. In Classic the 30,720 byte delta is the two dormant side-door VBs per world × two loads. Left Classic untouched.
+- Deferred Realistic instance streams until something is in view, including the dust and shards from a door. Only upload the occupied prefix for subsequent updates. mem1 first lobby uses 2,015 engine buffers (112,112 bytes uninitialized), down from 2,526 (846,752 bytes uninitialized). Vertex byte counter matches actual registered buffer size every load. Room GL buffers 748–749, 65 textures, 12 framebuffers, 45 programs. Sharp mem1C has 561 GL buffers, 45 textures, 1 framebuffer, 23 programs in the same room.
+- mem2 (4 round trips) and mem2C (3) passed new resource growth assertions. This checks live GL objects and PlayCanvas backing stores over controlled repeat visits. It cannot exclude JS or driver leaks outside that sample. Typecheck, ch1 draw order and production dependency checks passed.
+
