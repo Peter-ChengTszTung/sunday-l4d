@@ -358,3 +358,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added two postures for the hollow safety cones, an A-frame barrier with chased tape and lens, fluted metal bollard, and a hydrant with cap chains. The projector and remote torch contribution includes a narrow return lobe for the beaded tape.
 - Inspected cones1 through cones5. A barrier taller than the intended furniture clearance got substituted, so I shortened the folding legs to fit and recovered the same slot at sitebar. Tuned the return so orange and pale strips stay distinguishable. The same 134 × 116 crop on the ch2 barrier averaged intensity 73 / 255 with the torch off and 108 on, under 0.5% near-white at full beam. Five assets passed the two-distance geometry checks. Typecheck and check:dressing passed.
 
+
+## 09:24 UTC · Urban and indoor planting
+
+- Replaced four solid placeholder silhouettes with curved fronds, flower stems, broad blades, lipped concrete/wood beds, ceramic pots and mulched earth. Separated rooted leaf instances from their rigid planters. Typecheck, dual geometry checks and the 28,179-sample vegetation check passed.
+- Looked at raised0, raised1 and raised2. The same night bed, daylight hedge, indoor corner and clinic palm now read as individual planting in their own containers. The indoor pot is still dark without a torch. Traced the conspicuous floating sleep letters across the road to the old wall graffiti strokes.
+

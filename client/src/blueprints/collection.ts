@@ -44,6 +44,7 @@ import { monument, icon, floatArt } from './festival';
 import { plates, receiving } from './berths';
 import { cycles } from './cycles';
 import { sitework } from './roadworks';
+import { shoots, vessels } from './gardens';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -96,6 +97,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...vessels, ...shoots].map((bp) => view(bp, 0xfff3dc, 1.417, 0.312, 0.51, 0.26)),
   ...sitework.map((bp) => view(bp, 0xb34834, 1.571, 0.448, 0.487, 0.284)),
   ...cycles.map((bp, i) => view(bp, [0x866345, 0xbd4638, 0x377067][i], 2.143, 0.49, 0.47, 0.212)),
   ...plates.map((bp) => view(bp, 0x837563, 7.1, 0.249, 0.811, 0.426)),
