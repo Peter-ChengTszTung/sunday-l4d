@@ -27,6 +27,16 @@ const { sin, cos, PI, abs, max, min, exp, pow } = Math;
 const bell = (x: number) => exp(-x * x);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+// Reserve the red byte for the interpolated coordinate across a lock.
+// Pack its base shade in the other two (RGB565). No additional streams
+// in the skinned crowd and no transparent hair draws to sort.
+function fibres(colour: number) {
+  return (
+    (Math.round((((colour >> 16) & 255) * 31) / 255) << 11) |
+    (Math.round((((colour >> 8) & 255) * 63) / 255) << 5) |
+    Math.round(((colour & 255) * 31) / 255)
+  );
+}
 function lock(f: Forge, colour: number, line: V[], width: number, thin = false, base = 0.57) {
   let side: V = [0, 0, 0];
   const half = line.map((p, i) => {
@@ -38,13 +48,7 @@ function lock(f: Forge, colour: number, line: V[], width: number, thin = false, 
     return { side, normal };
   });
   const cols = thin ? 1 : 4;
-  // Reserve the red byte for the interpolated coordinate across a lock.
-  // Pack its base shade in the other two (RGB565). No additional streams
-  // in the skinned crowd and no transparent hair draws to sort.
-  const pigment =
-    (Math.round((((colour >> 16) & 255) * 31) / 255) << 11) |
-    (Math.round((((colour >> 8) & 255) * 63) / 255) << 5) |
-    Math.round(((colour & 255) * 31) / 255);
+  const pigment = fibres(colour);
   f.surface(
     (u) => [Math.round(u * 255) * 65536 + pigment, M.lock],
     cols,
@@ -195,9 +199,9 @@ function scalp(sk: Skull) {
     2 * sin(a * 12.57) +
     1.44 * sin(a * 24) -
     61 * ease((abs(a) - 0.54) / 0.78) -
-    16 * bell((abs(a) - 1.21) * 11) +
+    (cropped && !port ? 3 : 16) * bell((abs(a) - 1.21) * 11) +
     11 * bell((abs(a) - 1.62) * 6) -
-    56 * ease((abs(a) - 1.65) / 1);
+    (sk.ill ? 56 : 66) * ease((abs(a) - 1.58) / 1.11);
   const port = cropped && p.look.zombie === 'walker';
   const poof = cropped ? (port ? 4.1 : 1.96) : coarse ? 9 : bob ? 8 : 5;
   const cap = (a: number, t: number, d = 0) => {
@@ -211,6 +215,13 @@ function scalp(sk: Skull) {
       : 0;
     const pt = sk.around(a, y, d + (rr + frizz) * (1 - 0.81 * t));
     pt[1] += (rr + frizz) * ease(t * 1.61);
+    if (cropped && !p.infected) {
+      // Let the cap sit over the hair without exposing the scalp at
+      // the nape when the survivor looks down.
+      const band = ease((abs(a) - 1.287) / 0.53) * ease((132 - y) / 23);
+      pt[0] += sin(a) * 2.97 * band;
+      pt[2] -= cos(a) * 3.62 * band;
+    }
     if (cropped && p.look.zombie !== 'walker') {
       const k = ease((pt[1] - 117) / 32);
       pt[0] *= 1 - k * 0.115;
@@ -283,6 +294,30 @@ function scalp(sk: Skull) {
         fly ? 0.33 + rnd() * 0.44 : 1.51 + rnd() * 3.79,
         fly,
       );
+    }
+  }
+  // Split sideburns where the cap exposes the hairline. Each bundle
+  // starts under the hat and follows the temple towards the ear.
+  if (near && !p.infected && (cropped || style === 'spiky')) {
+    const fibre = sampler(492 + p.seed);
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 69; j++) {
+        const t = (j + fibre()) / 69;
+        const a = 1.041 + t * 0.42;
+        const drop = (p.seed === 5 ? 26 : 17) * bell((a - 1.31) * 7.6);
+        const y = 119.6 - drop + fibre() * 6.8 + 16 * bell((a - 1.032) * 14);
+        const pts = Array.from({ length: 7 }, (_, i) => {
+          const v = i / 6;
+          const theta =
+            a - 0.083 * (1 - v) + 0.05 * sin(v * 3.72 + a * 7) + 0.021 * sin(92 * t + v * 2.714);
+          return sk.around(
+            s * theta,
+            lerp(143 + 8 * sin(j * 18), y, v),
+            0.54 + (2.682 + 2.02 * fibre()) * sin(v * 2.92),
+          );
+        });
+        lock(f, tint(col, 0.57 + fibre() * 0.88), pts, 0.344 + 1.543 * fibre(), j % 4 !== 0);
+      }
     }
   }
   const hairStart = f.g.pos.length / 3;
@@ -451,7 +486,13 @@ function scalp(sk: Skull) {
       const cx = (p.seed === 4 ? 65 : 59) * s,
         cy = p.seed === 4 ? 162 : 196,
         cz = p.seed === 4 ? 61 : 39;
-      f.oval([tint(col, 0.75), M.hair], [cx, cy, cz], [33, 34, 37], near ? 22 : 8, near ? 11 : 5);
+      f.oval(
+        [tint(col, 0.749), M.hair],
+        [cx, cy, cz],
+        near ? [24, 26, 27] : [33, 34, 37],
+        near ? 14 : 8,
+        near ? 7 : 5,
+      );
       f.tube(
         [tint(p.shirt, 1.41), M.cloth],
         [
@@ -461,18 +502,49 @@ function scalp(sk: Skull) {
         26,
         near ? 19 : 9,
       );
-      if (near)
-        for (let i = 0; i < 17; i++) {
-          const theta = (tau * i) / 17;
-          const ln = Array.from({ length: 10 }, (_, j) => {
-            const u = j / 9;
-            const a = theta + u * 2.6;
-            const r = 40 * sin((u + 0.09) * PI * 0.82);
-            return [cx + r * cos(a), cy - 34 + u * 74, cz + r * sin(a)] as V;
-          });
-          lock(f, tint(col, 0.93 + rnd() * 0.53), ln, 7.9);
-          f.tube([tint(col, 0.74 + rnd() * 0.46), M.hair], ln, 2.81, 4, false);
+      if (near) {
+        // The locks wrap back under the tie. Put the part and stray tips
+        // at different angles on each side of the head.
+        const strands = sampler(p.seed * 13 + s + 47);
+        const knot = (a: number, u: number, lift: number): V => {
+          const theta = a + s * (u * 3.885 + 0.216 * sin(2 * a + u * 3.1));
+          const phase = (u + 0.037) * PI * 0.924;
+          const r =
+            (36.14 + 2.151 * sin(5 * a + u * 9.1) + 3.74 * cos(3 * a - 1.1 * u) + lift) *
+            sin(phase);
+          return [
+            cx + r * cos(theta) + 3.07 * sin(5 * u),
+            cy -
+              32 * cos(phase) +
+              0.135 * r * cos(theta - 0.3) +
+              3.58 * sin(11 * a + u) * sin(phase),
+            cz + 1.063 * r * sin(theta) + 5.2 * u,
+          ];
+        };
+        // Keep every twisted ribbon facing out from the knot, including
+        // the near-vertical return, where a straight hair frame flips over.
+        const bundles = 16;
+        for (let i = 0; i < bundles; i++) {
+          const c = fibres(tint(col, 0.84 + 0.91 * strands()));
+          const h = 2.6 + strands() * 3.68;
+          f.surface(
+            (u) => [Math.round(255 * u) * 65536 + c, M.lock],
+            5,
+            12,
+            (u, v) => knot(((i + u) * tau) / bundles, v, h * sin(u * PI)),
+            { reverse: true },
+          );
         }
+        for (let i = 0; i < 37; i++) {
+          const a = strands() * tau;
+          const offset = strands() * 0.332;
+          const lift = 4.13 + 6.073 * strands();
+          const ln = Array.from({ length: 11 }, (_, j) =>
+            knot(a + (offset * j) / 10, j / 10, lift),
+          );
+          lock(f, tint(col, 0.88 + strands() * 0.893), ln, 0.24 + strands() * 0.976, true);
+        }
+      }
       if (near)
         for (let j = 0; j < 11; j++) {
           const d = rnd() * 7;

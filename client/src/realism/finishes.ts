@@ -3,6 +3,7 @@ import { lithology } from './terrain';
 import { inkplate } from './imprint';
 import { BLINK, BLINK_ON } from './gridlights';
 import { nailbed } from './nailbed';
+import { B } from './skeleton';
 import { M } from './forge';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
@@ -441,7 +442,7 @@ export const finishes = /* glsl */ `
         // Skin has a second, tighter sheen over the bridge of the nose,
         // upper cheek and brow. Anchor it on the same moving rest surface.
         vec3 mm=vBind*1000.;
-        float mask=(1.-smoothstep(-85.,-66.,mm.z))*(1.-cut)*(1.-dead);
+        float mask=(1.-smoothstep(-81.,-51.,mm.z))*(1.-cut)*(1.-dead)*float(vWear.y==${B.head}.);
         float nose=exp(-sqr(mm.x/15.)-sqr((mm.y-38.)/32.));
         float brow=exp(-sqr(mm.x/36.)-sqr((mm.y-91.)/16.));
         float cheek=exp(-sqr((abs(mm.x)-36.)/16.)-sqr((mm.y-37.)/14.));
@@ -449,7 +450,40 @@ export const finishes = /* glsl */ `
         rough-=oil*(.957+.69*(pores.a-.5));
         float fineDetail=mask*(1.-smoothstep(.00046,.0023,length(footprint)));
         strength+=.114*fineDetail;
-        dye*=1.+.086*fineDetail*(pores.b-.5);
+        dye*=1.+.146*fineDetail*(pores.b-.5);
+        if(mask>0.){
+          float x=abs(mm.x),y=mm.y;
+          float orbit=exp(-sqr((x-30.5)/19.)-sqr((y-57.)/11.));
+          float tear=exp(-sqr((x-17.)/6.8)-sqr((y-53.)/7.7));
+          float jaw=exp(-sqr((x-51.)/12.)-sqr((y-9.)/22.));
+          float wing=exp(-sqr((x-11.)/9.3)-sqr((y-20.)/3.6));
+          float hollow=exp(-sqr(x/18.)-sqr((y+14.)/4.));
+          float smile=exp(-sqr((x-21.+.38*(y-9.))/4.)-sqr((y-8.)/13.));
+          float socket=mask*(.096*orbit+.079*tear+.103*jaw+.19*wing+.132*hollow+.114*smile);
+          ao*=1.-socket;
+          dye*=1.-socket*vec3(.69,.82,.84);
+          float cold=exp(-sqr((x-29.)/23.)-sqr((y-48.)/5.4));
+          dye*=1.-mask*cold*vec3(.085,.101,.046);
+          float blood=mask*(cheek*.119+nose*.078+.126*tear)*(.86+1.55*mottling);
+          dye*=1.+vec3(.18,-.516,-.67)*blood;
+          float depth=exp(-sqr((x-21.)/17.)-sqr((y-22.)/25.));
+          float grime=smoothstep(.641,.921,grit.b+pores.b*.071);
+          float tiny=1.-smoothstep(.00066,.0017,length(footprint));
+          float marks=mask*tiny*depth*grime;
+          dye*=1.-vec3(.148,.175,.161)*marks;
+          slope+=vec2(.127,.062)*marks;
+          rough+=mask*(.073*orbit+.072*hollow)+.039*marks;
+          if(damp>.5){
+            // Vermilion and the dry lip border. Fine vertical furrows
+            // soften to a single satin reflection beyond arm's length.
+            float roll=exp(-sqr((y-1.)/5.8));
+            float lines=sin(3.81*mm.x+.25*y+.8*pores.b);
+            float show=mask*tiny*roll;
+            dye*=vec3(.957,.921,.938)+.053*show*lines;
+            slope.x+=.226*lines*show;
+            rough+=.074-.092*show;
+          }
+        }
         #endif
         coat=damp*.09;
         translucent=.106-.065*dead;
@@ -471,12 +505,12 @@ export const finishes = /* glsl */ `
         float spokes=(.144*sin(angle*29.+.42*rr)+.154*cos(angle*47.-.44*rr))
              *(1.-smoothstep(.082,.367,px));
         float edge=smoothstep(5.,14.,abs(xy.x));
-        vec3 white=mix(vec3(.776,.735,.671),vec3(.613,.414,.369),sick);
+        vec3 white=mix(vec3(.683,.643,.605),vec3(.613,.414,.369),sick);
         white=mix(white,vec3(.451,.183,.124),(.471+.247*sick)*edge);
         vec3 colour=dye*(1.13+spokes-.63*limb);
         colour=mix(colour,vec3(.48,.317,.146),.286*exp(-3.5*sqr(rr-pupilSize-.45)));
         colour=mix(colour,mix(vec3(.047,.035,.032),vec3(.211,.183,.139),sick),pupil);
-        dye=mix(white,colour,disc)*(1.-.419*aperture*aperture-.172*edge);
+        dye=mix(white,colour,disc)*(1.-.533*aperture*aperture-.201*edge);
         emit=.082*sick*disc;
         coat=.93;rough=.161;
         strength=.0;dirt=.0;ao=.984;

@@ -92,7 +92,7 @@ export class Skull {
     this.surface = p.infected ? M.infected : M.skin;
     this.rnd = sampler(p.seed);
     this.ill = p.infected ? 1 : 0;
-    this.aperture = p.infected ? 7.9 + this.rnd() * 15.1 : 0.38 + this.rnd() * 0.67;
+    this.aperture = p.infected ? 7.9 + this.rnd() * 15.1 : 0.206 + this.rnd() * 0.38;
     this.brow = p.infected ? 5 : 1 + this.rnd() * 3.1;
   }
   section(y: number) {
@@ -186,7 +186,25 @@ export class Skull {
       0.66 * zone(4.34, 55, 3.41, 7) -
       (0.66 + 1.56 * age + 0.79 * gaunt - 0.56 * fullness) * zone(fold, 57, 3.72, 15) -
       (1.2 + age) * zone(this.shape.mouth, 43, 5.13, 4.21);
-    return cheek + temple + socket + bridge + chin + lower;
+    if (this.ill) return cheek + temple + socket + bridge + chin + lower;
+    // The moving cheek builds against the stationary edge of the muzzle.
+    // A soft malar pad, the alar crease and the fold below the lower lip
+    // break up the otherwise straight highlight across the front plane.
+    const groove = fold + 0.81 * drift * side;
+    const flesh =
+      (0.74 + 1.89 * age + 0.56 * fullness) * zone(groove + 8, 61, 9.46, 18) -
+      (0.42 + 1.135 * age) * zone(groove, 59, 2.57, 11) +
+      1.76 * zone(30, 87, 13, 7.71) -
+      0.84 * zone(16, 95, 5.62, 7.48) -
+      (0.81 + 0.83 * age) * zone(31, 91 + 0.136 * (a - 28), 15.9, 2.41) -
+      0.76 * zone(0, 121, 3.6, 11) +
+      0.56 * zone(7.7, 123, 4.81, 10) -
+      (0.82 + age) * zone(26, 38, 4.46, 7.26) +
+      0.74 * zone(19, 39, 4.17, 6.21) -
+      1.13 * zone(0, 35, 17, 2.76) +
+      0.8 * zone(5, 57, 2.11, 6.84) -
+      0.62 * zone(0, 58, 3.6, 7.6);
+    return cheek + temple + socket + bridge + chin + lower + flesh;
   }
   front(x: number, y: number) {
     const [w, f, b, e] = this.section(y);
@@ -218,6 +236,16 @@ export class Skull {
       red,
       clamp(0.271 * blush + 0.23 * hollow + 0.32 * bag + 0.21 * corners + 0.26 * fold),
     );
+    if (!p.infected) {
+      const side = x * this.shape.scarSide > 0 ? 1 : -1;
+      const pocket = zone(23 + side * 2.2, 94 + 0.117 * (a - 24), 12, 3.46);
+      const weather =
+        zone(42, 72 + 6 * side, 17, 11) + 0.82 * zone(5, 71, 13, 5) + 0.48 * zone(43, 115, 18, 14);
+      const fold = zone(18 * this.shape.alar + 0.44 * (68 - y), 56, 2.29 + 1.42 * p.age, 12.8);
+      const cast = zone(44, 130, 36, 14) * 0.083 + zone(59, 97, 11, 34) * 0.113;
+      c = mixPaint(c, 0x552d36, clamp((0.168 + 0.172 * p.age) * pocket + 0.124 * fold + cast));
+      c = mixPaint(c, 0x8b4635, clamp(0.094 * weather + 0.042 * zone(28, 46, 12, 7)));
+    }
     if (p.beard > 0) {
       const shadow =
         clamp((64 + 0.4 * a - y) / 13) *
@@ -399,12 +427,12 @@ export class Skull {
     const upper = (u: number) =>
       line(u) +
       fissure(u) *
-        ((4.39 + 1.54 * ill - 0.59 * p.age - 2.72 * (u - 0.43)) * openness * k +
+        ((4.928 + 1.002 * ill - 0.59 * p.age - 2.72 * (u - 0.43)) * openness * k +
           0.57 * cos(u * 5.1) -
           0.61 * bell((u - 0.07) * 10));
     const lower = (u: number) =>
-      line(u) - fissure(u) * (3.14 + 1.36 * ill + 1.42 * (u - 0.53)) * openness * sqrt(k);
-    const zc = this.front(s * span, 105) + 4.65;
+      line(u) - fissure(u) * (3.536 + 0.964 * ill + 1.42 * (u - 0.53)) * openness * sqrt(k);
+    const zc = this.front(s * span, 105) + (ill ? 4.65 : 5.09);
     const depth = (x: number, y: number) => {
       const l = s * x - span;
       const z =
@@ -607,7 +635,7 @@ export class Skull {
     const span = p.span;
     const eyebrow = mixPaint(p.hair, 0x261710, clamp(0.56 - p.age * 0.24));
     const brow = (u: number, v: number): V => {
-      const x = span - 18 + 39 * u;
+      const x = span - 18 + 39 * u + (1 - v) * (u - 0.48) * 1.63;
       const y =
         117.6 +
         this.shape.browLift +
@@ -616,8 +644,8 @@ export class Skull {
         (u - 0.46) * this.brow -
         4.8 * u ** 5 +
         (v - 0.5) *
-          (1.07 + (4.19 + 3.49 * p.jaw) * pow(clamp(1 - u), 0.76)) *
-          (0.22 + 0.78 * ease(u * 11)) -
+          (1.11 + (5.39 + 2.69 * p.jaw) * pow(clamp(1 - u), 0.76)) *
+          (0.17 + 0.83 * ease(u * 5.1)) -
         0.5 * p.jaw +
         1.93 * (1 - p.jaw);
       return this.at(x * s, y, 0.24 + sin(v * PI) * 0.29);
@@ -643,8 +671,11 @@ export class Skull {
         const u = this.rnd() * 0.941;
         const k = this.rnd() * 0.72;
         const a = brow(u, k - 0.18),
-          b = brow(u + 0.014, k - 0.12),
-          d = brow(u + 0.041 + this.rnd() * 0.04, 1.05 + this.rnd() * 0.26);
+          b = brow(u + 0.012, k - 0.102),
+          d = brow(
+            Math.min(1, u + 0.038 + this.rnd() * 0.086),
+            0.93 + this.rnd() * 0.427 - 0.27 * u,
+          );
         d[2] -= 0.17;
         f.face([tint(eyebrow, 0.8 + this.rnd() * 0.54), M.hair], [a, b, d], [0, 0, -1]);
       }
@@ -700,15 +731,26 @@ export class Skull {
   mouth() {
     const { p, f, near, ill } = this;
     const { mouth: w, corner, skew } = this.shape;
-    const level = 45.1 + 2.35 * this.shape.cheek + 1.9 * (p.lip - 1) - 0.73 * p.jaw;
+    const level =
+      45.1 + (ill ? 0 : 1.41) + 2.35 * this.shape.cheek + 1.9 * (p.lip - 1) - 0.73 * p.jaw;
+    // Shape at rest is independent of the moving jaw. Give the notch,
+    // width of the cupid's bow, lip seal and corner tension their own
+    // variation. The two lips keep a common profile during speech.
+    const bow = ill ? 0.57 : (0.382 + 0.74 * (1.06 - p.jaw)) * (0.77 + 0.24 * skew);
+    const tails = ill ? 0 : (this.shape.arch - 2.7) * 0.267 - 0.641 * p.age;
     const edge = (u: number, side: number) => {
       const t = 2 * u - 1;
       return (
         level +
         corner * (1 - bell(t / 0.73)) +
-        0.57 * bell((abs(t) - 0.27) / 0.196) -
-        (0.23 + 0.263 * p.lip) * bell(t / 0.23) +
+        bow * bell((abs(t) - (0.239 + 0.053 * skew)) / 0.224) -
+        (0.158 + 0.152 * p.lip) * bell(t / 0.23) +
         skew * t +
+        (1 - ill) *
+          (tails * abs(t) ** 2 +
+            0.373 * bell((abs(t) - 0.83) / 0.12) -
+            0.488 * bell((abs(t) - 0.963) / 0.133) +
+            0.45 * skew * t) +
         0.36 * sin(3.87 * t) * skew +
         ill * (t * 1.06 - 1.56 + 1.4 * sin(4.76 * u) - 0.94 * sin(u * 16.8)) +
         this.aperture * (side > 0 ? 0.34 : -0.66) * rim(u)
@@ -739,14 +781,20 @@ export class Skull {
       },
       { reverse: true },
     );
-    const shade = mixPaint(p.skin, ill ? 0x581e21 : 0x893638, ill ? 0.72 : 0.526);
+    const shade = mixPaint(
+      p.skin,
+      ill ? 0x581e21 : 0x7e3a31,
+      ill ? 0.72 : 0.466 + 0.129 * (1 - p.jaw),
+    );
     for (const side of [1, -1]) {
       const high = side > 0;
       const line = (u: number, v: number) => {
         const t = 2 * u - 1,
           at = abs(t);
         const x = w * t + v * t * 3.84;
-        const border = high ? 5.88 + 1.57 * bell((at - 0.26) / 0.17) : 6.82 - 2.39 * at * at;
+        const border = high
+          ? 5.88 + (1 - ill) * 0.911 + (1.57 + 0.53 * (1 - ill)) * bell((at - 0.26) / 0.17)
+          : 6.82 + (1 - ill) * 1.07 - 2.39 * at * at;
         const y = edge(u, side) + side * v * (1.62 + p.lip * border * rim(u) * 1.32);
         return [x, y];
       };
@@ -756,7 +804,9 @@ export class Skull {
         (u, v) => {
           const [x, y] = line(u, v);
           const t = abs(2 * u - 1);
-          const fade = ease((v - 0.313) * 1.91) + 0.53 * ease((t - 0.61) * 2.61);
+          const fade =
+            ease((v - (ill ? 0.313 : 0.427)) * (ill ? 1.91 : 2.1)) +
+            0.421 * ease((t - 0.693) * 3.46);
           const pink = mixPaint(shade, 0xbf7160, (high ? 0.025 : 0.137) * (1 - ill));
           const c = mixPaint(pink, this.complexion(x, y), clamp(fade));
           const crimp = (0.54 + 0.46 * abs(sin(u * 114 + 1.73 * v))) * sin(u * 219 - 1.77 * v);
@@ -779,7 +829,10 @@ export class Skull {
           const t = abs(2 * u - 1);
           const taper = pow(rim(u), 0.91) * (1 - 0.21 * t);
           const pad =
-            (high ? 2.03 : 2.54) * bell((v - (high ? 0.213 : 0.317)) / (high ? 0.31 : 0.334));
+            (high ? 2.03 : 2.54) * bell((v - (high ? 0.213 : 0.317)) / (high ? 0.31 : 0.334)) +
+            (1 - ill) *
+              bell((v - 0.341) / 0.284) *
+              (high ? 0.74 * bell(t / 0.38) : 0.94 * bell((t - 0.27) / 0.23));
           const d =
             (high ? 0 : this.shape.lowerLip) * taper * bell((v - 0.27) / 0.25) +
             0.82 -
@@ -796,7 +849,7 @@ export class Skull {
         },
         { reverse: high },
       );
-      this.margin(lipStart, count, near ? 10 : 3, 0.184);
+      this.margin(lipStart, count, near ? 10 : 3, ill ? 0.184 : 0.384);
       if (near && (ill || this.rigged)) {
         const top = high ? 1 : 0;
         const widths = high
@@ -813,7 +866,7 @@ export class Skull {
                 : 0.112;
             const tooth = ill
               ? mixPaint(0xd4bc96, 0x7e5b43, this.rnd() * 0.53)
-              : mixPaint(0xd4bca4, 0x5f4342, 0.172 + 0.063 * j);
+              : mixPaint(0xba9681, 0x5f4342, 0.292 + 0.068 * j);
             if (!ill || this.rnd() > 0.13)
               f.surface(
                 (u, v) => [
@@ -844,7 +897,7 @@ export class Skull {
     const { f, p, near } = this;
     const skin = mixPaint(p.skin, 0x984438, p.infected ? 0.11 : 0.233);
     const x0 = this.section(92)[0] - 1.19;
-    const scale = 0.952 + 0.112 * p.age;
+    const scale = 0.89 + 0.099 * p.age + 0.049 * this.shape.alar;
     // Outer shell turns back toward the skull behind the helix. Carve
     // the concha, cymba and intertragic notch into the anterior surface.
     const concha = (v: number, u: number) => {
@@ -858,8 +911,30 @@ export class Skull {
       const cavity = bell((z + 4.21) / 8.22) * bell((y - 0.6) / 11.53);
       const lip = bell((u - 0.903) / 0.113);
       const lobe = bell((z + 3.1) / 7.7) * bell((y + 20) / 8.3);
+      // Continuous ridges rather than attached beads. The two arms of
+      // the antihelix fork above the depression behind the tragus.
+      const spot = (cy: number, cz: number, d: number, w: number) =>
+        bell((z - cz) / w) * bell((y - cy) / d);
+      const bridge = spot(12, 2.46 - 0.327 * y, 4.52, 10.83);
+      const ridge = spot(-0.6, 7.48 - 0.038 * y * y, 12.63, 3.48);
+      const fork = spot(13, 9.12 - 0.062 * y, 7.3, 2.35);
+      const bowl = spot(15.31, 2.6, 3.24, 6.73);
+      const tragus = spot(-1.61, -11.92 + 0.167 * y, 6.9, 4.3);
+      const notch = spot(-8.91, -6.87, 2.819, 3.7);
+      const anti = spot(-10.47, -1.9 - 0.2 * y, 5.28, 5.66);
+      const canal = spot(-2.79, -5.16, 5.14, 4.47);
+      const relief =
+        3.26 * bridge +
+        3.89 * ridge +
+        3.19 * fork -
+        1.92 * bowl +
+        4.16 * tragus -
+        1.794 * notch +
+        2.47 * anti -
+        2.36 * canal;
       const x =
-        10.2 +
+        9.7 +
+        relief +
         2.5 * h +
         0.353 * z -
         5.9 * cavity +
@@ -873,11 +948,19 @@ export class Skull {
           90.51 + y * scale,
           10.6 + scale * (z + 0.217 * y - 0.23 * x),
         ] as V,
-        tone: 0.91 - 0.39 * cavity - 0.134 * bell((u - 0.765) / 0.14) + 0.121 * lip,
+        tone:
+          0.893 -
+          0.311 * cavity -
+          0.38 * canal -
+          0.19 * notch -
+          0.182 * bowl +
+          0.038 * relief -
+          0.188 * bell((u - 0.727) / 0.121) +
+          0.078 * lip,
       };
     };
-    const rows = near ? 10 : 4,
-      cols = near ? 22 : 10;
+    const rows = near ? 14 : 4,
+      cols = near ? 30 : 10;
     const shell = f.surface(
       (u, v) => [tint(skin, concha(u, 0.017 + v * 0.983).tone), this.surface],
       cols,
@@ -906,47 +989,6 @@ export class Skull {
       Array.from({ length: cols }, (_, i) => f.get(inset + (near ? 5 : 2) * cols + i)),
       [-s, 0, 0],
     );
-    if (!near) return;
-    const rel = (x: number, y: number, z: number): V => [
-      s * (x0 + x * scale),
-      90.51 + y * scale,
-      10.6 + scale * (z + 0.217 * y - 0.23 * x),
-    ];
-    const line = (cp: V[], w: number) => {
-      const path = samplePath(
-        cp.map(([x, y, z]) => rel(x, y, z)),
-        3,
-      );
-      f.tube(
-        [tint(skin, 1.04), this.surface],
-        path,
-        path.map((_, i) => w * (0.107 + 0.89 * rim(i / (path.length - 1)))),
-        6,
-      );
-    };
-    line(
-      [
-        [5, 14, -12],
-        [8.1, 15, -8],
-        [10.7, 12, 1],
-        [13.7, 7, 8],
-        [13.13, -3, 8],
-        [10.38, -11, 5],
-        [6.88, -18, -1],
-      ],
-      2.17,
-    );
-    line(
-      [
-        [13.24, 6, 6],
-        [14.25, 13, 9],
-        [11.52, 19, 10],
-      ],
-      1.74,
-    );
-    f.oval([tint(skin, 0.59), this.surface], rel(5, -3, -4), [1.91, 5.86, 4.63], 8, 5);
-    f.oval([skin, this.surface], rel(6.54, -3, -10.44), [3.72, 7.49, 5.62], 11, 6);
-    f.oval([skin, this.surface], rel(9.49, -11, 0.44), [3.72, 5.67, 6.17], 9, 5);
   }
   make(shut = false) {
     this.skin();

@@ -2,6 +2,7 @@ import { screen } from './hoarding';
 import { stageLight } from './limelight';
 import { venueFloor, venueCeiling } from './venue-surfaces';
 import { sources, localRadiance } from './ignition';
+import { B } from './skeleton';
 import { M } from './forge';
 import { pile, carpet } from './picturehouse';
 import { projectedCloud } from './sky';
@@ -55,6 +56,18 @@ const brdf = /* glsl */ `
     return nl*((1.0-f)*base+min(D*vis,130.0)*f);
   }
   vec3 beamLight(vec3 n,vec3 eye,vec3 light,vec3 albedo,vec3 specular,float rough){
+    #ifdef MATERIAL_ACTOR
+    // A nearby lamp and the eye are nearly coaxial. A roughness floor
+    // big enough for street furniture covers the whole iris with white.
+    // Keep one small pin light over the independently moving pupil.
+    if(vSurface==${M.cornea}.||vSurface==${M.clouded}.){
+      vec2 pt=vBind.xy*1000.;
+      float cover=1.-smoothstep(.65,.99,vBind.z);
+      float pin=exp(-sqr(length(pt-vec2(-1.16,1.25))/.704));
+      float ndl=sat(dot(n,light));
+      return ndl*(.312*albedo+.44*pin*cover);
+    }
+    #endif
     vec3 reflected=directLight(n,eye,light,albedo,specular,max(.46,rough));
     // The optical return from the glass beads peaks at the lamp, then
     // falls off quickly across a squad. Distant tape still catches light.
@@ -440,6 +453,11 @@ ${foliage ? plantMask : ''}
     ${foliage ? plantFinish : wear}
 
     vec3 specular=mix(vec3(.04),base,metal);
+    #ifdef MATERIAL_ACTOR
+    // Healthy skin has much less specular return than the wet tissue
+    // around it. The stronger broad lobe below used to flatten the nose.
+    if(tag==${M.skin}.||tag==${M.scar}.)specular=vec3(.025,.023,.022);
+    #endif
     vec3 albedo=base*(1.-metal);
     ${foliage ? 'if(vSurface>=64.)specular=vec3(.016);' : ''} 
     #ifdef WOODLAND
@@ -582,6 +600,18 @@ ${foliage ? plantMask : ''}
         torch+=flashlight(uMateTorch[i].xyz,uMateDir[i],delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
       }
     }
+    #ifdef MATERIAL_ACTOR
+    // Match the bright central spot to local head exposure, including
+    // multiple player lights. Leave distant cues and reflective tape alone.
+    if(vWear.y==${B.head}. && scatterSkin>0.){
+      float hot=value(torch);
+      float gain=.784-.328*smoothstep(.047,.82,hot);
+      gain*=1./(1.+.31*hot);
+      torch*=mix(gain,1.,.46*float(tag==${M.infected}.))*mix(.65,1.,ao);
+    }else if(tag==${M.hair}.||tag==${M.lock}.||tag==${M.tooth}.){
+      torch*=.64;
+    }
+    #endif
     c+=torch*vec3(.98,.97,.86)*mix(uTorchK,max(uTorchK,.9),shadeArea);
     ${localRadiance}
     c=printFilm(c*uGrade);
