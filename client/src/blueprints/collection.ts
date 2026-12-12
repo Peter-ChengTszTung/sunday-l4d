@@ -33,9 +33,12 @@ import { marina, rentals, boatRide } from './watercraft';
 import { rows, banks, corn, cornBag } from './seating';
 import { projection, proscenium } from './cinema';
 import { concourse, seats, chairs } from './concourse';
+import { switchers, locomotive } from './hillline';
+import { carriage, panelWall } from './guardcar';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    locomotive(p) ||
     projection(p) ||
     banks(p) ||
     marina(p) ||
@@ -79,6 +82,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(carriage, 0x9b3233, 19, 1.734, -0.57, 0.13),
+  view(panelWall, 0x576755, 5.4, 1.452, 0.364, 0.052),
+  ...switchers.map((b, i) =>
+    view(b, [0x9b3233, 0xa31123, 0xb48835, 0x586246][i], 16, 1.697, 0.98, 0.138),
+  ),
   ...[...chairs, ...seats].map((b, i) =>
     view(
       b,

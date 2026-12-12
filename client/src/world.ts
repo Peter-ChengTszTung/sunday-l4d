@@ -727,6 +727,7 @@ export function buildWorld(L: Level): World {
       batchFor(((sh.x0 + sh.x1 + 1) / 2) * T, ((sh.z0 + sh.z1 + 1) / 2) * T),
       sh,
       (x, z) => x >= 0 && z >= 0 && x < W && z < H && closedS.wall[sh.lv * WH + z * W + x] === 1,
+      stock,
       lookKit,
     );
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
@@ -1683,6 +1684,7 @@ export function buildWorld(L: Level): World {
         // The curved screen and its translated title card belong to
         // the stage below it. Suppress the original flat sign here.
         if (text === movie && def.id === 'ch2') break;
+        if (text === 'MBR 4471' && def.id === 'ch3') break; // fixed to the frame in hillline.ts
         // A painted plate against a surface: `color` the lettering, `color2` the plate.
         const bg = d.color2 ?? 0x2b2540;
         b.add(

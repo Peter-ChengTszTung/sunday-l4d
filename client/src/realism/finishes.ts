@@ -265,6 +265,28 @@ export const finishes = /* glsl */ `
         slope+=vec2(.19,.68)*(fiber.ga-.5);
         strength=.57+1.05*bark;
         rough=.69+.19*bark;
+      }else if(tag==${M.rail}.||tag==${M.marine}.||tag==${M.bulk}.){
+        // Stoved enamel. Filament corrosion grows under a moist topcoat.
+        // Broader scabs expose the primer, then the dark core of each pit.
+        float ship=float(tag==${M.bulk}.);
+        float lampblack=1.-smoothstep(.22,1.67,ly);
+        float drip=texture2D(uWeather,plane*vec2(1.67,.083)+.018*grit.rg).r;
+        float bleed=clamp((runoff.g-.4)*1.27+(drip-.48)*1.94,0.,1.)*upright;
+        float wake=.26*scum+.16*grit.a+.13*patina.a+.23*runoff.r+.22*grit.b;
+        float pits=wake+.024*bleed+.12*grime+.081*lampblack+.019*patina.b+.034*ship;
+        float scale=smoothstep(.648,.679,pits);
+        float exposed=smoothstep(.695,.731,pits+.03*(fine.a-.5));
+        float haze=smoothstep(.555,.648,pits)*.65+bleed*.41;
+        float edge=scale*(1.-exposed);
+        vec3 ferrous=mix(vec3(.23,.167,.125),vec3(.54,.254,.116),grit.a);
+        dye=mix(dye*(1.+.46*age),ferrous*.893,clamp(haze*.714,0.,.811));
+        dye=mix(mix(dye,ferrous,scale),vec3(.197,.173,.158)*(.547+grit.b),exposed);
+        dye*=1.-.168*lampblack-.207*bleed;
+        slope+=(grit.gr-.51)*(.57+edge);
+        metal=.218+.51*exposed;
+        rough=.306+.206*haze+.276*scale+.075*grit.a-.114*exposed;
+        strength=.143+.336*haze+scale*1.24;
+        coat=max(0.,.802-.32*haze-scale);
       }else if(tag==${M.rust}.||tag==${M.stone}.){
         dye*=1.+.71*age-.18*crack;
         if(tag==${M.rust}.){

@@ -70,6 +70,9 @@ export const M = {
   sheet: 85,
   trunk: 86,
   sawn: 87,
+  rail: 88, // tinted maintenance enamel
+  marine: 89, // fixed paint, same weathering
+  bulk: 90, // exposed to salt spray and dock abrasion
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

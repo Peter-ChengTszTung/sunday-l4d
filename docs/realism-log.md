@@ -306,3 +306,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the remaining benches with slatted, cast and tubular designs, pews with hymn racks, a hospital transit chair, changing room benches and upholstered high backs. Modelled the drivers’ triple-underlined notice in both languages. Kept one notice after the first comparison showed four identical messages and gave the remaining seats different signs of use.
 - Inspected chairs-1 and hall-1/2, including the wheelchair at the sky bridge, and hall-zh. Corrected wall-side review cameras at the bus stop and the pier. Typecheck, 457-model audit and translation checks passed. The bus interior is too dark and parts of the pier store are still generic.
 
+
+## 08:40 UTC · Mallow Bay Rail
+
+- Rebuilt all five locomotives as varnished sheet metal, fitted end plates and bent grab rails, lowered polished wheels onto the 1.44 m track centres and added sprung bogies, access doors, vents, hoses, brass crests and cab windows. The cherry No. 9 points into the fallen pine at the station. MBR 4471 now carries its own board. Added peeling enamel and rust runoff for rail and marine stock.
+- Kept the unusual walkable 12 × 8 m room behind Bertha’s hood at the dock. Built a Guard conversion with the story signage, both original openings, radiator shutters, the front connection and a fitted interior bank of twelve instruments. It remains wider than the mountain locomotive because of the gameplay footprint.
+- Reviewed train-1/2, rail-0/1/2 and wide-0, including the cab interior and both flanks. Corrected four folded cable faces and reduced the carriage at distance to 8,448 triangles. Rail-2 sampled 59.68–60.18 fps at 1440 × 810, 5.4–7.1 ms GPU across fifteen views. Typecheck, 463 procedural entries and chapter 3 depth ordering passed.
+

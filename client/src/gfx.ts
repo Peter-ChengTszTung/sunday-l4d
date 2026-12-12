@@ -262,7 +262,7 @@ const toonVS = (
     vLot=fract(aI3.xz*vec2(.2381,.7761));
     vModelView=transpose(nmat)*(view_position-aI3.xyz)-p;
     float slot=floor(aColor.a*255.+.5);
-    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.&&slot!=83.&&slot!=84.) vTint=vec3(1.);
+    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.&&slot!=83.&&slot!=84.&&slot!=88.&&slot!=90.) vTint=vec3(1.);
     // A rotor's swept circle fits inside the static shroud and grid.
     // The depth passes use this same source and clock.
     if(slot==81.||slot==82.) {

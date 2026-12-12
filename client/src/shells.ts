@@ -10,6 +10,10 @@ import { hash2 } from '../../shared/level';
 import { box, cylinder, sphere, trs } from './geo';
 import type { Batch } from './gfx';
 import type { Shell } from './areas';
+import type { Stock } from './realism/stock';
+import { surfaceModel } from './blueprints/surfaces';
+import { trainRed } from './blueprints/hillline';
+import { carriage, panelWall } from './blueprints/guardcar';
 
 /** What a shell may ask of world.ts besides its batch (proplooks.ts `LookKit` fits): lettered plates, flashing lamps. */
 export interface ShellKit {
@@ -253,12 +257,12 @@ const sides = (F: Frame): [Face, number][] => [
  * shut). Panels are left off wherever the block has an opening (a door, the ignition niche), which gets a dark
  * surround instead. Without `kit` the shell has no lettering and no flashing lamps.
  */
-export function drawShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
+export function drawShell(b: Batch, sh: Shell, solid: Solid, stock: Stock, kit?: ShellKit): void {
   switch (sh.kind) {
     case 'bus':
       return busShell(b, sh, solid, kit);
     case 'loco':
-      return locoShell(b, sh, solid, kit);
+      return locoShell(stock, sh, kit);
     case 'trailer':
       return trailerShell(b, sh, solid, kit);
     case 'crane':
@@ -496,139 +500,30 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
 }
 
 // ------------------------------------------------------------------------------------------------ locomotive cab
-/**
- * Bertha's body behind her hood (a prop, proplooks.ts 'loco', whose heights these are): cream over cherry (`color` over
- * `color2`) with the gold waist line, on a dark frame with two three-wheel bogies a side. Only its rear third is the
- * cab: a side window each side there, and windows across both ends. The rest is engine room: louvred panels, access
- * doors and a handrail. A rounded roof overhangs all round, with a pair of horns over the front. The long side with
- * the door carries the Guard's padlock and stencil; the other her name and number.
- */
-function locoShell(b: Batch, sh: Shell, solid: Solid, kit?: ShellKit): void {
-  const F = frameOf(b, sh, solid),
-    { LEN, WID, H, at, faces, runs, panel, disc, surround } = F;
-  if (H < 2.6) return;
-  const cream = sh.color,
-    cherry = sh.color2 ?? 0xc8324b,
-    gold = 0xffd43b,
-    FRAME = 0x3a3554,
-    wt = Math.min(2.95, H - 0.4), // the windows' top
-    cabX = -LEN / 2 + 1.7, // the side window's middle, along the body (+ is the front)
-    engX = -LEN / 2 + 3.0; // where the engine room starts
-  const body = (f: Face, u0: number, u1: number) => {
-    const half = (f.n * T) / 2,
-      a = u0 <= -half + 1e-3 ? u0 - 0.03 : u0,
-      c = u1 >= half - 1e-3 ? u1 + 0.03 : u1;
-    panel(f, DK, a, c, 0, 0.5, 0.03);
-    panel(f, FRAME, a, c, 0.42, 0.62, 0.09, 0.07, 'box');
-    panel(f, cherry, a, c, 0.62, 1.5, 0.03);
-    panel(f, gold, a, c, 1.5, 1.58, 0.04);
-  };
-  /** A cab window from u0 to u1 in its dark frame. */
-  const pane = (f: Face, u0: number, u1: number, glass = GLASS) => {
-    if (u1 - u0 < 0.5) return;
-    panel(f, DK, u0 - 0.06, u1 + 0.06, 1.84, wt + 0.06, 0.03);
-    panel(f, glass, u0, u1, 1.9, wt, 0.04);
-  };
-  for (const [f, s] of sides(F)) {
-    const walls = runs(f, true),
-      gaps = runs(f, false),
-      named = !gaps.length;
-    for (const [u0, u1] of walls) {
-      body(f, u0, u1);
-      // (Along the body: this run from xa to xb, + the front.)
-      const xa = Math.min(s * u0, s * u1),
-        xb = Math.max(s * u0, s * u1);
-      // The cab's side window (lit on the door's side: somebody left the cab lamp on).
-      if (xa <= cabX - 0.8 && xb >= cabX + 0.8)
-        pane(f, s * cabX - 0.7, s * cabX + 0.7, named ? GLASS : 0xffe9b0);
-      // The engine room: a louvred panel and an access door to every 2 m, under a handrail on stubs.
-      const ea = Math.max(xa, engX),
-        n = Math.floor((xb - ea - 0.2) / 2);
-      if (n < 1) continue;
-      const pad = (xb - ea - n * 2) / 2;
-      for (let i = 0; i < n; i++) {
-        const m = s * (ea + pad + i * 2 + 1);
-        panel(f, 0x54506e, m - 0.62, m + 0.62, 2.0, 2.66, 0.045, 0.03, 'box');
-        for (let j = 0; j < 4; j++)
-          panel(f, DK, m - 0.55, m + 0.55, 2.07 + j * 0.15, 2.12 + j * 0.15, 0.055, 0.02);
-        if (!named) panel(f, tone(cherry, 0.8), m - 0.62, m + 0.62, 0.72, 1.4, 0.04, 0.02, 'box');
-        panel(f, tone(cream, 0.8), m + 0.97, m + 1.0, 1.6, H - 0.2, 0.035, 0.01);
-      }
-      const ra = s * (ea + pad + 0.15),
-        rb = s * (xb - pad - 0.15);
-      F.bar(f, STEEL, ra, 1.74, rb, 1.74, 0.05, 0.17, 0.05);
-      for (let i = 0; i <= n; i++) {
-        const u = ra + ((rb - ra) * i) / n;
-        panel(f, STEEL, u - 0.025, u + 0.025, 1.715, 1.765, 0.14, 0.14);
-      }
-    }
-    for (const [u0, u1] of gaps) {
-      surround(f, u0, u1, H, true);
-      // The Guard's padlock on the jamb, and their stencil on the wall beside the door (toward the back).
-      const j = s > 0 ? u0 : u1; // the jamb on the door's rear side
-      panel(f, 0xc9a04a, j - 0.15, j + 0.15, 1.02, 1.37, 0.2, 0.12, 'box');
-      b.add(
-        cyl,
-        GREY,
-        F.on(f, j, 1.44, 0.14).mul(trs(0, 0, 0, Math.PI / 2, 0, 0, 0.1, 0.04, 0.1)),
-        'none',
-      );
-      const m = j - s * 1.25;
-      if (Math.abs(m) < (f.n * T) / 2 - 0.95) {
-        panel(f, 0x5a6b3a, m - 0.92, m + 0.92, 0.66, 1.46, 0.05, 0.02, 'box');
-        kit?.sign('REQUISITIONED', F.on(f, m, 1.25, 0.056), 1.76, 0.36, 0xfff1c9, 0x5a6b3a);
-        kit?.sign('MALLOW BAY GUARD', F.on(f, m, 0.87, 0.056), 1.76, 0.36, 0xfff1c9, 0x5a6b3a);
-      }
-    }
-    if (named && walls.length) {
-      // Her number on a brass plate under the cab window, and her name along the engine room.
-      if (sh.route) {
-        panel(f, 0xc9a04a, s * cabX - 0.5, s * cabX + 0.5, 0.72, 1.42, 0.06, 0.03, 'box');
-        kit?.sign(sh.route, F.on(f, s * cabX, 1.07, 0.066), 0.9, 0.6, DK, 0xc9a04a);
-      }
-      if (sh.text) kit?.sign(sh.text, F.on(f, s * 1.2, 1.06, 0.036), 3.4, 0.66, cream, cherry);
-    }
-    // Two bogies a side, three small wheels each, as under the hood.
-    for (const g of [-1, 1])
-      for (const k of [-1, 0, 1]) {
-        const u = s * (g * LEN * 0.27 + k * 0.85);
-        if (!F.wallAt(...f.P(u, -T / 2))) continue;
-        disc(f, FRAME, u, 0.38, 0.38, 0.24, 0.2, 'smooth');
-        disc(f, STEEL, u, 0.38, 0.2, 0.26, 0.03);
-      }
-  }
-  // The ends: cab windows across the back (round the gangway), and a pane either side of the hood at the front.
-  for (const f of [faces.front, faces.back]) {
-    for (const [u0, u1] of runs(f, true)) {
-      body(f, u0, u1);
-      if (f === faces.back) pane(f, u0 + 0.4, u1 - 0.4);
-    }
-    for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, Math.min(2.6, H - 0.2), true);
-  }
-  if (WID / 2 - 2 >= 1.4)
-    for (const s of [-1, 1]) {
-      const u = (s * (WID / 2 + 2.1)) / 2; // between the hood's side and the corner
-      pane(faces.front, u - 0.6, u + 0.6);
-    }
-  // The roof: a slab overhanging all round, its long edges rounded, and the horns.
-  const roof = 0x8a2a3c;
-  b.add(cube, roof, at(trs(0, H + 0.2, 0, 0, 0, 0, LEN + 0.6, 0.4, WID + 0.2)), 'box', 0.04);
-  for (const s of [-1, 1])
-    b.add(
-      cyl,
-      roof,
-      at(trs(0, H + 0.2, s * (WID / 2 + 0.1), 0, 0, Math.PI / 2, 0.2, LEN + 0.6, 0.2)),
-      'smooth',
-      0.04,
-    );
-  for (const s of [-1, 1])
-    b.add(
-      horn,
-      0xfff1c9,
-      at(trs(LEN / 2 + 0.1, H + 0.55, s * 0.28, 0, 0, -Math.PI / 2, 0.14, 0.5, 0.14)),
-      'smooth',
-      0.02,
-    );
+/** Exterior and cab controls complete the hood in hillline.ts. The stock is
+ * centred on Bertha's walkable shell. Both original openings are clear. */
+function locoShell(stock: Stock, sh: Shell, kit?: ShellKit) {
+  const x = (sh.x0 + sh.x1 + 1) * T * 0.5,
+    z = (sh.z0 + sh.z1 + 1) * T * 0.5,
+    y = sh.lv * STOREY;
+  stock.place(surfaceModel(carriage), trs(x, y, z), trainRed);
+  stock.place(surfaceModel(panelWall), trs(x - 4, y, z, 0, Math.PI * 0.5), trainRed);
+  kit?.sign(
+    'REQUISITIONED',
+    trs(x + 3.731, y + 1.685, z + 4.147),
+    2.408,
+    0.238,
+    0xe7e1ca,
+    0x3f483b,
+  );
+  kit?.sign(
+    'MALLOW BAY GUARD',
+    trs(x + 3.731, y + 1.387, z + 4.147),
+    2.408,
+    0.244,
+    0xe7e1ca,
+    0x3f483b,
+  );
 }
 
 // ------------------------------------------------------------------------------------------------ box trailer
