@@ -14,8 +14,9 @@ import {
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
+import { rankIndices } from './realism/ranks';
 import { encode, type Segment } from './realism/skeleton';
-import { Forge, tau } from './realism/forge';
+import { Forge, tau, traceGrids, type Topology } from './realism/forge';
 import type { Collapse } from './realism/collapse';
 import { Movement } from './realism/movement';
 import { signature } from './realism/signatures';
@@ -114,14 +115,39 @@ const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.14, 1
 
 const cache = new Map<string, pc.Mesh>();
 /** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
-function cachedChibi(key: string, build: () => Segment[], aabb = POSE_AABB): pc.Mesh {
+function cachedChibi(
+  key: string,
+  build: () => Segment[],
+  aabb = POSE_AABB,
+  ranks = false,
+): pc.Mesh {
   let m = cache.get(key);
   if (!m) {
-    const parts = build();
+    const trace: Topology | undefined = ranks ? new WeakMap() : undefined;
+    const parts = trace ? traceGrids(trace, build) : build();
     const { ids, skin } = encode(parts);
-    m = toMesh(device, mergeGeo(parts.map(([g]) => g)), true, ids, skin);
+    const combined = mergeGeo(parts.map(([g]) => g));
+    m = toMesh(device, combined, true, ids, skin);
     m.aabb = aabb;
     cache.set(key, m);
+    if (trace) {
+      // Both views are pinned together for the lifetime of the model
+      // cache. Only an index buffer and draw range are additional.
+      const indices = rankIndices(parts, trace, combined.idx, ids.length);
+      const rank = new pc.Mesh(device);
+      rank.vertexBuffer = m.vertexBuffer;
+      rank.indexBuffer[0] = new pc.IndexBuffer(
+        device,
+        indices.BYTES_PER_ELEMENT === 2 ? pc.INDEXFORMAT_UINT16 : pc.INDEXFORMAT_UINT32,
+        indices.length,
+        pc.BUFFER_STATIC,
+        indices.buffer,
+      );
+      rank.primitive[0] = { ...m.primitive[0], count: indices.length };
+      rank.aabb = aabb;
+      rank.incRefCount();
+      cache.set(key + '|rank', rank);
+    }
   }
   return m;
 }
@@ -315,6 +341,7 @@ export class Chibi implements HordeItem {
   readonly mesh: pc.Mesh;
   /** The coarse mesh the horde draws it with when far off (null: always `mesh`). */
   readonly far: pc.Mesh | null;
+  readonly middle: pc.Mesh | null;
   /** Where the ring shadow lies (a transform only when the horde draws it). */
   private readonly shadowWidth: number;
   readonly shadowNode: pc.GraphNode;
@@ -361,7 +388,9 @@ export class Chibi implements HordeItem {
       farOnly && !boss ? `${k}|far` : k,
       build,
       boss === 'snorer' ? SNORER_AABB : boss ? BOSS_AABB : POSE_AABB,
+      !farOnly && z === 'walker',
     );
+    this.middle = z === 'walker' && !farOnly ? (cache.get(k + '|rank') ?? null) : null;
     this.bodyBaseY = rig?.bodyY ?? 0;
     this.headBaseY = rig?.headY ?? 0;
     this.headS = rig?.headS ?? 1;

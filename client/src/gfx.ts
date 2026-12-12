@@ -85,6 +85,7 @@ export const rgb = (c: number): [number, number, number] => [
  *   GOO_INK 220 <    the ink hull of a goo glob                                       outlineMat
  *   CHAR   210  <    survivors, and zombies drawn one by one                          toonPartsMat
  *   CHAR_INK 200 <   their ink hulls                                                  outlinePartsMat
+ *   HORDE_DEPTH 191 < near and middle crowd occlusion, no colour writes               hordeSurface
  *   HORDE  190  <    the instanced horde                                              hordeToonMat
  *   HORDE_INK 180 <  its ink hulls                                                    hordeInkMat
  *   FLOOR  170  <    ground and upper floors (the anisotropic texture)                toonTexMat
@@ -129,6 +130,7 @@ export const DRAW = {
   GOO_INK: 220,
   CHAR: 210,
   CHAR_INK: 200,
+  HORDE_DEPTH: 191,
   HORDE: 190,
   HORDE_INK: 180,
   FLOOR: 170,
@@ -647,10 +649,30 @@ const HORDE_ATTR = {
   aN1: pc.SEMANTIC_ATTR9,
   aN2: pc.SEMANTIC_ATTR10,
 };
+const hordeVS = 'invariant gl_Position;\n' + toonVS(false, true, false, false, true);
+// Position math is invariant across the colour and depth programs. A
+// depth-only draw rejects hidden fragments before skin, wound, cloth,
+// weather, light and shadow evaluation in the expensive material.
+export const hordeSurface = new pc.ShaderMaterial({
+  uniqueName: 'HordeDepth',
+  attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
+  vertexGLSL: hordeVS,
+  fragmentGLSL: 'void main(void){gl_FragColor=vec4(0.);}',
+});
+hordeSurface.redWrite =
+  hordeSurface.greenWrite =
+  hordeSurface.blueWrite =
+  hordeSurface.alphaWrite =
+    false;
+// Bias the preliminary surface away by two depth units. The colour
+// pass keeps strict LESS, including ties with a wall or a teammate.
+hordeSurface.depthBias = 2;
+drawAs(DRAW.HORDE_DEPTH, hordeSurface);
+hordeSurface.update();
 export const hordeToonMat = new pc.ShaderMaterial({
   uniqueName: 'ToonHorde',
   attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
-  vertexGLSL: toonVS(false, true, false, false, true),
+  vertexGLSL: hordeVS,
   fragmentGLSL: toonFS(false, false, false, true),
 });
 hordeToonMat.setParameter('uTint', [1, 1, 1]);
@@ -1240,7 +1262,7 @@ export function prewarmShaders(): void {
     toonPartsMat,
     outlinePartsMat,
     hordeToonMat,
-    hordeInkMat,
+    hordeSurface,
     toonTexMat,
     flatMat,
     inkLineMat,

@@ -90,7 +90,7 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
             emit('interior',+(min<.227));
           }
           emit('population',g.zeds.size);emit('bodies',g.horde?.bodies||0);
-          emit('far',g.horde?.far||0);emit('hordeTris',g.horde?.tris);
+          emit('far',g.horde?.far||0);emit('middle',g.horde?.middle||0);emit('hordeTris',g.horde?.tris);
           emit('casterTris',g.horde?.casters??g.horde?.tris);
           emit('shadowRings',g.horde?.shadows);emit('voices',s.audio?.voices);
           if(gpu&&gpu.renderVersion!==previous && Number.isFinite(gpu.frameTime)){
@@ -150,6 +150,7 @@ export async function benchmark(
   chapter: number,
   mode: string,
   query: string,
+  study = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -230,6 +231,25 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
+    if (study) {
+      // Same camera and articulated poses for each mesh budget. The room
+      // continues to send snapshots, but hold the local animation clock.
+      await p.call('q.frozen=true;');
+      for (const [name, scale, near] of [
+        ['steady', 1, 1],
+        ['single', 1, 1],
+        ['repeat', 1, 1],
+        ['middle', 1000, 0],
+        ['distance', 0],
+        ['full', 1000],
+        ['limited', 0.43],
+      ] as const) {
+        await p.call(
+          `g.hordeView().lodScale=${scale};g.hordeView().nearScale=${near ?? 1};g.hordeView().prepass=${name !== 'single'};`,
+        );
+        await log(await sample(p, name, 88, 16));
+      }
+    }
   }
   const final = await memory();
   return { startup, initial, final, samples };

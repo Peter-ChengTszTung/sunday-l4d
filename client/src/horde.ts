@@ -22,6 +22,7 @@ import {
   CAST,
   rgb,
   pixelAngle,
+  hordeSurface,
   hordeToonMat,
   makeUnlitInst,
   HORDE_FORMAT,
@@ -41,6 +42,7 @@ export interface HordeItem {
   readonly mesh: pc.Mesh;
   /** The look's coarse mesh for far off (same parts, same box), or null to always draw `mesh`. */
   readonly far: pc.Mesh | null;
+  readonly middle?: pc.Mesh | null;
   /** World transform of the body (tilt, squash and all) and of the shadow ring. */
   readonly root: pc.GraphNode;
   readonly shadowNode: pc.GraphNode;
@@ -52,7 +54,7 @@ export interface HordeItem {
   drawn: boolean;
   /** Its place in its look's list (-1: not in the horde). */
   hordeAt: number;
-  /** Set by `flush`: 1 while drawn with `far` (kept between frames for the hysteresis). */
+  /** Set by `flush`: 0 for near, 1 for middle and 2 for far (kept between frames for the hysteresis). */
   lod: number;
 }
 
@@ -62,6 +64,7 @@ interface Draws {
   vb: pc.VertexBuffer;
   data: Float32Array;
   colour: pc.MeshInstance;
+  pre?: pc.MeshInstance;
   depth: pc.MeshInstance;
   tris: number;
   castTris: number;
@@ -69,6 +72,7 @@ interface Draws {
 interface Look {
   list: HordeItem[];
   near: Draws;
+  middle: Draws | null;
   far: Draws | null;
 }
 
@@ -76,6 +80,7 @@ const POSE_FLOATS = POSE_TEXELS * 4;
 const SHADOW_TINT = rgb(0x0a0614);
 /** A zombie is drawn with its far mesh once a pixel covers this much (m) where it stands; back with the near one under LOD_BACK of that. */
 const LOD_PX = 0.012,
+  MIDDLE_PX = 0.00452,
   LOD_BACK = 0.8;
 /** `?lod=off`: always the full mesh (to compare). */
 const LOD_ON =
@@ -130,13 +135,25 @@ export class Horde {
   private shadowData = new Float32Array(0);
   private readonly shadowDraw: pc.MeshInstance;
   private readonly nearOrder = new Order();
+  private readonly middleOrder = new Order();
   private readonly farOrder = new Order();
   /** Visible bodies and rings. Triangle counts are per colour pass and per shadow pass. */
-  readonly stats = { bodies: 0, far: 0, shadows: 0, draws: 0, tris: 0, casters: 0 };
+  readonly stats = {
+    bodies: 0,
+    far: 0,
+    middle: 0,
+    shadows: 0,
+    draws: 0,
+    pre: 0,
+    tris: 0,
+    casters: 0,
+  };
   /** Draw far-off zombies with their coarse mesh (`?lod=off`: never). */
   lod = LOD_ON;
   /** Debug: scales the switch distance (0: the far mesh at any distance, to look at it up close). */
   lodScale = 1;
+  nearScale = 1;
+  prepass = true;
 
   /** `shadowMesh`: the ring every zombie stands on, `shadowAlpha` its opacity. */
   constructor(
@@ -163,9 +180,9 @@ export class Horde {
     // Shadow texels are centimetres wide. The articulated distance mesh
     // has the same joints, contact and outline but avoids projecting
     // eyelashes, teeth and clothing seams into every depth map.
-    const attach = (geometry: pc.Mesh, layers: number[]) => {
+    const attach = (geometry: pc.Mesh, layers: number[], material = hordeToonMat) => {
       const ent = new pc.Entity('horde');
-      const mi = draw(geometry, hordeToonMat);
+      const mi = draw(geometry, material);
       ent.addComponent('render', {
         meshInstances: [mi],
         castShadows: false,
@@ -181,6 +198,7 @@ export class Horde {
       vb: null as unknown as pc.VertexBuffer,
       data: new Float32Array(0),
       colour,
+      pre: mesh !== shadow ? attach(mesh, [WORLD], hordeSurface) : undefined,
       depth: mesh === shadow ? colour : attach(shadow, [CAST]),
       tris: trisOf(mesh),
       castTris: trisOf(shadow),
@@ -194,8 +212,9 @@ export class Horde {
     let L = this.looks.get(it.mesh);
     if (!L) {
       const near = this.draws(it.mesh, it.far ?? it.mesh),
+        middle = it.middle && it.far ? this.draws(it.middle, it.far) : null,
         far = it.far ? this.draws(it.far) : null;
-      L = { list: [], near, far };
+      L = { list: [], near, middle, far };
       this.looks.set(it.mesh, L);
     }
     it.hordeAt = L.list.length;
@@ -223,6 +242,10 @@ export class Horde {
     D.cap = cap;
     D.vb = new pc.VertexBuffer(device, HORDE_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
     D.data = new Float32Array(cap * HORDE_FLOATS);
+    if (D.pre) {
+      D.pre.setInstancing(D.vb);
+      D.pre.instancingCount = 0;
+    }
     D.colour.setInstancing(D.vb);
     if (D.depth !== D.colour) D.depth.setInstancing(D.vb);
     D.depth.instancingCount = D.colour.instancingCount = 0;
@@ -247,6 +270,7 @@ export class Horde {
       levels: [this.pose],
     });
     hordeToonMat.setParameter('uPose', this.poseTex);
+    hordeSurface.setParameter('uPose', this.poseTex);
 
     const old = this.shadowVb;
     this.shadowVb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
@@ -295,6 +319,10 @@ export class Horde {
       this.stats.tris += n * D.tris;
       this.stats.casters += n * D.castTris;
     }
+    if (D.pre) {
+      D.pre.instancingCount = this.prepass ? n : 0;
+      if (n && this.prepass) this.stats.pre++;
+    }
     D.depth.instancingCount = D.colour.instancingCount = n;
     return row;
   }
@@ -305,11 +333,14 @@ export class Horde {
    */
   flush(cam: pc.CameraComponent | null): void {
     const st = this.stats;
-    st.bodies = st.far = st.shadows = st.draws = st.tris = st.casters = 0;
+    st.bodies = st.far = st.middle = st.shadows = st.draws = st.pre = st.tris = st.casters = 0;
     if (!cam) {
       for (const L of this.looks.values()) {
         for (const it of L.list) it.drawn = false;
+        if (L.near.pre) L.near.pre.instancingCount = 0;
+        if (L.middle?.pre) L.middle.pre.instancingCount = 0;
         L.near.depth.instancingCount = L.near.colour.instancingCount = 0;
+        if (L.middle) L.middle.depth.instancingCount = L.middle.colour.instancingCount = 0;
         if (L.far) L.far.depth.instancingCount = L.far.colour.instancingCount = 0;
       }
       this.shadowDraw.instancingCount = 0;
@@ -330,7 +361,11 @@ export class Horde {
     // Squared distances (m²) past which a zombie goes to its far mesh, and under which it comes back.
     const farD = (this.lodScale * LOD_PX) / Math.max(pixelAngle(), 1e-6),
       far2 = this.lod ? farD * farD : Infinity,
-      back2 = far2 * LOD_BACK * LOD_BACK;
+      back2 = far2 * LOD_BACK * LOD_BACK,
+      middle2 = this.lod
+        ? Math.max(2.36, farD * (MIDDLE_PX / LOD_PX)) ** 2 * this.nearScale ** 2
+        : Infinity,
+      close2 = middle2 * LOD_BACK * LOD_BACK;
     const shadow = this.shadowData,
       ringBox = this.shadowMesh.aabb;
     let row = 0,
@@ -340,8 +375,9 @@ export class Horde {
         box = list.length ? list[0].mesh.aabb : null,
         hasFar = !!L.far;
       const nearO = this.nearOrder,
+        middleO = this.middleOrder,
         farO = this.farOrder;
-      nearO.n = farO.n = 0;
+      nearO.n = middleO.n = farO.n = 0;
       for (let i = 0; i < list.length; i++) {
         const it = list[i];
         if (!it.visible) {
@@ -366,10 +402,22 @@ export class Horde {
           dy = d[13] - cy,
           dz = d[14] - cz,
           d2 = dx * dx + dy * dy + dz * dz;
-        it.lod = hasFar && (it.lod ? d2 > back2 : d2 > far2) ? 1 : 0;
-        (it.lod ? farO : nearO).push(i, d2);
+        if (hasFar && (it.lod === 2 ? d2 > back2 : d2 > far2)) {
+          it.lod = 2;
+          farO.push(i, d2);
+        } else if (L.middle && (it.lod === 0 ? d2 > middle2 : d2 > close2)) {
+          it.lod = 1;
+          middleO.push(i, d2);
+        } else {
+          it.lod = 0;
+          nearO.push(i, d2);
+        }
       }
       row = this.write(L.near, list, nearO, row);
+      if (L.middle) {
+        st.middle += middleO.n;
+        row = this.write(L.middle, list, middleO, row);
+      }
       if (L.far) {
         st.far += farO.n;
         row = this.write(L.far, list, farO, row);
@@ -390,7 +438,9 @@ export class Horde {
     data: Float32Array;
     n: number;
     display: pc.MeshInstance;
+    pre?: pc.MeshInstance;
     caster: pc.MeshInstance;
+    rank: Draws | null;
     farData: Float32Array | null;
     farN: number;
     pose: Float32Array;
@@ -402,7 +452,9 @@ export class Horde {
           data: L.near.data,
           n: L.near.colour.instancingCount,
           display: L.near.colour,
+          pre: L.near.pre,
           caster: L.near.depth,
+          rank: L.middle,
           farData: L.far?.data ?? null,
           farN: L.far?.colour.instancingCount ?? 0,
           pose: this.pose,

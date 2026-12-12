@@ -126,7 +126,7 @@ try {
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
  `;
-  if (opt('bench')) {
+  if (opt('bench') || opt('profile')) {
     const { meter } = await import('./live-benchmark');
     await page.init(meter);
   }
@@ -135,7 +135,10 @@ try {
       ? ''
       : "try{localStorage.setItem('chibi.presentation','realistic')}catch{}\n";
   await page.init(settings + inspect);
-  if (opt('bench')) {
+  if (opt('profile')) {
+    const { profileStart } = await import('./profile-start');
+    await profileStart(page, url, Number(opt('profile')), dir, opt('query'));
+  } else if (opt('bench')) {
     const { benchmark } = await import('./live-benchmark');
     const data = await benchmark(
       page,
@@ -144,6 +147,7 @@ try {
       Number(opt('bench')),
       args.includes('--classic') ? 'classic' : 'realistic',
       opt('query'),
+      args.includes('--study'),
     );
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--quality')) {

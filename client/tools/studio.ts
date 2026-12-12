@@ -230,10 +230,13 @@ let actor: Chibi | null = null;
 function figure(key: string, look: ChibiLook) {
   models.set(key, () => {
     const item = new Chibi(look, false, !view.near);
+    if (query.has('middle') && item.middle) {
+      item.root.render!.meshInstances[0].mesh = item.middle;
+    }
     actor = item;
     item.phase = 0.711;
     used = item.mesh.vertexBuffer.numVertices;
-    nTris = item.mesh.primitive[0].count / 3;
+    nTris = item.root.render!.meshInstances[0].mesh!.primitive[0].count / 3;
     sample.addChild(item.group);
     item.group.setLocalEulerAngles(0, 180, 0);
     const pose = (query.get('action') || 'idle') as Pose;

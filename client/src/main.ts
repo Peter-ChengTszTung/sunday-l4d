@@ -4903,6 +4903,7 @@ if (DEBUG)
           : [],
       app,
       fx,
+      hordeView: zombieHorde,
       /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() {
         return zombieHorde()?.stats ?? null;
       },

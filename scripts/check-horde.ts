@@ -248,6 +248,7 @@ let compared = 0,
   hidden = 0,
   offscreen = 0,
   ringsSeen = 0,
+  middleBodies = 0,
   farBodies = 0;
 /** horde.ts LOD_PX. */
 const LOD_PX = 0.012;
@@ -327,9 +328,20 @@ for (let frame = 0; frame < 40; frame++) {
       const sh = shadowOf(tw.plain) as PC.Entity;
       if (tw.plain.visible && fr.containsAabb(sh.render!.meshInstances[0].aabb)) rings++;
     }
-    if (pk.n + pk.farN !== want.length) {
+    const middle = pk.rank?.colour.instancingCount ?? 0;
+    if (
+      pk.rank &&
+      (pk.rank.depth.instancingCount !== middle ||
+        pk.rank.depth.instancingData?.vertexBuffer !==
+          pk.rank.colour.instancingData?.vertexBuffer ||
+        pk.rank.colour.mesh !== list[0].inst.middle ||
+        pk.rank.colour.mesh?.vertexBuffer !== mesh.vertexBuffer ||
+        pk.rank.depth.mesh !== list[0].inst.far)
+    )
+      fail(`frame ${frame}: bad intermediate stream`);
+    if (pk.n + middle + pk.farN !== want.length) {
       fail(
-        `frame ${frame}: look draws ${pk.n} + ${pk.farN} far instances, expected ${want.length}`,
+        `frame ${frame}: look draws ${pk.n} + ${middle} middle + ${pk.farN} far instances, expected ${want.length}`,
       );
       continue;
     }
@@ -348,19 +360,45 @@ for (let frame = 0; frame < 40; frame++) {
       (mesh !== caster && (castLayer.includes(pk.display) || worldLayer.includes(pk.caster)))
     )
       fail(`frame ${frame}: depth and colour streams disagree`);
-    expectedDepth += ((pk.n + pk.farN) * caster.primitive[0].count) / 3;
+    expectedDepth += ((pk.n + middle + pk.farN) * caster.primitive[0].count) / 3;
+    if (caster !== mesh) {
+      if (
+        !pk.pre ||
+        pk.pre.mesh !== mesh ||
+        pk.pre.instancingCount !== pk.n ||
+        pk.pre.instancingData?.vertexBuffer !== pk.display.instancingData?.vertexBuffer ||
+        pk.pre.drawBucket <= pk.display.drawBucket ||
+        !pk.pre.material ||
+        pk.pre.material.depthBias <= 0 ||
+        pk.pre.material.redWrite ||
+        pk.pre.material.greenWrite ||
+        pk.pre.material.blueWrite ||
+        pk.pre.material.alphaWrite ||
+        !pk.pre.material.depthWrite
+      )
+        fail('invalid z-only draw');
+    }
+    if (
+      pk.rank &&
+      (pk.rank.pre?.instancingCount !== middle || pk.rank.pre.mesh !== pk.rank.colour.mesh)
+    )
+      fail('invalid intermediate z-only draw');
     if (pk.n) expectDraws++;
+    if (middle) expectDraws++;
     if (pk.farN) expectDraws++;
     if (pk.farN && !pk.farData) fail(`frame ${frame}: far instances of a look with no far mesh`);
-    bodies += pk.n + pk.farN;
+    bodies += pk.n + middle + pk.farN;
+    middleBodies += middle;
     farBodies += pk.farN;
     const left = new Set(want);
-    // Near list then far list: each nearest first, each inside its distance band (see horde.ts LOD_PX, LOD_BACK).
+    // Near, intermediate and far lists: each nearest first, each inside its distance band (see horde.ts LOD_PX, LOD_BACK).
     const cp = camEnt.getPosition(),
-      farD = LOD_PX / gfx.pixelAngle();
-    for (const [buf, n, isFar] of [
-      [pk.data, pk.n, false],
-      [pk.farData, pk.farN, true],
+      farD = LOD_PX / gfx.pixelAngle(),
+      first = pk.rank ? Math.max(2.36, 0.00452 / gfx.pixelAngle()) : farD;
+    for (const [buf, n, key, low, high] of [
+      [pk.data, pk.n, 'near', 0, first],
+      [pk.rank?.data, middle, 'middle', first, farD],
+      [pk.farData, pk.farN, 'far', farD, Infinity],
     ] as const) {
       let prev = -1;
       for (let k = 0; k < n; k++) {
@@ -368,17 +406,18 @@ for (let frame = 0; frame < 40; frame++) {
           d = Math.hypot(buf![o + 12] - cp.x, buf![o + 13] - cp.y, buf![o + 14] - cp.z);
         if (d < prev - 1e-4)
           fail(
-            `frame ${frame}: ${isFar ? 'far' : 'near'} list not nearest first (${d.toFixed(3)} after ${prev.toFixed(3)})`,
+            `frame ${frame}: ${key} list not nearest first (${d.toFixed(3)} after ${prev.toFixed(3)})`,
           );
         prev = d;
-        if (isFar ? d < farD * 0.8 - 1e-3 : d > farD + 1e-3)
+        if (d < low * 0.8 - 1e-3 || d > high + 1e-3)
           fail(
-            `frame ${frame}: a zombie ${d.toFixed(1)} m off drawn ${isFar ? 'far' : 'near'} (switch at ${farD.toFixed(1)} m)`,
+            `frame ${frame}: a zombie ${d.toFixed(1)} m off drawn ${key} (range ${low.toFixed(1)} - ${high.toFixed(1)} m)`,
           );
       }
     }
     const recs = [
       ...Array.from({ length: pk.n }, (_, k) => [pk.data, k] as const),
+      ...Array.from({ length: middle }, (_, k) => [pk.rank!.data, k] as const),
       ...Array.from({ length: pk.farN }, (_, k) => [pk.farData!, k] as const),
     ];
     for (const [buf, k] of recs) {
@@ -463,9 +502,16 @@ for (let frame = 0; frame < 40; frame++) {
   }
 }
 console.log(
-  `${compared} zombie-frames compared bit for bit (${farBodies} with the far mesh; ${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`,
+  `${compared} zombie-frames compared bit for bit (${middleBodies} middle, ${farBodies} with the far mesh; ${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`,
 );
-if (!compared || !hidden || !offscreen || !farBodies || farBodies === compared)
+if (
+  !compared ||
+  !hidden ||
+  !offscreen ||
+  !middleBodies ||
+  !farBodies ||
+  farBodies + middleBodies === compared
+)
   fail('the run did not cover near, far, hidden and out-of-view zombies');
 // Every zombie look has a far mesh with the same parts and box, and fewer triangles; bosses have none.
 const tris = (m: PC.Mesh) => m.primitive[0].count / 3;
@@ -501,6 +547,7 @@ const HEAD_FS =
 if (spawnSync('glslangValidator', ['--version']).status === 0) {
   const dir = mkdtempSync(join(tmpdir(), 'horde-glsl-'));
   for (const [name, m] of [
+    ['hordeDepth', gfx.hordeSurface],
     ['toonHorde', gfx.hordeToonMat],
     ['inkHorde', gfx.hordeInkMat],
     ['toonParts', gfx.toonPartsMat],

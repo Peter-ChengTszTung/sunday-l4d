@@ -6,7 +6,19 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+export interface CPUProfile {
+  nodes: {
+    id: number;
+    children?: number[];
+    callFrame: { functionName: string; url: string; lineNumber: number };
+  }[];
+  startTime: number;
+  endTime: number;
+  samples: number[];
+  timeDeltas: number[];
+}
 export interface CdpPage {
+  profile(): Promise<() => Promise<CPUProfile>>;
   init(source: string): Promise<void>;
   device(width: number, height: number, ratio: number, touch?: boolean): Promise<void>;
   goto(url: string): Promise<void>;
@@ -221,6 +233,16 @@ export async function launchChromium(
   }
 
   const page: CdpPage = {
+    async profile() {
+      await send('Profiler.enable');
+      await send('Profiler.setSamplingInterval', { interval: 750 });
+      await send('Profiler.start');
+      return async () => {
+        const { profile } = await send<{ profile: CPUProfile }>('Profiler.stop');
+        await send('Profiler.disable');
+        return profile;
+      };
+    },
     async device(width, height, ratio, touch = false) {
       await send('Emulation.setDeviceMetricsOverride', {
         width,

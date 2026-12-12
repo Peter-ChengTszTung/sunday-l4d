@@ -201,6 +201,32 @@ export interface Patch {
   normal?: Field;
 }
 
+// Optional trace for the crowd index generator. Only the six walker
+// builds request this metadata. Other assets don't allocate grid records.
+export interface GridPatch {
+  base: number;
+  u: number;
+  v: number;
+  loop: boolean;
+  loopV: boolean;
+}
+export type Topology = WeakMap<Geo, GridPatch[]>;
+let trace: Topology | undefined;
+export function traceGrids<T>(sink: Topology, build: () => T) {
+  const previous = trace;
+  trace = sink;
+  try {
+    return build();
+  } finally {
+    trace = previous;
+  }
+}
+function record(g: Geo, base: number, u: number, v: number, loop: boolean, loopV: boolean) {
+  let list = trace!.get(g);
+  if (!list) trace!.set(g, (list = []));
+  list.push({ base, u, v, loop, loopV });
+}
+
 export class Forge {
   readonly g = empty();
   vertex(p: Point, n: Point, c: Paint) {
@@ -300,6 +326,7 @@ export class Forge {
   surface(c: Dye, nu: number, nv: number, at: Field, opts: Patch = {}) {
     const { loop = false, loopV = false, reverse = false, normal } = opts;
     const base = this.g.pos.length / 3;
+    if (trace) record(this.g, base, nu, nv, loop, loopV);
     const cols = nu + (loop ? 0 : 1),
       rows = nv + (loopV ? 0 : 1);
     const index = (i: number, j: number) =>
@@ -497,12 +524,15 @@ export class Forge {
         else this.tri(n0, l, k);
       }
     }
+    if (trace && rows > 2) record(this.g, n0 + 1, seg, rows - 2, true, false);
     const n1 = this.vertex([p[0], p[1] + r[1], p[2]], [0, 1, 0], c);
     for (let i = 0; i < seg; i++) this.tri(n1, n1 - seg + i, n1 - seg + ((i + 1) % seg));
   }
   /** Append a local model with optional position/normal transforms. */
   place(src: Geo, position: (p: V) => V, normal: (p: V) => V = (p) => p, reverse = false) {
     const b = this.g.pos.length / 3;
+    if (trace?.has(src))
+      for (const k of trace.get(src)!) record(this.g, b + k.base, k.u, k.v, k.loop, k.loopV);
     for (let i = 0, j = 0; i < src.pos.length; i += 3, j++) {
       const p = position([src.pos[i], src.pos[i + 1], src.pos[i + 2]]);
       const n = unit(normal([src.nor[i], src.nor[i + 1], src.nor[i + 2]]));
