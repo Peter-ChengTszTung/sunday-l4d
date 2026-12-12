@@ -2,9 +2,13 @@
 // generated at this renderer's first audio unlock. Back-pressure keeps
 // the browser from spending a whole frame copying a backlog of buffers.
 import { type Recipe, synthesize } from './pcm';
+import { gesture, report, reports, gestures, type Gesture, type ReportID } from './pulse';
 import { voice, roles, type Call } from './tract';
 import { contact, sole, foley } from './foley';
 const queue: Recipe[] = [
+  report('pistol'),
+  report('rifle'),
+  report('smg'),
   voice('sleep'),
   voice('moan'),
   voice('lunge'),
@@ -17,6 +21,11 @@ const queue: Recipe[] = [
   contact('infected'),
   contact('stone'),
   contact('metal'),
+  report('blast'),
+  gesture('latch'),
+  gesture('shift'),
+  gesture('brass'),
+  voice('sting'),
   foley('drag'),
   sole('wet'),
   sole('tar'),
@@ -43,6 +52,14 @@ const queue: Recipe[] = [
 ];
 for (const call of Object.keys(roles) as Call[]) {
   const recipe = voice(call);
+  if (!queue.some((q) => q.name === recipe.name)) queue.push(recipe);
+}
+for (const id of Object.keys(reports) as ReportID[]) {
+  const recipe = report(id);
+  if (!queue.some((q) => q.name === recipe.name)) queue.push(recipe);
+}
+for (const id of Object.keys(gestures) as Gesture[]) {
+  const recipe = gesture(id);
   if (!queue.some((q) => q.name === recipe.name)) queue.push(recipe);
 }
 const todo: { recipe: Recipe; index: number }[] = [];

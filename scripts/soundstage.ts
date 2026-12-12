@@ -169,6 +169,41 @@ function section(which: string) {
       await cue('landing',.8,()=>s.land(7.34,false));
       await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
       `;
+    case 'equipment':
+      return `
+      s.mix.set('music',0);s.mix.set('environment',0);
+      await cue('floor',1.39);
+      for(const id of items){
+        await cue(id,1.23,()=>s.shoot(wi(id)));
+      }
+      await cue('pressure',2.51,()=>s.at(0).blast(29,23));
+      await cue('ignition',1.21,()=>s.at(0).fireStart(27,27));
+      mark('burn');for(let i=0;i<6;i++)await pause(s.at(0).fireCrackle(27,27));
+      await cue('strike',.84,()=>s.meleeHit(true));
+      await cue('shove',.57,()=>s.shove());
+      await cue('equipment',.62,()=>s.draw(wi('smg')));
+      await cue('reload',1.4,()=>s.reload(wi('smg')));
+      await cue('ready',.59,()=>s.reloadDone(wi('smg')));
+      const left={tx:26,ty:0,tz:29};
+      s.at(0).reload(wi('rifle'),[26,29],left);
+      s.reload(wi('rifle')); await pause(.28);
+      if(s.pending.size!==2)throw Error('actions not isolated');
+      s.cancelReload();
+      if(s.pending.size!==1)throw Error('lost remote action');
+      await pause(.18);
+      s.releaseAction(left,false);
+      await cue('cancelled',1.61);
+      if(s.pending.size || s.space.live.size)throw Error('cancelled sounds retained');
+      ear.indoor=true;
+      await cue('indoor',1.117);
+      await cue('ally burst',1.5,()=>{
+        for(let i=0;i<4;i++)setTimeout(()=>s.at(0).shoot(wi('smg'),32,26),i*87);
+      });
+      await cue('self burst',1.5,()=>{
+        for(let i=0;i<4;i++)setTimeout(()=>s.shoot(wi('smg')),i*87);
+      });
+      await cue('stop',1.04);
+    `;
     case 'calls':
       return `
     s.mix.set('music',0);s.mix.set('environment',0);

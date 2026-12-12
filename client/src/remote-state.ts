@@ -107,6 +107,7 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
     const ids = new Set(list.map((r) => r.id));
     for (const [id, m] of this.mates)
       if (!ids.has(id)) {
+        if ('releaseAction' in this.deps.sfx) this.deps.sfx.releaseAction(m, false);
         m.chibi.dispose();
         this.mates.delete(id);
       }
@@ -154,14 +155,20 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
         m.st === PSTATE.ALIVE && Math.hypot(m.tx - me.x, m.ty - me.gy, m.tz - me.z) < ACT_HEAR,
       at = [m.tx, m.tz] as const;
     // A reload that ran its course (not cut short by a weapon swap) racks the gun.
-    if (m.act === ACT.RELOAD && near && m.actT >= (WEAPONS[m.actW]?.reload ?? 1) * 0.75)
-      sfx.at(m.ty).reloadDone(m.actW, at);
+    if (m.act === ACT.RELOAD) {
+      const finished = near && m.actT >= (WEAPONS[m.actW]?.reload ?? 1) * 0.75;
+      const spatial = 'releaseAction' in sfx;
+      if (spatial) sfx.releaseAction(m, finished && what === m.actW);
+      if (finished && (!spatial || what === m.actW)) sfx.at(m.ty).reloadDone(m.actW, at);
+    }
     m.act = act;
     m.actW = what;
     m.actT = 0;
     if (!near) return;
-    if (act === ACT.RELOAD) sfx.at(m.ty).reload(what, at);
-    else if (act === ACT.HEAL) sfx.at(m.ty).bandage(at);
+    if (act === ACT.RELOAD) {
+      if ('releaseAction' in sfx) sfx.at(m.ty).reload(what, at, m);
+      else sfx.at(m.ty).reload(what, at);
+    } else if (act === ACT.HEAL) sfx.at(m.ty).bandage(at);
   }
 
   /** A zombie snapshot: add new ones, update targets, cue state changes, drop the ones gone. */

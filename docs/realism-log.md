@@ -649,3 +649,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The signal suite caught post-saturation DC offsets. Added a 19 Hz blocker and rechecked 287 distinct takes (206.71 s). TypeScript and production import isolation passed.
 - stage4, sound4, calls1 and voices1 are actual final-bus recordings, no counter gaps or clipped samples. All 287 takes prepared in the worker (26,458,752 bytes) for stage4. The calls1 solo has snore -41, groan -30, scream -24 dB RMS. The 24-type sweep includes the quiet types and bosses with dedicated event-driven voices. Controlled -25.3 LUFS / -2.9 dBTP, live horde -20.1 / -3.1. Reduced close vocal levels after this test. Next rebalance combat and make the Alarm presence more legible.
 
+
+## 14:28 UTC · Phase 7 · Shared combat, equipment and fire
+
+- Replaced oscillator stacks for the inventory with per-event pressure, material, friction, modal and debris synthesis. Synchronized handling to the rig's existing feed curves. Isolated action queues track each actual peer and cancel independently on changes and disconnects. Spent material reacts to the local ground. Reworked flame attack, ongoing combustion, shattering, lures, blast layers and special armour cues.
+- 466 seeded takes, 312.84 s of signals, typecheck and production split passed. equipment1 swept all 19 items, sustained and spatial playback, fire, interruptions, reload and release. 2,118,144 reference frames, 0 gaps, -22.2 LUFS / -4.9 dBTP, routes and action queues empty. sound5 -23.1 LUFS / -3.4 dBTP, single-shot body now -31 dB RMS from -41 without raising its peak. stage5 live horde at -19.4 / -3.2 still hot. 459 prewarmed buffers / 39.56 MB, 0 main-thread renders. Plan final balance against an extended play sample.
+- pair5 mixed Chromium room compared synchronized impact screenshots and exercised remote reload + recovery with 1 running context on each client and no sanitizer trips. Original HUD still visible in both at this stage.
+

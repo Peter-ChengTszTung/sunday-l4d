@@ -193,6 +193,9 @@ export interface Routing {
 /** Multiple components of one event (body, crack and grit) share one
  * spatial path. The path keeps turning with the camera during long calls. */
 export class PointSource {
+  // A long ally action follows the interpolated network target. Short
+  // transients keep the position they had at the instant of emission.
+  actor?: { tx: number; ty: number; tz: number };
   readonly input: BiquadFilterNode;
   private send: GainNode;
   private direct: GainNode;
@@ -246,6 +249,10 @@ export class PointSource {
   }
   tick(l: ListenerPose, now: number, test: Blocked | null, initial = false) {
     const s = this.placement;
+    if (this.actor) {
+      s.pos = [this.actor.tx, this.actor.tz];
+      s.y = this.actor.ty;
+    }
     if (now >= this.checkAt && s.occlude) {
       this.checkAt = now + 0.162;
       const dx = s.pos[0] - l.x,

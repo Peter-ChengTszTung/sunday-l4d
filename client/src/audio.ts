@@ -27,6 +27,7 @@ import {
   type RoomProbe,
   type Routing,
 } from './sound/acoustics';
+import { gesture, type Gesture, report, reports, reportKey } from './sound/pulse';
 import { voice, type Call } from './sound/tract';
 import { Bank } from './sound/bank';
 import { type Recipe, clip } from './sound/pcm';
@@ -399,7 +400,7 @@ export class Sfx {
   private shell = 0;
   private tension = 0;
   /** Scheduled reload foley, cut short if the reload is cancelled. */
-  private pending: AudioScheduledSourceNode[] = [];
+  private pending = new Map<object, { g: GainNode; sources: AudioScheduledSourceNode[] }>();
   /** The radio line playing now: its output gain and every source to stop when it ends. */
   private line: { out: GainNode; srcs: AudioScheduledSourceNode[]; voice: RadioVoice } | null =
     null;
@@ -525,6 +526,7 @@ export class Sfx {
       lastTrip: this.lastTrip,
       bank: this.bank?.stats(),
       routes: this.space?.live.size,
+      actions: this.pending.size,
       events: { ...this.events },
     };
   }
@@ -613,7 +615,6 @@ export class Sfx {
     // A new context's clock starts at 0: forget everything timed on the old one.
     this.voices = 0;
     this.gates.clear();
-    this.clangAt = -1;
     this.sheetUntil = 0;
     this.buzzUntil = 0;
     this.rootUntil = 0;
@@ -813,8 +814,8 @@ export class Sfx {
       this.line.srcs.forEach(stop);
       this.line = null;
     }
-    this.pending.forEach(stop);
-    this.pending.length = 0;
+    for (const p of this.pending.values()) p.sources.forEach(stop);
+    this.pending.clear();
     for (const g of this.guards)
       if (g.node) {
         g.node.port.onmessage = null;
@@ -1093,6 +1094,7 @@ export class Sfx {
    */
   reset(): void {
     if (!this.ctx) return;
+    for (const a of this.pending.keys()) this.releaseAction(a, false);
     this.held = undefined;
     this.exertion = this.breathT = 0;
     this.breathing = this.outBreath = false;
@@ -2416,538 +2418,274 @@ export class Sfx {
     pick(list)();
   }
 
-  // ------------------------------------------------------------------ weapons
-  /** A gunshot: yours when `x`/`z` are omitted, else a teammate's at that position. */
+  // ------------------------------------------------------------------ combat
+  /** The listener and other clients share the same family of sounds. The
+   * close recording has a little stereo handling, plus separate room returns.
+   * The remote source is always positioned at that player's floor. */
   shoot(weapon: number, x?: number, z?: number): void {
     const remote = x !== undefined && z !== undefined,
       w = WEAPONS[weapon],
       id = w?.id;
+    const position = remote ? ([x, z] as const) : null;
     if (w?.melee || w?.thrown) {
-      this.swing(w.id, remote ? [x, z] : null);
+      this.swing(id, position);
       return;
     }
-    const v = (remote ? 0.7 : 1) * rnd(0.9, 1.05);
+    const fast = id === 'smg' || id === 'minigun' || id === 'rifle';
+    const key = reportKey(id);
+    const f = reports[key];
     this.emit(
-      remote ? [x, z] : null,
-      { reach: 2.5, wet: 0.4, jit: id === 'smg' || id === 'rifle' ? 0.06 : 0.04, prio: !remote },
+      position,
+      {
+        reach: w?.slot === 'mount' ? 2.87 : 2.294,
+        wet: 0.394,
+        jit: fast ? 0.051 : 0.036,
+        prio: !remote,
+      },
       () => {
-        const crack = (vol: number) =>
-          this.hiss('highpass', 5200, 2600, 0.7, vol * v, 0.0008, 0.014);
-        switch (id) {
-          case 'pistol':
-            crack(0.3);
-            this.hiss('bandpass', 2600, 700, 0.8, 0.45 * v, 0.002, 0.09);
-            this.tone('square', 520, 140, 0.2 * v, 0.002, 0.07);
-            break;
-          case 'smg':
-            crack(0.22);
-            this.hiss('bandpass', 3200, 900, 0.9, 0.34 * v, 0.001, 0.06);
-            this.tone('square', 380, 120, 0.16 * v, 0.001, 0.05);
-            break;
-          // A rounder bark than the SMG with some chest under it.
-          case 'rifle':
-            crack(0.32);
-            this.hiss('bandpass', 2200, 520, 0.8, 0.48 * v, 0.001, 0.1);
-            this.tone('sawtooth', 260, 70, 0.22 * v, 0.001, 0.09);
-            this.tone('sine', 120, 48, 0.32 * v, 0.002, 0.13);
-            break;
-          // Boom, then the pump: chk-chk.
-          case 'shotgun':
-            crack(0.35);
-            this.hiss('lowpass', 2400, 180, 0.4, 0.85 * v, 0.002, 0.3);
-            this.tone('sine', 150, 40, 0.7 * v, 0.002, 0.22);
-            this.hiss('bandpass', 1900, 900, 1, 0.14 * v, 0.004, 0.05, 0.34);
-            this.tone('square', 320, 240, 0.07 * v, 0.002, 0.04, 0.34);
-            this.hiss('bandpass', 2300, 1300, 1, 0.16 * v, 0.004, 0.05, 0.47);
-            this.tone('square', 420, 330, 0.08 * v, 0.002, 0.04, 0.47);
-            break;
-          // Shorter, punchier boom with a mechanical clack as the drum turns.
-          case 'autoshotgun':
-            crack(0.3);
-            this.hiss('lowpass', 2900, 220, 0.5, 0.75 * v, 0.002, 0.2);
-            this.tone('sine', 135, 45, 0.6 * v, 0.002, 0.16);
-            this.tone('square', 950, 620, 0.1 * v, 0.002, 0.03, 0.06);
-            break;
-          // Desert Eagle: a hand cannon. A hard slap of a crack, a deep boom under it and a long rolling tail.
-          case 'deagle':
-            crack(0.45);
-            this.hiss('bandpass', 1800, 300, 0.6, 0.75 * v, 0.001, 0.2);
-            this.tone('sawtooth', 260, 45, 0.34 * v, 0.001, 0.2);
-            this.tone('sine', 80, 32, 0.7 * v, 0.002, 0.3);
-            this.hiss('lowpass', 700, 110, 0.5, 0.3 * v, 0.02, 0.45);
-            break;
-          // Popcorn Gatling: a short dry pop per round over a low motor buzz (fired ~22 times a second, so each one is tiny).
-          case 'minigun':
-            crack(0.16);
-            this.hiss('bandpass', 2400, 900, 1.1, 0.24 * v, 0.001, 0.035);
-            this.tone('sawtooth', 120, 90, 0.14 * v, 0.001, 0.05);
-            break;
-          // Thump Cannon: a huge chesty boom and the barrel ringing after it.
-          case 'cannon':
-            crack(0.5);
-            this.hiss('lowpass', 1600, 90, 0.4, 1.0 * v, 0.003, 0.7);
-            this.tone('sine', 70, 26, 0.95 * v, 0.003, 0.6);
-            this.tone('triangle', 420, 380, 0.05 * v, 0.01, 0.5, 0.05);
-            break;
-          // Fizzbang Pod: a fizzing whoosh as each rocket leaves its tube.
-          case 'rockets':
-            this.hiss('bandpass', 1400, 3600, 1.4, 0.45 * v, 0.004, 0.32);
-            this.tone('sawtooth', 180, 420, 0.12 * v, 0.004, 0.22);
-            this.tone('sine', 110, 60, 0.25 * v, 0.002, 0.12);
-            break;
-          // A hollow "bloop" and a breathy puff.
-          case 'launcher':
-            this.tone('sine', 280, 85, 0.65 * v, 0.004, 0.2);
-            this.hiss('lowpass', 1100, 200, 0.6, 0.35 * v, 0.003, 0.14);
-            this.tone('triangle', 620, 300, 0.12 * v, 0.002, 0.1);
-            break;
-          // Bubble Blaster: pneumatic soap-cannon pop, rising wet bloop, and iridescent shimmer tail.
-          case 'bubble':
-            this.hiss('bandpass', 720, 1950, 1.3, 0.16 * v, 0.002, 0.055);
-            this.tone('triangle', 330, 175, 0.18 * v, 0.001, 0.035);
-            this.tone('sine', 380, 940, 0.24 * v, 0.003, 0.085);
-            this.squeak(620, 1180, 0.09 * v, 0.003, 0.07);
-            this.hiss('highpass', 3800, 5600, 0.7, 0.055 * v, 0.01, 0.13, 0.02);
-            for (let i = 0; i < 3; i++)
-              this.tone(
-                'sine',
-                rnd(1550, 2100) + i * 280,
-                rnd(2200, 3000) + i * 320,
-                0.032 * v,
-                0.003,
-                0.06,
-                0.025 + i * 0.028,
-              );
-            break;
-          // Splash Cannon: pressurized water-jet pulse layered over the continuous nozzle spray loop.
-          case 'splash':
-            this.feedSplashJet(remote ? [x, z] : null);
-            this.hiss('bandpass', 1100, 2600, 0.9, 0.16 * v, 0.004, 0.12);
-            this.tone('sine', 240, 145, 0.1 * v, 0.002, 0.07);
-            break;
-          // Pistol with a chest: low thump under a bright bark.
-          case 'magnum':
-            crack(0.38);
-            this.hiss('bandpass', 2100, 380, 0.7, 0.65 * v, 0.001, 0.15);
-            this.tone('square', 330, 60, 0.3 * v, 0.001, 0.15);
-            this.tone('sine', 95, 38, 0.55 * v, 0.002, 0.22);
-            break;
-          // Stargazer: one heavy bolt-action round. A hard supersonic snap on top of the crack, a deep boom, a long tail
-          // rolling away down the road (nothing like the rifle's short bark), then the bolt worked ready for the next.
-          case 'stargazer':
-            crack(0.6);
-            this.hiss('highpass', 7500, 4000, 0.7, 0.3 * v, 0.0005, 0.008);
-            this.hiss('bandpass', 1700, 260, 0.7, 0.72 * v, 0.001, 0.24);
-            this.tone('sawtooth', 240, 42, 0.3 * v, 0.001, 0.22);
-            this.tone('sine', 88, 30, 0.8 * v, 0.002, 0.42);
-            this.hiss('lowpass', 1100, 140, 0.5, 0.26 * v, 0.03, 1.1, 0.02);
-            this.boltBody(0.34, remote ? 0.6 : 1);
-            if (!remote) {
-              this.tone('triangle', 3600, 3500, 0.03, 0.001, 0.05, 0.62);
-              this.tone('triangle', 4700, 4600, 0.016, 0.001, 0.04, 0.71);
-            } // the big case on the floor
-            break;
-          default:
-            crack(0.3);
-            this.hiss('bandpass', 1900, 500, 0.7, 0.5 * v, 0.001, 0.11);
-            this.tone('sawtooth', 300, 70, 0.28 * v, 0.001, 0.09);
+        const g = (remote ? 0.725 : 1) * rnd(0.935, 1.053);
+        if (id === 'bubble') {
+          this.sample(gesture('globe'), 0.532 * g);
+          return;
         }
-        // Your own brass tinkling on the floor (not every shot, so rapid fire doesn't turn into a wind chime).
-        if (
-          !remote &&
-          (id === 'pistol' ||
-            id === 'magnum' ||
-            id === 'deagle' ||
-            id === 'rifle' ||
-            (id === 'smg' && Math.random() < 0.4) ||
-            (id === 'minigun' && Math.random() < 0.15))
-        ) {
-          const w = rnd(0.28, 0.45);
-          this.tone('triangle', 4300, 4150, 0.022, 0.001, 0.04, w);
-          this.tone('triangle', 5300, 5200, 0.012, 0.001, 0.03, w + rnd(0.07, 0.12));
+        if (id === 'splash') {
+          this.feedSplashJet(remote ? [x, z] : null);
+          this.sample(gesture('jet'), 0.286 * g);
+          return;
+        }
+        this.sample(report(key), g * f.level, 0, 1, remote ? undefined : 0.039);
+        if (id === 'shotgun' || id === 'stargazer') {
+          this.sample(
+            gesture('slide'),
+            g * (id === 'shotgun' ? 0.263 : 0.274),
+            id === 'shotgun' ? 0.117 : 0.281,
+            id === 'shotgun' ? 0.885 : 0.831,
+            remote ? undefined : 0.144,
+          );
+        }
+        if (remote || this.voices > 45 || w?.slot === 'mount' || id === 'launcher') return;
+        // Quiet parts bounce against metal or get lost on yielding ground.
+        if (this.every('drop', fast ? 0.289 : 0.157)) {
+          const a = this.lis;
+          const ground = this.groundAt?.(a.x, a.y ?? 0, a.z);
+          const soft = ground === 'lawn' || ground === 'mat' || ground === 'sand';
+          this.sample(
+            gesture('brass'),
+            soft ? 0.013 : ground === 'steel' ? 0.092 : 0.066,
+            rnd(0.389, 0.531),
+            soft ? 0.717 : ground === 'tile' ? 1.112 : 0.942,
+            rnd(0.39, 0.711),
+          );
         }
       },
     );
   }
-  /** A bolt worked (`when` s from now): lifted and drawn back, "clack", then pushed home and turned down, "clunk". */
-  private boltBody(when: number, v: number): void {
-    this.hiss('bandpass', 2400, 1400, 1.2, 0.1 * v, 0.003, 0.04, when);
-    this.tone('square', 720, 560, 0.08 * v, 0.002, 0.03, when);
-    this.hiss('bandpass', 1800, 1100, 1.2, 0.08 * v, 0.004, 0.05, when + 0.08);
-    this.hiss('bandpass', 2000, 2800, 1.2, 0.09 * v, 0.004, 0.04, when + 0.17);
-    this.tone('square', 900, 1150, 0.1 * v, 0.002, 0.035, when + 0.19);
-    this.tone('triangle', 380, 290, 0.08 * v, 0.002, 0.05, when + 0.22);
-  }
-  /** A melee swing or a throw (`shoot` with a close-in or throwable index): a whoosh shaped by the weapon. */
-  private swing(id: string, pos: [number, number] | null): void {
-    const v = (pos ? 0.7 : 1) * rnd(0.85, 1.05);
-    this.emit(pos, { reach: 1.2, wet: 0.15, jit: 0.08, prio: !pos }, () => {
-      switch (id) {
-        // A fat, woody whoosh with a little air thump under it.
-        case 'bat':
-          this.hiss('bandpass', 320, 900, 1.1, 0.32 * v, 0.07, 0.11);
-          this.tone('sine', 110, 80, 0.08 * v, 0.05, 0.08);
-          break;
-        // Quick, bright and thin: "tsip".
-        case 'machete':
-          this.hiss('bandpass', 1800, 5200, 2.2, 0.24 * v, 0.03, 0.06);
-          this.hiss('highpass', 6000, 8000, 0.7, 0.05 * v, 0.02, 0.05);
-          break;
-        // Throwables: a cute "hup!" and an arcing whoosh; the bottle sloshes, the rattle chatters as it leaves the hand.
-        default:
-          this.vocal(rnd(340, 420), rnd(420, 480), 650 * 1.25, 1080 * 1.25, 0.16 * v, 0.01, 0.09);
-          this.hiss('bandpass', 600, 2200, 1.2, 0.2 * v, 0.05, 0.16, 0.04);
-          if (id === 'firebomb')
-            for (let i = 0; i < 3; i++)
-              this.tone(
-                'sine',
-                rnd(260, 380),
-                rnd(500, 700),
-                0.05 * v,
-                0.004,
-                0.04,
-                0.02 + i * 0.05,
-              );
-          else if (id === 'rattle')
-            for (let i = 0; i < 4; i++)
-              this.tone('triangle', rnd(2800, 4000), 2600, 0.04 * v, 0.001, 0.015, i * 0.03);
-          else if (id === 'duck') {
-            for (let i = 0; i < 4; i++)
-              this.tone(
-                'triangle',
-                1500 + i * 160,
-                1300 + i * 140,
-                0.045 * v,
-                0.001,
-                0.016,
-                i * 0.026,
-              );
-            this.duckVoice(v * 0.65, 0.03, false);
-          }
-      }
+  private swing(id: string, pos: readonly [number, number] | null) {
+    this.emit(pos, { reach: 1.216, wet: 0.218, jit: 0.063, prio: !pos }, () => {
+      const v = pos ? 0.737 : 1;
+      this.sample(voice('effort'), 0.137 * v, 0, pos ? 1 : this.register());
+      this.sample(gesture(id === 'machete' ? 'slash' : 'arc'), 0.411 * v, 0.009);
+      this.sample(foley('rush'), v * 0.153, 0, 1.15, pos ? undefined : -0.241);
+      if (id === 'firebomb') this.sample(contact('water'), 0.117 * v, 0.031, 1.35);
+      if (id === 'rattle' || id === 'duck') this.sample(gesture('ratchet'), v * 0.168, 0.012, 1.21);
+      if (id === 'duck') this.duckVoice(0.265, 0.046, false);
     });
   }
-  /** Your swing connected: a hollow toy "bonk" over a smack, or (`heavy`, the axe) a deep chunky thwack. */
-  meleeHit(heavy: boolean): void {
-    this.emit(null, { jit: 0.1, wet: 0.2, prio: true }, () => {
-      if (heavy) {
-        this.tone('sine', 170, 50, 0.55, 0.002, 0.2);
-        this.hiss('bandpass', 1500, 300, 0.9, 0.45, 0.002, 0.12);
-        this.hiss('lowpass', 900, 120, 0.7, 0.3, 0.004, 0.18, 0.02);
-        this.tone('triangle', 330, 240, 0.1, 0.002, 0.06);
-      } else {
-        this.tone('triangle', rnd(560, 640), 260, 0.3, 0.001, 0.09);
-        this.tone('sine', 220, 120, 0.28, 0.002, 0.1);
-        this.hiss('bandpass', 2200, 700, 1, 0.25, 0.001, 0.05);
-      }
+  meleeHit(heavy: boolean) {
+    this.emit(null, { jit: 0.084, prio: true }, () => {
+      this.sample(gesture(heavy ? 'bite' : 'wood'), 0.417, 0.089, heavy ? 0.893 : 1.13);
+      this.sample(contact('infected'), 0.323, 0.106, 0.921);
     });
   }
-  /** Last `clang` time: an SMG spraying a Tinpot rings it at most ~9 times a second. */
-  private clangAt = -1;
-  /**
-   * A bullet bouncing off a Tinpot's pot: a bright ping, the pot's hollow clonk, now and then a ricochet "pyew".
-   * `type` ZT.HARDHAT: a hard hat instead, a dull plastic "TOK" over a hollow shell, a short ring and the odd whine.
-   */
-  clang(x: number, z: number, type?: number): void {
-    if (!this.ctx) {
+  clang(x: number, z: number, type?: number) {
+    if (!this.every('clang', 0.11)) {
       this.srcY = null;
       return;
     }
-    const now = this.ctx.currentTime;
-    if (now - this.clangAt < 0.11) {
-      this.srcY = null;
-      return;
-    }
-    this.clangAt = now;
-    this.emit([x, z], { reach: 1.5, wet: 0.35, jit: 0.08 }, () => {
+    this.emit([x, z], { reach: 1.5, wet: 0.358, jit: 0.078 }, () => {
       if (type === ZT.HARDHAT) {
-        this.hiss('highpass', 3000, 1800, 0.7, 0.28, 0.001, 0.015);
-        this.tone('triangle', rnd(760, 860), 620, 0.3, 0.001, 0.05);
-        this.tone('sine', rnd(330, 380), 300, 0.28, 0.001, 0.1);
-        this.hiss('bandpass', 1200, 700, 2.5, 0.17, 0.001, 0.06);
-        this.ping(rnd(950, 1100), 0.04, 0.16, 0.005);
-        if (Math.random() < 0.35)
-          this.tone('sine', rnd(2600, 3200), rnd(1100, 1500), 0.045, 0.005, 0.22, 0.02);
-        return;
-      }
-      this.hiss('highpass', 4000, 2500, 0.7, 0.18, 0.001, 0.02);
-      this.ping(rnd(1150, 1700), 0.2, 0.35);
-      this.tone('sine', 520, 470, 0.12, 0.001, 0.07);
-      if (Math.random() < 0.3)
-        this.tone('sine', rnd(2800, 3400), rnd(1500, 1900), 0.04, 0.005, 0.2, 0.02);
-    });
-  }
-  /** Your Pillow Vest soaked up part of a hit: a soft "pomf", a feathery rustle and a tiny reassuring blip. */
-  armorHit(): void {
-    this.emit(null, { jit: 0.1 }, () => {
-      this.hiss('lowpass', 1100, 220, 0.6, 0.32, 0.008, 0.14);
-      this.tone('sine', 160, 90, 0.2, 0.006, 0.1);
-      this.hiss('highpass', 4500, 3000, 0.6, 0.05, 0.03, 0.3, 0.03);
-      this.tone('triangle', 620, 820, 0.05, 0.004, 0.07, 0.02);
-    });
-  }
-  /** A Hot Sauce bottle smashing: glass crash and tinkling shards, then a "fwoomp" that opens into a roar. */
-  fireStart(x: number, z: number): void {
-    this.emit([x, z], { reach: 2, wet: 0.45, prio: true, jit: 0.05 }, () => {
-      this.hiss('highpass', 3500, 6000, 0.6, 0.35, 0.001, 0.12);
-      for (let i = 0; i < 5; i++)
-        this.tone(
-          'triangle',
-          rnd(2600, 5200),
-          rnd(2400, 5000),
-          0.06,
-          0.001,
-          rnd(0.05, 0.12),
-          rnd(0, 0.18),
-        );
-      this.hiss('bandpass', 300, 1800, 0.8, 0.5, 0.2, 0.15, 0.04);
-      this.tone('sine', 60, 110, 0.3, 0.2, 0.4, 0.04);
-      this.hiss('lowpass', 1800, 500, 0.6, 0.35, 0.05, 0.6, 0.24);
-      this.pops(0.18, 700, 0.8, 0.2);
-    });
-    this.dip(0.2, 0.3);
-  }
-  /** One burst from a burning patch: a soft roar (overlapping into a bed), crackle and the odd snap. Returns seconds until the next. */
-  fireCrackle(x: number, z: number): number {
-    this.emit([x, z], { reach: 0.9, wet: 0.2, jit: 0.15 }, () => {
-      this.hiss('lowpass', rnd(500, 750), 350, 0.6, 0.07, 0.15, rnd(0.35, 0.6));
-      this.pops(rnd(0.1, 0.18), rnd(500, 900), rnd(0.15, 0.35));
-      if (Math.random() < 0.25)
-        this.hiss('bandpass', rnd(1500, 2500), 900, 1.5, 0.12, 0.001, 0.03, rnd(0, 0.2));
-    });
-    return rnd(0.3, 0.5);
-  }
-  /**
-   * One shake of the Rattle Bomb (called ~5 times a second): a there-and-back of plastic beads, a hollow
-   * body knock that survives walls, and now and then a toy bell. Loud on purpose: readable at 25 m.
-   */
-  rattle(x: number, z: number): void {
-    this.emit([x, z], { reach: 3, wet: 0.35, prio: true, jit: 0.05 }, () => {
-      for (let s = 0; s < 2; s++) {
-        const w = s * rnd(0.08, 0.1);
-        this.hiss('bandpass', rnd(3800, 4800), 3500, 1.6, 0.22, 0.003, 0.05, w);
-        for (let i = 0; i < 4; i++)
-          this.tone(
-            'triangle',
-            rnd(2600, 4200),
-            2400,
-            0.1,
-            0.001,
-            0.014,
-            w + i * rnd(0.008, 0.016),
-          );
-        this.tone('triangle', rnd(760, 860), 680, 0.1, 0.002, 0.04, w);
-      }
-      if (Math.random() < 0.35) {
-        const f = pick([1568, 1760, 2093, 2349]);
-        this.tone('sine', f, f, 0.06, 0.002, 0.25);
+        this.sample(gesture('wood'), 0.417, 0, 1.44);
+        this.sample(contact('armour'), 0.168, 0.007, 0.794);
+      } else {
+        this.sample(contact('metal'), 0.378);
+        this.sample(gesture('chime'), 0.141, 0.009, 1.377);
       }
     });
   }
-  /** Launcher grenade going off: bigger and boomier than the puffer pop, with a crackle (or duck pop if a duck just blew there). */
-  blast(x: number, z: number, power = 1): void {
+  armorHit() {
+    this.emit(null, { jit: 0.076 }, () => {
+      this.sample(gesture('meat'), 0.24, 0, 0.947);
+      this.sample(foley('crouch'), 0.137, 0.031, 1.147);
+    });
+  }
+  fireStart(x: number, z: number) {
+    this.emit([x, z], { reach: 2, wet: 0.437, prio: true, jit: 0.056 }, () => {
+      this.sample(gesture('break'), 0.469, 0, 1.13);
+      this.sample(gesture('catch'), 0.563, 0.103);
+    });
+    this.dip(0.213, 0.335);
+  }
+  fireCrackle(x: number, z: number) {
+    this.emit([x, z], { reach: 0.936, wet: 0.245, jit: 0.15 }, () => {
+      this.sample(gesture('coal'), rnd(0.163, 0.221), 0, rnd(0.69, 0.941));
+      this.wind('lowpass', rnd(367, 651), 194, 1.364, 0.092, 0.118, 0.241, 0.419, 0, 11, 0.315);
+    });
+    return rnd(0.277, 0.426);
+  }
+  rattle(x: number, z: number) {
+    this.emit([x, z], { reach: 3, wet: 0.283, prio: true, jit: 0.061 }, () => {
+      this.sample(gesture('ratchet'), 0.273, 0, 1.316);
+      if (Math.random() < 0.38) this.sample(gesture('chime'), 0.089, 0, 1.792);
+    });
+  }
+  blast(x: number, z: number, power = 1) {
     if (this.isDuckBlast(x, z)) {
       this.duckPop(x, z);
       return;
     }
-    const d = Math.hypot(x - this.lis.x, z - this.lis.z),
-      v = power < 1 ? 0.6 : 1;
-    this.emit([x, z], { reach: 2.5, wet: 0.6, jit: 0.05, prio: true }, () => {
-      this.hiss('lowpass', 2600, 70, 0.4, v, 0.003, 0.85);
-      this.tone('sine', 95, 24, v, 0.003, 0.6);
-      this.hiss('highpass', 3200, 1600, 0.5, 0.3 * v, 0.004, 0.25, 0.05);
-      for (let i = 0; i < 4; i++)
-        this.hiss('bandpass', rnd(2000, 4000), 800, 2, 0.06 * v, 0.002, 0.05, rnd(0.15, 0.6)); // debris
+    const d = Math.hypot(x - this.lis.x, z - this.lis.z);
+    const v = power < 1 ? 0.641 : 1;
+    this.emit([x, z], { reach: 2.61, wet: 0.473, jit: 0.069, prio: true }, () => {
+      this.sample(report('blast'), reports.blast.level * v, 0, power < 1 ? 1.29 : 1);
     });
-    this.dip(0.6 * v, 0.5);
+    // A second scatter lands off-axis. Suppress decorative detail
+    // for distant or concurrent events.
+    if (d < 19 && this.every('fragments', 0.358)) {
+      this.emit(
+        [x + rnd(-1.831, 1.831), z + rnd(-1.41, 1.41)],
+        { reach: 1.51, wet: 0.396, jit: 0.133 },
+        () => {
+          this.sample(gesture('splinter'), 0.19 * v, rnd(0.213, 0.471));
+        },
+      );
+    }
+    this.dip(0.58 * v, 0.619);
     this.shellshock(d, 6 * power);
   }
-  dryFire(): void {
-    this.emit(null, { jit: 0.05 }, () => this.tone('square', 900, 700, 0.12, 0.001, 0.03));
+  dryFire() {
+    if (this.every('empty', 0.086))
+      this.emit(null, { jit: 0.041 }, () => this.sample(gesture('click'), 0.21, 0, 0.93, 0.218));
   }
 
-  /**
-   * Reload foley spread over the reload time: mag out/in, shell by shell, or break-open. `at`: a teammate's
-   * reload, heard where they stand (quieter, and left to play out: your own cancelReload does not stop it).
-   */
-  reload(weapon = 0, at?: readonly [number, number]): void {
-    const w = WEAPONS[weapon],
-      T = w?.reload ?? 1.5,
-      keep = (s: AudioScheduledSourceNode | null) => {
-        if (s && !at) this.pending.push(s);
-      };
-    if (!at) this.cancelReload();
-    if (w?.melee || w?.thrown) {
-      this.srcY = null;
-      return;
-    } // nothing to reload
-    this.emit(at ?? null, { jit: 0.04, reach: 0.7 }, () => {
-      switch (w?.id) {
-        case 'shotgun':
-        case 'autoshotgun': {
-          const n = Math.max(2, Math.min(7, Math.floor((T - 0.5) / 0.3)));
-          for (let i = 0; i < n; i++) {
-            const at = 0.3 + (i * (T - 0.6)) / n + rnd(-0.03, 0.03);
-            keep(this.hiss('bandpass', 2200, 1200, 1.2, 0.07, 0.004, 0.05, at));
-            keep(this.tone('square', 880, 720, 0.07, 0.002, 0.03, at + 0.03));
-          }
-          break;
-        }
-        // A mounted gun overheats: a sizzle and a falling whine while it cools (minigun), or the breech clanks open for the next shell.
-        case 'minigun':
-          keep(this.tone('sawtooth', 900, 160, 0.08, 0.01, Math.min(1.2, T * 0.4)));
-          keep(this.hiss('highpass', 4200, 2600, 0.5, 0.1, 0.05, T * 0.8));
-          break;
-        case 'cannon':
-        case 'rockets':
-          keep(this.tone('square', 260, 200, 0.12, 0.003, 0.06));
-          keep(this.hiss('bandpass', 700, 400, 1, 0.1, 0.02, 0.14, T * 0.45));
-          keep(this.tone('sine', 150, 90, 0.25, 0.003, 0.1, T * 0.7));
-          break;
-        // Stargazer: the bolt up and back, a stripper clip seated, five rounds thumbed down, the clip flicked away
-        // (the bolt closes in reloadDone).
-        case 'stargazer':
-          keep(this.hiss('bandpass', 2400, 1400, 1.2, 0.1, 0.003, 0.04, 0.05));
-          keep(this.tone('square', 720, 560, 0.08, 0.002, 0.03, 0.05));
-          keep(this.hiss('bandpass', 1800, 1100, 1.2, 0.08, 0.004, 0.05, 0.14));
-          keep(this.hiss('bandpass', 1500, 800, 1, 0.1, 0.01, 0.08, T * 0.32));
-          keep(this.tone('square', 640, 520, 0.11, 0.002, 0.04, T * 0.34));
-          for (let i = 0; i < 5; i++)
-            keep(this.tone('square', 1300 - i * 40, 1100, 0.05, 0.001, 0.02, T * 0.42 + i * 0.07));
-          keep(this.tone('triangle', 3300, 3200, 0.035, 0.001, 0.2, T * 0.68));
-          break;
-        case 'launcher':
-          keep(this.tone('sine', 210, 120, 0.2, 0.003, 0.08));
-          keep(this.tone('square', 1100, 900, 0.06, 0.002, 0.03, 0.05));
-          keep(this.hiss('bandpass', 900, 500, 1, 0.1, 0.02, 0.15, T * 0.5));
-          keep(this.tone('sine', 170, 100, 0.22, 0.003, 0.08, T * 0.62));
-          break;
-        case 'bubble':
-          keep(this.tone('square', 680, 520, 0.07, 0.002, 0.03));
-          keep(this.hiss('bandpass', 1200, 700, 1.4, 0.08, 0.004, 0.06, 0.03));
-          for (let i = 0; i < 3; i++)
-            keep(
-              this.tone('sine', 280 + i * 90, 520 + i * 110, 0.1, 0.004, 0.07, T * 0.22 + i * 0.11),
-            );
-          keep(this.hiss('bandpass', 900, 2400, 1.2, 0.09, 0.04, 0.25, T * 0.55));
-          keep(this.tone('square', 820, 1040, 0.08, 0.002, 0.035, T * 0.78));
-          break;
-        case 'splash':
-          keep(this.hiss('highpass', 3400, 1600, 0.6, 0.12, 0.01, 0.35));
-          keep(this.tone('sawtooth', 420, 140, 0.07, 0.01, Math.min(1.0, T * 0.4)));
-          keep(this.hiss('lowpass', 600, 1400, 0.9, 0.1, 0.1, T * 0.5, T * 0.3));
-          break;
-        default:
-          keep(this.tone('square', 500, 300, 0.1, 0.002, 0.04));
-          keep(this.hiss('bandpass', 1300, 600, 1, 0.1, 0.01, 0.08, 0.04)); // mag out
-          keep(this.hiss('bandpass', 1500, 900, 1, 0.08, 0.02, 0.1, T * 0.5));
-          keep(this.tone('square', 760, 900, 0.13, 0.002, 0.05, T * 0.58)); // mag in
-      }
-    });
-  }
-  /** Stop reload foley still to come (weapon switched, went down). */
-  cancelReload(): void {
-    for (const s of this.pending) {
-      try {
-        s.stop();
-      } catch {
-        /* already stopped */
-      }
-    }
-    this.pending.length = 0;
-  }
-  /** The reload finished: the bolt or pump racked. `at`: a teammate's, where they stand. */
-  reloadDone(weapon = 0, at?: readonly [number, number]): void {
-    if (!at) this.pending.length = 0;
-    const w = WEAPONS[weapon],
-      id = w?.id;
-    if (w?.melee || w?.thrown) {
+  /** Timings match the game's feed and hand curves. All future sources
+   * belonging to the local player can be cancelled together. */
+  reload(
+    weapon = 0,
+    at?: readonly [number, number],
+    actor?: { tx: number; ty: number; tz: number },
+  ) {
+    if (!at || actor) this.releaseAction(actor ?? this, false);
+    const w = WEAPONS[weapon];
+    if (!w || w.melee || w.thrown) {
       this.srcY = null;
       return;
     }
-    this.emit(at ?? null, { jit: 0.04, reach: 0.8 }, () => {
-      if (id === 'shotgun') {
-        this.hiss('bandpass', 1900, 900, 1, 0.14, 0.004, 0.05);
-        this.hiss('bandpass', 2300, 1300, 1, 0.16, 0.004, 0.05, 0.12);
-        this.tone('square', 420, 330, 0.08, 0.002, 0.04, 0.12);
-      } else if (id === 'stargazer') {
-        // the bolt pushed home and turned down on a full clip: "clack-clunk"
-        this.hiss('bandpass', 2000, 2800, 1.2, 0.1, 0.004, 0.04);
-        this.tone('square', 900, 1150, 0.11, 0.002, 0.035, 0.02);
-        this.tone('triangle', 380, 290, 0.09, 0.002, 0.05, 0.05);
-      } else if (id === 'bubble') {
-        this.hiss('highpass', 3200, 5200, 0.7, 0.1, 0.003, 0.07);
-        this.tone('sine', 420, 780, 0.12, 0.003, 0.08, 0.02);
-        this.tone('square', 960, 1180, 0.08, 0.002, 0.03, 0.04);
-      }
-      // A mounted gun cooled down: a hiss of steam and a heavy clack as it is ready again.
-      else if (w?.slot === 'mount') {
-        this.hiss('highpass', 3000, 5000, 0.6, 0.12, 0.01, 0.25);
-        this.tone(
-          'square',
-          id === 'splash' ? 380 : 300,
-          id === 'splash' ? 280 : 240,
-          0.12,
-          0.002,
-          0.06,
-          0.22,
+    this.emit(at ?? null, { jit: 0.039, reach: 0.812, wet: 0.28 }, () => {
+      const T = w.reload;
+      const sources: AudioScheduledSourceNode[] = [];
+      const g = this.gain(1, this.out);
+      this.out = g; // emit restores the enclosing destination
+      if (!at || actor) this.pending.set(actor ?? this, { g, sources });
+      if (actor && this.emitting) this.emitting.actor = actor;
+      const f = (
+        id: Gesture | 'belt' | 'rush' | 'bag',
+        time: number,
+        gain: number,
+        pitch = 1,
+        pan = 0,
+      ) => {
+        const recipe = id === 'belt' || id === 'rush' || id === 'bag' ? foley(id) : gesture(id);
+        const s = this.sample(
+          recipe,
+          gain * (at ? 0.791 : 1),
+          Math.max(0, time),
+          pitch,
+          at ? undefined : pan,
         );
-      } else {
-        this.hiss('bandpass', 2600, 1300, 1, 0.1, 0.004, 0.05);
-        this.tone('square', 640, 1100, 0.15, 0.002, 0.06, 0.03);
-      }
-    });
-  }
-  /**
-   * Weapon swap: a cloth swish and a click as it seats. Close-in weapons: a hand squeezing the taped grip and
-   * a palm slap (a wooden knock for the bat, a soft blade ring for the machete and axe). Throwables slosh or rattle.
-   */
-  draw(weapon = 0): void {
-    const w = WEAPONS[weapon],
-      big = w?.slot === 'primary';
-    this.emit(null, { jit: 0.06 }, () => {
-      if (w?.melee) {
-        this.hiss('bandpass', 1400, 700, 1.4, 0.07, 0.015, 0.08);
-        this.tone('sine', 190, 110, 0.12, 0.003, 0.05, 0.09);
-        if (w.id === 'bat') this.tone('triangle', 420, 330, 0.05, 0.002, 0.04, 0.1);
-        else {
-          this.hiss('highpass', 4500, 7500, 0.7, 0.045, 0.06, 0.12, 0.02);
-          this.ping(2600, 0.03, 0.3, 0.1);
-        }
+        if (s) sources.push(s);
+      };
+      if (w.slot === 'mount') {
+        f('heavy', 0, 0.273, 0.721);
+        f(w.id === 'splash' ? 'sizzle' : 'machine', 0.09, 0.139, 0.81);
+        f('ratchet', T * 0.55, 0.173, 0.717);
+        f(w.id === 'minigun' ? 'sizzle' : 'heavy', T * 0.696, 0.219, 0.87);
         return;
       }
-      if (w?.thrown === 'fire')
-        for (let i = 0; i < 3; i++)
-          this.tone('sine', rnd(240, 340), rnd(480, 640), 0.05, 0.004, 0.04, 0.06 + i * 0.06);
-      else if (w?.thrown === 'lure')
-        for (let i = 0; i < 5; i++)
-          this.tone('triangle', rnd(2800, 4000), 2600, 0.035, 0.001, 0.015, 0.05 + i * 0.025);
-      else if (w?.thrown === 'duck') {
-        this.tone('triangle', 1750, 1400, 0.045, 0.001, 0.015, 0.04);
-        this.tone('triangle', 1950, 1550, 0.045, 0.001, 0.015, 0.09);
-        this.squeak(600, 760, 0.055, 0.004, 0.05, 0.06);
-      } else if (w?.id === 'bubble') {
-        this.tone('sine', 420, 640, 0.06, 0.003, 0.045, 0.05);
-        this.tone('sine', 540, 820, 0.05, 0.003, 0.045, 0.11);
+      const light = w.slot === 'sidearm';
+      const pitch = light ? 1.13 : 0.897;
+      f('rush', 0, 0.127, pitch, -0.217);
+      f('open', T * 0.136, 0.236, pitch, 0.131);
+      f('belt', T * 0.271, 0.113, 0.877, -0.287);
+      if (w.id === 'shotgun' || w.id === 'autoshotgun' || w.id === 'stargazer') {
+        const n = w.id === 'stargazer' ? 5 : 4;
+        for (let i = 0; i < n; i++)
+          f('light', T * (0.286 + (0.38 * i) / n), 0.145, pitch * (1 - i * 0.022), -0.127);
+      } else if (w.id === 'launcher') f('heavy', T * 0.34, 0.178, 0.939, -0.112);
+      else if (w.id === 'bubble') f('globe', T * 0.32, 0.133, 0.82, -0.134);
+      else f('bag', T * 0.318, 0.094, 0.86, -0.419);
+      f('seat', T * 0.679 - 0.071, 0.31, pitch, -0.113);
+      f('slide', T * 0.823 - 0.083, 0.258, pitch, 0.233);
+    });
+  }
+  cancelReload() {
+    this.releaseAction(this, false);
+  }
+  releaseAction(actor: object, finished: boolean) {
+    const p = this.pending.get(actor);
+    if (!p) return;
+    this.pending.delete(actor);
+    if (finished) return;
+    this.hush(p.g, 0.005);
+    const t = p.g.context.currentTime + 0.027;
+    for (const s of p.sources) {
+      try {
+        s.stop(t);
+      } catch {
+        /* A finished sound is already silent. */
       }
-      this.hiss('bandpass', 800, 1800, 0.8, 0.07, 0.03, 0.1);
-      this.tone('square', 1300, 1100, 0.05, 0.001, 0.02, 0.12);
-      if (big) this.tone('square', 850, 760, 0.06, 0.001, 0.03, 0.19);
+    }
+  }
+  reloadDone(weapon = 0, at?: readonly [number, number]) {
+    if (!at) this.releaseAction(this, true);
+    const w = WEAPONS[weapon];
+    if (!w || w.melee || w.thrown) {
+      this.srcY = null;
+      return;
+    }
+    this.emit(at ?? null, { jit: 0.043, reach: 0.78 }, () => {
+      this.sample(
+        gesture(w.slot === 'mount' ? 'heavy' : 'latch'),
+        0.189,
+        0,
+        w.slot === 'sidearm' ? 1.16 : 0.861,
+      );
     });
   }
-  /** Hit confirmation: a UI tick plus a fleshy smack (a crack for headshots). */
-  hit(head: boolean): void {
-    this.flat(() => this.tone('triangle', head ? 1500 : 880, head ? 2100 : 620, 0.16, 0.001, 0.05));
-    this.emit(null, { jit: 0.12 }, () => {
-      this.hiss('lowpass', head ? 2400 : 1300, 250, 0.8, 0.2, 0.002, 0.06);
-      this.tone('sine', head ? 260 : 180, 90, 0.18, 0.002, 0.06);
+  draw(weapon = 0, at?: readonly [number, number]) {
+    const w = WEAPONS[weapon];
+    this.emit(at ?? null, { jit: 0.07, wet: 0.212, reach: 0.723 }, () => {
+      this.sample(foley('rush'), 0.151, 0, 0.887, at ? undefined : 0.21);
+      const id = w?.thrown ? 'ratchet' : w?.id === 'bat' ? 'wood' : w?.melee ? 'light' : 'shift';
+      this.sample(
+        gesture(id),
+        w?.thrown ? 0.097 : 0.171,
+        0.083,
+        w?.slot === 'primary' ? 0.881 : 1.094,
+      );
     });
   }
-  /** A shove: yours when `x`/`z` are omitted, else a teammate's at that position. */
-  shove(x?: number, z?: number): void {
-    this.emit(x !== undefined && z !== undefined ? [x, z] : null, { jit: 0.08 }, () => {
-      this.hiss('bandpass', 500, 1600, 0.7, 0.4, 0.02, 0.13);
-      this.tone('sine', 140, 80, 0.2, 0.005, 0.08, 0.06);
+  hit(head: boolean) {
+    // A short, dry transient remains distinct from the positional contact.
+    this.flat(() =>
+      this.sample(gesture(head ? 'bite' : 'meat'), head ? 0.311 : 0.172, 0.021, head ? 1.266 : 1),
+    );
+  }
+  shove(x?: number, z?: number) {
+    const pos = x !== undefined && z !== undefined ? ([x, z] as const) : null;
+    this.emit(pos, { jit: 0.085 }, () => {
+      this.sample(gesture('shove'), 0.354);
+      this.sample(foley('belt'), 0.121, 0.063, 0.939);
+      this.sample(voice('effort'), 0.163, 0.041, pos ? 1 : this.register());
     });
   }
 
@@ -3398,8 +3136,8 @@ export class Sfx {
         return rnd(3, 5);
       case ZT.ALARM:
         this.emit(at, { ...o, reach: 1 }, () => {
-          this.tone('triangle', 2000, 1980, 0.06, 0.001, 0.025);
-          this.tone('triangle', 1600, 1580, 0.06, 0.001, 0.025, 0.5);
+          this.sample(gesture('click'), 0.189, 0, 1.249);
+          this.sample(gesture('latch'), 0.167, 0.5, 1.138);
         });
         return 1;
       case ZT.SNATCHER:

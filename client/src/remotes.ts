@@ -621,6 +621,11 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
 
   protected equip(m: Figure, w: number) {
     if (m.gunW !== w) {
+      if (m.gunW >= 0 && m !== this.reflected && m.st === PSTATE.ALIVE) {
+        const { sfx, me } = this.deps;
+        if (Math.hypot(m.tx - me.x, m.ty - me.gy, m.tz - me.z) < ACT_HEAR)
+          sfx.at(m.ty).draw(w, [m.tx, m.tz]);
+      }
       // The gun meshes are shared per weapon (see handledGun), so swapping only replaces a small entity.
       m.gun?.destroy();
       m.carried = handledGun(WEAPONS[w]?.id ?? 'pistol');

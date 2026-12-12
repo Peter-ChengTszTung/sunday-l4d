@@ -7,6 +7,14 @@ import { levels } from '../client/src/sound/mixer';
 import { synthesize, rate, type Recipe } from '../client/src/sound/pcm';
 import { contact, sole, foley, footing, cadence } from '../client/src/sound/foley';
 import { roles, voice, type Call } from '../client/src/sound/tract';
+import {
+  reports,
+  gestures,
+  report,
+  gesture,
+  type Gesture,
+  type ReportID,
+} from '../client/src/sound/pulse';
 import { Bank } from '../client/src/sound/bank';
 import { F, type Level } from '../shared/level';
 
@@ -78,6 +86,8 @@ for (const mat of [
 ] as const)
   test(contact(mat));
 for (const id of Object.keys(roles) as Call[]) test(voice(id));
+for (const id of Object.keys(reports) as ReportID[]) test(report(id));
+for (const id of Object.keys(gestures) as Gesture[]) test(gesture(id));
 const ground = (f: number, style = '', id = 'ch1', ladder = false) =>
   footing(
     {

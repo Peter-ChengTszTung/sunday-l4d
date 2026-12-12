@@ -26,7 +26,7 @@ export class Bank {
         type: 'module',
       }));
       worker.onmessage = (e: MessageEvent<{ key: string; pcm: Float32Array<ArrayBuffer> }[]>) => {
-        if (!e.data.length || this.bytes > this.budget * 0.78) {
+        if (!e.data.length || this.bytes > this.budget * 0.94) {
           this.stop();
           return;
         }
@@ -52,9 +52,9 @@ export class Bank {
       const old = this.last.get(r.name);
       const next = Math.floor(this.random() * (r.variants - (old !== undefined ? 1 : 0)));
       variant = old !== undefined && next >= old && r.variants > 1 ? next + 1 : next;
-      // While warm-up is running, prefer a ready take in the same family
-      // over synthesising another full vocal tract on the game thread.
-      if (this.worker && !this.cache.has(r.name + '@' + variant)) {
+      // Prefer a ready take in the same family when the worker is active
+      // or has already provided a limited bank on a low-memory device.
+      if ((this.worker || this.warm > 0) && !this.cache.has(r.name + '@' + variant)) {
         let ready;
         for (let i = 1; i < r.variants; i++) {
           const candidate = (i + variant) % r.variants;
