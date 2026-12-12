@@ -93,6 +93,152 @@ function bevelSignedDist(kind: BevelKind, u: number, v: number): number {
   }
 }
 
+/** Signed area of a 2D polygon in `(x, z)` coords (> 0 means outward edge normal is `(+dz, -dx)`). */
+export function polySignedArea(pts: readonly [number, number][]): number {
+  let a = 0;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[(i + 1) % n];
+    a += x0 * z1 - x1 * z0;
+  }
+  return a * 0.5;
+}
+
+/** Deduplicate near-identical consecutive points and orient polygon so `polySignedArea > 0`. */
+export function normalizePoly(pts: readonly [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [x, z] of pts) {
+    const prev = out[out.length - 1];
+    if (!prev || Math.hypot(x - prev[0], z - prev[1]) > 1e-4) out.push([x, z]);
+  }
+  if (out.length > 1) {
+    const first = out[0];
+    const last = out[out.length - 1];
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-4) out.pop();
+  }
+  if (out.length >= 3 && polySignedArea(out) < 0) out.reverse();
+  return out;
+}
+
+/** Standard even-odd point-in-polygon test (works for both convex and concave simple polygons). */
+export function pointInPoly(px: number, pz: number, pts: readonly [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0],
+      zi = pts[i][1];
+    const xj = pts[j][0],
+      zj = pts[j][1];
+    if (zi > pz !== zj > pz && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/**
+ * Push a circle `(px, pz, r)` out of a simple 2D polygon `pts` (oriented with `polySignedArea > 0`).
+ * Returns the pushed `[nx, nz]` when overlapping, or `null` when clear.
+ */
+export function polyCirclePush(
+  px: number,
+  pz: number,
+  r: number,
+  pts: readonly [number, number][],
+): [number, number] | null {
+  const n = pts.length;
+  if (n < 3) return null;
+  let minD2 = Infinity;
+  let bestCx = px;
+  let bestCz = pz;
+  let bestNx = 0;
+  let bestNz = -1;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % n];
+    const ex = bx - ax,
+      ez = bz - az;
+    const len2 = ex * ex + ez * ez;
+    if (len2 < 1e-10) continue;
+    const t = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / len2));
+    const cx = ax + ex * t,
+      cz = az + ez * t;
+    const dx = px - cx,
+      dz = pz - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < minD2) {
+      minD2 = d2;
+      bestCx = cx;
+      bestCz = cz;
+      const len = Math.sqrt(len2);
+      bestNx = ez / len;
+      bestNz = -ex / len;
+    }
+  }
+  const inside = pointInPoly(px, pz, pts);
+  if (!inside && minD2 >= r * r) return null;
+  const dist = Math.sqrt(minD2);
+  if (inside) {
+    if (dist > 1e-5) {
+      const inv = 1 / dist;
+      const push = dist + r + 1e-4;
+      return [px + (bestCx - px) * inv * push, pz + (bestCz - pz) * inv * push];
+    }
+    return [px + bestNx * (r + 1e-4), pz + bestNz * (r + 1e-4)];
+  }
+  if (dist > 1e-5) {
+    const pen = r - dist + 1e-4;
+    return [px + ((px - bestCx) / dist) * pen, pz + ((pz - bestCz) / dist) * pen];
+  }
+  return [px + bestNx * (r + 1e-4), pz + bestNz * (r + 1e-4)];
+}
+
+/**
+ * Exact 3D ray intersection against an extruded vertical prism `[y0, y1]` over simple 2D polygon `ptsM` (metres).
+ * Returns earliest hit distance `t` in `[0, maxDist)`, or `maxDist` when missed.
+ */
+export function rayPoly3D(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  maxDist: number,
+  ptsM: readonly [number, number][],
+  y0: number,
+  y1: number,
+): number {
+  let best = maxDist;
+  if (oy >= y0 && oy <= y1 && pointInPoly(ox, oz, ptsM)) return 0;
+
+  // Horizontal cap hits (roof y1 and underside y0)
+  if (Math.abs(dy) > 1e-6) {
+    for (const capY of [y1, y0]) {
+      const t = (capY - oy) / dy;
+      if (t >= 0 && t < best && pointInPoly(ox + dx * t, oz + dz * t, ptsM)) best = t;
+    }
+  }
+
+  // Vertical side wall edges
+  for (let i = 0, n = ptsM.length; i < n; i++) {
+    const [ax, az] = ptsM[i];
+    const [bx, bz] = ptsM[(i + 1) % n];
+    const ex = bx - ax,
+      ez = bz - az;
+    const denom = dx * ez - dz * ex;
+    if (Math.abs(denom) < 1e-8) continue;
+    const qx = ax - ox,
+      qz = az - oz;
+    const t = (qx * ez - qz * ex) / denom;
+    if (t < 0 || t >= best) continue;
+    const s = (qx * dz - qz * dx) / denom;
+    if (s < -1e-6 || s > 1 + 1e-6) continue;
+    const hy = oy + dy * t;
+    if (hy >= y0 && hy <= y1) best = t;
+  }
+  return best;
+}
+
 /** Ramp directions (the way the floor rises): +x, -x, +z, -z. 0 = flat. */
 export const RAMP = { NONE: 0, PX: 1, NX: 2, PZ: 3, NZ: 4 } as const;
 export type RampDir = '+x' | '-x' | '+z' | '-z';
@@ -796,7 +942,35 @@ export interface ChapterDef {
   roadSplines?: RoadSpline[];
   /** Optional Dual-Grid macro-road layers (5 rounded tile shapes, 0 width adapters, client-only Canvas2D). */
   dualRoads?: DualRoadLayer[];
+  /** Optional extruded 2D polygon solid buildings (Tier 2 round-corner towers & Tier 3 street-hugging parcels). */
+  polyBuildings?: PolyBuilding[];
   theme: Theme;
+}
+export interface PolyBuilding {
+  /** Simple 2D polygon footprint in tile coordinates `[tx, tz]` (oriented automatically on build). */
+  points: readonly [number, number][];
+  /** Base storey index (default 0; starts at `lv * STOREY`). */
+  lv?: number;
+  /** Wall height in metres above base storey floor. */
+  height: number;
+  /** Exterior wall base color (hex RGB). */
+  color: number;
+  /** Roof style: 'flat' (default), 'turret' (conical corner turret), or 'stepped' (setback penthouse/terrace). */
+  roofKind?: 'flat' | 'turret' | 'stepped';
+  /** Optional accent color for turret roof or stepped penthouse roof. */
+  roofColor?: number;
+  /** Conical corner turret parameters in tile coordinates (used when `roofKind === 'turret'`). */
+  turret?: { cx: number; cz: number; r: number; rise?: number };
+  /** Multiple conical corner turrets (used when a building has more than one rounded corner). */
+  turrets?: readonly { cx: number; cz: number; r: number; rise?: number }[];
+  /** Upper setback height in metres (used when `roofKind === 'stepped'`, default 2.2). */
+  stepHeight?: number;
+  /** Upper setback inset in tile units (used when `roofKind === 'stepped'`, default 0.7). */
+  stepInset?: number;
+  /** Optional striped awnings projected along specified polygon edge indices (after winding normalization). */
+  awnings?: readonly { edge: number; color?: number; depth?: number; door?: boolean }[];
+  /** Optional debug/semantic tag (e.g. 'tier2_round_corner', 'tier3_poly_parcel'). */
+  tag?: string;
 }
 export interface DualRoadLayer {
   id: string;
@@ -1175,6 +1349,7 @@ export class LevelBuilder {
   readonly roadMarkings: RoadMarking[] = [];
   readonly roadSplines: RoadSpline[] = [];
   readonly dualRoads: DualRoadLayer[] = [];
+  readonly polyBuildings: PolyBuilding[] = [];
   /** Lazily allocated 45° bevel mask per node (only allocated if `bevel()` is called with a non-NONE kind). */
   private _bevel?: Uint8Array;
   spawns: Vec2[] = [];
@@ -2188,7 +2363,8 @@ export class LevelBuilder {
           this.floor[i] === F.NONE ||
           this.doorCell[i] >= 0 ||
           this.ramp[i] ||
-          used.has(i)
+          used.has(i) ||
+          this.insidePolyBuilding(x + 0.5, z + 0.5, lv)
         )
           continue;
         if (dx && dz && (this.solid[o + pz * this.W + x] || this.solid[o + z * this.W + px]))
@@ -2462,6 +2638,67 @@ export class LevelBuilder {
     this.dualRoads.push(layer);
   }
 
+  /** True if tile-coord point `(tx, tz)` on storey `lv` falls inside any registered `PolyBuilding`. */
+  private insidePolyBuilding(tx: number, tz: number, lv: number): boolean {
+    const yMid = lv * STOREY + 1.0;
+    for (const pb of this.polyBuildings) {
+      const y0 = (pb.lv ?? 0) * STOREY;
+      if (yMid < y0 || yMid > y0 + pb.height) continue;
+      if (pointInPoly(tx, tz, pb.points)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Register an extruded 2D polygon solid exterior building (Tier 2 round-corner towers & Tier 3
+   * street-hugging parcels). Strictly-interior 2 m tiles are marked `solid` & `opaque` for BFS/PVS
+   * while keeping their floor intact so no boxy grid walls render over the smooth polygon shell.
+   */
+  polyBuilding(pb: PolyBuilding): void {
+    const norm = normalizePoly(pb.points);
+    if (norm.length < 3) return;
+    const lv = pb.lv ?? this.lv;
+    const stored: PolyBuilding = { ...pb, lv, points: norm };
+    this.polyBuildings.push(stored);
+
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
+    for (const [x, z] of norm) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z;
+      if (z > maxZ) maxZ = z;
+    }
+    const tx0 = Math.max(0, Math.floor(minX));
+    const tx1 = Math.min(this.W - 1, Math.floor(maxX));
+    const tz0 = Math.max(0, Math.floor(minZ));
+    const tz1 = Math.min(this.H - 1, Math.floor(maxZ));
+    const y0 = lv * STOREY;
+    const y1 = y0 + pb.height;
+    const kMax = Math.min(this.levels - 1, Math.floor((y1 - 0.1) / STOREY));
+    for (let k = lv; k <= kMax; k++) {
+      const off = k * this.WH;
+      for (let tz = tz0; tz <= tz1; tz++) {
+        for (let tx = tx0; tx <= tx1; tx++) {
+          // Only mark tiles strictly inside the polygon (all 4 corners inside) so curved/angled
+          // borders never create invisible square hitboxes protruding onto the sidewalk.
+          if (
+            pointInPoly(tx + 0.02, tz + 0.02, norm) &&
+            pointInPoly(tx + 0.98, tz + 0.02, norm) &&
+            pointInPoly(tx + 0.98, tz + 0.98, norm) &&
+            pointInPoly(tx + 0.02, tz + 0.98, norm)
+          ) {
+            const n = off + tz * this.W + tx;
+            this.solid[n] = 1;
+            this.opaque[n] = 1;
+          }
+        }
+      }
+    }
+  }
+
   done(meta: {
     id: string;
     title: string;
@@ -2519,6 +2756,7 @@ export class LevelBuilder {
       ...(this._bevel ? { bevel: this._bevel } : {}),
       ...(this.roadSplines.length ? { roadSplines: this.roadSplines } : {}),
       ...(this.dualRoads.length ? { dualRoads: this.dualRoads } : {}),
+      ...(this.polyBuildings.length ? { polyBuildings: this.polyBuildings } : {}),
     };
   }
 }
@@ -2560,6 +2798,16 @@ export class Level {
   /** Per cell column: 1 if some storey has a door cell (colDoor) or a stair or ladder below the top (colRamp), so a ray skips those tests elsewhere. */
   private readonly colDoor: Uint8Array;
   private readonly colRamp: Uint8Array;
+  /** Precomputed world-metre polygons for fast exact circle collision & 3D raycasting (undefined when chapter has none). */
+  private readonly polys?: readonly {
+    ptsM: [number, number][];
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    y0: number;
+    y1: number;
+  }[];
 
   constructor(readonly def: ChapterDef) {
     this.W = def.W;
@@ -2577,6 +2825,24 @@ export class Level {
         if (def.doorCell[k * this.WH + c] >= 0) this.colDoor[c] = 1;
         if (k < this.levels - 1 && def.ramp[k * this.WH + c]) this.colRamp[c] = 1;
       }
+    }
+    if (def.polyBuildings && def.polyBuildings.length > 0) {
+      this.polys = def.polyBuildings.map((pb) => {
+        const norm = normalizePoly(pb.points);
+        const ptsM: [number, number][] = norm.map(([x, z]) => [x * TILE, z * TILE]);
+        let minX = Infinity,
+          maxX = -Infinity,
+          minZ = Infinity,
+          maxZ = -Infinity;
+        for (const [x, z] of ptsM) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (z < minZ) minZ = z;
+          if (z > maxZ) maxZ = z;
+        }
+        const y0 = (pb.lv ?? 0) * STOREY;
+        return { ptsM, minX, maxX, minZ, maxZ, y0, y1: y0 + pb.height };
+      });
     }
     this.buildGraph();
     this.buildColumns();
@@ -2826,46 +3092,103 @@ export class Level {
     if (!kind) return false;
     return bevelSignedDist(kind, x - tx * TILE, z - tz * TILE) >= r;
   }
+  /** True when circle `(x, z, r)` at floor height `y` overlaps any `PolyBuilding`. */
+  private polyBlocked(x: number, y: number, z: number, r: number): boolean {
+    const polys = this.polys;
+    if (!polys) return false;
+    for (let i = 0; i < polys.length; i++) {
+      const p = polys[i];
+      if (y + 1.6 <= p.y0 + STEP_UP || y >= p.y1 - 0.05) continue;
+      if (x + r <= p.minX || x - r >= p.maxX || z + r <= p.minZ || z - r >= p.maxZ) continue;
+      if (polyCirclePush(x, z, r, p.ptsM) !== null) return true;
+    }
+    return false;
+  }
   /**
-   * Push a circle `(x, z, r)` out of any overlapping 45° bevel half-planes on storey `lv`.
-   * Returns the adjusted `[px, pz]` if any bevel pushed the circle, or `null` otherwise.
+   * Push a circle `(x, z, r)` out of any overlapping 45° bevel half-planes and `PolyBuilding` footprints.
+   * Returns the adjusted `[px, pz]` if pushed, or `null` otherwise.
    */
-  private pushOutBevel(
+  private pushOutSmooth(
     x: number,
     y: number,
     z: number,
     r: number,
-    bv: Uint8Array,
+    bv: Uint8Array | undefined,
   ): [number, number] | null {
+    const polys = this.polys;
     const lv = this.storeyOf(y);
-    if (Math.abs(lv * STOREY - y) > STEP_UP) return null;
+    const bevelOk = !!bv && Math.abs(lv * STOREY - y) <= STEP_UP;
     const off = lv * this.WH;
     let px = x,
       pz = z,
       pushed = false;
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 3; iter++) {
       let moved = false;
-      const x0 = cellOf(px - r),
-        x1 = cellOf(px + r),
-        z0 = cellOf(pz - r),
-        z1 = cellOf(pz + r);
-      for (let tz = z0; tz <= z1; tz++)
-        for (let tx = x0; tx <= x1; tx++) {
-          if (!this.inBounds(tx, tz)) continue;
-          const kind = bv[off + tz * this.W + tx] as BevelKind;
-          if (!kind) continue;
-          const d = bevelSignedDist(kind, px - tx * TILE, pz - tz * TILE);
-          if (d < r) {
-            const pen = r - d + 1e-4;
-            px += BEVEL_NX[kind] * pen;
-            pz += BEVEL_NZ[kind] * pen;
+      if (bevelOk && bv) {
+        const x0 = cellOf(px - r),
+          x1 = cellOf(px + r),
+          z0 = cellOf(pz - r),
+          z1 = cellOf(pz + r);
+        for (let tz = z0; tz <= z1; tz++)
+          for (let tx = x0; tx <= x1; tx++) {
+            if (!this.inBounds(tx, tz)) continue;
+            const kind = bv[off + tz * this.W + tx] as BevelKind;
+            if (!kind) continue;
+            const d = bevelSignedDist(kind, px - tx * TILE, pz - tz * TILE);
+            if (d < r) {
+              const pen = r - d + 1e-4;
+              px += BEVEL_NX[kind] * pen;
+              pz += BEVEL_NZ[kind] * pen;
+              moved = true;
+              pushed = true;
+            }
+          }
+      }
+      if (polys) {
+        for (let i = 0; i < polys.length; i++) {
+          const p = polys[i];
+          if (y + 1.6 <= p.y0 + STEP_UP || y >= p.y1 - 0.05) continue;
+          if (px + r <= p.minX || px - r >= p.maxX || pz + r <= p.minZ || pz - r >= p.maxZ)
+            continue;
+          const res = polyCirclePush(px, pz, r, p.ptsM);
+          if (res) {
+            px = res[0];
+            pz = res[1];
             moved = true;
             pushed = true;
           }
         }
+      }
       if (!moved) break;
     }
     return pushed ? [px, pz] : null;
+  }
+  /** Earliest 3D ray hit against all `PolyBuilding`s in `[0, maxDist)`, or `maxDist`. */
+  private rayPolys(
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+  ): number {
+    const polys = this.polys;
+    if (!polys) return maxDist;
+    let best = maxDist;
+    for (let i = 0; i < polys.length; i++) {
+      const p = polys[i];
+      // Fast 3D slab AABB rejection
+      const endX = ox + dx * best,
+        endY = oy + dy * best,
+        endZ = oz + dz * best;
+      if (Math.max(ox, endX) < p.minX || Math.min(ox, endX) > p.maxX) continue;
+      if (Math.max(oz, endZ) < p.minZ || Math.min(oz, endZ) > p.maxZ) continue;
+      if (Math.max(oy, endY) < p.y0 || Math.min(oy, endY) > p.y1) continue;
+      const t = rayPoly3D(ox, oy, oz, dx, dy, dz, best, p.ptsM, p.y0, p.y1);
+      if (t < best) best = t;
+    }
+    return best;
   }
   /**
    * `from`: the node the walker stands on before this move (moveSlide passes it). When the move takes its
@@ -2902,9 +3225,10 @@ export class Level {
           return true;
         }
       }
+    if (this.polys && this.polyBlocked(x, y, z, r)) return true;
     return false;
   }
-  /** Axis-separated slide (plus 45° bevel half-plane sliding when bevels exist); `pos.y` follows stairs. Mutates and returns `pos`. */
+  /** Axis-separated slide (plus 45° bevel & PolyBuilding smooth sliding when present); `pos.y` follows stairs. Mutates and returns `pos`. */
   moveSlide<T extends Pos3>(pos: T, dx: number, dz: number, r: number, open: number): T {
     const multi = this.levels > 1;
     const from = () => {
@@ -2913,7 +3237,7 @@ export class Level {
       return this.blocked(n, open) ? -1 : n;
     };
     const bv = this.def.bevel;
-    if (bv) {
+    if (bv || this.polys) {
       const nx = pos.x + dx,
         nz = pos.z + dz;
       const f = from();
@@ -2921,7 +3245,7 @@ export class Level {
         pos.x = nx;
         pos.z = nz;
       } else {
-        const pushed = this.pushOutBevel(nx, pos.y, nz, r, bv);
+        const pushed = this.pushOutSmooth(nx, pos.y, nz, r, bv);
         if (pushed && !this.boxBlocked(pushed[0], pos.y, pushed[1], r, open, f)) {
           pos.x = pushed[0];
           pos.z = pushed[1];
@@ -2930,7 +3254,7 @@ export class Level {
             if (!this.boxBlocked(pos.x + dx, pos.y, pos.z, r, open, from())) {
               pos.x += dx;
             } else {
-              const px = this.pushOutBevel(pos.x + dx, pos.y, pos.z, r, bv);
+              const px = this.pushOutSmooth(pos.x + dx, pos.y, pos.z, r, bv);
               if (px && !this.boxBlocked(px[0], pos.y, px[1], r, open, from())) {
                 pos.x = px[0];
                 pos.z = px[1];
@@ -2941,7 +3265,7 @@ export class Level {
             if (!this.boxBlocked(pos.x, pos.y, pos.z + dz, r, open, from())) {
               pos.z += dz;
             } else {
-              const pz = this.pushOutBevel(pos.x, pos.y, pos.z + dz, r, bv);
+              const pz = this.pushOutSmooth(pos.x, pos.y, pos.z + dz, r, bv);
               if (pz && !this.boxBlocked(pz[0], pos.y, pz[1], r, open, from())) {
                 pos.x = pz[0];
                 pos.z = pz[1];
@@ -2963,7 +3287,7 @@ export class Level {
 
   /**
    * First solid thing along a 3D ray from (ox,oy,oz) in unit direction (dx,dy,dz): walls, tall props,
-   * closed doors, floor slabs, indoor ceilings and the ground. Distance, or maxDist if clear.
+   * closed doors, floor slabs, indoor ceilings, polygon buildings, and the ground. Distance, or maxDist if clear.
    */
   ray(
     ox: number,
@@ -2975,6 +3299,7 @@ export class Level {
     maxDist: number,
     open: number,
   ): number {
+    const bound = this.polys ? this.rayPolys(ox, oy, oz, dx, dy, dz, maxDist) : maxDist;
     let tx = cellOf(ox),
       tz = cellOf(oz);
     const sx = dx > 0 ? 1 : -1,
@@ -2985,11 +3310,11 @@ export class Level {
     let tmz = dz !== 0 ? (dz > 0 ? (tz + 1) * TILE - oz : oz - tz * TILE) / Math.abs(dz) : Infinity;
     let tIn = 0;
     for (;;) {
-      if (!this.inBounds(tx, tz)) return tIn;
-      const tOut = Math.min(tmx, tmz, maxDist);
+      if (!this.inBounds(tx, tz)) return Math.min(tIn, bound);
+      const tOut = Math.min(tmx, tmz, bound);
       const hit = this.cellHit(tx, tz, ox, oy, oz, dx, dy, dz, tIn, tOut, open);
       if (hit >= 0) return hit;
-      if (tOut >= maxDist) return maxDist;
+      if (tOut >= bound) return bound;
       if (tmx < tmz) {
         tmx += ddx;
         tx += sx;

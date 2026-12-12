@@ -9,7 +9,15 @@
 // storeys also get the taller wall's face above a lower neighbour, flat roofs on wall tops that
 // can be looked down on, and a roof over rooms with nothing built on them.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
-import { F, WALL, isIndoor, hash2 } from '../../shared/level';
+import {
+  F,
+  WALL,
+  isIndoor,
+  hash2,
+  normalizePoly,
+  polySignedArea,
+  type PolyBuilding,
+} from '../../shared/level';
 import { toonMat, ceilMat, flatMat, inkLineMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import type { Geo } from './geo';
@@ -427,6 +435,100 @@ function poly(g: Geo, pts: number[][], n: V3, cols: V3 | V3[]): void {
     else g.idx.push(o, o + i, o + i + 1);
   }
 }
+/** Ear-clipping triangulator for any simple 2D polygon (`polySignedArea > 0` in `(x, z)`). */
+function earclip2D(pts: readonly [number, number][]): number[] {
+  const n = pts.length;
+  if (n < 3) return [];
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) idx.push(i);
+  const tris: number[] = [];
+
+  const cross = (a: [number, number], b: [number, number], c: [number, number]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
+  const inTri = (
+    p: [number, number],
+    a: [number, number],
+    b: [number, number],
+    c: [number, number],
+  ) => {
+    const c1 = cross(a, b, p);
+    const c2 = cross(b, c, p);
+    const c3 = cross(c, a, p);
+    return c1 >= -1e-7 && c2 >= -1e-7 && c3 >= -1e-7;
+  };
+
+  let guard = n * n + 16;
+  while (idx.length > 3 && guard-- > 0) {
+    let clipped = false;
+    const m = idx.length;
+    for (let i = 0; i < m; i++) {
+      const ia = idx[(i + m - 1) % m];
+      const ib = idx[i];
+      const ic = idx[(i + 1) % m];
+      const a = pts[ia],
+        b = pts[ib],
+        c = pts[ic];
+      if (cross(a, b, c) <= 1e-7) continue;
+      let anyInside = false;
+      for (let j = 0; j < m; j++) {
+        const ij = idx[j];
+        if (ij === ia || ij === ib || ij === ic) continue;
+        if (inTri(pts[ij], a, b, c)) {
+          anyInside = true;
+          break;
+        }
+      }
+      if (!anyInside) {
+        tris.push(ia, ib, ic);
+        idx.splice(i, 1);
+        clipped = true;
+        break;
+      }
+    }
+    if (!clipped) break;
+  }
+  if (idx.length === 3) tris.push(idx[0], idx[1], idx[2]);
+  return tris;
+}
+
+/** Shrink a simple 2D polygon (`polySignedArea > 0`) inward by `inset` metres; returns `null` if degenerate. */
+function insetPoly2D(pts: readonly [number, number][], inset: number): [number, number][] | null {
+  const n = pts.length;
+  if (n < 3) return null;
+  const norms: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % n];
+    const len = Math.hypot(bx - ax, bz - az) || 1;
+    norms.push([(bz - az) / len, -(bx - ax) / len]);
+  }
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const [nx0, nz0] = norms[(i + n - 1) % n];
+    const [nx1, nz1] = norms[i];
+    let bx = -(nx0 + nx1),
+      bz = -(nz0 + nz1);
+    const bl = Math.hypot(bx, bz);
+    if (bl < 1e-4) {
+      out.push([pts[i][0] - nx1 * inset, pts[i][1] - nz1 * inset]);
+    } else {
+      bx /= bl;
+      bz /= bl;
+      const denom = Math.max(0.55, -(nx1 * bx + nz1 * bz));
+      const d = Math.min(inset * 1.8, inset / denom);
+      out.push([pts[i][0] + bx * d, pts[i][1] + bz * d]);
+    }
+  }
+  if (polySignedArea(out) < 2.5) return null;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = out[i];
+    const [bx, bz] = out[(i + 1) % n];
+    if (Math.hypot(bx - ax, bz - az) < 0.22) return null;
+  }
+  return out;
+}
+
 /** A tree crown: a six-sided cone from a ring of radius `r` at `y0` to its tip at `y1`, darker at the foot; `cap` closes it underneath. */
 function crown(
   g: Geo,
@@ -2204,6 +2306,425 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         }
     }
     for (const r of roofs) if (r.x0 >= cx0 && r.x0 < cx1 && r.z0 >= cz0 && r.z0 < cz1) gable(r);
+
+    // Extruded 2D polygon solid buildings (Tier 2 round-corner towers & Tier 3 street-hugging parcels).
+    const polyBuildings = def.polyBuildings;
+    if (polyBuildings && polyBuildings.length) {
+      const emitExtrudedRing = (
+        ptsM: readonly [number, number][],
+        yb: number,
+        h: number,
+        col: V3,
+        roofCol: V3,
+        awningsByEdge: Map<number, { color: number; depth: number; door: boolean }> | null,
+        seed: number,
+        drawGroundShop: boolean,
+      ) => {
+        const n = ptsM.length;
+        if (n < 3 || h < 0.5) return;
+        const edges: {
+          ax: number;
+          az: number;
+          bx: number;
+          bz: number;
+          len: number;
+          tx: number;
+          tz: number;
+          nx: number;
+          nz: number;
+        }[] = [];
+        for (let i = 0; i < n; i++) {
+          const [ax, az] = ptsM[i];
+          const [bx, bz] = ptsM[(i + 1) % n];
+          const dx = bx - ax,
+            dz = bz - az;
+          const len = Math.hypot(dx, dz);
+          if (len < 1e-4) continue;
+          const tx = dx / len,
+            tz = dz / len;
+          edges.push({ ax, az, bx, bz, len, tx, tz, nx: tz, nz: -tx });
+        }
+        const m = edges.length;
+        if (m < 3) return;
+
+        const topLip = mix3(col, WHITE, 0.3);
+        const outCornice = h >= 2.5 ? 0.14 : 0.06;
+        const yCorniceLo = h >= 2.5 ? h - 0.42 : h - 0.14;
+        const yCorniceHi = h + 0.006;
+
+        // Precompute mitred cornice outer vertices so smooth arcs & corners join cleanly with zero gaps!
+        const corniceOuter: [number, number][] = [];
+        for (let i = 0; i < m; i++) {
+          const prev = edges[(i + m - 1) % m];
+          const cur = edges[i];
+          let bx = prev.nx + cur.nx,
+            bz = prev.nz + cur.nz;
+          const bl = Math.hypot(bx, bz);
+          if (bl < 1e-4) {
+            corniceOuter.push([cur.ax + cur.nx * outCornice, cur.az + cur.nz * outCornice]);
+          } else {
+            bx /= bl;
+            bz /= bl;
+            const denom = Math.max(0.55, cur.nx * bx + cur.nz * bz);
+            const d = Math.min(outCornice * 1.7, outCornice / denom);
+            corniceOuter.push([cur.ax + bx * d, cur.az + bz * d]);
+          }
+        }
+
+        for (let i = 0; i < m; i++) {
+          const e = edges[i];
+          const prev = edges[(i + m - 1) % m];
+          const n3: V3 = [e.nx, 0, e.nz];
+          const P = (u: number, y: number, o = 0): [number, number, number] => [
+            e.ax + e.tx * u + e.nx * o,
+            yb + y,
+            e.az + e.tz * u + e.nz * o,
+          ];
+          const dRect = (
+            c: V3,
+            u0: number,
+            u1: number,
+            y0: number,
+            y1: number,
+            o = 0,
+            c2: V3 = c,
+          ) => {
+            poly(walls, [P(u1, y0, o), P(u0, y0, o), P(u0, y1, o), P(u1, y1, o)], n3, [
+              c,
+              c,
+              c2,
+              c2,
+            ]);
+          };
+          const dLit = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => {
+            quad(flat, c, null, [
+              ...P(u1, y0, o),
+              ...P(u0, y0, o),
+              ...P(u0, y1, o),
+              ...P(u1, y1, o),
+            ]);
+          };
+          const dInk = (u0: number, y0: number, u1: number, y1: number, o = 0.02, t = 0.018) => {
+            const p0 = P(u0, y0, o),
+              p1 = P(u1, y1, o);
+            slant(ink, p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], t);
+          };
+
+          // Plinth base + cel-shaded wall gradient
+          if (drawGroundShop) {
+            dRect(mul(col, 0.5), 0, e.len, 0, 0.35);
+            dRect(mul(col, 0.72), 0, e.len, 0.35, h, 0, col);
+            dInk(0, 0.35, e.len, 0.35, 0.014, 0.01);
+          } else {
+            dRect(mul(col, 0.78), 0, e.len, 0, h, 0, col);
+          }
+          // Base ink line
+          dInk(0, 0.02, e.len, 0.02, 0.01, 0.02);
+
+          // Crisp vertical corner ink edge ONLY when corner turns noticeably (>= ~35°),
+          // so multi-segment curved walls (Tier 2 round corners / Tier 3 arcs) read smoothly!
+          const dotPrev = prev.nx * e.nx + prev.nz * e.nz;
+          if (dotPrev < 0.82) {
+            beam(ink, e.ax, yb, e.az, e.ax, yb + h, e.az, 0.022);
+          }
+
+          // Mitred cornice band + top/underside lips
+          const [c0x, c0z] = corniceOuter[i];
+          const [c1x, c1z] = corniceOuter[(i + 1) % m];
+          poly(
+            walls,
+            [
+              [c1x, yb + yCorniceLo, c1z],
+              [c0x, yb + yCorniceLo, c0z],
+              [c0x, yb + yCorniceHi, c0z],
+              [c1x, yb + yCorniceHi, c1z],
+            ],
+            n3,
+            topLip,
+          );
+          poly(
+            walls,
+            [
+              [e.bx, yb + yCorniceHi, e.bz],
+              [e.ax, yb + yCorniceHi, e.az],
+              [c0x, yb + yCorniceHi, c0z],
+              [c1x, yb + yCorniceHi, c1z],
+            ],
+            [0, 1, 0],
+            topLip,
+          );
+          poly(
+            walls,
+            [
+              [e.ax, yb + yCorniceLo, e.az],
+              [e.bx, yb + yCorniceLo, e.bz],
+              [c1x, yb + yCorniceLo, c1z],
+              [c0x, yb + yCorniceLo, c0z],
+            ],
+            [0, -1, 0],
+            mul(topLip, 0.75),
+          );
+          slant(ink, c0x, yb + yCorniceHi, c0z, c1x, yb + yCorniceHi, c1z, 0.02);
+          slant(ink, c0x, yb + yCorniceLo, c0z, c1x, yb + yCorniceLo, c1z, 0.013);
+          if (h >= 2.5) {
+            dRect(mul(col, 0.6), 0, e.len, h - 0.72, h - 0.6, 0.012);
+          }
+
+          // Optional striped shopfront awning + corner doorway on designated edges
+          const awn = awningsByEdge?.get(i);
+          if (drawGroundShop && awn && e.len >= 1.3 && h >= 3.6) {
+            const depth = awn.depth ?? 0.85;
+            const ya = 3.0,
+              ybA = 2.68;
+            const upN: V3 = [e.nx * 0.35, 0.94, e.nz * 0.35];
+            const accent = rgb(awn.color);
+            const uPad = Math.min(0.18, e.len * 0.08);
+            const span = e.len - uPad * 2;
+            const stripes = Math.max(2, Math.min(6, Math.round(span / 0.85)));
+            for (let s = 0; s < stripes; s++) {
+              const su0 = uPad + (span * s) / stripes;
+              const su1 = uPad + (span * (s + 1)) / stripes;
+              const sc = s % 2 ? rgb(0xfff1e0) : accent;
+              poly(
+                walls,
+                [P(su1, ybA, depth), P(su0, ybA, depth), P(su0, ya, 0.02), P(su1, ya, 0.02)],
+                upN,
+                sc,
+              );
+              poly(
+                walls,
+                [P(su0, ybA, depth), P(su1, ybA, depth), P(su1, ya, 0.02), P(su0, ya, 0.02)],
+                [0, -1, 0],
+                mul(sc, 0.7),
+              );
+              dRect(mul(sc, 0.9), su0, su1, ybA - 0.2, ybA, depth);
+            }
+            dInk(uPad, ybA - 0.2, e.len - uPad, ybA - 0.2, depth, 0.015);
+            dInk(uPad, ybA, e.len - uPad, ybA, depth, 0.012);
+            // Ground-floor shop doorway or wide display window beneath the awning
+            const dw = Math.min(awn.door ? 1.15 : 1.45, span * (awn.door ? 0.62 : 0.78));
+            const du0 = (e.len - dw) * 0.5;
+            const du1 = du0 + dw;
+            if (awn.door) {
+              dLit(rgb(0x241d3d), du0, du1, 0.06, 2.25);
+              dInk(du0, 0.06, du1, 0.06, 0.036, 0.014);
+              dInk(du0, 2.25, du1, 2.25, 0.036, 0.014);
+              dInk(du0, 0.06, du0, 2.25, 0.036, 0.014);
+              dInk(du1, 0.06, du1, 2.25, 0.036, 0.014);
+            } else {
+              dLit(rgb(0x3a4868), du0, du1, 0.65, 2.25);
+              dInk(du0, 0.65, du1, 0.65, 0.036, 0.013);
+              dInk(du0, 2.25, du1, 2.25, 0.036, 0.013);
+              dInk(du0, 0.65, du0, 2.25, 0.036, 0.013);
+              dInk(du1, 0.65, du1, 2.25, 0.036, 0.013);
+              dRect(mix3(col, WHITE, 0.35), du0 - 0.05, du1 + 0.05, 0.57, 0.65, 0.05);
+            }
+          }
+
+          // Windows along straight & curved faces (aligned horizontally across ALL faces of the building!)
+          if (e.len >= 1.15 && h >= 2.2) {
+            const bays = Math.max(1, Math.floor((e.len - 0.25) / 1.85));
+            const bayW = e.len / bays;
+            const ww = Math.min(0.92, bayW * 0.54);
+            const wh = 1.15;
+            const rowYs: number[] = [];
+            if (drawGroundShop) {
+              if (!awn && 0.95 + wh < h - 0.78) rowYs.push(0.95);
+              for (let y = 3.35; y + wh < h - 0.78; y += 2.3) rowYs.push(y);
+            } else {
+              for (let y = 0.55; y + wh < h - 0.62; y += 2.1) rowYs.push(y);
+            }
+            for (let row = 0; row < rowYs.length; row++) {
+              const y = rowYs[row];
+              for (let bIdx = 0; bIdx < bays; bIdx++) {
+                const uc = (bIdx + 0.5) * bayW;
+                const u0 = uc - ww * 0.5,
+                  u1 = uc + ww * 0.5;
+                const on = hash2(seed + i * 7 + bIdx * 13, row * 11 + i) < 0.22 * night;
+                dLit(
+                  rgb(
+                    on
+                      ? WINDOW_LIT[Math.floor(hash2(seed + i + bIdx, row) * WINDOW_LIT.length)]
+                      : WINDOW_DARK,
+                  ),
+                  u0,
+                  u1,
+                  y,
+                  y + wh,
+                );
+                dInk(u0, y, u1, y, 0.036, 0.012);
+                dInk(u0, y + wh, u1, y + wh, 0.036, 0.012);
+                dInk(u0, y, u0, y + wh, 0.036, 0.012);
+                dInk(u1, y, u1, y + wh, 0.036, 0.012);
+                // Crisp light windowsill
+                dRect(mix3(col, WHITE, 0.35), u0 - 0.05, u1 + 0.05, y - 0.08, y, 0.05);
+              }
+            }
+          }
+        }
+
+        // Ear-clipped flat roof cap (handles BOTH convex Tier 2 towers & concave Tier 3 L/curved parcels!)
+        const tris = earclip2D(ptsM);
+        const ry = yb + h;
+        for (let t = 0; t < tris.length; t += 3) {
+          const a = ptsM[tris[t]];
+          const b = ptsM[tris[t + 1]];
+          const c = ptsM[tris[t + 2]];
+          poly(
+            walls,
+            [
+              [a[0], ry, a[1]],
+              [b[0], ry, b[1]],
+              [c[0], ry, c[1]],
+            ],
+            [0, 1, 0],
+            roofCol,
+          );
+        }
+      };
+
+      const drawPolyBuilding = (pb: PolyBuilding, idx: number) => {
+        const norm = normalizePoly(pb.points);
+        if (norm.length < 3) return;
+        const ptsM: [number, number][] = norm.map(([x, z]) => [x * T, z * T]);
+        const yb = (pb.lv ?? 0) * STOREY;
+        const col = rgb(pb.color);
+        const roofCol = rgb(pb.roofColor ?? ROOF_C);
+        const awnMap =
+          pb.awnings && pb.awnings.length
+            ? new Map(
+                pb.awnings.map((a) => [
+                  ((a.edge % norm.length) + norm.length) % norm.length,
+                  { color: a.color ?? 0xe89040, depth: a.depth ?? 0.85, door: a.door ?? true },
+                ]),
+              )
+            : null;
+
+        emitExtrudedRing(ptsM, yb, pb.height, col, roofCol, awnMap, idx * 37 + 11, true);
+
+        // Tier 2 Conical European Corner Turret Roofs (supports single `turret` or twin/multi `turrets`)
+        const turretList =
+          pb.roofKind === 'turret'
+            ? pb.turrets && pb.turrets.length
+              ? pb.turrets
+              : pb.turret
+                ? [pb.turret]
+                : []
+            : [];
+        for (const tur of turretList) {
+          const tcx = tur.cx * T;
+          const tcz = tur.cz * T;
+          const rad = tur.r * T;
+          const rise = tur.rise ?? 2.6;
+          const yBase = yb + pb.height + 0.02;
+          const yApex = yBase + rise;
+          const segs = 12;
+          const tColA = rgb(pb.roofColor ?? 0x4e6478);
+          const tColB = mul(tColA, 0.86);
+          const ring: [number, number][] = [];
+          for (let s = 0; s < segs; s++) {
+            const ang = (s / segs) * Math.PI * 2;
+            ring.push([tcx + Math.cos(ang) * rad, tcz + Math.sin(ang) * rad]);
+          }
+          // Turret low drum parapet
+          const drumH = 0.45;
+          const drumCol = mix3(col, WHITE, 0.14);
+          for (let s = 0; s < segs; s++) {
+            const [ax, az] = ring[s];
+            const [bx, bz] = ring[(s + 1) % segs];
+            const angM = ((s + 0.5) / segs) * Math.PI * 2;
+            const nSide: V3 = [Math.cos(angM), 0, Math.sin(angM)];
+            poly(
+              walls,
+              [
+                [bx, yBase, bz],
+                [ax, yBase, az],
+                [ax, yBase + drumH, az],
+                [bx, yBase + drumH, bz],
+              ],
+              nSide,
+              drumCol,
+            );
+            slant(ink, ax, yBase + drumH, az, bx, yBase + drumH, bz, 0.018);
+            // Conical roof facet with slight eave overhang
+            const eave = 1.07;
+            const eax = tcx + (ax - tcx) * eave,
+              eaz = tcz + (az - tcz) * eave;
+            const ebx = tcx + (bx - tcx) * eave,
+              ebz = tcz + (bz - tcz) * eave;
+            const slopeLen = Math.hypot(rad * eave, rise);
+            const nSlope: V3 = [
+              (Math.cos(angM) * rise) / slopeLen,
+              (rad * eave) / slopeLen,
+              (Math.sin(angM) * rise) / slopeLen,
+            ];
+            poly(
+              walls,
+              [
+                [ebx, yBase + drumH - 0.04, ebz],
+                [eax, yBase + drumH - 0.04, eaz],
+                [tcx, yApex, tcz],
+              ],
+              nSlope,
+              s % 2 === 0 ? tColA : tColB,
+            );
+            // Underside soffit
+            poly(
+              walls,
+              [
+                [eax, yBase + drumH - 0.04, eaz],
+                [ebx, yBase + drumH - 0.04, ebz],
+                [tcx, yBase + drumH - 0.04, tcz],
+              ],
+              [0, -1, 0],
+              mul(tColA, 0.55),
+            );
+            slant(ink, eax, yBase + drumH - 0.04, eaz, ebx, yBase + drumH - 0.04, ebz, 0.02);
+            if (s % 2 === 0) {
+              slant(ink, eax, yBase + drumH - 0.04, eaz, tcx, yApex, tcz, 0.016);
+            }
+          }
+          // Cute spire finial at apex
+          beam(ink, tcx, yApex, tcz, tcx, yApex + 0.75, tcz, 0.045);
+        }
+
+        // Tier 3 Setback Penthouse / Roof Terrace
+        if (pb.roofKind === 'stepped') {
+          const insetM = (pb.stepInset ?? 0.75) * T;
+          const stepH = pb.stepHeight ?? 2.2;
+          const inner = insetPoly2D(ptsM, insetM);
+          if (inner) {
+            const pentCol = mix3(col, WHITE, 0.16);
+            emitExtrudedRing(
+              inner,
+              yb + pb.height,
+              stepH,
+              pentCol,
+              mul(roofCol, 1.08),
+              null,
+              idx * 53 + 97,
+              false,
+            );
+          }
+        }
+      };
+
+      for (let i = 0; i < polyBuildings.length; i++) {
+        const pb = polyBuildings[i];
+        if (!pb.points.length) continue;
+        let sx = 0,
+          sz = 0;
+        for (const [x, z] of pb.points) {
+          sx += x;
+          sz += z;
+        }
+        const rx = Math.floor(sx / pb.points.length);
+        const rz = Math.floor(sz / pb.points.length);
+        if (rx >= cx0 && rx < cx1 && rz >= cz0 && rz < cz1) {
+          drawPolyBuilding(pb, i);
+        }
+      }
+    }
 
     // Lit panes and ink strokes lie on the wall faces (within a few centimetres): "deco", dropped once in the fog.
     ctx.put(walls, toonMat);
