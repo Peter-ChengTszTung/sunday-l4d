@@ -6,6 +6,8 @@
 //   3. Parametric Edge Attachments (edge.prop(t, side, ...), edge.lamp(t, side), edge.reach(t, ...))
 //      that follow curves/bends automatically with zero global (x, z) math.
 //   4. ASCII Grid Stamps (stampAscii) with automatic 45° BEVEL corner inference for '/' and '\'.
+//   5. First-Class RoadKit Bridge (m.kit(), m.adapter(), m.attach(), m.centerlineOf()) mixing
+//      MapDSL nodes/edges with RoadKit modular pieces & A->B adapters under 100% build-time socket checks.
 import {
   BEVEL,
   F,
@@ -19,8 +21,32 @@ import {
 } from './level';
 import { MapLayout } from './layout';
 import type { MedianKind, RoadPreset } from './roads';
-import { assertSocketMatch, socketOfPreset, type RoadSocket } from './road-kit';
+import {
+  KIT_PIECES,
+  KitPiece,
+  RoadKit,
+  assertSocketMatch,
+  registerKitPiece,
+  socketOfPreset,
+  type KitDressingOpts,
+  type KitPieceKind,
+  type KitPieceSpec,
+  type KitPort,
+  type RoadSocket,
+} from './road-kit';
 import { PREFABS, type Rot90 } from './prefabs/index';
+
+export {
+  KIT_PIECES,
+  KitPiece,
+  RoadKit,
+  registerKitPiece,
+  type KitDressingOpts,
+  type KitPieceKind,
+  type KitPieceSpec,
+  type KitPort,
+  type RoadSocket,
+};
 
 export type DslPropOpts = Parameters<LevelBuilder['prop']>[5];
 
@@ -29,11 +55,60 @@ export type PortDir = 'north' | 'south' | 'east' | 'west';
 export interface NodePort {
   readonly node: DslNode;
   readonly dir: PortDir;
-  /** Canonical road socket type ('alley' | 'street' | 'avenue') enforced on connect(). */
+  /** Canonical road socket type ('alley' | 'street' | 'avenue') enforced on connect()/kit()/adapter()/attach(). */
   readonly socket: RoadSocket;
   /** World tile coordinate of the port anchor (valid once `node` is placed). */
   x(): number;
   z(): number;
+}
+
+/** Unified port accepted across MapDSL and RoadKit bridges. */
+export type DslPort = NodePort | KitPort;
+
+/** Built-in or custom registered RoadKit adapter piece kind. */
+export type KitAdapterKind =
+  | 'taper_ave_st'
+  | 't_ave_st'
+  | 't_st_alley'
+  | 'hub_roundabout'
+  | (string & {});
+
+/** Reference accepted by `MapDSL.centerlineOf()` / `centerline3DOf()`. */
+export type CenterlineRef = string | KitPiece | DslEdge | DslNode;
+
+export function isKitPort(port: DslPort): port is KitPort {
+  return 'piece' in port;
+}
+
+function resolvePort(port: DslPort): {
+  x: number;
+  z: number;
+  dir: PortDir;
+  socket: RoadSocket;
+  lv: number;
+  id: string;
+  label: string;
+} {
+  if (isKitPort(port)) {
+    return {
+      x: port.x,
+      z: port.z,
+      dir: port.dir,
+      socket: port.socket,
+      lv: port.lv,
+      id: port.piece.id,
+      label: `${port.piece.id}.${port.name}`,
+    };
+  }
+  return {
+    x: port.x(),
+    z: port.z(),
+    dir: port.dir,
+    socket: port.socket,
+    lv: port.node.lv,
+    id: port.node.id,
+    label: `${port.node.id}.${port.dir}`,
+  };
 }
 
 export type DslNodeSpec =
@@ -607,16 +682,18 @@ export const DSL_MAX_STRAIGHT_TILES = 30;
 export class MapDSL {
   readonly b: LevelBuilder;
   readonly lay: MapLayout;
+  readonly roadKit: RoadKit;
   readonly nodes = new Map<string, DslNode>();
   readonly edges: DslEdge[] = [];
   private colorSeq = 0;
 
-  constructor(b: LevelBuilder, lay?: MapLayout) {
+  constructor(b: LevelBuilder, lay?: MapLayout, roadKit?: RoadKit) {
     this.b = b;
     this.lay = lay ?? new MapLayout(b);
+    this.roadKit = roadKit ?? new RoadKit(this.b, this.lay);
   }
 
-  /** Declare a named map node. Pass `at: [cx, cz]` ONLY for the root node; downstream nodes are auto-placed by `connect()`. */
+  /** Declare a named map node. Pass `at: [cx, cz]` ONLY for the root node; downstream nodes are auto-placed by `connect()` or `attach()`. */
   node(id: string, spec: DslNodeSpec): DslNode {
     if (this.nodes.has(id)) throw new Error(`Duplicate DSL node '${id}'`);
     const n = new DslNode(this, id, spec);
@@ -628,23 +705,176 @@ export class MapDSL {
   }
 
   /**
-   * Connect `fromPort` to `toNode` via a road edge, automatically positioning `toNode` downstream
-   * if it has not been placed yet. Enforces `length <= 30` tiles on straight `'street'` edges.
+   * Place a root RoadKit modular piece at `(x, z)` facing `dir`, OR snap a modular piece onto any
+   * `NodePort` or `KitPort` with 100% build-time socket type checking against `KIT_PIECES`.
    */
-  connect(fromPort: NodePort, toNode: DslNode, spec: DslEdgeSpec): DslEdge {
-    const dir = fromPort.dir;
+  kit(id: string, spec: KitPieceSpec, opts: { x: number; z: number; dir: PortDir }): KitPiece;
+  kit(fromPort: DslPort, id: string, spec: KitPieceSpec): KitPiece;
+  kit(
+    idOrPort: string | DslPort,
+    specOrId: KitPieceSpec | string,
+    optsOrSpec: { x: number; z: number; dir: PortDir } | KitPieceSpec,
+  ): KitPiece {
+    if (typeof idOrPort === 'string') {
+      return this.roadKit.place(
+        idOrPort,
+        specOrId as KitPieceSpec,
+        optsOrSpec as { x: number; z: number; dir: PortDir },
+      );
+    }
+    const fromPort = idOrPort;
+    const id = specOrId as string;
+    const spec = optsOrSpec as KitPieceSpec;
+    if (isKitPort(fromPort)) {
+      return this.roadKit.snap(fromPort, id, spec);
+    }
+    const meta = KIT_PIECES.get(spec.kind);
+    if (!meta) {
+      const avail = [...KIT_PIECES.keys()].join(', ');
+      throw new Error(`Unknown RoadKit piece kind '${spec.kind}' (registered: ${avail})`);
+    }
+    const entrySocket = meta.entrySocket(spec, fromPort.dir);
+    assertSocketMatch(
+      { socket: fromPort.socket, label: `${fromPort.node.id}.${fromPort.dir}` },
+      { socket: entrySocket, label: `${id}.in` },
+    );
+    const [fx, fz] = DIR_VEC[fromPort.dir];
+    return this.roadKit.place(
+      id,
+      { ...spec, lv: spec.lv ?? fromPort.node.lv },
+      { x: fromPort.x() + fx, z: fromPort.z() + fz, dir: fromPort.dir },
+    );
+  }
+
+  /**
+   * Insert a typed A->B RoadKit adapter (`taper_ave_st`, `t_ave_st`, `t_st_alley`, `hub_roundabout`,
+   * or any custom piece registered with `category: 'adapter'`) onto a `NodePort` or `KitPort`.
+   */
+  adapter(
+    fromPort: DslPort,
+    id: string,
+    kind: KitAdapterKind,
+    opts?: Omit<KitPieceSpec, 'kind'>,
+  ): KitPiece {
+    const meta = KIT_PIECES.get(kind);
+    if (!meta) {
+      const adapters = [...KIT_PIECES.values()]
+        .filter((m) => m.category === 'adapter')
+        .map((m) => m.kind)
+        .join(', ');
+      throw new Error(`Unknown RoadKit adapter '${kind}' (registered adapters: ${adapters})`);
+    }
+    if (meta.category !== 'adapter') {
+      const adapters = [...KIT_PIECES.values()]
+        .filter((m) => m.category === 'adapter')
+        .map((m) => m.kind)
+        .join(', ');
+      throw new Error(
+        `RoadKit piece '${kind}' is category '${meta.category}', not an adapter — use m.kit() instead (adapters: ${adapters})`,
+      );
+    }
+    return this.kit(fromPort, id, { ...opts, kind });
+  }
+
+  /**
+   * Dock a `DslNode` directly flush against a `KitPort` or `NodePort` (0-tile gap) with strict
+   * build-time socket compatibility checking. Auto-places `toNode` if not yet placed.
+   */
+  attach(fromPort: DslPort, toNode: DslNode): DslNode {
+    const from = resolvePort(fromPort);
+    const oppPort = toNode[OPPOSITE[from.dir]];
+    assertSocketMatch(
+      { socket: from.socket, label: from.label },
+      { socket: oppPort.socket, label: `${toNode.id}.${oppPort.dir}` },
+    );
+    if (!toNode.placed) {
+      let cx = from.x;
+      let cz = from.z;
+      if (from.dir === 'east') cx = from.x + 1 + Math.floor(toNode.w / 2);
+      else if (from.dir === 'west') cx = from.x - toNode.w + Math.floor(toNode.w / 2);
+      else if (from.dir === 'south') cz = from.z + 1 + Math.floor(toNode.d / 2);
+      else cz = from.z - toNode.d + Math.floor(toNode.d / 2);
+      toNode._materializeAt(cx, cz, this.colorSeq++);
+    }
+    return toNode;
+  }
+
+  /**
+   * Extract a deduplicated tile-space `[x, z]` centerline track across any ordered mix of
+   * RoadKit piece IDs, `KitPiece`s, `DslEdge`s, and `DslNode`s (ready for `b.vehicle(...)`).
+   */
+  centerlineOf(refs: readonly CenterlineRef[]): [number, number][] {
+    return this.centerline3DOf(refs).map(([x, z]) => [x, z]);
+  }
+
+  /**
+   * Extract a deduplicated `[tileX, tileZ, lv]` 3D centerline track across any ordered mix of
+   * RoadKit piece IDs, `KitPiece`s, `DslEdge`s, and `DslNode`s.
+   */
+  centerline3DOf(refs: readonly CenterlineRef[]): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    const pushPt = (x: number, z: number, lv: number) => {
+      const prev = out[out.length - 1];
+      if (!prev || Math.hypot(x - prev[0], z - prev[1]) > 0.05 || lv !== prev[2]) {
+        out.push([x, z, lv]);
+      }
+    };
+    for (const ref of refs) {
+      if (typeof ref === 'string') {
+        const piece = this.roadKit.pieces.get(ref);
+        if (piece) {
+          for (const [x, z, lv] of piece.centerline) pushPt(x, z, lv);
+          continue;
+        }
+        const edge = this.edges.find((e) => e.id === ref);
+        if (edge) {
+          for (const [x, z] of edge.samples) pushPt(x, z, edge.lv);
+          continue;
+        }
+        const node = this.nodes.get(ref);
+        if (node) {
+          if (!node.placed) {
+            throw new Error(`MapDSL.centerlineOf: DSL node '${ref}' has not been placed yet`);
+          }
+          pushPt(node.cx, node.cz, node.lv);
+          continue;
+        }
+        throw new Error(`MapDSL.centerlineOf: unknown piece/edge/node '${ref}'`);
+      }
+      if (ref instanceof KitPiece) {
+        for (const [x, z, lv] of ref.centerline) pushPt(x, z, lv);
+      } else if (ref instanceof DslEdge) {
+        for (const [x, z] of ref.samples) pushPt(x, z, ref.lv);
+      } else {
+        if (!ref.placed) {
+          throw new Error(`MapDSL.centerlineOf: DSL node '${ref.id}' has not been placed yet`);
+        }
+        pushPt(ref.cx, ref.cz, ref.lv);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Connect `fromPort` (`NodePort` or `KitPort`) to `toNode` via a road edge, automatically
+   * positioning `toNode` downstream if it has not been placed yet.
+   * Enforces `length <= 30` tiles on straight `'street'` edges and strict build-time socket matching.
+   */
+  connect(fromPort: DslPort, toNode: DslNode, spec: DslEdgeSpec): DslEdge {
+    const from = resolvePort(fromPort);
+    const dir = from.dir;
     const [fx, fz] = DIR_VEC[dir];
     const [rx, rz] = RIGHT_VEC[dir];
     const preset: RoadPreset = spec.preset ?? 'street';
     const edgeSocket = socketOfPreset(preset);
     const halfW = preset === 'highway' || preset === 'avenue' ? 5.5 : preset === 'alley' ? 1.5 : 3;
-    const edgeId = spec.id ?? `${fromPort.node.id}_to_${toNode.id}`;
-    const lv = fromPort.node.lv;
+    const edgeId = spec.id ?? `${from.id}_to_${toNode.id}`;
+    const lv = from.lv;
 
     // Enforce strict build-time socket compatibility at both ends of the edge
     const oppPort = toNode[OPPOSITE[dir]];
     assertSocketMatch(
-      { socket: fromPort.socket, label: `${fromPort.node.id}.${fromPort.dir}` },
+      { socket: from.socket, label: from.label },
       { socket: edgeSocket, label: `edge '${edgeId}' (${preset})` },
     );
     assertSocketMatch(
@@ -658,8 +888,8 @@ export class MapDSL {
       );
     }
 
-    const startX = fromPort.x();
-    const startZ = fromPort.z();
+    const startX = from.x;
+    const startZ = from.z;
     const shift = spec.kind === 'offset' ? (spec.shift ?? 10) : 0;
     const bend = spec.kind === 'spline' ? (spec.bend ?? 8) : 0;
     const toHalfSpan =
@@ -917,12 +1147,39 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
   });
   e4.label(0.5, 'DSL HILL CREST');
 
+  // 5. Hybrid RoadKit bridge right off Finale Plaza west:
+  //    Street->Alley A->B adapter -> Service Alley branch + Suburban Cul-de-Sac turnaround
+  const alleyT = m.adapter(finale.west, 'dsl_kit_st_alley', 't_st_alley', {
+    turn: 'right',
+    dressing: { lamps: true, crosswalks: true },
+  });
+  const culDeSac = m.kit(alleyT.port('out'), 'dsl_kit_cul_de_sac', {
+    kind: 'cul_de_sac',
+    socket: 'street',
+    dressing: { lamps: true, trees: true },
+  });
+  const serviceAlley = m.kit(alleyT.port('branch'), 'dsl_kit_alley', {
+    kind: 'straight',
+    socket: 'alley',
+  });
+  culDeSac.prop(0.5, -3.5, 'bench', 1, 1);
+
   // Labels & quest steps — zero hardcoded coordinates!
   safe.label('DSL START PLAZA');
   circle.label('DSL ROUNDABOUT');
   garden.label('ASCII 45° COURTYARD');
   midPlaza.label('MID PLAZA');
   finale.label('FINALE PLAZA');
+  b.label(
+    'KIT CUL-DE-SAC',
+    Math.round((culDeSac.bounds.x0 + culDeSac.bounds.x1) / 2),
+    Math.round((culDeSac.bounds.z0 + culDeSac.bounds.z1) / 2),
+  );
+  b.label(
+    'KIT ALLEY',
+    Math.round((serviceAlley.bounds.x0 + serviceAlley.bounds.x1) / 2),
+    Math.round((serviceAlley.bounds.z0 + serviceAlley.bounds.z1) / 2),
+  );
 
   b.start([safe.at(0, 0)]);
   e1.reach(0.5, 'Follow Curved Spline Avenue');
@@ -930,12 +1187,13 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
   garden.reach('Traverse ASCII 45° Courtyard');
   midPlaza.reach('Reach Mid Plaza');
   finale.reach('Reach Finale Plaza over Hill Crest');
+  b.reach(culDeSac.bounds, { objective: 'Reach RoadKit Cul-de-Sac via St->Alley Adapter' });
 
   return b.done({
     id: 'dsl_demo',
     title: 'Coordinate-Free DSL Showcase',
-    subtitle: '1 root anchor · Topology + Parametric Edges + ASCII 45° Stamp',
-    intro: 'Mini-chapter authored with MapDSL (zero downstream global coordinates)',
+    subtitle: '1 root anchor · Topology + Parametric Edges + ASCII 45° + RoadKit Bridge',
+    intro: 'Mini-chapter authored with MapDSL + RoadKit (zero downstream global coordinates)',
     theme,
   });
 }
