@@ -1,5 +1,6 @@
 // A visual plan of the electrical fixtures. It never mutates authored
 // lamps, floor IDs or visibility used by the simulation.
+import type { Threshold } from '../sidedoors';
 import { TILE, STOREY } from '../../../shared/constants';
 import { F, isIndoor, hash2, type Vec2 } from '../../../shared/level';
 import { type Ctx, lampIndoor, storeyOfY } from '../worldkit';
@@ -14,7 +15,13 @@ import { type Luminaire, Source } from './gridlights';
 const { PI, sin, cos, floor, min } = Math;
 const T = TILE;
 type Ceiling = (x: number, z: number, lv: number) => number;
-export function electrics(ctx: Ctx, stock: Stock, glows: GlowSpot[], ceiling: Ceiling) {
+export function electrics(
+  ctx: Ctx,
+  stock: Stock,
+  glows: GlowSpot[],
+  ceiling: Ceiling,
+  openings: readonly Threshold[],
+) {
   const { def, S, floorOf, isWall, W, H } = ctx;
   const lights: Luminaire[] = [];
   const atria = def.decos.filter((a) => a.kind === 'atrium');
@@ -84,10 +91,34 @@ export function electrics(ctx: Ctx, stock: Stock, glows: GlowSpot[], ceiling: Ce
           0.229 * power,
         );
   }
+  // The falling doors occupy a strip of pavement. Use the same clearance
+  // in front of every imitation. Neither network state nor door ID enters
+  // the lighting plan. Mount a caged lamp on the lintel instead of a post.
+  const mounted = new Set<Threshold>();
   function street(p: Vec2, lv: number) {
     const y = p.y ?? 0,
       x = p.x,
       z = p.z;
+    for (const door of openings) {
+      if (door.base !== y) continue;
+      const { cx, cz, dx, dz, w, lh, top } = door;
+      const along = (x - cx) * dz - (z - cz) * dx;
+      const out = (x - cx) * dx + (z - cz) * dz;
+      if (out < 0 || out > lh + 1.36 || Math.abs(along) > w * 0.5 + 0.756) continue;
+      if (!mounted.has(door)) {
+        const side = w * 0.5 - 0.266;
+        wallLamp(
+          cx + dx * 0.187 + side * dz,
+          cz + dz * 0.187 - side * dx,
+          lv,
+          (top + lh) * 0.5,
+          Math.atan2(dx, dz),
+          'watch',
+        );
+        mounted.add(door);
+      }
+      return;
+    }
     // Select the nearest kerb, aiming the long arm over open asphalt.
     let yaw = 0,
       arc = false;

@@ -143,3 +143,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - New deterministic `--portal=ID --operate=0,.32,1,4` path in the review harness. Inspected `shutter-1/2`, `lift-1/2`, `swing-1/2/3` and `boom-1`. Fixed the lift backing sticking at zero, pink block arch, and mismatched rail on the moving deck. Checked the railway span from both ends. The first front checkpoint pose met an adjacent shutter, so recaptured from 5.8 m.
 - 243 models verified. Draw-order test exposed 938 depth ties in ch1. Refit the base plates, guards and backing layers and moved the warning plaque clear of its rivets. The engine test passes in ch1. Ran its plane overlap test separately on the leaf and surround of four designs × five widths × four heights, no remaining ties.
 
+
+## 06:11 UTC · Breakaway side openings
+
+- Rebuilt service, freight, hospital and school assemblies in six paint schemes, with wired glass and hardware on both sides. Active and inert closed doors share the same instanced meshes, materials, PVS selection, lighting rules and LOD. Opening transfers a pair to a dynamic stream without changing the burst logic.
+- Reviewed sequences at doors ch1/14, ch2/18, ch3/14 and ch4/12. The first capture exposed opaque balls of dust and a post in the falling panels. Replaced the former with advected, illuminated translucent plumes and tapered slivers and moved lamps in the swept area of either kind of opening onto the lintel. Re-inspected the schoolyard after the fix. The corridor in ch2 is still dark.
+- Type checking, the eight-map burst test, 249-entry model audit including 48 side-door combinations and chapter-one draw order passed. Full visibility regeneration remains deferred until the static build is settled.
+

@@ -27,7 +27,7 @@ import { BLUEPRINTS } from '../src/blueprints';
 import { DRESSING_KITS } from '../src/dressing/index';
 import { PLAYER, STOREY, TILE } from '../../shared/constants';
 import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
-import { app, setTorch, setFog, prewarmShaders } from '../src/gfx';
+import { app, setTorch, prewarmShaders } from '../src/gfx';
 import { quatYXZ } from '../src/geo';
 import { buildWorld, type World } from '../src/world';
 import { buildSetPieces } from '../src/setpieces';
@@ -1239,7 +1239,7 @@ const api = {
   /** Inspect actual door travel through the normal world update at a fixed rate. */
   async operate(id: number, seconds: number) {
     setDoorMode('closed', true);
-    world.setDoors(1 << id);
+    if (seconds > 0) world.setDoors(1 << id);
     const ticks = Math.round(Math.min(10, Math.max(seconds, 0)) * 60);
     for (let j = 0; j < ticks; j++) world.update(j / 60, 1 / 60, fly.x, fly.y, fly.z, drawAll);
     await settle();

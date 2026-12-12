@@ -401,6 +401,33 @@ for (const [name, g] of [
     mesh: verify(name, g, { strict: true, maxTris: 18500 }),
   });
 }
+import { STYLES } from '../client/src/sidedoor-style';
+import { sideFrame, sideSlab, jambWidth, slabHeight } from '../client/src/realism/threshold';
+for (const st of Object.values(STYLES)) {
+  const samples = [];
+  for (const [w, top] of [
+    [2, 2.2],
+    [4, 3.52],
+    [4, 4.17],
+    [6, 4.2],
+  ])
+    for (const near of [true, false]) {
+      const height = Math.min(slabHeight, top - 0.55);
+      const budget = { strict: true, minY: 0, maxTris: near ? 7300 : 2600 };
+      const frame = verify(st.key, sideFrame(st, w, top, height, top === 3.52, near), budget);
+      const slab = verify(st.key, sideSlab(st, w * 0.5 - jambWidth, height, near), budget);
+      assert(
+        frame.bounds[1][1] <= top + 0.0001 && slab.bounds[1][1] <= height + 0.0001,
+        st.key + ' exceeds opening',
+      );
+      assert(
+        Math.max(-slab.bounds[0][2], slab.bounds[1][2]) < 0.099,
+        st.key + ' intersects floor on landing',
+      );
+      samples.push({ w, top, near, frame, slab });
+    }
+  record('portal/' + st.key, 'client/src/realism/threshold.ts', 'breakaway closure', { samples });
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(

@@ -526,7 +526,7 @@ export function buildWorld(L: Level): World {
   buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
   const ground = buildGround(ctx, batchFor); // ground textures, curbs, lane paint, water
   if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
-  const sideDoors = buildSideDoors(ctx, batchFor); // burst-room doors and their look-alikes
+  const sideDoors = buildSideDoors(ctx, stock); // burst-room doors and their look-alikes
 
   // ------------------------------------------------------------------ props
   const cube = box(),
@@ -710,7 +710,7 @@ export function buildWorld(L: Level): World {
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
-  const installation = electrics(ctx, stock, glowSpots, ceilingAt);
+  const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
   const overridePriority = def.areaOverrides?.slice().reverse();
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
