@@ -1,3 +1,4 @@
+import { topsoil } from './terrain';
 import { tiles, scuff, plaster, ceiling } from './erosion';
 import { finishes, polish } from './finishes';
 import { gridUniforms, gridEval } from './gridlights';
@@ -145,7 +146,7 @@ const wear = /* glsl */ `
         vec3 stone=desat(base,.60);
         if(road>.5) base=mix(stone*vec3(.71,.74,.79),base,paint);
         if(paving>.5)base=stone*vec3(.89,.91,.95);
-        if(lawn>.5)base=mix(base,vec3(.29,.32,.165),.4+.5*mottle);
+
         strength=1.23*road+.9*paving+1.31*lawn+.33*tile+.51*wood;
         // Damp can rise on the exposed timber decks too.
         float wet=uClimate.z*lm.r*(road+.66*paving+.51*wood)*(.96-.39*paint);
@@ -219,6 +220,7 @@ const wear = /* glsl */ `
         }
         ${scuff}
         ao=1.-.22*finish.r;
+        ${topsoil}
       }else if(uCeil>.5){
         base=desat(base,.55);
         ${ceiling}
@@ -340,6 +342,8 @@ ${foliage ? plantMask : ''}
   uniform vec2 uLightScale;
   uniform vec3 uLightLv;
   uniform float uCeil;
+  uniform float uTerrain;
+  uniform sampler2D uLoam;
   uniform sampler2D uWeather;
   uniform sampler2D uAggregate;
   uniform sampler2D uSurfaceMap;

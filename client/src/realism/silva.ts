@@ -8,14 +8,21 @@ export const wind = /* glsl */ `
     float press=.54*sin(gust)+.29*sin(gust*1.42+1.1*t)+.16*sin(3.7*t+aI3.z*.54);
     float height=max(0.,w.y-aI3.y);
     vec2 sway=vec2(.74,.35)*min(.147,height*height*.0017)*press;
-    if(slot>=64.){
-      float bend=(1.-aColor.g)*smoothstep(.014,.37,height);
+    if(slot>=63.){
+      float bend=(slot==63.?min(1.,height*3.):1.-aColor.g)*smoothstep(.014,.37,height);
       float phase=dot(w.xz,vec2(1.314,1.795))+p.y;
       float wave=sin(2.107*t+phase)*.48+.52*sin(4.352*t+phase*2.41);
       sway+=bend*(vec2(.074,.042)*press+vec2(.017,-.012)*wave);
       w.y+=.026*bend*wave;
     }
-    w.xz+=sway;`;
+    w.xz+=sway;
+    if(slot==63.||(slot>=71.&&slot<=75.)){
+      float fade=1.-smoothstep(24.,45.5,distance(aI3.xyz,uTorchPos));
+      float prox=1.-smoothstep(.094,.47,length(w.xz-uTorchPos.xz));
+      float boot=prox*(1.-smoothstep(1.9,2.39,abs(aI3.y-uTorchPos.y)));
+      w.y=aI3.y+(w.y-aI3.y)*fade*(1.-.68*boot);
+      w.xz+=(w.xz-uTorchPos.xz)*.72*boot*min(.35,p.y);
+    }`;
 
 export const plantMask = /* glsl */ `
   uniform sampler2D uHerbarium;
@@ -34,10 +41,11 @@ export const plantMask = /* glsl */ `
 
 export const plantFinish = /* glsl */ `
     float metal=0.,rough=.67,puddle=0.,ao=1.;
-    if(vSurface>=64.){
+    if(vSurface>=63.){
       // Byte blue encodes the light reaching this growth along the branch.
       // Colour recovery at a cut edge leaves just a thin dark fringe.
-      base=buds.rgb/max(.54,buds.a)*vTint*(1.277*vC.b);
+      if(vSurface>=64.)base=buds.rgb/max(.54,buds.a)*vTint*(1.277*vC.b);
+      else buds=vec4(base,1.);
       vec3 radial=normalize(vec3(vW.x-vRoot.x,.24+abs(vBind.y)*.1,vW.z-vRoot.y));
       n*=gl_FrontFacing?1.:-1.;
       n=normalize(n*.42+radial*.54+vec3(0.,.46,0.)+.23*eye);
@@ -67,7 +75,7 @@ export const plantFinish = /* glsl */ `
     base=pow(clamp(base,.01,1.),vec3(2.2));`;
 
 export const transmission = /* glsl */ `
-    if(vSurface>=64.) {
+    if(vSurface>=63.) {
       float through=sqr(sat(dot(-eye,uSunDir)));
       c+=base*vec3(1.22,1.05,.67)*(ambient*.21+sun*(.094+.48*through));
     }`;

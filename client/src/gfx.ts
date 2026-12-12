@@ -8,6 +8,7 @@ import { BONES } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
+import { makeLoam, LOAM_SIZE } from './realism/loam';
 import { makeGrain, GRAIN_SIZE } from './realism/grain';
 import { fogSource as FOG, surfaceShader } from './realism/lighting';
 import { antialias, anisotropyFor, renderScale } from './gfxsettings';
@@ -237,7 +238,7 @@ const toonVS = (
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
   ${parts ? 'attribute vec4 aSkin;' : ''}
-  ${foliage ? 'uniform float uTime; varying vec2 vRoot;' : ''}
+  ${foliage ? 'uniform float uTime; uniform vec3 uTorchPos; varying vec2 vRoot;' : ''}
   ${guide ? 'uniform vec4 uSlide;' : ''}
   ${scenery ? 'uniform float uTime; varying vec3 vModelView; varying vec2 vLot;' : ''}
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
@@ -700,14 +701,15 @@ export function makeUnlitInst(alpha: number, va = false): pc.ShaderMaterial {
 // Scene-wide lighting/fog uniforms shared by every shader above.
 const scope = device.scope;
 const grain = makeGrain();
-for (const [name, data] of [
-  ['uWeather', grain.weather],
-  ['uAggregate', grain.aggregate],
+for (const [name, data, size] of [
+  ['uWeather', grain.weather, GRAIN_SIZE],
+  ['uAggregate', grain.aggregate, GRAIN_SIZE],
+  ['uLoam', makeLoam(), LOAM_SIZE],
 ] as const) {
   const t = new pc.Texture(device, {
     name,
-    width: GRAIN_SIZE,
-    height: GRAIN_SIZE,
+    width: size,
+    height: size,
     format: pc.PIXELFORMAT_RGBA8,
     mipmaps: true,
     minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
@@ -719,6 +721,7 @@ for (const [name, data] of [
   scope.resolve(name).setValue(t);
 }
 scope.resolve('uClimate').setValue([1, 0, 0, 0]);
+scope.resolve('uTerrain').setValue(0);
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
 scope.resolve('uSunDir').setValue(SUN_DIR);

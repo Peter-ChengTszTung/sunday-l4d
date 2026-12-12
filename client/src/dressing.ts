@@ -8,6 +8,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
 import { collected } from './blueprints/waste';
+import { field, coverPlants } from './blueprints/turf';
 import { bay } from './blueprints/yard';
 import { barSeat } from './blueprints/canteen';
 import { washer as washMachine, washCart, washTable, washBasket } from './blueprints/laundry';
@@ -393,8 +394,6 @@ export function buildDressing(
     prim(sx < 0.12 ? BALL_S : BALL, c, x, y, z, sx, sy, sz, o);
   const D = (c: number, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, o = 2) =>
     prim(DOME, c, x, y, z, sx, sy, sz, o);
-  const G = (c: number, x: number, z: number, r: number, h: number, rx = 0, rz = 0) =>
-    prim(BLADE, c, x, 0, z, r, h, r, 0, rx, 0, rz);
   /** Unlit, unfogged bright bit (screens, flames). */
   const GL = (
     c: number,
@@ -992,33 +991,8 @@ export function buildDressing(
   });
 
   // ---- yards and forest
-  const fern = it(0.6, 0.6, (r) => {
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.047 + r * 3,
-        l = 0.45 + R(i) * 0.2;
-      prim(
-        BLADE,
-        i % 2 ? 0x3f8f5f : 0x4fae6a,
-        Math.cos(a) * 0.04,
-        0,
-        Math.sin(a) * 0.04,
-        0.09,
-        l,
-        0.09,
-        0,
-        Math.sin(a) * 1.0,
-        0,
-        -Math.cos(a) * 1.0,
-      );
-    }
-  });
-  const bushlet = it(0.6, 0.55, (r) => {
-    SP(r < 0.5 ? 0x4f9f62 : 0x5aa86a, 0, 0.22, 0, 0.36, 0.26, 0.3);
-    SP(0x6cc67a, 0.2, 0.36, 0.05, 0.2, 0.16, 0.18, 0);
-    if (R(1) < 0.4)
-      for (let i = 0; i < 3; i++)
-        B(0xffb3d1, -0.2 + i * 0.16, 0.42 - (i % 2) * 0.06, 0.2, 0.07, 0.07, 0.07, 0, 0.6, i);
-  });
+  const fern = it(0.6, 0.6, (r) => furnished(coverPlants[5], r > 0.62 ? 0xf7edc7 : 0xe2e9d9));
+  const bushlet = it(0.6, 0.55, (r) => furnished(coverPlants[4], r > 0.47 ? 0xe9f1f6 : 0xffd799));
   const log = it(0.5, 0.42, (r) => {
     C(0x8a5a3c, 0, 0.2, 0, 0.2, 1.3 + r * 0.3, 2, 0, HP);
     for (const s of [-1, 1]) C(0xd9b98a, s * (0.655 + r * 0.15), 0.2, 0, 0.15, 0.01, 0, 0, HP);
@@ -3353,49 +3327,42 @@ export function buildDressing(
           return;
         }
         const grass = f === F.GRASS,
-          forest = chap === 4,
-          p = (grass ? 0.3 : chap === 3 ? 0.1 : 0.2) * DENSITY;
-        if (r > p) return;
+          forest = chap === 4;
+        const swath =
+          0.5 + 0.23 * Math.sin(x * 0.631 + z * 0.261) + 0.21 * Math.cos(z * 0.397 - x * 0.513);
+        const patch = swath * 0.7 + 0.3 * hash2(x * 7 + 5, z * 11 + 91);
+        const coverage = grass
+          ? edge
+            ? 1
+            : 0.79 + patch * 0.67
+          : forest
+            ? edge
+              ? 0.94
+              : patch * 0.53
+            : edge
+              ? 0.45
+              : 0.035;
+        if (r < coverage) {
+          const veg = grass ? (q < 0.092 ? 2 : q < 0.319 ? 1 : 0) : 1;
+          const shade = patch > 0.77 ? 0xe3eed9 : q > 0.68 ? 0xf2d59a : 0xf5edde;
+          const w = grass ? 0.897 + 0.314 * q : edge ? 0.719 : 0.457 + q * 0.39;
+          const h = (grass ? 0.513 + patch * 0.62 : edge ? 0.73 : 0.334) * (edge ? 1.51 : 1);
+          const cx = grass ? (x + 0.43 + 0.14 * q) * T : px,
+            cz = grass ? (z + 0.56 - 0.12 * r) * T : pz;
+          begin(cx, cz, yaw);
+          if (!veto) stock.place(field[veg], trs(cx, yb, cz, 0, yaw, 0, w, h, w), shade);
+          stats.scatter++;
+          if (grass && q < 0.184) {
+            begin(px, pz, yaw);
+            if (!veto)
+              stock.place(field[3], trs(px, yb, pz, 0, yaw, 0, 0.81, h * 1.32, 0.81), shade);
+          }
+        }
+        const k = hash2(x * 13 + 5, z * 721 + 47);
+        if (k > 0.21 * DENSITY) return;
         begin(px, pz, yaw);
         stats.scatter++;
-        const k = r / p;
-        if (k < (grass ? 0.56 : 0.3)) {
-          // Tuft: a few blades, sometimes with flowers.
-          const c = grass ? 0x7fcf8a : 0x8fae6a,
-            nb = 3 + Math.floor(q * 3);
-          for (let b = 0; b < nb; b++) {
-            const a = b * 2.2 + q * 6;
-            G(
-              b % 2 ? c : 0x4f9f62,
-              Math.cos(a) * 0.09,
-              Math.sin(a) * 0.09,
-              0.035,
-              0.2 + R(b) * 0.2,
-              Math.sin(a) * 0.3,
-              -Math.cos(a) * 0.3,
-            );
-          }
-          if (grass && q < 0.4)
-            for (let b = 0; b < 3; b++) {
-              const fx = (R(b + 6) - 0.5) * 0.5,
-                fz = (R(b + 9) - 0.5) * 0.5;
-              G(0x4f9f62, fx, fz, 0.012, 0.2);
-              prim(
-                BLADE,
-                pick(R(b + 3), [0xfff1c9, 0xffb3d1, 0xffd43b, 0xc9b8ff]),
-                fx,
-                0.27,
-                fz,
-                0.06,
-                0.09,
-                0.06,
-                0,
-                0,
-                b,
-                Math.PI,
-              );
-            }
-        } else if (k < 0.72 && (forest || chap === 1)) {
+        if (k < 0.073 && (forest || chap === 1)) {
           for (let b = 0; b < 3 + Math.floor(q * 4); b++)
             sheet(
               pick(R(b), LEAF),
@@ -3407,30 +3374,17 @@ export function buildDressing(
               false,
               0.022,
             );
-        } else if (k < 0.82) {
+        } else if (k < 0.119) {
           SP(0x8a8197, 0, 0.05, 0, 0.08 + q * 0.035, 0.07, 0.09);
         } // pebble
-        else if (k < 0.88 && forest) {
+        else if (k < 0.133 && forest) {
           C(CREAM, 0, 0.06, 0, 0.03, 0.12, 0);
           D(q < 0.6 ? 0xe8413c : 0xc98f6a, 0, 0.11, 0, 0.1, 0.08, 0.1, 0);
-        } else if (k < 0.93 && forest && !grass) {
+        } else if (k < 0.149 && forest && !grass) {
           prim(BLADE, 0x8a5a3c, 0, 0.05, 0, 0.05, 0.14, 0.05, 0, HP * 0.9);
           prim(BLADE, 0x7a4f35, 0.3, 0.05, 0.2, 0.045, 0.12, 0.045, 0, HP * 0.9, 1);
         } // pinecones
-        else if (forest && !edge) fern.f(q);
-        else
-          for (let b = 0; b < 3; b++) {
-            const a = b * 2.2 + q * 6;
-            G(
-              0x5aa86a,
-              Math.cos(a) * 0.08,
-              Math.sin(a) * 0.08,
-              0.03,
-              0.18 + R(b) * 0.1,
-              Math.sin(a) * 0.3,
-              -Math.cos(a) * 0.3,
-            );
-          }
+        else if (forest && (!grass || edge || q < 0.36)) fern.f(q);
         return;
       }
       if (f === F.SAFE) return;
@@ -4464,8 +4418,25 @@ export function buildDressing(
       for (let x = 0; x < W; x++) {
         const i = z * W + x,
           f = floor[i];
-        if (f === F.NONE || f === F.WATER || solid[i] || doorCell[i] >= 0 || mask[i] & NO_FLOOR)
+        if (f === F.NONE || f === F.WATER || solid[i] || doorCell[i] >= 0) continue;
+        if (mask[i] & NO_FLOOR) {
+          // Paths through grass are trodden short. Keep a low layer of
+          // ground detail below item height and leave the door tile clear.
+          if (f === F.GRASS) {
+            const r = hash2(x * 3 + 21, z * 7 + 77),
+              a = r * 6.28;
+            const cx = (x + 0.5) * T,
+              cz = (z + 0.5) * T;
+            begin(cx, cz, a);
+            if (!veto)
+              stock.place(
+                field[6],
+                trs(cx, yb, cz, 0, a, 0, 1.062, 0.64 + r * 0.273, 1.062),
+                0xded7bb,
+              );
+          }
           continue;
+        }
         const walls: number[] = [],
           props: number[] = [];
         for (let di = 0; di < 4; di++) {

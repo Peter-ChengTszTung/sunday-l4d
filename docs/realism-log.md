@@ -223,3 +223,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared preforest, woodland-1, forest-1/2 and forest-3/4 in hardware. The first forest was repetitive with silvery horizontal bands. Adjusted the grazing reflection, broke up the upper boundary and moved additional trees to the boundary lip. Forest-4 lane, edge, under and shrub were 59.8–60.0 fps, GPU 6.57–7.45 ms (30 frames, 1440×810). Some tall stems still repeat up close. The fields and floor debris are next.
 - Typecheck and the 365-model inspection pass. Static visibility needs another bake after world building.
 
+
+## 07:14 UTC · Fields and shared camera visibility
+
+- Added the seedable 1024² loam material, directional grass and aggregate relief, soil wetness and coastal sand. Cover plants have cutout fans, individual curved blades, local flattening, wind, fading and short stubble around item clearings. GPU options ?grass=low or 0. Stock camera rejection extrudes boxes along sunlight and protects local lamp and beam casters. ?frustum=0 disables this extra stage.
+- Inspected field-1…5, including matched downward views. Adjusted width and blade height after spotting crossed roots and bare rectangles. Six sight1 frames were identical to sightall (frustum disabled) and clearing ch4-13 instance submission dropped from 2,444,038 to 907,784 triangles. A/B trials showed transient variability with unchanged shots (field-3 51–60 fps, full field-ab4 returned to 60). Final field-5 shots 2,7,9,13 are 59.68–60.02 fps on 60 frames at 1440×810, GPU timer 6.31–8.15 ms.
+- Typecheck, dressing and 372 model checks passed. New check:vegetation covers texture reproduction, UV packing and 28,179 visible receiver samples, no lost casters. The far limit applies to fine grass, so tall shadows and trees remain. Short grass can still look patchy. The mountain silhouette and grey ball-shaped blockers in this run still need replacement.
+

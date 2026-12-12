@@ -1,0 +1,133 @@
+// Regression checks for the ground data, cutout UVs and shared colour and
+// shadow stream culling. Run with the PlayCanvas math package, no GPU.
+import assert from 'node:assert/strict';
+import { BoundingBox, Vec3, GraphNode, type Entity } from 'playcanvas';
+import { Sight } from '../client/src/realism/sight';
+import { seedStream } from '../client/src/realism/grain';
+import { makeLoam, LOAM_SIZE } from '../client/src/realism/loam';
+import { copse, patches } from '../client/src/blueprints/woodland';
+import { coverPlants } from '../client/src/blueprints/turf';
+import { surfaceModel } from '../client/src/blueprints/surfaces';
+import { M } from '../client/src/realism/forge';
+
+const material = makeLoam();
+assert.equal(material.length, LOAM_SIZE ** 2 * 4);
+assert.deepEqual(material, makeLoam());
+for (let k = 0; k < 4; k++) {
+  let sum = 0,
+    sqr = 0;
+  for (let i = k; i < material.length; i += 4) {
+    const x = material[i] / 255;
+    sum += x;
+    sqr += x * x;
+  }
+  const count = LOAM_SIZE ** 2;
+  const mean = sum / count;
+  assert(mean > 0.18 && mean < 0.79 && sqr / count - mean ** 2 > 0.004);
+}
+
+const ids = new Set<number>();
+for (const bp of [...copse, ...patches, ...coverPlants]) {
+  const m = surfaceModel(bp);
+  assert(m.foliage);
+  for (const near of [true, false]) {
+    const { finish, col, idx, pos } = m.build(near);
+    assert.equal(finish.length * 3, pos.length);
+    for (let j = 0; j < idx.length; j += 3) {
+      const tag = finish[idx[j]];
+      assert.equal(tag, finish[idx[j + 1]]);
+      assert.equal(tag, finish[idx[j + 2]]);
+      if (tag < M.spray) {
+        assert(tag === M.bark || tag === M.culm);
+        continue;
+      }
+      ids.add(tag - M.spray);
+      assert(tag < M.spray + 16);
+      for (let k = 0; k < 3; k++) {
+        const off = 3 * idx[j + k];
+        assert(
+          col[off] >= 0 &&
+            col[off] <= 1 &&
+            col[off + 1] >= 0 &&
+            col[off + 1] <= 1 &&
+            col[off + 2] > 0,
+        );
+      }
+    }
+  }
+}
+assert(ids.size >= 14);
+
+// A caster may lie outside a frustum whose receiver is in full view. Feed
+// random sunlit points, offset the caster towards the key, then make sure
+// stream admission survives the position and angle hysteresis.
+const sight = new Sight(),
+  rand = seedStream(11591);
+const entity = new GraphNode() as Entity;
+const camera = { frustumCulling: true, fov: 70, aspectRatio: 1.62, horizontalFov: false };
+Object.assign(entity, { camera });
+const { tan, sin, cos, PI } = Math;
+const origin = new Vec3(),
+  receiver = new Vec3(),
+  point = new Vec3(),
+  sun = new Vec3(),
+  bounds = new BoundingBox();
+let checks = 0,
+  offCamera = 0;
+for (let i = 0; i < 400; i++) {
+  const a = rand() * 6.28,
+    yaw = rand() * 360,
+    pitch = rand() * 131 - 64,
+    roll = rand() * 40 - 20;
+  camera.aspectRatio = 0.51 + rand() * 2.62;
+  camera.horizontalFov = rand() < 0.21;
+  camera.fov = 42 + rand() * 64;
+  origin.set(rand() * 100, 1 + 10 * rand(), rand() * 100);
+  entity.setEulerAngles(pitch, yaw, roll);
+  sun.set(sin(a), 0.09 + rand() * 1.61, cos(a)).normalize();
+  const dir = [sun.x, sun.y, sun.z];
+  const e = tan((camera.fov * PI) / 360);
+  const xMax = e * (camera.horizontalFov ? 1 : camera.aspectRatio),
+    yMax = e * (camera.horizontalFov ? 1 / camera.aspectRatio : 1);
+  sight.set(entity, dir);
+  entity.setEulerAngles(pitch + rand() - 0.5, yaw + rand() - 0.5, roll + rand() - 0.5);
+  for (let k = 0; k < 250; k++) {
+    const depth = 1 + rand() * 143;
+    receiver
+      .copy(entity.forward)
+      .mulScalar(depth)
+      .addScaled(entity.right, depth * xMax * (rand() < 0.5 ? -1 : 1) * (k % 2 ? 1 : rand()))
+      .addScaled(entity.up, depth * yMax * (rand() < 0.5 ? -1 : 1) * (k % 3 ? 1 : rand()))
+      .add(origin);
+    if (receiver.y < -1 || receiver.y > 35) continue;
+    receiver.x += rand() * 0.28;
+    point.copy(receiver).addScaled(sun, k % 4 ? rand() * 63 : 0);
+    bounds.halfExtents.set(0.1 + rand() * 4, 0.1 + rand() * 9, 0.1 + rand() * 4);
+    const size = bounds.halfExtents;
+    bounds.center.set(
+      point.x + (2 * rand() - 1) * size.x,
+      point.y + (rand() * 2 - 1) * size.y,
+      point.z + (rand() * 2 - 1) * size.z,
+    );
+    const d = bounds.center.distance(origin);
+    assert(
+      !sight.outside(bounds, origin.x, origin.y, origin.z, d * d),
+      'a caster could have reached a visible receiver',
+    );
+    checks++;
+    bounds.center.copy(origin).addScaled(entity.forward, -85);
+    if (sight.outside(bounds, origin.x, origin.y, origin.z, 85 * 85)) offCamera++;
+  }
+}
+assert(checks > 16000 && offCamera > checks * 0.47);
+assert(sight.set(undefined, []));
+assert(!sight.outside(bounds, 0, 0, 0, 40000));
+console.log(
+  'Verified',
+  ids.size,
+  'plant masks, terrain data and',
+  checks,
+  'visible receiver samples.',
+  offCamera,
+  'off-camera control boxes rejected.',
+);

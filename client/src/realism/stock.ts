@@ -2,6 +2,7 @@
 // belongs to this world, never to an individual placement. Visibility uses
 // actual near/far mesh extents, the same PVS as the architecture, a fog
 // cut and a per-camera frustum check on each surviving hardware stream.
+import { Sight } from './sight';
 import * as pc from 'playcanvas';
 import { device, INST_FLOATS, INST_FORMAT, meshEntity, sceneryMat, foliageMat } from '../gfx';
 import type { Geo } from '../geo';
@@ -12,6 +13,8 @@ import { STOREY } from '../../../shared/constants';
 export interface Model {
   key: string;
   foliage?: boolean;
+  /** Short ground cover retracts into the terrain before this limit. */
+  range?: number;
   build: (near: boolean) => Geo;
   /** Maximum radius around the placement pivot including any overhang. */
   radius: number;
@@ -46,6 +49,10 @@ export class Stock {
   private streams: { group: SetOfCopies; lod: Stream[] }[] = [];
   private lastSet?: Uint8Array;
   private optimized = new URLSearchParams(location.search).get('stock') !== '0';
+  private grass = new URLSearchParams(location.search).get('grass');
+  private clip = new URLSearchParams(location.search).get('frustum') !== '0';
+  private sight = new Sight();
+  private sunlight = device.scope.resolve('uSunDir');
   private lastX = -1e6;
   private lastY = -1e6;
   private lastZ = -1e6;
@@ -119,7 +126,7 @@ export class Stock {
           const extent = p.bounds.halfExtents;
           extent.x += 0.21;
           extent.y += 0.027;
-          extent.z += 0.12;
+          extent.z += 0.19;
         }
         const key =
           Math.floor(p.x / 4) + ',' + Math.floor(p.z / 4) + ',' + Math.floor((p.y + 0.01) / STOREY);
@@ -149,8 +156,13 @@ export class Stock {
       this.streams.push({ group, lod });
     }
   }
-  update(x: number, y: number, z: number, far: number, regions?: Uint8Array) {
+  update(x: number, y: number, z: number, far: number, regions?: Uint8Array, view?: pc.Entity) {
+    const switched = this.sight.set(
+      this.optimized && this.clip ? view : undefined,
+      this.sunlight.getValue(),
+    );
     if (
+      !switched &&
       this.lastSet === regions &&
       Math.abs(x - this.lastX) + Math.abs(y - this.lastY) + Math.abs(z - this.lastZ) < 0.32
     )
@@ -163,7 +175,7 @@ export class Stock {
       group: { model, list },
       lod,
     } of this.streams) {
-      const limit = (far + model.radius + 1) ** 2;
+      const limit = (Math.min(far, model.range ?? Infinity) + model.radius + 1) ** 2;
       let dirty = false;
       for (let i = 0; i < list.length; i++) {
         const p = list[i],
@@ -176,9 +188,13 @@ export class Stock {
         const concealed =
           this.optimized && regions && !regions[p.region] && d2 > (model.radius + 6) ** 2;
         const to =
-          d2 > limit || concealed || (p.visible && !p.visible())
+          (model.range && this.grass === '0') ||
+          d2 > limit ||
+          concealed ||
+          (p.visible && !p.visible()) ||
+          this.sight.outside(p.bounds, x, y, z, d2)
             ? -1
-            : d2 < detail * detail
+            : (this.grass !== 'low' || !model.range) && d2 < detail * detail
               ? 0
               : 1;
         if (to !== p.level) {

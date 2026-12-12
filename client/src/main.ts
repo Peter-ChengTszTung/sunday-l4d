@@ -4645,7 +4645,7 @@ app.on('update', (dt: number) => {
     vm.update(dt, 0, 0, 0);
     mounts.update(dt, () => null);
   }
-  world.update(time, dt, cam.x, cam.y, cam.z);
+  world.update(time, dt, cam.x, cam.y, cam.z, false, camera);
   traps.update(time, dt, cam.x, cam.y, cam.z);
   pieces.update(time, dt, step, inGame && holdout >= 0, qx);
   listen(dt);

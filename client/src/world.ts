@@ -449,7 +449,15 @@ export interface World {
   /** The step last given to `setStep` (-1 before the first): ch5view.ts reads it for a split's switches and a carry's delivery area. */
   readonly step: number;
   setNoteRead(id: number): void;
-  update(t: number, dt: number, camX: number, camY: number, camZ: number, drawAll?: boolean): void;
+  update(
+    t: number,
+    dt: number,
+    camX: number,
+    camY: number,
+    camZ: number,
+    drawAll?: boolean,
+    view?: pc.Entity,
+  ): void;
   dispose(): void;
 }
 
@@ -3352,7 +3360,7 @@ export function buildWorld(L: Level): World {
       const n = notes[id];
       if (n) n.read = true;
     },
-    update(t, dt, camX, camY, camZ, drawAll = false) {
+    update(t, dt, camX, camY, camZ, drawAll = false, view) {
       sideDoors.update(dt);
       for (const v of rollers) {
         const goal = v.open ? 1 : 0;
@@ -3392,7 +3400,14 @@ export function buildWorld(L: Level): World {
         setTint(p.light, p.taken ? (flash ? 0x6fe19d : 0x326048) : flash ? 0xff7940 : 0x8b341c);
       }
       cull.update(camX, drawAll ? 1e6 : camY, camZ);
-      stock.update(camX, camY, camZ, drawAll ? Infinity : theme.fogFar, cull.regions());
+      stock.update(
+        camX,
+        camY,
+        camZ,
+        drawAll ? Infinity : theme.fogFar,
+        cull.regions(),
+        drawAll ? undefined : view,
+      );
       ground.update(camX, camY, camZ);
       atmo.update(t, dt, camX, camY, camZ);
     },

@@ -24,6 +24,7 @@
     "review:realism": "tsx scripts/realism.ts",
     "check:rig": "tsx scripts/check-rig.ts",
     "check:lights": "tsx scripts/check-lights.ts",
+    "check:vegetation": "tsx scripts/check-vegetation.ts",
     "check:models": "tsx scripts/check-models.ts",
     "check:i18n": "tsx scripts/i18n.ts",
     "check:traps": "tsx scripts/check-traps.ts",

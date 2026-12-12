@@ -19,6 +19,7 @@ import { bay, workshop, barrels, barrelsAt } from './yard';
 import { loaded, consignment, freight } from './cargo';
 import { discards, collected, refuse } from './waste';
 import { copse, thicket, patches } from './woodland';
+import { coverPlants } from './turf';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -56,6 +57,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...coverPlants.map((b) => view(b, 0xf7f5e3, 2, 0.27, 0.19, 0.314)),
   ...[...copse, ...patches].map((b) => view(b, 0xffffff, 8, 2.14, 0.131, 0.064)),
   ...discards.map((k, i) =>
     view(

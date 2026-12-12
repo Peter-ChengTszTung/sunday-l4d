@@ -1049,7 +1049,7 @@ app.on('update', (dt: number) => {
   // The culling answers for an eye in the fog, under the ceilings: with either gone (or switched off here), draw
   // everything. An eye off the map's storeys is told the same by cull.ts itself.
   drawAll = !culling.get() || !fog.get() || cutY < Infinity;
-  world.update(time, dt, x, y, z, drawAll);
+  world.update(time, dt, x, y, z, drawAll, camera);
   traps.update(time, dt, x, y, z);
   pieces.update(time, dt, step, false);
   fx.update(dt, rot);

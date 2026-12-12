@@ -58,6 +58,7 @@ export const M = {
   coverlet: 59,
   sleepwear: 60,
   wrap: 61,
+  culm: 63,
   spray: 64, // 64..79 identify the sixteen leaf and grass masks
   bare: 255,
 } as const;
