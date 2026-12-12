@@ -69,9 +69,11 @@ import { standby, backup, powerSet, sump } from './standby';
 import { airHandlers, climate } from './climate';
 import { aerosol, foggers } from './aerosol';
 import { fieldKitchen, cookhouse } from './cookhouse';
+import { roadside, wayPosts, supports, viewers } from './curb';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    roadside(p) ||
     cookhouse(p) ||
     aerosol(p) ||
     climate(p) ||
@@ -138,6 +140,9 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(viewers, 0x366c65, 3.731, 0.985, 2.786, 0.166),
+  ...supports.map((b) => view(b, 0x4c5252, 5.531, 1.723, 0.473, 0.177)),
+  ...wayPosts.map((b) => view(b, 0x426256, 5.281, 1.694, 0.383, 0.093)),
   view(fieldKitchen, 0xbc7436, 6.733, 0.916, 0.535, 0.316),
   view(foggers[0], 0x78648b, 3.423, 0.702, 0.425, 0.367),
   view(foggers[1], 0x7d6f8d, 5.991, 0.739, 1.261, 0.391),

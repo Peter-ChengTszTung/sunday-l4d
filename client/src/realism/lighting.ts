@@ -50,10 +50,11 @@ const brdf = /* glsl */ `
     vec3 reflected=directLight(n,eye,light,albedo,specular,max(.46,rough));
     // The optical return from the glass beads peaks at the lamp, then
     // falls off quickly across a squad. Distant tape still catches light.
-    if(abs(vSurface-${M.reflector}.)<.5){
+    if(abs(vSurface-${M.reflector}.)<.5||abs(vSurface-${M.civic}.)<.5){
       float gate=smoothstep(.07,.47,dot(n,light));
       float incidence=max(0.,dot(eye,light));
       float reflex=.471*smoothstep(.898,.999,incidence)+2.71*pow(incidence,482.);
+      if(abs(vSurface-${M.civic}.)<.5)reflex*=.646;
       reflected+=gate*reflex*albedo;
     }
     return reflected;

@@ -340,14 +340,15 @@ function packet(p: Page) {
 export function printLedger() {
   const cv = document.createElement('canvas');
   cv.width = 2048;
-  cv.height = 1024;
+  cv.height = 1280;
   const c = cv.getContext('2d')!;
-  for (let i = 0; i < 128; i++) {
-    const book = i >= 64,
-      pw = book ? 64 : 128,
-      ph = book ? 256 : 128;
+  for (let i = 0; i < 136; i++) {
+    const street = i >= 128,
+      book = i >= 64 && !street;
+    const pw = street ? 256 : book ? 64 : 128,
+      ph = book || street ? 256 : 128;
     const x = book ? 1024 + (i % 16) * pw : (i % 8) * pw,
-      y = book ? floor((i - 64) / 16) * ph : floor(i / 8) * ph;
+      y = street ? 1024 : book ? floor((i - 64) / 16) * ph : floor(i / 8) * ph;
     const gap = book ? 6 : 8,
       w = pw - 2 * gap,
       h = ph - 2 * gap;
@@ -356,7 +357,7 @@ export function printLedger() {
     c.beginPath();
     c.rect(0, 0, w, h);
     c.clip();
-    (book ? spine : packet)(new Page(c, i));
+    (street ? roadLabel : book ? spine : packet)(new Page(c, i));
     c.restore();
     for (const s of [0, 1]) {
       c.drawImage(cv, x + gap + (w - 1) * s, y + gap, 1, h, x + (gap + w) * s, y + gap, gap, h);
@@ -364,4 +365,127 @@ export function printLedger() {
     }
   }
   return cv;
+}
+
+// Roadside notices use the spare strip below the spines. They have
+// fixed indices even when product lots are shuffled by the shader.
+export const roadLabelKey = {
+  stop: 0,
+  crosswalk: 1,
+  speed: 2,
+  pillow: 3,
+  coin: 4,
+  supply: 5,
+  alarm: 6,
+  danger: 7,
+} as const;
+export type RoadLabel = keyof typeof roadLabelKey;
+export function civicPaint(key: RoadLabel, u: number, v: number): Paint {
+  return [(Math.round(u * 255) << 16) | (Math.round(v * 255) << 8) | roadLabelKey[key], M.civic];
+}
+function roadLabel(p: Page) {
+  const id = p.id - 128,
+    g = p.g;
+  const black = '#161e20',
+    white = '#f2f0df',
+    red = '#a12920',
+    ochre = '#e7b133';
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  switch (id) {
+    case 0: {
+      p.fill(red);
+      const oct = (r: number, c: string) =>
+        p.path(
+          c,
+          ...Array.from({ length: 8 }, (_, i): [number, number] => [
+            120 + r * cos(i * PI * 0.25 + PI / 8),
+            120 + r * sin(i * PI * 0.25 + PI / 8),
+          ]),
+        );
+      oct(125, white);
+      oct(117, red);
+      p.text('STOP', white, 120, 124, 93, 198, 'center', 'sans-serif', 900);
+      break;
+    }
+    case 1: {
+      p.fill(ochre);
+      p.line(black, 5, [120, 9], [231, 120], [120, 231], [9, 120], [120, 9]);
+      p.oval(black, 132, 63, 11);
+      p.line(black, 21, [122, 86], [112, 118]);
+      p.line(black, 12, [119, 83], [96, 94], [88, 113]);
+      p.line(black, 11, [123, 85], [139, 107], [156, 112]);
+      p.line(black, 15, [113, 115], [89, 150]);
+      p.line(black, 14, [115, 117], [141, 136], [149, 153]);
+      p.line(black, 4, [66, 158], [173, 158]);
+      p.text('XING', black, 120, 175, 22, 59, 'center', 'sans-serif', 800);
+      break;
+    }
+    case 2:
+      p.fill(white);
+      p.fill(black, 7, 6, 226, 228);
+      p.fill(white, 13, 11, 214, 218);
+      p.text('SPEED LIMIT', black, 120, 45, 35, 193, 'center', 'sans-serif', 800);
+      p.text('40', black, 120, 131, 147, 187, 'center', 'sans-serif', 800);
+      p.text('km/h', black, 120, 206, 31, 130, 'center', 'sans-serif', 800);
+      break;
+    case 3:
+      p.fill('#253d45');
+      p.fill(cream, 3, 8, 234, 224);
+      p.fill('#275261', 7, 16, 226, 208);
+      p.oval(gold, 120, 51, 14, 27);
+      for (let x = 0; x < 3; x++) p.line('#cfc6a6', 3, [19, 47 + x * 15], [92, 47 + x * 15]);
+      for (let x = 0; x < 3; x++) p.line('#cfc6a6', 3, [150, 47 + x * 15], [219, 47 + x * 15]);
+      p.text('PILLOW POINT', cream, 120, 119, 74, 201, 'center', 'serif', 900);
+      p.text('6 MILES', gold, 120, 186, 49, 133, 'center', 'sans-serif', 700);
+      break;
+    case 4:
+      p.fill('#15323a');
+      p.oval(gold, 120, 105, 87);
+      p.oval('#15323a', 120, 105, 81);
+      p.text('25', cream, 116, 103, 112, 154, 'center', 'sans-serif', 800);
+      p.text('COIN ONLY', cream, 120, 213, 23, 204, 'center', 'monospace');
+      break;
+    case 5:
+      p.fill('#d5cfb9');
+      p.fill(black, 8, 8, 224, 224);
+      p.fill(ochre, 12, 13, 216, 62);
+      p.text('CAUTION', black, 120, 45, 42, 189, 'center', 'sans-serif', 900);
+      p.text('HIGH VOLTAGE', white, 120, 110, 37, 188, 'center', 'sans-serif', 700);
+      p.path(
+        ochre,
+        [124, 142],
+        [137, 142],
+        [117, 171],
+        [138, 171],
+        [104, 216],
+        [114, 182],
+        [98, 182],
+      );
+      break;
+    case 6:
+      p.fill(red);
+      p.fill(white, 6, 7, 228, 226);
+      p.fill(red, 11, 12, 218, 216);
+      p.text('SIREN', white, 120, 67, 63, 196, 'center', 'sans-serif', 900);
+      p.text('KEEP CLEAR', white, 120, 126, 37, 185, 'center', 'sans-serif', 700);
+      p.bars(white, 68, 168, 104, 27);
+      break;
+    default:
+      p.fill(white);
+      p.fill(black, 7, 7, 226, 226);
+      p.fill(red, 14, 14, 212, 74);
+      p.text('DANGER', white, 120, 53, 49, 184, 'center', 'sans-serif', 900);
+      p.text('NO ENTRY', white, 120, 133, 44, 182, 'center', 'sans-serif', 700);
+      p.line(ochre, 8, [33, 196], [207, 196]);
+  }
+  const random = sampler(91749 + id * 147);
+  for (let i = 0; i < 1624; i++)
+    p.fill(
+      random() > 0.6 ? '#301e1930' : '#dcd4b324',
+      random() * 240,
+      random() * 240,
+      random() * 2.13 + 0.17,
+      random() * 3 + 0.36,
+    );
 }

@@ -301,4 +301,11 @@ export default {
   'MAIN SWITCH': '總開關',
   IGNITION: '啟動開關',
   INTERLOCK: '聯鎖裝置',
+  XING: '行人過路',
+  'SPEED LIMIT': '車速限制',
+  'km/h': '公里／小時',
+  'PILLOW POINT': '枕頭角',
+  '6 MILES': '6 英里',
+  'COIN ONLY': '只收硬幣',
+  DANGER: '危險',
 };

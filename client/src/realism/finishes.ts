@@ -1,5 +1,6 @@
 import { lithology } from './terrain';
 import { inkplate } from './imprint';
+import { BLINK, BLINK_ON } from './gridlights';
 import { M } from './forge';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
@@ -114,6 +115,13 @@ export const finishes = /* glsl */ `
         emit=mix(5.77,2.48,cover)*(.74+.451*grit.a);
         emit*=1.-.931*lm.r*uClimate.x;
         if(defect>.0)emit*=.57*current(uTime);
+      }else if(tag==${M.blinker}.){
+        float on=1.-step(${BLINK_ON},mod(uTime,${BLINK}));
+        float prism=.5+.5*cos(plane.x*413.)*cos(plane.y*349.);
+        metal=.28;rough=.229;coat=.699;
+        strength=.072;
+        dye*=.41+.54*on+.181*prism;
+        emit=on*(2.45+prism);
       }else if(tag==${M.lamp}.||tag==${M.brake}.||tag==${M.lit}.){
         rough=.203;metal=.22;
         strength=.068;
@@ -162,6 +170,15 @@ export const finishes = /* glsl */ `
           metal=.0;coat=.61;rough=.38+.11*wear;
         }
       #ifdef MATERIAL_SCENERY
+      }else if(tag==${M.civic}.){
+        float cell=floor(vC.b*255.+.5);
+        vec2 coord=(vec2(256.*cell,1024.)+8.+vC.rg*240.)/vec2(2048.,1280.);
+        vec2 limit=vec2(.0025,.004);
+        dye=textureGrad(uLedger,coord,clamp(dFdx(coord),-limit,limit),clamp(dFdy(coord),-limit,limit)).rgb;
+        float decay=.11*age+.13*(grit.b-.5)-.376*grime;
+        dye*=.96+decay;
+        rough=.424+.23*grime;
+        strength=.156;coat=.532;dirt*=.57;
       }else if(tag==${M.ledger}.){
         // English and Traditional Chinese labels share the same guard bands.
         // Shuffle only within one stock family so a clinic never sells cereal.
@@ -174,8 +191,8 @@ export const finishes = /* glsl */ `
         vec2 dims=mix(vec2(128.),vec2(64.,256.),book);
         vec2 page=vec2(mod(cell,col),floor(cell/col))*dims+vec2(book*1024.,0.);
         float gap=mix(8.,6.,book);
-        vec2 coord=(page+gap+vC.rg*(dims-2.*gap))/vec2(2048.,1024.);
-        vec2 limit=vec2(.0024,.0048);
+        vec2 coord=(page+gap+vC.rg*(dims-2.*gap))/vec2(2048.,1280.);
+        vec2 limit=vec2(.0024,.00384);
         dye=textureGrad(uLedger,coord,clamp(dFdx(coord),-limit,limit),clamp(dFdy(coord),-limit,limit)).rgb;
         dye*=.939+.158*(grit.b-.5)+.067*stains.g;
         rough=.419+.251*book+.109*grime;

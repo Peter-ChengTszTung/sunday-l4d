@@ -497,3 +497,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Built an enamel stockpot and ladle, range and serving trolley for the mall. The first view was too dark to see the contents. Added a physical lamp above the counter, gave the light grid a downward shade mode and reduced distant dish interiors. The lever test also asserts all current control types actually have a renderer. No server, collision or map edits.
 - Inspected vent1/2, fogStage, pots1–5 and rangeA–D. Last four 60-frame samples without the flashlight produced 59.76–60.01 fps and 6.51–7.84 ms GPU. The far model is now 8,256 triangles under the 8,500 ceiling. Typecheck, 723 models, grid lights, nozzle and 4,159 placement checks passed.
 
+
+## 12:15 UTC · Road signage, beacons and public optics
+
+- Rebuilt road signs and signals with eight localized weathered enamel plates, trimmed retroreflection, visors and a synchronized amber flash. Map placements now have individual civic, railway, radio, platform, airfield and weather station assemblies. Added bolted bases and articulated coin viewer geometry.
+- Studied posts0, lightpost1, cycle1 (three phases), streetzh, posts1, posts-zh, pole-stage and girders0. Adjusted the east promenade viewer toward the coast using an eye-height reverse view. Verified the pedestal and beach/sea composition again in viewfix.
+- Passed typecheck, i18n, both mesh levels (735 models) and the 4,206 prop placement checks. No simulation changes.
+

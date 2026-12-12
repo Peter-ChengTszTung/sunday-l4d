@@ -739,9 +739,7 @@ export interface AtmoExtras {
   blinks?: GlowSpot[];
   lights?: Luminaire[];
 }
-/** A beacon's flash: on for the first part of every `BLINK` seconds, a dull ember between (stepped, like the objective beacon). */
-const BLINK = 1.7,
-  BLINK_ON = 0.55;
+import { BLINK, BLINK_ON } from './realism/gridlights';
 
 // ------------------------------------------------------------------ public
 export interface Atmo {

@@ -1889,40 +1889,6 @@ export function drawPropLook(
       sub = null;
       return true;
     }
-    // A coin telescope: the beacon's base (PROP_TOP) in sea-front teal, a steel pedestal, and on a yoke a fat cream tube
-    // tilted up a little and aimed along `rot` (0 = +z), its eyepiece at a chibi's eye height; a coin box and a plaque.
-    case 'telescope': {
-      if (p.type !== 'beacon') return false;
-      yaw = p.rot ?? 0;
-      const c = col ?? 0x3fb8a8,
-        Tm = trs(0, 1.4, 0, -0.175, 0, 0),
-        on = (m: pc.Mat4) => at(Tm.clone().mul(m));
-      B(c, 0, 0.3, 0, 1.2, 0.6, 1.2, 'box', 0.03);
-      C(STEEL, 0, 0.9, 0, 0.16, 0.6, 'smooth', 0.02);
-      B(0x54506e, 0, 1.24, 0, 0.36, 0.18, 0.2, 'box', 0.015);
-      b.add(
-        cyl,
-        0xf4f0f8,
-        on(trs(0, 0, 0.05, Math.PI / 2, 0, 0, 0.15, 0.75, 0.15)),
-        'smooth',
-        0.02,
-      );
-      b.add(cyl, c, on(trs(0, 0, 0.22, Math.PI / 2, 0, 0, 0.157, 0.12, 0.157)), 'none');
-      b.add(cyl, DK, on(trs(0, 0, -0.38, Math.PI / 2, 0, 0, 0.06, 0.14, 0.06)), 'smooth', 0.012);
-      b.add(cyl, DK, on(trs(0, 0, 0.43, Math.PI / 2, 0, 0, 0.125, 0.012, 0.125)), 'none');
-      B(0xffd43b, 0.22, 1.0, 0, 0.2, 0.22, 0.2, 'box', 0.012);
-      B(DK, 0.22, 1.06, -0.104, 0.1, 0.02, 0.012);
-      B(tone(CREAM, 0.8), 0, 0.36, -0.606, 0.56, 0.26, 0.012);
-      kit?.sign(
-        'PILLOW POINT 6 MILES',
-        at(trs(0, 0.36, -0.614, 0, Math.PI, 0)),
-        0.52,
-        0.22,
-        DK,
-        CREAM,
-      );
-      return true;
-    }
     // Lou's mattress: the bed without its bedstead. Two mattresses on the ground, one on the other a little askew, in
     // the cream ticking with lavender and sky stripes of his lorry's load (world.ts, the 'boss' door's heap), and a
     // pillow at the head (low-z or low-x) end. No legs and no gap. To the bed's height (PROP_TOP).

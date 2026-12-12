@@ -1269,10 +1269,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         }
         break;
       }
-      case 'beacon':
-        b.add(cyl, 0x5a5670, at(trs(0, 1.6, 0, 0, 0, 0, 0.18, 3.2, 0.18)), 'smooth');
-        b.add(cube, 0x6f7f9a, at(trs(0, 0.3, 0, 0, 0, 0, 1.2, 0.6, 1.2)));
-        break;
       case 'billboard': {
         // A Snoozle hoarding: a 3 m board raised 2 m on two posts, its face looking along `rot` (0 = +z).
         const face = p.rot ?? (p.w > p.d ? 0 : Math.PI / 2),

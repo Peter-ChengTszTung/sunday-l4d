@@ -89,6 +89,8 @@ export const M = {
   surface: 104,
   bubble: 105,
   plankton: 106,
+  civic: 107,
+  blinker: 108,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
