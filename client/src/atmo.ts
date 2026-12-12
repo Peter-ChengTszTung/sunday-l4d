@@ -207,13 +207,17 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
     data = new Uint8Array(n * levels * 4),
     directions = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
-  const layers: {
-    sky: Float32Array;
-    warm: Float32Array;
-    cool: Float32Array;
-    open: Uint8Array;
-    down: Uint8Array;
-  }[] = [];
+  // Only the previous floor contributes to an open shaft. Reuse both banks
+  // on taller maps instead of retaining a complete set of all five planes.
+  const bank = () => ({
+    warm: new Float32Array(n),
+    cool: new Float32Array(n),
+    down: new Uint8Array(n),
+  });
+  const planes = [bank()];
+  if (levels > 1) planes.push(bank());
+  const sky = new Float32Array(n),
+    open = new Uint8Array(n);
   /** Something is built over this node (a floor slab or a wall), so the sky does not reach it. */
   const covered = (nd: number): boolean => {
     for (let u = nd + WH; u < WH * levels; u += WH)
@@ -221,14 +225,18 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
     return false;
   };
   for (let lv = 0; lv < levels; lv++) {
-    const sky = new Float32Array(n),
-      warm = new Float32Array(n),
-      cool = new Float32Array(n),
-      open = new Uint8Array(n),
-      down = new Uint8Array(n);
+    const { warm, cool, down } = planes[lv & 1];
+    if (lv > 0) {
+      sky.fill(0);
+      open.fill(0);
+    }
+    if (lv > 1) {
+      warm.fill(0);
+      cool.fill(0);
+      down.fill(0);
+    }
     /** 1 = floor, 2 = open air (lit from the storey below). */
     const kind = new Uint8Array(WH);
-    layers.push({ sky, warm, cool, open, down });
     for (let z = 0; z < H; z++)
       for (let x = 0; x < W; x++) {
         const nd = lv * WH + z * W + x,
@@ -246,18 +254,22 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
               (z > 0 && wall[nd - W] ? 4 : 0) |
               (z + 1 < H && wall[nd + W] ? 8 : 0)
             : 0;
-        for (let j = 0; j < LM; j++)
+        const material = timberWalk(def, lv, z * W + x, f)
+          ? F.WOOD
+          : auditorium(def.id, lv, x, z)
+            ? carpet
+            : deckKind | (border << 4);
+        for (let j = 0; j < LM; j++) {
+          const row = (z * LM + j) * w,
+            at = row + x * LM,
+            start = (row * levels + lv * w + x * LM) * 4 + 3;
           for (let i = 0; i < LM; i++) {
-            const k = (z * LM + j) * w + x * LM + i;
+            const k = at + i;
             sky[k] = v;
-            const deck = timberWalk(def, lv, z * W + x, f);
-            directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = deck
-              ? F.WOOD
-              : auditorium(def.id, lv, x, z)
-                ? carpet
-                : deckKind | (border << 4);
+            directions[start + i * 4] = material;
             open[k] = 1;
           }
+        }
       }
     // Opaque overhead sheet metal. A broad penumbra leaves daylight
     // through the open sides while covering the central apron.
@@ -328,7 +340,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
     // Open air takes the lamp light of the outdoor floor below it (a street lamp lights the whole facade
     // above it), and remembers how far down that floor is so the light fades with height as on a flat map.
     if (lv > 0) {
-      const below = layers[lv - 1];
+      const below = planes[(lv - 1) & 1];
       for (let z = 0; z < H; z++)
         for (let x = 0; x < W; x++) {
           if (kind[z * W + x] !== 2) continue;
@@ -396,7 +408,23 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
     // Wall tops you can look down on (maps with storeys) are under the open sky.
     if (levels > 1) for (let k = 0; k < n; k++) if (!open[k]) sky[k] = 1;
     // Soften steps in the visibility of the indirect component.
-    const blur = (src: Float32Array, x: number, z: number) => {
+    // Keep the exact filter (including summation order at rounding
+    // boundaries). Only the outermost texels need a clipped kernel.
+    const blur = (src: Float32Array, x: number, z: number, k: number) => {
+      if (x > 0 && x + 1 < w && z > 0 && z + 1 < h) {
+        return (
+          (src[k - w - 1] +
+            src[k - w] +
+            src[k - w + 1] +
+            src[k - 1] +
+            src[k] * 2 +
+            src[k + 1] +
+            src[k + w - 1] +
+            src[k + w] +
+            src[k + w + 1]) /
+          10
+        );
+      }
       let s = 0,
         c = 0;
       for (let j = -1; j <= 1; j++)
@@ -416,8 +444,8 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
         const k = z * w + x,
           o = (z * tw + lv * w + x) * 4;
         data[o] = Math.round(sky[k] * 255);
-        data[o + 1] = Math.round(blur(warm, x, z) * 255);
-        data[o + 2] = Math.round(blur(cool, x, z) * 255);
+        data[o + 1] = Math.round(blur(warm, x, z, k) * 255);
+        data[o + 2] = Math.round(blur(cool, x, z, k) * 255);
         data[o + 3] = 255 - down[k] * 85;
       }
   }

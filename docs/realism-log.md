@@ -1092,3 +1092,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - At 1280×720, first0 vs roll0 cold startup traces fell from 3,393 to 2,559 ms through eight frames. Lobby ready 2,866 → 1,762 ms with first render stall 412 → 706 ms. Only 89 of 669 detailed and distant variants constructed, vertex plus index allocations 158 → 64 MiB. first5 vs roll5 3,074 → 2,723 ms with 44 of 474 variants constructed, 91 → 42 MiB. CPU profiles include instrumentation.
 - cullEarly and cullLazy compared six fixed views on every campaign map at 896×504. 47 of 48 PNGs identical, one pixel differed by 4/255. Typecheck and catalogue regeneration passed. In retire7 the Realistic guest left and rejoined a Sharp host four times. From the second return the same 461 buffers and 67 textures were allocated on entry. The moving menu camera between joins had 57–59 textures. Each change left 46 programs and four queries.
 
+
+## 21:37 UTC · Preserve the lighting bake while reducing its cost
+
+- Reused sky and openness fields plus a pair of alternating lower-floor banks. Classified each tile once. Expanded the inner 3×3 kernel in the same summation order and retained clipped kernels on borders. Computed SHA-256 over 24 actual source textures (light fields, fixture/floor records and ground contact) from eight headless chapter builds before and after, byte-identical. check:lights and typecheck passed.
+- roll0 → blur0 and roll5 → blur5 CPU traces at 1280×720. Time under bakeLightMap dropped 206 → 155 ms in ch1 and 248 → 169 ms in ch5b. Before this change, dashBefore and dashStage confirmed 59–60 fps on the 144-frame approach with eager and on-demand models respectively. Both still had a large task when the first wave of 96 walkers arrived.
+
