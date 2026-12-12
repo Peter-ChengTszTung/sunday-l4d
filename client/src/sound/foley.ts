@@ -317,6 +317,7 @@ function brush(t: Take, o: number, duration: number, v: number, body: number) {
   scatter(t, o + 0.033, duration * 0.53, 16, v * 0.23, body * 1.1, body * 2.3, 0.029);
 }
 export type Cloth =
+  | 'paper'
   | 'belt'
   | 'rush'
   | 'turn'
@@ -334,6 +335,21 @@ export function foley(id: Cloth): Recipe {
     render(t) {
       const g = t.range(0.92, 1.19);
       switch (id) {
+        case 'paper': {
+          // One hard crease and the staccato release of buckled fibres,
+          // then the quieter dragging of one edge on the surface.
+          const f = 2106 * g;
+          t.dust(0.001, 0.058, 0.19, f * 1.43, 1.4, 0.001, 0.69 * f);
+          scatter(t, 0.005, 0.082, 18, 0.294, f, 6220, 0.017);
+          for (let n = 0; n < 4; n++) {
+            const x = 0.013 + n * 0.036 + t.range(0.001, 0.022);
+            t.dust(x, 0.061, 0.16, f, 0.71, 0.004, 317);
+            t.dust(x + 0.005, 0.068, 0.193, 548 * g, 1.31, 0.003, 148);
+            scatter(t, x, 0.043, 7, 0.074, 971, 4000, 0.022);
+          }
+          brush(t, 0.108, 0.214, 0.123, 1340 * g);
+          break;
+        }
         case 'belt':
           brush(t, 0.003, 0.213, 0.38, 1330);
           brush(t, 0.051, 0.186, 0.25, 3570);

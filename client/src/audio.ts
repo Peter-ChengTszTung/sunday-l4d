@@ -294,7 +294,15 @@ export class Sfx {
   private register(look = this.lis.look ?? 0) {
     return [1.136, 1.011, 1.172, 0.861, 1.092, 0.902, 0.946, 1.21][look] ?? 1;
   }
-  private events = { contacts: 0, steps: 0, infected: 0, landings: 0, falls: 0, lastFloor: '' };
+  private events = {
+    rustles: 0,
+    contacts: 0,
+    steps: 0,
+    infected: 0,
+    landings: 0,
+    falls: 0,
+    lastFloor: '',
+  };
   /** The active level and its current doors supply the reflection distances. */
   probe: RoomProbe | null = null;
   private outputNode!: WaveShaperNode;
@@ -2535,6 +2543,22 @@ export class Sfx {
         this.sample(contact(kind), force);
       },
     );
+  }
+
+  /** A single cue for a stack or a drift, with a shared crowd budget. */
+  rustle(x: number, y: number, z: number, sheets: number, speed: number) {
+    if (
+      !this.ctx ||
+      this.voices >= 38 ||
+      !fin(x + y + z + sheets + speed) ||
+      !this.every('litter', 0.134)
+    )
+      return;
+    const gain = clip(0.045 + 0.019 * sheets + 0.013 * speed, 0.047, 0.21);
+    this.at(y).emit([x, z], { wet: 0.167, jit: 0.106, reach: 0.462 }, () => {
+      this.events.rustles++;
+      this.sample(foley('paper'), gain);
+    });
   }
 
   /** Material is resolved at the foot, not at the listener. A missing

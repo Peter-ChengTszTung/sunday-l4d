@@ -200,6 +200,7 @@ try {
       args.includes('--depth'),
       args.includes('--tight'),
       args.includes('--tailor'),
+      args.includes('--paper-cost'),
     );
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--quality')) {

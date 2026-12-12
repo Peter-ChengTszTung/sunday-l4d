@@ -251,6 +251,7 @@ function mountLevel(next: Level, atStep = 0, pose?: Pose): void {
   marks.dispose();
   L = next;
   world = buildWorld(L);
+  fx.paper.setLevel(L);
   pieces = buildSetPieces(L, sfx, fx, world);
   mounts = buildMounts(L);
   traps = buildTraps(L, sfx);

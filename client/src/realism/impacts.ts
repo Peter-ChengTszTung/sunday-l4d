@@ -3,6 +3,7 @@
 import type { Contact, Surface } from './contact';
 import { seedStream } from './grain';
 import { A, Suspension, type Point } from './suspension';
+import { PaperField } from './loose-paper';
 import { Fragments } from './fragments';
 
 const { sin, cos, min, max, sqrt, hypot, PI } = Math;
@@ -18,6 +19,7 @@ const colours: Record<Surface, number> = {
 };
 type Substance = Surface | 'infected' | 'armour';
 export class Impacts {
+  readonly paper = new PaperField();
   readonly air = new Suspension();
   readonly debris = new Fragments();
   readonly down = new Fragments(true);
@@ -36,6 +38,8 @@ export class Impacts {
     return {
       ...this.air.stats(),
       chips: this.debris.count,
+      flying: this.paper.flying,
+      lifted: this.paper.lifted,
       feathers: this.down.count,
       last: this.last,
       strikes: this.strikeCount,
@@ -45,6 +49,7 @@ export class Impacts {
   }
   clear() {
     this.air.reset();
+    this.paper.reset();
     this.debris.clear();
     this.down.clear();
     this.gunfire = this.injuries = this.strikeCount = this.count = this.budget = 0;
@@ -172,6 +177,7 @@ export class Impacts {
   }
   blast(p: Point, k: number) {
     this.air.ignite(p, k);
+    this.paper.wake(p.x, p.y, p.z, Math.min(6, 4.73 * k), 4.18 * k);
     const fl = this.air.floor(p.x, p.y + 0.18, p.z);
     const r = this.random;
     for (let i = 0; i < 29 * k; i++) {
@@ -417,6 +423,7 @@ export class Impacts {
       z = hit.z + nz * 0.034;
     const fl = air.floor(x, y + 0.03, z);
     this.cue(hit, m, weight);
+    if (ny > 0.4) this.paper.wake(x, y, z, 0.86, 1.21 * weight);
     if (m === 'water') {
       this.splash(hit, 0xadb7c1, 13, 3.71, 2.39);
       air.decal(A.WAVE, x, y, z, 0.146, 0xaeb4b8, 0.77, 0.921).swell(5.63, 0);

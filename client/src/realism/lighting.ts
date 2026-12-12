@@ -36,12 +36,24 @@ export const fogSource = /* glsl */ `
     return mix(c,uFogCol,air(w));
   }`;
 
+export const filmResponse = /* glsl */ `
+  float value(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
+  vec3 printFilm(vec3 x) {
+    // Compress highlights before returning to the sRGB backbuffer. A little
+    // cross-talk near clipping keeps hot sodium lamps from turning neon red.
+    x=max(vec3(0.0),x);
+    x=mix(x,vec3(value(x)),.23*smoothstep(1.1,3.5,value(x)));
+    vec3 mapped=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
+    return pow(clamp(mapped,0.0,1.0),vec3(.454545));
+  }
+`;
+
 const brdf = /* glsl */ `
   const float PI=3.14159265;
   float sat(float x){return clamp(x,0.0,1.0);}
   float sqr(float x){return x*x;}
   float fifth(float x){float y=x*x;return y*y*x;}
-  float value(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
+  ${filmResponse}
   vec3 desat(vec3 c,float k){return mix(c,vec3(value(c)),k);}
   vec3 fresnel(vec3 f0,float vh){return f0+(1.0-f0)*fifth(1.0-vh);}
   // Height-correlated Smith visibility and the GGX distribution, with the
@@ -79,14 +91,6 @@ const brdf = /* glsl */ `
       reflected+=gate*reflex*albedo;
     }
     return reflected;
-  }
-  vec3 printFilm(vec3 x) {
-    // Compress highlights before returning to the sRGB backbuffer. A little
-    // cross-talk near clipping keeps hot sodium lamps from turning neon red.
-    x=max(vec3(0.0),x);
-    x=mix(x,vec3(value(x)),.23*smoothstep(1.1,3.5,value(x)));
-    vec3 mapped=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
-    return pow(clamp(mapped,0.0,1.0),vec3(.454545));
   }
   float hash21(vec2 p) {
     vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));

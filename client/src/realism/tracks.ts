@@ -17,6 +17,7 @@ type Motion = Pick<Pace, 'surge' | 'side'>;
 export class Tracks {
   private now = 0;
   private film = new Map<number, Transfer>();
+  onBrush?: (x: number, y: number, z: number, speed: number, mass: number) => void;
   constructor(private air: Suspension) {}
   reset() {
     this.now = 0;
@@ -44,6 +45,7 @@ export class Tracks {
     const n = level.nodeAt(x, y, z);
     if (floor === F.NONE || floor === F.WATER || level.def.ramp[n] || level.isLadder(n)) return;
     if (abs(level.floorBelow(x, y + 0.14, z) - y) > 0.023) return;
+    this.onBrush?.(x, y, z, v, size);
     const beach = floor === F.DIRT && level.def.id === 'ch6a';
     const dirt = floor === F.DIRT || floor === F.GRASS;
     const soaked = level.def.id === 'ch1' && (floor === F.ASPHALT || floor === F.SIDEWALK);

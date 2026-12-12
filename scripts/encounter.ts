@@ -169,6 +169,25 @@ export async function encounter(
     await mark('blast-43', 24);
     await mark('blast-100', 57);
   }
+  if (has('paper')) {
+    await act(`await t.clear('zombies');await t.tp('24.75,33.94');
+      await stepBy(26);Object.assign(m,{yaw:0,pitch:-.63,torch:true});`);
+    await mark('loose', 8);
+    await act('g.keys.add("KeyW");await stepBy(22)');
+    await mark('flutter', 8);
+    await act('await stepBy(9);g.keys.delete("KeyW")');
+    await mark('passing', 2);
+    await act(`await stepBy(21);
+      if(!e.paper.lifted)throw Error('no floor response '+JSON.stringify([m.x,m.z]));
+      if(!g.sound.snapshot().events.rustles)throw Error('no foley');
+      await t.tp('24.75,33.94');await stepBy(62);Object.assign(m,{yaw:0,pitch:-.54,torch:true})`);
+    await mark('kicked', 12);
+    await act('e.blast({x:24.72,y:.012,z:31.15},1.08)');
+    await mark('risen', 10);
+    await mark('whirl', 21);
+    await mark('settled', 135);
+    await act("if(e.paper.flying)throw Error('unsettled debris')");
+  }
   if (has('fire')) {
     await act(`await t.tp('29,37');await stepBy(21);Object.assign(m,{yaw:0,pitch:-.198});await stepBy(8);
      await t.hazard('fire','27.2,30.6',{r:2.3,life:60});await t.hazard('goo','31.6,31.8',{r:1.8,life:60});`);

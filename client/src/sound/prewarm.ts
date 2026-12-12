@@ -23,6 +23,7 @@ const queue: Recipe[] = [
   sole('tile'),
   sole('concrete'),
   foley('belt'),
+  foley('paper'),
   foley('settle'),
   contact('infected'),
   contact('stone'),

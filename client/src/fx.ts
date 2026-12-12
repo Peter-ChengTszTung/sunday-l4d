@@ -4,6 +4,7 @@
 import { DROOLER, FIRE, type WeaponId } from '../../shared/constants';
 import { A, AIR_LIMIT, type Suspension, type Point } from './realism/suspension';
 import { makeAerosol } from './realism/aerosol';
+import { makePaperDraw } from './realism/paper-draw';
 import { Tracks } from './realism/tracks';
 import { Impacts } from './realism/impacts';
 import { worldGun } from './realism/gear';
@@ -79,6 +80,8 @@ const ARC_RING = toMesh(device, make(ring(0.78, 1, 28), 0xffd43b));
 
 export class FX extends Impacts {
   readonly tracks = new Tracks(this.air);
+  private uploadPaper =
+    new URLSearchParams(location.search).get('papers') === '0' ? null : makePaperDraw();
   private aerosol = makeAerosol(AIR_LIMIT);
   private globs: Glob[] = [];
   private puddles: Puddle[] = [];
@@ -139,6 +142,7 @@ export class FX extends Impacts {
     while (this.flames.length >= FIRE.max) this.flames.shift();
     this.flames.push({ id, x, y, z, r, age: 0, life, snd: 0 });
     this.air.ignite({ x, y: y + 0.23, z }, 0.86, true);
+    this.paper.wake(x, y, z, Math.min(4, r + 1), 2.12);
   }
   removePuddle(id: number): P3 | null {
     const i = this.puddles.findIndex((p) => p.id === id);
@@ -379,6 +383,10 @@ export class FX extends Impacts {
 
   update(dt: number, camRot: pc.Quat, eye: P3): void {
     this.tracks.update(dt);
+    if (this.uploadPaper) {
+      this.paper.update(eye, dt);
+      this.uploadPaper(this.paper, eye);
+    }
     this.updateGoo(dt);
     this.updateFire(dt);
     this.aerosol.upload(this.air.frame(dt, eye, this.aerosol.data));

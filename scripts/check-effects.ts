@@ -194,3 +194,63 @@ for (const [dry, head] of [
   assert.equal(fx.stats().sprites, dry ? 0 : 1);
 }
 console.log('Wet and dry impacts, size, shutter, distance culling and expiry passed.');
+
+// Each client begins with the same printed debris. Moving over one sheet
+// cannot reach a different storey or leave a sheet hanging over a void.
+const { PaperField, paperSupport, sweepRadius, PAPER_LIMIT, PAPER_RADIUS } =
+  await import('../client/src/realism/loose-paper');
+const { CHAPTERS } = await import('../shared/chapters/index');
+const printed = new Set<number>();
+let landings = 0,
+  maxDraw = 0;
+for (const { index } of CHAPTERS) {
+  const L = getLevel(index);
+  const a = new PaperField(),
+    b = new PaperField();
+  a.setLevel(L);
+  b.setLevel(L);
+  let got = 0;
+  for (let n = 39; n < L.N; n += 193) {
+    if (L.def.solid[n] || L.isLadder(n) || L.def.ramp[n]) continue;
+    const x = L.nodeX(n) * 2 + 1,
+      z = L.nodeZ(n) * 2 + 1,
+      y = L.lvOf(n) * STOREY;
+    const view = { x, y: y + 1.22, z };
+    a.update(view, 0);
+    b.update(view, 0);
+    const nearby = a.sheets.filter((s) => Math.hypot(s.x - x, s.y - y, s.z - z) < PAPER_RADIUS);
+    maxDraw = Math.max(maxDraw, nearby.length);
+    assert(a.blocks <= 336);
+    if (!nearby.length) continue;
+    const target = nearby[nearby.length >>> 1];
+    assert(b.sheets.some((s) => s.x === target.x && s.z === target.z && s.ink === target.ink));
+    for (const s of nearby) printed.add(s.ink);
+    a.wake(target.x, target.y + STOREY, target.z, 0.7, 1);
+    assert.equal(target.last, -10);
+    const { x: ox, z: oz, y: oy } = target;
+    const count = a.wake(ox, oy, oz, 2.4, 3.6);
+    assert(count > 0);
+    assert.equal(a.wake(ox, oy, oz, 2.4, 3.6), 0, 'repeated impulse');
+    let peak = 0;
+    for (let f = 0; f < 96; f++) {
+      a.update(view, f === 2 ? 0.48 : 1 / 30);
+      assert(Number.isFinite(target.x + target.z + target.lift + target.angle + target.roll));
+      assert(target.lift >= 0 && target.y === oy);
+      assert(paperSupport(L, target.x, target.z, target.lv, sweepRadius(target)));
+      peak = Math.max(peak, target.lift);
+    }
+    assert(peak > 0.11 && peak < STOREY - 0.62);
+    assert.equal(a.flying, 0);
+    assert.equal(target.lift, 0);
+    landings += count;
+    a.reset();
+    b.reset();
+    assert.equal(a.blocks, 0);
+    assert.equal(a.sheets.length, 0);
+    if (++got === 24) break;
+  }
+  assert.equal(got, 24);
+}
+assert.equal(printed.size, 16);
+assert(maxDraw < PAPER_LIMIT);
+console.log('Dockets, papers and leaves on all maps', { landings, maxDraw, PAPER_LIMIT });

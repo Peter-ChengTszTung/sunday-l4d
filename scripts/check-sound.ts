@@ -71,6 +71,7 @@ for (const action of [
   'drag',
   'settle',
   'belt',
+  'paper',
   'tape',
   'turn',
   'bag',

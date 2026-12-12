@@ -50,6 +50,10 @@ export function start(L: Level, camera: Entity) {
     sfx = new Sfx(),
     way = createWayView();
   sfx.groundAt = (x, y, z) => footing(L, world.areaName(x, y, z), x, y, z);
+  fx.tracks.onBrush = (x, y, z, speed, mass) => {
+    const count = fx.paper.wake(x, y, z, 0.63 * mass, Math.min(1.43, speed * 0.26) * mass);
+    if (count) sfx.rustle(x, y, z, count, speed);
+  };
   fx.onContact = (p, material, weight) => {
     sfx.at(L.floorBelow(p.x, p.y + 0.071, p.z)).impact(p, material, weight);
   };
@@ -64,6 +68,7 @@ export function start(L: Level, camera: Entity) {
       world = buildWorld(L);
     }
     hud.cargo(L.def.steps.find((step) => step.kind === 'carry')?.group);
+    fx.paper.setLevel(L);
     sfx.landmarks = new Landmarks(L, world.areaName);
     const pieces = buildSetPieces(L, sfx, fx, world, () =>
         (rider?.status ?? 0) & PSTATUS.RIDE ? rider : undefined,

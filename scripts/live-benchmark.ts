@@ -157,6 +157,7 @@ export async function benchmark(
   depthOrder = false,
   tight = false,
   tailor = false,
+  paperCost = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -293,12 +294,33 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
-    if (tight || depthOrder || study || tailor) {
+    if (tight || depthOrder || study || tailor || paperCost) {
       // The normal moving benchmark ends above. During the optional GPU
       // comparisons leave the server running and count incoming packets,
       // but don't let a new spawn change a fixed pose between captures.
       await p.call(`q.frozen=true;
         g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};`);
+    }
+    if (paperCost) {
+      assert.equal(mode, 'realistic');
+      const count = await p.call<number>(`const ent=g.app.root.findByName('loose papers');
+          if(!ent)throw Error('missing paper renderer');
+          return ent.render.meshInstances[0].instancingCount;`);
+      assert(count > 0);
+      console.log('Ground layer', count, 'instances');
+      for (const [name, enable] of [
+        ['fullA', true],
+        ['sweptA', false],
+        ['sweptB', false],
+        ['fullB', true],
+      ] as const) {
+        await p.call(`g.app.root.findByName('loose papers').render.enabled=${enable};`);
+        await log(await sample(p, name, 127, 21));
+      }
+      const [a, b, c, d] = samples.slice(-4);
+      assert.equal(a.data.draws.mean, b.data.draws.mean + 1);
+      assert.equal(c.data.draws.mean + 1, d.data.draws.mean);
+      assert.equal(a.data.bodies.mean, d.data.bodies.mean);
     }
     if (tailor) {
       assert.equal(mode, 'realistic');
