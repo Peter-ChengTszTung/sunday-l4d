@@ -15,9 +15,11 @@ import { dining, smallTable, barSeat } from './canteen';
 import { atCounter, counter, fronts, tasks, serve } from './counter';
 import { stall } from './market';
 import { shades, shade } from './awning';
+import { bay, workshop, barrels, barrelsAt } from './yard';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    barrelsAt(p) ||
     serve(p) ||
     dining(p) ||
     resting(p) ||
@@ -48,6 +50,19 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...workshop.map((id, i) =>
+    view(
+      bay(id),
+      [0xaa711e, 0x753927, 0x7c352d, 0x303537, 0x8a4824, 0x795645, 0x753721, 0x505c61, 0x7d503c][i],
+      2,
+      0.42,
+      id === 'pipe' ? 0.971 : 0.56,
+      0.422,
+    ),
+  ),
+  ...[0, 1, 2, 3].map((i) =>
+    view(barrels(i), [0x74432c, 0x365763, 0x787040, 0x3e5558][i], 3, 0.64, 0.653, 0.373),
+  ),
   ...shades.map((k) => view(shade(k), 0x51675c, 6, 1.27, 0.473, 0.019)),
   ...[0, 1, 2, 3, 4].map((i) => view(stall(i), 0x9a7346, 2, 0.17, 0.327, 0.612)),
   ...fronts.map((k, i) =>

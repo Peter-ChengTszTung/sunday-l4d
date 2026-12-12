@@ -198,3 +198,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Introduced tailored roof sections with wall brackets for elevated shop awnings and pole supports at stalls. Matched pools of amber light under the canopies, pendant lights in food areas and cool fluorescents in the fish hall. Light grids, dressing checks, 313 models, typecheck and i18n passed.
 - Added named repeat cameras to scripts/realism.ts, e.g. --views=stall,0,101.4,1.62,101.88,-58,-10+pie,0,57.2,1.58,155.8,148,-11. Inspected stalls-1 and fare-pie, fare-stall, fare-fish, fare2 and fare3. Dimmed the first bright pools, changed the counter facing and fixed floating supports on the boardwalk. The five fare3 views ran 59.96–60.14 fps, 6.37–7.23 ms GPU over 60 frames. Some original painted signs and angular scatters remain.
 
+
+## 06:48 UTC · Industrial hand props
+
+- Replaced all 215 colliding barrel sites with one of four loads, plus the matching loose decorative drums. Fitted new work yard kits to the hose, pipes, cable reels, tyre stacks, cans, toolboxes and cylinder racks across chapters. Distinct subdued decorative cans keep pickup markings on gameplay objects.
+- Inspected yard-1, yard-2 and yard-floor. Fixed disappearing grade bands on the paired cylinders by matching their tessellation. The near coil and market views logged 60.04 and 60.03 fps (7.17 / 7.96 ms GPU), up to 239 draws. Typecheck, models (326), dressing passed before the stripe adjustment.
+

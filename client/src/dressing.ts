@@ -1,12 +1,13 @@
 // Set dressing: deterministic, purely decorative clutter scattered over a
 // chapter (street furniture, ward trolleys, mall kiosks, yard junk, forest
 // floor, wall posters and scribbles). Nothing here collides or blocks sight:
-// `solid`/`opaque` are never touched. Everything is written straight into the
-// per-chunk prop batches, so it costs no extra draw calls.
+// `solid`/`opaque` are never touched. Small shapes go to per-chunk batches and
+// repeated models are shared with the solid furniture via hardware instances.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
+import { bay } from './blueprints/yard';
 import { barSeat } from './blueprints/canteen';
 import { washer as washMachine, washCart, washTable, washBasket } from './blueprints/laundry';
 import { type Geo, trs, box, sphere, cylinder } from './geo';
@@ -959,40 +960,17 @@ export function buildDressing(
       B(PAPER, 0.2, 0.62, 0.395, 0.22, 0.16, 0.01, 0);
     }
   });
-  const drum = it(0.62, 0.92, (r) => {
-    const c = pick(r, [0x3f7cc4, 0xd9534f, 0xe39b3a, 0x4fa36a, 0x6f7f9a]);
-    if (R(1) < 0.22) {
-      C(c, 0, 0.29, 0, 0.29, 0.88, 2, 0, HP);
-      C(DARK, 0.2, 0.29, 0, 0.3, 0.04, 0, 0, HP);
-    } else {
-      C(c, 0, 0.44, 0, 0.29, 0.88);
-      C(DARK, 0, 0.58, 0, 0.297, 0.04, 0);
-      if (R(2) < 0.3) B(0xffd43b, 0, 0.45, 0.295, 0.2, 0.2, 0.01, 0);
-    }
-  });
-  const hoseCoil = it(0.6, 0.3, (r) => {
-    const c = pick(r, [0x4fa36a, 0xff8a3c, 0xffd43b]);
-    C(c, 0, 0.05, 0, 0.32, 0.1);
-    C(c, 0.02, 0.14, 0, 0.27, 0.09, 0);
-    B(0xc9a04a, 0.36, 0.05, 0.14, 0.2, 0.06, 0.06, 0, 0, 0.6);
-  });
-  const tyres = it(0.7, 0.75, (r) => {
-    const n = 2 + Math.floor(r * 1.6);
-    for (let i = 0; i < n; i++) {
-      C(0x2b2540, (R(i) - 0.5) * 0.1, 0.11 + i * 0.21, (R(i + 3) - 0.5) * 0.08, 0.33, 0.2);
-    }
-    C(0x8f93a8, 0, 0.11 + (n - 1) * 0.21 + 0.1, 0, 0.16, 0.012, 0);
-    if (R(8) < 0.2) {
-      C(0x2b2540, 0.52, 0.33, -0.1, 0.33, 0.2, 2, HP - 0.25);
-    }
-  });
-  const toolbox = it(0.36, 0.34, (r) => {
-    B(r < 0.6 ? 0xe8413c : 0x3f7cc4, 0, 0.12, 0, 0.52, 0.22, 0.26);
-    B(DARK, 0, 0.24, 0, 0.54, 0.04, 0.28, 0);
-    B(STEEL, 0, 0.3, 0, 0.22, 0.03, 0.04, 0);
-    B(STEEL, 0.44, 0.015, 0.1, 0.3, 0.03, 0.06, 0, 0, 0.7);
-    B(0xffd43b, -0.42, 0.02, 0.08, 0.22, 0.04, 0.05, 0, 0, -0.4);
-  });
+  const drum = it(0.62, 0.92, (r) =>
+    furnished(
+      bay(R(1) < 0.22 ? 'side' : 'upright'),
+      pick(r, [0x415864, 0x7b3c26, 0x9b6624, 0x4e5e47, 0x605953]),
+    ),
+  );
+  const hoseCoil = it(0.6, 0.3, (r) =>
+    furnished(bay('hose'), pick(r, [0x465d49, 0x965634, 0x9b742d])),
+  );
+  const tyres = it(0.7, 0.75, () => furnished(bay('rubber')));
+  const toolbox = it(0.36, 0.34, (r) => furnished(bay('tools'), r < 0.6 ? 0x933e30 : 0x39555c));
   const sleepers = it(0.75, 0.6, (r) => {
     const n = 2 + Math.floor(r * 1.5);
     for (let j = 0; j < n; j++)
@@ -1028,18 +1006,8 @@ export function buildDressing(
       );
     B(0xe8413c, -0.16, 0.1, 0.205, 0.2, 0.1, 0.01, 0);
   });
-  const gasCyl = it(0.34, 1.35, (r) => {
-    for (const s of [-1, 1]) {
-      const c = s < 0 ? 0xe8413c : r < 0.5 ? 0x3f7cc4 : 0xffd43b;
-      C(c, s * 0.14, 0.55, 0, 0.12, 1.1);
-      D(c, s * 0.14, 1.1, 0, 0.12, 0.09, 0.12, 0);
-    }
-    B(DARK, 0, 0.8, 0, 0.56, 0.05, 0.27, 0);
-  });
-  const spool = it(0.7, 1.1, (r) => {
-    C(r < 0.5 ? 0x2b2540 : 0xe39b3a, 0, 0.54, 0, 0.36, 0.5, 0, HP);
-    for (const s of [-1, 1]) C(WOODC, 0, 0.54, s * 0.28, 0.54, 0.06, 2, HP);
-  });
+  const gasCyl = it(0.34, 1.35, (r) => furnished(bay('bottles'), r < 0.5 ? 0x834434 : 0x3b545a));
+  const spool = it(0.7, 1.1, (r) => furnished(bay('spool'), r < 0.5 ? 0x2a2d31 : 0x96522c));
   const handTruck = it(0.4, 1.2, (r) => {
     for (const s of [-1, 1]) {
       B(0xe8413c, s * 0.18, 0.6, -0.05, 0.04, 1.14, 0.04, 0, -0.14);
@@ -1050,24 +1018,8 @@ export function buildDressing(
     B(STEEL, 0, 0.03, 0.14, 0.42, 0.03, 0.3);
     if (r < 0.5) B(0xc8a06a, 0, 0.26, 0.14, 0.38, 0.42, 0.28);
   });
-  const jerry = it(0.3, 0.5, (r) => {
-    for (let i = 0; i < (r < 0.5 ? 1 : 2); i++) {
-      const c = i ? 0x4fa36a : 0xe8413c,
-        x = i * 0.38 - (r < 0.5 ? 0 : 0.19);
-      B(c, x, 0.21, 0, 0.3, 0.42, 0.16, 1, 0, i * 0.5);
-      B(DARK, x + 0.08, 0.45, 0, 0.07, 0.07, 0.07, 0);
-      B(c, x - 0.05, 0.46, 0, 0.14, 0.03, 0.04, 0);
-    }
-  });
-  const pipeStack = it(0.6, 0.45, (r) => {
-    const c = r < 0.5 ? 0x8f93a8 : 0xb46a4a;
-    for (const [x, y] of [
-      [-0.11, 0.1],
-      [0.11, 0.1],
-      [0, 0.28],
-    ])
-      prim(CYL, c, 0, y, x, 0.1, 1.6, 0.1, 2, 0, 0, HP);
-  });
+  const jerry = it(0.3, 0.5, (r) => furnished(bay('cans'), r < 0.6 ? 0x743927 : 0x634b32));
+  const pipeStack = it(0.6, 0.45, () => furnished(bay('pipe')));
   const lockers = it(0.5, 1.85, (r) => {
     const c = pick(r, [0x6f7f9a, 0x4fa3a0, 0xb46a4a]);
     B(c, 0, 0.92, 0, 1.2, 1.84, 0.46);
