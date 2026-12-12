@@ -56,6 +56,7 @@ export function interiors(ctx: Ctx, stock: Stock) {
     S: { WH },
   } = ctx;
   const hung = (ctx.hung = new Uint8Array(def.floor.length));
+  const high = (ctx.highFittings = new Map<number, number>());
   const zones: Owner[] = [];
   const region = new Uint16Array(def.floor.length);
   const occupied = new Float32Array(def.floor.length);
@@ -132,6 +133,7 @@ export function interiors(ctx: Ctx, stock: Stock) {
       if (duct && (along + row) % 3 === 1) run = 'outlet';
       stockY(run, y, industrial ? 0x7b8081 : 0x93978e);
       clear = y - (steam ? 0.398 : 0.053);
+      high.set(rn * 4 + di, clear);
     }
     if (corner || def.doorCell[rn] >= 0 || occupied[rn] + 0.68 > clear) return false;
     const mid = zone ? floor((dz ? zone.x0 + zone.x1 : zone.z0 + zone.z1) * 0.5) : -1;

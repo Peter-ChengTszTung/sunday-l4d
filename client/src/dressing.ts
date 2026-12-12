@@ -1,3 +1,8 @@
+import { handrails, curtains, portable } from './blueprints/bays';
+import { fittings, plumbing } from './blueprints/maintenance';
+import { hospitalRooms, placards, wayplates } from './blueprints/hangings';
+import { service } from './dressing/utilities';
+import type { SurfaceBlueprint } from './blueprints/surfaces';
 import { wallPaint } from './realism/scrawl';
 import { vessels, shoots } from './blueprints/gardens';
 import { sitework } from './blueprints/roadworks';
@@ -1460,15 +1465,7 @@ export function buildDressing(
         }
     }
   });
-  const privacyScreen = it('privacyScreen', 0.3, 1.8, () => {
-    for (let i = 0; i < 3; i++) {
-      B(0x9fe3cf, -0.62 + i * 0.62, 1.05, 0, 0.56, 1.4, 0.03);
-      for (const s of [-1, 1]) B(STEEL, -0.62 + i * 0.62 + s * 0.29, 0.9, 0, 0.03, 1.8, 0.03, 0);
-    }
-    B(PAPER, 0, 1.35, 0.03, 0.3, 0.3, 0.02, 0);
-    B(RED, 0, 1.35, 0.046, 0.2, 0.06, 0.012, 0);
-    B(RED, 0, 1.35, 0.046, 0.06, 0.2, 0.012, 0);
-  });
+  const privacyScreen = it('privacyScreen', 0.3, 1.8, () => furnished(portable, 0x658787));
   const palletJack = it('palletJack', 0.7, 1.25, (r) => {
     for (const s of [-1, 1]) B(0xffc94a, 0.1, 0.08, s * 0.18, 1.1, 0.06, 0.14);
     B(0xffc94a, -0.5, 0.3, 0, 0.2, 0.5, 0.4);
@@ -4596,6 +4593,9 @@ export function buildDressing(
     stats.trisItems = triCount - stats.trisScatter - stats.trisWall;
     // ---------------------------------------------------------- pass 2: walls
     const written = new Set<string>();
+    // End pieces depend on which adjacent panels survive all placement masks.
+    const mains = new Map<string, { i: number; di: number; y: number; paint: number }>();
+    const pipeKey = (i: number, di: number, y: number) => [i, di, y].join('/');
     for (let z = 0; z < H; z++)
       for (let x = 0; x < W; x++) {
         const i = z * W + x,
@@ -4628,321 +4628,9 @@ export function buildDressing(
             yb + y,
             mz + tz * u + dz * o,
           ];
-          const rq = (
-            c: number,
-            u: number,
-            y: number,
-            hw: number,
-            hh: number,
-            o = 0.05,
-            ang = 0,
-          ) => {
-            const cs = Math.cos(ang),
-              sn = Math.sin(ang),
-              p: number[] = [];
-            for (const [a, b] of [
-              [hw, -hh],
-              [-hw, -hh],
-              [-hw, hh],
-              [hw, hh],
-            ])
-              p.push(...P(u + a * cs - b * sn, y + a * sn + b * cs, o));
-            quad(S, rgb(c), nrm, p);
-            triCount += 2;
-          };
-          /** A flat card with an ink border behind it. */
-          const card = (c: number, u: number, y: number, hw: number, hh: number, ang = 0) => {
-            rq(0x1a1226, u, y, hw + 0.022, hh + 0.022, 0.03, ang);
-            rq(c, u, y, hw, hh, 0.048, ang);
-          };
-          /** A chalk/paint stroke between two points given in the viewer's frame (x to the right). */
-          const stroke = (
-            c: number,
-            x0: number,
-            y0: number,
-            x1: number,
-            y1: number,
-            w = 0.035,
-            o = 0.03,
-          ) =>
-            rq(
-              c,
-              -(x0 + x1) / 2,
-              (y0 + y1) / 2,
-              Math.hypot(x1 - x0, y1 - y0) / 2 + w * 0.4,
-              w / 2,
-              o,
-              Math.atan2(y1 - y0, -(x1 - x0)),
-            );
-          const glyphs: Record<string, number[][]> = {
-            S: [
-              [1, 1, 0, 1],
-              [0, 1, 0, 0.5],
-              [0, 0.5, 1, 0.5],
-              [1, 0.5, 1, 0],
-              [1, 0, 0, 0],
-            ],
-            A: [
-              [0, 0, 0.5, 1],
-              [0.5, 1, 1, 0],
-              [0.22, 0.4, 0.78, 0.4],
-            ],
-            F: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [0, 0.5, 0.7, 0.5],
-            ],
-            E: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [0, 0.5, 0.7, 0.5],
-              [0, 0, 1, 0],
-            ],
-            Z: [
-              [0, 1, 1, 1],
-              [1, 1, 0, 0],
-              [0, 0, 1, 0],
-            ],
-            O: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0],
-              [1, 0, 0, 0],
-            ],
-            K: [
-              [0, 0, 0, 1],
-              [0, 0.5, 1, 1],
-              [0, 0.5, 1, 0],
-            ],
-            W: [
-              [0, 1, 0.25, 0],
-              [0.25, 0, 0.5, 0.6],
-              [0.5, 0.6, 0.75, 0],
-              [0.75, 0, 1, 1],
-            ],
-            R: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0.5],
-              [1, 0.5, 0, 0.5],
-              [0.4, 0.5, 1, 0],
-            ],
-            D: [
-              [0, 0, 0, 1],
-              [0, 1, 0.7, 1],
-              [0.7, 1, 1, 0.7],
-              [1, 0.7, 1, 0.3],
-              [1, 0.3, 0.7, 0],
-              [0.7, 0, 0, 0],
-            ],
-            3: [
-              [0, 1, 1, 1],
-              [1, 1, 1, 0],
-              [1, 0, 0, 0],
-              [0.3, 0.5, 1, 0.5],
-            ],
-            T: [
-              [0, 1, 1, 1],
-              [0.5, 1, 0.5, 0],
-            ],
-            H: [
-              [0, 0, 0, 1],
-              [1, 0, 1, 1],
-              [0, 0.5, 1, 0.5],
-            ],
-            I: [
-              [0.5, 0, 0.5, 1],
-              [0.2, 1, 0.8, 1],
-              [0.2, 0, 0.8, 0],
-            ],
-            L: [
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-            ],
-            N: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 0],
-              [1, 0, 1, 1],
-            ],
-            P: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0.5],
-              [1, 0.5, 0, 0.5],
-            ],
-            M: [
-              [0, 0, 0, 1],
-              [0, 1, 0.5, 0.4],
-              [0.5, 0.4, 1, 1],
-              [1, 1, 1, 0],
-            ],
-            U: [
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-              [1, 0, 1, 1],
-            ],
-            Y: [
-              [0, 1, 0.5, 0.5],
-              [1, 1, 0.5, 0.5],
-              [0.5, 0.5, 0.5, 0],
-            ],
-            C: [
-              [1, 1, 0, 1],
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-            ],
-            B: [
-              [0, 0, 0, 1],
-              [0, 1, 0.8, 1],
-              [0.8, 1, 1, 0.75],
-              [1, 0.75, 0.8, 0.5],
-              [0, 0.5, 0.8, 0.5],
-              [0.8, 0.5, 1, 0.25],
-              [1, 0.25, 0.8, 0],
-              [0.8, 0, 0, 0],
-            ],
-            G: [
-              [1, 1, 0, 1],
-              [0, 1, 0, 0],
-              [0, 0, 1, 0],
-              [1, 0, 1, 0.5],
-              [1, 0.5, 0.5, 0.5],
-            ],
-            X: [
-              [0, 0, 1, 1],
-              [0, 1, 1, 0],
-            ],
-            V: [
-              [0, 1, 0.5, 0],
-              [0.5, 0, 1, 1],
-            ],
-            Q: [
-              [0, 0, 0, 1],
-              [0, 1, 1, 1],
-              [1, 1, 1, 0],
-              [1, 0, 0, 0],
-              [0.6, 0.35, 1.05, -0.05],
-            ],
-            4: [
-              [0, 1, 0, 0.5],
-              [0, 0.5, 1, 0.5],
-              [1, 1, 1, 0],
-            ],
-            '<': [
-              [0.5, 0, 0, 0.6],
-              [0.5, 0, 1, 0.6],
-              [0, 0.6, 0.25, 0.95],
-              [0.25, 0.95, 0.5, 0.65],
-              [0.5, 0.65, 0.75, 0.95],
-              [0.75, 0.95, 1, 0.6],
-            ], // heart
-          };
-          const write = (
-            text: string,
-            c: number,
-            x0: number,
-            y0: number,
-            size: number,
-            w = 0.035,
-            o = 0.03,
-          ) => {
-            let cx = x0;
-            for (const ch of text) {
-              for (const [a, b, c2, d2] of glyphs[ch] ?? [])
-                stroke(
-                  c,
-                  cx + a * size * 0.6,
-                  y0 + b * size,
-                  cx + c2 * size * 0.6,
-                  y0 + d2 * size,
-                  w,
-                  o,
-                );
-              cx += size * (ch === ' ' ? 0.5 : 0.85);
-            }
-          };
-          const poster = (u: number, y: number) => {
-            const c = pick(q, PASTEL),
-              ang = (hash2(x + di, z * 3) - 0.5) * 0.14,
-              hw = 0.3,
-              hh = 0.42;
-            card(c, u, y, hw, hh, ang);
-            rq(CREAM, u, y + 0.2, hw * 0.75, 0.08, 0.055, ang);
-            rq(pick(1 - q, PASTEL), u, y - 0.1, hw * 0.6, 0.16, 0.055, ang);
-          };
-          const picture = (u: number, y: number) => {
-            const hw = 0.3 + q * 0.12,
-              hh = 0.24;
-            B(q < 0.5 ? 0x8a5a3c : 0xc9a04a, -u, y, 0.03, hw * 2 + 0.1, hh * 2 + 0.1, 0.05);
-            rq(pick((r * 7) % 1, [0xbfe6ff, 0xffd9a0, 0xc9b8ff]), u, y, hw, hh, 0.062);
-            rq(pick(q, [0x5fbb72, 0x8f6fb0, 0xe8793c]), u, y - hh * 0.55, hw, hh * 0.45, 0.066);
-            rq(0xfff1c9, u + hw * 0.4, y + hh * 0.4, 0.06, 0.06, 0.066, 0.78);
-          };
-          const clock = (u: number, y: number) => {
-            prim(CYL, PAPER, -u, y, 0.03, 0.22, 0.05, 0.22, 2, HP);
-            rq(0x1a1226, u, y + 0.07, 0.014, 0.08, 0.062);
-            rq(0x1a1226, u - 0.055, y, 0.06, 0.016, 0.062); // stopped at 3:00
-          };
-          const vent = (u: number, y: number) => {
-            B(0x8f93a8, -u, y, 0.03, 0.66, 0.4, 0.06);
-            for (let k = 0; k < 3; k++) rq(DARK, u, y - 0.1 + k * 0.1, 0.27, 0.018, 0.064);
-          };
-          const fuseBox = (u: number, y: number) => {
-            B(0x6f7f9a, -u, y, 0.07, 0.42, 0.56, 0.14);
-            rq(0xffd43b, u, y + 0.08, 0.08, 0.08, 0.144);
-            rq(DARK, u - 0.14, y - 0.05, 0.015, 0.05, 0.144);
-            const top = indoor ? h - 0.45 : 2.6;
-            B(0x54506e, -u, (y + 0.28 + top) / 2, 0.04, 0.05, top - y - 0.28, 0.05, 0);
-          };
-          const extinguisher = (u: number) => {
-            rq(CREAM, u, 1.2, 0.13, 0.3, 0.02);
-            C(0xe8413c, -u, 1.16, 0.12, 0.085, 0.44);
-            B(DARK, -u + 0.03, 1.43, 0.12, 0.12, 0.08, 0.05, 0);
-          };
-          const sanitiser = (u: number) => {
-            B(PAPER, -u, 1.42, 0.06, 0.16, 0.26, 0.11);
-            rq(0x39c5bb, u, 1.42, 0.05, 0.05, 0.118);
-            B(0x8f93a8, -u, 1.26, 0.09, 0.07, 0.04, 0.1, 0);
-          };
-          const board = (u: number, y: number) => {
-            B(0x8a5a3c, -u, y, 0.025, 1.2, 0.8, 0.04);
-            rq(0xd9b98a, u, y, 0.55, 0.35, 0.05);
-            for (let k = 0; k < 5; k++) {
-              const a = hash2(x * 3 + k, z + di),
-                b = hash2(x + k * 5, z * 7 + di);
-              rq(
-                pick(a, [PAPER, 0xfff3bf, 0xffc9d6, 0xbfeaff, 0xd3f9d8]),
-                u - 0.42 + k * 0.21,
-                y + (b - 0.5) * 0.3,
-                0.085,
-                0.11,
-                0.056,
-                (a - 0.5) * 0.4,
-              );
-            }
-          };
-          const signPlate = (u: number, y: number, kind: number) => {
-            if (kind === 0) {
-              card(0xffd43b, u, y, 0.26, 0.26);
-              stroke(0x1a1226, u * -1 - 0.14, y - 0.12, u * -1, y + 0.14, 0.04, 0.055);
-              stroke(0x1a1226, u * -1, y + 0.14, u * -1 + 0.14, y - 0.12, 0.04, 0.055);
-              stroke(0x1a1226, u * -1 - 0.14, y - 0.12, u * -1 + 0.14, y - 0.12, 0.04, 0.055);
-            } // hazard triangle
-            else if (kind === 1) {
-              card(0x4fa36a, u, y, 0.34, 0.15);
-              rq(PAPER, u + 0.1, y, 0.14, 0.035, 0.055);
-              rq(PAPER, u - 0.16, y, 0.07, 0.07, 0.055, 0.78);
-            } // exit arrow
-            else if (kind === 2) {
-              card(PAPER, u, y, 0.24, 0.24);
-              rq(0x39c5bb, u, y, 0.16, 0.055, 0.055);
-              rq(0x39c5bb, u, y, 0.055, 0.16, 0.055);
-            } // cross
-            else {
-              card(0xe8413c, u, y, 0.3, 0.12);
-              rq(PAPER, u, y, 0.22, 0.03, 0.055);
-            } // red notice
-          };
+          const panelKey = (o + i) * 4 + di;
+          let ceiling = ctx.highFittings?.get(panelKey) ?? h;
+          const rocker = ctx.switches?.get(panelKey);
           const noteWall = (id: string, p: number[], batch = 2, models: string[] = []) =>
             observe?.({
               id,
@@ -4954,6 +4642,73 @@ export function buildDressing(
               batch,
               models,
             });
+          const mount = (
+            bp: SurfaceBlueprint,
+            u: number,
+            y: number,
+            height: number,
+            paint = 0x797a6f,
+          ) => {
+            if (veto) return;
+            const wide = bp.parts[0].size[0] * 0.5;
+            if (y + height * 0.5 > ceiling - 0.023) {
+              // Drop high grilles a little. Leave crowded walls clear.
+              if (y < 2.32 || ceiling - height < Math.max(2.15, below + 0.11)) return;
+              y = ceiling - height * 0.5 - 0.035;
+            }
+            if (indoor && y - height * 0.5 < 1.353) {
+              // Keep the crash rail continuous below a mounted case and shift
+              // the case away from an existing switch on the same panel.
+              if (y - height * 0.5 < 1.143) y = 1.143 + height * 0.5;
+              if (rocker !== undefined && Math.abs(rocker - u) < wide + 0.134) {
+                u = rocker + (rocker > 0 ? -1 : 1) * (wide + 0.134);
+                if (Math.abs(u) + wide > 0.987) return;
+              }
+            }
+            if (y + height * 0.5 > ceiling - 0.015) return;
+            const p = P(u, y, 0.004);
+            const model = surfaceModel(bp);
+            stock.place(
+              model,
+              trs(p[0], p[1] - height * 0.5, p[2], 0, Math.atan2(dx, dz), 0),
+              paint,
+            );
+            if (observe) noteWall(bp.id, p, 0, [model.key]);
+          };
+          const poster = (u: number, y: number) => {
+            const roll = hash2(x * 113 + di * 73, z * 1137 + lv);
+            const set = chap === 6 ? [1, 3, 4, 0] : chap === 2 && indoor ? [2, 0, 9] : [0, 1, 2, 3];
+            const k = (Math.floor(roll * set.length) + (u < 0 ? 1 : 0)) % set.length;
+            mount(placards[set[k]], Math.max(-0.646, Math.min(0.646, u)), y, 0.857);
+          };
+          const picture = (u: number, y: number) => mount(placards[q > 0.595 ? 5 : 6], u, y, 0.582);
+          const clock = (u: number, y: number) => {
+            if (veto) return;
+            y = Math.min(y, ceiling - 0.326);
+            if (y - 0.261 < Math.max(1.732, below + 0.091)) return;
+            const p = P(u, y, 0.004),
+              model = service('clock');
+            stock.place(
+              model,
+              trs(p[0], p[1] - 0.257, p[2], 0, Math.atan2(dx, dz), 0, 0.8, 0.8, 0.83),
+            );
+            if (observe) noteWall('clock', p, 0, [model.key]);
+          };
+          const vent = (u: number, y: number) =>
+            mount(fittings[1], u, y, 0.391, indoor ? 0x9c9e91 : q > 0.5 ? 0x6f7161 : 0x676a6b);
+          const fuseBox = (u: number, y: number) =>
+            mount(fittings[7], u, y + 0.1, 0.962, q > 0.52 ? 0x766f5d : 0x5c6967);
+          const extinguisher = (u: number) => mount(fittings[4], u, 1.265, 0.733);
+          const sanitiser = (u: number) => mount(fittings[2], u, 1.376, 0.414);
+          const board = (u: number, y: number) =>
+            mount(placards[7], Math.max(-0.31, Math.min(0.31, u)), y, 0.856);
+          const signPlate = (u: number, y: number, kind: number) =>
+            mount(
+              wayplates[kind],
+              Math.max(-0.61, Math.min(0.61, u)),
+              y,
+              [0.497, 0.301, 0.41, 0.245][kind] ?? 0.332,
+            );
           const graffiti = (u: number, y: number) => {
             if (veto) return;
             const k = hash2(x * 7 + di, z * 3 + 5);
@@ -4962,12 +4717,12 @@ export function buildDressing(
             if (observe) noteWall('paint-' + design, p);
             triCount += 2;
           };
-          const pipeRun = (y: number, c: number) => {
-            prim(CYL_S, c, 0, y, 0.1, 0.06, 2, 0.06, 2, 0, 0, HP);
-            if ((x * Math.abs(tx) + z * Math.abs(tz)) % 3 === 0)
-              B(DARK, 0, y, 0.07, 0.07, 0.17, 0.14, 0);
+          const pipeRun = (y: number, paint: number) => {
+            if (veto || y + 0.116 > ceiling || y < 2.084) return false;
+            mains.set(pipeKey(i, di, y), { i, di, y, paint });
+            ceiling = y - 0.108;
+            return true;
           };
-
           if (corr[i] & (dz ? CX : CZ)) {
             // Hospital corridor wall: a fixed rhythm of fittings instead of the random scatter.
             const a = dz ? x : z,
@@ -4985,17 +4740,7 @@ export function buildDressing(
                 open = s * (dz ? tx : tz);
             if (open) {
               const pu = open * 0.66;
-              card(PAPER, pu, 1.62, 0.2, 0.12);
-              rq(pick(q, [0x39c5bb, 0xff8fa3, 0x74c0fc, 0xffa94d]), pu, 1.7, 0.2, 0.04, 0.055);
-              write(
-                '3' + pick(r, ['OS', 'Z3', 'SO', '3Z', 'OZ']),
-                0x1a1226,
-                -pu - 0.14,
-                1.53,
-                0.1,
-                0.02,
-                0.056,
-              );
+              mount(pick(r, hospitalRooms), pu, 1.62, 0.199);
               stats.wall++;
               continue;
             }
@@ -5023,17 +4768,7 @@ export function buildDressing(
                 if (to) {
                   const sd = (to.x - x - 0.5) * tx + (to.z - z - 0.5) * tz,
                     left = Math.abs(sd) > 2 ? sd > 0 : q < 0.5;
-                  const text = ward ? 'WARD 3' : 'ER',
-                    tw = ward ? 0.7 : 0.24,
-                    x0 = -(tw + 0.3) / 2 + (left ? 0.3 : 0),
-                    xa = left ? x0 - 0.3 : x0 + tw + 0.06,
-                    hd = left ? 1 : -1,
-                    tipx = left ? xa : xa + 0.2;
-                  card(ward ? 0x3f7cc4 : 0xe8413c, 0, 2.42, (tw + 0.3) / 2 + 0.1, 0.14);
-                  write(text, PAPER, x0, 2.35, 0.14, 0.026, 0.056);
-                  stroke(PAPER, xa, 2.42, xa + 0.2, 2.42, 0.03, 0.056);
-                  stroke(PAPER, tipx, 2.42, tipx + hd * 0.08, 2.49, 0.03, 0.056);
-                  stroke(PAPER, tipx, 2.42, tipx + hd * 0.08, 2.35, 0.03, 0.056);
+                  signPlate(0, 2.42, (ward ? 4 : 6) + (left ? 0 : 1));
                 } else signPlate(cu, hi(2.9), 1);
               } else if (g % 4 === 1) clock(cu, hi(2.75));
               else signPlate(cu, hi(2.9), 1);
@@ -5047,16 +4782,8 @@ export function buildDressing(
                 if (below <= 1.5 && g % 2) board(0, 2.05);
               } else if (g % 3 === 0) board(0, 1.95);
               else if (g % 3 === 1) {
-                B(0xe8413c, -cu, 1.25, 0.06, 0.42, 0.68, 0.12);
-                rq(0xd8f6ff, cu, 1.25, 0.15, 0.27, 0.125);
-                rq(0xc0322e, cu, 1.2, 0.055, 0.17, 0.13);
-                rq(DARK, cu, 1.4, 0.03, 0.035, 0.13);
-              } // extinguisher cabinet
-              else {
-                B(0xffd43b, -cu, 1.34, 0.07, 0.24, 0.3, 0.14);
-                B(0xe8413c, -cu, 1.51, 0.07, 0.26, 0.05, 0.16, 0);
-                rq(DARK, cu, 1.32, 0.05, 0.05, 0.145, 0.78);
-              } // sharps box
+                mount(fittings[3], cu, 1.254, 0.827);
+              } else mount(fittings[5], cu, 1.35, 0.424);
             } else if (m === 5 && q < 0.6) signPlate(cu, below > 1.5 ? hi(2.7) : 2.05, 2);
             else continue;
             stats.wall++;
@@ -5070,10 +4797,9 @@ export function buildDressing(
           );
           let pipes = false;
           if ((industrial && stretch < 0.3) || (f === F.INTERIOR && chap !== 2 && stretch < 0.12)) {
-            pipes = true;
-            pipeRun(indoor ? hi(3.55) - 0.25 : 2.4, stretch < 0.1 ? 0xb46a4a : 0x8f93a8);
-            if (stretch < 0.15) pipeRun(indoor ? hi(3.55) - 0.5 : 2.18, 0xffd43b);
-            stats.wall++;
+            pipes = pipeRun(indoor ? hi(3.55) - 0.25 : 2.4, stretch < 0.1 ? 0x915439 : 0x747978);
+            if (pipes && stretch < 0.15) pipeRun(indoor ? hi(3.55) - 0.5 : 2.18, 0x997033);
+            if (pipes) stats.wall++;
           }
           const u = (q - 0.5) * 0.8;
           if (f === F.SAFE) {
@@ -5113,16 +4839,7 @@ export function buildDressing(
               poster(u - 0.36, 1.9);
               signPlate(u + 0.4, 2.05, tn % 2 ? 2 : 1);
             } else {
-              for (let s = 0; s < 3; s++)
-                rq(
-                  pick(hash2(x + s * 3, z + di), [PAPER, 0xfff3bf, 0xffc9d6, 0xbfeaff]),
-                  -0.4 + s * 0.4,
-                  1.9 + (hash2(x + s, z * 3 + di) - 0.5) * 0.2,
-                  0.14,
-                  0.18,
-                  0.04,
-                  (hash2(x * 5 + s, z + di) - 0.5) * 0.3,
-                );
+              mount(placards[8], 0, 1.89, 0.377);
               scrawl('*', 2.34, 0.175);
             } // taped-up notes
             continue;
@@ -5191,18 +4908,7 @@ export function buildDressing(
             else if (k < 0.8) signPlate(u, 1.9, 3);
             else if (k < 0.9) vent(u, 1.6);
             else {
-              B(DARK, -u, 1.9, 0.04, 0.05, 0.08, 0.08, 0);
-              for (let s = 0; s < 5; s++)
-                B(
-                  s % 2 ? 0x54506e : 0x8f93a8,
-                  -u,
-                  1.75 - s * 0.2,
-                  0.05 + (s % 2) * 0.02,
-                  0.05,
-                  0.2,
-                  0.04,
-                  0,
-                );
+              mount(fittings[6], u, 1.468, 1.112);
             } // hanging chain
           } else if (chap === 4) {
             if (k < 0.4) vent(u, 0.7);
@@ -5226,13 +4932,27 @@ export function buildDressing(
             else if (k < 0.86) fuseBox(u, 1.45);
             else if (k < 0.93) signPlate(u, 2.0, 3);
             else {
-              B(0x54506e, -u, 1.25, 0.05, 0.07, 2.5, 0.07, 0);
-              B(DARK, -u, 1.7, 0.06, 0.12, 0.05, 0.1, 0);
+              mount(fittings[0], u, 1.27, 2.54, q > 0.59 ? 0x696854 : 0x797875);
             } // conduit
           }
         }
       }
 
+    for (const { i, di, y, paint } of mains.values()) {
+      const [dx, dz] = DIRS[di],
+        x = i % W,
+        z = (i - x) / W;
+      const has = (s: number) =>
+        x + s * dz >= 0 && x + s * dz < W && mains.has(pipeKey(i + s * (dz - dx * W), di, y));
+      const bp = plumbing[(has(-1) ? 1 : 0) + (has(1) ? 2 : 0)];
+      const px = (x + 0.5) * T - dx * (T * 0.5 - 0.004),
+        pz = (z + 0.5) * T - dz * (T * 0.5 - 0.004);
+      const yaw = Math.atan2(dx, dz),
+        model = surfaceModel(bp);
+      stock.place(model, trs(px, yb + y - 0.093, pz, 0, yaw, 0), paint);
+      if (observe)
+        observe({ id: bp.id, x: px, y: yb, z: pz, yaw, mount: y, batch: 0, models: [model.key] });
+    }
     // ------------------------------------- pass 3: corridor rails and stripes
     // One beam (or one painted quad) per straight run, cut at chunk edges so culling stays tight.
     if (chap === 2)
@@ -5273,11 +4993,30 @@ export function buildDressing(
             b,
             (a, i) => (corr[i] & bit) !== 0 && !(mask[i] & NO_WALL) && wallSide(a, b),
             (a0, a1, e0, e1) => {
-              const s0 = a0 * T + (e0 ? 0.14 : 0),
-                s1 = (a1 + 1) * T - (e1 ? 0.14 : 0),
-                [px, pz] = place((s0 + s1) / 2 / T, b, 0);
-              begin(px, pz, Math.atan2(dx, dz));
-              B(0xe8b98a, 0, 0.92, 0.05, s1 - s0, 0.1, 0.06);
+              const yaw = Math.atan2(dx, dz),
+                reverse = dz - dx < 0;
+              for (let j = a0; j <= a1; j++) {
+                const [px, pz] = place(j + 0.5, b, 0.003);
+                const low = j === a0 && e0,
+                  high = j === a1 && e1;
+                const tag = (low ? (reverse ? 2 : 1) : 0) | (high ? (reverse ? 1 : 2) : 0);
+                const bp = handrails[tag];
+                begin(px, pz, yaw);
+                if (veto) continue;
+                const model = surfaceModel(bp);
+                stock.place(model, trs(px, yb + 0.822, pz, 0, yaw, 0));
+                if (observe)
+                  observe({
+                    id: bp.id,
+                    x: px,
+                    y: yb,
+                    z: pz,
+                    mount: 0.922,
+                    yaw,
+                    batch: 0,
+                    models: [model.key],
+                  });
+              }
               stats.wall++;
             },
           );
@@ -5297,11 +5036,19 @@ export function buildDressing(
                 [px, pz] = place((a0 + a1 + 1) / 2, b, 0),
                 hs = hash2(a0 * 5 + di, b * 3 + 1);
               begin(px, pz, Math.atan2(dx, dz));
-              B(STEEL, 0, 2.66, -0.16, len, 0.045, 0.045, 0);
-              const cx = (hs < 0.5 ? -1 : 1) * (len / 2 - 0.22),
-                c = pick((hs * 2) % 1, [0x9fe3cf, 0xffc9d6, 0xbfeaff, 0xfff3bf]);
-              B(c, cx, 1.6, -0.16, 0.36, 2.08, 0.14);
-              for (const s of [-1, 1]) B(DARK, cx + s * 0.07, 1.6, -0.085, 0.012, 2.0, 0.01, 0);
+              if (veto) return;
+              const bp = curtains[len - 2 + (hs < 0.5 ? 1 : 0)];
+              const yaw = Math.atan2(dx, dz),
+                model = surfaceModel(bp);
+              const x = px - 0.16 * dx,
+                z = pz - 0.16 * dz;
+              stock.place(
+                model,
+                trs(x, yb + 0.49, z, 0, yaw, 0),
+                pick((hs * 2) % 1, [0x7d9180, 0x788a8b, 0x628287, 0x918979]),
+              );
+              if (observe)
+                observe({ id: bp.id, x, y: yb, z, mount: 1.6, yaw, batch: 0, models: [model.key] });
               stats.wall++;
             },
           );
@@ -5323,7 +5070,7 @@ export function buildDressing(
                 begin(px, pz, Math.atan2(dx, dz));
                 for (let k = 0; k < 2; k++)
                   sheet(
-                    [0x39c5bb, 0xff8fa3, 0xffd43b, 0x74c0fc, 0xff8a3c, 0x8ce99a][hs * 2 + k],
+                    [0x23746c, 0xbb695a, 0xc1a04d, 0x33697b, 0xa35733, 0x486c4a][hs * 2 + k],
                     0,
                     1.2 + k * 0.2,
                     len,

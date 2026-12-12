@@ -1,3 +1,4 @@
+import { broadside, plates } from './lithographs';
 import { movie } from './picturehouse';
 // A single per-context press sheet. The only source is this drawing
 // program. Coordinates are in the live area of a label (240 x 240)
@@ -470,7 +471,11 @@ export function press() {
     for (let j = 0; j < 3; j++)
       p.line(red, 4, [32 + 4 * j, 171 + j * 11], [117, 169 + j * 11], [213 - 7 * j, 166 + j * 9]);
   });
+  cell(inkplate.sleepClinic, broadside);
   cell(inkplate.feature, feature);
+  for (let i = inkplate.quarantine; i <= inkplate.mountain; i++) cell(i, broadside);
+  cell(inkplate.emergency, plates);
+  cell(inkplate.safety, plates);
   cell(inkplate.address, (p) => {
     p.fill('#e8dfc7');
     for (let i = 0; i < 16; i++) {

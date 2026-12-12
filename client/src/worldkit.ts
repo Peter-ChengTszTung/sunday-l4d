@@ -29,6 +29,10 @@ export interface Ctx {
   spills?: V3[];
   /** Avoid putting kit boards on top of architectural fixtures. One bit per indoor node. */
   hung?: Uint8Array;
+  /** Face reservations, keyed by four times the open node plus the
+   * outward normal index. y limits are relative to the storey. */
+  highFittings?: Map<number, number>;
+  switches?: Map<number, number>;
   /** Textures to destroy with the world. */ textures: pc.Texture[];
   /** Uploads `g` and remembers the mesh so `dispose()` can free it. */
   mesh(g: Geo): pc.Mesh;

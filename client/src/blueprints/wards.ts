@@ -1,3 +1,4 @@
+import { bedside } from './bays';
 // Ward and isolation beds. Dimensions in metres along +Z. Keep the space
 // below a hospital trolley readable from the floor and the end panels
 // below PROP_TOP. Above that line the medical poles and rails stay open.
@@ -334,8 +335,20 @@ export function wards(a: Placement) {
   if (p.look === 'bedframes') {
     for (const s of sides) furnish(spot, frames(), colour, 0, s * 0.987, 0, 0, 1, 1, 0.934);
   } else if (p.look === 'mattress') furnish(spot, bolster(), colour);
-  else
+  else {
     furnish(spot, ward ? gurney(floor(seed * 13) % 3) : army ? cot(k) : home(wid >= 4, k), colour);
+    if (ward && p.w === 1 && p.d === 2 && (a.dressing === 'hospital' || p.color === 0xfff1f0)) {
+      furnish(
+        spot,
+        bedside[k],
+        seed < 0.32 ? 0x657d7b : seed < 0.74 ? 0x8ca098 : 0x638486,
+        0.852,
+        0,
+        0,
+        PI * 0.5,
+      );
+    }
+  }
   return true;
 }
 

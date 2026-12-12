@@ -371,3 +371,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected scrawl1–5 including all eight street designs, English and Traditional Chinese with the light on, raised1 vs scrawl1 at boxbed, and six repeated positions in shelters. The close views revealed writing over two curfew bills and nearly white chalk on pale plaster. Claimed those notice panels in the room builder, limited repeated words, darkened the chalk, and saw the bills clear in scrawl5. Corrected the repeated choice of secondary curfew notice seen there as well.
 - The six scrawl5 views ran 59.95–60.19 fps, 6.08–6.68 ms GPU over 27 frames each on the reference system. Type checking, locale, dressing and Chapter 1 draw order passed during this iteration. Full occlusion bake remains pending.
 
+
+## 09:46 UTC · Postings, fixtures and the second floor
+
+- Made a run of municipal posters, art prints, clinic notices, portrait and landscape signs, name plates and direction arrows. The flyers are triangulated on a pressure-warped sheet with curled and torn edges. Their text and illustrations come from the shared label press. Mounted the fixtures on actual wall faces and reused the utility clock. Matched the WARD 3 and ER direction test to the existing nearest label search.
+- Counted 1,042 overhead sections in the first wall survey. The close views exposed a pipe across an exhaust, a switch under a dispenser and a cabinet through the crash rail. Added a per-face height limit and offsets around existing switches. This left 728 sections with 163 paired returns and 170 self-contained spans, the rest continuous. Checked the corrected joints and clearances in reserved and gather1–3. The placement survey covers all eight maps plus the testing room.
+- The older opening rule did not select any curtain positions. Installed 30 floor-supported privacy frames beside hospital beds, kept inside their existing collision boxes (25 mm minimum clearance), with two hanging arrangements. Folded-screen, bed-bank, hallway and side views in bedgallery and gather1–3. The old cart is still conspicuous in divider.
+- Type check, locale, model, placement, dressing and Chapter 2 order checks passed during development. The last Dreamwell print change is visible in gather3/reach. Short torch repeat at three positions measured 60.0–60.2 fps with 5.47–6.79 ms GPU.
+

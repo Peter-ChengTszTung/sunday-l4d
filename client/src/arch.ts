@@ -342,6 +342,7 @@ function poly(g: Geo, pts: number[][], n: V3, cols: V3 | V3[]): void {
 }
 export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): void {
   const fit = interiors(ctx, stock);
+  const switches = (ctx.switches = new Map<number, number>());
   const { def, W, H, theme, night } = ctx;
   // Walls as they stand while every burst-room door is shut (sidedoors.ts): a real door's tiles are wall here,
   // like its look-alikes', so the two get the same facade, roofline and lintel. What those tiles keep of an
@@ -909,11 +910,18 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                     : safe
                       ? PRINT.safe
                       : 0;
-              const top = Math.min(h - (industrial ? 0.91 : 0.68), 3.47);
+              const key = rn * 4 + di;
+              const top = Math.min(
+                h - (industrial ? 0.91 : 0.68),
+                3.47,
+                (ctx.highFittings!.get(key) ?? h) - 0.026,
+              );
               if (siteSign && top > 2.74 && (tx ? x : z) % 7 === 3 && hL && hR) {
+                ctx.highFittings!.set(key, top - 0.699);
                 lbox(rgb(0x393831), -0.976, 0.976, top - 0.655, top, 0.015, 0.136);
                 place(siteSign, -0.94, 0.94, top - 0.62, top - 0.037, 0.148);
               } else if (q > 0.79 && top > 2.63) {
+                ctx.highFittings!.set(key, top - 0.431);
                 lbox(rgb(0x6d7067), -0.45, 0.45, top - 0.39, top, 0, 0.085);
                 place(PRINT.grille, -0.432, 0.432, top - 0.36, top - 0.024, 0.096);
               } else if (r < 0.18 && q > 0.28) {
@@ -935,6 +943,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                   );
               } else if (q < 0.19) {
                 const a = 0.57 - r;
+                switches.set(key, a);
                 lbox(rgb(0x393c35), a - 0.081, a + 0.081, 1.207, 1.316, 0, 0.035);
                 rect(rgb(0xb3b1a4), a - 0.076, a + 0.076, 1.215, 1.31, 0.038);
                 for (const dx of [-0.04, 0.031])

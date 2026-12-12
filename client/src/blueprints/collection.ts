@@ -45,6 +45,9 @@ import { plates, receiving } from './berths';
 import { cycles } from './cycles';
 import { sitework } from './roadworks';
 import { shoots, vessels } from './gardens';
+import { placards, wayplates, hospitalRooms } from './hangings';
+import { fittings, plumbing } from './maintenance';
+import { handrails, curtains, bedside, portable } from './bays';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -97,6 +100,26 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(portable, 0x719490, 2.194, 0.938, 0.292, 0.063),
+  ...bedside.map((bp) => view(bp, 0x497773, 4.112, 1.186, 0.377, 0.057)),
+  ...handrails.map((bp) => view(bp, 0xabba9b, 2.318, 0.124, 0.243, 0.21)),
+  ...curtains.map((bp, i) => view(bp, 0x62786f, 3.95 + i * 0.575, 1.124, 0.27, 0.039)),
+  ...fittings.map((bp, i) =>
+    view(
+      bp,
+      0x7c8883,
+      [2.839, 0.95, 0.588, 1.122, 0.951, 0.624, 1.441, 1.266][i],
+      [1.257, 0.194, 0.198, 0.414, 0.367, 0.213, 0.564, 0.482][i],
+      0.32,
+      0.096,
+    ),
+  ),
+  ...plumbing.map((bp) => view(bp, 0x8a6556, 2.102, 0.096, 0.138, 0.121)),
+  ...placards.map((b, i) =>
+    view(b, 0x9a785d, i < 5 ? 1.059 : 1.67, i < 5 ? 0.42 : i === 8 ? 0.22 : 0.334, 0.15, 0.043),
+  ),
+  ...wayplates.map((b) => view(b, 0xbb8456, 1.026, 0.18, 0.119, 0.11)),
+  ...hospitalRooms.map((b) => view(b, 0x8f785e, 0.674, 0.11, 0.11, 0.06)),
   ...[...vessels, ...shoots].map((bp) => view(bp, 0xfff3dc, 1.417, 0.312, 0.51, 0.26)),
   ...sitework.map((bp) => view(bp, 0xb34834, 1.571, 0.448, 0.487, 0.284)),
   ...cycles.map((bp, i) => view(bp, [0x866345, 0xbd4638, 0x377067][i], 2.143, 0.49, 0.47, 0.212)),
