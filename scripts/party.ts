@@ -1,0 +1,404 @@
+// Four distinct browser profiles and WebSockets, one authoritative room.
+// Exercise presentation boundaries and compare the *received* event tuples.
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { launchChromium, type CdpPage } from './cdp';
+import { Player } from './cooperative';
+import { PSTATE, WEAPONS, ZT } from '../shared/constants';
+import { BFX } from '../shared/bosses';
+import { TESTROOM_CH, TEST_QUESTS } from '../shared/testroom';
+import { SPLIT_ST } from '../shared/quests';
+import { getLevel } from '../shared/chapters';
+
+type Capture = ConstructorParameters<typeof Player>[2];
+const quality = ['0.75', '2', 'realistic', '1.25'],
+  labels = ['Ivo', 'Mara', 'Ren', 'Nell'];
+export class Party {
+  readonly team: Player[] = [];
+  ids: number[] = [];
+  room = '';
+  private report: Record<string, unknown> = {};
+  constructor(readonly dir: string) {}
+  log(key: string, data: unknown) {
+    this.report[key] = data;
+    writeFileSync(join(this.dir, 'party.json'), JSON.stringify(this.report, null, 2) + '\n');
+    console.log(key, JSON.stringify(data).slice(0, 300));
+  }
+  all<T>(fn: (p: Player, i: number) => Promise<T>) {
+    return Promise.all(this.team.map(fn));
+  }
+  wait(cond: string, label: string, timeout = 16000) {
+    return this.all((p) => p.until(cond, label, timeout));
+  }
+  frames(n: number) {
+    return this.all((p) => p.call('await frames(' + n + ')'));
+  }
+  capture(name: string) {
+    return this.all((p) => p.shot(name));
+  }
+  async event(name: string, action: () => Promise<unknown>, shot: string) {
+    await this.all((p) => p.arm(name));
+    try {
+      await action();
+      await this.all((p) => p.waitHeld());
+      const events = await this.all((p) =>
+        p.call<unknown[]>('return q.events.find(e=>e[0]===' + JSON.stringify(name) + ')'),
+      );
+      assert(events[0]?.length, name + ' missing');
+      for (const other of events.slice(1))
+        assert.deepEqual(other, events[0], shot + ' event drift');
+      await this.capture(shot);
+      this.log(shot, events[0]);
+      return events[0];
+    } finally {
+      await this.all((p) => p.release());
+    }
+  }
+  async teleport(positions: number[][]) {
+    await this.all(async (p, i) => {
+      const [x, z, yaw = 0, pitch = -0.12] = positions[i];
+      await p.call(`await t.god(true);await t.tp('${x},${z}');await frames(6);
+      m.yaw=${yaw};m.pitch=${pitch};`);
+    });
+    await this.frames(19);
+  }
+  async roster(key: string) {
+    await this.wait(
+      'g.mates.size===3&&Array.from(g.mates.values()).every(v=>v.chibi.group.enabled)',
+      'visible squad',
+    );
+    await this.frames(15);
+    const records = await this.all((p) =>
+      p.call<{
+        quality: string;
+        cap: number;
+        style: string;
+        screen: number[];
+        name: string;
+        id: number;
+        room: string;
+        prep?: { delivered: number };
+        workers: string[];
+        sockets: number;
+        gl: number;
+        audio: number;
+        team: { id: number; name: string; points: number; joints: number }[];
+        modules: string[];
+      }>(`
+   const d=engine.graphicsDevice;
+   const team=Array.from(g.mates,([id,v])=>({id,name:v.name,points:v.chibi.mesh.vertexBuffer.numVertices,joints:v.chibi.motion?.joints.length||0})).sort((a,b)=>a.id-b.id);
+   const modules=performance.getEntriesByType('resource').map(a=>new URL(a.name).pathname);
+   return {quality:document.querySelector('#lobbygfx [name=gfxscale]').value,cap:d.maxPixelRatio,style:g.presentation,
+     name:document.getElementById('name').value,id:m.id,room:location.hash.slice(1),team,
+     screen:[d.width,d.height],prep:g.preparation,gl:observer.contexts.size,audio:observer.audio,
+     workers:observer.workers,modules,sockets:observer.sockets.filter(s=>s.readyState===1).length};
+   `),
+    );
+    this.ids = records.map((r) => r.id);
+    assert.equal(new Set(this.ids).size, 4);
+    for (const [i, r] of records.entries()) {
+      const real = quality[i] === 'realistic';
+      assert.equal(r.room, this.room);
+      assert.equal(r.style, real ? 'realistic' : 'classic');
+      assert.equal(r.cap, real ? 2 : +quality[i]);
+      assert.equal(r.quality, quality[i]);
+      assert.equal(r.sockets, 1);
+      assert.equal(r.gl, 1);
+      assert.equal(r.audio, 1);
+      assert.deepEqual(
+        r.team.map((t) => t.id),
+        this.ids.filter((x) => x !== r.id).sort((a, b) => a - b),
+      );
+      assert(
+        r.team.every((t) => (real ? t.joints >= 16 : t.joints === 0)),
+        'wrong rig on ' + labels[i],
+      );
+      assert.equal(r.prep !== undefined, real);
+      if (!real)
+        assert(
+          ![...r.modules, ...r.workers].some((u) =>
+            /realistic\.css|\/src\/(sound|realism)\/|prepare-worker|prewarm-/.test(u),
+          ),
+          'enhanced graph in Classic',
+        );
+      else
+        assert(
+          r.workers.some((u) => u.includes('prepare-worker')),
+          'no mesh worker',
+        );
+    }
+    this.log(key, records);
+    console.log(
+      'Cap → framebuffer, teammate vertices',
+      records.map((r) => [r.quality, r.screen, r.team.map((v) => v.points)]),
+    );
+  }
+}
+
+const observe = `
+performance.setResourceTimingBufferSize(4096);
+const observer=window.observer={contexts:new Set(),audio:0,sockets:[],workers:[]};
+const get=HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext=function(type,...args){
+ const c=get.call(this,type,...args);
+ if(this.id==='game'&&type==='webgl2'&&c)observer.contexts.add(c);
+ return c;
+};
+window.Worker=class extends Worker {constructor(url,opts){super(url,opts);observer.workers.push(new URL(url,location.href).pathname)}};
+window.AudioContext=class extends AudioContext {constructor(...args){super(...args);observer.audio++}};
+window.WebSocket=class extends WebSocket {constructor(...args){super(...args);if(new URL(this.url).pathname==='/ws')observer.sockets.push(this);}};
+`;
+
+export async function party(
+  host: CdpPage,
+  url: string,
+  dir: string,
+  capture: Capture,
+  inspect: string,
+  width: number,
+  height: number,
+  stage: string,
+  chapter: number,
+  query: string,
+  dpr: number,
+) {
+  const group = new Party(dir);
+  const opened: CdpPage[] = [];
+  try {
+    const clients = [host];
+    // Make sure every successfully opened browser is closed on an assertion.
+    for (let i = 1; i < 4; i++) {
+      const page = await launchChromium(width, height, true);
+      opened.push(page);
+      clients.push(page);
+    }
+    for (const [i, page] of clients.entries()) {
+      const real = quality[i] === 'realistic';
+      if (i) await page.init(inspect);
+      await page.init(`localStorage.setItem('chibi.presentation','${real ? 'realistic' : 'classic'}');
+     ${i === 1 ? "localStorage.removeItem('chibi.scale')" : "localStorage.setItem('chibi.scale','" + (real ? '2' : quality[i]) + "')"};
+     ${observe}`);
+      await page.device(width, height, dpr);
+      group.team.push(new Player(page, labels[i], capture));
+    }
+    const map = stage === 'campaign' ? chapter : undefined;
+    const flags = (map !== undefined ? 'god&calm&' : '') + query;
+    group.room = await group.team[0].start(url, flags, '', map);
+    assert.match(group.room, /^[A-Z0-9]+$/);
+    await Promise.all(
+      group.team
+        .slice(1)
+        .map(async (p) => assert.equal(await p.start(url, flags, group.room, map), group.room)),
+    );
+    await group.roster('entry');
+    if (stage === 'room') await exercise(group);
+    else if (stage === 'quests') await switches(group);
+    else if (stage === 'boss') await boss(group);
+    else if (stage === 'all') {
+      await exercise(group);
+      await switches(group);
+      await boss(group);
+    } else throw Error('Unknown party test ' + stage);
+    await group.roster('exit');
+    group.log('conclusion', {
+      room: group.room,
+      ids: group.ids,
+      snaps: await group.all((p) => p.call('return q.snaps')),
+    });
+  } finally {
+    await Promise.all(opened.map((page) => page.close()));
+  }
+}
+
+async function exercise(g: Party) {
+  const [a, b, c, d] = g.team;
+  await a.call("await t.clear('all');await t.freeze(true)");
+  await g.teleport([
+    [29, 35, 0],
+    [26, 31, -0.67],
+    [31.5, 29.85, 0.885],
+    [30.5, 33, 0.28],
+  ]);
+  await a.page.key('KeyW', true);
+  try {
+    await a.until('m.z<29.75', 'walk down aisle');
+  } finally {
+    await a.page.key('KeyW', false);
+  }
+  await g.frames(30);
+  const coords = await g.all((p) =>
+    p.call<number[]>(`const v=m.id===${g.ids[0]}?m:g.mates.get(${g.ids[0]});return [v.x,v.y,v.z]`),
+  );
+  g.log('walk', coords);
+  assert(
+    coords.every((p) => p[2] < 30 && Math.hypot(p[0] - coords[0][0], p[2] - coords[0][2]) < 0.12),
+    'position drift',
+  );
+  await a.call(`await t.tp('29,29');await frames(8);g.give(0);m.yaw=0;m.pitch=-.141;
+   await t.spawn('walker','29,24.7',{frozen:true});`);
+  await g.wait('g.zeds.size===1&&q.snaps>=4', 'walker');
+  await g.frames(23);
+  await g.capture('formation');
+  const hit = await g.event('shot', () => a.call('g.fire()'), 'contact');
+  assert(Array.isArray(hit[6]) && hit[6].length === 1);
+  await g.wait(
+    "g.zeds.size===1&&(g.presentation==='classic'?q.traced>0:g.fx.stats().injuries>=1&&[...g.zeds.values()][0].chibi.condition>2)",
+    'visible hit',
+  );
+  await a.until('m.fireCd<0', 'follow-up');
+  const die = await g.event('zdie', () => a.call('m.pitch=-.147;g.fire()'), 'fall');
+  assert.equal(die[6], g.ids[0]);
+  await g.wait('g.zeds.size===0', 'defeated');
+  await g.frames(38);
+  await g.event('shove', () => c.call('g.shove()'), 'push');
+  await a.key('KeyR');
+  await c.until(`g.mates.get(${g.ids[0]}).act>0`, 'replicated reload');
+  await a.until('m.reloadT<=0', 'reload');
+  // Permit a real AI attack. Set the survivor's starting health to one
+  // so only one attack is needed. Restore god mode after incapacitation.
+  await a.call(`await t.clear('zombies');await t.god(false);await t.hp(1);
+    await t.freeze(false);await t.spawn('walker','29.05,28.09',{awake:true,target:m.id})`);
+  await a.until(`m.st===${PSTATE.DOWN}`, 'AI downed player');
+  await a.call(
+    "await t.freeze(true);await t.clear('zombies');await t.god(true);m.yaw=-1.91;m.pitch=.24",
+  );
+  await c.call("await t.tp('30.46,29.64');await frames(14);m.yaw=1.16;m.pitch=-.49");
+  await g.wait(`(m.id===${g.ids[0]}?m:g.mates.get(${g.ids[0]})).st===1`, 'visible casualty');
+  await g.frames(15);
+  await g.capture('down');
+  await c.page.key('KeyE', true);
+  try {
+    await c.until(`g.mates.get(${g.ids[0]}).rev>.25`, 'helping');
+    await g.capture('aid');
+    await g.wait(
+      `(m.id===${g.ids[0]}?m:g.mates.get(${g.ids[0]})).st===0&&q.events.some(e=>e[0]==='revived')`,
+      'team revival',
+    );
+  } finally {
+    await c.page.key('KeyE', false);
+  }
+  await g.frames(18);
+  const steps = await g.all((p) =>
+    p.call<unknown[][]>("return q.events.filter(e=>['down','revived'].includes(e[0]))"),
+  );
+  const wanted = [
+    ['down', g.ids[0]],
+    ['revived', g.ids[0], g.ids[2]],
+  ];
+  for (const actual of steps) assert.deepEqual(actual, wanted);
+  const hp = await g.all((p) =>
+    p.call<number>(`return (m.id===${g.ids[0]}?m:g.mates.get(${g.ids[0]})).hp`),
+  );
+  g.log('revive', { events: wanted, hp });
+  assert(hp[0] > 1 && hp.every((v) => v === hp[0]));
+  await g.capture('recovery');
+  const rack = getLevel(TESTROOM_CH).def.pickups.find((v) => v.kind === 'rifle' && v.z === 73)!;
+  await g.teleport([
+    [225.8, 75.5, 1, -0.3],
+    [221, 77, -0.25, -0.3],
+    [226, 76, 0.88, -0.26],
+    [rack.x, rack.z + 1.4, 0, -0.45],
+  ]);
+  const got = await g.event('got', () => d.key('KeyE'), 'pickup');
+  assert.deepEqual(got, ['got', g.ids[3], rack.id]);
+  const wi = WEAPONS.findIndex((w) => w.id === rack.kind);
+  await g.wait(
+    `(m.id===${g.ids[3]}?m.weapon:g.mates.get(${g.ids[3]}).gunW)===${wi}`,
+    'equipment pickup',
+  );
+  await g.frames(20);
+  await g.capture('equipped');
+}
+
+async function switches(g: Party) {
+  const [a, b, c, d] = g.team;
+  await a.call("await t.clear('all');await t.freeze(true);await t.cmd('quest split');");
+  await g.wait('g.state().step===' + TEST_QUESTS.split, 'switch objective');
+  await g.teleport([
+    [272, 57, 1, -0.22],
+    [269, 56.6, 0, -0.32],
+    [331, 56.6, 0, -0.32],
+    [328, 57, -1, -0.22],
+  ]);
+  await g.all((p) => p.call('q.events.length=0'));
+  await b.page.key('KeyE', true);
+  try {
+    await g.wait(
+      `q.events.some(e=>e[0]==='sw'&&e[1]===0&&e[2]===${SPLIT_ST.LIVE})`,
+      'first switch active',
+    );
+    await g.capture('switch-a');
+    await c.page.key('KeyE', true);
+    try {
+      await g.wait(
+        `g.state().step===0&&q.events.filter(e=>e[0]==='sw'&&e[2]===${SPLIT_ST.DONE}).length===2`,
+        'joint completion',
+      );
+    } finally {
+      await c.page.key('KeyE', false);
+    }
+  } finally {
+    await b.page.key('KeyE', false);
+  }
+  const reports = await g.all((p) => p.call<number[][]>(`return q.events.filter(e=>e[0]==='sw')`));
+  for (const r of reports) {
+    assert.deepEqual(r, reports[0]);
+    for (let i = 0; i < 2; i++)
+      assert.equal(r.find((e) => e[1] === i && e[2] === SPLIT_ST.DONE)?.[3], g.ids[i + 1]);
+  }
+  g.log('switches', reports[0]);
+  await g.capture('switch-b');
+}
+
+async function boss(g: Party) {
+  const a = g.team[0];
+  await a.call("await t.clear('all');await t.freeze(true)");
+  const loc = [
+    [25, 33],
+    [27.6, 33.5],
+    [30.4, 33.5],
+    [33, 33],
+  ];
+  await g.teleport(loc.map(([x, z]) => [x, z, Math.atan2(x - 29, z - 24), -0.05]));
+  const rifle = WEAPONS.findIndex((w) => w.id === 'rifle');
+  await g.all((p) => p.call(`g.give(${rifle});q.events.length=0;`));
+  await g.frames(18);
+  // Frozen AI only. Players fire real client shots into the large target
+  // until the authoritative damage threshold triggers its two children.
+  await a.call("await t.spawn('pillow','29,24',{frozen:true})");
+  await g.wait(
+    `[...g.zeds.values()].some(z=>z.type===${ZT.PILLOW_L})&&q.events.some(e=>e[0]==='boss')`,
+    'boss spawn',
+  );
+  await g.frames(19);
+  await g.capture('whole');
+  await g.all((p) => p.call('g.mouse.left=true'));
+  try {
+    await g.wait(`q.events.some(e=>e[0]==='bfx'&&e[2]===${BFX.SPLIT})`, 'Pillow split', 12000);
+  } finally {
+    await g.all((p) => p.call('g.mouse.left=false'));
+  }
+  await g.wait(
+    `[...g.zeds.values()].filter(z=>z.type===${ZT.PILLOW_M}).length===2`,
+    'two children',
+  );
+  await g.frames(9);
+  await g.capture('split');
+  const reports = await g.all((p) =>
+    p.call<{ split: number[]; ids: number[]; shots: number; parents: number[] }>(`return {
+    split:q.events.find(e=>e[0]==='bfx'&&e[2]===${BFX.SPLIT}),
+    ids:[...g.zeds].filter(([,z])=>z.type===${ZT.PILLOW_M}).map(([id])=>id).sort(),
+    shots:q.events.filter(e=>e[0]==='shot'&&e[6]?.length).length,
+    parents:[...g.zeds].filter(([,z])=>z.type===${ZT.PILLOW_L}).map(([id])=>id)
+   }`),
+  );
+  for (const r of reports) {
+    assert.deepEqual(r.split, reports[0].split);
+    assert.deepEqual(r.ids, reports[0].ids);
+    assert.deepEqual(r.parents, []);
+    assert.deepEqual(r.split.slice(6), [ZT.PILLOW_L, 2]);
+    assert(r.shots > 0);
+  }
+  g.log('boss', reports);
+}

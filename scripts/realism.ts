@@ -156,7 +156,22 @@ try {
       "window.Worker=class {constructor(){throw new DOMException('worker disabled by test','SecurityError')}}",
     );
   await page.init(settings + inspect);
-  if (opt('restore')) {
+  if (opt('party')) {
+    const { party } = await import('./party');
+    await party(
+      page,
+      url,
+      dir,
+      capture,
+      inspect,
+      width,
+      height,
+      opt('party'),
+      Number(opt('chapter', '0')),
+      opt('query'),
+      Number(opt('dpr', '1.5')),
+    );
+  } else if (opt('restore')) {
     const { recover } = await import('./recover');
     await enter('/?debug&calm&ch=' + Number(opt('restore')), 'window.__game');
     const result = await recover(
