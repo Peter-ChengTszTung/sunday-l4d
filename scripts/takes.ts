@@ -40,7 +40,7 @@ export async function take(
   const pair: Team = [a, b];
   assert.deepEqual([...expected].sort(), ['classic', 'realistic']);
   const flags = scene === 'opening' ? query : 'god&calm&' + query;
-  const chapter = scene === 'opening' ? 0 : 5;
+  const chapter = scene === 'opening' || scene === 'aid' ? 0 : 5;
   const code = await a.start(url, flags, '', chapter);
   assert.equal(await b.start(url, flags, code, chapter), code);
   await both(pair, (p) =>
@@ -56,13 +56,16 @@ export async function take(
   if (scene === 'apron' || scene === 'sync') {
     perform = await tolls(pair, scene === 'sync');
   } else if (scene === 'opening') perform = await opening(pair);
+  else if (scene === 'aid') perform = await aid(pair);
   else throw Error('Unknown take ' + scene);
   await both(pair, (p) => p.shot('ready'));
   const data = await film(dir, pair, perform);
   await both(pair, (p) => p.shot('end'));
   const events = data.results.map((r) =>
     r.events.filter((e) =>
-      ['zdie', 'shot', 'down', 'revived', 'shove', 'got'].includes(String(e[0])),
+      ['zdie', 'shot', 'down', 'revived', 'shove', 'got', 'use', 'door', 'step'].includes(
+        String(e[0]),
+      ),
     ),
   );
   const summary = events[0].reduce<Record<string, number>>((a, e) => {
@@ -72,6 +75,7 @@ export async function take(
   }, {});
   console.log('Shared events', summary);
   if (scene === 'opening') assert(summary.got >= 2);
+  if (scene === 'aid') assert(summary.down === 1 && summary.revived === 1);
   assert(summary.shot > 0);
   assert.deepEqual(events[0], events[1], 'events in recordings');
 }
@@ -238,5 +242,101 @@ async function opening(pair: Team) {
     await both(pair, (p) => p.key('KeyR'));
     await cue('cover');
     await wait(1966);
+  };
+}
+
+// Recreate a rescue under the lamps on Marshmallow Avenue. Isolate a
+// group of walkers with calm. Health, incapacitation, clearing them,
+// movement to the downed partner and revival all run on normal rules.
+async function aid(pair: Team) {
+  const [a, b] = pair;
+  await a.call('g.jump(1)');
+  await both(pair, (p) => p.until('g.state().step===1', 'stand clear of the shutter'));
+  await both(pair, async (p, i) => {
+    await p.call(`await frames(24);Object.assign(m,{x:${i ? 27.53 : 25.84},z:${i ? 24.6 : 30.15},gy:0,y:0,jy:0,yaw:${i ? 2.85 : -0.301},pitch:-.077});
+     if(${i})g.give(${WEAPONS.findIndex((w) => w.id === 'smg')});await frames(29)`);
+    await p.key('KeyW');
+    await p.call('await frames(101)');
+  });
+  await a.call('g.cheat({god:false})');
+  await wait(253);
+  return async (cue: Cue) => {
+    await a.call(`for(let i=0;i<8;i++)g.spawn(0,24.76+i*.679,48.92+Math.sin(i*8.814));`);
+    await both(pair, (p) => p.until('g.zeds.size>=7', 'approaching walkers'));
+    await cue('patrol');
+    await wait(658);
+    await turn(a, -3.162, -0.048, 1049);
+    await move(a, 'KeyW', true);
+    await wait(482);
+    await move(a, 'KeyW', false);
+    await cue('crowd');
+    await trigger(a, true);
+    await wait(124);
+    await trigger(a, false);
+    await a.until('m.hp<83', 'first hits');
+    await cue('danger');
+    await turn(b, 2.976, -0.056, 524);
+    await a.key('KeyV');
+    await a.until('m.st===1', 'down');
+    await b.until('peer()?.st===1', 'need help');
+    await cue('down');
+    await wait(273);
+    const position = () =>
+      b.call<number[]>('const r=peer();return [r.x,r.z,m.x,m.z,Math.atan2(m.x-r.x,m.z-r.z)]');
+    let [, , , , angle] = await position();
+    await turn(b, angle - 0.147, -0.024, 182);
+    await trigger(b, true);
+    try {
+      await turn(b, angle + 0.175, -0.022, 1134);
+      await turn(b, angle - 0.15, -0.047, 866);
+    } finally {
+      await trigger(b, false);
+    }
+    await cue('clear');
+    // Sweep up stragglers with the normal game input. Read only the
+    // current client's visible poses. Leave all contact/damage to the game.
+    for (let n = 0; n < 6; n++) {
+      const look = await b.call<number[] | null>(`
+       const gap=z=>Math.hypot(m.x-z.x,m.z-z.z);
+       const z=[...g.zeds.values()].sort((u,v)=>gap(u)-gap(v))[0];
+       if(!z)return null;
+       return [Math.atan2(m.x-z.x,m.z-z.z),Math.atan2(-.283,gap(z)),m.mag[m.weapon]];
+     `);
+      if (!look) break;
+      if (!look[2]) {
+        await b.key('KeyR');
+        await wait(1598);
+      }
+      await turn(b, look[0], look[1], 210);
+      await trigger(b, true);
+      await wait(348);
+      await trigger(b, false);
+      await wait(89);
+    }
+    await b.until('g.zeds.size===0', 'clear avenue', 1400);
+    const [x, z, bx, bz] = await position();
+    const d = Math.hypot(x - bx, z - bz);
+    angle = Math.atan2(bx - x, bz - z);
+    await Promise.all([
+      turn(a, angle + Math.PI, 0.129, 841),
+      walk(b, x + ((bx - x) * 1.66) / d, z + ((bz - z) * 1.66) / d, -0.238, 306),
+    ]);
+    await turn(b, angle, -0.529, 349);
+    await cue('reach');
+    await move(b, 'KeyE', true);
+    try {
+      await b.until('peer().rev>.37', 'giving aid');
+      await cue('help');
+      await a.until('m.st===0&&m.hp>1', 'received help');
+    } finally {
+      await move(b, 'KeyE', false);
+    }
+    await b.until('peer()?.st===0&&peer().hp===30', 'standing');
+    await both(pair, (p, i) => turn(p, angle + (i ? 0 : Math.PI), -0.092, 632));
+    await cue('recovered');
+    await b.key('KeyR');
+    await wait(935);
+    await both(pair, (p, i) => turn(p, i ? 2.911 : 3.26, -0.073, i ? 638 : 943));
+    await wait(646);
   };
 }

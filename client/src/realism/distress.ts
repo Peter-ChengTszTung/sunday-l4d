@@ -25,7 +25,11 @@ function surface(w: number, h: number) {
   c.width = w;
   c.height = h;
   c.setAttribute('aria-hidden', 'true');
-  return c.getContext('2d')!;
+  // Composite the many small, rotated stamps on the CPU. Chrome's
+  // accelerated path can serialize the WebGL compositor on the first
+  // contact, especially while a second view is being recorded. Only the
+  // finished, changed film needs to cross to the display.
+  return c.getContext('2d', { willReadFrequently: true })!;
 }
 const cache = new Map<Layer, HTMLCanvasElement[]>();
 // A soft circle would look printed on the screen. Layer two wavelengths

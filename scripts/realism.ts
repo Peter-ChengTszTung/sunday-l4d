@@ -196,6 +196,7 @@ try {
       opt('query'),
       args.includes('--study'),
       args.includes('--travel'),
+      args.includes('--injury'),
     );
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--quality')) {

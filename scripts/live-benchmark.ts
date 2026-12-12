@@ -152,6 +152,7 @@ export async function benchmark(
   query: string,
   study = false,
   travel = false,
+  injury = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -210,6 +211,25 @@ export async function benchmark(
     );
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
+  if (injury) {
+    assert.equal(chapter, 0);
+    // First use and rapid overlapping damage. Isolate the feedback from
+    // the director, then verify it against a real server attack outdoors.
+    const beat = `
+     let active=0;
+     const pulse=()=>{if(active++%15===0)g.hud.hurt(active*.73,6,m.yaw)};
+     g.app.on('update',pulse);
+    `;
+    await log(await sample(p, 'first', 96, 0, 'g.hud.hurt(.31,6,m.yaw)'));
+    await log(await sample(p, 'stress', 180, 0, beat, "g.app.off('update',pulse)"));
+    await p.call('g.jump(1)');
+    await p.until('g.state().step===1', 'shutter');
+    await p.call(`await frames(20);
+      Object.assign(m,{x:29,z:21,y:0,gy:0,jy:0,yaw:Math.PI,pitch:-.023});g.cheat({god:false});
+      await frames(35);`);
+    await log(await sample(p, 'cornered', 234, 0, 'for(let i=0;i<5;i++)g.spawn(0,27.2+i*.83,27)'));
+    assert(samples.at(-1)!.events.hurt >= 3);
+  }
   if (chapter === 5) {
     // The final weighbridge apron opens onto the straight before the tolls.
     await p.call('g.jump(17)');
