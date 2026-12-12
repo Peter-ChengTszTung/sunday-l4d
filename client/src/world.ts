@@ -32,7 +32,6 @@ import {
   DRAW,
   drawAs,
   toonMat,
-  inkBack,
   makeToon,
   makeUnlit,
   meshEntity,
@@ -806,9 +805,8 @@ export function buildWorld(L: Level): World {
   const dressing = buildDressing(ctx, batchFor, glows, glowSpots);
   for (const b of batches.values()) {
     // As Batch.build() would, but through the culling: the hulls are the solids a few centimetres bigger.
-    const { solids, hulls } = b.take();
+    const solids = b.take();
     if (solids.length) cull.put(merge(solids), toonMat);
-    if (hulls.length) cull.put({ ...merge(hulls), nor: [] }, inkBack, true);
   }
   if (glows.length)
     add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));

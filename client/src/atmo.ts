@@ -21,6 +21,7 @@ import {
   type V3,
 } from './gfx';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
+import { skyFragment } from './realism/sky';
 import { surfaceAtlas } from './surfaces';
 import { closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap } from './areas';
@@ -194,7 +195,8 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
   const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
   const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
   const px = T / LM,
-    data = new Uint8Array(n * levels * 4);
+    data = new Uint8Array(n * levels * 4),
+    directions = new Uint8Array(n * levels * 4);
   // Maps with storeys bake one layer per storey, side by side along u (the shader picks by height).
   const layers: {
     sky: Float32Array;
@@ -231,6 +233,7 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
           for (let i = 0; i < LM; i++) {
             const k = (z * LM + j) * w + x * LM + i;
             sky[k] = v;
+            directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = f;
             open[k] = 1;
           }
       }
@@ -277,6 +280,12 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
           // fixtures from washing out the cel bands across an entire room.
           const falloff = 1 - d / R;
           const a = falloff * (0.38 + 0.62 * falloff) * dim;
+          if (a > Math.max(warm[k], cool[k])) {
+            const o = (tz * w * levels + lv * w + tx) * 4;
+            directions[o] = Math.round(128 + 8 * (l.x - wx));
+            directions[o + 1] = Math.round(128 + 8 * (l.z - wz));
+            directions[o + 2] = indoor ? 255 : 128;
+          }
           ch[k] = Math.max(ch[k], a) + 0.32 * Math.min(ch[k], a) * (1 - Math.max(ch[k], a));
         }
     }
@@ -376,6 +385,24 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
         data[o + 3] = 255 - down[k] * 85;
       }
   }
+  // Store the offset to the strongest visible lamp separately from the
+  // filtered irradiance. Quantization is 1/8 m, with each sample relative
+  // to its texel centre. B distinguishes street from ceiling lights. A is
+  // the floor finish. Fetch discretely to keep transitions at the kerb.
+  const lamps = new pc.Texture(device, {
+    name: 'Visible fixture / floor type',
+    width: w * levels,
+    height: h,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: false,
+    minFilter: pc.FILTER_NEAREST,
+    magFilter: pc.FILTER_NEAREST,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+    levels: [directions],
+  });
+  ctx.textures.push(lamps);
+  device.scope.resolve('uFixtures').setValue(lamps);
   return new pc.Texture(device, {
     width: w * levels,
     height: h,
@@ -390,22 +417,6 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
 }
 
 // --------------------------------------------------------------------- sky
-/** `wide` stretches it along the horizon (an ellipse). */
-const disc = (dir: pc.Vec3, dist: number, size: number, wide = 1): Geo => {
-  const n = dir.clone().normalize(),
-    u = new pc.Vec3().cross(pc.Vec3.UP, n).normalize(),
-    v = new pc.Vec3().cross(n, u);
-  const g = make(ring(0, size, 28));
-  for (let i = 0; i < g.pos.length; i += 3) {
-    const x = g.pos[i] * wide,
-      z = g.pos[i + 2];
-    g.pos[i] = n.x * dist + u.x * x + v.x * z;
-    g.pos[i + 1] = n.y * dist + u.y * x + v.y * z;
-    g.pos[i + 2] = n.z * dist + u.z * x + v.z * z;
-  }
-  return g;
-};
-
 /**
  * Distant silhouettes on a ring that follows the camera: towers in town, rolling hills in the country.
  * `dipAt`: the skyline sinks to a fifth of its height round this bearing (radians from +x), so a low sun shows over it.
@@ -569,41 +580,7 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
       attributes: { aPosition: pc.SEMANTIC_POSITION },
       vertexGLSL: /* glsl */ `attribute vec3 aPosition; uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; varying vec3 vDir;
       void main(void) { vDir = normalize(aPosition); gl_Position = matrix_viewProjection * matrix_model * vec4(aPosition, 1.0); }`,
-      fragmentGLSL: /* glsl */ `varying vec3 vDir; uniform vec3 uHorizon; uniform vec3 uMid; uniform vec3 uTop; uniform vec3 uHaze;
-      uniform vec4 uBank; uniform vec2 uBankDir; uniform float uTime;
-      uniform sampler2D uPaper; uniform vec3 uSunDir;
-      void main(void) {
-        vec3 d = normalize(vDir);
-        float h = clamp(d.y, -0.1, 1.0);
-        // Daylight (uBank.a > 0): the air over hot ground shivers, so the lowest bands ripple; higher up the sky is still.
-        float az = atan(d.z, d.x);
-        h += uBank.a * (1.0 - smoothstep(0.0, 0.16, h)) * 0.006 * (sin(az * 61.0 + uTime * 2.3) + sin(az * 23.0 - uTime * 1.7));
-        // Hard bands keep the sky in the same cel language as everything else.
-        // (By day, uBank.a > 0, the gradient is smooth: seven flat steps of bright blue read as posterised colour, not as style.)
-        float bs = smoothstep(-0.02, 0.75, h), b = uBank.a > 0.0 ? bs : floor(bs * 7.0) / 7.0;
-        vec3 c = b < 0.45 ? mix(uHorizon, uMid, b / 0.45) : mix(uMid, uTop, (b - 0.45) / 0.55);
-        // Project a broken cloud deck onto two repeating octaves. The drift
-        // wraps exactly when the world clock resets at 3600 seconds.
-        vec2 plane = d.xz / max(0.12,h + 0.04);
-        vec2 drift = vec2(1.0,2.0) * (uTime / 3600.0);
-        float density = 0.75 * texture2D(uPaper,plane*0.126 + drift).r
-                      + 0.25 * texture2D(uPaper,plane*0.39 + drift*3.0).r;
-        float cloud = smoothstep(0.51,0.532,density);
-        float lining = smoothstep(0.574,0.59,density);
-        vec3 cloudCol = uBank.a > 0.0 ? vec3(0.84,0.92,1.0) : mix(uMid,uHorizon,0.43);
-        vec3 rimCol = uBank.a > 0.0 ? vec3(1.0,0.98,0.92) : mix(uHorizon,vec3(1.0,0.72,0.83),0.22);
-        c = mix(c, mix(cloudCol,rimCol,lining), cloud * 0.70 * smoothstep(0.08,0.24,h));
-        float sun = smoothstep(0.75,1.0,dot(d,uSunDir));
-        c += sun * sun * vec3(0.16,0.11,0.06);
-        // The bottom of the sky is the fog colour, so fogged-out streets melt into it instead of ending in a dark edge.
-        float hs = clamp(h / 0.2, 0.0, 1.0), hz = uBank.a > 0.0 ? hs * hs * (3.0 - 2.0 * hs) : floor(hs * 4.0) / 4.0;
-        c = mix(uHaze, c, hz);
-        // The fog bank: two flat lavender steps lying on the horizon, tallest and densest toward uBankDir, gone on the far side.
-        float toward = smoothstep(-0.35, 0.85, dot(normalize(d.xz + vec2(1e-5)), uBankDir));
-        float top = 0.035 + 0.075 * toward + 0.012 * sin(az * 9.0) * toward;
-        float bank = (0.55 * step(h, top) + 0.45 * step(h, top * 0.55)) * step(0.0, h + 0.1) * toward;
-        gl_FragColor = vec4(mix(c, uBank.rgb, bank * uBank.a), 1.0);
-      }`,
+      fragmentGLSL: skyFragment,
     }),
   );
   mat.cull = pc.CULLFACE_NONE;
@@ -639,15 +616,15 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
       skyLayer,
     ),
   );
-  const h0 = rgb(cols[0]);
+  const h0 = fog;
   parts.push(
     meshEntity(
       ctx.mesh(
         skyline(
           ctx,
-          mul(mix3(fog, rgb(cols[1]), 0.25), 0.8),
-          mix3(fog, h0, 0.22),
-          mix3(mul(mix3(fog, rgb(cols[1]), 0.25), 0.8), mix3(rgb(0xffd98a), h0, 0.2), night),
+          mul(fog, 0.65),
+          mul(fog, 0.91),
+          mix3(mul(fog, 0.65), mix3(rgb(0xffd98a), h0, 0.2), night),
           sunUp && !day ? SUN_AZ : undefined,
           day ? BANK_AT[ctx.def.id] : undefined,
           fog,
@@ -657,62 +634,6 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
     ),
   );
 
-  const moonDir = new pc.Vec3(-90, 150, 230);
-  const flatSky = (g: Geo, color: number, alpha = 1) =>
-    parts.push(
-      meshEntity(
-        ctx.mesh(g),
-        ctx.mat(makeUnlit({ color, fog: false, cull: 'none', alpha, blend: 'normal' })),
-      ),
-    );
-  // Under rain cloud there are no stars and the moon is only a soft smudge of light behind the cloud.
-  const overcast = !!RAINY[ctx.def.id];
-  if (!day && overcast) {
-    flatSky(disc(moonDir, 288 * SKY_K, 42 * SKY_K), 0xffd9c2, 0.1 * night);
-    flatSky(disc(moonDir, 285 * SKY_K, 20 * SKY_K), 0xe9dcff, 0.12 * night);
-  } else if (!day) {
-    flatSky(disc(moonDir, 288 * SKY_K, 31 * SKY_K), 0xffd9c2, 0.25 * night);
-    // By day the moon is a small faint ghost (it was a big pale disc that read as a second, wrong sun); at night it is unchanged.
-    flatSky(disc(moonDir, 285 * SKY_K, (11 + 11 * night) * SKY_K), 0xfff6d6, 0.14 + 0.86 * night);
-  }
-  if (day) {
-    // Mid-morning: a small hard white sun well up in the east, inside two flat rings of glare (the cel answer to bloom).
-    const el = ((lk.sunEl ?? 40) * Math.PI) / 180,
-      sunDir = new pc.Vec3(
-        Math.cos(el) * Math.cos(SUN_AZ),
-        Math.sin(el),
-        Math.cos(el) * Math.sin(SUN_AZ),
-      );
-    const deg = (d: number, dist: number) => Math.tan((d * Math.PI) / 180) * dist * SKY_K;
-    flatSky(disc(sunDir, 279 * SKY_K, deg(9, 279)), 0xfff6d6, 0.16);
-    flatSky(disc(sunDir, 276 * SKY_K, deg(5, 276)), 0xfff6d6, 0.3);
-    flatSky(disc(sunDir, 271.5 * SKY_K, deg(2.4, 271.5)), 0xfffdf0);
-  } else if (sunUp) {
-    // Sunrise: a 6 degree disc just clear of the hills, in two flat halo bands stretched along the horizon. All three
-    // sit on one bearing just beyond the far ridge (270), the sun nearest, so the blended draws sort halo first, sun last.
-    const sunDir = new pc.Vec3(
-      Math.cos(SUN_EL) * Math.cos(SUN_AZ),
-      Math.sin(SUN_EL),
-      Math.cos(SUN_EL) * Math.sin(SUN_AZ),
-    );
-    const deg = (d: number, dist: number) => Math.tan((d * Math.PI) / 180) * dist * SKY_K;
-    flatSky(disc(sunDir, 279 * SKY_K, deg(7, 279), 3), 0xffc98a, 0.26);
-    flatSky(disc(sunDir, 276 * SKY_K, deg(4.6, 276), 1.5), 0xffc98a, 0.4);
-    flatSky(disc(sunDir, 271.5 * SKY_K, deg(3, 271.5)), 0xfff1c9);
-  }
-  const stars: Geo[] = [];
-  for (let i = 0; i < 260; i++) {
-    const a = hash2(i, 7) * Math.PI * 2,
-      e = 0.3 + hash2(i, 31) * 1.15;
-    stars.push(
-      disc(
-        new pc.Vec3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)),
-        290 * SKY_K,
-        (0.35 + hash2(i, 3) * 0.4) * SKY_K,
-      ),
-    );
-  }
-  if (night > 0.05 && !overcast) flatSky(merge(stars), 0xfff6d6, night);
   for (const p of parts) {
     sky.addChild(p);
     for (const mi of p.render!.meshInstances) mi.cull = false;
@@ -957,64 +878,44 @@ export interface Atmo {
 
 export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras = {}): Atmo {
   const { theme } = ctx,
-    fog = rgb(theme.fog),
-    s0 = rgb(theme.sky[0]),
-    s1 = rgb(theme.sky[1]);
-  // Tint the hemisphere light with the sky and the bounce light with the fog, keeping overall brightness.
-  const tint = (base: V3, c: V3, k: number): V3 => {
-    const mx = Math.max(c[0], c[1], c[2], 0.001),
-      m: V3 = [1 + (c[0] / mx - 1) * k, 1 + (c[1] / mx - 1) * k, 1 + (c[2] / mx - 1) * k],
-      avg = (m[0] + m[1] + m[2]) / 3;
-    return [(base[0] * m[0]) / avg, (base[1] * m[1]) / avg, (base[2] * m[2]) / avg];
+    lk = lookOf(ctx);
+  const day = lk.day ? 1 : 0,
+    dawn = lk.sun && !lk.day ? 1 : 0,
+    rainfall = RAINY[ctx.def.id] ? 1 : 0;
+  const haze: Record<string, number> = {
+    ch1: 0x375361,
+    ch2: 0x395956,
+    ch3: 0x574d48,
+    ch4: 0xcca278,
+    ch5a: 0xacbec7,
+    ch5b: 0xb3c4c9,
+    ch6a: 0xc6cac2,
+    ch6b: 0x889aa5,
   };
-  setFog(theme.fog, theme.fogNear, theme.fogFar);
-  const lk = lookOf(ctx),
-    amb = lk.amb ?? 1;
-  const day = 1 - ctx.night,
-    up = (c: V3, k: number): V3 => [
-      c[0] * (1 + k * day) * amb,
-      c[1] * (1 + k * day) * amb,
-      c[2] * (1 + k * day) * amb,
-    ];
-  const el = ((lk.sunEl ?? 40) * Math.PI) / 180;
-  const sunDir: V3 = lk.day
+  const fog = rgb(haze[ctx.def.id] ?? 0x415562);
+  device.scope.resolve('uClimate').setValue([day, dawn, rainfall, day ? 0.64 : 1.39]);
+  setFog(haze[ctx.def.id] ?? 0x415562, theme.fogNear, theme.fogFar);
+  const el = ((lk.sunEl ?? (dawn ? 13 : 40)) * Math.PI) / 180;
+  const sunDir: V3 = lk.sun
     ? [Math.cos(el) * Math.cos(SUN_AZ), Math.sin(el), Math.cos(el) * Math.sin(SUN_AZ)]
-    : lk.sun
-      ? [0.75, 1, 0.3]
-      : [-0.4, 1, 0.9];
-  if (lk.day) {
-    // Daylight is set outright, not trimmed from the night values: a sky-blue fill from above, warm bounce off the road
-    // from below, and a sun strong enough that the four shading bands read as lit side and shade side on every wall,
-    // car and zombie. On open ground the two add up to about 1.15 (the shader's soft shoulder keeps pale paint off white);
-    // a face turned from the sun gets about 0.7, which is the "shadow" of this look.
-    setAtmosphere(
-      mul(tint([0.5, 0.47, 0.46], s0, 0.2), amb),
-      mul(tint([0.56, 0.6, 0.7], s1, 0.35), amb),
-      [0.64, 0.57, 0.43],
-      [1.02, 1.0, 0.97],
-      0.25,
-      {
-        warm: lk.warm,
-        cool: lk.cool,
-        torch: lk.torch,
-        sunDir,
-      },
-    );
-  } else
-    setAtmosphere(
-      up(tint([0.4, 0.34, 0.5], fog, 0.4), 0.15),
-      up(tint([0.56, 0.58, 0.72], mix3(s1, s0, 0.35), 0.4), 0.12),
-      mul(up(tint([0.4, 0.34, 0.3], s0, 0.25), 0.45), 1 / amb),
-      tint([1, 1, 1], mix3(fog, s0, 0.5), 0.1),
-      0.25 + 0.75 * ctx.night,
-      // With the sun up the light comes from the east, as high as the moon's did (floors keep their band).
-      {
-        warm: lk.warm,
-        cool: lk.cool,
-        torch: lk.torch,
-        sunDir,
-      },
-    );
+    : [-0.4, 1, 0.9];
+  const amb = lk.amb ?? 1,
+    overcast = ctx.def.id === 'ch6b';
+  const lo: V3 = day ? [0.098, 0.083, 0.069] : dawn ? [0.071, 0.047, 0.035] : [0.035, 0.031, 0.029];
+  const hi: V3 = day ? [0.216, 0.285, 0.381] : dawn ? [0.18, 0.218, 0.301] : [0.094, 0.162, 0.233];
+  const sun: V3 = day
+    ? overcast
+      ? [0.58, 0.545, 0.518]
+      : [1.37, 1.18, 0.915]
+    : dawn
+      ? [1.28, 0.626, 0.255]
+      : [0.126, 0.196, 0.258];
+  setAtmosphere(mul(lo, amb), mul(hi, amb), sun, [1, 1, 1], 1, {
+    warm: (lk.warm ?? 1) * (day ? 0.45 : 1),
+    cool: lk.cool,
+    torch: lk.torch,
+    sunDir,
+  });
   const aquaShade =
     lk.shade ??
     hauntedShade(ctx) ??

@@ -1,45 +1,6 @@
-// A single repeatable sheet for the whole renderer. Red is broad wash, green
-// is grain, blue is the flecked relief and alpha is the density of ink dots.
-// All periods divide the sheet, including across the mipmap seam.
 import { TILE, STOREY } from '../../shared/constants';
-import { F, hash2, isIndoor, PROP_TOP, type Prop, type Vec2 } from '../../shared/level';
+import { F, isIndoor, PROP_TOP, type Prop, type Vec2 } from '../../shared/level';
 import type { Storeys } from './worldkit';
-
-export const SHEET_SIZE = 256;
-export function paintSheet(): Uint8Array {
-  const size = SHEET_SIZE;
-  const pixels = new Uint8Array(size * size * 4);
-  function octave(x: number, y: number, period: number) {
-    const u = (x * period) / size,
-      v = (y * period) / size;
-    const i = Math.floor(u),
-      j = Math.floor(v);
-    const a = u - i,
-      b = v - j;
-    const tx = a * a * (3 - 2 * a),
-      ty = b * b * (3 - 2 * b);
-    const i1 = (i + 1) % period,
-      j1 = (j + 1) % period;
-    return (
-      (hash2(i, j) * (1 - tx) + hash2(i1, j) * tx) * (1 - ty) +
-      (hash2(i, j1) * (1 - tx) + hash2(i1, j1) * tx) * ty
-    );
-  }
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const o = 4 * (y * size + x);
-      const wash = 0.55 * octave(x, y, 4) + 0.29 * octave(x, y, 8) + 0.16 * octave(x, y, 16);
-      const relief = octave(x, y, 64),
-        grain = hash2(x + 383, y + 201);
-      const u = ((x + y) % 16) - 8,
-        v = ((x - y + size) % 16) - 8;
-      pixels[o] = wash * 255;
-      pixels[o + 1] = (0.52 * grain + 0.48 * relief) * 255;
-      pixels[o + 2] = relief < 0.16 ? 20 : relief > 0.88 ? 240 : 128;
-      pixels[o + 3] = Math.max(0, Math.min(255, (13 - u * u - v * v) * 47));
-    }
-  return pixels;
-}
 
 // Matches the light map's storeys and texel centres. R = occlusion on the
 // ground, G = polish. Only this atlas depends on the level. Do not bake doors
@@ -164,36 +125,3 @@ export function surfaceAtlas(
   }
   return data;
 }
-
-// Inserted into the existing toon pass, before the shoulder and fog. The
-// reflection ray hits an approximate plane of lamps above the ground. Clip
-// it to this storey and require light locally too, to avoid shining through walls.
-export const floorFinish = /* glsl */ `
-  if (n.y > 0.9 && uCeil < 0.5) {
-    vec2 finish = texture2D(uSurfaceMap, lp).rg;
-    float shadow = smoothstep(0.06, 0.86, finish.r) * (0.68+0.32*lm.r);
-    float polish = finish.g * mix(0.36, 1.0, smoothstep(0.26,0.64,paint.r));
-    float grazing = 1.0 - clamp(eye.y,0.0,1.0);
-    vec2 bounce = lp - eye.xz * (3.65 / max(0.13,eye.y)) * uLightScale;
-    bounce += (paint.gb - 0.5) * 0.92 * uLightScale;
-    vec2 low = vec2(lv / uLightLv.x + uLightLv.z,0.0);
-    vec2 high = vec2((lv+1.0) / uLightLv.x - uLightLv.z,1.0);
-    vec2 lights = texture2D(uLightMap,clamp(bounce,low,high)).gb;
-    vec2 glint = (0.24 * smoothstep(0.32,0.72,lights) + 0.76 * smoothstep(0.69,0.93,lights))
-                * smoothstep(0.02,0.24,lm.gb);
-    vec3 reflected = (uLampWarm * glint.x + uLampCool * glint.y) * 0.84
-                   + mix(uAmbHi,uFogCol,0.52) * grazing * grazing * 0.26;
-    light *= mix(vec3(1.0),vec3(0.62,0.68,0.8),shadow);
-    accent += reflected * polish * (1.0 - 0.65*shadow);
-  }`;
-
-// The real and instanced characters share the same highlight shapes. Their
-// unpainted ink hulls still draw separately. The view vector is in world space.
-export const characterFinish = /* glsl */ `
-  float ndv = max(0.0,dot(n,eye));
-  float rim = (1.0 - smoothstep(0.19,0.39,ndv)) * smoothstep(-0.32,0.64,n.y);
-  float spec = dot(reflect(-eye,n),uSunDir);
-  float glint = 0.028 * smoothstep(0.91,0.95,spec) + 0.084 * smoothstep(0.976,0.996,spec);
-  accent += (vec3(0.48,0.79,1.0) * rim * 0.28 + vec3(1.0,0.94,0.78) * glint)
-          * (0.55 + lm.r * 0.45 + lamps.b * 0.38);
-`;

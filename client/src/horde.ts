@@ -21,7 +21,6 @@ import {
   rgb,
   pixelAngle,
   hordeToonMat,
-  hordeInkMat,
   makeUnlitInst,
   HORDE_FORMAT,
   HORDE_FLOATS,
@@ -158,7 +157,7 @@ export class Horde {
       cap: 0,
       vb: null as unknown as pc.VertexBuffer,
       data: new Float32Array(0),
-      draws: [draw(mesh, hordeToonMat), draw(mesh, hordeInkMat)],
+      draws: [draw(mesh, hordeToonMat)],
       tris: trisOf(mesh),
     };
     this.size(D, 16);
@@ -232,7 +231,7 @@ export class Horde {
       levels: [this.pose],
     });
     hordeToonMat.setParameter('uPose', this.poseTex);
-    hordeInkMat.setParameter('uPose', this.poseTex);
+
     const old = this.shadowVb;
     this.shadowVb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
     this.shadowData = new Float32Array(cap * INST_FLOATS);

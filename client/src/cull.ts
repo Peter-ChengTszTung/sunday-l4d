@@ -507,6 +507,7 @@ export function buildCull(
         pos: pos as unknown as number[],
         nor: g.nor,
         col: g.col,
+        finish: g.finish,
         uv: g.uv,
         idx: sorted as unknown as number[],
       },

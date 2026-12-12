@@ -332,8 +332,8 @@ for (let frame = 0; frame < 40; frame++) {
       );
       continue;
     }
-    if (pk.n) expectDraws += 2;
-    if (pk.farN) expectDraws += 2;
+    if (pk.n) expectDraws++;
+    if (pk.farN) expectDraws++;
     if (pk.farN && !pk.farData) fail(`frame ${frame}: far instances of a look with no far mesh`);
     bodies += pk.n + pk.farN;
     farBodies += pk.farN;
@@ -431,7 +431,7 @@ for (let frame = 0; frame < 40; frame++) {
       (n, tw) =>
         n +
         (tw.plain.visible
-          ? (fr.containsAabb(tw.plain.root.render!.meshInstances[0].aabb) ? 2 : 0) +
+          ? (fr.containsAabb(tw.plain.root.render!.meshInstances[0].aabb) ? 1 : 0) +
             (fr.containsAabb((shadowOf(tw.plain) as PC.Entity).render!.meshInstances[0].aabb)
               ? 1
               : 0)

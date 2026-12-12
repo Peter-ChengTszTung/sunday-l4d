@@ -158,8 +158,9 @@ function applyFog(): void {
   if (!world) return;
   const th = L.def.theme;
   // Off: pushed out past anything the camera can see (the far plane is 600 m).
-  if (fog.get()) setFog(th.fog, th.fogNear, th.fogFar);
-  else setFog(th.fog, 1e5, 2e5);
+  app.graphicsDevice.scope
+    .resolve('uFogRange')
+    .setValue(fog.get() ? [th.fogNear, th.fogFar] : [1e5, 2e5]);
 }
 function applyPickups(): void {
   if (!world) return;

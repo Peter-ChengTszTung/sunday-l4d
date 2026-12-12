@@ -24,7 +24,6 @@ import {
   draw,
   meshEntity,
   toonPartsMat,
-  outlinePartsMat,
   makeUnlit,
   canvasTexture,
   freeTexture,
@@ -1902,7 +1901,7 @@ export class Chibi implements HordeItem {
     this.legR.setLocalPosition(lx, hipY, 0);
     this.mesh = mesh;
     if (!instanced) {
-      const meshInstances = [draw(mesh, toonPartsMat), draw(mesh, outlinePartsMat)];
+      const meshInstances = [draw(mesh, toonPartsMat)];
       for (const mi of meshInstances) mi.setParameter('uParts[0]', this.parts);
       this.draws = meshInstances;
       this.root.addComponent('render', {

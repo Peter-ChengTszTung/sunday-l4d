@@ -7,7 +7,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { paintSheet, surfaceAtlas } from '../client/src/surfaces';
+import { makeGrain } from '../client/src/realism/grain';
+import { surfaceAtlas } from '../client/src/surfaces';
 import { F } from '../shared/level';
 import { launchChromium } from './cdp';
 import { board, replay } from './graphics-review';
@@ -26,7 +27,7 @@ const url = 'http://127.0.0.1:' + (process.env.PORT || '3000');
 // Two identical roads, with a wall only on the lower one. A low sun on
 // the right should cast left and stop at the edge of the atlas slice.
 function checkSurfaces() {
-  assert.deepEqual(paintSheet(), paintSheet(), 'Paint generation changed between runs');
+  assert.deepEqual(makeGrain(), makeGrain(), 'Material generation changed between runs');
   const stack = {
     levels: 2,
     WH: 4,

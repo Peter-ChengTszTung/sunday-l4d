@@ -652,8 +652,6 @@ function gunParts(
       part(0.11, 0.02, 0.022, 0xe8413c, 0, 0.08, 0.22);
       break;
   }
-  main.trimHulls(); // no outline slivers where one part ends inside another
-  spin?.b.trimHulls();
   return { b: main, muzzle, pump, spin };
 }
 
@@ -684,25 +682,18 @@ function worldGunMesh(id: GunId): pc.Mesh {
   let m = worldGunMeshes.get(id);
   if (!m) {
     const { b, pump, spin } = gunParts(id);
-    const { solids, hulls } = b.take();
+    const solids = b.take();
     if (spin) {
       const t = spin.b.take(),
         at = trs(0, spin.y, 0);
-      for (const g of t.solids) solids.push(make(g, undefined, at));
-      for (const g of t.hulls) hulls.push(make(g, undefined, at));
+      for (const g of t) solids.push(make(g, undefined, at));
     }
     if (pump) {
       const g = make(cube, PUMP.color, new pc.Mat4().setScale(PUMP.w, PUMP.h, PUMP.d)),
         at = trs(PUMP.x, PUMP.y, PUMP.z);
       solids.push(make(g, undefined, at));
-      hulls.push(make(inflateBox(g, PUMP.t, PUMP.t, PUMP.t), undefined, at));
     }
-    const solid = merge(solids),
-      hull = insideOut(merge(hulls));
-    // Hull first: the ink pass used to draw before the toon pass, and the order settles depth ties.
-    const nh = hull.pos.length / 3,
-      alpha = new Uint8Array(nh + solid.pos.length / 3).fill(255, nh);
-    m = toMesh(device, merge([hull, solid]), true, alpha);
+    m = toMesh(device, merge(solids));
     worldGunMeshes.set(id, m);
   }
   return m;

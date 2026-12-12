@@ -1,21 +1,9 @@
-// PlayCanvas application + the cel-shading material set. PlayCanvas has no
-// built-in toon material, so lighting, banding, fog and ink are done in a few
-// small custom shaders (GLSL, WebGL2). Colours are authored and lit in sRGB.
+// WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
+// stable. All solid surfaces share the linear model in realism/lighting.
 import * as pc from 'playcanvas';
-import {
-  type Geo,
-  box,
-  make,
-  merge,
-  inflateBox,
-  inflateSmooth,
-  toMesh,
-  quatXYZ,
-  unionHull,
-  trimHulls,
-  trs,
-} from './geo';
-import { characterFinish, floorFinish, paintSheet, SHEET_SIZE } from './surfaces';
+import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
+import { makeGrain, GRAIN_SIZE } from './realism/grain';
+import { fogSource as FOG, surfaceShader } from './realism/lighting';
 import { antialias, anisotropyFor, renderScale } from './gfxsettings';
 
 export const INK = 0x1a1226;
@@ -170,10 +158,6 @@ const ATTR = {
   aColor: pc.SEMANTIC_COLOR,
 };
 const ATTR_UV = { ...ATTR, aUv: pc.SEMANTIC_TEXCOORD0 };
-const FOG = /* glsl */ `
-  uniform vec3 uFogCol; uniform vec2 uFogRange; uniform float uFogOn; uniform vec3 view_position;
-  vec3 fogged(vec3 c, vec3 w) { float f = clamp((distance(w, view_position) - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0); return mix(c, uFogCol, f * uFogOn); }`;
-
 // Rigid "part skinning" for characters merged into one mesh (see chibi.ts): the
 // vertex colour alpha holds a part index, and uParts holds each part's affine
 // transform as three row vec4s. Normals use the cofactor matrix (the inverse
@@ -238,124 +222,17 @@ const toonVS = (
 ) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
-  varying vec3 vN; varying vec3 vW; varying vec3 vC; ${ink ? 'varying float vInk;' : ''}
+  varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; varying float vSurface;
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
   void main(void) {
     ${parts ? 'int pi = partIndex(); vec3 p = partPos(pi, aPosition), nrm = partNormal(pi, aNormal);' : 'vec3 p = aPosition, nrm = aNormal;'}
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
-    vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} ${ink ? 'vInk = 1.0 - aColor.a;' : ''}
+    vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=aColor.a*255.0;
     gl_Position = matrix_viewProjection * w;
   }`;
-const toonFS = (uv: boolean, ink = false, inst = false, character = false) => /* glsl */ `
-  varying vec3 vN; varying vec3 vW; varying vec3 vC; ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''} ${ink ? 'varying float vInk; uniform vec3 uInk;' : ''}
-  ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'} uniform vec3 uSunDir; uniform vec3 uTorchPos; uniform vec3 uTorchDir; uniform float uTorchOn; uniform float uTorchUse; uniform float uTorchK;
-  // Teammates' torches (setMateTorches): xyz where the beam starts, w 1 while it is on; and which way it points.
-  // The ones that are on fill the first uMateCount slots, so the loop stops there (solo: no beam maths at all).
-  uniform vec4 uMateTorch[${MATE_TORCHES}]; uniform vec3 uMateDir[${MATE_TORCHES}]; uniform int uMateCount;
-  uniform vec3 uAmbLo; uniform vec3 uAmbHi; uniform vec3 uSunCol; uniform vec3 uGrade; uniform vec3 uLampWarm; uniform vec3 uLampCool;
-  // World light map (see atmo.ts): r = open sky, g = warm street lamps, b = cool ceiling fixtures.
-  // With storeys the map holds one copy per storey side by side along u (uLightLv: storeys, storey
-  // height, half a texel in u); alpha says how many storeys down the lit floor is (1 = this one).
-  uniform sampler2D uLightMap; uniform vec2 uLightScale; uniform vec3 uLightLv;
-  uniform float uCeil; uniform vec3 uCeilLight;
-  uniform sampler2D uPaper; uniform sampler2D uSurfaceMap;
-  // A dark zone (setShade): metres x0, z0, x1, z1, y0..y1, indoor-only flag, and what the world light (not the torch) is scaled by inside it.
-  uniform vec4 uShade; uniform vec2 uShadeY; uniform float uShadeIn; uniform float uShadeK;
-  ${FOG}
-  // Four hard steps: the whole "cel" look lives in this function.
-  float band(float x) { return x < 0.25 ? 0.37 : x < 0.5 ? 0.65 : x < 0.75 ? 0.9 : 1.0; }
-  // A step with a sliver of anti-aliasing, for light edges that cross big flat surfaces.
-  float edge(float e, float w, float x) { return smoothstep(e - w, e + w, x); }
-  float lampBand(float x) { return 0.32 * x + 0.15 * edge(0.12, 0.035, x) + 0.24 * edge(0.42, 0.035, x) + 0.29 * edge(0.71, 0.04, x); }
-  // One flashlight beam from \`at\` along \`dir\` on a surface facing \`n\`: a tight cone of three flat rings with slightly softened edges.
-  vec3 beam(vec3 at, vec3 dir, vec3 n) {
-    vec3 toFrag = vW - at; float d = length(toFrag); toFrag /= max(d, 0.001);
-    float cone = dot(toFrag, dir);
-    // On a wall at arm's length the three rings were a bullseye with a hot orange core: inside 3 m the two inner
-    // rings give most of their step away, every edge is three times as soft, and the tint goes near neutral.
-    float tfar = smoothstep(1.0, 3.0, d), soft = mix(3.0, 1.0, tfar);
-    float ringv = 0.2 * edge(0.930, 0.004 * soft, cone) + 0.32 * mix(0.75, 1.0, tfar) * edge(0.957, 0.003 * soft, cone) + 0.48 * mix(0.3, 1.0, tfar) * edge(0.978, 0.002 * soft, cone);
-    float reach = 1.0 - 0.3 * smoothstep(8.0, 10.0, d) - 0.35 * smoothstep(16.0, 19.0, d) - 0.35 * smoothstep(25.0, 30.0, d);
-    return mix(vec3(0.31, 0.30, 0.26), vec3(0.36, 0.33, 0.22), tfar) * ringv * reach * step(0.05, dot(n, -toFrag));
-  }
-  void main(void) {
-    ${ink ? 'if (vInk > 0.5) { gl_FragColor = vec4(fogged(vC * uInk, vW), 1.0); return; }' : ''}
-    vec3 n = normalize(vN);
-    vec3 base = vC * ${inst ? 'vTint' : 'uTint'}${uv ? ' * texture2D(uTex, vUv).rgb' : ''};
-    vec3 eye = normalize(view_position - vW);
-    // A floor reads its own storey, a ceiling the storey it hangs over.
-    float lv = min(floor(max(vW.y + n.y * 0.1 + 0.01, 0.0) / uLightLv.y), uLightLv.x - 1.0);
-    vec2 lp = (vW.xz + n.xz * 0.3) * uLightScale;
-    lp.x = clamp(lp.x, uLightLv.z, 1.0 / uLightLv.x - uLightLv.z) + lv / uLightLv.x;
-    vec4 lt = texture2D(uLightMap, lp);
-    vec3 lm = mix(vec3(1.0, 0.0, 0.0), lt.rgb, uTorchUse);
-    // Height above the floor the lamps stand on (street lamps fade up a facade, whatever storey that is).
-    float ly = vW.y - (lv - (1.0 - lt.a) * 3.0) * uLightLv.y;
-    vec3 light = mix(uAmbLo, uAmbHi, n.y * 0.5 + 0.5);
-    // Moonlight only reaches where the sky does; indoors it is a weak fill so shapes still read.
-    float key = band(dot(n, uSunDir) * 0.5 + 0.5);
-    light += uSunCol * key * mix(0.4, 1.0, lm.r);
-    // Cool the shadow bands, retaining the local paint colour under the fill.
-    light *= mix(vec3(0.76,0.82,1.02),vec3(1.035,1.01,1.0),key);
-    float facing = 0.8 + 0.2 * n.y;
-    vec3 lamps = uLampWarm * lampBand(lm.g * (1.0 - smoothstep(3.4, 6.5, ly))) + uLampCool * lampBand(lm.b);
-    lamps *= 1.0 - uCeil;
-    light += lamps * facing;
-    // Keep the pools under the lamps readable on pale ceilings too.
-    light = mix(light, uCeilLight * (0.67 + 0.28 * lm.b)
-                       + uLampCool * (0.43 * lm.b * lm.b + 0.35 * edge(0.86, 0.025, lm.b)), uCeil);
-    vec3 accent = vec3(0.0);
-    ${
-      character
-        ? characterFinish
-        : ink
-          ? ''
-          : `    // Wrap a sheet of stipple round orthogonal architecture. Fade it off
-    // curved faces and leave the camera-layer models clean.
-    vec2 paperUv = abs(n.y) > 0.7 ? vW.xz : vec2(vW.x + vW.z, vW.y);
-    paperUv *= 0.36;
-    vec4 paint = texture2D(uPaper,paperUv);
-    float face = smoothstep(0.92,0.999,max(abs(n.x),max(abs(n.y),abs(n.z)))) * uTorchUse;
-    float foot = 1.0 - smoothstep(0.0,0.78,ly);
-    float crown = (1.0-lm.r) * smoothstep(3.23,4.16,ly);
-    float upright = face * (1.0 - abs(n.y));
-    float occlusion = max(foot,crown) * upright;
-    float tone = (paint.r - 0.52)*0.088 + (paint.g-0.5)*0.054 + (paint.b-0.49)*0.073;
-    float dots = paint.a * (0.018 + 0.096 * occlusion + 0.053 * (1.0-key));
-    base *= 1.0 + (tone - dots) * face;
-    light *= vec3(1.0) - vec3(0.34,0.32,0.23) * occlusion;
-    // A thin band of bounced light under the fixtures, cooler in shadow.
-    float spill = lm.b * (1.0-lm.r) * smoothstep(1.2,3.5,ly);
-    accent += upright * (uLampCool * spill * 0.28 + uLampWarm * lm.g * 0.14);
-    ${uv ? floorFinish : ''}`
-    }
-
-    // Inside the dark zone everything but the flashlight dims (an empty zone, the default, touches nothing).
-    vec2 inZone = step(uShade.xy, vW.xz) * step(vW.xz, uShade.zw);
-    float inY = step(uShadeY.x, vW.y) * step(vW.y, uShadeY.y);
-    float inShade = inZone.x * inZone.y * inY * mix(1.0, 1.0 - smoothstep(0.15, 0.45, lm.r), uShadeIn) * uTorchUse;
-    float visibility = mix(1.0, uShadeK, inShade);
-    light *= visibility;
-    // Flashlights: yours, then any teammates' beams that are on (shared code above, so they look the same).
-    // Each beam is only worked out when it is on (uTorchOn is 0 or 1, so the sum is the same as weighting by it).
-    vec3 torch = vec3(0.0);
-    if (uTorchOn > 0.5) torch = beam(uTorchPos, uTorchDir, n);
-    for (int i = 0; i < ${MATE_TORCHES}; i++) { if (i >= uMateCount) break; torch += beam(uMateTorch[i].xyz, uMateDir[i], n); }
-    // uTorchK: how much the beam counts in this chapter's light (atmo.ts): next to nothing in daylight, boosted inside a dark zone.
-    float effTorch = mix(uTorchK, max(uTorchK, 0.82), inShade);
-    torch *= uTorchUse * effTorch;
-    // The beam lights a surface as if it were no paler than 0.92 (hue kept), so white paint and glass do not burn out.
-    float bm = max(base.r, max(base.g, base.b));
-    // A little of the lamp colour is added outright so warm pools still show on dark, cool asphalt.
-    vec3 c = (base * light + base * min(1.0, 0.92 / max(bm, 0.001)) * torch + (lamps * 0.09 + accent) * visibility) * uGrade;
-    // Soft shoulder instead of a hard clip, so pastel floors keep their hue under several lights: it starts at
-    // 0.92 with the slope it always had (about 0.3) and flattens out just short of 1, so nothing clips to white.
-    float m = max(c.r, max(c.g, c.b));
-    c *= m > 0.92 ? (0.92 + 0.08 * (m - 0.92) / (m - 0.67)) / m : 1.0;
-    gl_FragColor = vec4(fogged(c, vW), 1.0);
-  }`;
-
+const toonFS = (uv: boolean, ink = false, inst = false, character = false) =>
+  surfaceShader(MATE_TORCHES, uv, ink, inst, character);
 // `near`: instances shrink close to the eye (see NEAR_VS). `va`: the vertex colour's alpha is the vertex's opacity.
 const unlitVS = (uv: boolean, inst = false, near = false, va = false) => /* glsl */ `
   attribute vec3 aPosition; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
@@ -406,8 +283,7 @@ const glowFS = /* glsl */ `
   void main(void) {
     float r = clamp(length(vQ), 0.0, 1.0), k = 1.0 - r;
     float f = clamp((distance(vW, view_position) - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-    // Soft falloff plus one faint flat ring, so it still reads as drawn rather than blurred.
-    float a = k * k * 0.6 + 0.1 * step(r, 0.45);
+    float a = k*k*(.17+.84*exp2(-r*r*23.0));
     gl_FragColor = vec4(vC * a * uAlpha * (1.0 - 0.8 * f), 1.0);
   }`;
 export function makeGlow(alpha = 1): pc.ShaderMaterial {
@@ -726,20 +602,26 @@ export function makeUnlitInst(alpha: number): pc.ShaderMaterial {
 
 // Scene-wide lighting/fog uniforms shared by every shader above.
 const scope = device.scope;
-scope.resolve('uPaper').setValue(
-  new pc.Texture(device, {
-    name: 'Ink and grain',
-    width: SHEET_SIZE,
-    height: SHEET_SIZE,
+const grain = makeGrain();
+for (const [name, data] of [
+  ['uWeather', grain.weather],
+  ['uAggregate', grain.aggregate],
+] as const) {
+  const t = new pc.Texture(device, {
+    name,
+    width: GRAIN_SIZE,
+    height: GRAIN_SIZE,
     format: pc.PIXELFORMAT_RGBA8,
     mipmaps: true,
     minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
     magFilter: pc.FILTER_LINEAR,
     addressU: pc.ADDRESS_REPEAT,
     addressV: pc.ADDRESS_REPEAT,
-    levels: [paintSheet()],
-  }),
-);
+    levels: [data],
+  });
+  scope.resolve(name).setValue(t);
+}
+scope.resolve('uClimate').setValue([1, 0, 0, 0]);
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
 scope.resolve('uSunDir').setValue(SUN_DIR);
@@ -810,6 +692,7 @@ export function setLightMap(
   storey = 4.2,
   surfaces?: pc.Texture,
 ): void {
+  if (!tex) scope.resolve('uFixtures').setValue(blankLight);
   scope.resolve('uSurfaceMap').setValue(surfaces ?? blankLight);
   scope.resolve('uLightMap').setValue(tex ?? blankLight);
   scope.resolve('uLightScale').setValue([1 / (w * levels), 1 / h]);
@@ -850,8 +733,8 @@ export function setAtmosphere(
   // Lamps fade as the sky brightens (dawn chapters).
   const wk = lampK * (trim.warm ?? 1),
     ck = lampK * (trim.cool ?? 1);
-  scope.resolve('uLampWarm').setValue([0.64 * wk, 0.45 * wk, 0.22 * wk]);
-  scope.resolve('uLampCool').setValue([0.36 * ck, 0.44 * ck, 0.5 * ck]);
+  scope.resolve('uLampWarm').setValue([2.86 * wk, 1.32 * wk, 0.53 * wk]);
+  scope.resolve('uLampCool').setValue([1.26 * ck, 1.55 * ck, 1.66 * ck]);
   scope.resolve('uTorchK').setValue(trim.torch ?? 1);
   const sd = trim.sunDir,
     sl = sd ? Math.hypot(sd[0], sd[1], sd[2]) : 0;
@@ -1009,126 +892,65 @@ export const whiteTex = new pc.Texture(device, {
 });
 
 // ------------------------------------------------------------------ batching
-/** Collects static coloured primitives and bakes them into one toon mesh + one ink hull. */
+/** Static and dynamic solids share the same generator API. Legacy outline
+ * arguments are accepted as shape hints. Never build or submit a second shell. */
 export class Batch {
   private solids: Geo[] = [];
-  private hulls: Geo[] = [];
-  /** Per hull: the index of the solid it outlines (-1: a group's or a pre-built one). For `trimHulls`. */
-  private owners: number[] = [];
-
   add(
     g: Geo,
     color: number,
     m: pc.Mat4,
-    outline: 'box' | 'smooth' | 'none' = 'box',
-    thickness = 0.03,
+    _shape: 'box' | 'smooth' | 'none' = 'box',
+    _edge = 0.03,
   ): void {
     this.solids.push(make(g, color, m));
-    if (outline === 'box') {
-      const s = m.getScale();
-      this.hulls.push(
-        make(inflateBox(g, thickness / s.x, thickness / s.y, thickness / s.z), undefined, m),
-      );
-      this.owners.push(this.solids.length - 1);
-    } else if (outline === 'smooth') {
-      this.hulls.push(inflateSmooth(make(g, undefined, m), thickness));
-      this.owners.push(this.solids.length - 1);
-    }
   }
-
-  /**
-   * Item models (guns, close-in weapons, throwables): trim each part's outline where the part ends inside
-   * another (geo.ts `trimHulls`), so it no longer pokes a dark sliver out through that part's sides. Call
-   * before `build`/`take`. Not for the world batches: it compares every part with every other.
-   */
-  trimHulls(): void {
-    const parts = this.solids.map((solid) => ({ solid, hull: null as Geo | null }));
-    this.owners.forEach((o, k) => {
-      if (o >= 0) parts[o].hull = this.hulls[k];
-    });
-    trimHulls(parts);
-    this.owners.forEach((o, k) => {
-      if (o >= 0) this.hulls[k] = parts[o].hull!;
-    });
-  }
-
-  /**
-   * Axis-aligned boxes [w, h, d, color, x, y, z] that read as one shape (a trigger guard, a finger loop):
-   * each drawn without its own outline, and one `unionHull` outline `thickness` thick round them all.
-   */
   group(
     parts: readonly (readonly [number, number, number, number, number, number, number])[],
-    thickness = 0.03,
-  ): void {
+    _edge = 0.03,
+  ) {
     const unit = box();
     for (const [w, h, d, color, x, y, z] of parts)
-      this.solids.push(make(unit, color, trs(x, y, z, 0, 0, 0, w, h, d)));
-    this.hulls.push(
-      unionHull(
-        parts.map(([w, h, d, , x, y, z]) => ({
-          lo: [x - w / 2, y - h / 2, z - d / 2],
-          hi: [x + w / 2, y + h / 2, z + d / 2],
-        })),
-        thickness,
-      ),
-    );
-    this.owners.push(-1);
+      this.add(unit, color, trs(x, y, z, 0, 0, 0, w, h, d));
   }
-
-  /** Pre-built world-space geometry: `solid` is toon shaded, `hull` (already inflated, outward winding) is drawn as ink. */
-  raw(solid: Geo | null, hull?: Geo): void {
-    if (solid && solid.idx.length) this.solids.push(solid);
-    if (hull && hull.idx.length) {
-      this.hulls.push(hull);
-      this.owners.push(-1);
-    }
+  raw(solid: Geo | null, _hull?: Geo): void {
+    if (solid?.idx.length) this.solids.push(solid);
   }
-
-  /** Hands over the collected geometry (toon solids, ink hulls) and empties the batch. */
-  take(): { solids: Geo[]; hulls: Geo[] } {
-    const out = { solids: this.solids, hulls: this.hulls };
+  take(): Geo[] {
+    const out = this.solids;
     this.solids = [];
-    this.hulls = [];
-    this.owners = [];
     return out;
   }
-
-  /** `vm` = first-person materials (no fog, no flashlight). Meshes are appended to `track` so the owner can free them. */
   build(layer = WORLD, vm = false, track?: pc.Mesh[]): pc.Entity {
     const e = new pc.Entity();
-    const { solids, hulls } = this.take();
-    const mk = (g: Geo) => {
-      const m = toMesh(device, g);
+    const solids = this.take();
+    if (solids.length) {
+      const m = toMesh(device, merge(solids));
       track?.push(m);
-      return m;
-    };
-    if (solids.length) e.addChild(meshEntity(mk(merge(solids)), vm ? toonVM : toonMat, layer));
-    // The ink materials are unlit, so hull meshes are uploaded without normals (12 bytes a vertex saved).
-    if (hulls.length)
-      e.addChild(meshEntity(mk({ ...merge(hulls), nor: [] }), vm ? inkBackVM : inkBack, layer));
+      e.addChild(meshEntity(m, vm ? toonVM : toonMat, layer));
+    }
     return e;
   }
 }
 
-const boxCache = new Map<string, [pc.Mesh, pc.Mesh]>();
-/** A single outlined toon box, for the handful of animated props. */
+const boxCache = new Map<string, pc.Mesh>();
+/** Shared animated trim (legacy method name). */
 export function inkBox(
   w: number,
   h: number,
   d: number,
   color: number,
-  t = 0.03,
+  _t = 0.03,
   layer = WORLD,
   vm = false,
 ): pc.Entity {
-  const key = [w, h, d, color, t].join('|');
-  let pair = boxCache.get(key);
-  if (!pair) {
-    const g = make(box(), color, new pc.Mat4().setScale(w, h, d));
-    pair = [toMesh(device, g), toMesh(device, { ...inflateBox(g, t, t, t), nor: [] })];
-    boxCache.set(key, pair);
+  const key = [w, h, d, color].join('|');
+  let m = boxCache.get(key);
+  if (!m) {
+    m = toMesh(device, make(box(), color, new pc.Mat4().setScale(w, h, d)));
+    boxCache.set(key, m);
   }
-  return meshEntity(pair, vm ? [toonVM, inkBackVM] : [toonMat, inkBack], layer);
+  return meshEntity(m, vm ? toonVM : toonMat, layer);
 }
 
 // ------------------------------------------------------------ shader prewarm

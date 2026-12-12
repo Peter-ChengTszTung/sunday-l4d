@@ -1,18 +1,6 @@
 // Pickup models: supplies (medkit, vest, ammo), the small medical items and the quest items. Pure
 // geometry, so the world (world.ts) and the guide page (tools/guide.ts) draw the very same models.
-import {
-  type Geo,
-  box,
-  cylinder,
-  make,
-  merge,
-  inflateBox,
-  inflateSmooth,
-  insideOut,
-  trs,
-  unionHull,
-  trimHulls,
-} from './geo';
+import { type Geo, box, cylinder, make, merge, trs } from './geo';
 
 const cube = box();
 /** Ink for hull geometry drawn by the lit toon material (a touch darker than INK, since lights add to it). */
@@ -31,63 +19,11 @@ export type BoxPart = [
   ink?: number,
 ];
 const inkModel = (parts: BoxPart[], extra: Geo[] = []): Geo => inkGeo(parts, extra);
-/** Each single part's hull → that part (for `trimHulls`). Group hulls (`inkGroup`) have none. */
-const hullOf = new WeakMap<Geo, Geo>();
 export function inkGeo(parts: BoxPart[], extra: Geo[] = []): Geo {
-  const list: Geo[] = [...extra];
-  for (const [w, h, d, color, x = 0, y = 0, z = 0, t = 0.03] of parts) {
-    const m = trs(x, y, z, 0, 0, 0, w, h, d),
-      solid = make(cube, color, m);
-    list.push(solid);
-    if (t > 0) {
-      const hull = insideOut(make(inflateBox(cube, t / w, t / h, t / d), INK_LIT, m));
-      hullOf.set(hull, solid);
-      list.push(hull);
-    }
-  }
-  // No outline floating in front of another part (geo.ts trimHulls): pair each part with its own hull.
-  const hulls = new Set(list.filter((g) => hullOf.has(g) || isInk(g)));
-  const solids = list.filter((g) => !hulls.has(g));
-  const pairs = solids.map((solid) => ({ solid, hull: null as Geo | null }));
-  for (const h of hulls) {
-    const own = hullOf.get(h);
-    const k = own ? solids.indexOf(own) : -1;
-    if (k >= 0) pairs[k].hull = h;
-  }
-  trimHulls(pairs);
-  return merge([
-    ...pairs.map((p) => p.solid),
-    ...pairs.flatMap((p) => (p.hull ? [p.hull] : [])),
-    ...[...hulls].filter((h) => !hullOf.has(h) || solids.indexOf(hullOf.get(h)!) < 0),
-  ]);
+  return merge([...extra, ...inkGroup(parts, 0)]);
 }
-const isInk = (g: Geo): boolean =>
-  g.col.length > 0 &&
-  Math.abs(g.col[0] - 0x15 / 255) < 1e-4 &&
-  Math.abs(g.col[1] - 0x0f / 255) < 1e-4 &&
-  Math.abs(g.col[2] - 0x1f / 255) < 1e-4;
-/**
- * Axis-aligned boxes that read as one shape (a cross, a handle), drawn without their own hulls, plus one
- * ink hull round them all (geo.ts `unionHull`): a hull per box drew dark strips across its flush neighbours.
- */
-const inkGroup = (parts: BoxPart[], t: number): Geo[] => [
-  ...parts.map(([w, h, d, c, x = 0, y = 0, z = 0]) =>
-    make(cube, c, trs(x, y, z, 0, 0, 0, w, h, d)),
-  ),
-  insideOut(
-    make(
-      unionHull(
-        parts.map(([w, h, d, , x = 0, y = 0, z = 0]) => ({
-          lo: [x - w / 2, y - h / 2, z - d / 2],
-          hi: [x + w / 2, y + h / 2, z + d / 2],
-        })),
-        t,
-      ),
-      INK_LIT,
-    ),
-  ),
-];
-/** Round pickup part (cylinder along Y: radius r, height h) with its ink hull; `rTop` < 1 tapers it (0 = cone). */
+const inkGroup = (parts: BoxPart[], _edge: number): Geo[] =>
+  parts.map(([w, h, d, c, x = 0, y = 0, z = 0]) => make(cube, c, trs(x, y, z, 0, 0, 0, w, h, d)));
 const round = (
   r: number,
   h: number,
@@ -99,10 +35,7 @@ const round = (
   t = 0.025,
 ): Geo[] => {
   const g = make(cylinder(10, rTop), color, trs(x, y, z, 0, 0, 0, r, h, r));
-  if (t <= 0) return [g];
-  const hull = insideOut(inflateSmooth(make(g, INK_LIT), t));
-  hullOf.set(hull, g);
-  return [g, hull];
+  return [g];
 };
 /** Flat trim box turned by `rz` about Z (no ink): embossing and diagonal marks. */
 const slash = (
@@ -402,11 +335,7 @@ FLOAT.drum = () =>
 /** A box (unit cube under `m`, which carries its size) with its ink hull, for parts that are turned. */
 const piece = (m: ReturnType<typeof trs>, color: number, t = 0.02): Geo[] => {
   const solid = make(cube, color, m);
-  if (t <= 0) return [solid];
-  const s = m.getScale();
-  const hull = insideOut(make(inflateBox(cube, t / s.x, t / s.y, t / s.z), INK_LIT, m));
-  hullOf.set(hull, solid);
-  return [solid, hull];
+  return [solid];
 };
 // A key on a fob (a crane key, a cab key): a brass key and a red tag hanging either side of a steel split ring.
 FLOAT.key = () => {

@@ -10,7 +10,7 @@
 // can be looked down on, and a roof over rooms with nothing built on them.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
-import { toonMat, ceilMat, flatMat, inkLineMat, canvasTexture, rgb, type V3 } from './gfx';
+import { toonMat, ceilMat, flatMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import type { Geo } from './geo';
 import type { GlowSpot } from './atmo';
@@ -721,6 +721,20 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                 [...P(u1, y0, o), ...P(u0, y0, o), ...P(u0, y1, o), ...P(u1, y1, o)],
                 c2,
               );
+              if (y1 - y0 > 0.28 && u1 - u0 > 1.5) {
+                const tags = (walls.finish ??= []);
+                const end = walls.pos.length / 3;
+                const style = piece.indoor
+                  ? 1
+                  : kind === WALL.ROCK
+                    ? 5
+                    : kind === WALL.HEDGE
+                      ? 6
+                      : kind === WALL.BUILDING
+                        ? 2
+                        : 3;
+                for (let k = end - 4; k < end; k++) tags[k] = style;
+              }
             };
             const lit = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => {
               if (y1 > cut) {
@@ -1824,7 +1838,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
     // Lit panes and ink strokes lie on the wall faces (within a few centimetres): "deco", dropped once in the fog.
     ctx.put(walls, toonMat);
     ctx.put(flat, flatMat, true);
-    ctx.put(ink, inkLineMat, true);
+
     for (const mi of ctx.put(ceil, ceilMat)) mi.setParameter('uTex', ceilTex);
   });
 }

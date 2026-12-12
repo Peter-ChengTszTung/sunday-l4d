@@ -12,6 +12,7 @@ import {
   device,
   meshEntity,
   toonTexMat,
+  MATE_TORCHES,
   canvasTexture,
   freeTexture,
   whiteTex,
@@ -20,6 +21,7 @@ import {
   type V3,
 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
+import { surfaceShader } from './realism/lighting';
 import { t } from './i18n';
 import { closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, ceilingUnder, wallCaps } from './areas';
@@ -1343,20 +1345,12 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         };
       }
     ).shaderDesc;
-    const OUT = 'gl_FragColor = vec4(fogged(c, vW), 1.0);';
-    if (!desc.fragmentGLSL.includes(OUT))
-      throw new Error(
-        'ground: the toon fragment shader no longer ends as the decal patch expects (gfx.ts toonFS)',
-      );
     const decalMat = ctx.mat(
       new pc.ShaderMaterial({
         uniqueName: 'ToonDecal',
         attributes: desc.attributes,
         vertexGLSL: desc.vertexGLSL,
-        fragmentGLSL: desc.fragmentGLSL.replace(
-          OUT,
-          'gl_FragColor = vec4(fogged(c, vW), texture2D(uTex, vUv).a);',
-        ),
+        fragmentGLSL: surfaceShader(MATE_TORCHES, true, false, false, false, true),
       }),
     );
     decalMat.setParameter('uTint', [1, 1, 1]);

@@ -15,7 +15,6 @@ import {
   meshEntity,
   toonInstMat,
   toonInstSolid,
-  inkBackInst,
   makeUnlitInst,
   INST_FORMAT,
   INST_FLOATS,
@@ -627,14 +626,7 @@ export function buildSideDoors(ctx: Ctx, batchFor: (x: number, z: number) => Bat
     grp.g.vb = vb;
     grp.g.data = data;
     grp.g.dirty = false;
-    const e = ctx.add(
-      meshEntity(
-        [ctx.mesh(g.solid), ctx.mesh({ ...make(g.hull, INK), nor: [] })],
-        [toonInstSolid, inkBackInst],
-        undefined,
-        'side-leaves',
-      ),
-    );
+    const e = ctx.add(meshEntity(ctx.mesh(g.solid), toonInstSolid, undefined, 'side-leaves'));
     for (const mi of e.render!.meshInstances) mi.setInstancing(vb); // not culled: a few dozen small boxes, anywhere on the map
   }
 

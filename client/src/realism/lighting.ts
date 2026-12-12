@@ -1,0 +1,319 @@
+// Common to the level viewer, the live world, the rigged crowd and the local
+// view layer. Resolve the original draw buckets to one linear lighting model.
+// The compiler eliminates unused material families per shader variant.
+export const fogSource = /* glsl */ `
+  uniform vec3 uFogCol;
+  uniform vec2 uFogRange;
+  uniform float uFogOn;
+  uniform vec3 view_position;
+  uniform vec4 uClimate; // daylight, sunrise, rain, exterior haze
+  float air(vec3 w) {
+    float d=distance(view_position,w);
+    float a=clamp(d/uFogRange.y,0.0,1.0);
+    float low=exp2(-0.125*max(0.0,w.y+view_position.y-3.0));
+    float extinction=1.0-exp2(-a*(1.03+low*uClimate.w));
+    float cutoff=smoothstep(uFogRange.x,uFogRange.y,d);
+    return mix(extinction,1.0,cutoff)*uFogOn;
+  }
+  vec3 fogged(vec3 c,vec3 w) {
+    return mix(c,uFogCol,air(w));
+  }`;
+
+const brdf = /* glsl */ `
+  const float PI=3.14159265;
+  float sat(float x){return clamp(x,0.0,1.0);}
+  float sqr(float x){return x*x;}
+  float fifth(float x){float y=x*x;return y*y*x;}
+  float value(vec3 c){return dot(c,vec3(0.2126,0.7152,0.0722));}
+  vec3 desat(vec3 c,float k){return mix(c,vec3(value(c)),k);}
+  vec3 fresnel(vec3 f0,float vh){return f0+(1.0-f0)*fifth(1.0-vh);}
+  // Height-correlated Smith visibility and the GGX distribution, with the
+  // diffuse 1/pi included in the authoring units for the light intensities.
+  vec3 directLight(vec3 n, vec3 v, vec3 l, vec3 base, vec3 f0, float rough){
+    vec3 h=normalize(v+l);
+    float nv=max(0.045,dot(n,v)), nl=sat(dot(n,l)), nh=sat(dot(n,h));
+    float a2=sqr(sqr(rough)), d=1.0-nh*nh*(1.0-a2);
+    float D=a2/(d*d);
+    float vis=.5/max(.0001,nl*sqrt(nv*nv*(1.0-a2)+a2)+nv*sqrt(nl*nl*(1.0-a2)+a2));
+    vec3 f=fresnel(f0,sat(dot(v,h)));
+    return nl*((1.0-f)*base+min(D*vis,130.0)*f);
+  }
+  vec3 printFilm(vec3 x) {
+    // Compress highlights before returning to the sRGB backbuffer. A little
+    // cross-talk near clipping keeps hot sodium lamps from turning neon red.
+    x=max(vec3(0.0),x);
+    x=mix(x,vec3(value(x)),.23*smoothstep(1.1,3.5,value(x)));
+    vec3 mapped=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
+    return pow(clamp(mapped,0.0,1.0),vec3(.454545));
+  }
+  float hash21(vec2 p) {
+    vec3 a=fract(p.xyx*vec3(.1031,.103,.0973));
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+  }
+  // A broad spill with a hotspot and slightly uneven reflector.
+  float flashlight(vec3 at,vec3 dir,vec3 delta) {
+    float d=max(length(delta),.001);
+    float cosine=dot(delta,dir)/d;
+    float falloff=1.0/(1.0+.012*d*d);
+    float cone=smoothstep(.876,.986,cosine);
+    float focus=smoothstep(.976,1.0,cosine);
+    float edge=smoothstep(.947,.966,cosine)*(1.0-smoothstep(.966,.978,cosine));
+    return (cone*.55+focus*1.4+edge*.14)*falloff*(1.0-smoothstep(23.,33.,d));
+  }`;
+
+// Bind space on moving models. Static batches already contain world positions.
+const wear = /* glsl */ `
+    vec3 face=abs(vBindNormal);
+    vec3 axis=face.y>max(face.x,face.z)?vec3(0,1,0):(face.x>face.z?vec3(1,0,0):vec3(0,0,1));
+    vec2 plane=axis.y>0.5?vBind.xz:vec2(dot(vBind.xz,axis.zx),vBind.y);
+    float closeup=max(item,actor);
+    vec2 coarseUv=plane*mix(.072,.86,closeup);
+    vec4 stains=texture2D(uWeather,coarseUv);
+    vec4 patina=texture2D(uWeather,plane*mix(.192,2.34,closeup)+stains.ag*.034);
+    vec4 runoff=texture2D(uWeather,plane*vec2(.72,.057));
+    vec4 grit=texture2D(uAggregate,plane*mix(.74,4.4,closeup));
+    vec4 fine=texture2D(uAggregate,plane*mix(3.55,14.0,closeup));
+    float mottle=.68*stains.r+.32*patina.g;
+    float scum=.68*patina.g+.32*grit.b;
+    float abrasion=smoothstep(.56,.77,scum+.24*(mottle-.5));
+    float spill=smoothstep(.5,.71,.68*runoff.g+.32*runoff.a);
+    float crack=max(stains.b*.73,patina.b*.62);
+    float upright=1.0-abs(n.y);
+    float foot=1.-smoothstep(.02,.91+stains.a*.62,ly);
+    float crown=(1.0-lm.r)*smoothstep(3.02,4.26,ly);
+    float dust=(foot*(.45+stains.g)+crown*.54)*upright;
+    float coarse=(grit.b-.49)*.235+(fine.b-.48)*.18;
+    float age=(mottle-.5)*.64+(patina.r-.5)*.40+coarse;
+    float worn=clamp((.50-mottle)*3.7+spill*.83+abrasion*1.1+dust-.73,0.,1.);
+    vec2 slope=(grit.rg-.5)*.48+(fine.rg-.5)*.36;
+    float strength=.56;
+    float puddle=0.;
+    float metal=0.;
+    float rough=clamp(.75+age*.28-.1*grit.a,.4,.98);
+    float ao=1.0;
+    float tag=floor(vSurface+.5);
+    // Use the screen-space differentials of the chosen projection to carry
+    // the bump into the posed tangent plane even on skinned or rotated meshes.
+    vec3 dpdx=dFdx(vW), dpdy=dFdy(vW);
+    vec2 dx=dFdx(plane),dy=dFdy(plane);
+    vec3 dpx=cross(dpdy,n), dpy=cross(n,dpdx);
+    vec3 du=dpx*dx.x+dpy*dy.x, dv=dpx*dx.y+dpy*dy.y;
+    float tangentScale=inversesqrt(max(1.e-20,max(dot(du,du),dot(dv,dv))))*sign(dot(dpx,dpdx));
+    vec2 brick=plane*vec2(3.52,9.4);
+    vec2 aa=max(fwidth(brick),vec2(.001));
+    if(closeup>.5){
+      base=desat(base,item*.27+actor*.13);
+      float scratches=pow(sat(runoff.r*1.47-.32),6.);
+      float steel=item*(1.-smoothstep(.08,.25,max(base.r,base.g)-min(base.g,base.b)));
+      metal=steel*.58;
+      base*=1.+age*.42;
+      base+=.085*scratches*steel;
+      rough=mix(.72,.37,steel)+.12*(scum-.5);
+      strength=.23+actor*.06;
+      ao=1.0-.18*abrasion;
+    } else {
+      // Retain the authored paint hue on trims and signage, subdue the
+      // saturated palette on large planes to leave room for coloured light.
+      base=desat(base,.36);
+      base*=vec3(1.,.994,.94);
+      if(isGround>.5){
+        float road=float(kind==1.);
+        float paving=float(kind==2.||kind==7.);
+        float lawn=float(kind==3.||kind==6.);
+        float wood=float(kind==9.);
+        float tile=1.-max(wood,max(lawn,max(paving,road)));
+        float paint=smoothstep(.47,.8,value(base));
+        vec3 stone=desat(base,.60);
+        if(road>.5) base=mix(stone*vec3(.71,.74,.79),base,paint);
+        if(paving>.5)base=stone*vec3(.89,.91,.95);
+        if(lawn>.5)base=mix(base,vec3(.29,.32,.165),.4+.5*mottle);
+        strength=1.23*road+.9*paving+1.31*lawn+.33*tile+.51*wood;
+        float wet=uClimate.z*lm.r*(road+.66*paving)*(.96-.55*paint);
+        puddle=wet*smoothstep(.45,.57,mottle-.053*coarse);
+        float polish=finish.g*(1.0-wet);
+        base*=1.+age*(.64+strength*.58)-crack*(paving+road+.24*tile)*.83;
+        base*=1.-wet*.22-puddle*.22;
+        base=mix(base,base*.62+vec3(.054,.041,.021),abrasion*.48);
+        rough=mix(.87,.39,polish)-.13*wet;
+        rough=mix(rough,.22,puddle)+.22*(patina.a-.5);
+        strength*=1.-.83*puddle;
+        ao=1.-.22*finish.r;
+      }else if(uCeil>.5){
+        base=desat(base,.55)*(.87+age*.55);
+        base=mix(base,base*vec3(.56,.48,.36),smoothstep(.64,.73,scum*.37+mottle*.63));
+        strength=.4;
+      }else{
+        float panel=float(tag==1.||tag==2.||tag==3.);
+        float wall=max(panel,float(tag==5.||tag==6.));
+        base*=1.+age*(.41+wall*.56)-spill*(.04+.17*wall)-wall*crack*.6;
+        base=mix(base,vec3(.27,.25,.206)+grit.b*.1,worn*(.12+wall*.69));
+        ao*=1.0-min(.55,dust*.39);
+        if(tag==1.) {
+          base=desat(base,.39);
+          base*=vec3(1.045,1.046,1.028);
+          float chips=smoothstep(.445,.505,(1.0-mottle)*scum+dust*.19);
+          base=mix(base,vec3(.34,.29,.22)*(.65+grit.b*.65),chips*.72);
+          ao*=1.-.31*chips;
+          strength=.57+chips*.45;
+        }
+        if(tag==2.){
+          brick.x+=mod(floor(brick.y),2.)*.5;
+          vec2 mortar=fract(brick)-.5;
+          vec2 dist=(.5-abs(mortar))/vec2(.017,.048)+(grit.rg-.5)*.6;
+          vec2 blur=aa/vec2(.017,.048);
+          vec2 joint=1.-smoothstep(1.-blur,1.+blur,dist);
+          float visible=1.-smoothstep(.42,2.,aa.y);
+          float seam=max(joint.x,joint.y)*visible;
+          float variation=hash21(floor(brick));
+          base=mix(base,vec3(.52,.352,.27),.22);
+          base*=1.+(.38*variation-.19)*visible;
+          base=mix(base,vec3(.36,.344,.301)*(.71+grit.b*.44),seam);
+          slope-=sign(mortar)*joint*.42*visible;
+          rough=.87;
+          strength=.96;
+          ao*=1.-.25*seam;
+        }
+        if(tag==5.||tag==6.){
+          base*=.85+age*.67-patina.b*.43;
+          strength=1.78;
+        }
+      }
+    }
+    n=normalize(n+(du*slope.x+dv*slope.y)*tangentScale*strength);
+    rough=clamp(rough,.18,.98);
+    base=pow(clamp(base,.018,1.),vec3(2.2));
+  `;
+export function surfaceShader(
+  mates: number,
+  uv: boolean,
+  equipment = false,
+  inst = false,
+  actor = false,
+  decal = false,
+) {
+  return /* glsl */ `
+  varying vec3 vN;
+  varying vec3 vW;
+  varying vec3 vBind;
+  varying vec3 vBindNormal;
+  varying vec3 vC;
+  varying float vSurface;
+  ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''}
+  ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'}
+  uniform vec3 uSunDir;
+  uniform vec3 uTorchPos;
+  uniform vec3 uTorchDir;
+  uniform float uTorchOn;
+  uniform float uTorchUse;
+  uniform float uTorchK;
+  uniform vec4 uMateTorch[${mates}];
+  uniform vec3 uMateDir[${mates}];
+  uniform int uMateCount;
+  uniform vec3 uAmbLo;
+  uniform vec3 uAmbHi;
+  uniform vec3 uSunCol;
+  uniform vec3 uGrade;
+  uniform vec3 uLampWarm;
+  uniform vec3 uLampCool;
+  uniform sampler2D uLightMap;
+  uniform vec2 uLightScale;
+  uniform vec3 uLightLv;
+  uniform float uCeil;
+  uniform sampler2D uWeather;
+  uniform sampler2D uAggregate;
+  uniform sampler2D uSurfaceMap;
+  uniform sampler2D uFixtures;
+  uniform vec4 uShade;
+  uniform vec2 uShadeY;
+  uniform float uShadeIn;
+  uniform float uShadeK;
+  ${fogSource}
+  ${brdf}
+  void main(void) {
+    const float actor=${actor ? '1.0' : '0.0'};
+    float item=${equipment ? '1.0' : '1.0-uTorchUse'};
+    vec3 n=normalize(vN);
+    vec4 paint=${uv ? 'texture2D(uTex,vUv)' : 'vec4(1.)'};
+    vec3 base=vC*${inst ? 'vTint' : 'uTint'}*paint.rgb;
+    vec3 eye=normalize(view_position-vW);
+    float isGround=${uv ? 'step(.93,n.y)*(1.0-uCeil)' : '0.0'};
+    vec3 samplePos=mix(uTorchPos,vW,uTorchUse);
+    float lv=clamp(floor((samplePos.y+n.y*.1+.01)/uLightLv.y),0.,uLightLv.x-1.);
+    vec2 lp=(samplePos.xz+n.xz*.31)*uLightScale;
+    lp.x=clamp(lp.x,uLightLv.z,1./uLightLv.x-uLightLv.z)+lv/uLightLv.x;
+    vec4 lightMap=texture2D(uLightMap,lp);
+    vec3 lm=lightMap.rgb;
+    float ly=samplePos.y-(lv-(1.-lightMap.a)*3.)*uLightLv.y;
+    vec2 finish=texture2D(uSurfaceMap,lp).rg;
+    vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
+    float kind=fixtures.a;
+    ${wear}
+
+    vec3 specular=mix(vec3(.04),base,metal);
+    vec3 albedo=base*(1.-metal);
+    float day=uClimate.x;
+    float shadeArea=step(uShade.x,samplePos.x)*step(uShade.y,samplePos.z)*step(samplePos.x,uShade.z)*step(samplePos.z,uShade.w);
+    shadeArea*=step(uShadeY.x,samplePos.y)*step(samplePos.y,uShadeY.y)*mix(1.,1.-smoothstep(.15,.45,lm.r),uShadeIn);
+    float shade=mix(1.,uShadeK*uShadeK,shadeArea);
+
+    // Sky irradiance and local bounce in the shaded volume. Light map R
+    // distinguishes direct sky access from interiors, including overpasses.
+    vec3 bounce=mix(uAmbLo,uAmbHi,n.y*.5+.5);
+    float contact=smoothstep(.06,.93,finish.r)*(1.-smoothstep(.03,1.72,ly));
+    float outdoors=mix(.225+.29*day,1.,lm.r);
+    vec3 ambient=bounce*outdoors*(1.-.44*contact);
+    vec3 sun=uSunCol*mix(.028,1.,lm.r)*(1.-.82*contact);
+    vec3 keyDir=uSunDir;
+    if(uTorchUse<.5)keyDir=normalize(vec3(-.53,.83,-.37));
+    vec3 c=albedo*ambient*ao+directLight(n,eye,keyDir,albedo,specular,rough)*sun;
+    // Evaluate a soft area around the brightest visible fixture with its
+    // true incident direction. Less dominant sources contribute diffuse fill.
+    vec2 offset=(fixtures.rg-128.)*.125+(.5-fract(lp*vec2(textureSize(uLightMap,0))))*.5;
+    vec3 toLamp=vec3(offset.x,3.89-ly,offset.y);
+    vec3 l=normalize(toLamp);
+    float local=step(1.,fixtures.b);
+    float lampFalloff=1.-smoothstep(3.6,6.3,ly);
+    vec3 warm=uLampWarm*lm.g*lampFalloff, cool=uLampCool*lm.b;
+    vec3 glow=warm+cool;
+    vec3 lamp=(warm*lm.g+cool*lm.b)*(.8+1.15*sat(ly*.32));
+    vec3 scatter=(glow*.24+lamp*.13)*albedo*ao;
+    vec3 source=directLight(n,eye,l,albedo,specular,max(.31,rough));
+    c+=scatter+source*local*lamp*(1.-contact*.77);
+    c+=uCeil*albedo*(.035+cool*.34+lamp*.21);
+    if(uTorchUse<.5)c+=albedo*(.052+.12*max(n.y,0.));
+
+    // Specular sky proxy and local light field for offscreen rays.
+    float nv=sat(dot(n,eye));
+    vec3 r=reflect(-eye,n);
+    vec3 env=mix(uAmbLo,uAmbHi*1.6,smoothstep(-.36,.62,r.y))*outdoors;
+    vec3 f=fresnel(specular,nv)*sqr(1.-.74*rough);
+    c+=env*f*ao*(1.-.55*contact);
+    if(isGround>.5){
+      vec2 ray=lp+r.xz*(3.8/max(.11,r.y))*uLightScale;
+      vec2 lo=vec2(lv/uLightLv.x+uLightLv.z,0.);
+      vec2 hi=vec2((lv+1.)/uLightLv.x-uLightLv.z,1.);
+      vec2 lights=textureLod(uLightMap,clamp(ray,lo,hi),0.).gb;
+      lights=pow(lights,vec2(5.))*smoothstep(vec2(.016),vec2(.19),lm.gb);
+      c+=(uLampWarm*lights.x+uLampCool*lights.y)*f*(.92+puddle*1.23);
+    }
+    c*=shade;
+    // Shared player and network beam falloff. Preserve colour and shape cues
+    // on very dark clothing without lifting unlit parts of the room.
+    vec3 torch=vec3(0.);
+    if(uTorchUse>.5){
+      if(uTorchOn>.5){
+        vec3 delta=vW-uTorchPos;
+        torch+=flashlight(uTorchPos,uTorchDir,delta)*directLight(n,eye,normalize(-delta),albedo,specular,max(.46,rough));
+      }
+      for(int i=0;i<${mates};i++){
+        if(i>=uMateCount)break;
+        vec3 delta=vW-uMateTorch[i].xyz;
+        torch+=flashlight(uMateTorch[i].xyz,uMateDir[i],delta)*directLight(n,eye,normalize(-delta),albedo,specular,max(.46,rough));
+      }
+    }
+    c+=torch*vec3(.98,.97,.86)*mix(uTorchK,max(uTorchK,.9),shadeArea);
+    c=printFilm(c*uGrade);
+    gl_FragColor = vec4(fogged(c, vW), ${decal ? 'paint.a' : '1.0'});
+  }`;
+}
