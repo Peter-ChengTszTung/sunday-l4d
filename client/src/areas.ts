@@ -850,7 +850,8 @@ export interface Buildings {
 }
 
 /** Building walls near a label take a facade: `rect` is in tiles from the label's own tile (x0, z0, x1, z1), on its storey and up. */
-interface FacadeRule {
+export interface FacadeRule {
+  coachwork?: boolean;
   ch: string;
   re: RegExp;
   rect: [number, number, number, number];
@@ -878,27 +879,13 @@ interface FacadeRule {
 export const BOX_PAINT = [
   0xb5523b, 0x2f8f8a, 0x8a3a32, 0x3f6f8a, 0xc98a3a, 0x2a6a66, 0xa84a5a, 0x5a6478,
 ];
-const FACADE_RULES: FacadeRule[] = [
-  {
-    ch: 'ch6b',
-    re: /^CLOUD MONORAIL$/,
-    rect: [-5, -3, 5, 3],
-    lv: 2,
-    color: 0x217575,
-    plain: true,
-    blank: true,
-    shell: 'saloon',
-    front: '+x',
-    text: 'CLOUD MONORAIL',
-    route: '13',
-  },
+export const FACADE_RULES: readonly FacadeRule[] = [
   { ch: 'ch1', re: /^CITY HALL$/, rect: [-21, 11, 21, 17], color: 0xd8cfe0, plain: true },
   // Hospital Shuttle No. 4: the 15 x 5 block south of its label, in the shuttle's cream-mint (teal is its stripe only).
   {
     ch: 'ch1',
     re: /^SHUTTLE No\. 4$/,
     rect: [-7, 2, 7, 6],
-    route: '4',
     color: 0xdff3ea,
     color2: 0x3fb8a8,
     plain: true,
@@ -1147,8 +1134,19 @@ const ROOF_COLORS = [0x8a5a6a, 0x6a7a9a, 0x9a6a4a],
 const HOUSE_MAX = 13,
   HOUSE_MIN_SIDE = 9;
 
-const buildingMemo = new WeakMap<Uint8Array, Buildings>();
-export function buildings(def: ChapterDef, G: Grid): Buildings {
+// A survey owns its rules and its cache. Developer checks can query
+// both presentations on the same closed grid without leaking a facade.
+export function surveyBuildings(rules: readonly FacadeRule[]) {
+  const memo = new WeakMap<Uint8Array, Buildings>();
+  return (def: ChapterDef, grid: Grid) => survey(def, grid, rules, memo);
+}
+export const buildings = surveyBuildings(FACADE_RULES);
+function survey(
+  def: ChapterDef,
+  G: Grid,
+  rules: readonly FacadeRule[],
+  buildingMemo: WeakMap<Uint8Array, Buildings>,
+): Buildings {
   let out = buildingMemo.get(G.wall);
   if (out) return out;
   const { W, H } = def,
@@ -1223,7 +1221,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
       }
     }
   }
-  for (const rule of FACADE_RULES) {
+  for (const rule of rules) {
     if (rule.ch !== def.id) continue;
     for (const l of def.labels) {
       if (!rule.re.test(l.text)) continue;
@@ -1234,7 +1232,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
         fac: Facade = {
           color: rule.color,
           logs: rule.logs,
-          coachwork: rule.shell === 'bus' || rule.shell === 'saloon',
+          coachwork: rule.coachwork,
           plain: rule.plain,
           blank: rule.blank,
           boxes: rule.boxes,

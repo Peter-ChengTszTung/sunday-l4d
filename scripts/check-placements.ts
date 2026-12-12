@@ -13,10 +13,19 @@ import type { Model } from '../client/src/realism/stock';
 await import('./headless');
 const { testObstacles } = await import('./realism-obstacles');
 const { Stock } = await import('../client/src/realism/stock');
-const { areaMap, AREA_STYLES, buildings, wallCaps } = await import('../client/src/areas');
+const { buildings } = await import('../client/src/realism/buildings');
+const {
+  buildings: classicBuildings,
+  areaMap,
+  AREA_STYLES,
+  wallCaps,
+} = await import('../client/src/areas');
 const { storeysOf } = await import('../client/src/worldkit');
 const { closedStoreys } = await import('../client/src/sidedoors');
 const { placementFor } = await import('../client/src/blueprints/surfaces');
+const { looms } = await import('../client/src/blueprints/busbar');
+const feeds = new Map(looms.map((b) => ['form/' + b.id, b.parts[0].size]));
+let feederRuns = 0;
 const { setPiece } = await import('../client/src/blueprints/collection');
 const { boatDraft } = await import('../client/src/blueprints/keels');
 const { WATER_Y } = await import('../client/src/realism/foreshore');
@@ -68,11 +77,12 @@ function address(id: string, p: Prop) {
 }
 class Measure extends Stock {
   floor = 0;
-  items: { model: string; box: number[]; lane: number[]; near: boolean }[] = [];
+  items: { model: string; transform: Mat4; box: number[]; lane: number[]; near: boolean }[] = [];
   override place(model: Model, t: Mat4) {
     for (const near of [true, false])
       this.items.push({
         model: model.key,
+        transform: t,
         box: envelope(model, t, near),
         lane: envelope(
           model,
@@ -106,6 +116,21 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
   const closed = closedStoreys({ def, S, W }).S;
   const styles = areaMap(def, closed),
     built = buildings(def, closed);
+  // Query both layers using the same wall grid. Neither memo should
+  // be able to insert the enhanced transit shell in the other survey.
+  if (def.id === 'ch1' || def.id === 'ch6b') {
+    const classic = classicBuildings(def, closed);
+    assert.equal(buildings(def, closed), built);
+    assert.equal(classicBuildings(def, closed), classic);
+    assert.notEqual(classic, built);
+    assert(!classic.facades.some((f) => f.coachwork));
+    assert(!classic.shells.some((s) => s.kind === 'saloon'));
+    if (def.id === 'ch6b') assert.equal(built.shells.filter((s) => s.kind === 'saloon').length, 1);
+    else {
+      assert.equal(classic.shells.find((s) => s.kind === 'bus')?.route, undefined);
+      assert.equal(built.shells.find((s) => s.kind === 'bus')?.route, '4');
+    }
+  }
   const rails = railPlan(def);
   const floorOf = (x: number, z: number, lv = 0) =>
     x < 0 || z < 0 || x >= W || z >= H ? F.NONE : def.floor[lv * WH + z * W + x];
@@ -171,7 +196,43 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
           const over = max(l - x0, x1 - r, t - z0, z1 - b);
           if (near) data.count++;
           const [ax, , az, bx, , bz] = e.lane;
-          const into = max(l - ax, bx - r, t - az, bz - b);
+          const run = feeds.get(k);
+          // A power lead is floor dressing between a switch and its motor.
+          // Validate its own declared span and the supporting tiles instead
+          // of treating it as a leg of the switch's collision footprint.
+          const X = (l + r) / 2,
+            Z = (t + b) / 2;
+          const into = run
+            ? max(
+                X - run[0] / 2 - ax,
+                bx - X - run[0] / 2,
+                Z - run[2] / 2 - az,
+                bz - Z - run[2] / 2,
+              )
+            : max(l - ax, bx - r, t - az, bz - b);
+          if (run) {
+            assert.equal(def.id, 'ch6b');
+            assert.equal(p.type, 'lever');
+            assert(
+              h - y0 <= run[1] + 0.0001 && run[1] < 0.14 && abs(y - y0) < 0.001,
+              id + ' cable above grade',
+            );
+            const points = source.get(k + Number(near))!.pos,
+              m = e.transform.data;
+            for (let j = 0; j < points.length; j += 3) {
+              const x = points[j],
+                y = points[j + 1],
+                z = points[j + 2];
+              const tx = Math.floor((m[0] * x + m[4] * y + m[8] * z + m[12]) / TILE);
+              const tz = Math.floor((m[2] * x + m[6] * y + m[10] * z + m[14]) / TILE);
+              const n = ((p.lv ?? 0) * H + tz) * W + tx;
+              assert(
+                floorOf(tx, tz, p.lv) !== F.NONE && !def.ramp[n] && def.doorCell[n] === -1,
+                id + ' unsupported motor feed at ' + [tx, tz],
+              );
+            }
+            if (near) feederRuns++;
+          }
           if (into > data.intrusion) {
             data.intrusion = into;
             data.problem = id + (near ? ' near' : ' far');
@@ -261,6 +322,8 @@ if (process.argv.includes('--inspect')) {
       );
 }
 
+assert.equal(feederRuns, looms.length);
+console.log(feederRuns, 'floor cable runs checked at both detail levels');
 for (const [k, r] of worst) {
   assert(r.intrusion < 0.002, k + ' overhang ' + r.intrusion + ' at ' + r.problem);
   assert(r.floor > -0.018, k + ' below floor by ' + -r.floor);

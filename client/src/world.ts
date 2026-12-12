@@ -1,3 +1,4 @@
+import { buildings } from './realism/buildings';
 import { wagon } from './blueprints/well';
 import { playhouses, facades, valance, fronts, hood, rim } from './blueprints/proscenium';
 import { playbill } from './realism/playbill';
@@ -90,7 +91,7 @@ import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats, type ObserveDetail } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
-import { AREA_STYLES, areaMap, wallCaps, ceilingUnder, buildings } from './areas';
+import { AREA_STYLES, areaMap, wallCaps, ceilingUnder } from './areas';
 
 const T = TILE;
 /** `c` with every channel scaled by `k` (clamped). */

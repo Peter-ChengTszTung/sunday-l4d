@@ -5691,6 +5691,12 @@ export function buildWorld(L: Level): World {
   beacon.setLocalScale(0.16, 0.16, 0.16);
   beacon.enabled = false;
   let activeObj = -1;
+  // The boarding lever is part of the wheel machine. Keep the shared
+  // interaction live without drawing a second handle or a quest beacon.
+  let boarding = -1;
+  function drawPickup(p: PickupView) {
+    return p.shown && !p.taken && p.def.id !== boarding;
+  }
   let shownStep = -1;
 
   const atmo = buildAtmosphere(ctx, glowSpots, { fog: fogSources, blinks }); // light map, sky, skyline, glows, weather
@@ -5746,7 +5752,7 @@ export function buildWorld(L: Level): World {
       if (p) {
         if (p.taken !== taken) basesDirty = true;
         p.taken = taken;
-        p.group.enabled = p.shown && !taken;
+        p.group.enabled = drawPickup(p);
       }
     },
     get step() {
@@ -5755,10 +5761,11 @@ export function buildWorld(L: Level): World {
     setStep(step) {
       shownStep = step;
       const s = def.steps[step];
-      activeObj = consoleId(s);
+      boarding = s?.kind === 'ride' ? consoleId(s) : -1;
+      activeObj = s?.kind === 'use' ? consoleId(s) : -1;
       for (const p of pickups) {
         showObjectives(s, p);
-        p.group.enabled = p.shown && !p.taken;
+        p.group.enabled = drawPickup(p);
       }
       basesDirty = true;
       const o = pickups[activeObj];
@@ -5808,8 +5815,7 @@ export function buildWorld(L: Level): World {
       const far = theme.fogFar + 12;
       for (const p of pickups) {
         p.group.enabled =
-          p.shown &&
-          !p.taken &&
+          drawPickup(p) &&
           (p.def.kind === 'obj' ||
             (Math.abs(p.def.x - camX) < far && Math.abs(p.def.z - camZ) < far));
         if (!p.group.enabled) continue;

@@ -1,3 +1,4 @@
+import { buildings } from './realism/buildings';
 import { servicePlan } from './dressing/service-plan';
 import { supplyRuns } from './dressing/refuge';
 import { counters } from './dressing/counters';
@@ -43,7 +44,6 @@ import {
   areaMap,
   wallCaps,
   ceilingUnder,
-  buildings,
   BOX_PAINT,
   type CeilKind,
   type Roof,

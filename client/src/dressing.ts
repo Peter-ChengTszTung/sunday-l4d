@@ -1,3 +1,4 @@
+import { buildings } from './realism/buildings';
 import { venues } from './realism/venues';
 import { tailors } from './blueprints/dummies';
 import { shopping } from './blueprints/shopfloor';
@@ -39,7 +40,7 @@ import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
-import { wallCaps, ceilingUnder, buildings } from './areas';
+import { wallCaps, ceilingUnder } from './areas';
 import { dressAreaStyleZones } from './dressing/index';
 
 const T = TILE,

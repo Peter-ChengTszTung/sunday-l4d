@@ -1049,3 +1049,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The final boarding view of Bertha (asphalt0 ch3-25) was nearly black. Compared eleven views in bertha0, bertha1 and bertha2. Replaced the old unlit steps and solid discs with a low-walled wagon, protected deck lights, wet scuffed paint, timber, cleats and wheel trucks. Staggered the lamps and softened the first very uniform amber pools. Checked bertha3 with the beam on. 59.7–60.3 fps in three short 1152×648 runs.
 - Kept the original well, safe area, boarding trigger and clearance. Added the timber finish to footsteps and contact feedback on those 22 safe tiles, leaving the cab in steel. All 3,778 safe cells, 569 source audio takes and 866 model builds checked. The first odd-sided wheel missed the floor by 1.009 mm. Both detail levels now put a tread vertex directly on the floor.
 
+
+## 21:12 UTC · Classic facade isolation and the original boarding lever
+
+- The first all-map Classic culling audit detected ch6b falling back to live sweeps. A shared facade rule had changed the station and the ch1 shuttle number. Each presentation now owns its facade rules and a separate weak memo, even if queried against the same wall data. No change to shared map data, the original eight Classic visibility tables or the enhanced models.
+- The first 55-view comparison against c2d169c revealed one gameplay-driven change of 1,026 pixels at ch6b-10. Kept the usable ride target shared with Realistic while restoring Classic's single static lever without a blinking duplicate. Second comparison `isolate2` at 1440×810 across ch1 and ch6b had 51 identical PNGs and only 52 pixels in total with at most 1/255 difference on the other four.
+- Classic culling passed on all eight original tables, 1,200 eyes, 41,908,035 rays and zero visible misses. TypeScript, horde and placement checks passed. The placement audit now tests the declared span of each of four floor cable runs and verifies both mesh variants over floor tiles outside ramps and doorways. All 4,251 placements checked.
+
