@@ -265,45 +265,6 @@ export function drawPropLook(
       }
       return true;
     }
-    // A vehicle's ignition panel on a post: a key in its switch (with a red fob), a green start button, a gauge.
-    case 'ignition': {
-      if (p.type !== 'terminal') return false;
-      const c = col ?? 0x6f7f9a,
-        // The panel leans its top toward the reader, as the terminal's screen does (players are short).
-        F = trs(0, 1.42, -0.02, -0.3, 0, 0),
-        on = (m: pc.Mat4) => at(F.clone().mul(m));
-      B(0x3a3554, 0, 0.06, 0, 0.8, 0.12, 0.66, 'box');
-      B(c, 0, 0.62, 0.05, 0.34, 1.0, 0.3, 'box', 0.025);
-      b.add(cyl, DK, at(trs(0.1, 0.55, 0.23, 0, 0, 0, 0.035, 0.9, 0.035)), 'none');
-      b.add(cube, c, on(trs(0, 0, 0, 0, 0, 0, 1.05, 0.72, 0.26)), 'box', 0.03);
-      b.add(cube, tone(c, 0.7), on(trs(0, 0.38, -0.05, 0, 0, 0, 1.11, 0.06, 0.4)), 'box', 0.02);
-      b.add(cube, DK, on(trs(0, 0.04, -0.135, 0, 0, 0, 0.93, 0.5, 0.02)), 'none');
-      b.add(cube, 0xffd43b, on(trs(0, -0.29, -0.135, 0, 0, 0, 0.97, 0.1, 0.02)), 'none');
-      for (let i = -3; i <= 3; i++)
-        b.add(cube, DK, on(trs(i * 0.14, -0.29, -0.14, 0, 0, 0.6, 0.05, 0.13, 0.02)), 'none');
-      // Key switch, the key in it turned a little, its fob hanging.
-      disc(F, 0xc9c6d6, -0.3, 0.07, -0.16, 0.13, 0.05, 'smooth');
-      disc(F, 0x54506e, -0.3, 0.07, -0.19, 0.07, 0.03);
-      b.add(cube, 0xffd43b, on(trs(-0.3, 0.07, -0.26, 0, 0, 0.5, 0.035, 0.14, 0.11)), 'box', 0.012);
-      b.add(cube, DK, on(trs(-0.275, -0.01, -0.3, 0, 0, 0, 0.012, 0.08, 0.012)), 'none');
-      b.add(
-        cube,
-        0xff6b6b,
-        on(trs(-0.27, -0.1, -0.3, 0, 0, 0.12, 0.08, 0.14, 0.025)),
-        'box',
-        0.012,
-      );
-      // Start button in its guard ring.
-      disc(F, 0xc9c6d6, 0.02, 0.07, -0.155, 0.125, 0.04, 'smooth');
-      disc(F, 0x51cf66, 0.02, 0.07, -0.19, 0.095, 0.08, 'smooth');
-      // Gauge: bezel, face, a needle.
-      disc(F, 0xc9c6d6, 0.32, 0.08, -0.155, 0.15, 0.04, 'smooth');
-      disc(F, 0xfff6e0, 0.32, 0.08, -0.18, 0.125, 0.02);
-      b.add(cube, 0xff4d5e, on(trs(0.35, 0.1, -0.195, 0, 0, -0.8, 0.022, 0.12, 0.012)), 'none');
-      for (const x of [-0.3, 0.02, 0.32])
-        b.add(cube, CREAM, on(trs(x, -0.16, -0.15, 0, 0, 0, 0.2, 0.05, 0.012)), 'none');
-      return true;
-    }
     // A playground swing: one bay per prop (two A-frames, the top rail, a seat on two chains, all inside the tile),
     // and the rail carried on across the gap to the next swing prop in line, so a row of them is one swing set.
     case 'swing': {
@@ -479,87 +440,6 @@ export function drawPropLook(
             }
           }
       sub = null;
-      return true;
-    }
-    // A signal box's lever frame: a long cast-iron frame, a slotted plate along its top, a row of tall painted
-    // levers through the slots (most standing back in the frame, a few pulled over toward the signalman), the block
-    // shelf behind them and a brass maker's plate on the front. The frame stands to the counter's height; the
-    // levers rise above it (thin, so see-through: as a beacon's pole).
-    case 'leverframe': {
-      if (p.type !== 'counter' && p.type !== 'shelf') return false;
-      faceOut();
-      const c = col ?? 0x8a8a99,
-        iron = tone(c, 0.62),
-        X = len - 0.3,
-        Z = Math.min(wid * 0.8, 1.6),
-        zf = -(Z - 0.2) / 2, // the frame's front face
-        zs = Z / 2 - 0.2; // the shelf's centre line
-      B(0x3a3554, 0, 0.05, 0, X, 0.1, Z, 'box');
-      B(iron, 0, 0.4, 0, X - 0.1, 0.6, Z - 0.2, 'box', 0.03); // 0.10 .. 0.70
-      B(c, 0, 0.74, -0.06, X, 0.08, Z - 0.3, 'box', 0.02); // the quadrant plate, 0.70 .. 0.78
-      B(tone(c, 0.82), 0, 0.96, zs, X, 0.36, 0.34, 'box', 0.025); // the block shelf, 0.78 .. 1.14
-      // (On a 'shelf', the box's track diagram stands on the block shelf, to the shelf's height.)
-      if (p.type === 'shelf') {
-        B(iron, 0, 1.69, zs + 0.04, X, 1.12, 0.2, 'box', 0.025); // 1.13 .. 2.25
-        B(DK, 0, 1.69, zs - 0.065, X - 0.3, 0.86, 0.012);
-        B(CREAM, 0, 1.74, zs - 0.073, X - 0.7, 0.04, 0.01);
-        B(CREAM, 0, 1.56, zs - 0.073, X * 0.5, 0.04, 0.01);
-      }
-      // Standards (the castings the frame stands on), and a sunk panel in each bay between them.
-      const bays = Math.max(1, Math.round(X / 1.9)),
-        bw = (X - 0.1) / bays;
-      for (let i = 0; i <= bays; i++)
-        B(c, -(X - 0.1) / 2 + i * bw, 0.4, zf - 0.02, 0.16, 0.62, 0.06, 'box', 0.015);
-      for (let i = 0; i < bays; i++)
-        B(DK, -(X - 0.1) / 2 + (i + 0.5) * bw, 0.4, zf - 0.004, bw - 0.36, 0.36, 0.012);
-      // The maker's plate, mid-frame: brass, a dark border line and two lines of lettering.
-      const px = bays % 2 ? 0 : bw / 2,
-        pw = Math.min(1.3, bw - 0.5);
-      B(BRASS, px, 0.4, zf - 0.02, pw, 0.3, 0.03, 'box', 0.012);
-      B(tone(BRASS, 0.55), px, 0.45, zf - 0.038, pw * 0.7, 0.05, 0.01);
-      B(tone(BRASS, 0.55), px, 0.34, zf - 0.038, pw * 0.45, 0.035, 0.01);
-      // Instruments along the shelf's face: a brass description plate over every few levers, a dial between.
-      const ni = Math.max(1, Math.round(X / 1.5));
-      for (let i = 0; i < ni; i++) {
-        const x = -X / 2 + (i + 0.5) * (X / ni),
-          f = zs - 0.17;
-        if (i % 2) {
-          disc(ID, BRASS, x, 0.97, f - 0.02, 0.13, 0.04, 'smooth');
-          disc(ID, CREAM, x, 0.97, f - 0.035, 0.1, 0.02);
-          b.add(
-            cube,
-            0xff4d5e,
-            at(trs(x + 0.02, 0.99, f - 0.05, 0, 0, i % 4 === 1 ? -0.7 : 0.6, 0.02, 0.1, 0.01)),
-            'none',
-          );
-        } else B(BRASS, x, 0.97, f - 0.012, 0.5, 0.16, 0.02, 'box', 0.01);
-      }
-      // The levers, each in its slot.
-      const n = Math.max(1, Math.floor((X - 0.5) / 0.44)),
-        gap = (X - 0.5) / n;
-      for (let i = 0; i < n; i++) {
-        const x = -(X - 0.5) / 2 + (i + 0.5) * gap,
-          k = hash2(p.x * 11 + i * 5, p.z * 3 + i * 7),
-          pulled = k < 0.24,
-          lc = LEVERS[i % LEVERS.length],
-          // (From its pivot inside the frame, up through the slot.)
-          a: V3 = [x, 0.66, -0.1],
-          t: V3 = pulled ? [x, 1.46, -0.52] : [x, 1.56, 0.1],
-          m = (u: number): V3 => [x, a[1] + (t[1] - a[1]) * u, a[2] + (t[2] - a[2]) * u];
-        B(DK, x, 0.783, -0.16, 0.07, 0.012, 0.6);
-        bar(lc, a, m(0.74), 0.06, 'box', 0.012);
-        rod(0xc9c6d6, m(0.74), t, 0.028, 'smooth', 0.01);
-        // The catch handle beside the grip, and the lever's number plate.
-        const g = m(0.93);
-        rod(0x54506e, m(0.7), [g[0], g[1], g[2] - 0.07], 0.014);
-        const q = m(0.4);
-        b.add(
-          cube,
-          BRASS,
-          at(trs(q[0], q[1], q[2] - 0.04, pulled ? -0.48 : 0.22, 0, 0, 0.1, 0.1, 0.014)),
-          'none',
-        );
-      }
       return true;
     }
     // Rooftop air-conditioning plant: a grey-blue housing on a skid, a big fan in a round shroud on top under its
@@ -1613,36 +1493,6 @@ export function drawPropLook(
       for (const s of [-1, 1]) B(DK, 0, 0.55, s * (l / 2), 0.3, 0.18, 0.1);
       return true;
     }
-    // A ship's bell: a brass bell hung mouth down in a small timber gallows on the beacon's own plinth (PROP_TOP), a
-    // clapper and a knotted rope under it, a "do not ring" tag on one post. It faces `rot` (0 = +z).
-    case 'shipbell': {
-      if (p.type !== 'beacon') return false;
-      yaw = p.rot ?? 0;
-      const TIMBER = 0x8a5a3c;
-      B(col ?? 0x3f6f8a, 0, 0.3, 0, 1.2, 0.6, 1.2, 'box', 0.03);
-      for (const s of [-1, 1]) {
-        B(TIMBER, s * 0.45, 1.25, 0, 0.1, 1.3, 0.1, 'box', 0.015);
-        bar(TIMBER, [s * 0.45, 1.5, 0], [s * 0.14, 1.84, 0], 0.07);
-      }
-      B(TIMBER, 0, 1.88, 0, 1.14, 0.1, 0.12, 'box', 0.015);
-      rod(BRASS, [0, 1.84, 0], [0, 1.68, 0], 0.035);
-      b.add(bell, BRASS, at(span(bell, [0, 1.7, 0], [0, 1.2, 0], 0.25)), 'smooth', 0.02);
-      E(BRASS, 0, 1.7, 0, 0.11, 0.07, 0.11, 'none');
-      C(0xe8c56a, 0, 1.225, 0, 0.258, 0.05, 'none');
-      E(tone(BRASS, 0.7), 0, 1.14, 0, 0.07, 0.07, 0.07, 'smooth', 0.01);
-      rod(0xfff1c9, [0, 1.1, 0], [0, 0.82, 0], 0.016);
-      E(0xfff1c9, 0, 0.8, 0, 0.04, 0.045, 0.04, 'none');
-      B(0xfff6e0, -0.45, 1.3, 0.062, 0.4, 0.25, 0.02, 'box', 0.01);
-      kit?.sign(
-        'PLEASE DO NOT RING AFTER TEN',
-        at(trs(-0.45, 1.3, 0.074)),
-        0.38,
-        0.23,
-        0xe03131,
-        0xfff6e0,
-      );
-      return true;
-    }
     // A dock crane, on four pillars: each pillar with the look is a yellow leg with hazard chevrons (the pillar's own
     // block, to PROP_TOP) and a lattice above it to 9 m. The leg at the low-x, low-z corner of a rectangle of four draws
     // what joins them: portal girders, and either a machinery house with a boom raked up over the water and a hook hanging
@@ -2493,45 +2343,6 @@ export function drawPropLook(
       E(0xffffff, 0.2, 1.8, 0.02, 0.055, 0.055, 0.055, 'none');
       B(CREAM, 0.2, 0.2, -0.46, 0.18, 0.12, 0.012);
       B(0xe03131, 0.2, 0.2, -0.468, 0.1, 0.03, 0.012);
-      return true;
-    }
-    // The Morning Bell's console: a cream cabinet under a steel top, one big gold lever with a red ball on its right,
-    // a round dial, and four battery clamps (two red, two black) on its front. To the terminal's height (PROP_TOP).
-    case 'bell': {
-      if (p.type !== 'terminal') return false;
-      faceOut();
-      const c = col ?? 0xfff1c9,
-        GOLD = 0xffd43b,
-        zf = -0.45;
-      B(0x3a3554, 0, 0.05, 0, 1.26, 0.1, 0.86);
-      B(c, 0, 0.66, 0, 1.3, 1.12, 0.9, 'box');
-      B(STEEL, 0, 1.25, 0, 1.36, 0.07, 0.96, 'box', 0.02);
-      b.add(cube, c, at(trs(0, 1.56, 0.2, -0.3, 0, 0, 1.2, 0.62, 0.14)), 'box', 0.025);
-      const F = trs(0, 1.56, 0.2, -0.3, 0, 0);
-      disc(F, BRASS, -0.25, 0.02, -0.08, 0.2, 0.04, 'smooth');
-      disc(F, 0xfff6e0, -0.25, 0.02, -0.105, 0.16, 0.02);
-      b.add(
-        cube,
-        0xff4d5e,
-        at(F.clone().mul(trs(-0.22, 0.05, -0.12, 0, 0, -0.7, 0.025, 0.15, 0.012))),
-        'none',
-      );
-      b.add(
-        cube,
-        GOLD,
-        at(F.clone().mul(trs(0.25, 0.02, -0.08, 0, 0, 0, 0.5, 0.2, 0.012))),
-        'none',
-      );
-      B(DK, 0.5, 1.3, -0.1, 0.12, 0.06, 0.3);
-      bar(GOLD, [0.5, 1.3, -0.1], [0.5, 1.84, -0.34], 0.07, 'box', 0.012);
-      E(0xe03131, 0.5, 1.85, -0.35, 0.08, 0.08, 0.08, 'smooth', 0.012);
-      B(DK, 0, 0.75, zf - 0.006, 1.1, 0.4, 0.012);
-      [0xe03131, DK, 0xe03131, DK].forEach((bc, i) => {
-        const x = -0.39 + i * 0.26;
-        disc(ID, STEEL, x, 0.75, zf - 0.02, 0.1, 0.03, 'smooth');
-        disc(ID, bc === DK ? 0x54506e : bc, x, 0.75, zf - 0.04, 0.07, 0.04);
-        rod(bc === DK ? 0x54506e : bc, [x, 0.72, zf - 0.05], [x + 0.04, 0.3, zf - 0.07], 0.018);
-      });
       return true;
     }
     // A beach hut on stilts: the cabin raised half a metre on four corner posts with a cross brace, the gap under its

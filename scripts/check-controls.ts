@@ -58,7 +58,13 @@ for (let i = 0; i < chapterCount(); i++) {
     a.link = (link) => rig.attach(id, link);
     const site = [head.id, p.type, p.look ?? '', p.x, p.z, lv].join('/');
     setPiece(a);
-    if (p.type === 'lever' || p.type === 'valve' || switches.has(id))
+    if (
+      p.type === 'lever' ||
+      p.type === 'valve' ||
+      p.look === 'ignition' ||
+      p.look === 'bell' ||
+      switches.has(id)
+    )
       assert(rig.has(id), 'No moving part ' + site);
     if (!probe.handle) continue;
     assert(probe.pivot && probe.position && probe.handle.sweep && rig.has(id));
@@ -128,4 +134,4 @@ for (let i = 0; i < chapterCount(); i++) {
   for (const id of switches) assert(linked.has(id), head.id + ' missing split ' + id);
 }
 console.log({ objects, links, models: parts.size, frames, samples, margin });
-assert(objects >= 50 && links >= 39);
+assert(objects >= 61 && links >= 46);

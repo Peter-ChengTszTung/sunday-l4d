@@ -64,9 +64,11 @@ import { lines, cisterns, liquids } from './cisterns';
 import { engines, roundhouse } from './colliery';
 import { switches, switchPaint, interlocks } from './switchgear';
 import { pipelines, counters, valves, loader } from './piping';
+import { ignition, morningBell, signalBox, leverFrames, bells } from './signalbox';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    signalBox(p) ||
     pipelines(p) ||
     interlocks(p) ||
     roundhouse(p) ||
@@ -128,6 +130,10 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(bells, 0x405864, 4.284, 1.076, 0.289, 0.159),
+  ...leverFrames.map((b) => view(b, 0x475456, 4.53, 1.01, 0.416, 0.313)),
+  view(ignition.complete, 0x426c68, 3.47, 0.967, 0.329, 0.176),
+  view(morningBell.complete, 0xd4c89f, 3.627, 0.968, 0.426, 0.162),
   ...[...valves, loader, ...counters].map((m, i) =>
     view(
       m.complete,

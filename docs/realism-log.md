@@ -478,3 +478,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected switch0 / switch1, switchstage, throw1, pump0 / pump1, fuels, hydroThrow, plates-zh, power0 / vaporA, vaporSeq and runoff. In the last three lamp-on views the 90-frame samples yielded 59.74–60.00 fps and 5.77–5.99 ms GPU. Frame captures of the full throw use a stepped viewer preview. Runtime still takes states from the existing game.
 - Typecheck, translations, 704 models, 4,097 placement checks, light grids, ch3 draw order and chapter 5 progression passed. New check:controls covered 3,686 positions and 6.38 million transformed vertex samples including both levels of detail and return to rest.
 
+
+## 11:43 UTC · Interlocking rooms
+
+- Framed the shuttle and float ignition key, Morning Bell lever and stand, ship's bell, and six numbered five-lever banks. Stations are assembled in 2 m bays to fit four, eight or twelve metres. Switched the first chapter starter to the side where players approach the shuttle. No collision or objective edits.
+- Viewed box0, box1, keys1, box3 and tenders, including the back of the shuttle and contrast in two signal rooms. The shuttle shell's dashboard and glass still need a pass. Fixed a generator name clash before recapturing. Typecheck, 713 models, 61 control sweeps, 4,106 real placements passed.
+
