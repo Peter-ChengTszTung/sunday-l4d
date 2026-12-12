@@ -4,6 +4,7 @@
 import { DROOLER, FIRE, type WeaponId } from '../../shared/constants';
 import { A, AIR_LIMIT, type Suspension, type Point } from './realism/suspension';
 import { makeAerosol } from './realism/aerosol';
+import { Tracks } from './realism/tracks';
 import { Impacts } from './realism/impacts';
 import { worldGun } from './realism/gear';
 import { Forge, M } from './realism/forge';
@@ -77,6 +78,7 @@ const arcMat = drawAs(DRAW.SPARK, makeUnlit({ color: 0xfff1a8, fog: false }));
 const ARC_RING = toMesh(device, make(ring(0.78, 1, 28), 0xffd43b));
 
 export class FX extends Impacts {
+  readonly tracks = new Tracks(this.air);
   private aerosol = makeAerosol(AIR_LIMIT);
   private globs: Glob[] = [];
   private puddles: Puddle[] = [];
@@ -123,6 +125,7 @@ export class FX extends Impacts {
   /** Remove every glob, puddle, fire and rattle (chapter reset). */
   clearGoo(): void {
     this.clear();
+    this.tracks.reset();
     this.globs.length = 0;
     this.puddles.length = 0;
 
@@ -375,6 +378,7 @@ export class FX extends Impacts {
   }
 
   update(dt: number, camRot: pc.Quat, eye: P3): void {
+    this.tracks.update(dt);
     this.updateGoo(dt);
     this.updateFire(dt);
     this.aerosol.upload(this.air.frame(dt, eye, this.aerosol.data));

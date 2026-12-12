@@ -1,3 +1,4 @@
+import { timberWalk } from './realism/deck';
 import { canopies } from './realism/canopy';
 import { venues } from './realism/venues';
 import { auditorium, carpet } from './realism/picturehouse';
@@ -249,10 +250,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
           for (let i = 0; i < LM; i++) {
             const k = (z * LM + j) * w + x * LM + i;
             sky[k] = v;
-            const deck =
-              f === F.SIDEWALK &&
-              (def.id === 'ch6a' ||
-                (def.id === 'ch6b' && lv === 1 && def.floor[z * W + x] === F.WATER));
+            const deck = timberWalk(def, lv, z * W + x, f);
             directions[((z * LM + j) * w * levels + lv * w + x * LM + i) * 4 + 3] = deck
               ? F.WOOD
               : auditorium(def.id, lv, x, z)

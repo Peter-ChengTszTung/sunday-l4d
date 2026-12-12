@@ -23,6 +23,7 @@ export const A = {
   WAVE: 16,
   EMBER: 17,
   SHATTER: 18,
+  TREAD: 19,
 } as const;
 export type Effect = (typeof A)[keyof typeof A];
 
@@ -35,8 +36,10 @@ const { abs, max, min, sin, cos, sqrt, exp } = Math;
 const TAU = Math.PI * 2;
 const transient = 512,
   marks = 128,
+  prints = 64,
+  trackStart = transient + marks,
   continuous = 282;
-export const AIR_LIMIT = transient + marks + continuous;
+export const AIR_LIMIT = trackStart + prints + continuous;
 const byDepth = (a: Parcel, b: Parcel) => b.order - a.order;
 class Parcel {
   kind: Effect = A.SMOKE;
@@ -153,7 +156,16 @@ class Parcel {
     const t = this.time;
     const u = this.life > 0 ? min(1, t / this.life) : 0;
     const cloud = this.kind <= A.DETONATION;
-    const fade = this.kind >= A.ACID ? 0.12 : cloud ? 0.78 : this.kind === A.TRACE ? 1 : 0.51;
+    const fade =
+      this.kind === A.TREAD
+        ? 0.57
+        : this.kind >= A.ACID
+          ? 0.12
+          : cloud
+            ? 0.78
+            : this.kind === A.TRACE
+              ? 1
+              : 0.51;
     const a = this.alpha * min(1, (1 - u) / fade);
     const r = this.size * (1 + this.growth * (cloud ? 1 - (1 - u) ** 3 : u));
     data[off] = r;
@@ -188,7 +200,9 @@ export class Suspension {
   private draw: Parcel[] = [];
   private next = 0;
   private mark = transient;
-  private steady = transient + marks;
+  private steady = trackStart + prints;
+  private sole = 0;
+  private tracks = 0;
   private rand = seedStream(0xda14a3);
   private pressure = 0;
   private spawned = 0;
@@ -199,7 +213,8 @@ export class Suspension {
   reset() {
     this.light.reset();
     for (const p of this.pools) p.life = 0;
-    this.steady = transient + marks;
+    this.steady = trackStart + prints;
+    this.sole = this.tracks = 0;
     this.next = this.pressure = this.active = this.spawned = this.activeMarks = 0;
     this.mark = transient;
     this.draw.length = 0;
@@ -208,6 +223,7 @@ export class Suspension {
     return {
       sprites: this.active,
       marks: this.activeMarks,
+      tracks: this.tracks,
       lights: this.light.count,
       created: this.spawned,
       recycled: this.pressure,
@@ -265,6 +281,25 @@ export class Suspension {
     if (this.mark === transient + marks) this.mark = transient;
     return p.begin(kind, x, y, z, r, c, alpha, life, this.rand() * 193).motion(nx, ny, nz);
   }
+  /** Separate fixed ring so a running horde cannot evict combat marks. */
+  impression(
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    colour: number,
+    opacity: number,
+    life: number,
+    yaw: number,
+    side: number,
+    seed: number,
+  ) {
+    const p = this.pools[trackStart + this.sole];
+    this.sole = (this.sole + 1) % prints;
+    p.begin(A.TREAD, x, y, z, size, colour, opacity, life, seed).motion(0, 1, 0).swell(0, 0, 1.883);
+    p.heat = side;
+    p.angle = yaw;
+  }
   private patch(
     kind: Effect,
     x: number,
@@ -285,7 +320,7 @@ export class Suspension {
   frame(dt: number, eye: Point, out: Float32Array) {
     const { draw, pools } = this;
     this.light.pick(dt, eye, this.flashGain);
-    this.activeMarks = 0;
+    this.tracks = this.activeMarks = 0;
     draw.length = 0;
     const end = min(AIR_LIMIT, this.steady);
     for (let i = 0; i < end; i++) {
@@ -308,6 +343,10 @@ export class Suspension {
       }
       const d2 = (p.x - eye.x) ** 2 + (p.y - eye.y) ** 2 + (p.z - eye.z) ** 2;
       const onWall = p.kind >= A.ACID;
+      if (p.kind === A.TREAD) {
+        this.tracks++;
+        if (d2 > 225) continue;
+      }
       if (i >= transient && i < transient + marks) this.activeMarks++;
       if ((p.kind === A.DRIP || p.kind === A.STAIN || p.kind === A.CRATER) && d2 > 2025) continue;
       p.order = d2 + (onWall ? (p.kind === A.EMBER ? 5e5 : 1e6) : 0);
@@ -315,7 +354,7 @@ export class Suspension {
     }
     draw.sort(byDepth);
     for (let i = 0; i < draw.length; i++) draw[i].encode(out, i * 20, this.flashGain);
-    this.steady = transient + marks;
+    this.steady = trackStart + prints;
     return (this.active = draw.length);
   }
 

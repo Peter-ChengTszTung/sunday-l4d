@@ -1,3 +1,4 @@
+import { timberAt } from '../realism/deck';
 import { venueAt } from '../realism/venues';
 /** Foot, clothing and impact synthesis. A time-ordered series of contacts
  * excites the surface. Material definitions store no waveform data. */
@@ -37,8 +38,10 @@ export function footing(level: Level, area: string, x: number, y: number, z: num
   switch (f) {
     case F.ASPHALT:
       return level.def.id === 'ch1' ? 'wet' : 'tar';
-    case F.SIDEWALK:
+    case F.SIDEWALK: {
+      if (timberAt(level.def, x, y, z)) return 'wood';
       return level.def.id === 'ch1' ? 'wet' : 'concrete';
+    }
     case F.CONCRETE:
       return 'concrete';
     case F.DIRT:

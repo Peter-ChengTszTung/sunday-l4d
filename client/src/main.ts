@@ -3765,7 +3765,9 @@ function updateMe(dt: number): void {
       )
     ) {
       carriage.plant();
-      sfx.step(indoorAt(me.x, me.gy, me.z), undefined, undefined, stepInfo());
+      const plant = stepInfo();
+      if ('tracks' in fx) fx.tracks.plant(L, me.id, me.yaw, plant, carriage.pace);
+      sfx.step(indoorAt(me.x, me.gy, me.z), undefined, undefined, plant);
     }
     // Zombies are solid: get shouldered out of them (not while one has hold of you or seated; only on your floor).
     // In a crowd the pushes add up: move by their sum, but never further than the deepest single overlap

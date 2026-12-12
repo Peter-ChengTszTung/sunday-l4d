@@ -247,6 +247,31 @@ const fs = /* glsl */ `
         alpha=max(film,satellite)*edge;
         c*=.66+.32*light+spark.rgb;
         c+=.083*pow(smoothstep(.379,.782,grain.b),6.)*light;
+      }else if(kind==${A.TREAD}.){
+        // Lasting width, inset arch and separate heel. Mirror the sole
+        // in its local frame. Keep heel blocks visible after the fine
+        // grooves fall below a pixel.
+        float broken=step(2.5,abs(heat));
+        vec2 p=vec2(q.x*sign(heat),q.y);
+        float toe=length(vec2((p.x-.049-.119*p.y)/.602,(p.y+.398)/.436));
+        float heel=length(vec2((p.x-.061)/.487,(p.y-.548)/.301));
+        float insole=max(abs(p.x+.186-.32*p.y)/.281,abs(p.y-.133)/.292);
+        float grainEdge=(grain.b-.5)*.191+ridges*(.219+.231*broken);
+        float outline=min(min(toe,heel),insole)+grainEdge;
+        float cloud=1.-smoothstep(.17,1.198,outline);
+        float track=1.-smoothstep(.89,1.032,outline);
+        float bar=p.y*8.17+abs(p.x+.031)*1.26;
+        float groove=smoothstep(.083,.224,abs(fract(bar)-.5));
+        float cleat=1.-smoothstep(.192,.241,abs(abs(p.x)-.312));
+        float detail=1.-smoothstep(.27,.96,fwidth(bar));
+        float contact=track*(.659+.341*cleat)*mix(.71,groove,detail);
+        float loss=smoothstep(.13,.56,.61*field.g+.41*grain.b-.111*broken);
+        float ridge=(1.-smoothstep(.08,.241,abs(outline-1.097)))*(.57+.43*p.x);
+        float hollow=step(1.5,abs(heat));
+        alpha=edge*(.403*cloud+.84*contact+.39*ridge*hollow)*(.32+.68*loss);
+        c=c*(.623+.73*light+.45*grain.b+spark.rgb);
+        c*=1.-.197*contact;
+        c+=vec3(.71,.615,.496)*hollow*ridge;
       }else if(kind==${A.WAVE}.){
         alpha=exp(-476.*sq(d-.749))*edge;
         c*=light+spark.rgb+.322;

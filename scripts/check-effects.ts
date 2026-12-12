@@ -113,3 +113,52 @@ try {
 } finally {
   world.dispose();
 }
+
+// Running on soft terrain must never evict persistent combat marks.
+const { Tracks } = await import('../client/src/realism/tracks');
+const { getLevel } = await import('../shared/chapters/index');
+const { F } = await import('../shared/level');
+const beach = getLevel(6);
+const trail = new Suspension(),
+  tracks = new Tracks(trail);
+const eye = { x: 497, y: 1.5, z: 294 };
+const sample = () => trail.frame(1 / 60, eye, out);
+const plant = (i: number, infected = false) => {
+  const x = eye.x + 0.047 * i,
+    z = eye.z - 0.271 * i;
+  tracks.plant(beach, 5, 0, { x, y: 0, z, speed: 4, foot: i, infected });
+};
+plant(0);
+plant(1);
+assert.equal(sample(), 2);
+assert.equal(trail.stats().tracks, 2);
+assert.equal(out[3], A.TREAD);
+// The farther right footprint is blended first.
+assert(out[12] > eye.x && out[32] < eye.x);
+assert(out[10] === 2 && out[30] === -2);
+for (let i = 0; i < 128; i++) trail.decal(A.CHAR, 497, 0.017, 294, 0.031, 0x262626, 0.61, 30);
+for (let i = 0; i < 2000; i++) plant(i % 8, true);
+assert.equal(sample(), 128 + 64);
+assert.equal(trail.stats().marks, 128);
+assert.equal(trail.stats().tracks, 64);
+for (let i = 0; i < 28; i++) trail.frame(1, eye, out);
+assert.equal(trail.stats().marks, 128);
+assert.equal(trail.stats().tracks, 0);
+trail.reset();
+tracks.reset();
+assert.equal(sample(), 0);
+let f: number = F.ASPHALT;
+const street = {
+  def: { id: 'ch1', ramp: [0] },
+  floorAt: () => f,
+  nodeAt: () => 0,
+  isLadder: () => false,
+  floorBelow: () => 0,
+} as unknown as typeof beach;
+for (let i = 0; i < 13; i++) {
+  tracks.plant(street, 1, 0, { x: eye.x, y: 0, z: eye.z - 0.75 * i, speed: 4, foot: i });
+  f = F.INTERIOR;
+}
+assert.equal(sample(), 7);
+assert.equal(trail.stats().tracks, 7);
+console.log('Paired steps, moisture transfer, ring isolation, expiry and teardown passed.');

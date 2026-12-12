@@ -136,6 +136,8 @@ export async function cooperative(
   const shot = (id: string) => both((p) => p.shot(id));
   if (['carousel', 'tram', 'monorail'].includes(stage))
     return (await import('./live-ride')).liveRide(a, b, url, query, expected, stage, dir);
+  if (stage === 'tracks')
+    return (await import('./strand-walk')).strandWalk(a, b, url, query, expected);
   if (stage === 'ride') return (await import('./skyride')).skyride(a, b, url, query, expected);
   const code = await a.start(url, query);
   assert.match(code, /^[A-Z0-9]+$/);

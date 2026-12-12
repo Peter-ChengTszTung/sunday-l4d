@@ -999,3 +999,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added seeded raised bands of driftwood, twisted weed and shingle. A placement pass follows the shore inward, keeps the tideline clear and groups pale sea oats against rock. It runs after existing clearance masks and uses the ordinary wind and hardware instance paths.
 - coast1 showed pale disconnected patches beneath the grass. Aligned the shader with world-space beach coordinates, varied the offsets and thinned the bands. Reviewed coast2 including wall and kelp at eye level. Three short 992×558 probes ran at 57.6–60.1 fps, 6.3–7.3 ms GPU. Corrected the supplemental beach camera. Typecheck, check:dressing and 840 model builds passed.
 
+
+## 20:27 UTC · Tread and foley
+
+- Linked the ground, contact effects and foley on the boardwalk to the same timber test, including the raised freight pier above water. Hikers leave material transfer for four grit or six soaked steps. The local gait and the replicated actors' stride clocks stamp mirrored sole shapes on soft ground. Camera-local wear expires without sending packets or damaging the combat-mark pool.
+- First sand traces looked orange. Adjusted the furrow and raised rim and corrected the test's mistaken assumption about near-to-far blending. Inspected trace1, trace2 and trace4. In private ch6a with debug approaches, both players witnessed two 8 m keyboard walks in each of trace2 (Realistic hosting), trace3 (both Realistic) and trace4 (Sharp hosting). Both sides of each walk checked simulated travel, contacts, audio material and sanitizer trips where applicable. Sharp had no track resources.
+- Passed typecheck, check:effects (including 2,000 extra footsteps, 128 simultaneous combat marks and expiry), check:sound, check:stride and check:controls.
+

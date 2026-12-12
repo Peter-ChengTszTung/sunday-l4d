@@ -992,15 +992,18 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
           ground && Math.abs(m.y - fl) < 0.1,
         ) &&
         Math.hypot(m.x - cam.x, m.y + PLAYER.eye - cam.y, m.z - cam.z) < 16
-      )
-        sfx.at(fl).step(isIndoor(L.floorAt(m.x, fl, m.z)), m.x, m.z, {
+      ) {
+        const step = {
           x: m.x,
           y: fl,
           z: m.z,
           foot: m.pace.count,
           speed: m.pace.speed,
           crouch: !!(m.anim & ANIM.CROUCH),
-        });
+        };
+        fx.tracks.plant(L, m.id, m.ry, step, m.pace);
+        sfx.at(fl).step(isIndoor(L.floorAt(m.x, fl, m.z)), m.x, m.z, step);
+      }
       m.chibi.group.setPosition(m.x, m.y, m.z);
       m.chibi.group.setLocalEulerAngles(0, m.ry * RAD, 0);
       // Out in the fog: the body (and its shadow) are not drawn, but the name tag still shows where they are.
@@ -1073,7 +1076,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
             const fl = L.floorBelow(z.x, z.y + 0.14, z.z);
             if (Math.abs(z.y - fl) < 0.21) {
               this.nextScuff = time + 0.069;
-              sfx.at(fl).step(isIndoor(L.floorAt(z.x, fl, z.z)), z.x, z.z, {
+              const step = {
                 x: z.x,
                 y: fl,
                 z: z.z,
@@ -1081,7 +1084,9 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
                 speed: z.chibi.motion.speed * scale,
                 mass: scale,
                 infected: true,
-              });
+              };
+              fx.tracks.plant(L, z.id, z.ry, step);
+              sfx.at(fl).step(isIndoor(L.floorAt(z.x, fl, z.z)), z.x, z.z, step);
             }
           }
         }
