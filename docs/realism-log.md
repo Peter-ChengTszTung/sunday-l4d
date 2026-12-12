@@ -713,3 +713,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - New caption placement measures occupied areas on layout changes. It uses available space around the reticle and controls at the chosen subtitle size. Long lines paginate by word or CJK break under the same audio clock. Replaced interpolated HTML in the enhanced interaction prompt with text and a limited key label.
 - Inspected board4 / 4B / 4P / 4L states in English and zh-Hant. Fixed high-contrast full roster overlap, enlarged subtitles crossing the reticle and buttons, clipped small-screen chapter text, and small landscape rescue badge placement. board5 suite (six viewports), board6S/T and board7S/T at 320×568 and 568×320 passed including complete text and timing of the long-caption stress case. In the layout fixtures the final caption rectangles clear both the controls and aim. panel4 repeated lobby/practice navigation successfully after adding inventory and briefing. TypeScript and content i18n passed. Moving world markers can still cross over other cues.
 
+
+## 15:49 UTC · Partner identification and distress · phase 8
+
+- Replaced the enhanced billboard canvases, text textures, plate meshes and progress bars with one screen-space label per active partner. Project its head joint and show actions and progress, including through a wall. A rescue cue takes its place while down or caught.
+- tags0 showed that the pose palette is outside the entity graph. Corrected the local-to-world transform, validated reload and revive placement from both cameras in tags1. Folded the duplicate name into the new help cue in tags2 with Classic host and Realistic guest. Checked held, assisted and injured layouts at 667×375 zh-Hant (tags2L). Typecheck and wayfinding contracts passed.
+

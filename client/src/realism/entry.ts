@@ -37,7 +37,7 @@ export function install(camera: Entity) {
 }
 
 /** This graph's objects stay paired even when an old chapter is torn down. */
-export function start(L: Level) {
+export function start(L: Level, camera: Entity) {
   let world = buildWorld(L);
   const fx = new FX(),
     sfx = new Sfx(),
@@ -66,7 +66,7 @@ export function start(L: Level) {
     return { world, pieces, mounts, traps, flash };
   }
   function actors(me: SelfView, inRange: () => boolean) {
-    const remotes = new Remotes({ fx, sfx, hud, me, inRange });
+    const remotes = new Remotes({ camera, fx, sfx, hud, me, inRange });
     const { zeds, mates } = remotes;
     const bossView = new BossView({ fx, hud, zeds, mates });
     const ch5 = new Ch5View({ fx, world: () => world, mates });

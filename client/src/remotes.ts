@@ -39,15 +39,8 @@ import {
 import { isIndoor, type Level } from '../../shared/level';
 import type { RosterEntry } from '../../shared/protocol';
 import { SNORER } from '../../shared/bosses';
-import {
-  Chibi,
-  ActionTag,
-  survivorLook,
-  zombieLook,
-  nameTag,
-  type ChibiLook,
-  type Pose,
-} from './chibi';
+import { Chibi, survivorLook, zombieLook, type ChibiLook, type Pose } from './chibi';
+import { Nameplate } from './realism/ui/nameplate';
 import { type Gun, handledGun, pulse, articulate } from './realism/gear';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
 import { Sight } from './sight';
@@ -57,7 +50,7 @@ import type { Hud } from './hud';
 import type { V3 } from './shots';
 import { t } from './i18n';
 
-type Figure = Omit<Mate, 'tag' | 'actTag'>;
+type Figure = Omit<Mate, 'tag'>;
 type LocalPose = SelfView & {
   st: number;
   status: number;
@@ -72,7 +65,7 @@ export interface Mate extends Companion<Chibi> {
   name: string;
   look: number;
   color: string;
-  tag: pc.Entity;
+  tag: Nameplate;
   gun: pc.Entity | null;
   gunW: number;
   gunPivot: pc.Entity;
@@ -87,11 +80,9 @@ export interface Mate extends Companion<Chibi> {
   shove: number;
   kick: number;
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
-  actTag: ActionTag;
 }
 const ACT_POSE: Pose[] = ['aim', 'reload', 'heal', 'revive'];
-/** Bar colours: reload yellow, meds pink, revive green (as on the HUD). */
-const ACT_COLOR = [0xffffff, 0xffd43b, 0xff7eb6, 0x6be675];
+const ACT_COLOR = ['#f4f1e7', '#f0b65f', '#a6e1d4', '#a6e1d4'];
 export type Zed = Infected<Chibi>;
 interface Corpse {
   fall?: Collapse;
@@ -125,6 +116,7 @@ export interface RemotesView {
 }
 
 export interface RemotesDeps {
+  camera: pc.Entity;
   fx: FX;
   sfx: Sfx;
   hud: Hud;
@@ -369,14 +361,8 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   protected addMate(r: RosterEntry): Mate {
     const base = this.figure(r),
       { chibi, color } = base;
-    const tag = nameTag(r.name, color);
-    tag.setLocalPosition(0, 1.72, 0);
-    chibi.group.addChild(tag);
-    const actTag = new ActionTag();
-    actTag.entity.setLocalPosition(0, 2.12, 0);
-    chibi.group.addChild(actTag.entity);
-
-    const m: Mate = { ...base, tag, actTag };
+    const tag = new Nameplate(r.id, r.name, color, chibi.group);
+    const m: Mate = { ...base, tag };
     this.mates.set(r.id, m);
     return m;
   }
@@ -838,7 +824,10 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       (x - cam.x) ** 2 + (y - cam.y) ** 2 + (z - cam.z) ** 2 > far2;
     const k = Math.min(1, dt * 13);
     for (const m of this.mates.values()) {
-      if (!m.chibi.group.enabled) continue;
+      if (!m.chibi.group.enabled) {
+        m.tag.hide();
+        continue;
+      }
       const px = m.x,
         pz = m.z;
       movePartner(m, k, dt);
@@ -869,8 +858,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       const near = !inFog(m.x, m.y + 0.8, m.z);
       if (near !== m.near) {
         m.near = near;
-        for (const c of m.chibi.group.children)
-          if (c !== m.chibi.root && c !== m.tag) c.enabled = near;
+        for (const c of m.chibi.group.children) if (c !== m.chibi.root) c.enabled = near;
       }
       // Your eye inside their body (you walked into them, or a teleport put you there): drawn, its inside and
       // ink hull would black out the whole screen, so leave them out until you have stepped apart.
@@ -897,9 +885,15 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
           0,
           true,
         );
-      m.tag.setRotation(cam.rot);
-      m.actTag.set(act ? this.actText(m) : null, this.actProgress(m), ACT_COLOR[act]);
-      if (act) m.actTag.entity.setRotation(cam.rot);
+      m.tag.update(
+        this.deps.camera,
+        m.chibi.root,
+        m.chibi.head,
+        act ? this.actText(m) : '',
+        act ? this.actProgress(m) : 0,
+        ACT_COLOR[act],
+        m.st === PSTATE.DOWN,
+      );
     }
     this.mateTorches(cam);
     let walled = 0;

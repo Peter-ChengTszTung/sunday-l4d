@@ -9,6 +9,7 @@ import {
 } from './realism/ui/kit';
 import { mountMission, chapterBrief, cue, instructions, bearing } from './realism/ui/mission';
 import { type Icon, icon, node } from './realism/ui/symbols';
+import { Nameplate } from './realism/ui/nameplate';
 import { Captions } from './realism/ui/captions';
 import { Distress } from './realism/distress';
 import { PSTATE, PLAYER } from '../../shared/constants';
@@ -367,11 +368,14 @@ export class Hud {
   private readonly helpEls: HTMLElement[] = [];
   help(list: HelpView[]): void {
     if (!this.helpEls.length && !list.length) return;
+    Nameplate.rescue(list);
     const box = this.el.helps,
-      bw = box.clientWidth,
-      bh = box.clientHeight;
+      bw = innerWidth,
+      bh = innerHeight;
     for (let i = 0; i < list.length; i++) {
-      const v = list[i];
+      const v = list[i],
+        pin = Nameplate.anchor(v.id);
+      const edge = v.edge && !pin;
       let e = this.helpEls[i];
       if (!e) {
         e = document.createElement('div');
@@ -385,7 +389,7 @@ export class Hud {
       }
       // On an edge, the text goes on the screen's side of the badge (nearest edge: left, right, top, bottom), so it isn't cut off.
       let side = '';
-      if (v.edge) {
+      if (edge) {
         const l = v.x,
           r = bw - v.x,
           tp = v.y,
@@ -393,18 +397,18 @@ export class Hud {
           m = Math.min(l, r, tp, bt);
         side = m === l ? ' edge-l' : m === r ? ' edge-r' : m === tp ? ' edge-t' : ' edge-b';
       }
-      const cls = `help${v.held ? ' held' : ''}${v.helped ? ' helped' : ''}${v.edge ? ' edge' : ''}${side}`;
+      const cls = `help${v.held ? ' held' : ''}${v.helped ? ' helped' : ''}${edge ? ' edge' : ''}${side}`;
       if (e.className !== cls) e.className = cls;
       const [mark, name, dist] = e.children as unknown as [HTMLElement, HTMLElement, HTMLElement];
       cue(v.held ? 'warning' : v.helped ? 'vital' : 'rescue', mark);
-      if (v.edge) e.style.setProperty('--angle', bearing(v.x, v.y).toFixed(2) + 'rad');
+      if (edge) e.style.setProperty('--angle', bearing(v.x, v.y).toFixed(2) + 'rad');
       if (name.textContent !== v.name) {
         name.textContent = v.name;
         e.style.setProperty('--peer', v.color);
       }
       const d = `${v.tip ? `${v.tip} · ` : ''}${Math.round(v.dist)} m${v.vert > 0 ? ' ▲' : v.vert < 0 ? ' ▼' : ''}`;
       if (dist.textContent !== d) dist.textContent = d;
-      e.style.transform = `translate(${v.x.toFixed(0)}px, ${v.y.toFixed(0)}px)`;
+      e.style.transform = `translate(${(pin?.pinX ?? v.x).toFixed(0)}px, ${(pin ? pin.pinY - 32 : v.y).toFixed(0)}px)`;
       e.hidden = false;
     }
     for (let i = list.length; i < this.helpEls.length; i++) this.helpEls[i].hidden = true;

@@ -1,17 +1,14 @@
 // Local articulated actors. One opaque draw per rig, or a shared horde draw
 // with per-instance bone fetch. Model forward is -Z, positions in metres.
 import * as pc from 'playcanvas';
-import { type Geo, quad, make, merge as mergeGeo, trs, toMesh } from './geo';
+import { type Geo, make, merge as mergeGeo, trs, toMesh } from './geo';
 import {
   device,
   draw,
   meshEntity,
   toonPartsMat,
   makeUnlit,
-  canvasTexture,
-  freeTexture,
   setRot,
-  rgb,
   WORLD,
   CAST,
   CHIBI_PARTS,
@@ -2081,152 +2078,4 @@ export function snorerAsleepGeo(): Geo {
     undefined,
     trs(0, -0.12, 0),
   );
-}
-
-const tagMesh = toMesh(device, make(quad(), undefined, new pc.Mat4().setScale(1.5, 0.375, 1)));
-/** Floating name tag: a camera-facing quad with the name drawn on a canvas. Its texture and material are freed when the entity is destroyed. */
-export function nameTag(text: string, color: string): pc.Entity {
-  const tex = canvasTexture(() => {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 64;
-    const g = c.getContext('2d')!;
-    g.font =
-      '800 34px ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.lineWidth = 8;
-    g.strokeStyle = '#1a1226';
-    g.lineJoin = 'round';
-    g.strokeText(text, 128, 34);
-    g.fillStyle = color;
-    g.fillText(text, 128, 34);
-    return c;
-  }, false);
-  const mat = makeUnlit({ tex, blend: 'normal', depthTest: false, fog: false, cull: 'none' });
-  const e = meshEntity(tagMesh, mat);
-  e.once('destroy', () => {
-    mat.destroy();
-    freeTexture(tex);
-  });
-  return e;
-}
-
-const actMesh = toMesh(device, make(quad(), undefined, new pc.Mat4().setScale(1.2, 0.3, 1)));
-const BAR_W = 0.8,
-  BAR_H = 0.07;
-const barBgMesh = toMesh(
-  device,
-  make(quad(), undefined, new pc.Mat4().setScale(BAR_W + 0.06, BAR_H + 0.05, 1)),
-);
-// Fill: spans x 0..1 from its left edge, so scaling x by the progress grows it rightward.
-const barFillMesh = toMesh(
-  device,
-  make(
-    quad(),
-    undefined,
-    new pc.Mat4().setTranslate(0.5, 0, 0).mul(new pc.Mat4().setScale(1, BAR_H, 1)),
-  ),
-);
-/** Action label textures by text: a handful of strings ("Reloading", each med's name…), shared by every teammate's tag. */
-const actTex = new Map<string, pc.Texture>();
-function actLabel(text: string): pc.Texture {
-  let tex = actTex.get(text);
-  if (!tex) {
-    tex = canvasTexture(() => {
-      const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 64;
-      const g = c.getContext('2d')!;
-      // Shrunk to fit: "💊 Gummy Vitamins" at full size is wider than the canvas.
-      const font = (px: number) =>
-        `800 ${px}px ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif`;
-      let px = 30;
-      g.font = font(px);
-      const w = g.measureText(text).width + 8;
-      if (w > 244) {
-        px = Math.max(16, Math.floor((px * 244) / w));
-        g.font = font(px);
-      }
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineWidth = 7;
-      g.strokeStyle = '#1a1226';
-      g.lineJoin = 'round';
-      g.strokeText(text, 128, 34);
-      g.fillStyle = '#ffffff';
-      g.fillText(text, 128, 34);
-      return c;
-    }, false);
-    actTex.set(text, tex);
-  }
-  return tex;
-}
-
-/**
- * What a teammate is busy doing, over their name tag: a label ("Reloading", "Medkit", "Reviving") and a
- * progress bar. Face it at the camera like the name tag; hidden while idle.
- */
-export class ActionTag {
-  readonly entity = new pc.Entity('action');
-  private readonly labelMat: pc.ShaderMaterial;
-  private readonly fillMat: pc.ShaderMaterial;
-  private readonly fill: pc.Entity;
-  private text = '';
-  private color = -1;
-
-  constructor() {
-    this.labelMat = makeUnlit({
-      tex: actLabel(' '),
-      blend: 'normal',
-      depthTest: false,
-      fog: false,
-      cull: 'none',
-    });
-    const bgMat = makeUnlit({
-      color: 0x1a1226,
-      alpha: 0.85,
-      blend: 'normal',
-      depthTest: false,
-      fog: false,
-      cull: 'none',
-    });
-    this.fillMat = makeUnlit({
-      color: 0xffffff,
-      blend: 'normal',
-      depthTest: false,
-      fog: false,
-      cull: 'none',
-    });
-    const label = meshEntity(actMesh, this.labelMat);
-    label.setLocalPosition(0, 0.17, 0);
-    const bg = meshEntity(barBgMesh, bgMat);
-    // A hair toward the camera (the tag faces it), so the transparent sort draws the fill over its backing.
-    this.fill = meshEntity(barFillMesh, this.fillMat);
-    this.fill.setLocalPosition(-BAR_W / 2, 0, 0.02);
-    this.entity.addChild(label);
-    this.entity.addChild(bg);
-    this.entity.addChild(this.fill);
-    this.entity.enabled = false;
-    this.entity.once('destroy', () => {
-      this.labelMat.destroy();
-      bgMat.destroy();
-      this.fillMat.destroy();
-    });
-  }
-
-  /** Show `text` with the bar `progress` (0..1) full in `color`; null text hides it. */
-  set(text: string | null, progress = 0, color = 0xffffff): void {
-    this.entity.enabled = text !== null;
-    if (text === null) return;
-    if (text !== this.text) {
-      this.text = text;
-      this.labelMat.setParameter('uTex', actLabel(text));
-    }
-    if (color !== this.color) {
-      this.color = color;
-      this.fillMat.setParameter('uTint', rgb(color));
-    }
-    this.fill.setLocalScale(Math.max(0.001, Math.min(1, progress)) * BAR_W, 1, 1);
-  }
 }

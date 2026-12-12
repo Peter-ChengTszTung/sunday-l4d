@@ -439,14 +439,12 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.help:not(.edge) b {
-  display: none;
-}
 .help:not(.edge) span,
 .help.edge-b span {
   top: auto;
   bottom: calc(var(--size-pin) * 0.5 + 0.14em);
 }
+.help:not(.edge) b,
 .help.edge-b b {
   top: auto;
   bottom: calc(var(--size-pin) * 0.5 + 1.61em);
@@ -604,4 +602,68 @@
   .touch .help.edge-r {
     translate: calc(-3 * var(--tp) - var(--tr) + 5px) -2.3em;
   }
+}
+
+/* Camera-projected player tags retain a legible type size at every
+   distance. Horizontal and vertical insets keep the plate off the head. */
+.nameplate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: fit-content;
+  max-width: min(16em, 29vw);
+  padding: 0.328em 0.647em 0.386em;
+  margin-top: -0.767em;
+  text-align: center;
+  background: linear-gradient(90deg, rgb(7 11 12 / 0.47), var(--deep), rgb(7 11 12 / 0.47));
+  color: var(--paper);
+  font-size: clamp(12px, 0.918em, 23px);
+  line-height: 1.213;
+  contain: layout style;
+  will-change: transform;
+}
+.nameplate::before {
+  content: '';
+  position: absolute;
+  width: 0.892em;
+  height: 0.414em;
+  bottom: -0.483em;
+  left: 50%;
+  transform: translateX(-50%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: var(--mate);
+}
+.nameplate b {
+  display: block;
+  font-weight: 650;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--paper);
+  letter-spacing: 0.01em;
+}
+.nameplate.distant {
+  font-size: clamp(11px, 0.816em, 18px);
+  opacity: 0.891;
+}
+.nameplate .operation {
+  display: block;
+  font-size: 0.941em;
+  font-weight: 550;
+  color: var(--task);
+  margin-top: 0.105em;
+}
+.nameplate i {
+  display: block;
+  height: 2px;
+  margin-top: 0.326em;
+  background: linear-gradient(90deg, var(--task) var(--p), var(--border) var(--p));
+}
+.nameplate .operation:empty,
+.nameplate .operation:empty + i {
+  display: none;
+}
+.high-contrast .nameplate {
+  background: var(--deep);
+  border-inline-start: 2px solid var(--mate);
 }

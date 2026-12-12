@@ -163,8 +163,7 @@ let chapter = Math.max(
   ),
 );
 let L: Level = getLevel(chapter);
-const stage = view.start(L);
-// Each presentation supplies the Tab trail (docs/wayfinding-and-story-props.md).
+const stage = view.start(L, camera);
 const { fx, sfx, hud, vm, way, marks } = stage;
 let { world, pieces, mounts, traps, flash } = stage.scenery();
 /** Metres from (x, y, z) to the nearest booby trap (a car's footprint or a nightlight), Infinity if none. */
@@ -206,7 +205,7 @@ function useLevel(next: Level): void {
   ch5.level(L);
   ch6.clear();
 }
-/** performance.now() (ms) from which Tab works again. */
+/** performance.now() (ms) from which Tab works again (docs/wayfinding-and-story-props.md). */
 let wayReadyAt = 0;
 // The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
 Object.assign(app.stats, { audio: sfx.perf });
