@@ -634,3 +634,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Fixed layout of the room form at narrow widths and verified in `qualityzh1`. Checked `classic-pair`, `mixed04` and `mixed05` in Chromium, plus typecheck, contacts and horde. Classic camera checks now use the viewer's own explicit perspective and fog setup. In a separate, reordered sample the tiny differences changed position and magnitude. No camera drift or scene differences visible. The original complete, sequential comparison is the baseline for reporting.
 - Continuing the remaining Phase 7 work in the enhanced graph. Mixed-room boss, quest, pickup and transition exercises plus production load, memory, performance and recordings remain in Phases 10–12.
 
+
+## 14:16 UTC · Phase 7 · Foot plants, cloth and struck surfaces
+
+- Built a 32 kHz deterministic transient synthesizer, damped resonances, moving bands, procedural sole pressure and grit, two-stage landings, bag and tape, gear sway, impact and collapse. Real map floor/style at the actor's storey, 11 sole materials and 10 contact classes. Player, ally and nearby infected footfalls, including offscreen rig phase, with crowd limits. Classic keeps the checkpoint audio.
+- Bounded LRU and a temporary module worker with three-buffer backpressure. In stage3, 147 buffers / 9.72 MB prepared, 0 synchronous renders, 20 infected and 3 local steps, 28 contacts, 16 falls, routes drained to zero. Live attack -22.4 LUFS / -2.6 dBTP. Worker fallback observed in stage2. Bootstrapping and cold rare actions still need scrutiny.
+- check:sound exercises 182 distinct takes (100.52 s), clamp, eviction, repeats, spatial paths and room impulses at 32 to 96 kHz. Typecheck and 48,387 rig frames passed. ears2 measured left/right direct contrast 17.5 dB, behind -4.3 dB vs front and wall -18.7 dB after rebalancing sends.
+- boots and boots2 detected stale worklet currentFrame reads. Added an isolated sample counter at a second input of the review sink. boots3 reproduced three stale/corrected pairs while the counter verified 1,602,048 contiguous frames (33.376 s), no gaps or clips. Kept both observations in report. Crouching -45 vs running -35 dB RMS on sand. Quality conclusions here are based on rendered signal analysis.
+

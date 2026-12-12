@@ -245,6 +245,7 @@ export interface NoteView {
   read: boolean;
 }
 export interface World {
+  areaName(x: number, y: number, z: number): string;
   contact(at: ImpactPoint, dir: ImpactPoint, front?: number, back?: number): Contact | null;
   L: Level;
   readonly reflectionLayer?: number;
@@ -2319,6 +2320,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
 
   const probe = new Probe();
   const world: World = {
+    areaName(x, y, z) {
+      return AREA_STYLES[areas[L.nodeAt(x, y, z)]]?.name ?? '';
+    },
     contact(at, dir, front, back) {
       probe.begin(at, dir, front, back);
       ground.probe(probe);

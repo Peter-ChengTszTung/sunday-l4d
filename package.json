@@ -25,6 +25,7 @@
     "check:carriage": "tsx scripts/check-carriage.ts",
     "check:collapse": "tsx scripts/check-collapse.ts",
     "check:presentation": "tsx scripts/check-presentation.ts",
+    "check:sound": "tsx scripts/check-sound.ts",
     "check:contacts": "tsx scripts/check-contacts.ts",
     "check:effects": "tsx scripts/check-effects.ts",
     "check:reflection": "tsx scripts/check-reflection.ts",

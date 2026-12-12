@@ -27,6 +27,17 @@ import {
   type RoomProbe,
   type Routing,
 } from './sound/acoustics';
+import { Bank } from './sound/bank';
+import { type Recipe, clip } from './sound/pcm';
+import {
+  sole,
+  cadence,
+  contact,
+  foley,
+  type Ground,
+  type ContactMaterial,
+  type Step,
+} from './sound/foley';
 import { Mixer, ceiling } from './sound/mixer';
 import { randomStream } from './sound/random';
 import { WEAPONS, ZT, ZSTATE, FEAT, MEDS, TRAP, DUCK } from '../../shared/constants';
@@ -37,6 +48,8 @@ import { UNDERBED } from '../../shared/specials';
 
 /** What the listener is doing; main.ts feeds this every frame through `update`. */
 export interface Listener {
+  speed?: number;
+  crouch?: boolean;
   x: number;
   z: number;
   /** Floor height the listener is on (metres; multi-storey maps). Absent = 0. */ y?: number;
@@ -270,6 +283,10 @@ export class Sfx {
   private srcY: number | null = null;
 
   readonly mix = new Mixer();
+  groundAt?: (x: number, y: number, z: number) => Ground;
+  private bank!: Bank;
+  private held?: Listener;
+  private events = { contacts: 0, steps: 0, infected: 0, landings: 0, falls: 0, lastFloor: '' };
   /** The active level and its current doors supply the reflection distances. */
   probe: RoomProbe | null = null;
   private outputNode!: WaveShaperNode;
@@ -454,6 +471,9 @@ export class Sfx {
       rebuilds: this.rebuilds,
       sanitizer: this.guards.some((g) => g.node !== null),
       lastTrip: this.lastTrip,
+      bank: this.bank?.stats(),
+      routes: this.space?.live.size,
+      events: { ...this.events },
     };
   }
   private debugApi(): object {
@@ -519,6 +539,7 @@ export class Sfx {
     if (!Ctor) return;
     const old = this.ctx;
     if (old) {
+      this.bank?.stop();
       this.teardown();
       this.ctx = null;
       void old.close().catch(noop);
@@ -532,6 +553,8 @@ export class Sfx {
     }
     this.ctx = c;
     this.epoch++;
+    this.bank = new Bank(c);
+    this.bank.prepare();
     // A new context's clock starts at 0: forget everything timed on the old one.
     this.voices = 0;
     this.gates.clear();
@@ -638,7 +661,7 @@ export class Sfx {
     room.normalize = street.normalize = false;
     street.buffer = this.irs[0];
     room.buffer = this.irs[1];
-    this.verbOut = this.gain(0.45, this.muffleIn);
+    this.verbOut = this.gain(0.31, this.muffleIn);
     this.verbRoom = this.gain(0, this.muffleIn);
     verb.connect(street).connect(this.verbOut);
     verb.connect(room).connect(this.verbRoom);
@@ -1015,6 +1038,7 @@ export class Sfx {
    */
   reset(): void {
     if (!this.ctx) return;
+    this.held = undefined;
     this.snorerGone();
     this.tubeFresh = true;
     this.rootUntil = 0;
@@ -1061,6 +1085,34 @@ export class Sfx {
       point?.release();
       if (e === this.epoch && this.voices > 0) this.voices--;
     };
+  }
+
+  /** Emit a generated take through the current event and its guard chain. */
+  private sample(
+    recipe: Recipe,
+    gain: number,
+    when = 0,
+    pitch = 1,
+    pan?: number,
+    variant?: number,
+  ) {
+    const c = this.ctx;
+    if (!c || gain <= 0.0001 || !fin(gain + pitch + when + (pan ?? 0))) return;
+    const b = this.bank.get(recipe, variant);
+    const s = c.createBufferSource(),
+      level = c.createGain();
+    s.buffer = b;
+    s.playbackRate.value = clip(pitch * this.pj, 0.318, 2.7);
+    level.gain.value = gain;
+    s.connect(level);
+    if (pan !== undefined && !this.emitting) {
+      const p = c.createStereoPanner();
+      p.pan.value = clip(pan, -1, 1);
+      level.connect(p).connect(this.out);
+    } else level.connect(this.out);
+    s.start(c.currentTime + Math.max(0, when));
+    this.track(s);
+    return s;
   }
 
   private env(vol: number, attack: number, decay: number, when = 0): GainNode | null {
@@ -1954,6 +2006,7 @@ export class Sfx {
     if (this.built !== this.scene) this.buildScene();
     this.space.update(l, this.occluded, this.probe);
     if (!(dt >= 0 && dt < 10)) dt = 0;
+    this.handling(dt, l);
     this.shell = Math.max(0, this.shell - dt * 0.45);
     const want = Math.min(
       1,
@@ -2039,9 +2092,9 @@ export class Sfx {
     // A road tunnel is roofed (its floor counts as indoor) but is not a room: its own reverb and bed, the road air kept.
     const tun = this.inTunnel(l),
       ind = l.indoor && !tun;
-    k(this.verbOut.gain, ind ? 0.04 : tun ? 0.075 : 0.51, 0.4);
-    k(this.verbRoom.gain, ind ? 0.67 : 0, 0.24);
-    k(this.verbTunnel.gain, tun ? 0.73 : 0, 0.36);
+    k(this.verbOut.gain, ind ? 0.04 : tun ? 0.075 : 0.298, 0.4);
+    k(this.verbRoom.gain, ind ? 0.493 : 0, 0.24);
+    k(this.verbTunnel.gain, tun ? 0.57 : 0, 0.36);
     if (this.bed) {
       k(this.bed.outdoor.gain, ind ? 0.35 : tun ? 0.18 : 1, 0.5);
       k(this.bed.indoor.gain, ind ? 1 : 0, 0.5);
@@ -2858,48 +2911,121 @@ export class Sfx {
       this.vocal(rnd(320, 420), 260, 560 * 1.2, 1450 * 1.2, 0.35, 0.01, 0.16),
     );
   }
-  /** A footstep: tile tap indoors, splashy in the rain, gritty otherwise. Positional for teammates. */
-  step(indoor: boolean, x?: number, z?: number): void {
-    const pos: [number, number] | null = x !== undefined && z !== undefined ? [x, z] : null;
-    this.emit(pos, { jit: 0.12, wet: 0.15, reach: 0.8 }, () => {
-      const v = rnd(0.75, 1.1);
-      this.hiss('lowpass', 420, 160, 0.6, 0.07 * v, 0.004, 0.05);
-      if (indoor) this.hiss('bandpass', 1900, 1300, 1.3, 0.05 * v, 0.002, 0.03);
-      else if (this.scene === 0) this.hiss('highpass', 2600, 4200, 0.5, 0.04 * v, 0.006, 0.09);
-      else this.hiss('bandpass', 1000, 600, 0.8, 0.045 * v, 0.004, 0.06);
-      if (!pos && this.carrying)
-        this.wind('lowpass', 650, 380, 1, 0.05 * v, 0.03, 0.05, 0.22, 0.03, 5, 0.4); // the diesel in your drum sloshing
+  /** Material feedback follows the same actual surface hit as the visible
+   * chips, droplets and grit. Limit one spray of pellets per material. */
+  impact(at: { x: number; y: number; z: number }, kind: ContactMaterial, weight: number): void {
+    const y = this.srcY ?? at.y;
+    this.srcY = null;
+    if (!this.ctx || !fin(at.x + at.y + at.z + weight) || !this.every('hit/' + kind, 0.046)) return;
+    this.events.contacts++;
+    const force =
+      (kind === 'infected' ? 0.291 : kind === 'armour' ? 0.237 : kind === 'glass' ? 0.348 : 0.304) *
+      clip(weight, 0.31, 1.38);
+    this.at(y).emit(
+      [at.x, at.z],
+      { wet: kind === 'cloth' ? 0.18 : 0.42, jit: 0.085, reach: 0.904 },
+      () => {
+        this.sample(contact(kind), force);
+      },
+    );
+  }
+
+  /** Material is resolved at the foot, not at the listener. A missing
+   * step descriptor is supported for the controlled sound check. */
+  step(indoor: boolean, x?: number, z?: number, event?: Step): void {
+    const pos = x !== undefined && z !== undefined ? ([x, z] as const) : null;
+    const monster = !!event?.infected;
+    const ground = event ? this.groundAt?.(event.x, event.y, event.z) : undefined;
+    const floor = ground ?? (indoor ? 'tile' : this.scene === 0 ? 'wet' : 'tar');
+    const { pitch, gain } = cadence(event?.speed ?? 4.53, !!event?.crouch);
+    const side = (event?.foot ?? this.events.steps) & 1 ? 1 : -1;
+    const mass = clip(event?.mass ?? 1, 0.49, 2.19);
+    const amp = gain * (monster ? 0.825 : pos ? 0.92 : 0.96) * Math.sqrt(mass);
+    const pace = (pitch * (monster ? 0.927 : 1)) / Math.sqrt(mass);
+    this.emit(
+      pos,
+      { wet: monster ? 0.29 : 0.25, jit: 0.065, prio: !pos, reach: monster ? 0.676 : 0.78 },
+      () => {
+        this.events.steps++;
+        this.events.lastFloor = floor;
+        if (monster) this.events.infected++;
+        this.sample(sole(floor), amp, 0, pace, pos ? undefined : side * 0.174);
+        if (monster) {
+          if (side < 0 && this.voices < 38) this.sample(foley('drag'), amp * 0.37, 0.072, pace);
+          return;
+        }
+        if (!pos || this.voices < 42) {
+          const layer = side > 0 ? 'belt' : 'rush';
+          this.sample(
+            foley(layer),
+            amp * (layer === 'belt' ? 0.217 : 0.143),
+            0.036,
+            pace,
+            pos ? undefined : -side * 0.318,
+          );
+        }
+        if (!pos && this.carrying)
+          this.wind('lowpass', 650, 380, 1, 0.057, 0.03, 0.05, 0.22, 0.03, 5, 0.4);
+      },
+    );
+  }
+  takeoff() {
+    this.emit(null, { jit: 0.07 }, () => this.sample(foley('jump'), 0.168, 0, 1, -0.114));
+  }
+  /** Landing combines a short double plant with the weight settling. */
+  land(speed: number, indoor: boolean, event?: Step): void {
+    const g = event ? this.groundAt?.(event.x, event.y, event.z) : undefined;
+    const floor = g ?? (indoor ? 'tile' : 'tar');
+    const v = clip(speed / 7, 0.12, 1.328);
+    this.emit(null, { prio: true, jit: 0.04 }, () => {
+      this.sample(sole(floor), v * 0.317, 0, 0.924, -0.19);
+      this.sample(sole(floor), v * 0.265, 0.035, 0.984, 0.175);
+      this.sample(foley('settle'), v * 0.38, 0.008, 1.21);
+      this.sample(foley('belt'), v * 0.11, 0.089, 0.94, 0.25);
+      this.events.landings++;
     });
   }
-  /** Coming down from a jump or knockback; `speed` is the fall speed in m/s. */
-  land(speed: number, indoor: boolean): void {
-    const v = Math.min(1, speed / 8) || 0;
-    this.emit(null, { jit: 0.08 }, () => {
-      this.tone('sine', 95, 45, 0.25 * v, 0.003, 0.12);
-      this.hiss('lowpass', 700, 150, 0.6, 0.15 * v, 0.003, 0.1);
+  fallAt(p: { x: number; y: number; z: number }, mass: number) {
+    if (!this.ctx || !this.every('settling', 0.059)) return;
+    const g = this.groundAt?.(p.x, p.y, p.z) ?? 'concrete';
+    this.at(p.y).emit([p.x, p.z], { wet: 0.36, jit: 0.1 }, () => {
+      const v = clip(mass, 0.81, 1.78);
+      this.sample(foley('settle'), 0.375 * v, 0, 1 / Math.sqrt(v));
+      this.sample(sole(g), 0.148 * v, 0.022, 0.814);
+      this.events.falls++;
     });
-    this.step(indoor);
   }
-  /** Medkit: tape tearing while you patch up. `at`: a teammate patching up, where they stand. */
+  /** Cloth motion independent of footfalls, e.g. turning in place, standing
+   * from a crouch or changing direction on a planted foot. */
+  private handling(dt: number, l: Listener) {
+    const v = l.speed ?? 0;
+    if (!l.dead && this.held && dt > 0.0001 && dt < 0.15) {
+      const turn = (l.fx * this.held.fz - l.fz * this.held.fx) / dt;
+      const stop = ((this.held.speed ?? 0) - v) / dt;
+      const posture = !!l.crouch !== !!this.held.crouch;
+      if (posture || stop > 20 || Math.abs(turn) > 2.25) {
+        if (this.every('fabric', posture ? 0.23 : 0.385))
+          this.emit(null, { jit: 0.11 }, () => {
+            this.sample(
+              foley(posture ? 'crouch' : stop > 20 ? 'rush' : 'turn'),
+              posture ? 0.078 : stop > 20 ? 0.065 : 0.043,
+              0,
+              1,
+              clip(turn * 0.075, -0.52, 0.52),
+            );
+          });
+      }
+    }
+    this.held = l;
+  }
   bandage(at?: readonly [number, number]): void {
-    this.emit(at ?? null, { jit: 0.1, reach: 0.7 }, () => {
-      for (let i = 0, w = 0.05; i < 3; i++, w += rnd(0.35, 0.55))
-        this.hiss(
-          'bandpass',
-          rnd(1800, 2600),
-          rnd(3000, 4200),
-          1.5,
-          0.11,
-          0.03,
-          rnd(0.12, 0.22),
-          w,
-        );
+    this.emit(at ?? null, { jit: 0.029, reach: 0.81, wet: 0.18 }, () => {
+      this.sample(foley('bag'), 0.107, 0, 0.97, at ? undefined : -0.23);
+      this.sample(foley('tape'), 0.183, 0.18, 1, at ? undefined : 0.153);
     });
   }
   pickup(): void {
-    this.flat(() =>
-      [660, 880, 1320].forEach((f, i) => this.tone('square', f, f, 0.12, 0.003, 0.08, i * 0.07)),
-    );
+    this.flat(() => this.sample(foley('bag'), 0.192, 0, 1.06, 0.161));
   }
   heal(): void {
     this.flat(() =>

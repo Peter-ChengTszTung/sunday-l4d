@@ -21,6 +21,7 @@ import { buildTraps } from '../traps';
 import { createWayView } from '../wayview';
 export { graphics, gunMuzzle };
 export { zombieHorde } from '../chibi';
+import { footing } from '../sound/foley';
 import { Carriage } from './carriage';
 import { installLens } from './lens';
 import { peerStrike, strike } from './strike';
@@ -38,6 +39,10 @@ export function start(L: Level) {
   const fx = new FX(),
     sfx = new Sfx(),
     way = createWayView();
+  sfx.groundAt = (x, y, z) => footing(L, world.areaName(x, y, z), x, y, z);
+  fx.onContact = (p, material, weight) => {
+    sfx.at(L.floorBelow(p.x, p.y + 0.071, p.z)).impact(p, material, weight);
+  };
   fx.contact = (at, dir, front, back) => world.contact(at, dir, front, back);
   const hud = new Hud(),
     vm = new ViewModel(WEAPONS.map((w) => w.id));

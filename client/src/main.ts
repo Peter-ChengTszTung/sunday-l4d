@@ -3517,6 +3517,16 @@ function updateHelp(): void {
 }
 
 // ---------------------------------------------------------------- simulation
+function stepInfo() {
+  return {
+    x: me.x,
+    y: me.gy,
+    z: me.z,
+    speed: carriage?.pace.speed ?? 0,
+    foot: carriage?.pace.count ?? 0,
+    crouch: me.crouched,
+  };
+}
 function updateMe(dt: number): void {
   if (me.pinned && me.st !== PSTATE.ALIVE) me.pinned = false;
   if (me.st !== PSTATE.ALIVE) me.kdT = me.sheetT = me.pullT = 0;
@@ -3645,6 +3655,7 @@ function updateMe(dt: number): void {
     } else {
       if (jump) {
         carriage?.takeoff();
+        if ('takeoff' in sfx) sfx.takeoff();
         me.vy = 6.4;
         me.onGround = false;
         jumpBuf = 0;
@@ -3655,7 +3666,7 @@ function updateMe(dt: number): void {
       if (me.jy <= 0) {
         if (!me.onGround) {
           carriage?.land(-me.vy);
-          sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z));
+          sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z), carriage ? stepInfo() : undefined);
         }
         me.jy = 0;
         me.vy = 0;
@@ -3684,7 +3695,7 @@ function updateMe(dt: number): void {
       )
     ) {
       carriage.plant();
-      sfx.step(indoorAt(me.x, me.gy, me.z));
+      sfx.step(indoorAt(me.x, me.gy, me.z), undefined, undefined, stepInfo());
     }
     // Zombies are solid: get shouldered out of them (not while one has hold of you or seated; only on your floor).
     // In a crowd the pushes add up: move by their sum, but never further than the deepest single overlap
@@ -4181,6 +4192,8 @@ function listen(dt: number): void {
       ? Math.max(0, Math.min(1, qx[1] ?? 0))
       : undefined;
   sfx.update(dt, {
+    speed: inGame ? Math.hypot(me.vx, me.vz) : 0,
+    crouch: me.crouched,
     x: cam.x,
     z: cam.z,
     y: listenY,

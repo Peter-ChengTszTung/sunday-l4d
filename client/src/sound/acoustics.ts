@@ -153,7 +153,7 @@ export function earPath(lateral: number, side: number, behind: number) {
   return {
     delay: (0.0875 * (Math.asin(far) + far)) / soundSpeed,
     tilt: -14.2 * far - 3.3 * behind,
-    gain: Math.sqrt(0.5 + 0.305 * s),
+    gain: Math.sqrt(0.5 + 0.364 * s),
   };
 }
 export function sourcePath(l: ListenerPose, source: Placement, blocked: boolean) {

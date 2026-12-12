@@ -295,6 +295,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   private readonly seenTypes = new Set<number>([ZT.WALKER, ZT.BRUTE]);
   private tinpotTipped = false;
   private groanT = 2;
+  private nextScuff = 0;
   /** Walls the zombies hide behind, for the level they were worked out for. */
   private sight: Sight | null = null;
   private sightOf: Level | null = null;
@@ -849,7 +850,14 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         ) &&
         Math.hypot(m.x - cam.x, m.y + PLAYER.eye - cam.y, m.z - cam.z) < 16
       )
-        sfx.at(fl).step(isIndoor(L.floorAt(m.x, fl, m.z)), m.x, m.z);
+        sfx.at(fl).step(isIndoor(L.floorAt(m.x, fl, m.z)), m.x, m.z, {
+          x: m.x,
+          y: fl,
+          z: m.z,
+          foot: m.pace.count,
+          speed: m.pace.speed,
+          crouch: !!(m.anim & ANIM.CROUCH),
+        });
       m.chibi.group.setPosition(m.x, m.y, m.z);
       m.chibi.group.setLocalEulerAngles(0, m.ry * RAD, 0);
       // Out in the fog: the body (and its shadow) are not drawn, but the name tag still shows where they are.
@@ -896,7 +904,35 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       interpolate(z, k);
       if (z.chibi.motion) {
         const scale = ZTYPES[z.type].scale;
-        z.chibi.motion.update(false, (z.x - oldX) / scale, (z.z - oldZ) / scale, z.ry, dt);
+        const pose = zombiePose(z);
+        const side = z.chibi.motion.update(
+          false,
+          (z.x - oldX) / scale,
+          (z.z - oldZ) / scale,
+          z.ry,
+          dt,
+          pose,
+        );
+        // In a crowd let a closer step through before the next distant one.
+        // A plant behind the camera matters just as much as one on screen.
+        if (side && (pose === 'run' || pose === 'charge' || pose === 'shuffle')) {
+          const d2 = (z.x - cam.x) ** 2 + (z.z - cam.z) ** 2 + (z.y + 1 - cam.y) ** 2;
+          if (d2 < 16 ** 2 && time >= this.nextScuff + (d2 < 22 ? 0 : d2 < 67 ? 0.048 : 0.091)) {
+            const fl = L.floorBelow(z.x, z.y + 0.14, z.z);
+            if (Math.abs(z.y - fl) < 0.21) {
+              this.nextScuff = time + 0.069;
+              sfx.at(fl).step(isIndoor(L.floorAt(z.x, fl, z.z)), z.x, z.z, {
+                x: z.x,
+                y: fl,
+                z: z.z,
+                foot: side > 0 ? 1 : 0,
+                speed: z.chibi.motion.speed * scale,
+                mass: scale,
+                infected: true,
+              });
+            }
+          }
+        }
       }
       // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
       // (whichever way it is steering them), so it is never drawn in front of their face.
@@ -1016,6 +1052,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       if (c.fall) {
         if (c.chibi.settle(c.fall, dt)) {
           fx.settle(c.fall.place, c.scale);
+          sfx.fallAt(c.fall.place, c.scale);
         }
       } else {
         // Non-humanoid bosses retain their authored pose path.

@@ -11,8 +11,14 @@ class Transfer extends AudioWorkletProcessor {
    super();
    this.alive=true;
    this.first=currentFrame;
+   this.next=-1;
+   this.shifts=[];
+   this.unconnected=0;
+   this.position=-1;
+   this.checked=0;
+   this.gaps=[];
    this.init();
-   this.port.onmessage=()=>{this.send();this.alive=false;this.port.postMessage({done:true})};
+   this.port.onmessage=()=>{this.send();this.alive=false;this.port.postMessage({done:true,shifts:this.shifts,unconnected:this.unconnected,checked:this.checked,gaps:this.gaps})};
  }
  init(){
    this.data=new Float32Array(16384);
@@ -22,15 +28,33 @@ class Transfer extends AudioWorkletProcessor {
    if(this.at)this.port.postMessage({first:this.first,n:this.at,music:this.data.buffer},[this.data.buffer]);
    this.init();
  }
- process(input){
+ process(input,output){
    if(!this.alive)return false;
    const stereo=input[0],l=stereo?.[0],r=stereo?.[1]||l;
-   if(l){
-     if(!this.at)this.first=currentFrame;
-     for(let i=0;i<l.length;i++){
-       this.data[this.at++]=l[i];this.data[this.at++]=r[i];
-       if(this.at===this.data.length)this.send();
+   // An unconnected quantum in Web Audio is explicit silence. The
+   // context clock must still advance by the output render size.
+   const n=output[0][0].length;
+   if(this.next!==-1 && currentFrame!==this.next)this.shifts.push([this.next,currentFrame]);
+   this.next=currentFrame+n;
+   if(!l)this.unconnected+=n;
+   // The side channel is a repeating normalised 16-bit counter. Audio
+   // samples and this signal traverse the same rendering quanta. No
+   // reference signal is mixed into either the WAV or device output.
+   const counter=input[1]?.[0];
+   if(!counter&&this.position!==-1)this.gaps.push([this.checked,this.position,-1]);
+   if(counter){
+     for(let i=0;i<n;i++){
+       const v=Math.round(counter[i]*65536);
+       if(!v&&this.position===-1)continue;
+       if(this.position!==-1&&v!==this.position&&this.gaps.length<12)this.gaps.push([this.checked,this.position,v]);
+       this.position=v===65536?1:v+1;
+       this.checked++;
      }
+   }
+   for(let i=0;i<n;i++){
+     if(!this.at)this.first=currentFrame+i;
+     this.data[this.at++]=l?l[i]:0;this.data[this.at++]=r?r[i]:0;
+     if(this.at===this.data.length)this.send();
    }
    return true;
  }
@@ -44,17 +68,24 @@ export async function listenAtOutput(page: CdpPage) {
    if(!source||c?.state!=='running')throw Error('No running game mix');
    const url=URL.createObjectURL(new Blob([${JSON.stringify(worklet)}],{type:'text/javascript'}));
    try {await c.audioWorklet.addModule(url)} finally {URL.revokeObjectURL(url)}
-   const tap=new AudioWorkletNode(c,'pr-transfer',{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit',outputChannelCount:[2]});
+   const tap=new AudioWorkletNode(c,'pr-transfer',{numberOfInputs:2,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit',outputChannelCount:[2]});
    const rows=[],marks=[],observations=[];
-   let done;
+   let done,monitor;
    const closing=new Promise(ok=>done=ok);
    tap.port.onmessage=e=>{
-     if(e.data.done)done();
+     if(e.data.done){monitor=e.data;done()}
      else rows.push(e.data);
    };
    const stats=setInterval(()=>{observations.push([c.currentTime,s.voices,s.lim?.reduction||0,s.trips,s.nonFinite,s.rebuilds]);},48);
    tap.connect(c.destination);
    source.connect(tap);
+   const ref=c.createBufferSource();
+   const loop=c.createBuffer(1,65536,c.sampleRate);
+   const index=loop.getChannelData(0);
+   for(let i=0;i<index.length;i++)index[i]=(i+1)/index.length;
+   ref.loop=true;ref.buffer=loop;
+   ref.connect(tap,0,1);
+   ref.start();
    const start=c.currentTime;
    window.rec={
      start,marks,
@@ -63,9 +94,10 @@ export async function listenAtOutput(page: CdpPage) {
        tap.port.postMessage('end');
        await Promise.race([closing,new Promise((_,err)=>setTimeout(()=>err(Error('No data from mix')),3400))]);
        clearInterval(stats);
+       ref.stop();ref.disconnect();
        source.disconnect(tap);tap.disconnect();tap.port.close();
        const zero=rows[0].first;
-       return {sampleRate:c.sampleRate,start,first:zero,stamps:rows.map(r=>[r.first-zero,r.n/2]),marks:marks.map(([id,t])=>[id,t-zero/c.sampleRate]),observations};
+       return {sampleRate:c.sampleRate,start,first:zero,monitor,stamps:rows.map(r=>[r.first-zero,r.n/2]),marks:marks.map(([id,t])=>[id,t-zero/c.sampleRate]),observations};
      },
      take:(begin,end)=>{
        let encoded='';
@@ -124,13 +156,14 @@ export function loudness(file: string) {
 export async function saveOutput(page: CdpPage, stem: string) {
   const meta = await page.eval<{
     sampleRate: number;
+    monitor: { shifts: [number, number][]; unconnected: number; checked: number; gaps: number[][] };
     stamps: [number, number][];
     marks: [string, number][];
     observations: number[][];
   }>('rec.stop()');
   const { sampleRate, stamps, marks, observations } = meta;
   const chunks = [];
-  let missing = 0,
+  let clockError = 0,
     frame = 0;
   const batch = 24;
   for (let i = 0; i < stamps.length; i += batch) {
@@ -143,11 +176,26 @@ export async function saveOutput(page: CdpPage, stem: string) {
   }
   const bytes = Buffer.concat(chunks);
   for (const [f, n] of stamps) {
-    missing += Math.abs(f - frame);
+    clockError += Math.abs(f - frame);
     frame = f + n;
   }
-  if (missing || bytes.length !== frame * 8)
-    throw Error('Capture discontinuity ' + JSON.stringify({ missing, frame, bytes: bytes.length }));
+  const { checked, gaps, shifts } = meta.monitor;
+  const rendered = bytes.length / 8;
+  const missing = Math.abs(rendered - frame);
+  // A worklet currentFrame read can be stale by one quantum. Preserve
+  // those reports. Refuse to classify any loss of samples as timestamp
+  // drift, including a dropped block cancelled by a repeated one.
+  if (
+    missing ||
+    checked < rendered - sampleRate * 0.05 ||
+    gaps.length ||
+    shifts.some(([a, b]) => Math.abs(a - b) > 128) ||
+    meta.monitor.unconnected > 128
+  )
+    throw Error(
+      'Capture discontinuity ' +
+        JSON.stringify({ missing, frame, bytes: bytes.length, monitor: meta.monitor }),
+    );
   const wav = pcmWave(bytes, sampleRate);
   writeFileSync(stem + '.wav', wav);
   const mix = loudness(stem + '.wav');
@@ -188,6 +236,8 @@ export async function saveOutput(page: CdpPage, stem: string) {
     duration,
     sampleRate,
     missing,
+    clockError,
+    checked,
     ...mix,
     ...section(0, duration),
     maxVoices: Math.max(...observations.map((s) => s[1])),

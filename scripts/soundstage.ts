@@ -1,6 +1,7 @@
 // Repeatable sound checks on a live game mixer. "reference" and the category
 // solos cue the game's events on a controlled listener. "play" leaves the
 // full server loop running. Times and recorded signals use the context clock.
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { Player } from './cooperative';
@@ -51,6 +52,7 @@ export async function soundstage(
    clearInterval(window.ctl);
    return {audio:__audio.snapshot(),recent:__audio.recent().slice(-12)};
  `);
+  writeFileSync(join(dir, 'sound.json'), JSON.stringify(result, null, 2));
   console.log(result);
   await p.shot('end');
   const { summary } = await saveOutput(page, output);
@@ -142,6 +144,31 @@ function section(which: string) {
     await cue('back',.64,()=>pulse(.24,0));
     if(s.space.live.size!==0)throw Error('Audio route leak');
     `;
+    case 'foley':
+      return `
+      s.mix.set('music',0);s.mix.set('environment',0);
+      await cue('mute background',.76);
+      for (const mat of ['tar','concrete','wood','tile','vinyl','wet','mat','steel','gravel','lawn','sand']){
+        s.groundAt=()=>mat; mark(mat);
+        for(let foot=0;foot<4;foot++){
+          s.step(false,undefined,undefined,{x:29,y:0,z:29,foot,speed:4.91});
+          await pause(.355)
+        }
+      }
+      mark('crouching');
+      for(let foot=0;foot<4;foot++){
+        s.step(false,undefined,undefined,{x:29,y:0,z:29,foot,speed:2.8,crouch:true});
+        await pause(.47)
+      }
+      for(const mat of ['stone','metal','timber','cloth','glass','water','earth','tile','armour','infected']){
+        mark('impact/'+mat);
+        for(let i=0;i<2;i++){
+          s.at(0).impact({x:i?27:31,y:0,z:27},mat,1.14);await pause(.54);
+        }
+      }
+      await cue('landing',.8,()=>s.land(7.34,false));
+      await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
+      `;
     case 'voices':
       return `
     for(const z of Object.keys(types)){

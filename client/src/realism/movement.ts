@@ -133,6 +133,7 @@ export class Movement {
   private energy = 0;
   private closed = 0;
   private planted = false;
+  private tracked = false;
   private seat = 0;
   private prone = 0;
   private grip = 0;
@@ -193,11 +194,11 @@ export class Movement {
         0;
     this.cycle = 0.18;
     this.state = 'idle';
-    this.dying = this.planted = this.busyWalk = false;
+    this.dying = this.planted = this.tracked = this.busyWalk = false;
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
-  update(crouched: boolean, dx: number, dz: number, yaw: number, dt: number) {
+  update(crouched: boolean, dx: number, dz: number, yaw: number, dt: number, gait?: Pose) {
     const k = 1 - exp(-17 * dt);
     this.weight += ((crouched ? 1 : 0) - this.weight) * k;
     if (this.weight < 0.0008) this.weight = 0;
@@ -210,9 +211,45 @@ export class Movement {
     this.travelX += ((c * dx - s * dz) * scale - this.travelX) * k;
     this.travelZ += ((s * dx + c * dz) * scale - this.travelZ) * k;
     this.cadence += ((live ? speed : 0) - this.cadence) * (1 - exp(-9 * dt));
+    if (gait !== undefined) {
+      // Keep infected foot plants phase-locked to their rig even when
+      // animation is culled off-screen. Never sample the entire skeleton.
+      this.tracked = this.planted = true;
+      const dragging = gait === 'shuffle' || this.person.look.zombie === 'puffer';
+      const plant = this.footfall(1 - exp(-14 * dt), dragging, live ? dist : 0);
+      return plant && live && speed > 0.32 ? (this.cycle < 0.5 ? -1 : 1) : 0;
+    }
     // Distant, idle actors can be sampled less often than network interpolation.
     this.lastStep = (this.planted ? this.lastStep : 0) + (live ? dist : 0);
     this.planted = true;
+    return 0;
+  }
+  get speed() {
+    return this.cadence;
+  }
+  private footfall(k: number, dragging: boolean, distance: number) {
+    const drive = ease((this.cadence - 0.46) / 3.62) * (1 - this.weight * 0.68);
+    this.energy += ((dragging ? 0.1 : drive) - this.energy) * k;
+    const stepLength =
+      (0.722 + 1.532 * this.energy) * (1 - 0.26 * this.weight) * (1 - 0.17 * abs(this.travelX));
+    const z = this.person.look.zombie;
+    const gaitScale =
+      z === 'leaper'
+        ? 0.802
+        : z === 'brute'
+          ? 1.126
+          : z === 'alarm'
+            ? 0.763
+            : z === 'snatcher'
+              ? 1.1
+              : z === 'walker'
+                ? 1 + 0.085 * sin(this.person.seed * 4.578)
+                : 1;
+    this.stride = stepLength * gaitScale;
+    const next = this.cycle + distance / this.stride;
+    const plant = Math.floor(next * 2) !== Math.floor(this.cycle * 2);
+    this.cycle = next % 1;
+    return plant;
   }
   advance(
     pose: Pose,
@@ -243,8 +280,8 @@ export class Movement {
       this.travelZ += ((gait ? -1 : 0) - this.travelZ) * k;
       this.lastStep = dt * this.cadence;
     }
-    const drive = ease((this.cadence - 0.46) / 3.62) * (1 - this.weight * 0.68);
-    this.energy += ((dragging ? 0.1 : drive) - this.energy) * k;
+    if (!this.tracked) this.footfall(k, dragging, !prone && seat < 0.5 ? this.lastStep : 0);
+    this.tracked = false;
     this.seat = seat;
     this.sitBack +=
       ((this.braced ? 1 : 0) - this.sitBack) * (1 - exp(-dt * (this.braced ? 11 : 8.3)));
@@ -272,23 +309,6 @@ export class Movement {
       'carry',
     ].includes(pose);
     this.grip += ((!ill && (inHand || this.braced) ? 1 : 0) - this.grip) * min(1, dt * 24);
-    const stepLength =
-      (0.722 + 1.532 * this.energy) * (1 - 0.26 * this.weight) * (1 - 0.17 * abs(this.travelX));
-    const z = this.person.look.zombie;
-    const gaitScale =
-      z === 'leaper'
-        ? 0.802
-        : z === 'brute'
-          ? 1.126
-          : z === 'alarm'
-            ? 0.763
-            : z === 'snatcher'
-              ? 1.1
-              : z === 'walker'
-                ? 1 + 0.085 * sin(this.person.seed * 4.578)
-                : 1;
-    this.stride = stepLength * gaitScale;
-    if (!prone && seat < 0.5) this.cycle = (this.cycle + this.lastStep / this.stride) % 1;
     const wink = (t + sin(t * 0.86) * 0.17) % 4.42;
     const shut =
       pose === 'doze' ||
