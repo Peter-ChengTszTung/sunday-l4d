@@ -7,6 +7,7 @@ import { F, RAMP_DX, RAMP_DZ, isIndoor } from '../../shared/level';
 import { box, cylinder, trs } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, sideQuad, aabb, mul, mix3, SLAB_T } from './worldkit';
+import { roadGrade } from './realism/gradient';
 import { floorColors } from './ground';
 
 const T = TILE;
@@ -570,18 +571,22 @@ export function buildStoreys(ctx: Ctx, batchFor: (x: number, z: number) => Batch
     const f = def.floor[r.lv * WH + r.z0 * W + r.x0],
       tread = mix3(floorBase(f === F.NONE ? F.CONCRETE : f), [1, 1, 1], 0.32),
       ink = rgb(INKY);
-    const g = newGeo();
-    const put = (c: V3, a0: number, a1: number, y0: number, y1: number) =>
-      alongX ? aabb(g, c, a0, y0, w0, a1, y1, w1) : aabb(g, c, w0, y0, a0, w1, y1, a1);
-    for (let i = 0; i < n; i++) {
-      // Each step is a block down to the floor, so the flight is solid; its top sits half a riser
-      // either side of the ramp the walker actually follows.
-      const a0 = low + sgn * i * run,
-        y = yb + (i + 0.5) * rise;
-      put(mul(tread, i % 2 ? 0.9 : 1), a0, a0 + sgn * run, yb, y);
-      put(ink, a0 - sgn * 0.012, a0 + sgn * 0.045, y - 0.04, y + 0.012); // a dark nosing so every step reads (1.2 cm proud: at 5 mm it flickered from afar)
+    if (f === F.ASPHALT && w1 - w0 > 4.7) {
+      b.raw(roadGrade(low, cells * T, sgn, w0, w1, yb, alongX, 0x525260));
+    } else {
+      const g = newGeo();
+      const put = (c: V3, a0: number, a1: number, y0: number, y1: number) =>
+        alongX ? aabb(g, c, a0, y0, w0, a1, y1, w1) : aabb(g, c, w0, y0, a0, w1, y1, a1);
+      for (let i = 0; i < n; i++) {
+        // Each step is a block down to the floor, so the flight is solid; its top sits half a riser
+        // either side of the ramp the walker actually follows.
+        const a0 = low + sgn * i * run,
+          y = yb + (i + 0.5) * rise;
+        put(mul(tread, i % 2 ? 0.9 : 1), a0, a0 + sgn * run, yb, y);
+        put(ink, a0 - sgn * 0.012, a0 + sgn * 0.045, y - 0.04, y + 0.012); // a dark nosing so every step reads (1.2 cm proud: at 5 mm it flickered from afar)
+      }
+      b.raw(g);
     }
-    b.raw(g);
     // Open sides get a stringer and a handrail (the foot of the flight stays open where you can step on from the side).
     for (const side of [-1, 1]) {
       const wc = side < 0 ? w0 + 0.075 : w1 - 0.075;

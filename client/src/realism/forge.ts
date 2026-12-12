@@ -6,6 +6,7 @@ export type V = [number, number, number];
 export type Point = readonly [number, number, number];
 export type Paint = number | readonly [rgb: number, finish: number];
 export const M = {
+  carriageway: 4,
   steel: 10,
   enamel: 11,
   trim: 12,
@@ -58,6 +59,7 @@ export const M = {
   coverlet: 59,
   sleepwear: 60,
   wrap: 61,
+  rock: 62,
   culm: 63,
   spray: 64, // 64..79 identify the sixteen leaf and grass masks
   bare: 255,

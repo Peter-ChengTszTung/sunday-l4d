@@ -376,6 +376,7 @@ ${foliage ? plantMask : ''}
     vec2 finish=texture2D(uSurfaceMap,lp).rg;
     vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
     float kind=mod(fixtures.a,16.);
+    ${!inst && !actor && !equipment && !uv ? 'if(vSurface==4.) {kind=1.;isGround=1.;}' : ''}
     ${foliage ? plantFinish : wear}
 
     vec3 specular=mix(vec3(.04),base,metal);

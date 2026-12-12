@@ -124,6 +124,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     [gfx.ceilMat, 'solid'],
     [gfx.toonTexMat, 'solid'],
     [gfx.flatMat, 'solid'],
+    [gfx.cityMat, 'solid'],
     [gfx.inkLineMat, 'line'],
     [gfx.inkBack, 'hull'],
   ]);
@@ -268,7 +269,9 @@ for (let ch = 0; ch < chapterCount(); ch++) {
 
   // ---------------------------------------------------------------- rays
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
-  const cover = parts.filter((m) => m.kind === 'solid' && m.mi.material !== gfx.flatMat);
+  const cover = parts.filter(
+    (m) => m.kind === 'solid' && m.mi.material !== gfx.flatMat && m.mi.material !== gfx.cityMat,
+  );
   let nt = 0;
   for (const m of cover) nt += m.idx.length / 3;
   const tri = new Float32Array(nt * 9);
@@ -385,6 +388,29 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       }
     }
   };
+
+  // A false entrance is solid in the simulation. Its wall must stay
+  // opaque even if the instanced hinges, frames and leaves are absent.
+  let cores = 0;
+  for (const d of L.def.fakeDoors ?? []) {
+    const dx = d.face === '+x' ? 1 : d.face === '-x' ? -1 : 0,
+      dz = d.face === '+z' ? 1 : d.face === '-z' ? -1 : 0;
+    for (let i = d.x0; i <= d.x1; i++)
+      for (let j = d.z0; j <= d.z1; j++) {
+        for (const u of [-0.491, 0.05, 0.491])
+          for (const h of [0.07, PLAYER.eye, 2.06]) {
+            const x = (i + 0.5 + 0.5 * dx + dz * u) * TILE,
+              z = (j + 0.5 + 0.5 * dz - dx * u) * TILE,
+              y = (d.lv ?? 0) * STOREY + h;
+            cores++;
+            if (!blocked(x + dx * 0.7, y, z + dz * 0.7, x - dx * 0.08, y, z - dz * 0.08, 1)) {
+              console.log('   ERROR open backing at false entrance', i, j, d.face, u, h);
+              failed = true;
+            }
+          }
+      }
+  }
+  if (cores) console.log(`ch${chapterNo(ch)}: ${cores} false entrance rays`);
 
   // Eyes: random walkable nodes of every storey; every other one on or beside stairs, ladders and drops, where
   // the culling has most to get wrong. Some mid-jump, and half stepped aside (into the next tile, at times).

@@ -1,3 +1,4 @@
+import { lithology } from './terrain';
 import { M } from './forge';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
@@ -270,6 +271,8 @@ export const finishes = /* glsl */ `
         slope+=vec2(.31*(pleat.r-.5),(.671*(edge.g-.5)+.781*(pleat.g-.5)+fold*.117)*vis+.34*ridge);
         coat=.447;rough=.267+.197*(pleat.r-.5)+.17*edge.b-.051*ridge;
         strength=.64;dirt*=.471;
+      }else if(tag==${M.rock}.){
+        ${lithology}
       }else if(tag==${M.leaf}.){
         dye*=1.+age*.54;
         translucent=.47;rough=.51;strength=.31;

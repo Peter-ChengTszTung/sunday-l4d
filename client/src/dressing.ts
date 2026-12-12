@@ -8,6 +8,7 @@ import { F, WALL, isIndoor, hash2 } from '../../shared/level';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
 import { collected } from './blueprints/waste';
+import { gravel } from './blueprints/geology';
 import { field, coverPlants } from './blueprints/turf';
 import { bay } from './blueprints/yard';
 import { barSeat } from './blueprints/canteen';
@@ -1018,10 +1019,8 @@ export function buildDressing(
       D(r < 0.6 ? 0xe8413c : 0xc98f6a, x, 0.11 * s, z, 0.1 * s, 0.08 * s, 0.1 * s, i ? 0 : 2);
     }
   });
-  const rocks = it(0.5, 0.35, (r) => {
-    SP(0x8a8197, 0, 0.1, 0, 0.26, 0.17, 0.2);
-    if (r < 0.6) SP(0x9a91a8, 0.3, 0.06, 0.1, 0.11, 0.09, 0.1, 0);
-  });
+  const pebbles = gravel();
+  const rocks = it(0.5, 0.35, (r) => furnished(pebbles, r < 0.61 ? 0x736b5b : 0x938778));
   const gnome = it(0.36, 0.62, (r) => {
     TP(pick(r, [0x3f7cc4, 0x4fa36a, 0x8f6fb0]), 0, 0.14, 0, 0.13, 0.28);
     SP(0xffdcc2, 0, 0.34, 0, 0.11, 0.1, 0.1);
@@ -3375,7 +3374,12 @@ export function buildDressing(
               0.022,
             );
         } else if (k < 0.119) {
-          SP(0x8a8197, 0, 0.05, 0, 0.08 + q * 0.035, 0.07, 0.09);
+          if (!veto)
+            stock.place(
+              surfaceModel(pebbles),
+              trs(ox, oy, oz, 0, yaw, 0, 0.44, 0.316, 0.46),
+              q < 0.61 ? 0x746e5d : 0x847663,
+            );
         } // pebble
         else if (k < 0.133 && forest) {
           C(CREAM, 0, 0.06, 0, 0.03, 0.12, 0);

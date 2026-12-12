@@ -14,6 +14,8 @@ import { toonMat, cityMat, ceilMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import { type Geo, trs } from './geo';
 import { crowns as pines, patchModels } from './blueprints/woodland';
+import { cliffFace, bluff } from './blueprints/geology';
+import { field } from './blueprints/turf';
 import { tint } from './realism/forge';
 import { interiors } from './dressing/interiors';
 import type { Stock } from './realism/stock';
@@ -35,7 +37,7 @@ const T = TILE;
 /** Safe rooms: terracotta, a shade of its own for each room of a chapter (in map order). */
 const SAFE_WALLS = [0xe0884f, 0xe89a52, 0xd97a56, 0xe6935f, 0xd88a44, 0xe58a6a];
 const WALL_COLOR: Record<number, number[]> = {
-  [WALL.ROCK]: [0x7d6f73, 0x8a7a72, 0x6f6578],
+  [WALL.ROCK]: [0x594f44, 0x5f594c, 0x545347],
   [WALL.HEDGE]: [0x414d29, 0x485732, 0x39452b],
   [WALL.FENCE]: [0x8f93a8, 0x9a9db0],
   // Scrap (chapter 5's breaker's yard): the rust between the shells; each shell's paint comes from SCRAP_PAINT.
@@ -618,6 +620,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
   const roofY = (nd: number): number =>
     ((nd / WH) | 0) * STOREY + (ceilH(nd) < CEIL_H ? ceilH(nd) : CEIL_H) + ROOF_T;
 
+  const outcrop = new Uint8Array(WH);
   const fronts = canvasTexture(streetPrints);
   ctx.textures.push(fronts);
   const ceilTex = canvasTexture(ceilingTexture, true, true);
@@ -654,7 +657,6 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
             // Behind a side door: everything below `cut` (from the stretch's base) is left out, cut off where it crosses.
             const cut = piece.cut ? piece.cut - yb : 0,
               plain = !!piece.plain;
-            if (cut >= h - 1e-3) continue;
             const tx = -dz,
               tz = dx,
               n: V3 = [dx, 0, dz];
@@ -666,6 +668,19 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
               yb + y,
               mz + tz * u + dz * o,
             ];
+            // A false entrance still has an opaque wall. Keep its core behind
+            // the instanced door so neither a bevel nor independent LOD/culling
+            // of the leaves can open a pinhole into the solid used by the PVS.
+            if (cut > 0 && !doorNode[piece.n]) {
+              const lid = Math.min(h, cut);
+              quad(walls, rgb(0x17191a), n, [
+                ...P(1, 0, 0),
+                ...P(-1, 0, 0),
+                ...P(-1, lid, 0),
+                ...P(1, lid, 0),
+              ]);
+            }
+            if (cut >= h - 1e-3) continue;
             const rect = (
               c: V3,
               u0: number,
@@ -1094,12 +1109,70 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                   line(-1, yz, 1, yz, 0.022, 0.02);
                 }
                 line(-1, 0, -1, h, 0.022, 0.02);
-              } else {
-                // Rock: two strata bands so cliffs are not a flat gradient.
-                const s1 = h * (0.3 + hash2(Math.floor(x / 2), Math.floor(z / 2)) * 0.15),
-                  s2 = h * 0.68;
-                rect(mul(c, 0.62), -1, 1, s1, s1 + 0.3, 0.012);
-                rect(mul(c, 1.12), -1, 1, s2, s2 + 0.22, 0.012);
+              } else if (kind === WALL.ROCK && !piece.plain) {
+                const lo = cut > 0 ? cut : y0,
+                  rise = h - lo;
+                if (rise > 0.39) {
+                  const q = hash2(x * 11 + 41, z * 7 + 8),
+                    t = hash2(x * 19 + 3, z * 5 + 71);
+                  const water = nf === F.WATER;
+                  const coast = def.id.startsWith('ch6');
+                  if (nf !== F.NONE || rise > 0.296) {
+                    cliffFace(
+                      stock,
+                      mx,
+                      mz,
+                      yb + lo,
+                      Math.atan2(dx, dz),
+                      rise,
+                      q,
+                      coast,
+                      !water && nf !== F.DIRT && nf !== F.GRASS,
+                    );
+                  }
+                  // Leave the cap completely free under upstairs floors,
+                  // even when it is also the top of a slab.
+                  const top = yb + h;
+                  if (outcrop[c0] || rise < 1.1 || top < segTop[piece.n] - 0.013 || nf === F.NONE)
+                    continue;
+                  outcrop[c0] = 1;
+                  let clear = true;
+                  for (let upper = piece.n + WH; upper < N; upper += WH)
+                    if (def.floor[upper] !== F.NONE) clear = false;
+                  if (!clear) continue;
+                  const xx = (x + 0.5) * T,
+                    zz = (z + 0.5) * T;
+                  const wild = water || nf === F.DIRT || nf === F.GRASS;
+                  const wave =
+                    0.5 +
+                    0.31 * Math.sin(1.37 * x + 0.727 * z) +
+                    0.19 * Math.sin(0.419 * x + 0.11 * z);
+                  const ht = (wild ? 0.32 + wave * 1.416 : q * 0.431 + 0.141) * (0.68 + 0.59 * t);
+                  if (q < 0.94)
+                    stock.place(
+                      bluff,
+                      trs(xx, top - 0.121 * ht, zz, 0, t * 6.28, 0, 1.17, ht, 1.129),
+                      tint(coast ? 0x998d77 : 0x7d7869, 0.81 + 0.231 * t),
+                    );
+                  if (q > 0.57 || wild) {
+                    const blades = q < 0.461 ? field[5] : q > 0.74 ? field[1] : field[0];
+                    stock.place(
+                      blades,
+                      trs(
+                        xx + dx * 0.66,
+                        top - 0.018,
+                        zz + dz * 0.66,
+                        0,
+                        q * 6.28,
+                        0,
+                        0.861,
+                        0.94 + 0.713 * wave,
+                        0.861,
+                      ),
+                      0xf3e5c4,
+                    );
+                  }
+                }
               }
               continue;
             }

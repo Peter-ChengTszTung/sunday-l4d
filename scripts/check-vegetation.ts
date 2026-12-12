@@ -8,8 +8,37 @@ import { makeLoam, LOAM_SIZE } from '../client/src/realism/loam';
 import { copse, patches } from '../client/src/blueprints/woodland';
 import { coverPlants } from '../client/src/blueprints/turf';
 import { surfaceModel } from '../client/src/blueprints/surfaces';
+import { roadGrade } from '../client/src/realism/gradient';
+import { stones } from '../client/src/blueprints/geology';
+import { PROP_TOP } from '../shared/level';
+import { STOREY } from '../shared/constants';
 import { M } from '../client/src/realism/forge';
 
+// Generated boulders fit the one-cell obstacle and share its sight height.
+for (const bp of stones)
+  for (const near of [true, false]) {
+    const g = surfaceModel(bp).build(near);
+    let top = 0;
+    for (let i = 0; i < g.pos.length; i += 3) {
+      const [x, y, z] = [g.pos[i], g.pos[i + 1], g.pos[i + 2]];
+      assert(Math.abs(x) < 1 && Math.abs(z) < 1 && y >= -1e-7);
+      top = Math.max(top, y);
+    }
+    assert(Math.abs(top - PROP_TOP.rock!) < 1e-5);
+  }
+for (const xAxis of [true, false])
+  for (const sgn of [1, -1]) {
+    const g = roadGrade(7, 88, sgn, 43, 51, STOREY, xAxis, 0x425242);
+    let length = 0;
+    for (let i = 0; i < g.finish.length; i++) {
+      if (g.finish[i] !== M.carriageway) continue;
+      const d = sgn * (g.pos[i * 3 + (xAxis ? 0 : 2)] - 7);
+      assert(d >= 0 && d <= 88 && g.nor[i * 3 + 1] > 0.99);
+      assert(Math.abs(g.pos[i * 3 + 1] - STOREY * (1 + d / 88)) < 0.00001);
+      length = Math.max(length, d);
+    }
+    assert.equal(length, 88);
+  }
 const material = makeLoam();
 assert.equal(material.length, LOAM_SIZE ** 2 * 4);
 assert.deepEqual(material, makeLoam());

@@ -262,7 +262,7 @@ const toonVS = (
     vLot=fract(aI3.xz*vec2(.2381,.7761));
     vModelView=transpose(nmat)*(view_position-aI3.xyz)-p;
     float slot=floor(aColor.a*255.+.5);
-    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.) vTint=vec3(1.);
+    if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.) vTint=vec3(1.);
     // Garment and blanket share one ribcage rise with a shorter inhale.
     if (slot==59.||slot==60.) {
       float lift=smoothstep(.081,.272,p.y)*(1.-smoothstep(.09,.494,abs(p.z+.218)));

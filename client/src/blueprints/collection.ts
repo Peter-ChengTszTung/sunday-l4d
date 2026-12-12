@@ -20,9 +20,11 @@ import { loaded, consignment, freight } from './cargo';
 import { discards, collected, refuse } from './waste';
 import { copse, thicket, patches } from './woodland';
 import { coverPlants } from './turf';
+import { stones, gravel, outcrop, strata, ledge } from './geology';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    outcrop(p) ||
     thicket(p) ||
     refuse(p) ||
     freight(p) ||
@@ -57,6 +59,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[...strata, ledge].map((b) => view(b, 0x978a74, 5.64, 1.31, 0.59, 0.128)),
+  ...stones.map((b, k) =>
+    view(b, [0x5f5c54, 0x827c6d, 0x796956, 0xb7a07f][k], 3.78, 0.79, 0.674, 0.17),
+  ),
+  view(gravel(), 0x927d67, 1.96, 0.16, 0.73, 0.39),
   ...coverPlants.map((b) => view(b, 0xf7f5e3, 2, 0.27, 0.19, 0.314)),
   ...[...copse, ...patches].map((b) => view(b, 0xffffff, 8, 2.14, 0.131, 0.064)),
   ...discards.map((k, i) =>

@@ -45,6 +45,7 @@ export const topsoil = /* glsl */ `
       soil+=grass*vec3(-.009,.011,.016);
       slope+=(turf.ab-.5)*.49*(1.-.62*sand);
       float mud=uClimate.z*(1.-grass)*(1.-sand)*smoothstep(.39,.84,hollow)*.62;
+      soil=mix(soil,drift,.594*sand);
       base=mix(soil,base,.047)*(1.-mud*.42);
       strength=1.54-.74*sand;
       slope+=(clod.rg-.47)*.63+(straw.rg-.5)*.42*grass+vec2(.21,.087)*wind*ripple;
@@ -52,3 +53,42 @@ export const topsoil = /* glsl */ `
       rough=mix(.87,.24,mud);
       ao*=.943-.28*hollow-.18*grass;
     }`;
+
+// Blend by the fourth power of the world normal so that a fissure crosses
+// the boundary between sampling faces without a change of texture space.
+export const lithology = /* glsl */ `
+      #ifdef MATERIAL_SCENERY
+      vec3 w=n*n;
+      w*=w;w/=dot(w,vec3(1.));
+      vec3 p=vW+vec3(.032*sin(vW.z*2.17),.042*sin(.81*vW.x+1.48*vW.z),.029*sin(vW.x*1.72));
+      vec4 stone=texture2D(uWeather,p.zy*.224)*w.x+texture2D(uWeather,p.xz*.224)*w.y+texture2D(uWeather,p.xy*.224)*w.z;
+      vec3 buried=p*vec3(.677,.419,.743)+.048*stone.arg;
+      vec4 faults=texture2D(uWeather,buried.zy)*w.x+texture2D(uWeather,buried.xz)*w.y+texture2D(uWeather,buried.xy)*w.z;
+      vec3 g=p*.94+stone.gra*.023;
+      vec4 a=texture2D(uAggregate,g.zy),b=texture2D(uAggregate,g.xz),c=texture2D(uAggregate,g.xy);
+      vec4 crust=a*w.x+b*w.y+c*w.z;
+      float veins=stone.a*.647+.16*crust.b+.193*faults.r;
+      float bright=1.-smoothstep(.006,.019,abs(veins-.61));
+      float moss=smoothstep(.503,.659,.56*stone.g+.22*faults.a+.22*crust.b+.12*(n.y-.5));
+      float shore=step(1.5,uTerrain);
+      float mist=1.-smoothstep(.019,.61+.26*shore,vW.y-.38*stone.g-.22*crust.r);
+      float wet=max(shore,uClimate.z)*mist;
+      float quartz=clamp(1.4*faults.b*stone.a+stone.b*.92,.0,1.);
+      float seam=smoothstep(.0,.71,quartz)*(.82+.18*faults.g);
+      float ridge=pow(sat(1.-abs(faults.g-.6)*4.),2.);
+      float layer=(p.y+.153*p.x-.239*p.z+.283*stone.r+.13*faults.g)*89.;
+      float band=sin(layer)*sin(layer*.213)*(1.-smoothstep(.41,2.6,fwidth(layer)));
+      dye*=.814+.754*(stone.r-.44)+.84*(faults.g-.45)+.88*(crust.b-.46)+.32*(crust.a-.37)-.473*seam+.12*ridge+.103*band;
+      dye+=vec3(.147,.138,.109)*bright*sat(.5+1.7*(crust.b-.58));
+      vec3 lichen=mix(vec3(.253,.294,.094),vec3(.637,.617,.416),smoothstep(.39,.62,crust.g));
+      dye=mix(dye,lichen,(.81-.64*shore)*moss);
+      dye*=1.-mist*.204-.26*wet;
+      rough=.829-.471*wet-.207*bright;
+      vec3 relief=vec3(w.y*b.r+w.z*c.r,w.x*a.g+w.z*c.g,w.x*a.r+w.y*b.g)-.5*(1.-w);
+      vec3 chips=(stone.gra-.5)*.317+vec3(.38,.72,-.41)*(.391*seam+.129*band);
+      vec3 normal=relief*.539+chips;
+      n=normalize(n+normal-n*dot(n,normal));
+      ao=.94-.42*seam-.163*mist;
+      strength=.149;dirt=.0;
+      #endif
+`;
