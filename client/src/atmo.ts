@@ -2,8 +2,8 @@
 // dome with its haze and skyline, additive glow sprites and weather particles.
 import * as pc from 'playcanvas';
 import { TILE, STOREY, PLAYER } from '../../shared/constants';
-import { F, WALL, isIndoor, hash2 } from '../../shared/level';
-import { type Geo, sphere, ring, make, merge } from './geo';
+import { F, isIndoor, hash2 } from '../../shared/level';
+import { type Geo, sphere, make } from './geo';
 import {
   app,
   shadows,
@@ -11,7 +11,6 @@ import {
   DRAW,
   drawAs,
   meshEntity,
-  makeUnlit,
   makeGlow,
   rgb,
   setFog,
@@ -22,7 +21,9 @@ import {
   type V3,
 } from './gfx';
 import { cluster, reach, isWarm, Source, type Luminaire } from './realism/gridlights';
-import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
+import { type Ctx, newGeo, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
+import { relief, RANGE_W, RANGE_H } from './realism/orography';
+import { boroughs, towersVS, towersFS } from './realism/boroughs';
 import { skyFragment } from './realism/sky';
 import { surfaceAtlas } from './surfaces';
 import { closedStoreys } from './sidedoors';
@@ -173,8 +174,7 @@ const hauntedShade = (ctx: Ctx): Look['shade'] =>
       }
     : undefined;
 /** The low sun: 8 degrees up, a touch south of east (x grows east, z south). */
-const SUN_EL = (8 * Math.PI) / 180,
-  SUN_AZ = 0.12;
+const SUN_AZ = 0.12;
 
 // --------------------------------------------------------------- light map
 /**
@@ -448,163 +448,14 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
 }
 
 // --------------------------------------------------------------------- sky
-/**
- * Distant silhouettes on a ring that follows the camera: towers in town, rolling hills in the country.
- * `dipAt`: the skyline sinks to a fifth of its height round this bearing (radians from +x), so a low sun shows over it.
- */
-function skyline(
-  ctx: Ctx,
-  near: V3,
-  far: V3,
-  lit: V3,
-  dipAt?: number,
-  seaAt?: number,
-  fog?: V3,
-): Geo {
-  const g = newGeo(),
-    R = 250 * SKY_K,
-    Y = SKY_K;
-  const dip = (a: number): number => {
-    // Open sea (`seaAt`, a day chapter's fog-bank bearing): no land at all for 75 degrees either side of it, the ridges
-    // running down into the water over the next 20, so the horizon there is sea and then the bank.
-    if (seaAt !== undefined) {
-      let ds = Math.abs(a - seaAt) % (Math.PI * 2);
-      if (ds > Math.PI) ds = Math.PI * 2 - ds;
-      const k = Math.min(1, Math.max(0, (ds - 1.3) / 0.35));
-      return k * k * (3 - 2 * k);
-    }
-    if (dipAt === undefined) return 1;
-    let da = Math.abs(a - dipAt) % (Math.PI * 2);
-    if (da > Math.PI) da = Math.PI * 2 - da;
-    const k = Math.max(0, 1 - da / 0.6);
-    return 1 - 0.8 * k * k * (3 - 2 * k);
-  };
-  let rural = 0,
-    total = 0;
-  for (let i = 0; i < ctx.W * ctx.H; i++)
-    if (ctx.def.floor[i] === F.NONE) {
-      total++;
-      if (ctx.def.wallKind[i] === WALL.ROCK || ctx.def.wallKind[i] === WALL.HEDGE)
-        rural++; /* (scrap stacks are not countryside: they count toward a town skyline) */
-    }
-  const hills = rural > total * 0.5;
-  const at = (a: number, r: number, y: number) => [Math.cos(a) * r, y, Math.sin(a) * r];
-  const panel = (c: V3, a0: number, a1: number, r: number, y0: number, y1a: number, y1b = y1a) =>
-    (seaAt !== undefined && y0 < 0 && dip(a0) <= 0 && dip(a1) <= 0) ||
-    (seaAt !== undefined && y0 >= 0 && dip((a0 + a1) / 2) < 0.6)
-      ? undefined
-      : quad(g, c, null, [
-          ...at(a0, r, y0 * Y),
-          ...at(a1, r, y0 * Y),
-          ...at(a1, r, y1b * Y),
-          ...at(a0, r, y1a * Y),
-        ]);
-  const seed = ctx.W * 31 + ctx.H;
-  // Far layer: a low wavy ridge (hills) in the lighter tone.
-  const N = 120,
-    ridge = (i: number, amp: number, base: number, s: number) =>
-      base +
-      amp * (0.5 + 0.5 * Math.sin(i * 0.21 + s)) +
-      amp * 0.5 * (0.5 + 0.5 * Math.sin(i * 0.53 + s * 2.3)) +
-      amp * 0.25 * Math.sin(i * 1.3 + s);
-  for (let i = 0; i < N; i++) {
-    const a0 = (i / N) * Math.PI * 2,
-      a1 = ((i + 1) / N) * Math.PI * 2;
-    panel(
-      far,
-      a0,
-      a1,
-      R + 20,
-      -30,
-      ridge(i, hills ? 34 : 16, hills ? 16 : 10, seed) * dip(a0),
-      ridge((i + 1) % N, hills ? 34 : 16, hills ? 16 : 10, seed) * dip(a1),
-    );
-  }
-  if (hills) {
-    for (let i = 0; i < N; i++) {
-      const a0 = (i / N) * Math.PI * 2,
-        a1 = ((i + 1) / N) * Math.PI * 2;
-      panel(
-        near,
-        a0,
-        a1,
-        R,
-        -30,
-        ridge(i, 16, 6, seed + 9) * dip(a0),
-        ridge((i + 1) % N, 16, 6, seed + 9) * dip(a1),
-      );
-    }
-  } else {
-    // Near layer: blocky towers with a few lit windows and the odd roof detail.
-    const B = 150;
-    for (let i = 0; i < B;) {
-      const wdt = 1 + Math.floor(hash2(i + seed, 5) * 3),
-        r1 = hash2(i + seed, 11),
-        r2 = hash2(i + seed, 23);
-      const a0 = (i / B) * Math.PI * 2,
-        a1 = (Math.min(B, i + wdt) / B) * Math.PI * 2;
-      const hgt = r1 < 0.12 ? 0 : (14 + r1 * r1 * 62) * dip((a0 + a1) / 2);
-      if (hgt) {
-        panel(near, a0, a1, R, -30, hgt);
-        if (r2 < 0.3) panel(near, a0 + (a1 - a0) * 0.3, a0 + (a1 - a0) * 0.7, R, hgt, hgt + 5); // rooftop block
-        else if (r2 < 0.45)
-          panel(near, a0 + (a1 - a0) * 0.48, a0 + (a1 - a0) * 0.52, R, hgt, hgt + 13); // antenna
-        const cols = wdt * 2,
-          rows = Math.floor(hgt / 7);
-        for (let cy = 1; cy < rows; cy++)
-          for (let cx = 0; cx < cols; cx++) {
-            if (hash2(i * 13 + cx + seed, cy * 7) > 0.16) continue;
-            const u0 = a0 + ((cx + 0.3) / cols) * (a1 - a0),
-              u1 = a0 + ((cx + 0.7) / cols) * (a1 - a0);
-            panel(lit, u0, u1, R - 2, cy * 7, cy * 7 + 3);
-          }
-      }
-      i += wdt;
-    }
-  }
-  // Chapter 6b: distant pink Nine-Tier Tower (Dreamwell HQ) rising dead-ahead over the eastern sea mist (+X).
-  if (ctx.def.id === 'ch6b' && seaAt !== undefined && fog) {
-    const towerCol = mix3(rgb(0xe89ab4), fog, 0.46);
-    const tierTrim = mix3(rgb(0xb8749a), fog, 0.46);
-    const beaconPink = mix3(rgb(0xffb8d4), fog, 0.28);
-    const beaconLav = mix3(rgb(0xd8c6ff), fog, 0.28);
-    const rT = R + 6;
-    const rawPanel = (c: V3, a0: number, a1: number, r: number, y0: number, y1: number) =>
-      quad(g, c, null, [
-        ...at(a0, r, y0 * Y),
-        ...at(a1, r, y0 * Y),
-        ...at(a1, r, y1 * Y),
-        ...at(a0, r, y1 * Y),
-      ]);
-    for (let t = 0; t < 9; t++) {
-      const hw = 0.052 - t * 0.00475;
-      const y0 = t === 0 ? -10 : 6 + t * 11.2;
-      const y1 = 6 + (t + 1) * 11.2;
-      rawPanel(towerCol, seaAt - hw, seaAt + hw, rT, y0, y1);
-      rawPanel(tierTrim, seaAt - hw, seaAt + hw, rT - 1, y1 - 1.3, y1);
-      rawPanel(
-        t % 2 === 0 ? beaconPink : beaconLav,
-        seaAt - hw * 0.82,
-        seaAt + hw * 0.82,
-        rT - 1.5,
-        y1 - 4.1,
-        y1 - 2.2,
-      );
-    }
-    rawPanel(towerCol, seaAt - 0.011, seaAt + 0.011, rT, 106.8, 112);
-    rawPanel(beaconPink, seaAt - 0.0022, seaAt + 0.0022, rT - 1, 112, 132);
-    rawPanel(beaconLav, seaAt - 0.0045, seaAt + 0.0045, rT - 1.5, 130, 135);
-  }
-  return g;
-}
-
+// Distant highlands are a permanent material resource like the stone
+// and weather fields. Only the city geometry changes between chapters.
+let distant: pc.Texture | undefined;
 function buildSky(ctx: Ctx, fog: V3): pc.Entity {
   const lk = lookOf(ctx),
-    night = ctx.night,
     sunUp = !!lk.sun,
     day = !!lk.day;
-  const cols = ctx.theme.sky,
-    sky = new pc.Entity('sky');
+  const sky = new pc.Entity('sky');
   const mat = ctx.mat(
     new pc.ShaderMaterial({
       uniqueName: 'Sky',
@@ -616,9 +467,26 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
   );
   mat.cull = pc.CULLFACE_NONE;
   mat.depthWrite = false;
-  mat.setParameter('uHorizon', rgb(cols[0]));
-  mat.setParameter('uMid', rgb(cols[1]));
-  mat.setParameter('uTop', rgb(cols[2]));
+  distant ??= new pc.Texture(device, {
+    name: 'Valleys',
+    width: RANGE_W,
+    height: RANGE_H,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: false,
+    minFilter: pc.FILTER_LINEAR,
+    magFilter: pc.FILTER_LINEAR,
+    addressU: pc.ADDRESS_REPEAT,
+    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+    levels: [relief()],
+  });
+  mat.setParameter('uRelief', distant);
+  const seed = ctx.W * 31 + ctx.H + (ctx.def.id.charCodeAt(3) || 0);
+  mat.setParameter('uRange', [
+    hash2(seed, ctx.H),
+    day ? 0.81 : sunUp ? 0.86 : 0.51,
+    day ? (BANK_AT[ctx.def.id] ?? BANK_AZ) : SUN_AZ,
+    day ? 1 : 0,
+  ]);
   mat.setParameter('uHaze', fog);
   mat.setParameter(
     'uBank',
@@ -647,23 +515,27 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
       skyLayer,
     ),
   );
-  const h0 = fog;
-  parts.push(
-    meshEntity(
-      ctx.mesh(
-        skyline(
-          ctx,
-          mul(fog, 0.65),
-          mul(fog, 0.91),
-          mix3(mul(fog, 0.65), mix3(rgb(0xffd98a), h0, 0.2), night),
-          sunUp && !day ? SUN_AZ : undefined,
-          day ? BANK_AT[ctx.def.id] : undefined,
-          fog,
-        ),
+  const horizon = boroughs(seed, !sunUp, ctx.def.id === 'ch6b' ? BANK_AT.ch6b : undefined);
+  if (horizon.idx.length) {
+    const towers = ctx.mat(
+      drawAs(
+        DRAW.SKY,
+        new pc.ShaderMaterial({
+          uniqueName: 'DistantBoroughs',
+          attributes: {
+            aPosition: pc.SEMANTIC_POSITION,
+            aNormal: pc.SEMANTIC_NORMAL,
+            aColor: pc.SEMANTIC_COLOR,
+            aUv: pc.SEMANTIC_TEXCOORD0,
+          },
+          vertexGLSL: towersVS,
+          fragmentGLSL: towersFS,
+        }),
       ),
-      ctx.mat(drawAs(DRAW.SKY, makeUnlit({ fog: false, cull: 'none' }))),
-    ),
-  );
+    );
+    towers.update();
+    parts.push(meshEntity(ctx.mesh(horizon), towers));
+  }
 
   for (const p of parts) {
     sky.addChild(p);

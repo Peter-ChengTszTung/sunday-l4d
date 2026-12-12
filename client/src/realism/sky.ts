@@ -1,3 +1,4 @@
+import { rangeLight } from './orography';
 // Wet streets get a low, fast-moving overcast. Broken high clouds pick up
 // the warm limb of the sun on the east-bound part of the route.
 export const skyFragment = /* glsl */ `
@@ -10,6 +11,7 @@ export const skyFragment = /* glsl */ `
   uniform vec3 uSunDir;
   uniform vec4 uClimate;
 
+  ${rangeLight}
   float cloud(vec2 p) {
     vec4 layer=texture2D(uWeather,p);
     vec4 detail=texture2D(uWeather,p*3.61+layer.ga*.06);
@@ -43,12 +45,41 @@ export const skyFragment = /* glsl */ `
     vec3 vapour=mix(darkCloud,white,clamp(.9-density*.94+(n-light)*2.5,0.,1.));
     vapour+=warmth*exp(-q*9.)*(1.-density*.84)*.51;
     col=mix(col,vapour,density*.96);
-    // Smooth angular aureole, pin-sized bright disc and cooler halo.
-    float transmittance=1.-.97*density;
+    // The lower deck advances across the higher, sheared cloud layer.
+    // Its lit edge, transmitted skylight and extinction use one thickness.
+    vec2 base=d.xz/(.16+h);
+    vec2 down=base*vec2(.283,.221)+drift*2.67;
+    vec4 fluid=texture2D(uWeather,down);
+    vec4 curls=texture2D(uWeather,down*3.48+.126*fluid.gr);
+    float murk=.49*fluid.r+.38*curls.g+.13*fluid.a;
+    float cover=smoothstep(.412,.671,murk+.061*rain+.017*day);
+    float silver=clamp(.76-.67*cover+1.76*(murk-texture2D(uWeather,down+uSunDir.xz*.024).r),0.,1.);
+    vec3 scud=mix(.89*darkCloud,white,.56*silver+.18*light);
+    scud+=warmth*exp(-q*12.)*.18*silver;
+    float edge=smoothstep(.033,.113,h);
+    col=mix(col,scud,cover*edge*(.54+.39*rain));
+    float night=1.-max(day,sunrise);
+    if(night>.5){
+      float glow=pow(max(.0,sin(7.197*d.x+3.61*d.z+.11)+.31),2.)*.35;
+      float under=exp(-abs(h-.124)*6.34)*(.47+.53*density)*(.24+glow);
+      col+=mix(vec3(.114,.052,.029),vec3(.046,.076,.104),rain)*under*(.94+.21*fluid.g);
+    }
+    // Smooth angular aureole. The cooler, softer lunar disc shows
+    // texture and falls nearly dark under the lower cloud layer.
+
+    float transmittance=(1.-.97*density)*(1.-.91*cover)*(1.-.66*night);
     col+=warmth*transmittance*(.49*exp(-q*69.)+.53*exp(-q*780.));
-    col+=warmth*transmittance*smoothstep(.99991,.999975,sunDot)*2.9;
+    vec3 east=normalize(cross(vec3(0.,1.,0.),uSunDir));
+    vec3 north=cross(uSunDir,east);
+    vec2 disc=vec2(dot(d,east),dot(d,north))*65.;
+    float maria=textureLod(uWeather,disc*.43,2.).g;
+    float corona=1.-smoothstep(.71,1.+.17*night,length(disc));
+    float occult=clamp(1.-.746*rain-.36*cover,.073,1.);
+    float orbit=mix(2.86,occult*(2.7+1.7*maria),night);
+    col+=warmth*transmittance*corona*step(.989,sunDot)*orbit;
     float bank=smoothstep(-.21,.91,dot(normalize(d.xz+vec2(1.e-5)),uBankDir));
     col=mix(col,uBank.rgb,.28*uBank.a*bank*(1.-smoothstep(.02,.18+light*.098,h)));
     col=mix(horizon,col,smoothstep(.0,.2,h));
+    col=landscape(d,col,warmth,day,sunrise,rain,exp(-q*9.)*(.56+.38*sunrise));
     gl_FragColor=vec4(col,1.);
   }`;

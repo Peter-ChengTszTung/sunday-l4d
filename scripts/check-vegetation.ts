@@ -8,6 +8,8 @@ import { makeLoam, LOAM_SIZE } from '../client/src/realism/loam';
 import { copse, patches } from '../client/src/blueprints/woodland';
 import { coverPlants } from '../client/src/blueprints/turf';
 import { surfaceModel } from '../client/src/blueprints/surfaces';
+import { boroughs } from '../client/src/realism/boroughs';
+import { relief, RANGE_H, RANGE_W } from '../client/src/realism/orography';
 import { roadGrade } from '../client/src/realism/gradient';
 import { stones } from '../client/src/blueprints/geology';
 import { inlet, saltLine, WATER_Y } from '../client/src/realism/foreshore';
@@ -16,6 +18,39 @@ import { F, PROP_TOP } from '../shared/level';
 import { STOREY, TILE } from '../shared/constants';
 import { M } from '../client/src/realism/forge';
 
+// The panoramic height field wraps once around the viewer. Coverage
+// is continuous through the seam. No crest reaches the clipping plane.
+const ridge = relief();
+assert.deepEqual(ridge, relief());
+const profile = new Int16Array(RANGE_W);
+for (let x = 0; x < RANGE_W; x++) {
+  for (let y = 0; y < RANGE_H; y++) {
+    const a = ridge[(y * RANGE_W + x) * 4 + 3];
+    if (a === 0) continue;
+    assert.equal(profile[x]++, y);
+  }
+  assert(profile[x] > 0 && profile[x] < RANGE_H);
+}
+assert(Math.abs(profile[0] - profile[RANGE_W - 1]) < 4);
+// Buildings fit between the playable scenery and the sky dome.
+for (const city of [boroughs(701, true), boroughs(712, false, 0)]) {
+  assert(city.idx.length && city.idx.length < 24_000);
+  assert.equal(city.pos.length, city.nor.length);
+  assert.equal(city.pos.length, city.col.length);
+  assert.equal(city.pos.length * 2, city.uv.length * 3);
+  for (let i = 0; i < city.pos.length; i += 3) {
+    const d = Math.hypot(city.pos[i], city.pos[i + 1], city.pos[i + 2]);
+    assert(d > 280 && d < 500);
+  }
+}
+// Nine horizontal lantern bands in the eastern tower and one small crown light.
+const tier = boroughs(712, false, 0);
+const bands = new Set<number>();
+for (let i = 0; i < tier.pos.length; i += 3) {
+  const finish = Math.round(tier.col[i + 1] * 255);
+  if ((finish === 9 || finish === 10) && tier.pos[i + 1] < 182) bands.add(tier.pos[i + 1]);
+}
+assert.equal(bands.size, 18);
 // Generated boulders fit the one-cell obstacle and share its sight height.
 for (const bp of stones)
   for (const near of [true, false]) {
