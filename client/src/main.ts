@@ -165,6 +165,10 @@ let chapter = Math.max(
 let L: Level = getLevel(chapter);
 const stage = view.start(L, camera);
 const { fx, sfx, hud, vm, way, marks } = stage;
+// Keep the roster, equipment indexes and inventory nicknames common.
+// Prompts use the name printed on this player's active slot.
+const gear = (w: (typeof WEAPONS)[number]) => ('gear' in hud ? hud.gear[w.id] : t(w.name));
+const touchHints = () => presentation === 'realistic' && touch.enabled;
 let { world, pieces, mounts, traps, flash } = stage.scenery();
 /** Metres from (x, y, z) to the nearest booby trap (a car's footprint or a nightlight), Infinity if none. */
 function trapNear(x: number, y: number, z: number): number {
@@ -467,7 +471,10 @@ const testDeps: TestRoomDeps = {
   },
   overlay: (on) => (testOverlay.on = on),
   unlock: () => {
-    if (awaitingPointerLock()) setPaused(true);
+    // The enhanced console sits inside the HUD. Opening pause would
+    // make it inert and take focus away from the command line.
+    if (presentation === 'realistic') releaseInputs();
+    else if (awaitingPointerLock()) setPaused(true);
     document.exitPointerLock();
   },
 };
@@ -744,6 +751,12 @@ document.addEventListener('pointerlockchange', () => {
   }
   locked = captured;
   if (locked) setPaused(false);
+  else if (
+    presentation === 'realistic' &&
+    testUi.active &&
+    $('testpanel').contains(document.activeElement)
+  )
+    releaseInputs();
   else if (!DEBUG && !touch.enabled) setPaused(true);
   else releaseInputs();
 });
@@ -829,7 +842,11 @@ function manMount(id: number): void {
   me.mag[wi] = WEAPONS[wi].mag;
   equip(wi);
   range?.resetStats();
-  hud.feed(t('Manning the {w} — E or Space to let go', { w: t(WEAPONS[wi].name) }));
+  hud.feed(
+    t(touchHints() ? 'On the {w} — tap Use to leave' : 'Manning the {w} — E or Space to let go', {
+      w: gear(WEAPONS[wi]),
+    }),
+  );
 }
 /** You let go (or were knocked off): your own weapon back in hand. */
 function leftMount(): void {
@@ -1009,7 +1026,12 @@ function cycleThrowable(): void {
   me.thrSel = next;
   sfx.dryFire();
   if (heldThrowable() >= 0) switchWeapon(THROWABLES[next]);
-  else hud.feed(t('{item} ready — press G to throw', { item: t(WEAPONS[THROWABLES[next]].name) }));
+  else
+    hud.feed(
+      t(touchHints() ? '{item} ready — tap Throw' : '{item} ready — press G to throw', {
+        item: gear(WEAPONS[THROWABLES[next]]),
+      }),
+    );
 }
 /** Empty your pockets (a fresh start, a new room). */
 function clearThrowables(): void {
@@ -1580,7 +1602,7 @@ function findTarget(): Target {
     const s = seatOf(m.id),
       d = Math.min(Math.hypot(m.x - me.x, m.z - me.z), Math.hypot(s.x - me.x, s.z - me.z) + 0.3);
     if (d >= Math.max(bestD, MOUNT.useRange)) continue;
-    const name = t(WEAPONS[weaponIndex(m.kind)].name),
+    const name = gear(WEAPONS[weaponIndex(m.kind)]),
       taken = [...mates.values()].find((q) => q.mount === m.id && q.st === PSTATE.ALIVE);
     bestD = d;
     best = {
@@ -1651,18 +1673,18 @@ function findTarget(): Target {
       if (w?.slot === 'throw') {
         usable = throwCount() < THROW_MAX;
         text = usable
-          ? t('Take the {w}', { w: t(w.name) })
+          ? t('Take the {w}', { w: gear(w) })
           : t('Pockets full ({n} throwables)', { n: THROW_MAX });
       } else if (w) {
         const cur = w.slot === 'sidearm' ? me.sidearm : w.slot === 'melee' ? me.melee : me.primary;
         if (cur === wi) {
           usable = w.slot === 'primary';
-          text = t(usable ? 'Restock {w}' : 'Already carrying the {w}', { w: t(w.name) });
+          text = t(usable ? 'Restock {w}' : 'Already carrying the {w}', { w: gear(w) });
         } else {
           text =
             cur >= 0
-              ? t('Swap your {old} for the {w}', { old: t(WEAPONS[cur].name), w: t(w.name) })
-              : t('Take the {w}', { w: t(w.name) });
+              ? t('Swap your {old} for the {w}', { old: gear(WEAPONS[cur]), w: gear(w) })
+              : t('Take the {w}', { w: gear(w) });
         }
       } else {
         text = t('Pick up {item}', { item: t(dr.kind) });
@@ -1770,16 +1792,16 @@ function findTarget(): Target {
       if (w.slot === 'throw') {
         usable = throwCount() < THROW_MAX;
         text = usable
-          ? t('Take the {w}', { w: t(w.name) })
+          ? t('Take the {w}', { w: gear(w) })
           : t('Pockets full ({n} throwables)', { n: THROW_MAX });
       } else if (cur === wi) {
         usable = w.slot === 'primary';
-        text = t(usable ? 'Restock {w}' : 'Already carrying the {w}', { w: t(w.name) });
+        text = t(usable ? 'Restock {w}' : 'Already carrying the {w}', { w: gear(w) });
       } else
         text =
           cur >= 0
-            ? t('Swap your {old} for the {w}', { old: t(WEAPONS[cur].name), w: t(w.name) })
-            : t('Take the {w}', { w: t(w.name) });
+            ? t('Swap your {old} for the {w}', { old: gear(WEAPONS[cur]), w: gear(w) })
+            : t('Take the {w}', { w: gear(w) });
     }
     const cand: Target = { kind: 'pickup', pv, usable, text };
     if (prime) {
@@ -1881,10 +1903,15 @@ function onGot(pickupId: number): void {
       me.thrAt[tk] = -99;
       me.throwCd = 0;
       hud.feed(
-        t('Picked up the {w} — press {key} to hold it, hold left mouse to aim, release to throw', {
-          w: t(w.name),
-          key: 4 + tk,
-        }),
+        t(
+          touchHints()
+            ? 'Picked up the {w} — tap Throw'
+            : 'Picked up the {w} — press {key} to hold it, hold left mouse to aim, release to throw',
+          {
+            w: gear(w),
+            key: 4 + tk,
+          },
+        ),
       );
     } else {
       // A close-in weapon goes on your belt (3): it doesn't take your gun out of your hands.
@@ -1904,9 +1931,9 @@ function onGot(pickupId: number): void {
               had
                 ? 'Picked up the {w}'
                 : 'Picked up the {w} — press 3 to swing it (quiet, never runs out)',
-              { w: t(w.name) },
+              { w: gear(w) },
             )
-          : t('Picked up the {w}', { w: t(w.name) }),
+          : t('Picked up the {w}', { w: gear(w) }),
       );
     }
   }
@@ -2114,7 +2141,7 @@ function onEvent(ev: GameEvent): void {
           mk = L.def.mounts[ev[2]];
         if (m && mk)
           hud.feed(
-            t('{who} is on the {w}', { who: m.name, w: t(WEAPONS[weaponIndex(mk.kind)].name) }),
+            t('{who} is on the {w}', { who: m.name, w: gear(WEAPONS[weaponIndex(mk.kind)]) }),
           );
       }
       sfx.gate();
@@ -3169,9 +3196,15 @@ function enterRange(): void {
   room.onclick = null;
   $('rangepanel').hidden = false;
   $('leaverange').hidden = false;
-  hud.banner(t('Shooting range'));
-  hud.feed(t('Take anything off the rack behind you (E): it never runs out'));
-  hud.feed(t('1 2 3: gun / sidearm / close-in · 4 5 6: throwables · X: clear stats · Esc: leave'));
+  if (touchHints()) {
+    hud.feed(t('Tap Use at the rack behind you. Pause to review your results.'));
+  } else {
+    hud.banner(t('Shooting range'));
+    hud.feed(t('Take anything off the rack behind you (E): it never runs out'));
+    hud.feed(
+      t('1 2 3: gun / sidearm / close-in · 4 5 6: throwables · X: clear stats · Esc: leave'),
+    );
+  }
   enterGame();
 }
 
@@ -3214,11 +3247,16 @@ $('leaverange').addEventListener('click', leaveRange);
 /** The range's numbers panel, rewritten only when it changes. */
 function updateRangePanel(): void {
   if (!range) return;
-  const html = rangePanelHtml(WEAPONS[me.weapon], range.stats, {
-    move: weaponMove(),
-    baseSpread: baseSpread(),
-    shotSpread: shotSpread(),
-  });
+  const html = rangePanelHtml(
+    WEAPONS[me.weapon],
+    range.stats,
+    {
+      move: weaponMove(),
+      baseSpread: baseSpread(),
+      shotSpread: shotSpread(),
+    },
+    gear(WEAPONS[me.weapon]),
+  );
   if (html !== rangeHtml) {
     rangeHtml = html;
     $('rangepanel').innerHTML = html;
@@ -4435,7 +4473,7 @@ function lootLabel(kind: LootKind): string {
   if (kind === 'armor') return t('Pillow Vest');
   if (kind === 'ammo') return t('Ammo');
   const wi = weaponIndex(kind as WeaponId);
-  return wi >= 0 ? t(WEAPONS[wi].name) : t(kind);
+  return wi >= 0 ? gear(WEAPONS[wi]) : t(kind);
 }
 function activeLitSheep(): number {
   for (const z of zeds.values()) {

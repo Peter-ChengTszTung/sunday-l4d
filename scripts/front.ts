@@ -28,7 +28,7 @@ export async function front(
     page.eval(`(()=>{
     const pos=engine.root.findByName('camera').getPosition();
     return {xyz:[pos.x,pos.y,pos.z],locale:document.documentElement.lang,actors:engine.root.find(n=>n.name.startsWith('Title ')).length,
-      focus:document.activeElement.id,quality:document.querySelector('[name=gfxscale]').value}
+      focus:document.activeElement.id,lock:document.pointerLockElement?.id,quality:document.querySelector('[name=gfxscale]').value}
   })()`);
   for (const [i, ch] of chapters.entries()) {
     if (i)
@@ -39,11 +39,98 @@ export async function front(
     await capture('title-' + ch, await pose());
   }
 
-  if (mode !== 'panels') return;
+  if (mode !== 'panels' && mode !== 'practice') return;
   const click = async (selector: string) => {
     await page.click(selector);
     await next(4);
   };
+  if (mode === 'practice') {
+    await page.focus();
+    await page.eval(
+      `(()=>{const stats=document.querySelector('[name=gfxstats]');if(stats.checked)stats.click()})()`,
+    );
+    const waitFor = async (key: string) =>
+      page.eval(`(async()=>{for(let i=0;i<600;i++){
+       if(errors.length)throw Error(errors.join(' '));
+       if(document.querySelector('${key}'))return true;
+       await new Promise(r=>setTimeout(r,50));
+     }throw Error('Missing ${key}')})()`);
+    const resume = async () => {
+      await next(16);
+      if (!(await page.eval("document.getElementById('pause').hidden"))) {
+        await click('#resume');
+        await next(16);
+      }
+      await page.eval(`(()=>{
+      if(!document.getElementById('pause').hidden)throw Error('Could not resume');
+      if(!document.body.classList.contains('touch')&&document.pointerLockElement?.id!=='game')throw Error('No pointer lock');
+    })()`);
+    };
+    await click('#range');
+    await waitFor('#rangepanel:not([hidden]) [data-stat=score]');
+    await resume();
+    await capture('range', await pose());
+    if (await page.eval("document.body.classList.contains('touch')")) {
+      const p = await page.eval<{ x: number; y: number }>(
+        `(()=>{const b=document.getElementById('tfire').getBoundingClientRect();return {x:b.x+b.width*.5,y:b.y+b.height*.5}})()`,
+      );
+      await page.touch('touchStart', [p]);
+      await next(28);
+      await page.touch('touchEnd');
+    } else {
+      const [x, y] = await page.eval<number[]>('[innerWidth*.5,innerHeight*.5]');
+      await page.press(x, y, true);
+      await next(18);
+      await page.press(x, y, false);
+    }
+    await next(90);
+    await capture('result', await pose());
+    await page.eval('document.exitPointerLock()');
+    await next(10);
+    if (await page.eval("document.getElementById('pause').hidden")) {
+      if (await page.eval("document.body.classList.contains('touch')")) await click('#tpause');
+      else {
+        await page.key('Escape', true);
+        await page.key('Escape', false);
+      }
+    }
+    await waitFor('#pause:not([hidden]) #practice:not([hidden]) [data-stat=score]');
+    await page.eval(`(()=>{
+      const stats=s=>document.querySelector(s+' [data-stat=score]').textContent;
+      if(stats('#practice')!==stats('#rangepanel')||stats('#practice').includes('0/0'))throw Error('Practice breakdown differs '+stats('#practice'));
+    })()`);
+    await click('#practice summary');
+    await next(8);
+    await capture('practice', await pose());
+    await click('#leaverange');
+    await next(20);
+    await click('#testroom');
+    await waitFor('#testpanel:not([hidden])');
+    await resume();
+    await capture('room', await pose());
+    await page.eval(`(()=>{
+      if(document.querySelector('#banner.on'))throw Error('Stale banner');
+    })()`);
+    if (await page.eval('!!document.pointerLockElement')) {
+      await page.key('Slash', true);
+      await page.key('Slash', false);
+      await next(12);
+      await waitFor('#testpanel:not(.minimized) input:focus');
+      await page.eval(
+        "if(!document.getElementById('pause').hidden)throw Error('Console behind pause')",
+      );
+    } else await click('#console-toggle');
+    await click('#testpanel [data-act=god]');
+    await waitFor('#testpanel [data-act=god].on');
+    await capture('console', await pose());
+    await click('#console-toggle');
+    await page.key('Slash', true);
+    await page.key('Slash', false);
+    await next(8);
+    await waitFor('#testpanel:not(.minimized) input:focus');
+    await capture('command', await pose());
+    return;
+  }
   const expose = async (name: string, folder?: string) => {
     await page.eval(`(()=>{
       const box=document.getElementById('optionsbox');

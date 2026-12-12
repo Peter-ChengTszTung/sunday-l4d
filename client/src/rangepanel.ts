@@ -15,6 +15,7 @@ export function rangePanelHtml(
   w: WeaponDef,
   s: RangeStats,
   stance: { move: number; baseSpread: number; shotSpread: number },
+  displayName = t(w.name),
 ): string {
   const spec = w.melee
     ? t('{dmg} dmg · hits {n} · reach {r} m · silent', {
@@ -42,8 +43,8 @@ export function rangePanelHtml(
   const shot = s.shot;
   const lines = [
     w.melee || w.thrown
-      ? `<b>${t(w.name)}</b> ${spec}`
-      : `<b>${t(w.name)}</b> ${spec} · ${t('{rpm} RPM', { rpm: Math.round(60 / w.rate) })} · ${t('mag {n}', { n: w.mag })} · ${t('reload {s} s', { s: w.reload })}`,
+      ? `<b>${displayName}</b> ${spec}`
+      : `<b>${displayName}</b> ${spec} · ${t('{rpm} RPM', { rpm: Math.round(60 / w.rate) })} · ${t('mag {n}', { n: w.mag })} · ${t('reload {s} s', { s: w.reload })}`,
     w.melee || w.thrown ? movement : `${reach} · ${movement}`,
     w.melee || w.thrown
       ? ''
@@ -87,8 +88,6 @@ export function rangePanelHtml(
         })
       : '',
   ];
-  return lines
-    .filter(Boolean)
-    .map((l) => `<div>${l}</div>`)
-    .join('');
+  const rows = ['kit', 'reach', 'spread', 'last', 'score', 'kill', 'target'];
+  return lines.map((l, i) => (l ? `<div data-stat="${rows[i]}">${l}</div>` : '')).join('');
 }

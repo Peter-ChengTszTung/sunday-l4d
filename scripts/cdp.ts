@@ -12,6 +12,8 @@ export interface CdpPage {
   goto(url: string): Promise<void>;
   eval<T = unknown>(expr: string): Promise<T>;
   /** Chromium input events, including trusted user activation for WebAudio. */
+  focus(): Promise<void>;
+  press(x: number, y: number, pressed: boolean): Promise<void>;
   click(selector: string): Promise<void>;
   key(code: string, pressed: boolean): Promise<void>;
   touch(
@@ -253,6 +255,20 @@ export async function launchChromium(
         );
       return res.result?.value as T;
     },
+    async focus() {
+      await send('Page.bringToFront');
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    },
+    async press(x, y, pressed) {
+      await send('Input.dispatchMouseEvent', {
+        type: pressed ? 'mousePressed' : 'mouseReleased',
+        x,
+        y,
+        button: 'left',
+        buttons: pressed ? 1 : 0,
+        clickCount: 1,
+      });
+    },
     async click(selector) {
       const { x, y } = await page.eval<{ x: number; y: number }>(`(()=>{
           const button=document.querySelector(${JSON.stringify(selector)});
@@ -263,22 +279,8 @@ export async function launchChromium(
           return {x,y};
       })()`);
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await send('Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x,
-        y,
-        button: 'left',
-        buttons: 1,
-        clickCount: 1,
-      });
-      await send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x,
-        y,
-        button: 'left',
-        buttons: 0,
-        clickCount: 1,
-      });
+      await page.press(x, y, true);
+      await page.press(x, y, false);
     },
     async touch(type, points = []) {
       await send('Input.dispatchTouchEvent', { type, touchPoints: points });

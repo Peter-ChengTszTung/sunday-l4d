@@ -5,6 +5,7 @@ import { DIFFICULTIES } from '../../../../shared/constants';
 import type { Sfx } from '../../audio';
 import { t } from '../../i18n';
 import { button, el, icon, node, type Icon } from './symbols';
+import { training } from './training';
 import { wordmark } from './brand';
 import { navigateMenus } from './navigation';
 import { configure, fold } from './settings';
@@ -229,6 +230,7 @@ export function home(sfx: Sfx) {
   );
   guide.modal.querySelector('.keys')!.before(gestures);
   controls.querySelector('.keys')!.before(gestures.cloneNode(true));
+  training();
   configure(sfx);
   for (const scope of ['pause', 'lobby']) {
     const host = el(scope + 'gfx');

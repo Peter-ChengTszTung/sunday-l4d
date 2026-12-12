@@ -6,7 +6,7 @@ import { t } from '../../i18n';
 import { silhouettes } from './silhouettes';
 import { icon, el, node } from './symbols';
 
-const role: Record<WeaponId, string> = {
+export const role: Record<WeaponId, string> = {
   pistol: t('Port sidearm'),
   magnum: t('Relay revolver'),
   deagle: t('Bay service pistol'),

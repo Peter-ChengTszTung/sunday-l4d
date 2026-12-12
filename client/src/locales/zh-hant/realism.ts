@@ -379,4 +379,10 @@ export default {
   'Squad lost': '小隊全滅',
   '{kills} infected eliminated · {time}': '擊倒 {kills} 名感染者 · {time}',
   'Pause to read the full briefing.': '暫停遊戲可閱讀完整任務簡報。',
+  'Practice results': '練習成績',
+  'Tap Use at the rack behind you. Pause to review your results.':
+    '到身後的架子旁點按「使用」。暫停遊戲可查看練習成績。',
+  'On the {w} — tap Use to leave': '正在操作{w}，點按「使用」離開。',
+  '{item} ready — tap Throw': '已準備好{item}，點按「投擲」。',
+  'Picked up the {w} — tap Throw': '拾取了{w}，點按「投擲」。',
 };

@@ -1,5 +1,6 @@
 // DOM heads-up display. Only touches the DOM when a value actually changes.
 import {
+  role,
   treatments,
   attachKit,
   compartments,
@@ -175,9 +176,19 @@ export class Hud {
     apply(value);
   }
 
+  readonly gear = role;
   show(on: boolean): void {
     this.el.hud.hidden = !on;
-    if (!on) this.distress.clear();
+    if (!on) {
+      this.distress.clear();
+      this.el.banner.classList.remove('on');
+      this.el.feed.replaceChildren();
+      this.el.intro.hidden = true;
+      this.introT = 0;
+      $('briefing').hidden = true;
+      this.radio([], true);
+      clearTimeout(this.inviteTimer);
+    }
   }
   private mutedTag: HTMLElement | null = null;
   /** A small persistent "Sound off (M)" tag under the room button while muted, so silence is never a mystery. */

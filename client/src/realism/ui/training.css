@@ -1,70 +1,205 @@
+/* Real-time practice figures. On a smaller display the full table is
+   available in pause while the hit counter remains in play. */
+#top:has(#rangepanel:not([hidden])) {
+  max-width: min(40vw, 33em);
+}
+#rangepanel,
+.range-stats {
+  width: 100%;
+  background: var(--deep, #080d0f);
+  color: var(--paper);
+  padding: 0.52em 0.91em;
+  text-shadow: none;
+  font-size: clamp(12px, 0.955em, 22px);
+  line-height: 1.42;
+  font-weight: 500;
+  border-inline-start: 2px solid var(--gold);
+}
 #rangepanel {
-  position: absolute;
-  left: 14px;
-  top: 64px;
-  max-width: min(440px, calc(100vw - 28px));
-  background: rgba(21, 18, 46, 0.72);
-  color: var(--cream);
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  padding: 8px 12px;
-  font-size: 14px;
-  line-height: 1.45;
+  width: fit-content;
+  max-width: 100%;
 }
-#rangepanel b {
-  color: var(--yellow);
-  margin-right: 6px;
+[data-stat] {
+  padding: 0.16em 0;
 }
-/* Testing Room (dev): bay buttons, toggles, a command log and line (client/src/testroom.ts). */
-#testpanel {
-  position: absolute;
-  left: 14px;
-  top: 64px;
-  width: min(420px, calc(100vw - 28px));
-  background: rgba(21, 18, 46, 0.78);
-  pointer-events: auto;
-  color: var(--cream);
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  padding: 8px 10px;
-  font-size: 12px;
-  line-height: 1.35;
+[data-stat='kit'] b {
+  color: var(--gold);
+  display: block;
+  line-height: 1.55;
+  font-size: 1.11em;
 }
-#testpanel[hidden] {
+[data-stat='spread'],
+[data-stat='reach'] {
+  color: var(--quiet);
+}
+[data-stat='last'] {
+  border-top: 1px solid var(--line);
+  margin-top: 0.42em;
+  padding-top: 0.55em;
+}
+[data-stat='target'],
+[data-stat='score'] {
+  color: var(--aqua);
+  font-weight: 650;
+}
+#hud:has(#rangepanel:not([hidden])) #room {
+  pointer-events: none;
+}
+@media (max-height: 646px), (max-width: 980px) {
+  #top:has(#rangepanel:not([hidden])) .brief,
+  #rangepanel [data-stat='reach'],
+  #rangepanel [data-stat='spread'] {
+    display: none;
+  }
+}
+@media (max-height: 510px), (max-width: 740px) {
+  #rangepanel [data-stat='kit'],
+  #rangepanel [data-stat='kill'] {
+    display: none;
+  }
+  #rangepanel [data-stat='last'] {
+    border: 0;
+    padding-top: 0;
+    margin-top: 0;
+  }
+}
+.touch #top:has(#rangepanel:not([hidden])) {
+  max-width: min(39vw, 32em);
+}
+.touch #top:has(#rangepanel:not([hidden])) .brief {
   display: none;
 }
-#testpanel > b {
-  color: var(--yellow);
+.touch #rangepanel {
+  padding: 0.413em 0.6em;
 }
-#testpanel button {
-  font: inherit;
-  font-size: 11px;
-  margin: 2px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  border: 2px solid var(--ink);
-  background: #3d3577;
-  color: var(--cream);
-  cursor: pointer;
+.touch #rangepanel [data-stat]:not([data-stat='score'], [data-stat='target'], [data-stat='last']) {
+  display: none;
 }
-#testpanel button.on {
-  background: var(--teal);
+@media (max-width: 606px), (max-height: 415px) {
+  .touch #rangepanel [data-stat='last'] {
+    display: none;
+  }
+}
+@media (max-width: 430px) {
+  .touch #top:has(#rangepanel:not([hidden])) {
+    top: calc(var(--tt) + var(--tap) + 9px);
+    max-width: 66vw;
+  }
+  .touch #hud:has(#rangepanel:not([hidden])) .upper {
+    top: calc(var(--tt) + var(--tap) + 8.2em);
+    max-width: min(80vw, 21em);
+  }
+}
+@media (max-width: 380px), (max-height: 346px) {
+  .touch #rangepanel [data-stat='target'] {
+    display: none;
+  }
+}
+/* A compact console in the dev testing room. The input remains
+   programmatically focusable for Backquote and Slash when folded. */
+#testpanel {
+  position: absolute;
+  top: calc(var(--top) + var(--top-h, 4.1em) + 0.95em);
+  left: var(--left);
+  color: var(--paper);
+  pointer-events: auto;
+  z-index: 6;
+  max-height: calc(100% - var(--top) - var(--top-h, 4.1em) - var(--bottom) - 2.1em);
+  width: min(calc(100% - var(--left) - var(--right)), 32em);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--deep);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  padding: 0 0.82em 0.82em;
+  font-size: clamp(13px, 0.95em, 20px);
+  font-weight: 550;
+  line-height: 1.35;
+  touch-action: pan-y;
+}
+#testpanel.minimized {
+  padding: 0;
+  width: fit-content;
+  overflow: hidden;
+}
+#testpanel.minimized .tacts,
+#testpanel.minimized .tbays,
+#testpanel.minimized .tlog {
+  display: none;
+}
+#testpanel.minimized input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+#testpanel #console-toggle {
+  position: sticky;
+  top: 0;
+  display: flex;
+  width: 100%;
+  gap: 0.72em;
+  align-items: center;
+  justify-content: flex-start;
+  border: none;
+  min-height: 2.9em;
+  background: var(--deep);
+  color: var(--gold);
+  padding: 0.55em 0.83em;
+  outline-offset: -3px;
+}
+#console-toggle i {
+  margin-left: auto;
+}
+#testpanel :is(.tbays, .tacts) {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0.5em 0 0.88em;
+}
+#testpanel :is(.tbays, .tacts) button {
+  min-height: 2.52em;
+  flex: 1 1 auto;
+  border: 1px solid var(--line);
+  padding: 0.3em 0.664em;
+}
+#testpanel .tacts button {
+  color: var(--aqua);
+}
+#testpanel :is(.tbays, .tacts) button:is(:hover, .on) {
+  background: var(--aqua);
   color: var(--ink);
 }
 #testpanel .tlog {
-  max-height: 150px;
+  max-height: min(24vh, 14em);
   overflow: auto;
-  margin: 6px 0 4px;
-  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  touch-action: pan-y;
+  padding-block: 0.55em;
+  margin-bottom: 0.55em;
   white-space: pre-wrap;
+  font-family: var(--number);
+  border-top: 1px solid var(--line);
 }
 #testpanel input {
   width: 100%;
-  box-sizing: border-box;
-  font:
-    12px ui-monospace,
-    monospace;
-  padding: 4px 6px;
-  border-radius: 6px;
-  border: 2px solid var(--ink);
+  font-family: var(--number);
+  padding: 0.75em;
+  background: var(--ink);
+  border: 1px solid var(--line);
+  color: var(--paper);
+}
+.touch #testpanel:not(.minimized) {
+  top: calc(var(--tt) + var(--tap) + 7px);
+  max-height: calc(100% - var(--tt) - var(--tap) - 16px);
+  background: #0b1213f7;
+}
+.touch #testpanel button {
+  min-height: 44px;
+}
+.touch #testpanel input {
+  font-size: 16px;
 }

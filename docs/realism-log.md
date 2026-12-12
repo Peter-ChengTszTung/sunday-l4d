@@ -725,3 +725,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the enhanced route glyphs with a broken line of amber light just above the walking surface, sparks along its course and an outward pulse. One instanced draw with depth tests. The shared path, sampling, active window, cooldown and input are unchanged.
 - The real keyboard and touch tests in overlay.ts check action, cooldown after a second press and instance retirement. Inspected path0 (desktop) and path0L (Chinese touch) in front of the ch1 radio and path0C for the original floating lavender glyphs. path0D exercised the dimmed/motion preferences in ch5a but this camera looks away from its target. Typecheck passed.
 
+
+## 15:59 UTC · Practice and Testing Room · phase 8
+
+- Restyled the offline range, added the full breakdown to pause, used consistent equipment names for prompts, and changed the dev bench into a collapsible console with the same commands. Made Slash work during desktop pointer lock without pause taking focus. Cleared stale feeds and banners on return to the lobby.
+- practice0L/P and practice1L/P identified an old practice banner that followed you into a room. Cleared it. User subsequently removed mobile gameplay from the target. Preserving compatibility already implemented, no more mobile-specific design or testing.
+- Desktop Esc is deliberately ignored with debug on. Normal Chromium headless initially refused capture (WrongDocumentError, practice2). Bringing the CDP page to the front and enabling focus emulation succeeded. practice3 and practice4 (English and zh-Hant) used the actual mouse button, checked pause results against the HUD, entered a new local room, toggled god and focused the console. practice4 records pointerLockElement = game in play and released at pause and console. Typecheck and i18n checks passed. See [MDN on pointer lock](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestPointerLock) and the [Chromium test issue](https://github.com/microsoft/playwright/issues/20956).
+
