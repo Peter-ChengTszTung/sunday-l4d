@@ -6,7 +6,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { PROP_TOP } from '../shared/level';
 import type { Geo } from '../client/src/geo';
 import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
-import { carModel } from '../client/src/realism/vehicles';
+import { carModel, haulageModel } from '../client/src/realism/vehicles';
 
 const manifest: unknown[] = [];
 function verify(
@@ -134,6 +134,42 @@ for (const style of ['saloon', 'hatch', 'taxi', 'patrol', 'staff', 'salvage'] as
     near,
     far,
   });
+}
+for (const style of [
+  'medical',
+  'panel',
+  'delivery',
+  'dreamwell',
+  'security',
+  'citybus',
+  'freight',
+  'relief',
+] as const) {
+  const type =
+    style === 'citybus' ? 'bus' : style === 'freight' || style === 'relief' ? 'truck' : 'van';
+  const lengths =
+    type === 'bus'
+      ? [8, 12, 14, 16, 18, 20, 24]
+      : type === 'truck'
+        ? [4, 6, 8, 10, 12, 14, 16]
+        : [4, 6];
+  for (const len of lengths) {
+    const model = haulageModel(style, len);
+    const opts = {
+      size: [type === 'van' ? 2 : 4, PROP_TOP[type]!, len] as V,
+      minY: 0,
+      strict: true,
+    };
+    const near = verify(model.key, model.build(true), { ...opts, maxTris: 40500 });
+    const far = verify(model.key, model.build(false), { ...opts, maxTris: 11000 });
+    assert(far.triangles < near.triangles * 0.45, model.key + ' distance model too large');
+    record(model.key, 'client/src/realism/haulage.ts', type, {
+      anchor: 'ground centre',
+      collision: opts.size,
+      near,
+      far,
+    });
+  }
 }
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });

@@ -195,7 +195,7 @@ export function wheel(
 function seal(f: Forge, c: Paint, points: Point[], r: number) {
   f.tube(c, points, r, 6, false);
 }
-function plate(f: Forge, dir: number, y: number, z: number, width = 0.47) {
+export function plate(f: Forge, dir: number, y: number, z: number, width = 0.47) {
   f.block(black, [0, y, z], [width + 0.032, 0.142, 0.035], 0.009);
   f.block([0xd5cbb2, M.ceramic], [0, y, z + dir * 0.02], [width, 0.114, 0.012], 0.004);
   f.block([0x273c4c, M.trim], [-dir * width * 0.435, y, z + dir * 0.027], [0.04, 0.102, 0.006]);
@@ -221,7 +221,7 @@ function plate(f: Forge, dir: number, y: number, z: number, width = 0.47) {
       6,
     );
 }
-function lightbar(f: Forge, y: number, z: number, police: boolean) {
+export function lightbar(f: Forge, y: number, z: number, police: boolean) {
   for (const s of signs) f.block(gasket, [s * 0.4, y + 0.027, z], [0.11, 0.059, 0.172], 0.012);
   f.block(black, [0, y + 0.05, z], [1.05, 0.037, 0.22], 0.016);
   for (const s of signs) {
@@ -237,7 +237,7 @@ function lightbar(f: Forge, y: number, z: number, police: boolean) {
   f.block([0x818783, M.glass], [0, y + 0.095, z], [0.283, 0.065, 0.202], 0.019);
   f.block(black, [0, y + 0.145, z], [0.967, 0.019, 0.186], 0.007);
 }
-function mirror(f: Forge, s: number, p: Point, commercial = false) {
+export function mirror(f: Forge, s: number, p: Point, commercial = false) {
   f.tube(black, [p, mad(p, [s, 0.52, -0.54], 0.074)], 0.027, 7);
   const q = mad(p, [s, 0.38, -0.61], 0.083);
   const w = commercial ? 0.146 : 0.171,
@@ -787,14 +787,15 @@ export function motor(style: CarStyle, detail = true): Geo {
         10,
       );
       f.block(marker, [s * 0.685, 0.356, -end - 0.047], [0.151, 0.028, 0.018], 0.008);
-      for (const dir of signs) {
-        const edge = (u: number, v: number): V => [
-          s * (0.721 + 0.14 * u),
-          0.55 + (dir < 0 ? 0.006 : 0.002) + 0.187 * v + 0.05 * u,
-          dir * (end + 0.027 - 0.31 * u),
-        ];
-        f.surface(dir > 0 ? headlamp : marker, 5, 1, edge, { reverse: s !== dir });
-      }
+      // Repeaters sit on the fender rather than extending the lens through it.
+      const z = 1.553,
+        h = 0.721;
+      f.block(
+        amber,
+        [s * (sideX(z, (h - 0.208) / (shoulder(z) - 0.208)) + 0.005), h, z],
+        [0.018, 0.039, 0.087],
+        0.008,
+      );
     }
   }
   if (detail) {

@@ -43,3 +43,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected the wet street (`traffic-1`), taxi in the beam (`traffic-2`, `traffic-3`) and front, side and rear angles in `garage-1` through `garage-5`. Removed protruding mirrors and a long deck seam. Rolled the grille and lights into the body, closed a gap at the corner, replaced bars on the plates, changed wear by placement and added cabin silhouettes and condensation. Replaced a final unwanted triangular lens fragment with a small side repeater.
 - Type checking and Chapter 1 draw order passed. The new `check:models` measures real geometry including bounds, surface normals, orientation, grounding, topology, deterministic hashes and LOD budgets. It emits the generated asset inventory. The initial six traffic poses ran at 58.85–60.07 FPS and 4.00–6.36 ms mean GPU in short, still-camera tests. These are development samples, not the final cooperative measurements.
 
+
+## Fleet
+
+- Extended the instanced builder to commercial vans, emergency responders, transit buses, box trucks and relief convoys at their authored lengths. The standard car, bus, truck and van boxes are retired. Existing special story vehicles such as the heritage tram and parade float keep their unique looks for now.
+- Reviewed `fleet-1` and `fleet-2`. Corrected a step through a wheel, the canvas bows, windscreen edges and a residual side-lens fragment on the taxi. Native output in `fleet-play` covered twelve poses across Chapters 1, 5a and 5b. The model test now verifies 37 designs and lengths with both LODs. The 44 existing blueprint variants and type checking passed.
+

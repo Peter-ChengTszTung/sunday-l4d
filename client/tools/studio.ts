@@ -15,7 +15,7 @@ import {
 } from '../src/gfx';
 import { box, make, toMesh, trs, type Geo } from '../src/geo';
 import { installLens } from '../src/realism/lens';
-import { carModel } from '../src/realism/vehicles';
+import { carModel, haulageModel } from '../src/realism/vehicles';
 import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
 import { t } from '../src/i18n';
@@ -97,6 +97,15 @@ model(carModel('taxi'), 0xe2a537);
 model(carModel('salvage'), 0x685a48);
 model(carModel('patrol'), 0x283340);
 model(carModel('staff'), 0xbab9b3);
+
+model(haulageModel('panel', 4), 0x6b7b82);
+model(haulageModel('delivery', 6), 0xc59c43, { dist: 8.42 });
+model(haulageModel('medical', 6), 0xcac9c4, { dist: 8.42 });
+model(haulageModel('security', 6), 0x293746, { dist: 8.42 });
+model(haulageModel('dreamwell', 6), 0xc7beb8, { dist: 8.42 });
+model(haulageModel('freight', 10), 0x848d8a, { dist: 13.28, y: 1.5 });
+model(haulageModel('relief', 10), 0x5a6744, { dist: 13.28, y: 1.5 });
+model(haulageModel('citybus', 12), 0x647878, { dist: 14.9, y: 1.53 });
 
 function light() {
   const i = view.day;
