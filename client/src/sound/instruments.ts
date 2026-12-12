@@ -88,6 +88,7 @@ export const timbres = {
   // duration s, variants, high pass
   bow: [3.811, 2, 34],
   wire: [3.386, 2, 52],
+  tine: [1.826, 2, 117],
   mute: [0.872, 3, 51],
   plate: [3.961, 2, 57],
   felt: [1.736, 2, 48],
@@ -135,6 +136,27 @@ export function instrument(id: Instrument): Recipe {
           string(t, index ? 109.36 : 110.79, 1.086, 'bow', 0.122);
           t.dust(0.089, 3.372, 0.023, 2163, 1.331, 0.998, 777, 3.767);
           break;
+        case 'tine': {
+          // Plucked steel reed, a second slightly bent tang and the hollow
+          // wood beneath it. Leave the spring and pin noises unpitched.
+          for (const [i, r] of [1, 1.0037, 2.795, 5.397, 8.884, 12.86].entries()) {
+            const h = 888 * r;
+            t.ring(
+              0.0013 * i,
+              1.8 / (1 + 0.418 * i),
+              0.71 / (1 + 0.576 * i),
+              h * (1 + 0.0023 * i),
+              h,
+              0.001,
+              5.49 + i * 0.51,
+              t.range(0, tau),
+            );
+          }
+          t.dust(0.002, 0.034, 0.235, 3521, 1.3, 0.00047, 1207);
+          t.modes(0.002, 0.14, 0.129, [312, 653, 1115, 2284], 0.0007);
+          t.dust(0.026, 0.029, 0.081, 1800, 1, 0.001, 1420);
+          break;
+        }
         case 'wire':
           string(t, 220, 0.609, 'pick');
           string(t, 220 + t.range(0.451, 0.908), 0.424, 'pick', 0.0026);
@@ -235,4 +257,41 @@ export function instrument(id: Instrument): Recipe {
       }
     },
   };
+}
+
+/** Band-limited exciter colours. For the short pitched motifs and continuous
+ * motors that still follow a live rate, use control variables (register and
+ * load) to choose a spectral envelope, leaving Web Audio to cull harmonics
+ * above Nyquist on each device. Context-owned, never built for Classic. */
+const waves = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
+export function exciter(o: OscillatorNode, kind: OscillatorType, hz: number) {
+  if (kind === 'sine') return;
+  const c = o.context;
+  let set = waves.get(c);
+  if (!set) waves.set(c, (set = new Map()));
+  const machinery = hz < 157;
+  const key = kind + (machinery ? '/motor' : '/small');
+  let wave = set.get(key);
+  if (!wave) {
+    const a = new Float32Array(49),
+      b = new Float32Array(49);
+    const piezo = kind === 'square',
+      strut = kind === 'triangle';
+    for (let n = 1; n < a.length; n++) {
+      const top = strut ? 7.8 : machinery ? 21.2 : piezo ? 6.5 : 10.7;
+      // Uneven resonances in the transducer, less even energy in the
+      // diaphragm and a soft high end on small relays.
+      const shoulder = machinery ? 1 + 0.42 * Math.exp(-((n - 6.23) ** 2) / 5.7) : 1;
+      const tilt = strut ? 2.44 : piezo ? 1.339 : 1.125;
+      const gain =
+        ((shoulder * (0.86 + 0.177 * Math.sin(n * 1.37)) * Math.exp(-(n - 1) / top)) / n ** tilt) *
+        (n & 1 || !piezo ? 1 : 0.239);
+      const phase = 0.911 * Math.sin(0.77 * n) + 0.492 * Math.cos(n * 2.431);
+      a[n] = gain * Math.sin(phase);
+      b[n] = gain * Math.cos(phase);
+    }
+    wave = c.createPeriodicWave(a, b);
+    set.set(key, wave);
+  }
+  o.setPeriodicWave(wave);
 }

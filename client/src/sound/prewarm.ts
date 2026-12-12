@@ -29,6 +29,8 @@ const queue: Recipe[] = [
   contact('metal'),
   report('blast'),
   gesture('latch'),
+  gesture('chime'),
+  gesture('heavy'),
   gesture('shift'),
   gesture('brass'),
   voice('sting'),

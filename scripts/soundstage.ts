@@ -170,6 +170,36 @@ function section(which: string) {
       await cue('landing',.8,()=>s.land(7.34,false));
       await cue('fall',.95,()=>s.fallAt({x:26.6,y:0,z:28},1.38));
       `;
+    case 'sequence':
+      return `
+      for(const strip of ['music','environment','radio'])s.mix.set(strip,0);
+      await cue('lift',1.41,()=>s.at(0).liftDing(31,27));
+      await cue('fault',1.99,()=>s.at(0).liftFault(31,27));
+      await cue('tram',2.1,()=>{s.at(0).tramBell(26,27);s.at(0).tramPower(26,27)});
+      await cue('drawbridge',8.3,()=>s.at(0).drawbridge(30,22));
+      await cue('gate',2.13,()=>s.at(0).boomGate(31,26));
+      await cue('brute',2.13,()=>s.brute());
+      await cue('throw',1.19,()=>s.at(0).heave(30,21));
+      await cue('debris',.91,()=>s.at(0).debris(30,27,.89));
+      await cue('crash',1.53,()=>s.at(0).crash(30,27));
+      await cue('night-light',3.86,()=>s.at(0).nightLullaby(32,27));
+      mark('car');for(let i=0;i<9;i++){s.at(0).carAlarm(24,29,i);await pause(.5)}
+      await cue('spent',1.43,()=>s.at(0).trapWindDown('car',24,29));
+      mark('convoy');
+      for(let j=0;j<93;j++){
+        const x=21+.163*j;
+        s.at(0).vehicle(1,x,25,j>65?0:2.3,3);
+        if(!j||j===65)s.at(0).escort(j?4:0,x,25);
+        await pause(.069);
+      }
+      await cue('idle',2.31);
+      if(s.engines.size)throw Error('vehicle keeps running');
+      for(const i of [1,2,3])await cue('carry-'+i,1.1,()=>s.at(0).carry(i,true,30,29));
+      for(const i of [1,2,1,3])await cue('split-'+i,1.07,()=>s.at(0).splitSwitch(i,false,28,27,2));
+      for(let i=0;i<4;i++)await cue('feat-'+i,.995,()=>s.feat(i,true));
+      await cue('expire',1.3);
+      if(s.space.live.size)throw Error('orphaned positional sounds');
+      `;
     case 'radio':
       return `
       for(const strip of ['environment','music','interface','effects'])s.mix.set(strip,0);

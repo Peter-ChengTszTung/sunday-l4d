@@ -29,7 +29,7 @@ import {
 } from './sound/acoustics';
 import { gesture, type Gesture, report, reports, reportKey } from './sound/pulse';
 import { voice, type Call, type Dispatch, phrases, transmission } from './sound/tract';
-import { instrument } from './sound/instruments';
+import { instrument, exciter } from './sound/instruments';
 import { Score, type Cue } from './sound/score';
 import { Air, sceneEvents, type Place } from './sound/atmosphere';
 import { weather, type Landmarks, type Texture } from './sound/scenery';
@@ -107,38 +107,31 @@ const RADIO = {
   team: { hiss: 0.065, crack: 0.066, am: 0.34, gain: 0.173, cut: 2775 },
   voice: { hiss: 0.071, crack: 0.058, am: 0.51, gain: 0.261, cut: 2460 },
 };
-/**
- * Snoozle's lullaby (Brahms' "Wiegenlied" in C, the alarm car's register): [eighth note from the pickup, Hz, length
- * in eighths]. 50 eighths, so it loops every 25 car pulses; the nightlight plays the first 20 an octave up.
- */
+// A wind-up lullaby in five. The D–A–E-flat turn never quite resolves.
+// Offsets and lengths are eighths. The car has two eighths per flash,
+// the nightlight runs the first twenty at double pitch.
 const CAR_TUNE: readonly (readonly [number, number, number])[] = [
-  [0, 659, 1],
-  [1, 659, 1],
-  [2, 784, 3],
-  [5, 659, 1],
-  [6, 659, 2],
-  [8, 784, 4],
+  [0, 587, 3],
+  [3, 880, 2],
+  [5, 622, 2],
+  [7, 587, 3],
+  [10, 698, 2],
   [12, 659, 1],
-  [13, 784, 1],
-  [14, 1047, 2],
-  [16, 988, 3],
-  [19, 880, 1],
-  [20, 880, 2],
-  [22, 784, 2],
-  [24, 587, 1],
-  [25, 659, 1],
-  [26, 698, 2],
-  [28, 587, 2],
-  [30, 587, 1],
-  [31, 659, 1],
-  [32, 698, 4],
-  [36, 587, 1],
-  [37, 698, 1],
-  [38, 988, 1],
-  [39, 880, 1],
-  [40, 784, 2],
-  [42, 988, 2],
-  [44, 1047, 6],
+  [13, 587, 2],
+  [15, 440, 3],
+  [18, 523, 1],
+  [19, 466, 3],
+  [22, 440, 1],
+  [23, 587, 2],
+  [25, 880, 3],
+  [28, 932, 2],
+  [30, 698, 3],
+  [33, 587, 2],
+  [35, 659, 2],
+  [37, 440, 3],
+  [40, 587, 3],
+  [43, 880, 2],
+  [45, 622, 5],
 ];
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const pick = <T>(xs: readonly T[]): T => xs[(Math.random() * xs.length) | 0];
@@ -1220,7 +1213,7 @@ export class Sfx {
     if (!g || !this.ctx) return null;
     const o = this.ctx.createOscillator(),
       t = this.ctx.currentTime + when;
-    o.type = type;
+    exciter(o, type, f0);
     o.frequency.setValueAtTime(f0 * this.pj, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * this.pj), t + attack + decay);
     o.connect(g);
@@ -1474,7 +1467,7 @@ export class Sfx {
     const o = c.createOscillator(),
       vib = c.createOscillator(),
       lp = c.createBiquadFilter();
-    o.type = 'triangle';
+    exciter(o, 'triangle', f);
     o.frequency.value = f * this.pj;
     vib.frequency.value = rnd(4.5, 5.5);
     vib.connect(this.gain(f * this.pj * 0.012)).connect(o.frequency);
@@ -1510,7 +1503,7 @@ export class Sfx {
       end = t + attack + decay;
     const o = c.createOscillator(),
       bp = c.createBiquadFilter();
-    o.type = 'sawtooth';
+    exciter(o, 'sawtooth', f0);
     o.frequency.setValueAtTime(f0 * this.pj, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * this.pj), end);
     bp.type = 'bandpass';
@@ -1613,7 +1606,7 @@ export class Sfx {
     if (!g || !this.ctx) return;
     const o = this.ctx.createOscillator(),
       t = this.ctx.currentTime + when;
-    o.type = type;
+    exciter(o, type, f);
     o.frequency.value = f * this.pj;
     o.connect(g);
     o.start(t);
@@ -1670,7 +1663,7 @@ export class Sfx {
       end = t + hold + 0.3,
       o = c.createOscillator(),
       lfo = c.createOscillator();
-    o.type = 'triangle';
+    exciter(o, 'triangle', f0);
     o.frequency.value = ((f0 + f1) / 2) * this.pj;
     lfo.type = 'sawtooth';
     lfo.frequency.value = rate;
@@ -1860,7 +1853,7 @@ export class Sfx {
     const c = this.ctx!,
       o = c.createOscillator(),
       g = this.gain(vol, to);
-    o.type = type;
+    exciter(o, type, f);
     o.frequency.value = f;
     o.connect(g);
     o.start();
@@ -2638,38 +2631,45 @@ export class Sfx {
   /** Drawbridge lowering (about 7 s): warning bells, a deep motor grind, a big clank as the leaf lands. */
   drawbridge(x: number, z: number): void {
     this.emit([x, z], { reach: 3, wet: 0.5, occlude: false, prio: true }, () => {
+      this.sample(gesture('heavy'), 0.34, 0.01, 0.571);
       for (let i = 0; i < 9; i++) {
-        this.tone('triangle', 1180, 1170, 0.1, 0.002, 0.35, i * 0.7);
-        this.tone('triangle', 2360, 2340, 0.03, 0.002, 0.25, i * 0.7);
+        this.sample(gesture('chime'), 0.183, i * 0.7, 1.47 - 0.017 * i);
+        this.sample(gesture('ratchet'), 0.116, 0.23 + 0.7 * i, rnd(0.543, 0.657));
       }
-      this.tone('sawtooth', 48, 52, 0.16, 0.6, 6.4);
-      this.tone('square', 96, 92, 0.05, 0.6, 6.4);
-      this.hiss('lowpass', 220, 160, 1, 0.22, 0.8, 6.2);
-      this.tone('sine', 70, 38, 0.5, 0.004, 0.9, 6.9);
-      this.hiss('lowpass', 900, 200, 1, 0.5, 0.004, 0.6, 6.9);
-      this.tone('triangle', 640, 610, 0.12, 0.002, 1.4, 6.95);
+      this.tone('sawtooth', 48, 52, 0.116, 0.6, 6.4);
+      this.wind('lowpass', 340, 175, 1, 0.28, 0.51, 5.64, 0.71, 0.045, 3.6, 0.27);
+      this.wind('bandpass', 618, 1530, 6.2, 0.096, 1.36, 4.27, 0.83, 0.164, 1.767, 0.864);
+      this.sample(gesture('machine'), 0.247, 5.78, 0.584);
+      this.sample(instrument('bass'), 0.53, 6.89, 0.798);
+      this.sample(gesture('heavy'), 0.463, 6.902, 0.569);
+      this.sample(contact('metal'), 0.265, 6.94, 0.544);
+      this.sample(gesture('ratchet'), 0.16, 7.03, 0.667);
     });
   }
   /** Boom gate arm swinging up: a short motor whir and a stop click. */
   boomGate(x: number, z: number): void {
     this.emit([x, z], { reach: 2, occlude: false }, () => {
-      this.tone('sawtooth', 140, 260, 0.08, 0.05, 1.6);
+      this.sample(gesture('ratchet'), 0.309, 0.006, 0.798);
+      this.tone('sawtooth', 140, 260, 0.06, 0.05, 1.6);
       this.hiss('bandpass', 900, 1600, 2, 0.08, 0.05, 1.6);
-      this.tone('square', 1400, 1300, 0.08, 0.001, 0.05, 1.75);
+      this.sample(gesture('seat'), 0.31, 1.746, 0.82);
       this.hiss('highpass', 3000, 2500, 1, 0.12, 0.001, 0.06, 1.75);
     });
   }
   /** Elevator floor chime: a soft two-note ding. */
   liftDing(x: number, z: number): void {
     this.emit([x, z], { reach: 2.5, wet: 0.4 }, () => {
-      this.tone('sine', 1319, 1319, 0.14, 0.004, 0.9);
-      this.tone('sine', 1047, 1047, 0.14, 0.004, 1.2, 0.32);
+      this.sample(gesture('click'), 0.13, 0, 0.873);
+      this.sample(gesture('chime'), 0.232, 0.031, 1.691);
+      this.sample(gesture('chime'), 0.227, 0.329, 1.342);
     });
   }
   /** The car arrives and faults: a thud, a crackle of sparks and a long ugly buzzer. */
   liftFault(x: number, z: number): void {
     this.emit([x, z], { reach: 3, wet: 0.4, prio: true }, () => {
-      this.tone('sine', 90, 40, 0.5, 0.003, 0.5);
+      this.sample(gesture('heavy'), 0.47, 0, 0.683);
+      this.sample(gesture('sizzle'), 0.346, 0.123, 1.335);
+      this.tone('sine', 90, 40, 0.36, 0.003, 0.5);
       this.hiss('lowpass', 700, 150, 1, 0.35, 0.003, 0.4);
       for (let i = 0; i < 7; i++)
         this.hiss(
@@ -2689,14 +2689,18 @@ export class Sfx {
   /** Heritage tram bell: a bright double clang. */
   tramBell(x: number, z: number): void {
     this.emit([x, z], { reach: 3.5, wet: 0.5, occlude: false, jit: 0.02 }, () => {
-      for (const w of [0, 0.22])
-        for (const r of [1, 2.76, 5.4])
-          this.tone('triangle', 1020 * r, 1010 * r, 0.16 / r, 0.002, 0.9 / Math.sqrt(r), w);
+      this.sample(gesture('latch'), 0.128, 0.001, 0.89);
+      for (const w of [0.012, 0.23]) {
+        this.sample(gesture('chime'), 0.265, w, 1.282);
+        this.sample(instrument('plate'), 0.123, w + 0.01, 2.334);
+      }
     });
   }
   /** Power coming up on the tram line: a rising electric hum and a crackle at the pantograph. */
   tramPower(x: number, z: number): void {
     this.emit([x, z], { reach: 3, occlude: false }, () => {
+      this.sample(gesture('seat'), 0.316, 0.03, 0.7);
+      this.sample(gesture('sizzle'), 0.32, 0.31, 0.87);
       this.tone('sawtooth', 50, 100, 0.1, 1.2, 1.4);
       this.tone('sine', 100, 200, 0.08, 1.2, 1.4);
       for (let i = 0; i < 5; i++)
@@ -3347,16 +3351,16 @@ export class Sfx {
         this.tone('square', i % 2 ? 2350 : 1980, i % 2 ? 2300 : 1950, 0.32, 0.002, 0.03, i * 0.036);
     });
   }
-  // --- Booby traps (client/src/traps.ts). Both play Snoozle's lullaby (Brahms' "Wiegenlied", C major) on a
-  // music box: the sleepers come to it. The car plays it low and slow over a two-tone horn; the nightlight
-  // plays the opening an octave up and quicker. Neither shares a pitch range or rhythm with the Alarm Clock's
-  // `ring` (a 2 kHz square trill in 36 ms blips).
-  /** A music-box tine: a pure tone and a bright "ting" partial (4.02x, a hair sharp) that dies first. `bend` sags the pitch. */
+  // The car and the nightlight attract sleepers with the same lullaby
+  // in two registers. The clock has a distinct, fast trill.
   private tine(f: number, vol: number, decay: number, when = 0, bend = 1): void {
-    this.tone('sine', f, f * bend, vol, 0.002, decay, when);
-    this.tone('sine', f * 4.02, f * 4.02 * bend, vol * 0.22, 0.001, decay * 0.18, when);
+    this.sample(instrument('tine'), vol * 1.16, when, f / 888, undefined, undefined, {
+      duration: decay,
+      rise: 0.00087,
+      bend,
+    });
   }
-  /** A car horn: square waves at `fs` through one lowpass, held flat for `hold` s then released; `bend` droops the pitch (a dying battery). */
+  /** A car horn: two reeds at `fs` through one lowpass, held flat for `hold` s then released; `bend` droops the pitch (a dying battery). */
   private horn(
     fs: readonly number[],
     vol: number,
@@ -3386,7 +3390,7 @@ export class Sfx {
     lp.connect(g).connect(this.out);
     for (const f of fs) {
       const o = c.createOscillator();
-      o.type = 'square';
+      exciter(o, 'square', f);
       o.frequency.setValueAtTime(f * this.pj, t);
       o.frequency.exponentialRampToValueAtTime(f * this.pj * bend, t + hold + rel);
       o.connect(lp);
@@ -3398,7 +3402,7 @@ export class Sfx {
   /**
    * One 0.5 s pulse of a ringing alarm car (`n` counts pulses from 0). A two-tone horn honks on every pulse,
    * alternating high and low ("HONK-honk", the headlights flash with it), under the lullaby on a low music box
-   * at a slow waltz (an eighth note is 0.25 s, so each pulse plays the next two eighths of a 25-pulse loop).
+   * in uneven five-beat groups (an eighth note is 0.25 s, so each pulse plays the next two eighths of a 25-pulse loop).
    * The box sags flat over the ring (about 0.8 of a semitone by pulse 30) like a spring running down.
    */
   carAlarm(x: number, z: number, n: number): void {
@@ -3406,9 +3410,10 @@ export class Sfx {
     const k = n % 25,
       sag = 1 - Math.min(n, 40) * 0.0015;
     this.emit([x, z], { reach: 3.6, wet: 0.45, prio: true, jit: 0.008 }, () => {
-      this.horn(n % 2 ? [330, 392] : [392, 494], n % 2 ? 0.11 : 0.14, 0.17, 0.06);
+      this.horn(n % 2 ? [331, 393] : [392, 493], n % 2 ? 0.097 : 0.114, 0.168, 0.066, 0, 0.991);
+      this.sample(gesture('latch'), 0.091, 0.175, 0.68);
       for (const [at, f, len] of CAR_TUNE)
-        if (at >> 1 === k) this.tine(f * sag, 0.3, 0.25 + len * 0.22, (at & 1) * 0.25);
+        if (at >> 1 === k) this.tine(f * sag, 0.236, 0.25 + len * 0.22, (at & 1) * 0.25);
     });
   }
   /** A nightlight's warning (it plays 0.6 s later unless you step out of its light): a soft tine "uh-oh", the second note sagging, and a lamp click. */
@@ -3434,9 +3439,9 @@ export class Sfx {
       for (const [at, f, len] of CAR_TUNE)
         if (at < 20) this.tine(f * 2, 0.2, 0.2 + len * e * 1.2 + (at === 19 ? 0.6 : 0), at * e);
       for (const [at, f] of [
-        [2, 523],
-        [8, 523],
-        [14, 698],
+        [2, 587],
+        [8, 440],
+        [14, 587],
       ] as const)
         this.tine(f, 0.09, 1.1, at * e);
     });
@@ -3456,7 +3461,7 @@ export class Sfx {
       if (car) this.horn([392, 494], 0.1, 0.05, 0.6, 0, 0.7, 900);
       let w = car ? 0.2 : 0.05;
       [1047, 988, 880, 784, 659].forEach((f, i) => {
-        this.tine(f * o * (1 - i * 0.035), car ? 0.26 : 0.16, 0.5 + i * 0.15, w);
+        this.tine(f * o * (1 - i * 0.035), car ? 0.196 : 0.151, 0.5 + i * 0.15, w);
         w += 0.17 + i * 0.09;
       });
       this.hiss('bandpass', 900, 600, 2, car ? 0.12 : 0.07, 0.002, 0.05, w + 0.1);
@@ -3580,10 +3585,10 @@ export class Sfx {
   /** A Brute is coming (no position: a growl that fills the street). */
   brute(): void {
     this.emit(null, {}, () => {
-      this.tone('sawtooth', 70, 38, 0.55, 0.25, 1.5);
-      this.tone('square', 52, 30, 0.3, 0.3, 1.4);
-      this.hiss('lowpass', 500, 100, 1, 0.45, 0.3, 1.3);
-      this.vocal(50, 36, 315, 560, 0.7, 0.2, 1.4);
+      this.sample(voice('roar'), 0.423, 0.053, 0.826);
+      this.sample(voice('snort'), 0.259, 0.01, 0.639);
+      this.sample(instrument('swell'), 0.184, 0.044, 1.214);
+      this.wind('lowpass', 475, 185, 1, 0.257, 0.247, 0.521, 0.779, 0.095, 9, 0.24);
     });
     this.dip(0.35, 1.2);
   }
@@ -4784,7 +4789,7 @@ export class Sfx {
     pan.connect(send);
     const out = this.gain(0, lp);
     out.gain.setTargetAtTime(1, now, 0.5);
-    // The block: a sawtooth at the firing rate and a detuned octave through a dark filter that opens with the revs.
+    // The block: a reed at the firing rate and a detuned octave through a dark filter that opens with the revs.
     const tone = c.createBiquadFilter();
     tone.type = 'lowpass';
     tone.frequency.value = 220;
@@ -4795,6 +4800,12 @@ export class Sfx {
       this.bedTone('square', 60.5, 0.3, tone, srcs).o,
     ];
     if (cars > 1) fire.push(this.bedTone('sawtooth', 23, 0.8, tone, srcs).o); // the trucks behind: a deeper, slower engine
+    // Imperfect idle, a drifting resonance at load and a slight beat in
+    // the convoy. Frequency automation in enginesTick still owns the revs.
+    this.lfo(fire[0].detune, 1.31, 27, srcs);
+    this.lfo(fire[1].detune, 2.47, 16, srcs);
+    this.lfo(tone.frequency, 0.657, 37, srcs);
+    if (fire[2]) this.lfo(fire[2].detune, 1.44, 28, srcs);
     // Diesel clatter: the injectors' knock, mid noise chopped at half the firing rate.
     const clat = this.bedNoise('bandpass', 1700, 1.6, 0.04, out, srcs),
       knock = c.createOscillator();
@@ -4858,7 +4869,7 @@ export class Sfx {
       if (!fin(d)) continue;
       const a = this.att(d / 1.8);
       let cut = Math.max(900, 16000 * Math.exp(-d / 38)),
-        dry = a * 0.045,
+        dry = a * 0.089,
         pan = 0;
       if (d > 0.5) {
         const ux = dx / d,
@@ -4882,13 +4893,13 @@ export class Sfx {
       k(e.lp.frequency, cut, 0.15);
       k(e.pan.pan, fin(pan) ? pan : 0, 0.1);
       k(e.dry.gain, dry, 0.15);
-      k(e.send.gain, Math.sqrt(a) * 0.03, 0.3);
+      k(e.send.gain, Math.sqrt(a) * 0.041, 0.3);
       k(e.fire[0].frequency, 30 + 14 * m, 0.4);
       k(e.fire[1].frequency, 60.5 + 28 * m, 0.4);
       if (e.fire[2]) k(e.fire[2].frequency, 23 + 10 * m, 0.5);
       k(e.tone.frequency, 220 + 380 * m, 0.4);
       k(e.knock.frequency, 15 + 7 * m, 0.4);
-      k(e.road.gain, 0.2 * m, 0.4);
+      k(e.road.gain, 0.36 * m, 0.4);
     }
   }
 
@@ -4933,7 +4944,7 @@ export class Sfx {
     switch (state) {
       case ESCORT_ST.MOVING:
         this.hiss('highpass', 4200, 2600, 0.7, 0.16, 0.002, 0.14);
-        this.tone('square', 130, 95, 0.1, 0.002, 0.05, 0.12);
+        this.sample(gesture('shift'), 0.196, 0.116, 0.706);
         this.hiss('lowpass', 600, 150, 0.7, 0.14, 0.003, 0.06, 0.12);
         this.linear(() => {
           this.tone('sawtooth', 30, 46, 0.22, 0.5, 0.8, 0.2);
@@ -4955,8 +4966,9 @@ export class Sfx {
         break;
       case ESCORT_ST.ARRIVED:
         this.airBrake(0.28, 0.9);
-        for (let i = 0; i < 5; i++)
-          this.tone('square', 1400, 1200, 0.035, 0.001, 0.012, 0.9 + i * 0.045);
+        this.sample(gesture('ratchet'), 0.199, 0.857, 0.905);
+        this.sample(gesture('slide'), 0.234, 1.267, 0.694);
+        this.sample(gesture('heavy'), 0.221, 1.563, 0.861);
         this.airBrake(0.12, 0.35, 1.3);
         this.tone('sine', 120, 80, 0.15, 0.003, 0.1, 1.55);
         this.hiss('lowpass', 700, 200, 0.7, 0.12, 0.003, 0.08, 1.55);
@@ -4975,20 +4987,26 @@ export class Sfx {
     const body = (): void => {
       switch (state) {
         case CARRY_ST.HELD:
-          this.vocal(rnd(300, 360), rnd(380, 420), 650 * 1.2, 1080 * 1.2, 0.16, 0.01, 0.1);
+          this.sample(voice('effort'), 0.24, 0, 0.98);
+          this.sample(foley('bag'), 0.21, 0.041, 0.723);
+          this.sample(contact('water'), 0.127, 0.119, 0.51);
           this.hiss('bandpass', 1300, 600, 1.4, 0.1, 0.01, 0.1, 0.02);
           this.drumKnock(0.12, 0.08);
           this.wind('lowpass', 750, 380, 1, 0.12, 0.05, 0.15, 0.35, 0.1, 4.5, 0.45);
           break;
         case CARRY_ST.DROPPED:
-          this.drumKnock(0.42);
+          this.drumKnock(0.29);
+          this.sample(contact('water'), 0.255, 0.08, 0.614);
+          this.sample(gesture('heavy'), 0.234, 0, 0.511);
           this.hiss('lowpass', 1000, 150, 0.6, 0.3, 0.003, 0.2);
           this.wind('lowpass', 800, 380, 1, 0.16, 0.04, 0.25, 0.5, 0.05, 4, 0.45);
           for (let i = 0, w = 0.35; i < 3; i++, w += 0.16 + i * 0.05)
             this.drumKnock(0.08 - i * 0.02, w);
           break;
         case CARRY_ST.DONE:
-          this.drumKnock(0.25);
+          this.drumKnock(0.208);
+          this.sample(gesture('seat'), 0.246, 0.022, 0.478);
+          this.sample(contact('water'), 0.253, 0.18, 0.621);
           this.hiss('lowpass', 900, 160, 0.7, 0.2, 0.003, 0.12);
           for (let i = 0; i < 4; i++)
             this.tone(
@@ -5013,8 +5031,8 @@ export class Sfx {
     } else this.emit([x, z], { reach: 1.8, wet: 0.25, jit: 0.05 }, body);
     if (state === CARRY_ST.DONE)
       this.flat(() => {
-        this.tone('triangle', 784, 784, mine ? 0.12 : 0.08, 0.004, 0.12, 0.3);
-        this.tone('triangle', 1175, 1175, mine ? 0.12 : 0.08, 0.004, 0.25, 0.42);
+        this.sample(instrument('felt'), mine ? 0.147 : 0.089, 0.291, 1.334, -0.13);
+        this.sample(instrument('wire'), mine ? 0.108 : 0.065, 0.426, 1.998, 0.19);
       });
   }
   /**
@@ -5039,20 +5057,22 @@ export class Sfx {
       switch (state) {
         case SPLIT_ST.LIVE:
           this.hiss('bandpass', 2200, 900, 1.2, 0.2, 0.002, 0.05);
-          this.tone('square', 210, 120, 0.16, 0.002, 0.07);
+          this.sample(gesture('latch'), 0.297, 0, 0.51);
           this.tone('sine', 110, 60, 0.3, 0.003, 0.12, 0.06);
           this.hiss('lowpass', 900, 200, 0.7, 0.2, 0.003, 0.08, 0.06);
           this.tone('square', 1500, 1400, 0.05, 0.001, 0.015, 0.16);
           this.linear(() => this.tone('sawtooth', 100, 100, 0.035, 0.25, 0.8, 0.18));
           break;
         case SPLIT_ST.BACK:
-          this.squeak(520, 200, 0.1, 0.004, 0.22);
+          this.sample(gesture('open'), 0.302, 0.012, 0.687);
           this.tone('square', 180, 110, 0.14, 0.002, 0.07, 0.08);
           this.hiss('lowpass', 800, 180, 0.7, 0.18, 0.003, 0.08, 0.08);
           this.tone('sawtooth', 100, 40, 0.06, 0.01, 0.5, 0.1);
           break;
         case SPLIT_ST.DONE:
           if (!this.every('swdone', 0.4)) return;
+          this.sample(gesture('sizzle'), 0.187, 0.012, 0.628);
+          this.sample(gesture('heavy'), 0.178, 0.473, 0.644);
           this.linear(() => this.tone('sawtooth', 50, 100, 0.08, 0.6, 0.6));
           this.hiss('bandpass', 1500, 3000, 1, 0.05, 0.5, 0.1);
           for (let i = 0; i < 3; i++)
@@ -5062,7 +5082,7 @@ export class Sfx {
     });
     if (state === SPLIT_ST.DONE && this.every('swchime', 0.4))
       this.flat(() =>
-        [880, 1320].forEach((f, i) => this.tone('triangle', f, f, 0.1, 0.004, 0.2, 0.5 + i * 0.11)),
+        [1, 1.499].forEach((r, i) => this.sample(instrument('tine'), 0.114, 0.487 + i * 0.139, r)),
       );
   }
 
@@ -5849,50 +5869,29 @@ export class Sfx {
       }
     });
   }
-  /**
-   * A kill-feed feat (constants.ts FEAT): a small stinger in your ear, full size when it was yours, half when a
-   * teammate's. Deadstop: "bonk-ding!". Skeet: a clay pigeon shattering and a quick rising arpeggio. Leveled: a
-   * bowling strike, wooden clatter under a bright major chord. Crown: a little three-note fanfare.
-   */
+  /** Brief incidental cues for the feed. Local takes have slightly
+   * more weight. The other player hears the same interval and rhythm. */
   feat(kind: number, mine: boolean): void {
-    const k = mine ? 1 : 0.5;
+    const k = mine ? 1 : 0.52;
     this.flat(() => {
       switch (kind) {
         case FEAT.DEADSTOP:
-          this.tone('triangle', 330, 220, 0.15 * k, 0.002, 0.06);
-          this.tone('sine', 160, 90, 0.12 * k, 0.002, 0.06);
-          this.tone('square', 784, 784, 0.08 * k, 0.003, 0.08, 0.06);
-          this.tone('square', 1175, 1175, 0.09 * k, 0.003, 0.2, 0.13);
+          this.sample(instrument('strike'), 0.181 * k, 0, 1.09);
+          this.sample(instrument('mute'), 0.149 * k, 0.076, 1.334, 0.087);
           break;
         case FEAT.SKEET:
-          this.hiss('highpass', 3000, 6000, 0.6, 0.14 * k, 0.001, 0.08);
-          for (let i = 0; i < 4; i++)
-            this.tone('triangle', rnd(2500, 4500), 2200, 0.03 * k, 0.001, 0.04, 0.02 + i * 0.03);
-          [1047, 1319, 1568].forEach((f, i) =>
-            this.tone('square', f, f, 0.08 * k, 0.003, 0.08, 0.06 + i * 0.05),
-          );
-          this.tone('sine', 3136, 3136, 0.05 * k, 0.003, 0.3, 0.21);
+          this.sample(contact('glass'), 0.12 * k, 0.013, 1.351);
+          this.sample(instrument('wire'), 0.111 * k, 0.055, 1.998, -0.091);
           break;
         case FEAT.LEVELED:
-          this.tone('sine', 150, 70, 0.2 * k, 0.002, 0.12);
-          for (let i = 0; i < 5; i++)
-            this.tone(
-              'triangle',
-              rnd(380, 720),
-              300,
-              0.06 * k,
-              0.001,
-              0.05,
-              0.03 + i * rnd(0.02, 0.05),
-            );
-          for (const f of [523, 659, 784]) this.tone('triangle', f, f, 0.08 * k, 0.004, 0.35, 0.14);
+          this.sample(gesture('wood'), 0.199 * k, 0.001, 0.791);
+          this.sample(instrument('bass'), 0.163 * k, 0.034, 1.334);
+          this.sample(instrument('felt'), 0.121 * k, 0.091, 1.498, 0.09);
           break;
         case FEAT.CROWN:
-          this.tone('square', 523, 523, 0.09 * k, 0.003, 0.08);
-          this.tone('square', 659, 659, 0.09 * k, 0.003, 0.08, 0.1);
-          this.tone('triangle', 1047, 1047, 0.13 * k, 0.004, 0.45, 0.2);
-          this.tone('triangle', 1568, 1568, 0.05 * k, 0.004, 0.4, 0.2);
-          this.tone('sine', 3136, 3136, 0.04 * k, 0.003, 0.3, 0.3);
+          this.sample(instrument('plate'), 0.124 * k, 0.017, 1.5, 0.134);
+          this.sample(instrument('felt'), 0.176 * k, 0.097, 1.259, -0.18);
+          this.sample(instrument('wire'), 0.109 * k, 0.214, 1.999, 0.06);
           break;
       }
     });
@@ -5905,37 +5904,30 @@ export class Sfx {
     this.emit([x, z], { reach: 2.2, wet: 0.4, prio: true, jit: 0.04 }, () => {
       this.growl(52, 78, 0.5, 0.6, 0.55);
       this.vocal(46, 62, 315, 560, 0.55, 0.45, 0.6);
-      this.pops(0.28, 300, 0.9);
+      this.sample(gesture('splinter'), 0.289, 0.056, 0.776);
+      this.sample(contact('stone'), 0.267, 0.523, 0.713);
       this.hiss('lowpass', 800, 200, 0.6, 0.35, 0.3, 0.6);
       this.vocal(72, 50, 650, 1080, 0.6, 0.02, 0.25, 1.0);
     });
   }
-  /** Debris in the air towards (x, z), landing in `flight` s: a falling cartoon-bomb whistle that grows as it comes, and a tumbling whoosh. */
+  /** Debris in the air towards (x, z), landing in `flight` s: a narrow whine under the oncoming rush. */
   debris(x: number, z: number, flight: number): void {
     const f = fin(flight) ? Math.max(0.3, flight) : 1;
     this.emit([x, z], { reach: 2.2, wet: 0.3, prio: true, occlude: false, jit: 0.03 }, () => {
-      this.tone('sine', 1900, 650, 0.12, f * 0.9, Math.max(0.05, f * 0.1));
-      this.wind('bandpass', 500, 900, 1, 0.12, f * 0.8, 0, f * 0.2, 0, 6, 0.4);
+      this.wind('bandpass', 2054, 938, 14, 0.138, f * 0.82, 0, f * 0.18, 0, 7.7, 0.566);
+      this.wind('bandpass', 340, 1276, 1, 0.461, f * 0.8, 0, f * 0.2, 0, 6, 0.437);
     });
   }
   /** Debris landed at (x, z): a heavy thud, rubble scattering and a metal clank. */
   crash(x: number, z: number): void {
     const d = Math.hypot(x - this.lis.x, z - this.lis.z);
     this.emit([x, z], { reach: 2.2, wet: 0.5, prio: true, jit: 0.05 }, () => {
-      this.tone('sine', 80, 28, 0.9, 0.003, 0.45);
-      this.hiss('lowpass', 1600, 80, 0.5, 0.7, 0.003, 0.4);
-      for (let i = 0; i < 6; i++)
-        this.hiss(
-          'bandpass',
-          rnd(800, 2500),
-          500,
-          1.5,
-          0.12,
-          0.002,
-          rnd(0.03, 0.07),
-          rnd(0.05, 0.5),
-        );
-      this.ping(rnd(500, 800), 0.12, 0.4, 0.03);
+      this.sample(instrument('bass'), 0.548, 0.001, 0.936);
+      this.sample(contact('stone'), 0.626, 0.001, 0.717);
+      this.sample(gesture('splinter'), 0.414, 0.016, 0.871);
+      this.sample(gesture('heavy'), 0.338, 0.087, 0.774);
+      for (let i = 0; i < 3; i++)
+        this.sample(contact('earth'), 0.179 - i * 0.038, 0.11 + i * 0.109, rnd(0.613, 1.34));
     });
     this.dip(0.45, 0.35);
     this.shellshock(d, 3.5);

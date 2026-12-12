@@ -676,3 +676,12 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - dispatch1 showed too much dialogue level and Dot 4 dB above the Voice. dispatch2, 21 s of final stereo, -27.4 LUFS and -13.8 dBTP with Dot/Team/Voice RMS within 0.7 dB, clean abort/replacement and digital silence on the radio mute. orchestra3 centre L/R within 0.52 dB integrated.
 - protect1 deliberately sent non-finite samples through four paths. A brief bad compressor output escaped the slow watchdog after the soft ceiling. Moved the tap, guarded the raw output and added a shutdown message to the retired worklets. protect2 contained the two upstream faults, rebuilt after both downstream faults then passed two manual replacements (old AudioContext closed, bank worker retired, mixer trim persisted, 6 guards/10 bindings, output present each time).
 
+
+## 14:53 UTC · Phase 7 · Event mix and handoff
+
+- Authored an irregular five-beat music box motif, bent steel-reed excitation and register-dependent wavetables for pitched cues, varying engine idle, heavy motor/relay sounds for drawbridge, tram and lift, layered debris and brute warnings, tactile score responses and separate carry, switch and escort details. Same timing and events. Classic untouched.
+- event1 55.58 s real output measured -23.6 LUFS / -4.3 dBTP and zero retained positional routes after the sequence. The Brute entrance stood out at -18 dB RMS. Trimmed it and car alarms, prewarmed lift and latch sounds. protect3 passed the fault-injection scenario on touch emulation. sound7 -25.3 / -4.8 and stage7 -20.4 / -4.9 both free of missing, clipped or non-finite samples. Typecheck, trap scenarios, 551-take DSP suite and production split passed.
+- Remaining listening review is subjective. Measurements and spectrograms are available, the execution environment didn't deliver audible playback to the reviewer. Retain all generated voice, score, ambience and action sources. Extended campaign capture, volume sliders, cross-mode mix comparison and player UI to follow.
+
+- event2 after trim -25.4 LUFS / -5.9 dBTP. Brute -22 dB RMS, one 2.1 ms synchronous render, 338 made in worker. 2,667,136 frames with 0 gaps, clips or trips.
+
