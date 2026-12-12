@@ -488,7 +488,7 @@ function head(p: Person, near: boolean): Segment {
       if (ridge > 0) return [B.brow, ridge, 0, 0, 0];
     }
     if (y < 0.022 && z < 0.012 && g.finish?.[i] !== M.hair && g.finish?.[i] !== M.lock) {
-      const edge = p.infected ? -0.006 : -0.002;
+      const edge = p.infected ? -0.006 : -0.002 + skull.shape.rise * 0.00041;
       const w = (1 - ease((y - edge + 0.011) / 0.019)) * ease((0.007 - z) / 0.042);
       return w > 0 ? [B.jaw, w, 0, 0, 0] : null;
     }

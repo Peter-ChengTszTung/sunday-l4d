@@ -102,6 +102,20 @@ export function landmarks(p: Person) {
   ] = p.infected
     ? sick()
     : (faces[SURVIVORS.findIndex((row) => row.shirt === p.look.shirt)] ?? faces[0]);
+  // Lower facial height, masseter fullness, and development of the
+  // buccal fat pad. These are independent of scalp, hat and ear anchors.
+  const [rise, cheek, angle, tipWidth, lowerLip] = p.infected
+    ? [0, 0, 0, 0, 0]
+    : ([
+        [4.9, 0.771, 2.1, -0.11, 0.26],
+        [7.2, 0.924, 1.7, -0.14, -0.244],
+        [7.8, 0.913, 5.3, -0.26, 0.164],
+        [0.5, 0.27, 0.5, 0.18, -0.274],
+        [5.6, 0.798, 2.28, -0.28, 0.429],
+        [1.5, 0.57, -1.38, 0.17, 0.279],
+        [2.1, 0.438, 0.87, 0.13, 0.384],
+        [3.8, 0.64, 3.3, -0.07, 0.068],
+      ][SURVIVORS.findIndex((row) => row.shirt === p.look.shirt)] ?? [3, 0.45, 1, 0, 0]);
   const scarSide = r() > 0.5 ? 1 : -1;
   return {
     chinWidth,
@@ -121,6 +135,11 @@ export function landmarks(p: Person) {
     mouth,
     corner,
     skew,
+    rise,
+    cheek,
+    angle,
+    tipWidth,
+    lowerLip,
     scarSide,
     drift: p.infected ? 0.45 + 2.34 * r() : 0.27 + r() * 0.38,
     swelling: p.infected ? 0.06 + 0.61 * r() : r() * 0.06,

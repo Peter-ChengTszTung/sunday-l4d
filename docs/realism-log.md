@@ -963,3 +963,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected speech1 (Realistic host, Sharp partner) and speech2 (Sharp host, Realistic partner, zh-Hant). Real WebSockets, actual rendered teammates. Replayed two campaign lines through the local caption queues in the Testing Room. Both showed the correct speaking actor. Interrupting with Dot released the jaw. The first run missed a passing glance when the same player changed sides. After anchoring dwell to bearing as well as ID, the second sampled a -0.596 rad glance toward a -0.903 rad target while aim remained fixed.
 - Passed typecheck, check:attention (six contours, 847 frames, 5,740 eye vertices), 63,395 rig frames, 19,212 fall frames, model generation, horde comparison and the production dependency split. Browser compilation exercised both character paths. glslangValidator absent in the optional headless horde check.
 
+
+## 19:54 UTC · Close-ups at oblique light
+
+- Compared attention1 through attention4 and features3 / features4 (0.441 m camera, three directions). Retained the different lower facial heights, reduced the swollen cheeks seen on the second attempt, varied jawline and lip profile per actor, blended the nose wing and added local sheen and eye catchlights.
+- The very close camera showed a bright border around the lips. Feathered colour and normals of each inset into the underlying mesh by sampling the original grid. This removed the bright upper lip seam in the open-mouth review. Minor borders at the eye corners and a stylised hair line remain at extreme close range. Checked the attack close-ups and all eight resting faces.
+- Typecheck, 838 generated models, contacts and the expression checks passed. Rebuild visibility after completing static edits, since sleeping civilians also use this face generator.
+

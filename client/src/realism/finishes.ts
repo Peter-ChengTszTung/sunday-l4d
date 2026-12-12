@@ -428,7 +428,21 @@ export const finishes = /* glsl */ `
         scatterSkin=mix(.81-.48*dead,.35,cut);
         dye=mix(dye,vec3(dot(dye,vec3(.27,.65,.08))),.046+.114*dead);
         strength=.259+.27*dead;
-        rough=.592-.132*mark-.083*damp+.15*cut+.149*(region-.5);
+        rough=.592-.132*mark-.042*damp+.15*cut+.149*(region-.5);
+        #ifdef MATERIAL_ACTOR
+        // Skin has a second, tighter sheen over the bridge of the nose,
+        // upper cheek and brow. Anchor it on the same moving rest surface.
+        vec3 mm=vBind*1000.;
+        float mask=(1.-smoothstep(-85.,-66.,mm.z))*(1.-cut)*(1.-dead);
+        float nose=exp(-sqr(mm.x/15.)-sqr((mm.y-38.)/32.));
+        float brow=exp(-sqr(mm.x/36.)-sqr((mm.y-91.)/16.));
+        float cheek=exp(-sqr((abs(mm.x)-36.)/16.)-sqr((mm.y-37.)/14.));
+        float oil=mask*min(.132,.114*nose+.087*brow+.071*cheek);
+        rough-=oil*(.957+.69*(pores.a-.5));
+        float fineDetail=mask*(1.-smoothstep(.00046,.0023,length(footprint)));
+        strength+=.114*fineDetail;
+        dye*=1.+.086*fineDetail*(pores.b-.5);
+        #endif
         coat=damp*.09;
         translucent=.106-.065*dead;
       #ifdef MATERIAL_ACTOR
@@ -698,6 +712,16 @@ export const polish = /* glsl */ `
       float sky=pow(sat(r.y*.85+.25),4.);
       float gleam=pow(sat(dot(r,normalize(vec3(-.61,.59,.41)))),151.);
       c+=(.057*sky+.397*gleam)*env+.21*pow(sat(dot(l,r)),74.)*glow;
+      #ifdef MATERIAL_ACTOR
+      if(tag==${M.cornea}.||tag==${M.clouded}.){
+        vec2 point=vBind.xy*1000.;
+        // A small catch light under the lash rim and a warm return.
+        // Keep it below a pixel at normal play distances.
+        float pin=exp(-sqr(length(point-vec2(-1.75,1.2))/.578))+
+            .33*exp(-sqr(length(point-vec2(1.93,-1.46))/.389));
+        c+=pin*min(vec3(.654),.045+1.39*env+.129*sun+.11*glow);
+      }
+      #endif
     }
     c+=emit*base;
     if(translucent>.01){
