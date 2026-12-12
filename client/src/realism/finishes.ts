@@ -86,7 +86,7 @@ export const finishes = /* glsl */ `
         film=.85;
         coat=.94;
         dirt*=.05;
-      }else if(tag==${M.glass}.||tag==${M.window}.||tag==${M.shuttle}.||tag==${M.tram}.||tag==${M.coach}.||tag==${M.lorry}.){
+      }else if(tag==${M.glass}.||tag==${M.sash}.||tag==${M.window}.||tag==${M.shuttle}.||tag==${M.tram}.||tag==${M.coach}.||tag==${M.lorry}.){
         metal=.27;
         rough=.193+.033*grime;
         coat=.79;strength=.033;
@@ -613,6 +613,24 @@ export const polish = /* glsl */ `
         vec3 outside=vec3(.036,.058,.069)*smoothstep(.09,.23,r.y);
         c=mix(inCab*(.27+day*.68),c+outside*(.3+.7*day),.39+.59*pow(1.-sat(dot(eye,n)),2.));
         c+=glassWash*vec3(.018,.021,.023)*(.25+.75*day);
+      }else if(tag==${M.sash}.){
+        // Encapsulate a row in panel-local coordinates. A continuing
+        // period along X keeps the reflected lining behind the mullions.
+        vec3 d=-normalize(vModelView);
+        vec2 ray=d.xy/max(.052,-d.z);
+        vec2 bay=vBind.xy+ray*4.33;
+        float u=abs(fract(bay.x*.5+.5)-.5);
+        float sill=smoothstep(1.06,1.129,bay.y)*(1.-smoothstep(2.11,2.26,bay.y));
+        float band=sill*(1.-smoothstep(.413,.461,u));
+        float strip=1.-smoothstep(.041,.083,abs(bay.y-2.51));
+        float inside=(.046+.096*band+.81*strip)*(1.-.532*smoothstep(.312,.496,u));
+        vec2 row=vBind.xy+ray*.749;
+        float z=abs(fract(row.x-.186)-.5);
+        float seat=(1.-smoothstep(.234,.312,z))*(1.-smoothstep(1.228,1.271,row.y+.64*z*z));
+        float rod=1.-smoothstep(.014,.027,abs(fract(row.x*.5+.37)-.5)*2.);
+        float a=1.-.82*max(seat,rod);
+        vec3 proxy=inside*vec3(.471,.657,.663)*a*(.381+.41*day);
+        c=mix(proxy,c,.348+.512*pow(1.-nv,3.))+.024*glassWash;
       }else if(tag==${M.window}.){
         // Through tinted glass the cabin reads in silhouette. Intersect a
         // headrest plane in local space so it stays behind the pane in motion.

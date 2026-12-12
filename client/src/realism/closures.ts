@@ -155,7 +155,7 @@ export function aperture(kind: Closure, w: number, h: number, tone: number, near
   }
   return f.g;
 }
-function roller(f: Construction, w: number, h: number, tone: number) {
+function roller(f: Construction, w: number, h: number, tone: number, route?: string) {
   const width = w - 0.085;
   const n = max(11, round((h - 0.084) / 0.16)),
     dh = (h - 0.069) / n,
@@ -203,12 +203,21 @@ function roller(f: Construction, w: number, h: number, tone: number) {
   for (const s of sides) {
     // Painted route number and warning plaque. Nothing is baked into the
     // opening itself, so they roll out with the corresponding slats.
-    const id = String((round(w * 13.49 + h * 11.92) % 97) + 1).padStart(2, '0');
+    const id = (route ?? String((round(w * 13.49 + h * 11.92) % 97) + 1)).padStart(2, '0');
     label(f, 0, min(h * 0.529, 1.778), 0.106, min(0.87, w * 0.36), true, s);
     if (f.near && w >= 3.53) {
       const x = -s * (r - 0.589);
       f.print(paint(0xe0dbc5), id, x, min(h * 0.579, 1.883), s * 0.091, 0.447, false, s);
-      f.print(paint(0xc9baa4), 'BAY', x, min(h * 0.579, 1.883) - 0.371, s * 0.094, 0.123, false, s);
+      f.print(
+        paint(0xc9baa4),
+        route ? 'NO' : 'BAY',
+        x,
+        min(h * 0.579, 1.883) - 0.371,
+        s * 0.094,
+        0.123,
+        false,
+        s,
+      );
     }
     for (const a of sides) {
       const x = a * (r * 0.464);
@@ -345,9 +354,16 @@ function veil(f: Construction, w: number, h: number, tone: number) {
     chevrons(f, 0, h - 0.324, 0.147, w - 0.168, 0.098, 0.151, bone, red, s);
   }
 }
-export function leaf(kind: Closure, w: number, h: number, tone: number, near = true) {
+export function leaf(
+  kind: Closure,
+  w: number,
+  h: number,
+  tone: number,
+  near = true,
+  route?: string,
+) {
   const f = new Construction(near, {});
-  if (kind === 'shutter') roller(f, w, h, tone);
+  if (kind === 'shutter') roller(f, w, h, tone, route);
   else if (kind === 'lift') elevator(f, w, h, tone);
   else if (kind === 'barricade') paling(f, w - 0.222, h);
   else veil(f, w - 0.09, h, tone);

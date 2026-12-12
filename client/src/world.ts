@@ -2196,8 +2196,25 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       const frame = add(
         meshEntity(mesh(aperture(kind, len, dhh, tone)), leafMat, undefined, 'door-surround'),
       );
+      const route =
+        kind === 'shutter'
+          ? built.shells.find(
+              (s) =>
+                (s.kind === 'bus' || s.kind === 'saloon') &&
+                s.lv === (d.lv ?? 0) &&
+                d.x0 >= s.x0 &&
+                d.x1 <= s.x1 &&
+                d.z0 >= s.z0 &&
+                d.z1 <= s.z1,
+            )?.route
+          : undefined;
       const e = add(
-        meshEntity(mesh(leaf(kind, len, dhh, tone)), leafMat, undefined, kind + '-leaf'),
+        meshEntity(
+          mesh(leaf(kind, len, dhh, tone, true, route)),
+          leafMat,
+          undefined,
+          kind + '-leaf',
+        ),
       );
       for (const part of [frame, e]) {
         part.setPosition(x, base, z);

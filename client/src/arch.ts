@@ -1008,6 +1008,10 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
 
             const fac =
               kind === WALL.BUILDING && facadeOf[piece.n] >= 0 ? facades[facadeOf[piece.n]] : null;
+            if (fac?.coachwork) {
+              rect(rgb(0x303534), -1, 1, y0, h, 0, rgb(0x4c534f), 3);
+              continue;
+            }
             const c =
               kind === WALL.BUILDING
                 ? facadeColor(piece.n, x, z)

@@ -941,3 +941,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared coach0, coach1, coach2 and saloon3. The platform truss and canopy showed through the early ceiling and the rear seats in the shuttle were over-lit. Moved the suspended rail car lining below the truss and lowered the lamps there and in the rain. Six lateral camera positions exposed an angular jump in the sunrise scene. Switched to world-space concentric horizons. Reviewed saloonShift2 including two Traditional Chinese approaches. These are parallax views and reflections generated at an opaque wall. The player cannot look through to other actors, matching the original collision rules.
 - 813 generated models, typecheck, dressing, venues and chapter 4 draw order verified. The original scale of the 10 m wide end room remains very apparent and the exterior is still visibly a building.
 
+
+## 19:32 UTC · Boarding exteriors and shutters
+
+- coach0 and coach3 cover all five shells. Replaced the original wall paint, discs, flat glass and eaves with lapped body panels, rounded returns, shaded cabin inserts, wheel wells, folding door seals and route lighting. Left the ignition niche and shutter cells open and kept the roof ladder clear. No change to pickups, progress or collision.
+- Inspected boarding0 with the three shutters closed. The unrelated bay numbers were confusing beside destination boards. Gave these the existing route from the same bounding shell. Checked boarding1 (04, 09, 13) and two approaches to the ignition. A suspected unconnected car part was the rubber base of a toppled cone from a different angle. The five ground-level or over-deck vehicles are still limited to the original rectangular footprint.
+- 828 models, 4,251 prop placements, venue checks, typecheck and translations passed. Chapter 1 draw order checked before the numbering change. Flat canopies on these and several other maps admit rain and some have no visible supports.
+

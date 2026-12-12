@@ -12,6 +12,20 @@ import type { Batch } from './gfx';
 import type { Shell } from './areas';
 import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
+import {
+  coachBay,
+  cant,
+  corner,
+  moulding,
+  portal,
+  header,
+  step,
+  tailCluster,
+  mirrorBox,
+  roadWheel,
+  reg,
+  lampCassette,
+} from './blueprints/coachwork';
 import { trainRed } from './blueprints/hillline';
 import { carriage, panelWall } from './blueprints/guardcar';
 
@@ -32,7 +46,6 @@ const cube = box(),
   horn = cylinder(10, 1, 0.45),
   rock = sphere(7, 5);
 const DK = 0x2b2540,
-  GLASS = 0x3b3a66,
   TEAL = 0x3fb8a8,
   STEEL = 0xc9c6d6,
   GREY = 0x8f93a8;
@@ -259,8 +272,9 @@ const sides = (F: Frame): [Face, number][] => [
  */
 export function drawShell(b: Batch, sh: Shell, solid: Solid, stock: Stock, kit?: ShellKit): void {
   switch (sh.kind) {
+    case 'saloon':
     case 'bus':
-      return busShell(b, sh, solid, kit);
+      return busShell(b, sh, solid, stock, kit);
     case 'loco':
       return locoShell(stock, sh, kit);
     case 'trailer':
@@ -281,7 +295,7 @@ export function drawShell(b: Batch, sh: Shell, solid: Solid, stock: Stock, kit?:
 export const drawBusShell = drawShell;
 
 // ------------------------------------------------------------------------------------------------ bus
-function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): void {
+function busShell(b: Batch, block: Shell, blockSolid: Solid, stock: Stock, kit?: ShellKit): void {
   // A nose (a `bus` prop's tiles past the front end) is more body: the same faces, over a box that fills those tiles.
   const n = block.nose ?? 0,
     sh: Shell = { ...block };
@@ -299,204 +313,145 @@ function busShell(b: Batch, block: Shell, blockSolid: Solid, kit?: ShellKit): vo
               ? true
               : blockSolid(x, z)
       : blockSolid;
-  const F = frameOf(b, sh, solid),
-    { NL, NW, LEN, WID, H, at, faces, runs, panel, disc, surround } = F;
-  if (H < 2.6 || NL < 4 || NW < 2) return;
-  const body = sh.color,
-    skirt = tone(body, 0.84),
-    arch = tone(body, 0.6),
-    stripe = sh.color2 ?? TEAL,
-    glass = sh.glass ?? GLASS,
-    /** Is its top somebody's floor (a perch)? Then no cap stands on it. */
-    deck = H > STOREY - 0.05;
-  if (n)
-    b.add(
-      cube,
-      body,
-      at(trs(LEN / 2 - (n * T) / 2, H / 2, 0, 0, 0, 0, n * T, H, WID)),
-      'box',
-      0.03,
-    );
-
-  const top = Math.min(2.5, H - 0.7); // the window band's top, under the wall's cornice
-  /** The paint every face shares, over a run of wall: the skirt and the stripe, carried 3 cm past the block's corners. */
-  const paint = (f: Face, u0: number, u1: number) => {
-    const half = (f.n * T) / 2,
-      a = u0 <= -half + 1e-3 ? u0 - 0.03 : u0,
-      c = u1 >= half - 1e-3 ? u1 + 0.03 : u1;
-    panel(f, skirt, a, c, 0, 0.9, 0.03);
-    panel(f, DK, a, c, 0.9, 0.93, 0.034);
-    panel(f, stripe, a, c, 1.0, 1.25, 0.04);
-    // (A livery with a roof colour of its own carries it down to the glass: the body colour stays below the windows.)
-    if (sh.roof !== undefined) panel(f, sh.roof, a, c, top + 0.04, H - (deck ? 0 : 0.42), 0.03);
-  };
-
-  // ---- the long sides: a window band with mullions, the door's surround, wheels under arches, the operator's name.
-  for (const f of [faces.left, faces.right]) {
-    let longest: [number, number] | null = null;
-    for (const [u0, u1] of runs(f, true)) {
-      paint(f, u0, u1);
-      if (u1 - u0 < 1.6) continue;
-      const a = u0 + 0.4,
-        c = u1 - 0.4;
-      panel(f, DK, a - 0.04, c + 0.04, 1.46, top + 0.04, 0.03);
-      panel(f, glass, a, c, 1.5, top, 0.04);
-      for (let u = Math.ceil((a + 0.5) / 2) * 2; u < c - 0.5; u += 2)
-        panel(f, body, u - 0.07, u + 0.07, 1.5, top, 0.05);
-      if (!longest || u1 - u0 > longest[1] - longest[0]) longest = [u0, u1];
-    }
-    for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, H, true);
-    if (kit && sh.text && longest && longest[1] - longest[0] >= 4) {
-      const run = longest[1] - longest[0],
-        m = (longest[0] + longest[1]) / 2;
-      // On a tall body (a coach), big along the panel over the windows; else on the stripe.
-      if (H - top >= 1.4)
-        kit.sign(
-          sh.text,
-          F.on(f, m, (top + H) / 2 - 0.05, 0.046),
-          Math.min(run - 2, sh.text.length * 0.5),
-          0.7,
-          tone(stripe, 0.45),
-          sh.roof ?? body,
-        );
-      else
-        kit.sign(
-          sh.text,
-          F.on(f, m, 1.125, 0.046),
-          Math.min(run - 1.6, sh.text.length * 0.2),
-          0.25,
-          luma(stripe) > 0.55 ? DK : 0xffffff,
-          stripe,
-        );
-    }
-  }
-  // Wheels: one axle behind the front, two close together at the back; each is moved along (the same on both sides) off
-  // any opening.
-  const R = 0.72;
-  // (Along the body: + is the front. The left face's own `u` runs the other way.)
-  const wheels = F.wheelsAt(
-    LEN >= 20
-      ? [
-          [LEN / 2 - 4, 1],
-          [-LEN / 2 + 8, -1],
-          [-LEN / 2 + 6, -1],
-        ]
-      : [
-          [LEN * 0.28, 1],
-          [-LEN * 0.28, -1],
-        ],
-    R,
-  );
-  for (const x of wheels)
-    for (const [f, s] of sides(F)) {
-      const u = s * x;
-      disc(f, arch, u, 0.6, 0.9, 0.05, 0.05);
-      disc(f, DK, u, R, R, 0.25, 0.2, 'smooth');
-      disc(f, STEEL, u, R, R * 0.5, 0.27, 0.04);
-      disc(f, DK, u, R, R * 0.16, 0.29, 0.04);
-    }
-
-  // ---- the front: a windscreen pane and a headlamp on each wall run, a bumper under them; the niche is the engine hatch.
-  {
-    const f = faces.front;
-    for (const [u0, u1] of runs(f, true)) {
-      paint(f, u0, u1);
-      // (A nose is one wide face: the windscreen right across it, a headlamp at each end.)
-      const wide = n > 0 && u1 - u0 >= 5,
-        m = (u0 + u1) / 2,
-        pw = wide ? u1 - u0 - 1.6 : Math.min(3.2, u1 - u0 - 0.6),
-        py = Math.min(2.7, H - 0.5);
-      if (pw > 0.6) {
-        panel(f, DK, m - pw / 2 - 0.07, m + pw / 2 + 0.07, 1.43, py + 0.07, 0.035);
-        panel(f, 0xbfe6ff, m - pw / 2, m + pw / 2, 1.5, py, 0.05);
-        // (A wiper at rest across the foot of the pane.)
-        b.add(
-          cube,
-          DK,
-          F.on(f, m - pw * 0.12, 1.72, 0.06).mul(
-            trs(0, 0, 0, 0, 0, 1.3, 0.05, Math.min(1.6, pw * 0.5), 0.02),
-          ),
-          'none',
-        );
-      }
-      for (const u of wide ? [u0 + 0.9, u1 - 0.9] : [m]) {
-        disc(f, STEEL, u, 0.8, 0.31, 0.06, 0.06, 'smooth');
-        disc(f, 0xfff3a8, u, 0.8, 0.25, 0.08, 0.04);
-      }
-      panel(f, 0x54506e, u0 + 0.15, u1 - 0.15, 0.34, 0.56, 0.16, 0.16, 'box');
-    }
-    for (const [u0, u1] of runs(f, false)) surround(f, u0, u1, Math.min(2.4, H - 0.3), false);
-  }
-  // ---- the back: a rear window, tail lamps, one bumper. A door there is the rear door: a header over it carries the
-  // rear window and the route board, so the end still reads as a bus's back and not as a doorway.
-  {
-    const f = faces.back,
-      rear = sh.route !== undefined && runs(f, false).length > 0;
-    for (const [u0, u1] of runs(f, true)) {
-      paint(f, u0, u1);
-      if (u1 - u0 >= 4 && !F.laddered(f, u0, u1)) {
-        panel(f, DK, u0 + 1.16, u1 - 1.16, 1.46, top + 0.04, 0.03);
-        panel(f, glass, u0 + 1.2, u1 - 1.2, 1.5, top, 0.04);
-      } else if (rear && u1 - u0 >= 1.6) {
-        // (Beside a rear door: a quarter light each side.)
-        panel(f, DK, u0 + 0.36, u1 - 0.36, 1.46, top + 0.04, 0.03);
-        panel(f, glass, u0 + 0.4, u1 - 0.4, 1.5, top, 0.04);
-      }
-      // (A short run beside a door carries one lamp, at the body's corner.)
-      const half = (f.n * T) / 2,
-        lamps = u1 - u0 >= 3 ? [u0 + 0.6, u1 - 0.6] : [u0 <= -half + 1e-3 ? u0 + 0.6 : u1 - 0.6];
-      for (const u of lamps) {
-        panel(f, 0xff4d5e, u - 0.16, u + 0.16, 1.0, 1.32, 0.06);
-        if (rear) panel(f, 0xffb300, u - 0.16, u + 0.16, 0.62, 0.86, 0.06);
+  const F = frameOf(b, sh, solid);
+  const { LEN, WID, H, faces, runs, on, at } = F;
+  if (H < 2.61) return;
+  const rail = sh.kind === 'saloon',
+    bus = sh.route === '9';
+  const paint = rail ? 0x1a6362 : bus ? 0xd29134 : sh.text ? 0x466373 : 0x2d706c;
+  const cap = H >= STOREY - 0.04;
+  if (n) b.add(cube, 0x313739, at(trs(LEN / 2 - n, H / 2, 0, 0, 0, 0, n * T, H, WID)), 'none');
+  for (const face of [faces.left, faces.right, faces.front, faces.back]) {
+    const side = face === faces.left || face === faces.right;
+    const front = face === faces.front;
+    const sign = side && sh.text;
+    const open = runs(face, false);
+    const span = face.n * T * 0.5;
+    const long = F.clearRuns(face).sort(([a, b], [c, d]) => d - c - (b - a));
+    // One moulding at the high end of each face covers the seam with
+    // the next face. A ladder bay gets the original unobstructed surface.
+    stock.place(moulding, on(face, span, 0, 0).mul(trs(0, 0, 0, 0, 0, 0, 1, H / 3.08, 1)), paint);
+    for (const [a, b] of long) {
+      for (let x = a + 1; x < b; x += 2) {
+        const outer = Math.abs(x) > span - 1.1;
+        const key = side
+          ? outer || Math.round(x - a) % 7 === 0
+            ? 'motor'
+            : 'side'
+          : front
+            ? 'bonnet'
+            : 'tail';
+        stock.place(coachBay(key), on(face, x, 0, 0), paint);
+        if (outer) stock.place(corner, on(face, x + Math.sign(x) * 0.726, 2.579, 0.114), paint);
       }
     }
-    // (The bumper stops either side of a ladder.)
-    for (const [u0, u1] of F.clearRuns(f))
-      panel(f, 0x54506e, u0 + 0.15, u1 - 0.15, 0.34, 0.56, 0.16, 0.16, 'box');
-    for (const [u0, u1] of runs(f, false)) {
-      if (!rear || H < 3) {
-        surround(f, u0, u1, H, true);
-        continue;
+    for (const [a, b] of runs(face, true)) {
+      for (let x = a + 1; x < b; x += 2) {
+        const h = H - 2.461;
+        if (!F.ladderAt(face, x))
+          stock.place(
+            cant,
+            on(face, x, 2.461, 0).mul(trs(0, 0, 0, 0, 0, 0, 1, h / 0.63, 1)),
+            paint,
+          );
       }
-      const hy = 2.15, // the header's underside: clear of heads
-        m = (u0 + u1) / 2,
-        w = Math.min(1.0, u1 - u0 - 1.2);
-      surround(f, u0, u1, hy + 0.1, true);
-      const gt = Math.min(H - 0.36, hy + 0.58); // the rear window's top
-      panel(f, body, u0 - 0.1, u1 + 0.1, hy, H, 0.16, 0.14, 'box');
-      if (sh.roof !== undefined)
-        panel(f, sh.roof, u0 - 0.1, u1 + 0.1, gt + 0.06, H - 0.04, 0.17, 0.01);
-      panel(f, DK, u0 + 0.16, u1 - 0.16, hy + 0.06, gt + 0.04, 0.17, 0.01);
-      panel(f, glass, u0 + 0.2, u1 - 0.2, hy + 0.1, gt, 0.18, 0.01);
-      panel(f, 0x1f2a4a, m - w / 2 - 0.04, m + w / 2 + 0.04, hy + 0.1, gt, 0.2, 0.03, 'box');
+    }
+    if (sign && long[0] && long[0][1] - long[0][0] >= 4) {
+      const [a, b] = long[0],
+        h = cap ? 0.534 : 0.314;
       kit?.sign(
-        sh.route!,
-        F.on(f, m, (hy + 0.1 + gt) / 2, 0.206),
-        w,
-        gt - hy - 0.14,
-        0xffd43b,
-        0x1f2a4a,
+        sign,
+        on(face, (a + b) * 0.5, 2.464 + (H - 2.461) * 0.363, 0.127),
+        Math.min(5.41, b - a - 1.206),
+        h,
+        0x172523,
+        0xb6b8a9,
       );
     }
+    if (!side) {
+      for (const s of [-1, 1]) {
+        const k = s * (span - 0.505);
+        if (!F.wallAt(...face.P(k, -1)) || F.ladderAt(face, k)) continue;
+        const x = s * (span - 0.618);
+        if (front) {
+          stock.place(lampCassette, on(face, x, 0.729, 0.174), paint);
+          if (!rail)
+            stock.place(
+              mirrorBox,
+              on(face, s * (span - 0.139), 2.423, 0.119).mul(trs(0, 0, 0, 0, -0.42 * s, 0)),
+              paint,
+            );
+        } else stock.place(tailCluster, on(face, s * (span - 0.291), 0.996, 0.212), paint);
+      }
+      if (long[0]) {
+        const [a, b] = long[0];
+        stock.place(reg, on(face, (a + b) * 0.5, 0.419, 0.236), paint);
+      }
+    }
+    for (const [a, b] of open) {
+      const main = side || !front,
+        bottom = rail ? 3.012 : main ? 2.163 : 2.42;
+      for (const u of [a, b])
+        stock.place(
+          portal,
+          on(face, u, 0, 0).mul(trs(0, 0, 0, 0, 0, 0, 1, Math.min(H, bottom + 0.519) / 2.89, 1)),
+          paint,
+        );
+      for (let x = a + 1; x < b; x += 2) {
+        if (main) stock.place(step, on(face, x, 0, 0.031), 0xb08b48);
+        stock.place(header, on(face, x, bottom + 0.26, 0), paint);
+        if (H > bottom + 0.536)
+          stock.place(
+            cant,
+            on(face, x, bottom + 0.52, 0).mul(
+              trs(0, 0, 0, 0, 0, 0, 1, (H - bottom - 0.52) / 0.63, 1),
+            ),
+            paint,
+          );
+      }
+      if (main && sh.route)
+        kit?.sign(
+          sh.route,
+          on(face, (a + b) / 2, bottom + 0.294, 0.211),
+          0.681,
+          0.327,
+          0xedaf5a,
+          0x182120,
+        );
+    }
   }
-
-  // ---- the roof: a cap on the wall tops, with two hatches; on a perch (a deck on top), only a cant rail round it.
-  const roof = sh.roof ?? 0xbfe0d6;
-  if (deck) {
-    for (const f of [faces.left, faces.right, faces.front, faces.back])
-      for (const [u0, u1] of F.clearRuns(f))
-        panel(f, tone(roof, 0.86), u0, u1, H - 0.22, H - 0.02, 0.07, 0.07);
-    return;
+  if (!rail) {
+    const axles = F.wheelsAt(
+      LEN >= 20
+        ? [
+            [LEN / 2 - 4, 1],
+            [-LEN / 2 + 8, -1],
+            [-LEN / 2 + 6, -1],
+          ]
+        : [
+            [LEN * 0.28, 1],
+            [-LEN * 0.28, -1],
+          ],
+      0.837,
+    );
+    for (const x of axles)
+      for (const [face, s] of sides(F)) stock.place(roadWheel, on(face, s * x, 0, 0), paint);
   }
-  b.add(cube, roof, at(trs(0, H + 0.175, 0, 0, 0, 0, LEN - 0.4, 0.35, WID - 0.4)), 'box', 0.04);
-  for (const s of [-1, 1])
+  if (!cap) {
     b.add(
       cube,
-      tone(roof, 0.8),
-      at(trs(s * LEN * 0.22, H + 0.39, 0, 0, 0, 0, 1.8, 0.08, Math.min(1.4, WID * 0.3))),
-      'box',
-      0.02,
+      0xa29e8d,
+      at(trs(0, H + 0.068, 0, 0, 0, 0, LEN - 0.023, 0.136, WID - 0.023)),
+      'none',
     );
+    for (const s of [-1, 1])
+      b.add(
+        cube,
+        0x665f51,
+        at(trs(s * LEN * 0.221, H + 0.196, 0, 0, 0, 0, 1.916, 0.124, 1.424)),
+        'none',
+      );
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ locomotive cab

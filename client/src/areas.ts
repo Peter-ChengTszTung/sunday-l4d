@@ -758,6 +758,8 @@ export const ceilingUnder = (cap: number): number =>
 // ---------------------------------------------------------------------------------------- buildings
 /** A look for the outside of a building's walls, in place of the chapter's facade palette. */
 export interface Facade {
+  /** A walkable transit shell has its own panels, eaves and roof. */
+  coachwork?: boolean;
   color: number;
   /** Log walls: a stroke every 0.45 m and one small window, nothing else. */ logs?: boolean;
   /** No shopfronts, awnings or neon. */ plain?: boolean;
@@ -813,7 +815,7 @@ export interface Roof {
  *   'siren'   an evacuation siren standing on the block's top, at its front edge
  */
 export interface Shell {
-  kind: 'bus' | 'loco' | 'trailer' | 'crane' | 'dome' | 'window' | 'rubble' | 'siren';
+  kind: 'bus' | 'saloon' | 'loco' | 'trailer' | 'crane' | 'dome' | 'window' | 'rubble' | 'siren';
   x0: number;
   z0: number;
   x1: number;
@@ -877,12 +879,26 @@ export const BOX_PAINT = [
   0xb5523b, 0x2f8f8a, 0x8a3a32, 0x3f6f8a, 0xc98a3a, 0x2a6a66, 0xa84a5a, 0x5a6478,
 ];
 const FACADE_RULES: FacadeRule[] = [
+  {
+    ch: 'ch6b',
+    re: /^CLOUD MONORAIL$/,
+    rect: [-5, -3, 5, 3],
+    lv: 2,
+    color: 0x217575,
+    plain: true,
+    blank: true,
+    shell: 'saloon',
+    front: '+x',
+    text: 'CLOUD MONORAIL',
+    route: '13',
+  },
   { ch: 'ch1', re: /^CITY HALL$/, rect: [-21, 11, 21, 17], color: 0xd8cfe0, plain: true },
   // Hospital Shuttle No. 4: the 15 x 5 block south of its label, in the shuttle's cream-mint (teal is its stripe only).
   {
     ch: 'ch1',
     re: /^SHUTTLE No\. 4$/,
     rect: [-7, 2, 7, 6],
+    route: '4',
     color: 0xdff3ea,
     color2: 0x3fb8a8,
     plain: true,
@@ -1218,6 +1234,7 @@ export function buildings(def: ChapterDef, G: Grid): Buildings {
         fac: Facade = {
           color: rule.color,
           logs: rule.logs,
+          coachwork: rule.shell === 'bus' || rule.shell === 'saloon',
           plain: rule.plain,
           blank: rule.blank,
           boxes: rule.boxes,

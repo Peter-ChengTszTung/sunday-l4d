@@ -404,6 +404,20 @@ for (const { bp, skin } of exhibit) {
     attrs,
   });
 }
+import { coachParts } from '../client/src/blueprints/coachwork';
+for (const m of coachParts) {
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 16500 });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 4500 });
+  assert(near.triangles >= far.triangles);
+  for (const {
+    bounds: [lo, hi],
+  } of [near, far]) {
+    for (let k = 0; k < 3; k++)
+      assert(Math.max(Math.abs(lo[k]), Math.abs(hi[k])) <= m.radius, m.key);
+    if (m.key === 'coach/tyre') assert(Math.abs(lo[1]) < 0.002, m.key + lo);
+  }
+  record(m.key, 'client/src/blueprints/coachwork.ts', 'boarding exterior', { near, far });
+}
 import { saloonParts } from '../client/src/blueprints/saloon';
 for (const m of saloonParts) {
   const near = verify(m.key, m.build(true), { strict: true, maxTris: 15500 });
