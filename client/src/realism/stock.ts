@@ -64,12 +64,8 @@ export class Stock {
   place(model: Model, m: pc.Mat4, paint = 0xffffff, visible?: () => boolean) {
     let group = this.byKey.get(model.key);
     if (!group) this.byKey.set(model.key, (group = { model, list: [] }));
-    const row = new Float32Array(INST_FLOATS);
+    const row = paintRow(paint);
     row.set(m.data);
-    row[16] = ((paint >> 16) & 255) / 255;
-    row[17] = ((paint >> 8) & 255) / 255;
-    row[18] = (paint & 255) / 255;
-    row[19] = 1;
     group.list.push({
       row,
       bounds: new pc.BoundingBox(),
@@ -258,4 +254,49 @@ export class Stock {
     this.streams.length = 0;
     this.byKey.clear();
   }
+}
+
+function paintRow(paint: number) {
+  const row = new Float32Array(INST_FLOATS);
+  row[16] = ((paint >> 16) & 255) / 255;
+  row[17] = ((paint >> 8) & 255) / 255;
+  row[18] = (paint & 255) / 255;
+  row[19] = 1;
+
+  return row;
+}
+
+/** A movable rigid part sharing the paint, label atlas and shadow path
+ * of the parked fleet. Its engine node still drives automatic bounds.
+ * Re-upload its 80 byte uniform row only when its parent or pose moves. */
+export function display(
+  ctx: Pick<Ctx, 'mesh'>,
+  parent: pc.Entity,
+  g: Geo,
+  paint: number,
+  key: string,
+) {
+  const node = meshEntity(ctx.mesh(g), sceneryMat, undefined, key);
+  parent.addChild(node);
+  const mi = node.render!.meshInstances[0];
+  const row = paintRow(paint);
+  const vb = new pc.VertexBuffer(device, INST_FORMAT, 1, { usage: pc.BUFFER_DYNAMIC });
+  mi.setInstancing(vb, true);
+  return {
+    node,
+    sync() {
+      row.set(node.getWorldTransform().data);
+      // A moving carriage keeps the branding and wear of its first
+      // position. Pack the two origin hashes into the spare float once.
+      if (row[19] > 0) {
+        const lot = (x: number) => Math.floor((x - Math.floor(x)) * 4096);
+        row[19] = -1 - lot(row[12] * 0.2381) * 4096 - lot(row[14] * 0.7761);
+      }
+      vb.setData(row);
+    },
+    dispose() {
+      mi.setInstancing(null);
+      vb.destroy();
+    },
+  };
 }

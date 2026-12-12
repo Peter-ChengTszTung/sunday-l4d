@@ -1,3 +1,4 @@
+import { axle, type AxleSink } from './axles';
 import { Forge, M, type V, type Paint } from './forge';
 import { wheel, mirror, lightbar, plate } from './motor';
 import { letter } from './lettering';
@@ -25,15 +26,18 @@ export type Commercial =
   | 'panel'
   | 'freight'
   | 'relief'
+  | 'tractor'
+  | 'chassis'
   | 'citybus';
 
 /** Road vehicles are fitted to the authored length. Reuse individual
  * fittings at the same scale even on an articulated bus or long trailer. */
-export function commercial(style: Commercial, length: number, near = true) {
+export function commercial(style: Commercial, length: number, near = true, take?: AxleSink) {
   const f = new Forge(),
     end = length * 0.5 - 0.172;
   const bus = style === 'citybus',
-    truck = style === 'freight' || style === 'relief',
+    bare = style === 'tractor' || style === 'chassis',
+    truck = bare || style === 'freight' || style === 'relief',
     van = !truck && !bus;
   const military = style === 'relief',
     ambulance = style === 'medical',
@@ -62,7 +66,7 @@ export function commercial(style: Commercial, length: number, near = true) {
             : [0x787060, M.dye];
   const frontWheel = end - (van ? 0.782 : bus ? 1.94 : 0.902);
   const backWheel = -end + (van ? 0.787 : bus ? 1.768 : Math.min(1.713, length * 0.191));
-  const tandem = length >= 8 && truck;
+  const tandem = (length >= 8 && truck) || style === 'tractor';
   const articulated = bus && length > 13;
   const axles = [
     backWheel,
@@ -71,10 +75,13 @@ export function commercial(style: Commercial, length: number, near = true) {
   ];
   // Ladder rails and tanks. A clear shadow gap remains behind the matching
   // colliding envelope on long lorries and coaches.
-  f.block(trim, [0, radius + 0.071, 0], [wid * 1.44, radius * 1.195, 2 * end - 0.129], 0.087);
+  if (style === 'chassis')
+    f.block(trim, [0, 0.713, 0], [wid * 1.432, 0.247, 2 * end - 0.144], 0.064);
+  else f.block(trim, [0, radius + 0.071, 0], [wid * 1.44, radius * 1.195, 2 * end - 0.129], 0.087);
   for (const s of sides)
     f.block(dark, [s * (wid - 0.24), radius + 0.091, 0], [0.129, 0.203, 2 * end - 0.174], 0.023);
   for (const z of axles) {
+    const pair = take ? new Forge() : f;
     if (near)
       f.lathe(
         trim,
@@ -101,8 +108,9 @@ export function commercial(style: Commercial, length: number, near = true) {
         ],
         { reverse: s < 0 },
       );
-      wheel(f, s, wid + 0.021, z, radius, van ? 0.181 : 0.29, near, !van);
+      wheel(pair, s, wid + 0.021, z, radius, van ? 0.181 : 0.29, near, !van);
     }
+    if (take) axle(pair, radius, z, radius, take);
   }
   // Swept cabin, kicked-up bonnet, tapered pillars.
   const aft = truck ? cab : -end;
@@ -389,6 +397,7 @@ export function commercial(style: Commercial, length: number, near = true) {
       len = end + cab - 0.093;
     const x = 1.207;
     f.block(trim, [0, 0.931, load], [x * 2, 0.22, len], 0.024);
+    if (bare) return f.g;
     if (military) {
       // Fabric tilt over hoops with pocketed sides and draw ropes.
       const hoop = Math.max(2, Math.round(len / 1.23));

@@ -1,3 +1,4 @@
+import { axle, type AxleSink } from '../realism/axles';
 import { brushed, pitch } from './joinery';
 import { M, tint, type Paint, type V } from '../realism/forge';
 import { Supply, iron, graphite, rub, sides } from '../realism/supply';
@@ -135,7 +136,7 @@ export function torsion(f: Supply, x: number, y: number, z: number) {
   );
 }
 /** One of two identical trucks, measured from the flange at the rail. */
-export function bogie(f: Supply, z: number, gap = 1.77, r = 0.402) {
+export function bogie(f: Supply, z: number, gap = 1.77, r = 0.402, take?: AxleSink) {
   const t = r + 0.041,
     a = gap * 0.5,
     b = a + 0.277,
@@ -143,7 +144,11 @@ export function bogie(f: Supply, z: number, gap = 1.77, r = 0.402) {
   f.block(blackIron, [0, h - 0.068, z], [1.394, 0.217, a * 1.644], f.near ? 0.046 : 0);
   for (let s of sides) {
     const x = s * 1.015;
-    wheelset(f, z + s * a, r);
+    if (take) {
+      const pair = new Supply(f.near);
+      wheelset(pair, z + s * a, r);
+      axle(pair, t, z + s * a, r, take);
+    } else wheelset(f, z + s * a, r);
     const short = a < 0.64;
     if (!f.near) {
       f.block(ash, [x, t + 0.098, z], [0.184, 0.291, b * 2]);
@@ -327,7 +332,13 @@ export function coupling(f: Supply, p: V, s: number, w: number, pilot = false) {
   }
   f.put(g.g, [x, y, z], s < 0 ? PI : 0);
 }
-export function rollingFrame(f: Supply, len: number, width: number, power = false) {
+export function rollingFrame(
+  f: Supply,
+  len: number,
+  width: number,
+  power = false,
+  take?: AxleSink,
+) {
   const a = len * 0.5,
     d = a - 0.61;
   const gap = min(power ? 2.21 : 1.665, (len - 2.32) * 0.267);
@@ -335,9 +346,9 @@ export function rollingFrame(f: Supply, len: number, width: number, power = fals
   const r = power ? 0.394 : min(0.321, gap * 0.31);
   const y = power ? 0.869 : 0.758;
   const twoAxle = gap < 0.825;
-  if (twoAxle) bogie(f, 0, min(len - 1.574, 1.914), 0.308);
+  if (twoAxle) bogie(f, 0, min(len - 1.574, 1.914), 0.308, take);
   for (let s of sides) {
-    if (!twoAxle) bogie(f, s * b, gap, r);
+    if (!twoAxle) bogie(f, s * b, gap, r, take);
     coupling(f, [0, y - 0.082, s * d], s, width * 0.938, power && s === 1);
     f.block(
       ash,

@@ -11,6 +11,7 @@ import { TESTROOM_CH } from '../shared/testroom';
 import type { Model } from '../client/src/realism/stock';
 
 await import('./headless');
+const { testObstacles } = await import('./realism-obstacles');
 const { Stock } = await import('../client/src/realism/stock');
 const { areaMap, AREA_STYLES, buildings } = await import('../client/src/areas');
 const { storeysOf } = await import('../client/src/worldkit');
@@ -110,6 +111,7 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
     lv
       ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1
       : floorOf(x, z) === F.NONE;
+  const obstacles = testObstacles({ def, isWall });
   const stock = new Measure();
   const place = placementFor(
     stock,
@@ -198,7 +200,7 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
       legacy++;
     }
   }
-  mapSummary.push({ chapter: def.id, passed, legacy, railCount });
+  mapSummary.push({ chapter: def.id, passed, legacy, railCount, obstacles });
 }
 const worst = Array.from(results).sort(([, a], [, b]) => b.worst - a.worst);
 const outstanding = Array.from(skips).sort((a, b) => b[1] - a[1]);
@@ -221,7 +223,9 @@ console.log(
   tested,
   'placed props,',
   models.size,
-  'models at two detail levels.',
+  'models at two detail levels,',
+  mapSummary.reduce((n, r) => n + r.obstacles, 0),
+  'moving barricades.',
   mapSummary.map((r) => r.chapter + '=' + r.passed + '+' + r.legacy).join(' '),
 );
 if (process.argv.includes('--inspect')) {

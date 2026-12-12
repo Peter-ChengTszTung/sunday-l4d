@@ -62,6 +62,7 @@ import { supplyRuns } from './dressing/refuge';
 import { stores, matRise, tarpaulin } from './blueprints/shelter';
 import { Source } from './realism/gridlights';
 import { Stock } from './realism/stock';
+import { crossings } from './realism/crossings';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
@@ -423,6 +424,7 @@ export interface World {
   L: Level;
   /** Set-dressing counts for the debug overlay and tuning. */ dressing: DressStats;
   /** Debug: how much of the static scenery is being drawn (cull.ts). */ culled(): CullStats;
+  obstacle(id: number): pc.Entity | undefined;
   stockStats(): ReturnType<Stock['stats']>;
   debugHiddenStock(): ReturnType<Stock['debugHidden']>;
   /** Dev scripts (bake-cull.ts, check-cull.ts). */ cull: WorldCull;
@@ -2906,261 +2908,7 @@ export function buildWorld(L: Level): World {
         )
       : null;
   if (moonOn) moonOn.enabled = false;
-  // A barricade door with a `look` (Door.look, docs/ch5-contract.md) is a vehicle standing across the way, not a slab: a
-  // tanker and its cab, a shipping container, a flatbed lorry with its load. When the door opens it rolls aside along
-  // the doorway's long axis, toward whichever end has a wall or a rail beyond it; the container goes straight up (a crane has it).
-  const rollers = def.doors
-    .filter((d) => d.kind !== 'side' && d.kind !== 'boss' && !!d.look)
-    .map((d) => {
-      const b = new Batch(),
-        lv = d.lv ?? 0,
-        base = lv * STOREY,
-        alongX = d.x1 - d.x0 >= d.z1 - d.z0;
-      const len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T,
-        deep = Math.min(2.5, (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T - 0.2),
-        hl = len / 2 - 0.1;
-      const bx = (
-        c: number,
-        x: number,
-        y: number,
-        z: number,
-        w: number,
-        h: number,
-        dd: number,
-        t = 0.04,
-      ) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, h, dd), t > 0 ? 'box' : 'none', t);
-      const wheels = (xs: number[]) => {
-        for (const x of xs)
-          for (const sz of [-1, 1])
-            b.add(
-              cyl,
-              0x2b2540,
-              trs(x, 0.5, sz * (deep / 2 - 0.2), Math.PI / 2, 0, 0, 0.5, 0.34, 0.5),
-              'smooth',
-              0.035,
-            );
-      };
-      const cabAt = (c: number): void => {
-        bx(c, -hl + 1.0, 1.6, 0, 2.0, 1.9, deep);
-        bx(0x4f7fa8, -hl + 0.02, 2.0, 0, 0.06, 0.7, deep - 0.3, 0);
-        bx(0xc9cfe0, -hl + 0.02, 0.8, 0, 0.2, 0.3, deep + 0.06, 0.03);
-        for (const sz of [-1, 1])
-          bx(0x4f7fa8, -hl + 1.0, 2.0, sz * (deep / 2 + 0.005), 1.0, 0.6, 0.02, 0);
-      };
-      // A 'container' is craned aside on ch5a (the roadworks crane has it) and is a goods wagon on rails everywhere else
-      // (ch5b's level crossing): the same box on a wagon frame with two bogies, which rolls clear along the track.
-      const craned = d.look === 'container' && def.id === 'ch5a';
-      if (d.look === 'container') {
-        if (!craned) {
-          bx(0x54506e, 0, 0.75, 0, len - 0.1, 0.25, deep - 0.3, 0.03);
-          wheels([-hl + 0.9, -hl + 1.9, hl - 1.9, hl - 0.9]);
-          for (const sx of [-1, 1]) bx(0x2b2540, sx * (hl + 0.05), 0.85, 0, 0.3, 0.2, 0.3, 0.02);
-        }
-        bx(0x3f7fd0, 0, 1.4, 0, len - 0.2, 2.6, deep);
-        for (let i = 0, n = Math.round((len - 0.4) / 0.4); i < n; i++)
-          for (const sz of [-1, 1])
-            bx(0x2f5fa8, -hl + 0.3 + i * 0.4, 1.4, sz * (deep / 2 + 0.01), 0.12, 2.4, 0.03, 0);
-        bx(0xfff3d6, 0, 2.0, deep / 2 + 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0);
-        bx(0xfff3d6, 0, 2.0, -deep / 2 - 0.03, Math.min(2.4, len * 0.4), 0.5, 0.02, 0);
-        for (const sx of [-1, 1]) {
-          bx(0x2f5fa8, sx * hl, 1.4, 0, 0.06, 2.4, 0.08, 0);
-          bx(0xc9cfe0, sx * (hl + 0.01), 1.4, 0.3, 0.04, 2.0, 0.05, 0);
-          bx(0xc9cfe0, sx * (hl + 0.01), 1.4, -0.3, 0.04, 2.0, 0.05, 0);
-        }
-      } else if (d.look === 'tanker') {
-        // The tanker's tractor unit only (its tank is a prop of the map's, and stays): cab, sleeper box, fifth-wheel frame, twin stacks.
-        cabAt(0xe8413c);
-        bx(0xe8413c, -hl + 2.6, 1.75, 0, Math.max(0.6, Math.min(1.4, len - 3)), 2.2, deep - 0.1);
-        bx(0x54506e, 0.9, 0.85, 0, len - 2.4, 0.3, deep - 0.5, 0.03);
-        bx(0xfff3d6, -hl + 1.0, 1.15, deep / 2 + 0.012, 1.5, 0.3, 0.02, 0);
-        bx(0xfff3d6, -hl + 1.0, 1.15, -deep / 2 - 0.012, 1.5, 0.3, 0.02, 0);
-        for (const sz of [-1, 1])
-          bx(0xc9cfe0, -hl + 2.05, 2.3, sz * (deep / 2 - 0.12), 0.14, 2.4, 0.14, 0.02);
-        wheels([-hl + 1.0, hl - 1.6, hl - 0.6]);
-      } else if (d.look === 'float') {
-        // Snoozle Parade Float barricade: pastel-pink/gold chassis, scalloped bunting, teal cab with headlamps &
-        // roof loudspeaker rack, side starter box, star arch & giant sheep mascot.
-        bx(0x2b2540, 0, 0.34, 0, len - 0.5, 0.24, deep - 0.45, 0.02);
-        bx(0xffd6e3, 0, 0.82, 0, len - 0.15, 0.85, deep - 0.08);
-        bx(0xfff3b0, 0, 1.28, 0, len, 0.12, deep);
-        bx(0xffd43b, 0, 0.46, 0, len - 0.12, 0.08, deep - 0.04, 0);
-        // Scalloped rose bunting along both flanks
-        for (const sz of [-1, 1]) {
-          const n = Math.max(4, Math.floor(len / 1.0));
-          for (let i = 0; i < n; i++) {
-            const xk = -hl + ((i + 0.5) / n) * (len - 0.2);
-            bx(0xf08fb2, xk, 0.82, sz * (deep / 2 - 0.01), (len / n) * 0.68, 0.38, 0.06, 0);
-            b.add(
-              ball,
-              0xf08fb2,
-              trs(xk, 0.62, sz * (deep / 2 + 0.01), 0, 0, 0, (len / n) * 0.32, 0.16, 0.05),
-              'none',
-            );
-          }
-        }
-        // Forward teal driver cab (-X nose leads the way it rolls) + windscreen + twin warm headlamps
-        const cabX = -hl + 0.9;
-        bx(0x2bb3c2, cabX, 1.72, 0, 1.6, 0.86, deep * 0.74);
-        bx(0xfff3b0, cabX, 2.18, 0, 1.68, 0.08, deep * 0.78, 0.02);
-        bx(0x1a1226, -hl + 0.08, 1.78, 0, 0.05, 0.46, deep * 0.58, 0);
-        bx(0x7ec8e3, -hl + 0.06, 1.9, 0, 0.02, 0.16, deep * 0.52, 0);
-        for (const sz of [-1, 1]) {
-          bx(0xfff3a8, -hl - 0.01, 0.92, sz * (deep * 0.32), 0.08, 0.22, 0.26, 0);
-          bx(0x1a1226, cabX, 1.78, sz * (deep * 0.375), 0.9, 0.4, 0.03, 0);
-        }
-        // Roof loudspeaker rack: steel crossbar + twin angled megaphone horns broadcasting parade jingle
-        bx(0x3a3554, cabX, 2.28, 0, 0.14, 0.16, deep * 0.62, 0.015);
-        for (const sz of [-1, 1]) {
-          b.add(
-            cone,
-            0xfff3b0,
-            trs(cabX - 0.12, 2.48, sz * (deep * 0.22), 0, 0, Math.PI / 2, 0.22, 0.46, 0.22),
-            'smooth',
-            0.02,
-          );
-          b.add(
-            cyl,
-            0x2b2540,
-            trs(cabX - 0.34, 2.48, sz * (deep * 0.22), 0, 0, Math.PI / 2, 0.18, 0.04, 0.18),
-            'none',
-          );
-        }
-        // Rear/flank starter control box (+X tail end facing alley ignition alcove)
-        bx(0x54506e, hl - 0.35, 1.48, 0, 0.5, 0.56, deep * 0.46, 0.02);
-        bx(0xffd43b, hl - 0.08, 1.32, 0, 0.04, 0.1, deep * 0.38, 0);
-        bx(0x4fd4f0, hl - 0.08, 1.56, 0, 0.04, 0.16, deep * 0.24, 0);
-        // Star arch & gold star finials atop the float deck
-        for (const sz of [-1, 1]) {
-          bx(0xf08fb2, -0.1, 1.98, sz * (deep * 0.36), 0.14, 1.32, 0.14);
-          b.add(
-            ball,
-            0xffd43b,
-            trs(-0.1, 2.74, sz * (deep * 0.36), 0, 0, 0, 0.15, 0.15, 0.15),
-            'smooth',
-            0.015,
-          );
-        }
-        bx(0xfff3b0, -0.1, 2.66, 0, 0.18, 0.16, deep * 0.82);
-        // Giant reclining Snoozle sheep mascot sculpture on the rear deck (+X)
-        b.add(ball, 0xf4f0ff, trs(0.85, 1.84, 0, 0, 0, 0, 0.82, 0.58, 0.72), 'smooth', 0.03);
-        b.add(ball, 0xf4f0ff, trs(1.35, 1.88, -0.32, 0, 0, 0, 0.44, 0.4, 0.42), 'smooth', 0.025);
-        b.add(ball, 0xf4f0ff, trs(1.35, 1.88, 0.32, 0, 0, 0, 0.44, 0.4, 0.42), 'smooth', 0.025);
-        b.add(ball, 0xcdb8ff, trs(0.35, 2.38, 0, 0, 0, 0, 0.38, 0.36, 0.38), 'smooth', 0.025);
-        b.add(ball, 0xf4f0ff, trs(0.5, 2.58, 0, 0, 0, 0, 0.4, 0.24, 0.38), 'smooth', 0.025);
-        for (const sz of [-1, 1]) {
-          b.add(
-            ball,
-            0xf7b2d9,
-            trs(0.35, 2.38, sz * 0.44, 0, 0, 0, 0.12, 0.08, 0.22),
-            'smooth',
-            0.02,
-          );
-          b.add(ball, 0x8f61bd, trs(0.0, 2.42, sz * 0.14, 0, 0, 0, 0.04, 0.04, 0.09), 'none');
-        }
-        wheels([-hl + 1.1, hl - 1.1]);
-      } else {
-        cabAt(0x3fa56b);
-        bx(0x8a5a3c, 1.05, 1.05, 0, len - 2.5, 0.22, deep, 0.03);
-        bx(0x54506e, 1.05, 0.8, 0, len - 2.8, 0.2, deep - 0.6, 0);
-        // The load: a stack of pipes under two straps, a crate.
-        for (let i = 0; i < 3; i++)
-          b.add(
-            cyl,
-            0xc9cfe0,
-            trs(
-              0.6,
-              1.45 + (i === 2 ? 0.5 : 0),
-              (i === 2 ? 0 : i - 0.5) * 0.62,
-              0,
-              0,
-              Math.PI / 2,
-              0.3,
-              Math.max(1, len - 4.2),
-              0.3,
-            ),
-            'smooth',
-            0.03,
-          );
-        bx(0xffd43b, 0.2, 1.75, 0, 0.08, 1.2, deep * 0.62, 0);
-        bx(0xb07f52, hl - 0.7, 1.6, 0, 1.0, 0.9, 1.1);
-        wheels([-hl + 1.0, hl - 2.0, hl - 0.9]);
-      }
-      const e = add(b.build(undefined, false, meshes));
-      const x = ((d.x0 + d.x1 + 1) / 2) * T,
-        z = ((d.z0 + d.z1 + 1) / 2) * T;
-      e.setPosition(x, base, z);
-      e.setEulerAngles(0, alongX ? 0 : -90, 0);
-      // Where it goes: one door length along the long axis, toward the end that has the map's landing props beyond it (low
-      // solid props laid there for it to come to rest on); failing that, toward the end with a wall beyond; failing that, +.
-      // A landing spot is LOW props only (barriers, pallets, a crate or a barrel): a parked wagon, a van or a tank beyond the
-      // door's end is something to keep clear of, never something to come to rest in.
-      const LOW = new Set(['barrier', 'pallet', 'crate', 'barrel']);
-      const propAt = (cx: number, cz: number): boolean =>
-        cx >= 0 &&
-        cz >= 0 &&
-        cx < W &&
-        cz < H &&
-        !!def.propCell[lv * WH + cz * W + cx] &&
-        def.props.some(
-          (q) =>
-            (q.lv ?? 0) === lv &&
-            LOW.has(q.type) &&
-            cx >= q.x &&
-            cx < q.x + q.w &&
-            cz >= q.z &&
-            cz < q.z + q.d,
-        );
-      const tallAt = (cx: number, cz: number): boolean =>
-        cx >= 0 &&
-        cz >= 0 &&
-        cx < W &&
-        cz < H &&
-        !!def.propCell[lv * WH + cz * W + cx] &&
-        !propAt(cx, cz);
-      const lo: [number, number] = alongX ? [d.x0 - 1, d.z0] : [d.x0, d.z0 - 1],
-        hi: [number, number] = alongX ? [d.x1 + 1, d.z0] : [d.x0, d.z1 + 1];
-      const pl = propAt(lo[0], lo[1]),
-        ph = propAt(hi[0], hi[1]);
-      // (Neither end marked: away from an end that has something tall standing just past it, then toward a wall, then +.)
-      const sgn =
-        pl !== ph
-          ? pl
-            ? -1
-            : 1
-          : tallAt(hi[0], hi[1]) && !tallAt(lo[0], lo[1])
-            ? -1
-            : tallAt(lo[0], lo[1]) && !tallAt(hi[0], hi[1])
-              ? 1
-              : isWall(lo[0], lo[1], lv) && !isWall(hi[0], hi[1], lv)
-                ? -1
-                : 1;
-      // The cab's nose leads the way it rolls (the model's nose is at -X of its own frame).
-      if (d.look !== 'container') e.setEulerAngles(0, (alongX ? 0 : -90) + (sgn > 0 ? 180 : 0), 0);
-      return {
-        d,
-        e,
-        x,
-        z,
-        base,
-        open: false,
-        p: 0,
-        dx: alongX ? sgn * len : 0,
-        dz: alongX ? 0 : sgn * len,
-        dy: craned ? 3.2 : 0,
-      };
-    });
-  const placeRoller = (v: (typeof rollers)[number]): void => {
-    // A slow start and a soft stop; on its wheels it rocks a little as it goes.
-    const k = v.p * v.p * (3 - 2 * v.p);
-    // (The container is lifted, carried and set down: `dy` is the top of its arc.)
-    v.e.setPosition(
-      v.x + v.dx * k,
-      v.base +
-        v.dy * Math.sin(Math.PI * v.p) ** 0.6 * (v.dy ? 1 : 0) +
-        (v.dy ? 0 : Math.abs(Math.sin(v.p * 40)) * 0.012 * (v.p > 0 && v.p < 1 ? 1 : 0)),
-      v.z + v.dz * k,
-    );
-  };
+  const rollers = crossings(ctx);
   const _q = new pc.Quat();
   /** Hinged doors: pose every hinge at progress `p` (0 closed, 1 open), eased in and out. */
   const swingDoor = (v: DoorView): void => {
@@ -3247,6 +2995,7 @@ export function buildWorld(L: Level): World {
     pickups,
     notes,
     culled: cull.stats,
+    obstacle: (id) => rollers.find((v) => v.d.id === id)?.frame,
     stockStats: () => stock.stats(),
     debugHiddenStock: () => stock.debugHidden(),
     cull,
@@ -3257,13 +3006,7 @@ export function buildWorld(L: Level): World {
       }
       for (const d of def.doors)
         if (d.kind === 'side') sideDoors.set(d.id, !!(mask & (1 << d.id)), instant);
-      for (const v of rollers) {
-        v.open = !!(mask & (1 << v.d.id));
-        if (instant) {
-          v.p = v.open ? 1 : 0;
-          placeRoller(v);
-        }
-      }
+      for (const v of rollers) v.set(mask, instant);
       for (const v of bossPiles) {
         v.open = !!(mask & (1 << v.d.id));
         if (instant) {
@@ -3324,13 +3067,7 @@ export function buildWorld(L: Level): World {
     },
     update(t, dt, camX, camY, camZ, drawAll = false, view) {
       sideDoors.update(dt);
-      for (const v of rollers) {
-        const goal = v.open ? 1 : 0;
-        if (v.p !== goal) {
-          v.p = goal > v.p ? Math.min(1, v.p + dt / 3.2) : Math.max(0, v.p - dt / 1.2);
-          placeRoller(v);
-        }
-      }
+      for (const v of rollers) v.update(dt);
       for (const v of bossPiles) {
         const goal = v.open ? 1 : 0;
         if (v.p === goal) continue;
@@ -3378,6 +3115,7 @@ export function buildWorld(L: Level): World {
       sideDoors.dispose();
       ground.dispose();
       cull.dispose();
+      for (const v of rollers) v.dispose();
       stock.dispose();
       root.destroy();
       for (const t of textures) freeTexture(t);

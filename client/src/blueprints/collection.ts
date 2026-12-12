@@ -39,9 +39,14 @@ import { rails, sleepers, elbow } from './track';
 import { loads, intermodal } from './shipping';
 import { wagons, freightCars } from './wagons';
 import { mineral, coalCars } from './anthracite';
+import { prime, upset } from './recovery';
+import { monument, icon, floatArt } from './festival';
+import { plates, receiving } from './berths';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    receiving(p) ||
+    icon(p) ||
     mineral(p) ||
     wagons(p) ||
     intermodal(p) ||
@@ -89,6 +94,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...plates.map((bp) => view(bp, 0x837563, 7.1, 0.249, 0.811, 0.426)),
+  view(floatArt, 0x957a54, 10.32, 2.1, 1.182, 0.173),
+  view(monument, 0xbb7b74, 3.93, 1.75, 0.417, 0.038),
+  view(prime, 0x9e3e31, 6.1, 1.294, 0.851, 0.224),
+  view(upset, 0x3b6459, 7.6, 1.184, -1.13, 0.155),
   ...coalCars.map((s, i) =>
     view(s, [0x653e35, 0x4c4549, 0x3c4142][i % 3], 12, 1.131, 0.932, 0.341),
   ),

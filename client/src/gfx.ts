@@ -259,7 +259,8 @@ const toonVS = (
     ${
       scenery
         ? `nmat=transpose(inverse(nmat));
-    vLot=fract(aI3.xz*vec2(.2381,.7761));
+    float home=-aITint.w-1.;
+    vLot=home>=0. ? vec2(floor(home/4096.),mod(home,4096.))/4096. : fract(aI3.xz*vec2(.2381,.7761));
     vModelView=transpose(nmat)*(view_position-aI3.xyz)-p;
     float slot=floor(aColor.a*255.+.5);
     if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.&&slot!=83.&&slot!=84.&&slot!=88.&&slot!=90.&&slot!=92.) vTint=vec3(1.);

@@ -1,3 +1,4 @@
+import type { AxleSink } from '../realism/axles';
 import { hash2 } from '../../../shared/level';
 import { spec, form, Construction, furnish, glass, timber, type Placement } from './surfaces';
 import { nickel, pitch } from './joinery';
@@ -155,12 +156,12 @@ function slide(f: Construction, w: number, open: boolean) {
   }
 }
 
-export function boxWagon(f: Construction, len: number, open: boolean) {
+export function boxWagon(f: Construction, len: number, open: boolean, take?: AxleSink) {
   const a = 1.567,
     b = len * 0.5 - 0.426,
     d = b * 2,
     ah = 1.627;
-  rollingFrame(f, len, a * 2);
+  rollingFrame(f, len, a * 2, false, take);
   const track = top + 0.024;
   f.block(blackIron, [0, 1.562, 0], [a * 2 - 0.37, 1.459, d - 0.079], 0.055);
   f.block(livery(0.754), [0, 2.334, 0], [a * 2 + 0.136, 0.079, d + 0.129], f.near ? 0.028 : 0);

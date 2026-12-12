@@ -1,3 +1,4 @@
+import { routes, landing, type Route } from '../realism/routes';
 // Blueprint parts with an optional parametric surface in the same local
 // envelope. Placement, palette inheritance and attachment names are the
 // standard PropBlueprint contract. These parts are batched by Stock at two
@@ -230,6 +231,7 @@ export type Placement = {
   area: string;
   chapter: string;
   floor?: number;
+  berth?: Route;
   dressing?: string;
   x: number;
   y: number;
@@ -338,6 +340,7 @@ export function placementFor(
   { def, isWall, floorOf }: Pick<Ctx, 'def' | 'isWall' | 'floorOf'>,
   areaAt: (x: number, z: number, lv: number) => { name: string },
 ) {
+  const gates = routes({ def, isWall });
   const overridePriority = def.areaOverrides?.slice().reverse();
   const marketBays = def.decos.filter((d) => d.kind === 'awning');
 
@@ -367,6 +370,8 @@ export function placementFor(
           : 'market'
         : style?.dressing,
     );
+    if (p.type === 'barrier' || p.type === 'pallet')
+      place.berth = gates.find((r) => landing(r, cx, place.y, cz));
     place.floor = floorOf(ux, uz, p.lv ?? 0);
     // Paired consoles use the arcade's original -Z face convention.
     if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)

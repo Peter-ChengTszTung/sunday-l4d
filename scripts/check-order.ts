@@ -151,7 +151,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     world = buildWorld(L),
     root = gfx.app.root.findByName('world') as PC.Entity;
   const mounts = buildMounts(L),
-    pieces = buildSetPieces(L, inertSfx, fx);
+    pieces = buildSetPieces(L, inertSfx, fx, world);
   world.update(0, 0.016, -1, 0, -1);
   await world.cull.ready;
   gfx.app.root.syncHierarchy();

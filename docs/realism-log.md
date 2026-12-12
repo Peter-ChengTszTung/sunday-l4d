@@ -338,3 +338,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Resolved inconsistent heading conventions, clearance at the mirrors, a misplaced narrow counter, a radio, two tree varieties' lower limbs and uneven pallet subdivisions. Fixed the 2.977 m excursion of the relief truck at the ch3 depot. No changes to map data.
 - Typecheck, 492 asset checks, 28,179 vegetation samples and 3,374 prop units of 208 designs passed. Visually confirmed the turning space and pavement in roll0/dispatchend and fendercam. Legacy rollers, roadside debris and service hardware still visibly clash.
 
+
+## 09:13 UTC · Roadworks, level crossing and parade choreography
+
+- Replaced the five legacy moving barriers. Used the coal line bogie and rolling stock, the freight container kit, a new Meadow Fuels tractor with turning axles, a crashed Pinecone lorry carrying the chapter’s bed frames, and a marshalling float with its own worn fibreglass park mascot mould. Attached two chase-light circuits to the actual vehicle, removing a second simulation of its progress.
+- Kept the original 3.2 s / 1.2 s travel, direction, trigger and authoritative mask. Tied the receiving surfaces to the same route. Landed the freight wagon beside sleepers and the vehicles on steel plates. Replaced the original vertical path through the bridge with a travelling overhead trolley, spreader and tensioned falls. Painted parts carry a packed two-coordinate ID so signs and material weathering stay fixed on moving surfaces.
+- Compared roll0 and roll1, exit-1 through exit-4 (initial underside lacked detail), mascot-1, prom-1/2, r1-cars/rail/float and r2-cars/back/rail. Caught the changing company on the moving container and the bridge clipping in r1 and visually verified both fixes in r2. 1,248 × 702 roll1 reported 60 FPS, 5.74–6.79 ms GPU over 30 samples. The bare cylindrical tanker and floating lever still detract from Meadow Fuels.
+- Typecheck passed. 501 models and 3,389 placements passed. New regression exercises five live rigs for 267 poses each, reads back packed matrices and paint identity, checks spins against distance, overhead clearance, restores and instant seeks. These headless pose checks complement the visual review.
+

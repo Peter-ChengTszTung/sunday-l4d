@@ -194,7 +194,7 @@ function useLevel(next: Level): void {
   traps.dispose();
   L = next;
   world = buildWorld(L);
-  pieces = buildSetPieces(L, sfx, fx);
+  pieces = buildSetPieces(L, sfx, fx, world);
   mounts = buildMounts(L);
   traps = buildTraps(L, sfx);
   prewarmShaders(); // the new chapter's own materials (water, weather...), before anyone sees them
@@ -216,7 +216,7 @@ let wayReadyAt = 0;
 // The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
 Object.assign(app.stats, { audio: sfx.perf });
 /** Scripted moments on cue steps (the elevator, the tram). */
-let pieces = buildSetPieces(L, sfx, fx);
+let pieces = buildSetPieces(L, sfx, fx, world);
 /** Mounted guns in the world. */
 let mounts = buildMounts(L);
 /** Booby traps: alarm cars and nightlights (client/src/traps.ts). */
