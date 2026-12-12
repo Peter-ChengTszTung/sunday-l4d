@@ -5,6 +5,9 @@ import * as pc from 'playcanvas';
 import { app, device, setRenderScale, AA_REQUESTED } from './gfx';
 import {
   SCALES,
+  comfort,
+  saveComfort,
+  type MotionAmount,
   renderScale,
   saveRenderScale,
   saveAntialias,
@@ -19,6 +22,8 @@ interface Panel {
   aa: HTMLInputElement;
   note: HTMLElement;
   stats: HTMLInputElement;
+  motion: HTMLSelectElement;
+  dim: HTMLInputElement;
 }
 
 /**
@@ -101,6 +106,8 @@ export function initGraphicsUi(
       p.aa.checked = !aaUnsupported && aaNext;
       p.note.hidden = aaUnsupported || aaNext === AA_REQUESTED;
       p.stats.checked = !!mini;
+      p.motion.value = String(comfort.motion);
+      p.dim.checked = comfort.dim;
     }
   };
   const pickScale = (v: number): void => {
@@ -188,14 +195,38 @@ export function initGraphicsUi(
     statsLabel.append(statsBox, t('Show performance stats'));
     statsBox.addEventListener('change', () => pickStats(statsBox.checked));
 
-    body.append(scaleLabel, res, aaLabel, statsLabel);
+    const motionLabel = el('label', '', t('Camera motion'));
+    const motion = el('select');
+    motion.name = 'gfxmotion';
+    for (const [v, label] of [
+      [1, t('Full motion')],
+      [0.5, t('Reduced motion')],
+      [0, t('Steady camera')],
+    ] as const) {
+      const opt = el('option', '', label);
+      opt.value = String(v);
+      motion.append(opt);
+    }
+    motionLabel.append(motion);
+    const dimLabel = el('label', 'check');
+    const dim = el('input');
+    dim.type = 'checkbox';
+    dim.name = 'gfxdim';
+    dimLabel.append(dim, t('Reduce bright flashes'));
+    const update = () => {
+      saveComfort(Number(motion.value) as MotionAmount, dim.checked);
+      sync();
+    };
+    dim.addEventListener('change', update);
+    motion.addEventListener('change', update);
+    body.append(scaleLabel, res, aaLabel, motionLabel, dimLabel, statsLabel);
     if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
     body.append(note);
     box.append(body);
     // On the pause card a click anywhere re-grabs the mouse: not while using these controls.
     box.addEventListener('mousedown', (e) => e.stopPropagation());
     host.append(box);
-    panels.push({ scale: scaleSel, res, aa: aaBox, note, stats: statsBox });
+    panels.push({ scale: scaleSel, res, aa: aaBox, note, stats: statsBox, motion, dim });
   }
 
   // gfx.ts resizes the canvas on the same event (its listener is registered first), so the size read here is the new one.

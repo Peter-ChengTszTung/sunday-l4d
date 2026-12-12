@@ -1,0 +1,98 @@
+// Distances, footfall cadence, shoulder response and comfort settings.
+// Exercise uneven pacing as well as the fixed-refresh reference traces.
+import assert from 'node:assert/strict';
+import { Carriage } from '../client/src/realism/carriage';
+import { PLAYER } from '../shared/constants';
+
+const inputs = [30, 60, 72, 90, 144, 243];
+function trial(fps: number, motion: number, aim = 0) {
+  const c = new Carriage();
+  const p = c.pace;
+  let high = 0,
+    low = 0,
+    armLo = 0,
+    roll = 0,
+    pan = 0;
+  const trace: number[] = [];
+  const dt = 1 / fps;
+  let steps = 0;
+  for (let i = 0; i < fps * 9; i++) {
+    const s = Math.floor(i / fps);
+    const move = s < 3 ? PLAYER.speed : s === 4 ? 1.76 : 0;
+    const dg = move * dt;
+    if (p.advance(dt, s === 2 ? dg : 0, s === 2 ? 0 : -dg, 0, s === 4, true)) {
+      c.plant();
+      steps++;
+    }
+    if (i === 3 * fps) c.takeoff();
+    if (i === 4 * fps) c.land(6.32);
+    if (i === 5 * fps) c.hurt(0.681, 20);
+    c.step(
+      dt,
+      s === 4 ? 1 : 0,
+      aim,
+      s === 3 ? 6.1 : 0,
+      s === 5 ? 0.72 : 0,
+      s === 5 ? 1 : 0,
+      motion,
+    );
+    for (const x of [
+      c.pan,
+      c.pitch,
+      c.roll,
+      c.x,
+      c.y,
+      c.armX,
+      c.armY,
+      c.armZ,
+      c.armRoll,
+      c.armYaw,
+      c.armPitch,
+    ]) {
+      assert(Number.isFinite(x));
+      if (!motion) assert(x === 0);
+    }
+    if (aim) assert(c.x === 0 && c.y === 0);
+    if (s < 3) assert(c.pitch === 0 && c.pan === 0, 'travel gave aim drift');
+    roll = Math.max(roll, Math.abs(c.roll));
+    pan = Math.max(pan, Math.abs(c.pitch), Math.abs(c.pan));
+    high = Math.max(high, c.y);
+    low = Math.min(low, c.y);
+    armLo = Math.min(armLo, c.armY);
+    if ((i + 1) % (fps / 3) === 0) trace.push(c.y, c.armY, c.roll);
+  }
+  assert(p.count === steps);
+  assert(Math.abs(c.roll) < 0.0001);
+  assert(Math.abs(c.y) < 0.002);
+  assert(roll < 0.051 && pan < 0.024 && high < 0.031 && low > -0.061);
+  c.reset();
+  assert(c.pace.count === 0 && c.roll === 0 && c.armY === 0);
+  assert(!p.advance(dt, 0, 0, 0, false, true));
+  assert(!p.advance(dt, 0, 0, 0, false, true, 7));
+  assert(!p.advance(dt, 50, 30, 0, false, true));
+  assert(!p.advance(dt, 0, 5 * dt, 0, false, false));
+  assert(p.phase === 0.568);
+  return { fps, steps, low, high, armLo, roll, pan, trace };
+}
+const baseline = trial(60, 1);
+let maxDelta = 0;
+for (const fps of inputs) {
+  const { steps, low, high, armLo, roll, trace } = trial(fps, 1);
+  const reduced = trial(fps, 0.5);
+  trial(fps, 0);
+  trial(fps, 1, 1);
+  assert.equal(reduced.roll, roll * 0.5);
+  assert.equal(reduced.low, low * 0.5);
+  assert.equal(steps, baseline.steps);
+  for (let i = 0; i < trace.length; i++)
+    maxDelta = Math.max(maxDelta, Math.abs(trace[i] - baseline.trace[i]));
+  console.log(
+    fps,
+    'Hz',
+    steps,
+    'steps. Eye (mm), shoulder dip (mm) and roll (deg)',
+    ...[low, high, armLo, roll].map((v, i) => (v * (i < 3 ? 1000 : 180 / Math.PI)).toFixed(2)),
+  );
+}
+console.log('Worst matched sample difference (metres or radians)', maxDelta);
+assert(maxDelta < 0.009);

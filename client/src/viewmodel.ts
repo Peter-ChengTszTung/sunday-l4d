@@ -1,5 +1,7 @@
 // First-person weapon rig. Lives in its own layer and is drawn by a second
 // camera that clears depth, so the gun never clips into walls.
+import { comfort } from './gfxsettings';
+import type { Carriage } from './realism/carriage';
 import * as pc from 'playcanvas';
 
 import { app, setRot, setGlint, VM } from './gfx';
@@ -222,7 +224,20 @@ export class ViewModel {
     this.held = held;
   }
 
-  update(dt: number, moving: number, lookDX: number, lookDY: number, crouch = 0, sights = 0): void {
+  placement() {
+    const p = this.rig.getLocalPosition(),
+      r = this.rig.getLocalEulerAngles();
+    return [p.x, p.y, p.z, r.x, r.y, r.z];
+  }
+  update(
+    dt: number,
+    moving: number,
+    lookDX: number,
+    lookDY: number,
+    crouch = 0,
+    sights = 0,
+    body?: Carriage,
+  ): void {
     this.root.enabled = this.visible;
     setGlint(0);
     if (!this.visible) return;
@@ -242,23 +257,34 @@ export class ViewModel {
     this.flashT -= dt;
     const k = this.kick,
       pulseTime = 1 - this.flashT / 0.067;
-    setGlint(clamp(1 - pulseTime) * 1.1);
-    burn(this.flash, pulseTime, this.flashSeed, mount ? 0.24 : id === 'shotgun' ? 0.186 : 0.129);
+    setGlint(clamp(1 - pulseTime) * comfort.flash);
+    burn(
+      this.flash,
+      pulseTime,
+      this.flashSeed,
+      mount ? 0.158 : id === 'shotgun' ? 0.126 : gun.support <= 0 ? 0.054 : 0.093,
+    );
     this.clock += dt;
     const damp = 1 - Math.exp(-dt * 13);
-    this.moveBlend += (moving - this.moveBlend) * damp;
-    this.bob += dt * (5 + this.moveBlend * 5.3) * (1 - 0.235 * crouch);
-    this.swayX += (clamp(-lookDX * 0.00055, -0.054, 0.054) - this.swayX) * damp;
-    this.swayY += (clamp(lookDY * 0.00058, -0.049, 0.049) - this.swayY) * damp;
+    if (!body) {
+      this.moveBlend += (moving - this.moveBlend) * damp;
+      this.bob += dt * (5 + this.moveBlend * 5.3) * (1 - 0.235 * crouch);
+    }
+    // Input gives displacement since the last frame, so use angular rate
+    // for inertia. One continuous turn feels the same at 30 and 144 Hz.
+    const perFrame = dt > 0 ? comfort.motion / (60 * dt) : 0;
+    this.swayX += (clamp(-lookDX * perFrame * 0.00048, -0.047, 0.047) - this.swayX) * damp;
+    this.swayY += (clamp(lookDY * perFrame * 0.00052, -0.041, 0.041) - this.swayY) * damp;
     const r = sin(PI * clamp(this.reload)),
       re = ease(r * 1.19);
     const hip = 1 - sights,
       dip = ease(this.swap);
     const wave = this.bob;
     const m = this.moveBlend * (1 - 0.55 * crouch);
-    const drift = 0.00287 * sin(this.clock * 1.71) + 0.011 * m * cos(0.5 * wave + 0.4);
-    const heave = 0.00316 * sin(this.clock * 2.26) + 0.0082 * m * sin(wave - 0.21);
-    const breath = 0.0045 * cos(this.clock * 2.26) + 0.008 * m * cos(wave + 0.33);
+    const drift =
+      body?.armX ?? 0.00287 * sin(this.clock * 1.71) + 0.011 * m * cos(0.5 * wave + 0.4);
+    const heave = body?.armY ?? 0.00316 * sin(this.clock * 2.26) + 0.0082 * m * sin(wave - 0.21);
+    const breath = body?.armZ ?? 0.0045 * cos(this.clock * 2.26) + 0.008 * m * cos(wave + 0.33);
     const close = gun.support <= 0;
     const rear = close ? 0.363 : id === 'bubble' ? 0.416 : 0.39;
     const inward = close ? 0.117 : 0.137;
@@ -285,13 +311,13 @@ export class ViewModel {
       re * 0.186 -
       dip * 0.78 -
       0.16 * shove +
-      (0.013 * m * sin(wave) - 0.09 * this.swayY) * hip;
+      ((body?.armPitch ?? 0.013 * m * sin(wave)) - 0.09 * this.swayY) * hip;
     let ry =
-      (0.153 + this.swayX * 1.34 - 0.012 * m * sin(wave * 0.5)) * hip +
+      (0.153 + this.swayX * 1.34 + (body?.armYaw ?? -0.012 * m * sin(wave * 0.5))) * hip +
       0.447 * re +
       impulse * 0.016 * sin(this.flashSeed);
     let rz =
-      (-0.044 + drift * 1.6 + this.swayX * 1.46) * hip -
+      (-0.044 + (body?.armRoll ?? drift * 1.6) + this.swayX * 1.46) * hip -
       0.602 * re -
       0.061 * impulse * cos(this.flashSeed);
     if (melee) {

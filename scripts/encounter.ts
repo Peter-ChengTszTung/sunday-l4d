@@ -18,12 +18,16 @@ export async function encounter(
     if (n) await act(`await window.stepBy(${n})`);
     await next(2);
     const sample = await act(`const cam=g.camera.getPosition();
-      return {eye:[cam.x,cam.y,cam.z],pitch:m.pitch,yaw:m.yaw,weapon:m.weapon,mag:m.mag[m.weapon],step:g.state().step,
+      const {x,y,z}=g.camera.getEulerAngles();
+      const rig=g.pose?.();
+      return {hp:m.hp,xyz:[m.x,m.y,m.z],angles:[x,y,z],rig,eye:[cam.x,cam.y,cam.z],pitch:m.pitch,yaw:m.yaw,weapon:m.weapon,mag:m.mag[m.weapon],step:g.state().step,
          population:g.zeds.size,horde:g.horde,effects:e.stats?.(),players:g.mates.size,
          infected:[...g.zeds.values()].slice(0,4).map(z=>[z.x,z.y,z.z,z.st,z.chibi.punch])}`);
     await capture(id, sample);
   };
   await act(`
+  const stats=document.querySelector('[name=gfxstats]');
+  if(stats?.checked)stats.click();
   for(const id of ['stats','testpanel']) document.getElementById(id)?.style.setProperty('display','none','important');
   await t.god(true);await t.freeze(true);await t.clear('all');await t.tp('29,37');
   g.give(${WEAPONS.findIndex((w) => w.id === 'rifle')});
@@ -78,6 +82,30 @@ export async function encounter(
     );
     await mark('rest', 7);
     await act(`await t.clear('zombies');g.give(3);await stepBy(22);`);
+  }
+  if (has('walk')) {
+    await act(
+      `await t.tp('29,37');await stepBy(26);Object.assign(m,{yaw:0,pitch:-.10}); g.give(0); await stepBy(24)`,
+    );
+    await mark('still');
+    await act(`g.keys.add('KeyW')`);
+    for (const [i, n] of [6, 8, 8, 7, 7, 7].entries()) await mark('run-' + i, n);
+    await act(`g.keys.add('KeyD');g.keys.delete('KeyW')`);
+    await mark('veer', 13);
+    await act(`g.keys.add('Space');await stepBy(2);g.keys.clear()`);
+    for (const [i, n] of [4, 12, 15, 6, 4, 4, 6, 9, 15].entries()) await mark('jump-' + i, n);
+    await act(`g.keys.add('ShiftLeft');g.keys.add('KeyA')`);
+    await mark('crouch', 19);
+    await act(`g.keys.clear()`);
+    await mark('halt', 9);
+  }
+  if (has('hurt')) {
+    await act(`await t.tp('29,29');await t.clear('zombies');await t.hp(36);await t.god(false);await t.freeze(false);
+     Object.assign(m,{yaw:0,pitch:-.09});await stepBy(22);await t.spawn('walker','29.34,28.16',{awake:true});
+     for(let j=0;j<85&&m.hp>=36;j++)await stepBy(1);
+     await t.god(true);await t.freeze(true)`);
+    for (const [i, n] of [1, 3, 5, 6, 9, 18, 16, 32].entries()) await mark('hurt-' + i, n);
+    await act(`await t.clear('zombies');await t.hp(100);await stepBy(24);`);
   }
   if (has('wall')) {
     await act(

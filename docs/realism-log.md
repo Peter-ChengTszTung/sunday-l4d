@@ -581,3 +581,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected the 19-frame `react1`, `react2`, `react3` Testing Room runs against `react0`. Adjusted knee flexion, wrist and boot contact, skull constraint and soft cloth contact. The 76-trial test's fraction of vertices more than 3 cm low before cloth compression fell from 1.72% to 0.47%. Some accessories still flatten, and a radial collision envelope cannot match every stair or nearby piece of furniture. Differences in interpolated starting poses and nearby obstacles can still change a fall across clients.
 - `check:collapse` measured 3,107,396 posed vertices, 19,165 frames and identical final transforms at 30/60/144 Hz, with exactly one contact per trial. Typecheck, horde, contacts and rig passed. Verified the shader in the actual game using Chrome.
 
+
+## 13:22 UTC · Phase 6 · first-person motion and comfort
+
+- Replaced independent run oscillation and random camera shake with a distance clock, planted weight, analytically damped springs, lag on lateral turns, crouch, takeoff, landing, exertion and directional injury. Preserved collision, shot origin, aim basis, gameplay recoil and FOV. Teammates use the same distance clock for steps and play a torso reaction when hurt.
+- Added full, reduced and steady motion (respecting the initial OS preference) and independent flash reduction in both settings panels, with zh-Hant localisation. Reduced the pulse footprint, especially at the front of the close view.
+- Captured actual Testing Room play at a fixed update rate. In `gait0`, `gait1` and `gaitStill` all 19 sampled movement positions agree within 0.01 mm. Inspected the change of direction, fall, recovery and contact frames. The old jump barely affected the hands, the new landing deflects shoulder and camera separately. Steady camera shows zero extra roll and dip.
+- `check:carriage` passed at six rates, 30 to 243 Hz with 12 steps and worst matched displacement below .003 metres or radians. Typecheck, rig and i18n passed. The UI treatment of injury is still the old pink wash at this checkpoint.
+

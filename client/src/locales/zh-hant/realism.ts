@@ -308,4 +308,9 @@ export default {
   '6 MILES': '6 英里',
   'COIN ONLY': '只收硬幣',
   DANGER: '危險',
+  'Camera motion': '鏡頭動態',
+  'Full motion': '完整動態',
+  'Reduced motion': '減少動態',
+  'Steady camera': '穩定鏡頭',
+  'Reduce bright flashes': '減少強光閃爍',
 };

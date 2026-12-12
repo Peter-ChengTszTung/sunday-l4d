@@ -1,5 +1,6 @@
 // A brief, optically additive burst. Elliptic core, secondary pockets of
 // flame and expanding flecks, all facing the eye even on moving actors.
+import { comfort } from '../gfxsettings';
 import * as pc from 'playcanvas';
 import { device, meshEntity, VM, WORLD } from '../gfx';
 import { toMesh } from '../geo';
@@ -12,7 +13,7 @@ uniform mat4 matrix_model;
 uniform mat4 matrix_viewProjection;
 uniform mat4 matrix_view;
 uniform mat4 matrix_projection;
-uniform vec3 uPulse;
+uniform vec4 uPulse;
 varying vec2 q;
 void main(){
   q=aPosition.xy;
@@ -22,7 +23,7 @@ void main(){
 }`;
 const fs = /* glsl */ `
 uniform sampler2D uWeather;
-uniform vec3 uPulse;
+uniform vec4 uPulse;
 varying vec2 q;
 void main(){
   float p=uPulse.x,seed=uPulse.y;
@@ -39,7 +40,7 @@ void main(){
   vec3 flame=mix(vec3(1.,.232,.022),vec3(1.,.762,.358),smoothstep(.013,.392,hot));
   vec3 c=vec3(.72,.342,.123)*glow+flame*smoothstep(-.093,.313,hot)*1.146
         +vec3(1.31,1.14,.81)*core;
-  gl_FragColor=vec4(c*(1.-smoothstep(.1,1.,p))*(1.-smoothstep(.69,1.,r)),0.);
+  gl_FragColor=vec4(c*uPulse.w*(1.-smoothstep(.1,1.,p))*(1.-smoothstep(.69,1.,r)),0.);
 }`;
 export function flare(local = false) {
   let mat = styles.get(local);
@@ -54,7 +55,7 @@ export function flare(local = false) {
     mat.depthWrite = false;
     mat.depthTest = !local;
     mat.cull = pc.CULLFACE_NONE;
-    mat.setParameter('uPulse', [0, 0, 0.2]);
+    mat.setParameter('uPulse', [0, 0, 0.2, 1]);
     mat.update();
     styles.set(local, mat);
   }
@@ -72,5 +73,10 @@ export function flare(local = false) {
 export function burn(e: pc.Entity, t: number, seed: number, radius: number) {
   e.enabled = t < 1;
   if (e.enabled)
-    e.render!.meshInstances[0].setParameter('uPulse', [t, seed, radius * (1 + 0.9 * t)]);
+    e.render!.meshInstances[0].setParameter('uPulse', [
+      t,
+      seed,
+      radius * (1 + 0.614 * t) * (comfort.dim ? 0.52 : 1),
+      comfort.flash,
+    ]);
 }

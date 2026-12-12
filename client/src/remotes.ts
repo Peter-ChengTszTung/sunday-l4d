@@ -1,6 +1,7 @@
 // What the server tells us about everyone else: teammates (from the roster and player snapshots) and
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
+import { Pace } from './realism/carriage';
 import { Collapse } from './realism/collapse';
 import { Care } from './realism/care';
 import { GUN_Z } from './realism/grasp';
@@ -84,7 +85,7 @@ export interface Mate {
   respawn: number;
   rev: number;
   speed: number;
-  /** Metres since the last footstep sound. */ stride: number;
+  pace: Pace;
   /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
   swings: number;
   /** Seconds left of a throw (MATE_TOSS) and of a shove (MATE_SHOVE); a gun's kick from its last shot (1 -> 0). */
@@ -403,7 +404,7 @@ export class Remotes {
       respawn: 0,
       rev: 0,
       speed: 0,
-      stride: 0,
+      pace: new Pace(),
       swing: 0,
       swings: 0,
       toss: 0,
@@ -1045,17 +1046,20 @@ export class Remotes {
       m.ry = lerpAngle(m.ry, m.tr, k);
       m.aim += (m.pitch - m.aim) * k;
       m.speed += (Math.hypot(m.x - px, m.z - pz) / Math.max(dt, 1e-4) - m.speed) * 0.2;
-      if (m.st === PSTATE.ALIVE && m.speed > 1 && m.speed < 12) {
-        const fl = L.floorBelow(m.x, m.y + 0.3, m.z);
-        if (Math.abs(m.y - fl) < 0.1) {
-          m.stride += m.speed * dt;
-          if (m.stride > 1.8) {
-            m.stride = 0;
-            if (Math.hypot(m.x - cam.x, m.y + PLAYER.eye - cam.y, m.z - cam.z) < 16)
-              sfx.at(fl).step(isIndoor(L.floorAt(m.x, fl, m.z)), m.x, m.z);
-          }
-        }
-      }
+      const ground = m.st === PSTATE.ALIVE && m.speed > 0.28 && m.speed < 12;
+      const fl = ground ? L.floorBelow(m.x, m.y + 0.3, m.z) : m.y;
+      if (
+        m.pace.advance(
+          dt,
+          m.x - px,
+          m.z - pz,
+          m.ry,
+          !!(m.anim & ANIM.CROUCH),
+          ground && Math.abs(m.y - fl) < 0.1,
+        ) &&
+        Math.hypot(m.x - cam.x, m.y + PLAYER.eye - cam.y, m.z - cam.z) < 16
+      )
+        sfx.at(fl).step(isIndoor(L.floorAt(m.x, fl, m.z)), m.x, m.z);
       m.chibi.group.setPosition(m.x, m.y, m.z);
       m.chibi.group.setLocalEulerAngles(0, m.ry * RAD, 0);
       // Out in the fog: the body (and its shadow) are not drawn, but the name tag still shows where they are.

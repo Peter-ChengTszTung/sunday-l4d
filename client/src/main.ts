@@ -96,6 +96,8 @@ import { ViewModel, gunMuzzle } from './viewmodel';
 import { app, setTorch, setNearShrink, prewarmShaders } from './gfx';
 import { quatYXZ } from './geo';
 import { FX } from './fx';
+import { Carriage } from './realism/carriage';
+import { comfort } from './gfxsettings';
 import { Sfx } from './audio';
 import { buildTraps } from './traps';
 import { Hud, type MateView, type HelpView, type SwitchView } from './hud';
@@ -155,6 +157,7 @@ function lockPointer(): void {
   const p = canvas.requestPointerLock() as Promise<void> | undefined; // older browsers return nothing
   p?.catch((e: unknown) => console.debug('pointer lock refused:', e));
 }
+const carriage = new Carriage();
 const cam = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rot: new pc.Quat() };
 
 let chapter = Math.max(
@@ -321,7 +324,6 @@ const me = {
   pinType: 0,
   pinBy: 0,
   pinAt: 0,
-  /** Metres since the last footstep sound. */ stride: 0,
   /** Mounted gun you man (ChapterDef.mounts index, -1 = none): you stand at its seat and fire its gun. */ mount:
     -1,
   /**
@@ -363,6 +365,7 @@ function placeMe(x: number, y: number, z: number): void {
   me.crouched = false;
   crouchPose = 0;
   camDip = 0;
+  carriage.reset();
 }
 const _mv = { x: 0, y: 0, z: 0 };
 /** Slide yourself by (dx, dz) with collision; your floor height follows stairs and ladders. */
@@ -2453,6 +2456,12 @@ function onEvent(ev: GameEvent): void {
         const m = mates.get(ev[1]);
         if (m) {
           m.chibi.punch = 0.8;
+          const x = m.x - ev[3],
+            z = m.z - ev[4],
+            co = Math.cos(m.ry),
+            si = Math.sin(m.ry);
+          const gain = Math.min(0.94, 0.36 + ev[2] * 0.023) / Math.max(0.05, Math.hypot(x, z));
+          m.chibi.motion?.impact((x * co - z * si) * gain, (x * si + z * co) * gain, false);
           sfx.at(m.y).oof(m.x, m.z);
         }
         break;
@@ -2460,12 +2469,12 @@ function onEvent(ev: GameEvent): void {
       {
         const dx = ev[3] - me.x,
           dz = ev[4] - me.z;
-        hud.hurt(
-          Math.atan2(
-            dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw),
-            -dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw),
-          ),
+        const angle = Math.atan2(
+          dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw),
+          -dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw),
         );
+        hud.hurt(angle);
+        carriage.hurt(angle, ev[2]);
         sfx.hurt();
         me.slowT = 0.35;
         me.trauma = Math.min(1, me.trauma + 0.25 + ev[2] * 0.02);
@@ -3636,6 +3645,7 @@ function updateMe(dt: number): void {
       me.onGround = true;
     } else {
       if (jump) {
+        carriage.takeoff();
         me.vy = 6.4;
         me.onGround = false;
         jumpBuf = 0;
@@ -3644,19 +3654,30 @@ function updateMe(dt: number): void {
       me.vy -= 19 * dt;
       me.jy += me.vy * dt;
       if (me.jy <= 0) {
-        if (!me.onGround) sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z));
+        if (!me.onGround) {
+          carriage.land(-me.vy);
+          sfx.land(-me.vy, indoorAt(me.x, me.gy, me.z));
+        }
         me.jy = 0;
         me.vy = 0;
         me.onGround = true;
       }
-      // Footsteps every stride on the ground.
-      if (me.onGround) {
-        me.stride += Math.hypot(me.vx, me.vz) * dt;
-        if (me.stride > 1.8) {
-          me.stride = 0;
-          sfx.step(indoorAt(me.x, me.gy, me.z));
-        }
-      }
+    }
+    // Count only distance made by the player's own movement, before
+    // resolving crowd pressure. A wall, ride or pull cannot drive a gait.
+    if (
+      carriage.pace.advance(
+        dt,
+        me.x - x0,
+        me.z - z0,
+        me.yaw,
+        me.crouched,
+        canMove && me.onGround,
+        Math.hypot(me.vx, me.vz),
+      )
+    ) {
+      carriage.plant();
+      sfx.step(indoorAt(me.x, me.gy, me.z));
     }
     // Zombies are solid: get shouldered out of them (not while one has hold of you or seated; only on your floor).
     // In a crowd the pushes add up: move by their sum, but never further than the deepest single overlap
@@ -3735,6 +3756,7 @@ function updateMe(dt: number): void {
         slideMe(ux * push, uz * push);
       }
   } else {
+    carriage.pace.reset();
     me.vx = me.vz = 0;
     me.jy = 0;
     me.vy = 0;
@@ -3978,7 +4000,7 @@ function updateCamera(dt: number): void {
         ? 2 * RAD * Math.atan(Math.tan(baseFov / (2 * RAD)) * sightLookScale())
         : baseFov;
   me.trauma = Math.max(0, me.trauma - dt * 2.2);
-  const shake = me.trauma * me.trauma * 0.05;
+  fx.air.flashGain = comfort.flash;
   if (me.st === PSTATE.DEAD) {
     // Watch the first teammate still standing, else the first one who is only down.
     let m: Mate | undefined, alt: Mate | undefined;
@@ -4047,13 +4069,27 @@ function updateCamera(dt: number): void {
       cam.z = _po.z;
     }
   updateSelfBody(dt, rideCam > 0.2);
+  const move = down || flat || rideCam > 0 || onRide() ? 0 : comfort.motion;
+  carriage.step(
+    dt,
+    crouchPose,
+    me.scoped || me.mount >= 0 ? 1 : ironSightBlend,
+    me.vy,
+    me.trauma,
+    Math.max(0, 1 - me.hp / 41),
+    move,
+  );
   quatYXZ(
-    pitch + (Math.random() - 0.5) * shake,
-    me.yaw + (Math.random() - 0.5) * shake,
-    down ? 0.35 : flat ? -0.3 : (Math.random() - 0.5) * shake,
+    pitch + carriage.pitch,
+    me.yaw + carriage.pan,
+    down ? 0.35 : flat ? -0.3 : carriage.roll,
     cam.rot,
   );
-  camera.setPosition(cam.x, cam.y, cam.z);
+  camera.setPosition(
+    cam.x + Math.cos(me.yaw) * carriage.x,
+    cam.y + carriage.y,
+    cam.z - Math.sin(me.yaw) * carriage.x,
+  );
   camera.setRotation(cam.rot);
   setTorch(torchOn && !down, cam.x, cam.y - 0.1, cam.z, cam.fx, cam.fy, cam.fz);
 }
@@ -4641,7 +4677,7 @@ app.on('update', (dt: number) => {
     if (me.healT > 0) vm.setCare(MEDS[me.medSel].id, me.healT / medTime(me.medSel));
     else if (me.reviving && target?.kind === 'revive') vm.setCare('revive', target.mate.rev);
     else vm.setCare(null);
-    vm.update(dt, moving, lookDX, lookDY, crouchPose, ironSightBlend);
+    vm.update(dt, moving, lookDX, lookDY, crouchPose, ironSightBlend, carriage);
     flushOwnShots();
     lookDX = lookDY = 0;
   } else {
@@ -4747,6 +4783,13 @@ if (DEBUG)
       mouse,
       net,
       camera,
+      pose: () => [
+        carriage.pace.count,
+        carriage.pace.speed,
+        carriage.y,
+        carriage.roll,
+        ...vm.placement(),
+      ],
       app,
       fx,
       /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() {
