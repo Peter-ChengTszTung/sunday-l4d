@@ -1332,16 +1332,9 @@ export class Chibi implements HordeItem {
           T.squash = 1 - (1 - yank) * 0.06;
           break;
         case 'revive':
-          // Crouched over the downed teammate, both hands down on them, pushing in rhythm.
-          T.rootY = -0.12;
-          T.squash = 0.9;
-          T.lean = 0.55;
-          T.legZ = 0.3;
+          // The fitted pose and wrist targets are driven together by
+          // the action fraction. Only the gaze needs easing here.
           T.headX = -0.25;
-          T.aL = T.aR = 1.0 + sin(ph * 6) * 0.12;
-          T.aLz = 0.25;
-          T.aRz = -0.25;
-          T.bob = pos(sin(ph * 6)) * 0.02;
           break;
         case 'ride':
           // Seated upright in a Dream Wheel gondola, weapon ready in hands.

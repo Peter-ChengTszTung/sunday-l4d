@@ -3,6 +3,7 @@
 import * as pc from 'playcanvas';
 import { quatXYZ, toMesh } from '../geo';
 import { device, meshEntity, VM, WORLD, toonVM, toonMat } from '../gfx';
+import { SHOULDER, HIP_H } from './skeleton';
 import { type MedId } from '../../../shared/constants';
 import { clamp, ease, M, type V } from './forge';
 import { Supply, chalk, paper, ink, bottleCap, smallMed, trauma } from './supply';
@@ -95,6 +96,10 @@ const tmp = new pc.Quat(),
   reserve = new pc.Vec3();
 export class Care {
   readonly hands = [wrist(), wrist()];
+  // Body anchors for the remote rig in metres. The local channel samples
+  // the same move from the eye instead of changing the collision camera.
+  readonly assist = { knee: 0, height: 0, bend: 0, hip: 0, swing: 0 };
+
   private readonly root = new pc.Entity('assistance');
   private active?: Track;
   private supplies?: pc.Entity;
@@ -133,7 +138,7 @@ export class Care {
     hand.q.mul2(actor.getLocalRotation(), quatXYZ(rx, ry, rz, tmp));
     hand.grip = grip;
   }
-  channel(id: Track | null, progress: number, drop = 0) {
+  channel(id: Track | null, progress: number, drop = 0, distance = 1.2, elevation = 0) {
     this.root.enabled = !!id;
     if (!id) return;
     if (id !== this.active) {
@@ -161,16 +166,72 @@ export class Care {
     const fall = near ? (1 - take) * 0.24 : drop + 0.073 * (1 - take);
     const y = (near ? 0 : 1.135) - fall;
     if (id === 'revive') {
+      // Plant a knee, offer a hand, bring the other underneath the
+      // partner's forearm and lift. A short second effort precedes rising.
+      const sink = ease(k / 0.159);
+      const rise = ease((k - 0.757) / 0.234);
+      const knee = sink * (1 - rise);
+      const clasp = ease((k - 0.294) / 0.184) * (1 - ease((k - 0.881) / 0.119));
+      const offer = ease((k - 0.061) / 0.191) * (1 - ease((k - 0.74) / 0.22));
+      const heave =
+        ease((k - 0.538) / 0.136) * (1 - ease((k - 0.68) / 0.105)) * 0.37 +
+        ease((k - 0.711) / 0.194);
+      const strain = sin(5.36 * t) * 0.013 * clasp;
+      const work = this.assist;
+      const forward = clamp((distance - 0.425) / 0.526);
+      work.knee = knee;
+      work.height = (HIP_H - 0.027 - drop) * (1 - knee) + (0.36 + 0.021 * heave + strain) * knee;
+      work.hip =
+        0.016 + drop * 0.426 * (1 - knee) + (0.043 - 0.137 * forward + 0.049 * heave) * knee;
+      work.bend =
+        0.061 +
+        drop * 1.485 * (1 - knee) +
+        (0.414 + 0.239 * forward - 0.218 * heave + strain * 2.3) * knee;
+      work.swing = (0.128 - 0.196 * clasp) * knee;
       for (const s of [-1, 1]) {
         const w = s < 0 ? left : right;
-        w.grip = 'open';
-        const lift = sin(t * 5.62 + 0.122 * s);
-        w.p.set(
-          s * (0.069 + 0.018 * lift),
-          near ? y - 0.172 + 0.047 * lift : 0.604 + 0.04 * lift - drop,
-          near ? -0.495 - 0.079 * lift : -0.367,
-        );
-        quatXYZ(1.06 + 0.312 * lift, s * 0.191, -s * 0.347, w.q);
+        const arm = s > 0 ? offer : ease((k - 0.171) / 0.271) * (1 - ease((k - 0.726) / 0.187));
+        const pulling = s > 0 ? clasp : ease((k - 0.422) / 0.121) * (1 - ease((k - 0.827) / 0.124));
+        const x = s * (0.149 - 0.067 * pulling) + 0.019 * clasp;
+        w.grip = pulling > 0.57 ? 'brace' : 'open';
+        if (near) {
+          w.p.set(
+            x * 1.06 + s * (1 - take) * 0.047,
+            -0.19 + 0.087 * arm - 0.048 * pulling + 0.079 * heave * take + strain - fall,
+            -0.319 - 0.169 * arm - 0.057 * pulling + 0.081 * heave * take,
+          );
+          quatXYZ(
+            1.04 + 0.37 * arm - 0.22 * pulling,
+            s * (1.189 + 0.197 * pulling) - 0.51 * arm,
+            -s * (0.221 + 0.071 * pulling),
+            w.q,
+          );
+        } else {
+          const shoulderY = work.height + SHOULDER * cos(work.bend);
+          const shoulderZ = work.hip - SHOULDER * sin(work.bend);
+          const gain = clamp(elevation, -0.28, 0.28) * knee;
+          w.p.set(
+            x,
+            shoulderY -
+              0.262 +
+              0.067 * arm +
+              0.069 * heave * take +
+              gain * 0.44 +
+              0.024 * s * clasp,
+            shoulderZ -
+              0.209 -
+              0.13 * arm * forward -
+              0.028 * pulling +
+              0.054 * heave * take +
+              0.037 * s * work.swing,
+          );
+          quatXYZ(
+            0.827 + 0.295 * arm + 0.082 * pulling,
+            s * (1.13 + 0.23 * pulling) - 0.47 * arm,
+            -s * (0.244 + 0.171 * pulling),
+            w.q,
+          );
+        }
       }
       return;
     }

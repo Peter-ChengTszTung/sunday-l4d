@@ -772,3 +772,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The ribbon material stores the across-strand coordinate and RGB565 pigment in the existing vertex colour bytes. It reconstructs strand direction in the animated frame and filters fine bands before they become subpixel. No additional draw calls. Retapered the fringe, added short fine roots, reworked cropped and swept cuts and varied the length and density of stubble.
 - Inspected 7 and 8 live rig closeups, angled and head-on. Chose the less abrupt hairline in 8. Thin locks can still alias and some silhouettes remain pointed. The 774 models, 48,387 frames and TypeScript checks pass. tailor8-shape, cover and sleeve revealed rigid shoulder silhouettes and a test-only item on the floor by the infected when previewing a survivor action. tags1 from both clients revealed the standing revive problem.
 
+
+## 16:39 UTC · Partner recovery in first and third person
+
+- The helper turns toward the nearest downed survivor in render space, bends both legs, plants a knee, extends a hand and braces for two lifts. Use the shared action fraction to drive both views. Restores the standing or low stance on cancellation. Removed an unrelated survivor prop in infected-only studio previews.
+- Inspected fieldaid1, fieldaid2 and five side angles through the motion. Rerolled the trailing boot over its toe box, adjusted the wrists and corrected a crouched-start jump. 63,395 rig frames pass including interrupted and sloped revives across all eight survivors. Deepest measured support penetration reduced from 17.9 mm to 0.8 mm. The solve does not teleport the helper across the full interaction range, so the hands can stop short at longer distances.
+- fieldaid3 and fieldaid3C passed in Chromium with real teammates in each order of Sharp and Realistic. Checked the actual knee and head positions at mid-channel in the Realistic patient's client, the original poses in Sharp, and recovery to 30 HP. Typecheck, horde parity and chapter 1 draw order passed.
+

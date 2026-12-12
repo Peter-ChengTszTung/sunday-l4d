@@ -1,7 +1,7 @@
 // Procedural animation for the playable cast. World and network transforms
 // stay untouched. The actor poses are in root-local metres, Y up, -Z forward.
 import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
-import type { Wrist } from './care';
+import type { Care } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
 import { quatXYZ } from '../geo';
@@ -119,7 +119,10 @@ export class Movement {
   /** Incapacitated survivors can still cover their rescuer. */
   braced = false;
   private sitBack = 0;
-  help?: Wrist[];
+  help?: Care;
+  private kneel = 0;
+  private returnTime = 0;
+  private lastSupport?: Care['assist'];
   shove = 0;
   bell?: { x: number; y: number; z: number; rx: number; rz: number };
   /** Crouch interpolation, preserved through pose changes. */
@@ -173,6 +176,10 @@ export class Movement {
   }
   reset() {
     this.braced = false;
+    this.kneel = 0;
+    this.lastSupport = undefined;
+    this.returnTime = 0;
+    this.help = undefined;
     this.sitBack = 0;
     this.hitAge = 1;
     this.impulse = this.forceX = this.forceZ = this.high = 0;
@@ -265,6 +272,14 @@ export class Movement {
       this.state = pose;
     }
     this.timer += dt;
+    if (pose === 'revive') {
+      this.lastSupport = this.help?.assist;
+      this.kneel = this.lastSupport?.knee ?? ease(this.timer / 0.42);
+      this.returnTime = this.kneel > 0.01 ? 1 : 0;
+    } else if (this.lastSupport && this.returnTime > 0) {
+      this.returnTime = max(0, this.returnTime - dt * 2.74);
+      this.kneel = this.lastSupport.knee * ease(this.returnTime);
+    } else this.kneel = max(0, this.kneel - dt * 3.47);
     this.hitAge = min(1, this.hitAge + dt);
     this.impulse =
       this.hitAge >= 0.61 ? 0 : 1.904 * exp(-10.79 * this.hitAge) * sin(21.71 * this.hitAge);
@@ -343,7 +358,11 @@ export class Movement {
     const breath = sin(t * (ill ? 2.04 : 1.81)) * 0.005;
     const crouch = weight * (1 - seat) * ground;
     const sit = pose === 'sit' || (z === 'toothfairy' && p.rootY < -0.18);
-    const revive = pose === 'revive';
+    const work = pose === 'revive' ? this.help?.assist : undefined;
+    const returnMix = work ? 0 : ease(this.returnTime);
+    const recovering = work || this.lastSupport ? 0 : this.kneel;
+    const knee = this.kneel;
+
     const dive = pose === 'leap';
     const lunge = z === 'leaper' && !dive;
     const bow = clamp(p.lean, -0.63, 1.27);
@@ -351,9 +370,11 @@ export class Movement {
     const dx = this.forceX * force,
       dz = this.forceZ * force;
     const stoop = (ill ? 0.179 : 0.061) + 0.66 * bow + 0.091 * crouch - 0.042 * hit - 0.169 * dz;
-    const angle = stoop * ground * (this.dying ? 0.14 : 1);
+    const bend =
+      work?.bend ?? lerp(lerp(stoop, 0.62, recovering), this.lastSupport?.bend ?? 0, returnMix);
+    const angle = bend * ground * (this.dying ? 0.14 : 1);
     const twist =
-      p.twist * 0.79 +
+      (work?.swing ?? p.twist * 0.79) +
       dx * 0.141 +
       0.103 * dz * (this.person.seed % 2 ? 1 : -1) -
       0.107 * swing * gait +
@@ -368,7 +389,8 @@ export class Movement {
     const pelvis = n[B.pelvis];
     const spine = n[B.spine];
     let root = HIP_H - (drop + 0.011 + 0.319 * crouch + low) * ground + stepBounce + 0.23 * bob;
-    if (revive) root -= 0.144;
+    root =
+      work?.height ?? lerp(lerp(root, 0.36, recovering), this.lastSupport?.height ?? 0, returnMix);
     if (sit) root = 0.147;
     if (lunge) root -= 0.137;
     if (this.dying) root = HIP_H;
@@ -377,9 +399,10 @@ export class Movement {
     root = lerp(root, 0.146 + breath * 0.41, supported);
     const leanBack = clamp(0.26 * angle, -0.052, 0.089);
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
+    zhip = work?.hip ?? lerp(lerp(zhip, -0.051, recovering), this.lastSupport?.hip ?? 0, returnMix);
     if (sit) zhip = 0.073;
     zhip = lerp(zhip, -0.056, supported);
-    hip.set(sway + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
+    hip.set(sway + 0.027 * knee + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
     pelvis.setLocalPosition(hip);
     const yaw = -twist * 0.22 + 0.14 * swing * gait;
     turn(pelvis, -angle * 0.21 + 0.326 * supported, yaw, -sway * 1.4);
@@ -417,7 +440,11 @@ export class Movement {
         ? 0
         : 1.92 * exp(-10.31 * lag) * sin(26.3 * lag) * (0.182 + 0.219 * this.high);
     const flinch = hit * 0.063 + whip * this.forceZ;
-    const pitch = clamp(p.headX * 0.77 - 0.17 * angle + flinch + breath * 2, -0.76, 0.94);
+    const pitch = clamp(
+      p.headX * 0.77 - 0.17 * angle + flinch + breath * 2 - 0.284 * knee,
+      -0.76,
+      0.94,
+    );
     turn(
       head,
       pitch,
@@ -503,7 +530,31 @@ export class Movement {
     );
     pole.set(s * (0.215 + weight * 0.33), 0, -1);
     if (sit) end.set(s * 0.213, ANKLE, -0.372);
-    if (pose === 'revive' && right) end.set(0.139, ANKLE, 0.374);
+    const kneel = this.kneel;
+    if (kneel > 0) {
+      if (right) {
+        // Solve backward from a planted knee. The toe box, not the
+        // underside of the heel, bears the weight of the trailing leg.
+        const height = 0.079,
+          dx = 0.057;
+        const kneeZ =
+          o.z - sqrt(max(0.001, THIGH * THIGH - min(0.313, o.y - height) ** 2 - dx * dx));
+        // Project the lower welt and the swept-up toe of boot() to
+        // find the lowest support as the foot rolls off the heel.
+        const roll = 1.081 * kneel,
+          cc = cos(roll),
+          ss = sin(roll);
+        const heel = max(ANKLE * cc + 0.118 * ss, 0.056 * cc + 0.146 * ss, 0.05 * cc + 0.164 * ss);
+
+        const back = sqrt(SHIN * SHIN - (heel - height) ** 2 - 0.035 ** 2);
+        end.lerp(end, v.set(o.x + dx + 0.035, heel, kneeZ + back), kneel);
+        end.y = heel;
+        pole.lerp(pole, v.set(dx, height - o.y, kneeZ - o.z), kneel);
+      } else {
+        end.lerp(end, v.set(-0.196, ANKLE, -0.343), kneel);
+        pole.lerp(pole, v.set(-0.72, 0.089, -1), kneel);
+      }
+    }
     if (pose === 'rooted' && !right) end.y += max(0, sin(t * 7)) * 0.181;
     if (pose === 'climb') {
       end.y += 0.142 + 0.13 * sin(t * 7 + s * PI * 0.5);
@@ -539,7 +590,7 @@ export class Movement {
     twoLink(thigh, shin, boot, o, end, pole, THIGH, SHIN);
     turn(
       boot,
-      toe + 0.39 * a * prone + (right ? 1.22 : 0.138) * supported,
+      toe - (right ? 1.081 : 0) * kneel + 0.39 * a * prone + (right ? 1.22 : 0.138) * supported,
       -s * (0.128 + 0.14 * weight + 0.082 * sin(t * 0.5) * this.effort),
       -0.062 * s * lift,
     );
@@ -680,7 +731,7 @@ export class Movement {
       end.z += 0.11 * wind;
       wrist -= 0.78 * this.decay;
     }
-    const help = this.help?.[+right];
+    const help = this.help?.hands[+right];
     if (help) {
       end.copy(help.p);
       pole.set(s * 0.523, -0.876, 0.217);

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { compareResources, type Resources } from './resource-probe';
 import type { CdpPage } from './cdp';
+import { B } from '../client/src/realism/skeleton';
 import { PSTATUS, WEAPONS } from '../shared/constants';
 
 type Capture = (id: string, pose: unknown, page: CdpPage) => Promise<void>;
@@ -274,6 +275,17 @@ export async function cooperative(
   try {
     await a.until('peer()?.act>0', 'revive started');
     await b.until('peer()?.rev>.319', 'revive progress');
+    if (presentations[0] === 'realistic') {
+      await a.until('peer()?.care?.assist.knee>.99', 'helper lowering into reach');
+      const plant = await a.call<number[]>(
+        `const member=peer(),rig=member.chibi.motion;
+        return [rig.joints[${B.shinR}].getLocalPosition().y,rig.joints[${B.head}].getLocalPosition().y,member.care.assist.knee];`,
+      );
+      assert(
+        plant[0] > 0.06 && plant[0] < 0.095 && plant[1] < 0.852,
+        'expected planted helper ' + plant,
+      );
+    }
     await shot('aid');
     await a.until('m.st===0&&m.hp>1', 'standing up');
   } finally {

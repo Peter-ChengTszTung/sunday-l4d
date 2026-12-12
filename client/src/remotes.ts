@@ -72,6 +72,8 @@ export interface Mate extends Companion<Chibi> {
   tilt: number;
   pace: Pace;
   care?: Care;
+  assistYaw?: number;
+  assistTime?: number;
   carried: Gun | null;
   /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
   swings: number;
@@ -106,6 +108,8 @@ export interface SelfView {
   z: number;
   gy: number;
   yaw: number;
+  st: number;
+  rev: number;
 }
 /** The listener for a frame: the camera (position and rotation), the floor under it, and the level. */
 export interface RemotesView {
@@ -417,18 +421,30 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   private actProgress(m: Figure): number {
     if (m.act === ACT.RELOAD) return m.actT / (WEAPONS[m.actW]?.reload || 1);
     if (m.act === ACT.HEAL) return m.actT / (MEDS[m.actW]?.time || 1);
-    // Reviving: the nearest downed teammate's revive bar (yours is on your own HUD; then count the revive time).
-    let best = -1,
-      bd = PLAYER.useRange + 1;
-    for (const o of this.mates.values()) {
-      if (o === m || o.st !== PSTATE.DOWN) continue;
-      const d = Math.hypot(o.x - m.x, o.z - m.z);
-      if (d < bd) {
-        bd = d;
-        best = o.rev;
+    return this.patient(m)?.rev ?? m.actT / PLAYER.reviveTime;
+  }
+  /** Use the shared range and the same nearest downed rule as the prompt.
+   * Include the local patient, who is absent from the remote roster. */
+  private patient(m: Figure) {
+    const self = this.deps.me;
+    let best: Pick<SelfView, 'x' | 'y' | 'z' | 'rev'> | undefined;
+    let bd = PLAYER.useRange + 0.25;
+    if (self.id !== m.id && self.st === PSTATE.DOWN) {
+      const dist = Math.hypot(self.x - m.x, self.y - m.y, self.z - m.z);
+      if (dist < bd) {
+        bd = dist;
+        best = self;
       }
     }
-    return best >= 0 ? best : m.actT / PLAYER.reviveTime;
+    for (const o of this.mates.values()) {
+      if (o.id === m.id || o.st !== PSTATE.DOWN) continue;
+      const d = Math.hypot(o.x - m.x, o.y - m.y, o.z - m.z);
+      if (d < bd) {
+        bd = d;
+        best = o;
+      }
+    }
+    return best;
   }
 
   // --------------------------------------------------------------- zombies
@@ -733,8 +749,33 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     legs.reload = progress;
     const aid = pose === 'heal' ? MEDS[m.actW]?.id : pose === 'revive' ? 'revive' : null;
     if (aid && !m.care) m.care = new Care(m.chibi.root);
-    m.care?.channel(aid, this.actProgress(m), legs.weight * 0.319);
-    legs.help = aid ? m.care?.hands : undefined;
+    const patient = aid === 'revive' ? this.patient(m) : undefined;
+    const recovering = patient === undefined;
+    if (patient || m.assistYaw !== undefined) {
+      const heading = patient ? Math.atan2(m.x - patient.x, m.z - patient.z) : m.ry;
+      const old = m.ry + (m.assistYaw ?? 0);
+      const delta = Math.atan2(Math.sin(heading - old), Math.cos(heading - old));
+      const yaw = old + delta * (1 - Math.exp(-dt * 14));
+      const turn = Math.atan2(Math.sin(yaw - m.ry), Math.cos(yaw - m.ry));
+      // Rotate only the rendered figure. Snapshot positions, aim and the
+      // ray and movement transforms still belong to the original player.
+      m.chibi.group.setLocalEulerAngles(0, yaw * RAD, 0);
+      m.assistYaw = recovering && Math.abs(turn) < 0.004 ? undefined : turn;
+    }
+    let fraction = aid ? this.actProgress(m) : 0;
+    if (aid === 'revive') {
+      const old = m.assistTime ?? fraction;
+      fraction = old + (fraction - old) * (1 - Math.exp(-dt * 24));
+      m.assistTime = fraction;
+    } else m.assistTime = undefined;
+    m.care?.channel(
+      aid,
+      fraction,
+      legs.weight * 0.319,
+      patient ? Math.hypot(patient.x - m.x, patient.z - m.z) : undefined,
+      patient ? patient.y - m.y : undefined,
+    );
+    legs.help = aid ? m.care : undefined;
     legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
     m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
   }

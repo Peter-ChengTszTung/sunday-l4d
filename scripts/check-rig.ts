@@ -298,7 +298,7 @@ for (const id of [...MEDS.map((m) => m.id), 'revive'] as const) {
     const t = frame / 60;
     local.channel(id, t);
     peer.channel(id, t);
-    rig.help = peer.hands;
+    rig.help = peer;
     rig.update(false, 0, 0, 0, 1 / 60);
     avatar.animate(id === 'revive' ? 'revive' : 'heal', t, 1 / 60);
     for (const side of [0, 1]) {
@@ -322,14 +322,98 @@ for (const id of [...MEDS.map((m) => m.id), 'revive'] as const) {
   avatar.dispose();
 }
 console.table(careSamples);
-for (const row of careSamples)
-  assert(row.error < (row.id === 'revive' ? 0.03 : 0.001), row.id + ' reach ' + row.error);
+for (const row of careSamples) assert(row.error < 0.001, row.id + ' reach ' + row.error);
+// Exercise the planted reach, assisted rise and an interruption from
+// standing and crouched starts. Use the actual transformed boot soles.
+const { boot } = await import('../client/src/realism/garments');
+const rescueSamples = [];
+for (let look = 0; look < 8; look++) {
+  const avatar = new Chibi(survivorLook(look)),
+    rig = avatar.motion!,
+    peer = new Care(avatar.root);
+  const shoe = boot(rig.person, 1, true).pos;
+  const sole = () => {
+    const m = rig.joints[B.bootR].getLocalTransform().data;
+    let y = 1e3;
+    for (let i = 0; i < shoe.length; i += 3)
+      y = Math.min(y, m[1] * shoe[i] + m[5] * shoe[i + 1] + m[9] * shoe[i + 2] + m[13]);
+    return y;
+  };
+  let knee = 10,
+    high = 0,
+    reach = 0,
+    lowSole = 1,
+    highSole = -1,
+    step = 0,
+    jerk = 0,
+    head = 0,
+    ankle = 0;
+  const prev = new Vec3(),
+    lastHeel = new Vec3();
+  for (const crouch of [false, true]) {
+    for (const [distance, level, stop] of [
+      [PLAYER.useRange, 0, 180],
+      [0.6, 0.25, 180],
+      [1.28, -0.127, 180],
+      [1.62, 0, 90],
+    ]) {
+      avatar.reset();
+      avatar.phase = 0.861;
+      for (let i = -44; i <= stop + 32; i++) {
+        const k = i / 180;
+        rig.update(crouch, 0, 0, 0, 1 / 60);
+        const assisting = i >= 0 && i <= stop;
+        rig.help = assisting ? peer : undefined;
+        peer.channel(assisting ? 'revive' : null, k, rig.weight * 0.319, distance, level);
+        avatar.animate(assisting ? 'revive' : 'aim', k * 3, 1 / 60);
+        const n = rig.joints;
+        if (i >= 0) {
+          knee = Math.min(knee, n[B.shinR].getLocalPosition().y);
+          const foot = sole();
+          lowSole = Math.min(lowSole, foot);
+          highSole = Math.max(highSole, foot);
+          step = Math.max(step, Math.abs(n[B.bootL].getLocalPosition().y - ANKLE));
+          if (assisting)
+            for (const s of [0, 1])
+              reach = Math.max(reach, n[B.handL + s].getLocalPosition().distance(peer.hands[s].p));
+          jerk = Math.max(jerk, n[B.head].getLocalPosition().distance(prev));
+          ankle = Math.max(ankle, n[B.bootR].getLocalPosition().distance(lastHeel));
+          if (assisting && k >= 0.23 && k < 0.7) {
+            high = Math.max(high, n[B.shinR].getLocalPosition().y);
+            head = Math.max(head, n[B.head].getLocalPosition().y);
+          }
+        }
+        prev.copy(n[B.head].getLocalPosition());
+        lastHeel.copy(n[B.bootR].getLocalPosition());
+        trials++;
+      }
+      assert(
+        Math.abs(rig.joints[B.bootR].getLocalPosition().y - ANKLE) < 0.002,
+        'heel still raised after release',
+      );
+    }
+  }
+  rescueSamples.push({ look, knee, high, head, reach, lowSole, highSole, step, jerk, ankle });
+  avatar.dispose();
+}
+console.table(rescueSamples);
+for (const r of rescueSamples) {
+  const label = 'assistance look ' + r.look;
+  assert(r.knee >= 0.074 && r.high < 0.086 && r.head < 0.846, label + ' failed to plant knee');
+  assert(r.reach < 0.001, label + ' wrist outside the solver radius');
+  assert(
+    r.lowSole > -0.002 && r.highSole < 0.003 && r.step < 0.002,
+    label + ' support left the floor',
+  );
+  assert(r.jerk < 0.06 && r.ankle < 0.034, label + ' abrupt pose change');
+}
+
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
   dir + '/rig.json',
   JSON.stringify(
-    { trials, maxLegError, maxArmError, report, bosses, equipment, careSamples },
+    { trials, maxLegError, maxArmError, report, bosses, equipment, careSamples, rescueSamples },
     null,
     2,
   ) + '\n',

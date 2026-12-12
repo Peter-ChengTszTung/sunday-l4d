@@ -235,7 +235,7 @@ function figure(key: string, look: ChibiLook) {
     const pose = (query.get('action') || 'idle') as Pose;
     const wi = query.get('weapon');
     const weapon = WEAPONS.find((w) => w.id === wi);
-    if (weapon && item.motion) {
+    if (weapon && !look.zombie && item.motion) {
       const pivot = new pc.Entity('gun-pivot'),
         carried = handledGun(weapon.id),
         gun = carried.ent;
@@ -344,7 +344,7 @@ for (const med of [...MEDS.map((m) => m.id), 'revive'] as const) {
       care.channel(med, k);
       if (dt > 0) {
         const rig = other.motion!;
-        rig.help = care.hands;
+        rig.help = care;
         rig.update(false, 0, 0, 0, dt);
         other.animate(med === 'revive' ? 'revive' : 'heal', time, dt);
       }
