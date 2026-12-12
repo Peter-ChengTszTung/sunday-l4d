@@ -692,8 +692,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     }
     return h;
   };
-  /** Food-court style atria: lamps under their glazing hang from it as pendants. */
-  const atria = def.decos.filter((d) => d.kind === 'atrium');
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
   const lookKit: LookKit = {
     sign: (text, m, w, h, fg, bg) => sign(text, m, w, h, fg, bg),
@@ -706,17 +704,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       tx >= 0 && tz >= 0 && tx < W && tz < H && isIndoor(floorOf(tx, tz, lv))
         ? ceilingUnder(caps[lv * WH + tz * W + tx])
         : 0,
-    skylight: (x, z, y) => {
-      const a = atria.find(
-        (a) =>
-          Math.abs(a.y - y) < 0.5 &&
-          x >= a.x &&
-          x <= (a.x1 ?? a.x) &&
-          z >= a.z &&
-          z <= (a.z1 ?? a.z),
-      );
-      return a ? (a.h ?? 8) : 0;
-    },
     water: (tx, tz) => tx < 0 || tz < 0 || tx >= W || tz >= H || def.floor[tz * W + tx] === F.WATER,
   };
   /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */

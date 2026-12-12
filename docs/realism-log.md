@@ -511,3 +511,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added framed glazing with salt, lip grime and specular response to all three atria. Reused the transparent architectural pass, included a raised clerestory at the Nap Pavilion and broken panes over the food court. The plant wing's upper walk is kept open.
 - Compared girders0, girders1, skylights1 in Chromium. Eight glass roof cameras ranged from 58 to 60 fps in short 20-frame samples. Type checking, module geometry and ch2 draw-order check passed. The chopper still crosses the mall grid. Next cut out that bay, rebuild Larry’s crash and inspect the joins.
 
+
+## 12:24 UTC · Larry and the food court
+
+- Paired a cut-out in the actual broken roof grid with a compound curved rescue-news helicopter. Added a buckled carrier, a painted tail group, drooping rotor, wraparound windows, snapped skid, camera pod and blink on the same world-space timer. An air handler, glazing and a torn door now occupy the original blocked cells.
+- Compared the same eight below, side and overhead cameras in news0/news1 and checked larry in the studio. Added folded purlins at the points where the hull rests on the torn opening. Added crumpled ducting and checked again in news2 with the player flashlight (58.7–60.6 fps in 24-frame samples).
+- TypeScript, 745 model checks and 4,207 cross-map prop placements passed. The overhead shards reach into the second broken bay. The rigid geometry below 1.94 m stays inside the collision footprint.
+

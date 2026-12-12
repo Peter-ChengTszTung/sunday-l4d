@@ -196,14 +196,18 @@ export function skylight(
     const X = x + i * dx;
     for (let j = 0; j <= nz; j++) {
       const Z = z + j * dz;
-      if (i < nx) stock.place(frame, trs(X + 0.5 * dx, y - 0.096, Z, 0, 0, 0, dx / 4, 1, 1), paint);
+      // Channel 3's helicopter displaced two panes and the intermediate
+      // beam. The hanging ends and remaining shards live with the wreck.
+      const crash = food && i === 3;
+      if (i < nx && !(crash && j === 3))
+        stock.place(frame, trs(X + 0.5 * dx, y - 0.096, Z, 0, 0, 0, dx / 4, 1, 1), paint);
       if (j < nz)
         stock.place(
           frame,
           trs(X, y - 0.087, Z + 0.5 * dz, 0, Math.PI / 2, 0, dz / 4, 1, 0.953),
           paint,
         );
-      if (i < nx && j < nz) {
+      if (i < nx && j < nz && !(crash && (j === 2 || j === 3))) {
         stock.place(
           cas,
           trs(X + 0.5 * dx, y - 0.006, Z + 0.5 * dz, 0, 0, 0, dx / 4, 1, dz / 4),
