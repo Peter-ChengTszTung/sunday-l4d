@@ -184,6 +184,11 @@ try {
     const { encounter } = await import('./encounter');
     await enter('/?debug&testroom', 'window.__test && __game.state().inGame');
     await encounter(page, capture, next, opt('encounter'));
+  } else if (opt('route')) {
+    const ch = Number(opt('route'));
+    await enter('/?debug&god&calm&ch=' + ch, 'window.__game');
+    const { route } = await import('./route');
+    await route(page, capture, ch);
   } else if (args.includes('--mirror')) {
     await enter('/?debug&calm&god&ch=7', 'window.__game');
     await page.eval(

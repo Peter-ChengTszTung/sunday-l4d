@@ -1,3 +1,5 @@
+import { VEHICLES } from '../shared/quests';
+import { convoy, paddle } from '../client/src/realism/convoy';
 import { supplies, supplyList } from '../client/src/realism/supplies';
 import { archiveList, archiveModel } from '../client/src/realism/archive';
 import { hand } from '../client/src/realism/hands';
@@ -146,6 +148,36 @@ for (const [id, build, maxTris] of [
   if (id === 'patient') assert(Math.abs(geo.bounds[0][1]) < 0.001);
   assert.deepEqual(geo, verify(id, build()), 'non-deterministic ' + id);
   record(id, 'client/src/realism/' + id + '.ts', 'boss event', geo);
+}
+for (const kind of ['bus', 'truck'] as const) {
+  const { len, wid, h } = VEHICLES[kind];
+  const check = () => {
+    const model = convoy(kind);
+    const parts: Record<string, ReturnType<typeof verify>> = {};
+    for (const key of ['body', 'hazard', 'brake'] as const)
+      parts[key] = verify(kind + ' ' + key, model[key], {
+        size: [wid, h, len],
+        strict: true,
+        maxTris: 11000,
+      });
+    parts.shade = verify(kind + ' contact', model.shade, { strict: true, maxTris: 2000 });
+    if (kind === 'bus')
+      parts.paddle = verify('stop arm', paddle(), { strict: true, maxTris: 1500 });
+    assert.equal(model.pairs.length, 2);
+    for (const { geo, y, z, r } of model.pairs) {
+      const wheel = (parts['axle' + z] = verify(kind + ' wheel', geo, {
+        minY: -y,
+        strict: true,
+        size: [wid, r, r * 2],
+      }));
+      assert(Math.abs(z) + r < len / 2);
+      assert(Math.abs(wheel.bounds[1][1] - r) < 0.001);
+    }
+    return parts;
+  };
+  const model = check();
+  assert.deepEqual(check(), model);
+  record('convoy/' + kind, 'client/src/realism/convoy.ts', 'escort', model);
 }
 for (const style of ['saloon', 'hatch', 'taxi', 'patrol', 'staff', 'salvage'] as const) {
   const model = carModel(style);

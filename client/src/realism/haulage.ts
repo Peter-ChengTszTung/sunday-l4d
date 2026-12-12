@@ -10,7 +10,6 @@ const hub: Paint = [0x5b594e, M.steel],
   aluminum: Paint = [0xa19988, M.steel],
   rubber: Paint = [0x20231f, M.rubber],
   gasket: Paint = [0x363d3c, M.rubber],
-  glass: Paint = [0x243335, M.glass],
   white: Paint = [0xd2c9ac, M.dye],
   lamp: Paint = [0xa89f88, M.lamp],
   red: Paint = [0x9b3025, M.brake],
@@ -32,7 +31,13 @@ export type Commercial =
 
 /** Road vehicles are fitted to the authored length. Reuse individual
  * fittings at the same scale even on an articulated bus or long trailer. */
-export function commercial(style: Commercial, length: number, near = true, take?: AxleSink) {
+export function commercial(
+  style: Commercial,
+  length: number,
+  near = true,
+  take?: AxleSink,
+  evacuating = false,
+) {
   const f = new Forge(),
     end = length * 0.5 - 0.172;
   const bus = style === 'citybus',
@@ -177,6 +182,7 @@ export function commercial(style: Commercial, length: number, near = true, take?
       return [x, hl + (hh - hl) * v, z + offset + 0.051 * (1 - (2 * u - 1) ** 2)];
     });
   };
+  const glass: Paint = [0x243335, evacuating ? (bus ? M.coach : M.lorry) : M.glass];
   const upper = bus ? top - 0.443 : tall;
   face(trim, 0.047, apron - 0.037, upper + 0.028);
   face(glass, 0.078, apron, upper);
@@ -599,7 +605,15 @@ export function commercial(style: Commercial, length: number, near = true, take?
     f.block(trim, [0, 1.919, -end - 0.014], [2.094, 0.949, 0.072], 0.023);
     f.block(glass, [0, 1.919, -end - 0.058], [1.993, 0.817, 0.024], 0.01);
     if (near) {
-      letter(f, bright, '09  DOWNTOWN', [0, 2.443, end - 0.122], [1, 0, 0], [0, 1, 0], 0.136);
+      letter(
+        f,
+        bright,
+        evacuating ? '09  EVAC' : '09  DOWNTOWN',
+        [0, 2.443, end - 0.122],
+        [1, 0, 0],
+        [0, 1, 0],
+        0.136,
+      );
       letter(f, aluminum, 'TRANSIT', [0, 1.171, -end - 0.054], [-1, 0, 0], [0, 1, 0], 0.082);
       f.block(gasket, [0, 1.267, end + 0.021], [2.138, 0.073, 0.048]);
     }

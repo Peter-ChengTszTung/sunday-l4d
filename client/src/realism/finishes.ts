@@ -85,7 +85,7 @@ export const finishes = /* glsl */ `
         film=.85;
         coat=.94;
         dirt*=.05;
-      }else if(tag==${M.glass}.||tag==${M.window}.){
+      }else if(tag==${M.glass}.||tag==${M.window}.||tag==${M.coach}.||tag==${M.lorry}.){
         metal=.27;
         rough=.193+.033*grime;
         coat=.79;strength=.033;
@@ -94,13 +94,17 @@ export const finishes = /* glsl */ `
         dye+=.045*spill;
         dirt*=.42;
         #ifdef MATERIAL_SCENERY
-        if(tag==${M.window}.){
+        if(tag!=${M.glass}.){
           // Condensation in the unswept wedges of the windscreen.
           vec2 sheet=vec2(abs(vBindNormal.x)>.6?vBind.z:vBind.x,vBind.y-.868);
           float a=length((sheet-vec2(-.18,-.087))*vec2(.79,1.));
           float b=length((sheet-vec2(.52,-.068))*vec2(.79,1.));
           float clean=1.-smoothstep(.48,.485,min(a,b));
           float swept=vBindNormal.z>.38?clean:0.;
+          if(tag!=${M.window}.){
+            vec2 pane=vec2(abs(vBind.x)-.517,vBind.y-(tag==${M.coach}.?1.357:1.508));
+            swept=vBindNormal.z<-.44?1.-smoothstep(.694,.713,length(pane*vec2(1.13,.95))):0.;
+          }
           glassWash=(1.-.75*swept)*(.75*spill+.47*stains.g+.45*patina.r);
           float beads=texture2D(uAggregate,sheet*vec2(1.11,.89)+.191*vLot).a;
           float drops=smoothstep(.61,.83,beads+.052*(grit.b-.5))*uClimate.z;
@@ -541,7 +545,67 @@ export const polish = /* glsl */ `
       c+=shadeLight*(clear*coat*.63+film*(.086+clear*.84));
     }
     #ifdef MATERIAL_SCENERY
-      if(tag==${M.window}.){
+      if(tag==${M.coach}.||tag==${M.lorry}.){
+        // Look through the cabin to the first opposite window or bulkhead.
+        // All distances are in the moving coach's frame. The dark passengers
+        // shift independently of the paint and the reflection on the glass.
+        bool coach=tag==${M.coach}.;
+        vec3 d=-normalize(vModelView);
+        vec3 o=vBind;
+        float nose=coach?-4.277:-3.264;
+        float back=coach?4.318:-1.014;
+        float exitX=(1.13-o.x*sign(d.x))/max(.001,abs(d.x));
+        float exitZ=(d.z>0.?back-o.z:o.z-nose)/max(.001,abs(d.z));
+        vec3 exitAt=o+d*max(.0,min(exitX,exitZ));
+        float isle=smoothstep(1.46,1.66,exitAt.y)*(1.-smoothstep(2.24,2.34,exitAt.y));
+        float post=1.-smoothstep(.022,.09,abs(fract((exitAt.z-nose)*.838)-.49));
+        isle*=exitX<exitZ?1.-.73*post:coach?.76:.08;
+        vec3 inCab=vec3(.005,.008,.009)+isle*vec3(.073,.094,.108);
+        float passenger=0.;
+        for(int j=0;j<2;j++){
+          float side=j==0?1.:-1.;
+          // Choose the nearest row on this side, clipping the test
+          // ray to the width of the cabin even at grazing angles.
+          float depth=max(.0,min(exitX,exitZ));
+          float at=clamp((side*.636-o.x)*d.x/max(.00012,d.x*d.x),0.,depth);
+          float hitZ=o.z+d.z*at;
+          float station=coach?clamp(floor((hitZ-nose-.6)/.924),0.,7.):0.;
+          bool driver=station<.5;
+          if(driver&&j==1)continue;
+          vec2 seed=vec2(station+7.,side+vLot.y);
+          float shift=hash21(seed);
+          float style=hash21(seed.yx+vec2(5.36,1.05));
+          float slump=(driver?.5:style);
+          float pulse=.012*sin(shift*32.+uTime*.718);
+          vec3 shoulder=vec3(side*(.655+.106*shift),(coach?1.658:1.856)+.153*shift,nose+1.08+station*.924);
+          if(shoulder.z>back)continue;
+          vec3 crown=shoulder+vec3(-side*(.013+.088*slump)+pulse,.184-.041*slump,-.152*slump);
+          vec3 delta=o-crown;
+          vec3 q=delta+d*clamp(-dot(delta,d),0.,depth);
+          vec3 headQ=q/vec3(.103+.018*style,.127,.117);
+          float head=length(headQ);
+          // Jaw, bridge of nose, tied hair and neck break up the contour.
+          float jaw=length((q+vec3(.0,.074,.033))/vec3(.079,.071,.076));
+          float face=length((q+vec3(.0,.031,.105))/vec3(.056,.037,.035));
+          float hair=length((q-vec3(.0,.061,.088))/vec3(.068,.072,.078));
+          float profile=min(head,min(jaw,face));
+          if(style>.58||driver)profile=min(profile,hair);
+          float neck=length((q+vec3(.0,.131,-.011))/vec3(.066,.097,.062));
+          float skull=1.-smoothstep(.93,1.08,min(neck,profile));
+          delta=o-shoulder+vec3(0.,.121,0.);
+          q=delta+d*clamp(-dot(delta,d),0.,depth);
+          float coat=1.-smoothstep(.93,1.07,length(q/vec3(.251-.061*style,.22,.137)));
+          // Plane of the backrest, with rounded vinyl shoulders.
+          vec3 rest=o+d*clamp((side*.687-o.x)*d.x/max(.0001,d.x*d.x),0.,depth);
+          vec2 cap=max(abs(rest.yz-shoulder.yz-vec2(-.192,.202))-vec2(.252,.035),0.);
+          float seat=(1.-smoothstep(.043,.063,length(cap)))*float(abs(rest.x-side*.687)<.28);
+          passenger=max(passenger,max(skull,max(coat,seat*.845)));
+        }
+        inCab*=.77-.671*passenger;
+        vec3 outside=vec3(.036,.058,.069)*smoothstep(.09,.23,r.y);
+        c=mix(inCab*(.27+day*.68),c+outside*(.3+.7*day),.39+.59*pow(1.-sat(dot(eye,n)),2.));
+        c+=glassWash*vec3(.018,.021,.023)*(.25+.75*day);
+      }else if(tag==${M.window}.){
         // Through tinted glass the cabin reads in silhouette. Intersect a
         // headrest plane in local space so it stays behind the pane in motion.
         bool side=abs(vBindNormal.x)>.6;

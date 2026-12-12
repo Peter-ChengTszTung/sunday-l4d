@@ -3,8 +3,10 @@
 // snapshot `vh`) and reads back what its own rules need (where each vehicle is drawn, where each carry item lies).
 // Nothing here touches the sim. Keep the public methods' signatures: main.ts calls them.
 //
-// Draws: a car is its body (toon + ink, one merged mesh each), its lamps (one unlit mesh, only while it is stopped) and,
-// on the bus, the stop arm (toon + ink). A drum is one draw. Split switches drive the placed machines.
+// Rigid sprung bodies, separate rolling axles and a two-sided stop paddle.
+// Keep the actor roots on carPose. Only the visuals below them can move.
+import { convoy, paddle } from './realism/convoy';
+import { display } from './realism/stock';
 import * as pc from 'playcanvas';
 import { PLAYER, STOREY } from '../../shared/constants';
 import type { Level, Rect, Vehicle, VehicleKind } from '../../shared/level';
@@ -17,20 +19,8 @@ import {
   trackLen,
   type CarPose,
 } from '../../shared/quests';
-import { type Geo, box, cylinder, star, make, merge, toMesh, trs } from './geo';
-import {
-  app,
-  device,
-  Batch,
-  inkBox,
-  meshEntity,
-  makeUnlit,
-  toonMat,
-  flatMat,
-  rgb,
-  setRot,
-  WORLD,
-} from './gfx';
+import { type Geo, merge, toMesh } from './geo';
+import { app, device, meshEntity, makeUnlit, toonMat, flatMat, rgb, setRot, WORLD } from './gfx';
 import { pickupGeo } from './pickups';
 import type { FX } from './fx';
 import type { World } from './world';
@@ -67,169 +57,8 @@ const RAD = 180 / Math.PI,
   TAU = Math.PI * 2;
 /** How fast a drawn vehicle catches up with the server's (1/s): snapshots come at 15 Hz and it only crawls. */
 const EASE = 8;
-const cube = box(),
-  wheelGeo = cylinder(14);
-// Chapter 5's palette: warm yellow, cream, sky blue, asphalt grey.
-const YELLOW = 0xffc533,
-  CREAM = 0xfff3d6,
-  GLASS = 0x4f7fa8,
-  ASPHALT = 0x54506e,
-  TYRE = 0x2b2540,
-  CHROME = 0xc9cfe0,
-  OLIVE = 0x7f8f5a,
-  OLIVE_DK = 0x5f6e44,
-  CANVAS = 0xb9b07c,
-  RED = 0xe8413c,
+const RED = 0xe8413c,
   AMBER = 0xffa53a;
-
-/** One car's lamps: brake red at the back, hazard amber at the four corners (unlit, vertex-coloured: they read at noon). */
-function lampGeo(kind: VehicleKind): Geo {
-  const { len, wid } = VEHICLES[kind],
-    hz = len / 2,
-    hx = wid / 2,
-    parts: Geo[] = [];
-  const lamp = (c: number, x: number, y: number, z: number, w: number, h: number, d: number) =>
-    parts.push(make(cube, c, trs(x, y, z, 0, 0, 0, w, h, d)));
-  for (const sx of [-1, 1]) {
-    lamp(RED, sx * (hx - 0.3), 1.0, hz + 0.02, 0.34, 0.2, 0.06);
-    lamp(AMBER, sx * (hx - 0.3), 1.26, hz + 0.02, 0.34, 0.16, 0.06);
-    lamp(AMBER, sx * (hx - 0.28), 0.86, -hz - 0.02, 0.26, 0.16, 0.06);
-    lamp(AMBER, sx * (hx + 0.02), 1.2, -hz + 0.6, 0.06, 0.14, 0.26);
-    lamp(AMBER, sx * (hx + 0.02), 1.2, hz - 0.6, 0.06, 0.14, 0.26);
-  }
-  if (kind === 'bus')
-    for (const sx of [-1, 1]) {
-      lamp(RED, sx * 0.75, 2.72, hz + 0.02, 0.3, 0.16, 0.06);
-      lamp(RED, sx * 0.75, 2.72, -hz - 0.02, 0.3, 0.16, 0.06);
-    }
-  return merge(parts);
-}
-
-/**
- * A vehicle's body, standing on y = 0 with its middle at the origin and its nose toward -Z (the yaw convention of
- * Mount.yaw and carPose), inside the VEHICLES box: nothing is wider, longer or taller than the size the sim keeps clear.
- */
-function carBatch(kind: VehicleKind): Batch {
-  const b = new Batch(),
-    { len, wid } = VEHICLES[kind],
-    hz = len / 2,
-    hx = wid / 2;
-  const bx = (
-    c: number,
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    hh: number,
-    d: number,
-    t = 0.04,
-  ) => b.add(cube, c, trs(x, y, z, 0, 0, 0, w, hh, d), t > 0 ? 'box' : 'none', t);
-  // A wheel on side `sx`. Its outer face stands 0.04 proud of the body's side (never flush with it: coplanar faces
-  // z-fight), and the hub cap 0.01 proud of the tyre; both stay inside the VEHICLES box. `arch` cuts a dark wheel arch
-  // into a body panel that comes down over the wheel (the bus), a hair proud of the panel and behind the tyre.
-  const wheel = (sx: number, z: number, r = 0.5, arch = false) => {
-    const x = sx * (hx - 0.2);
-    b.add(wheelGeo, TYRE, trs(x, r, z, 0, 0, Math.PI / 2, r, 0.36, r), 'smooth', 0.035);
-    b.add(
-      wheelGeo,
-      CHROME,
-      trs(x + sx * 0.16, r, z, 0, 0, Math.PI / 2, r * 0.5, 0.06, r * 0.5),
-      'none',
-    );
-    if (arch) bx(TYRE, sx * (hx - 0.145), r + 0.285, z, 0.2, 2 * r - 0.33, 2 * r + 0.16, 0);
-  };
-  if (kind === 'bus') {
-    // The No. 9: a warm yellow town bus, cream roof, a band of sky-blue glass, the route number over the windscreen.
-    const W = wid - 0.12;
-    bx(ASPHALT, 0, 0.55, 0, W - 0.2, 0.4, len - 0.5, 0.03);
-    bx(YELLOW, 0, 1.08, 0, W, 0.95, len - 0.1);
-    bx(GLASS, 0, 2.0, 0.1, W - 0.08, 0.9, len - 0.5, 0);
-    bx(CREAM, 0, 2.62, 0, W, 0.36, len - 0.1);
-    bx(CREAM, 0, 2.88, 0.6, W * 0.55, 0.18, len * 0.4, 0.03);
-    bx(CREAM, 0, 1.5, 0, W + 0.03, 0.1, len - 0.12, 0);
-    bx(0xe0a82e, 0, 0.66, 0, W + 0.02, 0.1, len - 0.14, 0);
-    // Window pillars down both sides, the doors at the front right, the back panel.
-    for (let i = 0; i <= 6; i++) {
-      const z = -hz + 1.35 + (i * (len - 2.1)) / 6;
-      for (const sx of [-1, 1]) bx(YELLOW, sx * (W / 2 - 0.035), 2.0, z, 0.1, 0.92, 0.16, 0);
-    }
-    bx(YELLOW, 0, 2.0, hz - 0.3, W, 0.92, 0.5, 0);
-    bx(GLASS, 0, 2.05, hz - 0.04, W * 0.6, 0.6, 0.03, 0);
-    for (const dz of [0, 0.5]) bx(0x3b5f80, hx - 0.075, 1.45, -hz + 1.0 + dz, 0.04, 1.75, 0.44, 0);
-    bx(ASPHALT, hx - 0.07, 1.45, -hz + 1.25, 0.05, 1.8, 0.04, 0);
-    // The front: windscreen, wipers, the destination box with a 9 in amber, grille, bumpers, headlamps, mirrors.
-    bx(GLASS, 0, 1.92, -hz + 0.02, W - 0.3, 0.95, 0.12, 0);
-    bx(YELLOW, 0, 1.92, -hz + 0.03, 0.07, 0.95, 0.13, 0);
-    bx(TYRE, 0, 2.62, -hz - 0.0, 1.5, 0.3, 0.1, 0.02);
-    for (const [x, y, w, hh] of [
-      [0, 0.09, 0.14, 0.035],
-      [0, 0, 0.14, 0.035],
-      [0, -0.09, 0.14, 0.035],
-      [0.055, 0.045, 0.035, 0.1],
-      [-0.055, 0.045, 0.035, 0.1],
-      [0.055, -0.045, 0.035, 0.1],
-    ])
-      bx(AMBER, x - 0.0, 2.62 + y, -hz - 0.06, w, hh, 0.02, 0);
-    bx(AMBER, -0.45, 2.62, -hz - 0.06, 0.3, 0.05, 0.02, 0);
-    bx(AMBER, 0.45, 2.62, -hz - 0.06, 0.3, 0.05, 0.02, 0);
-    bx(TYRE, 0, 1.0, -hz - 0.0, 1.2, 0.3, 0.08, 0);
-    bx(CHROME, 0, 0.5, -hz + 0.02, W + 0.06, 0.22, 0.2, 0.03);
-    bx(CHROME, 0, 0.5, hz - 0.02, W + 0.06, 0.22, 0.2, 0.03);
-    for (const sx of [-1, 1]) {
-      bx(CREAM, sx * (W / 2 - 0.3), 1.0, -hz - 0.02, 0.3, 0.2, 0.06, 0);
-      bx(TYRE, sx * (hx - 0.03), 2.2, -hz + 0.25, 0.06, 0.36, 0.2, 0.02);
-      bx(TYRE, sx * 0.5, 1.56, -hz - 0.04, 0.5, 0.03, 0.02, 0);
-    }
-    for (const z of [-hz + 2.35, hz - 2.0]) for (const sx of [-1, 1]) wheel(sx, z, 0.5, true); // the front pair sits behind the doors
-  } else {
-    // The Guard truck: olive drab, a square cab over the engine, a canvas tilt on hoops over the load bed, a white star on each door.
-    const W = wid - 0.12,
-      cab = 2.1,
-      bed0 = -hz + cab + 0.12;
-    bx(ASPHALT, 0, 0.75, 0.2, W - 0.5, 0.3, len - 0.6, 0.03);
-    bx(OLIVE, 0, 1.55, -hz + cab / 2 + 0.05, W, 1.5, cab);
-    bx(OLIVE_DK, 0, 2.36, -hz + cab / 2 + 0.1, W - 0.1, 0.14, cab - 0.2, 0.03);
-    bx(GLASS, 0, 1.92, -hz + 0.07, W - 0.3, 0.55, 0.1, 0);
-    bx(OLIVE, 0, 1.92, -hz + 0.08, 0.08, 0.55, 0.11, 0);
-    for (const sx of [-1, 1]) {
-      bx(GLASS, sx * (W / 2 - 0.01), 1.9, -hz + cab / 2 + 0.1, 0.04, 0.5, cab * 0.5, 0);
-      b.add(
-        star(5, 0.3, 0.13),
-        0xfff5f5,
-        trs(sx * (W / 2 + 0.012), 1.25, -hz + cab / 2 + 0.1, 0, (sx * Math.PI) / 2, 0),
-        'none',
-      );
-      bx(CREAM, sx * (W / 2 - 0.3), 1.1, -hz + 0.03, 0.26, 0.2, 0.06, 0);
-      bx(TYRE, sx * (hx - 0.03), 2.0, -hz + 0.3, 0.06, 0.3, 0.18, 0.02);
-    }
-    bx(OLIVE_DK, 0, 1.05, -hz + 0.03, 1.1, 0.4, 0.07, 0);
-    bx(OLIVE_DK, 0, 0.62, -hz + 0.05, W + 0.06, 0.26, 0.24, 0.03);
-    // Load bed: drop sides with slats, the tilt above (three flat panels read as a canvas arch), hoops showing at the back.
-    const bl = hz - bed0,
-      bz = bed0 + bl / 2;
-    bx(OLIVE, 0, 1.3, bz, W, 0.6, bl);
-    for (let i = 0; i < 4; i++)
-      for (const sx of [-1, 1])
-        bx(
-          OLIVE_DK,
-          sx * (W / 2 + 0.005),
-          1.3,
-          bed0 + 0.4 + (i * (bl - 0.8)) / 3,
-          0.04,
-          0.6,
-          0.1,
-          0,
-        );
-    bx(CANVAS, 0, 2.15, bz, W - 0.04, 1.1, bl - 0.06);
-    bx(CANVAS, 0, 2.8, bz, W - 0.7, 0.32, bl - 0.06, 0.03);
-    for (let i = 0; i < 4; i++)
-      bx(0x9a9264, 0, 2.2, bed0 + 0.2 + (i * (bl - 0.4)) / 3, W - 0.02, 1.16, 0.06, 0);
-    bx(TYRE, 0, 2.1, hz - 0.02, W - 0.5, 0.95, 0.03, 0);
-    bx(OLIVE_DK, 0, 0.75, hz - 0.04, W + 0.04, 0.2, 0.16, 0.03);
-    for (const z of [-hz + 1.15, hz - 2.2, hz - 1.05]) for (const sx of [-1, 1]) wheel(sx, z, 0.52);
-  }
-  return b;
-}
 
 /** A vehicle not on an escort leg (before its first 'esc', after a reset, on any other step): standing quiet, no hazards, no stop arm, no exhaust. */
 const PARKED = -1;
@@ -237,9 +66,11 @@ const LAMP = { idle: 0xe8413c, live: 0xffa53a, done: 0x51cf66, dim: 0x6a2a2a };
 
 interface CarView {
   root: pc.Entity;
-  kind: VehicleKind;
+  sync(distance: number): void;
+  dispose(): void;
   body: pc.Entity;
   lamps: pc.Entity;
+  brake: pc.Entity;
   arm: pc.Entity | null;
   yaw: number;
 }
@@ -281,6 +112,12 @@ export class Ch5View {
     cull: 'none',
     vertexAlpha: true,
   });
+  private readonly contactMat = makeUnlit({
+    alpha: 0.96,
+    blend: 'normal',
+    vertexAlpha: true,
+    cull: 'none',
+  });
   private scoped = false;
   /** The world camera (found on first need): a drum of your own is fixed to its frame. */
   private cam: pc.Entity | null = null;
@@ -296,7 +133,18 @@ export class Ch5View {
     const root = (this.root = new pc.Entity('ch5'));
     app.root.addChild(root);
     const vs = L.def.vehicles ?? [];
-    const lampMesh: Partial<Record<VehicleKind, pc.Mesh>> = {};
+    const models: Partial<Record<VehicleKind, ReturnType<typeof convoy>>> = {};
+    const shared = new WeakMap<Geo, pc.Mesh>();
+    const ctx = {
+      mesh: (g: Geo) => {
+        let m = shared.get(g);
+        if (!m) {
+          m = this.keep(toMesh(device, g, false));
+          shared.set(g, m);
+        }
+        return m;
+      },
+    };
     this.vehs = vs.map((v) => ({
       v,
       s: 0,
@@ -307,29 +155,48 @@ export class Ch5View {
       puff: 0,
       arm: 0,
       t: 0,
-      cars: v.cars.map((kind) => {
-        const car = new pc.Entity(`car-${v.id}-${kind}`),
-          body = carBatch(kind).build(undefined, false, this.meshes);
-        car.addChild(body);
-        const lm = (lampMesh[kind] ??= this.keep(toMesh(device, lampGeo(kind), false)));
-        const lamps = meshEntity(lm, flatMat);
-        lamps.enabled = false;
-        car.addChild(lamps);
-        // The bus's stop arm: a red paddle hinged on the left flank behind the cab, folded flat until the bus stops.
-        let arm: pc.Entity | null = null;
-        if (kind === 'bus') {
-          arm = new pc.Entity('stop-arm');
-          arm.setLocalPosition(-VEHICLES.bus.wid / 2 + 0.05, 1.75, -VEHICLES.bus.len / 2 + 1.7);
-          const paddle = inkBox(0.05, 0.5, 0.5, RED, 0.025),
-            bar = inkBox(0.06, 0.1, 0.36, 0xfff5f5, 0);
-          paddle.setLocalPosition(0, 0, 0.3);
-          bar.setLocalPosition(0, 0, 0.3);
-          arm.addChild(paddle);
-          arm.addChild(bar);
-          car.addChild(arm);
+      cars: v.cars.map((kind, index) => {
+        const car = new pc.Entity(`car-${v.id}-${kind}`);
+        const model = (models[kind] ??= convoy(kind));
+        const paint = kind === 'bus' ? 0xd79522 : index === 1 ? 0x697057 : 0x626449;
+        const shell = display(ctx, car, model.body, paint, 'coachwork');
+        const body = shell.node;
+        const axles = model.pairs.map(({ geo, y, z, r }) => {
+          const pair = display(ctx, car, geo, paint, 'axle');
+          pair.node.setLocalPosition(0, y, z);
+          return { pair, r };
+        });
+        const lamps = meshEntity(ctx.mesh(model.hazard), flatMat);
+        const brake = meshEntity(ctx.mesh(model.brake), flatMat);
+        lamps.enabled = brake.enabled = false;
+        body.addChild(lamps);
+        body.addChild(brake);
+        car.addChild(meshEntity(ctx.mesh(model.shade), this.contactMat));
+        const arm = kind === 'bus' ? meshEntity(ctx.mesh(paddle()), toonMat) : null;
+        if (arm) {
+          arm.setLocalPosition(-1.249, 1.506, -2.492);
+          body.addChild(arm);
         }
         root.addChild(car);
-        return { root: car, kind, body, lamps, arm, yaw: NaN };
+        return {
+          root: car,
+          body,
+          lamps,
+          brake,
+          arm,
+          yaw: NaN,
+          sync(distance: number) {
+            shell.sync();
+            for (const { pair, r } of axles) {
+              pair.node.setLocalEulerAngles((-distance / r) * RAD, 0, 0);
+              pair.sync();
+            }
+          },
+          dispose() {
+            for (const { pair } of axles) pair.dispose();
+            shell.dispose();
+          },
+        };
       }),
     }));
     this.place(1);
@@ -521,12 +388,12 @@ export class Ch5View {
       }
       for (const c of e.cars) {
         c.lamps.enabled = lit;
+        c.brake.enabled = stopped || e.dip > 0.24;
         if (c.arm) {
-          c.arm.enabled = e.arm > 0.02;
-          setRot(c.arm, 0, (-e.arm * Math.PI) / 2, 0);
+          setRot(c.arm, 0, e.arm * Math.PI * 0.5, 0);
         }
         // The engine's shudder while it runs, the nose dipping as it brakes and lifting as it pulls away.
-        setRot(c.body, e.dip * 0.022, 0, moving ? Math.sin(e.t * 31) * 0.0025 : 0);
+        setRot(c.body, -e.dip * 0.009, 0, moving ? Math.sin(e.t * 31) * 0.0025 : 0);
         c.body.setLocalPosition(0, moving ? Math.abs(Math.sin(e.t * 17)) * 0.012 : 0, 0);
       }
     }
@@ -607,6 +474,7 @@ export class Ch5View {
     this.swViews = [];
     this.area = null;
     this.shownStep = -2;
+    for (const v of this.vehs) for (const car of v.cars) car.dispose();
     this.root?.destroy();
     this.root = null;
     for (const m of this.meshes) m.destroy();
@@ -647,6 +515,7 @@ export class Ch5View {
         }
         c.root.setPosition(p.x, e.v.y, p.z);
         c.root.setEulerAngles(0, c.yaw * RAD, 0);
+        c.sync(e.s);
       }
   }
 

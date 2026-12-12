@@ -860,3 +860,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Soundstage decoy passes a live moving source at 15 Hz through the Web Audio graph. The connected room's empty dk snapshots reset the first scripted crossing so spring0 is excluded. Isolated that input during the repeat. spring1 recorded 41 ticks including 11 urgent, 13.035 s stereo at 48 kHz, −26.9 LUFS, −7 dBTP, zero clipping, missing samples or sanitizer strikes. Inspected the spectrogram, left/right measurements and trigger times. No subjective listening claim.
 - check:sound passed 563 distinct reproducible PCM takes, 441.11 seconds. 776 model checks, 19 icon profiles, typecheck and check-ch6 passed.
 
+
+## 18:09 UTC · Moving No. 9 and guard convoy
+
+- Kept the shared escort track, hit boxes, local interpolation and blocking states. Rebuilt Realistic mobile actors from the parked traffic generators with their own warning and brake arrays, folded STOP paddle, EVAC route board, differentiated tilts and paint, tail pipe, spring travel, foot shadows and separate axles turning by travelled distance. The two lorries share meshes. Release instance buffers before retiring the chapter.
+- Reviewed actual campaign frames via `npm run review:realism -- drive3-4 --route=4 --width=1232` (repeat with 5). These are controlled client beats after debug step entry. The stock chapter layouts and WebGL2 camera are live. These specific poses do not prove server quest completion. Compared drive0, drive1 (tinted but empty cabins), drive2 (repetitive figures), drive3 (parallax seat backs and varied occupied silhouettes in the moving glass). The passengers are analytic silhouettes rather than network actors. At glancing angles, rows can change discontinuously.
+- Typecheck and model verification passed with 778 models including deterministic body, light, shadow, paddle, axle bounds and tread contact. 8,946 coachwork triangles on the bus and 7,986 per truck before rolling parts. No shared rules or Classic assets changed.
+
