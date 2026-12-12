@@ -379,3 +379,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The older opening rule did not select any curtain positions. Installed 30 floor-supported privacy frames beside hospital beds, kept inside their existing collision boxes (25 mm minimum clearance), with two hanging arrangements. Folded-screen, bed-bank, hallway and side views in bedgallery and gather1–3. The old cart is still conspicuous in divider.
 - Type check, locale, model, placement, dressing and Chapter 2 order checks passed during development. The last Dreamwell print change is visible in gather3/reach. Short torch repeat at three positions measured 60.0–60.2 fps with 5.47–6.79 ms GPU.
 
+
+## 09:53 UTC · Triage, records and cleaning carts
+
+- Rebuilt the treatment cart, mobile ECG unit, files, linens, clinical waste and supplies, infusion stand, medical cylinder, mop station, caution sign, counter boards and cooler. Reused the new wheelchair, gurney and clinic bank models for the narrower corridor items and the slatted bench in the mall.
+- rounds0 vs rounds1 show the same carts and seats, with rounds2 and rounds3 for the smaller pieces. Studio crops in carts1/2 prompted a switch from puffy cushions to sewn towels on the trolley (18,584 to 13,180 close triangles). Fixed the label error spotted in cleaners/form-sterile in dispatch3. 584 models, type and dressing checks passed before the last label adjustment, then checked that mesh at both distances again.
+- The 25-frame o2 sample dipped to 55.95 fps, so I repeated three live map cameras with torch, 106 warmup frames and 187 measured frames each. rounds-perf gave 59.52–59.82 fps, CPU p95 2.1–3.0 ms, GPU mean 6.10–6.90 ms and frame p95 19.2–19.7 ms. Four of 561 frames exceeded 25 ms, none exceeded 50.
+

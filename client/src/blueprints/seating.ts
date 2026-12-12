@@ -216,7 +216,7 @@ function armrest(f: Construction, x: number, id: Bank, y: number) {
   }
 }
 
-function bank(f: Construction, id: Bank, n: number, pattern: number) {
+export function bank(f: Construction, id: Bank, n: number, pattern: number) {
   const screen = id === 'auditorium',
     coach = id === 'shuttle',
     y = screen ? 0.113 : 0.015;

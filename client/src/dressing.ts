@@ -1,3 +1,7 @@
+import { boards } from './blueprints/pavement';
+import { care } from './blueprints/rounds';
+import { gurney as medicalBed } from './blueprints/wards';
+import { chairs } from './blueprints/concourse';
 import { handrails, curtains, portable } from './blueprints/bays';
 import { fittings, plumbing } from './blueprints/maintenance';
 import { hospitalRooms, placards, wayplates } from './blueprints/hangings';
@@ -587,12 +591,9 @@ export function buildDressing(
       k: 0.3,
     });
   });
-  const aboard = it('aboard', 0.5, 0.95, (r) => {
-    const c = r < 0.5 ? 0x3a3654 : 0xffd43b;
-    for (const s of [-1, 1]) B(c, 0, 0.45, s * 0.14, 0.55, 0.92, 0.04, 1, s * 0.3);
-    B(r < 0.5 ? PAPER : DARK, 0, 0.62, 0.2, 0.36, 0.05, 0.01, 0, 0.3);
-    B(r < 0.5 ? 0xff8fa3 : DARK, 0, 0.45, 0.25, 0.26, 0.05, 0.01, 0, 0.3);
-  });
+  const aboard = it('aboard', 0.5, 0.95, (r) =>
+    furnished(boards[chap === 6 ? 4 : 1 + Math.floor(r * 3)]),
+  );
   const bottleCrate = it('bottleCrate', 0.5, 0.5, (r) =>
     furnished(collected('drinks'), pick(r, [0x883d2b, 0x344d5a, 0x7d6731])),
   );
@@ -601,148 +602,69 @@ export function buildDressing(
   );
 
   // ---- hospital
-  const gurney = it('gurney', 0.8, 0.95, (r) => {
-    B(STEEL, 0, 0.56, 0, 1.75, 0.06, 0.66);
-    B(0xe8e6f2, 0, 0.66, 0, 1.7, 0.14, 0.62);
-    B(PAPER, -0.62, 0.77, 0, 0.36, 0.1, 0.44, 0);
-    B(pick(r, [0x74c0fc, 0x8ce99a, 0xa5d8ff]), 0.3, 0.75, 0, 1.0, 0.05, 0.64, 0);
-    for (const s of [-1, 1]) {
-      B(STEEL, s * 0.7, 0.3, 0, 0.05, 0.5, 0.56, 0);
-      B(DARK, s * 0.7, 0.05, 0, 0.1, 0.1, 0.6, 0);
-    }
-  });
-  const wheelchair = it('wheelchair', 0.62, 0.95, (r) => {
-    const c = pick(r, [0x3b3a66, 0x39c5bb, 0xe8413c]);
-    B(c, 0, 0.46, 0, 0.46, 0.06, 0.44);
-    B(c, 0, 0.72, -0.2, 0.46, 0.46, 0.05);
-    for (const s of [-1, 1]) C(DARK, s * 0.27, 0.3, -0.08, 0.3, 0.04, 2, 0, HP);
-    B(STEEL, 0, 0.14, 0.3, 0.4, 0.03, 0.14, 0);
-  });
-  const ivStand = it('ivStand', 0.44, 1.75, (r) => {
-    C(STEEL, 0, 0.03, 0, 0.2, 0.05, 0);
-    C(STEEL, 0, 0.86, 0, 0.02, 1.66, 0);
-    B(STEEL, 0, 1.68, 0, 0.3, 0.03, 0.03, 0);
-    B(r < 0.5 ? 0xffc9d6 : 0xd8f6ff, 0.13, 1.48, 0, 0.13, 0.24, 0.06);
-    if (r > 0.3) B(0xfff3bf, -0.13, 1.52, 0, 0.11, 0.18, 0.05);
-  });
+  const gurney = it('gurney', 0.8, 0.95, () =>
+    furnishedScaled(treatmentBed, 0.649, 0.92, 0.781, HP, 0x688887),
+  );
+  const wheelchair = it('wheelchair', 0.62, 0.95, (r) =>
+    furnishedScaled(chairs[0], 0.873, 0.938, 0.905, HP, r < 0.41 ? 0x476061 : 0x3f4646),
+  );
+  const ivStand = it('ivStand', 0.44, 1.75, () => furnished(care[6]));
   const chair = it('chair', 0.5, 0.9, (r) => {
     const c = pick(r, [0x74c0fc, 0xffa94d, 0x8ce99a, 0xb197fc, 0xff8fa3]);
     B(c, 0, 0.45, 0, 0.46, 0.06, 0.44);
     B(c, 0, 0.72, -0.2, 0.46, 0.34, 0.05);
     for (const s of [-1, 1]) B(STEEL, s * 0.2, 0.22, 0, 0.04, 0.44, 0.4, 0);
   });
-  const seatRow = it('seatRow', 0.55, 0.9, (r) => {
-    const c = pick(r, [0x74c0fc, 0x39c5bb, 0xffa94d]);
-    B(STEEL, 0, 0.36, 0, 1.7, 0.06, 0.08, 0);
-    for (const s of [-1, 1]) B(STEEL, s * 0.7, 0.18, 0, 0.06, 0.36, 0.44, 0);
-    B(c, 0, 0.44, 0.02, 1.66, 0.07, 0.44);
-    for (let i = -1; i <= 1; i++) B(c, i * 0.56, 0.7, -0.2, 0.5, 0.36, 0.06);
-  });
+  const seatRow = it('seatRow', 0.55, 0.9, (r) =>
+    furnishedScaled(care[5], 0.899, 0.969, 0.88, 0, r < 0.37 ? 0x695049 : 0x466d68),
+  );
   const plant = it('plant', 0.5, 1.2, () => {
     furnished(vessels[2]);
     furnished(shoots[2], 0xffefde, 0.348);
   });
-  const cabinet = it('cabinet', 0.56, 1.35, (r) => {
-    B(r < 0.5 ? 0x8f9ab8 : 0xa9a6ba, 0, 0.66, 0, 0.5, 1.32, 0.56);
-    for (let i = 0; i < 3; i++) {
-      B(DARK, 0, 0.44 + i * 0.42, 0.283, 0.46, 0.015, 0.01, 0);
-      B(CREAM, 0, 0.3 + i * 0.42, 0.285, 0.16, 0.05, 0.015, 0);
-    }
-    if (R(1) < 0.5) B(0xc8a06a, 0.02, 1.43, 0, 0.36, 0.2, 0.3, 1, 0, r);
-  });
-  const crashCart = it('crashCart', 0.5, 1.05, (r) => {
-    B(r < 0.6 ? 0xe8413c : 0x39c5bb, 0, 0.52, 0, 0.62, 0.74, 0.46);
-    B(0xe8e6f2, 0, 0.92, 0, 0.68, 0.05, 0.5);
-    for (let i = 0; i < 3; i++) B(DARK, 0, 0.36 + i * 0.2, 0.233, 0.56, 0.015, 0.01, 0);
-    B(DARK, 0, 0.07, 0, 0.5, 0.14, 0.36, 0);
-    C(0x8ce99a, 0.16, 1.03, 0, 0.05, 0.18, 0);
-    B(PAPER, -0.12, 0.98, 0, 0.2, 0.07, 0.16, 0);
-  });
-  const wetSign = it('wetSign', 0.4, 0.62, () => {
-    for (const s of [-1, 1]) B(0xffd43b, 0, 0.3, s * 0.1, 0.3, 0.62, 0.03, 1, s * 0.3);
-    B(DARK, 0, 0.36, 0.13, 0.05, 0.2, 0.01, 0, 0.3);
-    B(DARK, 0, 0.2, 0.18, 0.05, 0.05, 0.01, 0, 0.3);
-  });
-  const o2 = it('o2', 0.3, 1.15, (r) => {
-    C(r < 0.5 ? 0x4fa36a : 0xe8e6f2, 0, 0.5, 0, 0.11, 0.92);
-    D(r < 0.5 ? 0x4fa36a : 0xe8e6f2, 0, 0.96, 0, 0.11, 0.08, 0.11, 0);
-    C(STEEL, 0, 1.08, 0, 0.04, 0.12, 0);
-  });
-  const furnished = (
-    bp: Parameters<typeof surfaceModel>[0],
-    paint: number = 0xc5c3b6,
+  const cabinet = it('cabinet', 0.56, 1.35, (r) =>
+    furnished(care[r < 0.49 ? 1 : 2], R(2) < 0.5 ? 0x827f70 : 0x5c696c),
+  );
+  const crashCart = it('crashCart', 0.5, 1.05, (r) =>
+    furnished(care[0], r < 0.6 ? 0x982e25 : 0x366866),
+  );
+  const wetSign = it('wetSign', 0.4, 0.62, () => furnished(boards[0]));
+  const o2 = it('o2', 0.3, 1.15, (r) => furnished(care[7], r < 0.5 ? 0x37594d : 0xc3b79a));
+  const treatmentBed = medicalBed(1);
+  const furnishedScaled = (
+    bp: SurfaceBlueprint,
+    sx: number,
+    sy: number,
+    sz: number,
+    yaw: number,
+    paint: number,
     rise = 0,
   ) => {
     if (veto) return;
     placed?.push(bp.id);
-    stock.place(surfaceModel(bp), trs(ox, oy + rise, oz, 0, Math.atan2(sa, ca), 0), paint);
+    stock.place(
+      surfaceModel(bp),
+      trs(ox, oy + rise, oz, 0, Math.atan2(sa, ca) + yaw, 0, sx, sy, sz),
+      paint,
+    );
   };
+  const furnished = (bp: Parameters<typeof surfaceModel>[0], paint: number = 0xc5c3b6, rise = 0) =>
+    furnishedScaled(bp, 1, 1, 1, 0, paint, rise);
   const laundryCart = it('laundryCart', 0.6, 0.955, () => furnished(washCart()));
-  const medBin = it('medBin', 0.4, 0.75, (r) => {
-    TP(r < 0.5 ? 0xffd43b : 0xe8e6f2, 0, 0.32, 0, 0.2, 0.64);
-    C(r < 0.5 ? 0xe8413c : 0x39c5bb, 0, 0.67, 0, 0.215, 0.07, 0);
-  });
-  const waterCooler = it('waterCooler', 0.4, 1.3, () => {
-    B(0xe8e6f2, 0, 0.45, 0, 0.36, 0.9, 0.36);
-    C(0x9fd8ff, 0, 1.1, 0, 0.15, 0.36);
-    D(0x9fd8ff, 0, 1.28, 0, 0.15, 0.06, 0.15, 0);
-    B(0x74c0fc, -0.07, 0.68, 0.185, 0.05, 0.06, 0.02, 0);
-    B(0xff6b6b, 0.07, 0.68, 0.185, 0.05, 0.06, 0.02, 0);
-  });
-  const mopBucket = it('mopBucket', 0.42, 1.4, (r) => {
-    TP(r < 0.5 ? 0xffd43b : 0x74c0fc, 0, 0.17, 0.02, 0.2, 0.34);
-    C(WOODC, 0.05, 0.75, -0.08, 0.02, 1.3, 0, -0.13);
-    SP(0xe8e6f2, 0.05, 0.14, 0.08, 0.1, 0.1, 0.1, 0);
-  });
-  const wardBed = it('wardBed', 0.95, 1.05, (r) => {
-    B(STEEL, 0, 0.42, 0, 1.9, 0.08, 0.84);
-    B(0xe8e6f2, 0, 0.54, 0, 1.84, 0.16, 0.8, 0);
-    B(CREAM, -0.95, 0.62, 0, 0.06, 0.86, 0.88);
-    B(CREAM, 0.95, 0.5, 0, 0.06, 0.62, 0.88);
-    B(PAPER, -0.66, 0.67, 0, 0.36, 0.1, 0.5, 0);
-    B(pick(r, [0x74c0fc, 0x8ce99a, 0xffc9d6, 0xb197fc]), 0.28, 0.635, 0, 1.2, 0.05, 0.82, 0);
-    B(STEEL, 0.1, 0.8, 0.41, 1.0, 0.04, 0.03, 0);
-    for (const s of [-1, 1]) B(DARK, s * 0.8, 0.19, 0, 0.08, 0.38, 0.7, 0);
-  });
-  const linenCart = it('linenCart', 0.55, 1.3, (r) => {
-    for (const s of [-1, 1]) B(STEEL, s * 0.42, 0.66, 0, 0.04, 1.24, 0.5);
-    for (let j = 0; j < 3; j++) {
-      B(0xc9c6d6, 0, 0.2 + j * 0.42, 0, 0.82, 0.03, 0.48, 0);
-      B(
-        pick(R(j), [PAPER, 0xbfeaff, 0xd3f9d8, 0xffc9d6]),
-        (R(j + 3) - 0.5) * 0.16,
-        0.3 + j * 0.42,
-        0,
-        0.46 + R(j + 6) * 0.2,
-        0.17,
-        0.4,
-        j === 2 ? 1 : 0,
-      );
-    }
-    void r;
-  });
-  const bioBin = it('bioBin', 0.42, 0.8, (r) => {
-    B(r < 0.6 ? 0xff8a3c : 0xe8413c, 0, 0.34, 0, 0.4, 0.68, 0.38);
-    B(DARK, 0, 0.71, 0, 0.44, 0.07, 0.42, 0);
-    B(0xffd43b, 0, 0.4, 0.193, 0.22, 0.22, 0.01, 0);
-    B(DARK, 0, 0.4, 0.2, 0.1, 0.1, 0.01, 0, 0, 0, Math.PI / 4);
-  });
-  const supplyBoxes = it('supplyBoxes', 0.6, 0.95, (r) => {
-    B(0xe8e6f2, -0.2, 0.2, 0, 0.58, 0.4, 0.5);
-    B(0x39c5bb, -0.2, 0.3, 0, 0.59, 0.07, 0.51, 0);
-    B(0xd8ecf5, 0.36, 0.16, 0.02, 0.44, 0.32, 0.42, 1, 0, r - 0.5);
-    if (r < 0.7) {
-      B(0xe8e6f2, -0.16, 0.56, 0, 0.44, 0.32, 0.4, 1, 0, r * 2);
-      B(0xff4d6d, -0.16, 0.725, 0, 0.14, 0.01, 0.14, 0, 0, r * 2);
-    }
-  });
+  const medBin = it('medBin', 0.4, 0.75, (r) => furnished(care[8], r < 0.57 ? 0xc99628 : 0xabaca2));
+  const waterCooler = it('waterCooler', 0.4, 1.3, () => furnished(care[11]));
+  const mopBucket = it('mopBucket', 0.42, 1.4, () => furnished(care[10]));
+  const wardBed = it('wardBed', 0.95, 1.05, (r) =>
+    furnishedScaled(treatmentBed, 0.761, 1, 0.811, HP, r < 0.571 ? 0x496778 : 0x64766f),
+  );
+  const linenCart = it('linenCart', 0.55, 1.3, () => furnished(care[4]));
+  const bioBin = it('bioBin', 0.42, 0.8, (r) => furnished(care[9], r < 0.58 ? 0xbb742d : 0x8c3021));
+  const supplyBoxes = it('supplyBoxes', 0.6, 0.95, () => furnished(care[12]));
 
   // ---- mall and shops
-  const lowBench = it('lowBench', 0.5, 0.5, (r) => {
-    B(r < 0.5 ? WOODC : 0xd9c7e8, 0, 0.42, 0, 1.5, 0.1, 0.46);
-    for (const s of [-1, 1]) B(0x54506e, s * 0.55, 0.19, 0, 0.1, 0.38, 0.4, 0);
-    if (R(1) < 0.35) B(pick(R(2), PASTEL), 0.3, 0.6, 0, 0.26, 0.28, 0.12, 1, 0, 0.4);
-  });
+  const lowBench = it('lowBench', 0.5, 0.5, (r) =>
+    furnishedScaled(chairs[2], 0.86, 1, 0.81, 0, r < 0.5 ? 0x826954 : 0x706c60),
+  );
   const palm = it('palm', 0.7, 1.836, () => {
     furnished(vessels[3]);
     furnished(shoots[3], 0xf5f2cb, 0.441);
@@ -1511,16 +1433,7 @@ export function buildDressing(
     for (const x of [-0.46, 0.46]) B(0xffd6e3, x, 0.48, 0.02, 0.32, 0.24, 0.22, 1, 0, 0.15);
     for (const s of [-1, 1]) B(0xc9a04a, s * 0.76, 0.04, 0.26, 0.08, 0.08, 0.08, 0);
   });
-  const eegCart = it('eegCart', 0.5, 1.5, () => {
-    B(0xe8e6f2, 0, 0.52, 0, 0.6, 0.8, 0.45);
-    B(DARK, 0, 0.07, 0, 0.5, 0.14, 0.36, 0);
-    C(STEEL, 0, 0.97, 0, 0.03, 0.1, 0);
-    B(DARK, 0, 1.24, 0, 0.6, 0.44, 0.1);
-    for (let i = 0; i < 5; i++)
-      GL(0x8ce99a, -0.2 + i * 0.1, 1.24 + [0, 0.09, -0.1, 0.05, 0][i], 0.056, 0.09, 0.026, 0.012);
-    SP(0x9fe3cf, 0.42, 0.14, 0.1, 0.13, 0.1, 0.13);
-    B(DARK, 0.3, 0.5, 0.228, 0.012, 0.7, 0.012, 0);
-  });
+  const eegCart = it('eegCart', 0.5, 1.5, () => furnished(care[3], 0x5b7574));
   const chairBank = it('chairBank', 1.1, 0.9, (r) => {
     const c = pick(r, [0x74c0fc, 0x39c5bb, 0xffa94d]);
     B(STEEL, 0, 0.36, 0, 1.7, 0.06, 0.1, 0);

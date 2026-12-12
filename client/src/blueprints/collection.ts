@@ -48,6 +48,8 @@ import { shoots, vessels } from './gardens';
 import { placards, wayplates, hospitalRooms } from './hangings';
 import { fittings, plumbing } from './maintenance';
 import { handrails, curtains, bedside, portable } from './bays';
+import { care } from './rounds';
+import { boards } from './pavement';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -100,6 +102,17 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...boards.map((bp, i) => view(bp, 0x8b7748, i ? 1.216 : 0.881, i ? 0.456 : 0.307, 0.312, 0.15)),
+  ...care.map((bp, i) =>
+    view(
+      bp,
+      [0x99352b, 0x748079, 0x747572, 0x387377, 0x567d7c, 0x446960][i] ?? 0x62796c,
+      1.953,
+      0.721,
+      0.431,
+      0.175,
+    ),
+  ),
   view(portable, 0x719490, 2.194, 0.938, 0.292, 0.063),
   ...bedside.map((bp) => view(bp, 0x497773, 4.112, 1.186, 0.377, 0.057)),
   ...handrails.map((bp) => view(bp, 0xabba9b, 2.318, 0.124, 0.243, 0.21)),
