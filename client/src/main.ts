@@ -1,6 +1,7 @@
 // Chibi Outbreak client: rendering, local player simulation, and reconciling
 // the server's authoritative zombies / health with what you see.
 import * as pc from 'playcanvas';
+import { peerStrike, strike } from './realism/strike';
 import { installLens } from './realism/lens';
 import {
   TILE,
@@ -977,7 +978,7 @@ function swing(wi: number): void {
   const swingDir = { x: fxd, y: 0, z: fzd };
   let unlitSheep = near.length > 0;
   for (const { z } of near) {
-    z.chibi.punch = 1;
+    strike(z, swingDir, false, 1, time);
     const p = { x: z.x, y: z.y + 0.9 * ZTYPES[z.type].scale, z: z.z };
     if (z.type === ZT.SHEEP && !sheepLit(z.aux)) {
       fx.hard(p, swingDir, 0.67);
@@ -1217,7 +1218,7 @@ function fire(): void {
           if (hit.head) e[2]++;
           else e[1]++;
           hits.set(zd.id, e);
-          zd.chibi.punch = 0.5;
+          strike(zd, _d, hit.head, 0.5, time);
           break;
         }
         // A boss weak spot (shared/bosses.ts BPART) gets its own entry: [id, hits, 0, part], keyed apart from the body's.
@@ -1232,7 +1233,7 @@ function fire(): void {
           if (bonus && !unlitSheep) anyHead = true;
         } else e[1]++;
         hits.set(key, e);
-        hit.zed.chibi.punch = unlitSheep ? 0.45 : 1;
+        strike(zd, _d, hit.head, unlitSheep ? 0.45 : 1, time);
         bossView.localHit(hit.zed, hit.part, p);
         if (isPillow(hit.zed.type)) sfx.at(hit.zed.y).feathers(p.x, p.z); // sound: a feather puff on impact (throttled in audio.ts; the server BFX.FEATHERS skips your own bullet hits)
         if (unlitSheep) {
@@ -2188,6 +2189,7 @@ function onEvent(ev: GameEvent): void {
         _muz.y = m.y + (m.st === PSTATE.DOWN ? 0.3 : 0.78);
         _muz.z = m.z - Math.cos(m.ry) * 0.5;
       }
+      if (w && !w.blast) peerStrike(fx, zeds, w, _muz, _end, ev[6], time);
       if (w?.melee) {
         // A swing: no tracer, just the pose and the whoosh.
         remotes.swung(m, ev[2]);

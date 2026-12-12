@@ -20,7 +20,7 @@ export async function encounter(
     const sample = await act(`const cam=g.camera.getPosition();
       return {eye:[cam.x,cam.y,cam.z],pitch:m.pitch,yaw:m.yaw,weapon:m.weapon,mag:m.mag[m.weapon],step:g.state().step,
          population:g.zeds.size,horde:g.horde,effects:e.stats?.(),players:g.mates.size,
-         infected:[...g.zeds.values()].slice(0,4).map(z=>[z.x,z.y,z.z,z.hp,z.hit])}`);
+         infected:[...g.zeds.values()].slice(0,4).map(z=>[z.x,z.y,z.z,z.st,z.chibi.punch])}`);
     await capture(id, sample);
   };
   await act(`
@@ -59,6 +59,17 @@ export async function encounter(
     await mark('down-24', 19);
     await mark('down-64', 40);
     await act('await t.clear("zombies");await stepBy(30)');
+  }
+  if (has('react')) {
+    await act(`await t.tp('29,29');await t.clear('zombies');g.give(0);
+     await stepBy(32);await t.spawn('walker','29,24.7',{frozen:true});
+     await stepBy(27);Object.assign(m,{yaw:0,pitch:-.141});`);
+    await mark('brace', 4);
+    await act('g.fire()');
+    for (const [i, n] of [1, 4, 4, 7, 12].entries()) await mark('flinch-' + i, n);
+    await act('m.pitch=-.148;g.fire()');
+    for (const [i, n] of [4, 5, 6, 5, 5, 5, 6, 6, 7, 14, 46].entries()) await mark('fall-' + i, n);
+    await act(`await t.clear('zombies');g.give(3);await stepBy(22);`);
   }
   if (has('wall')) {
     await act(

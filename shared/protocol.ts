@@ -32,6 +32,44 @@ export type ZombieSnap = [number, number, number, number, number, number, number
 // changed since it was last sent, or it is far from everyone and skipped this snapshot, see SNAP_FAR). A survivor
 // who joins gets every zombie in full on their first snapshot. ZombieTable turns the wire list back into full ones.
 export type ZombieWire = ZombieSnap | [id: number];
+// Optional cosmetic tail, generated at the same point as the server's damage
+// callbacks. A miss remains six numbers/strings. One small integer per victim
+// encodes id, BPART (three bits), armour and high contact. No new claims.
+export type ShotEvent = [
+  'shot',
+  pid: number,
+  weapon: number,
+  ex: number,
+  ey: number,
+  ez: number,
+  contacts?: number[],
+];
+export function recordContact(
+  ev: ShotEvent | null,
+  id: number,
+  head: boolean,
+  hard: boolean,
+  part = 0,
+) {
+  if (!ev) return;
+  const code = id * 32 + (part & 7) * 4 + (hard ? 2 : 0) + (head ? 1 : 0);
+  const list = (ev[6] ??= []);
+  for (let i = 0; i < list.length; i++) {
+    if (Math.floor(list[i] / 32) !== id) continue;
+    // Only one response if a spread covered both a weak spot and the body.
+    if (hard || part || (head && !(list[i] & 30))) list[i] = code;
+    return;
+  }
+  list.push(code);
+}
+export function readContact(code: number) {
+  return {
+    id: Math.floor(code / 32),
+    head: !!(code & 1),
+    hard: !!(code & 2),
+    part: (code >> 2) & 7,
+  };
+}
 // Every event position below carries a trailing y (metres, the floor height there) so effects and
 // sounds land on the right storey.
 
@@ -44,7 +82,7 @@ export type GameEvent =
   | ['msg', text: string]
   // `pid` used medical item `med` (index into MEDS).
   | ['heal', pid: number, med: number]
-  | ['shot', pid: number, weapon: number, ex: number, ey: number, ez: number]
+  | ShotEvent
   | ['shove', pid: number]
   | ['pk', pickupId: number]
   // `pid` picked up `pickupId`. Ammo piles send only this (no 'pk'): a pile is spent for that survivor alone.

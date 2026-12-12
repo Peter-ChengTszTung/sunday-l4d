@@ -116,6 +116,7 @@ export interface Zed {
   id: number;
   type: number;
   chibi: Chibi;
+  impulse?: { x: number; z: number; time: number; force: number };
   x: number;
   y: number;
   z: number;

@@ -567,3 +567,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Captured `fx3` (all 18 views). The initial hit smoke hid the victim, flecks were too large, and the flash still looked like an asterisk. Reduced these, generated a turbulent flash, and inspected `fx4` (hit and wall). The wall retains a ragged crater under the torch. Reactions still have the old arm fling and instantaneous disappearance. Typecheck and effect regressions passed.
 - Contact effects are client-side. At this point peers see the same travel and muzzle cues but lack an authoritative list of victims in the shot event.
 
+
+## 13:08 UTC · Phase 6 · accepted contacts and directional flinch
+
+- Kept all existing hit testing and authority. Extended the optional end of `shot` with one packed integer per distinct accepted zombie. A miss keeps its previous length. The server adds the information at the damage call sites after normal, armour, piercing and swing checks. Shot remains before death, with no extra messages per tick, new client claims or sandbox commands. Old clients still read their original tuple indices. Peers reconstruct impacts from current body poses, with a fallback for interpolated weak spots. Multiple pellets on one victim group into one peer reaction.
+- Gave the body, neck, eyes and hands a damped impulse in the target's frame. Inspected the `react0` sequence showing one survivable hit and one lethal shot. Still needs a weight-bearing collapse and treatment of corpses.
+- `check:contacts` used a real local server Room with two fake socket receivers. Confirmed the optional payload and rejection checks including the shot clock's intended jitter tolerance. `check:rig`, `check:horde`, typecheck passed. Live browser pair verification pending.
+

@@ -144,6 +144,20 @@ export class Movement {
   private angles = 0;
   private aim = 0;
   private decay = 0;
+  private hitAge = 1;
+  private forceX = 0;
+  private forceZ = 0;
+  private high = 0;
+  private impulse = 0;
+  /** A short, damped impulse, then a smaller recoil in the opposite
+   * direction. The torso receives force first, then neck and loose hands. */
+  impact(x: number, z: number, head: boolean) {
+    const retain = max(0, this.impulse) * 0.21;
+    this.forceX = clamp(x + this.forceX * retain, -1.17, 1.17);
+    this.forceZ = clamp(z + this.forceZ * retain, -1.17, 1.17);
+    this.high = head ? 1 : 0;
+    this.hitAge = 0;
+  }
 
   constructor(
     look: ChibiLook,
@@ -154,6 +168,8 @@ export class Movement {
     while (joints.length < BONES) joints.push(new GraphNode());
   }
   reset() {
+    this.hitAge = 1;
+    this.impulse = this.forceX = this.forceZ = this.high = 0;
     this.weight =
       this.travelX =
       this.travelZ =
@@ -207,6 +223,9 @@ export class Movement {
       this.state = pose;
     }
     this.timer += dt;
+    this.hitAge = min(1, this.hitAge + dt);
+    this.impulse =
+      this.hitAge >= 0.61 ? 0 : 1.904 * exp(-10.79 * this.hitAge) * sin(21.71 * this.hitAge);
     this.phase = t;
     this.aim = aim;
     const k = 1 - exp(-dt * 14);
@@ -300,15 +319,21 @@ export class Movement {
     const dive = pose === 'leap';
     const lunge = z === 'leaper' && !dive;
     const bow = clamp(p.lean, -0.63, 1.27);
-    const stoop = (ill ? 0.179 : 0.061) + 0.66 * bow + 0.091 * crouch - 0.086 * hit;
+    const force = this.dying ? 0 : this.impulse * (1 - 0.42 * this.high);
+    const dx = this.forceX * force,
+      dz = this.forceZ * force;
+    const stoop = (ill ? 0.179 : 0.061) + 0.66 * bow + 0.091 * crouch - 0.042 * hit - 0.169 * dz;
     const angle = stoop * ground * (this.dying ? 0.14 : 1);
     const twist =
-      p.twist * 0.79 -
+      p.twist * 0.79 +
+      dx * 0.141 +
+      0.103 * dz * (this.person.seed % 2 ? 1 : -1) -
       0.107 * swing * gait +
       (ill || this.handles
         ? 0
         : (this.gear && !this.vertical && this.gear.support > 0 ? -0.248 : -0.094) * this.grip);
-    const roll = (p.bodyZ * 0.73 + p.rootZ * 0.21 + sway * 1.09 + 0.019 * cos(t * 1.18)) * ground;
+    const roll =
+      (p.bodyZ * 0.73 - dx * 0.176 + p.rootZ * 0.21 + sway * 1.09 + 0.019 * cos(t * 1.18)) * ground;
     const stepBounce = (-0.034 * energy - 0.022 * cos(2 * stride + 1.04)) * gait;
     const low = clamp((1 - p.squash) * 0.58, -0.036, 0.129);
     const drop = ill ? 0.028 : 0.016;
@@ -323,7 +348,7 @@ export class Movement {
     const leanBack = clamp(0.26 * angle, -0.052, 0.089);
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     if (sit) zhip = 0.073;
-    hip.set(sway, root, zhip);
+    hip.set(sway + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
     pelvis.setLocalPosition(hip);
     const yaw = -twist * 0.22 + 0.14 * swing * gait;
     turn(pelvis, -angle * 0.21, yaw, -sway * 1.4);
@@ -340,13 +365,22 @@ export class Movement {
     like(neck, spine, angle * 0.38 + p.headX * 0.31, p.headY * 0.28, p.headZ * 0.28);
     at(head, neck, 0, PIVOT - NECK, -0.017 - (ill ? 0.022 : 0.009) * ground);
     const scan = sin(t * 0.83 + 0.67) * sin(t * 0.39) * (0.097 - 0.088 * this.grip);
-    const flinch = hit * 0.25;
+    const lag = max(0, this.hitAge - 0.029);
+    const whip =
+      this.dying || lag > 0.54
+        ? 0
+        : 1.92 * exp(-10.31 * lag) * sin(26.3 * lag) * (0.182 + 0.219 * this.high);
+    const flinch = hit * 0.063 + whip * this.forceZ;
     const pitch = clamp(p.headX * 0.77 - 0.17 * angle + flinch + breath * 2, -0.76, 0.94);
     turn(
       head,
       pitch,
-      p.headY * 0.85 + twist * 0.26 + scan,
-      p.headZ * 0.75 + roll * 0.48 + 0.033 * sin(t * 1.67) - hit * 0.22,
+      p.headY * 0.85 + twist * 0.26 + scan - this.forceX * whip * 0.84,
+      p.headZ * 0.75 +
+        roll * 0.48 +
+        0.033 * sin(t * 1.67) -
+        hit * 0.046 -
+        this.forceX * whip * 0.739,
     );
     const scale = this.frame.head;
     head.setLocalScale(scale, scale, scale);
@@ -355,7 +389,7 @@ export class Movement {
     const lid = n[B.lid],
       jaw = n[B.jaw];
     like(lid, head, 0, 0, 0);
-    const shut = this.closed * 0.979;
+    const shut = max(this.closed, 0.88 * max(0, this.impulse)) * 0.979;
     at(lid, head, 0, 0.0555 * shut, 0);
     lid.setLocalScale(scale, scale * (1 - shut), scale);
     const gape = this.dying
@@ -576,6 +610,13 @@ export class Movement {
       if (!target) contact.copy(n[B.spine].getLocalRotation());
       contact.slerp(local.copy(contact), quatXYZ(-0.472, -0.229, PI - 0.34, q), reach);
       target = true;
+    }
+    if (this.impulse && person.infected && !this.dying) {
+      const lag = this.impulse - 0.54 * sin(23 * this.hitAge) * exp(-6 * this.hitAge);
+      end.x -= this.forceX * lag * 0.15;
+      end.y += lag * 0.061;
+      end.z -= this.forceZ * lag * 0.21;
+      wrist += 0.23 * lag;
     }
     if (this.dying) {
       end.x += s * 0.12;
