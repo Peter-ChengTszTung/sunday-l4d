@@ -82,7 +82,16 @@ export async function liveRide(
     assert.equal(result.summary.clips, 0);
   }
   await shot('hold');
-  await both((v) => v.until(`g.state().step>${i}`, 'doors release', s.hold! * 1000 + 10000));
+  // Keep each CDP wait under its transport deadline, even on longer holds.
+  if (s.hold >= 105) {
+    await both((v) =>
+      v.until('g.state().holdout<=75', 'last 75 seconds', (s.hold! - 75) * 1000 + 8000),
+    );
+    await shot('midway');
+  }
+  await both((v) =>
+    v.until(`g.state().step>${i}`, 'doors release', Math.min(s.hold!, 105) * 1000 + 10000),
+  );
   await shot('done');
   const data = await both((v) =>
     v.call<{

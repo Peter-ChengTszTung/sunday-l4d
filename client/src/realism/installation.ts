@@ -1,3 +1,4 @@
+import { venues } from './venues';
 import { fitTheatres } from '../dressing/auditorium';
 import { auditorium } from './picturehouse';
 // A visual plan of the electrical fixtures. It never mutates authored
@@ -29,6 +30,7 @@ export function electrics(
 ) {
   const { def, S, floorOf, isWall, W, H } = ctx;
   const lights: Luminaire[] = [];
+  const sites = venues(def);
   const atria = def.decos.filter((a) => a.kind === 'atrium');
   // Keep long fixtures parallel in one room. Reject suspended fixtures
   // under low roofs, where even the flex needs a shorter mounting.
@@ -168,9 +170,18 @@ export function electrics(
       );
       const house = auditorium(def.id, lv, tx, tz);
       const warm = house || kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
-      const lamp = h < 3.68 ? 'recess' : warm ? 'dome' : 'shop';
+      const site = kind === F.SAFE ? sites.get(at(tx, tz, lv)) : undefined;
+      const lamp = h < 3.68 ? 'recess' : (site?.lamp ?? (warm ? 'dome' : 'shop'));
       const yaw = a?.style === 'laundry' || floorOf(tx - 1, tz, lv) === kind ? 0 : PI / 2;
-      overhead(p.x, p.z, lv, h, lamp, house ? 0.394 : kind === F.SAFE ? 0.782 : 0.936, yaw);
+      overhead(
+        p.x,
+        p.z,
+        lv,
+        h,
+        lamp,
+        site?.power ?? (house ? 0.394 : kind === F.SAFE ? 0.782 : 0.936),
+        yaw,
+      );
     } else {
       const roof = atria.find(
         (a) =>
@@ -217,9 +228,21 @@ export function electrics(
         const solidX = isWall(x - 1, z, lv) || isWall(x + 1, z, lv);
         const solidZ = isWall(x, z - 1, lv) || isWall(x, z + 1, lv);
         if (solidX && solidZ) continue;
-        const failed = r < (safe ? 0.22 : 0.16);
-        const key = failed ? 'dead' : f === F.WOOD ? 'dome' : r < 0.28 ? 'fault' : 'shop';
-        overhead(wx, wz, lv, h, key, safe ? 0.38 : 0.285, solidX ? PI * 0.5 : 0);
+        const site = safe ? sites.get(at(x, z, lv)) : undefined;
+        if (site && (r < 0.119 || r > 0.851)) continue;
+        const failed = r < (safe ? 0.29 : 0.16);
+        const key = failed
+          ? 'dead'
+          : (site?.lamp ?? (f === F.WOOD ? 'dome' : r < 0.28 ? 'fault' : 'shop'));
+        overhead(
+          wx,
+          wz,
+          lv,
+          h,
+          key,
+          site ? site.power * 0.47 : safe ? 0.38 : 0.285,
+          solidX ? PI * 0.5 : 0,
+        );
       }
     }
   }

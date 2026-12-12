@@ -40,6 +40,7 @@
     "check:rig": "tsx scripts/check-rig.ts",
     "check:controls": "tsx scripts/check-controls.ts",
     "check:aquarium": "tsx scripts/check-aquarium.ts",
+    "check:venues": "tsx scripts/check-venues.ts",
     "check:lights": "tsx scripts/check-lights.ts",
     "check:vegetation": "tsx scripts/check-vegetation.ts",
     "check:models": "tsx scripts/check-models.ts",

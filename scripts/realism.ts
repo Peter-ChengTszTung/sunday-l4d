@@ -335,6 +335,8 @@ try {
             return { id: key(id), ch, pose };
           })
       : [];
+    const selection = new Set(opt('select')?.split(',').filter(Boolean));
+    const filterById = selection.size > 0;
     const chapters = views.length
       ? [...new Set(views.map((v) => v.ch))]
       : numbers('chapters', CHAPTERS.map((c) => c.index).join(','));
@@ -344,6 +346,7 @@ try {
       'window.__level',
     );
     for (const ch of chapters) {
+      if (filterById && ![...selection].some((k) => k.startsWith(CHAPTERS[ch].id + '-'))) continue;
       if (ch !== chapters[0]) await page.eval('__level.load(' + ch + ')');
       await page.eval(
         '__level.set({ui:false,markers:false,torch:' + args.includes('--torch') + '})',
@@ -400,7 +403,7 @@ try {
       const all = await page.eval<{ index: number; name: string }[]>('__level.shots()');
       const indices = numbers('shots', all.map((s) => s.index).join(','));
       for (const i of indices) {
-        if (!all[i]) continue;
+        if (!all[i] || (filterById && !selection.delete(CHAPTERS[ch].id + '-' + i))) continue;
         await page.eval(`__level.shot(${i},${args.includes('--high')})`);
         if (opt('pose')) await page.eval(`__level.goto(...${JSON.stringify(numbers('pose', ''))})`);
         const pose = await page.eval(
@@ -409,6 +412,7 @@ try {
         await capture(CHAPTERS[ch]?.id + '-' + i, pose);
       }
     }
+    if (selection.size) throw Error('Unknown shots ' + [...selection].join(', '));
   }
 } finally {
   await page.close();

@@ -1,3 +1,4 @@
+import { venues } from './realism/venues';
 // The ground: one painted texture per chunk (paving, grout, baked contact
 // shadows, puddles, litter, floor signage), plus the geometry that sits on it:
 // curbs, lane dashes, sunken animated water and its banks.
@@ -140,6 +141,7 @@ export function buildGround(
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
+  const schemes = venues(def);
   const sideDoor = closedStoreys(ctx).door;
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
   // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
@@ -225,13 +227,16 @@ export function buildGround(
         const r = hash2(x, z),
           px = x * PX,
           pz = z * PX,
-          base = ch6bPier
-            ? rgb(0x8f7a6e)
-            : ch6bPavWell
-              ? rgb(0xd4c2d8)
-              : st.floor !== undefined
-                ? rgb(st.floor)
-                : floorBase(f);
+          site = f === F.SAFE ? schemes.get(o + z * W + x) : undefined,
+          base = site
+            ? rgb(site.floor)
+            : ch6bPier
+              ? rgb(0x8f7a6e)
+              : ch6bPavWell
+                ? rgb(0xd4c2d8)
+                : st.floor !== undefined
+                  ? rgb(st.floor)
+                  : floorBase(f);
         // (An area of bare concrete with a painted floor is poured, not lino: a garage deck gets slab joints.)
         if (st.floor !== undefined && st.ceil === 'concrete' && f === F.INTERIOR) f = F.CONCRETE;
         const flatTone = f === F.ASPHALT || f === F.GRASS || f === F.DIRT || f === F.WATER;

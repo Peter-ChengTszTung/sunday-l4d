@@ -1,3 +1,4 @@
+import { mosaic, diamond, terrazzo, type Venue } from './realism/venues';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, PROP_TOP, type Prop, type Vec2 } from '../../shared/level';
 import { saltLine } from './realism/foreshore';
@@ -16,6 +17,7 @@ export function surfaceAtlas(
   sun: readonly [number, number, number],
   rain: boolean,
   spills: readonly [number, number, number][] = [],
+  rooms?: ReadonlyMap<number, Venue>,
 ) {
   const { WH, levels, look, wall, top } = stack;
   const width = w * cells * levels;
@@ -25,6 +27,9 @@ export function surfaceAtlas(
   const gloss = new Uint8Array(16);
   gloss[F.TILES] = 218;
   gloss[F.SAFE] = 184;
+  gloss[mosaic] = 191;
+  gloss[terrazzo] = 208;
+  gloss[diamond] = 121;
   gloss[F.INTERIOR] = 123;
   gloss[F.WOOD] = 106;
   gloss[F.ASPHALT] = rain ? 248 : 30;
@@ -73,7 +78,7 @@ export function surfaceAtlas(
           }
           continue;
         }
-        const polish = gloss[look[n]];
+        const polish = gloss[look[n] === F.SAFE ? (rooms?.get(n)?.kind ?? F.SAFE) : look[n]];
         if (!polish) continue;
         for (let j = 0; j < cells; j++) {
           let o = 2 * ((z * cells + j) * width + (lv * w + x) * cells) + 1;

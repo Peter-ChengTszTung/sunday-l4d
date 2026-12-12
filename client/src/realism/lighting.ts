@@ -1,3 +1,4 @@
+import { venueFloor, venueCeiling } from './venue-surfaces';
 import { sources, localRadiance } from './ignition';
 import { M } from './forge';
 import { pile, carpet } from './picturehouse';
@@ -172,7 +173,8 @@ const wear = /* glsl */ `
         float polish=finish.g*(1.0-wet);
         if(kind==${carpet}.){
 ${pile}
-        }else if(tile+paving+wood>.5){
+        }
+        ${venueFloor}else if(tile+paving+wood>.5){
           vec2 scale=kind==2.?vec2(1.44,3.16):kind==7.?vec2(.417):kind==4.?vec2(1.667):kind==5.||kind==8.?vec2(4.):wood>.5?vec2(.49,6.):vec2(3.125);
           vec2 grid=plane*scale;
           if(wood+paving>.5 && kind!=7.)grid.x+=mod(floor(grid.y),2.)*.5;
@@ -190,7 +192,7 @@ ${pile}
           base*=1.+(bond-.5)*(.119+.18*wood)*fade.x*fade.y;
           if(kind==8.||kind==5.){
             float check=mod(floor(grid.x)+floor(grid.y),2.);
-            base=mix(base,vec3(.53,.54,.477),kind==5.?.46:.17);
+            base=mix(base,vec3(.53,.54,.477),kind==5.?.19:.112);
             base*=1.-check*(kind==5.?.057:.18)*min(fade.x,fade.y);
             ${tiles}
           }
@@ -241,7 +243,9 @@ ${pile}
         ${topsoil}
       }else if(uCeil>.5){
         base=desat(base,.55);
+        ${venueCeiling}{
         ${ceiling}
+        }
         if(kind==${carpet}.)base*=vec3(.37,.364,.399);
       }else{
         float panel=float(tag==1.||tag==2.||tag==3.);

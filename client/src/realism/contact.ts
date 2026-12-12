@@ -1,3 +1,4 @@
+import { venueAt } from './venues';
 // Post-hit cosmetic projection. Never used for targeting, damage, quest
 // triggers or collision. The hit claim still ends at Level.ray's interval.
 import * as pc from 'playcanvas';
@@ -55,6 +56,7 @@ add(
   M.tape,
   M.wrap,
 );
+add('glass', M.shuttle, M.tram, M.headlight);
 add('tile', M.ceramic);
 add('stone', M.stone, M.rock, M.ballast, M.carriageway);
 add('water', M.surface);
@@ -232,14 +234,26 @@ export class Probe {
       this.found = true;
     }
   }
-  result(lv: Pick<Level, 'floorAt'>): Contact | null {
+  result(lv: Pick<Level, 'floorAt'> & Partial<Pick<Level, 'def'>>): Contact | null {
     if (!this.found) return null;
     const { x: nx, y: ny, z: nz } = this.normal,
       { o, d, best, finish, colour, radius } = this;
     const x = o.x + best * d.x,
       y = o.y + best * d.y,
       z = o.z + best * d.z;
-    const material = finishes.get(finish) ?? (ny > 0.72 ? flooring(lv.floorAt(x, y, z)) : 'stone');
+    const floor = ny > 0.72 ? lv.floorAt(x, y, z) : F.NONE;
+    const foot = floor === F.SAFE && lv.def ? venueAt(lv.def, x, y, z)?.foot : undefined;
+    const material =
+      finishes.get(finish) ??
+      (foot === 'wood'
+        ? 'timber'
+        : foot === 'steel'
+          ? 'metal'
+          : foot === 'mat'
+            ? 'cloth'
+            : foot === 'concrete'
+              ? 'stone'
+              : flooring(floor));
     return { x, y, z, nx, ny, nz, material, colour, finish, radius };
   }
 }

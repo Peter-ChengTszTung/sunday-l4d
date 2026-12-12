@@ -1,3 +1,4 @@
+import { venues } from './realism/venues';
 // Architecture: wall faces (interior trim, exterior shopfronts, windows,
 // cornices), door frames at floor changes, and ceilings. Built per chunk as
 // merged solids, fronts with virtual interiors, and a ceiling mesh.
@@ -397,7 +398,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
     }
   }
   const interiorPalette = theme.buildings.map((c) => mix3(rgb(c), rgb(0xa9bccb), 0.55));
-  // Safe rooms take the terracottas in turn, so no two of a chapter's first six are the same shade.
+  // Unlisted and test areas keep the original emergency paint palette.
+  const schemes = venues(def);
   const safeNo = new Map<number, number>();
   for (let i = 0; i < N; i++) if (room[i] === i && look[i] === F.SAFE) safeNo.set(i, safeNo.size);
   /** Wall colour of the room node `n` is in: its named area's, or one of its floor type's by room. */
@@ -813,6 +815,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
               const rn = Math.round(yb / STOREY) * WH + (z + dz) * W + x + dx,
                 st = AREA_STYLES[area[rn]];
               const safe = nf === F.SAFE,
+                site = safe ? schemes.get(rn) : undefined,
                 raw = roomColor(rn);
               const tile =
                 safe ||
@@ -820,26 +823,36 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                 st.name === 'laundry' ||
                 st.name === 'diner' ||
                 st.name === 'fish market';
-              const industrial = !!(st.hazard || st.ceil === 'concrete' || st.ceil === 'dark');
-              const c = mix3(
-                raw,
-                rgb(industrial ? 0x928d82 : safe ? 0xcfccbb : 0xbab8aa),
-                industrial ? 0.48 : 0.63,
-              );
-              const lower =
-                st.wallLo !== undefined
+              const industrial = site
+                ? site.roof === 'concrete' || site.roof === 'dark'
+                : !!(st.hazard || st.ceil === 'concrete' || st.ceil === 'dark');
+              const c = site
+                ? rgb(site.paint)
+                : mix3(
+                    raw,
+                    rgb(industrial ? 0x928d82 : safe ? 0xcfccbb : 0xbab8aa),
+                    industrial ? 0.48 : 0.63,
+                  );
+              const lower = site
+                ? rgb(site.dado)
+                : st.wallLo !== undefined
                   ? mix3(rgb(st.wallLo), rgb(0x565c55), 0.47)
                   : safe
                     ? rgb(0x516664)
                     : mul(c, 0.67);
-              const trim = st.hazard
-                ? rgb(0xac8940)
-                : st.rail
-                  ? mix3(rgb(st.rail), rgb(0x41463e), 0.62)
-                  : mul(lower, 0.68);
-              const hd = Math.min(1.04, h - 0.12);
+              const trim = site
+                ? rgb(site.trim)
+                : st.hazard
+                  ? rgb(0xac8940)
+                  : st.rail
+                    ? mix3(rgb(st.rail), rgb(0x41463e), 0.62)
+                    : mul(lower, 0.68);
+              const hd = Math.min(
+                site?.band === 8 ? 1.346 : site?.band === 3 ? 0.858 : 1.04,
+                h - 0.12,
+              );
               const ht = Math.min(h, hd + 0.082);
-              const panel = tile ? 7 : nf === F.WOOD ? 8 : industrial ? 3 : 1;
+              const panel = site ? site.band : tile ? 7 : nf === F.WOOD ? 8 : industrial ? 3 : 1;
               const r = hash2(x * 91 + di * 113 + Math.round(yb), z * 41 + 67);
               const q = hash2(x * 11 + di * 41, z * 67 + 23);
               // Layered skirting, glazed dado or T&G boards, impact rail.
@@ -855,7 +868,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                     ...P(u + 0.074, ht, 0.032),
                     ...P(u + 0.234, ht, 0.032),
                   ]);
-              if (h > ht) rect(c, -1, 1, ht, h, 0, mul(c, 0.78), industrial ? 3 : 1);
+              if (h > ht)
+                rect(c, -1, 1, ht, h, 0, mul(c, 0.78), site?.lining ?? (industrial ? 3 : 1));
               if (plain || h < 2.4) continue;
               if (st.strip !== undefined && h > 3.43)
                 rect(mix3(rgb(st.strip), c, 0.34), -1, 1, 2.37, 2.49, 0.012);
@@ -1513,10 +1527,12 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
         // Which ceiling: the named area's (a garage's bare concrete, a plant's dark deck), timber over a wooden floor,
         // else the suspended tile one in its room's tint. A side door's tile keeps the plain one, real or look-alike.
         const st = AREA_STYLES[sideDoor ? 0 : area[nd]],
-          kindOf: CeilKind = st.ceil ?? (f === F.WOOD && !sideDoor ? 'timber' : 'tile'),
+          site = !sideDoor && f === F.SAFE ? schemes.get(nd) : undefined,
+          kindOf: CeilKind =
+            site?.roof ?? st.ceil ?? (f === F.WOOD && !sideDoor ? 'timber' : 'tile'),
           cl = CEILING[kindOf];
         const c = mix3(
-          rgb(st.ceilColor ?? cl.color ?? CEIL_TINT[f] ?? 0xbcb8d4),
+          rgb(site?.ceiling ?? st.ceilColor ?? cl.color ?? CEIL_TINT[f] ?? 0xbcb8d4),
           rgb(theme.fog),
           kindOf === 'tile' && f === F.INTERIOR ? 0.12 : cl.fog,
         );
@@ -1542,6 +1558,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
         for (let i = 0; i < 4; i++) {
           ceil.nor.push(0, -1, 0);
           ceil.col.push(c[0], c[1], c[2]);
+          (ceil.finish ??= []).push(cl.cell === 3 ? 5 : cl.cell);
         }
         ceil.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
         // Structural beams (`CEILING`); the tile ceiling keeps a concrete one every 4 tiles in plain interiors. Up to
