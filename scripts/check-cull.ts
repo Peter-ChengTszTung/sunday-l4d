@@ -32,6 +32,7 @@ const gfx = classic ? await import('../client/src/classic/gfx') : await import('
 const city = 'cityMat' in gfx ? gfx.cityMat : undefined;
 const only = Number(argv[0] ?? -1),
   EYES = Number(argv[1] ?? 150);
+if (!classic && only < 0) await (await import('./check-visibility-pack')).checkPacking();
 if (
   argv.length > 2 ||
   !Number.isInteger(only) ||

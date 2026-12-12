@@ -54,6 +54,7 @@ import { device, meshEntity } from './gfx';
 import { type Storeys, SLAB_T } from './worldkit';
 import { PVS } from './pvs';
 import { wallCaps, ceilingUnder, indoorAtriumMap, enclosedStairCapMap } from './areas';
+import { unpackVisibility } from './realism/visibility-pack';
 
 const T = TILE;
 /** Tiles per side of a part, and of one of the boxes a part's triangles are sorted into (the boxes are what is tested). */
@@ -1339,10 +1340,15 @@ export function buildCull(
   function adopt(text: string | undefined): void {
     let why = 'none baked';
     if (text) {
-      const [ha, hb] = hashOf(),
-        bin = atob(text),
-        d = new Uint8Array(bin.length);
-      for (let i = 0; i < d.length; i++) d[i] = bin.charCodeAt(i);
+      const [ha, hb] = hashOf();
+      let d;
+      try {
+        d = unpackVisibility(text);
+      } catch {
+        console.warn('Invalid visibility data for ' + def.id);
+        adopt(undefined);
+        return;
+      }
       const head = new DataView(d.buffer);
       if (
         d.length >= HEAD &&
