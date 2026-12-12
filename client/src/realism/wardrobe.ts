@@ -54,6 +54,7 @@ import {
   type Ellipse,
   trousers,
 } from './garments';
+import { distinctive, infectedVest, infectionMap } from './infection';
 import { sleeves } from './hands';
 import { Skull } from './portrait';
 import { groom } from './groom';
@@ -193,7 +194,7 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
   const uniform = z === 'hardhat';
   const open = !p.infected || z === 'charger';
   const c = fabricColour(p);
-  const n = near ? 42 : 28;
+  const n = near ? (z === 'brute' || z === 'puffer' ? 63 : 42) : 28;
   const waist = 0.131 * b.bulk,
     chest = 0.145 * p.muscle + (heavy ? 0.04 : 0);
   const rows: Section[] = [
@@ -219,6 +220,21 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
   ];
   const skin = p.infected ? M.infected : M.skin;
   const print = (a: number, y: number, w: number): Paint => {
+    if (z === 'puffer' || z === 'brute') {
+      const patch = infectionMap(a, y);
+      const green = z === 'puffer';
+      const c = green
+        ? mixPaint(0x536332, 0x6a562a, patch)
+        : mixPaint(p.skin, 0x783831, 0.232 + 0.54 * patch);
+      const vein = gauss(sin(13 * a + sin(y * 43) * 0.977) * 5.6) * ease((patch - 0.126) * 3);
+      return [
+        tint(
+          mixPaint(c, green ? 0x372a1b : 0x441b1b, vein * 0.62),
+          0.821 + w * 9 + patch * 0.222 + 0.074 * sin(y * 32 + a * 9),
+        ),
+        M.infected,
+      ];
+    }
     if (naked) {
       const shade = 0.813 + 0.14 * abs(sin(a * 4.1 + y * 8.2)) - 0.106 * gauss((y - 0.285) / 0.012);
       return [
@@ -231,6 +247,11 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       z === 'raincoat' ? M.hide : z === 'alarm' || z === 'piggyback' ? M.cloth : M.weave;
     let colour = fabric(p, c, a, y, w, pits + 0.16 * gauss((y - 0.102) * 43), fabricId);
     if (open && abs(a) < 0.34 * ease((y - 0.316) * 8)) colour = weave(0x2c302f);
+    if (z === 'underbed' || z === 'piggyback') {
+      const pin = cos(a * 24 + y * 3);
+      const col = z === 'underbed' ? 0x7b8195 : p.shirt;
+      return weave(tint(col, (pin > 0.58 ? 1.03 : 0.731) + 0.09 * cos(y * 21) - pits));
+    }
     if (gown && z === 'alarm' && Math.cos(a * 24) > 0.5) colour = canvas(0x837e6e);
     return colour;
   };
@@ -243,6 +264,11 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     return (naked ? 0.32 : 1) * folds * fold(a, y, 94 + 2 * sin(a * 3.5), (0.257 * p.seed) % 5);
   };
   const at = tailor(f, rows, near, n, print, wrinkle, 99, (q, a, y) => {
+    if (z === 'puffer' || z === 'brute') {
+      const d = infectionMap(a, y) * (z === 'puffer' ? 0.068 : 0.023);
+      q[0] += sin(a) * d;
+      q[2] -= cos(a) * d;
+    }
     const fr = max(0, cos(a));
     const chestLine = gauss((y - 0.331) / 0.052);
     const bulk = (heavy ? 0.087 : bulky ? 0.04 : 0) * gauss((y - (heavy ? 0.2 : 0.307)) / 0.146);
@@ -375,6 +401,7 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     }
     if (!p.infected) harness(f, p, b, at, near);
   }
+  if (p.infected) infectedVest(f, p, near, at);
   const weight: Weights = (x, y, z) => {
     if (y < 0.229) return [B.pelvis, 1 - ease((y - 0.105) / 0.124), 0, 0, 0];
     if (y > 0.336 && abs(x) > b.shoulder * 0.57)
@@ -569,5 +596,6 @@ export function citizen(look: ChibiLook, near = true): Segment[] {
     ...sleeves(p, b, near),
   ];
   if (!p.infected) parts.push(backpack(p, b, near));
+  else parts.push(...distinctive(p, b, near));
   return parts;
 }

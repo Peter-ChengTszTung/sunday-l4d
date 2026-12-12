@@ -951,7 +951,10 @@ export class Remotes {
       z.y += (z.ty - z.y) * k;
       z.z += (z.tz - z.z) * k;
       z.ry = lerpAngle(z.ry, z.tr, k);
-      z.chibi.motion?.update(false, z.x - oldX, z.z - oldZ, z.ry, dt);
+      if (z.chibi.motion) {
+        const scale = ZTYPES[z.type].scale;
+        z.chibi.motion.update(false, (z.x - oldX) / scale, (z.z - oldZ) / scale, z.ry, dt);
+      }
       // A riding Piggyback clings to its victim's back: just behind their shoulders, facing the way they face
       // (whichever way it is steering them), so it is never drawn in front of their face.
       const riding = z.type === ZT.PIGGYBACK && z.st === ZSTATE.PIN;

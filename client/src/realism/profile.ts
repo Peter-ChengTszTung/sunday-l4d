@@ -142,7 +142,27 @@ export function casting(look: ChibiLook): Person {
     lip: 0.69 + rand() * 0.22,
     gaunt: heavy ? 0.4 : 0.95 + rand() * 0.37,
     beard: light ? 0 : rand() * 0.45,
-    muscle: large ? 1.38 : heavy ? 1.19 : light ? 0.9 : 1,
-    stock: heavy ? 1.74 : large ? 1.32 : light ? 0.84 : 0.92,
+    muscle: large
+      ? 1.38
+      : heavy
+        ? 1.19
+        : light
+          ? 0.89
+          : z === 'walker'
+            ? 0.86 + 0.279 * rand()
+            : z === 'snatcher'
+              ? 0.89
+              : 1,
+    stock: heavy
+      ? 1.74
+      : large
+        ? 1.32
+        : light
+          ? 0.84
+          : z === 'walker'
+            ? 0.82 + 0.38 * rand()
+            : z === 'snatcher'
+              ? 0.79
+              : 0.92,
   };
 }

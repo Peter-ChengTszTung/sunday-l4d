@@ -177,8 +177,9 @@ export class Movement {
     this.travelX += ((c * dx - s * dz) * scale - this.travelX) * k;
     this.travelZ += ((s * dx + c * dz) * scale - this.travelZ) * k;
     this.cadence += ((live ? speed : 0) - this.cadence) * (1 - exp(-9 * dt));
+    // Distant, idle actors can be sampled less often than network interpolation.
+    this.lastStep = (this.planted ? this.lastStep : 0) + (live ? dist : 0);
     this.planted = true;
-    this.lastStep = live ? dist : 0;
   }
   advance(
     pose: Pose,
@@ -234,8 +235,21 @@ export class Movement {
     this.grip += ((!ill && inHand ? 1 : 0) - this.grip) * min(1, dt * 24);
     const stepLength =
       (0.722 + 1.532 * this.energy) * (1 - 0.26 * this.weight) * (1 - 0.17 * abs(this.travelX));
-    this.stride = stepLength;
-    if (!prone && seat < 0.5) this.cycle = (this.cycle + this.lastStep / stepLength) % 1;
+    const z = this.person.look.zombie;
+    const gaitScale =
+      z === 'leaper'
+        ? 0.802
+        : z === 'brute'
+          ? 1.126
+          : z === 'alarm'
+            ? 0.763
+            : z === 'snatcher'
+              ? 1.1
+              : z === 'walker'
+                ? 1 + 0.085 * sin(this.person.seed * 4.578)
+                : 1;
+    this.stride = stepLength * gaitScale;
+    if (!prone && seat < 0.5) this.cycle = (this.cycle + this.lastStep / this.stride) % 1;
     const wink = (t + sin(t * 0.86) * 0.17) % 4.42;
     const shut =
       pose === 'doze' ||
@@ -379,7 +393,8 @@ export class Movement {
     const step = min(0.615, this.stride * duty) * (1 - 0.21 * abs(this.travelX));
     const toe = swing * gait * ((0.1 + 0.3 * energy) * -cos(pass * PI) - 0.17 * energy);
     const lift = swing * gait * (0.069 + 0.172 * energy);
-    const limp = ill && right ? 0.82 : 1;
+    const kind = this.person.look.zombie;
+    const limp = ill && right ? (kind === 'walker' ? 0.774 : kind === 'puffer' ? 0.676 : 0.922) : 1;
     const wide = 0.035 + 0.051 * weight + 0.049 * clamp(p.legZ * 2.7) + 0.023 * energy;
     const lead = s * 0.085 * (1 - 0.93 * gait) + 0.036 * weight;
     const o = arm;
@@ -482,6 +497,10 @@ export class Movement {
         pole.lerp(pole, v.set(0.98 * s, -0.66, 0.275), hold);
         roll = lerp(roll, s * 1.184, hold);
         wrist = lerp(wrist, -0.246, hold);
+      }
+      if (z === 'floatie') {
+        end.x += s * 0.145 * clamp(1 - abs(end.y - 0.78));
+        pole.x += s * 0.72;
       }
       if (z === 'alarm' && right) {
         roll = 0.13;

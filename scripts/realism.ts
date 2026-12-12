@@ -147,6 +147,42 @@ try {
       );
       await next(8);
       await capture(id, pose);
+      if (args.includes('--motion')) {
+        // Sample the very same transforms uploaded to the shader over
+        // multiple rendered frames. Record one other exposure for inspection.
+        const samples: { time: number; parts: number[] }[] = [];
+        for (let i = 0; i < 8; i++) {
+          samples.push(
+            await page.eval(`(()=>{
+            const a=__studio.actor;
+            const p=a.root.render.meshInstances[0].getParameter('uParts[0]').data;
+            if(p!==a.parts||!p.every(Number.isFinite))throw Error('bad rig buffer');
+            return {time:__studio.view.time,parts:Array.from(p)};
+          })()`),
+          );
+          await page.eval('__studio.advance(3)');
+          await next(2);
+        }
+        const first = samples[0].parts;
+        const changed = Array.from({ length: first.length / 12 }, (_, i) =>
+          Math.max(
+            ...samples.map((row) =>
+              Math.max(
+                ...row.parts
+                  .slice(i * 12, i * 12 + 12)
+                  .map((v, k) => Math.abs(v - first[i * 12 + k])),
+              ),
+            ),
+          ),
+        );
+        assert(changed.filter((v) => v > 0.001).length >= 2, 'Animation stalled ' + id);
+        await capture(id + '-motion', await page.eval('({...__studio.view})'));
+        assert.notEqual(
+          (shots[id] as { sha: string }).sha,
+          (shots[id + '-motion'] as { sha: string }).sha,
+        );
+        writeFileSync(join(dir, id + '-bones.json'), JSON.stringify({ changed, samples }) + '\n');
+      }
     }
   } else if (opt('items')) {
     await enter('/tools/guide.html', 'window.__guide');

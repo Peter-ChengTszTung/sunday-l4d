@@ -1621,6 +1621,10 @@ function sheep(): Segment[] {
     if (cos(a) > 0.42 && y < 0.099) continue;
     const point = face(a, y, -0.004),
       tip = face(a + 0.054, y + 0.021, 0.013 + random() * 0.011);
+    if (abs(y) < 0.018 && sin(a) < -0.76) {
+      random();
+      continue;
+    }
     head.tube(
       weave(tint(0xb6a68e, 0.76 + 0.42 * random())),
       [point, face(a - 0.024, y + 0.013, 0.009), tip],

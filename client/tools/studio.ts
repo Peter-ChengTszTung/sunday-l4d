@@ -288,6 +288,10 @@ Object.assign(window, {
   __studio: {
     view,
     show,
+    advance(frames: number) {
+      for (let i = 0; i < frames; i++) tick(1 / 60);
+      return view.time;
+    },
     get actor() {
       return actor;
     },

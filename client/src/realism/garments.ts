@@ -237,7 +237,7 @@ const upper: Section[] = [
 export function boot(p: Person, s: number, near: boolean) {
   const f = new Forge(),
     z = p.look.zombie;
-  const soft = z === 'underbed' || z === 'alarm' || z === 'piggyback';
+  const soft = z === 'floatie' || z === 'underbed' || z === 'alarm' || z === 'piggyback';
   const loafer = z === 'drooler' || z === 'weeper' || z === 'toothfairy';
   const sport = loafer || soft || (!p.infected && [1, 2, 7].includes(p.seed));
   const top = soft
@@ -351,57 +351,61 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
     z = p.look.zombie;
   const work = z === 'hardhat' || z === 'raincoat' || z === 'tinpot';
   const pale = z === 'weeper' || z === 'drooler' || z === 'toothfairy';
+  const gown = pale || z === 'charger' || z === 'raincoat' || z === 'nurse';
   const formal = p.infected && !work;
-  const pants = z === 'raincoat' ? 0x6c3432 : pale ? 0x8e8274 : p.pants;
-  const belt = new Forge();
+  const pants =
+    z === 'floatie' ? 0x336666 : z === 'raincoat' ? 0x6c3432 : pale ? 0x8e8274 : p.pants;
   const size = b.thighWidth / 0.076;
-  const hipWidth = b.hip + b.thighWidth * 0.94;
-  const pelvis = tailor(
-    belt,
-    [
-      [-0.061, 0.058, 0.059, 0, -0.002, 0.77],
-      [-0.036, hipWidth * 0.826, 0.084, 0, 0.001, 0.82],
-      [-0.011, hipWidth, 0.094, 0, 0.005, 0.786],
-      [0.039, hipWidth * 0.992, 0.108, 0, 0.006, 0.77],
-      [0.068, hipWidth * 0.954, 0.104, 0, 0.002, 0.82],
-      [0.081, hipWidth * 0.918, 0.104, 0, 0, 0.839],
-      [0.119, hipWidth * 0.877, 0.103],
-      [0.13, hipWidth * 0.859, 0.101],
-    ],
-    near,
-    32,
-    (a, y, w) => fabric(p, pants, a, y, w, 0.11),
-    (a, y) => 0.0046 * fold(a, y, 84, -0.31),
-    109,
-  );
-  patch(belt, leather(0x332c23), pelvis, -PI, PI, 0.078, 0.111, 0.0052, near ? 32 : 12);
-  if (near) {
-    for (let i = 0; i < 8; i++) {
-      const a = ((0.5 + i) * tau) / 8;
-      patch(
+  if (!gown) {
+    const belt = new Forge();
+    const hipWidth = b.hip + b.thighWidth * 0.94;
+    const pelvis = tailor(
+      belt,
+      [
+        [-0.061, 0.058, 0.059, 0, -0.002, 0.77],
+        [-0.036, hipWidth * 0.826, 0.084, 0, 0.001, 0.82],
+        [-0.011, hipWidth, 0.094, 0, 0.005, 0.786],
+        [0.039, hipWidth * 0.992, 0.108, 0, 0.006, 0.77],
+        [0.068, hipWidth * 0.954, 0.104, 0, 0.002, 0.82],
+        [0.081, hipWidth * 0.918, 0.104, 0, 0, 0.839],
+        [0.119, hipWidth * 0.877, 0.103],
+        [0.13, hipWidth * 0.859, 0.101],
+      ],
+      near,
+      32,
+      (a, y, w) => fabric(p, pants, a, y, w, 0.11),
+      (a, y) => 0.0046 * fold(a, y, 84, -0.31),
+      109,
+    );
+    patch(belt, leather(0x332c23), pelvis, -PI, PI, 0.078, 0.111, 0.0052, near ? 32 : 12);
+    if (near) {
+      for (let i = 0; i < 8; i++) {
+        const a = ((0.5 + i) * tau) / 8;
+        patch(
+          belt,
+          weave(tint(pants, 1.23)),
+          pelvis,
+          a - 0.041,
+          a + 0.041,
+          0.068,
+          0.116,
+          0.0085,
+          2,
+          5,
+        );
+      }
+      belt.block(steel(0x6f695a), [0, 0.093, -0.113], [0.056, 0.032, 0.01], 0.003);
+      belt.block(leather(0x2a2621), [0, 0.093, -0.12], [0.04, 0.021, 0.009], 0.002);
+      seam(
         belt,
-        weave(tint(pants, 1.23)),
-        pelvis,
-        a - 0.041,
-        a + 0.041,
-        0.068,
-        0.116,
-        0.0085,
-        2,
-        5,
+        weave(tint(pants, 0.63)),
+        (t) => pelvis(-0.09, lerp(-0.029, 0.079, t), 0.0028),
+        11,
+        0.0018,
       );
     }
-    belt.block(steel(0x6f695a), [0, 0.093, -0.113], [0.056, 0.032, 0.01], 0.003);
-    belt.block(leather(0x2a2621), [0, 0.093, -0.12], [0.04, 0.021, 0.009], 0.002);
-    seam(
-      belt,
-      weave(tint(pants, 0.63)),
-      (t) => pelvis(-0.09, lerp(-0.029, 0.079, t), 0.0028),
-      11,
-      0.0018,
-    );
+    parts.push([belt.g, B.pelvis]);
   }
-  parts.push([belt.g, B.pelvis]);
   for (const s of [-1, 1]) {
     const f = new Forge(),
       right = s > 0;
@@ -451,6 +455,11 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
       near,
       24,
       (a, y, w) => {
+        if ((z === 'floatie' && y < -0.217) || (pale && y < -0.09))
+          return [
+            tint(mixPaint(p.skin, 0x743a27, 0.23 + 0.15 * sin(y * 47 + a * 3)), 0.87 + 4 * w),
+            M.infected,
+          ];
         if (y < 0.064 - L) return weave(sock);
         const dirt =
           0.079 * ease((-y - 0.424) * 5.2) +
@@ -461,11 +470,16 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
       foldAt,
       near ? 95 : 1,
       (q, a, y) => {
-        q[0] *= size;
-        q[2] *= size;
-        if (pale && y < -0.28) {
+        const foldIn = gown ? 1 - 0.42 * ease((y + 0.254) / 0.186) : 1;
+        q[0] *= size * foldIn;
+        q[2] *= size * foldIn;
+        if ((pale || z === 'floatie') && y < -0.28) {
           q[0] *= 0.86;
           q[2] *= 0.85;
+        }
+        if (z === 'floatie' && y < -0.225) {
+          q[0] *= 0.911;
+          q[2] *= 0.913;
         }
         if (z === 'puffer') {
           q[0] += 0.013 * s * ease((y + 0.38) * 7);
@@ -474,7 +488,9 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
         return q;
       },
     );
-    if (!formal) {
+    if (z === 'floatie')
+      patch(f, canvas(0x543a2c), leg, -PI, PI, -0.226, -0.209, 0.004, near ? 24 : 9, 2);
+    if (!formal && !gown) {
       pouch(f, tint(pants, 0.872), leg, s * 0.82, s * 2.01, -0.267, -0.142, 0.023, near);
       if (near)
         seam(
@@ -485,11 +501,11 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
           0.00169,
         );
     }
-    if (near) {
+    if (near && z !== 'floatie') {
       for (const h of [-0.614, -0.595])
         seam(f, canvas(tint(pants, 1.23)), (u) => leg(u * tau, h, 0.0037), 24, 0.00137);
       if (work) patch(f, canvas(0xaaa796), leg, -PI, PI, -0.558, -0.522, 0.0041, 29, 6);
-      if (!formal) {
+      if (!formal && !gown) {
         patch(f, canvas(tint(pants, 0.79)), leg, -0.74, 0.74, -0.404, -0.283, 0.004, 9, 12);
         for (const h of [-0.382, -0.369, -0.312])
           seam(

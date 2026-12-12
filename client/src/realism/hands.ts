@@ -306,104 +306,128 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         (0.0029 + foldAt * 0.00383 + 0.0038 * exp(-(((y - hem) / 0.044) ** 2)));
       return y < hem ? 0.00113 * sin(a * 3 + y * 28) : wrinkled;
     };
-    // Two independent shells meet inside the rolled cuff.
-    const cut = (q: Section) => {
-      const out = q.slice() as number[];
-      out[0] = hem;
-      return out as unknown as Section;
-    };
-    let split = rows.findIndex((q) => q[0] >= hem);
-    const border = cut(rows[split]);
-    const n = near ? 23 : 17;
-    const clothSize = (q: V, a: number, y: number) => {
-      const radius = (dress ? 0.006 : 0.0078) + 0.003 * sin(4 * a + y * 12);
-      q[0] += sin(a) * radius;
-      q[2] -= cos(a) * radius;
-      return q;
-    };
-    tailor(
-      f,
-      [...rows.slice(0, split), [hem + 0.003, border[1], border[2], border[3], border[4]]],
-      near,
-      n,
-      (a, y, w) => print(a, Math.min(y, hem - 0.0001), w),
-      crease,
-      63,
-    );
-    const top = tailor(
-      f,
-      [border, ...rows.slice(split).filter((q) => q[0] > hem + 0.00001)],
-      near,
-      n,
-      print,
-      crease,
-      94,
-      clothSize,
-    );
-    patch(
-      f,
-      (u, v) => canvas(tint(shirt, 0.81 + 0.19 * cos(v * 12.4))),
-      top,
-      -PI,
-      PI,
-      hem + 0.001,
-      hem + 0.026,
-      0.0039,
-      near ? 22 : 9,
-      near ? 6 : 2,
-    );
-    if (near) {
-      for (const v of [0.004, 0.023])
-        seam(f, canvas(tint(shirt, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
-      if (!p.infected || z === 'hardhat') {
-        patch(f, canvas(tint(shirt, 0.65)), top, s * 0.64, s * 2.38, -0.074, -0.026, 0.004, 9, 4);
-        patch(
-          f,
-          canvas(!p.infected ? 0xccc0a0 : 0xcac8ab),
-          top,
-          s * 0.688,
-          s * 2.33,
-          -0.05,
-          -0.041,
-          0.006,
-          10,
-          1,
-        );
+    if (z === 'brute' || z === 'floatie') {
+      const exposed = tailor(
+        f,
+        rows,
+        near,
+        near ? 24 : 16,
+        (a, y, w) => print(a, Math.min(y, hem - 0.001), w),
+        (a, y) => 0.0019 * cos(a * 3 + 11 * y) + 0.0016 * cos(23 * y - sin(a * 2)),
+        76,
+      );
+      if (z === 'brute') {
+        patch(f, leather(0x622f2b), exposed, -PI, PI, -0.203, -0.158, 0.003, near ? 27 : 10, 3);
+        if (near)
+          for (let i = 0; i < 4; i++)
+            seam(
+              f,
+              [0x6a372d, M.scar],
+              (t) => exposed(s * (1.31 + 0.51 * sin(i * 2.62 + 4 * t)), -0.39 + 0.21 * t, 0.001),
+              12,
+              0.0016,
+            );
       }
-      if (!p.infected && s < 0) {
-        const at = -L + 0.041;
-        const mid: V = [-0.033 * build, at, -0.019];
-        f.tube(
-          leather(0x282727),
-          [
-            [0, at - 0.014, 0],
-            [0, at + 0.014, 0],
-          ],
-          0.047 * build,
-          16,
-          false,
-        );
-        f.lathe(
-          steel(0x7b776e),
-          [-0.043 * build, at, 0],
-          0,
-          [
-            [-0.009, 0.019],
-            [0, 0.021],
-            [0.007, 0.018],
-          ],
-          14,
-        );
-        f.lathe(
-          [0x1e2524, M.glass],
-          [-0.053 * build, at, 0],
-          0,
-          [
-            [-0.002, 0.015],
-            [0.001, 0.015],
-          ],
-          13,
-        );
+    } else {
+      // Two independent shells meet inside the rolled cuff.
+      const cut = (q: Section) => {
+        const out = q.slice() as number[];
+        out[0] = hem;
+        return out as unknown as Section;
+      };
+      let split = rows.findIndex((q) => q[0] >= hem);
+      const border = cut(rows[split]);
+      const n = near ? 23 : 17;
+      const clothSize = (q: V, a: number, y: number) => {
+        const radius = (dress ? 0.006 : 0.0078) + 0.003 * sin(4 * a + y * 12);
+        q[0] += sin(a) * radius;
+        q[2] -= cos(a) * radius;
+        return q;
+      };
+      tailor(
+        f,
+        [...rows.slice(0, split), [hem + 0.003, border[1], border[2], border[3], border[4]]],
+        near,
+        n,
+        (a, y, w) => print(a, Math.min(y, hem - 0.0001), w),
+        crease,
+        63,
+      );
+      const top = tailor(
+        f,
+        [border, ...rows.slice(split).filter((q) => q[0] > hem + 0.00001)],
+        near,
+        n,
+        print,
+        crease,
+        94,
+        clothSize,
+      );
+      patch(
+        f,
+        (u, v) => canvas(tint(shirt, 0.81 + 0.19 * cos(v * 12.4))),
+        top,
+        -PI,
+        PI,
+        hem + 0.001,
+        hem + 0.026,
+        0.0039,
+        near ? 22 : 9,
+        near ? 6 : 2,
+      );
+      if (near) {
+        for (const v of [0.004, 0.023])
+          seam(f, canvas(tint(shirt, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
+        if (!p.infected || z === 'hardhat') {
+          patch(f, canvas(tint(shirt, 0.65)), top, s * 0.64, s * 2.38, -0.074, -0.026, 0.004, 9, 4);
+          patch(
+            f,
+            canvas(!p.infected ? 0xccc0a0 : 0xcac8ab),
+            top,
+            s * 0.688,
+            s * 2.33,
+            -0.05,
+            -0.041,
+            0.006,
+            10,
+            1,
+          );
+        }
+        if (!p.infected && s < 0) {
+          const at = -L + 0.041;
+          const mid: V = [-0.033 * build, at, -0.019];
+          f.tube(
+            leather(0x282727),
+            [
+              [0, at - 0.014, 0],
+              [0, at + 0.014, 0],
+            ],
+            0.047 * build,
+            16,
+            false,
+          );
+          f.lathe(
+            steel(0x7b776e),
+            [-0.043 * build, at, 0],
+            0,
+            [
+              [-0.009, 0.019],
+              [0, 0.021],
+              [0.007, 0.018],
+            ],
+            14,
+          );
+          f.lathe(
+            [0x1e2524, M.glass],
+            [-0.053 * build, at, 0],
+            0,
+            [
+              [-0.002, 0.015],
+              [0.001, 0.015],
+            ],
+            13,
+          );
+        }
       }
     }
     const joint = right ? B.foreR : B.foreL,
