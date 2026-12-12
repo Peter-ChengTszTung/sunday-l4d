@@ -57,6 +57,7 @@ import { motelLight } from './blueprints/marquee';
 import { drawPropLook, drawStoryTrail, type LookKit } from './proplooks';
 import { drawShell } from './shells';
 import { campaignPrint } from './realism/outdoor';
+import { signAtlas } from './realism/sign-atlas';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
 import { type Ctx, type Storeys, CHUNK, nightOf, storeysOf, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
@@ -689,29 +690,14 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   if (glows.length)
     add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));
   if (signQuads.length) {
-    // Pack the plates in rows (tallest first), then one mesh and one texture for them all.
-    const list = [...signSprites.values()].sort((a, b) => b.ph - a.ph);
-    let x = 0,
-      y = 0,
-      row = 0;
-    for (const sp of list) {
-      if (x + sp.pw + 2 > SIGN_W) {
-        x = 0;
-        y += row;
-        row = 0;
-      }
-      sp.px = x + 1;
-      sp.py = y + 1;
-      x += sp.pw + 2;
-      row = Math.max(row, sp.ph + 2);
-    }
-    const ah = y + row,
-      g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
+    const list = [...signSprites.values()];
+    const { width: aw, height: ah } = signAtlas(list, device.maxTextureSize);
+    const g: Geo = { pos: [], nor: [], col: [], uv: [], idx: [] };
     for (const q of signQuads) {
       const b = g.pos.length / 3,
         { sp } = q,
-        u0 = sp.px / SIGN_W,
-        u1 = (sp.px + sp.pw) / SIGN_W,
+        u0 = sp.px / aw,
+        u1 = (sp.px + sp.pw) / aw,
         v0 = sp.py / ah,
         v1 = (sp.py + sp.ph) / ah;
       for (const v of q.p) g.pos.push(v);
@@ -721,7 +707,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     }
     const tex = canvasTexture(() => {
       const cv = document.createElement('canvas');
-      cv.width = SIGN_W;
+      cv.width = aw;
       cv.height = ah;
       const c = cv.getContext('2d')!;
       for (const sp of list) {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { getLevel, chapterCount } from '../shared/chapters';
 import { TILE } from '../shared/constants';
 import { F } from '../shared/level';
+import { signAtlas } from '../client/src/realism/sign-atlas';
 import { inlet } from '../client/src/realism/foreshore';
 import { paper } from '../client/src/realism/paper';
 await import('./headless');
@@ -83,3 +84,43 @@ console.log(
 );
 assert(max < 0.00004);
 assert(kept < area);
+
+// Exercise the production street-sign packer with bilingual plate
+// proportions, a very tall print and a size-limited graphics device.
+for (const limit of [4096, 2048]) {
+  const cards = Array.from({ length: 137 }, (_, i) => ({
+    pw: i % 7 === 0 ? 1022 : 40 + ((i * 13) % 313),
+    ph: i === 3 ? 992 : 55 + ((i * 37) % 124),
+    px: 0,
+    py: 0,
+  }));
+  const original = structuredClone(cards);
+  const { width, height } = signAtlas(cards, limit);
+  assert(width <= limit && height <= limit);
+  for (const [i, a] of cards.entries()) {
+    assert(a.px >= 1 && a.py >= 1 && a.px + a.pw < width && a.py + a.ph < height);
+    assert(a.pw > 0 && a.ph > 0);
+    for (const b of cards.slice(0, i))
+      assert(
+        a.px + a.pw + 2 <= b.px ||
+          b.px + b.pw + 2 <= a.px ||
+          a.py + a.ph + 2 <= b.py ||
+          b.py + b.ph + 2 <= a.py,
+      );
+  }
+  const maxHeight = Math.max(...cards.map((r) => r.ph));
+  if (limit === 4096) assert.equal(maxHeight, 992);
+  else assert(maxHeight < 992);
+  assert.deepEqual(signAtlas(original, limit), { width, height });
+  assert.deepEqual(cards, original);
+  console.log(
+    cards.length,
+    'disjoint plates on a',
+    width,
+    'x',
+    height,
+    'sheet with',
+    limit,
+    'limit',
+  );
+}

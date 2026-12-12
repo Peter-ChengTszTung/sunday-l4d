@@ -1259,3 +1259,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Compared trail0–3 and trailTC3 in Chromium. The arrow, new street type, wear and fasteners read in English and Traditional Chinese. Enlarged the small pavement insert in the existing atlas. A size survey turned up tall chapter sheets, up to 6148 texels with the old row packing.
 - Inspected crane0–2 around the Exit 11 objective. The flat black overhead was the roof of the crane. Added an underside, lighting strips, rotary gland, conduit, corner gussets and weathered steelwork, and moved the counterweight outside the cab diagonal. Matched poses repeat. Typecheck and chapter 5A depth ordering passed.
 
+
+## 23:45 UTC · Bound the sign sheets on all eight routes
+
+- A first-fit shelf packer compares sheet widths before committing the atlas. The maximum side in eight headless world builds went from 6148 to 3209 px, retaining every insert's resolution. Total area fell 7.33% against the enlarged boards under the previous row strategy. Maps load one at a time. The smaller-device fallback shrinks inserts together.
+- New check:ground cases fit 137 mixed plates into 4096 and 2048 bounds with disjoint gutters and repeatable output. The existing 588,486-address test passed. Inspected trail4, trailTC4 and eight views from the 32-view atlases run. No repeat mismatches. Started the complete visibility rebuild.
+
