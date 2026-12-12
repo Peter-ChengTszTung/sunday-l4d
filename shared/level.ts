@@ -969,6 +969,10 @@ export interface PolyBuilding {
   stepInset?: number;
   /** Optional striped awnings projected along specified polygon edge indices (after winding normalization). */
   awnings?: readonly { edge: number; color?: number; depth?: number; door?: boolean }[];
+  /** Window lighting probability multiplier at night (default 0.22; 0 = dark dead-end building, 0.45 = bright landmark). */
+  lit?: number;
+  /** Plain industrial / warehouse facade (concrete band + high clerestory windows instead of multi-row residential panes). */
+  plain?: boolean;
   /** Optional debug/semantic tag (e.g. 'tier2_round_corner', 'tier3_poly_parcel'). */
   tag?: string;
 }
@@ -3091,6 +3095,22 @@ export class Level {
     const kind = bv[lv * this.WH + tz * this.W + tx] as BevelKind;
     if (!kind) return false;
     return bevelSignedDist(kind, x - tx * TILE, z - tz * TILE) >= r;
+  }
+  /** True when world-metre point `(x, y, z)` lies inside any `PolyBuilding` volume. */
+  hasPolyAt(x: number, y: number, z: number): boolean {
+    const polys = this.polys;
+    if (!polys) return false;
+    for (let i = 0; i < polys.length; i++) {
+      const p = polys[i];
+      if (y < p.y0 - 0.05 || y > p.y1 + 0.05) continue;
+      if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
+      if (pointInPoly(x, z, p.ptsM)) return true;
+    }
+    return false;
+  }
+  /** True when horizontal circle `(x, z, margin)` at floor height `y` overlaps or touches any `PolyBuilding`. */
+  nearPolyBuilding(x: number, y: number, z: number, margin: number): boolean {
+    return this.polyBlocked(x, y, z, margin);
   }
   /** True when circle `(x, z, r)` at floor height `y` overlaps any `PolyBuilding`. */
   private polyBlocked(x: number, y: number, z: number, r: number): boolean {

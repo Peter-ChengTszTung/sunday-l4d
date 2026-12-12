@@ -47,7 +47,7 @@
 // everything hidden, either way.
 import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
-import { F, isIndoor, type Level } from '../../shared/level';
+import { F, isIndoor, normalizePoly, pointInPoly, type Level } from '../../shared/level';
 import type { Geo } from './geo';
 import { device, meshEntity } from './gfx';
 import { type Storeys, SLAB_T } from './worldkit';
@@ -517,6 +517,48 @@ export function buildCull(
 
   // ------------------------------------------------------------------ what blocks a sight line
   const inb = (x: number, z: number) => x >= 0 && z >= 0 && x < W && z < H;
+  // Conservative PVS occluder mask for strictly-interior 2 m tiles of solid `PolyBuilding`s covering full storey height.
+  // Absent when the chapter has no `polyBuildings`, leaving legacy chapters' baked PVS hashes bit-identical.
+  let polyFull: Uint8Array | null = null;
+  if (def.polyBuildings && def.polyBuildings.length > 0) {
+    polyFull = new Uint8Array(levels * WH);
+    for (const pb of def.polyBuildings) {
+      const norm = normalizePoly(pb.points);
+      if (norm.length < 3) continue;
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity;
+      for (const [px, pz] of norm) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (pz < minZ) minZ = pz;
+        if (pz > maxZ) maxZ = pz;
+      }
+      const tx0 = Math.max(0, Math.floor(minX));
+      const tx1 = Math.min(W - 1, Math.floor(maxX));
+      const tz0 = Math.max(0, Math.floor(minZ));
+      const tz1 = Math.min(H - 1, Math.floor(maxZ));
+      const y0 = (pb.lv ?? 0) * STOREY;
+      const y1 = y0 + pb.height;
+      for (let k = 0; k < levels; k++) {
+        if (y0 > k * STOREY + 1e-3 || y1 < (k + 1) * STOREY - 1e-3) continue;
+        const off = k * WH;
+        for (let z = tz0; z <= tz1; z++) {
+          for (let x = tx0; x <= tx1; x++) {
+            if (
+              pointInPoly(x + 0.05, z + 0.05, norm) &&
+              pointInPoly(x + 0.95, z + 0.05, norm) &&
+              pointInPoly(x + 0.95, z + 0.95, norm) &&
+              pointInPoly(x + 0.05, z + 0.95, norm)
+            ) {
+              polyFull[off + z * W + x] = 1;
+            }
+          }
+        }
+      }
+    }
+  }
   /**
    * A wall that stops within 6 cm of the next floor line: its taller neighbours draw no face towards it
    * (arch.ts `pieces`), so a line can slip over it and into them. No map has one; if one ever does, the
@@ -534,6 +576,7 @@ export function buildCull(
   const fullAtK = (x: number, z: number, k: number): boolean => {
     if (!inb(x, z)) return true;
     const n = k * WH + z * W + x;
+    if (polyFull && polyFull[n] === 1) return true;
     return wall[n] === 1 && top[n] >= (k + 1) * STOREY - 1e-3 && !byShy(x, z, k);
   };
   /** Per storey: the blocking rectangles of each tile (x0, z0, x1, z1), `rs[c]..rs[c + 1]`; and 0 for tiles deep inside a wall mass, which the sweep can skip. */
@@ -691,7 +734,7 @@ export function buildCull(
             hi = p < levels ? p * WH + c : -1,
             yp = p * STOREY;
           const wallLo = wall[lo] === 1,
-            massLo = wallLo && top[lo] >= yp - 1e-3,
+            massLo = (wallLo && top[lo] >= yp - 1e-3) || (polyFull !== null && polyFull[lo] === 1),
             roomLo = !wallLo && isIndoor(look[lo]) && !def.ramp[lo] && ceilingUnder(caps[lo]) > 0;
           const floorHi = hi >= 0 && def.floor[hi] !== F.NONE,
             wallHi = hi >= 0 && wall[hi] === 1;
@@ -1258,6 +1301,7 @@ export function buildCull(
     h.all(lipS.subarray(0, nb));
     h.floats(lips.subarray(0, nb * 4));
     h.all(wall);
+    if (polyFull) h.all(polyFull);
     h.floats(base);
     h.floats(top);
     h.all(look);
@@ -1447,7 +1491,8 @@ export function buildCull(
       tx = Math.floor(camX / T);
       tz = Math.floor(camZ / T);
       band = bandOf(camY - k * STOREY);
-      if (!wall[k * WH + tz * W + tx]) key = (band * levels + k) * WH + tz * W + tx;
+      if (!wall[k * WH + tz * W + tx] && !(polyFull && polyFull[k * WH + tz * W + tx]))
+        key = (band * levels + k) * WH + tz * W + tx;
     }
     if (key === lastKey) return;
     lastKey = key;
@@ -1489,7 +1534,7 @@ export function buildCull(
       for (let k = levels - 1; k >= 0; k--) {
         const n = k * WH + c,
           air = def.air[n] === 1;
-        if (!wall[n]) {
+        if (!wall[n] && !(polyFull && polyFull[n])) {
           const ramp = def.ramp[n] !== 0,
             onRamp = k > 0 && def.ramp[n - WH] !== 0;
           let m = 0;
@@ -1515,7 +1560,8 @@ export function buildCull(
         zb = Math.min(H - 1, Math.floor((at.z + LOBBY.r) / T));
       for (let z = za; z <= zb; z++)
         for (let x = xa; x <= xb; x++)
-          if (!wall[k * WH + z * W + x]) out[k * WH + z * W + x] |= bit;
+          if (!wall[k * WH + z * W + x] && !(polyFull && polyFull[k * WH + z * W + x]))
+            out[k * WH + z * W + x] |= bit;
     }
     return out;
   }

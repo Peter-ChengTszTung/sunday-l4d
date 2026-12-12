@@ -2319,6 +2319,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         awningsByEdge: Map<number, { color: number; depth: number; door: boolean }> | null,
         seed: number,
         drawGroundShop: boolean,
+        litRate: number,
+        plain: boolean,
       ) => {
         const n = ptsM.length;
         if (n < 3 || h < 0.5) return;
@@ -2519,45 +2521,79 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               dInk(du1, 0.65, du1, 2.25, 0.036, 0.013);
               dRect(mix3(col, WHITE, 0.35), du0 - 0.05, du1 + 0.05, 0.57, 0.65, 0.05);
             }
+            // Warm night storefront glow under curved/angled awnings (only when building is lit!)
+            if (awn.door && night > 0.3 && litRate > 0.01) {
+              const gp = P(e.len * 0.5, 1.85, depth * 0.5);
+              glows.push({
+                x: gp[0],
+                y: gp[1],
+                z: gp[2],
+                size: 1.9,
+                color: 0xffe2a0,
+                k: 0.36,
+              });
+            }
           }
 
           // Windows along straight & curved faces (aligned horizontally across ALL faces of the building!)
           if (e.len >= 1.15 && h >= 2.2) {
-            const bays = Math.max(1, Math.floor((e.len - 0.25) / 1.85));
-            const bayW = e.len / bays;
-            const ww = Math.min(0.92, bayW * 0.54);
-            const wh = 1.15;
-            const rowYs: number[] = [];
-            if (drawGroundShop) {
-              if (!awn && 0.95 + wh < h - 0.78) rowYs.push(0.95);
-              for (let y = 3.35; y + wh < h - 0.78; y += 2.3) rowYs.push(y);
+            if (plain) {
+              // Industrial / warehouse plain facade: single high clerestory ribbon band + concrete pilaster line
+              if (h >= 3.8 && e.len >= 2.0) {
+                const y0w = h - 1.75,
+                  y1w = h - 1.05;
+                const bays = Math.max(1, Math.floor((e.len - 0.5) / 2.6));
+                const bayW = e.len / bays;
+                const ww = Math.min(1.85, bayW * 0.72);
+                for (let bIdx = 0; bIdx < bays; bIdx++) {
+                  const uc = (bIdx + 0.5) * bayW;
+                  const u0 = uc - ww * 0.5,
+                    u1 = uc + ww * 0.5;
+                  const on = hash2(seed + i * 7 + bIdx * 13, 31 + i) < litRate * night;
+                  dLit(rgb(on ? 0xffe9b8 : WINDOW_DARK), u0, u1, y0w, y1w);
+                  dInk(u0, y0w, u1, y0w, 0.036, 0.012);
+                  dInk(u0, y1w, u1, y1w, 0.036, 0.012);
+                  dInk(u0, y0w, u0, y1w, 0.036, 0.012);
+                  dInk(u1, y0w, u1, y1w, 0.036, 0.012);
+                }
+              }
             } else {
-              for (let y = 0.55; y + wh < h - 0.62; y += 2.1) rowYs.push(y);
-            }
-            for (let row = 0; row < rowYs.length; row++) {
-              const y = rowYs[row];
-              for (let bIdx = 0; bIdx < bays; bIdx++) {
-                const uc = (bIdx + 0.5) * bayW;
-                const u0 = uc - ww * 0.5,
-                  u1 = uc + ww * 0.5;
-                const on = hash2(seed + i * 7 + bIdx * 13, row * 11 + i) < 0.22 * night;
-                dLit(
-                  rgb(
-                    on
-                      ? WINDOW_LIT[Math.floor(hash2(seed + i + bIdx, row) * WINDOW_LIT.length)]
-                      : WINDOW_DARK,
-                  ),
-                  u0,
-                  u1,
-                  y,
-                  y + wh,
-                );
-                dInk(u0, y, u1, y, 0.036, 0.012);
-                dInk(u0, y + wh, u1, y + wh, 0.036, 0.012);
-                dInk(u0, y, u0, y + wh, 0.036, 0.012);
-                dInk(u1, y, u1, y + wh, 0.036, 0.012);
-                // Crisp light windowsill
-                dRect(mix3(col, WHITE, 0.35), u0 - 0.05, u1 + 0.05, y - 0.08, y, 0.05);
+              const bays = Math.max(1, Math.floor((e.len - 0.25) / 1.85));
+              const bayW = e.len / bays;
+              const ww = Math.min(0.92, bayW * 0.54);
+              const wh = 1.15;
+              const rowYs: number[] = [];
+              if (drawGroundShop) {
+                if (!awn && 0.95 + wh < h - 0.78) rowYs.push(0.95);
+                for (let y = 3.35; y + wh < h - 0.78; y += 2.3) rowYs.push(y);
+              } else {
+                for (let y = 0.55; y + wh < h - 0.62; y += 2.1) rowYs.push(y);
+              }
+              for (let row = 0; row < rowYs.length; row++) {
+                const y = rowYs[row];
+                for (let bIdx = 0; bIdx < bays; bIdx++) {
+                  const uc = (bIdx + 0.5) * bayW;
+                  const u0 = uc - ww * 0.5,
+                    u1 = uc + ww * 0.5;
+                  const on = hash2(seed + i * 7 + bIdx * 13, row * 11 + i) < litRate * night;
+                  dLit(
+                    rgb(
+                      on
+                        ? WINDOW_LIT[Math.floor(hash2(seed + i + bIdx, row) * WINDOW_LIT.length)]
+                        : WINDOW_DARK,
+                    ),
+                    u0,
+                    u1,
+                    y,
+                    y + wh,
+                  );
+                  dInk(u0, y, u1, y, 0.036, 0.012);
+                  dInk(u0, y + wh, u1, y + wh, 0.036, 0.012);
+                  dInk(u0, y, u0, y + wh, 0.036, 0.012);
+                  dInk(u1, y, u1, y + wh, 0.036, 0.012);
+                  // Crisp light windowsill
+                  dRect(mix3(col, WHITE, 0.35), u0 - 0.05, u1 + 0.05, y - 0.08, y, 0.05);
+                }
               }
             }
           }
@@ -2600,7 +2636,20 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               )
             : null;
 
-        emitExtrudedRing(ptsM, yb, pb.height, col, roofCol, awnMap, idx * 37 + 11, true);
+        const litRate = pb.lit ?? 0.22;
+        const isPlain = !!pb.plain;
+        emitExtrudedRing(
+          ptsM,
+          yb,
+          pb.height,
+          col,
+          roofCol,
+          awnMap,
+          idx * 37 + 11,
+          true,
+          litRate,
+          isPlain,
+        );
 
         // Tier 2 Conical European Corner Turret Roofs (supports single `turret` or twin/multi `turrets`)
         const turretList =
@@ -2704,6 +2753,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               null,
               idx * 53 + 97,
               false,
+              litRate,
+              isPlain,
             );
           }
         }

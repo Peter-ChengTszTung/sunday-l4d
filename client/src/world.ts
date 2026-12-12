@@ -109,7 +109,7 @@ export function lightboxMount(
       const n = k * WH + c;
       if (S.wall[n] && y >= S.base[n] - 0.01 && y < S.top[n]) return true;
     }
-    return false;
+    return L.hasPolyAt(x, y, z);
   };
   const bx = d.x - fx * 0.2,
     bz = d.z - fz * 0.2;

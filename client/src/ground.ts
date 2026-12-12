@@ -789,6 +789,42 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           }
         }
       }
+    /** Clip Canvas2D road paint to exclude water, indoor shop floors, and upper-storey open-air voids. */
+    const clipRoadSurface = () => {
+      const ex0 = Math.max(0, cx0 - 1),
+        ex1 = Math.min(W - 1, cx1);
+      const ez0 = Math.max(0, cz0 - 1),
+        ez1 = Math.min(H - 1, cz1);
+      const lvOff = lv * WH;
+      const canPaint = (tx: number, tz: number): boolean => {
+        const f = def.floor[lvOff + tz * W + tx];
+        if (f === F.WATER || isIndoor(f)) return false;
+        if (lv > 0 && f === F.NONE && bevelAt(tx, tz, lv) === 0) return false;
+        return true;
+      };
+      let hasExcluded = false;
+      for (let tz = ez0; tz <= ez1 && !hasExcluded; tz++) {
+        for (let tx = ex0; tx <= ex1; tx++) {
+          if (!canPaint(tx, tz)) {
+            hasExcluded = true;
+            break;
+          }
+        }
+      }
+      if (!hasExcluded) return;
+      g.beginPath();
+      for (let tz = ez0; tz <= ez1; tz++) {
+        let tx = ex0;
+        while (tx <= ex1) {
+          while (tx <= ex1 && !canPaint(tx, tz)) tx++;
+          if (tx > ex1) break;
+          const start = tx;
+          while (tx <= ex1 && canPaint(tx, tz)) tx++;
+          g.rect(start * PX, tz * PX, (tx - start) * PX, PX);
+        }
+      }
+      g.clip();
+    };
     // Smooth Canvas2D curved spline roads (Idea 3): sidewalk band -> dark curb ink -> asphalt -> lane markings.
     const lvSplines = splinesByLv[lv];
     if (lvSplines.length) {
@@ -829,6 +865,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.lineCap = 'butt';
         g.lineJoin = 'round';
         g.setLineDash([]);
+        clipRoadSurface();
         // 1) Sidewalk outer band
         if (sp.sidewalkHalfW > sp.asphaltHalfW) {
           traceSpline(pts);
@@ -1104,6 +1141,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         g.lineCap = 'butt';
         g.lineJoin = 'round';
         g.setLineDash([]);
+        clipRoadSurface();
 
         const tiles: [number, number, number][] = [];
         for (let r = dr0; r <= dr1; r++) {

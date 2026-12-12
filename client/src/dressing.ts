@@ -3164,6 +3164,34 @@ export function buildDressing(
           rectMask(st.area.x0, st.area.z0, st.area.x1, st.area.z1, NO_PLANT);
     if (last?.area && (last.area.lv ?? 0) === lv)
       rectMask(last.area.x0 - 1, last.area.z0 - 1, last.area.x1 + 1, last.area.z1 + 1, NO_FLOOR);
+    // Never place sidewalk bins, planters, posters or clutter inside curved/angled PolyBuilding border tiles!
+    if (def.polyBuildings && def.polyBuildings.length) {
+      for (const pb of def.polyBuildings) {
+        const y0 = (pb.lv ?? 0) * STOREY;
+        if (yb + 1.6 <= y0 || yb >= y0 + pb.height - 0.05) continue;
+        let minX = Infinity,
+          maxX = -Infinity,
+          minZ = Infinity,
+          maxZ = -Infinity;
+        for (const [px, pz] of pb.points) {
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (pz < minZ) minZ = pz;
+          if (pz > maxZ) maxZ = pz;
+        }
+        const x0 = Math.max(0, Math.floor(minX) - 1);
+        const x1 = Math.min(W - 1, Math.ceil(maxX));
+        const z0 = Math.max(0, Math.floor(minZ) - 1);
+        const z1 = Math.min(H - 1, Math.ceil(maxZ));
+        for (let z = z0; z <= z1; z++) {
+          for (let x = x0; x <= x1; x++) {
+            if (ctx.L.nearPolyBuilding((x + 0.5) * T, yb, (z + 0.5) * T, T * 0.55)) {
+              mask[z * W + x] |= NO_FLOOR | NO_PLANT | NO_WALL | NO_PAINT;
+            }
+          }
+        }
+      }
+    }
     // The masks without the supplies' own wide clearings, for the burst rooms below (they keep a smaller one).
     const maskBare = mask.slice();
     for (const p of def.pickups)

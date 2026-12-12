@@ -335,6 +335,8 @@ function laneBlock(L: Level, v: Vehicle, s0: number, s1: number, open: number, l
         if (!L.inBounds(x, z) || L.solidAt(x, z, open, lv) || L.def.ramp[L.node(x, z, lv)])
           return `${x},${z}`;
       }
+    // Also verify exact continuous clearance against curved/angled PolyBuildings (half-width ~1.4 m)
+    if (L.nearPolyBuilding(p.x, lv * STOREY, p.z, 1.4)) return `${cx},${cz}`;
   }
   return '';
 }
@@ -1154,7 +1156,10 @@ export function validateChapter(L: Level): ChapterReport {
     else if (wall) {
       const wx = Math.floor(d.x / TILE + bx * 0.3),
         wz = Math.floor(d.z / TILE + bz * 0.3);
-      if (L.inBounds(wx, wz) && L.walkable(L.node(wx, wz, lv)))
+      const polyBacked =
+        L.hasPolyAt(d.x + bx * 0.6, d.y, d.z + bz * 0.6) ||
+        L.hasPolyAt(d.x + bx * 1.2, d.y, d.z + bz * 1.2);
+      if (L.inBounds(wx, wz) && L.walkable(L.node(wx, wz, lv)) && !polyBacked)
         errors.push(`${at}: no wall behind it (${wx},${wz} is open floor)`);
     }
   }
