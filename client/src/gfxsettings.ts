@@ -29,7 +29,7 @@ const touchOnly = (): boolean =>
   !matchMedia('(any-pointer: fine)').matches;
 /** A screen of 2 or more device pixels per CSS pixel (Retina, 4K laptops, phones). */
 const dense = (): boolean => typeof devicePixelRatio !== 'undefined' && devicePixelRatio >= 2;
-/** Render scale cap for a player who never chose one: Balanced on phones and tablets, else Sharp. */
+/** Render scale cap for a player who never chose one. Sharp on every device. */
 export function defaultScale(): number {
   return SCALE_DEFAULT;
 }

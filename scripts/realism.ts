@@ -138,6 +138,10 @@ try {
       opt('lang', 'en'),
     );
     writeFileSync(join(dir, 'quality.json'), JSON.stringify(result, null, 2) + '\n');
+  } else if (opt('front')) {
+    if (args.includes('--mobile')) await page.device(width, height, Number(opt('dpr', '1')), true);
+    const { front } = await import('./front');
+    await front(page, url, opt('front'), numbers('chapters', '0'), opt('query'), capture);
   } else if (opt('sound')) {
     if (args.includes('--mobile')) await page.device(852, 393, 2.625, true);
     const { soundstage } = await import('./soundstage');

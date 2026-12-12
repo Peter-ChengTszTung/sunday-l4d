@@ -685,3 +685,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - event2 after trim -25.4 LUFS / -5.9 dBTP. Brute -22 dB RMS, one 2.1 ms synchronous render, 338 made in worker. 2,667,136 frames with 0 gaps, clips or trips.
 
+
+## 14:57 UTC · Phase 8 · Lobby photography and visual audit
+
+- postcard0 review of 206 current scenes (896x504). Readability is strongest at downtown crosswalk, lamp-lit tracks and first light in the valley. The hospital floor, mall, daylight plazas, bare road horizons and repeated checkpoint rooms need more work under Phase 9. Also noted health and ammo fighting touch controls in StageM.
+- Choreographed a title image on each actual map with poses from the same cast, selected camera marks, slow movement and rim lighting. Reuses one renderer and current level, actors removed on join. cinema0 revealed occluded subjects and a very low cap. Lower camera, slight push, corrected angles on several chapters, depth-gated lens disc and a custom title grade in cinema1. Reduced blur and moved the walkers after comparison. Noted collar/neck, hairline and sleeve seams in this close view for the character pass. Typecheck and production isolation passed. Added --front=clean and --front=home to review:realism.
+

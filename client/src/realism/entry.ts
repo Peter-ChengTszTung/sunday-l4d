@@ -23,6 +23,7 @@ export { graphics, gunMuzzle };
 export { zombieHorde } from '../chibi';
 import { Landmarks } from '../sound/scenery';
 import { footing } from '../sound/foley';
+import { TitleScene } from './ui/sequence';
 import { Carriage } from './carriage';
 import { installLens } from './lens';
 import { peerStrike, strike } from './strike';
@@ -131,5 +132,19 @@ export function start(L: Level) {
       if (!water) fx.surface(p, dir, k);
     },
   };
-  return { fx, sfx, way, hud, vm, actors, scenery, marks };
+  const title = new TitleScene();
+  return {
+    fx,
+    sfx,
+    way,
+    hud,
+    vm,
+    actors,
+    scenery,
+    marks,
+    preview(ch: number, dt: number, camera: Entity, cam: Parameters<TitleScene['view']>[4]) {
+      title.view(ch, L, dt, camera, cam, fx);
+    },
+    leaveTitle: () => title.leave(),
+  };
 }

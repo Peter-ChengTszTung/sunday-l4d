@@ -147,6 +147,12 @@ void main(void){
   gl_FragColor=vec4(sum/18.,1.);
 }`;
 
+// World focus distance in metres. A zero disables the entire title grade,
+// including the wide-aperture gather, as soon as a room is entered.
+let title = 0;
+export function focusTitle(distance: number) {
+  title = distance;
+}
 const develop = /* glsl */ `
 ${inputs}
 uniform sampler2D indirectMap;
@@ -157,6 +163,7 @@ uniform sampler2D uLiquid;
 uniform vec2 uRunoff;
 uniform sampler2D uWeather;
 uniform float useVolume;
+uniform float uTitle;
 uniform sampler2D highlights;
 void main(void) {
  vec4 orig=texture2D(scene,uv);
@@ -172,6 +179,28 @@ void main(void) {
  }
  gathered/=num;
  vec3 rgb=orig.rgb;
+ // Weight the out-of-focus disc by radiance. Reject the near silhouette
+ // before the background gather to keep fine hair and shoulder edges.
+ if(uTitle>.0){
+    float disk=smoothstep(.16,.94,1.-uTitle/depth);
+    if(disk>.001){
+      vec3 sum=rgb*rgb;
+      float total=1.;
+      float a=rand(floor(gl_FragCoord.xy))*6.283185;
+      vec2 dir=vec2(cos(a),sin(a));
+      const mat2 stepAngle=mat2(-.73737,.67549,-.67549,-.73737);
+      vec2 aperture=vec2(texel.x/texel.y,1.)*.00532*disk;
+      for(int i=0;i<18;i++){
+        vec2 at=uv+aperture*dir*sqrt((float(i)+.52)/18.);
+        vec3 tap=textureLod(scene,at,0.).rgb;
+        float w=smoothstep(uTitle*1.23,uTitle*1.55,linearZ(at));
+        w*=1.+6.38*smoothstep(.533,1.04,dot(tap,vec3(.26,.63,.11)));
+        sum+=tap*tap*w;total+=w;
+        dir=stepAngle*dir;
+      }
+      rgb=sqrt(sum/total);
+    }
+ }
  vec3 bright=texture2D(highlights,uv).rgb;
  vec3 halo=texture2D(glow,uv).rgb;
  vec3 reflected=gathered.rgb*(1.-orig.a);
@@ -196,6 +225,18 @@ void main(void) {
  rgb+=vec3(.004,.008,.011)*(1.-smoothstep(0.,.34,l));
  vec2 radius=(uv-.5)*vec2(1.22,1.);
  rgb*=1.-smoothstep(.07,.76,dot(radius,radius))*.24;
+ if(uTitle>0.){
+    float behind=smoothstep(uTitle*1.25,uTitle*2.08,depth);
+    float tone=dot(rgb,vec3(.268,.65,.082));
+    vec3 film=mix(vec3(tone),rgb,.774);
+    film*=mix(vec3(.728,.789,.844),vec3(1.094,1.041,.951),smoothstep(.08,.63,tone));
+    film=mix(film,film*film*(3.-2.*film),.529);
+    film+=vec3(.007,.019,.021)*(1.-smoothstep(.01,.39,tone));
+    rgb=film*(.798+.189*behind)+(.113*halo+.416*bloom)*(1.-film*.95);
+    rgb+=vec3(.018,.089,.115)*behind*(1.-smoothstep(.13,.57,tone));
+    rgb*=1.-.326*smoothstep(.12,.47,dot(radius,radius));
+    rgb+=(rand(gl_FragCoord.xy*2.+floor(uTime*17.))-.5)*.025;
+ }
  // Peripheral contrast and focus fail first. The warning overlay is
  // still present when this pass is disabled. Never deflect the reticle.
  float shock=uCondition.x, loss=uCondition.y;
@@ -349,7 +390,8 @@ export function installLens(
   const proj = d.scope.resolve('projection'),
     view = d.scope.resolve('eyeWorld');
   const invSize = d.scope.resolve('texel'),
-    health = d.scope.resolve('uCondition');
+    health = d.scope.resolve('uCondition'),
+    focus = d.scope.resolve('uTitle');
   const glow = d.scope.resolve('glow'),
     peaks = d.scope.resolve('highlights'),
     ambient = d.scope.resolve('indirectMap');
@@ -390,6 +432,7 @@ export function installLens(
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
     if (local) return;
+    focus.setValue(title);
     health.setValue(condition);
     stretch.setValue(runoff);
     if (condition[3] > 0 && !fluid) {

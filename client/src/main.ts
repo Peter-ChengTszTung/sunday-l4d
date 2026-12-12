@@ -3084,6 +3084,7 @@ const graphics = initGraphicsUi(
 );
 
 function enterGame(): void {
+  if ('leaveTitle' in stage) stage.leaveTitle();
   inGame = true;
   ended = false;
   vm.visible = me.st === PSTATE.ALIVE || me.st === PSTATE.DOWN;
@@ -4718,18 +4719,21 @@ app.on('update', (dt: number) => {
     flushOwnShots();
     lookDX = lookDY = 0;
   } else {
-    // Lobby backdrop: a slow drift down the main street.
-    orbit += dt * 0.12;
-    const cpSel = lobby.startAt();
-    const look = (cpSel >= 0 ? L.def.steps[cpSel]?.at : L.def.steps[0]?.at) ?? L.def.spawns[0];
-    cam.x = look.x + Math.sin(orbit) * 4;
-    cam.y = (look.y ?? 0) + 3.2;
-    cam.z = look.z + Math.cos(orbit * 0.7) * 4;
-    quatYXZ(-0.05, Math.PI + Math.sin(orbit * 0.5) * 0.5, 0, cam.rot);
+    if ('preview' in stage) stage.preview(chapter, dt, camera, cam);
+    else {
+      // Lobby backdrop: a slow drift down the main street.
+      orbit += dt * 0.12;
+      const cpSel = lobby.startAt();
+      const look = (cpSel >= 0 ? L.def.steps[cpSel]?.at : L.def.steps[0]?.at) ?? L.def.spawns[0];
+      cam.x = look.x + Math.sin(orbit) * 4;
+      cam.y = (look.y ?? 0) + 3.2;
+      cam.z = look.z + Math.cos(orbit * 0.7) * 4;
+      quatYXZ(-0.05, Math.PI + Math.sin(orbit * 0.5) * 0.5, 0, cam.rot);
+      camera.camera!.fov = baseFov;
+    }
     camera.setPosition(cam.x, cam.y, cam.z);
     camera.setRotation(cam.rot);
     vm.visible = false;
-    camera.camera!.fov = baseFov;
     vm.update(dt, 0, 0, 0);
     mounts.update(dt, () => null);
   }
