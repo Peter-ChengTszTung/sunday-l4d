@@ -2,6 +2,7 @@ import { cabin } from './transit-light';
 import { lithology } from './terrain';
 import { inkplate } from './imprint';
 import { BLINK, BLINK_ON } from './gridlights';
+import { nailbed } from './nailbed';
 import { M } from './forge';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
@@ -14,6 +15,9 @@ export const finishes = /* glsl */ `
     float translucent=0.;
     // Projection of the across-lock coordinate, computed before divergent branches.
     vec2 across=vec2(dFdx(vC.r),dFdy(vC.r));
+    #ifdef MATERIAL_HAND
+    vec3 digitWidth=fwidth(vC)*vec3(2.,2.,4.);
+    #endif
     vec3 strand=vec3(0.);
     float ribbon=0.;
     if(tag>=10.&&tag<255.){
@@ -404,6 +408,10 @@ export const finishes = /* glsl */ `
           metal=.44*(1.-grime);
         }
         strength=1.11;rough=.87;
+      #ifdef MATERIAL_HAND
+      }else if(tag==${M.digit}.){
+        ${nailbed}
+      #endif
       }else if(tag==${M.skin}.||tag==${M.infected}.||tag==${M.wet}.||tag==${M.scar}.){
         float dead=float(tag==${M.infected}.);
         float damp=float(tag==${M.wet}.);

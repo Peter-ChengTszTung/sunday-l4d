@@ -31,13 +31,14 @@ import {
   weave,
   fold,
 } from './garments';
+import { fingertip } from './fingertips';
 import { type Person } from './profile';
 import { streetWear, streetSleeve } from './civilians';
 import { fitted, shortSleeve, sleeveDye } from './workwear';
 import { B, SHOULDER, type Frame, type Segment, hinge } from './skeleton';
 
 const { sin, cos, PI, max, exp } = Math;
-export type Grip = 'open' | 'slack' | 'closed' | 'cradle' | 'brace' | 'point';
+export type Grip = 'open' | 'slack' | 'closed' | 'cradle' | 'brace' | 'point' | 'palm';
 export interface HandOptions {
   s: number;
   near: boolean;
@@ -66,7 +67,7 @@ export function hand({
   const base: Paint = [skin, ill ? M.infected : M.skin];
   const welt = glove ? weave(tint(cover, 1.52)) : base;
   const closed = grip === 'closed' || grip === 'point',
-    brace = grip === 'brace' || grip === 'cradle';
+    brace = grip === 'palm' || grip === 'brace' || grip === 'cradle';
   const palm = tailor(
     f,
     [
@@ -138,22 +139,13 @@ export function hand({
     }
   }
   function digit(k: number, path: V[], r: number, thumb = false) {
-    const steps = near ? (macro ? 8 : 3) : 1;
+    const steps = near ? (macro ? 11 : 3) : 1;
     const line = samplePath(path, steps),
       last = line.length - 1;
     const joint = ill ? M.infected : M.skin;
     const radii = line.map((v, i) => {
       const a = i / last;
-      if (macro) {
-        const end = clamp((i - last) / steps + 1);
-        // Rounded pad with a swollen soft edge at the end of the last joint.
-        const tip = clamp((end - 0.552) / 0.45);
-        return (
-          r *
-          (1.048 - 0.236 * a + 0.061 * cos((i * tau) / steps) + 0.102 * sin(PI * end)) *
-          Math.sqrt(1 - tip * tip)
-        );
-      }
+      if (macro) return r * (1.088 - 0.084 * a + 0.045 * cos((i * tau) / steps));
       return (
         r *
         (1.07 - 0.28 * a + 0.062 * cos((i * tau) / steps)) *
@@ -168,15 +160,8 @@ export function hand({
       return [tint(pigment, shade), coveredHere ? leatherTop : ill ? M.infected : joint];
     };
     if (glove && macro) {
-      const hue = mixPaint(skin, 0x70402e, 0.19);
-      const tone = (t: number, y: number, j: number, i: number): Paint => {
-        const ridge = cos(t * tau) * 0.068 + 0.051 * sin(y * 12.55 + k);
-        const crease = 0.157 * Math.exp(-((y - (thumb ? 0.365 : 0.5)) ** 2) * 245);
-        const flush = mixPaint(hue, 0x7d3825, 0.054 + 0.143 * cos(13 * y) ** 2);
-        return [tint(flush, 0.944 + ridge - crease), M.skin];
-      };
       f.tube(leather(cover), line.slice(0, covered + 1), radii.slice(0, covered + 1), 16, true);
-      f.tube(tone, line.slice(covered - 1), radii.slice(covered - 1), 16, true);
+      fingertip(f, line, covered - 1, steps, r, thumb, s, grip === 'palm');
     } else f.tube(colour, line, radii, near ? 8 : 5, true);
     if (!near) return;
     if (glove) {
@@ -213,6 +198,7 @@ export function hand({
         false,
       );
     }
+    if (macro) return;
     // Nail plate on the distal phalanx, tilted with the end of the digit.
     const dir = unit(sub(line[last], line[last - steps]));
     const back: V = [-s * 0.779, 0.437, -0.95];
@@ -220,63 +206,20 @@ export function hand({
     const width = cross(n, dir);
     const begin = line[last - steps];
     const l = Math.hypot(...sub(line[last], begin));
-    if (macro) {
-      // Seat the plate on the curved skin, including where the fingers
-      // fold back toward the palm. The chord of a bent joint cuts through it.
-      const bed = (t: number, x: number, lift: number) => {
-        const j = last - steps + steps * t,
-          i = Math.floor(j);
-        const p = mad(line[i], sub(line[i + 1], line[i]), j - i);
-        const axis = unit(sub(line[Math.min(i + 2, last)], line[Math.max(i - 1, 0)]));
-        const face = unit(mad(n, axis, -dot(n, axis)));
-        const side = cross(face, axis);
-        const rad = radii[i] + (radii[i + 1] - radii[i]) * (j - i);
-        return mad(mad(p, side, rad * sin(x)), face, rad * cos(x) + lift);
-      };
-      const nailBed = mixPaint(skin, 0xad6b5a, 0.55);
-      const top = mixPaint(skin, 0x6f4833, 0.54);
-      f.surface(
-        (u, y) => [
-          mixPaint(nailBed, top, clamp(0.92 * (u * 2 - 1) ** 4 + 0.83 * (1 - y) ** 5)),
-          M.tooth,
-        ],
-        10,
-        7,
-        (u, v) => {
-          const x = u * 2 - 1;
-          const t = 0.226 + 0.537 * v + x * x * (0.108 - 0.191 * v);
-          return bed(
-            t,
-            x * (0.598 - 0.082 * (1 - v) ** 2),
-            r * (0.037 + 0.026 * sin(v * PI) - 0.076 * x ** 4),
-          );
-        },
-        { reverse: true },
-      );
-      for (const o of [0.03, 0.135]) {
-        const ridge: V[] = [];
-        for (let i = 0; i < 11; i++) {
-          const a = (i / 10 - 0.5) * 1.622;
-          ridge.push(bed(o + 0.039 * (1 - cos(a * 3)), a, r * 0.008));
-        }
-        f.tube([mixPaint(skin, 0x74301b, 0.325), M.skin], ridge, r * 0.013, 5, false);
-      }
-    } else {
-      f.surface(
-        [nail, M.tooth],
-        5,
-        3,
-        (u, v) => {
-          const x = u * 2 - 1;
-          return mad(
-            mad(mad(begin, dir, l * (0.206 + 0.538 * v)), width, x * r * (0.55 - 0.1 * x * x)),
-            n,
-            r * (0.96 - 0.171 * x * x - 0.142 * v),
-          );
-        },
-        { reverse: true },
-      );
-    }
+    f.surface(
+      [nail, M.tooth],
+      5,
+      3,
+      (u, v) => {
+        const x = u * 2 - 1;
+        return mad(
+          mad(mad(begin, dir, l * (0.206 + 0.538 * v)), width, x * r * (0.55 - 0.1 * x * x)),
+          n,
+          r * (0.96 - 0.171 * x * x - 0.142 * v),
+        );
+      },
+      { reverse: true },
+    );
   }
   for (let k = 0; k < 4; k++) {
     if (grip === 'point') {
@@ -309,7 +252,15 @@ export function hand({
       }
       continue;
     }
-    const grasp = closed ? 1 : brace ? 0.89 : grip === 'open' ? 0.07 : 0.32;
+    const grasp = closed
+      ? 1
+      : grip === 'palm'
+        ? [0.636, 0.67, 0.641, 0.563][k]
+        : brace
+          ? 0.89
+          : grip === 'open'
+            ? 0.07
+            : 0.32;
     const bend =
       grasp * (0.92 + 0.04 * k) + (ill && grip === 'slack' ? 0.096 + 0.092 * cos(3 * k + s) : 0);
     const span = [0.068, 0.079, 0.074, 0.061][k];
@@ -348,7 +299,22 @@ export function hand({
     thumb[2] = [-s * 0.037, -0.069, -0.026];
     thumb[3] = [-s * 0.036, -0.103, -0.035];
   }
-  digit(4, thumb, 0.0113, true);
+  if (grip === 'palm') {
+    thumb[1] = [-s * 0.036, -0.024, -0.023];
+    thumb[2] = [-s * 0.057, -0.032, -0.043];
+    thumb[3] = [-s * 0.081, -0.041, -0.055];
+  } else if (macro && grip === 'point') {
+    thumb[1] = [-s * 0.026, -0.024, -0.03];
+    thumb[2] = [-s * 0.031, -0.048, -0.056];
+    thumb[3] = [-s * 0.029, -0.076, -0.063];
+  } else if (macro && grip === 'cradle') {
+    thumb[2] = [-s * 0.037, -0.062, -0.009];
+    thumb[3] = [-s * 0.038, -0.088, -0.024];
+  } else if (macro && grip === 'brace') {
+    thumb[2] = [-s * 0.038, -0.07, -0.023];
+    thumb[3] = [-s * 0.032, -0.097, -0.04];
+  }
+  digit(4, thumb, macro ? 0.0107 : 0.0113, true);
   f.oval(hide, [-s * 0.02, -0.032, -0.009], [0.018, 0.027, 0.017], near ? 13 : 6, near ? 7 : 4);
   if (scale !== 1) for (let i = 0; i < f.g.pos.length; i++) f.g.pos[i] *= scale;
   return f.g;

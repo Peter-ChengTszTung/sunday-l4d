@@ -48,14 +48,24 @@ export function grasp(
     roll = 0.028;
   } else {
     const slide = gun.id === 'shotgun' ? offsetSlide(1 - gun.slide) : 0;
-    v.set(
-      -0.015,
-      gun.id === 'bubble' ? -0.059 : gun.id === 'shotgun' ? -0.041 : -0.031,
-      -gun.support + (gun.id === 'shotgun' ? 0.071 : 0.059) + slide,
-    );
-    yaw = -0.35;
-    roll = -0.292;
-    pitch = 1.465;
+    if (gun.id === 'bubble') {
+      v.set(-0.015, -0.059, -gun.support + 0.059);
+      yaw = -0.35;
+      roll = -0.292;
+      pitch = 1.465;
+    } else {
+      const heavy = gun.id === 'launcher' || gun.id === 'autoshotgun';
+      const low = gun.id === 'shotgun';
+      v.set(
+        heavy ? -0.066 : gun.id === 'smg' ? -0.062 : -0.064,
+        low ? -0.036 : heavy ? -0.048 : -0.034,
+        -gun.support + (low ? 0.052 : heavy ? 0.029 : 0.019) + slide,
+      );
+      yaw = low ? 0.033 : -0.043;
+      roll = low ? 1.326 : 1.402;
+      pitch = low ? 1.617 : 1.577;
+      grip = 'palm';
+    }
   }
   quatXYZ(pitch, yaw, roll, rotation);
   if (!right && reload > 0 && !mount && !upright) {

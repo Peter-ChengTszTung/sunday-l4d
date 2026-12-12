@@ -34,7 +34,7 @@ export const ageing = /* glsl */ `
   float bone=vWear.y;
 #endif
   bool fabric=tag==${M.weave}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.hide}.||tag==${M.linen}.;
-  bool flesh=tag==${M.skin}.||tag==${M.infected}.;
+  bool flesh=tag==${M.digit}.||tag==${M.skin}.||tag==${M.infected}.;
   if(condition!=0. && (fabric||flesh)){
     bool facePart=bone==${B.head}.;
     bool chest=bone==${B.spine}.||bone==${B.pack}.;

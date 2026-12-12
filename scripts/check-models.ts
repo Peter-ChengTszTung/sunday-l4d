@@ -22,7 +22,7 @@ import { PROP_TOP } from '../shared/level';
 import { merge, type Geo } from '../client/src/geo';
 import { garment, buffers } from '../client/src/realism/garment';
 import { rankIndices } from '../client/src/realism/ranks';
-import { traceGrids, type Topology } from '../client/src/realism/forge';
+import { M, traceGrids, type Topology } from '../client/src/realism/forge';
 import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
 import { carModel, haulageModel } from '../client/src/realism/vehicles';
 
@@ -379,21 +379,44 @@ for (let n = 0; n < 8; n++) {
   for (const side of [-1, 1]) {
     const id = 'arms/' + n + '/' + (side === 1 ? 'right' : 'left');
     const sleeve = verify(id, forearm(p, side), { maxTris: 24800 });
-    const poses = ['slack', 'point', 'brace', 'cradle', 'closed', 'open'] as const;
-    const shapes = poses.map((grip) =>
-      verify(
-        id + '/' + grip,
-        hand({
-          s: -side,
-          near: true,
-          macro: true,
-          skin: p.skin,
-          grip,
-          glove: p.seed === 2 ? 0x414946 : 0x302b24,
-        }),
-        { maxTris: 18400 },
-      ),
-    );
+    const poses = ['slack', 'point', 'brace', 'palm', 'cradle', 'closed', 'open'] as const;
+    const shapes = poses.map((grip) => {
+      const g = hand({
+        s: -side,
+        near: true,
+        macro: true,
+        skin: p.skin,
+        grip,
+        glove: p.seed === 2 ? 0x414946 : 0x302b24,
+      });
+      const name = id + '/' + grip;
+      // The hand shader unpacks normalized radial and axial coordinates
+      // from vertex colour. No triangle may straddle the chart boundary.
+      let charts = 0,
+        last = 0;
+      for (let i = 0; i < g.finish.length; i++) {
+        if (g.finish[i] !== M.digit) continue;
+        const a = g.col[3 * i] * 2 - 1,
+          b = g.col[3 * i + 1] * 2 - 1,
+          t = g.col[3 * i + 2];
+        assert(Math.abs(Math.hypot(a, b) - 1) < 0.006, name + ' broken radial direction');
+        if (g.finish[i - 1] !== M.digit) {
+          charts++;
+          assert.equal(t, 1, name + ' missing glove edge');
+        } else assert(t <= last, name + ' reversed skin');
+        if (g.finish[i + 1] !== M.digit) assert.equal(t, 0, name + ' missing tip');
+        last = t;
+      }
+      assert.equal(charts, 5, name + ' finger charts');
+      for (let i = 0; i < g.idx.length; i += 3) {
+        const k =
+          Number(g.finish[g.idx[i]] === M.digit) +
+          Number(g.finish[g.idx[i + 1]] === M.digit) +
+          Number(g.finish[g.idx[i + 2]] === M.digit);
+        assert(k === 0 || k === 3, name + ' interpolated pigment into digit');
+      }
+      return verify(name, g, { maxTris: 18400 });
+    });
     for (const m of [sleeve, ...shapes])
       assert(m.folded < m.triangles * 0.004, id + ' inverted faces ' + m.folded);
     record(id, 'client/src/realism/forearms.ts', 'first-person rig', {

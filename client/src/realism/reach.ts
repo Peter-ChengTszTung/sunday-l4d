@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { toMesh, quatXYZ } from '../geo';
-import { device, meshEntity, VM, toonVM } from '../gfx';
+import { device, meshEntity, VM, toonVM, rgb } from '../gfx';
 import { hand, type Grip } from './hands';
 import { casting, type Person } from './profile';
 import { survivorLook } from './cast';
@@ -55,6 +55,7 @@ export class Arm {
         glove: this.avatar.seed === 2 ? 0x414946 : 0x302b24,
       });
       e = meshEntity(toMesh(device, g, false), toonVM, VM, 'hand-' + grip);
+      e.render!.meshInstances[0].setParameter('uHandSkin', rgb(this.avatar.skin));
       if (this.condition) e.render!.meshInstances[0].setParameter('uCondition', this.condition);
       this.shapes.set(grip, e);
       this.frame.addChild(e);

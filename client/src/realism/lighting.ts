@@ -363,6 +363,7 @@ ${foliage ? plantMask : ''}
   ${shadowCode}
   #ifdef MATERIAL_HAND
     uniform float uCondition;
+    uniform vec3 uHandSkin;
   #endif
   ${actor ? '#define MATERIAL_ACTOR\nflat varying vec3 vWear;' : ''}
   ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;\nuniform sampler2D uImprints; uniform sampler2D uLedger; uniform vec3 uDepot;' : ''}

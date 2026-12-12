@@ -481,7 +481,10 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   m.setParameter('uFogOn', o.fog === false ? 0 : 1);
   m.setParameter('uTorchUse', o.torch === false ? 0 : 1);
   m.setParameter('uCeil', 0);
-  if (o.firstPerson) m.setParameter('uCondition', 0);
+  if (o.firstPerson) {
+    m.setParameter('uCondition', 0);
+    m.setParameter('uHandSkin', rgb(0xb68667));
+  }
   if (o.guide) m.setParameter('uSlide', [0, 0, 0, 0]);
   if (o.tex) m.setParameter('uTex', o.tex);
   m.update();
