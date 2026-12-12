@@ -1,3 +1,4 @@
+import { outsidePose } from './realism/extent';
 import { fitting } from './realism/identity';
 import { mirrorVolumes } from './realism/reflection';
 // All bodies of the same appearance share a draw at each level of detail.
@@ -92,7 +93,8 @@ const _inv = new pc.Mat4(),
   _view = new pc.Mat4(),
   _vp = new pc.Mat4(),
   _box = new pc.BoundingBox(),
-  _frustum = new pc.Frustum();
+  _frustum = new pc.Frustum(),
+  _planes = Array.from({ length: 6 }, () => new pc.Plane());
 const grown = (cap: number, need: number) => {
   while (cap < need) cap *= 2;
   return cap;
@@ -104,7 +106,15 @@ class Order {
   idx = new Int32Array(64);
   key = new Float32Array(64);
   n = 0;
-  push(i: number, k: number): void {
+  clipped = 0;
+  push(i: number, k: number, outside = false): void {
+    // Keep shadow-only poses in the same buffer past the visible
+    // prefix. The visible set stays nearest first. All share pose rows.
+    if (outside) {
+      k = Infinity;
+      this.clipped++;
+    }
+
     if (this.n === this.idx.length) {
       const idx = new Int32Array(this.n * 2),
         key = new Float32Array(this.n * 2);
@@ -143,6 +153,7 @@ export class Horde {
   /** Visible bodies and rings. Triangle counts are per colour pass and per shadow pass. */
   readonly stats = {
     bodies: 0,
+    clipped: 0,
     far: 0,
     middle: 0,
     shadows: 0,
@@ -157,6 +168,8 @@ export class Horde {
   lodScale = 1;
   nearScale = 1;
   prepass = true;
+  tight =
+    typeof location === 'undefined' || new URLSearchParams(location.search).get('tight') !== '0';
 
   /** `shadowMesh`: the ring every zombie stands on, `shadowAlpha` its opacity. */
   constructor(
@@ -316,17 +329,20 @@ export class Horde {
       data[o + 27] = it.condition ?? 0;
       pose.set(it.parts, row++ * POSE_FLOATS);
     }
+    const visible = n - order.clipped;
     if (n) {
       D.vb.setData(data);
-      this.stats.draws++;
-      this.stats.tris += n * D.tris;
+      if (visible) this.stats.draws++;
+      this.stats.clipped += order.clipped;
+      this.stats.tris += visible * D.tris;
       this.stats.casters += n * D.castTris;
     }
     if (D.pre) {
-      D.pre.instancingCount = this.prepass ? n : 0;
-      if (n && this.prepass) this.stats.pre++;
+      D.pre.instancingCount = this.prepass ? visible : 0;
+      if (visible && this.prepass) this.stats.pre++;
     }
-    D.depth.instancingCount = D.colour.instancingCount = n;
+    D.depth.instancingCount = n;
+    D.colour.instancingCount = visible;
     return row;
   }
 
@@ -336,7 +352,16 @@ export class Horde {
    */
   flush(cam: pc.CameraComponent | null): void {
     const st = this.stats;
-    st.bodies = st.far = st.middle = st.shadows = st.draws = st.pre = st.tris = st.casters = 0;
+    st.bodies =
+      st.clipped =
+      st.far =
+      st.middle =
+      st.shadows =
+      st.draws =
+      st.pre =
+      st.tris =
+      st.casters =
+        0;
     if (!cam) {
       for (const L of this.looks.values()) {
         for (const it of L.list) it.drawn = false;
@@ -359,6 +384,10 @@ export class Horde {
     _vp.mul2(cam.projectionMatrix, _view);
     _frustum.setFromMat4(_vp);
     const mirrors = mirrorVolumes.get(cam);
+    // A reflected camera can see around the primary frustum. Preserve
+    // its union with the original all-pose box whenever one is active.
+    const tight = this.tight && !mirrors?.length;
+    if (tight) for (let i = 0; i < 6; i++) _frustum.getPlane(i, _planes[i]);
     const visible = () =>
       _frustum.containsAabb(_box) || !!mirrors?.some((v) => v.containsAabb(_box));
     // Squared distances (m²) past which a zombie goes to its far mesh, and under which it comes back.
@@ -380,7 +409,7 @@ export class Horde {
       const nearO = this.nearOrder,
         middleO = this.middleOrder,
         farO = this.farOrder;
-      nearO.n = middleO.n = farO.n = 0;
+      nearO.n = middleO.n = farO.n = nearO.clipped = middleO.clipped = 0;
       for (let i = 0; i < list.length; i++) {
         const it = list[i];
         if (!it.visible) {
@@ -410,15 +439,19 @@ export class Horde {
           farO.push(i, d2);
         } else if (L.middle && (it.lod === 0 ? d2 > middle2 : d2 > close2)) {
           it.lod = 1;
-          middleO.push(i, d2);
+          middleO.push(i, d2, tight && !it.support && outsidePose(_planes, it.mesh, d, it.parts));
         } else {
           it.lod = 0;
-          nearO.push(i, d2);
+          nearO.push(
+            i,
+            d2,
+            !!L.middle && tight && !it.support && outsidePose(_planes, it.mesh, d, it.parts),
+          );
         }
       }
       row = this.write(L.near, list, nearO, row);
       if (L.middle) {
-        st.middle += middleO.n;
+        st.middle += middleO.n - middleO.clipped;
         row = this.write(L.middle, list, middleO, row);
       }
       if (L.far) {
@@ -432,7 +465,7 @@ export class Horde {
       st.draws++;
     }
     this.shadowDraw.instancingCount = rings;
-    st.bodies = row;
+    st.bodies = row - st.clipped;
     st.shadows = rings;
   }
 

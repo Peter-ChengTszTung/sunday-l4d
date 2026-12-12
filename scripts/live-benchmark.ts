@@ -89,13 +89,14 @@ async function sample(p: Player, name: string, n: number, skip: number, cmd = ''
             emit('closest',min);
             emit('interior',+(min<.227));
           }
-          emit('population',g.zeds.size);emit('bodies',g.horde?.bodies||0);
+          emit('population',g.zeds.size);emit('bodies',g.horde?.bodies||0);emit('clipped',g.horde?.clipped??0);
           emit('far',g.horde?.far||0);emit('middle',g.horde?.middle||0);emit('hordeTris',g.horde?.tris);
           emit('casterTris',g.horde?.casters??g.horde?.tris);
           emit('shadowRings',g.horde?.shadows);emit('voices',s.audio?.voices);
           if(gpu&&gpu.renderVersion!==previous && Number.isFinite(gpu.frameTime)){
             previous=gpu.renderVersion;
             emit('gpu',gpu.frameTime);
+            for(const [pass,time] of gpu.passTimings??[])if(pass!=='GpuFrame')emit('pass/'+pass,time);
           }
           if(data.interval.length>=${n}){g.app.off('frameend',record);ok();}
         };
@@ -154,6 +155,7 @@ export async function benchmark(
   travel = false,
   injury = false,
   depthOrder = false,
+  tight = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -290,11 +292,37 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
+    if (tight || depthOrder || study) {
+      // The normal moving benchmark ends above. During the optional GPU
+      // comparisons leave the server running and count incoming packets,
+      // but don't let a new spawn change a fixed pose between captures.
+      await p.call(`q.frozen=true;
+        g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};`);
+    }
+    if (tight) {
+      assert.equal(mode, 'realistic');
+      for (const [name, clip] of [
+        ['wideA', false],
+        ['clipA', true],
+        ['clipB', true],
+        ['wideB', false],
+      ] as const) {
+        await p.call(`g.hordeView().tight=${clip};`);
+        await log(await sample(p, name, 106, 17));
+      }
+      const [a, b, c, d] = samples.slice(-4);
+      assert(b.data.clipped.mean > 0);
+      assert.equal(a.data.bodies.mean, b.data.bodies.mean + b.data.clipped.mean);
+      assert.equal(a.data.casterTris.mean, b.data.casterTris.mean);
+      for (const k of ['bodies', 'clipped', 'hordeTris', 'casterTris']) {
+        assert.equal(a.data[k].mean, d.data[k].mean);
+        assert.equal(b.data[k].mean, c.data[k].mean);
+      }
+    }
     if (depthOrder) {
       assert.equal(mode, 'realistic');
       // Compare the same posed bodies and world while changing just the
       // position of the colourless prepass within the opaque bucket order.
-      await p.call('q.frozen=true;');
       for (const [name, bucket] of [
         ['afterA', 191],
         ['earlyA', 251],
@@ -312,7 +340,6 @@ export async function benchmark(
     if (study) {
       // Same camera and articulated poses for each mesh budget. The room
       // continues to send snapshots, but hold the local animation clock.
-      await p.call('q.frozen=true;');
       for (const [name, scale, near] of [
         ['steady', 1, 1],
         ['single', 1, 1],

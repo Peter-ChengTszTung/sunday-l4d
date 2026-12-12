@@ -1,6 +1,7 @@
 // Local articulated actors. One opaque draw per rig, or a shared horde draw
 // with per-instance bone fetch. Model forward is -Z, positions in metres.
 import * as pc from 'playcanvas';
+import { fitExtent } from './realism/extent';
 import { type Geo, make, merge as mergeGeo, trs, toMesh } from './geo';
 import {
   device,
@@ -144,6 +145,7 @@ function cachedChibi(
     m.aabb = aabb;
     cache.set(key, m);
     if (data.middle) {
+      fitExtent(m, data);
       // Both views are pinned together for the lifetime of the model
       // cache. Only an index buffer and draw range are additional.
       const indices = data.middle;

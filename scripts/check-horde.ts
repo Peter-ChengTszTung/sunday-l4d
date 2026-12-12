@@ -227,6 +227,55 @@ interface Twin {
   type: number;
   dead: number;
 }
+// Independently evaluate the two matrix influences of every vertex in
+// a skipped colour instance, including all optional parts. Require one
+// plane that excludes the entire mesh, not a different plane per vertex.
+let skipped = 0,
+  skinned = 0;
+const sources = new Map<PC.Mesh, { p: Float32Array; c: Uint8Array; s: Float32Array }>();
+function checkSeparation(mesh: PC.Mesh, actor: Chibi, fr: PC.Frustum) {
+  if (!sources.has(mesh)) {
+    const n = mesh.vertexBuffer.numVertices;
+    const p = new Float32Array(3 * n),
+      c = new Uint8Array(4 * n),
+      s = new Float32Array(4 * n);
+    mesh.getPositions(p);
+    mesh.getColors(c);
+    mesh.getVertexStream(pc.SEMANTIC_TEXCOORD0, s);
+    sources.set(mesh, { p, c, s });
+  }
+  const { p, c, s } = sources.get(mesh)!;
+  const planes = Array.from({ length: 6 }, (_, i) => fr.getPlane(i, new pc.Plane()));
+  const m = actor.root.getWorldTransform(),
+    a = actor.parts;
+  const pos = new pc.Vec3();
+  let excluded = 63;
+  if (actor.support) fail('unexpected floor contact in skipped actor');
+  for (let i = 0, j = 0; i < p.length; i += 3, j += 4) {
+    const b = 12 * (c[j + 3] & 31),
+      k = 12 * (Math.floor(s[j + 3]) & 31),
+      w = 2 * (s[j + 3] % 1);
+    const x = p[i],
+      y = p[i + 1],
+      z = p[i + 2];
+    const row = (o: number) =>
+      (1 - w) * (x * a[b + o] + y * a[b + o + 1] + z * a[b + o + 2] + a[b + o + 3]) +
+      w *
+        ((x + s[j]) * a[k + o] +
+          (y + s[j + 1]) * a[k + o + 1] +
+          (z + s[j + 2]) * a[k + o + 2] +
+          a[k + o + 3]);
+    m.transformPoint(pos.set(row(0), row(4), row(8)), pos);
+    for (let axis = 0; axis < 6; axis++)
+      if (excluded & (1 << axis)) {
+        const plane = planes[axis];
+        if (!(plane.normal.dot(pos) + plane.distance < -0.008)) excluded &= ~(1 << axis);
+      }
+    skinned++;
+  }
+  if (!excluded) fail('tight clip removed a potentially visible actor');
+  skipped++;
+}
 const twins: Twin[] = [];
 const N = 230;
 for (let i = 0; i < N; i++) {
@@ -298,6 +347,7 @@ for (let frame = 0; frame < 40; frame++) {
       }
 
   gfx.app.root.syncHierarchy();
+  horde.tight = false;
   horde.flush(cam);
   // The engine's view of the same frame.
   (cam.camera as unknown as { updateFrustum(): void }).updateFrustum();
@@ -501,6 +551,50 @@ for (let frame = 0; frame < 40; frame++) {
     fail(`frame ${frame}: ${st.casters} shadow triangles vs ${expectedDepth}`);
   if (st.shadows !== rings) fail(`frame ${frame}: ${st.shadows} shadow rings, expected ${rings}`);
   if (st.draws !== expectDraws) fail(`frame ${frame}: ${st.draws} draws, expected ${expectDraws}`);
+  // Repeat with the colour prefix split. The full pose/caster set,
+  // shadow triangle count, LOD choice and per-actor data must survive.
+  horde.tight = true;
+  horde.flush(cam);
+  if (st.bodies + st.clipped !== bodies || st.casters !== expectedDepth || st.shadows !== rings)
+    fail('lost actors when clipping the colour stream');
+  let clipped = 0;
+  for (const [mesh, list] of byMesh) {
+    const pk = horde.peek(mesh)!;
+    if (!pk.rank) continue;
+    const expected = new Set(
+      list.filter(
+        (t) =>
+          t.plain.visible &&
+          fr.containsAabb(t.plain.root.render!.meshInstances[0].aabb) &&
+          t.inst.lod < 2,
+      ),
+    );
+    for (const [buf, n, cast, pre] of [
+      [pk.data, pk.n, pk.caster, pk.pre],
+      [pk.rank.data, pk.rank.colour.instancingCount, pk.rank.depth, pk.rank.pre],
+    ] as const) {
+      if (pre?.instancingCount !== n || cast.instancingCount < n)
+        fail('colour and prepass prefix disagree');
+      for (let k = 0; k < cast.instancingCount; k++) {
+        const o = k * F,
+          r = buf[o + 19] * PF;
+        const hit = Array.from(expected).find((t) =>
+          same(buf, o, t.plain.root.getWorldTransform().data, 16),
+        );
+        if (!hit) {
+          fail('missing shadow caster in reordered stream');
+          continue;
+        }
+        expected.delete(hit);
+        if (!same(pk.pose, r, hit.plain.parts, PF)) fail('wrong pose in reordered stream');
+        if (k < n) continue;
+        checkSeparation(mesh, hit.plain, fr);
+        clipped++;
+      }
+    }
+    if (expected.size) fail('lost a walker in shadow stream');
+  }
+  if (clipped !== st.clipped) fail('clipped count differs from streams');
   if (frame === 39) {
     const plainDraws = twins.reduce(
       (n, tw) =>
@@ -521,6 +615,8 @@ for (let frame = 0; frame < 40; frame++) {
 console.log(
   `${compared} zombie-frames compared bit for bit (${middleBodies} middle, ${farBodies} with the far mesh; ${hidden} hidden, ${offscreen} out of view skipped), ${ringsSeen} shadow rings`,
 );
+console.log(`tested ${skinned} animated vertices of ${skipped} shadow-only poses`);
+if (!skipped || !skinned) fail('no actors outside the tighter frustum');
 if (
   !compared ||
   !hidden ||
