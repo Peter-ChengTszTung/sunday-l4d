@@ -46,6 +46,27 @@ export const finishes = /* glsl */ `
         dye*=1.+age*.47;
         strength=.26+tyre*.28;
         dye+=.047*scrape;
+      }else if(tag==${M.port}.){
+        // Curved appliance glass, with a parallax drum in the recess.
+        // The fill line is irregular because the cloth lies in a heap.
+        film=.74;coat=.91;rough=.147+.064*dirt;strength=.04;metal=.24;
+        #ifdef MATERIAL_SCENERY
+          vec2 bowl=vBind.xy-vec2(0.,.524);
+          vec3 dir=normalize(vModelView);
+          vec2 uv=bowl-dir.xy*.091;
+          vec4 load=texture2D(uWeather,uv*.83+vLot+.05*patina.gb);
+          vec4 folds=texture2D(uAggregate,uv*1.37+.093*load.rg+vLot);
+          float full=step(raw.b,raw.r);
+          float pile=1.-smoothstep(-.026,.011,uv.y+.109-.14*full+(load.r-.47)*.27+(folds.b-.46)*.12);
+          float cloth=clamp(.5+1.9*(folds.a-.5)+1.03*(load.r-.5),.01,1.);
+          float radial=length(uv);
+          float tape=1.-smoothstep(.0,.027,abs(radial-.177));
+          dye*=.416+.87*radial+.43*tape;
+          vec3 wet=mix(vec3(.065,.097,.111),vec3(.476,.43,.357),full*.58+load.a*.37);
+          dye=mix(dye,wet*(.37+.99*cloth),pile);
+          dye*=1.21-.56*smoothstep(.142,.24,length(bowl));
+          dye+=.041*grit.b+.115*smoothstep(.612,.77,runoff.a+.16*(grit.b-.5));
+        #endif
       }else if(tag==${M.glass}.||tag==${M.window}.){
         metal=.27;
         rough=.193+.033*grime;

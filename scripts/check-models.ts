@@ -324,6 +324,27 @@ for (const m of [
     far,
   });
 }
+import { exhibit } from '../client/src/blueprints/collection';
+import { surfaceModel } from '../client/src/blueprints/surfaces';
+const keys = new Set<string>();
+for (const { bp, skin } of exhibit) {
+  const m = surfaceModel(bp, skin);
+  assert(!keys.has(m.key), 'Duplicate Studio key ' + m.key);
+  keys.add(m.key);
+  const attachment = bp.id.startsWith('service-demount');
+  const minY = attachment ? undefined : 0;
+  const near = verify(m.key, m.build(true), { strict: true, maxTris: 64000, minY });
+  const far = verify(m.key, m.build(false), { strict: true, maxTris: 8500, minY });
+  assert(far.triangles <= near.triangles, 'Expensive LOD for ' + m.key);
+  assert(near.sha256 === verify(m.key, m.build(true)).sha256, 'Non-deterministic form ' + m.key);
+  const attrs = bp.parts.map(({ id, size }) => [id, size]);
+  record(m.key, 'client/src/blueprints/collection.ts', 'instanced environment prop', {
+    anchor: attachment ? 'worktop' : 'floor',
+    near,
+    far,
+    attrs,
+  });
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(

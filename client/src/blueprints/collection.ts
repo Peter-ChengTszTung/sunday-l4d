@@ -1,0 +1,40 @@
+// The assets used in play are also the catalogue, Studio and QA inputs.
+import type { SkinOverride } from '../../../shared/level';
+import type { SurfaceBlueprint, Placement } from './surfaces';
+import { vending, vendor } from './vending';
+import { dispatch, radio } from './dispatch';
+import { laundry, washer, washCart, washTable, washBasket, washingLine } from './laundry';
+
+export function setPiece(p: Placement) {
+  return laundry(p) || dispatch(p) || vendor(p);
+}
+export interface Exhibit {
+  bp: SurfaceBlueprint;
+  colour: number;
+  pose: { dist: number; y: number; pitch: number; yaw: number };
+  skin?: SkinOverride;
+}
+export function view(
+  bp: SurfaceBlueprint,
+  colour: number,
+  dist: number,
+  y: number,
+  yaw = 0.447,
+  pitch = 0.12,
+  skin?: SkinOverride,
+): Exhibit {
+  return { bp, colour, pose: { dist, y, yaw, pitch }, skin };
+}
+
+export const exhibit: Exhibit[] = [
+  ...[undefined, 'coffee', 'snacks', 'meds'].map((skin, i) =>
+    view(vending(), [0xb04437, 0x734b38, 0x426895, 0xe1d9ce][i], 4.11, 0.946, 0.354, 0.117, skin),
+  ),
+  view(radio(), 0x757c6c, 4.33, 1.03, 0.441, 0.147),
+  ...[0, 1, 2, 3].map((i) => view(washer(i), 0xc7c9c5, 2.97, 0.55)),
+  view(washCart(), 0xc3c5be, 2.08, 0.451),
+  view(washBasket(), 0xc3c5be, 1.46, 0.226),
+  view(washTable(false), 0xc3c5be, 2.76, 0.552, 0.56, 0.284),
+  view(washTable(true), 0xc3c5be, 4.98, 0.61, 0.433, 0.297),
+  ...[0, 1, 2, 3].map((i) => view(washingLine(i), 0xc7c9c5, 3.28, 0.227)),
+];

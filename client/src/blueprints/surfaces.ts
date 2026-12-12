@@ -1,0 +1,258 @@
+// Blueprint parts with an optional parametric surface in the same local
+// envelope. Placement, palette inheritance and attachment names are the
+// standard PropBlueprint contract. These parts are batched by Stock at two
+// levels of detail rather than tessellated into every world chunk.
+import type { Prop, PropType, SkinOverride } from '../../../shared/level';
+import { hash2 } from '../../../shared/level';
+import { TILE, STOREY } from '../../../shared/constants';
+import { BLUEPRINTS, resolveSkin, type PrimPart, type PropBlueprint, type V3 } from './index';
+import { faceOpenYaw } from './render';
+import { trs } from '../geo';
+import { M, tint, type Paint, type V } from '../realism/forge';
+import { Supply, graphite, iron, paper, chalk, rub } from '../realism/supply';
+import { machined } from '../realism/workshop';
+import type { Model, Stock } from '../realism/stock';
+
+export type Slots = Record<string, number | string>;
+export type Surface = (f: Construction) => void;
+export interface Form extends PrimPart {
+  kind: 'box';
+  at: V3;
+  size: V3;
+  finish: Surface;
+}
+export interface SurfaceBlueprint extends PropBlueprint {
+  parts: Form[];
+  detail: number;
+}
+
+export const form = (id: string, at: V3, size: V3, finish: Surface, rot?: V3): Form => ({
+  id,
+  at,
+  size,
+  finish,
+  kind: 'box',
+  color: '$body',
+  rot,
+});
+export function spec(
+  id: string,
+  types: PropType[],
+  slots: Slots,
+  detail: number,
+  ...parts: Form[]
+): SurfaceBlueprint {
+  return {
+    id,
+    types,
+    detail,
+    slots: { body: 0xb2b2a9, trim: 0x414543, accent: 0x9e5434, ...slots },
+    parts,
+    faceOpen: true,
+  };
+}
+// The body slot is selected per instance, everything else is determined by
+// the profile. White is neutral. A secondary coat can age it locally.
+export const coated = (k = 1): Paint => [tint(0xffffff, k), M.enamel];
+export const glass = (color = 0x324444): Paint => [color, M.glass];
+export const lit = (color: number): Paint => [color, M.lit];
+export const glow = (color: number): Paint => [color, M.lamp];
+export const alloy = (color: number): Paint => [color, M.alloy];
+export const porcelain = (color: number): Paint => [color, M.ceramic];
+export const timber = (color: number): Paint => [color, M.wood];
+const { sin, cos, PI, max, hypot } = Math;
+export class Construction extends Supply {
+  constructor(
+    near: boolean,
+    readonly slots: Slots,
+  ) {
+    super(near);
+  }
+  colour(key: string) {
+    const c = this.slots[key];
+    if (typeof c !== 'number') throw Error('Expected colour for ' + key);
+    return c;
+  }
+  text(key: string) {
+    return String(this.slots[key]);
+  }
+  /** A set of small aluminium louvres over a dark recess. */
+  vents(x: number, y: number, z: number, w: number, h: number, count: number, paint: Paint = iron) {
+    this.block(rub, [x, y, z], [w, h, 0.011], 0.004);
+    const n = this.near ? count : Math.min(4, count);
+    for (let j = 0; j < n; j++) {
+      const yy = y + h * ((j + 0.5) / n - 0.5);
+      this.block(
+        paint,
+        [x, yy, z + 0.006],
+        [w * 0.94, (h * 0.52) / n, 0.013],
+        this.near ? 0.002 : 0,
+      );
+    }
+  }
+  dial(x: number, y: number, z: number, r: number, state: number, cream = false) {
+    this.lathe(
+      machined(0x9d9d98),
+      [x, y, z],
+      2,
+      [
+        [0, r],
+        [0.015, r],
+        [0.022, r * 0.86],
+      ],
+      this.n,
+    );
+    this.lathe(
+      cream ? porcelain(0xb9b7a7) : graphite,
+      [x, y, z],
+      2,
+      [
+        [0.017, r * 0.81],
+        [0.048, r * 0.79],
+        [0.051, r * 0.73],
+      ],
+      this.n,
+    );
+    if (!this.near) return;
+    this.tube(
+      cream ? rub : chalk,
+      [
+        [x, y, z + 0.051],
+        [x + r * 0.61 * cos(state), y + r * 0.61 * sin(state), z + 0.051],
+      ],
+      r * 0.084,
+      6,
+    );
+    for (let i = 0; i < 12; i++) {
+      const a = (i * PI) / 6;
+      this.pin(
+        iron,
+        x + r * 1.203 * sin(a),
+        y + r * 1.203 * cos(a),
+        z + 0.002,
+        r * (i % 3 ? 0.047 : 0.091),
+      );
+    }
+  }
+  // Twisted wire, tie or cord in space, perpendicular to local winding axis.
+  coil(p: V, q: V, r: number, turns: number, paint: Paint, w: number) {
+    const n = this.near ? Math.round(turns * 11) : Math.max(4, Math.round(turns * 2));
+    const pts: V[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n,
+        a = t * turns * PI * 2;
+      const k = this.near ? r : 0;
+      pts.push([
+        p[0] + (q[0] - p[0]) * t + cos(a) * k,
+        p[1] + (q[1] - p[1]) * t,
+        p[2] + (q[2] - p[2]) * t + sin(a) * k,
+      ]);
+    }
+    this.tube(paint, pts, this.near ? w : r + w, this.near ? 6 : 5);
+  }
+  // Stamped asset plate and barcode. Frayed edges are in the paint shader.
+  serial(x: number, y: number, z: number, color: Paint = paper(0xcfc3a4)) {
+    if (!this.near) return;
+    this.block(color, [x, y, z], [0.112, 0.052, 0.0015]);
+    for (let j = 0; j < 21; j++) {
+      this.block(
+        graphite,
+        [x - 0.043 + 0.0041 * j, y + 0.009, z + 0.001],
+        [0.001 + Math.abs(sin(j * 12.86)) * 0.00189, 0.022, 0.00091],
+      );
+    }
+    this.print(graphite, '04 78213', x, y - 0.013, z + 0.00091, 0.0081);
+  }
+}
+export function surfaceModel(bp: SurfaceBlueprint, skin?: SkinOverride) {
+  const inherited = BLUEPRINTS.get(bp.id);
+  const slots = inherited
+    ? { ...bp.slots, ...resolveSkin(inherited, skin).slots }
+    : resolveSkin(bp, skin).slots;
+  const label =
+    typeof skin === 'object'
+      ? Object.entries(skin)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => k + '-' + encodeURIComponent(String(v)))
+          .join('-')
+      : skin;
+  const key = 'form/' + bp.id + (label ? '/' + label : '');
+  const radius = bp.parts.reduce(
+    (a, part) => max(a, hypot(...part.at) + 0.5 * hypot(...part.size)),
+    0,
+  );
+  const build = (near: boolean) => {
+    const f = new Construction(near, slots);
+    for (const part of bp.parts) {
+      const node = new Construction(near, slots);
+      part.finish(node);
+      const r = part.rot ?? [0, 0, 0],
+        d = PI / 180;
+      const [x, y, z] = part.at;
+      // Detail generators use a floor pivot. at denotes envelope centre.
+      f.put(node.g, [x, y - part.size[1] * 0.5, z], r[1] * d, r[0] * d, r[2] * d);
+    }
+    return f.g;
+  };
+  return { key, radius, detail: bp.detail, build } satisfies Model;
+}
+
+export type Placement = {
+  stock: Stock;
+  p: Prop;
+  area: string;
+  x: number;
+  y: number;
+  z: number;
+  len: number;
+  wid: number;
+  yaw: number;
+  seed: number;
+};
+export function arrange(
+  stock: Stock,
+  p: Prop,
+  area: string,
+  open: (x: number, z: number) => boolean,
+): Placement {
+  const x = (p.x + p.w * 0.5) * TILE,
+    z = (p.z + p.d * 0.5) * TILE;
+  const y = (p.lv ?? 0) * STOREY;
+  const len = max(p.w, p.d) * TILE,
+    wid = Math.min(p.w, p.d) * TILE;
+  const yaw = p.rot ?? faceOpenYaw(p, open) + PI;
+  return { stock, p, area, x, y, z, len, wid, yaw, seed: hash2(p.x * 11 + 3, p.z * 13 + 5) };
+}
+export function furnish(
+  place: Placement,
+  bp: SurfaceBlueprint,
+  colour: number,
+  x = 0,
+  z = 0,
+  y = 0,
+  yaw = 0,
+  sx = 1,
+  sy = 1,
+  sz = 1,
+  skin?: SkinOverride,
+) {
+  const a = place.yaw;
+  const matrix = trs(
+    place.x + x * cos(a) + z * sin(a),
+    place.y + y,
+    place.z + z * cos(a) - x * sin(a),
+    0,
+    a + yaw,
+    0,
+    sx,
+    sy,
+    sz,
+  );
+  place.stock.place(surfaceModel(bp, skin), matrix, colour);
+}
+
+export function paintFor(p: Prop, key = 'body') {
+  const inherited = BLUEPRINTS.get(p.look ?? '');
+  const slot = inherited ? resolveSkin(inherited, p.skin, p.color).slots[key] : undefined;
+  return typeof slot === 'number' ? slot : p.color;
+}

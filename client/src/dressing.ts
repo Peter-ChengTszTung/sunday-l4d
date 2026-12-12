@@ -5,7 +5,10 @@
 // per-chunk prop batches, so it costs no extra draw calls.
 import { TILE, CEIL_H, STOREY } from '../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../shared/level';
-import { type Geo, box, sphere, cylinder } from './geo';
+import type { Stock } from './realism/stock';
+import { surfaceModel } from './blueprints/surfaces';
+import { washer as washMachine, washCart, washTable, washBasket } from './blueprints/laundry';
+import { type Geo, trs, box, sphere, cylinder } from './geo';
 import { type Batch, rgb, type V3 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
@@ -154,6 +157,7 @@ export function buildDressing(
   batchFor: (x: number, z: number) => Batch,
   glows: Geo[],
   glowSpots: GlowSpot[],
+  stock: Stock,
 ): DressStats {
   const t0 = performance.now();
   const { def, W, H, L: LV } = ctx,
@@ -704,12 +708,10 @@ export function buildDressing(
     D(r < 0.5 ? 0x4fa36a : 0xe8e6f2, 0, 0.96, 0, 0.11, 0.08, 0.11, 0);
     C(STEEL, 0, 1.08, 0, 0.04, 0.12, 0);
   });
-  const laundryCart = it(0.6, 0.95, (r) => {
-    B(r < 0.5 ? 0x74c0fc : 0xfff3bf, 0, 0.5, 0, 0.8, 0.6, 0.55);
-    B(STEEL, 0, 0.82, 0, 0.84, 0.04, 0.59, 0);
-    SP(PAPER, -0.1, 0.84, 0, 0.3, 0.13, 0.22, 0);
-    B(DARK, 0, 0.1, 0, 0.7, 0.2, 0.45, 0);
-  });
+  const furnished = (bp: Parameters<typeof surfaceModel>[0], paint: number = 0xc5c3b6) => {
+    if (!veto) stock.place(surfaceModel(bp), trs(ox, oy, oz, 0, Math.atan2(sa, ca), 0), paint);
+  };
+  const laundryCart = it(0.6, 0.955, () => furnished(washCart()));
   const medBin = it(0.4, 0.75, (r) => {
     TP(r < 0.5 ? 0xffd43b : 0xe8e6f2, 0, 0.32, 0, 0.2, 0.64);
     C(r < 0.5 ? 0xe8413c : 0x39c5bb, 0, 0.67, 0, 0.215, 0.07, 0);
@@ -942,11 +944,7 @@ export function buildDressing(
     B(c, 0, 0.16, 0.13, 0.22, 0.16, 0.06);
     B(DARK, 0, 0.36, 0.13, 0.16, 0.02, 0.02, 0);
   });
-  const laundryBasket = it(0.5, 0.6, (r) => {
-    TP(r < 0.5 ? 0xfff1e0 : 0x74c0fc, 0, 0.2, 0, 0.28, 0.4);
-    SP(pick(R(1), PASTEL), -0.05, 0.42, 0, 0.2, 0.1, 0.18, 0);
-    if (R(2) < 0.4) C(0xff8fa3, 0.42, 0.12, 0.05, 0.07, 0.24, 0);
-  });
+  const laundryBasket = it(0.5, 0.6, () => furnished(washBasket()));
   const ball = it(0.36, 0.36, (r) => {
     SP(pick(r, [0xff8a3c, 0xe8413c, 0xfff1e0, 0x74c0fc]), 0, 0.17, 0, 0.17);
   });
@@ -1414,46 +1412,17 @@ export function buildDressing(
     B(RED, 0, nb * 0.06 + 0.006, 0, 0.2, 0.012, 0.2, 0, 0, (R(nb + 4) - 0.5) * 0.5);
   });
   const washer = it(0.82, 1.65, (r) => {
+    if (veto) return;
     for (const s of [-1, 1]) {
-      const x = s * 0.45;
-      B(0xe8e6f2, x, 0.4, 0, 0.8, 0.8, 0.8);
-      C(STEEL, x, 0.38, 0.4, 0.27, 0.05, 2, HP);
-      C(s < 0 ? 0x9fd8ff : pick(R(2), PASTEL), x, 0.38, 0.42, 0.2, 0.03, 0, HP);
-      B(0xc9c6d6, x, 0.73, 0.404, 0.7, 0.09, 0.012, 0);
-      B(pick(R(s + 4), [RED, TEAL, 0xffd43b]), x + 0.24, 0.73, 0.414, 0.07, 0.05, 0.012, 0);
-    }
-    if (r < 0.65) {
-      B(0xd8ecf5, -0.45, 1.21, 0, 0.8, 0.8, 0.8);
-      C(STEEL, -0.45, 1.21, 0.4, 0.27, 0.05, 2, HP);
-      C(DARK, -0.45, 1.21, 0.42, 0.2, 0.03, 0, HP);
-    } else {
-      C(0x74c0fc, 0.5, 0.94, 0, 0.1, 0.26);
-      C(PAPER, 0.5, 1.1, 0, 0.045, 0.06, 0);
-    } // a detergent bottle left on top
-  });
-  const foldTable = it(0.8, 1.1, (r) => {
-    B(PAPER, 0, 0.84, 0, 1.6, 0.06, 0.8);
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(STEEL, s * 0.7, 0.4, q * 0.32, 0.05, 0.8, 0.05, 0);
-    for (let i = 0; i < 3; i++) {
-      const nk = 1 + Math.floor(R(i) * 3);
-      for (let k = 0; k < nk; k++)
-        B(
-          pick(R(i * 3 + k + 3), [PAPER, 0xbfeaff, 0xffc9d6, 0xd3f9d8]),
-          -0.5 + i * 0.48,
-          0.905 + k * 0.07,
-          (R(i + 7) - 0.5) * 0.2,
-          0.36,
-          0.065,
-          0.3,
-          k === nk - 1 ? 1 : 0,
-        );
-    }
-    if (r < 0.5) {
-      TP(0x74c0fc, 0.25, 0.2, 0, 0.26, 0.4);
-      SP(pick(R(9), PASTEL), 0.22, 0.41, 0, 0.18, 0.09, 0.17, 0);
+      const x = s * 0.421;
+      stock.place(
+        surfaceModel(washMachine(s < 0 ? 1 : r < 0.29 ? 2 : 0)),
+        trs(ox + ca * x, oy, oz - sa * x, 0, Math.atan2(sa, ca), 0, 0.84, 0.84, 0.61),
+        s < 0 ? 0xb5b8b8 : 0xc8c6be,
+      );
     }
   });
+  const foldTable = it(0.8, 1.1, () => furnished(washTable(false)));
   const bookcase = it(0.44, 2.3, (r) => {
     B(0x8a5a3c, 0, 1.12, 0, 1.6, 2.24, 0.42);
     for (let j = 0, k = 0; j < 4; j++) {

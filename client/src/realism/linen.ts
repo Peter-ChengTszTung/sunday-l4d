@@ -136,3 +136,57 @@ export function blanket(
   for (const x of [0, 1]) seam(f, canvas(tint(c, 0.63)), (v) => at(x, v), 26, 0.003);
   seam(f, canvas(tint(c, 1.37)), (u) => at(u, 1), 32, 0.0034);
 }
+
+// Fabrics that follow a square edge. The tangent turns around the lip
+// before gravity takes over. Thickness offsets the back in both directions.
+export function drape(
+  f: Forge,
+  c: number,
+  p: Point,
+  w: number,
+  run: number,
+  drop: number,
+  seed = 0,
+) {
+  const at = (u: number, v: number, h = 0): V => {
+    const x = u - 0.5;
+    const flat = Math.min(v / 0.44, 1);
+    const turn = ease((v - 0.413) / 0.14);
+    const fall = Math.max(0, (v - 0.513) / 0.487);
+    const q = (u * 3.31 + 0.27 * v + seed) * tau;
+    const fold =
+      0.014 * sin(q) + 0.009 * cos(q * 1.69 + v * 3.68) + 0.005 * cos(q * 2.24 + v * 4.2 + seed);
+    const span = Math.min(w / 0.64, 1);
+    const curl = 0.004 * cos(q * 1.31 + seed) * fall + 0.012 * sin(2.08 * q + seed) * fall * fall;
+    const underside = turn * (0.021 + fold * 0.49 * span) + fall * (0.013 + fold * 0.418 * span);
+    return [
+      p[0] +
+        w * x * (1 - 0.041 * fall) +
+        0.005 * cos(v * 10 + seed) * span +
+        0.021 * fall * sin(seed),
+      p[1] -
+        (0.023 * turn + drop * fall) +
+        (0.012 + fold * 0.473) * (1 - turn) +
+        h * (1 - turn) +
+        curl,
+      p[2] - (run - 0.002) * flat - underside - h * turn + 0.008 * sin(q * 2.1) * (1 - flat),
+    ];
+  };
+  const border = canvas(tint(c, 0.674));
+  f.surface(
+    (u, v, i, j) => {
+      const selvedge = i < 2 || i > 30 || j === 29 || j === 27;
+      const shade = 0.89 + 0.104 * cos(u * 24 + seed + v * 1.86) + 0.062 * sin(v * 53 + u * 8);
+      return weave(tint(c, shade * (selvedge ? 0.721 : 1)));
+    },
+    32,
+    31,
+    (u, v) => at(u, v),
+  );
+  f.surface(weave(tint(c, 0.638)), 32, 31, (u, v) => at(u, v, -0.003), { reverse: true });
+  for (const k of [0, 1]) {
+    seam(f, border, (v) => at(k, v, -0.001), 32, 0.0028);
+    seam(f, border, (u) => at(u, k, -0.001), 34, 0.0026);
+  }
+  seam(f, weave(tint(c, 1.21)), (u) => at(u, 0.913, 0.001), 32, 0.0018);
+}

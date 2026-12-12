@@ -17,6 +17,8 @@ import {
 import { box, make, toMesh, trs, type Geo } from '../src/geo';
 import { installLens } from '../src/realism/lens';
 import { carModel, haulageModel } from '../src/realism/vehicles';
+import { surfaceModel } from '../src/blueprints/surfaces';
+import { exhibit } from '../src/blueprints/collection';
 import type { Model } from '../src/realism/stock';
 import type { V } from '../src/realism/forge';
 import { Chibi, type Pose } from '../src/chibi';
@@ -108,6 +110,7 @@ function addModel(geo: Geo, colour: number, frame = new pc.Mat4()) {
     vb.destroy();
   });
 }
+for (const { bp, colour, pose, skin } of exhibit) model(surfaceModel(bp, skin), colour, pose);
 model(carModel('saloon'), 0x6c7d81);
 model(carModel('hatch'), 0x994b3b);
 model(carModel('taxi'), 0xe2a537);

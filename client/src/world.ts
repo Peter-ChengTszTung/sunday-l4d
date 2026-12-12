@@ -62,6 +62,8 @@ import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
 import { vehicle } from './realism/vehicles';
+import { arrange } from './blueprints/surfaces';
+import { setPiece } from './blueprints/collection';
 import { Stock } from './realism/stock';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
@@ -703,6 +705,10 @@ export function buildWorld(L: Level): World {
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
   const stock = new Stock();
+  const overridePriority = def.areaOverrides?.slice().reverse();
+  const lightFoot = new Map<number, [number, number]>();
+  const tileID = (x: number, y: number, z: number) =>
+    storeyOfY(y, S.levels) * WH + Math.floor(z / T) * W + Math.floor(x / T);
   for (const p of def.props)
     if (!built.noses.has(p) && !vehicle(stock, p))
       drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
@@ -805,7 +811,7 @@ export function buildWorld(L: Level): World {
     }
   }
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
-  const dressing = buildDressing(ctx, batchFor, glows, glowSpots);
+  const dressing = buildDressing(ctx, batchFor, glows, glowSpots, stock);
   for (const b of batches.values()) {
     // As Batch.build() would, but through the culling: the hulls are the solids a few centimetres bigger.
     const solids = b.take();
@@ -903,6 +909,27 @@ export function buildWorld(L: Level): World {
       wid = Math.min(p.w, p.d) * T;
     const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
     const col = p.color;
+    // Safe rooms have neutral wall styles but still participate in the
+    // furnishings of the surrounding business.
+    const ux = Math.floor(cx / T),
+      uz = Math.floor(cz / T);
+    const style = overridePriority?.find(
+      (o) => o.lv === (p.lv ?? 0) && ux >= o.x0 && ux <= o.x1 && uz >= o.z0 && uz <= o.z1,
+    );
+    const place = arrange(
+      stock,
+      p,
+      style?.style ?? areaAt(ux, uz, p.lv ?? 0).name,
+      (x, z) => !isWall(x, z, p.lv ?? 0),
+    );
+    if (p.type === 'radio') {
+      const a = place.yaw + (place.area === 'laundry' ? -0.306 : 0);
+      lightFoot.set(tileID(cx, place.y, cz), [
+        cx + 0.81 * Math.cos(a) - 0.464 * Math.sin(a),
+        cz - 0.81 * Math.sin(a) - 0.464 * Math.cos(a),
+      ]);
+    }
+    if (setPiece(place)) return;
     // Standing in for something else (Prop.look): drawn by proplooks.ts, in this same batch.
     const fog0 = fogSources.length;
     if (
@@ -1292,12 +1319,6 @@ export function buildWorld(L: Level): World {
         b.add(cube, col ?? 0xf2c14e, at(trs(0, 0.7, 0, 0, 0, 0, 1.6, 1.4, 1.3)));
         b.add(cube, 0x2b2540, at(trs(0, 0.85, -0.66, 0, 0, 0, 1.0, 0.6, 0.04)), 'none');
         b.add(cyl, 0x5a5670, at(trs(0.5, 1.6, 0.3, 0, 0, 0, 0.12, 0.5, 0.12)), 'smooth');
-        break;
-      case 'radio':
-        b.add(cube, 0xb5894f, at(trs(0, 0.5, 0, 0, 0, 0, 1.5, 1.0, 1.0)));
-        b.add(cube, 0x5a7a5a, at(trs(0, 1.25, 0, 0, 0, 0, 1.0, 0.5, 0.6)));
-        b.add(cube, 0xffd43b, at(trs(-0.25, 1.25, -0.31, 0, 0, 0, 0.3, 0.2, 0.02)), 'none');
-        b.add(cyl, 0x2b2540, at(trs(0.35, 1.9, 0, 0, 0, 0.2, 0.03, 0.9, 0.03)), 'none');
         break;
       case 'lever':
         b.add(cube, 0x6f7f9a, at(trs(0, 0.7, 0, 0, 0, 0, 0.9, 1.4, 0.6)));
@@ -3491,7 +3512,8 @@ export function buildWorld(L: Level): World {
     if (p.kind === 'obj') {
       const lamp = meshEntity(lampMesh, toonMat, undefined, 'status-light');
       lamp.addChild(meshEntity(postMesh, toonMat));
-      lamp.setLocalPosition(p.x + 0.284, p.y, p.z + 0.112);
+      const [x, z] = lightFoot.get(tileID(p.x, p.y, p.z)) ?? [p.x + 0.284, p.z + 0.112];
+      lamp.setLocalPosition(x, p.y, z);
       pv.light = add(lamp);
       lamp.enabled = false;
     } else {
