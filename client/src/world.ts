@@ -1,4 +1,4 @@
-// Turns a chapter's grid into cel-shaded scenery. Everything hangs off one
+// Turns a chapter's grid into weathered coastal scenery. Everything hangs off one
 // root entity so a chapter change can tear the whole world down.
 import * as pc from 'playcanvas';
 import { TILE, CEIL_H, STOREY, WEAPONS, ZT, ZTYPES } from '../../shared/constants';
@@ -60,6 +60,8 @@ import {
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
+import { vehicle } from './realism/vehicles';
+import { Stock } from './realism/stock';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
@@ -701,8 +703,10 @@ export function buildWorld(L: Level): World {
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
+  const stock = new Stock();
   for (const p of def.props)
-    if (!built.noses.has(p)) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
+    if (!built.noses.has(p) && !vehicle(stock, p))
+      drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
   // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
   for (const sh of built.shells)
@@ -803,6 +807,7 @@ export function buildWorld(L: Level): World {
   }
   // Decorative clutter goes into the same per-chunk batches (no extra draw calls).
   const dressing = buildDressing(ctx, batchFor, glows, glowSpots);
+  stock.load(ctx);
   for (const b of batches.values()) {
     // As Batch.build() would, but through the culling: the hulls are the solids a few centimetres bigger.
     const solids = b.take();
@@ -4010,6 +4015,7 @@ export function buildWorld(L: Level): World {
       }
       for (const n of notes)
         n.group.enabled = Math.abs(n.def.x - camX) < far && Math.abs(n.def.z - camZ) < far;
+      stock.update(camX, camY, camZ, theme.fogFar);
       cull.update(camX, camY, camZ);
       ground.update(camX, camY, camZ);
       atmo.update(t, dt, camX, camY, camZ);
@@ -4019,6 +4025,7 @@ export function buildWorld(L: Level): World {
       sideDoors.dispose();
       ground.dispose();
       cull.dispose();
+      stock.dispose();
       root.destroy();
       for (const t of textures) freeTexture(t);
       for (const m of meshes) m.destroy();

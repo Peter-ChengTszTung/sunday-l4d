@@ -224,14 +224,17 @@ const toonVS = (
   ink = false,
   inst = false,
   horde = false,
+  scenery = false,
 ) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_viewProjection; uniform mat3 matrix_normal;
   varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; varying float vSurface;
+  ${scenery ? 'varying vec3 vModelView; varying vec2 vLot;' : ''}
   ${horde ? HORDE_VS : ''} ${parts ? PARTS(horde) : ''} ${inst ? INST_VS + NEAR_VS : ''}
   void main(void) {
     ${parts ? 'int pi = partIndex(); vec3 p = partPos(pi, aPosition), nrm = partNormal(pi, aNormal);' : 'vec3 p = aPosition, nrm = aNormal;'}
     ${inst ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(model); vTint = aITint.rgb;' : horde ? 'mat4 model = mat4(aI0, aI1, aI2, aI3); mat3 nmat = mat3(aN0.xyz, aN1.xyz, aN2.xyz);' : 'mat4 model = matrix_model; mat3 nmat = matrix_normal;'}
+    ${scenery ? 'nmat=transpose(inverse(nmat)); vLot=fract(aI3.xz*vec2(.2381,.7761)); vModelView=transpose(nmat)*(view_position-aI3.xyz)-p; if (abs(aColor.a*255.-11.)>.5) vTint=vec3(1.);' : ''}
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
     vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=aColor.a*255.0;
     gl_Position = matrix_viewProjection * w;
@@ -394,6 +397,28 @@ export function makeOutline(thickness: number, fog = true, parts = false): pc.Sh
   return m;
 }
 
+const INST_ATTR = {
+  aI0: pc.SEMANTIC_ATTR11,
+  aI1: pc.SEMANTIC_ATTR12,
+  aI2: pc.SEMANTIC_ATTR13,
+  aI3: pc.SEMANTIC_ATTR14,
+  aITint: pc.SEMANTIC_ATTR15,
+};
+// Instanced solid scenery keeps its individual baked paint slots. A colour
+// only replaces enamel on these models, leaving tyres, trim and lights alone.
+export const sceneryMat = new pc.ShaderMaterial({
+  uniqueName: 'Scenery',
+  attributes: { ...ATTR, ...INST_ATTR },
+  vertexGLSL: toonVS(false, false, false, true, false, true),
+  fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, true),
+});
+sceneryMat.setParameter('uFogOn', 1);
+sceneryMat.setParameter('uTorchUse', 1);
+sceneryMat.setParameter('uCeil', 0);
+sceneryMat.setParameter('uNear', NEAR_OFF);
+sceneryMat.update();
+drawAs(DRAW.SOLID, sceneryMat);
+
 export const toonMat = drawAs(DRAW.SOLID, makeToon());
 
 /**
@@ -523,13 +548,6 @@ export const INST_FORMAT = new pc.VertexFormat(device, [
   { semantic: pc.SEMANTIC_ATTR14, components: 4, type: pc.TYPE_FLOAT32 },
   { semantic: pc.SEMANTIC_ATTR15, components: 4, type: pc.TYPE_FLOAT32 },
 ]);
-const INST_ATTR = {
-  aI0: pc.SEMANTIC_ATTR11,
-  aI1: pc.SEMANTIC_ATTR12,
-  aI2: pc.SEMANTIC_ATTR13,
-  aI3: pc.SEMANTIC_ATTR14,
-  aITint: pc.SEMANTIC_ATTR15,
-};
 /** `toonMat` drawn instanced: many small lit shapes of one mesh in a single draw. */
 export const toonInstMat = new pc.ShaderMaterial({
   uniqueName: 'ToonInst',
@@ -815,6 +833,7 @@ export function meshEntity(
       ms.every(
         (m) =>
           m === toonMat ||
+          m === sceneryMat ||
           m === toonInkMat ||
           m === toonInstSolid ||
           m === toonTexMat ||

@@ -1,0 +1,156 @@
+// Run the procedural model code without a DOM or graphics device. Report
+// the actual geometry, including LODs and attachments, not proxy boxes.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { PROP_TOP } from '../shared/level';
+import type { Geo } from '../client/src/geo';
+import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
+import { carModel } from '../client/src/realism/vehicles';
+
+const manifest: unknown[] = [];
+function verify(
+  id: string,
+  geo: Geo,
+  opts: { size?: Point; maxTris?: number; minY?: number; convex?: boolean; strict?: boolean } = {},
+) {
+  const { pos, nor, col, idx, finish } = geo;
+  const count = pos.length / 3,
+    triangles = idx.length / 3;
+  assert(
+    count > 0 && Number.isInteger(count) && triangles > 0 && Number.isInteger(triangles),
+    id + ' missing surface',
+  );
+  assert.equal(nor.length, pos.length, id + ' incomplete normals');
+  assert.equal(col.length, pos.length, id + ' incomplete colour');
+  if (finish) assert.equal(finish.length, count, id + ' incomplete finishes');
+  const lo: V = [Infinity, Infinity, Infinity],
+    hi: V = [-Infinity, -Infinity, -Infinity];
+  const get = (arr: number[], i: number): V => [arr[3 * i], arr[3 * i + 1], arr[3 * i + 2]];
+  for (let j = 0; j < count; j++) {
+    const n = get(nor, j);
+    assert(Math.abs(length(n) - 1) < 0.003, id + ' bad normal at ' + j + ': ' + n);
+    for (let d = 0; d < 3; d++) {
+      const x = pos[3 * j + d];
+      assert(Number.isFinite(x), id + ' nonfinite position at ' + j);
+      lo[d] = Math.min(lo[d], x);
+      hi[d] = Math.max(hi[d], x);
+      const c = col[3 * j + d];
+      assert(c >= 0 && c <= 1, id + ' invalid colour at ' + j);
+    }
+    if (finish) assert(finish[j] === (finish[j] & 255), id + ' bad material ID');
+  }
+  let folded = 0;
+  for (let j = 0; j < triangles; j++) {
+    const i = j * 3;
+    const a = get(pos, idx[i]),
+      b = get(pos, idx[i + 1]),
+      c = get(pos, idx[i + 2]);
+    const n = cross(sub(b, a), sub(c, a));
+    assert(
+      length(n) > 1e-11,
+      id + ' invalid or collapsed triangle ' + j + ' at ' + a + ' / ' + b + ' / ' + c,
+    );
+    if (opts.convex) assert(dot(n, a) > 0, id + ' inward triangle ' + j);
+    if (
+      dot(get(nor, idx[i]), n) < 0 &&
+      dot(get(nor, idx[i + 1]), n) < 0 &&
+      dot(get(nor, idx[i + 2]), n) < 0
+    )
+      folded++;
+  }
+  if (opts.strict) assert.equal(folded, 0, id + ' opposed normals');
+  if (opts.maxTris) assert(triangles <= opts.maxTris, id + ' over budget at ' + triangles);
+  if (opts.minY !== undefined)
+    assert(Math.abs(lo[1] - opts.minY) < 0.001, id + ' not grounded ' + lo[1]);
+  if (opts.size) {
+    const [w, h, d] = opts.size;
+    assert(
+      Math.max(-lo[0], hi[0]) <= w / 2 + 0.001 &&
+        Math.max(-lo[2], hi[2]) <= d / 2 + 0.001 &&
+        hi[1] <= h + 0.001,
+      id + ' violates bounds ' + lo + ' / ' + hi + ' vs ' + opts.size,
+    );
+  }
+  const h = createHash('sha256');
+  for (const arr of [pos, nor, col, idx, finish ?? []]) h.update(new Float64Array(arr));
+  return { vertices: count, triangles, folded, bounds: [lo, hi], sha256: h.digest('hex') };
+}
+const shapes = {
+  block: (f: Forge) => f.block(0, [0, 0, 0], [0.5, 0.65, 1.1], 0.08),
+  lathe: (f: Forge) =>
+    f.lathe(0, [0, 0, 0], 2, [
+      [-0.6, 0.28],
+      [0.56, 0.29],
+    ]),
+  tube: (f: Forge) =>
+    f.tube(
+      0,
+      [
+        [0, -1, 0],
+        [0, 1, 0],
+      ],
+      0.85,
+    ),
+  loft: (f: Forge) =>
+    f.loft(0, [
+      [-1, 1, 0.83],
+      [1, 1, 1],
+    ]),
+  oval: (f: Forge) => f.oval(0, [0, 0, 0], [0.4, 0.2, 0.7]),
+};
+for (const [key, shape] of Object.entries(shapes)) {
+  const f = new Forge();
+  shape(f);
+  verify(key, f.g, { convex: true, strict: true });
+}
+const record = (id: string, path: string, role: string, technical: unknown) => {
+  manifest.push({
+    id,
+    path,
+    role,
+    status: 'generated',
+    source: {
+      kind: 'procedural',
+      url_or_tool: 'TypeScript and WebGL2',
+      creator: 'Codex',
+      license: 'Original project source, no external art',
+      prompt_or_source_record: 'docs/realism-log.md',
+    },
+    technical,
+    verification: { technical_checks_passed: true },
+  });
+};
+for (const style of ['saloon', 'hatch', 'taxi', 'patrol', 'staff', 'salvage'] as const) {
+  const model = carModel(style);
+  const opts = { size: [2, PROP_TOP.car!, 4] as V, minY: 0, strict: true };
+  const near = verify(model.key, model.build(true), { ...opts, maxTris: 23000 });
+  const far = verify(model.key, model.build(false), { ...opts, maxTris: 5000 });
+  assert(far.triangles < near.triangles * 0.32);
+  assert.deepEqual(near, verify(model.key, model.build(true), opts), 'non-deterministic output');
+  record(model.key, 'client/src/realism/motor.ts', 'car', {
+    anchor: 'ground centre',
+    collision: opts.size,
+    near,
+    far,
+  });
+}
+const dir = 'docs/reviews/realism';
+mkdirSync(dir, { recursive: true });
+writeFileSync(
+  dir + '/asset-manifest.json',
+  JSON.stringify(
+    { schema_version: 1, art_direction_brief: 'docs/realism-art.md', assets: manifest },
+    null,
+    2,
+  ) + '\n',
+);
+console.log(
+  'Verified ' +
+    Object.keys(shapes).length +
+    ' geometry generators and ' +
+    manifest.length +
+    ' models. Wrote ' +
+    dir +
+    '/asset-manifest.json',
+);

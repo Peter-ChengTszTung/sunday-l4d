@@ -1,3 +1,4 @@
+import { finishes, polish } from './finishes';
 import { shadowCode } from './shadows';
 // Common to the level viewer, the live world, the rigged crowd and the local
 // view layer. Resolve the original draw buckets to one linear lighting model.
@@ -68,6 +69,9 @@ const wear = /* glsl */ `
     vec3 face=abs(vBindNormal);
     vec3 axis=face.y>max(face.x,face.z)?vec3(0,1,0):(face.x>face.z?vec3(1,0,0):vec3(0,0,1));
     vec2 plane=axis.y>0.5?vBind.xz:vec2(dot(vBind.xz,axis.zx),vBind.y);
+    #ifdef MATERIAL_SCENERY
+      plane+=vLot*vec2(15.,11.);
+    #endif
     float closeup=max(item,actor);
     vec2 coarseUv=plane*mix(.072,.86,closeup);
     vec4 stains=texture2D(uWeather,coarseUv);
@@ -93,7 +97,7 @@ const wear = /* glsl */ `
     float metal=0.;
     float rough=clamp(.75+age*.28-.1*grit.a,.4,.98);
     float ao=1.0;
-    float tag=floor(vSurface+.5);
+    float tag=actor>.5?255.:floor(vSurface+.5);
     // Use the screen-space differentials of the chosen projection to carry
     // the bump into the posed tangent plane even on skinned or rotated meshes.
     vec3 dpdx=dFdx(vW), dpdy=dFdy(vW);
@@ -266,6 +270,7 @@ const wear = /* glsl */ `
         }
       }
     }
+    ${finishes}
     n=normalize(n+(du*slope.x+dv*slope.y)*tangentScale*strength);
     rough=clamp(rough,.18,.98);
     base=pow(clamp(base,.018,1.),vec3(2.2));
@@ -277,12 +282,14 @@ export function surfaceShader(
   inst = false,
   actor = false,
   decal = false,
+  scenery = false,
 ) {
   return /* glsl */ `
 #ifdef OCCLUDER_PASS
   void main(void){gl_FragColor=vec4(1.);}
 #else
   ${shadowCode}
+  ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;' : ''}
   varying vec3 vN;
   varying vec3 vW;
   varying vec3 vBind;
@@ -327,6 +334,7 @@ export function surfaceShader(
     vec3 n=normalize(vN);
     vec4 paint=${uv ? 'texture2D(uTex,vUv)' : 'vec4(1.)'};
     vec3 base=vC*${inst ? 'vTint' : 'uTint'}*paint.rgb;
+    vec3 raw=base;
     vec3 eye=normalize(view_position-vW);
     float isGround=${uv ? 'step(.93,n.y)*(1.0-uCeil)' : '0.0'};
     vec3 samplePos=mix(uTorchPos,vW,uTorchUse);
@@ -406,6 +414,7 @@ export function surfaceShader(
       lights=pow(lights,vec2(5.))*smoothstep(vec2(.016),vec2(.19),lm.gb);
       c+=(uLampWarm*lights.x+uLampCool*lights.y)*f*(.92+puddle*1.23);
     }
+    ${polish}
     c*=shade;
     // Shared player and network beam falloff. Preserve colour and shape cues
     // on very dark clothing without lifting unlit parts of the room.

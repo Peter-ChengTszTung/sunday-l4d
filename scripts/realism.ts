@@ -131,6 +131,23 @@ try {
     );
     await next(390);
     await capture('live', null);
+  } else if (opt('studio')) {
+    await enter('/tools/studio.html?capture', 'window.__studio');
+    const list =
+      opt('studio') === 'all'
+        ? await page.eval<string[]>('__studio.keys')
+        : opt('studio').split(',');
+    const values: Record<string, number | boolean> = { near: !args.includes('--far') };
+    for (const k of ['yaw', 'pitch', 'x', 'y', 'z', 'time', 'fov', 'dist', 'day'])
+      if (opt(k)) values[k] = Number(opt(k));
+    for (const id of list) {
+      key(id);
+      const pose = await page.eval(
+        '__studio.show(' + JSON.stringify(id) + ',' + JSON.stringify(values) + ')',
+      );
+      await next(8);
+      await capture(id, pose);
+    }
   } else if (opt('items')) {
     await enter('/tools/guide.html', 'window.__guide');
     for (const id of opt('items').split(',')) {

@@ -1,5 +1,9 @@
 // Printed material in the city, interface and equipment markings.
 export default {
+  Rotate: '旋轉',
+  Lighting: '光源',
+  Detail: '細節',
+  Model: '模型',
   QUAY: '碼頭',
   'COFFEE  /  ROASTERY': '咖啡  /  烘焙坊',
   'BAY MART': '港灣超市',

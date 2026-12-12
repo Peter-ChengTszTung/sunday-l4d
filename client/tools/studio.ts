@@ -1,0 +1,186 @@
+// In-engine inspection and screenshot stage. Mount the very same generators,
+// shaders, geometry and rigs as the game. The browser drives all rendering.
+import * as pc from 'playcanvas';
+import {
+  app,
+  device,
+  meshEntity,
+  setAtmosphere,
+  setFog,
+  setTime,
+  toonMat,
+  sceneryMat,
+  INST_FORMAT,
+  INST_FLOATS,
+} from '../src/gfx';
+import { box, make, toMesh, trs, type Geo } from '../src/geo';
+import { installLens } from '../src/realism/lens';
+import { carModel } from '../src/realism/vehicles';
+import type { Model } from '../src/realism/stock';
+import type { V } from '../src/realism/forge';
+import { t } from '../src/i18n';
+
+const query = new URLSearchParams(location.search);
+const canvas = document.getElementById('game') as HTMLCanvasElement;
+const controls = document.getElementById('controls')!;
+controls.hidden = query.has('capture');
+const select = document.getElementById('model') as HTMLSelectElement;
+const info = document.getElementById('info')!;
+const camera = new pc.Entity('camera');
+camera.addComponent('camera', {
+  nearClip: 0.018,
+  farClip: 130,
+  fov: 32,
+  clearColor: new pc.Color(0.092, 0.107, 0.123),
+});
+app.root.addChild(camera);
+installLens(app, camera);
+
+const sample = new pc.Entity('sample');
+app.root.addChild(sample);
+const ground = meshEntity(
+  toMesh(device, make(box(), 0x585650, trs(0, -0.06, 0, 0, 0, 0, 130, 0.12, 130))),
+  toonMat,
+);
+app.root.addChild(ground);
+const defaults = {
+  yaw: 0.83,
+  pitch: 0.205,
+  dist: 6.25,
+  x: 0,
+  y: 0.81,
+  z: 0,
+  fov: 31,
+  spin: false,
+  day: 0,
+  near: true,
+  time: 0,
+};
+const view = { ...defaults };
+const models = new Map<string, () => void>();
+const cleanup: (() => void)[] = [];
+const id = (q: string) => q.replace(/\//g, '-');
+let updateFrame = (time: number, _dt: number) => {};
+let used = 0;
+let nTris = 0;
+function model(m: Model, colour = 0xffffff, pose: Partial<typeof defaults> = {}) {
+  models.set(id(m.key), () => {
+    const geo = m.build(view.near);
+    addModel(geo, colour);
+    Object.assign(view, pose);
+  });
+}
+
+function addModel(geo: Geo, colour: number) {
+  const mesh = toMesh(device, geo, false);
+  const group = meshEntity(mesh, sceneryMat);
+  const row = new Float32Array(INST_FLOATS);
+  row.set(new pc.Mat4().data);
+  row[16] = ((colour >> 16) & 255) / 255;
+  row[17] = ((colour >> 8) & 255) / 255;
+  row[18] = (colour & 255) / 255;
+  row[19] = 1;
+  const vb = new pc.VertexBuffer(device, INST_FORMAT, 1, { data: row });
+  const mi = group.render!.meshInstances[0];
+  mi.setInstancing(vb);
+  sample.addChild(group);
+  used += geo.pos.length / 3;
+  nTris += geo.idx.length / 3;
+  cleanup.push(() => {
+    mi.setInstancing(null);
+    vb.destroy();
+  });
+}
+model(carModel('saloon'), 0x6c7d81);
+model(carModel('hatch'), 0x994b3b);
+model(carModel('taxi'), 0xe2a537);
+model(carModel('salvage'), 0x685a48);
+model(carModel('patrol'), 0x283340);
+model(carModel('staff'), 0xbab9b3);
+
+function light() {
+  const i = view.day;
+  const night = i === 1;
+  camera.camera!.clearColor = new pc.Color(
+    ...(night ? ([0.024, 0.037, 0.052] as V) : ([0.121, 0.152, 0.172] as V)),
+  );
+  setFog(night ? 0x0a131b : 0x20282c, 11, 28);
+  setAtmosphere(
+    night ? [0.062, 0.056, 0.053] : [0.169, 0.145, 0.12],
+    night ? [0.14, 0.21, 0.32] : [0.39, 0.481, 0.583],
+    night ? [0.92, 0.443, 0.204] : [1.09, 1.04, 0.96],
+    [1, 1, 1],
+    1,
+    { sunDir: i === 2 ? [-0.46, 0.68, 0.44] : [0.68, 0.93, 0.38] },
+  );
+  device.scope.resolve('uClimate').setValue(night ? [0, 0, 1, 0.6] : [0.75, 0.02, 0.1, 0.6]);
+}
+function show(key: string, overrides: Partial<typeof view> = {}) {
+  if (!models.has(key)) throw Error('Unknown model ' + key);
+  for (const release of cleanup) release();
+  cleanup.length = 0;
+  for (const child of [...sample.children]) child.destroy();
+  used = nTris = 0;
+  updateFrame = () => {};
+  sample.setLocalPosition(0, 0, 0);
+  sample.setLocalEulerAngles(0, 0, 0);
+  ground.enabled = true;
+  const { day, near } = view;
+  Object.assign(view, defaults, { day, near }, overrides);
+  models.get(key)!();
+  Object.assign(view, overrides);
+  select.value = key;
+  info.textContent = used ? used.toLocaleString() + ' V  /  ' + nTris.toLocaleString() + ' T' : '';
+  light();
+  tick(0);
+  return { key, vertices: used, triangles: nTris, view: { ...view } };
+}
+function tick(dt: number) {
+  view.time += dt;
+  if (view.spin) view.yaw += dt * 0.38;
+  const d = view.dist * Math.cos(view.pitch);
+  const x = view.x + d * Math.sin(view.yaw),
+    y = view.y + Math.sin(view.pitch) * view.dist,
+    z = view.z + d * Math.cos(view.yaw);
+  camera.camera!.fov = view.fov;
+  camera.setPosition(x, Math.max(0.047, y), z);
+  camera.lookAt(view.x, view.y, view.z);
+  setTime(view.time);
+  updateFrame(view.time, dt);
+}
+for (const key of models.keys()) select.add(new Option(key, key));
+select.onchange = () => show(select.value);
+function button(id: string, text: string, fn: () => void) {
+  const b = document.getElementById(id)!;
+  b.textContent = t(text);
+  b.onclick = fn;
+}
+button('rotate', 'Rotate', () => {
+  view.spin = !view.spin;
+});
+button('light', 'Lighting', () => {
+  view.day = (view.day + 1) % 3;
+  light();
+});
+button('detail', 'Detail', () => show(select.value, { ...view, near: !view.near }));
+select.setAttribute('aria-label', t('Model'));
+let mouse = [0, 0];
+canvas.onpointerdown = (e) => {
+  mouse = [e.clientX, e.clientY];
+  canvas.setPointerCapture(e.pointerId);
+  view.spin = false;
+};
+canvas.onpointermove = (e) => {
+  if (!canvas.hasPointerCapture(e.pointerId)) return;
+  view.yaw -= (e.clientX - mouse[0]) * 0.009;
+  view.pitch = Math.max(-0.48, Math.min(1.55, view.pitch + (e.clientY - mouse[1]) * 0.006));
+  mouse = [e.clientX, e.clientY];
+};
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  view.dist = Math.max(0.04, Math.min(53, view.dist * Math.exp(e.deltaY * 0.0015)));
+};
+show(query.get('model') || select.value);
+Object.assign(window, { __studio: { view, show, keys: [...models.keys()] } });
+app.on('update', tick);
+app.start();

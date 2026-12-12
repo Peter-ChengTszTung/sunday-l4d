@@ -1,0 +1,157 @@
+import { M } from './forge';
+// The same surface IDs serve skinned equipment, repeated furniture and the
+// world batches. Material parameters are evaluated after the shared weather
+// fields, before the lighting loop. Base colour is still in display space.
+export const finishes = /* glsl */ `
+    float coat=0.;
+    float emit=0.;
+    float film=0.;
+    float glassWash=0.;
+    float translucent=0.;
+    if(tag>=10.&&tag<255.){
+      // Start from undirtied vertex paint. Wear includes dust below the belt,
+      // salt streaks and exposed metal where the paint has flaked off.
+      vec3 dye=raw;
+      float dirt=clamp(.20*(.5-stains.g)+.16*spill+.095*abrasion+.31*foot*upright,0.,.57);
+      float grime=clamp((.50-mottle)*2.2+.73*spill+abrasion*.4+.36*foot*upright-.36,0.,1.);
+      float scrape=smoothstep(.47,.61,grit.b*.5+runoff.a*.3+.2*patina.g)*patina.b;
+      float tarnish=smoothstep(.48,.78,grime+.17*age-.14*patina.r);
+      metal=0.;strength=.29;rough=.57;
+      ao=1.-.13*dirt;
+      if(tag==${M.steel}.||tag==${M.alloy}.||tag==${M.trim}.){
+        float bright=float(tag==${M.alloy}.);
+        metal=tag==${M.trim}.?.52:.87;
+        rough=.43-.18*bright+age*.18+dirt*.38;
+        strength=.23-.14*bright;
+        dye+=vec3(.092,.082,.064)*scrape;
+        dye*=1.+age*.38;
+      }else if(tag==${M.enamel}.||tag==${M.dye}.||tag==${M.ceramic}.){
+        float glaze=float(tag==${M.ceramic}.);
+        metal=mix(.19,.0,glaze);
+        dye*=1.+.26*age;
+        float chip=clamp(.33*tarnish+.91*scrape,0.,.87)*(1.-glaze);
+        #ifdef MATERIAL_SCENERY
+          chip*=.29+vLot.x*.89;
+          float salt=1.-smoothstep(.19,.43+runoff.r*.14,vBind.y+.25*(grit.b-.47)+.27*(stains.g-.53));
+          dirt+=salt*(.23+.34*scum);
+          dye=mix(dye,vec3(.29,.24,.183)*(.69+patina.r*.62),salt*.29);
+        #endif
+        dye=mix(dye,vec3(.275,.182,.103)+coarse*.35,chip);
+        rough=.267+.36*chip+.17*dirt+.16*(scum-.5);
+        strength=.08+chip*.69;
+        coat=1.-chip;
+      }else if(tag==${M.rubber}.||tag==${M.plastic}.){
+        float tyre=float(tag==${M.rubber}.);
+        rough=.47+tyre*.31+.14*age;
+        dye*=1.+age*.47;
+        strength=.26+tyre*.28;
+        dye+=.047*scrape;
+      }else if(tag==${M.glass}.||tag==${M.window}.){
+        metal=.27;
+        rough=.193+.033*grime;
+        coat=.79;strength=.033;
+        dye*=1.+age*.42;
+        film=tag==${M.window}.?1.:.61;
+        dye+=.045*spill;
+        dirt*=.42;
+        #ifdef MATERIAL_SCENERY
+        if(tag==${M.window}.){
+          // Condensation in the unswept wedges of the windscreen.
+          vec2 sheet=vec2(abs(vBindNormal.x)>.6?vBind.z:vBind.x,vBind.y-.868);
+          float a=length((sheet-vec2(-.18,-.087))*vec2(.79,1.));
+          float b=length((sheet-vec2(.52,-.068))*vec2(.79,1.));
+          float clean=1.-smoothstep(.48,.485,min(a,b));
+          float swept=vBindNormal.z>.38?clean:0.;
+          glassWash=(1.-.75*swept)*(.75*spill+.47*stains.g+.45*patina.r);
+          float beads=texture2D(uAggregate,sheet*vec2(1.11,.89)+.191*vLot).a;
+          float drops=smoothstep(.61,.83,beads+.052*(grit.b-.5))*uClimate.z;
+          strength+=drops*.93;
+          dye+=.052*glassWash+.117*drops;
+          rough+=glassWash*.127+.15*drops;
+          film*=.59;
+        }
+        #endif
+      }else if(tag==${M.lamp}.||tag==${M.brake}.||tag==${M.lit}.){
+        rough=.203;metal=.22;
+        strength=.068;
+        coat=.64;
+        float prism=.5+.5*cos(plane.x*273.)*cos(plane.y*209.);
+        dye*=1.+prism*.11;
+        emit=tag==${M.lit}.?1.47:tag==${M.lamp}.?.32:.16;
+        dirt*=.5;
+      }else if(tag==${M.wood}.||tag==${M.bark}.){
+        float bark=float(tag==${M.bark}.);
+        vec4 fiber=texture2D(uWeather,(face.y>.5?plane:plane.yx)*vec2(.72,11.1)+vec2(0.,stains.a*.16));
+        dye*=.66+.32*age+.64*fiber.r+.12*(fiber.a-.5);
+        slope+=vec2(.19,.68)*(fiber.ga-.5);
+        strength=.57+1.05*bark;
+        rough=.69+.19*bark;
+      }else if(tag==${M.rust}.||tag==${M.stone}.){
+        dye*=1.+.71*age-.18*crack;
+        if(tag==${M.rust}.){
+          dye=mix(dye,vec3(.37,.169,.073)*(.76+.56*grit.b),clamp(grime+.26*patina.r,0.,1.));
+          metal=.44*(1.-grime);
+        }
+        strength=1.11;rough=.87;
+      }else if(tag==${M.leaf}.){
+        dye*=1.+age*.54;
+        translucent=.47;rough=.51;strength=.31;
+        dirt*=.12;
+      }else{
+        rough=.65;
+        dye*=1.+age*.47;
+        strength=.46;
+      }
+      float stain=clamp(dirt*(.26+.31*grit.b)+.056*scrape,0.,.48);
+      base=mix(dye,vec3(.32,.282,.21),stain);
+    }
+`;
+
+export const polish = /* glsl */ `
+    if(coat+film>.0){
+      vec3 clear=.05+.86*fifth(1.-nv)*vec3(1.);
+      float skyWeight=.31+.69*lm.r;
+      vec3 refl=env*mix(.21,1.22,smoothstep(-.12,.7,r.y));
+      // A reflected run of dark facades against moving cloud. Projected
+      // from world position so the reflection slides as the viewer moves.
+      if(film>.01||lm.r>.23){
+        vec3 at=vW+r*26.;
+        vec2 city=vec2(dot(at.xz,vec2(1.,.736)),at.y);
+        float skyline=2.4+9.8*hash21(vec2(floor(city.x*.13),7.));
+        float sky=smoothstep(skyline-.7,skyline+.7,city.y);
+        vec2 fen=city*vec2(.438,.367);
+        float lit=step(.8,hash21(floor(fen)))*float(abs(fract(fen.x)-.5)<.21&&abs(fract(fen.y)-.5)<.26);
+        float cloud=texture2D(uWeather,at.xz*.019+.0005*uTime).r;
+        refl*=.21+sky*(.52+.58*cloud);
+        refl+=lit*(1.-sky)*vec3(.21,.128,.064)*(1.-.76*day);
+      }
+      vec3 shadeLight=mix(refl,glow*.081,1.-skyWeight);
+      float streak=pow(sat(dot(r,l)),24.)*max(lm.g,lm.b);
+      shadeLight+=.29*streak*glow;
+      c+=shadeLight*(clear*coat*.63+film*(.086+clear*.84));
+    }
+    #ifdef MATERIAL_SCENERY
+      if(tag==${M.window}.){
+        // Through tinted glass the cabin reads in silhouette. Intersect a
+        // headrest plane in local space so it stays behind the pane in motion.
+        bool side=abs(vBindNormal.x)>.6;
+        vec3 dir=-normalize(vModelView);
+        float deep=(side?abs(vBind.x)-.37:abs(vBind.z)+sign(vBind.z)*.087);
+        vec3 hit=vBind+dir*(deep/max(.04,side?abs(dir.x):abs(dir.z)));
+        float u=side?min(abs(hit.z+.16),abs(hit.z+.891)):abs(abs(hit.x)-.352);
+        vec2 cap=vec2(u,hit.y-1.088)/vec2(.149,.135);
+        float head=1.-smoothstep(.88,1.06,length(cap*cap));
+        float seat=1.-smoothstep(.211,.241,u+.21*max(0.,hit.y-.79));
+        float mask=max(head,seat*(1.-smoothstep(.93,.979,hit.y)));
+        float opposite=smoothstep(.782,.966,hit.y)*(1.-smoothstep(1.21,1.37,hit.y));
+        vec3 inside=mix(vec3(.003,.005,.004),vec3(.022,.031,.037),opposite)*(1.-mask*.92);
+        float angle=.64+.31*pow(1.-sat(dot(eye,n)),2.);
+        c=mix(inside*(.37+.78*day),c,angle);
+        c+=glassWash*vec3(.011,.016,.015)*(.25+.75*day);
+      }
+    #endif
+    c+=emit*base;
+    if(translucent>.01){
+      c+=translucent*base*(ambient*.61+sun*sat(dot(-n,uSunDir))*.56);
+    }
+`;
