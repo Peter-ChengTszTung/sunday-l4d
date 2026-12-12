@@ -175,6 +175,7 @@ try {
         Number(opt('turnover', '0')),
         args.includes('--traverse'),
         args.includes('--press'),
+        opt('stage'),
       );
     } finally {
       await peer.close();

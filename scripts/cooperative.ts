@@ -65,6 +65,7 @@ export class Player {
         old(msg);
       };
       const step=engine.update.bind(engine);
+      obs.step=step;
       engine.update=dt=>{
         if(obs.frozen)return;
         step(dt);
@@ -113,6 +114,7 @@ export async function cooperative(
   rejoins = 0,
   stairs = false,
   press = false,
+  stage = '',
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
@@ -131,6 +133,7 @@ export async function cooperative(
   assert.notEqual(ids[0], ids[1]);
   console.log('Two players connected', ids);
   await a.call("await t.clear('all');await t.freeze(true)");
+  if (stage) return (await import('./ward')).ward(a, b, stage);
   if (stairs) return traverse(a, b);
   if (press) return personalSpace(a, b);
   await both(async (p) => {

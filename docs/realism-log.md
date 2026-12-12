@@ -819,3 +819,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - tight0–1, tight1H and tight1P in Chromium showed more of the incoming infected and left the aimed camera, eye and ten pose values identical in the fixed test. Added --pair --press and ran close1 (Sharp host, Realistic observer) and close1R across the same encounter. The observer also sees the partner lower the item for the adjacent infected and return when aiming and after clearing the area. Hero and reflected models share the teammate positioning code. Some close-contact mesh overlap is still possible.
 - Typecheck and production presentation graph checks passed. check:carriage now also checks approaches from other floors, near walls, turning away and release times from 30–243 Hz. No changes to what controls accept, where the game aims or how it calculates hits.
 
+
+## 17:35 UTC · Ward linen in flight and on teammates
+
+- Replaced the Realistic Night Nurse's rigid dome and eye holes with a continuous two-sided cotton surface, dyed hems and stains, pressure from posed head, gloves and equipment, damped hem waves, flight billow, delayed fall and floor gathering. One reusable dynamic mesh per simultaneous effect. Original status, targeting, duration, removal and Classic rendering are unchanged.
+- Compared ward0 through ward4 using a live two-browser Testing Room plus controlled view event replay. Reviewed both sides of the throw, standing, moving into a crouch and release. Fixed a visible tip piercing the sheet in the front view, a 35 mm hem penetration and a sharp snap on a raised hand. Final Sharp host / Realistic observer passed the mesh reuse assertion. This is a visual fixture, separate from the authoritative boss test.
+- check:bedsheet checks 529 frames at 30, 60 and 144 Hz including a throw, 3,842 vertices, matching lining and normals, mesh area, continuity and floor height. Min draped vertex 18.7 mm above the floor, largest coordinate change 251 mm during 30 Hz landing. Typecheck passed. Cloth is a fitted approximation. Extreme poses and nearby walls can still intersect.
+

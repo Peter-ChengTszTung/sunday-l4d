@@ -11,6 +11,7 @@
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
 import { comfort } from './gfxsettings';
+import { Drapery } from './realism/drapery';
 import { interior } from './realism/obstruction';
 import { shroud } from './realism/ui/shroud';
 import { impairment } from './realism/distress';
@@ -323,46 +324,6 @@ const ROCK = lazy(() =>
     ]),
   ),
 );
-/** The sheet in the air: a billowing square, hemmed in lilac. */
-const SHEET_FLY = lazy(() =>
-  toMesh(
-    device,
-    merge([
-      put(sphere(12, 5, Math.PI / 2), WHITE, 0, 0, 0, 0.8, 0.34, 0.8),
-      put(tube(12, 1, 1.04), LILAC, 0, 0.01, 0, 0.8, 0.05, 0.8),
-      ...[0, 1, 2, 3].map((i) =>
-        put(
-          sphere(6, 4),
-          WHITE,
-          Math.sin((i * Math.PI) / 2 + 0.78) * 0.86,
-          -0.04,
-          Math.cos((i * Math.PI) / 2 + 0.78) * 0.86,
-          0.13,
-          0.09,
-          0.13,
-        ),
-      ),
-    ]),
-  ),
-);
-/** The sheet over a survivor: draped from the head to the shins, hem scalloped. In the survivor's model space. */
-const SHEET_ON = lazy(() => {
-  const g: Geo[] = [
-    put(sphere(14, 5, Math.PI / 2), WHITE, 0, 1.2, 0, 0.4, 0.3, 0.4),
-    put(tube(14, 0.4, 0.56), WHITE, 0, 0.72, 0, 1, 0.96, 1),
-    put(tube(14, 0.562, 0.585), LILAC, 0, 0.26, 0, 1, 0.06, 1),
-  ];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * TAU;
-    g.push(
-      put(sphere(6, 4), WHITE, Math.sin(a) * 0.52, 0.24, Math.cos(a) * 0.52, 0.13, 0.07, 0.13),
-    );
-  }
-  // Two dark holes where the eyes are not: it is a bedsheet ghost.
-  for (const sx of [-1, 1])
-    g.push(put(sphere(6, 4), 0x1a1226, sx * 0.13, 1.16, -0.385, 0.055, 0.075, 0.03));
-  return toMesh(device, merge(g));
-});
 /** A patient tucked in on the floor: a quilt over a lump, a pillow, a green head on it. */
 const TUCKED = lazy(() =>
   toMesh(
@@ -531,6 +492,7 @@ interface Beam {
   dur: number;
 }
 interface Flight {
+  sheet?: Drapery;
   ent: pc.Entity;
   rock: boolean;
   x0: number;
@@ -546,7 +508,7 @@ interface Flight {
   fill?: pc.Entity;
 }
 interface Cloth {
-  ent: pc.Entity;
+  cloth: Drapery;
   t: number;
   secs: number;
 }
@@ -584,7 +546,7 @@ export class BossView {
   private readonly flights: Flight[] = [];
   private readonly spare = {
     rock: [] as pc.Entity[],
-    sheet: [] as pc.Entity[],
+    sheet: [] as Drapery[],
     mark: [] as pc.Entity[],
     fill: [] as pc.Entity[],
   };
@@ -1051,9 +1013,8 @@ export class BossView {
       if (!m) return; // yours: the overlay follows BossFrame.me.sheetT
       let c = this.cloths.get(pid);
       if (!c) {
-        const ent = meshEntity(SHEET_ON(), [toonMat, outlineMat]); // not pooled: it dies with the teammate's chibi if they leave
-        m.chibi.group.addChild(ent);
-        this.cloths.set(pid, (c = { ent, t: 0, secs }));
+        const cloth = this.spare.sheet.pop() ?? new Drapery();
+        this.cloths.set(pid, (c = { cloth, t: 0, secs }));
         this.d.fx.poof({ x: m.x, y: m.y + 1.2, z: m.z }, WHITE, 5, 0.3);
       }
       c.t = 0;
@@ -1357,13 +1318,12 @@ export class BossView {
     h: number,
   ): void {
     if (this.flights.length >= 8) return;
-    const ent =
-      (rock ? this.spare.rock : this.spare.sheet).pop() ??
-      this.newEnt(rock ? ROCK() : SHEET_FLY(), [toonMat, outlineMat]);
+    const sheet = rock ? undefined : (this.spare.sheet.pop() ?? new Drapery());
+    const ent = sheet?.ent ?? this.spare.rock.pop() ?? this.newEnt(ROCK(), [toonMat, outlineMat]);
     ent.enabled = true;
     ent.setPosition(x0, y0, z0);
     ent.setLocalScale(1, 1, 1);
-    const f: Flight = { ent, rock, x0, y0, z0, x1, y1, z1, t: 0, dur, h };
+    const f: Flight = { sheet, ent, rock, x0, y0, z0, x1, y1, z1, t: 0, dur, h };
     if (rock) {
       f.mark = this.spare.mark.pop() ?? this.newEnt(MARK(), markMat);
       f.fill = this.spare.fill.pop() ?? this.newEnt(MARK_FILL(), markMat);
@@ -1380,7 +1340,10 @@ export class BossView {
     const f = this.flights[i],
       F = this.d.fx;
     f.ent.enabled = false;
-    (f.rock ? this.spare.rock : this.spare.sheet).push(f.ent);
+    if (f.sheet) {
+      f.sheet.reset();
+      this.spare.sheet.push(f.sheet);
+    } else this.spare.rock.push(f.ent);
     if (f.mark) {
       f.mark.enabled = false;
       this.spare.mark.push(f.mark);
@@ -1399,7 +1362,8 @@ export class BossView {
     this.flights.splice(i, 1);
   }
   private dropCloth(pid: number, c: Cloth): void {
-    if (this.d.mates.has(pid)) c.ent.destroy();
+    c.cloth.reset();
+    this.spare.sheet.push(c.cloth);
     this.cloths.delete(pid);
   }
 
@@ -1732,9 +1696,7 @@ export class BossView {
         if (Math.random() < dt * 30)
           F.puff(x, y, z, rnd(-0.4, 0.4), rnd(-0.2, 0.5), rnd(-0.4, 0.4), 0xb8b0cc, 0.12, 0.35, 2);
       } else {
-        const fl = 1 + Math.sin(q.t * 26) * 0.12;
-        q.ent.setLocalEulerAngles(Math.sin(q.t * 9) * 14, q.t * 420, Math.cos(q.t * 11) * 14);
-        q.ent.setLocalScale(fl, 2 - fl, fl);
+        q.sheet!.toss(q.t, s, q.x1 - q.x0, q.z1 - q.z0);
       }
       // A slab waits for 'crash' (the server's clock) a moment past its time, so the two never disagree visibly.
       if (q.t >= q.dur + (q.rock ? 0.25 : 0)) this.endFlight(i, true);
@@ -1748,10 +1710,7 @@ export class BossView {
         this.dropCloth(pid, c);
         continue;
       }
-      // It settles on them, then flaps as they blunder about.
-      const k = Math.min(1, c.t / 0.18),
-        w = 1 + Math.sin(t * 9 + pid) * 0.03;
-      c.ent.setLocalScale(w * (1.25 - 0.25 * k), 0.4 + 0.6 * k, (2 - w) * (1.25 - 0.25 * k));
+      c.cloth.wear(m, c.t, dt);
     }
     for (const [pid, p] of this.pulls) {
       if ((p.t -= dt) <= 0) {

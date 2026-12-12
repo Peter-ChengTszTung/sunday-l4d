@@ -1,0 +1,81 @@
+// Repeatable frame studies. Use two clients in a real Testing Room,
+// its real server-spawned actor and a scripted playback of its view
+// events. Server authority and damage are exercised in other tests.
+import assert from 'node:assert/strict';
+import { BFX } from '../shared/bosses';
+import { ANIM, ZT, WEAPONS } from '../shared/constants';
+import type { Player } from './cooperative';
+export async function ward(a: Player, b: Player, stage: string) {
+  const both = [a, b];
+  await Promise.all(
+    both.map((p) =>
+      p.call(`await t.god(true);await t.tp('${p === a ? '29,29' : '28.18,31.09'}');
+   await frames(19);
+   Object.assign(m,{yaw:${p === a ? 3.086 : -0.373},pitch:${p === a ? 0.116 : -0.175}});
+   g.give(0);await frames(27);
+ `),
+    ),
+  );
+  const paint = async (key: string, n: number, body = '') => {
+    await b.call(`q.frozen=true;
+    const fx=g.bossView,peer1=peer(),z=[...g.zeds.values()][0];
+    ${body};
+    for(let i=0;i<${n};i++)q.step(1/60);
+    await frames(2);
+  `);
+    await b.shot(key);
+  };
+  const face = async (x: number, z: number, pitch: number) => {
+    await b.call(`q.frozen=false;await t.tp('${x},${z}');await frames(14);
+   Object.assign(m,{yaw:Math.atan2(m.x-29,m.z-29),pitch:${pitch}});await frames(24);`);
+  };
+  const spawn = async (kind: string, id: number) => {
+    await b.release();
+    await a.call(`await t.clear('zombies');await t.spawn('${kind}','30.73,24.74',{frozen:true})`);
+    await b.until(`[...g.zeds.values()].some(z=>z.type===${id})`, kind);
+    await b.call('await frames(24)');
+  };
+  if (stage === 'nurse' || stage === 'all') {
+    await spawn('nurse', ZT.NURSE);
+    await paint('bare', 5);
+    await paint('cover-fall', 6, 'fx.sheet(peer1.id,5,0)');
+    await paint('cover', 29);
+    const count = await b.call<number>('return g.bossView.cloths.size');
+    assert.equal(count, 1);
+    await paint('cured', 8, 'fx.sheet(peer1.id,0,m.id)');
+    await face(31.47, 28.43, -0.166);
+    await paint('side', 28, 'fx.sheet(peer1.id,4,0)');
+    await paint('side-cured', 20, 'fx.sheet(peer1.id,0,m.id)');
+    const rifle = WEAPONS.findIndex((w) => w.id === 'rifle');
+    await a.call(`g.give(${rifle});m.pitch=-.12;`);
+    await a.page.key('ShiftLeft', true);
+    await face(30.31, 30.89, -0.29);
+    await b.until(`peer().gunW===${rifle}&&(peer().anim&${ANIM.CROUCH})`, 'crouch');
+    await paint('crouch', 32, 'fx.sheet(peer1.id,5,0)');
+    await paint('crouch-cured', 18, 'fx.sheet(peer1.id,0,m.id)');
+    await a.page.key('ShiftLeft', false);
+    await a.call("await t.tp('24,32')");
+
+    await face(28.52, 31.05, -0.417);
+    await paint('cot', 28, `fx.fx(z.id,${BFX.TUCK},29,0,29,2.5,0)`);
+    await paint('rise', 4, `fx.fx(z.id,${BFX.TUCK_RISE},29,0,29,0,0)`);
+    await face(28.14, 31.22, 0.309);
+    await paint('throw', 28, `fx.fx(z.id,${BFX.SHEET_THROW},29,0,29,0,1)`);
+    await paint('land', 25, `m.pitch=.114`);
+    await paint('end', 24);
+    const idle = await b.call<number[]>(
+      'const fx=g.bossView;return [fx.flights.length,fx.cloths.size,fx.spare.sheet.length]',
+    );
+    if (await b.call("return g.presentation==='realistic'")) assert.deepEqual(idle, [0, 0, 1]);
+  }
+  if (stage === 'brute' || stage === 'all') {
+    await a.call("await t.tp('24,32')");
+    await spawn('brute', ZT.BRUTE);
+    await face(29, 31.73, 0.196);
+    await paint('brute', 32, 'fx.heave(z.id,.78)');
+    await paint('rock', 23, `m.pitch=.266;fx.debris(z.id,30.73,2.542,24.74,29,0,29,.685)`);
+    await paint('drop', 14, 'm.pitch=-.012');
+    await paint('crash', 7, 'm.pitch=-.16;fx.crash(29,29,0,2.6)');
+  }
+  await b.release();
+}
