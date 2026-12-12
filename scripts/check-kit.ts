@@ -176,9 +176,44 @@ testPieceAllRotations(
 );
 testPieceAllRotations('t_junction_L', { kind: 't_junction' }, 'street', 'left', 'street');
 testPieceAllRotations('t_junction_R', { kind: 't_junction' }, 'street', 'right', 'street');
+testPieceAllRotations(
+  't_junction_alley',
+  { kind: 't_junction', socket: 'alley' },
+  'alley',
+  'left',
+  'alley',
+);
+testPieceAllRotations(
+  't_junction_avenue',
+  { kind: 't_junction', socket: 'avenue' },
+  'avenue',
+  'right',
+  'avenue',
+);
 testPieceAllRotations('cross_4way', { kind: 'cross_4way' }, 'street', 'out', 'street');
+testPieceAllRotations(
+  'cross_4way_alley',
+  { kind: 'cross_4way', socket: 'alley' },
+  'alley',
+  'out',
+  'alley',
+);
+testPieceAllRotations(
+  'cross_4way_avenue',
+  { kind: 'cross_4way', socket: 'avenue' },
+  'avenue',
+  'out',
+  'avenue',
+);
 testPieceAllRotations('roundabout', { kind: 'roundabout' }, 'street', 'out', 'street');
 testPieceAllRotations('plaza', { kind: 'plaza' }, 'street', 'out', 'street');
+testPieceAllRotations(
+  'plaza_statue_hedge',
+  { kind: 'plaza', centerpiece: 'statue', wallKind: WALL.HEDGE },
+  'street',
+  'out',
+  'street',
+);
 testPieceAllRotations('cul_de_sac_st', { kind: 'cul_de_sac', socket: 'street' }, 'street', null);
 testPieceAllRotations('cul_de_sac_alley', { kind: 'cul_de_sac', socket: 'alley' }, 'alley', null);
 testPieceAllRotations(
@@ -196,6 +231,13 @@ testPieceAllRotations(
   'avenue',
 );
 testPieceAllRotations(
+  'underpass_alley',
+  { kind: 'underpass', socket: 'alley' },
+  'alley',
+  'out',
+  'alley',
+);
+testPieceAllRotations(
   'underpass_st',
   { kind: 'underpass', socket: 'street' },
   'street',
@@ -209,7 +251,20 @@ testPieceAllRotations(
   'out',
   'avenue',
 );
-testPieceAllRotations('bridge_st', { kind: 'bridge', socket: 'street' }, 'street', 'out', 'street');
+testPieceAllRotations(
+  'bridge_alley',
+  { kind: 'bridge', socket: 'alley', floor: F.CONCRETE },
+  'alley',
+  'out',
+  'alley',
+);
+testPieceAllRotations(
+  'bridge_st',
+  { kind: 'bridge', socket: 'street', dressing: { rail: true } },
+  'street',
+  'out',
+  'street',
+);
 testPieceAllRotations(
   'bridge_ave',
   { kind: 'bridge', socket: 'avenue' },
@@ -268,6 +323,20 @@ testPieceAllRotations(
   'alley',
 );
 testPieceAllRotations('hub_roundabout', { kind: 'hub_roundabout' }, 'avenue', 'out', 'street');
+testPieceAllRotations(
+  'lot_entry_st_R',
+  { kind: 'lot_entry', socket: 'street', turn: 'right', gate: 'none' },
+  'street',
+  'lot',
+  'street',
+);
+testPieceAllRotations(
+  'lot_entry_ave_L',
+  { kind: 'lot_entry', socket: 'avenue', turn: 'left', gate: 'none' },
+  'avenue',
+  'lot',
+  'street',
+);
 
 // 3. Verify RoadKit rejects direct Avenue -> Street connection without an adapter
 {
@@ -296,13 +365,37 @@ testPieceAllRotations('hub_roundabout', { kind: 'hub_roundabout' }, 'avenue', 'o
   b.walls(0, 0, 99, 39, WALL.BUILDING, 8.4);
   const kit = new RoadKit(b);
   let cur = kit.place('s0', { kind: 'straight', socket: 'street' }, { x: 6, z: 20, dir: 'east' });
-  for (let i = 1; i <= MAX_CONSECUTIVE_STRAIGHTS; i++) {
+  for (let i = 1; i < MAX_CONSECUTIVE_STRAIGHTS; i++) {
     cur = kit.snap(cur.port('out'), `s${i}`, { kind: 'straight', socket: 'street' });
   }
   assert.throws(
     () => kit.snap(cur.port('out'), 's_too_far', { kind: 'straight', socket: 'street' }),
     /straight-run limit exceeded/,
     'RoadKit must reject > MAX_CONSECUTIVE_STRAIGHTS consecutive straight pieces',
+  );
+}
+
+// 4b. Verify door/gate variants (underpass shutter, bridge drawbridge, lot_entry boom) and kit_demo parked traffic
+{
+  const b = new LevelBuilder(120, 80, 2);
+  b.walls(0, 0, 119, 79, WALL.BUILDING, 8.4);
+  const kit = new RoadKit(b);
+  const up = kit.place(
+    'up',
+    { kind: 'underpass', socket: 'street', shutter: true },
+    { x: 10, z: 40, dir: 'east' },
+  );
+  const br = kit.snap(up.port('out'), 'br', { kind: 'bridge', socket: 'street', drawbridge: true });
+  kit.snap(br.port('out'), 'lot', { kind: 'lot_entry', socket: 'street', gate: 'boom' });
+  const kinds = b.doors.map((d) => d.kind);
+  assert.deepEqual(
+    kinds,
+    ['shutter', 'bridge', 'boom'],
+    `Expected shutter/bridge/boom doors, got ${kinds}`,
+  );
+  assert.ok(
+    def.props.some((p) => p.type === 'car'),
+    'kit_demo st_east with traffic density 0.5 should spawn >= 1 parked car',
   );
 }
 
@@ -342,13 +435,27 @@ testPieceAllRotations('hub_roundabout', { kind: 'hub_roundabout' }, 'avenue', 'o
     socket: 'street',
     turn: 'right',
   });
-  // Parametric prop placement along sidewalk margin
-  assert.equal(s1.prop(0.5, 4, 'crate', 1, 1), true, 'piece.prop(0.5, 4) should place on sidewalk');
-  // Centerline extraction for escort vehicles
+  // Parametric prop placement along symbolic 'right' / 'left' and numeric offsets
+  assert.equal(
+    s1.prop(0.5, 'right', 'crate', 1, 1),
+    true,
+    'piece.prop(0.5, right) should place on right kerb',
+  );
+  assert.equal(
+    s1.prop(0.5, 'left', 'crate', 1, 1),
+    true,
+    'piece.prop(0.5, left) should place on left kerb',
+  );
+  // Centerline extraction for escort vehicles (with laneOffset & quarter-arc corner bevels)
   const track = kit.centerlineOf(['s1', 'toll', 'c90']);
   assert.ok(
     track.length >= 6,
     `Expected >= 6 centerline points across 3 pieces, got ${track.length}`,
+  );
+  const convoyTrack = kit.centerlineOf(['s1', 'toll', 'c90'], { laneOffset: 2, arcSteps: 4 });
+  assert.ok(
+    convoyTrack.length > track.length,
+    `Expected arcSteps=4 to emit smoothed corner vertices (${convoyTrack.length} > ${track.length})`,
   );
 }
 

@@ -7,12 +7,12 @@
 // Built-in Core & Vertical Pieces (11):
 //   straight, curve_90, t_junction, cross_4way, roundabout, plaza,
 //   cul_de_sac, hill_crest, underpass, bridge, viaduct_split
-// Built-in A->B Adapters (4):
-//   taper_ave_st, t_ave_st, t_st_alley, hub_roundabout
+// Built-in A->B Adapters (5):
+//   taper_ave_st, t_ave_st, t_st_alley, hub_roundabout, lot_entry
 //
 // Extensible via `registerKitPiece(meta)` so chapters can register custom pieces with full socket checking.
 // Build-time socket checking ensures Type A never connects directly to Type B without an explicit adapter,
-// and straight-run chaining enforces <= 3 consecutive straight pieces (<= 60 m).
+// and straight-run chaining enforces <= 30 consecutive straight tiles (<= 60 m).
 import { STOREY } from './constants';
 import {
   BEVEL,
@@ -25,13 +25,15 @@ import {
   type PropType,
   type Rect,
   type Theme,
+  type WallKind,
 } from './level';
 import { MapLayout } from './layout';
-import type { RoadPreset } from './roads';
+import type { MedianKind, RoadPreset } from './roads';
 
 export type RoadSocket = 'alley' | 'street' | 'avenue';
 export type KitDir = 'north' | 'south' | 'east' | 'west';
 export type KitPieceCategory = 'core' | 'vertical' | 'adapter' | 'custom';
+export type KitVerge = 'sidewalk' | 'grass' | 'dirt' | 'concrete';
 
 export const SOCKET_SPEC: Record<
   RoadSocket,
@@ -95,11 +97,12 @@ export type BuiltInKitPieceKind =
   | 'underpass'
   | 'bridge'
   | 'viaduct_split'
-  // 4 finite A->B adapters
+  // 5 finite A->B adapters
   | 'taper_ave_st'
   | 't_ave_st'
   | 't_st_alley'
-  | 'hub_roundabout';
+  | 'hub_roundabout'
+  | 'lot_entry';
 
 export type KitPieceKind = BuiltInKitPieceKind | (string & {});
 
@@ -110,6 +113,8 @@ export interface KitTrafficOpts {
   seed?: number;
   /** Optional car blueprint skins to cycle across. */
   skins?: string[];
+  /** Keep this side's lane 100% clear for escort vehicles (e.g. ch5a No. 9 bus). */
+  clearLane?: 'left' | 'right';
 }
 
 export interface KitDressingOpts {
@@ -119,25 +124,56 @@ export interface KitDressingOpts {
   signals?: boolean;
   /** Paint zebra crosswalks at junctions/approaches. */
   crosswalks?: boolean;
-  /** Optional parked traffic along road lanes (preserves Brute clearance). */
+  /** Center median marking/barrier ('none' | 'double-yellow' | 'barrier') on street or avenue. */
+  median?: MedianKind;
+  /** Optional roadside sign skin ('stop' | 'speed' | 'crosswalk'). */
+  signs?: 'stop' | 'speed' | 'crosswalk';
+  /** Optional parked traffic along road lanes (preserves Brute & escort lane clearance). */
   traffic?: KitTrafficOpts | boolean;
   /** Sidewalk kerb guardrails ('none' | 'left' | 'right' | 'both'). */
   guardrail?: 'none' | 'left' | 'right' | 'both';
   /** Plant sidewalk kerb trees along street/avenue margins. */
   trees?: boolean;
+  /** Lay embedded tram/freight rail down the piece centerline (ch1/ch3). */
+  rail?: boolean;
+}
+
+export interface KitCenterlineOpts {
+  /** Lateral offset in tiles from centerline (+ = right of travel, - = left of travel; e.g. ch5a escort lane). */
+  laneOffset?: number;
+  /** Number of quarter-arc bevel subdivisions at sharp corners (0 = raw polyline, 4 = smooth 22.5° convoy turns). */
+  arcSteps?: number;
+  /** Corner arc radius in tiles when `arcSteps > 0` (default 3). */
+  arcRadius?: number;
 }
 
 export interface KitPieceSpec {
   kind: KitPieceKind;
-  /** Primary socket type (for straight / curve_90 / cul_de_sac / hill_crest / underpass / bridge / viaduct_split). Defaults to 'street'. */
+  /** Primary socket type (for straight / curve_90 / t_junction / cross_4way / cul_de_sac / hill_crest / underpass / bridge / viaduct_split / lot_entry). Defaults to 'street'. */
   socket?: RoadSocket;
-  /** Which cardinal ports to open on roundabout / plaza / hub_roundabout. */
+  /** Optional length in tiles for `straight` (clamped 6..16, default 10). */
+  len?: number;
+  /** Optional concrete crossing/culvert apron across the middle of `straight`. */
+  asphaltBreak?: boolean;
+  /** Verge/sidewalk floor material override for `straight` ('sidewalk' | 'grass' | 'dirt' | 'concrete'). */
+  verge?: KitVerge;
+  /** Optional floor override for `bridge` span (`F.ASPHALT | F.CONCRETE | F.SIDEWALK`). */
+  floor?: number;
+  /** Add a bascule drawbridge door leaf (`b.door(..., 'bridge')`) in the middle of `bridge`. */
+  drawbridge?: boolean;
+  /** Add a shutter portal gate (`b.door(..., 'shutter')`) inside `underpass`. */
+  shutter?: boolean;
+  /** Gate type for `lot_entry` curb-cut throat ('none' | 'boom' | 'shutter', default 'boom'). */
+  gate?: 'none' | 'boom' | 'shutter';
+  /** Which cardinal ports to open on roundabout / plaza / hub_roundabout / cul_de_sac. */
   ports?: Partial<Record<KitDir, RoadSocket>>;
-  /** Turn/branch/frontage handedness ('right' | 'left', default 'right'). */
+  /** Turn/branch/frontage/lot handedness ('right' | 'left', default 'right'). */
   turn?: 'right' | 'left';
-  /** Centerpiece prop for roundabout / plaza / cul_de_sac ('fountain' | 'tree' | 'none'). */
-  centerpiece?: 'fountain' | 'tree' | 'none';
-  /** Optional living-street dressing (lamps, signals, crosswalks, parked traffic, guardrails, trees). */
+  /** Centerpiece prop for roundabout / plaza / cul_de_sac ('fountain' | 'statue' | 'park' | 'tree' | 'none'). */
+  centerpiece?: 'fountain' | 'statue' | 'park' | 'tree' | 'none';
+  /** Corner wall kind for `plaza` (e.g. `WALL.HEDGE` for town squares). */
+  wallKind?: WallKind;
+  /** Optional living-street dressing (lamps, signals, crosswalks, median, signs, traffic, guardrails, trees, rail). */
   dressing?: KitDressingOpts;
   /** Optional facade color for walls surrounding this piece. */
   facadeColor?: number;
@@ -191,17 +227,24 @@ const DIR_YAW: Record<KitDir, number> = {
   west: -Math.PI / 2,
 };
 
+const VERGE_FLOOR: Record<KitVerge, number> = {
+  sidewalk: F.SIDEWALK,
+  grass: F.GRASS,
+  dirt: F.DIRT,
+  concrete: F.CONCRETE,
+};
+
+// Cohesive warm civic palette (avoids jarring rainbow patchwork across adjacent pieces)
 const KIT_PALETTE = [
-  0xe8d5b7, // warm cream
-  0xc9d6df, // slate blue
-  0xe5c3b5, // terracotta
-  0xd5dfc8, // sage
-  0xd9c2a8, // sandstone
-  0xd8cce2, // soft lavender
-  0xe6d2a2, // ochre
+  0xe6d6be, // warm limestone
+  0xd8d2c7, // pale stucco
+  0xdfcbb8, // sandstone
+  0xcfd6db, // soft slate
+  0xe2d0b6, // muted ochre
 ] as const;
 
 export const MAX_CONSECUTIVE_STRAIGHTS = 3; // 3 x 10 tiles = 60 m max straight run
+export const MAX_STRAIGHT_TILES = MAX_CONSECUTIVE_STRAIGHTS * 10; // 30 tiles = 60 m
 
 /** Return the 45° bevel whose walkable cut-out faces `(openX, openZ)` (`-1 | 1` each). */
 function bevelFacing(openX: -1 | 1, openZ: -1 | 1): BevelKind {
@@ -242,8 +285,12 @@ export class KitPiece {
   readonly lv: number;
   readonly bounds: Rect;
   readonly ports = new Map<string, KitPort>();
-  /** Number of consecutive straight pieces ending at this piece (for build-time straight-run cap). */
+  /** Number of consecutive straight pieces ending at this piece. */
   readonly straightChain: number;
+  /** Cumulative consecutive straight tiles ending at this piece (capped at MAX_STRAIGHT_TILES). */
+  readonly straightTiles: number;
+  /** Primary socket width hint for symbolic `side: 'left' | 'right'` in `piece.prop()`. */
+  readonly primarySocket: RoadSocket;
   /** Ordered centerline waypoints `[tileX, tileZ, lv]` from entry through exit for escort tracks & parametric placement. */
   readonly centerline: readonly [number, number, number][];
   private readonly b: LevelBuilder;
@@ -256,6 +303,8 @@ export class KitPiece {
     bounds: Rect,
     straightChain: number,
     centerline: readonly [number, number, number][],
+    straightTiles = straightChain * 10,
+    primarySocket: RoadSocket = 'street',
   ) {
     this.b = b;
     this.id = id;
@@ -263,6 +312,8 @@ export class KitPiece {
     this.lv = lv;
     this.bounds = bounds;
     this.straightChain = straightChain;
+    this.straightTiles = straightTiles;
+    this.primarySocket = primarySocket;
     this.centerline = centerline;
   }
 
@@ -312,7 +363,6 @@ export class KitPiece {
         const inv = len > 1e-6 ? 1 / len : 1;
         const tx = dx * inv;
         const tz = dz * inv;
-        // Right-hand normal in XZ plane (east=[1,0] -> right=south=[0,1]; south=[0,1] -> right=west=[-1,0])
         const nx = -tz;
         const nz = tx;
         return {
@@ -334,20 +384,30 @@ export class KitPiece {
   /**
    * Place a prop parametrically along this piece's centerline:
    * - `t`: `[0, 1]` along the piece from entry to exit
-   * - `side`: signed lateral offset in tiles (`+` = right of travel, `-` = left of travel)
+   * - `side`: `'left' | 'right' | 'center'` (resolves to kerb/centerline) or signed lateral offset in tiles (`+` = right, `-` = left)
    * Returns `true` if placed, `false` if blocked/out-of-bounds.
    */
   prop(
     t: number,
-    side: number,
+    side: 'left' | 'right' | 'center' | number,
     type: PropType,
     w: number,
     d: number,
     opts?: Parameters<LevelBuilder['prop']>[5],
   ): boolean {
+    const sp = SOCKET_SPEC[this.primarySocket];
+    const kerbDist = sp.asphaltW / 2 + (sp.sidewalkW > 0 ? 1 : -0.5);
+    const lat =
+      typeof side === 'number'
+        ? side
+        : side === 'center'
+          ? 0
+          : side === 'right'
+            ? kerbDist
+            : -kerbDist;
     const s = this.sample(t);
-    const tx = Math.round(s.x + s.nx * side - (w - 1) / 2);
-    const tz = Math.round(s.z + s.nz * side - (d - 1) / 2);
+    const tx = Math.round(s.x + s.nx * lat - (w - 1) / 2);
+    const tz = Math.round(s.z + s.nz * lat - (d - 1) / 2);
     if (!canPlaceKitProp(this.b, tx, tz, w, d, s.lv)) return false;
     const saved = this.b.storey;
     try {
@@ -370,6 +430,8 @@ export function carveSocketStrip(
   socket: RoadSocket,
   lv: number,
   withMarkings = true,
+  vergeFloor: number = F.SIDEWALK,
+  carriageFloor: number = F.ASPHALT,
 ): Rect {
   const sp = SOCKET_SPEC[socket];
   const [fx, fz] = DIR_VEC[dir];
@@ -390,18 +452,18 @@ export function carveSocketStrip(
     b.level(lv);
     if (dir === 'east' || dir === 'west') {
       if (sp.sidewalkW > 0) {
-        b.carve(x0, cz - halfTotLo, x1, cz + halfTotHi, F.SIDEWALK);
+        b.carve(x0, cz - halfTotLo, x1, cz + halfTotHi, vergeFloor);
       }
-      b.carve(x0, cz - halfAsLo, x1, cz + halfAsHi, F.ASPHALT);
+      b.carve(x0, cz - halfAsLo, x1, cz + halfAsHi, carriageFloor);
       if (withMarkings && socket === 'avenue') {
         b.roadMarking({ kind: 'median', x0, z0: cz, x1, z1: cz, lv, axis: 'x' });
       }
       return { x0, z0: cz - halfTotLo, x1, z1: cz + halfTotHi, lv };
     } else {
       if (sp.sidewalkW > 0) {
-        b.carve(cx - halfTotLo, z0, cx + halfTotHi, z1, F.SIDEWALK);
+        b.carve(cx - halfTotLo, z0, cx + halfTotHi, z1, vergeFloor);
       }
-      b.carve(cx - halfAsLo, z0, cx + halfAsHi, z1, F.ASPHALT);
+      b.carve(cx - halfAsLo, z0, cx + halfAsHi, z1, carriageFloor);
       if (withMarkings && socket === 'avenue') {
         b.roadMarking({ kind: 'median', x0: cx, z0, x1: cx, z1, lv, axis: 'z' });
       }
@@ -490,7 +552,7 @@ export function paintSocketCrosswalk(
   }
 }
 
-/** Apply declarative living-street dressing (lamps, guardrails, trees, parked traffic) along a straight strip. */
+/** Apply declarative living-street dressing (lamps, median, signs, guardrails, trees, rail, parked traffic) along a straight strip. */
 function applyStripDressing(
   b: LevelBuilder,
   cx: number,
@@ -512,12 +574,36 @@ function applyStripDressing(
   try {
     b.level(lv);
 
-    // Kerb coordinates on left (-right) and right (+right) sidewalks
     const kerbOffset = (side: 'left' | 'right'): number => {
       const sign = side === 'right' ? 1 : -1;
       const crossPos = horiz ? rz * sign : rx * sign;
       return crossPos > 0 ? halfAsHi + 1 : -(halfAsLo + 1);
     };
+
+    // 0. Center median (double-yellow on street, or Jersey barrier on avenue/street)
+    if (dressing.median === 'double-yellow' && socket === 'street') {
+      const ex = cx + fx * (len - 1);
+      const ez = cz + fz * (len - 1);
+      b.roadMarking({
+        kind: 'median',
+        x0: Math.min(cx, ex),
+        z0: Math.min(cz, ez),
+        x1: Math.max(cx, ex),
+        z1: Math.max(cz, ez),
+        lv,
+        axis: horiz ? 'x' : 'z',
+      });
+    } else if (dressing.median === 'barrier' && socket !== 'alley' && len >= 6) {
+      for (let i = 2; i <= len - 4; i += 4) {
+        const bx = cx + fx * i;
+        const bz = cz + fz * i;
+        const w = horiz ? 2 : 1;
+        const d = horiz ? 1 : 2;
+        const px = horiz && fx < 0 ? bx - 1 : bx;
+        const pz = !horiz && fz < 0 ? bz - 1 : bz;
+        if (canPlaceKitProp(b, px, pz, w, d, lv)) b.prop('barrier', px, pz, w, d);
+      }
+    }
 
     // 1. Guardrails along sidewalk kerb
     const gr = dressing.guardrail ?? 'none';
@@ -537,7 +623,7 @@ function applyStripDressing(
       }
     }
 
-    // 2. Kerb street lamps (alternating or midpoint)
+    // 2. Kerb street lamps
     if (dressing.lamps && sp.sidewalkW > 0 && len >= 4) {
       const mid = Math.floor(len / 2);
       const offR = kerbOffset('right');
@@ -546,7 +632,21 @@ function applyStripDressing(
       if (canPlaceKitProp(b, lx, lz, 1, 1, lv)) b.lamp(lx + 0.5, lz + 0.5);
     }
 
-    // 3. Kerb trees on outer sidewalk margin
+    // 3. Roadside traffic sign
+    if (dressing.signs && sp.sidewalkW > 0 && len >= 6) {
+      const offR = kerbOffset('right');
+      const sx = horiz ? cx + fx * 2 : cx + offR;
+      const sz = horiz ? cz + offR : cz + fz * 2;
+      if (canPlaceKitProp(b, sx, sz, 1, 1, lv)) {
+        b.prop('beacon', sx, sz, 1, 1, {
+          rot: DIR_YAW[OPPOSITE_DIR[dir]],
+          look: 'traffic_sign_kit',
+          skin: dressing.signs,
+        });
+      }
+    }
+
+    // 4. Kerb trees on outer sidewalk margin
     if (dressing.trees && sp.sidewalkW >= 2 && len >= 6) {
       const offL = kerbOffset('left');
       const outerL = offL + Math.sign(offL);
@@ -557,15 +657,27 @@ function applyStripDressing(
       }
     }
 
-    // 4. Optional parked traffic (strictly preserves >= 3-tile Brute lane clearance)
+    // 5. Embedded tram/freight rail down the centerline (ch1/ch3)
+    if (dressing.rail && len >= 4) {
+      b.rail(cx, cz, cx + fx * (len - 1), cz + fz * (len - 1));
+    }
+
+    // 6. Optional parked traffic (strictly preserves >= 3-tile Brute lane & optional escort clearLane)
     if (dressing.traffic && socket !== 'alley' && len >= 8) {
       const opts: KitTrafficOpts = typeof dressing.traffic === 'object' ? dressing.traffic : {};
       const density = opts.density ?? 0.45;
       const seed = opts.seed ?? cx * 31 + cz * 17;
       const skins = opts.skins ?? ['default', 'taxi', 'police', 'sedan_blue'];
-      const laneOffsets = socket === 'avenue' ? [-(halfAsLo - 1), halfAsHi - 1] : [-(halfAsLo - 1)];
+      const rightSign = horiz ? rz : rx;
+      const rightLaneOff = rightSign > 0 ? halfAsHi - 1 : -(halfAsLo - 1);
+      const leftLaneOff = -rightLaneOff;
+      const laneOffsets: number[] = [];
+      if (opts.clearLane !== 'left') laneOffsets.push(leftLaneOff);
+      if (socket === 'avenue' && opts.clearLane !== 'right') laneOffsets.push(rightLaneOff);
+      if (laneOffsets.length === 0 && opts.clearLane === 'left') laneOffsets.push(rightLaneOff);
+
       let skinIdx = 0;
-      for (let i = 3; i <= len - 5; i += 5) {
+      for (let i = 2; i <= len - 3; i += 4) {
         for (const loff of laneOffsets) {
           if (hash2(cx + i * 7 + seed, cz + loff * 13 + seed) > density) continue;
           const x = horiz ? cx + fx * i : cx + loff;
@@ -581,12 +693,12 @@ function applyStripDressing(
             look: 'car_kit',
             ...(skin !== 'default' ? { skin } : {}),
           });
-          break; // max 1 car per longitudinal slice so Brute lane stays wide open
+          break;
         }
       }
     }
 
-    // 5. Optional mid-piece crosswalk
+    // 7. Optional mid-piece crosswalk
     if (dressing.crosswalks && len >= 6) {
       const mid = Math.floor(len / 2);
       paintSocketCrosswalk(b, cx + fx * mid, cz + fz * mid, dir, socket, lv, !!dressing.signals);
@@ -611,6 +723,7 @@ export interface KitBuildContext {
   readonly dir: KitDir;
   readonly lv: number;
   readonly straightChain: number;
+  readonly straightTiles: number;
   readonly facadeColor: number;
   addPort: (
     piece: KitPiece,
@@ -630,6 +743,8 @@ export interface KitPieceMeta {
   readonly label: string;
   readonly sockets: readonly RoadSocket[];
   readonly isStraight?: boolean;
+  /** Straight tile contribution for consecutive straight-run cap (default 10 for isStraight pieces). */
+  straightLength?: (spec: KitPieceSpec) => number;
   entrySocket: (spec: KitPieceSpec, travelDir: KitDir) => RoadSocket;
   build: (ctx: KitBuildContext) => KitPiece;
 }
@@ -649,24 +764,56 @@ export function registerKitPiece(meta: KitPieceMeta): void {
 registerKitPiece({
   kind: 'straight',
   category: 'core',
-  label: 'Straight Segment (10t)',
+  label: 'Straight Segment (6..16t)',
   sockets: ['alley', 'street', 'avenue'],
   isStraight: true,
+  straightLength: (spec) => clampTile(Math.round(spec.len ?? 10), 6, 16),
   entrySocket: (spec) => spec.socket ?? 'street',
   build(ctx) {
-    const { b, id, spec, inX, inZ, dir, lv, straightChain, addPort, styleBounds } = ctx;
+    const { b, id, spec, inX, inZ, dir, lv, straightChain, straightTiles, addPort, styleBounds } =
+      ctx;
     const [fx, fz] = DIR_VEC[dir];
     const socket = spec.socket ?? 'street';
-    const len = 10;
-    const bounds = carveSocketStrip(b, inX, inZ, dir, len, socket, lv, true);
+    const len = clampTile(Math.round(spec.len ?? 10), 6, 16);
+    const vergeF = VERGE_FLOOR[spec.verge ?? 'sidewalk'];
+    const bounds = carveSocketStrip(b, inX, inZ, dir, len, socket, lv, true, vergeF);
+    if (spec.asphaltBreak && len >= 6) {
+      const sp = SOCKET_SPEC[socket];
+      const halfAsLo = Math.floor((sp.asphaltW - 1) / 2);
+      const halfAsHi = sp.asphaltW - 1 - halfAsLo;
+      const mid = Math.floor(len / 2);
+      const mx = inX + fx * mid;
+      const mz = inZ + fz * mid;
+      const saved = b.storey;
+      try {
+        b.level(lv);
+        if (dir === 'east' || dir === 'west') {
+          b.carve(mx - 1, inZ - halfAsLo, mx, inZ + halfAsHi, F.CONCRETE);
+        } else {
+          b.carve(inX - halfAsLo, mz - 1, inX + halfAsHi, mz, F.CONCRETE);
+        }
+      } finally {
+        b.level(saved);
+      }
+    }
     applyStripDressing(b, inX, inZ, dir, len, socket, lv, spec.dressing);
     styleBounds(bounds);
     const outX = inX + fx * (len - 1);
     const outZ = inZ + fz * (len - 1);
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, straightChain, [
-      [inX, inZ, lv],
-      [outX, outZ, lv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      straightChain,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      straightTiles,
+      socket,
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
     addPort(piece, 'out', dir, socket, outX, outZ);
     return piece;
@@ -680,7 +827,7 @@ registerKitPiece({
   sockets: ['alley', 'street', 'avenue'],
   entrySocket: (spec) => spec.socket ?? 'street',
   build(ctx) {
-    const { b, lay, id, spec, inX, inZ, dir, lv, addPort } = ctx;
+    const { b, lay, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
     const [fx, fz] = DIR_VEC[dir];
     const turn = spec.turn ?? 'right';
     const sideDir = turn === 'right' ? RIGHT_DIR[dir] : LEFT_DIR[dir];
@@ -716,13 +863,14 @@ registerKitPiece({
       preset: sp.preset,
       asphaltHalfW: sp.asphaltW / 2,
       sidewalkHalfW: sp.totalW / 2,
-      median: socket === 'avenue' ? 'double-yellow' : 'none',
+      median: socket === 'avenue' ? 'double-yellow' : (spec.dressing?.median ?? 'none'),
       trees: spec.dressing?.trees ?? false,
       guardrail: (spec.dressing?.guardrail ?? 'none') !== 'none',
       points: pts,
     });
+    styleBounds(h.bounds);
     const centerline: [number, number, number][] = pts.map(([px, pz]) => [px, pz, lv]);
-    const piece = new KitPiece(b, id, spec.kind, lv, h.bounds, 0, centerline);
+    const piece = new KitPiece(b, id, spec.kind, lv, h.bounds, 0, centerline, 0, socket);
     addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
     addPort(piece, 'out', sideDir, socket, outX, outZ);
     return piece;
@@ -732,24 +880,30 @@ registerKitPiece({
 const buildJunction = (ctx: KitBuildContext): KitPiece => {
   const { b, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
   const [fx, fz] = DIR_VEC[dir];
-  const socket: RoadSocket = 'street';
-  const span = 14;
-  const cx = inX + fx * 7;
-  const cz = inZ + fz * 7;
+  const socket: RoadSocket = spec.socket ?? 'street';
+  const sp = SOCKET_SPEC[socket];
   const isCross = spec.kind === 'cross_4way';
-  const rMain = carveSocketStrip(b, inX, inZ, dir, isCross ? span + 1 : 12, socket, lv, false);
-  const rLeft = carveSocketStrip(b, cx, cz, LEFT_DIR[dir], 8, socket, lv, false);
-  const rRight = carveSocketStrip(b, cx, cz, RIGHT_DIR[dir], 8, socket, lv, false);
+  const halfSpan = socket === 'avenue' ? 10 : socket === 'alley' ? 4 : 7;
+  const span = halfSpan * 2;
+  const cx = inX + fx * halfSpan;
+  const cz = inZ + fz * halfSpan;
+  const mainLen = isCross ? span + 1 : halfSpan + Math.floor(sp.totalW / 2);
+  const rMain = carveSocketStrip(b, inX, inZ, dir, mainLen, socket, lv, false);
+  const rLeft = carveSocketStrip(b, cx, cz, LEFT_DIR[dir], halfSpan + 1, socket, lv, false);
+  const rRight = carveSocketStrip(b, cx, cz, RIGHT_DIR[dir], halfSpan + 1, socket, lv, false);
+  const halfAsLo = Math.floor((sp.asphaltW - 1) / 2);
+  const halfAsHi = sp.asphaltW - 1 - halfAsLo;
   b.level(lv);
-  b.carve(cx - 2, cz - 2, cx + 3, cz + 3, F.ASPHALT);
-  const cw = spec.dressing?.crosswalks ?? true;
-  const sig = spec.dressing?.signals ?? isCross;
+  b.carve(cx - halfAsLo, cz - halfAsLo, cx + halfAsHi, cz + halfAsHi, F.ASPHALT);
+  const cw = (spec.dressing?.crosswalks ?? true) && socket !== 'alley';
+  const sig = spec.dressing?.signals ?? (isCross && socket !== 'alley');
   if (cw) {
-    paintSocketCrosswalk(b, inX + fx * 2, inZ + fz * 2, dir, socket, lv, sig);
+    const cwOff = Math.max(2, halfSpan - halfAsHi - 1);
+    paintSocketCrosswalk(b, inX + fx * cwOff, inZ + fz * cwOff, dir, socket, lv, sig);
     paintSocketCrosswalk(
       b,
-      cx + DIR_VEC[LEFT_DIR[dir]][0] * 5,
-      cz + DIR_VEC[LEFT_DIR[dir]][1] * 5,
+      cx + DIR_VEC[LEFT_DIR[dir]][0] * (halfAsHi + 2),
+      cz + DIR_VEC[LEFT_DIR[dir]][1] * (halfAsHi + 2),
       LEFT_DIR[dir],
       socket,
       lv,
@@ -757,15 +911,23 @@ const buildJunction = (ctx: KitBuildContext): KitPiece => {
     );
     paintSocketCrosswalk(
       b,
-      cx + DIR_VEC[RIGHT_DIR[dir]][0] * 5,
-      cz + DIR_VEC[RIGHT_DIR[dir]][1] * 5,
+      cx + DIR_VEC[RIGHT_DIR[dir]][0] * (halfAsHi + 2),
+      cz + DIR_VEC[RIGHT_DIR[dir]][1] * (halfAsHi + 2),
       RIGHT_DIR[dir],
       socket,
       lv,
       false,
     );
     if (isCross) {
-      paintSocketCrosswalk(b, inX + fx * 12, inZ + fz * 12, dir, socket, lv, sig);
+      paintSocketCrosswalk(
+        b,
+        inX + fx * (span - cwOff),
+        inZ + fz * (span - cwOff),
+        dir,
+        socket,
+        lv,
+        sig,
+      );
     }
   }
   const bounds: Rect = {
@@ -778,6 +940,10 @@ const buildJunction = (ctx: KitBuildContext): KitPiece => {
   styleBounds(bounds);
   const outX = inX + fx * span;
   const outZ = inZ + fz * span;
+  const leftX = cx + DIR_VEC[LEFT_DIR[dir]][0] * halfSpan;
+  const leftZ = cz + DIR_VEC[LEFT_DIR[dir]][1] * halfSpan;
+  const rightX = cx + DIR_VEC[RIGHT_DIR[dir]][0] * halfSpan;
+  const rightZ = cz + DIR_VEC[RIGHT_DIR[dir]][1] * halfSpan;
   const centerline: [number, number, number][] = isCross
     ? [
         [inX, inZ, lv],
@@ -787,26 +953,12 @@ const buildJunction = (ctx: KitBuildContext): KitPiece => {
     : [
         [inX, inZ, lv],
         [cx, cz, lv],
-        [cx + DIR_VEC[RIGHT_DIR[dir]][0] * 7, cz + DIR_VEC[RIGHT_DIR[dir]][1] * 7, lv],
+        [rightX, rightZ, lv],
       ];
-  const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, centerline);
+  const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, centerline, 0, socket);
   addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
-  addPort(
-    piece,
-    'left',
-    LEFT_DIR[dir],
-    socket,
-    cx + DIR_VEC[LEFT_DIR[dir]][0] * 7,
-    cz + DIR_VEC[LEFT_DIR[dir]][1] * 7,
-  );
-  addPort(
-    piece,
-    'right',
-    RIGHT_DIR[dir],
-    socket,
-    cx + DIR_VEC[RIGHT_DIR[dir]][0] * 7,
-    cz + DIR_VEC[RIGHT_DIR[dir]][1] * 7,
-  );
+  addPort(piece, 'left', LEFT_DIR[dir], socket, leftX, leftZ);
+  addPort(piece, 'right', RIGHT_DIR[dir], socket, rightX, rightZ);
   if (isCross) addPort(piece, 'out', dir, socket, outX, outZ);
   return piece;
 };
@@ -814,23 +966,23 @@ const buildJunction = (ctx: KitBuildContext): KitPiece => {
 registerKitPiece({
   kind: 't_junction',
   category: 'core',
-  label: 'Street T-Junction',
-  sockets: ['street'],
-  entrySocket: () => 'street',
+  label: 'T-Junction (Alley / Street / Avenue)',
+  sockets: ['alley', 'street', 'avenue'],
+  entrySocket: (spec) => spec.socket ?? 'street',
   build: buildJunction,
 });
 
 registerKitPiece({
   kind: 'cross_4way',
   category: 'core',
-  label: '4-Way Cross Intersection',
-  sockets: ['street'],
-  entrySocket: () => 'street',
+  label: '4-Way Cross Intersection (Alley / Street / Avenue)',
+  sockets: ['alley', 'street', 'avenue'],
+  entrySocket: (spec) => spec.socket ?? 'street',
   build: buildJunction,
 });
 
 const buildRoundabout = (ctx: KitBuildContext): KitPiece => {
-  const { b, lay, id, spec, inX, inZ, dir, lv, addPort } = ctx;
+  const { b, lay, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
   const [fx, fz] = DIR_VEC[dir];
   const turn = spec.turn ?? 'right';
   const sideDir = turn === 'right' ? RIGHT_DIR[dir] : LEFT_DIR[dir];
@@ -844,10 +996,8 @@ const buildRoundabout = (ctx: KitBuildContext): KitPiece => {
   const armDist = R + 2; // Uniform outer port distance so 'in' ALWAYS lands at exact (inX, inZ)!
   const cx = inX + fx * armDist;
   const cz = inZ + fz * armDist;
-  const arms: Partial<Record<KitDir, number>> = {};
-  for (const d of ['north', 'south', 'east', 'west'] as KitDir[]) {
-    if (portMap[d]) arms[d] = 2;
-  }
+  // Pass empty `arms: {}` so lay.roundabout doesn't paint mismatched 6t crosswalks on avenue arms;
+  // RoadKit carves each arm to its exact typed socket width + full-width crosswalk below!
   const h = lay.roundabout({
     id,
     cx,
@@ -856,17 +1006,25 @@ const buildRoundabout = (ctx: KitBuildContext): KitPiece => {
     islandRadius: 3,
     ringWidth: 4,
     sidewalkWidth: 2,
-    centerpiece: spec.centerpiece === 'tree' ? 'park' : (spec.centerpiece ?? 'fountain'),
+    centerpiece:
+      spec.centerpiece === 'tree' || spec.centerpiece === 'park'
+        ? 'park'
+        : spec.centerpiece === 'none'
+          ? 'none'
+          : 'fountain',
     bevelCorners: true,
-    arms,
+    arms: {},
   });
   // Carve exact socket-width arm strips from the ring edge (R - 2 = 7) out to armDist (R + 2 = 11)
-  // so avenue (16t), street (10t), and alley (4t) arms all terminate at exact socket cross-sections!
+  // with no stray median stub poking into the central island, plus exact full-width crosswalks!
   for (const d of ['north', 'south', 'east', 'west'] as KitDir[]) {
     const sk = portMap[d];
     if (!sk) continue;
     const [dx, dz] = DIR_VEC[d];
-    carveSocketStrip(b, cx + dx * (R - 2), cz + dz * (R - 2), d, 5, sk, lv, sk === 'avenue');
+    carveSocketStrip(b, cx + dx * (R - 2), cz + dz * (R - 2), d, 5, sk, lv, false);
+    if (sk !== 'alley') {
+      paintSocketCrosswalk(b, cx + dx * (R + 1), cz + dz * (R + 1), d, sk, lv, false);
+    }
   }
   const bounds: Rect = {
     x0: Math.min(h.bounds.x0, cx - armDist),
@@ -875,6 +1033,7 @@ const buildRoundabout = (ctx: KitBuildContext): KitPiece => {
     z1: Math.max(h.bounds.z1, cz + armDist),
     lv,
   };
+  styleBounds(bounds);
   const outDist = portMap[dir] ? armDist : 0;
   const centerline: [number, number, number][] = [
     [inX, inZ, lv],
@@ -883,7 +1042,17 @@ const buildRoundabout = (ctx: KitBuildContext): KitPiece => {
       ? ([[cx + fx * outDist, cz + fz * outDist, lv]] as [number, number, number][])
       : []),
   ];
-  const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, centerline);
+  const piece = new KitPiece(
+    b,
+    id,
+    spec.kind,
+    lv,
+    bounds,
+    0,
+    centerline,
+    0,
+    portMap[enterDir] ?? 'street',
+  );
   for (const d of ['north', 'south', 'east', 'west'] as KitDir[]) {
     const sk = portMap[d];
     if (!sk) continue;
@@ -930,26 +1099,76 @@ registerKitPiece({
     const z0 = cz - half;
     const x1 = cx + half;
     const z1 = cz + half;
-    b.level(lv);
-    b.carve(x0, z0, x1, z1, F.SIDEWALK);
-    // Convex 45° chamfered corners (no concave notches)
-    b.fill(x0, z0, x0, z0);
-    b.bevel(x0, z0, BEVEL.SE, lv);
-    b.fill(x1, z0, x1, z0);
-    b.bevel(x1, z0, BEVEL.SW, lv);
-    b.fill(x0, z1, x0, z1);
-    b.bevel(x0, z1, BEVEL.NE, lv);
-    b.fill(x1, z1, x1, z1);
-    b.bevel(x1, z1, BEVEL.NW, lv);
-    // Central lawn + centerpiece
-    b.carve(cx - 3, cz - 3, cx + 3, cz + 3, F.GRASS);
-    const cp = spec.centerpiece ?? 'fountain';
-    if (cp === 'fountain') b.prop('fountain', cx - 1, cz - 1, 2, 2);
-    else if (cp === 'tree') b.prop('tree', cx, cz, 1, 1);
-    if (spec.dressing?.lamps ?? true) {
-      b.lamp(x0 + 2, z0 + 2);
-      b.lamp(x1 - 2, z1 - 2);
+    const saved = b.storey;
+    try {
+      b.level(lv);
+      b.carve(x0, z0, x1, z1, F.SIDEWALK);
+      // Convex 45° chamfered corners (optionally WALL.HEDGE for town squares like ch6b)
+      const wk = spec.wallKind ?? WALL.BUILDING;
+      const wh = wk === WALL.HEDGE ? 1.8 : 8.4;
+      const chamfer = (ux: number, uz: number, bk: BevelKind) => {
+        b.walls(ux, uz, ux, uz, wk, wh);
+        b.bevel(ux, uz, bk, lv);
+      };
+      chamfer(x0, z0, BEVEL.SE);
+      chamfer(x1, z0, BEVEL.SW);
+      chamfer(x0, z1, BEVEL.NE);
+      chamfer(x1, z1, BEVEL.NW);
+
+      // Concrete threshold aprons + crosswalks where each road port meets the plaza
+      for (const d of ['north', 'south', 'east', 'west'] as KitDir[]) {
+        const sk = portMap[d];
+        if (!sk) continue;
+        const [dx, dz] = DIR_VEC[d];
+        const sp = SOCKET_SPEC[sk];
+        const hLo = Math.floor((sp.asphaltW - 1) / 2);
+        const hHi = sp.asphaltW - 1 - hLo;
+        const px = cx + dx * (half - 1);
+        const pz = cz + dz * (half - 1);
+        if (d === 'east' || d === 'west') {
+          b.carve(px - 1, cz - hLo, px + 1, cz + hHi, F.CONCRETE);
+        } else {
+          b.carve(cx - hLo, pz - 1, cx + hHi, pz + 1, F.CONCRETE);
+        }
+        if (sk !== 'alley') paintSocketCrosswalk(b, px, pz, d, sk, lv, false);
+      }
+
+      // Central civic island + centerpiece
+      const cp = spec.centerpiece ?? 'fountain';
+      if (cp === 'statue') {
+        b.carve(cx - 2, cz - 2, cx + 2, cz + 2, F.CONCRETE);
+        b.prop('pillar', cx - 1, cz - 1, 2, 2);
+      } else if (cp === 'park') {
+        b.carve(cx - 3, cz - 3, cx + 3, cz + 3, F.GRASS);
+        b.prop('tree', cx - 2, cz - 2, 1, 1);
+        b.prop('tree', cx + 2, cz + 2, 1, 1);
+      } else if (cp === 'fountain') {
+        b.carve(cx - 3, cz - 3, cx + 3, cz + 3, F.GRASS);
+        b.prop('fountain', cx - 1, cz - 1, 2, 2);
+      } else if (cp === 'tree') {
+        b.carve(cx - 3, cz - 3, cx + 3, cz + 3, F.GRASS);
+        b.prop('tree', cx, cz, 1, 1);
+      }
+
+      // Plaza benches & corner trees (leaves wide >= 4t perimeter promenade clear for Brutes)
+      if (canPlaceKitProp(b, cx - 1, cz - 4, 2, 1, lv)) b.prop('bench', cx - 1, cz - 4, 2, 1);
+      if (canPlaceKitProp(b, cx - 1, cz + 4, 2, 1, lv)) b.prop('bench', cx - 1, cz + 4, 2, 1);
+      if (spec.dressing?.trees ?? true) {
+        if (canPlaceKitProp(b, x0 + 2, z0 + 2, 1, 1, lv)) b.prop('tree', x0 + 2, z0 + 2, 1, 1);
+        if (canPlaceKitProp(b, x1 - 2, z0 + 2, 1, 1, lv)) b.prop('tree', x1 - 2, z0 + 2, 1, 1);
+        if (canPlaceKitProp(b, x0 + 2, z1 - 2, 1, 1, lv)) b.prop('tree', x0 + 2, z1 - 2, 1, 1);
+        if (canPlaceKitProp(b, x1 - 2, z1 - 2, 1, 1, lv)) b.prop('tree', x1 - 2, z1 - 2, 1, 1);
+      }
+      if (spec.dressing?.lamps ?? true) {
+        b.lamp(x0 + 3, z0 + 3);
+        b.lamp(x1 - 3, z0 + 3);
+        b.lamp(x0 + 3, z1 - 3);
+        b.lamp(x1 - 3, z1 - 3);
+      }
+    } finally {
+      b.level(saved);
     }
+
     const bounds: Rect = { x0, z0, x1, z1, lv };
     styleBounds(bounds);
     const centerline: [number, number, number][] = [
@@ -959,7 +1178,17 @@ registerKitPiece({
         ? ([[cx + fx * half, cz + fz * half, lv]] as [number, number, number][])
         : []),
     ];
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, centerline);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      centerline,
+      0,
+      portMap[enterDir] ?? 'street',
+    );
     for (const d of ['north', 'south', 'east', 'west'] as KitDir[]) {
       const sk = portMap[d];
       if (!sk) continue;
@@ -980,6 +1209,7 @@ registerKitPiece({
   build(ctx) {
     const { b, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
     const [fx, fz] = DIR_VEC[dir];
+    const enterDir = OPPOSITE_DIR[dir];
     const socket: RoadSocket = spec.socket === 'alley' ? 'alley' : 'street';
     const neckLen = 4;
     const R = socket === 'alley' ? 5 : 7;
@@ -1011,6 +1241,32 @@ registerKitPiece({
     // Re-carve entry neck so the entry socket seamlessly opens into the turning bulb
     const rNeck = carveSocketStrip(b, inX, inZ, dir, neckLen + 2, socket, lv, false);
 
+    // Optional extra side exits (e.g. ch4 Maple Loop -> Birch Ct)
+    let bx0 = Math.min(x0, rNeck.x0);
+    let bz0 = Math.min(z0, rNeck.z0);
+    let bx1 = Math.max(x1, rNeck.x1);
+    let bz1 = Math.max(z1, rNeck.z1);
+    const extraPorts: { name: string; d: KitDir; sk: RoadSocket; x: number; z: number }[] = [];
+    if (spec.ports) {
+      for (const d of ['north', 'south', 'east', 'west'] as KitDir[]) {
+        const sk = spec.ports[d];
+        if (!sk || d === enterDir) continue;
+        const [dx, dz] = DIR_VEC[d];
+        const rEx = carveSocketStrip(b, cx + dx * (R - 2), cz + dz * (R - 2), d, 4, sk, lv, false);
+        bx0 = Math.min(bx0, rEx.x0);
+        bz0 = Math.min(bz0, rEx.z0);
+        bx1 = Math.max(bx1, rEx.x1);
+        bz1 = Math.max(bz1, rEx.z1);
+        extraPorts.push({
+          name: d === dir ? 'out' : d,
+          d,
+          sk,
+          x: cx + dx * (R + 1),
+          z: cz + dz * (R + 1),
+        });
+      }
+    }
+
     // Central planter island (leaves >= 3 tiles of turning asphalt all around)
     const cp = spec.centerpiece ?? 'tree';
     if (cp !== 'none' && R >= 7) {
@@ -1028,19 +1284,24 @@ registerKitPiece({
       b.lamp(x1 - 2, z1 - 2);
     }
 
-    const bounds: Rect = {
-      x0: Math.min(x0, rNeck.x0),
-      z0: Math.min(z0, rNeck.z0),
-      x1: Math.max(x1, rNeck.x1),
-      z1: Math.max(z1, rNeck.z1),
-      lv,
-    };
+    const bounds: Rect = { x0: bx0, z0: bz0, x1: bx1, z1: bz1, lv };
     styleBounds(bounds);
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [cx, cz, lv],
-    ]);
-    addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [cx, cz, lv],
+      ],
+      0,
+      socket,
+    );
+    addPort(piece, 'in', enterDir, socket, inX, inZ);
+    for (const ep of extraPorts) addPort(piece, ep.name, ep.d, ep.sk, ep.x, ep.z);
     return piece;
   },
 });
@@ -1062,8 +1323,12 @@ registerKitPiece({
     const rampLen = 6;
     const deckLen = 6;
     const totalLen = approachLen * 2 + rampLen * 2 + deckLen; // 24 tiles
+    const halfTotLo = Math.floor((sp.totalW - 1) / 2);
+    const halfTotHi = sp.totalW - 1 - halfTotLo;
+    const halfAsLo = Math.floor((sp.asphaltW - 1) / 2);
+    const halfAsHi = sp.asphaltW - 1 - halfAsLo;
 
-    // Carve exact socket-width entry & exit approaches (including sidewalks!) before ramp
+    // 1. Entry & exit socket approaches (full width including sidewalks!)
     const rIn = carveSocketStrip(b, inX, inZ, dir, approachLen, socket, lv, socket === 'avenue');
     const outStartX = inX + fx * (totalLen - approachLen);
     const outStartZ = inZ + fz * (totalLen - approachLen);
@@ -1078,6 +1343,7 @@ registerKitPiece({
       socket === 'avenue',
     );
 
+    // 2. Build core ramp + elevated crest deck via roadRamp
     const h = lay.roadRamp({
       id,
       kind: 'crest',
@@ -1092,22 +1358,78 @@ registerKitPiece({
       deckLen,
       lamps: spec.dressing?.lamps ?? true,
     });
-    if (socket === 'avenue') {
-      // Paint double-yellow median on the elevated crest deck too
-      const crestMid = approachLen + rampLen;
-      const cx0 = inX + fx * crestMid;
-      const cz0 = inZ + fz * crestMid;
-      const cx1 = inX + fx * (crestMid + deckLen - 1);
-      const cz1 = inZ + fz * (crestMid + deckLen - 1);
-      b.roadMarking({
-        kind: 'median',
-        x0: Math.min(cx0, cx1),
-        z0: Math.min(cz0, cz1),
-        x1: Math.max(cx0, cx1),
-        z1: Math.max(cz0, cz1),
-        lv: lv + 1,
-        axis,
-      });
+
+    // 3. Eliminate hollow flank void pits (Visual Critic #4):
+    //    - Fill ramp retaining walls flush to 8.4m (2 storeys) so no sunken trench appears beside the ramps
+    //    - Extend elevated lv+1 crest deck to full socket width with concrete sidewalks + solid lv0 embankment + guardrails!
+    const saved = b.storey;
+    try {
+      const crossC = axis === 'x' ? inZ : inX;
+      const crestStart = (axis === 'x' ? inX : inZ) + stepDir * (approachLen + rampLen);
+      const crestEnd = (axis === 'x' ? inX : inZ) + stepDir * (approachLen + rampLen + deckLen - 1);
+      const ca0 = Math.min(crestStart, crestEnd);
+      const ca1 = Math.max(crestStart, crestEnd);
+
+      // Solid 1-storey embankment under the full-width elevated crest deck on lv
+      b.level(lv);
+      if (axis === 'x') {
+        b.walls(ca0, crossC - halfTotLo, ca1, crossC - halfAsLo - 1, WALL.BUILDING, STOREY);
+        b.walls(ca0, crossC + halfAsHi + 1, ca1, crossC + halfTotHi, WALL.BUILDING, STOREY);
+      } else {
+        b.walls(crossC - halfTotLo, ca0, crossC - halfAsLo - 1, ca1, WALL.BUILDING, STOREY);
+        b.walls(crossC + halfAsHi + 1, ca0, crossC + halfTotHi, ca1, WALL.BUILDING, STOREY);
+      }
+
+      // Flush 8.4m flank walls along both ramp flights (no hollow 1-tile trench beside ramps!)
+      for (const rmp of h.ramps) {
+        if (axis === 'x') {
+          b.walls(rmp.x0, crossC - halfTotLo, rmp.x1, crossC - halfAsLo - 1, WALL.BUILDING, 8.4);
+          b.walls(rmp.x0, crossC + halfAsHi + 1, rmp.x1, crossC + halfTotHi, WALL.BUILDING, 8.4);
+        } else {
+          b.walls(crossC - halfTotLo, rmp.z0, crossC - halfAsLo - 1, rmp.z1, WALL.BUILDING, 8.4);
+          b.walls(crossC + halfAsHi + 1, rmp.z0, crossC + halfTotHi, rmp.z1, WALL.BUILDING, 8.4);
+        }
+      }
+
+      // Full-width elevated concrete sidewalks + barrier guardrails on topLv crest deck
+      b.level(lv + 1);
+      if (axis === 'x') {
+        b.carve(ca0, crossC - halfTotLo, ca1, crossC - halfAsLo - 1, F.CONCRETE);
+        b.carve(ca0, crossC + halfAsHi + 1, ca1, crossC + halfTotHi, F.CONCRETE);
+        for (let x = ca0; x <= ca1 - 1; x += 3) {
+          if (canPlaceKitProp(b, x, crossC - halfTotLo, 2, 1, lv + 1)) {
+            b.prop('barrier', x, crossC - halfTotLo, 2, 1);
+          }
+          if (canPlaceKitProp(b, x, crossC + halfTotHi, 2, 1, lv + 1)) {
+            b.prop('barrier', x, crossC + halfTotHi, 2, 1);
+          }
+        }
+      } else {
+        b.carve(crossC - halfTotLo, ca0, crossC - halfAsLo - 1, ca1, F.CONCRETE);
+        b.carve(crossC + halfAsHi + 1, ca0, crossC + halfTotHi, ca1, F.CONCRETE);
+        for (let z = ca0; z <= ca1 - 1; z += 3) {
+          if (canPlaceKitProp(b, crossC - halfTotLo, z, 1, 2, lv + 1)) {
+            b.prop('barrier', crossC - halfTotLo, z, 1, 2);
+          }
+          if (canPlaceKitProp(b, crossC + halfTotHi, z, 1, 2, lv + 1)) {
+            b.prop('barrier', crossC + halfTotHi, z, 1, 2);
+          }
+        }
+      }
+
+      if (socket === 'avenue') {
+        b.roadMarking({
+          kind: 'median',
+          x0: axis === 'x' ? ca0 : crossC,
+          z0: axis === 'x' ? crossC : ca0,
+          x1: axis === 'x' ? ca1 : crossC,
+          z1: axis === 'x' ? crossC : ca1,
+          lv: lv + 1,
+          axis,
+        });
+      }
+    } finally {
+      b.level(saved);
     }
 
     const bounds: Rect = {
@@ -1120,16 +1442,26 @@ registerKitPiece({
     styleBounds(bounds);
     const outX = inX + fx * (totalLen - 1);
     const outZ = inZ + fz * (totalLen - 1);
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [inX + fx * (approachLen + rampLen), inZ + fz * (approachLen + rampLen), lv + 1],
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
       [
-        inX + fx * (approachLen + rampLen + deckLen - 1),
-        inZ + fz * (approachLen + rampLen + deckLen - 1),
-        lv + 1,
+        [inX, inZ, lv],
+        [inX + fx * (approachLen + rampLen), inZ + fz * (approachLen + rampLen), lv + 1],
+        [
+          inX + fx * (approachLen + rampLen + deckLen - 1),
+          inZ + fz * (approachLen + rampLen + deckLen - 1),
+          lv + 1,
+        ],
+        [outX, outZ, lv],
       ],
-      [outX, outZ, lv],
-    ]);
+      0,
+      socket,
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
     addPort(piece, 'out', dir, socket, outX, outZ);
     return piece;
@@ -1140,8 +1472,8 @@ registerKitPiece({
   kind: 'underpass',
   category: 'vertical',
   label: 'Underpass Portal (Overhead lv+1 Bridge Deck)',
-  sockets: ['street', 'avenue'],
-  entrySocket: (spec) => (spec.socket === 'avenue' ? 'avenue' : 'street'),
+  sockets: ['alley', 'street', 'avenue'],
+  entrySocket: (spec) => spec.socket ?? 'street',
   build(ctx) {
     const { b, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
     const topLv = lv + 1;
@@ -1149,20 +1481,20 @@ registerKitPiece({
       throw new Error(`RoadKit underpass '${id}' on lv ${lv} requires b.levels >= ${topLv + 1}`);
     }
     const [fx, fz] = DIR_VEC[dir];
-    const socket: RoadSocket = spec.socket === 'avenue' ? 'avenue' : 'street';
+    const socket: RoadSocket = spec.socket ?? 'street';
     const sp = SOCKET_SPEC[socket];
     const len = 16;
-    const bridgeDepth = 6; // tiles along road axis
+    const bridgeDepth = 6;
     const bridgeStart = 5;
     const horiz = dir === 'east' || dir === 'west';
 
-    // Lower road runs cleanly through at `lv`
     const rRoad = carveSocketStrip(b, inX, inZ, dir, len, socket, lv, true);
     applyStripDressing(b, inX, inZ, dir, len, socket, lv, spec.dressing);
 
-    // Overhead lv+1 concrete bridge deck spanning across the road + 3-tile abutments on both sides
     const halfTotLo = Math.floor((sp.totalW - 1) / 2);
     const halfTotHi = sp.totalW - 1 - halfTotLo;
+    const halfAsLo = Math.floor((sp.asphaltW - 1) / 2);
+    const halfAsHi = sp.asphaltW - 1 - halfAsLo;
     const ba0 = Math.min(
       (horiz ? inX : inZ) + (horiz ? fx : fz) * bridgeStart,
       (horiz ? inX : inZ) + (horiz ? fx : fz) * (bridgeStart + bridgeDepth - 1),
@@ -1180,9 +1512,18 @@ registerKitPiece({
 
     const saved = b.storey;
     try {
+      if (spec.shutter) {
+        b.level(lv);
+        const midA = Math.floor((ba0 + ba1) / 2);
+        if (horiz) {
+          b.door(midA, crossCenter - halfAsLo, midA, crossCenter + halfAsHi, 'shutter');
+        } else {
+          b.door(crossCenter - halfAsLo, midA, crossCenter + halfAsHi, midA, 'shutter');
+        }
+      }
+
       b.level(topLv);
       b.carve(bridgeRect.x0, bridgeRect.z0, bridgeRect.x1, bridgeRect.z1, F.CONCRETE);
-      // Barrier parapets along both open edges of the overhead bridge deck
       if (horiz) {
         for (let z = bc0 + 1; z <= bc1 - 2; z += 4) {
           if (canPlaceKitProp(b, ba0, z, 1, 2, topLv)) b.prop('barrier', ba0, z, 1, 2);
@@ -1198,7 +1539,6 @@ registerKitPiece({
         const midA = Math.floor((ba0 + ba1) / 2);
         b.lamp(horiz ? midA + 0.5 : bc0 + 2.5, horiz ? bc0 + 2.5 : midA + 0.5);
         b.lamp(horiz ? midA + 0.5 : bc1 - 2.5, horiz ? bc1 - 2.5 : midA + 0.5);
-        // Under-bridge tunnel lighting on lv
         b.level(lv);
         b.lamp(
           horiz ? midA + 0.5 : crossCenter - halfTotLo + 0.5,
@@ -1223,13 +1563,22 @@ registerKitPiece({
     styleBounds(bounds);
     const outX = inX + fx * (len - 1);
     const outZ = inZ + fz * (len - 1);
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [outX, outZ, lv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      0,
+      socket,
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ, lv);
     addPort(piece, 'out', dir, socket, outX, outZ, lv);
-    // Expose upper-deck cross-bridge alley ports on topLv
     const midA = Math.floor((ba0 + ba1) / 2);
     const leftDir = LEFT_DIR[dir];
     const rightDir = RIGHT_DIR[dir];
@@ -1260,13 +1609,13 @@ registerKitPiece({
 registerKitPiece({
   kind: 'bridge',
   category: 'vertical',
-  label: 'Canal / Viaduct Bridge Span',
-  sockets: ['street', 'avenue'],
-  entrySocket: (spec) => (spec.socket === 'avenue' ? 'avenue' : 'street'),
+  label: 'Canal / Viaduct / Footbridge Span',
+  sockets: ['alley', 'street', 'avenue'],
+  entrySocket: (spec) => spec.socket ?? 'street',
   build(ctx) {
     const { b, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
     const [fx, fz] = DIR_VEC[dir];
-    const socket: RoadSocket = spec.socket === 'avenue' ? 'avenue' : 'street';
+    const socket: RoadSocket = spec.socket ?? 'street';
     const sp = SOCKET_SPEC[socket];
     const len = 16;
     const abut = 3;
@@ -1276,8 +1625,9 @@ registerKitPiece({
     const halfTotHi = sp.totalW - 1 - halfTotLo;
     const halfAsLo = Math.floor((sp.asphaltW - 1) / 2);
     const halfAsHi = sp.asphaltW - 1 - halfAsLo;
+    const carriageF = spec.floor ?? F.ASPHALT;
 
-    const rRoad = carveSocketStrip(b, inX, inZ, dir, len, socket, lv, true);
+    const rRoad = carveSocketStrip(b, inX, inZ, dir, len, socket, lv, true, F.SIDEWALK, carriageF);
     const sA = (horiz ? inX : inZ) + (horiz ? fx : fz) * abut;
     const sB = (horiz ? inX : inZ) + (horiz ? fx : fz) * (abut + spanLen - 1);
     const sa0 = Math.min(sA, sB);
@@ -1288,13 +1638,13 @@ registerKitPiece({
     const saved = b.storey;
     try {
       b.level(lv);
-      // Concrete bridge walkways + 2-tile expansion joint slabs at both ends of the 10-tile span
       if (horiz) {
-        b.carve(sa0, crossC - halfTotLo, sa1, crossC - halfAsLo - 1, F.CONCRETE);
-        b.carve(sa0, crossC + halfAsHi + 1, sa1, crossC + halfTotHi, F.CONCRETE);
+        if (sp.sidewalkW > 0) {
+          b.carve(sa0, crossC - halfTotLo, sa1, crossC - halfAsLo - 1, F.CONCRETE);
+          b.carve(sa0, crossC + halfAsHi + 1, sa1, crossC + halfTotHi, F.CONCRETE);
+        }
         b.carve(sa0, crossC - halfAsLo, sa0 + 1, crossC + halfAsHi, F.CONCRETE);
         b.carve(sa1 - 1, crossC - halfAsLo, sa1, crossC + halfAsHi, F.CONCRETE);
-        // Carve water canal on both flanks on ground storey
         if (lv === 0) {
           const wNeg0 = clampTile(crossC - halfTotLo - canalPad, 1, b.H - 2);
           const wNeg1 = crossC - halfTotLo - 1;
@@ -1303,15 +1653,21 @@ registerKitPiece({
           if (wNeg0 <= wNeg1) b.carve(sa0, wNeg0, sa1, wNeg1, F.WATER);
           if (wPos0 <= wPos1) b.carve(sa0, wPos0, sa1, wPos1, F.WATER);
         }
-        // Parapet guardrails on outer bridge edges
-        for (let x = sa0 + 1; x <= sa1 - 2; x += 3) {
-          if (canPlaceKitProp(b, x, crossC - halfTotLo, 2, 1, lv)) {
-            b.prop('barrier', x, crossC - halfTotLo, 2, 1);
-          }
-          if (canPlaceKitProp(b, x, crossC + halfTotHi, 2, 1, lv)) {
-            b.prop('barrier', x, crossC + halfTotHi, 2, 1);
+        if (sp.sidewalkW > 0) {
+          for (let x = sa0; x <= sa1 - 1; x += 2) {
+            if (canPlaceKitProp(b, x, crossC - halfTotLo, 2, 1, lv)) {
+              b.prop('barrier', x, crossC - halfTotLo, 2, 1);
+            }
+            if (canPlaceKitProp(b, x, crossC + halfTotHi, 2, 1, lv)) {
+              b.prop('barrier', x, crossC + halfTotHi, 2, 1);
+            }
           }
         }
+        if (spec.drawbridge) {
+          const midA = Math.floor((sa0 + sa1) / 2);
+          b.door(midA - 1, crossC - halfAsLo, midA + 1, crossC + halfAsHi, 'bridge');
+        }
+        if (spec.dressing?.rail) b.rail(inX, inZ, inX + fx * (len - 1), inZ + fz * (len - 1));
         if (spec.dressing?.lamps ?? true) {
           b.lamp(sa0 + 0.5, crossC - halfAsLo - 0.5);
           b.lamp(sa1 + 0.5, crossC - halfAsLo - 0.5);
@@ -1319,8 +1675,10 @@ registerKitPiece({
           b.lamp(sa1 + 0.5, crossC + halfAsHi + 1.5);
         }
       } else {
-        b.carve(crossC - halfTotLo, sa0, crossC - halfAsLo - 1, sa1, F.CONCRETE);
-        b.carve(crossC + halfAsHi + 1, sa0, crossC + halfTotHi, sa1, F.CONCRETE);
+        if (sp.sidewalkW > 0) {
+          b.carve(crossC - halfTotLo, sa0, crossC - halfAsLo - 1, sa1, F.CONCRETE);
+          b.carve(crossC + halfAsHi + 1, sa0, crossC + halfTotHi, sa1, F.CONCRETE);
+        }
         b.carve(crossC - halfAsLo, sa0, crossC + halfAsHi, sa0 + 1, F.CONCRETE);
         b.carve(crossC - halfAsLo, sa1 - 1, crossC + halfAsHi, sa1, F.CONCRETE);
         if (lv === 0) {
@@ -1331,14 +1689,21 @@ registerKitPiece({
           if (wNeg0 <= wNeg1) b.carve(wNeg0, sa0, wNeg1, sa1, F.WATER);
           if (wPos0 <= wPos1) b.carve(wPos0, sa0, wPos1, sa1, F.WATER);
         }
-        for (let z = sa0 + 1; z <= sa1 - 2; z += 3) {
-          if (canPlaceKitProp(b, crossC - halfTotLo, z, 1, 2, lv)) {
-            b.prop('barrier', crossC - halfTotLo, z, 1, 2);
-          }
-          if (canPlaceKitProp(b, crossC + halfTotHi, z, 1, 2, lv)) {
-            b.prop('barrier', crossC + halfTotHi, z, 1, 2);
+        if (sp.sidewalkW > 0) {
+          for (let z = sa0; z <= sa1 - 1; z += 2) {
+            if (canPlaceKitProp(b, crossC - halfTotLo, z, 1, 2, lv)) {
+              b.prop('barrier', crossC - halfTotLo, z, 1, 2);
+            }
+            if (canPlaceKitProp(b, crossC + halfTotHi, z, 1, 2, lv)) {
+              b.prop('barrier', crossC + halfTotHi, z, 1, 2);
+            }
           }
         }
+        if (spec.drawbridge) {
+          const midA = Math.floor((sa0 + sa1) / 2);
+          b.door(crossC - halfAsLo, midA - 1, crossC + halfAsHi, midA + 1, 'bridge');
+        }
+        if (spec.dressing?.rail) b.rail(inX, inZ, inX + fx * (len - 1), inZ + fz * (len - 1));
         if (spec.dressing?.lamps ?? true) {
           b.lamp(crossC - halfAsLo - 0.5, sa0 + 0.5);
           b.lamp(crossC - halfAsLo - 0.5, sa1 + 0.5);
@@ -1350,13 +1715,39 @@ registerKitPiece({
       b.level(saved);
     }
 
-    styleBounds(rRoad);
+    // Style walls around the full canal bays too (eliminates rainbow patchwork walls around water!)
+    const styleRect: Rect = horiz
+      ? {
+          x0: rRoad.x0,
+          z0: Math.max(0, rRoad.z0 - canalPad),
+          x1: rRoad.x1,
+          z1: Math.min(b.H - 1, rRoad.z1 + canalPad),
+          lv,
+        }
+      : {
+          x0: Math.max(0, rRoad.x0 - canalPad),
+          z0: rRoad.z0,
+          x1: Math.min(b.W - 1, rRoad.x1 + canalPad),
+          z1: rRoad.z1,
+          lv,
+        };
+    styleBounds(styleRect);
     const outX = inX + fx * (len - 1);
     const outZ = inZ + fz * (len - 1);
-    const piece = new KitPiece(b, id, spec.kind, lv, rRoad, 0, [
-      [inX, inZ, lv],
-      [outX, outZ, lv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      rRoad,
+      0,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      0,
+      socket,
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
     addPort(piece, 'out', dir, socket, outX, outZ);
     return piece;
@@ -1390,10 +1781,7 @@ registerKitPiece({
     const deckLen = 8;
     const totalLen = approachLen + rampLen + deckLen; // 18 tiles
 
-    // 1. Entry approach at lv with full socket sidewalks
     const rIn = carveSocketStrip(b, inX, inZ, dir, approachLen, socket, lv, socket === 'avenue');
-
-    // 2. Ramp + upper viaduct deck via roadRamp (frontage handled cleanly below for exact alley socket alignment)
     const h = lay.roadRamp({
       id,
       kind: 'split',
@@ -1410,7 +1798,6 @@ registerKitPiece({
       lamps: spec.dressing?.lamps ?? true,
     });
 
-    // 3. Upper viaduct deck at topLv with full socket sidewalks so `out` snaps cleanly to any lv+1 road!
     const deckStartX = inX + fx * (approachLen + rampLen);
     const deckStartZ = inZ + fz * (approachLen + rampLen);
     const rUpper = carveSocketStrip(
@@ -1424,17 +1811,14 @@ registerKitPiece({
       socket === 'avenue',
     );
 
-    // 4. Parallel 4-tile lower frontage lane ('alley' socket) on `sideDir` side at `lv`
     const halfAsLo = Math.floor((sp.asphaltW - 1) / 2);
     const halfAsHi = sp.asphaltW - 1 - halfAsLo;
     const sideSign = axis === 'x' ? sz : sx;
-    // Leave 1-tile retaining wall between main ramp asphalt and frontage alley
     const frontageCenterOffset = sideSign > 0 ? halfAsHi + 3 : -(halfAsLo + 4);
     const fStartX = inX + (axis === 'x' ? fx * 2 : frontageCenterOffset);
     const fStartZ = inZ + (axis === 'x' ? frontageCenterOffset : fz * 2);
     const rFrontage = carveSocketStrip(b, fStartX, fStartZ, dir, totalLen - 2, 'alley', lv, false);
 
-    // Open connector from approach into frontage lane (tiles 1..3 of approach)
     const saved = b.storey;
     try {
       b.level(lv);
@@ -1465,11 +1849,21 @@ registerKitPiece({
     const fOutX = fStartX + fx * (totalLen - 3);
     const fOutZ = fStartZ + fz * (totalLen - 3);
 
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [deckStartX, deckStartZ, topLv],
-      [outX, outZ, topLv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [deckStartX, deckStartZ, topLv],
+        [outX, outZ, topLv],
+      ],
+      0,
+      socket,
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ, lv);
     addPort(piece, 'out', dir, socket, outX, outZ, topLv);
     addPort(piece, 'frontage', dir, 'alley', fOutX, fOutZ, lv);
@@ -1487,7 +1881,6 @@ registerKitPiece({
     const { b, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
     const [fx, fz] = DIR_VEC[dir];
     const horiz = dir === 'east' || dir === 'west';
-    // 4t avenue + 3t 45° chamfered funnel (16 -> 14 -> 12 -> 10) + 5t street = 12t total
     const rA = carveSocketStrip(b, inX, inZ, dir, 4, 'avenue', lv, true);
     const rB = carveSocketStrip(b, inX + fx * 7, inZ + fz * 7, dir, 5, 'street', lv, false);
 
@@ -1495,17 +1888,16 @@ registerKitPiece({
     try {
       b.level(lv);
       const crossC = horiz ? inZ : inX;
-      // Carve the 3 progressive funnel slices (steps s = 1, 2, 3 at offset 4, 5, 6)
       for (let s = 1; s <= 3; s++) {
         const ax = (horiz ? inX : inZ) + (horiz ? fx : fz) * (3 + s);
-        const totLo = 7 - s; // 6, 5, 4
-        const totHi = 8 - s; // 7, 6, 5
-        const asLo = 5 - s; // 4, 3, 2
-        const asHi = 6 - s; // 5, 4, 3
+        const totLo = 7 - s;
+        const totHi = 8 - s;
+        const asLo = 5 - s;
+        const asHi = 6 - s;
         if (horiz) {
           b.carve(ax, crossC - totLo, ax, crossC + totHi, F.SIDEWALK);
-          b.carve(ax, crossC - asLo, ax, crossC + asHi, F.ASPHALT);
-          // 45° chamfered exterior wall tiles stepping smoothly inward on both sides
+          // Smooth concrete transition apron through the 45° funnel (no jagged stair-step asphalt teeth!)
+          b.carve(ax, crossC - asLo, ax, crossC + asHi, F.CONCRETE);
           const bkNeg = bevelFacing(-fx as -1 | 1, 1);
           const bkPos = bevelFacing(-fx as -1 | 1, -1);
           b.fill(ax, crossC - totLo - 1, ax, crossC - totLo - 1);
@@ -1514,7 +1906,7 @@ registerKitPiece({
           b.bevel(ax, crossC + totHi + 1, bkPos, lv);
         } else {
           b.carve(crossC - totLo, ax, crossC + totHi, ax, F.SIDEWALK);
-          b.carve(crossC - asLo, ax, crossC + asHi, ax, F.ASPHALT);
+          b.carve(crossC - asLo, ax, crossC + asHi, ax, F.CONCRETE);
           const bkNeg = bevelFacing(1, -fz as -1 | 1);
           const bkPos = bevelFacing(-1, -fz as -1 | 1);
           b.fill(crossC - totLo - 1, ax, crossC - totLo - 1, ax);
@@ -1523,7 +1915,6 @@ registerKitPiece({
           b.bevel(crossC + totHi + 1, ax, bkPos, lv);
         }
       }
-      // Raised concrete pedestrian crosswalk band at the 10-tile street neck (offset 8)
       const cxN = inX + fx * 8;
       const czN = inZ + fz * 8;
       if (horiz) b.carve(cxN - 1, crossC - 2, cxN + 1, crossC + 3, F.CONCRETE);
@@ -1554,10 +1945,20 @@ registerKitPiece({
     styleBounds(bounds);
     const outX = inX + fx * 11;
     const outZ = inZ + fz * 11;
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [outX, outZ, lv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      0,
+      'avenue',
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], 'avenue', inX, inZ);
     addPort(piece, 'out', dir, 'street', outX, outZ);
     return piece;
@@ -1579,7 +1980,6 @@ registerKitPiece({
     const len = 12;
     const cx = inX + fx * 6;
     const cz = inZ + fz * 6;
-    // Carve branch FIRST so the main avenue asphalt stays 100% clean
     const rBranch = carveSocketStrip(b, cx, cz, sideDir, 13, 'street', lv, false);
     const rMain = carveSocketStrip(b, inX, inZ, dir, len, 'avenue', lv, true);
     const bAs = SOCKET_SPEC.street.asphaltW;
@@ -1600,6 +2000,11 @@ registerKitPiece({
       lv,
       spec.dressing?.signals ?? false,
     );
+    if (spec.dressing?.lamps ?? true) {
+      b.level(lv);
+      b.lamp(cx - fx * 3 + 0.5, cz - fz * 3 + (fx !== 0 ? -6.5 : 0.5));
+      b.lamp(cx + fx * 3 + 0.5, cz + fz * 3 + (fx !== 0 ? 7.5 : 0.5));
+    }
     const bounds: Rect = {
       x0: Math.min(rMain.x0, rBranch.x0),
       z0: Math.min(rMain.z0, rBranch.z0),
@@ -1610,10 +2015,20 @@ registerKitPiece({
     styleBounds(bounds);
     const outX = inX + fx * (len - 1);
     const outZ = inZ + fz * (len - 1);
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [outX, outZ, lv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      0,
+      'avenue',
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], 'avenue', inX, inZ);
     addPort(piece, 'out', dir, 'avenue', outX, outZ);
     addPort(piece, 'branch', sideDir, 'street', cx + sx * 12, cz + sz * 12);
@@ -1654,16 +2069,212 @@ registerKitPiece({
     styleBounds(bounds);
     const outX = inX + fx * (len - 1);
     const outZ = inZ + fz * (len - 1);
-    const piece = new KitPiece(b, id, spec.kind, lv, bounds, 0, [
-      [inX, inZ, lv],
-      [outX, outZ, lv],
-    ]);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      0,
+      'street',
+    );
     addPort(piece, 'in', OPPOSITE_DIR[dir], 'street', inX, inZ);
     addPort(piece, 'out', dir, 'street', outX, outZ);
     addPort(piece, 'branch', sideDir, 'alley', cx + sx * 9, cz + sz * 9);
     return piece;
   },
 });
+
+registerKitPiece({
+  kind: 'lot_entry',
+  category: 'adapter',
+  label: 'Curb-Cut Parking / Forecourt Lot Entry',
+  sockets: ['avenue', 'street'],
+  entrySocket: (spec) => (spec.socket === 'avenue' ? 'avenue' : 'street'),
+  build(ctx) {
+    const { b, id, spec, inX, inZ, dir, lv, addPort, styleBounds } = ctx;
+    const [fx, fz] = DIR_VEC[dir];
+    const turn = spec.turn ?? 'right';
+    const sideDir = turn === 'right' ? RIGHT_DIR[dir] : LEFT_DIR[dir];
+    const [sx, sz] = DIR_VEC[sideDir];
+    const socket: RoadSocket = spec.socket === 'avenue' ? 'avenue' : 'street';
+    const sp = SOCKET_SPEC[socket];
+    const len = 14;
+    const cx = inX + fx * 7;
+    const cz = inZ + fz * 7;
+    const halfTot = Math.ceil(sp.totalW / 2);
+    const lotDepth = 10;
+
+    // 1. Main road straight-through
+    const rMain = carveSocketStrip(b, inX, inZ, dir, len, socket, lv, socket === 'avenue');
+    // 2. Curb-cut concrete apron + paved forecourt lot on `sideDir`
+    const throatStart = halfTot - 2;
+    const lotDist = halfTot + lotDepth;
+    const saved = b.storey;
+    let rLot: Rect;
+    try {
+      b.level(lv);
+      if (sideDir === 'south' || sideDir === 'north') {
+        const zA = Math.min(cz + sz * throatStart, cz + sz * lotDist);
+        const zB = Math.max(cz + sz * throatStart, cz + sz * lotDist);
+        // 6-tile-wide curb cut through sidewalk
+        b.carve(
+          cx - 2,
+          Math.min(cz, cz + sz * (halfTot + 1)),
+          cx + 3,
+          Math.max(cz, cz + sz * (halfTot + 1)),
+          F.CONCRETE,
+        );
+        // 12x10 concrete forecourt lot
+        const zLotA = Math.min(cz + sz * (halfTot + 1), cz + sz * lotDist);
+        const zLotB = Math.max(cz + sz * (halfTot + 1), cz + sz * lotDist);
+        b.carve(cx - 5, zLotA, cx + 6, zLotB, F.CONCRETE);
+        rLot = { x0: cx - 5, z0: zA, x1: cx + 6, z1: zB, lv };
+        const gate = spec.gate ?? 'boom';
+        if (gate !== 'none') {
+          const gz = cz + sz * (halfTot + 1);
+          b.door(cx - 2, gz, cx + 3, gz, gate);
+        }
+        if (spec.dressing?.lamps ?? true) {
+          b.lamp(cx - 4 + 0.5, cz + sz * (halfTot + 5) + 0.5);
+          b.lamp(cx + 5 + 0.5, cz + sz * (halfTot + 5) + 0.5);
+        }
+      } else {
+        const xA = Math.min(cx + sx * throatStart, cx + sx * lotDist);
+        const xB = Math.max(cx + sx * throatStart, cx + sx * lotDist);
+        b.carve(
+          Math.min(cx, cx + sx * (halfTot + 1)),
+          cz - 2,
+          Math.max(cx, cx + sx * (halfTot + 1)),
+          cz + 3,
+          F.CONCRETE,
+        );
+        const xLotA = Math.min(cx + sx * (halfTot + 1), cx + sx * lotDist);
+        const xLotB = Math.max(cx + sx * (halfTot + 1), cx + sx * lotDist);
+        b.carve(xLotA, cz - 5, xLotB, cz + 6, F.CONCRETE);
+        rLot = { x0: xA, z0: cz - 5, x1: xB, z1: cz + 6, lv };
+        const gate = spec.gate ?? 'boom';
+        if (gate !== 'none') {
+          const gx = cx + sx * (halfTot + 1);
+          b.door(gx, cz - 2, gx, cz + 3, gate);
+        }
+        if (spec.dressing?.lamps ?? true) {
+          b.lamp(cx + sx * (halfTot + 5) + 0.5, cz - 4 + 0.5);
+          b.lamp(cx + sx * (halfTot + 5) + 0.5, cz + 5 + 0.5);
+        }
+      }
+    } finally {
+      b.level(saved);
+    }
+
+    const bounds: Rect = {
+      x0: Math.min(rMain.x0, rLot.x0),
+      z0: Math.min(rMain.z0, rLot.z0),
+      x1: Math.max(rMain.x1, rLot.x1),
+      z1: Math.max(rMain.z1, rLot.z1),
+      lv,
+    };
+    styleBounds(bounds);
+    const outX = inX + fx * (len - 1);
+    const outZ = inZ + fz * (len - 1);
+    const piece = new KitPiece(
+      b,
+      id,
+      spec.kind,
+      lv,
+      bounds,
+      0,
+      [
+        [inX, inZ, lv],
+        [outX, outZ, lv],
+      ],
+      0,
+      socket,
+    );
+    addPort(piece, 'in', OPPOSITE_DIR[dir], socket, inX, inZ);
+    addPort(piece, 'out', dir, socket, outX, outZ);
+    addPort(piece, 'lot', sideDir, 'street', cx + sx * lotDist, cz + sz * lotDist);
+    return piece;
+  },
+});
+
+// ============================================================================
+// Centerline Polyline Helpers (Escort Lane Offset + Quarter-Arc Corner Bevels)
+// ============================================================================
+
+function offsetPolyline2D(pts: [number, number][], offset: number): [number, number][] {
+  if (Math.abs(offset) < 1e-6 || pts.length < 2) return pts;
+  const out: [number, number][] = [];
+  for (let i = 0; i < pts.length; i++) {
+    let nx = 0;
+    let nz = 0;
+    if (i > 0) {
+      const dx = pts[i][0] - pts[i - 1][0];
+      const dz = pts[i][1] - pts[i - 1][1];
+      const len = Math.hypot(dx, dz) || 1;
+      nx += -dz / len;
+      nz += dx / len;
+    }
+    if (i < pts.length - 1) {
+      const dx = pts[i + 1][0] - pts[i][0];
+      const dz = pts[i + 1][1] - pts[i][1];
+      const len = Math.hypot(dx, dz) || 1;
+      nx += -dz / len;
+      nz += dx / len;
+    }
+    const nLen = Math.hypot(nx, nz) || 1;
+    out.push([pts[i][0] + (nx / nLen) * offset, pts[i][1] + (nz / nLen) * offset]);
+  }
+  return out;
+}
+
+function roundCorners2D(
+  pts: [number, number][],
+  arcSteps: number,
+  radius: number,
+): [number, number][] {
+  if (arcSteps <= 0 || pts.length < 3) return pts;
+  const out: [number, number][] = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+    const ax = prev[0] - curr[0];
+    const az = prev[1] - curr[1];
+    const bx = next[0] - curr[0];
+    const bz = next[1] - curr[1];
+    const la = Math.hypot(ax, az);
+    const lb = Math.hypot(bx, bz);
+    if (la < 0.5 || lb < 0.5) {
+      out.push(curr);
+      continue;
+    }
+    const cos = (ax * bx + az * bz) / (la * lb);
+    // Nearly collinear (> 150°): keep vertex directly
+    if (cos < -0.866) {
+      out.push(curr);
+      continue;
+    }
+    const d = Math.min(radius, la * 0.4, lb * 0.4);
+    const pStart: [number, number] = [curr[0] + (ax / la) * d, curr[1] + (az / la) * d];
+    const pEnd: [number, number] = [curr[0] + (bx / lb) * d, curr[1] + (bz / lb) * d];
+    for (let s = 0; s <= arcSteps; s++) {
+      const u = s / arcSteps;
+      const omt = 1 - u;
+      // Quadratic Bezier corner fillet smoothly approximating a quarter-arc
+      const x = omt * omt * pStart[0] + 2 * omt * u * curr[0] + u * u * pEnd[0];
+      const z = omt * omt * pStart[1] + 2 * omt * u * curr[1] + u * u * pEnd[1];
+      out.push([x, z]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
 
 // ============================================================================
 // RoadKit Orchestrator
@@ -1685,12 +2296,14 @@ export class RoadKit {
 
   /** Place the root piece at an explicit entry port position `(x, z)` facing `dir`. */
   place(id: string, spec: KitPieceSpec, opts: { x: number; z: number; dir: KitDir }): KitPiece {
-    return this.materialize(id, spec, opts.x, opts.z, opts.dir, 0);
+    const meta = this.getMeta(spec.kind);
+    const initTiles = meta.isStraight ? (meta.straightLength?.(spec) ?? 10) : 0;
+    return this.materialize(id, spec, opts.x, opts.z, opts.dir, meta.isStraight ? 1 : 0, initTiles);
   }
 
   /**
    * Snap a new piece onto `fromPort`. Enforces `fromPort.socket === expectedEntrySocket`
-   * and rejects `> MAX_CONSECUTIVE_STRAIGHTS` consecutive straight pieces.
+   * and rejects `> MAX_CONSECUTIVE_STRAIGHTS` / `> MAX_STRAIGHT_TILES` consecutive straight runs.
    */
   snap(fromPort: KitPort, id: string, spec: KitPieceSpec): KitPiece {
     const meta = this.getMeta(spec.kind);
@@ -1700,10 +2313,12 @@ export class RoadKit {
       { socket: entrySocket, label: `${id}.in` },
     );
 
+    const addTiles = meta.isStraight ? (meta.straightLength?.(spec) ?? 10) : 0;
     const nextChain = meta.isStraight ? fromPort.piece.straightChain + 1 : 0;
-    if (nextChain > MAX_CONSECUTIVE_STRAIGHTS) {
+    const nextTiles = meta.isStraight ? fromPort.piece.straightTiles + addTiles : 0;
+    if (nextChain > MAX_CONSECUTIVE_STRAIGHTS || nextTiles > MAX_STRAIGHT_TILES) {
       throw new Error(
-        `RoadKit straight-run limit exceeded at '${id}': ${nextChain} consecutive 'straight' pieces (> ${MAX_CONSECUTIVE_STRAIGHTS} max = ${MAX_CONSECUTIVE_STRAIGHTS * 20} m). Insert 'curve_90', 'roundabout', 'plaza', or 'hill_crest'.`,
+        `RoadKit straight-run limit exceeded at '${id}': ${nextChain} consecutive 'straight' pieces / ${nextTiles * 2} m (> ${MAX_CONSECUTIVE_STRAIGHTS} pieces / ${MAX_STRAIGHT_TILES * 2} m max). Insert 'curve_90', 'roundabout', 'plaza', or 'hill_crest'.`,
       );
     }
 
@@ -1715,6 +2330,7 @@ export class RoadKit {
       fromPort.z + fz,
       fromPort.dir,
       nextChain,
+      nextTiles,
       fromPort.lv,
     );
   }
@@ -1722,9 +2338,15 @@ export class RoadKit {
   /**
    * Extract a deduplicated tile-space `[x, z]` centerline track across an ordered list of piece IDs
    * (ready to pass directly into `b.vehicle(...)` for `ch5a`/`ch5b` escort tracks).
+   * Supports `laneOffset` (tiles right/left of centerline) and `arcSteps` (smooth corner bevels for convoys).
    */
-  centerlineOf(pieceIds: readonly string[]): [number, number][] {
-    return this.centerline3DOf(pieceIds).map(([x, z]) => [x, z]);
+  centerlineOf(pieceIds: readonly string[], opts?: KitCenterlineOpts): [number, number][] {
+    let pts = this.centerline3DOf(pieceIds).map(([x, z]): [number, number] => [x, z]);
+    if (opts?.laneOffset) pts = offsetPolyline2D(pts, opts.laneOffset);
+    if (opts?.arcSteps && opts.arcSteps > 0) {
+      pts = roundCorners2D(pts, opts.arcSteps, opts.arcRadius ?? 3);
+    }
+    return pts;
   }
 
   /** Extract a deduplicated `[tileX, tileZ, lv]` 3D centerline track across an ordered list of piece IDs. */
@@ -1759,6 +2381,7 @@ export class RoadKit {
     inZ: number,
     dir: KitDir,
     straightChain: number,
+    straightTiles: number,
     lvOverride?: number,
   ): KitPiece {
     if (this.pieces.has(id)) throw new Error(`Duplicate RoadKit piece '${id}'`);
@@ -1779,12 +2402,13 @@ export class RoadKit {
       piece.ports.set(name, { piece, name, dir: pDir, socket, x, z, lv: portLv ?? lv });
     };
 
+    // Pad by exactly ±1 tile so only this piece's directly bordering walls are styled (no 2t color-stripe bleed!)
     const styleBounds = (r: Rect) => {
       b.facadeStyle(
-        Math.max(0, r.x0 - 2),
-        Math.max(0, r.z0 - 2),
-        Math.min(b.W - 1, r.x1 + 2),
-        Math.min(b.H - 1, r.z1 + 2),
+        Math.max(0, r.x0 - 1),
+        Math.max(0, r.z0 - 1),
+        Math.min(b.W - 1, r.x1 + 1),
+        Math.min(b.H - 1, r.z1 + 1),
         { color: col, storeys: 2 },
       );
     };
@@ -1800,6 +2424,7 @@ export class RoadKit {
       dir,
       lv,
       straightChain,
+      straightTiles,
       facadeColor: col,
       addPort,
       styleBounds,
@@ -1810,24 +2435,26 @@ export class RoadKit {
   }
 }
 
-// Suppress unused import warning if STOREY is used by consumers/extensions
 void STOREY;
 
 /**
  * Navigable 3D showcase (`/tools/level.html?kit=demo`) snapping ALL 11 core/vertical RoadKit pieces
- * and ALL 4 A->B adapters together with strict build-time socket type-checking & living-street dressing.
+ * and ALL 5 A->B adapters together with strict build-time socket type-checking & living-street dressing.
  */
 export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
-  const b = new LevelBuilder(180, 140, 2);
-  b.walls(0, 0, 179, 139, WALL.BUILDING, 8.4);
+  const b = new LevelBuilder(185, 145, 2);
+  b.walls(0, 0, 184, 144, WALL.BUILDING, 8.4);
   const kit = new RoadKit(b);
 
   // 1. North Avenue spine: T-Ave->St -> Taper (45° chamfered 16t->10t) -> Curve 90 -> Bridge -> Dressed Straight -> Plaza
   const tAveSt = kit.place(
     't_ave_st',
-    { kind: 't_ave_st', turn: 'right', dressing: { signals: true } },
+    { kind: 't_ave_st', turn: 'right', dressing: { signals: true, lamps: true } },
     { x: 54, z: 24, dir: 'east' },
   );
+  // Clean 2-tile west sidewalk end-cap at the root avenue start (Visual Critic #6)
+  b.carve(52, 17, 53, 32, F.SIDEWALK);
+
   const taper = kit.snap(tAveSt.port('out'), 'taper_ave_st', {
     kind: 'taper_ave_st',
     dressing: { lamps: true, signals: true },
@@ -1845,15 +2472,26 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   const stEast = kit.snap(bridge.port('out'), 'st_east', {
     kind: 'straight',
     socket: 'street',
-    dressing: { lamps: true, trees: true, traffic: { density: 0.5, seed: 42 } },
+    dressing: {
+      lamps: true,
+      trees: true,
+      median: 'double-yellow',
+      traffic: { density: 0.5, seed: 42 },
+    },
   });
   const plaza = kit.snap(stEast.port('out'), 'plaza_east', {
     kind: 'plaza',
     ports: { north: 'street', west: 'street', south: 'street' },
   });
 
-  // 2. South off Plaza -> Cul-de-Sac turning bulb
-  const cul = kit.snap(plaza.port('out'), 'cul_de_sac', {
+  // 2. South off Plaza -> short 6t approach -> Cul-de-Sac turning bulb (eliminates throat nib!)
+  const culApproach = kit.snap(plaza.port('out'), 'cul_approach', {
+    kind: 'straight',
+    socket: 'street',
+    len: 6,
+    dressing: { lamps: true },
+  });
+  const cul = kit.snap(culApproach.port('out'), 'cul_de_sac', {
     kind: 'cul_de_sac',
     socket: 'street',
     centerpiece: 'tree',
@@ -1887,7 +2525,8 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
     turn: 'right',
   });
 
-  // 4. South street branch off t_ave_st -> Straight -> Hub Roundabout (mixed street + avenue west arm!)
+  // 4. South street branch off t_ave_st -> Straight -> Hub Roundabout (north street + west avenue, clear of hill_crest!)
+  //    West avenue arm -> Lot Entry adapter (curb-cut forecourt with boom gate!)
   const branchSt1 = kit.snap(tAveSt.port('branch'), 'branch_st_1', {
     kind: 'straight',
     socket: 'street',
@@ -1895,11 +2534,13 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   });
   const hub = kit.snap(branchSt1.port('out'), 'hub_roundabout', {
     kind: 'hub_roundabout',
-    ports: { north: 'street', south: 'street', west: 'avenue' },
+    ports: { north: 'street', west: 'avenue' },
   });
-  kit.snap(hub.port('west'), 'hub_ave_west', {
-    kind: 'straight',
+  const lotEntry = kit.snap(hub.port('west'), 'lot_entry', {
+    kind: 'lot_entry',
     socket: 'avenue',
+    turn: 'right',
+    gate: 'boom',
     dressing: { lamps: true },
   });
 
@@ -1913,13 +2554,16 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   b.label('CURVE 90', ...midOf(curve.bounds));
   b.label('CANAL BRIDGE', ...midOf(bridge.bounds));
   b.label('PLAZA', ...midOf(plaza.bounds));
-  b.label('CUL-DE-SAC', ...midOf(cul.bounds));
+  // Place CUL-DE-SAC label on the entry neck asphalt, clear of the central grass island (Visual Critic #5)
+  b.label('CUL-DE-SAC', cul.port('in').x, cul.port('in').z + 3);
   b.label('UNDERPASS', ...midOf(underpass.bounds));
   b.label('HILL CREST', ...midOf(crest.bounds));
   b.label('ST->ALLEY', ...midOf(tStAlley.bounds));
   b.label('CROSS 4-WAY', ...midOf(cross.bounds));
   b.label('VIADUCT SPLIT', ...midOf(viaduct.bounds));
-  b.label('HUB ROUNDABOUT', ...midOf(hub.bounds));
+  // Place hub label on south ring asphalt, clear of the central fountain (Visual Critic #2)
+  b.label('HUB ROUNDABOUT', Math.round((hub.bounds.x0 + hub.bounds.x1) / 2), hub.bounds.z1 - 3);
+  b.label('LOT ENTRY', ...midOf(lotEntry.bounds));
 
   b.start([[56, 24]]);
   b.reach(taper.bounds, { objective: 'Adapter: 45° Chamfered Avenue (16t) -> Street (10t) Taper' });
@@ -1928,16 +2572,17 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   b.reach(plaza.bounds, { objective: '45° Chamfered Modular Plaza' });
   b.reach(cul.bounds, { objective: 'Suburban Cul-de-Sac Turning Bulb' });
   b.reach(underpass.bounds, { objective: 'Underpass Portal with Overhead lv+1 Bridge Deck' });
-  b.reach(crest.bounds, { objective: 'Modular Hill Crest Overpass' });
+  b.reach(crest.bounds, { objective: 'Modular Hill Crest Overpass (Flush Flanks & Guardrails)' });
   b.reach(alley.bounds, { objective: 'Adapter: Street (10t) -> Alley (4t)' });
   b.reach(cross.bounds, { objective: 'Signalized 4-Way Cross Intersection' });
   b.reach(viaduct.bounds, { objective: 'Viaduct Split (lv1 Deck + lv0 Frontage Lane)' });
   b.reach(hub.bounds, { objective: 'Adapter: Mixed-Socket Hub Roundabout (Ave + St)' });
+  b.reach(lotEntry.bounds, { objective: 'Adapter: Curb-Cut Parking Lot Entry with Boom Gate' });
 
   return b.done({
     id: 'kit_demo',
     title: 'Modular Road Kit Showcase',
-    subtitle: '3 Typed Sockets (4/10/16t) · 11 Core/Vertical Pieces · 4 A->B Adapters',
+    subtitle: '3 Typed Sockets (4/10/16t) · 11 Core/Vertical Pieces · 5 A->B Adapters',
     intro: 'Extensible modular road kit snapped together with build-time socket type checking',
     theme,
   });
