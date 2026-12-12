@@ -1,5 +1,6 @@
 // Printed material in the city, interface and equipment markings.
 export default {
+  'WEST PORTAL': '西隧道口',
   'Suds & Bubbles': '泡泡洗衣店',
   'COIN LAUNDRY': '投幣式自助洗衣',
   'WASH  /  DRY  /  FOLD': '洗衣  /  乾衣  /  摺衣',

@@ -1,3 +1,5 @@
+import { plaque, BRANCH, STORES } from './plaque';
+import type { Venue } from './venues';
 // Virtual rooms and the city's printed matter. One draw for all windows and
 // signs in a chunk. All dimensions used by the ray intersection are in metres.
 import * as pc from 'playcanvas';
@@ -42,7 +44,7 @@ export const PRINT = {
   ...EPHEMERA,
 } as const;
 
-export function streetPrints(): HTMLCanvasElement {
+export function streetPrints(sites: readonly Venue[] = []): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = 2048;
   cv.height = 2048;
@@ -86,10 +88,11 @@ export function streetPrints(): HTMLCanvasElement {
     if (i % 3 === 0) fill('#30393d', x + w * 0.08, y + 0.19 * h, w * 0.39, h * 0.31);
     fill(i % 2 ? red : '#8e886e', x + w * 0.49, y + h * 0.01, 4, 4);
   };
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i <= STORES - 2; i++) {
     const kind = i + 2;
     g.save();
-    g.translate((i % 4) * 512, Math.floor(i / 4) * 168);
+    g.translate((i % 4) * 512, Math.floor(i / 4) * 144);
+    g.scale(1, 144 / 168);
     g.beginPath();
     g.rect(0, 0, 512, 168);
     g.clip();
@@ -157,6 +160,12 @@ export function streetPrints(): HTMLCanvasElement {
       fill(warn ? '#552716' : '#264334', 9, 10, 494, 78);
       label(warn ? 'CAUTION' : 'SHELTER', 255, 73, 61, 440, '#eee6d6', '900');
       label(warn ? 'KEEP CLEAR' : 'MUNICIPAL EMERGENCY NETWORK', 255, 139, 51, 445, dark, '700');
+    } else if (kind >= BRANCH) {
+      plaque(
+        g,
+        kind,
+        sites.find((v) => v.number + BRANCH - 1 === kind),
+      );
     } else if (kind >= PRINT.wash) {
       printCell(g, kind, label, fill);
     } else {
@@ -376,8 +385,8 @@ void main(){
   }else{
     float id=floor(vLayout-1.5);
     vec2 uv=vec2(vUV.x,1.-vUV.y);
-    vec2 cell=vec2(mod(id,4.)*512.,floor(id/4.)*168.);
-    vec2 tap=(cell+mix(vec2(3.),vec2(509.,165.),uv))/vec2(2048.);
+    vec2 cell=vec2(mod(id,4.)*512.,floor(id/4.)*144.);
+    vec2 tap=(cell+mix(vec2(3.),vec2(509.,141.),uv))/vec2(2048.);
     vec3 paint=texture2D(uTex,tap).rgb;
     float lv=clamp(floor((vPos.y+.01)/uLightLv.y),0.,uLightLv.x-1.);
     vec2 lp=(vPos.xz+vN.xz*.42)*uLightScale+vec2(lv/uLightLv.x,0.);
@@ -385,6 +394,7 @@ void main(){
     float exposure=lm.r*(.15+.68*day)+.21+lm.g*.77+lm.b*.86;
     if(vLayout<13.5) exposure=max(exposure,.97+.09*sin(uTime*1.4+vPos.x*.1));
     if((vLayout>21.5 && vLayout<23.5)||abs(vLayout-26.)<.1)exposure=max(exposure,.82);
+    if(vLayout>49.5)exposure=max(exposure,.578+min(.48,.81*lm.g+.83*lm.b));
     exposure+=cone*.64;
     c=paint*exposure*(1.08-dust*.26+.24*(speck.b-.5));
   }

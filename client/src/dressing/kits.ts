@@ -569,7 +569,7 @@ const DRESSING_KIT_LIST: DressingKit[] = [
       focus: ['wash', 'shirt'],
       bays: [
         {},
-        { [-2]: 'clock', 0: 'aid', 2: 'reel' },
+        { [-2]: 'clock', 0: 'radio', 2: 'reel' },
         { [-2]: 'washFee', 2: 'washGuide', 4: 'exhaust' },
         { 1: 'towels', [-2]: 'linen', 3: 'meter' },
       ],

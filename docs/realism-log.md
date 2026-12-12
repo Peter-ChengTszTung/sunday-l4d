@@ -913,3 +913,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - monorail1 timed out at the CDP transport limit of 120 seconds. Split the wait at 75 seconds remaining, keeping the in-game timer untouched. monorail2 (Sharp host, Realistic guest, jump and god) passed the whole 150 seconds. Both clients peaked at 105 infected and entered step 22 with identical mask 122747, opening door 16. Both displayed the same boarding dialogue. Opening 15.73 s recorded at −23.7 LUFS, −8.0 dBTP with no sanitizer trips, clips or missing samples. Sharp host camera was occluded by the horde at the end.
 
+
+## 19:00 UTC · Checkpoint navigation, trade floors and supplies
+
+- A room-indexed enamel print run uses the original 2048² street atlas with a tighter pitch. Both languages follow the map text. 61 two-sided equipment or first-aid trays, each with vertical supports and local downlight, use the same longest free rows that determine the positions of supply sheets. Replaced the duplicate First Aid plate behind the one in the laundry. The reserve area checks wall seams, height, lighting clearance, room membership, doors, ramps and props.
+- Inlaid timber, chipped lane paint, castor and heel wear, mosaic borders and patterned retail floors generated into the existing streamed floor canvas. Compared venue2 and venue3 for all 38 cameras, then venue4 with the working downlights, and venue4Zh. The hospital markings sit beneath original labels. The floor is still unbroken and a wide field of view makes some of these rooms look very sparse.
+- check:venues including localisation and placement, check:dressing, check:i18n, typecheck passed. Chapter 1 order passed before the last placement tweaks. Additional full checks scheduled after the structural work.
+

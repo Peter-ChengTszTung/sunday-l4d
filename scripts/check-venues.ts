@@ -1,3 +1,4 @@
+import { LOCALES } from '../client/src/i18n';
 // Authored floor IDs, levels and traversal remain the same in both
 // presentations. Every campaign safe tile should acquire exactly one
 // local finish, including one-tile legs and storeys stacked in XZ.
@@ -7,6 +8,13 @@ import { F } from '../shared/level';
 import { STOREY, TILE } from '../shared/constants';
 import { footing } from '../client/src/sound/foley';
 import { venues, venueAt, floors, type Venue } from '../client/src/realism/venues';
+await import('./headless');
+const { storeysOf } = await import('../client/src/worldkit');
+const { closedStoreys } = await import('../client/src/sidedoors');
+const { wallCaps, ceilingUnder } = await import('../client/src/areas');
+const { counters } = await import('../client/src/dressing/counters');
+const { supplyRuns } = await import('../client/src/dressing/refuge');
+let hanging = 0;
 const all = new Set<Venue>();
 const count = new Map<string, number>();
 let n = 0;
@@ -29,6 +37,9 @@ for (const c of CHAPTERS) {
     const site = sites.get(k);
     assert(site, c.id + ' ' + k + ' unassigned');
     assert.equal(site.lv, lv);
+    assert(LOCALES['zh-hant'][site.name], site.name);
+    assert(site.number > 0 && site.number <= 5);
+
     assert.equal(venueAt(d, x, lv * STOREY, z), site);
     if (lv > 0) assert.notEqual(venueAt(d, x, (lv - 1) * STOREY, z), site);
     assert.equal(level.floorAt(x, lv * STOREY, z), F.SAFE);
@@ -40,10 +51,34 @@ for (const c of CHAPTERS) {
     count.set(site.deck, 1 + (count.get(site.deck) ?? 0));
     n++;
   }
+  const closed = closedStoreys({ def: d, W: d.W, S: storeysOf(level) }),
+    caps = wallCaps(d, closed.S);
+  const runs = supplyRuns(d, closed.S.wall, closed.door);
+  const signs = counters(d, runs, (n) => ceilingUnder(caps[n]));
+  for (const b of signs) {
+    assert(b.ceiling - 1.574 > 2.15 && sites.get(b.node) === b.site);
+    assert(b.row.items.length >= 2 && b.row.aid === b.aid);
+    assert.equal(b.dx * b.dx + b.dz * b.dz, 1);
+    for (const k of [-1.121, 0, 1.121]) {
+      const x = b.x + b.dz * k,
+        z = b.z - b.dx * k;
+      const j = (b.site.lv * d.H + Math.floor(z / TILE)) * d.W + Math.floor(x / TILE);
+      assert.equal(sites.get(j), b.site);
+      assert(!d.ramp[j] && !d.propCell[j] && d.doorCell[j] < 0);
+    }
+    for (const c of signs)
+      if (c.site === b.site && c !== b) {
+        assert(c.aid !== b.aid);
+        assert(Math.hypot(b.x - c.x, b.z - c.z) >= 5.25);
+      }
+  }
+  hanging += signs.length;
   assert.equal(active, sites.size);
   assert.deepEqual(d.floor, before);
 }
 assert.equal(all.size, 39);
+assert.equal(hanging, 61);
+console.log(hanging, 'hanging signs at stocked first aid and equipment stations');
 assert.equal(n, 3778);
 assert.equal(count.size, Object.keys(floors).length);
 const styles = new Set([...all].map((v) => v.style));

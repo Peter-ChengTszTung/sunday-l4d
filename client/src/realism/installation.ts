@@ -1,3 +1,4 @@
+import type { Counter } from '../dressing/counters';
 import { venues } from './venues';
 import { fitTheatres } from '../dressing/auditorium';
 import { auditorium } from './picturehouse';
@@ -27,6 +28,7 @@ export function electrics(
   glows: GlowSpot[],
   ceiling: Ceiling,
   openings: readonly Threshold[],
+  counters: readonly Counter[],
 ) {
   const { def, S, floorOf, isWall, W, H } = ctx;
   const lights: Luminaire[] = [];
@@ -205,6 +207,22 @@ export function electrics(
           0x383f3e,
         );
     }
+  }
+  // Don't run a fluorescent tube through a suspended plaque.
+  for (const b of counters) {
+    seen.add(b.node);
+    const h = b.ceiling - 1.633;
+    source(
+      b.x,
+      b.y,
+      b.z,
+      h,
+      b.aid ? Source.aqua : Source.shop,
+      b.aid ? 0.524 : 0.431,
+      b.dx === 0 ? 1 : 2,
+      false,
+    );
+    spot(b.x, b.y + h, b.z, 0.91, b.aid ? 0x9edad1 : 0xffd68c, 0.213);
   }
   // Emergency lighting in otherwise unlit working bays. A mix of
   // failed and functioning tubes. Skip pools intentionally kept dark.

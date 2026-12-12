@@ -1,3 +1,4 @@
+import { inlay } from './realism/inlay';
 import { venues } from './realism/venues';
 // The ground: one painted texture per chunk (paving, grout, baked contact
 // shadows, puddles, litter, floor signage), plus the geometry that sits on it:
@@ -142,6 +143,7 @@ export function buildGround(
     { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
   const schemes = venues(def);
+  const halls = [...new Set(schemes.values())];
   const sideDoor = closedStoreys(ctx).door;
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
   // door shut, as arch.ts reads it for their walls: a burst room behind its door is no part of the area outside it.
@@ -341,6 +343,18 @@ export function buildGround(
           }
         }
       }
+    for (const site of halls) {
+      if (
+        site.lv !== lv ||
+        site.x > cx1 ||
+        site.z > cz1 ||
+        site.x + site.w < cx0 ||
+        site.z + site.d < cz0
+      )
+        continue;
+      inlay(g, site, PX, (x, z) => schemes.get(o + z * W + x) === site);
+      yield;
+    }
     // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,
     // empty stalls fill the rest of each bay row, drive aisles get yellow centre dashes, and pillars stay clear.
     // Skip tiles already covered by explicit `parking_bay` roadMarkings (shared/roads.ts buildParkingDeck) so lines never double-draw.

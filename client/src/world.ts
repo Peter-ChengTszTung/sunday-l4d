@@ -70,7 +70,7 @@ import {
   closureTone,
   type Closure,
 } from './realism/closures';
-import { supplyRuns } from './dressing/refuge';
+
 import { stores, matRise, tarpaulin } from './blueprints/shelter';
 import { Source } from './realism/gridlights';
 import { Stock } from './realism/stock';
@@ -356,7 +356,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   };
 
   const stock = new Stock();
-  buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
+  const { runs, suspended } = buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
   const ground = buildGround(ctx, batchFor, stock); // ground textures, curbs, lane paint, water
   if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
   const sideDoors = buildSideDoors(ctx, stock); // burst-room doors and their look-alikes
@@ -529,7 +529,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
-  const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
+  const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings, suspended);
   const glass = glazing();
   const placement = placementFor(stock, ctx, areaAt, caps);
   const actions = new Actuation();
@@ -2262,7 +2262,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     postMesh = mesh(assembly.post),
     lampMesh = mesh(assembly.lamp);
   const matYaws = new Map<number, number>();
-  for (const run of supplyRuns(def, closedS.wall, closedStoreys(ctx).door)) {
+  for (const run of runs) {
     const { items, aid, x, y, z, dx, dz, yaw } = run;
     stock.place(surfaceModel(tarpaulin(items.length, aid)), trs(x, y, z, 0, yaw, 0));
     for (const { p, yaw: angle, goods } of items) {

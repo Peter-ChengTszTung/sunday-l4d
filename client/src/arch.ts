@@ -1,3 +1,7 @@
+import { supplyRuns } from './dressing/refuge';
+import { counters } from './dressing/counters';
+import { dispensary } from './realism/dispensary';
+import { BRANCH } from './realism/plaque';
 import { venues } from './realism/venues';
 // Architecture: wall faces (interior trim, exterior shopfronts, windows,
 // cornices), door frames at floor changes, and ceilings. Built per chunk as
@@ -341,7 +345,7 @@ function poly(g: Geo, pts: number[][], n: V3, cols: V3 | V3[]): void {
     else g.idx.push(o, o + i, o + i + 1);
   }
 }
-export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): void {
+export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
   const fit = interiors(ctx, stock);
   const switches = (ctx.switches = new Map<number, number>());
   const { def, W, H, theme, night } = ctx;
@@ -624,7 +628,10 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
     ((nd / WH) | 0) * STOREY + (ceilH(nd) < CEIL_H ? ceilH(nd) : CEIL_H) + ROOF_T;
 
   const outcrop = new Uint8Array(WH);
-  const fronts = canvasTexture(streetPrints);
+  const runs = supplyRuns(def, wall, doorNode);
+  const suspended = counters(def, runs, ceilH);
+  const branches = [...new Set(schemes.values())];
+  const fronts = canvasTexture(() => streetPrints(branches));
   ctx.textures.push(fronts);
   const ceilTex = canvasTexture(ceilingTexture, true, true);
   ctx.textures.push(ceilTex);
@@ -870,7 +877,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                   ]);
               if (h > ht)
                 rect(c, -1, 1, ht, h, 0, mul(c, 0.78), site?.lining ?? (industrial ? 3 : 1));
-              if (plain || h < 2.4) continue;
+              if (plain || h < 2.4 || site?.style === 'carriage') continue;
               if (st.strip !== undefined && h > 3.43)
                 rect(mix3(rgb(st.strip), c, 0.34), -1, 1, 2.37, 2.49, 0.012);
               if (h >= 3.1) {
@@ -916,8 +923,9 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                 })
               )
                 continue;
-              const siteSign =
-                st.name === 'laundry' || (safe && def.id === 'ch1' && safeNo.get(room[rn]) === 0)
+              const siteSign = site
+                ? BRANCH + site.number - 1
+                : st.name === 'laundry' || (safe && def.id === 'ch1' && safeNo.get(room[rn]) === 0)
                   ? PRINT.laundry
                   : st.name === 'diner'
                     ? PRINT.diner
@@ -930,7 +938,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
                 3.47,
                 (ctx.highFittings!.get(key) ?? h) - 0.026,
               );
-              if (siteSign && top > 2.74 && (tx ? x : z) % 7 === 3 && hL && hR) {
+              if (siteSign && top > 2.74 && (tx ? x : z) % (site ? 12 : 7) === 3 && hL && hR) {
                 ctx.highFittings!.set(key, top - 0.699);
                 lbox(rgb(0x393831), -0.976, 0.976, top - 0.655, top, 0.015, 0.136);
                 place(siteSign, -0.94, 0.94, top - 0.62, top - 0.037, 0.148);
@@ -2016,10 +2024,14 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock): vo
     }
     for (const r of roofs) if (r.x0 >= cx0 && r.x0 < cx1 && r.z0 >= cz0 && r.z0 < cz1) gable(r);
 
+    for (const b of suspended)
+      if (b.x >= cx0 * T && b.x < cx1 * T && b.z >= cz0 * T && b.z < cz1 * T)
+        dispensary(b, walls, flat);
     // Lit panes and ink strokes lie on the wall faces (within a few centimetres): "deco", dropped once in the fog.
     ctx.put(walls, toonMat);
     for (const mi of ctx.put(flat, cityMat, true)) mi.setParameter('uTex', fronts);
 
     for (const mi of ctx.put(ceil, ceilMat)) mi.setParameter('uTex', ceilTex);
   });
+  return { runs, suspended };
 }
