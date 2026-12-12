@@ -54,9 +54,11 @@ import { rack, shelve, contents } from './stacks';
 import { shopping } from './shopfloor';
 import { displays, windowModel, tailors } from './dummies';
 import { lookingGlass, glassCase } from './silverwork';
+import { support, upper, bases } from './columns';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    support(p) ||
     lookingGlass(p) ||
     windowModel(p) ||
     shelve(p) ||
@@ -109,6 +111,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...upper.map((bp, i) => view(bp, bases[i], 6.698, 2.041, 0.413, 0.127)),
   ...[0, 1, 2].map((k) => view(glassCase(k), 0x5a3432, 4.451, 1.28, 0.376, 0.107)),
   ...displays.map((bp, i) => view(bp, i ? 0x907e89 : 0x839992, 2.919, 0.975, 0.359, 0.054)),
   view(tailors, 0xae9b79, 2.116, 0.759, 0.51, 0.12),

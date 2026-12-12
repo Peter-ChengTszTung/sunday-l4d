@@ -268,6 +268,16 @@ export function electrics(
       y = p.y,
       a = p.yaw,
       lv = p.p.lv ?? 0;
+    if (k === 'pillar' && p.area === 'mirrorhouse') {
+      const h = (2.458 * (p.height ?? 4.184)) / 4.184;
+      for (let i = 0; i < 4; i++) {
+        const b = a + i * Math.PI * 0.5;
+        const wx = x + 0.794 * sin(b),
+          wz = z + 0.794 * cos(b);
+        source(wx, y, wz, h, Source.filament, 0.189, 0, false);
+        spot(wx, y + h, wz, 0.975, 0xffbf70, 0.132);
+      }
+    }
     if (
       p.p.type === 'counter' &&
       !p.p.look &&

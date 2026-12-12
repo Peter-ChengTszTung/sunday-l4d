@@ -1555,34 +1555,6 @@ export function buildDressing(
       for (let j = 0; j < 3; j++)
         SP(c, x - 0.12 + i * 0.24, y0 + 0.2, z - 0.2 + j * 0.2, 0.105, 0.095, 0.105, 0);
   };
-  /** A seven-segment digit `s` tall and `s / 2` wide, centred at (x, y) on the plane z. */
-  const SEG: Record<number, string> = {
-    0: 'abcdef',
-    1: 'bc',
-    2: 'abged',
-    3: 'abgcd',
-    4: 'fgbc',
-    5: 'afgcd',
-  };
-  const digit = (c: number, dgt: number, x: number, y: number, z: number, s: number) => {
-    const w = s * 0.14;
-    for (const ch of SEG[dgt] ?? '') {
-      if (ch === 'a' || ch === 'g' || ch === 'd')
-        B(c, x, y + (ch === 'a' ? s / 2 : ch === 'd' ? -s / 2 : 0), z, s / 2 + w, w, 0.012, 0);
-      else
-        B(
-          c,
-          x + (ch === 'b' || ch === 'c' ? s / 4 : -s / 4),
-          y + (ch === 'b' || ch === 'f' ? s / 4 : -s / 4),
-          z,
-          w,
-          s / 2 + w,
-          0.012,
-          0,
-        );
-    }
-  };
-
   // -------------------------------------------------------------------- kits
   const K_STREET = [
     bin,
@@ -3667,7 +3639,7 @@ export function buildDressing(
           continue;
         if (p.look || auditorium(def.id, lv, p.x, p.z)) continue; // drawn as something else (proplooks.ts): not this type's furniture
         const id = sig[Math.floor(p.z) * W + Math.floor(p.x)];
-        if (!id || (p.type !== 'counter' && p.type !== 'pillar' && p.type !== 'terminal')) continue;
+        if (!id || (p.type !== 'counter' && p.type !== 'terminal')) continue;
         const cx = (p.x + p.w / 2) * T,
           cz = (p.z + p.d / 2) * T,
           ry = p.w > p.d ? HP : 0,
@@ -3718,18 +3690,7 @@ export function buildDressing(
           }
           return k;
         };
-        if (p.type === 'pillar') {
-          // Level number on every face of a car-park pillar, above its safety band.
-          if (id !== SG.GARAGE || p.w !== p.d) continue;
-          for (let k = 0; k < 4; k++) {
-            begin(cx, cz, k * HP);
-            const fz = wid * 0.3 + 0.02;
-            B(0xffd43b, 0, 2.3, fz, 0.6, 0.6, 0.04);
-            B(DARK, 0, 2.06, fz + 0.024, 0.44, 0.04, 0.012, 0);
-            digit(DARK, lv + 1, 0, 2.34, fz + 0.024, 0.34);
-          }
-          stats.items++;
-        } else if (p.type === 'terminal') {
+        if (p.type === 'terminal') {
           // The take-a-number machine of a waiting room: a queue rope in front of it.
           if (id === SG.WAIT) {
             const s = bestSide(T * 2);

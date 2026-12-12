@@ -4,7 +4,8 @@ import { routes, landing, type Route } from '../realism/routes';
 // standard PropBlueprint contract. These parts are batched by Stock at two
 // levels of detail rather than tessellated into every world chunk.
 import type { Prop, PropType, SkinOverride } from '../../../shared/level';
-import { hash2 } from '../../../shared/level';
+import { ceilingUnder } from '../areas';
+import { hash2, isIndoor } from '../../../shared/level';
 import { TILE, STOREY } from '../../../shared/constants';
 import { BLUEPRINTS, resolveSkin, type PrimPart, type PropBlueprint, type V3 } from './index';
 import { faceOpenYaw } from './render';
@@ -232,6 +233,7 @@ export type Placement = {
   chapter: string;
   floor?: number;
   berth?: Route;
+  height?: number;
   dressing?: string;
   x: number;
   y: number;
@@ -339,9 +341,11 @@ export function placementFor(
   stock: Stock,
   { def, isWall, floorOf }: Pick<Ctx, 'def' | 'isWall' | 'floorOf'>,
   areaAt: (x: number, z: number, lv: number) => { name: string },
+  caps: Float32Array,
 ) {
   const gates = routes({ def, isWall });
   const overridePriority = def.areaOverrides?.slice().reverse();
+  const canopies = def.decos.filter((d) => d.kind === 'canopy');
   const marketBays = def.decos.filter((d) => d.kind === 'awning');
 
   return (p: Prop) => {
@@ -373,6 +377,20 @@ export function placementFor(
     if (p.type === 'barrier' || p.type === 'pallet')
       place.berth = gates.find((r) => landing(r, cx, place.y, cz));
     place.floor = floorOf(ux, uz, p.lv ?? 0);
+    if (p.type === 'pillar') {
+      const cover = canopies.find(
+        (d) =>
+          d.y > place.y + 1 &&
+          cx >= Math.min(d.x, d.x1 ?? d.x) &&
+          cx <= Math.max(d.x, d.x1 ?? d.x) &&
+          cz >= Math.min(d.z, d.z1 ?? d.z) &&
+          cz <= Math.max(d.z, d.z1 ?? d.z),
+      );
+      const index = ((p.lv ?? 0) * def.H + uz) * def.W + ux;
+      const top = isIndoor(place.floor) ? ceilingUnder(caps[index]) : 0;
+      // Just through a suspended slab, still below the walkable surface.
+      place.height = cover ? cover.y - place.y + 0.022 : Math.min(top || STOREY, STOREY - 0.016);
+    }
     // Paired consoles use the arcade's original -Z face convention.
     if (place.dressing === 'arcade' && p.type === 'terminal' && !p.look)
       place.yaw = (p.rot ?? 0) + Math.PI;

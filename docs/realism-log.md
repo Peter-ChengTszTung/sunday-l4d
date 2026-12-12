@@ -413,3 +413,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - Isolated the 96 chapter 6b coplanar pairs to bottom faces wholly inside the larger tier beneath each of Dreamwell's stepped floors. Suppressed those hidden polygons. Individual mesh and chapter 6b draw checks now pass. Compared sky-fix/nine against the identical saved camera in beyond-5. Only 180 pixels changed and maximum channel delta was 6/255.
 
+
+## 10:33 UTC · Material and structural variation across the districts
+
+- Replaced 132 plain columns and piles with tile and handrail assemblies, enamel and chrome, fluted stone, masonry, bolted timber, Mirror House sconces, gothic arches, jointed concrete, parking crash guards and reflective numbers. Consolidated garage numbering into the two shared LODs. The bounds and rendering paths use the same roof and canopy lookup. The highway pump island had a gap of about 1.2 m above the posts.
+- Inspected 20 fixed torch-lit views in column0 and column1, isolated pieces in piers1 and the second parking level from 14.3 m in towers0/level2. All were readable. The old clock tower covers the support in the middle of the plaza. Next pass will address that tower.
+- TypeScript, 641 generated model entries, 3,723 placement checks, dressing, light grids and chapter 2 ordering passed. The timing samples during art iteration are short and unsuitable for final benchmarks.
+

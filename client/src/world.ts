@@ -717,7 +717,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
   const built = buildings(def, closedS);
   const installation = electrics(ctx, stock, glowSpots, ceilingAt, sideDoors.openings);
-  const placement = placementFor(stock, ctx, areaAt);
+  const placement = placementFor(stock, ctx, areaAt, caps);
   const lightFoot = new Map<number, [number, number]>();
   const tileID = (x: number, y: number, z: number) =>
     storeyOfY(y, S.levels) * WH + Math.floor(z / T) * W + Math.floor(x / T);
@@ -1190,44 +1190,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
           );
         }
         break;
-      case 'pillar': {
-        // Up to the ceiling. Under another storey that hangs 3 cm below the floor above (arch.ts): the top goes
-        // between the two, since on the floor line itself it flickered with that floor.
-        // (Under a lowered ceiling, a hut's or a cab's, it stops at that; in a room open to the sky it stands full height.)
-        const lv = p.lv ?? 0,
-          pcx = Math.floor(p.x + p.w / 2),
-          pcz = Math.floor(p.z + p.d / 2);
-        const pch = isIndoor(floorOf(pcx, pcz, lv))
-          ? ceilingUnder(caps[lv * WH + pcz * W + pcx])
-          : 0;
-        const ph =
-          pch > 0 && pch < CEIL_H - 0.01
-            ? pch
-            : lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE
-              ? CEIL_H - 0.015
-              : CEIL_H;
-        // A named area paints its own pillars (a parking garage's lilac concrete: areas.ts `pillar`), plinth and capital a shade darker.
-        const ac = col === undefined ? areaAt(pcx, pcz, lv).pillar : undefined,
-          trim = ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
-        // (The shaft stops a hair under the capital's top, or the two tops fight.)
-        b.add(
-          cube,
-          col ?? ac ?? 0xbdb5cc,
-          at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)),
-        );
-        // Plinth, capital and a painted safety band.
-        b.add(cube, trim, at(trs(0, 0.2, 0, 0, 0, 0, wid * 0.72, 0.4, len * 0.72)), 'box', 0.02);
-        b.add(
-          cube,
-          trim,
-          at(trs(0, ph - 0.18, 0, 0, 0, 0, wid * 0.74, 0.36, len * 0.74)),
-          'box',
-          0.02,
-        );
-        b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
-        b.add(cube, 0x2b2540, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)), 'none');
-        break;
-      }
       case 'gen':
         b.add(cube, col ?? 0xf2c14e, at(trs(0, 0.7, 0, 0, 0, 0, 1.6, 1.4, 1.3)));
         b.add(cube, 0x2b2540, at(trs(0, 0.85, -0.66, 0, 0, 0, 1.0, 0.6, 0.04)), 'none');

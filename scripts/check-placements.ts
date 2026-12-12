@@ -13,7 +13,7 @@ import type { Model } from '../client/src/realism/stock';
 await import('./headless');
 const { testObstacles } = await import('./realism-obstacles');
 const { Stock } = await import('../client/src/realism/stock');
-const { areaMap, AREA_STYLES, buildings } = await import('../client/src/areas');
+const { areaMap, AREA_STYLES, buildings, wallCaps } = await import('../client/src/areas');
 const { storeysOf } = await import('../client/src/worldkit');
 const { closedStoreys } = await import('../client/src/sidedoors');
 const { placementFor } = await import('../client/src/blueprints/surfaces');
@@ -117,6 +117,7 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
     stock,
     { def, floorOf, isWall },
     (x, z, k) => AREA_STYLES[styles[k * WH + z * W + x]],
+    wallCaps(def, closed),
   );
   let passed = 0,
     legacy = 0,
