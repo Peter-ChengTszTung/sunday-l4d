@@ -193,6 +193,46 @@ export const finishes = /* glsl */ `
         emit=.36+.59*range+.68*glimmer;rough=.27;coat=.54;dirt=0.;strength=.132;
       }else if(tag==${M.phosphor}.){
         dye*=.931+.1*grit.b;emit=2.29;strength=.04;rough=.216;coat=.68;dirt=0.;
+      }else if(tag==${M.sawn}.){
+        // Off-centre heartwood and annual rings compressed by the cut.
+        vec2 disk=(vC.rg-.5)*2.;
+        vec4 saw=texture2D(uAggregate,disk*.647+vC.b);
+        vec4 checks=texture2D(uWeather,disk*.171+vec2(vC.b,.2));
+        float r=length(disk+vec2(.029,-.024)+.037*(checks.ag-.5));
+        float ageBand=6.2832*(r*(18.+9.*vC.b)+checks.a*.66);
+        float annual=sin(ageBand)*(1.-smoothstep(.69,3.14,fwidth(ageBand)));
+        float split=1.;
+        float pixel=length(fwidth(disk));
+        for(int i=0;i<3;i++){
+          float seed=fract(float(i)*.392+vC.b*13.721);
+          float a=2.19*float(i)+4.74*vC.b+checks.r*.27+seed*.819;
+          vec2 d=vec2(cos(a),sin(a));
+          float line=abs(dot(vec2(d.y,-d.x),disk))+.017*(saw.b-.46);
+          float f=(1.-smoothstep(.001,.008+pixel*.622,line))*.036/(.036+pixel);
+          float end=.197+seed*.543;
+          split*=1.-f*smoothstep(end,end+.23,dot(d,disk))*(.177+.646*seed);
+        }
+        dye=mix(vec3(.528,.409,.312),vec3(.662,.536,.387),smoothstep(.301+.117*vC.b,.756,r));
+        dye*=split*(.763+.157*annual+.41*(saw.b-.44)+.283*checks.a);
+        dye*=1.-.383*smoothstep(.748,.962,r+.149*(checks.g-.5));
+        // Partially rubbed off marking chalk from the lumber yard.
+        vec2 mark=mat2(cos(vC.b*12.),sin(vC.b*12.),-sin(vC.b*12.),cos(vC.b*12.))*disk;
+        float token=max(abs(mark.x)-.303,abs(mark.y+.224)-.076);
+        float ink=1.-smoothstep(-.008,.022+pixel*.41,token+.08*(saw.b-.5));
+        dye=mix(dye,vC.b>.725?vec3(.266,.371,.393):vec3(.538,.17,.123),
+          ink*step(.591,vC.b)*(.417+.457*checks.r));
+        slope+=.14*annual*disk+.41*(saw.rg-.5);
+        rough=.867;strength=.53;
+      }else if(tag==${M.trunk}.){
+        vec2 p=vec2(vBind.x,dot(vBind.yz,axis.zy));
+        vec4 relief=texture2D(uWeather,p*vec2(.46,3.13)+stains.gb*.092);
+        vec4 fissure=texture2D(uWeather,p*vec2(1.37,11.17)+relief.ra*.184);
+        float growth=clamp(.9*(relief.a-.46)+2.44*(fissure.g-.453)+.813*(fissure.a-.5),-.71,.86);
+        float flake=smoothstep(.638,.815,fissure.g*.68+.46*relief.a+.23*patina.b);
+        dye*=.884+.441*growth+.497*flake+.85*age;
+        dye=mix(dye,vec3(.322,.34,.196)*(.9+.17*grit.b),smoothstep(.62,.855,stains.g+.25*relief.g-.312*foot)*.61);
+        slope+=.55*(fissure.ra-.5)+vec2(.29,1.13)*(relief.ar-.5);
+        rough=.821;strength=1.74;
       }else if(tag==${M.siding}.){
         // Worn exterior paint, across the grain on the end of a plank.
         vec2 board=face.y>.5?plane:plane.yx;

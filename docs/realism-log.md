@@ -282,3 +282,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced all 41 solid tents with seven shelter and stall designs at two detail levels. Added bowed flies, tension seams, clear stakes, netting, new corner gussets, medical markers, octagonal striped cabanas, ring-toss and milk-can stalls. Generated prize animals and price boards are visible from the lane. The lights use the room light grid, canvas movement runs in colour and depth, and shared gameplay code is unchanged.
 - Inspected canvas-0 through canvas-4 in play space and pitch-1 through pitch-4 on stage. Turned triage doors to face the walkable side, repaired an invisible underside and leaking edge under the canopy, fitted opaque cabana liners, lowered the festoon and restored prize heads and ears in the far view. Nine canvas-2 views sampled 59.6–60.5 fps, 6.1–6.8 ms GPU. Checked the transformed bounds at both levels. Typecheck and light-grid checks passed, and the model checks reached 424 entries.
 
+
+## 08:12 UTC · Logging road, sawmill and the fallen pine
+
+- Built timber racks at 6, 10 and 12 m and a fallen tree with root ball, ragged branches and cut trunk at Pinecone Hollow. Added a radial growth-ring finish, variable end checks, faded marks, oriented patchy bark and tensioning belts. Fixed folded centre caps with a regular heartwood boundary and eased the bends on the little roots. Reduced the tree yaw inside the one-tile collision width.
+- Reviewed timber-0/1/2 in the chapter 4 sunset and wet underpass and yardwood-1 on stage. Toned down the bright cut faces and filtered receding cracks. Six shots in the revised shader pass measured 59.9–60.1 fps and 6.0–8.7 ms GPU time. Geometry checks cover 429 entries.
+

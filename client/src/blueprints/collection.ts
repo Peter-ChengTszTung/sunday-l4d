@@ -27,9 +27,11 @@ import { rooftop } from './climate';
 import { seafront, holiday } from './seafront';
 import { cabin, stations } from './waterside';
 import { camp, tarp } from './camp';
+import { yardwood, logs } from './sawmill';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    yardwood(p) ||
     camp(p) ||
     cabin(p) ||
     holiday(p) ||
@@ -68,6 +70,7 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...logs.map((b, i) => view(b, 0x8b4835, 7.03, 0.993, i < 3 ? 1.046 : 0.607, 0.195)),
   ...tarp.map((b, i) =>
     view(
       b,
