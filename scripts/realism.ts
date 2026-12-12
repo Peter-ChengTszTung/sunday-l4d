@@ -210,6 +210,7 @@ try {
       capture,
       args.includes('--mobile'),
       opt('lang', 'en'),
+      opt('storage'),
     );
     writeFileSync(join(dir, 'quality.json'), JSON.stringify(result, null, 2) + '\n');
   } else if (opt('hud')) {

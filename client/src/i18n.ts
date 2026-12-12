@@ -4,6 +4,7 @@
 //
 // Templates use {name} placeholders: t('{who} is down!', { who }). Server feed lines arrive
 // already filled in, so `tMsg` matches them against the dictionary's templated keys.
+import { displayOption, saveDisplayOption, reloadDisplay } from './preferences';
 import zhHant from './locales/zh-hant';
 
 export type Lang = 'en' | 'zh-hant';
@@ -21,12 +22,8 @@ function detect(): Lang {
   if (typeof window === 'undefined') return 'en';
   const q = new URLSearchParams(location.search).get('lang')?.toLowerCase();
   if (isLang(q)) return q;
-  try {
-    const s = localStorage.getItem(STORE);
-    if (isLang(s)) return s;
-  } catch {
-    /* storage blocked */
-  }
+  const s = displayOption(STORE);
+  if (isLang(s)) return s;
   for (const l of navigator.languages ?? [navigator.language]) {
     const v = l.toLowerCase();
     if (/^zh-(hant|tw|hk|mo)\b/.test(v)) return 'zh-hant';
@@ -76,14 +73,11 @@ export function tMsg(text: string): string {
 
 /** Save the choice and reload (the lobby is the only place it can change). */
 export function setLang(l: Lang): void {
-  try {
-    localStorage.setItem(STORE, l);
-  } catch {
-    /* storage blocked */
-  }
+  saveDisplayOption(STORE, l);
   const u = new URL(location.href);
-  u.searchParams.delete('lang');
-  location.replace(u.href);
+  if (displayOption(STORE) === l) u.searchParams.delete('lang');
+  else u.searchParams.set('lang', l);
+  reloadDisplay(u);
 }
 
 /** Translate the static page: every text node, plus `title`, `placeholder` and `aria-label` attributes. */

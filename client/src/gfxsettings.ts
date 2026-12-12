@@ -6,6 +6,12 @@
 //   Stats panel    localStorage `chibi.stats` ('1' = shown); `?debug` always shows it. Live.
 // Presentation is independent of the numeric cap. Existing devices
 // with a saved resolution keep it. A fresh install starts on Sharp.
+import {
+  displayOption as stored,
+  saveDisplayOption as store,
+  temporaryDisplay,
+} from './preferences';
+
 export const SCALE_KEY = 'chibi.scale';
 export const AA_KEY = 'chibi.aa';
 export const STATS_KEY = 'chibi.stats';
@@ -36,20 +42,11 @@ export function defaultScale(): number {
 
 const query = (k: string): string | null =>
   typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k);
-const stored = (k: string): string | null => {
-  try {
-    return localStorage.getItem(k);
-  } catch {
-    return null;
-  }
-};
-const store = (k: string, v: string): void => {
-  try {
-    localStorage.setItem(k, v);
-  } catch {
-    /* private mode */
-  }
-};
+export function qualityIsTemporary(): boolean {
+  return (
+    temporaryDisplay(PRESENTATION_KEY) || (selection() === 'classic' && temporaryDisplay(SCALE_KEY))
+  );
+}
 export function selection(): Presentation {
   return stored(PRESENTATION_KEY) === 'realistic' ? 'realistic' : 'classic';
 }
@@ -61,7 +58,10 @@ export function chooseQuality(value: Quality): boolean {
   const next = value === 'realistic' ? 'realistic' : 'classic';
   store(PRESENTATION_KEY, next);
   if (value !== 'realistic') saveRenderScale(value);
-  return selection() === next;
+  return (
+    selection() === next &&
+    (value === 'realistic' || Number(stored(SCALE_KEY)) === clampScale(value))
+  );
 }
 const clampScale = (v: number): number => Math.min(Math.max(v, 0.25), 3);
 

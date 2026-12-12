@@ -1,5 +1,6 @@
 // The lobby card: name, language and difficulty, joining (quick play, create, invite, the open-room
 // list) and the chapter and start-at pickers that also steer the lobby backdrop.
+import { readLocal } from './preferences';
 import { CHAPTERS } from '../../shared/chapters';
 import { DIFFICULTIES, difficultyLabel, parseDifficulty } from '../../shared/constants';
 import type { Level } from '../../shared/level';
@@ -133,10 +134,8 @@ export function initLobby(deps: LobbyDeps): Lobby {
       return o;
     }),
   );
-  diffSelect.value = parseDifficulty(
-    draft?.difficulty ?? localStorage.getItem('chibi.diff') ?? 'normal',
-  );
-  nameInput.value = draft?.name ?? params.get('name') ?? localStorage.getItem('chibi.name') ?? '';
+  diffSelect.value = parseDifficulty(draft?.difficulty ?? readLocal('chibi.diff') ?? 'normal');
+  nameInput.value = draft?.name ?? params.get('name') ?? readLocal('chibi.name') ?? '';
   const inviteCode = (params.get('room') ?? location.hash.slice(1))
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');

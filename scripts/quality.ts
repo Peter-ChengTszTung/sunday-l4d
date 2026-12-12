@@ -91,10 +91,26 @@ export async function checkQuality(
   capture: Capture,
   mobile: boolean,
   lang: string,
+  storage: string,
 ) {
   const results: Record<string, Report> = {};
   const place = mobile ? 'mobile' : 'desktop';
   if (mobile) await page.device(409, 862, 2.625, true);
+  assert(['', 'blocked', 'full'].includes(storage));
+  // Private contexts may throw even on window.localStorage access. A full
+  // origin still has readable old settings while refusing writes.
+  if (storage === 'blocked') {
+    await page.init(`for(const key of ['localStorage','sessionStorage'])
+        Object.defineProperty(window,key,{get(){throw new DOMException(key+' unavailable','SecurityError')}})`);
+  } else if (storage === 'full') {
+    await page.init(`{
+      const put = Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v) {
+        if(this===localStorage) throw new DOMException('full origin','QuotaExceededError');
+        return put.call(this,k,v);
+      };
+    }`);
+  }
   await page.init(hooks);
   const target = url + '/?lang=' + lang;
   const wait = async (cond: string) => {
@@ -105,6 +121,8 @@ export async function checkQuality(
           `!!(window.observer&&window.engine&&window.quality&&quality('lobby')?.options.length&&(${cond}))`,
         );
         if (done) return;
+        const errors = await page.eval<string[]>('window.errors');
+        assert(!errors?.length, errors?.join(' | '));
       } catch (e) {
         if (!/(context|navigated|page|object id)/i.test(String(e))) throw e;
       }
@@ -179,6 +197,13 @@ export async function checkQuality(
   await open();
   const saved = await record('saved', '1.25');
   assert.equal(saved.presentation, 'classic');
+  const inTab = async () => {
+    const temporary = await page.eval<boolean>(
+      `quality('lobby').closest('details').querySelector('.gfxres').textContent.includes('${lang === 'en' ? 'this tab' : '此分頁'}')`,
+    );
+    assert.equal(temporary, !!storage);
+  };
+  await inTab();
 
   const draft = await page.eval<string[]>(`(()=>{
    document.querySelector('#name').value='Night Watch';
@@ -207,17 +232,23 @@ export async function checkQuality(
     assert(!entries(initial).some((m) => entries(enhanced).includes(m)));
     assert(enhanced.loaded.some((m) => m.startsWith('/assets/prepare-worker-')));
   }
-  assert.deepEqual(enhanced.draft, draft);
+  await inTab();
+  if (storage !== 'blocked') assert.deepEqual(enhanced.draft, draft);
+  else assert.equal(enhanced.draft[0], '');
   await transition('2', enhanced);
   await open();
   const back = await record('restored', '2', true);
   assert.equal(back.presentation, 'classic');
-  assert.deepEqual(back.draft, draft);
+  await inTab();
+  if (storage !== 'blocked') assert.deepEqual(back.draft, draft);
+  else assert.equal(back.draft[0], '');
   assert.deepEqual(entries(back), entries(initial));
   await transition('realistic', back);
   const again = await record('again', 'realistic');
   assert.equal(again.presentation, 'realistic');
-  assert.deepEqual(again.draft, draft);
+  await inTab();
+  if (storage !== 'blocked') assert.deepEqual(again.draft, draft);
+  else assert.equal(again.draft[0], '');
   async function enter(preset: string, request: string, label: string) {
     await page.click('#play');
     await wait('observer.snaps>8');
@@ -306,5 +337,22 @@ export async function checkQuality(
   }
   await queued('realistic', '2', 'joining', true);
   await queued('2', 'realistic', 'playing', false);
+  const other = lang === 'en' ? 'zh-hant' : 'en';
+  const prior = results['playing-applied'];
+  await page.eval(`setTimeout(()=>{
+    const field=document.getElementById('lang');
+    field.value='${other}';
+    field.dispatchEvent(new Event('change'));
+  },32)`);
+  await wait('performance.timeOrigin!==' + prior.entry);
+  const translated = await record('language', 'realistic');
+  assert.equal(translated.sockets, 0);
+  assert.equal(translated.presentation, 'realistic');
+  assert.equal(await page.eval("document.getElementById('lang').value"), other);
+  assert(translated.names[4].includes(other === 'en' ? 'slightly more detail' : '細節稍多'));
+  // Room invitations should never contain another player's graphics preference.
+  assert(
+    !/presentation|realistic|chibiDisplay|scale=/.test(await page.eval<string>('location.href')),
+  );
   return results;
 }

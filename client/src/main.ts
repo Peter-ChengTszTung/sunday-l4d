@@ -96,6 +96,7 @@ import type { PickupView, NoteView } from './world';
 import type { MountAim } from './mounts';
 import { wayPath, WAYFIND } from '../../shared/wayfind';
 import { quatYXZ } from './geo';
+import { readLocal } from './preferences';
 import { comfort, presentation } from './gfxsettings';
 import type { MateView, HelpView, SwitchView } from './hud';
 import { Net } from './net';
@@ -160,7 +161,7 @@ let chapter = Math.max(
   0,
   Math.min(
     CHAPTERS.length - 1,
-    Number(draft?.chapter ?? params.get('ch') ?? localStorage.getItem('chibi.ch') ?? 0) || 0,
+    Number(draft?.chapter ?? params.get('ch') ?? readLocal('chibi.ch') ?? 0) || 0,
   ),
 );
 let L: Level = getLevel(chapter);
@@ -3031,7 +3032,7 @@ net.onMessage = (m: ServerMsg) => {
       debugServer = m.debug === 1;
       enterStep(m.step, false);
       showIntro();
-      history.replaceState(null, '', `${location.pathname}${location.search}#${m.room}`);
+      history.replaceState(history.state, '', `${location.pathname}${location.search}#${m.room}`);
       roomDiff = parseDifficulty(m.diff ?? 'normal');
       hud.setRoom(m.room, difficultyLabel(roomDiff));
       enterGame();

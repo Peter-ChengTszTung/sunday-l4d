@@ -2,6 +2,7 @@
 // within the current renderer are live. Renderer swaps use a fresh page
 // so all its DOM, AudioContext, PlayCanvas handlers and GPU storage retire
 // together. A live session is only left by the explicit reload button.
+import { reloadDisplay } from './preferences';
 import { rememberLobby } from './lobby';
 import * as pc from 'playcanvas';
 import { app, device, sceneSamples, setRenderScale, AA_REQUESTED } from './presentation';
@@ -13,6 +14,7 @@ import {
   renderScale,
   presentation,
   chooseQuality,
+  qualityIsTemporary,
   type Quality,
   saveAntialias,
   statsOn,
@@ -104,7 +106,9 @@ export function initGraphicsUi(
 
   const sync = (): void => {
     const custom = !SCALES.some((s) => s.v === scale);
-    const res = t('Drawing {w} × {h} pixels', { w: device.width, h: device.height });
+    const res =
+      t('Drawing {w} × {h} pixels', { w: device.width, h: device.height }) +
+      (qualityIsTemporary() ? ' · ' + t('Saved in this tab only.') : '');
     for (const p of panels) {
       let opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]');
       if (custom) {
@@ -169,8 +173,7 @@ export function initGraphicsUi(
     const u = new URL(location.href);
     u.searchParams.delete('aa');
     if (changed()) u.searchParams.delete('scale');
-    if (u.href === location.href) location.reload();
-    else location.replace(u.href);
+    reloadDisplay(u);
   };
 
   for (const { host, open, leaves } of hosts) {
