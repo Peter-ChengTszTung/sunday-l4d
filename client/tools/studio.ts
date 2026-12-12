@@ -84,11 +84,49 @@ const id = (q: string) => q.replace(/\//g, '-');
 let updateFrame = (time: number, _dt: number) => {};
 let used = 0;
 let nTris = 0;
+// Solve the four edge inequalities of the perspective frustum against
+// the actual vertices. In view space, a point fits horizontally when
+// dist >= z + abs(x - centreX) / tanX. The two extreme inequalities
+// determine both the minimum orbit distance and its optimal centre.
+let fit: { geo: Geo; lift: number } | undefined;
+function frameModel(geo: Geo, lift: number) {
+  const { sin, cos, tan, max } = Math;
+  const { yaw, pitch, fov } = view;
+  const a = sin(yaw),
+    b = cos(yaw),
+    c = sin(pitch),
+    d = cos(pitch);
+  const ty = 0.886 * tan((fov * Math.PI) / 360),
+    tx = (ty * device.width) / device.height;
+  let xp = -Infinity,
+    xn = -Infinity,
+    yp = -Infinity,
+    yn = -Infinity;
+  const v = geo.pos;
+  for (let i = 0; i < v.length; i += 3) {
+    const u = v[i] * a + v[i + 2] * b;
+    const y = v[i + 1] + lift;
+    const dx = (b * v[i] - a * v[i + 2]) / tx,
+      dy = (d * y - c * u) / ty,
+      z = d * u + c * y;
+    xp = max(xp, z + dx);
+    xn = max(xn, z - dx);
+    yp = max(yp, z + dy);
+    yn = max(yn, z - dy);
+  }
+  const x = 0.5 * tx * (xp - xn),
+    y = 0.5 * ty * (yp - yn);
+  view.x = b * x - a * c * y;
+  view.y = d * y;
+  view.z = -a * x - b * c * y;
+  view.dist = max(0.1, 0.5 * (xp + xn), 0.5 * (yp + yn));
+}
 function model(m: Model, colour = 0xffffff, pose: Partial<typeof defaults> = {}, lift = 0) {
   models.set(id(m.key), () => {
     const geo = m.build(view.near);
     addModel(geo, colour, new pc.Mat4().setTranslate(0, lift, 0));
     Object.assign(view, pose);
+    fit = { geo, lift };
   });
 }
 
@@ -412,6 +450,9 @@ function light() {
   );
   device.scope.resolve('uClimate').setValue(night ? [0, 0, 1, 0.6] : [0.75, 0.02, 0.1, 0.6]);
 }
+function fitSample() {
+  if (fit) frameModel(fit.geo, fit.lift);
+}
 function show(key: string, overrides: Partial<typeof view> = {}) {
   if (!models.has(key)) throw Error('Unknown model ' + key);
   for (const release of cleanup) release();
@@ -424,8 +465,16 @@ function show(key: string, overrides: Partial<typeof view> = {}) {
   ground.enabled = true;
   const { day, near } = view;
   Object.assign(view, defaults, { day, near }, overrides);
+  fit = undefined;
   models.get(key)!();
   Object.assign(view, overrides);
+  if (
+    overrides.dist === undefined &&
+    overrides.x === undefined &&
+    overrides.y === undefined &&
+    overrides.z === undefined
+  )
+    fitSample();
   select.value = key;
   info.textContent = used ? used.toLocaleString() + ' V  /  ' + nTris.toLocaleString() + ' T' : '';
   light();

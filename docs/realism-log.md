@@ -171,3 +171,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Measured reduced meshes and examined wardbeds-1 to wardbeds-3 plus the same ch2 ward in office-1 and office-2. Widened the fabric over the welts, inset the side rails, reattached the hem, shifted the size label and eased full-height folds below the existing 85 cm cover line. Thin rails, poles and displays remain above it and remain non-blocking. The tallest cot now measures 84.8 cm.
 - Type checking and 275-model audit passed. Compact and full meshes agree on footprint. Empty aisles in larger treatment rooms still need more detail.
 
+
+## 06:29 UTC · Dreamwell pods and framing
+
+- Added four sleep capsule assemblies for the clinic and the showroom, each with an elliptical hood, fitted liner, drip and screen. Preserved the bed-scale hood for both footprints, putting a diagnostic cart, flexible lines and a raised step around the large variant. Active seals light nearby surfaces.
+- Inspected the actual clinic in ch2 and both variants in Studio. Corrected a twice-applied hood offset and the instrument gauges floating over the mattress. A perspective solve now frames every instanced asset from its actual vertices unless a manual camera is requested. Reviewed the resulting six-model sheet in clinic-3.
+- TypeScript and 279-model validation passed. In the clinic interior the 60-frame sample averaged 59.53 FPS at 1440×810 (6.41 ms GPU).
+

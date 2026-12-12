@@ -9,8 +9,11 @@ import { laundry, washer, washCart, washTable, washBasket, washingLine } from '.
 import { desk, deskCases, office } from './office';
 import { controls, controlRoom, instruments } from './panel';
 import { wards, gurney, home, cot, frames, bolster } from './wards';
+import { pods, capsule } from './capsule';
 export function setPiece(p: Placement) {
-  return laundry(p) || wards(p) || controlRoom(p) || office(p) || dispatch(p) || vendor(p);
+  return (
+    laundry(p) || pods(p) || wards(p) || controlRoom(p) || office(p) || dispatch(p) || vendor(p)
+  );
 }
 export interface Exhibit {
   bp: SurfaceBlueprint;
@@ -31,6 +34,11 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...[true, false].flatMap((w) =>
+    [true, false].map((on) =>
+      view(capsule(w, on), on ? 0x778787 : 0x71627b, w ? 6.928 : 4.927, 0.762, 0.887, 0.377),
+    ),
+  ),
   ...[0, 1].flatMap((i) => [
     view(home(true, i), i ? 0x887861 : 0x8a655b, 5.273, 0.492, 0.501, 0.392),
     view(home(false, i), i ? 0x5e7176 : 0x8b5349, 4.369, 0.563, 0.962, 0.331),

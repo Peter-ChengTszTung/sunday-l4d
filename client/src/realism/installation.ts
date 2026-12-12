@@ -299,6 +299,13 @@ export function electrics(
       );
       spot(wx, y + 1.618, wz, 0.964, coffee ? 0xffb669 : 0x72d1cf, 0.15);
     }
+    if (k === 'pod' && p.seed > 0.267) {
+      const yaw = p.p.rot ?? (p.p.w > p.p.d ? PI / 2 : 0);
+      const a = x - 0.731 * sin(yaw),
+        b = z - 0.731 * cos(yaw);
+      spot(a, y + 0.794, b, 0.871, 0x7ad5c4, 0.381);
+      source(a, y, b, 0.772, Source.aqua, 0.166, 0, false);
+    }
     if (k === 'radio') {
       const h = ceiling(x, z, lv),
         inside = isIndoor(floorOf(floor(x / T), floor(z / T), lv));

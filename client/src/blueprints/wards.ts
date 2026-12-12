@@ -29,7 +29,7 @@ import { screen } from './office';
 const ABS = plastic(0xd1cebf),
   sage = plastic(0x688889),
   stove = oxide(0x98978a);
-function post(f: Construction, high: number) {
+export function post(f: Construction, high: number) {
   // Suspension tree, sealed flexible bag and drip chamber
   const n = f.near ? 12 : 6;
   f.lathe(
