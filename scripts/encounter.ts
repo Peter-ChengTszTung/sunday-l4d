@@ -64,6 +64,16 @@ export async function encounter(
     await mark('down-64', 40);
     await act('await t.clear("zombies");await stepBy(30)');
   }
+  if (has('near')) {
+    await act(`await t.tp('29,29');await t.clear('zombies');g.give(0);
+     await stepBy(32);await t.spawn('walker','29,27.92',{frozen:true});
+     await t.spawn('walker','29.82,27.39',{frozen:true});
+     await stepBy(31);Object.assign(m,{yaw:0,pitch:0});`);
+    await mark('close-in', 5);
+    await act('g.fire()');
+    for (const [i, n] of [1, 1, 2, 2, 3, 3, 4, 6, 12].entries()) await mark('spatter-' + i, n);
+    await act(`await t.clear('zombies');g.give(3);await stepBy(28)`);
+  }
   if (has('react')) {
     await act(`await t.tp('29,29');await t.clear('zombies');g.give(0);
      await stepBy(32);await t.spawn('walker','29,24.7',{frozen:true});

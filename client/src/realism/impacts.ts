@@ -300,51 +300,56 @@ export class Impacts {
     const fl = air.floor(x, y + 0.13, z);
     this.injuries++;
     this.cue(at, 'infected', weight);
-    const c = dry ? 0x776655 : 0x7b2017;
+    // The fine fraction quickly loses momentum and disperses. A small
+    // number of heavier drops separate from this cloud under gravity.
+    const c = dry ? 0x776655 : 0x690f0a;
     for (let j = 0; j < 4; j++) {
       const k = (j === 0 ? 2.67 : -0.63) * weight;
-      air
+      const dusty = dry || j === 0;
+      const p = air
         .puff(
           A.SMOKE,
           x,
           y,
           z,
-          (0.093 + r() * 0.117) * weight,
+          (0.071 + r() * 0.075) * weight,
           j ? c : 0xb4a99a,
-          0.48,
-          0.253 + r() * 0.246,
+          dusty ? 0.31 : 0.416,
+          0.183 + r() * 0.184,
         )
         .motion(
-          k * dir.x + r() - 0.5,
-          k * dir.y + 0.47 + r() * 0.76,
-          k * dir.z + r() - 0.5,
-          1.785,
-          2.32,
+          k * dir.x + (r() - 0.5) * 1.639,
+          k * dir.y + 0.119 + r() * 1.287,
+          k * dir.z + (r() - 0.5) * 1.639,
+          3.13,
+          2.64,
         )
-        .swell(0.936 + r() * 0.57, (r() - 0.5) * 3);
+        .swell(0.763 + r() * 0.57, (r() - 0.5) * 3, dusty ? 1 : 1.26);
+      if (!dusty) p.heat = -1;
     }
     if (dry) return;
-    const drops = Math.ceil((head ? 22 : 14) * weight);
+    const drops = Math.ceil((head ? 34 : 22) * weight);
     for (let i = 0; i < drops; i++) {
       const t = r() * 2 * PI,
-        k = (i % 3 ? -1.67 : 2.93) * r(),
-        v = 1.13 + r() * 2.63;
+        k = (i % 3 ? -1.32 : 2.93) * r(),
+        grain = r() ** 2,
+        v = (0.421 + r() * 2.845) * (1.391 - 0.521 * grain);
       const vx = dir.x * k + cos(t) * v,
-        vy = dir.y * k - 0.931 + r() * 3.658,
+        vy = dir.y * k - 1.464 + r() * 4.197,
         vz = dir.z * k + sin(t) * v;
       air
         .puff(
-          A.DRIP,
-          x,
-          y,
-          z,
-          (0.005 + 0.0101 * r()) * weight,
-          i % 2 ? 0x550a07 : 0x9e2c1b,
-          0.936,
-          0.23 + r() * 0.281,
+          A.SPRAY,
+          x + (r() - 0.5) * 0.071,
+          y + (r() - 0.5) * 0.057,
+          z + (r() - 0.5) * 0.071,
+          (0.00184 + 0.00514 * grain) * weight,
+          i % 4 === 0 ? 0x86150e : i % 4 === 1 ? 0x651009 : 0x3d0505,
+          0.716 + grain * 0.261,
+          0.159 + r() * 0.226 + grain * 0.102,
         )
-        .motion(vx, vy, vz, 10.56, 1.123)
-        .hot(1, 0.012 + r() * 0.012)
+        .motion(vx, vy, vz, 9.81, 3.61 - 2.512 * grain)
+        .hot(1, 0.00155 + r() * 0.00345)
         .ground(fl + 0.007);
     }
     if (this.budget < 106) {

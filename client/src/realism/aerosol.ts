@@ -66,9 +66,18 @@ const vs = /* glsl */ `
         view.xy+=side*(q.x*r.x);
       }else{
         float extent=length(segment)/reach*aI3.w;
-        float cap=mix(80.,.223*reach,uCapDust);
-        view.xy+=side*(q.x*min(r.x,cap))+f*(q.y*min(cap,extent+r.y));
-        opacity*=smoothstep(.09,.29,d);
+        if(kind==${A.SPRAY}.){
+          // A separate short exposure for spray. Keep fine beads visible
+          // at distance but lose focus when they pass close to the eye.
+          float width=clamp(r.x,.00191*reach,.0092*reach);
+          float tail=min(extent+width*1.61,min(width*6.45,.028*reach));
+          view.xy+=side*(q.x*width*1.64)+f*(q.y*tail);
+          opacity*=smoothstep(.173,.564,d)*(.52+.48*smoothstep(.00051,.00197,r.x/reach));
+        }else{
+          float cap=mix(80.,.223*reach,uCapDust);
+          view.xy+=side*(q.x*min(r.x,cap))+f*(q.y*min(cap,extent+r.y));
+          opacity*=smoothstep(.09,.29,d);
+        }
       }
     }else{
       float cap=mix(80.,.617*max(.0,-view.z),uCapDust);
@@ -138,6 +147,11 @@ const fs = /* glsl */ `
       float relief=.497+1.136*mass.g-.22*mass.a+mixin*.364;
       vec3 opaque=light*c*max(.213,relief)+spark.rgb*(.192+.55*mass.b);
       alpha=column*edge;
+      if(heat<-.5){
+        // Pigment absorbs the warm flash instead of turning pale orange.
+        opaque=c*(light+spark.rgb*.732)*max(.21,relief);
+        alpha*=smoothstep(-1.12,.614,mixin+.291+mass.b*.39);
+      }
       c=opaque;
       if(kind==${A.DETONATION}.){
         float h=heat+mass.b*.519+mixin*.53-.327*length(p)-.19*mass.g;
@@ -179,6 +193,22 @@ const fs = /* glsl */ `
         float dust=texture2D(uWeather,vec2(q.x*.143,q.y*1.33-time*1.1)+seed).r;
         alpha=(1.-smoothstep(.19,.69,abs(q.x+(dust-.5)*.775)))*(.13+dust*.94);
         c*=(light+.47+spark.rgb);
+      }else if(kind==${A.SPRAY}.){
+        // Thin ligaments detach into a leading bead and one or two
+        // trailing satellites. Anti-alias the smallest subpixel droplets.
+        vec2 p=vec2(q.x+.26*(seed.x-.5),q.y-.22);
+        vec2 head=p*vec2(1.74,1.61);
+        float bead=dot(head,head);
+        float aa=clamp(.61*fwidth(bead),.15,.92);
+        float core=1.-smoothstep(.781-aa,.781+aa,bead);
+        vec2 tip=(q+vec2((seed.y-.5)*.894,.534))*vec2(3.38,4.18);
+        vec2 mist=(q+vec2((.5-seed.y)*1.19,.803))*vec2(5.65,7.32);
+        float jets=max(1.-smoothstep(.285,1.13,dot(tip,tip)),
+             .825*(1.-smoothstep(.226,1.07,dot(mist,mist))));
+        alpha=core*(.68+.319*smoothstep(-.71,.31,q.y))+jets*(.34+seed.x*.62);
+        float glint=sq(max(0.,1.-length(head+vec2(.31,-.36))*2.39));
+        c=c*(light+.156+spark.rgb*.7)*(.78+.28*bead)+
+          glint*vec3(.61,.545,.442)*(.36+.64*light+spark.rgb);
       }else if(kind==${A.DRIP}.){
         alpha=1.-smoothstep(.18,1.,sq(q.x*(1.12-.374*q.y))+sq(q.y));
         c*=(light+.17+spark.rgb);

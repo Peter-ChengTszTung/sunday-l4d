@@ -1158,3 +1158,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The Chapter 6B handoff image showed a name superimposed on the briefing. Realistic mode now projects action-first, near-to-far labels into free space above the player's head. It keeps the aiming point, text, and roster clear and hides a tag when the alternative is detaching it from its owner. Layout dimensions come from resize observers outside the frame loop.
 - Added a four-profile test with three teammates in a line. First pass lost the third name to the displacement limit. In `stack1 --party=labels --width=944` all three fit above the reticle, yield to the chapter card, and reappear on input with no overlap. Inspected all three frames. Both roster probes saw one WebSocket, game WebGL context and audio context per client. Typecheck and the eight-map draw-order suite passed.
 
+
+## 22:23 UTC · Read the flinch at arm's length
+
+- Added a reproducible close-contact sequence (`--encounter=near,react`). Inspected the same frames at 1280 × 720 in `spatter0` and `spatter1`. The long opaque red spikes across the face were the old water-splash shutter. Realistic impacts now have their own short exposures, lead droplets and satellites, depth-dependent footprint, size-dependent drag, and transient mist which absorbs the flash. The shared particle draw and hazard slots stay bounded.
+- Typecheck, contact packet/validation tests and effects stress passed, including new checks for wet and dry impacts, shutter, distance and lifetime. Inspected the new reaction in actual 96-walker combat on the weighbridge road (`multitude4`). At 1440 × 810 on this Mac, 59.1 FPS contact with 29 kills and 59.7 FPS surrounded, versus 59.8/59.4 in the previous run. These are live runs, so the poses and counts vary.
+

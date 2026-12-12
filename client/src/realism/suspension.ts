@@ -12,18 +12,19 @@ export const A = {
   GLOB: 5,
   SPARK: 6,
   DRIP: 7,
-  STREAK: 8,
-  TRACE: 9,
-  JET: 10,
-  ACID: 11,
-  CINDERS: 12,
-  CRATER: 13,
-  STAIN: 14,
-  CHAR: 15,
-  WAVE: 16,
-  EMBER: 17,
-  SHATTER: 18,
-  TREAD: 19,
+  SPRAY: 8,
+  STREAK: 9,
+  TRACE: 10,
+  JET: 11,
+  ACID: 12,
+  CINDERS: 13,
+  CRATER: 14,
+  STAIN: 15,
+  CHAR: 16,
+  WAVE: 17,
+  EMBER: 18,
+  SHATTER: 19,
+  TREAD: 20,
 } as const;
 export type Effect = (typeof A)[keyof typeof A];
 
@@ -348,7 +349,11 @@ export class Suspension {
         if (d2 > 225) continue;
       }
       if (i >= transient && i < transient + marks) this.activeMarks++;
-      if ((p.kind === A.DRIP || p.kind === A.STAIN || p.kind === A.CRATER) && d2 > 2025) continue;
+      if (
+        (p.kind === A.DRIP || p.kind === A.SPRAY || p.kind === A.STAIN || p.kind === A.CRATER) &&
+        d2 > 2025
+      )
+        continue;
       p.order = d2 + (onWall ? (p.kind === A.EMBER ? 5e5 : 1e6) : 0);
       draw.push(p);
     }

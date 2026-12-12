@@ -162,3 +162,35 @@ for (let i = 0; i < 13; i++) {
 assert.equal(sample(), 7);
 assert.equal(trail.stats().tracks, 7);
 console.log('Paired steps, moisture transfer, ring isolation, expiry and teardown passed.');
+
+// Separate clear liquid, dry fabric and absorbing mist. Short-lived
+// particles share the same buffer as hazards but never their slots.
+const { Impacts } = await import('../client/src/realism/impacts');
+const fx = new Impacts();
+for (const [dry, head] of [
+  [true, false],
+  [false, true],
+  [false, false],
+]) {
+  fx.clear();
+  fx.air.groundAt = () => 8.4;
+  fx.wound(at, { x: 0, y: 0, z: -1 }, head ? 1.13 : 0.91, head, dry);
+  const entries = fx.air.frame(1 / 60, at, out);
+  let spray = 0,
+    mist = 0;
+  for (let i = 0; i < entries * 20; i += 20) {
+    if (out[i + 3] === A.SMOKE && out[i + 10] < 0) mist++;
+    if (out[i + 3] === A.SPRAY) {
+      assert(out[i] > 0 && out[i] < 0.008);
+      assert(out[i + 15] > 0 && out[i + 15] < 0.0051);
+      spray++;
+    }
+  }
+  assert.equal(mist, dry ? 0 : 3);
+  if (dry) assert.equal(spray, 0);
+  else assert(spray >= (head ? 30 : 15) && spray <= 40);
+  assert.equal(fx.air.frame(1 / 60, { ...at, z: at.z - 50 }, out), 4);
+  for (let i = 0; i < 36; i++) fx.air.frame(1 / 60, at, out);
+  assert.equal(fx.stats().sprites, dry ? 0 : 1);
+}
+console.log('Wet and dry impacts, size, shutter, distance culling and expiry passed.');
