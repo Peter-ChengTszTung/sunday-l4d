@@ -1,3 +1,4 @@
+import { M } from './forge';
 import { pile, carpet } from './picturehouse';
 import { topsoil } from './terrain';
 import { tiles, scuff, plaster, ceiling } from './erosion';
@@ -44,6 +45,18 @@ const brdf = /* glsl */ `
     float vis=.5/max(.0001,nl*sqrt(nv*nv*(1.0-a2)+a2)+nv*sqrt(nl*nl*(1.0-a2)+a2));
     vec3 f=fresnel(f0,sat(dot(v,h)));
     return nl*((1.0-f)*base+min(D*vis,130.0)*f);
+  }
+  vec3 beamLight(vec3 n,vec3 eye,vec3 light,vec3 albedo,vec3 specular,float rough){
+    vec3 reflected=directLight(n,eye,light,albedo,specular,max(.46,rough));
+    // The optical return from the glass beads peaks at the lamp, then
+    // falls off quickly across a squad. Distant tape still catches light.
+    if(abs(vSurface-${M.reflector}.)<.5){
+      float gate=smoothstep(.07,.47,dot(n,light));
+      float incidence=max(0.,dot(eye,light));
+      float reflex=.471*smoothstep(.898,.999,incidence)+2.71*pow(incidence,482.);
+      reflected+=gate*reflex*albedo;
+    }
+    return reflected;
   }
   vec3 printFilm(vec3 x) {
     // Compress highlights before returning to the sRGB backbuffer. A little
@@ -491,12 +504,12 @@ ${foliage ? plantMask : ''}
         vec3 delta=vW-uTorchPos;
         float blocked=1.;
         if(uShadowStep.z>0.)blocked=.06+.94*visibility(uBeamDepth,uBeamClip,vW+normalize(vN)*.017,uShadowStep.z,.00013);
-        torch+=blocked*flashlight(uTorchPos,uTorchDir,delta)*directLight(n,eye,normalize(-delta),albedo,specular,max(.46,rough));
+        torch+=blocked*flashlight(uTorchPos,uTorchDir,delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
       }
       for(int i=0;i<${mates};i++){
         if(i>=uMateCount)break;
         vec3 delta=vW-uMateTorch[i].xyz;
-        torch+=flashlight(uMateTorch[i].xyz,uMateDir[i],delta)*directLight(n,eye,normalize(-delta),albedo,specular,max(.46,rough));
+        torch+=flashlight(uMateTorch[i].xyz,uMateDir[i],delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
       }
     }
     c+=torch*vec3(.98,.97,.86)*mix(uTorchK,max(uTorchK,.9),shadeArea);

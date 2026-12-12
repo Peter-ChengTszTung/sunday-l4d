@@ -1,3 +1,4 @@
+import { sitework } from './blueprints/roadworks';
 import { cycles } from './blueprints/cycles';
 import { auditorium } from './realism/picturehouse';
 // Set dressing: deterministic, purely decorative clutter scattered over a
@@ -497,18 +498,10 @@ export function buildDressing(
   });
 
   // ---- street
-  const hydrant = it('hydrant', 0.42, 0.75, (r) => {
-    const c = r < 0.6 ? 0xe8413c : 0xffc94a;
-    C(c, 0, 0.29, 0, 0.14, 0.58);
-    D(c, 0, 0.56, 0, 0.15, 0.13, 0.15, 0);
-    C(c, 0, 0.36, 0, 0.065, 0.44, 0, 0, HP);
-    B(0xe8e6f2, 0, 0.72, 0, 0.07, 0.07, 0.07, 0);
-  });
-  const bollard = it('bollard', 0.3, 0.92, () => {
-    C(0x3a3654, 0, 0.42, 0, 0.1, 0.84);
-    D(0x3a3654, 0, 0.84, 0, 0.1, 0.07, 0.1, 0);
-    C(0xffd43b, 0, 0.6, 0, 0.106, 0.12, 0);
-  });
+  const hydrant = it('hydrant', 0.429, 0.754, (r) =>
+    furnished(sitework[3], r < 0.6 ? 0xa93828 : 0xb67b31),
+  );
+  const bollard = it('bollard', 0.302, 0.914, () => furnished(sitework[4]));
   const bin = it('bin', 0.62, 0.95, (r) =>
     furnished(collected('public'), r > 0.37 ? 0x58706b : 0x5c574a),
   );
@@ -521,16 +514,7 @@ export function buildDressing(
     B(PAPER, 0, 0.66, 0.21, 0.24, 0.16, 0.02, 0);
     B(CREAM, 0, 1.03, 0, 0.4, 0.06, 0.3, 0);
   });
-  const cone = it('cone', 0.36, 0.55, (r) => {
-    const tip = r < 0.18;
-    B(0xff8a3c, 0, 0.025, 0, 0.34, 0.05, 0.34);
-    if (tip) {
-      K(0xff8a3c, 0.3, 0.14, 0.1, 0.13, 0.5, 2, 0, -HP * 1.05);
-    } else {
-      K(0xff8a3c, 0, 0.3, 0, 0.13, 0.5);
-      C(PAPER, 0, 0.3, 0, 0.075, 0.09, 0);
-    }
-  });
+  const cone = it('cone', 0.36, 0.558, (r) => furnished(sitework[r < 0.207 ? 1 : 0]));
   const meter = it('meter', 0.26, 1.3, (r) => {
     C(0x54506e, 0, 0.5, 0, 0.035, 1.0);
     B(0x6f7f9a, 0, 1.13, 0, 0.17, 0.28, 0.13);
@@ -571,13 +555,7 @@ export function buildDressing(
       );
   });
   const boxes = it('boxes', 0.62, 0.8, (r) => furnished(collected(r < 0.6 ? 'stack' : 'stack2')));
-  const sawhorse = it('sawhorse', 0.4, 0.95, () => {
-    for (let i = 0; i < 4; i++)
-      B(i % 2 ? PAPER : 0xff8a3c, -0.525 + i * 0.35, 0.78, 0, 0.35, 0.2, 0.05, 0);
-    B(DARK, 0, 0.78, -0.01, 1.42, 0.22, 0.04);
-    for (const s of [-1, 1])
-      for (const q of [-1, 1]) B(0x54506e, s * 0.55, 0.38, q * 0.13, 0.05, 0.78, 0.05, 0, q * 0.3);
-  });
+  const sawhorse = it('sawhorse', 0.4, 0.95, () => furnished(sitework[2]));
   const [folder, , beachBall, brolly, parasol] = seafront;
   const cloth = (r: number) =>
     pick(r, [0x923c31, 0x3a645d, 0xd59844, 0x365367, 0x96564e, 0x8c7131]);

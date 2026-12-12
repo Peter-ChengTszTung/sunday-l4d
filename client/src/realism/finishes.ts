@@ -406,6 +406,10 @@ export const finishes = /* glsl */ `
         slope+=vec2(.31*(pleat.r-.5),(.671*(edge.g-.5)+.781*(pleat.g-.5)+fold*.117)*vis+.34*ridge);
         coat=.447;rough=.267+.197*(pleat.r-.5)+.17*edge.b-.051*ridge;
         strength=.64;dirt*=.471;
+      }else if(tag==${M.reflector}.){
+        float soil=smoothstep(.51,.669,.42*grit.a+.31*stains.r+.27*runoff.b+.143*grime);
+        dye*=.971+.16*(fine.a-.51)-.412*soil;
+        coat=.63;rough=.428+.174*soil;strength=.24;dirt*=.521;
       }else if(tag==${M.marking}.){
         // Aggregate breaks through old traffic paint under repeated wear.
         vec4 scar=texture2D(uWeather,plane*vec2(.127,.189)+patina.rb*.056);

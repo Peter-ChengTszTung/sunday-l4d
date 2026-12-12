@@ -352,3 +352,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the bicycle, tricycle and kick scooter, used 194 times. Studied the torch on the street in bikes3, the close assets in bikes1 and the light mesh in bikes2. Adjusted the termination of the brake cables, rim segmentation and the luggage carrier in bikes4/5.
 - Added `npm run survey:dressing`. This captures the true results of the chapter’s furniture and street-clutter callbacks, with transforms for revisiting the spots. Linked models are reported separately from static material batches. Typecheck passed. The initial nine-world survey recorded 6,948 item calls over 120 designs and 4,710 linked to the new models. Of the 2,238 others, cones (587), planters (166) and road barricades (155) are conspicuous priorities. These counts cover the item scatter system, not all geometry.
 
+
+## 09:21 UTC · Roadworks and retroreflection
+
+- Added two postures for the hollow safety cones, an A-frame barrier with chased tape and lens, fluted metal bollard, and a hydrant with cap chains. The projector and remote torch contribution includes a narrow return lobe for the beaded tape.
+- Inspected cones1 through cones5. A barrier taller than the intended furniture clearance got substituted, so I shortened the folding legs to fit and recovered the same slot at sitebar. Tuned the return so orange and pale strips stay distinguishable. The same 134 × 116 crop on the ch2 barrier averaged intensity 73 / 255 with the torch off and 108 on, under 0.5% near-white at full beam. Five assets passed the two-distance geometry checks. Typecheck and check:dressing passed.
+
