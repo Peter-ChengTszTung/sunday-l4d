@@ -548,3 +548,21 @@ export function venueAt(def: ChapterDef, x: number, y: number, z: number) {
     (Math.floor((y + 0.01) / STOREY) * def.H + Math.floor(z / TILE)) * def.W + Math.floor(x / TILE),
   );
 }
+
+// The boarding well is an open wagon on top of the safe tile. The cab
+// keeps its steel tread plates, while the well has removable oak decking.
+export function deckFoot(def: ChapterDef, x: number, y: number, z: number) {
+  const site = venueAt(def, x, y, z);
+  if (site?.style === 'quay') {
+    const well = def.decos.find((d) => d.kind === 'flatdeck');
+    if (
+      well &&
+      x >= well.x &&
+      x < well.x1! - well.w! &&
+      z >= well.z + well.w! &&
+      z < well.z1! - well.w!
+    )
+      return 'wood';
+  }
+  return site?.foot;
+}

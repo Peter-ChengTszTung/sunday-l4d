@@ -1,3 +1,4 @@
+import { wagon } from './blueprints/well';
 import { playhouses, facades, valance, fronts, hood, rim } from './blueprints/proscenium';
 import { playbill } from './realism/playbill';
 import { canopies } from './realism/canopy';
@@ -1893,129 +1894,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         break;
       }
       case 'flatdeck': {
-        // A flat wagon's deck round a walled well from (x, z) to (x1, z1) (long axis x, open at the low-x end), its walls
-        // `h` high and `w` thick: plank caps on the walls, a steel side sill, stake posts every 2 m, planks on the floor.
-        const x1 = d.x1 ?? d.x,
-          z1 = d.z1 ?? d.z,
-          th = d.w ?? 2,
-          PLANK = 0x8a5a3a,
-          SILL = 0x3a3554,
-          len = x1 - d.x,
-          STAKE = 0.5;
-        for (const [za, zb, out] of [
-          [d.z, d.z + th, -1],
-          [z1 - th, z1, 1],
-        ] as const) {
-          const zo = out < 0 ? za : zb;
-          for (let i = 0, n = Math.max(1, Math.round(len / 0.5)); i < n; i++)
-            b.add(
-              cube,
-              tone(PLANK, 0.92 + 0.16 * hash2(i, Math.round(za))),
-              trs(
-                d.x + ((i + 0.5) * len) / n,
-                d.y + h + 0.035,
-                (za + zb) / 2 + out * 0.04,
-                0,
-                0,
-                0,
-                len / n - 0.02,
-                0.07,
-                th + 0.08,
-              ),
-              'none',
-            );
-          b.add(
-            cube,
-            SILL,
-            trs(d.x + len / 2, d.y + h - 0.2, zo + out * 0.04, 0, 0, 0, len + 0.1, 0.3, 0.1),
-            'box',
-            0.02,
-          );
-          b.add(
-            cube,
-            0x2b2540,
-            trs(d.x + len / 2, d.y + 0.22, zo + out * 0.03, 0, 0, 0, len * 0.9, 0.44, 0.08),
-            'none',
-          );
-          for (const k of [0.16, 0.84])
-            for (const o of [-0.55, 0.55])
-              b.add(
-                cyl,
-                0x2b2540,
-                trs(
-                  d.x + len * k + o,
-                  d.y + 0.38,
-                  zo + out * 0.09,
-                  Math.PI / 2,
-                  0,
-                  0,
-                  0.38,
-                  0.1,
-                  0.38,
-                ),
-                'smooth',
-                0.02,
-              );
-          // Stakes: short steel posts in pockets on the sill, standing STAKE over the side (taller, they read as loose poles in the air).
-          for (let x = d.x + 1; x < x1 - 0.2; x += 2) {
-            b.add(
-              cube,
-              SILL,
-              trs(x, d.y + h + (STAKE - 0.4) / 2, zo + out * 0.14, 0, 0, 0, 0.1, STAKE + 0.4, 0.1),
-              'box',
-              0.018,
-            );
-            b.add(
-              cube,
-              0x2b2540,
-              trs(x, d.y + h - 0.2, zo + out * 0.14, 0, 0, 0, 0.18, 0.2, 0.14),
-              'none',
-            );
-          }
-        }
-        const wz = z1 - d.z - 2 * th;
-        for (let i = 0, n = Math.max(1, Math.round(wz / 0.5)); i < n; i++)
-          b.add(
-            cube,
-            tone(PLANK, 0.92 + 0.16 * hash2(i, 77)),
-            trs(
-              x1 - th / 2 + 0.04,
-              d.y + h + 0.033,
-              d.z + th + ((i + 0.5) * wz) / n,
-              0,
-              0,
-              0,
-              th + 0.08,
-              0.066,
-              wz / n - 0.02,
-            ),
-            'none',
-          );
-        b.add(
-          cube,
-          SILL,
-          trs(x1 + 0.04, d.y + h - 0.2, (d.z + z1) / 2, 0, 0, 0, 0.1, 0.28, z1 - d.z + 0.1),
-          'box',
-          0.02,
-        );
-        // Floor planks across the well.
-        for (let i = 0, n = Math.max(1, Math.round((len - th) / 0.5)); i < n; i++)
-          b.add(
-            cube,
-            tone(PLANK, 0.86 + 0.2 * hash2(i, 31)),
-            trs(
-              d.x + ((i + 0.5) * (len - th)) / n,
-              d.y + 0.009,
-              (d.z + z1) / 2,
-              0,
-              0,
-              0,
-              (len - th) / n - 0.02,
-              0.014,
-              z1 - d.z - 2 * th - 0.02,
-            ),
-            'none',
-          );
+        wagon(stock, d, (x, y, z) => {
+          installation.source(x, y, z, 0.812, Source.shop, 0.558, 0, false);
+          glowSpots.push({ x, y: y + 0.791, z, size: 1.118, color: 0xffb45f, k: 0.218 });
+        });
         break;
       }
       case 'truss':

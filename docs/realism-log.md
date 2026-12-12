@@ -1043,3 +1043,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Across seven maps, the half-metre diamonds on opaque perimeter walls were especially conspicuous on the toll road and viaduct. Gave the existing solid barriers a galvanized frame and scrim, filtered the twisted wires in the static wall shader and kept the full blocking faces. No extra transparent pass.
 - Compared 17 views in screen0 and screen1. The wraps still looked inflated at a distance down the toll road. Varied the tension and reduced the normal amplitude, then checked eight near and long views in screen2. Typecheck and chapter 5b draw order passed. The geometry change will be included in the all-map bake.
 
+
+## 21:03 UTC · Boarding the night freight
+
+- The final boarding view of Bertha (asphalt0 ch3-25) was nearly black. Compared eleven views in bertha0, bertha1 and bertha2. Replaced the old unlit steps and solid discs with a low-walled wagon, protected deck lights, wet scuffed paint, timber, cleats and wheel trucks. Staggered the lamps and softened the first very uniform amber pools. Checked bertha3 with the beam on. 59.7–60.3 fps in three short 1152×648 runs.
+- Kept the original well, safe area, boarding trigger and clearance. Added the timber finish to footsteps and contact feedback on those 22 safe tiles, leaving the cab in steel. All 3,778 safe cells, 569 source audio takes and 866 model builds checked. The first odd-sided wheel missed the floor by 1.009 mm. Both detail levels now put a tread vertex directly on the floor.
+

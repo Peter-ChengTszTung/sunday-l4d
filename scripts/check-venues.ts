@@ -73,7 +73,11 @@ for (const c of CHAPTERS) {
     assert.deepEqual([site.kind, site.foot], floors[site.deck]);
     assert(site.kind >= 0 && site.kind < 16);
     if (level.speedAt(x, lv * STOREY, z, 0.5) === 1)
-      assert.equal(footing(level, '', x, lv * STOREY, z), site.foot, c.id + ' ' + site.name);
+      assert.equal(
+        footing(level, '', x, lv * STOREY, z),
+        site.style === 'quay' && x >= 54 ? 'wood' : site.foot,
+        c.id + ' ' + site.name,
+      );
     all.add(site);
     count.set(site.deck, 1 + (count.get(site.deck) ?? 0));
     n++;

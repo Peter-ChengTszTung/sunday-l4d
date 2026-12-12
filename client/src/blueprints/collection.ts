@@ -1,3 +1,4 @@
+import * as well from './well';
 import { tabs, lantern as winter, lamp as projector } from './witching';
 import { playhouses, valance, hood, rim } from './proscenium';
 import { access, looms } from './busbar';
@@ -177,6 +178,10 @@ export const exhibit: Exhibit[] = [
       0.261,
     ),
   ),
+  view(well.sill, 0xffffff, 3.521, 0.819, 0.524, 0.15),
+  view(well.trucks, 0xffffff, 3.328, 0.46, 0.542, 0.273),
+  view(well.lamp, 0xffffff, 0.702, 0.125, 0.387, 0.151),
+  view(well.runner, 0xffffff, 4.045, 0.09, 0.27, 0.439),
   view(tabs, 0xffffff, 6.773, 0.523, 0.238, 0.061),
   view(winter, 0xffffff, 2.916, 0.681, 0.18, 0.019),
   view(projector, 0xffffff, 1.991, 0.466, 0.539, -0.149),

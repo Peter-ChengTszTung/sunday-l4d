@@ -1,5 +1,5 @@
 import { timberAt } from './deck';
-import { venueAt } from './venues';
+import { deckFoot } from './venues';
 // Post-hit cosmetic projection. Never used for targeting, damage, quest
 // triggers or collision. The hit claim still ends at Level.ray's interval.
 import * as pc from 'playcanvas';
@@ -243,7 +243,7 @@ export class Probe {
       y = o.y + best * d.y,
       z = o.z + best * d.z;
     const floor = ny > 0.72 ? lv.floorAt(x, y, z) : F.NONE;
-    const foot = floor === F.SAFE && lv.def ? venueAt(lv.def, x, y, z)?.foot : undefined;
+    const foot = floor === F.SAFE && lv.def ? deckFoot(lv.def, x, y, z) : undefined;
     const material =
       finishes.get(finish) ??
       (foot === 'wood' || (floor === F.SIDEWALK && lv.def && timberAt(lv.def, x, y, z))
