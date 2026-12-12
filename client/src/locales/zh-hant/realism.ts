@@ -142,4 +142,6 @@ export default {
   WAREHOUSE: '倉庫',
   'COLD CHAIN': '冷鏈',
   DOCKSIDE: '碼頭',
+  'CITY WASTE': '市政清潔',
+  'MUNICIPAL SERVICES': '市政服務',
 };

@@ -438,6 +438,7 @@ export function press() {
   for (let j = 32; j <= 35; j++) cell(j, marque);
   for (let j = 36; j <= 39; j++) cell(j, canteen);
   for (let j = 40; j < 44; j++) cell(j, cargo);
+  cell(inkplate.collection, collection);
   return cv;
 }
 
@@ -618,4 +619,14 @@ function cargo(p: Page) {
   }
   p.copy(deep, 133, 171, 91, 7, 6);
   p.fill(brick, 133, 217, 93, 8);
+}
+
+function collection(p: Page) {
+  p.fill('#d7d1bd');
+  p.fill('#293c3e', 6, 7, 228, 98);
+  p.text('CITY WASTE', cream, 120, 61, 71, 211, 'center', 'sans-serif', 900);
+  p.text('MUNICIPAL SERVICES', dark, 121, 138, 29, 211, 'center');
+  p.line(dark, 3, [13, 163], [227, 163]);
+  p.text('LOT  008  314', dark, 121, 197, 41, 203, 'center');
+  p.line(dark, 4, [13, 225], [227, 225]);
 }

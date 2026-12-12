@@ -210,3 +210,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added battered export cases with fitted diagonal bracing, transit boxes, corner clamps, pallets and pressure creases in the shrink film. All 373 crate and 80 ordinary pallet placements keep their original footprint logic and cover rules. Generated four new bilingual freight labels.
 - Inspected shipping-1 and shipping-2, then dockyard-1 and dockyard-2 at quay, lane, fair and boxes. Moved labels to the open triangle beside diagonal braces. Reduced regular rippling and reflections in the wrap. One test camera initially sat inside the old low-poly vegetation. Moved it to a verified clear lane facing the load. That exposed an important weakness in the exterior views, including the solid cone trees, blocky rocky silhouettes and pale horizon. 337 models and typecheck passed.
 
+
+## 06:55 UTC · Kerbside collection
+
+- Added new dumpsters at all 35 sites and shared dressing for collection bins, rubbish, reusable bottle crates, shopping bags, folded card and cartons. Reviewed curb-1, curb-2 and curb-3. Adjusted liner dimensions, rim clearance and the pitch of the printed municipal label on the tapered side panel. All 351 procedural models, typecheck, i18n and dressing checks passed before those final placement tweaks.
+

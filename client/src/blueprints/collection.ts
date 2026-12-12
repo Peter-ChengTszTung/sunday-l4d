@@ -17,9 +17,11 @@ import { stall } from './market';
 import { shades, shade } from './awning';
 import { bay, workshop, barrels, barrelsAt } from './yard';
 import { loaded, consignment, freight } from './cargo';
+import { discards, collected, refuse } from './waste';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    refuse(p) ||
     freight(p) ||
     barrelsAt(p) ||
     serve(p) ||
@@ -52,6 +54,18 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...discards.map((k, i) =>
+    view(
+      collected(k),
+      [0x354f4c, 0x655c46, 0x3c655c, 0x404849, 0x352822, 0x605741, 0x464644, 0x676865, 0x7a342a][
+        i
+      ] ?? 0x764938,
+      3,
+      0.611,
+      0.632,
+      0.28,
+    ),
+  ),
   ...[0, 1, 2, 3, 4, 5].map((k) =>
     view(
       consignment(k),
