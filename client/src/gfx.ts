@@ -263,6 +263,16 @@ const toonVS = (
     vModelView=transpose(nmat)*(view_position-aI3.xyz)-p;
     float slot=floor(aColor.a*255.+.5);
     if (slot!=11.&&slot!=57.&&slot!=58.&&slot!=59.&&slot!=62.) vTint=vec3(1.);
+    // A rotor's swept circle fits inside the static shroud and grid.
+    // The depth passes use this same source and clock.
+    if(slot==81.||slot==82.) {
+      float x=slot==82.?sign(p.x)*.438:0.;
+      float rate=2.27+3.7*vLot.x+.36*x;
+      float a=uTime*rate+4.63*vLot.y;
+      mat2 rotor=mat2(cos(a),sin(a),-sin(a),cos(a));
+      p.xz=rotor*vec2(p.x-x,p.z)+vec2(x,0);
+      nrm.xz=rotor*nrm.xz;
+    }
     // Garment and blanket share one ribcage rise with a shorter inhale.
     if (slot==59.||slot==60.) {
       float lift=smoothstep(.081,.272,p.y)*(1.-smoothstep(.09,.494,abs(p.z+.218)));

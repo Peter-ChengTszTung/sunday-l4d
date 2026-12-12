@@ -259,3 +259,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - Added gasketed rooftop marker lights, bolted plinths, connecting cable, mooring eyes and aged paint. Reused the aggregate wear response on the long straight asphalt dashes. Compared airside-1 and airside-2. Moved the rooftop decoration mask clear of all twelve lights after an equipment cabinet appeared inside the ring. Reduced the erosion on the H and perimeter lines so they remain readable from above and the entrance. Airside-2 59.88–60.13 fps on 30-frame samples.
 
+
+## 07:45 UTC · Rooftop equipment
+
+- Condensers, control cabinets, two rain caps and curved vents for the existing roof dressing. Rotors spin in local space within the stationary housing in camera and depth passes. Visually checked plant-1…4, including a top view of both rotors at 0.05 and 0.17 seconds. Corrected a locally folded hose bend. Typecheck, 403 models and dressing passed.
+

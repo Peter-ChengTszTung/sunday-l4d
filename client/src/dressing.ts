@@ -9,6 +9,7 @@ import type { Stock } from './realism/stock';
 import { surfaceModel } from './blueprints/surfaces';
 import { collected } from './blueprints/waste';
 import { woodlandFloor, floorLitter } from './blueprints/strand';
+import { rooftop } from './blueprints/climate';
 import { gravel } from './blueprints/geology';
 import { field, coverPlants } from './blueprints/turf';
 import { bay } from './blueprints/yard';
@@ -1188,54 +1189,14 @@ export function buildDressing(
   });
 
   // ---- rooftops (upper storeys only)
-  const acUnit = it(0.8, 0.95, (r) => {
-    const c = r < 0.5 ? 0xc9c6d6 : 0xb4b8cc;
-    for (const s of [-1, 1]) B(DARK, s * 0.36, 0.06, 0, 0.1, 0.12, 0.72, 0);
-    B(c, 0, 0.5, 0, 1.0, 0.76, 0.78);
-    C(DARK, 0, 0.885, 0, 0.3, 0.02, 0);
-    C(0x54506e, 0, 0.9, 0, 0.08, 0.05, 0);
-    for (let i = 0; i < 4; i++) B(DARK, -0.08, 0.3 + i * 0.13, 0.392, 0.72, 0.03, 0.01, 0);
-    B(r < 0.5 ? 0xffd43b : 0x39c5bb, 0.38, 0.7, 0.393, 0.12, 0.08, 0.01, 0);
-  });
-  const acTwin = it(0.9, 1.05, (r) => {
-    const c = r < 0.5 ? 0xb4b8cc : 0xc9c6d6;
-    B(0x54506e, 0, 0.07, 0, 1.7, 0.14, 0.8, 0);
-    B(c, 0, 0.58, 0, 1.8, 0.88, 0.86);
-    for (const s of [-1, 1]) {
-      C(DARK, s * 0.45, 1.025, 0, 0.32, 0.02, 0);
-      C(0x54506e, s * 0.45, 1.04, 0, 0.09, 0.05, 0);
-    }
-    for (let i = 0; i < 5; i++) B(DARK, 0, 0.3 + i * 0.13, 0.432, 1.6, 0.03, 0.01, 0);
-    B(0x8f93a8, 0.98, 0.3, 0, 0.16, 0.09, 0.09, 0);
-    B(0x8f93a8, 1.06, 0.15, 0, 0.09, 0.3, 0.09, 0);
-  });
-  const roofVent = it(0.5, 0.75, (r) => {
-    B(0x54506e, 0, 0.03, 0, 0.5, 0.06, 0.5, 0);
-    C(STEEL, 0, 0.28, 0, 0.14, 0.5);
-    if (r < 0.6) {
-      C(DARK, 0, 0.52, 0, 0.21, 0.04, 0);
-      D(r < 0.3 ? STEEL : 0xc9c6d6, 0, 0.54, 0, 0.27, 0.17, 0.27);
-    } else {
-      B(0xc9c6d6, 0, 0.62, 0, 0.5, 0.24, 0.5);
-      for (let i = 0; i < 2; i++) B(DARK, 0, 0.57 + i * 0.1, 0.252, 0.4, 0.03, 0.01, 0);
-    }
-  });
-  const gooseneck = it(0.4, 0.95, (r) => {
-    const c = r < 0.5 ? 0x8f93a8 : 0xb46a4a;
-    B(0x54506e, 0, 0.03, 0, 0.36, 0.06, 0.36, 0);
-    C(c, 0, 0.42, 0, 0.09, 0.84);
-    SP(c, 0, 0.84, 0, 0.1, 0.1, 0.1, 0);
-    C(c, 0, 0.84, 0.15, 0.09, 0.3, 2, HP);
-    C(DARK, 0, 0.84, 0.305, 0.07, 0.01, 0, HP);
-  });
-  const roofBox = it(0.45, 0.9, (r) => {
-    for (const s of [-1, 1]) B(0x54506e, s * 0.26, 0.15, 0, 0.05, 0.3, 0.05, 0);
-    B(0x6f7f9a, 0, 0.58, 0, 0.7, 0.6, 0.36);
-    B(0x8f93a8, 0, 0.9, 0, 0.76, 0.05, 0.42, 0);
-    B(0xffd43b, -0.16, 0.66, 0.183, 0.16, 0.16, 0.01, 0);
-    B(DARK, 0.2, 0.58, 0.183, 0.03, 0.2, 0.01, 0);
-    if (r < 0.6) B(0x54506e, 0.72, 0.04, 0, 0.8, 0.05, 0.06, 0); // a conduit run across the felt
-  });
+  const [compressor, chiller, extractor, airbox, vent, disconnect] = rooftop;
+  const acUnit = it(0.8, 0.95, (r) => furnished(compressor, r < 0.5 ? 0xb6b7ac : 0x808988));
+  const acTwin = it(0.9, 1.06, (r) => furnished(chiller, r < 0.5 ? 0xadafa7 : 0x90948f));
+  const roofVent = it(0.5, 0.75, (r) =>
+    furnished(r < 0.61 ? extractor : airbox, r > 0.31 ? 0x8c928c : 0x99968a),
+  );
+  const gooseneck = it(0.4, 0.97, (r) => furnished(vent, r < 0.5 ? 0x797976 : 0x935435));
+  const roofBox = it(0.45, 0.92, (r) => furnished(disconnect, r < 0.5 ? 0x5e655a : 0x7c8185));
 
   // ---- signature pieces: what a named room is known by (placed by `SG` rooms and safe-room themes in dressStorey)
   const RED = 0xe8413c,

@@ -23,6 +23,7 @@ import { coverPlants } from './turf';
 import { stones, gravel, outcrop, strata, ledge } from './geology';
 import { woodlandFloor, floorLitter } from './strand';
 import { markerLight, padArt } from './landing';
+import { rooftop } from './climate';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
@@ -61,6 +62,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...rooftop.map((b, i) =>
+    view(
+      b,
+      [0xaeb5b4, 0x979683, 0x8f9893, 0x767b81, 0x86422d, 0x4f645e][i],
+      2.9,
+      0.487,
+      0.569,
+      0.34,
+    ),
+  ),
   view(padArt(), 0xffffff, 17, 0.07, 0.18, 0.74),
   view(markerLight(false), 0xffffff, 1.32, 0.108, 0.32, 0.38),
   view(markerLight(true), 0xffffff, 1.32, 0.108, 0.32, 0.38),
