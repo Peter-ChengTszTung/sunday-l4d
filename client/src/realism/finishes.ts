@@ -1,4 +1,5 @@
 import { lithology } from './terrain';
+import { inkplate } from './imprint';
 import { M } from './forge';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
@@ -157,6 +158,11 @@ export const finishes = /* glsl */ `
         vec2 scale=vec2(tube?2.:1.,1.);
         vec2 st=vC.rg;
         vec4 grainPrint=texture2D(uAggregate,st*.79+vLot);
+        // The same instanced door carries a different address at each plot.
+        if(cell==${inkplate.address}.){
+          float i=floor(fract(vLot.x+vLot.y*7.)*16.);
+          st=(vec2(mod(i,4.),floor(i*.25))+.037+st*.926)*.25;
+        }
         vec2 atlas=(band+.03125+st*(scale-.0625))*.125;
         // Clamp the filter footprint within the guard band to prevent a
         // neighbouring print bleeding across a package at grazing angles.
@@ -187,6 +193,21 @@ export const finishes = /* glsl */ `
         emit=.36+.59*range+.68*glimmer;rough=.27;coat=.54;dirt=0.;strength=.132;
       }else if(tag==${M.phosphor}.){
         dye*=.931+.1*grit.b;emit=2.29;strength=.04;rough=.216;coat=.68;dirt=0.;
+      }else if(tag==${M.siding}.){
+        // Worn exterior paint, across the grain on the end of a plank.
+        vec2 board=face.y>.5?plane:plane.yx;
+        vec4 splits=texture2D(uWeather,board*vec2(.94,13.73)+patina.ag*.19);
+        vec4 grain=texture2D(uAggregate,board*vec2(2.03,36.7)+splits.ba*.07);
+        float bleaching=smoothstep(.17,.63,runoff.a*.42+.53*stains.g);
+        float edge=.63*splits.r+.38*grain.b+.34*stains.a-.19*grime-.52*stains.b-.22*splits.b;
+        float chip=1.-smoothstep(.442,.567,edge);
+        float loose=1.-smoothstep(.0,.074,abs(edge-.504));
+        vec3 bare=vec3(.38,.281,.188)*(.67+.73*splits.a+.27*grain.g);
+        dye=mix(dye*vec3(.93,.89,.837),vec3(.81,.786,.73),bleaching*.26);
+        dye=mix(dye*(1.+.41*age+.27*(splits.a-.5)),bare,chip);
+        slope+=(grain.rg-.5)*(.53+.93*loose)+(splits.ra-.5)*vec2(.15,.41);
+        strength=.43+.85*loose+.38*chip;
+        rough=.51+.23*chip+.161*grime;
       }else if(tag==${M.wood}.||tag==${M.hardwood}.||tag==${M.bark}.){
         float bark=float(tag==${M.bark}.);
         vec4 fiber=texture2D(uWeather,(face.y>.5?plane:plane.yx)*vec2(.72,11.1)+vec2(0.,stains.a*.16));

@@ -270,3 +270,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced beach cover and independent beach dressing with hinged timber slings, faded striped fabric, coolers, water bottles, draped towels, sandals, sewn beach balls and two collapsed umbrellas. Applied to 20 existing footprints on the two beaches. No changes to chapter definitions or solid/opaque flags.
 - Reviewed the game from both sides and overhead in boardwalk-0/1/2 and checked the props individually on pier-1. The initial third seat protruded at the rear. Re-spaced all layouts and projected every near and distant vertex through the actual transforms. All 20 groups sit on the ground and inside their cover with at least 16 mm clearance. Boardwalk-2 sampled seven views at 59.9–60.3 fps with 5.3–9.5 ms GPU time.
 
+
+## 08:03 UTC · Timber siding, public facilities and rescue station
+
+- Rebuilt all 16 cabin props with seven building patterns. Fitted louvres, opening trim, raised bases, sloped metal seams, stepped decks, drainpipes, firewood, reflective buoy bands and cage fronts to each job. The bathing chalet has open stilts beneath its middle for the chapter 5 hiding place. The two public toilets have moulded walls and vented roof caps. Instance-based address plates vary on adjacent cabins with one atlas cell.
+- Compared sheds-0/1/2 from the campaign and jetty-1/2 from Studio. First shader pass misread the sparse crack channel, leaving brown siding everywhere. Restored the original tints beneath split paint, lifted low bracing, moved the tower plate to the rail face and checked rendered results. All 16 placements fit their collision envelope (≤2.619 m), and no triangle folds. Typecheck and check-models pass with 417 models.
+

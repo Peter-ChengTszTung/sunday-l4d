@@ -22,6 +22,7 @@ export const inkplate = {
   closed: 39,
   freight: 40,
   collection: 44,
+  address: 45,
   notice: 16,
   file: 17,
   postcard: 18,

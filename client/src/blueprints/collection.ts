@@ -25,9 +25,11 @@ import { woodlandFloor, floorLitter } from './strand';
 import { markerLight, padArt } from './landing';
 import { rooftop } from './climate';
 import { seafront, holiday } from './seafront';
+import { cabin, stations } from './waterside';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    cabin(p) ||
     holiday(p) ||
     outcrop(p) ||
     thicket(p) ||
@@ -64,6 +66,16 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...stations.map((b, i) =>
+    view(
+      b,
+      [0x618990, 0xb07260, 0x994027, 0xb08246, 0xcaaf84, 0x93968d, 0x33807b][i],
+      7.64,
+      1.29,
+      0.512,
+      0.17,
+    ),
+  ),
   ...seafront.map((b, i) =>
     view(
       b,

@@ -439,6 +439,14 @@ export function press() {
   for (let j = 36; j <= 39; j++) cell(j, canteen);
   for (let j = 40; j < 44; j++) cell(j, cargo);
   cell(inkplate.collection, collection);
+  cell(inkplate.address, (p) => {
+    p.fill('#e8dfc7');
+    for (let i = 0; i < 16; i++) {
+      const x = 30 + 60 * (i % 4),
+        y = 30 + 60 * (i >> 2);
+      p.text(String(10 + i), '#24353b', x, y, 49, 48, 'center', 'serif', 900);
+    }
+  });
   return cv;
 }
 
