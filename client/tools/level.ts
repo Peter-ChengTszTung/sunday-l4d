@@ -811,9 +811,9 @@ async function persistPins(silent = false): Promise<void> {
     if (!silent) toast('Save failed (dev server only)');
   }
 }
-const reviewPins = new ReviewPins(() => {
+const reviewPins = new ReviewPins((mutated) => {
   renderPins();
-  if (L) void persistPins(true);
+  if (L && mutated) void persistPins(true);
 });
 function renderPins(): void {
   const box = $('pins');

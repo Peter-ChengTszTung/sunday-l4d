@@ -822,16 +822,20 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
     kind: 'ascii',
     facadeColor: 0xd5dfc8,
     grid: `
-      ####/........\\####
-      ###/..,,,,,,..\\###
-      ##/..,gggggg,..\\##
-      #/...gT,,,,Tg...\\#
-      .....g,,FF,,g....#
-      .....g,,FF,,g....#
-      #\\...gT,,,,Tg.../#
-      ##\\..,gggggg,../##
-      ###\\..,,,,,,../###
-      ####\\......../####
+      ###/..........\\###
+      ##/..,,,,,,,,..\\##
+      #/..,gggggggg,..\\#
+      #...gT,,,,,,Tg...#
+      ....g,,gggg,,g...#
+      ....g,,gFFg,,g...#
+      ....g,,gFFg,,g...#
+      ....g,,gggg,,g...#
+      ....gT,,,,,,Tg...#
+      ....,,,,,,,,,,...#
+      #\\..............##
+      ##\\............/##
+      ###\\........../###
+      ####..........####
     `,
   });
   const midPlaza = m.node('mid_plaza', {
@@ -848,12 +852,12 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
     facadeColor: 0xc9d6df,
   });
 
-  // 1. Curved spline avenue from Safe Room -> Roundabout (props placed parametrically!)
+  // 1. Curved spline street from Start Plaza -> Roundabout (6-tile width matches roundabout arm cleanly)
   const e1 = m.connect(safe.east, circle, {
     kind: 'spline',
     length: 30,
-    bend: 12,
-    preset: 'avenue',
+    bend: 10,
+    preset: 'street',
     median: 'double-yellow',
   });
   e1.prop(0.35, 'right', 'van', 1, 3, { look: 'van_kit', skin: 'dreamwell' });

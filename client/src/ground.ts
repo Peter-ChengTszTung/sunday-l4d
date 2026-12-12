@@ -782,9 +782,20 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         off: number,
       ) => {
         g.beginPath();
-        g.moveTo((pts[0][0] + nrms[0][0] * off) * PX, (pts[0][1] + nrms[0][1] * off) * PX);
-        for (let i = 1; i < pts.length; i++)
-          g.lineTo((pts[i][0] + nrms[i][0] * off) * PX, (pts[i][1] + nrms[i][1] * off) * PX);
+        let lastX = (pts[0][0] + nrms[0][0] * off) * PX;
+        let lastZ = (pts[0][1] + nrms[0][1] * off) * PX;
+        g.moveTo(lastX, lastZ);
+        for (let i = 1; i < pts.length; i++) {
+          const ox = (pts[i][0] + nrms[i][0] * off) * PX;
+          const oz = (pts[i][1] + nrms[i][1] * off) * PX;
+          const tx = pts[i][0] - pts[i - 1][0];
+          const tz = pts[i][1] - pts[i - 1][1];
+          // Prevent self-intersecting bowtie cusps when inner curve radius < |off|
+          if ((ox - lastX) * tx + (oz - lastZ) * tz <= 0) continue;
+          g.lineTo(ox, oz);
+          lastX = ox;
+          lastZ = oz;
+        }
       };
       for (const ps of lvSplines) {
         if (ps.maxX < cx0 - 1 || ps.minX > cx1 + 1 || ps.maxZ < cz0 - 1 || ps.minZ > cz1 + 1)
@@ -1494,6 +1505,17 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         [];
       let aw = 0,
         ah = 0;
+      const bevelHasFloor = (x: number, z: number, lv: number): boolean => {
+        const bk = bevelAt(x, z, lv);
+        if (!bk) return false;
+        const dx = bk === 1 || bk === 3 ? -1 : 1;
+        const dz = bk === 1 || bk === 2 ? -1 : 1;
+        return (
+          ctx.floorOf(x + dx, z, lv) !== F.NONE ||
+          ctx.floorOf(x, z + dz, lv) !== F.NONE ||
+          ctx.floorOf(x + dx, z + dz, lv) !== F.NONE
+        );
+      };
       for (let lv = 1; lv < levels; lv++) {
         let bx0 = 1e9,
           bz0 = 1e9,
@@ -1501,7 +1523,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           bz1 = -1;
         for (let z = cz0; z < cz1; z++)
           for (let x = cx0; x < cx1; x++)
-            if (ctx.floorOf(x, z, lv) !== F.NONE || bevelAt(x, z, lv) > 0) {
+            if (ctx.floorOf(x, z, lv) !== F.NONE || bevelHasFloor(x, z, lv)) {
               bx0 = Math.min(bx0, x);
               bz0 = Math.min(bz0, z);
               bx1 = Math.max(bx1, x + 1);
@@ -1518,7 +1540,7 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         const y = b.lv * STOREY;
         for (let z = b.z0; z < b.z1; z++)
           for (let x = b.x0; x < b.x1; x++) {
-            if (ctx.floorOf(x, z, b.lv) === F.NONE && !bevelAt(x, z, b.lv)) continue;
+            if (ctx.floorOf(x, z, b.lv) === F.NONE && !bevelHasFloor(x, z, b.lv)) continue;
             const ax = x * T,
               az = z * T,
               bx = ax + T,

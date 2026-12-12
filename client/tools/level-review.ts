@@ -25,7 +25,7 @@ export class ReviewPins {
   private pins: ReviewPin[] = [];
   private nextId = 1;
 
-  constructor(private readonly onChange: () => void) {}
+  constructor(private readonly onChange: (mutated: boolean) => void) {}
 
   setChapter(id: string): void {
     this.chapterId = id;
@@ -37,7 +37,7 @@ export class ReviewPins {
       this.pins = [];
       this.nextId = 1;
     }
-    this.onChange();
+    this.onChange(false);
   }
 
   list(): readonly ReviewPin[] {
@@ -63,20 +63,20 @@ export class ReviewPins {
     };
     this.pins.push(pin);
     this.save();
-    this.onChange();
+    this.onChange(true);
     return pin;
   }
 
   remove(id: number): void {
     this.pins = this.pins.filter((p) => p.id !== id);
     this.save();
-    this.onChange();
+    this.onChange(true);
   }
 
   clear(): void {
     this.pins = [];
     this.save();
-    this.onChange();
+    this.onChange(true);
   }
 
   exportBrief(step: number): string {
