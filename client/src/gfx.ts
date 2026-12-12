@@ -15,6 +15,7 @@ import {
   trimHulls,
   trs,
 } from './geo';
+import { characterFinish, floorFinish, paintSheet, SHEET_SIZE } from './surfaces';
 import { antialias, anisotropyFor, renderScale } from './gfxsettings';
 
 export const INK = 0x1a1226;
@@ -246,7 +247,7 @@ const toonVS = (
     vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} ${ink ? 'vInk = 1.0 - aColor.a;' : ''}
     gl_Position = matrix_viewProjection * w;
   }`;
-const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
+const toonFS = (uv: boolean, ink = false, inst = false, character = false) => /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying vec3 vC; ${uv ? 'varying vec2 vUv; uniform sampler2D uTex;' : ''} ${ink ? 'varying float vInk; uniform vec3 uInk;' : ''}
   ${inst ? 'varying vec3 vTint;' : 'uniform vec3 uTint;'} uniform vec3 uSunDir; uniform vec3 uTorchPos; uniform vec3 uTorchDir; uniform float uTorchOn; uniform float uTorchUse; uniform float uTorchK;
   // Teammates' torches (setMateTorches): xyz where the beam starts, w 1 while it is on; and which way it points.
@@ -258,6 +259,7 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   // height, half a texel in u); alpha says how many storeys down the lit floor is (1 = this one).
   uniform sampler2D uLightMap; uniform vec2 uLightScale; uniform vec3 uLightLv;
   uniform float uCeil; uniform vec3 uCeilLight;
+  uniform sampler2D uPaper; uniform sampler2D uSurfaceMap;
   // A dark zone (setShade): metres x0, z0, x1, z1, y0..y1, indoor-only flag, and what the world light (not the torch) is scaled by inside it.
   uniform vec4 uShade; uniform vec2 uShadeY; uniform float uShadeIn; uniform float uShadeK;
   ${FOG}
@@ -265,7 +267,7 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
   float band(float x) { return x < 0.25 ? 0.37 : x < 0.5 ? 0.65 : x < 0.75 ? 0.9 : 1.0; }
   // A step with a sliver of anti-aliasing, for light edges that cross big flat surfaces.
   float edge(float e, float w, float x) { return smoothstep(e - w, e + w, x); }
-  float lampBand(float x) { return 0.26 * edge(0.07, 0.015, x) + 0.32 * edge(0.33, 0.015, x) + 0.42 * edge(0.62, 0.015, x); }
+  float lampBand(float x) { return 0.32 * x + 0.15 * edge(0.12, 0.035, x) + 0.24 * edge(0.42, 0.035, x) + 0.29 * edge(0.71, 0.04, x); }
   // One flashlight beam from \`at\` along \`dir\` on a surface facing \`n\`: a tight cone of three flat rings with slightly softened edges.
   vec3 beam(vec3 at, vec3 dir, vec3 n) {
     vec3 toFrag = vW - at; float d = length(toFrag); toFrag /= max(d, 0.001);
@@ -281,6 +283,7 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     ${ink ? 'if (vInk > 0.5) { gl_FragColor = vec4(fogged(vC * uInk, vW), 1.0); return; }' : ''}
     vec3 n = normalize(vN);
     vec3 base = vC * ${inst ? 'vTint' : 'uTint'}${uv ? ' * texture2D(uTex, vUv).rgb' : ''};
+    vec3 eye = normalize(view_position - vW);
     // A floor reads its own storey, a ceiling the storey it hangs over.
     float lv = min(floor(max(vW.y + n.y * 0.1 + 0.01, 0.0) / uLightLv.y), uLightLv.x - 1.0);
     vec2 lp = (vW.xz + n.xz * 0.3) * uLightScale;
@@ -291,18 +294,49 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     float ly = vW.y - (lv - (1.0 - lt.a) * 3.0) * uLightLv.y;
     vec3 light = mix(uAmbLo, uAmbHi, n.y * 0.5 + 0.5);
     // Moonlight only reaches where the sky does; indoors it is a weak fill so shapes still read.
-    light += uSunCol * band(dot(n, uSunDir) * 0.5 + 0.5) * mix(0.42, 1.0, lm.r);
+    float key = band(dot(n, uSunDir) * 0.5 + 0.5);
+    light += uSunCol * key * mix(0.4, 1.0, lm.r);
+    // Cool the shadow bands, retaining the local paint colour under the fill.
+    light *= mix(vec3(0.76,0.82,1.02),vec3(1.035,1.01,1.0),key);
     float facing = 0.8 + 0.2 * n.y;
     vec3 lamps = uLampWarm * lampBand(lm.g * (1.0 - smoothstep(3.4, 6.5, ly))) + uLampCool * lampBand(lm.b);
     lamps *= 1.0 - uCeil;
     light += lamps * facing;
-    // Ceilings take one flat neutral light (no floor-style pools), plus a tight halo right at each fixture.
-    light = mix(light, uCeilLight + uLampCool * 0.5 * edge(0.86, 0.025, lm.b), uCeil);
+    // Keep the pools under the lamps readable on pale ceilings too.
+    light = mix(light, uCeilLight * (0.67 + 0.28 * lm.b)
+                       + uLampCool * (0.43 * lm.b * lm.b + 0.35 * edge(0.86, 0.025, lm.b)), uCeil);
+    vec3 accent = vec3(0.0);
+    ${
+      character
+        ? characterFinish
+        : ink
+          ? ''
+          : `    // Wrap a sheet of stipple round orthogonal architecture. Fade it off
+    // curved faces and leave the camera-layer models clean.
+    vec2 paperUv = abs(n.y) > 0.7 ? vW.xz : vec2(vW.x + vW.z, vW.y);
+    paperUv *= 0.36;
+    vec4 paint = texture2D(uPaper,paperUv);
+    float face = smoothstep(0.92,0.999,max(abs(n.x),max(abs(n.y),abs(n.z)))) * uTorchUse;
+    float foot = 1.0 - smoothstep(0.0,0.78,ly);
+    float crown = (1.0-lm.r) * smoothstep(3.23,4.16,ly);
+    float upright = face * (1.0 - abs(n.y));
+    float occlusion = max(foot,crown) * upright;
+    float tone = (paint.r - 0.52)*0.088 + (paint.g-0.5)*0.054 + (paint.b-0.49)*0.073;
+    float dots = paint.a * (0.018 + 0.096 * occlusion + 0.053 * (1.0-key));
+    base *= 1.0 + (tone - dots) * face;
+    light *= vec3(1.0) - vec3(0.34,0.32,0.23) * occlusion;
+    // A thin band of bounced light under the fixtures, cooler in shadow.
+    float spill = lm.b * (1.0-lm.r) * smoothstep(1.2,3.5,ly);
+    accent += upright * (uLampCool * spill * 0.28 + uLampWarm * lm.g * 0.14);
+    ${uv ? floorFinish : ''}`
+    }
+
     // Inside the dark zone everything but the flashlight dims (an empty zone, the default, touches nothing).
     vec2 inZone = step(uShade.xy, vW.xz) * step(vW.xz, uShade.zw);
     float inY = step(uShadeY.x, vW.y) * step(vW.y, uShadeY.y);
     float inShade = inZone.x * inZone.y * inY * mix(1.0, 1.0 - smoothstep(0.15, 0.45, lm.r), uShadeIn) * uTorchUse;
-    light *= mix(1.0, uShadeK, inShade);
+    float visibility = mix(1.0, uShadeK, inShade);
+    light *= visibility;
     // Flashlights: yours, then any teammates' beams that are on (shared code above, so they look the same).
     // Each beam is only worked out when it is on (uTorchOn is 0 or 1, so the sum is the same as weighting by it).
     vec3 torch = vec3(0.0);
@@ -314,7 +348,7 @@ const toonFS = (uv: boolean, ink = false, inst = false) => /* glsl */ `
     // The beam lights a surface as if it were no paler than 0.92 (hue kept), so white paint and glass do not burn out.
     float bm = max(base.r, max(base.g, base.b));
     // A little of the lamp colour is added outright so warm pools still show on dark, cool asphalt.
-    vec3 c = (base * light + base * min(1.0, 0.92 / max(bm, 0.001)) * torch + lamps * 0.09) * uGrade;
+    vec3 c = (base * light + base * min(1.0, 0.92 / max(bm, 0.001)) * torch + (lamps * 0.09 + accent) * visibility) * uGrade;
     // Soft shoulder instead of a hard clip, so pastel floors keep their hue under several lights: it starts at
     // 0.92 with the slope it always had (about 0.3) and flattens out just short of 1, so nothing clips to white.
     float m = max(c.r, max(c.g, c.b));
@@ -506,7 +540,7 @@ export const toonPartsMat = new pc.ShaderMaterial({
   uniqueName: 'ToonParts',
   attributes: ATTR,
   vertexGLSL: toonVS(false, true),
-  fragmentGLSL: toonFS(false),
+  fragmentGLSL: toonFS(false, false, false, true),
 });
 toonPartsMat.setParameter('uTint', [1, 1, 1]);
 toonPartsMat.setParameter('uFogOn', 1);
@@ -544,7 +578,7 @@ export const hordeToonMat = new pc.ShaderMaterial({
   uniqueName: 'ToonHorde',
   attributes: { ...ATTR, ...HORDE_ATTR },
   vertexGLSL: toonVS(false, true, false, false, true),
-  fragmentGLSL: toonFS(false),
+  fragmentGLSL: toonFS(false, false, false, true),
 });
 hordeToonMat.setParameter('uTint', [1, 1, 1]);
 hordeToonMat.setParameter('uFogOn', 1);
@@ -692,6 +726,20 @@ export function makeUnlitInst(alpha: number): pc.ShaderMaterial {
 
 // Scene-wide lighting/fog uniforms shared by every shader above.
 const scope = device.scope;
+scope.resolve('uPaper').setValue(
+  new pc.Texture(device, {
+    name: 'Ink and grain',
+    width: SHEET_SIZE,
+    height: SHEET_SIZE,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true,
+    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
+    magFilter: pc.FILTER_LINEAR,
+    addressU: pc.ADDRESS_REPEAT,
+    addressV: pc.ADDRESS_REPEAT,
+    levels: [paintSheet()],
+  }),
+);
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
 scope.resolve('uSunDir').setValue(SUN_DIR);
@@ -754,7 +802,15 @@ const blankLight = new pc.Texture(device, {
  * World light map covering `w` x `h` metres from the origin; null restores the blank one. With
  * `levels` > 1 the texture holds that many storeys side by side along u, each `storey` m tall.
  */
-export function setLightMap(tex: pc.Texture | null, w = 1, h = 1, levels = 1, storey = 4.2): void {
+export function setLightMap(
+  tex: pc.Texture | null,
+  w = 1,
+  h = 1,
+  levels = 1,
+  storey = 4.2,
+  surfaces?: pc.Texture,
+): void {
+  scope.resolve('uSurfaceMap').setValue(surfaces ?? blankLight);
   scope.resolve('uLightMap').setValue(tex ?? blankLight);
   scope.resolve('uLightScale').setValue([1 / (w * levels), 1 / h]);
   scope.resolve('uLightLv').setValue([levels, storey, 0.5 / (tex ?? blankLight).width]);

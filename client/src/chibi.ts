@@ -294,6 +294,71 @@ function headGeo(l: ChibiLook): Geo {
     }
     parts.push(make(bit, 0x8a3b4a, trs(0, -0.14, -0.325, 0, 0, 0, 0.03, 0.016, 0.012)));
   }
+  // Small catchlights and sleepy cheek marks ride on the head mesh. Keep
+  // them off masked specials and omit the sub-pixel parts in the far LOD.
+  if (!farBuild && z === 'walker') {
+    parts.push(
+      put(nub, CREAM, -0.117, 0.001, -0.363, 0.009, 0.01, 0.006),
+      put(nub, CREAM, 0.158, 0.038, -0.357, 0.007, 0.008, 0.005),
+    );
+    for (const side of [-1, 1]) {
+      const dusk = shade(l.skin, 0.68);
+      parts.push(
+        put(
+          bit,
+          dusk,
+          side * 0.19,
+          -0.108,
+          -0.278,
+          0.051,
+          0.017,
+          0.011,
+          0.28,
+          -side * 0.64,
+          0.12 * side,
+        ),
+        put(nub, dusk, side * 0.224, -0.139, -0.234, 0.012),
+      );
+    }
+  }
+  // Swept locks interrupt the straight edge of the hair dome. Each
+  // ellipsoid follows the skull, with a lighter crest at the parting.
+  if ((!z || z === 'walker') && ['mess', 'spiky', 'buns', 'bob'].includes(l.style)) {
+    const fringe = l.style === 'bob' ? 0.023 : 0;
+    parts.push(
+      put(mid, l.hair, -0.119, 0.183 - fringe, -0.266, 0.157, 0.069, 0.074, 0.42, -0.24, 0.48),
+      put(
+        mid,
+        shade(l.hair, 1.12),
+        0.115,
+        0.191 - fringe,
+        -0.267,
+        0.145,
+        0.061,
+        0.079,
+        0.35,
+        0.23,
+        -0.52,
+      ),
+      put(bit, l.hair, 0.242, 0.118, -0.211, 0.063, 0.127, 0.061, 0.37, 0.12, 0.35),
+    );
+    if (!farBuild)
+      parts.push(
+        put(
+          bit,
+          shade(l.hair, 1.53),
+          0.093,
+          0.224 - fringe,
+          -0.329,
+          0.046,
+          0.013,
+          0.009,
+          0.32,
+          0.19,
+          -0.52,
+        ),
+      );
+  }
   const tilt = 0.32;
   switch (l.style) {
     case 'cap':
@@ -1230,7 +1295,10 @@ function bodyGeo(l: ChibiLook): Geo {
   switch (z) {
     case 'walker': {
       // Pyjamas: buttons, a waistband, something spilt down the front, a rip showing the belly.
-      buttons(shade(l.shirt, 1.5), [0.15, 0.06, -0.03]);
+      // Contrasting piping on the pyjama collar and little ivory snaps.
+      parts.push(band(shade(l.shirt, 0.65), 0.187, E, 0.042, 1.08));
+      parts.push(band(CREAM, 0.174, E, 0.012, 1.09));
+      buttons(CREAM, [0.125, 0.05, -0.03]);
       parts.push(band(shade(l.pants, 1.35), -0.09, E, 0.03, 1.03));
       parts.push(
         put(bit, shade(l.shirt, 0.72), -0.1, 0.1, at(-0.1, 0.1) + 0.012, 0.065, 0.055, 0.02),

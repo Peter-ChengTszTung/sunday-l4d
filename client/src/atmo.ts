@@ -21,6 +21,7 @@ import {
   type V3,
 } from './gfx';
 import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
+import { surfaceAtlas } from './surfaces';
 import { closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, enclosedStairCapMap, indoorAtriumMap, openSkyMap } from './areas';
 
@@ -325,8 +326,11 @@ function bakeLightMap(ctx: Ctx): pc.Texture {
             }
             if (hit) continue;
           }
-          const a = (1 - d / R) * dim;
-          ch[k] = 1 - (1 - ch[k]) * (1 - a);
+          // A bright core with a softer skirt. Keep multiple overlapping
+          // fixtures from washing out the cel bands across an entire room.
+          const falloff = 1 - d / R;
+          const a = falloff * (0.38 + 0.62 * falloff) * dim;
+          ch[k] = Math.max(ch[k], a) + 0.32 * Math.min(ch[k], a) * (1 - Math.max(ch[k], a));
         }
     }
     // Open air takes the lamp light of the outdoor floor below it (a street lamp lights the whole facade
@@ -621,6 +625,7 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
       void main(void) { vDir = normalize(aPosition); gl_Position = matrix_viewProjection * matrix_model * vec4(aPosition, 1.0); }`,
       fragmentGLSL: /* glsl */ `varying vec3 vDir; uniform vec3 uHorizon; uniform vec3 uMid; uniform vec3 uTop; uniform vec3 uHaze;
       uniform vec4 uBank; uniform vec2 uBankDir; uniform float uTime;
+      uniform sampler2D uPaper; uniform vec3 uSunDir;
       void main(void) {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, -0.1, 1.0);
@@ -631,6 +636,19 @@ function buildSky(ctx: Ctx, fog: V3): pc.Entity {
         // (By day, uBank.a > 0, the gradient is smooth: seven flat steps of bright blue read as posterised colour, not as style.)
         float bs = smoothstep(-0.02, 0.75, h), b = uBank.a > 0.0 ? bs : floor(bs * 7.0) / 7.0;
         vec3 c = b < 0.45 ? mix(uHorizon, uMid, b / 0.45) : mix(uMid, uTop, (b - 0.45) / 0.55);
+        // Project a broken cloud deck onto two repeating octaves. The drift
+        // wraps exactly when the world clock resets at 3600 seconds.
+        vec2 plane = d.xz / max(0.12,h + 0.04);
+        vec2 drift = vec2(1.0,2.0) * (uTime / 3600.0);
+        float density = 0.75 * texture2D(uPaper,plane*0.126 + drift).r
+                      + 0.25 * texture2D(uPaper,plane*0.39 + drift*3.0).r;
+        float cloud = smoothstep(0.51,0.532,density);
+        float lining = smoothstep(0.574,0.59,density);
+        vec3 cloudCol = uBank.a > 0.0 ? vec3(0.84,0.92,1.0) : mix(uMid,uHorizon,0.43);
+        vec3 rimCol = uBank.a > 0.0 ? vec3(1.0,0.98,0.92) : mix(uHorizon,vec3(1.0,0.72,0.83),0.22);
+        c = mix(c, mix(cloudCol,rimCol,lining), cloud * 0.70 * smoothstep(0.08,0.24,h));
+        float sun = smoothstep(0.75,1.0,dot(d,uSunDir));
+        c += sun * sun * vec3(0.16,0.11,0.06);
         // The bottom of the sky is the fog colour, so fogged-out streets melt into it instead of ending in a dark edge.
         float hs = clamp(h / 0.2, 0.0, 1.0), hz = uBank.a > 0.0 ? hs * hs * (3.0 - 2.0 * hs) : floor(hs * 4.0) / 4.0;
         c = mix(uHaze, c, hz);
@@ -1015,12 +1033,17 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
       c[1] * (1 + k * day) * amb,
       c[2] * (1 + k * day) * amb,
     ];
+  const el = ((lk.sunEl ?? 40) * Math.PI) / 180;
+  const sunDir: V3 = lk.day
+    ? [Math.cos(el) * Math.cos(SUN_AZ), Math.sin(el), Math.cos(el) * Math.sin(SUN_AZ)]
+    : lk.sun
+      ? [0.75, 1, 0.3]
+      : [-0.4, 1, 0.9];
   if (lk.day) {
     // Daylight is set outright, not trimmed from the night values: a sky-blue fill from above, warm bounce off the road
     // from below, and a sun strong enough that the four shading bands read as lit side and shade side on every wall,
     // car and zombie. On open ground the two add up to about 1.15 (the shader's soft shoulder keeps pale paint off white);
     // a face turned from the sun gets about 0.7, which is the "shadow" of this look.
-    const el = ((lk.sunEl ?? 40) * Math.PI) / 180;
     setAtmosphere(
       mul(tint([0.5, 0.47, 0.46], s0, 0.2), amb),
       mul(tint([0.56, 0.6, 0.7], s1, 0.35), amb),
@@ -1031,7 +1054,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         warm: lk.warm,
         cool: lk.cool,
         torch: lk.torch,
-        sunDir: [Math.cos(el) * Math.cos(SUN_AZ), Math.sin(el), Math.cos(el) * Math.sin(SUN_AZ)],
+        sunDir,
       },
     );
   } else
@@ -1046,7 +1069,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         warm: lk.warm,
         cool: lk.cool,
         torch: lk.torch,
-        sunDir: lk.sun ? [0.75, 1, 0.3] : undefined,
+        sunDir,
       },
     );
   const aquaShade =
@@ -1083,8 +1106,31 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
   );
 
   const light = bakeLightMap(ctx);
-  ctx.textures.push(light);
-  setLightMap(light, ctx.W * T, ctx.H * T, ctx.S.levels, STOREY);
+  const surfaces = new pc.Texture(device, {
+    name: 'Ground shadow and polish',
+    width: light.width,
+    height: light.height,
+    format: pc.PIXELFORMAT_RG8,
+    mipmaps: false,
+    minFilter: pc.FILTER_LINEAR,
+    magFilter: pc.FILTER_LINEAR,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+    levels: [
+      surfaceAtlas(
+        ctx.W,
+        ctx.H,
+        LM,
+        closedStoreys(ctx).S,
+        ctx.def.props,
+        ctx.def.lamps,
+        sunDir,
+        !!RAINY[ctx.def.id],
+      ),
+    ],
+  });
+  ctx.textures.push(light, surfaces);
+  setLightMap(light, ctx.W * T, ctx.H * T, ctx.S.levels, STOREY, surfaces);
 
   const sky = buildSky(ctx, fog);
   ctx.root.addChild(sky);

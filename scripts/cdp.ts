@@ -1,12 +1,13 @@
 // Tiny zero-dependency Chromium CDP driver for headless review capture scripts (render-prop, render-prefab, render-review,
-// review-sweep). Uses a local Chrome/Chromium (`CHROME_BIN` overrides) + Node 26 native WebSocket & fetch.
-// `gpu: true` renders on the machine's GPU (Metal on macOS) instead of SwiftShader: use it for visual review.
+// review-sweep). Use { gpu: true } to request native acceleration for map review.
+// Uses a local Chromium build + Node 26 native WebSocket & fetch.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export interface CdpPage {
+  init(source: string): Promise<void>;
   goto(url: string): Promise<void>;
   eval<T = unknown>(expr: string): Promise<T>;
   screenshot(): Promise<Buffer>;
@@ -16,13 +17,29 @@ export interface CdpPage {
 function findChromeBin(): string {
   if (process.env.CHROME_BIN) return process.env.CHROME_BIN;
   if (process.env.CHROMIUM_BIN) return process.env.CHROMIUM_BIN;
+  if (process.platform === 'darwin') {
+    const cache = join(homedir(), 'Library/Caches/ms-playwright');
+    const chrome = 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+    const builds = existsSync(cache)
+      ? readdirSync(cache).filter((s) => /^chromium-\d+$/.test(s))
+      : [];
+    for (const build of builds.sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))) {
+      const bin = join(
+        cache,
+        build,
+        process.arch === 'arm64' ? 'chrome-mac-arm64' : 'chrome-mac-x64',
+        chrome,
+      );
+      if (existsSync(bin)) return bin;
+    }
+  }
   for (const bin of [
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/opt/google/chrome/google-chrome',
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/google-chrome-stable',
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
   ]) {
     if (existsSync(bin)) return bin;
   }
@@ -32,25 +49,30 @@ function findChromeBin(): string {
 export async function launchChromium(
   width = 960,
   height = 540,
-  opts: { gpu?: boolean } = {},
+  options: boolean | { gpu?: boolean } = false,
 ): Promise<CdpPage> {
+  const gpu = typeof options === 'boolean' ? options : options.gpu;
+  const angle = process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=default';
   const bin = findChromeBin();
   const userDataDir = mkdtempSync(join(tmpdir(), 'sunday-cdp-'));
   const proc: ChildProcess = spawn(
     bin,
     [
       '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu-sandbox',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-background-networking',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+      ...(process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : []),
       '--disable-crash-reporter',
       '--disable-breakpad',
-      '--use-gl=angle',
-      ...(opts.gpu
-        ? [
-            process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=default',
-            '--ignore-gpu-blocklist',
-          ]
-        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+      ...(gpu
+        ? typeof options === 'boolean'
+          ? []
+          : ['--use-gl=angle', angle, '--ignore-gpu-blocklist']
+        : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
       `--window-size=${width},${height}`,
       `--user-data-dir=${userDataDir}`,
       '--remote-debugging-port=0',
@@ -67,38 +89,78 @@ export async function launchChromium(
     },
   );
 
-  // Wait for DevTools listening URL on stderr
-  const wsUrl = await new Promise<string>((resolve, reject) => {
-    let buf = '';
-    const onData = (d: Buffer) => {
-      buf += d.toString();
-      const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-      if (m) {
-        proc.stderr?.off('data', onData);
-        resolve(m[1]);
+  // Read Chromium's ephemeral port from its private profile. The macOS
+  // browser can start without ever emitting the listening banner on stderr.
+  let diagnostic = '';
+  proc.stderr?.on('data', (chunk) => {
+    diagnostic = (diagnostic + chunk).slice(-2000);
+  });
+  proc.stdout?.resume();
+  const stop = () => {
+    const clean = () => rmSync(userDataDir, { recursive: true, force: true, maxRetries: 3 });
+    if (proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return clean();
+    const deadline = setTimeout(() => proc.kill('SIGKILL'), 3000);
+    proc.once('exit', () => {
+      clearTimeout(deadline);
+      clean();
+    });
+    proc.kill('SIGTERM');
+  };
+  async function connect() {
+    const portFile = join(userDataDir, 'DevToolsActivePort');
+    let error: Error | undefined;
+    proc.once('error', (e) => {
+      error = e;
+    });
+    for (let i = 0; i < 400; i++) {
+      if (error) throw error;
+      if (proc.exitCode !== null || proc.signalCode !== null)
+        throw Error('Chromium exited: ' + diagnostic);
+      const port = existsSync(portFile) ? readFileSync(portFile, 'utf8').split('\n')[0] : '';
+      if (port) {
+        const res = await fetch(`http://127.0.0.1:${Number(port)}/json`, {
+          signal: AbortSignal.timeout(15000),
+        });
+        const targets = (await res.json()) as { type: string; webSocketDebuggerUrl: string }[];
+        const target = targets.find((t) => t.type === 'page');
+        if (target) {
+          const socket = new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise<void>((resolve, reject) => {
+            const timeout = setTimeout(() => reject(Error('Chromium socket timeout')), 15000);
+            socket.addEventListener(
+              'open',
+              () => {
+                clearTimeout(timeout);
+                resolve();
+              },
+              { once: true },
+            );
+            socket.addEventListener(
+              'error',
+              () => {
+                clearTimeout(timeout);
+                reject(Error('Chromium connection failed'));
+              },
+              { once: true },
+            );
+          });
+          return socket;
+        }
       }
-    };
-    proc.stderr?.on('data', onData);
-    proc.once('exit', (code) => reject(new Error(`Chromium exited early (${code}): ${buf}`)));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw Error('Chromium startup timeout: ' + diagnostic);
+  }
+  const ws = await connect().catch((error) => {
+    stop();
+    throw error;
   });
-
-  // Discover page target via HTTP /json
-  const base = wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '');
-  const targets = (await (await fetch(`${base}/json`)).json()) as {
-    type: string;
-    webSocketDebuggerUrl: string;
-  }[];
-  const pageTarget = targets.find((t) => t.type === 'page');
-  if (!pageTarget) throw new Error('No Chromium page target found');
-
-  const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
-  await new Promise<void>((resolve, reject) => {
-    ws.addEventListener('open', () => resolve(), { once: true });
-    ws.addEventListener('error', (e) => reject(e), { once: true });
-  });
-
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  ws.addEventListener('close', () => {
+    for (const request of pending.values()) request.reject(Error('Chromium closed: ' + diagnostic));
+    pending.clear();
+  });
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(String(ev.data)) as {
       id?: number;
@@ -116,35 +178,62 @@ export async function launchChromium(
   const send = <T = unknown>(method: string, params: Record<string, unknown> = {}): Promise<T> =>
     new Promise((resolve, reject) => {
       const id = nextId++;
-      pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+      const deadline = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('Timed out waiting for ' + method));
+      }, 120000);
+      pending.set(id, {
+        resolve(value) {
+          clearTimeout(deadline);
+          resolve(value as T);
+        },
+        reject(error) {
+          clearTimeout(deadline);
+          reject(error);
+        },
+      });
       ws.send(JSON.stringify({ id, method, params }));
     });
 
-  await send('Page.enable');
-  await send('Runtime.enable');
-  await send('Emulation.setDeviceMetricsOverride', {
-    width,
-    height,
-    deviceScaleFactor: 1,
-    mobile: false,
-  });
+  try {
+    await send('Page.enable');
+    await send('Runtime.enable');
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+  } catch (error) {
+    ws.close();
+    stop();
+    throw error;
+  }
 
   const page: CdpPage = {
+    async init(source) {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source });
+    },
     async goto(url: string) {
       await send('Page.navigate', { url });
       // Wait for document readyState === complete
       for (let i = 0; i < 120; i++) {
-        const ready = await page.eval<string>('document.readyState');
-        if (ready === 'complete') break;
+        const ready = await page.eval<boolean>(
+          `location.href !== 'about:blank' && location.pathname === ${JSON.stringify(new URL(url).pathname)} && document.readyState === 'complete'`,
+        );
+        if (ready) return;
         await new Promise((r) => setTimeout(r, 100));
       }
     },
     async eval<T = unknown>(expr: string): Promise<T> {
-      const res = await send<{ result?: { value?: T }; exceptionDetails?: { text: string } }>(
-        'Runtime.evaluate',
-        { expression: expr, awaitPromise: true, returnByValue: true },
-      );
-      if (res.exceptionDetails) throw new Error(res.exceptionDetails.text);
+      const res = await send<{
+        result?: { value?: T };
+        exceptionDetails?: { text: string; exception?: { description?: string } };
+      }>('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+      if (res.exceptionDetails)
+        throw new Error(
+          (res.exceptionDetails.exception?.description ?? res.exceptionDetails.text).slice(0, 2000),
+        );
       return res.result?.value as T;
     },
     async screenshot(): Promise<Buffer> {
@@ -153,12 +242,7 @@ export async function launchChromium(
     },
     async close() {
       ws.close();
-      proc.kill('SIGTERM');
-      try {
-        rmSync(userDataDir, { recursive: true, force: true });
-      } catch {
-        /* ignore race while browser finishes exiting */
-      }
+      stop();
     },
   };
   return page;

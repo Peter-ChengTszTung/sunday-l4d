@@ -20,6 +20,7 @@
     "check:horde": "tsx scripts/check-horde.ts",
     "check:sight": "tsx scripts/check-sight.ts",
     "check:order": "tsx scripts/check-order.ts",
+    "check:graphics": "tsx scripts/check-graphics.ts",
     "check:i18n": "tsx scripts/i18n.ts",
     "check:traps": "tsx scripts/check-traps.ts",
     "check:gates": "tsx scripts/check-gates.ts",

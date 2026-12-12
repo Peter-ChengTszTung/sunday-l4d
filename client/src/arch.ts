@@ -1625,6 +1625,45 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                   rect(rgb(0x2a2440), u, u + 0.22, hd + 0.015, ht - 0.015, 0.012);
               if (h > ht) rect(mul(c, 0.9), -1, 1, ht, crownY, 0, c);
               if (crownY < h) rect(mul(c, 0.7), -1, 1, crownY, h);
+              // A midnight-blue frieze with gold stars marks the safe rooms.
+              // Keep its top level across tile boundaries and clear of the
+              // header on doors. The little facets share the wall batch.
+              if (safe && !plain && st.strip === undefined && crownY >= 3.6 && cut < 2.76) {
+                const night = rgb(0x29315d),
+                  gold = rgb(0xffce68),
+                  pearl = rgb(0xfff3d4);
+                rect(mul(c, 0.69), -1, 1, 2.76, 3.56, 0.006);
+                rect(gold, -1, 1, 2.82, 3.52, 0.012);
+                rect(night, -1, 1, 2.87, 3.47, 0.018, rgb(0x495890));
+                for (const sign of [-1, 1]) {
+                  rect(gold, sign < 0 ? -1 : 0.27, sign < 0 ? -0.27 : 1, 3.15, 3.19, 0.024);
+                  rect(
+                    mul(night, 0.65),
+                    sign < 0 ? -1 : 0.27,
+                    sign < 0 ? -0.27 : 1,
+                    3.1,
+                    3.14,
+                    0.024,
+                  );
+                }
+                const star = (u: number, y: number, r: number, o: number, color: V3) =>
+                  quad(walls, color, n, [
+                    ...P(u + r, y, o),
+                    ...P(u, y - r, o),
+                    ...P(u - r, y, o),
+                    ...P(u, y + r, o),
+                  ]);
+                star(0, 3.17, 0.244, 0.026, gold);
+                star(0, 3.17, 0.134, 0.032, pearl);
+                star(-0.54, 3.31, 0.063, 0.026, pearl);
+                star(0.54, 3.01, 0.063, 0.026, pearl);
+                // Routed panels below the handrail.
+                if (!cut && !st.hazard) {
+                  rect(mul(c, 0.44), -0.91, 0.91, 0.29, 1.02, 0.006);
+                  rect(mul(c, 0.76), -0.86, 0.86, 0.33, 0.96, 0.012, mul(c, 0.6));
+                  rect(mul(c, 0.9), -0.91, 0.91, 0.27, 0.3, 0.012);
+                }
+              }
               if (st.strip !== undefined && h > 3.4) {
                 rect(rgb(st.strip), -1, 1, 2.72, 2.94, 0.012);
                 line(-1, 2.72, 1, 2.72, 0.02, 0.008);
