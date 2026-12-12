@@ -7,37 +7,19 @@ import {
   type V,
   type Paint,
   type Section,
-  type Point,
   type Dye,
   add,
-  sub,
-  dot,
-  mix,
   mixPaint,
-  mad,
   tint,
   spow,
   tau,
   clamp,
   ease,
-  samplePath,
   mul,
-  unit,
-  cross,
 } from './forge';
-import { type Person, sampler } from './profile';
-import {
-  B,
-  THIGH,
-  SHIN,
-  ANKLE,
-  hinge,
-  type Frame,
-  type Segment,
-  type Weights,
-  type Weight,
-} from './skeleton';
-const { abs, sin, cos, sqrt, exp, pow, max, min, PI } = Math;
+import { type Person } from './profile';
+import { B, THIGH, SHIN, ANKLE, hinge, type Frame, type Segment, type Weights } from './skeleton';
+const { abs, sin, cos, exp, pow, max, PI } = Math;
 const gauss = (x: number) => exp(-x * x);
 const lerp = (x: number, y: number, t: number) => x + (y - x) * t;
 export type Ellipse = (a: number, y: number, d?: number) => V;
@@ -204,8 +186,12 @@ export function fabric(
   mat: number = M.weave,
 ): Paint {
   const hue = sin(a * 3.2 + 17 * y) * 0.05 + cos(24 * y + a * 5) * 0.051;
+  const seed = p.look.zombie === 'walker' ? (p.seed % 63) * 0.069 : 0;
   const soil = p.infected
-    ? ease((0.79 * cos(30 * y + 2 * a) + 0.79 * sin(a * 7 - 23 * y) + hue * 3 - 0.71) * 1.7)
+    ? ease(
+        (0.79 * cos(30 * y + 2 * a + seed) + 0.79 * sin(a * 7 - 23 * y - seed) + hue * 3 - 0.71) *
+          1.7,
+      )
     : 0;
   return [
     tint(mixPaint(c, 0x411b17, soil * 0.71), clamp(0.94 + hue + w * 13.7 - edge, 0.4, 1.16)),
@@ -239,7 +225,13 @@ export function boot(p: Person, s: number, near: boolean) {
     z = p.look.zombie;
   const soft = z === 'floatie' || z === 'underbed' || z === 'alarm' || z === 'piggyback';
   const loafer = z === 'drooler' || z === 'weeper' || z === 'toothfairy';
-  const sport = loafer || soft || (!p.infected && [1, 2, 7].includes(p.seed));
+  const sport =
+    loafer ||
+    soft ||
+    p.look.extra === 'phones' ||
+    p.look.extra === 'bandage' ||
+    p.look.extra === 'bow' ||
+    (!p.infected && [1, 2, 7].includes(p.seed));
   const top = soft
     ? z === 'underbed'
       ? 0xbd7680
@@ -352,7 +344,7 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
   const work = z === 'hardhat' || z === 'raincoat' || z === 'tinpot';
   const pale = z === 'weeper' || z === 'drooler' || z === 'toothfairy';
   const gown = pale || z === 'charger' || z === 'raincoat' || z === 'nurse';
-  const formal = p.infected && !work;
+  const formal = p.infected && !work && p.look.extra !== 'badge';
   const pants =
     z === 'floatie' ? 0x336666 : z === 'raincoat' ? 0x6c3432 : pale ? 0x8e8274 : p.pants;
   const size = b.thighWidth / 0.076;
@@ -377,8 +369,10 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
       (a, y) => 0.0046 * fold(a, y, 84, -0.31),
       109,
     );
-    patch(belt, leather(0x332c23), pelvis, -PI, PI, 0.078, 0.111, 0.0052, near ? 32 : 12);
-    if (near) {
+    const band = p.look.extra && p.look.extra !== 'badge' && p.look.extra !== 'bow';
+    if (!band)
+      patch(belt, leather(0x332c23), pelvis, -PI, PI, 0.078, 0.111, 0.0052, near ? 32 : 12);
+    if (near && !band) {
       for (let i = 0; i < 8; i++) {
         const a = ((0.5 + i) * tau) / 8;
         patch(
@@ -481,6 +475,13 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
           q[0] *= 0.911;
           q[2] *= 0.913;
         }
+        if (p.look.extra) {
+          const slim = p.look.extra === 'bow' || p.look.extra === 'specs';
+          const extra =
+            (slim ? -0.127 : p.look.extra === 'bandage' ? 0.117 : 0.042) * ease((-y - 0.063) * 7);
+          q[0] *= 1 + extra;
+          q[2] *= 1 + extra;
+        }
         if (z === 'puffer') {
           q[0] += 0.013 * s * ease((y + 0.38) * 7);
           q[2] *= 1.12;
@@ -504,6 +505,9 @@ export function trousers(p: Person, b: Frame, near: boolean): Segment[] {
     if (near && z !== 'floatie') {
       for (const h of [-0.614, -0.595])
         seam(f, canvas(tint(pants, 1.23)), (u) => leg(u * tau, h, 0.0037), 24, 0.00137);
+      if (p.look.extra === 'phones')
+        for (const a of [1.439, 1.655])
+          patch(f, canvas(0x3f3541), leg, s * a, s * (a + 0.127), -0.606, -0.022, 0.005, 2, 48);
       if (work) patch(f, canvas(0xaaa796), leg, -PI, PI, -0.558, -0.522, 0.0041, 29, 6);
       if (!formal && !gown) {
         patch(f, canvas(tint(pants, 0.79)), leg, -0.74, 0.74, -0.404, -0.283, 0.004, 9, 12);

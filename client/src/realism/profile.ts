@@ -121,7 +121,17 @@ export function casting(look: ChibiLook): Person {
   const hair = look.style === 'hood' ? 0x342f29 : mixPaint(tint(look.hair, 0.72), 0x382c25, 0.36);
   const iris = mixPaint(look.eye ?? 0xebcb99, 0xe5dbbd, 0.31);
   const shirt = mixPaint(tint(look.shirt, 0.72), 0x413d39, 0.26);
-  const pants = mixPaint(look.pants, 0x363836, 0.62);
+  const pants =
+    z === 'walker' && look.extra
+      ? {
+          teddy: 0x435164,
+          bandage: 0x856b65,
+          bow: 0x433631,
+          badge: 0x354249,
+          phones: 0x615d57,
+          specs: 0x33343a,
+        }[look.extra]
+      : mixPaint(look.pants, 0x363836, 0.62);
   const large = z === 'brute' || z === 'charger' || z === 'bell';
   const heavy = z === 'puffer' || z === 'snacker' || z === 'snorer';
   const light = z === 'weeper' || z === 'drooler' || z === 'nurse' || z === 'toothfairy';

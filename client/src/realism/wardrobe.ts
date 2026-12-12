@@ -46,6 +46,7 @@ import {
 } from './garments';
 import { distinctive, infectedVest, infectionMap } from './infection';
 import { fitted, facing, drape, outerwear } from './workwear';
+import { streetWear, streetDye, streetShape, civilians } from './civilians';
 import { sleeves } from './hands';
 import { Skull } from './portrait';
 import { groom } from './groom';
@@ -186,6 +187,7 @@ function collar(f: Forge, p: Person, b: Frame, at: Ellipse, near: boolean) {
 function vest(p: Person, b: Frame, near: boolean): Segment {
   const f = new Forge();
   const cut = fitted(p);
+  const street = streetWear(p);
   const z = p.look.zombie;
   const heavy = z === 'puffer' || z === 'snacker' || z === 'snorer';
   const bulky = z === 'brute' || z === 'charger';
@@ -201,7 +203,7 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
   const open = !p.infected || z === 'charger';
   const c = fabricColour(p);
   const n = near ? (z === 'brute' || z === 'puffer' ? 63 : 42) : 28;
-  const space = cut?.ease ?? 0;
+  const space = cut?.ease ?? street?.space ?? 0;
   const waist = 0.131 * b.bulk + space,
     chest = 0.145 * p.muscle + (heavy ? 0.04 : space * 0.74);
   const rows: Section[] = [
@@ -263,7 +265,7 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       : 0;
     let colour = fabric(
       p,
-      cut ? facing(p, cut, a, y) : c,
+      cut ? facing(p, cut, a, y) : street ? streetDye(p, a, y) : c,
       a,
       y,
       w,
@@ -305,6 +307,7 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
       const abs = gauss((y - 0.191) / 0.109);
       q[2] -= fr * (0.008 * sin(102 * y) * abs + 0.009 * chestLine) * gauss(a / 0.78);
     }
+    if (street) return streetShape(q, p.look.extra!, street, a, y);
     if (cut) {
       const tuck = ease((y - cut.length) / 0.054);
       const belly = gauss((y - 0.196) / 0.14);
@@ -330,6 +333,8 @@ function vest(p: Person, b: Frame, near: boolean): Segment {
     collar(f, p, b, at, near);
     outerwear(f, p, cut, at, near);
     harness(f, p, b, at, near);
+  } else if (street) {
+    civilians(f, p, street, at, near);
   } else if (!naked) {
     collar(f, p, b, at, near);
     const dark = tint(c, 0.68),

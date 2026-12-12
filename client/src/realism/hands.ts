@@ -32,6 +32,7 @@ import {
   fold,
 } from './garments';
 import { type Person } from './profile';
+import { streetWear, streetSleeve } from './civilians';
 import { fitted, shortSleeve, sleeveDye } from './workwear';
 import { B, SHOULDER, type Frame, type Segment, hinge } from './skeleton';
 
@@ -317,11 +318,8 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
   const z = p.look.zombie;
   const bare =
     z === 'brute' || z === 'floatie' || z === 'drooler' || z === 'weeper' || z === 'toothfairy';
-  const short =
-    z === 'hardhat' ||
-    z === 'tinpot' ||
-    (z === 'walker' && p.look.extra !== 'bandage') ||
-    shortSleeve(p);
+  const short = z === 'hardhat' || z === 'tinpot' || shortSleeve(p);
+  const street = streetWear(p);
   const cut = fitted(p);
   const shirt = z === 'hardhat' ? 0x555551 : sleeveDye(p);
   for (const s of [-1, 1]) {
@@ -335,8 +333,9 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
     const build = arm.size,
       skin: Paint = [p.skin, p.infected ? M.infected : M.skin];
     const wrist = 0.0284 * arm.hand;
-    const seamAt =
-      bare || charger
+    const seamAt = street
+      ? street.cuff + 0.013 * street.pull * s
+      : bare || charger
         ? 0.087
         : short
           ? cut
@@ -392,7 +391,7 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         0.13 * inner +
         0.16 * inner * exp(-(((y + 0.072) / 0.093) ** 2)) +
         0.1 * pinch * max(0, cos(a));
-      return fabric(p, shirt, a, y, w, cast, material);
+      return fabric(p, street ? streetSleeve(p, s, a, y) : shirt, a, y, w, cast, material);
     };
     const crease = (a: number, y: number) => {
       const foldAt = exp(-(((y + d) / 0.047) ** 2));
@@ -440,13 +439,15 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         const radius =
           (dress ? 0.006 : 0.0078) +
           0.0022 * sin(4 * a + y * 12) +
-          (cut ? (0.003 + cut.ease * 0.34 + 0.0067 * elbow) * cuff : 0);
+          (cut || street
+            ? (0.003 + (cut?.ease ?? street!.space) * 0.34 + 0.0067 * elbow) * cuff
+            : 0);
         const fill = 1 - ease((y - 0.032) / 0.025);
         q[0] += sin(a) * radius * fill;
         q[2] -= cos(a) * radius * fill;
         // Wrap the sleeve head over the acromion. The inboard edge
         // disappears under the yoke, the outside falls down the arm.
-        q[0] -= s * cap * (cut ? 0.036 : 0.024) * Math.min(1.36, build);
+        q[0] -= s * cap * (cut || street ? 0.036 : 0.024) * Math.min(1.36, build);
         q[1] -=
           (0.014 + 0.009 * s * sin(a) * (1 - ease((y - 0.023) / 0.036))) * cap +
           0.009 * elbow * max(0, -cos(a));
@@ -472,9 +473,10 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         94,
         clothSize,
       );
+      const hemDye = street ? streetSleeve(p, s, 0, hem) : shirt;
       patch(
         f,
-        (u, v) => canvas(tint(shirt, 0.81 + 0.19 * cos(v * 12.4))),
+        (u, v) => canvas(tint(hemDye, 0.81 + 0.19 * cos(v * 12.4))),
         top,
         -PI,
         PI,
@@ -486,7 +488,11 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
       );
       if (near) {
         for (const v of [0.004, 0.023])
-          seam(f, canvas(tint(shirt, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
+          seam(f, canvas(tint(hemDye, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
+        if (street && p.look.extra === 'phones') {
+          for (const y of [hem + 0.029, hem + 0.043])
+            patch(f, canvas(0x4a3647), top, -PI, PI, y, y + 0.009, 0.003, 24, 2);
+        }
         if ((cut && ['courier', 'rescue', 'slicker'].includes(cut.key)) || z === 'hardhat') {
           patch(f, canvas(tint(shirt, 0.65)), top, s * 0.64, s * 2.38, -0.074, -0.026, 0.004, 9, 4);
           patch(

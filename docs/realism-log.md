@@ -800,3 +800,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The first sweep through the actual skinned soles found 178 stationary intersections as deep as 127 mm. Snap the resting boot to one tread, blend during recovery. check:footing now covers all 127 authored flights including the Testing Room. The 1,078 stationary samples end within 2–12 mm of the surface and 350 forward ladder samples pass the wrist offset check. Fast traversal, facing across the steps and ledge transitions remain approximate.
 - Typecheck, stride, rig, horde, chapter 1 order passed. Inspected stairs1–3 and stairs3C using real keyboard movement through both landings with opposite mixed client roles. Their rendered appearances stay independent. The client-side footing doesn't change any inputs, collision or networking. The last PVS bake is still due after the architecture passes.
 
+
+## 17:15 UTC · Common infected costumes across detail levels
+
+- Examined identical field of view in tailor15–18. The six accessories survived the first overhaul, but every person in the street still had the same silhouette and stains. Added different patterns for a frayed overshirt, torn patient's top, service apron, port uniform, varsity jacket and open cardigan. Fit their colours, wrap, sleeves and seams to the shoulders and hips at both detail levels, and vary trouser cut, dirt and shoes.
+- Fixed a zero-area fold in a torn panel caught by check:models, reduced the wide neck bands in tailor16, fixed a reversed back print and brought the apron closer. Some small seams intersect during extreme bends. Rechecked the 774 models, typecheck and horde, which still uses one draw per look. Next address repeated upper-body motion.
+

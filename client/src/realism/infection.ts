@@ -12,14 +12,9 @@ import {
   samplePath,
   spow,
   add,
-  sub,
   mad,
   mix,
-  unit,
-  cross,
-  mul,
   type V,
-  type Point,
   type Paint,
 } from './forge';
 import { B, type Segment, type Frame } from './skeleton';
@@ -34,7 +29,6 @@ import {
   rubber,
   gunmetal,
   brass,
-  zipper,
   patch,
   tailor,
   pouch,
@@ -242,70 +236,22 @@ export function infectedVest(f: Forge, p: Person, near: boolean, at: Ellipse) {
     if (z === 'raincoat')
       patch(f, canvas(0xbcb895), at, -PI, PI, 0.206, 0.238, 0.008, near ? 47 : 13, 4);
   }
-  if (z === 'walker') {
-    switch (p.look.extra) {
-      case 'badge': {
-        const pos = at(-0.534, 0.284, 0.016);
-        for (const s of sides)
-          seam(
-            f,
-            canvas(0x416779),
-            (t) => at(s * 0.808 * (1 - t) - t * 0.48, 0.432 - t * 0.119, 0.006),
-            stripes,
-            0.004,
-          );
-        f.block([0xc9c4af, M.plastic], pos, [0.061, 0.084, 0.006], 0.002);
-        if (near) {
-          f.block([0x27434a, M.paper], add(pos, [0, 0.032, -0.004]), [0.059, 0.012, 0.002]);
-          f.block([0x766952, M.paper], add(pos, [0.012, 0.006, -0.004]), [0.024, 0.027, 0.002]);
-          letter(f, canvas(0x363b3f), 'S-71', add(pos, [0, -0.024, -0.005]), headOn, up, 0.012);
-          for (const s of sides)
-            pouch(f, 0x737679, at, 0.321 * s, 0.94 * s, 0.112, 0.187, 0.018, true);
-        }
-        break;
-      }
-      case 'teddy':
-      case 'phones': {
-        for (const s of sides) {
-          patch(
-            f,
-            canvas(p.look.extra === 'teddy' ? 0x3c4956 : 0x442e3a),
-            at,
-            s * 0.57,
-            s * 0.841,
-            0.076,
-            0.438,
-            0.01,
-            near ? 7 : 3,
-            near ? 32 : 7,
-          );
-          if (near) f.oval(brass, at(0.7 * s, 0.314, 0.013), [0.006, 0.006, 0.005], 7, 4);
-        }
-        break;
-      }
-      case 'bandage': {
-        for (let i = 0; i < 4; i++) {
-          const y = 0.206 + i * 0.037;
-          patch(
-            f,
-            weave(i % 2 ? 0x998d78 : 0xbeb19b),
-            at,
-            -PI,
-            PI,
-            y,
-            y + 0.038,
-            0.011 + i * 0.00087,
-            near ? 37 : 12,
-            near ? 5 : 2,
-          );
-        }
-        if (near)
-          for (let i = 0; i < 5; i++)
-            seam(f, bruise, (u) => at(0.097 * i + 0.116 * u, 0.335 - u * 0.128, 0.018), 13, 0.004);
-        break;
-      }
-      default:
-        if (near) pouch(f, 0x5c5449, at, 0.274, 1.04, 0.224, 0.321, 0.013, true);
+  if (z === 'walker' && p.look.extra === 'badge') {
+    const pos = at(-0.534, 0.284, 0.022);
+    for (const s of sides)
+      seam(
+        f,
+        canvas(0x416779),
+        (t) => at(s * 0.808 * (1 - t) - t * 0.48, 0.432 - t * 0.119, 0.006),
+        stripes,
+        0.004,
+      );
+    f.block([0xc9c4af, M.plastic], pos, [0.061, 0.084, 0.006], 0.002);
+    if (near) {
+      f.block([0x27434a, M.paper], add(pos, [0, 0.032, -0.004]), [0.059, 0.012, 0.002]);
+      f.block([0x766952, M.paper], add(pos, [0.012, 0.006, -0.004]), [0.024, 0.027, 0.002]);
+      letter(f, canvas(0x363b3f), 'S-71', add(pos, [0, -0.024, -0.005]), headOn, up, 0.012);
+      for (const s of sides) pouch(f, 0x737679, at, 0.321 * s, 0.94 * s, 0.112, 0.187, 0.018, true);
     }
   }
 }
