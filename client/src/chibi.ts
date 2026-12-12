@@ -1225,6 +1225,14 @@ export class Chibi implements HordeItem {
           }
           break;
         case 'down':
+          if (this.motion?.braced) {
+            T.aL = 1.51;
+            T.aR = 1.47;
+            T.twist = -0.13;
+            T.headX = this.aimPitch * 0.84 - 0.076 + sin(ph * 3.32) * 0.051;
+            T.headZ = 0.086;
+            break;
+          }
           T.rootX = -Math.PI / 2;
           T.rootY = 0.22;
           T.aL = 2.6 + sin(ph * 3) * 0.2;
@@ -1409,7 +1417,7 @@ export class Chibi implements HordeItem {
     this.seatW += ((pose === 'ride' || (!z && aux === 2) ? 1 : 0) - this.seatW) * k;
     if (this.seatW < 0.001) this.seatW = 0;
     if (this.motion) {
-      const flat = lying || pose === 'down';
+      const flat = lying || (pose === 'down' && !this.motion.braced);
       this.motion.advance(pose, ph, dt, this.aimPitch, !z && aux === 1, this.seatW, flat);
       const tipping = flat || Math.abs(p.rootX) > 0.92 || pose === 'leap';
       setRot(this.root, tipping ? p.rootX : p.rootX * 0.37, this.rootYaw, p.rootZ * 0.24);

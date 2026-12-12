@@ -10,6 +10,9 @@ export interface CdpPage {
   init(source: string): Promise<void>;
   goto(url: string): Promise<void>;
   eval<T = unknown>(expr: string): Promise<T>;
+  /** Chromium input events, including trusted user activation for WebAudio. */
+  click(selector: string): Promise<void>;
+  key(code: string, pressed: boolean): Promise<void>;
   screenshot(): Promise<Buffer>;
   close(): Promise<void>;
 }
@@ -235,6 +238,62 @@ export async function launchChromium(
           (res.exceptionDetails.exception?.description ?? res.exceptionDetails.text).slice(0, 2000),
         );
       return res.result?.value as T;
+    },
+    async click(selector) {
+      const { x, y } = await page.eval<{ x: number; y: number }>(`(()=>{
+          const button=document.querySelector(${JSON.stringify(selector)});
+          if(!button||button.disabled)throw Error('Button unavailable '+${JSON.stringify(selector)});
+          button.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+          const r=button.getBoundingClientRect(), x=r.x+r.width*.5,y=r.y+r.height*.5;
+          if(!button.contains(document.elementFromPoint(x,y)))throw Error('Cannot click '+button.id+' at '+[x,y].join(','));
+          return {x,y};
+      })()`);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+      await send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x,
+        y,
+        button: 'left',
+        buttons: 1,
+        clickCount: 1,
+      });
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x,
+        y,
+        button: 'left',
+        buttons: 0,
+        clickCount: 1,
+      });
+    },
+    async key(code, pressed) {
+      const key = code.startsWith('Key')
+        ? code.substring(3).toLowerCase()
+        : code.startsWith('Digit')
+          ? code.substring(5)
+          : code === 'Space'
+            ? ' '
+            : code.startsWith('Shift')
+              ? 'Shift'
+              : code;
+      const windowsVirtualKeyCode =
+        key.length === 1
+          ? key.toUpperCase().charCodeAt(0)
+          : key === 'Escape'
+            ? 27
+            : key === 'Enter'
+              ? 13
+              : key === 'Tab'
+                ? 9
+                : key === 'Shift'
+                  ? 16
+                  : 0;
+      await send('Input.dispatchKeyEvent', {
+        type: pressed ? 'keyDown' : 'keyUp',
+        code,
+        key,
+        windowsVirtualKeyCode,
+      });
     },
     async screenshot(): Promise<Buffer> {
       const res = await send<{ data: string }>('Page.captureScreenshot', { format: 'png' });

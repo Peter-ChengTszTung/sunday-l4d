@@ -238,10 +238,25 @@ for (const { w, support } of layouts) {
     rig.gear = gear;
     rig.vertical = vertical;
     rig.thrown = !!w.thrown;
-    for (let k = 0; k < 44; k++) {
+    const supported = w.slot === 'sidearm';
+    for (let k = 0; k < (supported ? 154 : 44); k++) {
+      rig.braced = supported && k >= 44 && k < 112;
+      c.aimPitch = rig.braced ? 0.17 * Math.sin(k / 31) : 0;
+      pivot.setLocalEulerAngles((c.aimPitch * 180) / Math.PI, 0, 0);
       const dt = 1 / 60;
       rig.update(false, 0, 0, 0, dt);
-      c.animate('aim', k * dt, dt);
+      c.animate(rig.braced ? 'down' : 'aim', k * dt, dt);
+      if (supported && k === 99) {
+        const skull = rig.joints[B.head].getLocalPosition();
+        const hips = rig.joints[B.pelvis].getLocalPosition();
+        assert(
+          hips.y < 0.17 && skull.y > 0.37 && skull.y < 0.72,
+          'incapacitation pose ' + skull.toString(),
+        );
+        for (const j of [B.bootL, B.bootR]) assert(rig.joints[j].getLocalPosition().y > 0.045);
+      }
+      if (supported && k === 153)
+        assert(rig.joints[B.pelvis].getLocalPosition().y > 0.66, 'return to standing');
       if (k > 28) {
         for (const s of [1, -1]) {
           if (s < 0 && vertical) continue;

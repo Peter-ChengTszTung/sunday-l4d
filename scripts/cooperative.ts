@@ -1,0 +1,210 @@
+// Two clean Chromium profiles and two actual WebSocket connections to
+// one local private room. The driver observes the real event handlers.
+// It can hold a displayed frame for capture without pausing the server.
+import assert from 'node:assert/strict';
+import type { CdpPage } from './cdp';
+import { WEAPONS } from '../shared/constants';
+
+type Capture = (id: string, pose: unknown, page: CdpPage) => Promise<void>;
+export class Player {
+  constructor(
+    readonly page: CdpPage,
+    readonly label: string,
+    private capture: Capture,
+  ) {}
+  call<T = unknown>(code: string) {
+    return this.page.eval<T>(`(async()=>{
+      const g=window.__game, m=g?.me, t=window.__test,q=window.pair;
+      const peer=()=>[...g.mates.values()][0];
+      const wait=ms=>new Promise(ok=>setTimeout(ok,ms));
+      const frames=async n=>{while(n-->0)await new Promise(ok=>g.app.once('frameend',()=>ok()));};
+      ${code}
+    })()`);
+  }
+  until(cond: string, task: string, timeout = 12000) {
+    return this.page.eval(`(async()=>{
+      const end=performance.now()+${timeout};
+      while(performance.now()<end){
+        if(window.errors?.length)throw Error(errors.join(' ').slice(-500));
+        const g=window.__game,m=g?.me,t=window.__test,q=window.pair,peer=()=>[...g.mates.values()][0];
+        if(${cond})return;
+        await new Promise(ok=>setTimeout(ok,35));
+      }
+      const g=window.__game;
+      throw Error('${this.label} timeout waiting for '+${JSON.stringify(task)}+' '+JSON.stringify({
+        state:g?.state(),msg:document.getElementById('lobbymsg')?.textContent,
+        self:g?.me.id,others:g?.mates.size,infected:g?.zeds.size,fx:g?.fx.stats(),events:window.pair?.events.slice(-6)
+      }));
+    })()`);
+  }
+  async start(base: string, query: string, code = '') {
+    const room = code ? '#' + code : '';
+    await this.page.goto(`${base}/?debug&name=${this.label}&${query}${room}`);
+    await this.until('g&&window.engine', 'menu', 45000);
+    await this.page.click(room ? '#joininvite' : '#testroom');
+    await this.until('g?.state().inGame&&t&&m.id&&location.hash', 'join', 45000);
+    await this.call(`
+      const stats=document.querySelector('[name=gfxstats]');
+      if(stats?.checked)stats.click();
+      document.getElementById('testpanel')?.style.setProperty('display','none','important');
+      const old=g.net.onMessage;
+      const obs=window.pair={events:[],snaps:0,watch:'',remaining:0,frozen:false,peak:0};
+      g.net.onMessage=msg=>{
+        if(msg.t==='s'){
+          obs.snaps++;
+          for(const ev of msg.ev){
+            obs.events.push(ev);
+            if(obs.watch===ev[0]){
+              obs.watch='';
+              obs.remaining=1;
+            }
+          }
+        }
+        old(msg);
+      };
+      const step=engine.update.bind(engine);
+      engine.update=dt=>{
+        if(obs.frozen)return;
+        step(dt);
+        obs.peak=Math.max(obs.peak,peer()?.kick||0);
+        if(obs.remaining>0&&--obs.remaining===0)obs.frozen=true;
+      };
+      await frames(6);
+    `);
+    return this.call<string>('return location.hash.slice(1)');
+  }
+  async shot(key: string) {
+    const data = await this.call(`
+      const a=peer();
+      const context=g.app.stats.audio;
+      return {
+        code:location.hash,player:m.id,hp:m.hp,st:m.st,eye:[m.x,m.y,m.z,m.yaw,m.pitch],
+        weapon:m.weapon,ammo:m.mag[m.weapon],rig:g.pose(),fps:g.app.stats.frame.fps,
+        partner:a&&{id:a.id,name:a.name,x:a.x,y:a.y,z:a.z,ry:a.ry,weapon:a.gunW,anim:a.anim,st:a.st,hp:a.hp,aim:a.aim,
+           act:a.act,shove:a.shove,kick:a.kick,visible:a.chibi.group.enabled,held:a.gun?.enabled,care:a.care?.active,rev:a.rev,light:!!a.carried?.light?.enabled,
+           peak:q.peak,steps:a.pace.count,phase:a.chibi.phase,torso:a.chibi.motion?.joints[0].getLocalPosition().toString()},
+        crowd:[...g.zeds.values()].slice(0,6).map(z=>[z.x,z.y,z.z,z.st,z.ry,z.chibi.punch,z.impulse?.force,z.chibi.phase]),
+        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,effects:g.fx.stats(),horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
+      }`);
+    await this.capture(key + '-' + this.label.toLowerCase(), data, this.page);
+  }
+  async arm(event: string) {
+    await this.call(`q.watch=${JSON.stringify(event)};q.events.length=0;q.peak=0;`);
+  }
+  async waitHeld() {
+    await this.until('q.frozen', 'shared event');
+  }
+  async release() {
+    await this.call('q.frozen=false;');
+  }
+  async key(code: string) {
+    await this.page.key(code, true);
+    await this.page.key(code, false);
+  }
+}
+export async function cooperative(
+  pages: [CdpPage, CdpPage],
+  url: string,
+  query: string,
+  capture: Capture,
+) {
+  const a = new Player(pages[0], 'Mara', capture);
+  const b = new Player(pages[1], 'Ren', capture);
+  const team = [a, b];
+  const both = <T>(f: (p: Player) => Promise<T>) => Promise.all(team.map(f));
+  const shot = (id: string) => both((p) => p.shot(id));
+  const code = await a.start(url, query);
+  assert.match(code, /^[A-Z0-9]+$/);
+  const guest = await b.start(url, query, code);
+  assert.equal(guest, code);
+  await both((p) => p.until('g.mates.size===1&&peer()?.chibi.group.enabled', 'other survivor'));
+  const ids = await both((p) => p.call<number>('return m.id'));
+  assert.notEqual(ids[0], ids[1]);
+  console.log('Two players connected', ids);
+  await a.call("await t.clear('all');await t.freeze(true)");
+  await both(async (p) => {
+    const isA = p === a;
+    await p.call(`await t.god(true);await t.tp('${isA ? '29,29' : '31.5,29.85'}');
+     await frames(18);Object.assign(m,{yaw:${isA ? 0 : 0.885},pitch:${isA ? -0.141 : -0.126}});
+     g.give(${isA ? 0 : WEAPONS.findIndex((w) => w.id === 'rifle')});`);
+  });
+  await a.call("await t.spawn('walker','29,24.7',{frozen:true})");
+  await both((p) => p.until('g.zeds.size===1&&q.snaps>3', 'fixed target'));
+  await both((p) => p.call('await frames(27)'));
+  await shot('ready');
+  const shared = async (ev: string, action: () => Promise<unknown>, key: string) => {
+    await both((p) => p.arm(ev));
+    await action();
+    await both((p) => p.waitHeld());
+    const [ea, eb] = await both((p) =>
+      p.call<unknown[]>('return q.events.find(e=>e[0]===' + JSON.stringify(ev) + ')'),
+    );
+    assert.deepEqual(ea, eb);
+    if (ev === 'shot')
+      assert(await b.call('return peer()?.carried?.light?.enabled'), 'missing partner pulse');
+    await shot(key);
+    await both((p) => p.release());
+    console.log(key, ea);
+    return ea;
+  };
+  const hit = await shared('shot', () => a.call('g.fire()'), 'contact');
+  assert(Array.isArray(hit[6]) && hit[6].length === 1, 'missing accepted contact');
+  await both((p) =>
+    p.until(
+      'g.zeds.size===1&&g.fx.stats().injuries===1&&g.fx.stats().discharges===1',
+      'visible responses',
+    ),
+  );
+  assert(await b.call('return q.peak>0'), 'missing kick on teammate');
+  await a.until('m.fireCd<0', 'ready');
+  const fatal = await shared('zdie', () => a.call('m.pitch=-.147;g.fire()'), 'lethal');
+  assert.equal(fatal[6], ids[0]);
+  await both((p) => p.until('g.zeds.size===0&&g.fx.stats().injuries>=2', 'removal and response'));
+  await both((p) => p.call('await frames(8)'));
+  await shot('fall');
+  await both((p) => p.call('await frames(60)'));
+  await shot('rest');
+  await shared('shove', () => b.call('g.shove()'), 'shove');
+  assert(await a.call('return peer().shove>0'), 'teammate shove not displayed');
+  await both((p) => p.call('await frames(15)'));
+  await a.key('KeyR');
+  await b.until('peer().act>0', 'reload');
+  await b.until('peer().actT>.387', 'reload movement');
+  await shot('reload');
+  await a.until('m.reloadT<=0', 'reload finished');
+  await a.call(`await t.clear('zombies');await t.god(false);await t.hp(1);
+   await t.freeze(false);await t.spawn('walker','29.05,28.09',{awake:true,target:m.id});`);
+  await a.until('m.st===1', 'incapacitation');
+  await a.call("await t.freeze(true);await t.clear('zombies');await t.god(true);m.pitch=0;");
+  await b.call('m.pitch=-.332;m.yaw=1.31;');
+  await b.until('peer()?.st===1', 'partner down');
+  await both((p) => p.call('await frames(26)'));
+  await shot('down');
+  await a.until('m.fireCd<0', 'ready on ground');
+  await shared('shot', () => a.call('g.fire()'), 'defence');
+  await b.call("await t.tp('30.46,29.64');await frames(14);m.yaw=1.16;m.pitch=-.49");
+  await a.call('m.yaw=-1.91;m.pitch=.24;');
+  await b.page.key('KeyE', true);
+  try {
+    await a.until('peer()?.act>0', 'revive started');
+    await b.until('peer()?.rev>.319', 'revive progress');
+    await shot('aid');
+    await a.until('m.st===0&&m.hp>1', 'standing up');
+  } finally {
+    await b.page.key('KeyE', false);
+  }
+  await b.until('peer().st===0&&peer().hp>1', 'both standing');
+  await both((p) => p.call('await frames(22)'));
+  await shot('recovery');
+  const id = await a.call<number[]>('return q.events.find(ev=>ev[0]==="revived")');
+  assert.deepEqual(id, ['revived', ids[0], ids[1]]);
+  console.log('Cooperative revive', id);
+  const audio = await both((p) =>
+    p.call<{ running: number; trips: number }>('return g.app.stats.audio'),
+  );
+  for (const mix of audio) {
+    assert.equal(mix.running, 1);
+    assert.equal(mix.trips, 0);
+  }
+  console.log('Pair complete', audio);
+}

@@ -1,6 +1,7 @@
 // What the server tells us about everyone else: teammates (from the roster and player snapshots) and
 // zombies (zombie snapshots, deaths, holds), eased between snapshots and drawn as chibis, with the
 // crowd's voices. main.ts owns the event handling and calls through here.
+import { impulseAt } from './realism/pulse';
 import { Pace } from './realism/carriage';
 import { Collapse } from './realism/collapse';
 import { Care } from './realism/care';
@@ -845,12 +846,16 @@ export class Remotes {
   private pose(m: Figure, px: number, pz: number, dt: number, time: number, mounts: Mounts) {
     // Manning a mounted gun, the hands are on it (drawn by mounts.ts), not on a gun of their own.
     // Patching up or reviving, they are in use: the gun is put away. Reloading, it is tipped over to work the magazine.
-    const act = m.st === PSTATE.ALIVE ? m.act : ACT.NONE;
+    const covering = m.st === PSTATE.DOWN && WEAPONS[m.gunW]?.slot === 'sidearm';
+    const act = m.st === PSTATE.ALIVE || (covering && m.act === ACT.RELOAD) ? m.act : ACT.NONE;
     m.actT += dt;
     m.swing -= dt;
     m.toss -= dt;
     m.shove -= dt;
-    m.kick = Math.max(0, m.kick - dt * 10);
+    m.kick = Math.max(0, m.kick - (m.kick === 1 ? Math.min(dt, 0.032) : dt) * 6.65);
+    const impulse = impulseAt(m.kick);
+    const progress = act === ACT.RELOAD ? Math.min(1, this.actProgress(m)) : 0;
+    const reload = Math.sin(Math.PI * progress);
     const wd = WEAPONS[m.gunW],
       alive = m.st === PSTATE.ALIVE;
     // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
@@ -892,7 +897,8 @@ export class Remotes {
                               : 'aim';
     // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
     const up =
-      m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
+      m.mount < 0 &&
+      (covering || pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
     m.tilt +=
       ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
       Math.min(1, dt * 14);
@@ -901,10 +907,10 @@ export class Remotes {
     let pivotX = m.tilt * RAD,
       pivotY = 0,
       gunX = wd?.melee ? CARRIED : wd?.thrown ? 80 : 0,
-      gunZ = act === ACT.RELOAD && !wd?.melee && !wd?.thrown ? 40 : 0,
+      gunZ = !wd?.melee && !wd?.thrown ? -34 * reload : 0,
       gunPush = 0,
       hidden = false;
-    if (act === ACT.RELOAD && !wd?.melee && !wd?.thrown) gunX = -30;
+    if (reload && !wd?.melee && !wd?.thrown) gunX = -16 * reload;
     m.chibi.swingYaw = null;
     const sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
     if (sw) {
@@ -925,16 +931,18 @@ export class Remotes {
     } else if (pose === 'shove') {
       gunPush = Math.sin(Math.min(1, 1 - m.shove / MATE_SHOVE) * Math.PI) * 0.16;
     }
-    if (!wd?.melee && !wd?.thrown) gunX += m.kick * 9;
+    if (!wd?.melee && !wd?.thrown) gunX += impulse * (m.carried?.support ? 6 : 9);
     m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
     if (m.gun) {
-      m.gun.enabled = alive && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
-      m.gun.setLocalEulerAngles(gunX, 0, gunZ);
-      m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
+      m.gun.enabled =
+        (alive || covering) && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
+      m.gun.setLocalEulerAngles(gunX, reload * 24, gunZ);
+      m.gun.setLocalPosition(0, -0.019 * reload, GUN_Z - gunPush + impulse * 0.046 + reload * 0.04);
     }
-    if (m.carried) articulate(m.carried, dt, act === ACT.RELOAD ? this.actProgress(m) : 0);
+    if (m.carried) articulate(m.carried, dt, progress);
     m.chibi.aimPitch = m.tilt;
     const legs = m.chibi.motion!;
+    legs.braced = covering;
     legs.handles = m.mount >= 0 ? mounts.handles(m.mount) : undefined;
     if (legs.handles) legs.stationToBody.copy(m.chibi.root.getWorldTransform()).invert();
     legs.mount = m.gunPivot;
@@ -943,7 +951,7 @@ export class Remotes {
     legs.vertical = !!(wd?.melee || wd?.thrown);
     legs.thrown = !!wd?.thrown;
     legs.shove = m.shove / MATE_SHOVE;
-    legs.reload = act === ACT.RELOAD ? this.actProgress(m) : 0;
+    legs.reload = progress;
     const aid = pose === 'heal' ? MEDS[m.actW]?.id : pose === 'revive' ? 'revive' : null;
     if (aid && !m.care) m.care = new Care(m.chibi.root);
     m.care?.channel(aid, this.actProgress(m), legs.weight * 0.319);

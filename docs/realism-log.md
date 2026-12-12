@@ -596,3 +596,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected a real walker hit and real Puffer detonation in `hurt1` and `hurtLow`. The poison looked like printed leaves. Replaced the repeated stamps with a continuous liquid field. Its colour and normals drive both foreground residue and world refraction, with settling runoff. Checked `hurt2`, `hurtLow2` and `hurt3`. Both full post and `?post=0&dim=1` show the status in the same four-second window. Reduced motion limits the pulse and runoff.
 - Typecheck and effects tests passed. Generated coverage was 64.23% with the centre clear. Occlusion is an artistic approximation to the previous wash, with the same gameplay duration.
 
+
+## 13:36 UTC · Phase 6 · two-client combat and rescue
+
+- Extended the local Chromium tool with browser input and isolated peer captures. `npm run review:realism -- pair3 --pair` uses two clean profiles, real button clicks, two WebSockets, frozen targets and a live attacker. It holds selected displayed frames for inspection. The server stays live. This is a functional check, not a concurrency benchmark.
+- `pair0` showed world light without the teammate's burst. Fixed the short-lived effect on visible carried and mounted equipment and shared the recoil and recovery curves. `pair1` caught the downed avatar face down with invisible equipment while its own movement and shots were intact. Added a supported seated posture with foot and hand targets, reduced the severe camera roll, and kept equipment and actions present.
+- `pair2` and `pair3` passed, including the matching accepted contact, removal, shove, reload, incapacitation, cover from the ground, partner revive, return to 30 HP and live audio with zero guard trips. Inspected both views including a close view of the helper. Hands follow the aid gesture but stop short when the target is at the edge of interaction range. Further pose, face and HUD work is due in phases 8 and 9. Typecheck, horde and expanded rig tests passed (48,387 rig frames).
+- Priorities reassessed. Broad effects, camera and peer goals have live coverage. The sound inventory already has substantial event coverage and a NaN watchdog. Keep the event contracts, replace the flat tones and beds, and measure the output at the listener before moving to the interface.
+

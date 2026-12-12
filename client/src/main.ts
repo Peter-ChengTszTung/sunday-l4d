@@ -353,6 +353,7 @@ const me = {
 /** Eye-height offset that eases a sudden floor change (a step onto a ledge) out of the camera; 0 on smooth stairs. */
 let camDip = 0;
 let crouchPose = 0;
+let floorRoll = 0;
 /** Put yourself at (x, z) on the floor at height y, feet down (spawn, teleport, checkpoint). */
 function placeMe(x: number, y: number, z: number): void {
   me.x = x;
@@ -364,7 +365,7 @@ function placeMe(x: number, y: number, z: number): void {
   me.onGround = true;
   me.crouched = false;
   crouchPose = 0;
-  camDip = 0;
+  camDip = floorRoll = 0;
   carriage.reset();
 }
 const _mv = { x: 0, y: 0, z: 0 };
@@ -2179,7 +2180,7 @@ function onEvent(ev: GameEvent): void {
       const mt = m.mount >= 0 ? L.def.mounts[m.mount] : undefined;
       if (mt && w && m.st === PSTATE.ALIVE) {
         mounts.fire(m.mount, _muz);
-      } else if (m.gun && WEAPONS[m.gunW] && m.st === PSTATE.ALIVE) {
+      } else if (m.gun?.enabled && WEAPONS[m.gunW] && m.st !== PSTATE.DEAD) {
         // From the muzzle of the gun the chibi is holding (as posed last frame).
         const [gx, gy, gz] = gunMuzzle(WEAPONS[m.gunW].id);
         m.gun.getWorldTransform().transformPoint(_v3.set(gx, gy, gz), _v3);
@@ -4079,10 +4080,12 @@ function updateCamera(dt: number): void {
     Math.max(0, 1 - me.hp / 41),
     move,
   );
+  // A brief cant, with a usable horizon for players covering a revive.
+  floorRoll += ((down ? 0.095 : flat ? -0.214 : 0) - floorRoll) * (1 - Math.exp(-dt * 12.25));
   quatYXZ(
     pitch + carriage.pitch,
     me.yaw + carriage.pan,
-    down ? 0.35 : flat ? -0.3 : carriage.roll,
+    floorRoll * comfort.motion + carriage.roll,
     cam.rot,
   );
   camera.setPosition(

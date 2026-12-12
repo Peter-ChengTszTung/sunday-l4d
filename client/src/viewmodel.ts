@@ -7,7 +7,7 @@ import * as pc from 'playcanvas';
 import { app, setRot, setGlint, VM } from './gfx';
 import { WEAPONS, type WeaponDef } from '../../shared/constants';
 import { buildGun, pulse, articulate, type Gun } from './realism/gear';
-import { burn, flare } from './realism/pulse';
+import { burn, flare, impulseAt } from './realism/pulse';
 import { installLens } from './realism/lens';
 import { Care, type Track } from './realism/care';
 import { Arm } from './realism/reach';
@@ -254,7 +254,8 @@ export class ViewModel {
     this.shoveT = max(0, this.shoveT - dt * 3.2);
     this.tossT = max(0, this.tossT - dt * 3.4);
     this.swingT = max(0, this.swingT - dt / (SWINGS[id]?.secs ?? 0.4));
-    this.flashT -= dt;
+    // Guarantee the first luminous frame on a slow client.
+    this.flashT -= this.flashT === 0.067 ? min(dt, 0.0167) : dt;
     const k = this.kick,
       pulseTime = 1 - this.flashT / 0.067;
     setGlint(clamp(1 - pulseTime) * comfort.flash);
@@ -291,7 +292,7 @@ export class ViewModel {
     const aimHeight = (gun.sightY + 0.003) * this.scale;
     // A delayed shoulder response separates the brief contact impulse
     // from the slower recovery, with a little overshoot at the end.
-    const impulse = sin((1 - k) * PI * 1.34) * k * 1.71;
+    const impulse = impulseAt(k);
     const lift = (close ? 0.148 : id === 'shotgun' ? 0.153 : 0.092) * impulse;
     const hipDrop = close ? 0.119 : gun.sightY > 0.12 ? 0.164 : 0.146;
     const pitch = close ? 0.028 : 0.041;

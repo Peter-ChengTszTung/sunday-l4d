@@ -42,6 +42,8 @@ void main(){
         +vec3(1.31,1.14,.81)*core;
   gl_FragColor=vec4(c*uPulse.w*(1.-smoothstep(.1,1.,p))*(1.-smoothstep(.69,1.,r)),0.);
 }`;
+// Shared drive and return for first person, partners and mirror doubles.
+export const impulseAt = (k: number) => Math.sin((1 - k) * Math.PI * 1.34) * k * 1.71;
 export function flare(local = false) {
   let mat = styles.get(local);
   if (!mat) {

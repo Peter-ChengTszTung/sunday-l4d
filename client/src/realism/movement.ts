@@ -116,6 +116,9 @@ export class Movement {
   vertical = false;
   thrown = false;
   reload = 0;
+  /** Incapacitated survivors can still cover their rescuer. */
+  braced = false;
+  private sitBack = 0;
   help?: Wrist[];
   shove = 0;
   bell?: { x: number; y: number; z: number; rx: number; rz: number };
@@ -168,6 +171,8 @@ export class Movement {
     while (joints.length < BONES) joints.push(new GraphNode());
   }
   reset() {
+    this.braced = false;
+    this.sitBack = 0;
     this.hitAge = 1;
     this.impulse = this.forceX = this.forceZ = this.high = 0;
     this.weight =
@@ -241,6 +246,9 @@ export class Movement {
     const drive = ease((this.cadence - 0.46) / 3.62) * (1 - this.weight * 0.68);
     this.energy += ((dragging ? 0.1 : drive) - this.energy) * k;
     this.seat = seat;
+    this.sitBack +=
+      ((this.braced ? 1 : 0) - this.sitBack) * (1 - exp(-dt * (this.braced ? 11 : 8.3)));
+    if (this.sitBack < 0.00033) this.sitBack = 0;
     this.prone += ((prone ? 1 : 0) - this.prone) * min(1, dt * 17);
     const effort =
       pose === 'attack' ||
@@ -263,7 +271,7 @@ export class Movement {
       'shove',
       'carry',
     ].includes(pose);
-    this.grip += ((!ill && inHand ? 1 : 0) - this.grip) * min(1, dt * 24);
+    this.grip += ((!ill && (inHand || this.braced) ? 1 : 0) - this.grip) * min(1, dt * 24);
     const stepLength =
       (0.722 + 1.532 * this.energy) * (1 - 0.26 * this.weight) * (1 - 0.17 * abs(this.travelX));
     const z = this.person.look.zombie;
@@ -284,7 +292,7 @@ export class Movement {
     const wink = (t + sin(t * 0.86) * 0.17) % 4.42;
     const shut =
       pose === 'doze' ||
-      pose === 'down' ||
+      (pose === 'down' && !this.braced) ||
       pose === 'rubEyes' ||
       pose === 'stagger' ||
       pose === 'sit';
@@ -345,15 +353,27 @@ export class Movement {
     if (lunge) root -= 0.137;
     if (this.dying) root = HIP_H;
     root = lerp(root, 0.515, seat);
+    const supported = ease(this.sitBack);
+    root = lerp(root, 0.146 + breath * 0.41, supported);
     const leanBack = clamp(0.26 * angle, -0.052, 0.089);
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     if (sit) zhip = 0.073;
+    zhip = lerp(zhip, -0.056, supported);
     hip.set(sway + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
     pelvis.setLocalPosition(hip);
     const yaw = -twist * 0.22 + 0.14 * swing * gait;
-    turn(pelvis, -angle * 0.21, yaw, -sway * 1.4);
+    turn(pelvis, -angle * 0.21 + 0.326 * supported, yaw, -sway * 1.4);
     spine.setLocalPosition(hip);
-    turn(spine, -angle - (this.handles ? 0.22 : 0), twist, roll);
+    turn(
+      spine,
+      lerp(
+        -angle - (this.handles ? 0.22 : 0),
+        0.752 + 0.056 * cos(t * 3.26) - 0.137 * dz,
+        supported,
+      ),
+      twist - 0.058 * supported,
+      roll - 0.102 * supported,
+    );
     spine.setLocalScale(
       1 + (p.bw - 1) * 0.25,
       1 + (p.bh - 1) * 0.32 + breath * 0.63,
@@ -362,7 +382,13 @@ export class Movement {
     const neck = n[B.neck],
       head = n[B.head];
     at(neck, spine, 0, NECK, -THROAT);
-    like(neck, spine, angle * 0.38 + p.headX * 0.31, p.headY * 0.28, p.headZ * 0.28);
+    like(
+      neck,
+      spine,
+      angle * 0.38 + p.headX * 0.31 - 0.428 * supported,
+      p.headY * 0.28,
+      p.headZ * 0.28,
+    );
     at(head, neck, 0, PIVOT - NECK, -0.017 - (ill ? 0.022 : 0.009) * ground);
     const scan = sin(t * 0.83 + 0.67) * sin(t * 0.39) * (0.097 - 0.088 * this.grip);
     const lag = max(0, this.hitAge - 0.029);
@@ -416,7 +442,7 @@ export class Movement {
     }
     if (!ill) {
       spine.getLocalTransform().transformPoint(v.set(0.083, SHOULDER - 0.011, 0), this.pivot);
-      if (pose === 'reload') this.pivot.y -= 0.049;
+      if (pose === 'reload') this.pivot.y -= 0.049 * sin(PI * clamp(this.reload));
       if (pose === 'scope') this.pivot.y += 0.043;
       this.mount?.setLocalPosition(this.pivot);
     }
@@ -480,10 +506,20 @@ export class Movement {
         blend,
       );
     }
+    const supported = ease(this.sitBack);
+    if (supported) {
+      // One heel stretched out and the other knee raised off the floor.
+      end.lerp(
+        end,
+        v.set(s * (right ? 0.196 : 0.238), right ? 0.074 : 0.064, right ? -0.707 : -0.391),
+        supported,
+      );
+      pole.lerp(pole, v.set(s * (right ? 0.81 : 0.39), 1, -0.27), supported);
+    }
     twoLink(thigh, shin, boot, o, end, pole, THIGH, SHIN);
     turn(
       boot,
-      toe + 0.39 * a * prone,
+      toe + 0.39 * a * prone + (right ? 1.22 : 0.138) * supported,
       -s * (0.128 + 0.14 * weight + 0.082 * sin(t * 0.5) * this.effort),
       -0.062 * s * lift,
     );

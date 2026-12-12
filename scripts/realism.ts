@@ -44,7 +44,8 @@ async function enter(path: string, ready: string) {
  }throw Error('Load timeout '+location.href)
  })()`);
 }
-async function capture(id: string, pose: unknown) {
+const host = page;
+async function capture(id: string, pose: unknown, page = host) {
   if (base) assert.deepEqual(pose, base[id]?.pose, 'Changed camera ' + id);
   const perf = frames
     ? await page.eval(`new Promise(done=>{
@@ -103,7 +104,7 @@ async function capture(id: string, pose: unknown) {
   console.log(id, identical === false ? 'CHANGED' : '', perf ?? '');
 }
 try {
-  await page.init(`
+  const inspect = `
  window.errors=[]; window.programs=[];
  const report=(...a)=>{errors.push(a.join(' '))};
  const oldError=console.error;
@@ -121,8 +122,18 @@ try {
  if(location.pathname.startsWith('/tools/')){
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
- `);
-  if (opt('encounter')) {
+ `;
+  await page.init(inspect);
+  if (args.includes('--pair')) {
+    const { cooperative } = await import('./cooperative');
+    const peer = await launchChromium(width, height, !args.includes('--software'));
+    try {
+      await peer.init(inspect);
+      await cooperative([page, peer], url, opt('query'), capture);
+    } finally {
+      await peer.close();
+    }
+  } else if (opt('encounter')) {
     const { encounter } = await import('./encounter');
     await enter('/?debug&testroom', 'window.__test && __game.state().inGame');
     await encounter(page, capture, next, opt('encounter'));
