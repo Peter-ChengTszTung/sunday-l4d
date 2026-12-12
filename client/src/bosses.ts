@@ -11,6 +11,8 @@
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
 import { comfort } from './gfxsettings';
+import { B } from './realism/skeleton';
+import { ease } from './realism/forge';
 import { slab } from './realism/slab';
 import { patient } from './realism/patient';
 import { Drapery } from './realism/drapery';
@@ -235,6 +237,9 @@ const BEAM = lazy(() => {
   return decal(pieces);
 });
 const BALL = lazy(() => toMesh(device, make(sphere(14, 10))));
+const rockPosition = new pc.Vec3(),
+  spin = new pc.Quat(),
+  flying = new pc.Quat();
 const _sbPos = new pc.Vec3(),
   _sbQuat = new pc.Quat(),
   _sbRot = new pc.Mat4(),
@@ -532,6 +537,7 @@ interface Beam {
 }
 interface Flight {
   sheet?: Drapery;
+  release?: { offset: pc.Vec3; start: pc.Quat };
   ent: pc.Entity;
   rock: boolean;
   x0: number;
@@ -1087,7 +1093,8 @@ export class BossView {
     dr.rock.enabled = true;
     dr.heaveT = 0;
     dr.heave = Math.max(0.2, secs);
-    const p = ahead(zd, 0.994, 0);
+    zd.chibi.motion?.hoist?.begin(dr.heave);
+    const p = ahead(zd, 0.832, 0);
     this.d.fx.rubble(p.x, zd.y, p.z, BRUTE.debrisR, true);
   }
 
@@ -1103,13 +1110,23 @@ export class BossView {
     flight: number,
   ): void {
     const dr = this.dress.get(zid);
+    let release: Flight['release'];
     if (dr?.rock) {
+      const zd = this.d.zeds.get(zid);
+      zd?.chibi.motion?.hoist?.release();
+      if (zd?.shown && dr.heaveT > dr.heave * 0.717) {
+        const offset = dr.rock
+          .getPosition()
+          .clone()
+          .sub(rockPosition.set(x0, y0, z0));
+        if (offset.length() < 2.1) release = { offset, start: dr.rock.getRotation().clone() };
+      }
       this.spare.rock.push(dr.rock);
       dr.rock.enabled = false;
       dr.rock = undefined;
     }
     // A real lob's height for its time in the air (g = 9.8), kept under a ceiling's worth indoors.
-    this.fly(
+    const q = this.fly(
       true,
       x0,
       y0,
@@ -1120,6 +1137,7 @@ export class BossView {
       Math.max(0.1, flight),
       Math.min(2.6, (9.8 * flight * flight) / 8),
     );
+    if (q) q.release = release;
   }
 
   /** Debris landed at (x, y, z); survivors within r m were hit. */
@@ -1349,7 +1367,7 @@ export class BossView {
     z1: number,
     dur: number,
     h: number,
-  ): void {
+  ): Flight | undefined {
     if (this.flights.length >= 8) return;
     const sheet = rock ? undefined : (this.spare.sheet.pop() ?? new Drapery());
     const ent = sheet?.ent ?? this.spare.rock.pop() ?? this.newEnt(ROCK(), toonMat);
@@ -1368,6 +1386,7 @@ export class BossView {
       f.fill.setLocalScale(0.01, 1, 0.01);
     }
     this.flights.push(f);
+    return f;
   }
   private endFlight(i: number, landed: boolean): void {
     const f = this.flights[i],
@@ -1716,9 +1735,17 @@ export class BossView {
       const x = q.x0 + (q.x1 - q.x0) * s,
         z = q.z0 + (q.z1 - q.z0) * s,
         y = q.y0 + (q.y1 - q.y0) * s + 4 * q.h * s * (1 - s);
-      q.ent.setPosition(x, y, z);
+      if (q.release) {
+        // Leave the hands in their last rendered frame. Ease onto the
+        // server arc well before impact and preserve its exact end time.
+        const w = 1 - ease(q.t / Math.min(0.186, q.dur * 0.65));
+        q.ent.setPosition(rockPosition.set(x, y, z).addScaled(q.release.offset, w));
+      } else q.ent.setPosition(x, y, z);
       if (q.rock) {
-        q.ent.setLocalEulerAngles(q.t * 300, q.t * 170, 0);
+        if (q.release) {
+          spin.setFromEulerAngles(q.t * 343, q.t * 79, q.t * 59);
+          q.ent.setRotation(flying.mul2(q.release.start, spin));
+        } else q.ent.setLocalEulerAngles(q.t * 300, q.t * 170, 0);
         // The marker fills as the slab comes down: full = now.
         const r = BRUTE.debrisR * s;
         q.fill!.setLocalScale(Math.max(0.01, r), 1, Math.max(0.01, r));
@@ -2321,33 +2348,44 @@ export class BossView {
   /** The slab a Brute is heaving: out of the ground and up over its head, shaking, until 'debris' takes it. */
   private slab(zd: Zed, dr: Dress, dt: number): void {
     const rock = dr.rock!,
-      s = ZTYPES[zd.type].scale;
+      motion = zd.chibi.motion!,
+      lift = motion.hoist!;
     dr.heaveT += dt;
     if (dr.heaveT > dr.heave + 0.6 || (dr.heaveT > 0.3 && zd.st !== ZSTATE.WINDUP)) {
       rock.enabled = false;
       this.spare.rock.push(rock);
       dr.rock = undefined;
+      lift.reset();
       return;
     }
-    const k = Math.min(1, dr.heaveT / (dr.heave * 0.55)),
-      e = k * k * (3 - 2 * k),
-      sh = Math.sin(dr.heaveT * 60) * 0.02;
     rock.enabled = zd.shown;
-    // From the floor in front of it to BRUTE.handY, where the lob starts.
-    const f = (1 - e) * 0.7 * s;
-    rock.setPosition(
-      zd.x - Math.sin(zd.ry) * f + sh,
-      zd.y + 0.2 + (BRUTE.handY + 0.25 - 0.2) * e,
-      zd.z - Math.cos(zd.ry) * f,
-    );
-    rock.setLocalEulerAngles(e * 40, zd.ry * RAD + e * 30, sh * 200);
-    const sc = 0.5 + 0.5 * e;
-    rock.setLocalScale(sc, sc, sc);
-    if (k < 1 && Math.random() < dt * 20)
+    if (!zd.shown) return;
+    const k = lift.time,
+      s = ZTYPES[zd.type].scale;
+    if (k < 0.19) {
+      const p = ahead(zd, 0.832, 0.069 + 0.31 * ease(k / 0.171));
+      rock.setPosition(p.x, p.y, p.z);
+    } else {
+      // Carry the solid between the two solved wrists, never through
+      // the face. Off screen the event clock advances without joints.
+      const n = motion.joints;
+      if (zd.seen) {
+        rockPosition.lerp(n[B.handL].getLocalPosition(), n[B.handR].getLocalPosition(), 0.5);
+        rockPosition.y -= lift.under;
+        zd.chibi.root.getWorldTransform().transformPoint(rockPosition, rockPosition);
+        rock.setPosition(rockPosition);
+      } else {
+        const p = ahead(zd, -lift.z * s, (lift.y - lift.under) * s);
+        rock.setPosition(p.x, p.y, p.z);
+      }
+    }
+    rock.setLocalEulerAngles(lift.tilt, zd.ry * RAD, -lift.tremor * 285);
+    rock.setLocalScale(1, 1, 1);
+    if (k < 0.358 && Math.random() < dt * 20)
       this.d.fx.puff(
-        zd.x - Math.sin(zd.ry) * 0.7 * s + rnd(-0.3, 0.3),
+        zd.x - Math.sin(zd.ry) * 0.832 + rnd(-0.3, 0.3),
         zd.y + 0.1,
-        zd.z - Math.cos(zd.ry) * 0.7 * s + rnd(-0.3, 0.3),
+        zd.z - Math.cos(zd.ry) * 0.832 + rnd(-0.3, 0.3),
         rnd(-1, 1),
         rnd(1, 3),
         rnd(-1, 1),

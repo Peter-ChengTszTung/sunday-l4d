@@ -1107,7 +1107,8 @@ export class Chibi implements HordeItem {
             T.bh = 1 + sin(ph * 8) * 0.05;
           } else if (kind === 'brute') {
             // Heaving a slab of the street overhead (bosses.ts draws the slab over its hands): about to throw.
-            T.aL = T.aR = 2.95 + sin(ph * 30) * 0.04;
+            // Late observers may have the state but not the lift event.
+            T.aL = T.aR = this.motion?.hoist?.duration ? 0.704 : 2.95 + sin(ph * 30) * 0.04;
             T.aLz = 0.2;
             T.aRz = -0.2;
             T.lean = -0.18;

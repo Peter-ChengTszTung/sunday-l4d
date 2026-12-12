@@ -20,7 +20,7 @@ export async function ward(a: Player, b: Player, stage: string) {
     await b.call(`q.frozen=true;
     const fx=g.bossView,peer1=peer(),z=[...g.zeds.values()][0];
     ${body};
-    for(let i=0;i<${n};i++){if(q.hold){z.st=${ZSTATE.WINDUP};z.ry=3.10;}q.step(1/60);}
+    for(let i=0;i<${n};i++){if(q.hold){z.st=${ZSTATE.WINDUP};z.ry=z.tr=3.14159;}q.step(1/60);}
     await frames(2);
   `);
     await b.shot(key);
@@ -73,7 +73,7 @@ export async function ward(a: Player, b: Player, stage: string) {
     await spawn('brute', ZT.BRUTE);
     await face(30.73, 29.95, 0.173);
     await b.call('m.yaw=0;await frames(9)');
-    await paint('stoop', 13, `q.hold=true;fx.heave(z.id,${BRUTE.heave})`);
+    await paint('stoop', 13, `q.hold=true;z.ry=z.tr=3.14159;fx.heave(z.id,${BRUTE.heave})`);
     await paint('heft', 15);
     await paint('brute', 21);
     await paint('cast', 21);
@@ -87,6 +87,24 @@ export async function ward(a: Player, b: Player, stage: string) {
     await paint('crash', 7, `m.pitch=-.211;fx.crash(29,29,0,${BRUTE.debrisR})`);
     await paint('dust', 22);
     await paint('scuff', 87);
+    await face(35.12, 25.32, 0.124);
+    await b.call('m.yaw=1.395;await frames(5);');
+    await paint('dig', 15, `q.hold=true;z.ry=z.tr=3.14159;fx.heave(z.id,${BRUTE.heave})`);
+    await paint('heave', 21);
+    await paint('clearance', 11, 'm.pitch=.286');
+    await paint('wind', 12);
+    await paint('poised', 13);
+    await paint(
+      'launch',
+      3,
+      `q.hold=false;z.st=${ZSTATE.IDLE};fx.debris(z.id,30.73,${BRUTE.handY},24.74,30.73,0,39,.809)`,
+    );
+    await paint('recover', 10);
+    await paint('landed', 40, `fx.crash(30.73,39,0,${BRUTE.debrisR})`);
+    const free = await b.call<number[]>(
+      'const fx=g.bossView;return [fx.flights.length,fx.spare.rock.length,fx.spare.mark.length,fx.spare.fill.length]',
+    );
+    assert.deepEqual(free, [0, 1, 1, 1]);
   }
   await b.release();
 }

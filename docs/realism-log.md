@@ -838,3 +838,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced the Brute's throw with a generated pavement section, fractured courses, split road stripe and bent steel. Routed the dig and impact into positional seeded fragments, dust, brief metal flecks and a lasting scar in the bounded particle pools. The graduated outer warning still uses BRUTE.debrisR. The inner front reaches it at the original flight time.
 - Inspected slab0, slab1 and the nine phases of ward6 with a Sharp host, Realistic observer and controlled view playback. Switched the cracks from raised lines to flat tapered forks. The old lift starts with the hands up and crosses the face, which calls for a separate pose correction next. 776 generated models including the revised patient, slab and all prior assets passed check:models. Typecheck passed.
 
+
+## 17:48 UTC · Brute hand contact and head alignment
+
+- Added a phase curve driven by the existing heave duration, with leg bracing, two wrist constraints, wrist rotation, torso extension, follow-through and a transition from the last rendered hand position onto the server's arc. Offscreen progression uses the same clock. No change to the shared hit spheres, state machine, release, flight time or damaged area.
+- The front and side views in ward7–9 showed the original hands-up offset was gone. Broke up the underside after its radial mesh read like a fan during release. Measured a 1.243 m head centre offset during the first deep crouch against the unchanged 0.7497 m head radius. Changed the grip to roll the slab out of the ground with a shallower bend. Maximum head offset is now 0.598 m. The slab clearance check covers the principal section and excludes chips and bent bar ends.
+- check:hoist passes 12 throws, including recovery and pool reset, at 30/60/90/144 Hz. Worst wrist midpoint error 9 mm. check:rig passed 37 variants across 63,395 frames. All 776 generated models and typecheck passed. ward9 replayed the windup, release, recovery and impact in a real mixed Testing Room. Both throw cycles returned a single slab, boundary and advancing front to their pools.
+

@@ -4,6 +4,7 @@ import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
 import type { Gun } from './gear';
 import { grasp } from './grasp';
+import { Hoist } from './hoist';
 import { Pursuit } from './pursuit';
 import { Footing } from './footing';
 import { Stride, stepLength, heelHeight } from './stride';
@@ -138,6 +139,7 @@ export class Movement {
   private cycle = 0.18;
   private readonly path = new Stride();
   readonly floor = new Footing();
+  readonly hoist?: Hoist;
   private readonly pursuit?: Pursuit;
   private stepClock?: Pace;
   private energy = 0;
@@ -175,6 +177,7 @@ export class Movement {
     readonly joints: GraphNode[],
   ) {
     this.person = casting(look);
+    if (look.zombie === 'brute') this.hoist = new Hoist();
     if (look.zombie === 'walker' && look.extra) this.pursuit = new Pursuit(look.extra);
     this.frame = frame(this.person);
     while (joints.length < BONES) joints.push(new GraphNode());
@@ -210,6 +213,7 @@ export class Movement {
     this.stepClock = undefined;
     this.floor.reset();
     this.pursuit?.reset();
+    this.hoist?.reset();
   }
   /** Advance the contact phase by actual travel. Sudden corrections, teleports
    * and vehicles don't introduce a high-speed running cycle. */
@@ -223,6 +227,7 @@ export class Movement {
     clock?: Pace,
   ) {
     this.stepClock = clock;
+    this.hoist?.update(dt);
     const k = 1 - exp(-17 * dt);
     this.weight += ((crouched ? 1 : 0) - this.weight) * k;
     if (this.weight < 0.0008) this.weight = 0;
@@ -421,7 +426,9 @@ export class Movement {
       this.floor.lean();
     const bend =
       work?.bend ?? lerp(lerp(stoop, 0.62, recovering), this.lastSupport?.bend ?? 0, returnMix);
-    const angle = bend * ground * (this.dying ? 0.14 : 1);
+    const load = this.hoist?.weight && !this.dying ? this.hoist : null;
+    const angle =
+      (load ? lerp(bend, load.bend, load.weight) : bend) * ground * (this.dying ? 0.14 : 1);
     const twist =
       (work?.swing ?? p.twist * 0.79) +
       dx * 0.141 +
@@ -446,6 +453,7 @@ export class Movement {
       0.012 * ready;
     root =
       work?.height ?? lerp(lerp(root, 0.36, recovering), this.lastSupport?.height ?? 0, returnMix);
+    if (load) root = lerp(root, load.hips, load.weight);
     if (sit) root = 0.147;
     if (lunge) root -= 0.137;
     if (this.dying) root = HIP_H;
@@ -456,6 +464,7 @@ export class Movement {
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     zhip = work?.hip ?? lerp(lerp(zhip, -0.051, recovering), this.lastSupport?.hip ?? 0, returnMix);
     if (this.pursuit) zhip -= 0.067 * this.pursuit.contact;
+    if (load) zhip = lerp(zhip, load.offset, load.weight);
     if (sit) zhip = 0.073;
     zhip = lerp(zhip, -0.056, supported);
     hip.set(sway + 0.027 * knee + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
@@ -498,7 +507,12 @@ export class Movement {
         : 1.92 * exp(-10.31 * lag) * sin(26.3 * lag) * (0.182 + 0.219 * this.high);
     const flinch = hit * 0.063 + whip * this.forceZ;
     const pitch = clamp(
-      p.headX * 0.77 - 0.17 * angle + flinch + breath * 2 - 0.284 * knee,
+      p.headX * 0.77 -
+        0.17 * angle +
+        flinch +
+        breath * 2 -
+        0.284 * knee -
+        (load ? load.weight * (0.14 + 0.178 * load.bend) : 0),
       -0.76,
       0.94,
     );
@@ -587,6 +601,12 @@ export class Movement {
       lead + path.step * this.travelZ + path.shift * cos(yaw),
     );
     pole.set(s * (0.215 + weight * 0.33), 0, -1);
+    const load = this.hoist;
+    if (load?.weight && !this.dying) {
+      // Brace both feet, keeping the knees outside the wrists at pickup.
+      end.lerp(end, v.set(0.184 * s, ANKLE, 0.092 * s), load.weight);
+      pole.lerp(pole, v.set(0.711 * s, 0.027, -0.98), load.weight);
+    }
     if (sit) end.set(s * 0.213, ANKLE, -0.372);
     const kneel = this.kneel;
     if (kneel > 0) {
@@ -831,6 +851,15 @@ export class Movement {
         target = true;
       }
     }
+    const load = this.hoist;
+    if (load?.weight && !this.dying) {
+      end.lerp(end, v.set(s * load.side, load.y + s * load.tremor, load.z), load.weight);
+      pole.lerp(
+        pole,
+        v.set(s, 0.31 - 1.38 * ease((load.time - 0.223) / 0.251), 0.796),
+        load.weight,
+      );
+    }
     const help = this.help?.hands[+right];
     if (help) {
       end.copy(help.p);
@@ -842,6 +871,12 @@ export class Movement {
       return;
     }
     like(hand, lower, wrist, roll, s * 0.057 * sin(t * 1.91));
+    if (load?.weight && !this.dying) {
+      // The knuckles hook inward around the broken sides.
+      const pitch = load.pitch;
+      const grip = quatXYZ(pitch, s * 0.204, -s * 0.47, q);
+      hand.setLocalRotation(contact.slerp(hand.getLocalRotation(), grip, load.weight));
+    }
     if (target && !this.dying) {
       q.slerp(
         hand.getLocalRotation(),

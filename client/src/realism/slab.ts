@@ -39,15 +39,36 @@ export function slab() {
   }
   const core: V = [-0.064, -0.257, 0.038],
     peak: V = [0, top(0, 0), 0];
+  // A broken underside comes close to the camera on release. Keep
+  // the edges irregular and set the coarse inclusions into short facets.
+  const stone = seedStream(28255);
+  const rock: V[][] = [layers[5]];
+  for (const ratio of [0.748, 0.493, 0.254]) {
+    rock.push(
+      layers[5].map((p, i): V => {
+        const [x, y, z] = mix(core, p, ratio + stone() * 0.143 - 0.07);
+        return [x, y + 0.089 * (stone() - 0.492) + 0.012 * sin(0.43 * i + z * 8), z];
+      }),
+    );
+  }
+  for (let i = 0; i < nodes; i++) {
+    const j = (i + 1) % nodes;
+    const shade = (): Paint => [tint(0x574d42, 0.827 + 0.321 * stone()), M.stone];
+    for (let k = 0; k < 3; k++) {
+      const a = rock[k][i],
+        b = rock[k][j],
+        c = rock[k + 1][j],
+        d = rock[k + 1][i];
+      f.face(shade(), [a, b, c], [0, -1, 0]);
+      f.face(shade(), [a, c, d], [0, -1, 0]);
+    }
+    f.face(shade(), [core, rock[3][i], rock[3][j]], [0, -1, 0]);
+  }
   const colours = [0x685f54, 0x534d45, 0xa2947e, 0x84786d, 0x786a5b];
   for (let i = 0; i < nodes; i++) {
     const next = (i + 1) % nodes;
     f.face([0x46443f, M.stone], [peak, layers[0][i], layers[0][next]], [0, 1, 0]);
-    f.face(
-      [tint(0x6e6254, 0.837 + 0.314 * r()), M.stone],
-      [core, layers[5][i], layers[5][next]],
-      [0, -1, 0],
-    );
+    r(); // preserve the sequence on the side walls
     for (let j = 0; j < 5; j++) {
       const a = layers[j][i],
         b = layers[j][next],
