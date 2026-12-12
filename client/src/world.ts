@@ -1,3 +1,5 @@
+import { canopies } from './realism/canopy';
+import { buildCanopy } from './blueprints/veranda';
 import { desks, datum } from './blueprints/outpatients';
 import { venues } from './realism/venues';
 import { indication, consoleDeck } from './blueprints/saloon';
@@ -1689,81 +1691,28 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         festivalLights(stock, d, def.id, glowSpots, ctx.night);
         break;
       case 'canopy': {
-        // A free-standing flat roof from (x, z) to (x1, z1), underside at y (a filling station's): a pale slab, a fascia
-        // band in its colour all round with a white pinstripe, a darker soffit with recessed light panels underneath.
-        const ax = Math.min(d.x, d.x1 ?? d.x),
-          bx2 = Math.max(d.x, d.x1 ?? d.x),
-          az = Math.min(d.z, d.z1 ?? d.z),
-          bz2 = Math.max(d.z, d.z1 ?? d.z);
-        const cw = Math.max(1, bx2 - ax),
-          cd = Math.max(1, bz2 - az),
-          mx = (ax + bx2) / 2,
-          mz = (az + bz2) / 2,
-          c = d.color ?? 0xffc94a;
+        const roof = canopies(def).get(d);
+        if (!roof) break;
+        const { x, z, x1, z1, y, kind } = roof;
+        const pier = kind === 'pier' || kind === 'band';
+        const thickness = pier ? 0.179 : kind === 'stop' ? 0.261 : 0.428;
         b.add(
           cube,
-          0xfff3d6,
-          trs(mx, d.y + 0.3, mz, 0, 0, 0, cw + 0.5, 0.5, cd + 0.5),
-          'box',
-          0.04,
+          pier ? 0x584537 : 0x6e716c,
+          trs(
+            (x + x1) * 0.5,
+            y + thickness * 0.5,
+            (z + z1) * 0.5,
+            0,
+            0,
+            0,
+            x1 - x + 0.297,
+            thickness,
+            z1 - z + 0.297,
+          ),
+          'none',
         );
-        b.add(cube, 0x8a86a0, trs(mx, d.y + 0.04, mz, 0, 0, 0, cw + 0.3, 0.06, cd + 0.3), 'none');
-        for (const [sx, sz] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ]) {
-          b.add(
-            cube,
-            c,
-            trs(
-              mx + sx * (cw / 2 + 0.255),
-              d.y + 0.3,
-              mz + sz * (cd / 2 + 0.255),
-              0,
-              0,
-              0,
-              sx ? 0.02 : cw + 0.52,
-              0.36,
-              sz ? 0.02 : cd + 0.52,
-            ),
-            'none',
-          );
-          b.add(
-            cube,
-            0xffffff,
-            trs(
-              mx + sx * (cw / 2 + 0.262),
-              d.y + 0.16,
-              mz + sz * (cd / 2 + 0.262),
-              0,
-              0,
-              0,
-              sx ? 0.02 : cw + 0.52,
-              0.05,
-              sz ? 0.02 : cd + 0.52,
-            ),
-            'none',
-          );
-        }
-        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++)
-          b.add(
-            cube,
-            0xfffbe6,
-            trs(
-              ax + ((i + 0.5) * cw) / n,
-              d.y + 0.005,
-              mz,
-              0,
-              0,
-              0,
-              1.2,
-              0.02,
-              Math.min(0.6, cd * 0.3),
-            ),
-            'none',
-          );
+        buildCanopy(stock, roof);
         break;
       }
       case 'awning': {

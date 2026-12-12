@@ -70,6 +70,7 @@ import { airHandlers, climate } from './climate';
 import { aerosol, foggers } from './aerosol';
 import { fieldKitchen, cookhouse } from './cookhouse';
 import { roadside, wayPosts, supports, viewers } from './curb';
+import { canopyParts } from './veranda';
 import { girderSet, roofKit } from './girders';
 import { airlift, crash } from './airlift';
 import { advertising, hoardings } from './marquee';
@@ -194,7 +195,9 @@ export const exhibit: Exhibit[] = [
   ),
   ...hoardings.map((b, i) => view(b, 0x766958, i === 0 ? 9 : 15.2, 2.596, -2.59, 0.24)),
   view(airlift, 0xb43e28, 18.45, 6.324, 1.055, 0.073),
-  ...[...girderSet, ...roofKit].map((b) => view(b, 0x675951, 5.87, 0.64, 0.52, 0.43)),
+  ...[...girderSet, ...roofKit, ...canopyParts].map((b) =>
+    view(b, 0x675951, 5.87, 0.64, 0.52, 0.43),
+  ),
   view(viewers, 0x366c65, 3.731, 0.985, 2.786, 0.166),
   ...supports.map((b) => view(b, 0x4c5252, 5.531, 1.723, 0.473, 0.177)),
   ...wayPosts.map((b) => view(b, 0x426256, 5.281, 1.694, 0.383, 0.093)),

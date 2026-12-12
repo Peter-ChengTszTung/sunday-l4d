@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert';
 import { cluster, Source, type Luminaire } from '../client/src/realism/gridlights';
 import { STOREY } from '../shared/constants';
 import { getLevel, CHAPTERS } from '../shared/chapters/index';
-import { isIndoor } from '../shared/level';
+import { canopies, shelterAt } from '../client/src/realism/canopy';
+import { isIndoor, F } from '../shared/level';
 
 const dark = () => false;
 const tube: Luminaire = {
@@ -45,12 +46,50 @@ assert(
   'no partial silhouettes',
 );
 
+let poles = 0,
+  lamps = 0,
+  roofs = 0;
 let total = 0,
   n = 0;
 for (let id = 0; id < CHAPTERS.length; id++) {
   const { def } = getLevel(id);
   const g = cluster(def.W, def.H, def.levels);
   assert(g.width <= 4096 && g.height <= 4096, 'texture exceeds WebGL2 portable size');
+  const list = [...canopies(def).values()];
+  assert(list.length <= 4);
+  for (const roof of list) {
+    const { lv, y } = roof;
+    roofs++;
+    const height = y - lv * STOREY;
+    assert(height >= 2.4 && height <= 5.61);
+    const node = (x: number, z: number) =>
+      (lv * def.H + Math.floor(z / 2)) * def.W + Math.floor(x / 2);
+    for (const [x, z] of roof.posts) {
+      const k = node(x, z);
+      assert(!def.ramp[k] && def.floor[k] !== F.NONE && def.doorCell[k] < 0);
+      assert(
+        def.propCell[k] ||
+          [1, -1, def.W, -def.W].some(
+            (j) =>
+              def.floor[k + j] === F.NONE &&
+              (Math.abs(j) === 1
+                ? Math.abs(x - Math.round(x / 2) * 2)
+                : Math.abs(z - Math.round(z / 2) * 2)) <= 0.135,
+          ),
+        def.id + ' support outside occupied edge',
+      );
+      poles++;
+    }
+    for (const [x, z, power] of roof.lamps) {
+      const k = node(x, z);
+      assert(!def.ramp[k] && def.floor[k] !== F.NONE && def.doorCell[k] < 0);
+      assert(!def.propCell[k] || roof.kind === 'stop');
+      assert.equal(shelterAt(list, x, lv * STOREY, z), roof);
+      assert(!shelterAt(list, x, y + 0.001, z));
+      g.add({ ...tube, x, y: lv * STOREY, z, height: height - 0.61, power }, lv, 1, dark);
+      lamps++;
+    }
+  }
   for (const l of def.lamps) {
     const lv = Math.round((l.y ?? 0) / STOREY);
     const type = def.floor[lv * def.W * def.H + Math.floor(l.z / 2) * def.W + Math.floor(l.x / 2)];
@@ -71,6 +110,8 @@ for (let id = 0; id < CHAPTERS.length; id++) {
     }
   }
 }
+assert.deepEqual([roofs, poles, lamps], [7, 21, 34]);
+console.log(roofs, 'open roofs', poles, 'edge supports', lamps, 'downlights');
 console.log(
   'Light grids passed. ' +
     n +

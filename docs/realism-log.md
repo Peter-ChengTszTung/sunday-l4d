@@ -948,3 +948,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected boarding0 with the three shutters closed. The unrelated bay numbers were confusing beside destination boards. Gave these the existing route from the same bounding shell. Checked boarding1 (04, 09, 13) and two approaches to the ignition. A suspected unconnected car part was the rubber base of a toppled cone from a different angle. The five ground-level or over-deck vehicles are still limited to the original rectangular footprint.
 - 828 models, 4,251 prop placements, venue checks, typecheck and translations passed. Chapter 1 draw order checked before the numbering change. Flat canopies on these and several other maps admit rain and some have no visible supports.
 
+
+## 19:39 UTC · Weather cover and visible structural support
+
+- Rendered cover0/1 around all seven canopy footprints. The pier roof floated, street lamp posts protruded through shelter ceilings and rain in the depot appeared under cover. Replaced flat undersides with steel trusses and timber framing, aged pitched roofs and perimeter supports. The same dimensions determine sky attenuation, rain clipping and 34 downlights. Existing pump-island pillars carry the two pump roofs. No additional solids. The current weather shader can clip four separate canopies on a map. The largest current count is two.
+- 21 roof posts land on occupied footprint cells or perimeter edges. check:lights checks supporting cells, door and ramp clearance, upper levels, all lamps and the sky boundary. spandrel1 confirms roof slopes and lantern. gazebo1 from the plaza showed the deck itself hanging above a traversable space. Extended steel trusses to the north wall and the east fence, six lower bearings clear of the lane. Inspected all four gazebo2 images. Some very wide walkable spaces and the imprecise ground contact of thin edging remain.
+- Typecheck, 838 deterministic models, 4,251 placements, clustered lights passed. Checked park draw order before the lower bearings. Returned to playable characters and camera motion.
+

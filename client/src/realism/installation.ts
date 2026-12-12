@@ -1,3 +1,4 @@
+import { canopies, shelterAt } from './canopy';
 import { saloonCeiling, aisle, headliner, straps } from '../blueprints/saloon';
 import { desks, datum, underside, length as trayLength } from '../blueprints/outpatients';
 import type { servicePlan } from '../dressing/service-plan';
@@ -39,6 +40,7 @@ export function electrics(
   const { def, S, floorOf, isWall, W, H } = ctx;
   const lights: Luminaire[] = [];
   const sites = venues(def);
+  const shelters = [...canopies(def).values()];
   const atria = def.decos.filter((a) => a.kind === 'atrium');
   // Keep long fixtures parallel in one room. Reject suspended fixtures
   // under low roofs, where even the flex needs a shorter mounting.
@@ -192,6 +194,7 @@ export function electrics(
         yaw,
       );
     } else {
+      if (shelterAt(shelters, p.x, y, p.z)) continue;
       const roof = atria.find(
         (a) =>
           Math.abs(a.y - y) < 0.5 &&
@@ -213,6 +216,13 @@ export function electrics(
           trs(p.x, y + bottom - 0.019, p.z, 0, 0, 0, 1, top - bottom + 0.025, 1),
           0x383f3e,
         );
+    }
+  }
+  for (const a of shelters) {
+    for (const [x, z, power] of a.lamps) {
+      const h = a.y - STOREY * a.lv;
+      const key = a.kind === 'band' ? 'dome' : a.kind === 'station' ? 'shop' : 'recess';
+      overhead(x, z, a.lv, h - 0.116, key, power, a.kind === 'stop' ? PI / 2 : 0);
     }
   }
   for (const vehicle of new Set(sites.values())) {

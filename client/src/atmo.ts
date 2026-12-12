@@ -1,3 +1,4 @@
+import { canopies } from './realism/canopy';
 import { venues } from './realism/venues';
 import { auditorium, carpet } from './realism/picturehouse';
 // Light and air: the baked world light map, per-theme light colours, the sky
@@ -200,6 +201,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
   const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
   const grid = cluster(W, H, levels);
   const rooms = venues(def);
+  const shelters = [...canopies(def).values()];
   const px = T / LM,
     data = new Uint8Array(n * levels * 4),
     directions = new Uint8Array(n * levels * 4);
@@ -259,6 +261,19 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
             open[k] = 1;
           }
       }
+    // Opaque overhead sheet metal. A broad penumbra leaves daylight
+    // through the open sides while covering the central apron.
+    for (const a of shelters) {
+      if (a.lv !== lv) continue;
+      for (let j = Math.max(0, Math.floor(a.z / px)); j < Math.min(a.z1 / px, H * LM); j++)
+        for (let i = Math.max(0, Math.floor(a.x / px)); i < Math.min(a.x1 / px, w); i++) {
+          const x = (i + 0.5) * px,
+            z = (j + 0.5) * px;
+          const edge = Math.min(x - a.x, a.x1 - x, z - a.z, a.z1 - z);
+          const k = j * w + i;
+          sky[k] *= 1 - (1 - a.shade) * Math.min(1, 0.353 + Math.max(0, edge) * 0.417);
+        }
+    }
     const wallAt = (tx: number, tz: number) =>
       ctx.isWall(tx, tz, lv) ||
       (tx >= 0 && tz >= 0 && tx < W && tz < H && sideDoor[lv * WH + tz * W + tx] === 1);
@@ -583,6 +598,7 @@ function glowGeo(spots: GlowSpot[]): Geo {
 const weatherVS = /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal;
   uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform vec3 view_position;
+  uniform vec4 uShelters[4]; uniform vec4 uRoofs;
   uniform vec3 uBox; uniform vec3 uVel; uniform vec3 uSize; uniform float uTime;
   uniform sampler2D uLightMap; uniform vec2 uLightScale; uniform vec3 uLightLv; uniform float uCover;
   varying float vFade; varying vec2 vQ;
@@ -600,6 +616,12 @@ const weatherVS = /* glsl */ `
     vec2 lp = wp.xz * uLightScale;
     lp.x = clamp(lp.x, uLightLv.z, 1.0 / uLightLv.x - uLightLv.z) + min(lv, uLightLv.x - 1.0) / uLightLv.x;
     float sky = max(step(uLightLv.x, lv), smoothstep(0.3, 0.6, texture2D(uLightMap, lp).r));
+    if(uCover>.5){
+      for(int i=0;i<4;i++){
+        vec4 r=uShelters[i];
+        if(wp.y<uRoofs[i]+.22&&wp.x>r.x&&wp.z>r.y&&wp.x<r.z&&wp.z<r.w) sky=0.;
+      }
+    }
     vFade *= mix(1.0, sky, uCover);
     vec4 v = matrix_view * vec4(wp, 1.0);
     vec3 up = uSize.y > uSize.x * 2.0 ? normalize((matrix_view * vec4(uVel, 0.0)).xyz) : vec3(0.0, 1.0, 0.0);
@@ -652,6 +674,15 @@ function particles(
   m.setParameter('uTint', rgb(color));
   m.setParameter('uAlpha', 0);
   m.setParameter('uCover', cover);
+  const boxes = new Float32Array(16),
+    tops = new Float32Array(4);
+  if (cover)
+    for (const [i, a] of [...canopies(ctx.def).values()].slice(0, 4).entries()) {
+      boxes.set([a.x - 0.18, a.z - 0.18, a.x1 + 0.18, a.z1 + 0.18], i * 4);
+      tops[i] = a.y;
+    }
+  m.setParameter('uShelters[0]', boxes);
+  m.setParameter('uRoofs', tops);
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
   m.cull = pc.CULLFACE_NONE;
