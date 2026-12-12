@@ -79,14 +79,15 @@ uniform float uAlpha;
 ${plumeLight}
 void main(){
   float k=aNormal.z;
-  float age=fract(aUv.y+uTime*.134);
-  float h=aUv.x;
+  float clearSteam=1.-step(0.,aUv.x);
+  float age=fract(aUv.y+uTime*(.134+.206*clearSteam));
+  float h=abs(aUv.x);
   float steam=1.-smoothstep(1.94,3.35,h);
   vec3 dir=aColor.rgb*2.-1.;
   float phase=k*6.283;
   // Directed jet gives way to buoyant eddies as each parcel slows.
   // Horizontal drift follows one coherent wind, scaled back indoors.
-  float reach=min(.954-.437*steam,h*.67);
+  float reach=min(.954-.437*steam,h*.67)*(1.-.73*clearSteam);
   float path=(1.-exp(-8.3*age))*reach;
   vec3 w=aPosition+dir*path;
   w.y+=(h-dir.y*reach)*age*(.68+.32*age);
@@ -94,18 +95,21 @@ void main(){
   w.xz+=sway*(.024+age*.54)*min(1.,.25+.15*h)
        +vec2(1.58,.63)*(age*age*min(1.,h*.26))
        +vec2(cos(uTime*.64-3.56*age),sin(uTime*.73-4.47*age))*(age*.37);
+  w.xz=mix(w.xz,aPosition.xz+(w.xz-aPosition.xz)*.46,clearSteam);
   vec4 view=matrix_view*vec4(w,1.);
   q=aNormal.xy;
   float turn=phase+(.35-k)*3.58*age;
   vec2 a=vec2(cos(turn),sin(turn));
   float r=(.164+1.365*sqrt(age))*(.813+.51*k)*min(1.,.41+h*.14);
-  view.xy+=mat2(a,vec2(-a.y,a.x))*(q*vec2(.931,1.105))*r;
+  view.xy+=mat2(a,vec2(-a.y,a.x))*(q*mix(vec2(.931,1.105),vec2(.335,.541),clearSteam))*r;
   wind=vec2(k*.784,fract(k*17.92));
   float opacity=smoothstep(0.,.048,age)*(1.-smoothstep(.41,1.,age))*
   smoothstep(.146,.78+.4*r,-view.z);
   float haze=air(w);
   vec3 reflected=mix(cloudLight(w),vec3(1.),.234);
   vec3 vapor=reflected*uTint+vec3(.116,.088,.207)*(1.-smoothstep(.02,.31,age));
+  vapor=mix(vapor,vec3(.94,.89,.812)*reflected,clearSteam);
+  opacity*=1.-.46*clearSteam;
   paint=vec4(mix(vapor,uFogCol,haze),uAlpha*opacity*(1.-haze*.62));
   motion=vec4(age,0.,0.,0.);
   gl_Position=matrix_projection*view;

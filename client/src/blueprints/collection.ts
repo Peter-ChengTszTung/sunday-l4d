@@ -67,9 +67,13 @@ import { pipelines, counters, valves, loader } from './piping';
 import { ignition, morningBell, signalBox, leverFrames, bells } from './signalbox';
 import { standby, backup, powerSet, sump } from './standby';
 import { airHandlers, climate } from './climate';
+import { aerosol, foggers } from './aerosol';
+import { fieldKitchen, cookhouse } from './cookhouse';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    cookhouse(p) ||
+    aerosol(p) ||
     climate(p) ||
     standby(p) ||
     signalBox(p) ||
@@ -134,6 +138,9 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  view(fieldKitchen, 0xbc7436, 6.733, 0.916, 0.535, 0.316),
+  view(foggers[0], 0x78648b, 3.423, 0.702, 0.425, 0.367),
+  view(foggers[1], 0x7d6f8d, 5.991, 0.739, 1.261, 0.391),
   ...airHandlers.map((b, i) =>
     view(b, 0x858984, [3.914, 6.666, 7.91, 9.16][i], 0.809, 0.514, 0.61),
   ),

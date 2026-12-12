@@ -490,3 +490,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Replaced 15 block generators, the battery racks and the tunnel pump. Wired the cap and drain wheel to the actual objective state, retaining the amber beacon. Local fixtures and nozzle positions transform with the full placement yaw. Rebuilt 17 roof units in four sizes using the animated rotor, guard cage, disconnect box and formed return duct.
 - Inspected power0, standby1, cabinets, duct1 and ductMotion at three fixed times. Typecheck, 5,014 stepped control poses, 720 models, 4,143 placement checks. Level-view sequences keep the camera fixed to separate blade motion from movement.
 
+
+## 11:57 UTC · Fog banks and field kitchen
+
+- Replaced the three sizes of Sweet Dreams installations with dispensers and optional rows of reserve receivers. Generated nozzle positions and plume axes in the same frame. Check:controls covers all 27 active jets including the five-outlet roof array, the five damaged flanges and one warm, slower-drifting steam source.
+- Built an enamel stockpot and ladle, range and serving trolley for the mall. The first view was too dark to see the contents. Added a physical lamp above the counter, gave the light grid a downward shade mode and reduced distant dish interiors. The lever test also asserts all current control types actually have a renderer. No server, collision or map edits.
+- Inspected vent1/2, fogStage, pots1–5 and rangeA–D. Last four 60-frame samples without the flashlight produced 59.76–60.01 fps and 6.51–7.84 ms GPU. The far model is now 8,256 triangles under the 8,500 ceiling. Typecheck, 723 models, grid lights, nozzle and 4,159 placement checks passed.
+

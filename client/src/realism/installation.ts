@@ -9,6 +9,7 @@ import { type Ctx, lampIndoor, storeyOfY } from '../worldkit';
 import { trs } from '../geo';
 import { type GlowSpot } from '../atmo';
 import { type Stock } from './stock';
+import { lampCentre } from '../blueprints/cookhouse';
 import { partition } from '../blueprints/glazing';
 import { midwayYaw } from '../blueprints/camp';
 import { type Placement } from '../blueprints/surfaces';
@@ -269,6 +270,19 @@ export function electrics(
       y = p.y,
       a = p.yaw,
       lv = p.p.lv ?? 0;
+    if (k === 'souppot') {
+      const [u, h, v] = lampCentre;
+      source(
+        x + u * cos(a) + v * sin(a),
+        y,
+        z + v * cos(a) - u * sin(a),
+        h - 0.076,
+        Source.shop,
+        1.277,
+        3,
+        false,
+      );
+    }
     if (k === 'glass') {
       const info = partition(p);
       if (info?.code === 2) {

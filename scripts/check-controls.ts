@@ -35,7 +35,8 @@ class Probe extends Stock {
 const { abs, sqrt, max } = Math;
 let objects = 0,
   links = 0,
-  frames = 0;
+  frames = 0,
+  outlets = 0;
 const parts = new Map<string, Float64Array>();
 let samples = 0,
   margin = Infinity;
@@ -45,7 +46,7 @@ for (let i = 0; i < chapterCount(); i++) {
   const switches = new Set(head.steps.flatMap((s) => (s.pair ? Array.from(s.pair) : [])));
   const linked = new Set<number>();
   for (let p of head.props.flatMap(propUnits)) {
-    if (!['lever', 'valve', 'terminal', 'gen'].includes(p.type)) continue;
+    if (!['lever', 'valve', 'terminal', 'gen', 'battery'].includes(p.type)) continue;
     const lv = p.lv ?? 0;
     const x = (p.x + p.w * 0.5) * TILE,
       z = (p.z + p.d * 0.5) * TILE,
@@ -57,12 +58,33 @@ for (let i = 0; i < chapterCount(); i++) {
     const id = q?.id ?? -1;
     a.link = (link) => rig.attach(id, link);
     const site = [head.id, p.type, p.look ?? '', p.x, p.z, lv].join('/');
-    setPiece(a);
+    assert(setPiece(a), 'Missing equipment ' + site);
+    if (p.look === 'fogmachine' || p.look === 'leak' || p.look === 'souppot') {
+      const expected = p.look === 'fogmachine' ? Math.max(1, Math.round((a.len - 0.5) / 1.6)) : 1;
+      assert.equal(a.jets?.length, expected, site + ' lost nozzle');
+      const sn = Math.sin(a.yaw),
+        cs = Math.cos(a.yaw);
+      for (const [from, to, lift = 6, steam = false] of a.jets!) {
+        const [u, h, w] = from;
+        assert(
+          abs(u * cs + w * sn) < p.w * TILE * 0.5 && abs(w * cs - u * sn) < p.d * TILE * 0.5,
+          site + ' source outside skid',
+        );
+        assert(h > 0 && h < STOREY && to[1] > h && lift > 0 && lift <= 6, site + ' invalid plume');
+        assert.equal(steam, p.look === 'souppot');
+        outlets++;
+      }
+    }
+    if (p.look === 'bilgepump' || p.look === 'souppot')
+      assert(a.fixtures?.length, site + ' missing mounted light');
     if (
       p.type === 'lever' ||
       p.type === 'valve' ||
       p.look === 'ignition' ||
       p.look === 'bell' ||
+      p.look === 'bilgepump' ||
+      (p.type === 'gen' && !p.look) ||
+      (p.look === 'pump' && id >= 0) ||
       switches.has(id)
     )
       assert(rig.has(id), 'No moving part ' + site);
@@ -133,5 +155,5 @@ for (let i = 0; i < chapterCount(); i++) {
   }
   for (const id of switches) assert(linked.has(id), head.id + ' missing split ' + id);
 }
-console.log({ objects, links, models: parts.size, frames, samples, margin });
-assert(objects >= 61 && links >= 46);
+console.log({ objects, links, outlets, models: parts.size, frames, samples, margin });
+assert(objects >= 77 && links >= 48 && outlets >= 27);

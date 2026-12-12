@@ -20,7 +20,7 @@ export interface Luminaire extends Vec2 {
   height: number;
   hue: number;
   power: number;
-  /** The long axis of a tube, 1 = x, 2 = z. */
+  /** 0 point, 1 and 2 tubes along X and Z, 3 downward shade. */
   axis: number;
   /** Smaller task and sign lights do not need an entire shadow map. */
   pool: boolean;
@@ -161,7 +161,10 @@ export const gridEval = /* glsl */ `
 
       vec3 diffuse=radiance*attenuation;
       vec3 line=vec3(0.);
-      if(mode!=0){
+      if(mode==3){
+        // The shade cuts light above its lip, leaving a weak ceiling bounce.
+        diffuse*=.19+.81*smoothstep(-.17,.42,incoming.y);
+      }else if(mode!=0){
         vec3 t=mode==1?vec3(1.,0.,0.):vec3(0.,0.,1.);
         vec3 closest=max(0.,dot(reflected,path))*reflected-path;
         vec3 axis=t*clamp(dot(closest,t),-.723,.723);

@@ -668,6 +668,7 @@ export interface FogSource {
   dy: number;
   dz: number;
   rise: number;
+  steam?: boolean;
 }
 // aNormal.xy is the billboard corner, aNormal.z the eddy seed.
 // aUv carries lift and phase. aColor carries the packed jet direction.
@@ -691,7 +692,7 @@ function fogPuffs(ctx: Ctx, list: FogSource[]): pc.Entity {
         g.pos.push(s.x, s.y, s.z);
         g.nor.push(u, v, seed);
         g.col.push(s.dx * 0.5 + 0.5, s.dy * 0.5 + 0.5, s.dz * 0.5 + 0.5);
-        g.uv.push(s.rise, ph);
+        g.uv.push(s.steam ? -s.rise : s.rise, ph);
       }
       g.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     }

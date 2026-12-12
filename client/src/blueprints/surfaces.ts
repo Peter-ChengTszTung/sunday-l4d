@@ -239,7 +239,7 @@ export type Placement = {
   link?: (v: Link) => void;
   lamp?: readonly [number, number];
   /** Local jets, each aimed toward its second point. */
-  jets?: [from: V, to: V, lift?: number][];
+  jets?: [from: V, to: V, lift?: number, steam?: boolean][];
   /** A steady halo takes an intensity. Without one, the lamp flashes. */
   fixtures?: [center: V, diameter: number, color: number, intensity?: number][];
   height?: number;
