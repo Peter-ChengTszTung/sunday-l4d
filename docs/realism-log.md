@@ -325,3 +325,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added six sizes of folded and ribbed marine freight, weathered brand masks in both languages, eight variable serials, door cams, locking bars, vents and corner fittings. Kept all 232 placements within the original footprint at both detail levels and below the 2.62 m top. Corrected feet and inspected boxes-1 and terminal-1/2. Discarded one camera inside a solid. Model audit (476), translations and tsc passed.
 - Terminal-2/3 showed inconsistent GPU elapsed readings (one average of 21.40 ms alongside 59.97 fps). Reproduced slow readings without a torch (tbench-0, 57.07 fps at dockend). Runs without fog, shadows or post all sustained 59.8–60.1. Kept the effects on, tracked distinct render versions, added query distribution, 25/50 ms frame counts and configurable warmup. With 98 frames of warmup and 163 samples per camera, tbench-5 and tbench-6 were stable with and without a torch. Dockend averaged 6.33 and 6.13 ms GPU respectively with no frame over 25 ms. The earlier spikes remain unexplained and should not be inferred from the steady-state numbers.
 
+
+## 08:56 UTC · Coal stage and freight wagons
+
+- Fit all 29 boxcars, 12 coal wagons and four tubs. Retained the authored distribution of slide-open doors. Adapted the bogies for a short two-axle frame and moved all free axles onto matching rail centres. Added spur supports from the prop layout for parked vehicles and kept the same level, height and door data.
+- Compared haul-0 with rolling-1 and hauls-1. The folded sheet stayed shut even with the door frame open. Attached it to the door and recessed the timber inside, then checked rolling-2 and hauls-2 under torchlight. Reviewed angular coal loads and wheel contact in coal-1 and stack-1 across three levels. The moving crossing still has the old barrier model. Both LODs remain inside the 45 footprints, and typecheck and the 492-model audit passed.
+

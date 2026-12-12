@@ -37,9 +37,13 @@ import { switchers, locomotive } from './hillline';
 import { carriage, panelWall } from './guardcar';
 import { rails, sleepers, elbow } from './track';
 import { loads, intermodal } from './shipping';
+import { wagons, freightCars } from './wagons';
+import { mineral, coalCars } from './anthracite';
 export function setPiece(p: Placement) {
   return (
     laundry(p) ||
+    mineral(p) ||
+    wagons(p) ||
     intermodal(p) ||
     locomotive(p) ||
     projection(p) ||
@@ -85,6 +89,12 @@ export function view(
 }
 
 export const exhibit: Exhibit[] = [
+  ...coalCars.map((s, i) =>
+    view(s, [0x653e35, 0x4c4549, 0x3c4142][i % 3], 12, 1.131, 0.932, 0.341),
+  ),
+  ...freightCars.map((s, i) =>
+    view(s, [0x994530, 0x34716b, 0x984434, 0x456880][i % 4], 11, 1.221, 1.037, 0.172),
+  ),
   ...loads.map((b, i) =>
     view(
       b,

@@ -75,6 +75,7 @@ export const M = {
   bulk: 90, // exposed to salt spray and dock abrasion
   ballast: 91,
   container: 92,
+  coke: 93,
   bare: 255,
 } as const;
 export const add = (a: Point, b: Point): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];

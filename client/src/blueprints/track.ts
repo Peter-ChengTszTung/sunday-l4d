@@ -366,3 +366,61 @@ export function turn(stock: Stock, c: Curve, y: number) {
     0x665143,
   );
 }
+
+import { STOREY, TILE } from '../../../shared/constants';
+import type { ChapterDef, Prop } from '../../../shared/level';
+/** Some props were authored over the area named by a siding without
+ * rails under their axles. A few neighbouring decos are half a tile off.
+ * Resolve these visual supports without changing the walk or wire grids. */
+export function onRails(p: Prop, chapter: string) {
+  return (
+    p.look === 'loco' ||
+    p.look === 'boxcar' ||
+    p.look === 'tanker13' ||
+    (p.type === 'hopper' && min(p.w, p.d) >= 2) ||
+    (p.type === 'tank' && !p.look && p.w !== p.d && (chapter === 'ch1' || chapter === 'ch3'))
+  );
+}
+export function railPlan(def: ChapterDef) {
+  const lines = connectedRails(def.decos);
+  for (const p of def.props) {
+    if (!onRails(p, def.id)) continue;
+    const x = (p.x + p.w * 0.5) * TILE,
+      z = (p.z + p.d * 0.5) * TILE,
+      y = (p.lv ?? 0) * STOREY;
+    const across = p.w >= p.d;
+    const a = across ? 'x' : 'z',
+      b = across ? 'z' : 'x',
+      end = across ? 'x1' : 'z1',
+      cross = across ? 'z1' : 'x1';
+    const center = across ? x : z,
+      spot = across ? z : x,
+      extent = TILE * max(p.w, p.d) * 0.5;
+    const from = center - extent,
+      to = center + extent;
+    // Exclude bends and paths entering the turnout fan.
+    const line = lines.find(
+      (l) =>
+        !l.bend &&
+        l.y === y &&
+        l[b] === l[cross] &&
+        abs(l[b] - spot) <= 1 &&
+        l[a] <= to &&
+        l[end] >= from,
+    );
+    if (line) {
+      line[b] = line[cross] = spot;
+      line[a] = min(line[a], from);
+      line[end] = max(line[end], to);
+    } else {
+      lines.push({
+        x: across ? from : x,
+        z: across ? z : from,
+        y,
+        x1: across ? to : x,
+        z1: across ? z : to,
+      });
+    }
+  }
+  return lines;
+}

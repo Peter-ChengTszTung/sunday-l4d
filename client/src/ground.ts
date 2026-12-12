@@ -22,7 +22,7 @@ import {
 } from './gfx';
 import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
 import type { Stock } from './realism/stock';
-import { permanentWay, connectedRails, turn } from './blueprints/track';
+import { permanentWay, railPlan, turn } from './blueprints/track';
 import { M as Finish } from './realism/forge';
 import { surfaceShader } from './realism/lighting';
 import { waterFragment } from './realism/tide';
@@ -1380,7 +1380,7 @@ export function buildGround(
     const railCaps = def.decos.some((d) => d.kind === 'rail')
       ? wallCaps(def, closedStoreys(ctx).S)
       : new Float32Array(0);
-    for (const d of connectedRails(def.decos)) {
+    for (const d of railPlan(def)) {
       if (d.bend) turn(stock, d.bend, d.y);
       const dx = d.x1 - d.x,
         dz = d.z1 - d.z,

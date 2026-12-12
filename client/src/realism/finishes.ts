@@ -269,6 +269,15 @@ export const finishes = /* glsl */ `
         slope+=vec2(.19,.68)*(fiber.ga-.5);
         strength=.57+1.05*bark;
         rough=.69+.19*bark;
+      }else if(tag==${M.coke}.){
+        vec4 shard=texture2D(uLoam,plane*.238+.011*grit.rg);
+        vec4 gritstone=texture2D(uWeather,plane*vec2(1.37,3.32));
+        float facet=dot(gritstone.ra,vec2(.71,.46));
+        float cuts=smoothstep(.187,.73,shard.g);
+        dye*=(.61+.66*facet+.42*cuts);
+        dirt*=.45;coat=.24;metal=.53;
+        rough=.452-.241*smoothstep(.36,.82,facet)+.18*gritstone.b;
+        strength=1.136;slope+=.82*(shard.ab-.5)+.128*(gritstone.ga-.5);
       }else if(tag==${M.ballast}.){
         // Continuous over the joints between three-tie sections.
         vec2 at=vW.xz*.166+vBind.y*.127;

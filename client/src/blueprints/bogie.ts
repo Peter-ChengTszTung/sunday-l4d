@@ -334,8 +334,10 @@ export function rollingFrame(f: Supply, len: number, width: number, power = fals
   const b = min(d - 0.486 - gap * 0.5, len * 0.31);
   const r = power ? 0.394 : min(0.321, gap * 0.31);
   const y = power ? 0.869 : 0.758;
+  const twoAxle = gap < 0.825;
+  if (twoAxle) bogie(f, 0, min(len - 1.574, 1.914), 0.308);
   for (let s of sides) {
-    bogie(f, s * b, gap, r);
+    if (!twoAxle) bogie(f, s * b, gap, r);
     coupling(f, [0, y - 0.082, s * d], s, width * 0.938, power && s === 1);
     f.block(
       ash,
