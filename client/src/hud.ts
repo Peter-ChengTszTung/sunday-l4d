@@ -1,4 +1,5 @@
 // DOM heads-up display. Only touches the DOM when a value actually changes.
+import { Distress } from './realism/distress';
 import { PSTATE, PLAYER, MEDS } from '../../shared/constants';
 import { WAYFIND } from '../../shared/wayfind';
 import { t } from './i18n';
@@ -158,10 +159,7 @@ export class Hud {
   private radioT = 0;
   private introT = 0;
   private last: Record<string, string> = {};
-  private hurtT = 0;
-  private dirT = 0;
-  private gooT = 0;
-  private gasT = 0;
+  private readonly distress = new Distress(this.el);
 
   private set(key: string, value: string, apply: (v: string) => void): void {
     if (this.last[key] === value) return;
@@ -171,6 +169,7 @@ export class Hud {
 
   show(on: boolean): void {
     this.el.hud.hidden = !on;
+    if (!on) this.distress.clear();
   }
   private mutedTag: HTMLElement | null = null;
   /** A small persistent "Sound off (M)" tag under the room button while muted, so silence is never a mystery. */
@@ -270,11 +269,7 @@ export class Hud {
       this.el.throwname.textContent = throwable;
       this.el.throwkey.textContent = throwKey;
     });
-    // Low health keeps a faint red edge on screen.
-    const base = st === PSTATE.ALIVE && shown < 35 ? 0.35 : st === PSTATE.DOWN ? 0.5 : 0;
-    this.set('vig', Math.max(base, this.hurtT > 0 ? 0.9 : 0).toFixed(2), (v) => {
-      this.el.vignette.style.opacity = v;
-    });
+    this.distress.health(shown, st);
   }
 
   /**
@@ -783,35 +778,19 @@ export class Hud {
 
   hitmark(head: boolean, kill: boolean, dull = false): void {
     const h = this.el.hitmark;
-    h.style.setProperty('--c', kill ? '#ff5d8f' : head ? '#ffd43b' : dull ? '#9aa5b1' : '#ffffff');
-    h.classList.remove('on');
+    h.className = kill ? 'fatal' : dull ? 'plated' : head ? 'critical' : '';
     void h.offsetWidth;
     h.classList.add('on');
   }
 
-  /** `angle` is clockwise radians from straight ahead. */
-  hurt(angle: number): void {
-    this.hurtT = 0.3;
-    this.dirT = 0.9;
-    this.el.dmgdir.style.transform = `rotate(${angle}rad)`;
-    this.el.dmgdir.style.opacity = '1';
+  hurt(angle: number, damage: number, yaw: number): void {
+    this.distress.hurt(angle, damage, yaw);
   }
-  /**
-   * A Puffer burst nearby: a yellow wash over the view, `k` (0..1) as thick as it is close. A page overlay
-   * rather than full-screen particles (those are shrunk near the eye, see gfx.ts NEAR_VS), so it costs no GPU fill.
-   */
   gas(k: number): void {
-    if (k <= 0) return;
-    this.gasT = 0.35 + 0.9 * k;
-    this.el.gas.style.transition = 'opacity 0.08s';
-    this.el.gas.style.opacity = String(
-      Math.min(1, Math.max(Number(this.el.gas.style.opacity) || 0, k)),
-    );
+    this.distress.gas(k);
   }
   goo(): void {
-    this.gooT = 4;
-    this.el.goo.style.transition = 'opacity 0.1s';
-    this.el.goo.style.opacity = '1';
+    this.distress.goo();
   }
 
   spread(px: number): void {
@@ -837,8 +816,8 @@ export class Hud {
     });
   }
 
-  update(dt: number): void {
-    this.hurtT -= dt;
+  update(dt: number, yaw = 0): void {
+    this.distress.update(dt, yaw);
     if (this.radioT > 0 || this.radioQ.length) {
       this.radioT -= dt;
       if (this.radioT <= 0) this.nextRadio();
@@ -846,24 +825,6 @@ export class Hud {
     if (this.introT > 0) {
       this.introT -= dt;
       if (this.introT <= 0) this.el.intro.hidden = true;
-    }
-    if (this.dirT > 0) {
-      this.dirT -= dt;
-      if (this.dirT <= 0) this.el.dmgdir.style.opacity = '0';
-    }
-    if (this.gasT > 0) {
-      this.gasT -= dt;
-      if (this.gasT <= 0) {
-        this.el.gas.style.transition = 'opacity 1.4s';
-        this.el.gas.style.opacity = '0';
-      }
-    }
-    if (this.gooT > 0) {
-      this.gooT -= dt;
-      if (this.gooT <= 1.2) {
-        this.el.goo.style.transition = 'opacity 1.2s';
-        this.el.goo.style.opacity = '0';
-      }
     }
   }
 

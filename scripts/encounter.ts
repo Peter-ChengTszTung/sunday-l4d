@@ -20,7 +20,7 @@ export async function encounter(
     const sample = await act(`const cam=g.camera.getPosition();
       const {x,y,z}=g.camera.getEulerAngles();
       const rig=g.pose?.();
-      return {hp:m.hp,xyz:[m.x,m.y,m.z],angles:[x,y,z],rig,eye:[cam.x,cam.y,cam.z],pitch:m.pitch,yaw:m.yaw,weapon:m.weapon,mag:m.mag[m.weapon],step:g.state().step,
+      return {hp:m.hp,affliction:['vignette','gas','goo','dmgdir'].map(id=>+document.getElementById(id).style.opacity), bearing:document.getElementById('dmgdir').style.transform,xyz:[m.x,m.y,m.z],angles:[x,y,z],rig,eye:[cam.x,cam.y,cam.z],pitch:m.pitch,yaw:m.yaw,weapon:m.weapon,mag:m.mag[m.weapon],step:g.state().step,
          population:g.zeds.size,horde:g.horde,effects:e.stats?.(),players:g.mates.size,
          infected:[...g.zeds.values()].slice(0,4).map(z=>[z.x,z.y,z.z,z.st,z.chibi.punch])}`);
     await capture(id, sample);
@@ -104,7 +104,19 @@ export async function encounter(
      Object.assign(m,{yaw:0,pitch:-.09});await stepBy(22);await t.spawn('walker','29.34,28.16',{awake:true});
      for(let j=0;j<85&&m.hp>=36;j++)await stepBy(1);
      await t.god(true);await t.freeze(true)`);
-    for (const [i, n] of [1, 3, 5, 6, 9, 18, 16, 32].entries()) await mark('hurt-' + i, n);
+    for (const [i, n] of [1, 3, 5, 6, 9, 18, 16, 32].entries()) {
+      if (i === 4) await act('m.yaw+=.69');
+      if (i === 6) await act('m.yaw=0');
+      await mark('hurt-' + i, n);
+    }
+    await act(`await t.clear('zombies');await t.hp(100);await stepBy(24);`);
+  }
+  if (has('acid')) {
+    await act(`await t.tp('29,29');await t.clear('zombies');await t.hp(100);await t.god(false);await t.freeze(false);
+     Object.assign(m,{yaw:0,pitch:-.09});await stepBy(22);await t.spawn('puffer','29.12,27.86',{awake:true});
+     for(let j=0;j<85&&m.hp>=100;j++)await stepBy(1);
+     await t.god(true);await t.freeze(true)`);
+    for (const [i, n] of [2, 15, 45, 45, 51, 41, 47, 22].entries()) await mark('acid-' + i, n);
     await act(`await t.clear('zombies');await t.hp(100);await stepBy(24);`);
   }
   if (has('wall')) {

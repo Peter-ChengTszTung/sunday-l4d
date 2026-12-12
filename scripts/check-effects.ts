@@ -2,6 +2,7 @@
 // stream, including a stalling frame under the largest possible set of hazards.
 import assert from 'node:assert/strict';
 import { DROOLER, FIRE } from '../shared/constants';
+import { generateResidue, WIDTH, HEIGHT } from '../client/src/realism/meniscus';
 import { makeSoot, SOOT_SIZE } from '../client/src/realism/soot';
 import { A, AIR_LIMIT, Suspension } from '../client/src/realism/suspension';
 import { IGNITIONS } from '../client/src/realism/ignition';
@@ -15,6 +16,17 @@ let occupied = 0;
 for (let i = 0; i < atlas.length; i += 4) if (atlas[i] > 200) occupied++;
 assert(occupied > 2500 && occupied < 9000);
 
+const coating = generateResidue();
+assert.deepEqual(coating, generateResidue());
+const coverage = coating.normal.filter((v, k) => k % 4 === 3 && v > 128).length / (WIDTH * HEIGHT);
+assert(coverage > 0.38 && coverage < 0.77);
+for (let j = 0; j < WIDTH * HEIGHT; j++) {
+  const centre =
+    Math.hypot((j % WIDTH) / WIDTH - 0.5, Math.floor(j / WIDTH) / HEIGHT - 0.5) < 0.038;
+  if (centre) assert.equal(coating.rgba[j * 4 + 3], 0);
+  if (!coating.normal[j * 4 + 3]) assert(coating.rgba[j * 4 + 3] < 2);
+}
+console.log('Residue coverage', coverage);
 const at = { x: 10, y: 9.6, z: 17 };
 const out = new Float32Array(AIR_LIMIT * 20);
 function compare(hz: number) {

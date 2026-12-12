@@ -589,3 +589,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Captured actual Testing Room play at a fixed update rate. In `gait0`, `gait1` and `gaitStill` all 19 sampled movement positions agree within 0.01 mm. Inspected the change of direction, fall, recovery and contact frames. The old jump barely affected the hands, the new landing deflects shoulder and camera separately. Steady camera shows zero extra roll and dip.
 - `check:carriage` passed at six rates, 30 to 243 Hz with 12 steps and worst matched displacement below .003 metres or radians. Typecheck, rig and i18n passed. The UI treatment of injury is still the old pink wash at this checkpoint.
 
+
+## 13:29 UTC · Phase 6 · directional injury, contamination and sight picture
+
+- Reworked impact, low-health and chemical feedback. The short directional arc follows the source as the player turns. Chrome recorded 0.385 then 1.075 radians following a 0.69 turn. Peripheral contrast and detail fall under stress while the reticle stays clear. Thinner sights and a differently weighted lethal marker replace the heavy outlined cross.
+- Inspected a real walker hit and real Puffer detonation in `hurt1` and `hurtLow`. The poison looked like printed leaves. Replaced the repeated stamps with a continuous liquid field. Its colour and normals drive both foreground residue and world refraction, with settling runoff. Checked `hurt2`, `hurtLow2` and `hurt3`. Both full post and `?post=0&dim=1` show the status in the same four-second window. Reduced motion limits the pulse and runoff.
+- Typecheck and effects tests passed. Generated coverage was 64.23% with the centre clear. Occlusion is an artistic approximation to the previous wash, with the same gameplay duration.
+

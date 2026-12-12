@@ -2,6 +2,8 @@
 // sampleable depth attachment. It contains display RGB and 1 - reflectivity.
 // UI and the separate first-person camera are composited after the world.
 import * as pc from 'playcanvas';
+import { WIDTH, HEIGHT, residue } from './meniscus';
+import { condition, runoff } from './distress';
 import { shadows } from '../gfx';
 import { volume, integrate } from './veil';
 import { tide } from './tide';
@@ -150,6 +152,10 @@ ${inputs}
 uniform sampler2D indirectMap;
 uniform sampler2D glow;
 uniform sampler2D mistMap;
+uniform vec4 uCondition;
+uniform sampler2D uLiquid;
+uniform vec2 uRunoff;
+uniform sampler2D uWeather;
 uniform float useVolume;
 uniform sampler2D highlights;
 void main(void) {
@@ -190,6 +196,28 @@ void main(void) {
  rgb+=vec3(.004,.008,.011)*(1.-smoothstep(0.,.34,l));
  vec2 radius=(uv-.5)*vec2(1.22,1.);
  rgb*=1.-smoothstep(.07,.76,dot(radius,radius))*.24;
+ // Peripheral contrast and focus fail first. The warning overlay is
+ // still present when this pass is disabled. Never deflect the reticle.
+ float shock=uCondition.x, loss=uCondition.y;
+ float chemical=max(uCondition.z,uCondition.w);
+ if(shock+loss+chemical>.002){
+    float peripheral=smoothstep(.084,.591,length(radius));
+    vec4 liquid=textureLod(uLiquid,vec2(.5,0.)+vec2(uv.x-.5,1.-uv.y)*uRunoff,0.);
+    float viscous=liquid.a*uCondition.w;
+    float smudge=clamp(shock*.878*peripheral+chemical*.327+.43*viscous+.037*loss,0.,.894);
+    vec3 soften=vec3(0.);
+    vec2 spread=texel*(1.66+smudge*14.);
+    vec2 slip=(textureLod(uWeather,uv*vec2(.34,.19),1.).ag-.5)*spread*(chemical*1.38);
+    slip+=(liquid.xy-.5)*vec2(.053*uRunoff.x,.09)*viscous;
+    for(int i=0;i<4;i++){
+      vec2 stepDir=vec2(i%2==0?-1.:1.,i<2?-1.:1.);
+      soften+=.25*textureLod(scene,uv+slip+stepDir*spread,0.).rgb;
+    }
+    rgb=mix(rgb,soften*.896,smudge);
+    float grey=dot(rgb,vec3(.242,.671,.087));
+    rgb=mix(rgb,vec3(grey),clamp(.62*loss+.31*shock,0.,.84));
+    rgb*=1.-peripheral*(.26*loss+.33*shock);
+ }
  float grain=rand(gl_FragCoord.xy+floor(uTime*24.)*19.173)-.5;
  rgb+=grain*(.008+.014*night)*(.47+1.4*l*(1.-l));
  gl_FragColor=vec4(rgb,1.);
@@ -320,10 +348,14 @@ export function installLens(
     depth = d.scope.resolve('depthImage');
   const proj = d.scope.resolve('projection'),
     view = d.scope.resolve('eyeWorld');
-  const invSize = d.scope.resolve('texel');
+  const invSize = d.scope.resolve('texel'),
+    health = d.scope.resolve('uCondition');
   const glow = d.scope.resolve('glow'),
     peaks = d.scope.resolve('highlights'),
     ambient = d.scope.resolve('indirectMap');
+  const liquid = d.scope.resolve('uLiquid'),
+    stretch = d.scope.resolve('uRunoff');
+  let fluid: pc.Texture | undefined;
   const scatter = d.scope.resolve('mistMap'),
     veil = d.scope.resolve('useVolume');
   const resize = () => {
@@ -358,6 +390,23 @@ export function installLens(
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
     if (local) return;
+    health.setValue(condition);
+    stretch.setValue(runoff);
+    if (condition[3] > 0 && !fluid) {
+      fluid = new pc.Texture(d, {
+        name: 'Residue',
+        width: WIDTH,
+        height: HEIGHT,
+        format: pc.PIXELFORMAT_RGBA8,
+        mipmaps: false,
+        minFilter: pc.FILTER_LINEAR,
+        magFilter: pc.FILTER_LINEAR,
+        addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+        addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+        levels: [residue().normal],
+      });
+    }
+    liquid.setValue(fluid ?? contact!.colorBuffer);
     veil.setValue(mist ? 1 : 0);
     scatter.setValue(mist?.colorBuffer ?? contact!.colorBuffer);
     peaks.setValue(highlights!.colorBuffer);
@@ -366,6 +415,7 @@ export function installLens(
   };
   entity.once('destroy', () => {
     d.off('resizecanvas', resize);
+    fluid?.destroy();
     for (const stage of stages) stage.destroy();
     for (const rt of [frame, contact, highlights, bloom, mist]) {
       if (!rt) continue;

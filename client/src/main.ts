@@ -2473,7 +2473,7 @@ function onEvent(ev: GameEvent): void {
           dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw),
           -dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw),
         );
-        hud.hurt(angle);
+        hud.hurt(angle, ev[2], me.yaw);
         carriage.hurt(angle, ev[2]);
         sfx.hurt();
         me.slowT = 0.35;
@@ -4364,7 +4364,7 @@ function updateHud(dt: number): void {
   hud.buzz(me.st === PSTATE.ALIVE ? me.buzzT : 0, MEDS[medIndex('espresso')]?.boost ?? 12);
   hud.scope(me.scoped && me.st === PSTATE.ALIVE);
   hud.canScope(!!w.scope && me.st === PSTATE.ALIVE && !carrying());
-  hud.update(dt);
+  hud.update(dt, me.yaw);
 }
 
 /**
