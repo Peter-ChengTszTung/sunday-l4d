@@ -42,6 +42,7 @@ const DPX = 128,
 const ATLAS_W = 1024;
 const FONT =
   '"Arial Narrow", "Helvetica Neue", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
+import { paper, type Page } from './realism/paper';
 import { inlet, WATER_Y } from './realism/foreshore';
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
@@ -106,6 +107,8 @@ interface Chunk {
   z1: number;
   tex: pc.Texture | null;
   plan: () => Plan;
+  /** The distant ground sheet starts at mip one until approached. */
+  distant?: boolean;
   /** Distance (m) the last `update` measured to the camera. */ d: number;
   /** The floors of the storeys above the ground (one atlas for the chunk): streamed by horizontal distance. */ upper?: boolean;
   /** A decal mesh (lettering, arrows): hidden while its atlas is not loaded. */ decal?: boolean;
@@ -164,9 +167,11 @@ export function buildGround(
   drawAs(DRAW.WATER, waterMat);
 
   /** Paints the ground of one chunk (tile rect; see `Plan`). Deterministic, so a chunk can be repainted at any time. */
-  const planChunk = (cx0: number, cz0: number, cx1: number, cz1: number): Plan => {
-    const cw = cx1 - cx0,
-      chh = cz1 - cz0;
+  const mode = new URLSearchParams(location.search).get('paper');
+  const trim = mode !== '0';
+  const planChunk = (box: Page, rect: Page): Plan => {
+    const cw = rect.x1 - rect.x0,
+      chh = rect.z1 - rect.z0;
     const cv = document.createElement('canvas');
     cv.width = cw * PX;
     cv.height = chh * PX;
@@ -176,8 +181,10 @@ export function buildGround(
       steps: (function* () {
         g.fillStyle = '#1a1730';
         g.fillRect(0, 0, cv.width, cv.height);
-        g.translate(-cx0 * PX, -cz0 * PX);
-        yield* paintTiles(g, 0, cx0, cz0, cx1, cz1);
+        // Keep the original brush extent and absolute origin. Some
+        // painted layouts cross the edge of the occupied rectangle.
+        g.translate(-rect.x0 * PX, -rect.z0 * PX);
+        yield* paintTiles(g, 0, box.x0, box.z0, box.x1, box.z1);
       })(),
     };
   };
@@ -885,17 +892,19 @@ export function buildGround(
         }
     }
     if (geo.idx.length) {
+      const box = { x0: cx0, z0: cz0, x1: cx1, z1: cz1 };
+      const rect = trim && hasWater ? paper(geo, box) : box;
       const mi = ctx.add(meshEntity(ctx.mesh(geo), toonTexMat)).render!.meshInstances[0];
       mi.setParameter('uTex', whiteTex);
       chunks.push({
         mi,
-        x0,
-        z0,
-        x1,
-        z1,
+        x0: rect.x0 * T,
+        z0: rect.z0 * T,
+        x1: rect.x1 * T,
+        z1: rect.z1 * T,
         tex: null,
         d: Infinity,
-        plan: () => planChunk(cx0, cz0, cx1, cz1),
+        plan: () => planChunk(box, rect),
       });
     }
     if (water.idx.length) {
@@ -1430,13 +1439,29 @@ export function buildGround(
     }
   };
   /** Hand a finished canvas to the GPU. A lost context repaints it all at once from a fresh plan. */
-  const show = (c: Chunk, cv: HTMLCanvasElement): void => {
+  const show = (c: Chunk, cv: HTMLCanvasElement, reduce: boolean): void => {
+    const distant = reduce && !c.tex && !c.upper && !c.decal;
+    if (c.tex) freeTexture(c.tex);
+    c.distant = distant;
     let first: HTMLCanvasElement | null = cv;
     c.tex = canvasTexture(() => {
       const out = first ?? paintAll(c.plan());
       first = null;
-      return out;
+      if (!distant) return out;
+      const half = document.createElement('canvas');
+      half.width = out.width / 2;
+      half.height = out.height / 2;
+      half.getContext('2d')!.drawImage(out, 0, 0, half.width, half.height);
+      out.width = out.height = 0;
+      return half;
     });
+    c.tex.name = c.decal
+      ? 'Floor inlays'
+      : c.upper
+        ? 'Upper floors'
+        : distant
+          ? 'Distant ground'
+          : 'Ground';
     c.mi.setParameter('uTex', c.tex);
     if (c.decal) c.mi.visible = true;
   };
@@ -1454,7 +1479,13 @@ export function buildGround(
       // off the chunk: on the ground up to half a pixel nearer the camera, and at a grazing angle a pixel
       // spans metres. So measure to where a ray SLACK_PX pixels below the chunk's nearest point lands.
       const h = Math.max(camY, 0.05),
-        px = pixelAngle() * SLACK_PX;
+        angle = pixelAngle(),
+        px = angle * SLACK_PX;
+      // Keep two texels across a pixel, plus margin for the edge of
+      // the frustum. Read the current zoom on every frame. A promoted
+      // sheet stays at full resolution until it passes the drop limit.
+      const detail =
+        mode === '0' || mode === '1' ? Infinity : Math.max(82, (3.2 * T) / (PX * angle));
       let next: Chunk | null = null;
       for (const c of chunks) {
         const rho =
@@ -1468,12 +1499,12 @@ export function buildGround(
             c.tex = null;
             c.mi.setParameter('uTex', whiteTex);
             if (c.decal) c.mi.visible = false;
-          }
+          } else if (c.distant && d < detail + LOAD && d < far && (!next || d < next.d)) next = c;
         } else if (d < far) {
           // It can show now: paint it here (or the rest of it, if it was under way).
           const p = job?.c === c ? job.p : c.plan();
           if (job?.c === c) job = null;
-          show(c, paintAll(p));
+          show(c, paintAll(p), d > detail + LOAD);
         } else if (d < far + LOAD && (!next || d < next.d)) next = c;
       }
       // A chunk that went back out of reach is not worth finishing.
@@ -1481,7 +1512,7 @@ export function buildGround(
       if (!job && next) job = { c: next, p: next.plan(), done: false };
       if (!job) return;
       if (job.done) {
-        show(job.c, job.p.cv);
+        show(job.c, job.p.cv, job.c.d > detail + LOAD);
         job = null;
         return;
       }

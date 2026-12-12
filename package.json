@@ -17,6 +17,7 @@
     "check:maps": "tsx scripts/check-chapters.ts",
     "check:cull": "tsx scripts/check-cull.ts",
     "bake:stock": "tsx scripts/stock-catalog.ts --write",
+    "check:ground": "tsx scripts/check-ground.ts",
     "check:stock": "tsx scripts/stock-catalog.ts",
     "bake:cull": "tsx scripts/bake-cull.ts",
     "check:horde": "tsx scripts/check-horde.ts",

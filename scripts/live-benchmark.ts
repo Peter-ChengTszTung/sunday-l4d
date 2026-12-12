@@ -151,6 +151,7 @@ export async function benchmark(
   mode: string,
   query: string,
   study = false,
+  travel = false,
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -199,7 +200,13 @@ export async function benchmark(
   };
   const memory = () =>
     p.call(
-      'return {preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}',
+      `const surface={};
+      for(const t of engine.graphicsDevice.textures){
+        const k=t.name||'unnamed';
+        if(!['Ground','Distant ground','Floor inlays','Upper floors'].includes(k))continue;
+        const r=surface[k]??={pages:0,bytes:0}; r.pages++;r.bytes+=t.gpuSize;
+      }
+      return {surface,preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}`,
     );
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
@@ -207,6 +214,36 @@ export async function benchmark(
     // The final weighbridge apron opens onto the straight before the tolls.
     await p.call('g.jump(17)');
     await p.until('g.state().step===17', 'open road');
+    if (travel) {
+      // A continuous run down the centre of the open road and back,
+      // including the first zoom and a full turn as the tolls approach.
+      const view = WEAPONS.findIndex((w) => w.scope);
+      await p.call(`await frames(18);
+        Object.assign(m,{x:412,z:92,gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0});
+        g.give(${view});await frames(50)`);
+      const stages: Record<string, unknown> = { start: await memory() };
+      const hold = async (name: string, n: number, start = '', end = '') => {
+        await log(await sample(p, name, n, 0, start, end));
+        stages[name] = await memory();
+      };
+      await hold('run', 396, "g.keys.add('KeyW')", "g.keys.delete('KeyW')");
+      const distance = samples.at(-1)!.xz;
+      assert(distance[2] - distance[0] > 24, 'road movement blocked');
+      await p.key('KeyC');
+      await hold('focus', 110);
+      assert(await p.call('return m.scoped'), 'scope inactive');
+      await p.key('KeyC');
+      await hold(
+        'turn',
+        120,
+        'const pan=()=>{m.yaw+=Math.PI/120};g.app.on("frameend",pan);',
+        'g.app.off("frameend",pan);',
+      );
+      await hold('return', 372, "g.keys.add('KeyW')", "g.keys.delete('KeyW')");
+      const back = samples.at(-1)!.xz;
+      assert(back[0] - back[2] > 23, 'return path blocked');
+      return { startup, initial, final: await memory(), stages, samples };
+    }
     const gun = WEAPONS.findIndex((w) => w.id === 'smg');
     await p.call(`await frames(18);
      Object.assign(m,{x:421,z:92,gy:0,y:0,jy:0,yaw:-Math.PI/2,pitch:0});

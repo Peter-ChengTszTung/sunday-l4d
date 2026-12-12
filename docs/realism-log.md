@@ -1112,3 +1112,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Repacked and compared every output with the uncompressed table at c53b44a. All original bytes preserved. The full cull check also runs synthetic streams, corrupt checksums, truncated input and a re-encode of every table. Those tests passed separately. The baker checks every new table before writing. Classic data and its original loader remain untouched.
 - Full streamPvs ran against the packed tables and deferred scenery, 1,200 eyes, 83,402,273 rays (49,840,233 instances) on eight chapters, zero hidden surfaces in sight. bridge1 loaded the bundled ch4 with baked visibility and ran at 59.75 fps, 18 ms p95 interval at 1280×720. Production build now passes without a large chunk warning. Typecheck and client dependency check passed.
 
+
+## 21:52 UTC · Reduce ground texture allocations while travelling
+
+- Cropped the 32-tile base canvases around their actual receiving geometry and shore patches, keeping gutters and absolute brush extents. At long range a newly streamed sheet can start from its second mip. Full detail comes in via the existing spare-time paint budget and stays until unload. No changes to dry vertices, upper-floor textures, text, gameplay or Classic. check:ground (236 pages, 588,486 addresses) measured maximum Float32 UV error 0.000029 texels and 167,772/230,512 cells needed. Typecheck passed.
+- Compared cullLazy, paperViews and folioViews at 48 cameras on eight maps. Cropping changed 337 pixels by at most 2/255. Distance sampling changed a further 58 pixels on one camera, at most 1/255. Inspected the beach, pier, toll lanes, warehouse and the zoomed and unzoomed road.
+- New --bench=5 --travel --release performs a 33 m run along the coast road, zoom, turn and 31 m walk back. travel1 (paper=0), travel2 (paper=1) and travel3 (both changes), 1280×720. On the return, engine-reported texture memory 388 → 345 → 322 MiB. No distant low mip remained after zooming. Travel3 p95 intervals 19–20.3 ms, maximum 26.4 ms after warmup. Live movement and page boundaries vary. Fresh all-chapter bake started after the edits.
+
