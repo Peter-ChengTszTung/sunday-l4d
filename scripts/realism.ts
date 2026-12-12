@@ -170,6 +170,7 @@ try {
       Number(opt('chapter', '0')),
       opt('query'),
       Number(opt('dpr', '1.5')),
+      Number(opt('legs', '1')),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');

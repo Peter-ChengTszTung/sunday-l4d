@@ -162,6 +162,7 @@ export async function party(
   chapter: number,
   query: string,
   dpr: number,
+  legs: number,
 ) {
   const group = new Party(dir);
   const opened: CdpPage[] = [];
@@ -184,15 +185,17 @@ export async function party(
     }
     const map = stage === 'campaign' ? chapter : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
-    group.room = await group.team[0].start(url, flags, '', map);
+    const leader = stage === 'campaign' && chapter >= 4 ? 2 : 0;
+    group.room = await group.team[leader].start(url, flags, '', map);
     assert.match(group.room, /^[A-Z0-9]+$/);
     await Promise.all(
       group.team
-        .slice(1)
+        .filter((_, i) => i !== leader)
         .map(async (p) => assert.equal(await p.start(url, flags, group.room, map), group.room)),
     );
     await group.roster('entry');
-    if (stage === 'room') await exercise(group);
+    if (stage === 'campaign') await (await import('./crossing')).crossing(group, chapter, legs);
+    else if (stage === 'room') await exercise(group);
     else if (stage === 'quests') await switches(group);
     else if (stage === 'boss') await boss(group);
     else if (stage === 'all') {
