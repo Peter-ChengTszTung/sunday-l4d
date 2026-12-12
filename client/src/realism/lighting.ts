@@ -1,3 +1,4 @@
+import { screen } from './hoarding';
 import { stageLight } from './limelight';
 import { venueFloor, venueCeiling } from './venue-surfaces';
 import { sources, localRadiance } from './ignition';
@@ -329,6 +330,7 @@ ${pile}
     ${finishes}
     ${ageing}
     #ifdef WOODLAND
+    ${screen}
     if(tag==9.){
       vec4 recessed=understory(plane,axis,eye,n,footprint);
       base=recessed.rgb;

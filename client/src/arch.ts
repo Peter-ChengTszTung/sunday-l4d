@@ -32,7 +32,7 @@ import { type Geo, trs } from './geo';
 import { crowns as pines, patchModels } from './blueprints/woodland';
 import { cliffFace, bluff } from './blueprints/geology';
 import { field } from './blueprints/turf';
-import { tint } from './realism/forge';
+import { M, tint } from './realism/forge';
 import { interiors } from './dressing/interiors';
 import type { Stock } from './realism/stock';
 import { facade, streetPrints, PRINT, SHOPS } from './realism/city';
@@ -55,7 +55,7 @@ const SAFE_WALLS = [0xe0884f, 0xe89a52, 0xd97a56, 0xe6935f, 0xd88a44, 0xe58a6a];
 const WALL_COLOR: Record<number, number[]> = {
   [WALL.ROCK]: [0x594f44, 0x5f594c, 0x545347],
   [WALL.HEDGE]: [0x414d29, 0x485732, 0x39452b],
-  [WALL.FENCE]: [0x8f93a8, 0x9a9db0],
+  [WALL.FENCE]: [0x6d7975, 0x5a6660, 0x686d6a, 0x8a826c],
   // Scrap (chapter 5's breaker's yard): the rust between the shells; each shell's paint comes from SCRAP_PAINT.
   [WALL.SCRAP]: [0x8a5a44, 0x7d5a50, 0x94684a],
 };
@@ -1101,44 +1101,36 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
               continue;
             }
             if (kind !== WALL.BUILDING) {
+              if (kind === WALL.FENCE) {
+                // Security fencing backed by heavy privacy cloth. Place the
+                // rail and post profiles in the opaque batch. The finer mesh
+                // lives on the backing so far shots cannot see through a wall.
+                rect(mul(c, shade0), -1, 1, y0, h, 0, c, M.hoarding);
+                const a = hash2(x + di * 91, z * 197);
+                const steel = rgb(a < 0.18 ? 0x625345 : 0x737977);
+                const iron = rgb(0x424540);
+                if (h - cut > 0.197) {
+                  lbox(steel, -1, 1, h - 0.104, h - 0.017, 0.002, 0.066);
+                  lbox(iron, -0.995, -0.909, y0, h - 0.004, 0.028, 0.102);
+                  if (h > 2.715 && h - cut > 1.34)
+                    lbox(iron, -1, 1, h - 1.24, h - 1.193, 0.002, 0.036);
+                  if (h > 1.5 && a < 0.25) {
+                    lbox(steel, -0.998, -0.906, 0.874, 0.979, 0.073, 0.113);
+                    rect(rgb(a < 0.132 ? 0xe8c164 : 0xb2b7b2), -0.99, -0.914, 0.886, 0.969, 0.116);
+                  }
+                  if (cut === 0 && h > 0.36) {
+                    lbox(iron, -1, 1, 0.016, 0.151, 0.001, 0.055);
+                    if (h > 2 && a < 0.048) {
+                      lbox(steel, -0.279, 0.279, 1.311, 1.536, 0, 0.039);
+                      place(PRINT.warning, -0.255, 0.255, 1.332, 1.511, 0.045);
+                    }
+                  }
+                }
+                continue;
+              }
               rect(mul(c, shade0), -1, 1, y0, h, 0, c);
               line(-1, h, 1, h, 0, 0.022);
-              if (kind === WALL.FENCE) {
-                // Chain-link: a diamond mesh of thin flat strips half a metre apart (in the wall mesh, a shade darker than
-                // the panel: sharp up close, and too little contrast to shimmer far off), in a frame of ink: a post per tile,
-                // a rail under the top and one at the foot. The strips run on from tile to tile.
-                const lo = Math.max(0.1, cut),
-                  hi = h - 0.1,
-                  wire = mul(c, 0.58),
-                  hw = 0.016;
-                for (const sgn of [1, -1])
-                  for (
-                    let k = -1 - Math.ceil(hi * 2) / 2;
-                    k <= 1 + Math.ceil(hi * 2) / 2;
-                    k += 0.5
-                  ) {
-                    // u = k + sgn * y, kept to the tile.
-                    const ya = Math.max(lo, sgn > 0 ? -1 - k : k - 1),
-                      yz = Math.min(hi, sgn > 0 ? 1 - k : k + 1);
-                    if (yz - ya < 0.05) continue;
-                    const ua = k + sgn * ya,
-                      uz = k + sgn * yz;
-                    poly(
-                      walls,
-                      [
-                        P(ua - hw, ya + sgn * hw, 0.012),
-                        P(ua + hw, ya - sgn * hw, 0.012),
-                        P(uz + hw, yz - sgn * hw, 0.012),
-                        P(uz - hw, yz + sgn * hw, 0.012),
-                      ],
-                      n,
-                      wire,
-                    );
-                  }
-                line(-1, h - 0.1, 1, h - 0.1, 0.03, 0.014);
-                line(-1, 0.1, 1, 0.1, 0.03, 0.01);
-                line(-1, 0, -1, h, 0.03, 0.03);
-              } else if (kind === WALL.HEDGE) {
+              if (kind === WALL.HEDGE) {
                 const lo = Math.max(0, cut);
                 if (h - lo > 0.038) {
                   const k = hash2(x + di * 37, z * 3 + 5);

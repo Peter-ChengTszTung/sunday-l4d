@@ -1037,3 +1037,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - In asphalt0 ch5b-20 the sign at x=581 m showed only the bottom strip of the artwork. Eight poses approaching it in toll0–3 reproduced the same problem at both step 17 and 0, with or without the compositor or the culler. The same camera in tollC reproduces the original issue. Left the Classic game shaders alone. Added the missing direct step setter to the developer Classic viewer.
 - Keep the view transform separate from projection in the enhanced world and overlay passes to avoid cancelling two large numbers in projected depth. Repeated toll4 at the same positions. The lettering holds through the approach, until one walks under it. In the final close pose the top is already offscreen. New browser regression `npm run review:realism -- depth1 --projection --repeat` measures actual white pixels inside the border in each of six unobstructed views (22.0–23.9%). Typecheck, mirror and aquarium checks passed.
 
+
+## 21:00 UTC · Perimeter screens
+
+- Across seven maps, the half-metre diamonds on opaque perimeter walls were especially conspicuous on the toll road and viaduct. Gave the existing solid barriers a galvanized frame and scrim, filtered the twisted wires in the static wall shader and kept the full blocking faces. No extra transparent pass.
+- Compared 17 views in screen0 and screen1. The wraps still looked inflated at a distance down the toll road. Varied the tension and reduced the normal amplitude, then checked eight near and long views in screen2. Typecheck and chapter 5b draw order passed. The geometry change will be included in the all-map bake.
+
