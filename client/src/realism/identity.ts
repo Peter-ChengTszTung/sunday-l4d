@@ -72,7 +72,7 @@ if(vWear.z>.5){
   }else if(tag==${M.infected}.||tag==${M.skin}.){
     // Perfusion and sun exposure vary independently of the stage of
     // decay. Distinct discolouration on one temple and the cheek below.
-    vec3 skinTone=mix(vec3(.697,.594,.55),vec3(1.128,1.154,1.129),flush);
+    vec3 skinTone=mix(vec3(.779,.692,.621),vec3(1.113,1.137,1.118),flush);
     skinTone*=mix(vec3(1.066,.974,.93),vec3(.953,1.028,1.08),ageBand);
     base*=skinTone;
     if(limb==${B.head}.){
@@ -89,7 +89,7 @@ if(vWear.z>.5){
   }else if(tag==${M.lock}.||tag==${M.hair}.){
     float grey=smoothstep(.627,1.,ageBand);
     float brown=mod(floor(dna/262144.),16.)/15.;
-    vec3 colour=mix(vec3(.63,.679,.719),vec3(1.94,1.31,.862),brown);
+    vec3 colour=mix(vec3(.579,.614,.683),vec3(1.49,1.19,.948),brown);
     float luma=dot(base,vec3(.26,.583,.157));
     vec3 silver=vec3(1.,.98,.907)*min(.589,luma*2.17+.061);
     base=mix(base*colour,silver,grey*.948);

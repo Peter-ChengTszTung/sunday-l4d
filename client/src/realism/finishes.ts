@@ -432,6 +432,12 @@ export const finishes = /* glsl */ `
         vec3 wt=face*face;
         wt/=max(dot(vec3(1.),wt),.0001);
         vec3 q=vBind*6.27;
+        #ifdef MATERIAL_ACTOR
+        // Shared characters still need individual mottling. Shift the
+        // pigment field and keep the fine pores in bind space.
+        vec3 phase=fract(floor(vWear.z/vec3(16.,32.,1024.))*vec3(.03125,.0078125,.015625));
+        q+=phase*dead;
+        #endif
         vec4 cap=texture2D(uWeather,q.zy)*wt.x+texture2D(uWeather,q.xz)*wt.y+texture2D(uWeather,q.xy)*wt.z;
         q=vBind*22.51;
         vec4 pores=texture2D(uAggregate,q.zy)*wt.x+texture2D(uAggregate,q.xz)*wt.y+texture2D(uAggregate,q.xy)*wt.z;
@@ -452,6 +458,21 @@ export const finishes = /* glsl */ `
         // Skin has a second, tighter sheen over the bridge of the nose,
         // upper cheek and brow. Anchor it on the same moving rest surface.
         vec3 mm=vBind*1000.;
+        if(dead>.5&&vWear.y==${B.head}.&&mm.z< -54.){
+          float x=abs(mm.x),y=mm.y;
+          float fall=1.-smoothstep(-87.,-54.,mm.z);
+          float eyeR=sqr((x-30.3)/19.3)+sqr((y-57.3)/9.3);
+          float socket=exp(-eyeR);
+          float sickle=exp(-sqr((x-36.)/9.)-sqr((y-42.+.46*(x-36.))/5.));
+          float brow=exp(-sqr((x-28.)/20.)-sqr((y-72.)/7.));
+          float grimace=exp(-sqr((x-20.+.45*(y-11.))/5.4)-sqr((y-9.)/16.));
+          float side=step(.5,phase.g)==step(0.,mm.x)?1.:.18;
+          float cold=fall*(.17+.179*phase.b)*sickle*side;
+          float stain=fall*side*(.083+.155*phase.r)*(grimace+.313*socket);
+          dye*=1.+cold*vec3(-.53,-.73,-.127)+stain*vec3(.15,-.74,-.71);
+          ao*=1.-fall*(.16*socket+.19*grimace);
+          rough-=fall*min(.139,.063*brow+.11*socket+.153*sickle*side);
+        }
         float mask=(1.-smoothstep(-81.,-51.,mm.z))*(1.-cut)*(1.-dead)*float(vWear.y==${B.head}.);
         float nose=exp(-sqr(mm.x/15.)-sqr((mm.y-38.)/32.));
         float brow=exp(-sqr(mm.x/36.)-sqr((mm.y-91.)/16.));
@@ -522,6 +543,20 @@ export const finishes = /* glsl */ `
         colour=mix(colour,mix(vec3(.047,.035,.032),vec3(.211,.183,.139),sick),pupil);
         dye=mix(white,colour,disc)*(1.-.533*aperture*aperture-.201*edge);
         emit=.082*sick*disc;
+        if(sick>.5&&vWear.z>.5){
+          // A variable cloudy ring. Keep a readable pupil in the beam
+          // while allowing a dull amber or blue veil on the other eye.
+          float side=vBindNormal.y;
+          float k=fract(floor(vWear.z/(side>0.?8.:2048.))*.015625);
+          float age=fract(floor(vWear.z/4096.)*.03125);
+          float opacity=smoothstep(.428,.94,k);
+          vec3 haze=mix(vec3(.571,.356,.14),vec3(.59,.697,.718),age);
+          float cloud=exp(-.053*sqr(rr-2.1+.25*spokes));
+          float veil=disc*opacity*cloud*(.89-.49*aperture);
+          dye*=1.-.18*disc*(1.-opacity);
+          dye=mix(dye,haze,veil);
+          emit*=.377+opacity*.574;
+        }
         coat=.93;rough=.161;
         strength=.0;dirt=.0;ao=.984;
       #endif

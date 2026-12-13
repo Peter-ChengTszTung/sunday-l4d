@@ -1297,3 +1297,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - Rebuilt Realistic on the eight shipped maps. Verified 85,864,989 visibility rays from 1,200 viewpoints against its geometry and 41,908,035 rays from 1,200 viewpoints against the unchanged original Classic tables. No sampled visible surface was culled. Peak resident memory of the offline bake was 921 MiB for chapter 6A. Full world drawing order passed on all maps.
 
+
+## 00:09 UTC · Different faces at contact distance
+
+- The same light, eye and id over the six meshes (patients0–1) exposed a fringe spanning the forehead as a straight blade. Wrapped it around the underlying head contour, adjusted jaw, cheeks, lip and lid shape per base and fitted jaw and eyelid motion per walker. Compared under soft light, off-axis, and in a torchlit run through patients7. The scar pattern and clouding now also depend on the replicated id. Keep the dark pupil readable through the veil.
+- Replayed the in-game approach, hit, flinch, collapse, sight and movement tests in reeling. Inspected near contacts and the floor. Hordes, depth ties and tsc passed, including 2,730 pose comparisons, 1,336,727 shadow-only vertices and 13 crowd draws for the last 60 visible infected. The ragged and long cuts still have a solid silhouette at arm’s length.
+

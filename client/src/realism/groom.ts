@@ -435,7 +435,27 @@ function scalp(sk: Skull) {
         s = x > 0 ? 1 : -1;
 
       let line: V[];
-      if (bob) {
+      if (bob && p.look.zombie === 'walker') {
+        // Start the part inside the base and follow the scalp to the
+        // temple. Every lock has its own exit angle and hanging length.
+        const t = abs(x);
+        const shift = p.look.extra === 'bow' ? -0.203 : 0.296;
+        const end = 1.091 + 0.497 * t + 0.064 * sin(j * 9.81);
+        const fall = 88 + 39 * rnd() + 17 * t;
+        const lift = 3.61 * rnd();
+        line = Array.from({ length: near ? 12 : 6 }, (_, i) => {
+          const v = i / (near ? 11 : 5);
+          const a = lerp(shift + 0.49 * x, s * end, ease(v * 1.16)) + 0.041 * sin(3 * v + 6.7 * j);
+          const y = lerp(193 + 7 * t, fall, ease(v)) + (15 - 6 * t) * sin(PI * v);
+          const offset =
+            -1.86 + (9.27 + lift) * sin(PI * v * 0.763) + 3.9 * ease((v - 0.56) / 0.35);
+          const q = sk.around(a, y, offset);
+          q[1] +=
+            ease((v - 0.192) / 0.32) * (1.1 * sin(v * 7.19 + j) - v * v * (2 + 7.31 * (1 - t)));
+          q[0] += s * 3.69 * sin(PI * v);
+          return q;
+        });
+      } else if (bob) {
         const part = older ? -11 : 11;
         const length = (older ? 17 : loose ? 69 : 40) * (0.61 + rnd() * 0.67);
         const xi = part + (s * 35 - part) * abs(x);

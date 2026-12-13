@@ -576,7 +576,11 @@ export class Movement {
     const lid = n[B.lid],
       jaw = n[B.jaw];
     like(lid, head, 0, 0, 0);
-    const shut = (this.closed + (1 - this.closed) * face.squint) * 0.979;
+    const fit = this.build;
+    const squint = fit
+      ? clamp(face.squint + 0.047 + 0.122 * fit.loose + 0.042 * fit.reach, -0.116, 0.94)
+      : face.squint;
+    const shut = (this.closed + (1 - this.closed) * squint) * 0.979;
     at(lid, head, 0, 0.0555 * shut, 0);
     lid.setLocalScale(sx, sy * (1 - shut), sz);
     // Pitch is in the snapshot aim frame. When the hands become the
@@ -584,13 +588,21 @@ export class Movement {
     const busy = pose === 'heal' || pose === 'reload' || pose === 'revive';
     const target = busy ? -0.341 : ill ? pitch * 0.683 : this.aim;
     const gaze = n[B.gaze];
-    gaze.setLocalPosition(face.horizontal(heading), face.vertical(target, pitch), face.pupil);
+    gaze.setLocalPosition(
+      face.horizontal(heading),
+      face.vertical(target, pitch),
+      face.pupil + (fit?.balance ?? 0) * 0.000482,
+    );
     const brow = n[B.brow];
     like(brow, head, 0, 0, 0);
     at(brow, head, 0, face.brow, -0.07 * abs(face.brow));
     brow.setLocalScale(sx * (1 + min(0, face.brow) * 24), sy, sz);
-    const gape = this.dying ? 0.1 : face.jaw;
-    like(jaw, head, -gape, 0, 0);
+    const gape = this.dying
+      ? 0.1
+      : fit
+        ? clamp(face.jaw * (0.979 + 0.194 * fit.loose) + 0.017 * (1 + fit.slouch), 0, 0.215)
+        : face.jaw;
+    like(jaw, head, -gape, (fit?.reach ?? 0) * gape * 0.153, (fit?.balance ?? 0) * gape * 0.12);
     at(jaw, head, 0, 0.026 * (1 - cos(gape)), 0.026 * sin(gape));
     jaw.setLocalScale(sx, sy, sz);
     const pack = n[B.pack],

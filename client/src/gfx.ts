@@ -383,7 +383,7 @@ const toonVS = (
       int gi=partIndex(${B.gaze});
       vec3 move=partPos(gi,vec3(0.));
       vBind=vec3(aPosition.xy+vec2(0.,.047)-aSkin.xy*.001-move.xy,aSkin.z);
-      vBindNormal=vec3(move.z,0.,1.);
+      vBindNormal=vec3(move.z,sign(aSkin.x),1.);
     }`
         : ''
     }

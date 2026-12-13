@@ -116,6 +116,19 @@ export function landmarks(p: Person) {
         [2.1, 0.438, 0.87, 0.13, 0.384],
         [3.8, 0.64, 3.3, -0.07, 0.068],
       ][SURVIVORS.findIndex((row) => row.shirt === p.look.shirt)] ?? [3, 0.45, 1, 0, 0]);
+  // Six shared crowd meshes. Work in the same landmark space as the
+  // survivor faces so that teeth, lash lines and follicles stay attached.
+  const skull =
+    p.look.zombie === 'walker' && p.look.extra
+      ? {
+          teddy: [3.9, 0.69, 2.1, -0.24, 0.12],
+          bandage: [-0.73, -0.14, 1.6, 0.24, -0.23],
+          bow: [6.11, 0.47, -3.3, -0.31, 0.28],
+          badge: [0.4, 0.36, 3.9, 0.34, -0.04],
+          phones: [4.9, -0.09, -1.6, -0.09, 0.14],
+          specs: [2.16, 0.09, -3.67, -0.32, -0.31],
+        }[p.look.extra]
+      : undefined;
   const scarSide = r() > 0.5 ? 1 : -1;
   return {
     chinWidth,
@@ -135,11 +148,11 @@ export function landmarks(p: Person) {
     mouth,
     corner,
     skew,
-    rise,
-    cheek,
-    angle,
-    tipWidth,
-    lowerLip,
+    rise: skull?.[0] ?? rise,
+    cheek: skull?.[1] ?? cheek,
+    angle: skull?.[2] ?? angle,
+    tipWidth: skull?.[3] ?? tipWidth,
+    lowerLip: skull?.[4] ?? lowerLip,
     scarSide,
     drift: p.infected ? 0.45 + 2.34 * r() : 0.27 + r() * 0.38,
     swelling: p.infected ? 0.06 + 0.61 * r() : r() * 0.06,

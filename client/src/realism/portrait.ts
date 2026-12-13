@@ -95,6 +95,18 @@ export class Skull {
     this.ill = p.infected ? 1 : 0;
     this.aperture = p.infected ? 7.9 + this.rnd() * 15.1 : 0.206 + this.rnd() * 0.38;
     this.brow = p.infected ? 5 : 1 + this.rnd() * 3.1;
+    if (p.look.zombie === 'walker' && p.look.extra) {
+      const [gap, lift] = {
+        teddy: [0.78, 3.6],
+        bandage: [0.51, -1.15],
+        bow: [1.17, 1.51],
+        badge: [0.63, 5.47],
+        phones: [0.881, 4.14],
+        specs: [0.411, -1.99],
+      }[p.look.extra];
+      this.aperture *= gap;
+      this.brow = lift;
+    }
   }
   section(y: number) {
     let row = this.rows.get(y);
@@ -109,7 +121,7 @@ export class Skull {
       // Keep soft tissue below the zygoma, with a short concave temple.
       const side =
         (infected
-          ? 0
+          ? angle * 0.856 * bell((y - 43) / 24) + 2.93 * cheek * bell((y - 59) / 23)
           : angle * 0.487 * bell((y - 42) / 28) +
             1.41 * cheek * bell((y - 66) / 32) +
             2.15 * cheek * bell((y - 17) / 18) -
@@ -255,6 +267,10 @@ export class Skull {
       c = mixPaint(c, mixPaint(0x3c3836, p.hair, 0.61), clamp(shadow * p.beard * 0.94));
     }
     if (p.infected) {
+      const side = x * this.shape.scarSide > 0 ? 1 : -1;
+      const fold = zone(17 + 0.52 * (69 - y), 58, 2.34, 14);
+      const sallow = zone(45, 56 + side * 3, 13, 20);
+      const swell = zone(32, 92 + this.shape.drift * side, 14, 6.7);
       const veins =
         zone(20 + 0.8 * sin(y * 0.33), 70, 0.88, 19) + zone(33 + 4 * sin(y * 0.2), 129, 1.24, 23);
       const livid = clamp(
@@ -264,11 +280,17 @@ export class Skull {
           0.74 * veins +
           0.46 * zone(0, 43, 31, 26),
       );
-      c = mixPaint(c, 0x3b2631, livid);
+      c = mixPaint(c, side === 1 ? 0x3b2631 : 0x423137, livid * (side === 1 ? 0.94 : 0.659));
+      c = mixPaint(c, 0x3f2c24, clamp(0.237 * sallow + 0.261 * fold));
+      c = mixPaint(c, side === 1 ? 0x733226 : 0x60423f, swell * (side === 1 ? 0.43 : 0.14));
       const drip =
         zone(26 + sin(y * 0.51) + (x > 0 ? 6 : 0), 23, 3.1, 24) +
         zone(34 + 1.73 * sin(y * 0.19), 86, 3.2, 13);
-      c = mixPaint(c, 0x471a15, clamp(0.61 * drip + 0.37 * zone(23, 45, 15, 11)));
+      c = mixPaint(
+        c,
+        0x471a15,
+        clamp((side === 1 ? 0.738 : 0.274) * drip + 0.37 * zone(23, 45, 15, 11)),
+      );
     }
     return tint(
       c,
@@ -766,7 +788,8 @@ export class Skull {
             0.488 * bell((abs(t) - 0.963) / 0.133) +
             0.45 * skew * t) +
         0.36 * sin(3.87 * t) * skew +
-        ill * (t * 1.06 - 1.56 + 1.4 * sin(4.76 * u) - 0.94 * sin(u * 16.8)) +
+        ill *
+          (t * (1.06 + 0.62 * skew) - 1.56 + 1.4 * sin(4.76 * u + skew) - 0.94 * sin(u * 16.8)) +
         this.aperture * (side > 0 ? 0.34 : -0.66) * rim(u)
       );
     };
