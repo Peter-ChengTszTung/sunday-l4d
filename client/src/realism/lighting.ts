@@ -7,6 +7,7 @@ import { M } from './forge';
 import { pile, carpet } from './picturehouse';
 import { projectedCloud } from './sky';
 import { boardwalk } from './seafront';
+import { oldTraffic, wornBoards, slabEdges } from './residue';
 import { topsoil } from './terrain';
 import { tiles, scuff, plaster, ceiling } from './erosion';
 import { pigment } from './identity';
@@ -226,7 +227,11 @@ ${pile}
         ${venueFloor}else if(tile+paving+wood>.5){
           vec2 scale=kind==2.?vec2(1.44,3.16):kind==7.?vec2(.417):kind==4.?vec2(1.667):kind==5.||kind==8.?vec2(4.):wood>.5?vec2(.49,6.):vec2(3.125);
           vec2 grid=plane*scale;
-          if(wood+paving>.5 && kind!=7.)grid.x+=mod(floor(grid.y),2.)*.5;
+          if(wood>.5){
+            float batch=hash21(vec2(floor(grid.y),lv+0.174));
+            scale.x=.431+.19*batch;
+            grid.x=plane.x*scale.x+fract(batch*73.51);
+          }else if(paving>.5 && kind!=7.)grid.x+=mod(floor(grid.y),2.)*.5;
           vec2 local=fract(grid)-.5;
           float bond=hash21(floor(grid));
           vec2 mm=(.5-abs(local))/scale;
@@ -246,15 +251,14 @@ ${pile}
             ${tiles}
           }
           if(wood>.5){
-            base=mix(base,vec3(.456,.315,.215),.36);
-            base*=.97+.66*(fibers.r-.49)+.28*(fibers.a-.52);
-            slope.y+=(fibers.g-.52)*.46;
+            ${wornBoards}
           }
           if(kind==7.)base*=.83;
           base=mix(base,vec3(.18,.17,.148)+.135*grit.b,seam*.82);
           slope-=sign(local)*max(vec2(0.),rim-grout*.53)*.46*min(vec2(1.),.012/spread);
           strength+=.43*max(rim.x,rim.y);
           polish*=1.-.72*seam;
+          ${slabEdges}
           ${boardwalk}
         }else if(road>.5){
           // Binder, exposed stone and chipped thermoplastic markings.
@@ -302,6 +306,7 @@ ${pile}
           slope+=center/max(.026,d)*ring*puddle*(1.-smoothstep(.004,.018,footprint.y));
         }
         ${scuff}
+        ${oldTraffic}
         ao=1.-.22*finish.r;
         ${topsoil}
       }else if(uCeil>.5){
@@ -445,6 +450,7 @@ ${foliage ? plantMask : ''}
   uniform float uCeil;
   uniform float uTerrain;
   uniform sampler2D uLoam;
+  uniform sampler2D uResidue;
   uniform sampler2D uWeather;
   uniform sampler2D uAggregate;
   uniform sampler2D uSurfaceMap;

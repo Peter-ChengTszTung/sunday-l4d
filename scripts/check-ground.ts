@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { getLevel, chapterCount } from '../shared/chapters';
 import { TILE } from '../shared/constants';
 import { F } from '../shared/level';
+import { residue, RESIDUE_SIZE } from '../client/src/realism/residue';
 import { signAtlas } from '../client/src/realism/sign-atlas';
 import { inlet } from '../client/src/realism/foreshore';
 import { paper } from '../client/src/realism/paper';
@@ -123,4 +124,48 @@ for (const limit of [4096, 2048]) {
     limit,
     'limit',
   );
+}
+
+// Independent, sparse masks for old tyres, shoes, dry spill and cart
+// traces. A wrapped step must not end in an artificial column of paint.
+{
+  const s = RESIDUE_SIZE;
+  assert((s & (s - 1)) === 0 && s > 0);
+  const data = residue();
+  assert.equal(data.byteLength, 4 * s * s);
+  assert.deepEqual(data, residue());
+  const b = residue(51);
+  for (let k = 0; k < 4; k++) {
+    let nonzero = 0,
+      high = 0,
+      different = 0,
+      seam = 0,
+      within = 0;
+    for (let z = 0; z < s; z++)
+      for (let x = 0; x < s; x++) {
+        const i = (z * s + x) * 4 + k,
+          v = data[i];
+        if (v) nonzero++;
+        if (v > 128) high++;
+        if (v !== b[i]) different++;
+        const u = Math.abs(v - data[x ? i - 4 : i + 4 * (s - 1)]);
+        const w = Math.abs(v - data[z ? i - s * 4 : i + 4 * s * (s - 1)]);
+        if (x) within += u;
+        else seam += u;
+        if (z) within += w;
+        else seam += w;
+      }
+    assert(
+      nonzero > 0.018 * s * s && nonzero < 0.24 * s * s && high > 128 && different > nonzero * 0.63,
+    );
+    assert(seam < (3.25 * within) / (s - 1), 'Visible texture boundary in lane ' + k);
+    console.log(
+      'Traffic mask',
+      k,
+      nonzero,
+      high,
+      'wrapped gradient / interior',
+      ((seam * (s - 1)) / within).toFixed(3),
+    );
+  }
 }

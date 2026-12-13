@@ -11,6 +11,7 @@ import { B, BONES, LAYER } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
+import { residue, RESIDUE_SIZE } from './realism/residue';
 import { makeLoam, LOAM_SIZE } from './realism/loam';
 import { makeGrain, GRAIN_SIZE } from './realism/grain';
 import { fogSource as FOG, surfaceShader } from './realism/lighting';
@@ -874,6 +875,7 @@ for (const [name, data, size] of [
   ['uWeather', grain.weather, GRAIN_SIZE],
   ['uAggregate', grain.aggregate, GRAIN_SIZE],
   ['uLoam', makeLoam(), LOAM_SIZE],
+  ['uResidue', residue(), RESIDUE_SIZE],
 ] as const) {
   const t = new pc.Texture(device, {
     name,
