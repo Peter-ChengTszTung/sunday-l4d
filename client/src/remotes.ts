@@ -1,4 +1,5 @@
 // Presentation of remote actors. Roster, snapshots and interpolation are common.
+import { leftBehind, MAX_FALLEN, recycle, type Remains } from './realism/remains';
 import {
   RemoteState,
   type Companion,
@@ -92,18 +93,12 @@ export interface Mate extends Companion<Chibi> {
 const ACT_POSE: Pose[] = ['aim', 'reload', 'heal', 'revive'];
 const ACT_COLOR = ['#f4f1e7', '#f0b65f', '#a6e1d4', '#a6e1d4'];
 export type Zed = Infected<Chibi>;
-interface Corpse {
+interface Corpse extends Remains {
   fall?: Collapse;
-  boss?: boolean;
   chibi: Chibi;
-  t: number;
   vx: number;
   vz: number;
-  x: number;
-  y: number;
-  z: number;
   scale: number;
-  /** The Snorer: seconds he rolls away for before he pops (he keeps his pose and turns over and over). */ roll?: number;
 }
 
 /** You, as the remotes see you: where you stand (`y` feet, `gy` floor) and face. */
@@ -477,9 +472,14 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       // Done for: he does not pop where he lies, he rolls off (BFX.SNORE_OFF told bosses.ts which way and for how long; it left that on the Zed).
       const yaw = zd.rollOff?.[0] ?? zd.ry + Math.PI,
         secs = Math.max(0.6, zd.rollOff?.[1] ?? SNORER.off);
+      if (this.corpses.length >= MAX_FALLEN) {
+        const slot = recycle(this.corpses, me, true);
+        this.releaseChibi(this.corpses.splice(Math.max(0, slot), 1)[0].chibi);
+      }
       this.corpses.push({
         chibi: zd.chibi,
         t: 0,
+        unseen: 0,
         vx: -Math.sin(yaw) * 3.2,
         vz: -Math.cos(yaw) * 3.2,
         x: zd.x,
@@ -493,14 +493,12 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     }
     const rig = zd.chibi,
       dist = Math.hypot(zd.x - me.x, zd.y - me.gy, zd.z - me.z);
-    if (dist > 48 && !rig.onScreen) {
+    const full = this.corpses.length >= MAX_FALLEN;
+    const slot = full ? recycle(this.corpses, me, rig.onScreen) : -1;
+    if ((dist > 48 && !rig.onScreen) || (full && slot === -1)) {
       this.releaseChibi(rig);
     } else {
-      while (this.corpses.length >= 18) {
-        const i = this.corpses.findIndex((c) => !c.roll && (!c.chibi.onScreen || c.t > 2.4));
-        const old = this.corpses.splice(Math.max(0, i), 1)[0];
-        this.releaseChibi(old.chibi);
-      }
+      if (slot >= 0) this.releaseChibi(this.corpses.splice(slot, 1)[0].chibi);
       const speed = (0.75 + 0.431 * (impulse?.force ?? 0.68)) / d;
       const fall = rig.motion
         ? new Collapse(rig.motion, rig.root, {
@@ -522,6 +520,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       this.corpses.push({
         chibi: rig,
         t: 0,
+        unseen: 0,
         vx: fall ? 0 : dx * speed,
         vz: fall ? 0 : dz * speed,
         x: zd.x,
@@ -1204,6 +1203,15 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     for (let i = this.corpses.length - 1; i >= 0; i--) {
       const c = this.corpses[i];
       c.t += dt;
+      if (!c.roll) {
+        if (leftBehind(c, dt, cam, far2)) {
+          this.releaseChibi(c.chibi);
+          this.corpses.splice(i, 1);
+          continue;
+        }
+        // Leave the instanced palette intact and stop dirtying the rig.
+        if (c.fall?.settled || (!c.fall && c.t > 2.4)) continue;
+      }
       c.x += c.vx * dt;
       c.z += c.vz * dt;
       c.chibi.group.setPosition(c.x, c.y, c.z);
@@ -1240,12 +1248,6 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         c.vz *= Math.exp(-dt * 3.84);
         const k = Math.min(1, c.t / 0.72);
         c.chibi.tumble(k * k * 1.47, Math.sin(Math.PI * k) * 0.087, k, dt);
-      }
-      // Prefer recycling unseen bodies. Bound both the retained poses
-      // and the age of still-visible debris in a prolonged holdout.
-      if (c.t > (c.boss ? 3 : 16) || (c.t > 2.4 && !c.chibi.onScreen)) {
-        this.releaseChibi(c.chibi);
-        this.corpses.splice(i, 1);
       }
     }
     this.audio(dt, cam, view.listenY);

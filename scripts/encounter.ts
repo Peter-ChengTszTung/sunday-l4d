@@ -71,6 +71,29 @@ export async function encounter(
     await verify('available', false, true);
     return;
   }
+  if (which === 'aftermath') {
+    // Keep a reference to the actual rendered instance so a pooled rig
+    // or a stale draw count can't be mistaken for the same fallen actor.
+    await act(`await t.tp('29,29');g.give(0);await stepBy(24);
+      await t.spawn('walker','29,24.7',{frozen:true});await stepBy(30);
+      Object.assign(m,{yaw:0,pitch:-.141});await stepBy(6);
+      window.subject=[...g.zeds.values()][0].chibi;g.fire();await stepBy(28);
+      m.pitch=-.148;g.fire();await stepBy(134);m.pitch=-.29;await stepBy(28);
+      if(g.zeds.size||!subject.visible||!subject.onScreen||!g.horde.bodies)throw Error('Missing fall');
+      window.packed=Array.from(subject.parts);`);
+    await mark('resting');
+    const kept = `if(!subject.visible||!subject.onScreen||!g.horde.bodies||!packed.length||
+      !packed.every((n,i)=>subject.parts[i]===n)) throw Error('Lost resting pose');`;
+    await act(`m.yaw=Math.PI;await stepBy(110);if(subject.onScreen)throw Error('Still in frame');
+      m.yaw=0;await stepBy(20);${kept}`);
+    await mark('return');
+    await act(`await stepBy(1250);${kept}`);
+    await mark('hold');
+    await act(`m.yaw=Math.PI;await stepBy(115);m.yaw=0;await stepBy(32);
+      if(subject.visible||g.horde.bodies||g.horde.shadows)throw Error('Missed release');`);
+    await mark('departed');
+    return;
+  }
   if (has('hit')) {
     await act(`await t.spawn('walker','29,32',{frozen:true});
      await t.spawn('walker','30.6,30',{frozen:true});

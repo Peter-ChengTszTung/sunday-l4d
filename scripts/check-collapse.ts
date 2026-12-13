@@ -1,9 +1,45 @@
 // Measure actual deformed vertex heights, as well as skeleton linkage.
 import assert from 'node:assert/strict';
+import { leftBehind, MAX_FALLEN, recycle } from '../client/src/realism/remains';
 import { B, THIGH, SHIN, encode, type Segment } from '../client/src/realism/skeleton';
 import { zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
 import { testRoomLevel } from '../shared/testroom';
 import { STOREY } from '../shared/constants';
+
+// Holdout turnover must be bounded even during bursts. Never evict a
+// visible fall to accommodate an off-camera death or a scripted exit.
+{
+  const eye = { x: 0, y: 1.6, z: 0 };
+  const fallen = Array.from({ length: MAX_FALLEN }, (_, i) => ({
+    x: i + 1,
+    y: 0,
+    z: 0,
+    t: 6,
+    unseen: 0,
+    roll: 0,
+    chibi: { onScreen: true },
+  }));
+  fallen[17].roll = 4;
+  fallen[16].t = 0.4;
+  assert.equal(recycle(fallen, eye, false), -1);
+  assert.equal(recycle(fallen, eye, true), 15);
+  fallen[0].chibi.onScreen = false;
+  for (const shown of [true, false]) assert.equal(recycle(fallen, eye, shown), 0);
+  const b = fallen[0];
+  for (let i = 0; i < 240; i++) assert(!leftBehind(b, 1 / 60, eye, 60 ** 2));
+  b.chibi.onScreen = true;
+  b.t = 80;
+  assert(!leftBehind(b, 1 / 60, eye, 60 ** 2));
+  assert.equal(b.unseen, 0);
+  b.chibi.onScreen = false;
+  assert(!leftBehind(b, 0.92, eye, 60 ** 2));
+  assert(leftBehind(b, 0.37, eye, 60 ** 2));
+  b.t = 5;
+  b.x = 30;
+  assert(leftBehind(b, 0.1, eye, 60 ** 2));
+  b.chibi.onScreen = true;
+  assert(leftBehind(b, 0.1, eye, 29 ** 2));
+}
 
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
