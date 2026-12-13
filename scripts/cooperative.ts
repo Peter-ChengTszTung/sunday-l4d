@@ -159,7 +159,7 @@ export async function cooperative(
   if (stage === 'contact') return contact(a, b);
   if (stage === 'radio') return (await import('./radio')).radio(a, b);
   if (stage === 'carry') return (await import('./hand-off')).handOff(a, b);
-  if (stage) return (await import('./ward')).ward(a, b, stage);
+  if (stage && stage !== 'cover') return (await import('./ward')).ward(a, b, stage);
   if (stairs) return traverse(a, b);
   if (press) return personalSpace(a, b);
   await both(async (p) => {
@@ -347,6 +347,62 @@ export async function cooperative(
       );
     }
     await shot('aid');
+    if (stage === 'cover') {
+      assert.deepEqual(presentations, ['realistic', 'realistic']);
+      const rig = `g.app.root.findByName('viewmodel').findByName('rig')`;
+      const held = await b.call<boolean>(`return ${rig}.enabled;`);
+      assert.equal(held, false, 'first person hands occupied');
+      await a.call(`const trace=g.fx.tracer.bind(g.fx);
+       g.fx.tracer=(from,...args)=>{q.beam={x:from.x,y:from.y,z:from.z};trace(from,...args)};`);
+      await both((p) => p.arm('shot'));
+      let state;
+      try {
+        await b.call('m.pitch=.045;g.fire()');
+        await both((p) => p.waitHeld());
+        const [owner, other] = await Promise.all([
+          b.call(
+            `return {id:m.id,reviving:m.reviving,held:${rig}.enabled,progress:peer().rev,shot:q.events.find(e=>e[0]==='shot')};`,
+          ),
+          a.call(
+            `const h=peer(),point=h.gun.getPosition().clone().set(...h.carried.muzzle);
+          h.gun.getWorldTransform().transformPoint(point,point);
+          return {drift:point.distance(q.beam),grip:h.chibi.motion.grip,id:h.id,task:h.act,held:h.gun.enabled,pulse:h.carried.light.enabled,knee:h.care.assist.knee,shin:h.chibi.motion.joints[${B.shinR}].getLocalPosition().y,shot:q.events.find(e=>e[0]==='shot')};`,
+          ),
+        ]);
+        state = { owner, other };
+        await shot('cover');
+      } finally {
+        await both((p) => p.release());
+      }
+      const owner = state.owner as {
+        shot: unknown[];
+        held: boolean;
+        reviving: number;
+        progress: number;
+      };
+      const other = state.other as {
+        drift: number;
+        grip: number;
+        shot: unknown[];
+        held: boolean;
+        pulse: boolean;
+        knee: number;
+        shin: number;
+      };
+      console.log('Revive under pressure', state);
+      assert.deepEqual(owner.shot, other.shot);
+      assert.equal(owner.shot[1], ids[1]);
+      assert.equal(owner.reviving, ids[0]);
+      assert(owner.progress > 0.3 && owner.progress < 0.89);
+      assert(owner.held && other.held && other.pulse, 'covering gesture hidden');
+      assert(other.drift < 0.0001 && other.grip === 1, 'detached contact');
+      assert(other.knee > 0.95 && other.shin < 0.105, 'knee popped during concurrent action');
+      await both((p) => p.call('await frames(23)'));
+      await a.until('peer().act>0&&!peer().gun.enabled&&m.rev>.5', 'resuming support');
+      await b.until(`!${rig}.enabled&&m.reviving`, 'supporting hands');
+      await b.call('m.pitch=-.46');
+      await shot('resume');
+    }
     await a.until('m.st===0&&m.hp>1', 'standing up');
   } finally {
     await b.page.key('KeyE', false);

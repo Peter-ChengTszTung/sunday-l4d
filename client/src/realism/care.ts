@@ -102,6 +102,13 @@ export class Care {
 
   private readonly root = new pc.Entity('assistance');
   private active?: Track;
+  private coverTime = 0;
+  /** Revive progress may run concurrently with another hand action. Both
+   * cameras keep the arms up briefly between impulses to avoid flicker. */
+  covering(dt: number, helping: boolean, firing: boolean, occupied: boolean) {
+    this.coverTime = !helping ? 0 : firing ? 0.214 : Math.max(0, this.coverTime - dt);
+    return helping && (occupied || this.coverTime > 0);
+  }
   private supplies?: pc.Entity;
   private extra?: pc.Entity;
   private parts = new Map<Prop, pc.Entity>();

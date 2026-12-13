@@ -343,7 +343,7 @@ export class Movement {
     }
     this.carryDt = dt;
     this.timer += dt;
-    if (pose === 'revive') {
+    if (pose === 'revive' || (this.help && pose !== 'heal')) {
       this.lastSupport = this.help?.assist;
       this.kneel = this.lastSupport?.knee ?? ease(this.timer / 0.42);
       this.returnTime = this.kneel > 0.01 ? 1 : 0;
@@ -392,7 +392,10 @@ export class Movement {
       'shove',
       'carry',
     ].includes(pose);
-    this.grip += ((!ill && (inHand || this.braced) ? 1 : 0) - this.grip) * min(1, dt * 24);
+    // The first frame of an interruption already has a visible prop.
+    // Constrain both wrists to its current contacts even at high frame rates.
+    if (inHand && this.help && !ill) this.grip = 1;
+    else this.grip += ((!ill && (inHand || this.braced) ? 1 : 0) - this.grip) * min(1, dt * 24);
     this.expression.advance(
       pose,
       t,
@@ -440,7 +443,7 @@ export class Movement {
     const breath = sin(t * (ill ? 2.04 : 1.81)) * 0.005;
     const crouch = weight * (1 - seat) * ground;
     const sit = pose === 'sit' || (z === 'toothfairy' && p.rootY < -0.18);
-    const work = pose === 'revive' ? this.help?.assist : undefined;
+    const work = pose !== 'heal' ? this.help?.assist : undefined;
     const returnMix = work ? 0 : ease(this.returnTime);
     const recovering = work || this.lastSupport ? 0 : this.kneel;
     const knee = this.kneel;
@@ -993,7 +996,7 @@ export class Movement {
       );
     }
     const carry = !right && pose === 'carry' ? this.cargo?.hand : undefined;
-    const help = this.help?.hands[+right] ?? carry;
+    const help = pose === 'heal' || pose === 'revive' ? this.help?.hands[+right] : carry;
     if (help) {
       end.copy(help.p);
       if (carry) pole.set(-1, -0.773, -0.211);

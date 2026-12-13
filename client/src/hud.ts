@@ -377,7 +377,7 @@ export class Hud {
 
   /** Help markers, one per entry (pooled elements; text and classes only touched when they change). */
   private readonly helpEls: HTMLElement[] = [];
-  help(list: HelpView[]): void {
+  help(list: HelpView[], assisting = 0): void {
     if (!this.helpEls.length && !list.length) return;
     Nameplate.rescue(list);
     const box = this.el.helps,
@@ -397,6 +397,12 @@ export class Hud {
         );
         box.append(e);
         this.helpEls.push(e);
+      }
+      // The progress readout already names the person we are helping.
+      // Keep their directional cue if we turn away to cover the team.
+      if (pin && v.id === assisting && v.helped) {
+        e.hidden = true;
+        continue;
       }
       // On an edge, the text goes on the screen's side of the badge (nearest edge: left, right, top, bottom), so it isn't cut off.
       let side = '';

@@ -1,5 +1,5 @@
 import '../../realistic.css';
-import type { Entity } from 'playcanvas';
+import { Vec3, type Entity } from 'playcanvas';
 import {
   PSTATUS,
   WEAPONS,
@@ -105,10 +105,40 @@ export function start(L: Level, camera: Entity) {
     const ch5: Ch5View = new Ch5View({ fx, world: () => world, mates });
     ch5.level(L);
     const ch6 = new Ch6View({ fx, zeds });
+    const start = new Vec3();
+    const trails: { id: number; w: WeaponDef; from: V3; to: V3 }[] = [];
+    function flushTrails() {
+      for (const { id, w, from, to } of trails) {
+        const m = mates.get(id);
+        if (!m) continue;
+        if (m.gun?.enabled && m.carried?.id === w.id) {
+          start.set(...m.carried.muzzle);
+          m.gun.getWorldTransform().transformPoint(start, start);
+        } else start.set(from.x, from.y, from.z);
+        if (w.id === 'bubble') fx.bubbleShot(start, to);
+        else if (w.id === 'splash') fx.waterJet(start, to);
+        else {
+          fx.tracer(start, to, w.pierce > 2 ? 0.05 : 0.03);
+          fx.vapor(start, to, w.pellets > 1 ? 1.31 : 1);
+        }
+      }
+      trails.length = 0;
+    }
     return {
       ...routeEvents(remotes, bossView),
+      queueTrail(id: number, w: WeaponDef, from: V3, to: V3) {
+        // Both input points are scratch vectors reused within the packet.
+        if (trails.length < 128)
+          trails.push({
+            id,
+            w,
+            from: { x: from.x, y: from.y, z: from.z },
+            to: { x: to.x, y: to.y, z: to.z },
+          });
+      },
       update(dt: number, time: number, cam: RemotesView['cam'], listenY: number, doors = 0) {
         remotes.update(dt, time, { cam, level: L, listenY, mounts: activeMounts, doors });
+        if (trails.length) flushTrails();
         vm.setLoad(ch5.loadFor(me.id));
         vm.space = crowding(L, doors, zeds, me.x, cam.y, me.z, me.yaw, me.pitch);
       },

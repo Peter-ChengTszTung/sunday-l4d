@@ -2227,7 +2227,11 @@ function onEvent(ev: GameEvent): void {
         sfx.at(m.y).shoot(ev[2], m.x, m.z);
         break;
       }
-      if (w?.blast) {
+      // For handheld effects an articulated player can change pose on the
+      // very frame of the event. Keep the impact and defer only its trail.
+      const deferred = w && !w.blast && !mt && 'queueTrail' in actors;
+      if (deferred) actors.queueTrail(m.id, w, _muz, _end);
+      else if (w?.blast) {
         // A visual arc to the predicted landing point; the boom arrives as 'blast'.
         const B = w.blast,
           dist = Math.hypot(_end.x - _muz.x, _end.y - _muz.y, _end.z - _muz.z);
@@ -2258,7 +2262,7 @@ function onEvent(ev: GameEvent): void {
       if (w?.thrown) actors.action(m.id, 'tossed');
       else {
         actors.action(m.id, 'fired');
-        if (w?.id !== 'bubble' && w?.id !== 'splash')
+        if (!deferred && w?.id !== 'bubble' && w?.id !== 'splash')
           marks.vapor(_muz, _end, w?.pellets > 1 ? 1.31 : 1, true);
       }
       sfx.at(m.y).shoot(ev[2], m.x, m.z);
@@ -3589,7 +3593,7 @@ function updateHelp(): void {
       n++;
     }
   help.length = n;
-  hud.help(help);
+  hud.help(help, me.healT > 0 ? 0 : me.reviving);
 }
 
 // ---------------------------------------------------------------- simulation

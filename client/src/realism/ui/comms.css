@@ -296,6 +296,42 @@
   padding: 0.438em 0.932em;
 }
 
+/* Leave the aim point and a nearby companion's face clear. Group the
+   progress indicator and label into a single compact action readout. */
+:root:not(.touch) #ring {
+  display: flex;
+  align-items: center;
+  gap: 0.608em;
+  top: calc(50% + clamp(42px, 9.2vh, 6.2em));
+  width: max-content;
+  height: auto;
+  background: var(--deep);
+  border: 1px solid rgba(238, 240, 229, 0.144);
+  padding: 0.398em 0.991em 0.398em 0.518em;
+}
+:root:not(.touch) #ring[hidden] {
+  display: none;
+}
+:root:not(.touch) #ring svg {
+  width: 2.021em;
+  height: 2.021em;
+}
+:root:not(.touch) #ring .bg {
+  stroke: rgba(240, 244, 240, 0.26);
+  stroke-width: 5.16;
+}
+:root:not(.touch) #ringfg {
+  stroke-width: 5.27;
+}
+:root:not(.touch) #ringlabel {
+  position: static;
+  transform: none;
+  padding: 0;
+  background: none;
+  text-align: left;
+  font-size: 1em;
+}
+
 #intro {
   position: absolute;
   z-index: 1;

@@ -81,6 +81,7 @@ export interface Mate extends Companion<Chibi> {
   cargo?: Portage;
   assistYaw?: number;
   assistTime?: number;
+  assistReload?: number;
   carried: Gun | null;
   /** Seconds left of the close-in swing pose, and swings seen so far (alternating cuts use it). */ swing: number;
   swings: number;
@@ -659,14 +660,34 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     m.shove -= dt;
     m.kick = Math.max(0, m.kick - (m.kick === 1 ? Math.min(dt, 0.032) : dt) * 6.65);
     const impulse = impulseAt(m.kick);
-    const progress = act === ACT.RELOAD ? Math.min(1, this.actProgress(m)) : 0;
+    const helping = act === ACT.REVIVE;
+    const concurrentReload = helping && !!(m.anim & ANIM.RELOAD);
+    if (concurrentReload) m.assistReload = (m.assistReload ?? 0) + dt;
+    else if (m.assistReload) m.assistReload = 0;
+    const progress = concurrentReload
+      ? Math.min(1, (m.assistReload ?? 0) / (WEAPONS[m.gunW]?.reload || 1))
+      : act === ACT.RELOAD
+        ? Math.min(1, this.actProgress(m))
+        : 0;
     const wd = WEAPONS[m.gunW],
       alive = m.st === PSTATE.ALIVE;
     // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
     // back to aim (ANIM.LOB) holds the drawn-back pose.
     const tossK = m.toss > 0 ? 1 - m.toss / MATE_TOSS : -1,
       lob = alive && m.toss <= 0 && (m.anim & ANIM.LOB) !== 0;
-    const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
+    if (helping && !m.care) m.care = new Care(m.chibi.root);
+    const cover = m.care?.covering(
+      dt,
+      helping,
+      m.kick > 0,
+      m.swing > 0 ||
+        m.shove > 0 ||
+        m.toss > 0 ||
+        lob ||
+        concurrentReload ||
+        !!(m.anim & ANIM.SCOPE),
+    );
+    const busy = act !== ACT.NONE && !cover && m.swing <= 0 && m.toss <= 0;
     // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
     const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
       rooted = (m.status & PSTATUS.ROOTED) !== 0,
@@ -688,17 +709,19 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
                   ? 'lob'
                   : tossK >= 0
                     ? 'toss'
-                    : busy
-                      ? ACT_POSE[act]
-                      : carry
-                        ? 'carry'
-                        : m.anim & ANIM.SCOPE && alive
-                          ? 'scope'
-                          : riding
-                            ? 'ride'
-                            : m.speed > 1
-                              ? 'run'
-                              : 'aim';
+                    : concurrentReload
+                      ? 'reload'
+                      : busy
+                        ? ACT_POSE[act]
+                        : carry
+                          ? 'carry'
+                          : m.anim & ANIM.SCOPE && alive
+                            ? 'scope'
+                            : riding
+                              ? 'ride'
+                              : m.speed > 1
+                                ? 'run'
+                                : 'aim';
     // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
     const up =
       m.mount < 0 &&
@@ -763,7 +786,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
     if (m.gun) {
       m.gun.enabled =
-        (alive || covering) && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
+        (alive || covering) && m.mount < 0 && act !== ACT.HEAL && (!helping || !!cover) && !hidden;
       if (progress && m.carried && !wd?.melee && !wd?.thrown)
         partnerAction(
           m.gun,
@@ -796,12 +819,19 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     legs.thrown = !!wd?.thrown;
     legs.shove = m.shove / MATE_SHOVE;
     legs.reload = progress;
-    const aid = pose === 'heal' ? MEDS[m.actW]?.id : pose === 'revive' ? 'revive' : null;
+    // Keep the planted lower body throughout the assistance channel.
+    // Interrupt only the arms when a separate action arrives.
+    const aid =
+      pose === 'heal'
+        ? MEDS[m.actW]?.id
+        : helping && pose !== 'down' && pose !== 'stagger' && pose !== 'rooted'
+          ? 'revive'
+          : null;
     if (aid && !m.care) m.care = new Care(m.chibi.root);
     const patient = aid === 'revive' ? this.patient(m) : undefined;
-    const recovering = patient === undefined;
+    const recovering = !patient || !!cover;
     if (patient || m.assistYaw !== undefined) {
-      const heading = patient ? Math.atan2(m.x - patient.x, m.z - patient.z) : m.ry;
+      const heading = patient && !cover ? Math.atan2(m.x - patient.x, m.z - patient.z) : m.ry;
       const old = m.ry + (m.assistYaw ?? 0);
       const delta = Math.atan2(Math.sin(heading - old), Math.cos(heading - old));
       const yaw = old + delta * (1 - Math.exp(-dt * 14));

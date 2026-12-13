@@ -166,6 +166,9 @@ export function commands(task: string, only: string[] = []) {
     case 'team':
       page('capacity', '--party=capacity', '--release', '--width=896');
       page('squad-check', '--party=all', '--release', '--width=1024');
+      page('cover', '--pair', '--stage=cover', '--release', '--width=1136');
+      page('stacked', '--party=labels', '--release', '--width=944');
+      page('traverse', '--pair', '--mixed', '--classic', '--traverse', '--release', '--width=1120');
       for (const ch of [0, 4])
         page(
           ch ? 'sunrise' : 'nightfall',

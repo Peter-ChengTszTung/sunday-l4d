@@ -150,7 +150,7 @@ export class ViewModel {
     this.cargo = key ? new Portage(this.root, key, true) : undefined;
   }
   setCare(action: Track | null, progress = 0) {
-    if (this.action && !action) this.swap = 0.735;
+    if (this.action && !action && !this.rig.enabled) this.swap = 0.735;
     this.action = action;
     this.progress = progress;
   }
@@ -396,7 +396,14 @@ export class ViewModel {
     setRot(this.rig, rx, ry, rz);
     gun.ent.enabled = !thrown || this.held;
     articulate(gun, dt, this.reload);
-    const help = this.shoveT > 0 || this.tossT > 0 || k > 0 ? null : this.action;
+    const occupied = this.shoveT > 0 || this.tossT > 0 || this.swingT > 0;
+    const cover = this.care.covering(
+      dt,
+      this.action === 'revive',
+      k > 0,
+      occupied || this.reload > 0 || this.aimWant || sights > 0.1,
+    );
+    const help = occupied || k > 0 || cover ? null : this.action;
     this.care.channel(help, this.progress);
     this.rig.enabled = !help;
     if (help) {

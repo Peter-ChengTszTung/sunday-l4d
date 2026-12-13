@@ -225,6 +225,29 @@ export function live(cards: Card[], preview: boolean) {
       });
     }
   }
+  const cover = 'cover/shots.json';
+  if (!preview || existsSync(join(root, cover))) {
+    for (const [frame, title] of [
+      ['defence', 'Cover from the ground'],
+      ['aid', 'Take a knee'],
+      ['cover', 'Respond while giving aid'],
+      ['resume', 'Return to the patient'],
+      ['recovery', 'Both standing'],
+    ]) {
+      pair(
+        cards,
+        'cover',
+        frame,
+        'Assistance under pressure',
+        'Two Realistic clients',
+        title,
+        'Patient',
+        'Helper',
+        'Two views of one uninterrupted revival in the Testing Room. An additional action switches the arms to a different task while the helper keeps one knee down. Both players receive the same result.',
+        'runs/team/cover.txt',
+      );
+    }
+  }
   const old = 'previous',
     history = old + '/continuity.json';
   if (!preview || existsSync(join(root, history))) {
