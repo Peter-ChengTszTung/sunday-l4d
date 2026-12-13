@@ -19,7 +19,7 @@ interface Travel {
   turns: number;
 }
 
-async function walk(p: Player, index: number, ch: number, tunnel = false) {
+export async function walk(p: Player, index: number, ch: number, tunnel = false) {
   return p.call<Travel>(`
  const L=g.level,step=L.def.steps.at(-1),area=${tunnel ? '{x0:366,x1:369,z0:46,z1:46,lv:1}' : 'step.area'},mask=g.state().doors;
  const end=L.centre.bind(L), goal=[];

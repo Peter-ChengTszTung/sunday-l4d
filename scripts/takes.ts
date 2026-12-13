@@ -4,7 +4,10 @@
 // using elapsed time and the game's exposed yaw/pitch.
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
-import { WEAPONS } from '../shared/constants';
+import { walk as walkFinal } from './crossing';
+import { getLevel } from '../shared/chapters';
+import { BACT, BFX, bossParts, SNORER } from '../shared/bosses';
+import { WEAPONS, ZT } from '../shared/constants';
 import type { Player } from './cooperative';
 import { film, type Cue } from './recording';
 
@@ -40,7 +43,7 @@ export async function take(
   const pair: Team = [a, b];
   assert.deepEqual([...expected].sort(), ['classic', 'realistic']);
   const flags = scene === 'opening' ? query : 'god&calm&' + query;
-  const chapter = scene === 'opening' || scene === 'aid' ? 0 : 5;
+  const chapter = scene === 'tunnel' ? 4 : scene === 'opening' || scene === 'aid' ? 0 : 5;
   const code = await a.start(url, flags, '', chapter);
   assert.equal(await b.start(url, flags, code, chapter), code);
   await both(pair, (p) =>
@@ -56,6 +59,7 @@ export async function take(
   if (scene === 'apron' || scene === 'sync') {
     perform = await tolls(pair, scene === 'sync');
   } else if (scene === 'opening') perform = await opening(pair);
+  else if (scene === 'tunnel') perform = await tunnel(pair);
   else if (scene === 'aid') perform = await aid(pair);
   else throw Error('Unknown take ' + scene);
   await both(pair, (p) => p.shot('ready'));
@@ -383,5 +387,138 @@ async function aid(pair: Team) {
     await wait(935);
     await both(pair, (p, i) => turn(p, i ? 2.911 : 3.26, -0.073, i ? 638 : 943));
     await wait(646);
+  };
+}
+
+// Reach the tunnel by navigating the actual stairs, then start the
+// recording looking over a teammate's shoulder. One camera follows the
+// bubble through the scope. The other stays wide, covering the approach
+// against the infected that spawn during the gust. Both use player input.
+// A debug jump, supplied gear and invulnerability isolate this late fight.
+// Calm mutes the director's extra groups. The boss still wakes its own.
+async function tunnel(pair: Team) {
+  const [a] = pair;
+  const stage = getLevel(4).def.steps.length - 1;
+  const goal = getLevel(4).def.steps[stage];
+  assert.equal(goal.boss, 'snorer');
+  const gate = goal.bossOpens![0],
+    bit = 1 << gate;
+  const spot = bossParts(ZT.SNORER, BACT.snorer.INHALE)[0];
+  await a.call(`q.events.length=0;g.jump(${stage})`);
+  await both(pair, (p) =>
+    p.until(
+      `g.state().step===${stage}&&!(g.state().doors&${bit})&&
+    [...g.zeds.values()].some(z=>z.type===${ZT.SNORER})&&q.events.some(e=>e[0]==='tp'&&e[1]===m.id)`,
+      'arrive on the roof',
+      25000,
+    ),
+  );
+  const stairs = await both(pair, async (p, i) => {
+    await p.call('await frames(30)');
+    const route = await walkFinal(p, i, 4, true);
+    const wi = WEAPONS.findIndex((w) => w.id === (i ? 'smg' : 'stargazer'));
+    await p.call(`g.give(${wi});await frames(21);`);
+    await turn(p, i ? -1.325 : -1.678, -0.04, 578);
+    return route.distance;
+  });
+  console.log('Stairs', stairs);
+  return async (cue: Cue) => {
+    await wait(560);
+    const run = both(pair, (p, i) =>
+      p.call(`
+      const select=()=>document.dispatchEvent(new MouseEvent('mousedown',{button:1}));
+      const scope=${!i},line=${i ? 93.28 : 92.46};
+      const start=performance.now(),clamp=(s,d)=>Math.min(d,Math.max(-d,s));
+      let last=start,hold=0,shots=0,closest=Infinity;
+      try{
+        while(!(g.state().doors&${bit})){
+          const now=performance.now(),dt=Math.max(.004,Math.min(.08,(now-last)/1000));
+          last=now;
+          if(now-start>72800)throw Error('Missed tunnel exit '+JSON.stringify([m.x,m.z,m.gy,shots,m.mag[m.weapon],g.state()]));
+          const boss=[...g.zeds.values()].find(z=>z.type===${ZT.SNORER});
+          if(!boss){await frames(1);continue;}
+          // Change position with the roll. The last lane sits across
+          // the roof of a parked car from the initial vantage point.
+          const lastLane=boss.z>95,watch=lastLane?(scope?759.76:759.09):(scope?755.91:754.58);
+          const inhale=(!lastLane||m.x>758.41)&&(boss.aux&15)===${BACT.snorer.INHALE}&&m.x>=boss.x-${SNORER.gustRange - 1}&&m.x>745;
+          const walk=(!scope||!inhale)&&m.x<watch-.28;
+          const pos=[...g.zeds.values()].filter(z=>z.type!==${ZT.SNORER}&&z.x>m.x-1.18)
+            .map(z=>[Math.hypot(z.x-m.x,z.z-m.z),z])
+            .filter(([d,z])=>d<9.5&&g.level.hasLOS(m.x,m.gy+1.2,m.z,z.x,z.y+1.2,z.z,g.state().doors))
+            .sort((a,b)=>a[0]-b[0]);
+          const other=!scope&&!inhale&&pos.length&&(!walk||pos[0][0]<2.52)&&m.mag[m.weapon]?pos[0][1]:null;
+          const press=walk&&!other;
+          const dx=press?-1.842:other?m.x-other.x:m.x-boss.x+Math.sin(boss.ry)*${spot.f};
+          const dz=press?m.z-line:other?m.z-other.z:m.z-boss.z+Math.cos(boss.ry)*${spot.f};
+          const dy=(other?other.y+1.38:boss.y+${spot.y})-g.camera.getPosition().y;
+          const turn=Math.atan2(dx,dz)-m.yaw,angle=Math.atan2(Math.sin(turn),Math.cos(turn));
+          if(press&&Math.abs(angle)<.6)g.keys.add('KeyW');else g.keys.delete('KeyW');
+          const pitch=press?-.052:Math.atan2(dy,Math.hypot(dx,dz))-(scope?m.recoil:0);
+          m.yaw+=clamp(angle,dt*3.11);
+          m.pitch+=clamp(pitch-m.pitch,dt*1.24);
+          const shoot=scope?inhale:!!other;
+          if(scope&&shoot!==!!m.sighted&&(!shoot||Math.abs(angle)<.139))select();
+          hold=shoot&&(!scope||m.sighted)&&Math.abs(angle)<.053?hold+dt:0;
+          g.mouse.left=hold>(scope?.253:.082);
+          if(g.mouse.left&&m.fireCd<=0&&m.mag[m.weapon]>0&&m.reloadT<=0)shots++;
+          closest=Math.min(closest,boss.x-m.x);
+          await frames(1);
+        }
+      }finally{
+        g.keys.delete('KeyW');g.mouse.left=false;
+        if(m.sighted)select();
+      }
+      return {shots,closest};
+    `),
+    );
+    const marks = (async () => {
+      await cue('entry');
+      for (let j = 1; j <= 3; j++) {
+        await a.until(
+          `q.events.filter(e=>e[0]==='bfx'&&e[2]===${BFX.BUBBLE_POP}).length>=${j}`,
+          'bubble ' + j,
+          43500,
+        );
+        await cue('bubble' + j);
+        if (j < 3) {
+          await a.until(
+            `q.events.filter(e=>e[0]==='bfx'&&e[2]===${BFX.SNORE_ROLL}).length>=${j}`,
+            'roll ' + j,
+            10000,
+          );
+          await wait(725);
+          await cue('roll' + j);
+        }
+      }
+    })();
+    const [results] = await Promise.all([run, marks]);
+    console.log('Reached gate', results);
+    await cue('gate');
+    await both(pair, async (p, i) => {
+      await turn(p, i ? -1.528 : -1.621, -0.06, 460);
+      await move(p, 'KeyW', true);
+      await wait(1211);
+      await move(p, 'KeyW', false);
+    });
+    await wait(742);
+    await cue('passage');
+    await wait(690);
+    const outcome = await both(pair, (p) =>
+      p.call<number[][]>(`return q.events.filter(e=>
+       (e[0]==='bfx'&&[${[BFX.BUBBLE_POP, BFX.SNORE_ROLL, BFX.SNORE_OFF].join(',')}].includes(e[2]))||(e[0]==='door'&&e[1]===${gate}))`),
+    );
+    assert.deepEqual(outcome[0], outcome[1]);
+    assert.deepEqual(
+      outcome[0].slice(0, -1).map((e) => e[2]),
+      [
+        BFX.BUBBLE_POP,
+        BFX.SNORE_ROLL,
+        BFX.BUBBLE_POP,
+        BFX.SNORE_ROLL,
+        BFX.BUBBLE_POP,
+        BFX.SNORE_OFF,
+      ],
+    );
+    assert.deepEqual(outcome[0].at(-1), ['door', gate, 1]);
   };
 }
