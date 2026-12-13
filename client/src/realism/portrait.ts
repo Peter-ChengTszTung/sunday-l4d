@@ -186,19 +186,35 @@ export class Skull {
     const sill =
       7.21 * bell(hemi / 3.68) * bell((y - 69.71 + 1.21 * tip) / 5.6) -
       2.67 * bell((hemi - 8.61) / 4.31) * bell((y - 67.74) / 2.46);
-    const bridge = nose * (root + back + cap + wing + sill);
+    const living = this.rigged && !this.ill;
+    const bridge =
+      nose *
+        (root +
+          back +
+          cap +
+          wing * (living ? 0.79 + 0.15 * age + 0.091 * pad : 1) +
+          sill * (living ? 0.71 + 0.21 * age : 1)) +
+      (living
+        ? (1.19 + 1.07 * tip) * zone(1.3, 73, 9.6, 6.13) + 0.61 * skew * side * zone(6, 84, 7, 13)
+        : 0);
     const chin =
       (3.1 + 1.4 * jaw - 1.37 * fullness) * zone(4, 15, 19, 13) -
       (2.06 - 1.17 * fullness) * zone(0, 29.7, 14, 5.74) -
       (0.46 + 0.71 * jaw) * zone(0, 12, 3, 6);
     const fold = 18.1 * alar + 0.442 * (67 - y) + 0.156 * side;
+    // The depth of the nasolabial crease increases as the cheek
+    // descends with age. A slight left/right difference keeps the
+    // upper lip from reading as two mirrored dark lines.
+    const young = this.rigged ? (1 - this.ill) * (1 - age) * (0.84 + 0.21 * pad) : 0;
     const lower =
       (5.62 - 0.81 * fullness) * zone(0, 48, 28, 13) +
       1.19 * zone(0, 56, 17, 11) -
-      (1.6 - 0.71 * fullness) * zone(0, 58, 3.41, 7) +
+      (1.6 - 0.71 * fullness) * (1 - 0.46 * young) * zone(0, 58, 3.41, 7) +
       0.66 * zone(4.34, 55, 3.41, 7) -
-      (0.66 + 1.56 * age + 0.79 * gaunt - 0.56 * fullness) * zone(fold, 57, 3.72, 15) -
-      (1.2 + age) * zone(this.shape.mouth, 43, 5.13, 4.21);
+      (0.66 + 1.56 * age + 0.79 * gaunt - 0.56 * fullness) *
+        (1 - young * (0.6 + 0.19 * side)) *
+        zone(fold, 57, 3.72, 15) -
+      (1.2 + age) * (1 - 0.34 * young) * zone(this.shape.mouth, 43, 5.13, 4.21);
     if (this.ill) return cheek + temple + socket + bridge + chin + lower;
     // The moving cheek builds against the stationary edge of the muzzle.
     // A soft malar pad, the alar crease and the fold below the lower lip
@@ -206,7 +222,7 @@ export class Skull {
     const groove = fold + 0.81 * drift * side;
     const flesh =
       (0.74 + 1.89 * age + 0.56 * fullness) * zone(groove + 8, 61, 9.46, 18) -
-      (0.42 + 1.135 * age) * zone(groove, 59, 2.57, 11) +
+      (0.42 + 1.135 * age) * (1 - 0.52 * young) * zone(groove, 59, 2.57, 11) +
       1.76 * zone(30, 87, 13, 7.71) -
       0.84 * zone(16, 95, 5.62, 7.48) -
       (0.81 + 0.83 * age) * zone(31, 91 + 0.136 * (a - 28), 15.9, 2.41) -
@@ -215,8 +231,8 @@ export class Skull {
       (0.82 + age) * zone(26, 38, 4.46, 7.26) +
       0.74 * zone(19, 39, 4.17, 6.21) -
       1.13 * zone(0, 35, 17, 2.76) +
-      0.8 * zone(5, 57, 2.11, 6.84) -
-      0.62 * zone(0, 58, 3.6, 7.6);
+      (0.8 - 0.47 * young) * zone(5, 57, 2.11, 6.84) -
+      (0.62 - 0.361 * young) * zone(0, 58, 3.6, 7.6);
     return cheek + temple + socket + bridge + chin + lower + flesh;
   }
   front(x: number, y: number) {
@@ -303,16 +319,17 @@ export class Skull {
         clamp((side === 1 ? 0.738 : 0.274) * drip + 0.37 * zone(23, 45, 15, 11)),
       );
     }
+    const softness = this.rigged && !p.infected ? 1 - p.age : 0;
     return tint(
       c,
       1 -
-        0.21 * hollow -
+        (0.21 - 0.065 * softness) * hollow -
         0.16 * bag -
-        0.19 * corners -
+        (0.19 - 0.093 * softness) * corners -
         0.12 * fold -
         0.24 * zone(7, 66, 11, 3.71) -
-        0.25 * zone(0, 31, 17, 3.72) -
-        0.33 * zone(0, 45, 25, 3.1) -
+        (0.25 - 0.104 * softness) * zone(0, 31, 17, 3.72) -
+        (0.33 - 0.136 * softness) * zone(0, 45, 25, 3.1) -
         0.19 * zone(65, 110, 8, 28) -
         0.06 * zone(11, 106, 4.7, 12),
     );
@@ -363,6 +380,25 @@ export class Skull {
       { loop: true, reverse: true },
     );
     this.skinStart = start;
+    // Isolated pigment on the original skin vertices stays locked to the
+    // face through speech, without adding transparent patches or a map.
+    if (this.rigged && near && !p.infected) {
+      const pigment = sampler(0x551680 ^ p.seed);
+      const density = [0.021, 0.217, 0.016, 0.031, 0.018, 0.047, 0.009, 0.194][p.seed] ?? 0.05;
+      const { pos, col } = f.g;
+      for (let v = start * 3; v < (start + steps * rows.length) * 3; v += 3) {
+        const x = pos[v],
+          y = pos[v + 1];
+        if (pos[v + 2] > -52 || y < 56 || y > 107) continue;
+        const band =
+          bell((y - 82 + abs(x) * 0.057) / 13.7) * (0.42 + 0.74 * bell((abs(x) - 34) / 16));
+        if (pigment() > density * band) continue;
+        const depth = 0.033 + 0.119 * pow(pigment(), 1.37);
+        col[v] *= 1 - 0.85 * depth;
+        col[v + 1] *= 1 - 1.13 * depth;
+        col[v + 2] *= 1 - 1.29 * depth;
+      }
+    }
     for (const j of [0, rows.length - 1])
       f.face(
         [p.skin, this.surface],
@@ -786,14 +822,20 @@ export class Skull {
   }
   nostril(s: number) {
     const { f, p, near } = this;
+    const soft = this.rigged && !p.infected ? 1 - 0.45 * p.age : 0;
+    const span = 9.14 - soft * (1.67 + 0.7 * this.shape.radix);
+    const angle = 0.26 + this.shape.skew * 0.32 * s;
+    const side = (u: number) => (4.61 + soft * 0.78 + u * span) * s * this.shape.alar;
     // The dark vestibule sits in the undercut below the ala. The columella
     // and cartilage lip are continuous with the nose bridge.
     const path = (u: number, v: number): V => {
-      const x = s * (4.61 + u * 9.14) * this.shape.alar;
+      const x = side(u);
       const y =
         68.21 -
+        soft * (0.81 + 0.42 * this.shape.tip) +
+        soft * angle * (u - 0.51) -
         (1 - u) * this.shape.tip * 1.29 +
-        (v - 0.5) * (2.71 * rim(u) + 0.32) * p.nose +
+        (v - 0.5) * ((2.71 - 0.87 * soft) * rim(u) + 0.32) * p.nose +
         1.27 * u +
         0.49 * sin(PI * u) +
         s * this.shape.scarSide * this.shape.drift * 0.41;
@@ -812,8 +854,8 @@ export class Skull {
     const start = f.surface(
       (u, v) => [
         mixPaint(
-          tint(p.skin, 0.36 + 0.141 * (1 - rim(u))),
-          this.complexion((4.61 + u * 9.14) * s * this.shape.alar, 69 + 5 * v),
+          tint(p.skin, 0.36 + 0.097 * soft + 0.141 * (1 - rim(u))),
+          this.complexion(side(u), 69 + 5 * v),
           ease(v * 2.1),
         ),
         this.surface,
@@ -887,7 +929,7 @@ export class Skull {
     );
     const shade = mixPaint(
       p.skin,
-      ill ? 0x581e21 : 0x7e3a31,
+      ill ? 0x581e21 : this.rigged ? (p.lip > 1.1 ? 0x994543 : 0x934e44) : 0x7e3a31,
       ill ? 0.72 : 0.466 + 0.129 * (1 - p.jaw),
     );
     for (const side of [1, -1]) {
