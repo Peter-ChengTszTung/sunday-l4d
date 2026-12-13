@@ -147,6 +147,8 @@ export function build() {
         accent?: number;
         height?: number;
         face?: 'n' | 's' | 'e' | 'w' | number;
+        doubleSided?: boolean;
+        faces?: readonly ('n' | 's' | 'e' | 'w')[];
       };
       autoCarve?: boolean;
       tag?: string;
@@ -306,7 +308,13 @@ export function build() {
     awningColor: 0xe86b92,
     shopfront: { color: 0xffd89b, awningColor: 0xe86b92 },
     balconies: true,
-    rooftopSign: { text: 'SWEET DREAMS NIGHT', color: 0xff7ac8, accent: 0x1a1433, face: 'e' },
+    rooftopSign: {
+      text: 'SWEET DREAMS NIGHT',
+      color: 0xff7ac8,
+      accent: 0x1a1433,
+      face: 'e',
+      doubleSided: true,
+    },
     tag: 'ch1_west_ave_tower',
   });
   // Tier 1 Gable-roof brownstone block (x=4..17, z=40..53)
@@ -350,7 +358,13 @@ export function build() {
     awningColor: 0xff7ac8,
     shopfront: { color: 0xffe6b8, awningColor: 0xff7ac8 },
     balconies: true,
-    rooftopSign: { text: "TONY'S PIZZA", color: 0xff7ac8, accent: 0x1a1433, face: 'w' },
+    rooftopSign: {
+      text: "TONY'S PIZZA",
+      color: 0xff7ac8,
+      accent: 0x1a1433,
+      face: 'w',
+      doubleSided: true,
+    },
     tag: 'ch1_marshmallow_circle_hero',
   });
 
@@ -485,6 +499,7 @@ export function build() {
   b.prop('bus', 6, 87, 6, 2, { color: 0xffc94a });
   b.prop('truck', 12, 87, 6, 2);
   b.prop('barrier', 12, 84, 3, 1);
+  b.prop('rock', 16, 84, 2, 1, { rot: N, look: 'rubble_slab_kit', skin: 'road_cavein' });
   b.prop('bench', 40, 38, 1, 2, { rot: WEST, look: 'bench_kit', skin: 'transit_slat' });
   b.deco('canopy', 40, 38, { x1: 41, z1: 40, y: 2.5, color: 0x5ff2e0 });
   b.pick('ammo', 39, 41);
@@ -577,13 +592,19 @@ export function build() {
   b.prop('counter', 37, 72, 6, 1, { color: CHERRY });
   b.prop('counter', 37, 77, 5, 1, { color: 0x8a8a99 });
   b.prop('counter', 44, 75, 3, 1);
-  // Populated mid-shift dining room tables & snug red vinyl diner booths (wide entry-to-kitchen aisle clear!)
+  // Populated mid-shift dining room: diner booths, checkered pizza cafe_sets, glowing jukebox, counter stools & slice case!
   b.prop('desk', 39, 65, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
   b.prop('bench', 39, 64, 2, 1, { rot: S, look: 'bench_kit', skin: 'diner_booth' });
   b.prop('desk', 45, 65, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
   b.prop('bench', 45, 64, 2, 1, { rot: S, look: 'bench_kit', skin: 'diner_booth' });
   b.prop('desk', 46, 69, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
   b.prop('bench', 46, 70, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
+  b.prop('beacon', 41, 68, 1, 1, { rot: E, look: 'diner_accent_kit', skin: 'cafe_set' });
+  b.prop('beacon', 44, 68, 1, 1, { rot: WEST, look: 'diner_accent_kit', skin: 'cafe_set' });
+  b.prop('beacon', 49, 66, 1, 1, { rot: WEST, look: 'diner_accent_kit', skin: 'jukebox' });
+  b.prop('terminal', 45, 71, 1, 1, { rot: N, look: 'diner_accent_kit', skin: 'pie_case' });
+  b.prop('beacon', 38, 71, 1, 1, { rot: S, look: 'diner_accent_kit', skin: 'counter_stool' });
+  b.prop('beacon', 40, 71, 1, 1, { rot: S, look: 'diner_accent_kit', skin: 'counter_stool' });
   lay.furnish(tonysDining, 'diner', { lamps: false, applyStyle: false, seed: 31 });
   void tonysKitchen;
   b.pick('shotgun', 37, 73);
@@ -779,10 +800,10 @@ export function build() {
   b.prop('desk', 52, 136, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('desk', 57, 136, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('terminal', 61, 137, 1, 1, { look: 'console_kit', skin: 'industrial' });
-  // Caved-in concrete ceiling rubble, fallen rocks & work floodlight across Garage Level 2 center drive lane!
-  b.prop('rock', 43, 136, 3, 2);
+  // Caved-in concrete ceiling slab with bent rebar, broken pillar & work floodlight across Garage Level 2 center drive lane!
+  b.prop('rock', 43, 136, 3, 2, { rot: E, look: 'rubble_slab_kit', skin: 'garage_slab' });
   b.prop('barrier', 43, 140, 3, 1);
-  b.prop('crate', 44, 141, 2, 1, { color: 0x7b7892 });
+  b.prop('crate', 44, 141, 2, 1, { rot: S, look: 'rubble_slab_kit', skin: 'broken_pillar' });
   b.prop('pallet', 42, 142, 2, 1);
   b.prop('beacon', 47, 138, 1, 1, {
     rot: WEST,
@@ -906,8 +927,8 @@ export function build() {
   b.prop('fountain', 114, 140, 3, 3, { big: true });
   car(97, 132, 0.3, 1, 2, 'police');
   b.prop('van', 132, 126, 1, 3, { rot: 0.2, look: 'van_kit', skin: 'ambulance' });
-  b.prop('barrier', 98, 141, 3, 1);
-  b.prop('barrier', 128, 141, 3, 1);
+  b.prop('barrier', 98, 141, 3, 1, { rot: S, look: 'harbor_rail_kit', skin: 'civic_balustrade' });
+  b.prop('barrier', 128, 141, 3, 1, { rot: S, look: 'harbor_rail_kit', skin: 'civic_balustrade' });
   b.prop('bench', 105, 142, 3, 1, { rot: S, look: 'bench_kit', skin: 'park_iron' });
   b.prop('bench', 122, 142, 3, 1, { rot: S, look: 'bench_kit', skin: 'park_iron' });
   // Festive Dreamwell banner arches, floodlights & bold west-facing SWEET DREAMS NIGHT billboard (37 m from Garage Pier!)
@@ -1320,9 +1341,11 @@ export function build() {
   b.rail(142, 58, 186, 58);
   b.prop('bus', 148, 56, 12, 3, { color: CHERRY, look: 'tram' });
   b.prop('van', 177, 54, 3, 1, { look: 'van_kit', skin: 'police' });
-  // Vintage glass-and-iron Cherry St heritage tram shelters + overhead steel tram catenary poles!
+  // Vintage glass-and-iron Cherry St heritage tram shelters, tram_guard platform railings & overhead catenary poles!
   b.prop('bench', 153, 62, 3, 1, { rot: N, look: 'tram_shelter_kit', skin: 'cherry_heritage' });
+  b.prop('barrier', 156, 62, 3, 1, { rot: N, look: 'harbor_rail_kit', skin: 'tram_guard' });
   b.prop('bench', 172, 62, 3, 1, { rot: N, look: 'tram_shelter_kit', skin: 'cherry_heritage' });
+  b.prop('barrier', 176, 62, 3, 1, { rot: N, look: 'harbor_rail_kit', skin: 'tram_guard' });
   for (const x of [152, 162, 174, 184])
     b.prop('pillar', x, 53, 1, 1, { rot: S, look: 'catenary_pole_kit', skin: 'cherry_iron' });
   const tramLever = b.obj('lever', 161, 56, 'Power up the tram line (the bell is LOUD)');
@@ -1476,8 +1499,15 @@ export function build() {
   lightbox(96.15, 47.0, E, 'KETTLE CORNER DINER', { w: 5.5, h: 1.1, y: 3.4, color: 0x5ff2e0 });
   b.prop('beacon', 97, 45, 1, 1, { rot: E, look: 'neon_marquee_kit', skin: 'diner' });
   b.prop('counter', 78, 43, 10, 1, { color: 0x5ff2e0 });
+  b.prop('terminal', 88, 43, 1, 1, { rot: S, look: 'diner_accent_kit', skin: 'pie_case' });
   b.prop('terminal', 89, 43, 1, 1, { look: 'coffee' });
   b.prop('gen', 76, 43, 1, 1, { look: 'souppot' });
+  // Chrome swivel counter stools, glowing Wurlitzer jukebox & retro checkered cafe_sets!
+  for (const sx of [79, 82, 85])
+    b.prop('beacon', sx, 44, 1, 1, { rot: N, look: 'diner_accent_kit', skin: 'counter_stool' });
+  b.prop('beacon', 76, 46, 1, 1, { rot: E, look: 'diner_accent_kit', skin: 'jukebox' });
+  b.prop('beacon', 80, 47, 1, 1, { rot: S, look: 'diner_accent_kit', skin: 'cafe_set' });
+  b.prop('beacon', 88, 47, 1, 1, { rot: S, look: 'diner_accent_kit', skin: 'cafe_set' });
   // Snug paired red vinyl diner booths tightly hugging each diner table along the south wall + central divider!
   b.prop('desk', 77, 49, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
   b.prop('bench', 77, 50, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
@@ -1643,6 +1673,7 @@ export function build() {
       accent: 0x1a1433,
       height: 2.2,
       face: 'n',
+      doubleSided: true,
     },
     tag: 'ch1_transit_depot_art_deco_tower',
   });
@@ -1751,6 +1782,7 @@ export function build() {
       accent: 0x1a1433,
       height: 1.6,
       face: 's',
+      doubleSided: true,
     },
     tag: 'ch1_depot_south_crown',
   });
@@ -1881,10 +1913,10 @@ export function build() {
   b.prop('counter', 48, 26, 1, 3, { rot: E, look: 'market_stall_kit', skin: 'boba' });
   b.prop('counter', 67, 20, 1, 3, { rot: WEST, look: 'market_stall_kit', skin: 'skewer' });
   b.prop('counter', 67, 25, 1, 3, { rot: WEST, look: 'market_stall_kit', skin: 'honey_snoozle' });
-  b.deco('lanterns', 49, 22, { x1: 66, z1: 28, h: 3.5 });
-  b.deco('lanterns', 49, 28, { x1: 66, z1: 22, h: 3.5 });
-  b.deco('lanterns', 49.5, 25, { x1: 65.5, z1: 25, h: 3.6 });
-  b.deco('lanterns', 57.5, 20, { x1: 57.5, z1: 30, h: 3.6 });
+  b.deco('lanterns', 49, 22, { x1: 66, z1: 28, h: 3.42 });
+  b.deco('lanterns', 49, 28, { x1: 66, z1: 22, h: 3.76 });
+  b.deco('lanterns', 49.5, 21.2, { x1: 65.5, z1: 21.2, h: 3.58 });
+  b.deco('lanterns', 49.5, 28.8, { x1: 65.5, z1: 28.8, h: 3.58 });
   b.pick('medkit', 66, 30);
   b.pick('ammo', 64, 30);
   // Mounted cleanly on solid north wall strictly WEST of the canal exit doorway (x=56..59) — ZERO doorway clipping!
@@ -1949,6 +1981,17 @@ export function build() {
     [118, 19, 'bollard'],
   ] as const)
     b.prop('beacon', wx, wz, 1, 1, { rot: S, look: 'waterfront_kit', skin });
+  // Wrought-iron canal quay balustrades lining the Lantern Canal waterfront edge!
+  for (const [rx, rz, rw] of [
+    [55, 13, 7],
+    [63, 13, 7],
+    [71, 13, 7],
+    [89, 19, 7],
+    [97, 19, 7],
+    [105, 19, 7],
+    [113, 19, 5],
+  ] as const)
+    b.prop('barrier', rx, rz, rw, 1, { rot: S, look: 'harbor_rail_kit', skin: 'canal_iron' });
   b.prop('bench', 66, 17, 2, 1, { rot: N, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('bench', 100, 23, 2, 1, { rot: N, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('beacon', 85, 22, 1, 2, { rot: E, look: 'lantern_arch_kit', skin: 'canal_fest' });
@@ -2150,6 +2193,19 @@ export function build() {
     [70, 'canal_lamp_double'],
   ] as const)
     b.prop('beacon', 221, wz, 1, 1, { rot: WEST, look: 'waterfront_kit', skin });
+  // Draped maritime anchor-chain harbor balustrades along Bayfront Promenade (River Pier throat z=44..48 wide open!)
+  for (const [rz, rd] of [
+    [25, 7],
+    [33, 5],
+    [51, 5],
+    [57, 3],
+    [65, 5],
+  ] as const)
+    b.prop('barrier', 221, rz, 1, rd, {
+      rot: WEST,
+      look: 'harbor_rail_kit',
+      skin: 'bayfront_chain',
+    });
   b.prop('bench', 216, 30, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('bench', 219, 39, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('bench', 219, 48, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
