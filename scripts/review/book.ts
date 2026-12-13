@@ -2,7 +2,7 @@
 // manifests can enter the portable archive. Scratch experiments stay local.
 import { execFileSync } from 'node:child_process';
 import { stripTypeScriptTypes } from 'node:module';
-import { readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel, chapterNo } from '../../shared/chapters';
@@ -10,7 +10,9 @@ import { SURVIVORS } from '../../shared/constants';
 import { buildShots } from '../../client/tools/level-shots';
 import { takes, subjects, descriptions, panels, interfaceShots } from './catalogue';
 import { root, asset, ref, files, raw, shot, type Recording } from './files';
+import { listeningRoom } from './listen';
 import { report } from './report';
+import { live, sideBySide } from './live';
 import type { Card } from './reader';
 
 const preview = process.argv.includes('--preview');
@@ -277,34 +279,7 @@ for (const take of takes) {
       const a = asset(dir + '/classic-' + name + '.jpg'),
         b = asset(dir + '/realistic-' + name + '.jpg');
       const twin = dir + '/pair-' + name + '.jpg';
-      const dest = join(root, twin);
-      if (
-        !existsSync(dest) ||
-        statSync(dest).mtimeMs <
-          Math.max(statSync(join(root, a)).mtimeMs, statSync(join(root, b)).mtimeMs)
-      ) {
-        execFileSync(
-          'ffmpeg',
-          [
-            '-v',
-            'error',
-            '-y',
-            '-i',
-            a,
-            '-i',
-            b,
-            '-filter_complex',
-            'hstack=inputs=2',
-            '-q:v',
-            '1',
-            '-frames:v',
-            '1',
-            twin,
-          ],
-          { cwd: root },
-        );
-      }
-      return { time: at / fps, label: name, link: asset(twin) };
+      return { time: at / fps, label: name, link: sideBySide(a, b, twin) };
     });
   const width = Number(movie.pair[0].width),
     height = Number(movie.pair[0].height);
@@ -351,7 +326,16 @@ for (const take of takes) {
     });
   }
 }
+live(cards, preview);
+listeningRoom(cards, preview);
 assert.equal(new Set(cards.map((c) => c.key)).size, cards.length);
+if (!preview) {
+  for (const name of ['realism', 'realism-art', 'realism-research', 'realism-log']) {
+    const file = name === 'realism' ? 'README.md' : name + '.md';
+    copyFileSync(join('docs', name + '.md'), join(root, file));
+    asset(file);
+  }
+}
 const rendered = report(movies, proof, preview);
 const source = (id: string) => readFileSync(join('scripts/review', id), 'utf8');
 const reader = stripTypeScriptTypes(source('reader.ts'));

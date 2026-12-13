@@ -74,7 +74,58 @@ export async function verifyBook(path: string) {
     await page.click('#pair button:last-child');
     await wait('image("base").src.includes("dispatch-zh") && image("base").naturalWidth');
     await snap('large-zh');
+    for (const id of ['previous-aid', 'last-stop-leg-08-defence']) {
+      if (!(await page.eval('cards.some(c=>c.key===' + JSON.stringify(id) + ')'))) continue;
+      await jump(id);
+      await wait(haveImage + ' && image("base").naturalWidth===2304');
+      await snap(id);
+    }
+    if (await page.eval("cards.some(c=>c.key==='capacity-mara')")) {
+      await jump('capacity-mara');
+      await wait(haveImage);
+      await page.click('#pair button:nth-child(3)');
+      await wait("image('base').src.includes('aid-mara.png')&&image('base').naturalWidth");
+      await page.click('#next');
+      await wait(
+        "card.key==='capacity-ren'&&image('base').src.includes('aid-ren.png')&&image('base').naturalWidth",
+      );
+      await snap('capacity-ren');
+    }
+    if (await page.eval("cards.some(c=>c.key==='listen-reference')")) {
+      await jump('listen-reference');
+      await wait(
+        "player.readyState>=1&&player.duration>30&&player.src.includes('sound-reference/')&&!clip.src",
+      );
+      assert(await page.eval('player.paused&&player.currentTime===0'));
+      await page.click('#extra button:nth-child(5)');
+      await wait('!player.paused&&player.currentTime>5&&playingCue===4');
+      await page.click('#pair button:first-child');
+      await wait(
+        "player.src.includes('sound-original/')&&player.readyState>=2&&!player.paused&&player.currentTime>5&&playingCue>=4",
+      );
+      await page.eval('player.pause()');
+      const where = await page.eval<number>('playingCue');
+      await page.click('#pair button:last-child');
+      await wait(
+        "player.src.includes('sound-reference/')&&player.readyState>=2&&player.paused&&playingCue===" +
+          where,
+      );
+      await page.click('#scope');
+      await wait('Math.abs(player.currentTime/player.duration-.5)<.02&&player.paused');
+      await snap('reference-audio');
+      for (const key of await page.eval<string[]>(
+        "cards.filter(c=>c.audio&&c.key!=='listen-reference').map(c=>c.key)",
+      )) {
+        await jump(key);
+        await wait(
+          'player.readyState>=1&&player.duration>10&&player.currentTime===0&&player.paused&&player.src.endsWith(track.path)',
+        );
+      }
+      await page.click('#extra button:nth-child(2)');
+      await wait('!player.paused&&player.currentTime>.2');
+    }
     await jump('film-street-run');
+    assert(await page.eval('!player.src&&player.paused'));
     await wait('clip.readyState>=1&&clip.duration>20');
     await page.click('#extra button:nth-child(3)');
     await wait('clip.currentTime>1&&!clip.seeking&&clip.readyState>=2');

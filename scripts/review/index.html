@@ -67,6 +67,24 @@
               <div id="after" class="flag"></div>
             </div>
           </div>
+          <section id="listening" aria-label="Recorded game audio" hidden>
+            <img id="still" alt="" />
+            <div id="meter">
+              <div>
+                <div class="caps" id="track"></div>
+                <strong id="passage"></strong>
+              </div>
+              <span id="levels"></span>
+            </div>
+            <div id="stereo">
+              <div aria-hidden="true"><b>L</b><b>R</b></div>
+              <div id="scope">
+                <canvas id="peaks" width="1200" height="312" aria-hidden="true"></canvas>
+                <i id="cursor"></i>
+              </div>
+            </div>
+            <audio id="player" preload="metadata" controls></audio>
+          </section>
           <video id="clip" preload="metadata" playsinline controls hidden></video>
         </div>
         <div id="extra"></div>

@@ -1,0 +1,310 @@
+// These sides are simultaneous players with separate points of view.
+// Keep each full frame beside the other instead of aligning unlike cameras.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { getLevel } from '../../shared/chapters';
+import { asset, raw, ref, root, shot } from './files';
+import type { Card } from './reader';
+
+export function sideBySide(a: string, b: string, twin: string) {
+  const dest = join(root, twin);
+  if (
+    !existsSync(dest) ||
+    statSync(dest).mtimeMs <
+      Math.max(statSync(join(root, a)).mtimeMs, statSync(join(root, b)).mtimeMs)
+  )
+    execFileSync(
+      'ffmpeg',
+      [
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        a,
+        '-i',
+        b,
+        '-filter_complex',
+        'hstack=inputs=2',
+        '-q:v',
+        '1',
+        '-frames:v',
+        '1',
+        twin,
+      ],
+      { cwd: root },
+    );
+  return asset(twin);
+}
+interface Arrival {
+  room: string;
+  id: number;
+  distance: number;
+  presentation: string;
+  audio: string;
+  trips: number;
+  warnings: string[];
+  status: string;
+  step: number;
+  snaps: number;
+  peak: number;
+}
+interface Passage {
+  room: string;
+  ids: number[];
+  seconds: number;
+  kills: number;
+  shots: number;
+  events: unknown[][];
+}
+const dir = 'last-stop';
+const summary = dir + '/passage.json';
+const path = dir + '/travel.json';
+export function passageData() {
+  const run = raw<Passage>(summary),
+    travel = raw<Record<string, Arrival[]>>(path);
+  const steps = getLevel(0).def.steps;
+  const last = 'leg-' + (steps.length - 1);
+  return { run, travel, steps, finish: travel[last] };
+}
+
+function pair(
+  cards: Card[],
+  dir: string,
+  id: string,
+  group: string,
+  number: string,
+  title: string,
+  left: string,
+  right: string,
+  note: string,
+  data: string,
+) {
+  const a = shot(dir, id + '-mara', left),
+    b = shot(dir, id + '-ren', right);
+  assert.deepEqual([a.width, a.height], [b.width, b.height]);
+  const width = a.width * 2,
+    height = a.height;
+  const frame = sideBySide(a.source.path, b.source.path, dir + '/pair-' + id + '.jpg');
+  cards.push({
+    section: 'Stills',
+    group,
+    key: dir + '-' + id,
+    title,
+    number,
+    width,
+    height,
+    images: [ref('Both cameras', frame)],
+    caption: width + ' × ' + height + ' · ' + left + ' / ' + right,
+    note,
+    evidence: [a.source, b.source, ref('Snapshots', dir + '/shots.json'), ref('Session', data)],
+  });
+}
+export function live(cards: Card[], preview: boolean) {
+  if (!preview || existsSync(join(root, summary))) {
+    const { run, travel, steps, finish } = passageData();
+    const holds = steps.filter((s) => s.hold);
+    assert.equal(Object.keys(travel).length, steps.length + holds.length + 5);
+    assert.equal(run.events.filter((e) => e[0] === 'step').length, steps.length - 1);
+    assert.equal(run.events.filter((e) => e[0] === 'checkpoint').length, 3);
+    assert.equal(run.events.find((e) => e[0] === 'end')?.[1], 1);
+    assert(finish.every((r) => r.status === 'won'));
+    assert(travel['leg-onward'].every((r) => r.status === 'play' && r.step === 0));
+    for (const [id, current] of Object.entries(travel)) {
+      assert.deepEqual(
+        current.map((q) => q.presentation),
+        ['classic', 'realistic'],
+      );
+      assert.deepEqual(
+        current.map((q) => q.id),
+        run.ids,
+      );
+      for (const rec of current) {
+        assert.equal(rec.room, run.room);
+        assert.equal(rec.trips, 0);
+        assert.equal(rec.audio, 'running');
+        assert.deepEqual(rec.warnings, []);
+      }
+      const match = /^leg-(\d+)(-defence)?$/.exec(id);
+      const idx = match ? Number(match[1]) : -1;
+      const title = match
+        ? steps[idx].objective
+        : id === 'leg-entry'
+          ? 'Inside the laundromat'
+          : id === 'leg-supplies'
+            ? 'Collect starting supplies'
+            : id === 'leg-onward'
+              ? 'Arrival in chapter two'
+              : id.includes('69')
+                ? 'First two fuses'
+                : 'Final two fuses';
+      const number = match
+        ? 'Objective ' + (idx + 1) + ' / ' + steps.length + (match[2] ? ' · Hold' : '')
+        : 'Last Stop';
+      const distances = current
+        .map((q) => Math.round(q.distance).toLocaleString('en-US') + ' m')
+        .join(' and ');
+      pair(
+        cards,
+        dir,
+        id,
+        'Last Stop · full route',
+        number,
+        title,
+        'Sharp',
+        'Realistic',
+        'Two continuous runs in the same room, pictured at a shared milestone. The left and right players have travelled ' +
+          distances +
+          ' respectively. Both have protected health. The director runs during the defences and the boss fight uses the usual chapter logic.',
+        path,
+      );
+    }
+  }
+  const rosterPath = 'capacity/party.json';
+  if (
+    !preview ||
+    (existsSync(join(root, rosterPath)) && raw<{ panels?: unknown }>(rosterPath).panels)
+  ) {
+    const { entry, panels, revive } = raw<{
+      entry: {
+        id: number;
+        room: string;
+        name: string;
+        quality: string;
+        screen: number[];
+        team: { id: number }[];
+      }[];
+      panels: { name: string; lang: string; visible: number; snaps: number }[];
+      revive: { hp: number[] };
+    }>(rosterPath);
+    const grades: Record<string, string> = {
+      '0.75': 'Fastest',
+      '1': 'Fast',
+      '1.25': 'Balanced',
+      '2': 'Sharp',
+      realistic: 'Realistic',
+    };
+    assert.equal(new Set(entry.map((r) => r.room)).size, 1);
+    assert.equal(new Set(entry.map((r) => r.id)).size, 8);
+    assert.equal(new Set(entry.map((r) => grades[r.quality])).size, 5);
+    assert.equal(revive.hp.length, 8);
+    assert.equal(new Set(revive.hp).size, 1);
+    for (const i of [0, 4, 3, 1, 2, 5, 7, 6]) {
+      const r = entry[i],
+        panel = panels[i],
+        name = panel.name.toLowerCase();
+      assert(r.team.length === 7 && r.name === panel.name && grades[r.quality]);
+      const shots = [
+        ['formation', 'Formation'],
+        ['contact', 'Contact'],
+        ['aid', 'Revive'],
+        ['equipped', 'Pickup'],
+      ].map(([k, label]) => shot('capacity', k + '-' + name, label));
+      const { width, height } = shots[0];
+      assert(shots.every((t) => t.width === width && t.height === height));
+      cards.push({
+        key: 'capacity-' + name,
+        section: 'Stills',
+        group: 'Room at capacity',
+        number: 'Room ' + r.room + ' · ' + (r.id === 1 ? 'Host' : 'Player ' + r.id),
+        title: panel.name + ' · ' + grades[r.quality],
+        note: 'Eight clients with seven teammates apiece. All received the same combat, revival and supply events. Switch moments, then move between players to keep that moment selected. These are separate cameras in a controlled Testing Room.',
+        width,
+        height,
+        sequence: true,
+        images: shots.map((t) => t.source),
+        caption:
+          r.screen.join(' × ') +
+          ' render · ' +
+          panel.lang +
+          ' · ' +
+          panel.snaps.toLocaleString('en-US') +
+          ' snapshots',
+        evidence: [ref('Session', rosterPath), ref('Frame details', 'capacity/shots.json')],
+      });
+    }
+  }
+  const old = 'previous',
+    history = old + '/continuity.json';
+  if (!preview || existsSync(join(root, history))) {
+    const records = raw<
+      Record<
+        string,
+        {
+          owner: {
+            guest?: number;
+            snaps: number;
+            id: number;
+            entry: number;
+            alive: boolean;
+            room: string;
+          };
+          guest: {
+            quality: string;
+            presentation: string;
+            connected: boolean;
+            worlds: number;
+            sound: number;
+          };
+        }
+      >
+    >(history);
+    const snapshots = Object.values(records).filter((x) => x.owner);
+    const initial = records.invite.owner;
+    assert.equal(snapshots.length, 10);
+    for (const [i, { owner, guest }] of snapshots.entries()) {
+      assert(
+        owner.alive &&
+          owner.entry === initial.entry &&
+          owner.id === initial.id &&
+          owner.room === initial.room,
+      );
+      assert(!i || owner.snaps > snapshots[i - 1].owner.snaps);
+      assert(guest.worlds === 1 && guest.sound === Number(guest.connected));
+    }
+    assert.deepEqual(
+      ['to-sharp-joined', 'to-realistic-joined', 'restored'].map(
+        (id) => records[id].guest.presentation,
+      ),
+      ['realistic', 'classic', 'realistic'],
+    );
+    for (const [id, title] of [
+      ['ready', 'Initial positions'],
+      ['contact', 'Shared hit'],
+      ['lethal', 'Defeat'],
+      ['fall', 'Fall'],
+      ['rest', 'Aftermath'],
+      ['shove', 'Two contacts'],
+      ['palm', 'Partner reaction'],
+      ['reload', 'Reload'],
+      ['down', 'Partner down'],
+      ['defence', 'Defending from the ground'],
+      ['aid', 'Giving aid'],
+      ['recovery', 'Both standing'],
+      ['to-sharp-joined', 'Follow the original invitation'],
+      ['to-sharp-warn', 'Request Sharp'],
+      ['to-realistic-joined', 'Return in Sharp'],
+      ['to-realistic-warn', 'Request Realistic'],
+      ['restored', 'Return in Realistic'],
+    ]) {
+      const action = !(id.startsWith('to-') || id === 'restored');
+      const style = id.startsWith('to-realistic-') ? 'Sharp' : 'Realistic';
+      pair(
+        cards,
+        old,
+        id,
+        'Checkpoint compatibility',
+        action ? 'Live co-op' : 'Switching graphics',
+        title,
+        'c2d169c',
+        style,
+        'The left player runs an unmodified build from the original checkpoint. ' +
+          (action
+            ? 'Both clients share the same Testing Room. The driver controls positions and spawns to isolate the action.'
+            : 'Each choice was cancelled before a second request and explicit reload. The same host kept playing. The guest rejoined through the invitation.'),
+        history,
+      );
+    }
+  }
+}
