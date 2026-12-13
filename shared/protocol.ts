@@ -83,7 +83,8 @@ export type GameEvent =
   // `pid` used medical item `med` (index into MEDS).
   | ['heal', pid: number, med: number]
   | ShotEvent
-  | ['shove', pid: number]
+  // Optional, presentation only. A miss retains the old two-element tuple.
+  | ['shove', pid: number, contacts?: number[]]
   | ['pk', pickupId: number]
   // `pid` picked up `pickupId`. Ammo piles send only this (no 'pk'): a pile is spent for that survivor alone.
   | ['got', pid: number, pickupId: number]

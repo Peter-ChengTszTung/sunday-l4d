@@ -1543,13 +1543,13 @@ function shove(): void {
       if (z.type === ZT.FLOATIE) {
         ch6ui.floatieShoveAt = time;
         sfx.at(z.y).floatieBoing(z.x, z.z);
-        fx.burst({ x: z.x, y: z.y + 0.7, z: z.z }, 0xff8fab, 6, 4.5, 0.12, true, 0.25, 3);
+        marks.push?.({ x: z.x, y: z.y + 0.7, z: z.z }, true);
         if (time - ch6ui.floatieTipAt > 8) {
           ch6ui.floatieTipAt = time;
           hud.feed(t('Bounced off the Floatie! Shoot it instead of shoving'));
         }
       } else {
-        fx.burst({ x: z.x, y: z.y + 0.9, z: z.z }, 0xffffff, 2, 3, 0.1, true, 0.25, 3);
+        marks.push?.({ x: z.x, y: z.y + 0.9, z: z.z }, false);
       }
     }
   }
@@ -2267,6 +2267,7 @@ function onEvent(ev: GameEvent): void {
     case 'shove': {
       const m = ev[1] === me.id ? undefined : mates.get(ev[1]);
       if (m) actors.action(m.id, 'shoved');
+      if (ev[2]) actors.pushContacts?.(ev[1], ev[2], time);
       break;
     }
     case 'pk':

@@ -1,6 +1,13 @@
 import '../../realistic.css';
 import type { Entity } from 'playcanvas';
-import { PSTATUS, WEAPONS, isPillow, type WeaponDef } from '../../../shared/constants';
+import {
+  PSTATUS,
+  WEAPONS,
+  ZT,
+  zedHitSpheres,
+  isPillow,
+  type WeaponDef,
+} from '../../../shared/constants';
 import type { Level } from '../../../shared/level';
 import { routeEvents, type Wound } from '../view-events';
 import type { V3 } from '../shots';
@@ -134,6 +141,36 @@ export function start(L: Level, camera: Entity) {
         const z = zeds.get(id);
         if (z) strike(z, dir, head, force, time, liquid, me);
       },
+      pushContacts(id: number, contacts: readonly number[], time: number) {
+        const from = id === me.id ? me : mates.get(id);
+        if (!from) return;
+        let nearest: V3 | undefined;
+        let floor = 0,
+          distance = Infinity;
+        let count = 0;
+        for (const key of contacts) {
+          const z = zeds.get(key);
+          if (!z) continue;
+          const x = z.x - from.x,
+            d = z.z - from.z;
+          const h = Math.hypot(x, d);
+          if (h < 0.001) continue;
+          const dir = { x: x / h, y: 0.085, z: d / h };
+          const bounce = z.type === ZT.FLOATIE;
+          // Drive the shoulders and hands, without painting a wound.
+          strike(z, dir, false, bounce ? 0.42 : 0.89, time, true);
+          const { bodyR, bodyY } = zedHitSpheres(z.type, z.st);
+          const front = Math.min(h * 0.5, bodyR * 0.68);
+          const at = { x: z.x - dir.x * front, y: z.y + bodyY + 0.129, z: z.z - dir.z * front };
+          if (count++ < 10) fx.pushDust(at, dir, key, bounce);
+          if (h < distance) {
+            distance = h;
+            nearest = at;
+            floor = z.y;
+          }
+        }
+        if (nearest) sfx.brace(nearest.x, floor, nearest.z, count);
+      },
       peerStrike(
         w: WeaponDef,
         from: V3,
@@ -147,6 +184,7 @@ export function start(L: Level, camera: Entity) {
     };
   }
   const marks = {
+    push: undefined,
     vapor(from: V3, to: V3, strength: number, remote: boolean) {
       fx.vapor(from, to, strength);
     },

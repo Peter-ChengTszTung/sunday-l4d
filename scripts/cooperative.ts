@@ -288,9 +288,25 @@ export async function cooperative(
   await shot('fall');
   await both((p) => p.call('await frames(60)'));
   await shot('rest');
-  await shared('shove', () => b.call('g.shove()'), 'shove');
+  await a.call('m.yaw=-1.704;m.pitch=-.117;');
+  await b.call(`await t.spawn('walker','30.94,29.01',{frozen:true});
+   await t.spawn('walker','30.47,29.76',{frozen:true});`);
+  await both((p) => p.until('g.zeds.size===2', 'pair in reach'));
+  await both((p) => p.call('await frames(22)'));
+  const push = await shared('shove', () => b.call('g.shove()'), 'shove');
+  assert(Array.isArray(push[2]) && push[2].length === 2, 'missing grouped contacts');
+  for (const p of team) {
+    const response = await p.call<number[] | null>(
+      'return g.presentation==="classic"?null:[g.fx.stats().pushes,g.sound.events.braces]',
+    );
+    if (response)
+      assert.deepEqual(response, [2, 1], 'two shoulder reactions with one contact sound');
+  }
   assert(await a.call('return peer().shove>0'), 'teammate shove not displayed');
-  await both((p) => p.call('await frames(15)'));
+  await both((p) => p.call('await frames(6)'));
+  await shot('palm');
+  await both((p) => p.call('await frames(10)'));
+  await a.call("await t.clear('zombies');m.yaw=0;m.pitch=-.147;");
   await a.key('KeyR');
   await b.until('peer().act>0', 'reload');
   await b.until('peer().actT>.387', 'reload movement');

@@ -297,6 +297,7 @@ export class Sfx {
   private events = {
     rustles: 0,
     contacts: 0,
+    braces: 0,
     steps: 0,
     infected: 0,
     landings: 0,
@@ -2496,6 +2497,14 @@ export class Sfx {
     this.flat(() =>
       this.sample(gesture(head ? 'bite' : 'meat'), head ? 0.311 : 0.172, 0.021, head ? 1.266 : 1),
     );
+  }
+  /** One positional contact per accepted group, even in a crowd. */
+  brace(x: number, y: number, z: number, count: number) {
+    if (!this.ctx || !fin(x + y + z + count) || count <= 0) return;
+    this.events.braces++;
+    this.at(y).emit([x, z], { jit: 0.063, reach: 0.786, wet: 0.24 }, () => {
+      this.sample(gesture('brace'), 0.314 + 0.046 * Math.min(4, count), 0.024);
+    });
   }
   shove(x?: number, z?: number) {
     const pos = x !== undefined && z !== undefined ? ([x, z] as const) : null;

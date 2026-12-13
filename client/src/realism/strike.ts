@@ -14,7 +14,7 @@ export function strike(
   head: boolean,
   force: number,
   clock: number,
-  liquid = false,
+  clean = false,
   source?: Pick<Point, 'x' | 'z'>,
 ) {
   const a = Math.cos(z.ry),
@@ -22,7 +22,7 @@ export function strike(
   const k = force / Math.max(1, ZTYPES[z.type].scale);
   if (
     z.chibi.motion &&
-    !liquid &&
+    !clean &&
     !(z.type === ZT.SHEEP && !sheepLit(z.aux)) &&
     !isPillow(z.type) &&
     force > 0.5 &&

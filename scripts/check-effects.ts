@@ -86,6 +86,24 @@ console.log({ bakeMs: bake, peak, limit: AIR_LIMIT, stats });
 // Real interleaved/planar PlayCanvas streams via the project's null renderer.
 // Include an instanced curved model and two floors in the unlisted chapter.
 await import('./headless');
+const { Impacts } = await import('../client/src/realism/impacts');
+const response = new Impacts();
+function dust() {
+  response.pushDust(at, { x: 0, y: 0.085, z: -1 }, 52, false);
+  const count = response.air.frame(0.017, at, out);
+  assert.equal(count, 13);
+  assert.equal(response.stats().injuries, 0);
+  assert.equal(response.stats().pushes, 1);
+  assert.equal(response.stats().lights, 0);
+  return out.slice(0, count * 20);
+}
+const cloud = dust();
+assert(cloud.every(Number.isFinite));
+response.clear();
+assert.equal(response.stats().pushes, 0);
+assert.deepEqual(dust(), cloud);
+for (let j = 0; j < 60; j++) response.air.frame(1 / 60, at, out);
+assert.equal(response.stats().sprites, 0);
 const { testRoomLevel } = await import('../shared/testroom');
 const { buildWorld } = await import('../client/src/world');
 const { STOREY } = await import('../shared/constants');
@@ -165,7 +183,6 @@ console.log('Paired steps, moisture transfer, ring isolation, expiry and teardow
 
 // Separate clear liquid, dry fabric and absorbing mist. Short-lived
 // particles share the same buffer as hazards but never their slots.
-const { Impacts } = await import('../client/src/realism/impacts');
 const fx = new Impacts();
 for (const [dry, head] of [
   [true, false],

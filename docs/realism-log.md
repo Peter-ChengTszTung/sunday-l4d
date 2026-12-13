@@ -1285,3 +1285,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Inspected the full-resolution contact and frame strips from flanks1. Both clients received the same two pickups, use, door, step, shove, 111 shots and 18 kills. Captured 883 frames at 30 Hz per presentation and both stereo outputs. One held frame on the Realistic side under concurrent checks. Found a bright burst of white lines on the local Realistic shove. Follow up on the hand contact and review the reaction on the second screen.
 - The full order check found one depth tie on Nori. Lifted the gathered hair clear of the nape. Repeated the 66-mesh inspection and the complete eight-map order suite with zero errors.
 
+
+## 00:05 UTC · Debris and sound at the hand
+
+- Preserved the two-field shove for a miss. The server can now append ids it already accepted for the ordinary response. Uses no extra client input or validation path. Unchanged knockback, damage, timing, stagger, boss overrides, revives and Classic burst.
+- Realistic reads its own and peers’ contact ids before removal. The shoulder impulse travels to hands and neck and ejects a fine fan of rain and lint. Added a synthesised cloth compression and low thud at the nearest body once per group. The first reproducibility assertion found the general plume emitter’s rotation depended on previous effects. Give this puff its own repeatable orientation.
+- Contact check covers rejected, empty, accepted and grouped shoves for two receivers. check:effects and typecheck passed. 578 distinct procedural takes passed check:sound. Tested jolt1–5 with both mixed assignments and a pair of Realistic clients. Inspected shoulder, hand, side and reverse shots. Verified two reactions with one contact sound, lethal shot, defence and recovery, no audio trips. The hand can still fall short of the visual centre at the edge of the original reach.
+

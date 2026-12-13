@@ -617,6 +617,7 @@ export function onShove(room: CombatHost, p: Player): void {
   const fx = -Math.sin(p.ry),
     fz = -Math.cos(p.ry);
   let hitFloatie = false;
+  let contacts: number[] | undefined;
   for (const z of [...room.zombies.values()]) {
     const dx = z.x - p.x,
       dz = z.z - p.z,
@@ -632,6 +633,9 @@ export function onShove(room: CombatHost, p: Player): void {
     }
     // A module-driven special may take the shove its own way (an Under-Bed under its car lets go and crawls out).
     if (room.shoveSpecial(z, p)) continue;
+    // Only the normal shove response below. Boss and special overrides
+    // present their own events. A client cannot supply this list.
+    (contacts ??= []).push(z.id);
     // A lassoed survivor's shove that reaches their Snatcher knocks it loose (stun first: damageZombie's break check then skips it).
     if (z.type === ZT.SNATCHER && z.st === ZSTATE.PIN && z.target === p.id) {
       z.stun = 1.2;
@@ -716,7 +720,7 @@ export function onShove(room: CombatHost, p: Player): void {
     z.vx = z.vz = 0;
     room.unpin(q);
   }
-  room.events.push(['shove', p.id]);
+  room.events.push(contacts ? ['shove', p.id, contacts] : ['shove', p.id]);
 }
 /** HitInfo for a shove by `p`. */
 const SHOVE = (p: Player): Partial<HitInfo> => ({ kind: 'shove', sx: p.x, sz: p.z });

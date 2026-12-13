@@ -30,6 +30,7 @@ export class Impacts {
   private last: Substance | null = null;
   private strikeCount = 0;
   private injuries = 0;
+  private pushes = 0;
   private gunfire = 0;
   private budget = 0;
   contact?: (p: Point, d: Point, front?: number, back?: number) => Contact | null;
@@ -44,6 +45,7 @@ export class Impacts {
       last: this.last,
       strikes: this.strikeCount,
       injuries: this.injuries,
+      pushes: this.pushes,
       discharges: this.gunfire,
     };
   }
@@ -52,7 +54,7 @@ export class Impacts {
     this.paper.reset();
     this.debris.clear();
     this.down.clear();
-    this.gunfire = this.injuries = this.strikeCount = this.count = this.budget = 0;
+    this.pushes = this.gunfire = this.injuries = this.strikeCount = this.count = this.budget = 0;
     this.last = null;
   }
   newFrame(dt: number) {
@@ -297,6 +299,40 @@ export class Impacts {
     this.air.fan(x, y, z, -dir.x, -dir.y, -dir.z, 0xffc379, Math.ceil(10 * weight), 8.21, fl);
     this.air.puff(A.GLOW, x, y, z, 0.38, 0xffaf4c, 0.76, 0.102).hot(1.64);
     this.air.light.add(at, 0.395, 1.81, 0.316, 0xffaa41, 0.093);
+  }
+  // A palm striking wet clothing squeezes out moisture tangent to
+  // the fabric. Coarse drops fall free of the brief cloud of lint.
+  pushDust(at: Point, dir: Point, id: number, bounce: boolean) {
+    const r = seedStream(6319 ^ (id * 16963));
+    const { x, y, z } = at;
+    this.pushes++;
+    for (let i = 0; i < (bounce ? 19 : 13); i++) {
+      const a = (i + r()) * 2.39996;
+      const v = 0.651 + r() * 1.844;
+      const k = i < 2 ? 0.859 : -0.147 - 0.721 * r();
+      const side = cos(a) * v;
+      const dot = i >= 2;
+      const dust = this.air
+        .puff(
+          dot ? A.DRIP : A.SMOKE,
+          x + 0.027 * dir.z * side,
+          y + 0.052 * sin(a),
+          z - 0.027 * dir.x * side,
+          dot ? 0.00237 + 0.0051 * r() : 0.067 + 0.063 * r(),
+          dot ? 0xbfc7ca : bounce ? 0xc5e2e8 : 0xad9c88,
+          dot ? 0.712 : 0.223,
+          dot ? 0.176 + 0.19 * r() : 0.248 + 0.087 * r(),
+          r() * 193,
+        )
+        .motion(
+          dir.z * side + dir.x * k,
+          0.343 + sin(a) * v,
+          -dir.x * side + dir.z * k,
+          dot ? 9.81 : 1.22,
+          dot ? 0.691 : 3.96,
+        );
+      if (!dot) dust.swell(0.97 + r() * 0.64, r() * 3.1 - 1.55, 1.01);
+    }
   }
   // A cloud of cloth dust follows the hit direction. A smaller fraction
   // kicks out towards the camera, where the silhouette stays readable.

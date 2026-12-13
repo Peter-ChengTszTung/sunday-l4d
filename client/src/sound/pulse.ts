@@ -203,6 +203,7 @@ export const gestures = {
   arc: 0.359,
   slash: 0.278,
   shove: 0.351,
+  brace: 0.286,
   wood: 0.218,
   meat: 0.169,
   bite: 0.201,
@@ -317,6 +318,20 @@ export function gesture(id: Gesture): Recipe {
           t.dust(stop * 0.884, 0.177, 0.43, 623, 0.61, 0.007, 137);
           t.dust(stop * 0.261, 0.164, 0.257, 193, 0.719, 0.045, 87);
           if (thin) t.modes(0.001, 0.218, 0.107, [2041, 3126, 4681, 5982]);
+          break;
+        }
+        case 'brace': {
+          // Palm, compressed cloth, the mass underneath and a sleeve
+          // sliding away. The movement swish is a separate event.
+          t.dust(0.001, 0.059, 0.698, 1856 * p, 0.623, 0.00111, 539);
+          t.dust(0.003, 0.116, 0.947, 361 * p, 0.887, 0.00233, 137);
+          t.ring(0.006, 0.158, 0.684, 137 * p, 57);
+          t.ring(0.013, 0.091, 0.243, 211 * p, 118);
+          t.dust(0.038, 0.201, 0.359, 504 * p, 0.637, 0.042, 1591);
+          for (let i = 0; i < 9; i++) {
+            const o = t.range(0.048, 0.148);
+            t.dust(o, 0.011, 0.106, t.range(683, 2393), 1.227, 0.00273, 363);
+          }
           break;
         }
         case 'wood':

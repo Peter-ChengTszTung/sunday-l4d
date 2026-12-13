@@ -85,6 +85,23 @@ assert.deepEqual(
   all[6]?.map((n) => readContact(n).id),
   chain.map((z) => z.id),
 );
+// Rejected and empty shoves remain silent and short respectively.
+// The optional list only describes accepted victims, on both clients.
+room.time += 4;
+p.ry = Math.PI / 2;
+room.onMessage(p, { t: 'v' });
+assert.deepEqual(room.events.at(-1), ['shove', p.id]);
+const afterMiss = room.events.length;
+room.onMessage(p, { t: 'v' });
+assert.equal(room.events.length, afterMiss);
+const pack = [room.spawn(0, 29.06, 0, 35.23), room.spawn(0, 29.78, 0, 35.83)];
+room.spawn(0, 29.12, 0, 39);
+room.spawn(0, 29.12, 4.2, 36);
+p.ry = 0;
+room.time += 4;
+room.onMessage(p, { t: 'v' });
+const pushes = room.events.filter((e) => e[0] === 'shove');
+assert.deepEqual(pushes.at(-1), ['shove', p.id, pack.map((z) => z.id)]);
 const hits = room.events.filter((e) => e[0] === 'shot');
 for (let i = 0; i < 4; i++) room.tick(1 / 30);
 for (const list of logs)
@@ -92,6 +109,12 @@ for (const list of logs)
     list.filter((e) => e[0] === 'shot'),
     hits,
   );
+for (const list of logs)
+  assert.deepEqual(
+    list.filter((e) => e[0] === 'shove'),
+    pushes,
+  );
+console.log('Grouped hand contacts, missed and rejected shoves passed.');
 console.log(
   'Two receivers, validation gates, helmet, melee, piercing and BPART round trips passed.',
   hits.length,

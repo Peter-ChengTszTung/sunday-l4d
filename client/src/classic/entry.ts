@@ -88,9 +88,14 @@ export function start(L: Level) {
         if (z) z.chibi.punch = force;
       },
       peerStrike: undefined,
+      pushContacts: undefined,
     };
   }
   const marks = {
+    push(p: V3, bounce: boolean) {
+      if (bounce) fx.burst(p, 0xff8fab, 6, 4.5, 0.12, true, 0.25, 3);
+      else fx.burst(p, 0xffffff, 2, 3, 0.1, true, 0.25, 3);
+    },
     vapor(from: V3, to: V3, strength: number, remote: boolean) {
       if (remote) fx.burst(from, 0xffd43b, 1, 0.5, 0.16, true, 0.08, 0);
     },

@@ -244,6 +244,7 @@ export class Suspension {
     c: number,
     alpha: number,
     life: number,
+    seed = this.rand() * 193,
   ) {
     let pick = this.next,
       left = Infinity;
@@ -263,7 +264,7 @@ export class Suspension {
     }
     if (left > 0) this.pressure++;
     this.spawned++;
-    return this.pools[pick].begin(kind, x, y, z, r, c, alpha, life, this.rand() * 193);
+    return this.pools[pick].begin(kind, x, y, z, r, c, alpha, life, seed);
   }
   decal(
     kind: Effect,
