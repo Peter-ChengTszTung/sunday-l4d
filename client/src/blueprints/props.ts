@@ -1,6 +1,7 @@
 // Pilot composable prop blueprints demonstrating sub-model composition (`ref`),
 // relative placement (`onTopOf`, `anchor`, `mirrorX`), `LookKit` hooks, and swappable skins.
 import type { PropBlueprint } from './schema';
+import { URBAN_BLUEPRINTS } from './urban';
 
 const DK = 0x2b2540;
 const STEEL = 0x8f93a8;
@@ -334,6 +335,94 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
             at: [0, 0.16, -0.19],
             size: [0.34, 0.08, 0.02],
             color: '$accent',
+          },
+        ],
+      },
+      guard_field: {
+        extends: 'guard',
+        slots: { body: 0x5f6b3f, trim: DK, accent: 0x63e6be, metal: STEEL, signText: 'GUARD OPS' },
+        attach: [
+          {
+            ref: 'kit_monitor',
+            anchor: 'topLeft',
+            slots: { frame: '$trim', screen: '$accent' },
+          },
+          {
+            kind: 'box',
+            anchor: 'topRight',
+            at: [-0.25, 0.02, 0],
+            size: [0.74, 0.03, 0.52],
+            color: 0xe6dec8,
+          },
+          {
+            ref: 'kit_desk_lamp',
+            anchor: 'topRight',
+            at: [0.22, 0, 0.1],
+            slots: { metal: 0x5f6b3f, glow: 0xffe4a0 },
+          },
+        ],
+      },
+      diner_table: {
+        slots: { body: CREAM, trim: STEEL, accent: 0xe8413c, metal: STEEL },
+        attach: [
+          {
+            kind: 'box',
+            anchor: 'topCenter',
+            at: [0, 0.015, 0],
+            size: [2.4, 0.03, 0.88],
+            color: CREAM,
+          },
+          {
+            kind: 'cyl',
+            anchor: 'topCenter',
+            at: [-0.36, 0.1, 0],
+            size: [0.05, 0.2],
+            color: 0xe8413c,
+            outline: 'smooth',
+          },
+          {
+            kind: 'cyl',
+            anchor: 'topCenter',
+            at: [-0.22, 0.09, 0.06],
+            size: [0.045, 0.18],
+            color: 0xffd43b,
+            outline: 'smooth',
+          },
+          {
+            kind: 'box',
+            anchor: 'topCenter',
+            at: [0.22, 0.08, -0.04],
+            size: [0.18, 0.16, 0.12],
+            color: STEEL,
+            outline: 'box',
+          },
+        ],
+      },
+      library_table: {
+        slots: { body: 0x6e4736, trim: 0x3b261d, accent: 0x2a8f63, metal: 0xd4a441 },
+        attach: [
+          {
+            ref: 'kit_banker_lamp',
+            anchor: 'topCenter',
+            at: [0, 0, 0.04],
+            slots: { brass: 0xd4a441, shade: 0x2a8f63, glow: 0xffe8a3 },
+          },
+          {
+            kind: 'box',
+            anchor: 'topLeft',
+            at: [0.06, 0.04, -0.04],
+            size: [0.34, 0.08, 0.26],
+            color: 0xb5524f,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            anchor: 'topRight',
+            at: [-0.08, 0.04, 0],
+            rot: [0, 14, 0],
+            size: [0.32, 0.08, 0.24],
+            color: 0x3f7cc4,
+            outline: 'box',
           },
         ],
       },
@@ -922,4 +1011,5 @@ export const PROP_BLUEPRINTS: PropBlueprint[] = [
       },
     ],
   },
+  ...URBAN_BLUEPRINTS,
 ];
