@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import type { CdpPage } from './cdp';
 
-type Report = {
+export type Report = {
   quality: string;
   comfortControls: number;
   movement: [string, boolean][];
@@ -32,7 +32,7 @@ type Report = {
 };
 type Capture = (name: string, pose: Report, page: CdpPage) => Promise<void>;
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const hooks = `
+export const qualityHooks = `
 performance.setResourceTimingBufferSize(4096);
 window.observer={contexts:new Set(),sound:0,connections:[],snaps:0,comfortControls:0};
 // Hidden and detached controls count too. Check construction as well as
@@ -105,6 +105,24 @@ window.bench=()=>{
 };
 `;
 
+export async function waitForQuality(page: CdpPage, cond: string) {
+  const end = Date.now() + 60000;
+  while (Date.now() < end) {
+    try {
+      const done = await page.eval<boolean>(
+        `!!(window.observer&&window.engine&&window.quality&&quality('lobby')?.options.length&&(${cond}))`,
+      );
+      if (done) return;
+      const errors = await page.eval<string[]>('window.errors');
+      assert(!errors?.length, errors?.join(' | '));
+    } catch (e) {
+      if (!/(context|navigated|page|object id)/i.test(String(e))) throw e;
+    }
+    await delay(90);
+  }
+  throw Error('Timeout ' + cond + ' ' + JSON.stringify(await page.eval('window.errors')));
+}
+
 export async function checkQuality(
   page: CdpPage,
   url: string,
@@ -131,25 +149,9 @@ export async function checkQuality(
       };
     }`);
   }
-  await page.init(hooks);
+  await page.init(qualityHooks);
   const target = url + '/?lang=' + lang;
-  const wait = async (cond: string) => {
-    const end = Date.now() + 60000;
-    while (Date.now() < end) {
-      try {
-        const done = await page.eval<boolean>(
-          `!!(window.observer&&window.engine&&window.quality&&quality('lobby')?.options.length&&(${cond}))`,
-        );
-        if (done) return;
-        const errors = await page.eval<string[]>('window.errors');
-        assert(!errors?.length, errors?.join(' | '));
-      } catch (e) {
-        if (!/(context|navigated|page|object id)/i.test(String(e))) throw e;
-      }
-      await delay(90);
-    }
-    throw Error('Timeout ' + cond + ' ' + JSON.stringify(await page.eval('window.errors')));
-  };
+  const wait = (cond: string) => waitForQuality(page, cond);
   const next = async (n = 4) =>
     page.eval(
       `(async()=>{for(let i=0;i<${n};i++)await new Promise(r=>engine.once('frameend',()=>r()))})()`,

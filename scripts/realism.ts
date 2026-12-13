@@ -32,23 +32,33 @@ if (reference)
     !args.includes('--release') && !args.includes('--classic') && !original,
     'Use the checkpoint viewer by itself',
   );
+const previous = original && args.includes('--pair');
 if (original)
-  assert(opt('bench') && args.includes('--release'), 'Use --checkpoint with --bench and --release');
+  assert(
+    (opt('bench') || previous) && args.includes('--release'),
+    'Use --checkpoint with --bench or --pair and --release',
+  );
+if (previous)
+  assert(
+    args.includes('--mixed') && args.includes('--classic') && !opt('stage'),
+    'Compare the checkpoint to a mixed pair with a Classic host',
+  );
 const earlier = original ? await (await import('./checkpoint')).originalBuild() : null;
 if (earlier) process.once('exit', earlier.dispose);
-const bundled = args.includes('--release')
-  ? await (
-      await import('vite')
-    ).preview({
-      ...earlier?.options,
-      logLevel: 'error',
-      preview: {
-        host: '127.0.0.1',
-        port: 0,
-        proxy: { '/api/rooms': local, '/ws': { target: local, ws: true } },
-      },
-    })
-  : undefined;
+const serve = async (options?: NonNullable<typeof earlier>['options']) =>
+  (await import('vite')).preview({
+    ...options,
+    logLevel: 'error',
+    preview: {
+      host: '127.0.0.1',
+      port: 0,
+      proxy: { '/api/rooms': local, '/ws': { target: local, ws: true } },
+    },
+  });
+const bundled = args.includes('--release') ? await serve(earlier?.options) : undefined;
+const current = previous ? await serve() : undefined;
+const endpoint = current?.httpServer.address();
+if (previous) assert(endpoint && typeof endpoint !== 'string');
 const address = bundled?.httpServer.address();
 const viewer = reference ? await (await import('./checkpoint')).originalTools() : null;
 const url =
@@ -253,19 +263,23 @@ try {
           : 'classic'
         : first;
       await peer.init(
-        "try{localStorage.setItem('chibi.presentation','" + second + "')}catch{}\n" + inspect,
+        "try{if(!localStorage.getItem('chibi.presentation'))localStorage.setItem('chibi.presentation','" +
+          second +
+          "')}catch{}\n" +
+          inspect,
       );
       await cooperative(
         [page, peer],
         url,
         opt('query'),
         capture,
-        [first, second],
+        [previous ? 'checkpoint' : first, second],
         Number(opt('turnover', '0')),
         args.includes('--traverse'),
         args.includes('--press'),
         opt('stage'),
         dir,
+        endpoint && typeof endpoint !== 'string' ? 'http://127.0.0.1:' + endpoint.port : undefined,
       );
     } finally {
       await peer.close();
@@ -548,6 +562,7 @@ try {
 } finally {
   await page.close();
   await viewer?.close();
+  await current?.close();
   await bundled?.close();
   if (earlier) {
     process.removeListener('exit', earlier.dispose);

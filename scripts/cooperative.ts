@@ -128,6 +128,7 @@ export async function cooperative(
   press = false,
   stage = '',
   dir = '',
+  current?: string,
 ) {
   const a = new Player(pages[0], 'Mara', capture);
   const b = new Player(pages[1], 'Ren', capture);
@@ -144,10 +145,10 @@ export async function cooperative(
   if (stage === 'ride') return (await import('./skyride')).skyride(a, b, url, query, expected);
   const code = await a.start(url, query);
   assert.match(code, /^[A-Z0-9]+$/);
-  const guest = await b.start(url, query, code);
+  const guest = await b.start(current ?? url, query, code);
   assert.equal(guest, code);
   await both((p) => p.until('g.mates.size===1&&peer()?.chibi.group.enabled', 'other survivor'));
-  const presentations = await both((p) => p.call<string>('return g.presentation'));
+  const presentations = await both((p) => p.call<string>('return g.presentation??"checkpoint"'));
   assert.deepEqual(presentations, expected);
   console.log('Client presentations', presentations);
   const ids = await both((p) => p.call<number>('return m.id'));
@@ -264,7 +265,7 @@ export async function cooperative(
   assert(Array.isArray(hit[6]) && hit[6].length === 1, 'missing accepted contact');
   await both((p) =>
     p.until(
-      "g.zeds.size===1&&(g.presentation==='classic'?q.traced>0:g.fx.stats().injuries===1&&g.fx.stats().discharges===1&&[...g.zeds.values()][0].chibi.condition>2)",
+      "g.zeds.size===1&&(g.presentation!=='realistic'?q.traced>0:g.fx.stats().injuries===1&&g.fx.stats().discharges===1&&[...g.zeds.values()][0].chibi.condition>2)",
       'visible responses',
     ),
   );
@@ -281,7 +282,7 @@ export async function cooperative(
   assert.equal(fatal[6], ids[0]);
   await both((p) =>
     p.until(
-      "g.zeds.size===0&&(g.presentation==='classic'||g.fx.stats().injuries>=2)",
+      "g.zeds.size===0&&(g.presentation!=='realistic'||g.fx.stats().injuries>=2)",
       'removal and response',
     ),
   );
@@ -298,7 +299,7 @@ export async function cooperative(
   assert(Array.isArray(push[2]) && push[2].length === 2, 'missing grouped contacts');
   for (const p of team) {
     const response = await p.call<number[] | null>(
-      'return g.presentation==="classic"?null:[g.fx.stats().pushes,g.sound.events.braces]',
+      'return g.presentation!=="realistic"?null:[g.fx.stats().pushes,g.sound.events.braces]',
     );
     if (response)
       assert.deepEqual(response, [2, 1], 'two shoulder reactions with one contact sound');
@@ -367,6 +368,7 @@ export async function cooperative(
     assert.equal(mix.trips, 0);
   }
   console.log('Pair complete', audio);
+  if (current) await (await import('./continuity')).restore(a, b, current, code, dir, capture);
 }
 
 // Real client-owned movement on two different surfaces. Teleport only

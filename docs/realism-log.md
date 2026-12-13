@@ -1404,3 +1404,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added `npm run review:collect -- passage`. It runs a Sharp and a Realistic client in one private production session. They navigate the shared level using first-person controls, split up for the fuses and enable the director during each defence. The test protects players from death and suppresses random encounters on traversals. No level jumps, teleports or scripted damage.
 - First live run in progress. Both players collected supplies, defended the garage, reached the library and activated all four fuses. The driver saves progress, partner states and both live views at each milestone, then checks shared events and entry to chapter two.
 
+
+## 01:37 UTC · Original host, current guest
+
+- `npm run review:collect -- compatibility` builds the supplied Git checkpoint in a scratch directory and places it in the same Testing Room as today's production bundle. Accepted hits, fall, grouped shove, teammate reload, down, defence and revive agreed. Each mix reported one running audio context and no sanitizer trips.
+- Then followed the original invitation in the current guest without debug input. Verified the English warning, uninterrupted snapshots after choosing and cancelling twice, explicit departure, no automatic reconnect and the same invitation on each fresh document. Realistic → Sharp → Realistic in room UNR7 kept the checkpoint host on ID 1 and assigned expected fresh IDs to returning guests. Inspected both views of impact, aid and both warnings, the two lobbies and the active settings.
+

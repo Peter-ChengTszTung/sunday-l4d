@@ -14,6 +14,7 @@ export const modes = [
   'performance',
   'team',
   'passage',
+  'compatibility',
   'settings',
   'platforms',
   'graphics',
@@ -40,6 +41,7 @@ export function commands(task: string, only: string[] = []) {
       );
       for (const script of ['typecheck', 'test', 'test:scenarios', ...tests, 'format:check'])
         add(script.replace(':', '-'), script);
+      add('classic-sight', 'check:sight', '--classic');
       break;
     }
     case 'visibility':
@@ -132,6 +134,17 @@ export function commands(task: string, only: string[] = []) {
           '--memory',
           ...options.split(' ').filter(Boolean),
         );
+      break;
+    case 'compatibility':
+      page(
+        'previous',
+        '--release',
+        '--pair',
+        '--checkpoint',
+        '--mixed',
+        '--classic',
+        '--width=1152',
+      );
       break;
     case 'passage':
       page(
