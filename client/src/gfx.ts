@@ -7,7 +7,7 @@ import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
 import { M } from './realism/forge';
-import { B, BONES, LAYER } from './realism/skeleton';
+import { B, BONES, LAYER, LID_LINE } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
 import { Shadows } from './realism/shadows';
@@ -373,6 +373,26 @@ const toonVS = (
     }`
         : ''
     }
+    ${
+      parts && !horde
+        ? `// When a survivor blinks the upper edge seats into the curved
+    // lower lid. Keep a little thickness at the lash line, independent
+    // of the vertically collapsing aperture. Uniform actors only.
+    float seat=0.;
+    bool globe=primaryJoint()==${B.lid};
+    bool rim=influence>0. && int(mod(floor(aSkin.w),32.))==${B.lid};
+    if(globe || rim){
+      float closed=clamp(1.-uParts[${B.gaze * 3 + 1}].y,0.,1.);
+      float u=(abs(aPosition.x)-.0297)/.0151;
+      seat=closed*(.00193*u*u+.00076*u-.000948);
+      float hair=step(abs(floor(aSkin.w/32.)-${M.hair}.),.25);
+      float thick=closed*hair*.00051;
+      vec3 offset=vec3(0.,seat+thick*aNormal.y,-thick-.000367*closed*float(rim));
+      int head=partIndex(${B.head});
+      p+=(partPos(head,offset)-partPos(head,vec3(0.)))*(globe?1.:influence);
+    }`
+        : ''
+    }
     vec4 w = model * vec4(p, 1.0); ${inst ? 'w.xyz = nearShrink(w.xyz, aI3.xyz, length(aI0.xyz));' : ''}
     ${foliage ? 'vRoot=aI3.xz;float slot=floor(aColor.a*255.+.5); nmat=transpose(inverse(nmat));' + wind : ''}
     vW = w.xyz; vN = normalize(nmat * nrm); vC = aColor.rgb; ${uv ? 'vUv = aUv;' : ''} vBind=aPosition; vBindNormal=aNormal; vSurface=${parts ? 'floor(aSkin.w / 32.0)' : 'aColor.a*255.0'};
@@ -381,10 +401,17 @@ const toonVS = (
         ? `if(vSurface==${M.cornea}.||vSurface==${M.clouded}.){
       // Unclipped millimetre centre from the generator. The signed
       // displacement and pupil radius ride the existing pose texture.
+      // The lid contracts but the eye behind it keeps its diameter.
+      // Save its up vector before the optical fetch changes hParts.
+      vec3 lid=normalize(partPos(pi,vec3(0.,1.,0.))-partPos(pi,vec3(0.)));
       int gi=partIndex(${B.gaze});
       vec3 move=partPos(gi,vec3(0.));
-      vBind=vec3(aPosition.xy+vec2(0.,.047)-aSkin.xy*.001-move.xy,aSkin.z);
-      vBindNormal=vec3(move.z,sign(aSkin.x),1.);
+      float opening=partPos(gi,vec3(0.,1.,0.)).y-move.y;
+      vec2 wet=vec2(aPosition.x,mix(${LID_LINE},aPosition.y,opening)+.047${horde ? '' : '+seat'});
+      vBind=vec3(wet-aSkin.xy*.001-move.xy,aSkin.z);
+      // Undo the normal stretch on the globe as the visible slit narrows.
+      vN=normalize(nmat*(nrm+lid*((opening-1.)*dot(lid,nrm))));
+      vBindNormal=vec3(move.z,sign(aSkin.x),1.+opening);
     }`
         : ''
     }

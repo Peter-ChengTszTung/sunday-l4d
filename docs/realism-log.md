@@ -1384,3 +1384,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Classic never showed the motion and flash controls, but retained two detached pairs and their handlers. Moved their construction, preferences and operating-system motion query into the Realistic graph. The effects compositor reads the flash preference directly, including in the menu. The camera takes the cosmetic amount from the installed view.
 - Typecheck, camera, effects, localisation and the production dependency audit passed. The common client and Classic dependency walks contain no Realistic modules. The audit reports 381.2 KiB common, 759.3 KiB in the Classic entry graph and 1350.5 KiB in the Realistic entry graph under gzip. The latter two include shared blueprint data.
 
+
+## 01:23 UTC · Keep the pupil behind the moving lids
+
+- A magnified 14-frame blink exposed a visibly squashed pupil and an artificial bright lower rim. The gaze joint now carries the opening in addition to the iris coordinates. Sample the iris in the covered globe's space, undo the normal stretch and seat a quick blink on a curved lower lid for survivors. Add a slower recovery, warm inner iris, darker shadow under the lashes and a soft return from the waterline. Removed the bright lower tube.
+- Kept the eyebrow roots in the moving skin with individual tapered fibres. Inspected four sets of eyelid, daylight and oblique renders. Compared blink0 with blink1, blink2 and blink3. The iris now disappears progressively and the eyebrows no longer have a solid backing strip. The upper lid's join, angular brows and separate locks are still visible at extreme magnification.
+- The pose test checks the relative aperture against the actual affine rows. Passed typecheck, horde, draw order, collapse, attention, 63,395 rig frames and the 877-model audit. A separate clean audit covered 1,200 eye positions in each presentation. All eight maps used their baked sets. Classic cast 41,908,035 rays and Realistic cast 86,187,083 with zero visible misses in either sample.
+

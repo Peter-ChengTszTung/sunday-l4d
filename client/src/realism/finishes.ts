@@ -527,21 +527,32 @@ export const finishes = /* glsl */ `
         float aperture=clamp(vBind.z,0.,1.);
         float px=clamp(length(footprint)*475.,.061,4.);
         float rr=length(xy);
-        float radius=5.89-.443*sick;
+        float radius=5.73-.29*sick;
         float disc=1.-smoothstep(radius-px,radius+px,rr);
         float pupilSize=clamp(vBindNormal.x*1000.,1.31,3.62);
         float pupil=1.-smoothstep(pupilSize-px,pupilSize+px,rr);
         float limb=smoothstep(radius-1.08-px,radius-.42+px,rr);
+        // Broken radial fibres around the collarette, with a warmer
+        // interior and a cool limbal ring. Fade at camera pixel scale.
         float angle=atan(xy.y,xy.x+.0001);
-        float spokes=(.144*sin(angle*29.+.42*rr)+.154*cos(angle*47.-.44*rr))
-             *(1.-smoothstep(.082,.367,px));
-        float edge=smoothstep(5.,14.,abs(xy.x));
-        vec3 white=mix(vec3(.683,.643,.605),vec3(.613,.414,.369),sick);
-        white=mix(white,vec3(.451,.183,.124),(.471+.247*sick)*edge);
-        vec3 colour=dye*(1.13+spokes-.63*limb);
-        colour=mix(colour,vec3(.48,.317,.146),.286*exp(-3.5*sqr(rr-pupilSize-.45)));
-        colour=mix(colour,mix(vec3(.047,.035,.032),vec3(.211,.183,.139),sick),pupil);
-        dye=mix(white,colour,disc)*(1.-.533*aperture*aperture-.201*edge);
+        float ridge=rr-pupilSize-.69;
+        float brk=sin(13.*angle+.53*rr)+.6*cos(7.*angle-.78*rr);
+        float radial=angle+.014*brk;
+        float spokes=(.097*sin(radial*29.+.42*rr)+.113*cos(radial*47.-.44*rr)
+           +.081*sin(radial*17.-.79*rr))*(1.-smoothstep(.101,.391,px));
+        float edge=smoothstep(4.6,14.,abs(xy.x));
+        float water=exp(-sqr((aperture-.052)/.077));
+        vec3 white=mix(vec3(.627,.581,.557),vec3(.613,.414,.369),sick);
+        white=mix(white,vec3(.504,.237,.197),(.537+.185*sick)*edge);
+        float lower=1.-smoothstep(-.78,3.,xy.y);
+        vec3 colour=dye*(.97+spokes-.582*limb+.22*lower)+vec3(.061,.048,.035)*(1.-limb);
+        float amber=exp(-1.81*sqr(ridge+.208*brk));
+        colour=mix(colour,vec3(.498,.319,.119),(.247+.356*spokes)*amber);
+        colour=mix(colour,mix(vec3(.038,.031,.027),vec3(.211,.183,.139),sick),pupil);
+        // Shade from the upper lashes follows the contracting aperture,
+        // while the pigment and highlights stay in corneal coordinates.
+        float rim=.231*aperture+.233*smoothstep(.57,.989,aperture);
+        dye=mix(white,colour,disc)*(1.-rim-.154*edge-.111*water);
         emit=.082*sick*disc;
         if(sick>.5&&vWear.z>.5){
           // A variable cloudy ring. Keep a readable pupil in the beam
@@ -874,7 +885,14 @@ export const polish = /* glsl */ `
         // Keep it below a pixel at normal play distances.
         float pin=exp(-sqr(length(point-vec2(-1.75,1.2))/.578))+
             .33*exp(-sqr(length(point-vec2(1.93,-1.46))/.389));
-        c+=pin*min(vec3(.654),.045+1.39*env+.129*sun+.11*glow);
+        float wet=exp(-sqr((vBind.z-.042)/.046));
+        float slit=smoothstep(.086,.367,vBindNormal.z-1.);
+        float glint=pow(sat(.57+r.y*.53),3.);
+        float trim=(.024+.055*glint)*wet*(.73+.27*cos(point.x*.72));
+        vec3 skyPin=min(vec3(.654),.033+1.27*env+.121*sun+.102*glow);
+        c=(c+pin*skyPin+trim*min(vec3(.77),env+.136*sun+.193*glow))
+          *(.17+.83*slit);
+
       }
       #endif
     }

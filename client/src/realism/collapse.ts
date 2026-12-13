@@ -5,7 +5,7 @@
 import { GraphNode, Mat4, Quat, Vec3 } from 'playcanvas';
 import type { Level } from '../../../shared/level';
 import type { Point } from './suspension';
-import { B, NECK, PIVOT, THROAT, THIGH, SHIN } from './skeleton';
+import { B, LID_LINE, NECK, PIVOT, THROAT, THIGH, SHIN } from './skeleton';
 import { twoLink, type Movement } from './movement';
 import { clamp } from './forge';
 import { quatXYZ } from '../geo';
@@ -391,15 +391,15 @@ export class Collapse {
     brow.setLocalPosition(local);
     brow.setLocalRotation(skull);
     brow.setLocalScale(scale, scale, scale);
+    const aperture = max(0.019, 1 - this.duration * 7.1);
     n[B.gaze].setLocalPosition(0, 0, 0.002);
+    n[B.gaze].setLocalScale(1, aperture, 1);
     const lid = n[B.lid],
       jaw = n[B.jaw];
-    head
-      .getLocalTransform()
-      .transformPoint(hint.set(0, 0.054 * min(1, this.duration * 7.1), 0), hint);
+    head.getLocalTransform().transformPoint(hint.set(0, LID_LINE * (1 - aperture), 0), hint);
     lid.setLocalPosition(hint);
     lid.setLocalRotation(skull);
-    lid.setLocalScale(scale, scale * max(0.019, 1 - this.duration * 7.1), scale);
+    lid.setLocalScale(scale, scale * aperture, scale);
     head.getLocalTransform().transformPoint(hint.set(0, 0.00022, 0.0038), hint);
     jaw.setLocalPosition(hint);
     jaw.setLocalRotation(skull.mul(quatXYZ(-0.097, 0, 0, newRotation)));

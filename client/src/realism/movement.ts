@@ -18,6 +18,7 @@ import {
   B,
   BONES,
   HIP_H,
+  LID_LINE,
   THIGH,
   SHIN,
   ANKLE,
@@ -414,7 +415,8 @@ export class Movement {
       ? min(1, this.closed + dt * 9)
       : ill
         ? 0
-        : 1 - ease(abs(wink - 1.31) / 0.099);
+        : // Close sharply and allow the upper lid to recover more slowly.
+          1 - ease(max(0, (1.297 - wink) / 0.071, (wink - 1.319) / 0.139));
     this.planted = false;
   }
   fall(k: number) {
@@ -594,13 +596,16 @@ export class Movement {
       ? clamp(face.squint + 0.047 + 0.122 * fit.loose + 0.042 * fit.reach, -0.116, 0.94)
       : face.squint;
     const shut = (this.closed + (1 - this.closed) * squint) * 0.979;
-    at(lid, head, 0, 0.0555 * shut, 0);
+    at(lid, head, 0, LID_LINE * shut, 0);
     lid.setLocalScale(sx, sy * (1 - shut), sz);
     // Pitch is in the snapshot aim frame. When the hands become the
     // task the eyes also come down and lead the chin.
     const busy = pose === 'heal' || pose === 'reload' || pose === 'revive';
     const target = busy ? -0.341 : ill ? pitch * 0.683 : this.aim;
     const gaze = n[B.gaze];
+    // Store aperture in the unused linear part of the optical joint.
+    // Translation still carries gaze and pupil size. No extra pose fetch.
+    gaze.setLocalScale(1, 1 - shut, 1);
     gaze.setLocalPosition(
       face.horizontal(heading),
       face.vertical(target, pitch),

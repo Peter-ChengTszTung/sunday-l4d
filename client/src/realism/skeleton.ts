@@ -38,6 +38,9 @@ export const NECK = 0.454;
 export const PIVOT = 0.517;
 export const SHOULDER = 0.4;
 export const HEAD_SCALE = 0.931;
+// Local height at which the upper and lower lash lines meet. The eye
+// shader reconstructs the visible part of the iris about this same line.
+export const LID_LINE = 0.0555;
 export const THROAT = 0.019;
 
 export function frame(p: Person) {

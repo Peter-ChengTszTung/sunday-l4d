@@ -106,6 +106,15 @@ for (const [i, look] of actors.entries()) {
       trials++;
       frames++;
       assert.equal(c.parts.length, 12 * BONES);
+      const aperture = c.parts[B.gaze * 12 + 5];
+      const height = (id: number) =>
+        Math.hypot(c.parts[id * 12 + 1], c.parts[id * 12 + 5], c.parts[id * 12 + 9]);
+      assert(aperture > 0 && aperture <= 1.13);
+      assert(
+        Math.abs(height(B.lid) / height(B.head) - aperture) < 0.00002,
+        id + ' detached iris ' + pose,
+      );
+
       assert(c.parts.every(Number.isFinite), id + ' ' + pose + ' invalid affine rows');
       for (let r = 0; r < 2; r++) {
         const arm = motion.frame.arms[r];

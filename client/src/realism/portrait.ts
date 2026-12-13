@@ -259,6 +259,17 @@ export class Skull {
       c = mixPaint(c, 0x552d36, clamp((0.168 + 0.172 * p.age) * pocket + 0.124 * fold + cast));
       c = mixPaint(c, 0x8b4635, clamp(0.094 * weather + 0.042 * zone(28, 46, 12, 7)));
     }
+    if (!p.infected && this.near && y > 106 && y < 139) {
+      // Root pigment follows the moving ridge itself so the hairline
+      // can break up at the temples without a second opaque eyebrow.
+      const u = (a - p.span + 18) / 39;
+      if (u > -0.092 && u < 1.081) {
+        const [middle, size] = this.browProfile(x < 0 ? -1 : 1, clamp(u));
+        const anchor = ease((u + 0.061) * 7.41) * ease((1.074 - u) * 4.82);
+        const density = anchor * bell((y - middle) / (1.16 + 0.367 * size));
+        c = mixPaint(c, mixPaint(p.hair, 0x2d1e1d, 0.34), density * (0.514 + 0.142 * p.jaw));
+      }
+    }
     if (p.beard > 0) {
       const shadow =
         clamp((64 + 0.4 * a - y) / 13) *
@@ -363,7 +374,7 @@ export class Skull {
   /** Feather the outermost rows of an inset into the actual sampled
    * complexion. Analytic normals from a millimetre patch don't match the
    * coarser surrounding skin, particularly on an oblique sunlit face. */
-  private margin(start: number, cols: number, steps: number, width: number) {
+  private margin(start: number, cols: number, steps: number, width: number, eyelid = false) {
     if (this.skinStart < 0) return;
     const rows = this.near ? nearRows : farRows;
     const n = this.near ? 84 : 24;
@@ -371,8 +382,8 @@ export class Skull {
     for (let j = 0; j <= steps; j++)
       for (let i = 0; i <= cols; i++) {
         const weight = max(
-          ease((j / steps - width) / (0.855 - width)),
-          ease((abs(i / cols - 0.5) - 0.406) * 10.4),
+          ease((j / steps - width) / ((eyelid ? 0.648 : 0.855) - width)),
+          ease((abs(i / cols - 0.5) - (eyelid ? 0.306 : 0.406)) * (eyelid ? 6.51 : 10.4)),
         );
         if (weight < 0.001) continue;
         const at = (start + j * (cols + 1) + i) * 3,
@@ -588,11 +599,11 @@ export class Skull {
       const high = edge === 1;
       const top = high ? upper : lower;
       const loc = cornea(u, top(u));
-      const x = xAt(u) + v * (u - 0.5) * 6 * s;
+      const x = xAt(u) + v * (u - 0.5) * 8.46 * s;
       const y = top(u) + edge * v * (high ? 8.7 : 7.6) * (0.54 + 0.46 * rim(u));
       const q = this.at(x, y);
       const lift = -loc[2] - this.front(loc[0], loc[1]);
-      const dome = (high ? 0.46 + 0.77 * fold : 0.72 + 0.64 * (1 - k)) * bell((v - 0.22) * 4.1);
+      const dome = (high ? 0.421 + 0.584 * fold : 0.58 + 0.64 * (1 - k)) * bell((v - 0.22) * 4.1);
       const crease = high
         ? (1.19 * fold + 0.26) * bell((v - 0.41 - 0.231 * fold) * 7)
         : 0.153 * bell((v - 0.68) * 5);
@@ -600,8 +611,8 @@ export class Skull {
         (lift + 0.39) * (1 - ease(v * 1.213)) +
         rim(u) * (dome - crease) * ease(v * 14) +
         0.07 -
-        0.44 * v ** 5;
-      q[2] += 0.47 * ease((abs(u - 0.5) - 0.43) * 14) * v;
+        0.74 * v ** 4;
+      q[2] += 0.56 * ease((abs(u - 0.5) - 0.418) * 11.74) * v;
       return q;
     };
     for (const edge of [-1, 1]) {
@@ -630,39 +641,70 @@ export class Skull {
         (u, v) => arc(edge, u, v),
         { reverse: s * edge > 0 },
       );
-      this.margin(start, cols, near ? 9 : 3, 0.439);
+      this.margin(start, cols, near ? 9 : 3, 0.263, true);
       // Pin each outer crease to the socket as the free edges meet.
       // Otherwise the whole concentric rim shrinks to a hairline on blink.
       const steps = near ? 9 : 3;
       for (let row = 1; row <= steps; row++) {
-        const weight = 1 - ease(row / steps);
-        for (let col = 0; col <= cols; col++)
+        // The two corners are anchored in the socket. Hold the outer
+        // skin still, letting the mobile edge spread over the globe.
+        const v = row / steps;
+        for (let col = 0; col <= cols; col++) {
+          const spread = ease((abs(col / cols - 0.5) - 0.315) * 5.41);
+          const weight = (1 - ease(v * 1.21)) * (1 - 0.884 * spread * ease(v * 4));
           this.crease.set(start + row * (cols + 1) + col, weight);
+        }
       }
       if (!near) continue;
       const curve = Array.from({ length: cols + 1 }, (_, i) => arc(edge, i / cols, 0.01));
       const dark = mixPaint(0x271814, p.hair, 0.16);
-      f.tube(
-        [light ? dark : mixPaint(dark, rose, 0.81), M.hair],
-        curve,
-        curve.map((_, i) => 0.046 + (light ? 0.584 : 0.192) * rim(i / cols)),
-        4,
-        false,
-      );
       if (light) {
-        // Fine overlapping lashes leave an irregular silhouette at grazing angles.
+        f.tube(
+          [dark, M.hair],
+          curve,
+          curve.map((_, i) => 0.028 + 0.412 * rim(i / cols)),
+          5,
+          false,
+        );
+        // Groups of individually tapered cilia point first forward and
+        // then out toward the temple. Keep the tips below a pixel in play.
+        const r = sampler(p.seed + 1756 + 13 * s);
         for (let j = 5; j < cols; j++) {
-          const pt = curve[j];
-          const end: V = [
-            pt[0] + s * (0.7 + this.rnd()),
-            pt[1] + this.rnd() * 1.65,
-            pt[2] - 1.31 - this.rnd() * 0.8,
-          ];
-          f.face([dark, M.hair], [pt, [pt[0] + s * 0.77, pt[1], pt[2]], end], [0, 0, -1]);
+          const pt = curve[j],
+            k = (j - 5) / (cols - 5);
+          const length = 1.47 + this.rnd() * 0.83 + 1.41 * rim(k);
+          const fan = 0.37 + 1.99 * k + this.rnd() * 0.84;
+          const up = 0.32 + 0.661 * this.rnd();
+          for (let h = 0; h < 3; h++) {
+            const root = h === 0 ? pt : arc(edge, (j + r() * 0.72) / cols, 0.016);
+            const shift = s * (fan + 0.85 * (r() - 0.5));
+            const base: V = [root[0] + s * (0.213 + 0.212 * r()), root[1] + 0.144, root[2] - 0.081];
+            const end: V = [
+              root[0] + shift,
+              root[1] + up + 0.58 * r() - 0.31,
+              root[2] - length * (0.787 + 0.534 * r()),
+            ];
+            f.face([tint(dark, 0.9 + 0.36 * r()), M.hair], [root, base, end], [0, 0, -1]);
+          }
         }
       }
     }
     this.eyes.push([firstEye, f.g.pos.length / 3]);
+  }
+  private browProfile(s: number, u: number) {
+    const { jaw } = this.p;
+    const middle =
+      117.63 +
+      this.shape.browLift +
+      0.69 * s * this.shape.drift +
+      sin(PI * (u - 0.065)) * this.shape.arch +
+      (u - 0.46) * this.brow -
+      4.8 * u ** 5 -
+      0.5 * jaw +
+      1.93 * (1 - jaw);
+    const width =
+      (1.441 + (5.73 + 2.69 * jaw) * pow(clamp(1 - u), 0.76)) * (0.54 + 0.46 * ease(u * 6.31));
+    return [middle, width];
   }
   eye(s: number, shut = false) {
     if (shut) this.lids(s);
@@ -670,6 +712,31 @@ export class Skull {
     const { p, f, near } = this;
     const span = p.span;
     const eyebrow = mixPaint(p.hair, 0x261710, clamp(0.56 - p.age * 0.24));
+    if (near && !p.infected) {
+      const r = sampler(879 + p.seed * 57 + 136 * s);
+      const point = (u: number, v: number, d: number) => {
+        const [middle, width] = this.browProfile(s, u);
+        return this.at((span - 18 + 39 * u) * s, middle + v * width, d);
+      };
+      for (let j = 0; j < 204; j++) {
+        const u = 0.934 * r(),
+          root = (r() + r() - 0.965) * 0.624;
+        const flow = ease((u + 0.06) * 1.61);
+        const length = 0.67 + 0.73 * r();
+        const endU = Math.min(1.053, u + (0.025 + flow * 0.109 + r() * 0.036) * length);
+        const endV =
+          root * (0.81 - 0.37 * flow) + (0.49 - 0.751 * flow) * length + 0.321 * (r() - 0.47);
+        const width = 0.137 + 0.294 * r();
+        const a = point(u, root, 0.29);
+        const b: V = [a[0] - s * width * (1 - flow), a[1] + width * flow, a[2] - 0.026];
+        const tip = point(endU, endV, 0.51 + 0.319 * r());
+        const colour = tint(eyebrow, 0.824 + r() * 0.665);
+        f.face([mixPaint(colour, p.skin, 0.113 * r()), M.hair], [a, b, tip], [0, 0, -1]);
+      }
+      // Keep tooth and hair streams independent of eyebrow density.
+      for (let j = 0; j < 72 * 5; j++) this.rnd();
+      return;
+    }
     const brow = (u: number, v: number): V => {
       const x = span - 18 + 39 * u + (1 - v) * (u - 0.48) * 1.63;
       const y =
