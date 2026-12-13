@@ -1,0 +1,2855 @@
+// Downtown, Night Market, Waterfront, Civic, Guard, and Transit composable PropBlueprints.
+// Every blueprint is grounded cleanly at y = 0, satisfies PROP_SIZE / PROP_TOP, and stays well inside tri budgets.
+import type { PropBlueprint } from './schema';
+
+const DK = 0x2b2540;
+const IRON = 0x262238;
+const STEEL = 0x8f93a8;
+const CREAM = 0xfff1e0;
+const GOLD = 0xe3b23a;
+const GUARD = 0x5f6b3f;
+const CHERRY = 0xc8324b;
+
+export const URBAN_BLUEPRINTS: PropBlueprint[] = [
+  // 1. Grounded Urban Bench & Retro Diner Booth ('bench', 1x1 / 2x1 / 3x1 via tileStep + fitWidth)
+  {
+    id: 'bench_kit',
+    types: ['bench'],
+    faceOpen: true,
+    tileStep: 2.0,
+    fitWidth: true,
+    slots: {
+      frame: IRON,
+      slat: 0x9e5b3c,
+      accent: GOLD,
+    },
+    skins: {
+      park_iron: {
+        slots: { frame: IRON, slat: 0x9e5b3c, accent: GOLD },
+        attach: [
+          {
+            kind: 'box',
+            at: [0.78, 0.96, 0.24],
+            size: [0.11, 0.08, 0.11],
+            color: '$accent',
+            mirrorX: true,
+          },
+        ],
+      },
+      transit_slat: {
+        slots: { frame: STEEL, slat: 0x466d9e, accent: DK },
+        attach: [
+          {
+            kind: 'box',
+            at: [0, 0.56, -0.02],
+            size: [0.06, 0.18, 0.44],
+            color: '$accent',
+            outline: 'box',
+          },
+        ],
+      },
+      diner_booth: {
+        slots: { frame: STEEL, slat: 0xd63a49, accent: CREAM },
+        attach: [
+          // Grounded chrome kick-plinth + plush cherry-red vinyl seat, tufted backrest, cream piping roll
+          {
+            kind: 'box',
+            at: [0, 0.19, 0.04],
+            size: [1.82, 0.38, 0.62],
+            color: '$frame',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0, 0.45, -0.02],
+            size: [1.86, 0.16, 0.64],
+            color: '$slat',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0, 0.84, 0.23],
+            size: [1.86, 0.64, 0.18],
+            color: '$slat',
+            tone: 0.94,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0, 1.18, 0.23],
+            size: [1.88, 0.07, 0.2],
+            color: '$accent',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.46, 0.84, 0.13],
+            size: [0.03, 0.56, 0.03],
+            color: '$accent',
+            mirrorX: true,
+          },
+        ],
+      },
+      canal_timber: {
+        slots: { frame: 0x222030, slat: 0x6b4d3b, accent: 0x474559 },
+        attach: [
+          {
+            kind: 'box',
+            at: [0.78, 0.48, 0],
+            size: [0.13, 0.12, 0.54],
+            color: '$accent',
+            mirrorX: true,
+          },
+        ],
+      },
+    },
+    parts: [
+      // Grounded cast-iron / timber foot skids & vertical front/rear leg posts (bottom flush at y = 0)
+      {
+        kind: 'box',
+        at: [0.78, 0.025, 0],
+        size: [0.14, 0.05, 0.6],
+        color: '$frame',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.78, 0.24, -0.23],
+        size: [0.08, 0.44, 0.08],
+        color: '$frame',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.78, 0.47, 0.24],
+        size: [0.08, 0.9, 0.08],
+        color: '$frame',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.78, 0.44, 0],
+        size: [0.08, 0.07, 0.54],
+        color: '$frame',
+        mirrorX: true,
+      },
+      // Armrests & front armrest supports
+      {
+        kind: 'box',
+        at: [0.78, 0.55, -0.23],
+        size: [0.06, 0.18, 0.06],
+        color: '$frame',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.78, 0.65, -0.01],
+        size: [0.09, 0.05, 0.52],
+        color: '$accent',
+        mirrorX: true,
+      },
+      // Stretcher & center support
+      { kind: 'box', at: [0, 0.22, 0.18], size: [1.54, 0.05, 0.05], color: '$frame' },
+      { kind: 'box', at: [0, 0.43, 0], size: [0.06, 0.06, 0.48], color: '$frame' },
+      // 3 Seat slats
+      {
+        kind: 'box',
+        at: [0, 0.49, -0.18],
+        size: [1.86, 0.05, 0.14],
+        color: '$slat',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0, 0.49, 0],
+        size: [1.86, 0.05, 0.14],
+        color: '$slat',
+        tone: 0.96,
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0, 0.49, 0.18],
+        size: [1.86, 0.05, 0.14],
+        color: '$slat',
+        outline: 'box',
+      },
+      // 2 Angled backrest slats (reclined gently back toward +Z)
+      {
+        kind: 'box',
+        at: [0, 0.68, 0.22],
+        rot: [8, 0, 0],
+        size: [1.86, 0.13, 0.05],
+        color: '$slat',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0, 0.86, 0.25],
+        rot: [8, 0, 0],
+        size: [1.86, 0.13, 0.05],
+        color: '$slat',
+        tone: 0.94,
+        outline: 'box',
+      },
+    ],
+  },
+
+  // 2. Bustling Night Market Food & Produce Stall ('counter' | 'shelf' | 'tent', 2x1 / 3x1 via tileStep)
+  {
+    id: 'market_stall_kit',
+    types: ['counter', 'shelf', 'tent'],
+    faceOpen: true,
+    tallDetail: true,
+    tileStep: 2.0,
+    slots: {
+      body: 0x9c6540,
+      top: CREAM,
+      frame: 0x3a2b2e,
+      accent: 0xc8324b,
+      awningA: 0xc8324b,
+      awningB: CREAM,
+      flag: 0xe8413c,
+      flag2: 0xffd43b,
+      glow: 0xffe08a,
+      crate: 0xc8935a,
+      signText: 'RAMEN',
+    },
+    skins: {
+      ramen: {
+        slots: {
+          body: 0x8f5939,
+          top: 0xf7e6cc,
+          frame: 0x2e2128,
+          accent: 0xb82534,
+          awningA: 0xb82534,
+          awningB: CREAM,
+          flag: 0xb82534,
+          flag2: 0xfff1e0,
+          glow: 0xffd97d,
+          crate: 0xc8935a,
+          signText: 'RAMEN',
+        },
+        attach: [
+          // Steaming steel broth pot & stacked ramen bowls on counter
+          {
+            kind: 'cyl',
+            at: [-0.36, 1.2, -0.2],
+            size: [0.2, 0.32],
+            color: STEEL,
+            outline: 'none',
+          },
+          { kind: 'glow', at: [-0.36, 1.37, -0.2], size: [0.28, 0.02, 0.28], color: 0xffc069 },
+          { kind: 'box', at: [0.42, 1.11, -0.24], size: [0.24, 0.14, 0.24], color: CREAM },
+          { kind: 'box', at: [0.42, 1.21, -0.24], size: [0.22, 0.08, 0.22], color: 0xc8324b },
+          {
+            kind: 'sign',
+            at: [0, 2.38, -0.78],
+            rot: [0, 180, 0],
+            size: [1.48, 0.3],
+            text: '$signText',
+            color: CREAM,
+            color2: 0x8c1d2c,
+          },
+          { kind: 'halo', at: [0, 2.05, -0.7], size: 1.7, color: '$glow', nightK: 0.75 },
+          { kind: 'fog', at: [-0.36, 1.45, -0.2], size: 0.45 },
+        ],
+      },
+      skewer: {
+        slots: {
+          body: 0x453b4a,
+          top: STEEL,
+          frame: IRON,
+          accent: 0xf08a24,
+          awningA: 0x352e45,
+          awningB: 0xf08a24,
+          flag: 0xf08a24,
+          flag2: 0xffd43b,
+          glow: 0xffb85c,
+          crate: 0xa67449,
+          signText: 'SKEWERS',
+        },
+        attach: [
+          // Glowing charcoal yakitori grill trough
+          {
+            kind: 'box',
+            at: [0, 1.13, -0.2],
+            size: [0.96, 0.18, 0.42],
+            color: IRON,
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0, 1.23, -0.2], size: [0.84, 0.03, 0.32], color: 0xff5a2a },
+          { kind: 'box', at: [0.64, 1.14, -0.24], size: [0.16, 0.2, 0.16], color: 0xe8413c },
+          {
+            kind: 'sign',
+            at: [0, 2.38, -0.78],
+            rot: [0, 180, 0],
+            size: [1.56, 0.3],
+            text: '$signText',
+            color: 0xffd43b,
+            color2: IRON,
+          },
+          { kind: 'halo', at: [0, 1.9, -0.6], size: 1.7, color: 0xff9e44, nightK: 0.78 },
+          { kind: 'fog', at: [0, 1.35, -0.2], size: 0.5 },
+        ],
+      },
+      boba: {
+        slots: {
+          body: 0xf4eefc,
+          top: 0xffd6e7,
+          frame: 0x3d335c,
+          accent: 0x5ff2e0,
+          awningA: 0xff7ac8,
+          awningB: 0x5ff2e0,
+          flag: 0xff7ac8,
+          flag2: 0x5ff2e0,
+          glow: 0x9bf6ff,
+          crate: 0x74c0fc,
+          signText: 'BOBA TEA',
+        },
+        attach: [
+          // Cup dispenser tower & glowing menu light box on counter
+          {
+            kind: 'box',
+            at: [-0.46, 1.28, -0.18],
+            size: [0.34, 0.48, 0.28],
+            color: STEEL,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.34, 1.24, -0.2],
+            size: [0.56, 0.4, 0.14],
+            color: 0x3d335c,
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0.34, 1.24, -0.28], size: [0.46, 0.3, 0.02], color: 0xffd6e7 },
+          {
+            kind: 'sign',
+            at: [0, 2.38, -0.78],
+            rot: [0, 180, 0],
+            size: [1.56, 0.3],
+            text: '$signText',
+            color: 0x2b2540,
+            color2: 0x5ff2e0,
+          },
+          { kind: 'halo', at: [0, 2.05, -0.7], size: 1.7, color: 0xff8fab, nightK: 0.72 },
+        ],
+      },
+      honey_snoozle: {
+        extends: 'dreamwell',
+        slots: {
+          body: 0x5f337a,
+          top: 0xf4eefc,
+          frame: 0x391c52,
+          accent: 0xffd43b,
+          awningA: 0x6a2a86,
+          awningB: 0xffd43b,
+          flag: 0xc9a8ff,
+          flag2: 0xffd43b,
+          glow: 0xffe08a,
+          crate: 0xc9a8ff,
+          signText: 'HONEY SNOOZLE',
+        },
+        attach: [
+          // Glowing honey jars & plush Snoozle pillows on counter
+          { kind: 'glow', at: [-0.42, 1.16, -0.22], size: [0.16, 0.24, 0.16], color: 0xffcf40 },
+          { kind: 'glow', at: [-0.16, 1.15, -0.22], size: [0.14, 0.22, 0.14], color: 0xffb703 },
+          {
+            kind: 'box',
+            at: [0.38, 1.18, -0.2],
+            size: [0.46, 0.28, 0.3],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          {
+            kind: 'sign',
+            at: [0, 2.38, -0.78],
+            rot: [0, 180, 0],
+            size: [1.74, 0.3],
+            text: '$signText',
+            color: 0xffd43b,
+            color2: 0x4e2666,
+          },
+          { kind: 'halo', at: [0, 2.05, -0.7], size: 1.8, color: 0xc9a8ff, nightK: 0.76 },
+        ],
+      },
+      produce: {
+        slots: {
+          body: 0x7d5838,
+          top: 0xc89d6c,
+          frame: 0x3b302a,
+          accent: 0x3d8f5a,
+          awningA: 0x2f7d4f,
+          awningB: CREAM,
+          flag: 0x3d8f5a,
+          flag2: 0xf08a24,
+          glow: 0xffe4a0,
+          crate: 0xb58456,
+          signText: 'PRODUCE',
+        },
+        attach: [
+          // Angled fruit & vegetable display crates tilted forward toward customer (-Z)
+          {
+            kind: 'box',
+            at: [-0.45, 1.14, -0.22],
+            rot: [-14, 0, 0],
+            size: [0.58, 0.2, 0.42],
+            color: 0xf08a24,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.22, 1.14, -0.22],
+            rot: [-14, 0, 0],
+            size: [0.58, 0.2, 0.42],
+            color: 0x5bb85d,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.68, 1.14, -0.22],
+            rot: [-14, 0, 0],
+            size: [0.3, 0.18, 0.38],
+            color: 0xe8413c,
+            outline: 'box',
+          },
+          {
+            kind: 'sign',
+            at: [0, 2.38, -0.78],
+            rot: [0, 180, 0],
+            size: [1.56, 0.3],
+            text: '$signText',
+            color: CREAM,
+            color2: 0x2f7d4f,
+          },
+          { kind: 'halo', at: [0, 2.05, -0.7], size: 1.6, color: '$glow', nightK: 0.7 },
+        ],
+      },
+    },
+    parts: [
+      // Grounded main counter cabinet + colorful front apron
+      {
+        kind: 'box',
+        at: [0, 0.48, -0.18],
+        size: [1.94, 0.96, 0.78],
+        color: '$body',
+        outline: 'box',
+      },
+      { kind: 'box', at: [0, 0.48, -0.58], size: [1.8, 0.72, 0.04], color: '$accent' },
+      {
+        kind: 'box',
+        at: [0, 1.0, -0.22],
+        size: [1.96, 0.08, 0.92],
+        color: '$top',
+        outline: 'box',
+      },
+      // Grounded rear supply shelf & stacked crates
+      {
+        kind: 'box',
+        at: [0, 0.34, 0.48],
+        size: [1.86, 0.68, 0.46],
+        color: '$frame',
+        tone: 0.92,
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [-0.52, 0.82, 0.48],
+        size: [0.46, 0.3, 0.38],
+        color: '$crate',
+      },
+      {
+        kind: 'box',
+        at: [0.48, 0.84, 0.46],
+        size: [0.5, 0.34, 0.38],
+        color: '$crate',
+        tone: 0.88,
+      },
+      // 4 Grounded corner steel/timber canopy posts
+      {
+        kind: 'box',
+        at: [0.9, 1.15, -0.54],
+        size: [0.09, 2.3, 0.09],
+        color: '$frame',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.9, 1.28, 0.64],
+        size: [0.09, 2.56, 0.09],
+        color: '$frame',
+        outline: 'box',
+        mirrorX: true,
+      },
+      // Pitched 3-stripe awning canopy (sloped forward toward street -Z)
+      {
+        kind: 'box',
+        at: [0.65, 2.48, 0.02],
+        rot: [-13, 0, 0],
+        size: [0.66, 0.08, 1.62],
+        color: '$awningA',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 2.48, 0.02],
+        rot: [-13, 0, 0],
+        size: [0.66, 0.08, 1.62],
+        color: '$awningB',
+        outline: 'box',
+      },
+      // Front valance header & hanging noren menu flags
+      {
+        kind: 'box',
+        at: [0, 2.26, -0.74],
+        size: [1.96, 0.16, 0.06],
+        color: '$awningA',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0.58, 1.99, -0.75],
+        size: [0.46, 0.4, 0.03],
+        color: '$flag',
+        mirrorX: true,
+      },
+      { kind: 'box', at: [0, 2.01, -0.75], size: [0.46, 0.36, 0.03], color: '$flag2' },
+      // Glowing warm under-eave bulb bar
+      { kind: 'glow', at: [0, 2.18, -0.66], size: [1.74, 0.06, 0.06], color: '$glow' },
+    ],
+  },
+
+  // 3. Ornate Crimson-Lacquered Food Court Lantern Post ('pillar' | 'beacon', ZERO hazard stripes!)
+  {
+    id: 'lantern_post_kit',
+    types: ['pillar', 'beacon'],
+    tallDetail: true,
+    slots: {
+      plinth: 0x322d44,
+      body: 0xb82534,
+      trim: GOLD,
+      lantern: 0xffcf70,
+      cap: IRON,
+    },
+    skins: {
+      crimson: {
+        slots: { plinth: 0x322d44, body: 0xb82534, trim: GOLD, lantern: 0xffcf70, cap: IRON },
+      },
+      jade: {
+        slots: { plinth: 0x2c3642, body: 0x1f6f68, trim: 0xd4a441, lantern: 0xffe3b3, cap: IRON },
+      },
+      festive_pink: {
+        slots: { plinth: 0x2b2140, body: 0x822c6e, trim: 0xffd43b, lantern: 0xff8fab, cap: IRON },
+      },
+      civic_stone: {
+        slots: {
+          plinth: 0xc2b9ab,
+          body: 0xdcd5c9,
+          trim: 0xa68a56,
+          lantern: 0xffe8b0,
+          cap: 0x454152,
+        },
+      },
+    },
+    parts: [
+      // Carved stepped stone plinth (ZERO hazard stripes!)
+      {
+        id: 'base1',
+        kind: 'box',
+        at: [0, 0.12, 0],
+        size: [0.92, 0.24, 0.92],
+        color: '$plinth',
+        outline: 'box',
+      },
+      {
+        id: 'base2',
+        kind: 'box',
+        onTopOf: 'base1',
+        size: [0.72, 0.28, 0.72],
+        color: '$plinth',
+        lift: 0.1,
+        outline: 'box',
+      },
+      {
+        id: 'collar',
+        kind: 'box',
+        onTopOf: 'base2',
+        size: [0.62, 0.08, 0.62],
+        color: '$trim',
+      },
+      // Full-height crimson-lacquered shaft reaching CEIL_H (4.16 m)
+      {
+        id: 'shaft',
+        kind: 'cyl',
+        onTopOf: 'collar',
+        size: [0.22, 3.24],
+        color: '$body',
+        outline: 'smooth',
+      },
+      // Decorative gold collar rings
+      { kind: 'box', at: [0, 1.55, 0], size: [0.5, 0.08, 0.5], color: '$trim' },
+      { kind: 'box', at: [0, 2.75, 0], size: [0.5, 0.08, 0.5], color: '$trim' },
+      // Ornate capital corbel & top plate
+      {
+        id: 'capital',
+        kind: 'box',
+        onTopOf: 'shaft',
+        size: [0.74, 0.16, 0.74],
+        color: '$body',
+        tone: 0.85,
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        onTopOf: 'capital',
+        size: [0.88, 0.12, 0.88],
+        color: '$plinth',
+        outline: 'box',
+      },
+      // 4 Cantilevered lantern bracket cross-arms
+      {
+        kind: 'box',
+        at: [0, 3.48, 0],
+        size: [1.46, 0.08, 0.08],
+        color: '$trim',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0, 3.48, 0],
+        size: [0.08, 0.08, 1.46],
+        color: '$trim',
+        outline: 'box',
+      },
+      // Left & right hanging glowing paper lanterns (connected directly to arms at y = 3.44)
+      {
+        kind: 'box',
+        at: [0.62, 3.38, 0],
+        size: [0.16, 0.1, 0.16],
+        color: '$cap',
+        mirrorX: true,
+      },
+      {
+        kind: 'glow',
+        at: [0.62, 3.16, 0],
+        size: [0.24, 0.36, 0.24],
+        color: '$lantern',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.62, 2.94, 0],
+        size: [0.16, 0.08, 0.16],
+        color: '$cap',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.62, 2.8, 0],
+        size: [0.06, 0.2, 0.06],
+        color: '$body',
+        mirrorX: true,
+      },
+      // Front & rear hanging glowing paper lanterns
+      { kind: 'box', at: [0, 3.38, 0.62], size: [0.16, 0.1, 0.16], color: '$cap' },
+      { kind: 'glow', at: [0, 3.16, 0.62], size: [0.24, 0.36, 0.24], color: '$lantern' },
+      { kind: 'box', at: [0, 2.94, 0.62], size: [0.16, 0.08, 0.16], color: '$cap' },
+      { kind: 'box', at: [0, 2.8, 0.62], size: [0.06, 0.2, 0.06], color: '$body' },
+      { kind: 'box', at: [0, 3.38, -0.62], size: [0.16, 0.1, 0.16], color: '$cap' },
+      { kind: 'glow', at: [0, 3.16, -0.62], size: [0.24, 0.36, 0.24], color: '$lantern' },
+      { kind: 'box', at: [0, 2.94, -0.62], size: [0.16, 0.08, 0.16], color: '$cap' },
+      { kind: 'box', at: [0, 2.8, -0.62], size: [0.06, 0.2, 0.06], color: '$body' },
+      { kind: 'halo', at: [0, 3.18, 0], size: 2.2, color: '$lantern', nightK: 0.85 },
+    ],
+  },
+
+  // 4. Festive Alley / Night-Market Lantern Archway Frame & Banner Rack ('beacon' | 'pillar' | 'barrier')
+  {
+    id: 'lantern_arch_kit',
+    types: ['beacon', 'pillar', 'barrier'],
+    faceOpen: true,
+    tallDetail: true,
+    tileStep: 2.0,
+    slots: {
+      plinth: 0x35304a,
+      body: 0xb82534,
+      roof: 0x262138,
+      trim: GOLD,
+      lantern: 0xffcf70,
+      lantern2: 0xff6b5a,
+      banner: 0xfff1e0,
+      signText: 'NIGHT MARKET',
+    },
+    skins: {
+      night_market: {
+        slots: {
+          body: 0xb82534,
+          roof: 0x262138,
+          trim: GOLD,
+          lantern: 0xffcf70,
+          lantern2: 0xff6b5a,
+          banner: 0xfff1e0,
+          signText: 'NIGHT MARKET',
+        },
+        attach: [
+          {
+            kind: 'sign',
+            at: [0, 3.14, -0.14],
+            rot: [0, 180, 0],
+            size: [1.46, 0.26],
+            text: '$signText',
+            color: GOLD,
+            color2: 0x7a1724,
+          },
+          { kind: 'halo', at: [0, 2.7, 0], size: 2.1, color: '$lantern', nightK: 0.8 },
+        ],
+      },
+      canal_fest: {
+        slots: {
+          body: 0x254d6e,
+          roof: 0x1d2b44,
+          trim: 0x5ff2e0,
+          lantern: 0xff8fab,
+          lantern2: 0xffd43b,
+          banner: 0xffd6e7,
+          signText: 'LANTERN CANAL',
+        },
+        attach: [
+          {
+            kind: 'sign',
+            at: [0, 3.14, -0.14],
+            rot: [0, 180, 0],
+            size: [1.52, 0.26],
+            text: '$signText',
+            color: 0xfff1e0,
+            color2: 0x254d6e,
+          },
+          { kind: 'halo', at: [0, 2.7, 0], size: 2.0, color: 0xff8fab, nightK: 0.8 },
+        ],
+      },
+      banner_rack: {
+        slots: {
+          body: 0x3b2c35,
+          roof: 0x5c2b4a,
+          trim: 0xffd43b,
+          lantern: 0xffe08a,
+          lantern2: 0xff7ac8,
+          banner: 0xff7ac8,
+          signText: 'SWEET DREAMS',
+        },
+        attach: [
+          // Extra central vertical hanging festival banner
+          { kind: 'box', at: [0, 1.85, 0], size: [0.46, 1.24, 0.04], color: 0xffd43b },
+          { kind: 'box', at: [0, 2.48, 0], size: [0.54, 0.06, 0.06], color: '$trim' },
+          { kind: 'box', at: [0, 2.66, 0], size: [0.06, 0.34, 0.06], color: '$trim' },
+          {
+            kind: 'sign',
+            at: [0, 3.14, -0.14],
+            rot: [0, 180, 0],
+            size: [1.5, 0.26],
+            text: '$signText',
+            color: 0xfff1e0,
+            color2: 0x5c2b4a,
+          },
+          { kind: 'halo', at: [0, 2.7, 0], size: 1.9, color: 0xff7ac8, nightK: 0.78 },
+        ],
+      },
+      dreamwell_fest: {
+        extends: 'dreamwell',
+        slots: {
+          body: 0x6a2a86,
+          roof: 0x2c2340,
+          trim: 0x63e6be,
+          lantern: 0xc9a8ff,
+          lantern2: 0x63e6be,
+          banner: 0xf4eefc,
+          signText: 'FESTIVAL',
+        },
+        attach: [
+          {
+            kind: 'sign',
+            at: [0, 3.14, -0.14],
+            rot: [0, 180, 0],
+            size: [1.4, 0.26],
+            text: '$signText',
+            color: 0xf4eefc,
+            color2: 0x6a2a86,
+          },
+          { kind: 'halo', at: [0, 2.7, 0], size: 2.0, color: 0xc9a8ff, nightK: 0.8 },
+        ],
+      },
+    },
+    parts: [
+      // Grounded stone plinths & lacquer archway uprights
+      {
+        kind: 'box',
+        at: [0.82, 0.14, 0],
+        size: [0.28, 0.28, 0.4],
+        color: '$plinth',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.82, 1.72, 0],
+        size: [0.16, 2.94, 0.16],
+        color: '$body',
+        outline: 'box',
+        mirrorX: true,
+      },
+      // Lower & upper crossbeams + pitched upswept roof ridge
+      {
+        kind: 'box',
+        at: [0, 2.94, 0],
+        size: [1.94, 0.14, 0.18],
+        color: '$body',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0.48, 3.12, 0],
+        size: [0.08, 0.24, 0.12],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 3.28, 0],
+        size: [1.96, 0.14, 0.48],
+        color: '$roof',
+        outline: 'box',
+      },
+      {
+        kind: 'prism',
+        at: [0, 3.46, 0],
+        rot: [0, 90, 0],
+        size: [0.44, 0.24, 1.96],
+        color: '$roof',
+        outline: 'box',
+      },
+      // 3 Glowing suspended paper lanterns connected to lower lintel
+      { kind: 'box', at: [0.44, 2.84, 0], size: [0.12, 0.08, 0.12], color: '$roof', mirrorX: true },
+      {
+        kind: 'glow',
+        at: [0.44, 2.66, 0],
+        size: [0.2, 0.3, 0.2],
+        color: '$lantern',
+        mirrorX: true,
+      },
+      { kind: 'box', at: [0, 2.84, 0], size: [0.12, 0.08, 0.12], color: '$roof' },
+      { kind: 'glow', at: [0, 2.64, 0], size: [0.22, 0.32, 0.22], color: '$lantern2' },
+      // Hanging vertical side calligraphy banner flags anchored to uprights
+      {
+        kind: 'box',
+        at: [0.64, 2.32, 0],
+        size: [0.28, 0.05, 0.05],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.6, 1.76, 0],
+        size: [0.2, 1.08, 0.03],
+        color: '$banner',
+        mirrorX: true,
+      },
+    ],
+  },
+
+  // 5. Mallow Bay Guard Evac Command Tent & Sandbag Checkpoint ('tent' | 'cabin', 3x2)
+  {
+    id: 'guard_post_kit',
+    types: ['tent', 'cabin'],
+    faceOpen: true,
+    fitWidth: true,
+    slots: {
+      body: GUARD,
+      roof: 0x4c5733,
+      trim: 0x3b4228,
+      metal: STEEL,
+      desk: 0x4e525e,
+      accent: 0xf2c14e,
+      glow: 0x63e6be,
+      lamp: 0xffe9a6,
+      signText: 'EVAC COMMAND',
+    },
+    skins: {
+      command_tent: {
+        extends: 'guard',
+        slots: {
+          body: GUARD,
+          roof: 0x4c5733,
+          trim: 0x3b4228,
+          accent: 0xf2c14e,
+          glow: 0x63e6be,
+          lamp: 0xffe9a6,
+          signText: 'EVAC COMMAND',
+        },
+      },
+      med_tent: {
+        slots: {
+          body: 0xebe5d8,
+          roof: 0xd9d0be,
+          trim: 0x5f6b3f,
+          accent: 0xe8413c,
+          glow: 0x9bf6ff,
+          lamp: 0xfff1cc,
+          signText: 'FIELD TRIAGE',
+        },
+        attach: [
+          // Bold red medical cross on front roof gable
+          { kind: 'box', at: [0, 2.48, -1.62], size: [0.56, 0.16, 0.04], color: 0xe8413c },
+          { kind: 'box', at: [0, 2.48, -1.62], size: [0.16, 0.56, 0.04], color: 0xe8413c },
+        ],
+      },
+      checkpoint: {
+        extends: 'guard',
+        slots: {
+          body: GUARD,
+          roof: 0x454f2f,
+          trim: DK,
+          accent: 0xf2c14e,
+          glow: 0xffd43b,
+          lamp: 0xffe9a6,
+          signText: 'ROAD CLOSED',
+        },
+        attach: [
+          { ref: 'kit_sandbag_stack', at: [0, 0, -1.56] },
+          {
+            kind: 'box',
+            at: [0.56, 0.48, -1.58],
+            size: [0.07, 0.96, 0.07],
+            color: '$trim',
+            mirrorX: true,
+          },
+          {
+            kind: 'box',
+            at: [0, 0.9, -1.58],
+            size: [1.5, 0.24, 0.06],
+            color: 0xf2c14e,
+            outline: 'box',
+          },
+          { kind: 'blink', at: [0, 2.94, 0], size: 0.22, color: 0xffb703 },
+        ],
+      },
+      supply_depot: {
+        extends: 'guard',
+        slots: {
+          body: 0x56613a,
+          roof: 0x434d2d,
+          trim: 0x2f3620,
+          accent: 0xe8413c,
+          glow: 0xffe08a,
+          lamp: 0xffe9a6,
+          signText: 'GUARD SUPPLY',
+        },
+        attach: [
+          { ref: 'kit_crate_stack', at: [-1.72, 0, 0.52] },
+          {
+            kind: 'box',
+            at: [-1.1, 0.22, -0.35],
+            size: [0.24, 0.44, 0.34],
+            color: 0xe8413c,
+            outline: 'box',
+          },
+        ],
+      },
+    },
+    parts: [
+      // Grounded tent frame steel uprights
+      {
+        kind: 'box',
+        at: [2.56, 1.04, 1.54],
+        size: [0.1, 2.08, 0.1],
+        color: '$metal',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [2.56, 1.04, -1.54],
+        size: [0.1, 2.08, 0.1],
+        color: '$metal',
+        mirrorX: true,
+      },
+      // Canvas back wall, side walls, rolled front entrance flaps & lintel valance
+      {
+        kind: 'box',
+        at: [0, 1.03, 1.54],
+        size: [5.12, 2.06, 0.12],
+        color: '$body',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [2.56, 1.03, 0],
+        size: [0.12, 2.06, 3.08],
+        color: '$body',
+        tone: 0.94,
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.96, 1.03, -1.52],
+        size: [1.18, 2.06, 0.14],
+        color: '$body',
+        tone: 0.9,
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 1.96, -1.52],
+        size: [2.8, 0.22, 0.18],
+        color: '$trim',
+        outline: 'box',
+      },
+      // Pitched canvas ridge roof (y = 2.06..2.86, within PROP_TOP.tent + TOP_TOL)
+      {
+        kind: 'prism',
+        at: [0, 2.46, 0],
+        rot: [0, 90, 0],
+        size: [3.46, 0.8, 5.42],
+        color: '$roof',
+        outline: 'box',
+      },
+      // Flanking grounded sandbag parapets on front apron
+      { ref: 'kit_sandbag_stack', at: [1.74, 0, -1.58], mirrorX: true },
+      // Interior folding Guard command desk with glowing tactical radio/map display
+      {
+        id: 'cmd_desk',
+        kind: 'box',
+        at: [-0.25, 0.38, 0.42],
+        size: [2.04, 0.76, 0.78],
+        color: '$desk',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        onTopOf: 'cmd_desk',
+        at: [-0.55, 0, 0.52],
+        size: [0.64, 0.36, 0.26],
+        color: DK,
+        outline: 'box',
+      },
+      { kind: 'glow', at: [-0.55, 0.96, 0.38], size: [0.54, 0.26, 0.02], color: '$glow' },
+      { kind: 'glow', at: [0.35, 0.78, 0.42], size: [0.78, 0.03, 0.5], color: '$accent' },
+      // Stacked Guard supply crates inside right wing
+      { ref: 'kit_crate_stack', at: [1.66, 0, 0.56] },
+      // Overhead field worklamp bar, stencil sign & warm interior halo
+      { kind: 'glow', at: [0, 2.02, 0], size: [1.6, 0.06, 0.12], color: '$lamp' },
+      {
+        kind: 'sign',
+        at: [0, 1.98, -1.62],
+        rot: [0, 180, 0],
+        size: [2.2, 0.34],
+        text: '$signText',
+        color: '$accent',
+        color2: '$trim',
+      },
+      { kind: 'halo', at: [0, 1.75, -0.4], size: 2.2, color: '$lamp', nightK: 0.75 },
+    ],
+  },
+
+  // 5b. Folding Guard Field Cot ('bed', skin 'guard_cot' from Deep Review #1 Section A #4)
+  {
+    id: 'field_cot_kit',
+    types: ['bed'],
+    faceOpen: true,
+    fitWidth: true,
+    slots: {
+      frame: STEEL,
+      canvas: GUARD,
+      blanket: 0x454f2f,
+      pillow: 0xe6dfd0,
+      locker: 0x464e36,
+    },
+    skins: {
+      guard_cot: {
+        slots: {
+          frame: STEEL,
+          canvas: GUARD,
+          blanket: 0x424a2e,
+          pillow: 0xe6dfd0,
+          locker: 0x4d5935,
+        },
+      },
+      triage_cot: {
+        slots: {
+          frame: STEEL,
+          canvas: 0xf4f8fc,
+          blanket: 0xe8413c,
+          pillow: 0xffffff,
+          locker: 0x74c0fc,
+        },
+      },
+      sleeper_cot: {
+        extends: 'dreamwell',
+        slots: {
+          frame: 0x6a2a86,
+          canvas: 0xf4eefc,
+          blanket: 0xb9a6ee,
+          pillow: 0x63e6be,
+          locker: 0x4e2666,
+        },
+      },
+    },
+    parts: [
+      // Grounded aluminum folding cot legs
+      {
+        kind: 'box',
+        at: [0.76, 0.22, 0.38],
+        size: [0.06, 0.44, 0.06],
+        color: '$frame',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.76, 0.22, -0.38],
+        size: [0.06, 0.44, 0.06],
+        color: '$frame',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.76, 0.04, 0],
+        size: [0.05, 0.05, 0.8],
+        color: '$frame',
+        mirrorX: true,
+      },
+      { kind: 'box', at: [0, 0.22, 0.38], size: [0.06, 0.44, 0.06], color: '$frame' },
+      { kind: 'box', at: [0, 0.22, -0.38], size: [0.06, 0.44, 0.06], color: '$frame' },
+      // Stretched canvas frame & mattress
+      {
+        id: 'cot_bed',
+        kind: 'box',
+        at: [0, 0.46, 0],
+        size: [1.9, 0.1, 0.88],
+        color: '$canvas',
+        outline: 'box',
+      },
+      // Folded wool blanket & head pillow
+      {
+        kind: 'box',
+        onTopOf: 'cot_bed',
+        at: [0.46, 0, 0],
+        size: [0.84, 0.09, 0.82],
+        color: '$blanket',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        onTopOf: 'cot_bed',
+        at: [-0.66, 0, 0],
+        size: [0.38, 0.12, 0.6],
+        color: '$pillow',
+        outline: 'box',
+      },
+      // Grounded military footlocker tucked underneath
+      {
+        kind: 'box',
+        at: [0.32, 0.16, 0],
+        size: [0.58, 0.32, 0.44],
+        color: '$locker',
+        outline: 'box',
+      },
+    ],
+  },
+
+  // 6. Tall Mallow Bay Guard Tripod Halogen Floodlight Tower ('beacon' | 'gen')
+  {
+    id: 'floodlight_tower_kit',
+    types: ['beacon', 'gen'],
+    faceOpen: true,
+    tallDetail: true,
+    slots: {
+      body: GUARD,
+      trim: DK,
+      metal: STEEL,
+      glow: 0xfff2cc,
+      accent: 0xf2c14e,
+    },
+    skins: {
+      guard: {
+        extends: 'guard',
+        slots: { body: GUARD, trim: DK, metal: STEEL, glow: 0xfff2cc, accent: 0xf2c14e },
+      },
+      construction: {
+        extends: 'industrial',
+        slots: { body: 0xf2c14e, trim: DK, metal: STEEL, glow: 0xf4faff, accent: 0xff8c24 },
+        attach: [{ kind: 'blink', at: [0, 3.86, 0], size: 0.2, color: 0xffb703 }],
+      },
+      depot: {
+        slots: { body: 0x44485c, trim: IRON, metal: STEEL, glow: 0xffcc70, accent: 0x5ff2e0 },
+      },
+      dreamwell: {
+        extends: 'dreamwell',
+        slots: {
+          body: 0x6a2a86,
+          trim: 0x2c2340,
+          metal: 0xf4eefc,
+          glow: 0xc9a8ff,
+          accent: 0x63e6be,
+        },
+      },
+    },
+    parts: [
+      // Grounded portable generator chassis & skid feet
+      {
+        kind: 'box',
+        at: [0.34, 0.05, 0],
+        size: [0.1, 0.1, 0.68],
+        color: '$trim',
+        mirrorX: true,
+      },
+      {
+        id: 'gen_box',
+        kind: 'box',
+        at: [0, 0.36, 0],
+        size: [0.8, 0.54, 0.64],
+        color: '$body',
+        outline: 'box',
+      },
+      { kind: 'glow', at: [0, 0.42, -0.33], size: [0.24, 0.12, 0.02], color: '$accent' },
+      // Splayed tripod outrigger legs & footpads grounded on y = 0
+      {
+        kind: 'bar',
+        from: [0.34, 0.56, 0.26],
+        to: [0.64, 0.04, 0.56],
+        r: 0.045,
+        color: '$metal',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.64, 0.03, 0.56],
+        size: [0.16, 0.06, 0.16],
+        color: '$trim',
+        mirrorX: true,
+      },
+      { kind: 'bar', from: [0, 0.56, -0.28], to: [0, 0.04, -0.64], r: 0.045, color: '$metal' },
+      { kind: 'box', at: [0, 0.03, -0.64], size: [0.16, 0.06, 0.16], color: '$trim' },
+      // Telescoping steel mast & crossbar T-head
+      {
+        id: 'mast_low',
+        kind: 'cyl',
+        onTopOf: 'gen_box',
+        size: [0.065, 1.5],
+        color: '$metal',
+        outline: 'smooth',
+      },
+      {
+        id: 'mast_hi',
+        kind: 'cyl',
+        onTopOf: 'mast_low',
+        size: [0.045, 1.28],
+        color: '$metal',
+        outline: 'smooth',
+      },
+      {
+        id: 'tbar',
+        kind: 'box',
+        onTopOf: 'mast_hi',
+        size: [1.14, 0.09, 0.09],
+        color: '$trim',
+        outline: 'box',
+      },
+      // Dual angled halogen floodlight heads composed from kit_floodlight_head
+      {
+        ref: 'kit_floodlight_head',
+        at: [0.38, 3.48, 0],
+        slots: { housing: '$body', trim: '$metal', glow: '$glow' },
+        mirrorX: true,
+      },
+      { kind: 'halo', at: [0, 3.55, -0.38], size: 2.6, color: '$glow', nightK: 0.92 },
+    ],
+  },
+
+  // 7. Vintage Glass-and-Iron Cherry St Heritage Tram Shelter ('bench' | 'counter' | 'tent', tileStep 2.0)
+  {
+    id: 'tram_shelter_kit',
+    types: ['bench', 'counter', 'tent'],
+    faceOpen: true,
+    tallDetail: true,
+    tileStep: 2.0,
+    slots: {
+      iron: 0x243d3a,
+      accent: CHERRY,
+      roof: 0x355752,
+      glass: 0x3e5c78,
+      slat: 0x8f5b3a,
+      glow: 0xffe4a0,
+      mapGlow: 0x9bf6ff,
+      signText: 'CHERRY ST TRAM',
+    },
+    skins: {
+      cherry_heritage: {
+        slots: {
+          iron: 0x243d3a,
+          accent: CHERRY,
+          roof: 0x355752,
+          glass: 0x3e5c78,
+          slat: 0x8f5b3a,
+          glow: 0xffe4a0,
+          mapGlow: 0xffe9b8,
+          signText: 'CHERRY ST TRAM',
+        },
+        attach: [
+          {
+            kind: 'sign',
+            at: [0, 2.46, -0.78],
+            rot: [0, 180, 0],
+            size: [1.62, 0.24],
+            text: '$signText',
+            color: CREAM,
+            color2: CHERRY,
+          },
+          { kind: 'halo', at: [0, 2.15, -0.2], size: 1.9, color: '$glow', nightK: 0.78 },
+        ],
+      },
+      depot_steel: {
+        slots: {
+          iron: 0x36435e,
+          accent: 0x5ff2e0,
+          roof: 0x485878,
+          glass: 0x2c3c54,
+          slat: 0x6a7288,
+          glow: 0xe6f8ff,
+          mapGlow: 0x5ff2e0,
+          signText: 'MALLOW TRANSIT',
+        },
+        attach: [
+          {
+            kind: 'sign',
+            at: [0, 2.46, -0.78],
+            rot: [0, 180, 0],
+            size: [1.62, 0.24],
+            text: '$signText',
+            color: 0x2b2540,
+            color2: 0x5ff2e0,
+          },
+          { kind: 'halo', at: [0, 2.15, -0.2], size: 1.9, color: 0x5ff2e0, nightK: 0.75 },
+        ],
+      },
+      wharf_halt: {
+        slots: {
+          iron: 0x263854,
+          accent: 0xc9a04a,
+          roof: 0x354d6e,
+          glass: 0x395470,
+          slat: 0x6e4d38,
+          glow: 0xffd97d,
+          mapGlow: 0xffe4a0,
+          signText: 'WHARF HALT',
+        },
+        attach: [
+          {
+            kind: 'sign',
+            at: [0, 2.46, -0.78],
+            rot: [0, 180, 0],
+            size: [1.48, 0.24],
+            text: '$signText',
+            color: CREAM,
+            color2: 0x263854,
+          },
+          { kind: 'halo', at: [0, 2.15, -0.2], size: 1.9, color: 0xffd97d, nightK: 0.78 },
+        ],
+      },
+    },
+    parts: [
+      // Grounded cast-iron rear curb & corner columns
+      {
+        kind: 'box',
+        at: [0, 0.14, 0.6],
+        size: [1.96, 0.28, 0.16],
+        color: '$iron',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0.91, 1.24, 0.6],
+        size: [0.1, 2.48, 0.1],
+        color: '$iron',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.91, 1.24, -0.58],
+        size: [0.09, 2.48, 0.09],
+        color: '$iron',
+        outline: 'box',
+        mirrorX: true,
+      },
+      // Lower painted iron wainscot + glazed vintage rear wall with iron mullions
+      { kind: 'box', at: [0, 0.56, 0.6], size: [1.8, 0.56, 0.08], color: '$accent' },
+      { kind: 'box', at: [0, 1.6, 0.6], size: [1.74, 1.48, 0.05], color: '$glass' },
+      { kind: 'box', at: [0, 1.6, 0.59], size: [0.06, 1.48, 0.08], color: '$iron' },
+      { kind: 'box', at: [0, 2.02, 0.59], size: [1.78, 0.06, 0.08], color: '$iron' },
+      // Glowing backlit transit route map cabinet inside back panel
+      { kind: 'box', at: [-0.42, 1.48, 0.55], size: [0.68, 0.72, 0.06], color: '$iron' },
+      { kind: 'glow', at: [-0.42, 1.48, 0.51], size: [0.58, 0.62, 0.02], color: '$mapGlow' },
+      // Built-in grounded waiting bench inside shelter
+      {
+        kind: 'box',
+        at: [0.68, 0.22, 0.2],
+        size: [0.08, 0.44, 0.34],
+        color: '$iron',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0.68, 0.44, 0.41],
+        size: [0.06, 0.88, 0.06],
+        color: '$iron',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 0.46, 0.2],
+        size: [1.66, 0.06, 0.44],
+        color: '$slat',
+        outline: 'box',
+      },
+      { kind: 'box', at: [0, 0.78, 0.42], size: [1.66, 0.24, 0.05], color: '$slat' },
+      // Overhanging vintage canopy roof, pitched clerestory & under-eave ceiling light
+      {
+        kind: 'box',
+        at: [0, 2.52, 0],
+        size: [1.96, 0.12, 1.52],
+        color: '$iron',
+        outline: 'box',
+      },
+      { kind: 'box', at: [0, 2.46, -0.75], size: [1.96, 0.14, 0.04], color: '$accent' },
+      {
+        kind: 'prism',
+        at: [0, 2.66, 0],
+        rot: [0, 90, 0],
+        size: [1.04, 0.18, 1.96],
+        color: '$roof',
+        outline: 'box',
+      },
+      { kind: 'glow', at: [0, 2.44, 0], size: [1.4, 0.04, 0.12], color: '$glow' },
+    ],
+  },
+
+  // 8. Overhead Steel Tram Catenary Pole & Cross-Arm ('beacon' | 'pillar')
+  {
+    id: 'catenary_pole_kit',
+    types: ['beacon', 'pillar'],
+    tallDetail: true,
+    slots: {
+      plinth: 0x3b384f,
+      pole: 0x263b38,
+      accent: 0xc9a04a,
+      insulator: 0x9bf6ff,
+      glow: 0xffe4a0,
+    },
+    skins: {
+      cherry_iron: {
+        slots: {
+          plinth: 0x3b384f,
+          pole: 0x263b38,
+          accent: 0xc9a04a,
+          insulator: CREAM,
+          glow: 0xffe4a0,
+        },
+      },
+      galvanized: {
+        slots: {
+          plinth: 0x5c5970,
+          pole: 0x82889c,
+          accent: 0x4b5066,
+          insulator: 0x9bf6ff,
+          glow: 0xffcc70,
+        },
+      },
+      double_arm: {
+        slots: {
+          plinth: 0x3b384f,
+          pole: 0x263b38,
+          accent: 0xc9a04a,
+          insulator: CREAM,
+          glow: 0xffe4a0,
+        },
+        attach: [
+          // Matching opposite cantilever arm for median tram tracks
+          {
+            kind: 'box',
+            at: [-0.66, 4.78, 0],
+            size: [0.64, 0.1, 0.1],
+            color: '$pole',
+            outline: 'box',
+          },
+          { kind: 'bar', from: [-0.36, 4.18, 0], to: [-0.88, 4.78, 0], r: 0.04, color: '$pole' },
+          { kind: 'box', at: [-0.86, 4.66, 0], size: [0.1, 0.16, 0.1], color: '$insulator' },
+        ],
+      },
+    },
+    parts: [
+      // Grounded bolted concrete/iron pedestal
+      {
+        id: 'foot',
+        kind: 'box',
+        at: [-0.36, 0.28, 0],
+        size: [0.54, 0.56, 0.54],
+        color: '$plinth',
+        outline: 'box',
+      },
+      // Tall heritage steel mast
+      {
+        id: 'mast',
+        kind: 'box',
+        onTopOf: 'foot',
+        at: [-0.36, 0, 0],
+        size: [0.18, 4.76, 0.18],
+        color: '$pole',
+        outline: 'box',
+      },
+      { kind: 'box', at: [-0.36, 0.72, 0], size: [0.28, 0.12, 0.28], color: '$accent' },
+      { kind: 'box', at: [-0.36, 5.38, 0], size: [0.22, 0.14, 0.22], color: '$accent' },
+      // Overhead cantilevered catenary cross-arm, diagonal brace & tension stay
+      {
+        kind: 'box',
+        at: [0.26, 4.78, 0],
+        size: [1.3, 0.1, 0.1],
+        color: '$pole',
+        outline: 'box',
+      },
+      { kind: 'bar', from: [-0.36, 4.1, 0], to: [0.64, 4.78, 0], r: 0.045, color: '$pole' },
+      { kind: 'bar', from: [-0.36, 5.26, 0], to: [0.84, 4.82, 0], r: 0.03, color: '$accent' },
+      // Ceramic wire insulators
+      { kind: 'box', at: [0.34, 4.66, 0], size: [0.1, 0.16, 0.1], color: '$insulator' },
+      { kind: 'box', at: [0.84, 4.66, 0], size: [0.1, 0.16, 0.1], color: '$insulator' },
+      // Hanging vintage tram-avenue lamp globe
+      { kind: 'box', at: [0.06, 4.02, 0], size: [0.74, 0.07, 0.07], color: '$accent' },
+      { kind: 'box', at: [0.38, 3.92, 0], size: [0.24, 0.08, 0.24], color: '$pole' },
+      { kind: 'glow', at: [0.38, 3.74, 0], size: [0.2, 0.28, 0.2], color: '$glow' },
+      { kind: 'halo', at: [0.38, 3.72, 0], size: 2.0, color: '$glow', nightK: 0.78 },
+    ],
+  },
+
+  // 9. Rail Signal Mast / Gantry with Red/Amber Aspect Lights ('beacon' | 'pillar')
+  {
+    id: 'signal_gantry_kit',
+    types: ['beacon', 'pillar'],
+    faceOpen: true,
+    tallDetail: true,
+    slots: {
+      base: 0x4b4a5e,
+      pole: 0x2d3042,
+      trim: CREAM,
+      red: 0xff4d5e,
+      amber: 0xffb703,
+      green: 0x63e6be,
+      signText: 'MALLOW JCT',
+    },
+    skins: {
+      junction_stop: {
+        slots: {
+          base: 0x4b4a5e,
+          pole: 0x2d3042,
+          trim: CREAM,
+          red: 0xff4d5e,
+          amber: 0xffb703,
+          signText: 'MALLOW JCT',
+        },
+        attach: [
+          { kind: 'glow', at: [0.64, 4.82, -0.15], size: [0.2, 0.2, 0.04], color: '$red' },
+          { kind: 'glow', at: [0.64, 4.46, -0.15], size: [0.18, 0.18, 0.04], color: '$amber' },
+          { kind: 'blink', at: [0.64, 4.82, -0.2], size: 0.24, color: '$red' },
+          { kind: 'halo', at: [0.64, 4.7, -0.35], size: 2.0, color: '$red', nightK: 0.85 },
+        ],
+      },
+      wharf_caution: {
+        slots: {
+          base: 0x45536b,
+          pole: 0x334054,
+          trim: 0xf2c14e,
+          amber: 0xffd43b,
+          green: 0x63e6be,
+          signText: 'WHARF HALT',
+        },
+        attach: [
+          { kind: 'glow', at: [0.64, 4.82, -0.15], size: [0.2, 0.2, 0.04], color: '$amber' },
+          { kind: 'glow', at: [0.64, 4.46, -0.15], size: [0.18, 0.18, 0.04], color: '$green' },
+          { kind: 'blink', at: [0.64, 4.82, -0.2], size: 0.22, color: '$amber' },
+          { kind: 'halo', at: [0.64, 4.7, -0.35], size: 2.0, color: '$amber', nightK: 0.82 },
+        ],
+      },
+      semaphore: {
+        slots: {
+          base: 0x524c5c,
+          pole: 0x2d3042,
+          trim: CREAM,
+          red: 0xe8413c,
+          amber: 0xffd43b,
+          signText: 'SIGNAL 04',
+        },
+        attach: [
+          // Vintage angled red-and-white striped semaphore blade
+          {
+            kind: 'box',
+            at: [0.22, 5.05, 0],
+            rot: [0, 0, -24],
+            size: [1.18, 0.22, 0.06],
+            color: '$red',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.48, 4.94, -0.035],
+            rot: [0, 0, -24],
+            size: [0.2, 0.22, 0.02],
+            color: CREAM,
+          },
+          { kind: 'glow', at: [0.64, 4.82, -0.15], size: [0.18, 0.18, 0.04], color: '$red' },
+          { kind: 'glow', at: [0.64, 4.46, -0.15], size: [0.18, 0.18, 0.04], color: '$amber' },
+          { kind: 'halo', at: [0.64, 4.8, -0.35], size: 1.8, color: '$red', nightK: 0.78 },
+        ],
+      },
+    },
+    parts: [
+      // Grounded railway relay cabinet plinth
+      {
+        id: 'relay',
+        kind: 'box',
+        at: [-0.3, 0.44, 0],
+        size: [0.76, 0.88, 0.64],
+        color: '$base',
+        outline: 'box',
+      },
+      { kind: 'box', at: [-0.3, 0.44, -0.33], size: [0.56, 0.68, 0.03], color: '$pole' },
+      // Tall steel signal mast
+      {
+        id: 'mast',
+        kind: 'box',
+        onTopOf: 'relay',
+        at: [-0.3, 0, 0],
+        size: [0.22, 4.24, 0.22],
+        color: '$pole',
+        outline: 'box',
+      },
+      // Vertical steel access ladder rungs on mast flank
+      { kind: 'box', at: [-0.52, 2.35, 0.12], size: [0.04, 3.0, 0.04], color: STEEL },
+      { kind: 'box', at: [-0.52, 2.35, -0.12], size: [0.04, 3.0, 0.04], color: STEEL },
+      { kind: 'box', at: [-0.52, 1.25, 0], size: [0.04, 0.04, 0.26], color: STEEL },
+      { kind: 'box', at: [-0.52, 1.85, 0], size: [0.04, 0.04, 0.26], color: STEEL },
+      { kind: 'box', at: [-0.52, 2.45, 0], size: [0.04, 0.04, 0.26], color: STEEL },
+      { kind: 'box', at: [-0.52, 3.05, 0], size: [0.04, 0.04, 0.26], color: STEEL },
+      // Maintenance platform grating & handrails
+      {
+        kind: 'box',
+        at: [-0.14, 3.65, 0],
+        size: [0.92, 0.08, 0.68],
+        color: '$base',
+        outline: 'box',
+      },
+      { kind: 'box', at: [0.28, 4.02, 0.3], size: [0.05, 0.72, 0.05], color: STEEL },
+      { kind: 'box', at: [0.28, 4.02, -0.3], size: [0.05, 0.72, 0.05], color: STEEL },
+      { kind: 'box', at: [-0.14, 4.35, 0.3], size: [0.92, 0.05, 0.05], color: STEEL },
+      { kind: 'box', at: [-0.14, 4.35, -0.3], size: [0.92, 0.05, 0.05], color: STEEL },
+      // Cantilevered signal gantry arm & diagonal steel strut
+      {
+        kind: 'box',
+        at: [0.26, 4.58, 0],
+        size: [1.26, 0.16, 0.18],
+        color: '$pole',
+        outline: 'box',
+      },
+      { kind: 'bar', from: [-0.28, 3.74, 0], to: [0.64, 4.56, 0], r: 0.05, color: '$pole' },
+      // Signal head backing shield with crisp white border & visors
+      {
+        kind: 'box',
+        at: [0.64, 4.64, 0],
+        size: [0.54, 1.06, 0.24],
+        color: IRON,
+        outline: 'box',
+      },
+      { kind: 'box', at: [0.64, 4.64, -0.125], size: [0.46, 0.98, 0.02], color: '$trim' },
+      { kind: 'box', at: [0.64, 4.64, -0.132], size: [0.38, 0.9, 0.02], color: IRON },
+      { kind: 'box', at: [0.64, 4.96, -0.22], size: [0.3, 0.05, 0.18], color: IRON },
+      { kind: 'box', at: [0.64, 4.6, -0.22], size: [0.3, 0.05, 0.18], color: IRON },
+      // Gantry plate sign
+      {
+        kind: 'sign',
+        at: [-0.3, 0.72, -0.35],
+        rot: [0, 180, 0],
+        size: [0.62, 0.18],
+        text: '$signText',
+        color: '$trim',
+        color2: IRON,
+      },
+    ],
+  },
+
+  // 10. Glowing Storefront Marquee & Projecting Neon Blade Sign ('beacon' | 'pillar')
+  {
+    id: 'neon_marquee_kit',
+    types: ['beacon', 'pillar'],
+    faceOpen: true,
+    tallDetail: true,
+    slots: {
+      pole: IRON,
+      body: 0xc8324b,
+      neon: 0xff7ac8,
+      neon2: 0xffd43b,
+      textCol: CREAM,
+      signText: "TONY'S PIZZA",
+    },
+    skins: {
+      pizza: {
+        slots: {
+          pole: IRON,
+          body: 0xa8243a,
+          neon: 0xff7ac8,
+          neon2: 0xffd43b,
+          textCol: CREAM,
+          signText: "TONY'S PIZZA",
+        },
+        attach: [
+          // Glowing triangular pizza-slice icon on crown
+          {
+            kind: 'prism',
+            at: [0.16, 3.24, 0],
+            rot: [0, 0, -14],
+            size: [0.62, 0.56, 0.14],
+            color: 0xffd43b,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.22, 3.01, 0],
+            rot: [0, 0, -14],
+            size: [0.66, 0.1, 0.16],
+            color: 0xc88246,
+          },
+          { kind: 'glow', at: [0.14, 3.22, -0.08], size: [0.14, 0.14, 0.02], color: 0xe8413c },
+          { kind: 'glow', at: [0.28, 3.12, -0.08], size: [0.12, 0.12, 0.02], color: 0xe8413c },
+        ],
+      },
+      diner: {
+        slots: {
+          pole: 0x3b485e,
+          body: 0x266369,
+          neon: 0x5ff2e0,
+          neon2: 0xffd43b,
+          textCol: 0xfff1e0,
+          signText: 'KETTLE DINER',
+        },
+        attach: [
+          // Retro steaming coffee-mug & pie crown emblem
+          {
+            kind: 'cyl',
+            at: [0.14, 3.16, 0],
+            size: [0.22, 0.36],
+            color: CREAM,
+            outline: 'smooth',
+          },
+          { kind: 'box', at: [0.38, 3.16, 0], size: [0.12, 0.22, 0.06], color: CREAM },
+          { kind: 'glow', at: [0.14, 3.44, 0], size: [0.26, 0.14, 0.06], color: 0xffd43b },
+        ],
+      },
+      snoozle: {
+        extends: 'dreamwell',
+        slots: {
+          pole: 0x3b2354,
+          body: 0x5d2878,
+          neon: 0xc9a8ff,
+          neon2: 0x63e6be,
+          textCol: 0xf4eefc,
+          signText: 'SNOOZLE',
+        },
+        attach: [
+          // Fluffy sleepy cloud-sheep crown emblem
+          {
+            kind: 'box',
+            at: [0.14, 3.18, 0],
+            size: [0.58, 0.34, 0.22],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [-0.08, 3.36, 0],
+            size: [0.28, 0.18, 0.2],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.24, 3.38, 0],
+            size: [0.32, 0.2, 0.2],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0.14, 3.22, -0.12], size: [0.42, 0.12, 0.02], color: 0x63e6be },
+        ],
+      },
+      laundry: {
+        slots: {
+          pole: 0x2c3c5c,
+          body: 0x2b4e8a,
+          neon: 0x4fd4f0,
+          neon2: 0xff7ac8,
+          textCol: CREAM,
+          signText: 'SUDS 24H',
+        },
+        attach: [
+          // Glowing soap-bubble rings on crown
+          {
+            kind: 'ring',
+            at: [0.02, 3.22, 0],
+            rot: [90, 0, 0],
+            size: [0.14, 0.24],
+            color: 0x4fd4f0,
+            outline: 'smooth',
+          },
+          {
+            kind: 'ring',
+            at: [0.36, 3.3, 0],
+            rot: [90, 0, 0],
+            size: [0.1, 0.18],
+            color: 0xff7ac8,
+            outline: 'smooth',
+          },
+          { kind: 'glow', at: [0.02, 3.22, -0.02], size: [0.16, 0.16, 0.03], color: 0x9bf6ff },
+        ],
+      },
+      parking: {
+        slots: {
+          pole: 0x26304d,
+          body: 0x263254,
+          neon: 0xffd43b,
+          neon2: 0x5ff2e0,
+          textCol: 0xffd43b,
+          signText: 'PELL PARKING',
+        },
+        attach: [
+          // Illuminated parking crown beacon & glowing 'P' sign badge
+          {
+            kind: 'box',
+            at: [0.14, 3.26, 0],
+            size: [0.56, 0.56, 0.2],
+            color: 0x2b4e8a,
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0.14, 3.26, -0.11], size: [0.42, 0.42, 0.02], color: 0x5ff2e0 },
+          {
+            kind: 'sign',
+            at: [0.14, 3.26, -0.125],
+            rot: [0, 180, 0],
+            size: [0.36, 0.36],
+            text: 'P',
+            color: 0x263254,
+            color2: 0x5ff2e0,
+          },
+        ],
+      },
+    },
+    parts: [
+      // Grounded cast-iron sidewalk pylon base & fluted post
+      {
+        id: 'base',
+        kind: 'box',
+        at: [-0.52, 0.24, 0],
+        size: [0.52, 0.48, 0.52],
+        color: '$pole',
+        outline: 'box',
+      },
+      {
+        id: 'post',
+        kind: 'box',
+        onTopOf: 'base',
+        at: [-0.52, 0, 0],
+        size: [0.18, 2.74, 0.18],
+        color: '$pole',
+        outline: 'box',
+      },
+      // Upper & lower steel cantilever mounting arms
+      { kind: 'box', at: [0.06, 2.94, 0], size: [1.32, 0.1, 0.14], color: '$pole' },
+      { kind: 'box', at: [0.06, 2.1, 0], size: [1.32, 0.1, 0.14], color: '$pole' },
+      // Projecting double-sided neon marquee cabinet
+      {
+        kind: 'box',
+        at: [0.14, 2.52, 0],
+        size: [1.36, 0.84, 0.24],
+        color: '$body',
+        outline: 'box',
+      },
+      // Proud neon top/bottom border tubes on both faces
+      { kind: 'glow', at: [0.14, 2.9, -0.135], size: [1.32, 0.06, 0.03], color: '$neon' },
+      { kind: 'glow', at: [0.14, 2.14, -0.135], size: [1.32, 0.06, 0.03], color: '$neon2' },
+      { kind: 'glow', at: [0.14, 2.9, 0.135], size: [1.32, 0.06, 0.03], color: '$neon' },
+      { kind: 'glow', at: [0.14, 2.14, 0.135], size: [1.32, 0.06, 0.03], color: '$neon2' },
+      // Double-sided high-contrast readable marquee sign plates
+      {
+        kind: 'sign',
+        at: [0.14, 2.52, -0.135],
+        rot: [0, 180, 0],
+        size: [1.26, 0.52],
+        text: '$signText',
+        color: '$textCol',
+        color2: '$body',
+      },
+      {
+        kind: 'sign',
+        at: [0.14, 2.52, 0.135],
+        size: [1.26, 0.52],
+        text: '$signText',
+        color: '$textCol',
+        color2: '$body',
+      },
+      { kind: 'halo', at: [0.14, 2.6, 0], size: 2.2, color: '$neon', nightK: 0.86 },
+    ],
+  },
+
+  // 11. Illuminated Steel-Truss Rooftop Snoozle Billboard & Transit Depot Crown ('billboard', fitWidth)
+  {
+    id: 'rooftop_billboard_kit',
+    types: ['billboard'],
+    faceOpen: true,
+    tallDetail: true,
+    fitWidth: true,
+    slots: {
+      steel: 0x3b3d54,
+      board: 0x3e1e63,
+      neon: 0xff7ac8,
+      neon2: 0x63e6be,
+      textCol: 0xf4eefc,
+      lamp: 0xfff0c4,
+      signText: 'SLEEP TIGHT, MALLOW BAY!',
+    },
+    skins: {
+      snoozle: {
+        extends: 'dreamwell',
+        slots: {
+          steel: 0x3b3d54,
+          board: 0x3e1e63,
+          neon: 0xff7ac8,
+          neon2: 0xc9a8ff,
+          textCol: 0xf4eefc,
+          lamp: 0xfff0c4,
+          signText: 'SLEEP TIGHT, MALLOW BAY!',
+        },
+        attach: [
+          // Sculpted fluffy Snoozle sheep rooftop crest silhouette on crown (unobstructed sign below!)
+          {
+            kind: 'box',
+            at: [-3.4, 5.18, -0.34],
+            size: [1.56, 0.72, 0.22],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [-3.85, 5.62, -0.34],
+            size: [0.68, 0.36, 0.2],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [-3.1, 5.66, -0.34],
+            size: [0.74, 0.42, 0.2],
+            color: 0xf4eefc,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [-2.6, 5.38, -0.34],
+            size: [0.34, 0.36, 0.22],
+            color: 0x3e1e63,
+            outline: 'box',
+          },
+          { kind: 'glow', at: [-3.4, 5.22, -0.46], size: [1.1, 0.22, 0.02], color: 0xc9a8ff },
+        ],
+      },
+      depot_crown: {
+        slots: {
+          steel: 0x2b3048,
+          board: 0x1e2545,
+          neon: 0xffd43b,
+          neon2: 0x5ff2e0,
+          textCol: 0xffd43b,
+          lamp: 0xffe49e,
+          signText: 'TRANSIT DEPOT',
+        },
+        attach: [
+          // Monumental stepped Art-Deco rooftop spire crest + twin aviation beacons!
+          {
+            kind: 'box',
+            at: [0, 5.12, -0.34],
+            size: [3.6, 0.5, 0.22],
+            color: 0x2b3048,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0, 5.56, -0.34],
+            size: [1.8, 0.42, 0.2],
+            color: 0xffd43b,
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0, 5.56, -0.46], size: [1.4, 0.22, 0.03], color: 0x5ff2e0 },
+          { kind: 'box', at: [0, 6.08, -0.34], size: [0.24, 0.66, 0.24], color: 0xffd43b },
+          { kind: 'blink', at: [4.95, 5.04, -0.34], size: 0.28, color: 0xff4d5e, mirrorX: true },
+          { kind: 'halo', at: [0, 5.6, -0.5], size: 3.4, color: 0xffd43b, nightK: 0.92 },
+        ],
+      },
+      sweet_dreams: {
+        slots: {
+          steel: 0x3b355c,
+          board: 0x2a2459,
+          neon: 0xc9a8ff,
+          neon2: 0x63e6be,
+          textCol: 0xfff1c9,
+          lamp: 0xffe9b8,
+          signText: 'SWEET DREAMS NIGHT',
+        },
+      },
+      tonys_roof: {
+        slots: {
+          steel: 0x382b3a,
+          board: 0x8c1e34,
+          neon: 0xffd43b,
+          neon2: 0xff7ac8,
+          textCol: CREAM,
+          lamp: 0xffe08a,
+          signText: "TONY'S PIZZA",
+        },
+      },
+    },
+    parts: [
+      // Grounded heavy steel A-frame footplates & vertical truss legs
+      {
+        kind: 'box',
+        at: [4.6, 0.06, -0.22],
+        size: [0.46, 0.12, 0.46],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.6, 0.06, -0.22],
+        size: [0.46, 0.12, 0.46],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [4.6, 2.38, -0.22],
+        size: [0.22, 4.64, 0.22],
+        color: '$steel',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.6, 2.38, -0.22],
+        size: [0.22, 4.64, 0.22],
+        color: '$steel',
+        outline: 'box',
+        mirrorX: true,
+      },
+      // Grounded rear A-frame diagonal steel braces & footpads
+      {
+        kind: 'box',
+        at: [4.6, 0.06, 0.72],
+        size: [0.38, 0.12, 0.38],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.6, 0.06, 0.72],
+        size: [0.38, 0.12, 0.38],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'bar',
+        from: [4.6, 4.2, -0.2],
+        to: [4.6, 0.08, 0.72],
+        r: 0.07,
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'bar',
+        from: [1.6, 4.2, -0.2],
+        to: [1.6, 0.08, 0.72],
+        r: 0.07,
+        color: '$steel',
+        mirrorX: true,
+      },
+      // Horizontal rear truss tie-beams
+      { kind: 'box', at: [0, 1.5, 0.4], size: [9.4, 0.12, 0.12], color: '$steel' },
+      { kind: 'box', at: [0, 3.1, 0.08], size: [9.4, 0.12, 0.12], color: '$steel' },
+      // Front maintenance catwalk grating & safety railing
+      {
+        kind: 'box',
+        at: [0, 1.88, -0.56],
+        size: [10.4, 0.09, 0.48],
+        color: '$steel',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [4.6, 2.18, -0.78],
+        size: [0.06, 0.6, 0.06],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [1.6, 2.18, -0.78],
+        size: [0.06, 0.6, 0.06],
+        color: '$steel',
+        mirrorX: true,
+      },
+      { kind: 'box', at: [0, 2.46, -0.78], size: [10.4, 0.06, 0.06], color: '$steel' },
+      // Monumental illuminated billboard panel + perimeter neon tubes
+      {
+        kind: 'box',
+        at: [0, 3.46, -0.34],
+        size: [10.6, 2.84, 0.18],
+        color: '$board',
+        outline: 'box',
+      },
+      { kind: 'glow', at: [0, 4.82, -0.45], size: [10.5, 0.12, 0.04], color: '$neon' },
+      { kind: 'glow', at: [0, 2.1, -0.45], size: [10.5, 0.12, 0.04], color: '$neon2' },
+      {
+        kind: 'glow',
+        at: [5.24, 3.46, -0.45],
+        size: [0.12, 2.8, 0.04],
+        color: '$neon',
+        mirrorX: true,
+      },
+      // Giant high-contrast skyline readable sign
+      {
+        kind: 'sign',
+        at: [0, 3.48, -0.45],
+        rot: [0, 180, 0],
+        size: [9.4, 1.72],
+        text: '$signText',
+        color: '$textCol',
+        color2: '$board',
+      },
+      // Overhead gooseneck floodlight bars & skyline halos
+      {
+        kind: 'box',
+        at: [3.2, 4.94, -0.58],
+        size: [0.46, 0.1, 0.44],
+        color: '$steel',
+        mirrorX: true,
+      },
+      {
+        kind: 'glow',
+        at: [3.2, 4.86, -0.72],
+        size: [0.38, 0.06, 0.14],
+        color: '$lamp',
+        mirrorX: true,
+      },
+      { kind: 'box', at: [0, 4.94, -0.58], size: [0.46, 0.1, 0.44], color: '$steel' },
+      { kind: 'glow', at: [0, 4.86, -0.72], size: [0.38, 0.06, 0.14], color: '$lamp' },
+      {
+        kind: 'halo',
+        at: [3.4, 3.8, -0.9],
+        size: 3.4,
+        color: '$neon',
+        nightK: 0.88,
+        mirrorX: true,
+      },
+      { kind: 'halo', at: [0, 3.8, -0.9], size: 3.8, color: '$lamp', nightK: 0.9 },
+    ],
+  },
+
+  // 12. Rooftop Skyline Silhouettes: Water Tower, Glowing Skylight, Brick Chimney ('pillar' | 'beacon' | 'gen')
+  {
+    id: 'rooftop_skyline_kit',
+    types: ['pillar', 'beacon', 'gen'],
+    faceOpen: true,
+    tallDetail: true,
+    slots: {
+      curb: 0x4e4b61,
+      steel: 0x3b3d52,
+      wood: 0x8f5b3a,
+      roof: 0x2e2a42,
+      brick: 0x994a3f,
+      glass: 0xffe4a0,
+      trim: GOLD,
+    },
+    skins: {
+      water_tower: {
+        slots: { curb: 0x4e4b61, steel: 0x36394d, wood: 0x8f5b3a, roof: 0x2b2740, trim: IRON },
+        attach: [
+          // 4 Splayed steel truss stilts rising from grounded roof curb
+          {
+            kind: 'bar',
+            from: [0.68, 0.14, 0.68],
+            to: [0.5, 1.9, 0.5],
+            r: 0.06,
+            color: '$steel',
+            mirrorX: true,
+          },
+          {
+            kind: 'bar',
+            from: [0.68, 0.14, -0.68],
+            to: [0.5, 1.9, -0.5],
+            r: 0.06,
+            color: '$steel',
+            mirrorX: true,
+          },
+          // Horizontal cross-ties
+          { kind: 'box', at: [0, 1.0, 0.58], size: [1.22, 0.06, 0.06], color: '$steel' },
+          { kind: 'box', at: [0, 1.0, -0.58], size: [1.22, 0.06, 0.06], color: '$steel' },
+          {
+            kind: 'box',
+            at: [0.58, 1.0, 0],
+            size: [0.06, 0.06, 1.22],
+            color: '$steel',
+            mirrorX: true,
+          },
+          // Timber support deck
+          {
+            kind: 'box',
+            at: [0, 1.94, 0],
+            size: [1.46, 0.12, 1.46],
+            color: '$wood',
+            tone: 0.85,
+            outline: 'box',
+          },
+          // Wooden slatted cedar barrel tank + 3 iron tension hoops
+          {
+            kind: 'cyl',
+            at: [0, 2.76, 0],
+            size: [0.62, 1.54],
+            color: '$wood',
+            outline: 'smooth',
+          },
+          { kind: 'cyl', at: [0, 2.28, 0], size: [0.645, 0.05], color: '$trim' },
+          { kind: 'cyl', at: [0, 2.76, 0], size: [0.645, 0.05], color: '$trim' },
+          { kind: 'cyl', at: [0, 3.24, 0], size: [0.645, 0.05], color: '$trim' },
+          // Conical dark shingle roof cap & brass finial rod
+          {
+            kind: 'cone',
+            at: [0, 3.88, 0],
+            size: [0.74, 0.72],
+            color: '$roof',
+            outline: 'smooth',
+          },
+          { kind: 'box', at: [0, 4.34, 0], size: [0.06, 0.28, 0.06], color: STEEL },
+          // Side steel access ladder
+          { kind: 'box', at: [0.68, 1.9, 0.08], size: [0.04, 3.4, 0.04], color: STEEL },
+          { kind: 'box', at: [0.68, 1.9, -0.08], size: [0.04, 3.4, 0.04], color: STEEL },
+        ],
+      },
+      skylight: {
+        slots: { curb: 0x454259, steel: IRON, glass: 0xffe4a0, trim: 0x63e6be },
+        attach: [
+          // Pitched industrial rooftop glass skylight atrium with warm night interior glow
+          {
+            kind: 'prism',
+            at: [0, 0.56, 0],
+            size: [1.56, 0.82, 1.56],
+            color: '$steel',
+            outline: 'box',
+          },
+          {
+            kind: 'glow',
+            at: [0.41, 0.58, 0],
+            rot: [0, 0, -46],
+            size: [1.02, 0.04, 1.38],
+            color: '$glass',
+            mirrorX: true,
+          },
+          // Steel glazing ridge beam & transverse mullions
+          {
+            kind: 'box',
+            at: [0, 0.99, 0],
+            size: [0.1, 0.08, 1.64],
+            color: '$steel',
+            outline: 'box',
+          },
+          { kind: 'box', at: [0, 0.56, 0.44], size: [1.62, 0.06, 0.06], color: '$steel' },
+          { kind: 'box', at: [0, 0.56, -0.44], size: [1.62, 0.06, 0.06], color: '$steel' },
+          { kind: 'halo', at: [0, 1.15, 0], size: 2.2, color: '$glass', nightK: 0.78 },
+        ],
+      },
+      chimney: {
+        slots: { curb: 0x4e4b61, brick: 0x994a3f, roof: 0x5c3732, steel: IRON },
+        attach: [
+          // Classic weathered red-brick chimney stack (ZERO garage hazard stripes!)
+          {
+            kind: 'box',
+            at: [0, 1.92, 0],
+            size: [0.94, 3.56, 0.94],
+            color: '$brick',
+            outline: 'box',
+          },
+          // Subtle brick masonry course accents & cleanout iron door near base
+          { kind: 'box', at: [0, 0.62, -0.48], size: [0.38, 0.44, 0.04], color: '$steel' },
+          {
+            kind: 'box',
+            at: [0, 3.68, 0],
+            size: [1.1, 0.16, 1.1],
+            color: '$brick',
+            tone: 0.86,
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0, 3.84, 0],
+            size: [1.18, 0.14, 1.18],
+            color: '$curb',
+            outline: 'box',
+          },
+          // Twin terracotta chimney pots on crown
+          {
+            kind: 'cyl',
+            at: [0.24, 4.12, 0],
+            size: [0.14, 0.42],
+            color: 0xc2654a,
+            outline: 'smooth',
+            mirrorX: true,
+          },
+        ],
+      },
+      vent_dome: {
+        slots: { curb: 0x4e4b61, steel: STEEL, roof: 0x5f6478 },
+        attach: [
+          {
+            kind: 'box',
+            at: [0, 0.48, 0],
+            size: [1.12, 0.82, 1.12],
+            color: '$steel',
+            outline: 'box',
+          },
+          { kind: 'box', at: [0, 0.48, -0.57], size: [0.84, 0.46, 0.04], color: IRON },
+          { kind: 'cyl', at: [0, 1.06, 0], size: [0.36, 0.36], color: '$roof', outline: 'smooth' },
+          {
+            kind: 'dome',
+            at: [0, 1.22, 0],
+            size: [0.42, 0.24, 0.42],
+            color: '$steel',
+            outline: 'smooth',
+          },
+        ],
+      },
+    },
+    parts: [
+      // Grounded rooftop waterproof flashing & concrete curb frame (sits flush on y = 0)
+      {
+        kind: 'box',
+        at: [0, 0.04, 0],
+        size: [1.72, 0.08, 1.72],
+        color: '$curb',
+        tone: 0.82,
+      },
+      {
+        kind: 'box',
+        at: [0.81, 0.08, 0],
+        size: [0.14, 0.16, 1.76],
+        color: '$curb',
+        outline: 'box',
+        mirrorX: true,
+      },
+      {
+        kind: 'box',
+        at: [0, 0.08, 0.81],
+        size: [1.5, 0.16, 0.14],
+        color: '$curb',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [0, 0.08, -0.81],
+        size: [1.5, 0.16, 0.14],
+        color: '$curb',
+        outline: 'box',
+      },
+    ],
+  },
+
+  // 13. Harbor & Canal Waterfront Fixtures: Bollard, Life-Ring Post, Vintage Iron Canal Lamp ('beacon' | 'barrel' | 'pillar')
+  {
+    id: 'waterfront_kit',
+    types: ['beacon', 'barrel', 'pillar'],
+    faceOpen: true,
+    tallDetail: true,
+    slots: {
+      plinth: 0x626078,
+      iron: IRON,
+      rope: 0xc8a46b,
+      buoy: 0xff6b35,
+      brass: GOLD,
+      glow: 0xffe08a,
+    },
+    skins: {
+      bollard: {
+        slots: { plinth: 0x626078, iron: 0x262436, rope: 0xc8a46b },
+        attach: [
+          // Heavy cast-iron T-horn harbor mooring bollard with coiled hemp rope
+          {
+            kind: 'cyl',
+            at: [0, 0.48, 0],
+            size: [0.18, 0.62],
+            color: '$iron',
+            outline: 'smooth',
+          },
+          {
+            kind: 'cyl',
+            at: [0, 0.36, 0],
+            size: [0.225, 0.24],
+            color: '$rope',
+            outline: 'smooth',
+          },
+          {
+            kind: 'box',
+            at: [0, 0.72, 0],
+            size: [0.64, 0.13, 0.14],
+            color: '$iron',
+            outline: 'box',
+          },
+          {
+            kind: 'dome',
+            at: [0, 0.78, 0],
+            size: [0.22, 0.12, 0.22],
+            color: '$iron',
+            outline: 'smooth',
+          },
+        ],
+      },
+      lifering_post: {
+        slots: { plinth: 0x626078, iron: 0x3b354a, buoy: 0xff6b35, brass: CREAM },
+        attach: [
+          // Harbor quay safety post with mounted orange-and-white lifebuoy ring & top red blink
+          {
+            kind: 'box',
+            at: [0, 1.06, 0],
+            size: [0.16, 1.82, 0.16],
+            color: '$iron',
+            outline: 'box',
+          },
+          { kind: 'box', at: [0, 1.72, -0.1], size: [0.06, 0.06, 0.14], color: STEEL },
+          {
+            kind: 'ring',
+            at: [0, 1.38, -0.14],
+            rot: [90, 0, 0],
+            size: [0.2, 0.34],
+            color: '$buoy',
+            outline: 'smooth',
+          },
+          { kind: 'box', at: [0, 1.66, -0.14], size: [0.1, 0.12, 0.08], color: '$brass' },
+          { kind: 'box', at: [0, 1.1, -0.14], size: [0.1, 0.12, 0.08], color: '$brass' },
+          {
+            kind: 'box',
+            at: [0.28, 1.38, -0.14],
+            size: [0.12, 0.1, 0.08],
+            color: '$brass',
+            mirrorX: true,
+          },
+          { kind: 'blink', at: [0, 2.04, 0], size: 0.16, color: 0xff4d5e },
+        ],
+      },
+      canal_lamp: {
+        slots: { plinth: 0x5c5970, iron: 0x222638, brass: GOLD, glow: 0xffe08a },
+        attach: [
+          // Vintage cast-iron canal lamp post with warm glowing hexagonal lantern & pagoda cap
+          {
+            kind: 'cyl',
+            at: [0, 0.56, 0],
+            size: [0.15, 0.78],
+            color: '$iron',
+            outline: 'smooth',
+          },
+          {
+            kind: 'cyl',
+            at: [0, 1.98, 0],
+            size: [0.085, 2.1],
+            color: '$iron',
+            outline: 'smooth',
+          },
+          { kind: 'box', at: [0, 2.98, 0], size: [0.36, 0.08, 0.36], color: '$brass' },
+          { kind: 'glow', at: [0, 3.24, 0], size: [0.3, 0.44, 0.3], color: '$glow' },
+          {
+            kind: 'box',
+            at: [0.16, 3.24, 0.16],
+            size: [0.04, 0.46, 0.04],
+            color: '$iron',
+            mirrorX: true,
+          },
+          {
+            kind: 'box',
+            at: [0.16, 3.24, -0.16],
+            size: [0.04, 0.46, 0.04],
+            color: '$iron',
+            mirrorX: true,
+          },
+          {
+            kind: 'cone',
+            at: [0, 3.64, 0],
+            size: [0.28, 0.34],
+            color: '$iron',
+            outline: 'smooth',
+          },
+          { kind: 'halo', at: [0, 3.28, 0], size: 2.2, color: '$glow', nightK: 0.85 },
+        ],
+      },
+      canal_lamp_double: {
+        slots: { plinth: 0x5c5970, iron: 0x222638, brass: GOLD, glow: 0xffe4a0 },
+        attach: [
+          // Grand twin-arm Bayfront Promenade vintage cast-iron lamp post
+          {
+            kind: 'cyl',
+            at: [0, 0.56, 0],
+            size: [0.16, 0.78],
+            color: '$iron',
+            outline: 'smooth',
+          },
+          {
+            kind: 'cyl',
+            at: [0, 2.02, 0],
+            size: [0.09, 2.18],
+            color: '$iron',
+            outline: 'smooth',
+          },
+          {
+            kind: 'box',
+            at: [0, 3.12, 0],
+            size: [1.18, 0.09, 0.09],
+            color: '$iron',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [0.54, 3.22, 0],
+            size: [0.26, 0.07, 0.26],
+            color: '$brass',
+            mirrorX: true,
+          },
+          {
+            kind: 'glow',
+            at: [0.54, 3.44, 0],
+            size: [0.24, 0.38, 0.24],
+            color: '$glow',
+            mirrorX: true,
+          },
+          {
+            kind: 'cone',
+            at: [0.54, 3.76, 0],
+            size: [0.22, 0.28],
+            color: '$iron',
+            outline: 'smooth',
+            mirrorX: true,
+          },
+          {
+            kind: 'halo',
+            at: [0.54, 3.46, 0],
+            size: 1.9,
+            color: '$glow',
+            nightK: 0.82,
+            mirrorX: true,
+          },
+        ],
+      },
+    },
+    parts: [
+      // Grounded dressed-granite quay plinth & bolted cast-iron mounting flange
+      {
+        id: 'plinth',
+        kind: 'box',
+        at: [0, 0.07, 0],
+        size: [0.64, 0.14, 0.64],
+        color: '$plinth',
+        outline: 'box',
+      },
+      {
+        id: 'flange',
+        kind: 'box',
+        onTopOf: 'plinth',
+        size: [0.44, 0.06, 0.44],
+        color: '$iron',
+      },
+    ],
+  },
+
+  // 14. Grounded Parking Ticket Kiosk + Striped Boom Barrier Arm ('cabin' | 'tent' | 'pillar', 2x1+)
+  // Replaces the broken cream security_kiosk box in Pell Forecourt & encloses Gerald's Guard Booth!
+  {
+    id: 'ticket_booth_kit',
+    types: ['cabin', 'tent', 'pillar'],
+    faceOpen: true,
+    fitWidth: true,
+    slots: {
+      plinth: 0x4b4a5e,
+      body: 0x354a78,
+      trim: CREAM,
+      roof: 0x262c45,
+      accent: 0xe8413c,
+      stripeA: 0xe8413c,
+      stripeB: CREAM,
+      neon: 0x5ff2e0,
+      glow: 0xffe4a0,
+      textCol: CREAM,
+      signText: 'PELL PARKING',
+    },
+    skins: {
+      parking_boom: {
+        slots: {
+          plinth: 0x4b4a5e,
+          body: 0x354a78,
+          trim: CREAM,
+          roof: 0x262c45,
+          accent: 0xe8413c,
+          stripeA: 0xe8413c,
+          stripeB: CREAM,
+          neon: 0x5ff2e0,
+          glow: 0xffe4a0,
+          textCol: CREAM,
+          signText: 'PELL PARKING',
+        },
+        attach: [
+          // Striped boom barrier arm extending across lane on right
+          {
+            kind: 'box',
+            at: [0.76, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeA',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.04, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeB',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.32, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeA',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.6, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeB',
+            outline: 'box',
+          },
+          { kind: 'glow', at: [1.78, 0.94, 0], size: [0.1, 0.1, 0.08], color: 0xff4d5e },
+          { kind: 'blink', at: [0.46, 1.12, 0], size: 0.18, color: 0xff4d5e },
+        ],
+      },
+      guard_booth: {
+        extends: 'guard',
+        slots: {
+          plinth: 0x454552,
+          body: GUARD,
+          trim: 0x2d3326,
+          roof: 0x2c3029,
+          accent: 0xf2c14e,
+          stripeA: 0xf2c14e,
+          stripeB: IRON,
+          neon: 0xf2c14e,
+          glow: 0xffe08a,
+          textCol: 0xffd43b,
+          signText: 'DEPOT GATE',
+        },
+        attach: [
+          {
+            kind: 'box',
+            at: [0.76, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeA',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.04, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeB',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.32, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeA',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.6, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeB',
+            outline: 'box',
+          },
+          { kind: 'glow', at: [1.78, 0.94, 0], size: [0.1, 0.1, 0.08], color: 0xffd43b },
+          { kind: 'blink', at: [0.46, 1.12, 0], size: 0.2, color: 0xffb703 },
+        ],
+      },
+      ferry_ticket: {
+        slots: {
+          plinth: 0x4b5266,
+          body: 0x263854,
+          trim: 0xc9a04a,
+          roof: 0x1e2c42,
+          accent: 0xc9a04a,
+          neon: 0xffe4a0,
+          glow: 0xffe4a0,
+          textCol: CREAM,
+          signText: 'FERRY TICKETS',
+        },
+        attach: [
+          // Brass pedestrian turnstile rail & ticket validator instead of vehicle boom
+          { kind: 'box', at: [1.14, 0.9, 0], size: [1.06, 0.07, 0.07], color: '$accent' },
+          {
+            kind: 'box',
+            at: [1.62, 0.52, 0],
+            size: [0.12, 0.88, 0.12],
+            color: '$body',
+            outline: 'box',
+          },
+          { kind: 'glow', at: [0.46, 0.96, -0.23], size: [0.26, 0.18, 0.02], color: 0x5ff2e0 },
+        ],
+      },
+      dreamwell_gate: {
+        extends: 'dreamwell',
+        slots: {
+          plinth: 0x4a3e63,
+          body: 0x6a2a86,
+          trim: 0xf4eefc,
+          roof: 0x2c2340,
+          accent: 0xd6457f,
+          stripeA: 0xd6457f,
+          stripeB: 0xf4eefc,
+          neon: 0x63e6be,
+          glow: 0xffe9d6,
+          textCol: 0xf4eefc,
+          signText: 'PELL PLAZA',
+        },
+        attach: [
+          {
+            kind: 'box',
+            at: [0.76, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeA',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.04, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeB',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.32, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeA',
+            outline: 'box',
+          },
+          {
+            kind: 'box',
+            at: [1.6, 0.94, 0],
+            size: [0.28, 0.1, 0.07],
+            color: '$stripeB',
+            outline: 'box',
+          },
+          { kind: 'glow', at: [1.78, 0.94, 0], size: [0.1, 0.1, 0.08], color: 0x63e6be },
+          { kind: 'blink', at: [0.46, 1.12, 0], size: 0.18, color: 0xff7ac8 },
+        ],
+      },
+    },
+    parts: [
+      // Grounded concrete traffic island connecting booth & gate pedestal
+      {
+        kind: 'box',
+        at: [0, 0.06, 0],
+        size: [3.68, 0.12, 1.24],
+        color: '$plinth',
+        outline: 'box',
+      },
+      // Left grounded attendant kiosk base & lower paneled walls
+      {
+        kind: 'box',
+        at: [-0.9, 0.1, 0],
+        size: [1.86, 0.16, 1.62],
+        color: '$plinth',
+        outline: 'box',
+      },
+      {
+        kind: 'box',
+        at: [-0.9, 0.64, 0],
+        size: [1.78, 0.92, 1.52],
+        color: '$body',
+        outline: 'box',
+      },
+      { kind: 'box', at: [-0.9, 0.88, -0.77], size: [1.8, 0.1, 0.03], color: '$accent' },
+      // Projecting front ticket pass counter sill
+      {
+        kind: 'box',
+        at: [-0.9, 1.09, -0.82],
+        size: [1.18, 0.08, 0.22],
+        color: '$trim',
+        outline: 'box',
+      },
+      // Corner mullions & warm wrap-around illuminated attendant window cabin
+      { kind: 'box', at: [-1.74, 1.68, -0.7], size: [0.12, 1.16, 0.12], color: '$roof' },
+      { kind: 'box', at: [-0.06, 1.68, -0.7], size: [0.12, 1.16, 0.12], color: '$roof' },
+      { kind: 'box', at: [-1.74, 1.68, 0.7], size: [0.12, 1.16, 0.12], color: '$roof' },
+      { kind: 'box', at: [-0.06, 1.68, 0.7], size: [0.12, 1.16, 0.12], color: '$roof' },
+      { kind: 'box', at: [-0.9, 1.68, 0], size: [1.62, 1.1, 1.38], color: IRON },
+      { kind: 'glow', at: [-0.9, 1.66, -0.71], size: [1.46, 0.96, 0.04], color: '$glow' },
+      { kind: 'glow', at: [-0.9, 1.66, 0.71], size: [1.46, 0.96, 0.04], color: '$glow' },
+      { kind: 'glow', at: [-1.73, 1.66, 0], size: [0.04, 0.96, 1.24], color: '$glow' },
+      { kind: 'glow', at: [-0.07, 1.66, 0], size: [0.04, 0.96, 1.24], color: '$glow' },
+      // Overhanging rain canopy roof + neon fascia strip + crowned rooftop header lightbox
+      {
+        kind: 'box',
+        at: [-0.9, 2.34, -0.02],
+        size: [2.1, 0.16, 1.82],
+        color: '$roof',
+        outline: 'box',
+      },
+      { kind: 'glow', at: [-0.9, 2.34, -0.94], size: [2.04, 0.06, 0.03], color: '$neon' },
+      {
+        kind: 'box',
+        at: [-0.9, 2.6, -0.72],
+        size: [1.74, 0.36, 0.18],
+        color: '$roof',
+        outline: 'box',
+      },
+      {
+        kind: 'sign',
+        at: [-0.9, 2.6, -0.82],
+        rot: [0, 180, 0],
+        size: [1.66, 0.3],
+        text: '$signText',
+        color: '$textCol',
+        color2: '$body',
+      },
+      // Grounded right-side barrier motor pedestal
+      {
+        kind: 'box',
+        at: [0.46, 0.58, 0],
+        size: [0.44, 0.94, 0.44],
+        color: '$accent',
+        outline: 'box',
+      },
+      { kind: 'box', at: [0.46, 1.06, 0], size: [0.48, 0.06, 0.48], color: '$roof' },
+      { kind: 'halo', at: [-0.9, 1.8, -0.95], size: 2.0, color: '$glow', nightK: 0.78 },
+    ],
+  },
+];

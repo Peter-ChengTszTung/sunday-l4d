@@ -1061,7 +1061,13 @@ export type DressingKitId =
   | 'hospital'
   | 'industrial'
   | 'cabin'
-  | 'boardwalk';
+  | 'boardwalk'
+  | 'night_market'
+  | 'waterfront'
+  | 'civic_festival'
+  | 'cozy_diner'
+  | 'grand_library'
+  | 'rail_yard';
 
 export interface AreaOverride extends Rect {
   lv: number;
