@@ -156,6 +156,8 @@ export function build() {
   ) => {
     const h = opts.height ?? 8.4;
     const col = opts.color ?? 0x3d3577;
+    // Match underlying grid wallH to the rendered PolyBuilding roof height so PVS never over-occludes above low poly buildings!
+    b.walls(Math.floor(x0), Math.floor(z0), Math.ceil(x1) - 1, Math.ceil(z1) - 1, WALL.BUILDING, h);
     if (opts.round) {
       b.polyBuilding(
         buildRoundCornerPoly(x0, z0, x1, z1, opts.round, {
@@ -312,8 +314,7 @@ export function build() {
       text: 'SWEET DREAMS NIGHT',
       color: 0xff7ac8,
       accent: 0x1a1433,
-      face: 'e',
-      doubleSided: true,
+      faces: ['n', 'e'],
     },
     tag: 'ch1_west_ave_tower',
   });
@@ -354,7 +355,7 @@ export function build() {
     height: 10.5,
     color: 0x824c68,
     lit: 0.4,
-    round: { nw: true, sw: true, r: 2.8 },
+    round: { sw: true, r: 2.8 },
     awningColor: 0xff7ac8,
     shopfront: { color: 0xffe6b8, awningColor: 0xff7ac8 },
     balconies: true,
@@ -363,7 +364,6 @@ export function build() {
       color: 0xff7ac8,
       accent: 0x1a1433,
       face: 'w',
-      doubleSided: true,
     },
     tag: 'ch1_marshmallow_circle_hero',
   });
@@ -376,10 +376,13 @@ export function build() {
   b.walls(142, 0, 175, 5, WALL.BUILDING, 8.4);
   b.walls(176, 0, 205, 5, WALL.BUILDING, 11.4);
   b.walls(206, 0, 221, 5, WALL.BUILDING, 6.4);
-  b.facadeStyle(36, 0, 77, 5, { color: 0x6a3c62, roof: 0x3b213a, roofKind: 'gable', storeys: 3 });
+  b.facadeStyle(36, 0, 55, 5, { color: 0x6a3c62, roof: 0x3b213a, roofKind: 'gable', storeys: 2 });
+  b.facadeStyle(56, 0, 63, 5, { color: 0x7c485e, roof: 0x422436, roofKind: 'gable', storeys: 3 });
+  b.facadeStyle(64, 0, 77, 5, { color: 0x5c426e, roof: 0x342442, roofKind: 'gable', storeys: 3 });
   b.facadeStyle(78, 0, 105, 5, { color: 0x3d6680, roof: 0x243e52, storeys: 2 });
   b.facadeStyle(106, 0, 127, 5, { color: 0x7a4854, roof: 0x452630, roofKind: 'gable', storeys: 3 });
-  b.facadeStyle(142, 0, 175, 5, { color: 0x5c488a, roof: 0x342a52, roofKind: 'gable', storeys: 2 });
+  b.facadeStyle(142, 0, 159, 5, { color: 0x5c488a, roof: 0x342a52, roofKind: 'gable', storeys: 2 });
+  b.facadeStyle(160, 0, 175, 5, { color: 0x4a5286, roof: 0x2c3052, roofKind: 'gable', storeys: 2 });
   b.facadeStyle(176, 0, 221, 5, { color: 0x355c78, roof: 0x223b50, storeys: 3 });
 
   // ==================================================================
@@ -934,6 +937,15 @@ export function build() {
   // Festive Dreamwell banner arches, floodlights & bold west-facing SWEET DREAMS NIGHT billboard (37 m from Garage Pier!)
   b.prop('beacon', 108, 145, 2, 1, { rot: N, look: 'lantern_arch_kit', skin: 'dreamwell_fest' });
   b.prop('beacon', 121, 145, 2, 1, { rot: N, look: 'lantern_arch_kit', skin: 'dreamwell_fest' });
+  // Grounded west-facing Dreamwell callout on City Hall west lawn edge (28 m from Garage Pier, high-contrast pink/cream on navy!)
+  b.prop('beacon', 97, 148);
+  lightbox(97.57, 148.5, WEST, 'SPONSORED BY DREAMWELL', {
+    w: 5.4,
+    h: 1.0,
+    y: 3.0,
+    color: 0xffc2eb,
+    color2: 0x1a1433,
+  });
   b.prop('billboard', 99, 149, 1, 3, {
     rot: WEST,
     look: 'rooftop_billboard_kit',
@@ -1455,6 +1467,7 @@ export function build() {
     b.trail(x, z, N);
   b.carve(112, 38, 117, 47, F.SIDEWALK); // quiet dark northward dead-end hill vista
   // Tier 2 Concentric Round Corner Tower crowning the NE bend of Clocktower Corner (strictly clear of Dual-Grid Bell St!)
+  b.carve(119, 47, 119, 47, F.SIDEWALK);
   b.fill(120, 36, 127, 47);
   b.walls(120, 36, 127, 47, WALL.BUILDING, 9.2);
   polyBackdrop(120, 36, 128, 48, {
@@ -2054,8 +2067,9 @@ export function build() {
   polyBackdrop(192, 25, 204, 35, {
     height: 9.2,
     color: 0x356480,
+    roofKind: 'mansard',
+    roofColor: 0x1e384a,
     lit: 0.36,
-    round: { ne: true, se: true, r: 2.6 },
     awningColor: 0x5ff2e0,
     shopfront: { color: 0xffe4b0, awningColor: 0x5ff2e0 },
     balconies: true,
@@ -2259,7 +2273,7 @@ export function build() {
   });
   b.carve(214, 73, 219, 73, F.TILES);
   // Proud exterior harbor marquee strictly in front of z=73 doorway lintel (zero lintel clipping!)
-  lightbox(216.5, 72.82, N, 'NIGHT FERRY TERMINAL', { w: 6.2, h: 1.0, y: 3.55, color: 0x5ff2e0 });
+  lightbox(216.5, 72.75, N, 'NIGHT FERRY TERMINAL', { w: 6.2, h: 1.0, y: 3.55, color: 0x5ff2e0 });
   b.carve(199, 86, 201, 86, F.CONCRETE);
   const freightStairs = b.door(199, 86, 201, 86, 'shutter', 'FREIGHT STAIRS');
   b.prop('counter', 201, 75, 1, 6, { color: 0x2f5f78 });
