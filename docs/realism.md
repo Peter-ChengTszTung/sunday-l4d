@@ -87,7 +87,7 @@ npm run review:collect -- performance
 npm run review:book -- --zip
 ```
 
-Each group is sequential and can rerun named cases, for example `npm run review:collect -- performance sharp1080 real1080`. The command list lives in `scripts/review/plan.ts`. Logs and return codes land in `docs/reviews/realism/runs`. The camera group keeps an existing `before` series. To refresh the independent baseline, run `npm run review:collect -- maps before` before collecting the other views. The verification suite reruns the room, scenario, subsystem, formatting and import checks. Run `npm run review:book -- --preview --check` to inspect an interim gallery after collecting the required images and films.
+Each group is sequential and can rerun named cases, for example `npm run review:collect -- performance sharp1080 real1080`. The command list lives in `scripts/review/plan.ts`. Logs and return codes land in `docs/reviews/realism/runs`. The `maps` group runs `npm run review:levels` against the original Git object and keeps an existing `before` series. To refresh the independent baseline, run `npm run review:collect -- maps before` before collecting the other views. The verification suite reruns the room, scenario, subsystem, formatting and import checks. Run `npm run review:book -- --preview --check` to inspect an interim gallery after collecting the required images and films.
 
 The packaged review opens directly from `docs/reviews/realism/index.html` or from `index.html` inside the extracted `docs/reviews/Project-Realism.zip`. Keep the folders together. The ZIP contains a curated set of review media, metadata, reports and notes. The playable source and generators remain in Git. A source-only ZIP can run the game and regenerate its assets. Checkpoint comparisons require the original Git object and therefore a Git checkout. Raw scratch views and development experiments stay out of the ZIP.
 
@@ -102,6 +102,10 @@ The packaged review opens directly from `docs/reviews/realism/index.html` or fro
 ## Scope of the measurements
 
 The main runs used a single Apple M3 Pro desktop setup with 18 GB of unified memory. Chromium 151 used WebGL2 through ANGLE Metal. The display ran at about 60 Hz. The camera sweeps come from the development viewers. The multiplayer, video, compatibility and performance tests use the production client. The rooms run on the local server. This distinction matters for loading times and frame comparisons.
+
+Firefox 162 and the macOS WebKit view also ran both production clients. Each walked more than a metre, encountered an infected, received a shot event and kept audio running. Each engine linked 23 programs and started zero workers on Sharp, then linked 46 programs and started two workers on Realistic. The report links their raw WebGL images. These short launch checks use a fresh Firefox profile with a browser input action on Play, and a separate nonpersistent WKWebView with a scripted click. They cover different engines on the same Mac. The on-screen FPS counter in these startup images has yet to complete its first averaging period.
+
+Firefox warns about the engine’s use of `WEBGL_debug_renderer_info`, possible nearest filtering of shadow comparisons and lazy texture initialisation. The browser driver explicitly discards its scratch WebGL capability probe before measuring the game. That produces a separate context-loss message in stderr. The final checks verified that the game retained its own context, and the harness terminated each temporary browser after collecting its data.
 
 ### Classic fidelity
 
@@ -158,6 +162,8 @@ To check retention during movement, a driver enters Coast Road, briefly spawns t
 Both clients acquired two additional infected looks over the five trips. The growth above belongs to still-referenced mesh and instance buffers. Their total depends on which enemies the server introduces. These samples exclude native driver overhead, JS heap and browser caches. The review shows the five images and inventories for each client.
 
 ### Multiplayer checks
+
+The original and current chapter builders produced identical simulation data. The comparison checked all eight campaign levels and the Testing Room, totalling 1,414,368 cells over all storeys, 4,061 props and 180 steps. It compares the constructed chapter definitions, the adjacency graph and collision arrays, and each chapter’s next index. It also checks byte equality of the original level methods, geometry utilities, constants, boss and quest definitions, specials and wayfinding source. Runtime interactions require separate tests.
 
 In the full-room run a Fast player hosted. Eight independent browser profiles joined one private room, including English and Traditional Chinese clients. Every client saw seven remote survivors. All eight agreed on the result of the revive at 30 health. Each client reported one game WebGL context, one audio context and one live socket. With an 896 × 504 viewport and device pixel ratio of 1.5, the internal resolutions matched the following table.
 

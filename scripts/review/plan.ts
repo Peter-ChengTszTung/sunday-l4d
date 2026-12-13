@@ -50,6 +50,7 @@ export function commands(task: string, only: string[] = []) {
       add('realistic', 'check:cull');
       break;
     case 'maps':
+      add('levels', 'review:levels');
       if (only.includes('before') || !existsSync(join(root, 'before/shots.json')))
         page('before', '--reference', '--repeat');
       page('classic-final', '--classic', '--compare=before', '--repeat');

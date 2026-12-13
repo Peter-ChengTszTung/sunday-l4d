@@ -19,6 +19,7 @@ import { takes, spreads, subjects, descriptions, panels, interfaceShots } from '
 import { root, asset, ref, files, raw, shot, verifyFile, type Shot, type Recording } from './files';
 import { listeningRoom } from './listen';
 import { report } from './report';
+import { opening } from './opening';
 import { live, sideBySide } from './live';
 import type { Card } from './reader';
 
@@ -292,6 +293,7 @@ for (const [dir, set] of [
     });
   }
 }
+const startScreens = preview ? '' : opening(cards);
 const movies = new Map<string, Recording>();
 for (const take of takes) {
   const dir = take.key;
@@ -402,7 +404,7 @@ if (!preview) {
     asset(file);
   }
 }
-const rendered = report(movies, proof, preview);
+const rendered = report(movies, proof, preview, startScreens);
 const source = (id: string) => readFileSync(join('scripts/review', id), 'utf8');
 const reader = stripTypeScriptTypes(source('reader.ts'));
 const page = source('index.html')

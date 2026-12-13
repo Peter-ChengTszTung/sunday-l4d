@@ -18,6 +18,10 @@ config.websiteDataStore = .nonPersistent()
 let view = WKWebView(frame: rect, configuration: config)
 window.contentView = view
 window.center()
-window.orderFront(nil)
+// An accessory app can be behind another full-window app at creation.
+// WebKit suspends requestAnimationFrame for the occluded page. Raise
+// just the disposable view without activating the app or taking focus.
+window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+window.orderFrontRegardless()
 view.load(URLRequest(url: url))
 app.run()

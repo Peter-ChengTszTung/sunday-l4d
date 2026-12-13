@@ -40,7 +40,12 @@ type Bench = {
   final: { vram: { tex: number; vb: number; ib: number }; heap: number };
 };
 const count = (n: number) => n.toLocaleString('en-US');
-export function report(movies: Map<string, Recording>, proof: string, preview: boolean) {
+export function report(
+  movies: Map<string, Recording>,
+  proof: string,
+  preview: boolean,
+  startScreens: string,
+) {
   const scope = raw<{ total: Match; chapters: Record<string, Match> }>(proof);
   const m = scope.total;
   const paint = preview ? undefined : raw<{ total: Match }>('paint-sharp/comparison.json').total;
@@ -163,7 +168,8 @@ export function report(movies: Map<string, Recording>, proof: string, preview: b
    <p>Menu measures navigation to lobby readiness. Enter measures Play to the first gameplay frame. Traffic is the sum of same-origin Resource Timing transfer sizes at startup on loopback. The end-of-run JS heap fluctuates with garbage collection. Textures and vertex plus index buffers are PlayCanvas allocation estimates. These values do not represent the full process footprint.</p>
    <h3>Running to the tolls and back</h3>
    ${table(columns, travel)}
-   <p>This separate test includes sustained movement, a zoom transition, a half-turn and retracing the route. It exercises scenery visibility and resource reuse.</p>`;
+   <p>This separate test includes sustained movement, a zoom transition, a half-turn and retracing the route. It exercises scenery visibility and resource reuse.</p>
+   ${startScreens}`;
   }
   const mixes: TableRow[] = [];
   for (const { key, title } of takes) {
@@ -247,6 +253,16 @@ function validation() {
     rows.push([id, stats.length, count(sum(1)), count(sum(2)), sum(3)]);
   }
   html += `<p>These visibility tests cast rays towards surfaces that the baked tables excluded. The measurements cover all eight maps and sample a finite set of positions.</p>${table(['Presentation', 'Maps', 'Eyes', 'Rays', 'Visible misses'], rows)}`;
+  const levels = read('runs/maps/levels.txt');
+  const maps = [
+    ...levels.matchAll(
+      /^(\w+) identical (\d+) cells (\d+) props (\d+) steps (\d+) doors next (\d+)$/gm,
+    ),
+  ];
+  assert.equal(maps.length, 9);
+  const totalOf = (index: number) => count(maps.reduce((sum, r) => sum + Number(r[index]), 0));
+  html += `<h3>Simulation data against c2d169c</h3>
+  <p>The test builds the original and current levels independently. Each instance matched its original definition, navigation graph, collision columns, doors, ramps and chapter transition. The eight maps and Testing Room together contain ${totalOf(2)} grid cells, ${totalOf(3)} props, ${totalOf(4)} objective steps and ${totalOf(5)} doors. This compares initial map data. The live room tests below exercise changing state. ${href('Map comparison', 'runs/maps/levels.txt')}</p>`;
   const { run, finish, steps } = passageData();
   html += `<h3>Last Stop from spawn to exit</h3>
   <p>Sharp and Realistic completed all ${steps.length} objectives together in ${Math.floor(run.seconds / 60)} min ${run.seconds % 60} s, through three checkpoints, four fuses and three timed holds. The run moves from the laundromat through the Midnight Snacker encounter into chapter two using ordinary movement and interaction controls. Both clients received the same ordered sequence of ${count(run.events.length)} tracked events including ${count(run.shots)} shots and ${count(run.kills)} defeats.</p>
@@ -328,6 +344,49 @@ function validation() {
   html += `<h3>Campaigns and browsers</h3><p>The four-client campaign drivers advance to late steps in each chapter, then walk, wait for the last player, verify results and follow the room into the next map. The first chapter and selected objectives have additional coverage. These runs do not constitute uninterrupted full-length playthroughs.</p>
   <ul>${records.map(([dir, label, name]) => '<li>' + href(esc(label), dir + '/' + name + '.json') + '</li>').join('')}</ul>
   `;
+  const desktop: TableRow[] = [];
+  for (const [dir, engine] of [
+    ['firefox-final', 'Firefox'],
+    ['webkit-final', 'WebKit'],
+  ]) {
+    const rows = raw<
+      {
+        mode: string;
+        screen: number[];
+        audio: string;
+        linked: number;
+        movement: number;
+        shots: number;
+        workers: string[];
+        snaps: number;
+        worlds: number;
+      }[]
+    >(dir + '/browser.json');
+    assert.deepEqual(
+      rows.map((r) => r.mode),
+      ['classic', 'realistic'],
+    );
+    for (const r of rows) {
+      const classic = r.mode === 'classic';
+      assert(
+        r.audio === 'running' && r.worlds === 1 && r.shots > 0 && r.movement > 1 && r.linked > 0,
+      );
+      if (classic) assert.equal(r.workers.length, 0);
+      desktop.push([
+        engine,
+        href(classic ? 'Sharp' : 'Realistic', dir + '/' + r.mode + '.png'),
+        r.screen.join(' × '),
+        r.linked,
+        r.workers.length,
+        r.snaps,
+        r.movement.toFixed(2),
+        r.shots,
+        r.audio,
+      ]);
+    }
+  }
+  html += `<h3>Desktop engine checks</h3><p>Each client joined a private room, walked, encountered a walker and received its shot event. The PNGs show the WebGL canvas before firing. HTML overlays are absent. The counter in the corner is still warming up. These are compatibility checks. Use the separate performance section for frame times.</p>
+   ${table(['Engine', 'Canvas', 'Size', 'GL programs', 'Workers', 'Snapshots', 'Walk m', 'Shots', 'Audio'], desktop)}`;
   const trips: TableRow[] = [];
   for (const [dir, name] of [
     ['coast-sharp', 'Sharp'],

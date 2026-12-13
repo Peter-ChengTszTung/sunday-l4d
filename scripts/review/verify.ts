@@ -1,5 +1,5 @@
 // Probe the file:// artifact exactly as it opens after extraction.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -44,6 +44,31 @@ export async function verifyBook(path: string) {
       ),
       true,
     );
+    // A direct link on a page we never visit must still work after
+    // extraction. Inspect both the rendered report and the full card list.
+    const targets = await page.eval<{ missing: string[]; media: string[] }>(`(()=>{
+      const links = new Set([...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')));
+      for(const c of cards){
+        for(const item of [...c.images,...c.evidence,...(c.video?.sources??[]),...(c.audio??[])])
+          links.add(item.path);
+        for(const m of c.video?.moments??[])links.add(m.link);
+      }
+      const missing=[], media=[];
+      for(const target of links){
+        if(target.startsWith('#')){
+          const key=target.slice(1);
+          if(!byKey.has(key)&&!document.getElementById(key))missing.push(target);
+        }else media.push(target);
+      }
+      return {missing,media};
+    })()`);
+    assert.deepEqual(targets.missing, []);
+    for (const item of targets.media) {
+      assert(/^[\w-]+(?:\/[\w-]+)*\.\w+$/.test(item), item);
+      const file = statSync(resolve(path, '..', item));
+      assert(file.isFile() && file.size > 0, item);
+    }
+    console.log('Review links verified,', targets.media.length, 'distinct destinations on disk');
     await page.click('#next');
     await wait("card.key==='ch1-1'");
     await page.eval(
@@ -68,6 +93,15 @@ export async function verifyBook(path: string) {
       await jump(id);
       await wait(haveImage);
       await snap(id);
+    }
+    if (await page.eval("byKey.has('opening-game')")) {
+      await jump('opening-game');
+      await wait(haveImage);
+      await page.click('#pair button:last-child');
+      await wait(
+        "image('base').src.includes('realism-final/game.png') && image('base').naturalWidth===1152",
+      );
+      await snap('opening-game');
     }
     await page.device(1152, 648, 1);
     await jump('ui-full');
