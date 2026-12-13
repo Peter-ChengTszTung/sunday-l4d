@@ -468,7 +468,10 @@ export type PropLook =
   | 'rooftop_billboard_kit'
   | 'rooftop_skyline_kit'
   | 'waterfront_kit'
-  | 'ticket_booth_kit';
+  | 'ticket_booth_kit'
+  | 'rubble_slab_kit'
+  | 'harbor_rail_kit'
+  | 'diner_accent_kit';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */
