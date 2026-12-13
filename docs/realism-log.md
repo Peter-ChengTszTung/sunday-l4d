@@ -1292,3 +1292,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Realistic reads its own and peers’ contact ids before removal. The shoulder impulse travels to hands and neck and ejects a fine fan of rain and lint. Added a synthesised cloth compression and low thud at the nearest body once per group. The first reproducibility assertion found the general plume emitter’s rotation depended on previous effects. Give this puff its own repeatable orientation.
 - Contact check covers rejected, empty, accepted and grouped shoves for two receivers. check:effects and typecheck passed. 578 distinct procedural takes passed check:sound. Tested jolt1–5 with both mixed assignments and a pair of Realistic clients. Inspected shoulder, hand, side and reverse shots. Verified two reactions with one contact sound, lethal shot, defence and recovery, no audio trips. The hand can still fall short of the visual centre at the edge of the original reach.
 
+
+## 00:05 UTC · Complete the visibility rebuild
+
+- Rebuilt Realistic on the eight shipped maps. Verified 85,864,989 visibility rays from 1,200 viewpoints against its geometry and 41,908,035 rays from 1,200 viewpoints against the unchanged original Classic tables. No sampled visible surface was culled. Peak resident memory of the offline bake was 921 MiB for chapter 6A. Full world drawing order passed on all maps.
+
