@@ -1,3 +1,7 @@
+import { getLevel } from '../shared/chapters';
+import { CEIL_H } from '../shared/constants';
+import { portal, consignment, dislodge } from '../client/src/realism/cargo';
+import { extractor, girder } from '../client/src/realism/portal';
 import { spindles, yoke } from '../client/src/blueprints/gallopers';
 import { gondola, rim } from '../client/src/blueprints/promenade';
 import { VEHICLES } from '../shared/quests';
@@ -145,6 +149,54 @@ const record = (id: string, path: string, role: string, technical: unknown) => {
     verification: { technical_checks_passed: true },
   });
 };
+const gate = getLevel(4).def.doors.find((d) => d.kind === 'boss')!;
+const portalFrame = portal(gate);
+assert.equal(portalFrame.span, 18);
+for (let i = 0; i < portalFrame.count; i++) {
+  const id = 'cargo/' + i;
+  const kit = consignment(portalFrame, i);
+  const row = verify(id, kit, {
+    size: [portalFrame.slot, CEIL_H, portalFrame.depth],
+    maxTris: 23800,
+    strict: true,
+  });
+  assert(row.bounds[0][1] >= 0 && row.bounds[0][1] < 0.073);
+  assert.deepEqual(row, verify(id, consignment(portalFrame, i)));
+  // Backing spans each complete bay. The lintel is clear of the gallery
+  // sightline and the occupied part of the gate has no walkable gap.
+  assert.equal(row.bounds[0][0], -portalFrame.slot / 2);
+  assert.equal(row.bounds[1][0], portalFrame.slot / 2);
+  let prior = 0;
+  for (let n = 0; n <= 90; n++) {
+    const pose = dislodge(i, n / 90);
+    assert(Object.values(pose).every(Number.isFinite));
+    assert(pose.up <= prior && pose.back <= 0);
+    prior = pose.up;
+  }
+  assert(prior <= -CEIL_H);
+  record(id, 'client/src/realism/cargo.ts', 'boss gate', row);
+}
+for (const model of [extractor, girder]) {
+  const test = (full: boolean) => {
+    const g = model.build(full);
+    const row = verify(model.key, g, { maxTris: 6800, strict: true });
+    for (let i = 0; i < g.pos.length; i += 3) {
+      const x = g.pos[i],
+        y = g.pos[i + 1],
+        z = g.pos[i + 2];
+      assert(Math.hypot(x, y, z) <= model.radius);
+      if (g.finish?.[i / 3] === M.fan) {
+        // The vertex shader turns in local XZ around Y. Test the swept radius.
+        assert(Math.hypot(x, z) < 0.325 && Math.abs(y) < 1.23);
+      }
+    }
+    return row;
+  };
+  record(model.key, 'client/src/realism/portal.ts', 'tunnel', {
+    near: test(true),
+    far: test(false),
+  });
+}
 record('gallopers', 'client/src/blueprints/gallopers.ts', 'ride', {
   columns: verify('columns', spindles(), { strict: true, maxTris: 6000 }),
   horses: [0, 1].map((i) => {

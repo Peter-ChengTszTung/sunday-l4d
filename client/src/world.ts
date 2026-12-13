@@ -1,3 +1,5 @@
+import { extractor, girder } from './realism/portal';
+import { portal, consignment, dislodge } from './realism/cargo';
 import { buildings } from './realism/buildings';
 import { wagon } from './blueprints/well';
 import { playhouses, facades, valance, fronts, hood, rim } from './blueprints/proscenium';
@@ -59,7 +61,7 @@ import { drawShell } from './shells';
 import { campaignPrint } from './realism/outdoor';
 import { signAtlas } from './realism/sign-atlas';
 import { SIGN_FONT, drawWaySign, drawTrail, type SignPaint } from './waysigns';
-import { type Ctx, type Storeys, CHUNK, nightOf, storeysOf, storeyOfY } from './worldkit';
+import { type Ctx, type Storeys, SLAB_T, CHUNK, nightOf, storeysOf, storeyOfY } from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
 import { buildArchitecture } from './arch';
@@ -2125,97 +2127,75 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       };
       return v;
     });
-  // What stands in a 'boss' door's cells while it is shut (the Snorer's, docs/ch5-contract.md): the load off his lorry.
-  // Mattresses on edge and in stacks right across the road, cream ticking with lavender and sky-blue stripes, pillows
-  // jammed on top, to the height a door would be (the door stops shots and sight, so the heap must too). When he is done
-  // for and the door opens, the heap goes down flat into the road in a cloud of feathers' worth of dust.
+  // A closed boss gate stops sight as well as travel. Keep the bundles
+  // together in the same local doorway frame until the room releases it.
   const bossPiles = def.doors
     .filter((d) => d.kind === 'boss')
     .map((d) => {
-      const b = new Batch(),
-        lv = d.lv ?? 0,
-        base = lv * STOREY;
-      const alongX = d.x1 - d.x0 >= d.z1 - d.z0,
-        len = (alongX ? d.x1 - d.x0 + 1 : d.z1 - d.z0 + 1) * T,
-        deep = (alongX ? d.z1 - d.z0 + 1 : d.x1 - d.x0 + 1) * T;
-      const cx = ((d.x0 + d.x1 + 1) / 2) * T,
-        cz = ((d.z0 + d.z1 + 1) / 2) * T,
-        top = CEIL_H - 0.25;
-      const TICK = 0xfff3d6,
-        STRIPES = [0xb9a6ee, 0x8fd0ff, 0xffc94a];
-      /** A mattress: `l` long (along the doorway), `t` thick, `w` wide, lying flat at height y or stood on edge, turned `yaw` about its middle. */
-      const mat = (
-        u: number,
-        y: number,
-        v: number,
-        l: number,
-        t: number,
-        w: number,
-        yaw: number,
-        edge: boolean,
-        k: number,
-      ): void => {
-        const m = trs(
-          alongX ? u : v,
-          y,
-          alongX ? v : u,
-          edge ? Math.PI / 2 - 0.12 : 0,
-          (alongX ? 0 : Math.PI / 2) + yaw,
-          0,
-        );
-        b.add(cube, TICK, m.clone().mul(trs(0, 0, 0, 0, 0, 0, l, t, w)), 'box', 0.035);
-        const c = STRIPES[k % STRIPES.length];
-        for (let i = 0; i < 5; i++)
-          b.add(
-            cube,
-            c,
-            m
-              .clone()
-              .mul(trs(-l / 2 + ((i + 0.5) * l) / 5, 0, 0, 0, 0, 0, 0.07, t + 0.012, w + 0.012)),
-            'none',
+      const frame = portal(d);
+      // The east mouth is roofed for seven tiles. Leave the middle
+      // open for the fan-gallery view of the encounter and the high
+      // frames of the parked vehicles. Lamps feed the clustered pass.
+      const yaw = (frame.yaw * Math.PI) / 180,
+        high = CEIL_H - SLAB_T;
+      const location = (u: number, z: number) => [
+        frame.x + u * Math.cos(yaw) + z * Math.sin(yaw),
+        frame.z - u * Math.sin(yaw) + z * Math.cos(yaw),
+      ];
+      for (const depth of [2.312, 6.312, 10.312]) {
+        for (const u of [-6, 0, 6]) {
+          const [x, z] = location(u, depth);
+          stock.place(girder, trs(x, frame.y + high, z, 0, yaw, 0));
+        }
+        for (const u of [-4.269, -1.448, 1.448, 4.269]) {
+          const [x, z] = location(u, depth + 1.947);
+          const dead =
+            (u > 4 && depth > 5) ||
+            (u < -4 && depth < 4) ||
+            (u < 0 && u > -3 && depth > 5 && depth < 7);
+          const fault = u < -4 && depth > 5 && depth < 7;
+          installation.overhead(
+            x,
+            z,
+            d.lv ?? 0,
+            high,
+            dead ? 'dead' : fault ? 'fault' : 'recess',
+            depth < 4 ? 0.352 : 0.212,
+            yaw + Math.PI * 0.5,
           );
-      };
-      const n = Math.max(1, Math.round(len / 2.1)),
-        slot = len / n,
-        w = Math.min(1.5, Math.max(0.9, deep - 0.3));
-      for (let i = 0; i < n; i++) {
-        const u = -len / 2 + (i + 0.5) * slot,
-          r = hash2(d.id * 31 + i, 7),
-          r2 = hash2(d.id * 17 + i, 11);
-        if (i % 3 === 1) {
-          // Two stood on edge, leaning on each other.
-          mat(u, top / 2, -0.16, slot - 0.12, 0.3, top - 0.1, (r - 0.5) * 0.12, true, i);
-          mat(
-            u + 0.05,
-            top / 2 - 0.05,
-            0.2,
-            slot - 0.2,
-            0.3,
-            top - 0.2,
-            (r2 - 0.5) * 0.12,
-            true,
-            i + 1,
-          );
-        } else {
-          // A stack, each one skewed a little on the one below, a pillow or two on top.
-          const layers = Math.max(3, Math.floor(top / 0.34));
-          for (let j = 0; j < layers; j++)
-            mat(
-              u + (hash2(i, j + d.id) - 0.5) * 0.14,
-              0.17 + j * 0.34,
-              (hash2(j, i + 3) - 0.5) * 0.16,
-              slot - 0.1,
-              0.3,
-              w,
-              (hash2(i * 7, j * 3) - 0.5) * 0.16,
-              false,
-              i + j,
-            );
         }
       }
-      const e = add(b.build(undefined, false, meshes));
-      e.setPosition(cx, base, cz);
-      return { d, e, base, open: false, p: 0 };
+      for (const u of [-7.279, 7.279])
+        for (const depth of [4.413, 11.69]) {
+          const [x, z] = location(u, depth);
+          stock.place(
+            extractor,
+            trs(x, frame.y + high - 0.542, z, 0, yaw, 0).mul(trs(0, 0, 0, Math.PI * 0.5)),
+            0x95968e,
+          );
+        }
+      const root = add(new pc.Entity('cargo'));
+      root.setPosition(frame.x, frame.y, frame.z);
+      root.setEulerAngles(0, frame.yaw, 0);
+      const pieces = Array.from({ length: frame.count }, (_, i) => {
+        const load = add(
+          meshEntity(mesh(consignment(frame, i)), toonMat, undefined, 'mattresses'),
+          root,
+        );
+        return { load, x: (i + 0.5) * frame.slot - frame.span * 0.5 };
+      });
+      const pose = (p: number) => {
+        root.enabled = p < 1;
+        if (!root.enabled) return;
+        for (let i = 0; i < pieces.length; i++) {
+          const { load, x } = pieces[i],
+            s = dislodge(i, p);
+          load.setLocalPosition(x + s.drift, s.up, s.back);
+          load.setLocalEulerAngles(s.tip, s.turn, s.roll);
+        }
+      };
+      pose(0);
+      return { d, pose, open: false, p: 0 };
     });
   // The Forty Winks sign's tubes (marquee.ts motelLight): dead grey glass until the chapter's power is back, which
   // is when the door labelled ROAD BLOCKER opens; then the lit set, unshaded. With no such door they stay dead.
@@ -2350,9 +2330,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         v.open = !!(mask & (1 << v.d.id));
         if (instant) {
           v.p = v.open ? 1 : 0;
-          v.e.enabled = !v.open;
-          v.e.setLocalScale(1, 1, 1);
-          v.e.setPosition(v.e.getPosition().x, v.base, v.e.getPosition().z);
+          v.pose(v.p);
         }
       }
       for (const v of doorViews) {
@@ -2416,11 +2394,8 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       for (const v of bossPiles) {
         const goal = v.open ? 1 : 0;
         if (v.p === goal) continue;
-        // Down flat into the road in under a second (and back up as fast if a restart shuts the door again).
         v.p = goal > v.p ? Math.min(1, v.p + dt * 1.4) : Math.max(0, v.p - dt * 3);
-        const k = 1 - v.p * v.p;
-        v.e.enabled = v.p < 1;
-        v.e.setLocalScale(1 + v.p * 0.15, Math.max(0.02, k), 1 + v.p * 0.15);
+        v.pose(v.p);
       }
       for (const v of doorViews) {
         if (v.hinges.length) {
