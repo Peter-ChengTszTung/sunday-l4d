@@ -83,7 +83,11 @@ export async function verifyBook(path: string) {
     for (const id of [
       'ch6b-10',
       'survivors-2',
+      'portraits-2',
+      'foe-0',
       'z-walker',
+      'kit-rifle',
+      'fp-rifle',
       'w-rifle',
       'form-park-proscenium',
       'ui-title-0',

@@ -135,6 +135,7 @@ export function commands(task: string, only: string[] = []) {
             : ['--pair', '--mixed', '--stage=record-' + t.stage, t.reverse ? zh : '--classic'];
         page(t.key, '--release', '--width=1280', ...flags);
       }
+      add('decode', 'review:media');
       break;
     case 'performance':
       for (const [key, width, options] of races)

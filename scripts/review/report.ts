@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import type { Sample } from '../live-benchmark';
 import type { Visit } from '../revisit';
+import type { decodeTakes } from './decoded';
 import {
   href,
   raw,
@@ -195,7 +196,31 @@ export function report(
  <p>Two clients, two perspectives, one clock. Each 30 fps output frame takes the closest available browser frame. A hold repeats an image when a new one is unavailable. Δt is the 95th percentile distance in ms from the requested timestamp. Web Audio output is tapped directly into a stereo file and checked with an independent counter. Loudness and true peak refer to the encoded audio. The untrimmed WAVs include a short lead and tail.</p>
  ${table(['Take', 'Camera', 'Frames', 'Holds', 'Δt', 'Samples checked', 'Missing', 'LUFS', 'dBTP'], mixes)}
  <p>The opening uses the normal director. Revives, the fuel route, weighbridge and tunnel use development controls to isolate the events. These include step jumps, supplied gear, fixed starting positions, scripted input, spawning infected, selective invulnerability or a calm director. Combat, objectives and transitions still run through the local multiplayer server. The fuel route has four players and records two of them.</p>`;
-  if (!preview) html += validation();
+  if (!preview) {
+    const decoded = raw<ReturnType<typeof decodeTakes>>('decoded.json');
+    assert.deepEqual(
+      decoded.map((d) => d.key),
+      takes.map((t) => t.key),
+    );
+    for (const d of decoded) {
+      const take = movies.get(d.key);
+      assert(take && take.frames === d.frames && take.fps === d.fps);
+      asset(d.key + '/together.mp4', d.sha);
+      assert.deepEqual(
+        d.views.map((v) => v.name),
+        ['classic', 'realistic'],
+      );
+      for (const v of d.views) {
+        assert(v.maxMean < 4);
+        asset(d.key + '/' + v.name + '.mp4', v.sha);
+      }
+    }
+    const worst = Math.max(...decoded.flatMap((d) => d.views.map((v) => v.maxMean)));
+    const total = decoded.reduce((sum, d) => sum + d.frames, 0);
+    html += `<h3>Checking the final MP4 files</h3><p>FFmpeg decoded every frame from all ${decoded.length * 3} files. At each of ${count(total)} timestamps the verifier compared each side of the paired video with its individual encode, using an 80 × 45 brightness image. The largest mean absolute difference in any one comparison was ${worst.toFixed(3)} out of 255. This measures consistency through the second encode. It does not measure the delay of the original screen capture.</p>
+    <p>The two stereo tracks in each paired video decoded to the same signed 16-bit samples as the corresponding individual tracks. The first track is Realistic and the second is Sharp. ${href('File hashes and frame comparisons', 'decoded.json')}</p>`;
+    html += validation();
+  }
   return (
     html +
     `<h2 id="report-limits">Remaining limitations</h2>
@@ -264,6 +289,23 @@ function validation() {
   html += `<h3>Simulation data against c2d169c</h3>
   <p>The test builds the original and current levels independently. Each instance matched its original definition, navigation graph, collision columns, doors, ramps and chapter transition. The eight maps and Testing Room together contain ${totalOf(2)} grid cells, ${totalOf(3)} props, ${totalOf(4)} objective steps and ${totalOf(5)} doors. This compares initial map data. The live room tests below exercise changing state. ${href('Map comparison', 'runs/maps/levels.txt')}</p>`;
   const { run, finish, steps } = passageData();
+  const clients = raw<
+    {
+      critical: unknown[][];
+      sound: string;
+      shots: number;
+      kills: number;
+      sent: Record<string, number>;
+    }[]
+  >('last-stop/observations.json');
+  assert.equal(clients.length, 2);
+  for (const c of clients) {
+    assert.deepEqual(c.critical, run.events);
+    assert.equal(c.shots, run.shots);
+    assert.equal(c.kills, run.kills);
+    assert.equal(c.sound, 'running');
+    assert(!Object.keys(c.sent).some((key) => key.startsWith('dbg') && key !== 'dbgf'));
+  }
   html += `<h3>Last Stop from spawn to exit</h3>
   <p>Sharp and Realistic completed all ${steps.length} objectives together in ${Math.floor(run.seconds / 60)} min ${run.seconds % 60} s, through three checkpoints, four fuses and three timed holds. The run moves from the laundromat through the Midnight Snacker encounter into chapter two using ordinary movement and interaction controls. Both clients received the same ordered sequence of ${count(run.events.length)} tracked events including ${count(run.shots)} shots and ${count(run.kills)} defeats.</p>
   <p>For route coverage both players have protected health and random spawns are quiet on traversals. The AI director runs during holds. Stills show both views at each milestone and can be a few frames apart. Travel measures horizontal distance.</p>
@@ -278,7 +320,7 @@ function validation() {
       esc(s.status),
     ]),
   )}
-  <p><a href="#last-stop-leg-entry">View the journey</a> · ${href('Event log', 'last-stop/passage.json')} · ${href('Route samples', 'last-stop/travel.json')}</p>
+  <p><a href="#last-stop-leg-entry">View the journey</a> · ${href('Event log', 'last-stop/passage.json')} · ${href('Both client logs', 'last-stop/observations.json')} · ${href('Route samples', 'last-stop/travel.json')}</p>
   <h3>Compatibility with the original checkpoint</h3>
   <p>A production build from c2d169c hosted a new Realistic guest in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest then used ordinary invitations without debug input and tested both changes, first cancelling and then explicitly reloading. The host received snapshots throughout, keeping the same tab, identity and room. The guest rejoined manually and received a new ID on each connection.</p>
   <p><a href="#previous-aid">View the revive</a> · <a href="#previous-to-sharp-warn">View the warning</a> · ${href('Connection log', 'previous/continuity.json')}</p>`;

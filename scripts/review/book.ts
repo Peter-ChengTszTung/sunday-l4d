@@ -138,7 +138,7 @@ for (const [g, dir] of [
   ['Full figures', 'survivors'],
   ['Portraits', 'portraits'],
 ])
-  for (const [i, s] of SURVIVORS.entries())
+  for (const [i, s] of SURVIVORS.entries()) {
     still(
       'Survivors',
       g,
@@ -149,6 +149,12 @@ for (const [g, dir] of [
       'Player ' + pad(i + 1),
       'The playable survivor model in the developer studio. Fixed daylight and a neutral background make the materials, silhouette and seams easier to inspect.',
     );
+    const portrait = dir === 'portraits';
+    cards.at(-1)!.evidence.push({
+      label: portrait ? 'Full figure' : 'Portrait',
+      path: (portrait ? '#survivors-' : '#portraits-') + i,
+    });
+  }
 type Digest = Record<string, string>;
 const gallery = 'gallery-final';
 const g = raw<{
@@ -157,7 +163,9 @@ const g = raw<{
   classic: Digest;
   realistic: Digest;
 }>(gallery + '/gallery.json');
+const enemyStudio = new Map<string, string>();
 for (const [i, { key, label }] of g.entries.filter((e) => e.tab === 'zombies').entries()) {
+  enemyStudio.set(key, '#foe-' + i);
   const id = i ? 'infected-' + i : 'walker-0';
   still(
     'Infected',
@@ -214,6 +222,14 @@ for (const { key, label, tab } of g.entries) {
     ],
     evidence: [ref('Guide checks', gallery + '/gallery.json')],
   });
+  const links = cards.at(-1)!.evidence;
+  const enemy = enemyStudio.get(key);
+  if (enemy) links.push({ label: 'Studio', path: enemy });
+  if (key.startsWith('w-'))
+    links.push(
+      { label: 'Studio', path: '#kit-' + entry },
+      { label: 'In hand', path: '#fp-' + entry },
+    );
 }
 for (let i = 0; i < 6; i++)
   still(
@@ -238,7 +254,12 @@ for (const { key, label } of g.entries.filter((e) => e.key.startsWith('w-'))) {
     'View model',
     'The player’s view in the studio with the same generated sleeves, gloves and equipment used during play.',
   );
-  cards.at(-1)!.evidence.push({ label: 'Studio', path: '#kit-' + key.slice(2) });
+  cards
+    .at(-1)!
+    .evidence.push(
+      { label: 'Studio', path: '#kit-' + key.slice(2) },
+      { label: 'Comparison', path: '#' + key },
+    );
 }
 for (const [group, items] of Object.entries(subjects)) {
   for (const [i, id] of items.entries()) {

@@ -95,7 +95,7 @@ The packaged review opens directly from `docs/reviews/realism/index.html` or fro
 
 - **Campaign** compares the original Git build, Sharp and Realistic at the same pose, field of view, resolution and objective. The draggable divider works on registered images. The original and Sharp images are also compared pixel by pixel.
 - **Survivors, Infected, Equipment and Objects** contain in-engine studio studies. **Interface** includes both languages and controlled stress cases. Some layout tests deliberately supply a crowded roster and inventory.
-- **Films** offers simultaneous paired video and individual players with separate stereo audio. The paired MP4 defaults to Realistic audio. Select the second audio track to hear Sharp. **Stills** includes image pairs, the checkpoint compatibility test and the Last Stop route. Co-op players have independent cameras. A nearby teammate can fill a Classic view.
+- **Films** offers simultaneous paired video and individual players with separate stereo audio. The paired MP4 defaults to Realistic audio. Choose a single player in the viewer to hear their perspective. In a media player with audio track selection, the paired MP4’s second track plays Sharp. **Stills** includes image pairs, the checkpoint compatibility test and the Last Stop route. Co-op players have independent cameras. A nearby teammate can fill a Classic view.
 - **Audio** replays recorded output from the running game. Click a named cue or scrub its two-channel waveform. Switch presentations during the first track to keep the corresponding cue. The other tracks isolate the enhanced mixer. Quiet and muted sections are intentional. Headphones help with the stereo checks.
 - **Report** links the raw data and command output. Follow the section links to jump directly to performance, validation, audio or grouped logs. Asset and camera generation are reproducible. Runtime events, audio scheduling, GPU timing and browser rasterisation can vary between runs.
 
@@ -175,9 +175,21 @@ In the full-room run a Fast player hosted. Eight independent browser profiles jo
 | Sharp     |       2 |     1344 × 756 | Chibi       |
 | Realistic |       2 |     1344 × 756 | Articulated |
 
+A Sharp player and a Realistic player completed Last Stop without a step jump or a position reset. They moved approximately 2,940 m and 2,809 m, activated three checkpoints, collected the four fuses, defended three timed events, defeated the Midnight Snacker and boarded the shuttle. The last objective completed after 872 seconds of wall time. Both clients were playing in Visiting Hours after 890 seconds, still in the same room. The 13:57 on their victory screens measures simulated play. Both logs matched on the same 2,596 ordered events, including 1,985 shots and 551 infected deaths. The harness steers, aims and uses the interaction controls. Health is protected. The director runs for defences and stays quiet on the travel legs.
+
+The four-client progression tests covered both campaign loops, waiting for the last teammate, advancing to the next map and returning to the first map of the correct campaign. These runs jump to selected steps. They do not establish an uninterrupted normal-difficulty playthrough of every map.
+
 The four-client Testing Room exercises movement, combat, a down, revival, pickups, a paired switch and the splitting boss. Additional views show a rescue under pressure and a teammate moving up stairs and a ladder. The mixed fuel run uses four players to collect and hand off drums, fill the bus and activate both switches. The two camera films use one clock, recording the players' own output. A small number of video frames can repeat to match the nearest browser image at 30 fps. The recording log reports these holds separately for each side.
 
+The production client built from the original checkpoint hosted a current Realistic guest. Both received the contact, shove and revive results. The guest then opened ordinary invitations, cancelled a pending change in each direction, explicitly left and manually rejoined. The host retained the same ID and room and kept receiving updates. Context recovery and the worker fallback were exercised independently.
+
 One pre-existing issue affected real progression. The wheel’s single switch lacked a usable target in both views. The current client recognises it at the ride step, using the same range and server checks. Classic keeps the original appearance there. A second fix clears retained actors and overlays when a guest returns to the lobby.
+
+### Checking the recordings
+
+The six paired takes have 4,615 frames at 30 fps, about 2 min 34 s in total. Of the 9,230 individual camera slots, 12 held an earlier frame. Each take saves both stereo sources as well as the two tracks of the paired MP4. Across the twelve WAV captures a monitor checked 15,408,512 stereo sample frames. These include lead-in and tail around each clip. The delivered takes have no gaps, clipped samples or mixer trips. An earlier tunnel recording was rejected over a discontinuity of 128 frames.
+
+The final step of `npm run review:collect -- films` is `npm run review:media`. After replacing any individual film, refresh the checks with `npm run review:collect -- films decode`. This decodes all 18 MP4 files with FFmpeg. For every timestamp, the check compares the left and right halves of the pair with the corresponding original encodes at 80 × 45. The largest single-frame mean absolute brightness difference was 0.556 out of 255. The decoded signed 16-bit stereo samples from each track matched the individual recording. The stored `decoded.json` records the SHA-256 hashes of the videos and decoded stereo streams. This measures the consistency of the encodes. It cannot measure the perceptual realism of the sounds.
 
 ### Viewing the results outside the game
 
