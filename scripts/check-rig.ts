@@ -409,12 +409,97 @@ for (const r of rescueSamples) {
   assert(r.jerk < 0.06 && r.ankle < 0.034, label + ' abrupt pose change');
 }
 
+const patients = [];
+for (const rate of [30, 60, 144]) {
+  const dt = 1 / rate;
+  let low = 10,
+    high = -1,
+    drop = 0,
+    jump = 0,
+    headStep = 0,
+    wristSpeed = 0,
+    knee = 0,
+    frames = 0;
+  for (let look = 0; look < 8; look++) {
+    const avatar = new Chibi(survivorLook(look)),
+      rig = avatar.motion!;
+    const hip = rig.joints[B.pelvis],
+      head = rig.joints[B.head],
+      left = rig.joints[B.shinL];
+    const boots = [boot(rig.person, -1, true).pos, boot(rig.person, 1, true).pos];
+    const action = (down: boolean, rev: number) => {
+      rig.braced = down;
+      rig.assistance = rev;
+      rig.update(false, 0, 0, 0, dt);
+      avatar.animate(down ? 'down' : 'aim', frames * dt, dt);
+      frames++;
+    };
+    for (let k = 0; k < rate; k++) action(true, 0);
+    // Interrupt once at the end of the lift. An actor must settle back
+    // onto the floor even at low refresh rates.
+    for (let i = 0; i < rate; i++) action(true, 0.93);
+    assert(hip.getLocalPosition().y > 0.19 && hip.getLocalPosition().y < 0.32);
+    for (let k = 0; k < rate; k++) action(true, 0);
+    assert(hip.getLocalPosition().y < 0.163);
+    const prev = head.getLocalPosition().clone();
+    const palm = rig.joints[B.handL];
+    const oldPalm = palm.getLocalPosition().clone();
+    let old = hip.getLocalPosition().y;
+    const samples = rate * PLAYER.reviveTime;
+    for (let i = 0; i < samples + rate * 0.65; i++) {
+      const t = Math.floor((i * 15) / rate) / (15 * PLAYER.reviveTime);
+      action(i < samples, i < samples ? t : 0);
+      const h = hip.getLocalPosition().y;
+      jump = Math.max(jump, (h - old) * rate);
+      drop = Math.max(drop, (old - h) * rate);
+      headStep = Math.max(headStep, prev.distance(head.getLocalPosition()) * rate);
+      prev.copy(head.getLocalPosition());
+      wristSpeed = Math.max(wristSpeed, oldPalm.distance(palm.getLocalPosition()) * rate);
+      oldPalm.copy(palm.getLocalPosition());
+      if (t > 0.9 && t < 0.98)
+        knee = Math.max(
+          knee,
+          rig.joints[B.handL].getLocalPosition().distance(left.getLocalPosition()),
+        );
+      old = h;
+      if (i < samples) assert(h < 0.286);
+      for (let j = 0; j < 2; j++) {
+        const shoe = boots[j],
+          m = rig.joints[j ? B.bootR : B.bootL].getLocalTransform().data;
+        let foot = Infinity;
+        for (let b = 0; b < shoe.length; b += 3)
+          foot = Math.min(foot, m[1] * shoe[b] + m[5] * shoe[b + 1] + m[9] * shoe[b + 2] + m[13]);
+        low = Math.min(low, foot);
+        high = Math.max(high, foot);
+      }
+    }
+    assert(old > 0.66);
+    avatar.dispose();
+  }
+  const data = { rate, frames, low, high, jump, drop, headStep, wristSpeed, knee };
+  console.log('Patients', JSON.stringify(data));
+  assert(low > -0.002 && high < 0.03, 'sole loses the ground during recovery');
+  assert(jump < 1.56 && headStep < 2.3 && drop < 0.04, 'abrupt lift');
+  assert(wristSpeed < 2.83, 'supporting wrist snaps back at release');
+  assert(knee < 0.14, 'supporting wrist misses the knee');
+  patients.push(data);
+}
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(
   dir + '/rig.json',
   JSON.stringify(
-    { trials, maxLegError, maxArmError, report, bosses, equipment, careSamples, rescueSamples },
+    {
+      trials,
+      maxLegError,
+      maxArmError,
+      report,
+      bosses,
+      equipment,
+      careSamples,
+      rescueSamples,
+      patients,
+    },
     null,
     2,
   ) + '\n',

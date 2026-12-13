@@ -4176,6 +4176,23 @@ function updateCamera(dt: number): void {
       Math.max(0, 1 - me.hp / 41),
       move,
     );
+    carriage.standUp(
+      dt,
+      down,
+      eyeHeight,
+      comfort.motion,
+      flat ||
+        mouse.left ||
+        me.aiming ||
+        me.pinned ||
+        keys.has('KeyV') ||
+        me.sighted ||
+        me.scoped ||
+        me.mount >= 0 ||
+        rideCam > 0 ||
+        !me.onGround ||
+        onRide(),
+    );
     // A brief cant, with a usable horizon for players covering a revive.
     floorRoll += ((down ? 0.095 : flat ? -0.214 : 0) - floorRoll) * (1 - Math.exp(-dt * 12.25));
     quatYXZ(

@@ -4,6 +4,7 @@ import { GraphNode, Vec3, Quat, Mat4 } from 'playcanvas';
 import type { Care } from './care';
 import { grasp, type GripTarget } from './grasp';
 import { Hoist } from './hoist';
+import { Rise } from './rising';
 import { Ends } from './ends';
 import { Attention } from './attention';
 import { Jostle } from './jostle';
@@ -128,7 +129,8 @@ export class Movement {
   reload = 0;
   /** Incapacitated survivors can still cover their rescuer. */
   braced = false;
-  private sitBack = 0;
+  assistance = 0;
+  private rise = new Rise();
   help?: Care;
   private kneel = 0;
   private returnTime = 0;
@@ -207,7 +209,8 @@ export class Movement {
     this.lastSupport = undefined;
     this.returnTime = 0;
     this.help = undefined;
-    this.sitBack = 0;
+    this.assistance = 0;
+    this.rise.reset();
     this.hitAge = 1;
     this.impulse = this.forceX = this.forceZ = this.high = 0;
     this.weight =
@@ -365,9 +368,7 @@ export class Movement {
     if (!this.tracked) this.footfall(k, dragging, !prone && seat < 0.5 ? this.lastStep : 0);
     this.tracked = false;
     this.seat = seat;
-    this.sitBack +=
-      ((this.braced ? 1 : 0) - this.sitBack) * (1 - exp(-dt * (this.braced ? 11 : 8.3)));
-    if (this.sitBack < 0.00033) this.sitBack = 0;
+    if (!ill) this.rise.advance(dt, this.braced, this.assistance, gait);
     this.prone += ((prone ? 1 : 0) - this.prone) * min(1, dt * 17);
     const effort =
       pose === 'attack' ||
@@ -492,20 +493,29 @@ export class Movement {
     if (lunge) root -= 0.137;
     if (this.dying) root = HIP_H;
     root = lerp(root, 0.515, seat);
-    const supported = ease(this.sitBack);
-    root = lerp(root, 0.146 + breath * 0.41, supported);
+    const { weight: supported, brace, heave, stand } = this.rise;
+    root = lerp(root, 0.146 + breath * 0.41, supported) + 0.109 * heave;
     const leanBack = clamp((0.178 - 0.182 * gait) * angle, -0.052, 0.084);
     let zhip = ground * (leanBack + 0.063 * crouch) - (this.handles ? 0.084 : 0);
     zhip = work?.hip ?? lerp(lerp(zhip, -0.051, recovering), this.lastSupport?.hip ?? 0, returnMix);
     if (this.pursuit) zhip -= 0.067 * this.pursuit.contact;
     if (load) zhip = lerp(zhip, load.offset, load.weight);
     if (sit) zhip = 0.073;
-    zhip = lerp(zhip, -0.056, supported);
-    hip.set(sway + 0.027 * knee + 0.062 * dx, root - 0.04 * max(0, force), zhip + 0.069 * dz);
+    zhip = lerp(zhip, -0.056, supported) + 0.084 * brace - 0.114 * heave - 0.044 * stand;
+    hip.set(
+      sway + 0.027 * knee + 0.062 * dx - 0.032 * brace,
+      root - 0.04 * max(0, force),
+      zhip + 0.069 * dz,
+    );
     if (!this.dying && !prone && !seat) this.floor.seat(hip, weight);
     pelvis.setLocalPosition(hip);
     const yaw = -twist * 0.22 + 0.14 * swing * gait;
-    turn(pelvis, -angle * 0.21 + 0.326 * supported, yaw, -sway * 1.4);
+    turn(
+      pelvis,
+      -angle * 0.21 + 0.326 * supported - 0.196 * brace - 0.123 * heave,
+      yaw,
+      -sway * 1.4 - 0.071 * brace,
+    );
     spine.setLocalPosition(hip);
     turn(
       spine,
@@ -513,9 +523,12 @@ export class Movement {
         -angle - (this.handles ? 0.22 : 0),
         0.752 + 0.056 * cos(t * 3.26) - 0.137 * dz,
         supported,
-      ),
-      twist - 0.058 * supported,
-      roll - 0.102 * supported,
+      ) -
+        0.462 * brace -
+        0.582 * heave -
+        0.148 * stand,
+      twist - 0.058 * supported + 0.191 * brace,
+      roll - 0.102 * supported + 0.123 * heave,
     );
     spine.setLocalScale(
       1 + (p.bw - 1) * 0.25,
@@ -528,7 +541,7 @@ export class Movement {
     like(
       neck,
       spine,
-      angle * 0.38 + p.headX * 0.31 - 0.428 * supported,
+      angle * 0.38 + p.headX * 0.31 - 0.428 * supported + 0.197 * brace + 0.308 * heave,
       p.headY * 0.28,
       p.headZ * 0.28,
     );
@@ -730,7 +743,7 @@ export class Movement {
       pole.lerp(pole, v.set(s * 0.351, 0.09, -0.973), buoy);
       toe = lerp(toe, -0.647 - 0.134 * wobble, buoy);
     }
-    const supported = ease(this.sitBack);
+    const { weight: supported, brace, heave } = this.rise;
     if (supported) {
       // One heel stretched out and the other knee raised off the floor.
       end.lerp(
@@ -738,12 +751,23 @@ export class Movement {
         v.set(s * (right ? 0.196 : 0.238), right ? 0.074 : 0.064, right ? -0.707 : -0.391),
         supported,
       );
+      // Draw one heel back as the shoulders come forward. The
+      // planted left boot stays ahead of the hips through push-off.
+      end.z += right ? 0.446 * brace + 0.119 * heave : 0.113 * brace - 0.041 * heave;
+      const pitch = toe + (right ? 1.22 : 0.138) * (supported - brace);
+      end.y =
+        heelHeight(pitch) + lift * (1 - supported) + (right ? 0.019 : 0.0015) * brace * (1 - heave);
+      end.x -= s * 0.031 * brace;
       pole.lerp(pole, v.set(s * (right ? 0.81 : 0.39), 1, -0.27), supported);
+      pole.z -= 0.42 * brace;
     }
     twoLink(thigh, shin, boot, o, end, pole, THIGH, SHIN);
     const pitch =
-      toe - (right ? 1.081 : 0) * kneel + 0.39 * a * prone + (right ? 1.22 : 0.138) * supported;
-    if (supported || kneel || prone || this.dying) turn(boot, pitch, yaw, -0.062 * s * lift);
+      toe -
+      (right ? 1.081 : 0) * kneel +
+      0.39 * a * prone +
+      (right ? 1.22 : 0.138) * (supported - brace);
+    if (kneel || prone || this.dying) turn(boot, pitch, yaw, -0.062 * s * lift);
     else boot.setLocalRotation(quatYXZ(pitch, yaw, -0.062 * s * lift, q));
   }
   private arm(s: number, p: Target, bob: number) {
@@ -905,6 +929,17 @@ export class Movement {
         roll = s * (right ? 1.36 : 0.75);
         wrist = -0.101 + aim * 0.23;
       }
+    }
+    // The right hand remains free to aim. Release the other wrist with
+    // the planted leg, even if the server has already cleared the down flag.
+    if (!right && this.rise.brace > 0 && !this.handles) {
+      const k = this.rise.brace;
+      const knee = n[B.shinL].getLocalPosition();
+      end.lerp(end, v.set(knee.x - 0.028, knee.y + 0.108, knee.z + 0.068), k);
+      pole.lerp(pole, v.set(-1, -0.45, 0.68), k);
+      if (!target) contact.copy(n[B.spine].getLocalRotation());
+      contact.slerp(local.copy(contact), quatXYZ(1.174, 0.23, -1.226, q), k);
+      target = true;
     }
     if (!person.infected && !right && pose === 'shove') {
       const reach = sin(clamp(this.shove) * PI);

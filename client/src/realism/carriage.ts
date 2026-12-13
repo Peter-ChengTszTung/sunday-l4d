@@ -1,6 +1,7 @@
 // One stride clock shared by sounds, the shoulder and the observer.
 // All translations are cosmetic metres in the eye frame. The game keeps
 // its authoritative eye, aim direction and player motion.
+import { EyeRise } from './rising';
 import { stepLength } from './stride';
 import { PLAYER } from '../../../shared/constants';
 
@@ -100,6 +101,7 @@ export class Spring {
 }
 export class Carriage {
   readonly pace = new Pace();
+  private readonly rise = new EyeRise();
   private readonly weight = new Spring(15.8, 12.4);
   private readonly sway = new Spring(14.4, 11.6);
   private readonly surge = new Spring(13.8, 11.1);
@@ -145,6 +147,7 @@ export class Carriage {
   breath = 0;
   reset() {
     this.pace.reset();
+    this.rise.reset();
     for (const s of this.springs) s.reset();
     this.effort = this.clock = this.fatigue = this.inhale = this.previousCrouch = 0;
     this.y = this.x = this.roll = this.pan = this.pitch = 0;
@@ -162,6 +165,15 @@ export class Carriage {
     const f = sat(this.pace.speed / PLAYER.speed);
     this.soles.add(-0.28 * f);
     this.inertia.add((this.pace.count & 1 ? -0.16 : 0.16) * f);
+  }
+  standUp(dt: number, down: boolean, eye: number, motion: number, interrupt: boolean) {
+    this.rise.step(dt, down, eye, motion, interrupt, this.pace.speed > 0.1);
+    const { load, drop } = this.rise;
+    this.y -= drop;
+    this.roll -= 0.038 * load;
+    this.armRoll += 0.146 * load;
+    this.armPitch -= 0.103 * load;
+    this.armY -= 0.034 * load;
   }
   takeoff() {
     this.hand.add(-1.21);

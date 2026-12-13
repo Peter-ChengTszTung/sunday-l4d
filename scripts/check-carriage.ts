@@ -140,3 +140,36 @@ for (const hz of inputs) {
   assert.equal(c.settle(0.2, 0), 0);
 }
 console.log('Shoulder clearance passed, including release at every refresh rate.');
+
+// Cosmetic eye release follows server recovery, with instant takeover
+// for sighting, another fall, or an input that can make a hit claim.
+for (const rate of inputs)
+  for (const moving of [false, true])
+    for (const eye of [PLAYER.eye, PLAYER.crouchEye])
+      for (const motion of [0, 0.5, 1]) {
+        const c = new Carriage(),
+          dt = 1 / rate;
+        const frame = (down: boolean, interrupt = false) => {
+          c.step(dt, 0, 0, 0, 0, 0, 0);
+          c.pace.speed = moving ? 2.3 : 0;
+          c.standUp(dt, down, eye, motion, interrupt);
+          return c.y;
+        };
+        assert.equal(frame(true), 0);
+        let previous = motion ? 0.42 : eye;
+        for (let i = 0; i < rate * 0.58; i++) {
+          const y = eye + frame(false);
+          assert(y >= previous - 1e-7 && y <= eye);
+          if (motion) assert((y - previous) * rate < 7.4);
+          previous = y;
+        }
+        assert.equal(previous, eye);
+        for (const reset of [true, false]) {
+          frame(true);
+          if (motion) assert(frame(false) < -0.25);
+          if (reset) c.reset();
+          assert.equal(frame(false, !reset), 0);
+          assert.equal(frame(false), 0);
+        }
+      }
+console.log('Eye release, lower stance, immediate actions, reset and motion reduction passed.');

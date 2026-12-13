@@ -3,6 +3,9 @@
 // through Chromium. Debug clients have no pointer lock, so pan their view
 // using elapsed time and the game's exposed yaw/pitch.
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { B } from '../client/src/realism/skeleton';
 import { setTimeout as wait } from 'node:timers/promises';
 import { walk as walkFinal } from './crossing';
 import { getLevel } from '../shared/chapters';
@@ -65,6 +68,30 @@ export async function take(
   await both(pair, (p) => p.shot('ready'));
   const data = await film(dir, pair, perform);
   await both(pair, (p) => p.shot('end'));
+  if (scene === 'aid') {
+    const observer = expected.indexOf('realistic');
+    const rows = await pair[observer].call<number[][]>('return q.rise');
+    const camera = observer === 0;
+    const heights = rows.map((row) => row[3]);
+    const gap = Math.max(...heights.slice(1).map((h, i) => Math.abs(h - heights[i])));
+    const a = heights.findIndex((h) => h > (camera ? 0.53 : 0.255));
+    const b = heights.findIndex((h) => h > (camera ? 1.16 : 0.654));
+    const duration = (rows[b]?.[0] ?? 0) - (rows[a]?.[0] ?? 0);
+    console.log(
+      'Recovery',
+      camera ? 'local eye' : 'partner hip',
+      rows.length,
+      'frames',
+      duration.toFixed(),
+      'ms, largest step',
+      gap.toFixed(3),
+    );
+    writeFileSync(
+      join(dir, 'recovery.json'),
+      JSON.stringify({ camera, gap, duration, rows }) + '\n',
+    );
+    assert(a >= 0 && b > a && duration > 130 && gap < 0.31, 'jump on standing');
+  }
   const events = data.results.map((r) =>
     r.events.filter((e) =>
       ['zdie', 'shot', 'down', 'revived', 'shove', 'got', 'use', 'door', 'step'].includes(
@@ -372,6 +399,19 @@ async function aid(pair: Team) {
     ]);
     await turn(b, angle, -0.529, 349);
     await cue('reach');
+    await both(pair, (p, i) =>
+      p.call(`
+      if(g.presentation!=='realistic')return;
+      const start=performance.now();
+      q.rise=[];
+      q.follow=()=>{
+        const who=${i ? 'peer()' : 'm'};
+        const height=${i ? 'who.chibi.motion.joints[' + B.pelvis + '].getLocalPosition().y' : 'g.camera.getPosition().y-m.y'};
+        q.rise.push([performance.now()-start,who.st,who.rev,height]);
+      };
+      g.app.on('frameend',q.follow);
+    `),
+    );
     await move(b, 'KeyE', true);
     try {
       await b.until('peer().rev>.37', 'giving aid');
@@ -382,6 +422,7 @@ async function aid(pair: Team) {
     }
     await b.until('peer()?.st===0&&peer().hp===30', 'standing');
     await both(pair, (p, i) => turn(p, angle + (i ? 0 : Math.PI), -0.092, 632));
+    await both(pair, (p) => p.call("if(q.follow)g.app.off('frameend',q.follow)"));
     await cue('recovered');
     await b.key('KeyR');
     await wait(935);

@@ -1356,3 +1356,11 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - In the four-player fuel run, long exposed banks still ended in a straight line. Added strata and staggered silhouettes to the tall cuttings on ch5a and ch5b. The first revision missed the top of the road portal. The second tested support at the correct storey. The third broke the uniform step heights. Inspected the yard, portal, road and grade in the eight views in cut3. Collision and authored routes are unchanged.
 - check:vegetation covered 400 crests, 124 trees and 7,299 beds. Typecheck passed. Baked both changed visibility tables, respectively 3,074 classes for 3,121 parts and 4,269 classes for 5,146 parts. The two check:cull runs checked 150 eyes on each map. All 4,614,521 and 11,489,582 test rays passed. At the coast road the slowest observed update after a discontinuous camera move was 19.12 ms.
 
+
+## 00:55 UTC · The last half-second of a revive
+
+- Watched both sides of the rescue. The downed player returned to full height too fast and the free hand snapped back as soon as the status changed. Followed the 15 Hz progress through thigh rotation, heel pull, weight on one knee and a staggered rise. Release the wrist with the leg. Interruptions unload it. An instant recovery without assistance never braces in midair.
+- The recovering player sees a shorter ease from the low eye. Aim, fire, movement transitions, mounts and reduced motion take priority. Hit origins, input, network state, revival time and Classic poses are untouched.
+- The first rig run found a sole 11 mm below the floor. Recalculated heel height as the foot draws back. Checked all eight survivors and 12,456 new poses at 30, 60 and 144 Hz, including interruption. Lowest sole is now at floor level within rounding. Peak support wrist speed 2.50 m/s. Tested the visual eye through 243 Hz. Typecheck, rig, carriage and build passed.
+- The first live observer test used a threshold above the resting hip. Calibrated the test inside the measured seated-to-standing range. In the production captures help and returning the middle of the lift took 350 ms in the helper's view and 216 ms for the patient, with a largest step of 25 and 54 mm respectively. Checked frame strips and shared down, assist, fire and kill events in both directions, including the Traditional Chinese view.
+

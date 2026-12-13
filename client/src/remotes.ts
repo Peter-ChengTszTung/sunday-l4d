@@ -787,6 +787,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     m.chibi.aimPitch = m.tilt;
     const legs = m.chibi.motion!;
     legs.braced = covering;
+    legs.assistance = covering ? m.rev : 0;
     legs.handles = m.mount >= 0 ? mounts.handles(m.mount) : undefined;
     if (legs.handles) legs.stationToBody.copy(m.chibi.root.getWorldTransform()).invert();
     legs.mount = m.gunPivot;
