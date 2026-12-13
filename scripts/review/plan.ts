@@ -180,6 +180,8 @@ export function commands(task: string, only: string[] = []) {
         );
       break;
     case 'settings':
+      page('clear-ammo', '--encounter=focus', '--release', '--width=1152');
+      page('clear-ammo-c', '--encounter=focus', '--release', '--classic', '--width=1152');
       for (const [name, ...args] of [
         ['choose'],
         ['choose-zh', '--lang=zh-hant'],

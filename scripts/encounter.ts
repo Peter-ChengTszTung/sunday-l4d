@@ -48,6 +48,29 @@ export async function encounter(
     Object.assign(m,{yaw:0,pitch:-.12,torch:true});
     await stepBy(8);
  `);
+  if (which === 'focus') {
+    // The same position and timing on both sides of the quality menu.
+    await act(`await t.tp('251,74.4');g.give(0);m.primary=-1;await stepBy(56);`);
+    const verify = async (id: string, hidden: boolean, key = false) => {
+      await act(`const p=document.getElementById('prompt');
+        if(p.hidden!==${hidden}||(!p.hidden&&(!p.textContent||!!p.querySelector('kbd')!==${key})))
+          throw Error('Unexpected ${id} '+JSON.stringify([m.x,m.y,m.z,m.fireCd,g.world.pickups.filter(k=>Math.hypot(m.x-k.def.x,m.z-k.def.z)<3).map(k=>[k.def.kind,k.shown,k.taken])])+' '+p.outerHTML.slice(0,240));`);
+      await mark(id);
+    };
+    await verify('reading', false);
+    const real = await page.eval<boolean>('__game.presentation==="realistic"');
+    await act(
+      'const before=m.mag[m.weapon];g.fire();await stepBy(3);if(m.mag[m.weapon]===before)throw Error("No shot");',
+    );
+    await verify('engaged', real);
+    await act('await stepBy(67)');
+    await verify('returned', false);
+    await act(
+      `g.give(${WEAPONS.findIndex((w) => w.id === 'rifle')});await stepBy(60);g.fire();await stepBy(3);`,
+    );
+    await verify('available', false, true);
+    return;
+  }
   if (has('hit')) {
     await act(`await t.spawn('walker','29,32',{frozen:true});
      await t.spawn('walker','30.6,30',{frozen:true});

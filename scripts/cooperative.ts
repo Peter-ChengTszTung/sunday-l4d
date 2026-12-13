@@ -135,7 +135,8 @@ export async function cooperative(
   const team = [a, b];
   const both = <T>(f: (p: Player) => Promise<T>) => Promise.all(team.map(f));
   const shot = (id: string) => both((p) => p.shot(id));
-  if (stage === 'passage') return (await import('./passage')).passage(a, b, url, expected, dir);
+  if (stage === 'passage' || stage === 'depot')
+    return (await import('./passage')).passage(a, b, url, expected, dir, stage === 'depot');
   if (stage.startsWith('record-'))
     return (await import('./takes')).take(a, b, url, query, expected, stage.slice(7), dir);
   if (['carousel', 'tram', 'monorail'].includes(stage))

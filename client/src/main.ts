@@ -4473,10 +4473,22 @@ function updateHud(dt: number): void {
     }
   } else {
     hud.ring(null);
+    // With a sight raised or a burst under way the centre of the image
+    // needs to stay legible. Only defer notices about unusable supplies.
+    // Keep every available interaction, mission message and hazard.
+    const quietSupply =
+      presentation === 'realistic' &&
+      (me.scoped || ironSightBlend > 0.38 || me.aiming || me.fireCd > -0.36) &&
+      (target?.kind === 'drop' ||
+        (target?.kind === 'pickup' &&
+          target.pv.def.kind !== 'obj' &&
+          target.pv.def.kind !== 'item')) &&
+      !target.usable;
     hud.prompt(
       me.mount >= 0 && me.st === PSTATE.ALIVE
         ? `<kbd>E</kbd> ${t('Let go')}`
-        : target?.kind === 'pickup' || target?.kind === 'mount' || target?.kind === 'drop'
+        : !quietSupply &&
+            (target?.kind === 'pickup' || target?.kind === 'mount' || target?.kind === 'drop')
           ? target.usable
             ? `<kbd>E</kbd> ${target.text}`
             : target.text

@@ -1415,3 +1415,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 
 - The full run flagged 15 pre-existing TypeScript files plus this growing log. Applied the repository formatter separately to those 15 files. Compared their parsed TypeScript syntax trees and transpiled JavaScript with the originals via Rolldown. All 15 pairs were identical after removing positions and literal formatting from the trees, with byte-identical JavaScript. No game data or rules changed.
 
+
+## 01:45 UTC · The shuttle bay and unusable supplies
+
+- At 694 seconds the first traversal stopped one button short of the finale. Walking to the navigation point then turning towards that point from the far side put an ammo refill ahead of the ignition. The driver now walks into range of the actual interaction, takes its bearing and uses E. No change to targeting, collision, range or priority.
+- Reproduced the gate, ignition and exit with `--stage=depot`, an explicit late-step jump in a scratch run. Both clients completed the 150-second hold, saw 261 kills, agreed on 849 tracked events and entered chapter two with baked visibility. Started the fresh end-to-end run.
+- The depot still showed a non-actionable ammo hint across a target during combat. In Realistic, secondary notices for unusable supplies now defer while aiming or firing. Kept usable controls, mission objects and hazard checks. Tested reading, firing, returning and active refill against the same Testing Room rack on Sharp and Realistic, with screenshots at every stage. Typecheck passed.
+

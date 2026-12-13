@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getLevel } from '../shared/chapters';
-import { ZT } from '../shared/constants';
+import { ZT, PLAYER } from '../shared/constants';
 import type { Player } from './cooperative';
 
 type Point = { x: number; y: number; z: number };
@@ -164,6 +164,7 @@ export async function passage(
   url: string,
   expected: readonly string[],
   dir: string,
+  depotOnly = false,
 ) {
   const L = getLevel(0),
     def = L.def;
@@ -178,6 +179,12 @@ export async function passage(
   await both((p) => p.until('g.mates.size===1&&q.snaps>=5', 'both survivors'));
   assert.deepEqual(await both((p) => p.call('return g.presentation')), expected);
   const ids = await both((p) => p.call<number>('return m.id'));
+  const startStep = depotOnly ? 21 : 0;
+  if (startStep) {
+    await a.call('g.jump(' + startStep + ')');
+    await both((p) => p.until('g.state().step===' + startStep, 'depot'));
+    await both((p) => p.call('await frames(16);q.events.length=0'));
+  }
   await both((p) => p.call(install));
   const start = Date.now();
   const elapsed = () => Math.round((Date.now() - start) / 1000);
@@ -237,11 +244,14 @@ export async function passage(
   const stash = def.pickups;
   try {
     await capture('entry');
-    await walk('starting supplies', [stash[1], stash[3]]);
-    await press(a, 'got', 1);
-    await press(b, 'got', 3);
-    await capture('supplies');
+    if (!startStep) {
+      await walk('starting supplies', [stash[1], stash[3]]);
+      await press(a, 'got', 1);
+      await press(b, 'got', 3);
+      await capture('supplies');
+    }
     for (const [i, step] of def.steps.entries()) {
+      if (i < startStep) continue;
       const n = String(i).padStart(2, '0');
       console.log(n, step.kind, step.objective, elapsed() + 's');
       await until('start ' + n, (s) => s.every((r) => r.step === i));
@@ -265,7 +275,32 @@ export async function passage(
             await both((p) => p.call('q.cover=true'));
             await a.call('g.cheat({calm:false})');
           }
-          await press(i % 2 ? b : a, 'use', step.target!);
+          // Navigation markers can be on a neighbouring tile. At
+          // the ignition, E would otherwise operate the ammo pile.
+          const operator = i % 2 ? b : a;
+          const obj = stash[step.target!];
+          const approach = await operator.call<number[]>(`
+            const point=${JSON.stringify(obj)};
+            const distance=()=>Math.hypot(m.x-point.x,m.z-point.z,m.gy-(point.y??0));
+            const start=distance(),end=performance.now()+6000;
+            const face=()=>{m.yaw=Math.atan2(m.x-point.x,m.z-point.z);m.pitch=-.13};
+            q.active=false;g.mouse.left=false;
+            try{
+              while(distance()>${PLAYER.useRange - 0.53}&&performance.now()<end){
+                face();g.keys.add('KeyW');await frames(1);
+              }
+              g.keys.delete('KeyW');await frames(12);face();await frames(1);
+              return [start,distance()];
+            }finally{g.keys.delete('KeyW');q.active=true}
+          `);
+          console.log(
+            'Interaction',
+            obj.id,
+            operator.label,
+            approach.map((n) => n.toFixed(2)),
+          );
+          assert(approach[1] < PLAYER.useRange, 'Out of range of ' + obj.label);
+          await press(operator, 'use', step.target!);
           if (step.hold) {
             await until('hold ' + n, (rs) => rs.every((s) => s.hold > 0));
             await wait(9200);
@@ -294,6 +329,7 @@ export async function passage(
       return {critical,sent:q.sent,sound:g.sound.ctx.state,shots:q.events.filter(e=>e[0]==='shot').length,
        kills:q.events.filter(e=>e[0]==='zdie').length}`),
     );
+    writeFileSync(join(dir, 'observations.json'), JSON.stringify(results, null, 2) + '\n');
     const events = results[0].critical;
     assert.deepEqual(events, results[1].critical);
     for (const r of results) {
@@ -307,16 +343,18 @@ export async function passage(
     const of = (name: string) => events.filter((e) => e[0] === name);
     assert.deepEqual(
       of('step').map((e) => e[1]),
-      def.steps.slice(1).map((_, i) => i + 1),
+      def.steps.slice(startStep + 1).map((_, i) => startStep + i + 1),
     );
-    assert.equal(of('checkpoint').length, 3);
-    assert.deepEqual(
-      of('item')
-        .map((e) => e[2])
-        .sort(),
-      [67, 69, 70, 71],
-    );
-    assert(of('zdie').some((e) => e[4] === ZT.SNACKER));
+    if (!startStep) {
+      assert.equal(of('checkpoint').length, 3);
+      assert.deepEqual(
+        of('item')
+          .map((e) => e[2])
+          .sort(),
+        [67, 69, 70, 71],
+      );
+      assert(of('zdie').some((e) => e[4] === ZT.SNACKER));
+    }
     assert.equal(of('end')[0][1], 1);
     console.log('Shared events', events.length, 'result', of('end'), results[0].shots, 'shots');
     await both((p) =>
