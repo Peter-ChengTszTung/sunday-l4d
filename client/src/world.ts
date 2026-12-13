@@ -707,6 +707,8 @@ export function buildWorld(L: Level): World {
     if (!built.noses.has(p)) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
   // Illuminated rooftop neon crowns & steel-truss signs on PolyBuildings (`pb.rooftopSign`).
+  const hexLuma = (hex: number): number =>
+    (0.299 * ((hex >> 16) & 255) + 0.587 * ((hex >> 8) & 255) + 0.114 * (hex & 255)) / 255;
   for (const pb of def.polyBuildings ?? []) {
     const rs = pb.rooftopSign;
     if (!rs) continue;
@@ -714,143 +716,243 @@ export function buildWorld(L: Level): World {
     if (norm.length < 3) continue;
     const ptsM: [number, number][] = norm.map(([px, pz]) => [px * T, pz * T]);
     let cx = 0,
-      cz = 0;
+      cz = 0,
+      minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
     for (const [px, pz] of ptsM) {
       cx += px;
       cz += pz;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (pz < minZ) minZ = pz;
+      if (pz > maxZ) maxZ = pz;
     }
     cx /= ptsM.length;
     cz /= ptsM.length;
-    // Pick the edge best matching `rs.face` (cardinal or yaw), or the longest straight edge.
-    let wantNx = 0,
-      wantNz = 0,
-      hasDir = false;
-    if (typeof rs.face === 'number') {
-      wantNx = Math.sin(rs.face);
-      wantNz = Math.cos(rs.face);
-      hasDir = true;
-    } else if (rs.face === 'n') {
-      wantNz = -1;
-      hasDir = true;
-    } else if (rs.face === 's') {
-      wantNz = 1;
-      hasDir = true;
-    } else if (rs.face === 'e') {
-      wantNx = 1;
-      hasDir = true;
-    } else if (rs.face === 'w') {
-      wantNx = -1;
-      hasDir = true;
+    const wM = maxX - minX,
+      dM = maxZ - minZ;
+    const minSide = Math.min(wM, dM);
+    const aspect = Math.max(wM, dM) / Math.max(0.1, minSide);
+    const hasSetback = pb.roofKind === 'art_deco' || pb.roofKind === 'stepped';
+    const inset = pb.roofKind === 'art_deco' ? 0.55 : 0.7;
+
+    type SignDir = 'n' | 's' | 'e' | 'w' | number | undefined;
+    type MountSpec = { edgeIdx: number; sx: number; sz: number; yaw: number; len: number };
+    const findMount = (dir: SignDir): MountSpec | null => {
+      let wantNx = 0,
+        wantNz = 0,
+        hasDir = false;
+      if (typeof dir === 'number') {
+        wantNx = Math.sin(dir);
+        wantNz = Math.cos(dir);
+        hasDir = true;
+      } else if (dir === 'n') {
+        wantNz = -1;
+        hasDir = true;
+      } else if (dir === 's') {
+        wantNz = 1;
+        hasDir = true;
+      } else if (dir === 'e') {
+        wantNx = 1;
+        hasDir = true;
+      } else if (dir === 'w') {
+        wantNx = -1;
+        hasDir = true;
+      }
+      let bestScore = -Infinity;
+      let best: MountSpec | null = null;
+      for (let i = 0; i < ptsM.length; i++) {
+        const [ax, az] = ptsM[i];
+        const [bx, bz] = ptsM[(i + 1) % ptsM.length];
+        const dx = bx - ax,
+          dz = bz - az;
+        const len = Math.hypot(dx, dz);
+        if (len < 2.2) continue;
+        const nx = dz / len,
+          nz = -dx / len;
+        const dot = hasDir ? nx * wantNx + nz * wantNz : 1;
+        if (hasDir && dot < 0.55) continue;
+        const score = hasDir ? dot * 20 + len : len;
+        if (score > bestScore) {
+          bestScore = score;
+          best = {
+            edgeIdx: i,
+            sx: (ax + bx) * 0.5 - nx * inset,
+            sz: (az + bz) * 0.5 - nz * inset,
+            yaw: Math.atan2(nx, nz),
+            len,
+          };
+        }
+      }
+      return best;
+    };
+
+    const wantDirs: SignDir[] = [];
+    if (rs.faces && rs.faces.length) {
+      for (const f of rs.faces) wantDirs.push(f);
+    } else if (rs.doubleSided) {
+      const isTower = aspect <= 1.65 && minSide >= 8.0;
+      if (isTower) {
+        wantDirs.push('n', 's', 'e', 'w');
+      } else {
+        let prim: 'n' | 's' | 'e' | 'w' = 's';
+        if (rs.face === 'n' || rs.face === 's' || rs.face === 'e' || rs.face === 'w') {
+          prim = rs.face;
+        } else {
+          const m0 = findMount(rs.face);
+          if (m0) {
+            const nx = Math.sin(m0.yaw),
+              nz = Math.cos(m0.yaw);
+            prim = Math.abs(nx) > Math.abs(nz) ? (nx > 0 ? 'e' : 'w') : nz > 0 ? 's' : 'n';
+          }
+        }
+        const opp: Record<'n' | 's' | 'e' | 'w', 'n' | 's' | 'e' | 'w'> = {
+          n: 's',
+          s: 'n',
+          e: 'w',
+          w: 'e',
+        };
+        wantDirs.push(prim, opp[prim]);
+      }
+    } else {
+      wantDirs.push(rs.face);
     }
-    let bestScore = -Infinity,
-      sx = cx,
-      sz = cz,
-      yaw = typeof rs.face === 'number' ? rs.face : 0,
-      span = 6;
-    for (let i = 0; i < ptsM.length; i++) {
-      const [ax, az] = ptsM[i];
-      const [bx, bz] = ptsM[(i + 1) % ptsM.length];
-      const dx = bx - ax,
-        dz = bz - az;
-      const len = Math.hypot(dx, dz);
-      if (len < 2.2) continue;
-      const nx = dz / len,
-        nz = -dx / len;
-      const score = hasDir ? (nx * wantNx + nz * wantNz) * 20 + len : len;
-      if (score > bestScore) {
-        bestScore = score;
-        const inset = pb.roofKind === 'art_deco' ? 0.55 : 0.7;
-        sx = (ax + bx) * 0.5 - nx * inset;
-        sz = (az + bz) * 0.5 - nz * inset;
-        yaw = Math.atan2(nx, nz);
-        span = Math.min(14, Math.max(3.6, len * 0.76));
+
+    const mounts: MountSpec[] = [];
+    const usedEdges = new Set<number>();
+    for (const dir of wantDirs) {
+      const m = findMount(dir);
+      if (m && !usedEdges.has(m.edgeIdx)) {
+        usedEdges.add(m.edgeIdx);
+        mounts.push(m);
       }
     }
+    if (!mounts.length) {
+      mounts.push({
+        edgeIdx: -1,
+        sx: cx,
+        sz: cz,
+        yaw: typeof rs.face === 'number' ? rs.face : 0,
+        len: 8,
+      });
+    }
+
     const baseY =
       (pb.roofKind === 'art_deco' ? (pb.lv ?? 0) * STOREY + pb.height : polyRoofTopY(pb)) + 0.02;
     const sh = rs.height ?? (rs.text ? 2.1 : 1.5);
     const legH = 1.05;
-    const col = rs.color ?? 0x5ff0e0;
-    const bg = rs.accent ?? 0x1d1633;
-    const rb = batchFor(sx, sz);
-    const rf = (m: pc.Mat4) => trs(sx, baseY, sz, 0, yaw, 0).mul(m);
-    const rpt = (lx: number, ly: number, lz: number): [number, number, number] => {
-      const v = rf(trs(lx, ly, lz)).getTranslation();
-      return [v.x, v.y, v.z];
-    };
+    const rawCol = rs.color ?? 0x5ff0e0;
+    const rawAcc = rs.accent;
+    // Guarantee razor-sharp neon contrast: if `accent` is a bright neon color (luma > 0.24),
+    // keep deep midnight-navy backing behind glowing lettering and use `accent` for the outer neon frame!
+    const brightAccent = rawAcc !== undefined && hexLuma(rawAcc) > 0.24;
+    const bg = rawAcc !== undefined && !brightAccent ? rawAcc : 0x16122c;
+    const fg = hexLuma(rawCol) < 0.35 ? 0xfff4d8 : rawCol;
+    const rimCol = brightAccent ? rawAcc! : fg;
     const STEEL = 0x3b3852;
-    const postCount = span > 8 ? 3 : 2;
-    const halfW = span * 0.5;
-    for (let i = 0; i < postCount; i++) {
-      const px = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
-      rb.add(
-        cube,
-        STEEL,
-        rf(trs(px, (legH + sh) * 0.5, -0.18, 0, 0, 0, 0.16, legH + sh, 0.16)),
-        'box',
-        0.015,
-      );
-      rb.add(cube, 0x2b2540, rf(trs(px, 0.05, -0.18, 0, 0, 0, 0.42, 0.1, 0.42)), 'none');
-      // Rear raking A-frame brace grounded on roof deck
-      strut(rb, STEEL, ...rpt(px, legH + sh * 0.72, -0.22), ...rpt(px, 0.05, -1.25), 0.1);
-    }
-    // Cross-bracing lattice struts between truss posts
-    for (let i = 0; i < postCount - 1; i++) {
-      const x0 = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
-      const x1 = -halfW + 0.45 + ((span - 0.9) * (i + 1)) / (postCount - 1);
-      strut(rb, STEEL, ...rpt(x0, 0.2, -0.18), ...rpt(x1, legH + 0.1, -0.18), 0.07);
-      strut(rb, STEEL, ...rpt(x1, 0.2, -0.18), ...rpt(x0, legH + 0.1, -0.18), 0.07);
-    }
-    if (rs.text) {
-      // Dark steel backing box + front & back illuminated lettered sign plates + neon border frame
-      rb.add(
-        cube,
-        0x221c38,
-        rf(trs(0, legH + sh * 0.5, 0, 0, 0, 0, span + 0.24, sh + 0.24, 0.2)),
-        'box',
-        0.025,
-      );
-      sign(rs.text, rf(trs(0, legH + sh * 0.5, 0.125)), span, sh, col, bg, true);
-      sign(rs.text, rf(trs(0, legH + sh * 0.5, -0.125, 0, Math.PI, 0)), span, sh, col, bg, true);
-      for (const sy of [legH - 0.13, legH + sh + 0.13])
-        glows.push(make(cube, col, rf(trs(0, sy, 0, 0, 0, 0, span + 0.3, 0.09, 0.26))));
-      for (const sx2 of [-halfW - 0.14, halfW + 0.14])
-        glows.push(
-          make(cube, col, rf(trs(sx2, legH + sh * 0.5, 0, 0, 0, 0, 0.09, sh + 0.34, 0.26))),
+    const multiMount = mounts.length > 1;
+    const spanFrac = mounts.length > 2 ? 0.66 : 0.76;
+    const braceBack = hasSetback
+      ? Math.min(1.15, Math.max(0.42, (pb.stepInset ?? 0.7) * T - inset - 0.18))
+      : 1.25;
+
+    for (const mSpec of mounts) {
+      const { sx, sz, yaw } = mSpec;
+      const span = Math.min(14, Math.max(3.6, mSpec.len * spanFrac));
+      const rb = batchFor(sx, sz);
+      const rf = (m: pc.Mat4) => trs(sx, baseY, sz, 0, yaw, 0).mul(m);
+      const rpt = (lx: number, ly: number, lz: number): [number, number, number] => {
+        const v = rf(trs(lx, ly, lz)).getTranslation();
+        return [v.x, v.y, v.z];
+      };
+      const postCount = span > 8 ? 3 : 2;
+      const halfW = span * 0.5;
+      for (let i = 0; i < postCount; i++) {
+        const px = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
+        rb.add(
+          cube,
+          STEEL,
+          rf(trs(px, (legH + sh) * 0.5, -0.18, 0, 0, 0, 0.16, legH + sh, 0.16)),
+          'box',
+          0.015,
         );
-      for (const sd of [-1, 1]) {
-        const [gx, gy, gz] = rpt(0, legH + sh * 0.5, sd * 0.85);
+        rb.add(cube, 0x2b2540, rf(trs(px, 0.05, -0.18, 0, 0, 0, 0.42, 0.1, 0.42)), 'none');
+        // Rear raking A-frame brace grounded cleanly on the roof/terrace deck
+        strut(rb, STEEL, ...rpt(px, legH + sh * 0.72, -0.22), ...rpt(px, 0.05, -braceBack), 0.1);
+      }
+      // Cross-bracing lattice struts between truss posts
+      for (let i = 0; i < postCount - 1; i++) {
+        const x0 = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
+        const x1 = -halfW + 0.45 + ((span - 0.9) * (i + 1)) / (postCount - 1);
+        strut(rb, STEEL, ...rpt(x0, 0.2, -0.18), ...rpt(x1, legH + 0.1, -0.18), 0.07);
+        strut(rb, STEEL, ...rpt(x1, 0.2, -0.18), ...rpt(x0, legH + 0.1, -0.18), 0.07);
+      }
+      if (rs.text) {
+        // Dark steel backing box + high-contrast illuminated lettered sign plates + neon border frame
+        rb.add(
+          cube,
+          0x1e1934,
+          rf(trs(0, legH + sh * 0.5, 0, 0, 0, 0, span + 0.24, sh + 0.24, 0.2)),
+          'box',
+          0.025,
+        );
+        sign(rs.text, rf(trs(0, legH + sh * 0.5, 0.125)), span, sh, fg, bg, true);
+        if (!hasSetback || !multiMount) {
+          sign(rs.text, rf(trs(0, legH + sh * 0.5, -0.125, 0, Math.PI, 0)), span, sh, fg, bg, true);
+        }
+        // Horizontal neon bars + non-overlapping vertical neon side bars (different depth avoids any corner tie)
+        for (const sy of [legH - 0.13, legH + sh + 0.13])
+          glows.push(make(cube, rimCol, rf(trs(0, sy, 0, 0, 0, 0, span + 0.3, 0.09, 0.26))));
+        for (const sx2 of [-halfW - 0.14, halfW + 0.14])
+          glows.push(
+            make(cube, rimCol, rf(trs(sx2, legH + sh * 0.5, 0, 0, 0, 0, 0.09, sh + 0.16, 0.24))),
+          );
+        const haloSides = multiMount ? [1] : [-1, 1];
+        for (const sd of haloSides) {
+          const [gx, gy, gz] = rpt(0, legH + sh * 0.5, sd * 0.85);
+          glowSpots.push({
+            x: gx,
+            y: gy,
+            z: gz,
+            size: Math.min(6.0, Math.max(2.6, span * 0.55)),
+            color: fg,
+            k: 0.62 * (0.35 + 0.65 * ctx.night),
+          });
+        }
+      } else {
+        // Illuminated Art-Deco neon crown frame (dark steel fascia backing + horizontal neon bars + finials)
+        rb.add(
+          cube,
+          bg,
+          rf(trs(0, legH + sh * 0.5, -0.02, 0, 0, 0, span + 0.12, sh * 0.88, 0.14)),
+          'box',
+          0.02,
+        );
+        const barYs = [legH + 0.16, legH + sh * 0.52, legH + sh - 0.12];
+        for (let bi = 0; bi < barYs.length; bi++) {
+          const bc = bi === 1 ? rimCol : fg;
+          glows.push(make(cube, bc, rf(trs(0, barYs[bi], 0.09, 0, 0, 0, span + 0.18, 0.11, 0.11))));
+        }
+        for (const sx2 of [-halfW, 0, halfW])
+          glows.push(
+            make(
+              cube,
+              0xffe2a0,
+              rf(trs(sx2, legH + sh + 0.18, 0.09, 0, 0, Math.PI / 4, 0.26, 0.26, 0.14)),
+            ),
+          );
+        const [gx, gy, gz] = rpt(0, legH + sh * 0.5, 0.6);
         glowSpots.push({
           x: gx,
           y: gy,
           z: gz,
-          size: Math.min(6.0, Math.max(2.6, span * 0.55)),
-          color: col,
-          k: 0.62 * (0.35 + 0.65 * ctx.night),
+          size: Math.min(4.8, Math.max(2.2, span * 0.45)),
+          color: fg,
+          k: 0.55 * (0.35 + 0.65 * ctx.night),
         });
       }
-    } else {
-      // Illuminated Art-Deco neon crown frame (horizontal neon tubes + glowing corner finials)
-      rb.add(cube, STEEL, rf(trs(0, legH + sh * 0.5, 0, 0, 0, 0, span, 0.14, 0.14)), 'none');
-      for (const fy of [legH + 0.16, legH + sh * 0.52, legH + sh - 0.12])
-        glows.push(make(cube, col, rf(trs(0, fy, 0.08, 0, 0, 0, span + 0.16, 0.11, 0.11))));
-      for (const sx2 of [-halfW, 0, halfW])
-        glows.push(
-          make(
-            cube,
-            0xffe2a0,
-            rf(trs(sx2, legH + sh + 0.18, 0.08, 0, 0, Math.PI / 4, 0.26, 0.26, 0.14)),
-          ),
-        );
-      const [gx, gy, gz] = rpt(0, legH + sh * 0.5, 0.6);
-      glowSpots.push({
-        x: gx,
-        y: gy,
-        z: gz,
-        size: Math.min(4.8, Math.max(2.2, span * 0.45)),
-        color: col,
-        k: 0.55 * (0.35 + 0.65 * ctx.night),
-      });
     }
   }
   // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
@@ -2766,16 +2868,27 @@ export function buildWorld(L: Level): World {
           mx = (ax + bx2) / 2,
           mz = (az + bz2) / 2,
           c = d.color ?? 0xffc94a;
-        const baseLv = storeyOfY(d.y - 0.1, S.levels);
-        const floorY = baseLv * STOREY;
-        const colH = d.y - floorY;
+        const startLv = storeyOfY(d.y - 0.1, S.levels);
         const STEEL = 0x3e4258;
-        const hasSupportNear = (wx: number, wz: number): boolean => {
+        // Resolve the real supporting floor storey directly beneath each column by stepping down
+        // from `storeyOfY(d.y - 0.1)` until a walkable floor cell (`!== F.NONE`) is reached, so
+        // tall ground-yard depot roofs (e.g. y = 5.8 m under open-air lv 1) ground cleanly at y = 0.
+        const floorLvAt = (wx: number, wz: number): number => {
           const tx = Math.floor(wx / T),
             tz = Math.floor(wz / T);
-          if (isWall(tx, tz, baseLv)) return true;
+          for (let lv = startLv; lv >= 0; lv--) {
+            if (floorOf(tx, tz, lv) !== F.NONE) return lv;
+          }
+          return 0;
+        };
+        const hasSupportNear = (wx: number, wz: number, colLv: number): boolean => {
+          const tx = Math.floor(wx / T),
+            tz = Math.floor(wz / T);
+          for (let lv = colLv; lv <= startLv; lv++) {
+            if (isWall(tx, tz, lv)) return true;
+          }
           for (const pr of def.props) {
-            if (pr.type !== 'pillar' || (pr.lv ?? 0) !== baseLv) continue;
+            if (pr.type !== 'pillar' || (pr.lv ?? 0) !== colLv) continue;
             const px = (pr.x + pr.w * 0.5) * T,
               pz = (pr.z + pr.d * 0.5) * T;
             if (Math.hypot(px - wx, pz - wz) < 2.6) return true;
@@ -2783,14 +2896,17 @@ export function buildWorld(L: Level): World {
           return false;
         };
         const emitColumn = (wx: number, wz: number, topY: number) => {
-          if (colH <= 0.4 || colH > 9.5 || hasSupportNear(wx, wz)) return;
+          const colLv = floorLvAt(wx, wz);
+          const colFloorY = colLv * STOREY;
+          const colH = d.y - colFloorY;
+          if (colH <= 0.4 || colH > 10.5 || hasSupportNear(wx, wz, colLv)) return;
           const cb = batchFor(wx, wz);
-          const hCol = topY - floorY;
+          const hCol = topY - colFloorY;
           const baseH = Math.min(0.28, hCol * 0.2);
           cb.add(
             cube,
             0x6f6e82,
-            trs(wx, floorY + baseH * 0.5, wz, 0, 0, 0, 0.44, baseH, 0.44),
+            trs(wx, colFloorY + baseH * 0.5, wz, 0, 0, 0, 0.44, baseH, 0.44),
             'box',
             0.015,
           );
@@ -2799,7 +2915,7 @@ export function buildWorld(L: Level): World {
             STEEL,
             trs(
               wx,
-              floorY + baseH + (hCol - baseH - 0.14) * 0.5,
+              colFloorY + baseH + (hCol - baseH - 0.14) * 0.5,
               wz,
               0,
               0,

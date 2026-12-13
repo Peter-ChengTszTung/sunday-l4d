@@ -1005,13 +1005,21 @@ export interface PolyBuilding {
   balconies?: boolean;
   /** Optional classical stone pilasters framing corners and bays (City Hall / Library / civic wings). */
   pilasters?: boolean;
-  /** Optional illuminated rooftop neon crown / steel-truss sign frame (front + back lettered plate when `text` set). */
+  /** Optional illuminated rooftop neon crown / steel-truss sign frame (lettered plate when `text` set). */
   rooftopSign?: {
     text?: string;
     color?: number;
     accent?: number;
     height?: number;
     face?: 'n' | 's' | 'e' | 'w' | number;
+    /** Explicit cardinal faces to mount rooftop signage on (e.g. `['n', 's', 'e']`). */
+    faces?: readonly ('n' | 's' | 'e' | 'w')[];
+    /**
+     * Multi-sightline signage: mounts opposite roof faces (`N+S` or `E+W`) on elongated roofs,
+     * or all 4 cardinal crown faces (`N, S, E, W`) on square/tower footprints so landmarks read
+     * cleanly from every approach.
+     */
+    doubleSided?: boolean;
   };
   /** Automatically carve overlapped uncarved `WALL.BUILDING` tiles cleanly so no boxy grid walls poke through. */
   autoCarve?: boolean;
