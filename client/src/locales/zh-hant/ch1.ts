@@ -139,6 +139,7 @@ export default {
   'STAIR TOWER': '樓梯塔',
   'EXIT: CITY HALL SQ': '出口：市政廳廣場',
   'SWEET DREAMS NIGHT': '好夢之夜',
+  'MALLOW BAY CITY HALL': '棉花糖灣市政廳',
   'CITY HALL': '市政廳',
   LIBRARY: '圖書館',
   SHHH: '噓——',

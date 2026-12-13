@@ -306,7 +306,7 @@ export function build() {
     awningColor: 0xe86b92,
     shopfront: { color: 0xffd89b, awningColor: 0xe86b92 },
     balconies: true,
-    rooftopSign: { text: 'SWEET DREAMS NIGHT', color: 0xff7ac8, accent: 0x5ff2e0, face: 'e' },
+    rooftopSign: { text: 'SWEET DREAMS NIGHT', color: 0xff7ac8, accent: 0x1a1433, face: 'e' },
     tag: 'ch1_west_ave_tower',
   });
   // Tier 1 Gable-roof brownstone block (x=4..17, z=40..53)
@@ -325,11 +325,13 @@ export function build() {
     tag: 'ch1_west_circle_parcel',
   });
   // Tier 2 Round Corner Tower hugging the inner SE curve of lower Marshmallow Avenue
-  polyBackdrop(18, 78, 30, 89, {
+  b.fill(19, 79, 29, 88);
+  b.walls(19, 79, 29, 88, WALL.BUILDING, 10.5);
+  polyBackdrop(19, 79, 30, 89, {
     height: 10.5,
     color: 0x78446e,
     lit: 0.34,
-    round: { nw: true, r: 2.8 },
+    round: { nw: true, r: 2.6 },
     awningColor: 0x2bb3c2,
     shopfront: { color: 0xffe4b0, awningColor: 0x2bb3c2 },
     balconies: true,
@@ -348,7 +350,7 @@ export function build() {
     awningColor: 0xff7ac8,
     shopfront: { color: 0xffe6b8, awningColor: 0xff7ac8 },
     balconies: true,
-    rooftopSign: { text: "TONY'S PIZZA", color: 0xff7ac8, accent: 0xffd43b, face: 'w' },
+    rooftopSign: { text: "TONY'S PIZZA", color: 0xff7ac8, accent: 0x1a1433, face: 'w' },
     tag: 'ch1_marshmallow_circle_hero',
   });
 
@@ -360,10 +362,10 @@ export function build() {
   b.walls(142, 0, 175, 5, WALL.BUILDING, 8.4);
   b.walls(176, 0, 205, 5, WALL.BUILDING, 11.4);
   b.walls(206, 0, 221, 5, WALL.BUILDING, 6.4);
-  b.facadeStyle(36, 0, 77, 5, { color: 0x6a3c62, roof: 0x3b213a, storeys: 3 });
+  b.facadeStyle(36, 0, 77, 5, { color: 0x6a3c62, roof: 0x3b213a, roofKind: 'gable', storeys: 3 });
   b.facadeStyle(78, 0, 105, 5, { color: 0x3d6680, roof: 0x243e52, storeys: 2 });
-  b.facadeStyle(106, 0, 127, 5, { color: 0x7a4854, roof: 0x452630, storeys: 3 });
-  b.facadeStyle(142, 0, 175, 5, { color: 0x5c488a, roof: 0x342a52, storeys: 2 });
+  b.facadeStyle(106, 0, 127, 5, { color: 0x7a4854, roof: 0x452630, roofKind: 'gable', storeys: 3 });
+  b.facadeStyle(142, 0, 175, 5, { color: 0x5c488a, roof: 0x342a52, roofKind: 'gable', storeys: 2 });
   b.facadeStyle(176, 0, 221, 5, { color: 0x355c78, roof: 0x223b50, storeys: 3 });
 
   // ==================================================================
@@ -448,15 +450,16 @@ export function build() {
   // 2. Curved Marshmallow Avenue, Snoozle Billboard & Kwik Mart (x=18..35, z=6..95)
   // ------------------------------------------------------------------
   // Dual-Grid already painted smooth S-curved Marshmallow Ave (r=1..15, swinging c=3..4 -> c=4..5 -> c=3..4 -> Circle)!
-  // Add crisp crosswalk & roadside details along the curved avenue:
-  b.prop('beacon', 33, 35, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'crosswalk' });
-  b.prop('beacon', 19, 18, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'speed' });
-  b.prop('beacon', 19, 74, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'stop' });
+  // Add crisp crosswalk & roadside details mounted cleanly on the sidewalk curbs (never center asphalt!):
+  b.prop('beacon', 39, 35, 1, 1, { rot: WEST, look: 'traffic_sign_kit', skin: 'crosswalk' });
+  b.prop('beacon', 18, 18, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'speed' });
+  b.prop('beacon', 18, 74, 1, 1, { rot: N, look: 'traffic_sign_kit', skin: 'stop' });
   b.label('MARSHMALLOW AVE', 23.5, 12, 26, CREAM);
   b.prop('beacon', 18, 7, 1, 1, { rot: E, look: 'neon_marquee_kit', skin: 'laundry' });
   b.waysign('board', 20, 10, S, { text: "TONY'S PIZZA" });
 
-  // First landmark: Illuminated steel-truss Snoozle Billboard overlooking the S-curve + teaching alarm cars!
+  // First landmark: Monumental Snoozle Billboard right across from Suds & Bubbles + S-curve billboards!
+  b.prop('billboard', 29, 15, 1, 4, { rot: WEST, look: 'rooftop_billboard_kit', skin: 'snoozle' });
   b.prop('billboard', 41, 24, 1, 6, { rot: WEST, look: 'rooftop_billboard_kit', skin: 'snoozle' });
   b.prop('billboard', 18, 44, 1, 3, {
     rot: E,
@@ -564,8 +567,8 @@ export function build() {
     dressing: 'cozy_diner',
   });
   b.carve(36, 66, 36, 69, F.TILES); // wide glowing double storefront doorway from Marshmallow Circle
-  b.deco('awning', 35.6, 67.5, { w: 1.2, d: 7.0, color: 0xd94848 });
-  lightbox(35.8, 67.5, WEST, "TONY'S PIZZA", { w: 5.0, h: 1.3, y: 3.4, color: 0xff7ac8 });
+  // Clean unobstructed brick storefront (sideways V-bar awning removed!) + proud lightbox & projecting pizza marquee
+  lightbox(35.85, 67.5, WEST, "TONY'S PIZZA", { w: 5.0, h: 1.3, y: 3.4, color: 0xff7ac8 });
   b.prop('beacon', 35, 65, 1, 1, { rot: WEST, look: 'neon_marquee_kit', skin: 'pizza' });
   b.prop('bench', 34, 64, 1, 2, { rot: WEST, look: 'bench_kit', skin: 'park_iron' });
   b.prop('bush', 35, 70);
@@ -574,6 +577,13 @@ export function build() {
   b.prop('counter', 37, 72, 6, 1, { color: CHERRY });
   b.prop('counter', 37, 77, 5, 1, { color: 0x8a8a99 });
   b.prop('counter', 44, 75, 3, 1);
+  // Populated mid-shift dining room tables & snug red vinyl diner booths (wide entry-to-kitchen aisle clear!)
+  b.prop('desk', 39, 65, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
+  b.prop('bench', 39, 64, 2, 1, { rot: S, look: 'bench_kit', skin: 'diner_booth' });
+  b.prop('desk', 45, 65, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
+  b.prop('bench', 45, 64, 2, 1, { rot: S, look: 'bench_kit', skin: 'diner_booth' });
+  b.prop('desk', 46, 69, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
+  b.prop('bench', 46, 70, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
   lay.furnish(tonysDining, 'diner', { lamps: false, applyStyle: false, seed: 31 });
   void tonysKitchen;
   b.pick('shotgun', 37, 73);
@@ -595,7 +605,8 @@ export function build() {
     'spike',
   );
   b.label("TONY'S PIZZA", 43, 66.5, 22, PINK);
-  b.lamp(43, 67.5);
+  b.lamp(40, 67);
+  b.lamp(46, 67);
   b.lamp(43, 74.5);
 
   // Crust Alley & Lane C (paved concrete pedestrian back-alleys leading south from Tony's to Pell Plaza Forecourt)
@@ -646,15 +657,17 @@ export function build() {
     dressing: 'garage',
   });
   b.paint(33, 104, 52, 113, F.ASPHALT); // driveway apron into garage gate (under 40 m -> no straight-road bloat!)
-  // Grounded Parking Gatehouse Booth spanning x=50..55, z=107..110 (breaks Crust Alley sightline + replaces broken security_kiosk!)
-  b.fill(50, 107, 55, 110);
-  b.walls(50, 107, 55, 110, WALL.BUILDING, 3.4);
-  b.facadeStyle(50, 107, 55, 110, { color: 0x3c4f6b, roof: 0x26344a, plain: true, storeys: 1 });
-  b.carve(51, 108, 54, 109, F.INTERIOR);
-  b.carve(52, 110, 53, 110, F.INTERIOR); // open south doorway facing forecourt & lever
-  b.prop('desk', 51, 108, 2, 1, { look: 'desk_kit', skin: 'office' });
+  // Landscaped F.GRASS median planter island (replaces blank bunker! Opens sightline to PELL PLAZA PARKING marquee
+  // while cleanly breaking Crust Alley's straight-road run since F.GRASS is non-road!)
+  b.paint(50, 107, 55, 109, F.GRASS);
+  b.prop('tree', 50, 108);
+  b.prop('tree', 55, 108);
+  b.prop('bush', 51, 107);
+  b.prop('bush', 54, 107);
   // Grounded parking ticket booth with striped boom barrier arm + projecting PARKING neon marquee + crescendo floodlight!
-  b.prop('cabin', 46, 108, 2, 1, { rot: N, look: 'ticket_booth_kit', skin: 'parking_boom' });
+  b.prop('cabin', 52, 108, 2, 1, { rot: N, look: 'ticket_booth_kit', skin: 'parking_boom' });
+  b.prop('beacon', 49, 109, 1, 1, { rot: N, look: 'waterfront_kit', skin: 'bollard' });
+  b.prop('beacon', 56, 109, 1, 1, { rot: N, look: 'waterfront_kit', skin: 'bollard' });
   b.prop('beacon', 35, 113, 1, 1, { rot: N, look: 'neon_marquee_kit', skin: 'parking' });
   b.prop('beacon', 63, 111, 1, 1, {
     rot: WEST,
@@ -662,8 +675,8 @@ export function build() {
     skin: 'construction',
   });
   const garageLever = b.obj('lever', 55, 112, 'Raise the garage barrier (ALARM!)');
-  // Prominent glowing PELL PLAZA PARKING marquee over the garage shutter mouth
-  lightbox(38.5, 114.6, N, 'PELL PLAZA PARKING', { w: 9.5, h: 1.5, y: 4.4, color: 0x5ff2e0 });
+  // Prominent glowing PELL PLAZA PARKING marquee over the garage shutter mouth (proud of z=115 wall!)
+  lightbox(38.5, 114.85, N, 'PELL PLAZA PARKING', { w: 9.5, h: 1.5, y: 4.4, color: 0x5ff2e0 });
   b.prop('barrier', 31, 107, 3, 1);
   b.prop('barrier', 43, 110, 3, 1);
   b.prop('barrier', 61, 107, 1, 3);
@@ -766,11 +779,16 @@ export function build() {
   b.prop('desk', 52, 136, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('desk', 57, 136, 2, 1, { look: 'desk_kit', skin: 'office' });
   b.prop('terminal', 61, 137, 1, 1, { look: 'console_kit', skin: 'industrial' });
-  // Caved-in concrete ceiling rubble & spilled debris cluster on Garage Level 2
+  // Caved-in concrete ceiling rubble, fallen rocks & work floodlight across Garage Level 2 center drive lane!
+  b.prop('rock', 43, 136, 3, 2);
   b.prop('barrier', 43, 140, 3, 1);
   b.prop('crate', 44, 141, 2, 1, { color: 0x7b7892 });
   b.prop('pallet', 42, 142, 2, 1);
-  b.prop('barrel', 46, 140, 1, 1, { color: 0xff922b });
+  b.prop('beacon', 47, 138, 1, 1, {
+    rot: WEST,
+    look: 'floodlight_tower_kit',
+    skin: 'construction',
+  });
   b.pick('medkit', 55, 138);
   b.pick('ammo', 50, 138);
   b.label('LEVEL 2', 74.5, 127.6, 22, GOLD);
@@ -892,10 +910,15 @@ export function build() {
   b.prop('barrier', 128, 141, 3, 1);
   b.prop('bench', 105, 142, 3, 1, { rot: S, look: 'bench_kit', skin: 'park_iron' });
   b.prop('bench', 122, 142, 3, 1, { rot: S, look: 'bench_kit', skin: 'park_iron' });
-  // Festive Dreamwell banner arches & floodlights framing the grand City Hall festival forecourt
+  // Festive Dreamwell banner arches, floodlights & bold west-facing SWEET DREAMS NIGHT billboard (37 m from Garage Pier!)
   b.prop('beacon', 108, 145, 2, 1, { rot: N, look: 'lantern_arch_kit', skin: 'dreamwell_fest' });
   b.prop('beacon', 121, 145, 2, 1, { rot: N, look: 'lantern_arch_kit', skin: 'dreamwell_fest' });
-  b.prop('beacon', 100, 150, 1, 1, { rot: E, look: 'floodlight_tower_kit', skin: 'dreamwell' });
+  b.prop('billboard', 99, 149, 1, 3, {
+    rot: WEST,
+    look: 'rooftop_billboard_kit',
+    skin: 'sweet_dreams',
+  });
+  b.prop('beacon', 102, 150, 1, 1, { rot: E, look: 'floodlight_tower_kit', skin: 'dreamwell' });
   b.prop('beacon', 130, 150, 1, 1, { rot: WEST, look: 'floodlight_tower_kit', skin: 'dreamwell' });
   // City Hall steps, classical limestone colonnade (clean stone_column — ZERO hazard stripes!) & 12 Dreamwell fog machines!
   b.paint(98, 146, 133, 158, F.CONCRETE);
@@ -911,20 +934,20 @@ export function build() {
     color: 0xd8cfe0,
     color2: 0xff7ac8,
   });
-  // Glowing high facade banners visible from BOTH City Hall Square AND Garage Viewpoint Pier (lv2)!
-  lightbox(115.5, 158.8, N, 'SWEET DREAMS NIGHT', {
-    w: 11,
+  // Distinct civic roof sign (MALLOW BAY CITY HALL) above pink festival portico + SPONSORED BY DREAMWELL sub-banner!
+  lightbox(115.5, 158.85, N, 'MALLOW BAY CITY HALL', {
+    w: 12,
     h: 1.6,
-    y: 10.4,
-    color: 0xff7ac8,
-    color2: 0x2b2540,
+    y: 10.6,
+    color: 0xfff1c9,
+    color2: 0x1a1433,
   });
-  lightbox(115.5, 158.8, N, 'SPONSORED BY DREAMWELL', {
+  lightbox(115.5, 158.85, N, 'SPONSORED BY DREAMWELL', {
     w: 8.5,
     h: 1.0,
     y: 8.6,
     color: 0xc9a8ff,
-    color2: 0x2b2540,
+    color2: 0x1a1433,
   });
   // Exact CITY HALL facade rect matching client/src/areas.ts FACADE_RULES [-21, 11, 21, 17] from label (115, 148)!
   b.fill(94, 159, 136, 165);
@@ -1024,11 +1047,13 @@ export function build() {
     'Sticky note on the returns desk',
     "Anyone who dozed off in the reading room got up at 3 and walked out. The ones still reading are fine. Note to self: overdue fines are not tonight's problem.",
   );
-  // Grand reading tables (banker's lamps!) & timber benches in the central reading nave
+  // Grand reading tables (banker's lamps!) & timber benches in foreground & central reading nave
+  b.prop('desk', 164, 140, 2, 1, { look: 'desk_kit', skin: 'library_table' });
+  b.prop('bench', 164, 139, 2, 1, { rot: S, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('desk', 168, 152, 3, 1, { look: 'desk_kit', skin: 'library_table' });
-  b.prop('bench', 168, 154, 3, 1, { rot: N, look: 'bench_kit', skin: 'canal_timber' });
+  b.prop('bench', 168, 153, 3, 1, { rot: N, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('desk', 176, 152, 3, 1, { look: 'desk_kit', skin: 'library_table' });
-  b.prop('bench', 176, 154, 3, 1, { rot: N, look: 'bench_kit', skin: 'canal_timber' });
+  b.prop('bench', 176, 153, 3, 1, { rot: N, look: 'bench_kit', skin: 'canal_timber' });
   // Warm brass chandeliers hanging over the grand reading hall
   b.deco('chandelier', 171, 145, { w: 3.8, y: 2.9 });
   b.deco('chandelier', 181, 145, { w: 3.8, y: 2.9 });
@@ -1037,9 +1062,15 @@ export function build() {
     b.prop('shelf', x, 138, 1, 5, BOOKS);
     b.prop('shelf', x, 145, 1, 4, BOOKS);
   }
-  b.prop('shelf', 162, 136, 4, 1, BOOKS);
+  // Line perimeter north, south, west & east walls with rich walnut bookshelves (zero blank drywall!)
+  b.prop('shelf', 162, 136, 12, 1, BOOKS);
+  b.prop('shelf', 179, 136, 8, 1, BOOKS);
+  b.prop('shelf', 162, 155, 10, 1, BOOKS);
+  b.prop('shelf', 174, 155, 12, 1, BOOKS);
+  b.prop('shelf', 162, 137, 1, 4, BOOKS);
+  b.prop('shelf', 162, 149, 1, 5, BOOKS);
   b.prop('shelf', 186, 137, 1, 5, BOOKS);
-  b.prop('shelf', 186, 146, 1, 5, BOOKS);
+  b.prop('shelf', 186, 146, 1, 8, BOOKS);
   b.nightlight(187, 142, '-x'); // Trap: Library nightlight
   b.label('LIBRARY', 173, 145, 24, CREAM);
   b.label('SHHH', 180, 140, 14, LAV);
@@ -1400,12 +1431,14 @@ export function build() {
   ])
     b.trail(x, z, N);
   b.carve(112, 38, 117, 47, F.SIDEWALK); // quiet dark northward dead-end hill vista
-  // Tier 2 Concentric Round Corner Tower crowning the NE bend of Clocktower Corner (exact integer bounds!)
-  polyBackdrop(118, 36, 128, 48, {
+  // Tier 2 Concentric Round Corner Tower crowning the NE bend of Clocktower Corner (strictly clear of Dual-Grid Bell St!)
+  b.fill(120, 36, 127, 47);
+  b.walls(120, 36, 127, 47, WALL.BUILDING, 9.2);
+  polyBackdrop(120, 36, 128, 48, {
     height: 9.2,
     color: 0x7c4a76,
     lit: 0.36,
-    round: { sw: true, r: 2.6 },
+    round: { sw: true, r: 2.4 },
     awningColor: 0xffd43b,
     shopfront: { color: 0xffe4b0, awningColor: 0xffd43b },
     balconies: true,
@@ -1439,25 +1472,28 @@ export function build() {
     dressing: 'cozy_diner',
   });
   b.carve(96, 45, 99, 49, F.SIDEWALK); // entrance from curved Bell St
-  lightbox(96.2, 47.0, E, 'KETTLE CORNER DINER', { w: 5.5, h: 1.1, y: 3.3, color: 0x5ff2e0 });
-  b.deco('awning', 96.4, 47.0, { w: 1.2, d: 6.0, color: 0xc8324b });
+  // Clean east storefront (sideways V-bar awning removed!) + proud lightbox & neon diner marquee
+  lightbox(96.15, 47.0, E, 'KETTLE CORNER DINER', { w: 5.5, h: 1.1, y: 3.4, color: 0x5ff2e0 });
   b.prop('beacon', 97, 45, 1, 1, { rot: E, look: 'neon_marquee_kit', skin: 'diner' });
   b.prop('counter', 78, 43, 10, 1, { color: 0x5ff2e0 });
   b.prop('terminal', 89, 43, 1, 1, { look: 'coffee' });
   b.prop('gen', 76, 43, 1, 1, { look: 'souppot' });
-  // Cozy retro booth tables & glossy red vinyl diner booths along the diner windows (wide central aisle clear!)
-  b.prop('desk', 77, 48, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
+  // Snug paired red vinyl diner booths tightly hugging each diner table along the south wall + central divider!
+  b.prop('desk', 77, 49, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
   b.prop('bench', 77, 50, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
-  b.prop('desk', 86, 48, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
-  b.prop('bench', 86, 50, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
-  b.prop('desk', 91, 48, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
+  b.prop('desk', 85, 49, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
+  b.prop('bench', 85, 50, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
+  b.prop('desk', 91, 49, 2, 1, { look: 'desk_kit', skin: 'diner_table' });
   b.prop('bench', 91, 50, 2, 1, { rot: N, look: 'bench_kit', skin: 'diner_booth' });
+  // Cozy mid-room wood-and-planter divider breaking the long diner bowling-alley feel
+  b.prop('counter', 83, 46, 1, 2, { color: 0x7a4838 });
+  b.prop('bush', 83, 45);
   lay.furnish(diner, 'diner', { lamps: false, applyStyle: false, seed: 73 });
   b.pick('ammo', 93, 44);
   b.label('KETTLE CORNER DINER', 86, 45, 18, TEAL);
   b.label('TAKE A PIE', 82, 48, 12, PINK);
-  b.waysign('board', 94, 49, WEST, { text: 'SAFE ROOM' });
-  for (const x of [79, 86, 93]) b.lamp(x, 46);
+  b.waysign('board', 94, 48, WEST, { text: 'SAFE ROOM' });
+  for (const x of [78, 82, 87, 92]) b.lamp(x, 46);
 
   // Walk-in Pantry Safe Room (Checkpoint 2, x=79..86, z=52..57)
   lay.zone('diner_pantry', {
@@ -1604,7 +1640,7 @@ export function build() {
     rooftopSign: {
       text: 'TRANSIT DEPOT',
       color: 0x5ff2e0,
-      accent: 0xff7ac8,
+      accent: 0x1a1433,
       height: 2.2,
       face: 'n',
     },
@@ -1623,17 +1659,17 @@ export function build() {
   b.carve(101, 95, 102, 95, F.INTERIOR);
   const shuttleDoor = b.door(101, 95, 102, 95, 'shutter', 'SHUTTLE No.4');
   b.label('SHUTTLE No. 4', 98, 93, 18, TEAL);
-  // Front destination lightbox on EAST ignition windscreen end (x=105.6) + grounded open-truss steel depot shed roof!
-  lightbox(105.6, 97.0, E, 'ST. MARIGOLD', { w: 2.6, h: 0.7, y: 3.1, color: 0x5ff2e0 });
+  // Front destination lightbox cleanly PROUD of EAST windscreen wall (x=106.15!) + grounded open-truss steel depot shed roof!
+  lightbox(106.15, 97.5, E, 'ST. MARIGOLD', { w: 2.8, h: 0.7, y: 3.1, color: 0x5ff2e0 });
   b.deco('canopy', 88, 93, { x1: 112, z1: 102, y: 5.8, color: 0x5ff2e0, style: 'depot' });
   // Depot floodlights bathing the Big Hold On arena!
   b.prop('beacon', 87, 89, 1, 1, { rot: S, look: 'floodlight_tower_kit', skin: 'depot' });
   b.prop('beacon', 111, 91, 1, 1, { rot: WEST, look: 'floodlight_tower_kit', skin: 'depot' });
 
-  // 3 Lane Mouth Overhead Lightboxes (immediate tactical readability for the Big Hold On!)
-  lightbox(92.5, 84.4, S, 'DEPOT GATE', { w: 4.8, h: 1.0, y: 3.3, color: 0xffd43b });
-  lightbox(118.6, 86.5, WEST, 'FREIGHT SPUR', { w: 4.2, h: 1.0, y: 3.3, color: 0xff7ac8 });
-  lightbox(81.4, 96.5, E, 'ROLLER DOOR', { w: 4.2, h: 1.0, y: 3.3, color: 0xff6b6b });
+  // 3 Lane Mouth Overhead Lightboxes (mounted proudly outside wall faces -> immediate Big Hold On readability!)
+  lightbox(92.5, 85.15, S, 'DEPOT GATE', { w: 4.8, h: 1.0, y: 3.3, color: 0xffd43b });
+  lightbox(118.85, 86.5, WEST, 'FREIGHT SPUR', { w: 4.2, h: 1.0, y: 3.3, color: 0xff7ac8 });
+  lightbox(82.15, 96.5, E, 'ROLLER DOOR', { w: 4.2, h: 1.0, y: 3.3, color: 0xff6b6b });
 
   // Lane C: West Roller Door & West Depot Alley (x=74..78, z=76..108 — strictly sealed from Depot Square & Forecourt!)
   b.carve(74, 76, 78, 108, F.CONCRETE);
@@ -1649,8 +1685,9 @@ export function build() {
   b.prop('barrier', 85, 90, 13, 1, { look: 'sandbags' });
   b.prop('barrier', 109, 86, 1, 5, { look: 'sandbags' });
   b.prop('truck', 84, 103, 3, 2, { look: 'forklift' });
-  b.prop('crate', 108, 103, 2, 1, { color: GUARD });
-  b.prop('barrel', 111, 103, 1, 1, { color: 0xff922b });
+  // Tucked cleanly along south maintenance wall (no glaring barrels obstructing Shuttle No. 4 sightline!)
+  b.prop('crate', 115, 105, 2, 1, { color: GUARD });
+  b.prop('barrel', 117, 105, 1, 1, { color: GUARD });
   b.mount('minigun', 108, 95, '-z');
   const ignition = b.obj('terminal', 105, 97, 'Crank the shuttle ignition');
   b.prop('beacon', 113, 97, 1, 1, { look: 'siren' });
@@ -1711,13 +1748,13 @@ export function build() {
     rooftopSign: {
       text: 'TRANSIT DEPOT',
       color: 0x5ff2e0,
-      accent: 0xffd43b,
+      accent: 0x1a1433,
       height: 1.6,
       face: 's',
     },
     tag: 'ch1_depot_south_crown',
   });
-  lightbox(101, 112.3, S, 'TRANSIT DEPOT', { w: 8.5, h: 1.6, y: 4.9, color: 0x5ff2e0 });
+  lightbox(101, 113.15, S, 'TRANSIT DEPOT', { w: 8.5, h: 1.6, y: 4.9, color: 0x5ff2e0 });
   for (const [x, z] of [
     [88, 88],
     [92, 92],
@@ -1820,14 +1857,14 @@ export function build() {
     'whiteboard',
   );
 
-  // Food Court Boss Arena (Midnight Snacker! Wide room x=48..67, z=19..31 with 4 ornate crimson lantern_post_kit posts!)
+  // Food Court Boss Arena (Midnight Snacker! Warm timber-beam 'pavilion' hall with 4 crimson lantern_post_kit posts!)
   lay.zone('food_court', {
     x: 48,
     z: 19,
     w: 20,
     d: 13,
     floor: F.TILES,
-    area: 'diner',
+    area: 'pavilion',
     dressing: 'night_market',
   });
   // 4 ornate crimson-lacquered lantern posts — ZERO parking-garage hazard stripes! ("Get behind a post. Not a counter, a post.")
@@ -1846,10 +1883,13 @@ export function build() {
   b.prop('counter', 67, 25, 1, 3, { rot: WEST, look: 'market_stall_kit', skin: 'honey_snoozle' });
   b.deco('lanterns', 49, 22, { x1: 66, z1: 28, h: 3.5 });
   b.deco('lanterns', 49, 28, { x1: 66, z1: 22, h: 3.5 });
+  b.deco('lanterns', 49.5, 25, { x1: 65.5, z1: 25, h: 3.6 });
+  b.deco('lanterns', 57.5, 20, { x1: 57.5, z1: 30, h: 3.6 });
   b.pick('medkit', 66, 30);
   b.pick('ammo', 64, 30);
   // Mounted cleanly on solid north wall strictly WEST of the canal exit doorway (x=56..59) — ZERO doorway clipping!
-  lightbox(52.0, 19.1, S, 'FOOD COURT', { w: 4.8, h: 1.1, y: 3.0, color: 0xffd43b });
+  lightbox(52.0, 19.15, S, 'FOOD COURT', { w: 4.8, h: 1.1, y: 3.0, color: 0xffd43b });
+  lightbox(63.5, 19.15, S, 'NIGHT MARKET', { w: 4.2, h: 0.9, y: 3.0, color: 0xff7ac8 });
   b.waysign('neon', 55, 19, E, { wall: '-z', text: 'LANTERN CANAL' });
   for (const [x, z] of [
     [53, 25],
@@ -1964,13 +2004,15 @@ export function build() {
     lit: 0.24,
     tag: 'ch1_gumdrop_canal_boathouse',
   });
-  // Tier 2 waterfront Round Corner Tower hugging Gumdrop St SE curve (exact integer bounds!)
+  // Tier 2 waterfront Round Corner Tower hugging Gumdrop St SE curve (respects Dual-Grid 1t sidewalk at z=24!)
   b.carve(204, 30, 209, 34, F.SIDEWALK);
-  polyBackdrop(192, 24, 204, 35, {
+  b.fill(192, 25, 203, 34);
+  b.walls(192, 25, 203, 34, WALL.BUILDING, 9.2);
+  polyBackdrop(192, 25, 204, 35, {
     height: 9.2,
     color: 0x356480,
     lit: 0.36,
-    round: { ne: true, se: true, r: 2.8 },
+    round: { ne: true, se: true, r: 2.6 },
     awningColor: 0x5ff2e0,
     shopfront: { color: 0xffe4b0, awningColor: 0x5ff2e0 },
     balconies: true,
@@ -1989,7 +2031,8 @@ export function build() {
   });
   b.carve(159, 24, 161, 24, F.INTERIOR); // west entry off Gumdrop St
   b.carve(174, 24, 176, 24, F.INTERIOR); // east exit back to Gumdrop St
-  lightbox(160.0, 24.1, N, 'SNOOZLE SLEEP SHOP', { w: 4.8, h: 0.9, y: 3.3, color: 0xff7ac8 });
+  // Proud exterior lightbox strictly in front of z=24 doorway lintel (zero lintel clipping!)
+  lightbox(160.5, 23.82, N, 'SNOOZLE SLEEP SHOP', { w: 4.8, h: 0.9, y: 3.55, color: 0xff7ac8 });
   b.prop('beacon', 162, 23, 1, 1, { rot: N, look: 'neon_marquee_kit', skin: 'snoozle' });
   b.prop('van', 166, 18, 1, 3, { rot: N, look: 'van_kit', skin: 'dreamwell' });
   b.prop('barrier', 166, 21, 1, 3); // full roadblock routing squad through Snoozle Sleep Shop!
@@ -2013,8 +2056,8 @@ export function build() {
   b.label('SNOOZLE PLUSH', 160, 30.2, 10, CREAM, E);
   b.lamp(162, 29.5);
   b.lamp(172, 29.5);
-  // Points straight SOUTH into Snoozle Sleep Shop west doorway (x=159..161, z=24) — fixed reversed arrow!
-  b.waysign('neon', 158, 23, S, { wall: '+z' });
+  // Sidewalk sandwich board off the shopfront glass pointing straight SOUTH into Snoozle Sleep Shop doorway!
+  b.waysign('board', 158, 22, S, { face: WEST, text: 'DETOUR' });
   b.waysign('board', 177, 22, E, { text: 'RIVER' });
   b.nightlight(156, 26, '+x'); // Trap: Sleep shop nightlight
 
@@ -2095,16 +2138,21 @@ export function build() {
   b.prop('beacon', 220, 44, 1, 1, { look: 'telescope' });
   // Harbor edge bollards, double-globe iron canal lamps & lifering posts along Bayfront Promenade!
   for (const [wz, skin] of [
+    [21, 'bollard'],
     [24, 'bollard'],
     [32, 'canal_lamp_double'],
     [38, 'lifering_post'],
+    [42, 'bollard'],
     [50, 'canal_lamp_double'],
     [56, 'bollard'],
+    [60, 'bollard'],
     [64, 'lifering_post'],
     [70, 'canal_lamp_double'],
   ] as const)
     b.prop('beacon', 221, wz, 1, 1, { rot: WEST, look: 'waterfront_kit', skin });
   b.prop('bench', 216, 30, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
+  b.prop('bench', 219, 39, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
+  b.prop('bench', 219, 48, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('bench', 216, 54, 1, 2, { rot: E, look: 'bench_kit', skin: 'canal_timber' });
   b.prop('dumpster', 210, 50);
   b.prop('dumpster', 210, 51);
@@ -2154,7 +2202,8 @@ export function build() {
     dressing: 'transit',
   });
   b.carve(214, 73, 219, 73, F.TILES);
-  lightbox(216.5, 73.1, N, 'NIGHT FERRY TERMINAL', { w: 6.2, h: 1.1, y: 3.3, color: 0x5ff2e0 });
+  // Proud exterior harbor marquee strictly in front of z=73 doorway lintel (zero lintel clipping!)
+  lightbox(216.5, 72.82, N, 'NIGHT FERRY TERMINAL', { w: 6.2, h: 1.0, y: 3.55, color: 0x5ff2e0 });
   b.carve(199, 86, 201, 86, F.CONCRETE);
   const freightStairs = b.door(199, 86, 201, 86, 'shutter', 'FREIGHT STAIRS');
   b.prop('counter', 201, 75, 1, 6, { color: 0x2f5f78 });
@@ -2267,8 +2316,9 @@ export function build() {
   b.prop('bench', 197, 76, 2, 1, { rot: S, look: 'tram_shelter_kit', skin: 'wharf_halt' });
   b.prop('bench', 197, 84, 2, 1, { rot: N, look: 'bench_kit', skin: 'transit_slat' });
   b.prop('pillar', 196, 83, 1, 1, { rot: WEST, look: 'signal_gantry_kit', skin: 'wharf_caution' });
-  b.prop('crate', 184, 84);
-  b.prop('crate', 170, 86);
+  // Low tactical sandbag cover (<= 1.1 m) preserving sweeping Sightline #3 west to Art-Deco Depot Tower!
+  b.prop('barrier', 184, 84, 1, 1, { look: 'sandbags' });
+  b.prop('barrier', 170, 86, 1, 1, { look: 'sandbags' });
   b.pick('ammo', 198, 85);
   b.pick('ammo', 182, 86);
   b.pick('medkit', 211, 75);
@@ -2312,8 +2362,10 @@ export function build() {
   b.walls(155, 83, 158, 83, WALL.BUILDING, STOREY + PARAPET);
   b.walls(155, 87, 158, 87, WALL.BUILDING, STOREY + PARAPET);
   b.stairs(155, 84, 158, 86, '+x'); // stairs down from Freight Bridge west end!
-  // Rail signal gantries & overhead catenary masts framing the dark Mallow Junction rail yard!
+  // Rail signal gantries, yard floodlight & overhead catenary masts framing the dark Mallow Junction rail yard!
   b.prop('pillar', 153, 82, 1, 1, { rot: S, look: 'signal_gantry_kit', skin: 'junction_stop' });
+  b.prop('pillar', 154, 88, 1, 1, { rot: N, look: 'signal_gantry_kit', skin: 'wharf_caution' });
+  b.prop('beacon', 153, 98, 1, 1, { rot: WEST, look: 'floodlight_tower_kit', skin: 'depot' });
   b.prop('pillar', 144, 70, 1, 1, { rot: S, look: 'signal_gantry_kit', skin: 'semaphore' });
   b.prop('pillar', 143, 88, 1, 1, { rot: E, look: 'catenary_pole_kit', skin: 'galvanized' });
   b.prop('pillar', 143, 100, 1, 1, { rot: E, look: 'catenary_pole_kit', skin: 'galvanized' });
@@ -2352,7 +2404,7 @@ export function build() {
 
   // Brick Signal Box Safe Room embedded in the railway embankment (Checkpoint 3, x=130..140, z=72..80)
   b.facadeStyle(129, 71, 141, 81, { color: 0x6e3a42, roof: 0x3b2026, plain: true, storeys: 1 });
-  lightbox(141.4, 75.5, E, 'SIGNAL BOX', { w: 3.6, h: 0.9, y: 3.2, color: 0xffd43b });
+  lightbox(142.15, 75.5, E, 'SIGNAL BOX', { w: 3.6, h: 0.9, y: 3.2, color: 0xffd43b });
   lay.zone('signal_box', {
     x: 130,
     z: 72,
