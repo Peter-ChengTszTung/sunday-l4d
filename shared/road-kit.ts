@@ -2472,6 +2472,7 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   const stEast = kit.snap(bridge.port('out'), 'st_east', {
     kind: 'straight',
     socket: 'street',
+    len: 10,
     dressing: {
       lamps: true,
       trees: true,
@@ -2481,11 +2482,11 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   });
   const plaza = kit.snap(stEast.port('out'), 'plaza_east', {
     kind: 'plaza',
-    ports: { north: 'street', west: 'street', south: 'street' },
+    ports: { north: 'street', west: 'street', east: 'street' },
   });
 
-  // 2. South off Plaza -> short 6t approach -> Cul-de-Sac turning bulb (eliminates throat nib!)
-  const culApproach = kit.snap(plaza.port('out'), 'cul_approach', {
+  // 2. East off Plaza (90° turn) -> short 6t approach -> Cul-de-Sac turning bulb
+  const culApproach = kit.snap(plaza.port('east'), 'cul_approach', {
     kind: 'straight',
     socket: 'street',
     len: 6,
@@ -2530,6 +2531,7 @@ export function buildRoadKitDemoChapter(theme?: Theme): ChapterDef {
   const branchSt1 = kit.snap(tAveSt.port('branch'), 'branch_st_1', {
     kind: 'straight',
     socket: 'street',
+    len: 10,
     dressing: { lamps: true },
   });
   const hub = kit.snap(branchSt1.port('out'), 'hub_roundabout', {

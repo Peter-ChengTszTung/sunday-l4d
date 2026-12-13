@@ -4,6 +4,7 @@
 import { TILE, STOREY, WEAPONS, PLAYER, MOUNT } from './constants';
 import {
   F,
+  FLOOR_NAMES,
   BEVEL,
   ALL_OPEN,
   RAMP_DX,
@@ -352,7 +353,11 @@ function checkPropSizes(L: Level, warnings: string[]): void {
   }
 }
 
-/** Straight unobstructed asphalt road corridor found by `findLongStraightRoads`. */
+/** Outdoor walkable road, pavement, sidewalk, alley, pier, and dirt-trail floor types. */
+export const isRoadFloor = (f: number): boolean =>
+  f === F.ASPHALT || f === F.SIDEWALK || f === F.CONCRETE || f === F.DIRT;
+
+/** Straight unobstructed outdoor road/pavement/sidewalk/path corridor found by `findLongStraightRoads`. */
 export interface StraightRoadRun {
   lv: number;
   axis: 'x' | 'z';
@@ -363,23 +368,33 @@ export interface StraightRoadRun {
   width: number;
   lengthTiles: number;
   lengthMetres: number;
+  /** Distinct floor surface names present inside the straight run (e.g. `['asphalt', 'sidewalk']`). */
+  floors: string[];
 }
 
-/** Map-design constraint thresholds for preventing (multiple) long straight roads. */
-export const LONG_ROAD_80M_TILES = 40; // 80 m unobstructed straight asphalt run
-export const LONG_ROAD_120M_TILES = 60; // 120 m unobstructed straight asphalt run
-export const LONG_ROAD_160M_TILES = 80; // 160 m unobstructed straight asphalt run
+/** Map-design constraint thresholds for preventing (multiple) long straight roads/paths/sidewalks. */
+export const LONG_ROAD_80M_TILES = 40; // 80 m unobstructed straight road/pavement/path run
+export const LONG_ROAD_120M_TILES = 60; // 120 m unobstructed straight road/pavement/path run
+export const LONG_ROAD_160M_TILES = 80; // 160 m unobstructed straight road/pavement/path run
 export const MAX_ROADS_80M = 5; // >= 80 m: max 5 per chapter
 export const MAX_ROADS_120M = 1; // >= 120 m: max 1 per chapter
-export const MAX_ROADS_160M = 0; // >= 160 m: max 0 per chapter (must bend, chicane, or detour)
+export const MAX_ROADS_160M = 0; // >= 160 m: max 0 per chapter (must bend, curve, or detour)
 
 /**
- * Scan every storey for straight F.ASPHALT road geometry corridors (width >= 2 tiles) of length >= `minTiles`.
- * Prop-blind: props (`def.propCell[n]`) do NOT break a straight road run — only non-prop solid walls,
- * non-asphalt floors, elevation ramps (`def.ramp[n] !== 0`), doors (`def.doorCell[n] >= 0`), or
- * 45° bevelled cells (`def.bevel[n] !== BEVEL.NONE`) break a run.
+ * Scan every storey for straight outdoor road/pavement/sidewalk/concrete/dirt corridors (width >= 2 tiles)
+ * of length >= `minTiles`.
+ * Prop-blind: props (`def.propCell[n]`) do NOT break a straight run — only non-prop solid walls,
+ * polygon buildings (`L.hasPolyAt`), non-road floors (indoor rooms, grass, water, void), elevation ramps
+ * (`def.ramp[n] !== 0`), doors (`def.doorCell[n] >= 0`), or 45° bevelled cells (`def.bevel[n] !== BEVEL.NONE`)
+ * break a run. Switching between `F.ASPHALT`, `F.SIDEWALK`, `F.CONCRETE`, and `F.DIRT` does NOT break a run.
+ * If `reachableDist` (from `L.distanceField(..., ALL_OPEN)`) is provided, runs with zero reachable tiles
+ * (such as decorative unreachable railway trackbeds) are excluded.
  */
-export function findLongStraightRoads(L: Level, minTiles = LONG_ROAD_80M_TILES): StraightRoadRun[] {
+export function findLongStraightRoads(
+  L: Level,
+  minTiles = LONG_ROAD_80M_TILES,
+  reachableDist?: Int16Array,
+): StraightRoadRun[] {
   const { W, H, levels, def } = L;
   const bevel = def.bevel;
   const runs: StraightRoadRun[] = [];
@@ -390,8 +405,9 @@ export function findLongStraightRoads(L: Level, minTiles = LONG_ROAD_80M_TILES):
       if (x < 0 || z < 0 || x >= W || z >= H) return false;
       const n = off + z * W + x;
       return (
-        def.floor[n] === F.ASPHALT &&
+        isRoadFloor(def.floor[n]) &&
         (!def.solid[n] || def.propCell[n] === 1) &&
+        !L.hasPolyAt(x, z, lv) &&
         def.ramp[n] === 0 &&
         def.doorCell[n] < 0 &&
         (!bevel || bevel[n] === BEVEL.NONE)
@@ -431,6 +447,7 @@ export function findLongStraightRoads(L: Level, minTiles = LONG_ROAD_80M_TILES):
           width: 1,
           lengthTiles: len,
           lengthMetres: len * TILE,
+          floors: [],
         });
       }
     };
@@ -464,7 +481,27 @@ export function findLongStraightRoads(L: Level, minTiles = LONG_ROAD_80M_TILES):
   }
 
   return runs
-    .filter((r) => r.width >= 2 && r.lengthTiles >= minTiles)
+    .filter((r) => {
+      if (r.width < 2 || r.lengthTiles < minTiles) return false;
+      const off = r.lv * W * H;
+      const seen = new Set<string>();
+      let hasReachable = !reachableDist;
+      for (let p = r.start; p <= r.end; p++) {
+        for (let c = r.c0; c <= r.c1; c++) {
+          const x = r.axis === 'x' ? p : c;
+          const z = r.axis === 'x' ? c : p;
+          const n = off + z * W + x;
+          const fl = def.floor[n];
+          if (isRoadFloor(fl)) {
+            seen.add(FLOOR_NAMES[fl]);
+            if (reachableDist && reachableDist[n] < INF) hasReachable = true;
+          }
+        }
+      }
+      if (!hasReachable) return false;
+      r.floors = [...seen];
+      return true;
+    })
     .sort((a, b) => b.lengthTiles - a.lengthTiles);
 }
 
@@ -489,8 +526,34 @@ export function findChicaneSpam(L: Level, runs?: StraightRoadRun[]): ChicaneSpam
   for (const r of corridors) {
     if (r.width < 4) continue;
     const off = r.lv * W * L.H;
-    const mid = (r.c0 + r.c1) / 2;
-    const minBlockTiles = Math.max(2, Math.ceil(r.width * 0.4));
+    // Narrow the cross-section to the carriageway (F.ASPHALT) when present so outer sidewalks
+    // don't dilute the 40% chicane-blockade threshold on mixed asphalt+sidewalk corridors.
+    let c0 = r.c0,
+      c1 = r.c1;
+    if (r.floors.includes('asphalt')) {
+      let a0 = c1 + 1,
+        a1 = c0 - 1;
+      for (let c = r.c0; c <= r.c1; c++) {
+        let hits = 0;
+        const step = Math.max(1, Math.floor((r.end - r.start) / 12));
+        for (let p = r.start; p <= r.end; p += step) {
+          const x = r.axis === 'x' ? p : c;
+          const z = r.axis === 'x' ? c : p;
+          if (def.floor[off + z * W + x] === F.ASPHALT) hits++;
+        }
+        if (hits >= 3) {
+          if (c < a0) a0 = c;
+          if (c > a1) a1 = c;
+        }
+      }
+      if (a1 - a0 + 1 >= 3) {
+        c0 = a0;
+        c1 = a1;
+      }
+    }
+    const effWidth = c1 - c0 + 1;
+    const mid = (c0 + c1) / 2;
+    const minBlockTiles = Math.max(2, Math.ceil(effWidth * 0.4));
 
     const blockades: { pos: number; side: -1 | 0 | 1 }[] = [];
     let grpPosSum = 0,
@@ -512,7 +575,7 @@ export function findChicaneSpam(L: Level, runs?: StraightRoadRun[]): ChicaneSpam
     for (let p = r.start; p <= r.end; p++) {
       let blocked = 0,
         cSum = 0;
-      for (let c = r.c0; c <= r.c1; c++) {
+      for (let c = c0; c <= c1; c++) {
         const x = r.axis === 'x' ? p : c;
         const z = r.axis === 'x' ? c : p;
         const n = off + z * W + x;
@@ -552,11 +615,11 @@ export function findChicaneSpam(L: Level, runs?: StraightRoadRun[]): ChicaneSpam
   return out;
 }
 
-function checkLongStraightRoads(L: Level, warnings: string[]): void {
-  const runs80 = findLongStraightRoads(L, LONG_ROAD_80M_TILES);
+function checkLongStraightRoads(L: Level, warnings: string[], reachableDist?: Int16Array): void {
+  const runs80 = findLongStraightRoads(L, LONG_ROAD_80M_TILES, reachableDist);
   if (!runs80.length) return;
   const fmt = (r: StraightRoadRun) =>
-    `${r.axis}-axis@${r.c0}..${r.c1}[${r.start}..${r.end}]${r.lv ? ` lv${r.lv}` : ''} (${r.lengthMetres} m)`;
+    `${r.axis}-axis@${r.c0}..${r.c1}[${r.start}..${r.end}]${r.lv ? ` lv${r.lv}` : ''} (${r.lengthMetres} m${r.floors.length ? `, ${r.floors.join('+')}` : ''})`;
   const runs160 = runs80.filter((r) => r.lengthTiles >= LONG_ROAD_160M_TILES);
   const runs120 = runs80.filter((r) => r.lengthTiles >= LONG_ROAD_120M_TILES);
 
@@ -1102,7 +1165,7 @@ export function validateChapter(L: Level): ChapterReport {
   checkTraps(L, errors, warnings);
   checkCh5(L, errors, warnings);
   checkPropSizes(L, warnings);
-  checkLongStraightRoads(L, warnings);
+  checkLongStraightRoads(L, warnings, all);
 
   const usedDoors = new Set(def.steps.flatMap((s) => [...s.opens, ...(s.bossOpens ?? [])]));
   // A lift may stay shut for good (a faulted car is set dressing); any other door that never opens is a mistake.

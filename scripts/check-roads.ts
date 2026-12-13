@@ -454,7 +454,9 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     pl.road({ id: 'ok_120', axis: 'x', from: 4, to: 67, at: 10, preset: 'street' });
     for (let k = 1; k < 5; k++) {
       pl.road({ id: `ok_80_${k}`, axis: 'x', from: 4, to: 47, at: 10 + k * 14, preset: 'street' });
-      pb.carve(24, 10 + (k - 1) * 14 + 3, 27, 10 + k * 14 - 3, F.SIDEWALK);
+      // Stagger vertical sidewalk connectors so they don't form a 6th >= 80 m straight sidewalk!
+      const cx = k % 2 === 1 ? 14 : 34;
+      pb.carve(cx, 10 + (k - 1) * 14 + 3, cx + 3, 10 + k * 14 - 3, F.SIDEWALK);
     }
     pb.start([[6, 10]]);
     pb.gather({ x0: 43, z0: 64, x1: 47, z1: 68 }, { objective: 'End' });
@@ -466,6 +468,59 @@ for (let i = 0; i < CHAPTERS.length; i++) {
       issues.push(
         `valid road budget (5x >=80m, 1x >=120m, 0x >=160m) unexpectedly warned: ${roadWarns.join('; ')}`,
       );
+    }
+  }
+
+  // 8d. All outdoor road/pavement/sidewalk/concrete/dirt surfaces must enforce the same prop-blind limit
+  for (const [label, fl] of [
+    ['sidewalk', F.SIDEWALK],
+    ['concrete', F.CONCRETE],
+    ['dirt', F.DIRT],
+  ] as const) {
+    const sb = new LevelBuilder(96, 16, 1);
+    sb.walls(0, 0, 95, 15, WALL.BUILDING, 4.2);
+    sb.carve(4, 6, 88, 9, fl);
+    sb.start([[6, 7]]);
+    sb.gather({ x0: 84, z0: 6, x1: 88, z1: 9 }, { objective: `End ${label}` });
+    const SL = new Level(sb.done({ id: `surf_${label}`, title: '', subtitle: '', intro: '' }));
+    const runs = findLongStraightRoads(SL);
+    if (!runs.some((r) => r.lengthTiles >= 80 && r.floors.includes(label))) {
+      issues.push(`findLongStraightRoads() missed >= 160 m straight ${label} corridor`);
+    }
+    const rep = validateChapter(SL);
+    if (!rep.warnings.some((w) => w.includes('>= 160 m (max 0)'))) {
+      issues.push(`validateChapter() failed to warn on >= 160 m straight ${label} corridor`);
+    }
+  }
+  // Mixed surface swap (asphalt -> sidewalk -> concrete -> dirt) MUST NOT break a straight run;
+  // indoor (F.INTERIOR) and park lawn (F.GRASS) detours MUST break a straight run.
+  {
+    const mb = new LevelBuilder(96, 16, 1);
+    mb.walls(0, 0, 95, 15, WALL.BUILDING, 4.2);
+    mb.carve(4, 6, 25, 9, F.ASPHALT);
+    mb.carve(26, 6, 46, 9, F.SIDEWALK);
+    mb.carve(47, 6, 67, 9, F.CONCRETE);
+    mb.carve(68, 6, 88, 9, F.DIRT);
+    mb.start([[6, 7]]);
+    mb.gather({ x0: 84, z0: 6, x1: 88, z1: 9 }, { objective: 'End mixed' });
+    const ML = new Level(mb.done({ id: 'surf_mixed', title: '', subtitle: '', intro: '' }));
+    const mRuns = findLongStraightRoads(ML);
+    if (!mRuns.some((r) => r.lengthTiles >= 80 && r.floors.length === 4)) {
+      issues.push(
+        `findLongStraightRoads() was bypassed by swapping asphalt/sidewalk/concrete/dirt surfaces`,
+      );
+    }
+
+    const gb = new LevelBuilder(96, 16, 1);
+    gb.walls(0, 0, 95, 15, WALL.BUILDING, 4.2);
+    gb.carve(4, 6, 40, 9, F.SIDEWALK);
+    gb.carve(41, 6, 52, 9, F.GRASS);
+    gb.carve(53, 6, 88, 9, F.SIDEWALK);
+    gb.start([[6, 7]]);
+    gb.gather({ x0: 84, z0: 6, x1: 88, z1: 9 }, { objective: 'End grass break' });
+    const GL = new Level(gb.done({ id: 'surf_grass_break', title: '', subtitle: '', intro: '' }));
+    if (findLongStraightRoads(GL).length !== 0) {
+      issues.push(`F.GRASS park lawn unexpectedly merged two short sidewalks into >= 80 m run`);
     }
   }
 }
@@ -626,15 +681,15 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     guardrail: true,
     trees: true,
     points: [
-      [10, 14],
-      [24, 26],
-      [40, 14],
-      [56, 36],
-      [72, 48],
+      [10, 10],
+      [24, 34],
+      [44, 12],
+      [58, 40],
+      [74, 52],
     ],
   });
-  sb.start([[12, 14]]);
-  sb.gather({ x0: 70, z0: 46, x1: 76, z1: 50 }, { objective: 'End of spline highway' });
+  sb.start([[12, 10]]);
+  sb.gather({ x0: 70, z0: 48, x1: 76, z1: 54 }, { objective: 'End of spline highway' });
   const SL = new Level(sb.done({ id: 'spline_check', title: 'Spline', subtitle: '', intro: '' }));
   if (!SL.def.roadSplines?.some((r) => r.id === 'coast_spline' && r.samples.length >= 20)) {
     issues.push(`splineRoad did not register RoadSpline metadata on ChapterDef.roadSplines`);
@@ -644,7 +699,7 @@ for (let i = 0; i < CHAPTERS.length; i++) {
       `splineRoad rasterized zero asphalt (${sp.asphaltTiles}) or sidewalk (${sp.sidewalkTiles}) tiles`,
     );
   }
-  if (!bruteReachable2x2(SL, 12, 14, 72, 48, 0)) {
+  if (!bruteReachable2x2(SL, 12, 10, 74, 52, 0)) {
     issues.push(`Brute (2x2) cannot traverse curved splineRoad from start to end`);
   }
   if (findLongStraightRoads(SL).length > 0) {
@@ -747,7 +802,7 @@ for (let i = 0; i < CHAPTERS.length; i++) {
     anchors: [
       { id: 'a_start', x: 8, z: 8, w: 10, d: 10, kind: 'saferoom' },
       { id: 'a_park', x: 46, z: 24, w: 12, d: 12, kind: 'park' },
-      { id: 'a_plaza', x: 14, z: 50, w: 14, d: 12, kind: 'plaza' },
+      { id: 'a_plaza', x: 24, z: 50, w: 14, d: 12, kind: 'plaza' },
     ],
   });
   if (plan.maxLegTiles > 20) {
@@ -764,7 +819,7 @@ for (let i = 0; i < CHAPTERS.length; i++) {
   const DL = new Level(
     db.done({ id: 'district_check', title: 'District', subtitle: '', intro: '' }),
   );
-  if (!bruteReachable2x2(DL, 12, 12, 50, 28, 0) || !bruteReachable2x2(DL, 12, 12, 20, 54, 0)) {
+  if (!bruteReachable2x2(DL, 12, 12, 50, 28, 0) || !bruteReachable2x2(DL, 12, 12, 30, 54, 0)) {
     issues.push(`Brute (2x2) cannot reach all planDistrict anchors`);
   }
   if (findLongStraightRoads(DL).length > 0) {

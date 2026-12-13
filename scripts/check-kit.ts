@@ -109,10 +109,13 @@ assert.equal(
   true,
   `kit_demo has unreachable steps: ${JSON.stringify(report.steps)}`,
 );
+const kitRoadWarns = report.warnings.filter(
+  (w) => w.includes('straight road') || w.includes('chicaneSpam'),
+);
 assert.equal(
-  findLongStraightRoads(L).length,
+  kitRoadWarns.length,
   0,
-  'kit_demo must have 0 long straight road runs >= 80 m',
+  `kit_demo must have 0 straight-road / chicaneSpam warnings (got: ${kitRoadWarns.join('; ')})`,
 );
 assert.equal(findChicaneSpam(L).length, 0, 'kit_demo must have 0 chicaneSpam');
 

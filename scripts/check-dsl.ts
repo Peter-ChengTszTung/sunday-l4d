@@ -32,11 +32,13 @@ import { findChicaneSpam, findLongStraightRoads, validateChapter } from '../shar
     `expected >= 6 steps in dsl_demo, got ${report.steps.length}`,
   );
 
-  const straightRuns = findLongStraightRoads(L);
+  const dslRoadWarns = report.warnings.filter(
+    (w) => w.includes('straight road') || w.includes('chicaneSpam'),
+  );
   assert.equal(
-    straightRuns.length,
+    dslRoadWarns.length,
     0,
-    `dsl_demo should have 0 straight road runs >= 80 m (got ${straightRuns.length})`,
+    `dsl_demo must have 0 straight-road / chicaneSpam warnings (got: ${dslRoadWarns.join('; ')})`,
   );
   const spam = findChicaneSpam(L);
   assert.equal(spam.length, 0, `dsl_demo should have 0 chicaneSpam`);

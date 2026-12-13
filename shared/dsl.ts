@@ -1129,8 +1129,8 @@ export class MapDSL {
  * Preview via `/tools/level.html?dsl=demo` and verified by `scripts/check-dsl.ts`.
  */
 export function buildDslDemoChapter(theme?: Theme): ChapterDef {
-  const b = new LevelBuilder(140, 110, 2);
-  b.walls(0, 0, 139, 109, WALL.BUILDING, 8.4);
+  const b = new LevelBuilder(140, 130, 2);
+  b.walls(0, 0, 139, 129, WALL.BUILDING, 8.4);
 
   const m = new MapDSL(b);
 
@@ -1189,7 +1189,7 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
   const e1 = m.connect(safe.east, circle, {
     kind: 'spline',
     length: 30,
-    bend: 10,
+    bend: 14,
     preset: 'street',
     median: 'double-yellow',
   });
@@ -1211,7 +1211,7 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
   const e3 = m.connect(garden.south, midPlaza, {
     kind: 'spline',
     length: 28,
-    bend: 7,
+    bend: 13,
     preset: 'street',
   });
   e3.prop(0.5, 'right', 'van', 1, 3, { look: 'van_kit', skin: 'police' });
@@ -1225,9 +1225,9 @@ export function buildDslDemoChapter(theme?: Theme): ChapterDef {
   });
   e4.label(0.5, 'DSL HILL CREST');
 
-  // 5. Hybrid RoadKit bridge right off Finale Plaza west:
+  // 5. Hybrid RoadKit bridge right off Finale Plaza south (90° turn off the hill crest!):
   //    Street->Alley A->B adapter -> Service Alley branch + Suburban Cul-de-Sac turnaround
-  const alleyT = m.adapter(finale.west, 'dsl_kit_st_alley', 't_st_alley', {
+  const alleyT = m.adapter(finale.south, 'dsl_kit_st_alley', 't_st_alley', {
     turn: 'right',
     dressing: { lamps: true, crosswalks: true },
   });

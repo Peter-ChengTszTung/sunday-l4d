@@ -1124,8 +1124,8 @@ export function buildDualGridDemoChapter(theme?: Theme): ChapterDef {
       G#G.#SS#.BB..#C#.G
       G#.##AA###G##.C..G
       G#..#AA#..RR..#..G
-      G#...PP..BGG..#~~G
-      G#...PP..BB..##~~G
+      G##..PP..BGG..#~~G
+      G##..PP..BB..##~~G
       G##..RR...##..R~~G
       G#G##..##....##~~G
       G################G
