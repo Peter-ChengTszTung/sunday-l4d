@@ -194,7 +194,10 @@ export function fabric(
       )
     : 0;
   return [
-    tint(mixPaint(c, 0x411b17, soil * 0.71), clamp(0.94 + hue + w * 13.7 - edge, 0.4, 1.16)),
+    tint(
+      mixPaint(c, 0x411b17, soil * (p.look.zombie === 'walker' ? 0.218 : 0.71)),
+      clamp(0.94 + hue + w * 13.7 - edge, 0.4, 1.16),
+    ),
     mat,
   ];
 }

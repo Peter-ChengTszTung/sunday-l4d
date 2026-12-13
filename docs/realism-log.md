@@ -1303,3 +1303,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The same light, eye and id over the six meshes (patients0–1) exposed a fringe spanning the forehead as a straight blade. Wrapped it around the underlying head contour, adjusted jaw, cheeks, lip and lid shape per base and fitted jaw and eyelid motion per walker. Compared under soft light, off-axis, and in a torchlit run through patients7. The scar pattern and clouding now also depend on the replicated id. Keep the dark pupil readable through the veil.
 - Replayed the in-game approach, hit, flinch, collapse, sight and movement tests in reeling. Inspected near contacts and the floor. Hordes, depth ties and tsc passed, including 2,730 pose comparisons, 1,336,727 shadow-only vertices and 13 crowd draws for the last 60 visible infected. The ragged and long cuts still have a solid silhouette at arm’s length.
 
+
+## 00:15 UTC · The shoulder seam under load
+
+- Reviewed all six walker variations under daylight and moving torchlight before and after changing the upper sleeve angle and seam, overlapping the torn hems and conforming the breast patch to the moving shoulder (`overcoat0–5`). Anchored the undyed fibres of the exposed gauze independently of the cloth dye. Wove the stained parts of the binding into the cloth response. Inspected `wardrobe-new` during a close approach, a hit and the next attack.
+- Type checking, 866-model audit and horde pose tests passed. The latter checked the 2,730 matching poses and 1,379,315 individual vertices of excluded draws. Inspected `wardrobe1080` at gameplay distance as the wave arrived, during contact and reloading in the crowd. Production contact / close crowd results were 60.0 / 59.9 fps at 1080p, 51.6 / 48.7 fps at 1440p. No frame over 50 ms in either test. This is a live room, so the number and position of survivors in the wave vary.
+

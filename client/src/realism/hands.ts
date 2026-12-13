@@ -352,7 +352,7 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
           : L - (cut && !right ? 0.058 : 0.031);
     const hem = -seamAt;
     const dress = z === 'weeper' || z === 'drooler' || z === 'toothfairy';
-    const armRadius = 0.0525 * build;
+    const armRadius = (street ? 0.0488 : 0.0525) * build;
     const rows: Section[] = [
       [-L - 0.003, wrist * 0.86, wrist * 0.83],
       [-L + 0.019, wrist, wrist * 0.86],
@@ -463,7 +463,7 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         const elbow = exp(-(((y + d) / 0.052) ** 2));
         const cap = ease((y + 0.068) / 0.122);
         const radius =
-          (dress ? 0.006 : cut ? 0.0062 : 0.0078) +
+          (dress ? 0.006 : cut ? 0.0062 : street ? 0.0053 : 0.0078) +
           0.0022 * sin(4 * a + y * 12) +
           (cut || street
             ? ((cut ? 0.0018 : 0.003) + (cut?.ease ?? street!.space) * 0.31 + 0.0032 * elbow) * cuff
@@ -474,7 +474,7 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         // Wrap the sleeve head over the acromion. The inboard edge
         // disappears under the yoke, the outside falls down the arm.
         q[0] -= s * cap * (cut || street ? 0.036 : 0.024) * Math.min(1.36, build);
-        if (cut) {
+        if (cut || street) {
           // Turn the sleeve head under the yoke on the medial side.
           const set = ease((y - 0.018) / 0.034);
           q[0] -= s * 0.0038 * set;
@@ -523,6 +523,17 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
         for (const v of [0.004, 0.023])
           seam(f, canvas(tint(hemDye, 1.29)), (t) => top(t * tau, hem + v, 0.0053), 23, 0.00104);
         if (cut) finishSleeve(f, cut, top, hem, s, shirt, d);
+        if (street) {
+          // The outer and inner seams share the sleeve deformation.
+          const run = (v: number, off = 0) =>
+            top(
+              s * (1.92 + 0.19 * sin(v * 3.15) + off),
+              0.018 + (hem + 0.01) * v,
+              0.00169 - 0.006 * ease((0.22 - v) / 0.22),
+            );
+          seam(f, canvas(tint(hemDye, 0.713)), (v) => run(v), 32, 0.00174);
+          seam(f, weave(tint(hemDye, 1.204)), (v) => run(v, 0.069), 32, 0.00091);
+        }
         if (street && p.look.extra === 'phones') {
           for (const y of [hem + 0.029, hem + 0.043])
             patch(f, canvas(0x4a3647), top, -PI, PI, y, y + 0.009, 0.003, 24, 2);
@@ -610,7 +621,9 @@ export function sleeves(p: Person, b: Frame, near: boolean): Segment[] {
       (x, y, z, i, g) => {
         if (y > -0.091) {
           const medial = ease((0.047 - x * s) / 0.086);
-          const w = (0.681 + 0.28 * medial) * ease((y + 0.072 + 0.019 * medial) / 0.119);
+          const w = street
+            ? (0.726 + 0.266 * medial) * ease((y + 0.089 + 0.012 * medial) / 0.121)
+            : (0.681 + 0.28 * medial) * ease((y + 0.072 + 0.019 * medial) / 0.119);
           return [B.spine, w, s * b.shoulder, SHOULDER, 0];
         }
         return elbow(x, y, z, i, g);

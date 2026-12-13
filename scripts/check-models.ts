@@ -279,6 +279,7 @@ const wardrobe = new Set<number>([
   M.canvas,
   M.hide,
   M.weave,
+  M.linen,
   M.lock,
   M.hair,
   M.paper,

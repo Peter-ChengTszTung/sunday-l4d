@@ -600,6 +600,31 @@ export const finishes = /* glsl */ `
         float lint=(.037+.056*duck)*fray;
         dye*=.938+nap+.031*thread-.57*skin*nap-damp*darken;
         dye+=vec3(1.,.952,.836)*lint*(1.-.56*damp);
+        if(vWear.z>.5){
+          // Bleached yarn and an uneven capillary stain. Prefer the
+          // shoulder that leads the walk. Hold the pigment in rest space.
+          float seed=fract(floor(vWear.z/512.)*.0078125);
+          float side=seed>.5?-1.:1.;
+          float phase=fract(floor(vWear.z/8.)*.015625);
+          vec2 local=limb?vec2(p.z+.316*p.x,p.y+.34):p.xy;
+          float breadth=limb?.043:.083;
+          float center=limb?-.014:.057+.073*phase;
+          vec2 uv=local-vec2(side*center,.396-.207*fract(2.*seed));
+          float flow=exp(-sqr((uv.x+.029*side*uv.y-.028*(fleck.a-.5))/breadth)-sqr(uv.y/.126));
+          float pool=flow+.21*(grain.r-.5)+.259*(pile.b-.5)+.123*(fleck.g-.5);
+          float edge=smoothstep(.426,.639,pool);
+          float spot=smoothstep(.657,.86,pool);
+          float fibre=smoothstep(.393,.814,fleck.b+.086*pile.b);
+          float stain=(edge*.47+spot*.45)*(.26+.659*phase);
+          float holes=smoothstep(.762,.908,pile.b+fleck.g*.174);
+          dye*=1.+(fibre-.5)*.109;
+          dye=mix(dye,vec3(.219,.062,.031),stain*(.911+.151*fibre));
+          dye*=1.-.199*edge*holes;
+          if(tag==${M.linen}.){
+            float courses=sin(1476.*p.y+1.57*grain.b+.42*fleck.g);
+            dye*=vec3(1.,.971,.886)*(.976+.096*weft*courses+.164*(fibre-.5));
+          }
+        }
         dirt=.16*dirt+.062*fray;
         scrape*=.24;
         slope=(pile.rg-.5)*.36+(fleck.ga-.5)*.13+(yarn*weft*.067+vec2(twill,-twill)*.034)*(1.-skin);

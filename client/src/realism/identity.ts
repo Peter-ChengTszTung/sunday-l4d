@@ -45,7 +45,7 @@ if(vWear.z>.5){
   float limb=vWear.y;
   float ageBand=mod(floor(dna/4096.),32.)/31.;
   float flush=mod(floor(dna/512.),8.)/7.;
-  if(tag==${M.weave}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.linen}.){
+  if(tag==${M.weave}.||tag==${M.cloth}.||tag==${M.canvas}.){
     // Dyes are reflectance ratios relative to grey. Retain some of
     // each base garment's contrast, stains and different inset panels.
     bool upper=limb==${B.spine}.||limb==${B.armL}.||limb==${B.armR}.||limb==${B.foreL}.||limb==${B.foreR}.||limb==${B.loose}.;

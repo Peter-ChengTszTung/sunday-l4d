@@ -5,7 +5,6 @@ import { type Forge, type V, M, add, ease, tint, mixPaint, tau } from './forge';
 import type { WalkerExtra } from './cast';
 import { type Person, sampler } from './profile';
 import { type Ellipse, canvas, weave, steel, brass, patch, pouch, seam } from './garments';
-import { letter } from './lettering';
 
 const { abs, sin, cos, exp, PI, max, min } = Math;
 const spot = (d: number) => exp(-d * d);
@@ -116,9 +115,14 @@ export function streetShape(q: V, w: WalkerExtra, k: StreetCut, a: number, y: nu
   const hem = (slackX + fold) * slack + lap;
   q[0] += sin(a) * hem;
   q[2] -= cos(a) * (hem + k.space * (0.486 + spot((y - 0.153) / 0.131)));
-  q[1] -= 0.013 * shoulder * spot((abs(q[0]) - 0.16) / 0.056);
+  q[1] -= 0.008 * shoulder * spot((abs(q[0]) - 0.16) / 0.056);
   // The clavicles dip into the notch between them. Follow this curve
   // with the binding, both facings and any hanging accessories.
+  // The outer shoulder strengthens the ridge of the sleeve head and
+  // folds inwards to meet the underarm. Follow the same seam in motion.
+  const yoke = ease((abs(q[0]) - 0.089) / 0.073) * shoulder;
+  q[1] += 0.0037 * yoke;
+  q[2] -= 0.0024 * cos(a) * yoke;
   const front = max(0, cos(a));
   const lower = 0.007 + 0.019 * front * front + 0.008 * spot(a / 0.235);
   const nearNeck = 1 - ease((abs(q[0]) - 0.055) / 0.078);
@@ -204,15 +208,28 @@ function gauze(f: Forge, p: Person, at: Ellipse, near: boolean) {
           spot((x + 0.46 * sin(12 * vv) + 0.14 * cos(x * 12)) / 0.564) * spot((vv - 0.292) / 0.091);
         const scab = ease((stain - 0.117) * 1.55);
         const c = mixPaint(0xb7ae9b, 0x501812, scab);
-        return weave(
-          tint(c, 0.772 + 0.191 * sin(PI * v) + 0.061 * cos(31 * u) + 0.089 * cos(13 * v + u * 19)),
-        );
+        return [
+          tint(c, 0.802 + 0.139 * sin(PI * v) + 0.061 * cos(31 * u) + 0.089 * cos(13 * v + u * 19)),
+          M.linen,
+        ];
       },
       near ? 49 : 15,
       near ? 9 : 3,
       (u, v) => roll(u, v),
       { loop: true, reverse: true },
     );
+    if (near) {
+      // Raised selvedge with a loose return along each roll.
+      for (const v of [0.032, 0.933]) {
+        seam(
+          f,
+          [tint(0xbcae94, v < 0.1 ? 0.729 : 0.793), M.linen],
+          (t) => roll(t, v, 0.00081),
+          67,
+          0.00103,
+        );
+      }
+    }
     if (near && i === 3) {
       for (let j = 0; j < 17; j++) {
         const u = 0.321 + rng() * 0.34;
@@ -278,7 +295,21 @@ function binding(f: Forge, at: Ellipse, k: StreetCut, w: WalkerExtra, near: bool
     (u, v) => ring(u, v),
     { loop: true, reverse: true },
   );
-  if (near) seam(f, weave(tint(k.neck, 1.16)), (u) => ring(u, 0.214, 0.002), 41, 0.001);
+  if (near) {
+    seam(f, weave(tint(k.neck, 1.18)), (u) => ring(u, 0.227, 0.0022), 49, 0.00104);
+    seam(f, canvas(tint(k.neck, 0.68)), (u) => ring(u, 0.841, 0.0022), 49, 0.00123);
+    for (const s of both) {
+      // Stay stitches on the bias across the collarbone.
+      const join = (u: number, off = 0) =>
+        at(
+          s * (0.611 + 0.391 * u),
+          0.451 - 0.071 * u + 0.009 * sin(PI * u) + off,
+          0.00264 - 0.006 * ease((u - 0.617) / 0.383),
+        );
+      seam(f, canvas(tint(p.shirt, 0.641)), (u) => join(u), 20, 0.00191);
+      seam(f, weave(tint(p.shirt, 1.128)), (u) => join(u, -0.0043), 20, 0.00104);
+    }
+  }
 }
 function pinafore(f: Forge, at: Ellipse, near: boolean) {
   const pocket: Ellipse = (a, y, d = 0) => at(a, y, d + 0.012);
@@ -457,8 +488,24 @@ export function civilians(f: Forge, p: Person, k: StreetCut, at: Ellipse, near: 
           );
         }
         patch(f, canvas(0x3f3742), at, 0.221, 0.824, 0.273, 0.366, 0.0067, 11, 12);
-        const pos = at(0.48, 0.315, 0.023);
-        letter(f, thread, '7', pos, [-0.926, 0, -0.377], [0, 1, 0], 0.06);
+        // Bend the chest print with its patch. A single tangent
+        // plane lifts clear of the curved cloth in a running pose.
+        for (const s of both)
+          seam(
+            f,
+            canvas(0x51443c),
+            (t) => at(0.52 + 0.287 * s, 0.277 + 0.083 * t, 0.0076),
+            13,
+            0.00188,
+          );
+        patch(f, thread, at, 0.317, 0.694, 0.337, 0.349, 0.0096, 9, 3);
+        f.surface(
+          thread,
+          4,
+          11,
+          (u, v) => at(0.619 - 0.224 * v + 0.091 * (u - 0.5), 0.289 + 0.049 * v, 0.0094),
+          { reverse: true },
+        );
         rag(f, at, p, -0.521, 0.309, 0.712, 0.061);
       }
       if (near) varsityNumber(f, at);
