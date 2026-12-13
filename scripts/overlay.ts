@@ -41,8 +41,15 @@ export async function overlay(
       const [x,y,w,r]=visible;
       blocksAim=x<innerWidth/2+10&&x+w>innerWidth/2-10&&y<innerHeight/2+10&&y+r>innerHeight/2-10;
     }
+    for (const id of ['#status','#ammo','#room','#top']) {
+      if(!region[id]) continue;
+      const [x,y,w,t]=region[id];
+      if(x<innerWidth/2+22 && x+w>innerWidth/2-22 && y<innerHeight/2+22 && y+t>innerHeight/2-22)
+        blocksAim=true;
+    }
     return {region,overlapping,missing,blocksAim,pages:visible?pages:undefined};`);
     await capture(key, box);
+    return box as { overlapping: string[]; missing: string[]; blocksAim: boolean };
   };
   await body(`
     const stats=document.querySelector('[name=gfxstats]');
@@ -110,7 +117,18 @@ export async function overlay(
     }
     await body("if(!$('pause').hidden)throw Error('Stuck in pause')");
   }
-  if (has('arrival')) await snap('arrival', 30);
+  if (has('arrival')) {
+    await snap('arrival', 30);
+    await body(`
+      const r=$('intro').getBoundingClientRect();
+      if (r.width && r.height && !$('intro').classList.contains('leaving')){
+        h.waypoint(r.left+1,r.top+r.height/2,14,true);
+        if(!$('waypoint').hidden) throw Error('marker spills across briefing');
+        h.waypoint(innerWidth*.82,innerHeight*.54,14);
+        if($('waypoint').hidden) throw Error('unobstructed marker missing');
+      }
+    `);
+  }
   await body(`
     const {t,lang}=await import('/src/i18n.ts');
     const w=${JSON.stringify(WEAPONS.map((w) => [w.id, w.name]))};
@@ -284,6 +302,50 @@ export async function overlay(
           if($('radioline').textContent!==c.pages[${i}])throw Error('skipped caption');`);
         await snap('words-' + i, 3);
       }
+    }
+    // Desktop accessibility matrix. Keep the full party, five treatments,
+    // six belt slots, two hundred percent captions and contrast enabled
+    // while resizing the actual viewport. Exercise enlarged and normal text.
+    if (has('fit')) {
+      const initial = await page.eval<[number, number, number]>(
+        '[innerWidth,innerHeight,devicePixelRatio]',
+      );
+      const issues: string[] = [];
+      for (const [w, h] of [
+        [800, 600],
+        [960, 540],
+        [1024, 768],
+        [1152, 648],
+        [1280, 720],
+        [1366, 768],
+        [1440, 900],
+        [1920, 1080],
+        [2560, 1080],
+      ]) {
+        await page.device(w, h, 1);
+        await body('h.waypoint(null); data.narrate()');
+        for (const scale of [150, 125, 100]) {
+          await body(
+            `const s=document.querySelector('#pauseread [type=range]');s.value='${scale}';s.dispatchEvent(new Event('input'));`,
+          );
+          const name = `fit-${w}-${scale}`;
+          const r = await snap(name, 10);
+          const outside = (await body(`
+            const cut=[];
+            for (const el of document.querySelectorAll('#slots .binding, #meds .med, #throwable, #buzz,#acount')) {
+              const parent=el.closest('#ammo,#status').getBoundingClientRect(), b=el.getBoundingClientRect();
+              if(b.width && (b.left<parent.left-1||b.right>parent.right+1))cut.push(el.id||el.textContent);
+            }
+            return cut;
+          `)) as string[];
+          if (r.missing.length || r.overlapping.length || r.blocksAim || outside.length)
+            issues.push(
+              name + ' ' + JSON.stringify([r.missing, r.overlapping, r.blocksAim, outside]),
+            );
+        }
+      }
+      await page.device(...initial);
+      if (issues.length) throw Error('HUD collision\n' + issues.join('\n'));
     }
     await body('undo()');
   }

@@ -1364,3 +1364,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The first rig run found a sole 11 mm below the floor. Recalculated heel height as the foot draws back. Checked all eight survivors and 12,456 new poses at 30, 60 and 144 Hz, including interruption. Lowest sole is now at floor level within rounding. Peak support wrist speed 2.50 m/s. Tested the visual eye through 243 Hz. Typecheck, rig, carriage and build passed.
 - The first live observer test used a threshold above the resting hip. Calibrated the test inside the measured seated-to-standing range. In the production captures help and returning the middle of the lift took 350 ms in the helper's view and 216 ms for the patient, with a largest step of 25 and 54 mm respectively. Checked frame strips and shared down, assist, fire and kill events in both directions, including the Traditional Chinese view.
 
+
+## 00:59 UTC · Clear the briefing, supplies and reticle at large text sizes
+
+- Reviewing the co-op intro exposed a distance badge behind the first paragraph. The waypoint now checks the measured card bounds in the same cached layout as teammate labels. It returns as soon as the player dismisses the briefing.
+- In the full-kit, full-team fixture at 150% and high contrast, the belt could obscure medicine and armour. Limited the belt to the column available beside the status display. Preserve every keycap and shrink only the silhouettes. The first prototype resized a sibling during ResizeObserver delivery. Deferred that width update. A small desktop window exposed another issue, with the enlarged roster covering the reticle. Trimmed excess space around the consumables and the crowded roster.
+- New browser coverage runs a real viewport resize loop at nine desktop sizes from 800 × 600 through 2560 × 1080, three HUD settings and 200% captions with full inventory, armour, all treatments, a stimulant timer, eight squad members and dialogue. All 54 English and Traditional Chinese layouts passed the bounding box and aiming checks in reader and reader-zh. Inspected the most constrained layouts. Very long player names still use an ellipsis.
+

@@ -676,3 +676,59 @@
 .high-contrast #team .mate.down {
   background: #3c1811;
 }
+
+/* Fit a complete belt between the measured squad/medical stack and the
+   opposite safe edge. Let only the silhouettes shrink. Keep the count
+   and the keycap on every item even with the largest display settings. */
+#ammo {
+  max-width: calc(100vw - var(--left) - var(--right) - var(--status-w, 0px) - 1em);
+}
+#ammo .belt,
+#ammo .readout {
+  max-width: 100%;
+}
+#slots,
+.compartment {
+  min-width: 0;
+}
+.compartment .profile {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.compartment .binding,
+#throwable {
+  flex: none;
+}
+@media (min-width: 971px) and (min-height: 576px) {
+  .large-display .compartment {
+    gap: 0.27em;
+    padding-inline: 0.31em;
+  }
+}
+
+@media (max-width: 1140px) {
+  .large-display #status .pouch {
+    font-size: min(1em, 1.978vw);
+    gap: 0.386em;
+  }
+  .large-display #meds {
+    gap: 0.214em;
+  }
+  .large-display #meds .med {
+    width: 2.411em;
+  }
+  .large-display #buzz {
+    padding-inline: 0.365em;
+  }
+  .large-display #team.crowded {
+    width: min(38.5vw, 25rem);
+    gap: 0.247em;
+  }
+  .large-display #team.crowded .mate {
+    padding-inline: 0.378em;
+    column-gap: 0.273em;
+  }
+  .large-display #slots:has(> :nth-child(6)) .profile {
+    display: none;
+  }
+}

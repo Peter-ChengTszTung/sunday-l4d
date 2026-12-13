@@ -64,7 +64,11 @@ export function mountMission() {
       const x = Math.ceil(box?.inlineSize ?? entry.contentRect.width);
       const y = Math.ceil(box?.blockSize ?? entry.contentRect.height);
       const id = entry.target.id;
-      hud.style.setProperty('--' + id + '-w', x + 'px');
+      // Status width constrains a sibling (the equipment belt). Apply
+      // that constraint on the next frame, outside ResizeObserver delivery.
+      if (id === 'status')
+        requestAnimationFrame(() => hud.style.setProperty('--status-w', x + 'px'));
+      else hud.style.setProperty('--' + id + '-w', x + 'px');
       hud.style.setProperty('--' + id + '-h', y + 'px');
     }
   });

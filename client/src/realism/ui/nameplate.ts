@@ -14,6 +14,20 @@ export class Nameplate {
   private static resize?: ResizeObserver;
   private static labels?: ResizeObserver;
   private static readonly byElement = new WeakMap<Element, Nameplate>();
+  private static briefing?: DOMRect;
+  /** A marker behind the chapter card should not show through its margin.
+   * Use the same cached layout as teammate labels, including in solo play. */
+  static behindBriefing(x: number, y: number) {
+    this.watch();
+    const rect = this.briefing;
+    return (
+      !!rect &&
+      x < rect.right + 56 &&
+      x > rect.left - 44 &&
+      y < rect.bottom + 25 &&
+      y > rect.top - 45
+    );
+  }
   private static watch() {
     if (this.resize) return;
     const blocks = [
@@ -24,10 +38,14 @@ export class Nameplate {
     const intro = el('intro');
     const measure = () => {
       this.obstacles.length = 0;
+      this.briefing = undefined;
       for (const b of blocks) {
         if (b === intro && intro.classList.contains('leaving')) continue;
         const r = b.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) this.obstacles.push(r);
+        if (r.width > 0 && r.height > 0) {
+          this.obstacles.push(r);
+          if (b === intro) this.briefing = r;
+        }
       }
     };
     this.resize = new ResizeObserver(measure);

@@ -444,6 +444,7 @@ export class Hud {
   /** `vert`: the target is a storey above (1) or below (-1) you (multi-storey maps), shown as an arrow by the distance. */
   waypoint(x: number | null, y = 0, dist = 0, edge = false, vert = 0): void {
     const w = this.el.waypoint;
+    if (x !== null && this.introT > 0.25 && Nameplate.behindBriefing(x, y)) x = null;
     this.set('wpOn', String(x !== null), () => {
       w.hidden = x === null;
     });
