@@ -31,6 +31,7 @@ import { toonMat, cityMat, ceilMat, canvasTexture, rgb, type V3 } from './gfx';
 import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
 import { type Geo, trs } from './geo';
 import { crowns as pines, patchModels } from './blueprints/woodland';
+import { rockline } from './realism/escarpment';
 import { cliffFace, bluff } from './blueprints/geology';
 import { field } from './blueprints/turf';
 import { M, tint } from './realism/forge';
@@ -1189,18 +1190,47 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
                       q,
                       coast,
                       !water && nf !== F.DIRT && nf !== F.GRASS,
+                      yb + h > 9 && def.id.startsWith('ch5') && rise > 3.9,
                     );
                   }
                   // Leave the cap completely free under upstairs floors,
                   // even when it is also the top of a slab.
                   const top = yb + h;
-                  if (outcrop[c0] || rise < 1.1 || top < segTop[piece.n] - 0.013 || nf === F.NONE)
+                  const bank = top > 9 && def.id.startsWith('ch5');
+                  if (
+                    outcrop[c0] ||
+                    rise < 1.1 ||
+                    top < segTop[piece.n] - 0.013 ||
+                    (nf === F.NONE && !bank)
+                  )
                     continue;
                   outcrop[c0] = 1;
                   let clear = true;
                   for (let upper = piece.n + WH; upper < N; upper += WH)
                     if (def.floor[upper] !== F.NONE) clear = false;
                   if (!clear) continue;
+                  // Require a solid shelf behind this face. Never grow a
+                  // tree on the far side of a thin ledge or on a roof path.
+                  if (bank && inb(x - dx, z - dz)) {
+                    const rear = piece.n - dz * W - dx;
+                    let anchored =
+                      wall[rear] && def.wallKind[rear] === WALL.ROCK && segTop[rear] >= top - 0.01;
+                    for (let level = 0; level < levels; level++) {
+                      if (level * STOREY < top - 2.5) continue;
+                      for (let j = -1; j <= 1; j++)
+                        for (let k = 0; k <= 1; k++) {
+                          const u = x - dx * k + dz * j,
+                            v = z - dz * k - dx * j;
+                          if (inb(u, v) && def.floor[level * WH + v * W + u] !== F.NONE)
+                            anchored = false;
+                        }
+                    }
+                    if (anchored) {
+                      rockline(stock, x, z, top, dx, dz);
+                      continue;
+                    }
+                  }
+                  if (nf === F.NONE) continue;
                   const xx = (x + 0.5) * T,
                     zz = (z + 0.5) * T;
                   const wild = water || nf === F.DIRT || nf === F.GRASS;

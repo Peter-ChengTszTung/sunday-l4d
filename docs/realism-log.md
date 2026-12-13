@@ -1350,3 +1350,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added `--party=fuel` and `--party=record-fuel` to the real four-client driver. Jump once to step 10 in ch5a with god and calm. The four profiles then walk through the shop to the yard, collect the three drums, hand one off via X and E, take the alley and service gate, fill the bus and operate both switches. No simulated switch or item messages, no position edits. The recording option samples the Sharp and Realistic clients' continuous view and mixes.
 - `depot1` passed. Fastest deposited item 57 for Sharp and walked 70.8 m to the office. Sharp, Realistic and Balanced walked 64.3, 70.9 and 67.6 m with a load, respectively. The four observers agreed on every drum action, step, switch and barrier. Realistic held pump 4 and Fastest held the master switch to open door 6 and reach step 12. Typecheck passed. The four yard captures showed an uninterrupted, straight edge on the tall embankment in the north of the map.
 
+
+## 00:53 UTC · Weathered highway cuttings
+
+- In the four-player fuel run, long exposed banks still ended in a straight line. Added strata and staggered silhouettes to the tall cuttings on ch5a and ch5b. The first revision missed the top of the road portal. The second tested support at the correct storey. The third broke the uniform step heights. Inspected the yard, portal, road and grade in the eight views in cut3. Collision and authored routes are unchanged.
+- check:vegetation covered 400 crests, 124 trees and 7,299 beds. Typecheck passed. Baked both changed visibility tables, respectively 3,074 classes for 3,121 parts and 4,269 classes for 5,146 parts. The two check:cull runs checked 150 eyes on each map. All 4,614,521 and 11,489,582 test rays passed. At the coast road the slowest observed update after a discontinuous camera move was 19.12 ms.
+

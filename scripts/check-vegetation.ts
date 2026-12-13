@@ -11,7 +11,8 @@ import { surfaceModel } from '../client/src/blueprints/surfaces';
 import { boroughs } from '../client/src/realism/boroughs';
 import { relief, RANGE_H, RANGE_W } from '../client/src/realism/orography';
 import { roadGrade } from '../client/src/realism/gradient';
-import { stones } from '../client/src/blueprints/geology';
+import { rockline } from '../client/src/realism/escarpment';
+import { cliffFace, stones } from '../client/src/blueprints/geology';
 import { inlet, saltLine, WATER_Y } from '../client/src/realism/foreshore';
 import type { Geo } from '../client/src/geo';
 import { F, PROP_TOP } from '../shared/level';
@@ -237,3 +238,64 @@ console.log(
   offCamera,
   'off-camera control boxes rejected.',
 );
+
+// Cross the two heights of the cut, with each face looking along a
+// cardinal. Keep the leaned stone inside the authored vertical extent.
+{
+  let checks = 0,
+    trees = 0,
+    ridges = 0,
+    highest = 0,
+    lowest = 10;
+  for (let x = 92; x <= 191; x++)
+    for (let side = 0; side < 4; side++) {
+      const yaw = side * Math.PI * 0.5,
+        dx = Math.round(Math.sin(yaw)),
+        dz = Math.round(Math.cos(yaw));
+      rockline(
+        {
+          place(model, m) {
+            assert(m.data.every(Number.isFinite));
+            if (model.key === 'form/bluff') {
+              ridges++;
+              highest = Math.max(highest, m.data[5]);
+              lowest = Math.min(lowest, m.data[5]);
+            }
+            if (model.key.includes('fir')) trees++;
+          },
+        },
+        x,
+        2,
+        11,
+        dx,
+        dz,
+      );
+      for (const h of [4, 5, 7.6, 9.9, 11, 11.8, 16]) {
+        let count = 0;
+        cliffFace(
+          {
+            place(_, m) {
+              assert(m.data.every(Number.isFinite));
+              const [rot, up, side, y] = [m.data[1], m.data[5], m.data[9], m.data[13]];
+              const dy = Math.abs(rot) * 1.55 + Math.abs(side) * 0.65;
+              assert(up > 0.14 && y - dy >= -0.0001 && y + 3 * up + dy <= h + 0.0001);
+              count++;
+            },
+          },
+          x * 2 + dx,
+          5 + dz,
+          0,
+          yaw,
+          h,
+          ((x * 13) % 97) / 97,
+          false,
+          side < 2,
+          true,
+        );
+        assert(count >= 1 && count <= 8);
+        checks += count;
+      }
+    }
+  assert(ridges === 400 && trees > 45 && highest - lowest > 1.8);
+  console.log({ ridges, trees, beds: checks });
+}

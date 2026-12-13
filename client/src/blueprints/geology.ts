@@ -312,7 +312,7 @@ export const ledge = spec(
 export const bluff = surfaceModel(ledge);
 const outcrops = strata.map((bp) => surfaceModel(bp));
 export function cliffFace(
-  stock: Stock,
+  stock: Pick<Stock, 'place'>,
   x: number,
   z: number,
   y: number,
@@ -321,12 +321,47 @@ export function cliffFace(
   seed: number,
   coast: boolean,
   shallow: boolean,
+  high = false,
 ) {
-  const n = max(1, Math.round(h / 3.63)),
+  // Tall cuttings have several overlapping beds. A shared dip across
+  // a run breaks up the silhouette without changing its top or toe.
+  const dip = high ? 0.57 * sin(0.372 * x + 0.424 * z) + 0.43 * cos(0.17 * x - 0.133 * z) : 0;
+  const n = max(1, Math.round(h / (3.63 + dip * 0.863 + (high ? seed - 0.51 : 0)))),
     dt = h / n;
   for (let i = 0; i < n; i++) {
     const t = hash2(x * 7 + i * 13 + 24, z * 13 + i * 5 + 29);
     const k = floor(t * 4) % 4;
+    if (high) {
+      const bias = hash2(x * 17 + 3 * i + 31, z * 9 + 29 * i);
+      const lean = hash2(x * 2 + 51 * i, z * 6 + 87);
+      const bed = 0.469 * sin(x * 0.71 + z * 0.46 + i) + 0.531 * dip;
+      const lower = i === 0 ? 0 : dt * max(0.18, i - 0.424 + 0.324 * bed - 0.191 * bias);
+      const upper = i === n - 1 ? h : dt * min(n, i + 1.306 + 0.184 * dip + 0.157 * lean);
+      const roll = 0.154 * bed + 0.195 * (bias - 0.5);
+      const across = 1.054 + 0.492 * lean;
+      const pad = abs(sin(roll)) * 1.55 * across;
+      const depth = shallow && i === 0 ? 0.391 + 0.18 * bias : 0.473 + 0.65 * lean + 0.25 * bed;
+      const shift = roll * 0.43 * (upper - lower) + 0.32 * (t - 0.5);
+      stock.place(
+        outcrops[k],
+        trs(
+          x + cos(yaw) * shift,
+          y + lower + pad,
+          z - sin(yaw) * shift,
+          0,
+          yaw,
+          roll,
+          across,
+          (upper - lower - 2 * pad) / 3,
+          depth,
+        ),
+        tint(
+          dip > 0.4 ? 0x867d6c : bed < -0.51 ? 0x737066 : 0x797467,
+          0.824 + 0.205 * bias + 0.104 * lean,
+        ),
+      );
+      continue;
+    }
     const rgb = coast ? 0xb1a189 : seed < 0.427 ? 0x797567 : 0x81786c;
     const d = shallow ? 0.416 + 0.16 * t : 0.86 + 0.49 * t;
     const lower = i === 0 ? 0 : dt * (i - 0.207 - 0.28 * seed);
