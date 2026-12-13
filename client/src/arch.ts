@@ -569,7 +569,10 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
       }
       if (wall[nB]) {
         // Wall against wall: only the taller one's face above the lower one's top (maps with storeys).
-        if (!multi || segTop[nB] >= aTop - 0.05) continue;
+        // Even a four-centimetre riser needs its front face. A shallow
+        // ray can otherwise see through the graded coastal banks.
+        // Allow for the Float32 height of a whole storey.
+        if (!multi || segTop[nB] >= aTop - 1e-4) continue;
         p = {
           y0: Math.max(segTop[nB], yb),
           y1: aTop,
@@ -690,6 +693,16 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
               yb + y,
               mz + tz * u + dz * o,
             ];
+            if (!ground && nf === F.NONE && !cut && h > 1e-4 && h <= 0.05) {
+              // Close the step without growing trim or vegetation on it.
+              quad(walls, rgb(WALL_COLOR[kind]?.[0] ?? ROOF_C), n, [
+                ...P(1, 0, 0),
+                ...P(-1, 0, 0),
+                ...P(-1, h, 0),
+                ...P(1, h, 0),
+              ]);
+              continue;
+            }
             // A false entrance still has an opaque wall. Keep its core behind
             // the instanced door so neither a bevel nor independent LOD/culling
             // of the leaves can open a pinhole into the solid used by the PVS.

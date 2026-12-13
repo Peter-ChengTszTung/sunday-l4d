@@ -571,7 +571,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
     const { cam, level: L } = view;
     if (this.sightOf !== L) {
       this.sightOf = L;
-      this.sight = new Sight(L);
+      this.sight = new Sight(L, true);
     }
     const far = L.def.theme.fogFar + FOG_CULL,
       far2 = far * far;

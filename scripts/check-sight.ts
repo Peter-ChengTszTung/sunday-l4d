@@ -6,19 +6,32 @@
 //   2. the level's own line of sight with every door open (Level.hasLOS): Sight must never block what that lets
 //      through (it only knows walls, which the level's columns hold too): an error otherwise.
 // Prints how much of what is really hidden Sight finds, and what a test costs. Exit code 1 on errors.
-// Usage: npm run check:sight [chapterIndex] [pairs per chapter, default 20000]
+// Usage: npm run check:sight [--classic] [chapterIndex] [pairs per chapter, default 20000]
 await import('./headless');
 // Only now the client modules: gfx.ts starts the engine on import.
-const { getLevel, chapterCount } = await import('../shared/chapters');
+const { getLevel, chapterCount, chapterNo } = await import('../shared/chapters');
 const { TILE, STOREY, PLAYER } = await import('../shared/constants');
-const { buildWorld } = await import('../client/src/world');
-const gfx = await import('../client/src/gfx');
+const classic = process.argv.includes('--classic');
+const argv = process.argv.slice(2).filter((a) => a !== '--classic');
+const { buildWorld } = classic
+  ? await import('../client/src/classic/world')
+  : await import('../client/src/world');
+const gfx = classic ? await import('../client/src/classic/gfx') : await import('../client/src/gfx');
 const pc = await import('playcanvas');
 const { Sight } = await import('../client/src/sight');
 import type * as PC from 'playcanvas';
 
-const only = process.argv[2] !== undefined ? Number(process.argv[2]) : -1,
-  PAIRS = Number(process.argv[3] ?? 20000);
+const only = Number(argv[0] ?? -1),
+  PAIRS = Number(argv[1] ?? 20000);
+if (
+  argv.length > 2 ||
+  !Number.isInteger(only) ||
+  only < -1 ||
+  only >= chapterCount() ||
+  !Number.isInteger(PAIRS) ||
+  PAIRS < 1
+)
+  throw Error('check:sight [--classic] [chapterIndex] [pairs]');
 const HEIGHTS = [PLAYER.eye, PLAYER.eye, 1.6, 0.42, 2.3];
 const ALL_OPEN = 0x7fffffff;
 let seed = 20261202;
@@ -36,7 +49,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     world = buildWorld(L),
     root = gfx.app.root.findByName('world') as PC.Entity;
   world.update(0, 0.016, -1, 0, -1);
-  const sight = new Sight(L);
+  const sight = new Sight(L, classic);
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
   const solid = new Set<PC.Material>([gfx.toonMat, gfx.ceilMat, gfx.toonTexMat]);
   const tris: number[] = [],
@@ -210,7 +223,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     }
   }
   console.log(
-    `ch${ch + 1}: ${pairs} eye-point pairs, ${hidden} really hidden; Sight hides ${found} of those (${((100 * found) / Math.max(1, hidden)).toFixed(0)}%), ${bad} wrongly; ${leaky} against the level's line of sight; ${((ms / pairs) * 1000).toFixed(2)} us a test`,
+    `ch${chapterNo(ch)}: ${pairs} eye-point pairs, ${hidden} really hidden; Sight hides ${found} of those (${((100 * found) / Math.max(1, hidden)).toFixed(0)}%), ${bad} wrongly; ${leaky} against the level's line of sight; ${((ms / pairs) * 1000).toFixed(2)} us a test`,
   );
   if (bad || leaky) failed = true;
   world.dispose();

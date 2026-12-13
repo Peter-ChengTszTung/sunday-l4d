@@ -7,7 +7,8 @@ import { B } from '../client/src/realism/skeleton';
 import { zombieLook } from '../client/src/realism/cast';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
-let closest = Infinity,
+let freeEnds = 0,
+  closest = Infinity,
   open = Infinity,
   contact = 0,
   n = 0,
@@ -15,8 +16,10 @@ let closest = Infinity,
   wrist = Infinity,
   nearEye = 0;
 let worst: number[] = [];
-const { PI, abs, cos, sin, min } = Math;
-const eye = new Vec3(),
+const { PI, abs, cos, sin, min, max } = Math;
+const tipProbe = new Vec3(0, -0.012, 0.063),
+  refTip = new Vec3(),
+  eye = new Vec3(),
   v = new Vec3();
 for (let i = 0; i < 6; i++) {
   const a = new Chibi(zombieLook(0, i));
@@ -78,12 +81,22 @@ for (let i = 0; i < 6; i++) {
           );
         }
         assert(a.root.getWorldTransform().equals(b.root.getWorldTransform()));
-        if (d > 1.16) assert.deepEqual(a.parts, b.parts);
+        if (d > 1.16) {
+          // Body motion is kinematic. The free ends of the hair follow
+          // a spring, which retains a small history of the last contact.
+          const first = B.ends * 12;
+          assert.deepEqual(a.parts.subarray(0, first), b.parts.subarray(0, first));
+          assert.deepEqual(a.parts.subarray(first + 12), b.parts.subarray(first + 12));
+          const tip = a.motion!.joints[B.ends].getLocalTransform().transformPoint(tipProbe, v);
+          const ref = b.motion!.joints[B.ends].getLocalTransform().transformPoint(tipProbe, refTip);
+          freeEnds = max(freeEnds, tip.distance(ref));
+        }
       }
     }
   }
 }
-console.log({ n, open, inside, closest, worst, contact, wrist, nearEye });
+console.log({ n, open, inside, closest, worst, contact, wrist, nearEye, freeEnds });
+assert(freeEnds < 0.00001);
 assert(inside > 50 && contact > n * 0.12);
 assert(closest > 0.323);
 assert(wrist > 0.135);
