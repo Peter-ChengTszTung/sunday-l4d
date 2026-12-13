@@ -1398,3 +1398,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - A scripted DOM click leaves Firefox audio suspended. Used a [WebDriver BiDi pointer action](https://w3c.github.io/webdriver-bidi/#command-input-performActions) on the real Play control in a disposable local profile. The first run identified a stale port after shutdown. Scoped output to each profile. Both Firefox sessions now report a trusted click. Audio ran in Firefox and WKWebView for both presentations and the Web Audio clocks advanced. Inspected the four combat frames. The WebKit harness still uses a DOM click. Native Firefox diagnostics include the intentionally discarded scratch context, a deprecated renderer query and implementation-dependent depth filtering. The game contexts linked their shaders and remained active.
 - The all-preset room, the four-client late-step transition drivers on both campaigns and five room changes from either host presentation also passed against the preceding build. Re-run these on the final build after visual edits.
 
+
+## 01:34 UTC · Continuous two-client driver for Last Stop
+
+- Added `npm run review:collect -- passage`. It runs a Sharp and a Realistic client in one private production session. They navigate the shared level using first-person controls, split up for the fuses and enable the director during each defence. The test protects players from death and suppresses random encounters on traversals. No level jumps, teleports or scripted damage.
+- First live run in progress. Both players collected supplies, defended the garage, reached the library and activated all four fuses. The driver saves progress, partner states and both live views at each milestone, then checks shared events and entry to chapter two.
+

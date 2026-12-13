@@ -13,6 +13,7 @@ export const modes = [
   'films',
   'performance',
   'team',
+  'passage',
   'settings',
   'platforms',
   'graphics',
@@ -131,6 +132,17 @@ export function commands(task: string, only: string[] = []) {
           '--memory',
           ...options.split(' ').filter(Boolean),
         );
+      break;
+    case 'passage':
+      page(
+        'last-stop',
+        '--release',
+        '--pair',
+        '--mixed',
+        '--classic',
+        '--stage=passage',
+        '--width=1152',
+      );
       break;
     case 'team':
       page('squad-check', '--party=all', '--release', '--width=1024');
