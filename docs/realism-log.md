@@ -1344,3 +1344,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Generation took about 22–27 ms in Node during development. One shared 5.33 MiB mipmapped image in Realistic only. Determinism, variant coverage and four seam checks in check:ground, typecheck, horde and release build passed. Browser shaders compiled on device. The optional standalone glslangValidator isn't installed. `yard1080` and `yard1440` with 96 infected on contact ran at 59.96 and 50.30 fps, then 59.77 and 48.64 in the close crowd. Neither run recorded a frame over 50 ms.
 - Independently finished `allies`, `first` and `second` on the preceding production build with identical map geometry. The four distinct clients held their room and identities through both four-map loops. The final group checks, server scoreboards and map changes ran normally after skips to each chapter's final objective. The tunnel party reached the exit after three pops and both lane changes.
 
+
+## 00:41 UTC · A full carry, handoff and split in the campaign
+
+- Added `--party=fuel` and `--party=record-fuel` to the real four-client driver. Jump once to step 10 in ch5a with god and calm. The four profiles then walk through the shop to the yard, collect the three drums, hand one off via X and E, take the alley and service gate, fill the bus and operate both switches. No simulated switch or item messages, no position edits. The recording option samples the Sharp and Realistic clients' continuous view and mixes.
+- `depot1` passed. Fastest deposited item 57 for Sharp and walked 70.8 m to the office. Sharp, Realistic and Balanced walked 64.3, 70.9 and 67.6 m with a load, respectively. The four observers agreed on every drum action, step, switch and barrier. Realistic held pump 4 and Fastest held the master switch to open door 6 and reach step 12. Typecheck passed. The four yard captures showed an uninterrupted, straight edge on the tall embankment in the north of the map.
+

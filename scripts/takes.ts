@@ -18,7 +18,7 @@ async function trigger(p: Player, held: boolean) {
   const [x, y] = await p.call<number[]>('return [innerWidth/2,innerHeight/2]');
   await p.page.press(x, y, held);
 }
-const turn = (p: Player, yaw: number, pitch: number, ms: number) =>
+export const turn = (p: Player, yaw: number, pitch: number, ms: number) =>
   p.call(`
  const y=m.yaw,v=m.pitch,start=performance.now();
  const dy=Math.atan2(Math.sin(${yaw}-y),Math.cos(${yaw}-y));

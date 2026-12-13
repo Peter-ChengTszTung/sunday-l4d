@@ -183,7 +183,8 @@ export async function party(
       await page.device(width, height, dpr);
       group.team.push(new Player(page, labels[i], capture));
     }
-    const map = stage === 'campaign' ? chapter : undefined;
+    const map =
+      stage === 'campaign' ? chapter : stage === 'fuel' || stage === 'record-fuel' ? 4 : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
     const leader = stage === 'campaign' && chapter >= 4 ? 2 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
@@ -195,6 +196,8 @@ export async function party(
     );
     await group.roster('entry');
     if (stage === 'campaign') await (await import('./crossing')).crossing(group, chapter, legs);
+    else if (stage === 'fuel' || stage === 'record-fuel')
+      await (await import('./diesel')).diesel(group, stage === 'record-fuel');
     else if (stage === 'room') await exercise(group);
     else if (stage === 'labels') await plates(group);
     else if (stage === 'quests') await switches(group);

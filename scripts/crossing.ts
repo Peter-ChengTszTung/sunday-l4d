@@ -19,9 +19,15 @@ interface Travel {
   turns: number;
 }
 
-export async function walk(p: Player, index: number, ch: number, tunnel = false) {
+export async function walk(
+  p: Player,
+  index: number,
+  ch: number,
+  tunnel = false,
+  cell?: [x: number, z: number, lv: number],
+) {
   return p.call<Travel>(`
- const L=g.level,step=L.def.steps.at(-1),area=${tunnel ? '{x0:366,x1:369,z0:46,z1:46,lv:1}' : 'step.area'},mask=g.state().doors;
+ const L=g.level,step=L.def.steps.at(-1),area=${cell ? JSON.stringify({ x0: cell[0], z0: cell[1], x1: cell[0], z1: cell[1], lv: cell[2] }) : tunnel ? '{x0:366,x1:369,z0:46,z1:46,lv:1}' : 'step.area'},mask=g.state().doors;
  const end=L.centre.bind(L), goal=[];
  const here=()=>L.nodeAt(m.x,m.gy+.05,m.z);
  const inside=()=>L.inRect(m.x,m.gy,m.z,area);
