@@ -990,7 +990,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       if (bBlocks) {
         // Wall against wall: only the taller one's face above the lower one's top (maps with storeys).
         const bTop = polyInsideWall && polyInsideWall[nB] ? polyRoofTop![nB] : segTop[nB];
-        if (!multi || bTop >= aTop - 0.05) continue;
+        if (!multi || bTop >= aTop - 0.005) continue;
         p = {
           y0: Math.max(bTop, yb),
           y1: aTop,
