@@ -1329,3 +1329,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - `obstacle1` read as closed but lost the backlight. Added a cabled ceiling, four high extractors and a mix of live, faulty and dead fixtures. Inspected from the gallery, road, below the fan, three positions of cover and the centre of the lane. `obstacle2` exposed loose spinning blades and straps buried in fabric. Turned the rotor axis into the shader's XZ plane before hanging the casing horizontally, moved the straps out of the quilting, constrained loose material to the cell and reduced the rather flat ceiling wash. Rechecked `obstacle3`. The test now rejects a blade that escapes its casing and any rolled edge outside the portal.
 - Typecheck and all 877 models passed. The updated catalogue holds 742 stable variants. Rebuilt the affected visibility data for chapter index 4, 7,322 squares, 2,895 classes and 2,923 parts. `check:cull 4` passed 4,448,472 test rays at 150 viewpoints with no visible misses. Other chapters' static geometry was untouched.
 
+
+## 00:32 UTC · Carry the boss encounter through the air and audio mix
+
+- Replaced the screen-spaced streaks with a seeded 36 Hz front of condensation, grit and road dust. Nearby papers tumble when the gust reaches them and stay down behind cover or on other floors. At the actual door event, a spatial sequence of ratchets, drags, falls and settling debris traverses the cargo. Paper, feathers and dust survive the fall. Clearing a chapter now clears any active gust.
+- Inspected the first two knockdowns, flanking shots, defeat and opening on the new paired 34.83 s production take `maple`. Both clients saw the 3 pops, 2 rolls, 16 shots, 7 enemy deaths and the open gate. Each recorded 1,045 shared output frames and an independent stereo mix. The passage reads clear after the cloud thins. The boss's oversized boots and curled sleeping pose are still stylised.
+- Type checking, draw order on chapter index 4 and the effects suite passed. Tests at 30, 60, 90 and 144 Hz found 17 moving pages, 7 protected, and exactly 382 emitted particles in each gust.
+

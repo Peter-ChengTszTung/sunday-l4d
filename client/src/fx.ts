@@ -5,6 +5,8 @@ import { DROOLER, FIRE, type WeaponId } from '../../shared/constants';
 import { A, AIR_LIMIT, type Suspension, type Point } from './realism/suspension';
 import { makeAerosol } from './realism/aerosol';
 import { makePaperDraw } from './realism/paper-draw';
+import { cargoBurst } from './realism/draught';
+import type { Door } from '../../shared/level';
 import { Tracks } from './realism/tracks';
 import { Impacts } from './realism/impacts';
 import { worldGun } from './realism/gear';
@@ -79,6 +81,9 @@ const arcMat = drawAs(DRAW.SPARK, makeUnlit({ color: 0xfff1a8, fog: false }));
 const ARC_RING = toMesh(device, make(ring(0.78, 1, 28), 0xffd43b));
 
 export class FX extends Impacts {
+  releaseLoad(door: Door) {
+    cargoBurst(this, door);
+  }
   readonly tracks = new Tracks(this.air);
   private uploadPaper =
     new URLSearchParams(location.search).get('papers') === '0' ? null : makePaperDraw();

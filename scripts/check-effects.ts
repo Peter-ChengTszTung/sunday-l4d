@@ -271,3 +271,62 @@ for (const { index } of CHAPTERS) {
 assert.equal(printed.size, 16);
 assert(maxDraw < PAPER_LIMIT);
 console.log('Dockets, papers and leaves on all maps', { landings, maxDraw, PAPER_LIMIT });
+
+// Event-local emission follows an elapsed clock. Independent clients
+// may display different instants but consume the same source sequence.
+const { Gust, cargoBurst } = await import('../client/src/realism/draught');
+const { SNORER } = await import('../shared/bosses');
+const { Quat } = await import('playcanvas');
+const tunnel = getLevel(4);
+const barrier = tunnel.def.doors.find((d) => d.kind === 'boss')!;
+const pressure = (rate: number) => {
+  const system = new Impacts();
+  const view = { x: 752, y: STOREY + 1.3, z: 93 },
+    dt = 1 / rate,
+    cam = new Quat();
+  const closed = ~(1 << barrier.id);
+  system.air.groundAt = () => STOREY;
+  system.paper.setLevel(tunnel);
+  system.paper.update(view, 0);
+  const rows = system.paper.sheets.filter((s) => s.lv === 1);
+  const protectedRows = rows.filter(
+    (s) =>
+      s.x < 761 &&
+      s.x > 761 - SNORER.gustRange &&
+      !tunnel.hasLOS(761, STOREY + 1.013, 93, s.x, STOREY + 0.39, s.z, closed),
+  );
+  const wind = new Gust(13, 761, STOREY, 93, Math.PI / 2, SNORER.exhale);
+  let flying = 0,
+    mist = 0;
+  for (let j = 1; j <= Math.ceil(rate * SNORER.exhale); j++) {
+    assert.equal(wind.advance(system, dt, closed), j < Math.ceil(rate * SNORER.exhale));
+    system.paper.update(view, dt);
+    const count = system.air.frame(dt, view, out);
+    for (let n = 0; n < count * 20; n++) assert(Number.isFinite(out[n]));
+    flying = Math.max(flying, system.paper.flying);
+    mist = Math.max(mist, count);
+  }
+  const sent = system.air.stats().created;
+  assert(flying > 0 && mist > 0);
+  assert(protectedRows.length > 0 && protectedRows.every((s) => s.last === -10));
+  assert(system.paper.sheets.every((s) => s.lv === 1 || s.last === -10));
+  cargoBurst(system, barrier);
+  assert.equal(system.air.stats().created, sent + 81);
+  system.down.update(dt, cam);
+  assert.equal(system.down.count, 36);
+  for (let j = 0; j < rate * 5; j++) {
+    system.air.frame(dt, view, out);
+    system.down.update(dt, cam);
+    system.paper.update(view, dt);
+  }
+  assert.equal(system.down.count, 0);
+  assert.equal(system.paper.flying, 0);
+  assert.equal(system.air.stats().sprites, 0);
+  assert.equal(system.air.stats().recycled, 0);
+  for (const s of rows) assert(paperSupport(tunnel, s.x, s.z, s.lv, sweepRadius(s)));
+  system.clear();
+  return { rate, flying, mist, sheltered: protectedRows.length, sent };
+};
+const gustChecks = [30, 60, 90, 144].map(pressure);
+assert.equal(new Set(gustChecks.map((x) => x.sent)).size, 1);
+console.log('Maple Tunnel gust and falling cargo', gustChecks);

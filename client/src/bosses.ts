@@ -67,6 +67,7 @@ import {
 } from './gfx';
 import { infusion } from './realism/signatures';
 import { tube, snorerLayout, BOSS_RIG } from './bossmodels';
+import { Gust } from './realism/draught';
 import type { FX } from './fx';
 import type { Hud } from './hud';
 import type { Mate, Zed } from './remotes';
@@ -554,17 +555,6 @@ interface Cloth {
   t: number;
   secs: number;
 }
-/** The Snorer's exhale: from (x, y, z) along `yaw` for `dur` s; `acc` and `edge` are streaks owed (the gust, the lines along its two sides). */
-interface Gust {
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  t: number;
-  dur: number;
-  acc: number;
-  edge: number;
-}
 const _a: V3 = { x: 0, y: 0, z: 0 },
   _b: V3 = { x: 0, y: 0, z: 0 };
 /** A point in a zombie's frame (`f` m ahead, `up` m above its floor), into `out`. */
@@ -883,8 +873,8 @@ export class BossView {
       case BFX.SNORE_EXHALE: {
         // One gust at a time per Snorer: a new exhale replaces what is left of the last.
         for (let i = this.gusts.length - 1; i >= 0; i--)
-          if (Math.hypot(this.gusts[i].x - x, this.gusts[i].z - z) < 2) this.gusts.splice(i, 1);
-        this.gusts.push({ x, y, z, yaw: b, t: 0, dur: Math.max(0.2, a), acc: 12, edge: 6 });
+          if (this.gusts[i].id === zid) this.gusts.splice(i, 1);
+        this.gusts.push(new Gust(zid, x, y, z, b, Math.max(0.2, a)));
         // The first puff out of his mouth, and a ring rolling off down the road.
         const ux = -Math.sin(b),
           uz = -Math.cos(b);
@@ -1476,68 +1466,8 @@ export class BossView {
         this.dress.delete(zid);
       }
 
-    // ----- the Snorer's gust: streaks down the tunnel over its whole reach and width, so both can be read at a glance
     for (let i = this.gusts.length - 1; i >= 0; i--) {
-      const g = this.gusts[i];
-      g.t += dt;
-      if (g.t >= g.dur) {
-        this.gusts.splice(i, 1);
-        continue;
-      }
-      // The zone is wide (the tunnel's walls bound it): the streaks keep to the 8 m either side of his line that a road can be.
-      const ux = -Math.sin(g.yaw),
-        uz = -Math.cos(g.yaw),
-        R = SNORER.gustRange,
-        W = Math.min(SNORER.gustWide, 8),
-        v = 20;
-      // It runs out as the breath does.
-      const k = Math.min(1, (g.dur - g.t) / 0.4);
-      g.acc += dt * 90 * k;
-      g.edge += dt * 22 * k;
-      for (; g.acc >= 1; g.acc--) {
-        const d = rnd(1.2, R - 1),
-          w = rnd(-W, W) * 0.94,
-          len = rnd(1.1, 2.4),
-          life = Math.min(0.32, (R - d) / v);
-        if (life > 0.05)
-          F.streak(
-            g.x + ux * d - uz * w,
-            g.y + rnd(0.15, 2.3),
-            g.z + uz * d + ux * w,
-            ux * v,
-            0,
-            uz * v,
-            Math.random() < 0.25 ? LILAC : GUST,
-            len,
-            rnd(0.03, 0.055),
-            life,
-          );
-      }
-      // Its two sides, hard along the floor: where the wind stops.
-      for (; SNORER.gustWide <= 8 && g.edge >= 1; g.edge--) {
-        const d = rnd(0.5, R - 3),
-          side = Math.random() < 0.5 ? -W : W;
-        F.streak(
-          g.x + ux * d - uz * side,
-          g.y + 0.07,
-          g.z + uz * d + ux * side,
-          ux * v * 0.7,
-          0,
-          uz * v * 0.7,
-          GUST_EDGE,
-          2.6,
-          0.09,
-          0.22,
-        );
-      }
-      // Grit curling up where it dies, at the far end of its reach.
-      if (Math.random() < dt * 9 * k)
-        F.poof(
-          { x: g.x + ux * R - uz * rnd(-W, W), y: g.y + 0.15, z: g.z + uz * R + ux * rnd(-W, W) },
-          0xe8dcc0,
-          2,
-          0.3,
-        );
+      if (!this.gusts[i].advance(F, dt, f.doors)) this.gusts.splice(i, 1);
     }
 
     // ----- rings
@@ -2436,6 +2366,7 @@ export class BossView {
       this.sparePulses.push(p.ent);
     }
     this.pulses.length = 0;
+    this.gusts.length = 0;
     for (const w of this.waves) {
       w.live = false;
       w.ent.enabled = false;

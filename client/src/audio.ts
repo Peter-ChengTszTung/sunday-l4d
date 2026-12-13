@@ -2689,6 +2689,26 @@ export class Sfx {
   lose(): void {
     this.cue('loss');
   }
+  // Roll across the pile as the restraints snap in the portal. Keep
+  // the early transients separate from the broad thud of the load.
+  freight(x: number, y: number, z: number, acrossZ: boolean) {
+    this.cue('goal');
+    for (const side of [-1, 0, 1]) {
+      const shift = 5.74 * side;
+      this.at(y).emit(
+        [x + (acrossZ ? 0 : shift), z + (acrossZ ? shift : 0)],
+        { reach: 2.6, wet: 0.56, jit: 0.048, occlude: false },
+        () => {
+          const delay = 0.052 * (side + 1);
+          this.sample(gesture('ratchet'), 0.152, delay, 0.781 + side * 0.126);
+          this.sample(foley('drag'), 0.176, delay + 0.104, 0.673 - side * 0.089);
+          this.sample(foley('bag'), 0.264, 0.386 + delay * 0.723, 0.621 + side * 0.104);
+          this.sample(gesture('heavy'), 0.229, 0.562 + delay, 0.584 - side * 0.116);
+          this.sample(foley('settle'), 0.167, 0.723 + delay, 0.823);
+        },
+      );
+    }
+  }
   gate(): void {
     this.cue('goal');
     this.emit(null, { jit: 0.058 }, () => {

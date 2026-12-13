@@ -236,6 +236,49 @@ export class PaperField {
     }
     return count;
   }
+  // Project a pressure front along the current lane. Cover occludes
+  // fast wind at paper height. Renew a moving sheet at most four times
+  // a second, never pushing it past the bounding floor or into a wall.
+  wind(
+    x: number,
+    y: number,
+    z: number,
+    ux: number,
+    uz: number,
+    reach: number,
+    width: number,
+    strength: number,
+    doors: number,
+  ) {
+    if (
+      !this.level ||
+      !Number.isFinite(x + y + z + ux + uz + reach + width + strength) ||
+      reach <= 0 ||
+      width <= 0 ||
+      strength <= 0
+    )
+      return;
+    for (const s of this.visible) {
+      if (abs(s.y - y) > 0.12 || this.clock - s.last < 0.267) continue;
+      const dx = s.x - x,
+        dz = s.z - z,
+        along = ux * dx + uz * dz,
+        cross = ux * dz - uz * dx;
+      if (along < 0.19 || along > reach || abs(cross) > width) continue;
+      const height = y + 0.39 + min(0.783, s.lift);
+      if (!this.level.hasLOS(x, y + 1.013, z, s.x, height, s.z, doors)) continue;
+      const fan = strength * (0.684 + 0.317 * s.bend) * (0.94 - (0.22 * along) / reach);
+      const jitter = cos(s.phase);
+      s.vx = fan * (6.2 * ux - 1.17 * uz * jitter);
+      s.vz = fan * (6.2 * uz + 1.17 * ux * jitter);
+      s.vy =
+        s.lift < 0.168 ? fan * (1.94 + 1.153 * s.bend) : max(s.vy, fan * (1.322 - s.lift * 2.6));
+      s.spin = fan * (jitter >= 0 ? 1 : -1) * (3.179 + s.bend * 7.243);
+      s.last = this.clock;
+      if (!this.active.has(s)) this.lifted++;
+      this.active.add(s);
+    }
+  }
   private advance(L: Level, s: Sheet, dt: number) {
     const gravity = 6.147;
     const fall = 1.32 + 1.64 * s.size;

@@ -2325,14 +2325,17 @@ function onEvent(ev: GameEvent): void {
     case 'door': {
       doors = ev[2] ? doors | (1 << ev[1]) : doors & ~(1 << ev[1]);
       world.setDoors(doors);
-      // The drawbridge and the boom gate have their own machinery; every other door clanks open.
+      // The bridge, barrier and tunnel each have a spatial response.
       const d = L.def.doors[ev[1]],
         dx = d ? ((d.x0 + d.x1 + 1) / 2) * TILE : 0,
         dz = d ? ((d.z0 + d.z1 + 1) / 2) * TILE : 0,
         dy = (d?.lv ?? 0) * STOREY;
       if (d?.kind === 'bridge' && ev[2]) sfx.at(dy).drawbridge(dx, dz);
       else if (d?.kind === 'boom' && ev[2]) sfx.at(dy).boomGate(dx, dz);
-      else if (d?.kind !== 'side') sfx.gate(); // a burst-room door is heard through its 'burst' event
+      else if (d?.kind === 'boss' && ev[2] && 'releaseLoad' in fx && 'freight' in sfx) {
+        fx.releaseLoad(d);
+        sfx.freight(dx, dy, dz, d.z1 > d.z0);
+      } else if (d?.kind !== 'side') sfx.gate(); // a burst-room door is heard through its 'burst' event
       break;
     }
     // A burst room just burst (nothing before this tells a live room from a dud): the door comes off, the crowd spills out.
