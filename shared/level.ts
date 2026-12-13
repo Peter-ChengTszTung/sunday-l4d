@@ -445,7 +445,7 @@ export type PropLook =
   | 'tankreef'
   /** Precast concrete monorail guideway T-beam & piers on 'barrier'/'pillar' (ch6b). */
   | 'guideway'
-  /** Composable blueprint kits (client/src/blueprints/props.ts), skinnable via Prop.skin. */
+  /** Composable blueprint kits (client/src/blueprints/props.ts & urban.ts), skinnable via Prop.skin. */
   | 'van_kit'
   | 'vending_kit'
   | 'desk_kit'
@@ -453,7 +453,22 @@ export type PropLook =
   | 'counter_kit'
   | 'shelf_kit'
   | 'console_kit'
-  | 'traffic_sign_kit';
+  | 'traffic_sign_kit'
+  | 'bench_kit'
+  | 'market_stall_kit'
+  | 'lantern_post_kit'
+  | 'lantern_arch_kit'
+  | 'guard_post_kit'
+  | 'field_cot_kit'
+  | 'floodlight_tower_kit'
+  | 'tram_shelter_kit'
+  | 'catenary_pole_kit'
+  | 'signal_gantry_kit'
+  | 'neon_marquee_kit'
+  | 'rooftop_billboard_kit'
+  | 'rooftop_skyline_kit'
+  | 'waterfront_kit'
+  | 'ticket_booth_kit';
 /** What a lore note is drawn as (Note.look; absent = a sheet of paper on a box). */
 export type NoteLook = 'flyer' | 'whiteboard' | 'card' | 'book' | 'spike' | 'clipboard' | 'mask';
 /** Weapon pickups use the weapon id (every weapon except the starting pistol and the mounted guns can be found): guns, close-in weapons and throwables. */

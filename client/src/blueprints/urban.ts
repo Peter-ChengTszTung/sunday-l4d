@@ -2128,7 +2128,7 @@ export const URBAN_BLUEPRINTS: PropBlueprint[] = [
       {
         kind: 'glow',
         at: [5.24, 3.46, -0.45],
-        size: [0.12, 2.8, 0.04],
+        size: [0.12, 2.58, 0.04],
         color: '$neon',
         mirrorX: true,
       },
