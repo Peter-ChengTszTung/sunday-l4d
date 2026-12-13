@@ -1,3 +1,4 @@
+import { comfort, saveComfort, type MotionAmount } from '../comfort';
 import { t } from '../../i18n';
 import type { Sfx } from '../../audio';
 import { strips, type Strip } from '../../sound/mixer';
@@ -156,4 +157,36 @@ export function configure(sfx: Sfx) {
   }
   reflect();
   sync.forEach((show) => show());
+}
+
+export function cameraControls(body: HTMLElement, sync: () => void) {
+  const motionLabel = node('label', '', t('Camera motion'));
+  const motion = node('select');
+  motion.name = 'gfxmotion';
+  for (const [v, label] of [
+    [1, t('Full motion')],
+    [0.5, t('Reduced motion')],
+    [0, t('Steady camera')],
+  ] as const) {
+    const opt = node('option', '', label);
+    opt.value = String(v);
+    motion.append(opt);
+  }
+  motionLabel.append(motion);
+  const dimLabel = node('label', 'check');
+  const dim = node('input');
+  dim.type = 'checkbox';
+  dim.name = 'gfxdim';
+  dimLabel.append(dim, t('Reduce bright flashes'));
+  const update = () => {
+    saveComfort(Number(motion.value) as MotionAmount, dim.checked);
+    sync();
+  };
+  dim.addEventListener('change', update);
+  motion.addEventListener('change', update);
+  body.append(motionLabel, dimLabel);
+  return () => {
+    motion.value = String(comfort.motion);
+    dim.checked = comfort.dim;
+  };
 }

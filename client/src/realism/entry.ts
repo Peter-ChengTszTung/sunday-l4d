@@ -28,6 +28,7 @@ import { buildMounts } from '../mounts';
 import { buildTraps } from '../traps';
 import { createWayView } from '../wayview';
 export { graphics, gunMuzzle };
+export { cameraControls } from './ui/settings';
 export { zombieHorde } from '../chibi';
 import { Landmarks } from '../sound/scenery';
 import { footing } from '../sound/foley';

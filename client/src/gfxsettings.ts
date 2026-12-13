@@ -40,7 +40,7 @@ export function defaultScale(): number {
   return SCALE_DEFAULT;
 }
 
-const query = (k: string): string | null =>
+export const query = (k: string): string | null =>
   typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k);
 export function qualityIsTemporary(): boolean {
   return (
@@ -86,7 +86,7 @@ export function saveRenderScale(v: number): void {
   store(SCALE_KEY, String(clampScale(v)));
 }
 
-const parseAa = (s: string | null): boolean | null =>
+export const parseSwitch = (s: string | null): boolean | null =>
   s === '0' || s === 'off' || s === 'false'
     ? false
     : s === '1' || s === 'on' || s === 'true'
@@ -94,11 +94,11 @@ const parseAa = (s: string | null): boolean | null =>
       : null;
 /** The saved anti-aliasing choice (what the next load will use unless `?aa=` says otherwise). By default on, but off on touch or high-density screens. */
 export function savedAntialias(): boolean {
-  return parseAa(stored(AA_KEY)) ?? !(touchOnly() || dense());
+  return parseSwitch(stored(AA_KEY)) ?? !(touchOnly() || dense());
 }
 /** Anti-aliasing for this page load: `?aa=0`/`?aa=1`, then the saved choice, else the default. */
 export function antialias(): boolean {
-  return parseAa(query('aa')) ?? savedAntialias();
+  return parseSwitch(query('aa')) ?? savedAntialias();
 }
 /** Remember the anti-aliasing choice; it takes effect on the next load. */
 export function saveAntialias(on: boolean): void {
@@ -112,31 +112,4 @@ export function statsOn(): boolean {
 /** Remember the stats panel choice. */
 export function saveStats(on: boolean): void {
   store(STATS_KEY, on ? '1' : '0');
-}
-
-/** Cosmetic motion is independent from gameplay recoil. Honor the OS
- * preference on a fresh installation and remember subsequent choices. */
-const motionKey = 'chibi.motion',
-  flashesKey = 'chibi.dim';
-export type MotionAmount = 0 | 0.5 | 1;
-const amount = (s: string | null): MotionAmount => {
-  if (s === '0' || s === 'off') return 0;
-  if (s === '0.5' || s === 'low') return 0.5;
-  if (s === '1' || s === 'on') return 1;
-  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? 0
-    : 1;
-};
-export const comfort = {
-  motion: amount(query('motion') ?? stored(motionKey)),
-  dim: parseAa(query('dim') ?? stored(flashesKey)) ?? false,
-  get flash() {
-    return this.dim ? 0.18 : 1;
-  },
-};
-export function saveComfort(motion: MotionAmount, dim: boolean) {
-  comfort.motion = motion;
-  comfort.dim = dim;
-  store(motionKey, String(motion));
-  store(flashesKey, dim ? '1' : '0');
 }

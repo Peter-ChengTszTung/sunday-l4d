@@ -1,7 +1,7 @@
 // First-person weapon rig. Lives in its own layer and is drawn by a second
 // camera that clears depth, so the gun never clips into walls.
 import { fatigue } from './realism/stains';
-import { comfort } from './gfxsettings';
+import { comfort } from './realism/comfort';
 import type { Carriage } from './realism/carriage';
 import * as pc from 'playcanvas';
 

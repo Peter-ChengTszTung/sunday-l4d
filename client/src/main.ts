@@ -97,7 +97,7 @@ import type { MountAim } from './mounts';
 import { wayPath, WAYFIND } from '../../shared/wayfind';
 import { quatYXZ } from './geo';
 import { readLocal } from './preferences';
-import { comfort, presentation } from './gfxsettings';
+import { presentation } from './gfxsettings';
 import type { MateView, HelpView, SwitchView } from './hud';
 import { Net } from './net';
 import { ShootingRange } from './range';
@@ -4096,7 +4096,6 @@ function updateCamera(dt: number): void {
         ? 2 * RAD * Math.atan(Math.tan(baseFov / (2 * RAD)) * sightLookScale())
         : baseFov;
   me.trauma = Math.max(0, me.trauma - dt * 2.2);
-  if ('air' in fx) fx.air.flashGain = comfort.flash;
   if (me.st === PSTATE.DEAD) {
     // Watch the first teammate still standing, else the first one who is only down.
     let m: Mate | undefined, alt: Mate | undefined;
@@ -4166,7 +4165,8 @@ function updateCamera(dt: number): void {
     }
   updateSelfBody(dt, rideCam > 0.2);
   if (carriage) {
-    const move = down || flat || rideCam > 0 || onRide() ? 0 : comfort.motion;
+    const motion = carriage.motion;
+    const move = down || flat || rideCam > 0 || onRide() ? 0 : motion;
     carriage.step(
       dt,
       crouchPose,
@@ -4180,7 +4180,7 @@ function updateCamera(dt: number): void {
       dt,
       down,
       eyeHeight,
-      comfort.motion,
+      motion,
       flat ||
         mouse.left ||
         me.aiming ||
@@ -4198,7 +4198,7 @@ function updateCamera(dt: number): void {
     quatYXZ(
       pitch + carriage.pitch,
       me.yaw + carriage.pan,
-      floorRoll * comfort.motion + carriage.roll,
+      floorRoll * motion + carriage.roll,
       cam.rot,
     );
     camera.setPosition(

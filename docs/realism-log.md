@@ -1378,3 +1378,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Added larger studio views for 24 enemy types and 19 pieces of equipment. Adjusted the framing of the raised hands, cart, bell and bed after checking the originals. The manta's moving wing tips needed a lower studio ground plane. Repeated and checked those renders.
 - Built the offline gallery, adjustable split, model comparisons, two-language interface review, timed paired film stills, stereo sources and evidence report. The local preview has 481 entries. Opened it in Chromium over file URLs, tested split, next, expand, cross-links, language, scrubbing, sound source selection and report, and inspected the results. Added a sequential collection plan with logged commands and a packaging check for missing, interrupted or failed verification tasks. Typecheck passed.
 
+
+## 01:15 UTC · Load camera preferences with their renderer
+
+- Classic never showed the motion and flash controls, but retained two detached pairs and their handlers. Moved their construction, preferences and operating-system motion query into the Realistic graph. The effects compositor reads the flash preference directly, including in the menu. The camera takes the cosmetic amount from the installed view.
+- Typecheck, camera, effects, localisation and the production dependency audit passed. The common client and Classic dependency walks contain no Realistic modules. The audit reports 381.2 KiB common, 759.3 KiB in the Classic entry graph and 1350.5 KiB in the Realistic entry graph under gzip. The latter two include shared blueprint data.
+

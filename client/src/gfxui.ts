@@ -5,12 +5,9 @@
 import { reloadDisplay } from './preferences';
 import { rememberLobby } from './lobby';
 import * as pc from 'playcanvas';
-import { app, device, sceneSamples, setRenderScale, AA_REQUESTED } from './presentation';
+import { app, device, view, sceneSamples, setRenderScale, AA_REQUESTED } from './presentation';
 import {
   SCALES,
-  comfort,
-  saveComfort,
-  type MotionAmount,
   renderScale,
   presentation,
   chooseQuality,
@@ -31,8 +28,7 @@ interface Panel {
   button: HTMLButtonElement;
   leaves: boolean;
   stats: HTMLInputElement;
-  motion: HTMLSelectElement;
-  dim: HTMLInputElement;
+  camera?: () => void;
 }
 
 /**
@@ -137,8 +133,7 @@ export function initGraphicsUi(
       p.button.hidden = denied;
       p.button.textContent = leave ? t('RELOAD AND LEAVE') : t('RELOAD NOW');
       p.stats.checked = !!mini;
-      p.motion.value = String(comfort.motion);
-      p.dim.checked = comfort.dim;
+      p.camera?.();
     }
   };
   const pickScale = (v: Quality): void => {
@@ -224,32 +219,8 @@ export function initGraphicsUi(
     statsLabel.append(statsBox, t('Show performance stats'));
     statsBox.addEventListener('change', () => pickStats(statsBox.checked));
 
-    const motionLabel = el('label', '', t('Camera motion'));
-    const motion = el('select');
-    motion.name = 'gfxmotion';
-    for (const [v, label] of [
-      [1, t('Full motion')],
-      [0.5, t('Reduced motion')],
-      [0, t('Steady camera')],
-    ] as const) {
-      const opt = el('option', '', label);
-      opt.value = String(v);
-      motion.append(opt);
-    }
-    motionLabel.append(motion);
-    const dimLabel = el('label', 'check');
-    const dim = el('input');
-    dim.type = 'checkbox';
-    dim.name = 'gfxdim';
-    dimLabel.append(dim, t('Reduce bright flashes'));
-    const update = () => {
-      saveComfort(Number(motion.value) as MotionAmount, dim.checked);
-      sync();
-    };
-    dim.addEventListener('change', update);
-    motion.addEventListener('change', update);
     body.append(scaleLabel, res, aaLabel);
-    if (presentation === 'realistic') body.append(motionLabel, dimLabel);
+    const camera = 'cameraControls' in view ? view.cameraControls(body, sync) : undefined;
     body.append(statsLabel);
     if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
     body.append(note);
@@ -266,8 +237,7 @@ export function initGraphicsUi(
       button: btn,
       leaves: !!leaves,
       stats: statsBox,
-      motion,
-      dim,
+      camera,
     });
   }
 

@@ -7,7 +7,7 @@ import { quatXYZ, quatYXZ, toMesh } from '../geo';
 import { ease, clamp } from './forge';
 import type { Wrist } from './care';
 import { SHOULDER } from './skeleton';
-import { comfort } from '../gfxsettings';
+import { comfort } from './comfort';
 
 export type Load = 'drum' | 'coupling';
 const assets = new Map<Load, pc.Mesh>();

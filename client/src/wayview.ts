@@ -5,7 +5,7 @@ import * as pc from 'playcanvas';
 import { WAYFIND, resample, type WayPoint } from '../../shared/wayfind';
 import { type Geo, toMesh } from './geo';
 import { app, device, meshEntity, INST_FORMAT, INST_FLOATS } from './gfx';
-import { comfort } from './gfxsettings';
+import { comfort } from './realism/comfort';
 
 export const WAY_REACH = 60;
 export interface WayView {

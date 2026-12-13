@@ -1,6 +1,6 @@
 // A brief, optically additive burst. Elliptic core, secondary pockets of
 // flame and expanding flecks, all facing the eye even on moving actors.
-import { comfort } from '../gfxsettings';
+import { comfort } from './comfort';
 import * as pc from 'playcanvas';
 import { device, meshEntity, VM, WORLD } from '../gfx';
 import { toMesh } from '../geo';

@@ -1,6 +1,7 @@
 // One stride clock shared by sounds, the shoulder and the observer.
 // All translations are cosmetic metres in the eye frame. The game keeps
 // its authoritative eye, aim direction and player motion.
+import { comfort } from './comfort';
 import { EyeRise } from './rising';
 import { stepLength } from './stride';
 import { PLAYER } from '../../../shared/constants';
@@ -100,6 +101,9 @@ export class Spring {
   }
 }
 export class Carriage {
+  get motion() {
+    return comfort.motion;
+  }
   readonly pace = new Pace();
   private readonly rise = new EyeRise();
   private readonly weight = new Spring(15.8, 12.4);

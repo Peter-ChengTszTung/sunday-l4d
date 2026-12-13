@@ -10,7 +10,7 @@
 // Everything is built in code, pooled, and costs nothing while unused (entities are made on first use and parked).
 // Positions: metres; y = floor height unless noted.
 import * as pc from 'playcanvas';
-import { comfort } from './gfxsettings';
+import { comfort } from './realism/comfort';
 import { B } from './realism/skeleton';
 import { ease } from './realism/forge';
 import { slab } from './realism/slab';

@@ -3,7 +3,7 @@
 // These layers cover the foreground on devices without post-processing too.
 import { WIDTH, HEIGHT, residue } from './meniscus';
 import { PSTATE } from '../../../shared/constants';
-import { comfort } from '../gfxsettings';
+import { comfort } from './comfort';
 import { seedStream } from './grain';
 
 const { sin, cos, max, min, abs, PI, sqrt, exp } = Math;

@@ -1,3 +1,4 @@
+import { comfort } from './comfort';
 import { seedStream } from './grain';
 import { LightBank } from './ignition';
 
@@ -210,7 +211,6 @@ export class Suspension {
   private activeMarks = 0;
   private active = 0;
   groundAt: ((x: number, y: number, z: number) => number) | null = null;
-  flashGain = 1;
   reset() {
     this.light.reset();
     for (const p of this.pools) p.life = 0;
@@ -321,7 +321,8 @@ export class Suspension {
   }
   frame(dt: number, eye: Point, out: Float32Array) {
     const { draw, pools } = this;
-    this.light.pick(dt, eye, this.flashGain);
+    const flashGain = comfort.flash;
+    this.light.pick(dt, eye, flashGain);
     this.tracks = this.activeMarks = 0;
     draw.length = 0;
     const end = min(AIR_LIMIT, this.steady);
@@ -359,7 +360,7 @@ export class Suspension {
       draw.push(p);
     }
     draw.sort(byDepth);
-    for (let i = 0; i < draw.length; i++) draw[i].encode(out, i * 20, this.flashGain);
+    for (let i = 0; i < draw.length; i++) draw[i].encode(out, i * 20, flashGain);
     this.steady = trackStart + prints;
     return (this.active = draw.length);
   }

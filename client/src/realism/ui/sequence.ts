@@ -5,7 +5,7 @@ import { Chibi, survivorLook, zombieLook } from '../../chibi';
 import { quatYXZ } from '../../geo';
 import { app, setTorch, setMateTorches } from '../../gfx';
 import { focusTitle } from '../lens';
-import { comfort } from '../../gfxsettings';
+import { comfort } from '../comfort';
 import type { FX } from '../../fx';
 import type { Level } from '../../../../shared/level';
 

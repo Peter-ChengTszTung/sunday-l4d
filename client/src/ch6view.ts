@@ -8,7 +8,7 @@ import type { LootKind } from '../../shared/level';
 import { app, meshEntity, device, toonMat, makeUnlit, setRot, rgb } from './gfx';
 import { toMesh } from './geo';
 import { Forge, tau } from './realism/forge';
-import { comfort } from './gfxsettings';
+import { comfort } from './realism/comfort';
 import { steps } from './realism/escapement';
 import { runningDecoy } from './realism/clockwork';
 import { bubble } from './realism/film';
