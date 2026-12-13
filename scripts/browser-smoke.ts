@@ -1,6 +1,5 @@
-// Test the production build in a fresh browser without browser-specific
-// debugging protocols. A temporary page around the built entry collects
-// frame data. No probe or test endpoint is included in the game.
+// Test the production build in a fresh browser. A temporary page around
+// the built entry collects frame data. No probe or test endpoint ships.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +8,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { preview } from 'vite';
+import { clickInFirefox } from './browser-input';
 
 const [browser, run] = process.argv.slice(2);
 assert(browser === 'firefox' || browser === 'webkit');
@@ -33,6 +33,9 @@ type Report = {
   modules?: string[];
   workers?: string[];
   linked?: number;
+  audio?: string;
+  audioSeconds?: number;
+  trusted?: boolean;
 };
 function harness(mode: View) {
   return `<script>
@@ -94,7 +97,18 @@ function harness(mode: View) {
         receive(msg);
       };
       document.querySelector('#priv').checked=true;
-      document.querySelector('#play').click();
+      const play=document.querySelector('#play');
+      play.addEventListener('click',e=>{data.trusted=e.isTrusted},{capture:true,once:true});
+      if (${browser === 'firefox'}){
+        // Firefox requires user activation for playback. Exercise the
+        // actual control without changing the autoplay preference.
+        play.scrollIntoView({block:'center',behavior:'instant'});
+        await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
+        const r=play.getBoundingClientRect();
+        const x=Math.floor(r.x+r.width/2),y=Math.floor(r.y+r.height/2);
+        if(!play.contains(document.elementFromPoint(x,y))) throw Error('Play is obscured at '+[x,y]);
+        await fetch('${path}?press',{method:'POST',body:JSON.stringify({mode,x,y})});
+      }else play.click();
       await until(()=>g.state().inGame&&m.id&&snaps>3,'private game',30000);
       data.room=location.hash;
       data.chapter=g.level.def.id;
@@ -115,7 +129,10 @@ function harness(mode: View) {
       data.draws=g.app.stats.drawCalls.total;
       data.snaps=snaps;
       data.shots=shots;
-      data.audio=g.sound.ctx?.state;
+      const c=g.sound.ctx;
+      await until(()=>c?.state==='running'&&c.currentTime>0.12,'Web Audio');
+      data.audio=c.state;
+      data.audioSeconds=c.currentTime;
       data.cull=g.world.culled().mode;
       data.worlds=document.querySelectorAll('canvas#game').length;
       data.linked=links.length;
@@ -144,6 +161,7 @@ function pendingReport() {
 }
 let result: ReturnType<typeof pendingReport>;
 let chosen: View = 'classic';
+let input = { port: 0 };
 const local = await preview({
   logLevel: 'error',
   preview: {
@@ -168,7 +186,10 @@ const local = await preview({
               }
               const data = JSON.parse(body);
               assert.equal(data.mode, chosen);
-              result.resolve(data);
+              if (req.url === path + '?press') {
+                assert.equal(browser, 'firefox');
+                await clickInFirefox(input.port, path, data.x, data.y);
+              } else result.resolve(data);
             } catch (e) {
               result.reject(e);
             }
@@ -211,6 +232,7 @@ try {
       browser === 'firefox'
         ? [
             '-no-remote',
+            '--remote-debugging-port=0',
             '-profile',
             profile,
             ...(windowed ? [] : ['-headless']),
@@ -221,7 +243,23 @@ try {
             url,
           ]
         : [url];
-    const browserProcess = spawn(exe, options, { stdio: 'inherit' });
+    // The previous process can still drain stderr after 'exit'. Its
+    // listener must never publish a port into the next profile.
+    const session = (input = { port: 0 });
+    const browserProcess = spawn(exe, options, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let logs = '';
+    for (const output of [browserProcess.stdout, browserProcess.stderr]) {
+      output.setEncoding('utf8').on('data', (s: string) => {
+        process.stdout.write(s);
+        if (browser === 'firefox' && !session.port) {
+          logs = (logs + s).slice(-2048);
+          const match = /WebDriver BiDi listening on ws:\/\/(?:127\.0\.0\.1|localhost):(\d+)/i.exec(
+            logs,
+          );
+          if (match) session.port = Number(match[1]);
+        }
+      });
+    }
     const end = once(browserProcess, 'exit');
     end.then(
       ([code, signal]) =>
@@ -241,6 +279,9 @@ try {
       writeFileSync(join(dir, mode + '.png'), bytes);
       assert.deepEqual(data.warnings, []);
       assert.equal(data.worlds, 1);
+      if (browser === 'firefox') assert.equal(data.trusted, true);
+      assert.equal(data.audio, 'running');
+      assert((data.audioSeconds ?? 0) > 0.12);
       assert.equal(data.cull, 'baked');
       assert((data.linked ?? 0) > 0);
       assert(modules);

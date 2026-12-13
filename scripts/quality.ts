@@ -5,6 +5,8 @@ import type { CdpPage } from './cdp';
 
 type Report = {
   quality: string;
+  comfortControls: number;
+  movement: [string, boolean][];
   sockets: number;
   presentation: string;
   names: string[];
@@ -32,7 +34,25 @@ type Capture = (name: string, pose: Report, page: CdpPage) => Promise<void>;
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hooks = `
 performance.setResourceTimingBufferSize(4096);
-window.observer={contexts:new Set(),sound:0,connections:[],snaps:0};
+window.observer={contexts:new Set(),sound:0,connections:[],snaps:0,comfortControls:0};
+// Hidden and detached controls count too. Check construction as well as
+// presence in the document, including after a return to the original style.
+for (const proto of [HTMLInputElement.prototype,HTMLSelectElement.prototype]){
+  const d=Object.getOwnPropertyDescriptor(proto,'name');
+  Object.defineProperty(proto,'name',{...d,set(v){
+    if(v==='gfxmotion'||v==='gfxdim')observer.comfortControls++;
+    d.set.call(this,v);
+  }});
+}
+window.movement=()=>[...document.querySelectorAll('[name=gfxmotion]')].map(n=>[n.value,n.closest('.gfxbody').querySelector('[name=gfxdim]').checked]);
+window.setMotion=(place,amount,dim)=>{
+  const motion=document.querySelector('#'+place+'gfx [name=gfxmotion]');
+  const box=document.querySelector('#'+place+'gfx [name=gfxdim]');
+  motion.value=amount;
+  motion.dispatchEvent(new Event('change'));
+  if(box.checked!==dim)box.click();
+  return movement();
+};
 const get=HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext=function(type,...args){
   const c=get.call(this,type,...args);
@@ -76,7 +96,7 @@ window.bench=()=>{
   /\\/src\\/(realism\\/|sound\\/|audio\\.ts|chibi\\.ts|world\\.ts|gfx\\.ts|fx\\.ts|hud\\.ts)|\\/realistic\\.css|\\/assets\\/(?:prepare|prewarm)-/.test(m):/\\/src\\/classic\\//.test(m));
  const options=[...select.options];
  return {
-  presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
+  comfortControls:observer.comfortControls,movement:movement(),presentation:style,quality:select.value,names:options.map(o=>o.textContent),values:options.map(o=>o.value),
   cap:d.maxPixelRatio,w:d.width,h:d.height,ratio:devicePixelRatio,antialias:(engine.root.findByName('camera')?.camera?.renderTarget?.samples??d.samples)>1,
   worlds:observer.contexts.size,sound:e.sound,snaps:e.snaps,sockets:e.connections.length,connected:e.connections.some(s=>s.readyState===1),
   js:performance.memory?.usedJSHeapSize,vram:d._vram.tex+d._vram.vb+d._vram.ib,ms:performance.now(),entry:performance.timeOrigin,
@@ -142,6 +162,9 @@ export async function checkQuality(
     assert.deepEqual(info.values, ['0.75', '1', '1.25', '2', 'realistic']);
     assert.equal(info.quality, preset);
     assert.equal(info.worlds, 1);
+    assert.equal(info.comfortControls, info.presentation === 'classic' ? 0 : 4, name);
+    assert.equal(info.movement.length, info.presentation === 'classic' ? 0 : 2, name);
+    assert.deepEqual(info.movement[0], info.movement[1]);
     assert(info.sockets <= 1);
     assert(info.sound <= 1);
     console.log(
@@ -235,6 +258,11 @@ export async function checkQuality(
   await inTab();
   if (storage !== 'blocked') assert.deepEqual(enhanced.draft, draft);
   else assert.equal(enhanced.draft[0], '');
+  const reduced = [
+    ['0.5', true],
+    ['0.5', true],
+  ];
+  assert.deepEqual(await page.eval("setMotion('lobby','0.5',true)"), reduced);
   await transition('2', enhanced);
   await open();
   const back = await record('restored', '2', true);
@@ -246,6 +274,15 @@ export async function checkQuality(
   await transition('realistic', back);
   const again = await record('again', 'realistic');
   assert.equal(again.presentation, 'realistic');
+  assert.deepEqual(again.movement, reduced);
+  assert.deepEqual(await page.eval("setMotion('pause','0',false)"), [
+    ['0', false],
+    ['0', false],
+  ]);
+  assert.deepEqual(await page.eval("setMotion('lobby','1',false)"), [
+    ['1', false],
+    ['1', false],
+  ]);
   await inTab();
   if (storage !== 'blocked') assert.deepEqual(again.draft, draft);
   else assert.equal(again.draft[0], '');
