@@ -21,7 +21,7 @@ function buildWallGrid(L: Level): Grid {
     look = Uint8Array.from(def.floor);
   const isWallNode = (n: number) => def.floor[n] === F.NONE && !def.air[n];
   for (let c = 0; c < WH; c++) {
-    for (let k = 0; k < levels; ) {
+    for (let k = 0; k < levels;) {
       const n = k * WH + c;
       if (!(isWallNode(n) && (k === 0 || def.wallH[n] > 0))) {
         k++;
@@ -67,7 +67,9 @@ for (const prefab of PREFABS.values()) {
     for (const [role, rs] of Object.entries(sk.rooms)) {
       if (rs.area && !VALID_AREAS.has(rs.area)) {
         failures++;
-        console.error(`FAIL ${prefab.id}[${skinId}]: room '${role}' uses unknown AreaStyle '${rs.area}'`);
+        console.error(
+          `FAIL ${prefab.id}[${skinId}]: room '${role}' uses unknown AreaStyle '${rs.area}'`,
+        );
       }
       if (rs.dressing && !DRESSING_KITS.has(rs.dressing)) {
         failures++;
@@ -273,17 +275,23 @@ for (const prefab of PREFABS.values()) {
       b.start([[3, 3]]);
       b.reach(Object.values(res.rooms)[0], { objective: 'Reach room' });
       const L = new Level(
-        b.done({ id: `prefab_conn_${prefab.id}`, title: prefab.id, subtitle: activeOp.socket, intro: '' }),
+        b.done({
+          id: `prefab_conn_${prefab.id}`,
+          title: prefab.id,
+          subtitle: activeOp.socket,
+          intro: '',
+        }),
       );
       const dist = L.distanceField([L.node(3, 3, 0)], ALL_OPEN);
       const issues: string[] = [];
       for (const [roomId, r] of Object.entries(res.rooms)) {
         let ok = false;
         for (let z = r.z0; z <= r.z1 && !ok; z++)
-          for (let x = r.x0; x <= r.x1 && !ok; x++)
-            if (dist[L.node(x, z, r.lv)] < 32767) ok = true;
+          for (let x = r.x0; x <= r.x1 && !ok; x++) if (dist[L.node(x, z, r.lv)] < 32767) ok = true;
         if (!ok) {
-          issues.push(`room '${roomId}' (lv ${r.lv}) unreachable when only '${activeOp.socket}' is open`);
+          issues.push(
+            `room '${roomId}' (lv ${r.lv}) unreachable when only '${activeOp.socket}' is open`,
+          );
         }
       }
       if (issues.length) {
@@ -291,7 +299,9 @@ for (const prefab of PREFABS.values()) {
         console.error(`FAIL ${tag}:`);
         for (const msg of issues) console.error(`  - ${msg}`);
       } else {
-        console.log(`OK   ${tag} (all ${Object.keys(res.rooms).length} rooms reachable internally)`);
+        console.log(
+          `OK   ${tag} (all ${Object.keys(res.rooms).length} rooms reachable internally)`,
+        );
       }
     }
   }

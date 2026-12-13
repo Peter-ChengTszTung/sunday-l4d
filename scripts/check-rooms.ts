@@ -76,16 +76,23 @@ function bruteReachable2x2(
 }
 
 /** Verify rectangular prop rotation aligns visual long axis with w x d collision box. */
-function checkPropRotAxis(tag: string, p: { type: string; w: number; d: number; look?: string; rot?: number }) {
+function checkPropRotAxis(
+  tag: string,
+  p: { type: string; w: number; d: number; look?: string; rot?: number },
+) {
   if (p.w === p.d || p.rot === undefined) return;
   const isLocalZLong = p.type === 'bench' || p.type === 'barrier' || p.look === 'table';
   if (!isLocalZLong) return;
   const cos = Math.abs(Math.cos(p.rot));
   // For local-Z-long props: w > d needs |cos(rot)| ~ 0 (rot ~ ±PI/2); d > w needs |cos(rot)| ~ 1 (rot ~ 0/PI)
   if (p.w > p.d && cos > 0.2) {
-    issues.push(`${tag}: ${p.type}(${p.look ?? 'plain'}) ${p.w}x${p.d} has misaligned rot=${p.rot.toFixed(2)}`);
+    issues.push(
+      `${tag}: ${p.type}(${p.look ?? 'plain'}) ${p.w}x${p.d} has misaligned rot=${p.rot.toFixed(2)}`,
+    );
   } else if (p.d > p.w && cos < 0.8) {
-    issues.push(`${tag}: ${p.type}(${p.look ?? 'plain'}) ${p.w}x${p.d} has misaligned rot=${p.rot.toFixed(2)}`);
+    issues.push(
+      `${tag}: ${p.type}(${p.look ?? 'plain'}) ${p.w}x${p.d} has misaligned rot=${p.rot.toFixed(2)}`,
+    );
   }
 }
 
@@ -186,7 +193,9 @@ for (const [kitId, kit] of ROOM_KITS) {
     checkPropRotAxis(`kit '${kitId}'`, p);
     for (const v of vestibules) {
       if (p.x + p.w - 1 >= v.x0 && p.x <= v.x1 && p.z + p.d - 1 >= v.z0 && p.z <= v.z1) {
-        issues.push(`kit '${kitId}' prop '${p.type}' at (${p.x},${p.z}) encroaches doorway vestibule`);
+        issues.push(
+          `kit '${kitId}' prop '${p.type}' at (${p.x},${p.z}) encroaches doorway vestibule`,
+        );
       }
     }
     if (p.look && BLUEPRINTS.has(p.look)) {

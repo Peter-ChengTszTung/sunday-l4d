@@ -12,14 +12,25 @@ import { validateChapter } from '../shared/validate';
 const issues: string[] = [];
 
 /** Verify rectangular barrier/bench rotation aligns local-Z visual long axis with w x d collision box. */
-function checkSiteRot(p: { type: string; w: number; d: number; rot?: number; x: number; z: number }) {
+function checkSiteRot(p: {
+  type: string;
+  w: number;
+  d: number;
+  rot?: number;
+  x: number;
+  z: number;
+}) {
   if (p.w === p.d || p.rot === undefined) return;
   if (p.type !== 'barrier' && p.type !== 'bench') return;
   const cos = Math.abs(Math.cos(p.rot));
   if (p.w > p.d && cos > 0.2) {
-    issues.push(`${p.type} ${p.w}x${p.d} at (${p.x},${p.z}) has misaligned rot=${p.rot.toFixed(2)}`);
+    issues.push(
+      `${p.type} ${p.w}x${p.d} at (${p.x},${p.z}) has misaligned rot=${p.rot.toFixed(2)}`,
+    );
   } else if (p.d > p.w && cos < 0.8) {
-    issues.push(`${p.type} ${p.w}x${p.d} at (${p.x},${p.z}) has misaligned rot=${p.rot.toFixed(2)}`);
+    issues.push(
+      `${p.type} ${p.w}x${p.d} at (${p.x},${p.z}) has misaligned rot=${p.rot.toFixed(2)}`,
+    );
   }
 }
 
@@ -98,7 +109,15 @@ b.reach(deck2, { objective: 'Reach upper pier' });
 b.gather(smallPlaza, { objective: 'Reach pocket plaza' });
 
 // Verify MapLayout registered site ZoneHandles
-for (const id of ['civic_plaza', 'east_park', 'south_alley', 'east_alley', 'overlook_deck', 'upper_pier', 'pocket_plaza']) {
+for (const id of [
+  'civic_plaza',
+  'east_park',
+  'south_alley',
+  'east_alley',
+  'overlook_deck',
+  'upper_pier',
+  'pocket_plaza',
+]) {
   if (!lay.zones.has(id)) issues.push(`MapLayout did not register site ZoneHandle '${id}'`);
 }
 
@@ -157,7 +176,9 @@ const deckBarriers = L.def.props.filter(
 );
 const deckBarrierZs = new Set(deckBarriers.map((p) => p.z));
 if (deckBarriers.length >= 2 && deckBarrierZs.size < 2) {
-  issues.push(`overlook_deck cover barriers did not alternate sides (all at z=${[...deckBarrierZs]})`);
+  issues.push(
+    `overlook_deck cover barriers did not alternate sides (all at z=${[...deckBarrierZs]})`,
+  );
 }
 
 // Zero lamps inside props or solid walls

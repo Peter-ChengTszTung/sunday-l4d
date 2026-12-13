@@ -100,8 +100,15 @@ export class ShootingRange {
   /** Rattle Bombs counting down to their blast (same fuse as the server: LURE.time). */
   private lures: { x: number; y: number; z: number; t: number; B: BlastDef }[] = [];
   /** Wind-Up Ducks waddling forward until their blast (same rules as the server: DUCK.time). */
-  private ducks: { id: number; x: number; y: number; z: number; yaw: number; t: number; B: BlastDef }[] =
-    [];
+  private ducks: {
+    id: number;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    t: number;
+    B: BlastDef;
+  }[] = [];
   private nextDuck = 1;
   stats: RangeStats = ShootingRange.freshStats();
 

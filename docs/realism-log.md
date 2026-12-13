@@ -1410,3 +1410,8 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - `npm run review:collect -- compatibility` builds the supplied Git checkpoint in a scratch directory and places it in the same Testing Room as today's production bundle. Accepted hits, fall, grouped shove, teammate reload, down, defence and revive agreed. Each mix reported one running audio context and no sanitizer trips.
 - Then followed the original invitation in the current guest without debug input. Verified the English warning, uninterrupted snapshots after choosing and cancelling twice, explicit departure, no automatic reconnect and the same invitation on each fresh document. Realistic → Sharp → Realistic in room UNR7 kept the checkpoint host on ID 1 and assigned expected fresh IDs to returning guests. Inspected both views of impact, aid and both warnings, the two lobbies and the active settings.
 
+
+## 01:40 UTC · Restore a clean formatting check
+
+- The full run flagged 15 pre-existing TypeScript files plus this growing log. Applied the repository formatter separately to those 15 files. Compared their parsed TypeScript syntax trees and transpiled JavaScript with the originals via Rolldown. All 15 pairs were identical after removing positions and literal formatting from the trees, with byte-identical JavaScript. No game data or rules changed.
+
