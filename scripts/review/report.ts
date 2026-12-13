@@ -459,6 +459,43 @@ function validation() {
   <p>Two tests disconnect and rejoin a guest five times with a Sharp host and a Realistic host. A separate test walks the same stretch of Coast Road five times in each presentation, turning around at each end. Two server walkers exercise the crowd shaders before the starting objective resets and clears their lane. Each return checks the player, graphics device, audio context and output bus. The snapshot count starts at join.</p>
   <p>Infected appearances can enter the mesh cache during ordinary play. The test counts unique buffers attached to those draws and tracks the remaining live buffers separately. The final columns show bytes in initialised vertex and index buffers. The measurements exclude internal driver memory.</p>
   ${table(['View', 'Image', 'Snapshots', 'Textures', 'GL buffers', 'Looks', 'Infected bytes', 'Other bytes'], trips)}`;
+  // A normal checkout can build the reader without a separate source ZIP.
+  // Include the clean-install exercise only when both traces are available.
+  if (existsSync(join(root, 'locked/stability-sharp/shots.json'))) {
+    const rows: TableRow[] = [];
+    const range = (visits: Visit[], get: (v: Visit) => number) => {
+      const counts = visits.map(get),
+        lo = Math.min(...counts),
+        hi = Math.max(...counts);
+      return lo === hi ? count(lo) : count(lo) + '–' + count(hi);
+    };
+    for (const [mode, label] of [
+      ['sharp', 'Sharp'],
+      ['real', 'Realistic'],
+    ]) {
+      const dir = 'locked/stability-' + mode;
+      const trip = raw<Record<string, { pose: Visit; sha: string }>>(dir + '/shots.json');
+      const samples = Array.from({ length: 12 }, (_, i) => trip['trip-' + (i + 1)].pose);
+      for (const [i, s] of samples.entries()) {
+        assert.equal(s.pass, i + 1);
+        assert.equal(s.presentation, mode === 'sharp' ? 'classic' : 'realistic');
+        assert(s.same && s.health[0] === 0 && s.health[1] === 1);
+      }
+      const last = asset(dir + '/trip-12.png', trip['trip-12'].sha);
+      rows.push([
+        href(label, dir + '/shots.json'),
+        href('Trip 12', last),
+        count(samples[11].snaps),
+        range(samples, (s) => s.resources.allocations.Texture),
+        range(samples, (s) => s.resources.allocations.Program),
+        range(samples, (s) => s.horde.looks),
+        range(samples, (s) => s.resources.totals.resident - s.horde.resident),
+      ]);
+    }
+    html += `<h3>Clean source extraction</h3>
+     <p>In a separate installation using the committed lockfile, each client walked the route twelve times. Ranges cover all returns. Both sessions kept one running audio context and the same output, player and graphics device. These are additional local checks outside the main run log. ${href('Four-player room', 'locked/squad-check/party.json')} · ${href('Smoke and contracts', 'locked/runs/check/test.txt')} · ${href('Scenarios', 'locked/runs/check/test-scenarios.txt')}</p>
+     ${table(['Build', 'Last return', 'Snapshots', 'Textures', 'GL programs', 'Looks', 'Other bytes'], rows)}`;
+  }
   const inventory = raw<{ assets: unknown[] }>('asset-manifest.json');
   html +=
     '<p>' +

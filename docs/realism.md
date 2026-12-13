@@ -101,6 +101,8 @@ The packaged review opens directly from `docs/reviews/realism/index.html` or fro
 
 ## Scope of the measurements
 
+The recorded desktop suite passed all 129 commands across 14 groups. The count includes 51 core regression commands plus browser sessions, visibility, image sweeps, performance trials, recording and verification. The core pass includes the room smoke test, boss contracts, campaign checks, 153 Testing Room scenarios, 877 model entries, translations and draw ordering. The sound generator test covered 578 repeatable PCM takes and 2,749 acoustic fixtures. The standalone `glslangValidator` is absent on this machine. Live WebGL2 clients checked shader link status in Chromium, Firefox and WebKit. Full command lines, durations and console output are under **Report → Run logs**.
+
 The main runs used a single Apple M3 Pro desktop setup with 18 GB of unified memory. Chromium 151 used WebGL2 through ANGLE Metal. The display ran at about 60 Hz. The camera sweeps come from the development viewers. The multiplayer, video, compatibility and performance tests use the production client. The rooms run on the local server. This distinction matters for loading times and frame comparisons.
 
 Firefox 162 and the macOS WebKit view also ran both production clients. Each walked more than a metre, encountered an infected, received a shot event and kept audio running. Each engine linked 23 programs and started zero workers on Sharp, then linked 46 programs and started two workers on Realistic. The report links their raw WebGL images. These short launch checks use a fresh Firefox profile with a browser input action on Play, and a separate nonpersistent WKWebView with a scripted click. They cover different engines on the same Mac. The on-screen FPS counter in these startup images has yet to complete its first averaging period.
@@ -160,6 +162,21 @@ To check retention during movement, a driver enters Coast Road, briefly spawns t
 | Realistic    |                           99 |                                  60,499,480 |                     27,312,396 |                    31,852,230 |
 
 Both clients acquired two additional infected looks over the five trips. The growth above belongs to still-referenced mesh and instance buffers. Their total depends on which enemies the server introduces. These samples exclude native driver overhead, JS heap and browser caches. The review shows the five images and inventories for each client.
+
+#### Longer check using the committed lockfile
+
+In the extracted source directory, build with `npm ci` and `npm run build`, then use the running local development server for room traffic. The following additional runs use the production client from the extraction.
+
+```sh
+npm run review:collect -- check typecheck test test-scenarios check-presentation check-i18n check-controls check-bosses check-ch5 check-ch6 check-maps check-horde
+npm run review:collect -- team squad-check
+npm run review:realism -- stability-real --revisit=12 --release --width=1280
+npm run review:realism -- stability-sharp --revisit=12 --release --width=1280 --classic
+```
+
+The locked build completed the four-client test and both twelve-trip checks. The two longer runs had 2,490 snapshots in Realistic and 2,469 in Sharp by their last returns. Each session retained four additional infected looks. The other live buffer bytes were unchanged across all 12 trips and matched the five-trip table above. Realistic held 43 programs and 99 textures. Sharp held 22 programs and 80 textures. These observations cover the measured trips, with one graphics device and one running audio context per client. Neither test tracks all browser or driver memory.
+
+The review includes an optional `locked/` folder with results from this extraction. To reproduce it, copy the two `stability-*/shots.json` manifests and `trip-12.png` files, `squad-check/party.json` and `runs/check/{test,test-scenarios}.txt` from the extracted `docs/reviews/realism` tree into `locked/` under the main review, preserving the relative paths. Rebuild the review after copying.
 
 ### Multiplayer checks
 
