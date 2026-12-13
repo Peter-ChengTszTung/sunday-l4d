@@ -11,6 +11,7 @@ export const modes = [
   'cast',
   'interface',
   'films',
+  'masters',
   'performance',
   'team',
   'passage',
@@ -146,6 +147,11 @@ export function commands(task: string, only: string[] = []) {
         '--width=1152',
       );
       break;
+    case 'masters':
+      page('sound-original', '--sound=reference', '--classic', '--release', '--width=944');
+      for (const reel of ['reference', 'calls', 'foley', 'fields', 'score', 'ears', 'radio'])
+        page('sound-' + reel, '--sound=' + reel, '--release', '--width=944');
+      break;
     case 'passage':
       page(
         'last-stop',
@@ -158,6 +164,7 @@ export function commands(task: string, only: string[] = []) {
       );
       break;
     case 'team':
+      page('capacity', '--party=capacity', '--release', '--width=896');
       page('squad-check', '--party=all', '--release', '--width=1024');
       for (const ch of [0, 4])
         page(
@@ -180,6 +187,7 @@ export function commands(task: string, only: string[] = []) {
         );
       break;
     case 'settings':
+      page('aftermath', '--encounter=aftermath', '--release', '--width=1152');
       page('clear-ammo', '--encounter=focus', '--release', '--width=1152');
       page('clear-ammo-c', '--encounter=focus', '--release', '--classic', '--width=1152');
       for (const [name, ...args] of [

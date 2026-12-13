@@ -1,19 +1,19 @@
-// Four distinct browser profiles and WebSockets, one authoritative room.
+// Four or eight distinct browser profiles and WebSockets, one authoritative room.
 // Exercise presentation boundaries and compare the *received* event tuples.
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchChromium, type CdpPage } from './cdp';
 import { Player } from './cooperative';
-import { PSTATE, WEAPONS, ZT } from '../shared/constants';
+import { MAX_PLAYERS, PSTATE, WEAPONS, ZT } from '../shared/constants';
 import { BFX } from '../shared/bosses';
 import { TESTROOM_CH, TEST_QUESTS } from '../shared/testroom';
 import { SPLIT_ST } from '../shared/quests';
 import { getLevel } from '../shared/chapters';
 
 type Capture = ConstructorParameters<typeof Player>[2];
-const quality = ['0.75', '2', 'realistic', '1.25'],
-  labels = ['Ivo', 'Mara', 'Ren', 'Nell'];
+const quality = ['0.75', '2', 'realistic', '1.25', '1', '1.25', 'realistic', '2'],
+  labels = ['Ivo', 'Mara', 'Ren', 'Nell', 'Alba', 'Joon', 'Sky', 'Leon'];
 export class Party {
   readonly team: Player[] = [];
   ids: number[] = [];
@@ -65,7 +65,7 @@ export class Party {
   }
   async roster(key: string) {
     await this.wait(
-      'g.mates.size===3&&Array.from(g.mates.values()).every(v=>v.chibi.group.enabled)',
+      `g.mates.size===${this.team.length - 1}&&Array.from(g.mates.values()).every(v=>v.chibi.group.enabled)`,
       'visible squad',
     );
     await this.frames(15);
@@ -96,7 +96,7 @@ export class Party {
    `),
     );
     this.ids = records.map((r) => r.id);
-    assert.equal(new Set(this.ids).size, 4);
+    assert.equal(new Set(this.ids).size, this.team.length);
     for (const [i, r] of records.entries()) {
       const real = quality[i] === 'realistic';
       assert.equal(r.room, this.room);
@@ -164,12 +164,15 @@ export async function party(
   dpr: number,
   legs: number,
 ) {
+  const full = stage === 'capacity';
+  const size = full ? MAX_PLAYERS : 4;
+  assert(labels.length >= size);
   const group = new Party(dir);
   const opened: CdpPage[] = [];
   try {
     const clients = [host];
     // Make sure every successfully opened browser is closed on an assertion.
-    for (let i = 1; i < 4; i++) {
+    for (let i = 1; i < size; i++) {
       const page = await launchChromium(width, height, true);
       opened.push(page);
       clients.push(page);
@@ -186,19 +189,55 @@ export async function party(
     const map =
       stage === 'campaign' ? chapter : stage === 'fuel' || stage === 'record-fuel' ? 4 : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
-    const leader = stage === 'campaign' && chapter >= 4 ? 2 : 0;
+    const leader = full ? 4 : stage === 'campaign' && chapter >= 4 ? 2 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
     assert.match(group.room, /^[A-Z0-9]+$/);
-    await Promise.all(
-      group.team
-        .filter((_, i) => i !== leader)
-        .map(async (p) => assert.equal(await p.start(url, flags, group.room, map), group.room)),
-    );
+    // Stagger construction in a full room on one computer to keep
+    // initial shader compilation peaks off the main simulation thread.
+    const others = group.team.filter((_, i) => i !== leader);
+    for (let i = 0; i < others.length; i += 3) {
+      await Promise.all(
+        others.slice(i, i + 3).map(async (p) => {
+          const options = full && group.team.indexOf(p) >= 5 ? 'lang=zh-hant&' + flags : flags;
+          assert.equal(await p.start(url, options, group.room, map), group.room);
+        }),
+      );
+    }
     await group.roster('entry');
     if (stage === 'campaign') await (await import('./crossing')).crossing(group, chapter, legs);
     else if (stage === 'fuel' || stage === 'record-fuel')
       await (await import('./diesel')).diesel(group, stage === 'record-fuel');
-    else if (stage === 'room') await exercise(group);
+    else if (full) {
+      await exercise(group);
+      const panels = await group.all((p, i) =>
+        p.call<{
+          name: string;
+          members: number;
+          visible: number;
+          style: string;
+          health: number[];
+          lang: string;
+          snaps: number;
+        }>(`
+        const team=Array.from(document.getElementById('team').children);
+        const visible=team.filter(e=>{
+          const r=e.getBoundingClientRect();
+          return r.width&&r.height&&r.left>=-.5&&r.right<=innerWidth+.5&&r.top>=-.5&&r.bottom<=innerHeight+.5;
+        });
+        return {name:${JSON.stringify(labels[i])},members:team.length,visible:visible.length,
+           style:g.presentation,lang:document.documentElement.lang,snaps:q.snaps,
+           health:[engine.stats.audio.running,engine.stats.audio.trips],dpr:devicePixelRatio,frame:[engine.graphicsDevice.width,engine.graphicsDevice.height]};
+      `),
+      );
+      group.log('panels', panels);
+      for (const r of panels) {
+        assert.deepEqual(r.health, [1, 0]);
+        assert.equal(r.members, size - 1);
+        assert.equal(r.visible, size - 1);
+        assert.equal(r.lang, labels.indexOf(r.name) >= 5 ? 'zh-Hant' : 'en');
+        assert(r.snaps > 15);
+      }
+    } else if (stage === 'room') await exercise(group);
     else if (stage === 'labels') await plates(group);
     else if (stage === 'quests') await switches(group);
     else if (stage === 'boss') await boss(group);
@@ -226,6 +265,10 @@ async function exercise(g: Party) {
     [26, 31, -0.67],
     [31.5, 29.85, 0.885],
     [30.5, 33, 0.28],
+    [24.5, 27.25, -1.78, -0.085],
+    [33.2, 32.5, 0.81, -0.08],
+    [28.7, 33.1, -0.04, -0.066],
+    [34.55, 27.75, 1.77, -0.08],
   ]);
   await a.page.key('KeyW', true);
   try {
@@ -306,6 +349,10 @@ async function exercise(g: Party) {
     [221, 77, -0.25, -0.3],
     [226, 76, 0.88, -0.26],
     [rack.x, rack.z + 1.4, 0, -0.45],
+    [224.2, 78, -0.56, -0.137],
+    [220.5, 79.6, -0.79, -0.13],
+    [228, 80, 0.51, -0.118],
+    [226.7, 78.8, 0.6, -0.137],
   ]);
   const got = await g.event('got', () => d.key('KeyE'), 'pickup');
   assert.deepEqual(got, ['got', g.ids[3], rack.id]);
