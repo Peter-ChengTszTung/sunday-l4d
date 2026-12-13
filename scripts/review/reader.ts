@@ -256,13 +256,19 @@ function draw() {
     clip.load();
   }
   const key = location.hash.slice(1);
-  const details = key === 'report';
+  const heading = key.startsWith('report-') ? document.getElementById(key) : null;
+  const details = key === 'report' || (!!heading && report.contains(heading));
   byId('gallery').hidden = details;
   report.hidden = !details;
   if (details) {
     expand(false);
     setCurrent(nav.children, nav.lastElementChild!);
     document.title = 'Report · Project Realism';
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start' });
+    } else report.scrollTop = 0;
     return;
   }
   card = byKey.get(key) ?? cards[0];

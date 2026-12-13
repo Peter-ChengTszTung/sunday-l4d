@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { launchChromium } from '../cdp';
+import { modes, commands } from './plan';
 
 export async function verifyBook(path: string) {
   const page = await launchChromium(1440, 888, false);
@@ -141,6 +142,23 @@ export async function verifyBook(path: string) {
     await page.click('nav a[href="#report"]');
     await wait('!report.hidden&&!clip.src');
     await snap('report');
+    await page.click('#report a[href="#report-film"]');
+    await wait("document.activeElement.id==='report-film' && report.scrollTop>200");
+    if (await page.eval("!!document.querySelector('#report-tests')")) {
+      await page.click('#report a[href="#report-tests"]');
+      await wait("document.activeElement.id==='report-tests'");
+      assert.equal(
+        await page.eval("document.querySelectorAll('#report details').length"),
+        modes.length,
+      );
+      await page.click('#report details:first-of-type summary');
+      await wait(
+        `document.querySelectorAll('#report details[open] li a').length===${commands('check').size}`,
+      );
+      await snap('logs');
+    }
+    await page.click('nav a[href="#report"]');
+    await wait('report.scrollTop===0');
     assert.deepEqual(await page.eval('faults'), []);
     assert.equal(
       await page.eval(

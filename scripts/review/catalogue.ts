@@ -1,3 +1,15 @@
+// One native-resolution before-and-after still per map, in registry order.
+export const spreads = [
+  'ch1-0',
+  'ch2-10',
+  'ch3-4',
+  'ch4-9',
+  'ch5a-13',
+  'ch5b-6',
+  'ch6a-20',
+  'ch6b-0',
+];
+
 // Selection for the portable review. Filenames are the actual studio IDs.
 export const subjects = {
   'Streets & transport': [
@@ -194,4 +206,6 @@ export const races: [string, number, string][] = [
   ['original1440', 2560, '--checkpoint'],
   ['realTravel', 1920, '--travel'],
   ['sharpTravel', 1920, '--travel --classic'],
+  ['real1440NoAA', 2560, '--query=aa=0'],
+  ['real1440Repeat', 2560, '--query=aa=1'],
 ];

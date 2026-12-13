@@ -16,6 +16,21 @@ function key(n: string) {
 const opt = (k: string, d = '') =>
   args.find((a) => a.startsWith('--' + k + '='))?.slice(k.length + 3) ?? d;
 const numbers = (k: string, d: string) => opt(k, d).split(',').map(Number);
+// Separate repeatability control for the original and Sharp level viewers.
+// Ground textures normally yield between rows after 1.5 ms. Hold the clock
+// constant within one animation frame to make their Canvas flushes comparable.
+// Never use this for gameplay, timing or the primary camera sweep.
+const paintClock = args.includes('--paint-clock');
+if (paintClock)
+  assert(
+    (args.includes('--reference') || args.includes('--classic')) &&
+      args.every(
+        (a) =>
+          ['--paint-clock', '--reference', '--classic', '--repeat'].includes(a) ||
+          a.startsWith('--select='),
+      ),
+    'Use --paint-clock only on the separate level viewer comparison',
+  );
 const projection = args.includes('--projection');
 const width = Number(opt('width', projection ? '896' : '1440'));
 const height = Number(opt('height', String(Math.round((width * 9) / 16))));
@@ -143,13 +158,13 @@ async function capture(id: string, pose: unknown, page = host) {
   }
   const sha = hash(png);
   const identical = repeat ? sha === hash(await page.screenshot()) : undefined;
-  shots[id] = { pose, perf, info, sha, identical };
+  shots[id] = { pose, perf, info, sha, identical, paintClock: paintClock || undefined };
   writeFileSync(join(dir, 'shots.json'), JSON.stringify(shots, null, 2) + '\n');
   console.log(id, identical === false ? 'CHANGED' : '', perf ?? '');
 }
 try {
   const inspect = `
- ${opt('turnover') || args.includes('--memory') ? resources : ''}
+ ${opt('turnover') || opt('revisit') || args.includes('--memory') ? resources : ''}
  window.errors=[]; window.programs=[];
  const report=(...a)=>{errors.push(a.join(' '))};
  const oldError=console.error;
@@ -165,6 +180,7 @@ try {
  prev?.register?.(app,info)
  },unregister(app){ prev?.unregister?.(app)}};
  if(location.pathname.startsWith('/tools/')){
+ ${paintClock ? "if(location.pathname.endsWith('/classic.html') || location.pathname.endsWith('/level.html')) performance.now=()=>Number(document.timeline.currentTime)||0;" : ''}
  let s=6259;Math.random=()=>((s=Math.imul(1664525,s)+1013904223>>>0)/4294967296);
  }
  `;
@@ -207,6 +223,9 @@ try {
       !args.includes('--classic'),
     );
     writeFileSync(join(dir, 'restore.json'), JSON.stringify(result, null, 2) + '\n');
+  } else if (opt('revisit')) {
+    const { revisit } = await import('./revisit');
+    await revisit(page, url, capture, Number(opt('revisit')));
   } else if (opt('profile')) {
     const { profileStart } = await import('./profile-start');
     await profileStart(page, url, Number(opt('profile')), dir, opt('query'));

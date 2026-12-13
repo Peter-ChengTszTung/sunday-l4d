@@ -225,6 +225,63 @@ export function live(cards: Card[], preview: boolean) {
       });
     }
   }
+  const attractions = [
+    {
+      id: 'wheel-final',
+      name: 'Dream Wheel',
+      number: 'One rider · 50 s',
+      left: 'Realistic rider',
+      right: 'Sharp spectator',
+      moments: [
+        ['station', 'Boarding platform'],
+        ['lift', 'First lift'],
+        ['horizon', 'Over the pier'],
+        ['siding', 'Passing the support'],
+        ['crest', 'At the top'],
+        ['tower', 'Looking back'],
+        ['return', 'Approach'],
+        ['dock', 'Both back on the deck'],
+      ],
+      note: 'One player boards from the switch. The other watches from the pier. Both clients advance when the gondola returns. The test uses a step jump and protected health, with no random waves.',
+    },
+    {
+      id: 'carousel-final',
+      name: 'Carousel',
+      number: 'Hold the pier · 60 s',
+      left: 'Sharp operator',
+      right: 'Realistic observer',
+      moments: [
+        ['idle', 'Before the switch'],
+        ['start', 'Starting the motor'],
+        ['working', 'The organ starts'],
+        ['hold', 'Defending the platform'],
+        ['done', 'Open the bridge'],
+      ],
+      note: 'Two players at the same defence in the amusement park. The test positions them at the switch with protected health. The director runs for the full hold. The stereo file covers the first fifteen seconds from the observer’s position.',
+    },
+  ];
+  for (const v of attractions) {
+    if (preview && !existsSync(join(root, v.id, v.moments.at(-1)![0] + '-ren.png'))) continue;
+    for (const [frame, label] of v.moments) {
+      pair(
+        cards,
+        v.id,
+        frame,
+        v.name,
+        v.number,
+        label,
+        v.left,
+        v.right,
+        v.note,
+        'runs/team/' + v.id + '.txt',
+      );
+      if (v.id === 'carousel-final') {
+        cards
+          .at(-1)!
+          .evidence.push(ref('Audio', v.id + '/master.wav'), ref('Mix', v.id + '/master.json'));
+      }
+    }
+  }
   const cover = 'cover/shots.json';
   if (!preview || existsSync(join(root, cover))) {
     for (const [frame, title] of [

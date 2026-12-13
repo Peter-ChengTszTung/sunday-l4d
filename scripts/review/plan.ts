@@ -55,6 +55,16 @@ export function commands(task: string, only: string[] = []) {
       page('classic-final', '--classic', '--compare=before', '--repeat');
       page('realistic-final', '--compare=before', '--repeat');
       add('compare', 'review:compare');
+      page('paint-reference', '--reference', '--repeat', '--paint-clock');
+      page('paint-sharp', '--classic', '--repeat', '--paint-clock');
+      add(
+        'paint-compare',
+        'review:compare',
+        'paint-reference',
+        'paint-sharp',
+        'realistic-final',
+        '--paint-clock',
+      );
       break;
     case 'cast': {
       add('gallery', 'check:gallery', 'gallery-final');
@@ -178,6 +188,16 @@ export function commands(task: string, only: string[] = []) {
           '--legs=4',
           '--width=944',
         );
+      page('wheel-final', '--pair', '--mixed', '--stage=ride', '--release', '--width=1152');
+      page(
+        'carousel-final',
+        '--pair',
+        '--mixed',
+        '--classic',
+        '--stage=carousel',
+        '--release',
+        '--width=1152',
+      );
       for (const flags of [[], ['--classic']])
         page(
           flags.length ? 'cycle-c' : 'cycle-r',
@@ -190,6 +210,8 @@ export function commands(task: string, only: string[] = []) {
         );
       break;
     case 'settings':
+      page('coast-real', '--revisit=5', '--release', '--width=1280');
+      page('coast-sharp', '--revisit=5', '--release', '--width=1280', '--classic');
       page('aftermath', '--encounter=aftermath', '--release', '--width=1152');
       page('clear-ammo', '--encounter=focus', '--release', '--width=1152');
       page('clear-ammo-c', '--encounter=focus', '--release', '--classic', '--width=1152');

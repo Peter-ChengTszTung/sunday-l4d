@@ -6,11 +6,14 @@ import type { Source } from './reader';
 
 export const root = 'docs/reviews/realism';
 export const files = new Set<string>();
-export function asset(path: string, sha = '') {
+export function verifyFile(path: string, sha: string) {
   assert(/^[\w-]+(?:\/[\w-]+)*\.(?:png|jpg|mp4|json|html|txt|wav|md)$/.test(path), path);
   const file = join(root, path);
   assert(statSync(file).size > 0, path);
   if (sha) assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), sha, path);
+}
+export function asset(path: string, sha = '') {
+  verifyFile(path, sha);
   files.add(path);
   return path;
 }
@@ -25,6 +28,7 @@ export type Shot = {
   pose: { x: number; y: number; z: number; yaw: number; pitch: number; step: number; fov: number };
   sha: string;
   identical?: boolean;
+  paintClock?: boolean;
 };
 const cached = new Map<string, Record<string, Shot>>();
 export function shot(dir: string, id: string, label: string, check = false) {

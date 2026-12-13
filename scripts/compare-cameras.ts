@@ -21,6 +21,7 @@ const index = (d: string): Record<string, Shot> =>
   JSON.parse(readFileSync(path(d, 'shots.json'), 'utf8'));
 const [before = 'before', current = 'classic-final', after = 'realistic-final'] =
   process.argv.slice(2);
+const output = process.argv.includes('--paint-clock') ? current : after;
 const a = index(before),
   b = index(current),
   c = index(after);
@@ -118,9 +119,13 @@ for (const k of keys) {
   }
 }
 writeFileSync(
-  path(after, 'comparison.json'),
+  path(output, 'comparison.json'),
   JSON.stringify({ before, current, after, total, chapters, rows }, null, 2) + '\n',
 );
 console.table(chapters);
 console.log(total);
 assert.equal(total.changedPresentation, total.frames, 'an enhanced frame matched the original');
+if (process.argv.includes('--paint-clock')) {
+  assert.equal(total.frames, 206);
+  assert(total.peak <= 2, 'Inspect large differences in the paint timing control');
+}

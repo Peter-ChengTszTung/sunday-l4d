@@ -529,6 +529,40 @@ dd {
   padding-block: 0.35em;
   break-inside: avoid;
 }
+#report .contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.35rem;
+  font-size: 0.922rem;
+  margin-top: 1.5rem;
+}
+#report details {
+  border-bottom: 1px solid var(--line);
+}
+#report details[open] {
+  padding-bottom: 1em;
+}
+#report summary {
+  cursor: pointer;
+  font-weight: 560;
+  padding-block: 0.8rem;
+}
+#report summary::marker {
+  color: var(--gold);
+}
+#report summary span {
+  float: right;
+  color: var(--dim);
+  margin: 0.2em 0 0 0.7em;
+  font: 0.85rem var(--mono);
+}
+#report summary:hover {
+  color: var(--gold);
+}
+#report h2:focus {
+  outline: none;
+  color: var(--gold);
+}
 #report table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;

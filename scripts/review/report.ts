@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import type { Sample } from '../live-benchmark';
+import type { Visit } from '../revisit';
 import {
   href,
   raw,
@@ -13,8 +14,8 @@ import {
   type TableRow,
 } from './files';
 import { passageData } from './live';
-import { races, takes } from './catalogue';
-import { commands, invocation } from './plan';
+import { races, takes, spreads } from './catalogue';
+import { commands, invocation, modes } from './plan';
 
 type Match = {
   frames: number;
@@ -31,6 +32,7 @@ type Bench = {
     readyMs: number;
     playMs: number;
     requestedBytes: number;
+    samples: number;
     screen: number[];
     renderer: string;
   };
@@ -41,18 +43,45 @@ const count = (n: number) => n.toLocaleString('en-US');
 export function report(movies: Map<string, Recording>, proof: string, preview: boolean) {
   const scope = raw<{ total: Match; chapters: Record<string, Match> }>(proof);
   const m = scope.total;
+  const paint = preview ? undefined : raw<{ total: Match }>('paint-sharp/comparison.json').total;
+  if (paint) assert(paint.frames === m.frames && paint.peak <= 2);
 
   const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
-  assert(m.changedPresentation === m.frames && m.frames === 206 && m.peak <= 2);
+  assert(m.changedPresentation === m.frames && m.frames === 206);
   let html = `<div><div class="caps">Desktop / WebGL2</div>
  <h1>Measurement notes</h1>
  <p>These are in-engine images and recorded browser sessions on one Apple M3 Pro. The chapter sweep uses a frozen camera. The paired films run against the simulation in real time. All review files are local.</p>
- <h2>Original presentation</h2>
- <p>All <strong>${m.frames} cameras</strong> matched in position, yaw, pitch, field of view, output size and quest step. Each repeated capture matched its first image. Sharp reproduced ${m.exact} PNGs byte for byte. Only ${count(m.different)} of ${count(m.pixels)} pixels changed. Of those, ${m.largerThanOne} differed by more than one code value. The largest difference was ${m.peak} out of 255 per channel. ${href('Comparison data', proof)}</p>
+ <div class="contents" role="group" aria-label="Report sections">
+  <a href="#report-match">Camera matches</a>
+  ${preview ? '' : '<a href="#report-speed">Performance</a>'}
+  <a href="#report-film">Recordings</a>
+  ${preview ? '' : '<a href="#report-room">Verification</a><a href="#report-sound">Audio</a><a href="#report-tests">Run logs</a>'}
+  <a href="#report-limits">Limitations</a>
+ </div>
+ <h2 id="report-match">Original presentation</h2>
+ <p>All <strong>${m.frames} cameras</strong> matched in position, yaw, pitch, field of view, output size and quest step. Each repeated capture matched its first image. Sharp reproduced ${m.exact} PNGs byte for byte. Only ${count(m.different)} of ${count(m.pixels)} pixels changed. Of those, ${m.largerThanOne} differed by more than one code value. The largest difference was ${m.peak} out of 255 per channel. Each PNG link pairs one original view on the left with Realistic on the right. ${href('Comparison data', proof)}</p>
  ${table(
-   ['Map', 'Cameras', 'Exact PNGs', 'Changed pixels', 'Max Δ'],
-   Object.entries(scope.chapters).map(([id, r]) => [id, r.frames, r.exact, r.different, r.peak]),
+   ['Map', 'Cameras', 'Exact PNGs', 'Changed pixels', 'Max Δ', 'Pair'],
+   Object.entries(scope.chapters).map(([id, r]) => {
+     const key = spreads.find((s) => s.startsWith(id + '-'));
+     assert(key);
+     return [
+       `<a href="#${key}">${esc(id)}</a>`,
+       r.frames,
+       r.exact,
+       r.different,
+       r.peak,
+       href('PNG', 'matched/' + key + '.png'),
+     ];
+   }),
  )}
+ ${
+   preview
+     ? ''
+     : `<h3>Paint timing control</h3>
+ <p>The original ground painter pauses after roughly 1.5 ms of work and resumes on a later frame. Browser rasterisation can vary at these boundaries. A separate sweep holds the clock steady within each animation frame in both level viewers. This leaves the canvas drawing commands, image dimensions and camera poses intact. The controlled sweep matched ${paint?.exact} of ${paint?.frames} PNGs byte for byte. ${count(paint?.different ?? 0)} pixels differed, by at most ${paint?.peak} out of 255 per channel. The table above keeps the observations from normal timing. No clock intervention was used for gameplay, timing or recordings.</p>
+ <p>Compare the ${href('checkpoint hashes', 'paint-reference/shots.json')} and ${href('Sharp hashes', 'paint-sharp/shots.json')}. The ${href('second pixel check', 'paint-sharp/comparison.json')} lists every view. Where the control differs from either normal capture, the campaign view links it under Paint control. Control A (checkpoint) and B (Sharp) show any remaining difference.</p>`
+ }
  <p>All 49 Classic models in the guide matched the checkpoint. The original guide needed missing labels and base pose lists added to a temporary copy to display the later enemy types. The geometry, rendering and game in the checkpoint are unchanged. ${href('Model hashes', 'gallery-final/gallery.json')}</p>`;
   if (!preview) {
     const traffic: TableRow[] = [],
@@ -69,7 +98,11 @@ export function report(movies: Map<string, Recording>, proof: string, preview: b
             ? 'Sharp'
             : 'Realistic';
       assert.deepEqual(s.screen, [width, (width * 9) / 16]);
-      const id = href(label + ' · ' + s.screen[1] + 'p', path);
+      const aaOff = opts.includes('aa=0');
+      if (aaOff) assert.equal(s.samples, 1);
+      if (opts.includes('aa=1')) assert(s.samples > 1);
+      const suffix = aaOff ? ' · AA off' : opts.includes('aa=1') ? ' · AA repeat' : '';
+      const id = href(label + ' · ' + s.screen[1] + 'p' + suffix, path);
       const road = opts.includes('--travel');
       if (!road) {
         const { vb, ib, tex } = b.final.vram;
@@ -101,6 +134,13 @@ export function report(movies: Map<string, Recording>, proof: string, preview: b
         ]);
       }
     }
+    const workload = ['original1080', 'sharp1080', 'real1080'].map((folder, i) => {
+      const label = ['Checkpoint', 'Sharp', 'Realistic'][i];
+      const trial = raw<Record<string, { sha: string }>>(folder + '/shots.json');
+      const still = folder + '/contact-rain.png';
+      asset(still, trial['contact-rain'].sha);
+      return href(label, still);
+    });
     const columns = [
       'Run',
       'Phase',
@@ -113,8 +153,9 @@ export function report(movies: Map<string, Recording>, proof: string, preview: b
       'Peak bodies',
       'Kills',
     ];
-    html += `<h2>Coast Road</h2>
-   <p>Release builds in Chromium on ANGLE Metal, one client at a time. The original build came from c2d169c. Local server with a calm director and player damage disabled. The driver jumps to the weighbridge step, walks, spawns a wave of 96 infected through the server and fires in the live room. Camera motions and individual kills vary between runs. The desktop presents at about 60 Hz.</p>
+    html += `<h2 id="report-speed">Coast Road performance</h2>
+   <p>Release builds in Chromium on ANGLE Metal, one client at a time. The original build came from c2d169c. Local server with a calm director and player damage disabled. The driver jumps to the weighbridge step, walks, spawns a wave of 96 infected through the server and fires in the live room. Camera motions and individual kills vary between runs. The desktop presents at about 60 Hz. Two additional 1440p runs compare disabling Smooth edges (AA off) with enabling it again (AA repeat).</p>
+   <p>Combat at 1080p from separate live runs · ${workload.join(' · ')}</p>
    ${table(columns, times)}
    <p>p95 is the 95th percentile frame interval. CPU is mean PlayCanvas update plus render time. Draws are mean calls per frame. Peak bodies counts the infected submitted to the horde renderer. The game’s GPU counters can sum overlapping passes. See the raw logs for those sums.</p>
    <h3>Loading and memory</h3>
@@ -144,33 +185,41 @@ export function report(movies: Map<string, Recording>, proof: string, preview: b
       ]);
     }
   }
-  html += `<h2>Cooperative recordings</h2>
+  html += `<h2 id="report-film">Cooperative recordings</h2>
  <p>Two clients, two perspectives, one clock. Each 30 fps output frame takes the closest available browser frame. A hold repeats an image when a new one is unavailable. Δt is the 95th percentile distance in ms from the requested timestamp. Web Audio output is tapped directly into a stereo file and checked with an independent counter. Loudness and true peak refer to the encoded audio. The untrimmed WAVs include a short lead and tail.</p>
  ${table(['Take', 'Camera', 'Frames', 'Holds', 'Δt', 'Samples checked', 'Missing', 'LUFS', 'dBTP'], mixes)}
  <p>The opening uses the normal director. Revives, the fuel route, weighbridge and tunnel use development controls to isolate the events. These include step jumps, supplied gear, fixed starting positions, scripted input, spawning infected, selective invulnerability or a calm director. Combat, objectives and transitions still run through the local multiplayer server. The fuel route has four players and records two of them.</p>`;
   if (!preview) html += validation();
   return (
     html +
-    `<h2>Where the difference shows</h2>
+    `<h2 id="report-limits">Remaining limitations</h2>
  <p>Faces, fingers and cloth hold up better at gameplay distances than in the portrait studio. Parts of the city still expose the original grid and repeated building shapes. Reflections depend on visible screen content, and shadow detail is finite. The game retains intentional fantasy encounters, character names, jokes and timings. The audio is entirely synthesised. Measurements cannot establish how convincing it sounds to a listener.</p>
- <p>Desktop only. The tests cover local clients on one machine. Internet conditions and other graphics cards can change the result.</p></div>`
+ <p>Desktop only. The tests cover local clients on one machine. Internet conditions and other graphics cards can change the result.</p><a href="#report">↑ Report overview</a></div>`
   );
 }
 function validation() {
-  let html = '<h2>Verification</h2>';
+  let html = '<h2 id="report-room">Verification</h2>';
   const read = (s: string) => readFileSync(join(root, asset(s)), 'utf8');
+  const groupNames: Record<string, string> = {
+    check: 'Core regression tests',
+    visibility: 'Visibility tables',
+    maps: 'Campaign cameras',
+    cast: 'Character and asset galleries',
+    interface: 'Interface and accessibility',
+    films: 'Gameplay recordings',
+    masters: 'Audio capture',
+    performance: 'Performance trials',
+    team: 'Multiplayer sessions',
+    passage: 'Last Stop from start to finish',
+    compatibility: 'Checkpoint interoperability',
+    settings: 'Settings and recovery',
+    platforms: 'Other desktop engines',
+    graphics: 'Graphics checks',
+  };
+  let total = 0;
   const logs: string[] = [];
-  for (const section of [
-    'check',
-    'visibility',
-    'settings',
-    'team',
-    'passage',
-    'compatibility',
-    'masters',
-    'platforms',
-    'graphics',
-  ]) {
+  for (const section of modes) {
+    const entries: string[] = [];
     const dir = 'runs/' + section;
     for (const [name, entry] of commands(section)) {
       const run = raw<{ code: number | null; command: string; seconds: number; name: string }>(
@@ -179,10 +228,14 @@ function validation() {
       assert.equal(run.name, name);
       assert.equal(run.command, ['npm', ...invocation(entry)].join(' '));
       assert.equal(run.code, 0, run.command);
-      logs.push(
+      entries.push(
         '<li>' + href(run.name, dir + '/' + run.name + '.txt') + ' · ' + run.seconds + 's</li>',
       );
     }
+    total += entries.length;
+    logs.push(
+      `<details><summary>${esc(groupNames[section] ?? section)} <span>${entries.length} passed</span></summary><ul>${entries.join('')}</ul></details>`,
+    );
   }
   const rows: TableRow[] = [];
   for (const id of ['classic', 'realistic']) {
@@ -274,7 +327,36 @@ function validation() {
   ];
   html += `<h3>Campaigns and browsers</h3><p>The four-client campaign drivers advance to late steps in each chapter, then walk, wait for the last player, verify results and follow the room into the next map. The first chapter and selected objectives have additional coverage. These runs do not constitute uninterrupted full-length playthroughs.</p>
   <ul>${records.map(([dir, label, name]) => '<li>' + href(esc(label), dir + '/' + name + '.json') + '</li>').join('')}</ul>
-  <h3>Command logs · ${logs.length} passed</h3><ul>${logs.join('')}</ul>`;
+  `;
+  const trips: TableRow[] = [];
+  for (const [dir, name] of [
+    ['coast-sharp', 'Sharp'],
+    ['coast-real', 'Realistic'],
+  ]) {
+    const data = raw<Record<string, { pose: Visit; sha: string }>>(dir + '/shots.json');
+    assert.equal(Object.keys(data).length, 5);
+    for (let i = 1; i <= 5; i++) {
+      const { pose: s, sha } = data['trip-' + i],
+        r = s.resources;
+      assert.equal(s.pass, i);
+      assert(s.same && s.health[0] === 0 && s.health[1] === 1);
+      const path = asset(dir + '/trip-' + i + '.png', sha);
+      trips.push([
+        href(name, dir + '/shots.json'),
+        href('Trip ' + i, path),
+        s.snaps,
+        r.allocations.Texture,
+        r.allocations.Buffer,
+        s.horde.looks,
+        count(s.horde.resident),
+        count(r.totals.resident - s.horde.resident),
+      ]);
+    }
+  }
+  html += `<h3>Repeated scenery and reconnects</h3>
+  <p>Two tests disconnect and rejoin a guest five times with a Sharp host and a Realistic host. A separate test walks the same stretch of Coast Road five times in each presentation, turning around at each end. Two server walkers exercise the crowd shaders before the starting objective resets and clears their lane. Each return checks the player, graphics device, audio context and output bus. The snapshot count starts at join.</p>
+  <p>Infected appearances can enter the mesh cache during ordinary play. The test counts unique buffers attached to those draws and tracks the remaining live buffers separately. The final columns show bytes in initialised vertex and index buffers. The measurements exclude internal driver memory.</p>
+  ${table(['View', 'Image', 'Snapshots', 'Textures', 'GL buffers', 'Looks', 'Infected bytes', 'Other bytes'], trips)}`;
   const inventory = raw<{ assets: unknown[] }>('asset-manifest.json');
   html +=
     '<p>' +
@@ -309,10 +391,13 @@ function validation() {
         s.clips,
       ]);
     }
-    html += `<h3>Controlled audio playback</h3>
+    html += `<h2 id="report-sound">Controlled audio playback</h2>
     <p>The first two recordings present the same event sequence through each mixer. Other studies isolate layers or play pulses through a moving listener. The figures describe recorded output. L and R in the player give channel RMS for the current cue. The waveform columns show peak amplitude on a common −60 to 0 dBFS scale.</p>
     ${table(['Recording', 'Cues', 'Seconds', 'LUFS', 'dBTP', 'Samples checked', 'Missing', 'Clips'], sound)}`;
   }
+  html += `<h2 id="report-tests">Run logs</h2>
+    <p>All ${total} recorded commands passed across ${logs.length} groups, including regression tests, browser trials and media capture. Expand a group for the commands, timings and console output. Times here include browser launch and file output.</p>
+    ${logs.join('')}`;
   if (existsSync(join(root, 'README.md')))
     html +=
       '<p>' +

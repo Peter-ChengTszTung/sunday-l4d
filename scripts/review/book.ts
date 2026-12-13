@@ -2,14 +2,21 @@
 // manifests can enter the portable archive. Scratch experiments stay local.
 import { execFileSync } from 'node:child_process';
 import { stripTypeScriptTypes } from 'node:module';
-import { readFileSync, existsSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  existsSync,
+  statSync,
+  writeFileSync,
+  copyFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel, chapterNo } from '../../shared/chapters';
 import { SURVIVORS } from '../../shared/constants';
 import { buildShots } from '../../client/tools/level-shots';
-import { takes, subjects, descriptions, panels, interfaceShots } from './catalogue';
-import { root, asset, ref, files, raw, shot, type Recording } from './files';
+import { takes, spreads, subjects, descriptions, panels, interfaceShots } from './catalogue';
+import { root, asset, ref, files, raw, shot, verifyFile, type Shot, type Recording } from './files';
 import { listeningRoom } from './listen';
 import { report } from './report';
 import { live, sideBySide } from './live';
@@ -19,11 +26,21 @@ const preview = process.argv.includes('--preview');
 const archive = process.argv.includes('--zip');
 assert(!preview || !archive, 'Only package a verified review');
 const cards: Card[] = [];
+mkdirSync(join(root, 'matched'), { recursive: true });
 const pad = (n: number) => String(n).padStart(2, '0');
 const matchDir = 'realistic-final';
 const proof = matchDir + '/comparison.json';
-type Match = { frame: string; different: number; exact: boolean };
+type Match = { frame: string; different: number; exact: boolean; peak: number; rms: number };
+const primary = raw<Record<string, Shot>>('before/shots.json');
+const controls = preview
+  ? []
+  : ['paint-reference', 'paint-sharp'].map((dir) => ({
+      dir,
+      frames: raw<Record<string, Shot>>(dir + '/shots.json'),
+    }));
+for (const c of controls) assert.equal(Object.keys(c.frames).length, 206);
 const { rows } = raw<{ rows: Match[] }>(proof);
+const controlled = preview ? undefined : raw<{ rows: Match[] }>('paint-sharp/comparison.json');
 for (const { index, id, title, subtitle } of CHAPTERS) {
   const group = chapterNo(index) + ' · ' + title + (index >= 4 ? ' / ' + subtitle : '');
   for (const [i, s] of buildShots(getLevel(index)).entries()) {
@@ -36,6 +53,42 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
     assert.equal(s.step, a.pose.step);
     const diff = rows.find((r) => r.frame === key);
     assert(diff, key);
+    // Raw matches may vary at individual texels when the 1.5 ms paint
+    // slice ends in different places. Require a second measured comparison
+    // using a clock that stays constant within a frame on BOTH clients.
+    const evidence = [ref('Cameras', matchDir + '/shots.json'), ref('Pixel check', proof)];
+    const check = controlled?.rows.find((r) => r.frame === key);
+    if (!preview) {
+      assert(check && check.peak <= 2, 'Check the paint control at ' + key);
+      assert(diff.rms < 1, 'Large raw comparison difference at ' + key);
+      for (const { dir, frames } of controls) {
+        const f = frames[key];
+        assert(f.paintClock && f.identical, 'Repeat the control at ' + key);
+        assert.deepEqual(f.pose, a.pose, dir + '/' + key);
+        assert.equal(f.info.width, a.width);
+        assert.equal(f.info.height, a.height);
+        assert.equal(check.exact, controls[1].frames[key].sha === controls[0].frames[key].sha);
+        const path = dir + '/' + key + '.png';
+        // Verify every PNG. Archive only one copy of an identical image.
+        verifyFile(path, f.sha);
+      }
+      const sha = controls[0].frames[key].sha;
+      if (!check.exact) {
+        for (const { dir, frames } of controls)
+          evidence.push(
+            ref(
+              dir === 'paint-reference' ? 'Control A' : 'Control B',
+              dir + '/' + key + '.png',
+              frames[key].sha,
+            ),
+          );
+      } else if (!diff.exact || sha !== primary[key].sha)
+        evidence.push(ref('Paint control', 'paint-reference/' + key + '.png', sha));
+    }
+    if (spreads.includes(key)) {
+      const twin = sideBySide(a.source.path, c.source.path, 'matched/' + key + '.png');
+      evidence.push({ label: 'Side by side', path: twin });
+    }
     const { width, height } = a;
     const { x, y, z, fov, yaw, pitch } = c.pose;
     cards.push({
@@ -44,12 +97,12 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
       group,
       title: s.name.replace(/^Step \d+ · /, ''),
       number: 'View ' + pad(i + 1) + (s.kind === 'step' ? ' · Step ' + s.step : ''),
-      note: `Original is the local c2d169c checkpoint. All three renders share a camera and quest state. ${diff.exact ? 'Sharp matches the original PNG byte for byte.' : diff.different + ' pixels differ in Sharp. No channel differs by more than 2 out of 255.'}`,
+      note: `Original is the local c2d169c checkpoint. All three renders share a camera and quest state. ${diff.exact ? 'Sharp matches the original PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Sharp. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
       caption: `${width} × ${height}  ·  ${fov}°  ·  ${[x, y, z].map((q) => q.toFixed(2)).join(' / ')} m  ·  ${yaw.toFixed(1)}° / ${pitch.toFixed(1)}°`,
       width,
       height,
       images: [a.source, b.source, c.source],
-      evidence: [ref('Cameras', matchDir + '/shots.json'), ref('Pixel check', proof)],
+      evidence,
     });
   }
 }
@@ -204,20 +257,33 @@ for (const [group, items] of Object.entries(subjects)) {
 for (const [dir, set] of [
   ['perimeter', panels],
   ['dispatch', interfaceShots],
+  [
+    'choose',
+    {
+      'desktop-default': 'New profile · Sharp',
+      'desktop-enhanced': 'Slightly more detail',
+      'desktop-to-fastest-warn': 'Pending change to Fastest',
+      'desktop-restored': 'Back to Sharp',
+      'desktop-to-realistic-warn': 'Pending change to Realistic',
+    },
+  ],
 ] as const) {
   const front = dir === 'perimeter';
+  const graphics = dir === 'choose';
   for (const [key, title] of Object.entries(set)) {
     const en = shot(dir, key, 'English'),
       zh = shot(dir + '-zh', key, '繁體中文');
     cards.push({
       section: 'Interface',
-      group: front ? 'Menus' : 'In play',
+      group: graphics ? 'Graphics quality' : front ? 'Menus' : 'In play',
       key: 'ui-' + key,
       title,
-      number: front ? 'Navigation' : 'HUD',
-      note: front
-        ? 'Live desktop menu navigation in English and Traditional Chinese. The gamepad selector uses a simulated standard controller.'
-        : 'Layout study on a live game frame. The review tool supplies the party, inventory and objective values to exercise crowded states.',
+      number: graphics ? 'Quality' : front ? 'Navigation' : 'HUD',
+      note: graphics
+        ? 'The same dropdown works in the lobby and the pause panel. Changing presentation during play leaves the connection intact. The change waits for the lobby unless the player explicitly chooses to reload and leave.'
+        : front
+          ? 'Live desktop menu navigation in English and Traditional Chinese. The gamepad selector uses a simulated standard controller.'
+          : 'Layout study on a live game frame. The review tool supplies the party, inventory and objective values to exercise crowded states.',
       caption: en.width + ' × ' + en.height,
       width: en.width,
       height: en.height,

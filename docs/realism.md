@@ -95,7 +95,7 @@ The packaged review opens directly from `docs/reviews/realism/index.html` or fro
 
 - **Campaign** compares the original Git build, Sharp and Realistic at the same pose, field of view, resolution and objective. The draggable divider works on registered images. The original and Sharp images are also compared pixel by pixel.
 - **Survivors, Infected, Equipment and Objects** contain in-engine studio studies. **Interface** includes both languages and controlled stress cases. Some layout tests deliberately supply a crowded roster and inventory.
-- **Films** offers simultaneous paired video and individual players with separate stereo audio. The paired MP4 defaults to Realistic audio. **Stills** includes image pairs, the checkpoint compatibility test and the Last Stop route. Co-op players have independent cameras. A nearby teammate can fill a Classic view.
+- **Films** offers simultaneous paired video and individual players with separate stereo audio. The paired MP4 defaults to Realistic audio. Select the second audio track to hear Sharp. **Stills** includes image pairs, the checkpoint compatibility test and the Last Stop route. Co-op players have independent cameras. A nearby teammate can fill a Classic view.
 - **Audio** replays recorded output from the running game. Click a named cue or scrub its two-channel waveform. Switch presentations during the first track to keep the corresponding cue. The other tracks isolate the enhanced mixer. Quiet and muted sections are intentional. Headphones help with the stereo checks.
 - **Report** links the raw data and command output. Follow the section links to jump directly to performance, validation, audio or grouped logs. Asset and camera generation are reproducible. Runtime events, audio scheduling, GPU timing and browser rasterisation can vary between runs.
 
@@ -145,3 +145,50 @@ On this machine, turning off **Smooth edges** was the most effective tested way 
 | Realistic   | 1,640 ms |               21 ms |      2,287,316 B |   308.2 MiB | 357.5 MiB |                 79.6 MiB |
 
 Transfer is the sum of same-origin resource transfer sizes on loopback. Menu timing includes initialisation and world preparation. The game can continue preparing resources after the first frame. Heap estimates depend on when garbage collection runs. Texture and buffer estimates come from PlayCanvas and exclude other process memory. Sharp transferred 16,854 bytes more than the checkpoint. The network trace and dependency graph both showed that the enhanced entry, worker and enhanced-only assets stayed out of the Classic load.
+
+### Repeated visits
+
+To check retention during movement, a driver enters Coast Road, briefly spawns two walkers, resets the objective to clear the lane, and walks about 33 m to the tolls and back five times in one connection. It inventories live buffers attached to the infected renderers and counts everything else separately. The test bounds the number of infected models and buffers per look. It also checks for a single running audio context and unchanged player, output bus and graphics device identities. The same checks on a host with five successive guest reconnects cover a different risk.
+
+| Presentation | Textures on all five returns | Other vertex and index bytes on all returns | Infected bytes on first return | Infected bytes on last return |
+| ------------ | ---------------------------: | ------------------------------------------: | -----------------------------: | ----------------------------: |
+| Sharp        |                           80 |                                  50,353,992 |                      2,462,680 |                     2,912,016 |
+| Realistic    |                           99 |                                  60,499,480 |                     27,312,396 |                    31,852,230 |
+
+Both clients acquired two additional infected looks over the five trips. The growth above belongs to still-referenced mesh and instance buffers. Their total depends on which enemies the server introduces. These samples exclude native driver overhead, JS heap and browser caches. The review shows the five images and inventories for each client.
+
+### Multiplayer checks
+
+In the full-room run a Fast player hosted. Eight independent browser profiles joined one private room, including English and Traditional Chinese clients. Every client saw seven remote survivors. All eight agreed on the result of the revive at 30 health. Each client reported one game WebGL context, one audio context and one live socket. With an 896 × 504 viewport and device pixel ratio of 1.5, the internal resolutions matched the following table.
+
+| Quality   | Clients | Drawing buffer | Teammates   |
+| --------- | ------: | -------------: | ----------- |
+| Fastest   |       1 |      672 × 378 | Chibi       |
+| Fast      |       1 |      896 × 504 | Chibi       |
+| Balanced  |       2 |     1120 × 630 | Chibi       |
+| Sharp     |       2 |     1344 × 756 | Chibi       |
+| Realistic |       2 |     1344 × 756 | Articulated |
+
+The four-client Testing Room exercises movement, combat, a down, revival, pickups, a paired switch and the splitting boss. Additional views show a rescue under pressure and a teammate moving up stairs and a ladder. The mixed fuel run uses four players to collect and hand off drums, fill the bus and activate both switches. The two camera films use one clock, recording the players' own output. A small number of video frames can repeat to match the nearest browser image at 30 fps. The recording log reports these holds separately for each side.
+
+One pre-existing issue affected real progression. The wheel’s single switch lacked a usable target in both views. The current client recognises it at the ride step, using the same range and server checks. Classic keeps the original appearance there. A second fix clears retained actors and overlays when a guest returns to the lobby.
+
+### Viewing the results outside the game
+
+Open the local review's `index.html`. **Campaign** starts on a split view of the laundromat. Drag the divider or choose one of the three source images. The PNG column in **Report** opens a 2880 × 810 pair from each map, checkpoint on the left and Realistic on the right. **Stills** also includes different players witnessing one event. The two views show how both players experience one event from different positions.
+
+The archive contains the stereo takes, individual films, paired films, stereo reference mixes, comparison data, verification logs and generation notes. The source snapshot can be recreated from a committed tree with the following commands. The Git archive uses the versioned lockfile and excludes local dependencies, build output and the review captures.
+
+```sh
+mkdir -p docs/reviews
+git archive --format=zip --prefix=chibi-outbreak/ --output=docs/reviews/Project-Realism-source.zip HEAD -- .nvmrc .oxfmtrc.json .gitignore client scripts server shared tsconfig.json vite.config.ts package.json package-lock.json README.md docs
+unzip -tq docs/reviews/Project-Realism-source.zip
+```
+
+## Remaining limitations
+
+- The game has a much more grounded appearance at its normal viewing distance. In close portraits, subjects still share a recognisable base anatomy. Hair, mouth movement, folds, fingertips and contacts with a teammate can look constructed. Poses are procedural. Occasional joint intersections and foot slip remain possible.
+- The maps keep their grid, clear movement lanes and generous original collision envelopes. Wide roads, large interiors and flat-sided buildings can look sparse. Repeated facades and foliage are especially visible in daylight. The detailed visual silhouettes cannot exactly represent every original collision or hit volume.
+- Reflections lose information at the edge of the screen. Moving shadows and small distant details have finite range. Changes in visibility or detail can pop into view. During crowded fights the foreground can fill with overlapping actors. Some Classic captions overlap the original HUD in short windows.
+- The sounds are synthesised. Radio calls convey cadence and character through sound and present the words as text. The retained story, playful names, fantastical bosses and original action timing remain audible or visible even in Realistic.
+- The tests use one local machine. They do not establish WAN behaviour, support for every desktop GPU or long-term memory stability over hours. A renderer change during a match requires a return to the lobby or an explicit departure. There is no automatic seat or inventory migration.
