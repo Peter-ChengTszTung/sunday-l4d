@@ -512,7 +512,7 @@ function head(p: Person, near: boolean): Segment {
   const skull = groom(new Skull(p, near, true).make());
   const geo = skull.geo();
   const skin: Weights = (x, y, z, i, g) => {
-    const range = skull.mobileLocks;
+    const range = skull.freeLocks;
     if (range && i >= range[0] && i < range[1]) {
       const weight = ease((0.126 - y) / 0.137) * (0.49 + 0.46 * ease((0.091 - y) / 0.11));
       return weight > 0 ? [B.ends, weight, 0, 0, 0] : null;

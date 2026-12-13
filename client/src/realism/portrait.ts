@@ -71,7 +71,7 @@ const rim = (s: number) => 0.033 + pow(max(0, sin(s * PI)), 0.73);
 export class Skull {
   readonly f = new Forge();
   readonly layers: Layer[] = [];
-  mobileLocks?: [number, number];
+  freeLocks?: [number, number];
   readonly shape: ReturnType<typeof landmarks>;
   readonly surface: number;
   readonly eyes: [number, number][] = [];

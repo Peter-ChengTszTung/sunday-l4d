@@ -218,6 +218,13 @@ function scalp(sk: Skull) {
       : 0;
     const pt = sk.around(a, y, d + (rr + frizz) * (1 - 0.81 * t));
     pt[1] += (rr + frizz) * ease(t * 1.61);
+    if (bun) {
+      // Gathered hair lifts clear of the occiput on its way to the ties.
+      // A tight offset at the cut edge shared a plane with the nape.
+      const lift = 4.35 * ease((abs(a) - 1.83) / 0.57) * ease((99 - y) / 37);
+      pt[0] += sin(a) * lift;
+      pt[2] -= cos(a) * lift;
+    }
     if (cropped && !p.infected) {
       // Let the cap sit over the hair without exposing the scalp at
       // the nape when the survivor looks down.
@@ -509,7 +516,7 @@ function scalp(sk: Skull) {
       );
     }
   }
-  if (bob || rag) sk.mobileLocks = [hairStart, f.g.pos.length / 3];
+  if (bob || rag) sk.freeLocks = [hairStart, f.g.pos.length / 3];
   if (p.look.zombie === 'walker' && longEnds !== f.g.pos.length / 3)
     sk.layers.push([longEnds, f.g.pos.length / 3, LAYER.fringe]);
   if (coarse && near) {

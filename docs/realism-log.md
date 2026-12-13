@@ -1278,3 +1278,10 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - The 23rd pose joint lets loose ends settle on a turn. Keeps the roots attached, costs 48 bytes in a full pose, handles frame hitches and resets with the actor. Measured 19 mm peak travel across 30/60/90/144 Hz, at most 0.12 mm divergence against the fastest sample. Checked 63,395 pose frames, 19,764 fall frames, 2,730 instanced crowd poses and all 866 catalogued models. Typecheck passed.
 - All eight Realistic visibility tables rebuilt. Both full culling checks underway. Stock survey found 740 stable names. No authored collision or motion changes.
 
+
+## 00:01 UTC · 13 Dec 2026 · First contact in a live opening
+
+- Replayed the original campaign start at normal difficulty, without developer spawns or invulnerability. In drizzle the two clients acquired their equipment, answered Dispatch and opened the shutter but walked past the first wave. Updated only the recording driver to face what the respective client sees and follow them through the junction.
+- Inspected the full-resolution contact and frame strips from flanks1. Both clients received the same two pickups, use, door, step, shove, 111 shots and 18 kills. Captured 883 frames at 30 Hz per presentation and both stereo outputs. One held frame on the Realistic side under concurrent checks. Found a bright burst of white lines on the local Realistic shove. Follow up on the hand contact and review the reaction on the second screen.
+- The full order check found one depth tie on Nori. Lifted the gathered hair clear of the nape. Repeated the 66-mesh inspection and the complete eight-map order suite with zero errors.
+

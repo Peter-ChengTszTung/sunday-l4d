@@ -208,6 +208,48 @@ async function walk(p: Player, x: number, z: number, pitch: number, ms: number) 
   await p.call('await frames(11)');
 }
 
+// Test driver only. Respond to the live director and follow visible walkers
+// as they move. Input comes from the two browser clients independently.
+async function cover(p: Player, side: number, duration: number) {
+  let held = false;
+  const end = performance.now() + duration;
+  try {
+    while (performance.now() < end) {
+      const look = await p.call<number[] | null>(`
+        if(m.st||!m.mag[m.weapon])return null;
+        const rank=[];
+        for(const z of g.zeds.values()){
+          const x=m.x-z.x,a=m.z-z.z,d=Math.hypot(x,a);
+          if(d>37||!g.level.hasLOS(m.x,m.gy+1.2,m.z,z.x,z.y+1.2,z.z,g.state().doors))continue;
+          const yaw=Math.atan2(x,a),dy=Math.atan2(Math.sin(yaw-m.yaw),Math.cos(yaw-m.yaw));
+          if(Math.abs(dy)>1.26&&d>6)continue;
+          const lane=${side} ? -dy:dy;
+          rank.push([d+Math.abs(dy)*6+lane*2,yaw,Math.atan2(z.y-m.gy-.259,d),Math.abs(dy),d]);
+        }
+        return rank.sort((l,r)=>l[0]-r[0])[0]??null;
+      `);
+      if (held && (!look || look[3] > 0.22)) {
+        await trigger(p, false);
+        held = false;
+      }
+      if (!look) {
+        await wait(116);
+        continue;
+      }
+      const [, angle, pitch, change, distance] = look;
+      if (distance < 1.77) await p.key('KeyV');
+      await turn(p, angle, pitch, Math.min(602, 106 + change * 274));
+      if (!held) {
+        await trigger(p, true);
+        held = true;
+        await wait(142);
+      }
+    }
+  } finally {
+    if (held) await trigger(p, false);
+  }
+}
+
 // Play the original opening at normal difficulty with unmodified server
 // pacing. Pick up the two supplies, answer Dispatch and exit by the shutter.
 async function opening(pair: Team) {
@@ -228,20 +270,23 @@ async function opening(pair: Team) {
     await wait(312);
     await Promise.all([walk(a, 44.8, 13.17, -0.088, 665), turn(b, 1.67, -0.071, 882)]);
     await cue('shutter');
-    await Promise.all([walk(a, 31.38, 12.746, -0.036, 419), walk(b, 40.6, 15.12, -0.049, 361)]);
-    await Promise.all([turn(a, 2.83, -0.054, 622), walk(b, 28.135, 15.4, -0.061, 367)]);
+    await Promise.all([walk(a, 34.15, 12.746, -0.036, 419), walk(b, 37.62, 15.12, -0.049, 361)]);
     await cue('avenue');
-    await both(pair, (p, i) => turn(p, i ? 3.21 : 3.04, -0.034, 545));
-    await both(pair, (p) => move(p, 'KeyW', true));
-    await wait(1635);
+    await Promise.all([turn(a, 2.22, -0.043, 439), turn(b, 1.993, -0.036, 408)]);
+    await both(pair, (p, i) => cover(p, i, 4586));
     await cue('street');
-    await both(pair, (p) => trigger(p, true));
-    await wait(1776);
-    await both(pair, (p) => trigger(p, false));
-    await both(pair, (p) => move(p, 'KeyW', false));
     await both(pair, (p) => p.key('KeyR'));
+    await Promise.all([walk(a, 27.62, 18.38, -0.091, 448), walk(b, 31.76, 20.1, -0.068, 458)]);
+    await both(pair, (p, i) => turn(p, i ? 3.327 : 2.927, -0.035, i ? 459 : 596));
+    await both(pair, (p) => move(p, 'KeyW', true));
+    await wait(927);
     await cue('cover');
-    await wait(1966);
+    await both(pair, (p) => move(p, 'KeyW', false));
+    await both(pair, (p, i) => cover(p, i, 3659));
+    await cue('return');
+    await both(pair, (p) => p.key('KeyR'));
+    await both(pair, (p, i) => turn(p, i ? 2.931 : 3.28, -0.14, 679));
+    await wait(1139);
   };
 }
 
