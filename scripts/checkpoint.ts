@@ -35,6 +35,43 @@ export function originalClient() {
   }
 }
 
+// The original development viewers are absent from a release build.
+// Isolate their dependency cache and disable watching the live project.
+export async function originalTools() {
+  const { scratch, current, dispose } = originalClient();
+  try {
+    const { createServer } = await import('vite');
+    const server = await createServer({
+      root: join(scratch, 'client'),
+      configFile: false,
+      cacheDir: join(scratch, 'cache'),
+      logLevel: 'error',
+      server: { host: '127.0.0.1', port: 0, hmr: false, fs: { allow: [scratch, current] } },
+    });
+    try {
+      await server.listen();
+      const endpoint = server.httpServer?.address();
+      if (!endpoint || typeof endpoint === 'string') throw Error('No checkpoint viewer');
+      return {
+        url: 'http://127.0.0.1:' + endpoint.port,
+        async close() {
+          try {
+            await server.close();
+          } finally {
+            dispose();
+          }
+        },
+      };
+    } catch (error) {
+      await server.close();
+      throw error;
+    }
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+}
+
 export async function originalBuild() {
   const { scratch, dispose } = originalClient();
   try {

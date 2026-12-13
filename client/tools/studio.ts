@@ -329,16 +329,33 @@ function figure(key: string, look: ChibiLook) {
       yaw: 0.377,
       pitch: 0.041,
       y: crouch ? 0.56 : 0.739,
-      dist:
-        look.zombie === 'snorer'
-          ? 4.44
-          : look.zombie === 'bell'
-            ? 4.7
-            : look.zombie === 'pillow'
-              ? 3.8
-              : 3.14,
+      dist: 3.14,
       z: 0.026,
     });
+    // Allow room for reaching hands and carried props. The sleeping
+    // attacker's bed extends sideways, especially on a square plate.
+    switch (look.zombie) {
+      case 'snorer':
+        Object.assign(view, {
+          dist: Math.max(4.44, (5.24 * device.height) / device.width),
+          y: 0.45,
+          pitch: 0.261,
+          yaw: 0.53,
+        });
+        break;
+      case 'bell':
+        view.dist = 3.48;
+        break;
+      case 'pillow':
+        view.dist = 3.8;
+        break;
+      case 'nurse':
+        Object.assign(view, { dist: 3.83, y: 0.67, yaw: 0.574, pitch: 0.083 });
+        break;
+      case 'piggyback':
+        Object.assign(view, { dist: 3.51, y: 0.827 });
+        break;
+    }
   });
 }
 for (let n = 0; n < 8; n++) figure('squad-' + n, survivorLook(n));
@@ -544,6 +561,9 @@ function show(key: string, overrides: Partial<typeof view> = {}) {
   sample.setLocalPosition(0, 0, 0);
   sample.setLocalEulerAngles(0, 0, 0);
   ground.enabled = true;
+  // The aquarium places swimming models inside a water column in play.
+  // Keep the studio floor below moving fins at the same camera scale.
+  ground.setLocalPosition(0, /^(form-(manta|blacktip|school))$/.test(key) ? -1.5 : 0, 0);
   const { day, near } = view;
   Object.assign(view, defaults, { day, near }, overrides);
   fit = undefined;

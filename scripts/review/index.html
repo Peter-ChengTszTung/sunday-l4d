@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Project Realism · Chibi Outbreak</title>
+    <style>
+      /* theme */
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="identity" href="#ch1-0" aria-label="Project Realism, first view">
+        <svg viewBox="0 0 32 32" width="35" height="35" fill="none" aria-hidden="true">
+          <path fill="currentColor" d="M1 1h30v23l-7 7H1z" />
+          <path stroke="#121619" stroke-width="3.2" d="M8 16h16M16 8v16" />
+        </svg>
+        <span><small>Chibi Outbreak</small>Project Realism</span></a
+      >
+      <nav aria-label="Review sections"></nav>
+      <button id="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+    </header>
+    <main id="gallery">
+      <aside>
+        <label class="caps" for="group" id="collection">Collection</label>
+        <select id="group"></select>
+        <div class="catalog" id="catalog" role="group" aria-label="Choose a view"></div>
+      </aside>
+      <article>
+        <div class="heading">
+          <div>
+            <div id="strap" class="caps"></div>
+            <h1 id="title"></h1>
+          </div>
+          <div class="step">
+            <span id="counter" class="caps"></span>
+            <button id="prev" title="Previous view" aria-label="Previous view">←</button
+            ><button id="next" title="Next view" aria-label="Next view">→</button>
+          </div>
+        </div>
+        <div id="commands">
+          <div id="pair" class="segmented" role="group" aria-label="Display"></div>
+          <div id="compare">
+            <label for="left">Compare</label
+            ><select id="left"></select
+            ><span>with</span
+            ><select id="right" aria-label="Second view"></select>
+          </div>
+          <button id="wide" title="Expand viewer (F)">Expand</button
+          ><a id="source" target="_blank" rel="noopener">Original file ↗</a>
+        </div>
+        <div class="theatre">
+          <div id="stage">
+            <div id="frame">
+              <img id="base" alt="" />
+              <img id="over" alt="" />
+              <div id="line"><span aria-hidden="true">‹ ›</span></div>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value="41"
+                id="split"
+                aria-label="Move comparison divider"
+              />
+              <div id="before" class="flag"></div>
+              <div id="after" class="flag"></div>
+            </div>
+          </div>
+          <video id="clip" preload="metadata" playsinline controls hidden></video>
+        </div>
+        <div id="extra"></div>
+        <footer>
+          <div id="copy"></div>
+          <div id="data"></div>
+        </footer>
+      </article>
+    </main>
+    <main id="report" hidden><!-- report --></main>
+    <dialog>
+      <form method="dialog"><button aria-label="Close" autofocus>×</button></form>
+      <h2>Review controls</h2>
+      <p>
+        Choose a collection from the menu on the left. Drag across a split image to compare the two
+        renders. Open an original file for the full resolution.
+      </p>
+      <dl>
+        <dt>← →</dt>
+        <dd>Previous or next view</dd>
+        <dt>1 2 3</dt>
+        <dd>Choose an individual view</dd>
+        <dt>S</dt>
+        <dd>Switch between a split and one view</dd>
+        <dt>F</dt>
+        <dd>Expand or restore the viewer</dd>
+        <dt>?</dt>
+        <dd>Show these controls</dd>
+      </dl>
+      <p>
+        The paired films put Sharp on the left and Realistic on the right. Choose one camera to hear
+        its own mix. The paired MP4 also includes a second audio track for players that support
+        switching.
+      </p>
+    </dialog>
+    <script type="application/json" id="archive">
+      <!-- data -->
+    </script>
+    <script>
+      /* reader */
+    </script>
+  </body>
+</html>

@@ -1,0 +1,188 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { root } from './files';
+import { SURVIVORS, WEAPONS, ZTYPES } from '../../shared/constants';
+import { subjects, takes, races } from './catalogue';
+
+export const modes = [
+  'check',
+  'visibility',
+  'maps',
+  'cast',
+  'interface',
+  'films',
+  'performance',
+  'team',
+  'settings',
+  'platforms',
+  'graphics',
+];
+
+export function commands(task: string, only: string[] = []) {
+  const tasks = new Map<string, string[]>();
+  function add(id: string, script: string, ...args: string[]) {
+    if (tasks.has(id)) throw Error('Duplicate case ' + id);
+    tasks.set(id, [script, ...args]);
+  }
+  function page(id: string, ...args: string[]) {
+    add(id, 'review:realism', id, ...args);
+  }
+  const fit = '--hud=arrival,scale,fit';
+  const hud = '--hud=kit,pause,arrival,speech,route,scale,captions,jobs,distress,note,end,icons';
+  const zh = '--query=lang=zh-hant';
+  switch (task) {
+    case 'check': {
+      const p = JSON.parse(readFileSync('package.json', 'utf8'));
+      const tests = Object.keys(p.scripts).filter(
+        (k) =>
+          k.startsWith('check:') && !['check:graphics', 'check:gallery', 'check:cull'].includes(k),
+      );
+      for (const script of ['typecheck', 'test', 'test:scenarios', ...tests, 'format:check'])
+        add(script.replace(':', '-'), script);
+      break;
+    }
+    case 'visibility':
+      add('classic', 'check:cull', '--classic');
+      add('realistic', 'check:cull');
+      break;
+    case 'maps':
+      if (only.includes('before') || !existsSync(join(root, 'before/shots.json')))
+        page('before', '--reference', '--repeat');
+      page('classic-final', '--classic', '--compare=before', '--repeat');
+      page('realistic-final', '--compare=before', '--repeat');
+      add('compare', 'review:compare');
+      break;
+    case 'cast': {
+      add('gallery', 'check:gallery', 'gallery-final');
+      const party = '--studio=' + SURVIVORS.map((_, i) => 'squad-' + i).join(',');
+      const common = ['--day=0', '--repeat'];
+      page('survivors', party, '--width=900', '--height=1080', ...common);
+      page(
+        'portraits',
+        party,
+        '--yaw=0.11',
+        '--width=1440',
+        '--y=1.308',
+        '--z=.085',
+        '--fov=31',
+        '--dist=.843',
+        '--pitch=.024',
+        ...common,
+      );
+      page(
+        'walkers',
+        '--studio=walker-0,walker-1,walker-2,walker-3,walker-4,walker-5',
+        '--width=900',
+        '--height=1080',
+        ...common,
+      );
+      page(
+        'studio-cast',
+        '--studio=' + ZTYPES.map((_, i) => (i ? 'infected-' + i : 'walker-0')).join(','),
+        '--width=1080',
+        '--height=1080',
+        ...common,
+      );
+      page(
+        'studio-kit',
+        '--studio=' + WEAPONS.map((w) => 'kit-' + w.id).join(','),
+        '--width=1440',
+        ...common,
+      );
+      page(
+        'hands',
+        '--studio=' + WEAPONS.map((w) => 'fp-' + w.id).join(','),
+        '--width=1440',
+        ...common,
+      );
+      page(
+        'samples',
+        '--studio=' + Object.values(subjects).flat().join(','),
+        '--width=1280',
+        ...common,
+      );
+      break;
+    }
+    case 'interface':
+      for (const lang of [false, true]) {
+        const suffix = lang ? '-zh' : '',
+          extra = lang ? [zh] : [];
+        page('perimeter' + suffix, '--front=panels', '--width=1440', ...extra);
+        page('dispatch' + suffix, hud, '--width=1440', ...extra);
+        page('reader' + suffix, fit, '--width=1280', ...extra);
+      }
+      break;
+    case 'films':
+      for (const t of takes) {
+        const flags =
+          t.stage === 'fuel'
+            ? ['--party=record-fuel', '--dpr=1']
+            : ['--pair', '--mixed', '--stage=record-' + t.stage, t.reverse ? zh : '--classic'];
+        page(t.key, '--release', '--width=1280', ...flags);
+      }
+      break;
+    case 'performance':
+      for (const [key, width, options] of races)
+        page(
+          key,
+          '--bench=5',
+          '--release',
+          '--width=' + width,
+          '--memory',
+          ...options.split(' ').filter(Boolean),
+        );
+      break;
+    case 'team':
+      page('squad-check', '--party=all', '--release', '--width=1024');
+      for (const ch of [0, 4])
+        page(
+          ch ? 'sunrise' : 'nightfall',
+          '--party=campaign',
+          '--release',
+          '--chapter=' + ch,
+          '--legs=4',
+          '--width=944',
+        );
+      for (const flags of [[], ['--classic']])
+        page(
+          flags.length ? 'cycle-c' : 'cycle-r',
+          '--pair',
+          '--mixed',
+          '--turnover=5',
+          '--release',
+          '--width=1056',
+          ...flags,
+        );
+      break;
+    case 'settings':
+      for (const [name, ...args] of [
+        ['choose'],
+        ['choose-zh', '--lang=zh-hant'],
+        ['denied', '--storage=blocked'],
+        ['quota-zh', '--lang=zh-hant', '--storage=full'],
+      ])
+        page(name, '--quality', '--release', ...args);
+      for (const [name, ...args] of [
+        ['context-real'],
+        ['context-classic', '--classic'],
+        ['context-blocked', '--blocked'],
+      ])
+        page(name, '--restore=0', '--release', ...args);
+      break;
+    case 'platforms':
+      for (const id of ['firefox', 'webkit']) add(id, 'review:browser', id, id + '-final');
+      break;
+    case 'graphics': {
+      const baseline = existsSync('docs/reviews/graphics/realism-start/results.json')
+        ? ['--compare=realism-start']
+        : [];
+      add('sharp', 'check:graphics', 'sharp-final', ...baseline, '--game-only');
+      add('realistic', 'check:graphics', 'realism-final', ...baseline, '--realistic');
+      break;
+    }
+  }
+  return tasks;
+}
+export function invocation([script, ...args]: string[]) {
+  return ['run', script, ...(args.length ? ['--', ...args] : [])];
+}

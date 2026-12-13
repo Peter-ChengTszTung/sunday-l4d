@@ -26,6 +26,12 @@ mkdirSync(dir, { recursive: true });
 // just the room list and game socket to the ordinary local server.
 const local = 'http://127.0.0.1:' + (process.env.PORT || 3000);
 const original = args.includes('--checkpoint');
+const reference = args.includes('--reference');
+if (reference)
+  assert(
+    !args.includes('--release') && !args.includes('--classic') && !original,
+    'Use the checkpoint viewer by itself',
+  );
 if (original)
   assert(opt('bench') && args.includes('--release'), 'Use --checkpoint with --bench and --release');
 const earlier = original ? await (await import('./checkpoint')).originalBuild() : null;
@@ -44,7 +50,10 @@ const bundled = args.includes('--release')
     })
   : undefined;
 const address = bundled?.httpServer.address();
-const url = address && typeof address !== 'string' ? 'http://127.0.0.1:' + address.port : local;
+const viewer = reference ? await (await import('./checkpoint')).originalTools() : null;
+const url =
+  viewer?.url ??
+  (address && typeof address !== 'string' ? 'http://127.0.0.1:' + address.port : local);
 if (bundled) console.log('Local production client', url);
 const page = await launchChromium(width, height, !args.includes('--software'));
 const shots: Record<string, unknown> = {};
@@ -154,7 +163,7 @@ try {
     await page.init(meter);
   }
   const settings =
-    original || args.includes('--classic') || args.includes('--quality')
+    reference || original || args.includes('--classic') || args.includes('--quality')
       ? ''
       : "try{localStorage.setItem('chibi.presentation','realistic')}catch{}\n";
   if (args.includes('--blocked'))
@@ -538,6 +547,7 @@ try {
   }
 } finally {
   await page.close();
+  await viewer?.close();
   await bundled?.close();
   if (earlier) {
     process.removeListener('exit', earlier.dispose);

@@ -19,7 +19,8 @@ const path = (dir: string, name: string) => {
 };
 const index = (d: string): Record<string, Shot> =>
   JSON.parse(readFileSync(path(d, 'shots.json'), 'utf8'));
-const [before = 'before', current = 'classic-final', after = 'after'] = process.argv.slice(2);
+const [before = 'before', current = 'classic-final', after = 'realistic-final'] =
+  process.argv.slice(2);
 const a = index(before),
   b = index(current),
   c = index(after);
