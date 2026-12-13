@@ -25,10 +25,16 @@ mkdirSync(dir, { recursive: true });
 // Test the production client and its dynamic imports on loopback. Forward
 // just the room list and game socket to the ordinary local server.
 const local = 'http://127.0.0.1:' + (process.env.PORT || 3000);
+const original = args.includes('--checkpoint');
+if (original)
+  assert(opt('bench') && args.includes('--release'), 'Use --checkpoint with --bench and --release');
+const earlier = original ? await (await import('./checkpoint')).originalBuild() : null;
+if (earlier) process.once('exit', earlier.dispose);
 const bundled = args.includes('--release')
   ? await (
       await import('vite')
     ).preview({
+      ...earlier?.options,
       logLevel: 'error',
       preview: {
         host: '127.0.0.1',
@@ -148,7 +154,7 @@ try {
     await page.init(meter);
   }
   const settings =
-    args.includes('--classic') || args.includes('--quality')
+    original || args.includes('--classic') || args.includes('--quality')
       ? ''
       : "try{localStorage.setItem('chibi.presentation','realistic')}catch{}\n";
   if (args.includes('--blocked'))
@@ -192,7 +198,7 @@ try {
       url,
       capture,
       Number(opt('bench')),
-      args.includes('--classic') ? 'classic' : 'realistic',
+      original ? 'checkpoint' : args.includes('--classic') ? 'classic' : 'realistic',
       opt('query'),
       args.includes('--study'),
       args.includes('--travel'),
@@ -533,4 +539,8 @@ try {
 } finally {
   await page.close();
   await bundled?.close();
+  if (earlier) {
+    process.removeListener('exit', earlier.dispose);
+    earlier.dispose();
+  }
 }

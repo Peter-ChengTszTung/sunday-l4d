@@ -2,23 +2,13 @@
 // any ongoing work. Only the client and shared code in the named local
 // checkpoint are unpacked. Run alongside the ordinary development server.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { checkpoint, originalClient } from './checkpoint';
 import { createHash } from 'node:crypto';
-import {
-  appendFileSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer } from 'vite';
 import { launchChromium, type CdpPage } from './cdp';
 
-const checkpoint = 'c2d169c';
 const dev = 'http://127.0.0.1:' + (process.env.PORT || 3000);
 const name = process.argv[2] || 'checkpoint-gallery';
 assert(/^[a-zA-Z0-9_-]+$/.test(name));
@@ -73,15 +63,8 @@ async function gallery(page: CdpPage, url: string, view: View) {
   return { entries, photos };
 }
 
-const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'sunday-guide-'));
-const current = resolve('node_modules');
+const { scratch, current, dispose } = originalClient();
 try {
-  const tar = execFileSync(
-    'git',
-    ['archive', '--format=tar', checkpoint, 'client', 'shared', 'tsconfig.json'],
-    { maxBuffer: 100 << 20 },
-  );
-  execFileSync('tar', ['-xf', '-', '-C', scratch], { input: tar });
   // The old guide crashes on types 12+ because its copy table ends
   // at Raincoat. Supply missing metadata in this scratch tool only.
   // No pose code, engine source, geometry or material is patched.
@@ -93,7 +76,6 @@ try {
     };
   `,
   );
-  symlinkSync(current, join(scratch, 'node_modules'), 'dir');
   const server = await createServer({
     root: join(scratch, 'client'),
     configFile: false,
@@ -160,5 +142,5 @@ try {
     await server.close();
   }
 } finally {
-  rmSync(scratch, { recursive: true, force: true });
+  dispose();
 }

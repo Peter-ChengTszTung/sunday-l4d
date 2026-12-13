@@ -177,8 +177,9 @@ export async function benchmark(
    const d=g.app.graphicsDevice,gl=d.canvas.getContext('webgl2');
    const ext=gl.getExtension('WEBGL_debug_renderer_info');
    const files=performance.getEntriesByType('resource').filter(it=>it.name.startsWith(location.origin+'/'));
+   if(${mode === 'checkpoint'}&&'presentation' in g)throw Error('Checkpoint has a presentation selector');
    return {menu,enter,play,readyMs:menu,playMs:play-enter,long,origin:location.origin,
-     presentation:g.presentation,chapter:g.level.def.id,screen:[d.width,d.height],
+     presentation:g.presentation??'checkpoint',chapter:g.level.def.id,screen:[d.width,d.height],
      samples:g.camera.camera.renderTarget?.samples??d.samples,backBuffer:d.samples,
      renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
      modules:files.map(f=>new URL(f.name).pathname),
@@ -186,7 +187,7 @@ export async function benchmark(
  `);
   assert.equal(startup.presentation, mode);
   const forbidden =
-    mode === 'classic' ? /\/src\/(realism|sound)\/|realistic\.css/ : /\/src\/classic\//;
+    mode !== 'realistic' ? /\/src\/(realism|sound)\/|realistic\.css/ : /\/src\/classic\//;
   assert.deepEqual(
     startup.modules.filter((s) => forbidden.test(s)),
     [],

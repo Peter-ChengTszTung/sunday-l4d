@@ -1309,3 +1309,9 @@ First evaluate the laundromat, intersection, diner and the daylight route at pla
 - Reviewed all six walker variations under daylight and moving torchlight before and after changing the upper sleeve angle and seam, overlapping the torn hems and conforming the breast patch to the moving shoulder (`overcoat0–5`). Anchored the undyed fibres of the exposed gauze independently of the cloth dye. Wove the stained parts of the binding into the cloth response. Inspected `wardrobe-new` during a close approach, a hit and the next attack.
 - Type checking, 866-model audit and horde pose tests passed. The latter checked the 2,730 matching poses and 1,379,315 individual vertices of excluded draws. Inspected `wardrobe1080` at gameplay distance as the wave arrived, during contact and reloading in the crowd. Production contact / close crowd results were 60.0 / 59.9 fps at 1080p, 51.6 / 48.7 fps at 1440p. No frame over 50 ms in either test. This is a live room, so the number and position of survivors in the wave vary.
 
+
+## 00:16 UTC · Rebuild the untouched checkpoint on loopback
+
+- Shared an isolated git archive helper between the gallery and the release workload. `--bench=5 --release --checkpoint` runs Vite from the original client, package, shared sources and configuration with the installed dependencies. Its private room runs on the same local server as today's clients. Rejects a checkpoint with a presentation selector. Cleanup handles failed builds and completed trials. No game client edits in this step.
+- `original1080` was playable with the appended event fields. At 1920 × 1080, the original client's 96-infected wave, contact and close crowd ran at 60.0, 60.0 and 60.0 fps. `check:gallery -- gallery-final` passed all 147 views, 49 Classic identical to original, 49 enhanced distinct. As before, the guide fills the missing labels and idle lists for older enemy entries only in its temporary gallery directory. Type checking passed.
+

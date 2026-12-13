@@ -80,7 +80,7 @@ export class Player {
         obs.peak=Math.max(obs.peak,peer()?.kick||0);
         // The owner's tracer begins immediately. Its 70 ms lifetime can
         // end before the 15 Hz server echo plus one displayed frame.
-        if(g.presentation==='classic'&&g.fx.tracers.some(t=>t.life>0&&t.ent.enabled))
+        if(g.presentation!=='realistic'&&g.fx.tracers.some(t=>t.life>0&&t.ent.enabled))
           obs.traced++;
         if(obs.remaining>0&&--obs.remaining===0)obs.frozen=true;
       };
@@ -94,12 +94,12 @@ export class Player {
       const context=g.app.stats.audio;
       return {
         code:location.hash,player:m.id,hp:m.hp,st:m.st,eye:[m.x,m.y,m.z,m.yaw,m.pitch],
-        weapon:m.weapon,ammo:m.mag[m.weapon],rig:g.pose(),fps:g.app.stats.frame.fps,
+        weapon:m.weapon,ammo:m.mag[m.weapon],rig:g.pose?.(),fps:g.app.stats.frame.fps,
         partner:a&&{id:a.id,name:a.name,x:a.x,y:a.y,z:a.z,ry:a.ry,weapon:a.gunW,anim:a.anim,st:a.st,hp:a.hp,aim:a.aim,
            act:a.act,shove:a.shove,kick:a.kick,visible:a.chibi.group.enabled,held:a.gun?.enabled,care:a.care?.active,rev:a.rev,light:!!a.carried?.light?.enabled,
            condition:a.chibi.condition,peak:q.peak,steps:a.pace?.count,phase:a.chibi.phase,torso:a.chibi.motion?.joints[0].getLocalPosition().toString()},
         crowd:[...g.zeds.values()].slice(0,6).map(z=>[z.x,z.y,z.z,z.st,z.ry,z.chibi.punch,z.impulse?.force,z.chibi.phase,z.chibi.condition]),
-        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,presentation:g.presentation,effects:g.fx.stats?.()??{displayedFrames:q.traced,tracers:g.fx.tracers.filter(t=>t.life>0).length},horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
+        population:g.zeds.size,events:q.events.slice(-8),snaps:q.snaps,presentation:g.presentation??'checkpoint',effects:g.fx.stats?.()??{displayedFrames:q.traced,tracers:g.fx.tracers.filter(t=>t.life>0).length},horde:g.horde,audio:context&&{voices:context.voices,trips:context.trips,running:context.running}
       }`);
     await this.capture(key + '-' + this.label.toLowerCase(), data, this.page);
   }
