@@ -116,7 +116,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.1 · `use` · Start safe room**
 
-- **Where:** Suds & Bubbles 24h Laundromat, on the east kerb at the north end of Marshmallow Avenue, its drying yard next door. A row of dryers, a folding table with a CB radio, and a front roller shutter west onto the avenue.
+- **Where:** Suds & Bubbles 24h Laundromat, on the west kerb at the north end of Marshmallow Avenue, its drying yard next door. A row of dryers, a folding table with a CB radio, and a front roller shutter east onto the avenue.
 - **HUD:** `Answer the radio`
 - **Radio:**
   - Dot: "Hello? Anybody awake out there? Dot at Transit Dispatch. Pick up, sweet pea."
@@ -126,7 +126,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.2 · `reach` · Main street**
 
-- **Where:** South down Marshmallow Avenue, four lanes straight down the map's west edge, to the crosswalk under the giant Snoozle billboard on the west kerb (seen from the laundromat door). Abandoned cars sit with their doors open, all facing north; one in the open east lane before the billboard has a Snoozle alarm. A slipper trail runs down the avenue from the laundromat door to Tony's. Optional: the Kwik Mart on the east kerb.
+- **Where:** South down curved Marshmallow Avenue (Dual-Grid S-bend swinging around a Tier 2 round corner tower with zero long straight runs) to the crosswalk under the Snoozle billboards. Abandoned cars sit with their doors open; teaching alarm cars are spaced along the curve, and a curved slipper trail runs down the avenue from the laundromat door to Marshmallow Circle. Optional: the Kwik Mart tucked north of the bend.
 - **HUD:** `Head down Marshmallow Avenue`
 - **Radio:**
   - Dot: "South down Marshmallow Avenue. Mind the sleepwalkers. They get cranky."
@@ -137,7 +137,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.3 · `reach` · Weapon stop**
 
-- **Where:** Tony's Pizza on the corner of the avenue and Crumb Street, doors on both: counter, oven kitchen behind it, back door east into Crust Alley, which runs south to the garage forecourt. Boomstick and tier-2 weapon spawns behind the counter.
+- **Where:** Tony's Pizza on the east edge of Marshmallow Circle, framed by a lit Tier 2 round corner tower: storefront double doors under a glowing pink sign, counter, oven kitchen behind it, back door east into Crust Alley, which runs south with Lane C to the garage forecourt. Boomstick and tier-2 weapon spawns behind the counter.
 - **HUD:** `Gear up at Tony's Pizza`
 - **Radio:**
   - Mochi: "My work! Tony keeps a Boomstick under the till. For rude customers."
@@ -167,7 +167,7 @@ Why each one was awake at 3 a.m. is part of the mystery: only people who were as
 
 **1.6 · `gather` · Checkpoint safe room**
 
-- **Where:** Down the stair tower at the end of the pier (one flight to a landing on storey 1, a second flight to the street) and out onto the square's west kerb, east across City Hall Square to the Mallow Bay Public Library's west door (a LIBRARY lightbox over it), then north through three rows of stacks (gaps east, west, east) to the reading room (red safe-room door). Optional: Council Lane, a dark dead end off the square's south-east corner.
+- **Where:** Down the stair tower at the end of the pier (one flight to a landing on storey 1, a second flight to the street) and out onto the square's west kerb, east across City Hall Square and through curved Council Lane (framed by a Tier 3 concave civic wing and Tier 2 corner tower) to the Mallow Bay Public Library's west door, then north through three rows of stacks to the reading room (red safe-room door).
 - **HUD:** `Get everyone into the library`
 - **Radio:**
   - Dot: "Stair tower at the end of that pier goes down to the square. Library's across it."
