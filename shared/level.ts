@@ -375,6 +375,14 @@ export type PropLook =
   | 'shipbell'
   /** A dock crane leg: pillars with this look near each other join into a portal with a machinery house and a boom, on 'pillar' (chapter 3). */
   | 'crane'
+  /** Classical fluted stone column with moulded plinth and capital (no hazard stripe), on 'pillar'. */
+  | 'stone_column'
+  /** Ornate lacquered crimson architectural post with stone pedestal and brass collars (no hazard stripe), on 'pillar'. */
+  | 'crimson_post'
+  /** Industrial structural steel H-beam column with bolted baseplate and gusset cap (no hazard stripe), on 'pillar'. */
+  | 'steel_beam'
+  /** Masonry brick pier / chimney stack with limestone coping cap (no hazard stripe), on 'pillar'. */
+  | 'brick_pier'
   /** A pallet of pillow bales with a band, on 'pallet' (chapter 3). */
   | 'pillows'
   /** A leaking valve with a fog plume, on 'valve' (chapter 3). */
@@ -686,7 +694,9 @@ export type DecoKind =
   /** A few small birds, static: `text` says which, 'duck' (on the ground or water's edge) or 'pigeon' (on a ridge, `y` its height). */
   | 'critters'
   /** Non-colliding striped Snoozeland jumping hurdle rail across a plaza lane (ch6b Parade Plaza): `(x, z)` centre with `w` & `rot`, or end-to-end `(x, z)` → `(x1, z1)`. */
-  | 'hurdle';
+  | 'hurdle'
+  /** Arched masonry viaduct / tunnel portal framing an opening (w wide, h tall, d deep, rot faces +z; optional text plaque, style 'brick' | 'unlit'). */
+  | 'arch';
 export interface Deco {
   kind: DecoKind;
   x: number;
@@ -705,6 +715,8 @@ export interface Deco {
   to?: number;
   /** 'waysign': its look (WaySignLook). */
   look?: WaySignLook;
+  /** Optional style modifier ('canopy': 'flat' | 'truss' | 'depot'; 'arch': 'stone' | 'brick' | 'unlit'). */
+  style?: string;
 }
 export type WaySignLook = 'spray' | 'neon' | 'board' | 'plate' | 'road' | 'post' | 'hang';
 /**
@@ -942,10 +954,13 @@ export interface ChapterDef {
   roadSplines?: RoadSpline[];
   /** Optional Dual-Grid macro-road layers (5 rounded tile shapes, 0 width adapters, client-only Canvas2D). */
   dualRoads?: DualRoadLayer[];
+  /** Optional declarative ground surface theme zones (client-only Canvas2D; wet cobble, tram rails, canal quay, market flagstones). */
+  surfaceZones?: SurfaceZone[];
   /** Optional extruded 2D polygon solid buildings (Tier 2 round-corner towers & Tier 3 street-hugging parcels). */
   polyBuildings?: PolyBuilding[];
   theme: Theme;
 }
+export type PolyRoofKind = 'flat' | 'turret' | 'stepped' | 'mansard' | 'art_deco' | 'gable';
 export interface PolyBuilding {
   /** Simple 2D polygon footprint in tile coordinates `[tx, tz]` (oriented automatically on build). */
   points: readonly [number, number][];
@@ -955,26 +970,64 @@ export interface PolyBuilding {
   height: number;
   /** Exterior wall base color (hex RGB). */
   color: number;
-  /** Roof style: 'flat' (default), 'turret' (conical corner turret), or 'stepped' (setback penthouse/terrace). */
-  roofKind?: 'flat' | 'turret' | 'stepped';
-  /** Optional accent color for turret roof or stepped penthouse roof. */
+  /** Roof style: 'flat' (default), 'turret', 'stepped', 'mansard', 'art_deco', or 'gable'. */
+  roofKind?: PolyRoofKind;
+  /** Optional accent color for turret, mansard, art_deco, gable, or stepped penthouse roof. */
   roofColor?: number;
   /** Conical corner turret parameters in tile coordinates (used when `roofKind === 'turret'`). */
   turret?: { cx: number; cz: number; r: number; rise?: number };
   /** Multiple conical corner turrets (used when a building has more than one rounded corner). */
   turrets?: readonly { cx: number; cz: number; r: number; rise?: number }[];
-  /** Upper setback height in metres (used when `roofKind === 'stepped'`, default 2.2). */
+  /** Upper setback height in metres (used when `roofKind === 'stepped' | 'art_deco'`, default 2.2). */
   stepHeight?: number;
-  /** Upper setback inset in tile units (used when `roofKind === 'stepped'`, default 0.7). */
+  /** Upper setback inset in tile units (used when `roofKind === 'stepped' | 'art_deco'`, default 0.7). */
   stepInset?: number;
   /** Optional striped awnings projected along specified polygon edge indices (after winding normalization). */
   awnings?: readonly { edge: number; color?: number; depth?: number; door?: boolean }[];
+  /** Full-perimeter glowing recessed ground-floor shopfronts with transoms, mullions, and wrapped striped awnings. */
+  shopfront?: boolean | { color?: number; awningColor?: number; depth?: number };
+  /** Optional wrought-iron balcony ledges / exterior fire-escape landings on upper storeys. */
+  balconies?: boolean;
+  /** Optional classical stone pilasters framing corners and bays (City Hall / Library / civic wings). */
+  pilasters?: boolean;
+  /** Optional illuminated rooftop neon crown / steel-truss sign frame (front + back lettered plate when `text` set). */
+  rooftopSign?: {
+    text?: string;
+    color?: number;
+    accent?: number;
+    height?: number;
+    face?: 'n' | 's' | 'e' | 'w' | number;
+  };
+  /** Automatically carve overlapped uncarved `WALL.BUILDING` tiles cleanly so no boxy grid walls poke through. */
+  autoCarve?: boolean;
   /** Window lighting probability multiplier at night (default 0.22; 0 = dark dead-end building, 0.45 = bright landmark). */
   lit?: number;
-  /** Plain industrial / warehouse facade (concrete band + high clerestory windows instead of multi-row residential panes). */
+  /** Plain industrial / warehouse facade (pilasters, corrugated panels, varied clerestory & shutter bays). */
   plain?: boolean;
   /** Optional debug/semantic tag (e.g. 'tier2_round_corner', 'tier3_poly_parcel'). */
   tag?: string;
+}
+export type SurfaceTheme = 'wet_cobble' | 'tram_avenue' | 'canal_quay' | 'market_flagstone';
+export interface SurfaceZone extends Rect {
+  lv: number;
+  theme: SurfaceTheme;
+  /** Optional travel axis for directional themes like 'tram_avenue' ('x' runs E-W, 'z' runs N-S). */
+  axis?: 'x' | 'z';
+  /** Optional base color override (hex RGB). */
+  color?: number;
+  /** Circular footprint inscribed in the rect (e.g. Marshmallow Circle cobble roundabout). */
+  round?: boolean;
+}
+export interface DualCrosswalk {
+  /** World-tile midpoint `[x, z]` where the zebra crosses the Dual-Grid carriageway. */
+  x: number;
+  z: number;
+  /** Angle in radians (0 = zebra spans X across a N-S road; PI/2 = spans Z across an E-W road). */
+  angle: number;
+  /** Total width across the carriageway in tiles (default 4.0 = 8 m). */
+  width?: number;
+  /** Depth of the zebra bars along travel direction in tiles (default 1.5 = 3 m). */
+  depth?: number;
 }
 export interface DualRoadLayer {
   id: string;
@@ -990,6 +1043,12 @@ export interface DualRoadLayer {
   cells: readonly number[];
   /** Sidewalk band width around the Dual-Grid road contour in micro-tiles (e.g. 1.5). */
   sidewalkMargin: number;
+  /** Optional surface theme applied across this Dual-Grid carriageway (e.g. 'wet_cobble', 'tram_avenue'). */
+  surfaceTheme?: SurfaceTheme;
+  /** Optional explicit curved/angled crosswalk zebras over the Dual-Grid asphalt. */
+  crosswalks?: readonly DualCrosswalk[];
+  /** Auto-paint crosswalk zebras at 1-cell street entrances into 2-cell avenues & hubs. */
+  autoCrosswalks?: boolean;
 }
 export interface RoadSpline {
   id: string;
@@ -1078,6 +1137,10 @@ export interface FacadeOverride extends Rect {
   logs?: boolean;
   plain?: boolean;
   blank?: boolean;
+  /** Explicit industrial / warehouse styling (pilasters, corrugated panels, clerestory & loading bays, stepped parapets). */
+  industrial?: boolean;
+  /** Classical stone pilasters along exterior bays (for neoclassical civic buildings & libraries). */
+  pilasters?: boolean;
 }
 export interface DensityRect extends Rect {
   mult: number;
@@ -1353,6 +1416,7 @@ export class LevelBuilder {
   readonly roadMarkings: RoadMarking[] = [];
   readonly roadSplines: RoadSpline[] = [];
   readonly dualRoads: DualRoadLayer[] = [];
+  readonly surfaceZones: SurfaceZone[] = [];
   readonly polyBuildings: PolyBuilding[] = [];
   /** Lazily allocated 45° bevel mask per node (only allocated if `bevel()` is called with a non-NONE kind). */
   private _bevel?: Uint8Array;
@@ -2601,6 +2665,8 @@ export class LevelBuilder {
       logs?: boolean;
       plain?: boolean;
       blank?: boolean;
+      industrial?: boolean;
+      pilasters?: boolean;
     },
   ): this {
     const nx0 = Math.max(0, Math.min(x0, x1));
@@ -2609,6 +2675,34 @@ export class LevelBuilder {
     const nz1 = Math.min(this.H - 1, Math.max(z0, z1));
     if (nx0 > nx1 || nz0 > nz1) return this;
     this.facadeOverrides.push({ x0: nx0, z0: nz0, x1: nx1, z1: nz1, lv: this.lv, ...opts });
+    return this;
+  }
+
+  /** Paint a declarative Canvas2D ground surface theme zone on the current storey (client-only, zero extra draw calls). */
+  surfaceZone(
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    theme: SurfaceTheme,
+    opts: { axis?: 'x' | 'z'; color?: number; round?: boolean } = {},
+  ): this {
+    const nx0 = Math.max(0, Math.min(x0, x1));
+    const nz0 = Math.max(0, Math.min(z0, z1));
+    const nx1 = Math.min(this.W - 1, Math.max(x0, x1));
+    const nz1 = Math.min(this.H - 1, Math.max(z0, z1));
+    if (nx0 > nx1 || nz0 > nz1) return this;
+    this.surfaceZones.push({
+      x0: nx0,
+      z0: nz0,
+      x1: nx1,
+      z1: nz1,
+      lv: this.lv,
+      theme,
+      ...(opts.axis ? { axis: opts.axis } : {}),
+      ...(opts.color !== undefined ? { color: opts.color } : {}),
+      ...(opts.round ? { round: true } : {}),
+    });
     return this;
   }
 
@@ -2679,6 +2773,78 @@ export class LevelBuilder {
     const tx1 = Math.min(this.W - 1, Math.floor(maxX));
     const tz0 = Math.max(0, Math.floor(minZ));
     const tz1 = Math.min(this.H - 1, Math.floor(maxZ));
+    const strictlyIn = (tx: number, tz: number) =>
+      pointInPoly(tx + 0.02, tz + 0.02, norm) &&
+      pointInPoly(tx + 0.98, tz + 0.02, norm) &&
+      pointInPoly(tx + 0.98, tz + 0.98, norm) &&
+      pointInPoly(tx + 0.02, tz + 0.98, norm);
+
+    if (pb.autoCarve) {
+      const ax0 = Math.max(1, Math.floor(minX));
+      const ax1 = Math.min(this.W - 2, Math.ceil(maxX) - 1);
+      const az0 = Math.max(1, Math.floor(minZ));
+      const az1 = Math.min(this.H - 2, Math.ceil(maxZ) - 1);
+      const baseOff = lv * this.WH;
+      const keepLv = this.lv;
+      this.lv = lv;
+      const q: [number, number][] = [];
+      const seen = new Set<number>();
+      for (let tz = az0; tz <= az1; tz++) {
+        for (let tx = ax0; tx <= ax1; tx++) {
+          const n = baseOff + tz * this.W + tx;
+          if (this.floor[n] !== F.NONE || this.wallKind[n] !== WALL.BUILDING) continue;
+          if (strictlyIn(tx, tz)) {
+            this.floor[n] = F.SIDEWALK;
+            this.air[n] = 0;
+            this.touched[n] = 1;
+            continue;
+          }
+          let adjWalk = false;
+          for (const [dx, dz] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ]) {
+            const nx = tx + dx,
+              nz = tz + dz;
+            if (nx < 0 || nz < 0 || nx >= this.W || nz >= this.H) continue;
+            const nn = baseOff + nz * this.W + nx;
+            if (this.floor[nn] !== F.NONE && this.floor[nn] !== F.WATER && !this.solid[nn]) {
+              adjWalk = true;
+              break;
+            }
+          }
+          if (adjWalk) {
+            seen.add(tz * this.W + tx);
+            q.push([tx, tz]);
+          }
+        }
+      }
+      while (q.length) {
+        const [tx, tz] = q.shift()!;
+        this.carve(tx, tz, tx, tz, F.SIDEWALK);
+        for (const [dx, dz] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const nx = tx + dx,
+            nz = tz + dz;
+          if (nx < ax0 || nx > ax1 || nz < az0 || nz > az1) continue;
+          const key = nz * this.W + nx;
+          if (seen.has(key)) continue;
+          const nn = baseOff + key;
+          if (this.floor[nn] !== F.NONE || this.wallKind[nn] !== WALL.BUILDING) continue;
+          if (strictlyIn(nx, nz)) continue;
+          seen.add(key);
+          q.push([nx, nz]);
+        }
+      }
+      this.lv = keepLv;
+    }
+
     const y0 = lv * STOREY;
     const y1 = y0 + pb.height;
     const kMax = Math.min(this.levels - 1, Math.floor((y1 - 0.1) / STOREY));
@@ -2688,12 +2854,7 @@ export class LevelBuilder {
         for (let tx = tx0; tx <= tx1; tx++) {
           // Only mark tiles strictly inside the polygon (all 4 corners inside) so curved/angled
           // borders never create invisible square hitboxes protruding onto the sidewalk.
-          if (
-            pointInPoly(tx + 0.02, tz + 0.02, norm) &&
-            pointInPoly(tx + 0.98, tz + 0.02, norm) &&
-            pointInPoly(tx + 0.98, tz + 0.98, norm) &&
-            pointInPoly(tx + 0.02, tz + 0.98, norm)
-          ) {
+          if (strictlyIn(tx, tz)) {
             const n = off + tz * this.W + tx;
             this.solid[n] = 1;
             this.opaque[n] = 1;
@@ -2760,6 +2921,7 @@ export class LevelBuilder {
       ...(this._bevel ? { bevel: this._bevel } : {}),
       ...(this.roadSplines.length ? { roadSplines: this.roadSplines } : {}),
       ...(this.dualRoads.length ? { dualRoads: this.dualRoads } : {}),
+      ...(this.surfaceZones.length ? { surfaceZones: this.surfaceZones } : {}),
       ...(this.polyBuildings.length ? { polyBuildings: this.polyBuildings } : {}),
     };
   }

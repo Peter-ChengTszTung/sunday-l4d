@@ -3,7 +3,16 @@
 // curbs, lane dashes, sunken animated water and its banks.
 import * as pc from 'playcanvas';
 import { TILE, STOREY, CEIL_H } from '../../shared/constants';
-import { F, isIndoor, hash2, type DualRoadLayer, type PropType } from '../../shared/level';
+import {
+  F,
+  isIndoor,
+  hash2,
+  type DualCrosswalk,
+  type DualRoadLayer,
+  type PropType,
+  type SurfaceTheme,
+  type SurfaceZone,
+} from '../../shared/level';
 import { type Geo, box, make, trs } from './geo';
 import {
   Batch,
@@ -332,6 +341,13 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
           for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) mask[tz * W + tx] = 1;
         }
       }
+    }
+  }
+  const surfaceZonesByLv: SurfaceZone[][] = Array.from({ length: levels }, () => []);
+  if (def.surfaceZones && def.surfaceZones.length) {
+    for (const sz of def.surfaceZones) {
+      if (sz.lv < 0 || sz.lv >= levels) continue;
+      surfaceZonesByLv[sz.lv].push(sz);
     }
   }
   const inSpline = (x: number, z: number, lv: number): boolean => {
@@ -950,9 +966,423 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         yield;
       }
     }
+    // Reusable surface-theme painters for DualRoadLayer.surfaceTheme and ChapterDef.surfaceZones:
+    // 'wet_cobble' (wet dark granite setts), 'tram_avenue' (street setts + embedded twin steel tram rails),
+    // 'canal_quay' (dressed stone quay coping + cast-iron curb lip along water), 'market_flagstone' (warm wet slabs + drain grates).
+    const paintSurfaceThemeTile = (
+      tx: number,
+      tz: number,
+      themeName: SurfaceTheme,
+      colorOpt?: number,
+      axis: 'x' | 'z' = 'z',
+    ) => {
+      const px = tx * PX;
+      const pz = tz * PX;
+      if (themeName === 'wet_cobble') {
+        const base = rgb(colorOpt ?? 0x45445f);
+        // Dark wet mortar bed
+        g.fillStyle = css(mul(base, 0.52));
+        g.fillRect(px, pz, PX, PX);
+        const rows = 4;
+        const cols = 4;
+        const rh = PX / rows;
+        const cw = PX / cols;
+        for (let row = 0; row < rows; row++) {
+          const shift = (row & 1) * (cw * 0.5);
+          const ry = pz + row * rh;
+          for (let col = -1; col <= cols; col++) {
+            const sx0 = px + col * cw + shift;
+            const sx1 = sx0 + cw;
+            const x0 = Math.max(px, sx0 + 1);
+            const x1 = Math.min(px + PX, sx1);
+            if (x1 <= x0) continue;
+            const worldCol = tx * cols + col;
+            const k = hash2(worldCol * 7 + row * 13, tz * rows + row);
+            const k2 = hash2(worldCol * 19 + 5, (tz * rows + row) * 11 + 3);
+            const tone = 0.84 + k * 0.3;
+            const tint =
+              k2 < 0.2
+                ? mix3(base, [0.34, 0.38, 0.54], 0.25)
+                : k2 > 0.85
+                  ? mix3(base, [0.46, 0.41, 0.5], 0.2)
+                  : base;
+            g.fillStyle = css(mul(tint, tone));
+            g.fillRect(x0, ry + 1, x1 - x0, rh - 1);
+            // Wet moonlit/streetlamp specular sheen on upper-left edge of selected cobble setts
+            if (k2 > 0.52 && x1 - x0 >= 3) {
+              g.fillStyle = k2 > 0.86 ? 'rgba(222,235,255,0.34)' : 'rgba(210,224,252,0.19)';
+              g.fillRect(x0 + 0.5, ry + 1.2, Math.min(3.5, x1 - x0 - 1), 1.2);
+            }
+          }
+        }
+        return;
+      }
+      if (themeName === 'tram_avenue') {
+        const base = rgb(colorOpt ?? 0x4b4a64);
+        g.fillStyle = css(mul(base, 0.58));
+        g.fillRect(px, pz, PX, PX);
+        const alongZ = axis === 'z';
+        const rows = alongZ ? 4 : 8;
+        const cols = alongZ ? 8 : 4;
+        const rh = PX / rows;
+        const cw = PX / cols;
+        for (let r = 0; r < rows; r++) {
+          const shift = alongZ ? (r & 1) * (cw * 0.5) : 0;
+          const ry = pz + r * rh;
+          for (let c = -1; c <= cols; c++) {
+            const sx0 = px + c * cw + shift;
+            const sx1 = sx0 + cw;
+            const x0 = Math.max(px, sx0 + 0.8);
+            const x1 = Math.min(px + PX, sx1);
+            if (x1 <= x0) continue;
+            const k = hash2((tx * cols + c) * 5 + r, (tz * rows + r) * 7 + c);
+            g.fillStyle = css(mul(base, 0.88 + k * 0.22));
+            g.fillRect(x0, ry + 0.8, x1 - x0, rh - 0.8);
+            if (k > 0.78 && x1 - x0 >= 2) {
+              g.fillStyle = 'rgba(215,228,252,0.16)';
+              g.fillRect(x0, ry + 1, Math.min(2.5, x1 - x0), 1);
+            }
+          }
+        }
+        return;
+      }
+      if (themeName === 'canal_quay') {
+        const base = rgb(colorOpt ?? 0x76748f);
+        const r = hash2(tx, tz);
+        g.fillStyle = css(mul(base, 0.94 + r * 0.1));
+        g.fillRect(px, pz, PX, PX);
+        // Dressed ashlar stone quay blocks (coursed 16x16 & 16x8 limestone slabs)
+        const H2 = PX / 2;
+        for (let j = 0; j < 2; j++) {
+          const offX = j & 1 ? 8 : 0;
+          for (let i = -1; i <= 2; i++) {
+            const bx0 = Math.max(px, px + i * H2 + offX);
+            const bx1 = Math.min(px + PX, px + (i + 1) * H2 + offX);
+            if (bx1 <= bx0) continue;
+            const k = hash2((tx * 2 + i) * 11 + j, tz * 2 + j);
+            g.fillStyle = css(mul(base, 0.9 + k * 0.19));
+            g.fillRect(bx0, pz + j * H2, bx1 - bx0, H2);
+          }
+        }
+        g.fillStyle = INKC + '0.32)';
+        hl(px, pz, px + PX);
+        hl(px, pz + H2, px + PX);
+        vl(px, pz, pz + H2);
+        vl(px + H2, pz, pz + H2);
+        vl(px + 8, pz + H2, pz + PX);
+        vl(px + 24, pz + H2, pz + PX);
+        // Automatic dressed coping stones + cast-iron curb edging + mooring ring plates along water edges
+        const wN = floorOf(tx, tz - 1) === F.WATER;
+        const wS = floorOf(tx, tz + 1) === F.WATER;
+        const wW = floorOf(tx - 1, tz) === F.WATER;
+        const wE = floorOf(tx + 1, tz) === F.WATER;
+        const coping = css(mul(base, 1.24));
+        const copingHi = 'rgba(232,235,248,0.38)';
+        const iron = '#242138';
+        const rivet = 'rgba(182,190,214,0.58)';
+        const drawCopingH = (edgeY: number, dir: 1 | -1) => {
+          const cy = dir > 0 ? edgeY : edgeY - 7;
+          g.fillStyle = coping;
+          g.fillRect(px, cy, PX, 7);
+          g.fillStyle = copingHi;
+          g.fillRect(px, dir > 0 ? cy + 2.5 : cy + 3.5, PX, 1);
+          g.fillStyle = INKC + '0.48)';
+          hl(px, dir > 0 ? cy + 7 : cy, px + PX);
+          vl(px + 16, cy, cy + 7);
+          // Cast-iron curb edging lip right at the canal brink
+          const iy = dir > 0 ? edgeY : edgeY - 2.5;
+          g.fillStyle = iron;
+          g.fillRect(px, iy, PX, 2.5);
+          g.fillStyle = rivet;
+          for (let rx = 4; rx < PX; rx += 8) g.fillRect(px + rx, iy + 0.8, 1.2, 1);
+          // Iron mooring ring plate every 3rd tile along the quay
+          if ((tx + 999) % 3 === 0) {
+            const my = dir > 0 ? edgeY + 8 : edgeY - 13;
+            g.fillStyle = iron;
+            g.fillRect(px + 13, my, 6, 5);
+            g.strokeStyle = 'rgba(188,196,216,0.75)';
+            g.lineWidth = 1.1;
+            g.beginPath();
+            g.arc(px + 16, my + 2.5, 1.8, 0, Math.PI * 2);
+            g.stroke();
+          }
+        };
+        const drawCopingV = (edgeX: number, dir: 1 | -1) => {
+          const cx = dir > 0 ? edgeX : edgeX - 7;
+          g.fillStyle = coping;
+          g.fillRect(cx, pz, 7, PX);
+          g.fillStyle = copingHi;
+          g.fillRect(dir > 0 ? cx + 2.5 : cx + 3.5, pz, 1, PX);
+          g.fillStyle = INKC + '0.48)';
+          vl(dir > 0 ? cx + 7 : cx, pz, pz + PX);
+          hl(cx, pz + 16, cx + 7);
+          const ix = dir > 0 ? edgeX : edgeX - 2.5;
+          g.fillStyle = iron;
+          g.fillRect(ix, pz, 2.5, PX);
+          g.fillStyle = rivet;
+          for (let rz = 4; rz < PX; rz += 8) g.fillRect(ix + 0.8, pz + rz, 1, 1.2);
+          if ((tz + 999) % 3 === 0) {
+            const mx = dir > 0 ? edgeX + 8 : edgeX - 13;
+            g.fillStyle = iron;
+            g.fillRect(mx, pz + 13, 5, 6);
+            g.strokeStyle = 'rgba(188,196,216,0.75)';
+            g.lineWidth = 1.1;
+            g.beginPath();
+            g.arc(mx + 2.5, pz + 16, 1.8, 0, Math.PI * 2);
+            g.stroke();
+          }
+        };
+        if (wN) drawCopingH(pz, 1);
+        if (wS) drawCopingH(pz + PX, -1);
+        if (wW) drawCopingV(px, 1);
+        if (wE) drawCopingV(px + PX, -1);
+        return;
+      }
+      // 'market_flagstone': warm wet irregular flagstones + cast-iron drainage grates
+      const base = rgb(colorOpt ?? 0x6f617a);
+      g.fillStyle = css(mul(base, 0.56));
+      g.fillRect(px, pz, PX, PX);
+      const pat = (tx * 3 + tz * 5) & 3;
+      const slabs: readonly [number, number, number, number][] =
+        pat === 0
+          ? [
+              [0, 0, 18, 16],
+              [18, 0, 14, 10],
+              [18, 10, 14, 22],
+              [0, 16, 10, 16],
+              [10, 16, 8, 16],
+            ]
+          : pat === 1
+            ? [
+                [0, 0, 12, 18],
+                [12, 0, 20, 12],
+                [12, 12, 20, 20],
+                [0, 18, 12, 14],
+              ]
+            : pat === 2
+              ? [
+                  [0, 0, 16, 10],
+                  [16, 0, 16, 16],
+                  [0, 10, 16, 22],
+                  [16, 16, 16, 16],
+                ]
+              : [
+                  [0, 0, 20, 14],
+                  [20, 0, 12, 20],
+                  [0, 14, 12, 18],
+                  [12, 14, 8, 18],
+                  [20, 20, 12, 12],
+                ];
+      for (let i = 0; i < slabs.length; i++) {
+        const [sx, sy, sw, sh] = slabs[i];
+        const k = hash2(tx * 13 + i * 7, tz * 17 + i * 3);
+        const warmTint =
+          k > 0.65
+            ? mix3(base, [0.56, 0.45, 0.42], 0.24)
+            : k < 0.25
+              ? mix3(base, [0.38, 0.36, 0.48], 0.22)
+              : base;
+        g.fillStyle = css(mul(warmTint, 0.87 + k * 0.26));
+        g.fillRect(px + sx + 1, pz + sy + 1, sw - 1, sh - 1);
+        // Subtle warm lantern-reflection wet highlight along slab edge
+        if (k > 0.48) {
+          g.fillStyle = 'rgba(255,216,164,0.16)';
+          g.fillRect(px + sx + 1.5, pz + sy + 1.5, Math.max(2, sw - 4), 1.2);
+        }
+      }
+      // Periodic cast-iron drainage grate set flush into the market paving
+      if (
+        ((tx + 999) % 4 === 2 && (tz + 999) % 3 === 1) ||
+        ((tx + 999) % 6 === 0 && (tz + 999) % 6 === 3)
+      ) {
+        const gx = px + 10;
+        const gz = pz + 11;
+        g.fillStyle = 'rgba(18,14,32,0.34)';
+        g.fillRect(gx - 2, gz - 2, 16, 14);
+        g.fillStyle = '#1e1b2f';
+        g.fillRect(gx, gz, 12, 10);
+        g.fillStyle = '#5c5a74';
+        for (let sx = 1; sx < 11; sx += 2.5) g.fillRect(gx + sx, gz + 1, 1.2, 8);
+        g.strokeStyle = 'rgba(148,146,174,0.45)';
+        g.lineWidth = 0.8;
+        g.strokeRect(gx + 0.4, gz + 0.4, 11.2, 9.2);
+      }
+    };
+
+    const strokeTramTrack = (traceOffsetPath: (offPx: number) => void) => {
+      g.save();
+      g.lineCap = 'butt';
+      // Subtle iron cross-tie plates between the twin steel rails
+      g.strokeStyle = 'rgba(24,22,40,0.28)';
+      g.lineWidth = 22;
+      g.setLineDash([2.5, PX * 3 - 2.5]);
+      traceOffsetPath(0);
+      g.stroke();
+      g.setLineDash([]);
+      // Flush twin steel rails (1.44 m standard gauge = ±11.5 px)
+      for (const side of [-11.5, 11.5] as const) {
+        const outer = side < 0 ? -0.7 : 0.7;
+        // Embedded flangeway shadow groove
+        g.strokeStyle = 'rgba(18,16,32,0.88)';
+        g.lineWidth = 3.2;
+        traceOffsetPath(side);
+        g.stroke();
+        // Brushed steel rail head
+        g.strokeStyle = 'rgba(204,216,236,0.92)';
+        g.lineWidth = 1.6;
+        traceOffsetPath(side + outer);
+        g.stroke();
+        // Bright wet specular glint on rail crown
+        g.strokeStyle = 'rgba(246,250,255,0.68)';
+        g.lineWidth = 0.7;
+        traceOffsetPath(side + outer * 1.3);
+        g.stroke();
+      }
+      g.restore();
+    };
+
+    const drawDualCrosswalk = (cw: DualCrosswalk) => {
+      const wTiles = cw.width ?? 4.0;
+      const dTiles = cw.depth ?? 1.5;
+      const reach = Math.hypot(wTiles, dTiles) * 0.5 + 1;
+      if (
+        cw.x + reach < cx0 - 1 ||
+        cw.x - reach > cx1 + 1 ||
+        cw.z + reach < cz0 - 1 ||
+        cw.z - reach > cz1 + 1
+      )
+        return;
+      const wPx = wTiles * PX;
+      const dPx = dTiles * PX;
+      const stride = 14;
+      const barW = 8;
+      const count = Math.max(2, Math.floor((wPx - 8) / stride));
+      const span = (count - 1) * stride + barW;
+      const xStart = -span * 0.5;
+      g.save();
+      g.translate(cw.x * PX, cw.z * PX);
+      g.rotate(cw.angle);
+      g.fillStyle = 'rgba(24,18,44,0.34)';
+      for (let i = 0; i < count; i++) {
+        g.fillRect(xStart + i * stride - 1, -dPx * 0.5 - 1, barW + 2, dPx + 2);
+      }
+      g.fillStyle = 'rgba(244,240,228,0.88)';
+      for (let i = 0; i < count; i++) {
+        g.fillRect(xStart + i * stride, -dPx * 0.5, barW, dPx);
+      }
+      g.restore();
+    };
+
     // Smooth Dual-Grid macro-road layers (5 C1-continuous tile shapes, 0 width adapters).
     // Contour at pad = 0 sits flush on the macro-cell edge (sidewalk); pad = -sidewalkMargin insets to smooth asphalt!
     const lvDuals = dualByLv[lv];
+    const appendDualSubpath = (x: number, z: number, sz: number, mask: number, pad: number) => {
+      if (mask === 0) return;
+      const ra = Math.max(1, Math.min(sz - 1, sz * 0.5 + pad));
+      const rb = Math.max(1, Math.min(sz - 1, sz * 0.5 - pad));
+      if (mask === 15) {
+        g.rect(x, z, sz, sz);
+        return;
+      }
+      if (mask === 1) {
+        g.moveTo(x, z);
+        g.arc(x, z, ra, 0, Math.PI * 0.5);
+        g.closePath();
+        return;
+      }
+      if (mask === 2) {
+        g.moveTo(x + sz, z);
+        g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
+        g.closePath();
+        return;
+      }
+      if (mask === 4) {
+        g.moveTo(x + sz, z + sz);
+        g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
+        g.closePath();
+        return;
+      }
+      if (mask === 8) {
+        g.moveTo(x, z + sz);
+        g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
+        g.closePath();
+        return;
+      }
+      if (mask === 3) {
+        g.rect(x, z, sz, ra);
+        return;
+      }
+      if (mask === 6) {
+        g.rect(x + sz - ra, z, ra, sz);
+        return;
+      }
+      if (mask === 12) {
+        g.rect(x, z + sz - ra, sz, ra);
+        return;
+      }
+      if (mask === 9) {
+        g.rect(x, z, ra, sz);
+        return;
+      }
+      if (mask === 5) {
+        g.moveTo(x, z);
+        g.arc(x, z, ra, 0, Math.PI * 0.5);
+        g.closePath();
+        g.moveTo(x + sz, z + sz);
+        g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
+        g.closePath();
+        return;
+      }
+      if (mask === 10) {
+        g.moveTo(x + sz, z);
+        g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
+        g.closePath();
+        g.moveTo(x, z + sz);
+        g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
+        g.closePath();
+        return;
+      }
+      if (mask === 14) {
+        g.moveTo(x + rb, z);
+        g.lineTo(x + sz, z);
+        g.lineTo(x + sz, z + sz);
+        g.lineTo(x, z + sz);
+        g.lineTo(x, z + rb);
+        g.arc(x, z, rb, Math.PI * 0.5, 0, true);
+        g.closePath();
+      } else if (mask === 13) {
+        g.moveTo(x, z);
+        g.lineTo(x + sz - rb, z);
+        g.arc(x + sz, z, rb, Math.PI, Math.PI * 0.5, true);
+        g.lineTo(x + sz, z + sz);
+        g.lineTo(x, z + sz);
+        g.closePath();
+      } else if (mask === 11) {
+        g.moveTo(x, z);
+        g.lineTo(x + sz, z);
+        g.lineTo(x + sz, z + sz - rb);
+        g.arc(x + sz, z + sz, rb, Math.PI * 1.5, Math.PI, true);
+        g.lineTo(x, z + sz);
+        g.closePath();
+      } else if (mask === 7) {
+        g.moveTo(x, z);
+        g.lineTo(x + sz, z);
+        g.lineTo(x + sz, z + sz);
+        g.lineTo(x + rb, z + sz);
+        g.arc(x, z + sz, rb, 0, Math.PI * 1.5, true);
+        g.closePath();
+      }
+    };
+    const dualClipData: {
+      dr: DualRoadLayer;
+      tiles: [number, number, number][];
+      sz: number;
+      swPad: number;
+      dc0: number;
+      dc1: number;
+      dr0: number;
+      dr1: number;
+    }[] = [];
     if (lvDuals.length) {
       const fillDual = (
         x: number,
@@ -963,119 +1393,9 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         col: string,
       ) => {
         if (mask === 0) return;
-        const ra = Math.max(1, Math.min(sz - 1, sz * 0.5 + pad));
-        const rb = Math.max(1, Math.min(sz - 1, sz * 0.5 - pad));
         g.fillStyle = col;
-        if (mask === 15) {
-          g.fillRect(x, z, sz, sz);
-          return;
-        }
-        // 1-corner outer quarter-circles
-        if (mask === 1) {
-          g.beginPath();
-          g.moveTo(x, z);
-          g.arc(x, z, ra, 0, Math.PI * 0.5);
-          g.closePath();
-          g.fill();
-          return;
-        }
-        if (mask === 2) {
-          g.beginPath();
-          g.moveTo(x + sz, z);
-          g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
-          g.closePath();
-          g.fill();
-          return;
-        }
-        if (mask === 4) {
-          g.beginPath();
-          g.moveTo(x + sz, z + sz);
-          g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
-          g.closePath();
-          g.fill();
-          return;
-        }
-        if (mask === 8) {
-          g.beginPath();
-          g.moveTo(x, z + sz);
-          g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
-          g.closePath();
-          g.fill();
-          return;
-        }
-        // 2-adjacent straight edges
-        if (mask === 3) {
-          g.fillRect(x, z, sz, ra);
-          return;
-        }
-        if (mask === 6) {
-          g.fillRect(x + sz - ra, z, ra, sz);
-          return;
-        }
-        if (mask === 12) {
-          g.fillRect(x, z + sz - ra, sz, ra);
-          return;
-        }
-        if (mask === 9) {
-          g.fillRect(x, z, ra, sz);
-          return;
-        }
-        // 2-opposite saddle (two opposite quarter-circles)
-        if (mask === 5) {
-          g.beginPath();
-          g.moveTo(x, z);
-          g.arc(x, z, ra, 0, Math.PI * 0.5);
-          g.closePath();
-          g.fill();
-          g.beginPath();
-          g.moveTo(x + sz, z + sz);
-          g.arc(x + sz, z + sz, ra, Math.PI, Math.PI * 1.5);
-          g.closePath();
-          g.fill();
-          return;
-        }
-        if (mask === 10) {
-          g.beginPath();
-          g.moveTo(x + sz, z);
-          g.arc(x + sz, z, ra, Math.PI * 0.5, Math.PI);
-          g.closePath();
-          g.fill();
-          g.beginPath();
-          g.moveTo(x, z + sz);
-          g.arc(x, z + sz, ra, Math.PI * 1.5, Math.PI * 2);
-          g.closePath();
-          g.fill();
-          return;
-        }
-        // 3-corner concave inner fillet (full square minus 1 quarter-circle at the empty corner)
         g.beginPath();
-        if (mask === 14) {
-          g.moveTo(x + rb, z);
-          g.lineTo(x + sz, z);
-          g.lineTo(x + sz, z + sz);
-          g.lineTo(x, z + sz);
-          g.lineTo(x, z + rb);
-          g.arc(x, z, rb, Math.PI * 0.5, 0, true);
-        } else if (mask === 13) {
-          g.moveTo(x, z);
-          g.lineTo(x + sz - rb, z);
-          g.arc(x + sz, z, rb, Math.PI, Math.PI * 0.5, true);
-          g.lineTo(x + sz, z + sz);
-          g.lineTo(x, z + sz);
-        } else if (mask === 11) {
-          g.moveTo(x, z);
-          g.lineTo(x + sz, z);
-          g.lineTo(x + sz, z + sz - rb);
-          g.arc(x + sz, z + sz, rb, Math.PI * 1.5, Math.PI, true);
-          g.lineTo(x, z + sz);
-        } else if (mask === 7) {
-          g.moveTo(x, z);
-          g.lineTo(x + sz, z);
-          g.lineTo(x + sz, z + sz);
-          g.lineTo(x + rb, z + sz);
-          g.arc(x, z + sz, rb, 0, Math.PI * 1.5, true);
-        }
-        g.closePath();
+        appendDualSubpath(x, z, sz, mask, pad);
         g.fill();
       };
 
@@ -1164,77 +1484,402 @@ export function buildGround(ctx: Ctx, batchFor: (x: number, z: number) => Batch)
         for (const [x, z, mask] of tiles) strokeDual(x, z, sz, mask, 0, INKC + '0.32)', 2.2);
         // 2) Raised curb lip slightly outside asphalt edge
         for (const [x, z, mask] of tiles) fillDual(x, z, sz, mask, swPad + 5, curbCol);
-        // 3) Smooth curved asphalt roadbed + dark curb ink outline
+        // 3) Smooth curved asphalt roadbed + optional surfaceTheme + dark curb ink outline
         for (const [x, z, mask] of tiles) fillDual(x, z, sz, mask, swPad, asCol);
-        for (const [x, z, mask] of tiles) strokeDual(x, z, sz, mask, swPad, INKC + '0.76)', 3.2);
-        // 4) Crisp white shoulder line inset from curb
-        for (const [x, z, mask] of tiles)
-          strokeDual(x, z, sz, mask, swPad - 6, 'rgba(244,240,228,0.62)', 2);
-        // 5) Subtle dashed centerline along 1-cell corridors & double-yellow along 2-cell avenues
-        g.setLineDash([PX * 0.75, PX * 0.75]);
-        g.strokeStyle = 'rgba(244,240,228,0.68)';
-        g.lineWidth = 2;
-        for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 1, dr1 + 1); r++) {
-          for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 1, dc1 + 1); c++) {
-            if (!cellAt(r, c)) continue;
-            const cx = (dr.ox + (c + 0.5) * S) * PX;
-            const cz = (dr.oz + (r + 0.5) * S) * PX;
-            const n = cellAt(r - 1, c),
-              s = cellAt(r + 1, c),
-              wN = cellAt(r, c - 1),
-              eN = cellAt(r, c + 1);
-            if (eN && !n && !s && !cellAt(r - 1, c + 1) && !cellAt(r + 1, c + 1)) {
-              g.beginPath();
-              g.moveTo(cx, cz);
-              g.lineTo(cx + sz, cz);
-              g.stroke();
-            }
-            if (s && !wN && !eN && !cellAt(r + 1, c - 1) && !cellAt(r + 1, c + 1)) {
-              g.beginPath();
-              g.moveTo(cx, cz);
-              g.lineTo(cx, cz + sz);
-              g.stroke();
+        if (dr.surfaceTheme && tiles.length) {
+          g.save();
+          g.beginPath();
+          for (const [x, z, mask] of tiles) appendDualSubpath(x, z, sz, mask, swPad);
+          g.clip();
+          const tx0 = Math.max(0, cx0 - 1, dr.ox);
+          const tx1 = Math.min(W - 1, cx1, dr.ox + dr.cols * S - 1);
+          const tz0 = Math.max(0, cz0 - 1, dr.oz);
+          const tz1 = Math.min(H - 1, cz1, dr.oz + dr.rows * S - 1);
+          for (let tz = tz0; tz <= tz1; tz++) {
+            for (let tx = tx0; tx <= tx1; tx++) {
+              paintSurfaceThemeTile(tx, tz, dr.surfaceTheme);
             }
           }
+          // Embedded flush twin steel tram rails along curved + straight Dual-Grid tracks
+          if (dr.surfaceTheme === 'tram_avenue') {
+            const halfSz = sz * 0.5;
+            for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 1, dr1 + 1); r++) {
+              for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 1, dc1 + 1); c++) {
+                if (!cellAt(r, c)) continue;
+                const cx = (dr.ox + (c + 0.5) * S) * PX;
+                const cz = (dr.oz + (r + 0.5) * S) * PX;
+                const n = cellAt(r - 1, c);
+                const s = cellAt(r + 1, c);
+                const wN = cellAt(r, c - 1);
+                const eN = cellAt(r, c + 1);
+                const deg = n + s + wN + eN;
+                // Skip interior cells of 2x2 avenues (handled as twin double-tracks below)
+                const in2x2 =
+                  (cellAt(r - 1, c) && cellAt(r, c - 1) && cellAt(r - 1, c - 1)) ||
+                  (cellAt(r - 1, c) && cellAt(r, c + 1) && cellAt(r - 1, c + 1)) ||
+                  (cellAt(r + 1, c) && cellAt(r, c - 1) && cellAt(r + 1, c - 1)) ||
+                  (cellAt(r + 1, c) && cellAt(r, c + 1) && cellAt(r + 1, c + 1));
+                if (in2x2) continue;
+                if (deg === 2 && n && s) {
+                  strokeTramTrack((off) => {
+                    g.beginPath();
+                    g.moveTo(cx + off, cz - halfSz);
+                    g.lineTo(cx + off, cz + halfSz);
+                  });
+                } else if (deg === 2 && eN && wN) {
+                  strokeTramTrack((off) => {
+                    g.beginPath();
+                    g.moveTo(cx - halfSz, cz + off);
+                    g.lineTo(cx + halfSz, cz + off);
+                  });
+                } else if (deg === 2 && n && eN) {
+                  strokeTramTrack((off) => {
+                    g.beginPath();
+                    g.arc(cx + halfSz, cz - halfSz, halfSz + off, Math.PI * 0.5, Math.PI);
+                  });
+                } else if (deg === 2 && eN && s) {
+                  strokeTramTrack((off) => {
+                    g.beginPath();
+                    g.arc(cx + halfSz, cz + halfSz, halfSz + off, Math.PI, Math.PI * 1.5);
+                  });
+                } else if (deg === 2 && s && wN) {
+                  strokeTramTrack((off) => {
+                    g.beginPath();
+                    g.arc(cx - halfSz, cz + halfSz, halfSz + off, Math.PI * 1.5, Math.PI * 2);
+                  });
+                } else if (deg === 2 && wN && n) {
+                  strokeTramTrack((off) => {
+                    g.beginPath();
+                    g.arc(cx - halfSz, cz - halfSz, halfSz + off, 0, Math.PI * 0.5);
+                  });
+                } else if (deg >= 3) {
+                  if (n && s) {
+                    strokeTramTrack((off) => {
+                      g.beginPath();
+                      g.moveTo(cx + off, cz - halfSz);
+                      g.lineTo(cx + off, cz + halfSz);
+                    });
+                  }
+                  if (eN && wN) {
+                    strokeTramTrack((off) => {
+                      g.beginPath();
+                      g.moveTo(cx - halfSz, cz + off);
+                      g.lineTo(cx + halfSz, cz + off);
+                    });
+                  }
+                  if (n && eN && (!s || !wN)) {
+                    strokeTramTrack((off) => {
+                      g.beginPath();
+                      g.arc(cx + halfSz, cz - halfSz, halfSz + off, Math.PI * 0.5, Math.PI);
+                    });
+                  }
+                  if (s && wN && (!n || !eN)) {
+                    strokeTramTrack((off) => {
+                      g.beginPath();
+                      g.arc(cx - halfSz, cz + halfSz, halfSz + off, Math.PI * 1.5, Math.PI * 2);
+                    });
+                  }
+                }
+              }
+            }
+            // Double-track tram lines on 2-cell avenues
+            const aveOff = 1.5 * PX;
+            for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 2, dr1); r++) {
+              for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 2, dc1); c++) {
+                if (cellAt(r, c) && cellAt(r, c + 1) && cellAt(r + 1, c) && cellAt(r + 1, c + 1)) {
+                  const hAve =
+                    !cellAt(r - 1, c) &&
+                    !cellAt(r - 1, c + 1) &&
+                    !cellAt(r + 2, c) &&
+                    !cellAt(r + 2, c + 1);
+                  const vAve =
+                    !cellAt(r, c - 1) &&
+                    !cellAt(r + 1, c - 1) &&
+                    !cellAt(r, c + 2) &&
+                    !cellAt(r + 1, c + 2);
+                  const x0 = (dr.ox + (c + 0.5) * S) * PX;
+                  const z0 = (dr.oz + (r + 0.5) * S) * PX;
+                  if (hAve && !vAve) {
+                    for (const track of [-aveOff, aveOff]) {
+                      strokeTramTrack((off) => {
+                        g.beginPath();
+                        g.moveTo(x0, z0 + sz * 0.5 + track + off);
+                        g.lineTo(x0 + sz, z0 + sz * 0.5 + track + off);
+                      });
+                    }
+                  } else if (vAve && !hAve) {
+                    for (const track of [-aveOff, aveOff]) {
+                      strokeTramTrack((off) => {
+                        g.beginPath();
+                        g.moveTo(x0 + sz * 0.5 + track + off, z0);
+                        g.lineTo(x0 + sz * 0.5 + track + off, z0 + sz);
+                      });
+                    }
+                  }
+                }
+              }
+            }
+          }
+          g.restore();
         }
-        g.setLineDash([]);
-        g.strokeStyle = 'rgba(244,201,93,0.85)';
-        g.lineWidth = 2.2;
-        for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 2, dr1); r++) {
-          for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 2, dc1); c++) {
-            if (cellAt(r, c) && cellAt(r, c + 1) && cellAt(r + 1, c) && cellAt(r + 1, c + 1)) {
-              const hAve =
-                !cellAt(r - 1, c) &&
-                !cellAt(r - 1, c + 1) &&
-                !cellAt(r + 2, c) &&
-                !cellAt(r + 2, c + 1);
-              const vAve =
-                !cellAt(r, c - 1) &&
-                !cellAt(r + 1, c - 1) &&
-                !cellAt(r, c + 2) &&
-                !cellAt(r + 1, c + 2);
-              const x0 = (dr.ox + (c + 0.5) * S) * PX;
-              const z0 = (dr.oz + (r + 0.5) * S) * PX;
-              if (hAve && !vAve) {
+        for (const [x, z, mask] of tiles) strokeDual(x, z, sz, mask, swPad, INKC + '0.76)', 3.2);
+        // 4) Crisp white shoulder line inset from curb (softened on cobble/quay/flagstone themes)
+        if (dr.surfaceTheme !== 'canal_quay' && dr.surfaceTheme !== 'market_flagstone') {
+          const shCol =
+            dr.surfaceTheme === 'wet_cobble' ? 'rgba(232,228,220,0.34)' : 'rgba(244,240,228,0.62)';
+          for (const [x, z, mask] of tiles) strokeDual(x, z, sz, mask, swPad - 6, shCol, 2);
+        }
+        // 5) Subtle dashed centerline along 1-cell corridors & double-yellow along 2-cell avenues
+        // (Skip dashed centerline on tram_avenue / wet_cobble / canal_quay / market_flagstone where paving/rails lead the eye.)
+        if (!dr.surfaceTheme) {
+          g.setLineDash([PX * 0.75, PX * 0.75]);
+          g.strokeStyle = 'rgba(244,240,228,0.68)';
+          g.lineWidth = 2;
+          for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 1, dr1 + 1); r++) {
+            for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 1, dc1 + 1); c++) {
+              if (!cellAt(r, c)) continue;
+              const cx = (dr.ox + (c + 0.5) * S) * PX;
+              const cz = (dr.oz + (r + 0.5) * S) * PX;
+              const n = cellAt(r - 1, c),
+                s = cellAt(r + 1, c),
+                wN = cellAt(r, c - 1),
+                eN = cellAt(r, c + 1);
+              if (eN && !n && !s && !cellAt(r - 1, c + 1) && !cellAt(r + 1, c + 1)) {
                 g.beginPath();
-                g.moveTo(x0, z0 + sz * 0.5 - 3);
-                g.lineTo(x0 + sz, z0 + sz * 0.5 - 3);
-                g.moveTo(x0, z0 + sz * 0.5 + 3);
-                g.lineTo(x0 + sz, z0 + sz * 0.5 + 3);
+                g.moveTo(cx, cz);
+                g.lineTo(cx + sz, cz);
                 g.stroke();
-              } else if (vAve && !hAve) {
+              }
+              if (s && !wN && !eN && !cellAt(r + 1, c - 1) && !cellAt(r + 1, c + 1)) {
                 g.beginPath();
-                g.moveTo(x0 + sz * 0.5 - 3, z0);
-                g.lineTo(x0 + sz * 0.5 - 3, z0 + sz);
-                g.moveTo(x0 + sz * 0.5 + 3, z0);
-                g.lineTo(x0 + sz * 0.5 + 3, z0 + sz);
+                g.moveTo(cx, cz);
+                g.lineTo(cx, cz + sz);
                 g.stroke();
+              }
+            }
+          }
+          g.setLineDash([]);
+          g.strokeStyle = 'rgba(244,201,93,0.85)';
+          g.lineWidth = 2.2;
+          for (let r = Math.max(0, dr0); r <= Math.min(dr.rows - 2, dr1); r++) {
+            for (let c = Math.max(0, dc0); c <= Math.min(dr.cols - 2, dc1); c++) {
+              if (cellAt(r, c) && cellAt(r, c + 1) && cellAt(r + 1, c) && cellAt(r + 1, c + 1)) {
+                const hAve =
+                  !cellAt(r - 1, c) &&
+                  !cellAt(r - 1, c + 1) &&
+                  !cellAt(r + 2, c) &&
+                  !cellAt(r + 2, c + 1);
+                const vAve =
+                  !cellAt(r, c - 1) &&
+                  !cellAt(r + 1, c - 1) &&
+                  !cellAt(r, c + 2) &&
+                  !cellAt(r + 1, c + 2);
+                const x0 = (dr.ox + (c + 0.5) * S) * PX;
+                const z0 = (dr.oz + (r + 0.5) * S) * PX;
+                if (hAve && !vAve) {
+                  g.beginPath();
+                  g.moveTo(x0, z0 + sz * 0.5 - 3);
+                  g.lineTo(x0 + sz, z0 + sz * 0.5 - 3);
+                  g.moveTo(x0, z0 + sz * 0.5 + 3);
+                  g.lineTo(x0 + sz, z0 + sz * 0.5 + 3);
+                  g.stroke();
+                } else if (vAve && !hAve) {
+                  g.beginPath();
+                  g.moveTo(x0 + sz * 0.5 - 3, z0);
+                  g.lineTo(x0 + sz * 0.5 - 3, z0 + sz);
+                  g.moveTo(x0 + sz * 0.5 + 3, z0);
+                  g.lineTo(x0 + sz * 0.5 + 3, z0 + sz);
+                  g.stroke();
+                }
               }
             }
           }
         }
         g.restore();
+        if (dr.autoCrosswalks || (dr.crosswalks && dr.crosswalks.length)) {
+          dualClipData.push({ dr, tiles, sz, swPad, dc0, dc1, dr0, dr1 });
+        }
         yield;
+      }
+    }
+    // Declarative ground surface themes (`ChapterDef.surfaceZones`: wet_cobble, tram_avenue, canal_quay, market_flagstone).
+    const lvSurfaceZones = surfaceZonesByLv[lv];
+    if (lvSurfaceZones.length) {
+      for (const zone of lvSurfaceZones) {
+        if (zone.x1 < cx0 - 1 || zone.x0 > cx1 + 1 || zone.z1 < cz0 - 1 || zone.z0 > cz1 + 1)
+          continue;
+        const zx0 = Math.max(0, zone.x0, cx0 - 1);
+        const zx1 = Math.min(W - 1, zone.x1, cx1);
+        const zz0 = Math.max(0, zone.z0, cz0 - 1);
+        const zz1 = Math.min(H - 1, zone.z1, cz1);
+        if (zx0 > zx1 || zz0 > zz1) continue;
+        const axis: 'x' | 'z' = zone.axis ?? (zone.z1 - zone.z0 >= zone.x1 - zone.x0 ? 'z' : 'x');
+        const canPaintZoneTile = (tx: number, tz: number) => {
+          const f = floorOf(tx, tz);
+          if (f === F.WATER || f === F.GRASS || isIndoor(f)) return false;
+          if (f === F.NONE && bevelAt(tx, tz, lv) === 0) return false;
+          return true;
+        };
+        g.save();
+        // Clip to walkable outdoor non-grass floor tiles inside the chunk overlap
+        let hasExcluded = false;
+        for (let tz = zz0; tz <= zz1 && !hasExcluded; tz++) {
+          for (let tx = zx0; tx <= zx1; tx++) {
+            if (!canPaintZoneTile(tx, tz)) {
+              hasExcluded = true;
+              break;
+            }
+          }
+        }
+        if (hasExcluded) {
+          g.beginPath();
+          for (let tz = zz0; tz <= zz1; tz++) {
+            let tx = zx0;
+            while (tx <= zx1) {
+              while (tx <= zx1 && !canPaintZoneTile(tx, tz)) tx++;
+              if (tx > zx1) break;
+              const start = tx;
+              while (tx <= zx1 && canPaintZoneTile(tx, tz)) tx++;
+              g.rect(start * PX, tz * PX, (tx - start) * PX, PX);
+            }
+          }
+          g.clip();
+        }
+        // Optional circular footprint inscribed in the rect (e.g. Marshmallow Circle cobblestone roundabout)
+        const rcx = (zone.x0 + zone.x1 + 1) * 0.5 * PX;
+        const rcz = (zone.z0 + zone.z1 + 1) * 0.5 * PX;
+        const rrx = (zone.x1 - zone.x0 + 1) * 0.5 * PX;
+        const rrz = (zone.z1 - zone.z0 + 1) * 0.5 * PX;
+        if (zone.round) {
+          g.beginPath();
+          g.ellipse(rcx, rcz, rrx, rrz, 0, 0, Math.PI * 2);
+          g.clip();
+        }
+        for (let tz = zz0; tz <= zz1; tz++) {
+          for (let tx = zx0; tx <= zx1; tx++) {
+            if (!canPaintZoneTile(tx, tz)) continue;
+            paintSurfaceThemeTile(tx, tz, zone.theme, zone.color, axis);
+          }
+        }
+        // Continuous embedded twin steel tram rails along 'tram_avenue' zones
+        if (zone.theme === 'tram_avenue') {
+          const spanW = axis === 'z' ? zone.x1 - zone.x0 + 1 : zone.z1 - zone.z0 + 1;
+          const trackOffsets = spanW >= 7 ? [-1.6 * PX, 1.6 * PX] : [0];
+          const midX = (zone.x0 + zone.x1 + 1) * 0.5 * PX;
+          const midZ = (zone.z0 + zone.z1 + 1) * 0.5 * PX;
+          const xMin = zone.x0 * PX;
+          const xMax = (zone.x1 + 1) * PX;
+          const zMin = zone.z0 * PX;
+          const zMax = (zone.z1 + 1) * PX;
+          for (const tOff of trackOffsets) {
+            if (axis === 'z') {
+              strokeTramTrack((off) => {
+                g.beginPath();
+                g.moveTo(midX + tOff + off, zMin);
+                g.lineTo(midX + tOff + off, zMax);
+              });
+            } else {
+              strokeTramTrack((off) => {
+                g.beginPath();
+                g.moveTo(xMin, midZ + tOff + off);
+                g.lineTo(xMax, midZ + tOff + off);
+              });
+            }
+          }
+        }
+        // Dressed granite perimeter header ring on circular cobblestone plazas / roundabouts
+        if (zone.round && rrx > 12 && rrz > 12) {
+          g.strokeStyle = css(mul(rgb(zone.color ?? 0x62607d), 1.32));
+          g.lineWidth = 6;
+          g.beginPath();
+          g.ellipse(rcx, rcz, rrx - 3, rrz - 3, 0, 0, Math.PI * 2);
+          g.stroke();
+          g.strokeStyle = INKC + '0.58)';
+          g.lineWidth = 2;
+          g.beginPath();
+          g.ellipse(rcx, rcz, rrx - 6, rrz - 6, 0, 0, Math.PI * 2);
+          g.stroke();
+          g.beginPath();
+          g.ellipse(rcx, rcz, rrx - 0.5, rrz - 0.5, 0, 0, Math.PI * 2);
+          g.stroke();
+        }
+        g.restore();
+        yield;
+      }
+    }
+    // Dual-Grid crosswalk zebras (explicit angled/curved `dr.crosswalks` + `dr.autoCrosswalks` at junction throats),
+    // painted AFTER surfaceZones so crisp zebra bars always sit cleanly atop wet cobble or tram avenues.
+    if (dualClipData.length) {
+      for (const { dr, tiles, sz, swPad, dc0, dc1, dr0, dr1 } of dualClipData) {
+        if (!tiles.length) continue;
+        const S = dr.cellSize;
+        const cellAt = (r: number, c: number) =>
+          r >= 0 && r < dr.rows && c >= 0 && c < dr.cols && dr.cells[r * dr.cols + c] === 1 ? 1 : 0;
+        g.save();
+        clipRoadSurface();
+        g.beginPath();
+        for (const [x, z, mask] of tiles) appendDualSubpath(x, z, sz, mask, swPad);
+        g.clip();
+        if (dr.autoCrosswalks) {
+          const cwWidth = Math.max(2.5, S - dr.sidewalkMargin * 2 + 0.6);
+          for (let r = Math.max(0, dr0 - 1); r <= Math.min(dr.rows - 1, dr1 + 1); r++) {
+            for (let c = Math.max(0, dc0 - 1); c <= Math.min(dr.cols - 1, dc1 + 1); c++) {
+              if (!cellAt(r, c)) continue;
+              const n = cellAt(r - 1, c);
+              const s = cellAt(r + 1, c);
+              const wN = cellAt(r, c - 1);
+              const eN = cellAt(r, c + 1);
+              const cx = dr.ox + (c + 0.5) * S;
+              const cz = dr.oz + (r + 0.5) * S;
+              // N-S 1-cell stem entering a junction/avenue to the North or South
+              if (!wN && !eN) {
+                if (n && (cellAt(r - 1, c - 1) || cellAt(r - 1, c + 1))) {
+                  drawDualCrosswalk({
+                    x: cx,
+                    z: cz - S * 0.28,
+                    angle: 0,
+                    width: cwWidth,
+                    depth: 1.35,
+                  });
+                }
+                if (s && (cellAt(r + 1, c - 1) || cellAt(r + 1, c + 1))) {
+                  drawDualCrosswalk({
+                    x: cx,
+                    z: cz + S * 0.28,
+                    angle: 0,
+                    width: cwWidth,
+                    depth: 1.35,
+                  });
+                }
+              }
+              // E-W 1-cell stem entering a junction/avenue to the West or East
+              if (!n && !s) {
+                if (wN && (cellAt(r - 1, c - 1) || cellAt(r + 1, c - 1))) {
+                  drawDualCrosswalk({
+                    x: cx - S * 0.28,
+                    z: cz,
+                    angle: Math.PI * 0.5,
+                    width: cwWidth,
+                    depth: 1.35,
+                  });
+                }
+                if (eN && (cellAt(r - 1, c + 1) || cellAt(r + 1, c + 1))) {
+                  drawDualCrosswalk({
+                    x: cx + S * 0.28,
+                    z: cz,
+                    angle: Math.PI * 0.5,
+                    width: cwWidth,
+                    depth: 1.35,
+                  });
+                }
+              }
+            }
+          }
+        }
+        if (dr.crosswalks) {
+          for (const cw of dr.crosswalks) drawDualCrosswalk(cw);
+        }
+        g.restore();
       }
     }
     // Parking garage markings (st.parking): driven by actual parked-car rows so bays align 100% with cars,

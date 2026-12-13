@@ -15,6 +15,7 @@ import {
   isIndoor,
   hash2,
   normalizePoly,
+  pointInPoly,
   polySignedArea,
   type PolyBuilding,
 } from '../../shared/level';
@@ -492,6 +493,46 @@ function earclip2D(pts: readonly [number, number][]): number[] {
   return tris;
 }
 
+/** Squared minimum distance from point `(px, pz)` to any edge segment of polygon `pts`. */
+function distToPolyEdge2(px: number, pz: number, pts: readonly [number, number][]): number {
+  let minD2 = Infinity;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[(i + 1) % n];
+    const ex = bx - ax,
+      ez = bz - az;
+    const len2 = ex * ex + ez * ez;
+    const t = len2 < 1e-10 ? 0 : Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / len2));
+    const dx = px - (ax + ex * t),
+      dz = pz - (az + ez * t);
+    const d2 = dx * dx + dz * dz;
+    if (d2 < minD2) minD2 = d2;
+  }
+  return minD2;
+}
+
+/** Base roof height (metres) atop `pb`, used by `arch.ts` and `world.ts` to seat rooftop signs cleanly. */
+export function polyRoofTopY(pb: PolyBuilding): number {
+  const yb = (pb.lv ?? 0) * STOREY;
+  const h = pb.height;
+  if (pb.roofKind === 'stepped') {
+    const norm = normalizePoly(pb.points);
+    if (norm.length >= 3) {
+      const ptsM: [number, number][] = norm.map(([x, z]) => [x * T, z * T]);
+      if (insetPoly2D(ptsM, (pb.stepInset ?? 0.75) * T)) return yb + h + (pb.stepHeight ?? 2.2);
+    }
+  } else if (pb.roofKind === 'mansard') {
+    const norm = normalizePoly(pb.points);
+    if (norm.length >= 3) {
+      const ptsM: [number, number][] = norm.map(([x, z]) => [x * T, z * T]);
+      if (insetPoly2D(ptsM, 1.4) || insetPoly2D(ptsM, 1.0) || insetPoly2D(ptsM, 0.65)) {
+        return yb + h + 0.02 + Math.min(2.6, Math.max(1.8, h * 0.25));
+      }
+    }
+  }
+  return yb + h;
+}
+
 /** Shrink a simple 2D polygon (`polySignedArea > 0`) inward by `inset` metres; returns `null` if degenerate. */
 function insetPoly2D(pts: readonly [number, number][], inset: number): [number, number][] | null {
   const n = pts.length;
@@ -758,6 +799,147 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           }
   }
   const noShops = NO_SHOPS.has(def.id);
+  // Explicit FacadeOverride flags (`industrial`, `pilasters`) read directly without changing areas.ts.
+  const facadeFlags = new Uint8Array(N); // bit 1 = industrial, bit 2 = pilasters
+  if (def.facadeOverrides?.length) {
+    for (const o of def.facadeOverrides) {
+      const bits = (o.industrial ? 1 : 0) | (o.pilasters ? 2 : 0);
+      if (!bits) continue;
+      const lv0 = Math.max(0, Math.min(levels - 1, o.lv));
+      const lv1 =
+        o.storeys !== undefined
+          ? Math.min(levels - 1, lv0 + Math.max(1, o.storeys) - 1)
+          : levels - 1;
+      for (let k = lv0; k <= lv1; k++) {
+        const off = k * WH;
+        for (let z = Math.max(0, o.z0); z <= Math.min(H - 1, o.z1); z++)
+          for (let x = Math.max(0, o.x0); x <= Math.min(W - 1, o.x1); x++)
+            facadeFlags[off + z * W + x] |= bits;
+      }
+    }
+  }
+  // PolyBuilding occlusion table: suppresses WALL.BUILDING exterior faces, windows, ink, and boxy grid roofs
+  // that lie inside or flush-occluded by any PolyBuilding footprint (eliminating ghost wireframes & roof clipping).
+  interface PolyInfo {
+    pts: [number, number][];
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    y0: number;
+    y1: number;
+  }
+  const polyInfos: PolyInfo[] = [];
+  let polyInsideWall: Uint8Array | null = null;
+  let polyRoofTop: Float32Array | null = null;
+  if (def.polyBuildings && def.polyBuildings.length > 0) {
+    for (const pb of def.polyBuildings) {
+      const pts = normalizePoly(pb.points);
+      if (pts.length < 3) continue;
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity;
+      for (const [px, pz] of pts) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (pz < minZ) minZ = pz;
+        if (pz > maxZ) maxZ = pz;
+      }
+      const y0 = (pb.lv ?? 0) * STOREY;
+      polyInfos.push({ pts, minX, maxX, minZ, maxZ, y0, y1: y0 + pb.height });
+    }
+    if (polyInfos.length > 0) {
+      polyInsideWall = new Uint8Array(N);
+      polyRoofTop = new Float32Array(N);
+      for (const p of polyInfos) {
+        const tx0 = Math.max(0, Math.floor(p.minX));
+        const tx1 = Math.min(W - 1, Math.floor(p.maxX));
+        const tz0 = Math.max(0, Math.floor(p.minZ));
+        const tz1 = Math.min(H - 1, Math.floor(p.maxZ));
+        for (let z = tz0; z <= tz1; z++) {
+          for (let x = tx0; x <= tx1; x++) {
+            if (
+              !pointInPoly(x + 0.04, z + 0.04, p.pts) ||
+              !pointInPoly(x + 0.96, z + 0.04, p.pts) ||
+              !pointInPoly(x + 0.96, z + 0.96, p.pts) ||
+              !pointInPoly(x + 0.04, z + 0.96, p.pts)
+            )
+              continue;
+            const c = z * W + x;
+            for (let k = 0; k < levels; k++) {
+              const nd = k * WH + c;
+              if (!wall[nd] || def.wallKind[nd] !== WALL.BUILDING || doorNode[nd]) continue;
+              if (segBase[nd] >= p.y0 - 0.05 && segBase[nd] < p.y1 - 0.05) {
+                polyInsideWall[nd] = 1;
+                if (p.y1 > polyRoofTop[nd]) polyRoofTop[nd] = p.y1;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  /** Highest PolyBuilding roof covering cell center `(x+0.5, z+0.5)` at base height `baseY`, or 0. */
+  const polyCenterCoverY = (x: number, z: number, baseY: number): number => {
+    if (!polyInfos.length) return 0;
+    const cx = x + 0.5,
+      cz = z + 0.5;
+    let best = 0;
+    for (let i = 0; i < polyInfos.length; i++) {
+      const p = polyInfos[i];
+      if (cx < p.minX || cx > p.maxX || cz < p.minZ || cz > p.maxZ) continue;
+      if (baseY < p.y0 - 0.05 || baseY >= p.y1 - 0.05) continue;
+      if (pointInPoly(cx, cz, p.pts) && p.y1 > best) best = p.y1;
+    }
+    return best;
+  };
+  /**
+   * Checks whether exterior WALL.BUILDING face `(x, z, di)` over `[y0, y1]` lies inside or flush-occluded by
+   * a PolyBuilding. Returns `0` if clear, `Infinity` if fully suppressed, or the clipped bottom `y` above the poly roof.
+   */
+  const polyFaceCover = (
+    x: number,
+    z: number,
+    di: number,
+    y0: number,
+    y1: number,
+    baseY: number,
+  ): number => {
+    if (!polyInfos.length) return 0;
+    const [dx, dz] = DIRS[di];
+    const tx = -dz,
+      tz = dx;
+    const fx = x + 0.5 + dx * 0.5,
+      fz = z + 0.5 + dz * 0.5;
+    let maxCoverY = 0;
+    let cellInPoly = false;
+    for (let i = 0; i < polyInfos.length; i++) {
+      const p = polyInfos[i];
+      if (fx + 0.6 < p.minX || fx - 0.6 > p.maxX || fz + 0.6 < p.minZ || fz - 0.6 > p.maxZ)
+        continue;
+      if (p.y0 > y0 + 0.05 || p.y1 <= y0 + 0.05) continue;
+      let hits = 0;
+      for (const u of [-0.34, 0, 0.34]) {
+        const sx = fx + tx * u,
+          sz = fz + tz * u;
+        if (
+          pointInPoly(sx + dx * 0.02, sz + dz * 0.02, p.pts) ||
+          (pointInPoly(sx - dx * 0.04, sz - dz * 0.04, p.pts) &&
+            distToPolyEdge2(sx, sz, p.pts) <= 0.08 * 0.08)
+        ) {
+          hits++;
+        }
+      }
+      if (hits >= 2) {
+        if (p.y1 > maxCoverY) maxCoverY = p.y1;
+        if (baseY >= p.y0 - 0.05 && pointInPoly(x + 0.5, z + 0.5, p.pts)) cellInPoly = true;
+      }
+    }
+    if (maxCoverY <= y0 + 0.05) return 0;
+    if (maxCoverY >= y1 - 0.05 || cellInPoly) return Infinity;
+    return maxCoverY;
+  };
   /** The visible stretches of the wall column at (x,z) on its side facing DIRS[di], bottom to top. */
   const pieceCache = new Map<number, Piece[]>();
   const pieces = (x: number, z: number, di: number): Piece[] => {
@@ -807,9 +989,10 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       const bBlocks = wall[nB] && !bevelCuts(bkB, OPP[di]);
       if (bBlocks) {
         // Wall against wall: only the taller one's face above the lower one's top (maps with storeys).
-        if (!multi || segTop[nB] >= aTop - 0.05) continue;
+        const bTop = polyInsideWall && polyInsideWall[nB] ? polyRoofTop![nB] : segTop[nB];
+        if (!multi || bTop >= aTop - 0.05) continue;
         p = {
-          y0: Math.max(segTop[nB], yb),
+          y0: Math.max(bTop, yb),
           y1: aTop,
           nf: F.NONE,
           indoor: false,
@@ -839,6 +1022,8 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           };
         else continue;
       }
+      // Suppress outdoor WALL.BUILDING stretches strictly inside a PolyBuilding (indoor room faces stay intact).
+      if (!p.indoor && polyInsideWall && polyInsideWall[nA]) continue;
       // Open air straight above an outdoor stretch of the same wall: one tall facade.
       const last = out[out.length - 1];
       if (cutOf[nA * 4 + di]) p.cut = yb + cutOf[nA * 4 + di];
@@ -855,6 +1040,22 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       )
         last.y1 = p.y1;
       else out.push(p);
+    }
+    if (polyInfos.length && out.length) {
+      const kept: Piece[] = [];
+      for (const p of out) {
+        if (!p.indoor && !p.plain && def.wallKind[p.n] === WALL.BUILDING) {
+          if (p.nf === F.NONE && polyCenterCoverY(x, z, segBase[p.n]) > 0) continue;
+          const coverY = polyFaceCover(x, z, di, p.y0, p.y1, segBase[p.n]);
+          if (coverY >= p.y1 - 0.05) continue;
+          if (coverY > p.y0 + 0.05) {
+            p.y0 = coverY;
+            p.ground = false;
+          }
+        }
+        kept.push(p);
+      }
+      out = kept;
     }
     for (const p of out) p.roof = !p.plain && p.y1 >= segTop[p.n] - 0.01;
     pieceCache.set(key, out);
@@ -1361,6 +1562,98 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
 
             // One bare face (areas.ts `Facade.blank`): no windows, no back door.
             if (fac?.blank) continue;
+            const fBits = facadeFlags[piece.n];
+            // Classical stone pilasters on civic grid facades (`b.facadeStyle(..., { pilasters: true })`).
+            if ((fBits & 2) !== 0 && h >= 3.5 && (x * Math.abs(tx) + z * Math.abs(tz)) % 2 === 0) {
+              const pCol = mix3(c, WHITE, 0.22);
+              if (ground) lbox(pCol, -0.98, -0.64, 0.35, 0.82, 0, 0.13);
+              lbox(pCol, -0.95, -0.67, ground ? 0.82 : 0.02, h - 0.78, 0, 0.1);
+              lbox(pCol, -1.0, -0.62, h - 0.78, h - 0.48, 0, 0.14);
+              line(-0.95, ground ? 0.35 : 0.02, -0.95, h - 0.48, 0.115, 0.011);
+              line(-0.67, ground ? 0.35 : 0.02, -0.67, h - 0.48, 0.115, 0.011);
+            }
+            // Varied industrial / warehouse skyline: explicit `industrial: true`, OR long dark `plain: true` flat-roofed runs
+            // (e.g. far-bank harbor warehouses) — breaks up 200 m monotone residential window ribbons into stepped warehouse bays!
+            const lum = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+            const longDarkPlain =
+              !!fac?.plain &&
+              h >= 5.0 &&
+              lum < 0.42 &&
+              facadeOf[piece.n] >= 0 &&
+              inb(x + tx * 2, z + tz * 2) &&
+              inb(x - tx * 2, z - tz * 2) &&
+              facadeOf[Math.round(yb / STOREY) * WH + (z + tz * 2) * W + (x + tx * 2)] ===
+                facadeOf[piece.n] &&
+              facadeOf[Math.round(yb / STOREY) * WH + (z - tz * 2) * W + (x - tx * 2)] ===
+                facadeOf[piece.n];
+            if (((fBits & 1) !== 0 || longDarkPlain) && h >= 4.2) {
+              const coord = x * Math.abs(tx) + z * Math.abs(tz);
+              const ortho = x * Math.abs(dx) + z * Math.abs(dz);
+              const sec = Math.floor(coord / 6);
+              const pos = ((coord % 6) + 6) % 6;
+              const secKind = Math.floor(hash2(sec * 7 + di * 3, ortho * 5 + 17) * 3);
+              // Concrete dado plinth + structural pier pilaster between 12 m warehouse sections
+              if (ground) {
+                rect(mul(c, 0.62), -1, 1, 0.35, 1.35, 0.012);
+                line(-1, 1.35, 1, 1.35, 0.018, 0.012);
+              }
+              if (pos === 0) {
+                lbox(mix3(c, WHITE, 0.16), -1.0, -0.74, ground ? 0.35 : 0.02, h - 0.44, 0, 0.11);
+                line(-0.74, ground ? 0.35 : 0.02, -0.74, h - 0.44, 0.115, 0.012);
+              }
+              if (secKind === 0) {
+                // Warehouse bay A: high multi-pane clerestory ribbon + ground-level corrugated roller shutter
+                if (pos >= 1 && pos <= 4) {
+                  const wy0 = h - 1.92,
+                    wy1 = h - 1.02;
+                  const on = hash2(sec * 13 + pos * 5 + di, ortho * 7 + 3) < 0.22 * night;
+                  lit(rgb(on ? 0xffe2a0 : WINDOW_DARK), -0.86, 0.86, wy0, wy1);
+                  if (!on) lit(rgb(0x3a3660), -0.86, 0.86, wy0 + 0.5, wy1, 0.034);
+                  frame(-0.86, 0.86, wy0, wy1);
+                  line(0, wy0, 0, wy1, 0.035, 0.012);
+                  lbox(mix3(c, WHITE, 0.2), -0.92, 0.92, wy0 - 0.09, wy0, 0, 0.07);
+                }
+                if (ground && nf !== F.WATER && (pos === 2 || pos === 3)) {
+                  rect(mul(c, 0.42), -0.88, 0.88, 0.06, 2.85, 0.02);
+                  for (let sy = 0.42; sy < 2.8; sy += 0.36) line(-0.86, sy, 0.86, sy, 0.032, 0.009);
+                  frame(-0.88, 0.88, 0.06, 2.85, 0.036, 0.012);
+                }
+              } else if (secKind === 1) {
+                // Warehouse bay B: tall industrial factory sash windows on alternating tiles + horizontal steel girt
+                rect(mul(c, 0.72), -1, 1, h * 0.48, h * 0.48 + 0.14, 0.014);
+                if (pos === 1 || pos === 4) {
+                  const wy0 = Math.max(2.1, h - 3.6),
+                    wy1 = h - 1.15;
+                  if (wy1 - wy0 >= 1.1) {
+                    const on = hash2(sec * 11 + pos * 7 + di, ortho * 3 + 29) < 0.18 * night;
+                    lit(rgb(on ? 0xffd480 : WINDOW_DARK), -0.68, 0.68, wy0, wy1);
+                    if (!on) lit(rgb(0x3a3660), -0.68, 0.68, wy0 + (wy1 - wy0) * 0.55, wy1, 0.034);
+                    frame(-0.68, 0.68, wy0, wy1);
+                    line(0, wy0, 0, wy1, 0.035, 0.012);
+                    line(-0.68, (wy0 + wy1) * 0.5, 0.68, (wy0 + wy1) * 0.5, 0.035, 0.012);
+                    lbox(mix3(c, WHITE, 0.2), -0.76, 0.76, wy0 - 0.1, wy0, 0, 0.08);
+                  }
+                }
+              } else {
+                // Warehouse bay C: solid corrugated metal siding + high exhaust louver vent
+                for (let ry = ground ? 1.8 : 0.6; ry < h - 0.85; ry += 0.65)
+                  rect(mul(c, 0.84), -1, 1, ry, ry + 0.08, 0.012);
+                if (pos === 2 || pos === 3) {
+                  rect(mul(c, 0.38), -0.65, 0.65, h - 2.1, h - 1.2, 0.018);
+                  for (let ly = h - 1.95; ly < h - 1.25; ly += 0.18)
+                    line(-0.6, ly, 0.6, ly, 0.025, 0.01);
+                  frame(-0.65, 0.65, h - 2.1, h - 1.2, 0.026, 0.015);
+                }
+              }
+              // Varied stepped warehouse parapet silhouette along the roofline (strictly non-coplanar with wall & roof!)
+              if (piece.roof && h >= 5.0 && secKind !== 2 && pos >= 1 && pos <= 4) {
+                const stepH = secKind === 0 ? 1.1 : 0.62;
+                lbox(mul(c, 0.82), -0.96, 0.96, h + 0.02, h + stepH, -0.34, -0.02);
+                lbox(mix3(c, WHITE, 0.25), -0.98, 0.98, h + stepH, h + stepH + 0.12, -0.38, 0.02);
+                line(-0.98, h + stepH + 0.12, 0.98, h + stepH + 0.12, 0.025, 0.018);
+              }
+              continue;
+            }
             let firstRow = 2.7;
             if (shop) {
               firstRow = 4.1;
@@ -1852,6 +2145,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
       for (let k = 0; k < levels; k++) {
         const nd = k * WH + c;
         if (!wall[nd]) continue;
+        if (polyInsideWall && polyInsideWall[nd]) continue;
         const bk = bevelOf(nd);
         if (!bk || !BEVEL_GEO[bk]) continue;
         const yb = k * STOREY;
@@ -2141,6 +2435,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         const nd = k * WH + c;
         if (!wall[nd] || (k + 1 < levels && wall[nd + WH] && segBase[nd + WH] === segBase[nd]))
           continue; // not the top of its stack
+        if (polyInsideWall && polyInsideWall[nd]) continue;
         if (bevelOf(nd) > 0) continue; // bevelPrisms emits its triangular roof cap
         const t = segTop[nd];
         if (t > eyeMax || (k + 1 < levels && !def.air[nd + WH] && t >= (k + 1) * STOREY - 0.01))
@@ -2148,6 +2443,22 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         const kind = def.wallKind[nd],
           x0 = x * T,
           z0 = z * T;
+        if (polyInfos.length && kind === WALL.BUILDING) {
+          const pcY = polyCenterCoverY(x, z, segBase[nd]);
+          if (pcY > 0) {
+            if (Math.abs(t - pcY) < 0.15) continue;
+            let hasFaceToTop = false;
+            for (let di = 0; di < 4 && !hasFaceToTop; di++) {
+              for (const fp of pieces(x, z, di)) {
+                if (!fp.indoor && fp.y1 >= t - 0.05) {
+                  hasFaceToTop = true;
+                  break;
+                }
+              }
+            }
+            if (!hasFaceToTop) continue;
+          }
+        }
         let col: V3;
         if (kind === WALL.BUILDING) col = mix3(facadeColor(nd, x, z), rgb(ROOF_C), 0.88);
         else {
@@ -2310,6 +2621,13 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
     // Extruded 2D polygon solid buildings (Tier 2 round-corner towers & Tier 3 street-hugging parcels).
     const polyBuildings = def.polyBuildings;
     if (polyBuildings && polyBuildings.length) {
+      interface RingOpts {
+        shopfront?: PolyBuilding['shopfront'];
+        balconies?: boolean;
+        pilasters?: boolean;
+        artDecoTier?: boolean;
+        lv?: number;
+      }
       const emitExtrudedRing = (
         ptsM: readonly [number, number][],
         yb: number,
@@ -2321,6 +2639,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         drawGroundShop: boolean,
         litRate: number,
         plain: boolean,
+        opts: RingOpts = {},
       ) => {
         const n = ptsM.length;
         if (n < 3 || h < 0.5) return;
@@ -2354,28 +2673,56 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
         const yCorniceLo = h >= 2.5 ? h - 0.42 : h - 0.14;
         const yCorniceHi = h + 0.006;
 
-        // Precompute mitred cornice outer vertices so smooth arcs & corners join cleanly with zero gaps!
-        const corniceOuter: [number, number][] = [];
-        for (let i = 0; i < m; i++) {
-          const prev = edges[(i + m - 1) % m];
-          const cur = edges[i];
-          let bx = prev.nx + cur.nx,
-            bz = prev.nz + cur.nz;
-          const bl = Math.hypot(bx, bz);
-          if (bl < 1e-4) {
-            corniceOuter.push([cur.ax + cur.nx * outCornice, cur.az + cur.nz * outCornice]);
-          } else {
-            bx /= bl;
-            bz /= bl;
-            const denom = Math.max(0.55, cur.nx * bx + cur.nz * bz);
-            const d = Math.min(outCornice * 1.7, outCornice / denom);
-            corniceOuter.push([cur.ax + bx * d, cur.az + bz * d]);
+        // Precompute mitred outer rings for cornices (and full-perimeter wrapped awnings when `shopfront` is active).
+        const mitreRing = (dist: number): [number, number][] => {
+          const out: [number, number][] = [];
+          for (let i = 0; i < m; i++) {
+            const prev = edges[(i + m - 1) % m];
+            const cur = edges[i];
+            let bx = prev.nx + cur.nx,
+              bz = prev.nz + cur.nz;
+            const bl = Math.hypot(bx, bz);
+            if (bl < 1e-4) {
+              out.push([cur.ax + cur.nx * dist, cur.az + cur.nz * dist]);
+            } else {
+              bx /= bl;
+              bz /= bl;
+              const denom = Math.max(0.55, cur.nx * bx + cur.nz * bz);
+              const d = Math.min(dist * 1.7, dist / denom);
+              out.push([cur.ax + bx * d, cur.az + bz * d]);
+            }
           }
-        }
+          return out;
+        };
+        const corniceOuter = mitreRing(outCornice);
+
+        const shopCfg = drawGroundShop && !plain && h >= 4.0 ? opts.shopfront : undefined;
+        const shopDepth =
+          typeof shopCfg === 'object' && shopCfg.depth !== undefined ? shopCfg.depth : 0.82;
+        const shopAwnHex =
+          (typeof shopCfg === 'object' ? shopCfg.awningColor : undefined) ??
+          (awningsByEdge && awningsByEdge.size
+            ? awningsByEdge.values().next().value!.color
+            : NEON[seed % NEON.length]);
+        const shopGlowHex = typeof shopCfg === 'object' ? shopCfg.color : undefined;
+        const shopAwnOuter = shopCfg ? mitreRing(shopDepth) : null;
+        const ringLv = Math.max(0, Math.min(levels - 1, opts.lv ?? Math.round(yb / STOREY)));
+        /** True when an edge faces outward directly into an uncarved solid grid wall (skip protruding awnings/balconies). */
+        const edgeBlocked = (e: (typeof edges)[number]): boolean => {
+          const mx = (e.ax + e.bx) * 0.5 + e.nx * 0.55;
+          const mz = (e.az + e.bz) * 0.5 + e.nz * 0.55;
+          const tx = Math.floor(mx / T),
+            tz = Math.floor(mz / T);
+          return (
+            !inb(tx, tz) ||
+            (wall[ringLv * WH + tz * W + tx] === 1 && !polyInsideWall?.[ringLv * WH + tz * W + tx])
+          );
+        };
 
         for (let i = 0; i < m; i++) {
           const e = edges[i];
           const prev = edges[(i + m - 1) % m];
+          const next = edges[(i + 1) % m];
           const n3: V3 = [e.nx, 0, e.nz];
           const P = (u: number, y: number, o = 0): [number, number, number] => [
             e.ax + e.tx * u + e.nx * o,
@@ -2397,6 +2744,29 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               c2,
               c2,
             ]);
+          };
+          const dBox = (
+            c: V3,
+            u0: number,
+            u1: number,
+            y0: number,
+            y1: number,
+            o0: number,
+            o1: number,
+          ) => {
+            const p00 = P(u0, y0, o0),
+              p10 = P(u1, y0, o0),
+              p11 = P(u1, y1, o0),
+              p01 = P(u0, y1, o0);
+            const q00 = P(u0, y0, o1),
+              q10 = P(u1, y0, o1),
+              q11 = P(u1, y1, o1),
+              q01 = P(u0, y1, o1);
+            poly(walls, [q10, q00, q01, q11], n3, c);
+            poly(walls, [p11, p01, q01, q11], [0, 1, 0], mix3(c, WHITE, 0.12));
+            poly(walls, [p00, p10, q10, q00], [0, -1, 0], mul(c, 0.72));
+            poly(walls, [p00, q00, q01, p01], [-e.tx, 0, -e.tz], mul(c, 0.86));
+            poly(walls, [q10, p10, p11, q11], [e.tx, 0, e.tz], mul(c, 0.86));
           };
           const dLit = (c: V3, u0: number, u1: number, y0: number, y1: number, o = 0.03) => {
             quad(flat, c, null, [
@@ -2420,14 +2790,15 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           } else {
             dRect(mul(col, 0.78), 0, e.len, 0, h, 0, col);
           }
-          // Base ink line
-          dInk(0, 0.02, e.len, 0.02, 0.01, 0.02);
+          // Base ink line (kept 8 mm clear of y=0 floor & recessed cleanly against wall face)
+          dInk(0, 0.026, e.len, 0.026, 0.014, 0.018);
 
           // Crisp vertical corner ink edge ONLY when corner turns noticeably (>= ~35°),
           // so multi-segment curved walls (Tier 2 round corners / Tier 3 arcs) read smoothly!
           const dotPrev = prev.nx * e.nx + prev.nz * e.nz;
+          const dotNext = e.nx * next.nx + e.nz * next.nz;
           if (dotPrev < 0.82) {
-            beam(ink, e.ax, yb, e.az, e.ax, yb + h, e.az, 0.022);
+            beam(ink, e.ax, yb + 0.01, e.az, e.ax, yb + h, e.az, 0.022);
           }
 
           // Mitred cornice band + top/underside lips
@@ -2472,9 +2843,195 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             dRect(mul(col, 0.6), 0, e.len, h - 0.72, h - 0.6, 0.012);
           }
 
-          // Optional striped shopfront awning + corner doorway on designated edges
+          const blockedOut = edgeBlocked(e);
           const awn = awningsByEdge?.get(i);
-          if (drawGroundShop && awn && e.len >= 1.3 && h >= 3.6) {
+          const hasFullShop = Boolean(shopCfg && !blockedOut && e.len >= 0.85);
+
+          // Classical stone pilasters (City Hall / Library / civic wings)
+          if (opts.pilasters && !blockedOut && e.len >= 1.6 && h >= 3.2) {
+            const pCol = mix3(col, WHITE, 0.22);
+            const pCount = Math.max(2, Math.round(e.len / 2.8) + 1);
+            const pw = 0.36;
+            const yLoP = hasFullShop ? 3.56 : drawGroundShop ? 0.36 : 0.05;
+            const yHiP = h - 0.52;
+            if (yHiP - yLoP >= 1.6) {
+              for (let pi = 0; pi < pCount; pi++) {
+                if (pi === 0 && dotPrev >= 0.82) continue;
+                if (pi === pCount - 1 && dotNext >= 0.82) continue;
+                const uc =
+                  pCount === 2
+                    ? pi === 0
+                      ? pw * 0.65
+                      : e.len - pw * 0.65
+                    : pw * 0.65 + ((e.len - pw * 1.3) * pi) / (pCount - 1);
+                dBox(pCol, uc - pw * 0.58, uc + pw * 0.58, yLoP, yLoP + 0.44, 0.01, 0.14);
+                dBox(pCol, uc - pw * 0.5, uc + pw * 0.5, yLoP + 0.44, yHiP - 0.32, 0.01, 0.11);
+                dBox(pCol, uc - pw * 0.62, uc + pw * 0.62, yHiP - 0.32, yHiP, 0.01, 0.15);
+                dInk(uc - pw * 0.5, yLoP, uc - pw * 0.5, yHiP, 0.125, 0.011);
+                dInk(uc + pw * 0.5, yLoP, uc + pw * 0.5, yHiP, 0.125, 0.011);
+              }
+            }
+          }
+
+          // Full-perimeter glowing recessed ground-floor shopfronts (`shopfront: true | { ... }`)
+          if (hasFullShop && shopAwnOuter) {
+            const ya = 2.98,
+              ybA = 2.66;
+            const upN: V3 = [e.nx * 0.36, 0.93, e.nz * 0.36];
+            const accent = rgb(awn?.color ?? shopAwnHex);
+            const glassCol = dim(
+              rgb(
+                shopGlowHex ?? SHOP_LIGHT[Math.floor(hash2(seed + i * 3, 19) * SHOP_LIGHT.length)],
+              ),
+              0.42,
+            );
+            // Dark fascia signboard band + crisp neon accent tube on long faces
+            dRect(mul(col, 0.4), 0, e.len, 2.98, 3.54, 0.014);
+            dInk(0, 3.54, e.len, 3.54, 0.022, 0.014);
+            if (e.len >= 3.2 && litRate > 0.01) {
+              const neonHex = shopGlowHex ?? NEON[(seed + i) % NEON.length];
+              const nc = dim(rgb(neonHex), 0.35);
+              dLit(rgb(0x1b1530), e.len * 0.18, e.len * 0.82, 3.08, 3.44, 0.032);
+              dLit(nc, e.len * 0.22, e.len * 0.78, 3.19, 3.33, 0.042);
+            }
+            // Mitred wrapped striped awning seamlessly following curved arcs & straight storefronts!
+            const smoothPrev = dotPrev > 0.82 && !edgeBlocked(prev);
+            const smoothNext = dotNext > 0.82 && !edgeBlocked(next);
+            const padL = smoothPrev ? 0 : Math.min(0.14, e.len * 0.06);
+            const padR = smoothNext ? 0 : Math.min(0.14, e.len * 0.06);
+            const outer0: [number, number] = smoothPrev
+              ? shopAwnOuter[i]
+              : [e.ax + e.tx * padL + e.nx * shopDepth, e.az + e.tz * padL + e.nz * shopDepth];
+            const outer1: [number, number] = smoothNext
+              ? shopAwnOuter[(i + 1) % m]
+              : [
+                  e.ax + e.tx * (e.len - padR) + e.nx * shopDepth,
+                  e.az + e.tz * (e.len - padR) + e.nz * shopDepth,
+                ];
+            const inner0: [number, number] = [
+              e.ax + e.tx * padL + e.nx * 0.02,
+              e.az + e.tz * padL + e.nz * 0.02,
+            ];
+            const inner1: [number, number] = [
+              e.ax + e.tx * (e.len - padR) + e.nx * 0.02,
+              e.az + e.tz * (e.len - padR) + e.nz * 0.02,
+            ];
+            const stripes = Math.max(2, Math.min(14, Math.round((e.len - padL - padR) / 0.82)));
+            for (let s = 0; s < stripes; s++) {
+              const t0 = s / stripes,
+                t1 = (s + 1) / stripes;
+              const ix0 = inner0[0] + (inner1[0] - inner0[0]) * t0;
+              const iz0 = inner0[1] + (inner1[1] - inner0[1]) * t0;
+              const ix1 = inner0[0] + (inner1[0] - inner0[0]) * t1;
+              const iz1 = inner0[1] + (inner1[1] - inner0[1]) * t1;
+              const ox0 = outer0[0] + (outer1[0] - outer0[0]) * t0;
+              const oz0 = outer0[1] + (outer1[1] - outer0[1]) * t0;
+              const ox1 = outer0[0] + (outer1[0] - outer0[0]) * t1;
+              const oz1 = outer0[1] + (outer1[1] - outer0[1]) * t1;
+              const sc = (s + i) % 2 ? rgb(0xfff1e0) : accent;
+              poly(
+                walls,
+                [
+                  [ox1, yb + ybA, oz1],
+                  [ox0, yb + ybA, oz0],
+                  [ix0, yb + ya, iz0],
+                  [ix1, yb + ya, iz1],
+                ],
+                upN,
+                sc,
+              );
+              poly(
+                walls,
+                [
+                  [ox0, yb + ybA, oz0],
+                  [ox1, yb + ybA, oz1],
+                  [ix1, yb + ya, iz1],
+                  [ix0, yb + ya, iz0],
+                ],
+                [0, -1, 0],
+                mul(sc, 0.7),
+              );
+              poly(
+                walls,
+                [
+                  [ox1, yb + ybA - 0.2, oz1],
+                  [ox0, yb + ybA - 0.2, oz0],
+                  [ox0, yb + ybA, oz0],
+                  [ox1, yb + ybA, oz1],
+                ],
+                n3,
+                mul(sc, 0.9),
+              );
+            }
+            slant(
+              ink,
+              outer0[0],
+              yb + ybA - 0.2,
+              outer0[1],
+              outer1[0],
+              yb + ybA - 0.2,
+              outer1[1],
+              0.015,
+            );
+            slant(ink, outer0[0], yb + ybA, outer0[1], outer1[0], yb + ybA, outer1[1], 0.012);
+
+            // Recessed bulkhead + continuous glowing shopfront bays with dark mullions & bright transoms
+            dRect(mul(col, 0.38), 0, e.len, 0.35, 0.56, 0.014);
+            const bayCount = Math.max(1, Math.round(e.len / 2.0));
+            const bayW = e.len / bayCount;
+            const doorBay = awn?.door
+              ? Math.floor(bayCount / 2)
+              : bayCount >= 3
+                ? Math.floor(bayCount / 2)
+                : -1;
+            for (let bi = 0; bi < bayCount; bi++) {
+              const bu0 = bi * bayW + 0.14;
+              const bu1 = (bi + 1) * bayW - 0.14;
+              if (bu1 - bu0 < 0.5) continue;
+              if (bi === doorBay) {
+                // Recessed shop entrance door + glowing glass leaf + lit transom
+                const dw = Math.min(1.18, bu1 - bu0);
+                const du0 = (bu0 + bu1 - dw) * 0.5,
+                  du1 = du0 + dw;
+                dLit(rgb(0x211a36), du0, du1, 0.06, 2.18, 0.028);
+                dLit(mul(glassCol, 0.85), du0 + 0.14, du1 - 0.14, 1.05, 2.02, 0.034);
+                dLit(glassCol, du0, du1, 2.24, 2.54, 0.03);
+                dInk(du0, 0.06, du1, 0.06, 0.038, 0.014);
+                dInk(du0, 2.2, du1, 2.2, 0.038, 0.014);
+                dInk(du0, 2.54, du1, 2.54, 0.038, 0.014);
+                dInk(du0, 0.06, du0, 2.54, 0.038, 0.014);
+                dInk(du1, 0.06, du1, 2.54, 0.038, 0.014);
+                dBox(mul(col, 0.52), du0 - 0.08, du1 + 0.08, 0.01, 0.1, 0.01, 0.24);
+              } else {
+                // Warm glowing display window + lower display-shelf shadow + lit transom + mullions
+                dLit(glassCol, bu0, bu1, 0.58, 2.18, 0.028);
+                dLit(mul(glassCol, 0.76), bu0, bu1, 0.58, 0.92, 0.033);
+                dLit(mix3(glassCol, WHITE, 0.18), bu0, bu1, 2.24, 2.54, 0.03);
+                dInk(bu0, 0.58, bu1, 0.58, 0.038, 0.014);
+                dInk(bu0, 2.2, bu1, 2.2, 0.038, 0.014);
+                dInk(bu0, 2.54, bu1, 2.54, 0.038, 0.014);
+                dInk(bu0, 0.58, bu0, 2.54, 0.038, 0.014);
+                dInk(bu1, 0.58, bu1, 2.54, 0.038, 0.014);
+                if (bu1 - bu0 >= 1.25) {
+                  const mid = (bu0 + bu1) * 0.5;
+                  dInk(mid, 0.58, mid, 2.54, 0.038, 0.012);
+                }
+                dBox(mix3(col, WHITE, 0.28), bu0 - 0.05, bu1 + 0.05, 0.5, 0.58, 0.01, 0.08);
+              }
+            }
+            if (night > 0.3 && litRate > 0.01 && (i % 2 === 0 || e.len >= 4.0)) {
+              const gp = P(e.len * 0.5, 1.75, shopDepth * 0.65);
+              glows.push({
+                x: gp[0],
+                y: gp[1],
+                z: gp[2],
+                size: Math.min(2.6, Math.max(1.8, e.len * 0.38)),
+                color: shopGlowHex ?? 0xffe2a0,
+                k: 0.38,
+              });
+            }
+          } else if (drawGroundShop && awn && !blockedOut && e.len >= 1.3 && h >= 3.6) {
+            // Designated corner awning (upgraded with warm glowing display window + transom + mullions!)
             const depth = awn.depth ?? 0.85;
             const ya = 3.0,
               ybA = 2.68;
@@ -2503,25 +3060,34 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             }
             dInk(uPad, ybA - 0.2, e.len - uPad, ybA - 0.2, depth, 0.015);
             dInk(uPad, ybA, e.len - uPad, ybA, depth, 0.012);
-            // Ground-floor shop doorway or wide display window beneath the awning
-            const dw = Math.min(awn.door ? 1.15 : 1.45, span * (awn.door ? 0.62 : 0.78));
+            const dw = Math.min(awn.door ? 1.15 : 1.48, span * (awn.door ? 0.62 : 0.8));
             const du0 = (e.len - dw) * 0.5;
             const du1 = du0 + dw;
+            const glassCol = dim(
+              rgb(SHOP_LIGHT[Math.floor(hash2(seed + i * 5, 23) * SHOP_LIGHT.length)]),
+              0.46,
+            );
             if (awn.door) {
-              dLit(rgb(0x241d3d), du0, du1, 0.06, 2.25);
-              dInk(du0, 0.06, du1, 0.06, 0.036, 0.014);
-              dInk(du0, 2.25, du1, 2.25, 0.036, 0.014);
-              dInk(du0, 0.06, du0, 2.25, 0.036, 0.014);
-              dInk(du1, 0.06, du1, 2.25, 0.036, 0.014);
+              dLit(rgb(0x241d3d), du0, du1, 0.06, 2.2, 0.028);
+              dLit(mul(glassCol, 0.84), du0 + 0.14, du1 - 0.14, 1.05, 2.02, 0.034);
+              dLit(glassCol, du0, du1, 2.25, 2.54, 0.03);
+              dInk(du0, 0.06, du1, 0.06, 0.038, 0.014);
+              dInk(du0, 2.22, du1, 2.22, 0.038, 0.014);
+              dInk(du0, 2.54, du1, 2.54, 0.038, 0.014);
+              dInk(du0, 0.06, du0, 2.54, 0.038, 0.014);
+              dInk(du1, 0.06, du1, 2.54, 0.038, 0.014);
             } else {
-              dLit(rgb(0x3a4868), du0, du1, 0.65, 2.25);
-              dInk(du0, 0.65, du1, 0.65, 0.036, 0.013);
-              dInk(du0, 2.25, du1, 2.25, 0.036, 0.013);
-              dInk(du0, 0.65, du0, 2.25, 0.036, 0.013);
-              dInk(du1, 0.65, du1, 2.25, 0.036, 0.013);
-              dRect(mix3(col, WHITE, 0.35), du0 - 0.05, du1 + 0.05, 0.57, 0.65, 0.05);
+              dLit(glassCol, du0, du1, 0.62, 2.2, 0.028);
+              dLit(mul(glassCol, 0.78), du0, du1, 0.62, 0.94, 0.033);
+              dLit(mix3(glassCol, WHITE, 0.16), du0, du1, 2.25, 2.54, 0.03);
+              dInk(du0, 0.62, du1, 0.62, 0.038, 0.013);
+              dInk(du0, 2.22, du1, 2.22, 0.038, 0.013);
+              dInk(du0, 2.54, du1, 2.54, 0.038, 0.013);
+              dInk(du0, 0.62, du0, 2.54, 0.038, 0.013);
+              dInk(du1, 0.62, du1, 2.54, 0.038, 0.013);
+              dInk((du0 + du1) * 0.5, 0.62, (du0 + du1) * 0.5, 2.54, 0.038, 0.011);
+              dBox(mix3(col, WHITE, 0.32), du0 - 0.05, du1 + 0.05, 0.54, 0.62, 0.01, 0.07);
             }
-            // Warm night storefront glow under curved/angled awnings (only when building is lit!)
             if (awn.door && night > 0.3 && litRate > 0.01) {
               const gp = P(e.len * 0.5, 1.85, depth * 0.5);
               glows.push({
@@ -2535,26 +3101,100 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             }
           }
 
-          // Windows along straight & curved faces (aligned horizontally across ALL faces of the building!)
+          // Windows, industrial warehouse bays, Art-Deco vertical slots, and wrought-iron balconies
           if (e.len >= 1.15 && h >= 2.2) {
-            if (plain) {
-              // Industrial / warehouse plain facade: single high clerestory ribbon band + concrete pilaster line
-              if (h >= 3.8 && e.len >= 2.0) {
-                const y0w = h - 1.75,
-                  y1w = h - 1.05;
-                const bays = Math.max(1, Math.floor((e.len - 0.5) / 2.6));
-                const bayW = e.len / bays;
-                const ww = Math.min(1.85, bayW * 0.72);
+            if (opts.artDecoTier) {
+              // Vertical fluted Art-Deco setback piers + warm vertical illuminated slot windows
+              const bays = Math.max(1, Math.floor((e.len - 0.4) / 1.8));
+              const bayW = e.len / bays;
+              const ww = Math.min(0.62, bayW * 0.38);
+              const wy0 = 0.45,
+                wy1 = h - 0.55;
+              if (wy1 - wy0 >= 0.7) {
                 for (let bIdx = 0; bIdx < bays; bIdx++) {
                   const uc = (bIdx + 0.5) * bayW;
-                  const u0 = uc - ww * 0.5,
-                    u1 = uc + ww * 0.5;
-                  const on = hash2(seed + i * 7 + bIdx * 13, 31 + i) < litRate * night;
-                  dLit(rgb(on ? 0xffe9b8 : WINDOW_DARK), u0, u1, y0w, y1w);
-                  dInk(u0, y0w, u1, y0w, 0.036, 0.012);
-                  dInk(u0, y1w, u1, y1w, 0.036, 0.012);
-                  dInk(u0, y0w, u0, y1w, 0.036, 0.012);
-                  dInk(u1, y0w, u1, y1w, 0.036, 0.012);
+                  const on = hash2(seed + i * 11 + bIdx * 7, 43) < Math.max(0.45, litRate) * night;
+                  dLit(rgb(on ? 0xffe2a0 : WINDOW_DARK), uc - ww * 0.5, uc + ww * 0.5, wy0, wy1);
+                  dInk(uc - ww * 0.5, wy0, uc + ww * 0.5, wy0, 0.036, 0.012);
+                  dInk(uc - ww * 0.5, wy1, uc + ww * 0.5, wy1, 0.036, 0.012);
+                  dInk(uc - ww * 0.5, wy0, uc - ww * 0.5, wy1, 0.036, 0.012);
+                  dInk(uc + ww * 0.5, wy0, uc + ww * 0.5, wy1, 0.036, 0.012);
+                  if (bIdx > 0) {
+                    const px = bIdx * bayW;
+                    dBox(mix3(col, WHITE, 0.24), px - 0.12, px + 0.12, 0.05, h - 0.25, 0.01, 0.1);
+                  }
+                }
+              }
+            } else if (plain) {
+              // Varied industrial / warehouse facade: concrete dado, pilasters, corrugated panels, clerestory & shutter bays
+              if (drawGroundShop) {
+                dRect(mul(col, 0.64), 0, e.len, 0.35, 1.35, 0.012);
+                dInk(0, 1.35, e.len, 1.35, 0.018, 0.011);
+              }
+              const secs = Math.max(1, Math.round(e.len / 5.2));
+              const secW = e.len / secs;
+              for (let si = 0; si < secs; si++) {
+                const su0 = si * secW;
+                const su1 = (si + 1) * secW;
+                if (si > 0) {
+                  dBox(mix3(col, WHITE, 0.16), su0 - 0.16, su0 + 0.16, 0.35, h - 0.45, 0.01, 0.11);
+                }
+                const secKind = Math.floor(hash2(seed + i * 17 + si * 11, 53) * 3);
+                if (secKind === 0 && h >= 3.8 && secW >= 2.2) {
+                  // Clerestory multi-pane ribbon + ribbed loading shutter at ground
+                  const y0w = h - 1.82,
+                    y1w = h - 1.02;
+                  const panes = Math.max(1, Math.floor((secW - 0.6) / 2.2));
+                  const pw = (secW - 0.6) / panes;
+                  for (let pi = 0; pi < panes; pi++) {
+                    const u0 = su0 + 0.3 + pi * pw + 0.12;
+                    const u1 = su0 + 0.3 + (pi + 1) * pw - 0.12;
+                    const on = hash2(seed + i * 7 + si * 19 + pi * 5, 31 + i) < litRate * night;
+                    dLit(rgb(on ? 0xffe9b8 : WINDOW_DARK), u0, u1, y0w, y1w);
+                    dInk(u0, y0w, u1, y0w, 0.036, 0.012);
+                    dInk(u0, y1w, u1, y1w, 0.036, 0.012);
+                    dInk(u0, y0w, u0, y1w, 0.036, 0.012);
+                    dInk(u1, y0w, u1, y1w, 0.036, 0.012);
+                    dInk((u0 + u1) * 0.5, y0w, (u0 + u1) * 0.5, y1w, 0.036, 0.01);
+                  }
+                  if (drawGroundShop && !blockedOut && secW >= 3.2) {
+                    const dw = Math.min(2.6, secW * 0.58);
+                    const du0 = (su0 + su1 - dw) * 0.5,
+                      du1 = du0 + dw;
+                    dRect(mul(col, 0.44), du0, du1, 0.06, 2.78, 0.02);
+                    for (let sy = 0.42; sy < 2.72; sy += 0.36) dInk(du0, sy, du1, sy, 0.032, 0.009);
+                    dInk(du0, 0.06, du1, 0.06, 0.036, 0.012);
+                    dInk(du0, 2.78, du1, 2.78, 0.036, 0.012);
+                    dInk(du0, 0.06, du0, 2.78, 0.036, 0.012);
+                    dInk(du1, 0.06, du1, 2.78, 0.036, 0.012);
+                  }
+                } else if (secKind === 1 && h >= 4.2 && secW >= 2.2) {
+                  // Tall industrial workshop sash windows
+                  const wy0 = Math.max(2.0, h - 3.4),
+                    wy1 = h - 1.1;
+                  if (wy1 - wy0 >= 1.1) {
+                    const u0 = (su0 + su1) * 0.5 - Math.min(0.85, secW * 0.25);
+                    const u1 = (su0 + su1) * 0.5 + Math.min(0.85, secW * 0.25);
+                    const on = hash2(seed + i * 13 + si * 7, 71) < litRate * night;
+                    dLit(rgb(on ? 0xffd98a : WINDOW_DARK), u0, u1, wy0, wy1);
+                    dInk(u0, wy0, u1, wy0, 0.036, 0.012);
+                    dInk(u0, wy1, u1, wy1, 0.036, 0.012);
+                    dInk(u0, wy0, u0, wy1, 0.036, 0.012);
+                    dInk(u1, wy0, u1, wy1, 0.036, 0.012);
+                    dInk((u0 + u1) * 0.5, wy0, (u0 + u1) * 0.5, wy1, 0.036, 0.01);
+                    dInk(u0, (wy0 + wy1) * 0.5, u1, (wy0 + wy1) * 0.5, 0.036, 0.01);
+                  }
+                } else {
+                  // Solid corrugated siding + high exhaust louver vent
+                  for (let ry = drawGroundShop ? 1.85 : 0.65; ry < h - 0.85; ry += 0.7)
+                    dRect(mul(col, 0.85), su0 + 0.16, su1 - 0.16, ry, ry + 0.08, 0.014);
+                  if (h >= 3.6 && secW >= 2.4) {
+                    const lu0 = (su0 + su1) * 0.5 - 0.65,
+                      lu1 = (su0 + su1) * 0.5 + 0.65;
+                    dRect(mul(col, 0.38), lu0, lu1, h - 2.0, h - 1.15, 0.02);
+                    for (let ly = h - 1.85; ly < h - 1.2; ly += 0.18)
+                      dInk(lu0, ly, lu1, ly, 0.032, 0.008);
+                  }
                 }
               }
             } else {
@@ -2564,10 +3204,21 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               const wh = 1.15;
               const rowYs: number[] = [];
               if (drawGroundShop) {
-                if (!awn && 0.95 + wh < h - 0.78) rowYs.push(0.95);
-                for (let y = 3.35; y + wh < h - 0.78; y += 2.3) rowYs.push(y);
+                if (!awn && !hasFullShop && 0.95 + wh < h - 0.78) rowYs.push(0.95);
+                for (let y = hasFullShop ? 3.85 : 3.35; y + wh < h - 0.78; y += 2.3) rowYs.push(y);
               } else {
                 for (let y = 0.55; y + wh < h - 0.62; y += 2.1) rowYs.push(y);
+              }
+              const ironCol = rgb(0x2a263c);
+              let fireEscapeBay = -1;
+              if (
+                opts.balconies &&
+                !blockedOut &&
+                e.len >= 4.0 &&
+                rowYs.length >= 2 &&
+                i % 2 === 0
+              ) {
+                fireEscapeBay = Math.floor(bays / 2);
               }
               for (let row = 0; row < rowYs.length; row++) {
                 const y = rowYs[row];
@@ -2587,12 +3238,62 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
                     y,
                     y + wh,
                   );
-                  dInk(u0, y, u1, y, 0.036, 0.012);
-                  dInk(u0, y + wh, u1, y + wh, 0.036, 0.012);
-                  dInk(u0, y, u0, y + wh, 0.036, 0.012);
-                  dInk(u1, y, u1, y + wh, 0.036, 0.012);
+                  if (!on) dLit(rgb(0x3d3670), u0, u1, y + wh * 0.55, y + wh, 0.034);
+                  dInk(u0, y, u1, y, 0.038, 0.012);
+                  dInk(u0, y + wh, u1, y + wh, 0.038, 0.012);
+                  dInk(u0, y, u0, y + wh, 0.038, 0.012);
+                  dInk(u1, y, u1, y + wh, 0.038, 0.012);
+                  dInk(u0, y + wh * 0.55, u1, y + wh * 0.55, 0.038, 0.009);
                   // Crisp light windowsill
-                  dRect(mix3(col, WHITE, 0.35), u0 - 0.05, u1 + 0.05, y - 0.08, y, 0.05);
+                  dBox(mix3(col, WHITE, 0.35), u0 - 0.05, u1 + 0.05, y - 0.08, y, 0.01, 0.07);
+
+                  // Wrought-iron balcony / fire-escape landing beneath upper windows
+                  if (
+                    opts.balconies &&
+                    !blockedOut &&
+                    y >= 3.0 &&
+                    e.len >= 2.2 &&
+                    (bIdx === fireEscapeBay || (bIdx + row) % 2 === 0)
+                  ) {
+                    const bu0 = Math.max(0.18, u0 - 0.28);
+                    const bu1 = Math.min(e.len - 0.18, u1 + 0.28);
+                    const bDepth = 0.58;
+                    const deckY = y - 0.12;
+                    const railY = y + 0.78;
+                    dBox(ironCol, bu0, bu1, deckY - 0.08, deckY, 0.015, bDepth);
+                    // Side corbel brackets under balcony slab
+                    for (const su of [bu0 + 0.12, bu1 - 0.12]) {
+                      const a = P(su, deckY - 0.36, 0.02),
+                        b = P(su, deckY - 0.06, bDepth - 0.08);
+                      slant(ink, a[0], a[1], a[2], b[0], b[1], b[2], 0.022);
+                    }
+                    // Wrought-iron handrail + end returns + balusters
+                    dInk(bu0, railY, bu1, railY, bDepth, 0.018);
+                    dInk(bu0, deckY + 0.04, bu1, deckY + 0.04, bDepth, 0.013);
+                    for (const su of [bu0, bu1]) {
+                      const r0 = P(su, railY, 0.02),
+                        r1 = P(su, railY, bDepth);
+                      slant(ink, r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], 0.018);
+                      dInk(su, deckY, su, railY, bDepth, 0.018);
+                    }
+                    const bars = Math.max(3, Math.round((bu1 - bu0) / 0.26));
+                    for (let k = 1; k < bars; k++) {
+                      const su = bu0 + ((bu1 - bu0) * k) / bars;
+                      dInk(su, deckY, su, railY, bDepth, 0.01);
+                    }
+                    // Diagonal fire-escape stair flight connecting stacked landings
+                    if (bIdx === fireEscapeBay && row > 0 && rowYs[row] - rowYs[row - 1] <= 2.6) {
+                      const dir = row % 2 ? 1 : -1;
+                      const sa = P(
+                        dir > 0 ? bu0 + 0.15 : bu1 - 0.15,
+                        rowYs[row - 1] - 0.1,
+                        bDepth - 0.08,
+                      );
+                      const sb = P(dir > 0 ? bu1 - 0.15 : bu0 + 0.15, deckY, bDepth - 0.08);
+                      slant(ink, sa[0], sa[1], sa[2], sb[0], sb[1], sb[2], 0.026);
+                      slant(ink, sa[0], sa[1] + 0.62, sa[2], sb[0], sb[1] + 0.62, sb[2], 0.016);
+                    }
+                  }
                 }
               }
             }
@@ -2649,7 +3350,32 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
           true,
           litRate,
           isPlain,
+          {
+            shopfront: pb.shopfront,
+            balconies: pb.balconies,
+            pilasters: pb.pilasters,
+            lv: pb.lv,
+          },
         );
+
+        // Industrial warehouse roof monitor on large flat `plain: true` PolyBuildings
+        if (isPlain && (!pb.roofKind || pb.roofKind === 'flat') && pb.height >= 5.0) {
+          const monitor = insetPoly2D(ptsM, 2.2);
+          if (monitor) {
+            emitExtrudedRing(
+              monitor,
+              yb + pb.height + 0.02,
+              1.35,
+              mul(col, 0.88),
+              mul(roofCol, 1.06),
+              null,
+              idx * 71 + 23,
+              false,
+              litRate,
+              true,
+            );
+          }
+        }
 
         // Tier 2 Conical European Corner Turret Roofs (supports single `turret` or twin/multi `turrets`)
         const turretList =
@@ -2746,7 +3472,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
             const pentCol = mix3(col, WHITE, 0.16);
             emitExtrudedRing(
               inner,
-              yb + pb.height,
+              yb + pb.height + 0.02,
               stepH,
               pentCol,
               mul(roofCol, 1.08),
@@ -2757,6 +3483,498 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[]): void {
               isPlain,
             );
           }
+        }
+
+        // Sloped dark-slate Mansard roof with projecting dormer windows
+        if (pb.roofKind === 'mansard') {
+          const inner = insetPoly2D(ptsM, 1.4) ?? insetPoly2D(ptsM, 1.0) ?? insetPoly2D(ptsM, 0.65);
+          if (inner && inner.length === ptsM.length) {
+            const yBase = yb + pb.height + 0.02;
+            const manH = Math.min(2.6, Math.max(1.8, pb.height * 0.25));
+            const yTop = yBase + manH;
+            const slateA = rgb(pb.roofColor ?? 0x343a54);
+            const slateB = mul(slateA, 0.86);
+            const dormWall = mix3(col, WHITE, 0.22);
+            const nm = ptsM.length;
+            for (let s = 0; s < nm; s++) {
+              const [ax, az] = ptsM[s];
+              const [bx, bz] = ptsM[(s + 1) % nm];
+              const [iax, iaz] = inner[s];
+              const [ibx, ibz] = inner[(s + 1) % nm];
+              const dx = bx - ax,
+                dz = bz - az;
+              const elen = Math.hypot(dx, dz);
+              if (elen < 1e-4) continue;
+              const tx = dx / elen,
+                tz = dz / elen;
+              const nx = tz,
+                nz = -tx;
+              const slopeNLen = Math.hypot(manH, 1.3);
+              const nSlope: V3 = [
+                (nx * manH) / slopeNLen,
+                1.3 / slopeNLen,
+                (nz * manH) / slopeNLen,
+              ];
+              poly(
+                walls,
+                [
+                  [bx, yBase, bz],
+                  [ax, yBase, az],
+                  [iax, yTop, iaz],
+                  [ibx, yTop, ibz],
+                ],
+                nSlope,
+                [slateB, slateB, slateA, slateA],
+              );
+              slant(ink, ax, yBase, az, bx, yBase, bz, 0.018);
+              slant(ink, iax, yTop, iaz, ibx, yTop, ibz, 0.022);
+              // Standing-seam slate ribs every ~2.1 m
+              const ribs = Math.floor(elen / 2.1);
+              for (let ri = 1; ri < ribs; ri++) {
+                const f = ri / ribs;
+                slant(
+                  ink,
+                  ax + (bx - ax) * f + nx * 0.02,
+                  yBase,
+                  az + (bz - az) * f + nz * 0.02,
+                  iax + (ibx - iax) * f + nx * 0.02,
+                  yTop,
+                  iaz + (ibz - iaz) * f + nz * 0.02,
+                  0.01,
+                );
+              }
+              // Projecting dormer windows along wide sloped faces
+              if (elen >= 3.2) {
+                const dCount = Math.max(1, Math.floor((elen - 1.0) / 3.8));
+                for (let di2 = 0; di2 < dCount; di2++) {
+                  const f = (di2 + 0.5) / dCount;
+                  const fMx = ax + (bx - ax) * f;
+                  const fMz = az + (bz - az) * f;
+                  const iMx = iax + (ibx - iax) * f;
+                  const iMz = iaz + (ibz - iaz) * f;
+                  // Dormer front sits ~0.42 along slope so it projects cleanly proud of the mansard
+                  const dFx = fMx + (iMx - fMx) * 0.25 + nx * 0.12;
+                  const dFz = fMz + (iMz - fMz) * 0.25 + nz * 0.12;
+                  const dBx = iMx - nx * 0.12;
+                  const dBz = iMz - nz * 0.12;
+                  const hw = 0.52;
+                  const dy0 = yBase + 0.22;
+                  const dy1 = dy0 + Math.min(1.25, manH - 0.55);
+                  const dPeak = dy1 + 0.42;
+                  const fl = [dFx - tx * hw, dy0, dFz - tz * hw];
+                  const fr = [dFx + tx * hw, dy0, dFz + tz * hw];
+                  const flt = [dFx - tx * hw, dy1, dFz - tz * hw];
+                  const frt = [dFx + tx * hw, dy1, dFz + tz * hw];
+                  const bl = [dBx - tx * hw, dy0, dBz - tz * hw];
+                  const br = [dBx + tx * hw, dy0, dBz + tz * hw];
+                  const blt = [dBx - tx * hw, dy1, dBz - tz * hw];
+                  const brt = [dBx + tx * hw, dy1, dBz + tz * hw];
+                  const fp = [dFx, dPeak, dFz];
+                  const bp = [dBx, dPeak, dBz];
+                  // Front face, cheeks, gable triangle, and mini-pitched slate roof
+                  poly(walls, [fr, fl, flt, frt], [nx, 0, nz], dormWall);
+                  poly(walls, [frt, flt, fp], [nx, 0, nz], dormWall);
+                  poly(walls, [fl, bl, blt, flt], [-tx, 0, -tz], mul(dormWall, 0.85));
+                  poly(walls, [br, fr, frt, brt], [tx, 0, tz], mul(dormWall, 0.85));
+                  poly(walls, [flt, blt, bp, fp], [-tx * 0.65, 0.76, -tz * 0.65], slateA);
+                  poly(walls, [brt, frt, fp, bp], [tx * 0.65, 0.76, tz * 0.65], slateB);
+                  slant(ink, flt[0], flt[1], flt[2], fp[0], fp[1], fp[2], 0.015);
+                  slant(ink, frt[0], frt[1], frt[2], fp[0], fp[1], fp[2], 0.015);
+                  slant(ink, fp[0], fp[1], fp[2], bp[0], bp[1], bp[2], 0.015);
+                  // Dormer window pane
+                  const wHw = hw * 0.68;
+                  const wOn =
+                    hash2(idx * 37 + s * 13 + di2 * 7, 89) < Math.max(0.25, litRate) * night;
+                  const wCol = rgb(wOn ? 0xffe2a0 : WINDOW_DARK);
+                  const wO = 0.03;
+                  quad(flat, wCol, null, [
+                    dFx + tx * wHw + nx * wO,
+                    dy0 + 0.14,
+                    dFz + tz * wHw + nz * wO,
+                    dFx - tx * wHw + nx * wO,
+                    dy0 + 0.14,
+                    dFz - tz * wHw + nz * wO,
+                    dFx - tx * wHw + nx * wO,
+                    dy1 - 0.1,
+                    dFz - tz * wHw + nz * wO,
+                    dFx + tx * wHw + nx * wO,
+                    dy1 - 0.1,
+                    dFz + tz * wHw + nz * wO,
+                  ]);
+                  const io = 0.038;
+                  slant(
+                    ink,
+                    dFx - tx * wHw + nx * io,
+                    dy0 + 0.14,
+                    dFz - tz * wHw + nz * io,
+                    dFx + tx * wHw + nx * io,
+                    dy0 + 0.14,
+                    dFz + tz * wHw + nz * io,
+                    0.011,
+                  );
+                  slant(
+                    ink,
+                    dFx - tx * wHw + nx * io,
+                    dy1 - 0.1,
+                    dFz - tz * wHw + nz * io,
+                    dFx + tx * wHw + nx * io,
+                    dy1 - 0.1,
+                    dFz + tz * wHw + nz * io,
+                    0.011,
+                  );
+                  slant(
+                    ink,
+                    dFx - tx * wHw + nx * io,
+                    dy0 + 0.14,
+                    dFz - tz * wHw + nz * io,
+                    dFx - tx * wHw + nx * io,
+                    dy1 - 0.1,
+                    dFz - tz * wHw + nz * io,
+                    0.011,
+                  );
+                  slant(
+                    ink,
+                    dFx + tx * wHw + nx * io,
+                    dy0 + 0.14,
+                    dFz + tz * wHw + nz * io,
+                    dFx + tx * wHw + nx * io,
+                    dy1 - 0.1,
+                    dFz + tz * wHw + nz * io,
+                    0.011,
+                  );
+                }
+              }
+            }
+            // Flat deck cap at top of mansard
+            const deckTris = earclip2D(inner);
+            for (let t = 0; t < deckTris.length; t += 3) {
+              const a = inner[deckTris[t]],
+                b = inner[deckTris[t + 1]],
+                c = inner[deckTris[t + 2]];
+              poly(
+                walls,
+                [
+                  [a[0], yTop, a[1]],
+                  [b[0], yTop, b[1]],
+                  [c[0], yTop, c[1]],
+                ],
+                [0, 1, 0],
+                mul(slateA, 0.9),
+              );
+            }
+          }
+        }
+
+        // Art-Deco multi-tiered setbacks + glowing lantern frieze + vertical illuminated beacon spire
+        if (pb.roofKind === 'art_deco') {
+          const beaconHex = pb.rooftopSign?.color ?? 0x5ff0e0;
+          const beaconCol = dim(rgb(beaconHex), 0.25);
+          const goldTrim = rgb(0xffe2a0);
+          const inset1 = (pb.stepInset ?? 0.65) * T;
+          const h1 = pb.stepHeight ?? Math.min(3.6, Math.max(2.4, pb.height * 0.24));
+          let topPts = ptsM;
+          let curY = yb + pb.height;
+
+          const tier1 = insetPoly2D(ptsM, inset1) ?? insetPoly2D(ptsM, inset1 * 0.65);
+          if (tier1) {
+            emitExtrudedRing(
+              tier1,
+              curY + 0.02,
+              h1,
+              mix3(col, WHITE, 0.14),
+              mul(roofCol, 1.06),
+              null,
+              idx * 59 + 17,
+              false,
+              Math.max(0.45, litRate),
+              false,
+              { artDecoTier: true },
+            );
+            curY += 0.02 + h1;
+            topPts = tier1;
+
+            // Tier 2 crown lantern setback with glowing perimeter frieze
+            const h2 = Math.max(1.8, h1 * 0.62);
+            const tier2 = insetPoly2D(tier1, inset1 * 0.78) ?? insetPoly2D(tier1, 0.75);
+            if (tier2) {
+              emitExtrudedRing(
+                tier2,
+                curY + 0.02,
+                h2,
+                mix3(col, WHITE, 0.26),
+                mul(roofCol, 1.12),
+                null,
+                idx * 83 + 41,
+                false,
+                Math.max(0.55, litRate),
+                false,
+                { artDecoTier: true },
+              );
+              // Glowing horizontal crown frieze around Tier 2
+              const fy0 = curY + 0.02 + h2 - 0.92;
+              const fy1 = curY + 0.02 + h2 - 0.48;
+              for (let s = 0; s < tier2.length; s++) {
+                const [ax, az] = tier2[s];
+                const [bx, bz] = tier2[(s + 1) % tier2.length];
+                const dx = bx - ax,
+                  dz = bz - az;
+                const elen = Math.hypot(dx, dz);
+                if (elen < 0.8) continue;
+                const nx = dz / elen,
+                  nz = -dx / elen;
+                const o = 0.04;
+                quad(flat, beaconCol, null, [
+                  bx + nx * o,
+                  fy0,
+                  bz + nz * o,
+                  ax + nx * o,
+                  fy0,
+                  az + nz * o,
+                  ax + nx * o,
+                  fy1,
+                  az + nz * o,
+                  bx + nx * o,
+                  fy1,
+                  bz + nz * o,
+                ]);
+              }
+              curY += 0.02 + h2;
+              topPts = tier2;
+            }
+          }
+
+          // Centroid of top tier -> stepped ziggurat plinth + tapered Art-Deco spire + illuminated vertical fins + beacon
+          let cx = 0,
+            cz = 0;
+          for (const [px, pz] of topPts) {
+            cx += px;
+            cz += pz;
+          }
+          cx /= topPts.length;
+          cz /= topPts.length;
+          const spireBase = curY + 0.02;
+          const spireH = Math.min(6.2, Math.max(3.4, pb.height * 0.34));
+          const zigW = 1.45;
+          aabb(
+            walls,
+            mix3(col, WHITE, 0.24),
+            cx - zigW,
+            spireBase,
+            cz - zigW,
+            cx + zigW,
+            spireBase + 0.75,
+            cz + zigW,
+          );
+          aabb(
+            walls,
+            mix3(col, WHITE, 0.32),
+            cx - zigW * 0.66,
+            spireBase + 0.75,
+            cz - zigW * 0.66,
+            cx + zigW * 0.66,
+            spireBase + 1.4,
+            cz + zigW * 0.66,
+          );
+          // Tapered 4-sided steel/stone Art-Deco spire shaft
+          const shY0 = spireBase + 1.4;
+          const shY1 = spireBase + spireH;
+          const r0 = 0.44,
+            r1 = 0.09;
+          const spireSteel = mix3(col, WHITE, 0.42);
+          const corners0: [number, number][] = [
+            [cx - r0, cz - r0],
+            [cx + r0, cz - r0],
+            [cx + r0, cz + r0],
+            [cx - r0, cz + r0],
+          ];
+          const corners1: [number, number][] = [
+            [cx - r1, cz - r1],
+            [cx + r1, cz - r1],
+            [cx + r1, cz + r1],
+            [cx - r1, cz + r1],
+          ];
+          const faceN: V3[] = [
+            [0, 0.12, -1],
+            [1, 0.12, 0],
+            [0, 0.12, 1],
+            [-1, 0.12, 0],
+          ];
+          for (let f = 0; f < 4; f++) {
+            const a0 = corners0[f],
+              b0 = corners0[(f + 1) % 4];
+            const a1 = corners1[f],
+              b1 = corners1[(f + 1) % 4];
+            poly(
+              walls,
+              [
+                [b0[0], shY0, b0[1]],
+                [a0[0], shY0, a0[1]],
+                [a1[0], shY1, a1[1]],
+                [b1[0], shY1, b1[1]],
+              ],
+              faceN[f],
+              f % 2 ? spireSteel : mul(spireSteel, 0.88),
+            );
+            slant(ink, a0[0], shY0, a0[1], a1[0], shY1, a1[1], 0.02);
+            // Illuminated vertical beacon light strip centered on each face of the spire
+            const mx0 = (a0[0] + b0[0]) * 0.5,
+              mz0 = (a0[1] + b0[1]) * 0.5;
+            const mx1 = (a1[0] + b1[0]) * 0.5,
+              mz1 = (a1[1] + b1[1]) * 0.5;
+            const fx = faceN[f][0],
+              fz = faceN[f][2];
+            const tx = -fz,
+              tz = fx;
+            const sw = 0.11;
+            const off = 0.04;
+            quad(flat, beaconCol, null, [
+              mx0 + tx * sw + fx * off,
+              shY0 + 0.18,
+              mz0 + tz * sw + fz * off,
+              mx0 - tx * sw + fx * off,
+              shY0 + 0.18,
+              mz0 - tz * sw + fz * off,
+              mx1 - tx * sw * 0.5 + fx * off,
+              shY1 - 0.12,
+              mz1 - tz * sw * 0.5 + fz * off,
+              mx1 + tx * sw * 0.5 + fx * off,
+              shY1 - 0.12,
+              mz1 + tz * sw * 0.5 + fz * off,
+            ]);
+          }
+          // Glowing Art-Deco crown beacon cube + finial rod + bright long-range halo
+          const orbR = 0.24;
+          const oy0 = shY1,
+            oy1 = shY1 + 0.55;
+          for (const [fx, fz] of [
+            [0, -1],
+            [1, 0],
+            [0, 1],
+            [-1, 0],
+          ]) {
+            const tx = -fz,
+              tz = fx;
+            quad(flat, goldTrim, null, [
+              cx + fx * orbR + tx * orbR,
+              oy0,
+              cz + fz * orbR + tz * orbR,
+              cx + fx * orbR - tx * orbR,
+              oy0,
+              cz + fz * orbR - tz * orbR,
+              cx + fx * orbR - tx * orbR,
+              oy1,
+              cz + fz * orbR - tz * orbR,
+              cx + fx * orbR + tx * orbR,
+              oy1,
+              cz + fz * orbR + tz * orbR,
+            ]);
+          }
+          beam(ink, cx, oy1, cz, cx, oy1 + 1.1, cz, 0.045);
+          glows.push({
+            x: cx,
+            y: oy0 + 0.3,
+            z: cz,
+            size: 5.5,
+            color: beaconHex,
+            k: 0.72 * (0.4 + 0.6 * night),
+          });
+        }
+
+        // Pitched Gable roof aligned to the polygon's longest edge + brick chimney
+        if (pb.roofKind === 'gable') {
+          let bestLen = 0,
+            ux = 1,
+            uz = 0;
+          for (let s = 0; s < ptsM.length; s++) {
+            const [ax, az] = ptsM[s];
+            const [bx, bz] = ptsM[(s + 1) % ptsM.length];
+            const l = Math.hypot(bx - ax, bz - az);
+            if (l > bestLen) {
+              bestLen = l;
+              ux = (bx - ax) / l;
+              uz = (bz - az) / l;
+            }
+          }
+          const vx = -uz,
+            vz = ux;
+          let a0 = Infinity,
+            a1 = -Infinity,
+            b0 = Infinity,
+            b1 = -Infinity;
+          for (const [px, pz] of ptsM) {
+            const pa = px * ux + pz * uz;
+            const pb2 = px * vx + pz * vz;
+            if (pa < a0) a0 = pa;
+            if (pa > a1) a1 = pa;
+            if (pb2 < b0) b0 = pb2;
+            if (pb2 > b1) b1 = pb2;
+          }
+          const EAVE = 0.32;
+          a0 -= EAVE;
+          a1 += EAVE;
+          b0 -= EAVE;
+          b1 += EAVE;
+          const spanB = b1 - b0;
+          const rise = Math.max(1.6, Math.min(3.8, spanB * 0.24));
+          const y0 = yb + pb.height + 0.03;
+          const y1 = y0 + rise;
+          const bm = (b0 + b1) * 0.5;
+          const half = spanB * 0.5;
+          const sl = Math.hypot(half, rise);
+          const G = (a: number, y: number, b: number): [number, number, number] => [
+            a * ux + b * vx,
+            y,
+            a * uz + b * vz,
+          ];
+          const rc = rgb(pb.roofColor ?? 0x6a4e68);
+          const eaveCol = mul(rc, 0.82);
+          const endCol = mix3(col, WHITE, 0.14);
+          for (const sd of [-1, 1]) {
+            const be = sd < 0 ? b0 : b1;
+            const nSlope: V3 = [(sd * vx * rise) / sl, half / sl, (sd * vz * rise) / sl];
+            poly(walls, [G(a0, y0, be), G(a1, y0, be), G(a1, y1, bm), G(a0, y1, bm)], nSlope, [
+              eaveCol,
+              eaveCol,
+              rc,
+              rc,
+            ]);
+            slant(ink, ...G(a0, y0, be), ...G(a1, y0, be), 0.024);
+            const ae = sd < 0 ? a0 : a1;
+            poly(
+              walls,
+              [G(ae, y0, b0), G(ae, y0, b1), G(ae, y1 - 0.02, bm)],
+              [sd * ux, 0, sd * uz],
+              [mul(endCol, 0.86), mul(endCol, 0.86), endCol],
+            );
+            slant(ink, ...G(ae, y0, b0), ...G(ae, y0, b1), 0.02);
+            slant(ink, ...G(ae, y0, b0), ...G(ae, y1, bm), 0.024);
+            slant(ink, ...G(ae, y0, b1), ...G(ae, y1, bm), 0.024);
+          }
+          poly(
+            walls,
+            [G(a0, y0, b0), G(a1, y0, b0), G(a1, y0, b1), G(a0, y0, b1)],
+            [0, -1, 0],
+            mul(rc, 0.55),
+          );
+          slant(ink, ...G(a0, y1, bm), ...G(a1, y1, bm), 0.028);
+          // Brick chimney on one slope
+          const ca = a0 + (a1 - a0) * 0.32;
+          const cb = bm + half * 0.28;
+          const [chX, , chZ] = G(ca, y0, cb);
+          const chY0 = y0 + rise * 0.38;
+          const chY1 = y1 + 0.55;
+          const brick = mul(mix3(rc, rgb(0x9a5a50), 0.6), 0.9);
+          aabb(walls, brick, chX - 0.32, chY0, chZ - 0.32, chX + 0.32, chY1, chZ + 0.32);
+          aabb(
+            walls,
+            mul(brick, 0.72),
+            chX - 0.38,
+            chY1,
+            chZ - 0.38,
+            chX + 0.38,
+            chY1 + 0.14,
+            chZ + 0.38,
+          );
         }
       };
 

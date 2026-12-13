@@ -21,9 +21,12 @@ import {
   LevelBuilder,
   WALL,
   type ChapterDef,
+  type DualCrosswalk,
   type DualRoadLayer,
   type PolyBuilding,
+  type PolyRoofKind,
   type Rect,
+  type SurfaceTheme,
   type Theme,
   type WallKind,
 } from './level';
@@ -48,6 +51,12 @@ export interface DualCitySpec {
   lit?: number;
   /** Industrial/warehouse plain facade mode for Tier 2 & Tier 3 PolyBuildings (default false). */
   plain?: boolean;
+  /** Optional road surface theme for this Dual-Grid layer ('wet_cobble' | 'tram_avenue' | 'canal_quay' | 'market_flagstone'). */
+  surfaceTheme?: SurfaceTheme;
+  /** Optional explicit curved/angled crosswalk zebras over the Dual-Grid carriageway. */
+  crosswalks?: readonly DualCrosswalk[];
+  /** Auto-paint crosswalk zebras where 1-cell streets enter 2-cell avenues or hubs (default false). */
+  autoCrosswalks?: boolean;
   /**
    * Multi-line ASCII macro-grid blueprint (1 char = 1 macro cell = 12 m x 12 m):
    *   '.' = Dual-Grid road (1 cell = 12 m street, 2 cells = 24 m avenue, auto-flares with 0 adapters!)
@@ -170,10 +179,18 @@ export function buildRoundCornerPoly(
     arcSegs?: number;
     height: number;
     color: number;
+    roofKind?: PolyRoofKind;
     roofColor?: number;
     awningColor?: number;
     lv?: number;
     turret?: boolean;
+    stepHeight?: number;
+    stepInset?: number;
+    shopfront?: PolyBuilding['shopfront'];
+    balconies?: boolean;
+    pilasters?: boolean;
+    rooftopSign?: PolyBuilding['rooftopSign'];
+    autoCarve?: boolean;
     lit?: number;
     plain?: boolean;
     tag?: string;
@@ -236,16 +253,24 @@ export function buildRoundCornerPoly(
   if (corners.sw) pushArc(x0 + r, z1 - r, Math.PI * 0.5, Math.PI, -1, 1);
   else pts.push([x0, z1]);
 
+  const resolvedRoofKind: PolyRoofKind = opts.roofKind ?? (turrets.length ? 'turret' : 'flat');
   return {
     points: pts,
     lv: opts.lv ?? 0,
     height: opts.height,
     color: opts.color,
-    roofKind: turrets.length ? 'turret' : 'flat',
+    roofKind: resolvedRoofKind,
     roofColor: opts.roofColor ?? 0x4e6478,
-    turret: turrets[0],
-    turrets: turrets.length ? turrets : undefined,
+    turret: resolvedRoofKind === 'turret' ? turrets[0] : undefined,
+    turrets: resolvedRoofKind === 'turret' && turrets.length ? turrets : undefined,
+    ...(opts.stepHeight !== undefined ? { stepHeight: opts.stepHeight } : {}),
+    ...(opts.stepInset !== undefined ? { stepInset: opts.stepInset } : {}),
     awnings: awnings.length ? awnings : undefined,
+    ...(opts.shopfront !== undefined ? { shopfront: opts.shopfront } : {}),
+    ...(opts.balconies ? { balconies: true } : {}),
+    ...(opts.pilasters ? { pilasters: true } : {}),
+    ...(opts.rooftopSign ? { rooftopSign: opts.rooftopSign } : {}),
+    ...(opts.autoCarve ? { autoCarve: true } : {}),
     ...(opts.lit !== undefined ? { lit: opts.lit } : {}),
     ...(opts.plain ? { plain: true } : {}),
     tag: opts.tag ?? 'tier2_round_corner',
@@ -283,10 +308,18 @@ export function buildStreetHuggingParcel(
     arcSegs?: number;
     height: number;
     color: number;
+    roofKind?: PolyRoofKind;
     roofColor?: number;
     awningColor?: number;
     lv?: number;
     stepped?: boolean;
+    stepHeight?: number;
+    stepInset?: number;
+    shopfront?: PolyBuilding['shopfront'];
+    balconies?: boolean;
+    pilasters?: boolean;
+    rooftopSign?: PolyBuilding['rooftopSign'];
+    autoCarve?: boolean;
     lit?: number;
     plain?: boolean;
     tag?: string;
@@ -481,11 +514,16 @@ export function buildStreetHuggingParcel(
     lv: opts.lv ?? 0,
     height: opts.height,
     color: opts.color,
-    roofKind: opts.stepped !== false ? 'stepped' : 'flat',
+    roofKind: opts.roofKind ?? (opts.stepped !== false ? 'stepped' : 'flat'),
     roofColor: opts.roofColor ?? 0x4a4662,
-    stepHeight: 2.0,
-    stepInset: 0.72,
+    stepHeight: opts.stepHeight ?? 2.0,
+    stepInset: opts.stepInset ?? 0.72,
     awnings: awnings.length ? awnings : undefined,
+    ...(opts.shopfront !== undefined ? { shopfront: opts.shopfront } : {}),
+    ...(opts.balconies ? { balconies: true } : {}),
+    ...(opts.pilasters ? { pilasters: true } : {}),
+    ...(opts.rooftopSign ? { rooftopSign: opts.rooftopSign } : {}),
+    ...(opts.autoCarve ? { autoCarve: true } : {}),
     ...(opts.lit !== undefined ? { lit: opts.lit } : {}),
     ...(opts.plain ? { plain: true } : {}),
     tag: opts.tag ?? 'tier3_poly_parcel',
@@ -721,6 +759,9 @@ export function compileDualCity(b: LevelBuilder, spec: DualCitySpec): DualCityRe
     rows: R,
     cells,
     sidewalkMargin: swMargin,
+    ...(spec.surfaceTheme ? { surfaceTheme: spec.surfaceTheme } : {}),
+    ...(spec.crosswalks?.length ? { crosswalks: spec.crosswalks } : {}),
+    ...(spec.autoCrosswalks ? { autoCrosswalks: true } : {}),
   };
   b.dualRoad(layer);
 
