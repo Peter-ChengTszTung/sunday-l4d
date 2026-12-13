@@ -52,7 +52,7 @@ const silverFS = /*glsl*/ `
  uniform vec3 uTorchPos;
  uniform vec3 uTorchDir;
  uniform float uTorchOn;
- 
+
  // A distant or edge-on partition reads as tarnished glass. Its bright
  // strip moves across the surface as the view tips up to the ceiling.
  vec3 dull(vec3 rd,float k){

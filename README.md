@@ -1,8 +1,8 @@
 # Chibi Outbreak
 
-A browser co-op zombie survival shooter for up to 4 players. Chibi characters, cel-shaded
-toon rendering with ink outlines, and a server-driven horde. TypeScript end to end, rendered
-with [PlayCanvas](https://playcanvas.com).
+A desktop browser co-op zombie survival shooter for up to eight players, tuned for squads of four.
+The default look pairs chibi characters and ink outlines with a server-driven horde. Built with
+TypeScript and [PlayCanvas](https://playcanvas.com) on WebGL2.
 
 ## Run it
 
@@ -128,14 +128,16 @@ docs/     campaign.md — story bible and per-chapter quest briefs
   (`shared/regions.ts`; `b.density(...)` in a chapter scales or zeroes an area), so a cleared
   street stays cleared. Run the server with `DIRECTOR_DEBUG=1` to log phase changes, ambush
   releases, lone-wolf picks, the rolled Brute point and wanderer placement.
-- **Look:** PlayCanvas has no built-in toon material, so `client/src/gfx.ts` holds a few small
-  custom GLSL shaders: 4-step banded lighting, a stepped flashlight cone, fog, and inverted-hull
-  ink outlines. Architecture ink lines are thin beam geometry. Lamps light the scene through a
-  baked top-down light map (`atmo.ts`: sky exposure, warm street lamps, cool ceiling fixtures) that
-  the toon shader samples by world position and bands. `arch.ts` builds walls, shopfronts, door
-  frames and ceilings, `ground.ts` the painted ground, curbs and water, per 32x32-tile chunk. `client/src/geo.ts` is a small
-  primitive/merge kit; all models are built from it in code and all sound is synthesised, so
-  there are no asset files. The shaders are GLSL only, so rendering uses WebGL2 (not WebGPU).
+- **Presentation** uses the graphics quality preference on each browser. The first four
+  settings use the original toon renderer and resolution caps. Sharp is the default.
+  Realistic loads its own renderer, procedural assets, interface and Web Audio mix.
+  Everyone shares the same simulation, level, objectives, collision and rooms.
+  See the [developer review and reproduction guide](docs/realism.md) for the layer
+  boundaries, local benchmarks and evidence viewer.
+- **Rendering** uses PlayCanvas with GLSL. Classic’s banded lighting, flashlight,
+  fog and ink outlines live in `client/src/classic/gfx.ts`. The enhanced renderer
+  starts at `client/src/gfx.ts`. Both generate the world and all models in code
+  and synthesise their sound in the browser.
 
 ## Checks
 

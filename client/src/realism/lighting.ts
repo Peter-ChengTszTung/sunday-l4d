@@ -499,7 +499,7 @@ ${foliage ? plantMask : ''}
     if(tag==${M.weave}.||tag==${M.canvas}.||tag==${M.cloth}.)specular=vec3(.018+.008*lm.r*uClimate.z);
     #endif
     vec3 albedo=base*(1.-metal);
-    ${foliage ? 'if(vSurface>=64.)specular=vec3(.016);' : ''} 
+    ${foliage ? 'if(vSurface>=64.)specular=vec3(.016);' : ''}
     #ifdef WOODLAND
     if(tag==9.)specular=vec3(.001);
     #endif

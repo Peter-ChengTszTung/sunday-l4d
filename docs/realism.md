@@ -1,0 +1,147 @@
+# Project Realism developer guide
+
+## Playing together
+
+Use Node 26 or later. In a fresh checkout, install dependencies with `npm ci`. Start `npm run dev` and open <http://localhost:3000> in a desktop WebGL2 browser. For a local production run, use `npm run build` followed by `npm start`. Each server serves both the client and the room socket. Only one server needs to run.
+
+The lobby’s existing **Graphics quality** control and the pause panel share one preference. A fresh profile starts on **Sharp**. Existing numerical choices, custom caps, anti-aliasing and the performance panel retain their settings. English and Traditional Chinese are available. The target is desktop play. Existing touch input remains in the shared game and is outside this release’s acceptance tests.
+
+| Graphics quality | Cap on device pixel ratio | Presentation |
+| ---------------- | ------------------------: | ------------ |
+| Fastest          |                      0.75 | Classic      |
+| Fast             |                         1 | Classic      |
+| Balanced         |                      1.25 | Classic      |
+| Sharp            |                         2 | Classic      |
+| Realistic        |                         2 | Realistic    |
+
+Numeric changes within Classic take effect immediately. Moving between presentations in the lobby reloads the page with the new renderer. In a match the choice stays pending until return to the lobby. Selecting the active presentation cancels the pending change. **Reload and leave** explicitly drops the local connection. The invitation remains available and rejoining takes a new player ID. Equipment and progress belonging to the old player do not migrate to that ID. Remaining teammates stay in the same room. There is no automatic disconnect on selection and no in-place WebGL renderer swap.
+
+To compare views locally, use two separate browser profiles. Create a private room in one and open the invitation in the other. Profiles isolate saved choices. Tabs sharing the same origin share durable settings, but changing one tab does not change another running renderer. The game falls back to tab history when the browser denies or exhausts storage, and reports a failure if neither store works.
+
+## What ships
+
+- `client/src/gfxsettings.ts` separates `chibi.scale` from `chibi.presentation`. `gfxui.ts` creates one dropdown per settings panel. `preferences.ts` and `lobby.ts` carry pending settings and form state through a reload.
+- `client/src/presentation.ts` imports one graph. `classic/entry.ts` loads the original presentation recovered from `c2d169c`, including the original CSS, shaders, actors, motion, effects, worlds, sound and visibility tables. `realism/entry.ts` starts the enhanced presentation. Its preparation worker is requested only by that presentation. Classic retains the old low-resolution behaviour, including its original pixel-ratio caps.
+- `main.ts` owns the common input loop, player state, hit tests, interactions and message handling. `view-events.ts` passes game events to the local presenter. Every client uses the same chapter registry, collision, enemy IDs, pickups, quests and progression. Quality is never a matchmaking, room or simulation field.
+- `shared/protocol.ts` and `server/combat.ts` extend two existing server events with optional contact details. The accepted shot and shove supply the same target IDs to different presenters. Older clients can ignore the tail and newer clients accept the shorter tuples. Movement, damage, gameplay timing and authority stay on their original sides of the connection.
+- Realistic keeps the game’s low eye height, action durations, existing hit volumes and whimsical encounters. Character motion, fitted equipment, recoil, camera response, debris, lighting and sound are local presentation. Realistic has independent controls for camera movement, bright flashes, volume groups, caption and HUD size and contrast.
+
+## Reproducing the assets
+
+The game generates geometry, paint, texture channels, lighting data, lettering, poses, particles and sound from source. It needs no external model, texture, font pack, recorded sample, image service or hosted asset library. The browser and operating system supply ordinary text rendering. The review uses captured game output, which never becomes a runtime asset.
+
+| Family                      | Entry points under `client/src`                                                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| People and infected         | `realism/profile.ts`, `features.ts`, `portrait.ts`, `groom.ts`, `skeleton.ts`, `wardrobe.ts`, `infection.ts` and `chibi.ts`                              |
+| Motion and hands            | `realism/movement.ts`, `stride.ts`, `footing.ts`, `care.ts`, `jostle.ts`, `ends.ts`, `carriage.ts`, `hands.ts`, `grasp.ts` and `viewmodel.ts`            |
+| Objects and surroundings    | `world.ts`, `arch.ts`, `ground.ts`, `realism/forge.ts`, `stock.ts`, `motor.ts`, `vehicles.ts`, `venues.ts`, `silva.ts`, `herbarium.ts` and `workshop.ts` |
+| Materials and atmosphere    | `gfx.ts`, `surfaces.ts`, `realism/grain.ts`, `finishes.ts`, `lighting.ts`, `shadows.ts`, `lens.ts`, `sky.ts`, `reflection.ts` and `lookingglass.ts`      |
+| Action and surface feedback | `fx.ts`, `realism/contact.ts`, `strike.ts`, `impacts.ts`, `tracks.ts`, `stains.ts`, `loose-paper.ts`, `distress.ts` and `collapse.ts`                    |
+| Synthesised sound           | `audio.ts` and `sound/`, especially `bank.ts`, `tract.ts`, `foley.ts`, `acoustics.ts`, `atmosphere.ts`, `score.ts` and `mixer.ts`                        |
+| Interface                   | `realistic.css`, `hud.ts`, `realism/ui/` and the English-keyed `locales/zh-hant/` dictionaries                                                           |
+
+In each row, names following a subdirectory share that directory until the next path at the root. See [art direction](realism-art.md), [technical research](realism-research.md) and the [development log](realism-log.md) for implementation studies and rejected variants.
+
+### Generated tables
+
+The normal build uses checked-in TypeScript tables. Generate them again after changing their sources. No Blender export is required to play.
+
+```sh
+npm run bake:icons
+npm run check:icons
+npm run bake:stock
+npm run check:stock
+npm run bake:cull
+npm run check:cull
+npm run check:cull -- --classic
+npm run check:models
+npm run build
+```
+
+`bake:icons` rebuilds inventory silhouettes. `bake:stock` records near and far mesh bounds for deferred construction. `bake:cull` builds enhanced visibility from the finished world, with optional zero-based chapter index. Use `CULL_JOBS=1 npm run bake:cull` for a lower memory peak. The unchanged Classic geometry uses the checkpoint’s tables under `classic/pvs`. The validation compares hidden material ranges and hardware instances against actual triangles. `check:models` writes `docs/reviews/realism/asset-manifest.json` with generator and mesh information. Many placements share one model.
+
+## Reproducing the review
+
+Run from the project root. The browser drivers expect the local development server, including debug commands and the Testing Room, on port 3000 or the specified `PORT`. Use a separate terminal for `npm run dev`. Build `dist` before running the suite. Release tests serve that directory on ephemeral loopback ports and forward room traffic to the same server. The reference build extracts only client and shared source plus build configuration from the local `c2d169c` Git object. Both versions use the same installed dependencies.
+
+The recorded review used Node 26.13.1, PlayCanvas 2.24.4, Vite 8.4.2 and ws 8.23.2 from the existing working directory. The committed lockfile pins PlayCanvas 2.24.2, Vite 8.3.8 and ws 8.23.0. A separate clean source extraction with that lockfile passed typechecking, the production build and the presentation dependency check. Four clients from that clean build also passed the mixed-room test against the running development server. The full timing and image comparisons below use the working directory versions throughout.
+
+The complete review on macOS uses a local Chromium build with a working GPU, Firefox, Swift and WebKit, Blender, FFmpeg and FFprobe, Git, tar, zip and unzip. The browser drivers accept `CHROME_BIN` or `CHROMIUM_BIN` and `FIREFOX_BIN`. Blender is used in a separate graphics check that renders a temporary export of generated geometry. The application and the offline review run without Blender. The browser tests create disposable profiles. Keep unrelated GPU-heavy work stopped while timing or recording.
+
+```sh
+npm run build
+npm run review:collect -- check
+npm run review:collect -- visibility
+npm run review:collect -- maps
+npm run review:collect -- cast
+npm run review:collect -- interface
+npm run review:collect -- settings
+npm run review:collect -- compatibility
+npm run review:collect -- team
+npm run review:collect -- passage
+npm run review:collect -- platforms
+npm run review:collect -- graphics
+npm run review:collect -- masters
+npm run review:collect -- films
+npm run review:collect -- performance
+npm run review:book -- --zip
+```
+
+Each group is sequential and can rerun named cases, for example `npm run review:collect -- performance sharp1080 real1080`. The command list lives in `scripts/review/plan.ts`. Logs and return codes land in `docs/reviews/realism/runs`. The camera group keeps an existing `before` series. To refresh the independent baseline, run `npm run review:collect -- maps before` before collecting the other views. The verification suite reruns the room, scenario, subsystem, formatting and import checks. Run `npm run review:book -- --preview --check` to inspect an interim gallery after collecting the required images and films.
+
+The packaged review opens directly from `docs/reviews/realism/index.html` or from `index.html` inside the extracted `docs/reviews/Project-Realism.zip`. Keep the folders together. The ZIP contains a curated set of review media, metadata, reports and notes. The playable source and generators remain in Git. A source-only ZIP can run the game and regenerate its assets. Checkpoint comparisons require the original Git object and therefore a Git checkout. Raw scratch views and development experiments stay out of the ZIP.
+
+### Reading the evidence
+
+- **Campaign** compares the original Git build, Sharp and Realistic at the same pose, field of view, resolution and objective. The draggable divider works on registered images. The original and Sharp images are also compared pixel by pixel.
+- **Survivors, Infected, Equipment and Objects** contain in-engine studio studies. **Interface** includes both languages and controlled stress cases. Some layout tests deliberately supply a crowded roster and inventory.
+- **Films** offers simultaneous paired video and individual players with separate stereo audio. The paired MP4 defaults to Realistic audio. **Stills** includes image pairs, the checkpoint compatibility test and the Last Stop route. Co-op players have independent cameras. A nearby teammate can fill a Classic view.
+- **Audio** replays recorded output from the running game. Click a named cue or scrub its two-channel waveform. Switch presentations during the first track to keep the corresponding cue. The other tracks isolate the enhanced mixer. Quiet and muted sections are intentional. Headphones help with the stereo checks.
+- **Report** links the raw data and command output. Follow the section links to jump directly to performance, validation, audio or grouped logs. Asset and camera generation are reproducible. Runtime events, audio scheduling, GPU timing and browser rasterisation can vary between runs.
+
+## Scope of the measurements
+
+The main runs used a single Apple M3 Pro desktop setup with 18 GB of unified memory. Chromium 151 used WebGL2 through ANGLE Metal. The display ran at about 60 Hz. The camera sweeps come from the development viewers. The multiplayer, video, compatibility and performance tests use the production client. The rooms run on the local server. This distinction matters for loading times and frame comparisons.
+
+### Classic fidelity
+
+The reference is the pre-overhaul sweep from `c2d169c`. Each entry records chapter, step, XYZ, pitch, yaw, field of view, pixel dimensions and PNG hash. The final sweep covered 206 camera positions per presentation at 1440 × 810. Every immediate repeat was identical, and every Realistic frame differed from the checkpoint. The view counts for the eight maps in order were 28, 27, 26, 24, 25, 26, 23 and 27.
+
+With normal streaming, 194 Sharp PNGs matched byte for byte. Across all 240,278,400 pixels, 24,162 changed (0.0101%). Of those, 2,277 differed by more than one channel level. The highest individual difference was 16/255 on the dock floor in `ch3-3`. A new render of `ch3-3` directly from the original checkpoint reproduced the Sharp PNG, including that pixel. The biggest per-frame RGB root mean square difference was 0.109 out of 255.
+
+The original `ground.ts` spreads background painting over several frames using a 1.5 ms budget. The same drawing operations can reach the browser's canvas in different batches. The follow-up `--paint-clock` control uses the document animation timeline for `performance.now()` inside the two paused level viewers. This keeps the clock constant during a frame. It leaves the renderer, the original captures, live trials and benchmarks unchanged. The control reproduced 205 of 206 images byte for byte. The remaining difference at `ch1-2` affected 1,343 pixels by one code value each. Those two controlled images and both manifests are in the review. The control substantially reduces variation but cannot attribute every changed pixel to a single cause.
+
+Every one of the 49 Classic field guide images matched its checkpoint hash. The comparison driver supplies missing labels and pose lists for later enemies to the temporary copy of the old guide. It uses the original models and rendering code.
+
+### Generation and sound
+
+- The inventory records 877 entries, including shared models and generated variations. The studio check repeats 132 views, including eight full-length figures, eight portraits, six walker variants, 24 enemy types, 19 equipment models, 19 first-person views and 48 environment studies.
+- The two visibility passes sampled 1,200 viewpoints each across eight chapters. Of 41,908,035 Classic and 87,732,461 Realistic rays towards excluded geometry, none reached a visible surface. These are sampled tests. Unsampled positions or transient occluders can still show artifacts.
+- Eight stereo recordings from the runtime mixer covered 14,707,200 sample frames. There were no missing frames, clipped samples or reported mixer trips. The matched sequence measured −27.8 LUFS and −3.7 dBTP in Sharp, and −25.4 LUFS and −5.6 dBTP in Realistic. These are objective signal checks. Voices, ambience, distance and gameplay balance still warrant listening on different speakers and headphones.
+
+### Performance in a populated room
+
+Each run uses one Chromium client with a fresh profile and a 16:9 drawing buffer. The driver starts on Coast Road, advances to the weighbridge, walks, requests 96 infected from the server and fires into the approaching crowd. It keeps the player alive and suppresses extra director waves. The camera still moves, enemies can react or die and the server sends real snapshots. The combat sample uses 165 frames and the close crowd sample uses 151. Individual kill counts, horde composition and frame times vary. These are short local trials.
+
+| Build                            | Output | Street FPS | Surge FPS | Combat FPS | Combat p95 interval | Close crowd FPS |
+| -------------------------------- | ------ | ---------: | --------: | ---------: | ------------------: | --------------: |
+| `c2d169c`                        | 1080p  |      59.99 |     59.99 |      59.96 |             18.2 ms |           59.99 |
+| Sharp                            | 1080p  |      60.01 |     60.00 |      59.96 |             17.9 ms |           60.00 |
+| Realistic                        | 1080p  |      59.96 |     60.02 |      60.02 |             18.4 ms |           59.21 |
+| `c2d169c`                        | 1440p  |      60.02 |     60.01 |      59.98 |             17.7 ms |           60.00 |
+| Sharp                            | 1440p  |      59.98 |     60.05 |      59.99 |             18.1 ms |           59.95 |
+| Realistic                        | 1440p  |      60.01 |     59.80 |      43.49 |             28.4 ms |           43.37 |
+| Realistic, Smooth edges off      | 1440p  |      60.01 |     60.01 |      58.93 |             19.9 ms |           59.44 |
+| Realistic, Smooth edges on again | 1440p  |      60.01 |     59.61 |      46.46 |             28.3 ms |           47.95 |
+
+At 1080p, all three presentations reached 96 infected during combat. Mean draw calls were 156 for the checkpoint, 153 for Sharp and 416 for Realistic. Chromium ran the scene at four samples per pixel on this device, dropping to one for the Smooth edges off trial. The measurements use elapsed frame intervals. GPU pass counters may include overlapping intervals.
+
+On this machine, turning off **Smooth edges** was the most effective tested way to recover performance at 1440p while keeping Realistic. The option applies on reload. The repeat trial indicates the size of the effect, though variations in enemy motion and kills also change the workload. On a separate 1080p run, both presentations averaged 60.03 FPS going about 33 m towards the tolls, followed by zooming, turning and running back. Sharp averaged 60.09 FPS on the return and Realistic 59.75 FPS, with a single 60.4 ms frame in Realistic.
+
+| 1080p build |  To menu | Play to first frame | Startup transfer | End JS heap |  Textures | Vertex and index buffers |
+| ----------- | -------: | ------------------: | ---------------: | ----------: | --------: | -----------------------: |
+| `c2d169c`   | 1,190 ms |              232 ms |      1,360,418 B |   163.8 MiB | 216.0 MiB |                 50.3 MiB |
+| Sharp       | 1,169 ms |              113 ms |      1,377,272 B |   161.2 MiB | 216.0 MiB |                 50.0 MiB |
+| Realistic   | 1,640 ms |               21 ms |      2,287,316 B |   308.2 MiB | 357.5 MiB |                 79.6 MiB |
+
+Transfer is the sum of same-origin resource transfer sizes on loopback. Menu timing includes initialisation and world preparation. The game can continue preparing resources after the first frame. Heap estimates depend on when garbage collection runs. Texture and buffer estimates come from PlayCanvas and exclude other process memory. Sharp transferred 16,854 bytes more than the checkpoint. The network trace and dependency graph both showed that the enhanced entry, worker and enhanced-only assets stayed out of the Classic load.
