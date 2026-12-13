@@ -6,6 +6,7 @@ import {
   F,
   hash2,
   isIndoor,
+  normalizePoly,
   propUnits,
   type Level,
   type Pickup,
@@ -60,7 +61,7 @@ import {
 } from './worldkit';
 import { t as tr } from './i18n';
 import { buildStoreys } from './storeys';
-import { buildArchitecture } from './arch';
+import { buildArchitecture, polyRoofTopY } from './arch';
 import { buildGround } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
@@ -705,6 +706,153 @@ export function buildWorld(L: Level): World {
   for (const p of def.props)
     if (!built.noses.has(p)) drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
+  // Illuminated rooftop neon crowns & steel-truss signs on PolyBuildings (`pb.rooftopSign`).
+  for (const pb of def.polyBuildings ?? []) {
+    const rs = pb.rooftopSign;
+    if (!rs) continue;
+    const norm = normalizePoly(pb.points);
+    if (norm.length < 3) continue;
+    const ptsM: [number, number][] = norm.map(([px, pz]) => [px * T, pz * T]);
+    let cx = 0,
+      cz = 0;
+    for (const [px, pz] of ptsM) {
+      cx += px;
+      cz += pz;
+    }
+    cx /= ptsM.length;
+    cz /= ptsM.length;
+    // Pick the edge best matching `rs.face` (cardinal or yaw), or the longest straight edge.
+    let wantNx = 0,
+      wantNz = 0,
+      hasDir = false;
+    if (typeof rs.face === 'number') {
+      wantNx = Math.sin(rs.face);
+      wantNz = Math.cos(rs.face);
+      hasDir = true;
+    } else if (rs.face === 'n') {
+      wantNz = -1;
+      hasDir = true;
+    } else if (rs.face === 's') {
+      wantNz = 1;
+      hasDir = true;
+    } else if (rs.face === 'e') {
+      wantNx = 1;
+      hasDir = true;
+    } else if (rs.face === 'w') {
+      wantNx = -1;
+      hasDir = true;
+    }
+    let bestScore = -Infinity,
+      sx = cx,
+      sz = cz,
+      yaw = typeof rs.face === 'number' ? rs.face : 0,
+      span = 6;
+    for (let i = 0; i < ptsM.length; i++) {
+      const [ax, az] = ptsM[i];
+      const [bx, bz] = ptsM[(i + 1) % ptsM.length];
+      const dx = bx - ax,
+        dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 2.2) continue;
+      const nx = dz / len,
+        nz = -dx / len;
+      const score = hasDir ? (nx * wantNx + nz * wantNz) * 20 + len : len;
+      if (score > bestScore) {
+        bestScore = score;
+        const inset = pb.roofKind === 'art_deco' ? 0.55 : 0.7;
+        sx = (ax + bx) * 0.5 - nx * inset;
+        sz = (az + bz) * 0.5 - nz * inset;
+        yaw = Math.atan2(nx, nz);
+        span = Math.min(14, Math.max(3.6, len * 0.76));
+      }
+    }
+    const baseY =
+      (pb.roofKind === 'art_deco' ? (pb.lv ?? 0) * STOREY + pb.height : polyRoofTopY(pb)) + 0.02;
+    const sh = rs.height ?? (rs.text ? 2.1 : 1.5);
+    const legH = 1.05;
+    const col = rs.color ?? 0x5ff0e0;
+    const bg = rs.accent ?? 0x1d1633;
+    const rb = batchFor(sx, sz);
+    const rf = (m: pc.Mat4) => trs(sx, baseY, sz, 0, yaw, 0).mul(m);
+    const rpt = (lx: number, ly: number, lz: number): [number, number, number] => {
+      const v = rf(trs(lx, ly, lz)).getTranslation();
+      return [v.x, v.y, v.z];
+    };
+    const STEEL = 0x3b3852;
+    const postCount = span > 8 ? 3 : 2;
+    const halfW = span * 0.5;
+    for (let i = 0; i < postCount; i++) {
+      const px = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
+      rb.add(
+        cube,
+        STEEL,
+        rf(trs(px, (legH + sh) * 0.5, -0.18, 0, 0, 0, 0.16, legH + sh, 0.16)),
+        'box',
+        0.015,
+      );
+      rb.add(cube, 0x2b2540, rf(trs(px, 0.05, -0.18, 0, 0, 0, 0.42, 0.1, 0.42)), 'none');
+      // Rear raking A-frame brace grounded on roof deck
+      strut(rb, STEEL, ...rpt(px, legH + sh * 0.72, -0.22), ...rpt(px, 0.05, -1.25), 0.1);
+    }
+    // Cross-bracing lattice struts between truss posts
+    for (let i = 0; i < postCount - 1; i++) {
+      const x0 = -halfW + 0.45 + ((span - 0.9) * i) / (postCount - 1);
+      const x1 = -halfW + 0.45 + ((span - 0.9) * (i + 1)) / (postCount - 1);
+      strut(rb, STEEL, ...rpt(x0, 0.2, -0.18), ...rpt(x1, legH + 0.1, -0.18), 0.07);
+      strut(rb, STEEL, ...rpt(x1, 0.2, -0.18), ...rpt(x0, legH + 0.1, -0.18), 0.07);
+    }
+    if (rs.text) {
+      // Dark steel backing box + front & back illuminated lettered sign plates + neon border frame
+      rb.add(
+        cube,
+        0x221c38,
+        rf(trs(0, legH + sh * 0.5, 0, 0, 0, 0, span + 0.24, sh + 0.24, 0.2)),
+        'box',
+        0.025,
+      );
+      sign(rs.text, rf(trs(0, legH + sh * 0.5, 0.125)), span, sh, col, bg, true);
+      sign(rs.text, rf(trs(0, legH + sh * 0.5, -0.125, 0, Math.PI, 0)), span, sh, col, bg, true);
+      for (const sy of [legH - 0.13, legH + sh + 0.13])
+        glows.push(make(cube, col, rf(trs(0, sy, 0, 0, 0, 0, span + 0.3, 0.09, 0.26))));
+      for (const sx2 of [-halfW - 0.14, halfW + 0.14])
+        glows.push(
+          make(cube, col, rf(trs(sx2, legH + sh * 0.5, 0, 0, 0, 0, 0.09, sh + 0.34, 0.26))),
+        );
+      for (const sd of [-1, 1]) {
+        const [gx, gy, gz] = rpt(0, legH + sh * 0.5, sd * 0.85);
+        glowSpots.push({
+          x: gx,
+          y: gy,
+          z: gz,
+          size: Math.min(6.0, Math.max(2.6, span * 0.55)),
+          color: col,
+          k: 0.62 * (0.35 + 0.65 * ctx.night),
+        });
+      }
+    } else {
+      // Illuminated Art-Deco neon crown frame (horizontal neon tubes + glowing corner finials)
+      rb.add(cube, STEEL, rf(trs(0, legH + sh * 0.5, 0, 0, 0, 0, span, 0.14, 0.14)), 'none');
+      for (const fy of [legH + 0.16, legH + sh * 0.52, legH + sh - 0.12])
+        glows.push(make(cube, col, rf(trs(0, fy, 0.08, 0, 0, 0, span + 0.16, 0.11, 0.11))));
+      for (const sx2 of [-halfW, 0, halfW])
+        glows.push(
+          make(
+            cube,
+            0xffe2a0,
+            rf(trs(sx2, legH + sh + 0.18, 0.08, 0, 0, Math.PI / 4, 0.26, 0.26, 0.14)),
+          ),
+        );
+      const [gx, gy, gz] = rpt(0, legH + sh * 0.5, 0.6);
+      glowSpots.push({
+        x: gx,
+        y: gy,
+        z: gz,
+        size: Math.min(4.8, Math.max(2.2, span * 0.45)),
+        color: col,
+        k: 0.55 * (0.35 + 0.65 * ctx.night),
+      });
+    }
+  }
   // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
   for (const sh of built.shells)
     drawShell(
@@ -1341,10 +1489,35 @@ export function buildWorld(L: Level): World {
         if (col === undefined) b.add(ball, 0x8fe3f0, at(trs(0, 2.1, 0, 0, 0, 0, 0.5)), 'smooth');
         else b.add(cyl, col, at(trs(0, 1.94, 0, 0, 0, 0, 0.5, 0.1, 0.5)), 'smooth', 0.02);
         break;
-      case 'bench':
-        b.add(cube, col ?? 0xb5894f, at(trs(0, 0.45, 0, 0, 0, 0, 0.7, 0.12, len - 0.4)));
-        b.add(cube, col ?? 0xb5894f, at(trs(0.3, 0.8, 0, 0, 0, 0, 0.1, 0.5, len - 0.4)));
+      case 'bench': {
+        const wood = col ?? 0xb5894f,
+          slat = tone(wood, 0.8),
+          iron = 0x2f2b42,
+          seatL = Math.max(0.8, len - 0.36);
+        // Seat & backrest planks
+        b.add(cube, wood, at(trs(0, 0.45, 0, 0, 0, 0, 0.68, 0.1, seatL)));
+        b.add(cube, wood, at(trs(0.28, 0.8, 0, 0, 0, 0, 0.09, 0.44, seatL)));
+        // Subtle slat grooves (strictly proud by 8 mm, zero coplanar overlap)
+        for (const sx of [-0.15, 0.15])
+          b.add(cube, slat, at(trs(sx, 0.506, 0, 0, 0, 0, 0.03, 0.014, seatL - 0.06)), 'none');
+        for (const by of [0.72, 0.88])
+          b.add(cube, slat, at(trs(0.23, by, 0, 0, 0, 0, 0.014, 0.03, seatL - 0.06)), 'none');
+        // Grounded cast-iron leg frames all the way to y = 0 + backrest stanchions & end armrests
+        const legs = seatL > 2.6 ? [-seatL * 0.42, 0, seatL * 0.42] : [-seatL * 0.42, seatL * 0.42];
+        for (const lz of legs) {
+          b.add(cube, iron, at(trs(-0.24, 0.2, lz, 0, 0, 0, 0.07, 0.4, 0.07)), 'box', 0.014);
+          b.add(cube, iron, at(trs(0.24, 0.2, lz, 0, 0, 0, 0.07, 0.4, 0.07)), 'box', 0.014);
+          b.add(cube, iron, at(trs(0, 0.035, lz, 0, 0, 0, 0.58, 0.07, 0.09)), 'none');
+          b.add(cube, iron, at(trs(0, 0.37, lz, 0, 0, 0, 0.54, 0.06, 0.06)), 'none');
+          // Backrest support bracket behind the backrest (x = 0.355 > 0.28 + 0.045)
+          b.add(cube, iron, at(trs(0.355, 0.66, lz, 0, 0, 0, 0.055, 0.56, 0.06)), 'none');
+          if (lz !== 0) {
+            b.add(cube, iron, at(trs(0.02, 0.6, lz, 0, 0, 0, 0.56, 0.055, 0.065)), 'none');
+            b.add(cube, iron, at(trs(-0.24, 0.545, lz, 0, 0, 0, 0.06, 0.08, 0.06)), 'none');
+          }
+        }
         break;
+      }
       case 'shelf': {
         // (`color` paints the carcass, its boards a paler and its end panels a darker shade; the products keep their own.)
         b.add(cube, col ?? 0x8f7aa8, at(trs(0, 1.1, 0, 0, 0, 0, wid * 0.7, 2.2, len - 0.15)));
@@ -1503,16 +1676,180 @@ export function buildWorld(L: Level): World {
             : lv + 1 < def.levels && floorOf(p.x, p.z, lv + 1) !== F.NONE
               ? CEIL_H - 0.015
               : CEIL_H;
+        const st = areaAt(pcx, pcz, lv);
+        if (p.look === 'stone_column') {
+          // Classical fluted stone column with stepped plinth, torus base, necking collar & carved abacus capital
+          const c = col ?? 0xe6dfd0,
+            trim = tone(c, 0.86),
+            rCol = Math.min(wid, len) * 0.34;
+          b.add(
+            cube,
+            trim,
+            at(trs(0, 0.17, 0, 0, 0, 0, rCol * 2.55, 0.34, rCol * 2.55)),
+            'box',
+            0.02,
+          );
+          b.add(cube, c, at(trs(0, 0.41, 0, 0, 0, 0, rCol * 2.2, 0.14, rCol * 2.2)), 'none');
+          b.add(
+            cyl,
+            trim,
+            at(trs(0, 0.54, 0, 0, 0, 0, rCol * 1.14, 0.12, rCol * 1.14)),
+            'smooth',
+            0.015,
+          );
+          const shY0 = 0.6,
+            shY1 = Math.max(1.2, ph - 0.44);
+          b.add(
+            cyl,
+            c,
+            at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, rCol, shY1 - shY0, rCol)),
+            'smooth',
+            0.025,
+          );
+          for (let f = 0; f < 4; f++) {
+            const a = (f * Math.PI) / 4;
+            b.add(
+              cube,
+              tone(c, 0.92),
+              at(trs(0, (shY0 + shY1) * 0.5, 0, 0, a, 0, rCol * 2.03, shY1 - shY0 - 0.1, 0.06)),
+              'none',
+            );
+          }
+          b.add(cyl, trim, at(trs(0, ph - 0.4, 0, 0, 0, 0, rCol * 1.12, 0.1, rCol * 1.12)), 'none');
+          b.add(
+            cylinder(14, 1.24, 0.96),
+            c,
+            at(trs(0, ph - 0.27, 0, 0, 0, 0, rCol, 0.18, rCol)),
+            'smooth',
+            0.018,
+          );
+          b.add(
+            cube,
+            trim,
+            at(trs(0, ph - 0.09, 0, 0, 0, 0, rCol * 2.55, 0.18, rCol * 2.55)),
+            'box',
+            0.02,
+          );
+          break;
+        }
+        if (p.look === 'crimson_post') {
+          // Ornate crimson lacquered column with dark stone pedestal, gilded brass collars & timber bracket capital
+          const c = col ?? 0xc8324b,
+            stone = 0x565268,
+            gold = 0xf2c14e,
+            dk = 0x2b2540,
+            rCol = Math.min(wid, len) * 0.27;
+          b.add(
+            cube,
+            stone,
+            at(trs(0, 0.23, 0, 0, 0, 0, wid * 0.68, 0.46, len * 0.68)),
+            'box',
+            0.02,
+          );
+          b.add(
+            cube,
+            tone(stone, 0.8),
+            at(trs(0, 0.51, 0, 0, 0, 0, wid * 0.56, 0.1, len * 0.56)),
+            'none',
+          );
+          const shY0 = 0.56,
+            shY1 = Math.max(1.2, ph - 0.36);
+          b.add(
+            cyl,
+            c,
+            at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, rCol, shY1 - shY0, rCol)),
+            'smooth',
+            0.024,
+          );
+          for (const gy of [0.68, 1.65, ph - 0.5]) {
+            if (gy > shY0 && gy < shY1)
+              b.add(cyl, gold, at(trs(0, gy, 0, 0, 0, 0, rCol + 0.03, 0.09, rCol + 0.03)), 'none');
+          }
+          b.add(cube, dk, at(trs(0, ph - 0.26, 0, 0, 0, 0, wid * 0.72, 0.14, 0.22)), 'box', 0.018);
+          b.add(cube, dk, at(trs(0, ph - 0.26, 0, 0, 0, 0, 0.22, 0.14, len * 0.72)), 'box', 0.018);
+          b.add(
+            cube,
+            gold,
+            at(trs(0, ph - 0.16, 0, 0, 0, 0, wid * 0.62, 0.06, len * 0.62)),
+            'none',
+          );
+          b.add(
+            cube,
+            dk,
+            at(trs(0, ph - 0.065, 0, 0, 0, 0, wid * 0.74, 0.13, len * 0.74)),
+            'box',
+            0.018,
+          );
+          break;
+        }
+        if (p.look === 'steel_beam') {
+          // Structural industrial steel H-beam column on concrete footing pad + bolted steel baseplate
+          const c = col ?? 0x4a5064,
+            flange = tone(c, 0.84),
+            pad = 0x7c7b8e,
+            dk = 0x2b2540;
+          b.add(cube, pad, at(trs(0, 0.14, 0, 0, 0, 0, wid * 0.72, 0.28, len * 0.72)), 'box', 0.02);
+          b.add(cube, dk, at(trs(0, 0.31, 0, 0, 0, 0, wid * 0.56, 0.06, len * 0.56)), 'none');
+          const shY0 = 0.34,
+            shY1 = Math.max(1.0, ph - 0.14),
+            shH = shY1 - shY0,
+            shMid = (shY0 + shY1) * 0.5;
+          b.add(cube, c, at(trs(0, shMid, 0, 0, 0, 0, wid * 0.16, shH, len * 0.42)), 'box', 0.018);
+          for (const sz of [-1, 1])
+            b.add(
+              cube,
+              flange,
+              at(trs(0, shMid, sz * len * 0.21, 0, 0, 0, wid * 0.48, shH, 0.11)),
+              'box',
+              0.018,
+            );
+          if (shH > 2.2)
+            b.add(cube, dk, at(trs(0, shMid, 0, 0, 0, 0, wid * 0.51, 0.22, len * 0.51)), 'none');
+          b.add(
+            cube,
+            dk,
+            at(trs(0, ph - 0.07, 0, 0, 0, 0, wid * 0.64, 0.14, len * 0.64)),
+            'box',
+            0.018,
+          );
+          break;
+        }
+        if (p.look === 'brick_pier') {
+          // Masonry brick pier / chimney stack with limestone plinth, stringcourses & coping cap
+          const c = col ?? 0x9c4f44,
+            cap = 0xc9c2b8;
+          b.add(cube, cap, at(trs(0, 0.19, 0, 0, 0, 0, wid * 0.72, 0.38, len * 0.72)), 'box', 0.02);
+          const shY0 = 0.38,
+            shY1 = Math.max(1.0, ph - 0.22);
+          b.add(
+            cube,
+            c,
+            at(trs(0, (shY0 + shY1) * 0.5, 0, 0, 0, 0, wid * 0.6, shY1 - shY0, len * 0.6)),
+          );
+          for (const sy of [1.5, 2.8]) {
+            if (sy < shY1 - 0.25)
+              b.add(cube, cap, at(trs(0, sy, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
+          }
+          b.add(
+            cube,
+            cap,
+            at(trs(0, ph - 0.11, 0, 0, 0, 0, wid * 0.74, 0.22, len * 0.74)),
+            'box',
+            0.02,
+          );
+          break;
+        }
         // A named area paints its own pillars (a parking garage's lilac concrete: areas.ts `pillar`), plinth and capital a shade darker.
-        const ac = col === undefined ? areaAt(pcx, pcz, lv).pillar : undefined,
-          trim = ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
+        const ac = col === undefined ? st.pillar : undefined,
+          shaft = col ?? ac ?? 0xbdb5cc,
+          trim = col !== undefined ? tone(col, 0.82) : ac !== undefined ? tone(ac, 0.8) : 0x8f88a6;
         // (The shaft stops a hair under the capital's top, or the two tops fight.)
         b.add(
           cube,
-          col ?? ac ?? 0xbdb5cc,
+          shaft,
           at(trs(0, (ph - 0.02) / 2, 0, 0, 0, 0, wid * 0.6, ph - 0.02, len * 0.6)),
         );
-        // Plinth, capital and a painted safety band.
+        // Plinth & capital
         b.add(cube, trim, at(trs(0, 0.2, 0, 0, 0, 0, wid * 0.72, 0.4, len * 0.72)), 'box', 0.02);
         b.add(
           cube,
@@ -1521,8 +1858,20 @@ export function buildWorld(L: Level): World {
           'box',
           0.02,
         );
-        b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
-        b.add(cube, 0x2b2540, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)), 'none');
+        // Yellow-black hazard safety band ONLY in parking garages & chemical plants (never on civic colonnades or shops!)
+        if (st.parking || st.hazard) {
+          b.add(cube, 0xffd43b, at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.61, 0.3, len * 0.61)), 'none');
+          b.add(
+            cube,
+            0x2b2540,
+            at(trs(0, 1.25, 0, 0, 0, 0, wid * 0.615, 0.08, len * 0.615)),
+            'none',
+          );
+        } else {
+          // Clean subtle architectural stone collar
+          b.add(cube, trim, at(trs(0, 0.46, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
+          b.add(cube, trim, at(trs(0, ph - 0.42, 0, 0, 0, 0, wid * 0.64, 0.1, len * 0.64)), 'none');
+        }
         break;
       }
       case 'gen':
@@ -2404,8 +2753,10 @@ export function buildWorld(L: Level): World {
         break;
       }
       case 'canopy': {
-        // A free-standing flat roof from (x, z) to (x1, z1), underside at y (a filling station's): a pale slab, a fascia
-        // band in its colour all round with a white pinstripe, a darker soffit with recessed light panels underneath.
+        // A free-standing roof from (x, z) to (x1, z1), underside at y:
+        // - Automatically adds grounded steel perimeter support columns wherever no pillar prop or wall already holds it up!
+        // - `style: 'truss' | 'depot'`: open-truss industrial steel transit depot shed roof with skylight ridge & high-bay pendants.
+        // - Default (`'flat'`): classic pale slab with fascia band, pinstripe & recessed underside light panels, chunk-split on wide spans.
         const ax = Math.min(d.x, d.x1 ?? d.x),
           bx2 = Math.max(d.x, d.x1 ?? d.x),
           az = Math.min(d.z, d.z1 ?? d.z),
@@ -2415,70 +2766,269 @@ export function buildWorld(L: Level): World {
           mx = (ax + bx2) / 2,
           mz = (az + bz2) / 2,
           c = d.color ?? 0xffc94a;
-        b.add(
-          cube,
-          0xfff3d6,
-          trs(mx, d.y + 0.3, mz, 0, 0, 0, cw + 0.5, 0.5, cd + 0.5),
-          'box',
-          0.04,
-        );
-        b.add(cube, 0x8a86a0, trs(mx, d.y + 0.04, mz, 0, 0, 0, cw + 0.3, 0.06, cd + 0.3), 'none');
+        const baseLv = storeyOfY(d.y - 0.1, S.levels);
+        const floorY = baseLv * STOREY;
+        const colH = d.y - floorY;
+        const STEEL = 0x3e4258;
+        const hasSupportNear = (wx: number, wz: number): boolean => {
+          const tx = Math.floor(wx / T),
+            tz = Math.floor(wz / T);
+          if (isWall(tx, tz, baseLv)) return true;
+          for (const pr of def.props) {
+            if (pr.type !== 'pillar' || (pr.lv ?? 0) !== baseLv) continue;
+            const px = (pr.x + pr.w * 0.5) * T,
+              pz = (pr.z + pr.d * 0.5) * T;
+            if (Math.hypot(px - wx, pz - wz) < 2.6) return true;
+          }
+          return false;
+        };
+        const emitColumn = (wx: number, wz: number, topY: number) => {
+          if (colH <= 0.4 || colH > 9.5 || hasSupportNear(wx, wz)) return;
+          const cb = batchFor(wx, wz);
+          const hCol = topY - floorY;
+          const baseH = Math.min(0.28, hCol * 0.2);
+          cb.add(
+            cube,
+            0x6f6e82,
+            trs(wx, floorY + baseH * 0.5, wz, 0, 0, 0, 0.44, baseH, 0.44),
+            'box',
+            0.015,
+          );
+          cb.add(
+            cube,
+            STEEL,
+            trs(
+              wx,
+              floorY + baseH + (hCol - baseH - 0.14) * 0.5,
+              wz,
+              0,
+              0,
+              0,
+              0.24,
+              Math.max(0.1, hCol - baseH - 0.14),
+              0.24,
+            ),
+            'box',
+            0.016,
+          );
+          cb.add(cube, 0x2b2540, trs(wx, topY - 0.07, wz, 0, 0, 0, 0.42, 0.14, 0.42), 'none');
+        };
+        const padX = Math.min(0.45, cw * 0.18),
+          padZ = Math.min(0.45, cd * 0.18);
+        const nxCol = Math.max(2, Math.ceil(cw / 12) + 1);
+        const nzCol = Math.max(2, Math.ceil(cd / 12) + 1);
+        for (let ix = 0; ix < nxCol; ix++) {
+          const cx = ax + padX + ((cw - padX * 2) * ix) / (nxCol - 1);
+          emitColumn(cx, az + padZ, d.y + 0.04);
+          if (cd >= 2.2) emitColumn(cx, bz2 - padZ, d.y + 0.04);
+        }
+        for (let iz = 1; iz < nzCol - 1; iz++) {
+          const cz = az + padZ + ((cd - padZ * 2) * iz) / (nzCol - 1);
+          emitColumn(ax + padX, cz, d.y + 0.04);
+          if (cw >= 2.2) emitColumn(bx2 - padX, cz, d.y + 0.04);
+        }
+
+        if (d.style === 'truss' || d.style === 'depot') {
+          // Industrial open-truss steel transit depot roof bays (grounded columns + Warren trusses + skylight ridge)
+          const alongX = cw >= cd;
+          const longLen = alongX ? cw : cd;
+          const spanLen = alongX ? cd : cw;
+          const bays = Math.max(2, Math.round(longLen / 8));
+          const peakH = Math.min(1.8, Math.max(0.95, spanLen * 0.09));
+          const roofC = tone(c, 0.55);
+          const toW = (l: number, s: number): [number, number] =>
+            alongX ? [ax + l, az + s] : [ax + s, az + l];
+          // Eaves steel tie girders along both perimeter sides
+          for (const sideS of [padZ, spanLen - padZ]) {
+            for (let i = 0; i < bays; i++) {
+              const [x0, z0] = toW((longLen * i) / bays, sideS);
+              const [x1, z1] = toW((longLen * (i + 1)) / bays, sideS);
+              strut(
+                batchFor((x0 + x1) * 0.5, (z0 + z1) * 0.5),
+                STEEL,
+                x0,
+                d.y + 0.08,
+                z0,
+                x1,
+                d.y + 0.08,
+                z1,
+                0.18,
+                'box',
+              );
+            }
+          }
+          // Overhead Warren steel roof trusses spanning across the arena
+          for (let i = 0; i <= bays; i++) {
+            const l = (longLen * i) / bays;
+            const segs = Math.max(4, Math.min(10, Math.round(spanLen / 3.2) * 2));
+            const halfS = spanLen * 0.5;
+            for (let j = 0; j < segs; j++) {
+              const s0 = (spanLen * j) / segs,
+                s1 = (spanLen * (j + 1)) / segs;
+              const top0 = d.y + 0.3 + peakH * (1 - Math.abs(s0 - halfS) / halfS);
+              const top1 = d.y + 0.3 + peakH * (1 - Math.abs(s1 - halfS) / halfS);
+              const [wx0, wz0] = toW(l, s0),
+                [wx1, wz1] = toW(l, s1);
+              const tb = batchFor((wx0 + wx1) * 0.5, (wz0 + wz1) * 0.5);
+              strut(tb, STEEL, wx0, d.y + 0.06, wz0, wx1, d.y + 0.06, wz1, 0.12);
+              strut(tb, STEEL, wx0, top0, wz0, wx1, top1, wz1, 0.15, 'box');
+              strut(
+                tb,
+                STEEL,
+                wx0,
+                j % 2 === 0 ? d.y + 0.06 : top0,
+                wz0,
+                wx1,
+                j % 2 === 0 ? top1 : d.y + 0.06,
+                wz1,
+                0.08,
+              );
+            }
+          }
+          // Corrugated steel roof bays + glowing ridge clerestory + high-bay hanging pendant lamps
+          for (let i = 0; i < bays; i++) {
+            const lMid = (longLen * (i + 0.5)) / bays;
+            const bayL = longLen / bays - 0.12;
+            const [rx, rz] = toW(lMid, spanLen * 0.5);
+            const rb = batchFor(rx, rz);
+            for (const sgn of [-1, 1]) {
+              const [px, pz] = toW(lMid, spanLen * (0.5 + sgn * 0.25));
+              const pitch = Math.atan2(peakH, spanLen * 0.5);
+              rb.add(
+                cube,
+                roofC,
+                alongX
+                  ? trs(
+                      px,
+                      d.y + 0.32 + peakH * 0.5,
+                      pz,
+                      sgn * pitch,
+                      0,
+                      0,
+                      bayL,
+                      0.1,
+                      spanLen * 0.52,
+                    )
+                  : trs(
+                      px,
+                      d.y + 0.32 + peakH * 0.5,
+                      pz,
+                      0,
+                      0,
+                      -sgn * pitch,
+                      spanLen * 0.52,
+                      0.1,
+                      bayL,
+                    ),
+                'none',
+              );
+            }
+            // Bright ridge skylight strip + industrial high-bay pendant bulb
+            rb.add(
+              cube,
+              c,
+              alongX
+                ? trs(rx, d.y + 0.4 + peakH, rz, 0, 0, 0, bayL, 0.14, Math.min(1.6, spanLen * 0.12))
+                : trs(
+                    rx,
+                    d.y + 0.4 + peakH,
+                    rz,
+                    0,
+                    0,
+                    0,
+                    Math.min(1.6, spanLen * 0.12),
+                    0.14,
+                    bayL,
+                  ),
+              'none',
+            );
+            rb.add(cyl, 0x2b2540, trs(rx, d.y - 0.16, rz, 0, 0, 0, 0.36, 0.16, 0.36), 'none');
+            glows.push(make(ball, 0xffe9b0, trs(rx, d.y - 0.28, rz, 0, 0, 0, 0.22)));
+            glowSpots.push({
+              x: rx,
+              y: d.y - 0.35,
+              z: rz,
+              size: Math.min(4.2, spanLen * 0.35),
+              color: 0xffd9a0,
+              k: 0.45 * (0.35 + 0.65 * ctx.night),
+            });
+          }
+          break;
+        }
+
+        // Standard flat canopy (chunk-split on wide spans so large roofs stay properly culled and ribbed)
+        const nx = cw > 16 ? Math.ceil(cw / 12) : 1;
+        const nz = cd > 16 ? Math.ceil(cd / 12) : 1;
+        for (let ix = 0; ix < nx; ix++) {
+          for (let iz = 0; iz < nz; iz++) {
+            const sx0 = ax + (cw * ix) / nx - (ix === 0 ? 0.25 : 0);
+            const sx1 = ax + (cw * (ix + 1)) / nx + (ix === nx - 1 ? 0.25 : 0);
+            const sz0 = az + (cd * iz) / nz - (iz === 0 ? 0.25 : 0);
+            const sz1 = az + (cd * (iz + 1)) / nz + (iz === nz - 1 ? 0.25 : 0);
+            const sw = sx1 - sx0,
+              sd = sz1 - sz0,
+              smx = (sx0 + sx1) * 0.5,
+              smz = (sz0 + sz1) * 0.5;
+            const sb = batchFor(smx, smz);
+            sb.add(cube, 0xfff3d6, trs(smx, d.y + 0.32, smz, 0, 0, 0, sw, 0.48, sd), 'box', 0.035);
+            sb.add(
+              cube,
+              0x8a86a0,
+              trs(smx, d.y + 0.04, smz, 0, 0, 0, sw - 0.16, 0.06, sd - 0.16),
+              'none',
+            );
+            if (nx > 1 || nz > 1) {
+              sb.add(cube, STEEL, trs(smx, d.y - 0.02, smz, 0, 0, 0, 0.18, 0.12, sd - 0.2), 'none');
+            }
+          }
+        }
         for (const [sx, sz] of [
           [1, 0],
           [-1, 0],
           [0, 1],
           [0, -1],
         ]) {
-          b.add(
+          const runW = sx ? cd + 0.52 : cw + 0.52;
+          const segs = runW > 18 ? Math.ceil(runW / 12) : 1;
+          for (let i = 0; i < segs; i++) {
+            const segLen = runW / segs;
+            const off = -runW * 0.5 + (i + 0.5) * segLen;
+            const fx = sx ? mx + sx * (cw / 2 + 0.27) : mx + off;
+            const fz = sz ? mz + sz * (cd / 2 + 0.27) : mz + off;
+            const fb = batchFor(fx, fz);
+            fb.add(
+              cube,
+              c,
+              trs(fx, d.y + 0.32, fz, 0, 0, 0, sx ? 0.02 : segLen, 0.36, sz ? 0.02 : segLen),
+              'none',
+            );
+            fb.add(
+              cube,
+              0xffffff,
+              trs(
+                fx + sx * 0.015,
+                d.y + 0.18,
+                fz + sz * 0.015,
+                0,
+                0,
+                0,
+                sx ? 0.02 : segLen,
+                0.05,
+                sz ? 0.02 : segLen,
+              ),
+              'none',
+            );
+          }
+        }
+        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++) {
+          const lx = ax + ((i + 0.5) * cw) / n;
+          batchFor(lx, mz).add(
             cube,
-            c,
-            trs(
-              mx + sx * (cw / 2 + 0.255),
-              d.y + 0.3,
-              mz + sz * (cd / 2 + 0.255),
-              0,
-              0,
-              0,
-              sx ? 0.02 : cw + 0.52,
-              0.36,
-              sz ? 0.02 : cd + 0.52,
-            ),
-            'none',
-          );
-          b.add(
-            cube,
-            0xffffff,
-            trs(
-              mx + sx * (cw / 2 + 0.262),
-              d.y + 0.16,
-              mz + sz * (cd / 2 + 0.262),
-              0,
-              0,
-              0,
-              sx ? 0.02 : cw + 0.52,
-              0.05,
-              sz ? 0.02 : cd + 0.52,
-            ),
+            0xfffbe6,
+            trs(lx, d.y - 0.004, mz, 0, 0, 0, 1.2, 0.018, Math.min(0.6, cd * 0.3)),
             'none',
           );
         }
-        for (let i = 0, n = Math.max(1, Math.round(cw / 4)); i < n; i++)
-          b.add(
-            cube,
-            0xfffbe6,
-            trs(
-              ax + ((i + 0.5) * cw) / n,
-              d.y + 0.005,
-              mz,
-              0,
-              0,
-              0,
-              1.2,
-              0.02,
-              Math.min(0.6, cd * 0.3),
-            ),
-            'none',
-          );
         break;
       }
       case 'awning': {
@@ -2974,6 +3524,163 @@ export function buildWorld(L: Level): World {
           'box',
           0.012,
         );
+        break;
+      }
+      case 'arch': {
+        // Arched masonry railway viaduct / tunnel portal framing an opening:
+        // dressed stone piers, impost capitals, curved voussoir arch ring, proud keystone, closed spandrels,
+        // top coping cornice, optional vaulted interior ribs when `d > 2.2`, optional plaque & warm sconce lamps.
+        const aw = Math.max(2.6, d.w ?? 6),
+          ah = Math.max(3.2, d.h ?? CEIL_H),
+          ad = Math.max(0.6, d.d ?? 1.2);
+        const isBrick = d.style === 'brick';
+        const c = d.color ?? (isBrick ? 0x8e4c44 : 0x7c748a);
+        const trim = d.color2 ?? lift(c, 0.22);
+        const dark = tone(c, 0.68);
+        const pierW = Math.min(0.64, aw * 0.13);
+        const innerR = Math.max(0.8, aw * 0.5 - pierW);
+        const springY = Math.min(ah - 1.1, Math.max(2.25, ah * 0.54));
+        const riseY = Math.max(0.65, ah - 0.5 - springY);
+        const ringT = Math.min(0.42, riseY * 0.34);
+
+        // 1. Left & right masonry pier jambs + stepped plinths + projecting impost capitals
+        for (const sx of [-1, 1]) {
+          const px = sx * (aw * 0.5 - pierW * 0.5);
+          b.add(cube, dark, f(trs(px, 0.2, 0, 0, 0, 0, pierW + 0.14, 0.4, ad + 0.14)), 'box', 0.02);
+          b.add(
+            cube,
+            c,
+            f(
+              trs(
+                px,
+                0.4 + (springY - 0.4) * 0.5,
+                0,
+                0,
+                0,
+                0,
+                pierW,
+                Math.max(0.2, springY - 0.4),
+                ad,
+              ),
+            ),
+            'box',
+            0.025,
+          );
+          b.add(
+            cube,
+            trim,
+            f(trs(px, springY + 0.09, 0, 0, 0, 0, pierW + 0.18, 0.18, ad + 0.2)),
+            'box',
+            0.02,
+          );
+          // Warm wrought-iron tunnel sconce lantern on impost capital
+          if (d.style !== 'unlit') {
+            const lx = sx * (aw * 0.5 - pierW * 0.5);
+            const lz = ad * 0.5 + 0.18;
+            b.add(
+              cube,
+              0x2b2540,
+              f(trs(lx, springY + 0.06, lz - 0.06, 0, 0, 0, 0.08, 0.08, 0.2)),
+              'none',
+            );
+            b.add(
+              cube,
+              0x2b2540,
+              f(trs(lx, springY + 0.24, lz, 0, 0, 0, 0.24, 0.06, 0.24)),
+              'none',
+            );
+            glow(cube, 0xffe49e, trs(lx, springY + 0.1, lz, 0, 0, 0, 0.16, 0.2, 0.16));
+            halo(lx, springY + 0.1, lz + 0.22, 1.8, 0xffd078, 0.5);
+          }
+        }
+
+        // 2. Curved stone voussoir arch ring (10 radial wedge blocks + proud central keystone)
+        const nVous = 10;
+        for (let i = 0; i < nVous; i++) {
+          const a0 = (Math.PI * i) / nVous;
+          const a1 = (Math.PI * (i + 1)) / nVous;
+          const am = (a0 + a1) * 0.5;
+          const rx = -Math.cos(am) * (innerR + ringT * 0.5);
+          const ry = springY + Math.sin(am) * (riseY + ringT * 0.5);
+          const tx = Math.sin(am) * (innerR + ringT * 0.5);
+          const ty = Math.cos(am) * (riseY + ringT * 0.5);
+          const ang = Math.atan2(ty, tx);
+          const segW = Math.hypot(
+            (Math.cos(a0) - Math.cos(a1)) * (innerR + ringT * 0.5),
+            (Math.sin(a1) - Math.sin(a0)) * (riseY + ringT * 0.5),
+          );
+          const vCol = i % 2 === 0 ? trim : tone(c, 0.92);
+          b.add(
+            cube,
+            vCol,
+            f(trs(rx, ry, 0, 0, 0, ang, segW + 0.06, ringT, ad + 0.12)),
+            'box',
+            0.018,
+          );
+        }
+        // Prominent proud central keystone at the crown
+        b.add(
+          cube,
+          lift(trim, 0.15),
+          f(trs(0, springY + riseY + ringT * 0.56, 0, 0, 0, 0, 0.44, ringT + 0.2, ad + 0.22)),
+          'box',
+          0.022,
+        );
+
+        // 3. Closed masonry spandrels filling upper corners cleanly up to the viaduct cornice
+        const spTop = ah - 0.16;
+        const slices = 10;
+        const sliceW = aw / slices;
+        for (let i = 0; i < slices; i++) {
+          const sx = -aw * 0.5 + (i + 0.5) * sliceW;
+          const nx = Math.abs(sx) / (innerR + ringT * 0.65);
+          const archY =
+            nx < 1 ? springY + Math.sqrt(1 - nx * nx) * (riseY + ringT * 0.65) : springY + 0.18;
+          const sh = spTop - archY;
+          if (sh > 0.08) {
+            b.add(cube, c, f(trs(sx, archY + sh * 0.5, 0, 0, 0, 0, sliceW + 0.02, sh, ad)), 'none');
+          }
+        }
+
+        // 4. Projecting top viaduct stone coping cornice
+        b.add(
+          cube,
+          trim,
+          f(trs(0, ah - 0.03, 0, 0, 0, 0, aw + 0.52, 0.26, ad + 0.28)),
+          'box',
+          0.025,
+        );
+        b.add(cube, dark, f(trs(0, ah - 0.19, 0, 0, 0, 0, aw + 0.26, 0.08, ad + 0.16)), 'none');
+
+        // 5. Optional recessed interior tunnel arch ribs when `d > 2.2 m`
+        if (ad > 2.2) {
+          const ribs = Math.max(1, Math.floor(ad / 3.0));
+          for (let ri = 1; ri <= ribs; ri++) {
+            const rz = -ad * 0.5 + (ad * ri) / (ribs + 1);
+            for (let i = 0; i < 8; i++) {
+              const am = (Math.PI * (i + 0.5)) / 8;
+              const rx = -Math.cos(am) * (innerR + 0.14);
+              const ry = springY + Math.sin(am) * (riseY + 0.14);
+              const ang = Math.atan2(Math.cos(am) * riseY, Math.sin(am) * innerR);
+              b.add(cube, dark, f(trs(rx, ry, rz, 0, 0, ang, innerR * 0.48, 0.26, 0.28)), 'none');
+            }
+          }
+        }
+
+        // 6. Optional tunnel nameplate plaque above keystone
+        if (text) {
+          const pw = Math.min(aw * 0.62, Math.max(2.4, text.length * 0.26));
+          const ph = 0.54;
+          const py = Math.min(ah - 0.2, springY + riseY + ringT * 0.58);
+          b.add(
+            cube,
+            0x241f36,
+            f(trs(0, py, ad * 0.5 + 0.15, 0, 0, 0, pw + 0.16, ph + 0.14, 0.08)),
+            'box',
+            0.015,
+          );
+          sign(text, f(trs(0, py, ad * 0.5 + 0.2)), pw, ph, 0xfff1c9, 0x241f36, false);
+        }
         break;
       }
     }
