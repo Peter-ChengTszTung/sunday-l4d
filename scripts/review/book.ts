@@ -22,6 +22,7 @@ import { report } from './report';
 import { opening } from './opening';
 import { live, sideBySide } from './live';
 import type { Card } from './reader';
+import type { Cuts } from './reel';
 
 const preview = process.argv.includes('--preview');
 const archive = process.argv.includes('--zip');
@@ -414,6 +415,36 @@ for (const take of takes) {
       ],
     });
   }
+}
+if (!preview) {
+  const { sha, cuts } = raw<{ sha: string; cuts: Cuts }>('one-minute.json');
+  const moments = cuts.map(({ dir, cue, label, time }) => ({
+    label,
+    time,
+    link: asset(dir + '/pair-' + cue + '.jpg'),
+  }));
+  const reel: Card = {
+    section: 'Films',
+    group: 'Live co-op',
+    key: 'film-one-minute',
+    title: 'One minute together',
+    number: '60 seconds',
+    images: [ref('Paired capture', 'street-run/pair-shutter.jpg')],
+    note: 'Sharp on the left, Realistic on the right. Seven excerpts from six shared sessions. The opening, both rescues, the fuel run, tunnel and weighbridge appear here in short cuts. Choose a full take to switch players.',
+    evidence: [
+      ref('Edit points', 'one-minute.json'),
+      { label: 'Recording notes', path: '#report-film' },
+    ],
+    width: 2560,
+    height: 720,
+    caption: '1800 frames · 30 fps · Realistic and Sharp stereo tracks',
+    video: { sources: [ref('Both cameras', 'one-minute.mp4', sha)], moments },
+  };
+  cards.splice(
+    cards.findIndex((c) => c.section === 'Films'),
+    0,
+    reel,
+  );
 }
 live(cards, preview);
 listeningRoom(cards, preview);

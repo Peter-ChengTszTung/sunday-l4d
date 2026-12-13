@@ -136,6 +136,7 @@ export function commands(task: string, only: string[] = []) {
         page(t.key, '--release', '--width=1280', ...flags);
       }
       add('decode', 'review:media');
+      add('reel', 'review:reel');
       break;
     case 'performance':
       for (const [key, width, options] of races)

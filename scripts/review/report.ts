@@ -197,6 +197,7 @@ export function report(
  ${table(['Take', 'Camera', 'Frames', 'Holds', 'Δt', 'Samples checked', 'Missing', 'LUFS', 'dBTP'], mixes)}
  <p>The opening uses the normal director. Revives, the fuel route, weighbridge and tunnel use development controls to isolate the events. These include step jumps, supplied gear, fixed starting positions, scripted input, spawning infected, selective invulnerability or a calm director. Combat, objectives and transitions still run through the local multiplayer server. The fuel route has four players and records two of them.</p>`;
   if (!preview) {
+    html += `<p><a href="#film-one-minute">Watch the one-minute cut</a> · ${href('Paired MP4', 'one-minute.mp4')} · ${href('Edit points', 'one-minute.json')}. Seven excerpts from the six takes, with short fades to prevent clicks at the audio edits. The paired file carries both stereo mixes.</p>`;
     const decoded = raw<ReturnType<typeof decodeTakes>>('decoded.json');
     assert.deepEqual(
       decoded.map((d) => d.key),

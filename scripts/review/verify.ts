@@ -163,6 +163,13 @@ export async function verifyBook(path: string) {
       await page.click('#extra button:nth-child(2)');
       await wait('!player.paused&&player.currentTime>.2');
     }
+    if (await page.eval("byKey.has('film-one-minute')")) {
+      await jump('film-one-minute');
+      await wait('!player.src && clip.readyState>=1 && Math.abs(clip.duration-60)<.05');
+      await page.click('#extra button:nth-child(6)');
+      await wait('Math.abs(clip.currentTime-40)<.05&&!clip.seeking&&clip.readyState>=2');
+      await snap('one-minute');
+    }
     await jump('film-street-run');
     assert(await page.eval('!player.src&&player.paused'));
     await wait('clip.readyState>=1&&clip.duration>20');

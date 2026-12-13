@@ -27,6 +27,7 @@
     "check:gallery": "tsx scripts/check-gallery.ts",
     "review:book": "tsx scripts/review/book.ts",
     "review:collect": "tsx scripts/review/run.ts",
+    "review:reel": "tsx scripts/review/reel.ts",
     "review:media": "tsx scripts/review/decoded.ts",
     "review:levels": "tsx scripts/compare-levels.ts",
     "review:compare": "tsx scripts/compare-cameras.ts",

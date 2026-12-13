@@ -11,7 +11,7 @@ import { root, type Recording } from './files';
 
 const w = 80,
   h = 45;
-const decode = (file: string, ...args: string[]) =>
+export const decode = (file: string, ...args: string[]) =>
   execFileSync(
     'ffmpeg',
     ['-nostdin', '-v', 'error', '-xerror', '-threads', '4', '-i', file, ...args, 'pipe:1'],
