@@ -169,8 +169,31 @@ uniform sampler2D uWeather;
 uniform float useVolume;
 uniform float uTitle;
 uniform sampler2D highlights;
+// Use five bilinear samples for the central row and column of a separable
+// Catmull-Rom filter. Renormalise the omitted corner weights to keep flat
+// regions unchanged. Limit edge overshoot in display RGB. The reflection
+// mask stays linear and no history crosses frames or appears in the HUD.
+uniform float uReconstruct;
+vec3 reconstruct(vec3 sourceRGB) {
+  vec2 p=uv/texel-.5;
+  vec2 f=fract(p);
+  vec2 center=floor(p)+.5;
+  vec2 left=-.5*f*(1.-f)*(1.-f);
+  vec2 right=-.5*f*f*(1.-f);
+  vec2 span=1.-left-right;
+  vec2 mid=center+f*(.5+f*(2.-1.5*f))/span;
+  vec2 lo=left/span, hi=right/span;
+  vec3 sum=textureLod(scene,mid*texel,0.).rgb;
+  sum+=lo.x*textureLod(scene,vec2(center.x-1.,mid.y)*texel,0.).rgb;
+  sum+=hi.x*textureLod(scene,vec2(center.x+2.,mid.y)*texel,0.).rgb;
+  sum+=lo.y*textureLod(scene,vec2(mid.x,center.y-1.)*texel,0.).rgb;
+  sum+=hi.y*textureLod(scene,vec2(mid.x,center.y+2.)*texel,0.).rgb;
+  vec3 delta=sum/(1.+lo.x+lo.y+hi.x+hi.y)-sourceRGB;
+  return clamp(sourceRGB+clamp(delta,-.041,.041),0.,1.);
+}
 void main(void) {
  vec4 orig=texture2D(scene,uv);
+ if(uReconstruct>.5)orig.rgb=reconstruct(orig.rgb);
  // The opaque interior is drawn last over ordinary geometry. Its depth is
  // intentionally absent. Do not reconstruct the outside scene through it.
  if(uImpaired.x>.5){
@@ -403,6 +426,7 @@ export function installLens(
   const proj = d.scope.resolve('projection'),
     view = d.scope.resolve('eyeWorld');
   const invSize = d.scope.resolve('texel'),
+    reconstruction = d.scope.resolve('uReconstruct'),
     health = d.scope.resolve('uCondition'),
     restraint = d.scope.resolve('uImpaired'),
     focus = d.scope.resolve('uTitle');
@@ -447,6 +471,7 @@ export function installLens(
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
     if (local) return;
+    reconstruction.setValue(frame.width < d.width || frame.height < d.height ? 1 : 0);
     focus.setValue(title);
     health.setValue(condition);
     restraint.setValue(impairment);
