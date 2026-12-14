@@ -203,6 +203,12 @@ function checkPlanes(ch: string) {
   if (!floors) fail(ch + ' no textured floor');
   if (!walls) fail(ch + ' no wall batches');
 }
+// The wetness channel must survive transparent halo corners and additive beams.
+for (const m of [gfx.makeGlow(), gfx.makeUnlit({ blend: 'add', vertexAlpha: true })]) {
+  if (m.alphaWrite || m.depthWrite || !m.redWrite || !m.greenWrite || !m.blueWrite)
+    fail('Additive coverage on ' + matName(m));
+  m.destroy();
+}
 // The active grid drives the desktop program. The reduced count and
 // unloaded/preview paths keep a dynamic count. Check transitions too.
 const checkLights = (count: number) => {

@@ -505,6 +505,10 @@ export function makeGlow(alpha = 1): pc.ShaderMaterial {
   });
   m.setParameter('uAlpha', alpha);
   m.blendType = pc.BLEND_ADDITIVE;
+  // Alpha stores the wet surface mask (and foreground coverage on the
+  // second camera). A halo adds radiance, including zero at its corners.
+  // Keep the surface under the billboard intact.
+  m.alphaWrite = false;
   m.depthWrite = false;
   m.cull = pc.CULLFACE_NONE;
   m.update();
@@ -569,6 +573,7 @@ export function makeUnlit(o: UnlitOpts = {}): pc.ShaderMaterial {
   if (o.tex) m.setParameter('uTex', o.tex);
   if (o.blend) {
     m.blendType = o.blend === 'add' ? pc.BLEND_ADDITIVE : pc.BLEND_NORMAL;
+    if (o.blend === 'add') m.alphaWrite = false;
     m.depthWrite = false;
   }
   if (o.depthWrite !== undefined) m.depthWrite = o.depthWrite;
