@@ -1,0 +1,85 @@
+# Project Realism integration report
+
+## Scope and provenance
+
+The local `graphics` branch follows `peter/main`. Both remotes advertise `main` as HEAD. Peter's branch contained 121 commits beyond `origin/main` and agreed with local `main` at the start. No upstream ref was updated by this integration. The [integration log](realism-integration-log.md) contains the register of all 54 incoming commits, experiments, rejected runs and repairs. [Maintenance and reproduction](realism-sync.md) covers ownership, verification commands and the next sync.
+
+| Point                                                 | Git object                                 |
+| ----------------------------------------------------- | ------------------------------------------ |
+| Common ancestor                                       | `033808f7fffaab928ae5101cd4db3af36dbe1970` |
+| Original graphics and backup                          | `0aeb7bd04fbc58c345df9e96054b13f2cc810af9` |
+| Verified upstream                                     | `f7bcbe949f89702681fabe1ef3bb0e638245f857` |
+| Classic placement control before separating rendering | `b52725f5ded8deb1d32f0562652fd79002ed30fc` |
+| End of replay                                         | `21805fc35e7c5928333abc800e9d40898698be57` |
+| Integrated 810p performance control                   | `f9b4840`                                  |
+| Live handoff and regression driver                    | `d4a000c`, `3219f0f`                       |
+| Native image control with the art repairs             | `3219f0f` (pinned by `2c117f0`)            |
+
+The original worktree was clean. The original tip remains available at `backup/realism-pre-sync-20261214` and in a verified, self-contained local bundle at `docs/reviews/sync/backup/realism-0aeb7bd.bundle`. The replay kept empty commits and disabled automatic branch updates. The 223 original graphics commits and two local integration commits account for the 225 commits from upstream to the end of replay. Further work is committed separately on the same branch.
+
+## Changes that affected both views
+
+- **Campaign and traversal.** Retained Peter's rebuilt Last Stop, port and road changes, truck and bus routes, terrain, storeys, angled walls, dual-grid corners, collision, line of sight and pathing. The baseline diff found unchanged generated definitions for Chapter 2, 6A and the Testing Room. Both views take their placements from the same builders. The independent level comparison covered 1,414,368 cells, 4,166 props and 180 steps including the Testing Room.
+- **Classic.** Reconstructed the prior Classic finish on top of the new map builders before replaying Realism. Kept the authored palette, ink, cel lighting, models and sky. Corrected misoriented footprints, stretched vehicle bodies within their authored slots and aligned interactive signs and fixtures. The archive controls distinguish these intentional adjustments from changes introduced by renderer separation. Generated visibility masks were rebuilt from the resolved geometry.
+- **Divergent files.** The namespace split produced 29 add/add conflicts. Compared them against the earlier overlay after renaming. Twenty-seven matched exactly and two differed in formatting. Kept the corrected Classic graph and brought the Realism graph forward with one application, board, wayfinder, roster and set of event listeners. The browser harness retains upstream GPU options and the older review invocations. Shared facade, opening, slab, rail, ground-marking, safe-room, weather and fixture plans keep both builders on the same coordinates.
+- **Protocol.** No upstream gameplay change to weapons, AI, bosses, equipment indices or action timing was needed. The only changes under `shared/` and `server/` relative to upstream are in `protocol.ts`, `combat.ts` and `room.ts`. Optional trailing shot and shove contact data come from the existing accepted damage callbacks. A survivor snapshot can include the accepted revive target. These cosmetic fields drive both views. The server never receives a graphics selection, changes its simulation rate or decides a hit from a visual mesh.
+- **Content.** Generated two levels of procedural detail for 49 additional blueprint families using the existing geometry pipeline, including shop, dispatch, transport, arcade, waterfront and rail equipment. Mapped the new dressing items and kits, physical glass, illumination, supports and fittings to the original skins and mounts. A small-footprint kitchen now fits its single tile and keeps its steam attachment. A deployed ladder uses flexible handholds on the existing traversal path. The stock audit on the repaired art covered 1,178 catalogue names and 5,826 geometry payloads. No external art, animation or sound was used.
+- **Festival and shops.** The Realism festival fountain has a carved basin, water, four upper and eight lower streams and spray. Inactive basins stay dry. Eighteen decorative vending machines use stocked cabinets with lit fronts. The 13 matched Classic city views stayed byte-identical across this repair. See the local `city-compare` review and the pre-repair build at `695d8dc`.
+
+## One live session
+
+The room connection, input, campaign progression, positions, collision queries, inventory and HUD state stay in the common client. Remote pose decisions, hits, boss phase timing, quest and field state, traps, carried objects, hand actions and hazard cues survive scene replacement. Each view supplies the geometry, shaders, rig playback, lighting and effects. The compatibility checks instantiate both factories, validate semantic actions, exercise models and bounds and check positions against actual map definitions. The Testing Room uses the same code paths.
+
+The settings panel and its Traditional Chinese translation expose Classic and Realism, independent quality profiles, advanced controls, reset, live display size, render size and frame rate. Changing the mode loads its presentation module, keeps the PlayCanvas device, retires the previous scene and reconstructs the current view from the shared state. The browser can cache imported code. Active GPU resources, frame handlers, HUD observers, audio paths and world models have explicit lifetimes. A failed activation rebuilds the previous view. The loading overlay can block local drawing and movement for seconds on a cold switch. The server and the other players continue during that time.
+
+| Screen-Space Reflections (SSR) | March | Refine |
+| ------------------------------ | ----: | -----: |
+| Off                            |     0 |      0 |
+| Low                            |     8 |      2 |
+| Medium                         |    16 |      3 |
+| High                           |    23 |      5 |
+| Ultra                          |    32 |      8 |
+| Custom                         |  4–32 |    1–8 |
+
+High uses the original sampling sequence. Other nonzero settings adjust the step spacing to preserve reach. Off bypasses traversal and refinement and keeps environmental reflections, material highlights, water and the separate occlusion calculation. Optional adaptive resolution acts on the world image. The HUD, text and first-person composition stay at the selected display scale.
+
+## Browser evidence during integration
+
+Each label identifies an actual browser run in the local review directory. Local testing enables the developer and Testing Room flags. Fixtures can position a squad at a particular objective or control spawns. Server simulation and client rendering then run with the normal protocol.
+
+| Case                    | Evidence                                                                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Four connected browsers | XT2Y used Ivo Classic, Mara Realism, Ren Classic and Nell Realism. FFGG was all Classic and RK3M all Realism. The opening tests checked movement, shared IDs, impacts, shove, reload, down, revive, pickup and a split terminal.                              |
+| Rebuilt Last Stop       | `stop-pilot`, DCT9, followed both views for 770 s through Chapter 1 with real movement and use, three checkpoints and the 150 s shuttle hold. No step jumps. God mode and a calm director between holds were enabled.                                         |
+| Vehicles                | `convoy-lane`, UFSW, sent all four players along the bus and two trucks. Walking into the bumper stopped the bus at 0.350 m. The largest car position error over 4,623 checks was below 0.016 mm. The seated offset on `deck-cue`, KMST, stayed below 5.5 mm. |
+| Signals                 | `yard-tower`, 7MJS, delivered the same noise trigger, alarm and horde to four clients. Two riders and two observers saw activation and completion.                                                                                                            |
+| Live changes            | TCCQ exercised 24 changes including down, rescue, treatment, equipment, both switches, the Pillow split and a 96-infected encounter. XYVA covered hazards, LMSX a wipe and restart, JGDB a rescue and T9YZ a chapter change.                                  |
+| Retirement              | `slate-steady` switched 36 times and forced a failed activation. All 37 observed retired scenes were collectable. Repeated late buffer counts stabilised per view. This finite test cannot exclude longer-term leaks.                                         |
+
+### Switching under load
+
+The moving convoy exposed a small camera error. Reconstructing orientation from the world matrix could change the last decimal place of the quaternion. Both camera nodes attach to the same app root, so `9a83e48` transfers the local transform directly. The browser now compares the unrounded local and world positions, rotations, field of view and world matrix. After this change, rooms DPL7 and 9EZE passed eight switches each while escorting vehicles and transferring cargo. In 77J3 all four players changed their view while connected through combat, recovery, equipment changes, a split boss and a group of 96. The four clients completed 6, 8, 6 and 4 changes and returned to their original views.
+
+A single browser reconstructs one presentation at a time. Other clients and the server continue moving during that interval. Simultaneous switches on this Mac while the visibility tables were baking took as long as 6.24 s. The convoy driver had to follow the shoulder when catching up to avoid steering into the rear truck. Only the automated driver changed its steering.
+
+The CPU profile showed 146 ms in Classic's light filter during one replacement. In `687be46`, both modes use the same interior and edge kernels and two reusable floor buffers. Each retains its authored lamp placement, colours and materials. On all eight maps and the Testing Room, all 36 texture hashes matched the earlier build across 299,846,016 bytes. Identical 1080p ground views in both modes confirmed all eight image pairs. The repeated change test checks the live bindings as well as resource counts and old scene collection.
+
+## M1 performance investigation
+
+### Reading the measurements
+
+The primary comparison is the production browser game at **1920 × 1080, Sharp, 4× MSAA, fixed resolution, SSR Off**. Realism keeps the original authored geometry, material detail, draw distances, lights, shadows, fog, ambient occlusion and bloom. High SSR and the 1440 × 810 history have separate results. A native target counts only if every measured world frame has that size. World pixels in adaptive trials can differ from the display and foreground.
+
+Runs used Chromium WebGL2 through ANGLE Metal on the 16 GB Apple M1. Unless labelled otherwise, each figure is the median of three independent browser runs after warm-up. Each trial's FPS is frames divided by wall time. Interval p50, p95 and p99 are in milliseconds. The 1% low is the reciprocal of the mean duration of the slowest 1% of frames. CPU measures PlayCanvas update and render submission. Heap, backing stores and estimated graphics allocations can overlap on unified memory. They are not additive.
+
+Four-player measurements use four independent Chromium clients connected to one authoritative room. The single-renderer experiment keeps the other three clients participating with drawing suspended during sampling. Shared-GPU stress and simultaneous four-view captures are distinct cases. A single M1 cannot stand in for four physical machines. Debug controls set up reproducible encounters. The separate campaign runs exercise normal progression.
+
+ANGLE's elapsed-time queries sometimes exceeded the wall time of a whole synchronised render. The archive retains the raw counters. For GPU cost comparisons the browser alternates two versions of the same frozen frame, drains the queue before each block, submits nine draws of the frame, then reads a pixel to wait for completion. Six paired blocks in both orders give a wall-time estimate including submission and synchronisation. These deltas are diagnostic bounds. They can overlap and should not be added. macOS utilisation samples are machine-wide.
+
+### Findings and changes before the final baseline
+
+- **First encounters.** The Chapter 6B mirror pan was blocking on programme finalisation. Compiling a shader alone left the single-sample layout cold. Preparing both sample layouts on a small target with the chapter's actual materials changed median worst-frame time at the same cold turn from 2,016 ms to 554 ms and finally 24.1 ms. The 1% low went from 0.89 to 3.42 and then 35.40 FPS. This is a first-use improvement.
+- **Multiplayer CPU.** Concurrent audio paths kept processing after their sources ended. Retire the route after the last source plus a flight and decay margin. Keep positional delay, mixing, synth voices and the safety worklets. In the untraced, replenished 20-opponent fight the audio-only build moved from 31.99 to 35.37 FPS, 1% low from 11.19 to 25.63, p95 from 41.4 to 32.2 ms and p99 from 67.3 to 35.1 ms. Active light counts and skipping empty cells brought it to 36.31 FPS and a 27.77 FPS 1% low.
+- **Knockdowns.** A 69.1 ms boss frame included 33.9 ms of world work. A grazing-angle streaming bound requested unnecessary floor pages as the camera fell. Bound visibility by the actual sheet and preserve the original mip threshold and centred lighting samples. In the controlled 5B sequence this removed 15 uploads totalling 12,195,312 bytes. Peak ground allocation fell by 26.66 MiB. At native resolution 100 of 206 camera frames matched the earlier control byte for byte. Across 427,161,600 pixels only 539 changed by more than one channel level, with a maximum change of three. Full-size views of the pumps and Maple Tunnel retained distant signage, fencing and pavement detail.
+- **Steady GPU cost.** In the earlier fixed-4× Chapter 4 interior, the same draw and triangle counts took about 18.85 ms at 810p and 27.46 ms at 1080p. Removing SSR saved only about 0.23 ms in a controlled interior. A held-frame experiment with 2× instead of 4× saved 2.75 ms there and 3.81 ms at close contact. Disabling MSAA saved 5.96 and 7.99 ms respectively. These diagnostic settings change edge quality. The baseline keeps four samples on both cameras.
+- **Renderer efficiency.** Early depth rejection for opaque scenery, walls, paving, crowds, teammates and hands uses the same transforms and poses as the colour draw. Specialised programs cover verified material sets. Unknown or mixed finishes retain the full path. The renderer resolves colour and depth together, keeps a single-sample composite, skips lighting work only outside its contribution and prewarms chapter-specific layouts. Experiments that altered imagery or produced invalid WebGL calls were rejected.
