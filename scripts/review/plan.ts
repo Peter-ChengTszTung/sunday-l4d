@@ -204,6 +204,7 @@ export function commands(task: string, only: string[] = []) {
           '--chapter=' + ch,
           '--legs=4',
           '--width=944',
+          '--dpr=1',
         );
       page('wheel-final', '--pair', '--mixed', '--stage=ride', '--release', '--width=1152');
       page(
