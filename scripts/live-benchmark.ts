@@ -313,7 +313,10 @@ export async function benchmark(
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
   const marginal: Record<string, unknown> = {};
-  if (diagnostics.warmed) await p.call('frameProbe.stalls.length=0');
+  if (diagnostics.warmed)
+    await p.call(
+      'frameProbe.stalls.length=0; if(frameProbe.slowFrames)frameProbe.slowFrames.length=0',
+    );
   await diagnostics.warmed?.();
   if (actorCosts) {
     const { arrivals } = await import('./actor-cost');

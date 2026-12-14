@@ -75,7 +75,9 @@ export async function measureSquad(
   for (const scene of replenish ? ['skirmish'] : ['squad', 'boss']) {
     await reset();
     if (profile && !finish) {
-      await observer.call('frameProbe.stalls.length=0');
+      await observer.call(
+        'frameProbe.stalls.length=0; if(frameProbe.slowFrames)frameProbe.slowFrames.length=0',
+      );
       finish = await profileRendering(observer.page, group.dir, stage);
     }
     const boss = scene === 'boss';

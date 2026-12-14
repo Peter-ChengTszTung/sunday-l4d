@@ -8,9 +8,12 @@ import type { CdpPage, CPUProfile } from './cdp';
 /** Separate diagnostic runs. Profiling and allocation tracking change timing. */
 export async function profileRendering(page: CdpPage, dir: string, phase: string) {
   const stopCPU = await page.profile();
+  const readCosts = await page.pageCosts();
   const stopHeap = await page.allocations();
   return async () => {
+    const browser = await readCosts();
     const trace = await stopCPU();
+    const longFrames = await page.eval('window.frameProbe?.slowFrames??null');
     const allocations = await stopHeap();
     const collected = new Set(
       trace.nodes
@@ -24,7 +27,11 @@ export async function profileRendering(page: CdpPage, dir: string, phase: string
     writeFileSync(join(dir, 'render.cpuprofile'), JSON.stringify(trace));
     writeFileSync(
       join(dir, 'costs.json'),
-      JSON.stringify({ phase, cpu: breakdown(trace), sampledGcMs, allocations }, null, 2) + '\n',
+      JSON.stringify(
+        { phase, cpu: breakdown(trace), sampledGcMs, allocations, browser, longFrames },
+        null,
+        2,
+      ) + '\n',
     );
   };
 }

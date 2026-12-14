@@ -31,6 +31,8 @@ interface AllocationSite {
 export interface CdpPage {
   /** Force collection only between resource checks, never during a timed trial. */
   heap(collect?: boolean): Promise<HeapUsage>;
+  /** Cumulative main-thread counters, in a diagnostic browser only. */
+  pageCosts(): Promise<() => Promise<Record<string, number>>>;
   allocations(): Promise<() => Promise<{ bytes: number; sites: [string, number][] }>>;
   profile(): Promise<() => Promise<CPUProfile>>;
   /** Short timeline in this test browser, only for a requested event. */
@@ -334,6 +336,28 @@ export async function launchChromium(
           clearTimeout(timer);
           tracing = undefined;
         }
+      };
+    },
+    async pageCosts() {
+      const read = async () => {
+        const result = await send<{ metrics: { name: string; value: number }[] }>(
+          'Performance.getMetrics',
+        );
+        return new Map(result.metrics.map((m) => [m.name, m.value]));
+      };
+      await send('Performance.enable');
+      const initial = await read();
+      return async () => {
+        const final = await read();
+        await send('Performance.disable');
+        const delta: Record<string, number> = {};
+        for (const [key, value] of final) {
+          if (!initial.has(key) || !(/(Duration|Count)$/.test(key) || key === 'Timestamp'))
+            continue;
+          const count = key.endsWith('Count');
+          delta[key + (count ? '' : 'Ms')] = (value - initial.get(key)!) * (count ? 1 : 1000);
+        }
+        return delta;
       };
     },
     async allocations() {

@@ -118,6 +118,35 @@ export const frameProbe = (costs: boolean) => `
      obj[key]=function(...a){const before=performance.now();const v=fn.apply(this,a);bump(label,performance.now()-before);return v};
    };
    for(const [system,obj] of [['world',g.world],['effects',g.fx],['hud',g.hud],['sound',g.sound]])wrap(obj,'update','system/'+system);
+   // Browser-only CPU diagnostics. Reading bounds between HUD writes may
+   // cause a layout flush. Count the actual canvas reads and time separate
+   // call sites. Nested costs overlap and must not be added together.
+   if(PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')){
+     timer.slowFrames=[];
+     new PerformanceObserver(items=>{
+       for(const e of items.getEntries()){
+         if(timer.slowFrames.length>=512)break;
+         const scripts=e.scripts.map(s=>[s.invoker,s.duration,s.forcedStyleAndLayoutDuration,s.pauseDuration]);
+         timer.slowFrames.push({start:e.startTime,duration:e.duration,blocking:e.blockingDuration,
+          layoutStart:e.styleAndLayoutStart,renderStart:e.renderStart,scripts});
+       }
+     }).observe({type:'long-animation-frame'});
+   }
+   wrap(engine,'updateCanvasSize','layout/auto');
+   wrap(d,'updateClientRect','layout/rect');
+   wrap(g.hud,'hitmark','layout/hit');
+   wrap(g.hud,'banner','layout/banner');
+   for(const property of ['clientWidth','clientHeight']){
+     const getter=Object.getOwnPropertyDescriptor(Element.prototype,property)?.get;
+     if(!getter||Object.hasOwn(d.canvas,property))continue;
+     Object.defineProperty(d.canvas,property,{configurable:true,get(){
+       const before=performance.now();
+       const result=getter.call(this);
+       bump('layout/canvas',performance.now()-before);
+       bump('layout/reads',1);
+       return result;
+     }});
+   }
    const seen=new WeakSet();
    engine.on('update',()=>{
      const horde=g.hordeView?.();
@@ -174,6 +203,7 @@ export const frameProbe = (costs: boolean) => `
        timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
          x:m.x,z:m.z,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
          received:totals['system/snapshot'],arrivals:arrivals.slice(),
+         canvas:totals['layout/canvas'],auto:totals['layout/auto'],rect:totals['layout/rect'],hit:totals['layout/hit'],
          models:totals.newModels,busy:totals.meshBusy,idle:totals.meshIdle,shaders:totals.newPrograms,created:created.slice(),finalized:finalized.slice(),bytes:totals.bufferBytes,upload:totals.bufferTime});
      }
      created.length=0;finalized.length=0;arrivals.length=0;
