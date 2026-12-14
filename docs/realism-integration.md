@@ -123,6 +123,32 @@ The production convoy in room [WYLS](reviews/realism/convoy/party.json) checked 
 
 [6RLC](reviews/realism/nightfall/party.json) followed 1 → 2 → 3 → 4 → 1, and [PJN8](reviews/realism/sunrise/party.json) followed 5A → 5B → 6A → 6B → 5A. At each boundary all four clients agreed on the destination and the complete reset message, including the new map state. IDs 1–4 stayed in the room. The campaign drivers jump to late objectives, play through the exit and wait for the last survivor. These runs verify the eight transitions. They do not constitute two uninterrupted campaign playthroughs.
 
+### Eight simultaneous clients
+
+[BU4R](reviews/realism/capacity/party.json) held six Classic and two Realism clients across both languages. All eight had seven visible teammates, one active socket, one WebGL device and one audio context. They agreed on the pickup, down and revival with 30 HP. Each client rendered 725–4,554 frames by the team-panel check. Snapshot totals at exit ranged from 958 to 1,489.
+
+The first attempt to start three profiles at once timed out. A second attempt with sequential joins and every idle client drawing also exceeded a browser timeout. In the passing run, clients joined sequentially and stayed connected and updating while the next client warmed up. The driver paused idle scene submissions and collected temporary memory only during this setup. Every camera then had to render before the first roster check. The full multiplayer exercise ran with all eight views active. Eight concurrent cold launches on one M1 remain unverified.
+
+### Repeated room visits
+
+The [Classic guest](reviews/realism/cycle-r/shots.json) in 53ZJ returned five times with 36,069,862 bytes of initialised buffer data, 592 engine buffers and 23 live GL programs on every visit. The [Realism guest](reviews/realism/cycle-c/shots.json) in ABPA had 47,022,702 bytes, 532 buffers and 62 programs each time. In an earlier run, separation between players shifted the host by 2.76 m and the fifth visit used 110,608 additional bytes. Returning the host to its mark after each departure made the camera locations comparable. The resource thresholds are unchanged. These counts cover tracked engine resources and exclude internal driver memory.
+
+The five Coast Road visits measured the geometry still owned by the infected cache separately. The [normal Realism route](reviews/realism/coast-real/shots.json) added 24 material passes, each sharing the original buffers. The [single-material control](reviews/realism/coast-whole/shots.json) added none. In both, all five returns measured 57,565,570 other resident bytes, 1,523 other GL buffers and 89 textures. The [Classic route](reviews/realism/coast-sharp/shots.json) held 56,139,372 other resident bytes, 990 other GL buffers and 80 textures. These tests retain the geometry and buffer limits and now require exact triangle coverage, shared stream ownership and no orphaned draws.
+
+All 38 release settings cases passed. The console tests verify that the ordinary production lobby hides the Testing Room and the explicit debug path opens it. Separate development runs exercised regular pointer lock in both presentations.
+
+### Compatibility and audio
+
+The archived Classic [host in CHAT](reviews/realism/runs/compatibility/previous.txt) ran the production build of `b52725f` against the current server. The guest completed six live graphics changes. Separate deliberate reconnects assigned new guest IDs while host 1 stayed in the same room. This checks a specific compatible checkpoint. The original graphics archive used a different campaign layout and was tested with its own server.
+
+All eight runtime mix checks verified **14,731,520 stereo frames** at 48 kHz. No frames were missing or clipped. The audio contexts reported no non-finite values, mixer trips or rebuilds. The highest true peak was −3.2 dBTP and the largest measured clock drift was 5.34 ms or less. Compare the [Classic](reviews/realism/sound-original/master.wav) and [Realism](reviews/realism/sound-reference/master.wav) versions of the same sequence, or inspect the [radio](reviews/realism/sound-radio/master.json) and [spatial tests](reviews/realism/sound-ears/master.json).
+
+### Other browser engines
+
+[Firefox 162](reviews/realism/firefox-final/browser.json) passed Classic and Realism with trusted browser input, baked culling, active audio, 4× sampling, over a metre of movement, a shot event and 23 / 57 linked programs. Firefox diagnostics include a deprecated renderer-info extension and a deliberately discarded capability probe. The game contexts remained active.
+
+The [macOS WebKit view](reviews/realism/webkit-final/browser.json) passed the same movement, culling, shader, socket and audio checks. It linked 23 / 56 programs. The operating system marked this window hidden. The first two attempts connected but received no animation frames. The final compatibility driver called the real PlayCanvas tick on wall time while hidden, 17 times in each view. The system limited its timer to about once per second. The [Classic](reviews/realism/webkit-final/classic.png) and [Realism](reviews/realism/webkit-final/realistic.png) screenshots show successful GPU rendering. A normal visible-window run on Safari remains unverified. No WebKit or Firefox samples count toward M1 performance.
+
 ### Complete Chapter 1 route
 
 In [UZBW](reviews/realism/last-stop/passage.json) Mara used Classic and Ren used Realism. Both cleared all 24 objectives and reached Chapter 2 after 13 min 5 s. The [two event streams](reviews/realism/last-stop/observations.json) matched in order across 2,660 events, including four fuses, three checkpoints, 19 door events, 2,050 shots and 549 defeats. Both audio contexts remained active. Player IDs 1 and 2 were unchanged in the winning state and in the next map. The [travel log](reviews/realism/last-stop/travel.json) covers 2,335 and 2,353 metres and 32 paired observations. Neither client reported a warning at those stops.
@@ -130,6 +156,21 @@ In [UZBW](reviews/realism/last-stop/passage.json) Mara used Classic and Ren used
 This route uses ordinary movement and interaction controls, with protected health and reduced random traffic between defences. There were no teleports or step jumps. The director ran during the three timed holds. The route checks traversal and agreement. The separate squad tests cover damage, death, rescue and checkpoint recovery.
 
 At the garage gate, [Mara](reviews/realism/last-stop/leg-03-defence-mara.png) and [Ren](reviews/realism/last-stop/leg-03-defence-ren.png) both saw 51 seconds remaining and a nearby refill prompt. Their [Classic](reviews/realism/last-stop/leg-onward-mara.png) and [Realism](reviews/realism/last-stop/leg-onward-ren.png) views after the shuttle show the next chapter.
+
+### Gameplay recordings
+
+The [one-minute film](reviews/realism/one-minute.mp4) combines seven excerpts from the six rooms below. Both camera feeds use the same clock. Classic appears on the left and Realism on the right. The two stereo tracks carry the original game mixes. The [reel check](reviews/realism/one-minute.json) verified 1,800 output frames. [Independent decoding](reviews/realism/decoded.json) checked all 4,994 frames of the longer paired recordings against the single-camera encodes. The decoded audio tracks matched. Maximum mean absolute luma difference on a single downsampled frame was below 0.52 out of 255.
+
+| Recording                                                                     | Room | Output frames | Repeated frames in Classic / Realism |
+| ----------------------------------------------------------------------------- | ---- | ------------: | -----------------------------------: |
+| [Laundromat to Marshmallow Avenue](reviews/realism/street-run/together.mp4)   | JE8K |         1,104 |                                4 / 8 |
+| [Cover and revive](reviews/realism/help/together.mp4)                         | 252C |           554 |                                0 / 0 |
+| [Roles reversed, Traditional Chinese](reviews/realism/returning/together.mp4) | 93P2 |           547 |                               0 / 21 |
+| [Four-player fuel handoff](reviews/realism/diesel/together.mp4)               | X5TP |         1,225 |                            245 / 357 |
+| [Weighbridge](reviews/realism/weighbridge/together.mp4)                       | XT54 |           519 |                                3 / 1 |
+| [Tunnel boss](reviews/realism/tunnel/together.mp4)                            | KHVK |         1,045 |                                9 / 1 |
+
+The opening used the ordinary director. Both players saw two pickups, the radio use, the shutter, 291 shots and 42 defeats. Other recordings use controlled setups for the encounters. The two rescues each contained a single down and revival. The measured rise took 334 ms at the remote pelvis and 219 ms at the local camera. The clips use the nearest compositor image at each 30 FPS output time. Four local renderers plus capture caused visible holds in the fuel sequence. These recordings document actions and appearance. Refer to the separate hardware trials for frame rates.
 
 ### Switching under load
 

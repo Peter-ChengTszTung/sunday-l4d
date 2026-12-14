@@ -94,6 +94,7 @@ Run the server on loopback. The browser scripts use `PORT` (default 3000). The l
 npm run dev
 # In another terminal
 npm run review:collect -- maps
+npm run review:collect -- graphics
 ```
 
 To run local production tests, stop the development server or use a different port in both terminals.
@@ -115,6 +116,13 @@ npm run review:collect -- films
 ```
 
 The default squad alternates Classic and Realism in join order. The tests inspect each client's received identifiers, render graph, sockets, audio, settings, visible teammates and actions. Use the same camera, objective, framebuffer, clock and build for comparable images. The team suite includes controlled setups, checkpoint recovery, casualty and final-objective crossings. The enemy sweep requests every type in the Testing Room and checks IDs returned by the server, animated rig matrices and live actions. It compares full and ID-only updates with the decoded state on every client, including summoned actors. The films record browser compositor frames and game audio. Inspect saved images and playback alongside assertions.
+
+### Checking a revised route or renderer
+
+- Run the two console cases in both the `settings` and `graphics` groups. The production client hides the Testing Room on ordinary visits. The release test checks that gate before opening a debug lobby. The development test also exercises pointer lock. The separate 3D studio check in `graphics` requires Blender on PATH.
+- Run `npm run review:collect -- passage` after rebuilding Chapter 1. This drives two players through every step. The three opening clips in `scripts/takes.ts` also need clear lanes around the washer row, past the east shutter and on the approach to the downed survivor. Use the shared level’s movement and line-of-sight checks to diagnose a blocked camera. Keep the pickup order, combat, recovery and shared event assertions. Recreate the affected takes before decoding and cutting the reel.
+- For a resource check, run `npm run review:collect -- team cycle-c cycle-r` and `npm run review:collect -- settings coast-sharp coast-real coast-whole`. Check the guest at the same location each time. Late joins separate overlapping survivors, so repeated joins can move the host. The coast control uses the same Realism mesh with the general material. If you add a pass for a surface finish, check that its triangles are disjoint from the others, that the colour passes cover the original mesh, and that the instance stream is shared. Keep counts for the actual passes as well as the underlying geometry.
+- In the offline gallery, simultaneous clients can have different WebGL canvas sizes. Pair the uncropped screenshots at matching display dimensions. Use the native campaign and benchmark controls when comparing equal render targets.
 
 ### Trap signals
 
