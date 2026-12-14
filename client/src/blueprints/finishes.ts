@@ -90,11 +90,19 @@ finish(M.brake, 'tail taillight');
 export function surfacePaint(id: string, pt: EvalPart): readonly [number, number] {
   const substrate = substrates[id] ?? M.enamel;
   const finish = coatings.get(pt.slot ?? '') ?? substrate;
-  if (pt.kind === 'glow')
-    return [pt.color, finish === M.brake || finish === M.lamp ? finish : M.lit];
+  return finishPaint(pt.color, pt.kind === 'glow', finish, substrate);
+}
+
+export function finishPaint(
+  color: number,
+  glow: boolean,
+  finish: number,
+  substrate = finish,
+): readonly [number, number] {
+  if (glow) return [color, finish === M.brake || finish === M.lamp ? finish : M.lit];
   if (finish === M.lit || finish === M.opal || finish === M.lamp || finish === M.brake)
-    return [pt.color, finish];
+    return [color, finish];
   const weather = substrate === M.marine || substrate === M.rail || substrate === M.oxide;
-  const base = mixPaint(pt.color, weather ? 0x514f46 : 0x584f46, weather ? 0.22 : 0.13);
+  const base = mixPaint(color, weather ? 0x514f46 : 0x584f46, weather ? 0.22 : 0.13);
   return [base, finish];
 }

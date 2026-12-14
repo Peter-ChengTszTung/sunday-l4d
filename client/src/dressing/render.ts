@@ -14,8 +14,6 @@ const DIRS: readonly [number, number][] = [
 ];
 
 export interface DressEmitter {
-  /** Optional procedural detailing pass. Return true when rendered. */
-  detail?: (item: DressItemDef, slots: Record<string, number>, y: number) => boolean;
   begin: (x: number, z: number, yaw: number) => void;
   prim: (
     kind: 'box' | 'cyl' | 'cone' | 'dome' | 'ball' | 'glow',
@@ -34,6 +32,12 @@ export interface DressEmitter {
   sheet: (color: number, x: number, y: number, w: number, h: number, z: number) => void;
 }
 
+/** A model emitter builds complete instances at the same selected mounts. */
+export interface DressModelEmitter {
+  begin: DressEmitter['begin'];
+  model: (item: DressItemDef, slots: Record<string, number>, yOffset: number) => void;
+}
+
 export interface DressZoneContext {
   W: number;
   H: number;
@@ -50,7 +54,7 @@ export interface DressZoneContext {
   /** True when the wall face (wx, wz) facing direction `di` is a plain solid wall (not door/window/natural). */
   isPlainWallFace?: (wx: number, wz: number, di: number, floorType: number) => boolean;
   roomTop: (floorType: number, wallCell: number, cell: number) => number;
-  emitter: DressEmitter;
+  emitter: DressEmitter | DressModelEmitter;
   onWall: () => void;
   onItem: () => void;
   onScatter: () => void;
@@ -129,30 +133,57 @@ function outlineCode(p: DressPart): number {
   return p.kind === 'dome' || p.kind === 'ball' ? 2 : 1;
 }
 
+export interface ResolvedDressPart {
+  kind: DressPart['kind'];
+  slot?: string;
+  color: number;
+  pos: [number, number, number];
+  size: [number, number, number];
+  rot: [number, number, number];
+  outline: number;
+}
+
+/** Resolve mirrors, rotations and tints just once for either renderer. */
+export function* dressParts(
+  item: DressItemDef,
+  slots: Record<string, number>,
+): Iterable<ResolvedDressPart> {
+  for (const p of item.parts) {
+    const color = resolveDressColor(p.color, slots, item.slots);
+    const slot = typeof p.color === 'string' ? p.color.slice(1) : undefined;
+    const size = partDims(p);
+    const [rx, ry, rz] = p.kind !== 'sheet' && p.rot ? p.rot : [0, 0, 0];
+    for (const s of p.mirrorX && p.at[0] !== 0 ? [1, -1] : [1])
+      yield {
+        kind: p.kind,
+        slot,
+        color,
+        size,
+        outline: outlineCode(p),
+        pos: [p.at[0] * s, p.at[1], p.at[2]],
+        rot: [rx * DEG, ry * DEG * s, rz * DEG * s],
+      };
+  }
+}
+
 export function emitDressItem(
-  emitter: DressEmitter,
+  emitter: DressEmitter | DressModelEmitter,
   item: DressItemDef,
   kitSlots: Record<string, number>,
   yOffset = 0,
   primaryTint?: number,
 ): void {
   const slots = primaryTint !== undefined ? { ...kitSlots, primary: primaryTint } : kitSlots;
-  if (emitter.detail?.(item, slots, yOffset)) return;
-  for (const p of item.parts) {
-    const col = resolveDressColor(p.color, slots, item.slots);
-    const [sx, sy, sz] = partDims(p);
-    const [rx, ry, rz] = p.rot ? [p.rot[0] * DEG, p.rot[1] * DEG, p.rot[2] * DEG] : [0, 0, 0];
-    const signs = p.mirrorX && p.at[0] !== 0 ? [1, -1] : [1];
-    for (const sgn of signs) {
-      const px = p.at[0] * sgn;
-      const py = p.at[1] + yOffset;
-      const pz = p.at[2];
-      if (p.kind === 'sheet') {
-        emitter.sheet(col, px, py, sx, sy, pz);
-      } else {
-        emitter.prim(p.kind, col, px, py, pz, sx, sy, sz, outlineCode(p), rx, ry * sgn, rz * sgn);
-      }
-    }
+  if ('model' in emitter) return emitter.model(item, slots, yOffset);
+  for (const part of dressParts(item, slots)) {
+    const {
+      kind,
+      pos: [x, y, z],
+      size,
+      color,
+    } = part;
+    if (kind === 'sheet') emitter.sheet(color, x, y + yOffset, size[0], size[1], z);
+    else emitter.prim(kind, color, x, y + yOffset, z, ...size, part.outline, ...part.rot);
   }
 }
 

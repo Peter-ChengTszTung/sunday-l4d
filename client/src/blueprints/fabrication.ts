@@ -16,7 +16,9 @@ const zero: V = [0, 0, 0];
 const seal: Paint = [0x252826, M.rubber];
 const chrome: Paint = [0x918f87, M.machined];
 
-function panel(f: Forge, pt: EvalPart, paint: readonly [number, number], near: boolean) {
+type WorkshopPart = Pick<EvalPart, 'kind' | 'pos' | 'size' | 'rot' | 'from' | 'to' | 'r'>;
+
+function panel(f: Forge, pt: WorkshopPart, paint: readonly [number, number], near: boolean) {
   const [w, h, d] = pt.size;
   const [color, finish] = paint;
   const thin = min(w, h, d);
@@ -165,9 +167,9 @@ function pose(g: Geo, start: number, m: ReturnType<typeof trs>) {
   }
 }
 
-function manufacture(f: Forge, id: string, pt: EvalPart, near: boolean) {
-  const [x, y, z] = pt.size,
-    paint = surfacePaint(id, pt);
+export function manufacture(f: Supply, pt: WorkshopPart, paint: readonly [number, number]) {
+  const { near } = f;
+  const [x, y, z] = pt.size;
   const seg = near ? (x > 0.26 ? 24 : 14) : 8;
   const start = f.g.pos.length;
   switch (pt.kind) {
@@ -178,7 +180,7 @@ function manufacture(f: Forge, id: string, pt: EvalPart, near: boolean) {
       return;
     case 'bar':
     case 'rod': {
-      if (!pt.from || !pt.to) throw Error(id + ' missing endpoints');
+      if (!pt.from || !pt.to) throw Error(pt.kind + ' missing endpoints');
       const r = pt.r!;
       if (pt.kind === 'rod') f.tube(paint, [pt.from, pt.to], r, near ? 10 : 6);
       else {
@@ -287,7 +289,7 @@ export function fabricate(id: string, result: EvalResult, near: boolean, keel = 
       if (pt.pos[0] > 0) wheelset(f, pt.pos[2], pt.size[0], pt.pos[0] + pt.size[1] * 0.5);
       continue;
     }
-    manufacture(f, id, pt, near);
+    manufacture(f, pt, surfacePaint(id, pt));
   }
   if (keel > 0) {
     const x = result.aabb.max[0] * 0.97,

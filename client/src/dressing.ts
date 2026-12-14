@@ -41,6 +41,7 @@ import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './closed-storeys';
 import { wallCaps, ceilingUnder, openSkyMap } from './areas';
+import { dressingModel } from './dressing/fabric';
 import { dressAreaStyleZones } from './dressing/index';
 
 const T = TILE,
@@ -3220,14 +3221,6 @@ export function buildDressing(
     // Declarative DressingKits from explicit AreaOverrides (`b.areaStyle(..., area, dressing)`).
     if (def.areaOverrides?.some((z) => z.lv === lv && z.dressing)) {
       const kitTaken = new Uint8Array(n);
-      const tplFor = (kind: 'box' | 'cyl' | 'cone' | 'dome' | 'ball' | 'glow'): Tpl => {
-        if (kind === 'cyl') return CYL;
-        if (kind === 'cone') return CONE;
-        if (kind === 'dome') return DOME;
-        if (kind === 'ball') return BALL;
-        return BOX;
-      };
-      let kitTriStart = triCount;
       dressAreaStyleZones({
         W,
         H,
@@ -3244,72 +3237,27 @@ export function buildDressing(
         isPlainWallFace: (wx, wz, di, nf) => faceKind(wx, wz, di, nf) === PLAIN,
         roomTop,
         emitter: {
-          detail: (item) => {
-            if (veto) return true;
-            if (item.id === 'wet_puddle') {
-              (ctx.spills ??= []).push([ox, oy, oz]);
-              return true;
-            }
-            if (item.id === 'floor_grate') {
-              B(0x514f47, 0, 0.009, 0, 0.528, 0.018, 0.64, 0);
-              B(0x191b18, 0, 0.019, 0, 0.492, 0.004, 0.61, 0);
-              for (let i = -7; i <= 7; i++)
-                B(i % 3 ? 0x726f62 : 0x858476, 0, 0.023, i * 0.04, 0.499, 0.012, 0.014, 0);
-              for (const u of [-0.171, 0, 0.171]) B(0x414038, u, 0.021, 0, 0.016, 0.009, 0.615, 0);
-              return true;
-            }
-            return false;
-          },
-          begin: (x, z, yaw) => {
-            kitTriStart = triCount;
-            begin(x, z, yaw);
-          },
-          prim: (kind, color, x, y, z, sx, sy, sz, outline, rx, ry, rz) => {
-            prim(
-              tplFor(kind),
-              color,
-              x,
-              y,
-              z,
-              sx,
-              sy,
-              sz,
-              outline,
-              rx,
-              ry,
-              rz,
-              kind === 'glow' ? glow : S,
-            );
-          },
-          // Vertical wall card in local XY plane at (x, y, z) facing local +Z (outward wall normal [sa, 0, ca])
-          sheet: (color, x, y, w, h, z) => {
+          begin,
+          model: (item, slots, offset) => {
             if (veto) return;
-            const hw = w / 2,
-              hh = h / 2;
-            const p: number[] = [];
-            for (const [dx, dy] of [
-              [-hw, -hh],
-              [hw, -hh],
-              [hw, hh],
-              [-hw, hh],
-            ]) {
-              const lx = x + dx;
-              p.push(ox + ca * lx + sa * z, oy + y + dy, oz - sa * lx + ca * z);
+            if (item.id === 'wet_puddle') {
+              (ctx.spills ??= []).push([ox, oy + offset, oz]);
+              return;
             }
-            quad(S, rgb(color), [sa, 0, ca], p);
-            triCount += 2;
+            stock.place(
+              dressingModel(item, slots),
+              trs(ox, oy + offset, oz, 0, Math.atan2(sa, ca), 0),
+            );
           },
         },
         onWall: () => {
           stats.wall++;
-          stats.trisWall += triCount - kitTriStart;
         },
         onItem: () => {
           stats.items++;
         },
         onScatter: () => {
           stats.scatter++;
-          stats.trisScatter += triCount - kitTriStart;
         },
       });
     }
