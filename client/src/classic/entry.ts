@@ -1,4 +1,4 @@
-import '../../style.css';
+export { default as styles } from '../../style.css?inline';
 import type { Entity } from 'playcanvas';
 import { WEAPONS, MOUNT } from '../../../shared/constants';
 import type { Level } from '../../../shared/level';

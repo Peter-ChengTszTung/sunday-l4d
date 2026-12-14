@@ -283,6 +283,8 @@ for (const ch of maps) {
 console.log({ maps: maps.length, anchors, drops, poses: poses.length });
 
 await import('./headless');
+const { handoffContract } = await import('./handoff-contract');
+handoffContract();
 const C = await import('../client/src/classic/chibi');
 const R = await import('../client/src/chibi');
 const classicKit = await import('../client/src/classic/viewmodel');

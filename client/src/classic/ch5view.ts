@@ -326,6 +326,7 @@ export class Ch5View extends QuestState<CarView> {
     x: number,
     z: number,
     y: number,
+    cue: boolean,
   ): void {
     if (state === CARRY_ST.HOME) {
       this.removeLoad(item);
@@ -334,7 +335,7 @@ export class Ch5View extends QuestState<CarView> {
     if (state === CARRY_ST.DONE) {
       // Delivered: it goes in a puff and a ring of stars where it was set down.
       const e = this.loads.get(item);
-      if (e) {
+      if (cue && e) {
         const p = e.getPosition();
         this.d.fx.poof({ x: p.x, y: p.y, z: p.z }, 0xfff3d6, 8, 0.4);
         this.d.fx.burst({ x: p.x, y: p.y + 0.3, z: p.z }, 0xffd43b, 8, 4, 0.16, true, 0.6, 2);
@@ -358,7 +359,7 @@ export class Ch5View extends QuestState<CarView> {
       e.setPosition(x, y + (pin ? 0.109 : 0.215), z);
       e.setEulerAngles(pin ? 87.24 : 90, (item * 57) % 360, 0);
       e.setLocalScale(1, 1, 1);
-      this.d.fx.poof({ x, y: y + 0.2, z }, 0xd8cfe8, 5, 0.32);
+      if (cue) this.d.fx.poof({ x, y: y + 0.2, z }, 0xd8cfe8, 5, 0.32);
     }
   }
   protected showSwitch(index: number, state: number): void {

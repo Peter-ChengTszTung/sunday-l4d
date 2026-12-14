@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 // One set of DOM nodes feeds both presentations. Only the enhanced
 // entry point arranges them like this. No simulation or extra frame loop.
 import { t } from '../../i18n';
@@ -58,7 +59,7 @@ export function mountMission() {
   el('pause').append(chapter);
   // Track changing text/roster footprint only on layout changes. CSS
   // variables avoid synchronous layout queries in the simulation loop.
-  const measure = new ResizeObserver((entries) => {
+  const measure = life.resize((entries) => {
     for (const entry of entries) {
       const box = entry.borderBoxSize?.[0];
       const x = Math.ceil(box?.inlineSize ?? entry.contentRect.width);
@@ -66,8 +67,7 @@ export function mountMission() {
       const id = entry.target.id;
       // Status width constrains a sibling (the equipment belt). Apply
       // that constraint on the next frame, outside ResizeObserver delivery.
-      if (id === 'status')
-        requestAnimationFrame(() => hud.style.setProperty('--status-w', x + 'px'));
+      if (id === 'status') life.frame(() => hud.style.setProperty('--status-w', x + 'px'));
       else hud.style.setProperty('--' + id + '-w', x + 'px');
       hud.style.setProperty('--' + id + '-h', y + 'px');
     }
@@ -80,12 +80,20 @@ export function mountMission() {
     const intro = el('intro');
     if (!hud.hidden && !intro.hidden && el('pause').hidden) intro.classList.add('leaving');
   };
-  document.addEventListener('pointerdown', (e) => {
-    if ((e.target as Element).closest?.('#touch,#game')) release();
-  });
-  document.addEventListener('keydown', (e) => {
-    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'Space', 'Tab'].includes(e.code)) release();
-  });
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if ((e.target as Element).closest?.('#touch,#game')) release();
+    },
+    { signal: life.signal },
+  );
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'Space', 'Tab'].includes(e.code)) release();
+    },
+    { signal: life.signal },
+  );
 }
 
 export function chapterBrief(title: string, summary: string, tag: string) {

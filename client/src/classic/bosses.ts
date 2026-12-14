@@ -1,3 +1,4 @@
+import { panels } from '../panel-life';
 // Signature bosses and the new special/survivor effects on the client (docs/boss-contract.md). main.ts calls into
 // one BossView: every boss/special event lands in a method here, and `update` runs once a frame after the remotes.
 //
@@ -10,7 +11,7 @@
 // Everything is built in code, pooled, and costs nothing while unused (entities are made on first use and parked).
 // Positions: metres; y = floor height unless noted.
 import {
-  BossCues,
+  BossTimelines,
   type BossFrame,
   HUSH,
   LILAC,
@@ -55,6 +56,7 @@ import {
   insideOut,
 } from '../geo';
 import {
+  renderer,
   app,
   device,
   draw,
@@ -131,6 +133,10 @@ xrayMat.update();
 // ------------------------------------------------------------------ meshes (built on first use)
 const lazy = <T>(build: () => T): (() => T) => {
   let v: T | undefined;
+  renderer.onRetire(() => {
+    if (v instanceof pc.Mesh || v instanceof pc.Material) v.destroy();
+    v = undefined;
+  });
   return () => (v ??= build());
 };
 /** Camera-facing halo quads for `haloMat` (see gfx.ts glowVS): [x, y, z, radius, colour] each. */
@@ -429,6 +435,16 @@ const INSIDE = lazy(() => {
 
 /** An IV bag's solid (glowing pouch, fill line, label, drip) and halo meshes for the bags still up: `mask` = popped bits. */
 const bagMeshes = new Map<number, [pc.Mesh, pc.Mesh] | null>();
+renderer.onRetire(() => {
+  for (const m of haloMeshes.values()) m.destroy();
+  haloMeshes.clear();
+  for (const pair of bagMeshes.values())
+    if (pair) {
+      pair[0].destroy();
+      pair[1].destroy();
+    }
+  bagMeshes.clear();
+});
 function bagMesh(mask: number): [pc.Mesh, pc.Mesh] | null {
   let m = bagMeshes.get(mask);
   if (m !== undefined) return m;
@@ -556,6 +572,7 @@ interface Dress {
   /** The Snorer: a counter that alternates his between-breath particles. */ flash2?: number;
 }
 interface Pulse {
+  color: number;
   ent: pc.Entity;
   t: number;
   dur: number;
@@ -609,6 +626,7 @@ interface Cloth {
 }
 /** The Snorer's exhale: from (x, y, z) along `yaw` for `dur` s; `acc` and `edge` are streaks owed (the gust, the lines along its two sides). */
 interface Gust {
+  id: number;
   x: number;
   y: number;
   z: number;
@@ -636,24 +654,24 @@ const CSS = `
 #bossfx .sheet.on { transform: none; }
 #bossfx .sheet.off { transform: translateY(-112%) rotate(5deg); transition: transform 0.28s ease-in; }`;
 
-export class BossView extends BossCues<BossViewDeps> {
+export class BossView extends BossTimelines<BossViewDeps> {
   protected readonly dress = new Map<number, Dress>();
-  private readonly pulses: Pulse[] = [];
+  protected readonly pulses: Pulse[] = [];
   private readonly sparePulses: pc.Entity[] = [];
-  private readonly waves: Wave[] = [];
-  private readonly cones: Cone[] = [];
-  private readonly gusts: Gust[] = [];
+  protected readonly waves: Wave[] = [];
+  protected readonly cones: Cone[] = [];
+  protected readonly gusts: Gust[] = [];
   private readonly spareCones: pc.Entity[] = [];
-  private readonly beams: Beam[] = [];
+  protected readonly beams: Beam[] = [];
   private readonly spareBeams: Beam[] = [];
-  private readonly flights: Flight[] = [];
+  protected readonly flights: Flight[] = [];
   private readonly spare = {
     rock: [] as pc.Entity[],
     sheet: [] as pc.Entity[],
     mark: [] as pc.Entity[],
     fill: [] as pc.Entity[],
   };
-  private readonly cloths = new Map<number, Cloth>();
+  protected readonly cloths = new Map<number, Cloth>();
 
   private belly: pc.Entity | null = null;
   private readonly bellyTint = new Float32Array([1, 1, 1]);
@@ -672,6 +690,7 @@ export class BossView extends BossCues<BossViewDeps> {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.appendChild(style);
+    panels.onClose(() => style.remove());
     const root = document.createElement('div');
     root.id = 'bossfx';
     const div = (cls: string) => {
@@ -702,10 +721,10 @@ export class BossView extends BossCues<BossViewDeps> {
 
   // ---------------------------------------------------------------- events
 
-  protected gust(_zid: number, x: number, y: number, z: number, yaw: number, dur: number) {
+  protected gust(zid: number, x: number, y: number, z: number, yaw: number, dur: number) {
     for (let i = this.gusts.length - 1; i >= 0; i--)
-      if (Math.hypot(this.gusts[i].x - x, this.gusts[i].z - z) < 2) this.gusts.splice(i, 1);
-    this.gusts.push({ x, y, z, yaw, t: 0, dur, acc: 12, edge: 6 });
+      if (this.gusts[i].id === zid) this.gusts.splice(i, 1);
+    this.gusts.push({ id: zid, x, y, z, yaw, t: 0, dur, acc: 12, edge: 6 });
   }
   protected popBubble(p: V3) {
     const F = this.d.fx;
@@ -716,7 +735,7 @@ export class BossView extends BossCues<BossViewDeps> {
     this.pulse(p.x, p.y - 0.1, p.z, 0.3, 2.2, 0.35, BUBBLE);
   }
   /** A sheet over survivor `pid` for `secs` (0: off; `by`: who shoved it off). Yours: cover the view while it lasts (see update). */
-  sheet(pid: number, secs: number, by: number): void {
+  sheet(pid: number, secs: number, by: number, resuming = false): void {
     const m = this.d.mates.get(pid);
     if (secs > 0) {
       if (!m) return; // yours: the overlay follows BossFrame.me.sheetT
@@ -725,7 +744,7 @@ export class BossView extends BossCues<BossViewDeps> {
         const ent = meshEntity(SHEET_ON(), [toonMat, outlineMat]); // not pooled: it dies with the teammate's chibi if they leave
         m.chibi.group.addChild(ent);
         this.cloths.set(pid, (c = { ent, t: 0, secs }));
-        this.d.fx.poof({ x: m.x, y: m.y + 1.2, z: m.z }, WHITE, 5, 0.3);
+        if (!resuming) this.d.fx.poof({ x: m.x, y: m.y + 1.2, z: m.z }, WHITE, 5, 0.3);
       }
       c.t = 0;
       c.secs = secs;
@@ -742,7 +761,7 @@ export class BossView extends BossCues<BossViewDeps> {
   }
 
   /** A Brute is heaving debris (throws in `secs`): a slab of street comes up over its head. */
-  heave(zid: number, secs: number): void {
+  heave(zid: number, secs: number, resuming = false): void {
     const zd = this.d.zeds.get(zid);
     if (!zd) return;
     const dr = this.dressFor(zd);
@@ -752,6 +771,7 @@ export class BossView extends BossCues<BossViewDeps> {
     dr.rock.enabled = true;
     dr.heaveT = 0;
     dr.heave = Math.max(0.2, secs);
+    if (resuming) return;
     this.d.fx.poof({ x: zd.x, y: zd.y + 0.15, z: zd.z }, 0xd8cfe8, 7, 0.4);
     this.d.fx.burst(ahead(zd, 0.8, 0.3), 0x8f87a8, 8, 4, 0.14);
   }
@@ -856,7 +876,7 @@ export class BossView extends BossCues<BossViewDeps> {
     ent.enabled = false;
     ent.setPosition(x, y, z);
     ent.render!.meshInstances[0].setParameter('uTint', rgb(color));
-    this.pulses.push({ ent, t: -delay, dur, r0, r1, a: 1, rise });
+    this.pulses.push({ ent, color, t: -delay, dur, r0, r1, a: 1, rise });
   }
   protected wave(x: number, y: number, z: number, speed: number, max: number): void {
     let w = this.waves.find((q) => !q.live);

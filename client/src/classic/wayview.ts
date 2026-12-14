@@ -16,6 +16,7 @@ export const WAY_REACH = 60;
 export interface WayView {
   /** Show the trail along `pts` (starting at your feet), replacing any trail already showing. */
   show(pts: WayPoint[]): void;
+  capture(): { path: WayPoint[]; elapsed: number } | undefined;
   /** Per frame: `dt` seconds since the last. */
   update(dt: number): void;
   /** Hide it now (death, map change). */
@@ -119,15 +120,24 @@ export function createWayView(): WayView {
   const cap = Math.ceil(WAY_REACH / WAYFIND.spacing) + 2;
   const vb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC }),
     data = new Float32Array(cap * INST_FLOATS);
-  const ent = meshEntity(toMesh(device, glyph()), mat, undefined, 'wayfinder');
+  const ent = meshEntity(toMesh(device, glyph(), false), mat, undefined, 'wayfinder');
   const mi = ent.render!.meshInstances[0];
   mi.setInstancing(vb); // not culled: the trail runs anywhere round the camera
   mi.instancingCount = 0;
+  ent.once('destroy', () => {
+    vb.destroy();
+    mat.destroy();
+  });
   app.root.addChild(ent);
   /** Seconds since show(); negative while nothing shows. */
   let t = -1;
+  let last: WayPoint[] = [];
   return {
+    capture() {
+      return t < 0 ? undefined : { path: last, elapsed: t };
+    },
     show(path) {
+      last = path;
       const pts = resample(path).filter((p) => p.s >= SKIP && p.s <= WAY_REACH);
       const n = Math.min(cap, pts.length);
       for (let i = 0; i < n; i++) {
@@ -161,6 +171,7 @@ export function createWayView(): WayView {
       mat.setParameter('uWay', uWay);
     },
     clear() {
+      last = [];
       t = -1;
       mi.instancingCount = 0;
     },

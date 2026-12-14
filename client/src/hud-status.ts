@@ -179,6 +179,9 @@ export abstract class HudStatus {
   onMedPick: ((k: number) => void) | null = null;
   /** The throwable chip was tapped (touch): cycle active throwable kind. Wired by main.ts. */
   onThrowCycle: (() => void) | null = null;
+  private line?: [string, string];
+  private briefing?: Parameters<HudStatus['intro']>;
+  private score?: Parameters<HudStatus['showEnd']>;
   private radioQ: [string, string][] = [];
   private radioT = 0;
   protected introT = 0;
@@ -195,6 +198,60 @@ export abstract class HudStatus {
     apply(value);
   }
 
+  // Values recomputed each frame (ammo, objectives, bars, reticle) stay
+  // with the game. Only one-shot messages and their clocks need a handoff.
+  capture() {
+    const e = this.el;
+    const banner = e.banner.getAnimations().find((a) => a.playState === 'running');
+    return {
+      visible: !e.hud.hidden,
+      paused: !e.pause.hidden,
+      pauseAt: this.pauseAt,
+      score: this.score,
+      feed: Array.from(e.feed.children),
+      note: this.noteOpen
+        ? ([e.notetitle.textContent ?? '', e.notetext.textContent ?? ''] as const)
+        : undefined,
+      line: this.line,
+      radioQ: this.radioQ.slice(),
+      radioT: this.radioT,
+      briefing: this.introT > 0 ? this.briefing : undefined,
+      introT: this.introT,
+      banner: banner
+        ? {
+            text: e.banner.textContent,
+            bad: e.banner.classList.contains('bad'),
+            at: banner.currentTime,
+          }
+        : undefined,
+    };
+  }
+
+  restore(state: ReturnType<HudStatus['capture']>) {
+    this.pause(state.paused);
+    this.pauseAt = state.pauseAt;
+    if (state.score) this.showEnd(...state.score);
+    if (state.note) this.note(...state.note);
+    // The original nodes retain their own expiry callbacks.
+    this.el.feed.append(...state.feed);
+    this.radioQ = state.radioQ.slice();
+    this.radioT = state.radioT;
+    if ((this.line = state.line)) {
+      this.el.radio.hidden = false;
+      const [speaker, text] = this.line;
+      this.captions.open(speaker, text, 2.6 + text.length * 0.05);
+      this.captions.update?.(this.radioT);
+    }
+    if (state.briefing && state.introT > 0.25) {
+      this.intro(...state.briefing);
+      this.introT = state.introT;
+      for (const a of this.el.intro.getAnimations()) a.currentTime = 1000 * (9 - this.introT);
+    }
+    if (state.banner?.text) {
+      this.banner(state.banner.text, state.banner.bad);
+      for (const a of this.el.banner.getAnimations()) a.currentTime = state.banner.at;
+    }
+  }
   /** When the pause card last opened (performance.now() ms). */
   pauseAt = 0;
 
@@ -284,6 +341,7 @@ export abstract class HudStatus {
   /** Queue radio/bark lines; each shows for a few seconds. `now` replaces whatever is playing (`[]` + `now` clears). */
   radio(lines: [string, string][], now = false): void {
     if (now) {
+      this.line = undefined;
       this.radioQ = [];
       this.radioT = 0;
       if (!this.el.radio.hidden) {
@@ -297,6 +355,7 @@ export abstract class HudStatus {
   private nextRadio(): void {
     const line = this.radioQ.shift(),
       was = !this.el.radio.hidden;
+    this.line = line;
     this.el.radio.hidden = !line;
     if (!line) {
       if (was) this.onRadioEnd?.(false);
@@ -317,6 +376,7 @@ export abstract class HudStatus {
     parts = 0,
   ): void {
     const e = this.el;
+    this.briefing = [chapterNo, title, subtitle, text, part, parts];
     e.introch.textContent =
       t('CHAPTER {n}', { n: chapterNo }) +
       (part ? ` · ${t('PART {p} OF {of}', { p: part, of: parts })}` : '');
@@ -331,6 +391,10 @@ export abstract class HudStatus {
     void e.intro.offsetWidth;
     e.intro.style.animation = '';
     this.introT = 9;
+  }
+
+  get noteOpen(): boolean {
+    return !this.el.notecard.hidden;
   }
 
   note(title: string | null, text = ''): void {
@@ -618,6 +682,7 @@ export abstract class HudStatus {
     where = '',
     title = '',
   ): void {
+    this.score = [won, kills, seconds, board, next, where, title];
     this.el.end.hidden = false;
     this.el.endnext.textContent = next;
     this.el.endch.textContent = where;
@@ -642,6 +707,7 @@ export abstract class HudStatus {
   }
 
   hideEnd(): void {
+    this.score = undefined;
     this.el.end.hidden = true;
   }
 

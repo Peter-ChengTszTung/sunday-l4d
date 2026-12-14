@@ -10,6 +10,7 @@ import { comfort } from './realism/comfort';
 export const WAY_REACH = 60;
 export interface WayView {
   show(pts: WayPoint[]): void;
+  capture(): { path: WayPoint[]; elapsed: number } | undefined;
   update(dt: number): void;
   clear(): void;
 }
@@ -130,14 +131,23 @@ export function createWayView(): WayView {
   const cap = Math.ceil(WAY_REACH / WAYFIND.spacing) + 2;
   const vb = new pc.VertexBuffer(device, INST_FORMAT, cap, { usage: pc.BUFFER_DYNAMIC });
   const data = new Float32Array(cap * INST_FLOATS);
-  const mesh = meshEntity(toMesh(device, section()), mat, undefined, 'wayfinder');
+  const mesh = meshEntity(toMesh(device, section(), false), mat, undefined, 'wayfinder');
   const mi = mesh.render!.meshInstances[0];
   mi.setInstancing(vb);
   mi.instancingCount = 0;
+  mesh.once('destroy', () => {
+    vb.destroy();
+    mat.destroy();
+  });
   app.root.addChild(mesh);
   let t = -1;
+  let last: WayPoint[] = [];
   return {
+    capture() {
+      return t < 0 ? undefined : { path: last, elapsed: t };
+    },
     show(path) {
+      last = path;
       const pts = resample(path).filter((p) => p.s <= WAY_REACH);
       let n = 0;
       for (let i = 1; i < pts.length && n < cap; i++) {
@@ -161,6 +171,7 @@ export function createWayView(): WayView {
       mat.setParameter('uTrail', uniforms);
     },
     clear() {
+      last = [];
       t = -1;
       mi.instancingCount = 0;
     },

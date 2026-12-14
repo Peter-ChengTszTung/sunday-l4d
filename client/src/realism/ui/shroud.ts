@@ -7,7 +7,7 @@ const W = 512,
   H = 316;
 export type Linen = { data: Uint8ClampedArray<ArrayBuffer>; seed: number };
 let prepared: Linen | undefined;
-export function prepareLinen(art: Linen) {
+export function prepareLinen(art?: Linen) {
   prepared = art;
 }
 

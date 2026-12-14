@@ -68,6 +68,8 @@ const enhancedFiles = realGraph.flatMap(members);
 for (const name of [
   'remote-state',
   'actor-motion',
+  'hand-motion',
+  'hazards',
   'view-events',
   'boss-cues',
   'quest-state',
@@ -129,6 +131,8 @@ for (const p of [
   'lobby',
   'remote-state',
   'actor-motion',
+  'hand-motion',
+  'hazards',
   'cast',
   'sight',
   'side-plan',

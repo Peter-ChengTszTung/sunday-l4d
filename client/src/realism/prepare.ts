@@ -67,9 +67,11 @@ function prepare() {
   preparation.running = true;
   const begin = gate(),
     ready = gate();
+  let dropLeaves: ReturnType<typeof setTimeout> | undefined;
   const limit = setTimeout(stop, 15000);
   function stop() {
     clearTimeout(limit);
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
     worker.terminate();
     preparation.running = false;
     preparation.completed = performance.now() - started;
@@ -90,7 +92,7 @@ function prepare() {
       begin.release();
       ready.release();
       // A room with no vegetation in its opening view needs no CPU copy.
-      if (d.art) setTimeout(() => sink?.leaves(), 10000);
+      if (d.art) dropLeaves = setTimeout(() => sink?.leaves(), 10000);
     } else {
       route(d);
       if (d.kind === 'linen') preparation.linen = true;
@@ -118,7 +120,34 @@ function prepare() {
     await g.wait(limit);
     preparation.waiting += performance.now() - t;
   }
-  return { before: () => pause(begin, 40), after: () => pause(ready, 48) };
+  return {
+    before: () => pause(begin, 40),
+    after: () => pause(ready, 48),
+    cancel() {
+      clearTimeout(dropLeaves);
+      if (preparation.running) stop();
+    },
+  };
 }
 
-export const painting = prepare();
+export let painting: ReturnType<typeof prepare>;
+export function startPainting() {
+  if (painting) return;
+  Object.assign(preparation, {
+    delivered: 0,
+    extras: 0,
+    bytes: 0,
+    bags: false,
+    leaves: false,
+    linen: false,
+    waiting: 0,
+    completed: 0,
+  });
+  painting = prepare();
+}
+export function stopPainting() {
+  painting?.cancel();
+  painting = undefined;
+  for (const item of backlog) if (item.kind === 'leaves') item.art?.close();
+  backlog.length = 0;
+}

@@ -1,4 +1,3 @@
-import { DROOLER, FIRE } from '../../../shared/constants';
 // Pooled comic-book effects: tracers, star bursts, goo blobs and poof clouds.
 // Particles shrink instead of fading so they stay opaque and cel-flat.
 import * as pc from 'playcanvas';
@@ -62,6 +61,7 @@ function makePool(
   const mi = ent.render!.meshInstances[0];
   mi.setInstancing(vb); // not culled: the instances roam anywhere near the camera
   mi.instancingCount = 0;
+  ent.once('destroy', () => vb.destroy());
   app.root.addChild(ent);
   return { items: [], free: [], star, mi, vb, data: new Float32Array(cap * INST_FLOATS) };
 }
@@ -69,51 +69,7 @@ interface Tracer {
   ent: pc.Entity;
   life: number;
 }
-/** Drooler goo in flight: a ballistic arc from (x0, y0, z0) to (x1, y1, z1) (y: floor heights; multi-storey maps). */
-interface Glob {
-  ent: pc.Entity;
-  x0: number;
-  z0: number;
-  x1: number;
-  z1: number;
-  y0: number;
-  y1: number;
-  t: number;
-  flight: number;
-}
-/** `y`: the floor height it lies on. */
-interface Puddle {
-  ent: pc.Entity;
-  id: number;
-  x: number;
-  y: number;
-  z: number;
-  r: number;
-  age: number;
-  life: number;
-  bub: number;
-}
-/** A firebomb's burning patch: scorch disc plus a steady stream of flame blobs. `snd`: seconds to the next crackle. */
-interface Flame {
-  ent: pc.Entity;
-  id: number;
-  x: number;
-  y: number;
-  z: number;
-  r: number;
-  age: number;
-  life: number;
-  snd: number;
-}
-/** A Rattle Bomb shaking on the floor until it goes off. */
-interface Rattle {
-  ent: pc.Entity;
-  x: number;
-  y: number;
-  z: number;
-  t: number;
-  snd: number;
-}
+import { Hazards, type Glob, type Puddle, type Flame, type Rattle } from '../hazards';
 export interface P3 {
   x: number;
   y: number;
@@ -211,15 +167,11 @@ export class FX {
     streak: true,
   });
   private tracers: Tracer[] = [];
-  private globs: Glob[] = [];
-  private puddles: Puddle[] = [];
   // Parked (disabled) goo entities, reused instead of being destroyed and rebuilt.
   private spareGlobs: pc.Entity[] = [];
   private sparePuddles: pc.Entity[] = [];
   private shells: pc.Entity[] = [];
-  private flames: Flame[] = [];
   private spareScorch: pc.Entity[] = [];
-  private rattles: Rattle[] = [];
   /** Snatcher scarves drawn this frame (see `rope`); `ropeN` of them are in use. */
   private ropes: pc.Entity[] = [];
   private ropeN = 0;
@@ -228,20 +180,28 @@ export class FX {
   private dashN = 0;
   private arcRing: pc.Entity | null = null;
   private arcOn = false;
-  /** A burning patch wants its next crackle: returns seconds until the one after. */
-  onCrackle: ((x: number, y: number, z: number) => number) | null = null;
-  /** A Rattle Bomb shakes (several times a second until it blows). */
-  onRattle: ((x: number, y: number, z: number) => void) | null = null;
-  /** Called when a glob lands (for the splat sound). */
-  onSplat: ((x: number, y: number, z: number) => void) | null = null;
   /**
    * Floor height at or below height y at (x, z) (set by main.ts), so particles bounce on the storey they
    * were spawned over. Unset: the ground (y = 0).
    */
   groundAt: ((x: number, y: number, z: number) => number) | null = null;
 
-  /** Drooler goo glob: flies the same arc the server simulates, from floor height y0 to y1. */
-  glob(x0: number, z0: number, x1: number, z1: number, flight: number, y0 = 0, y1 = 0): void {
+  readonly hazards = new Hazards(this);
+
+  clearGoo(): void {
+    this.hazards.clear();
+  }
+  gooSplash(x: number, y: number, z: number) {
+    _p.x = x;
+    _p.y = y;
+    _p.z = z;
+    this.burst(_p, GOO, 14, 5, 0.13);
+  }
+
+  private readonly activeGlobs = new WeakMap<Glob, pc.Entity>();
+  private readonly activePuddles = new WeakMap<Puddle, { ent: pc.Entity; bub: number }>();
+  private readonly activeFlames = new WeakMap<Flame, pc.Entity>();
+  openGlob(g: Glob) {
     let ent = this.spareGlobs.pop();
     if (ent) ent.enabled = true;
     else {
@@ -250,13 +210,11 @@ export class FX {
       app.root.addChild(ent);
     }
     ent.setLocalScale(0.32, 0.32, 0.32);
-    this.globs.push({ ent, x0, z0, x1, z1, y0, y1, t: 0, flight });
-  }
 
-  /** A goo puddle on the floor at height y. */
-  puddle(id: number, x: number, z: number, r: number, life: number, y = 0): void {
-    // Same cap as the server, which drops its oldest puddle silently.
-    while (this.puddles.length >= DROOLER.maxPuddles) this.parkPuddle(this.puddles.shift()!);
+    this.activeGlobs.set(g, ent);
+  }
+  openPuddle(p: Puddle) {
+    const { x, y, z, id } = p;
     let ent = this.sparePuddles.pop();
     if (ent) ent.enabled = true;
     else {
@@ -265,32 +223,11 @@ export class FX {
     }
     ent.setPosition(x, y + 0.035 + (id % 7) * 0.002, z); // tiny offset so overlapping puddles don't z-fight
     ent.setLocalScale(0.01, 1, 0.01);
-    this.puddles.push({ ent, id, x, y, z, r, age: 0, life, bub: 0 });
-  }
-  private parkGlob(g: Glob): void {
-    g.ent.enabled = false;
-    this.spareGlobs.push(g.ent);
-  }
-  private parkPuddle(p: Puddle): void {
-    p.ent.enabled = false;
-    this.sparePuddles.push(p.ent);
-  }
 
-  /** Remove every glob, puddle, fire and rattle (chapter reset). */
-  clearGoo(): void {
-    for (const g of this.globs) this.parkGlob(g);
-    for (const p of this.puddles) this.parkPuddle(p);
-    this.globs.length = 0;
-    this.puddles.length = 0;
-    for (const f of this.flames) this.parkFlame(f);
-    this.flames.length = 0;
-    for (const r of this.rattles) this.dropShell(r.ent);
-    this.rattles.length = 0;
+    this.activePuddles.set(p, { ent, bub: 0 });
   }
-
-  /** A firebomb burst: a flash of flame, then a patch that burns for `life` seconds on the floor at height y. */
-  fire(id: number, x: number, z: number, r: number, life: number, y = 0): void {
-    while (this.flames.length >= FIRE.max) this.parkFlame(this.flames.shift()!);
+  openFlame(f: Flame, start: boolean) {
+    const { x, y, z, id } = f;
     let ent = this.spareScorch.pop();
     if (ent) ent.enabled = true;
     else {
@@ -299,48 +236,124 @@ export class FX {
     }
     ent.setPosition(x, y + 0.03 + (id % 7) * 0.002, z);
     ent.setLocalScale(0.01, 1, 0.01);
-    this.flames.push({ ent, id, x, y, z, r, age: 0, life, snd: 0 });
+
+    this.activeFlames.set(f, ent);
+    if (!start) return;
     _p.x = x;
     _p.y = y + 0.3;
     _p.z = z;
     this.burst(_p, 0xff922b, 18, 7, 0.26);
     this.burst(_p, 0xffd43b, 8, 5, 0.3, true, 0.4, 3);
   }
-  private parkFlame(f: Flame): void {
-    f.ent.enabled = false;
-    this.spareScorch.push(f.ent);
-  }
-  removePuddle(id: number): P3 | null {
-    const i = this.puddles.findIndex((p) => p.id === id);
-    if (i < 0) return null;
-    const p = this.puddles[i];
-    const at = { x: p.x, y: p.y, z: p.z };
-    this.parkPuddle(p);
-    this.puddles.splice(i, 1);
-    return at;
-  }
-  removeFire(id: number): P3 | null {
-    const i = this.flames.findIndex((f) => f.id === id);
-    if (i < 0) return null;
-    const f = this.flames[i];
-    const at = { x: f.x, y: f.y, z: f.z };
-    this.parkFlame(f);
-    this.flames.splice(i, 1);
-    return at;
-  }
-  /** True if (x, z) on the floor at height y is inside a burning patch. */
-  inFire(x: number, z: number, y = 0): boolean {
-    for (const f of this.flames)
-      if (f.age > 0.2 && Math.abs(y - f.y) < 1.5 && Math.hypot(x - f.x, z - f.z) < f.r) return true;
-    return false;
-  }
 
-  /** A Rattle Bomb at (x, z) on the floor at height y, shaking for `secs` seconds (the boom comes from the server's 'blast'). */
-  lure(x: number, z: number, secs: number, y = 0): void {
-    const ent = this.shell();
-    this.rattles.push({ ent, x, y, z, t: secs, snd: 0 });
+  parkGlob(g: Glob) {
+    const ent = this.activeGlobs.get(g)!;
+    ent.enabled = false;
+    this.spareGlobs.push(ent);
+    this.activeGlobs.delete(g);
   }
-
+  parkPuddle(p: Puddle) {
+    const { ent } = this.activePuddles.get(p)!;
+    ent.enabled = false;
+    this.sparePuddles.push(ent);
+    this.activePuddles.delete(p);
+  }
+  parkFlame(f: Flame) {
+    const ent = this.activeFlames.get(f)!;
+    ent.enabled = false;
+    this.spareScorch.push(ent);
+    this.activeFlames.delete(f);
+  }
+  drawFlame(f: Flame, k: number, dt: number) {
+    const s = f.r * k;
+    this.activeFlames.get(f)!.setLocalScale(Math.max(0.01, s), 1, Math.max(0.01, s));
+    // Flame tongues: blobs that rise, swell and pop, thinning out as the fire dies.
+    for (let n = Math.random() < dt * 34 * k ? (Math.random() < 0.4 ? 2 : 1) : 0; n > 0; n--) {
+      const a = Math.random() * Math.PI * 2,
+        d = Math.sqrt(Math.random()) * s * 0.92;
+      const c = FLAME_COLORS[(Math.random() * FLAME_COLORS.length) | 0];
+      this.spawn(
+        this.blobs,
+        c,
+        f.x + Math.cos(a) * d,
+        f.y + 0.1,
+        f.z + Math.sin(a) * d,
+        (Math.random() - 0.5) * 0.5,
+        1.6 + Math.random() * 1.6,
+        (Math.random() - 0.5) * 0.5,
+        0.2 + Math.random() * 0.18,
+        0.45 + Math.random() * 0.3,
+        -1.5,
+        0.9,
+      );
+    }
+    if (Math.random() < dt * 3 * k)
+      this.spawn(
+        this.blobs,
+        0x4a4458,
+        f.x + (Math.random() - 0.5) * s,
+        f.y + 1.2,
+        f.z + (Math.random() - 0.5) * s,
+        0,
+        1.2,
+        0,
+        0.3,
+        0.9,
+        -0.3,
+        1.5,
+      );
+  }
+  drawGlob(g: Glob, x: number, y: number, z: number, dt: number) {
+    const ent = this.activeGlobs.get(g)!;
+    ent.setPosition(x, y, z);
+    const wob = 0.32 + Math.sin(g.t * 25) * 0.04;
+    ent.setLocalScale(wob, 0.64 - wob, wob);
+    if (Math.random() < dt * 30) this.spawn(this.blobs, GOO, x, y, z, 0, 0, 0, 0.09, 0.35, 2);
+  }
+  drawPuddle(p: Puddle, k: number, dt: number) {
+    const node = this.activePuddles.get(p)!;
+    const s = p.r * k * (1 + Math.sin(p.age * 3 + p.id) * 0.03);
+    node.ent.setLocalScale(
+      Math.max(0.01, s),
+      1,
+      Math.max(0.01, s * (1 + Math.sin(p.age * 2.3) * 0.03)),
+    );
+    node.bub -= dt;
+    if (node.bub <= 0) {
+      node.bub = 0.12 + Math.random() * 0.2;
+      const a = Math.random() * Math.PI * 2,
+        d = Math.sqrt(Math.random()) * s * 0.85;
+      this.spawn(
+        this.blobs,
+        Math.random() < 0.5 ? GOO : 0xd8ffc0,
+        p.x + Math.cos(a) * d,
+        p.y + 0.08,
+        p.z + Math.sin(a) * d,
+        0,
+        0.9,
+        0,
+        0.1 + Math.random() * 0.08,
+        0.5,
+        -0.4,
+        1.2,
+      );
+    }
+  }
+  shake(r: Rattle) {
+    this.spawn(
+      this.stars,
+      Math.random() < 0.5 ? 0xffd43b : 0x74c0fc,
+      r.x,
+      r.y + 0.5,
+      r.z,
+      (Math.random() - 0.5) * 3,
+      2.5,
+      (Math.random() - 0.5) * 3,
+      0.16,
+      0.35,
+      4,
+    );
+  }
   /** Draw a Snatcher's scarf from `a` to `b` for this frame only (call every frame while it holds someone). */
   rope(a: P3, b: P3): void {
     const segs = 6;
@@ -404,85 +417,7 @@ export class FX {
     this.arcRing.setLocalScale(0.55, 1, 0.55);
   }
 
-  private updateFire(dt: number): void {
-    for (let i = this.flames.length - 1; i >= 0; i--) {
-      const f = this.flames[i];
-      f.age += dt;
-      if (f.age >= f.life) {
-        this.parkFlame(f);
-        this.flames.splice(i, 1);
-        continue;
-      }
-      const k = Math.min(1, f.age / 0.3) * Math.min(1, (f.life - f.age) / 1.2),
-        s = f.r * k;
-      f.ent.setLocalScale(Math.max(0.01, s), 1, Math.max(0.01, s));
-      // Flame tongues: blobs that rise, swell and pop, thinning out as the fire dies.
-      for (let n = Math.random() < dt * 34 * k ? (Math.random() < 0.4 ? 2 : 1) : 0; n > 0; n--) {
-        const a = Math.random() * Math.PI * 2,
-          d = Math.sqrt(Math.random()) * s * 0.92;
-        const c = FLAME_COLORS[(Math.random() * FLAME_COLORS.length) | 0];
-        this.spawn(
-          this.blobs,
-          c,
-          f.x + Math.cos(a) * d,
-          f.y + 0.1,
-          f.z + Math.sin(a) * d,
-          (Math.random() - 0.5) * 0.5,
-          1.6 + Math.random() * 1.6,
-          (Math.random() - 0.5) * 0.5,
-          0.2 + Math.random() * 0.18,
-          0.45 + Math.random() * 0.3,
-          -1.5,
-          0.9,
-        );
-      }
-      if (Math.random() < dt * 3 * k)
-        this.spawn(
-          this.blobs,
-          0x4a4458,
-          f.x + (Math.random() - 0.5) * s,
-          f.y + 1.2,
-          f.z + (Math.random() - 0.5) * s,
-          0,
-          1.2,
-          0,
-          0.3,
-          0.9,
-          -0.3,
-          1.5,
-        );
-      if ((f.snd -= dt) <= 0) f.snd = this.onCrackle?.(f.x, f.y, f.z) ?? 1;
-    }
-    for (let i = this.rattles.length - 1; i >= 0; i--) {
-      const r = this.rattles[i];
-      r.t -= dt;
-      if (r.t <= 0) {
-        this.dropShell(r.ent);
-        this.rattles.splice(i, 1);
-        continue;
-      }
-      // Hops and spins faster as the fuse runs down.
-      const rate = 9 + (1 - Math.min(1, r.t / 5)) * 14;
-      r.ent.setPosition(r.x, r.y + 0.14 + Math.abs(Math.sin(r.t * rate)) * 0.22, r.z);
-      r.ent.setLocalEulerAngles(Math.sin(r.t * rate * 1.3) * 50, r.t * 400, 0);
-      if ((r.snd -= dt) <= 0) {
-        r.snd = 0.2;
-        this.onRattle?.(r.x, r.y, r.z);
-        this.spawn(
-          this.stars,
-          Math.random() < 0.5 ? 0xffd43b : 0x74c0fc,
-          r.x,
-          r.y + 0.5,
-          r.z,
-          (Math.random() - 0.5) * 3,
-          2.5,
-          (Math.random() - 0.5) * 3,
-          0.16,
-          0.35,
-          4,
-        );
-      }
-    }
+  private endFrame() {
     // Scarves not redrawn this frame disappear.
     for (let i = this.ropeN; i < this.ropes.length; i++) this.ropes[i].enabled = false;
     this.ropeN = 0;
@@ -490,75 +425,6 @@ export class FX {
     this.dashN = 0;
     if (this.arcRing && !this.arcOn) this.arcRing.enabled = false;
     this.arcOn = false;
-  }
-
-  private updateGoo(dt: number): void {
-    for (let i = this.globs.length - 1; i >= 0; i--) {
-      const g = this.globs[i];
-      g.t += dt;
-      const s = Math.min(1, g.t / g.flight),
-        h = 1.2 + g.flight * 1.6;
-      const x = g.x0 + (g.x1 - g.x0) * s,
-        z = g.z0 + (g.z1 - g.z0) * s,
-        y = g.y0 + 1.3 + (g.y1 + 0.1 - g.y0 - 1.3) * s + 4 * h * s * (1 - s);
-      g.ent.setPosition(x, y, z);
-      const wob = 0.32 + Math.sin(g.t * 25) * 0.04;
-      g.ent.setLocalScale(wob, 0.64 - wob, wob);
-      if (Math.random() < dt * 30) this.spawn(this.blobs, GOO, x, y, z, 0, 0, 0, 0.09, 0.35, 2);
-      if (s >= 1) {
-        this.parkGlob(g);
-        this.globs.splice(i, 1);
-        _p.x = x;
-        _p.y = g.y1 + 0.2;
-        _p.z = z;
-        this.burst(_p, GOO, 14, 5, 0.13);
-        this.onSplat?.(x, g.y1, z);
-      }
-    }
-    for (let i = this.puddles.length - 1; i >= 0; i--) {
-      const p = this.puddles[i];
-      p.age += dt;
-      if (p.age >= p.life) {
-        this.parkPuddle(p);
-        this.puddles.splice(i, 1);
-        continue;
-      }
-      // Spread out quickly, slosh a little, shrink away at the end.
-      const k = Math.min(1, p.age / 0.4) * Math.min(1, (p.life - p.age) / 0.8);
-      const s = p.r * k * (1 + Math.sin(p.age * 3 + p.id) * 0.03);
-      p.ent.setLocalScale(
-        Math.max(0.01, s),
-        1,
-        Math.max(0.01, s * (1 + Math.sin(p.age * 2.3) * 0.03)),
-      );
-      p.bub -= dt;
-      if (p.bub <= 0) {
-        p.bub = 0.12 + Math.random() * 0.2;
-        const a = Math.random() * Math.PI * 2,
-          d = Math.sqrt(Math.random()) * s * 0.85;
-        this.spawn(
-          this.blobs,
-          Math.random() < 0.5 ? GOO : 0xd8ffc0,
-          p.x + Math.cos(a) * d,
-          p.y + 0.08,
-          p.z + Math.sin(a) * d,
-          0,
-          0.9,
-          0,
-          0.1 + Math.random() * 0.08,
-          0.5,
-          -0.4,
-          1.2,
-        );
-      }
-    }
-  }
-
-  /** True if (x, z) on the floor at height y is inside a live puddle (client-side hint for HUD warnings). */
-  inGoo(x: number, z: number, y = 0): boolean {
-    for (const p of this.puddles)
-      if (p.age > 0.3 && Math.abs(y - p.y) < 1.5 && Math.hypot(x - p.x, z - p.z) < p.r) return true;
-    return false;
   }
 
   private spawn(
@@ -926,8 +792,8 @@ export class FX {
 
   /** `camRot` is the camera's world rotation, used to billboard the stars. */
   update(dt: number, camRot: pc.Quat): void {
-    this.updateGoo(dt);
-    this.updateFire(dt);
+    this.hazards.update(dt);
+    this.endFrame();
     this.step(this.stars, dt, camRot);
     this.step(this.blobs, dt, camRot);
     this.step(this.feathers, dt, camRot);

@@ -103,7 +103,7 @@ void zedHorde;
 gfx.app.root.addChild(worldGun('pistol'));
 gfx.app.root.addChild(buildGun('shotgun').ent);
 const at = { x: 0, y: 1, z: 0 };
-fx.glob(0, 0, 1, 1, 1);
+fx.hazards.glob(0, 0, 1, 1, 1);
 fx.shell();
 fx.tracer(at, { x: 1, y: 1, z: 1 });
 fx.rope(at, { x: 1, y: 1, z: 1 });

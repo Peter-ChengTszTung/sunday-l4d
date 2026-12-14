@@ -147,7 +147,7 @@ export async function hazards(g: Party) {
   const spit = await agree(g, 'spit'),
     pool = await agree(g, 'puddle');
   await g.wait(
-    `g.fx.inGoo(${pool[2]},${pool[3]},${pool[6]})&&!g.fx.inGoo(${pool[2]},${pool[3]},${pool[6] + STOREY})`,
+    `g.fx.hazards.inGoo(${pool[2]},${pool[3]},${pool[6]})&&!g.fx.hazards.inGoo(${pool[2]},${pool[3]},${pool[6] + STOREY})`,
     'visible hazard on correct floor',
   );
   await g.capture('puddle');

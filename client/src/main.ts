@@ -4,6 +4,9 @@ import { objectiveSwitch } from './quest-target';
 import * as pc from 'playcanvas';
 import {
   view,
+  prepareView,
+  publishView,
+  type View,
   app,
   setTorch,
   setNearShrink,
@@ -97,11 +100,12 @@ import type { MountAim } from './mounts';
 import { wayPath, WAYFIND } from '../../shared/wayfind';
 import { quatYXZ } from './geo';
 import { readLocal } from './preferences';
-import { presentation } from './gfxsettings';
+import { presentation, chooseMode, type Presentation } from './gfxsettings';
+import { panelTemplate, showTransition } from './panel-life';
 import type { MateView, HelpView, SwitchView } from './hud-status';
 import { Net } from './net';
 import { ShootingRange } from './range';
-import { draft, initLobby, chapterParts, chapterName } from './lobby';
+import { draft, lobbyDraft, initLobby, chapterParts, chapterName } from './lobby';
 import { isBossCue } from './view-events';
 import { castShot, spreadDir, type AimBasis, type V3 } from './shots';
 import { rangePanelHtml } from './rangepanel';
@@ -114,6 +118,7 @@ import { TestOverlay } from './testoverlay';
 import { TESTROOM_CH, isTestRoom } from '../../shared/testroom';
 
 translatePage();
+const resetPanels = panelTemplate();
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -122,13 +127,18 @@ const RAD = 180 / Math.PI;
 
 // -------------------------------------------------------------------- scene
 const canvas = $<HTMLCanvasElement>('game');
-const camera = new pc.Entity('camera');
-camera.addComponent('camera', {
-  fov: 74,
-  nearClip: 0.08,
-  farClip: 600,
-  clearColor: new pc.Color(0.1, 0.07, 0.15),
-});
+function createCamera() {
+  const camera = new pc.Entity('camera');
+  camera.addComponent('camera', {
+    fov: 74,
+    nearClip: 0.08,
+    farClip: 600,
+    clearColor: new pc.Color(0.1, 0.07, 0.15),
+  });
+  app.root.addChild(camera);
+  return camera;
+}
+let camera = createCamera();
 // 74° vertical FOV (about 105° horizontal at 16:9). On wider screens, hold the horizontal angle
 // instead so ultrawide monitors don't get a fish-eye view.
 const FOV_V = 74,
@@ -146,8 +156,7 @@ function fitFov(): void {
 }
 fitFov();
 window.addEventListener('resize', fitFov);
-app.root.addChild(camera);
-const carriage = view.install(camera);
+let carriage = view.install(camera);
 let wantsPointerLock = false;
 /** The browser may refuse capture just after Esc. The next gameplay input can try again. */
 function lockPointer(): void {
@@ -155,7 +164,7 @@ function lockPointer(): void {
   const p = canvas.requestPointerLock() as Promise<void> | undefined; // older browsers return nothing
   p?.catch((e: unknown) => console.debug('pointer lock refused:', e));
 }
-const { gunMuzzle, zombieHorde } = view;
+let { gunMuzzle, zombieHorde } = view;
 const cam = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rot: new pc.Quat() };
 
 let chapter = Math.max(
@@ -166,8 +175,8 @@ let chapter = Math.max(
   ),
 );
 let L: Level = getLevel(chapter);
-const stage = view.start(L, camera);
-const { fx, sfx, hud, vm, way, marks } = stage;
+let stage = view.start(L, camera);
+let { fx, sfx, hud, vm, way, marks } = stage;
 // Keep the roster, equipment indexes and inventory nicknames common.
 // Prompts use the name printed on this player's active slot.
 const gear = (w: (typeof WEAPONS)[number]) => ('gear' in hud ? hud.gear[w.id] : t(w.name));
@@ -215,21 +224,30 @@ function useLevel(next: Level): void {
 }
 /** performance.now() (ms) from which Tab works again (docs/wayfinding-and-story-props.md). */
 let wayReadyAt = 0;
-// The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
-Object.assign(app.stats, { audio: sfx.perf });
-fx.onSplat = (x, y, z) => sfx.at(y).splat(x, z);
-fx.onCrackle = (x, y, z) => sfx.at(y).fireCrackle(x, z);
-fx.onRattle = (x, y, z) => sfx.at(y).rattle(x, z);
-fx.groundAt = (x, y, z) => L.floorBelow(x, y, z);
-// Walls (and floors) between you and a sound muffle it. A sound with no known floor is taken to be on the
-// floor nearest your own height there.
-if ('probe' in sfx) sfx.probe = (dx, dy, dz) => L.ray(cam.x, cam.y, cam.z, dx, dy, dz, 28, doors);
-sfx.occluded = (x, z, y) =>
-  !L.hasLOS(cam.x, cam.y, cam.z, x, (y ?? L.floorBelow(x, cam.y - 0.4, z)) + 1, z, doors);
-// Radio chatter: crackle under each subtitle line and a sign-off when it ends; the speaker picks the handset.
-hud.onRadioLine = (who, text, sec) =>
-  sfx.radioLine(who === t('Voice') ? 'voice' : who === t('Dot') ? 'dot' : 'team', sec, text, who);
-hud.onRadioEnd = (cleared) => sfx.radioEnd(!cleared);
+function bindEffects() {
+  // The perf panel's Audio rows (gfxui.ts) read app.stats.audio: live voices, NaN trips, context running.
+  Object.assign(app.stats, { audio: sfx.perf });
+  fx.hazards.onSplat = (x, y, z) => sfx.at(y).splat(x, z);
+  fx.hazards.onCrackle = (x, y, z) => sfx.at(y).fireCrackle(x, z);
+  fx.hazards.onRattle = (x, y, z) => sfx.at(y).rattle(x, z);
+  fx.groundAt = (x, y, z) => L.floorBelow(x, y, z);
+  // Walls (and floors) between you and a sound muffle it. A sound with no known floor is taken to be on the
+  // floor nearest your own height there.
+  if ('probe' in sfx) sfx.probe = (dx, dy, dz) => L.ray(cam.x, cam.y, cam.z, dx, dy, dz, 28, doors);
+  sfx.occluded = (x, z, y) =>
+    !L.hasLOS(cam.x, cam.y, cam.z, x, (y ?? L.floorBelow(x, cam.y - 0.4, z)) + 1, z, doors);
+  // Radio chatter: crackle under each subtitle line and a sign-off when it ends; the speaker picks the handset.
+  hud.onRadioLine = (who, text, sec) =>
+    sfx.radioLine(who === t('Voice') ? 'voice' : who === t('Dot') ? 'dot' : 'team', sec, text, who);
+  hud.onRadioEnd = (cleared) => sfx.radioEnd(!cleared);
+  hud.onMedPick = (k) => {
+    if (active()) pickMed(k);
+  };
+  hud.onThrowCycle = () => {
+    if (active()) cycleThrowable();
+  };
+}
+bindEffects();
 const net = new Net();
 
 // --------------------------------------------------------------------- state
@@ -430,18 +448,19 @@ function moveSpread(): number {
 const shotSpread = (): number => baseSpread() + me.bloom + moveSpread();
 const roster = new Map<number, RosterEntry>();
 /** This room's difficulty (from the welcome), for the survivor rules in messages. */
+let roomCode = '';
 let roomDiff: DifficultyId = 'normal';
 /** "rescue in 30s" / "rescue at the next safe room" for a respawn time (SURVIVOR_RULES). */
 const rescueIn = (secs: number): string =>
   Number.isFinite(secs) ? t('rescue in {s}s', { s: secs }) : t('rescue at the next safe room');
 /** Teammates and zombies as the server reports them (drawn, eased, voiced). */
-const actors = stage.actors(me, () => range !== null);
-const { remotes, bossView, ch5, ch6 } = actors;
+let actors = stage.actors(me, () => range !== null);
+let { remotes, bossView, ch5, ch6 } = actors;
 /** Snapshot `qx`: the active quest step's live numbers (shared/protocol.ts: escort [state, progress], split [progress, left, by] x 2), or null. */
 let qx: number[] | null = null;
 /** Fills in the [id] stubs of each snapshot's zombie list (see ZombieWire). */
 const zombieTable = new ZombieTable();
-const mates = remotes.mates,
+let mates = remotes.mates,
   zeds = remotes.zeds;
 let inGame = false,
   locked = false,
@@ -638,12 +657,6 @@ function pickMed(k: number): void {
     }),
   );
 }
-hud.onMedPick = (k) => {
-  if (active()) pickMed(k);
-};
-hud.onThrowCycle = () => {
-  if (active()) cycleThrowable();
-};
 document.addEventListener('keyup', (e) => {
   releaseKey(e.code);
   if (e.code === 'Escape' && awaitingPointerLock()) {
@@ -2225,8 +2238,8 @@ function onEvent(ev: GameEvent): void {
       }
       // For handheld effects an articulated player can change pose on the
       // very frame of the event. Keep the impact and defer only its trail.
-      const deferred = w && !w.blast && !mt && 'queueTrail' in actors;
-      if (deferred) actors.queueTrail(m.id, w, _muz, _end);
+      const deferred = w && !w.blast && !mt && 'queueTrail' in actors ? actors : null;
+      if (deferred && w) deferred.queueTrail(m.id, w, _muz, _end);
       else if (w?.blast) {
         // A visual arc to the predicted landing point; the boom arrives as 'blast'.
         const B = w.blast,
@@ -2688,11 +2701,11 @@ function onEvent(ev: GameEvent): void {
       }
       break;
     case 'fire':
-      fx.fire(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0);
+      fx.hazards.fire(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0);
       sfx.at(ev[6] ?? 0).fireStart(ev[2], ev[3]);
       break;
     case 'lure':
-      fx.lure(ev[1], ev[2], ev[3], ev[4] ?? 0);
+      fx.hazards.lure(ev[1], ev[2], ev[3], ev[4] ?? 0);
       break;
     case 'clang': {
       const zd = zeds.get(ev[1]);
@@ -2746,7 +2759,7 @@ function onEvent(ev: GameEvent): void {
       const [, , x0, z0, x1, z1, flight] = ev,
         y0 = ev[7] ?? 0,
         y1 = ev[8] ?? 0;
-      fx.glob(x0, z0, x1, z1, flight, y0, y1);
+      fx.hazards.glob(x0, z0, x1, z1, flight, y0, y1);
       sfx.at(y0).spit(x0, z0);
       // Warn whoever is about to be gooed: the target spot is where they stand.
       if (
@@ -2758,7 +2771,7 @@ function onEvent(ev: GameEvent): void {
       break;
     }
     case 'puddle':
-      fx.puddle(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0);
+      fx.hazards.puddle(ev[1], ev[2], ev[3], ev[4], ev[5], ev[6] ?? 0);
       break;
     case 'sizzle':
       if (ev[1] === me.id) {
@@ -3041,6 +3054,7 @@ net.onMessage = (m: ServerMsg) => {
       showIntro();
       history.replaceState(history.state, '', `${location.pathname}${location.search}#${m.room}`);
       roomDiff = parseDifficulty(m.diff ?? 'normal');
+      roomCode = m.room;
       hud.setRoom(m.room, difficultyLabel(roomDiff));
       enterGame();
       break;
@@ -3078,49 +3092,253 @@ net.onMessage = (m: ServerMsg) => {
 net.onClose = () => {
   if (!inGame) {
     lobby.setButtons(true);
-    graphics.applyOnReturn();
     return;
   }
   retireSession();
   $('lobby').hidden = false;
   lobby.message(t('Disconnected from the server.'));
   lobby.setButtons(true);
-  if (!graphics.applyOnReturn()) void lobby.refreshRooms();
+  void lobby.refreshRooms();
 };
 
 // --------------------------------------------------------------------- lobby
-const lobby = initLobby({
-  net,
-  sfx,
-  params,
-  chapter: () => chapter,
-  level: () => L,
-  loadChapter,
-  inGame: () => inGame,
-});
-$('pause').addEventListener('mousedown', () => {
-  if (!fromTouch()) lockPointer();
-});
-// Touch mode: a tap on the dimmed backdrop (not the card) resumes.
-$('pause').addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'touch' && e.target === $('pause')) setPaused(false);
-});
-// The × and Resume buttons: a mouse press already bubbles up to the card's lockPointer; taps and keyboard activation land here.
-for (const id of ['pauseclose', 'resume'])
-  $(id).addEventListener('click', () => {
-    if (touch.enabled && fromTouch()) setPaused(false);
-    else if (!locked) lockPointer();
+function mountMenus(form?: ReturnType<typeof lobbyDraft>) {
+  const lobby = initLobby(
+    {
+      net,
+      sfx,
+      params,
+      chapter: () => chapter,
+      level: () => L,
+      loadChapter,
+      inGame: () => inGame,
+    },
+    form,
+  );
+  $('pause').addEventListener('mousedown', () => {
+    if (!fromTouch()) lockPointer();
   });
-// Graphics settings: the same section on the lobby card and (open) on the pause card.
-const graphics = initGraphicsUi(
-  [
-    { host: $('lobbygfx'), open: draft?.settings },
-    { host: $('pausegfx'), open: true, leaves: true },
-  ],
-  () => inGame || net.connected,
-);
+  // Touch mode: a tap on the dimmed backdrop (not the card) resumes.
+  $('pause').addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && e.target === $('pause')) setPaused(false);
+  });
+  // The × and Resume buttons: a mouse press already bubbles up to the card's lockPointer; taps and keyboard activation land here.
+  for (const id of ['pauseclose', 'resume'])
+    $(id).addEventListener('click', () => {
+      if (touch.enabled && fromTouch()) setPaused(false);
+      else if (!locked) lockPointer();
+    });
+  // Graphics settings: the same section on the lobby card and (open) on the pause card.
+  const graphics = initGraphicsUi(
+    [
+      { host: $('lobbygfx'), open: form?.settings },
+      { host: $('pausegfx'), open: true },
+    ],
+    switchMode,
+  );
 
-if ('menus' in stage) stage.menus();
+  if ('menus' in stage) stage.menus();
+  $('range').addEventListener('click', enterRange);
+  // Testing Room: a lobby button on dev builds (or with ?debug), and `?testroom` joins one straight away.
+  if (import.meta.env.DEV || DEBUG) {
+    $('testroom').hidden = false;
+    $('testroom').addEventListener(
+      'click',
+      () => void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true }),
+    );
+  }
+  // Inside the pause card: don't let the card's own mousedown re-grab the pointer.
+  $('leaverange').addEventListener('mousedown', (e) => e.stopPropagation());
+  $('leaverange').addEventListener('click', leaveRange);
+  return { lobby, graphics };
+}
+let { lobby, graphics } = mountMenus(draft);
+if ((import.meta.env.DEV || DEBUG) && !draft && params.has('testroom'))
+  void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true });
+// Graphics changes are local. The socket, player, input, quest counters,
+// timers, projectile simulation and app update loop never leave this module.
+// Load code with the old view running, then replace the presentation between
+// frames. No message handler can observe a half-mounted graph.
+function capturePresentation() {
+  const host = inGame ? 'pause' : 'lobby';
+  const focus = document.activeElement;
+  return {
+    position: camera.getPosition().clone(),
+    rotation: camera.getRotation().clone(),
+    fov: camera.camera!.fov,
+    aa: view.graphics.quality.value.antialias,
+    actors: remotes.capture(),
+    boss: bossView.capture(),
+    quest: ch5.capture(),
+    field: ch6.capture(),
+    hazards: fx.hazards.capture(),
+    hands: vm.capture(),
+    traps: traps.capture(),
+    way: way.capture(),
+    taken: world.pickups.filter((p) => p.taken).map((p) => p.def.id),
+    notes: world.notes.filter((p) => p.read).map((p) => p.def.id),
+    openNote: openNote?.def.id,
+    shownStep: world.step,
+    hud: hud.capture(),
+    draft: lobbyDraft(),
+    menu: {
+      host,
+      focus: focus instanceof HTMLSelectElement && focus.name === 'gfxmode',
+      advanced: !!document.querySelector('#' + host + 'gfx .display-advanced[open]'),
+      open:
+        !inGame &&
+        (!!$('optionsbox')
+          ? $<HTMLDialogElement>('optionsbox').open
+          : !!document.querySelector('#lobbygfx details[open]')),
+      message: $('lobbymsg').textContent,
+      disabled: $<HTMLButtonElement>('range').disabled,
+    },
+    // Last, after all fallible reads have succeeded.
+    audio: sfx.retireAudio(),
+  };
+}
+type PresentationState = ReturnType<typeof capturePresentation>;
+
+// A construction failure can occur before all the bindings have been
+// replaced. Only release objects that belong to the candidate in that case.
+function currentBindings() {
+  return { graphics, lobby, actors, stage, world };
+}
+function releaseScene(previous?: ReturnType<typeof currentBindings>) {
+  if (graphics !== previous?.graphics) graphics.destroy();
+  if (lobby !== previous?.lobby) lobby.dispose();
+  if (stage !== previous?.stage) {
+    if (previous) sfx.retireAudio();
+    if ('leaveTitle' in stage) stage.leaveTitle();
+    fx.clearGoo();
+    vm.dispose();
+  }
+  if (actors !== previous?.actors) {
+    bossView.clear();
+    ch5.dispose();
+    ch6.clear();
+    remotes.clear();
+    remotes.sync([], me.id);
+  }
+  selfBody?.chibi.dispose();
+  selfBody = null;
+  if (world !== previous?.world) {
+    world.dispose();
+    pieces.dispose();
+    mounts.dispose();
+    traps.dispose();
+  }
+}
+function retireRenderer(previous?: ReturnType<typeof currentBindings>) {
+  // The app root owns the world, both cameras, pooled effect nodes and
+  // per-level overlays. Destroy children first, then the shared GPU caches.
+  try {
+    releaseScene(previous);
+  } finally {
+    for (const node of app.root.children.slice()) node.destroy();
+    view.graphics.renderer.retire();
+    resetPanels();
+  }
+}
+
+function installPresentation(next: View, state: PresentationState, fail = false) {
+  publishView(next, state.aa);
+  camera = createCamera();
+  camera.setPosition(state.position);
+  camera.setRotation(state.rotation);
+  camera.camera!.fov = state.fov;
+  carriage = view.install(camera);
+  ({ gunMuzzle, zombieHorde } = view);
+  stage = view.start(L, camera);
+  ({ fx, sfx, hud, vm, way, marks } = stage);
+  ({ world, pieces, mounts, traps, flash } = stage.scenery());
+  actors = stage.actors(me, () => range !== null);
+  ({ remotes, bossView, ch5, ch6 } = actors);
+  ({ mates, zeds } = remotes);
+  bindEffects();
+  $('lobby').hidden = inGame;
+  ({ lobby, graphics } = mountMenus(state.draft));
+  if (inGame && 'leaveTitle' in stage) stage.leaveTitle();
+  // No enterStep, spawn, snapshot replay or simulation tick.
+  world.setDoors(doors, true);
+  if (state.shownStep >= 0) world.setStep(state.shownStep);
+  for (const id of state.taken) world.setTaken(id, true);
+  for (const id of state.notes) world.setNoteRead(id);
+  openNote = state.openNote === undefined ? null : (world.notes[state.openNote] ?? null);
+  remotes.sync([...roster.values()], me.id);
+  remotes.restore(state.actors);
+  ch5.restore(state.quest);
+  ch6.restore(state.field);
+  bossView.restore(state.boss);
+  traps.restore(state.traps);
+  fx.hazards.restore(state.hazards);
+  vm.restore(state.hands);
+  if (state.way) {
+    way.show(state.way.path);
+    way.update(state.way.elapsed);
+  }
+  for (const n of nades) {
+    n.shell = fx.shell(WEAPONS[n.w].id);
+    placeNade(n);
+  }
+  hud.show(state.hud.visible);
+  hud.restore(state.hud);
+  if (inGame) {
+    if (range) {
+      $('room').textContent = t('Shooting range');
+      $('rangepanel').hidden = $('leaverange').hidden = false;
+      rangeHtml = '';
+    } else if (roomCode) hud.setRoom(roomCode, difficultyLabel(roomDiff));
+    target = findTarget();
+  }
+  const { menu } = state;
+  if (menu.disabled) lobby.setButtons(false);
+  if (menu.message) lobby.message(menu.message);
+  if (menu.open) {
+    const options = $<HTMLDialogElement>('optionsbox');
+    if (options) options.showModal();
+    else $('lobbygfx').querySelector('details')!.open = true;
+  }
+  const settings = $(menu.host + 'gfx');
+  const advanced = settings.querySelector<HTMLDetailsElement>('.display-advanced');
+  if (advanced) advanced.open = menu.advanced;
+  if (menu.focus) settings.querySelector<HTMLSelectElement>('select[name=gfxmode]')?.focus();
+  sfx.adoptAudio(state.audio);
+  hud.setMuted(sfx.muted);
+  prewarmShaders();
+  if (fail) throw Error('Simulated presentation failure');
+}
+
+let changingGraphics = false;
+async function switchMode(mode: Presentation, fail = false) {
+  if (changingGraphics || mode === presentation) return;
+  changingGraphics = true;
+  const original = view;
+  const cover = showTransition();
+  try {
+    const next = await prepareView(mode);
+    await cover.painted;
+    const before = currentBindings();
+    const state = capturePresentation();
+    try {
+      retireRenderer();
+      installPresentation(next, state, DEBUG && fail);
+    } catch (error) {
+      console.warn('Reverting failed graphics change', error);
+      if (view === next) retireRenderer(before);
+      installPresentation(original, state);
+      graphics.apply('failed');
+      return;
+    }
+    graphics.apply(chooseMode(mode) ? 'ok' : 'unsaved');
+  } catch (error) {
+    console.warn('Could not change graphics', error);
+    graphics.apply('failed');
+  } finally {
+    cover.close();
+    changingGraphics = false;
+  }
+}
 
 function enterGame(): void {
   if ('leaveTitle' in stage) stage.leaveTitle();
@@ -3161,6 +3379,7 @@ function clearZeds(): void {
  * Checkpoint changes use the separate server-driven reset with keepGear. */
 function retireSession() {
   inGame = false;
+  roomCode = '';
   setPaused(true);
   document.exitPointerLock();
   if (testUi.active) {
@@ -3268,22 +3487,8 @@ function leaveRange(): void {
   $('leaverange').hidden = true;
   $('lobby').hidden = false;
   lobby.setButtons(true);
-  if (!graphics.applyOnReturn()) void lobby.refreshRooms();
+  void lobby.refreshRooms();
 }
-$('range').addEventListener('click', enterRange);
-// Testing Room: a lobby button on dev builds (or with ?debug), and `?testroom` joins one straight away.
-if (import.meta.env.DEV || DEBUG) {
-  $('testroom').hidden = false;
-  $('testroom').addEventListener(
-    'click',
-    () => void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true }),
-  );
-  if (!draft && params.has('testroom'))
-    void lobby.join({ room: '', create: true, ch: TESTROOM_CH, priv: true });
-}
-// Inside the pause card: don't let the card's own mousedown re-grab the pointer.
-$('leaverange').addEventListener('mousedown', (e) => e.stopPropagation());
-$('leaverange').addEventListener('click', leaveRange);
 
 /** The range's numbers panel, rewritten only when it changes. */
 function updateRangePanel(): void {
@@ -4498,9 +4703,9 @@ function updateHud(dt: number): void {
             : target.text
           : target?.kind === 'note' && !hud.noteOpen
             ? `<kbd>E</kbd> ${t('Read: {title}', { title: t(target.nv.def.title) })}`
-            : me.st !== PSTATE.DEAD && fx.inFire(me.x, me.z, me.gy)
+            : me.st !== PSTATE.DEAD && fx.hazards.inFire(me.x, me.z, me.gy)
               ? t('You are standing in the fire!')
-              : me.st !== PSTATE.DEAD && fx.inGoo(me.x, me.z, me.gy)
+              : me.st !== PSTATE.DEAD && fx.hazards.inGoo(me.x, me.z, me.gy)
                 ? t('Get out of the goo!')
                 : null,
     );
@@ -4927,24 +5132,54 @@ if (DEBUG)
   Object.assign(window, {
     __game: {
       me,
-      zeds,
-      mates,
+      get zeds() {
+        return zeds;
+      },
+      get mates() {
+        return mates;
+      },
       keys,
       mouse,
       net,
-      camera,
-      sound: sfx,
-      hud,
-      presentation,
-      preparation: 'preparation' in view ? view.preparation : undefined,
-      performanceSettings: 'adaptive' in view ? view.adaptive.stats.bind(view.adaptive) : undefined,
+      get camera() {
+        return camera;
+      },
+      get sound() {
+        return sfx;
+      },
+      get hud() {
+        return hud;
+      },
+      get presentation() {
+        return presentation;
+      },
+      get preparation() {
+        return 'preparation' in view ? view.preparation : undefined;
+      },
+      get performanceSettings() {
+        return 'adaptive' in view ? view.adaptive.stats.bind(view.adaptive) : undefined;
+      },
       pose: () =>
         carriage && 'placement' in vm
           ? [carriage.pace.count, carriage.pace.speed, carriage.y, carriage.roll, ...vm.placement()]
           : [],
       app,
-      fx,
-      hordeView: zombieHorde,
+      get fx() {
+        return fx;
+      },
+      get hordeView() {
+        return zombieHorde;
+      },
+      switchMode,
+      get changingGraphics() {
+        return changingGraphics;
+      },
+      get traps() {
+        return traps;
+      },
+      get hands() {
+        return vm;
+      },
       /** What the instanced zombie draws did last frame: { bodies, shadows, draws }. */ get horde() {
         return zombieHorde()?.stats ?? null;
       },
@@ -4959,8 +5194,9 @@ if (DEBUG)
       interact,
       jump,
       give: debugGive,
-      /** `nearFx(false)`: particles close to the eye at full size again (gfx.ts NEAR_VS), to compare. */ nearFx:
-        setNearShrink,
+      /** `nearFx(false)`: particles close to the eye at full size again (gfx.ts NEAR_VS), to compare. */ get nearFx() {
+        return setNearShrink;
+      },
       /** Dev server: `cheat({ god, calm })` test switches. */ cheat,
       /** Dev server: spawn zombie type `zt` at (x, z). */ spawn: (
         zt: number,
@@ -4970,9 +5206,15 @@ if (DEBUG)
         if (debugServer) net.send({ t: 'dbgz', zt, x, z });
       },
       /** Dev server: a signature boss ('snacker' | 'nurse' | 'pillow' | 'bell', or its ZT id) `ahead` m in front of you. */ boss: spawnBoss,
-      /** Event response and obstruction layer used by the overlay review. */ bossView,
-      /** Chapter 5's quest view (vehicles, carry items, switches). */ ch5,
-      /** Chapter 6's runtime view (drops, ducks, bubbles). */ ch6,
+      /** Event response and obstruction layer used by the overlay review. */ get bossView() {
+        return bossView;
+      },
+      /** Chapter 5's quest view (vehicles, carry items, switches). */ get ch5() {
+        return ch5;
+      },
+      /** Chapter 6's runtime view (drops, ducks, bubbles). */ get ch6() {
+        return ch6;
+      },
       state: () => ({ inGame, locked, ended, chapter, step, qc, qx, doors, holdout, serverState }),
     },
   });

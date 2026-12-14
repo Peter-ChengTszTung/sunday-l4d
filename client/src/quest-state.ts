@@ -75,6 +75,7 @@ export abstract class QuestState<Car extends Mount> {
   protected scoped = false;
   private time = 0;
   private shownStep = -2;
+  private needsMount = false;
   private readonly pose: CarPose = { x: 0, z: 0, yaw: 0 };
 
   constructor(
@@ -89,6 +90,7 @@ export abstract class QuestState<Car extends Mount> {
     x: number,
     z: number,
     y: number,
+    cue: boolean,
   ): void;
   protected abstract showSwitch(index: number, state: number): void;
   protected abstract animateCar(car: Car, motion: Readonly<CarMotion>): void;
@@ -116,6 +118,44 @@ export abstract class QuestState<Car extends Mount> {
     this.items.clear();
     this.step();
     this.scoped = false;
+  }
+
+  /** The client's collision check reads s, independently of target.
+   * Preserve both values, including while a convoy is in motion. */
+  capture() {
+    return {
+      t: this.time,
+      scoped: this.scoped,
+      shownStep: this.shownStep,
+      items: [...this.items],
+      switches: [...this.switches],
+      vehicles: this.vehs.map(({ v, cars, ...motion }) => ({
+        id: v.id,
+        motion,
+        yaw: cars.map((c) => c.yaw),
+      })),
+    };
+  }
+  restore(state: ReturnType<QuestState<Mount>['capture']>) {
+    this.time = state.t;
+    this.scoped = state.scoped;
+    this.shownStep = state.shownStep;
+    // Keep the current escort, but a fresh scene still needs its delivery
+    // zone and switches. Mount these once, without replaying a step event.
+    this.needsMount = true;
+    for (const [id, v] of state.items) {
+      this.items.set(id, { ...v });
+      this.showCarry(id, v.state, v.pid, v.x, v.z, v.y, false);
+    }
+    for (const [i, s] of state.switches.entries()) this.switches[i] = s;
+    for (const { id, motion, yaw } of state.vehicles) {
+      const v = this.vehs[id];
+      if (!v || v.cars.length !== yaw.length) throw Error('Convoy changed during graphics switch');
+      Object.assign(v, motion);
+      v.cars.forEach((c, i) => {
+        c.yaw = yaw[i];
+      });
+    }
   }
 
   /** Snapshot `vh`: metres along its track per vehicle (absent on maps without any). */
@@ -187,7 +227,7 @@ export abstract class QuestState<Car extends Mount> {
     if (away) this.items.set(item, { state, pid, x, z, y });
     else this.items.delete(item);
     this.setTaken(item, away);
-    this.showCarry(item, state, pid, x, z, y);
+    this.showCarry(item, state, pid, x, z, y, true);
   }
 
   /** The carry item survivor `pid` has on their shoulder (a pickup id), or -1. */
@@ -312,7 +352,9 @@ export abstract class QuestState<Car extends Mount> {
 
   /** Park all but this leg's convoy when changing steps, including retries. */
   protected changeStep(L: Level, si: number): boolean {
-    if (si === this.shownStep) return false;
+    const mount = this.needsMount;
+    this.needsMount = false;
+    if (si === this.shownStep) return mount;
     this.shownStep = si;
     const st = L.def.steps[si];
     for (const e of this.vehs) {

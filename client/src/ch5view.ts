@@ -148,6 +148,7 @@ export class Ch5View extends QuestState<CarView> {
     x: number,
     z: number,
     y: number,
+    cue: boolean,
   ): void {
     if (state === CARRY_ST.HOME) {
       this.removeLoad(item);
@@ -155,7 +156,7 @@ export class Ch5View extends QuestState<CarView> {
     }
     if (state === CARRY_ST.DONE || state === CARRY_ST.HELD) {
       this.removeLoad(item);
-      if (state === CARRY_ST.DONE) {
+      if (cue && state === CARRY_ST.DONE) {
         const carrier = pid === this.last.myId ? this.last : this.d.mates.get(pid);
         if (carrier)
           this.d.fx.poof({ x: carrier.x, y: carrier.y + 0.19, z: carrier.z }, 0xb7a37c, 6, 0.28);
@@ -174,7 +175,7 @@ export class Ch5View extends QuestState<CarView> {
     const pin = key === 'coupling';
     e.setPosition(x, y + (pin ? 0.089 : 0.215), z);
     e.setEulerAngles(pin ? 87.91 : 90, (item * 57) % 360, 0);
-    this.d.fx.poof({ x, y: y + 0.144, z }, 0xb3a387, 5, 0.32);
+    if (cue) this.d.fx.poof({ x, y: y + 0.144, z }, 0xb3a387, 5, 0.32);
   }
   private itemKey(item: number): Load {
     return carriedItem(this.L?.def.pickups[item]);

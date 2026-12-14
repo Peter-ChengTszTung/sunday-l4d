@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 import { comfort, saveComfort, type MotionAmount } from '../comfort';
 import { t } from '../../i18n';
 import type { Sfx } from '../../audio';
@@ -30,6 +31,12 @@ function preferences() {
 }
 
 export function configure(sfx: Sfx) {
+  life.onClose(() => {
+    const root = document.documentElement;
+    root.style.removeProperty('--hud-scale');
+    root.style.removeProperty('--caption-scale');
+    root.classList.remove('high-contrast', 'large-display', 'large-captions');
+  });
   const mix = sfx.mix;
   const names: Record<Strip, string> = {
     master: t('Master volume'),

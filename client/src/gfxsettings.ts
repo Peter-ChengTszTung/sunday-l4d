@@ -50,9 +50,12 @@ export function qualityIsTemporary(mode: Presentation): boolean {
 export function selection(): Presentation {
   return stored(PRESENTATION_KEY) === 'realistic' ? 'realistic' : 'classic';
 }
-/** Immutable for the life of one WebGL context. Dev tools use their own
- * fixed renderers. Settings changed in another tab apply at the next load. */
-export const presentation: Presentation = typeof location === 'undefined' ? 'classic' : selection();
+/** Changing another tab's preference cannot change the active renderer.
+ * Only the presentation transaction may publish this live binding. */
+export let presentation: Presentation = typeof location === 'undefined' ? 'classic' : selection();
+export function publishMode(mode: Presentation) {
+  presentation = mode;
+}
 export function chooseMode(mode: Presentation): boolean {
   store(PRESENTATION_KEY, mode);
   return selection() === mode;

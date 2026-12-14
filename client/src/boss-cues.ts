@@ -581,3 +581,165 @@ export abstract class BossCues<D extends Scene> {
     }
   }
 }
+
+// Timed warnings and their progress are part of the session. Copy just
+// the numeric cues when replacing a view, never entities or materials.
+interface Timed extends V3 {
+  t: number;
+  dur: number;
+}
+interface PulseCue {
+  ent: { getPosition(): V3 };
+  t: number;
+  dur: number;
+  color: number;
+  r0: number;
+  r1: number;
+  rise: number;
+}
+interface WaveCue extends V3 {
+  live: boolean;
+  r: number;
+  speed: number;
+  max: number;
+  dust: number;
+}
+interface ConeCue extends Timed {
+  zid: number;
+  yaw: number;
+  pulling: boolean;
+  acc: number;
+}
+interface GustCue extends Timed {
+  id: number;
+  yaw: number;
+}
+interface FlightCue {
+  rock: boolean;
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+  t: number;
+  dur: number;
+  h: number;
+}
+interface DressCue extends Reaction {
+  heaveT: number;
+  heave: number;
+  emit: number;
+  rock?: unknown;
+  flash2?: number;
+}
+
+export abstract class BossTimelines<D extends Scene> extends BossCues<D> {
+  protected abstract readonly dress: ReadonlyMap<number, DressCue>;
+  protected abstract dressOf(zid: number): DressCue | undefined;
+  protected abstract readonly pulses: readonly PulseCue[];
+  protected abstract readonly waves: readonly WaveCue[];
+  protected abstract readonly cones: readonly ConeCue[];
+  protected abstract readonly gusts: readonly GustCue[];
+  protected abstract readonly beams: readonly (Timed & { zid: number })[];
+  protected abstract readonly flights: readonly FlightCue[];
+  protected abstract readonly cloths: ReadonlyMap<number, { t: number; secs: number }>;
+  abstract sheet(pid: number, secs: number, by: number, resuming?: boolean): void;
+  abstract heave(zid: number, secs: number, resuming?: boolean): void;
+
+  capture() {
+    const { myId, t, inside, gutFlash, gutBreak, acid, acidTo, acidHold } = this;
+    return {
+      self: { myId, t, inside, gutFlash, gutBreak, acid, acidTo, acidHold },
+      dazed: [...this.dazed],
+      arriving: [...this.arriving],
+      pulls: Array.from(this.pulls, ([pid, v]) => ({ pid, ...v })),
+      dress: Array.from(this.dress, ([id, { heaveT, heave, rock, emit, flash, ramp, flash2 }]) => ({
+        id,
+        lifting: !!rock,
+        heaveT,
+        heave,
+        emit,
+        flash,
+        ramp,
+        flash2,
+      })),
+      pulses: this.pulses.map(({ ent, t, dur, r0, r1, rise, color }) => {
+        const { x, y, z } = ent.getPosition();
+        return { x, y, z, t, dur, r0, r1, rise, color };
+      }),
+      waves: this.waves
+        .filter((w) => w.live)
+        .map(({ x, y, z, r, speed, max, dust }) => ({ x, y, z, r, speed, max, dust })),
+      cones: this.cones.map(({ zid, x, y, z, yaw, t, dur, pulling, acc }) => ({
+        zid,
+        x,
+        y,
+        z,
+        yaw,
+        t,
+        dur,
+        pulling,
+        acc,
+      })),
+      gusts: this.gusts.map(({ id, x, y, z, yaw, t, dur }) => ({ id, x, y, z, yaw, t, dur })),
+      beams: this.beams.map(({ zid, x, y, z, t, dur }) => ({ zid, x, y, z, t, dur })),
+      flights: this.flights.map(({ rock, x0, y0, z0, x1, y1, z1, t, dur, h }) => ({
+        rock,
+        x0,
+        y0,
+        z0,
+        x1,
+        y1,
+        z1,
+        t,
+        dur,
+        h,
+      })),
+      cloths: Array.from(this.cloths, ([pid, { t, secs }]) => ({ pid, t, secs })),
+    };
+  }
+  /** Rebuild into a fresh scene, once the remote rig table has been restored. */
+  restore(state: ReturnType<BossTimelines<D>['capture']>) {
+    Object.assign(this, state.self);
+    for (const [pid, t] of state.dazed) this.dazed.set(pid, t);
+    for (const [zid, type] of state.arriving) this.arriving.set(zid, type);
+    for (const { pid, ...v } of state.pulls) this.pulls.set(pid, v);
+    for (const { id, lifting, ...v } of state.dress) {
+      const dr = this.dressOf(id);
+      if (!dr) continue;
+      if (lifting) this.heave(id, v.heave, true);
+      Object.assign(dr, v);
+    }
+    for (const { x, y, z, r0, r1, dur, color, t, rise } of state.pulses)
+      this.pulse(x, y, z, r0, r1, dur, color, -t, rise);
+    for (const { x, y, z, r, speed, max, dust } of state.waves) {
+      this.wave(x, y, z, speed, max);
+      const w = this.waves.at(-1)!;
+      w.r = r;
+      w.dust = dust;
+    }
+    for (const { zid, x, y, z, yaw, pulling, dur, t, acc } of state.cones) {
+      this.cone(zid, x, y, z, yaw, pulling, dur);
+      // The telegraph adds an anticipation delay when first announced.
+      Object.assign(this.cones.at(-1)!, { t, acc, dur });
+    }
+    for (const { id, x, y, z, yaw, dur, t } of state.gusts) {
+      this.gust(id, x, y, z, yaw, dur);
+      this.gusts.at(-1)!.t = t;
+    }
+    for (const { zid, x, y, z, dur, t } of state.beams) {
+      this.tuck(zid, x, y, z, dur);
+      this.beams.at(-1)!.t = t;
+    }
+    for (const { rock, x0, y0, z0, x1, y1, z1, dur, t, h } of state.flights) {
+      this.fly(rock, x0, y0, z0, x1, y1, z1, dur, h);
+      this.flights.at(-1)!.t = t;
+    }
+    for (const { pid, secs, t } of state.cloths) {
+      this.sheet(pid, secs, 0, true);
+      const c = this.cloths.get(pid);
+      if (c) c.t = t;
+    }
+  }
+}

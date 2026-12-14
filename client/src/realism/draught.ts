@@ -20,12 +20,23 @@ export class Gust {
     readonly x: number,
     readonly y: number,
     readonly z: number,
-    yaw: number,
+    readonly yaw: number,
     readonly duration: number,
   ) {
     this.ux = -sin(yaw);
     this.uz = -cos(yaw);
     this.rand = seedStream(0xcc09f9 ^ id ^ Math.round(x * 917 + z * 421));
+  }
+  get dur() {
+    return this.duration;
+  }
+  get t() {
+    return this.elapsed;
+  }
+  set t(elapsed: number) {
+    this.elapsed = elapsed;
+    // Do not replay the gust up to this point on a fresh rig.
+    this.tick = Math.ceil(this.elapsed * 36 - 1e-7);
   }
   /** True until the last pulse. The wind front crosses the reach
    * before the grace period ends. Particles keep drifting afterward. */

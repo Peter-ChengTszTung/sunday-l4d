@@ -1,7 +1,7 @@
 // The lobby card: name, language and difficulty, joining (quick play, create, invite, the open-room
 // list) and the chapter and start-at pickers that also steer the lobby backdrop.
 import { readLocal } from './preferences';
-import { CHAPTERS } from '../../shared/chapters';
+import { CHAPTERS, getLevel } from '../../shared/chapters';
 import { DIFFICULTIES, difficultyLabel, parseDifficulty } from '../../shared/constants';
 import type { Level } from '../../shared/level';
 import type { RoomInfo } from '../../shared/protocol';
@@ -17,23 +17,18 @@ type Draft = {
   settings: boolean;
 };
 const once = 'chibi.quality.return';
-/** Preserve the unsubmitted form in this tab only. No game state, room
- * token, automatic join or connection gets replayed by a renderer reload. */
-export function rememberLobby(settings: boolean) {
+/** A graphics switch rebuilds the form in memory. Never persist the typed
+ * name or replay the submit event. Read legacy drafts once on migration. */
+export function lobbyDraft(): Draft {
   const value = (id: string) => $<HTMLInputElement>(id).value;
-  const data: Draft = {
+  return {
     chapter: value('chapter'),
     startat: value('startat'),
     difficulty: value('difficulty'),
     name: value('name'),
     priv: $<HTMLInputElement>('priv').checked,
-    settings,
+    settings: true,
   };
-  try {
-    sessionStorage.setItem(once, JSON.stringify(data));
-  } catch {
-    /* storage disabled */
-  }
 }
 function restore(): Draft | undefined {
   try {
@@ -78,6 +73,7 @@ export interface Lobby {
   startAt(): number;
   /** Room code from an invite link (`?room=` or `#CODE`), or ''. */
   readonly inviteCode: string;
+  dispose(): void;
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -108,7 +104,8 @@ function campaignLabel(campaign: number): string {
     : t('Campaign {c} · Chapters {a}–{b}', { c: campaign, a, b });
 }
 
-export function initLobby(deps: LobbyDeps): Lobby {
+export function initLobby(deps: LobbyDeps, draft?: Draft): Lobby {
+  const polling = new AbortController();
   const { net, sfx, params } = deps;
   const nameInput = $<HTMLInputElement>('name');
   const langSelect = $<HTMLSelectElement>('lang');
@@ -192,10 +189,13 @@ export function initLobby(deps: LobbyDeps): Lobby {
     if (deps.inGame() || $('lobby').hidden) return;
     let list: RoomInfo[];
     try {
-      list = await (await fetch('/api/rooms', { cache: 'no-store' })).json();
+      list = await (
+        await fetch('/api/rooms', { cache: 'no-store', signal: polling.signal })
+      ).json();
     } catch {
       return;
     }
+    if (polling.signal.aborted || deps.inGame()) return;
     const ul = $('rooms');
     $('roomcount').textContent = list.length ? `(${list.length})` : '';
     if (!list.length) {
@@ -244,7 +244,7 @@ export function initLobby(deps: LobbyDeps): Lobby {
       }),
     );
   }
-  setInterval(() => {
+  const poll = setInterval(() => {
     void refreshRooms();
   }, 3000);
   void refreshRooms();
@@ -269,12 +269,16 @@ export function initLobby(deps: LobbyDeps): Lobby {
       return g;
     }),
   );
-  chapterSelect.value = String(deps.chapter());
+  chapterSelect.value = draft?.chapter ?? String(deps.chapter());
   const startSelect = $<HTMLSelectElement>('startat');
   /** "Start at" choices: the chapter start or any of its checkpoint safe rooms. */
   function fillStarts(): void {
     const opts: [number, string][] = [[-1, t('Chapter start')]];
-    deps.level().def.steps.forEach((s, i) => {
+    const level =
+      Number(chapterSelect.value) === deps.chapter() && !deps.inGame()
+        ? deps.level()
+        : getLevel(Number(chapterSelect.value));
+    level.def.steps.forEach((s, i) => {
       if (s.kind !== 'gather' || !s.checkpoint) return;
       // English drops the verb ("Regroup in the diner" → "the diner"); other languages show the whole objective.
       const where =
@@ -307,6 +311,10 @@ export function initLobby(deps: LobbyDeps): Lobby {
   });
 
   return {
+    dispose() {
+      polling.abort();
+      clearInterval(poll);
+    },
     join,
     refreshRooms,
     setButtons,

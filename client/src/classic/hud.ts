@@ -314,10 +314,6 @@ export class Hud extends HudStatus {
     for (let i = list.length; i < this.helpEls.length; i++) this.helpEls[i].hidden = true;
   }
 
-  get noteOpen(): boolean {
-    return !this.el.notecard.hidden;
-  }
-
   prompt(html: string | null): void {
     this.set('prompt', html ?? '', (v) => {
       this.el.prompt.hidden = !v;

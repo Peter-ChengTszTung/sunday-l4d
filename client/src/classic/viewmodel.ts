@@ -1,6 +1,7 @@
 // First-person weapon rig. Lives in its own layer and is drawn by a second
 // camera that clears depth, so the gun never clips into walls.
 import * as pc from 'playcanvas';
+import { HandMotion, VM_FOV, SWINGS, swingPose, HELD } from '../hand-motion';
 import {
   box,
   cylinder,
@@ -14,6 +15,7 @@ import {
   trs,
 } from '../geo';
 import {
+  renderer,
   app,
   device,
   VM,
@@ -26,7 +28,7 @@ import {
   setRot,
   setTint,
 } from './gfx';
-import { WEAPONS, type WeaponDef } from '../../../shared/constants';
+import { type WeaponDef } from '../../../shared/constants';
 
 type GunId = WeaponDef['id'];
 type P3 = [number, number, number];
@@ -667,7 +669,7 @@ export function buildGun(id: GunId): Gun {
   const sightY = Math.max(...meshes.map((m) => m.aabb.getMax().y));
   let spin: pc.Entity | null = null;
   if (sp) {
-    spin = sp.b.build(VM, true);
+    spin = sp.b.build(VM, true, meshes);
     spin.setLocalPosition(0, sp.y, 0);
     ent.addChild(spin);
   }
@@ -677,9 +679,16 @@ export function buildGun(id: GunId): Gun {
     pump.setLocalPosition(PUMP.x, PUMP.y, PUMP.z);
     ent.addChild(pump);
   }
+  ent.once('destroy', () => {
+    for (const m of meshes) m.destroy();
+  });
   return { ent, muzzle, sightY, pump, spin };
 }
 
+renderer.onRetire(() => {
+  for (const mesh of worldGunMeshes.values()) mesh.destroy();
+  worldGunMeshes.clear();
+});
 const worldGunMeshes = new Map<GunId, pc.Mesh>();
 /** Gun geometry for the world: toon parts plus their ink hull (inside-out, colour alpha 0) in one mesh for `toonInkMat`. */
 function worldGunMesh(id: GunId): pc.Mesh {
@@ -731,105 +740,20 @@ export function gunMuzzle(id: GunId): Readonly<P3> {
 export const STAR_MESH = toMesh(device, make(star(6, 1, 0.42)));
 const ballMesh = toMesh(device, make(sphere(12, 10)));
 
-/** Vertical FOV of the first-person camera: fixed, so the gun looks the same whatever the world FOV is. */
-const VM_FOV = 52;
-/** Size of the first-person rig (gun units to metres in front of the first-person camera): hand-held, and mounted guns. */
+/** Sizes of the hand-held and mounted rigs in metres. */
 const RIG_SCALE = 0.5,
   RIG_SCALE_MOUNT = 0.62;
-const _mv = new pc.Vec3(),
-  _mq = new pc.Quat();
-
-/** One pose of a close-in swing at progress `k` (0..1): rig offset (x, y, z) from its rest position and rotation (rx, ry, rz). */
-type SwingKey = [k: number, x: number, y: number, z: number, rx: number, ry: number, rz: number];
-/** Rest pose of every close-in weapon: upright at the right of the screen (positive rx tips the business end up). */
-const HELD: SwingKey = [0, 0, 0, 0, 1.05, 0.25, -0.2];
-const rest = (k: number): SwingKey => [k, HELD[1], HELD[2], HELD[3], HELD[4], HELD[5], HELD[6]];
-/**
- * First-person swings, one style per weapon. `secs`: how long the whole motion takes (under the
- * weapon's `rate`); `keys`: poses to ease through; `alt`: a second set used on every other swing.
- * Positive ry turns the tip toward the left of the screen.
- */
-const SWINGS: Partial<Record<GunId, { secs: number; keys: SwingKey[]; alt?: SwingKey[] }>> = {
-  // Bonk Bat: a flat baseball swing. Wound up over the right shoulder, then levelled and swept right to left.
-  bat: {
-    secs: 0.46,
-    keys: [
-      rest(0),
-      [0.2, 0.03, 0.04, 0.04, 0.8, -0.55, -0.45],
-      [0.48, -0.2, -0.03, -0.12, 0.18, 0.75, 0.25],
-      [0.62, -0.36, -0.05, -0.06, 0.22, 1.5, 0.45],
-      rest(1),
-    ],
-  },
-  // Snip-Snap: quick diagonal cuts that alternate, forehand (top right to bottom left) then backhand.
-  machete: {
-    secs: 0.3,
-    keys: [
-      rest(0),
-      [0.16, 0.07, 0.11, 0.02, 1.55, -0.25, -0.55],
-      [0.5, -0.27, -0.15, -0.14, -0.3, 0.95, 0.75],
-      rest(1),
-    ],
-    alt: [
-      rest(0),
-      [0.16, -0.3, -0.1, 0.0, 0.25, 1.15, 0.85],
-      [0.5, 0.1, 0.1, -0.14, 1.05, -0.7, -0.7],
-      rest(1),
-    ],
-  },
-};
-const _swing: SwingKey = [0, 0, 0, 0, 0, 0, 0];
-/** The swing pose at progress `k`, eased between the two keys around it (into `_swing`). */
-function swingPose(keys: SwingKey[], k: number): SwingKey {
-  let i = 1;
-  while (i < keys.length - 1 && keys[i][0] < k) i++;
-  const a = keys[i - 1],
-    b = keys[i],
-    u = Math.min(1, Math.max(0, (k - a[0]) / (b[0] - a[0] || 1))),
-    e = u * u * (3 - 2 * u);
-  for (let j = 1; j < 7; j++) _swing[j] = a[j] + (b[j] - a[j]) * e;
-  return _swing;
-}
-
-export class ViewModel {
+export class ViewModel extends HandMotion {
   private root = new pc.Entity('viewmodel');
-  private cam = new pc.Entity('vm-camera');
   private rig = new pc.Entity('rig');
-  private guns: Gun[] = [];
+  protected guns: Gun[] = [];
   private shoveHand: pc.Entity;
-  private flash: pc.Entity;
-  private current = 0;
-  private kick = 0;
-  private swap = 0;
-  private reload = 0; // 0..1 progress, 0 = idle
-  private shoveT = 0;
-  /** Close-in swing (1 -> 0 over a swing) and throw flick. */
-  private swingT = 0;
-  private tossT = 0;
-  private melee: boolean[];
-  /** Throwables: held loosely at the right; `aim` (0..1) is the arm drawn back for a throw, `held` whether there is one in the hand. */
-  private thrown: boolean[];
-  /** Mounted guns: held square in the middle of the screen; the minigun's barrels spin up while it fires (`spinV` rad/s, `spinA` angle). */
-  private mounted: boolean[];
+  protected flash: pc.Entity;
   private spinV = 0;
   private spinA = 0;
-  private aim = 0;
-  private aimWant = false;
-  private held = true;
-  private ids: GunId[];
-  /** Swings made so far (alternating styles use it). */
-  private swings = 0;
-  private flashT = 0;
-  private bob = 0;
-  private swayX = 0;
-  private swayY = 0;
-  visible = true;
 
   constructor(ids: GunId[]) {
-    this.ids = ids;
-    this.melee = ids.map((id) => !!WEAPONS.find((w) => w.id === id)?.melee);
-    this.thrown = ids.map((id) => !!WEAPONS.find((w) => w.id === id)?.thrown);
-    this.mounted = ids.map((id) => WEAPONS.find((w) => w.id === id)?.slot === 'mount');
+    super(ids);
     // Parked far below the level so nothing in the world layer is ever near it.
     this.root.setPosition(0, -500, 0);
     const cam = this.cam;
@@ -872,6 +796,9 @@ export class ViewModel {
     this.setWeapon(0);
   }
 
+  dispose() {
+    this.root.destroy();
+  }
   setWeapon(i: number): void {
     if (i !== this.current) this.swap = 1;
     this.current = i;
@@ -901,46 +828,6 @@ export class ViewModel {
     const s = 0.075 + Math.random() * 0.04;
     this.flash.setLocalScale(s, s, s);
   }
-  /**
-   * Where the current gun's muzzle is drawn this frame, as a world-space point that lands on the same
-   * pixel when seen through `worldCam`. The gun is drawn by its own camera with its own FOV, so the rig
-   * position can't be used directly: the muzzle is taken from the posed rig (kick, sway, bob, reload
-   * all included), in the first-person camera's view space, and its sideways/vertical offset is rescaled
-   * by the ratio of the two FOVs at the same depth. Call after `update`.
-   */
-  muzzleWorld(worldCam: pc.Entity, out: { x: number; y: number; z: number }): void {
-    const gun = this.guns[this.current],
-      [mx, my, mz] = gun.muzzle;
-    // Gun space -> world -> first-person view space (x right, y up, -z forward).
-    gun.ent.getWorldTransform().transformPoint(_mv.set(mx, my, mz), _mv);
-    _mv.sub(this.cam.getPosition());
-    _mq.copy(this.cam.getRotation()).invert().transformVector(_mv, _mv);
-    const k = Math.tan((worldCam.camera!.fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
-    _mv.x *= k;
-    _mv.y *= k;
-    worldCam.getRotation().transformVector(_mv, _mv);
-    const p = worldCam.getPosition();
-    out.x = p.x + _mv.x;
-    out.y = p.y + _mv.y;
-    out.z = p.z + _mv.z;
-  }
-  setReload(progress: number): void {
-    this.reload = progress;
-  }
-  shove(): void {
-    this.shoveT = 1;
-  }
-  /** Throwing the carried throwable: the free hand flicks forward. */
-  toss(): void {
-    this.tossT = 1;
-    this.aim = 0;
-  }
-  /** A throwable in hand: `aiming` draws the arm back; `held` false shows an empty hand (just thrown). */
-  setAim(aiming: boolean, held: boolean): void {
-    this.aimWant = aiming;
-    this.held = held;
-  }
-
   update(dt: number, moving: number, lookDX: number, lookDY: number, crouch = 0, sights = 0): void {
     this.root.enabled = this.visible;
     if (!this.visible) return;

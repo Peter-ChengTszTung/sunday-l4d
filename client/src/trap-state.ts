@@ -11,7 +11,17 @@ export type TrapAudio = {
   ): Pick<Sfx, 'nightChirp' | 'nightLullaby' | 'trapWindDown' | 'trapBreak' | 'carAlarm'>;
 };
 
+interface Ringing {
+  st: Uint8Array;
+  ringT: Float32Array;
+  pulseT: Float32Array;
+  pulseN: Int32Array;
+  live: boolean;
+}
+
 export interface TrapView {
+  capture(): Ringing;
+  restore(state: Ringing): void;
   /** Trap `id` is now in TRAP_ST `state`. `quiet`: a resync (join, restart): no sound. */
   set(id: number, state: number, quiet?: boolean): void;
   /** Armed traps are live (lit) or dark (a holdout or Brute fight is on). */
@@ -37,6 +47,21 @@ export function trapState(L: Level, sfx: TrapAudio, looks: TrapLooks): TrapView 
   };
   show();
   return {
+    capture: () => ({
+      st: st.slice(),
+      ringT: ringT.slice(),
+      pulseT: pulseT.slice(),
+      pulseN: pulseN.slice(),
+      live,
+    }),
+    restore(state) {
+      st.set(state.st);
+      ringT.set(state.ringT);
+      pulseT.set(state.pulseT);
+      pulseN.set(state.pulseN);
+      live = state.live;
+      show();
+    },
     set(id, state, quiet) {
       const tr = list[id];
       if (!tr || st[id] === state) return;

@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 // Native buttons, details, select and range remain keyboard-operable. Keep
 // menu focus separate from mouse capture. A connected standard gamepad can
 // move focus, operate rows and dismiss the top layer.
@@ -24,13 +25,17 @@ export function navigateMenus() {
     hud = el('hud');
   const dialog = () => lobby.querySelector<HTMLDialogElement>('dialog[open]');
   // A native select cannot be opened from a polled button. Commit on
-  // activation only, so moving past a graphics row never reloads a page.
+  // activation only, so moving past a graphics row never changes a setting.
   const popup = node('dialog', 'drawer pad-choices');
   const dismiss = button('close', t('Close'), true);
   dismiss.onclick = () => popup.close();
   const rows = node('div');
   popup.append(dismiss, rows);
   document.body.append(popup);
+  life.onClose(() => {
+    popup.remove();
+    document.documentElement.classList.remove('using-pad');
+  });
   const active = () =>
     popup.open ? popup : !pause.hidden ? pause : lobby.hidden ? null : (dialog() ?? lobby);
   function choose(select: HTMLSelectElement) {
@@ -61,9 +66,11 @@ export function navigateMenus() {
   popup.addEventListener('keydown', (e) => e.stopPropagation());
   popup.addEventListener('mousedown', (e) => e.stopPropagation());
   for (const parent of [pause, lobby]) {
-    new MutationObserver(() => {
-      if (parent.hidden && popup.open) popup.close();
-    }).observe(parent, { attributes: true, attributeFilter: ['hidden'] });
+    life
+      .mutations(() => {
+        if (parent.hidden && popup.open) popup.close();
+      })
+      .observe(parent, { attributes: true, attributeFilter: ['hidden'] });
   }
   // The touch layer pauses on pointerdown. On a narrow screen it gets
   // hidden under that finger and Chromium may retarget the completed click
@@ -74,7 +81,7 @@ export function navigateMenus() {
     (e) => {
       openingTouch = e.pointerType === 'touch' && !!(e.target as Element).closest?.('#tpause');
     },
-    true,
+    { capture: true, signal: life.signal },
   );
   pause.addEventListener(
     'click',
@@ -84,18 +91,20 @@ export function navigateMenus() {
       e.preventDefault();
       e.stopImmediatePropagation();
     },
-    true,
+    { capture: true, signal: life.signal },
   );
   pause.setAttribute('role', 'dialog');
   pause.setAttribute('aria-modal', 'true');
   pause.setAttribute('aria-labelledby', 'paused-title');
-  new MutationObserver(() => {
-    hud.inert = !pause.hidden;
-    if (!pause.hidden) {
-      pause.scrollTop = 0;
-      el('resume').focus({ preventScroll: true });
-    }
-  }).observe(pause, { attributes: true, attributeFilter: ['hidden'] });
+  life
+    .mutations(() => {
+      hud.inert = !pause.hidden;
+      if (!pause.hidden) {
+        pause.scrollTop = 0;
+        el('resume').focus({ preventScroll: true });
+      }
+    })
+    .observe(pause, { attributes: true, attributeFilter: ['hidden'] });
   pause.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return;
     // Don't add keys used for menu navigation to the game's held keys.
@@ -110,20 +119,27 @@ export function navigateMenus() {
   });
   // Replaced room rows should keep their focus across the periodic poll.
   let focusedRoom = '';
-  document.addEventListener('focusin', (e) => {
-    focusedRoom = (e.target as Element).closest('#rooms li')?.querySelector('b')?.textContent ?? '';
-  });
+  document.addEventListener(
+    'focusin',
+    (e) => {
+      focusedRoom =
+        (e.target as Element).closest('#rooms li')?.querySelector('b')?.textContent ?? '';
+    },
+    { signal: life.signal },
+  );
   const rooms = el('rooms');
-  new MutationObserver(() => {
-    if (!focusedRoom || !dialog() || document.activeElement !== document.body) return;
-    const row = Array.from(rooms.querySelectorAll('li')).find(
-      (e) => e.querySelector('b')?.textContent === focusedRoom,
-    );
-    const b =
-      row?.querySelector<HTMLElement>('button:enabled') ??
-      dialog()?.querySelector<HTMLElement>('header button');
-    b?.focus({ preventScroll: true });
-  }).observe(rooms, { childList: true });
+  life
+    .mutations(() => {
+      if (!focusedRoom || !dialog() || document.activeElement !== document.body) return;
+      const row = Array.from(rooms.querySelectorAll('li')).find(
+        (e) => e.querySelector('b')?.textContent === focusedRoom,
+      );
+      const b =
+        row?.querySelector<HTMLElement>('button:enabled') ??
+        dialog()?.querySelector<HTMLElement>('header button');
+      b?.focus({ preventScroll: true });
+    })
+    .observe(rooms, { childList: true });
 
   function input(code: number) {
     const root = active();
@@ -182,17 +198,21 @@ export function navigateMenus() {
       }
       held = code;
     }
-    requestAnimationFrame(tick);
+    life.frame(tick);
   }
-  window.addEventListener('gamepadconnected', () => {
-    if (!running) {
-      running = true;
-      requestAnimationFrame(tick);
-    }
-  });
+  window.addEventListener(
+    'gamepadconnected',
+    () => {
+      if (!running) {
+        running = true;
+        life.frame(tick);
+      }
+    },
+    { signal: life.signal },
+  );
   document.addEventListener(
     'pointerdown',
     () => document.documentElement.classList.remove('using-pad'),
-    true,
+    { capture: true, signal: life.signal },
   );
 }

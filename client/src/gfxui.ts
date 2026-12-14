@@ -1,9 +1,7 @@
 // Lobby and pause use the same local display profile.
-import { reloadDisplay } from './preferences';
-import { rememberLobby } from './lobby';
 import * as pc from 'playcanvas';
 import { app, device, view } from './presentation';
-import { MODES, chooseMode, presentation, statsOn, saveStats, query } from './gfxsettings';
+import { MODES, type Presentation, presentation, statsOn, saveStats, query } from './gfxsettings';
 import { t } from './i18n';
 import { checkField, optionField, qualityControls } from './graphics-controls';
 
@@ -58,8 +56,8 @@ const el = <K extends keyof HTMLElementTagNameMap>(
 };
 
 export function initGraphicsUi(
-  hosts: { host: HTMLElement; open?: boolean; leaves?: boolean }[],
-  active: () => boolean,
+  hosts: { host: HTMLElement; open?: boolean }[],
+  switchMode: (mode: Presentation) => Promise<void>,
 ) {
   const profile = view.graphics.quality;
   const real = profile.mode === 'realistic';
@@ -72,8 +70,6 @@ export function initGraphicsUi(
     volume:
       real && !reduced && query('haze') !== '0' && !['0', 'low'].includes(query('post') ?? ''),
   };
-  let mode = presentation;
-  const changed = () => mode !== presentation;
   let message = '';
   const refresh: (() => void)[] = [];
   const readouts: HTMLElement[][] = [];
@@ -98,15 +94,6 @@ export function initGraphicsUi(
     for (const update of refresh) update();
     resolution();
   };
-  let loading = false;
-  const reload = () => {
-    if (loading) return;
-    loading = true;
-    rememberLobby(!active());
-    const url = new URL(location.href);
-    url.searchParams.delete('scale');
-    reloadDisplay(url);
-  };
   const apply = (result: ReturnType<typeof profile.set>) => {
     message =
       result === 'failed'
@@ -117,7 +104,7 @@ export function initGraphicsUi(
     sync();
   };
 
-  for (const { host, open, leaves } of hosts) {
+  for (const { host, open } of hosts) {
     const id = 'gfx' + uid++;
     const box = el('details', 'gfxset');
     box.open = !!open;
@@ -138,28 +125,17 @@ export function initGraphicsUi(
     const note = el('p', 'gfxnote');
     note.id = id + 'note';
     note.setAttribute('role', 'status');
-    const button = el('button', 'btn', t('RELOAD AND LEAVE'));
-    button.type = 'button';
-    button.addEventListener('click', reload);
-    const explanation = el('span');
-    note.append(explanation, button);
     body.append(note);
     const modeSelect = optionField(
       body,
       id,
       'gfxmode',
       t('Graphics mode'),
-      leaves
-        ? t('Mode changes take effect back in the lobby.')
-        : t('Changing mode reloads this page. You can play with either mode in any room.'),
+      t('Switch at any time. You stay in the same room.'),
       Object.fromEntries(MODES.map((o) => [o.value, t(o.label)])),
       (key) => {
         const choice = MODES.find((o) => o.value === key);
-        if (!choice) return;
-        if (!chooseMode(choice.value)) return apply('unsaved');
-        mode = choice.value;
-        if (changed() && !active()) return reload();
-        apply('ok');
+        if (choice && choice.value !== presentation) void switchMode(choice.value);
       },
     );
     const quality = qualityControls(body, id, profile, capabilities, apply);
@@ -177,16 +153,9 @@ export function initGraphicsUi(
       },
     );
     refresh.push(() => {
-      modeSelect.value = mode;
-      note.hidden = !message && !changed();
-      explanation.textContent =
-        message ||
-        (changed()
-          ? t(
-              'Your graphics mode will change when you return to the lobby. Reloading leaves this game.',
-            )
-          : '');
-      button.hidden = !changed();
+      modeSelect.value = presentation;
+      note.hidden = !message;
+      note.textContent = message;
       quality();
       camera?.();
       stats.checked = !!mini;
@@ -210,11 +179,7 @@ export function initGraphicsUi(
   showStats(statsOn());
   sync();
   return {
-    applyOnReturn() {
-      if (!changed() || active()) return false;
-      reload();
-      return true;
-    },
+    apply,
     destroy() {
       app.off('postrender', sample);
       device.off('resizecanvas', resolution);

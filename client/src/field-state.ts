@@ -45,6 +45,7 @@ export interface BubbleView {
 }
 
 interface ShockRing {
+  color: number;
   ent: Entity;
   t: number;
   dur: number;
@@ -91,7 +92,54 @@ export abstract class FieldState<D extends Attached, Q extends Attached> {
     const mi = ent.render!.meshInstances[0];
     mi.setParameter('uTint', rgb(color));
     mi.setParameter('uAlpha', 0.85);
-    this.rings.push({ ent, t: 0, dur, r0, r1 });
+    this.rings.push({ ent, t: 0, dur, r0, r1, color });
+  }
+
+  capture() {
+    return {
+      t: this.t,
+      snapshot: this.snapshot,
+      drops: Array.from(this.drops.values(), ({ id, x, y, z, kind }) => ({ id, x, y, z, kind })),
+      taken: [...this.takenKinds],
+      ducks: Array.from(
+        this.duckEnts.values(),
+        ({ id, x, y, z, yaw, tx, ty, tz, targetYaw, age, seen }) => ({
+          id,
+          x,
+          y,
+          z,
+          yaw,
+          tx,
+          ty,
+          tz,
+          targetYaw,
+          age,
+          seen,
+        }),
+      ),
+      bubbles: Array.from(this.bubbleEnts, ([id, { ent, ...motion }]) => ({ id, motion })),
+      rings: this.rings.map(({ ent, ...pulse }) => ({ centre: ent.getPosition().clone(), pulse })),
+    };
+  }
+  restore(state: ReturnType<FieldState<Attached, Attached>['capture']>) {
+    this.t = state.t;
+    this.snapshot = state.snapshot;
+    for (const v of state.drops) this.drop(v.id, v.kind, v.x, v.y, v.z);
+    for (const [id, kind] of state.taken) this.takenKinds.set(id, kind);
+    for (const d of state.ducks) {
+      const model = this.buildDuck(d.x, d.y, d.z, d.yaw);
+      this.root.addChild(model.ent);
+      this.duckEnts.set(d.id, { ...model, ...d });
+    }
+    for (const { id, motion } of state.bubbles) {
+      const ent = this.buildBubble();
+      this.root.addChild(ent);
+      this.bubbleEnts.set(id, { ent, ...motion });
+    }
+    for (const { centre, pulse } of state.rings) {
+      this.pulse(centre.x, centre.y, centre.z, pulse.r0, pulse.r1, pulse.dur, pulse.color);
+      this.rings.at(-1)!.t = pulse.t;
+    }
   }
 
   drop(id: number, kind: LootKind, x: number, y: number, z: number): void {

@@ -110,6 +110,21 @@ export class Ch6View extends FieldState<DropView, DuckView> {
     );
     this.bubbleMat = makeUnlit({ color: 0xbfe9ff, alpha: 0.34, blend: 'normal', fog: true });
     this.bubbleShineMat = makeUnlit({ color: 0xffffff, alpha: 0.78, blend: 'normal', fog: true });
+
+    this.root.once('destroy', () => {
+      this.shockMesh.destroy();
+      this.shockMat.destroy();
+      for (const m of this.dropMeshes.values()) m.destroy();
+      this.dropMeshes.clear();
+      this.ringMesh.destroy();
+      for (const material of this.ringMats.values()) material.destroy();
+      this.duckBodyMesh.destroy();
+      this.duckKeyMesh.destroy();
+      this.bubbleMesh.destroy();
+      this.bubbleShineMesh.destroy();
+      this.bubbleMat.destroy();
+      this.bubbleShineMat.destroy();
+    });
   }
 
   private dropMesh(kind: string): pc.Mesh {
@@ -190,7 +205,8 @@ export class Ch6View extends FieldState<DropView, DuckView> {
   }
 
   wash(kind: number, id: number): void {
-    const pos = kind === 0 ? this.deps.fx.removePuddle(id) : this.deps.fx.removeFire(id);
+    const pos =
+      kind === 0 ? this.deps.fx.hazards.removePuddle(id) : this.deps.fx.hazards.removeFire(id);
     if (!pos) return;
     const p = { x: pos.x, y: pos.y + 0.2, z: pos.z };
     this.deps.fx.poof(p, 0xf4fbff, 9, 0.5, 0.4);

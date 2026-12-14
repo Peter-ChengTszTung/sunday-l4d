@@ -307,10 +307,6 @@ export class Hud extends HudStatus {
     for (let i = list.length; i < this.helpEls.length; i++) this.helpEls[i].hidden = true;
   }
 
-  get noteOpen(): boolean {
-    return !this.el.notecard.hidden;
-  }
-
   cargo(group?: string) {
     const next = group === 'coupling' ? 'coupling' : 'drum';
     if (this.loadMark === next) return;

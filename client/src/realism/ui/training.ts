@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 // The simulation continues to own both panels. Preserve their existing
 // inputs, real-time statistics, hotkeys and reply handlers.
 import { t } from '../../i18n';
@@ -19,9 +20,11 @@ export function training() {
       summary.replaceChildren(...Array.from(range.children, (e) => e.cloneNode(true)));
   };
   const pause = el('pause');
-  new MutationObserver(() => {
-    if (!pause.hidden) readout();
-  }).observe(pause, { attributes: true, attributeFilter: ['hidden'] });
+  life
+    .mutations(() => {
+      if (!pause.hidden) readout();
+    })
+    .observe(pause, { attributes: true, attributeFilter: ['hidden'] });
 
   const panel = el('testpanel');
   const toggle = button('lab', t('Testing Room'));
@@ -32,7 +35,12 @@ export function training() {
   input.setAttribute('aria-label', input.placeholder);
   const output = panel.querySelector('.tlog')!;
   output.setAttribute('role', 'log');
-  panel.querySelector('b')!.replaceWith(toggle);
+  const heading = panel.querySelector('b')!;
+  heading.replaceWith(toggle);
+  life.onClose(() => {
+    panel.classList.remove('minimized');
+    toggle.replaceWith(heading);
+  });
   function show(on: boolean) {
     panel.classList.toggle('minimized', !on);
     toggle.setAttribute('aria-expanded', String(on));
@@ -44,8 +52,12 @@ export function training() {
   }
   show(false);
   toggle.addEventListener('click', () => show(panel.classList.contains('minimized')));
-  input.addEventListener('focus', () => {
-    if (panel.classList.contains('minimized')) show(true);
-    input.scrollIntoView({ block: 'nearest' });
-  });
+  input.addEventListener(
+    'focus',
+    () => {
+      if (panel.classList.contains('minimized')) show(true);
+      input.scrollIntoView({ block: 'nearest' });
+    },
+    { signal: life.signal },
+  );
 }

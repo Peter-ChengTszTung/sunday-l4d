@@ -8,7 +8,7 @@ export function readLocal(key: string): string | null {
   }
 }
 
-// Only for display options that must survive a full renderer reload when
+// Only for display options that must survive a page load when
 // storage is blocked or full. Keep them in this tab's current history entry.
 // Room links never include these overrides.
 function temporary(): Record<string, string> | undefined {
@@ -41,7 +41,7 @@ export function saveDisplayOption(key: string, value: string): void {
     else chibiDisplay[key] = value;
     history.replaceState({ ...history.state, chibiDisplay }, '');
   } catch {
-    // The selector re-reads the choice before committing to a reload.
+    // Keep the live selection. The settings panel reports a storage error.
   }
 }
 

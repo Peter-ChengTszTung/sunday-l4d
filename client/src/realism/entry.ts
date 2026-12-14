@@ -1,4 +1,4 @@
-import '../../realistic.css';
+export { default as styles } from '../../realistic.css?inline';
 import { Vec3, type Entity } from 'playcanvas';
 import { WEAPONS, ZT, zedHitSpheres, isPillow, type WeaponDef } from '../../../shared/constants';
 import type { Level } from '../../../shared/level';
@@ -31,13 +31,17 @@ import { Carriage } from './carriage';
 import { installLens } from './lens';
 import { AdaptiveWorld } from './adaptive';
 import { peerStrike, strike } from './strike';
-import { accept, painting } from './prepare';
+import { accept, stopPainting } from './prepare';
 import { prepareLinen } from './ui/shroud';
 import { prepareActor } from '../chibi';
-import { stageLeaves } from './herbarium';
+import { stageLeaves, resetLeaves } from './herbarium';
 export { preparation, painting } from './prepare';
 accept({ linen: prepareLinen, actor: prepareActor, leaves: stageLeaves, bags: prepareBags });
-if (painting) await painting.before();
+graphics.renderer.onRetire(() => {
+  stopPainting();
+  resetLeaves();
+  prepareLinen();
+});
 export function survivor(look: number) {
   return new Chibi(survivorLook(look));
 }

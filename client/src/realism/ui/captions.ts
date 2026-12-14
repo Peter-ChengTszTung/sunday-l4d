@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 // Place captions among the stationary instruments. A short landscape phone
 // and a desktop don't have the same free space. Partition a long line at
 // word or CJK breaks if it will not fit at the player's chosen type size.
@@ -72,7 +73,7 @@ export class Captions {
   private speaker = el('radiowho');
 
   watch() {
-    const observer = new ResizeObserver(() => this.schedule());
+    const observer = life.resize(() => this.schedule());
     for (const block of document.querySelectorAll(
       '#hud,#status,#top,#ammo,#spectate,#ring,#prompt,#intro,#rooted,.touch-pad,.touch-top',
     ))
@@ -80,14 +81,16 @@ export class Captions {
     // Buttons are reparented once the menu is installed. Their exact
     // positions are read only during a layout.
 
-    new MutationObserver(() => this.schedule()).observe(el('intro'), {
-      attributes: true,
-      attributeFilter: ['class', 'hidden'],
-    });
+    life
+      .mutations(() => this.schedule())
+      .observe(el('intro'), {
+        attributes: true,
+        attributeFilter: ['class', 'hidden'],
+      });
   }
   private schedule() {
     if (!this.frame && !this.radio.hidden)
-      this.frame = requestAnimationFrame(() => {
+      this.frame = life.frame(() => {
         this.frame = 0;
         if (!this.radio.hidden) this.layout();
       });

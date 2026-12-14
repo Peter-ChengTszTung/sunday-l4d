@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 // Reuse every input and its change handlers from the common lobby. The
 // account, public room list and chapter/checkpoint selection have one owner.
 import { CHAPTERS } from '../../../../shared/chapters';
@@ -117,6 +118,9 @@ function destination() {
 // The existing handlers delegate from #touch by data-code. Preserve
 // button IDs, context switches, pointer capture and the floating joystick.
 function contactPad() {
+  const touch = el('touch');
+  const controls = [...touch.childNodes];
+  life.onClose(() => touch.replaceChildren(...controls));
   const pad = node('div', 'touch-pad');
   const quick = node('div', 'touch-top');
   const bindings: Record<string, Icon> = {
@@ -138,6 +142,13 @@ function contactPad() {
     const b = el(id);
     const small = b.classList.contains('tsmall');
     const text = b.getAttribute('aria-label') ?? b.textContent!.trim();
+    const normal = [...b.childNodes],
+      label = b.getAttribute('aria-label');
+    life.onClose(() => {
+      b.replaceChildren(...normal);
+      if (label === null) b.removeAttribute('aria-label');
+      else b.setAttribute('aria-label', label);
+    });
     b.setAttribute('aria-label', text);
     b.replaceChildren(icon(mark));
     if (!small) b.append(node('span', '', text));
@@ -254,16 +265,20 @@ export function home(sfx: Sfx) {
   const panels = [options.modal, guide.modal, browser.modal];
   // A joined room may finish connecting while the browser is still open.
   // A hidden ancestor alone doesn't remove a dialog from the top layer.
-  new MutationObserver(() => {
-    if (lobby.hidden) for (const box of panels) if (box.open) box.close();
-  }).observe(lobby, { attributes: true, attributeFilter: ['hidden'] });
+  life
+    .mutations(() => {
+      if (lobby.hidden) for (const box of panels) if (box.open) box.close();
+    })
+    .observe(lobby, { attributes: true, attributeFilter: ['hidden'] });
   // Keep dialogue errors visible even if a join fails inside the browser.
   const feedback = node('p', 'problem');
   feedback.setAttribute('role', 'status');
   browser.modal.prepend(feedback);
-  new MutationObserver(() => {
-    feedback.textContent = note.textContent;
-  }).observe(note, { childList: true });
+  life
+    .mutations(() => {
+      feedback.textContent = note.textContent;
+    })
+    .observe(note, { childList: true });
   // Never start a second graph. The first gesture in the lobby unlocks
   // the same Sfx instance as the regular join and offline practice paths.
   function unlock(e: Event) {

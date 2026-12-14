@@ -10,7 +10,7 @@
 // Everything is built in code, pooled, and costs nothing while unused (entities are made on first use and parked).
 // Positions: metres; y = floor height unless noted.
 import {
-  BossCues,
+  BossTimelines,
   type BossFrame,
   HUSH,
   LILAC,
@@ -63,6 +63,7 @@ import {
   insideOut,
 } from './geo';
 import {
+  renderer,
   app,
   device,
   draw,
@@ -77,7 +78,7 @@ import {
   WORLD,
 } from './gfx';
 import { infusions, unbroken, type Infusions } from './realism/infusions';
-import { pinnedView } from './realism/mesh-view';
+import { pinnedView, releaseMesh } from './realism/mesh-view';
 import { tube, snorerLayout, BOSS_RIG } from './bossmodels';
 import { Gust } from './realism/draught';
 import type { FX } from './fx';
@@ -134,6 +135,10 @@ xrayMat.update();
 // ------------------------------------------------------------------ meshes (built on first use)
 const lazy = <T>(build: () => T): (() => T) => {
   let v: T | undefined;
+  renderer.onRetire(() => {
+    if (v instanceof pc.Mesh || v instanceof pc.Material) v.destroy();
+    v = undefined;
+  });
   return () => (v ??= build());
 };
 /** Camera-facing halo quads for `haloMat` (see gfx.ts glowVS): [x, y, z, radius, colour] each. */
@@ -370,6 +375,19 @@ const insideMat = lazy(interior);
 
 /** An IV bag's solid (glowing pouch, fill line, label, drip) and halo meshes for the bags still up: `mask` = popped bits. */
 const bagMeshes = new Map<number, [pc.Mesh, pc.Mesh] | null>();
+renderer.onRetire(() => {
+  for (const m of haloMeshes.values()) m.destroy();
+  haloMeshes.clear();
+  for (const pair of bagMeshes.values())
+    if (pair) {
+      if (pair[0] !== intact?.mesh) releaseMesh(pair[0]);
+      pair[1].destroy();
+    }
+  bagMeshes.clear();
+  intact?.mesh.destroy();
+  intact = undefined;
+  preparedBags = undefined;
+});
 let preparedBags: Infusions | undefined;
 let intact: (Pick<Infusions, 'idx' | 'ranges'> & { mesh: pc.Mesh }) | undefined;
 export function prepareBags(data: Infusions) {
@@ -490,6 +508,7 @@ interface Dress {
   /** The Snorer: a counter that alternates his between-breath particles. */ flash2?: number;
 }
 interface Pulse {
+  color: number;
   ent: pc.Entity;
   t: number;
   dur: number;
@@ -546,24 +565,24 @@ interface Cloth {
 const _a: V3 = { x: 0, y: 0, z: 0 },
   _b: V3 = { x: 0, y: 0, z: 0 };
 
-export class BossView extends BossCues<BossViewDeps> {
+export class BossView extends BossTimelines<BossViewDeps> {
   protected readonly dress = new Map<number, Dress>();
-  private readonly pulses: Pulse[] = [];
+  protected readonly pulses: Pulse[] = [];
   private readonly sparePulses: pc.Entity[] = [];
-  private readonly waves: Wave[] = [];
-  private readonly cones: Cone[] = [];
-  private readonly gusts: Gust[] = [];
+  protected readonly waves: Wave[] = [];
+  protected readonly cones: Cone[] = [];
+  protected readonly gusts: Gust[] = [];
   private readonly spareCones: pc.Entity[] = [];
-  private readonly beams: Beam[] = [];
+  protected readonly beams: Beam[] = [];
   private readonly spareBeams: Beam[] = [];
-  private readonly flights: Flight[] = [];
+  protected readonly flights: Flight[] = [];
   private readonly spare = {
     rock: [] as pc.Entity[],
     sheet: [] as Drapery[],
     mark: [] as pc.Entity[],
     fill: [] as pc.Entity[],
   };
-  private readonly cloths = new Map<number, Cloth>();
+  protected readonly cloths = new Map<number, Cloth>();
 
   private belly: pc.Entity | null = null;
   private readonly pressure = new Float32Array([1, 1, 1]);
@@ -617,7 +636,7 @@ export class BossView extends BossCues<BossViewDeps> {
     this.d.fx.rupture(p, part?.rad ?? 0.49, true);
   }
   /** A sheet over survivor `pid` for `secs` (0: off; `by`: who shoved it off). Yours: cover the view while it lasts (see update). */
-  sheet(pid: number, secs: number, by: number): void {
+  sheet(pid: number, secs: number, by: number, resuming = false): void {
     const m = this.d.mates.get(pid);
     if (secs > 0) {
       if (!m) return; // yours: the overlay follows BossFrame.me.sheetT
@@ -625,7 +644,7 @@ export class BossView extends BossCues<BossViewDeps> {
       if (!c) {
         const cloth = this.spare.sheet.pop() ?? new Drapery();
         this.cloths.set(pid, (c = { cloth, t: 0, secs }));
-        this.d.fx.poof({ x: m.x, y: m.y + 1.2, z: m.z }, WHITE, 5, 0.3);
+        if (!resuming) this.d.fx.poof({ x: m.x, y: m.y + 1.2, z: m.z }, WHITE, 5, 0.3);
       }
       c.t = 0;
       c.secs = secs;
@@ -642,7 +661,7 @@ export class BossView extends BossCues<BossViewDeps> {
   }
 
   /** A Brute is heaving debris (throws in `secs`): a slab of street comes up over its head. */
-  heave(zid: number, secs: number): void {
+  heave(zid: number, secs: number, resuming = false): void {
     const zd = this.d.zeds.get(zid);
     if (!zd) return;
     const dr = this.dressFor(zd);
@@ -653,6 +672,7 @@ export class BossView extends BossCues<BossViewDeps> {
     dr.heaveT = 0;
     dr.heave = Math.max(0.2, secs);
     zd.chibi.motion?.hoist?.begin(dr.heave);
+    if (resuming) return;
     const p = ahead(zd, 0.832, 0);
     this.d.fx.rubble(p.x, zd.y, p.z, BRUTE.debrisR, true);
   }
@@ -762,7 +782,7 @@ export class BossView extends BossCues<BossViewDeps> {
     ent.enabled = false;
     ent.setPosition(x, y, z);
     ent.render!.meshInstances[0].setParameter('uTint', rgb(color));
-    this.pulses.push({ ent, t: -delay, dur, r0, r1, a: 1, rise });
+    this.pulses.push({ ent, color, t: -delay, dur, r0, r1, a: 1, rise });
   }
   protected wave(x: number, y: number, z: number, speed: number, max: number): void {
     let w = this.waves.find((q) => !q.live);

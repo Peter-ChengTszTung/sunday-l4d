@@ -46,7 +46,7 @@ function ringProfile(radii: number[], opacity: number[], length = 1) {
   return toMesh(device, f.g);
 }
 
-function mechanism() {
+function mechanism(owner: pc.Entity) {
   const art = runningDecoy();
   const shell = toMesh(device, art.shell),
     key = toMesh(device, art.key);
@@ -57,6 +57,10 @@ function mechanism() {
     vertexAlpha: true,
     blend: 'normal',
     alpha: 0.656,
+  });
+  owner.once('destroy', () => {
+    for (const m of [shell, key, ...shoes, shade]) m.destroy();
+    contactMat.destroy();
   });
   return () => {
     const ent = new pc.Entity('Wind-up duck'),
@@ -92,6 +96,13 @@ export class Ch6View extends FieldState<DropView, DuckView> {
     app.root.addChild(this.root);
     this.shockMesh = ringProfile([0.743, 0.877, 0.948, 0.966, 0.994, 1], [0, 13, 57, 174, 115, 0]);
     this.shockMat = makeUnlit({ blend: 'normal', vertexAlpha: true, alpha: 0.85, cull: 'none' });
+
+    this.root.once('destroy', () => {
+      this.shockMesh.destroy();
+      this.shockMat.destroy();
+      for (const m of this.dropMeshes.values()) m.destroy();
+      this.dropMeshes.clear();
+    });
   }
 
   private dropMesh(kind: string): pc.Mesh {
@@ -115,7 +126,7 @@ export class Ch6View extends FieldState<DropView, DuckView> {
   }
 
   protected buildDuck(x: number, y: number, z: number, yaw: number): DuckView {
-    const { ent, body, keyPivot, feet, tint } = (this.decoy ??= mechanism())();
+    const { ent, body, keyPivot, feet, tint } = (this.decoy ??= mechanism(this.root))();
     ent.setPosition(x, y, z);
     setRot(ent, 0, yaw, 0);
     return { ent, keyPivot, tint, body, feet, lastTick: -1 };
@@ -143,7 +154,8 @@ export class Ch6View extends FieldState<DropView, DuckView> {
   }
 
   wash(kind: number, id: number): void {
-    const pos = kind === 0 ? this.deps.fx.removePuddle(id) : this.deps.fx.removeFire(id);
+    const pos =
+      kind === 0 ? this.deps.fx.hazards.removePuddle(id) : this.deps.fx.hazards.removeFire(id);
     if (!pos) return;
     const p = { x: pos.x, y: pos.y + 0.2, z: pos.z };
     this.deps.fx.drench(p);

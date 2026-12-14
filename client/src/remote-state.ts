@@ -276,6 +276,87 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
   protected abstract equip(m: M, wi: number): void;
   protected abstract infected(type: number, id: number): T;
   protected abstract releaseChibi(c: T): void;
+  /** Move the interpolants themselves. Feeding old snapshots through
+   * applyMates/Players would change action timers, hit positions and audio.
+   * Explicit fields keep meshes, names, labels and effects out of the copy. */
+  capture() {
+    const peers = Array.from(
+      this.mates.values(),
+      (m) =>
+        ({
+          id: m.id,
+          received: m.received,
+          reviving: m.reviving,
+          gunW: m.gunW,
+          tilt: m.tilt,
+          x: m.x,
+          y: m.y,
+          z: m.z,
+          ry: m.ry,
+          tx: m.tx,
+          ty: m.ty,
+          tz: m.tz,
+          tr: m.tr,
+          hp: m.hp,
+          st: m.st,
+          respawn: m.respawn,
+          rev: m.rev,
+          speed: m.speed,
+          swing: m.swing,
+          swings: m.swings,
+          toss: m.toss,
+          shove: m.shove,
+          kick: m.kick,
+          gesture: m.gesture,
+          near: m.near,
+          mount: m.mount,
+          pitch: m.pitch,
+          aim: m.aim,
+          status: m.status,
+          anim: m.anim,
+          act: m.act,
+          actW: m.actW,
+          actT: m.actT,
+        }) satisfies Omit<Companion<Figure>, 'chibi'>,
+    );
+    return {
+      peers,
+      infected: Array.from(this.zeds.values(), ({ chibi, ...values }) => values),
+      holds: [...this.pinBy],
+      pinned: [...this.pinned],
+      types: [...this.seenTypes],
+      tipped: this.tinpotTipped,
+      frame: this.frame,
+      threat: this.threat,
+      groanT: this.groanT,
+      lastSwipe: this.lastSwipe,
+    };
+  }
+  restore(state: ReturnType<RemoteState<Figure, Companion<Figure>, Bindings>['capture']>) {
+    this.tinpotTipped = state.tipped;
+    this.frame = state.frame;
+    this.threat = state.threat;
+    this.groanT = state.groanT;
+    this.lastSwipe = state.lastSwipe;
+    for (const type of state.types) this.seenTypes.add(type);
+    for (const id of state.pinned) this.pinned.add(id);
+    for (const [zid, pid] of state.holds) this.pinBy.set(zid, pid);
+    for (const { gunW, ...values } of state.peers) {
+      const m = this.mates.get(values.id);
+      if (!m) throw Error('Missing survivor in presentation handoff');
+      Object.assign(m, values);
+      if (gunW >= 0) this.equip(m, gunW);
+      m.chibi.group.enabled = m.received && m.st !== PSTATE.DEAD;
+      m.chibi.group.setPosition(m.x, m.y, m.z);
+    }
+    for (const z of state.infected) {
+      const chibi = this.figureFor(z.type, z.id, z.x, z.y, z.z);
+      chibi.visible = z.shown;
+      // Force the first visible pose with the new skeleton.
+      this.zeds.set(z.id, { ...z, chibi, shown: false, seen: false });
+    }
+  }
+
   /** The room's roster changed: drop teammates who left, add those who joined (not `myId`). */
   sync(list: RosterEntry[], myId: number): void {
     const ids = new Set(list.map((r) => r.id));
@@ -405,6 +486,15 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
     return best;
   }
 
+  private figureFor(type: number, id: number, x: number, y: number, z: number) {
+    const chibi = this.infected(type, id);
+    chibi.group.name = `zed-${id}`;
+    const sc = ZTYPES[type].scale;
+    chibi.group.setLocalScale(sc, sc, sc);
+    chibi.group.setPosition(x, y, z);
+    return chibi;
+  }
+
   /** A zombie snapshot: add new ones, update targets, cue state changes, drop the ones gone. */
   applyZombies(list: ZombieSnap[], time: number): void {
     const { me, sfx, fx } = this.deps;
@@ -415,11 +505,7 @@ export abstract class RemoteState<T extends Figure, M extends Companion<T>, D ex
       seen.add(id);
       let zd = this.zeds.get(id);
       if (!zd) {
-        const chibi = this.infected(type, id);
-        chibi.group.name = `zed-${id}`;
-        const sc = ZTYPES[type].scale;
-        chibi.group.setLocalScale(sc, sc, sc);
-        chibi.group.setPosition(x, y, z);
+        const chibi = this.figureFor(type, id, x, y, z);
         zd = {
           id,
           type,

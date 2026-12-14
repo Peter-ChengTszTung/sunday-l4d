@@ -1,3 +1,4 @@
+import { panels as life } from '../../panel-life';
 // Project a type-sized label over the real head. Its lettering
 // needs to stay legible at any pixel ratio, including
 // when a teammate is behind cover. No per-player textures or materials.
@@ -48,13 +49,20 @@ export class Nameplate {
         }
       }
     };
-    this.resize = new ResizeObserver(measure);
-    for (const block of [...blocks, el('hud')]) this.resize.observe(block);
-    new MutationObserver(() => requestAnimationFrame(measure)).observe(intro, {
-      attributes: true,
-      attributeFilter: ['class', 'hidden'],
+    life.onClose(() => {
+      this.labels = this.resize = undefined;
+      this.placed.length = this.queue.length = this.obstacles.length = 0;
+      this.briefing = undefined;
     });
-    this.labels = new ResizeObserver((entries) => {
+    this.resize = life.resize(measure);
+    for (const block of [...blocks, el('hud')]) this.resize.observe(block);
+    life
+      .mutations(() => life.frame(measure))
+      .observe(intro, {
+        attributes: true,
+        attributeFilter: ['class', 'hidden'],
+      });
+    this.labels = life.resize((entries) => {
       for (const e of entries) {
         const p = this.byElement.get(e.target),
           s = e.borderBoxSize?.[0];
