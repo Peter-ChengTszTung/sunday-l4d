@@ -2,6 +2,7 @@
 // live sample. Hold only this browser's pose and camera, then alternate
 // variants in both directions. No changes to the game or room are saved.
 import assert from 'node:assert/strict';
+import { localFinishes } from './finish-probe';
 import type { Player } from './cooperative';
 
 type Block = { trial: string; ms: number; submit: number; count: number };
@@ -37,6 +38,7 @@ const install = `
  const clean=()=>{
     while(active.length)active.pop()();
  };
+ ${localFinishes}
  const atlas=d.scope.resolve('uHerbarium').getValue();
  const change=trial=>{
     clean();
@@ -233,6 +235,35 @@ const install = `
           active.push(()=>{m.shaderDesc=desc;m.update()});
           m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL:code};m.update();
         }
+      }else if(mode.startsWith('local')){
+        specialise(mode);
+      }else if(['noGrid','noTorch','noShadowReads','noHeat','noFog','noSun','noDirect','noCloud'].includes(mode)){
+        // Bound the marginal cost of a group of *fragment* operations. The
+        // light cameras, depth resolves, post and geometry are still live.
+        // These deliberately different frames are diagnostics only.
+        let changed=0;
+        for(const [m,{desc}] of surfaces){
+          const current=m.shaderDesc,src=current.fragmentGLSL;
+          const omit=(from,to,replacement='')=>{
+            const a=src.indexOf(from),b=src.indexOf(to,a);
+            if(a<0||b<=a)throw Error('Unknown surface shader for '+mode+' on '+desc.uniqueName);
+            return src.slice(0,a)+replacement+src.slice(b);
+          };
+          let code=src;
+          if(mode==='noGrid')code=omit('if(uLightCount>0){','if(worldLighting<.5)c+=albedo','c+=.117*glow*albedo*ao;');
+          if(mode==='noTorch')code=omit('vec3 torch=vec3(0.);','c+=torch*vec3(', 'vec3 torch=vec3(0.);');
+          if(mode==='noShadowReads')code=src.replace('vec4 ph=proj*vec4(p,1.);','return 1.; vec4 ph=proj*vec4(p,1.);');
+          if(mode==='noHeat')code=src.replace('uniform int uHeatCount;','const int uHeatCount=0;');
+          if(mode==='noCloud')code=src.replace('if(day>.5 && lm.r>.025){','if(false){');
+          if(mode==='noSun')code=omit('float keyVisible=1.;','vec2 offset=(fixtures.rg','vec3 c=albedo*ambient*ao;');
+          if(mode==='noFog')code=src.replace('fogged(c,vW)','c').replaceAll('1.-air(vW)','1.');
+          if(mode==='noDirect')code=src.replace('vec3 h=normalize(v+l);','return base*sat(dot(n,l));vec3 h=normalize(v+l);');
+          if(code===src)continue;
+          changed++;
+          active.push(()=>{m.shaderDesc=desc;m.update()});
+          m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL:code};m.update();
+        }
+        if(!changed)throw Error('Unmatched probe '+mode);
       }else if(mode==='general'){
         // Turn the inland specialisation back into the general path on
         // exactly those materials using it for this camera.
@@ -478,7 +509,7 @@ const install = `
  // is frozen. Hold the time of each active animation across the PNGs.
  const animations=document.getAnimations().filter(a=>a.playState==='running');
  for(const a of animations)a.pause();
- q.experiment={image,trial,dispose(){
+ q.experiment={image,trial,inventory,dispose(){
     clean();reference=null;
     for(const a of animations)if(a.playState==='paused')a.play();
     engine.autoRender=auto;q.frozen=frozen;
@@ -490,7 +521,9 @@ const install = `
  q.frozen=true;
  g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};
  if(gpu)gpu.enabled=false;
+ const value=name=>d.scope.resolve(name).getValue();
  return {lights:lightCameras.map(c=>c.entity.name),msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
+   lampGroups:{primary:value('uTorchOn'),partners:value('uMateCount'),bursts:value('uHeatCount'),grid:value('uLightCount'),day:value('uClimate')?.[0]},
    leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
    cameraConstant:[...surfaces.values()].some(s=>s.constant),
    wallShader:[...surfaces.keys()].some(m=>m.getDefine('ARCHITECTURE')),
@@ -509,6 +542,19 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'heldKey',
           'heldPool',
           'heldBeam',
+          'localPartner',
+          'localHand',
+          'localStock',
+          'localActor',
+          'localAll',
+          'noGrid',
+          'noTorch',
+          'noShadowReads',
+          'noHeat',
+          'noFog',
+          'noSun',
+          'noDirect',
+          'noCloud',
           'resolve',
           'world',
           'scenery',
@@ -551,7 +597,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
       );
   for (const id of choices)
     if (id.includes('held')) assert(!id.includes('+'), 'Measure one shadow cache bound at a time');
-  const setup = await p.call(install);
+  const setup = await p.call<Record<string, unknown>>(install);
   const blocks: Block[] = [];
   const images: Record<string, Image> = {};
   const trial = (id: string, n: number) =>
@@ -567,6 +613,8 @@ export async function comparePass(p: Player, scene: string, options: string) {
       images[id] = image;
       await p.shot(scene + '-' + id.replaceAll('+', '-'));
     }
+    if (choices.some((id) => id.includes('local')))
+      setup.surfaces = await p.call('return q.experiment.inventory()');
     assert.equal(images.control.pixels, 0, scene + ' control changed during comparison');
     for (let i = 0; i < 6; i++) {
       blocks.push(await trial('complete', 9));
