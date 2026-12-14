@@ -38,6 +38,15 @@ export const frameProbe = (costs: boolean) => `
  };
  if(detail){
    const open=d.startRenderPass, close=d.endRenderPass;
+   // Some passes resolve after the camera has finished. Count the
+   // actual WebGL blits and the pixels touched, including that tail.
+   const blit=gl.blitFramebuffer;
+   gl.blitFramebuffer=function(...a) {
+     const mask=a[8], label=(mask&gl.COLOR_BUFFER_BIT?'C':'')+(mask&gl.DEPTH_BUFFER_BIT?'D':'');
+     bump('resolve/'+label,1);
+     bump('resolvePixels/'+label,Math.abs((a[2]-a[0])*(a[3]-a[1])));
+     return blit.apply(this,a);
+   };
    d.startRenderPass=function(pass){
      const rt=pass.renderTarget;
      name=rt?.colorBuffer?.name||rt?.depthBuffer?.name||pass.name||'backbuffer';

@@ -48,6 +48,24 @@ export async function encounter(
     Object.assign(m,{yaw:0,pitch:-.12,torch:true});
     await stepBy(8);
  `);
+  if (which === 'formation') {
+    // Two deterministic, overlapping depth ranges in the open arena.
+    // These are repeatable inspection stills only. Score moving crowds
+    // with --bench and --soak against a running server instead.
+    await act(`
+      await t.spawn('walker','21,25',{count:48,frozen:true});
+      await t.spawn('walker','37,25',{count:48,frozen:true});
+      await stepBy(45);
+      if(g.zeds.size!==96 || g.horde.bodies<80)throw Error('Incomplete formation '+JSON.stringify(g.horde));`);
+    await mark('ranks');
+    await act(`await t.tp('21,34.6'); Object.assign(m,{yaw:0,pitch:-.08});`);
+    await mark('front', 33);
+    await act('m.yaw=-1.02;');
+    await mark('across', 27);
+    await act('m.yaw=-.36; m.torch=false;');
+    await mark('shade', 23);
+    return;
+  }
   if (which === 'focus') {
     // The same position and timing on both sides of the quality menu.
     await act(`await t.tp('251,74.4');g.give(0);m.primary=-1;await stepBy(56);`);
