@@ -451,6 +451,66 @@ for (const [dir, set] of [
     });
   }
 }
+if (!preview) {
+  // These are full display captures. The quality preset can change the
+  // backing canvas while the DOM labels remain at the display resolution.
+  for (const [dir, id, title] of [
+    ['quality-classic', 'menu-nova', 'Classic display settings'],
+    ['quality-classic', 'menu-filter-nova', 'Classic filtering and anti-aliasing'],
+    ['quality-realism', 'menu-nova', 'Realism display settings'],
+    ['quality-realism', 'menu-filter-nova', 'Realism filtering and anti-aliasing'],
+    ['quality-realism', 'menu-occlusion-nova', 'Shadows, occlusion and fog'],
+    ['rays', 'controls-dawn', 'Screen-Space Reflections (SSR)'],
+  ]) {
+    const en = shot(dir + '-en', id, 'English');
+    const zh = shot(dir + '-zh-hant', id, '繁體中文');
+    const test = dir === 'rays' ? 'reflections' : 'live-quality';
+    cards.push({
+      section: 'Interface',
+      group: 'Live settings',
+      key: dir + '-' + id,
+      title,
+      number: 'Pause menu',
+      note: 'Two connected sessions with the same controls. Each change was checked against the live renderer and the stored preference.',
+      caption: '1920 × 1080 display',
+      width: 1920,
+      height: 1080,
+      images: [en.source, zh.source],
+      evidence: [
+        ref('English checks', dir + '-en/' + test + '.json'),
+        ref('繁體中文', dir + '-zh-hant/' + test + '.json'),
+      ],
+    });
+  }
+  for (const [id, title] of [
+    ['low-0', 'Low'],
+    ['medium-0', 'Medium'],
+    ['high-0', 'High'],
+    ['ultra-0', 'Ultra'],
+    ['aa-off', 'Anti-aliasing off'],
+  ]) {
+    const a = shot('quality-classic-en', id + '-nova', 'Classic');
+    const b = shot('quality-realism-en', id + '-nova', 'Realism');
+    assert.deepEqual([a.width, a.height], [b.width, b.height]);
+    cards.push({
+      section: 'Interface',
+      group: 'Graphics presets',
+      key: 'quality-' + id,
+      title,
+      number: 'Live change',
+      note: 'Independent sessions at the same starting point. Compare the geometry, edge treatment and readable HUD. Animation and weather can differ.',
+      caption: `${a.width} × ${a.height} rendering · 1920 × 1080 display`,
+      width: 1920,
+      height: 1080,
+      sequence: true,
+      images: [a.source, b.source],
+      evidence: [
+        ref('Classic settings', 'quality-classic-en/live-quality.json'),
+        ref('Realism settings', 'quality-realism-en/live-quality.json'),
+      ],
+    });
+  }
+}
 const room = 'wet-interior';
 const lens = room + '/benchmark.json';
 if (!preview || existsSync(join(root, lens))) {

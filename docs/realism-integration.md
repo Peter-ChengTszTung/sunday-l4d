@@ -47,6 +47,23 @@ The settings panel and its Traditional Chinese translation expose Classic and Re
 
 High uses the original sampling sequence. Other nonzero settings adjust the step spacing to preserve reach. Off bypasses traversal and refinement and keeps environmental reflections, material highlights, water and the separate occlusion calculation. Optional adaptive resolution acts on the world image. The HUD, text and first-person composition stay at the selected display scale.
 
+In connected rooms, the [English](reviews/realism/rays-en/controls-dawn.png) and [Traditional Chinese](reviews/realism/rays-zh-hant/controls-dawn.png) controls each passed 14 SSR changes, including 4 and 32 marching steps and 1 and 8 refinements. The full settings tests exercised 24 Classic and 27 Realism configurations per language. The test injected a failed resize after the device policy started changing. It checked that the prior profile, framebuffer, local preference and gameplay session survived.
+
+### Visual and timing impact of SSR
+
+These are [matched production captures](reviews/realism/wet-interior/benchmark.json) of the same Chapter 4 cabin at 1920 × 1080. The frame column measures the whole render synchronously over six blocks of nine frames per preset. The last column uses three independent live trials per preset. The image differences count raw RGB pixels relative to High before encoding.
+
+| Frame                                                                    | March + refine | Frame ms | Changed pixels | Peak channel change | Live FPS |
+| ------------------------------------------------------------------------ | -------------: | -------: | -------------: | ------------------: | -------: |
+| [Off](reviews/realism/wet-interior/indoor-ssrOff-rain.png)               |          0 + 0 |   26.983 |        539,378 |                  25 |    38.65 |
+| [Low](reviews/realism/wet-interior/indoor-ssrLow-rain.png)               |          8 + 2 |   27.344 |        359,984 |                  21 |    38.20 |
+| [Medium](reviews/realism/wet-interior/indoor-ssrMedium-rain.png)         |         16 + 3 |   27.228 |        200,123 |                  13 |    38.10 |
+| [High](reviews/realism/wet-interior/indoor-ssrHigh-rain.png)             |         23 + 5 |   27.239 |              0 |                   0 |    38.05 |
+| [Ultra](reviews/realism/wet-interior/indoor-ssrUltra-rain.png)           |         32 + 8 |   27.244 |         92,519 |                   8 |    38.06 |
+| [Custom example](reviews/realism/wet-interior/indoor-ssrCustom-rain.png) |         12 + 4 |   27.256 |        173,287 |                  12 |    38.16 |
+
+High matched the [original 23 + 5 shader](reviews/realism/wet-interior/indoor-ssrOriginal-rain.png) exactly. At full size the principal difference with Off was in the reflected shading on the floor near the shutter. The light on the shutter, wall texture, contact shading, first-person detail and objective stayed readable. Off reduced the median by 0.256 ms compared with High. Among enabled presets the measured times did not increase consistently with the step count. This scene alone gives no reliable speed ranking among enabled choices.
+
 ## Verification of the integrated build
 
 The [check logs](reviews/realism/runs/check/) contain 66 successful commands in one run, including typechecking, the smoke and boss contracts, **153 gameplay scenarios**, both sight checks, map and content validation, draw order, localisation and formatting. The production build passed. The compiled entry page has SHA-256 `248fcc27e65bf7b77386396ff0823a7087c5451a8e374da3c291b659ec9678ce`. The bundle check found 421.3 KiB of common compressed JavaScript, 872.4 KiB for the Classic path and 1,511.0 KiB for the Realism path. These are module sizes, separate from runtime graphics allocations.
@@ -104,6 +121,22 @@ The final production client completed six round trips per room at 1280 × 720, p
 | ---------------------------------------------------------------- | ---------: | ---------: | -------------------------: | -------------------------: | ---------------------: |
 | [Classic, YVNG](reviews/realism/roundtrip-classic/switches.json) |     1.37 s |     1.96 s |                   935 / 31 |                 1,068 / 50 |          54.1–58.8 MiB |
 | [Realism, D359](reviews/realism/roundtrip-realism/switches.json) |     1.05 s |     1.78 s |                   778 / 53 |                 1,004 / 72 |          48.8–56.2 MiB |
+
+### Final four-player handoff checks
+
+All seven rooms entered with Classic, Realism, Classic and Realism in seat order. Across **72 changes** each player retained a single identity. The tests checked 17 groups of values at the instant of replacement, including local position and health, inventory, both camera transforms, teammates, enemies, hazards, quests, traps, input, sound and HUD state. The server could continue to change the game before and after that instant. Each room ended with all four original IDs and all four original selections. Every client reported a running audio context and zero safety trips.
+
+| Room                                                                                            | Changes | Median handoff | Longest | Minimum snapshots per client over the session |
+| ----------------------------------------------------------------------------------------------- | ------: | -------------: | ------: | --------------------------------------------: |
+| [ZYRU · combat, recovery, split boss and 96 infected](reviews/realism/switch-battle/party.json) |      24 |         2.11 s |  4.30 s |                                         1,041 |
+| [FWVW · hazards](reviews/realism/switch-hazards/party.json)                                     |       8 |         2.21 s |  3.21 s |                                           613 |
+| [5HHB · wipe and checkpoint restart](reviews/realism/switch-checkpoint/party.json)              |       8 |         4.69 s |  7.68 s |                                           870 |
+| [F2AQ · chapter transition](reviews/realism/switch-chapter/party.json)                          |       8 |         4.16 s |  5.81 s |                                           635 |
+| [SL39 · spectator and rescue](reviews/realism/switch-rescue/party.json)                         |       8 |         2.94 s |  3.83 s |                                         1,025 |
+| [TKWZ · freight](reviews/realism/switch-freight/party.json)                                     |       8 |         4.04 s |  5.46 s |                                         1,656 |
+| [E8C2 · moving convoy](reviews/realism/switch-convoy/party.json)                                |       8 |         3.35 s |  4.59 s |                                         2,841 |
+
+The measured interval runs from initiating a change to the end of scene replacement. The longest delay, 7.68 s during simultaneous checkpoint changes on one machine, is a reason to switch in cover when possible. The game continues during the loading overlay.
 
 ## M1 performance investigation
 
