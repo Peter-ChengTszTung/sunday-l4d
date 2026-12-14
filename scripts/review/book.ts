@@ -1,4 +1,4 @@
-import { checkpoint } from '../checkpoint';
+import { checkpoint, civicControl, surfaceControl } from '../checkpoint';
 // Build an offline evidence viewer. Only files identified by the current
 // manifests can enter the portable archive. Scratch experiments stay local.
 import { execFileSync } from 'node:child_process';
@@ -16,7 +16,15 @@ import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel, chapterNo } from '../../shared/chapters';
 import { SURVIVORS } from '../../shared/constants';
 import { buildShots } from '../../client/tools/level-shots';
-import { takes, spreads, subjects, descriptions, panels, interfaceShots } from './catalogue';
+import {
+  takes,
+  spreads,
+  subjects,
+  descriptions,
+  panels,
+  interfaceShots,
+  cityViews,
+} from './catalogue';
 import { root, asset, ref, files, raw, shot, verifyFile, type Shot, type Recording } from './files';
 import { listeningRoom } from './listen';
 import { report } from './report';
@@ -125,6 +133,77 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
   }
 }
 assert.equal(cards.length, 206);
+const nativeReport = 'native-classic/comparison.json';
+if (!preview || existsSync(join(root, nativeReport))) {
+  const diff = raw<{ before: string; current: string; after: string; rows: Match[] }>(nativeReport);
+  assert.deepEqual(
+    [diff.before, diff.current, diff.after],
+    ['native-reference', 'native-final', 'native-classic'],
+  );
+  const rows = new Map(diff.rows.map((r) => [r.frame, r]));
+  assert.equal(rows.size, cards.length);
+  type Frame = Shot & {
+    archive?: string;
+    approach: number[];
+    info: { target: number[]; rays: number[] };
+  };
+  const frameIndex = (dir: string) => raw<Record<string, Frame>>(dir + '/shots.json');
+  const a = frameIndex(diff.before),
+    b = frameIndex(diff.current),
+    c = frameIndex(diff.after);
+  for (const original of cards.slice()) {
+    const id = original.key;
+    const r = rows.get(id);
+    assert(r, id);
+    assert.equal(a[id].archive, surfaceControl);
+    assert(!b[id].archive && !c[id].archive);
+    for (const current of [a[id], b[id]]) {
+      assert.deepEqual(current.info.target, [1920, 1080, 4]);
+      assert.deepEqual(current.info.rays, [0, 0, 0, 0]);
+    }
+    for (const current of [b[id], c[id]]) {
+      assert.deepEqual(current.approach, a[id].approach);
+      assert.deepEqual(current.pose, a[id].pose);
+    }
+    const frames = [
+      shot(diff.before, id, 'Earlier Realism', true),
+      shot(diff.after, id, 'Classic', true),
+      shot(diff.current, id, 'Realism', true),
+    ];
+    const key = 'native-' + id;
+    original.evidence.push({ label: '1080p comparison', path: '#' + key });
+    const result = r.exact
+      ? 'Identical Realism PNGs.'
+      : r.different.toLocaleString('en-US') +
+        ' changed pixels. Largest channel change ' +
+        r.peak +
+        ' / 255. RMS ' +
+        r.rms.toFixed(4) +
+        ' / 255.';
+    cards.push({
+      key,
+      section: 'Native 1080p',
+      group: original.group,
+      title: original.title,
+      number: original.number,
+      caption: '1920 × 1080 · 4× MSAA · Realism SSR off',
+      note:
+        'The left frame starts at ' +
+        surfaceControl.slice(0, 7) +
+        ', after the asset migration. Both use the same camera approach, quest step and live visibility. ' +
+        result,
+      images: frames.map((t) => t.source),
+      width: 1920,
+      height: 1080,
+      evidence: [
+        ref('Differences', nativeReport),
+        { label: 'Classic control', path: '#' + id },
+        ref('Previous cameras', diff.before + '/shots.json'),
+        ref('Current cameras', diff.current + '/shots.json'),
+      ],
+    });
+  }
+}
 function still(
   section: string,
   group: string,
@@ -277,6 +356,53 @@ for (const { key, label } of g.entries.filter((e) => e.key.startsWith('w-'))) {
       { label: 'Studio', path: '#kit-' + key.slice(2) },
       { label: 'Comparison', path: '#' + key },
     );
+}
+const retainedCity = 'city-classic/same-mode.json';
+if (!preview || existsSync(join(root, retainedCity))) {
+  const matches = raw<{ rows: Match[] }>(retainedCity).rows;
+  assert.equal(matches.length, cityViews.length);
+  const previous = raw<Record<string, Shot & { archive?: string }>>('city-old-realism/shots.json');
+  const classic = raw<Record<string, Shot & { archive?: string }>>('city-old-classic/shots.json');
+  for (const [id, title, chapter] of cityViews) {
+    assert.equal(previous[id].archive, civicControl);
+    assert.equal(classic[id].archive, civicControl);
+    const a = shot('city-old-realism', id, 'Earlier Realism', true);
+    const b = shot('city-realism', id, 'Realism', true);
+    const c = shot('city-classic', id, 'Classic', true);
+    const old = shot('city-old-classic', id, 'Earlier Classic', true);
+    for (const s of [b, c, old]) assert.deepEqual(s.pose, a.pose, 'Different camera at ' + id);
+    const match = matches.find((r) => r.frame === id);
+    assert(match && match.peak <= 2 && match.rms <= 0.05, 'Check Classic at ' + id);
+    const cabinet = id.startsWith('vendor');
+    const note = cabinet
+      ? 'Realism uses the stocked cabinet, scaled to the existing decorative placement. It stays outside the collision and pickup systems.'
+      : id === 'marble' || id === 'pier'
+        ? 'This basin stays dry. The stone slopes down from the rim and exposes the floor of the basin.'
+        : 'The stone rim surrounds a recessed pool. Inspect the highlights on the exposed water and the two tiers of falling streams.';
+    cards.push({
+      section: 'Objects',
+      group: cabinet ? 'Vending machines' : 'Fountains',
+      key: 'city-' + id,
+      title,
+      number: chapterNo(chapter) + ' · ' + CHAPTERS[chapter].title,
+      caption:
+        a.width +
+        ' × ' +
+        a.height +
+        ' · ' +
+        (match.exact ? 'Classic unchanged' : 'Classic peak difference ' + match.peak + ' / 255'),
+      note,
+      width: a.width,
+      height: a.height,
+      images: [a.source, c.source, b.source],
+      evidence: [
+        old.source,
+        ref('Classic pixel check', retainedCity),
+        ref('Previous cameras', 'city-old-realism/shots.json'),
+        ref('Current cameras', 'city-realism/shots.json'),
+      ],
+    });
+  }
 }
 for (const [group, items] of Object.entries(subjects)) {
   for (const [i, id] of items.entries()) {

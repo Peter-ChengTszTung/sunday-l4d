@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { root } from './files';
 import { SURVIVORS, WEAPONS, ZTYPES } from '../../shared/constants';
-import { subjects, takes, races } from './catalogue';
+import { subjects, takes, races, cityViews } from './catalogue';
 
 export const modes = [
   'check',
@@ -49,7 +49,7 @@ export function commands(task: string, only: string[] = []) {
       add('classic', 'check:cull', '--classic');
       add('realistic', 'check:cull');
       break;
-    case 'maps':
+    case 'maps': {
       add('levels', 'review:levels');
       if (only.includes('before') || !existsSync(join(root, 'before/shots.json')))
         page('before', '--reference', '--geometry-control', '--repeat');
@@ -76,7 +76,40 @@ export function commands(task: string, only: string[] = []) {
         'realistic-final',
         '--paint-clock',
       );
+      const city = [
+        '--views=' + cityViews.map(([key, , ...pose]) => [key, ...pose].join(',')).join('+'),
+        '--width=1920',
+        '--dpr=1',
+        '--repeat',
+        '--query=cull=live',
+      ];
+      for (const kind of ['classic', 'realism']) {
+        const flags = kind === 'classic' ? ['--classic'] : [];
+        page('city-old-' + kind, ...city, ...flags, '--civic-control');
+        page('city-' + kind, ...city, ...flags);
+      }
+      add('city-compare', 'review:compare', 'city-old-classic', 'city-classic', '--same');
+      const native = [
+        '--native-campaign',
+        '--width=1920',
+        '--dpr=1',
+        '--repeat',
+        '--query=cull=live&ssr=off',
+      ];
+      page('native-reference', ...native, '--surface-control');
+      page('native-final', ...native, '--compare=native-reference');
+      page(
+        'native-classic',
+        '--classic',
+        '--width=1920',
+        '--dpr=1',
+        '--repeat',
+        '--query=cull=live',
+        '--compare=native-reference',
+      );
+      add('native-compare', 'review:compare', 'native-reference', 'native-final', 'native-classic');
       break;
+    }
     case 'cast': {
       add('gallery', 'check:gallery', 'gallery-final');
       const party = '--studio=' + SURVIVORS.map((_, i) => 'squad-' + i).join(',');

@@ -9,10 +9,17 @@ import { join, resolve } from 'node:path';
 // A different archived control can be selected for historical comparisons.
 const unsplit = 'b52725f5ded8deb1d32f0562652fd79002ed30fc';
 export const checkpoint = process.env.REALISM_CHECKPOINT ?? unsplit;
+// Last parent of the restored basins and beverage cabinets. Capture both
+// original presentations from its own working copy, including map dressing.
+export const civicControl = '695d8dc840ada6839dda220078359b6d81098e9c';
+// After the campaign and art migration, before changes to distant ground
+// and the late native-resolution shading trials.
+export const surfaceControl = '3219f0f80351d641f239035cb9ddfa84d3c97d00';
 if (!/^[0-9a-f]{7,40}$/.test(checkpoint))
   throw Error('REALISM_CHECKPOINT must be a Git revision hash');
 
-export function originalClient() {
+export function originalClient(revision = checkpoint) {
+  if (!/^[0-9a-f]{7,40}$/.test(revision)) throw Error('Expected a Git revision hash');
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'sunday-client-'));
   const current = resolve('node_modules');
   const dispose = () => rmSync(scratch, { recursive: true, force: true });
@@ -22,7 +29,7 @@ export function originalClient() {
       [
         'archive',
         '--format=tar',
-        checkpoint,
+        revision,
         'client',
         'shared',
         'tsconfig.json',
@@ -42,8 +49,12 @@ export function originalClient() {
 
 // The original development viewers are absent from a release build.
 // Isolate their dependency cache and disable watching the live project.
-export async function originalTools(geometryControl = false, suppliesControl = false) {
-  const { scratch, current, dispose } = originalClient();
+export async function originalTools(
+  geometryControl = false,
+  suppliesControl = false,
+  revision = checkpoint,
+) {
+  const { scratch, current, dispose } = originalClient(revision);
   try {
     // An independent backport onto the original, unsplit renderer. Only
     // the coach jambs, truss supports, lantern anchors and bevel mask
@@ -51,7 +62,7 @@ export async function originalTools(geometryControl = false, suppliesControl = f
     if (suppliesControl && !geometryControl)
       throw Error('Supply control requires geometry control');
     if (geometryControl) {
-      if (checkpoint !== unsplit) throw Error('Wrong checkpoint for the Classic geometry control');
+      if (revision !== unsplit) throw Error('Wrong checkpoint for the Classic geometry control');
       execFileSync('git', ['apply', resolve('scripts/review/classic-geometry.patch')], {
         cwd: scratch,
       });

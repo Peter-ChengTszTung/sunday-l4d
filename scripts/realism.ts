@@ -61,6 +61,18 @@ mkdirSync(dir, { recursive: true });
 const local = 'http://127.0.0.1:' + (process.env.PORT || 3000);
 const original = args.includes('--checkpoint');
 const reference = args.includes('--reference');
+const surfaceControl = args.includes('--surface-control');
+if (surfaceControl) assert(!args.includes('--civic-control') && !args.includes('--classic'));
+const archive = args.includes('--civic-control')
+  ? (await import('./checkpoint')).civicControl
+  : surfaceControl
+    ? (await import('./checkpoint')).surfaceControl
+    : undefined;
+if (archive)
+  assert(
+    !original && !reference && !args.includes('--release') && (surfaceControl || !!opt('views')),
+    'Use the archived control with the level viewer',
+  );
 const geometryControl = args.includes('--geometry-control');
 const suppliesControl = args.includes('--supplies-control');
 if (suppliesControl)
@@ -106,9 +118,10 @@ const current = previous ? await serve() : undefined;
 const endpoint = current?.httpServer.address();
 if (previous) assert(endpoint && typeof endpoint !== 'string');
 const address = bundled?.httpServer.address();
-const viewer = reference
-  ? await (await import('./checkpoint')).originalTools(geometryControl, suppliesControl)
-  : null;
+const viewer =
+  reference || archive
+    ? await (await import('./checkpoint')).originalTools(geometryControl, suppliesControl, archive)
+    : null;
 const url =
   viewer?.url ??
   (address && typeof address !== 'string' ? 'http://127.0.0.1:' + address.port : local);
@@ -174,7 +187,12 @@ async function capture(id: string, pose: unknown, page = host, approach?: number
  if(error!==gl.NO_ERROR)throw Error('WebGL error '+error+' before capture');
  const failed=programs.filter(p=>gl.isProgram(p)&&!gl.getProgramParameter(p,gl.LINK_STATUS));
  if(gl.isContextLost()||failed.length||errors.length)throw Error([...errors,...failed.map(p=>gl.getProgramInfoLog(p))].join(' ').slice(0,12000));
- return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),browser:navigator.userAgent,version:engineInfo.version,width:d.width,height:d.height,draws:engine.stats.drawCalls.total,vram:d._vram, stock:globalThis.__level?.stats().stock,cull:globalThis.__level?.stats().cull?.mode};
+ const rt=globalThis.__level?.camera?.camera?.renderTarget;
+ const target=rt?[rt.width,rt.height,rt.samples]:undefined;
+ const rays=rt?Array.from(d.scope.resolve('uRayPlan').getValue()??[]):undefined;
+ if(${args.includes('--native-campaign')}&&(!target||target[0]!==1920||target[1]!==1080||target[2]!==4||rays?.[0]!==0))
+    throw Error('Native campaign requires 1920 × 1080, 4x MSAA and SSR off '+JSON.stringify({target,rays}));
+ return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),browser:navigator.userAgent,version:engineInfo.version,width:d.width,height:d.height,draws:engine.stats.drawCalls.total,vram:d._vram, stock:globalThis.__level?.stats().stock,cull:globalThis.__level?.stats().cull?.mode,target,rays};
  })()`);
   const png = await page.screenshot();
   writeFileSync(join(dir, id + '.png'), png);
@@ -202,6 +220,7 @@ async function capture(id: string, pose: unknown, page = host, approach?: number
     info,
     sha,
     identical,
+    archive,
     paintClock: paintClock || undefined,
     geometryControl: geometryControl || undefined,
     suppliesControl: suppliesControl || undefined,

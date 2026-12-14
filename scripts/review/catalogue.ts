@@ -1,3 +1,21 @@
+// Frozen level-viewer poses. At least one example of the decorative
+// cabinet on each map that uses one, plus every campaign fountain.
+export const cityViews = [
+  ['fest', 'Festival plaza', 0, 231, 3.1, 288, 0, -18],
+  ['street', 'Across the apron', 0, 235, 1.6, 285, 63, -5],
+  ['spill', 'Upper and lower spills', 0, 231.44, 2.06, 285.76, 7, -14],
+  ['circle', 'Marshmallow Circle', 0, 54, 3.2, 137, 0, -19],
+  ['marble', 'Dry mall fountain', 1, 292, 3.11, 120, 63.44, -21],
+  ['hall', 'Hollow Green', 3, 78, 2.85, 51, 0, -18],
+  ['pier', 'Pier Square', 6, 294, 2.85, 51, 0, -18],
+  ['vendor1', 'Mall', 1, 308.518, 1.353, 146.726, 100.084, -9],
+  ['vendor2', 'Factory', 2, 339.368, 5.553, 152.518, 10.084, -9],
+  ['vendor4', 'Morning shift', 4, 501.512, 5.553, 111.337, -79.916, -9],
+  ['vendor5', 'Freight line', 5, 435.45, 1.353, 26.488, 10.084, -9],
+  ['vendor6', 'Seafront', 6, 662.518, 5.553, 20.592, 100.084, -9],
+  ['vendor7', 'Midway', 7, 431.464, 5.553, 110.488, 10.084, -9],
+] as const;
+
 // One native-resolution before-and-after still per map, in registry order.
 export const spreads = [
   'ch1-0',

@@ -131,6 +131,19 @@ npm run review:realism -- alarms-classic --classic --views=front,0,64.8,1.48,44.
 
 `--reference` extracts the pinned, unsplit Classic source from Git into temporary storage. `--checkpoint` builds that unmodified production client. `--geometry-control` on the reference viewer independently applies the four explicit corrections in [the fixture](../scripts/review/classic-geometry.patch). This keeps the historic renderer isolated from current imports. The `before` sweep retains those original pickup models and the comparison under `realistic-final` records every difference. A second natural sweep, `supplies-reference`, adds `--supplies-control` to backport the [reviewed item art](../scripts/review/classic-supplies.patch) with an independent group lookup. Compare it to the exact same Classic and Realism PNGs with `review:compare supplies-reference classic-final realistic-final --supplies-control`. Its results stay in `supplies-reference/comparison.json`. Preserve both comparisons when art changes. The `--paint-clock` pair with the reviewed art holds the canvas paint clock constant inside each frame and uses live visibility on both sides. This isolates which paint or batch boundary produced a difference. Keep the raw evidence, repeat digests and strict pixel thresholds. Do not use a corrected viewer or a paint clock for performance.
 
+### Native campaign and prop review
+
+Use the development server with the programmable viewers. Both series use live visibility so that the comparison can run while a saved PVS awaits replacement. Check the baked tables separately. Use a full local Git history for these controls.
+
+```sh
+npm run review:collect -- maps city-old-classic city-old-realism city-classic city-realism city-compare
+npm run review:collect -- maps native-reference native-final native-classic native-compare
+```
+
+The 13 named cameras in `scripts/review/catalogue.ts` cover all five fountains and examples of the decorative drink cabinets. Both old views come from the parent of the art repair. The Classic check reads both images twice, verifies camera metadata and rejects a material change. Look at the top of the dry basins and the exposed water, falling streams and ripple rings of the active ones. Shop cabinets must keep their original placement and stay decorative.
+
+The second group starts from the integrated client after the art changes. Each 1080p Realism image checks the actual scene target, four samples and a disabled SSR ray plan. Both presentations visit the preceding cameras in the same order to hold LOD hysteresis constant. The report retains the two Realism PNGs, the Classic view and raw per-channel differences. Inspect changes before accepting an optimisation. The separate production trials use real rooms and baked visibility.
+
 ### Resolution and performance
 
 Both modes call `fitWindow` in `viewport.ts`. PlayCanvas measures the CSS rectangle before the client updates. Reuse that rectangle for waypoint projection and resizing, especially after writing the HUD. A synchronous read of the canvas size during render can force layout once per frame. The device applies the chosen cap and device pixel ratio. The settings group exercises a DPI change at constant window size, a portrait monitor and a return to the original display without reconnecting.
