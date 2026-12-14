@@ -14,7 +14,7 @@ A room receives the same join, movement, action and snapshot messages from every
 | Classic meshes, materials, ink, first person and remote rigs        | `classic/entry.ts` and sibling modules                                                                                                    | Classic guide, level viewer and production client                       |
 | Realism geometry, materials, lighting, first person and remote rigs | `realism/entry.ts`, `realism/`, `world.ts`, `gfx.ts`, `viewmodel.ts`, `chibi.ts`, `remotes.ts`                                            | Realism guide, level viewer and production client                       |
 
-`presentation.ts` evaluates one graph per WebGL context. A value import from an unselected renderer can start another app, allocate textures or compile shaders. Use type imports at shared boundaries. The dev viewers select their own renderer explicitly. New screen effects, quality options and preparation workers belong on the selected side of that boundary. The DOM HUD and lobby share semantics and English keys. Include exact Traditional Chinese translations.
+`presentation.ts` activates one view at a time on the shared device. An eager value import can pull in the unselected bundle, allocate textures or compile shaders. Use type imports at shared boundaries. The dev viewers select their own renderer explicitly. New screen effects, quality options and preparation workers belong on the selected side of that boundary. The DOM HUD and lobby share semantics and English keys. Include exact Traditional Chinese translations.
 
 Each renderer maps the same world coordinates, held item, state transitions and events onto its own rig. Math used for input, collision, hits, revive range, action eligibility, objective locations and traversal belongs upstream of the view. Never derive a gameplay decision from a rendered mesh, its bounds, current LOD or an animation frame. In particular, actor occlusion (`sight.ts`) and scenery occlusion (`cull.ts`) are rendering optimisations. A cut corner or an open door can reveal a target. Use conservative occluders and prove visibility against both sets of triangles.
 
@@ -35,6 +35,27 @@ For a new boss signal, extend the exhaustive dispatch in `boss-cues.ts`. Pass th
 For a new timed step, use the objective's pickup or position to resolve its host in `cue-anchor.ts`. Match the physical role, floor and door ID where available. For example, a float follows the door the step opens. The closest bus can be a wreck. A ride can come directly from a step in the Testing Room.
 
 `step-cues.ts` owns activation, clocks, resynchronisation and sound triggers. Bind each art style in its own `setpieces.ts`. Mount a moving light under the corresponding piece so that it follows position, rotation and visibility. Use the same seat transform from `wheel-clock.ts` for the player and the window. The Testing Room support in `wheel-stand.ts` leaves the open floor clear. Run `npm run check:wheel` after changing seat spacing or track timing.
+
+## Live presentation changes
+
+The same session owns the PlayCanvas app, WebGL2 device, connection, audio context, input handlers, local player and frame loop. Only the selected presentation loads initially. Changing modes can leave previously imported JavaScript modules and linked shader programs in the browser cache. Textures, meshes, layer instances, audio voices, DOM handlers, workers and render targets must have explicit lifetimes. A cached module must support more than one activation.
+
+1. Load the requested entry with `prepareView`. Keep the current view running while the import or worker starts. Initialise shared uniforms in activation callbacks so loading a module cannot change the active camera.
+2. Capture state once the transition has painted. Use `main.ts` for application bindings. Transfer numeric clocks, IDs and semantic data. The handoff includes peer interpolation, camera, active controls, door state, hazards, alarms, objectives, moving cars, pickups, projectiles, notes, the scoreboard, subtitles and selected audio settings. Preserve the distinction between the target and interpolated position of a convoy because player collision uses the latter.
+3. Retire the scene between update ticks. Stop workers, effects and callbacks, destroy graph nodes, then release renderer resources. Unregister device listeners and detach borrowed mesh buffers before destroying a view. A shared shader or mesh must have one owner. Close `panel-life.ts` subscriptions and observers. Keep one guarded Web Audio output through the handoff.
+4. Activate the candidate, rebuild from the same level and restore state. Mount the current objective's visuals once. Suppress one-shot sounds, injury bursts and pickup effects for events already seen. Incoming socket messages resume in order when JavaScript returns to the event loop. Time and threats in the room continue while the local loading panel is up.
+5. Persist the mode only after successful installation. If preparation fails, retain the old presentation. If construction fails, dispose candidate resources and rebuild the previous presentation from the captured state. The review driver exercises this after the candidate has taken over the audio and cameras.
+
+Extend `scripts/handoff-contract.ts` and `scripts/live-switch.ts` whenever a new event has a lifetime beyond its receipt. Shared first-person state belongs in `hand-motion.ts`. Fire, puddles, globs and lure clocks belong in `hazards.ts`. Their mesh handles and effects belong in the presentation. Keep event decisions, hit volumes and any callback with gameplay consequences independent of rendered animation.
+
+After building the production client, run these from another terminal with a local server allowing debug and Testing Room access.
+
+```sh
+npm run review:collect -- settings roundtrip-classic roundtrip-realism switch-battle switch-hazards
+npm run review:collect -- settings switch-rescue switch-freight switch-convoy switch-checkpoint switch-chapter
+```
+
+The two round-trip cases compare the same warmed camera after idle preparation, force collection outside timing samples and count both device objects and actual WebGL creates less deletes. Attach `--retained` to the individual `review:realism` command with `--switches=6` to collect optional local V8 profiles in `docs/reviews/sync/memory/`. The four-client cases check the state at both sides of the synchronous change, then require more snapshots on the same sockets. Retest the underlying multiplayer cases without switching as well.
 
 ## Adding content
 

@@ -30,6 +30,12 @@ where to start: the chapter start or any of its checkpoint safe rooms. Tick _Pri
 the room off the list. In game, the top-right button copies an invite link (the room code is
 the URL hash), and opening it shows a one-click join.
 
+Open **Graphics** in the lobby or pause menu to choose **Classic** or **Realism**.
+Each player can change modes and quality in the same room. A brief loading panel
+covers a mode change. The room keeps running, so choose a quiet moment to switch.
+Use **Advanced graphics** to adjust filtering, anti-aliasing and individual effects.
+The live readout shows the world and display resolutions and the frame rate.
+
 | Key                 | Action                                                             |
 | ------------------- | ------------------------------------------------------------------ |
 | `WASD` / mouse      | move / aim                                                         |
@@ -128,9 +134,9 @@ docs/     campaign.md — story bible and per-chapter quest briefs
   (`shared/regions.ts`; `b.density(...)` in a chapter scales or zeroes an area), so a cleared
   street stays cleared. Run the server with `DIRECTOR_DEBUG=1` to log phase changes, ambush
   releases, lone-wolf picks, the rolled Brute point and wanderer placement.
-- **Presentation** uses the graphics quality preference on each browser. The first four
-  settings use the original toon renderer and resolution caps. Sharp is the default.
-  Realistic loads its own renderer, procedural assets, interface and Web Audio mix.
+- **Presentation** starts in Classic at Sharp on a new profile. Realism loads its
+  procedural assets, interface and Web Audio mix on demand. The session owns one
+  PlayCanvas application, connection, input loop and audio context.
   Everyone shares the same simulation, level, objectives, collision and rooms.
   See the [developer review and reproduction guide](docs/realism.md) for the layer
   boundaries, local benchmarks and evidence viewer.
