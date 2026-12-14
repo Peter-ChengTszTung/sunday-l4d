@@ -353,6 +353,10 @@ export async function launchChromium(
         const final = await read();
         await send('Performance.disable');
         const delta: Record<string, number> = {};
+        // Align performance.now() from the page with the CDP profile's
+        // monotonic clock to inspect individual combat and upload stalls.
+        if (initial.has('NavigationStart'))
+          delta.navigationStartUs = initial.get('NavigationStart')! * 1e6;
         for (const [key, value] of final) {
           if (
             !initial.has(key) ||

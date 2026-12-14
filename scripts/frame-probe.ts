@@ -59,13 +59,14 @@ export const frameProbe = (costs: boolean) => `
    }
    return ret;
  };
- const created=[],finalized=[],arrivals=[];
+ const created=[],finalized=[],arrivals=[],cues=[];
  if(detail){
    // Snapshots are processed between PlayCanvas updates. Include the
    // first construction of each actor and gear swap in spike attribution.
    const receive=g.net.onMessage;
    g.net.onMessage=function(msg){
      if(msg.t!=='s')return receive.call(this,msg);
+    for(const e of msg.ev)if(['bfx','kd','kb','boss','pin','unpin'].includes(e[0]))cues.push(e);
      const first=arrivals.length;
      for(const row of msg.z)if(row.length>1&&!g.zeds.has(row[0]))arrivals.push([row[0],row[1]]);
      const input=performance.now();
@@ -146,7 +147,7 @@ export const frameProbe = (costs: boolean) => `
      const fn=obj[key];
      obj[key]=function(...a){const before=performance.now();const v=fn.apply(this,a);bump(label,performance.now()-before);return v};
    };
-   for(const [system,obj] of [['world',g.world],['effects',g.fx],['hud',g.hud],['sound',g.sound]])wrap(obj,'update','system/'+system);
+   for(const [system,obj] of [['world',g.world],['effects',g.fx],['boss',g.bossView],['hud',g.hud],['sound',g.sound]])wrap(obj,'update','system/'+system);
    // Browser-only CPU diagnostics. Reading bounds between HUD writes may
    // cause a layout flush. Count the actual canvas reads and time separate
    // call sites. Nested costs overlap and must not be added together.
@@ -227,17 +228,19 @@ export const frameProbe = (costs: boolean) => `
      }
      totals.newModels=meshes-lastMeshes;
      totals.newPrograms=programs.length-lastPrograms;
-     if(lastEnd&&(timer.follow||delta>50||arrivals.length||totals['system/snapshot']>4||totals.meshIdle>0||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
+     if(lastEnd&&(timer.follow||delta>36||cues.length||arrivals.length||totals['system/snapshot']>4||totals.meshIdle>0||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
        const f=engine.stats.frame;
        timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
          x:m.x,z:m.z,yaw:m.yaw,slowCalls:slowCalls.slice(),
          passes:Object.fromEntries(Object.entries(totals).filter(([k,v])=>k.startsWith('passCPU/')&&v>0)),
          mirrors:g.world.reflectionLayer,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
-         received:totals['system/snapshot'],arrivals:arrivals.slice(),
+         received:totals['system/snapshot'],arrivals:arrivals.slice(),cues:cues.slice(),
+         boss:totals['system/boss'],audio:totals['system/sound'],hud:totals['system/hud'],effects:totals['system/effects'],
+         origin:performance.timeOrigin,
          canvas:totals['layout/canvas'],auto:totals['layout/auto'],rect:totals['layout/rect'],hit:totals['layout/hit'],
          models:totals.newModels,busy:totals.meshBusy,idle:totals.meshIdle,shaders:totals.newPrograms,created:created.slice(),finalized:finalized.slice(),bytes:totals.bufferBytes,upload:totals.bufferTime});
      }
-     slowCalls.length=0;created.length=0;finalized.length=0;arrivals.length=0;
+     cues.length=0;slowCalls.length=0;created.length=0;finalized.length=0;arrivals.length=0;
      lastEnd=now;lastMeshes=meshes;lastPrograms=programs.length;
    }
    for(const k of Object.keys(totals)){
