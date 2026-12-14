@@ -29,7 +29,8 @@ interface AllocationSite {
   children: AllocationSite[];
 }
 export interface CdpPage {
-  heap(): Promise<HeapUsage>;
+  /** Force collection only between resource checks, never during a timed trial. */
+  heap(collect?: boolean): Promise<HeapUsage>;
   allocations(): Promise<() => Promise<{ bytes: number; sites: [string, number][] }>>;
   profile(): Promise<() => Promise<CPUProfile>>;
   init(source: string): Promise<void>;
@@ -271,7 +272,10 @@ export async function launchChromium(
   }
 
   const page: CdpPage = {
-    heap: () => send<HeapUsage>('Runtime.getHeapUsage'),
+    heap: async (collect = false) => {
+      if (collect) await send('HeapProfiler.collectGarbage');
+      return send<HeapUsage>('Runtime.getHeapUsage');
+    },
     async allocations() {
       await send('HeapProfiler.enable');
       // Include short-lived objects as well as survivors. This is V8's

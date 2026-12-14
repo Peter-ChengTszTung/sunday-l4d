@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import type { CdpPage } from './cdp';
 
 export type Report = {
+  retained?: Awaited<ReturnType<CdpPage['heap']>>;
   quality: string;
   mode: string;
   modes: string[];
@@ -196,6 +197,9 @@ export async function checkQuality(
       info.sound,
       info.snaps,
     );
+    // Outside the rendering sample. Verify repeated profile transitions
+    // after transient buffers and retired documents have been collected.
+    if (!info.connected) info.retained = await page.heap(true);
     if (picture) await capture(place + '-' + name, info, page);
     return info;
   };

@@ -213,7 +213,7 @@ export async function cooperative(
       await a.until('g.mates.size===0', 'departure');
       await b.release();
       await b.call('await frames(14)');
-      const closed = await inspect();
+      const closed = { ...(await inspect()), retained: await b.page.heap(true) };
       await capture('lobby-' + i, closed, b.page);
       assert.deepEqual(
         [closed.z, closed.actors, closed.labels, closed.title, closed.boss, closed.continuous],
@@ -227,7 +227,7 @@ export async function cooperative(
       );
       await a.until('g.mates.size===1&&peer()?.chibi.group.enabled', 'returning partner');
       await b.call('await frames(14)');
-      const resumed = await inspect();
+      const resumed = { ...(await inspect()), retained: await b.page.heap(true) };
       assert.deepEqual(
         [
           resumed.room,

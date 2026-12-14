@@ -41,6 +41,9 @@ export interface Sample {
   ms: number;
   fps: number;
   low1: number;
+  /** UTC start and ordered intervals for replaying spikes against the host timeline. */
+  startEpochMs: number;
+  intervalUs: number[];
   spikes: [number, number, number, number, number][];
   memory?: Awaited<ReturnType<CdpPage['heap']>>;
   effective: { width: number; height: number; minimum: number[]; maximum: number[] };
@@ -171,6 +174,7 @@ export async function sample(
     }
     const ms=last-began, count=data.interval.length;
     const over25=data.interval.filter(v=>v>25).length,over50=data.interval.filter(v=>v>50).length;
+    const intervalUs=data.interval.map(t=>Math.round(t*1000));
     const summary={};
     for(const [key,values] of Object.entries(data)){
       values.sort((a,b)=>a-b);
@@ -181,7 +185,7 @@ export async function sample(
     const low1=1000*worst.length/worst.reduce((a,b)=>a+b,0);
     const [width,height]=dimensions();
     const near=engine.root.findComponents('camera').find(c=>c.renderTarget?.colorBuffer?.name==='Foreground')?.renderTarget;
-    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,low1,canvas:[device.width,device.height],foreground:near?[near.width,near.height]:undefined,
+    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,low1,startEpochMs:performance.timeOrigin+began,intervalUs,canvas:[device.width,device.height],foreground:near?[near.width,near.height]:undefined,
       spikes:spikes.sort((a,b)=>b[1]-a[1]).slice(0,12),effective:{width,height,minimum,maximum},
       settings:g.performanceSettings?.(),sizes,snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
   `);
