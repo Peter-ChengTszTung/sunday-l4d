@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { WEAPONS, ZT } from '../shared/constants';
 import type { Party } from './party';
 import { sample, type Sample } from './live-benchmark';
-import { frameProbe } from './frame-probe';
+import { frameProbe, displaySettings } from './frame-probe';
 import { profileRendering } from './profile-start';
 
 export async function measureSquad(
@@ -30,6 +30,9 @@ export async function measureSquad(
     monitor: observer.label,
     profile,
     concurrentRenderers: stress ? 4 : 1,
+    displays: await group.all((p) =>
+      p.call(`const d=engine.graphicsDevice;return ${displaySettings}`),
+    ),
     screens: await group.all((p) =>
       p.call(`const d=engine.graphicsDevice;
        const ext=d.gl.getExtension('WEBGL_debug_renderer_info');

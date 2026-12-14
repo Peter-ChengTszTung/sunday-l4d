@@ -227,6 +227,7 @@ try {
   await page.init(settings + inspect);
   if (opt('party')) {
     const { party } = await import('./party');
+    const timing = ['performance', 'stress', 'skirmish'].includes(opt('party'));
     await party(
       page,
       url,
@@ -238,7 +239,7 @@ try {
       opt('party'),
       Number(opt('chapter', '0')),
       opt('query'),
-      Number(opt('dpr', '1.5')),
+      Number(opt('dpr', timing ? '1' : '1.5')),
       Number(opt('legs', '1')),
       opt('lineup', 'mixed'),
       !args.includes('--software'),

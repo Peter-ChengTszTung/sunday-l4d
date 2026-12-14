@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ZTYPES } from '../shared/constants';
 import type { CdpPage } from './cdp';
 import { Player } from './cooperative';
-import { frameProbe } from './frame-probe';
+import { frameProbe, displaySettings } from './frame-probe';
 import { sample as measure, type Sample } from './live-benchmark';
 import { compareResources, type Resources } from './resource-probe';
 
@@ -55,7 +55,7 @@ export async function revisit(
   await p.call(frameProbe(false));
   const startup =
     await p.call(`const d=engine.graphicsDevice,gl=d.gl,ext=gl.getExtension('WEBGL_debug_renderer_info');
-    return {screen:[d.width,d.height],renderer:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
+    return {displays:[${displaySettings}],screen:[d.width,d.height],renderer:ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL),
      chapter:g.level.def.id,presentation:g.presentation}`);
   const samples: Sample[] = [];
   async function drive() {

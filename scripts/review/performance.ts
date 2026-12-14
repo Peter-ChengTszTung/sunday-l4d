@@ -279,6 +279,16 @@ for (let i = 1; i <= runs; i++)
         'Check renderer ' + gpu,
       );
     }
+    if (startup.displays) {
+      assert.equal(startup.displays.length, displays.length);
+      for (const d of startup.displays) {
+        assert.equal(d.cap, 2, name + ' requires Sharp');
+        assert.equal(d.dpr, 1, name + ' device scale drift');
+        if (!flags.includes('--software')) assert.equal(d.samples, 4, name + ' MSAA drift');
+        if (d.foliage !== null)
+          assert.equal(d.foliage, Math.min(16, d.maxAnisotropy), name + ' texture filtering drift');
+      }
+    } else assert(read, name + ' missing graphics settings');
     const who = party ? startup.lineup[1] : startup.presentation;
     assert.equal(who, classic ? 'classic' : 'realistic');
     if (party) assert.equal(startup.concurrentRenderers, scene === 'stress' ? 4 : 1);

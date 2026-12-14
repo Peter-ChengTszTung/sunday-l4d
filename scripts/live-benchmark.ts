@@ -2,7 +2,7 @@
 // debug commands. The horde is spawned by Room, moves and attacks normally,
 // and arrives via the regular 15 Hz snapshots. No synthetic pose playback.
 import assert from 'node:assert/strict';
-import { frameProbe } from './frame-probe';
+import { frameProbe, displaySettings } from './frame-probe';
 import type { CdpPage } from './cdp';
 import { Player } from './cooperative';
 import { WEAPONS } from '../shared/constants';
@@ -268,7 +268,7 @@ export async function benchmark(
    if(${mode === 'checkpoint'}&&'presentation' in g)throw Error('Checkpoint has a presentation selector');
    return {menu,enter,play,costs:${costs},uploads:window.transferCosts,readyMs:menu,playMs:play-enter,long,origin:location.origin,
      presentation:g.presentation??'checkpoint',chapter:g.level.def.id,screen:[d.width,d.height],
-     samples:g.camera.camera.renderTarget?.samples??d.samples,backBuffer:d.samples,
+     displays:[${displaySettings}],samples:g.camera.camera.renderTarget?.samples??d.samples,backBuffer:d.samples,
      renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),
      modules:files.map(f=>new URL(f.name).pathname),
      requestedBytes:files.reduce((s,f)=>s+f.transferSize,0)};

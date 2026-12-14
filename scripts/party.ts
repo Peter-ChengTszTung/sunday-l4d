@@ -197,7 +197,9 @@ export async function party(
   });
   const timing = stage === 'performance' || stage === 'stress' || stage === 'skirmish';
   assert(!profile || timing, 'A squad profile requires a benchmark stage');
-  const group = new Party(dir, modes, timing ? modes.map(() => '1') : quality);
+  // Match the Sharp cap used in solo trials. Use a 1x device for
+  // 1440x810 instead of changing filtering to hit the intended viewport.
+  const group = new Party(dir, modes, timing ? modes.map(() => '2') : quality);
   group.log('lineup', modes);
   const opened: CdpPage[] = [];
   try {

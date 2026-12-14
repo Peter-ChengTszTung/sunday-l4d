@@ -1,3 +1,12 @@
+// Identical canvas dimensions can still hide a different texture filter
+// preset. Read the device and loaded atlas after the first world draw.
+export const displaySettings = `({
+   cap:d.maxPixelRatio,dpr:devicePixelRatio,
+   samples:g.camera.camera.renderTarget?.samples??d.samples,
+   maxAnisotropy:d.maxAnisotropy,
+   foliage:d.scope.resolve('uHerbarium').getValue()?.anisotropy??null
+})`;
+
 // Inject only in the production benchmark driver. PlayCanvas release builds
 // omit frame.primitives. Count actual submitted instances and multi-draw
 // ranges at the WebGL2 device boundary, where bucket packing has finished.
