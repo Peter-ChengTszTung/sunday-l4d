@@ -169,6 +169,31 @@ export async function passage(
   const L = getLevel(0),
     def = L.def;
   const team = [a, b];
+  const stash = def.pickups;
+  // A content pass may add supplies anywhere in the list. The numerical
+  // ids sent on the wire must be the ones from this particular chapter.
+  const spawn = def.spawns[0];
+  const startingKit = stash
+    .filter(
+      (p) => p.kind === 'smg' && p.y === spawn.y && Math.hypot(p.x - spawn.x, p.z - spawn.z) < 16,
+    )
+    .sort((a, b) => a.x - b.x)
+    .slice(0, team.length);
+  assert.equal(startingKit.length, team.length, 'Missing starting supplies');
+  const collect = def.steps.filter((s) => s.kind === 'collect');
+  assert.equal(collect.length, 1);
+  const [errand] = collect;
+  assert.equal(errand.group, 'fuse');
+  assert.equal(errand.count, 4);
+  // Each survivor takes one lane, hitting the street boxes first and
+  // then climbing to the laundry and the catwalk.
+  const fuses = stash
+    .filter((p) => p.kind === 'item' && p.group === errand.group)
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  assert.equal(fuses.length, errand.count);
+  assert(fuses.every((p) => p.look === 'fuse'));
+  assert.equal(new Set(fuses.map((p) => p.id)).size, errand.count);
+  assert(fuses[1].y < fuses[2].y, 'Check the two-storey route');
   const both = <T>(f: (p: Player, i: number) => Promise<T>) => Promise.all(team.map(f));
   const visits: Record<string, Visit[]> = {};
   // Keep health intact for route coverage. Director waves are live
@@ -179,7 +204,10 @@ export async function passage(
   await both((p) => p.until('g.mates.size===1&&q.snaps>=5', 'both survivors'));
   assert.deepEqual(await both((p) => p.call('return g.presentation')), expected);
   const ids = await both((p) => p.call<number>('return m.id'));
-  const startStep = depotOnly ? 21 : 0;
+  const startStep = depotOnly
+    ? def.steps.reduce((last, s, i) => (s.kind === 'use' && s.hold ? i - 1 : last), -1)
+    : 0;
+  if (depotOnly) assert(startStep > 0 && def.steps[startStep].kind === 'use', 'No depot gate');
   if (startStep) {
     await a.call('g.jump(' + startStep + ')');
     await both((p) => p.until('g.state().step===' + startStep, 'depot'));
@@ -241,13 +269,11 @@ export async function passage(
       v.until(`q.events.some(e=>e[0]==='${name}'&&e[2]===${pickup})`, name + ' ' + pickup, 4500),
     );
   };
-  const stash = def.pickups;
   try {
     await capture('entry');
     if (!startStep) {
-      await walk('starting supplies', [stash[1], stash[3]]);
-      await press(a, 'got', 1);
-      await press(b, 'got', 3);
+      await walk('starting supplies', startingKit);
+      for (const [j, p] of team.entries()) await press(p, 'got', startingKit[j].id);
       await capture('supplies');
     }
     for (const [i, step] of def.steps.entries()) {
@@ -256,17 +282,11 @@ export async function passage(
       console.log(n, step.kind, step.objective, elapsed() + 's');
       await until('start ' + n, (s) => s.every((r) => r.step === i));
       if (step.kind === 'collect') {
-        // Split the upstairs errands. Each player collects two fuses.
-        for (const pair of [
-          [69, 71],
-          [67, 70],
-        ]) {
-          await walk(
-            'fuses ' + pair,
-            pair.map((k) => stash[k]),
-          );
-          await both((p, j) => press(p, 'item', pair[j]));
-          await capture('fuses-' + pair.join('-'));
+        for (let at = 0; at < fuses.length; at += team.length) {
+          const pair = fuses.slice(at, at + team.length);
+          await walk('fuses ' + pair.map((p) => p.id).join(','), pair);
+          await both((p, j) => press(p, 'item', pair[j].id));
+          await capture('fuses-' + (1 + at / team.length));
         }
       } else {
         await walk('approach ' + n, { ...step.at, y: step.at.y ?? 0 });
@@ -351,7 +371,7 @@ export async function passage(
         of('item')
           .map((e) => e[2])
           .sort(),
-        [67, 69, 70, 71],
+        fuses.map((p) => p.id).sort(),
       );
       assert(of('zdie').some((e) => e[4] === ZT.SNACKER));
     }

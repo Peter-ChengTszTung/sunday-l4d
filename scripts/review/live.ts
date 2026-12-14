@@ -112,6 +112,8 @@ export function live(cards: Card[], preview: boolean) {
     assert.equal(run.events.find((e) => e[0] === 'end')?.[1], 1);
     assert(finish.every((r) => r.status === 'won'));
     assert(travel['leg-onward'].every((r) => r.status === 'play' && r.step === 0));
+    const fuseVisits = Object.keys(travel).filter((id) => id.startsWith('leg-fuses-'));
+    assert.equal(fuseVisits.length, 2);
     for (const [id, current] of Object.entries(travel)) {
       assert.deepEqual(
         current.map((q) => q.presentation),
@@ -137,7 +139,7 @@ export function live(cards: Card[], preview: boolean) {
             ? 'Collect starting supplies'
             : id === 'leg-onward'
               ? 'Arrival in chapter two'
-              : id.includes('69')
+              : id === fuseVisits[0]
                 ? 'First two fuses'
                 : 'Final two fuses';
       const number = match
