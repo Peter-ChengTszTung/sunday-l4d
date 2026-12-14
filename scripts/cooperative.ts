@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { compareResources, type Resources } from './resource-probe';
 import type { CdpPage } from './cdp';
 import { B } from '../client/src/realism/skeleton';
-import { PLAYER, PSTATUS, WEAPONS, ZSTATE } from '../shared/constants';
+import { ANIM, PLAYER, PSTATUS, WEAPONS, ZSTATE } from '../shared/constants';
 
 type Capture = (id: string, pose: unknown, page: CdpPage) => Promise<void>;
 export class Player {
@@ -159,7 +159,8 @@ export async function cooperative(
   if (stage === 'contact') return contact(a, b);
   if (stage === 'radio') return (await import('./radio')).radio(a, b);
   if (stage === 'carry') return (await import('./hand-off')).handOff(a, b);
-  if (stage && stage !== 'cover') return (await import('./ward')).ward(a, b, stage);
+  if (stage && stage !== 'cover' && stage !== 'overlap')
+    return (await import('./ward')).ward(a, b, stage);
   if (stairs) return traverse(a, b);
   if (press) return personalSpace(a, b);
   await both(async (p) => {
@@ -257,6 +258,8 @@ export async function cooperative(
     assert.deepEqual(ea, eb);
     if (ev === 'shot' && presentations[1] === 'realistic')
       assert(await b.call('return peer()?.carried?.light?.enabled'), 'missing partner pulse');
+    if (key === 'defence' && presentations[1] !== 'checkpoint')
+      assert(await b.call('return peer().gun?.enabled'), 'downed sidearm hidden');
     await shot(key);
     await both((p) => p.release());
     console.log(key, ea);
@@ -327,6 +330,12 @@ export async function cooperative(
     assert.equal(wear, 0.875, 'missing downed teammate wear');
   }
   await shot('down');
+  if (stage === 'overlap') {
+    await a.call('m.yaw=-1.92; m.pitch=0.095;await frames(33)');
+    await b.call('m.yaw=1.26;m.pitch=-0.4;await frames(13)');
+    await shot('braced');
+    await a.call('m.yaw=0;m.pitch=0;await frames(26)');
+  }
   await a.until('m.fireCd<0', 'ready on ground');
   await shared('shot', () => a.call('g.fire()'), 'defence');
   await b.call("await t.tp('30.46,29.64');await frames(14);m.yaw=1.16;m.pitch=-.49");
@@ -347,6 +356,39 @@ export async function cooperative(
       );
     }
     await shot('aid');
+    if (stage === 'overlap') {
+      await both((p) => p.arm('shot'));
+      try {
+        await b.call('m.pitch=.045;g.fire()');
+        await both((p) => p.waitHeld());
+        const [patient, helper] = await both((p) =>
+          p.call<unknown[]>("return q.events.find(e=>e[0]==='shot')"),
+        );
+        assert.deepEqual(patient, helper);
+        assert.equal(helper[1], ids[1]);
+        assert(
+          await a.call(
+            'return peer().gun?.enabled && peer().gesture.helping && peer().gesture.cover',
+          ),
+        );
+        assert.equal(await b.call('return m.reviving'), ids[0]);
+        await shot('cover');
+      } finally {
+        await both((p) => p.release());
+      }
+      await b.page.key('KeyR', true);
+      try {
+        await a.until(
+          `(peer().anim & ${ANIM.RELOAD}) && (peer().anim & ${ANIM.REVIVE}) &&
+          peer().gesture.pose==='reload' && peer().gun.enabled`,
+          'cover reload while helping',
+        );
+        assert(await b.call('return m.reviving && m.reloadT>0 && peer().rev>0.3'));
+        await shot('cover-reload');
+      } finally {
+        await b.page.key('KeyR', false);
+      }
+    }
     if (stage === 'cover') {
       assert.deepEqual(presentations, ['realistic', 'realistic']);
       const rig = `g.app.root.findByName('viewmodel').findByName('rig')`;

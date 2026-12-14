@@ -6,6 +6,10 @@ import { BFX, BACT, packAux, SNORER, bossParts, partWorld } from '../shared/boss
 import { ANIM, ZT, WEAPONS, BRUTE, ZSTATE, DUCK } from '../shared/constants';
 import type { Player } from './cooperative';
 export async function ward(a: Player, b: Player, stage: string) {
+  assert(
+    ['suds', 'lure', 'sleep', 'all', 'nurse', 'brute'].includes(stage),
+    'Unknown pair stage ' + stage,
+  );
   const both = [a, b];
   await Promise.all(
     both.map((p) =>

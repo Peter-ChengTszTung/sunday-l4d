@@ -1365,6 +1365,8 @@ export class Chibi implements HordeItem {
           T.bob = sin(ph * 1.8) * 0.008;
           T.bh = 1 + sin(ph * 1.8) * 0.015;
           break;
+        default:
+          throw Error('Unhandled actor pose ' + (pose satisfies never));
       }
     // Gun up: the arms (and the head, less) tilt to where they look, so teammates see the angle they aim at.
     if (

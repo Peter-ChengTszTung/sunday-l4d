@@ -184,6 +184,15 @@ export function commands(task: string, only: string[] = []) {
       for (const mode of ['classic', 'realism'])
         page('squad-' + mode, '--party=all', '--lineup=' + mode, '--release', '--width=1024');
       page('cover', '--pair', '--stage=cover', '--release', '--width=1136');
+      page(
+        'overlap',
+        '--pair',
+        '--mixed',
+        '--classic',
+        '--stage=overlap',
+        '--release',
+        '--width=1136',
+      );
       page('stacked', '--party=labels', '--release', '--width=944');
       page('traverse', '--pair', '--mixed', '--classic', '--traverse', '--release', '--width=1120');
       for (const ch of [0, 4])

@@ -1667,6 +1667,14 @@ export class Chibi implements HordeItem {
   punch = 0; // hit squash, decays to 0
   /** A survivor's look pitch (radians, + up): with a gun up ('aim', 'run', 'scope') the arms and head follow it. */
   aimPitch = 0;
+  braced = false;
+  private readonly palm = new pc.Vec3();
+  rightGrip(out: pc.Vec3) {
+    return this.armR.getLocalTransform().transformPoint(this.palm, out);
+  }
+  get bodyPitch() {
+    return this.p.rootX;
+  }
   /**
    * A survivor's close-in swing, where the weapon points (remotes.ts MATE_SWINGS): yaw (radians, + to their left) and
    * pitch (radians, + tips it up). The 'swing' and 'slash' poses' arms follow it. Null: the pose plays on its own.
@@ -1760,6 +1768,8 @@ export class Chibi implements HordeItem {
           : z === 'brute'
             ? 0.22
             : 0.15;
+    // Match the centre of the hand in limbGeo.
+    this.palm.set(0, -armLen - 1.4 * armR, 0);
     const build = (): [Geo, number][] => {
       // Signature bosses: their own geometry in the same six part slots (bossmodels.ts).
       if (boss)
@@ -2692,6 +2702,19 @@ export class Chibi implements HordeItem {
           }
           break;
         case 'down':
+          if (this.braced) {
+            // Prone, propped on one forearm with the other stretched forward.
+            // Gun and hand track the same shoulder even during recovery.
+            T.rootX = -1.26;
+            T.rootY = 0.17;
+            T.aL = 1.36 + 0.06 * sin(ph * 3);
+            T.aLz = -0.42;
+            T.aR = Math.PI / 2 - T.rootX + this.aimPitch;
+            T.aRz = 0.98;
+            T.headX = 1.51 + 0.43 * this.aimPitch;
+            T.headZ = sin(ph * 2) * 0.08;
+            break;
+          }
           T.rootX = -Math.PI / 2;
           T.rootY = 0.22;
           T.aL = 2.6 + sin(ph * 3) * 0.2;
@@ -2814,6 +2837,8 @@ export class Chibi implements HordeItem {
           T.bob = sin(ph * 1.8) * 0.008;
           T.bh = 1 + sin(ph * 1.8) * 0.015;
           break;
+        default:
+          throw Error('Unhandled actor pose ' + (pose satisfies never));
       }
     // Gun up: the arms (and the head, less) tilt to where they look, so teammates see the angle they aim at.
     if (

@@ -152,3 +152,86 @@ export const POOL_MAX = 40;
 /** Asleep zombies farther than this (m) are posed at ASLEEP_HZ instead of every frame. */
 export const ASLEEP_FAR = 18,
   ASLEEP_HZ = 12;
+
+/** Keep the hands up between impulses during an uninterrupted revive. */
+export class AidCover {
+  private time = 0;
+  covering(dt: number, helping: boolean, firing: boolean, occupied: boolean) {
+    this.time = !helping ? 0 : firing ? 0.214 : Math.max(0, this.time - dt);
+    return helping && (occupied || this.time > 0);
+  }
+}
+
+interface Performer extends Survivor {
+  act: number;
+  actT: number;
+  tilt: number;
+  aim: number;
+  mount: number;
+  toss: number;
+  kick: number;
+}
+
+/** A reusable per-survivor animation sample. Rig-specific recoil and
+ * attachments follow this shared clock and the same action priorities. */
+export class PartnerMotion {
+  private readonly aid = new AidCover();
+  alive = false;
+  covering = false;
+  act = 0;
+  helping = false;
+  concurrentReload = false;
+  tossK = -1;
+  cover = false;
+  pose: Pose = 'aim';
+  held = false;
+  stride = 0;
+
+  step(m: Performer, pinned: boolean, dt: number) {
+    this.alive = m.st === PSTATE.ALIVE;
+    this.covering = m.st === PSTATE.DOWN && WEAPONS[m.gunW]?.slot === 'sidearm';
+    this.act = this.alive || (this.covering && m.act === ACT.RELOAD) ? m.act : ACT.NONE;
+    this.helping = this.act === ACT.REVIVE;
+    this.concurrentReload = this.helping && !!(m.anim & ANIM.RELOAD);
+    m.actT += dt;
+    m.swing -= dt;
+    m.toss -= dt;
+    m.shove -= dt;
+    this.tossK = m.toss > 0 ? 1 - m.toss / MATE_TOSS : -1;
+    const lob = this.alive && m.toss <= 0 && !!(m.anim & ANIM.LOB);
+    this.cover = this.aid.covering(
+      dt,
+      this.helping,
+      m.kick > 0,
+      m.swing > 0 ||
+        m.shove > 0 ||
+        m.toss > 0 ||
+        lob ||
+        this.concurrentReload ||
+        !!(m.anim & ANIM.SCOPE),
+    );
+    const busy = this.act !== ACT.NONE && !this.cover && m.swing <= 0 && m.toss <= 0;
+    const pose = (this.pose = teammatePose(
+      m,
+      pinned,
+      this.tossK,
+      lob,
+      this.concurrentReload ? ACT.RELOAD : busy ? this.act : ACT.NONE,
+    ));
+    const up =
+      m.mount < 0 &&
+      (this.covering || pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
+    m.tilt +=
+      ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
+      Math.min(1, dt * 14);
+    const carry = this.alive && !!(m.status & PSTATUS.CARRY);
+    this.stride =
+      this.alive && m.status & PSTATUS.RIDE ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0;
+    this.held =
+      (this.alive || this.covering) &&
+      m.mount < 0 &&
+      this.act !== ACT.HEAL &&
+      (!this.helping || this.cover);
+    return this;
+  }
+}

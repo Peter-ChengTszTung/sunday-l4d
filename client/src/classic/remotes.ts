@@ -33,8 +33,6 @@ import { worldGun } from './viewmodel';
 import { app, setMateTorches, MATE_TORCHES, type MateTorch } from './gfx';
 import {
   RAD,
-  AIM_TILT_UP,
-  AIM_TILT_DOWN,
   CARRIED,
   MATE_SWINGS,
   MATE_TOSS,
@@ -47,7 +45,7 @@ import {
   ASLEEP_FAR,
   ASLEEP_HZ,
   zombiePose,
-  teammatePose,
+  PartnerMotion,
 } from '../actor-motion';
 export { walls } from '../remote-state';
 import type { FX } from './fx';
@@ -72,6 +70,7 @@ export interface Mate extends Companion<Chibi> {
   toss: number;
   shove: number;
   kick: number;
+  gesture: PartnerMotion;
   /** Body drawn (not swallowed by the fog); the name tag shows regardless. */ near: boolean;
   actTag: ActionTag;
 }
@@ -119,6 +118,7 @@ export interface RemotesDeps {
 
 /** How far in front of the shoulder pivot a teammate holds their weapon (m). */
 const GUN_Z = -0.36;
+const grip = new pc.Vec3();
 const _a: V3 = { x: 0, y: 0, z: 0 },
   _b: V3 = { x: 0, y: 0, z: 0 };
 /** Teammates farther than this from the camera (m) do not light the world with their flashlight (the beam fades out by 30 m). */
@@ -189,6 +189,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       toss: 0,
       shove: 0,
       kick: 0,
+      gesture: new PartnerMotion(),
       near: true,
       mount: -1,
       pitch: 0,
@@ -446,40 +447,23 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         near &&
         !(m.status & PSTATUS.SWALLOWED) &&
         !(Math.hypot(m.x - cam.x, m.z - cam.z) < 0.55 && cam.y > m.y - 0.1 && cam.y < m.y + 1.9);
-      // Manning a mounted gun, the hands are on it (drawn by mounts.ts), not on a gun of their own.
-      // Patching up or reviving, they are in use: the gun is put away. Reloading, it is tipped over to work the magazine.
-      const act = m.st === PSTATE.ALIVE ? m.act : ACT.NONE;
-      m.actT += dt;
-      m.swing -= dt;
-      m.toss -= dt;
-      m.shove -= dt;
       m.kick = Math.max(0, m.kick - dt * 10);
+      const { act, pose, covering, tossK, concurrentReload, held, stride } = m.gesture.step(
+        m,
+        this.pinned.has(m.id),
+        dt,
+      );
       const wd = WEAPONS[m.gunW],
-        alive = m.st === PSTATE.ALIVE;
-      // Throwing (MATE_TOSS): the arm drawn back for the first part, then flung forward. A throwable in hand drawn
-      // back to aim (ANIM.LOB) holds the drawn-back pose.
-      const tossK = m.toss > 0 ? 1 - m.toss / MATE_TOSS : -1,
-        lob = alive && m.toss <= 0 && (m.anim & ANIM.LOB) !== 0;
-      const busy = act !== ACT.NONE && m.swing <= 0 && m.toss <= 0;
-      // Chapter 5: an ankle held by an Under-Bed (they still aim and fire), a drum on the shoulder, an eye to a scope.
-      const carry = alive && (m.status & PSTATUS.CARRY) !== 0,
-        riding = alive && (m.status & PSTATUS.RIDE) !== 0;
-      const pose = teammatePose(m, this.pinned.has(m.id), tossK, lob, busy ? act : ACT.NONE);
-      // Gun up, it points where they look (up or down, as their torch does); otherwise it eases back to level.
-      const up =
-        m.mount < 0 && (pose === 'aim' || pose === 'run' || pose === 'scope' || pose === 'ride');
-      m.tilt +=
-        ((up ? Math.max(AIM_TILT_DOWN, Math.min(AIM_TILT_UP, m.aim)) : 0) - m.tilt) *
-        Math.min(1, dt * 14);
+        riding = stride === 2;
       // What is in their hands, posed on the pivot each frame: swept round by a swing (MATE_SWINGS, the arms follow
       // it), drawn back over the shoulder and flung forward by a throw, thrust out by a shove, kicked back by a shot.
       let pivotX = m.tilt * RAD,
         pivotY = 0,
         gunX = wd?.melee ? CARRIED : wd?.thrown ? 80 : 0,
-        gunZ = act === ACT.RELOAD && !wd?.melee && !wd?.thrown ? 40 : 0,
+        gunZ = (act === ACT.RELOAD || concurrentReload) && !wd?.melee && !wd?.thrown ? 40 : 0,
         gunPush = 0,
         hidden = false;
-      if (act === ACT.RELOAD && !wd?.melee && !wd?.thrown) gunX = -30;
+      if ((act === ACT.RELOAD || concurrentReload) && !wd?.melee && !wd?.thrown) gunX = -30;
       m.chibi.swingYaw = null;
       const sw = m.swing > 0 && wd?.melee ? MATE_SWINGS[wd.id] : undefined;
       if (sw) {
@@ -501,18 +485,26 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         gunPush = Math.sin(Math.min(1, 1 - m.shove / MATE_SHOVE) * Math.PI) * 0.16;
       }
       if (!wd?.melee && !wd?.thrown) gunX += m.kick * 9;
-      m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
       if (m.gun) {
-        m.gun.enabled = alive && m.mount < 0 && act !== ACT.HEAL && act !== ACT.REVIVE && !hidden;
+        m.gun.enabled = held && !hidden;
         m.gun.setLocalEulerAngles(gunX, 0, gunZ);
-        m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
+        if (covering) m.gun.setLocalPosition(0, 0.05, -0.027 + m.kick * 0.036);
+        else m.gun.setLocalPosition(0, 0, GUN_Z - gunPush + m.kick * 0.06);
       }
       m.chibi.aimPitch = m.tilt;
+      m.chibi.braced = covering;
       const legs = m.chibi.survivorLegs!;
       legs.update((m.anim & ANIM.CROUCH) !== 0 && !riding, m.x - px, m.z - pz, m.ry, dt);
-      m.chibi.animate(pose, time, dt, riding ? 2 : (busy || carry) && m.speed > 1 ? 1 : 0);
-      // Keep the grip at the lowered shoulder through the stance transition.
-      m.gunPivot.setLocalPosition(0.1, 0.74 - 0.04 * legs.weight, -0.09 * legs.weight);
+      m.chibi.animate(pose, time, dt, stride);
+      // A downed survivor supports the body on the free arm. Follow the
+      // hand through the fall and counter the prone torso tilt.
+      if (covering) {
+        m.gunPivot.setLocalPosition(m.chibi.rightGrip(grip));
+        m.gunPivot.setLocalEulerAngles(pivotX - m.chibi.bodyPitch * RAD, pivotY, 0);
+      } else {
+        m.gunPivot.setLocalEulerAngles(pivotX, pivotY, 0);
+        m.gunPivot.setLocalPosition(0.1, 0.74 - 0.04 * legs.weight, -0.09 * legs.weight);
+      }
       // Buzzing on an Espresso: sparks off the top of the head.
       if (near && m.status & PSTATUS.BUZZ && m.st === PSTATE.ALIVE && Math.random() < dt * 5)
         fx.puff(

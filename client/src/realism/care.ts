@@ -1,5 +1,6 @@
 // A shared gesture track. Channel progress comes from the existing action
 // owner, so cancelling, interruption and reviving follow the networked state.
+import { AidCover } from '../actor-motion';
 import * as pc from 'playcanvas';
 import { quatXYZ, toMesh } from '../geo';
 import { device, meshEntity, VM, WORLD, toonVM, toonMat } from '../gfx';
@@ -94,7 +95,7 @@ function wrist(): Wrist {
 }
 const tmp = new pc.Quat(),
   reserve = new pc.Vec3();
-export class Care {
+export class Care extends AidCover {
   readonly hands = [wrist(), wrist()];
   // Body anchors for the remote rig in metres. The local channel samples
   // the same move from the eye instead of changing the collision camera.
@@ -102,13 +103,6 @@ export class Care {
 
   private readonly root = new pc.Entity('assistance');
   private active?: Track;
-  private coverTime = 0;
-  /** Revive progress may run concurrently with another hand action. Both
-   * cameras keep the arms up briefly between impulses to avoid flicker. */
-  covering(dt: number, helping: boolean, firing: boolean, occupied: boolean) {
-    this.coverTime = !helping ? 0 : firing ? 0.214 : Math.max(0, this.coverTime - dt);
-    return helping && (occupied || this.coverTime > 0);
-  }
   private supplies?: pc.Entity;
   private extra?: pc.Entity;
   private parts = new Map<Prop, pc.Entity>();
@@ -116,6 +110,7 @@ export class Care {
     parent: pc.Entity,
     private first = false,
   ) {
+    super();
     parent.addChild(this.root);
     this.root.enabled = false;
   }
