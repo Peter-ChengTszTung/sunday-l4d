@@ -6,12 +6,14 @@ import { createHash } from 'node:crypto';
 import { chapterCount, getLevel } from '../shared/chapters';
 import { CARRY_ST, ESCORT_ST, SPLIT_ST, carPose, pushOut, trackLen } from '../shared/quests';
 import type { Entity } from 'playcanvas';
+import { ZSTATE, ZTYPES } from '../shared/constants';
 
 await import('./headless');
 const frame = { myId: 7, x: 10, y: 4.2, z: 30, yaw: -0.3 };
 const noop = () => {};
 const fx = {
   poof: noop,
+  rupture: noop,
   burst: noop,
   puff: noop,
   feathers: noop,
@@ -54,6 +56,7 @@ async function exercise(classic: boolean) {
     const L = (world.L = getLevel(i));
     world.step = -1;
     quests.level(L);
+    assert.equal(quests.swState(1), SPLIT_ST.IDLE);
     quests.update(0, frame);
     assert.equal(quests.lead(-1), null);
     assert.equal(quests.along(-1), 0);
@@ -143,12 +146,14 @@ async function exercise(classic: boolean) {
       quests.step();
       assert.equal(quests.swState(0), SPLIT_ST.IDLE);
     }
+    quests.sw(1, SPLIT_ST.LIVE, 2);
   }
   quests.dispose();
   assert(!app.root.findByName('ch5'));
   assert(poses > 0 && contacts > 0 && loads > 0);
 
-  const drops = new Ch6View({ fx, zeds: new Map() } as never);
+  const zeds = new Map();
+  const drops = new Ch6View({ fx, zeds } as never);
   const root = app.root.findByName('ch6view')!;
   for (const kind of ['medkit', 'ammo', 'armor'] as const) {
     drops.drop(33, kind, 10, 4.2, 30);
@@ -170,10 +175,40 @@ async function exercise(classic: boolean) {
   drops.update(1 / 28);
   // Classic hops at the root. Realism lifts the articulated body above its feet.
   at(duck, 11, 2.1 + (classic ? Math.abs(Math.sin(16 / 28)) * 0.04 : 0), 35);
+  assert(duck.forward.z > 0.999, 'shortest yaw arc, including at the wrap');
   drops.ducks(undefined);
   assert(!duck.parent);
   drops.clear();
   assert.equal(drops.pickedKind(33), undefined);
+  const actor = { id: 2, st: ZSTATE.BUBBLE, type: 0, x: 10, z: 30, chibi: { group: root } };
+  zeds.set(2, actor);
+  drops.update(1 / 60);
+  const bubble = root.children.find((c) => c.enabled) as Entity;
+  at(bubble, 10, 0.72 * ZTYPES[0].scale, 30);
+  actor.x = 14;
+  drops.update(1 / 60);
+  at(bubble, 14, 0.72 * ZTYPES[0].scale, 30);
+  zeds.clear();
+  drops.update(1 / 60);
+  assert(!bubble.parent);
+  // Verify expiry, ring reuse, then reset with live loot, decoys and bubbles.
+  for (let retry = 0; retry < 12; retry++) {
+    for (let j = 0; j < 50; j++) drops.pop(1, 2, 3);
+    assert.equal(root.children.length, 24);
+    drops.update(0.5);
+    assert(root.children.every((c) => !c.enabled));
+    drops.ducks([9, 1, 2, 3, 0, 10, 1, 1, 2, 0]);
+    drops.drop(34, 'ammo', 4, 5, 6);
+    drops.drop(34, 'medkit', 5, 6, 7);
+    zeds.set(2, actor);
+    drops.update(1 / 60);
+    assert.equal(drops.pickedKind(34), 'medkit');
+    drops.clear();
+    zeds.clear();
+    assert.equal(root.children.length, 24);
+    assert(root.children.every((c) => !c.enabled));
+    assert.equal(drops.pickedKind(34), undefined);
+  }
   return { poses, contacts, loads, hash: digest.digest('hex') };
 }
 const classic = await exercise(true),

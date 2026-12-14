@@ -1,49 +1,19 @@
-// Chapter 5's quest things in the world (docs/ch5-contract.md): the escorted vehicles, the drums of a carry step,
-// the switches of a split step, the delivery area, the scope. main.ts feeds it the server's words ('esc', 'cy', 'sw',
-// snapshot `vh`) and reads back what its own rules need (where each vehicle is drawn, where each carry item lies).
-// Nothing here touches the sim. Keep the public methods' signatures: main.ts calls them.
-//
+// QuestState owns wire data, collision samples and animation timing.
 // Rigid sprung bodies, separate rolling axles and a two-sided stop paddle.
 // Keep the actor roots on carPose. Only the visuals below them can move.
 import { convoy, paddle } from './realism/convoy';
 import { display } from './realism/stock';
 import * as pc from 'playcanvas';
 import { receiving } from './realism/receiving';
-import type { Level, Rect, Vehicle, VehicleKind } from '../../shared/level';
-import {
-  VEHICLES,
-  CARRY_ST,
-  ESCORT_ST,
-  SPLIT_ST,
-  carPose,
-  trackLen,
-  type CarPose,
-} from '../../shared/quests';
+import type { Level, Rect, VehicleKind } from '../../shared/level';
+import { CARRY_ST, SPLIT_ST } from '../../shared/quests';
 import { type Geo, toMesh } from './geo';
 import { app, device, meshEntity, makeUnlit, toonMat, flatMat, setRot } from './gfx';
 import { cargoMesh, type Load } from './realism/portage';
 import type { FX } from './fx';
 import type { World } from './world';
 import type { Mate } from './remotes';
-
-/** A carry item as the client knows it: its CARRY_ST state, who holds (or last held) it, and where it lies when DROPPED. */
-export interface CarryItem {
-  state: number;
-  pid: number;
-  x: number;
-  z: number;
-  y: number;
-}
-/** What a frame of the view needs: your id, and where you stand and look (a drum you carry rides on your shoulder). */
-export interface Ch5Frame {
-  myId: number;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  /** Live hold progress uses the existing split counts from the snapshot. */
-  quest?: readonly number[] | null;
-}
+import { QuestState, type Ch5Frame, type CarMotion } from './quest-state';
 
 export interface Ch5Deps {
   fx: FX;
@@ -53,15 +23,7 @@ export interface Ch5Deps {
   mates: Map<number, Mate>;
 }
 
-const RAD = 180 / Math.PI,
-  TAU = Math.PI * 2;
-/** How fast a drawn vehicle catches up with the server's (1/s): snapshots come at 15 Hz and it only crawls. */
-const EASE = 8;
-const RED = 0xe8413c,
-  AMBER = 0xffa53a;
-
-/** A vehicle not on an escort leg (before its first 'esc', after a reset, on any other step): standing quiet, no hazards, no stop arm, no exhaust. */
-const PARKED = -1;
+const RAD = 180 / Math.PI;
 const LAMP = { idle: 0xe8413c, live: 0xffa53a, done: 0x51cf66, dim: 0x6a2a2a };
 
 interface CarView {
@@ -74,35 +36,19 @@ interface CarView {
   arm: pc.Entity | null;
   yaw: number;
 }
-interface VehView {
-  v: Vehicle;
-  s: number;
-  target: number;
-  state: number;
-  cars: CarView[];
-  /** Drawn speed (m/s), its smoothed change (the nose dips as it brakes), seconds to the next exhaust puff, and how far the stop arm is out (0..1). */ vel: number;
-  dip: number;
-  puff: number;
-  arm: number;
-  t: number;
-}
 interface SwitchView {
   id: number;
   flash: number;
 }
-export class Ch5View {
+export class Ch5View extends QuestState<CarView> {
   private root: pc.Entity | null = null;
   private L: Level | null = null;
-  private vehs: VehView[] = [];
   private readonly meshes: pc.Mesh[] = [];
-  private readonly items = new Map<number, CarryItem>();
   /** Only dropped loads live here. Carriers attach the same mesh to their respective rigs. */
   private readonly drums = new Map<number, pc.Entity>();
 
-  private readonly switches = [SPLIT_ST.IDLE, SPLIT_ST.IDLE] as number[];
   /** The switches of the split step in play (built when it begins, gone when it ends), and the step they were built for. */
   private swViews: SwitchView[] = [];
-  private shownStep = -2;
   /** The delivery area's floor marking, for a carry step or a hold with carry gates. */
   private area: pc.Entity | null = null;
   private readonly areaMat = makeUnlit({
@@ -118,12 +64,11 @@ export class Ch5View {
     vertexAlpha: true,
     cull: 'none',
   });
-  private scoped = false;
   private readonly last = { myId: 0, x: 0, y: 0, z: 0 };
-  private time = 0;
-  private readonly pose: CarPose = { x: 0, z: 0, yaw: 0 };
 
-  constructor(private readonly d: Ch5Deps) {}
+  constructor(private readonly d: Ch5Deps) {
+    super(d.fx, (id, away) => d.world().setTaken(id, away));
+  }
 
   /** A map was loaded (or swapped): build its vehicles, parked at the start of their tracks; forget every carry item and switch. */
   level(L: Level): void {
@@ -144,137 +89,69 @@ export class Ch5View {
         return m;
       },
     };
-    this.vehs = vs.map((v) => ({
-      v,
-      s: 0,
-      target: 0,
-      state: PARKED,
-      vel: 0,
-      dip: 0,
-      puff: 0,
-      arm: 0,
-      t: 0,
-      cars: v.cars.map((kind, index) => {
-        const car = new pc.Entity(`car-${v.id}-${kind}`);
-        const model = (models[kind] ??= convoy(kind));
-        const paint = kind === 'bus' ? 0xd79522 : index === 1 ? 0x697057 : 0x626449;
-        const shell = display(ctx, car, model.body, paint, 'coachwork');
-        const body = shell.node;
-        const axles = model.pairs.map(({ geo, y, z, r }) => {
-          const pair = display(ctx, car, geo, paint, 'axle');
-          pair.node.setLocalPosition(0, y, z);
-          return { pair, r };
-        });
-        const lamps = meshEntity(ctx.mesh(model.hazard), flatMat);
-        const brake = meshEntity(ctx.mesh(model.brake), flatMat);
-        lamps.enabled = brake.enabled = false;
-        body.addChild(lamps);
-        body.addChild(brake);
-        car.addChild(meshEntity(ctx.mesh(model.shade), this.contactMat));
-        const arm = kind === 'bus' ? meshEntity(ctx.mesh(paddle()), toonMat) : null;
-        if (arm) {
-          arm.setLocalPosition(-1.249, 1.506, -2.492);
-          body.addChild(arm);
-        }
-        root.addChild(car);
-        return {
-          root: car,
-          body,
-          lamps,
-          brake,
-          arm,
-          yaw: NaN,
-          sync(distance: number) {
-            shell.sync();
-            for (const { pair, r } of axles) {
-              pair.node.setLocalEulerAngles((-distance / r) * RAD, 0, 0);
-              pair.sync();
-            }
-          },
-          dispose() {
-            for (const { pair } of axles) pair.dispose();
-            shell.dispose();
-          },
-        };
-      }),
-    }));
+    this.vehs = vs.map((v) =>
+      this.track(
+        v,
+        v.cars.map((kind, index) => {
+          const car = new pc.Entity(`car-${v.id}-${kind}`);
+          const model = (models[kind] ??= convoy(kind));
+          const paint = kind === 'bus' ? 0xd79522 : index === 1 ? 0x697057 : 0x626449;
+          const shell = display(ctx, car, model.body, paint, 'coachwork');
+          const body = shell.node;
+          const axles = model.pairs.map(({ geo, y, z, r }) => {
+            const pair = display(ctx, car, geo, paint, 'axle');
+            pair.node.setLocalPosition(0, y, z);
+            return { pair, r };
+          });
+          const lamps = meshEntity(ctx.mesh(model.hazard), flatMat);
+          const brake = meshEntity(ctx.mesh(model.brake), flatMat);
+          lamps.enabled = brake.enabled = false;
+          body.addChild(lamps);
+          body.addChild(brake);
+          car.addChild(meshEntity(ctx.mesh(model.shade), this.contactMat));
+          const arm = kind === 'bus' ? meshEntity(ctx.mesh(paddle()), toonMat) : null;
+          if (arm) {
+            arm.setLocalPosition(-1.249, 1.506, -2.492);
+            body.addChild(arm);
+          }
+          root.addChild(car);
+          return {
+            root: car,
+            body,
+            lamps,
+            brake,
+            arm,
+            yaw: NaN,
+            sync(distance: number) {
+              shell.sync();
+              for (const { pair, r } of axles) {
+                pair.node.setLocalEulerAngles((-distance / r) * RAD, 0, 0);
+                pair.sync();
+              }
+            },
+            dispose() {
+              for (const { pair } of axles) pair.dispose();
+              shell.dispose();
+            },
+          };
+        }),
+      ),
+    );
     this.place(1);
   }
 
-  /** Snapshot `vh`: metres along its track per vehicle (absent on maps without any). */
-  vehicles(vh: number[] | undefined): void {
-    if (!vh) return;
-    for (let i = 0; i < this.vehs.length && i < vh.length; i++) {
-      const e = this.vehs[i];
-      // A jump (a reset, a checkpoint restart, the first snapshot after joining) is taken at once, never driven.
-      // So is any move at all while it is parked or arrived (a step that parks it further along its track), and a move of more
-      // than a metre while it is stopped on a leg. A smaller one then is only the eased lag behind its last roll: let it ease out.
-      if (
-        Math.abs(vh[i] - e.s) > 6 ||
-        vh[i] < e.target - 0.01 ||
-        ((e.state === PARKED || e.state === ESCORT_ST.ARRIVED) && Math.abs(vh[i] - e.s) > 0.05) ||
-        (e.state !== ESCORT_ST.MOVING && Math.abs(vh[i] - e.s) > 1)
-      ) {
-        e.s = vh[i];
-        e.vel = 0;
-        for (const c of e.cars) c.yaw = NaN;
-      }
-      e.target = vh[i];
-    }
-  }
-  /** Where vehicle `id` is drawn: metres its lead car is along its track (eased toward the server's), or 0. main.ts keeps you out of its box at this spot. */
-  carS(id: number): number {
-    return this.vehs[id]?.s ?? 0;
-  }
-  /** The lead car's pose now (the escort waypoint), or null. Reuses one object. */
-  lead(id: number): CarPose | null {
-    const e = this.vehs[id];
-    return e ? carPose(e.v, e.s, 0, this.pose) : null;
-  }
-  /** 'esc': vehicle `vehicle` is now in ESCORT_ST `state`. */
-  escort(vehicle: number, state: number): void {
-    const e = this.vehs[vehicle];
-    if (!e) return;
-    const was = e.state;
-    e.state = state;
-    const tail = carPose(e.v, e.s, e.v.cars.length - 1, this.pose),
-      tl = VEHICLES[e.v.cars[e.v.cars.length - 1]].len / 2;
-    const tx = tail.x + Math.sin(tail.yaw) * tl,
-      tz = tail.z + Math.cos(tail.yaw) * tl;
-    if (state === ESCORT_ST.MOVING)
-      this.d.fx.poof({ x: tx, y: e.v.y + 0.5, z: tz }, 0x8a86a0, 7, 0.45); // pulling away: a cough of exhaust
-    else if (was === ESCORT_ST.MOVING) {
-      // Stopping: the brakes sigh (dust under the nose); stopped by something in its way, stars off the bumper too.
-      const head = carPose(e.v, e.s, 0, this.pose),
-        hl = VEHICLES[e.v.cars[0]].len / 2,
-        hx = head.x - Math.sin(head.yaw) * hl,
-        hz = head.z - Math.cos(head.yaw) * hl;
-      this.d.fx.poof({ x: hx, y: e.v.y + 0.2, z: hz }, 0xe8dcc0, 5, 0.35);
-      if (state === ESCORT_ST.BLOCKED || state === ESCORT_ST.CROWDED)
-        this.d.fx.burst(
-          { x: hx, y: e.v.y + 1.2, z: hz },
-          state === ESCORT_ST.BLOCKED ? RED : AMBER,
-          5,
-          3.5,
-          0.16,
-          true,
-          0.5,
-          1,
-        );
-    }
-  }
-
-  /** 'cy': carry item `item` (a pickup id) is now in CARRY_ST `state`; (x, z, y) is where it lies when DROPPED. */
-  carry(item: number, state: number, pid: number, x: number, z: number, y: number): void {
-    const world = this.d.world();
+  protected showCarry(
+    item: number,
+    state: number,
+    pid: number,
+    x: number,
+    z: number,
+    y: number,
+  ): void {
     if (state === CARRY_ST.HOME) {
-      this.items.delete(item);
-      world.setTaken(item, false);
       this.dropDrum(item);
       return;
     }
-    this.items.set(item, { state, pid, x, z, y });
-    world.setTaken(item, true); // away from home (or delivered): its pickup is not there
     if (state === CARRY_ST.DONE || state === CARRY_ST.HELD) {
       this.dropDrum(item);
       if (state === CARRY_ST.DONE) {
@@ -305,24 +182,7 @@ export class Ch5View {
     const held = this.heldBy(pid);
     if (held >= 0 && (!this.scoped || pid !== this.last.myId)) return this.itemKey(held);
   }
-  /** The carry item survivor `pid` has on their shoulder (a pickup id), or -1. */
-  heldBy(pid: number): number {
-    for (const [id, it] of this.items) if (it.state === CARRY_ST.HELD && it.pid === pid) return id;
-    return -1;
-  }
-  /** Carry item `item` as last heard (absent: at home, where its pickup is). */
-  item(item: number): CarryItem | undefined {
-    return this.items.get(item);
-  }
-  /** Every carry item away from home, by pickup id. */
-  get carried(): ReadonlyMap<number, CarryItem> {
-    return this.items;
-  }
-
-  /** 'sw': split switch `index` (0 or 1 of Step.pair) is now in SPLIT_ST `state`, thrown by `pid` (0: it sprang back). */
-  sw(index: number, state: number, _pid: number): void {
-    if (index !== 0 && index !== 1) return;
-    this.switches[index] = state;
+  protected showSwitch(index: number, state: number): void {
     const v = this.swViews[index];
     if (!v) return;
     v.flash = 1;
@@ -334,72 +194,20 @@ export class Ch5View {
     else if (state === SPLIT_ST.BACK) this.d.fx.burst(at, 0xe8413c, 5, 3, 0.1, false, 0.4, 9);
     else if (state === SPLIT_ST.DONE) this.d.fx.burst(at, 0x51cf66, 9, 4.5, 0.16, true, 0.6, 1);
   }
-  /** Switch `index`'s last SPLIT_ST state. */
-  swState(index: number): number {
-    return this.switches[index] ?? SPLIT_ST.IDLE;
+  protected animateCar(c: CarView, e: Readonly<CarMotion>): void {
+    const { moving, lit, stopped } = e;
+    c.lamps.enabled = lit;
+    c.brake.enabled = stopped || e.dip > 0.24;
+    if (c.arm) {
+      setRot(c.arm, 0, e.arm * Math.PI * 0.5, 0);
+    }
+    // The engine's shudder while it runs, the nose dipping as it brakes and lifting as it pulls away.
+    setRot(c.body, -e.dip * 0.009, 0, moving ? Math.sin(e.t * 31) * 0.0025 : 0);
+    c.body.setLocalPosition(0, moving ? Math.abs(Math.sin(e.t * 17)) * 0.012 : 0, 0);
   }
-  /** A new step began: both switches idle again. */
-  step(): void {
-    this.switches[0] = this.switches[1] = SPLIT_ST.IDLE;
-  }
-
-  /** You looked into (true) or out of a scope (main.ts narrows the view and hides the gun; the HUD draws the overlay): a drum of yours is not drawn across the lens. */
-  scope(on: boolean): void {
-    this.scoped = on;
-  }
-
   /** Once a frame, after the remotes: ease the vehicles along, keep carried drums on their carriers, work the switches and the delivery marking. */
   update(dt: number, f: Ch5Frame): void {
-    const t = (this.time += dt),
-      k = Math.min(1, dt * EASE);
-    for (const e of this.vehs) {
-      const was = e.s;
-      if (Math.abs(e.target - e.s) > 1e-4) e.s += (e.target - e.s) * k;
-      const vel = dt > 0 ? (e.s - was) / dt : 0,
-        acc = dt > 0 ? (vel - e.vel) / dt : 0;
-      e.vel = vel;
-      e.dip += (Math.max(-1, Math.min(1, -acc * 0.25)) - e.dip) * Math.min(1, dt * 6);
-      e.t += dt;
-      const moving = e.state === ESCORT_ST.MOVING,
-        stopped =
-          e.state === ESCORT_ST.WAITING ||
-          e.state === ESCORT_ST.BLOCKED ||
-          e.state === ESCORT_ST.CROWDED;
-      // Stopped and waiting on the team: hazards at a walking blink. Something in the way: a hard fast blink.
-      const hz = e.state === ESCORT_ST.WAITING ? 1.4 : 4.5,
-        lit = stopped && (t * hz) % 1 < 0.55;
-      e.arm += ((stopped ? 1 : 0) - e.arm) * Math.min(1, dt * 7);
-      // Running: exhaust from the tail pipe every so often.
-      if (moving && (e.puff -= dt) <= 0) {
-        e.puff = 0.5;
-        const tail = carPose(e.v, e.s, e.v.cars.length - 1, this.pose),
-          tl = VEHICLES[e.v.cars[e.v.cars.length - 1]].len / 2;
-        this.d.fx.puff(
-          tail.x + Math.sin(tail.yaw) * tl + Math.cos(tail.yaw) * 0.8,
-          e.v.y + 0.45,
-          tail.z + Math.cos(tail.yaw) * tl - Math.sin(tail.yaw) * 0.8,
-          Math.sin(tail.yaw) * 1.2,
-          0.7,
-          Math.cos(tail.yaw) * 1.2,
-          0x8a86a0,
-          0.16,
-          0.7,
-          -0.4,
-          1.4,
-        );
-      }
-      for (const c of e.cars) {
-        c.lamps.enabled = lit;
-        c.brake.enabled = stopped || e.dip > 0.24;
-        if (c.arm) {
-          setRot(c.arm, 0, e.arm * Math.PI * 0.5, 0);
-        }
-        // The engine's shudder while it runs, the nose dipping as it brakes and lifting as it pulls away.
-        setRot(c.body, -e.dip * 0.009, 0, moving ? Math.sin(e.t * 31) * 0.0025 : 0);
-        c.body.setLocalPosition(0, moving ? Math.abs(Math.sin(e.t * 17)) * 0.012 : 0, 0);
-      }
-    }
-    this.place(Math.min(1, dt * 5));
+    const t = this.advance(dt);
     this.stepThings(dt, t, f.quest);
     this.last.myId = f.myId;
     this.last.x = f.x;
@@ -407,39 +215,22 @@ export class Ch5View {
     this.last.z = f.z;
   }
 
-  /** A 'reset': every item home (main.ts then marks the taken ones), switches idle. Vehicles keep their place until the next `vh`. */
-  clear(): void {
-    for (const id of [...this.drums.keys()]) this.dropDrum(id);
-    this.items.clear();
-    this.step();
-    this.scoped = false;
-    for (const e of this.vehs) {
-      e.state = PARKED;
-      e.vel = 0;
-      e.dip = 0;
-      e.arm = 0;
-    }
+  override clear(): void {
+    for (const id of this.drums.keys()) this.dropDrum(id);
+    super.clear();
   }
   dispose(): void {
     for (const e of this.drums.values()) e.destroy();
     this.drums.clear();
-    this.items.clear();
     this.swViews = [];
     this.area = null;
-    this.shownStep = -2;
     for (const v of this.vehs) for (const car of v.cars) car.dispose();
     this.root?.destroy();
     this.root = null;
     for (const m of this.meshes) m.destroy();
     this.meshes.length = 0;
-    this.vehs = [];
+    this.forgetLevel();
     this.L = null;
-  }
-
-  /** How far along its whole track vehicle `id` is drawn, 0-1 (for a map or a progress bar). */
-  along(id: number): number {
-    const e = this.vehs[id];
-    return e ? Math.min(1, e.s / Math.max(0.01, trackLen(e.v))) : 0;
   }
 
   private keep(m: pc.Mesh): pc.Mesh {
@@ -453,25 +244,6 @@ export class Ch5View {
       this.drums.delete(item);
     }
   }
-  /** Put every car on its track. `k`: how much of a turn it takes this frame (a corner of the track is a kink; the body swings round it). */
-  private place(k: number): void {
-    for (const e of this.vehs)
-      for (let i = 0; i < e.cars.length; i++) {
-        const c = e.cars[i],
-          p = carPose(e.v, e.s, i, this.pose);
-        if (Number.isNaN(c.yaw)) c.yaw = p.yaw;
-        else {
-          let d = (p.yaw - c.yaw) % TAU;
-          if (d > Math.PI) d -= TAU;
-          else if (d < -Math.PI) d += TAU;
-          c.yaw += d * k;
-        }
-        c.root.setPosition(p.x, e.v.y, p.z);
-        c.root.setEulerAngles(0, c.yaw * RAD, 0);
-        c.sync(e.s);
-      }
-  }
-
   /** What the step in play puts in the world: a split's two switches, a carry's delivery area (rebuilt when the step changes). */
   private stepThings(dt: number, t: number, quest?: readonly number[] | null): void {
     const L = this.L,
@@ -479,17 +251,7 @@ export class Ch5View {
     if (!L || !root) return;
     const world = this.d.world(),
       si = world.L === L ? world.step : -1;
-    if (si !== this.shownStep) {
-      this.shownStep = si;
-      // A vehicle whose escort leg this step is not stands parked (the next 'esc' says otherwise).
-      {
-        const st = L.def.steps[si];
-        for (const e of this.vehs)
-          if (!(st?.kind === 'escort' && st.vehicle === e.v.id)) {
-            e.state = PARKED;
-            e.vel = 0;
-          }
-      }
+    if (this.changeStep(L, si)) {
       this.swViews = [];
       this.area?.destroy();
       this.area = null;

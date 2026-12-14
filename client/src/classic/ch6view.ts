@@ -3,9 +3,10 @@
 // (with rotating dorsal wind-up key, lure pulse rings, expiry flash & feather burst), iridescent soap bubbles
 // floating ZSTATE.BUBBLE zombies, and Pop/Splash/Wash particle & shock-ring bursts.
 import * as pc from 'playcanvas';
-import { DUCK, WEAPONS, ZSTATE, ZTYPES, type WeaponDef } from '../../../shared/constants';
+import { FieldState, type Decoy, type BubbleView } from '../field-state';
+import { WEAPONS, type WeaponDef } from '../../../shared/constants';
 import type { LootKind } from '../../../shared/level';
-import { app, meshEntity, device, toonMat, makeUnlit, setRot, rgb } from './gfx';
+import { app, meshEntity, device, toonMat, makeUnlit, setRot } from './gfx';
 import { box, cylinder, sphere, ring, make, merge, toMesh, trs } from '../geo';
 import { pickupGeo } from './pickups';
 import { worldGun } from './viewmodel';
@@ -18,47 +19,16 @@ export interface Ch6ViewDeps {
 }
 
 interface DropView {
-  id: number;
-  kind: LootKind;
-  x: number;
-  y: number;
-  z: number;
   ent: pc.Entity;
   floatEnt: pc.Entity;
   ringEnt: pc.Entity;
 }
 
 interface DuckView {
-  id: number;
   ent: pc.Entity;
   keyPivot: pc.Entity;
-  x: number;
-  y: number;
-  z: number;
-  yaw: number;
-  tx: number;
-  ty: number;
-  tz: number;
-  try: number;
-  age: number;
   pulseT: number;
   tint: Float32Array;
-}
-
-interface BubbleView {
-  ent: pc.Entity;
-  x: number;
-  y: number;
-  z: number;
-  scale: number;
-}
-
-interface ShockRing {
-  ent: pc.Entity;
-  t: number;
-  dur: number;
-  r0: number;
-  r1: number;
 }
 
 const RING_COLORS: Record<string, number> = {
@@ -77,15 +47,7 @@ const dropRingColor = (kind: string): number =>
   RING_COLORS[kind] ?? ((WEAPONS.find((w) => w.id === kind)?.tier ?? 1) >= 2 ? 0xffa53a : 0x74c0fc);
 const isWeaponDrop = (kind: string): kind is WeaponDef['id'] => WEAPONS.some((w) => w.id === kind);
 
-export class Ch6View {
-  private readonly root = new pc.Entity('ch6view');
-  private readonly drops = new Map<number, DropView>();
-  private readonly takenKinds = new Map<number, LootKind>();
-  private readonly duckEnts = new Map<number, DuckView>();
-  private readonly bubbleEnts = new Map<number, BubbleView>();
-  private readonly rings: ShockRing[] = [];
-  private readonly spareRings: pc.Entity[] = [];
-
+export class Ch6View extends FieldState<DropView, DuckView> {
   private readonly dropMeshes = new Map<string, pc.Mesh>();
   private readonly ringMesh: pc.Mesh;
   private readonly ringMats = new Map<number, pc.Material>();
@@ -97,9 +59,9 @@ export class Ch6View {
   private readonly bubbleShineMat: pc.Material;
   private readonly shockMesh: pc.Mesh;
   private readonly shockMat: pc.Material;
-  private t = 0;
 
   constructor(private readonly deps: Ch6ViewDeps) {
+    super(deps.zeds);
     app.root.addChild(this.root);
     this.ringMesh = toMesh(device, make(ring(0.42, 0.56, 24)));
     this.shockMesh = toMesh(device, make(ring(0.76, 1, 28), 0xffffff));
@@ -168,35 +130,10 @@ export class Ch6View {
     return m;
   }
 
-  private pulse(
-    x: number,
-    y: number,
-    z: number,
-    r0: number,
-    r1: number,
-    dur: number,
-    color: number,
-  ): void {
-    if (this.rings.length >= 24) return;
-    const ent =
-      this.spareRings.pop() ??
-      (() => {
-        const e = meshEntity(this.shockMesh, this.shockMat);
-        this.root.addChild(e);
-        return e;
-      })();
-    ent.enabled = true;
-    ent.setPosition(x, y, z);
-    ent.setLocalScale(r0, 1, r0);
-    const mi = ent.render!.meshInstances[0];
-    mi.setParameter('uTint', rgb(color));
-    mi.setParameter('uAlpha', 0.85);
-    this.rings.push({ ent, t: 0, dur, r0, r1 });
+  protected buildRing() {
+    return meshEntity(this.shockMesh, this.shockMat);
   }
-
-  drop(id: number, kind: LootKind, x: number, y: number, z: number): void {
-    this.take(id);
-    this.takenKinds.delete(id);
+  protected buildDrop(id: number, kind: LootKind, x: number, y: number, z: number): DropView {
     const group = new pc.Entity(`drop-${id}`);
     group.setPosition(x, y, z);
     const floatEnt = isWeaponDrop(kind)
@@ -211,84 +148,28 @@ export class Ch6View {
     ringEnt.setLocalPosition(0, 0.04, 0);
     group.addChild(floatEnt);
     group.addChild(ringEnt);
-    this.root.addChild(group);
-    this.drops.set(id, { id, kind, x, y, z, ent: group, floatEnt, ringEnt });
+    return { ent: group, floatEnt, ringEnt };
   }
 
-  take(id: number): void {
-    const d = this.drops.get(id);
-    if (!d) return;
-    this.takenKinds.set(id, d.kind);
-    d.ent.destroy();
-    this.drops.delete(id);
+  protected buildDuck(x: number, y: number, z: number, yaw: number): DuckView {
+    const ent = meshEntity(this.duckBodyMesh, toonMat);
+    const keyPivot = meshEntity(this.duckKeyMesh, toonMat);
+    keyPivot.setLocalPosition(0, 0.24, 0.08);
+    ent.addChild(keyPivot);
+    const tint = new Float32Array([1, 1, 1]);
+    ent.render!.meshInstances[0].setParameter('uTint', tint);
+    keyPivot.render!.meshInstances[0].setParameter('uTint', tint);
+    ent.setPosition(x, y, z);
+    setRot(ent, 0, yaw, 0);
+    return { ent, keyPivot, tint, pulseT: 0.2 };
   }
-
-  pickedKind(id: number): LootKind | undefined {
-    return this.drops.get(id)?.kind ?? this.takenKinds.get(id);
-  }
-
-  getDrops(): ReadonlyMap<number, { id: number; kind: LootKind; x: number; y: number; z: number }> {
-    return this.drops;
-  }
-
-  ducks(dk: number[] | undefined): void {
-    const seen = new Set<number>();
-    if (dk) {
-      for (let i = 0; i + 4 < dk.length; i += 5) {
-        const id = dk[i],
-          x = dk[i + 1],
-          z = dk[i + 2],
-          y = dk[i + 3],
-          yaw = dk[i + 4];
-        seen.add(id);
-        let d = this.duckEnts.get(id);
-        if (!d) {
-          const ent = meshEntity(this.duckBodyMesh, toonMat);
-          const keyPivot = meshEntity(this.duckKeyMesh, toonMat);
-          keyPivot.setLocalPosition(0, 0.24, 0.08);
-          ent.addChild(keyPivot);
-          const tint = new Float32Array([1, 1, 1]);
-          ent.render!.meshInstances[0].setParameter('uTint', tint);
-          keyPivot.render!.meshInstances[0].setParameter('uTint', tint);
-          ent.setPosition(x, y, z);
-          setRot(ent, 0, yaw, 0);
-          this.root.addChild(ent);
-          d = {
-            id,
-            ent,
-            keyPivot,
-            x,
-            y,
-            z,
-            yaw,
-            tx: x,
-            ty: y,
-            tz: z,
-            try: yaw,
-            age: 0,
-            pulseT: 0.2,
-            tint,
-          };
-          this.duckEnts.set(id, d);
-        }
-        d.tx = x;
-        d.ty = y;
-        d.tz = z;
-        d.try = yaw;
-      }
-    }
-    for (const [id, d] of this.duckEnts) {
-      if (!seen.has(id)) {
-        // Playful duck burst: yellow feathers + comic stars + golden lure pop ring.
-        const pos = { x: d.x, y: d.y + 0.35, z: d.z };
-        this.deps.fx.featherPuff(pos, 14, 4.5, 2.2);
-        this.deps.fx.burst(pos, 0xffd43b, 14, 6.5, 0.22, true, 0.45, 2);
-        this.deps.fx.poof(pos, 0xfff3b0, 9, 0.45);
-        this.pulse(d.x, d.y + 0.08, d.z, 0.3, 3.2, 0.45, 0xffd43b);
-        d.ent.destroy();
-        this.duckEnts.delete(id);
-      }
-    }
+  protected endDuck(d: Decoy) {
+    // Playful duck burst: yellow feathers + comic stars + golden lure pop ring.
+    const pos = { x: d.x, y: d.y + 0.35, z: d.z };
+    this.deps.fx.featherPuff(pos, 14, 4.5, 2.2);
+    this.deps.fx.burst(pos, 0xffd43b, 14, 6.5, 0.22, true, 0.45, 2);
+    this.deps.fx.poof(pos, 0xfff3b0, 9, 0.45);
+    this.pulse(d.x, d.y + 0.08, d.z, 0.3, 3.2, 0.45, 0xffd43b);
   }
 
   pop(x: number, y: number, z: number): void {
@@ -317,102 +198,38 @@ export class Ch6View {
     this.pulse(pos.x, pos.y + 0.08, pos.z, 0.3, 1.8, 0.35, 0x9bf6ff);
   }
 
-  clear(): void {
-    for (const d of this.drops.values()) d.ent.destroy();
-    this.drops.clear();
-    this.takenKinds.clear();
-    for (const d of this.duckEnts.values()) d.ent.destroy();
-    this.duckEnts.clear();
-    for (const b of this.bubbleEnts.values()) b.ent.destroy();
-    this.bubbleEnts.clear();
-    for (const r of this.rings) {
-      r.ent.enabled = false;
-      this.spareRings.push(r.ent);
-    }
-    this.rings.length = 0;
-  }
-
-  update(dt: number): void {
-    this.t += dt;
+  protected override animateDrops() {
     for (const d of this.drops.values()) {
       d.floatEnt.setLocalPosition(0, 0.65 + Math.sin(this.t * 3 + d.id) * 0.08, 0);
       d.floatEnt.setLocalEulerAngles(0, (this.t * 70 + d.id * 25) % 360, 0);
     }
-    const k = Math.min(1, dt * 14);
-    for (const d of this.duckEnts.values()) {
-      d.age += dt;
-      d.x += (d.tx - d.x) * k;
-      d.y += (d.ty - d.y) * k;
-      d.z += (d.tz - d.z) * k;
-      const dy = Math.atan2(Math.sin(d.try - d.yaw), Math.cos(d.try - d.yaw));
-      d.yaw += dy * k;
-      const waddleRad = Math.sin(d.age * 16) * ((14 * Math.PI) / 180),
-        hop = Math.abs(Math.sin(d.age * 16)) * 0.04;
-      d.ent.setPosition(d.x, d.y + hop, d.z);
-      setRot(d.ent, 0, d.yaw, waddleRad);
-      const hurry = d.age > DUCK.time - 1.5;
-      d.keyPivot.setLocalEulerAngles(0, (d.age * (hurry ? -720 : -360)) % 360, 0);
-      if (hurry) {
-        const f = Math.sin(this.t * 28) > 0 ? 1 : 0;
-        d.tint[0] = 1 + f * 0.4;
-        d.tint[1] = 1 - f * 0.45;
-        d.tint[2] = 1 - f * 0.55;
-      }
-      if ((d.pulseT -= dt) <= 0) {
-        d.pulseT = hurry ? 0.24 : 0.48;
-        this.pulse(d.x, d.y + 0.06, d.z, 0.2, 1.8, 0.42, hurry ? 0xff7a1a : 0xffd43b);
-      }
+  }
+  protected animateDuck(d: Decoy & DuckView, dt: number, hurry: boolean) {
+    const waddleRad = Math.sin(d.age * 16) * ((14 * Math.PI) / 180),
+      hop = Math.abs(Math.sin(d.age * 16)) * 0.04;
+    d.ent.setPosition(d.x, d.y + hop, d.z);
+    setRot(d.ent, 0, d.yaw, waddleRad);
+    d.keyPivot.setLocalEulerAngles(0, (d.age * (hurry ? -720 : -360)) % 360, 0);
+    if (hurry) {
+      const f = Math.sin(this.t * 28) > 0 ? 1 : 0;
+      d.tint[0] = 1 + f * 0.4;
+      d.tint[1] = 1 - f * 0.45;
+      d.tint[2] = 1 - f * 0.55;
     }
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const r = this.rings[i];
-      r.t += dt;
-      if (r.t >= r.dur) {
-        r.ent.enabled = false;
-        this.spareRings.push(r.ent);
-        this.rings.splice(i, 1);
-        continue;
-      }
-      const p = r.t / r.dur,
-        s = r.r0 + (r.r1 - r.r0) * (1 - (1 - p) * (1 - p));
-      r.ent.setLocalScale(s, 1, s);
-      r.ent.render!.meshInstances[0].setParameter('uAlpha', (1 - p) * 0.8);
+    if ((d.pulseT -= dt) <= 0) {
+      d.pulseT = hurry ? 0.24 : 0.48;
+      this.pulse(d.x, d.y + 0.06, d.z, 0.2, 1.8, 0.42, hurry ? 0xff7a1a : 0xffd43b);
     }
-    const seen = new Set<number>();
-    for (const z of this.deps.zeds.values()) {
-      if (z.st !== ZSTATE.BUBBLE) continue;
-      seen.add(z.id);
-      const scale = Math.max(0.75, ZTYPES[z.type].scale * 0.78);
-      let b = this.bubbleEnts.get(z.id);
-      if (!b) {
-        const ent = meshEntity(this.bubbleMesh, this.bubbleMat);
-        ent.addChild(meshEntity(this.bubbleShineMesh, this.bubbleShineMat));
-        this.root.addChild(ent);
-        b = {
-          ent,
-          x: z.x,
-          y: z.chibi.group.getPosition().y + 0.72 * ZTYPES[z.type].scale,
-          z: z.z,
-          scale,
-        };
-        this.bubbleEnts.set(z.id, b);
-      }
-      const gy = z.chibi.group.getPosition().y,
-        sq = 1 + Math.sin(this.t * 6 + z.id) * 0.04;
-      b.x = z.x;
-      b.y = gy + 0.72 * ZTYPES[z.type].scale;
-      b.z = z.z;
-      b.ent.setPosition(b.x, b.y, b.z);
-      b.ent.setLocalScale(b.scale * sq, b.scale / sq, b.scale * sq);
-    }
-    for (const [id, b] of this.bubbleEnts) {
-      if (!seen.has(id)) {
-        const pos = { x: b.x, y: b.y, z: b.z };
-        this.deps.fx.burst(pos, 0x9bf6ff, 12, 5.5, 0.12, false, 0.35, 8);
-        this.deps.fx.burst(pos, 0xffffff, 4, 4, 0.14, true, 0.25, 1);
-        this.pulse(b.x, b.y - 0.3, b.z, 0.3, 1.5, 0.28, 0x9bf6ff);
-        b.ent.destroy();
-        this.bubbleEnts.delete(id);
-      }
-    }
+  }
+  protected buildBubble() {
+    const ent = meshEntity(this.bubbleMesh, this.bubbleMat);
+    ent.addChild(meshEntity(this.bubbleShineMesh, this.bubbleShineMat));
+    return ent;
+  }
+  protected endBubble(b: BubbleView) {
+    const pos = { x: b.x, y: b.y, z: b.z };
+    this.deps.fx.burst(pos, 0x9bf6ff, 12, 5.5, 0.12, false, 0.35, 8);
+    this.deps.fx.burst(pos, 0xffffff, 4, 4, 0.14, true, 0.25, 1);
+    this.pulse(b.x, b.y - 0.3, b.z, 0.3, 1.5, 0.28, 0x9bf6ff);
   }
 }
