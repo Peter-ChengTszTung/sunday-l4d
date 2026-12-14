@@ -242,6 +242,47 @@ export function commands(task: string, only: string[] = []) {
         );
       break;
     case 'settings':
+      for (const mode of ['classic', 'realism']) {
+        page(
+          'roundtrip-' + mode,
+          '--switches=6',
+          '--release',
+          '--width=1280',
+          ...(mode === 'classic' ? ['--classic'] : ['--chapter=1']),
+        );
+      }
+      for (const stage of [
+        'battle',
+        'hazards',
+        'checkpoint',
+        'chapter',
+        'rescue',
+        'freight',
+        'convoy',
+      ]) {
+        page(
+          'switch-' + stage,
+          '--party=switch-' + stage,
+          '--release',
+          '--width=1024',
+          '--dpr=1',
+          ...(stage === 'chapter' ? ['--chapter=1'] : []),
+        );
+      }
+      page('floor-apron', '--ground-view', '--release', '--width=1920', '--height=1080', '--dpr=1');
+      page(
+        'wet-interior',
+        '--bench=3',
+        '--explore',
+        '--hold=indoor',
+        '--release',
+        '--width=1920',
+        '--height=1080',
+        '--dpr=1',
+        '--memory',
+        '--query=ssr=high',
+        '--pair-cost=ssrOff,ssrLow,ssrMedium,ssrHigh,ssrUltra,ssrCustom,ssrOriginal',
+      );
       for (const lang of ['en', 'zh-hant']) {
         for (const mode of ['classic', 'realism'])
           page(

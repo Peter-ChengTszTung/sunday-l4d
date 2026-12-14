@@ -35,6 +35,7 @@ export async function restore(
   assert(first.alive && first.guest && first.room === '#' + code);
   const observations: Record<string, unknown> = { first };
   let last = first.snaps;
+  let latest: Report | undefined;
   async function inspect(id: string, presentation: string, value: string, inRoom: boolean) {
     await wait('document.documentElement.dataset.presentation===' + JSON.stringify(presentation));
     await a.until('q.snaps>' + last, 'host continues receiving');
@@ -52,7 +53,14 @@ export async function restore(
     assert.equal(guest.mode, value);
     assert.equal(guest.quality, '2');
     assert.deepEqual(guest.pause, [value, '2']);
-    assert.equal(guest.comfortControls, presentation === 'realistic' ? 4 : 0);
+    const same = latest?.entry === guest.entry;
+    const built = presentation === 'realistic' && (!same || latest?.presentation !== presentation);
+    assert.equal(guest.comfortControls, (same ? latest!.comfortControls : 0) + (built ? 4 : 0));
+    latest = guest;
+    assert.equal(guest.styles, 1);
+    assert.equal(guest.activeCameras, 1);
+    assert(!guest.lost && !guest.status);
+    assert.equal(guest.presentation, presentation);
     assert.equal(await page.eval('location.hash'), first.room);
     if (inRoom) assert.equal(await page.eval('engine.stats.audio.running'), 1);
     const record = { owner, guest };
@@ -100,36 +108,48 @@ export async function restore(
   ]) {
     const start = await joinRoom(label + '-joined', v);
     assert.equal(start.guest.entry, prior);
-    const style = start.guest.presentation;
     const note = `document.querySelector('${warning}')`;
-    await choose(target);
-    await wait('observer.snaps>' + (start.guest.snaps + 10) + '&& !' + note + '.hidden');
-    await page.eval(note + ".scrollIntoView({block:'center',behavior:'instant'})");
-    const warn = await inspect(label + '-request', style, target, true);
-    assert.match(warn.guest.summary, /Reloading leaves this game/);
-    assert.match(warn.guest.summary, /RELOAD AND LEAVE/);
-    assert.equal(warn.guest.entry, prior);
-    assert.equal(warn.owner.guest, start.owner.guest);
-    await Promise.all([a.shot(label + '-warn'), capture(label + '-warn-ren', warn, page)]);
-    await choose(v);
-    await wait('observer.snaps>' + (warn.guest.snaps + 5) + '&& ' + note + '.hidden');
-    const cancel = await inspect(label + '-cancel', style, v, true);
-    assert.equal(cancel.owner.guest, start.owner.guest);
-    assert.equal(cancel.guest.entry, prior);
-    await choose(target);
-    await wait('!' + note + '.hidden');
-    await page.click(warning + ' button');
-    await a.until('g.mates.size===0', 'explicit departure');
+    let count = start.guest.snaps;
+    for (const [step, mode] of [
+      ['live', target],
+      ['back', v],
+      ['kept', target],
+    ]) {
+      await choose(mode);
+      await wait(
+        `document.documentElement.dataset.presentation==='${mode}'&&observer.snaps>${count + 8}&&engine.stats.audio.running===1`,
+      );
+      await page.eval("mode('pause').scrollIntoView({block:'center',behavior:'instant'})");
+      const id = label + '-' + step;
+      const changed = await inspect(id, mode, mode, true);
+      assert.equal(changed.guest.summary, '');
+      assert(await page.eval(note + '.hidden'));
+      assert.equal(changed.guest.entry, prior);
+      assert.equal(changed.owner.guest, start.owner.guest);
+      assert.equal(changed.guest.sockets, 1);
+      assert.deepEqual(changed.guest.draft, start.guest.draft);
+      count = changed.guest.snaps;
+      if (step === 'live') await Promise.all([a.shot(id), capture(id + '-ren', changed, page)]);
+    }
+
+    // Preserve the original reconnect test independently of switching.
+    // The driver deliberately reloads after all continuity assertions.
+    await page.eval('setTimeout(()=>location.reload(),45)');
+    await a.until('g.mates.size===0', 'deliberate reconnect between fixtures');
     await wait('performance.timeOrigin!==' + prior + "&&!document.getElementById('invite').hidden");
     const r = await inspect(label + '-lobby', target, target, false);
     assert.notEqual(r.guest.entry, prior);
+    assert.equal(r.guest.visited, 1);
+    assert.deepEqual(r.guest.prohibited, []);
     prior = r.guest.entry;
     await capture(label + '-lobby-ren', r, page);
   }
   const end = await joinRoom('restored', 'realistic');
   assert.equal(end.guest.entry, prior);
   assert.equal(seen.size, 4);
-  console.log('Same checkpoint host across both reloads and rejoined presentations', first.room, [
-    ...seen,
-  ]);
+  console.log(
+    'One checkpoint host, six live changes and independent reconnect checks',
+    first.room,
+    [...seen],
+  );
 }

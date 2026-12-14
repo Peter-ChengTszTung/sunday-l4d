@@ -105,6 +105,66 @@ function pair(
   });
 }
 export function live(cards: Card[], preview: boolean) {
+  const switches = 'switch-battle';
+  const game = switches + '/party.json';
+  if (!preview || existsSync(join(root, game))) {
+    const session = raw<{
+      conclusion: { room: string; ids: number[] };
+      'live-changes': { totals: number[]; ids: number[] };
+    }>(game);
+    const run = session['live-changes'];
+    assert.deepEqual(run.ids, session.conclusion.ids);
+    assert.equal(run.ids.length, 4);
+    const snapshots = raw<
+      Record<
+        string,
+        { pose: { presentation: string; player: number; population: number; code: string } }
+      >
+    >(switches + '/shots.json');
+    for (const [i, [id, title]] of (
+      [
+        ['down', 'Incapacitation'],
+        ['aid', 'Revival in progress'],
+        ['recovery', 'Back on foot'],
+        ['split', 'Boss split'],
+        ['pack', '96 infected before changing modes'],
+        ['pack-after', '96 infected after changing modes'],
+        ['pack-combat', 'Live fire after switching back'],
+      ] as const
+    ).entries()) {
+      const names = ['ivo', 'mara'] as const;
+      const seats = names
+        .map((name, seat) => {
+          const { pose } = snapshots[id + '-' + name];
+          assert.equal(pose.code, '#' + session.conclusion.room);
+          assert.equal(pose.player, run.ids[seat]);
+          if (id === 'pack' || id === 'pack-after') assert.equal(pose.population, 96);
+          return { name, mode: pose.presentation, seat };
+        })
+        .sort((a, b) => a.mode.localeCompare(b.mode));
+      assert.deepEqual(
+        seats.map((s) => s.mode),
+        ['classic', 'realistic'],
+      );
+      const [a, b] = seats;
+      const name = (s: typeof a) => (s.seat === 0 ? 'Ivo' : 'Mara');
+      pair(
+        cards,
+        switches,
+        id,
+        'Live graphics changes',
+        'Room ' + session.conclusion.room + ' · ' + (i + 1),
+        title,
+        name(a) + ' · Classic',
+        name(b) + ' · Realism',
+        'Four connected players changed presentation ' +
+          run.totals.join(' / ') +
+          ' times respectively. The left camera follows the Classic player of the pair. Both retained their original player IDs.',
+        game,
+        [a.name, b.name],
+      );
+    }
+  }
   if (!preview || existsSync(join(root, summary))) {
     const { run, travel, steps, finish } = passageData();
     const holds = steps.filter((s) => s.hold);
@@ -643,7 +703,9 @@ export function live(cards: Card[], preview: boolean) {
           };
           guest: {
             quality: string;
-            style: string;
+            entry: number;
+            snaps: number;
+            sockets: number;
             presentation: string;
             connected: boolean;
             worlds: number;
@@ -654,7 +716,17 @@ export function live(cards: Card[], preview: boolean) {
     >(history);
     const snapshots = Object.values(records).filter((x) => x.owner);
     const initial = records.invite.owner;
-    assert.equal(snapshots.length, 10);
+    assert.equal(snapshots.length, 12);
+    for (const label of ['to-sharp', 'to-realistic']) {
+      const before = records[label + '-joined'];
+      for (const key of ['live', 'back', 'kept']) {
+        const r = records[label + '-' + key];
+        assert.equal(r.owner.guest, before.owner.guest);
+        assert.equal(r.guest.entry, before.guest.entry);
+        assert(r.guest.connected && r.guest.sockets === 1 && r.guest.snaps > before.guest.snaps);
+        assert.equal(r.guest.presentation === before.guest.presentation, key === 'back');
+      }
+    }
     for (const [i, { owner, guest }] of snapshots.entries()) {
       assert(
         owner.alive &&
@@ -685,13 +757,13 @@ export function live(cards: Card[], preview: boolean) {
       ['aid', 'Giving aid'],
       ['recovery', 'Both standing'],
       ['to-sharp-joined', 'Follow the original invitation'],
-      ['to-sharp-warn', 'Request Classic'],
+      ['to-sharp-live', 'Switch to Classic in the room'],
       ['to-realistic-joined', 'Return in Classic'],
-      ['to-realistic-warn', 'Request Realism'],
+      ['to-realistic-live', 'Switch to Realism in the room'],
       ['restored', 'Return in Realism'],
     ]) {
       const action = !(id.startsWith('to-') || id === 'restored');
-      const style = id.startsWith('to-realistic-') ? 'Classic' : 'Realism';
+      const style = !action && records[id].guest.presentation === 'classic' ? 'Classic' : 'Realism';
       pair(
         cards,
         old,
@@ -704,7 +776,7 @@ export function live(cards: Card[], preview: boolean) {
         'The left player runs an unmodified build from the original checkpoint. ' +
           (action
             ? 'Both clients share the same Testing Room. The driver controls positions and spawns to isolate the action.'
-            : 'Each choice was cancelled before a second request and explicit reload. The same host kept playing. The guest rejoined through the invitation.'),
+            : 'The guest changed graphics three times per session with one socket and one player ID. Separate reloads checked that saved preferences and invitations survived a reconnect.'),
         history,
       );
     }

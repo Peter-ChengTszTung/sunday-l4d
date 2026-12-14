@@ -394,6 +394,7 @@ export class Stock {
       regions: this.lastSet?.length ?? 0,
       generation: this.generation,
       lookAhead: this.next?.stats,
+      preparing: this.next?.scheduled,
       built: this.opened,
       variants: this.variants,
     };

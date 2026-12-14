@@ -91,8 +91,14 @@ export async function convoy(g: Party) {
     await p.call(`
     const route=${JSON.stringify(route)};
     const at=s=>route[Math.min(route.length-1,Math.max(0,Math.round((s+24)*2)))];
-    const cars=g.app.root.findByName('ch5').children.filter(e=>e.name.startsWith('car-${key}-'));
-    if(cars.length!==${v.cars.length})throw Error('missing cars: '+cars.map(x=>x.name));
+    // Resolve the current graph at every measurement. A presentation
+    // replacement must have all three cars in the right poses too.
+    const cars=()=>{
+      const list=g.app.root.findByName('ch5').children.filter(e=>e.name.startsWith('car-${key}-'));
+      if(list.length!==${v.cars.length})throw Error('missing cars: '+list.map(x=>x.name));
+      return list;
+    };
+    cars();
     const trail=q.trail={distance:0,samples:[],progress:0};
     let x=m.x,z=m.z,last=-1;
     q.clear=()=>{for(const key of ['KeyW','KeyS','KeyA','KeyD'])g.keys.delete(key)};
@@ -118,7 +124,7 @@ export async function convoy(g: Party) {
       if(now-last>=450&&qx){
         last=now;
         trail.progress=Math.max(trail.progress,qx[1]);
-        trail.samples.push([s,x,z,qx[0],qx[1],cars.map(e=>{const p=e.getPosition();return [p.x,p.y,p.z]})]);
+        trail.samples.push([s,x,z,qx[0],qx[1],cars().map(e=>{const p=e.getPosition();return [p.x,p.y,p.z]})]);
       }
     };
     engine.on('frameend',q.escort);

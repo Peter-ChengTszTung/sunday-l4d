@@ -211,7 +211,7 @@ async function capture(id: string, pose: unknown, page = host, approach?: number
 }
 try {
   const inspect = `
- ${opt('turnover') || opt('revisit') || args.includes('--memory') || args.includes('--live-quality') ? resources : ''}
+ ${opt('turnover') || opt('switches') || opt('party').startsWith('switch') || opt('revisit') || args.includes('--memory') || args.includes('--live-quality') ? resources : ''}
  window.errors=[]; window.programs=[];
  const report=(...a)=>{errors.push(a.join(' '))};
  const oldError=console.error;
@@ -354,6 +354,13 @@ try {
       console.log('Cold shader trial', coldVariant, programs);
     }
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (args.includes('--ground-view')) {
+    const { groundView } = await import('./ground-view');
+    const data = await groundView(page, url, capture, args.includes('--ground-control'));
+    writeFileSync(join(dir, 'ground.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (opt('switches')) {
+    const { repeated } = await import('./live-switch');
+    await repeated(page, url, dir, capture, Number(opt('switches')), Number(opt('chapter', '0')));
   } else if (args.includes('--live-quality')) {
     const { liveQuality } = await import('./live-quality');
     const data = await liveQuality(

@@ -41,8 +41,11 @@ export class Party {
   frames(n: number) {
     return this.all((p) => p.call('await frames(' + n + ')'));
   }
-  capture(name: string) {
-    return this.all((p) => p.shot(name));
+  afterShot?: (name: string) => Promise<void>;
+  async capture(name: string) {
+    const photos = await this.all((p) => p.shot(name));
+    await this.afterShot?.(name);
+    return photos;
   }
   async event(name: string, action: () => Promise<unknown>, shot: string) {
     await this.all((p) => p.arm(name));
@@ -129,7 +132,16 @@ export class Party {
         'wrong rig on ' + labels[i],
       );
       assert.equal(r.prep !== undefined, real);
-      if (!real)
+      if (this.afterShot) {
+        // Resource Timing also lists deliberately unloaded entries.
+        // Both styles must have been visited by this stage.
+        assert.equal(key, 'exit');
+        assert(r.workers.some((w) => w.includes('prepare-worker')));
+        const entries = r.modules.filter(
+          (k) => k.startsWith('/assets/entry-') && k.endsWith('.js'),
+        );
+        if (entries.length) assert.equal(new Set(entries).size, 2);
+      } else if (!real)
         assert(
           ![...r.modules, ...r.workers].some((u) =>
             /realistic\.css|\/src\/(sound|realism)\/|prepare-worker|prewarm-/.test(u),
@@ -237,13 +249,13 @@ export async function party(
       group.team.push(new Player(page, labels[i], capture));
     }
     const map =
-      timing || stage === 'convoy'
+      timing || stage === 'convoy' || stage === 'switch-convoy'
         ? 5
-        : stage === 'checkpoint'
+        : stage === 'checkpoint' || stage === 'switch-checkpoint'
           ? 0
-          : stage === 'campaign'
+          : stage === 'campaign' || stage === 'switch-chapter'
             ? chapter
-            : stage === 'freight' || stage === 'ride'
+            : stage === 'freight' || stage === 'switch-freight' || stage === 'ride'
               ? 7
               : stage === 'fuel' || stage === 'record-fuel'
                 ? 4
@@ -275,7 +287,24 @@ export async function party(
       await (
         await import('./squad-benchmark')
       ).measureSquad(group, stage, profile, compare, isolate, peers);
-    else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
+    else if (stage.startsWith('switch-')) {
+      const test = (await import('./live-switch')).withChanges(group);
+      if (stage === 'switch-battle') {
+        await exercise(group);
+        await switches(group);
+        await boss(group);
+        await test.crowd();
+      } else if (stage === 'switch-hazards') await hazards(group);
+      else if (stage === 'switch-checkpoint') await (await import('./crossing')).checkpoint(group);
+      else if (stage === 'switch-chapter')
+        await (await import('./crossing')).crossing(group, chapter, legs);
+      else if (stage === 'switch-pack') await test.crowd();
+      else if (stage === 'switch-rescue') await casualty(group);
+      else if (stage === 'switch-freight') await (await import('./freight')).freight(group);
+      else if (stage === 'switch-convoy') await (await import('./convoy')).convoy(group);
+      else throw Error('Unrecognised switch test ' + stage);
+      await test.finish();
+    } else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'yard') await (await import('./daydream')).daydream(group);
     else if (stage === 'convoy') await (await import('./convoy')).convoy(group);
     else if (stage === 'ride') await (await import('./ride')).dreamWheel(group);

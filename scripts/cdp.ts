@@ -31,6 +31,9 @@ interface AllocationSite {
 export interface CdpPage {
   /** Force collection only between resource checks, never during a timed trial. */
   heap(collect?: boolean): Promise<HeapUsage>;
+  domCounters(): Promise<{ documents: number; nodes: number; jsEventListeners: number }>;
+  /** Local diagnostic profiles only, always outside a timed trial. */
+  heapSnapshot(write: (chunk: string) => void): Promise<void>;
   /** Cumulative main-thread counters, in a diagnostic browser only. */
   pageCosts(): Promise<() => Promise<Record<string, number>>>;
   allocations(): Promise<() => Promise<{ bytes: number; sites: [string, number][] }>>;
@@ -209,6 +212,7 @@ export async function launchChromium(
     pending.clear();
   });
   let recording: ((image: Buffer, epochMs: number) => void) | undefined;
+  let heapWriter: ((chunk: string) => void) | undefined;
   let videoError: Error | undefined;
   let tracing: { events: unknown[]; resolve: () => void; dropped?: boolean } | undefined;
   ws.addEventListener('message', (ev) => {
@@ -221,11 +225,16 @@ export async function launchChromium(
         metadata: { timestamp?: number };
         sessionId: number;
         data: string;
+        chunk?: string;
         value?: unknown[];
         dataLossOccurred?: boolean;
         entry?: { level: string; source: string; text: string };
       };
     };
+    if (msg.method === 'HeapProfiler.addHeapSnapshotChunk' && msg.params?.chunk) {
+      heapWriter?.(msg.params.chunk);
+      return;
+    }
     if (msg.method === 'Log.entryAdded' && msg.params?.entry) {
       const { level, source, text } = msg.params.entry;
       if (
@@ -303,6 +312,18 @@ export async function launchChromium(
   }
 
   const page: CdpPage = {
+    domCounters: () => send('Memory.getDOMCounters'),
+    async heapSnapshot(write) {
+      if (heapWriter) throw Error('Heap snapshot in progress');
+      await send('HeapProfiler.enable');
+      heapWriter = write;
+      try {
+        await send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+      } finally {
+        heapWriter = undefined;
+        await send('HeapProfiler.disable');
+      }
+    },
     heap: async (collect = false) => {
       if (collect) await send('HeapProfiler.collectGarbage');
       return send<HeapUsage>('Runtime.getHeapUsage');

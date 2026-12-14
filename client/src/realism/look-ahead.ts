@@ -24,6 +24,9 @@ export class LookAhead {
   private regions?: Uint8Array;
   private readonly budget = 4 * 1024 * 1024;
   readonly stats = { prepared: 0, needed: 0, bytes: 0, ms: 0, peak: 0 };
+  get scheduled() {
+    return this.handle !== undefined;
+  }
   constructor(
     private readonly sources: readonly Neighbourhood[],
     private readonly grass: string | null,

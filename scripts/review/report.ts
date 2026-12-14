@@ -344,8 +344,8 @@ function validation() {
   )}
   <p><a href="#last-stop-leg-entry">View the journey</a> · ${href('Event log', 'last-stop/passage.json')} · ${href('Both client logs', 'last-stop/observations.json')} · ${href('Route samples', 'last-stop/travel.json')}</p>
   <h3>Compatibility with the original checkpoint</h3>
-  <p>A production build from ${checkpoint.slice(0, 7)} hosted a guest using Realism in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest then used ordinary invitations without debug input and tested both changes, first cancelling and then explicitly reloading. The host received snapshots throughout, keeping the same tab, identity and room. The guest rejoined manually and received a new ID on each connection.</p>
-  <p><a href="#previous-aid">View the revive</a> · <a href="#previous-to-sharp-warn">View the warning</a> · ${href('Connection log', 'previous/continuity.json')}</p>`;
+  <p>A production build from ${checkpoint.slice(0, 7)} hosted a guest using Realism in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest used the standard invitation and switched graphics six times. The host kept receiving snapshots and the guest kept one socket and player ID through each series of changes. Separate reloads tested whether the guest could still rejoin through the same invitation.</p>
+  <p><a href="#previous-aid">View the revive</a> · <a href="#previous-to-sharp-live">View the live change</a> · ${href('Connection log', 'previous/continuity.json')}</p>`;
   const room = raw<{
     entry: {
       room: string;
@@ -403,6 +403,17 @@ function validation() {
     ['quality-realism-zh-hant', '寫實畫面設定', 'live-quality'],
     ['rays-en', 'SSR and custom steps', 'reflections'],
     ['rays-zh-hant', '螢幕空間反射', 'reflections'],
+    ['wet-interior', 'Six SSR choices on one frame', 'benchmark'],
+    ['floor-apron', 'Knockdown and ground texture uploads', 'ground'],
+    ['roundtrip-classic', 'Repeated changes from Classic', 'switches'],
+    ['roundtrip-realism', 'Repeated changes from Realism', 'switches'],
+    ['switch-battle', 'Live changes in combat, revival, split switches and boss', 'party'],
+    ['switch-hazards', 'Live changes during attacks', 'party'],
+    ['switch-checkpoint', 'Live changes during a checkpoint restart', 'party'],
+    ['switch-chapter', 'Live changes through a chapter boundary', 'party'],
+    ['switch-rescue', 'Live changes during spectator mode and rescue', 'party'],
+    ['switch-freight', 'Live changes during a delivery', 'party'],
+    ['switch-convoy', 'Live changes during an escort', 'party'],
     ['choose', 'Graphics', 'quality'],
     ['choose-zh', '繁體中文', 'quality'],
     ['quota-zh', 'Storage full', 'quality'],

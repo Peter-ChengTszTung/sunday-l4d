@@ -23,6 +23,7 @@ import { report } from './report';
 import { trialTables } from './trials';
 import { opening } from './opening';
 import { live, sideBySide } from './live';
+import { reflectionTrials } from '../reflect-probe';
 import type { Card } from './reader';
 import type { Cuts } from './reel';
 
@@ -301,9 +302,9 @@ for (const [dir, set] of [
       'desktop-default': 'New profile · Classic · Sharp',
       'desktop-enhanced': 'Realism · Sharp',
       'desktop-adaptive': 'Adaptive resolution · 60 FPS',
-      'desktop-to-fastest-warn': 'Pending change to Classic · Fastest',
+      'desktop-to-fastest-live': 'Live change to Classic · Fastest',
       'desktop-restored': 'Back to Classic · Balanced',
-      'desktop-to-realistic-warn': 'Pending change to Realism',
+      'desktop-to-realistic-live': 'Live change to Realism',
     },
   ],
 ] as const) {
@@ -319,7 +320,7 @@ for (const [dir, set] of [
       title,
       number: graphics ? 'Quality' : front ? 'Navigation' : 'HUD',
       note: graphics
-        ? 'Classic and Realism each remember a resolution cap. A pending mode change leaves play uninterrupted. Reloading to apply it disconnects only this client. The adaptive option adjusts the Realism world during play.'
+        ? 'Classic and Realism each remember a resolution cap. The switch preserves the active room, player and audio clock while the browser rebuilds the scene. The adaptive option adjusts the Realism world during play.'
         : front
           ? 'Live desktop menu navigation in English and Traditional Chinese. The gamepad selector uses a simulated standard controller.'
           : 'Layout study on a live game frame. The review tool supplies the party, inventory and objective values to exercise crowded states.',
@@ -328,6 +329,57 @@ for (const [dir, set] of [
       height: en.height,
       images: [en.source, zh.source],
       evidence: [ref('English', dir + '/shots.json'), ref('繁體中文', dir + '-zh/shots.json')],
+    });
+  }
+}
+const room = 'wet-interior';
+const lens = room + '/benchmark.json';
+if (!preview || existsSync(join(root, lens))) {
+  type IndirectStudy = {
+    setup: { reflectionTrials: typeof reflectionTrials; reflection: number[]; msaa: number[][] };
+    results: Record<string, { ms: number }>;
+    images: Record<string, { pixels: number; peak: number }>;
+  };
+  const { setup, results, images } = raw<{ marginal: { indoor: IndirectStudy } }>(lens).marginal
+    .indoor;
+  assert.deepEqual(setup.reflectionTrials, reflectionTrials);
+  assert.deepEqual(setup.reflection, reflectionTrials.ssrHigh);
+  assert.equal(images.control.pixels, 0);
+  assert.equal(images.ssrOriginal.pixels, 0);
+  const still = (id: string, title: string) => shot(room, 'indoor-' + id + '-rain', title);
+  const high = still('ssrOriginal', 'Original · 23 + 5');
+  const { width, height } = high;
+  assert.deepEqual([width, height], [1920, 1080]);
+  for (const target of setup.msaa) assert.deepEqual(target, [width, height, 4]);
+  for (const [id, [march, refine]] of Object.entries(reflectionTrials)) {
+    const label = id.slice(3);
+    const next = still(id, label + ' · ' + march + ' + ' + refine);
+    assert.deepEqual([next.width, next.height], [width, height]);
+    cards.push({
+      section: 'Interface',
+      group: 'Screen-Space Reflections (SSR)',
+      key: 'ray-' + id,
+      number: 'Chapter 4 · Interior',
+      title: label + ' SSR',
+      note:
+        'Same depth, camera and animation time. ' +
+        images[id].pixels.toLocaleString('en-US') +
+        ' pixels differ from High before encoding. The median for this held frame was ' +
+        results[id].ms.toFixed(2) +
+        ' ms over six blocks of nine draws. See the performance tables for gameplay rates.',
+      caption:
+        width +
+        ' × ' +
+        height +
+        ' · 4× MSAA · ' +
+        march +
+        ' marching steps · ' +
+        refine +
+        ' refinements',
+      width,
+      height,
+      images: [high.source, next.source],
+      evidence: [ref('Comparison samples', lens), ref('Camera', room + '/shots.json')],
     });
   }
 }
