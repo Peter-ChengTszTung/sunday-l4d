@@ -29,6 +29,8 @@ type Report = {
   shots?: number;
   warnings?: string[];
   worlds?: number;
+  styles?: View[];
+  backgroundFrames?: number;
   cull?: string;
   modules?: string[];
   workers?: string[];
@@ -112,6 +114,18 @@ function harness(mode: View) {
       await until(()=>g.state().inGame&&m.id&&snaps>3,'private game',30000);
       data.room=location.hash;
       data.chapter=g.level.def.id;
+      data.backgroundFrames=0;
+      // A fully occluded WKWebView can receive snapshots but never get a
+      // first animation callback. Drive the same PlayCanvas frame on wall
+      // time only while hidden. tick cancels the pending request and arms
+      // the next one. This is a compatibility check, never a timing sample.
+      if (${browser === 'webkit'} && document.hidden && !g.app.frame) {
+        const clock=setInterval(()=>{
+          if(done||!document.hidden){clearInterval(clock);return}
+          data.backgroundFrames++;
+          g.app.tick(performance.now());
+        },33);
+      }
       const x=m.x,z=m.z;
       data.initial=[x,z,m.yaw];
       g.keys.add('KeyW');
@@ -135,6 +149,15 @@ function harness(mode: View) {
       data.audioSeconds=c.currentTime;
       data.cull=g.world.culled().mode;
       data.worlds=document.querySelectorAll('canvas#game').length;
+      // Presentation CSS travels inline with each lazy entry so that
+      // switching can replace the rules on an already-running page.
+      const sheets=document.querySelectorAll('style#presentation-style');
+      if(sheets.length!==1||!sheets[0].sheet?.cssRules.length||
+        document.documentElement.dataset.presentation!==mode)throw Error('Missing active stylesheet');
+      const styles=getComputedStyle(document.documentElement);
+      data.styles=[];
+      if(styles.getPropertyValue('--font').includes('ui-rounded'))data.styles.push('classic');
+      if(styles.getPropertyValue('--paper').trim())data.styles.push('realistic');
       data.linked=links.length;
       const bad=links.filter(p=>gl.isProgram(p)&&!gl.getProgramParameter(p,gl.LINK_STATUS));
       if(gl.isContextLost()||bad.length)throw Error('shader failure '+bad.map(p=>gl.getProgramInfoLog(p)).join(' ').slice(0,2048));
@@ -231,9 +254,11 @@ try {
     const options =
       browser === 'firefox'
         ? [
-            '-no-remote',
+            // Firefox can hand the command to a running application on
+            // macOS. Keep the test on its disposable, independently owned process.
+            '--new-instance',
             '--remote-debugging-port=0',
-            '-profile',
+            '--profile',
             profile,
             ...(windowed ? [] : ['-headless']),
             '-width',
@@ -286,7 +311,14 @@ try {
       assert((data.linked ?? 0) > 0);
       assert(modules);
       const entries = [...new Set(modules.filter((f) => /^\/assets\/(?:entry|ch1)-/.test(f)))];
-      assert.equal(entries.length, 3, 'expected one script, stylesheet and visibility set');
+      assert.deepEqual(data.styles, [mode], 'only the selected entry may style the page');
+      assert.equal(entries.length, 2);
+      for (const group of ['entry', 'ch1']) {
+        const files = entries.filter(
+          (f) => f.startsWith('/assets/' + group + '-') && f.endsWith('.js'),
+        );
+        assert.equal(files.length, 1, 'expected one ' + group + ' module');
+      }
       for (const name of entries) {
         assert(!seen.has(name), 'unexpected shared presentation asset ' + name);
         seen.add(name);
