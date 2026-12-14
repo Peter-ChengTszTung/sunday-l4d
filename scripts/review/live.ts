@@ -1,3 +1,4 @@
+import { checkpoint } from '../checkpoint';
 // These sides are simultaneous players with separate points of view.
 // Keep each full frame beside the other instead of aligning unlike cameras.
 import assert from 'node:assert/strict';
@@ -382,7 +383,7 @@ export function live(cards: Card[], preview: boolean) {
         'Checkpoint compatibility',
         action ? 'Live co-op' : 'Switching graphics',
         title,
-        'c2d169c',
+        checkpoint.slice(0, 7),
         style,
         'The left player runs an unmodified build from the original checkpoint. ' +
           (action

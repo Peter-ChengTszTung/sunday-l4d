@@ -1,6 +1,6 @@
 import { timberWalk } from './realism/deck';
 import { canopies } from './realism/canopy';
-import { venues } from './realism/venues';
+import { interiorFinishes } from './realism/venues';
 import { auditorium, carpet } from './realism/picturehouse';
 // Light and air: the baked world light map, per-theme light colours, the sky
 // dome with its haze and skyline, additive glow sprites and weather particles.
@@ -201,7 +201,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
   const { warmR = 11, zones: baseZones = [] } = lookOf(ctx);
   const zones = [...baseZones, ...aquariumZones(ctx), ...snoozelandZones(ctx)];
   const grid = cluster(W, H, levels);
-  const rooms = venues(def);
+  const rooms = interiorFinishes(def);
   const shelters = [...canopies(def).values()];
   const px = T / LM,
     data = new Uint8Array(n * levels * 4),
@@ -246,7 +246,7 @@ function bakeLightMap(ctx: Ctx, lights: Luminaire[]) {
           def.id === 'ch6b' && lv === 1 && x >= 277 && x <= 340 && z >= 116 && z <= 140;
         const v = isIndoor(f) || pavilionWell || (levels > 1 && covered(nd)) ? 0 : 1;
         kind[z * W + x] = f === F.NONE ? 2 : 1;
-        const deckKind = f === F.SAFE ? (rooms.get(nd)?.kind ?? f) : f;
+        const deckKind = rooms.get(nd)?.kind ?? f;
         const border =
           f === F.SAFE || f === F.TILES
             ? (x > 0 && wall[nd - 1] ? 1 : 0) |
@@ -916,7 +916,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
         sunDir,
         !!RAINY[ctx.def.id],
         ctx.spills,
-        venues(ctx.def),
+        interiorFinishes(ctx.def),
       ),
     ],
   });

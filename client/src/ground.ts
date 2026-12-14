@@ -1,6 +1,6 @@
 import { paving } from './realism/esplanade';
 import { inlay, hospitalInlay } from './realism/inlay';
-import { venues } from './realism/venues';
+import { interiorFinishes } from './realism/venues';
 // The ground: one painted texture per chunk (paving, grout, baked contact
 // shadows, puddles, litter, floor signage), plus the geometry that sits on it:
 // curbs, lane dashes, sunken animated water and its banks.
@@ -146,7 +146,7 @@ export function buildGround(
   const { def, W, H, theme } = ctx,
     { levels, WH } = ctx.S;
   const floorBase = floorColors(theme);
-  const schemes = venues(def);
+  const schemes = interiorFinishes(def);
   const halls = [...new Set(schemes.values())];
   const sideDoor = closedStoreys(ctx).door;
   // Named areas (a parking garage, a fish market, a sleep clinic: areas.ts) paint their own floor. Read with every side
@@ -237,7 +237,7 @@ export function buildGround(
         const r = hash2(x, z),
           px = x * PX,
           pz = z * PX,
-          site = f === F.SAFE ? schemes.get(o + z * W + x) : undefined,
+          site = schemes.get(o + z * W + x),
           base = site
             ? rgb(site.floor)
             : ch6bPier

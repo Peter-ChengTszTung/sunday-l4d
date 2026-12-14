@@ -1,5 +1,5 @@
 // F.SAFE is a gameplay flag. Prescription of the architectural finishes
-// belongs to the client. Keys are interior tile addresses, independent of
+// belongs to the client. Anchors come from the opening, checkpoints and finale, independent of
 // translations, fixture order, and the phrasing of a mission objective.
 import { F, type ChapterDef } from '../../../shared/level';
 import { TILE, STOREY } from '../../../shared/constants';
@@ -445,70 +445,70 @@ const styles = {
 };
 
 type Style = keyof typeof styles;
+// Numbers refer to the route's checkpoints, in order. One signal-box
+// landing is upstairs from its lower refuge. Sharing its print avoids a
+// second copy of the same sign in the limited wall atlas.
 type Plan = readonly [
-  title: string,
+  name: string,
   style: Style,
-  level: number,
-  firstX: number,
-  firstZ: number,
-  w: number,
-  d: number,
+  stop: 'start' | 'exit' | number,
+  upstairs?: boolean,
 ];
 const spaces: Record<string, readonly Plan[]> = {
   ch1: [
-    ['SUDS & BUBBLES', 'soap', 0, 21, 3, 10, 8],
-    ['LIBRARY', 'stacks', 0, 158, 117, 21, 8],
-    ['TAKE A PIE', 'diner', 0, 83, 46, 8, 6],
-    ['SIGNAL BOX', 'signal', 0, 130, 66, 12, 9],
-    ['ST. MARIGOLD', 'carriage', 0, 91, 95, 13, 3],
+    ['SUDS & BUBBLES', 'soap', 'start'],
+    ['LIBRARY', 'stacks', 1],
+    ['KETTLE CORNER DINER', 'diner', 2],
+    ['SIGNAL BOX', 'signal', 3, true],
+    ['ST. MARIGOLD', 'carriage', 'exit'],
   ],
   ch2: [
-    ['TRIAGE', 'ward', 0, 8, 52, 13, 11],
-    ['OBSERVATION', 'glass', 2, 52, 5, 9, 11],
-    ['STOCKROOM', 'packing', 1, 124, 20, 11, 15],
-    ['PARKING OFFICE', 'sentry', 0, 167, 97, 9, 9],
-    ['FREIGHT LIFT', 'shaft', 0, 156, 84, 8, 9],
+    ['TRIAGE', 'ward', 'start'],
+    ['OBSERVATION', 'glass', 1],
+    ['STOCKROOM', 'packing', 2],
+    ['PARKING OFFICE', 'sentry', 3],
+    ['FREIGHT LIFT', 'shaft', 'exit'],
   ],
   ch3: [
-    ["SWITCHMAN'S HUT", 'lines', 0, 2, 6, 14, 10],
-    ["YARDMASTER'S OFFICE", 'office', 1, 82, 64, 17, 8],
-    ['STAFF BREAK ROOM', 'mess', 1, 158, 75, 20, 6],
-    ["SEAFARERS' MISSION", 'refuge', 0, 8, 182, 16, 12],
-    ['BERTHA', 'quay', 0, 22, 150, 16, 2],
+    ["SWITCHMAN'S HUT", 'lines', 'start'],
+    ["YARDMASTER'S OFFICE", 'office', 1],
+    ['STAFF BREAK ROOM', 'mess', 2],
+    ["SEAFARERS' MISSION", 'refuge', 3],
+    ['BERTHA', 'quay', 'exit'],
   ],
   ch4: [
-    ['TICKETS', 'concourse', 0, 7, 9, 17, 10],
-    ['HENDERSON BASEMENT', 'cellar', 0, 104, 87, 13, 13],
-    ['RANGER CABIN', 'range', 0, 10, 165, 13, 9],
-    ['ARMY FIELD POST', 'field', 0, 137, 180, 13, 11],
-    ['No. 9', 'carriage', 1, 165, 167, 3, 2],
+    ['TICKETS', 'concourse', 'start'],
+    ['HENDERSON BASEMENT', 'cellar', 1],
+    ['RANGER CABIN', 'range', 2],
+    ['ARMY FIELD POST', 'field', 3],
+    ['No. 9', 'carriage', 'exit'],
   ],
   ch5a: [
-    ['SOS REFUGE', 'service', 1, 6, 33, 8, 6],
-    ['STOCKROOM', 'fuel', 1, 119, 10, 11, 4],
-    ["DRIVERS' LOUNGE", 'lounge', 1, 173, 20, 10, 8],
-    ['WEST PORTAL', 'sentry', 1, 341, 30, 8, 9],
-    ['EAST PORTAL CONTROL', 'office', 1, 385, 32, 6, 7],
+    ['SOS REFUGE', 'service', 'start'],
+    ['STOCKROOM', 'fuel', 1],
+    ["DRIVERS' LOUNGE", 'lounge', 2],
+    ['WEST PORTAL', 'sentry', 3],
+    ['EAST PORTAL CONTROL', 'office', 'exit'],
   ],
   ch5b: [
-    ['CONTROL ROOM', 'office', 1, 61, 102, 7, 6],
-    ['LINEN', 'linen', 0, 147, 119, 8, 5],
-    ['MESS ROOM', 'mess', 0, 38, 82, 9, 8],
-    ['TOLL OFFICE', 'fuel', 0, 287, 13, 9, 8],
+    ['CONTROL ROOM', 'office', 'start'],
+    ['LINEN', 'linen', 1],
+    ['MESS ROOM', 'mess', 2],
+    ['TOLL OFFICE', 'fuel', 3],
   ],
   ch6a: [
-    ['LIFEGUARD STATION', 'surf', 1, 6, 21, 11, 9],
-    ['PIERHEAD BATHHOUSE', 'baths', 1, 257, 18, 13, 12],
-    ['PUMP CONTROL ROOM', 'service', 1, 337, 6, 14, 10],
-    ['AQUARIUM GIFT SHOP', 'shop', 1, 436, 94, 12, 14],
-    ['SNOOZELAND TICKET HALL', 'midway', 1, 476, 82, 12, 10],
+    ['LIFEGUARD STATION', 'surf', 'start'],
+    ['PIERHEAD BATHHOUSE', 'baths', 1],
+    ['PUMP CONTROL ROOM', 'service', 3],
+    ['AQUARIUM GIFT SHOP', 'shop', 2],
+    ['SNOOZELAND TICKET HALL', 'midway', 'exit'],
   ],
   ch6b: [
-    ['SNOOZELAND TICKET HALL', 'midway', 1, 2, 82, 11, 10],
-    ['STAFF BREAKROOM', 'cast', 1, 225, 26, 13, 13],
-    ['VIP SUITE', 'suite', 1, 271, 92, 13, 13],
-    ['MONORAIL TICKET BOOTH', 'ferry', 1, 461, 59, 8, 8],
-    ['CLOUD MONORAIL', 'carriage', 2, 486, 57, 10, 5],
+    ['SNOOZELAND TICKET HALL', 'midway', 'start'],
+    ['STAFF BREAKROOM', 'cast', 1],
+    ['VIP SUITE', 'suite', 2],
+    ['MONORAIL TICKET BOOTH', 'ferry', 3],
+    ['CLOUD MONORAIL', 'carriage', 'exit'],
   ],
 };
 export interface Venue extends Finish {
@@ -523,28 +523,103 @@ export interface Venue extends Finish {
   kind: number;
   foot: Ground;
 }
-const cache = new WeakMap<ChapterDef, Map<number, Venue>>();
-export function venues(def: ChapterDef) {
+interface PlanView {
+  safe: Map<number, Venue>;
+  rooms: Map<number, Venue>;
+}
+const cache = new WeakMap<ChapterDef, PlanView>();
+function survey(def: ChapterDef): PlanView {
   const known = cache.get(def);
   if (known) return known;
-  const map = new Map<number, Venue>();
-  const specs = spaces[def.id] ?? [];
-  for (let index = 0; index < specs.length; index++) {
-    const [name, style, lv, x, z, w, d] = specs[index];
+  const safe = new Map<number, Venue>();
+  const rooms = new Map<number, Venue>();
+  const view = { safe, rooms };
+  cache.set(def, view);
+  const plans = spaces[def.id];
+  if (!plans || !def.steps?.length || !def.floor) return view;
+  const { W, H, floor, steps } = def;
+  const checkpoints = steps.filter((s) => s.checkpoint);
+  for (const [index, [name, style, stop, upstairs]] of plans.entries()) {
+    const step =
+      stop === 'start' ? steps[0] : stop === 'exit' ? steps.at(-1) : checkpoints[stop - 1];
+    if (!step?.at) continue;
+    const { at, area } = step;
+    const ax = Math.floor(at.x / TILE),
+      az = Math.floor(at.z / TILE);
     const scheme = styles[style];
     const [kind, foot] = floors[scheme.deck];
-    const site: Venue = { ...scheme, name, style, lv, number: index + 1, x, z, w, d, kind, foot };
-    for (let j = z; j < z + d; j++)
-      for (let i = x; i < x + w; i++) {
-        const cell = (lv * def.H + j) * def.W + i;
-        if (def.floor?.[cell] === F.SAFE) map.set(cell, site);
+    function addFloor(lv: number) {
+      const start = (lv * H + az) * W + ax;
+      const isSafe = floor[start] === F.SAFE;
+      // Last Stop's shuttle now has ordinary interior floor. Keep its
+      // carriage panels strictly inside the boarding objective.
+      const inside = (x: number, z: number) => {
+        if (x < 0 || x >= W || z < 0 || z >= H) return false;
+        const f = floor[(lv * H + z) * W + x];
+        if (isSafe) return f === F.SAFE;
+        return (
+          style === 'carriage' &&
+          area &&
+          x >= area.x0 &&
+          x <= area.x1 &&
+          z >= area.z0 &&
+          z <= area.z1 &&
+          f === F.INTERIOR
+        );
+      };
+      if (!inside(ax, az)) return;
+      const nodes = new Set([start]);
+      let x = ax,
+        z = az,
+        right = ax,
+        last = az;
+      function visit(i: number, j: number) {
+        if (inside(i, j)) nodes.add((lv * H + j) * W + i);
       }
+      for (const n of nodes) {
+        const i = n % W,
+          j = Math.floor(n / W) % H;
+        x = Math.min(x, i);
+        right = Math.max(right, i);
+        z = Math.min(z, j);
+        last = Math.max(last, j);
+        visit(i + 1, j);
+        visit(i - 1, j);
+        visit(i, j + 1);
+        visit(i, j - 1);
+      }
+      const site: Venue = {
+        ...scheme,
+        name,
+        style,
+        lv,
+        number: index + 1,
+        x,
+        z,
+        w: right - x + 1,
+        d: last - z + 1,
+        kind,
+        foot,
+      };
+      for (const n of nodes) {
+        rooms.set(n, site);
+        if (isSafe) safe.set(n, site);
+      }
+    }
+    const lv = Math.round((at.y ?? 0) / STOREY);
+    addFloor(lv);
+    if (upstairs) addFloor(lv + 1);
   }
-  cache.set(def, map);
-  return map;
+  return view;
+}
+export function venues(def: ChapterDef) {
+  return survey(def).safe;
+}
+export function interiorFinishes(def: ChapterDef) {
+  return survey(def).rooms;
 }
 export function venueAt(def: ChapterDef, x: number, y: number, z: number) {
-  return venues(def).get(
+  return interiorFinishes(def).get(
     (Math.floor((y + 0.01) / STOREY) * def.H + Math.floor(z / TILE)) * def.W + Math.floor(x / TILE),
   );
 }

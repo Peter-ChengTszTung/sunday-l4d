@@ -13,6 +13,7 @@ import {
 export { ACT } from './remote-state';
 import { impulseAt } from './realism/pulse';
 import { fatigue } from './realism/stains';
+import { ClimbLines } from './realism/climb-line';
 import { Pace } from './realism/carriage';
 import { Collapse } from './realism/collapse';
 import { Care } from './realism/care';
@@ -301,6 +302,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
   private sight: Sight | null = null;
   private sightOf: Level | null = null;
   private openDoors = 0;
+  private readonly lines = new ClimbLines();
   private frame = 0;
   /** Zombies hidden behind walls last frame (for `?debug`). */
   walled = 0;
@@ -538,6 +540,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
 
   /** Drop every zombie and corpse on screen, and every hold. */
   clear(): void {
+    this.lines.dispose();
     this.reflected?.chibi.dispose();
     this.reflected = undefined;
     this.onlyIn = -1;
@@ -902,6 +905,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
       }
     }
     legs.floor.locate(riding ? null : this.sightOf, m.x, m.y, m.z, m.ry);
+    this.lines.hold(legs.floor.ladder);
     legs.update(
       (m.anim & ANIM.CROUCH) !== 0 && !riding,
       m.x - px,
@@ -1173,6 +1177,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
             z.ry,
             ZTYPES[z.type].scale,
           );
+          this.lines.hold(z.chibi.motion?.floor.ladder);
           const space = z.chibi.motion?.jostle;
           if (space) {
             space.begin(z.chibi.root);
@@ -1280,6 +1285,7 @@ export class Remotes extends RemoteState<Chibi, Mate, RemotesDeps> {
         c.chibi.tumble(k * k * 1.47, Math.sin(Math.PI * k) * 0.087, k, dt);
       }
     }
+    this.lines.finish();
     this.audio(dt, cam, view.listenY);
   }
 

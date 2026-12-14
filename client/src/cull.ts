@@ -50,11 +50,11 @@ import * as pc from 'playcanvas';
 import { TILE, STOREY } from '../../shared/constants';
 import { F, isIndoor, normalizePoly, pointInPoly, type Level } from '../../shared/level';
 import type { Geo } from './geo';
-import { device, meshEntity } from './gfx';
+import type { meshEntity as createMesh } from './gfx';
 import { type Storeys, SLAB_T } from './worldkit';
-import { PVS } from './pvs';
+import type { PVS as ChapterTables } from './pvs';
 import { wallCaps, ceilingUnder, indoorAtriumMap, enclosedStairCapMap } from './areas';
-import { unpackVisibility } from './realism/visibility-pack';
+import { unpackVisibility } from './visibility-pack';
 
 const T = TILE;
 /** Tiles per side of a part, and of one of the boxes a part's triangles are sorted into (the boxes are what is tested). */
@@ -115,8 +115,6 @@ const CELL = 2;
  * `?cull=single`: one range per mesh even where the device could multi-draw (the gaps between parts in sight are drawn).
  */
 const MODE = new URLSearchParams(location.search).get('cull') ?? '';
-/** Each mesh drawn as its runs of parts in sight, in one multi-draw call (see the top). */
-const MULTI = MODE !== 'off' && MODE !== 'single' && device.supportsMultiDraw;
 
 interface Batch {
   deco: boolean;
@@ -292,7 +290,17 @@ export function buildCull(
   fogFar: number,
   add: (e: pc.Entity) => pc.Entity,
   mesh: (g: Geo) => pc.Mesh,
+  {
+    device,
+    meshEntity,
+    PVS,
+  }: {
+    device: Pick<pc.GraphicsDevice, 'supportsMultiDraw'>;
+    meshEntity: typeof createMesh;
+    PVS: typeof ChapterTables;
+  },
 ): WorldCull {
+  const MULTI = MODE !== 'off' && MODE !== 'single' && device.supportsMultiDraw;
   const { W, H } = L,
     def = L.def,
     { levels, WH, wall, base, top, look } = S;

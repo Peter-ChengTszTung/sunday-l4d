@@ -28,7 +28,7 @@ import {
   rgb,
   type V3,
 } from './gfx';
-import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from './worldkit';
+import { type Ctx, CHUNK, newGeo, quad, aabb, mul, mix3, css, storeyOfY } from '../worldkit';
 import { t } from '../i18n';
 import { closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, ceilingUnder, openSkyMap, wallCaps } from '../areas';
@@ -42,9 +42,7 @@ const DPX = 128,
 const ATLAS_W = 1024;
 const FONT =
   'ui-rounded, "Arial Rounded MT Bold", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif';
-const WATER_Y = -0.24;
-/** Deeper canal & river embankments for Chapter 1 so quay seawalls read with real masonry height. */
-export const waterLevelOf = (id: string): number => (id === 'ch1' ? -0.46 : WATER_Y);
+import { waterLevelOf } from '../water-level';
 /** How far (m) water that reaches the map edge carries on past it, out into the fog. */
 const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very edge is open sea to the horizon
 const FLOOR_BASE: Record<number, number> = {

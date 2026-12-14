@@ -1,5 +1,5 @@
 import { buildings } from './realism/buildings';
-import { venues } from './realism/venues';
+import { interiorFinishes } from './realism/venues';
 import { tailors } from './blueprints/dummies';
 import { shopping } from './blueprints/shopfloor';
 import { boards } from './blueprints/pavement';
@@ -2393,7 +2393,7 @@ export function buildDressing(
   ];
 
   /** Dresses one storey. Storey 0 is the whole of a flat map; upper storeys add rooftop plant and railing-side bits. */
-  const cabinRooms = venues(def);
+  const cabinRooms = interiorFinishes(def);
   const dressStorey = (lv: number): void => {
     // ------------------------------------------------------------------ masks
     const n = WH,

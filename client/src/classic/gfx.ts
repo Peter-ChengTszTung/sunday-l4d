@@ -63,11 +63,8 @@ export function pixelAngle(): number {
   return a;
 }
 
-export const rgb = (c: number): [number, number, number] => [
-  ((c >> 16) & 255) / 255,
-  ((c >> 8) & 255) / 255,
-  (c & 255) / 255,
-];
+import { rgb, type V3 } from '../colour';
+export { rgb, type V3 };
 
 // --------------------------------------------------------------- draw order
 /**
@@ -821,7 +818,7 @@ export function setFog(color: number, near: number, far: number): void {
   scope.resolve('uFogCol').setValue(rgb(color));
   scope.resolve('uFogRange').setValue([near, far]);
 }
-export type V3 = [number, number, number];
+
 /** A chapter's own trims on the shared light (all optional): gains on the warm street lamps, the cool fixtures and the flashlight, and where the sun or moon stands. */
 export interface LightTrim {
   warm?: number;

@@ -10,7 +10,7 @@ import type { servicePlan } from '../dressing/service-plan';
 import { rack, riser } from '../dressing/rack';
 import { trials } from '../blueprints/clinical';
 import type { Counter } from '../dressing/counters';
-import { venues } from './venues';
+import { interiorFinishes } from './venues';
 import { fitTheatres } from '../dressing/auditorium';
 import { auditorium } from './picturehouse';
 // A visual plan of the electrical fixtures. It never mutates authored
@@ -46,7 +46,7 @@ export function electrics(
   const lights: Luminaire[] = [];
   const fair = fete(def.id),
     fitted = new Set<number>();
-  const sites = venues(def);
+  const sites = interiorFinishes(def);
   const shelters = [...canopies(def).values()];
   const atria = def.decos.filter((a) => a.kind === 'atrium');
   // Keep long fixtures parallel in one room. Reject suspended fixtures
@@ -238,7 +238,7 @@ export function electrics(
       }
       const house = auditorium(def.id, lv, tx, tz);
       const warm = house || kind === F.WOOD || a?.style === 'diner' || a?.style === 'pizzeria';
-      const site = kind === F.SAFE ? sites.get(at(tx, tz, lv)) : undefined;
+      const site = sites.get(at(tx, tz, lv));
       if (site?.style === 'carriage') continue;
       const lamp = h < 3.68 ? 'recess' : (site?.lamp ?? (warm ? 'dome' : 'shop'));
       const yaw = a?.style === 'laundry' || floorOf(tx - 1, tz, lv) === kind ? 0 : PI / 2;
@@ -396,7 +396,7 @@ export function electrics(
         const solidX = isWall(x - 1, z, lv) || isWall(x + 1, z, lv);
         const solidZ = isWall(x, z - 1, lv) || isWall(x, z + 1, lv);
         if (solidX && solidZ) continue;
-        const site = safe ? sites.get(at(x, z, lv)) : undefined;
+        const site = sites.get(at(x, z, lv));
         if (site?.style === 'carriage') continue;
         if (site && (r < 0.119 || r > 0.851)) continue;
         const failed = r < (safe ? 0.29 : 0.16);

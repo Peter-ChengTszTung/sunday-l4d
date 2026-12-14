@@ -7,7 +7,13 @@ import { getLevel, CHAPTERS } from '../shared/chapters/index';
 import { F, isIndoor } from '../shared/level';
 import { STOREY, TILE } from '../shared/constants';
 import { footing } from '../client/src/sound/foley';
-import { venues, venueAt, floors, type Venue } from '../client/src/realism/venues';
+import {
+  interiorFinishes,
+  venues,
+  venueAt,
+  floors,
+  type Venue,
+} from '../client/src/realism/venues';
 await import('./headless');
 const { storeysOf } = await import('../client/src/worldkit');
 const { closedStoreys } = await import('../client/src/sidedoors');
@@ -26,6 +32,17 @@ const { trials } = await import('../client/src/blueprints/clinical');
 const all = new Set<Venue>();
 const count = new Map<string, number>();
 let n = 0;
+// Per-map baselines also catch one chapter silently masking a loss on another.
+const totals: Record<string, number[]> = {
+  ch1: [351, 8, 34, 4, 5, 39],
+  ch2: [527, 8, 320, 29, 5, 0],
+  ch3: [590, 8, 303, 25, 5, 0],
+  ch4: [605, 8, 88, 8, 5, 0],
+  ch5a: [286, 6, 57, 7, 5, 0],
+  ch5b: [226, 8, 35, 6, 4, 0],
+  ch6a: [614, 8, 207, 18, 5, 0],
+  ch6b: [519, 8, 47, 5, 5, 0],
+};
 for (const c of CHAPTERS) {
   const level = getLevel(c.index);
   const d = level.def;
@@ -84,7 +101,20 @@ for (const c of CHAPTERS) {
   }
   const closed = closedStoreys({ def: d, W: d.W, S: storeysOf(level) }),
     caps = wallCaps(d, closed.S);
-  for (const site of new Set(sites.values())) {
+  const finishes = interiorFinishes(d);
+  for (const [i, site] of finishes) {
+    if (sites.has(i)) assert.equal(site, sites.get(i));
+    else {
+      assert.equal(c.id, 'ch1');
+      assert.equal(site.style, 'carriage');
+      assert.equal(d.floor[i], F.INTERIOR);
+      const a = d.steps.at(-1)!.area!;
+      const x = i % d.W,
+        z = Math.floor(i / d.W) % d.H;
+      assert(x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1);
+    }
+  }
+  for (const site of new Set(finishes.values())) {
     if (site.style !== 'carriage') continue;
     passengerAreas++;
     const bays = aisle(d, site);
@@ -92,13 +122,13 @@ for (const c of CHAPTERS) {
     const map = new Set();
     for (const b of bays) {
       const j = (site.lv * d.H + Math.floor(b.z / TILE)) * d.W + Math.floor(b.x / TILE);
-      assert(sites.get(j) === site && d.doorCell[j] < 0 && !map.has(j));
+      assert(finishes.get(j) === site && d.doorCell[j] < 0 && !map.has(j));
       assert(saloonCeiling(ceilingUnder(caps[j])) >= 2.79);
-      if (b.hang) assert(sites.get(j + d.W) === site);
+      if (b.hang) assert(finishes.get(j + d.W) === site);
       map.add(j);
       headliners++;
     }
-    for (const [j, target] of sites)
+    for (const [j, target] of finishes)
       if (site === target) assert.equal(d.doorCell[j] < 0, map.has(j));
   }
   const runs = supplyRuns(d, closed.S.wall, closed.door);
@@ -158,18 +188,30 @@ for (const c of CHAPTERS) {
   }
   if (plan.length) assert(plan.at(-1)?.last);
   serviceSections += plan.length;
+  assert.deepEqual(
+    [
+      sites.size,
+      signs.length,
+      plan.length,
+      plan.filter((a) => a.first).length,
+      new Set(sites.values()).size,
+      finishes.size - sites.size,
+    ],
+    totals[d.id],
+    d.id,
+  );
   assert.equal(active, sites.size);
   assert.deepEqual(d.floor, before);
 }
 console.log(serviceSections, 'overhead bays in', serviceRuns, 'contiguous runs');
-assert.equal(serviceSections, 1138);
-assert.equal(serviceRuns, 105);
+assert.equal(serviceSections, 1091);
+assert.equal(serviceRuns, 102);
 assert.equal(passengerAreas, 3);
 assert.equal(headliners, 90);
 assert.equal(all.size, 39);
-assert.equal(hanging, 61);
+assert.equal(hanging, 62);
 console.log(hanging, 'hanging signs at stocked first aid and equipment stations');
-assert.equal(n, 3778);
+assert.equal(n, 3718);
 assert.equal(count.size, Object.keys(floors).length);
 const styles = new Set([...all].map((v) => v.style));
 console.log(

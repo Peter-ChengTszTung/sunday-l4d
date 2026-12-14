@@ -5,7 +5,12 @@ import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-export const checkpoint = 'c2d169c';
+// Upstream plus the original Classic overlay and the shared footprint corrections.
+// A different archived control can be selected for historical comparisons.
+export const checkpoint =
+  process.env.REALISM_CHECKPOINT ?? 'b52725f5ded8deb1d32f0562652fd79002ed30fc';
+if (!/^[0-9a-f]{7,40}$/.test(checkpoint))
+  throw Error('REALISM_CHECKPOINT must be a Git revision hash');
 
 export function originalClient() {
   const scratch = mkdtempSync(join(realpathSync(tmpdir()), 'sunday-client-'));

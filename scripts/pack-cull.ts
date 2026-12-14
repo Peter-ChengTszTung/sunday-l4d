@@ -9,7 +9,7 @@ import {
   SLOT,
   group,
   unpackVisibility,
-} from '../client/src/realism/visibility-pack';
+} from '../client/src/visibility-pack';
 
 export function packVisibility(input: Uint8Array) {
   if (!input.length) return '';

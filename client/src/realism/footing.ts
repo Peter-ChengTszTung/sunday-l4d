@@ -3,29 +3,12 @@
 // in the flight description are metres in map space.
 import type { Vec3 } from 'playcanvas';
 import { TILE, STOREY } from '../../../shared/constants';
-import { type Level, type Ramp, RAMP_DX, RAMP_DZ, F } from '../../../shared/level';
+import type { Level } from '../../../shared/level';
+import { flight, rungY, pullout, climbRun, rungWidth } from '../stair-geometry';
 import { ease, clamp, tau } from './forge';
 import { ANKLE } from './skeleton';
 
-const { min, max, abs, cos, sin, hypot, floor, round } = Math;
-export const ladderFoot = 0.12,
-  ladderLip = 0.05,
-  rungSpacing = 0.3,
-  rungWidth = 0.07;
-const climbRun = TILE - ladderFoot - ladderLip;
-const rungY = (STOREY * rungSpacing) / hypot(STOREY, climbRun);
-
-export function flight(level: Level, r: Ramp) {
-  const x = RAMP_DX[r.dir],
-    z = RAMP_DZ[r.dir];
-  const cells = x ? r.x1 - r.x0 + 1 : r.z1 - r.z0 + 1;
-  const width = (x ? r.z1 - r.z0 + 1 : r.x1 - r.x0 + 1) * TILE;
-  const road = level.def.floor[level.node(r.x0, r.z0, r.lv)] === F.ASPHALT && width > 4.7;
-  const count = cells * max(3, round(STOREY / cells / 0.2));
-  const run = (cells * TILE) / count;
-  const rise = STOREY / count;
-  return { x, z, cells, road, run, rise, count, ladder: r.ladder, base: r.lv * STOREY };
-}
+const { min, max, abs, cos, sin, floor, round } = Math;
 type Flight = ReturnType<typeof flight>;
 const flights = new WeakMap<Level, Map<number, Flight>>();
 function lookup(L: Level, n: number) {
@@ -33,7 +16,7 @@ function lookup(L: Level, n: number) {
   if (!map) {
     map = new Map();
     for (const r of L.def.ramps) {
-      const info = flight(L, r);
+      const info = flight(r);
       for (let z = r.z0; z <= r.z1; z++)
         for (let x = r.x0; x <= r.x1; x++) map.set(L.node(x, z, r.lv), info);
     }
@@ -49,6 +32,9 @@ function snap(x: number, w: number) {
 
 export class Footing {
   private active?: Flight;
+  get ladder() {
+    return this.climb && this.active?.ladder ? this.active : undefined;
+  }
   private y = 0;
   private scale = 1;
   private h = 0;
@@ -111,7 +97,7 @@ export class Footing {
       const top = rungWidth * 0.5;
       const target =
         clamp(snap((desired - top) / rungY, 0.211), 1, floor(STOREY / rungY)) * rungY + top;
-      const along = ((target * climbRun) / STOREY + ladderFoot - (height * TILE) / STOREY) / scale;
+      const along = ((target * climbRun) / STOREY + pullout - (height * TILE) / STOREY) / scale;
       const off = (0.083 + 0.069 * beat * beat) * this.z;
       const shift = along + off - 0.068 * max(0, s * cos(this.phase));
       const lateral = s * 0.137;
@@ -126,16 +112,22 @@ export class Footing {
     const x = end.x - 0.048 * sin(yaw),
       z = end.z - 0.048 * cos(yaw);
     const ground = height + ((x * this.x + z * this.z) * scale * f.rise) / f.run;
-    let y = ground;
-    if (!f.road) {
-      const u = ground / f.rise - 0.5;
-      const tread = lerp(round(u), snap(u, 0.394), ease(lift / 0.116));
-      y = clamp((tread + 0.5) * f.rise, 0, STOREY);
-      const shift = (((tread - u) * f.run) / scale) * w;
-      end.x += this.x * shift;
-      end.z += this.z * shift;
+    if (f.road) {
+      // Tilt the sole along the direction of the boot. Keep its ankle
+      // over the actual slope even while facing down the ramp.
+      const grade = f.rise / f.run;
+      const tilt = -Math.atan(grade * (this.x * sin(yaw) + this.z * cos(yaw)));
+      const rise = (end.x * this.x + end.z * this.z) * grade;
+      end.y += w * ((height - this.y) / scale + rise + 0.012);
+      return pitch + w * tilt;
     }
-    end.y += w * ((y - this.y) / scale + (f.road ? 0.006 : 0.012 + 0.066 * ease(lift / 0.086)));
+    const u = ground / f.rise - 0.5;
+    const tread = lerp(round(u), snap(u, 0.394), ease(lift / 0.116));
+    const y = clamp((tread + 0.5) * f.rise, 0, STOREY);
+    const shift = (((tread - u) * f.run) / scale) * w;
+    end.x += this.x * shift;
+    end.z += this.z * shift;
+    end.y += w * ((y - this.y) / scale + 0.012 + 0.066 * ease(lift / 0.086));
     return pitch;
   }
   // A free hand finds a higher rung as weight moves onto the opposite
@@ -146,7 +138,7 @@ export class Footing {
     // Intersect the reach sphere with the slope. The metacarpals, not
     // the wrist, meet the rung. Above the last rung, follow the hoop.
     const m = climbRun / STOREY;
-    const offset = (ladderFoot + this.y * m - (this.h * TILE) / STOREY) / this.scale - 0.072;
+    const offset = (pullout + this.y * m - (this.h * TILE) / STOREY) / this.scale - 0.072;
     const lateral = s * 0.192;
     const ax = arm.x + this.z * lateral,
       az = arm.z - this.x * lateral;

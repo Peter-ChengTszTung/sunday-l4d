@@ -1,3 +1,4 @@
+import { checkpoint } from '../checkpoint';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -99,7 +100,7 @@ export function report(
         s = b.startup;
       const label =
         s.presentation === 'checkpoint'
-          ? 'c2d169c'
+          ? checkpoint.slice(0, 7)
           : s.presentation === 'classic'
             ? 'Sharp'
             : 'Realistic';
@@ -160,7 +161,7 @@ export function report(
       'Kills',
     ];
     html += `<h2 id="report-speed">Coast Road performance</h2>
-   <p>Release builds in Chromium on ANGLE Metal, one client at a time. The original build came from c2d169c. Local server with a calm director and player damage disabled. The driver jumps to the weighbridge step, walks, spawns a wave of 96 infected through the server and fires in the live room. Camera motions and individual kills vary between runs. The desktop presents at about 60 Hz. Two additional 1440p runs compare disabling Smooth edges (AA off) with enabling it again (AA repeat).</p>
+   <p>Release builds in Chromium on ANGLE Metal, one client at a time. The reference build came from ${checkpoint.slice(0, 7)}. Local server with a calm director and player damage disabled. The driver jumps to the weighbridge step, walks, spawns a wave of 96 infected through the server and fires in the live room. Camera motions and individual kills vary between runs. The desktop presents at about 60 Hz. Two additional 1440p runs compare disabling Smooth edges (AA off) with enabling it again (AA repeat).</p>
    <p>Combat at 1080p from separate live runs · ${workload.join(' · ')}</p>
    ${table(columns, times)}
    <p>p95 is the 95th percentile frame interval. CPU is mean PlayCanvas update plus render time. Draws are mean calls per frame. Peak bodies counts the infected submitted to the horde renderer. The game’s GPU counters can sum overlapping passes. See the raw logs for those sums.</p>
@@ -287,7 +288,7 @@ function validation() {
   ];
   assert.equal(maps.length, 9);
   const totalOf = (index: number) => count(maps.reduce((sum, r) => sum + Number(r[index]), 0));
-  html += `<h3>Simulation data against c2d169c</h3>
+  html += `<h3>Simulation data against ${checkpoint.slice(0, 7)}</h3>
   <p>The test builds the original and current levels independently. Each instance matched its original definition, navigation graph, collision columns, doors, ramps and chapter transition. The eight maps and Testing Room together contain ${totalOf(2)} grid cells, ${totalOf(3)} props, ${totalOf(4)} objective steps and ${totalOf(5)} doors. This compares initial map data. The live room tests below exercise changing state. ${href('Map comparison', 'runs/maps/levels.txt')}</p>`;
   const { run, finish, steps } = passageData();
   const clients = raw<
@@ -323,7 +324,7 @@ function validation() {
   )}
   <p><a href="#last-stop-leg-entry">View the journey</a> · ${href('Event log', 'last-stop/passage.json')} · ${href('Both client logs', 'last-stop/observations.json')} · ${href('Route samples', 'last-stop/travel.json')}</p>
   <h3>Compatibility with the original checkpoint</h3>
-  <p>A production build from c2d169c hosted a new Realistic guest in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest then used ordinary invitations without debug input and tested both changes, first cancelling and then explicitly reloading. The host received snapshots throughout, keeping the same tab, identity and room. The guest rejoined manually and received a new ID on each connection.</p>
+  <p>A production build from ${checkpoint.slice(0, 7)} hosted a new Realistic guest in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest then used ordinary invitations without debug input and tested both changes, first cancelling and then explicitly reloading. The host received snapshots throughout, keeping the same tab, identity and room. The guest rejoined manually and received a new ID on each connection.</p>
   <p><a href="#previous-aid">View the revive</a> · <a href="#previous-to-sharp-warn">View the warning</a> · ${href('Connection log', 'previous/continuity.json')}</p>`;
   const room = raw<{
     entry: {

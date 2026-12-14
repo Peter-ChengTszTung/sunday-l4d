@@ -7,7 +7,7 @@ import { TILE, CEIL_H, STOREY } from '../../../shared/constants';
 import { F, WALL, isIndoor, hash2 } from '../../../shared/level';
 import { type Geo, box, sphere, cylinder } from '../geo';
 import { type Batch, rgb, type V3 } from './gfx';
-import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from './worldkit';
+import { type Ctx, CHUNK, newGeo, quad, storeyOfY } from '../worldkit';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';
 import { wallCaps, ceilingUnder, buildings, openSkyMap } from '../areas';

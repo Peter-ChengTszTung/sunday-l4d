@@ -45,7 +45,8 @@ import {
   whiteTex,
   setTint,
 } from './gfx';
-import { buildCull, type CullStats, type WorldCull } from './cull';
+import { PVS } from './pvs';
+import { buildCull, type CullStats, type WorldCull } from '../cull';
 import { worldGun } from './viewmodel';
 import { snorerAsleepGeo } from './chibi';
 import { inkGeo, pickupGeo, noteGeo, noteModel, noteStands } from './pickups';
@@ -62,11 +63,12 @@ import {
   nightOf,
   storeysOf,
   storeyOfY,
-} from './worldkit';
+} from '../worldkit';
 import { t as tr } from '../i18n';
-import { buildStoreys } from './storeys';
+import { buildStoreys } from '../storeys';
 import { buildArchitecture, polyRoofTopY } from './arch';
-import { buildGround, waterLevelOf } from './ground';
+import { buildGround, floorColors } from './ground';
+import { waterLevelOf } from '../water-level';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
@@ -485,7 +487,7 @@ export function buildWorld(L: Level): World {
       for (let cx = 0; cx < W; cx += CHUNK)
         fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
   };
-  const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh);
+  const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh, { device, meshEntity, PVS });
   const ctx: Ctx = {
     L,
     def,
@@ -521,7 +523,7 @@ export function buildWorld(L: Level): World {
 
   buildArchitecture(ctx, glowSpots); // walls, door frames, ceilings
   const ground = buildGround(ctx, batchFor); // ground textures, curbs, lane paint, water
-  if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
+  if (S.levels > 1) buildStoreys(ctx, batchFor, floorColors(ctx.theme)); // slab edges and undersides, railings, stairs, ladders
   const sideDoors = buildSideDoors(ctx, batchFor); // burst-room doors and their look-alikes
 
   // ------------------------------------------------------------------ props

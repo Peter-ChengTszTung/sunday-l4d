@@ -68,7 +68,7 @@ const isEnhanced = (p: string) =>
     p,
   );
 const generatedBlueprint = (p: string) =>
-  p.includes('/src/blueprints/') && !/\/(index|schema|props|kits)\.ts$/.test(p);
+  p.includes('/src/blueprints/') && !/\/(index|schema|props|kits|ch1|ch1_v2|urban|assembly)\.ts$/.test(p);
 assert.deepEqual(
   [...base, ...classicFiles].filter(generatedBlueprint),
   [],
@@ -97,7 +97,18 @@ for (const p of ['audio', 'chibi', 'world', 'fx', 'hud', 'gfx', 'viewmodel']) {
     'Missing new ' + p,
   );
 }
-for (const p of ['main', 'shots', 'net', 'lobby', 'remote-state']) find('/src/' + p + '.ts');
+for (const p of [
+  'main',
+  'shots',
+  'net',
+  'lobby',
+  'remote-state',
+  'cull',
+  'worldkit',
+  'closed-storeys',
+  'storeys',
+])
+  find('/src/' + p + '.ts');
 const reach = direct.flatMap((c) => c.dynamicImports);
 assert(
   reach.includes(classic.fileName) && reach.includes(real.fileName),

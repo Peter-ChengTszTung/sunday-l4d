@@ -7,10 +7,32 @@ import { TESTROOM_CH } from '../shared/testroom';
 import { TILE, STOREY } from '../shared/constants';
 import { B } from '../client/src/realism/skeleton';
 import { survivorLook } from '../client/src/realism/cast';
-import { flight } from '../client/src/realism/footing';
+import { flight } from '../client/src/stair-geometry';
 import { boot } from '../client/src/realism/garments';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
+const { climbLine, ClimbLines } = await import('../client/src/realism/climb-line');
+const { app } = await import('../client/src/gfx');
+const g = climbLine();
+assert(g.pos.length > 0 && g.pos.every(Number.isFinite) && g.finish?.length === g.pos.length / 3);
+// Check the actual grip centres against the climb path, independently of
+// the pose solver. All levels share the same three-dimensional geometry.
+const spacing = (STOREY * 0.3) / Math.hypot(STOREY, TILE - 0.12 - 0.06);
+for (let i = 1; i * spacing < STOREY - 0.045; i++) {
+  const y = i * spacing,
+    z = ((TILE - 0.12 - 0.06) * y) / STOREY + 0.12 - TILE / 2;
+  for (const sign of [-1, 1]) {
+    let found = false;
+    for (let j = 0; j < g.pos.length; j += 3) {
+      if (Math.abs(g.pos[j] - 0.272 * sign) > 1e-5) continue;
+      if (Math.abs(Math.hypot(g.pos[j + 1] - y, g.pos[j + 2] - z) - 0.035) < 1e-5) found = true;
+    }
+    assert(found, 'Webbing lacks a rung at ' + y);
+  }
+}
+const lines = new ClimbLines();
+const activeLines = () => app.root.children.filter((e) => e.name === 'climbing-line' && e.enabled);
+
 const c = new Chibi(survivorLook(1)),
   rig = c.motion!;
 const foot = [-1, 1].map((s) => {
@@ -35,7 +57,7 @@ for (const ch of [...CHAPTERS.map((_, i) => i), TESTROOM_CH]) {
     gripped = 0,
     reaches = 0;
   for (const r of L.def.ramps) {
-    const a = flight(L, r);
+    const a = flight(r);
     const midX = ((r.x1 + r.x0 + 1) * TILE) / 2,
       midZ = ((r.z1 + r.z0 + 1) * TILE) / 2;
     const distance = TILE * a.cells;
@@ -63,10 +85,28 @@ for (const ch of [...CHAPTERS.map((_, i) => i), TESTROOM_CH]) {
           (cos(yaw) * p.x + sin(yaw) * p.z) * a.x +
           (cos(yaw) * p.z - sin(yaw) * p.x) * a.z;
         if (a.ladder) {
+          const ladder = rig.floor.ladder!;
+          assert(ladder);
+          lines.hold(ladder);
+          lines.hold(ladder);
+          lines.finish();
+          assert.equal(activeLines().length, 1);
+          const grip = activeLines()[0]
+            .getWorldTransform()
+            .transformPoint(new Vec3(0, STOREY, TILE / 2 - 0.06));
+          assert(
+            Math.hypot(
+              grip.x - midX - a.x * 0.94,
+              grip.z - midZ - a.z * 0.94,
+              grip.y - a.base - STOREY,
+            ) < 0.001,
+          );
+          lines.finish();
+          assert.equal(activeLines().length, 0);
           if (dir === 1) {
             const wrist = rig.joints[B.handL].getLocalPosition();
             const h = y - a.base + wrist.y;
-            const target = min(h / STOREY, 1) * 1.83 + 0.12;
+            const target = min(h / STOREY, 1) * (TILE - 0.12 - 0.06) + 0.12;
             const miss = target - along(wrist);
             if (abs(miss - 0.072) < 0.011) gripped++;
             reaches++;
@@ -104,6 +144,8 @@ for (const ch of [...CHAPTERS.map((_, i) => i), TESTROOM_CH]) {
     reaches,
   });
 }
+lines.dispose();
+assert(!app.root.children.some((e) => e.name === 'climbing-line'));
 c.dispose();
 console.table(rows);
 

@@ -5,7 +5,7 @@ import { STOREY, TILE } from '../../../shared/constants';
 import type { Prop } from '../../../shared/level';
 import { type Geo, box, sphere, trs } from '../geo';
 import type { FogSource } from '../atmo';
-import type { LookKit } from '../proplooks';
+import type { LookKit } from '../look-kit';
 import { evalBlueprint, type EvalPart, type PropBlueprint } from './index';
 
 const T = TILE;

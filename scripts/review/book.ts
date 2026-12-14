@@ -1,3 +1,4 @@
+import { checkpoint } from '../checkpoint';
 // Build an offline evidence viewer. Only files identified by the current
 // manifests can enter the portable archive. Scratch experiments stay local.
 import { execFileSync } from 'node:child_process';
@@ -99,7 +100,7 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
       group,
       title: s.name.replace(/^Step \d+ · /, ''),
       number: 'View ' + pad(i + 1) + (s.kind === 'step' ? ' · Step ' + s.step : ''),
-      note: `Original is the local c2d169c checkpoint. All three renders share a camera and quest state. ${diff.exact ? 'Sharp matches the original PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Sharp. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
+      note: `The Classic reference uses the local ${checkpoint.slice(0, 7)} checkpoint. All three renders share a camera and quest state. ${diff.exact ? 'Sharp matches the original PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Sharp. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
       caption: `${width} × ${height}  ·  ${fov}°  ·  ${[x, y, z].map((q) => q.toFixed(2)).join(' / ')} m  ·  ${yaw.toFixed(1)}° / ${pitch.toFixed(1)}°`,
       width,
       height,

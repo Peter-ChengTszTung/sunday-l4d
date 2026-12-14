@@ -20,7 +20,7 @@ import {
   type PolyBuilding,
 } from '../../../shared/level';
 import { toonMat, ceilMat, flatMat, inkLineMat, canvasTexture, rgb, type V3 } from './gfx';
-import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from './worldkit';
+import { type Ctx, newGeo, beam, quad, sideQuad, aabb, mul, mix3, ROOF_T } from '../worldkit';
 import type { Geo } from '../geo';
 import type { GlowSpot } from './atmo';
 import { closedStoreys } from './sidedoors';

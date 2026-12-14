@@ -20,7 +20,7 @@ import {
   setTime,
   type V3,
 } from './gfx';
-import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from './worldkit';
+import { type Ctx, newGeo, quad, mix3, mul, lampIndoor, storeyOfY } from '../worldkit';
 import { surfaceAtlas } from './surfaces';
 import { closedStoreys } from './sidedoors';
 import { AREA_STYLES, areaMap, enclosedStairCapMap, indoorAtriumMap, openSkyMap } from '../areas';

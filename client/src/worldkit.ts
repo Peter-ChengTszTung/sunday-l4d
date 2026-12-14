@@ -13,7 +13,10 @@ import {
   type Vec2,
 } from '../../shared/level';
 import { type Geo, box } from './geo';
-import { rgb, type V3 } from './gfx';
+import { rgb, type V3 } from './colour';
+
+/** The structural builders emit solids once. Each renderer supplies its own material and edge treatment. */
+export type GeometryBatch = Pick<import('./gfx').Batch, 'raw' | 'add'>;
 
 export const CHUNK = 32; // tiles per side of a render chunk (frustum culling + texture size)
 

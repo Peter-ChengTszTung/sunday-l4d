@@ -14,7 +14,7 @@ import {
   glassFace,
   sill as paneSill,
 } from './blueprints/saloon';
-import { venues } from './realism/venues';
+import { interiorFinishes } from './realism/venues';
 // Architecture: wall faces (interior trim, exterior shopfronts, windows,
 // cornices), door frames at floor changes, and ceilings. Built per chunk as
 // merged solids, fronts with virtual interiors, and a ceiling mesh.
@@ -415,7 +415,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
   }
   const interiorPalette = theme.buildings.map((c) => mix3(rgb(c), rgb(0xa9bccb), 0.55));
   // Unlisted and test areas keep the original emergency paint palette.
-  const schemes = venues(def);
+  const schemes = interiorFinishes(def);
   const safeNo = new Map<number, number>();
   for (let i = 0; i < N; i++) if (room[i] === i && look[i] === F.SAFE) safeNo.set(i, safeNo.size);
   /** Wall colour of the room node `n` is in: its named area's, or one of its floor type's by room. */
@@ -847,7 +847,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
               const rn = Math.round(yb / STOREY) * WH + (z + dz) * W + x + dx,
                 st = AREA_STYLES[area[rn]];
               const safe = nf === F.SAFE,
-                site = safe ? schemes.get(rn) : undefined,
+                site = schemes.get(rn),
                 raw = roomColor(rn);
               if (site?.style === 'carriage' && h >= 2.69 && cut === 0) {
                 // The shutter recess keeps the regular door trim.
@@ -1606,7 +1606,7 @@ export function buildArchitecture(ctx: Ctx, glows: GlowSpot[], stock: Stock) {
         // Which ceiling: the named area's (a garage's bare concrete, a plant's dark deck), timber over a wooden floor,
         // else the suspended tile one in its room's tint. A side door's tile keeps the plain one, real or look-alike.
         const st = AREA_STYLES[sideDoor ? 0 : area[nd]],
-          site = !sideDoor && f === F.SAFE ? schemes.get(nd) : undefined,
+          site = !sideDoor ? schemes.get(nd) : undefined,
           kindOf: CeilKind =
             site?.roof ?? st.ceil ?? (f === F.WOOD && !sideDoor ? 'timber' : 'tile'),
           cl = CEILING[kindOf];

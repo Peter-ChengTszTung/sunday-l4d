@@ -7,7 +7,7 @@ import { playbill } from './realism/playbill';
 import { canopies } from './realism/canopy';
 import { buildCanopy } from './blueprints/veranda';
 import { desks, datum } from './blueprints/outpatients';
-import { venues } from './realism/venues';
+import { interiorFinishes } from './realism/venues';
 import { indication, consoleDeck } from './blueprints/saloon';
 import { board, destination } from './realism/wayboard';
 import { poster } from './realism/campaign-print';
@@ -50,6 +50,7 @@ import {
   freeTexture,
   setTint,
 } from './gfx';
+import { PVS } from './pvs';
 import { buildCull, type CullStats, type WorldCull } from './cull';
 import { supplies } from './realism/supplies';
 import { archiveModel } from './realism/archive';
@@ -90,7 +91,7 @@ import { stores, matRise, tarpaulin } from './blueprints/shelter';
 import { Source } from './realism/gridlights';
 import { Stock } from './realism/stock';
 import { crossings } from './realism/crossings';
-import { buildGround } from './ground';
+import { buildGround, floorColors } from './ground';
 import { buildAtmosphere, type GlowSpot, type FogSource } from './atmo';
 import { buildDressing, type DressStats, type ObserveDetail } from './dressing';
 import { buildSideDoors, closedStoreys } from './sidedoors';
@@ -336,7 +337,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         fn(cx, cz, Math.min(W, cx + CHUNK), Math.min(H, cz + CHUNK));
   };
   const mirrorHouse = house(def, isWall);
-  const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh);
+  const cull = buildCull(L, S, theme.fogFar, (e) => add(e), mesh, { device, meshEntity, PVS });
   const ctx: Ctx = {
     L,
     def,
@@ -373,7 +374,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   const stock = new Stock();
   const { runs, suspended, racks } = buildArchitecture(ctx, glowSpots, stock); // walls, door frames, ceilings
   const ground = buildGround(ctx, batchFor, stock); // ground textures, curbs, lane paint, water
-  if (S.levels > 1) buildStoreys(ctx, batchFor); // slab edges and undersides, railings, stairs, ladders
+  if (S.levels > 1) buildStoreys(ctx, batchFor, floorColors(ctx.theme)); // slab edges and undersides, railings, stairs, ladders
   const sideDoors = buildSideDoors(ctx, stock); // burst-room doors and their look-alikes
 
   // ------------------------------------------------------------------ props
@@ -635,7 +636,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       stock,
       lookKit,
     );
-  for (const v of new Set(venues(def).values())) {
+  for (const v of new Set(interiorFinishes(def).values())) {
     if (v.style !== 'carriage') continue;
     const x = (v.x + v.w) * T,
       z = (v.z + v.d * 0.5) * T,

@@ -3,7 +3,7 @@
 // All periods divide the sheet, including across the mipmap seam.
 import { TILE, STOREY } from '../../../shared/constants';
 import { F, hash2, isIndoor, PROP_TOP, type Prop, type Vec2 } from '../../../shared/level';
-import type { Storeys } from './worldkit';
+import type { Storeys } from '../worldkit';
 
 export const SHEET_SIZE = 256;
 export function paintSheet(): Uint8Array {
