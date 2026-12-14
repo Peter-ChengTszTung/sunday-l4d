@@ -26,7 +26,7 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
 - **Author new content with the composable builders** — read `docs/builders.md` before map, prop, building, road or dressing work; it has every builder, its check and its preview:
   - Props → `PropBlueprint`s with skin slots in `client/src/blueprints/`, rather than new `switch` cases in `proplooks.ts`; `check:blueprints`.
   - Buildings and areas → `BuildingPrefab`s via `lay.stamp()` and `lay.zone()` on `MapLayout`, with explicit `b.areaStyle()`/`b.facadeStyle()` rather than new label regexes in `areas.ts`; `check:prefabs`.
-  - Roads, sites, rooms → the road builders (or the Dual-Grid/RoadKit/MapDSL layers), `shared/sites.ts`, and `RoomKit`s via `lay.furnish()`; `check:roads`, `check:sites`, `check:rooms`.
+  - Roads, sites, rooms → Dual-Grid for city districts and the road builders, `shared/sites.ts`, and `RoomKit`s via `lay.furnish()`; `check:roads`, `check:sites`, `check:rooms`.
   - Set dressing → `DressingKit`s named on zones, rather than new `HINTS`/`SIG_RULES` regexes in `dressing.ts`; `check:dressing`.
   - Straight roads → a hard per-chapter budget; new or reworked maps carry zero straight-road and `chicaneSpam` warnings in `check:maps`.
 - **Fix root causes, breaking changes included**: when a defect comes from a builder, prefab, blueprint or a map's structure, fix it there — change the builder's API, move the road or building, re-lay the district or the route — and carry every caller in every chapter through it (their checks green, PVS re-baked). A root-cause fix retires the defect class everywhere; a local patch hides one instance until the next review.

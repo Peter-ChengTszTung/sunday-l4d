@@ -30,7 +30,7 @@ No two agents edit the same file. If you need a change in a file you don't own, 
 - Single owners: `server/room.ts`, `shared/constants.ts`, `client/src/main.ts` (name each one's owner).
 - Frozen contract files (change by agreement, director edits): `shared/level.ts` (incl. `PropType`/`PropLook`),
   `shared/protocol.ts`, `shared/validate.ts`, `shared/chapters/index.ts`, the map builders (`shared/layout.ts`,
-  `roads.ts`, `spline-roads.ts`, `planner.ts`, `sites.ts`, `road-kit.ts`, `dual-grid.ts`, `dsl.ts`), registries
+  `roads.ts`, `spline-roads.ts`, `planner.ts`, `sites.ts`, `dual-grid.ts`), registries
   (`client/src/blueprints/index.ts`, `client/src/dressing/index.ts`, `shared/prefabs/index.ts`), `client/src/pvs/index.ts`, <new contract files>.
 - Append-only, shared: `client/src/locales/zh-hant/shared.ts`, `testroom.ts`.
 - English step text lives in the chapter files (map agents copy it verbatim from the brief).

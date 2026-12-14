@@ -237,8 +237,8 @@
           <td>道路寬度策略</td>
           <td class="rej">⛔→Dual-Grid</td>
           <td>
-            RoadKit 的三軌插槽（含 5 個轉接頭）已實作，但沒有章節使用；城市地圖改用 Dual-Grid
-            塗格決定寬度。
+            RoadKit 的三軌插槽（含 5 個轉接頭）曾經實作，但沒有章節使用，已刪除；城市地圖改用
+            Dual-Grid 塗格決定寬度。
           </td>
         </tr>
         <tr>
@@ -284,7 +284,8 @@
           後來的 Tile 範式研究找到更根本的解法：Dual-Grid。只要塗 1 格（12 m 街）或 2 格（24 m
           大道），或塗 2×2 成為圓角廣場／樞紐，
           寬窄交界就會自動長出圓弧，<b>完全不需要轉接頭</b>。A/B/D
-          因此不再需要。C（RoadKit）保留為函式庫與 <code>?kit=demo</code>，但新章節不採用。
+          因此不再需要。C（RoadKit）曾保留為函式庫與 <code>?kit=demo</code>，2026-12 與 MapDSL
+          一併刪除。
         </p>
       </div>
       <div class="card">
@@ -365,10 +366,6 @@ compileDualCity(b, { id: 'ch1_dual_streets', cellSize: 6, sidewalkMargin: 1.0,
           <code>flat / turret / stepped / mansard / art_deco / gable</code>。<code>cull.ts</code>
           把內部格當保守遮蔽物，<code>dressing.ts</code> 會避開它。
         </li>
-        <li>
-          MapDSL 的 <code>stampAscii()</code>（<code>shared/dsl.ts</code>）：ASCII 印章中的
-          <code>/</code>、<code>\</code> 會自動推斷 45° 切角。
-        </li>
       </ul>
 
       <h3>
@@ -436,15 +433,15 @@ compileDualCity(b, { id: 'ch1_dual_streets', cellSize: 6, sidewalkMargin: 1.0,
         >。
       </p>
 
-      <h3>3.5 RoadKit 與 MapDSL（已實作，目前沒有章節採用）</h3>
+      <h3>3.5 RoadKit 與 MapDSL（已刪除）</h3>
       <p>
-        <code>RoadKit</code>（<code>shared/road-kit.ts</code>）有 3 種插槽：<code>alley</code>
-        4t、<code>street</code> 10t、<code>avenue</code> 16t。零件包括 11 個核心／垂直零件，以及 5
-        個轉接頭
-        （<code>taper_ave_st, t_ave_st, t_st_alley, hub_roundabout, lot_entry</code>），可用
-        <code>registerKitPiece()</code> 擴充，建置期會檢查插槽。
-        <code>MapDSL</code
-        >（<code>shared/dsl.ts</code>）提供無座標拓撲寫法。預覽：<code>?kit=demo</code>、<code>?dsl=demo</code>；檢查：<code>check:kit</code>、<code>check:dsl</code>。
+        <code>RoadKit</code>（三種插槽的模組道路零件與轉接頭）與建在它上面的
+        <code>MapDSL</code>（無座標拓撲寫法）
+        都沒有章節採用。2026-12
+        一併刪除：<code>shared/road-kit.ts</code>、<code>shared/dsl.ts</code>、
+        <code>check:kit</code
+        >、<code>check:dsl</code>、<code>?kit=demo</code>、<code>?dsl=demo</code>，需要時可從 git
+        歷史找回。城市道路只走 Dual-Grid 與 <code>lay.*</code> 道路建構器，一個街區只用一層道路。
       </p>
 
       <h3>3.6 互動示範：Dual-Grid 的 5 種磚形</h3>
@@ -515,8 +512,9 @@ compileDualCity(b, { id: 'ch1_dual_streets', cellSize: 6, sidewalkMargin: 1.0,
           <td>B7</td>
           <td>3D 巨集體素佔位（Trackmania 式）</td>
           <td>
-            每個道路零件登記並獨佔 <code>(gx, gz, gy)</code> 體積，建置期偵測重疊。RoadKit
-            目前沒有佔位或重疊檢查。
+            每個道路零件登記並獨佔
+            <code>(gx, gz, gy)</code> 體積，建置期偵測重疊。現行道路建構器沒有佔位檢查；
+            <code>look road-overlap</code> 只抓建築與牆壓到路面。
           </td>
         </tr>
         <tr>
@@ -669,11 +667,7 @@ compileDualCity(b, { id: 'ch1_dual_streets', cellSize: 6, sidewalkMargin: 1.0,
         <tr>
           <td class="ok">✅ / ⛔</td>
           <td>C：三軌 4t/10t/16t + 5 轉接頭</td>
-          <td>
-            已實作為
-            <code>RoadKit</code>（<code>shared/road-kit.ts</code>），但沒有章節使用；城市地圖改走
-            Dual-Grid
-          </td>
+          <td>曾實作為 <code>RoadKit</code>，沒有章節使用，已刪除；城市地圖改走 Dual-Grid</td>
         </tr>
         <tr>
           <td class="rej">⛔</td>

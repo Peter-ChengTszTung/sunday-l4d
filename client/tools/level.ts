@@ -20,8 +20,6 @@ import {
 } from '../../shared/level';
 import { PREFABS, rotatedSize, stampPrefab, type Rot90 } from '../../shared/prefabs';
 import { MapLayout } from '../../shared/layout';
-import { buildDslDemoChapter } from '../../shared/dsl';
-import { buildRoadKitDemoChapter } from '../../shared/road-kit';
 import { buildDualGridDemoChapter } from '../../shared/dual-grid';
 import { ROOM_KITS } from '../../shared/rooms';
 import { BLUEPRINTS } from '../src/blueprints';
@@ -549,18 +547,6 @@ function loadRoadDemo(themeCh = 4): void {
       }),
     ),
   );
-}
-
-/** Studio mode (`?dsl=demo`): mounts the coordinate-free MapDSL mini-chapter showcase. */
-function loadDslDemo(themeIdx = 4): void {
-  const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
-  mountLevel(new Level(buildDslDemoChapter(theme)));
-}
-
-/** Studio mode (`?kit=demo`): mounts the finite Modular Road Kit showcase (3 sockets, 8 pieces, 4 A->B adapters). */
-function loadKitDemo(themeIdx = 4): void {
-  const theme = getLevel(Math.max(0, Math.min(CHAPTERS.length - 1, themeIdx))).def.theme;
-  mountLevel(new Level(buildRoadKitDemoChapter(theme)));
 }
 
 /** Studio mode (`?dual=demo`): mounts the Open-Ground 12 m Macro-Grid + Dual-Grid City prototype. */
@@ -1115,8 +1101,6 @@ const roadParam = params.get('road');
 const dressParam = params.get('dress');
 const roomParam = params.get('room');
 const siteParam = params.get('site');
-const dslParam = params.get('dsl');
-const kitParam = params.get('kit');
 const dualParam = params.get('dual');
 if (bpParam) {
   loadBlueprintStudio(
@@ -1144,10 +1128,6 @@ if (bpParam) {
   );
 } else if (siteParam) {
   loadSiteDemo(params.has('theme') ? Number(params.get('theme')) : 4);
-} else if (dslParam) {
-  loadDslDemo(params.has('theme') ? Number(params.get('theme')) : 4);
-} else if (kitParam) {
-  loadKitDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else if (dualParam) {
   loadDualDemo(params.has('theme') ? Number(params.get('theme')) : 4);
 } else {

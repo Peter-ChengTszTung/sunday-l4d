@@ -38,19 +38,14 @@ doglegs, S-bends), `lay.splineRoad()`, `lay.terminatedStreet()`, `lay.offsetJunc
 - Check: `npm run check:roads` (road/intersection/parking reachability, traffic sign clearance, bay/pillar alignment).
 - Preview: `/tools/level.html?road=demo`.
 
-### Higher-level city layers
+### Dual-Grid city
 
-Optional layers that compile down to the road builders:
-
-- **Dual-Grid city** (`shared/dual-grid.ts`, `compileDualCity(b, spec)`): open-ground 12 m macro-grid with
-  C1-continuous street/avenue/plaza shapes and Tier 1–3 corner buildings (`b.bevel()`, round towers and street-hugging
-  parcels via `b.polyBuilding()`). Used in ch1. `npm run check:dual`; `/tools/level.html?dual=demo`.
-- **RoadKit** (`shared/road-kit.ts`, `RoadKit`, `KIT_PIECES`, `registerKitPiece()`): finite modular pieces with typed
-  `alley`/`street`/`avenue` sockets, explicit A→B adapters and build-time socket checks. `npm run check:kit`;
-  `/tools/level.html?kit=demo`.
-- **MapDSL** (`shared/dsl.ts`, `MapDSL`, `stampAscii()`): coordinate-free named nodes with ports joined by parametric
-  edges (street/spline/offset/ramp, straight edges capped at 30 tiles), with props, lamps and steps attached along an
-  edge. `npm run check:dsl`; `/tools/level.html?dsl=demo`.
+City districts lay their streets with Dual-Grid (`shared/dual-grid.ts`, `compileDualCity(b, spec)`): an ASCII
+macro-grid of 12 m cells that grows C1-continuous street/avenue/plaza shapes, curved joins where a wide street meets
+a narrow one, and Tier 1–3 corner buildings (`b.bevel()`, round towers and street-hugging parcels via
+`b.polyBuilding()`). Place things by cell with the result's `cellRect()`, `cellCenter()` and `track()`. Lay a
+district's roads in one layer: grid asphalt hand-laid against a Dual-Grid road is where `look road-joint` seams come
+from. `npm run check:dual`; `/tools/level.html?dual=demo`.
 
 ## Straight-road budget
 
