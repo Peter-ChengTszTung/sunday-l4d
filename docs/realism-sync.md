@@ -44,6 +44,8 @@ npm run build
 
 Use `CULL_JOBS=1 npm run bake:cull -- 0 --both` to limit worker memory and select Chapter 1. Each renderer has its own bounds and visibility tables. A stale hash makes the client compute visibility live. Investigate that fallback even when the image looks correct. Check the production build for mode-specific modules, the mesh worker and GL resource lifetimes. Never commit raw review captures or generated binary assets.
 
+When optimising a procedural generator without a visual change, first save the actual vertex and index bytes as digests with `npm run check:stock -- --record=prior`. On the edited tree run `npm run check:stock -- --record=candidate --compare=prior`. The capture covers both levels of each instanced model on every chapter and in the Testing Room. A bounds check alone cannot detect a change in a normal, UV or colour. Continue with fixed-pose comparisons of the finished frames.
+
 ## Browser evidence
 
 Run the server on loopback. The browser scripts use `PORT` (default 3000). The level tools need the development server. For release tests, build first and use the local test flags in an isolated environment. Do not enable these flags on a public server.

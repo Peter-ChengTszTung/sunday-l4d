@@ -2,7 +2,10 @@
 // compiler. Variants which can depend on the world are always eager.
 // Usage: npm run bake:stock to update, npm run check:stock to check.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { root } from './review/files';
 import { TESTROOM_CH } from '../shared/testroom';
 import { getLevel, chapterCount } from '../shared/chapters';
 await import('./headless');
@@ -12,7 +15,51 @@ const catalogue = new Map<string, string>(),
   changed = new Set<string>();
 const models = new Map<string, number>();
 const file = 'client/src/realism/stock-bounds.ts';
+// Optional byte-for-byte checks for generator and upload changes. Hash
+// the final interleaved GPU payload, including indices for each LOD.
+// Keep this observer on the headless tool side of the renderer boundary.
+const option = (name: string) =>
+  process.argv.find((a) => a.startsWith('--' + name + '='))?.slice(name.length + 3);
+const record = option('record');
+const reference = option('compare');
+if (reference) assert(record && record !== reference, 'Use a fresh --record name');
+const output = (name: string) => {
+  assert(/^[a-zA-Z0-9_-]+$/.test(name));
+  return join(root, 'runs', 'models', name + '.json');
+};
+const captures: Record<string, string[]> = {};
+let pending: string[] = [];
+let chapter = '';
+if (record) {
+  const original = Stock.prototype.load;
+  Stock.prototype.load = function (ctx, cull) {
+    const make = ctx.mesh;
+    const track: typeof make = (g) => {
+      const mesh = make(g);
+      const digest = createHash('sha256');
+      const parts = [mesh.vertexBuffer, ...mesh.indexBuffer.filter(Boolean)];
+      for (const buffer of parts) {
+        const data: ArrayBuffer | ArrayBufferView = buffer.lock();
+        const bytes = ArrayBuffer.isView(data)
+          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+          : new Uint8Array(data);
+        assert(bytes.byteLength > 0, chapter + ' empty mesh');
+        digest.update(String(bytes.byteLength) + ':');
+        digest.update(bytes);
+      }
+      pending.push(digest.digest('hex'));
+      return mesh;
+    };
+    original.call(this, { ...ctx, mesh: track }, cull);
+    assert.equal(pending.length, 0);
+  };
+}
 Stock.measure = (key, box, triangles) => {
+  if (record) {
+    assert(pending.length === 1 || pending.length === 2, chapter + ' ' + key);
+    captures[chapter + '/' + key] = pending;
+    pending = [];
+  }
   const { center: c, halfExtents: h } = box;
   const values = [c.x, c.y, c.z, h.x, h.y, h.z];
   assert(values.every(Number.isFinite) && values.slice(3).every((v) => v >= 0), key);
@@ -23,6 +70,7 @@ Stock.measure = (key, box, triangles) => {
 };
 for (const i of [...Array.from({ length: chapterCount() }, (_, j) => j), TESTROOM_CH]) {
   const level = getLevel(i);
+  chapter = level.def.id;
   const world = buildWorld(level);
   world.dispose();
   console.log(level.def.id, catalogue.size, 'distinct names so far');
@@ -49,3 +97,16 @@ else
     readFileSync(file, 'utf-8') === bytes,
     'Stale mesh bounds. Run npm run bake:stock and verify the visibility tables.',
   );
+
+if (record) {
+  mkdirSync(join(root, 'runs', 'models'), { recursive: true });
+  writeFileSync(output(record), JSON.stringify(captures, null, 2) + '\n');
+  const variants = Object.values(captures).flat().length;
+  console.log(variants, 'vertex and index payloads checked');
+  if (reference) {
+    const baseline = JSON.parse(readFileSync(output(reference), 'utf8'));
+    const keys = new Set([...Object.keys(baseline), ...Object.keys(captures)]);
+    for (const k of keys) assert.deepEqual(captures[k], baseline[k], k + ' geometry changed');
+    console.log('Identical to', reference);
+  }
+}
