@@ -21,6 +21,7 @@ const pc = await import('playcanvas');
 const { BEVEL } = await import('../shared/level');
 const { Sight } = await import('../client/src/sight');
 import type * as PC from 'playcanvas';
+import { sightMaterials } from './sight-materials';
 
 const only = Number(argv[0] ?? -1),
   PAIRS = Number(argv[1] ?? 20000);
@@ -68,7 +69,8 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     }
   }
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
-  const solid = new Set<PC.Material>([gfx.toonMat, gfx.ceilMat, gfx.toonTexMat]);
+  const { wall, opaque: solid, checkWall } = sightMaterials(gfx);
+  let wallTris = 0;
   const tris: number[] = [],
     seen = new Set<PC.Mesh>();
   for (const r of root.findComponents('render') as PC.RenderComponent[])
@@ -79,6 +81,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         idx: number[] = [];
       mi.mesh.getPositions(pos);
       mi.mesh.getIndices(idx);
+      if (mi.material === wall) wallTris += idx.length / 3;
       const m = r.entity.getWorldTransform(),
         v = new pc.Vec3();
       for (const i of idx) {
@@ -86,6 +89,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         tris.push(v.x, v.y, v.z);
       }
     }
+  checkWall(wallTris);
   const tri = Float32Array.from(tris),
     nt = tri.length / 9;
   // A grid of 2 x 2.1 x 2 m cells over the map, each listing the triangles that touch it (as check-cull.ts).

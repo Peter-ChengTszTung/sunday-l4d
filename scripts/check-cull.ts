@@ -16,6 +16,7 @@
 // Usage: npm run check:cull -- [chapterIndex] [eyes, default 150] [--classic]
 //   CULL=off: counts without culling.  CULL=live: checks the rules themselves, without the baked table.
 import type * as PC from 'playcanvas';
+import { sightMaterials } from './sight-materials';
 
 // (A browser that draws nothing.)
 await import('./headless');
@@ -136,14 +137,13 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     for (let i = 1; i < r.length; i += 2) n += r[i];
     return n / 3;
   };
+  const { wall, opaque, checkWall } = sightMaterials(gfx);
   const kindOf = new Map<PC.Material, Kind>([
-    [gfx.toonMat, 'solid'],
-    [gfx.ceilMat, 'solid'],
-    [gfx.toonTexMat, 'solid'],
     [gfx.flatMat, 'solid'],
     [gfx.inkLineMat, 'line'],
     [gfx.inkBack, 'hull'],
   ]);
+  for (const mat of opaque) kindOf.set(mat, 'solid');
   if (city) kindOf.set(city, 'solid');
   const parts: Part[] = [];
   for (const e of root.children as PC.Entity[])
@@ -286,9 +286,8 @@ for (let ch = 0; ch < chapterCount(); ch++) {
 
   // ---------------------------------------------------------------- rays
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
-  const cover = parts.filter(
-    (m) => m.kind === 'solid' && m.mi.material !== gfx.flatMat && m.mi.material !== city,
-  );
+  const cover = parts.filter((m) => m.mi.material && opaque.has(m.mi.material));
+  checkWall(cover.reduce((n, m) => n + (m.mi.material === wall ? m.idx.length / 3 : 0), 0));
   let nt = 0;
   for (const m of cover) nt += m.idx.length / 3;
   const tri = new Float32Array(nt * 9);

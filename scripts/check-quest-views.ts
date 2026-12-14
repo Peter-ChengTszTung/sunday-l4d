@@ -179,6 +179,7 @@ async function exercise(classic: boolean) {
   assert(poses > 0 && contacts > 0 && loads > 0);
 
   const zeds = new Map();
+  assert(!app.root.findByName('ch6view'), 'Stale quest view before activation');
   const drops = new Ch6View({ fx, zeds } as never);
   const root = app.root.findByName('ch6view')!;
   for (const kind of ['medkit', 'ammo', 'armor'] as const) {
@@ -235,6 +236,10 @@ async function exercise(classic: boolean) {
     assert(root.children.every((c) => !c.enabled));
     assert.equal(drops.pickedKind(34), undefined);
   }
+  // Match retireRenderer. A checkpoint clear keeps the effect pool,
+  // but the next presentation shares this app and must get a fresh root.
+  root.destroy();
+  assert(!app.root.findByName('ch6view'), 'Retired quest view is still attached');
   return { poses, contacts, loads, hash: digest.digest('hex') };
 }
 const classic = await exercise(true),
