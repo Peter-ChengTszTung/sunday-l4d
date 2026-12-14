@@ -2991,6 +2991,8 @@ function onEvent(ev: GameEvent): void {
       else sfx.lose();
       break;
     }
+    default:
+      ev satisfies never;
   }
 }
 
@@ -3067,6 +3069,8 @@ net.onMessage = (m: ServerMsg) => {
       applyPlayers(m.p);
       remotes.applyZombies(zombieTable.apply(m.z), time);
       break;
+    default:
+      m satisfies never;
   }
 };
 net.onClose = () => {

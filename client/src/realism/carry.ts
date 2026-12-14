@@ -355,14 +355,33 @@ export function compact(f: Project) {
   });
 }
 
+// Choose the maker explicitly, including shared model families. A new
+// inventory ID must have a deliberate silhouette at both detail levels.
+const makers = {
+  pistol: compact,
+  magnum: compact,
+  deagle: compact,
+  bat: salvaged,
+  machete: salvaged,
+  duck: trinket,
+  rattle: trinket,
+  firebomb: trinket,
+  bubble: suds,
+  minigun: station,
+  cannon: station,
+  rockets: station,
+  splash: station,
+  smg: field,
+  shotgun: field,
+  rifle: field,
+  autoshotgun: field,
+  launcher: field,
+  stargazer: field,
+} satisfies Record<ItemId, (f: Project) => void>;
+
 export function inventoryArt(id: ItemId, near: boolean) {
   const f = new Project(id, near);
-  if (['pistol', 'magnum', 'deagle'].includes(id)) compact(f);
-  else if (id === 'bat' || id === 'machete') salvaged(f);
-  else if (id === 'duck' || id === 'rattle' || id === 'firebomb') trinket(f);
-  else if (id === 'bubble') suds(f);
-  else if (id === 'minigun' || id === 'cannon' || id === 'rockets' || id === 'splash') station(f);
-  else field(f);
+  makers[id](f);
   return f.finish();
 }
 

@@ -651,6 +651,8 @@ function gunParts(
       );
       part(0.11, 0.02, 0.022, 0xe8413c, 0, 0.08, 0.22);
       break;
+    default:
+      throw Error('No Classic model for ' + (id satisfies never));
   }
   main.trimHulls(); // no outline slivers where one part ends inside another
   spin?.b.trimHulls();

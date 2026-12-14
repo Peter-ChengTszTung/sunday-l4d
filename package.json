@@ -53,6 +53,8 @@
     "check:attention": "tsx scripts/check-attention.ts",
     "check:handling": "tsx scripts/check-handling.ts",
     "check:rig": "tsx scripts/check-rig.ts",
+    "test:graphics-modes": "npm run typecheck && npm run check:compatibility && npm run check:presentation && npm run check:models && npm run check:placements && npm run check:controls && npm run check:door-views && npm run check:side-views && npm run check:prop-views && npm run check:blueprint-views && npm run check:dressing-views && npm run check:infrastructure",
+    "check:compatibility": "tsx scripts/check-compatibility.ts",
     "check:controls": "tsx scripts/check-controls.ts",
     "check:aquarium": "tsx scripts/check-aquarium.ts",
     "check:venues": "tsx scripts/check-venues.ts",

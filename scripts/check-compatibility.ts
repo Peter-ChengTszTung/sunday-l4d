@@ -1,0 +1,393 @@
+// Compile both renderers against the live gameplay vocabulary, including
+// definitions absent from today's maps. Exercise the same factories and
+// animation sampling paths the web clients use. No display required.
+import assert from 'node:assert/strict';
+import type { Entity, Mesh, RenderComponent } from 'playcanvas';
+import {
+  ANIM,
+  ANIM_MED,
+  MEDS,
+  PSTATE,
+  PSTATUS,
+  SLEEP_ACT,
+  STOREY,
+  SURVIVORS,
+  TILE,
+  WEAPONS,
+  ZSTATE,
+  ZT,
+  ZTYPES,
+  animMed,
+  weaponIndex,
+} from '../shared/constants';
+import { BACT, BOSS_IDS, BOSS_TYPE, bossIdOf, packAux, auxAct } from '../shared/bosses';
+import { chapterCount, getLevel } from '../shared/chapters';
+import { TESTROOM_CH } from '../shared/testroom';
+import { propUnits, type Pickup, type Prop } from '../shared/level';
+import {
+  WALKER_LOOKS,
+  SPECIAL_LOOKS,
+  survivorLook,
+  zombieLook,
+  type Pose,
+  type ChibiLook,
+} from '../client/src/cast';
+import { ACT, actOf } from '../client/src/remote-state';
+import {
+  PartnerMotion,
+  infectedPoses,
+  sleepPoses,
+  handPoses,
+  zombiePose,
+} from '../client/src/actor-motion';
+import { meshContract } from './visual-contract';
+import { declaredIds } from './declared-ids';
+
+function exact(ids: string[], expected: string[], label: string) {
+  assert.deepEqual([...ids].sort(), [...expected].sort(), label);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate ' + label);
+}
+const ids = (name: string) => declaredIds(name, 'shared/constants.ts');
+const poses = declaredIds('Pose', 'client/src/cast.ts');
+const equipment = WEAPONS.map((w) => w.id);
+exact(equipment, ids('WeaponId'), 'equipment');
+exact(
+  WEAPONS.filter((w) => w.slot === 'mount').map((w) => w.id),
+  ids('MountKind'),
+  'mounted models',
+);
+exact(
+  MEDS.map((m) => m.id),
+  ids('MedId'),
+  'medical models',
+);
+exact(BOSS_IDS, declaredIds('BossId', 'shared/bosses.ts'), 'bosses');
+exact(Object.keys(BACT), BOSS_IDS, 'boss acts');
+assert.equal(SPECIAL_LOOKS.length, ZTYPES.length);
+assert.deepEqual(
+  Object.values(ZT).sort((a, b) => a - b),
+  ZTYPES.map((_, i) => i),
+);
+function checkLook(type: number, look: ChibiLook) {
+  const id = ZTYPES[type].id,
+    boss = bossIdOf(type);
+  assert(look, id + ' missing cast entry');
+  if (boss === 'pillow') assert.equal(id, 'pillow' + ['L', 'M', 'S'][look.size!], 'split size');
+  assert.equal(look.zombie, boss ?? id, id + ' appearance');
+  if (boss && boss !== 'pillow') assert.equal(type, BOSS_TYPE[boss], id);
+}
+for (const [i] of ZTYPES.entries()) checkLook(i, zombieLook(i, 0));
+for (const [i, look] of WALKER_LOOKS.entries()) {
+  assert.equal(zombieLook(ZT.WALKER, i), look);
+  checkLook(ZT.WALKER, look);
+}
+assert.throws(() => checkLook(ZT.LEAPER, zombieLook(ZT.WALKER, 0)), /appearance/);
+
+function mappings(states: Record<string, number>, table: Record<number, string>) {
+  for (const [key, k] of Object.entries(states)) {
+    assert(Object.hasOwn(table, k) && poses.includes(table[k]), 'unmapped pose ' + key);
+  }
+}
+mappings(ZSTATE, infectedPoses);
+mappings(SLEEP_ACT, sleepPoses);
+mappings(ACT, handPoses);
+assert.throws(
+  () => mappings(ZSTATE, { ...infectedPoses, [ZSTATE.LEAP]: 'missing' }),
+  /unmapped pose/,
+);
+for (const aux of Object.values(SLEEP_ACT))
+  assert.equal(zombiePose({ type: ZT.WALKER, st: ZSTATE.IDLE, aux }), sleepPoses[aux]);
+assert.equal(zombiePose({ type: ZT.WEEPER, st: ZSTATE.IDLE, aux: 0 }), 'sit');
+const idle = {
+  st: PSTATE.ALIVE as number,
+  status: 0,
+  swing: 0,
+  shove: 0,
+  gunW: weaponIndex('pistol'),
+  anim: 0,
+  speed: 0,
+  act: 0,
+  actT: 0,
+  tilt: 0,
+  aim: 0,
+  mount: -1,
+  toss: 0,
+  kick: 0,
+};
+function sample(want: Pose, fields: Partial<typeof idle>, pinned = false) {
+  const m = { ...idle, ...fields, act: actOf(fields.anim ?? 0) };
+  const action = new PartnerMotion().step(m, pinned, 1 / 60);
+  assert.equal(action.pose, want, JSON.stringify(fields));
+  return action;
+}
+sample('run', { speed: 2 });
+sample('stagger', { swing: 1 }, true);
+sample('rooted', { status: PSTATUS.ROOTED }, true);
+sample('down', { status: PSTATUS.KNOCKED, anim: ANIM.REVIVE });
+sample('scope', { anim: ANIM.SCOPE });
+sample('carry', { status: PSTATUS.CARRY, anim: ANIM.SCOPE });
+assert.equal(sample('ride', { status: PSTATUS.RIDE }).stride, 2);
+assert(!sample('aim', { mount: 1 }).held);
+assert(!sample('aim', { st: PSTATE.DEAD }).held);
+sample('shove', { shove: 0.2 });
+sample('lob', { anim: ANIM.LOB });
+sample('toss', { toss: 0.16 });
+for (const [gunW, w] of WEAPONS.entries()) {
+  if (w.melee) sample(w.id === 'machete' ? 'slash' : 'swing', { gunW, swing: 1 });
+  assert.equal(
+    sample('down', { st: PSTATE.DOWN, gunW, anim: ANIM.RELOAD }).held,
+    w.slot === 'sidearm',
+  );
+}
+for (const [i] of MEDS.entries()) {
+  const anim = ANIM.HEAL + ANIM_MED * i;
+  assert.equal(animMed(anim), i);
+  assert(!sample('heal', { anim }).held);
+}
+assert(!sample('revive', { anim: ANIM.REVIVE }).held);
+const combined = sample('reload', { anim: ANIM.REVIVE | ANIM.RELOAD });
+assert(combined.held && combined.helping && combined.concurrentReload);
+const aid = new PartnerMotion(),
+  helper = { ...idle, act: ACT.REVIVE, kick: 1 };
+assert(aid.step(helper, false, 0.016).held);
+helper.kick = 0;
+assert(aid.step(helper, false, 0.08).held);
+assert(!aid.step(helper, false, 0.18).held);
+
+const items = declaredIds('ItemLook'),
+  controls = declaredIds('ObjLook'),
+  notes = declaredIds('NoteLook');
+const loose = ['ammo', 'armor', ...MEDS.map((m) => m.id), ...items];
+function control(q: Pickup, props: Prop[], name: string) {
+  assert(q.look && controls.includes(q.look), name + ' unknown control');
+  const at = props.filter(
+    (p) =>
+      p.type === q.look &&
+      (p.x + p.w / 2) * TILE === q.x &&
+      (p.z + p.d / 2) * TILE === q.z &&
+      (p.lv ?? 0) * STOREY === q.y,
+  );
+  assert.equal(at.length, 1, name + ' control anchor ' + q.id + ' ' + q.look);
+}
+let anchors = 0,
+  drops = 0;
+const maps = Array.from({ length: chapterCount() }, (_, i) => i).concat(TESTROOM_CH);
+for (const ch of maps) {
+  const d = getLevel(ch).def,
+    props = d.props.flatMap(propUnits);
+  for (const [i, q] of d.pickups.entries()) {
+    const name = d.id + '/' + q.id;
+    assert.equal(q.id, i, name);
+    assert([q.x, q.y, q.z].every(Number.isFinite), name);
+    if (q.kind === 'obj') {
+      control(q, props, name);
+      if (!anchors++)
+        assert.throws(() => control({ ...q, x: q.x + 0.05 }, props, name), /control anchor/);
+    } else {
+      const key = q.kind === 'item' ? q.look : q.kind;
+      assert(key && [...equipment, ...loose].includes(key), name + ' missing ' + key);
+      drops++;
+    }
+  }
+  for (const n of d.notes) assert(!n.look || notes.includes(n.look), d.id + ' note ' + n.id);
+  for (const s of d.steps) {
+    for (const id of s.pair ?? [])
+      assert.equal(d.pickups[id]?.kind, 'obj', d.id + ' unbound control');
+    if (s.kind === 'use')
+      assert(s.target !== undefined && d.pickups[s.target]?.kind === 'obj', d.id + ' use control');
+    for (const id of [...s.opens, ...(s.closes ?? []), ...(s.bossOpens ?? [])])
+      assert.equal(d.doors[id]?.id, id, d.id + ' unbound door');
+  }
+}
+console.log({ maps: maps.length, anchors, drops, poses: poses.length });
+
+await import('./headless');
+const C = await import('../client/src/classic/chibi');
+const R = await import('../client/src/chibi');
+const classicKit = await import('../client/src/classic/viewmodel');
+const realKit = await import('../client/src/realism/gear');
+const { inventoryArt } = await import('../client/src/realism/carry');
+const { supplies, supplyList } = await import('../client/src/realism/supplies');
+const { archiveModel, archiveList } = await import('../client/src/realism/archive');
+const classicPickups = await import('../client/src/classic/pickups');
+const realPickups = await import('../client/src/pickups');
+const { maskNoteGeo } = await import('../client/src/classic/proplooks');
+const { Vec3 } = await import('playcanvas');
+
+let draws = 0,
+  samples = 0,
+  models = 0;
+function mesh(m: Mesh | null, name: string) {
+  assert(m && m.vertexBuffer && m.vertexBuffer.numVertices > 0, name + ' missing mesh');
+  assert(m.primitive[0]?.count >= 3, name + ' empty primitive');
+  for (const v of [m.aabb.center, m.aabb.halfExtents])
+    assert([v.x, v.y, v.z].every(Number.isFinite), name + ' invalid bounds');
+  assert(m.aabb.halfExtents.length() > 0, name + ' collapsed mesh');
+}
+function model(root: Entity, name: string) {
+  const render = root.findComponents('render') as RenderComponent[];
+  const instances = render.flatMap((r) => r.meshInstances);
+  assert(instances.length, name + ' missing draws');
+  for (const { mesh: m, material, node } of instances) {
+    mesh(m, name);
+    assert(material && Number.isFinite(material.id), name + ' invalid material');
+    const matrix = node.getWorldTransform().data;
+    assert(matrix.every(Number.isFinite), name + ' invalid transform');
+    draws++;
+  }
+  models++;
+}
+
+// Malformed procedural outputs must fail even if a fallback exists for
+// the player. Keep these corruptions local to copies of the fixtures.
+const valid = realPickups.pickupGeo('medkit');
+assert.throws(() => mesh(null, 'fixture'), /missing mesh/);
+assert.throws(
+  () => meshContract({ ...valid, idx: [0, 1, valid.pos.length] }, 'fixture', true),
+  /invalid triangle index/,
+);
+assert.throws(
+  () => meshContract({ ...valid, finish: undefined }, 'fixture', true),
+  /missing material/,
+);
+assert.throws(
+  () => meshContract({ ...valid, finish: valid.finish!.map(() => -1) }, 'fixture', true),
+  /unsupported material/,
+);
+for (const p of [classicPickups, realPickups]) assert(!p.hasPickupModel('not-an-item'));
+for (const [gunW, { id }] of WEAPONS.entries()) {
+  assert.equal(weaponIndex(id), gunW);
+  const c = classicKit.buildGun(id),
+    r = realKit.buildGun(id),
+    mate = realKit.handledGun(id);
+  for (const [label, item] of [
+    ['Classic first person', c],
+    ['Realism first person', r],
+    ['Realism partner', mate],
+  ] as const) {
+    assert(
+      item.muzzle.every(Number.isFinite) && Number.isFinite(item.sightY),
+      id + ' bad attachment',
+    );
+    model(item.ent, label + '/' + id);
+    item.ent.destroy();
+  }
+  for (const [kind, make] of [
+    ['Classic', classicKit.worldGun],
+    ['Realism', realKit.worldGun],
+  ] as const) {
+    const prop = make(id);
+    model(prop, kind + '/world/' + id);
+    prop.destroy();
+  }
+  for (const near of [true, false]) {
+    const art = inventoryArt(id, near);
+    meshContract(art.body, id, true);
+    for (const part of art.parts) {
+      assert(part.origin.every(Number.isFinite), id + ' moving attachment');
+      meshContract(part.mesh, id + '/' + part.action, true);
+    }
+    meshContract(supplies(id).build(near), 'package/' + id, true);
+  }
+}
+assert.throws(() => classicKit.buildGun('missing' as never), /No Classic model/);
+assert.throws(() => inventoryArt('missing' as never, true));
+exact([...supplyList], [...loose, 'coupling'], 'supply catalogue');
+for (const id of loose) {
+  for (const p of [classicPickups, realPickups]) {
+    assert(p.hasPickupModel(id), 'missing supply ' + id);
+    meshContract(p.pickupGeo(id), 'pickup/' + id, p === realPickups);
+  }
+}
+for (const key of supplyList)
+  for (const near of [true, false]) meshContract(supplies(key).build(near), key, true);
+exact(archiveList, [...notes, 'paper', 'chalkboard'], 'note catalogue');
+for (const key of archiveList) {
+  if (key !== 'paper') {
+    const g = key === 'mask' ? maskNoteGeo() : classicPickups.noteGeo(key);
+    assert(g, 'Classic note ' + key);
+    meshContract(g, key);
+  }
+  for (const near of [true, false]) meshContract(archiveModel(key).build(near), key, true);
+}
+
+const living: Pose[] = [
+  'aim',
+  'run',
+  'stagger',
+  'down',
+  'swing',
+  'slash',
+  'chop',
+  'lob',
+  'toss',
+  'shove',
+  'scope',
+  'rooted',
+  'ride',
+  'carry',
+  ...Object.values(handPoses),
+];
+const undead: Pose[] = [...Object.values(infectedPoses), ...Object.values(sleepPoses), 'sit'];
+exact([...new Set([...living, ...undead])], poses, 'sampled poses');
+function actor(kind: 'Classic' | 'Realism', look: ChibiLook, name: string, type?: number) {
+  const isZombie = type !== undefined;
+  const c = kind === 'Classic' ? new C.Chibi(look, isZombie) : new R.Chibi(look, isZombie);
+  const boss = isZombie ? bossIdOf(type) : null;
+  mesh(c.mesh, name);
+  if (!isZombie) model(c.group, name);
+  if (isZombie && !boss) mesh(c.far, name + ' far');
+  if (c instanceof R.Chibi && type === ZT.WALKER) mesh(c.middle, name + ' middle');
+  c.phase = 0.416;
+  const exercise = (pose: Pose, aux = 0) => {
+    for (const t of [0, 0.183, 0.47]) {
+      c.animate(pose, t, 1 / 30, aux);
+      assert(c.parts.length && c.parts.every(Number.isFinite), name + ' invalid palette ' + pose);
+      assert(
+        c.root.getLocalTransform().data.every(Number.isFinite),
+        name + ' invalid transform ' + pose,
+      );
+      assert(
+        c.parts.some((x) => x !== 0),
+        name + ' no joint matrices ' + pose,
+      );
+      samples++;
+    }
+  };
+  exercise('idle');
+  const start = c.parts.slice();
+  for (const pose of new Set(isZombie ? undead : living)) exercise(pose);
+  if (boss)
+    for (const act of Object.values(BACT[boss])) {
+      const wire = packAux(act, 0);
+      assert.equal(auxAct(wire), act);
+      exercise('idle', wire);
+    }
+  assert(
+    c.parts.some((v, i) => v !== start[i]),
+    name + ' frozen rig',
+  );
+  if (!isZombie && c instanceof C.Chibi) {
+    c.braced = true;
+    exercise('down');
+    const grip = c.rightGrip(new Vec3());
+    assert(grip.x > 0.37 && Number.isFinite(grip.y + grip.z), name + ' missing prone grip');
+  }
+  c.dispose();
+}
+for (const kind of ['Classic', 'Realism'] as const) {
+  for (const i of SURVIVORS.keys()) actor(kind, survivorLook(i), kind + '/survivor/' + i);
+  for (const i of WALKER_LOOKS.keys())
+    actor(kind, zombieLook(ZT.WALKER, i), kind + '/walker/' + i, ZT.WALKER);
+  for (const [i, z] of ZTYPES.entries())
+    if (i !== ZT.WALKER) actor(kind, zombieLook(i, 0), kind + '/' + z.id, i);
+}
+console.log({
+  models,
+  draws,
+  samples,
+  infected: ZTYPES.length,
+  bosses: BOSS_IDS.length,
+  survivors: SURVIVORS.length,
+  equipment: equipment.length,
+});
