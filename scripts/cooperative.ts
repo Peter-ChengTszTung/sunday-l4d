@@ -187,9 +187,10 @@ export async function cooperative(
         continuous: boolean;
         room: string;
         resources: Resources;
+        eye: number[];
       }>(`
       const root=engine.root;
-      return {z:g.zeds.size,actors:g.mates.size,labels:document.querySelectorAll('.nameplate').length,
+      return {eye:[m.x,m.y,m.z,m.yaw,m.pitch],z:g.zeds.size,actors:g.mates.size,labels:document.querySelectorAll('.nameplate').length,
         title:root.find(n=>n.name.startsWith('Title ')).length,
         boss:!!(g.bossView.inside||g.bossView.belly?.enabled||document.querySelector('#bossfx .sheet.on')),
         continuous:q.audio===g.sound.ctx&&q.device===engine.graphicsDevice&&q.out===g.sound.outputNode,
@@ -211,6 +212,11 @@ export async function cooperative(
         35000,
       );
       await a.until('g.mates.size===0', 'departure');
+      // New arrivals start on the host. Survivor separation pushes the host
+      // another body width on every visit and eventually reveals other
+      // scenery. Restore the same spawn before measuring the next visit.
+      await a.call("await t.tp('29,29')");
+      await a.until('Math.hypot(m.x-29,m.z-29)<.02', 'host back at the reference point');
       await b.release();
       await b.call('await frames(14)');
       const closed = { ...(await inspect()), retained: await b.page.heap(true) };
@@ -238,6 +244,10 @@ export async function cooperative(
           resumed.continuous,
         ],
         ['#' + code, 1, expected[1] === 'realistic' ? 1 : 0, 0, false, true],
+      );
+      assert(
+        Math.hypot(resumed.eye[0] - 29, resumed.eye[2] - 29) < 1,
+        'rejoined beside the fixed host',
       );
       assert.equal(await a.call('return m.id'), ids[0]);
       assert.equal(await a.call('return peer().id'), await b.call('return m.id'));
