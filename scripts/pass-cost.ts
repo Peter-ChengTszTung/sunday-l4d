@@ -18,17 +18,28 @@ export async function passCost(p: Player, name: string) {
   const blocks = await p.call<Block[]>(`
    const d=engine.graphicsDevice, gl=d.gl, old=d.draw, gpu=d.gpuProfiler;
    const visible=g.horde?.bodies>0;
-   const groups=['shadows','scenery-cast','foliage-cast','scenery','water','lens','indirect','fog','view'];
+   const groups=['shadows','scenery-cast','foliage-cast','scenery','foliage','structure','paving',
+     'water','lens','indirect','fog','develop','view','foreground'];
+   const layer=engine.scene.layers.getLayerByName('World');
+   if(layer.meshInstances.some(mi=>mi.visible&&mi.material?.shaderDesc?.uniqueName==='SceneryDepth'))
+     groups.push('stock-depth','stock-colour');
    if(visible)groups.push('actors','actor-cast','prepass');
    const filters={
       'shadows': /-occluder-/,
       'scenery-cast': /Scenery-occluder-/,
       'foliage-cast': /Canopy-occluder-/,
-      'scenery': /Scenery-forward-/,
+      'scenery': /Scenery(Depth)?-forward-/,
+      'stock-depth': /SceneryDepth-forward-/,
+      'stock-colour': /Scenery-forward-/,
+      'foliage': /Canopy-forward-/,
+      'structure': /-Toon-forward-/,
+      'paving': /-Toon(Tex|Ceiling)-forward-/,
       'water': /Water-forward-/,
       'lens': /^(Indirect|Fog|Highlights|Diffusion|Develop)$/,
       'indirect': /^Indirect$/,
       'fog': /^Fog$/,
+      'develop': /^Develop$/,
+      'foreground': /^Foreground$/,
       'view': /FirstPerson-|^Foreground$/,
       'actors': /ToonHorde-|HordeDepth-/,
       'actor-cast': /ToonHorde-occluder-/,

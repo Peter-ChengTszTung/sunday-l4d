@@ -20,7 +20,12 @@ const routes = [
   [4, 2], // mirrors and Main Street
 ] as const;
 
-export async function explore(p: Player, chapter: number, log: (s: Sample) => Promise<void>) {
+export async function explore(
+  p: Player,
+  chapter: number,
+  log: (s: Sample) => Promise<void>,
+  hold?: string,
+) {
   const L = getLevel(chapter),
     plan = buildShots(L);
   const route = routes[chapter];
@@ -28,6 +33,7 @@ export async function explore(p: Player, chapter: number, log: (s: Sample) => Pr
   for (const [i, shot] of route.entries()) {
     const { eye, step, raised, node } = plan[shot];
     const name = i === 0 ? 'indoor' : 'outdoor';
+    if (hold && name !== hold) continue;
     assert(
       !raised && isIndoor(L.def.floor[node]) === (i === 0),
       L.def.id + ' stale camera ' + name,

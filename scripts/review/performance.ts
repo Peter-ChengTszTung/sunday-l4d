@@ -17,7 +17,7 @@ import { cpus, freemem, loadavg, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { CHAPTERS } from '../../shared/chapters';
 import type { Sample } from '../live-benchmark';
-import { root } from './files';
+import { releasePath, root } from './files';
 
 const [tag, ...flags] = process.argv.slice(2);
 assert(tag && /^[\w-]+$/.test(tag), 'Name this set of trials');
@@ -25,7 +25,7 @@ const opt = (key: string, alt: string) =>
   flags.find((x) => x.startsWith('--' + key + '='))?.slice(key.length + 3) ?? alt;
 for (const flag of flags)
   assert(
-    /^--(classic|adaptive|resume|read|software|(?:cases|runs|seconds|query)=.+)$/.test(flag),
+    /^--(classic|adaptive|resume|read|software|(?:cases|runs|seconds|query|bundle)=.+)$/.test(flag),
     flag,
   );
 const classic = flags.includes('--classic'),
@@ -43,6 +43,7 @@ if (adaptive) params.set('adaptive', '60');
 const output = join(root, 'runs', 'performance', tag);
 mkdirSync(output, { recursive: true });
 const read = flags.includes('--read');
+const bundle = opt('bundle', '');
 const options = new Map<string, string[]>([
   ['wave', ['--bench=5']],
   ['road', ['--bench=5', '--travel']],
@@ -60,7 +61,9 @@ assert.equal(new Set(scenes).size, scenes.length);
 for (const k of scenes) assert(options.has(k), 'Unknown scenario ' + k);
 const build = read
   ? ''
-  : createHash('sha256').update(readFileSync('dist/index.html')).digest('hex');
+  : createHash('sha256')
+      .update(readFileSync(join(releasePath(bundle), 'index.html')))
+      .digest('hex');
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const save = (path: string, value: unknown) =>
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
@@ -186,6 +189,7 @@ for (let i = 1; i <= runs; i++)
       '--height=' + height,
       '--dpr=1',
       '--memory',
+      ...(bundle ? ['--bundle=' + bundle] : []),
       ...(flags.includes('--software') ? ['--software'] : []),
       ...(classic ? [party ? '--lineup=classic' : '--classic'] : []),
       ...(params.size ? ['--query=' + params] : []),

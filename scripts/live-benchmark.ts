@@ -231,7 +231,12 @@ export async function benchmark(
   isolate = false,
   field = false,
   pressure = 0,
-  diagnostics: { compare?: string; resize?: string; warmed?: () => Promise<void> } = {},
+  diagnostics: {
+    compare?: string;
+    hold?: string;
+    resize?: string;
+    warmed?: () => Promise<void>;
+  } = {},
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -307,33 +312,63 @@ export async function benchmark(
     const changes = await resizeReview(p, diagnostics.resize === 'exercise');
     return { startup, initial, final: await memory(), samples, changes };
   }
-  if (diagnostics.compare) {
-    assert(!costs && !isolate && !pressure && mode === 'realistic');
+  const hold = diagnostics.hold;
+  if (hold) {
+    assert((diagnostics.compare || isolate) && !pressure && !costs && mode === 'realistic');
+    assert(hold === 'arrival' || (field && (hold === 'indoor' || hold === 'outdoor')));
+  }
+  if (diagnostics.compare && !pressure && (!hold || hold === 'arrival')) {
+    assert(!costs && !isolate && mode === 'realistic');
     const { comparePass } = await import('./compare-pass');
     marginal.arrival = await comparePass(p, 'arrival', diagnostics.compare);
-    if (chapter !== 5 && !field)
+    if (hold || (chapter !== 5 && !field))
       return { startup, initial, final: await memory(), samples, marginal };
   }
   if (pressure) {
-    assert(chapter === 5 && !field && !isolate, 'Use --soak=SECONDS on --bench=5 separately');
+    assert(chapter === 5 && !field, 'Use --soak=SECONDS on --bench=5');
     const { closeQuarters } = await import('./crowd-benchmark');
     await closeQuarters(p, pressure, log);
+    // At the end of the historical wave, fast and slow clients can have
+    // very different numbers of survivors in view. Use the replenished
+    // wave for an isolated cost comparison with the crowd still present.
+    if (isolate || diagnostics.compare) {
+      assert(mode === 'realistic' && !costs && !(isolate && diagnostics.compare));
+      const pose = await p.call<{ living: number; drawn: number; close: number }>(`
+        let close = 0;
+        for(const z of g.zeds.values())if((z.x-m.x)**2+(z.z-m.z)**2<100)close++;
+        return {living:g.zeds.size,drawn:g.horde.bodies,close}`);
+      console.log('Held crowd', pose);
+      assert(pose.living >= 92 && pose.drawn >= 72 && pose.close >= 70, 'crowd dispersed');
+      const close96 = diagnostics.compare
+        ? await (await import('./compare-pass')).comparePass(p, 'close96', diagnostics.compare)
+        : await (await import('./pass-cost')).passCost(p, 'close96');
+      return { startup, initial, final: await memory(), samples, pose, marginal: { close96 } };
+    }
     return { startup, initial, final: await memory(), samples };
   }
-  if (isolate) {
+  if (isolate && (!hold || hold === 'arrival')) {
     assert(!costs && !field && mode === 'realistic', 'Run --isolate separately');
     const { passCost } = await import('./pass-cost');
     marginal.arrival = await passCost(p, 'arrival');
+    if (hold) return { startup, initial, final: await memory(), samples, marginal };
   }
   if (field) {
     const { explore } = await import('./field-study');
-    await explore(p, chapter, async (s) => {
-      await log(s);
-      if (diagnostics.compare) {
-        const { comparePass } = await import('./compare-pass');
-        marginal[s.name] = await comparePass(p, s.name, diagnostics.compare);
-      }
-    });
+    await explore(
+      p,
+      chapter,
+      async (s) => {
+        await log(s);
+        if (diagnostics.compare) {
+          const { comparePass } = await import('./compare-pass');
+          marginal[s.name] = await comparePass(p, s.name, diagnostics.compare);
+        } else if (isolate && hold) {
+          const { passCost } = await import('./pass-cost');
+          marginal[s.name] = await passCost(p, s.name);
+        }
+      },
+      hold,
+    );
     return { startup, initial, final: await memory(), samples, marginal };
   }
   if (injury) {

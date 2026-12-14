@@ -1,10 +1,19 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import type { Source } from './reader';
 
 export const root = 'docs/reviews/realism';
+// Re-test an archived release on the same local server and review scripts
+// as today's dist. Limit Vite's preview root to a named, ignored build.
+export function releasePath(bundle: string) {
+  if (!bundle) return resolve('dist');
+  assert(/^[a-zA-Z0-9_-]+$/.test(bundle), 'Name the archived build');
+  const dir = resolve(root, 'releases', bundle);
+  assert(statSync(join(dir, 'index.html')).isFile() && statSync(join(dir, 'assets')).isDirectory());
+  return dir;
+}
 export const files = new Set<string>();
 export function verifyFile(path: string, sha: string) {
   assert(/^[\w-]+(?:\/[\w-]+)*\.(?:png|jpg|mp4|json|html|txt|wav|md)$/.test(path), path);

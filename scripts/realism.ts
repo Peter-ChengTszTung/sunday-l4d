@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { resources } from './resource-probe';
 import { launchChromium } from './cdp';
 import { CHAPTERS } from '../shared/chapters';
+import { releasePath } from './review/files';
 
 const [name, ...args] = process.argv.slice(2);
 function key(n: string) {
@@ -66,10 +67,13 @@ if (previous)
     'Compare the checkpoint to a mixed pair with a Classic host',
   );
 const earlier = original ? await (await import('./checkpoint')).originalBuild() : null;
+const bundle = opt('bundle');
+if (bundle) assert(args.includes('--release') && !earlier, 'Use --bundle with --release');
 if (earlier) process.once('exit', earlier.dispose);
 const serve = async (options?: NonNullable<typeof earlier>['options']) =>
   (await import('vite')).preview({
     ...options,
+    ...(bundle ? { build: { outDir: releasePath(bundle) } } : {}),
     logLevel: 'error',
     preview: {
       host: '127.0.0.1',
@@ -284,6 +288,7 @@ try {
       Number(opt('soak', '0')),
       {
         compare: opt('pair-cost'),
+        hold: opt('hold'),
         resize: opt('resize'),
         warmed: live
           ? async () => {
