@@ -356,6 +356,9 @@ export function installLens(
       colorBuffer: image(name, w, h),
       depthBuffer: depth ? image('World depth', w, h, true) : undefined,
       samples: depth ? sceneSamples : 1,
+      // The first post pass needs both attachments together. Leave the
+      // multisample camera target intact until that single WebGL2 blit.
+      autoResolve: !depth,
       depth,
     });
   };
@@ -433,7 +436,7 @@ export function installLens(
   camera.renderTarget = frame;
   camera.afterPasses.push(...stages);
   stages[0].onBefore = () => {
-    if (frame.samples > 1) frame.resolve(false, true);
+    if (frame.samples > 1) frame.resolve(true, true);
     projection[1] = Math.tan((camera.fov * Math.PI) / 360);
     projection[0] = (projection[1] * d.width) / d.height;
     projection[2] = camera.nearClip;

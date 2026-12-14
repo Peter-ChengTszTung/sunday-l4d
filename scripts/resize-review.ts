@@ -13,6 +13,7 @@ interface Reading {
   lens: number[];
   state: number[];
   render: number[];
+  resolves: number[][];
   label: string;
   snaps: number;
   resources: Resources;
@@ -36,9 +37,19 @@ export async function resizeReview(p: Player, requireChange: boolean) {
        await frames(${live ? 138 : 30});
        const c=g.camera.camera,world=c.renderTarget,d=engine.graphicsDevice;
        const hands=engine.root.findComponents('camera').find(k=>k.renderTarget?.colorBuffer?.name==='Foreground').renderTarget;
+       // Observe one full WebGL2 frame, including automatic resolves.
+       const gl=d.gl,blit=gl.blitFramebuffer,resolves=[];
+       try {
+         gl.blitFramebuffer=function(...a){
+           const mask=a[8];
+           resolves.push([Math.abs(a[2]-a[0]),Math.abs(a[3]-a[1]),+(!!(mask&gl.COLOR_BUFFER_BIT)),+(!!(mask&gl.DEPTH_BUFFER_BIT))]);
+           return blit.apply(this,a);
+         };
+         await frames(1);
+       } finally {gl.blitFramebuffer=blit}
        const take=t=>[t.width,t.height];
        const aim=c.projectionMatrix.data;
-       return {mode:g.performanceSettings(),screen:take(d),world:take(world),hands:take(hands),
+       return {mode:g.performanceSettings(),resolves,screen:take(d),world:take(world),hands:take(hands),
         lens:[c.fov,c.aspectRatio,c.nearClip,c.farClip,...aim],
         label:document.querySelector('#pausegfx .gfxres').textContent,
         state:[m.id,m.x,m.y,m.z,m.yaw,m.pitch,m.hp,m.weapon,g.state().chapter,g.state().step],
@@ -50,6 +61,15 @@ export async function resizeReview(p: Player, requireChange: boolean) {
       assert.deepEqual(sample.screen, base.screen, 'Changed display size');
       assert.deepEqual(sample.hands, base.screen, 'First-person target shrank');
       assert.deepEqual(sample.render, base.render, 'Changed AA or pixel ratio cap');
+      const cameras = [sample.world, sample.hands];
+      const cameraBlits = sample.resolves.filter(([w, h]) =>
+        cameras.some(([width, height]) => w === width && h === height),
+      );
+      assert.deepEqual(
+        cameraBlits,
+        cameras.filter((_, j) => sample.render[j] > 1).map((size) => [...size, 1, 1]),
+        'Expected one combined colour and depth resolve per multisampled camera',
+      );
       assert.deepEqual(sample.mode.world, sample.world);
       assert.equal(sample.mode.target, live ? 60 : 0);
       if (i) assert(sample.snaps > base.snaps);
