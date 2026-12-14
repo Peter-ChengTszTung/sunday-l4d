@@ -21,8 +21,8 @@ export function opening(cards: Card[]) {
   const source = join(root, '..', 'graphics');
   const runs = new Map([
     ['realism-start', 'Original'],
-    ['sharp-final', 'Sharp'],
-    ['realism-final', 'Realistic'],
+    ['sharp-final', 'Classic'],
+    ['realism-final', 'Realism'],
   ]);
   if (!existsSync(join(source, 'realism-start/results.json'))) runs.delete('realism-start');
   const rows: TableRow[] = [];

@@ -13,7 +13,7 @@ const catalogue = [
     'reference',
     'Across the threshold',
     'ch1-1',
-    'The same event sequence through each game mixer. Switch between Sharp and Realistic to follow the same cue. The steps, left and right calls, room transition, combat and recovery are triggered on a controlled listener.',
+    'The same event sequence through each game mixer. Switch between Classic and Realism to follow the same cue. The steps, left and right calls, room transition, combat and recovery are triggered on a controlled listener.',
   ],
   [
     'foley',
@@ -139,7 +139,7 @@ export function listeningRoom(cards: Card[], preview: boolean) {
     if (preview && mixers.some((m) => !existsSync(join(root, 'sound-' + m + '/master.json'))))
       continue;
     const evidence: Card['evidence'] = [];
-    const audio = mixers.map((m) => index(m, m === 'original' ? 'Sharp' : 'Realistic', evidence));
+    const audio = mixers.map((m) => index(m, m === 'original' ? 'Classic' : 'Realism', evidence));
     const selected = audio.at(-1)!;
     for (const m of audio)
       assert.deepEqual(

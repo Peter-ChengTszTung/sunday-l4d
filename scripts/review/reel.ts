@@ -23,7 +23,7 @@ const args: string[] = [],
   filters: string[] = [],
   parts: string[] = [];
 let seconds = 0,
-  meta = ';FFMETADATA1\ntitle=Chibi Outbreak | Sharp and Realistic\n';
+  meta = ';FFMETADATA1\ntitle=Chibi Outbreak | Classic and Realism\n';
 const cuts = plan.map(([dir, cue, lead, duration, label], i) => {
   const data = JSON.parse(readFileSync(join(root, dir, 'recording.json'), 'utf8')) as Recording;
   const moment = data.cues.find((c) => c.name === cue);
@@ -103,9 +103,9 @@ execFileSync(
     '-ar',
     String(rate),
     '-metadata:s:a:0',
-    'handler_name=Realistic',
+    'handler_name=Realism',
     '-metadata:s:a:1',
-    'handler_name=Sharp',
+    'handler_name=Classic',
     '-disposition:a:0',
     'default',
     '-disposition:a:1',
@@ -148,7 +148,7 @@ assert.deepEqual(
     real.disposition.default,
     sharp.disposition.default,
   ],
-  ['Realistic', 'Sharp', 1, 0],
+  ['Realism', 'Classic', 1, 0],
 );
 assert.deepEqual(
   probe.chapters.map((c: { start_time: string; tags: { title: string } }) => [

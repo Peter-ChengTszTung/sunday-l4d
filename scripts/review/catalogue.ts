@@ -169,7 +169,7 @@ export const takes = [
     key: 'help',
     title: 'Get her up',
     stage: 'aid',
-    desc: 'A downed Sharp player and a Realistic teammate. Watch the helper approach and support the recovery.',
+    desc: 'A downed Classic player and a teammate in Realism. Watch the helper approach and support the recovery.',
   },
   {
     key: 'returning',
@@ -182,7 +182,7 @@ export const takes = [
     key: 'diesel',
     title: 'The last fuel run',
     stage: 'fuel',
-    desc: 'Four players collect three drums, pass a load, fill the bus and operate two switches. Follow the Sharp and Realistic players.',
+    desc: 'Four players collect three drums, pass a load, fill the bus and operate two switches. Follow the Classic and Realism players.',
   },
   {
     key: 'weighbridge',

@@ -122,7 +122,7 @@ function still(
   note: string,
   stable = true,
 ) {
-  const s = shot(dir, id, stable ? 'Realistic' : group, stable);
+  const s = shot(dir, id, stable ? 'Realism' : group, stable);
   cards.push({
     section,
     group,
@@ -214,14 +214,14 @@ for (const { key, label, tab } of g.entries) {
     key,
     title: label,
     number: 'Guide · ' + entry,
-    note: 'Posed in the in-engine guide. The checkpoint and Sharp use the same model and match byte for byte. The guide frames each model to fit.',
+    note: 'Posed in the in-engine guide. The checkpoint and Classic use the same model and match byte for byte. The guide frames each model to fit.',
     caption: '1152 × 648',
     width: 1152,
     height: 648,
     images: [
       ref('Original', gallery + '/checkpoint/' + key + '.png', g.original[key]),
-      ref('Sharp', gallery + '/classic/' + key + '.png', g.classic[key]),
-      ref('Realistic', gallery + '/realistic/' + key + '.png', g.realistic[key]),
+      ref('Classic', gallery + '/classic/' + key + '.png', g.classic[key]),
+      ref('Realism', gallery + '/realistic/' + key + '.png', g.realistic[key]),
     ],
     evidence: [ref('Guide checks', gallery + '/gallery.json')],
   });
@@ -285,11 +285,12 @@ for (const [dir, set] of [
   [
     'choose',
     {
-      'desktop-default': 'New profile · Sharp',
-      'desktop-enhanced': 'Slightly more detail',
-      'desktop-to-fastest-warn': 'Pending change to Fastest',
-      'desktop-restored': 'Back to Sharp',
-      'desktop-to-realistic-warn': 'Pending change to Realistic',
+      'desktop-default': 'New profile · Classic · Sharp',
+      'desktop-enhanced': 'Realism · Sharp',
+      'desktop-adaptive': 'Adaptive resolution · 60 FPS',
+      'desktop-to-fastest-warn': 'Pending change to Classic · Fastest',
+      'desktop-restored': 'Back to Classic · Balanced',
+      'desktop-to-realistic-warn': 'Pending change to Realism',
     },
   ],
 ] as const) {
@@ -305,7 +306,7 @@ for (const [dir, set] of [
       title,
       number: graphics ? 'Quality' : front ? 'Navigation' : 'HUD',
       note: graphics
-        ? 'The same dropdown works in the lobby and the pause panel. Changing presentation during play leaves the connection intact. The change waits for the lobby unless the player explicitly chooses to reload and leave.'
+        ? 'Classic and Realism each remember a resolution cap. A pending mode change leaves play uninterrupted. Reloading to apply it disconnects only this client. The adaptive option adjusts the Realism world during play.'
         : front
           ? 'Live desktop menu navigation in English and Traditional Chinese. The gamepad selector uses a simulated standard controller.'
           : 'Layout study on a live game frame. The review tool supplies the party, inventory and objective values to exercise crowded states.',
@@ -362,8 +363,8 @@ for (const take of takes) {
   }
   const sources = [
     ref('Both cameras', dir + '/together.mp4'),
-    ref('Sharp', dir + '/classic.mp4'),
-    ref('Realistic', dir + '/realistic.mp4'),
+    ref('Classic', dir + '/classic.mp4'),
+    ref('Realism', dir + '/realistic.mp4'),
   ];
   const moments = cues
     .filter((c) => c.at >= 0 && c.at < frames)
@@ -378,11 +379,11 @@ for (const take of takes) {
   const images = [ref('Paired capture', moments[0].link)];
   const note =
     take.desc +
-    ' Sharp is on the left. Listen to the Realistic mix in the paired view or choose a player to hear their output.';
+    ' Classic is on the left. Listen to the Realism mix in the paired view or choose a player to hear their output.';
   const evidence = [
     ref('Capture log', manifest),
-    ref('Sharp WAV', dir + '/classic.wav'),
-    ref('Realistic WAV', dir + '/realistic.wav'),
+    ref('Classic WAV', dir + '/classic.wav'),
+    ref('Realism WAV', dir + '/realistic.wav'),
   ];
   cards.push({
     section: 'Films',
@@ -409,10 +410,10 @@ for (const take of takes) {
       height,
       images: [ref('Both cameras', m.link)],
       caption: width + ' × ' + height + ' · ' + fps + ' fps',
-      note: 'Two players in the same room at the same time. Sharp on the left and Realistic on the right. Each player has their own position and equipment.',
+      note: 'Two players in the same room at the same time. Classic on the left and Realism on the right. Each player has their own position and equipment.',
       evidence: [
-        ref('Sharp', dir + '/classic-' + m.label + '.jpg'),
-        ref('Realistic', dir + '/realistic-' + m.label + '.jpg'),
+        ref('Classic', dir + '/classic-' + m.label + '.jpg'),
+        ref('Realism', dir + '/realistic-' + m.label + '.jpg'),
         { label: 'Play clip', path: '#film-' + dir },
       ],
     });
@@ -432,14 +433,14 @@ if (!preview) {
     title: 'One minute together',
     number: '60 seconds',
     images: [ref('Paired capture', 'street-run/pair-shutter.jpg')],
-    note: 'Sharp on the left, Realistic on the right. Seven excerpts from six shared sessions. The opening, both rescues, the fuel run, tunnel and weighbridge appear here in short cuts. Choose a full take to switch players.',
+    note: 'Classic on the left, Realism on the right. Seven excerpts from six shared sessions. The opening, both rescues, the fuel run, tunnel and weighbridge appear here in short cuts. Choose a full take to switch players.',
     evidence: [
       ref('Edit points', 'one-minute.json'),
       { label: 'Recording notes', path: '#report-film' },
     ],
     width: 2560,
     height: 720,
-    caption: '1800 frames · 30 fps · Realistic and Sharp stereo tracks',
+    caption: '1800 frames · 30 fps · Realism and Classic stereo tracks',
     video: { sources: [ref('Both cameras', 'one-minute.mp4', sha)], moments },
   };
   cards.splice(

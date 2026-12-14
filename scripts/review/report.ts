@@ -55,9 +55,22 @@ export function report(
 
   const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
   assert(m.changedPresentation === m.frames && m.frames === 206);
+  const guide = raw<{
+    entries: { key: string }[];
+    original: Record<string, string>;
+    classic: Record<string, string>;
+  }>('gallery-final/gallery.json');
+  assert(guide.entries.length >= 49);
+  for (const entry of guide.entries)
+    assert.equal(guide.original[entry.key], guide.classic[entry.key]);
+  const renderer = preview
+    ? ''
+    : ' The production browser reported ' +
+      esc(raw<Bench>('real1080/benchmark.json').startup.renderer) +
+      '.';
   let html = `<div><div class="caps">Desktop / WebGL2</div>
  <h1>Measurement notes</h1>
- <p>These are in-engine images and recorded browser sessions on one Apple M3 Pro. The chapter sweep uses a frozen camera. The paired films run against the simulation in real time. All review files are local.</p>
+ <p>The in-engine images and browser recordings come from local sessions.${renderer} The chapter sweep uses a frozen camera. The paired films run against the simulation in real time. All review files are local.</p>
  <div class="contents" role="group" aria-label="Report sections">
   <a href="#report-match">Camera matches</a>
   ${preview ? '' : '<a href="#report-speed">Performance</a>'}
@@ -66,7 +79,7 @@ export function report(
   <a href="#report-limits">Limitations</a>
  </div>
  <h2 id="report-match">Original presentation</h2>
- <p>All <strong>${m.frames} cameras</strong> matched in position, yaw, pitch, field of view, output size and quest step. Each repeated capture matched its first image. Sharp reproduced ${m.exact} PNGs byte for byte. Only ${count(m.different)} of ${count(m.pixels)} pixels changed. Of those, ${m.largerThanOne} differed by more than one code value. The largest difference was ${m.peak} out of 255 per channel. Each PNG link pairs one original view on the left with Realistic on the right. ${href('Comparison data', proof)}</p>
+ <p>All <strong>${m.frames} cameras</strong> matched in position, yaw, pitch, field of view, output size and quest step. Each repeated capture matched its first image. Classic reproduced ${m.exact} PNGs byte for byte. Only ${count(m.different)} of ${count(m.pixels)} pixels changed. Of those, ${m.largerThanOne} differed by more than one code value. The largest difference was ${m.peak} out of 255 per channel. Each PNG link pairs one original view on the left with Realism on the right. ${href('Comparison data', proof)}</p>
  ${table(
    ['Map', 'Cameras', 'Exact PNGs', 'Changed pixels', 'Max Δ', 'Pair'],
    Object.entries(scope.chapters).map(([id, r]) => {
@@ -86,10 +99,10 @@ export function report(
    preview
      ? ''
      : `<h3>Paint timing control</h3>
- <p>The original ground painter pauses after roughly 1.5 ms of work and resumes on a later frame. Browser rasterisation can vary at these boundaries. A separate sweep holds the clock steady within each animation frame in both level viewers. This leaves the canvas drawing commands, image dimensions and camera poses intact. The controlled sweep matched ${paint?.exact} of ${paint?.frames} PNGs byte for byte. ${count(paint?.different ?? 0)} pixels differed, by at most ${paint?.peak} out of 255 per channel. The table above keeps the observations from normal timing. No clock intervention was used for gameplay, timing or recordings.</p>
- <p>Compare the ${href('checkpoint hashes', 'paint-reference/shots.json')} and ${href('Sharp hashes', 'paint-sharp/shots.json')}. The ${href('second pixel check', 'paint-sharp/comparison.json')} lists every view. Where the control differs from either normal capture, the campaign view links it under Paint control. Control A (checkpoint) and B (Sharp) show any remaining difference.</p>`
+ <p>The comparison uses a temporary copy of the Classic checkpoint with the same coach jamb, truss, lantern and bevel corrections as the unified client. The original ground painter pauses after roughly 1.5 ms of work and resumes on a later frame. Browser rasterisation can vary at these boundaries. A separate sweep holds the clock steady within each animation frame in both level viewers. This leaves the canvas drawing commands, image dimensions and camera poses intact. The controlled sweep matched ${paint?.exact} of ${paint?.frames} PNGs byte for byte. ${count(paint?.different ?? 0)} pixels differed, by at most ${paint?.peak} out of 255 per channel. The table above keeps the observations from normal timing. No clock intervention was used for gameplay, timing or recordings.</p>
+ <p>Compare the ${href('checkpoint hashes', 'paint-reference/shots.json')} and ${href('Classic hashes', 'paint-sharp/shots.json')}. The ${href('second pixel check', 'paint-sharp/comparison.json')} lists every view. Where the control differs from either normal capture, the campaign view links it under Paint control. Control A (checkpoint) and B (Classic) show any remaining difference.</p>`
  }
- <p>All 49 Classic models in the guide matched the checkpoint. The original guide needed missing labels and base pose lists added to a temporary copy to display the later enemy types. The geometry, rendering and game in the checkpoint are unchanged. ${href('Model hashes', 'gallery-final/gallery.json')}</p>`;
+ <p>All ${guide.entries.length} Classic models in the guide matched the checkpoint. For the comparison we supplied fallback labels and base pose lists for missing entries in a temporary copy of the checkpoint guide. The geometry, rendering and game in the checkpoint are unchanged. ${href('Model hashes', 'gallery-final/gallery.json')}</p>`;
   if (!preview) {
     const traffic: TableRow[] = [],
       times: TableRow[] = [],
@@ -102,8 +115,8 @@ export function report(
         s.presentation === 'checkpoint'
           ? checkpoint.slice(0, 7)
           : s.presentation === 'classic'
-            ? 'Sharp'
-            : 'Realistic';
+            ? 'Classic'
+            : 'Realism';
       assert.deepEqual(s.screen, [width, (width * 9) / 16]);
       const aaOff = opts.includes('aa=0');
       if (aaOff) assert.equal(s.samples, 1);
@@ -142,7 +155,7 @@ export function report(
       }
     }
     const workload = ['original1080', 'sharp1080', 'real1080'].map((folder, i) => {
-      const label = ['Checkpoint', 'Sharp', 'Realistic'][i];
+      const label = ['Checkpoint', 'Classic', 'Realism'][i];
       const trial = raw<Record<string, { sha: string }>>(folder + '/shots.json');
       const still = folder + '/contact-rain.png';
       asset(still, trial['contact-rain'].sha);
@@ -182,7 +195,7 @@ export function report(
       const { missing, checked } = r.summary;
       mixes.push([
         href(title, key + '/recording.json'),
-        r.name === 'classic' ? 'Sharp' : 'Realistic',
+        r.name === 'classic' ? 'Classic' : 'Realism',
         m.frames,
         held,
         ms95.toFixed(1),
@@ -220,7 +233,7 @@ export function report(
     const worst = Math.max(...decoded.flatMap((d) => d.views.map((v) => v.maxMean)));
     const total = decoded.reduce((sum, d) => sum + d.frames, 0);
     html += `<h3>Checking the final MP4 files</h3><p>FFmpeg decoded every frame from all ${decoded.length * 3} files. At each of ${count(total)} timestamps the verifier compared each side of the paired video with its individual encode, using an 80 × 45 brightness image. The largest mean absolute difference in any one comparison was ${worst.toFixed(3)} out of 255. This measures consistency through the second encode. It does not measure the delay of the original screen capture.</p>
-    <p>The two stereo tracks in each paired video decoded to the same signed 16-bit samples as the corresponding individual tracks. The first track is Realistic and the second is Sharp. ${href('File hashes and frame comparisons', 'decoded.json')}</p>`;
+    <p>The two stereo tracks in each paired video decoded to the same signed 16-bit samples as the corresponding individual tracks. The first track is Realism and the second is Classic. ${href('File hashes and frame comparisons', 'decoded.json')}</p>`;
     html += validation();
   }
   return (
@@ -309,13 +322,13 @@ function validation() {
     assert(!Object.keys(c.sent).some((key) => key.startsWith('dbg') && key !== 'dbgf'));
   }
   html += `<h3>Last Stop from spawn to exit</h3>
-  <p>Sharp and Realistic completed all ${steps.length} objectives together in ${Math.floor(run.seconds / 60)} min ${run.seconds % 60} s, through three checkpoints, four fuses and three timed holds. The run moves from the laundromat through the Midnight Snacker encounter into chapter two using ordinary movement and interaction controls. Both clients received the same ordered sequence of ${count(run.events.length)} tracked events including ${count(run.shots)} shots and ${count(run.kills)} defeats.</p>
+  <p>Classic and Realism completed all ${steps.length} objectives together in ${Math.floor(run.seconds / 60)} min ${run.seconds % 60} s, through three checkpoints, four fuses and three timed holds. The run moves from the laundromat through the Midnight Snacker encounter into chapter two using ordinary movement and interaction controls. Both clients received the same ordered sequence of ${count(run.events.length)} tracked events including ${count(run.shots)} shots and ${count(run.kills)} defeats.</p>
   <p>For route coverage both players have protected health and random spawns are quiet on traversals. The AI director runs during holds. Stills show both views at each milestone and can be a few frames apart. Travel measures horizontal distance.</p>
   ${table(
     ['Player', 'View', 'Distance', 'Snapshots', 'Peak infected', 'Result'],
     finish.map((s, i) => [
       i ? 'Ren' : 'Mara',
-      i ? 'Realistic' : 'Sharp',
+      i ? 'Realism' : 'Classic',
       count(Math.round(s.distance)) + ' m',
       count(s.snaps),
       s.peak,
@@ -324,13 +337,14 @@ function validation() {
   )}
   <p><a href="#last-stop-leg-entry">View the journey</a> · ${href('Event log', 'last-stop/passage.json')} · ${href('Both client logs', 'last-stop/observations.json')} · ${href('Route samples', 'last-stop/travel.json')}</p>
   <h3>Compatibility with the original checkpoint</h3>
-  <p>A production build from ${checkpoint.slice(0, 7)} hosted a new Realistic guest in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest then used ordinary invitations without debug input and tested both changes, first cancelling and then explicitly reloading. The host received snapshots throughout, keeping the same tab, identity and room. The guest rejoined manually and received a new ID on each connection.</p>
+  <p>A production build from ${checkpoint.slice(0, 7)} hosted a guest using Realism in the same Testing Room. They shared combat, grouped shove, a down and a revive. The guest then used ordinary invitations without debug input and tested both changes, first cancelling and then explicitly reloading. The host received snapshots throughout, keeping the same tab, identity and room. The guest rejoined manually and received a new ID on each connection.</p>
   <p><a href="#previous-aid">View the revive</a> · <a href="#previous-to-sharp-warn">View the warning</a> · ${href('Connection log', 'previous/continuity.json')}</p>`;
   const room = raw<{
     entry: {
       room: string;
       name: string;
       quality: string;
+      style: string;
       screen: number[];
       team: { joints: number }[];
       sockets: number;
@@ -345,7 +359,6 @@ function validation() {
     '1': 'Fast',
     '1.25': 'Balanced',
     '2': 'Sharp',
-    realistic: 'Realistic',
   };
   html += `<h3>One full room</h3><p>The eight browser profiles below joined ${esc(room.entry[0].room)} from the same desktop. Each registered one game WebGL context, one audio context and one live socket. Each saw seven other survivors and reported the same ${room.revive.hp[0]} health after the revival. The table shows the internal render size at 1.5 device pixels per CSS pixel. The links open four shared moments from that player’s camera.</p>
   ${table(
@@ -354,19 +367,25 @@ function validation() {
       const q = room.panels[i];
       assert.deepEqual([r.sockets, r.gl, r.audio, ...q.health], [1, 1, 1, 1, 0]);
       assert.equal(q.visible, 7);
-      assert(r.team.every((t) => (r.quality === 'realistic' ? t.joints >= 16 : t.joints === 0)));
+      assert((r.style === 'classic' || r.style === 'realistic') && grades[r.quality]);
+      assert(r.team.every((t) => (r.style === 'realistic' ? t.joints >= 16 : t.joints === 0)));
       return [
         `<a href="#capacity-${r.name.toLowerCase()}">${esc(r.name)}</a>`,
-        grades[r.quality],
+        (r.style === 'realistic' ? 'Realism · ' : 'Classic · ') + grades[r.quality],
         esc(q.lang),
         r.screen.join(' × '),
-        r.team.length + ' × ' + (r.quality === 'realistic' ? 'Realistic' : 'Classic'),
+        r.team.length + ' × ' + (r.style === 'realistic' ? 'Realism' : 'Classic'),
         count(q.snaps),
       ];
     }),
   )}`;
   const records = [
-    ['squad-check', 'Four presets', 'party'],
+    ['squad-check', 'Mixed squad', 'party'],
+    ['squad-classic', 'Classic squad', 'party'],
+    ['squad-realism', 'Realism squad', 'party'],
+    ['squad-enemies-qa', 'Infected roster', 'party'],
+    ['rescue', 'Player rescue', 'party'],
+    ['wipe', 'Checkpoint restart', 'party'],
     ['capacity', 'Eight players', 'party'],
     ['nightfall', 'Campaign 1', 'party'],
     ['sunrise', 'Campaign 2', 'party'],
@@ -378,8 +397,8 @@ function validation() {
     ['context-real', 'WebGL loss', 'restore'],
     ['context-classic', 'Classic context', 'restore'],
     ['context-blocked', 'Workers disabled', 'restore'],
-    ['cycle-c', 'Sharp host', 'shots'],
-    ['cycle-r', 'Realistic host', 'shots'],
+    ['cycle-c', 'Classic host', 'shots'],
+    ['cycle-r', 'Realism host', 'shots'],
     ['firefox-final', 'Firefox', 'browser'],
     ['webkit-final', 'WebKit', 'browser'],
     ['reader', 'Desktop sizes', 'shots'],
@@ -418,7 +437,7 @@ function validation() {
       if (classic) assert.equal(r.workers.length, 0);
       desktop.push([
         engine,
-        href(classic ? 'Sharp' : 'Realistic', dir + '/' + r.mode + '.png'),
+        href(classic ? 'Classic' : 'Realism', dir + '/' + r.mode + '.png'),
         r.screen.join(' × '),
         r.linked,
         r.workers.length,
@@ -433,8 +452,8 @@ function validation() {
    ${table(['Engine', 'Canvas', 'Size', 'GL programs', 'Workers', 'Snapshots', 'Walk m', 'Shots', 'Audio'], desktop)}`;
   const trips: TableRow[] = [];
   for (const [dir, name] of [
-    ['coast-sharp', 'Sharp'],
-    ['coast-real', 'Realistic'],
+    ['coast-sharp', 'Classic'],
+    ['coast-real', 'Realism'],
   ]) {
     const data = raw<Record<string, { pose: Visit; sha: string }>>(dir + '/shots.json');
     assert.equal(Object.keys(data).length, 5);
@@ -457,7 +476,7 @@ function validation() {
     }
   }
   html += `<h3>Repeated scenery and reconnects</h3>
-  <p>Two tests disconnect and rejoin a guest five times with a Sharp host and a Realistic host. A separate test walks the same stretch of Coast Road five times in each presentation, turning around at each end. Two server walkers exercise the crowd shaders before the starting objective resets and clears their lane. Each return checks the player, graphics device, audio context and output bus. The snapshot count starts at join.</p>
+  <p>Two tests disconnect and rejoin a guest five times with a Classic host and a Realism host. A separate test walks the same stretch of Coast Road five times in each presentation, turning around at each end. Two server walkers exercise the crowd shaders before the starting objective resets and clears their lane. Each return checks the player, graphics device, audio context and output bus. The snapshot count starts at join.</p>
   <p>Infected appearances can enter the mesh cache during ordinary play. The test counts unique buffers attached to those draws and tracks the remaining live buffers separately. The final columns show bytes in initialised vertex and index buffers. The measurements exclude internal driver memory.</p>
   ${table(['View', 'Image', 'Snapshots', 'Textures', 'GL buffers', 'Looks', 'Infected bytes', 'Other bytes'], trips)}`;
   // A normal checkout can build the reader without a separate source ZIP.
@@ -471,8 +490,8 @@ function validation() {
       return lo === hi ? count(lo) : count(lo) + '–' + count(hi);
     };
     for (const [mode, label] of [
-      ['sharp', 'Sharp'],
-      ['real', 'Realistic'],
+      ['sharp', 'Classic'],
+      ['real', 'Realism'],
     ]) {
       const dir = 'locked/stability-' + mode;
       const trip = raw<Record<string, { pose: Visit; sha: string }>>(dir + '/shots.json');
@@ -521,7 +540,7 @@ function validation() {
       }>(name + '/master.json');
       const id = name.slice(6);
       sound.push([
-        `<a href="#listen-${id === 'original' ? 'reference' : id}">${id === 'original' ? 'Sharp' : id === 'reference' ? 'Realistic' : id}</a>`,
+        `<a href="#listen-${id === 'original' ? 'reference' : id}">${id === 'original' ? 'Classic' : id === 'reference' ? 'Realism' : id}</a>`,
         takes.length,
         s.duration.toFixed(1),
         s.integrated,

@@ -155,8 +155,8 @@ export function live(cards: Card[], preview: boolean) {
         'Last Stop · full route',
         number,
         title,
-        'Sharp',
-        'Realistic',
+        'Classic',
+        'Realism',
         'Two continuous runs in the same room, pictured at a shared milestone. The left and right players have travelled ' +
           distances +
           ' respectively. Both have protected health. The director runs during the defences and the boss fight uses the usual chapter logic.',
@@ -237,8 +237,8 @@ export function live(cards: Card[], preview: boolean) {
       id: 'wheel-final',
       name: 'Dream Wheel',
       number: 'One rider · 50 s',
-      left: 'Realistic rider',
-      right: 'Sharp spectator',
+      left: 'Rider in Realism',
+      right: 'Classic spectator',
       moments: [
         ['station', 'Boarding platform'],
         ['lift', 'First lift'],
@@ -255,8 +255,8 @@ export function live(cards: Card[], preview: boolean) {
       id: 'carousel-final',
       name: 'Carousel',
       number: 'Hold the pier · 60 s',
-      left: 'Sharp operator',
-      right: 'Realistic observer',
+      left: 'Classic operator',
+      right: 'Observer in Realism',
       moments: [
         ['idle', 'Before the switch'],
         ['start', 'Starting the motor'],
@@ -303,7 +303,7 @@ export function live(cards: Card[], preview: boolean) {
         'cover',
         frame,
         'Assistance under pressure',
-        'Two Realistic clients',
+        'Two Realism clients',
         title,
         'Patient',
         'Helper',
@@ -371,13 +371,13 @@ export function live(cards: Card[], preview: boolean) {
       ['aid', 'Giving aid'],
       ['recovery', 'Both standing'],
       ['to-sharp-joined', 'Follow the original invitation'],
-      ['to-sharp-warn', 'Request Sharp'],
-      ['to-realistic-joined', 'Return in Sharp'],
-      ['to-realistic-warn', 'Request Realistic'],
-      ['restored', 'Return in Realistic'],
+      ['to-sharp-warn', 'Request Classic'],
+      ['to-realistic-joined', 'Return in Classic'],
+      ['to-realistic-warn', 'Request Realism'],
+      ['restored', 'Return in Realism'],
     ]) {
       const action = !(id.startsWith('to-') || id === 'restored');
-      const style = id.startsWith('to-realistic-') ? 'Sharp' : 'Realistic';
+      const style = id.startsWith('to-realistic-') ? 'Classic' : 'Realism';
       pair(
         cards,
         old,
