@@ -535,6 +535,7 @@ function validation() {
   for (const [dir, name] of [
     ['coast-sharp', 'Classic'],
     ['coast-real', 'Realism'],
+    ['coast-whole', 'Realism · single material control'],
   ]) {
     const data = raw<Record<string, { pose: Visit; sha: string }>>(dir + '/shots.json');
     assert.equal(Object.keys(data).length, 5);
@@ -543,6 +544,9 @@ function validation() {
         r = s.resources;
       assert.equal(s.pass, i);
       assert(s.same && s.health[0] === 0 && s.health[1] === 1);
+      assert.equal(s.presentation, dir === 'coast-sharp' ? 'classic' : 'realistic');
+      assert.equal(s.horde.instances, s.horde.draws + s.horde.partitions);
+      if (dir !== 'coast-real') assert.equal(s.horde.partitions, 0);
       const path = asset(dir + '/trip-' + i + '.png', sha);
       trips.push([
         href(name, dir + '/shots.json'),
@@ -551,6 +555,7 @@ function validation() {
         r.allocations.Texture,
         r.allocations.Buffer,
         s.horde.looks,
+        s.horde.partitions,
         count(s.horde.resident),
         count(r.totals.resident - s.horde.resident),
       ]);
@@ -558,8 +563,8 @@ function validation() {
   }
   html += `<h3>Repeated scenery and reconnects</h3>
   <p>Two tests disconnect and rejoin a guest five times with a Classic host and a Realism host. A separate test walks the same stretch of Coast Road five times in each presentation, turning around at each end. Two server walkers exercise the crowd shaders before the starting objective resets and clears their lane. Each return checks the player, graphics device, audio context and output bus. The snapshot count starts at join.</p>
-  <p>Infected appearances can enter the mesh cache during ordinary play. The test counts unique buffers attached to those draws and tracks the remaining live buffers separately. The final columns show bytes in initialised vertex and index buffers. The measurements exclude internal driver memory.</p>
-  ${table(['View', 'Image', 'Snapshots', 'Textures', 'GL buffers', 'Looks', 'Infected bytes', 'Other bytes'], trips)}`;
+  <p>The control repeats the Realism route without partitioning infected meshes by surface finish. Extra material passes share the original mesh and instancing buffer. Each pass covers a distinct range of triangles. Infected appearances can enter the mesh cache during ordinary play. The test counts unique buffers attached to those draws and tracks the remaining live buffers separately. The final columns show bytes in initialised vertex and index buffers. The measurements exclude internal driver memory.</p>
+  ${table(['View', 'Image', 'Snapshots', 'Textures', 'GL buffers', 'Looks', 'Extra passes', 'Infected bytes', 'Other bytes'], trips)}`;
   // A normal checkout can build the reader without a separate source ZIP.
   // Include the clean-install exercise only when both traces are available.
   if (existsSync(join(root, 'locked/stability-sharp/shots.json'))) {

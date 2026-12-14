@@ -360,9 +360,19 @@ export function commands(task: string, only: string[] = []) {
           '--dpr=1',
           ...(mode === 'classic' ? ['--classic'] : []),
         );
-      page('console-classic', '--front=console', '--classic', '--release', '--width=1280');
-      page('console-realism', '--front=console', '--release', '--width=1280');
+      // Production hides the Testing Room in ordinary lobbies. Exercise
+      // its explicit debug entry here and normal pointer lock in dev below.
+      for (const mode of ['classic', 'realism'])
+        page(
+          'console-' + mode,
+          '--front=console',
+          ...(mode === 'classic' ? ['--classic'] : []),
+          '--release',
+          '--query=debug',
+          '--width=1280',
+        );
       page('coast-real', '--revisit=5', '--release', '--width=1280');
+      page('coast-whole', '--revisit=5', '--release', '--width=1280', '--query=walkerShader=all');
       page('coast-sharp', '--revisit=5', '--release', '--width=1280', '--classic');
       page('aftermath', '--encounter=aftermath', '--release', '--width=1152');
       page('clear-ammo', '--encounter=focus', '--release', '--width=1152');
@@ -385,6 +395,8 @@ export function commands(task: string, only: string[] = []) {
       for (const id of ['firefox', 'webkit']) add(id, 'review:browser', id, id + '-final');
       break;
     case 'graphics': {
+      page('console-locked-classic', '--front=console', '--classic', '--width=1280');
+      page('console-locked-realism', '--front=console', '--width=1280');
       const baseline = existsSync('docs/reviews/graphics/realism-start/results.json')
         ? ['--compare=realism-start']
         : [];

@@ -15,12 +15,26 @@ export async function front(
     page.eval(
       `new Promise(done=>{let n=${n};const f=()=>--n>0?engine.once('frameend',f):done(true);engine.once('frameend',f)})`,
     );
-  await page.goto(url + '/?ch=' + chapters[0] + '&' + query);
-  await page.eval(`(async()=>{for(let i=0;i<900;i++){
+  const lobby = async (params: string) => {
+    await page.goto(url + '/?ch=' + chapters[0] + '&' + params);
+    await page.eval(`(async()=>{for(let i=0;i<900;i++){
     if(window.errors?.length)throw Error(errors.join(' '));
     if(window.engine&&document.querySelector('[name=gfxscale]'))return;
     await new Promise(r=>setTimeout(r,50));
   }throw Error('No front end')})()`);
+  };
+  const ordinary = new URLSearchParams(query);
+  const debugConsole = mode === 'console' && ordinary.has('debug');
+  if (debugConsole) {
+    // Verify the release gate before opening a fresh debug lobby. No
+    // session has been joined at this point.
+    ordinary.delete('debug');
+    await lobby(ordinary.toString());
+    await next(4);
+    if (!(await page.eval("document.getElementById('testroom').hidden")))
+      throw Error('Testing Room exposed in a public release lobby');
+  }
+  await lobby(query);
   if (mode === 'clean')
     await page.eval("document.getElementById('lobby').style.visibility='hidden'");
   await next(18);
@@ -63,7 +77,9 @@ export async function front(
       }
       await page.eval(`(()=>{
       if(!document.getElementById('pause').hidden)throw Error('Could not resume');
-      if(!document.body.classList.contains('touch')&&document.pointerLockElement?.id!=='game')throw Error('No pointer lock');
+      if(${debugConsole}){
+        if(document.pointerLockElement)throw Error('Unexpected pointer lock in debug');
+      }else if(!document.body.classList.contains('touch')&&document.pointerLockElement?.id!=='game')throw Error('No pointer lock');
     })()`);
     };
     if (mode === 'practice') {
