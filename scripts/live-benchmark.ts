@@ -240,6 +240,7 @@ export async function benchmark(
     compare?: string;
     hold?: string;
     resize?: string;
+    trace?: import('./actor-cost').ArrivalTrace;
     warmed?: () => Promise<void>;
   } = {},
 ) {
@@ -312,7 +313,13 @@ export async function benchmark(
   await diagnostics.warmed?.();
   if (actorCosts) {
     const { arrivals } = await import('./actor-cost');
-    return { startup, initial, samples, actors: await arrivals(p), final: await memory() };
+    return {
+      startup,
+      initial,
+      samples,
+      actors: await arrivals(p, diagnostics.trace),
+      final: await memory(),
+    };
   }
   if (travel && chapter !== 5) {
     // Reuse the squad's objective route in a single renderer. This

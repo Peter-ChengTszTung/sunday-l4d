@@ -33,6 +33,8 @@ export interface CdpPage {
   heap(collect?: boolean): Promise<HeapUsage>;
   allocations(): Promise<() => Promise<{ bytes: number; sites: [string, number][] }>>;
   profile(): Promise<() => Promise<CPUProfile>>;
+  /** Short timeline in this test browser, only for a requested event. */
+  trace(): Promise<() => Promise<unknown[]>>;
   init(source: string): Promise<void>;
   device(width: number, height: number, ratio: number, touch?: boolean): Promise<void>;
   goto(url: string): Promise<void>;
@@ -206,14 +208,30 @@ export async function launchChromium(
   });
   let recording: ((image: Buffer, epochMs: number) => void) | undefined;
   let videoError: Error | undefined;
+  let tracing: { events: unknown[]; resolve: () => void; dropped?: boolean } | undefined;
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(String(ev.data)) as {
       id?: number;
       result?: unknown;
       error?: { message: string };
       method?: string;
-      params?: { metadata: { timestamp?: number }; sessionId: number; data: string };
+      params?: {
+        metadata: { timestamp?: number };
+        sessionId: number;
+        data: string;
+        value?: unknown[];
+        dataLossOccurred?: boolean;
+      };
     };
+    if (msg.method === 'Tracing.dataCollected' && tracing) {
+      for (const e of msg.params?.value ?? []) tracing.events.push(e);
+      return;
+    }
+    if (msg.method === 'Tracing.tracingComplete' && tracing) {
+      tracing.dropped = msg.params?.dataLossOccurred;
+      tracing.resolve();
+      return;
+    }
     if (msg.method === 'Page.screencastFrame' && msg.params) {
       const { sessionId, data, metadata } = msg.params;
       // Acknowledge promptly. Encoding the movie runs after capture.
@@ -275,6 +293,37 @@ export async function launchChromium(
     heap: async (collect = false) => {
       if (collect) await send('HeapProfiler.collectGarbage');
       return send<HeapUsage>('Runtime.getHeapUsage');
+    },
+    async trace() {
+      if (tracing) throw Error('Trace already recording');
+      const events: unknown[] = [];
+      let resolve!: () => void;
+      const finished = new Promise<void>((done) => {
+        resolve = done;
+      });
+      tracing = { events, resolve };
+      await send('Tracing.start', {
+        categories:
+          '-*,devtools.timeline,blink.user_timing,v8,toplevel,cc,gpu,viz,disabled-by-default-gpu.service,disabled-by-default-gpu.device,disabled-by-default-v8.gc',
+        transferMode: 'ReportEvents',
+      });
+      return async () => {
+        let timer: NodeJS.Timeout | undefined;
+        try {
+          await send('Tracing.end');
+          await Promise.race([
+            finished,
+            new Promise<never>((_, fail) => {
+              timer = setTimeout(() => fail(Error('Incomplete trace')), 20000);
+            }),
+          ]);
+          if (tracing?.dropped || !events.length) throw Error('Lost events in browser trace');
+          return events;
+        } finally {
+          clearTimeout(timer);
+          tracing = undefined;
+        }
+      };
     },
     async allocations() {
       await send('HeapProfiler.enable');

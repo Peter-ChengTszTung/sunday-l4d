@@ -211,7 +211,7 @@ try {
   if (opt('bench') || opt('profile')) {
     const { meter } = await import('./live-benchmark');
     await page.init(meter);
-    if (args.includes('--costs') || args.includes('--play-costs')) {
+    if (args.includes('--costs') || args.includes('--play-costs') || opt('actor-trace')) {
       const { transfers } = await import('./frame-probe');
       await page.init(transfers);
     }
@@ -283,11 +283,20 @@ try {
       args.includes('--tight'),
       args.includes('--tailor'),
       args.includes('--paper-cost'),
-      costs,
+      costs || !!opt('actor-trace'),
       args.includes('--isolate'),
       args.includes('--explore'),
       Number(opt('soak', '0')),
       {
+        trace: opt('actor-trace')
+          ? {
+              name: opt('actor-trace'),
+              save: (traceEvents, cloth) => {
+                writeFileSync(join(dir, 'actor-trace.json'), JSON.stringify({ traceEvents }));
+                if (cloth) writeFileSync(join(dir, 'shroud.png'), Buffer.from(cloth, 'base64'));
+              },
+            }
+          : undefined,
         compare: opt('pair-cost'),
         hold: opt('hold'),
         resize: opt('resize'),

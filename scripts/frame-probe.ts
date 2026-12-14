@@ -160,7 +160,7 @@ export const frameProbe = (costs: boolean) => `
      }
      totals.newModels=meshes-lastMeshes;
      totals.newPrograms=programs.length-lastPrograms;
-     if(lastEnd&&(delta>50||arrivals.length||totals['system/snapshot']>4||totals.meshIdle>0||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
+     if(lastEnd&&(timer.follow||delta>50||arrivals.length||totals['system/snapshot']>4||totals.meshIdle>0||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
        const f=engine.stats.frame;
        timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
          x:m.x,z:m.z,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
