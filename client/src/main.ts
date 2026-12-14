@@ -98,7 +98,7 @@ import { wayPath, WAYFIND } from '../../shared/wayfind';
 import { quatYXZ } from './geo';
 import { readLocal } from './preferences';
 import { presentation } from './gfxsettings';
-import type { MateView, HelpView, SwitchView } from './hud';
+import type { MateView, HelpView, SwitchView } from './hud-status';
 import { Net } from './net';
 import { ShootingRange } from './range';
 import { draft, initLobby, chapterParts, chapterName } from './lobby';

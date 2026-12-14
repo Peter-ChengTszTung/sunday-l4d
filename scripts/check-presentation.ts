@@ -63,6 +63,28 @@ const classicGraph = graph(classic),
   realGraph = graph(real);
 const classicFiles = classicGraph.flatMap(members);
 const enhancedFiles = realGraph.flatMap(members);
+// For each shared client contract there must be one compiled implementation.
+// Vite may put it in the bootstrap or a common chunk behind the selection.
+for (const name of [
+  'remote-state',
+  'actor-motion',
+  'view-events',
+  'boss-cues',
+  'quest-state',
+  'field-state',
+  'trap-state',
+  'cue-anchor',
+  'step-cues',
+  'wheel-clock',
+  'hud-status',
+  'viewport',
+]) {
+  const contract = find('/src/' + name + '.ts');
+  assert(
+    direct.includes(contract) || (classicGraph.includes(contract) && realGraph.includes(contract)),
+    'Shared client contract missing from one presentation: ' + name,
+  );
+}
 const isEnhanced = (p: string) =>
   /\/src\/(realism\/|sound\/|(?:gfx|chibi|audio|world|viewmodel|hud|fx)\.ts$)|\/realistic\.css$/.test(
     p,
