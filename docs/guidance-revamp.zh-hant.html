@@ -300,17 +300,126 @@
   <body>
     <div class="wrap">
       <header>
-        <p class="small">Chibi Outbreak · 設計探索 · 2026-12-09</p>
+        <p class="small">
+          Chibi Outbreak · 設計探索 · 2026-12-09（2026-12-14 依程式碼更新實作狀態）
+        </p>
         <h1>引路系統改版：除了地上的箭頭，還能怎麼帶路？</h1>
         <p class="lede">
-          現在各章靠 <b>416 個塗在地上的黃色箭頭</b>（<code>b.arrow(x, z, rot)</code>）加上 HUD
-          的黃色菱形任務標記帶路。這份文件提出六個方向，各附示意圖、各章的變化、優缺點和工作量，最後給一個建議組合和遷移步驟。
+          改版前各章靠 <b>416 個塗在地上的黃色箭頭</b>（<code>b.arrow(x, z, rot)</code>）加上 HUD
+          的黃色菱形任務標記帶路。這份文件當時提出六個方向；最後採用的是
+          <b>B 牆上記號 + E 睡意之路</b>，A 的拖鞋足跡留作故事層。實作規格見
+          <code>docs/wayfinding-and-story-props.md</code>（第 1–3 節）。
         </p>
       </header>
 
+      <section class="panel">
+        <h2>實作狀態</h2>
+        <p class="small">✅ 已實作　🟡 部分　❌ 沒做　⛔ 不做／改用別的做法</p>
+        <table>
+          <thead>
+            <tr>
+              <th>方向</th>
+              <th>狀態</th>
+              <th>現在的樣子／程式位置</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>地面箭頭</td>
+              <td>⛔ 已退役</td>
+              <td>
+                八張地圖（ch1–ch6b）都沒有 <code>b.arrow</code> 呼叫，也沒有
+                <code>zZ</code> 地面字。 <code>LevelBuilder.arrow()</code> 和
+                <code>ground.ts</code> 的繪製還在，但沒有資料。
+              </td>
+            </tr>
+            <tr>
+              <td>0 換外觀</td>
+              <td>⛔ 不做</td>
+              <td>箭頭整個拿掉，沒有換外觀。</td>
+              <td>⛔</td>
+            </tr>
+            <tr>
+              <td>A 夢遊者足跡</td>
+              <td>🟡 改當故事層</td>
+              <td>
+                <code>b.trail(x, z, rot)</code>（<code>Deco</code> kind <code>'trail'</code>，畫在
+                <code>client/src/waysigns.ts</code
+                >）：拖鞋、偶爾枕頭或睡袍，平放在地上。只放在故事裡有人往某處走的地方，各章 1–14
+                組，不是箭頭的替代品；沒有從舊箭頭自動轉換。
+              </td>
+              <td>🟡 故事層</td>
+            </tr>
+            <tr>
+              <td>B 牆上記號</td>
+              <td>✅</td>
+              <td>
+                <code>b.waysign(look, x, z, to, { wall, face, text, color })</code>（<code
+                  >shared/level.ts</code
+                >
+                <code>WaySignLook</code
+                >）七種外觀：<code>spray</code>、<code>neon</code>、<code>plate</code>（掛牆）、
+                <code>board</code
+                >、<code>road</code>、<code>post</code>、<code>hang</code>（立在格子中央）。畫在
+                <code>client/src/waysigns.ts</code>，併入 chunk batch，不加 draw call。八張地圖共約
+                250 個，只放在岔路。 <code>shared/validate.ts</code> 檢查格子和牆。
+              </td>
+              <td>✅</td>
+            </tr>
+            <tr>
+              <td>C 光線</td>
+              <td>🟡 只是擺圖規則</td>
+              <td>
+                沒有系統，只是地圖設計原則（<code>docs/wayfinding-and-story-props.md</code> 第 4
+                節「Light tells the way」：出口亮、死路暗），靠 <code>b.lamp()</code> 手擺。
+              </td>
+              <td>🟡 擺圖規則</td>
+            </tr>
+            <tr>
+              <td>D 地標</td>
+              <td>🟡</td>
+              <td>
+                地標是各章擺圖要求（例如第一章對岸的 Dispatch Tower、第五章海上的霧帶，見
+                <code>docs/campaign.md</code>、<code>docs/campaign2.md</code> 的 Map designer
+                notes）。
+              </td>
+            </tr>
+            <tr>
+              <td>D 指南針條</td>
+              <td>❌</td>
+              <td>
+                沒做。HUD 仍是 <code>hud.ts</code> <code>waypoint()</code> 的菱形加距離和 ▲▼。
+              </td>
+            </tr>
+            <tr>
+              <td>E 睡意之路</td>
+              <td>✅（只有手動）</td>
+              <td>
+                按 Tab（觸控是 💤 按鈕）：<code>main.ts</code> <code>findWay()</code> →
+                <code>shared/wayfind.ts</code> <code>wayPath()</code> 在客戶端算最短路，
+                <code>client/src/wayview.ts</code> 畫一串薰衣草色「Zzz」（一次 instanced draw，最遠
+                60 m）。 <code>WAYFIND = { show: 5, cooldown: 8 }</code>。HUD 有 Tab
+                提示和冷卻圈（<code>hud.wayfinder()</code>），
+                音效 <code>sfx.wayfind()</code>。只有按的人看得到，不走網路。檢查：<code
+                  >npm run check:wayfind &lt;index&gt;</code
+                >。
+                自動迷路判斷沒做。
+              </td>
+              <td>✅ 手動</td>
+            </tr>
+            <tr>
+              <td>F 帶路角色</td>
+              <td>❌</td>
+              <td>小羊和「岔路口無線電台詞」都沒有做成系統。</td>
+              <td>❌</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
       <section class="grid2">
         <div class="panel">
-          <h2>現況</h2>
+          <h2>改版前的情況</h2>
           <ul class="problems">
             <li>
               <b>地面箭頭</b>：<code>ground.ts</code>
@@ -328,7 +437,7 @@
           </ul>
         </div>
         <div class="panel">
-          <h2>想解決的問題</h2>
+          <h2>想解決的問題（仍是現在設計的理由）</h2>
           <ul class="problems">
             <li>
               每一章的箭頭長得一模一樣，在醫院地板、鐵軌碎石、森林小徑上都是同一個油漆箭頭，看起來很「遊戲」。
@@ -362,6 +471,7 @@
             <div class="chips">
               <span class="chip s">工作量：小</span><span class="chip">對照組</span>
             </div>
+            <p class="small"><b>狀態：</b>⛔ 不做。箭頭整個退役，各章改用 B 和 E。</p>
             <p>
               不改系統，只把箭頭按地面材質換成各自的樣子：馬路上是白色路面標線，室內是膠帶，碎石上是噴漆。<code
                 >Arrow</code
@@ -400,6 +510,12 @@
               <span class="chip m">工作量：中</span><span class="chip">融入場景</span
               ><span class="chip">故事已寫好</span>
             </div>
+            <p class="small">
+              <b>狀態：</b>🟡 改當故事層：<code>b.trail()</code>
+              只放在故事裡有人往某處走的地方，不沿關鍵路線鋪滿，也沒有從舊箭頭自動轉換。拖鞋固定粉紅／奶油／天藍，平放在地上，併入
+              chunk batch。第五章的 Pell 物品做成故事道具和筆記（<code>ch5a.ts</code>
+              護欄上的絲質眼罩、HX-9 Pillow Mist 瓶），不是成串路標。
+            </p>
             <p>
               <code>campaign.md</code>
               早就寫了：「拖鞋、睡袍和掉落枕頭排成的足跡，沿著夢遊者走的方向，當作關鍵路線上不說話的箭頭。」把每個箭頭換成一組小道具：一隻拖鞋鞋尖指向前方、隔幾步再一隻、轉角掉一個枕頭、門把上掛一件睡袍。
@@ -414,7 +530,7 @@
                 <ul>
                   <li>完全融入世界，還在講故事</li>
                   <li>道具是立體的，霧裡也有輪廓</li>
-                  <li>可以直接沿用現有 416 個箭頭的座標和方向，自動換成道具組</li>
+                  <li>可以沿用舊箭頭的座標自動換成道具組（最後沒有這樣做，改為手擺）</li>
                 </ul>
               </div>
               <div class="con">
@@ -442,27 +558,46 @@
               <span class="chip m">工作量：中</span><span class="chip">融入場景</span
               ><span class="chip">抬頭看得到</span>
             </div>
+            <p class="small">
+              <b>狀態：</b>✅ 已實作，是現在的主要引路層：<code>b.waysign()</code>，七種外觀，見
+              <code>client/src/waysigns.ts</code
+              >。下表是實際用的外觀；原本設想的醫院地板彩色導引線、樹幹油漆記號、三角錐漏斗沒有做。
+            </p>
             <p>把標示從地上搬到<b>牆上、視線高度</b>，而且每章用該地方真的會有的東西：</p>
             <table class="chap">
               <tr>
                 <td>第一章 市區</td>
-                <td>倖存者噴漆箭頭加短字（「車站 →」）、霓虹招牌、公車站牌</td>
+                <td>
+                  倖存者噴漆箭頭加短字（「車站 →」）、霓虹招牌、公車站牌 →
+                  <code>spray</code>、<code>neon</code>、<code>board</code>
+                </td>
               </tr>
               <tr>
                 <td>第二章 醫院</td>
-                <td>醫院真的有的<b>地板彩色導引線</b>（綠線往急診、藍線往病房），加天花板吊牌</td>
+                <td>
+                  醫院真的有的<b>地板彩色導引線</b>（綠線往急診、藍線往病房），加天花板吊牌 →
+                  只做了天花板吊牌 <code>hang</code>
+                </td>
               </tr>
               <tr>
                 <td>第三章 鐵路</td>
-                <td>鐵路模板噴字、號誌燈、貨櫃上的粉筆記號</td>
+                <td>
+                  鐵路模板噴字、號誌燈、貨櫃上的粉筆記號 → 鐵路黃的模板鋼牌 <code>plate</code>
+                </td>
               </tr>
               <tr>
                 <td>第四章 森林</td>
-                <td>樹幹上的登山步道油漆記號（白色色塊）、木製指示牌、軍方掛的反光帶</td>
+                <td>
+                  樹幹上的登山步道油漆記號（白色色塊）、木製指示牌、軍方掛的反光帶 →
+                  護林員木製指路柱 <code>post</code>
+                </td>
               </tr>
               <tr>
                 <td>第五章 公路</td>
-                <td>道路工程的橙色改道牌、三角錐排成漏斗</td>
+                <td>
+                  道路工程的橙色改道牌、三角錐排成漏斗 → 雙柱路牌
+                  <code>road</code>（公路綠，施工用黃）
+                </td>
               </tr>
             </table>
             <div class="pc">
@@ -477,8 +612,15 @@
               <div class="con">
                 <h4>缺點</h4>
                 <ul>
-                  <li>要知道附近哪面牆可以掛（可以從箭頭位置往外找最近的牆自動放）</li>
-                  <li>開闊地（停車場、森林空地）沒有牆，要靠立牌</li>
+                  <li>
+                    要知道附近哪面牆可以掛（實際做法：手擺時指定 <code>wall</code> 邊，<code
+                      >validate.ts</code
+                    >
+                    檢查牆後不是空地）
+                  </li>
+                  <li>
+                    開闊地（停車場、森林空地）沒有牆，要靠立牌（<code>board</code>／<code>road</code>／<code>post</code>）
+                  </li>
                   <li>五套樣式，美術量最大</li>
                 </ul>
               </div>
@@ -498,6 +640,12 @@
             <div class="chips">
               <span class="chip m">工作量：中</span><span class="chip">不用任何記號</span>
             </div>
+            <p class="small">
+              <b>狀態：</b>🟡 沒有系統，只當擺圖規則：出口亮、死路暗（<code
+                >docs/wayfinding-and-story-props.md</code
+              >
+              第 4 節），用 <code>b.lamp()</code> 手擺。
+            </p>
             <p>
               關鍵路線上的燈是亮的、偏暖色；死路和支線比較暗、偏冷色。出口一定有光：門縫透光、國民警衛隊丟下的紅色信號彈、閃爍的緊急出口燈。玩家自然會往亮處走。
             </p>
@@ -539,6 +687,10 @@
               <span class="chip s">工作量：小到中</span><span class="chip">HUD</span
               ><span class="chip">大方向</span>
             </div>
+            <p class="small">
+              <b>狀態：</b>🟡 地標是各章擺圖要求（campaign 文件的 Map designer notes）。❌
+              指南針條沒做，HUD 仍用邊緣菱形。
+            </p>
             <p>
               每一段給一個從遠處就看得到的地標：第一章 Dot
               的調度塔一直在對岸閃燈、第三章的起重機、第四章山頂的發射塔和大鐘。畫面上方加一條細的<b>指南針條</b>，標出地標和目標的方向，取代現在在螢幕邊緣跳來跳去的菱形。
@@ -576,10 +728,17 @@
               <span class="chip m">工作量：中</span><span class="chip">按需要顯示</span
               ><span class="chip">保底</span>
             </div>
+            <p class="small">
+              <b>狀態：</b>✅ 已實作（只有手動）：Tab／💤，顯示 5 秒、冷卻 8
+              秒（從按下算），路線在客戶端用 <code>shared/wayfind.ts</code>
+              <code>wayPath()</code> 從地圖和門的狀態算，不用伺服器 flow field，也不走網路。畫在
+              <code>client/src/wayview.ts</code>。自動迷路判斷 ❌ 沒做。
+            </p>
             <p>
-              平常場景裡沒有任何記號。玩家<b>按住一個鍵</b>（或系統判斷玩家迷路了：例如 25
-              秒沒有往目標前進），地上就浮起一串發光的淡紫色「Zzz」，沿著伺服器已經有的 flow field
-              最短路線飄向下一個目標，幾秒後散掉，有冷卻時間。
+              玩家<b>按一下 Tab</b
+              >，地上就浮起一串發光的淡紫色「Zzz」，從腳邊像波一樣沿最短路線飄向目前目標（最遠 60
+              m，其餘交給任務標記），5 秒後散掉，有冷卻時間。關著的門擋路時會在訊息欄說「No way
+              through yet」。
             </p>
             <p>
               顏色用全作的「薰衣草霧」，剛好是故事裡睡意的顏色。多人時可以只顯示給自己，不影響其他人。
@@ -596,8 +755,7 @@
               <div class="con">
                 <h4>缺點</h4>
                 <ul>
-                  <li>「自動迷路判斷」要調，太早出現很煩</li>
-                  <li>客戶端要拿到路線資料（flow field 在伺服器上）</li>
+                  <li>「自動迷路判斷」要調，太早出現很煩（所以沒做）</li>
                   <li>本身是 HUD 元素，不是場景</li>
                 </ul>
               </div>
@@ -617,6 +775,7 @@
             <div class="chips">
               <span class="chip l">工作量：大</span><span class="chip">有個性</span>
             </div>
+            <p class="small"><b>狀態：</b>❌ 沒做，連無線電版也沒有做成系統。</p>
             <p>
               一隻 Snoozle
               小羊玩偶（或一隻沒睡著的貓）在前面帶路：跑到岔路口停下，回頭看玩家，等玩家走近再跑。屍潮來時躲起來。另一個較輕的版本是無線電：Dot
@@ -655,6 +814,7 @@
               <th>抬頭看得到</th>
               <th>不怕改地圖</th>
               <th>工作量</th>
+              <th>結果</th>
             </tr>
           </thead>
           <tbody>
@@ -697,6 +857,7 @@
               <td class="dots">●●●●</td>
               <td class="dots">●●●●</td>
               <td>小到中</td>
+              <td>🟡 地標／❌ 指南針</td>
             </tr>
             <tr>
               <td>E 睡意之路</td>
@@ -737,73 +898,92 @@
       </section>
 
       <section class="panel rec">
-        <h2>建議：三層引路，取代地面箭頭</h2>
-        <p>沒有一個方向能單獨解決所有問題。建議按「越常看到越含蓄、越少用越明確」分三層：</p>
+        <h2>採用的組合（已實作）</h2>
+        <p>
+          原則沒變：沒有一個方向能單獨解決所有問題，所以按「越常看到越含蓄、越少用越明確」分層。實際落地的是：
+        </p>
         <div class="layers">
           <div class="layer">
             <b>第一層<br />場景</b>
             <div>
-              <b>A 夢遊者足跡</b>負責直路上「你還在對的路上」的安心感，<b>B 牆上記號</b
-              >只放在岔路口和容易走錯的地方（大約現在箭頭數量的三分之一）。兩者都可以從現有箭頭資料自動產生，再人工挑出岔路口。
+              ✅
+              <b>B 路標</b
+              >只放在岔路口、大空間的出口、正確的門和往上的樓梯／梯子；直路不放，每一步的路線離開上一個空間時至少一個。第一章
+              24 步用 43
+              個，遠少於原本的箭頭。外觀按「誰會在這裡放這個」挑，文字是故事裡的目的地，最多 14 字。
+              🟡
+              <b>A 拖鞋足跡</b
+              >只放在故事裡有人往某處走的地方：在關鍵路線上就順便引路，不在就是純故事。
             </div>
           </div>
           <div class="layer">
             <b>第二層<br />光線與地標</b>
             <div>
-              出口一定有光（<b>C</b>），每段地圖有一個遠處看得到的地標，HUD
-              菱形改成上方的<b>指南針條（D）</b>。
+              🟡 出口有光、死路暗（<b>C</b>）和遠處地標（<b>D</b>）是擺圖規則，不是系統。❌
+              指南針條沒做，HUD 保留菱形。
             </div>
           </div>
           <div class="layer">
             <b>第三層<br />保底</b>
             <div>
-              <b>E 睡意之路</b
-              >：按住鍵，或停滯一段時間後提示可以按。保證新手不會卡住，所以前兩層可以做得含蓄。
+              ✅ <b>E 睡意之路</b>：Tab 手動，5 秒、冷卻 8
+              秒。有它保證不會卡住，所以前兩層可以做得含蓄。
             </div>
           </div>
         </div>
-        <p style="margin-top: 14px">
-          <b>F 帶路角色</b>先不做，只做無線電版本：在第一次遇到岔路的地方加一兩句台詞就好。
-        </p>
+        <p style="margin-top: 14px">❌ <b>F 帶路角色</b>沒做。</p>
       </section>
 
       <section class="panel">
-        <h2>遷移步驟</h2>
+        <h2>實際做法（取代原本的遷移步驟）</h2>
+        <p class="small">
+          原本打算保留 <code>b.arrow</code> 加 <code>kind</code> 參數自動轉換，並由伺服器傳 flow
+          field 路線；兩者都沒採用。
+        </p>
         <ol class="steps">
           <li>
-            <b>資料不動</b>：保留 <code>b.arrow(x, z, rot)</code>，加一個選用參數
-            <code>kind: 'trail' | 'sign' | 'fork'</code>。預設 <code>'trail'</code>，所以現有 416
-            個箭頭第一天就會變成足跡道具。
+            <b>新資料</b>：<code>shared/level.ts</code> 的 <code>Deco</code> 加 kind
+            <code>'waysign'</code>／<code>'trail'</code>，
+            欄位 <code>to</code>（箭頭的世界朝向）和 <code>look</code>；建構器
+            <code>b.waysign()</code>、<code>b.trail()</code>。
+            <code>shared/validate.ts</code> 檢查路標格子是空地、掛牆的路標背後是牆（<code
+              >npm run check:maps</code
+            >）。
           </li>
           <li>
-            <b>換畫法</b>：<code>ground.ts</code> 不再畫箭頭貼花，改由
-            <code>dressing.ts</code> 依章節放道具組（拖鞋／改道牌）並合併成少量網格。
+            <b>逐章手擺</b
+            >：第一章重做地圖時以路標取代箭頭，第二到五章照同一套規則（<code>docs/wayfinding-and-story-props.md</code>）刪光
+            <code>b.arrow</code> 和 <code>zZ</code> 再擺路標；第六章直接用路標。
           </li>
           <li>
-            <b>標出岔路口</b>：用 map-designer 逐章把真正的岔路口改成
-            <code>'fork'</code>，自動找最近的牆掛 B 的記號；找不到牆就放立牌。
+            <b>畫法</b
+            >：<code>client/src/waysigns.ts</code>（<code>drawWaySign</code>，字和箭頭來自各章的招牌圖集），
+            <code>dressing.ts</code> 讓雜物避開路標和足跡的格子；guide 的 Props
+            分頁可預覽（<code>client/tools/props.ts</code>）。
           </li>
           <li>
-            <b>保底</b>：伺服器把下一個目標的 flow field 路線（幾十個點）傳給要求的玩家，客戶端畫
-            Zzz 粒子。先做手動按鍵，再調自動判斷。
-          </li>
-          <li><b>HUD</b>：菱形換成指南針條；保留距離和 ▲▼ 樓層提示。</li>
-          <li>
-            <b>試玩</b
-            >：找沒玩過的人打第一章，記錄按保底鍵的次數和地點，那裡就是場景引路不夠的地方。
+            <b>保底</b>：客戶端自己算路（<code>shared/wayfind.ts</code>），不改 wire protocol；
+            <code>client/src/wayview.ts</code> 畫 Zzz；<code>hud.wayfinder()</code> 顯示 Tab
+            提示和冷卻，<code>touch.ts</code> 有 💤 按鈕。
+            每章用 <code>npm run check:wayfind &lt;index&gt;</code> 檢查每一步都找得到路。
           </li>
         </ol>
       </section>
 
       <section class="panel">
-        <h2>需要決定的事</h2>
+        <h2>已決定的事</h2>
         <ul>
-          <li>保底要不要<b>自動</b>出現，還是只能手動按？自動對新手友善，但可能打斷熟手。</li>
+          <li>保底<b>只能手動按</b>（Tab／💤），沒有自動出現或自動提示。</li>
           <li>
-            第五章「足跡反向」這個設計會不會害玩家走錯？還是只在第五章開頭用無線電講清楚就好？
+            第五章沒有做成整套「反向足跡」：<code>ch5a.ts</code>
+            的拖鞋一律朝西（夢遊者走的方向），5.2
+            最後一段剛好順路，護送時則逆著隊伍，只是故事。正確方向交給 <code>road</code> 路牌和
+            Tab，Pell 掉的東西做成故事道具和筆記。
           </li>
-          <li>指南針條要不要顯示隊友位置？（會和現有的隊友外框功能重疊）</li>
-          <li>先做哪一章當樣板？建議第一章：夜晚、街道、岔路最多，A／B／C 三層都能測。</li>
+          <li>指南針條沒做，所以隊友位置的問題不存在；隊友仍用現有的外框和求救標記。</li>
+          <li>
+            樣板章是第一章，再推到第二到五章（規則與各章狀態：<code>docs/wayfinding-and-story-props.md</code>）。
+          </li>
         </ul>
       </section>
     </div>

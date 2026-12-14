@@ -245,18 +245,149 @@
   <body>
     <div class="wrap">
       <header style="display: grid; gap: 14px">
-        <div class="eyebrow">設計檢討 · 2026-11-29</div>
+        <div class="eyebrow">設計檢討 · 2026-11-29 · 狀態更新 2026-12-14</div>
         <h1>特感檢討</h1>
         <p class="lede">
-          三部分：一，套索者已經做好的「傷害破索」和「自救」改動；二，每隻特感和巨漢對照 L4D2 / Back
-          4 Blood 的表現，列出缺口和建議數值；三，新頭目提案。L4D2
-          的血量是普通難度的常見數值；冷卻和時間標「約」的是不確定的數字。
+          三部分：一，套索者的「傷害破索」和「自救」；二，每隻特感和巨漢對照 L4D2 / Back 4 Blood
+          的缺口和改動；三，新頭目。除了「主管」以外，這份檢討的提案都已經做進遊戲。下面保留當初的理由，數值以程式碼為準。L4D2
+          的血量是普通難度的常見數值；標「約」的是不確定的數字。
         </p>
       </header>
 
+      <!-- ============ Status ============ -->
+      <section>
+        <div class="eyebrow">實作狀態</div>
+        <h2>總覽</h2>
+        <p>
+          ✅ 已實作　🟡 部分　❌ 未做　⛔ 放棄或改用別的做法。數值的權威來源是
+          <code>shared/constants.ts</code>（特感）、<code>shared/bosses.ts</code>（頭目）和
+          <code>server/tuning.ts</code>；契約見 <code>docs/boss-contract.md</code>。
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>提案</th>
+                <th>狀態</th>
+                <th>程式碼</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>套索者傷害破索 + 自救</td>
+                <td>✅</td>
+                <td class="ref">
+                  SNATCHER.breakDmg / selfClear / lag · server/combat.ts selfClear
+                </td>
+              </tr>
+              <tr>
+                <td>被壓制時不能換彈、換武器</td>
+                <td>✅</td>
+                <td class="ref">client/src/main.ts switchWeapon / startReload</td>
+              </tr>
+              <tr>
+                <td>跳躍者推停、空中擊殺、撲倒落單者</td>
+                <td>✅</td>
+                <td class="ref">LEAPER.deadstopStun / airMul / lonerR · FEAT.DEADSTOP / SKEET</td>
+              </tr>
+              <tr>
+                <td>膨脹怪 70 血 + 被推後不自爆</td>
+                <td>✅</td>
+                <td class="ref">ZTYPES Puffer hp · PUFFER.shoveGrace</td>
+              </tr>
+              <tr>
+                <td>衝鋒者 level + 撞開人群</td>
+                <td>✅</td>
+                <td class="ref">CHARGER.levelStun / levelMelee / bowlR · FEAT.LEVELED</td>
+              </tr>
+              <tr>
+                <td>流涎怪酸液傷害上升、冷卻 10 秒</td>
+                <td>✅</td>
+                <td class="ref">DROOLER.dps0 / dps1 / ramp / cooldown</td>
+              </tr>
+              <tr>
+                <td>鬧鐘怪響時穿牆輪廓</td>
+                <td>✅</td>
+                <td class="ref">client/src/bosses.ts xrayMat</td>
+              </tr>
+              <tr>
+                <td>套索線隊友看得到</td>
+                <td>✅</td>
+                <td class="ref">client/src/remotes.ts（Snatcher's scarf）</td>
+              </tr>
+              <tr>
+                <td>背背怪被騎者抵抗、帶向危險地帶</td>
+                <td>✅</td>
+                <td class="ref">PIGGY.against / along / lureR</td>
+              </tr>
+              <tr>
+                <td>哭泣者秒殺（crown）+ 手電筒怒氣</td>
+                <td>✅</td>
+                <td class="ref">WEEPER.sitMul / sitHead / sitRange / torch · FEAT.CROWN</td>
+              </tr>
+              <tr>
+                <td>巨漢背部弱點 + 投擲碎塊</td>
+                <td>✅</td>
+                <td class="ref">BRUTE.backMul / throwCd / debrisDmg</td>
+              </tr>
+              <tr>
+                <td>簡單／普通只算 30 公尺內的救援者</td>
+                <td>✅</td>
+                <td class="ref">server/tuning.ts PIN_HELP · Room.pinHelpers</td>
+              </tr>
+              <tr>
+                <td>巨漢打飛場地道具（車、垃圾箱）</td>
+                <td>❌</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td>「不再加新特感」</td>
+                <td>⛔</td>
+                <td class="ref">第二戰役加了模組特感：server/specials/*、shared/specials.ts</td>
+              </tr>
+              <tr>
+                <td>宵夜大胃王</td>
+                <td>✅ 第 1 章</td>
+                <td class="ref">server/bosses/snacker.ts · shared/bosses.ts SNACKER</td>
+              </tr>
+              <tr>
+                <td>夜班護士</td>
+                <td>✅ 第 2 章</td>
+                <td class="ref">server/bosses/nurse.ts · NURSE</td>
+              </tr>
+              <tr>
+                <td>枕頭山</td>
+                <td>✅ 第 3 章</td>
+                <td class="ref">server/bosses/pillow.ts · PILLOW</td>
+              </tr>
+              <tr>
+                <td>敲鐘人</td>
+                <td>✅ 第 4 章</td>
+                <td class="ref">server/bosses/bell.ts · BELL</td>
+              </tr>
+              <tr>
+                <td>主管</td>
+                <td>❌</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td>招牌頭目放在固定步驟，和巨漢步驟分開</td>
+                <td>✅</td>
+                <td class="ref">Step.boss / bossAt（shared/level.ts）· server/bosses/index.ts</td>
+              </tr>
+              <tr>
+                <td>最後堅守的巨漢階段換成招牌頭目</td>
+                <td>❌</td>
+                <td class="ref">仍是巨漢：server/tuning.ts BIG_HOLD.brute</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- ============ Part 1 ============ -->
       <section>
-        <div class="eyebrow">第一部分 · 已實作（未提交）</div>
+        <div class="eyebrow">第一部分 · ✅ 已實作</div>
         <h2>套索者：傷害破索 + 自救</h2>
         <p>
           原本被套住的人完全不能開槍或推，只能等隊友推開被套者或殺死套索者，傷害打不斷套索。L4D2
@@ -294,45 +425,41 @@
               </li>
               <li>在距離內時提示文字變成「套索者就在面前——把它推開！」。</li>
               <li>投擲物、醫療品、使用物件仍然鎖住。</li>
-              <li>伺服器多給 0.2 秒寬限，約 200 ms ping 的玩家也有完整時間。</li>
+              <li>
+                伺服器多給 <code>SNATCHER.lag</code> 0.35 秒寬限（約一次往返），約 300 ms ping
+                的玩家也有完整時間。
+              </li>
             </ul>
             <div class="ref">server/combat.ts selfClear · client/src/main.ts selfClear</div>
           </div>
         </div>
 
-        <div class="card">
-          <h3>驗證</h3>
-          <ul>
-            <li>型別檢查通過，煙霧測試通過（但煙霧測試不會生成套索者）。</li>
-            <li>
-              另寫腳本直接跑伺服器房間，9 項檢查全過：30 傷害不斷、55
-              傷害斷；自救時間內的槍有效、之後無效；8 公尺外推不算；5
-              秒後近距面向推可掙脫、背向不行；背背怪不能自救；投擲仍被鎖。
-            </li>
-            <li>還沒在瀏覽器裡實際玩過。</li>
-          </ul>
-        </div>
-
         <div class="note">
-          <h3 style="margin-bottom: 8px">待你決定</h3>
+          <h3 style="margin-bottom: 8px">已決定</h3>
           <ul>
             <li>
-              <b>面向規則：</b
-              >被勒住時推也要面向套索者。如果玩起來太講究，可以在它很近時取消面向檢查。
+              <b>面向規則：保留。</b>被勒住時推仍要面向套索者（<code>shoveReaches</code>
+              的推的錐形）；被拉到 <code>chokeDist</code> 內、面向它時一定推得到。
             </li>
             <li>
-              <b>原有漏洞：</b>被壓制時按 R 或數字鍵仍會換彈或換武器（改動前就是這樣），在
-              <code>startReload</code> 和 <code>switchWeapon</code> 各加一行就能擋。
+              <b>被壓制時換彈、換武器：已擋。</b><code>switchWeapon</code> 和
+              <code>startReload</code> 在被抓住或倒地時不動作（被吞時仍可換彈，因為還能開槍）。
             </li>
-            <li><b>網路檢查：</b>客戶端現在會預測自救時間，提交前值得跑一次 netcode-reviewer。</li>
+            <li><b>測試：</b><code>scripts/scenarios/snatcher.ts</code>（自救時間和隊友破索）。</li>
           </ul>
         </div>
       </section>
 
       <!-- ============ Part 2 ============ -->
       <section>
-        <div class="eyebrow">第二部分 · 檢討（未改動任何檔案）</div>
+        <div class="eyebrow">第二部分 · ✅ 建議全部已實作</div>
         <h2>所有特感對照 L4D2 / Back 4 Blood</h2>
+        <p>
+          每張卡的「我們」是檢討當時的狀態，「缺口」說明為什麼要改；標 ✅
+          的「改動」已經做進遊戲，數值見卡片底下的常數。檢討後的情境測試在
+          <code>scripts/scenarios/</code
+          >（leaper、puffer、charger-level、drooler、snatcher、piggyback、weeper、brute）。
+        </p>
 
         <div class="scroll">
           <table>
@@ -340,8 +467,9 @@
               <tr>
                 <th>我們的</th>
                 <th>最接近的</th>
-                <th>評價</th>
-                <th>主要缺口</th>
+                <th>檢討時評價</th>
+                <th>當時的主要缺口</th>
+                <th>狀態</th>
               </tr>
             </thead>
             <tbody>
@@ -350,54 +478,63 @@
                 <td>Hunter</td>
                 <td><span class="tag ok">可用</span></td>
                 <td>空中推停、空中擊殺沒有回報</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>膨脹怪</td>
                 <td>Boomer / Exploder</td>
                 <td><span class="tag ok">沒問題</span></td>
                 <td>有點耐打</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>衝鋒者</td>
                 <td>Charger</td>
                 <td><span class="tag ok">大致好</span></td>
                 <td>推停衝鋒沒回報；擠在一起不受懲罰</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>流涎怪</td>
                 <td>Spitter</td>
                 <td><span class="tag warn">普通</span></td>
                 <td>固定傷害，沒有「快離開」的壓力</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>鬧鐘怪</td>
                 <td>Snitcher</td>
                 <td><span class="tag ok">沒問題</span></td>
                 <td>—</td>
+                <td>✅ 加了穿牆輪廓</td>
               </tr>
               <tr>
                 <td>套索者</td>
                 <td>Smoker</td>
                 <td><span class="tag done">本次已改</span></td>
                 <td>確認隊友看得到套索線</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>背背怪</td>
                 <td>Jockey</td>
                 <td><span class="tag bad">最弱</span></td>
                 <td>被騎者最多 10 秒完全無事可做</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>哭泣者</td>
                 <td>Witch</td>
                 <td><span class="tag warn">缺技術解法</span></td>
                 <td>不能在她起身前秒殺</td>
+                <td>✅</td>
               </tr>
               <tr>
                 <td>巨漢</td>
                 <td>Tank / B4B 頭目</td>
                 <td><span class="tag bad">血牛</span></td>
                 <td>後退或轉角永遠安全；隊友沒有站位理由</td>
+                <td>✅</td>
               </tr>
             </tbody>
           </table>
@@ -424,14 +561,16 @@
               <li>推停和空中擊殺可以做到，但沒有回報、沒有回饋。</li>
               <li>從不懲罰落單者。</li>
             </ul>
-            <div class="label">建議</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>空中被推硬直 0.7 → <b>1.6 秒</b>。</li>
               <li>空中受到 <b>雙倍傷害</b>，霰彈一發可擊殺。</li>
               <li>擊殺訊息顯示「推停！」／「空中擊殺！」。</li>
-              <li>可選：12 公尺內沒有隊友時，把人撲倒 1.5 秒（不能開槍），不是完整壓制。</li>
+              <li>12 公尺內沒有隊友時，把人撲倒 1.5 秒（不能開槍），不是完整壓制。</li>
             </ul>
-            <div class="ref">constants.ts:186 · room.ts:3169-3187 · combat.ts:261-267</div>
+            <div class="ref">
+              shared/constants.ts LEAPER · FEAT.DEADSTOP / SKEET · Room.knockdown
+            </div>
           </div>
 
           <div class="card ok">
@@ -445,12 +584,12 @@
             <p>50 血。近距嘔吐，被殺時爆開。反制是推開、退後再射。</p>
             <div class="label">評價</div>
             <p>運作良好：推一下加後退可拉開約 7 公尺，超出爆炸範圍。易讀，接近 B4B 的 Exploder。</p>
-            <div class="label">建議（低優先）</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>血量 90 → <b>70</b>。</li>
               <li>被推後 <b>1 秒</b>內不會自爆，保證「推再退」一定有效。</li>
             </ul>
-            <div class="ref">room.ts:3486 · room.ts:1466-1485</div>
+            <div class="ref">shared/constants.ts ZTYPES Puffer · PUFFER.shoveGrace</div>
           </div>
 
           <div class="card ok">
@@ -473,14 +612,16 @@
               <li>停住衝鋒看起來和普通推一樣，沒回報。</li>
               <li>只撞一人，走廊裡擠成一團不受懲罰。</li>
             </ul>
-            <div class="label">建議</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>
                 衝鋒中被推或近戰命中：硬直 <b>2.2 秒</b>（和撞牆一樣），近戰 <b>3 倍</b>傷害。
               </li>
               <li>衝鋒路線 1.2 公尺內的其他人被撞開：6 傷害、擊退 9，教玩家分散。</li>
             </ul>
-            <div class="ref">room.ts:3072-3104 · room.ts:1232-1258 · combat.ts:256-261</div>
+            <div class="ref">
+              shared/constants.ts CHARGER（levelStun、levelMelee、bowl*）· FEAT.LEVELED
+            </div>
           </div>
 
           <div class="card warn">
@@ -500,14 +641,14 @@
               <li>固定傷害：踩一下和站著不走代價一樣，沒有「快出來」的升級感。</li>
               <li>7.5 秒冷卻，兩隻就鋪滿地面。</li>
             </ul>
-            <div class="label">建議</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>
                 每人計算在酸液內的時間：傷害 1.5 秒內從每秒 <b>4 升到 20</b>，離開 1 秒後重置。
               </li>
               <li>冷卻 7.5 → <b>10 秒</b>。</li>
             </ul>
-            <div class="ref">constants.ts:238-241 · room.ts:3057-3064 · room.ts:1085-1097</div>
+            <div class="ref">shared/constants.ts DROOLER</div>
           </div>
 
           <div class="card ok">
@@ -522,11 +663,12 @@
             </p>
             <div class="label">B4B</div>
             <p>被攻擊或發現時尖叫叫屍潮，解法是馬上集火。</p>
-            <div class="label">評價 / 建議</div>
+            <div class="label">評價 / 改動 · ✅</div>
             <p>
-              沒有大問題，3 秒加橫幅是公平的。可選：響的時候透過牆壁顯示淡輪廓，因為它常在視線外響。
+              沒有大問題，3
+              秒加橫幅是公平的。它常在視線外響，所以響的時候透過牆壁顯示淡輪廓（已實作）。
             </p>
-            <div class="ref">room.ts:3514-3524 · room.ts:3158-3167</div>
+            <div class="ref">shared/constants.ts ALARM · client/src/bosses.ts xrayMat</div>
           </div>
 
           <div class="card done">
@@ -540,9 +682,9 @@
             </p>
             <div class="label">評價</div>
             <p>加上本次的傷害破索和自救後，機制已經完整。</p>
-            <div class="label">待確認</div>
-            <p>隊友要看得到圍巾套索線才能射，交給 renderer 檢查。</p>
-            <div class="ref">room.ts:3121-3127 · combat.ts:270-276</div>
+            <div class="label">✅ 套索線</div>
+            <p>隊友看得到從套索者手上連到被套者的圍巾線（<code>client/src/remotes.ts</code>）。</p>
+            <div class="ref">shared/constants.ts SNATCHER · server/combat.ts selfClear</div>
           </div>
 
           <div class="card bad">
@@ -562,14 +704,14 @@
               <li>被騎者完全不能操作。10 秒無事可做是整個遊戲最無聊的狀態。</li>
               <li>帶路不考慮危險地帶，錯過最精彩的時刻。</li>
             </ul>
-            <div class="label">建議</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>
                 騎乘時把被騎者的移動鍵傳到伺服器：逆向推降到 <b>1.0 m/s</b>，順向推升到 <b>3.5</b>。
               </li>
               <li>6 公尺內有黏液或火時，帶路偏向那裡。</li>
             </ul>
-            <div class="ref">room.ts:3128-3140</div>
+            <div class="ref">shared/constants.ts PIGGY（against、along、lureR、lureW）</div>
           </div>
 
           <div class="card warn">
@@ -592,15 +734,15 @@
               <li>不能秒殺：只有繞開或硬吃，沒有技術路線。</li>
               <li>手電筒不影響她，少了「關燈偷偷繞過」的時刻。</li>
             </ul>
-            <div class="label">建議</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>
-                坐著時受到傷害 <b>×6</b>（爆頭 <b>×8</b>）：近距霰彈爆頭一發可殺（900
-                血），打偏照舊吵醒。
+                坐著時 6 公尺內的傷害 <b>×6</b>（爆頭 <b>×8</b>）：近距霰彈爆頭一發可殺（900
+                血，FEAT.CROWN），打偏照舊吵醒。遠距只算普通傷害，麥林不能遠距秒殺。
               </li>
-              <li>手電筒照到她時怒氣每秒 <b>+1</b>（手電筒狀態應該已同步給渲染）。</li>
+              <li>手電筒在 15 公尺內照到她時怒氣每秒 <b>+1</b>。</li>
             </ul>
-            <div class="ref">room.ts:1177-1208</div>
+            <div class="ref">shared/constants.ts WEEPER（sitMul、sitHead、sitRange、torch*）</div>
           </div>
 
           <div class="card bad">
@@ -626,7 +768,7 @@
               <li>沒有遠程：轉角或後退永遠安全，戰鬥就是射血牛。</li>
               <li>沒有站位配合：被追的人拉著跑，其他人射。</li>
             </ul>
-            <div class="label">建議</div>
+            <div class="label">改動 · ✅ 已實作</div>
             <ul>
               <li>
                 <b>背部弱點：</b>從背後射 <b>1.75 倍</b>傷害（沿用
@@ -638,50 +780,40 @@
                 傷害加擊倒，可側閃躲開。
               </li>
             </ul>
-            <div class="ref">tuning.ts:303 · tuning.ts:312 · room.ts:3042-3045</div>
+            <div class="ref">shared/constants.ts BRUTE · server/tuning.ts BRUTE_HP</div>
           </div>
         </div>
       </section>
 
       <section>
-        <h2>所有壓制型共通的公平問題</h2>
+        <h2>所有壓制型共通的公平問題 · ✅</h2>
         <p>
           三種壓制型特感把任何活著、沒被壓制的隊友都算作「能救的人」，就算遠在 80
           公尺外。隊伍分散時永遠吃滿整段壓制。惡夢難度（傷害 ×2.2）下，衝鋒者壓滿 6 秒約 105
           傷害，套索者套滿約 158，都能從滿血打死而無法應對。
         </p>
         <p>
-          對 L4D 風格來說嚴苛是對的，但可以考慮：<b>只在簡單／普通難度</b>，只把 30
-          公尺路徑距離內的隊友算作能救的人。
+          對 L4D 風格來說嚴苛是對的，所以困難以上不變。<b>已實作：</b>只在簡單／普通難度，只把 15
+          格（30 公尺）路徑距離內的隊友算作能救的人；沒有能救的人時，套索者、背背怪、衝鋒者在
+          <code>soloBreak</code> / <code>soloPinBreak</code> 秒後放手。頭目也透過
+          <code>BossHost.helpers</code> 用同一規則。
         </p>
-        <div class="ref">room.ts:3112-3118 · room.ts:3150-3151</div>
+        <div class="ref">server/tuning.ts PIN_HELP · server/room.ts pinHelpers</div>
       </section>
 
       <section>
-        <h2>影響 / 成本前五名</h2>
+        <h2>為什麼這樣改（全部 ✅）</h2>
         <ol class="top">
+          <li><b>哭泣者秒殺 + 手電筒怒氣</b>：把她從「稅」變成技術時刻和團隊口令（「關燈」）。</li>
           <li>
-            <b>哭泣者秒殺 + 手電筒怒氣</b>：便宜。<code>damageZombie</code> 一個倍率加
-            <code>weeperTick</code> 一個手電筒項。把她從「稅」變成技術時刻和團隊口令（「關燈」）。
+            <b>推停、空中擊殺、停住衝鋒的回報</b>：擊殺訊息（<code>'feat'</code>
+            事件，FEAT.*）讓推這個核心團隊動作更爽。
           </li>
-          <li>
-            <b>推停、空中擊殺、停住衝鋒的回報</b>：便宜，只改 <code>combat.ts</code> 和
-            <code>tickLeap</code>，加擊殺訊息。讓推這個核心團隊動作更爽。
-          </li>
-          <li>
-            <b>巨漢背部弱點</b
-            >：便宜，命中判定加角度檢查和不同顏色的命中火花。產生「誘敵加包抄」的配合。
-          </li>
-          <li>
-            <b>背背怪被騎者可以抵抗</b>：中等。被壓制時傳送輸入、伺服器帶路計算、HUD
-            提示。修掉最長的無事可做時段。
-          </li>
-          <li>
-            <b>巨漢投擲碎塊</b
-            >：較貴。新狀態、投擲物事件、渲染、預警音效、落點標記。終結安全拉扯，給巨漢第二個可讀的招式。
-          </li>
+          <li><b>巨漢背部弱點</b>：產生「誘敵加包抄」的配合。</li>
+          <li><b>背背怪被騎者可以抵抗</b>：修掉最長的無事可做時段。</li>
+          <li><b>巨漢投擲碎塊</b>：終結轉角後的安全拉扯，給巨漢第二個可讀的招式。</li>
         </ol>
-        <p>次選：流涎怪酸液傷害上升（便宜）、衝鋒者撞開人群（便宜到中等）。</p>
+        <p>另外也做了：流涎怪酸液傷害上升、衝鋒者撞開人群、膨脹怪調整、鬧鐘怪穿牆輪廓。</p>
       </section>
 
       <section class="grid2">
@@ -689,34 +821,37 @@
           <h3>缺少的類型</h3>
           <ul>
             <li>
-              <b>只懲罰落單者的壓制型</b>（像
-              Hunter）。我們三種壓制型對整隊一樣狠。讓跳躍者只撲倒落單者（見上）就能補上，不必加第四種壓制。
+              ✅ <b>只懲罰落單者的壓制型</b>（像 Hunter）：跳躍者撲倒 12 公尺內沒有隊友的人（<code
+                >LEAPER.lonerR</code
+              >
+              / <code>lonerKd</code>），不必加第四種壓制。
             </li>
             <li>
-              <b>頭目和場地互動</b>（像 Tank 打車、B4B
-              弱點階段）。背部弱點加投擲已涵蓋大部分；可打飛的道具之後再交給 map-designer。
+              🟡 <b>頭目和場地互動</b>（像 Tank 打車、B4B
+              弱點階段）：背部弱點和投擲已做；可打飛的場地道具 ❌
+              沒做。招牌頭目各有自己的弱點（<code>shared/bosses.ts</code> BPART）。
             </li>
           </ul>
-          <p>不建議再加新特感：陣容已涵蓋 L4D2 四種壓制型加 B4B 的警報型。</p>
-        </div>
-        <div class="card">
-          <h3>建議分工</h3>
-          <ul>
-            <li><b>gameplay-tuner：</b>第 1、2、3 項的數值、流涎怪酸液、救援距離規則。</li>
-            <li><b>zombie-ai-designer：</b>第 4、5 項、衝鋒者撞開人群。</li>
-            <li><b>sound-designer：</b>推停、空中擊殺、投擲的音效。</li>
-            <li><b>renderer：</b>投擲落點標記、套索線。</li>
-          </ul>
+          <p>
+            ⛔ 當時「不建議再加新特感」：第二戰役改了方向，加入模組特感（床底怪
+            Under-Bed、Hardhat、Tooth Fairy
+            等，<code>server/specials/*</code>、<code>shared/specials.ts</code>，見
+            <code>docs/ch5-contract.md</code>、<code>docs/ch6-contract.md</code>）。
+          </p>
         </div>
       </section>
 
       <!-- ============ Part 3 ============ -->
       <section>
-        <div class="eyebrow">第三部分 · 新頭目提案（未實作）</div>
+        <div class="eyebrow">第三部分 · 新頭目（四個 ✅ 已實作，主管 ❌）</div>
         <h2>新頭目</h2>
         <p>
-          現在只有兩個大型威脅：巨漢（追著打的血牛）和哭泣者（繞開或吵醒）。下面五個提案各補一個缺少的玩法，全部從劇情的設定出發：每個睡行者都在演自己的夢。血量以
-          4 人普通難度為準，和巨漢一樣按人數縮放（巨漢 4 人是 5500）。
+          檢討時只有兩個大型威脅：巨漢（追著打的血牛）和哭泣者（繞開或吵醒）。下面五個提案各補一個缺少的玩法，全部從劇情的設定出發：每個睡行者都在演自己的夢。血量以
+          4 人普通難度為準，按人數縮放（<code>server/bosses/index.ts</code>
+          bossHp）。每張卡的「數值」是提案；「實作」列出出貨時的差異，權威數值在
+          <code>shared/bosses.ts</code> 和
+          ZTYPES。介面（<code>BossDef</code>、<code>BossHost</code>、BPART、BFX、aux）見
+          <code>docs/boss-contract.md</code>。
         </p>
 
         <div class="scroll">
@@ -728,6 +863,7 @@
                 <th>補的缺口</th>
                 <th>重用現有系統</th>
                 <th>成本</th>
+                <th>狀態</th>
               </tr>
             </thead>
             <tbody>
@@ -737,6 +873,7 @@
                 <td>救援型頭目</td>
                 <td>壓制、自救、破壓制傷害</td>
                 <td><span class="tag ok">中</span></td>
+                <td>✅ 1.11a</td>
               </tr>
               <tr>
                 <td>夜班護士</td>
@@ -744,6 +881,7 @@
                 <td>支援／補血型，教目標優先</td>
                 <td>命中球、殭屍生成</td>
                 <td><span class="tag ok">中</span></td>
+                <td>✅ 2.5a</td>
               </tr>
               <tr>
                 <td>枕頭山</td>
@@ -751,6 +889,7 @@
                 <td>分裂型，獎勵範圍武器</td>
                 <td>殭屍生成、爆炸傷害</td>
                 <td><span class="tag ok">低–中</span></td>
+                <td>✅ 3.9c</td>
               </tr>
               <tr>
                 <td>敲鐘人</td>
@@ -758,6 +897,7 @@
                 <td>場地／掩體型，有節奏</td>
                 <td>視線判定、屍潮呼叫</td>
                 <td><span class="tag warn">高</span></td>
+                <td>✅ 4.10a</td>
               </tr>
               <tr>
                 <td>主管</td>
@@ -765,6 +905,7 @@
                 <td>指揮型，強化特感</td>
                 <td>導演、特感生成</td>
                 <td><span class="tag warn">中–高</span></td>
+                <td>❌</td>
               </tr>
             </tbody>
           </table>
@@ -774,7 +915,7 @@
           <div class="card ok">
             <div class="head">
               <h3>宵夜大胃王</h3>
-              <span class="tag ok">推薦先做</span>
+              <span class="tag ok">✅ 第 1 章</span>
             </div>
             <p class="vs">第 1 章 · 宵夜夢：半夜爬起來找東西吃，吃不飽</p>
             <div class="label">外觀</div>
@@ -796,6 +937,15 @@
             </ul>
             <div class="label">數值</div>
             <p>血量 4200，移速 4.0 m/s（比玩家慢），吸氣冷卻 10 秒，肚子裡每秒 6 傷害。</p>
+            <div class="label">實作</div>
+            <p>
+              血量 7500，吸氣 1.2 秒預警、拉 2.2 秒、每秒 4.5 m、冷卻 8 秒；肚子每秒 8 傷害、最多 6
+              秒；吐出門檻 200（隊友打肚子 BPART 加被吞者
+              ×3）。被吞者看到肚子內部（client/src/bosses.ts）。卡位時受傷 ×0.25。
+            </p>
+            <div class="ref">
+              server/bosses/snacker.ts · shared/bosses.ts SNACKER · PSTATUS.SWALLOWED
+            </div>
             <div class="label">為什麼先做</div>
             <p>
               吞下就是一種壓制：直接沿用這次做好的壓制、自救和破壓制傷害程式碼。「隊友射肚子」是很清楚的團隊口令。
@@ -805,7 +955,7 @@
           <div class="card ok">
             <div class="head">
               <h3>夜班護士</h3>
-              <span class="tag">支援型</span>
+              <span class="tag ok">✅ 第 2 章</span>
             </div>
             <p class="vs">第 2 章 · 聖瑪麗金醫院 · 夢見自己在值夜班，要把每個病人蓋好被子</p>
             <div class="label">外觀</div>
@@ -833,12 +983,19 @@
             </ul>
             <div class="label">數值</div>
             <p>血量 3000（不含點滴），移速 4.6 m/s。</p>
+            <div class="label">實作</div>
+            <p>
+              血量 5400，點滴各 180 血；蓋被子間隔依爆掉的點滴數 4 / 6 / 9
+              秒，三包都爆就停（慢下來的是她的病人，不是倖存者的救援）。被單 15 公尺、3 秒、冷卻 6
+              秒，落點是丟出時的位置，側步可躲，隊友推一下可解。生氣後移速 ×1.25、一下 30 傷害。
+            </p>
+            <div class="ref">server/bosses/nurse.ts · shared/bosses.ts NURSE</div>
           </div>
 
           <div class="card ok">
             <div class="head">
               <h3>枕頭山</h3>
-              <span class="tag">分裂型</span>
+              <span class="tag ok">✅ 第 3 章</span>
             </div>
             <p class="vs">第 2 或 3 章 · 一場睡衣派對的夢：十幾個睡行者擠在同一張大被子下</p>
             <div class="label">外觀</div>
@@ -859,12 +1016,19 @@
             </ul>
             <div class="label">數值</div>
             <p>總血量 4800（2400 → 2 × 1200 → 4 × 600），移速 3.6 → 4.4 → 5.2 m/s（越小越快）。</p>
+            <div class="label">實作</div>
+            <p>
+              三種大小各是一個 ZTYPES 列（4200 / 2100 / 1050），各降到一半就分裂，整場共 8400
+              傷害；移速同提案。壓到 25 傷害、撲倒 1 秒，同一人 2.5 秒內不會再被任何一座壓；火和爆炸
+              ×1.5；最小的死時放出 5–7 隻普通殭屍；受傷掉羽毛（BFX.FEATHERS）。
+            </p>
+            <div class="ref">server/bosses/pillow.ts · shared/bosses.ts PILLOW</div>
           </div>
 
-          <div class="card warn">
+          <div class="card ok">
             <div class="head">
               <h3>敲鐘人</h3>
-              <span class="tag warn">終章頭目</span>
+              <span class="tag ok">✅ 第 4 章</span>
             </div>
             <p class="vs">第 4 章 · 松果山 · 一個背著舊教堂大鐘的巨人，夢見自己要叫全城「安靜」</p>
             <div class="label">為什麼適合</div>
@@ -890,12 +1054,19 @@
             </ul>
             <div class="label">數值</div>
             <p>血量 7000，移速 4.4 m/s，敲鐘間隔 6 秒。成本高：新動畫、震波特效、地圖要配合。</p>
+            <div class="label">實作</div>
+            <p>
+              血量 12000，敲鐘間隔 5 秒（舉起 1.5 秒）；震波每秒 10 公尺擴散到 18
+              公尺，只在它的樓層，跳起或膝蓋高度的視線被擋就沒事。每第三次敲鐘叫 10 隻；鐘舌
+              ×3，累積 350 傷害卡住 5 秒；掃擊 30。
+            </p>
+            <div class="ref">server/bosses/bell.ts · shared/bosses.ts BELL</div>
           </div>
 
-          <div class="card warn">
+          <div class="card bad">
             <div class="head">
               <h3>主管</h3>
-              <span class="tag warn">需要劇情確認</span>
+              <span class="tag bad">❌ 未做</span>
             </div>
             <p class="vs">第 3 或 4 章 · 一個穿西裝的睡行者，夢見自己還在開董事會</p>
             <div class="label">劇情注意</div>
@@ -925,31 +1096,38 @@
           <div class="card">
             <h3>放在哪裡</h3>
             <ul>
-              <li>巨漢保留為通用頭目（每章一隻、有暱稱，加上最後堅守）。</li>
+              <li>✅ 巨漢保留為通用頭目（每章一隻、有暱稱，加上最後堅守）。</li>
               <li>
-                新頭目各自成為一章的<b>招牌事件</b>：在固定步驟出現一次，有自己的電台台詞和暱稱，和巨漢步驟分開。
+                ✅
+                新頭目各自成為一章的<b>招牌事件</b>：在固定步驟（<code>Step.boss</code>、<code>bossAt</code>）出現一次，有自己的電台台詞和
+                Pip 取的暱稱，和巨漢步驟分開（見 <code>docs/campaign.md</code>）。
               </li>
-              <li>之後可以讓最後堅守的「巨漢階段」在該章換成招牌頭目。</li>
-              <li>不建議隨機出現：每個頭目都需要合適的場地（柱子、矮牆、空地）。</li>
+              <li>❌ 最後堅守的「巨漢階段」換成招牌頭目：沒做，最後堅守仍用巨漢。</li>
+              <li>
+                ✅ 不隨機出現：每個頭目都有為它建的場地，<code
+                  >npm run test:scenarios -- 'chapter-boss-*'</code
+                >
+                檢查擺放、走向隊伍和覆蓋整個場地。
+              </li>
             </ul>
           </div>
 
           <div class="card">
-            <h3>建議順序</h3>
-            <ol>
-              <li><b>宵夜大胃王</b>：最多重用、團隊口令最清楚。</li>
-              <li><b>夜班護士</b>：補上支援型，第 2 章醫院正好合適。</li>
-              <li><b>敲鐘人</b>：終章頭目，劇情回報最大，但要地圖配合。</li>
-            </ol>
+            <h3>結果</h3>
             <p>
-              枕頭山可以當較便宜的備選；主管要先等劇情決定。每個頭目都需要 art-director
-              出外觀、zombie-ai-designer 做行為、sound-designer 做預警音效。
+              宵夜大胃王、夜班護士、枕頭山、敲鐘人分別放在第 1–4 章。主管沒做（劇情上會說破 Pell
+              的去向）。第二戰役之後又加了打呼大王（Snorer，第 5 章上）和數羊（Counting Sheep，第 6
+              章下），規格見
+              <code>docs/ch5-contract.md</code>、<code>docs/ch6-contract.md</code>。
             </p>
           </div>
         </div>
       </section>
 
-      <footer>檔案行號是檢討當時的位置，改動後可能偏移。頭目數值是起點，要實際玩過再調。</footer>
+      <footer>
+        「我們」和提案的數值是檢討當時的；現在的數值以
+        shared/constants.ts、shared/bosses.ts、server/tuning.ts 為準。
+      </footer>
     </div>
   </body>
 </html>

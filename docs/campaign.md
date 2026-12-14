@@ -1,6 +1,6 @@
 # Chibi Outbreak: The Long Lullaby
 
-Campaign brief for level design. Four chapters, each 30–60 minutes for a 4-player team. Chapter 1 replaces "Last Stop Lane" and reuses its spirit: safe room, main street, back alley, plaza, crescendo, gate, end safe room.
+Campaign brief for level design, first campaign. Four chapters, each 30–60 minutes for a 4-player team, all shipped as maps `ch1`–`ch4` (`shared/chapters/`, indices 0–3); the chapter files are the source of truth where they differ from this brief. Chapter 1 replaced the original "Last Stop Lane" map and keeps its spirit: safe room, main street, back alley, plaza, crescendo, gate, end safe room.
 
 ## How to read this brief
 
@@ -17,7 +17,7 @@ Campaign brief for level design. Four chapters, each 30–60 minutes for a 4-pla
 
 ### Big Hold On: the finale rules
 
-Each chapter ends with a Big Hold On: a `use` step with `big`, a 150 s hold, and a `gather` step after it that is the escape. The approved design is `docs/big-hold-on-v2.html`; the numbers below are the code (`server/tuning.ts` `BIG_HOLD`, `ZONE_MIN`, `ZONE_GUN_GAP`).
+Each chapter ends with a Big Hold On: a `use` step with `big`, a 150 s hold, and a `gather` step after it that is the escape. The numbers below are the code (`server/tuning.ts` `BIG_HOLD`, `ZONE_MIN`, `ZONE_GUN_GAP`).
 
 - **Prepare.** Nothing spawns until someone uses the objective. Every finale has a supply stand within a few tiles of it: a medkit for each of four survivors, ammo and throwables. Use the time.
 - **Lanes.** The step names its lanes and gives each its own spawn zone behind its entrance. **A** and **B** are the front lanes, inside the mounted gun's arc (±80° of its facing), and carry the commons. **C** is the flank, outside every arc: the Brute and the special pushes come down it, and it is the rest of the team's job. Each stage lists its live lanes; wave 1 is lane A only.

@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>道路與城市建模：現況與待辦 — Chibi Outbreak</title>
+    <style>
+      :root {
+        --bg: #111827;
+        --card: #1b2434;
+        --line: #2c3a52;
+        --ink: #e5e7eb;
+        --dim: #94a3b8;
+        --ok: #34d399;
+        --part: #fbbf24;
+        --no: #f87171;
+        --rej: #a78bfa;
+        --acc: #60a5fa;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.65 'PingFang TC',
+          'Noto Sans TC',
+          'Microsoft JhengHei',
+          system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 32px 22px 80px;
+      }
+      h1 {
+        font-size: 26px;
+        margin: 0 0 6px;
+      }
+      h2 {
+        font-size: 20px;
+        margin: 40px 0 12px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--line);
+      }
+      h3 {
+        font-size: 16px;
+        margin: 22px 0 8px;
+        color: var(--acc);
+      }
+      p,
+      li {
+        color: var(--ink);
+      }
+      .sub {
+        color: var(--dim);
+        margin: 0 0 18px;
+      }
+      code {
+        font:
+          13px/1.4 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Consolas,
+          monospace;
+        background: #0b1220;
+        padding: 1px 5px;
+        border-radius: 4px;
+        color: #c7d2fe;
+      }
+      pre {
+        background: #0b1220;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        overflow-x: auto;
+        font:
+          12.5px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          Consolas,
+          monospace;
+        color: #cbd5e1;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 10px 0 6px;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 7px 9px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        color: var(--dim);
+        font-weight: 600;
+        background: #152033;
+      }
+      td:first-child {
+        white-space: nowrap;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 18px;
+        margin: 12px 0;
+      }
+      .legend span {
+        margin-right: 16px;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .part {
+        color: var(--part);
+      }
+      .no {
+        color: var(--no);
+      }
+      .rej {
+        color: var(--rej);
+      }
+      nav a {
+        color: var(--acc);
+        margin-right: 14px;
+        text-decoration: none;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        max-width: 620px;
+        background: #1b2434;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      button {
+        background: #22304a;
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 10px;
+        cursor: pointer;
+        font: inherit;
+        font-size: 13px;
+      }
+      button.active {
+        border-color: var(--acc);
+      }
+      .controls {
+        margin-top: 8px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .src {
+        color: var(--dim);
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>道路與城市建模：現況與待辦</h1>
+      <p class="sub">
+        合併自四份探索頁（道路建模六方案、道路寬度架構、Tile-Based 道路範式、Dual-Grid 街角建築）。
+        每一項提案都已對照程式碼標註狀態。最後核對：2026-12，依據 commit <code>86d7681</code>。
+      </p>
+      <p class="legend card">
+        <span class="ok">✅ 已實作</span><span class="part">🟡 部分完成</span
+        ><span class="no">❌ 未做</span><span class="rej">⛔ 否決／被取代</span>
+      </p>
+      <nav>
+        <a href="#overview">現況總覽</a><a href="#decisions">已做的決定</a
+        ><a href="#howto">已實作與用法</a> <a href="#backlog">待辦</a><a href="#ledger">逐項對照</a>
+      </nav>
+
+      <!-- ================================================================== -->
+      <h2 id="overview">1. 現況總覽</h2>
+      <table>
+        <tr>
+          <th>主題</th>
+          <th>狀態</th>
+          <th>現況</th>
+        </tr>
+        <tr>
+          <td>防「塞路障」驗證器</td>
+          <td class="ok">✅</td>
+          <td>
+            <code>findLongStraightRoads()</code> 忽略道具、統一所有路面材質；<code
+              >findChicaneSpam()</code
+            >
+            抓人工 S 彎；<code>sightlineBreaks</code> 已改為 no-op。各章舊路障已改成結構性斷路。
+          </td>
+        </tr>
+        <tr>
+          <td>道路拓撲原語</td>
+          <td class="ok">✅</td>
+          <td>
+            <code
+              >lay.roadBend / terminatedStreet / offsetJunction / roundabout / roadRamp / splineRoad
+              / planDistrict</code
+            >
+            都已實作；不過除了 <code>splineRoad</code>（ch5a）以外，目前沒有章節實際使用。
+          </td>
+        </tr>
+        <tr>
+          <td>45° 切角</td>
+          <td class="ok">✅</td>
+          <td><code>b.bevel()</code> + <code>BEVEL</code> 遮罩，包含碰撞、牆體渲染與斜向路緣。</td>
+        </tr>
+        <tr>
+          <td>Dual-Grid 城市編譯器</td>
+          <td class="ok">✅</td>
+          <td>
+            <code>compileDualCity()</code>（12 m 巨集格、5 種磚形、零寬度轉接頭）；ch1
+            的整個街道網都用它。
+          </td>
+        </tr>
+        <tr>
+          <td>街角／多邊形建築</td>
+          <td class="ok">✅</td>
+          <td>
+            Tier 1 是 45° 截角，Tier 2 是圓弧轉角塔，Tier 3 是
+            <code>b.polyBuilding()</code> 多邊形外殼；可進入的建築仍留在 2 m 格。
+          </td>
+        </tr>
+        <tr>
+          <td>道路寬度策略</td>
+          <td class="rej">⛔→Dual-Grid</td>
+          <td>
+            RoadKit 的三軌插槽（含 5 個轉接頭）已實作，但沒有章節使用；城市地圖改用 Dual-Grid
+            塗格決定寬度。
+          </td>
+        </tr>
+        <tr>
+          <td>開放地表（非挖洞）</td>
+          <td class="part">🟡</td>
+          <td>
+            <code>compileDualCity</code> 能鋪開放地表，但
+            <code>LevelBuilder</code> 預設仍是全實心；ch2–ch6b 仍用挖洞模型。
+          </td>
+        </tr>
+        <tr>
+          <td>3D 體素佔位、鬆弛四邊形</td>
+          <td class="no">❌</td>
+          <td>未做。</td>
+        </tr>
+        <tr>
+          <td>舊章節翻修（ch4 郊區、ch5 9 號公路曲線化）</td>
+          <td class="no">❌</td>
+          <td>只有 ch5a Flats Road 用了 spline；9 號公路仍是軸對齊直路，車隊軌跡是手寫圓弧。</td>
+        </tr>
+      </table>
+
+      <!-- ================================================================== -->
+      <h2 id="decisions">2. 已做的決定</h2>
+      <div class="card">
+        <h3>D1 · 路障不能用來切斷直路（驗證器必須只看幾何）</h3>
+        <p>
+          起因：commit <code>1dd45fa</code> 為了讓 <code>check:maps</code> 通過，在 222 m 的
+          Marshmallow Ave 上塞了公車＋木箱 S 彎。
+          決定：<code>findLongStraightRoads()</code>（<code>shared/validate.ts</code>）不看道具，並且用
+          <code>isRoadFloor()</code> 把
+          <code>F.ASPHALT / SIDEWALK / CONCRETE / DIRT</code> 視為同一種路面，換材質也騙不過。
+          配額：每章
+          <b>≥ 80 m 最多 5 條、≥ 120 m 最多 1 條、≥ 160 m 0 條</b
+          >。只有轉彎、曲線、坡度、廣場／公園、室內繞行這類結構性手法才算斷路。
+        </p>
+      </div>
+      <div class="card">
+        <h3>D2 · 城市用 Dual-Grid 塗格，不再拼 RoadKit 零件</h3>
+        <p>
+          寬度研究比較了 A 單一 10t、B 雙軌 10t+16t、C 三軌 4t/10t/16t+5 轉接頭、D
+          單一核心+路肩／雙股合成。
+          後來的 Tile 範式研究找到更根本的解法：Dual-Grid。只要塗 1 格（12 m 街）或 2 格（24 m
+          大道），或塗 2×2 成為圓角廣場／樞紐，
+          寬窄交界就會自動長出圓弧，<b>完全不需要轉接頭</b>。A/B/D
+          因此不再需要。C（RoadKit）保留為函式庫與 <code>?kit=demo</code>，但新章節不採用。
+        </p>
+      </div>
+      <div class="card">
+        <h3>D3 · 巨集格大小選 12 m（6×6 微格），不選 20 m</h3>
+        <p>
+          12 m 格跟現有 Prefab 尺寸最合（kiosk = 1×1，shop/house = 2×2，warehouse =
+          3×2），轉角弧半徑 6 m 也接近真實路緣半徑。 20 m 格的雙格寬是 40 m，像機場跑道。<code
+            >compileDualCity</code
+          >
+          的 <code>cellSize</code> 預設就是 6。
+        </p>
+      </div>
+      <div class="card">
+        <h3>D4 · 建築採混合制：外殼用多邊形，室內留在 2 m 格</h3>
+        <p>
+          沿街背景建築用
+          <code>PolyBuilding</code>（任意多邊形擠出、不可進入），可進入的商店、安全屋、樓梯建築仍用
+          <code>BuildingPrefab</code> 與 2 m 格，
+          以保住流場尋路、門與 RoomKit。<b>否決</b>「建築也用
+          Dual-Grid／鬆弛四邊形融合」：建築會黏成一條香腸，也無法重用 Prefab。
+        </p>
+        <p>
+          街角的數學（S = 6 格，人行道 2 m）：方盒尖角會讓轉角人行道變成
+          <b>−0.49 m</b>（頂進柏油）；2 格 45° 截角後是 <b>+2.34 m</b>；
+          同心圓弧轉角則全程維持 <b>2.0 m</b>。圓弧轉角最後是用 PolyBuilding
+          的弧線多邊形做的，<b>沒有</b>另外在 <code>BEVEL</code> 加一種 <code>CORNER_ARC</code>。
+        </p>
+      </div>
+
+      <!-- ================================================================== -->
+      <h2 id="howto">3. 已實作的工具與用法</h2>
+
+      <h3>3.1 Dual-Grid 城市（首選，ch1 採用）</h3>
+      <p>
+        <code>compileDualCity(b, spec)</code>（<code>shared/dual-grid.ts</code>）。用 ASCII
+        巨集格描述整張城市，地面在 <code>client/src/ground.ts</code> 由
+        <code>def.dualRoads</code> 以 Canvas2D
+        畫出圓弧路緣。預覽：<code>/tools/level.html?dual=demo</code>，檢查：<code
+          >npm run check:dual</code
+        >。
+      </p>
+      <pre>
+compileDualCity(b, { id: 'ch1_dual_streets', cellSize: 6, sidewalkMargin: 1.0,
+  fillBackground: false, borderWall: null, autoCrosswalks: true, grid: `...` });
+// '.' 道路   'X' 路障封路   'P' 廣場   '~' 水域   '_' 保留給自訂地標（編譯器不碰）
+// '#' Tier 1 截角建築   'R' Tier 2 圓弧轉角塔   'B' Tier 3 多邊形貼街地塊
+// 'S' 前門進→後門出穿堂店   'A' 服務後巷   'C' 一樓騎樓（lv0 通道 + lv1 建築）</pre>
+      <ul>
+        <li>
+          <code>surfaceTheme</code>（<code
+            >wet_cobble / tram_avenue / canal_quay / market_flagstone</code
+          >）、<code>crosswalks</code> /
+          <code>autoCrosswalks</code>、<code>lit</code>、<code>plain</code>。
+        </li>
+        <li>
+          將 <code>lv ≥ 1</code> 或
+          <code>fillBackground: false</code> 用作範圍覆蓋層（例如高架、丘頂）。
+        </li>
+        <li>
+          <code>dualTrack()</code> 會沿 Dual-Grid 道路中心線取樣平滑路徑；ch1 用它鋪拖鞋足跡。
+        </li>
+        <li>
+          <code>buildRoundCornerPoly()</code>、<code>buildStreetHuggingParcel()</code>
+          可以單獨呼叫；<code>lay.townhouseRow()</code> 用來排一列連棟屋。
+        </li>
+      </ul>
+
+      <h3>3.2 建築幾何</h3>
+      <ul>
+        <li>
+          <code>b.bevel(x, z, BEVEL.NW|NE|SW|SE, lv)</code>（<code>shared/level.ts</code>）：45°
+          半格切角。碰撞用 <code>bevelSignedDist</code> 半平面，渲染用 <code>arch.ts</code> 的
+          <code>bevelPrisms</code>，斜路緣在 <code>ground.ts</code>。
+        </li>
+        <li>
+          <code>b.polyBuilding({ points, roofKind, turrets, ... })</code>：多邊形外殼，有 2D 碰撞與
+          3D 射線 LOS。<code>roofKind</code> 可選
+          <code>flat / turret / stepped / mansard / art_deco / gable</code>。<code>cull.ts</code>
+          把內部格當保守遮蔽物，<code>dressing.ts</code> 會避開它。
+        </li>
+        <li>
+          MapDSL 的 <code>stampAscii()</code>（<code>shared/dsl.ts</code>）：ASCII 印章中的
+          <code>/</code>、<code>\</code> 會自動推斷 45° 切角。
+        </li>
+      </ul>
+
+      <h3>
+        3.3 道路拓撲原語（<code>MapLayout</code>，<code>shared/layout.ts</code> →
+        <code>shared/roads.ts</code>）
+      </h3>
+      <table>
+        <tr>
+          <th>API</th>
+          <th>用途</th>
+        </tr>
+        <tr>
+          <td><code>lay.roadBend()</code></td>
+          <td>90° 折角／狗腿彎</td>
+        </tr>
+        <tr>
+          <td><code>lay.terminatedStreet()</code></td>
+          <td>盡頭對著地標的短街（上限 <code>MAX_TERMINATED_STREET_TILES</code> = 30 格）</td>
+        </tr>
+        <tr>
+          <td><code>lay.offsetJunction()</code></td>
+          <td>錯位 T 字路口</td>
+        </tr>
+        <tr>
+          <td><code>lay.roundabout()</code></td>
+          <td>八角圓環（4 方向臂）</td>
+        </tr>
+        <tr>
+          <td><code>lay.roadRamp({ kind: 'crest'|'underpass'|'split' })</code></td>
+          <td>坡頂、下沉地下道、雙層分流</td>
+        </tr>
+        <tr>
+          <td><code>lay.splineRoad()</code></td>
+          <td>
+            Catmull-Rom 曲線路（<code>shared/spline-roads.ts</code>）：光柵化到 2 m 格，寫入
+            <code>def.roadSplines</code> 後由 <code>ground.ts</code> 畫平滑柏油；有
+            preset、verge、護欄、行道樹與 <code>smoothBuildingEdges</code>
+          </td>
+        </tr>
+        <tr>
+          <td><code>lay.planDistrict()</code></td>
+          <td>
+            錨點優先規劃（<code>shared/planner.ts</code>）：先放錨點，再自動接狗腿街（<code
+              >maxStraightTiles</code
+            >
+            預設 22 = 44 m），可加轉角口袋廣場，最後回傳剩餘 <code>parcels</code>
+          </td>
+        </tr>
+        <tr>
+          <td><code>lay.road() / intersection() / parkingDeck() / parkingGarage()</code></td>
+          <td>傳統直路與停車設施</td>
+        </tr>
+      </table>
+      <p class="src">
+        預覽：<code>/tools/level.html?road=demo</code>，檢查：<code>npm run check:roads</code>。
+      </p>
+
+      <h3>3.4 戶外場地與垂直結構（<code>shared/sites.ts</code>）</h3>
+      <p>
+        <code
+          >lay.plaza / alley / park / elevatedDeck / railEmbankment / underpassTunnel /
+          viaductBridge / canalQuay</code
+        >。 ch1 的垂直元素是用這組 API 做的，不是 <code>roadRamp</code>。檢查：<code
+          >npm run check:sites</code
+        >。
+      </p>
+
+      <h3>3.5 RoadKit 與 MapDSL（已實作，目前沒有章節採用）</h3>
+      <p>
+        <code>RoadKit</code>（<code>shared/road-kit.ts</code>）有 3 種插槽：<code>alley</code>
+        4t、<code>street</code> 10t、<code>avenue</code> 16t。零件包括 11 個核心／垂直零件，以及 5
+        個轉接頭
+        （<code>taper_ave_st, t_ave_st, t_st_alley, hub_roundabout, lot_entry</code>），可用
+        <code>registerKitPiece()</code> 擴充，建置期會檢查插槽。
+        <code>MapDSL</code
+        >（<code>shared/dsl.ts</code>）提供無座標拓撲寫法。預覽：<code>?kit=demo</code>、<code>?dsl=demo</code>；檢查：<code>check:kit</code>、<code>check:dsl</code>。
+      </p>
+
+      <h3>3.6 互動示範：Dual-Grid 的 5 種磚形</h3>
+      <p>
+        點擊節點可以切換道路。視覺格偏移半格，每一塊只看四角的 0/1 值，所以只會出現 5 種形狀：1
+        角外弧、鄰邊直緣、對角雙弧、3 角內弧、4 角滿格。寬窄交界會自動長出圓弧。
+      </p>
+      <canvas id="cv-dual" width="620" height="330"></canvas>
+      <div class="controls">
+        <button class="active" id="dual-toggle">顯示偏移網格</button>
+        <button id="dual-reset">重設範例</button>
+      </div>
+
+      <!-- ================================================================== -->
+      <h2 id="backlog">4. 待辦（尚未實作的點子）</h2>
+      <table>
+        <tr>
+          <th>#</th>
+          <th>點子</th>
+          <th>說明／缺什麼</th>
+        </tr>
+        <tr>
+          <td>B1</td>
+          <td>舊章節採用新原語</td>
+          <td>
+            <code
+              >roadBend / terminatedStreet / offsetJunction / roundabout / roadRamp /
+              planDistrict</code
+            >
+            目前只出現在 demo 與檢查中。ch2–ch6b 翻修時可以採用。
+          </td>
+        </tr>
+        <tr>
+          <td>B2</td>
+          <td>ch5 9 號公路改成濱海曲線</td>
+          <td>
+            用 <code>lay.splineRoad()</code> 重鋪 ch5a/ch5b 的 Route 9，並讓
+            <code>b.vehicle()</code> 車隊軌跡沿曲線中心線走，不再手寫 <code>arc()</code>。
+          </td>
+        </tr>
+        <tr>
+          <td>B3</td>
+          <td>ch4 郊區曲線街</td>
+          <td>原本規劃用 spline 或 Dual-Grid 重做 ch4。</td>
+        </tr>
+        <tr>
+          <td>B4</td>
+          <td>開放地表成為預設</td>
+          <td>
+            <code>LevelBuilder</code> 仍以全實心開始；ch2–ch6b 仍是挖洞。可以考慮讓新章節一律從
+            <code>compileDualCity</code> 的開放地表開始。
+          </td>
+        </tr>
+        <tr>
+          <td>B5</td>
+          <td>高速公路雙股分隔車道</td>
+          <td>
+            寬度方案 D 提出用兩條平行單行道加中央分隔島。目前 <code>highway</code> preset 只是單股加
+            <code>barrier</code> 中線。
+          </td>
+        </tr>
+        <tr>
+          <td>B6</td>
+          <td><code>planDistrict</code> 自動填建築</td>
+          <td>規劃器只回傳 <code>parcels: Rect[]</code>，不會自動放 Prefab 或 PolyBuilding。</td>
+        </tr>
+        <tr>
+          <td>B7</td>
+          <td>3D 巨集體素佔位（Trackmania 式）</td>
+          <td>
+            每個道路零件登記並獨佔 <code>(gx, gz, gy)</code> 體積，建置期偵測重疊。RoadKit
+            目前沒有佔位或重疊檢查。
+          </td>
+        </tr>
+        <tr>
+          <td>B8</td>
+          <td>鬆弛四邊形網格（Townscaper 式）</td>
+          <td>
+            對路網頂點做有機擾動，視覺上去除方格感。前置的多邊形擠出（PolyBuilding）已經有了，但路網鬆弛還沒做。
+          </td>
+        </tr>
+        <tr>
+          <td>B9</td>
+          <td>可進入的多邊形建築</td>
+          <td>依設計 PolyBuilding 不可進入。若要支援，需要處理多邊形室內與尋路。</td>
+        </tr>
+      </table>
+
+      <!-- ================================================================== -->
+      <h2 id="ledger">5. 逐項對照（原四份文件的每個提案）</h2>
+
+      <h3>5.1 道路建模六方案（原 road-modeling-ideas）</h3>
+      <table>
+        <tr>
+          <th>狀態</th>
+          <th>提案</th>
+          <th>落地位置</th>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 6A：驗證器忽略道具</td>
+          <td>
+            <code>findLongStraightRoads()</code
+            >、<code>isRoadFloor()</code>，<code>shared/validate.ts</code>（<code>6342527</code>、<code>e7b71d4</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 6B：移除 <code>sightlineBreaks</code></td>
+          <td><code>shared/roads.ts</code>：改為 no-op，型別仍保留以維持相容</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 6C：人工繞樁偵測</td>
+          <td><code>findChicaneSpam()</code>，報告於 <code>check:maps</code></td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>清除 <code>1dd45fa</code> 路障</td>
+          <td>
+            ch1、ch3、ch4、ch5a、ch5b、ch6b
+            已改成結構性斷路（<code>0ad0ef7</code>…<code>f940fad</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 1：端景街、錯位 T 口</td>
+          <td>
+            <code>lay.terminatedStreet()</code>、<code>lay.offsetJunction()</code>（尚無章節使用）
+          </td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>方案 1：<code>lay.blockOffset()</code></td>
+          <td>沒有實作，由 <code>offsetJunction</code> 與 <code>planDistrict</code> 涵蓋</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 1：串珠節奏（廣場／後巷／室內）</td>
+          <td>
+            <code>lay.plaza / alley / park</code>（<code>shared/sites.ts</code>）、Dual-Grid 的
+            <code>'S'</code> 穿堂店
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 2：45° 切角牆、斜路緣、半平面碰撞</td>
+          <td>
+            <code>b.bevel()</code>、<code>BEVEL</code>、<code>arch.ts bevelPrisms</code
+            >、<code>ground.ts</code>（<code>a04d862</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 2：八角圓環</td>
+          <td><code>lay.roundabout()</code></td>
+        </tr>
+        <tr>
+          <td class="part">🟡</td>
+          <td>方案 2：45° 斜向林蔭大道</td>
+          <td>
+            沒有專用的斜向道路 builder；可以用 <code>splineRoad</code> 或 Dual-Grid 對角塗格達成
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 3：spline → 網格 + Canvas2D</td>
+          <td>
+            <code>lay.splineRoad()</code>、<code>def.roadSplines</code>、<code>ground.ts</code>
+          </td>
+        </tr>
+        <tr>
+          <td class="part">🟡</td>
+          <td>方案 3：ch5 9 號公路／ch4 郊區採用</td>
+          <td>只有 ch5a Flats Road 採用，見待辦 B2、B3</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 4：坡頂、地下道、雙層分流</td>
+          <td>
+            <code>lay.roadRamp()</code>（尚無章節使用）；ch1 改用
+            <code>lay.underpassTunnel / viaductBridge / railEmbankment</code>
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 5：錨點優先街區規劃器</td>
+          <td>
+            <code>lay.planDistrict()</code>，<code>shared/planner.ts</code>（只用於 demo 與
+            <code>check:roads</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="no">❌</td>
+          <td>方案 5 步驟 3：剩餘地塊自動填建築</td>
+          <td>只回傳 <code>parcels</code>，見待辦 B6</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>路線圖第 1–3 階段</td>
+          <td>工具全部完成；章節採用見待辦 B1–B3</td>
+        </tr>
+      </table>
+
+      <h3>5.2 道路寬度架構（原 road-width-architecture）</h3>
+      <table>
+        <tr>
+          <th>狀態</th>
+          <th>提案</th>
+          <th>落地位置</th>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>A：強制單一 10t</td>
+          <td>被 Dual-Grid 塗格寬度取代</td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>B：雙軌 10t + 16t</td>
+          <td>同上</td>
+        </tr>
+        <tr>
+          <td class="ok">✅ / ⛔</td>
+          <td>C：三軌 4t/10t/16t + 5 轉接頭</td>
+          <td>
+            已實作為
+            <code>RoadKit</code>（<code>shared/road-kit.ts</code>），但沒有章節使用；城市地圖改走
+            Dual-Grid
+          </td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>D：單一核心 + 路肩收斂</td>
+          <td>被 Dual-Grid 取代，寬窄改由自動圓弧銜接</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>D 的子點：後巷移出道路系統</td>
+          <td><code>lay.alley()</code>、Dual-Grid 的 <code>'A'</code></td>
+        </tr>
+        <tr>
+          <td class="no">❌</td>
+          <td>D 的子點：雙股平行高速公路 + 分隔島</td>
+          <td>見待辦 B5</td>
+        </tr>
+      </table>
+
+      <h3>5.3 Tile-Based 道路範式（原 tile-road-paradigms）</h3>
+      <table>
+        <tr>
+          <th>狀態</th>
+          <th>提案</th>
+          <th>落地位置</th>
+        </tr>
+        <tr>
+          <td class="part">🟡</td>
+          <td>範式 0：開放地表 → 路網 → 獨立建築</td>
+          <td>
+            <code>compileDualCity</code> 的 <code>fillBackground</code>（<code>F.GRASS</code>
+            加樹籬邊界）；<code>LevelBuilder</code> 仍預設實心，見待辦 B4
+          </td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>範式 1：20 m 巨集格 4-bit 自動拼貼（16 磚）</td>
+          <td>改用 12 m 格的 Dual-Grid</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>範式 1 子點：整章 ASCII、2×2 自動廣場、空格自動建屋</td>
+          <td>
+            <code>compileDualCity</code> 的 <code>grid</code> 字串（ch1 是 40×30 格），以及
+            <code>'P'</code>、<code>'#' / 'R' / 'B'</code>
+          </td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>範式 1 子點：以巨集格數量限制直路</td>
+          <td>改由驗證器統一管控（D1）</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>範式 2：Dual-Grid 5 磚形、0 轉接頭</td>
+          <td>
+            <code>shared/dual-grid.ts</code
+            >、<code>def.dualRoads</code>、<code>ground.ts</code>（<code>1541d79</code>、<code>253b6ec</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>2.5：12 m（6×6）巨集格</td>
+          <td><code>cellSize</code> 預設 6</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>2.5：穿堂建築、邊界微巷、分層巨集格</td>
+          <td>
+            <code>'S'</code>、<code>'A'</code>、<code>'C'</code>，以及
+            <code>lv ≥ 1</code> 範圍覆蓋（<code>6535a8f</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="no">❌</td>
+          <td>範式 3：3D 巨集體素方塊</td>
+          <td>見待辦 B7</td>
+        </tr>
+        <tr>
+          <td class="no">❌</td>
+          <td>範式 4：鬆弛不規則四邊形</td>
+          <td>見待辦 B8（多邊形擠出前置已完成）</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>路線 1：開放地表 + 12 m + Dual-Grid + 穿堂</td>
+          <td>已實作，ch1 採用</td>
+        </tr>
+        <tr>
+          <td class="no">❌</td>
+          <td>路線 2：路線 1 加頂點鬆弛</td>
+          <td>同 B8</td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>路線 3：保留 RoadKit + 體素</td>
+          <td>已改走路線 1</td>
+        </tr>
+      </table>
+
+      <h3>5.4 Dual-Grid 街角建築（原 dual-grid-buildings）</h3>
+      <table>
+        <tr>
+          <th>狀態</th>
+          <th>提案</th>
+          <th>落地位置</th>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 1：自動 45° 截角 + gable 屋頂 + 雨棚街具</td>
+          <td>Tier 1 <code>'#'</code>，<code>compileDualCity</code>（<code>d6a9acd</code>）</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 2：同心圓弧轉角塔</td>
+          <td>
+            Tier 2 <code>'R'</code>：<code>buildRoundCornerPoly()</code> 加
+            <code>roofKind: 'turret'</code>，ch1 Marshmallow Circle 採用
+          </td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>方案 2 做法：在 <code>BEVEL</code> 新增 <code>CORNER_ARC</code></td>
+          <td>改用 PolyBuilding 弧線多邊形</td>
+        </tr>
+        <tr>
+          <td class="ok">✅</td>
+          <td>方案 3：多邊形擠出混合制</td>
+          <td>
+            <code>b.polyBuilding()</code>（<code>fc4d3f7</code>），Tier 3 <code>'B'</code> 用
+            <code>buildStreetHuggingParcel()</code>，並有 PVS 與擺設防護（<code>174eccf</code>）
+          </td>
+        </tr>
+        <tr>
+          <td class="rej">⛔</td>
+          <td>方案 4：建築也用 Dual-Grid／有機融合</td>
+          <td>否決（D4）</td>
+        </tr>
+      </table>
+    </main>
+
+    <script>
+      (() => {
+        const DPR = Math.min(window.devicePixelRatio || 1, 2);
+        const cv = document.getElementById('cv-dual');
+        const w = cv.width,
+          h = cv.height;
+        cv.width = w * DPR;
+        cv.height = h * DPR;
+        const ctx = cv.getContext('2d');
+        ctx.scale(DPR, DPR);
+        const COLS = 11,
+          ROWS = 6,
+          CELL = 50;
+        const OX = Math.floor((w - COLS * CELL) / 2),
+          OY = 14;
+        const BG = '#1b2434',
+          ROAD = '#36415c';
+        const nodes = Array.from({ length: ROWS }, () => new Uint8Array(COLS));
+        let showDual = true;
+
+        function reset() {
+          const pat = [
+            '00000000000',
+            '01111000000',
+            '01111111000',
+            '00000011100',
+            '00000011110',
+            '00000000000',
+          ];
+          for (let r = 0; r < ROWS; r++)
+            for (let c = 0; c < COLS; c++) nodes[r][c] = pat[r][c] === '1' ? 1 : 0;
+          draw();
+        }
+        function quarter(cx, cy, r, a0, a1, col) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, r, a0, a1);
+          ctx.closePath();
+          ctx.fill();
+        }
+        function tile(x, y, s, tl, tr, br, bl) {
+          const m = (tl ? 1 : 0) | (tr ? 2 : 0) | (br ? 4 : 0) | (bl ? 8 : 0);
+          if (!m) return;
+          const r = s / 2,
+            P = Math.PI;
+          ctx.fillStyle = ROAD;
+          if (m === 15) {
+            ctx.fillRect(x, y, s, s);
+            return;
+          }
+          if (m === 1) return quarter(x, y, r, 0, P / 2, ROAD);
+          if (m === 2) return quarter(x + s, y, r, P / 2, P, ROAD);
+          if (m === 4) return quarter(x + s, y + s, r, P, 1.5 * P, ROAD);
+          if (m === 8) return quarter(x, y + s, r, 1.5 * P, 2 * P, ROAD);
+          if (m === 3) return ctx.fillRect(x, y, s, r);
+          if (m === 6) return ctx.fillRect(x + r, y, r, s);
+          if (m === 12) return ctx.fillRect(x, y + r, s, r);
+          if (m === 9) return ctx.fillRect(x, y, r, s);
+          if (m === 5) {
+            quarter(x, y, r, 0, P / 2, ROAD);
+            return quarter(x + s, y + s, r, P, 1.5 * P, ROAD);
+          }
+          if (m === 10) {
+            quarter(x + s, y, r, P / 2, P, ROAD);
+            return quarter(x, y + s, r, 1.5 * P, 2 * P, ROAD);
+          }
+          ctx.fillRect(x, y, s, s);
+          if (m === 14) quarter(x, y, r, 0, P / 2, BG);
+          if (m === 13) quarter(x + s, y, r, P / 2, P, BG);
+          if (m === 11) quarter(x + s, y + s, r, P, 1.5 * P, BG);
+          if (m === 7) quarter(x, y + s, r, 1.5 * P, 2 * P, BG);
+        }
+        function draw() {
+          ctx.fillStyle = BG;
+          ctx.fillRect(0, 0, w, h);
+          for (let r = 0; r < ROWS - 1; r++)
+            for (let c = 0; c < COLS - 1; c++)
+              tile(
+                OX + (c + 0.5) * CELL,
+                OY + (r + 0.5) * CELL,
+                CELL,
+                nodes[r][c],
+                nodes[r][c + 1],
+                nodes[r + 1][c + 1],
+                nodes[r + 1][c],
+              );
+          if (showDual) {
+            ctx.strokeStyle = 'rgba(192,132,252,0.28)';
+            ctx.lineWidth = 1;
+            for (let r = 0; r < ROWS - 1; r++)
+              for (let c = 0; c < COLS - 1; c++)
+                ctx.strokeRect(OX + (c + 0.5) * CELL, OY + (r + 0.5) * CELL, CELL, CELL);
+          }
+          for (let r = 0; r < ROWS; r++)
+            for (let c = 0; c < COLS; c++) {
+              ctx.fillStyle = nodes[r][c] ? '#6ee7b7' : 'rgba(255,255,255,0.18)';
+              ctx.beginPath();
+              ctx.arc(
+                OX + (c + 0.5) * CELL,
+                OY + (r + 0.5) * CELL,
+                nodes[r][c] ? 5 : 3,
+                0,
+                2 * Math.PI,
+              );
+              ctx.fill();
+            }
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '12px "PingFang TC", "Noto Sans TC", system-ui, sans-serif';
+          ctx.fillText(
+            '左：2 格大道 → 1 格街道 → 右：廣場，交界自動長出圓弧，沒有轉接頭',
+            16,
+            h - 10,
+          );
+        }
+        cv.addEventListener('mousedown', (e) => {
+          const b = cv.getBoundingClientRect();
+          const mx = (e.clientX - b.left) * (w / b.width),
+            my = (e.clientY - b.top) * (h / b.height);
+          const c = Math.floor((mx - OX) / CELL),
+            r = Math.floor((my - OY) / CELL);
+          if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+            nodes[r][c] ^= 1;
+            draw();
+          }
+        });
+        document.getElementById('dual-toggle').addEventListener('click', (e) => {
+          showDual = !showDual;
+          e.target.classList.toggle('active', showDual);
+          draw();
+        });
+        document.getElementById('dual-reset').addEventListener('click', reset);
+        reset();
+      })();
+    </script>
+  </body>
+</html>

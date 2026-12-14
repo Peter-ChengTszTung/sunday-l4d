@@ -6,14 +6,14 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
 
 ## Architecture & Authority Seams
 
-- **`shared/`** (keep dependency-free): single source of truth for gameplay constants (`constants.ts`), compact JSON tuple wire protocol (`protocol.ts`), multi-storey grid maps + collision/LOS/BFS (`level.ts`, `layout.ts`, `roads.ts`, `spline-roads.ts`, `planner.ts`, `prefabs/*`, `chapters/ch1.ts`–`ch7b.ts`, `chapters/index.ts`), static map validator (`validate.ts`), and domain contracts (`bosses.ts`, `specials.ts`, `quests.ts`, `wayfind.ts`, `testroom.ts`, `testcmd.ts`).
+- **`shared/`** (keep dependency-free): single source of truth for gameplay constants (`constants.ts`), compact JSON tuple wire protocol (`protocol.ts`), multi-storey grid maps + collision/LOS/BFS (`level.ts`, `layout.ts`, `roads.ts`, `spline-roads.ts`, `planner.ts`, `prefabs/*`, `chapters/ch1.ts`–`ch6b.ts`, `chapters/index.ts`), static map validator (`validate.ts`), and domain contracts (`bosses.ts`, `specials.ts`, `quests.ts`, `wayfind.ts`, `testroom.ts`, `testcmd.ts`).
 - **`server/`** (30 Hz sim, 15 Hz snapshots with delta/far-zombie omission): `room.ts` owns zombies, L4D-style AI director, health, pickups, quests, and win/lose. Clients own movement and hitscan/blast claims, loosely sanity-checked in `server/combat.ts` (`room.ts` clamps claimed `y` to `floor + MAX_LIFT`). Keep new mechanics out of `room.ts` behind host interfaces: signature bosses (`server/bosses/*` via `BossHost`), module specials (`server/specials/*` via `BossDef`/`HiderHost`), ch5 quests (`server/quests.ts` via `QuestHost`), booby traps (`server/traps.ts`), burst rooms (`server/bursts.ts`), Testing Room (`server/sandbox.ts`).
 - **`client/src/`**: PlayCanvas app and custom toon/ink draw-bucket pipeline (`gfx.ts`), modular static world builders (`world.ts`, `arch.ts`, `ground.ts`, `storeys.ts`, `areas.ts`, `dressing.ts`, `proplooks.ts`, `blueprints/*`, `waysigns.ts`, `sidedoors.ts`), baked PVS culling (`cull.ts`, generated `pvs/*.ts`), remote survivor rendering (`remotes.ts`, `chibi.ts`), viewmodel (`viewmodel.ts`), DOM HUD/lobby (`hud.ts`, `lobby.ts`), synthesised audio (`audio.ts`).
 - **`client/tools/`**: dev-only browser tools served under `npm run dev` — `/tools/guide.html` (models, stats, top-down map viewer) and `/tools/level.html` (3D map/blueprint/prefab viewer with `window.__level` automation API and Click-to-Pin human review mode in `level-review.ts`).
 
 ## Campaigns & Map Model
 
-- **Registry (`shared/chapters/index.ts`)**: Campaign 1 (`ch1`–`ch4`, indices 0–3, night) and Campaign 2 (`ch5a`, `ch5b`, indices 4–5, daylight, two parts of Chapter 5). Chapter 99 (`TESTROOM_CH`) is the unlisted Testing Room.
+- **Registry (`shared/chapters/index.ts`)**: Campaign 1 (`ch1`–`ch4`, indices 0–3, night) and Campaign 2 (daylight, two-part chapters: `ch5a`/`ch5b` indices 4–5 for Chapter 5, `ch6a`/`ch6b` indices 6–7 for Chapter 6). Chapter 99 (`TESTROOM_CH`) is the unlisted Testing Room.
 - **Multi-storey grid**: `TILE = 2 m`, `STOREY = CEIL_H = 4.2 m`, up to 4 storeys. Node index is `k * W * H + z * W + x`. Positions carry absolute floor height `y`. Always pass `lv` to `Level.solidAt(tx, tz, open, lv)` when checking upper storeys (it defaults to `0`).
 - **Wayfinding**: use `b.waysign` at decision points and `b.trail` for story sleepwalker trails; the Tab wayfinder (`shared/wayfind.ts`, `client/src/wayview.ts`) runs client-side. Floor arrows (`b.arrow`) and `zZ` floor labels are retired.
 
@@ -31,7 +31,7 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
   - **Set Dressing**: author reusable non-colliding interior/exterior atmosphere as declarative `DressingKit`s (`client/src/dressing/`) referenced via `AreaStyleZone.dressing` (`b.areaStyle(..., area, dressing)` or `lay.zone(..., { dressing })`) rather than adding new `HINTS`/`SIG_RULES` label regexes to `dressing.ts`. Verify with `npm run check:dressing`, preview via `/tools/level.html?dress=<kit>`, and capture contact sheets with `npx tsx scripts/render-dressing.ts <kit>`.
   - **Room Furnishing**: populate carved rooms/zones via `RoomKit`s in `shared/rooms.ts` (`lay.furnish(zone, kitId)`) for wall-aligned, corner, grid, and centerpiece colliding props with automatic door/stair clearance and Brute-width lanes. Verify with `npm run check:rooms` and preview via `/tools/level.html?room=<kit>`.
   - **Outdoor Sites & Cover**: author plazas, service alleys, parks, and elevated decks/piers/viaducts via `shared/sites.ts` (`lay.plaza()`, `lay.alley()`, `lay.park()`, `lay.elevatedDeck()`) with L4D tactical cover rings, clear walkways, automatic open-air railings, and under-deck pillars. Verify with `npm run check:sites` and preview via `/tools/level.html?site=demo`.
-- **Map labels coupled to dressing**: `client/src/areas.ts` and `client/src/dressing.ts` match specific label strings on legacy chapters — grep them before renaming or deleting labels in `ch1`–`ch7b`.
+- **Map labels coupled to dressing**: `client/src/areas.ts` and `client/src/dressing.ts` match specific label strings on legacy chapters — grep them before renaming or deleting labels in `ch1`–`ch6b`.
 - **Draw-bucket ordering**: opaque materials use explicit `DRAW` buckets in `client/src/gfx.ts` for front-to-back early-Z. Verify material/layer edits with `npm run check:order`.
 - **WebAudio NaN safety**: shared stateful audio nodes in `client/src/audio.ts` sit behind sanitizer worklets (a single NaN permanently latches an IIR filter/limiter). Route new audio through the existing sanitized buses.
 - **Formatting**: `oxfmt` (`singleQuote: true`; `.oxfmtrc.json`). Keep edits formatted (`npm run format:check`).
@@ -48,7 +48,11 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
 - Campaign lore, survivor voices, and chapter step briefs → `docs/campaign.md` (ch 1–4), `docs/campaign2.md` (ch 5+)
 - Signature bosses (`BossDef`, `BossHost`, `BPART`, `BFX`, `ZombieSnap[7] aux`) → `docs/boss-contract.md`
 - Chapter 5 quests (`escort`/`carry`/`split`), Under-Bed, Snorer, Hardhat, Stargazer, Espresso, two-part chapters → `docs/ch5-contract.md`
-- Way signs and story-prop placement rules → `docs/revamp-contract.md`, `docs/ch1-contract.md`
+- Chapter 6 quests (`quiet`/`ride`), Tooth Fairy, Floatie, ch6 look → `docs/ch6-contract.md` (floorplans: `docs/ch6a-floorplan.html`, `docs/ch6b-floorplan.html`)
+- Way signs, trails, and story-prop placement rules (plus per-chapter outstanding props) → `docs/wayfinding-and-story-props.md`
+- Booby traps and burst rooms → `docs/traps-and-bursts.html`
+- Road/city modeling decisions, what's built, and the backlog → `docs/city-modeling.zh-hant.html`
+- Index of every doc and its status → `docs/README.md`
 - Testing Room bays, commands, and scenario authoring → `docs/testing-room.md`
 - Coordinating a multi-agent chapter build or rework → skill `chapter-director`
 - Adding or changing survivor first-person actions/gear → skill `mirror-to-teammates`

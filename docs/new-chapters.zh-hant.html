@@ -426,13 +426,15 @@
   <body>
     <div class="wrap">
       <header style="display: grid; gap: 14px">
-        <div class="eyebrow">設計方向 · 2026-12-01 · 方向已定案，未實作</div>
+        <div class="eyebrow">
+          設計方向 · 2026-12-01 · 狀態更新 2026-12-14：第 5、6 章已實作，第 7、8 章未做
+        </div>
         <h1>第二戰役：起床號</h1>
         <p class="lede">
           《漫長的搖籃曲》讓棉花糖灣的沉睡者躺下休息，但沒有叫醒他們。這份文件提出接下去的四個章節（第
           5 至 8
-          章）：隊伍要在二十四小時內把整個河谷叫醒。結局會叫醒棉花糖灣，但刻意留下幾件沒解決的事，給第三階段接下去。每章各有一個新場景、一個招牌頭目、一隻新特感、一種新任務類型，並搭配一批新武器。所有數值都是草稿，以
-          4 人普通難度為準。
+          章）：隊伍要在二十四小時內把整個河谷叫醒。結局會叫醒棉花糖灣，但刻意留下幾件沒解決的事，給第三階段接下去。每章各有一個新場景、一個招牌頭目、一隻新特感、一種新任務類型，並搭配一批新武器。數值以
+          4 人普通難度為準；已實作的部分以程式碼為準（見下方狀態總表），第 7、8 章的數值仍是草稿。
         </p>
         <div class="tags">
           <span class="tag new">4 個新章節 · 9 幕 · 134 步</span
@@ -443,12 +445,202 @@
       </header>
 
       <nav aria-label="章節">
-        <a href="#premise">前提</a><a href="#threads">舊線索</a><a href="#scale">規模</a
-        ><a href="#ch5">5 賴床鍵</a><a href="#ch6">6 白日夢</a><a href="#ch7">7 加班</a
-        ><a href="#ch8">8 起床號</a><a href="#ending">結局與伏筆</a> <a href="#bosses">頭目</a
-        ><a href="#specials">特感</a><a href="#weapons">武器</a><a href="#quests">任務</a
-        ><a href="#plan">製作順序</a><a href="#decide">已定案</a>
+        <a href="#status">狀態</a><a href="#premise">前提</a><a href="#threads">舊線索</a
+        ><a href="#scale">規模</a><a href="#ch5">5 賴床鍵</a><a href="#ch6">6 白日夢</a
+        ><a href="#ch7">7 加班</a><a href="#ch8">8 起床號</a><a href="#ending">結局與伏筆</a>
+        <a href="#bosses">頭目</a><a href="#specials">特感</a><a href="#weapons">武器</a
+        ><a href="#quests">任務</a><a href="#plan">製作順序</a><a href="#decide">已定案</a>
       </nav>
+
+      <!-- ============ Status ============ -->
+      <section id="status">
+        <div class="eyebrow">實作狀態 · 2026-12-14</div>
+        <h2>實作狀態總表</h2>
+        <p>
+          第 5、6 章已做成四張地圖，登錄在
+          <code>shared/chapters/index.ts</code> 的第二戰役（campaign 2）。第 7、8
+          章還沒開始。已做的兩章，實際的步驟、地點、對白以
+          <code>docs/campaign2.md</code> 為準，引擎合約見
+          <code>docs/ch5-contract.md</code
+          >、<code>docs/ch6-contract.md</code>；這一頁保留方向和理由。圖例：✅ 已實作 · 🟡 部分 · ❌
+          未做 · ⛔ 改用別的做法。下面各節也標了同樣的狀態。
+        </p>
+        <div class="scroll">
+          <table>
+            <tr>
+              <th>提案</th>
+              <th>狀態</th>
+              <th>程式位置 · 備註</th>
+            </tr>
+            <tr>
+              <td>第二戰役、每幕一張地圖、可以從任一幕開始</td>
+              <td>✅</td>
+              <td>
+                <code>shared/chapters/index.ts</code>：<code>CHAPTERS</code> 的 <code>no</code> /
+                <code>part</code> /
+                <code>campaign</code
+                >、<code>nextChapter()</code>、<code>chapterNo()</code>（顯示「5-1」「5-2」）
+              </td>
+            </tr>
+            <tr>
+              <td>第 5 章 賴床鍵</td>
+              <td>✅</td>
+              <td>
+                <code>shared/chapters/ch5a.ts</code>（The Viaduct）、<code>ch5b.ts</code>（The Coast
+                Road）。36 步、8 間安全屋（每幕起點加三個檢查點）
+              </td>
+            </tr>
+            <tr>
+              <td>第 6 章 白日夢</td>
+              <td>✅</td>
+              <td>
+                <code>shared/chapters/ch6a.ts</code>（The
+                Boardwalk）、<code>ch6b.ts</code>（Snoozeland）。35 步、8 間安全屋
+              </td>
+            </tr>
+            <tr>
+              <td>第 7 章 加班、第 8 章 起床號、結局與伏筆</td>
+              <td>❌</td>
+              <td>沒有地圖，也沒有寫進 <code>docs/campaign2.md</code></td>
+            </tr>
+            <tr>
+              <td>打呼大王</td>
+              <td>✅</td>
+              <td>
+                <code>server/bosses/snorer.ts</code>、<code>shared/bosses.ts</code>
+                <code>SNORER</code>、<code>ZTYPES</code> 'Snorer'；ch5a 第 5.18 步
+              </td>
+            </tr>
+            <tr>
+              <td>數羊群</td>
+              <td>✅</td>
+              <td>
+                <code>server/bosses/sheep.ts</code>、<code>shared/bosses.ts</code>
+                <code>SHEEP</code>；ch6b 第 6.28 步
+              </td>
+            </tr>
+            <tr>
+              <td>董事長、老爺鐘、睡魔</td>
+              <td>❌</td>
+              <td>第 7、8 章的頭目</td>
+            </tr>
+            <tr>
+              <td>床底怪</td>
+              <td>✅</td>
+              <td>
+                <code>server/specials/underbed.ts</code>、<code>hiders.ts</code>、<code
+                  >shared/specials.ts</code
+                >
+                <code>UNDERBED</code>；藏身點 <code>LevelBuilder.hide()</code>
+              </td>
+            </tr>
+            <tr>
+              <td>牙仙</td>
+              <td>✅</td>
+              <td>
+                <code>server/specials/fairy.ts</code>、<code>shared/specials.ts</code>
+                <code>FAIRY</code>
+              </td>
+            </tr>
+            <tr>
+              <td>哼歌者、造霧者</td>
+              <td>❌</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td>安全帽怪、泳圈怪</td>
+              <td>✅</td>
+              <td><code>shared/constants.ts</code> <code>ZTYPES</code> 'Hardhat'、'Floatie'</td>
+            </tr>
+            <tr>
+              <td>耳塞怪、睡袋怪</td>
+              <td>❌</td>
+              <td></td>
+            </tr>
+            <tr>
+              <td>睏意（Drowsy）</td>
+              <td>❌</td>
+              <td>屬於睡魔戰，尚未做</td>
+            </tr>
+            <tr>
+              <td>防盜警報</td>
+              <td>✅</td>
+              <td>
+                <code>LevelBuilder.securityAlarm()</code>，<code>Trap.skin</code> 'alarm'，規則沿用
+                <code>TRAP.light</code>；第 5、6 章四張地圖都有
+              </td>
+            </tr>
+            <tr>
+              <td>觀星者</td>
+              <td>✅</td>
+              <td><code>WEAPONS</code> 'Stargazer'。傷害 360、穿透 3（草稿是 120、4）</td>
+            </tr>
+            <tr>
+              <td>泡泡槍</td>
+              <td>✅</td>
+              <td>
+                <code>WEAPONS</code> 'Bubble Blaster'、<code>BUBBLE</code>、<code
+                  >ZSTATE.BUBBLE</code
+                >
+              </td>
+            </tr>
+            <tr>
+              <td>發條鴨</td>
+              <td>✅</td>
+              <td><code>WEAPONS</code> 'Wind-Up Duck'、<code>DUCK</code></td>
+            </tr>
+            <tr>
+              <td>消防水砲</td>
+              <td>✅</td>
+              <td>
+                <code>WEAPONS</code> 'Splash Cannon'（mount）、<code>SPLASH</code>；ch6b 大守
+                <code>b.mount('splash', …)</code>
+              </td>
+            </tr>
+            <tr>
+              <td>濃縮咖啡</td>
+              <td>✅</td>
+              <td>
+                <code>MEDS</code>
+                'espresso'、<code>ESPRESSO</code>（<code>PSTATUS.BUZZ</code>）。不清睏意，因為睏意還沒做
+              </td>
+            </tr>
+            <tr>
+              <td>縫紉機、電蚊拍、平底鍋、噓噓喇叭、枕頭堡壘、調度塔探照燈</td>
+              <td>❌</td>
+              <td>都排在第 7、8 章</td>
+            </tr>
+            <tr>
+              <td><code>escort</code>、<code>carry</code>、<code>split</code></td>
+              <td>✅</td>
+              <td>
+                <code>shared/level.ts</code>
+                <code>StepKind</code
+                >、<code>shared/quests.ts</code>、<code>server/quests.ts</code>（<code>QuestHost</code>）；ch5a、ch5b、ch6b
+              </td>
+            </tr>
+            <tr>
+              <td><code>quiet</code>、<code>ride</code></td>
+              <td>✅</td>
+              <td>
+                <code>shared/quests.ts</code> <code>QUIET</code>、<code>RIDE</code>；ch6b 第
+                6.26、6.22 步。<code>ride</code>
+                做成真的會轉的摩天輪車廂（<code>PSTATUS.RIDE</code>），不是草稿的「換站位」便宜版
+              </td>
+            </tr>
+            <tr>
+              <td><code>capture</code></td>
+              <td>❌</td>
+              <td>排在第 7、8 章</td>
+            </tr>
+            <tr>
+              <td>鬧鐘收集、其他夜貓子、夢話錄音帶</td>
+              <td>❌</td>
+              <td></td>
+            </tr>
+          </table>
+        </div>
+      </section>
 
       <!-- ============ Premise ============ -->
       <section id="premise">
@@ -573,7 +765,7 @@
               <th>出處</th>
               <th>現在的狀態</th>
               <th>第二戰役怎麼用</th>
-              <th></th>
+              <th>狀態</th>
             </tr>
             <tr>
               <td><b>第 13 節罐車</b></td>
@@ -587,7 +779,9 @@
                 的海線貨車，送去枕頭角，準備下週末辦第二場好夢之夜。它停在打盹樂園的側線上，閥門在漏，海邊的霧就是它。它還有八成滿，是唯一剩下的
                 HX-9，也是做醒醒水唯一的原料
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td>
+                <span class="tag">✅</span> 第 5 章追查、第 6 章找到（ch6b 貨運側線與 Tanker 13）
+              </td>
             </tr>
             <tr>
               <td><b>八百張床架</b></td>
@@ -600,7 +794,7 @@
                 床在打盹樂園新蓋的「午睡體驗館」，八百張排滿整個展館。佩爾本來就打算讓人睡很久，再按夜收費。第
                 6 章的潛行段和頭目戰前的場景
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">✅</span> ch6b 午睡體驗館</td>
             </tr>
             <tr>
               <td><b>佩爾的空禮車</b></td>
@@ -613,7 +807,7 @@
                 他是「趕不上開會」的沉睡者，沿著 9 號公路往總部走。第 5
                 章一路撿到他掉的東西（繡名字的拖鞋、還在響的手機），第 7 章他已經坐在董事會議室裡
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">🟡</span> 第 5 章佩爾的足跡已做；第 7 章未做</td>
             </tr>
             <tr>
               <td><b>「噓一下就安靜」</b></td>
@@ -623,7 +817,7 @@
               </td>
               <td>提過一次，沒有變成玩法</td>
               <td>新投擲物「噓噓喇叭」：讓行屍原地安靜幾秒。取代原本的冰沙彈，功能一樣但有出處</td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">❌</span> 噓噓喇叭未做</td>
             </tr>
             <tr>
               <td><b>「閉目養神」</b></td>
@@ -632,7 +826,7 @@
               </td>
               <td>每章都有人因為打盹而變成沉睡者</td>
               <td>第 8 章的睏意狀態就是這件事輪到玩家自己。不用另外解釋，玩家已經看過四章的後果</td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">❌</span> 睏意未做</td>
             </tr>
             <tr>
               <td><b>那首搖籃曲是誰的</b></td>
@@ -644,7 +838,7 @@
                 這是阿朵唱給小時候的小雀聽的歌，小雀拿它當 HX-9
                 試驗的鐘聲，夢泉再把它變成打盹樂的廣告歌。那麼起床號就是阿朵叫女兒起床的歌，結局由她本人對著調度台的麥克風唱
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">🟡</span> 第 5 章只埋了阿朵半記得廣告歌；揭曉在第 8 章</td>
             </tr>
             <tr>
               <td><b>阿朵的調度塔</b></td>
@@ -655,7 +849,7 @@
                 章的最終場景。全市的廣播系統在那裡。它所在的河東岸玩家從沒踏上過，所以整章是全新的地圖，只隔著河看得到第
                 1 章的市中心
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">❌</span> 第 8 章未做</td>
             </tr>
             <tr>
               <td><b>海苔為什麼睡不著</b></td>
@@ -668,7 +862,7 @@
                 她報名過 HX-9 試驗，藥對她無效，所以被退件。她的試驗記錄是小雀配方缺的那一塊。在第 7
                 章實驗室找到她自己的檔案
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">❌</span> 第 7 章未做</td>
             </tr>
             <tr>
               <td><b>六十一個醒著的人</b></td>
@@ -681,7 +875,7 @@
                 他們就是第 5
                 章卡在高架橋上的車隊。兩位士官成為新的無線電聲音，護送的不只是阿朵的公車
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">✅</span> 第 5 章車隊，塔托與奧卡福是無線電聲音</td>
             </tr>
             <tr>
               <td><b>有名字的沉睡者</b></td>
@@ -693,7 +887,7 @@
               <td>
                 結局的點名：起床號響起後，一個個鏡頭帶到他們醒來。這也回答了「頭目倒下」是打昏不是打死。芋頭的姊姊是他個人線的收尾。劑量最重的漢克沒有醒，留給第三階段
               </td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">❌</span> 結局未做</td>
             </tr>
             <tr>
               <td><b>其他熬夜的人</b></td>
@@ -702,7 +896,7 @@
               </td>
               <td>都只留下一張便條</td>
               <td>支線「其他夜貓子」直接用這些人，不必另外發明角色</td>
-              <td><span class="tag new">已採用</span></td>
+              <td><span class="tag">❌</span> 支線未做</td>
             </tr>
           </table>
         </div>
@@ -717,7 +911,7 @@
 
       <!-- ============ Scale ============ -->
       <section id="scale">
-        <div class="eyebrow">第二部分之零</div>
+        <div class="eyebrow">第二部分之零 · 🟡 第 5、6 章已做，數字有調整</div>
         <h2>規模：比第一戰役大</h2>
         <p>
           第 1 至 4 章每章是 17 到 21 個主要步驟、起點加三個檢查點、一隻巨漢、一個頭目。第 5 至 7
@@ -826,6 +1020,15 @@
           </div>
         </div>
         <div class="note">
+          <b>實際做出來的（✅ 第 5、6 章）。</b
+          >每一幕改成和第一戰役一章一樣：起點加三個檢查點，所以每章 8 間安全屋，不是表上的 6。第 5
+          章 36 步（兩幕各 18 步）、約 100 分鐘；第 6 章 35 步（16 + 19）、約 95
+          分鐘。每兩間安全屋之間的關鍵路徑大約 700
+          公尺以上（<code>shared/validate.ts</code>）。「每一幕一張地圖」和「從任何一幕開始」都照做：一幕是
+          <code>shared/chapters/index.ts</code> 的一個條目，帶 <code>part</code>，結束時用
+          <code>part end</code> 換下一張圖。
+        </div>
+        <div class="note">
           <b>工作量。</b>四章合計 134 步、九張地圖、五個頭目。第一戰役是 77
           步、四張地圖、四個頭目。也就是說第二戰役的份量大約是第一戰役的 1.75 倍到 2
           倍多，建議一幕一幕發布，不要等四章都做完。
@@ -834,10 +1037,10 @@
 
       <!-- ============ Chapter 5 ============ -->
       <section id="ch5">
-        <div class="eyebrow">第二部分 · 章節方向</div>
+        <div class="eyebrow">第二部分 · 章節方向 · 第 5、6 章 ✅ · 第 7、8 章 ❌</div>
         <div class="chapter">
           <div class="banner b5">
-            <div class="eyebrow">第 5 章 · 上午 9:10 · 大晴天</div>
+            <div class="eyebrow">第 5 章 · 上午 9:10 · 大晴天 · ✅ 已實作</div>
             <h2>賴床鍵 <span style="font-weight: 600; font-size: 0.6em">Snooze Button</span></h2>
             <p>9 號公路高架橋、楓糖隧道、甜夢休息站、四十眨汽車旅館、收費站。</p>
           </div>
@@ -866,7 +1069,7 @@
                   <dt>樓層</dt>
                   <dd>3 層：橋下便道、橋面、車頂與旅館二樓外廊。</dd>
                   <dt>規模</dt>
-                  <dd>30 步、6 間安全屋、兩張地圖，約 90 分鐘。</dd>
+                  <dd>實際：36 步、8 間安全屋、兩張地圖，約 100 分鐘（草稿是 30 步、6 間）。</dd>
                 </dl>
               </div>
               <div style="display: grid; gap: 8px; align-content: start">
@@ -886,129 +1089,15 @@
                 </p>
               </div>
             </div>
-            <h4>上半：高架橋與隧道</h4>
-            <ol class="beats" style="counter-reset: b 0">
-              <li>
-                <span class="k">use</span
-                ><span
-                  >起點安全屋：停在車隊尾巴的 9
-                  號公車。回應小雀的無線電，聽到二十四小時的期限。</span
-                >
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>沿高架橋穿過車陣。汽車警報陷阱很密，第一次遇到床底怪。</span>
-              </li>
-              <li>
-                <span class="k">use</span
-                ><span>放掉橫在路中間那輛油罐車的手煞車，讓它滑到護欄邊。</span>
-              </li>
-              <li><span class="k n">escort</span><span>護送公車通過車陣第一段。</span></li>
-              <li>
-                <span class="k">holdout</span
-                ><span>拖吊車絞盤把翻倒的貨車拉開，絞盤聲引來屍潮。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>從維修梯下到橋下便道。陰影裡是修路工班的工地，安全帽怪在這裡最多。</span>
-              </li>
-              <li><span class="k">collect</span><span>在工地找三把工程車鑰匙。</span></li>
-              <li>
-                <span class="k">use</span
-                ><span>開吊車把擋住匝道的貨櫃吊走，警示燈和倒車聲全開。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span
-                  >上匝道到甜夢休息站的便利商店。門口有防盜警報。
-                  <span class="tag lo">安全屋</span></span
-                >
-              </li>
-              <li>
-                <span class="k n">carry</span
-                ><span>從加油區扛三桶柴油回公車。扛的人只能用副武器。</span>
-              </li>
-              <li><span class="k n">split</span><span>加油站的總開關和油泵要同時按住。</span></li>
-              <li>
-                <span class="k">brute</span
-                ><span>貨車停車場：「工頭」，還戴著反光背心和對講機。</span>
-              </li>
-              <li><span class="k n">escort</span><span>護送第二段，到楓糖隧道口。</span></li>
-              <li>
-                <span class="k">use</span
-                ><span
-                  >隧道口的養護站。打開通風機，裡面傳來一陣一陣的鼾聲。
-                  <span class="tag lo">安全屋</span></span
-                >
-              </li>
-              <li>
-                <span class="k boss">boss</span
-                ><span>楓糖隧道：打呼大王橫躺在出口。頂著鼾聲的風一路推進。</span>
-              </li>
-            </ol>
-            <h4>下半：海線</h4>
-            <ol class="beats" style="counter-reset: b 15">
-              <li>
-                <span class="k">reach</span
-                ><span>出隧道就是海景公路。第一次看到海上那片薰衣草色的霧。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>四十眨汽車旅館，兩層外廊圍著泳池。 <span class="tag lo">安全屋</span></span>
-              </li>
-              <li>
-                <span class="k">collect</span
-                ><span>搜四間客房找發電機室的鑰匙卡。每張床底下都要先看一眼。</span>
-              </li>
-              <li>
-                <span class="k n">split</span
-                ><span>旅館配電箱和泳池抽水機要同時拉下，才能放下停車場的柵欄。</span>
-              </li>
-              <li>
-                <span class="k">holdout</span
-                ><span>柵欄慢慢降下，旅館的霓虹招牌和廣播一起亮起來。</span>
-              </li>
-              <li>
-                <span class="k">brute</span
-                ><span>停車場：「泊車小弟」，把車一輛輛推開的大個子。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>旅館後面的海線鐵路平交道。佩爾的拖鞋和手機掉在鐵軌旁。</span>
-              </li>
-              <li>
-                <span class="k">use</span
-                ><span
-                  >號誌樓：扳動道岔，讓堵住平交道的貨車廂滑開。第 13
-                  節罐車的去向寫在這裡的記錄簿上。</span
-                >
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>沿鐵路穿過廢車場，堆到三層樓高的車殼之間只有窄巷。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span
-                  >交流道下的國民兵路障。塔托巡佐和那六十一個人在這裡。
-                  <span class="tag lo">安全屋</span></span
-                >
-              </li>
-              <li>
-                <span class="k n">escort</span
-                ><span>護送整個車隊（公車加兩輛卡車）走最後一段，比前兩段長。</span>
-              </li>
-              <li>
-                <span class="k">holdout</span
-                ><span>地磅站：柵門要等磅秤歸零才開，警鈴一直響。</span>
-              </li>
-              <li>
-                <span class="k">use</span
-                ><span>收費站管理室。準備好再出門。 <span class="tag lo">安全屋</span></span>
-              </li>
-              <li><span class="k big">big</span><span>收費站大守：加油，兩次扛油桶。</span></li>
-              <li><span class="k">gather</span><span>全員上車，衝過升降桿。</span></li>
-            </ol>
+            <div class="note">
+              <b>✅ 已實作：</b><code>shared/chapters/ch5a.ts</code>（上半 The
+              Viaduct）、<code>ch5b.ts</code>（下半 The Coast Road）。原本在這裡的步驟草稿已經被
+              <code>docs/campaign2.md</code> 第 5 章取代，那邊才是實際的 36
+              步。和草稿主要的差別：每幕 4
+              間安全屋；隧道通風機變成自己的高潮戰（5.17），養護站只是安全屋；兩段護送在上半（5.4、5.14），下半是全車隊護送（5.31）；搬運在
+              5.10，雙開關在 5.11 和
+              5.24；巨漢「工頭」（5.12）、「泊車小弟」（5.26）；收費站大守是兩桶油的搬運停點，加上爆米花機槍座。
+            </div>
           </div>
         </div>
       </section>
@@ -1017,7 +1106,7 @@
       <section id="ch6">
         <div class="chapter">
           <div class="banner b6">
-            <div class="eyebrow">第 6 章 · 下午 1:30 · 烈日轉海霧</div>
+            <div class="eyebrow">第 6 章 · 下午 1:30 · 烈日轉海霧 · ✅ 已實作</div>
             <h2>白日夢 <span style="font-weight: 600; font-size: 0.6em">Daydream</span></h2>
             <p>枕頭角海濱木棧道、遊戲機廊、棧橋、打盹樂園、雲朵單軌電車站。</p>
           </div>
@@ -1043,7 +1132,7 @@
                   <dt>樓層</dt>
                   <dd>3 層：沙灘與棧橋底、園區地面、設施平台與單軌月台。</dd>
                   <dt>規模</dt>
-                  <dd>32 步、6 間安全屋、兩張地圖，約 95 分鐘。</dd>
+                  <dd>實際：35 步、8 間安全屋、兩張地圖，約 95 分鐘（草稿是 32 步、6 間）。</dd>
                 </dl>
               </div>
               <div style="display: grid; gap: 8px; align-content: start">
@@ -1063,113 +1152,15 @@
                 </p>
               </div>
             </div>
-            <h4>上半：海濱</h4>
-            <ol class="beats" style="counter-reset: b 0">
-              <li>
-                <span class="k">use</span
-                ><span>起點安全屋：木棧道上的救生站。阿朵把公車停在堤防外，接下來用走的。</span>
-              </li>
-              <li><span class="k">reach</span><span>沿木棧道走。每家店門口都有防盜警報。</span></li>
-              <li>
-                <span class="k">collect</span><span>在攤位找四枚員工代幣。牙仙第一次出現。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>穿過遊戲機廊，從後巷繞過卡在路中間的遊行花車。</span>
-              </li>
-              <li>
-                <span class="k">holdout</span><span>發動花車把它開走。花車的音樂關不掉。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>下到沙灘。泳圈怪從海裡走上來，救生塔是高處。</span>
-              </li>
-              <li><span class="k">brute</span><span>沙灘：「救生員」，還背著浮板。</span></li>
-              <li><span class="k">use</span><span>放下棧橋的活動橋面。</span></li>
-              <li>
-                <span class="k">reach</span
-                ><span>海濱水族館的紀念品店。 <span class="tag lo">安全屋</span></span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span>水族館的玻璃隧道。全章最暗的一段，藍色的光。</span>
-              </li>
-              <li>
-                <span class="k">collect</span
-                ><span>找三顆抽水機保險絲，把淹水的地下通道抽乾。</span>
-              </li>
-              <li>
-                <span class="k">holdout</span
-                ><span>抽水。水位每降一格，就有東西從水裡站起來。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span
-                  >穿過地下通道，到打盹樂園的售票大廳。 <span class="tag lo">安全屋</span></span
-                >
-              </li>
-            </ol>
-            <h4>下半：打盹樂園</h4>
-            <ol class="beats" style="counter-reset: b 13">
-              <li><span class="k">use</span><span>用代幣打開旋轉閘門。</span></li>
-              <li>
-                <span class="k">reach</span><span>樂園大街。兩旁是打盹樂的雕像和關著的商店。</span>
-              </li>
-              <li>
-                <span class="k">holdout</span
-                ><span>旋轉木馬：要它轉完一圈才會放下通往園區的吊橋，音樂全開。</span>
-              </li>
-              <li><span class="k">reach</span><span>鏡屋與鬼屋。分不清哪個是鏡子裡的。</span></li>
-              <li><span class="k n">split</span><span>鬼屋兩端的電閘要同時拉下。</span></li>
-              <li>
-                <span class="k">reach</span
-                ><span>後台的員工休息室。 <span class="tag lo">安全屋</span></span>
-              </li>
-              <li><span class="k">reach</span><span>走員工通道到摩天輪底下。</span></li>
-              <li>
-                <span class="k n">ride</span
-                ><span
-                  >摩天輪：轉一圈的時間內掩護地面上的隊友。從最高點第一次看到側線上那節薰衣草色的罐車。</span
-                >
-              </li>
-              <li><span class="k">use</span><span>關掉造霧砲的總閥。</span></li>
-              <li>
-                <span class="k">reach</span
-                ><span>沿著抽乾的急流泛舟水道走，兩側是高牆，上面有人往下跳。</span>
-              </li>
-              <li>
-                <span class="k">brute</span><span>力量測試機：「大力士」，還握著大木槌。</span>
-              </li>
-              <li>
-                <span class="k n">quiet</span
-                ><span>午睡體驗館：八百張床，大半有人躺著。安靜穿過去，或一路打過去。</span>
-              </li>
-              <li>
-                <span class="k">use</span
-                ><span>體驗館的 VIP 套房。 <span class="tag lo">安全屋</span></span>
-              </li>
-              <li>
-                <span class="k boss">boss</span
-                ><span>遊行廣場：數羊群。九隻穿打盹樂布偶裝的沉睡者跳著柵欄。</span>
-              </li>
-              <li>
-                <span class="k">collect</span><span>貨運側線：關上第 13 節罐車的三個閥門。</span>
-              </li>
-              <li>
-                <span class="k n">carry</span><span>把聯結插銷扛過去，把罐車掛上貨運單軌。</span>
-              </li>
-              <li>
-                <span class="k">reach</span
-                ><span
-                  >海霧中走完長棧橋，到單軌站的售票亭。 <span class="tag lo">安全屋</span></span
-                >
-              </li>
-              <li><span class="k big">big</span><span>單軌電車站大守。</span></li>
-              <li>
-                <span class="k">gather</span
-                ><span>全員上電車，拖著罐車駛向海霧裡那棟粉紅色的大樓。</span>
-              </li>
-            </ol>
+            <div class="note">
+              <b>✅ 已實作：</b><code>shared/chapters/ch6a.ts</code>（上半 The
+              Boardwalk）、<code>ch6b.ts</code>（下半 Snoozeland）。實際的 35 步見
+              <code>docs/campaign2.md</code> 第 6 章。和草稿主要的差別：每幕 4
+              間安全屋；上半結束在打盹樂園售票大廳（<code>part end</code>）；摩天輪
+              <code>ride</code>（6.22）是會真的轉一圈的車廂；午睡體驗館
+              <code>quiet</code>（6.26）；巨漢「救生員」（6.8）、「大力士」（6.25）；數羊群在
+              6.28；大守在貨運單軌棧橋，用消防水砲。
+            </div>
           </div>
         </div>
       </section>
@@ -1178,7 +1169,7 @@
       <section id="ch7">
         <div class="chapter">
           <div class="banner b7">
-            <div class="eyebrow">第 7 章 · 傍晚 6:40 · 夕陽穿過玻璃帷幕</div>
+            <div class="eyebrow">第 7 章 · 傍晚 6:40 · 夕陽穿過玻璃帷幕 · ❌ 未做</div>
             <h2>加班 <span style="font-weight: 600; font-size: 0.6em">Overtime</span></h2>
             <p>
               夢泉公司總部「九重天大樓」：展示大廳、午睡艙辦公室、研發實驗室、機房、董事會議室、頂樓停機坪。
@@ -1337,7 +1328,7 @@
       <section id="ch8">
         <div class="chapter">
           <div class="banner b8">
-            <div class="eyebrow">第 8 章 · 晚上 11:50 → 凌晨 3:00 · 星空、燈籠與濃霧</div>
+            <div class="eyebrow">第 8 章 · 晚上 11:50 → 凌晨 3:00 · 星空、燈籠與濃霧 · ❌ 未做</div>
             <h2>起床號 <span style="font-weight: 600; font-size: 0.6em">Reveille</span></h2>
             <p>
               河東舊城：河堤公園、階梯街、鐘錶街、好眠湯澡堂、星星丘觀星社、公車迴轉場、阿朵的調度塔。
@@ -1546,7 +1537,7 @@
 
       <!-- ============ Ending ============ -->
       <section id="ending">
-        <div class="eyebrow">第二部分之二</div>
+        <div class="eyebrow">第二部分之二 · ❌ 未做（屬第 8 章）</div>
         <h2>結局：叫醒了河谷，故事沒有關上</h2>
         <p>
           第二戰役要給玩家一個完整的勝利，否則八章的努力沒有回報。所以棉花糖灣確實醒了。開放的部分不是「這次有沒有成功」，而是「成功之後才看見的東西」。
@@ -1642,7 +1633,7 @@
 
       <!-- ============ Bosses ============ -->
       <section id="bosses">
-        <div class="eyebrow">第三部分</div>
+        <div class="eyebrow">第三部分 · 2 個 ✅ · 3 個 ❌</div>
         <h2>五個招牌頭目</h2>
         <p>
           現有四個頭目的團隊口令分別是「射肚子救人」「先打點滴袋」「用範圍傷害」「跳起來躲衝擊波」。新的五個各補一個還沒有的口令（第
@@ -1708,7 +1699,7 @@
           <div class="card c5">
             <div class="head">
               <h3>打呼大王 <span class="en">The Snorer</span></h3>
-              <span class="tag">第 5 章 · 楓糖隧道</span>
+              <span class="tag">第 5 章 · 楓糖隧道</span> <span class="tag">✅ 已實作</span>
             </div>
             <p>
               卡車司機睡在自己的床墊上，橫躺著堵住隧道出口。他不會起來，整場戰鬥是頂著他的鼾聲往前推進。
@@ -1760,6 +1751,17 @@
                 血量 9000（單人 3600），鼾聲週期 6 秒，鼻涕泡傷害
                 ×3。血量分三段：第一次翻身前不會低於三分之二，第二次前不會低於三分之一，所以每場一定是三次打破鼻涕泡、兩次翻身，然後滾下邊坡。
               </dd>
+              <dt>實作</dt>
+              <dd>
+                <code>server/bosses/snorer.ts</code>，數值 <code>shared/bosses.ts</code>
+                <code>SNORER</code
+                >，和上面的設計一致。另外加了：只有站在風區裡打的傷害才算（<code>farMul</code>，防止從隧道外遠射）；每次呼氣叫醒的行屍數依人數設上限（<code
+                  >wake</code
+                >
+                /
+                <code>wakeCap</code
+                >）；最後一次嗆醒結束時他滾下出口，路就通了（<code>Step.bossOpens</code>）。
+              </dd>
               <dt>為什麼</dt>
               <dd>
                 不需要尋路，是五個裡最便宜的。鼻涕泡很適合這個遊戲的畫風，也給新的觀星者步槍一個明確的用途。
@@ -1771,7 +1773,7 @@
           <div class="card c6">
             <div class="head">
               <h3>數羊群 <span class="en">Counting Sheep</span></h3>
-              <span class="tag">第 6 章 · 遊行廣場</span>
+              <span class="tag">第 6 章 · 遊行廣場</span> <span class="tag">✅ 已實作</span>
             </div>
             <p>
               九隻穿著打盹樂布偶裝的樂園員工，背上縫著 1 到 9
@@ -1819,6 +1821,12 @@
               </dd>
               <dt>數值</dt>
               <dd>每隻 1050，合計 9450。移速 5.0 m/s，剩三隻時 6.2 m/s。單人時只有五隻。</dd>
+              <dt>實作</dt>
+              <dd>
+                <code>server/bosses/sheep.ts</code>，數值 <code>shared/bosses.ts</code>
+                <code>SHEEP</code>，和設計一致。發亮的號碼從 1 號開始依序輪，打倒發亮的那隻或每 8
+                秒（剩三隻時 6 秒）換下一隻；繞圈時沿著 <code>Step.bossSpots</code> 跳柵欄。
+              </dd>
               <dt>為什麼</dt>
               <dd>第一個需要隊伍喊話集火的頭目。九個實體的做法和枕頭山的碎塊一樣。</dd>
             </dl>
@@ -1828,7 +1836,7 @@
           <div class="card c7">
             <div class="head">
               <h3>董事長 <span class="en">The Chairman</span></h3>
-              <span class="tag">第 7 章 · 董事會議室</span>
+              <span class="tag">第 7 章 · 董事會議室</span> <span class="tag">❌ 未做</span>
             </div>
             <p>
               吉迪恩·佩爾，穿著絲質睡袍，戴著打盹樂眼罩，坐在滾輪主管椅上繞著長桌滑行，還在夢裡開季度會議。這就是上次提案裡沒做的「主管」。
@@ -1890,7 +1898,7 @@
           <div class="card c8">
             <div class="head">
               <h3>老爺鐘 <span class="en">The Grandfather Clock</span></h3>
-              <span class="tag">第 8 章第二幕 · 鐘樓廣場</span>
+              <span class="tag">第 8 章第二幕 · 鐘樓廣場</span> <span class="tag">❌ 未做</span>
             </div>
             <p>
               鐘錶街的老師傅，夢到自己還在修那座永遠修不好的落地鐘，乾脆把它背在身上。第一幕他站在街尾睡著，隊伍要安靜繞過；午夜之後他醒了。
@@ -1921,7 +1929,7 @@
           <div class="card c8">
             <div class="head">
               <h3>睡魔 <span class="en">The Sandman</span></h3>
-              <span class="tag">第 8 章 · 調度塔下的調度場</span>
+              <span class="tag">第 8 章 · 調度塔下的調度場</span> <span class="tag">❌ 未做</span>
             </div>
             <p>
               夢泉公司夜班的造霧機技師，背著一整台造霧機，手上是吹葉機。他是第一個吸到 HX-9
@@ -1983,7 +1991,7 @@
 
       <!-- ============ Specials ============ -->
       <section id="specials">
-        <div class="eyebrow">第四部分</div>
+        <div class="eyebrow">第四部分 · 第 5、6 章的 ✅ · 第 7、8 章的 ❌</div>
         <h2>新特感與稀有行屍</h2>
         <p>
           上次的檢討建議第一戰役不要再加特感，因為陣容已經涵蓋四種壓制型和警報型。所以這裡每章只加一隻，而且都是現有陣容沒有的角色：定身、偷竊、增益、遮蔽視線。
@@ -1992,7 +2000,7 @@
           <div class="card c5">
             <div class="head">
               <h3>床底怪 <span class="en">Under-Bed</span></h3>
-              <span class="tag">第 5 章起</span>
+              <span class="tag">第 5 章起</span> <span class="tag">✅ 已實作</span>
             </div>
             <p>
               夢到床底下有怪物，結果自己躲了進去。牠藏在車底、床底、辦公桌下，只露出一雙毛拖鞋。有人經過就抓住腳踝。
@@ -2008,13 +2016,17 @@
               <dd>血量 150，抓握範圍 2.2 公尺，每秒 5 傷害，爬出來後移速 3.6 m/s。</dd>
             </dl>
             <div class="tags">
-              <span class="tag mid">成本 中</span><span class="tag">需要地圖標記藏身點</span>
+              <span class="tag mid">成本 中</span
+              ><span class="tag">藏身點：<code>LevelBuilder.hide()</code></span
+              ><span class="tag"
+                >每次開局由伺服器擲骰決定哪些藏身點有人（<code>server/specials/hiders.ts</code>）</span
+              >
             </div>
           </div>
           <div class="card c6">
             <div class="head">
               <h3>牙仙 <span class="en">Tooth Fairy</span></h3>
-              <span class="tag">第 6 章起</span>
+              <span class="tag">第 6 章起</span> <span class="tag">✅ 已實作</span>
             </div>
             <p>
               穿著紗裙睡衣、背著小布袋的小個子，夢到自己在收牙齒。牠衝過來從你身上摸走一樣東西就跑。
@@ -2035,13 +2047,17 @@
               <dd>血量 110，移速 6.4 m/s，不造成傷害。</dd>
             </dl>
             <div class="tags">
-              <span class="tag lo">成本 低–中</span><span class="tag">重用鬧鐘怪的逃跑行為</span>
+              <span class="tag lo">成本 低–中</span
+              ><span class="tag"
+                >偷的順序：發條鴨 → 搖鈴炸彈 → 燃燒彈；咖啡 → 可可 → 維他命 →
+                小膠布（<code>FAIRY</code>）</span
+              >
             </div>
           </div>
           <div class="card c7">
             <div class="head">
               <h3>哼歌者 <span class="en">Hummer</span></h3>
-              <span class="tag">第 7 章起</span>
+              <span class="tag">第 7 章起</span> <span class="tag">❌ 未做</span>
             </div>
             <p>
               抱著嬰兒監聽器的夜班保母，一直哼著那首搖籃曲。聽到的行屍會跟著節拍走得更齊、更快。
@@ -2063,7 +2079,7 @@
           <div class="card c8">
             <div class="head">
               <h3>造霧者 <span class="en">Fogger</span></h3>
-              <span class="tag">第 8 章起</span>
+              <span class="tag">第 8 章起</span> <span class="tag">❌ 未做</span>
             </div>
             <p>好夢之夜的工作人員，背上的噓噓霧罐一路在漏。牠走過的地方留下一條濃霧。</p>
             <dl class="kv">
@@ -2097,6 +2113,7 @@
               <th>夢</th>
               <th>規則</th>
               <th>考驗什麼</th>
+              <th>狀態</th>
             </tr>
             <tr>
               <td><b>安全帽怪</b> Hardhat</td>
@@ -2104,6 +2121,7 @@
               <td>修路工人，在工程車裡打盹</td>
               <td>爆頭沒有加成</td>
               <td>習慣瞄頭的玩家要改打身體</td>
+              <td>✅</td>
             </tr>
             <tr>
               <td><b>泳圈怪</b> Floatie</td>
@@ -2111,6 +2129,7 @@
               <td>套著泳圈在沙灘睡著</td>
               <td>推擊會彈回來，推的人自己退一步。被打破時很大聲</td>
               <td>不能靠推擊守角落</td>
+              <td>✅</td>
             </tr>
             <tr>
               <td><b>耳塞怪</b> Earplug</td>
@@ -2118,6 +2137,7 @@
               <td>戴耳塞和眼罩睡午覺的員工</td>
               <td>不理會搖鈴炸彈、發條鴨、警報</td>
               <td>誘餌不是萬能的</td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>睡袋怪</b> Sleeping Bag</td>
@@ -2125,12 +2145,13 @@
               <td>星星丘「觀星露營夜」的營友，整個人還在睡袋裡</td>
               <td>用爬的，身形很矮，混在路邊無害的沉睡者裡</td>
               <td>分辨哪些會動，近戰和霰彈槍好用</td>
+              <td>❌</td>
             </tr>
           </table>
         </div>
 
         <div class="card">
-          <h3>新狀態：睏意 <span class="en">Drowsy</span></h3>
+          <h3>新狀態：睏意 <span class="en">Drowsy</span> <span class="tag">❌ 未做</span></h3>
           <p>
             每位倖存者多一條睏意條，先只在睡魔戰裡累積，試玩後再決定要不要擴大到整章。50%
             以上畫面邊緣出現闔上的眼皮、準星晃動；100%
@@ -2147,7 +2168,10 @@
         </div>
 
         <div class="card">
-          <h3>陷阱的白天模式：防盜警報 <span class="en">Security Alarm</span></h3>
+          <h3>
+            陷阱的白天模式：防盜警報 <span class="en">Security Alarm</span>
+            <span class="tag">✅ 已實作</span>
+          </h3>
           <p>
             小夜燈陷阱靠的是黑暗裡的一圈光，白天看不出來。第 5、6
             章把它換成店門口的防盜警報器：一個閃紅燈的小盒子，下方有一道來回掃的紅色感應線。規則和小夜燈完全一樣，只換外觀和聲音。
@@ -2188,15 +2212,17 @@
             </table>
           </div>
           <div class="tags">
-            <span class="tag lo">成本 低</span><span class="tag">同一種陷阱加一個外觀欄位</span
-            ><span class="tag">新模型和一組音效</span>
+            <span class="tag"
+              >實作：<code>LevelBuilder.securityAlarm()</code>，<code>Trap.skin</code> 'alarm'，規則
+              <code>TRAP.light</code>（<code>server/traps.ts</code>）</span
+            >
           </div>
         </div>
       </section>
 
       <!-- ============ Weapons ============ -->
       <section id="weapons">
-        <div class="eyebrow">第五部分</div>
+        <div class="eyebrow">第五部分 · 第 5、6 章的 ✅ · 第 7、8 章的 ❌</div>
         <h2>武器與道具</h2>
         <p>
           現有武器缺四樣東西：遠距離單發、不靠武器座的持續火力、控場、以及部署物。下面每一件都對應其中一項，數值照
@@ -2210,7 +2236,7 @@
               <th>用途</th>
               <th>草稿數值</th>
               <th>首次出現</th>
-              <th>成本</th>
+              <th>狀態</th>
             </tr>
             <tr>
               <td><b>觀星者</b><br /><span class="en">Stargazer</span></td>
@@ -2220,7 +2246,7 @@
                 dmg 120 · rate 0.7 · mag 6 · reserve 48 · pierce 4 · 無衰減 · move 0.9
               </td>
               <td>5</td>
-              <td><span class="tag lo">低</span>（瞄準鏡畫面另計）</td>
+              <td>✅ <code>WEAPONS</code> 'Stargazer'；實際 dmg 360 · pierce 3</td>
             </tr>
             <tr>
               <td><b>縫紉機</b><br /><span class="en">Stitcher</span></td>
@@ -2230,7 +2256,7 @@
                 dmg 24 · rate 0.075 · mag 100 · reserve 300 · reload 4.2 · move 0.85
               </td>
               <td>7</td>
-              <td><span class="tag lo">低</span></td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>泡泡槍</b><br /><span class="en">Bubble Blaster</span></td>
@@ -2238,7 +2264,7 @@
               <td>把一隻目標包進泡泡飄起來。打中壓制隊友的特感可以安全救人</td>
               <td class="num">mag 6 · reserve 30 · 行屍 3 s · 特感 1.5 s · 頭目無效</td>
               <td>6</td>
-              <td><span class="tag mid">中</span></td>
+              <td>✅ <code>BUBBLE</code></td>
             </tr>
             <tr>
               <td><b>電蚊拍</b><br /><span class="en">Zap Racket</span></td>
@@ -2246,7 +2272,7 @@
               <td>傷害低，但電流會跳到旁邊三隻並擊暈</td>
               <td class="num">dmg 35 · rate 0.42 · 連鎖 3 · stun 1.5 · brute 0.3</td>
               <td>7</td>
-              <td><span class="tag lo">低</span></td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>平底鍋</b><br /><span class="en">Clang Pan</span></td>
@@ -2254,7 +2280,7 @@
               <td>慢而重，一下就打掉壓制。唯一會發出聲音的近戰</td>
               <td class="num">dmg 65 · rate 0.65 · cleave 2 · stun 1.6 · knock 11</td>
               <td>8</td>
-              <td><span class="tag lo">低</span></td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>噓噓喇叭</b><br /><span class="en">Shusher</span></td>
@@ -2265,7 +2291,7 @@
               </td>
               <td class="num">半徑 5 m · 行屍停 4 s · 特感減速 50% · 頭目減速 20% · 耳塞怪無效</td>
               <td>7</td>
-              <td><span class="tag mid">中</span></td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>發條鴨</b><br /><span class="en">Wind-Up Duck</span></td>
@@ -2273,7 +2299,7 @@
               <td>會往前走的誘餌，把屍潮帶離隊伍</td>
               <td class="num">走 8 s · 2 m/s · 結束時小爆炸 120</td>
               <td>6</td>
-              <td><span class="tag lo">低</span>（搖鈴炸彈的變體）</td>
+              <td>✅ <code>DUCK</code></td>
             </tr>
             <tr>
               <td><b>枕頭堡壘</b><br /><span class="en">Pillow Fort</span></td>
@@ -2281,7 +2307,7 @@
               <td>在門口放一道矮牆。行屍要慢慢爬過，巨漢一撞就散</td>
               <td class="num">血量 500 · 25 s · 寬 1 格</td>
               <td>8</td>
-              <td><span class="tag hi">高</span>（會改變尋路）</td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>濃縮咖啡</b><br /><span class="en">Espresso</span></td>
@@ -2289,7 +2315,7 @@
               <td>不補血。跑得快、救人快，並清除睏意</td>
               <td class="num">12 s · 移速 +25% · 互動與救援 ×1.5 · 上限 1</td>
               <td>5</td>
-              <td><span class="tag lo">低</span></td>
+              <td>✅ <code>MEDS</code> 'espresso'；不清睏意（睏意未做）</td>
             </tr>
           </table>
         </div>
@@ -2299,7 +2325,7 @@
           <div class="card c6">
             <div class="head">
               <h4>消防水砲 <span class="en">Splash Cannon</span></h4>
-              <span class="tag">第 6 章終局</span>
+              <span class="tag">第 6 章終局</span> <span class="tag">✅ 已實作</span>
             </div>
             <p>
               不造成傷害。錐形水柱把行屍往後推 12
@@ -2309,7 +2335,7 @@
           <div class="card c8">
             <div class="head">
               <h4>調度塔探照燈 <span class="en">Tower Searchlight</span></h4>
-              <span class="tag">第 8 章頭目與終局</span>
+              <span class="tag">第 8 章頭目與終局</span> <span class="tag">❌ 未做</span>
             </div>
             <p>
               不是槍。光束掃過的行屍愣住 2
@@ -2321,10 +2347,14 @@
 
       <!-- ============ Quests ============ -->
       <section id="quests">
-        <div class="eyebrow">第六部分</div>
+        <div class="eyebrow">第六部分 · 5 種 ✅ · <code>capture</code> ❌</div>
         <h2>新任務類型</h2>
         <p>
-          引擎現在有五種步驟：<code>reach</code>、<code>gather</code>、<code>use</code>、<code>collect</code>、<code>holdout</code>。四十幾個步驟都是這五種的組合，第二戰役需要新的動詞。下面按成本由低到高排列。
+          寫這份文件時引擎有五種步驟：<code>reach</code>、<code>gather</code>、<code>use</code>、<code>collect</code>、<code>holdout</code>。四十幾個步驟都是這五種的組合，第二戰役需要新的動詞。下面按成本由低到高排列。現在
+          <code>shared/level.ts</code> 的 <code>StepKind</code> 已經多了
+          <code>escort</code
+          >、<code>carry</code>、<code>split</code>、<code>quiet</code>、<code>ride</code>，規則和線上狀態在
+          <code>shared/quests.ts</code>，伺服器在 <code>server/quests.ts</code>。
         </p>
         <div class="scroll">
           <table>
@@ -2334,7 +2364,7 @@
               <th>製造的張力</th>
               <th>引擎上怎麼做</th>
               <th>用在</th>
-              <th>成本</th>
+              <th>狀態</th>
             </tr>
             <tr>
               <td><code>split</code><br /><b>雙開關</b></td>
@@ -2345,7 +2375,7 @@
                 30 秒
               </td>
               <td>5、7</td>
-              <td><span class="tag lo">低</span></td>
+              <td>✅ ch5a 5.11、ch5b 5.24、ch6b 6.19</td>
             </tr>
             <tr>
               <td><code>capture</code><br /><b>佔點</b></td>
@@ -2353,7 +2383,7 @@
               <td>不能躲在角落守，要守在目標上</td>
               <td><code>holdout</code> 的計時器改成只在有人在 <code>area</code> 內時前進</td>
               <td>7、8</td>
-              <td><span class="tag lo">低</span></td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><code>quiet</code><br /><b>潛行</b></td>
@@ -2364,7 +2394,7 @@
                 <code>horde</code>
               </td>
               <td>6、7、8</td>
-              <td><span class="tag mid">中</span></td>
+              <td>✅ ch6b 6.26 <code>QUIET</code></td>
             </tr>
             <tr>
               <td><code>carry</code><br /><b>搬運</b></td>
@@ -2374,7 +2404,7 @@
                 <code>collect</code> 加上「攜帶中」的玩家狀態和交付區。第 2 章的電池已經有一半
               </td>
               <td>5、6、8</td>
-              <td><span class="tag mid">中</span></td>
+              <td>✅ ch5a 5.10、ch6b 6.30，第 5 章大守的停點</td>
             </tr>
             <tr>
               <td><code>escort</code><br /><b>護送</b></td>
@@ -2382,7 +2412,7 @@
               <td>戰場自己會往前移，退不回去</td>
               <td>一個沿著寫好的路徑點移動的實體，生成區跟著它走。公車本身不會受傷</td>
               <td>5</td>
-              <td><span class="tag hi">高</span></td>
+              <td>✅ ch5a 5.4、5.14，ch5b 5.31</td>
             </tr>
             <tr>
               <td><code>ride</code><br /><b>乘坐</b></td>
@@ -2392,7 +2422,9 @@
                 便宜的做法：車廂不動，只換高度和可見範圍（每四分之一圈換一個站位）。真的移動平台成本很高
               </td>
               <td>6</td>
-              <td><span class="tag hi">高</span></td>
+              <td>
+                ✅ ch6b 6.22 <code>RIDE</code>：做成真的會轉的車廂，沒有改回 <code>holdout</code>
+              </td>
             </tr>
           </table>
         </div>
@@ -2400,21 +2432,21 @@
         <h3>支線與收集</h3>
         <div class="grid3">
           <div class="card">
-            <h4>鬧鐘收集</h4>
+            <h4>鬧鐘收集 <span class="tag">❌ 未做</span></h4>
             <p>
               每章藏五個鬧鐘。結局起床號響起時，隊伍撿到的鬧鐘會在畫面上一個個跟著響，撿越多越熱鬧。全戰役共用的進度，鼓勵重玩。
             </p>
             <span class="tag lo">成本 低</span>
           </div>
           <div class="card">
-            <h4>其他夜貓子</h4>
+            <h4>其他夜貓子 <span class="tag">❌ 未做</span></h4>
             <p>
               第一戰役的便條裡有好幾個撐著沒睡的人：帶位員班吉、鴿舍主人、水壩管理員、巡山員、韓德森先生。每章有一位躲在車隊或某個上鎖的房間，清掉門外的行屍，他們會打開一個補給櫃，並在結局出現在調度塔下。
             </p>
             <span class="tag mid">成本 中</span>
           </div>
           <div class="card">
-            <h4>夢話錄音帶</h4>
+            <h4>夢話錄音帶 <span class="tag">❌ 未做</span></h4>
             <p>
               夢泉公司睡眠實驗的錄音，每章兩卷。撿到時播一句沉睡者的夢話，解釋該章頭目在做什麼夢。延續第一戰役的便條。
             </p>
@@ -2425,7 +2457,7 @@
 
       <!-- ============ Plan ============ -->
       <section id="plan">
-        <div class="eyebrow">第七部分</div>
+        <div class="eyebrow">第七部分 · 階段 1–3 ✅ · 階段 4–5 ❌</div>
         <h2>建議製作順序</h2>
         <p>
           先做第 5
@@ -2438,6 +2470,7 @@
               <th>內容</th>
               <th>要回答的問題</th>
               <th>主要風險</th>
+              <th>狀態</th>
             </tr>
             <tr>
               <td><b>1 · 試作</b></td>
@@ -2446,24 +2479,28 @@
               </td>
               <td>不會動的頭目好不好玩？白天的畫面成立嗎？</td>
               <td>白天需要新的光照和霧設定，以及防盜警報的外觀</td>
+              <td>✅</td>
             </tr>
             <tr>
               <td><b>2 · 第 5 章完整</b></td>
               <td>上半其餘步驟和整個下半：床底怪、安全帽怪、<code>escort</code>、收費站大守</td>
               <td>護送值不值得它的成本？</td>
               <td>護送的生成區和尋路</td>
+              <td>✅</td>
             </tr>
             <tr>
               <td><b>3 · 第 6 章</b></td>
               <td>數羊群、牙仙、泡泡槍、發條鴨、消防水砲</td>
               <td>報點型頭目在路人隊伍裡行不行？</td>
               <td><code>ride</code> 可能要砍成一般的 <code>holdout</code></td>
+              <td>✅ <code>ride</code> 沒有砍</td>
             </tr>
             <tr>
               <td><b>4 · 第 7 章</b></td>
               <td>董事長、哼歌者、<code>quiet</code>、<code>capture</code>、六層樓</td>
               <td>潛行在四人合作裡有人願意配合嗎？</td>
               <td>六層樓的效能和可見性裁切</td>
+              <td>❌</td>
             </tr>
             <tr>
               <td><b>5 · 第 8 章</b></td>
@@ -2472,12 +2509,13 @@
               </td>
               <td>睏意是緊張還是煩？安靜的前半章撐不撐得住？</td>
               <td>三張新地圖加兩個頭目，份量超過第一戰役的兩章。建議三幕分三次發布</td>
+              <td>❌</td>
             </tr>
           </table>
         </div>
         <div class="note">
           <b>可以砍的東西，由先到後：</b
-          >枕頭堡壘（會動到尋路）、真的移動平台、其他夜貓子支線、泡泡槍。砍掉這四樣之後，每章仍然有一個頭目、一隻特感和至少一種新任務。
+          >枕頭堡壘（會動到尋路）、其他夜貓子支線。原本清單裡的真的移動平台（摩天輪）和泡泡槍都已經做了，不再列入。砍掉之後，每章仍然有一個頭目、一隻特感和至少一種新任務。
         </div>
       </section>
 
@@ -2485,18 +2523,22 @@
       <section id="decide">
         <div class="eyebrow">第八部分</div>
         <h2>已定案</h2>
-        <p>下面是照建議定下來的方向。試作階段如果發現問題，最可能要回頭改的是第 5 和第 7 項。</p>
+        <p>
+          下面是照建議定下來的方向，最右欄是做到哪裡。第 5、6 章做完後只有第 9 項（規模）改了數字。
+        </p>
         <div class="scroll">
           <table>
             <tr>
               <th>#</th>
               <th>題目</th>
               <th>決定</th>
+              <th>狀態</th>
             </tr>
             <tr>
               <td>1</td>
               <td>四章的關係</td>
               <td>一個連貫的第二戰役，第 5 至 8 章</td>
+              <td>✅ 第二戰役登錄（campaign 2），第 5、6 章已做</td>
             </tr>
             <tr>
               <td>2</td>
@@ -2505,21 +2547,25 @@
                 第 5、6 章在白天，第 7 章黃昏，第 8
                 章回到夜晚。小夜燈陷阱在白天換成防盜警報，規則不變
               </td>
+              <td>✅ 第 5、6 章白天、防盜警報；第 7、8 章 ❌</td>
             </tr>
             <tr>
               <td>3</td>
               <td>阿朵</td>
               <td>到現場開 9 號公車，第 5 章護送的就是她和車隊</td>
+              <td>✅ 第 5 章護送</td>
             </tr>
             <tr>
               <td>4</td>
               <td>佩爾</td>
               <td>也是沉睡者，不是反派頭目。打完不會死，結局不交代他有沒有醒</td>
+              <td>🟡 第 5 章撿到他的東西；董事長和結局 ❌</td>
             </tr>
             <tr>
               <td>5</td>
               <td>睏意</td>
               <td>先只放在睡魔戰，試玩後再決定要不要擴大</td>
+              <td>❌ 睏意未做</td>
             </tr>
             <tr>
               <td>6</td>
@@ -2528,11 +2574,13 @@
                 阿朵的調度塔，蓋在全新的河東舊城，不重用第 1
                 章的地圖。市中心只隔著河當遠景。原本的觀星岬和燈塔取消，芋頭的觀星社放在舊城的星星丘
               </td>
+              <td>❌ 第 8 章未做</td>
             </tr>
             <tr>
               <td>7</td>
               <td>新增的身世</td>
               <td>搖籃曲是阿朵唱給小雀的歌，起床號由阿朵本人唱。海苔是 HX-9 試驗的退件者</td>
+              <td>❌ 第 7、8 章才揭曉</td>
             </tr>
             <tr>
               <td>8</td>
@@ -2540,6 +2588,7 @@
               <td>
                 河谷醒來，開放結局。正式伏筆三條：海上的霧、醒不來的人、新的無線電聲音。其餘當彩蛋
               </td>
+              <td>❌</td>
             </tr>
             <tr>
               <td>9</td>
@@ -2547,6 +2596,10 @@
               <td>
                 第 5 至 7 章各 30 到 32 步、6 間安全屋、兩幕；第 8 章 42 步、8
                 間安全屋、三幕、兩個頭目。每一幕是獨立的地圖，可以從任何一幕開始
+              </td>
+              <td>
+                🟡 改成每幕 4 間安全屋：第 5 章 36 步、第 6 章 35 步、各 8
+                間安全屋。每幕獨立地圖、可從任一幕開始 ✅
               </td>
             </tr>
             <tr>
@@ -2556,6 +2609,7 @@
                 先做第 5
                 章上半當試作，再一幕一幕做、一幕一幕發布。要砍時先砍枕頭堡壘、真的移動平台、夜貓子支線、泡泡槍
               </td>
+              <td>✅ 照順序做完第 5、6 章；移動平台和泡泡槍沒砍</td>
             </tr>
           </table>
         </div>
@@ -2569,8 +2623,8 @@
 
       <footer>
         <p>
-          依據：<code>docs/campaign.md</code>、<code>docs/boss-contract.md</code>、<code>docs/specials-review.zh-hant.html</code>、<code>shared/constants.ts</code>、<code>shared/bosses.ts</code>、<code>shared/level.ts</code>。中文名稱沿用
-          <code>client/src/locales/zh-hant</code>；新名稱都是暫定。
+          依據：<code>docs/campaign.md</code>、<code>docs/campaign2.md</code>、<code>docs/ch5-contract.md</code>、<code>docs/ch6-contract.md</code>、<code>docs/boss-contract.md</code>、<code>docs/specials-review.zh-hant.html</code>、<code>shared/constants.ts</code>、<code>shared/bosses.ts</code>、<code>shared/level.ts</code>。中文名稱沿用
+          <code>client/src/locales/zh-hant</code>；第 7、8 章的新名稱仍是暫定。
         </p>
       </footer>
     </div>

@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Booby Traps</title>
+    <title>Booby Traps and Burst Rooms</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap"
     />
     <style>
-      /* Layout: one reading column of design-doc sections, matching docs/big-hold-on-v2.html. */
+      /* Layout: one reading column of design-doc sections. */
       :root {
         --bg: #f6f3fb;
         --panel: #ffffff;
@@ -326,21 +326,147 @@
       .rule {
         border-top: 3px solid var(--accent);
       }
+      .tag.ok {
+        background: var(--safe);
+        color: #fff;
+      }
+      .tag.part {
+        background: var(--lure);
+        color: #fff;
+      }
+      .tag.no {
+        background: var(--wall);
+        color: #fff;
+      }
     </style>
   </head>
   <body>
     <div class="wrap">
       <header style="display: grid; gap: 14px">
-        <div class="eyebrow">Chibi Outbreak · design proposal for review</div>
-        <h1>Booby Traps</h1>
+        <div class="eyebrow">Chibi Outbreak · design doc · shipped, status as of 2026-12-14</div>
+        <h1>Booby Traps and Burst Rooms</h1>
         <p class="lede">
           Things on the map that make a noise when you handle them carelessly. A Snoozle car alarm
           that sings a lullaby when you shoot it, a nightlight that plays one when you walk past. In
           Mallow Bay the sleepers swarm anything awake and noisy, so a noise at the wrong moment
           brings the horde. Every trap can be seen before it goes off, and every trap can be set off
-          on purpose for a reason.
+          on purpose for a reason. Burst rooms, the closed side rooms that may be full of zombies,
+          are covered in their own section at the end.
         </p>
       </header>
+
+      <section>
+        <div class="eyebrow">Status</div>
+        <h2>What shipped</h2>
+        <div class="tbl">
+          <table>
+            <thead>
+              <tr>
+                <th>Proposal</th>
+                <th>Status</th>
+                <th>Where</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  Snoozle alarm car (shot, blast, 1 s of fire, Charger hit; lure, wake, horde)
+                </td>
+                <td>✅ implemented</td>
+                <td class="ref">
+                  server/traps.ts <code>Traps</code> · LevelBuilder.alarmCar · constants.ts
+                  <code>TRAP.car</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Nightlight sensor (0.6 s chirp, one hit breaks it)</td>
+                <td>✅ implemented</td>
+                <td class="ref">LevelBuilder.nightlight · <code>TRAP.light</code></td>
+              </tr>
+              <tr>
+                <td>
+                  Daylight skin of the nightlight: a shop security alarm (not in the proposal)
+                </td>
+                <td>✅ added later</td>
+                <td class="ref">
+                  LevelBuilder.securityAlarm · <code>TrapSkin 'alarm'</code> · docs/ch5-contract.md
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  Trap horde replaces the next timed horde; per-difficulty sizes; team-size scale
+                </td>
+                <td>✅ implemented</td>
+                <td class="ref">
+                  Room.trapNoise · server/tuning.ts <code>TRAP_HORDE</code>, <code>TRAP_TEAM</code>
+                </td>
+              </tr>
+              <tr>
+                <td>Traps dark during holdouts and boss fights</td>
+                <td>✅ implemented</td>
+                <td class="ref">Room.trapsDark · <code>['traps', on]</code> event</td>
+              </tr>
+              <tr>
+                <td>Placement validator (no traps in safe rooms or holdout arenas; 30 m gap)</td>
+                <td>
+                  🟡 partial: the "hidden spawn within reach" rule was not built; the gap is a
+                  straight-line warning
+                </td>
+                <td class="ref">
+                  shared/validate.ts <code>checkTraps</code>, <code>TRAP_MIN_GAP</code>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  Feedback: dash light, flashing headlights, nightlight cone, jingle, chirp, banner,
+                  kill feed
+                </td>
+                <td>✅ implemented</td>
+                <td class="ref">client/src/traps.ts · trapgfx.ts · audio.ts · main.ts</td>
+              </tr>
+              <tr>
+                <td>Loot in an alarm car's boot, one per chapter</td>
+                <td>
+                  🟡 partial: chapters 2, 3 and 4 only (chapter 1 lost its boot loot in the revamp;
+                  none in chapters 5–6)
+                </td>
+                <td class="ref">ch2.ts, ch3.ts, ch4.ts <code>b.pick</code> by the car</td>
+              </tr>
+              <tr>
+                <td>Puffers set off cars</td>
+                <td>⛔ decided no</td>
+                <td class="ref">Traps.blast: "Puffers don't count"</td>
+              </tr>
+              <tr>
+                <td>Reward for using a car on purpose (later timed horde)</td>
+                <td>❌ not done</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td>More traps: fire-exit door, fuel barrel, Hush fog machine, glass and cans</td>
+                <td>❌ not done</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td>Burst rooms (not in the original proposal)</td>
+                <td>✅ implemented</td>
+                <td class="ref">
+                  server/bursts.ts · LevelBuilder.burstRoom / fakeDoor · tuning.ts
+                  <code>BURST</code> · client/src/sidedoors.ts
+                </td>
+              </tr>
+              <tr>
+                <td>Proof: dev checks and scenarios</td>
+                <td>✅ implemented</td>
+                <td class="ref">
+                  npm run check:traps · npm run check:bursts · scripts/scenarios/traps.ts (Testing
+                  Room trap row and burst corridor)
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section>
         <div class="eyebrow">Why</div>
@@ -348,10 +474,7 @@
         <div class="grid2">
           <div class="card">
             <h3>Streets are just a backdrop</h3>
-            <p>
-              Chapters 1, 2 and 4 park 49 cars between them. Today they are walls with paint. Traps
-              make some of them worth looking at.
-            </p>
+            <p>Parked cars were walls with paint. Traps make some of them worth looking at.</p>
           </div>
           <div class="card">
             <h3>Hordes come from the clock</h3>
@@ -410,7 +533,7 @@
       </section>
 
       <section>
-        <div class="eyebrow">First slice</div>
+        <div class="eyebrow">Shipped</div>
         <h2>Two traps with opposite lessons</h2>
         <p>
           The car alarm teaches "don't shoot it". The nightlight teaches "shoot it first". Build
@@ -419,8 +542,9 @@
 
         <div class="trap">
           <div class="spec">
-            <span class="tag now">Build first</span>
+            <span class="tag ok">✅ Implemented</span>
             <h3>Snoozle car alarm</h3>
+            <p class="ref">LevelBuilder.alarmCar · server/traps.ts · TRAP.car</p>
             <p>
               An ordinary parked car with a blinking red light on the dashboard and a Snoozle
               sticker on the windscreen. Shoot it and it plays a lullaby jingle at full volume.
@@ -455,7 +579,7 @@
               <dt>Upside</dt>
               <dd>
                 Set it off on purpose, wait for the crowd to gather, then throw a molotov or a pipe
-                bomb at the car. Optional loot in the boot (see decisions).
+                bomb at the car. Some cars have loot in the open boot (chapters 2–4).
               </dd>
             </dl>
           </div>
@@ -550,8 +674,9 @@
 
         <div class="trap">
           <div class="spec">
-            <span class="tag now">Build first</span>
+            <span class="tag ok">✅ Implemented</span>
             <h3>Nightlight sensor</h3>
+            <p class="ref">LevelBuilder.nightlight / securityAlarm · TRAP.light</p>
             <p>
               A Snoozle nightlight plugged into a wall, throwing a soft cone of light across a
               corridor or a doorway. It plays a lullaby to whoever walks into the light.
@@ -581,6 +706,12 @@
               <dd>
                 Indoors, in rooms full of sleepers: hospital wards, the hotel, the plant offices. It
                 guards a doorway that the critical path goes through.
+              </dd>
+              <dt>Daylight</dt>
+              <dd>
+                The daylight chapters (5 and 6) use the same trap as a shop security alarm: a box
+                with a blinking red lamp and a red sensor line sweeping the cone. It beeps twice,
+                then rings. Same rules, different skin.
               </dd>
             </dl>
           </div>
@@ -631,7 +762,12 @@
 
       <section>
         <div class="eyebrow">Later, on the same framework</div>
-        <h2>More traps</h2>
+        <h2>More traps <span class="tag no">❌ Not built</span></h2>
+        <p>
+          None of these exist yet; they remain ideas for the same trigger-then-noise path. The
+          closest shipped relative of the fire-exit door is the burst room below, which turns a side
+          door into a horde without the team choosing to open it.
+        </p>
         <div class="tbl">
           <table>
             <thead>
@@ -682,7 +818,7 @@
 
       <section>
         <div class="eyebrow">Fairness</div>
-        <h2>Director and difficulty</h2>
+        <h2>Director and difficulty <span class="tag ok">✅ Implemented</span></h2>
         <div class="grid2">
           <div class="card">
             <h3>Director rules</h3>
@@ -693,11 +829,15 @@
                 >), as the anti-camping horde already does.
               </li>
               <li>
-                Traps are off during holdouts and while a Brute is up. Their lights go dark, so the
-                tell matches. (Not while someone is down: that flips too often, and the lights would
-                flicker.)
+                Traps are off during holdouts and while a Brute or a signature boss is up
+                (<code>Room.trapsDark</code>). Their lights go dark, so the tell matches. (Not while
+                someone is down: that flips too often, and the lights would flicker.)
               </li>
               <li>Single use. A trap that has gone off never goes off again.</li>
+              <li>
+                During a <code>quiet</code> step a trap also counts as a big noise spike
+                (<code>QUIET.spikes.trap</code>, shared/quests.ts).
+              </li>
               <li>None in Big Hold On arenas or safe rooms.</li>
             </ul>
           </div>
@@ -742,26 +882,30 @@
           is for a team of four: three survivors get ⅚ of it and one or two get ⅔ (so 1.2× becomes
           0.8× on Normal), after a solo playtest where one car's 16 walkers, plus the sleepers and
           commons it woke, downed a player seconds after the ring (<code>TRAP_TEAM</code>, decided
-          2026-11-27).
+          2026-11-27). The numbers live in <code>server/tuning.ts</code> <code>TRAP_HORDE</code>.
         </p>
       </section>
 
       <section>
         <div class="eyebrow">Maps</div>
-        <h2>Placement</h2>
+        <h2>Placement <span class="tag part">🟡 Mostly as proposed</span></h2>
         <div class="grid2">
           <div class="card">
             <h3>Rules</h3>
             <ul>
               <li>Visible from at least 20 m along the way the team approaches.</li>
-              <li>At most one trap in view at a time, at least 30 m apart along the path.</li>
+              <li>At most one trap in view at a time, at least 30 m apart.</li>
               <li>
                 Alarm cars sit where fights already happen (a street the horde runs down), so a
                 stray shot is a real risk.
               </li>
               <li>
-                The validator rejects traps inside a holdout arena or a safe room, or with no hidden
-                spawn within reach.
+                The validator (<code>checkTraps</code> in <code>shared/validate.ts</code>, run by
+                <code>npm run check:maps</code>) rejects traps in a safe room or a holdout arena (12
+                path tiles round the stand, 20 for a Big Hold On, plus its lanes and area). The 30 m
+                gap is only a straight-line warning (<code>TRAP_MIN_GAP</code>). The proposed "no
+                hidden spawn within reach" check was not built: the horde simply comes from the
+                nearest hidden spawn.
               </li>
             </ul>
           </div>
@@ -770,45 +914,57 @@
               <thead>
                 <tr>
                   <th>Chapter</th>
-                  <th>Cars today</th>
-                  <th>Alarm cars</th>
-                  <th>Nightlights</th>
+                  <th>Proposed cars / lights</th>
+                  <th>Shipped cars</th>
+                  <th>Shipped lights</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td>1 · teaching</td>
-                  <td class="num">26</td>
-                  <td class="num">2, the first early with a Dot radio warning</td>
+                  <td class="num">2 / 2</td>
+                  <td class="num">3</td>
                   <td class="num">2</td>
                 </tr>
                 <tr>
                   <td>2</td>
-                  <td class="num">10</td>
+                  <td class="num">4 / 2</td>
                   <td class="num">4</td>
                   <td class="num">2</td>
                 </tr>
                 <tr>
                   <td>3</td>
+                  <td class="num">0–2 / 4–6</td>
                   <td class="num">1</td>
-                  <td class="num">0–2</td>
-                  <td class="num">4–6 (indoors)</td>
+                  <td class="num">4</td>
                 </tr>
                 <tr>
                   <td>4</td>
-                  <td class="num">13</td>
+                  <td class="num">6 / 2</td>
                   <td class="num">6</td>
                   <td class="num">2</td>
+                </tr>
+                <tr>
+                  <td>5a · 5b</td>
+                  <td class="num">—</td>
+                  <td class="num">14 · 20</td>
+                  <td class="num">4 · 3 security alarms</td>
+                </tr>
+                <tr>
+                  <td>6a · 6b</td>
+                  <td class="num">—</td>
+                  <td class="num">1 · 2</td>
+                  <td class="num">6 · 6 security alarms</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
         <p>
-          Chapter 1 introduces it: right after the first safe room, Dot says something like
+          Chapter 1 introduces it: as the team heads down Marshmallow Avenue, Dot radios
           <i
-            >"Careful near the cars, sweet pea. Snoozle alarms play the lullaby, and the sleepers
-            love it."</i
+            >"Don't shoot the cars, sweet pea. Snoozle alarms play the lullaby, and sleepers love
+            it."</i
           >
           The first alarm car stands alone in an open street, so it's an easy lesson.
         </p>
@@ -816,31 +972,33 @@
 
       <section>
         <div class="eyebrow">Readability</div>
-        <h2>Feedback</h2>
+        <h2>Feedback <span class="tag ok">✅ Implemented</span></h2>
         <div class="grid2">
           <div class="card">
             <h3>Sound</h3>
             <p>
-              Synthesised in <code>client/src/audio.ts</code>: a car horn pulse under a music-box
-              version of the lullaby, positional, audible across the map. The nightlight gets a soft
-              chirp (the 0.6 s warning), then a brighter music-box phrase. Both stop with a clear
-              wind-down.
+              Synthesised in <code>client/src/audio.ts</code> (driven by
+              <code>client/src/traps.ts</code>): a car horn pulse under a music-box version of the
+              lullaby, positional, audible across the map. The nightlight gets a soft chirp (the 0.6
+              s warning), then a brighter music-box phrase. Both stop with a clear wind-down.
             </p>
           </div>
           <div class="card">
             <h3>Text</h3>
             <p>
-              Banner: <b>CAR ALARM!</b> Kill feed: <b>"Pip set off a car alarm!"</b>, or
-              <b>"A Charger set off a car alarm!"</b> when it was the Charger. Nightlight:
-              <b>"Nori woke the ward!"</b>
+              Banners: <b>CAR ALARM!</b>, <b>NIGHTLIGHT!</b>, <b>SECURITY ALARM!</b>. Kill feed
+              (server/traps.ts): <b>"Pip set off a car alarm!"</b>,
+              <b>"A Charger set off a car alarm!"</b>, <b>"Nori tripped a nightlight!"</b> /
+              <b>"… tripped a security alarm!"</b>, or "A car alarm went off!" when nobody did it.
             </p>
           </div>
           <div class="card">
             <h3>Visuals</h3>
             <p>
               The car's headlights flash in time with the jingle and the dash light goes solid while
-              it rings. A spent trap goes dark. Lights are small separate entities, so the baked
-              world and its culling tables are untouched.
+              it rings. A spent trap goes dark. Lights are small separate entities
+              (<code>client/src/trapgfx.ts</code>), so the baked world and its culling tables are
+              untouched.
             </p>
           </div>
           <div class="card">
@@ -854,110 +1012,270 @@
       </section>
 
       <section>
-        <div class="eyebrow">Work list</div>
-        <h2>How it plugs in</h2>
+        <div class="eyebrow">Code map</div>
+        <h2>Where it lives</h2>
         <div class="grid2">
           <div class="card">
             <h3>Shared</h3>
             <ul>
               <li>
-                <code>shared/level.ts</code>: a <code>traps: Trap[]</code> list on the level and a
-                builder call <code>.trap('caralarm' | 'nightlight', …)</code>. It places the prop
-                and registers the trap, plus a cell → trap lookup.
+                <code>shared/level.ts</code>: <code>Trap</code>, <code>TrapKind</code>,
+                <code>TrapSkin</code>; <code>ChapterDef.traps</code>; builder calls
+                <code>alarmCar()</code> (a 'car' prop plus a trap), <code>nightlight()</code>,
+                <code>securityAlarm()</code>.
               </li>
               <li>
-                <code>shared/constants.ts</code>: <code>TRAP</code> tuning (ring time, lure reach,
-                wake radius, horde share per difficulty).
+                <code>shared/constants.ts</code>: <code>TRAP</code> (ring, lure reach, wake radii,
+                hit pads, cone) and <code>TRAP_ST</code> (ARMED, WARN, RING, SPENT).
               </li>
               <li>
-                <code>shared/protocol.ts</code>: a <code>['trap', id, kind, state, by]</code> event,
-                plus spent traps in the join snapshot.
+                <code>shared/protocol.ts</code>: <code>['trap', id, state, by]</code> (by: survivor
+                id, 0 nobody, -1 a Charger), <code>['traps', on]</code> for the dark/live switch,
+                and trap states in the join message.
               </li>
-              <li><code>shared/validate.ts</code>: placement rules.</li>
+              <li><code>shared/validate.ts</code>: <code>checkTraps</code>.</li>
             </ul>
-            <p class="ref">shared/level.ts · constants.ts · protocol.ts · validate.ts</p>
           </div>
           <div class="card">
             <h3>Server</h3>
             <ul>
               <li>
-                Trigger checks: the point where a shot's <code>L.ray</code> ends, blast radius, fire
-                patches, and the Charger's wall-hit.
+                <code>server/traps.ts</code>: <code>Traps</code> behind the
+                <code>TrapHost</code> interface. Triggers: <code>shot()</code> (the claimed end of a
+                bullet), <code>blast()</code>, fire on a car, <code>charge()</code>; per-tick
+                nightlight cones; silent break on a hit.
               </li>
               <li>
-                Consequence: <code>alertNear</code>, a lure entry at the car,
-                <code>spawnWave({ noise: cell })</code>, director timer pushed back.
+                <code>server/room.ts</code>: <code>trapNoise</code> (lure, horde from the nearest
+                hidden spawn, director timer pushed back) and <code>trapsDark</code>.
               </li>
-              <li>Disarm (nightlight): any hit on its cell marks it spent with no noise.</li>
+              <li>
+                <code>server/tuning.ts</code>: <code>TRAP_HORDE</code>, <code>TRAP_TEAM</code>.
+              </li>
             </ul>
-            <p class="ref">server/room.ts · server/combat.ts · server/tuning.ts</p>
           </div>
           <div class="card">
             <h3>Client</h3>
             <ul>
+              <li><code>client/src/traps.ts</code>: trap states, sounds.</li>
+              <li><code>client/src/trapgfx.ts</code>: dash light, headlights, sheep, cone.</li>
+              <li><code>client/src/audio.ts</code>: jingle, chirp, wind-down, break.</li>
               <li>
-                The dash light and nightlight cone as small dynamic entities, ringing and spent
-                states.
+                <code>client/src/main.ts</code>: banners; translations in
+                <code>client/src/locales/zh-hant/</code>.
               </li>
-              <li>Audio: the jingle, the chirp, the wind-down.</li>
-              <li>HUD: banner and kill-feed lines, with translations.</li>
             </ul>
-            <p class="ref">client/src/world.ts · audio.ts · hud.ts · main.ts</p>
           </div>
           <div class="card">
             <h3>Proof</h3>
             <ul>
-              <li>Typecheck, map validator, smoke test.</li>
               <li>
-                A scripted server check that shooting a car, a blast and walking into a nightlight
-                each set a trap off. (The range map runs without the server, so it can't host
-                traps.)
+                <code>npm run check:traps</code> (<code>scripts/check-traps.ts</code>): in every
+                chapter, a shot, a blast and walking into a nightlight each set a trap off.
               </li>
-              <li>Netcode review of the new event; a playtest on chapter 1's teaching car.</li>
+              <li>
+                <code>npm run test:scenarios -- 'trap-*'</code>: the Testing Room's trap row (<code
+                  >shared/testroom.ts</code
+                >
+                <code>TEST_TRAPS</code>).
+              </li>
+              <li><code>npm run check:maps</code> for placement.</li>
             </ul>
           </div>
         </div>
       </section>
 
       <section>
-        <div class="eyebrow">Decided 2026-11-26</div>
+        <div class="eyebrow">Decided 2026-11-26 · settled in code</div>
         <h2>Decisions</h2>
         <p>
-          All four proposals accepted. On review, trap counts and trap horde sizes were both doubled
-          from the first draft (the tables above show the new numbers).
+          All four proposals were accepted. On review, trap counts and trap horde sizes were both
+          doubled from the first draft (the tables above show the shipped numbers).
         </p>
         <div class="grid2">
           <div class="card decide">
-            <h3>1 · Puffer explosions</h3>
+            <h3>1 · Puffer explosions <span class="tag no">⛔ No</span></h3>
             <p>
-              Does a Puffer popping next to an alarm car set it off? It's funny and fits the rules,
-              but the team didn't choose that shot. Decided: <b>no</b>. Only bullets, blasts, fire
-              and the Charger.
+              A Puffer popping next to a car does not set it off: the team didn't choose that shot.
+              Only bullets, blasts, fire and the Charger (<code>Traps.blast</code>).
             </p>
           </div>
           <div class="card decide">
-            <h3>2 · Loot in the boot</h3>
+            <h3>2 · Loot in the boot <span class="tag part">🟡 Partial</span></h3>
             <p>
-              Some alarm cars have a pickup in the open boot (ammo, a throwable), so there's a
-              reason to go near them. Decided: <b>yes</b>, one in each chapter.
+              Decided yes, one per chapter, so there's a reason to go near a car. Shipped in chapter
+              2 (a firebomb), chapter 3 (ammo) and chapter 4 (a Rattle Bomb). Chapter 1's revamp and
+              chapters 5–6 have none.
             </p>
           </div>
           <div class="card decide">
-            <h3>3 · Reward for using it on purpose</h3>
+            <h3>3 · Reward for using it on purpose <span class="tag no">❌ Not done</span></h3>
             <p>
               If most of the trap horde dies within 6 s of the alarm stopping, the next timed horde
-              comes a little later. It rewards the molotov play, but it's harder to explain.
-              Decided: <b>not in the first slice</b>.
+              would come a little later. Left out of the first slice as harder to explain, and not
+              built since.
             </p>
           </div>
           <div class="card decide">
-            <h3>4 · Scope of the first slice</h3>
+            <h3>4 · Scope of the first slice <span class="tag ok">✅ Both</span></h3>
             <p>
-              Car alarm and nightlight together, or the car alarm alone first and the nightlight in
-              a second pass. Decided: <b>both</b>, since they share the server path and teach
+              Car alarm and nightlight shipped together, since they share the server path and teach
               together.
             </p>
           </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="eyebrow">A related system</div>
+        <h2>Burst rooms <span class="tag ok">✅ Implemented</span></h2>
+        <p class="ref">
+          server/bursts.ts <code>Bursts</code> / <code>BurstHost</code> · server/tuning.ts
+          <code>BURST</code> · shared/level.ts <code>BurstRoom</code>,
+          <code>LevelBuilder.burstRoom()</code>, <code>fakeDoor()</code>,
+          <code>burstSupplies()</code> · client/src/sidedoors.ts · scripts/check-bursts.ts
+        </p>
+        <p>
+          A burst room is a closed side room off the route that may be full of zombies. Like a trap
+          it is a fight the map hands the team rather than the director's clock; unlike a trap it
+          has no tell. Each chapter lists several candidates behind side doors, mixed among many
+          look-alike doors that never open, and each run the server makes a few of them live.
+          Nothing a client receives differs between a live room and a dud until one bursts, so every
+          side door is a small worry and the team can't learn the map's answers.
+        </p>
+        <div class="grid2">
+          <div class="card">
+            <h3>Triggers</h3>
+            <ul>
+              <li>
+                <b>fuse</b>: a standing survivor within 4 m of the door, on its storey and in sight,
+                lights a 0.6–1.4 s fuse. It burns on wherever they go.
+              </li>
+              <li>
+                <b>behind</b>: once a survivor has come within 8 m, the room goes when every
+                standing survivor is past the door along the route and at least 3 m from it, as long
+                as the nearest is within 18 m. The zombies come from behind.
+              </li>
+              <li><b>either</b>: the server rolls one per run.</li>
+              <li>
+                Held shut while a holdout runs, a Brute or boss is up, the escape is on, or a
+                survivor is down or pinned (<code>Room.burstsBlocked</code>).
+              </li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>The pick, per run</h3>
+            <ul>
+              <li>
+                About a quarter of a chapter's candidates go live (at least one), at least 40 m of
+                walk apart where the map allows (<code>BURST.live</code>, <code>apart</code>).
+              </li>
+              <li>A wipe, restart or checkpoint restore shuts every room and picks again.</li>
+              <li>Single use. A burst is not a horde: no director timers move.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Size</h3>
+            <ul>
+              <li>
+                Authored for four survivors: 12 for a fuse room, 16 otherwise (an
+                <code>either</code> room that rolls fuse gets 0.75 of it). Scaled by survivors / 4,
+                at most 24, times 0.75 / 1 / 1.15 / 1.3 by difficulty.
+              </li>
+              <li>Solo: 8 × difficulty, at most 10, fuse only, no special.</li>
+              <li>
+                An optional special inside (Charger, Leaper or Piggyback) counts as 4 of the size,
+                needs a free director special slot and to be introduced (else commons), and can't
+                use its ability for 1 s.
+              </li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>The burst</h3>
+            <ul>
+              <li>
+                A <code>['burst', id, x, z, y, special]</code> event, then the side door opens (the
+                normal door bit and 'door' event) and its leaves fly off.
+              </li>
+              <li>
+                The zombies spawn inside at that moment. The first two (the special first) stumble
+                out of the doorway for 0.4 s; anyone within 2.6 m of the door is knocked back, not
+                bitten.
+              </li>
+              <li>
+                A crowd yell, heavier with a roar when a special is inside (<code>audio.ts</code>).
+              </li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Supplies</h3>
+            <p>
+              Every room holds ammo, a med (a medkit when a special is inside, else a plaster) and
+              Gummy Vitamins; a behind or either room adds a throwable (Hot Sauce or Rattle Bomb).
+              They can't be taken while the door is shut. Dressing keeps the room's back wall clear
+              for them.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Placement and proof</h3>
+            <ul>
+              <li>
+                <code>npm run check:bursts</code>: each room sealed except its door, the door a
+                'side' door opening onto reachable floor, not in a safe room or a holdout's area or
+                lanes, at least 25 m from any safe-room door, door ids within the door mask,
+                supplies inside; every side door, real or fake, in a full-height wall (no tell by
+                height); a headless walk-past bursts forced-live rooms and never a dud.
+              </li>
+              <li>
+                <code>npm run test:scenarios -- 'burst-*'</code> in the Testing Room's burst
+                corridor; dev <code>dbgb</code> forces a room live, dud or burst.
+              </li>
+              <li>
+                The guide's map viewer (<code>client/tools/maps.ts</code>) marks rooms by trigger.
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="tbl">
+          <table>
+            <thead>
+              <tr>
+                <th>Chapter</th>
+                <th>1</th>
+                <th>2</th>
+                <th>3</th>
+                <th>4</th>
+                <th>5a</th>
+                <th>5b</th>
+                <th>6a</th>
+                <th>6b</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Burst rooms</td>
+                <td class="num">9</td>
+                <td class="num">8</td>
+                <td class="num">10</td>
+                <td class="num">10</td>
+                <td class="num">2</td>
+                <td class="num">3</td>
+                <td class="num">5</td>
+                <td class="num">5</td>
+              </tr>
+              <tr>
+                <td>Look-alike doors</td>
+                <td class="num">27</td>
+                <td class="num">17</td>
+                <td class="num">21</td>
+                <td class="num">24</td>
+                <td class="num">4</td>
+                <td class="num">10</td>
+                <td class="num">6</td>
+                <td class="num">5</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
     </div>
