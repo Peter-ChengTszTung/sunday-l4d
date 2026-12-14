@@ -8,8 +8,14 @@ import { WEAPONS, ZT } from '../shared/constants';
 import type { Party } from './party';
 import { sample, type Sample } from './live-benchmark';
 import { frameProbe } from './frame-probe';
+import { profileRendering } from './profile-start';
 
-export async function measureSquad(group: Party, stage: 'performance' | 'stress' | 'skirmish') {
+export async function measureSquad(
+  group: Party,
+  stage: 'performance' | 'stress' | 'skirmish',
+  profile: boolean,
+) {
+  assert(['performance', 'stress', 'skirmish'].includes(stage));
   const stress = stage === 'stress',
     replenish = stage === 'skirmish';
   assert.equal(group.team.length, 4);
@@ -22,6 +28,7 @@ export async function measureSquad(group: Party, stage: 'performance' | 'stress'
     ids: group.ids,
     lineup: group.modes,
     monitor: observer.label,
+    profile,
     concurrentRenderers: stress ? 4 : 1,
     screens: await group.all((p) =>
       p.call(`const d=engine.graphicsDevice;
@@ -31,7 +38,7 @@ export async function measureSquad(group: Party, stage: 'performance' | 'stress'
   };
   group.log('setup', setup);
   await group.all((p, i) =>
-    stress || i === monitor ? p.call(frameProbe(false)) : Promise.resolve(),
+    stress || i === monitor ? p.call(frameProbe(profile && i === monitor)) : Promise.resolve(),
   );
   const gun = WEAPONS.findIndex((w) => w.id === 'smg');
   assert(gun >= 0);
@@ -56,8 +63,13 @@ export async function measureSquad(group: Party, stage: 'performance' | 'stress'
     );
     await group.frames(48);
   };
+  let finish: (() => Promise<void>) | undefined;
   for (const scene of replenish ? ['skirmish'] : ['squad', 'boss']) {
     await reset();
+    if (profile && !finish) {
+      await observer.call('frameProbe.stalls.length=0');
+      finish = await profileRendering(observer.page, group.dir, stage);
+    }
     const boss = scene === 'boss';
     const baseline = await group.all((p) => p.call<number>('q.events.length=0;return q.snaps'));
     // Suspend just the three extra rasterizers for the one-view trial.
@@ -149,10 +161,20 @@ export async function measureSquad(group: Party, stage: 'performance' | 'stress'
       if (boss) assert(peer.bosses.length > 0);
     }
     await group.frames(5);
-    await group.capture(scene);
+    // Screenshot capture drains WebGL and inspects every program. Keep it
+    // outside the CPU trace and the list of long frames.
+    if (!profile) await group.capture(scene);
     writeFileSync(
       join(group.dir, 'benchmark.json'),
       JSON.stringify({ startup: setup, samples }, null, 2) + '\n',
     );
+  }
+  if (finish) {
+    const details = await observer.call(
+      `return {stalls:frameProbe.stalls,uploads:window.transferCosts,targets:frameProbe.targets,disjoint:frameProbe.disjoint??0}`,
+    );
+    writeFileSync(join(group.dir, 'interruptions.json'), JSON.stringify(details, null, 2) + '\n');
+    await finish();
+    await group.capture('after-profile');
   }
 }

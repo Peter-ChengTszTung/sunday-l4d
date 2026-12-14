@@ -20,7 +20,8 @@ const install = `
      const desc=m.shaderDesc;
      if(!desc.fragmentGLSL?.includes('uniform float uTorchUse;'))continue;
      const use=m.getParameter('uTorchUse')?.data;
-     if(use===0||use===1)surfaces.set(m,{desc,use});
+     const ceil=m.getParameter('uCeil')?.data;
+     if(use===0||use===1)surfaces.set(m,{desc,use,ceil});
    }
  }
  const auto=engine.autoRender, frozen=q.frozen, network=g.net.onMessage;
@@ -44,7 +45,10 @@ const install = `
         }
       }else if(mode==='depth'){
         const layer=engine.scene.layers.getLayerByName('World');
-        const visible=layer.meshInstances.filter(mi=>mi.visible&&mi.instancingCount>0&&mi.material.shaderDesc?.uniqueName==='Scenery');
+        // A previous variant in this same trial may have changed the program
+        // name. Classify by the original material, not the generated variant.
+        const visible=layer.meshInstances.filter(mi=>mi.visible&&mi.instancingCount>0&&
+          (surfaces.get(mi.material)?.desc??mi.material.shaderDesc)?.uniqueName==='Scenery');
         if(!visible.length)throw Error('No scenery to test');
         const source=visible[0].material;
         const mat=new source.constructor({...source.shaderDesc,uniqueName:'SceneryTestDepth',
@@ -67,10 +71,11 @@ const install = `
           for(const copy of depth)copy.destroy();
           mat.destroy();
         });
-      }else if(mode==='world'||mode==='scenery'||mode==='beam'){
+      }else if(mode==='world'||mode==='scenery'||mode==='beam'||mode==='ceiling'){
         if(!surfaces.size)throw Error('No shader materials in scene');
-        for (const [m,{desc,use}] of surfaces){
+        for (const [m,{desc,use,ceil}] of surfaces){
           if(mode==='scenery' && desc.uniqueName!=='Scenery')continue;
+          if(mode==='ceiling'&&ceil!==0&&ceil!==1)throw Error('Unexpected ceiling flag: '+ceil);
           active.push(()=>{m.shaderDesc=desc;m.update()});
           const current=m.shaderDesc;
           const fragmentGLSL=mode==='beam'?current.fragmentGLSL
@@ -78,8 +83,10 @@ const install = `
             .replace('blocked*flashlight(uTorchPos,uTorchDir,delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);',
               'blocked*power*beamLight(n,eye,normalize(-delta),albedo,specular,rough);}')
             .replace('torch+=flashlight(uMateTorch[i].xyz,uMateDir[i],delta)*','float beam=flashlight(uMateTorch[i].xyz,uMateDir[i],delta); if(beam>0.)torch+=beam*')
+            :mode==='ceiling'?current.fragmentGLSL.replace('uniform float uCeil;','const float uCeil='+ceil+'.;')
             :current.fragmentGLSL.replace('uniform float uTorchUse;','const float uTorchUse='+use+'.;');
-          m.shaderDesc={...current,uniqueName:current.uniqueName+mode+use,fragmentGLSL};
+          if(fragmentGLSL===current.fragmentGLSL)throw Error('No shader substitution: '+mode+' '+desc.uniqueName);
+          m.shaderDesc={...current,uniqueName:current.uniqueName+mode+(mode==='ceiling'?ceil:use),fragmentGLSL};
           m.update();
         }
       }else throw Error(mode);
@@ -145,7 +152,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
   const choices = options.split(',');
   for (const v of choices)
     for (const change of v.split('+'))
-      assert(['resolve', 'world', 'scenery', 'depth', 'beam'].includes(change));
+      assert(['resolve', 'world', 'scenery', 'depth', 'beam', 'ceiling'].includes(change));
   const setup = await p.call(install);
   const blocks: Block[] = [];
   const images: Record<string, Image> = {};

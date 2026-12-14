@@ -179,6 +179,7 @@ export async function party(
   legs: number,
   lineup: string,
   hardware: boolean,
+  profile = false,
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
@@ -195,6 +196,7 @@ export async function party(
     return enhanced ? 'realistic' : 'classic';
   });
   const timing = stage === 'performance' || stage === 'stress' || stage === 'skirmish';
+  assert(!profile || timing, 'A squad profile requires a benchmark stage');
   const group = new Party(dir, modes, timing ? modes.map(() => '1') : quality);
   group.log('lineup', modes);
   const opened: CdpPage[] = [];
@@ -210,6 +212,7 @@ export async function party(
       const real = modes[i] === 'realistic';
       const capKey = real ? 'chibi.realism.scale' : 'chibi.scale';
       if (i) await page.init(inspect);
+      if (profile && i === 1) await page.init((await import('./frame-probe')).transfers);
       await page.init(`localStorage.setItem('chibi.presentation','${real ? 'realistic' : 'classic'}');
      ${i === 1 && !timing ? "localStorage.removeItem('" + capKey + "')" : "localStorage.setItem('" + capKey + "','" + group.caps[i] + "')"};
      ${observe}`);
@@ -248,7 +251,7 @@ export async function party(
         [...group.ids].sort((a, b) => a - b),
         'join order',
       );
-    if (timing) await (await import('./squad-benchmark')).measureSquad(group, stage);
+    if (timing) await (await import('./squad-benchmark')).measureSquad(group, stage, profile);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')

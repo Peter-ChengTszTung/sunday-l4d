@@ -5,6 +5,30 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CdpPage, CPUProfile } from './cdp';
 
+/** Separate diagnostic runs. Profiling and allocation tracking change timing. */
+export async function profileRendering(page: CdpPage, dir: string, phase: string) {
+  const stopCPU = await page.profile();
+  const stopHeap = await page.allocations();
+  return async () => {
+    const trace = await stopCPU();
+    const allocations = await stopHeap();
+    const collected = new Set(
+      trace.nodes
+        .filter((n) => n.callFrame.functionName === '(garbage collector)')
+        .map((n) => n.id),
+    );
+    let sampledGcMs = 0;
+    trace.samples.forEach((id, i) => {
+      if (collected.has(id)) sampledGcMs += trace.timeDeltas[i] / 1000;
+    });
+    writeFileSync(join(dir, 'render.cpuprofile'), JSON.stringify(trace));
+    writeFileSync(
+      join(dir, 'costs.json'),
+      JSON.stringify({ phase, cpu: breakdown(trace), sampledGcMs, allocations }, null, 2) + '\n',
+    );
+  };
+}
+
 export function breakdown(trace: CPUProfile) {
   const parent = new Map<number, number>();
   const frames = new Map<number, string>();

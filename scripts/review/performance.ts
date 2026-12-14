@@ -3,7 +3,15 @@
 // alongside medians instead of pooling measurements from different scenes.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import { cpus, freemem, loadavg, platform, totalmem } from 'node:os';
 import { join } from 'node:path';
@@ -45,7 +53,7 @@ const options = new Map<string, string[]>([
   ['stress', ['--party=stress']],
 ]);
 for (const { id, index } of CHAPTERS) options.set(id, ['--bench=' + index, '--explore']);
-const scenes = opt('cases', 'wave,maps,close,party,stress')
+const scenes = opt('cases', 'wave,maps,close,party,skirmish,stress')
   .split(',')
   .flatMap((k) => (k === 'maps' ? CHAPTERS.map((c) => c.id) : [k]));
 assert.equal(new Set(scenes).size, scenes.length);
@@ -182,40 +190,49 @@ for (let i = 1; i <= runs; i++)
       ...(classic ? [party ? '--lineup=classic' : '--classic'] : []),
       ...(params.size ? ['--query=' + params] : []),
     ];
-    if (
-      read ||
-      (flags.includes('--resume') && existsSync(manifest) && json(manifest).status === 0)
-    ) {
-      const entry = json(manifest);
-      assert.equal(entry.status, 0, name);
-      assert.deepEqual(entry.flags, flagsForRun, name + ' flags differ');
-      if (!read) assert.equal(entry.build, build, 'Resume only on the same build');
+    // A successful browser exit can still fail the hardware, viewport or
+    // active camera assertions. Resume only validated samples. A manual
+    // --read may also revalidate an older capture without changing it.
+    const previous = existsSync(manifest) ? json(manifest) : undefined;
+    const cached =
+      flags.includes('--resume') && previous?.status === 0 && previous.accepted !== false;
+    if (previous && !read) {
+      assert(flags.includes('--resume'), 'Choose a new tag or use --read / --resume');
+      assert.deepEqual(previous.flags, flagsForRun, name + ' flags differ');
+      assert.equal(previous.build, build, 'Resume only on the same build');
+    }
+    if (read || cached) {
+      assert.equal(previous?.status, 0, name);
+      assert.deepEqual(previous.flags, flagsForRun, name + ' flags differ');
     } else {
-      assert(
-        !existsSync(file) || flags.includes('--resume'),
-        'Choose a new tag or use --read / --resume',
-      );
+      // Keep a rejected run, including its partial screenshots and any
+      // browser diagnostics. Never overwrite a directory without a manifest.
+      const log = join(output, name + '.log');
+      if (previous) {
+        const rejected = join(output, 'rejected', name + '-' + Date.now());
+        mkdirSync(rejected, { recursive: true });
+        if (existsSync(dir)) renameSync(dir, join(rejected, 'client'));
+        if (existsSync(log)) renameSync(log, join(rejected, 'run.log'));
+        renameSync(manifest, join(rejected, 'manifest.json'));
+      } else assert(!existsSync(dir) && !existsSync(log), 'Use a fresh tag for ' + name);
       const initial = host();
       console.log(initial.utc, 'running', name);
-      const fd = openSync(join(output, name + '.log'), 'w');
+      const started = { flags: flagsForRun, build, commit, initial, status: null, accepted: false };
+      save(manifest, started);
+      const fd = openSync(log, 'w');
       const run = spawnSync(
         process.execPath,
         ['--import', 'tsx', 'scripts/realism.ts', name, ...flagsForRun],
         { stdio: ['ignore', fd, fd] },
       );
       closeSync(fd);
-      save(manifest, {
-        flags: flagsForRun,
-        build,
-        commit,
-        initial,
-        final: host(),
-        status: run.status,
-      });
+      save(manifest, { ...started, final: host(), status: run.status });
       assert.equal(run.status, 0, 'Inspect ' + join(output, name + '.log'));
     }
     const { startup, samples } = json(file);
+    assert(samples.length, 'No measured samples in ' + name);
     const displays = party ? startup.screens : [[...startup.screen, startup.renderer]];
+    assert.equal(displays.length, party ? 4 : 1, name + ' client count');
     for (const [w, h, gpu] of displays) {
       assert(w === width && h === height && gpu, 'Wrong viewport or missing GPU');
       assert.equal(
@@ -253,6 +270,7 @@ for (let i = 1; i <= runs; i++)
       groups.get(key)!.push(metric(s));
       scores.push(s.name + ' ' + s.fps.toFixed(2));
     }
+    if (!read && !cached) save(manifest, { ...json(manifest), accepted: true });
     console.log(name, scores.join(', '));
     aggregate();
   }

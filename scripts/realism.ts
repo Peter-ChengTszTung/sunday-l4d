@@ -237,6 +237,7 @@ try {
       Number(opt('legs', '1')),
       opt('lineup', 'mixed'),
       !args.includes('--software'),
+      args.includes('--play-costs'),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');
@@ -260,11 +261,8 @@ try {
     const live = args.includes('--play-costs');
     const costs = args.includes('--costs') || live;
     assert(!(live && args.includes('--costs')), 'Measure play and startup separately');
-    const beginProfile = async () => {
-      const stop = await page.profile();
-      const allocations = await page.allocations();
-      return async () => ({ trace: await stop(), bytes: await allocations() });
-    };
+    const { profileRendering } = await import('./profile-start');
+    const beginProfile = () => profileRendering(page, dir, live ? 'play' : 'startup and play');
     let finishProfile = costs && !live ? await beginProfile() : undefined;
     const data = await benchmark(
       page,
@@ -294,31 +292,7 @@ try {
           : undefined,
       },
     );
-    if (finishProfile) {
-      const { breakdown } = await import('./profile-start');
-      const { trace, bytes } = await finishProfile();
-      const collected = trace.nodes
-        .filter((n) => n.callFrame.functionName === '(garbage collector)')
-        .map((n) => n.id);
-      let gc = 0;
-      trace.samples.forEach((id, i) => {
-        if (collected.includes(id)) gc += trace.timeDeltas[i] / 1000;
-      });
-      writeFileSync(join(dir, 'render.cpuprofile'), JSON.stringify(trace));
-      writeFileSync(
-        join(dir, 'costs.json'),
-        JSON.stringify(
-          {
-            phase: live ? 'play' : 'startup and play',
-            cpu: breakdown(trace),
-            sampledGcMs: gc,
-            allocations: bytes,
-          },
-          null,
-          2,
-        ) + '\n',
-      );
-    }
+    await finishProfile?.();
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--quality')) {
     const { checkQuality } = await import('./quality');

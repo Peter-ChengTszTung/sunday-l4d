@@ -279,7 +279,9 @@ export async function benchmark(
   const samples: Sample[] = [];
   const log = async (s: Sample) => {
     samples.push(s);
-    await p.shot(s.name);
+    // Readbacks and program inspections would be charged as gameplay in
+    // the CDP trace. Save the warm-up view before profiling starts.
+    if (!diagnostics.warmed || samples.length === 1) await p.shot(s.name);
   };
   const memory = () =>
     p.call(
@@ -294,6 +296,7 @@ export async function benchmark(
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
   const marginal: Record<string, unknown> = {};
+  if (diagnostics.warmed) await p.call('frameProbe.stalls.length=0');
   await diagnostics.warmed?.();
   if (diagnostics.resize) {
     assert(

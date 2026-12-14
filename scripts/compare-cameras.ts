@@ -1,6 +1,7 @@
 // Offline comparison for the full --compare --repeat campaign sweep.
 // Check camera metadata and the original PNG digests before decoding
-// any different Classic frames. Uses the same local FFmpeg as recording.
+// any different frames. Uses the same local FFmpeg as recording.
+// The separate --same mode compares two revisions of one presentation.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -19,14 +20,18 @@ const path = (dir: string, name: string) => {
 };
 const index = (d: string): Record<string, Shot> =>
   JSON.parse(readFileSync(path(d, 'shots.json'), 'utf8'));
-const [before = 'before', current = 'classic-final', after = 'realistic-final'] =
-  process.argv.slice(2);
-const output = process.argv.includes('--paint-clock') ? current : after;
+const same = process.argv.includes('--same');
+const paint = process.argv.includes('--paint-clock');
+const labels = process.argv.slice(2).filter((arg) => arg !== '--same' && arg !== '--paint-clock');
+if (same) assert(!paint && labels.length === 2, 'Use two camera sweeps with --same');
+const [before = 'before', current = 'classic-final', after = 'realistic-final'] = labels;
+const output = paint || same ? current : after;
 const a = index(before),
   b = index(current),
-  c = index(after);
-const keys = Object.keys(a);
-for (const m of [b, c]) assert.deepEqual(Object.keys(m).sort(), [...keys].sort());
+  c = same ? null : index(after);
+const keys = Object.keys(same ? b : a);
+assert(keys.length > 0);
+if (c) for (const m of [b, c]) assert.deepEqual(Object.keys(m).sort(), [...keys].sort());
 function image(dir: string, k: string, shot: Shot) {
   assert(/^[a-zA-Z0-9_-]+$/.test(k));
   const file = path(dir, k + '.png');
@@ -65,14 +70,15 @@ function initial() {
 const total = initial();
 const rows = [];
 for (const k of keys) {
+  assert(a[k], 'Missing baseline frame ' + k);
   const old = image(before, k, a[k]),
     now = image(current, k, b[k]);
-  image(after, k, c[k]);
+  if (c) image(after, k, c[k]);
   const chapter = k.split('-')[0];
   const { width, height } = a[k].pose;
   const pixels = width * height;
   const exact = a[k].sha === b[k].sha,
-    changedPresentation = a[k].sha !== c[k].sha;
+    changedPresentation = !!c && a[k].sha !== c[k].sha;
   let different = 0,
     largerThanOne = 0,
     peak = 0,
@@ -119,13 +125,30 @@ for (const k of keys) {
   }
 }
 writeFileSync(
-  path(output, 'comparison.json'),
-  JSON.stringify({ before, current, after, total, chapters, rows }, null, 2) + '\n',
+  path(output, same ? 'same-mode.json' : 'comparison.json'),
+  JSON.stringify(
+    { before, current, after: c ? after : undefined, total, chapters, rows },
+    null,
+    2,
+  ) + '\n',
 );
 console.table(chapters);
 console.log(total);
-assert.equal(total.changedPresentation, total.frames, 'an enhanced frame matched the original');
-if (process.argv.includes('--paint-clock')) {
+if (same) {
+  // Subsets must be explicitly selected during capture. Catch isolated
+  // missing detail as well as widespread contrast or material drift.
+  console.table(
+    rows
+      .filter((r) => !r.exact)
+      .sort((a, b) => b.rms - a.rms)
+      .slice(0, 8),
+  );
+  for (const row of rows)
+    assert(row.peak <= 2 && row.rms <= 0.05, 'Inspect rendering change at ' + row.frame);
+} else {
+  assert.equal(total.changedPresentation, total.frames, 'an enhanced frame matched the original');
+}
+if (paint) {
   assert.equal(total.frames, 206);
   assert(total.peak <= 2, 'Inspect large differences in the paint timing control');
 }
