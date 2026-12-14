@@ -35,5 +35,13 @@ export function leafOpacity(d: pc.GraphicsDevice, atlas: pc.Texture) {
   const copy = () => pass.render();
   copy();
   d.on('devicerestored', copy);
-  return mask;
+  return {
+    mask,
+    dispose() {
+      d.off('devicerestored', copy);
+      pass.destroy();
+      // The graphics profile frees the filtered mask with its other atlases.
+      target.destroy();
+    },
+  };
 }

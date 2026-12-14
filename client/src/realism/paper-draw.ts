@@ -135,7 +135,7 @@ export function makePaperDraw() {
       }
     }
   const ent = meshEntity(
-    toMesh(device, { pos, idx, col: [], nor: [], uv: [] }),
+    toMesh(device, { pos, idx, col: [], nor: [], uv: [] }, false),
     material,
     undefined,
     'loose papers',
@@ -146,6 +146,10 @@ export function makePaperDraw() {
   mi.setInstancing(vb);
   mi.instancingCount = 0;
   mi.cull = false;
+  ent.once('destroy', () => {
+    vb.destroy();
+    material.destroy();
+  });
   app.root.addChild(ent);
   return function upload(field: PaperField, eye: Point) {
     let count = 0;

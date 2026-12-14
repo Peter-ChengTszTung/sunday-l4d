@@ -1,7 +1,7 @@
 // Held cargo uses the same mesh as the dropped pickup. The first-person
 // channel and the remote wrist both follow the moving object's frame.
 import * as pc from 'playcanvas';
-import { device, meshEntity, VM, WORLD, toonMat, toonVM } from '../gfx';
+import { renderer, device, meshEntity, VM, WORLD, toonMat, toonVM } from '../gfx';
 import { pickupGeo } from '../pickups';
 import { quatXYZ, quatYXZ, toMesh } from '../geo';
 import { ease, clamp } from './forge';
@@ -11,6 +11,10 @@ import { comfort } from './comfort';
 
 import type { Load } from '../mission-items';
 export type { Load };
+renderer.onRetire(() => {
+  for (const mesh of assets.values()) mesh.destroy();
+  assets.clear();
+});
 const assets = new Map<Load, pc.Mesh>();
 export function cargoMesh(key: Load) {
   let m = assets.get(key);

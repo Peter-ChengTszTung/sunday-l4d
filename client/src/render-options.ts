@@ -75,6 +75,12 @@ export class DisplayProfile {
       (this.mode === 'realistic' && (temporaryDisplay(pacingKey) || temporaryDisplay(ssrKey)))
     );
   }
+  /** AA is shared between presentations. Copy the outgoing live value
+   * before attaching the next camera, including when storage is blocked.
+   * The other quality choices stay with this renderer. */
+  inheritAntialias(antialias: boolean) {
+    this.current = { ...this.current, antialias };
+  }
   onChange(listener: Listener) {
     this.listeners.add(listener);
     return () => {

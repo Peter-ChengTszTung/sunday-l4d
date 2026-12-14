@@ -222,7 +222,24 @@ export class Horde {
     });
     app.root.addChild(ent);
     this.reserve(64);
-    app.on('prerender', () => this.flush(this.camera()));
+    const material = this.shadowDraw.material!;
+    ent.once('destroy', () => material.destroy());
+    app.on('prerender', this.beforeRender);
+  }
+  private readonly beforeRender = () => this.flush(this.camera());
+  /** Draw entities are owned by the scene. Instancing buffers and the
+   * pose atlas are shared by several draws and belong to the crowd. */
+  dispose() {
+    app.off('prerender', this.beforeRender);
+    for (const look of this.looks.values()) {
+      look.near.vb.destroy();
+      look.middle?.vb.destroy();
+      look.far?.vb.destroy();
+    }
+    this.looks.clear();
+    this.poseTex?.destroy();
+    this.shadowVb?.destroy();
+    this.count = 0;
   }
 
   private draws(mesh: pc.Mesh, shadow: pc.Mesh = mesh): Draws {

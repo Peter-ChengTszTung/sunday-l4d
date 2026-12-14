@@ -80,7 +80,7 @@ export class Fragments {
   count = 0;
   constructor(private feather = false) {
     const e = meshEntity(
-      toMesh(device, feather ? down() : flake()),
+      toMesh(device, feather ? down() : flake(), false),
       feather ? unlitInstMat : toonInstMat,
       undefined,
       feather ? 'down' : 'fragments',
@@ -88,6 +88,7 @@ export class Fragments {
     this.mi = e.render!.meshInstances[0];
     this.mi.setInstancing(this.vb);
     this.mi.instancingCount = 0;
+    e.once('destroy', () => this.vb.destroy());
     app.root.addChild(e);
   }
   clear() {

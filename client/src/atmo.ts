@@ -9,6 +9,7 @@ import { TILE, STOREY } from '../../shared/constants';
 import { F, hash2 } from '../../shared/level';
 import { type Geo, sphere, make } from './geo';
 import {
+  renderer,
   app,
   shadows,
   device,
@@ -296,6 +297,10 @@ function bakeLightMap(ctx: Ctx, site: ReturnType<typeof exposure>, lights: Lumin
 // Distant highlands are a permanent material resource like the stone
 // and weather fields. Only the city geometry changes between chapters.
 let distant: pc.Texture | undefined;
+renderer.onRetire(() => {
+  distant?.destroy();
+  distant = undefined;
+});
 function buildSky(ctx: Ctx, fog: V3): pc.Entity {
   const lk = lookOf(ctx),
     sunUp = !!lk.sun,

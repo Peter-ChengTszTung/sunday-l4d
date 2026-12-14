@@ -925,7 +925,6 @@ unlitInstMat.cull = pc.CULLFACE_NONE;
 unlitInstMat.update();
 drawAs(DRAW.SPARK, unlitInstMat);
 /** Debug (`__game.nearFx(false)`): turn the close-to-the-eye shrink of particles off and on, to compare. */
-device.scope.resolve('uCapDust').setValue(1);
 export function setNearShrink(on: boolean): void {
   device.scope.resolve('uCapDust').setValue(on ? 1 : 0);
   toonInstMat.setParameter('uNear', on ? NEAR_PUFF : NEAR_OFF);
@@ -950,30 +949,6 @@ export function makeUnlitInst(alpha: number, va = false): pc.ShaderMaterial {
 
 // Scene-wide lighting/fog uniforms shared by every shader above.
 const scope = device.scope;
-const grain = makeGrain();
-for (const [name, data, size] of [
-  ['uWeather', grain.weather, GRAIN_SIZE],
-  ['uAggregate', grain.aggregate, GRAIN_SIZE],
-  ['uLoam', makeLoam(), LOAM_SIZE],
-  ['uResidue', residue(), RESIDUE_SIZE],
-] as const) {
-  const t = new pc.Texture(device, {
-    name,
-    width: size,
-    height: size,
-    format: pc.PIXELFORMAT_RGBA8,
-    mipmaps: true,
-    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
-    magFilter: pc.FILTER_LINEAR,
-    addressU: pc.ADDRESS_REPEAT,
-    addressV: pc.ADDRESS_REPEAT,
-    levels: [data],
-  });
-  scope.resolve(name).setValue(t);
-}
-scope.resolve('uClimate').setValue([1, 0, 0, 0]);
-scope.resolve('uTerrain').setValue(0);
-
 // A small set of long-lived materials covers most pixels. Only the
 // promenade and midway need the boardwalk, shoreline and stage lighting.
 // Use two programs per surface across the whole campaign. Keep the field
@@ -1007,18 +982,12 @@ export function setTerrain(kind: 0 | 1 | 2 | 3) {
 }
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
-scope.resolve('uSunDir').setValue(SUN_DIR);
-scope.resolve('uTorchK').setValue(1);
 const depot = scope.resolve('uDepot');
 export function station(x = 0, z = 0, k = 0) {
   depot.setValue([x, z, k]);
 }
-station();
 const surfaceGlint = scope.resolve('uGlint');
 export const setGlint = (energy: number) => surfaceGlint.setValue(energy);
-setGlint(0);
-scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
-scope.resolve('uFogRange').setValue([24, 105]);
 // Set every frame: keep the scope ids and reuse the value arrays.
 const sTime = scope.resolve('uTime'),
   sTorchOn = scope.resolve('uTorchOn'),
@@ -1026,9 +995,6 @@ const sTime = scope.resolve('uTime'),
   sTorchDir = scope.resolve('uTorchDir');
 const torchPos = new Float32Array([0, -100, 0]),
   torchDir = new Float32Array([0, 0, -1]);
-sTorchPos.setValue(torchPos);
-sTorchDir.setValue(torchDir);
-sTorchOn.setValue(0);
 const sHeat = scope.resolve('uHeat[0]'),
   sRadiance = scope.resolve('uEmission[0]'),
   sHeatCount = scope.resolve('uHeatCount');
@@ -1037,20 +1003,12 @@ export function setHeat(count: number, heat: Float32Array, emission: Float32Arra
   sHeat.setValue(heat);
   sRadiance.setValue(emission);
 }
-setHeat(0, new Float32Array(16), new Float32Array(16));
 export const setMateTorches = bindTorches(scope);
-scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
-scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
-scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
-scope.resolve('uGrade').setValue([1, 1, 1]);
 function setLampColours(warm: V3, cool: V3) {
   scope.resolve('uLampWarm').setValue(warm);
   scope.resolve('uLampCool').setValue(cool);
   scope.resolve('uLocalOutput[0]').setValue(lampTable(warm, cool));
 }
-setLampColours([0.64, 0.45, 0.22], [0.36, 0.44, 0.5]);
-sTime.setValue(0);
-scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
 /**
  * A dark zone: inside the rect (metres, x0, z0, x1, z1) all the world light (ambient, moonlight, lamps, ceiling light) is
  * scaled by `k`; the flashlight is untouched. Null: none. Set per world (atmo.ts Look.shade).
@@ -1066,7 +1024,6 @@ export function setShade(
   scope.resolve('uShadeIn').setValue(rect && indoorOnly ? 1 : 0);
   scope.resolve('uShadeK').setValue(rect ? k : 1);
 }
-setShade(null);
 // Until a world bakes its own, a 1x1 "open sky, no lamps" light map.
 const blankLight = new pc.Texture(device, {
   width: 1,
@@ -1077,7 +1034,6 @@ const blankLight = new pc.Texture(device, {
   magFilter: pc.FILTER_NEAREST,
   levels: [new Uint8Array([255, 0, 0, 255])],
 });
-scope.resolve('uHerbarium').setValue(blankLight);
 /**
  * World light map covering `w` x `h` metres from the origin; null restores the blank one. With
  * `levels` > 1 the texture holds that many storeys side by side along u, each `storey` m tall.
@@ -1105,8 +1061,74 @@ export function setLightMap(
   scope.resolve('uLightScale').setValue([1 / (w * levels), 1 / h]);
   scope.resolve('uLightLv').setValue([levels, storey, 0.5 / (tex ?? blankLight).width]);
 }
-setLightMap(null);
 /** Per-chapter fog. */
+// Scene uniforms live in the shared WebGL scope. Install a fresh set
+// only when this is the active presentation. Procedural sheets and
+// their CPU pixels belong to that activation.
+const sheets: pc.Texture[] = [];
+renderer.onActivate(() => {
+  const grain = makeGrain();
+  for (const [name, data, size] of [
+    ['uWeather', grain.weather, GRAIN_SIZE],
+    ['uAggregate', grain.aggregate, GRAIN_SIZE],
+    ['uLoam', makeLoam(), LOAM_SIZE],
+    ['uResidue', residue(), RESIDUE_SIZE],
+  ] as const) {
+    const t = new pc.Texture(device, {
+      name,
+      width: size,
+      height: size,
+      format: pc.PIXELFORMAT_RGBA8,
+      mipmaps: true,
+      minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
+      magFilter: pc.FILTER_LINEAR,
+      addressU: pc.ADDRESS_REPEAT,
+      addressV: pc.ADDRESS_REPEAT,
+      levels: [data],
+    });
+    sheets.push(t);
+    scope.resolve(name).setValue(t);
+  }
+  scope.resolve('uClimate').setValue([1, 0, 0, 0]);
+  scope.resolve('uTerrain').setValue(0);
+
+  device.scope.resolve('uCapDust').setValue(1);
+  scope.resolve('uSunDir').setValue(SUN_DIR);
+  scope.resolve('uTorchK').setValue(1);
+  station();
+  setGlint(0);
+  scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
+  scope.resolve('uFogRange').setValue([24, 105]);
+  sTorchPos.setValue(torchPos);
+  sTorchDir.setValue(torchDir);
+  sTorchOn.setValue(0);
+  setHeat(0, new Float32Array(16), new Float32Array(16));
+  scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
+  scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
+  scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
+  scope.resolve('uGrade').setValue([1, 1, 1]);
+  setLampColours([0.64, 0.45, 0.22], [0.36, 0.44, 0.5]);
+  sTime.setValue(0);
+  scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
+  setShade(null);
+  scope.resolve('uHerbarium').setValue(blankLight);
+  setLightMap(null);
+  setMateTorches([]);
+});
+renderer.onRetire(() => {
+  for (const t of sheets) t.destroy();
+  sheets.length = 0;
+  for (const item of boxCache.values()) item.destroy();
+  boxCache.clear();
+  leafCopy?.dispose();
+  leafCopy = undefined;
+  for (const t of anisoTextures) freeTexture(t);
+  imprints = cutouts = undefined;
+  sceneryMat.deleteParameter('uImprints');
+  sceneryMat.deleteParameter('uLedger');
+  shadows.lamps = [];
+});
+
 export function setFog(color: number, near: number, far: number): void {
   scope.resolve('uFogCol').setValue(rgb(color));
   scope.resolve('uFogRange').setValue([near, far]);
@@ -1171,12 +1193,14 @@ export function setTorch(
 
 // ----------------------------------------------------------------- entities
 let imprints: pc.Texture | undefined, cutouts: pc.Texture | undefined;
+let leafCopy: ReturnType<typeof leafOpacity> | undefined;
 function bindSheets(ms: readonly pc.Material[]) {
   if (!cutouts && ms.includes(foliageMat)) {
     cutouts = canvasTexture(herbarium);
     scope.resolve('uHerbarium').setValue(cutouts);
     if (flags.get('leafShadow') !== 'rgba' && flags.get('shadows') !== '0') {
-      const mask = leafOpacity(device, cutouts);
+      leafCopy = leafOpacity(device, cutouts);
+      const { mask } = leafCopy;
       anisoTextures.add(mask);
       scope.resolve('uLeafMask').setValue(mask);
       foliageMat.setDefine('LEAF_MASK', true);
@@ -1424,6 +1448,10 @@ function primeMirrorPipelines(draws: pc.MeshInstance[]) {
  * (a chapter's own: water, weather, sky). Two materials of one `uniqueName` share a program, so each is drawn once.
  */
 const warmed = new Set<string>();
+const warming = new Set<() => void>();
+renderer.onRetire(() => {
+  for (const finish of warming) finish();
+});
 export function prewarmShaders(): void {
   const temp: pc.Material[] = [];
   const mk = <M extends pc.Material>(m: M): M => {
@@ -1529,7 +1557,10 @@ export function prewarmShaders(): void {
   const retire = single.length ? primeMirrorPipelines(single) : undefined;
   let frames = 0;
   const done = (): void => {
-    if (++frames < 2) return;
+    if (++frames >= 2) finish();
+  };
+  const finish = () => {
+    warming.delete(finish);
     app.off('frameend', done);
     retire?.();
     if (casters.length) layer.removeMeshInstances(casters, true);
@@ -1538,5 +1569,6 @@ export function prewarmShaders(): void {
     for (const vb of vbs.values()) vb.destroy();
     for (const m of temp) m.destroy();
   };
+  warming.add(finish);
   app.on('frameend', done);
 }

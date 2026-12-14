@@ -81,9 +81,6 @@ export function bindTorches(scope: ScopeSpace) {
     sMateCount = scope.resolve('uMateCount');
   const mateTorch = new Float32Array(MATE_TORCHES * 4),
     mateDir = new Float32Array(MATE_TORCHES * 3);
-  sMateTorch.setValue(mateTorch);
-  sMateDir.setValue(mateDir);
-  sMateCount.setValue(0);
   /** Teammates' flashlights to light the world with (all of them on): the first MATE_TORCHES of `list`; the rest of the slots go dark. */
   return function setMateTorches(list: readonly MateTorch[]): void {
     sMateCount.setValue(Math.min(list.length, MATE_TORCHES));

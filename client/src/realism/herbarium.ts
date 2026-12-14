@@ -15,6 +15,12 @@ export function leafBitmap(onCanvas?: () => void) {
   paintLeaves(c);
   return cv.transferToImageBitmap();
 }
+export function resetLeaves() {
+  used = false;
+  bitmapPaint = false;
+  prepared?.close();
+  prepared = undefined;
+}
 export function stageLeaves(art?: ImageBitmap) {
   prepared?.close();
   if (used) {

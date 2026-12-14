@@ -4,7 +4,7 @@
 import { WEAPONS } from '../../../shared/constants';
 import { flare, burn } from './pulse';
 import * as pc from 'playcanvas';
-import { VM, WORLD, device, meshEntity, toonVM, toonInkMat, setRot } from '../gfx';
+import { renderer, VM, WORLD, device, meshEntity, toonVM, toonInkMat, setRot } from '../gfx';
 import { make, merge, toMesh, trs } from '../geo';
 import { inventoryArt } from './carry';
 import { offsetSlide } from './grasp';
@@ -15,6 +15,13 @@ import type { ActionPart, ItemId } from './workshop';
 type Part<T> = { action: ActionPart; origin: V; node: T };
 type Shell<T> = { base: T; pieces: Part<T>[]; muzzle: V; sight: number; support: number };
 const stock = new Map<string, Shell<pc.Mesh>>();
+renderer.onRetire(() => {
+  for (const shell of stock.values()) {
+    shell.base.destroy();
+    for (const { node } of shell.pieces) node.destroy();
+  }
+  stock.clear();
+});
 const { sin, cos, PI, max, min } = Math;
 function design(id: ItemId, style: 'prop' | 'hand' | 'local') {
   const key = id + '/' + style;

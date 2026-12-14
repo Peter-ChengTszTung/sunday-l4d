@@ -5,6 +5,7 @@ import { surfaceRuns, walkerRuns } from './realism/surface-runs';
 import { fitExtent } from './realism/extent';
 import { type Geo, make, merge as mergeGeo, trs, toMesh } from './geo';
 import {
+  renderer,
   device,
   draw,
   meshEntity,
@@ -19,7 +20,7 @@ import {
   CHIBI_PARTS,
   SURVIVOR_PARTS,
 } from './gfx';
-import { pinnedView } from './realism/mesh-view';
+import { pinnedView, releaseMesh } from './realism/mesh-view';
 import type { Garment } from './realism/garment';
 import { costume, costumeKey } from './realism/costume';
 import { Forge, tau } from './realism/forge';
@@ -87,12 +88,21 @@ const BODY = 0,
 const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.14, 1.23, 1.81));
 
 const cache = new Map<string, pc.Mesh>();
+renderer.onRetire(() => {
+  horde?.dispose();
+  horde = null;
+  common.length = 0;
+  clothes.clear();
+  for (const mesh of cache.values()) releaseMesh(mesh);
+  cache.clear();
+});
 // Special actors stay in CPU memory until requested. Stage the twelve
 // common streams a mesh at a time while the browser has spare time.
 // Demand always wins. A queued key never retains a consumed packet.
 const clothes = new Map<string, Garment>();
 const common: string[] = [];
 function stageCommon(deadline: IdleDeadline) {
+  if (!common.length) return;
   if (device.contextLost) {
     common.length = 0;
     return;

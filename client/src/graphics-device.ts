@@ -94,10 +94,36 @@ export function rendererDevice(mode: Presentation, composite = false) {
       for (const t of filtered) t.anisotropy = filter(q);
     }
   }
-  function activate() {
+  // ES modules (and the engine's program cache) outlive a presentation.
+  // Register each module's fixed lifecycle hooks once. In particular
+  // importing a candidate must not overwrite the current camera's uniforms.
+  const enter: (() => void)[] = [];
+  const leave: (() => void)[] = [];
+  function onActivate(fn: () => void) {
+    enter.push(fn);
+    if (current === quality) fn();
+  }
+  function onRetire(fn: () => void) {
+    leave.push(fn);
+  }
+  function activate(aa = quality.value.antialias) {
     if (current === quality) return;
+    if (current) throw Error('Retire the active presentation first');
+    quality.inheritAntialias(aa);
     current = quality;
     apply(quality.value);
+    for (const fn of enter) fn();
+  }
+  function retire() {
+    if (current !== quality) return;
+    current = undefined;
+    for (let i = leave.length - 1; i >= 0; i--) {
+      try {
+        leave[i]();
+      } catch (error) {
+        console.error('Releasing a presentation resource', error);
+      }
+    }
   }
   if (!current) current = quality;
   quality.onChange(apply);
@@ -106,6 +132,12 @@ export function rendererDevice(mode: Presentation, composite = false) {
     device,
     quality,
     activate,
+    retire,
+    onActivate,
+    onRetire,
+    get active() {
+      return current === quality;
+    },
     viewmodel,
     filtered,
     get anisotropy() {

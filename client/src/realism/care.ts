@@ -3,7 +3,7 @@
 import { AidCover } from '../actor-motion';
 import * as pc from 'playcanvas';
 import { quatXYZ, toMesh } from '../geo';
-import { device, meshEntity, VM, WORLD, toonVM, toonMat } from '../gfx';
+import { renderer, device, meshEntity, VM, WORLD, toonVM, toonMat } from '../gfx';
 import { SHOULDER, HIP_H } from './skeleton';
 import { type MedId } from '../../../shared/constants';
 import { clamp, ease, M, type V } from './forge';
@@ -13,6 +13,10 @@ import type { Grip } from './hands';
 
 export type Track = MedId | 'revive';
 type Prop = Exclude<Track, 'revive'> | 'cap' | 'gauze' | 'strip';
+renderer.onRetire(() => {
+  for (const mesh of models.values()) mesh.destroy();
+  models.clear();
+});
 const models = new Map<Prop, pc.Mesh>();
 const { PI, sin, cos } = Math;
 function build(key: Prop) {

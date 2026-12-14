@@ -694,26 +694,8 @@ export function makeUnlitInst(alpha: number): pc.ShaderMaterial {
 
 // Scene-wide lighting/fog uniforms shared by every shader above.
 const scope = device.scope;
-scope.resolve('uPaper').setValue(
-  new pc.Texture(device, {
-    name: 'Ink and grain',
-    width: SHEET_SIZE,
-    height: SHEET_SIZE,
-    format: pc.PIXELFORMAT_RGBA8,
-    mipmaps: true,
-    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
-    magFilter: pc.FILTER_LINEAR,
-    addressU: pc.ADDRESS_REPEAT,
-    addressV: pc.ADDRESS_REPEAT,
-    levels: [paintSheet()],
-  }),
-);
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
-scope.resolve('uSunDir').setValue(SUN_DIR);
-scope.resolve('uTorchK').setValue(1);
-scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
-scope.resolve('uFogRange').setValue([24, 105]);
 // Set every frame: keep the scope ids and reuse the value arrays.
 const sTime = scope.resolve('uTime'),
   sTorchOn = scope.resolve('uTorchOn'),
@@ -721,18 +703,7 @@ const sTime = scope.resolve('uTime'),
   sTorchDir = scope.resolve('uTorchDir');
 const torchPos = new Float32Array([0, -100, 0]),
   torchDir = new Float32Array([0, 0, -1]);
-sTorchPos.setValue(torchPos);
-sTorchDir.setValue(torchDir);
-sTorchOn.setValue(0);
 export const setMateTorches = bindTorches(scope);
-scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
-scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
-scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
-scope.resolve('uGrade').setValue([1, 1, 1]);
-scope.resolve('uLampWarm').setValue([0.64, 0.45, 0.22]);
-scope.resolve('uLampCool').setValue([0.36, 0.44, 0.5]);
-sTime.setValue(0);
-scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
 /**
  * A dark zone: inside the rect (metres, x0, z0, x1, z1) all the world light (ambient, moonlight, lamps, ceiling light) is
  * scaled by `k`; the flashlight is untouched. Null: none. Set per world (atmo.ts Look.shade).
@@ -748,7 +719,6 @@ export function setShade(
   scope.resolve('uShadeIn').setValue(rect && indoorOnly ? 1 : 0);
   scope.resolve('uShadeK').setValue(rect ? k : 1);
 }
-setShade(null);
 // Until a world bakes its own, a 1x1 "open sky, no lamps" light map.
 const blankLight = new pc.Texture(device, {
   width: 1,
@@ -776,8 +746,53 @@ export function setLightMap(
   scope.resolve('uLightScale').setValue([1 / (w * levels), 1 / h]);
   scope.resolve('uLightLv').setValue([levels, storey, 0.5 / (tex ?? blankLight).width]);
 }
-setLightMap(null);
 /** Per-chapter fog. */
+// Scene uniforms live in the shared WebGL scope. Install a fresh set
+// only when this is the active presentation. Procedural sheets and
+// their CPU pixels belong to that activation.
+const sheets: pc.Texture[] = [];
+renderer.onActivate(() => {
+  const paper = new pc.Texture(device, {
+    name: 'Ink and grain',
+    width: SHEET_SIZE,
+    height: SHEET_SIZE,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true,
+    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
+    magFilter: pc.FILTER_LINEAR,
+    addressU: pc.ADDRESS_REPEAT,
+    addressV: pc.ADDRESS_REPEAT,
+    levels: [paintSheet()],
+  });
+  sheets.push(paper);
+  scope.resolve('uPaper').setValue(paper);
+  scope.resolve('uSunDir').setValue(SUN_DIR);
+  scope.resolve('uTorchK').setValue(1);
+  scope.resolve('uFogCol').setValue(rgb(0x7a4f8e));
+  scope.resolve('uFogRange').setValue([24, 105]);
+  sTorchPos.setValue(torchPos);
+  sTorchDir.setValue(torchDir);
+  sTorchOn.setValue(0);
+  scope.resolve('uAmbLo').setValue([0.4, 0.34, 0.5]);
+  scope.resolve('uAmbHi').setValue([0.56, 0.58, 0.72]);
+  scope.resolve('uSunCol').setValue([0.4, 0.34, 0.3]);
+  scope.resolve('uGrade').setValue([1, 1, 1]);
+  scope.resolve('uLampWarm').setValue([0.64, 0.45, 0.22]);
+  scope.resolve('uLampCool').setValue([0.36, 0.44, 0.5]);
+  sTime.setValue(0);
+  scope.resolve('uCeilLight').setValue([0.56, 0.56, 0.58]);
+  setShade(null);
+  setLightMap(null);
+  setMateTorches([]);
+});
+renderer.onRetire(() => {
+  for (const t of sheets) t.destroy();
+  sheets.length = 0;
+  for (const item of boxCache.values()) for (const m of item) m.destroy();
+  boxCache.clear();
+  for (const t of anisoTextures) freeTexture(t);
+});
+
 export function setFog(color: number, near: number, far: number): void {
   scope.resolve('uFogCol').setValue(rgb(color));
   scope.resolve('uFogRange').setValue([near, far]);
@@ -1080,6 +1095,10 @@ export function inkBox(
  * (a chapter's own: water, weather, sky). Two materials of one `uniqueName` share a program, so each is drawn once.
  */
 const warmed = new Set<string>();
+const warming = new Set<() => void>();
+renderer.onRetire(() => {
+  for (const finish of warming) finish();
+});
 export function prewarmShaders(): void {
   const temp: pc.Material[] = [];
   const mk = <M extends pc.Material>(m: M): M => {
@@ -1161,12 +1180,16 @@ export function prewarmShaders(): void {
   app.root.addChild(e);
   let frames = 0;
   const done = (): void => {
-    if (++frames < 2) return;
+    if (++frames >= 2) finish();
+  };
+  const finish = () => {
+    warming.delete(finish);
     app.off('frameend', done);
     e.destroy();
     mesh.destroy();
     for (const vb of vbs.values()) vb.destroy();
     for (const m of temp) m.destroy();
   };
+  warming.add(finish);
   app.on('frameend', done);
 }

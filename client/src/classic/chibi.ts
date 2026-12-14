@@ -20,6 +20,7 @@ import {
   toMesh,
 } from '../geo';
 import {
+  renderer,
   device,
   draw,
   meshEntity,
@@ -174,6 +175,13 @@ const BODY = 0,
 const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.1, 1.05, 1.05));
 
 const cache = new Map<string, pc.Mesh>();
+renderer.onRetire(() => {
+  horde?.dispose();
+  horde = null;
+  actTex.clear();
+  for (const mesh of cache.values()) mesh.destroy();
+  cache.clear();
+});
 /** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
 function cachedChibi(key: string, build: () => [Geo, number][], aabb = POSE_AABB): pc.Mesh {
   let m = cache.get(key);

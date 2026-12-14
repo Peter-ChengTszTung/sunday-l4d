@@ -333,34 +333,41 @@ export function makeAerosol(count: number) {
   haze.cull = pc.CULLFACE_NONE;
   haze.depthWrite = false;
   haze.setParameter('uFogOn', 1);
-  haze.setParameter(
-    'uSoot',
-    new pc.Texture(device, {
-      name: 'Soot',
-      width: SOOT_SIZE,
-      height: SOOT_SIZE,
-      format: pc.PIXELFORMAT_RGBA8,
-      addressU: pc.ADDRESS_CLAMP_TO_EDGE,
-      addressV: pc.ADDRESS_CLAMP_TO_EDGE,
-      mipmaps: true,
-      minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
-      magFilter: pc.FILTER_LINEAR,
-      levels: [makeSoot()],
-    }),
-  );
-  haze.update();
-  const sheet = toMesh(device, {
-    pos: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0],
-    nor: [],
-    col: [],
-    uv: [],
-    idx: [0, 1, 2, 0, 2, 3],
+  const soot = new pc.Texture(device, {
+    name: 'Soot',
+    width: SOOT_SIZE,
+    height: SOOT_SIZE,
+    format: pc.PIXELFORMAT_RGBA8,
+    addressU: pc.ADDRESS_CLAMP_TO_EDGE,
+    addressV: pc.ADDRESS_CLAMP_TO_EDGE,
+    mipmaps: true,
+    minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
+    magFilter: pc.FILTER_LINEAR,
+    levels: [makeSoot()],
   });
+  haze.setParameter('uSoot', soot);
+  haze.update();
+  const sheet = toMesh(
+    device,
+    {
+      pos: [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0],
+      nor: [],
+      col: [],
+      uv: [],
+      idx: [0, 1, 2, 0, 2, 3],
+    },
+    false,
+  );
   const ent = meshEntity(sheet, haze, undefined, 'airborne');
   const mi = ent.render!.meshInstances[0];
   const vb = new pc.VertexBuffer(device, INST_FORMAT, count, { usage: pc.BUFFER_DYNAMIC });
   mi.setInstancing(vb);
   mi.instancingCount = 0;
+  ent.once('destroy', () => {
+    vb.destroy();
+    soot.destroy();
+    haze.destroy();
+  });
   app.root.addChild(ent);
   const data = new Float32Array(count * INST_FLOATS);
   return {
