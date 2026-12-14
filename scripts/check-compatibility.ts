@@ -22,6 +22,7 @@ import {
   animMed,
   weaponIndex,
 } from '../shared/constants';
+import { checkBossReactions } from './boss-reactions';
 import { isBossCue } from '../client/src/view-events';
 import { BFX, BACT, BOSS_IDS, BOSS_TYPE, bossIdOf, packAux, auxAct } from '../shared/bosses';
 import { missionItem, missionModels, carriedItem } from '../client/src/mission-items';
@@ -72,6 +73,7 @@ const cues = Object.values(BFX);
 assert.equal(cues.length, new Set(cues).size, 'overlapping boss effect IDs');
 assert(cues.every((c) => Number.isInteger(c) && c >= 0 && isBossCue(c)));
 assert(!isBossCue(-1) && !isBossCue(Math.max(...cues) + 1));
+checkBossReactions();
 exact(Object.keys(BACT), BOSS_IDS, 'boss acts');
 assert.equal(SPECIAL_LOOKS.length, ZTYPES.length);
 assert.deepEqual(
