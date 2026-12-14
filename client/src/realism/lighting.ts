@@ -277,7 +277,7 @@ ${pile}
           strength+=.38*lid;
           metal=lid*.53;
         }
-        if (uTerrain>1.5 && (paving+road+wood)>.5) {
+        if (seaside && (paving+road+wood)>.5) {
           // Detect the darker, saturated russet and verdigris mosaics
           // on the apron. Let the grain of the underlying boards and
           // pavers break up the old enamel at walking distance.
@@ -468,6 +468,11 @@ ${foliage ? plantMask : ''}
   ${!inst && !actor && !equipment && !uv ? '#define WOODLAND\n' + treeLine : ''}
   void main(void) {
     const float actor=${actor ? '1.0' : '0.0'};
+    #ifdef INLAND
+      const bool seaside=false;
+    #else
+      bool seaside=uTerrain>1.5;
+    #endif
     float item=${equipment ? '1.0' : '1.0-worldLighting'};
     ${foliage ? 'vec4 buds=spray(vSurface,vC.rg);' : ''}
     vec3 n=normalize(vN);
@@ -486,7 +491,7 @@ ${foliage ? plantMask : ''}
     vec2 finish=texture2D(uSurfaceMap,lp).rg;
     vec4 fixtures=floor(texture2D(uFixtures,lp)*255.+.5);
     float kind=mod(fixtures.a,16.);
-    ${scenery ? 'if(vSurface==6. && uTerrain>1.5){kind=6.; isGround=1.;}' : ''}
+    ${scenery ? 'if(vSurface==6. && seaside){kind=6.; isGround=1.;}' : ''}
     ${uv ? 'if(vSurface==6.||vSurface==3.) {kind=vSurface;isGround=1.;finish.g=.85;}' : ''}
     ${!inst && !actor && !equipment && !uv ? 'if(vSurface==4.) {kind=1.;isGround=1.;}' : ''}
     float scatterSkin=0.;

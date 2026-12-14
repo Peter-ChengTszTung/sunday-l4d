@@ -4,7 +4,7 @@
 import { dunes } from './seafront';
 export const topsoil = /* glsl */ `
     if(lawn>.5){
-      float sand=step(1.5,uTerrain)*step(5.,kind);
+      float sand=float(seaside)*step(5.,kind);
       float grass=float(kind==3.);
       float wetShore=max(smoothstep(.02,.79,finish.g),smoothstep(.006,.046,-vW.y));
       vec2 bend=.061*(stains.ag-.51)+.017*(grit.rb-.49);
@@ -97,7 +97,7 @@ export const lithology = /* glsl */ `
       float veins=stone.a*.647+.16*crust.b+.193*faults.r;
       float bright=1.-smoothstep(.006,.019,abs(veins-.61));
       float moss=smoothstep(.503,.659,.56*stone.g+.22*faults.a+.22*crust.b+.12*(n.y-.5));
-      float shore=step(1.5,uTerrain);
+      float shore=float(seaside);
       float mist=1.-smoothstep(.019,.61+.26*shore,vW.y-.38*stone.g-.22*crust.r);
       float wet=max(shore,uClimate.z)*mist;
       float quartz=clamp(1.4*faults.b*stone.a+stone.b*.92,.0,1.);

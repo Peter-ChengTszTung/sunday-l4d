@@ -20,6 +20,7 @@ import {
   setFog,
   setAtmosphere,
   setLightMap,
+  setTerrain,
   setShade,
   setTime,
   type V3,
@@ -613,9 +614,7 @@ export function buildAtmosphere(ctx: Ctx, glows: GlowSpot[], extras: AtmoExtras 
     ch6b: 0x889aa5,
   };
   const fog = rgb(haze[ctx.def.id] ?? 0x415562);
-  device.scope
-    .resolve('uTerrain')
-    .setValue(ctx.def.id === 'ch6b' ? 3 : ctx.def.id === 'ch6a' ? 2 : ctx.def.id === 'ch4' ? 1 : 0);
+  setTerrain(ctx.def.id === 'ch6b' ? 3 : ctx.def.id === 'ch6a' ? 2 : ctx.def.id === 'ch4' ? 1 : 0);
   device.scope.resolve('uClimate').setValue([day, dawn, rainfall, day ? 0.64 : 1.39]);
   setFog(haze[ctx.def.id] ?? 0x415562, theme.fogNear, theme.fogFar);
   const el = ((lk.sunEl ?? (dawn ? 13 : 40)) * Math.PI) / 180;

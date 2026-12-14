@@ -49,7 +49,7 @@ export const tabsPlan = [
   })),
 );
 export const stageLight = /* glsl */ `
-    if(shadeArea>.001&&uTerrain>1.5){
+    if(shadeArea>.001&&seaside){
       if(uTerrain>2.5){
         const int circuit[9]=int[9](${rows.join(',')});
         vec2 grid=vec2(${spacing.map((v) => v.toFixed(2)).join(',')});

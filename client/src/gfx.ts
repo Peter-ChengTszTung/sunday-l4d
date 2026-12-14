@@ -936,6 +936,33 @@ for (const [name, data, size] of [
 }
 scope.resolve('uClimate').setValue([1, 0, 0, 0]);
 scope.resolve('uTerrain').setValue(0);
+
+// A small set of long-lived materials covers most pixels. Only the
+// promenade and midway need the boardwalk, shoreline and stage lighting.
+// Use two programs per surface across the whole campaign. Keep the field
+// uniform live for the lawn in Chapter 4 and the two kinds of seafront.
+// Short-lived materials and standalone model tools use the general shader.
+export function setTerrain(kind: 0 | 1 | 2 | 3) {
+  scope.resolve('uTerrain').setValue(kind);
+  const inland = kind < 2 && flags.get('terrainShader') !== 'all';
+  for (const mat of [
+    toonMat,
+    toonTexMat,
+    ceilMat,
+    sceneryMat,
+    toonPartsMat,
+    hordeToonMat,
+    foliageMat,
+    toonVM,
+    toonInkMat,
+    toonInstMat,
+    toonInstSolid,
+  ]) {
+    if (mat.getDefine('INLAND') === inland) continue;
+    mat.setDefine('INLAND', inland);
+    mat.update();
+  }
+}
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
 scope.resolve('uSunDir').setValue(SUN_DIR);
@@ -1392,7 +1419,7 @@ export function prewarmShaders(): void {
     if (!(m instanceof pc.ShaderMaterial) || !m.shaderDesc) continue;
     const attrs = m.shaderDesc.attributes ?? {},
       format = 'aN0' in attrs ? HORDE_FORMAT : 'aI0' in attrs ? INST_FORMAT : null;
-    const key = `${m.shaderDesc.uniqueName}|${format ? 'i' : ''}`;
+    const key = `${m.shaderDesc.uniqueName}|${format ? 'i' : ''}|${m.definesKey}`;
     if (warmed.has(key)) continue;
     warmed.add(key);
     const mi = new pc.MeshInstance(mesh, m);

@@ -1,7 +1,7 @@
 // Boardwalk in metres. Rows come from the floor's existing grid, so end
 // checks meet the actual seams. Each face is a cut through a different log.
 export const boardwalk = /* glsl */ `
-          if(wood>.5 && uTerrain>1.5 && lm.r>.09){
+          if(wood>.5 && seaside && lm.r>.09){
             float outside=smoothstep(.09,.55,lm.r);
             float visible=1.-smoothstep(.052,.282,length(footprint));
             vec2 pos=local/scale;

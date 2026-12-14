@@ -156,6 +156,16 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     root = gfx.app.root.findByName('world') as PC.Entity;
   const mounts = buildMounts(L),
     pieces = buildSetPieces(L, inertSfx, fx, world);
+  const inland = !['ch6a', 'ch6b'].includes(L.def.id);
+  for (const mat of [
+    gfx.toonMat,
+    gfx.ceilMat,
+    gfx.toonTexMat,
+    gfx.sceneryMat,
+    gfx.hordeToonMat,
+    gfx.toonVM,
+  ])
+    if (mat.getDefine('INLAND') !== inland) fail('Incorrect terrain program on ' + matName(mat));
   world.update(0, 0.016, -1, 0, -1);
   await world.cull.ready;
   gfx.app.root.syncHierarchy();
@@ -180,6 +190,8 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       if (!(material instanceof pc.ShaderMaterial)) continue;
       const fs = material.shaderDesc?.fragmentGLSL;
       if (!fs?.includes('const float worldLighting=')) continue;
+      if (material.getDefine('INLAND') && !inland)
+        fail('Coastal light or material missing for ' + matName(material));
       if (fs.includes('#define MATERIAL_HAND') === isWorld)
         fail('wrong lighting camera for ' + matName(material));
     }
