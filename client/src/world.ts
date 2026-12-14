@@ -572,7 +572,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       destination(n, name),
       0.931,
     );
-    if (v.lv !== 2) stock.place(consoleDeck, trs(x, y, z + (v.lv === 1 ? 1 : 2), 0, rx, 0), v.dado);
+    // The coach with an extended solid nose has its dashboard on the
+    // interior partition. Full cabins use the shared end-wall plan.
+    if (v.lv === 1) stock.place(consoleDeck, trs(x, y, z + 1, 0, rx, 0), v.dado);
   }
   for (const b of desks(def)) {
     const { x, y, z, angle, width, index } = b;

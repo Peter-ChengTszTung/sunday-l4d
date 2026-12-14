@@ -412,7 +412,116 @@ export const indication = build('display', 1.975, 19, (f) => {
     f.block(brushed, [s * 1.472, 0, -0.154], [0.107, 0.295, 0.16], 0.014);
   }
 });
+// Folding pairs share the upholstered train-seat colour. Keep the folded
+// edge inside the same 40 cm band as the map's longitudinal seat.
+const cloth: Paint = [0x255358, M.cloth];
+export const jumpSeat = build('folding', 1.54, 11, (f) => {
+  extrusion(f, graphite, 0.317, 0.136, 0.937, 0.261, 0.069, 0.013);
+  for (const s of sides) {
+    const x = s * 0.241;
+    f.block(iron, [x, 0.297, 0.236], [0.064, 0.237, 0.168], 0.009);
+    f.block(rub, [x, 0.421, 0.235], [0.468, 0.053, 0.313], 0.015);
+    f.block(cloth, [x, 0.479, 0.24], [0.467, 0.088, 0.319], f.near ? 0.031 : 0);
+    f.block(cloth, [x, 0.734, 0.124], [0.467, 0.444, 0.105], f.near ? 0.042 : 0);
+    if (f.near) {
+      f.block(brushed, [x, 0.418, 0.39], [0.392, 0.027, 0.022], 0.006);
+      for (const a of sides) {
+        f.block(vinyl, [x + a * 0.173, 0.732, 0.175], [0.004, 0.324, 0.005]);
+        f.pin(brushed, x + a * 0.158, 0.418, 0.401, 0.006);
+      }
+    }
+  }
+});
+
+export const wallCase = build('first-aid', 0.55, 9, (f) => {
+  const white = plastic(0xe2ddce);
+  extrusion(f, brushed, 0, 0.045, 0.538, 0.382, 0.136, 0.019);
+  extrusion(f, white, 0, 0.127, 0.52, 0.364, 0.047, 0.022);
+  for (const side of sides) {
+    f.block(iron, [side * 0.259, 0, 0.117], [0.031, 0.114, 0.053], 0.009);
+    f.block(knob, [0, 0.021, 0.153], [side === 1 ? 0.17 : 0.05, side === 1 ? 0.05 : 0.17, 0.005]);
+  }
+  if (f.near) {
+    f.print(ink, 'FIRST AID', 0, -0.108, 0.154, 0.031);
+    for (const side of sides) f.pin(brushed, side * 0.205, 0.115, 0.151, 0.007);
+  }
+});
+
+export const routeMap = build('line-map', 1.25, 12, (f) => {
+  extrusion(f, graphite, 0, 0, 2.072, 0.19, 0.087, 0.01);
+  extrusion(f, lit(0xd5caa1), 0, 0.043, 1.997, 0.145, 0.014);
+  extrusion(f, knob, 0, 0.052, 1.76, 0.017, 0.006);
+  for (let i = 0; i <= 8; i++) {
+    const x = (i - 4) * 0.22;
+    f.block(ink, [x, 0, 0.057], [0.027, 0.032, 0.01]);
+    if (f.near) {
+      f.pin(bone, x, 0, 0.063, 0.008);
+      f.block(ink, [x, (i % 2 ? 1 : -1) * 0.04, 0.053], [0.071, 0.009, 0.007]);
+    }
+  }
+});
+
+export const escapeHatch = build('escape', 2.86, 14, (f) => {
+  const panel = plastic(0x444a44);
+  extrusion(f, rub, 1.155, 0.082, 1.143, 2.296, 0.159, 0.016);
+  extrusion(f, line, 1.164, 0.17, 1.049, 2.217, 0.048, 0.015);
+  extrusion(f, panel, 1.681, 0.196, 0.949, 1.043, 0.017);
+  extrusion(f, [0x27363d, M.glass], 1.695, 0.207, 0.818, 0.877, 0.017);
+  gasket(f, rub, 0.407, 1.26, 2.13, 0.221, 0.083, 0.021);
+  extrusion(f, graphite, 2.427, 0.128, 0.808, 0.189, 0.101, 0.015);
+  extrusion(f, lit(0xc4321e), 2.427, 0.18, 0.769, 0.144, 0.011);
+  extrusion(f, brushed, 0.136, 0.196, 0.982, 0.134, 0.016);
+  extrusion(f, knob, 0.999, 0.249, 0.749, 0.089, 0.042, 0.013);
+  for (const s of sides) {
+    f.block(iron, [s * 0.367, 1, 0.227], [0.051, 0.121, 0.082], 0.007);
+    if (f.near) f.block(nickel, [s * 0.488, 1.155, 0.198], [0.018, 2.149, 0.017]);
+  }
+  if (f.near) {
+    f.print(lit(0xfff0ce), 'EMERGENCY EXIT', 0, 2.427, 0.187, 0.052);
+    f.print(bone, 'PUSH', 0, 0.999, 0.272, 0.047);
+    for (const y of [0.424, 1.224, 2.013])
+      f.block(brushed, [-0.527, y, 0.18], [0.049, 0.168, 0.047], 0.009);
+  }
+});
+
+export const driverSeat = build('bucket', 1.78, 11, (f) => {
+  extrusion(f, iron, 0.219, 0, 0.438, 0.428, 0.347, 0.023);
+  extrusion(f, rub, 0.433, 0, 0.594, 0.076, 0.453, 0.018);
+  extrusion(f, cloth, 0.505, 0, 0.622, 0.126, 0.504, 0.042);
+  extrusion(f, graphite, 0.894, 0.264, 0.586, 0.735, 0.141, 0.053);
+  extrusion(f, cloth, 0.907, 0.191, 0.533, 0.679, 0.101, 0.047);
+  extrusion(f, vinyl, 1.357, 0.279, 0.382, 0.183, 0.141, 0.037);
+  if (f.near)
+    for (const s of sides) {
+      f.block(nickel, [s * 0.091, 1.237, 0.274], [0.018, 0.098, 0.019]);
+      f.block(cloth, [s * 0.257, 0.881, 0.147], [0.103, 0.588, 0.152], 0.043);
+      f.block(iron, [s * 0.245, 0.206, 0], [0.061, 0.387, 0.271], 0.008);
+      f.block(brushed, [s * 0.168, 0.04, 0], [0.072, 0.08, 0.426], 0.007);
+    }
+});
+
+export const fareBox = build('fare', 1.419, 10, (f) => {
+  const gold = plastic(0xd79322);
+  extrusion(f, iron, 0.067, 0, 0.372, 0.132, 0.266, 0.016);
+  extrusion(f, brushed, 0.546, 0, 0.299, 1.015, 0.237, 0.021);
+  extrusion(f, graphite, 1.058, 0, 0.338, 0.209, 0.292, 0.031);
+  extrusion(f, gold, 1.189, 0, 0.307, 0.071, 0.279, 0.02);
+  extrusion(f, ink, 1.221, 0.034, 0.195, 0.011, 0.031);
+  extrusion(f, ink, 0.953, 0.146, 0.178, 0.026, 0.016);
+  if (f.near) {
+    f.vents(0, 0.36, 0.121, 0.23, 0.173, 8, vinyl);
+    f.print(lit(0x93d3a3), '2 00', 0, 1.058, 0.148, 0.044);
+    f.pin(knob, 0.093, 0.759, 0.121, 0.023);
+  }
+});
+
 export const saloonParts = [
+  jumpSeat,
+  wallCase,
+  routeMap,
+  escapeHatch,
+  driverSeat,
+  fareBox,
   carriagePane,
   headliner(false),
   headliner(true),

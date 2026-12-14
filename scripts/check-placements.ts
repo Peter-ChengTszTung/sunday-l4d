@@ -12,6 +12,8 @@ import type { Model } from '../client/src/realism/stock';
 
 await import('./headless');
 const { testObstacles } = await import('./realism-obstacles');
+const { Batch } = await import('../client/src/gfx');
+const { drawShell } = await import('../client/src/shells');
 const { Stock } = await import('../client/src/realism/stock');
 const { buildings } = await import('../client/src/realism/buildings');
 const {
@@ -139,6 +141,36 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
     lv
       ? x < 0 || z < 0 || x >= W || z >= H || S.wall[lv * WH + z * W + x] === 1
       : floorOf(x, z) === F.NONE;
+  // Scan the actual cabin installations at both detail levels. A folded
+  // seat may follow a solid wall but can never extend across boarding tiles.
+  for (const sh of built.shells) {
+    if (sh.kind !== 'bus' && sh.kind !== 'saloon') continue;
+    const cabin = new Measure();
+    cabin.floor = STOREY * sh.lv;
+    drawShell(new Batch(), sh, (x, z) => closed.wall[sh.lv * WH + z * W + x] === 1, cabin);
+    const fixtures = cabin.items.filter((a) => a.model.startsWith('saloon/'));
+    if (def.id === 'ch1' && sh.text === 'HOSPITAL SHUTTLE') {
+      for (const id of ['controls', 'bucket', 'fare', 'escape', 'folding', 'first-aid', 'line-map'])
+        assert(
+          fixtures.some((a) => a.model === 'saloon/' + id),
+          'Missing shuttle fitting ' + id,
+        );
+    }
+    for (const { model, box } of fixtures) {
+      const [x0, y0, z0, x1, y1, z1] = box;
+      const label = def.id + '/' + model;
+      assert(y0 >= cabin.floor - 0.002 && y1 < sh.y, label + ' outside cabin');
+      for (let z = Math.floor(z0 / TILE); z * TILE < z1; z++)
+        for (let x = Math.floor(x0 / TILE); x * TILE < x1; x++)
+          assert(def.doorCell[(sh.lv * H + z) * W + x] < 0, label + ' crosses boarding door');
+      if (model === 'saloon/folding') {
+        const offset = sh.front.endsWith('x')
+          ? Math.min(z1 - (sh.z0 + 1) * TILE, sh.z1 * TILE - z0)
+          : Math.min(x1 - (sh.x0 + 1) * TILE, sh.x1 * TILE - x0);
+        assert(offset <= 0.402, label + ' outside folded-seat band');
+      }
+    }
+  }
   const obstacles = testObstacles({ def, isWall });
   const stock = new Measure();
   const place = placementFor(
