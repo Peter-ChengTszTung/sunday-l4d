@@ -648,14 +648,20 @@ ${foliage ? plantMask : ''}
     if(worldLighting>.5){
       if(uTorchOn>.5){
         vec3 delta=vW-uTorchPos;
-        float blocked=1.;
-        if(uShadowStep.z>0.)blocked=.06+.94*visibility(uBeamDepth,uBeamClip,vW+normalize(vN)*.017,uShadowStep.z,.00013);
-        torch+=blocked*flashlight(uTorchPos,uTorchDir,delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
+        // The original falloff reaches exactly zero outside the cone.
+        // Only light-bearing fragments need shadow samples and a specular lobe.
+        float power=flashlight(uTorchPos,uTorchDir,delta);
+        if(power>0.){
+          float blocked=1.;
+          if(uShadowStep.z>0.)blocked=.06+.94*visibility(uBeamDepth,uBeamClip,vW+normalize(vN)*.017,uShadowStep.z,.00013);
+          torch+=blocked*power*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
+        }
       }
       for(int i=0;i<${mates};i++){
         if(i>=uMateCount)break;
         vec3 delta=vW-uMateTorch[i].xyz;
-        torch+=flashlight(uMateTorch[i].xyz,uMateDir[i],delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
+        float beam=flashlight(uMateTorch[i].xyz,uMateDir[i],delta);
+        if(beam>0.)torch+=beam*beamLight(n,eye,normalize(-delta),albedo,specular,rough);
       }
     }
     #ifdef MATERIAL_ACTOR

@@ -371,7 +371,9 @@ const install = `
             m.update();
             continue;
           }
-          const fragmentGLSL=mode==='beam'?current.fragmentGLSL
+          const fragmentGLSL=mode==='beam'&&current.fragmentGLSL.includes('if(power>0.){')?
+            current.fragmentGLSL.replace('if(power>0.){','{').replace('if(beam>0.)torch+=','torch+=')
+            :mode==='beam'?current.fragmentGLSL
             .replace('float blocked=1.;','float power=flashlight(uTorchPos,uTorchDir,delta); if(power>0.){float blocked=1.;')
             .replace('blocked*flashlight(uTorchPos,uTorchDir,delta)*beamLight(n,eye,normalize(-delta),albedo,specular,rough);',
               'blocked*power*beamLight(n,eye,normalize(-delta),albedo,specular,rough);}')
