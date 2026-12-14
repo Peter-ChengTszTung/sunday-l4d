@@ -21,7 +21,7 @@ import { CHAPTERS } from '../../shared/chapters';
 import type { Sample } from '../live-benchmark';
 import { checkExposure } from '../quality-contract';
 import { releasePath, root } from './files';
-import { commonWindow } from './concurrent';
+import { commonWindow, continuousFight, squadScene } from './concurrent';
 import { thermalReader } from './thermal';
 
 const [tag, ...flags] = process.argv.slice(2);
@@ -70,6 +70,7 @@ const options = new Map<string, string[]>([
   ['close', ['--bench=5', '--soak=' + seconds]],
   ['party', ['--party=performance']],
   ['skirmish', ['--party=skirmish']],
+  ['endurance', ['--party=skirmish', '--endurance']],
   ['joint', ['--party=joint']],
   ['stress', ['--party=stress']],
 ]);
@@ -234,8 +235,7 @@ for (let i = 1; i <= runs; i++)
     const dir = join(root, name);
     const file = join(dir, 'benchmark.json');
     const manifest = join(output, name + '.json');
-    const party =
-      scene === 'party' || scene === 'stress' || scene === 'skirmish' || scene === 'joint';
+    const party = squadScene(scene);
     const flagsForRun = [
       ...options.get(scene)!,
       '--release',
@@ -352,6 +352,7 @@ for (let i = 1; i <= runs; i++)
     if (party)
       assert.equal(startup.concurrentRenderers, scene === 'stress' || scene === 'joint' ? 4 : 1);
     if (scene === 'joint') commonWindow(startup.lineup, samples);
+    if (scene === 'endurance') continuousFight(samples);
     const scores = [];
     for (const [seat, s] of (samples as Sample[]).entries()) {
       assert(

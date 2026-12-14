@@ -8,7 +8,14 @@ import { writeFileSync } from 'node:fs';
 import { WEAPONS, ZT } from '../shared/constants';
 import type { Party } from './party';
 import { sample, type Sample } from './live-benchmark';
-import { clientName, commonWindow, jointMs } from './review/concurrent';
+import {
+  clientName,
+  commonWindow,
+  continuousFight,
+  enduranceWindows,
+  intervalName,
+  jointMs,
+} from './review/concurrent';
 import { frameProbe, displaySettings } from './frame-probe';
 import { profileRendering } from './profile-start';
 
@@ -21,6 +28,11 @@ export async function measureSquad(
   peerCosts: PeerCost,
 ) {
   assert(['performance', 'stress', 'skirmish', 'joint'].includes(stage));
+  const endurance = process.argv.includes('--endurance');
+  if (endurance) {
+    assert.equal(stage, 'skirmish');
+    assert(!profile && !compare && !isolate && !peerCosts, 'run the sustained trial alone');
+  }
   const joint = stage === 'joint',
     stress = stage === 'stress' || joint,
     replenish = stage === 'skirmish' || joint;
@@ -32,6 +44,7 @@ export async function measureSquad(
   const marginal: Record<string, unknown> = {};
   const setup = {
     room: group.room,
+    ...(endurance ? { windows: enduranceWindows, restockReserve: true } : {}),
     ids: group.ids,
     lineup: group.modes,
     monitor: observer.label,
@@ -130,6 +143,7 @@ export async function measureSquad(
               g.spawn(0,441+(k>>2)*1.21,90.2+(k%4)*1.22);
             }
           }
+          ${endurance ? `if(m.reserve[${gun}]<=0)m.reserve[${gun}]=${WEAPONS[gun].reserve};` : ''}
           const dx=Math.max(4,441-m.x-sec*1.4);
           m.yaw=-Math.PI/2+Math.atan2(m.z-92,dx)+Math.sin(2*sec+${i})*.055;
           m.pitch=${boss ? 0.045 : -0.008};
@@ -146,7 +160,7 @@ export async function measureSquad(
           stress || i === monitor
             ? sample(
                 p,
-                joint ? clientName(i, group.modes[i]) : scene,
+                joint ? clientName(i, group.modes[i]) : endurance ? intervalName(0) : scene,
                 replenish ? 0 : stress ? 120 : 300,
                 joint ? 0 : 10,
                 '',
@@ -175,6 +189,27 @@ export async function measureSquad(
         assert(focus.events.zdie > 20, 'not enough attackers replaced');
       }
       assert.equal(focus.cull, 'baked');
+      if (endurance) {
+        // Same session, crowd, input clock and camera. Never pause, jump,
+        // force a GC or take a screenshot between measurements. Replenish
+        // reserve only so magazine changes still go through live reloads.
+        for (let i = 1; i < enduranceWindows; i++) {
+          // Bound the browser harness's event history. Check all four
+          // shoot on every peer before clearing the previous window.
+          const members = await group.all((p) =>
+            p.call<number[]>(
+              "const shots=[...new Set(q.events.filter(e=>e[0]==='shot').map(e=>e[1]))].sort();q.events.length=0;return shots;",
+            ),
+          );
+          for (const ids of members)
+            assert.deepEqual(ids, [...group.ids].sort(), intervalName(i - 1));
+          const part = await sample(observer, intervalName(i), 0, 0, '', '', jointMs);
+          samples.push(part);
+          group.log(part.name + '-action', [part.events, part.snapshots, part.memory]);
+        }
+        group.log('coverage', continuousFight(samples));
+      }
+
       if ((compare || isolate) && (boss || replenish)) {
         // Hold the final observed frame only after the last real sample.
         // The other sockets stay live. Leave the three peer renderers

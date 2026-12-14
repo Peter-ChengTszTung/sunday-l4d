@@ -183,3 +183,36 @@ for (const change of [
 console.log(
   'Display presets, migration, denied storage, recovery, live rollback and 5 frame budgets passed',
 );
+
+// The endurance runner must reject a quiet, disconnected or sampled-in-parts
+// tail even if the first fight and the average FPS look plausible.
+const { continuousFight, enduranceWindows, intervalName, jointMs } =
+  await import('./review/concurrent');
+const fight = Array.from({ length: enduranceWindows }, (_, i) => ({
+  name: intervalName(i),
+  ms: jointMs,
+  startEpochMs: 10000 + i * (jointMs + 20),
+  events: { shot: 300, zdie: 150 },
+  snapshots: 220,
+  data: { population: { median: 20 } },
+}));
+assert(continuousFight(fight).coverage >= 0.99);
+assert.throws(() => continuousFight(fight.slice(1)), /incomplete/);
+for (const change of [
+  { name: intervalName(0) },
+  { events: { shot: 0, zdie: 0 } },
+  { snapshots: 10 },
+  { data: { population: { median: 3 } } },
+  { ms: jointMs - 50 },
+  { startEpochMs: fight.at(-1)!.startEpochMs + 2000 },
+]) {
+  assert.throws(
+    () => continuousFight([...fight.slice(0, -1), { ...fight.at(-1)!, ...change }]),
+    assert.AssertionError,
+  );
+}
+assert.throws(
+  () => continuousFight(fight.map((v, i) => ({ ...v, startEpochMs: v.startEpochMs + 500 * i }))),
+  /99%/,
+);
+console.log('Continuous four-player sample coverage and negative controls passed');

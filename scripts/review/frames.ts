@@ -2,7 +2,7 @@
 // refresh cap. Detect mislabeled releases, missing legs and mixed renderers.
 // No browser or running server needed. Keep unlike scenarios separate.
 import assert from 'node:assert/strict';
-import { commonWindow } from './concurrent';
+import { commonWindow, continuousFight, squadScene } from './concurrent';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Sample } from '../live-benchmark';
@@ -144,7 +144,7 @@ for (const tag of tags) {
       builds.add(file.build);
       const { startup, samples } = load<Capture>(join(root, name, 'benchmark.json'));
       const { screens, screen, renderer } = startup;
-      const party = ['stress', 'party', 'skirmish', 'joint'].includes(scene);
+      const party = squadScene(scene);
       const displays = screens ?? [[...screen!, renderer!] as Screen];
       assert.equal(displays.length, party ? 4 : 1, name);
       if (summary.checkedExposures) {
@@ -169,6 +169,7 @@ for (const tag of tags) {
       if (party)
         assert.equal(startup.concurrentRenderers, scene === 'stress' || scene === 'joint' ? 4 : 1);
       if (scene === 'joint') commonWindow(startup.lineup!, samples);
+      if (scene === 'endurance') continuousFight(samples);
       assert.equal(
         startup.lineup?.[1] ?? startup.presentation,
         summary.classic ? 'classic' : 'realistic',
