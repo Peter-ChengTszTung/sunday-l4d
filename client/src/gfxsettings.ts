@@ -1,8 +1,7 @@
 // Player-facing graphics settings: where they are stored and how they are read. No engine or DOM
 // imports, so gfx.ts can read them before the device exists; the controls live in gfxui.ts.
 //   Resolution     `chibi.scale` for Classic, `chibi.realism.scale` for Realism. `?scale=` overrides. Live.
-//   Anti-aliasing  localStorage `chibi.aa` ('0' = off), `?aa=0` / `?aa=1` overrides. Needs a reload:
-//                  the engine picks the backbuffer's sample count once, when the device is created.
+//   Anti-aliasing  localStorage `chibi.aa` ('0' = off), `?aa=0` / `?aa=1` overrides. Live.
 //   Stats panel    localStorage `chibi.stats` ('1' = shown); `?debug` always shows it. Live.
 // Presentation is independent of the numeric cap. Existing devices
 // with a saved resolution keep it. A fresh install starts on Sharp.
@@ -53,7 +52,7 @@ export function selection(): Presentation {
 }
 /** Immutable for the life of one WebGL context. Dev tools use their own
  * fixed renderers. Settings changed in another tab apply at the next load. */
-export const presentation = selection();
+export const presentation: Presentation = typeof location === 'undefined' ? 'classic' : selection();
 export function chooseMode(mode: Presentation): boolean {
   store(PRESENTATION_KEY, mode);
   return selection() === mode;
@@ -68,9 +67,9 @@ export function savedScale(mode: Presentation): number {
   const v = Number(stored(scaleKey(mode)));
   return Number.isFinite(v) && v > 0 ? clampScale(v) : defaultScale();
 }
-export function renderScale(): number {
+export function renderScale(mode = presentation): number {
   const v = Number(query('scale'));
-  return Number.isFinite(v) && v > 0 ? clampScale(v) : savedScale(presentation);
+  return Number.isFinite(v) && v > 0 ? clampScale(v) : savedScale(mode);
 }
 /**
  * Texture anisotropy (before the device's own limit) that goes with a render scale cap: full 16x only on Sharp,
@@ -94,15 +93,16 @@ export const parseSwitch = (s: string | null): boolean | null =>
     : s === '1' || s === 'on' || s === 'true'
       ? true
       : null;
-/** The saved anti-aliasing choice (what the next load will use unless `?aa=` says otherwise). By default on, but off on touch or high-density screens. */
+/** The saved anti-aliasing choice (what a new context will use unless `?aa=` says otherwise). By default on, but off on touch or high-density screens. */
+export const defaultAntialias = () => !(touchOnly() || dense());
 export function savedAntialias(): boolean {
-  return parseSwitch(stored(AA_KEY)) ?? !(touchOnly() || dense());
+  return parseSwitch(stored(AA_KEY)) ?? defaultAntialias();
 }
 /** Anti-aliasing for this page load: `?aa=0`/`?aa=1`, then the saved choice, else the default. */
 export function antialias(): boolean {
   return parseSwitch(query('aa')) ?? savedAntialias();
 }
-/** Remember the anti-aliasing choice; it takes effect on the next load. */
+/** Remember the anti-aliasing choice. */
 export function saveAntialias(on: boolean): void {
   store(AA_KEY, on ? '1' : '0');
 }

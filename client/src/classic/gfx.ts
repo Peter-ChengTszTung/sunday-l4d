@@ -1,7 +1,7 @@
 // PlayCanvas application + the cel-shading material set. PlayCanvas has no
 // built-in toon material, so lighting, banding, fog and ink are done in a few
 // small custom shaders (GLSL, WebGL2). Colours are authored and lit in sRGB.
-import { fitWindow } from '../viewport';
+import { rendererDevice } from '../graphics-device';
 import * as pc from 'playcanvas';
 import { bindTorches, MATE_TORCHES } from '../torches';
 export { MATE_TORCHES, type MateTorch } from '../torches';
@@ -19,38 +19,13 @@ import {
   trs,
 } from '../geo';
 import { characterFinish, floorFinish, paintSheet, SHEET_SIZE } from './surfaces';
-import { antialias, anisotropyFor, renderScale } from '../gfxsettings';
 
 export const INK = 0x1a1226;
-const canvas = document.getElementById('game') as HTMLCanvasElement;
-/** Anti-aliasing (4x MSAA) asked for at start-up: the sample count is fixed when the device is created, so a change needs a reload. */
-export const AA_REQUESTED = antialias();
-export const app = new pc.Application(canvas, {
-  graphicsDeviceOptions: {
-    antialias: AA_REQUESTED,
-    alpha: false,
-    powerPreference: 'high-performance',
-  },
-});
-const applyScale = fitWindow(app, renderScale());
-/** Change the render scale cap now (the engine still takes min(cap, devicePixelRatio)) and resize the backbuffer to match, and the anisotropy that goes with it. */
-export function setRenderScale(cap: number): void {
-  applyScale(cap);
-  aniso = Math.min(anisotropyFor(cap), app.graphicsDevice.maxAnisotropy);
-  for (const t of anisoTextures) t.anisotropy = aniso;
-}
-/** Anisotropy for canvas textures (see `anisotropyFor`), and the textures that use it, to retune live. */
-let aniso = Math.min(anisotropyFor(renderScale()), app.graphicsDevice.maxAnisotropy);
-const anisoTextures = new Set<pc.Texture>();
-// Longest step any update sees (after a hitch or a background tab), so nothing tunnels or overshoots.
-app.maxDeltaTime = 0.05;
-export const device = app.graphicsDevice;
-
+export const renderer = rendererDevice('classic');
+export const { app, device, quality } = renderer;
+const anisoTextures = renderer.filtered;
 export const WORLD = app.scene.layers.getLayerByName('World')!.id;
-const vmLayer = new pc.Layer({ name: 'Viewmodel' });
-app.scene.layers.push(vmLayer);
-/** Layer for the first-person weapon, drawn by its own camera over the world. */
-export const VM = vmLayer.id;
+export const VM = renderer.viewmodel();
 
 /** The largest angle one screen pixel subtends for any active camera (radians). */
 export function pixelAngle(): number {
@@ -941,7 +916,7 @@ export function canvasTexture(
     magFilter: pc.FILTER_LINEAR,
     addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
     addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
-    anisotropy: aniso,
+    anisotropy: renderer.anisotropy,
   });
   anisoTextures.add(t);
   t.setSource(cv);

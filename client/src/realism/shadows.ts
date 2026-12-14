@@ -2,6 +2,8 @@
 // scene. This reuses its pose textures, frame selection, streaming and PVS.
 // The light cameras never enter the World layer or participate in aiming.
 import * as pc from 'playcanvas';
+import type { DisplayProfile } from '../render-options';
+import { shadowSize } from '../quality-levels';
 import type { Luminaire } from './gridlights';
 
 export const shadowCode = /* glsl */ `
@@ -82,7 +84,12 @@ function caster(
   scope.resolve('u' + name + 'Depth').setValue(map);
   return {
     ent,
-    size,
+    get size() {
+      return map.width;
+    },
+    resize(n: number) {
+      target.resize(n, n);
+    },
     submit() {
       ent.enabled = true;
       inv.copy(ent.getWorldTransform()).invert();
@@ -100,7 +107,10 @@ function caster(
 export class Shadows {
   readonly layer: number;
   lamps: readonly Luminaire[] = [];
-  constructor(private app: pc.Application) {
+  constructor(
+    private app: pc.Application,
+    private profile: DisplayProfile,
+  ) {
     const casters = new pc.Layer({ name: 'Occluders' });
     app.scene.layers.push(casters);
     this.layer = casters.id;
@@ -112,9 +122,19 @@ export class Shadows {
     const query = new URLSearchParams(location.search);
     const lite = matchMedia('(pointer: coarse)').matches || query.get('shadows') === 'low';
     const off = query.get('shadows') === '0';
-    const key = caster(app, this.layer, 'Key', off ? 1 : lite ? 1024 : 2048, true, -5);
-    const pool = caster(app, this.layer, 'Pool', off || lite ? 1 : 1024, false, -4);
-    const beam = caster(app, this.layer, 'Beam', off || lite ? 1 : 1024, false, -3);
+    const size = Math.min(d.maxTextureSize, shadowSize[this.profile.value.shadows]);
+    const key = caster(app, this.layer, 'Key', off ? 1 : lite ? 1024 : size, true, -5);
+    const pool = caster(app, this.layer, 'Pool', off || lite ? 1 : size / 2, false, -4);
+    const beam = caster(app, this.layer, 'Beam', off || lite ? 1 : size / 2, false, -3);
+    // Preserve the light volumes, bias, caster policy and camera positions.
+    // A texture resize only replaces the backing store, keeping all bindings.
+    const stop = this.profile.onChange((q, prev) => {
+      if (off || lite || q.shadows === prev.shadows) return;
+      const n = Math.min(d.maxTextureSize, shadowSize[q.shadows]);
+      key.resize(n);
+      pool.resize(n / 2);
+      beam.resize(n / 2);
+    });
     const controls = new Float32Array(4),
       origin = new Float32Array(3);
     const params = scope.resolve('uShadowStep'),
@@ -206,6 +226,7 @@ export class Shadows {
     };
     app.on('prerender', update);
     view.once('destroy', () => {
+      stop();
       app.off('prerender', update);
       key.destroy();
       pool.destroy();

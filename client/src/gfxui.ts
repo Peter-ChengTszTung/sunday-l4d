@@ -1,43 +1,11 @@
-// Both settings panels share a local mode and per-mode caps. Resolution changes
-// within the current renderer are live. Renderer swaps use a fresh page
-// so all its DOM, AudioContext, PlayCanvas handlers and GPU storage retire
-// together. A live session is only left by the explicit reload button.
+// Lobby and pause use the same local display profile.
 import { reloadDisplay } from './preferences';
 import { rememberLobby } from './lobby';
 import * as pc from 'playcanvas';
-import { app, device, view, sceneSamples, setRenderScale, AA_REQUESTED } from './presentation';
-import {
-  SCALES,
-  renderScale,
-  presentation,
-  chooseMode,
-  MODES,
-  saveRenderScale,
-  savedScale,
-  qualityIsTemporary,
-  type Presentation,
-  saveAntialias,
-  statsOn,
-  saveStats,
-} from './gfxsettings';
+import { app, device, view } from './presentation';
+import { MODES, chooseMode, presentation, statsOn, saveStats, query } from './gfxsettings';
 import { t } from './i18n';
-import { advancedGraphics } from './graphics-controls';
-import { reflectionSettings } from './render-options';
-
-interface Panel {
-  mode: HTMLSelectElement;
-  scale: HTMLSelectElement;
-  res: HTMLElement;
-  adaptive?: HTMLInputElement;
-  aa: HTMLInputElement;
-  note: HTMLElement;
-  explanation: HTMLElement;
-  button: HTMLButtonElement;
-  leaves: boolean;
-  stats: HTMLInputElement;
-  camera?: () => void;
-  advance?: () => void;
-}
+import { checkField, optionField, qualityControls } from './graphics-controls';
 
 /**
  * The engine's MiniStats panel (frame, CPU and GPU time, draw calls), made only while shown and destroyed
@@ -89,241 +57,156 @@ const el = <K extends keyof HTMLElementTagNameMap>(
   return e;
 };
 
-/**
- * Build the Graphics section into every host element. `open` hosts start expanded; `leaves` hosts
- * warn that reloading drops the game in progress (the pause card).
- */
 export function initGraphicsUi(
   hosts: { host: HTMLElement; open?: boolean; leaves?: boolean }[],
   active: () => boolean,
 ) {
-  /** The cap in force (a `?scale=` or hand-saved value may not be one of the presets). */
-  let mode: Presentation = presentation;
-  let liveScale = renderScale();
-  const changed = () => mode !== presentation;
-  let denied = false;
-
-  /** What the next load will use; AA_REQUESTED is what this one is using. */
-  let aaNext = AA_REQUESTED;
-  /** The browser cannot multisample the scene (the engine turns it off on some), so the switch would do nothing. */
-  const aaUnsupported = AA_REQUESTED && sceneSamples <= 1;
-  const panels: Panel[] = [];
+  const profile = view.graphics.quality;
+  const real = profile.mode === 'realistic';
+  const reduced = matchMedia('(pointer: coarse)').matches;
   const pacing = 'adaptive' in view ? view.adaptive : undefined;
-
-  const sync = (): void => {
-    const scale = changed() ? savedScale(mode) : liveScale;
-    const custom = !SCALES.some((s) => s.v === scale);
-    const exact = pacing?.enabled ? pacing.stats().world : undefined;
-    const res =
-      (exact
-        ? t('World {w} × {h} · Display {dw} × {dh}', {
-            w: exact[0],
-            h: exact[1],
-            dw: device.width,
-            dh: device.height,
-          })
-        : t('Drawing {w} × {h} pixels', { w: device.width, h: device.height })) +
-      (qualityIsTemporary(mode) ||
-      pacing?.temporary ||
-      (mode === 'realistic' && reflectionSettings.temporary)
-        ? ' · ' + t('Saved in this tab only.')
-        : '');
-    for (const p of panels) {
-      let opt = p.scale.querySelector<HTMLOptionElement>('option[data-custom]');
-      if (custom) {
-        if (!opt) {
-          opt = el('option');
-          opt.dataset.custom = '1';
-          p.scale.append(opt);
-        }
-        opt.value = String(scale);
-        opt.textContent = t('Custom ({n}×)', { n: scale });
-      } else opt?.remove();
-      p.mode.value = mode;
-      p.scale.value = String(scale);
-      if (p.adaptive) {
-        p.adaptive.checked = !!pacing?.enabled;
-        p.adaptive.disabled = changed();
-      }
-      if (p.res.textContent !== res) p.res.textContent = res;
-      p.aa.checked = !aaUnsupported && aaNext;
-      const leave = active() || p.leaves;
-      p.note.hidden = !denied && !changed() && (aaUnsupported || aaNext === AA_REQUESTED);
-      p.explanation.textContent = denied
-        ? t('This browser could not save the quality setting.')
-        : changed()
-          ? t(
-              'Your graphics mode will change when you return to the lobby. Reloading leaves this game.',
-            )
-          : leave
-            ? t('Smooth edges change after a reload. Reloading leaves this game.')
-            : t('Smooth edges change after a reload.');
-      p.button.hidden = denied;
-      p.button.textContent = leave ? t('RELOAD AND LEAVE') : t('RELOAD NOW');
-      p.stats.checked = !!mini;
-      p.camera?.();
-      p.advance?.();
-    }
+  const capabilities = {
+    adaptive: !!pacing?.available,
+    samples: device.maxSamples,
+    shadows: real && !reduced && !['0', 'low'].includes(query('shadows') ?? ''),
+    volume:
+      real && !reduced && query('haze') !== '0' && !['0', 'low'].includes(query('post') ?? ''),
   };
-  const pickMode = (value: string): void => {
-    const chosen = MODES.find((m) => m.value === value);
-    if (!chosen) return;
-    denied = !chooseMode(chosen.value);
-    if (!denied) {
-      mode = chosen.value;
-      if (changed() && !active()) {
-        reload();
-        return;
+  let mode = presentation;
+  const changed = () => mode !== presentation;
+  let message = '';
+  const refresh: (() => void)[] = [];
+  const readouts: HTMLElement[][] = [];
+  const resolution = () => {
+    const [w, h] = pacing?.available ? pacing.stats().world : [device.width, device.height];
+    const dw = Math.round(device.clientRect.width * devicePixelRatio);
+    const dh = Math.round(device.clientRect.height * devicePixelRatio);
+    const fps = app.stats.frame.fps;
+    const values = [
+      w + ' × ' + h,
+      dw + ' × ' + dh,
+      (fps > 0 ? Math.round(fps) : '–') + ' FPS',
+      profile.temporary ? t('Saved in this tab only.') : '',
+    ];
+    for (const meter of readouts) {
+      for (let i = 0; i < values.length; i++) {
+        if (meter[i].textContent !== values[i]) meter[i].textContent = values[i];
       }
     }
-    sync();
   };
-  const pickScale = (v: number): void => {
-    if (!SCALES.some((s) => s.v === v)) return;
-    denied = !saveRenderScale(v, mode);
-    if (!denied && !changed()) {
-      liveScale = v;
-      setRenderScale(v);
-    }
-    sync();
+  const sync = () => {
+    for (const update of refresh) update();
+    resolution();
   };
-  const pickAa = (on: boolean): void => {
-    aaNext = on;
-    saveAntialias(on);
-    sync();
-  };
-  const pickStats = (on: boolean): void => {
-    saveStats(on);
-    showStats(on);
-    sync();
-  };
-  /** Reload so the anti-aliasing choice takes hold; a `?aa=` in the address would override it, so drop that. */
   let loading = false;
-  const reload = (): void => {
+  const reload = () => {
     if (loading) return;
     loading = true;
-    if (changed()) rememberLobby(!active());
-    const u = new URL(location.href);
-    u.searchParams.delete('aa');
-    if (changed()) u.searchParams.delete('scale');
-    reloadDisplay(u);
+    rememberLobby(!active());
+    const url = new URL(location.href);
+    url.searchParams.delete('scale');
+    reloadDisplay(url);
+  };
+  const apply = (result: ReturnType<typeof profile.set>) => {
+    message =
+      result === 'failed'
+        ? t('Could not apply that change. Previous settings restored.')
+        : result === 'unsaved'
+          ? t('This browser could not save the quality setting.')
+          : '';
+    sync();
   };
 
   for (const { host, open, leaves } of hosts) {
-    const id = `gfx${uid++}`;
+    const id = 'gfx' + uid++;
     const box = el('details', 'gfxset');
     box.open = !!open;
     box.append(el('summary', '', t('Graphics')));
     const body = el('div', 'gfxbody');
-
-    const modeLabel = el('label', '', t('Graphics mode'));
-    const modeSel = el('select');
-    modeSel.name = 'gfxmode';
-    modeSel.setAttribute('aria-describedby', `${id}mode ${id}note`);
-    for (const m of MODES) {
-      const option = el('option', '', t(m.label));
-      option.value = m.value;
-      modeSel.append(option);
-    }
-    modeLabel.append(modeSel);
-    modeSel.addEventListener('change', () => pickMode(modeSel.value));
-    const modeHint = el(
-      'small',
-      'gfxres',
+    const res = el('div', 'gfxres display-meter');
+    const cells = [t('Render size'), t('Display size'), t('Frame rate')].map((label) => {
+      const cell = el('div');
+      const value = el('b');
+      cell.append(el('span', '', label), value);
+      res.append(cell);
+      return value;
+    });
+    const notice = el('span');
+    res.append(notice);
+    readouts.push([...cells, notice]);
+    body.append(res);
+    const note = el('p', 'gfxnote');
+    note.id = id + 'note';
+    note.setAttribute('role', 'status');
+    const button = el('button', 'btn', t('RELOAD AND LEAVE'));
+    button.type = 'button';
+    button.addEventListener('click', reload);
+    const explanation = el('span');
+    note.append(explanation, button);
+    body.append(note);
+    const modeSelect = optionField(
+      body,
+      id,
+      'gfxmode',
+      t('Graphics mode'),
       leaves
         ? t('Mode changes take effect back in the lobby.')
         : t('Changing mode reloads this page. You can play with either mode in any room.'),
+      Object.fromEntries(MODES.map((o) => [o.value, t(o.label)])),
+      (key) => {
+        const choice = MODES.find((o) => o.value === key);
+        if (!choice) return;
+        if (!chooseMode(choice.value)) return apply('unsaved');
+        mode = choice.value;
+        if (changed() && !active()) return reload();
+        apply('ok');
+      },
     );
-    modeHint.id = `${id}mode`;
-    const scaleLabel = el('label', '', t('Graphics quality'));
-    const scaleSel = el('select');
-    scaleSel.name = 'gfxscale';
-    scaleSel.setAttribute('aria-describedby', `${id}res`);
-    for (const s of SCALES) {
-      const o = el('option', '', t('{a}: {b}', { a: t(s.label), b: t(s.hint) }));
-      o.value = String(s.v);
-      scaleSel.append(o);
-    }
-    scaleLabel.append(scaleSel);
-    const res = el('small', 'gfxres');
-    res.id = `${id}res`;
-    scaleSel.addEventListener('change', () => pickScale(Number(scaleSel.value)));
-
-    const aaLabel = el('label', 'check');
-    const aaBox = el('input');
-    aaBox.type = 'checkbox';
-    aaBox.name = 'gfxaa';
-    aaBox.disabled = aaUnsupported;
-    aaBox.setAttribute('aria-describedby', `${id}note`);
-    aaLabel.append(aaBox, t('Smooth edges (anti-aliasing)'));
-    aaBox.addEventListener('change', () => pickAa(aaBox.checked));
-
-    const note = el('p', 'gfxnote');
-    note.id = `${id}note`;
-    note.setAttribute('role', 'status');
-    const btn = el('button', 'btn', t('RELOAD NOW'));
-    btn.type = 'button';
-    btn.addEventListener('click', reload);
-    const explanation = el('span');
-    note.append(explanation, btn);
-
-    const statsLabel = el('label', 'check');
-    const statsBox = el('input');
-    statsBox.type = 'checkbox';
-    statsBox.name = 'gfxstats';
-    statsLabel.append(statsBox, t('Show performance stats'));
-    statsBox.addEventListener('change', () => pickStats(statsBox.checked));
-
-    body.append(modeLabel, scaleLabel, res, modeHint, aaLabel);
-    let adaptive: HTMLInputElement | undefined;
-    if (pacing?.available) {
-      const label = el('label', 'check');
-      const toggle = el('input');
-      toggle.type = 'checkbox';
-      toggle.name = 'gfxadaptive';
-      toggle.setAttribute('aria-describedby', res.id);
-      label.append(toggle, t('Adaptive world resolution (60 FPS)'));
-      toggle.addEventListener('change', () => {
-        denied = !pacing.select(toggle.checked);
-        sync();
-      });
-      body.append(label);
-      adaptive = toggle;
-    }
-    const advance =
-      presentation === 'realistic'
-        ? advancedGraphics(body, id, (ok) => {
-            denied = !ok;
-            sync();
-          })
-        : undefined;
+    const quality = qualityControls(body, id, profile, capabilities, apply);
     const camera = 'cameraControls' in view ? view.cameraControls(body, sync) : undefined;
-    body.append(statsLabel);
-    if (aaUnsupported) body.append(el('p', 'gfxnote', t('This browser cannot smooth edges.')));
-    body.append(note);
-    box.append(body);
-    // On the pause card a click anywhere re-grabs the mouse: not while using these controls.
-    box.addEventListener('mousedown', (e) => e.stopPropagation());
-    host.append(box);
-    panels.push({
-      mode: modeSel,
-      scale: scaleSel,
-      res,
-      adaptive,
-      aa: aaBox,
-      note,
-      explanation,
-      button: btn,
-      leaves: !!leaves,
-      stats: statsBox,
-      camera,
-      advance,
+    const stats = checkField(
+      body,
+      id,
+      'gfxstats',
+      t('Show performance stats'),
+      t('Show FPS, frame costs and draw calls while playing.'),
+      (enabled) => {
+        saveStats(enabled);
+        showStats(enabled);
+        sync();
+      },
+    );
+    refresh.push(() => {
+      modeSelect.value = mode;
+      note.hidden = !message && !changed();
+      explanation.textContent =
+        message ||
+        (changed()
+          ? t(
+              'Your graphics mode will change when you return to the lobby. Reloading leaves this game.',
+            )
+          : '');
+      button.hidden = !changed();
+      quality();
+      camera?.();
+      stats.checked = !!mini;
     });
+    box.append(body);
+    box.addEventListener('mousedown', (e) => e.stopPropagation());
+    box.addEventListener('toggle', resolution);
+    host.append(box);
   }
-
-  // gfx.ts resizes the canvas on the same event (its listener is registered first), so the size read here is the new one.
-  window.addEventListener('resize', sync);
-  if (pacing) pacing.onResize = sync;
+  let sampled = 0;
+  const sample = () => {
+    const now = performance.now();
+    if (now - sampled >= 500) {
+      sampled = now;
+      resolution();
+    }
+  };
+  app.on('postrender', sample);
+  device.on('resizecanvas', resolution);
+  if (pacing) pacing.onResize = resolution;
   showStats(statsOn());
   sync();
   return {
@@ -331,6 +214,11 @@ export function initGraphicsUi(
       if (!changed() || active()) return false;
       reload();
       return true;
+    },
+    destroy() {
+      app.off('postrender', sample);
+      device.off('resizecanvas', resolution);
+      if (pacing) pacing.onResize = undefined;
     },
   };
 }

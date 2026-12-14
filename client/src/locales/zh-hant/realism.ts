@@ -323,6 +323,46 @@ export default {
   High: '高',
   Ultra: '極高',
   Custom: '自訂',
+  'Choose a starting point. Changing an individual setting can create a custom profile.':
+    '先選擇預設畫質。個別調整後可使用自訂畫質。',
+  'Render resolution scale': '渲染解析度比例',
+  'Percentage of the pixel density limit. The HUD and text stay at display resolution.':
+    '按像素密度上限調整比例。遊戲介面和文字會保持螢幕解析度。',
+  'Adaptive resolution': '動態解析度',
+  'Adjust world resolution during heavy scenes. Hands and menus stay sharp.':
+    '畫面負荷較重時自動調整場景解析度。雙手和選單會保持清晰。',
+  'Target FPS': '目標幀率',
+  'Adaptive resolution aims for this frame rate. It does not cap FPS.':
+    '動態解析度會盡量維持此幀率，不會限制最高幀率。',
+  '{n} FPS': '{n} FPS',
+  'Pixel density limit': '像素密度上限',
+  'Sharp uses up to two device pixels per CSS pixel. Higher limits help on dense displays.':
+    '「清晰」讓每個 CSS 像素最多對應兩個裝置像素。高密度螢幕可選用更高上限。',
+  'Use {n}× multisampling to reduce jagged edges on geometry.':
+    '使用 {n} 倍多重取樣，減少物件邊緣的鋸齒。',
+  'Texture filtering': '材質過濾',
+  'Anisotropic filtering keeps floors and angled surfaces sharp, up to the device limit.':
+    '各向異性過濾可令地面和斜面紋理保持清晰，最高倍數視裝置而定。',
+  'Match pixel density': '配合像素密度',
+  Trilinear: '三線性過濾',
+  '16× Sharp': '16× 清晰',
+  'Shadow quality': '陰影品質',
+  'Set the resolution of sunlight, lamp and flashlight shadows.':
+    '設定日光、燈光和手電筒陰影的解析度。',
+  'Ambient occlusion': '環境光遮蔽',
+  'Add contact shading where surfaces meet.': '在物件表面相接處加上陰影。',
+  'Volumetric fog': '體積霧',
+  'Set the detail of light shafts. Distance fog stays the same.':
+    '調整光束細緻度，遠景霧氣保持不變。',
+  'Bloom and post-processing': '光暈與後製效果',
+  'Set the glow around bright lights. Colour grading and damage cues stay on.':
+    '設定強光周圍的光暈。保留色調和受傷提示。',
+  'Reset graphics to defaults': '還原預設畫面設定',
+  'Render size': '渲染解析度',
+  'Display size': '螢幕解析度',
+  'Frame rate': '幀率',
+  'Could not apply that change. Previous settings restored.': '無法套用變更，已恢復原本設定。',
+  'Show FPS, frame costs and draw calls while playing.': '遊玩時顯示幀率、繪製時間和繪圖呼叫次數。',
   'Advanced graphics': '進階畫面設定',
   'Screen-Space Reflections (SSR)': '螢幕空間反射（SSR）',
   'Reflect visible scenery on wet floors and water. Off keeps surface highlights.':

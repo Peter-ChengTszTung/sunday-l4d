@@ -11,15 +11,5 @@ export const view =
 export type Mate = import('./remotes').Mate | import('./classic/remotes').Mate;
 export type Zed = import('./remotes').Zed | import('./classic/remotes').Zed;
 export type Character = ReturnType<typeof view.survivor>;
-export const {
-  app,
-  device,
-  AA_REQUESTED,
-  setRenderScale,
-  setTorch,
-  setNearShrink,
-  prewarmShaders,
-} = view.graphics;
-export const sceneSamples =
-  'sceneSamples' in view.graphics ? view.graphics.sceneSamples : device.samples;
+export const { app, device, setTorch, setNearShrink, prewarmShaders } = view.graphics;
 document.documentElement.dataset.presentation = presentation;

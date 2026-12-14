@@ -41,7 +41,7 @@ if (painting) await painting.before();
 export function survivor(look: number) {
   return new Chibi(survivorLook(look));
 }
-export const adaptive = new AdaptiveWorld();
+export const adaptive = new AdaptiveWorld(graphics.quality);
 export function install(camera: Entity) {
   installLens(graphics.app, camera, false, undefined, adaptive);
   return new Carriage();

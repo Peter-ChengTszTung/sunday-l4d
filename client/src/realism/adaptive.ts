@@ -1,16 +1,13 @@
 import { ASPECT_MANUAL, type Application, type Entity } from 'playcanvas';
-import { displayOption, saveDisplayOption, temporaryDisplay } from '../preferences';
-import { query } from '../gfxsettings';
+import type { DisplayProfile } from '../render-options';
 import { WorldScale } from './world-scale';
-
-const key = 'chibi.realism.adaptive';
 
 /** One opt-in controller per play camera. The studio and review viewers keep
  * fixed framebuffers even when the game has an adaptive preference. */
 export class AdaptiveWorld {
   private readonly scale = new WorldScale();
   private apply?: () => void;
-  private active = (query('adaptive') ?? displayOption(key)) === '60';
+  constructor(private readonly profile: DisplayProfile) {}
   private width = 0;
   private height = 0;
   onResize?: () => void;
@@ -19,27 +16,15 @@ export class AdaptiveWorld {
     return !!this.apply;
   }
   get enabled() {
-    return this.available && this.active;
-  }
-  get temporary() {
-    return temporaryDisplay(key);
+    return this.available && this.profile.value.adaptive;
   }
   stats() {
     return {
-      target: this.enabled ? 60 : 0,
+      target: this.enabled ? this.profile.value.target : 0,
       world: [this.width, this.height],
       changes: this.scale.changes,
     };
   }
-  select(on: boolean) {
-    const pref = on ? '60' : '0';
-    saveDisplayOption(key, pref);
-    if (displayOption(key) !== pref) return false;
-    this.active = on;
-    this.apply?.();
-    return true;
-  }
-
   bind(app: Application, entity: Entity, resize: (w: number, h: number) => void) {
     const camera = entity.camera!,
       device = app.graphicsDevice;
@@ -63,7 +48,7 @@ export class AdaptiveWorld {
       const active = !document.hidden && entity.enabled && camera.enabled;
       const elapsed = active && previous ? now - previous : 0;
       previous = active ? now : 0;
-      if (this.scale.advance(elapsed)) update();
+      if (this.scale.advance(elapsed, this.profile.value.target)) update();
     };
     const reset = () => {
       previous = 0;
@@ -76,9 +61,14 @@ export class AdaptiveWorld {
       if (this.enabled) app.on('prerender', advance);
       reset();
     };
+    const stop = this.profile.onChange((q, prev) => {
+      if (q.adaptive !== prev.adaptive || q.target !== prev.target) this.apply?.();
+    });
     device.on('resizecanvas', reset);
     this.apply();
     entity.once('destroy', () => {
+      stop();
+      this.width = this.height = 0;
       app.off('prerender', advance);
       device.off('resizecanvas', reset);
       this.apply = undefined;

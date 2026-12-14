@@ -4,9 +4,15 @@
 import * as pc from 'playcanvas';
 import { WIDTH, HEIGHT, residue } from './meniscus';
 import { condition, runoff, impairment } from './distress';
-import { sceneSamples, shadows } from '../gfx';
+import { renderer, quality, shadows } from '../gfx';
 import { volume, integrate } from './veil';
-import { rayPlan } from '../render-options';
+import {
+  occlusionSamples,
+  fogReduction,
+  volumeSamples,
+  glareReduction,
+  type Quality,
+} from '../quality-levels';
 import { tide } from './tide';
 import type { AdaptiveWorld } from './adaptive';
 
@@ -24,6 +30,7 @@ uniform highp sampler2D scene;
 uniform highp sampler2D depthImage;
 uniform vec4 projection; // horizontal tan, vertical tan, near, far
 uniform mat4 eyeWorld;
+uniform highp vec4 uLensQuality; // world AO taps, local AO taps, volume taps, glare
 uniform vec2 texel;
 uniform float uTime;
 uniform vec4 uClimate;
@@ -98,8 +105,8 @@ void main(void){
   float radius=clamp(.47-p.z*.026,.35,1.34);
   vec2 spread=min(vec2(.22),-.5*radius/(p.z*projection.xy));
   float occ=0.;
-  for(int i=0;i<12;i++){
-    float f=(float(i)+.47+jitter*.39)/12.;
+  for(int i=0;i<int(uLensQuality.x);i++){
+    float f=(float(i)+.47+jitter*.39)/uLensQuality.x;
     vec2 at=uv+rot*spread*(.09*f+.91*f*f);
     vec3 d=point(at)-p;
     float dd=dot(d,d);
@@ -107,7 +114,7 @@ void main(void){
     occ+=max(0.,proj*inversesqrt(dd+.0007)-.075)*max(0.,1.-dd/(radius*radius));
     rot=mat2(-.737369,.67549,-.67549,-.737369)*rot;
   }
-  float ao=clamp(1.-occ*.187,.39,1.);
+  float ao=clamp(1.-occ*(.187*(12./max(1.,uLensQuality.x))),.39,1.);
   // The colour pass already provides sky, fixture and sun specular,
   // including the moving tide normal. With SSR off, keep that result
   // and the exact occlusion channel. Skip mask, ripples and ray work.
@@ -240,22 +247,26 @@ void main(void) {
       rgb=sqrt(sum/total);
     }
  }
- vec3 bright=texture2D(highlights,uv).rgb;
- vec3 halo=texture2D(glow,uv).rgb;
+
  vec3 reflected=gathered.rgb*(1.-orig.a);
  rgb=sqrt(rgb*rgb+reflected*.58);
  // Fine and broad veiling glare. Shadows pick up a little more scattered
  // light than the centre of a tube or a sunlit surface.
  rgb*=mix(.17,1.,gathered.a);
  vec3 bloom=vec3(0.);
+ vec3 halo=vec3(0.);
+ float night=1.-uClimate.x;
+ if(uLensQuality.w>.5){
+ vec3 bright=texture2D(highlights,uv).rgb;
+ halo=texture2D(glow,uv).rgb;
  vec2 offset=vec2(texel.x,texel.y)*7.;
  for(int i=0;i<4;i++){
     vec2 d=vec2(i%2==0?-1.:1.,i<2?-1.:1.);
     bloom+=texture2D(glow,uv+2.45*offset*d).rgb*.25;
     bright+=texture2D(highlights,uv+.58*offset*d).rgb*.38;
  }
- float night=1.-uClimate.x;
  rgb+=(.065*bright+.21*halo+.154*bloom)*(.52+.74*night)*(1.-rgb*.958);
+ }
  ${integrate}
  // Shape the toe and shoulder gently, keeping black fabric legible.
  float l=dot(rgb,vec3(.2126,.7152,.0722));
@@ -324,17 +335,22 @@ void main(){
   float blur=.37+3.27*(1.-smoothstep(.102,.297,-p.z))+.88*smoothstep(.57,1.13,-p.z);
   vec4 colour=center*2.6;
   const mat2 turn=mat2(-.73737,.67549,-.67549,-.73737);
-  for(int i=0;i<16;i++){
-    float t=(float(i)+.65)/16.;
+  // Optical focus remains independent of contact shading. Keep the
+  // original nine aperture samples even when AO is explicitly off.
+  for(int i=0;i<max(9,int(uLensQuality.y));i++){
+    if(i<int(uLensQuality.y)){
+    float t=(float(i)+.65)/uLensQuality.y;
     vec3 v=point(uv+rot*spread*(.043+t*t))-p;
     float d=dot(v,v);
     float omega=max(0.,dot(v,n)-.00035)*inversesqrt(d+.0000003);
     blocked+=min(omega,.83)*(1.-smoothstep(.00023,.0043,d))*(1.05-.21*t);
+    }
+    float t=(float(i)+.65)/16.;
     if(i<9) colour+=textureLod(scene,uv+texel*rot*blur*sqrt(.234+t*1.7),0.);
     rot=turn*rot;
   }
   colour/=11.6;
-  float visibility=max(.419,1.-blocked*.101);
+  float visibility=max(.419,1.-blocked*(.101*(16./max(1.,uLensQuality.y))));
   vec3 c=colour.rgb*visibility;
   float a=colour.a;
   float lum=dot(c,vec3(.2126,.7152,.0722));
@@ -385,14 +401,14 @@ export function installLens(
     return new pc.RenderTarget({
       colorBuffer: image(name, w, h),
       depthBuffer: depth ? image('World depth', w, h, true) : undefined,
-      samples: depth ? sceneSamples : 1,
+      samples: depth ? renderer.sceneSamples : 1,
       // The first post pass needs both attachments together. Leave the
       // multisample camera target intact until that single WebGL2 blit.
       autoResolve: !depth,
       depth,
     });
   };
-  const frame = target(local ? 'Foreground' : 'World colour and reflection mask', 1, true);
+  let frame = target(local ? 'Foreground' : 'World colour and reflection mask', 1, true);
   const div = reduced ? 3 : 2;
   const mist = local || reduced || params.get('haze') === '0' ? null : target('Inscatter', 4);
   const contact = local ? null : target('Contact and reflections', div);
@@ -438,6 +454,8 @@ export function installLens(
     restraint = d.scope.resolve('uImpaired'),
     focus = d.scope.resolve('uTitle');
   const ray = d.scope.resolve('uRayPlan');
+  const lens = d.scope.resolve('uLensQuality');
+  const taps = new Float32Array(4);
   const glow = d.scope.resolve('glow'),
     peaks = d.scope.resolve('highlights'),
     ambient = d.scope.resolve('indirectMap');
@@ -450,9 +468,9 @@ export function installLens(
     for (const [rt, factor] of [
       [frame, 1],
       [contact, div],
-      [mist, 4],
-      [highlights, 4],
-      [bloom, 8],
+      [mist, fogReduction[quality.value.fog]],
+      [highlights, glareReduction[quality.value.bloom]],
+      [bloom, 2 * glareReduction[quality.value.bloom]],
     ] as const) {
       rt?.resize(Math.max(1, Math.floor(width / factor)), Math.max(1, Math.floor(height / factor)));
     }
@@ -467,6 +485,36 @@ export function installLens(
   }
   camera.renderTarget = frame;
   camera.afterPasses.push(...stages);
+  function configure(q: Readonly<Quality>, previous?: Readonly<Quality>) {
+    if (frame.samples !== renderer.sceneSamples) {
+      // Colour and depth textures are single-sample resolve destinations.
+      // Keep their bindings and replace only the multisample framebuffer.
+      const next = new pc.RenderTarget({
+        colorBuffer: frame.colorBuffer,
+        depthBuffer: frame.depthBuffer,
+        samples: renderer.sceneSamples,
+        autoResolve: false,
+        depth: true,
+      });
+      camera.renderTarget = next;
+      frame.destroy();
+      frame = next;
+    }
+    taps[0] = occlusionSamples[q.occlusion];
+    taps[1] = Math.round((taps[0] * 4) / 3);
+    taps[2] = mist || local ? volumeSamples[q.fog] : 0;
+    taps[3] = q.bloom === 'off' ? 0 : 1;
+    if (local) return;
+    if (q.fog !== previous?.fog || q.bloom !== previous.bloom) {
+      for (const stage of stages) {
+        if (stage.name === 'Fog') stage.enabled = taps[2] > 0;
+        if (stage.name === 'Highlights' || stage.name === 'Diffusion') stage.enabled = taps[3] > 0;
+      }
+      size(frame.width, frame.height);
+    }
+  }
+  configure(quality.value);
+  const stop = quality.onChange(configure);
   stages[0].onBefore = () => {
     if (frame.samples > 1) frame.resolve(true, true);
     projection[1] = Math.tan((camera.fov * Math.PI) / 360);
@@ -478,8 +526,9 @@ export function installLens(
     scene.setValue(frame.colorBuffer);
     depth.setValue(frame.depthBuffer);
     view.setValue(entity.getWorldTransform().data);
+    lens.setValue(taps);
     if (local) return;
-    ray.setValue(rayPlan);
+    ray.setValue(quality.rayPlan);
     reconstruction.setValue(frame.width < d.width || frame.height < d.height ? 1 : 0);
     focus.setValue(title);
     health.setValue(condition);
@@ -500,13 +549,14 @@ export function installLens(
       });
     }
     liquid.setValue(fluid ?? contact!.colorBuffer);
-    veil.setValue(mist ? 1 : 0);
+    veil.setValue(taps[2] > 0 ? 1 : 0);
     scatter.setValue(mist?.colorBuffer ?? contact!.colorBuffer);
     peaks.setValue(highlights!.colorBuffer);
     ambient.setValue(contact!.colorBuffer);
     glow.setValue(bloom!.colorBuffer);
   };
   entity.once('destroy', () => {
+    stop();
     if (!adaptive) d.off('resizecanvas', resize);
     fluid?.destroy();
     for (const stage of stages) stage.destroy();

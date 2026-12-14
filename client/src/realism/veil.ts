@@ -31,7 +31,7 @@ void main(void){
   vec3 d=normalize(viewRay);
   float depth=linearZ(uv);
   float stop=min(34.,length(viewRay)*depth);
-  float width=stop/19.;
+  float width=stop/max(1.,uLensQuality.z);
   vec3 column=vec3(0.);
   float shift=rand(gl_FragCoord.xy);
   float skylight=forwardScatter(dot(d,uSunDir));
@@ -48,7 +48,7 @@ void main(void){
 
   if(uTorchOn>.5)headlight=.78*smoothstep(.875,.976,dot(d,uTorchDir));
   if(uLightCount==0){gl_FragColor=vec4(0.,0.,0.,1.);return;}
-  for(int i=0;i<19;i++){
+  for(int i=0;i<int(uLensQuality.z);i++){
     float t=(float(i)+shift)*width;
     vec3 p=origin+d*t;
     vec2 tile=floor(p.xz*.5);

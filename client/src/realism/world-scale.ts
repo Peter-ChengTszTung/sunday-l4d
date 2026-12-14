@@ -1,9 +1,8 @@
-// Optional 60 Hz pacing for the world colour, depth and post targets only.
+// Optional frame pacing for the world colour, depth and post targets only.
 // Eighteenths are exact 16:9 sizes on the 1440 × 810 reference display.
 // Leave the display, foreground and the pixel-based LOD policy alone.
 const full = 18,
-  floor = 12,
-  budget = 1000 / 60;
+  floor = 12;
 const windowFrames = 20;
 export class WorldScale {
   private step = full;
@@ -44,7 +43,8 @@ export class WorldScale {
     this.changes = 0;
   }
   /** Accept display intervals only. Returns true when attachments need resizing. */
-  advance(ms: number): boolean {
+  advance(ms: number, target = 60): boolean {
+    const budget = 1000 / target;
     if (!(ms > 0 && ms < 250)) {
       this.clear();
       this.stable = 0;
