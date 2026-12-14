@@ -25,6 +25,9 @@ export async function passCost(p: Player, name: string) {
      groups.push('stock-depth','stock-colour');
    if(visible)groups.push('actors','actor-cast','prepass');
    const filters={
+      // A lower bound for the render graph overhead. Keep the visits to
+      // cameras, clears, material changes, resolves and post targets.
+      'no-draw': /.*/,
       'shadows': /-occluder-/,
       'scenery-cast': /Scenery-occluder-/,
       'foliage-cast': /Canopy-occluder-/,
@@ -92,9 +95,15 @@ export async function passCost(p: Player, name: string) {
      };
      // Alternate order to balance slow changes in clock and temperature.
      for(let i=0;i<4;i++){
+       // Fit a slope to two extra block lengths. This cancels an
+       // approximately constant readback and driver round-trip cost.
+       // Results are amortised wall durations, never an exact GPU query.
+       await measure(i%2?'short':'long',i%2?3:11);
        await measure('complete',7);
        for(const label of (i%2?[...groups].reverse():groups))await measure(label,7);
        await measure('complete',7);
+       await measure(i%2?'long':'short',i%2?11:3);
+       await measure('no-draw',7);
      }
      for(let i=0;i<6&&pending.length;i++) {
        await new Promise(done=>requestAnimationFrame(done));
@@ -133,5 +142,19 @@ export async function passCost(p: Player, name: string) {
         .map(([k, v]) => [k, +(results.complete.wall - v.wall).toFixed(2)]),
     ),
   );
-  return { blocks, results };
+  const short = results.short.wall * 3,
+    long = results.long.wall * 11;
+  const perFrame = (long - short) / 8;
+  const intercept = short - perFrame * 3;
+  const timing = {
+    perFrame,
+    intercept,
+    midError: results.complete.wall - (intercept / 7 + perFrame),
+    driverMs: results.complete.gpuMs,
+    empty: results['no-draw'].wall,
+    singleSubmit: blocks.filter((b) => b.label === 'short').map((b) => b.submit),
+  };
+  assert(timing.perFrame > 0 && results['no-draw'].skipped > 0, name + ' drain calibration');
+  console.log('Synchronized render cost', name, timing);
+  return { blocks, results, timing };
 }

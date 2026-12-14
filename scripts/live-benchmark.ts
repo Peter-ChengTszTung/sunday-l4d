@@ -6,6 +6,7 @@ import { frameProbe } from './frame-probe';
 import type { CdpPage } from './cdp';
 import { Player } from './cooperative';
 import { WEAPONS } from '../shared/constants';
+import { isTestRoom } from '../shared/testroom';
 
 type Capture = ConstructorParameters<typeof Player>[2];
 
@@ -19,7 +20,7 @@ export const meter = `
     }).observe({type:'longtask',buffered:true});
   }
   document.addEventListener('click',ev=>{
-    if(ev.target.closest('#play'))boot.enter=performance.now();
+    if(ev.target.closest('#play,#testroom'))boot.enter=performance.now();
   },true);
   requestAnimationFrame(function check(){
     const g=window.__game;
@@ -243,7 +244,9 @@ export async function benchmark(
   } = {},
 ) {
   const p = new Player(page, 'Rain', capture);
-  await p.start(url, 'calm&god&' + query, '', chapter);
+  const actorCosts = isTestRoom(chapter);
+  if (actorCosts) assert(costs, 'Use --play-costs for the Testing Room actor profile');
+  await p.start(url, 'calm&god&' + query, '', actorCosts ? undefined : chapter);
   await p.until('window.loadTimes.play && g.world.culled().mode!=="loading"', 'steady world');
   await p.call(frameProbe(costs));
   const startup = await p.call<{
@@ -307,6 +310,10 @@ export async function benchmark(
   const marginal: Record<string, unknown> = {};
   if (diagnostics.warmed) await p.call('frameProbe.stalls.length=0');
   await diagnostics.warmed?.();
+  if (actorCosts) {
+    const { arrivals } = await import('./actor-cost');
+    return { startup, initial, samples, actors: await arrivals(p), final: await memory() };
+  }
   if (diagnostics.resize) {
     assert(
       ['check', 'exercise'].includes(diagnostics.resize),

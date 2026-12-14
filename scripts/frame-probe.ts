@@ -40,8 +40,22 @@ export const frameProbe = (costs: boolean) => `
    }
    return ret;
  };
- const created=[],finalized=[];
+ const created=[],finalized=[],arrivals=[];
  if(detail){
+   // Snapshots are processed between PlayCanvas updates. Include the
+   // first construction of each actor and gear swap in spike attribution.
+   const receive=g.net.onMessage;
+   g.net.onMessage=function(msg){
+     if(msg.t!=='s')return receive.call(this,msg);
+     const first=arrivals.length;
+     for(const row of msg.z)if(row.length>1&&!g.zeds.has(row[0]))arrivals.push([row[0],row[1]]);
+     const input=performance.now();
+     const ret=receive.call(this,msg);
+     const elapsed=performance.now()-input;
+     bump('system/snapshot',elapsed);
+     if(arrivals.length>first)bump('snapshotWithSpawn',elapsed);
+     return ret;
+   };
    const create=d.createShaderImpl, activate=d.activateShader;
    d.createShaderImpl=function(shader){
      const t=performance.now();
@@ -113,7 +127,7 @@ export const frameProbe = (costs: boolean) => `
  }
  // No waits or readbacks on the drawing path.
  let lastBuffer=timer.uploads?.bytes||0,lastTime=timer.uploads?.ms||0;
- let lastEnd=0,lastMeshes=0,lastPrograms=0;
+ let lastEnd=0,lastMeshes=0,lastPrograms=0,lastBuild=0,lastIdle=0;
  engine.on('frameend',()=>{
    const current=engine.renderer._materialSwitches;
    timer.materialBinds=current>=lastMaterial?current-lastMaterial:current;
@@ -137,16 +151,23 @@ export const frameProbe = (costs: boolean) => `
      totals.bufferBytes=timer.uploads.bytes-lastBuffer;lastBuffer=timer.uploads.bytes;
      totals.bufferTime=timer.uploads.ms-lastTime;lastTime=timer.uploads.ms;
      const now=performance.now(),delta=now-lastEnd;
-     const meshes=g.world.stockStats?.().built||0;
+     const stock=g.world.stockStats?.();
+     const meshes=stock?.built||0,build=stock?.generation?.ms??0,idle=stock?.lookAhead?.ms??0;
+     if(stock?.generation){
+       totals.meshBusy=build-lastBuild-(idle-lastIdle);
+       totals.meshIdle=idle-lastIdle;
+       lastBuild=build;lastIdle=idle;
+     }
      totals.newModels=meshes-lastMeshes;
      totals.newPrograms=programs.length-lastPrograms;
-     if(lastEnd&&(delta>50||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
+     if(lastEnd&&(delta>50||arrivals.length||totals['system/snapshot']>4||totals.meshIdle>0||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
        const f=engine.stats.frame;
        timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
          x:m.x,z:m.z,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
-         models:totals.newModels,shaders:totals.newPrograms,created:created.slice(),finalized:finalized.slice(),bytes:totals.bufferBytes,upload:totals.bufferTime});
+         received:totals['system/snapshot'],arrivals:arrivals.slice(),
+         models:totals.newModels,busy:totals.meshBusy,idle:totals.meshIdle,shaders:totals.newPrograms,created:created.slice(),finalized:finalized.slice(),bytes:totals.bufferBytes,upload:totals.bufferTime});
      }
-     created.length=0;finalized.length=0;
+     created.length=0;finalized.length=0;arrivals.length=0;
      lastEnd=now;lastMeshes=meshes;lastPrograms=programs.length;
    }
    for(const k of Object.keys(totals)){
