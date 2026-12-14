@@ -45,7 +45,12 @@ export class Sight {
         let j = k + 1;
         while (j < levels && isWall(j * WH + c) && def.wallH[j * WH + c] === 0) j++;
         const top = j < levels ? Math.min(def.wallH[n], j * STOREY) : def.wallH[n];
-        if (top > k * STOREY) iv.push(k === 0 ? -1e6 : k * STOREY, top);
+        // A bevel cuts the stack along a diagonal. Its open half can
+        // reveal a target in the next tile. Only whole square columns
+        // are safe to use as rectangular occluders.
+        let cut = false;
+        if (def.bevel) for (let l = k; l < j; l++) if (def.bevel[l * WH + c]) cut = true;
+        if (!cut && top > k * STOREY) iv.push(k === 0 ? -1e6 : k * STOREY, top);
         k = j;
       }
     }

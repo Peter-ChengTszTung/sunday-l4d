@@ -303,7 +303,18 @@ export function buildCull(
   const MULTI = MODE !== 'off' && MODE !== 'single' && device.supportsMultiDraw;
   const { W, H } = L,
     def = L.def,
-    { levels, WH, wall, base, top, look } = S;
+    { levels, WH, base, top, look } = S;
+  // The sweep assumes rectangular walls. Both a sight line and a
+  // camera may occupy the open triangle of a bevel. Project the same
+  // cuts as structure.bevelOf through auto-continued wall stacks.
+  // Leave S.wall intact for mesh construction, and hash the resulting
+  // occluders so a change to a cut invalidates the affected tables.
+  const bevel = def.bevel;
+  const wall = bevel
+    ? S.wall.map((v, n) =>
+        v && (bevel[n] || bevel[Math.round(base[n] / STOREY) * WH + (n % WH)]) ? 0 : v,
+      )
+    : S.wall;
   const regions: Float32Array[] = [];
   const off = MODE === 'off';
   /** Storeys, walls and floors hide things only on maps that have storeys (a flat map draws no wall-against-wall faces). */

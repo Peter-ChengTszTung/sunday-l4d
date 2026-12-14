@@ -18,6 +18,7 @@ const { buildWorld } = classic
   : await import('../client/src/world');
 const gfx = classic ? await import('../client/src/classic/gfx') : await import('../client/src/gfx');
 const pc = await import('playcanvas');
+const { BEVEL } = await import('../shared/level');
 const { Sight } = await import('../client/src/sight');
 import type * as PC from 'playcanvas';
 
@@ -50,6 +51,22 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     root = gfx.app.root.findByName('world') as PC.Entity;
   world.update(0, 0.016, -1, 0, -1);
   const sight = new Sight(L);
+  // Shoot across every cut corner, from one neighbouring tile to the
+  // other. Both endpoints lie outside the bevel tile so this tests an
+  // intermediate blocker, independently of the random actor samples.
+  if (L.def.bevel) {
+    for (let n = 0; n < L.N; n++) {
+      const cut = L.def.bevel[n];
+      if (!cut) continue;
+      const dx = cut === BEVEL.NW || cut === BEVEL.SW ? -1 : 1;
+      const dz = cut === BEVEL.NW || cut === BEVEL.NE ? -1 : 1;
+      const x = (L.nodeX(n) + 0.5) * TILE;
+      const z = (L.nodeZ(n) + 0.5) * TILE;
+      const y = L.lvOf(n) * STOREY + 0.6;
+      if (!sight.clear(x + dx * 1.2, y, z + dz * 0.2, x + dx * 0.2, y, z + dz * 1.2))
+        throw Error(`ch${chapterNo(ch)} incorrectly occludes the cut at node ${n}`);
+    }
+  }
   // What can cover a point: every opaque triangle that is drawn back-face culled (lit panes left out: the safe side).
   const solid = new Set<PC.Material>([gfx.toonMat, gfx.ceilMat, gfx.toonTexMat]);
   const tris: number[] = [],
