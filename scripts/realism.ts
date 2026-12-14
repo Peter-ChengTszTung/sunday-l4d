@@ -117,7 +117,7 @@ async function enter(path: string, ready: string) {
  })()`);
 }
 const host = page;
-async function capture(id: string, pose: unknown, page = host) {
+async function capture(id: string, pose: unknown, page = host, approach?: number[]) {
   if (base) assert.deepEqual(pose, base[id]?.pose, 'Changed camera ' + id);
   const perf = frames
     ? await page.eval(`new Promise(done=>{
@@ -175,6 +175,7 @@ async function capture(id: string, pose: unknown, page = host) {
   if (second && !identical) writeFileSync(join(dir, id + '-repeat.png'), second);
   shots[id] = {
     pose,
+    approach,
     perf,
     info,
     sha,
@@ -618,17 +619,26 @@ try {
       }
       const all = await page.eval<{ index: number; name: string }[]>('__level.shots()');
       const indices = numbers('shots', all.map((s) => s.index).join(','));
-      for (const i of indices) {
-        if (!all[i] || (filterById && !selection.delete(CHAPTERS[ch].id + '-' + i))) continue;
+      // LOD switches have hysteresis. A subset must visit the same preceding
+      // camera positions as a full sweep, even when we do not read the pixels.
+      const approach: number[] = [];
+      const name = (i: number) => CHAPTERS[ch].id + '-' + i;
+      const last = filterById
+        ? indices.map((i) => selection.has(name(i))).lastIndexOf(true)
+        : indices.length - 1;
+      for (const i of indices.slice(0, last + 1)) {
+        if (!all[i]) continue;
+        approach.push(i);
         await page.eval(`__level.shot(${i},${args.includes('--high')})`);
         if (opt('pose')) await page.eval(`__level.goto(...${JSON.stringify(numbers('pose', ''))})`);
+        if (filterById && !selection.delete(name(i))) continue;
         // The viewer waits for the PVS and submitted frames. Leave time
         // for the compositor to present the new camera before both reads.
         if (repeat) await next(3);
         const pose = await page.eval(
           `({...__level.pose(),step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
         );
-        await capture(CHAPTERS[ch]?.id + '-' + i, pose);
+        await capture(name(i), pose, host, approach.slice());
       }
     }
     if (selection.size) throw Error('Unknown shots ' + [...selection].join(', '));

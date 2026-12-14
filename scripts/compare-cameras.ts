@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 interface Shot {
+  approach?: number[];
   pose: { width: number; height: number; step: number; fov: number };
   info: { width: number; height: number };
   sha: string;
@@ -29,6 +30,18 @@ const output = paint || same ? current : after;
 const a = index(before),
   b = index(current),
   c = same ? null : index(after);
+// Older sweeps recorded the order as the object keys. New selective
+// sweeps also name every visited pose before exposure, including skips.
+function approach(shots: Record<string, Shot>, id: string) {
+  if (shots[id].approach) return shots[id].approach;
+  if (!/^ch[0-9]+[a-z]*-\d+$/.test(id)) return undefined;
+  const prefix = id.slice(0, id.lastIndexOf('-') + 1),
+    route: number[] = [];
+  for (const k of Object.keys(shots)) {
+    if (k.startsWith(prefix)) route.push(Number(k.slice(prefix.length)));
+    if (k === id) return route;
+  }
+}
 const keys = Object.keys(same ? b : a);
 assert(keys.length > 0);
 if (c) for (const m of [b, c]) assert.deepEqual(Object.keys(m).sort(), [...keys].sort());
@@ -75,6 +88,12 @@ for (const k of keys) {
     now = image(current, k, b[k]);
   if (c) image(after, k, c[k]);
   const chapter = k.split('-')[0];
+  if (same)
+    assert.deepEqual(
+      approach(a, k),
+      approach(b, k),
+      'Different LOD approach at ' + k + ' — replay the preceding cameras',
+    );
   const { width, height } = a[k].pose;
   const pixels = width * height;
   const exact = a[k].sha === b[k].sha,
