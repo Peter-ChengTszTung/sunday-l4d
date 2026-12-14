@@ -6,7 +6,7 @@ import { cushion } from './linen';
 import { casting } from './profile';
 import { groom } from './groom';
 import { Skull } from './portrait';
-import { zombieLook } from './cast';
+import { zombieLook } from '../cast';
 import { hand } from './hands';
 const { sin, cos, abs, exp, PI, pow, max } = Math;
 const bell = (x: number) => exp(-x * x);

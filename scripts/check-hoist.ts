@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { Vec3, Quat } from 'playcanvas';
 import { BRUTE, ZT, ZTYPES, zedHitSpheres, ZSTATE } from '../shared/constants';
-import { zombieLook } from '../client/src/realism/cast';
+import { zombieLook } from '../client/src/cast';
 import { B } from '../client/src/realism/skeleton';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');

@@ -3,7 +3,7 @@
 // frames so that natural rolling isn't counted as skating.
 import assert from 'node:assert/strict';
 import { B } from '../client/src/realism/skeleton';
-import { survivorLook, zombieLook } from '../client/src/realism/cast';
+import { survivorLook, zombieLook } from '../client/src/cast';
 import { Pace } from '../client/src/realism/carriage';
 import { PLAYER, SNAP_EVERY, TICK_HZ } from '../shared/constants';
 import { boot } from '../client/src/realism/garments';

@@ -2,7 +2,7 @@
 // Positions and normals stay in bind space. The alpha byte selects the
 // first joint, and the four-component texture coordinate carries the
 // secondary attachment and finish. No graphics device or entity ownership.
-import type { ChibiLook } from './cast';
+import type { ChibiLook } from '../cast';
 import { traceGrids, type Topology } from './forge';
 import { rankIndices } from './ranks';
 import { encode, type Segment } from './skeleton';

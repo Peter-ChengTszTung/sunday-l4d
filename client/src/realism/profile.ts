@@ -1,7 +1,7 @@
 // Character casting. Network ids and costume palettes stay with the original
 // game. This layer translates each one into pigments and landmarks in mm.
 import { SURVIVORS } from '../../../shared/constants';
-import type { ChibiLook } from './cast';
+import type { ChibiLook } from '../cast';
 import { mixPaint, tint } from './forge';
 
 export interface Person {

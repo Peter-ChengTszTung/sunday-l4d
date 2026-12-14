@@ -40,7 +40,7 @@ import { GUN_Z, partnerAction } from '../src/realism/handling';
 import { handledGun, articulate, pulse } from '../src/realism/gear';
 import { Care } from '../src/realism/care';
 import { MEDS, WEAPONS } from '../../shared/constants';
-import { survivorLook, zombieLook, SPECIAL_LOOKS, type ChibiLook } from '../src/realism/cast';
+import { survivorLook, zombieLook, SPECIAL_LOOKS, type ChibiLook } from '../src/cast';
 import { casting } from '../src/realism/profile';
 import { groom } from '../src/realism/groom';
 import { Skull } from '../src/realism/portrait';

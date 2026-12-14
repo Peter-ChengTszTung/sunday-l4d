@@ -1,7 +1,12 @@
 // Shared wardrobe identifiers. Separating these from PlayCanvas allows geometry
 // checks and gallery tools to exercise the exact same looks as the game.
-import { SURVIVORS, type SurvivorLook } from '../../../shared/constants';
-import type { BossKind } from '../bossmodels';
+import { SURVIVORS, type SurvivorLook } from '../../shared/constants';
+import { BOSS_TYPE, type BossId } from '../../shared/bosses';
+
+export type BossKind = BossId;
+export const isBossKind = (k: string | undefined): k is BossKind =>
+  k !== undefined && Object.hasOwn(BOSS_TYPE, k);
+
 export const LEAPER_TRIM = 0xffa13d;
 export type HairStyle = SurvivorLook['style'] | 'bald' | 'mess' | 'hood';
 export type ZombieKind =
@@ -35,6 +40,41 @@ export interface ChibiLook {
   extra?: WalkerExtra;
   /** Pillow Pile: 0 large, 1 medium, 2 small (fewer pillows on top; the type's scale does the rest). */ size?: number;
 }
+export type Pose =
+  | 'idle'
+  | 'doze'
+  | 'rubEyes'
+  | 'shuffle'
+  | 'climb'
+  | 'alert'
+  | 'run'
+  | 'aim'
+  | 'attack'
+  | 'stagger'
+  | 'windup'
+  | 'leap'
+  | 'down'
+  | 'charge'
+  | 'pin'
+  | 'ring'
+  | 'sit'
+  | 'swing'
+  | 'slash'
+  | 'chop'
+  /** Survivors with their hands busy (a teammate seen reloading, patching up or reviving someone). */
+  | 'reload'
+  /** Survivors: a throw drawn back (aiming it, or winding up), the throw flung, a shove. */
+  | 'lob'
+  | 'toss'
+  | 'shove'
+  | 'ride'
+  | 'heal'
+  | 'revive'
+  /** Chapter 5 survivors: a drum on the left shoulder, an eye to the scope, an ankle held by an Under-Bed. */
+  | 'carry'
+  | 'scope'
+  | 'rooted';
+
 export function survivorLook(i: number): ChibiLook {
   const s = SURVIVORS[i % SURVIVORS.length];
   return { skin: 0xffdcc2, shirt: s.shirt, pants: 0x3d4a7a, hair: s.hair, style: s.style };

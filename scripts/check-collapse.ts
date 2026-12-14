@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { leftBehind, MAX_FALLEN, recycle } from '../client/src/realism/remains';
 import { B, THIGH, SHIN, encode, type Segment } from '../client/src/realism/skeleton';
-import { zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
+import { zombieLook, SPECIAL_LOOKS } from '../client/src/cast';
 import { testRoomLevel } from '../shared/testroom';
 import { STOREY } from '../shared/constants';
 

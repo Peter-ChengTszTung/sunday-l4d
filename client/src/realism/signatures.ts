@@ -42,7 +42,7 @@ import {
 import { casting, sampler, type Person } from './profile';
 import { citizen } from './wardrobe';
 import { hand } from './hands';
-import type { ChibiLook } from './cast';
+import type { ChibiLook } from '../cast';
 import { Skull } from './portrait';
 import { groom } from './groom';
 import { cushion, blanket } from './linen';

@@ -3,7 +3,7 @@ import { toMesh, quatXYZ } from '../geo';
 import { device, meshEntity, VM, toonVM, rgb } from '../gfx';
 import { hand, type Grip } from './hands';
 import { casting, type Person } from './profile';
-import { survivorLook } from './cast';
+import { survivorLook } from '../cast';
 import { forearm } from './forearms';
 import { ease } from './forge';
 import type { Wrist } from './care';

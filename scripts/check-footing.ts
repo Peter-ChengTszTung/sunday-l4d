@@ -6,7 +6,7 @@ import { CHAPTERS, getLevel } from '../shared/chapters/index';
 import { TESTROOM_CH } from '../shared/testroom';
 import { TILE, STOREY } from '../shared/constants';
 import { B } from '../client/src/realism/skeleton';
-import { survivorLook } from '../client/src/realism/cast';
+import { survivorLook } from '../client/src/cast';
 import { flight } from '../client/src/stair-geometry';
 import { boot } from '../client/src/realism/garments';
 await import('./headless');

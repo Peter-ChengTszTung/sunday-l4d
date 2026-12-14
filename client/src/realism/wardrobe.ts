@@ -52,7 +52,7 @@ import { streetWear, streetDye, streetShape, civilians } from './civilians';
 import { sleeves } from './hands';
 import { Skull } from './portrait';
 import { groom } from './groom';
-import type { ChibiLook } from './cast';
+import type { ChibiLook } from '../cast';
 
 const { sin, cos, exp, abs, max, PI } = Math;
 const gauss = (x: number) => exp(-x * x);

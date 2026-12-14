@@ -3,7 +3,7 @@ import { Attention } from '../client/src/realism/attention';
 import { envelope, Reading } from '../client/src/sound/reading';
 import { rate, synthesize } from '../client/src/sound/pcm';
 import { transmission } from '../client/src/sound/tract';
-import { survivorLook, zombieLook } from '../client/src/realism/cast';
+import { survivorLook, zombieLook } from '../client/src/cast';
 import { citizen } from '../client/src/realism/wardrobe';
 import { B, encode } from '../client/src/realism/skeleton';
 import { M } from '../client/src/realism/forge';

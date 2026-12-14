@@ -2,7 +2,7 @@
 // controller only supplies gesture targets to the existing IK solver.
 import { TICK_HZ, ZT, ZTYPES } from '../../../shared/constants';
 import type { Measurements } from './identity';
-import type { WalkerExtra } from './cast';
+import type { WalkerExtra } from '../cast';
 import type { Pose } from '../chibi';
 import { ease, tau } from './forge';
 

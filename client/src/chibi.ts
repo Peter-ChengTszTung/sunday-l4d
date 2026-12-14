@@ -24,7 +24,7 @@ import { identity, measure, type Measurements } from './realism/identity';
 import { Movement } from './realism/movement';
 import { signature } from './realism/signatures';
 import { citizen } from './realism/wardrobe';
-import { type ChibiLook, SPECIAL_LOOKS } from './realism/cast';
+import { type ChibiLook, type Pose, SPECIAL_LOOKS } from './cast';
 import { Horde, type HordeItem } from './horde';
 import {
   type BossKind,
@@ -46,42 +46,8 @@ export {
   type HairStyle,
   type ZombieKind,
   type WalkerExtra,
-} from './realism/cast';
-export type Pose =
-  | 'idle'
-  | 'doze'
-  | 'rubEyes'
-  | 'shuffle'
-  | 'climb'
-  | 'alert'
-  | 'run'
-  | 'aim'
-  | 'attack'
-  | 'stagger'
-  | 'windup'
-  | 'leap'
-  | 'down'
-  | 'charge'
-  | 'pin'
-  | 'ring'
-  | 'sit'
-  | 'swing'
-  | 'slash'
-  | 'chop'
-  /** Survivors with their hands busy (a teammate seen reloading, patching up or reviving someone). */
-  | 'reload'
-  /** Survivors: a throw drawn back (aiming it, or winding up), the throw flung, a shove. */
-  | 'lob'
-  | 'toss'
-  | 'shove'
-  | 'ride'
-  | 'heal'
-  | 'revive'
-  /** Chapter 5 survivors: a drum on the left shoulder, an eye to the scope, an ankle held by an Under-Bed. */
-  | 'carry'
-  | 'scope'
-  | 'rooted';
-
+  type Pose,
+} from './cast';
 function groundContact() {
   const f = new Forge();
   const levels = [0.001, 0.087, 0.183, 0.294, 0.425];

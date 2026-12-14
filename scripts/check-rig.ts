@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Ends } from '../client/src/realism/ends';
 import { B, BONES, THIGH, SHIN, ANKLE } from '../client/src/realism/skeleton';
 import type { Pose } from '../client/src/chibi';
-import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
+import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/cast';
 import { PLAYER, WEAPONS, MEDS } from '../shared/constants';
 import { mkdirSync, writeFileSync } from 'node:fs';
 await import('./headless');

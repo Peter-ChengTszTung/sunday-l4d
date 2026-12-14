@@ -2,7 +2,7 @@
 // same ribcage and pelvis as the work clothes. Wear, colour, length and
 // shoulder width are per look so a distant crowd keeps its silhouettes.
 import { type Forge, type V, M, add, ease, tint, mixPaint, tau } from './forge';
-import type { WalkerExtra } from './cast';
+import type { WalkerExtra } from '../cast';
 import { type Person, sampler } from './profile';
 import { type Ellipse, canvas, weave, steel, brass, patch, pouch, seam } from './garments';
 

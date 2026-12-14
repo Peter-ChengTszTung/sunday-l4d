@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { B } from '../client/src/realism/skeleton';
 import { WEAPONS } from '../shared/constants';
-import { survivorLook } from '../client/src/realism/cast';
+import { survivorLook } from '../client/src/cast';
 await import('./headless');
 const { Chibi } = await import('../client/src/chibi');
 const { Entity, GraphNode, Vec3, Quat, Mat4 } = await import('playcanvas');

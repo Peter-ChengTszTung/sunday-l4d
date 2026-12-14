@@ -1,6 +1,6 @@
 // A single short-lived worker. Botanical paint goes first so a level
 // can render while the six common actors finish.
-import { WALKER_LOOKS } from './cast';
+import { WALKER_LOOKS } from '../cast';
 import { garment, outfit, buffers, type Garment } from './garment';
 import { leafBitmap } from './herbarium';
 import { citizen } from './wardrobe';

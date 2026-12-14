@@ -25,7 +25,7 @@ import { cushion } from '../realism/linen';
 
 const { sin, cos, abs, floor, round, max, PI, pow } = Math;
 
-import { survivorLook } from '../realism/cast';
+import { survivorLook } from '../cast';
 import { casting } from '../realism/profile';
 import { Skull } from '../realism/portrait';
 import { groom } from '../realism/groom';

@@ -10,18 +10,23 @@
 // Weak spots are placed FROM shared/bosses.ts (bossParts): the belly, the IV pole's hooks and the clapper sit on
 // the hit spheres by construction, whatever the boss agents tune them to.
 import * as pc from 'playcanvas';
-import { type Geo, box, sphere, cylinder, capsule, ring, make, merge, trs, insideOut } from '../geo';
+import {
+  type Geo,
+  box,
+  sphere,
+  cylinder,
+  capsule,
+  ring,
+  make,
+  merge,
+  trs,
+  insideOut,
+} from '../geo';
 import { ZT, ZTYPES } from '../../../shared/constants';
 import { BACT, BFLAG, BPART, bossParts, packAux } from '../../../shared/bosses';
 
-export type BossKind = 'snacker' | 'nurse' | 'pillow' | 'bell' | 'snorer' | 'sheep';
-export const isBossKind = (k: string | undefined): k is BossKind =>
-  k === 'snacker' ||
-  k === 'nurse' ||
-  k === 'pillow' ||
-  k === 'bell' ||
-  k === 'snorer' ||
-  k === 'sheep';
+import type { BossKind } from '../cast';
+export { isBossKind, type BossKind } from '../cast';
 /** What chibi.ts needs to pose one: part pivots (model units) and the ring shadow's size. */
 export interface BossRig {
   bodyY: number;

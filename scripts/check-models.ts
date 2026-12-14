@@ -30,7 +30,7 @@ import { M, traceGrids, type Topology } from '../client/src/realism/forge';
 import { Forge, cross, dot, length, sub, type V, type Point } from '../client/src/realism/forge';
 import { carModel, haulageModel } from '../client/src/realism/vehicles';
 
-import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/realism/cast';
+import { survivorLook, zombieLook, SPECIAL_LOOKS } from '../client/src/cast';
 import { Skull } from '../client/src/realism/portrait';
 import { groom } from '../client/src/realism/groom';
 import { casting } from '../client/src/realism/profile';
