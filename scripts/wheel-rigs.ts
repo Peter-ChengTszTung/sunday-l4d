@@ -1,5 +1,9 @@
 // Measure the *drawn* cabin lines as well as the pure motor clock. At the
 // top of a turn, advancing by a rounded wire sample can jump half a metre.
+import { Tri, Ray, Vec3, type RenderComponent, type Entity } from 'playcanvas';
+import type { RideDef, Prop } from '../shared/level';
+import { PLAYER, STOREY, TILE } from '../shared/constants';
+import type { SetPieces } from '../client/src/step-cues';
 import assert from 'node:assert/strict';
 import { CHAPTERS, getLevel } from '../shared/chapters';
 import { ridePose, RIDE_ST, RIDE } from '../shared/quests';
@@ -79,7 +83,88 @@ for (const { index, id } of CHAPTERS) {
       assert(!audible);
       assert(Math.abs(cars[0].getPosition().y - (ride.hubY - ride.r)) < 0.0001);
     }
+    sight(
+      app.root.findByName('ferris-frame') as Entity,
+      ride,
+      pieces,
+      step,
+      L.def.props.find((p) => p.look === 'tanker13'),
+    );
     pieces.dispose();
     assert(!app.root.findByName('ferris-spin'));
+  }
+}
+
+// Cast against the *visible moving art*, which is deliberately absent
+// from game collision. A clear Level ray alone cannot detect a canopy
+// below the player's eyes or a rim blocking Tanker 13 at the cue.
+function sight(frame: Entity, r: RideDef, pieces: SetPieces, step: number, tank?: Prop) {
+  const tri = new Tri(),
+    pixel = new Vec3();
+  for (const phase of [RIDE.cueRange[0], 0.5]) {
+    const seat = ridePose(r, phase);
+    pieces.update(RIDE.duration * phase, 0, step, true, [RIDE_ST.RUNNING, phase], undefined, seat);
+    const eye = new Vec3(seat.x, seat.y + PLAYER.eye, seat.z);
+    const rays: { ray: Ray; range: number; desc: string }[] = [];
+    for (let j = 0; j < 4; j++) {
+      const a = r.yaw + (j * Math.PI) / 2;
+      for (const drop of [-0.27, 0, 0.52])
+        rays.push({
+          ray: new Ray(eye, new Vec3(-Math.sin(a), -drop, -Math.cos(a)).normalize()),
+          range: 1.12,
+          desc: 'cab ' + j + ' drop ' + drop,
+        });
+    }
+    if (tank) {
+      const target = new Vec3(
+        (tank.x + tank.w * 0.5) * TILE,
+        (tank.lv ?? 0) * STOREY + 1.6,
+        (tank.z + tank.d * 0.5) * TILE,
+      );
+      const delta = target.sub(eye),
+        range = delta.length();
+      rays.push({ ray: new Ray(eye, delta.normalize()), range, desc: 'Tanker 13' });
+    }
+    const cabin = frame.findByName('gondola-0')!;
+    let checked = 0,
+      cabinDraws = 0;
+    for (const render of frame.findComponents('render') as RenderComponent[]) {
+      if (!render.enabled || !render.entity.enabled) continue;
+      for (const mi of render.meshInstances) {
+        const inside = render.entity === cabin || render.entity.isDescendantOf(cabin);
+        if (inside) cabinDraws++;
+        const tests = rays.filter(
+          (p) => (inside || p.desc === 'Tanker 13') && mi.aabb.intersectsRay(p.ray),
+        );
+        if (!tests.length) continue;
+        const coords: number[] = [],
+          idx: number[] = [];
+        assert(mi.mesh);
+        mi.mesh.getPositions(coords);
+        mi.mesh.getIndices(idx);
+        const m = mi.node.getWorldTransform(),
+          v = [];
+        for (let k = 0; k < coords.length; k += 3)
+          v.push(m.transformPoint(new Vec3(coords[k], coords[k + 1], coords[k + 2])));
+        for (let j = 0; j < idx.length; j += 3) {
+          checked++;
+          tri.set(v[idx[j]], v[idx[j + 1]], v[idx[j + 2]]);
+          for (const { ray, range, desc } of tests)
+            if (tri.intersectsRay(ray, pixel))
+              assert(
+                pixel.distance(eye) >= range,
+                desc +
+                  ' blocked by ' +
+                  mi.node.name +
+                  ' at ' +
+                  phase +
+                  ' after ' +
+                  pixel.distance(eye).toFixed(2) +
+                  ' m',
+              );
+        }
+      }
+    }
+    assert(checked > 100 && cabinDraws > 0);
   }
 }

@@ -32,6 +32,7 @@ import { quatYXZ } from '../src/geo';
 import { buildWorld, type World } from '../src/world';
 import { buildSetPieces } from '../src/setpieces';
 import { buildMounts } from '../src/mounts';
+import { previewRide } from './level-ride';
 import { previewTrap } from './level-traps';
 import { buildTraps } from '../src/traps';
 import { Chibi, survivorLook } from '../src/chibi';
@@ -690,7 +691,9 @@ function loadSiteDemo(themeCh = 4): void {
 
 // -------------------------------------------------------------------- steps
 /** Show the map as it stands when quest step `i` begins: its items and objective marker, the doors, the vehicles. */
+let previewWheel: ReturnType<typeof previewRide> | undefined;
 function setStep(i: number, instant = true): void {
+  previewWheel = undefined;
   previewHandle = undefined;
   const steps = L.def.steps;
   step = Math.max(0, Math.min(steps.length - 1, i | 0));
@@ -1064,7 +1067,7 @@ app.on('update', (dt: number) => {
   }
   world.update(time, dt, x, y, z, drawAll, camera);
   traps.update(time, dt, x, y, z);
-  pieces.update(time, dt, step, false);
+  pieces.update(time, dt, step, !!previewWheel, previewWheel?.qx, undefined, previewWheel?.seat);
   fx.update(dt, rot, camera.getPosition());
 
   const lv = shownStorey();
@@ -1183,6 +1186,10 @@ const api = {
     load(id, atStep);
     await settle();
     return api.stats();
+  },
+  async ride(phase: number, pitch: number) {
+    previewWheel = previewRide(L, step, fly, phase, pitch);
+    await settle();
   },
   async signal(state: number) {
     const preview = previewTrap(L, traps, fly, state);

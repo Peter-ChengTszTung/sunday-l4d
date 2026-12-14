@@ -591,6 +591,17 @@ try {
       await page.eval(
         '__level.set({ui:false,markers:false,torch:' + args.includes('--torch') + '})',
       );
+      if (opt('orbit')) {
+        await page.eval('__level.step(' + Number(opt('step')) + ')');
+        for (const phase of numbers('orbit', '0.5')) {
+          await page.eval(`__level.ride(${phase},${Number(opt('pitch', '-20'))})`);
+          const pose = await page.eval(
+            `({...__level.pose(),chapter:${ch},step:__level.stats().step,phase:${phase},fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
+          );
+          await capture('orbit-' + Math.round(phase * 1000), pose);
+        }
+        continue;
+      }
       if (views.length) {
         await page.eval('__level.shot(0,false)');
         if (opt('step')) await page.eval('__level.step(' + Number(opt('step')) + ')');

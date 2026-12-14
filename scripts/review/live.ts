@@ -166,6 +166,93 @@ export function live(cards: Card[], preview: boolean) {
       );
     }
   }
+  const orbitPath = 'ride/party.json';
+  if (!preview || existsSync(join(root, 'ride/back-on-deck-nell.png'))) {
+    const { lineup, entry, orbit } = raw<{
+      lineup: string[];
+      entry: { id: number; room: string }[];
+      orbit: {
+        frames: number;
+        packets: number;
+        radius: number;
+        tilt: number;
+        maxDrift: number;
+        high: number;
+        seats: number[];
+        events: unknown[][];
+      }[];
+    }>(orbitPath);
+    assert.deepEqual(lineup, ['classic', 'realistic', 'classic', 'realistic']);
+    assert.equal(entry.length, 4);
+    assert.equal(new Set(entry.map((e) => e.room)).size, 1);
+    assert.equal(orbit.length, 4);
+    const wheel = getLevel(7).def.steps.find((s) => s.kind === 'ride')!.ride!;
+    for (const observation of orbit) {
+      assert.deepEqual(
+        observation.seats,
+        entry.slice(0, 2).map((e) => e.id),
+      );
+      assert.deepEqual(observation.events, orbit[0].events);
+      assert(observation.frames > 100 && observation.packets >= 75);
+      assert(observation.tilt < 0.0001 && observation.radius < 0.001 && observation.maxDrift < 0.1);
+      assert(Math.abs(observation.high - wheel.hubY - wheel.r) < 0.02);
+    }
+    const drift = Math.ceil(Math.max(...orbit.map((a) => a.maxDrift)) * 1000);
+    for (const [frame, title, onDeck, note] of [
+      [
+        'boarding',
+        'The call button',
+        false,
+        'Ivo and Mara walk to the switch. Ren and Nell stay outside the boarding area.',
+      ],
+      [
+        'rising',
+        'From the deck',
+        true,
+        'Both observers see the wheel carrying the same two players.',
+      ],
+      [
+        'siding',
+        'The freight siding',
+        false,
+        'At the radio cue the riders look east toward the lavender tanker.',
+      ],
+      [
+        'apex',
+        'Above the fog',
+        false,
+        'Both cameras reach the top. Maximum rider offset over the measured arc was ' +
+          drift +
+          ' mm.',
+      ],
+      [
+        'descent',
+        'The return arc',
+        true,
+        'All twelve cabins rotate in the same direction and the floors remain level.',
+      ],
+      [
+        'back-on-deck',
+        'Gate release',
+        false,
+        'The server sets both riders down and opens the gate for all four players.',
+      ],
+    ] as const) {
+      pair(
+        cards,
+        'ride',
+        frame,
+        'Dream Wheel · full turn',
+        'Chapter 6B · ' + entry[0].room,
+        title,
+        onDeck ? 'Ren · Classic' : 'Ivo · Classic',
+        onDeck ? 'Nell · Realism' : 'Mara · Realism',
+        note + ' This run uses a checkpoint start, protected health and a quiet director.',
+        orbitPath,
+        onDeck ? ['ren', 'nell'] : ['ivo', 'mara'],
+      );
+    }
+  }
   const freightPath = 'freight/party.json';
   if (!preview || existsSync(join(root, 'freight/coupled-nell.png'))) {
     const { lineup, entry, siding, events } = raw<{

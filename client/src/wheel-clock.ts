@@ -1,6 +1,9 @@
 import type { RideDef } from '../../shared/level';
 import { RIDE, RIDE_ST } from '../../shared/quests';
 import { clamp } from '../../shared/geom';
+// Vertical datums from the server's seat line, in metres. The clearance
+// below the roof must work for the same camera in both styles.
+export const cabin = { suspension: 1.936, roof: 1.627, handrail: 0.66 } as const;
 const tau = Math.PI * 2;
 type Point = { x: number; y: number; z: number };
 

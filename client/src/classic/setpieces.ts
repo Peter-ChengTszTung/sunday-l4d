@@ -24,6 +24,7 @@ import {
 import type { Sfx } from './audio';
 import type { FX } from './fx';
 
+import { cabin } from '../wheel-clock';
 import { bindCues, orbit, type SetPieces } from '../step-cues';
 export type { SetPieces };
 const T = TILE;
@@ -432,7 +433,8 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
     }
     const wheelMesh = toMesh(device, merge(wheelParts));
     meshes.push(wheelMesh);
-    wheelSpin.addChild(meshEntity(wheelMesh, toonMat));
+    const rotor = meshEntity(wheelMesh, toonMat);
+    wheelFrame.addChild(rotor);
 
     // Gondola meshes: 6 pastel basket meshes sharing `toonMat` + shared cream canopy & slate hangers.
     const PAL = [0xff5a5a, 0xffd43b, 0x2bb3c2, 0xf08fb2, 0xd8c6ff, 0xfff3b0];
@@ -451,18 +453,75 @@ export function buildSetPieces(L: Level, sfx: Sfx, fx: FX): SetPieces {
       ]),
     );
     meshes.push(frameMesh);
-    const gondolas: pc.Entity[] = [];
+    // From the deck, retain the original miniature. At PLAYER.eye the
+    // miniature's roof was below the camera and hid the whole lower deck.
+    // Use full-height open cars and a matching high axle in first person.
+    const metal = 0x54506e,
+      cream = 0xfff3b0;
+    const cab = [
+      make(cb, cream, trs(0, cabin.roof + 0.106, 0, 0, 0, 0, 1.91, 0.212, 1.71)),
+      make(cb, metal, trs(0, cabin.suspension, 0, 0, 0, 0, halfW * 2.06, 0.116, 0.116)),
+      make(cb, metal, trs(0, -0.33, 0, 0, 0, 0, 1.67, 0.13, 1.48)),
+    ];
+    for (const sign of [-1, 1]) {
+      cab.push(
+        make(cb, metal, trs(sign * 0.65, 1.877, 0, 0, 0, 0, 0.12, 0.18, 0.19)),
+        make(cb, metal, trs(0, cabin.handrail, sign * 0.73, 0, 0, 0, 1.74, 0.066, 0.066)),
+        make(cb, cream, trs(sign * 0.84, cabin.handrail, 0, 0, 0, 0, 0.066, 0.066, 1.431)),
+      );
+      for (const side of [-1, 1]) {
+        cab.push(
+          make(cb, metal, trs(sign * 0.275, 0.516, side * 0.732, 0, 0, 0, 0.03, 0.279, 0.03)),
+          make(cb, metal, trs(sign * 0.719, 0.999, side * 0.711, 0, 0, 0, 0.062, 1.35, 0.062)),
+          make(cb, metal, trs(sign * 0.836, 0.51, side * 0.37, 0, 0, 0, 0.036, 0.28, 0.036)),
+        );
+      }
+    }
+    const cabins = PAL.map((color) => {
+      const kit = [...cab];
+      for (const side of [-1, 1])
+        kit.push(
+          make(cb, color, trs(0, 0.034, side * 0.74, 0, 0, 0, 1.7, 0.73, 0.089)),
+          make(cb, color, trs(side * 0.832, 0.034, 0, 0, 0, 0, 0.089, 0.73, 1.41)),
+          make(cb, cream, trs(0, 0.15, side * 0.785, 0, 0, 0, 1.695, 0.076, 0.009)),
+          make(cb, cream, trs(side * 0.878, 0.15, 0, 0, 0, 0, 0.009, 0.076, 1.41)),
+        );
+      const mesh = toMesh(device, merge(kit));
+      meshes.push(mesh);
+      return mesh;
+    });
+    const gondolas: pc.Entity[] = [],
+      seated: pc.Entity[] = [],
+      frames: pc.Entity[] = [];
     for (let k = 0; k < N; k++) {
       // k = 0 sits at bottom (theta = -PI/2, local (0, -r.r, 0)), matching ridePose(r, 0).
       const theta = -Math.PI / 2 + (k / N) * Math.PI * 2;
       const g = meshEntity(basketMeshes[k % PAL.length], toonMat, undefined, 'gondola-' + k);
-      g.addChild(meshEntity(frameMesh, toonMat));
+      const frame = meshEntity(frameMesh, toonMat);
+      frames.push(frame);
+      g.addChild(frame);
+      const car = meshEntity(cabins[k % PAL.length], toonMat, undefined, 'passenger-' + k);
+      car.enabled = false;
+      seated.push(car);
+      g.addChild(car);
       g.setLocalPosition(0, Math.sin(theta) * r.r, -Math.cos(theta) * r.r);
       wheelSpin.addChild(g);
       gondolas.push(g);
     }
 
-    return orbit(i, r, wheelSpin, gondolas, sfx);
+    const tick = orbit(i, r, wheelSpin, gondolas, sfx, rotor);
+    return ((t, dt, step, hold, qx, remaining, rider) => {
+      const aboard = !!rider && step === i;
+      if (aboard !== seated[0].enabled) {
+        rotor.setLocalPosition(0, aboard ? cabin.suspension : 0, 0);
+        for (let j = 0; j < N; j++) {
+          gondolas[j].render!.enabled = !aboard;
+          frames[j].enabled = !aboard;
+          seated[j].enabled = aboard;
+        }
+      }
+      tick(t, dt, step, hold, qx, remaining, rider);
+    }) satisfies SetPieces['update'];
   }
 
   return {

@@ -187,6 +187,7 @@ export function commands(task: string, only: string[] = []) {
       );
       break;
     case 'team':
+      page('ride', '--party=ride', '--release', '--width=1088', '--dpr=1');
       page('freight', '--party=freight', '--release', '--width=1088', '--dpr=1');
       page('rescue', '--party=casualty', '--release', '--width=944');
       page('wipe', '--party=checkpoint', '--release', '--width=944');

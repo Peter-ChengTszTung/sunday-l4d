@@ -9,6 +9,7 @@ import { quatYXZ } from '../src/geo';
 import { buildWorld } from '../src/classic/world';
 import { buildMounts } from '../src/classic/mounts';
 import { buildSetPieces } from '../src/classic/setpieces';
+import { previewRide } from './level-ride';
 import { previewTrap } from './level-traps';
 import { buildTraps } from '../src/classic/traps';
 import { Ch5View } from '../src/classic/ch5view';
@@ -53,7 +54,9 @@ let shots = buildShots(level),
   step = 0,
   torch = false,
   time = 0;
+let previewWheel: ReturnType<typeof previewRide> | undefined;
 function setStep(index: number) {
+  previewWheel = undefined;
   step = index;
   world.setStep(step);
   world.setDoors(level.doorsAfter(step), true);
@@ -88,7 +91,7 @@ app.on('update', (dt: number) => {
   ch5.update(dt, { myId: 0, x, y: y - PLAYER.eye, z, yaw: fly.yaw });
   world.update(time, dt, x, y, z);
   traps.update(time, dt, x, y, z);
-  pieces.update(time, dt, step, false);
+  pieces.update(time, dt, step, !!previewWheel, previewWheel?.qx, undefined, previewWheel?.seat);
   fx.update(dt, rot);
 });
 app.start();
@@ -113,6 +116,10 @@ Object.assign(window, {
     set(opts: { torch: boolean }) {
       torch = opts.torch;
       return settled();
+    },
+    async ride(phase: number, pitch: number) {
+      previewWheel = previewRide(level, step, fly, phase, pitch);
+      await settled();
     },
     async signal(state: number) {
       const preview = previewTrap(level, traps, fly, state);

@@ -236,7 +236,7 @@ export async function party(
         ? 0
         : stage === 'campaign'
           ? chapter
-          : stage === 'freight'
+          : stage === 'freight' || stage === 'ride'
             ? 7
             : stage === 'fuel' || stage === 'record-fuel'
               ? 4
@@ -269,6 +269,7 @@ export async function party(
         await import('./squad-benchmark')
       ).measureSquad(group, stage, profile, compare, isolate);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
+    else if (stage === 'ride') await (await import('./ride')).dreamWheel(group);
     else if (stage === 'freight') await (await import('./freight')).freight(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')

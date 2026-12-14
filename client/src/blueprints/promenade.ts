@@ -1,5 +1,6 @@
 // The rotating assembly and its fixed support share the hanger datum.
 // The server track is the rider's reference point, below the suspension.
+import { cabin } from '../wheel-clock';
 import { sides, Supply, graphite, iron, rub, brass } from '../realism/supply';
 import { M, tau, type V, type Paint } from '../realism/forge';
 import { letter } from '../realism/lettering';
@@ -12,7 +13,7 @@ const pine = industrial(0x276359),
 const seat: Paint = [0x45392e, M.hide],
   light = glow(0xffcb7d),
   inset: Paint = [0x5d6261, M.steel];
-export const suspension = 1.936,
+export const suspension = cabin.suspension,
   halfAxle = 1.231;
 const axleHeight = 10.5 + suspension;
 
@@ -57,7 +58,7 @@ export function gondola(index: number) {
   f.loft(
     cream,
     [
-      wall(1.627, 1.009),
+      wall(cabin.roof, 1.009),
       wall(1.646, 1.077),
       wall(1.707, 1.092),
       wall(1.784, 0.984),
@@ -172,10 +173,10 @@ export function gondola(index: number) {
     f.tube(
       ash,
       [
-        [-0.74, 0.66, s * 0.61],
+        [-0.74, cabin.handrail, s * 0.61],
         [-0.486, 0.661, s * 0.731],
         [0.485, 0.661, s * 0.731],
-        [0.74, 0.66, s * 0.61],
+        [0.74, cabin.handrail, s * 0.61],
       ],
       0.031,
       8,
