@@ -26,8 +26,9 @@ if (paintClock)
     (args.includes('--reference') || args.includes('--classic')) &&
       args.every(
         (a) =>
-          ['--paint-clock', '--reference', '--classic', '--repeat'].includes(a) ||
-          a.startsWith('--select='),
+          ['--paint-clock', '--reference', '--classic', '--repeat', '--geometry-control'].includes(
+            a,
+          ) || a.startsWith('--select='),
       ),
     'Use --paint-clock only on the separate level viewer comparison',
   );
@@ -42,6 +43,9 @@ mkdirSync(dir, { recursive: true });
 const local = 'http://127.0.0.1:' + (process.env.PORT || 3000);
 const original = args.includes('--checkpoint');
 const reference = args.includes('--reference');
+const geometryControl = args.includes('--geometry-control');
+if (geometryControl)
+  assert(reference && !opt('query'), 'Use --geometry-control with --reference only');
 if (reference)
   assert(
     !args.includes('--release') && !args.includes('--classic') && !original,
@@ -75,7 +79,9 @@ const current = previous ? await serve() : undefined;
 const endpoint = current?.httpServer.address();
 if (previous) assert(endpoint && typeof endpoint !== 'string');
 const address = bundled?.httpServer.address();
-const viewer = reference ? await (await import('./checkpoint')).originalTools() : null;
+const viewer = reference
+  ? await (await import('./checkpoint')).originalTools(geometryControl)
+  : null;
 const url =
   viewer?.url ??
   (address && typeof address !== 'string' ? 'http://127.0.0.1:' + address.port : local);
@@ -94,7 +100,7 @@ const next = (count: number) =>
   );
 async function enter(path: string, ready: string) {
   const sep = path.includes('?') ? '&' : '?';
-  await page.goto(url + path + sep + opt('query'));
+  await page.goto(url + path + sep + (geometryControl ? 'cull=live' : opt('query')));
   await page.eval(`(async()=>{
  for(let n=0;n<600;n++) {
   if(window.engine && (${ready}))return;
@@ -157,8 +163,18 @@ async function capture(id: string, pose: unknown, page = host) {
     if (span < 2) throw Error('Empty capture ' + id);
   }
   const sha = hash(png);
-  const identical = repeat ? sha === hash(await page.screenshot()) : undefined;
-  shots[id] = { pose, perf, info, sha, identical, paintClock: paintClock || undefined };
+  const second = repeat ? await page.screenshot() : undefined;
+  const identical = second ? sha === hash(second) : undefined;
+  if (second && !identical) writeFileSync(join(dir, id + '-repeat.png'), second);
+  shots[id] = {
+    pose,
+    perf,
+    info,
+    sha,
+    identical,
+    paintClock: paintClock || undefined,
+    geometryControl: geometryControl || undefined,
+  };
   writeFileSync(join(dir, 'shots.json'), JSON.stringify(shots, null, 2) + '\n');
   console.log(id, identical === false ? 'CHANGED' : '', perf ?? '');
 }
@@ -599,6 +615,9 @@ try {
         if (!all[i] || (filterById && !selection.delete(CHAPTERS[ch].id + '-' + i))) continue;
         await page.eval(`__level.shot(${i},${args.includes('--high')})`);
         if (opt('pose')) await page.eval(`__level.goto(...${JSON.stringify(numbers('pose', ''))})`);
+        // The viewer waits for the PVS and submitted frames. Leave time
+        // for the compositor to present the new camera before both reads.
+        if (repeat) await next(3);
         const pose = await page.eval(
           `({...__level.pose(),step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
         );

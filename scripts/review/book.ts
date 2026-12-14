@@ -48,9 +48,9 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
   const group = chapterNo(index) + ' · ' + title + (index >= 4 ? ' / ' + subtitle : '');
   for (const [i, s] of buildShots(getLevel(index)).entries()) {
     const key = id + '-' + i;
-    const a = shot('before', key, 'Original', true),
-      b = shot('classic-final', key, 'Sharp', true),
-      c = shot(matchDir, key, 'Realistic', true);
+    const a = shot('before', key, 'Control', true),
+      b = shot('classic-final', key, 'Classic', true),
+      c = shot(matchDir, key, 'Realism', true);
     assert.deepEqual(a.pose, b.pose);
     assert.deepEqual(b.pose, c.pose);
     assert.equal(s.step, a.pose.step);
@@ -66,6 +66,8 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
       assert(diff.rms < 1, 'Large raw comparison difference at ' + key);
       for (const { dir, frames } of controls) {
         const f = frames[key];
+        if (dir === 'paint-reference')
+          assert.equal(f.geometryControl, primary[key].geometryControl);
         assert(f.paintClock && f.identical, 'Repeat the control at ' + key);
         assert.deepEqual(f.pose, a.pose, dir + '/' + key);
         assert.equal(f.info.width, a.width);
@@ -100,7 +102,7 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
       group,
       title: s.name.replace(/^Step \d+ · /, ''),
       number: 'View ' + pad(i + 1) + (s.kind === 'step' ? ' · Step ' + s.step : ''),
-      note: `The Classic reference uses the local ${checkpoint.slice(0, 7)} checkpoint. All three renders share a camera and quest state. ${diff.exact ? 'Sharp matches the original PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Sharp. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
+      note: `The Classic reference uses the local ${checkpoint.slice(0, 7)} checkpoint${primary[key].geometryControl ? ' with the coach, lantern, truss and bevel corrections applied separately to its original renderer' : ''}. All three renders share a camera and quest state. ${diff.exact ? 'Classic matches the control PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Classic. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
       caption: `${width} × ${height}  ·  ${fov}°  ·  ${[x, y, z].map((q) => q.toFixed(2)).join(' / ')} m  ·  ${yaw.toFixed(1)}° / ${pitch.toFixed(1)}°`,
       width,
       height,

@@ -29,6 +29,7 @@ export type Shot = {
   sha: string;
   identical?: boolean;
   paintClock?: boolean;
+  geometryControl?: boolean;
 };
 const cached = new Map<string, Record<string, Shot>>();
 export function shot(dir: string, id: string, label: string, check = false) {

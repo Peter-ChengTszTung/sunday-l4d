@@ -52,11 +52,11 @@ export function commands(task: string, only: string[] = []) {
     case 'maps':
       add('levels', 'review:levels');
       if (only.includes('before') || !existsSync(join(root, 'before/shots.json')))
-        page('before', '--reference', '--repeat');
+        page('before', '--reference', '--geometry-control', '--repeat');
       page('classic-final', '--classic', '--compare=before', '--repeat');
       page('realistic-final', '--compare=before', '--repeat');
       add('compare', 'review:compare');
-      page('paint-reference', '--reference', '--repeat', '--paint-clock');
+      page('paint-reference', '--reference', '--geometry-control', '--repeat', '--paint-clock');
       page('paint-sharp', '--classic', '--repeat', '--paint-clock');
       add(
         'paint-compare',

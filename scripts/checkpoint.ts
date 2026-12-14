@@ -1,5 +1,5 @@
 // A second local production build made directly from the supplied Git
-// checkpoint. Nothing from the working tree is copied into this client.
+// checkpoint. Only the optional development viewer control has a patch.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,8 +7,8 @@ import { join, resolve } from 'node:path';
 
 // Upstream plus the original Classic overlay and the shared footprint corrections.
 // A different archived control can be selected for historical comparisons.
-export const checkpoint =
-  process.env.REALISM_CHECKPOINT ?? 'b52725f5ded8deb1d32f0562652fd79002ed30fc';
+const unsplit = 'b52725f5ded8deb1d32f0562652fd79002ed30fc';
+export const checkpoint = process.env.REALISM_CHECKPOINT ?? unsplit;
 if (!/^[0-9a-f]{7,40}$/.test(checkpoint))
   throw Error('REALISM_CHECKPOINT must be a Git revision hash');
 
@@ -42,9 +42,18 @@ export function originalClient() {
 
 // The original development viewers are absent from a release build.
 // Isolate their dependency cache and disable watching the live project.
-export async function originalTools() {
+export async function originalTools(geometryControl = false) {
   const { scratch, current, dispose } = originalClient();
   try {
+    // An independent backport onto the original, unsplit renderer. Only
+    // the coach jambs, truss supports, lantern anchors and bevel mask
+    // differ. Use live visibility for this control, never today's PVS.
+    if (geometryControl) {
+      if (checkpoint !== unsplit) throw Error('Wrong checkpoint for the Classic geometry control');
+      execFileSync('git', ['apply', resolve('scripts/review/classic-geometry.patch')], {
+        cwd: scratch,
+      });
+    }
     const { createServer } = await import('vite');
     const server = await createServer({
       root: join(scratch, 'client'),
