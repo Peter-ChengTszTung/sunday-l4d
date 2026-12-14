@@ -993,9 +993,7 @@ scope.resolve('uTerrain').setValue(0);
 // Use two programs per surface across the whole campaign. Keep the field
 // uniform live for the lawn in Chapter 4 and the two kinds of seafront.
 // Short-lived materials and standalone model tools use the general shader.
-export function setTerrain(kind: 0 | 1 | 2 | 3) {
-  scope.resolve('uTerrain').setValue(kind);
-  const inland = kind < 2 && flags.get('terrainShader') !== 'all';
+function surfaceFeature(name: 'INLAND' | 'FOUR_LIGHTS', active: boolean) {
   for (const mat of [
     toonMat,
     wallMat,
@@ -1011,10 +1009,14 @@ export function setTerrain(kind: 0 | 1 | 2 | 3) {
     toonInstMat,
     toonInstSolid,
   ]) {
-    if (mat.getDefine('INLAND') === inland) continue;
-    mat.setDefine('INLAND', inland);
+    if (mat.getDefine(name) === active) continue;
+    mat.setDefine(name, active);
     mat.update();
   }
+}
+export function setTerrain(kind: 0 | 1 | 2 | 3) {
+  scope.resolve('uTerrain').setValue(kind);
+  surfaceFeature('INLAND', kind < 2 && flags.get('terrainShader') !== 'all');
 }
 const sun = new pc.Vec3(-0.4, 1, 0.9).normalize();
 const SUN_DIR: V3 = [sun.x, sun.y, sun.z];
@@ -1101,7 +1103,11 @@ export function setLightMap(
   const lights = new URLSearchParams(location.search).get('lights');
   const low = lights === 'low' || globalThis.matchMedia?.('(pointer: coarse)')?.matches;
   scope.resolve('uLightGrid').setValue(grid ?? blankLight);
-  scope.resolve('uLightCount').setValue(!grid || lights === '0' ? 0 : low ? 2 : 4);
+  const count = !grid || lights === '0' ? 0 : low ? 2 : 4;
+  scope.resolve('uLightCount').setValue(count);
+  // The desktop grid has exactly four slots for a whole chapter. Keep
+  // the uniform for reduced lighting, effects and stand-alone previews.
+  surfaceFeature('FOUR_LIGHTS', count === 4);
   if (!tex) scope.resolve('uFixtures').setValue(blankLight);
   scope.resolve('uSurfaceMap').setValue(surfaces ?? blankLight);
   scope.resolve('uLightMap').setValue(tex ?? blankLight);

@@ -203,6 +203,40 @@ function checkPlanes(ch: string) {
   if (!floors) fail(ch + ' no textured floor');
   if (!walls) fail(ch + ' no wall batches');
 }
+// The active grid drives the desktop program. The reduced count and
+// unloaded/preview paths keep a dynamic count. Check transitions too.
+const checkLights = (count: number) => {
+  if (gfx.device.scope.resolve('uLightCount').getValue() !== count) fail('Incorrect fixture count');
+  for (const mat of [
+    gfx.toonMat,
+    gfx.wallMat,
+    gfx.ceilMat,
+    gfx.toonTexMat,
+    gfx.sceneryMat,
+    gfx.toonPartsMat,
+    gfx.hordeToonMat,
+    ...gfx.hordeFinishes.values(),
+    gfx.foliageMat,
+    gfx.toonVM,
+  ]) {
+    if (mat.getDefine('FOUR_LIGHTS') !== (count === 4))
+      fail('Incorrect light grid on ' + matName(mat));
+  }
+};
+const search = location.search;
+checkLights(0);
+for (const [query, count] of [
+  ['', 4],
+  ['?lights=low', 2],
+  ['', 4],
+  ['?lights=0', 0],
+] as const) {
+  location.search = query;
+  gfx.setLightMap(gfx.whiteTex, 1, 1, 1, 4.2, gfx.whiteTex, gfx.whiteTex);
+  checkLights(count);
+}
+location.search = search;
+gfx.setLightMap(null);
 const inertSfx = new Proxy(function () {}, { get: () => () => undefined }) as never;
 
 for (let ch = 0; ch < chapterCount(); ch++) {
@@ -211,6 +245,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     world = buildWorld(L),
     root = gfx.app.root.findByName('world') as PC.Entity;
   checkPlanes(L.def.id);
+  checkLights(4);
   const mounts = buildMounts(L),
     pieces = buildSetPieces(L, inertSfx, fx, world);
   const inland = !['ch6a', 'ch6b'].includes(L.def.id);
@@ -505,12 +540,15 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   pieces.dispose();
   mounts.dispose();
   world.dispose();
+  checkLights(0);
 }
 if (only === -1 || only === TESTROOM_CH) {
   const L = getLevel(TESTROOM_CH),
     world = buildWorld(L);
   checkPlanes(L.def.id);
+  checkLights(4);
   world.dispose();
+  checkLights(0);
 }
 process.exit(failed ? 1 : 0);
 

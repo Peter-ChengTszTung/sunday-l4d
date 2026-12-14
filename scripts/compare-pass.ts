@@ -195,7 +195,7 @@ const install = `
           for(const copy of depth)copy.destroy();
           for(const m of materials.values())m.destroy();
         });
-      }else if(mode==='live'||mode==='wardrobe'||mode==='site'||mode==='brdf'||mode==='lamps'||mode==='dormant'){
+      }else if(mode==='live'||mode==='wardrobe'||mode==='site'||mode==='brdf'||mode==='lamps'||mode==='dormant'||mode==='away'||mode==='glint'){
         // Specialise only parameters constant over this held image.
         // In the live game, map, party and effect state can still change.
         const value=key=>d.scope.resolve(key).getValue();
@@ -207,10 +207,22 @@ const install = `
           if(mode==='live')code=src.replaceAll('uShadowStep.w','1.0');
           if(mode==='wardrobe'&&desc.uniqueName==='ToonHorde')
             code=src.replace('bool survivor=condition<0.;','const bool survivor=false;');
-          if(mode==='brdf')code=src.replace('vec3 h=normalize(v+l);','if(dot(n,l)<=0.)return vec3(0.); vec3 h=normalize(v+l);');
+          if(mode==='brdf'){
+            const guard='if(dot(n,l)<=0.)return vec3(0.);';
+            code=src.includes(guard)?src.replace(guard,''):src.replace('vec3 h=normalize(v+l);',guard+'vec3 h=normalize(v+l);');
+          }
+          if(mode==='away')code=src.replace('if(power>0.){','if(power>0.&&dot(n,delta)<0.){')
+              .replace('if(beam>0.)torch+=','if(beam>0.&&dot(n,delta)<0.)torch+=');
+          if(mode==='glint')code=src.replace('c+=directLight(n,eye,normalize(vec3(.131','if(uGlint!=0.)c+=directLight(n,eye,normalize(vec3(.131');
           if(mode==='site')code=src.replace('uniform float uTerrain;','const float uTerrain='+value('uTerrain')+'.;');
           if(mode==='dormant')code=src.replace('uniform int uHeatCount;','const int uHeatCount=0;');
           if(mode==='lamps'){
+            if(src.includes('#ifdef FOUR_LIGHTS')){
+              if(!m.getDefine('FOUR_LIGHTS'))continue;
+              active.push(()=>{m.setDefine('FOUR_LIGHTS',true);m.update()});
+              m.setDefine('FOUR_LIGHTS',false);m.update();
+              continue;
+            }
             code=src.replace('if(i>=uLightCount||cover[i]==0)break;',
               'if(cover[i]==0)break;').replace('if(uLightCount>0){','if(true){');
             if(value('uLightCount')!==4)throw Error('Expected four lights');
@@ -503,6 +515,8 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'general',
           'lamps',
           'brdf',
+          'away',
+          'glint',
           'dormant',
           'outfit',
           'cluster',

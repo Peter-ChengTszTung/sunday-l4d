@@ -111,7 +111,11 @@ export function cluster(width: number, height: number, levels: number) {
 // lobe still uses GGX with the normal of the actual material.
 export const gridUniforms = /* glsl */ `
   uniform highp sampler2D uLightGrid;
+  #ifdef FOUR_LIGHTS
+  const int uLightCount=4;
+  #else
   uniform int uLightCount;
+  #endif
   float current(float t){
     float drift=sin(t*3.41)+sin(t*5.12+.49)+.34*cos(t*13.1);
     return .88-.33*smoothstep(1.01,1.83,drift);

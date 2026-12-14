@@ -801,7 +801,8 @@ if (spawnSync('glslangValidator', ['--version']).status === 0) {
     ['inkParts', gfx.outlinePartsMat],
     ['shadowInst', gfx.makeUnlitInst(0.38)],
   ] as const;
-  let compiled = 0;
+  let compiled = 0,
+    expected = 0;
   try {
     for (const [name, m] of variants) {
       const d = m.shaderDesc!;
@@ -812,19 +813,28 @@ if (spawnSync('glslangValidator', ['--version']).status === 0) {
       );
       const vertex = join(dir, name + '.vert');
       const fragment = join(dir, name + '.frag');
-      writeFileSync(vertex, HEAD_VS + defines + d.vertexGLSL);
-      writeFileSync(fragment, HEAD_FS + defines + d.fragmentGLSL);
-      const r = spawnSync('glslangValidator', ['-l', vertex, fragment], { encoding: 'utf8' });
-      if (r.status !== 0)
-        fail(name + ' does not compile and link:\n' + (r.error ?? r.stdout + r.stderr));
-      else ++compiled;
+      const grid = d.fragmentGLSL!.includes('#ifdef FOUR_LIGHTS') && !m.getDefine('OCCLUDER_PASS');
+      const modes = grid
+        ? ['', '#define FOUR_LIGHTS 1\n'].flatMap((light) => [light, light + '#define INLAND 1\n'])
+        : [''];
+      for (const mode of modes) {
+        ++expected;
+        writeFileSync(vertex, HEAD_VS + mode + defines + d.vertexGLSL);
+        writeFileSync(fragment, HEAD_FS + mode + defines + d.fragmentGLSL);
+        const r = spawnSync('glslangValidator', ['-l', vertex, fragment], { encoding: 'utf8' });
+        if (r.status !== 0)
+          fail(
+            name + ' ' + mode + ' does not compile and link:\n' + (r.error ?? r.stdout + r.stderr),
+          );
+        else ++compiled;
+      }
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
   console.log(
     'shaders:',
-    compiled + '/' + variants.length,
+    compiled + '/' + expected,
     'programs compiled and linked as GLSL ES 3.00',
   );
 } else console.log('shaders: glslangValidator not installed, not compiled');
