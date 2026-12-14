@@ -303,8 +303,9 @@ export function stampBuilding(
         let propRot = p.rot;
         if (propRot !== undefined) {
           if (mirrorX) {
-            // Mirror across X axis: Z-forward props flip yaw sign; X-facing benches flip across PI/2
-            propRot = p.type === 'bench' ? Math.PI - propRot : -propRot;
+            // Mirror across X axis: Z-forward props flip yaw sign; the plain bench model (seat along x) flips across
+            // PI/2. A bench drawn with a blueprint look faces along rot like every other blueprint.
+            propRot = p.type === 'bench' && !p.look ? Math.PI - propRot : -propRot;
           }
           propRot -= yawDelta;
         }
