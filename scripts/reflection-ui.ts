@@ -102,9 +102,23 @@ export async function reflectionUi(
    const fold=menu.querySelector('details.display-advanced');
    fold.open=true;
    await frames(8);
-   fold.scrollIntoView({block:'center',behavior:'instant'});
+   // Centring the whole advanced panel cropped the preset and first
+   // slider in the review. Capture the three linked controls together.
+   const select=menu.querySelector('[name=gfxssr]');
+   select.closest('.display-row').scrollIntoView({block:'start',behavior:'instant'});
    await frames(6);
    if(!fold.getBoundingClientRect().height)throw Error('Hidden controls');
+   for(const key of ['ssr','march','refine']){
+     const el=menu.querySelector('[name=gfx'+key+']');
+     const row=el.closest('.display-row');
+     const value=row.querySelector('output');
+     if(key!=='ssr' && value?.value!==el.value)throw Error('Missing displayed value for '+key);
+     for(const part of [el,el.labels[0],row.querySelector('small'),...(value?[value]:[])]){
+       const box=part.getBoundingClientRect();
+       const top=document.elementFromPoint(box.x+box.width/2,box.y+box.height/2);
+       if(!box.height||!box.width||!row.contains(top))throw Error('Clipped reflection control '+key);
+     }
+   }
   `);
   await p.shot('controls');
   console.log(
