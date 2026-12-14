@@ -797,6 +797,7 @@ if (spawnSync('glslangValidator', ['--version']).status === 0) {
     ...Array.from(gfx.hordeFinishes, ([tag, m]) => ['toonHorde' + tag, m] as const),
     ['inkHorde', gfx.hordeInkMat],
     ['toonParts', gfx.toonPartsMat],
+    ['infectedParts', gfx.infectedPartsMat],
     ['partnerDepth', gfx.partnerSurface],
     ['inkParts', gfx.outlinePartsMat],
     ['shadowInst', gfx.makeUnlitInst(0.38)],

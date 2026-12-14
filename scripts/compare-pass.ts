@@ -117,6 +117,17 @@ const install = `
           for(const copy of copies)copy.destroy();
           mat.destroy();
         });
+      }else if(mode==='fullCatalogue'){
+        let changed=0;
+        for(const [m,{desc}] of surfaces){
+          if(!['FirstPerson','ToonParts','ToonHorde','InfectedParts'].includes(desc.uniqueName))continue;
+          if(!desc.fragmentGLSL.includes('defined(FULL_CATALOGUE)'))throw Error('Missing finish switch');
+          m.setDefine('FULL_CATALOGUE',true);
+          m.update();
+          changed++;
+          active.push(()=>{m.setDefine('FULL_CATALOGUE',false);m.update()});
+        }
+        if(!changed)throw Error('No restricted materials');
       }else if(mode==='wholeWalkers'){
         // Same meshes, bounds, post-cull instance counts and depth passes.
         // Temporarily draw the whole mesh in the general colour program.
@@ -555,6 +566,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
           ...lensTrials,
           ...Object.keys(reflectionTrials),
           'ssrOriginal',
+          'fullCatalogue',
           'localPartner',
           'localHand',
           'localStock',

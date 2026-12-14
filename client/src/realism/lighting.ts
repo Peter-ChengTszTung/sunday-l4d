@@ -13,6 +13,7 @@ import { tiles, scuff, plaster, ceiling } from './erosion';
 import { pigment } from './identity';
 import { ageing } from './stains';
 import { finishes, polish } from './finishes';
+import { finishTest, type FinishTest, type FinishGroup } from './finish-use';
 import { gridUniforms, gridEval } from './gridlights';
 import { plantMask, plantFinish, transmission, treeLine } from './silva';
 import { shadowCode } from './shadows';
@@ -136,7 +137,7 @@ const brdf = /* glsl */ `
   }`;
 
 // Bind space on moving models. Static batches already contain world positions.
-const wear = /* glsl */ `
+const wear = (is: FinishTest) => /* glsl */ `
     vec3 face=abs(vBindNormal);
     vec3 axis=face.y>max(face.x,face.z)?vec3(0,1,0):(face.x>face.z?vec3(1,0,0):vec3(0,0,1));
     vec2 plane=axis.y>0.5?vBind.xz:vec2(dot(vBind.xz,axis.zx),vBind.y);
@@ -385,7 +386,7 @@ ${pile}
     // The distant tree line also emits a small amount of light.
     float emit=0.;
     #elif !defined(PLANE_CEIL)
-    ${finishes}
+    ${finishes(is)}
     ${pigment}
     ${ageing}
     #endif
@@ -402,16 +403,30 @@ ${pile}
     rough=clamp(rough,.18,.98);
     base=pow(clamp(base,.018,1.),vec3(2.2));
   `;
+interface SurfaceOptions {
+  uv?: boolean;
+  equipment?: boolean;
+  inst?: boolean;
+  actor?: boolean;
+  decal?: boolean;
+  scenery?: boolean;
+  foliage?: boolean;
+  group?: FinishGroup;
+}
 export function surfaceShader(
   mates: number,
-  uv: boolean,
-  equipment = false,
-  inst = false,
-  actor = false,
-  decal = false,
-  scenery = false,
-  foliage = false,
+  {
+    uv = false,
+    equipment = false,
+    inst = false,
+    actor = false,
+    decal = false,
+    scenery = false,
+    foliage = false,
+    group,
+  }: SurfaceOptions,
 ) {
+  const is = finishTest(group);
   return /* glsl */ `
 ${foliage ? plantMask : ''}
 #ifdef OCCLUDER_PASS
@@ -487,6 +502,11 @@ ${foliage ? plantMask : ''}
   ${brdf}
   ${!inst && !actor && !equipment && !uv ? '#define WOODLAND\n' + treeLine : ''}
   void main(void) {
+    #if defined(ALL_SURFACES) || defined(FULL_CATALOGUE)
+    const bool allFinishes=true;
+    #else
+    const bool allFinishes=false;
+    #endif
     const float actor=${actor ? '1.0' : '0.0'};
     #ifdef INLAND
       const bool seaside=false;
@@ -515,7 +535,7 @@ ${foliage ? plantMask : ''}
     ${uv ? 'if(vSurface==6.||vSurface==3.) {kind=vSurface;isGround=1.;finish.g=.85;}' : ''}
     ${!inst && !actor && !equipment && !uv ? 'if(vSurface==4.) {kind=1.;isGround=1.;}' : ''}
     float scatterSkin=0.;
-    ${foliage ? plantFinish : wear}
+    ${foliage ? plantFinish : wear(is)}
 
     vec3 specular=mix(vec3(.04),base,metal);
     #ifdef MATERIAL_ACTOR
@@ -650,7 +670,7 @@ ${foliage ? plantMask : ''}
     #if defined(ARCHITECTURE)
     c+=emit*base;
     #elif !defined(PLANE_CEIL)
-    ${foliage ? transmission : polish}
+    ${foliage ? transmission : polish(is)}
     #endif
     c*=shade;
     ${stageLight}

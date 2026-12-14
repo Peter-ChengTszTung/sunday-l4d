@@ -8,6 +8,7 @@ import { VEHICLES } from '../shared/quests';
 import { convoy, paddle } from '../client/src/realism/convoy';
 import { supplies, supplyList } from '../client/src/realism/supplies';
 import { archiveList, archiveModel } from '../client/src/realism/archive';
+import { finishesInUse } from '../client/src/realism/finish-use';
 import { hand } from '../client/src/realism/hands';
 import { forearm } from '../client/src/realism/forearms';
 import { shelter } from '../client/src/realism/nest';
@@ -479,6 +480,9 @@ for (const [i, look] of looks.entries()) {
       assert((ids[k] & 31) < BONES);
       assert(ids[k] >> 5 <= (boss === 'walker' ? 4 : 0));
       const c = skin[k * 4 + 3];
+      const group = boss ? 'infected' : 'survivor';
+      if (!finishesInUse[group].has(Math.floor(c / 32)))
+        throw Error(id + ' ' + group + ' unsupported material ' + Math.floor(c / 32));
       if (!wardrobe.has(Math.floor(c / 32)))
         throw Error(id + ' unexpected actor finish ' + Math.floor(c / 32));
       assert(Math.floor(c) % 32 < BONES && c - Math.floor(c) <= 0.501);
@@ -531,7 +535,10 @@ for (let n = 0; n < 8; n++) {
   const p = casting(survivorLook(n));
   for (const side of [-1, 1]) {
     const id = 'arms/' + n + '/' + (side === 1 ? 'right' : 'left');
-    const sleeve = verify(id, forearm(p, side), { maxTris: 24800 });
+    const arm = forearm(p, side);
+    for (const tag of new Set(arm.finish))
+      assert(finishesInUse.firstPerson.has(tag), id + ' missing sleeve finish ' + tag);
+    const sleeve = verify(id, arm, { maxTris: 24800 });
     const poses = ['slack', 'point', 'brace', 'palm', 'cradle', 'closed', 'open'] as const;
     const shapes = poses.map((grip) => {
       const g = hand({
@@ -543,6 +550,8 @@ for (let n = 0; n < 8; n++) {
         glove: p.seed === 2 ? 0x414946 : 0x302b24,
       });
       const name = id + '/' + grip;
+      for (const tag of new Set(g.finish))
+        assert(finishesInUse.firstPerson.has(tag), name + ' missing hand finish ' + tag);
       // The hand shader unpacks normalized radial and axial coordinates
       // from vertex colour. No triangle may straddle the chart boundary.
       let charts = 0,

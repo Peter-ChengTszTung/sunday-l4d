@@ -412,7 +412,7 @@ const toonVS = (
     }
   }`;
 const toonFS = (uv: boolean, ink = false, inst = false, character = false) =>
-  surfaceShader(MATE_TORCHES, uv, ink, inst, character);
+  surfaceShader(MATE_TORCHES, { uv, equipment: ink, inst, actor: character });
 // `near`: instances shrink close to the eye (see NEAR_VS). `va`: the vertex colour's alpha is the vertex's opacity.
 const unlitVS = (uv: boolean, inst = false, near = false, va = false) => /* glsl */ `
   attribute vec3 aPosition; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
@@ -497,7 +497,9 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
     uniqueName: o.firstPerson ? 'FirstPerson' : o.guide ? 'SlidingLeaf' : uv ? 'ToonTex' : 'Toon',
     attributes: uv ? ATTR_UV : ATTR,
     vertexGLSL: 'invariant gl_Position;\n' + toonVS(uv, false, false, false, false, false, o.guide),
-    fragmentGLSL: (o.firstPerson ? '#define MATERIAL_HAND\n' : '') + toonFS(uv),
+    fragmentGLSL: o.firstPerson
+      ? '#define MATERIAL_HAND\n' + surfaceShader(MATE_TORCHES, { uv, group: 'firstPerson' })
+      : toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
   m.setParameter('uFogOn', o.fog === false ? 0 : typeof o.fog === 'number' ? o.fog : 1);
@@ -624,7 +626,7 @@ export const sceneryMat = new pc.ShaderMaterial({
   uniqueName: 'Scenery',
   attributes: sceneryAttributes,
   vertexGLSL: sceneryVS,
-  fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, true),
+  fragmentGLSL: surfaceShader(MATE_TORCHES, { inst: true, scenery: true }),
 });
 sceneryMat.setParameter('uFogOn', 1);
 sceneryMat.setParameter('uCeil', 0);
@@ -647,7 +649,7 @@ export const foliageMat = new pc.ShaderMaterial({
   uniqueName: 'Canopy',
   attributes: { ...ATTR, ...INST_ATTR },
   vertexGLSL: toonVS(false, false, false, true, false, false, false, true),
-  fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, false, true),
+  fragmentGLSL: surfaceShader(MATE_TORCHES, { inst: true, foliage: true }),
 });
 foliageMat.setParameter('uFogOn', 1);
 foliageMat.setParameter('uCeil', 0);
@@ -691,19 +693,28 @@ export const handSurface = earlyDepth(
 export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
 const partsVS = 'invariant gl_Position;\n' + toonVS(false, true);
-export const toonPartsMat = new pc.ShaderMaterial({
-  uniqueName: 'ToonParts',
-  attributes: SKIN_ATTR,
-  vertexGLSL: partsVS,
-  fragmentGLSL: toonFS(false, false, false, true),
-});
-toonPartsMat.setParameter('uTint', [1, 1, 1]);
-toonPartsMat.setParameter('uCondition', 0);
-toonPartsMat.setParameter('uIdentity', 0);
-toonPartsMat.setParameter('uFogOn', 1);
-toonPartsMat.setParameter('uCeil', 0);
-toonPartsMat.update();
-drawAs(DRAW.CHAR, toonPartsMat);
+function articulated(infected: boolean) {
+  const m = new pc.ShaderMaterial({
+    uniqueName: infected ? 'InfectedParts' : 'ToonParts',
+    attributes: SKIN_ATTR,
+    vertexGLSL: partsVS,
+    fragmentGLSL: surfaceShader(MATE_TORCHES, {
+      actor: true,
+      group: infected ? 'infected' : 'survivor',
+    }),
+  });
+  m.setParameter('uTint', [1, 1, 1]);
+  m.setParameter('uCondition', 0);
+  m.setParameter('uIdentity', 0);
+  m.setParameter('uFogOn', 1);
+  m.setParameter('uCeil', 0);
+  m.update();
+  return drawAs(DRAW.CHAR, m);
+}
+export const toonPartsMat = articulated(false);
+// Solo infected in the title sequence and viewer use the regular palette.
+// Combat uses the instanced shader below.
+export const infectedPartsMat = articulated(true);
 export const partnerSurface = earlyDepth(DRAW.PARTNER_DEPTH, 'PartnerDepth', SKIN_ATTR, partsVS);
 partnerSurface.setParameter('uCondition', 0);
 partnerSurface.setParameter('uIdentity', 0);
@@ -743,7 +754,7 @@ export const hordeSurface = earlyDepth(
   { ...SKIN_ATTR, ...HORDE_ATTR },
   hordeVS,
 );
-const hordeFS = toonFS(false, false, false, true);
+const hordeFS = surfaceShader(MATE_TORCHES, { actor: true, group: 'infected' });
 function hordeMaterial(tag?: number) {
   const mat = new pc.ShaderMaterial({
     uniqueName: 'ToonHorde',
@@ -803,7 +814,7 @@ export function makeDecal() {
     uniqueName: 'ToonDecal',
     attributes: ATTR_UV,
     vertexGLSL: toonVS(true),
-    fragmentGLSL: surfaceShader(MATE_TORCHES, true, false, false, false, true),
+    fragmentGLSL: surfaceShader(MATE_TORCHES, { uv: true, decal: true }),
   });
   planeMaterial(m, false);
   m.blendType = pc.BLEND_NORMAL;
@@ -976,6 +987,7 @@ function surfaceFeature(name: 'INLAND' | 'FOUR_LIGHTS', active: boolean) {
     ceilMat,
     sceneryMat,
     toonPartsMat,
+    infectedPartsMat,
     hordeToonMat,
     ...hordeFinishes.values(),
     foliageMat,
@@ -1394,6 +1406,7 @@ export function prewarmShaders(): void {
     handSurface,
     outlineMat,
     toonPartsMat,
+    infectedPartsMat,
     partnerSurface,
     outlinePartsMat,
     hordeToonMat,

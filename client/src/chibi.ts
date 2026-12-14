@@ -9,6 +9,7 @@ import {
   draw,
   meshEntity,
   toonPartsMat,
+  infectedPartsMat,
   partnerSurface,
   hordeFinishes,
   makeUnlit,
@@ -385,7 +386,7 @@ export class Chibi implements HordeItem {
     this.legR.setLocalPosition(lx, hipY, 0);
     this.mesh = mesh;
     if (!instanced) {
-      const colour = draw(mesh, toonPartsMat);
+      const colour = draw(mesh, z ? infectedPartsMat : toonPartsMat);
       this.root.addComponent('render', {
         meshInstances: [colour],
         castShadows: false,

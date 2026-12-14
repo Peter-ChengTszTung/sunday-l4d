@@ -293,12 +293,21 @@ const { archiveModel, archiveList } = await import('../client/src/realism/archiv
 const classicPickups = await import('../client/src/classic/pickups');
 const realPickups = await import('../client/src/pickups');
 const { maskNoteGeo } = await import('../client/src/classic/proplooks');
-const { Vec3 } = await import('playcanvas');
+const { Vec3, Entity: Node3D } = await import('playcanvas');
+const { finishesInUse } = await import('../client/src/realism/finish-use');
+const { toonVM } = await import('../client/src/gfx');
+function localMaterials(m: Mesh, name: string) {
+  const data = new Uint8Array(m.vertexBuffer.numVertices * 4);
+  assert.equal(m.getColors(data), m.vertexBuffer.numVertices);
+  for (let i = 3; i < data.length; i += 4)
+    if (!finishesInUse.firstPerson.has(data[i]))
+      throw Error(name + ' unsupported first-person finish ' + data[i]);
+}
 
 let draws = 0,
   samples = 0,
   models = 0;
-function mesh(m: Mesh | null, name: string) {
+function mesh(m: Mesh | null, name: string): asserts m is Mesh {
   assert(m && m.vertexBuffer && m.vertexBuffer.numVertices > 0, name + ' missing mesh');
   assert(m.primitive[0]?.count >= 3, name + ' empty primitive');
   for (const v of [m.aabb.center, m.aabb.halfExtents])
@@ -311,6 +320,7 @@ function model(root: Entity, name: string) {
   assert(instances.length, name + ' missing draws');
   for (const { mesh: m, material, node } of instances) {
     mesh(m, name);
+    if (material === toonVM) localMaterials(m, name);
     assert(material && Number.isFinite(material.id), name + ' invalid material');
     const matrix = node.getWorldTransform().data;
     assert(matrix.every(Number.isFinite), name + ' invalid transform');
@@ -342,6 +352,17 @@ for (const p of [classicPickups, realPickups])
     assert(!p.hasPickupModel(bad));
     assert.throws(() => p.pickupGeo(bad), /supply model/);
   }
+{
+  const { Care } = await import('../client/src/realism/care');
+  const { cargoMesh } = await import('../client/src/realism/portage');
+  const root = new Node3D();
+  const aid = new Care(root, true);
+  for (const med of MEDS) aid.channel(med.id, 0.5);
+  aid.channel('revive', 0.6);
+  model(root, 'first person aid');
+  root.destroy();
+  for (const load of ['drum', 'coupling'] as const) localMaterials(cargoMesh(load), load);
+}
 for (const [gunW, { id }] of WEAPONS.entries()) {
   assert.equal(weaponIndex(id), gunW);
   const c = classicKit.buildGun(id),

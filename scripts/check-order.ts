@@ -243,6 +243,7 @@ const checkLights = (count: number) => {
     gfx.toonTexMat,
     gfx.sceneryMat,
     gfx.toonPartsMat,
+    gfx.infectedPartsMat,
     gfx.hordeToonMat,
     ...gfx.hordeFinishes.values(),
     gfx.foliageMat,

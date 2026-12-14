@@ -5,12 +5,13 @@ import { BLINK, BLINK_ON } from './gridlights';
 import { nailbed } from './nailbed';
 import { B } from './skeleton';
 import { M } from './forge';
+import type { FinishTest } from './finish-use';
 // The same surface IDs serve skinned equipment, repeated furniture and the
 // world batches. Material parameters are evaluated after the shared weather
 // fields, before the lighting loop. Base colour is still in display space.
 // CAST_ONLY omits material families that never occur on an articulated
 // body. Keep the character whitelist in check-models in sync.
-export const finishes = /* glsl */ `
+export const finishes = (is: FinishTest) => /* glsl */ `
     float coat=0.;
     float emit=0.;
     float film=0.;
@@ -33,15 +34,15 @@ export const finishes = /* glsl */ `
       float tarnish=smoothstep(.48,.78,grime+.17*age-.14*patina.r);
       metal=0.;strength=.29;rough=.57;
       ao=1.-.13*dirt;
-      if(tag==${M.steel}.||tag==${M.alloy}.||tag==${M.trim}.){
-        float bright=float(tag==${M.alloy}.);
-        metal=tag==${M.trim}.?.52:.87;
+      if(${is(M.steel, M.alloy, M.trim)}){
+        float bright=float(${is(M.alloy)});
+        metal=${is(M.trim)}?.52:.87;
         rough=.43-.18*bright+age*.18+dirt*.38;
         strength=.23-.14*bright;
         dye+=vec3(.092,.082,.064)*scrape;
         dye*=1.+age*.38;
-      }else if(tag==${M.enamel}.||tag==${M.dye}.||tag==${M.ceramic}.){
-        float glaze=float(tag==${M.ceramic}.);
+      }else if(${is(M.enamel, M.dye, M.ceramic)}){
+        float glaze=float(${is(M.ceramic)});
         metal=mix(.19,.0,glaze);
         dye*=1.+.26*age;
         float chip=clamp(.33*tarnish+.91*scrape,0.,.87)*(1.-glaze);
@@ -55,14 +56,14 @@ export const finishes = /* glsl */ `
         rough=.267+.36*chip+.17*dirt+.16*(scum-.5);
         strength=.08+chip*.69;
         coat=1.-chip;
-      }else if(tag==${M.rubber}.||tag==${M.plastic}.){
-        float tyre=float(tag==${M.rubber}.);
+      }else if(${is(M.rubber, M.plastic)}){
+        float tyre=float(${is(M.rubber)});
         rough=.47+tyre*.31+.14*age;
         dye*=1.+age*.47;
         strength=.26+tyre*.28;
         dye+=.047*scrape;
       #ifndef CAST_ONLY
-      }else if(tag==${M.port}.){
+      }else if(${is(M.port)}){
         // Curved appliance glass, with a parallax drum in the recess.
         // The fill line is irregular because the cloth lies in a heap.
         film=.74;coat=.91;rough=.147+.064*dirt;strength=.04;metal=.24;
@@ -83,7 +84,7 @@ export const finishes = /* glsl */ `
           dye*=1.21-.56*smoothstep(.142,.24,length(bowl));
           dye+=.041*grit.b+.115*smoothstep(.612,.77,runoff.a+.16*(grit.b-.5));
         #endif
-      }else if(tag==${M.oil}.){
+      }else if(${is(M.oil)}){
         float thickness=stains.r*.65+grit.a*.173+patina.g*.285;
         vec3 sheen=.5+.5*cos(vec3(1.,1.14,1.29)*thickness*28.);
         dye*=.715+thickness*.34;
@@ -95,12 +96,12 @@ export const finishes = /* glsl */ `
         coat=.94;
         dirt*=.05;
       #endif
-      }else if(tag==${M.glass}.||tag==${M.sash}.||tag==${M.window}.||tag==${M.shuttle}.||tag==${M.tram}.||tag==${M.coach}.||tag==${M.lorry}.){
+      }else if(${is(M.glass, M.sash, M.window, M.shuttle, M.tram, M.coach, M.lorry)}){
         metal=.27;
         rough=.193+.033*grime;
         coat=.79;strength=.033;
         dye*=1.+age*.42;
-        film=tag==${M.window}.?1.:.61;
+        film=${is(M.window)}?1.:.61;
         dye+=.045*spill;
         dirt*=.42;
         #ifdef MATERIAL_SCENERY
@@ -112,7 +113,7 @@ export const finishes = /* glsl */ `
           float clean=1.-smoothstep(.48,.485,min(a,b));
           float swept=vBindNormal.z>.38?clean:0.;
           if(tag!=${M.window}.){
-            vec2 pane=vec2(abs(vBind.x)-.517,vBind.y-(tag==${M.coach}.?1.357:1.508));
+            vec2 pane=vec2(abs(vBind.x)-.517,vBind.y-(${is(M.coach)}?1.357:1.508));
             swept=vBindNormal.z<-.44?1.-smoothstep(.694,.713,length(pane*vec2(1.13,.95))):0.;
           }
           glassWash=(1.-.75*swept)*(.75*spill+.47*stains.g+.45*patina.r);
@@ -125,23 +126,23 @@ export const finishes = /* glsl */ `
         }
         #endif
       #ifndef CAST_ONLY
-      }else if(tag==${M.tube}.||tag==${M.spent}.||tag==${M.opal}.){
-        float defect=float(tag==${M.spent}.);
-        float cover=float(tag==${M.opal}.);
+      }else if(${is(M.tube, M.spent, M.opal)}){
+        float defect=float(${is(M.spent)});
+        float cover=float(${is(M.opal)});
         rough=.239;strength=.036;coat=.53;dirt*=.162;
         float bands=.06*cos(plane.x*137.)+.05*sin(plane.y*234.);
         dye*=.942+cover*bands;
         emit=mix(5.77,2.48,cover)*(.74+.451*grit.a);
         emit*=1.-.931*lm.r*uClimate.x;
         if(defect>.0)emit*=.57*current(uTime);
-      }else if(tag==${M.feather}.||tag==${M.nape}.){
+      }else if(${is(M.feather, M.nape)}){
         rough=.685;
         strength=.34;
         emit=0.;
         dirt*=.112;
-        coat=tag==${M.nape}.?.272:.142;
+        coat=${is(M.nape)}?.272:.142;
         dye*=.893+.238*grit.a;
-      }else if(tag==${M.blinker}.){
+      }else if(${is(M.blinker)}){
         float on=1.-step(${BLINK_ON},mod(uTime,${BLINK}));
         float prism=.5+.5*cos(plane.x*413.)*cos(plane.y*349.);
         metal=.28;rough=.229;coat=.699;
@@ -149,15 +150,15 @@ export const finishes = /* glsl */ `
         dye*=.41+.54*on+.181*prism;
         emit=on*(2.45+prism);
       #endif
-      }else if(tag==${M.lamp}.||tag==${M.headlight}.||tag==${M.brake}.||tag==${M.lit}.){
+      }else if(${is(M.lamp, M.headlight, M.brake, M.lit)}){
         rough=.203;metal=.22;
         strength=.068;
         coat=.64;
         float prism=.5+.5*cos(plane.x*273.)*cos(plane.y*209.);
         dye*=1.+prism*.11;
-        emit=tag==${M.lit}.?1.47:tag==${M.lamp}.?.32:.16;
+        emit=${is(M.lit)}?1.47:${is(M.lamp)}?.32:.16;
         #ifdef MATERIAL_SCENERY
-        if(tag==${M.headlight}.){
+        if(${is(M.headlight)}){
           float k=uDepot.z*float(distance(vW.xz,uDepot.xy)<13.);
           dye*=.43+.57*k;
           emit=.02+k*(4.8+1.1*prism);
@@ -165,7 +166,7 @@ export const finishes = /* glsl */ `
         #endif
         dirt*=.5;
       #ifndef CAST_ONLY
-      }else if(tag==${M.oxide}.||tag==${M.machined}.||tag==${M.knurl}.||tag==${M.wipe}.||tag==${M.cork}.){
+      }else if(${is(M.oxide, M.machined, M.knurl, M.wipe, M.cork)}){
         // Fine machined surfaces. The hatch frequency is in model metres
         // and is filtered once it is smaller than two screen pixels.
         vec4 grit2=texture2D(uAggregate,plane*7.1+vec2(.358,.471));
@@ -174,7 +175,7 @@ export const finishes = /* glsl */ `
         vec4 scuffs=texture2D(uWeather,mat2(5.2,-4.7,4.7,5.2)*plane+vec2(.127,.327));
         float cut=smoothstep(.64,.805,scuffs.r*.54+.58*grit2.a);
         float chip=smoothstep(.52,.681,scuffs.a*.51+grit2.b*.71+lines.b*.28);
-        float satin=float(tag==${M.machined}.);
+        float satin=float(${is(M.machined)});
         float pat=lines.g-.5;
         float wear=grit2.b-.5;
         float salt=stains.r-.5;
@@ -188,7 +189,7 @@ export const finishes = /* glsl */ `
         strength=.24-.071*satin;
         coat=.28;
         dirt*=.31;
-        if(tag==${M.knurl}.||tag==${M.cork}.){
+        if(${is(M.knurl, M.cork)}){
           vec2 pitch=vec2(plane.x+plane.y,plane.x-plane.y)*282.;
           float fade=1.-smoothstep(.00072,.0021,max(footprint.x,footprint.y));
           vec2 grid=cos(pitch*6.2832);
@@ -197,7 +198,7 @@ export const finishes = /* glsl */ `
           slope+=vec2(grid.x-grid.y,grid.x+grid.y)*fade*.219;
           metal=0.;coat=.038;strength=.47;
           rough=.674+.064*diamond*fade+.217*wear;
-        } else if(tag==${M.wipe}.){
+        } else if(${is(M.wipe)}){
           vec4 grain=texture2D(uWeather,vec2(brushed.x*.69,brushed.y*14.1+patina.r*.091));
           float band=sin(28.*grain.g+grit2.b*.3);
           dye*=.911+.39*(grain.g-.5)+.111*band+.24*salt;
@@ -205,7 +206,7 @@ export const finishes = /* glsl */ `
           metal=.0;coat=.61;rough=.38+.11*wear;
         }
       #ifdef MATERIAL_SCENERY
-      }else if(tag==${M.civic}.){
+      }else if(${is(M.civic)}){
         float cell=floor(vC.b*255.+.5);
         vec2 coord=(vec2(256.*cell,1024.)+8.+vC.rg*240.)/vec2(2048.,1280.);
         vec2 limit=vec2(.0025,.004);
@@ -214,7 +215,7 @@ export const finishes = /* glsl */ `
         dye*=.96+decay;
         rough=.424+.23*grime;
         strength=.156;coat=.532;dirt*=.57;
-      }else if(tag==${M.ledger}.){
+      }else if(${is(M.ledger)}){
         // English and Traditional Chinese labels share the same guard bands.
         // Shuffle only within one stock family so a clinic never sells cereal.
         float cell=floor(vC.b*255.+.5);
@@ -232,8 +233,8 @@ export const finishes = /* glsl */ `
         dye*=.939+.158*(grit.b-.5)+.067*stains.g;
         rough=.419+.251*book+.109*grime;
         coat=.09+.124*(1.-book);strength=.165+.13*book;dirt*=.48;
-      }else if(tag==${M.display}.||tag==${M.imprint}.){
-        bool tube=tag==${M.display}.;
+      }else if(${is(M.display, M.imprint)}){
+        bool tube=${is(M.display)};
         float cell=floor(vC.b*255.+.5);
         vec2 band=vec2(mod(cell,8.),floor(cell/8.));
         float filmGate=float(cell==${inkplate.feature}.);
@@ -281,15 +282,15 @@ export const finishes = /* glsl */ `
           if(beacon||(cell>=32.&&cell<=35.)){emit=.67;coat=.46;rough=.246;dirt*=.21;}
         }
       #endif
-      }else if(tag==${M.marker}.){
+      }else if(${is(M.marker)}){
         // Return a legible patch of light at a distance. The pulse lives on
         // the strip, no change to the surrounding diffuse response.
         float glimmer=pow(max(0.,cos(2.071*uTime+dot(vW,vec3(.768,.113,.676)))),9.);
         float range=smoothstep(4.,14.,distance(view_position,vW));
         emit=.36+.59*range+.68*glimmer;rough=.27;coat=.54;dirt=0.;strength=.132;
-      }else if(tag==${M.phosphor}.){
+      }else if(${is(M.phosphor)}){
         dye*=.931+.1*grit.b;emit=2.29;strength=.04;rough=.216;coat=.68;dirt=0.;
-      }else if(tag==${M.sawn}.){
+      }else if(${is(M.sawn)}){
         // Off-centre heartwood and annual rings compressed by the cut.
         vec2 disk=(vC.rg-.5)*2.;
         vec4 saw=texture2D(uAggregate,disk*.647+vC.b);
@@ -319,7 +320,7 @@ export const finishes = /* glsl */ `
           ink*step(.591,vC.b)*(.417+.457*checks.r));
         slope+=.14*annual*disk+.41*(saw.rg-.5);
         rough=.867;strength=.53;
-      }else if(tag==${M.trunk}.){
+      }else if(${is(M.trunk)}){
         vec2 p=vec2(vBind.x,dot(vBind.yz,axis.zy));
         vec4 relief=texture2D(uWeather,p*vec2(.46,3.13)+stains.gb*.092);
         vec4 fissure=texture2D(uWeather,p*vec2(1.37,11.17)+relief.ra*.184);
@@ -329,7 +330,7 @@ export const finishes = /* glsl */ `
         dye=mix(dye,vec3(.322,.34,.196)*(.9+.17*grit.b),smoothstep(.62,.855,stains.g+.25*relief.g-.312*foot)*.61);
         slope+=.55*(fissure.ra-.5)+vec2(.29,1.13)*(relief.ar-.5);
         rough=.821;strength=1.74;
-      }else if(tag==${M.siding}.){
+      }else if(${is(M.siding)}){
         // Worn exterior paint, across the grain on the end of a plank.
         vec2 board=face.y>.5?plane:plane.yx;
         vec4 splits=texture2D(uWeather,board*vec2(.94,13.73)+patina.ag*.19);
@@ -345,15 +346,15 @@ export const finishes = /* glsl */ `
         strength=.43+.85*loose+.38*chip;
         rough=.51+.23*chip+.161*grime;
       #endif
-      }else if(tag==${M.wood}.||tag==${M.hardwood}.||tag==${M.bark}.){
-        float bark=float(tag==${M.bark}.);
+      }else if(${is(M.wood, M.hardwood, M.bark)}){
+        float bark=float(${is(M.bark)});
         vec4 fiber=texture2D(uWeather,(face.y>.5?plane:plane.yx)*vec2(.72,11.1)+vec2(0.,stains.a*.16));
         dye*=.66+.32*age+.64*fiber.r+.12*(fiber.a-.5);
         slope+=vec2(.19,.68)*(fiber.ga-.5);
         strength=.57+1.05*bark;
         rough=.69+.19*bark;
       #ifndef CAST_ONLY
-      }else if(tag==${M.coke}.){
+      }else if(${is(M.coke)}){
         vec4 shard=texture2D(uLoam,plane*.238+.011*grit.rg);
         vec4 gritstone=texture2D(uWeather,plane*vec2(1.37,3.32));
         float facet=dot(gritstone.ra,vec2(.71,.46));
@@ -362,7 +363,7 @@ export const finishes = /* glsl */ `
         dirt*=.45;coat=.24;metal=.53;
         rough=.452-.241*smoothstep(.36,.82,facet)+.18*gritstone.b;
         strength=1.136;slope+=.82*(shard.ab-.5)+.128*(gritstone.ga-.5);
-      }else if(tag==${M.ballast}.){
+      }else if(${is(M.ballast)}){
         // Continuous over the joints between three-tie sections.
         vec2 at=vW.xz*.166+vBind.y*.127;
         vec4 a=texture2D(uLoam,at);
@@ -372,13 +373,13 @@ export const finishes = /* glsl */ `
         dye*=(.423+.937*raised+.67*(grit.a-.39))*(1.-.293*oil);
         slope+=(a.ab-.5)+.64*(b.ab-.5);
         rough=.841;strength=1.33;
-      }else if(tag==${M.rail}.||tag==${M.marine}.||tag==${M.bulk}.||tag==${M.container}.){
+      }else if(${is(M.rail, M.marine, M.bulk, M.container)}){
         // Stoved enamel. Filament corrosion grows under a moist topcoat.
         // Broader scabs expose the primer, then the dark core of each pit.
                 #ifdef MATERIAL_SCENERY
         // Pigment printed on the formed steel follows every fold. Pick a
         // different company by lot without adding an alpha or decal draw.
-        if(tag==${M.container}.){
+        if(${is(M.container)}){
           float fleet=floor(fract(vLot.x*1.3+vLot.y*4.517)*5.);
           float k=min(3.,fleet);
           vec2 st=vC.rg*2.-1.;
@@ -392,7 +393,7 @@ export const finishes = /* glsl */ `
           dye=mix(vTint,vec3(.896,.862,.729),paint*(.946-.24*grit.b));
         }
         #endif
-        float ship=float(tag==${M.bulk}.||tag==${M.container}.);
+        float ship=float(${is(M.bulk, M.container)});
         float lampblack=1.-smoothstep(.22,1.67,ly);
         float drip=texture2D(uWeather,plane*vec2(1.67,.083)+.018*grit.rg).r;
         float bleed=clamp((runoff.g-.4)*1.27+(drip-.48)*1.94,0.,1.)*upright;
@@ -412,21 +413,21 @@ export const finishes = /* glsl */ `
         strength=.143+.336*haze+scale*1.24;
         coat=max(0.,.802-.32*haze-scale);
       #endif
-      }else if(tag==${M.rust}.||tag==${M.stone}.){
+      }else if(${is(M.rust, M.stone)}){
         dye*=1.+.71*age-.18*crack;
-        if(tag==${M.rust}.){
+        if(${is(M.rust)}){
           dye=mix(dye,vec3(.37,.169,.073)*(.76+.56*grit.b),clamp(grime+.26*patina.r,0.,1.));
           metal=.44*(1.-grime);
         }
         strength=1.11;rough=.87;
       #ifdef MATERIAL_HAND
-      }else if(tag==${M.digit}.){
+      }else if(${is(M.digit)}){
         ${nailbed}
       #endif
-      }else if(tag==${M.skin}.||tag==${M.infected}.||tag==${M.wet}.||tag==${M.scar}.){
-        float dead=float(tag==${M.infected}.);
-        float damp=float(tag==${M.wet}.);
-        float cut=float(tag==${M.scar}.);
+      }else if(${is(M.skin, M.infected, M.wet, M.scar)}){
+        float dead=float(${is(M.infected)});
+        float damp=float(${is(M.wet)});
+        float cut=float(${is(M.scar)});
         // Small pores, larger mottling and the warm term of the diffuse
         // scatter have different scales. Avoid city-sized weathering on skin.
         vec3 wt=face*face;
@@ -519,10 +520,10 @@ export const finishes = /* glsl */ `
         coat=damp*.09;
         translucent=.106-.065*dead;
       #ifdef MATERIAL_ACTOR
-      }else if(tag==${M.cornea}.||tag==${M.clouded}.){
+      }else if(${is(M.cornea, M.clouded)}){
         // The surface itself is the aperture. Everything outside the eye
         // disappears naturally behind the lash line as the lid descends.
-        float sick=float(tag==${M.clouded}.);
+        float sick=float(${is(M.clouded)});
         vec2 xy=vBind.xy*1000.;
         float aperture=clamp(vBind.z,0.,1.);
         float px=clamp(length(footprint)*475.,.061,4.);
@@ -571,15 +572,15 @@ export const finishes = /* glsl */ `
         coat=.93;rough=.161;
         strength=.0;dirt=.0;ao=.984;
       #endif
-      }else if(tag==${M.eye}.||tag==${M.iris}.||tag==${M.tooth}.){
-        emit=tag==${M.iris}.?.113:.0;
-        coat=.71;rough=tag==${M.tooth}.?.42:.187;
+      }else if(${is(M.eye, M.iris, M.tooth)}){
+        emit=${is(M.iris)}?.113:.0;
+        coat=.71;rough=${is(M.tooth)}?.42:.187;
         strength=.014;dirt=.0;
         ao=.96;
-      }else if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.bunting}.||tag==${M.cloth}.||tag==${M.canvas}.||tag==${M.weave}.||tag==${M.hide}.){
-        float skin=float(tag==${M.hide}.);
-        float clothSail=float(tag==${M.fly}.||tag==${M.sheet}.||tag==${M.bunting}.);
-        float duck=max(clothSail,float(tag==${M.canvas}.));
+      }else if(${is(M.coverlet, M.sleepwear, M.linen, M.fly, M.sheet, M.bunting, M.cloth, M.canvas, M.weave, M.hide)}){
+        float skin=float(${is(M.hide)});
+        float clothSail=float(${is(M.fly, M.sheet, M.bunting)});
+        float duck=max(clothSail,float(${is(M.canvas)}));
         translucent=.27*clothSail;
         #ifdef MATERIAL_ACTOR
         // Two oblique grain fields stay continuous as the normal turns
@@ -631,7 +632,7 @@ export const finishes = /* glsl */ `
           dye*=1.+(fibre-.5)*.109;
           dye=mix(dye,vec3(.219,.062,.031),stain*(.911+.151*fibre));
           dye*=1.-.199*edge*holes;
-          if(tag==${M.linen}.){
+          if(${is(M.linen)}){
             float courses=sin(1476.*p.y+1.57*grain.b+.42*fleck.g);
             dye*=vec3(1.,.971,.886)*(.976+.096*weft*courses+.164*(fibre-.5));
           }
@@ -658,7 +659,7 @@ export const finishes = /* glsl */ `
         rough=.861-.343*skin+.19*salt;
         ao=1.-clamp(.26*dirt+.168*grime,0.,.4);
         #endif
-      }else if(tag==${M.lock}.){
+      }else if(${is(M.lock)}){
         // Reconstruct the along-strand tangent directly on the posed
         // surface. Filter out bands finer than the screen footprint.
         vec3 t=across.x*dpdy-across.y*dpdx;
@@ -680,13 +681,13 @@ export const finishes = /* glsl */ `
         ribbon=max(.0,.442+.81*variation);
         strength=.0;
         ao=.83+.15*ribbon;
-      }else if(tag==${M.hair}.){
+      }else if(${is(M.hair)}){
         dye*=.92+.17*grit.b;
         rough=.673;
         strength=.286;
         dirt=.0;
       #ifndef CAST_ONLY
-      }else if(tag==${M.wrap}.){
+      }else if(${is(M.wrap)}){
         // Hairline corrugations under tension on a pallet of goods.
         vec2 p=plane*vec2(.471,11.4);
         float slant=stains.g*.39+.18*sin(vBind.y*4.17)+.132*cos(6.7*p.x);
@@ -705,11 +706,11 @@ export const finishes = /* glsl */ `
         slope+=vec2(.31*(pleat.r-.5),(.671*(edge.g-.5)+.781*(pleat.g-.5)+fold*.117)*vis+.34*ridge);
         coat=.447;rough=.267+.197*(pleat.r-.5)+.17*edge.b-.051*ridge;
         strength=.64;dirt*=.471;
-      }else if(tag==${M.reflector}.){
+      }else if(${is(M.reflector)}){
         float soil=smoothstep(.51,.669,.42*grit.a+.31*stains.r+.27*runoff.b+.143*grime);
         dye*=.971+.16*(fine.a-.51)-.412*soil;
         coat=.63;rough=.428+.174*soil;strength=.24;dirt*=.521;
-      }else if(tag==${M.marking}.){
+      }else if(${is(M.marking)}){
         // Aggregate breaks through old traffic paint under repeated wear.
         vec4 scar=texture2D(uWeather,plane*vec2(.127,.189)+patina.rb*.056);
         vec4 sand=texture2D(uAggregate,plane*1.838);
@@ -719,9 +720,9 @@ export const finishes = /* glsl */ `
         vec3 sub=vec3(.174,.162,.151)*(.62+.87*stains.a);
         dye=mix(dye*(.956+.24*age+.226*(sand.b-.5)),sub,.047+.776*loss);
         rough=.65+.23*loss;strength=1.071;dirt*=.58;
-      }else if(tag==${M.rock}.){
+      }else if(${is(M.rock)}){
         ${lithology}
-      }else if(tag==${M.leaf}.){
+      }else if(${is(M.leaf)}){
         dye*=1.+age*.54;
         translucent=.47;rough=.51;strength=.31;
         dirt*=.12;
@@ -736,7 +737,7 @@ export const finishes = /* glsl */ `
     }
 `;
 
-export const polish = /* glsl */ `
+export const polish = (is: FinishTest) => /* glsl */ `
     if(coat+film>.0){
       vec3 clear=.05+.86*fifth(1.-nv)*vec3(1.);
       float skyWeight=.31+.69*lm.r;
@@ -760,11 +761,11 @@ export const polish = /* glsl */ `
       c+=shadeLight*(clear*coat*.63+film*(.086+clear*.84));
     }
     #ifdef MATERIAL_SCENERY
-      ${cabin}if(tag==${M.coach}.||tag==${M.lorry}.){
+      ${cabin}if(${is(M.coach, M.lorry)}){
         // Look through the cabin to the first opposite window or bulkhead.
         // All distances are in the moving coach's frame. The dark passengers
         // shift independently of the paint and the reflection on the glass.
-        bool coach=tag==${M.coach}.;
+        bool coach=${is(M.coach)};
         vec3 d=-normalize(vModelView);
         vec3 o=vBind;
         float nose=coach?-4.277:-3.264;
@@ -820,7 +821,7 @@ export const polish = /* glsl */ `
         vec3 outside=vec3(.036,.058,.069)*smoothstep(.09,.23,r.y);
         c=mix(inCab*(.27+day*.68),c+outside*(.3+.7*day),.39+.59*pow(1.-sat(dot(eye,n)),2.));
         c+=glassWash*vec3(.018,.021,.023)*(.25+.75*day);
-      }else if(tag==${M.sash}.){
+      }else if(${is(M.sash)}){
         // Encapsulate a row in panel-local coordinates. A continuing
         // period along X keeps the reflected lining behind the mullions.
         vec3 d=-normalize(vModelView);
@@ -838,7 +839,7 @@ export const polish = /* glsl */ `
         float a=1.-.82*max(seat,rod);
         vec3 proxy=inside*vec3(.471,.657,.663)*a*(.381+.41*day);
         c=mix(proxy,c,.348+.512*pow(1.-nv,3.))+.024*glassWash;
-      }else if(tag==${M.window}.){
+      }else if(${is(M.window)}){
         // Through tinted glass the cabin reads in silhouette. Intersect a
         // headrest plane in local space so it stays behind the pane in motion.
         bool side=abs(vBindNormal.x)>.6;
@@ -857,12 +858,12 @@ export const polish = /* glsl */ `
         c+=glassWash*vec3(.011,.016,.015)*(.25+.75*day);
       }
     #endif
-    if(tag==${M.coverlet}.||tag==${M.sleepwear}.||tag==${M.linen}.||tag==${M.fly}.||tag==${M.sheet}.||tag==${M.bunting}.||tag==${M.cloth}.||tag==${M.weave}.||tag==${M.canvas}.){
-       if(tag==${M.bunting}.) c+=.439*sun*sat(-dot(n,uSunDir))*base*ao;
+    if(${is(M.coverlet, M.sleepwear, M.linen, M.fly, M.sheet, M.bunting, M.cloth, M.weave, M.canvas)}){
+       if(${is(M.bunting)}) c+=.439*sun*sat(-dot(n,uSunDir))*base*ao;
        // Retro-reflection from short fibres along grazing folds.
        c+=(ambient+.41*sun*sat(dot(n,uSunDir)))*(.04+.11*base)*pow(1.-nv,2.5)*ao;
     }
-    if(tag==${M.lock}.){
+    if(${is(M.lock)}){
       // Two broad anisotropic highlights at slightly different angles to
       // the fibre. Use illuminance at this position to avoid a flat rim.
       float lit=sat(dot(keyDir,n)*.77+.29);
@@ -873,13 +874,13 @@ export const polish = /* glsl */ `
       vec3 fibre=(sun*lit*band+.27*strip*glow+ambient*(.43+.39*whiteEdge));
       c+=fibre*(.043+.21*base)*ribbon*min(1.,dot(strand,strand));
     }
-    if(tag==${M.eye}.||tag==${M.iris}.||tag==${M.cornea}.||tag==${M.clouded}.){
+    if(${is(M.eye, M.iris, M.cornea, M.clouded)}){
       // Sky opening and a soft rectangular highlight from the fixture.
       float sky=pow(sat(r.y*.85+.25),4.);
       float gleam=pow(sat(dot(r,normalize(vec3(-.61,.59,.41)))),151.);
       c+=(.057*sky+.397*gleam)*env+.21*pow(sat(dot(l,r)),74.)*glow;
       #ifdef MATERIAL_ACTOR
-      if(tag==${M.cornea}.||tag==${M.clouded}.){
+      if(${is(M.cornea, M.clouded)}){
         vec2 point=vBind.xy*1000.;
         // A small catch light under the lash rim and a warm return.
         // Keep it below a pixel at normal play distances.
@@ -898,7 +899,7 @@ export const polish = /* glsl */ `
     }
     c+=emit*base;
     if(translucent>.01){
-      vec3 soft=tag==${M.leaf}.?vec3(1.):vec3(1.18,.81,.67);
+      vec3 soft=${is(M.leaf)}?vec3(1.):vec3(1.18,.81,.67);
       c+=soft*translucent*base*(ambient*.49+sun*sat(.31+dot(-n,uSunDir))*.56);
     }
 `;
