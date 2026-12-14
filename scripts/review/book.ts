@@ -33,9 +33,13 @@ const cards: Card[] = [];
 mkdirSync(join(root, 'matched'), { recursive: true });
 const pad = (n: number) => String(n).padStart(2, '0');
 const matchDir = 'realistic-final';
-const proof = matchDir + '/comparison.json';
+const originalProof = matchDir + '/comparison.json';
+const reference = 'supplies-reference';
+const proof = reference + '/comparison.json';
 type Match = { frame: string; different: number; exact: boolean; peak: number; rms: number };
-const primary = raw<Record<string, Shot>>('before/shots.json');
+const primary = raw<Record<string, Shot>>(reference + '/shots.json');
+const initial = raw<Record<string, Shot>>('before/shots.json');
+const original = raw<{ rows: Match[] }>(originalProof);
 const controls = preview
   ? []
   : ['paint-reference', 'paint-sharp'].map((dir) => ({
@@ -49,7 +53,7 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
   const group = chapterNo(index) + ' · ' + title + (index >= 4 ? ' / ' + subtitle : '');
   for (const [i, s] of buildShots(getLevel(index)).entries()) {
     const key = id + '-' + i;
-    const a = shot('before', key, 'Control', true),
+    const a = shot(reference, key, 'Control', true),
       b = shot('classic-final', key, 'Classic', true),
       c = shot(matchDir, key, 'Realism', true);
     assert.deepEqual(a.pose, b.pose);
@@ -57,16 +61,24 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
     assert.equal(s.step, a.pose.step);
     const diff = rows.find((r) => r.frame === key);
     assert(diff, key);
+    const earlier = original.rows.find((r) => r.frame === key);
+    assert(earlier && !initial[key].suppliesControl && primary[key].suppliesControl, key);
+    assert.deepEqual(initial[key].pose, a.pose);
+    assert(initial[key].identical);
+    verifyFile('before/' + key + '.png', initial[key].sha);
     // Raw matches may vary at individual texels when the 1.5 ms paint
     // slice ends in different places. Require a second measured comparison
     // using a clock that stays constant within a frame on BOTH clients.
     const evidence = [ref('Cameras', matchDir + '/shots.json'), ref('Pixel check', proof)];
+    if (primary[key].sha !== initial[key].sha)
+      evidence.push(ref('Before supply art', 'before/' + key + '.png', initial[key].sha));
     const check = controlled?.rows.find((r) => r.frame === key);
     if (!preview) {
       assert(check && check.peak <= 2, 'Check the paint control at ' + key);
       assert(diff.rms < 1, 'Large raw comparison difference at ' + key);
       for (const { dir, frames } of controls) {
         const f = frames[key];
+        assert.equal(!!f.suppliesControl, dir === 'paint-reference');
         assert.equal(f.geometryControl, primary[key].geometryControl);
         assert(f.paintClock && f.identical, 'Repeat the control at ' + key);
         assert.deepEqual(f.pose, a.pose, dir + '/' + key);
@@ -102,7 +114,7 @@ for (const { index, id, title, subtitle } of CHAPTERS) {
       group,
       title: s.name.replace(/^Step \d+ · /, ''),
       number: 'View ' + pad(i + 1) + (s.kind === 'step' ? ' · Step ' + s.step : ''),
-      note: `The Classic reference uses the local ${checkpoint.slice(0, 7)} checkpoint${primary[key].geometryControl ? ' with the coach, lantern, truss and bevel corrections applied separately to its original renderer' : ''}. All three renders share a camera and quest state. ${diff.exact ? 'Classic matches the control PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Classic. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
+      note: `The Classic reference uses the local ${checkpoint.slice(0, 7)} checkpoint${primary[key].geometryControl ? ' with the coach, lantern, truss, bevel and supply corrections applied separately to its original renderer' : ''}. All three renders share a camera and quest state. ${diff.exact ? 'Classic matches the control PNG byte for byte.' : diff.different.toLocaleString('en-US') + ' pixels differ in Classic. The largest channel change is ' + diff.peak + ' out of 255.' + (check?.exact ? ' Both paint controls match exactly.' : '')}`,
       caption: `${width} × ${height}  ·  ${fov}°  ·  ${[x, y, z].map((q) => q.toFixed(2)).join(' / ')} m  ·  ${yaw.toFixed(1)}° / ${pitch.toFixed(1)}°`,
       width,
       height,

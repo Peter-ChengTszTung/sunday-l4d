@@ -23,10 +23,14 @@ const index = (d: string): Record<string, Shot> =>
   JSON.parse(readFileSync(path(d, 'shots.json'), 'utf8'));
 const same = process.argv.includes('--same');
 const paint = process.argv.includes('--paint-clock');
-const labels = process.argv.slice(2).filter((arg) => arg !== '--same' && arg !== '--paint-clock');
+const supplies = process.argv.includes('--supplies-control');
+const labels = process.argv
+  .slice(2)
+  .filter((arg) => !['--same', '--paint-clock', '--supplies-control'].includes(arg));
+if (supplies) assert(!paint && !same && labels.length === 3);
 if (same) assert(!paint && labels.length === 2, 'Use two camera sweeps with --same');
 const [before = 'before', current = 'classic-final', after = 'realistic-final'] = labels;
-const output = paint || same ? current : after;
+const output = supplies ? before : paint || same ? current : after;
 const a = index(before),
   b = index(current),
   c = same ? null : index(after);

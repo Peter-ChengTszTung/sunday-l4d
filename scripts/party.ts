@@ -197,11 +197,12 @@ export async function party(
       lineup === 'realism' || (lineup === 'mixed' && (full ? i % 4 === 2 : i % 2 === 1));
     return enhanced ? 'realistic' : 'classic';
   });
-  const timing = stage === 'performance' || stage === 'stress' || stage === 'skirmish';
+  const timing =
+    stage === 'performance' || stage === 'stress' || stage === 'skirmish' || stage === 'joint';
   assert(!(compare && isolate), 'Use separate runs for --pair-cost and --isolate');
   if (compare || isolate)
     assert(
-      timing && stage !== 'stress' && modes[1] === 'realistic' && !profile,
+      timing && stage !== 'stress' && stage !== 'joint' && modes[1] === 'realistic' && !profile,
       'Use a single measured Realism view for squad comparisons',
     );
   assert(!profile || timing, 'A squad profile requires a benchmark stage');
@@ -235,9 +236,11 @@ export async function party(
         ? 0
         : stage === 'campaign'
           ? chapter
-          : stage === 'fuel' || stage === 'record-fuel'
-            ? 4
-            : undefined;
+          : stage === 'freight'
+            ? 7
+            : stage === 'fuel' || stage === 'record-fuel'
+              ? 4
+              : undefined;
     const flags = (map !== undefined ? 'god&calm&' : '') + query;
     const leader = full ? 4 : 0;
     group.room = await group.team[leader].start(url, flags, '', map);
@@ -266,6 +269,7 @@ export async function party(
         await import('./squad-benchmark')
       ).measureSquad(group, stage, profile, compare, isolate);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
+    else if (stage === 'freight') await (await import('./freight')).freight(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')
       await (await import('./crossing')).crossing(group, chapter, legs);

@@ -2,6 +2,7 @@
 // refresh cap. Detect mislabeled releases, missing legs and mixed renderers.
 // No browser or running server needed. Keep unlike scenarios separate.
 import assert from 'node:assert/strict';
+import { commonWindow } from './concurrent';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Sample } from '../live-benchmark';
@@ -124,10 +125,12 @@ for (const tag of tags) {
       builds.add(file.build);
       const { startup, samples } = load<Capture>(join(root, name, 'benchmark.json'));
       const { screens, screen, renderer } = startup;
-      const party = ['stress', 'party', 'skirmish'].includes(scene);
+      const party = ['stress', 'party', 'skirmish', 'joint'].includes(scene);
       const displays = screens ?? [[...screen!, renderer!] as Screen];
       assert.equal(displays.length, party ? 4 : 1, name);
-      if (party) assert.equal(startup.concurrentRenderers, scene === 'stress' ? 4 : 1);
+      if (party)
+        assert.equal(startup.concurrentRenderers, scene === 'stress' || scene === 'joint' ? 4 : 1);
+      if (scene === 'joint') commonWindow(startup.lineup!, samples);
       assert.equal(
         startup.lineup?.[1] ?? startup.presentation,
         summary.classic ? 'classic' : 'realistic',
@@ -157,7 +160,8 @@ for (const tag of tags) {
       });
       hosts.push({ name, times });
       const legs: number[] = [];
-      for (const s of samples) {
+      for (const [seat, s] of samples.entries()) {
+        const scales = adaptive && (scene !== 'joint' || startup.lineup![seat] === 'realistic');
         const label = scene + '/' + s.name;
         const hit = name + '/' + s.name;
         assert(!complete.has(hit), hit);
@@ -165,17 +169,17 @@ for (const tag of tags) {
         const trial = summary.trials[label][i - 1];
         assert(s.cull === 'baked' && trial.snapshots === s.snapshots && s.snapshots > 0, hit);
         assert(trial.frames === s.frames && Math.abs(trial.fps - s.fps) < 0.001, hit);
-        assert.equal(s.settings?.target ?? 0, adaptive ? 60 : 0);
+        assert.equal(s.settings?.target ?? 0, scales ? 60 : 0);
         const sizes = new Map<string, number>();
         if (!s.sizes) {
-          assert(!adaptive && !s.intervalUs, 'Missing resolution history ' + hit);
+          assert(!scales && !s.intervalUs, 'Missing resolution history ' + hit);
           assert.deepEqual(s.effective.minimum, [1440, 810]);
           assert.deepEqual(s.effective.maximum, [1440, 810]);
           sizes.set('1440×810', s.frames);
         }
         for (const [w, h, n] of s.sizes ?? []) {
           assert(w <= 1440 && h <= 810 && w >= 960 && h >= 540 && n > 0);
-          if (!adaptive) assert(w === 1440 && h === 810);
+          if (!scales) assert(w === 1440 && h === 810);
           const size = w + '×' + h;
           sizes.set(size, (sizes.get(size) ?? 0) + n);
         }

@@ -73,6 +73,7 @@ export async function sample(
   end = '',
   durationMs = 0,
   lap = false,
+  epochMs = 0,
 ) {
   assert.equal(
     Number(n > 0) + Number(durationMs > 0) + Number(lap),
@@ -93,6 +94,9 @@ export async function sample(
       if(Number.isFinite(value))(data[key]??=[]).push(value);
     };
     await frames(${skip});
+    // Align different refresh rates to the same wall clock, starting on
+    // the first complete frame at or after the requested instant.
+    if(${epochMs}>0)while(performance.timeOrigin+performance.now()<${epochMs})await frames(1);
     const before=q.snaps;
     const spikes=[];
     const dimensions=()=>{

@@ -7,19 +7,21 @@ import { writeFileSync } from 'node:fs';
 import { WEAPONS, ZT } from '../shared/constants';
 import type { Party } from './party';
 import { sample, type Sample } from './live-benchmark';
+import { clientName, commonWindow, jointMs } from './review/concurrent';
 import { frameProbe, displaySettings } from './frame-probe';
 import { profileRendering } from './profile-start';
 
 export async function measureSquad(
   group: Party,
-  stage: 'performance' | 'stress' | 'skirmish',
+  stage: 'performance' | 'stress' | 'skirmish' | 'joint',
   profile: boolean,
   compare: string,
   isolate: boolean,
 ) {
-  assert(['performance', 'stress', 'skirmish'].includes(stage));
-  const stress = stage === 'stress',
-    replenish = stage === 'skirmish';
+  assert(['performance', 'stress', 'skirmish', 'joint'].includes(stage));
+  const joint = stage === 'joint',
+    stress = stage === 'stress' || joint,
+    replenish = stage === 'skirmish' || joint;
   assert.equal(group.team.length, 4);
   const clients = group.team;
   const monitor = 1; // first Realism client in the alternating lineup
@@ -93,15 +95,25 @@ export async function measureSquad(
         'server wave',
       );
       await group.frames(6);
+      // A fixed 120 frames can mean two seconds on Classic and fifteen
+      // on Realism when all four are drawing. Warm up together first.
+      const epoch = joint
+        ? Math.max(
+            ...(await group.all((p) =>
+              p.call<number>('return performance.timeOrigin+performance.now()'),
+            )),
+          ) + 2300
+        : 0;
       await group.all((p, i) =>
         p.call(`
-        const start=performance.now();
+        const start=${joint}?${epoch}-2000-performance.timeOrigin:performance.now();
         q.renders=0;
         q.drew=()=>q.renders++;
         engine.on('prerender',q.drew);
         let supplied=0,last=0;
         q.play=()=>{
           const sec=(performance.now()-start)*.001;
+          if(sec<0)return;
           if(${replenish && i === 0} && sec-last>=.35){
             last=sec;
             const add=Math.min(6,20-g.zeds.size);
@@ -123,18 +135,23 @@ export async function measureSquad(
           stress || i === monitor
             ? sample(
                 p,
-                scene,
-                stress ? 120 : replenish ? 0 : 300,
-                10,
+                joint ? clientName(i, group.modes[i]) : scene,
+                replenish ? 0 : stress ? 120 : 300,
+                joint ? 0 : 10,
                 '',
                 '',
-                replenish ? 15000 : 0,
+                replenish ? jointMs : 0,
+                false,
+                epoch,
               )
             : null,
         ),
       );
       const focus = results[monitor]!;
-      samples.push(focus);
+      if (joint) {
+        samples.push(...results.filter((r): r is Sample => r !== null));
+        group.log('window', commonWindow(group.modes, samples));
+      } else samples.push(focus);
       group.log(scene + '-timing', results);
       assert(focus.data.population.peak >= (boss ? 1 : 12));
       assert(focus.events.shot > 0 && focus.snapshots > 0, 'live fire and snapshots');

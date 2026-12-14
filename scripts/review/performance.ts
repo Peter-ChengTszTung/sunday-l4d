@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { CHAPTERS } from '../../shared/chapters';
 import type { Sample } from '../live-benchmark';
 import { releasePath, root } from './files';
+import { commonWindow } from './concurrent';
 import { thermalReader } from './thermal';
 
 const [tag, ...flags] = process.argv.slice(2);
@@ -56,6 +57,7 @@ const options = new Map<string, string[]>([
   ['close', ['--bench=5', '--soak=' + seconds]],
   ['party', ['--party=performance']],
   ['skirmish', ['--party=skirmish']],
+  ['joint', ['--party=joint']],
   ['stress', ['--party=stress']],
 ]);
 for (const { id, index } of CHAPTERS) options.set(id, ['--bench=' + index, '--explore']);
@@ -214,7 +216,8 @@ for (let i = 1; i <= runs; i++)
     const dir = join(root, name);
     const file = join(dir, 'benchmark.json');
     const manifest = join(output, name + '.json');
-    const party = scene === 'party' || scene === 'stress' || scene === 'skirmish';
+    const party =
+      scene === 'party' || scene === 'stress' || scene === 'skirmish' || scene === 'joint';
     const flagsForRun = [
       ...options.get(scene)!,
       '--release',
@@ -294,14 +297,16 @@ for (let i = 1; i <= runs; i++)
     } else assert(read, name + ' missing graphics settings');
     const who = party ? startup.lineup[1] : startup.presentation;
     assert.equal(who, classic ? 'classic' : 'realistic');
-    if (party) assert.equal(startup.concurrentRenderers, scene === 'stress' ? 4 : 1);
+    if (party)
+      assert.equal(startup.concurrentRenderers, scene === 'stress' || scene === 'joint' ? 4 : 1);
+    if (scene === 'joint') commonWindow(startup.lineup, samples);
     const scores = [];
-    for (const s of samples as Sample[]) {
+    for (const [seat, s] of (samples as Sample[]).entries()) {
       assert(
         s.snapshots > 0 && s.cull === 'baked' && s.frames > 0 && Number.isFinite(s.fps),
         name + ' invalid ' + s.name,
       );
-      if (!adaptive) {
+      if (!adaptive || (scene === 'joint' && startup.lineup[seat] === 'classic')) {
         assert(!s.settings?.target, 'Unexpected adaptive control during fixed trial');
         assert.deepEqual(s.effective.minimum, [width, height]);
         assert.deepEqual(s.effective.maximum, [width, height]);

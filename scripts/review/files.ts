@@ -39,6 +39,7 @@ export type Shot = {
   identical?: boolean;
   paintClock?: boolean;
   geometryControl?: boolean;
+  suppliesControl?: boolean;
 };
 const cached = new Map<string, Record<string, Shot>>();
 export function shot(dir: string, id: string, label: string, check = false) {

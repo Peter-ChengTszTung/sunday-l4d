@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { CARRY_ST } from '../../shared/quests';
 import { getLevel } from '../../shared/chapters';
 import { asset, raw, ref, root, shot } from './files';
 import type { Card } from './reader';
@@ -81,9 +82,10 @@ function pair(
   right: string,
   note: string,
   data: string,
+  seats: readonly [string, string] = ['mara', 'ren'],
 ) {
-  const a = shot(dir, id + '-mara', left),
-    b = shot(dir, id + '-ren', right);
+  const a = shot(dir, id + '-' + seats[0], left),
+    b = shot(dir, id + '-' + seats[1], right);
   assert.deepEqual([a.width, a.height], [b.width, b.height]);
   const width = a.width * 2,
     height = a.height;
@@ -161,6 +163,94 @@ export function live(cards: Card[], preview: boolean) {
           distances +
           ' respectively. Both have protected health. The director runs during the defences and the boss fight uses the usual chapter logic.',
         path,
+      );
+    }
+  }
+  const freightPath = 'freight/party.json';
+  if (!preview || existsSync(join(root, 'freight/coupled-nell.png'))) {
+    const { lineup, entry, siding, events } = raw<{
+      lineup: string[];
+      entry: { id: number; room: string }[];
+      siding: { distance: number }[];
+      events: (number | string)[][][];
+    }>(freightPath);
+    assert.deepEqual(lineup, ['classic', 'realistic', 'classic', 'realistic']);
+    assert.equal(new Set(entry.map((e) => e.room)).size, 1);
+    assert.equal(siding.length, 4);
+    assert.equal(events.length, 4);
+    for (const log of events) {
+      assert.deepEqual(log, events[0]);
+      assert.equal(log.filter((e) => e[0] === 'item').length, 3);
+      assert.deepEqual(
+        log.filter((e) => e[0] === 'cy').map((e) => [e[2], e[3]]),
+        [
+          [CARRY_ST.HELD, entry[0].id],
+          [CARRY_ST.DROPPED, entry[0].id],
+          [CARRY_ST.HELD, entry[3].id],
+          [CARRY_ST.DONE, entry[3].id],
+        ],
+      );
+    }
+    const route = Math.round(siding[3].distance);
+    for (const [frame, title, classic, real, note] of [
+      [
+        'manifold',
+        'Three shutoff valves',
+        'Ren',
+        'Mara',
+        'Each player at a valve interacts with it. The server opens the next objective when the third closes.',
+      ],
+      [
+        'pin-rack',
+        'At the winch',
+        'Ren',
+        'Mara',
+        'All four players walk from the tanker to the same steel pin on the loading dock.',
+      ],
+      [
+        'pin-shoulder',
+        'First carrier',
+        'Ivo',
+        'Mara',
+        'Ivo picks up the pin in Classic. Mara watches in Realism.',
+      ],
+      [
+        'pin-ground',
+        'Drop point',
+        'Ren',
+        'Mara',
+        'The server reports the same landing point to all four players.',
+      ],
+      [
+        'pin-transfer',
+        'Second carrier',
+        'Ren',
+        'Nell',
+        'Nell takes the pin in Realism. Ren watches in Classic.',
+      ],
+      [
+        'coupled',
+        'The gate opens',
+        'Ivo',
+        'Nell',
+        'Nell walks ' +
+          route +
+          ' metres through the siding. Delivery advances the team to the pier.',
+      ],
+    ]) {
+      pair(
+        cards,
+        'freight',
+        frame,
+        'Tanker 13 · handoff',
+        'Chapter 6B · ' + entry[0].room,
+        title,
+        classic + ' · Classic',
+        real + ' · Realism',
+        note +
+          ' The developer checkpoint sets up the first objective with protected health and a quiet director. Movement and interaction use the ordinary controls.',
+        freightPath,
+        [classic.toLowerCase(), real.toLowerCase()],
       );
     }
   }

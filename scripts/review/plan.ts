@@ -56,7 +56,17 @@ export function commands(task: string, only: string[] = []) {
       page('classic-final', '--classic', '--compare=before', '--repeat');
       page('realistic-final', '--compare=before', '--repeat');
       add('compare', 'review:compare');
-      page('paint-reference', '--reference', '--geometry-control', '--repeat', '--paint-clock');
+      const artwork = ['--reference', '--geometry-control', '--supplies-control', '--repeat'];
+      page('supplies-reference', ...artwork);
+      add(
+        'supplies-compare',
+        'review:compare',
+        'supplies-reference',
+        'classic-final',
+        'realistic-final',
+        '--supplies-control',
+      );
+      page('paint-reference', ...artwork, '--paint-clock');
       page('paint-sharp', '--classic', '--geometry-control', '--repeat', '--paint-clock');
       add(
         'paint-compare',
@@ -177,6 +187,7 @@ export function commands(task: string, only: string[] = []) {
       );
       break;
     case 'team':
+      page('freight', '--party=freight', '--release', '--width=1088', '--dpr=1');
       page('rescue', '--party=casualty', '--release', '--width=944');
       page('wipe', '--party=checkpoint', '--release', '--width=944');
       page('capacity', '--party=capacity', '--release', '--width=896');

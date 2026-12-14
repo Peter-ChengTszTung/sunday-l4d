@@ -51,6 +51,9 @@ export function report(
 ) {
   const scope = raw<{ total: Match; chapters: Record<string, Match> }>(proof);
   const m = scope.total;
+  const historicProof = 'realistic-final/comparison.json';
+  const old = raw<{ total: Match }>(historicProof).total;
+  assert(old.frames === m.frames && old.pixels === m.pixels);
   const paint = preview ? undefined : raw<{ total: Match }>('paint-sharp/comparison.json').total;
   if (paint) assert(paint.frames === m.frames && paint.peak <= 2);
 
@@ -80,7 +83,8 @@ export function report(
   <a href="#report-limits">Limitations</a>
  </div>
  <h2 id="report-match">Original presentation</h2>
- <p>All <strong>${m.frames} cameras</strong> matched in position, yaw, pitch, field of view, output size and quest step. Each repeated capture matched its first image. Classic reproduced ${m.exact} PNGs byte for byte. Only ${count(m.different)} of ${count(m.pixels)} pixels changed. Of those, ${m.largerThanOne} differed by more than one code value. The largest difference was ${m.peak} out of 255 per channel. Each PNG link pairs one original view on the left with Realism on the right. ${href('Comparison data', proof)}</p>
+ <p>The original Classic renderer is the local checkpoint with four independently applied geometry corrections. The ${href('first sweep', historicProof)} retains its old item models, including a battery in place of the coupling pin. In that comparison, ${old.exact} images matched Classic exactly, ${count(old.different)} pixels differed and the largest change was ${old.peak} per channel. Each changed reference image is available under Before supply art.</p>
+ <p>The table uses a second sweep with the reviewed token, valve and pin applied separately to that renderer. All <strong>${m.frames} cameras</strong> matched in position, yaw, pitch, field of view, output size and quest step. Each repeated capture matched its first image. Classic reproduced ${m.exact} PNGs byte for byte. A total of ${count(m.different)} of ${count(m.pixels)} pixels changed. Of those, ${m.largerThanOne} differed by more than one code value. The largest difference was ${m.peak} out of 255 per channel. Each PNG link pairs one original view on the left with Realism on the right. ${href('Comparison data', proof)}</p>
  ${table(
    ['Map', 'Cameras', 'Exact PNGs', 'Changed pixels', 'Max Δ', 'Pair'],
    Object.entries(scope.chapters).map(([id, r]) => {
@@ -100,7 +104,7 @@ export function report(
    preview
      ? ''
      : `<h3>Paint timing control</h3>
- <p>The comparison uses a temporary copy of the Classic checkpoint with the same coach jamb, truss, lantern and bevel corrections as the unified client. The original ground painter pauses after roughly 1.5 ms of work and resumes on a later frame. Browser rasterisation can vary at these boundaries. A separate sweep holds the clock steady within each animation frame in both level viewers. This leaves the canvas drawing commands, image dimensions and camera poses intact. The controlled sweep matched ${paint?.exact} of ${paint?.frames} PNGs byte for byte. ${count(paint?.different ?? 0)} pixels differed, by at most ${paint?.peak} out of 255 per channel. The table above keeps the observations from normal timing. No clock intervention was used for gameplay, timing or recordings.</p>
+ <p>The comparison uses a temporary copy of the Classic checkpoint with the same coach jamb, truss, lantern, bevel and item art corrections as the unified client. The original ground painter pauses after roughly 1.5 ms of work and resumes on a later frame. Browser rasterisation can vary at these boundaries. A separate sweep holds the clock steady within each animation frame in both level viewers. This leaves the canvas drawing commands, image dimensions and camera poses intact. The controlled sweep matched ${paint?.exact} of ${paint?.frames} PNGs byte for byte. ${count(paint?.different ?? 0)} pixels differed, by at most ${paint?.peak} out of 255 per channel. The table above keeps the observations from normal timing. No clock intervention was used for gameplay, timing or recordings.</p>
  <p>Compare the ${href('checkpoint hashes', 'paint-reference/shots.json')} and ${href('Classic hashes', 'paint-sharp/shots.json')}. The ${href('second pixel check', 'paint-sharp/comparison.json')} lists every view. Where the control differs from either normal capture, the campaign view links it under Paint control. Control A (checkpoint) and B (Classic) show any remaining difference.</p>`
  }
  <p>All ${guide.entries.length} Classic models in the guide matched the checkpoint. For the comparison we supplied fallback labels and base pose lists for missing entries in a temporary copy of the checkpoint guide. The geometry, rendering and game in the checkpoint are unchanged. ${href('Model hashes', 'gallery-final/gallery.json')}</p>`;

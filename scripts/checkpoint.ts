@@ -42,17 +42,25 @@ export function originalClient() {
 
 // The original development viewers are absent from a release build.
 // Isolate their dependency cache and disable watching the live project.
-export async function originalTools(geometryControl = false) {
+export async function originalTools(geometryControl = false, suppliesControl = false) {
   const { scratch, current, dispose } = originalClient();
   try {
     // An independent backport onto the original, unsplit renderer. Only
     // the coach jambs, truss supports, lantern anchors and bevel mask
-    // differ. Use live visibility for this control, never today's PVS.
+    // differ in the original control. Use live visibility, never today's PVS.
+    if (suppliesControl && !geometryControl)
+      throw Error('Supply control requires geometry control');
     if (geometryControl) {
       if (checkpoint !== unsplit) throw Error('Wrong checkpoint for the Classic geometry control');
       execFileSync('git', ['apply', resolve('scripts/review/classic-geometry.patch')], {
         cwd: scratch,
       });
+      // Keep the original sweep as well. This second control adds the
+      // reviewed models and its own lookup, with no live client imports.
+      if (suppliesControl)
+        execFileSync('git', ['apply', resolve('scripts/review/classic-supplies.patch')], {
+          cwd: scratch,
+        });
     }
     const { createServer } = await import('vite');
     const server = await createServer({

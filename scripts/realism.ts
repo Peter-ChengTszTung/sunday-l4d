@@ -27,9 +27,14 @@ if (paintClock)
     (args.includes('--reference') || args.includes('--classic')) &&
       args.every(
         (a) =>
-          ['--paint-clock', '--reference', '--classic', '--repeat', '--geometry-control'].includes(
-            a,
-          ) || a.startsWith('--select='),
+          [
+            '--paint-clock',
+            '--reference',
+            '--classic',
+            '--repeat',
+            '--geometry-control',
+            '--supplies-control',
+          ].includes(a) || a.startsWith('--select='),
       ),
     'Use --paint-clock only on the separate level viewer comparison',
   );
@@ -45,6 +50,9 @@ const local = 'http://127.0.0.1:' + (process.env.PORT || 3000);
 const original = args.includes('--checkpoint');
 const reference = args.includes('--reference');
 const geometryControl = args.includes('--geometry-control');
+const suppliesControl = args.includes('--supplies-control');
+if (suppliesControl)
+  assert(reference && geometryControl, 'Supply control is for the archived viewer only');
 if (geometryControl)
   assert(
     (reference || (paintClock && args.includes('--classic'))) && !opt('query'),
@@ -87,7 +95,7 @@ const endpoint = current?.httpServer.address();
 if (previous) assert(endpoint && typeof endpoint !== 'string');
 const address = bundled?.httpServer.address();
 const viewer = reference
-  ? await (await import('./checkpoint')).originalTools(geometryControl)
+  ? await (await import('./checkpoint')).originalTools(geometryControl, suppliesControl)
   : null;
 const url =
   viewer?.url ??
@@ -184,6 +192,7 @@ async function capture(id: string, pose: unknown, page = host, approach?: number
     identical,
     paintClock: paintClock || undefined,
     geometryControl: geometryControl || undefined,
+    suppliesControl: suppliesControl || undefined,
   };
   writeFileSync(join(dir, 'shots.json'), JSON.stringify(shots, null, 2) + '\n');
   console.log(id, identical === false ? 'CHANGED' : '', perf ?? '');
@@ -229,7 +238,7 @@ try {
   await page.init(settings + inspect);
   if (opt('party')) {
     const { party } = await import('./party');
-    const timing = ['performance', 'stress', 'skirmish'].includes(opt('party'));
+    const timing = ['performance', 'stress', 'skirmish', 'joint'].includes(opt('party'));
     await party(
       page,
       url,
