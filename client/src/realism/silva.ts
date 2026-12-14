@@ -25,14 +25,22 @@ export const wind = /* glsl */ `
     }`;
 
 export const plantMask = /* glsl */ `
-  uniform sampler2D uHerbarium;
+  #if defined(OCCLUDER_PASS) && defined(LEAF_MASK)
+    uniform sampler2D uLeafMask;
+  #else
+    uniform sampler2D uHerbarium;
+  #endif
   vec4 spray(float id,vec2 st){
     if(id<64.)return vec4(1.);
     vec2 cell=vec2(mod(id,4.),floor((id-64.)*.25));
     vec2 atlas=(cell+.012+st*.976)*.25;
     vec2 gx=clamp(dFdx(atlas),vec2(-.0062),vec2(.0062));
     vec2 gy=clamp(dFdy(atlas),vec2(-.0062),vec2(.0062));
-    vec4 leaf=textureGrad(uHerbarium,atlas,gx,gy);
+    #if defined(OCCLUDER_PASS) && defined(LEAF_MASK)
+      vec4 leaf=vec4(1.,1.,1.,textureGrad(uLeafMask,atlas,gx,gy).r);
+    #else
+      vec4 leaf=textureGrad(uHerbarium,atlas,gx,gy);
+    #endif
     float mip=2048.*max(length(gx),length(gy));
     // Narrow tips contribute partial coverage to coarser mip levels.
     if(leaf.a<mix(.43,.27,smoothstep(1.,11.,mip)))discard;

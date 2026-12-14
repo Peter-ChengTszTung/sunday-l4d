@@ -1,6 +1,7 @@
 import { printLedger } from './realism/ledger';
 // WebGL2 forward renderer. Legacy toon* exports keep the map and tool API
 // stable. All solid surfaces share the linear model in realism/lighting.
+import { leafOpacity } from './realism/leaf-opacity';
 import { herbarium } from './realism/herbarium';
 import { seaVS, seaFS } from './realism/current';
 import { wind } from './realism/silva';
@@ -1189,6 +1190,13 @@ export function meshEntity(
   if (!cutouts && ms.includes(foliageMat)) {
     cutouts = canvasTexture(herbarium);
     scope.resolve('uHerbarium').setValue(cutouts);
+    if (flags.get('leafShadow') !== 'rgba' && flags.get('shadows') !== '0') {
+      const mask = leafOpacity(device, cutouts);
+      anisoTextures.add(mask);
+      scope.resolve('uLeafMask').setValue(mask);
+      foliageMat.setDefine('LEAF_MASK', true);
+      foliageMat.update();
+    }
   }
   if (!imprints && ms.includes(sceneryMat)) {
     imprints = canvasTexture(press);
