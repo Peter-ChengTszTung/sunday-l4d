@@ -57,7 +57,7 @@ import { archiveModel } from './realism/archive';
 import { snorerAsleepGeo } from './chibi';
 import { noteModel, signal } from './pickups';
 import { motelLight } from './blueprints/marquee';
-import { drawPropLook, drawStoryTrail, type LookKit } from './proplooks';
+import { drawStoryTrail, type LookKit } from './proplooks';
 import { drawShell } from './shells';
 import { campaignPrint } from './realism/outdoor';
 import { signAtlas } from './realism/sign-atlas';
@@ -573,9 +573,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     storeyOfY(y, S.levels) * WH + Math.floor(z / T) * W + Math.floor(x / T);
   const objectIds = new Map<number, number>();
   for (const p of def.pickups) if (p.kind === 'obj') objectIds.set(tileID(p.x, p.y, p.z), p.id);
-  for (const p of def.props)
-    if (!built.noses.has(p) && !vehicle(stock, p))
-      drawProp(batchFor((p.x + p.w / 2) * T, (p.z + p.d / 2) * T), p);
+  for (const p of def.props) if (!built.noses.has(p) && !vehicle(stock, p)) drawProp(p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
   // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
   for (const sh of built.shells)
@@ -701,23 +699,14 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     cull.put(g, mat(drawAs(DRAW.PIECE, makeUnlit({ tex }))), true);
   }
 
-  function drawProp(b: Batch, p: Prop): void {
-    // A bench, crate, bin, barrel, bush or pallet on a footprint bigger than one of them (PROP_SIZE) is a row or a
-    // grid of whole ones, not one stretched (or one small in a big block).
+  function drawProp(p: Prop): void {
     const units = propUnits(p);
     if (units.length > 1) {
-      for (const u of units) drawProp(b, u);
+      for (const u of units) drawProp(u);
       return;
     }
-    const cx = (p.x + p.w / 2) * T,
-      cz = (p.z + p.d / 2) * T,
-      r = hash2(p.x * 5 + 3, p.z * 7 + 1);
-    const ry = p.rot ?? (p.w > p.d ? Math.PI / 2 : 0);
-    const len = Math.max(p.w, p.d) * T,
-      wid = Math.min(p.w, p.d) * T;
-    const at = (m: pc.Mat4, rot = ry) => trs(cx, (p.lv ?? 0) * STOREY, cz, 0, rot, 0).mul(m);
-    const col = p.color;
     const place = placement(p);
+    const { x: cx, z: cz, len } = place;
     place.kit = lookKit;
     place.fog = fogSources;
     installation.accent(place);
@@ -736,575 +725,81 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     const control = objectIds.get(address);
     if (control !== undefined) place.link = (v) => actions.attach(control, v);
     const fog0 = fogSources.length;
-    const claimed = setPiece(place);
-    if (claimed) {
-      if (p.type === 'billboard' && p.look !== 'rooftop_billboard_kit') {
-        const bw = len - 0.4,
-          f = (m: pc.Mat4) => at(m, place.yaw);
-        if (p.look === 'moonsign') {
-          moonTubes.push(motelLight(f(trs(0, 0, 0))));
-          return;
-        }
-        // The sleep campaign and its defaced counterpart share the same plate.
-        const fw = bw - 0.3,
-          fh = 2.7,
-          dark = ctx.night >= 0.5;
-        // (`wakeup`: the same sheet with WAKE UP sprayed across it in red and the sheep's eyes painted open.)
-        const wake = p.look === 'wakeup';
-        signArt(
-          wake ? 'snoozle-wakeup' : 'snoozle',
-          f(trs(0, 3.5, 0.118)),
-          fw,
-          fh,
-          campaignPrint(wake),
-          dark ? 0.935 : paintK,
-        );
-        if (dark) {
-          const v = f(trs(0, 3.5, 0.9)).getTranslation();
-          glowSpots.push({
-            x: v.x,
-            y: v.y,
-            z: v.z,
-            size: Math.max(2.6, fw * 0.55),
-            color: 0xffdcac,
-            k: 0.17 * (0.35 + 0.65 * ctx.night),
-          });
-        }
+    if (!setPiece(place))
+      throw Error(
+        'Unmodelled prop in ' + def.id + ' at ' + p.x + '/' + p.z + ' ' + (p.look ?? p.type),
+      );
+
+    if (place.spans) stock.place(place.spans.model, trs(place.x, place.y, place.z));
+    if (p.type === 'billboard' && p.look !== 'rooftop_billboard_kit') {
+      const bw = len - 0.4,
+        f = (m: pc.Mat4) => trs(cx, place.y, cz, 0, place.yaw, 0).mul(m);
+      if (p.look === 'moonsign') {
+        moonTubes.push(motelLight(f(trs(0, 0, 0))));
         return;
       }
-
-      if (place.jets || place.fixtures || place.lamp) {
-        const a = place.yaw,
-          sn = Math.sin(a),
-          cs = Math.cos(a);
-        const point = ([x, y, z]: [number, number, number]) =>
-          new pc.Vec3(cx + x * cs + z * sn, place.y + y, cz + z * cs - x * sn);
-        if (place.jets)
-          for (const [from, to, rise = 6, steam] of place.jets) {
-            const m = point(from),
-              v = point(to).sub(m).normalize();
-            fogSources.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise, steam });
-          }
-        if (place.fixtures)
-          for (const [at, d, rgb, intensity] of place.fixtures) {
-            const { x, y, z } = point(at);
-            if (intensity === undefined) lookKit.blink(x, y, z, d, rgb);
-            else lookKit.halo?.(x, y, z, d, rgb, intensity);
-          }
-        if (place.lamp) {
-          const v = point([place.lamp[0], 0, place.lamp[1]]);
-          lightFoot.set(address, [v.x, v.z]);
-        }
-      }
-      if (fog0 === fogSources.length) return;
-    }
-    // Both generated and inherited nozzle mounts use the same ceiling limit.
-    if (
-      claimed ||
-      (p.look &&
-        drawPropLook(b, p, def.props, fogSources, (x, z) => !isWall(x, z, p.lv ?? 0), lookKit))
-    ) {
-      // A fog machine's plume climbs well over the rooftops in the open; under a roof or a slab it stops short of that.
-      const lv = p.lv ?? 0,
-        tx = Math.floor(p.x + p.w / 2),
-        tz = Math.floor(p.z + p.d / 2),
-        roofed =
-          isIndoor(floorOf(tx, tz, lv)) ||
-          (lv + 1 < def.levels && floorOf(tx, tz, lv + 1) !== F.NONE);
-      for (let i = fog0; i < fogSources.length; i++) {
-        const cap = roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6;
-        fogSources[i].rise = Math.min(fogSources[i].rise, cap);
+      // The sleep campaign and its defaced counterpart share the same plate.
+      const fw = bw - 0.3,
+        fh = 2.7,
+        dark = ctx.night >= 0.5;
+      // (`wakeup`: the same sheet with WAKE UP sprayed across it in red and the sheep's eyes painted open.)
+      const wake = p.look === 'wakeup';
+      signArt(
+        wake ? 'snoozle-wakeup' : 'snoozle',
+        f(trs(0, 3.5, 0.118)),
+        fw,
+        fh,
+        campaignPrint(wake),
+        dark ? 0.935 : paintK,
+      );
+      if (dark) {
+        const v = f(trs(0, 3.5, 0.9)).getTranslation();
+        glowSpots.push({
+          x: v.x,
+          y: v.y,
+          z: v.z,
+          size: Math.max(2.6, fw * 0.55),
+          color: 0xffdcac,
+          k: 0.17 * (0.35 + 0.65 * ctx.night),
+        });
       }
       return;
     }
-    switch (p.type) {
-      // Standard vehicles were registered as shared instances. Special
-      // tram, crane, limousine and recovery bodies use their named Prop.look.
-      case 'container': {
-        const c = col ?? [0xd9534f, 0x3f7cc4, 0x4fa36a, 0xe39b3a][Math.floor(r * 4)];
-        b.add(cube, c, at(trs(0, 1.3, 0, 0, 0, 0, wid - 0.15, 2.6, len - 0.1)));
-        for (let i = -3; i <= 3; i++)
-          b.add(cube, c, at(trs(0, 1.3, (i / 7) * len, 0, 0, 0, wid - 0.05, 2.45, 0.08)), 'none');
-        // Dark base rail, corner posts and locking bars on the door end.
-        b.add(cube, 0x2b2540, at(trs(0, 0.09, 0, 0, 0, 0, wid - 0.11, 0.18, len - 0.06)), 'none');
-        for (const sx of [-1, 1])
-          for (const sz of [-1, 1])
-            b.add(
-              cube,
-              0x3a3554,
-              at(trs(sx * (wid / 2 - 0.1), 1.3, sz * (len / 2 - 0.07), 0, 0, 0, 0.14, 2.64, 0.14)),
-              'none',
-            );
-        // (Two pairs about the door seam, at most 0.5 m apart: on a wide box they used to spread metres across the end.)
-        const gap = Math.min(0.5, (wid - 0.4) * 0.3);
-        for (const sx of [-1.5, -0.5, 0.5, 1.5])
-          b.add(
-            cube,
-            tone(c, 1.35),
-            at(trs(sx * gap, 1.3, -len / 2 + 0.03, 0, 0, 0, 0.05, 2.2, 0.05)),
-            'none',
-          );
-        b.add(cube, 0x2b2540, at(trs(0, 1.3, -len / 2 + 0.042, 0, 0, 0, 0.03, 2.4, 0.02)), 'none');
-        b.add(
-          cube,
-          0xfff1e0,
-          at(trs(0, 1.9, len / 2 - 0.04, 0, 0, 0, Math.min(1.2, (wid - 0.4) * 0.5), 0.4, 0.02)),
-          'none',
-        );
-        break;
-      }
-      case 'pallet':
-        b.add(cube, 0xb5894f, at(trs(0, 0.15, 0, 0, 0, 0, wid * 0.85, 0.3, len * 0.85)));
-        b.add(cube, 0xd9c08a, at(trs(0, 0.65, 0, 0, r, 0, wid * 0.6, 0.7, len * 0.55)));
-        break;
-      case 'barrel':
-        b.add(
-          cyl,
-          col ?? (r < 0.5 ? 0x3f7cc4 : 0xd9534f),
-          at(trs(-0.35, 0.6, -0.3, 0, 0, 0, 0.45, 1.2, 0.45)),
-          'smooth',
-        );
-        b.add(
-          cyl,
-          col ?? (r < 0.5 ? 0xd9534f : 0x3f7cc4),
-          at(trs(0.4, 0.6, 0.35, 0, 0, 0, 0.45, 1.2, 0.45)),
-          'smooth',
-        );
-        break;
-      case 'crate': {
-        // (`color` paints the boards of both crates; rails, posts and battens are shades of it.)
-        const rail = col !== undefined ? tone(col, 0.84) : 0xa9763a;
-        b.add(cube, col ?? 0xc8924e, at(trs(0, 0.95, 0, 0, 0, 0, 1.9), (r - 0.5) * 0.12));
-        b.add(cube, rail, at(trs(0, 0.95, 0, 0, 0, 0, 1.94, 0.22, 1.94), (r - 0.5) * 0.12), 'none');
-        // Slatted sides: top/bottom rails and corner posts standing a little proud.
-        for (const y of [0.12, 1.78])
-          b.add(cube, rail, at(trs(0, y, 0, 0, 0, 0, 1.96, 0.2, 1.96), (r - 0.5) * 0.12), 'none');
-        for (const sx of [-1, 1])
-          for (const sz of [-1, 1])
-            b.add(
-              cube,
-              col !== undefined ? tone(col, 0.75) : 0x96652f,
-              at(trs(sx * 0.9, 0.95, sz * 0.9, 0, 0, 0, 0.2, 1.92, 0.2), (r - 0.5) * 0.12),
-              'none',
-            );
-        for (const y of [0.5, 1.4])
-          b.add(
-            cube,
-            col !== undefined ? tone(col, 0.92) : 0xb9843f,
-            at(trs(0, y, 0, 0, 0, 0, 1.915, 0.03, 1.915), (r - 0.5) * 0.12),
-            'none',
-          );
-        b.add(
-          cube,
-          0xfff1c9,
-          at(trs(0.3, 1.25, -0.96, 0, 0, 0, 0.5, 0.3, 0.02), (r - 0.5) * 0.12),
-          'none',
-        );
-        b.add(
-          cube,
-          col !== undefined ? tone(col, r < 0.5 ? 1.06 : 0.92) : r < 0.5 ? 0xd9a55e : 0x7fa8c9,
-          at(trs((r - 0.5) * 0.3, 2.55, (r - 0.5) * 0.2, 0, r * 2, 0, 1.3), 0),
-        );
-        break;
-      }
-      case 'dumpster':
-        b.add(cube, 0x3f9f7b, at(trs(0, 0.85, 0, 0, 0, 0, 1.8, 1.7, 1.7)));
-        b.add(cube, 0x2f7a5e, at(trs(0, 1.78, 0.1, 0.12, 0, 0, 1.9, 0.14, 1.85)));
-        b.add(cube, 0xffe7a3, at(trs(0, 1.0, -0.86, 0, 0, 0, 0.9, 0.3, 0.03)), 'none');
-        break;
-      case 'tree':
-        b.add(cyl, 0x8a5a3c, at(trs(0, 1.0, 0, 0, 0, 0, 0.3, 2.0, 0.3)), 'smooth');
-        b.add(ball, 0x4fae6a, at(trs(0, 3.0, 0, 0, r * 6, 0, 1.45, 1.3, 1.45)), 'smooth', 0.06);
-        b.add(ball, 0x6cc67a, at(trs(0.55, 3.95, 0.25, 0, r * 3, 0, 0.95), r * 6), 'smooth', 0.06);
-        b.add(ball, 0x5fbb72, at(trs(-0.7, 3.5, -0.35, 0, 0, 0, 0.8), r * 6), 'smooth', 0.06);
-        // Root flare, a low branch stub and a pale highlight clump on the moonlit side.
-        b.add(cone, 0x7a4f35, at(trs(0, 0.25, 0, 0, 0, 0, 0.26, 0.5, 0.26)), 'smooth', 0.02);
-        b.add(
-          ball,
-          0x449a5e,
-          at(trs(0.2, 2.45, -0.75, 0, 0, 0, 0.75, 0.6, 0.75), r * 6),
-          'smooth',
-          0.05,
-        );
-        b.add(ball, 0x8fdc92, at(trs(-0.35, 4.05, 0.55, 0, 0, 0, 0.5, 0.36, 0.5), r * 6), 'none');
-        break;
-      case 'pine':
-        b.add(cyl, 0x7a4f35, at(trs(0, 0.8, 0, 0, 0, 0, 0.25, 1.6, 0.25)), 'smooth');
-        for (let i = 0; i < 3; i++)
-          b.add(
-            cone,
-            i === 1 ? 0x3f8f5f : 0x357f55,
-            at(trs(0, 1.6 + i * 1.15, 0, 0, r * 4 + i, 0, 1.5 - i * 0.35, 1.9, 1.5 - i * 0.35)),
-            'smooth',
-            0.05,
-          );
-        break;
-      case 'bush':
-        b.add(ball, 0x4f9f62, at(trs(0, 0.5, 0, 0, r * 6, 0, 0.95, 0.65, 0.95)), 'smooth', 0.05);
-        break;
-      case 'rock':
-        b.add(
-          ball,
-          0x8a8197,
-          at(trs(0, 0.55, 0, 0.2, r * 6, 0.1, wid * 0.55, 1.0, len * 0.55)),
-          'smooth',
-          0.05,
-        );
-        break;
-      case 'fountain':
-        // (With a `color` it is dry: the basin and column in that colour, a darker floor in place of the water, no jet.)
-        b.add(cyl, col ?? 0xa8a4c4, at(trs(0, 0.3, 0, 0, 0, 0, 1.9, 0.6, 1.9)), 'smooth');
-        b.add(
-          cyl,
-          col !== undefined ? tone(col, 0.8) : 0x6ad1e3,
-          at(trs(0, col !== undefined ? 0.27 : 0.33, 0, 0, 0, 0, 1.6, 0.6, 1.6)),
-          'none',
-        );
-        b.add(cyl, col ?? 0xa8a4c4, at(trs(0, 1.1, 0, 0, 0, 0, 0.28, 1.6, 0.28)), 'smooth');
-        if (col === undefined) b.add(ball, 0x8fe3f0, at(trs(0, 2.1, 0, 0, 0, 0, 0.5)), 'smooth');
-        else b.add(cyl, col, at(trs(0, 1.94, 0, 0, 0, 0, 0.5, 0.1, 0.5)), 'smooth', 0.02);
-        break;
-      case 'bench':
-        b.add(cube, col ?? 0xb5894f, at(trs(0, 0.45, 0, 0, 0, 0, 0.7, 0.12, len - 0.4)));
-        b.add(cube, col ?? 0xb5894f, at(trs(0.3, 0.8, 0, 0, 0, 0, 0.1, 0.5, len - 0.4)));
-        break;
-      case 'shelf': {
-        // (`color` paints the carcass, its boards a paler and its end panels a darker shade; the products keep their own.)
-        b.add(cube, col ?? 0x8f7aa8, at(trs(0, 1.1, 0, 0, 0, 0, wid * 0.7, 2.2, len - 0.15)));
-        for (let y = 0.5; y < 2.1; y += 0.55)
-          for (let i = 0; i < Math.round(len); i++) {
-            const k = hash2(p.x * 3 + i, p.z + y * 10);
-            b.add(
-              cube,
-              [0xff6b6b, 0xffd43b, 0x74c0fc, 0x8ce99a, 0xffa94d][Math.floor(k * 5)],
-              at(trs(0, y + 0.18, -len / 2 + 0.36 + i, 0, 0, 0, wid * 0.74, 0.3, 0.46)),
-              'none',
-            );
-            // A second, differently sized product beside it so rows are not uniform bricks.
-            const k2 = hash2(p.x * 7 + i + 3, p.z * 3 + y * 20);
-            if (k2 > 0.18)
-              b.add(
-                cube,
-                [0xf783ac, 0xfff3bf, 0x66d9e8, 0xb197fc, 0xffc078][Math.floor(k2 * 5)],
-                at(
-                  trs(
-                    0,
-                    y + 0.1 + k2 * 0.1,
-                    -len / 2 + 0.78 + i,
-                    0,
-                    0,
-                    0,
-                    wid * 0.74,
-                    0.16 + k2 * 0.2,
-                    0.26,
-                  ),
-                ),
-                'none',
-              );
-          }
-        // Shelf boards and end panels.
-        for (let y = 0.44; y < 2.2; y += 0.55)
-          b.add(
-            cube,
-            col !== undefined ? lift(col, 0.45) : 0xcfc3e0,
-            at(trs(0, y, 0, 0, 0, 0, wid * 0.76, 0.05, len - 0.13)),
-            'none',
-          );
-        for (const sz of [-1, 1])
-          b.add(
-            cube,
-            col !== undefined ? tone(col, 0.85) : 0x7a6694,
-            at(trs(0, 1.12, sz * (len / 2 - 0.09), 0, 0, 0, wid * 0.78, 2.26, 0.07)),
-            'none',
-          );
-        break;
-      }
-      case 'desk':
-        // (`color` paints the top; the carcass and drawer fronts are darker shades of it.)
-        b.add(cube, col ?? 0xb5894f, at(trs(0, 0.75, 0, 0, 0, 0, wid * 0.8, 0.1, len * 0.8)));
-        b.add(
-          cube,
-          col !== undefined ? tone(col, 0.76) : 0x8a6a40,
-          at(trs(0, 0.37, 0, 0, 0, 0, wid * 0.7, 0.74, len * 0.7)),
-        );
-        b.add(cube, 0x2b2540, at(trs(0, 1.1, 0, 0, r, 0, 0.6, 0.45, 0.08)));
-        // Screen glow, keyboard, a mug and drawer fronts.
-        b.add(cube, 0x9fe8ff, at(trs(0, 1.1, 0, 0, r, 0, 0.5, 0.35, 0.09)), 'none');
-        b.add(cube, 0x2b2540, at(trs(0, 0.86, 0, 0, r, 0, 0.1, 0.14, 0.06)), 'none');
-        b.add(cube, 0xe8e6f2, at(trs(0.22, 0.815, 0.05, 0, r, 0, 0.16, 0.03, 0.46)), 'none');
-        b.add(cyl, 0xff8fa3, at(trs(-0.2, 0.87, len * 0.26, 0, 0, 0, 0.055, 0.14, 0.055)), 'none');
-        for (const sz of [-1, 1])
-          for (const y of [0.24, 0.52])
-            b.add(
-              cube,
-              col !== undefined ? tone(col, 0.88) : 0xa07a4a,
-              at(trs(0, y, sz * (len * 0.35 + 0.006), 0, 0, 0, wid * 0.56, 0.2, 0.01)),
-              'none',
-            );
-        break;
-      case 'bed':
-        b.add(cube, 0xe8e6f2, at(trs(0, 0.5, 0, 0, 0, 0, wid * 0.6, 0.35, len * 0.9)));
-        // (`color` is the blanket, its folded edge a shade darker; mattress, pillow and steel frame stay.)
-        b.add(
-          cube,
-          col ?? 0x74c0fc,
-          at(trs(0, 0.72, 0.2, 0, 0, 0, wid * 0.62, 0.12, len * 0.6)),
-          'none',
-        );
-        b.add(cube, 0xffffff, at(trs(0, 0.75, -len * 0.35, 0, 0, 0, wid * 0.5, 0.18, 0.4)), 'none');
-        // Steel frame: legs, head and foot rails, and a folded blanket edge.
-        for (const sx of [-1, 1])
-          for (const sz of [-1, 1])
-            b.add(
-              cube,
-              0x8f93a8,
-              at(trs(sx * wid * 0.28, 0.17, sz * len * 0.42, 0, 0, 0, 0.07, 0.34, 0.07)),
-              'none',
-            );
-        b.add(
-          cube,
-          0x8f93a8,
-          at(trs(0, 0.82, -len * 0.455, 0, 0, 0, wid * 0.62, 0.62, 0.06)),
-          'box',
-          0.02,
-        );
-        b.add(
-          cube,
-          0x8f93a8,
-          at(trs(0, 0.66, len * 0.455, 0, 0, 0, wid * 0.62, 0.34, 0.06)),
-          'box',
-          0.02,
-        );
-        b.add(
-          cube,
-          col !== undefined ? tone(col, 0.86) : 0xa5d8ff,
-          at(trs(0, 0.74, -len * 0.1, 0, 0, 0, wid * 0.63, 0.13, 0.14)),
-          'none',
-        );
-        break;
-      case 'counter':
-        b.add(cube, col ?? 0xd9c7e8, at(trs(0, 0.55, 0, 0, 0, 0, wid * 0.8, 1.1, len - 0.1)));
-        b.add(cube, 0x8f7aa8, at(trs(0, 1.12, 0, 0, 0, 0, wid * 0.86, 0.08, len - 0.05)), 'none');
-        // Kick plate, panel seams and (sometimes) a till.
-        b.add(cube, 0x3a3554, at(trs(0, 0.08, 0, 0, 0, 0, wid * 0.81, 0.16, len - 0.09)), 'none');
-        for (let i = 1, n = Math.max(1, Math.round(len / 1.0)); i < n; i++)
-          b.add(
-            cube,
-            0x3a3554,
-            at(trs(0, 0.62, -len / 2 + i * (len / n), 0, 0, 0, wid * 0.81, 0.9, 0.02)),
-            'none',
-          );
-        if (r < 0.45) {
-          b.add(
-            cube,
-            0x54506e,
-            at(trs(0, 1.3, (r - 0.2) * len * 0.5, 0, 0, 0, 0.36, 0.28, 0.4)),
-            'box',
-            0.018,
-          );
-          b.add(
-            cube,
-            0x9fe8ff,
-            at(trs(0, 1.5, (r - 0.2) * len * 0.5, 0.4, 0, 0, 0.3, 0.16, 0.03)),
-            'none',
-          );
+
+    if (place.jets || place.fixtures || place.lamp) {
+      const a = place.yaw,
+        sn = Math.sin(a),
+        cs = Math.cos(a);
+      const point = ([x, y, z]: [number, number, number]) =>
+        new pc.Vec3(cx + x * cs + z * sn, place.y + y, cz + z * cs - x * sn);
+      if (place.jets)
+        for (const [from, to, rise = 6, steam] of place.jets) {
+          const m = point(from),
+            v = point(to).sub(m).normalize();
+          fogSources.push({ x: m.x, y: m.y, z: m.z, dx: v.x, dy: v.y, dz: v.z, rise, steam });
         }
-        break;
-      case 'tank': {
-        const c = col ?? 0xc9a8ff;
-        if (p.w === p.d) {
-          // Upright storage tank: body, a cream band, a shallow dome and a ladder.
-          // Under a ceiling (an indoor floor, or a storey built over it) the tank stops below it, dome
-          // included, or it pokes up through the slab into the room above (the Hush Works vats into the labs).
-          const lv = p.lv ?? 0;
-          let covered = false;
-          for (let z = p.z; z < p.z + p.d && !covered; z++)
-            for (let x = p.x; x < p.x + p.w && !covered; x++) {
-              const f = floorOf(x, z, lv);
-              if (f === F.NONE) continue; // off the map
-              covered = isIndoor(f) || (lv + 1 < def.levels && !def.air[(lv + 1) * WH + z * W + x]);
-            }
-          const R = wid / 2 - 0.2,
-            H = covered ? Math.min(9, 2 + wid, CEIL_H - 0.15 - R * 0.3) : Math.min(9, 2 + wid);
-          b.add(cyl, c, at(trs(0, H / 2, 0, 0, 0, 0, R, H, R)), 'smooth');
-          // Two welded seam bands, a shallow dome, and a ladder up the side in a safety cage.
-          for (const k of [0.34, 0.68])
-            b.add(
-              cyl,
-              tone(c, 0.8),
-              at(trs(0, H * k, 0, 0, 0, 0, R + 0.04, 0.16, R + 0.04)),
-              'none',
-            );
-          b.add(cyl, tone(c, 0.72), at(trs(0, 0.2, 0, 0, 0, 0, R + 0.06, 0.4, R + 0.06)), 'none');
-          b.add(ball, c, at(trs(0, H, 0, 0, 0, 0, R, R * 0.3, R)), 'smooth');
-          for (const sz of [-0.2, 0.2])
-            b.add(cube, 0x2b2540, at(trs(R + 0.09, H / 2, sz, 0, 0, 0, 0.05, H, 0.05)), 'none');
-          for (let y = 0.4; y < H - 0.1; y += 0.4)
-            b.add(cube, 0x2b2540, at(trs(R + 0.09, y, 0, 0, 0, 0, 0.04, 0.04, 0.4)), 'none');
-          if (H > 4)
-            for (let y = 2.4; y < H - 0.2; y += 0.9) {
-              b.add(cube, 0x54506e, at(trs(R + 0.82, y, 0, 0, 0, 0, 0.04, 0.05, 0.74)), 'none');
-              for (const sz of [-0.35, 0.35])
-                b.add(cube, 0x54506e, at(trs(R + 0.45, y, sz, 0, 0, 0, 0.74, 0.05, 0.04)), 'none');
-            }
-          if (H > 4)
-            for (const [ox, oz] of [
-              [0.82, -0.35],
-              [0.82, 0.35],
-              [0.82, 0],
-            ])
-              b.add(
-                cube,
-                0x54506e,
-                at(trs(R + ox, (H + 2.2) / 2, oz, 0, 0, 0, 0.035, H - 2.4, 0.035)),
-                'none',
-              );
-        } else {
-          // Tanker car: a horizontal barrel on a low chassis.
-          const R = Math.min(wid / 2 - 0.15, 1.3),
-            l = len - 0.6,
-            y = 0.75 + R;
-          b.add(cube, 0x2b2540, at(trs(0, 0.6, 0, 0, 0, 0, wid * 0.7, 0.25, len - 0.3)));
-          b.add(cyl, c, at(trs(0, y, 0, Math.PI / 2, 0, 0, R, l, R)), 'smooth');
-          for (const s of [-1, 1])
-            b.add(ball, c, at(trs(0, y, (s * l) / 2, 0, 0, 0, R, R, 0.35)), 'smooth');
-          b.add(cyl, 0xfff1e6, at(trs(0, y + R, 0, 0, 0, 0, 0.35, 0.3, 0.35)), 'smooth');
-          for (const sx of [-1, 1])
-            for (const sz of [-0.35, 0.35])
-              b.add(
-                cyl,
-                0x2b2540,
-                at(trs(sx * wid * 0.3, 0.4, sz * len, 0, 0, Math.PI / 2, 0.4, 0.25, 0.4)),
-                'smooth',
-              );
+      if (place.fixtures)
+        for (const [at, d, rgb, intensity] of place.fixtures) {
+          const { x, y, z } = point(at);
+          if (intensity === undefined) lookKit.blink(x, y, z, d, rgb);
+          else lookKit.halo?.(x, y, z, d, rgb, intensity);
         }
-        break;
+      if (place.lamp) {
+        const v = point([place.lamp[0], 0, place.lamp[1]]);
+        lightFoot.set(address, [v.x, v.z]);
       }
-      case 'tent': {
-        // A ridge tent: canvas down to the ground, a darker door flap in one gable, a ridge pole poking out.
-        const c = col ?? 0x7fb7d9,
-          tw = wid - 0.3,
-          tl = len - 0.3;
-        b.add(prism, c, at(trs(0, 1.2, 0, 0, 0, 0, tw, 2.4, tl)), 'box', 0.035);
-        b.add(
-          cube,
-          tone(c, 0.62),
-          at(trs(0, 0.75, -tl / 2, 0, 0, 0, Math.min(0.8, tw * 0.3), 1.5, 0.03)),
-          'none',
-        );
-        b.add(cube, tone(c, 0.8), at(trs(0, 0.06, 0, 0, 0, 0, tw + 0.06, 0.12, tl - 0.06)), 'none');
-        b.add(cube, 0x8a5a3c, at(trs(0, 2.38, 0, 0, 0, 0, 0.07, 0.07, tl + 0.3)), 'none');
-        break;
-      }
-      case 'cabin': {
-        // A hut the size of a container: plank walls, a 0.6 m pitched roof, one window and a door.
-        const c = col ?? 0xb5894f,
-          cw = wid - 0.15,
-          cl = len - 0.1;
-        b.add(cube, c, at(trs(0, 1.0, 0, 0, 0, 0, cw, 2.0, cl)));
-        for (const y of [0.55, 1.05, 1.55])
-          b.add(
-            cube,
-            tone(c, 0.82),
-            at(trs(0, y, 0, 0, 0, 0, cw + 0.024, 0.03, cl + 0.024)),
-            'none',
-          );
-        b.add(cube, 0x3a3554, at(trs(0, 0.1, 0, 0, 0, 0, cw + 0.04, 0.2, cl + 0.04)), 'none');
-        b.add(prism, 0x8a5a4a, at(trs(0, 2.3, 0, 0, 0, 0, cw + 0.4, 0.6, cl + 0.3)), 'box', 0.035);
-        for (const sx of [-1, 1]) {
-          b.add(
-            cube,
-            0xfff1e0,
-            at(trs(sx * (cw / 2 + 0.012), 1.25, cl * 0.18, 0, 0, 0, 0.03, 0.86, 1.0)),
-            'none',
-          );
-          b.add(
-            cube,
-            0xbfe6ff,
-            at(trs(sx * (cw / 2 + 0.03), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.84)),
-            'none',
-          );
-          b.add(
-            cube,
-            0xfff1e0,
-            at(trs(sx * (cw / 2 + 0.045), 1.25, cl * 0.18, 0, 0, 0, 0.02, 0.7, 0.05)),
-            'none',
-          );
-        }
-        b.add(
-          cube,
-          tone(c, 0.6),
-          at(trs(0, 0.95, -cl / 2 - 0.012, 0, 0, 0, 0.8, 1.7, 0.03)),
-          'none',
-        );
-        b.add(
-          cube,
-          0xffd43b,
-          at(trs(0.26, 0.95, -cl / 2 - 0.035, 0, 0, 0, 0.07, 0.07, 0.03)),
-          'none',
-        );
-        break;
-      }
-      case 'hopper': {
-        // A coal wagon: ribbed steel sides on a low frame, heaped with coal.
-        const c = col ?? 0x3a3542,
-          hw = wid - 0.3,
-          hl = len - 0.2;
-        b.add(cube, c, at(trs(0, 1.38, 0, 0, 0, 0, hw, 1.75, hl)));
-        b.add(cube, 0x2b2540, at(trs(0, 0.42, 0, 0, 0, 0, hw * 0.8, 0.2, hl - 0.2)), 'none');
-        b.add(cube, tone(c, 1.3), at(trs(0, 2.2, 0, 0, 0, 0, hw + 0.08, 0.12, hl + 0.08)), 'none');
-        for (let i = 0, n = Math.max(2, Math.round(hl / 2)); i <= n; i++)
-          b.add(
-            cube,
-            tone(c, 0.78),
-            at(trs(0, 1.36, -hl / 2 + 0.08 + (i * (hl - 0.16)) / n, 0, 0, 0, hw + 0.1, 1.7, 0.1)),
-            'none',
-          );
-        for (let i = 0, n = Math.max(1, Math.round(hl / 1.7)); i < n; i++) {
-          const k = hash2(p.x * 3 + i, p.z * 5 + 7);
-          b.add(
-            ball,
-            0x1e1c24,
-            at(
-              trs(
-                (k - 0.5) * hw * 0.2,
-                2.2,
-                -hl / 2 + ((i + 0.5) * hl) / n,
-                0,
-                k * 6,
-                0,
-                hw * 0.42,
-                0.28 + k * 0.14,
-                Math.min(1.1, (hl / n) * 0.62),
-              ),
-            ),
-            'none',
-          );
-        }
-        for (const sx of [-1, 1])
-          for (const sz of [-1, 1])
-            if (hl > 3)
-              b.add(
-                cyl,
-                0x2b2540,
-                at(
-                  trs(
-                    sx * hw * 0.42,
-                    0.34,
-                    sz * (hl / 2 - 0.8),
-                    0,
-                    0,
-                    Math.PI / 2,
-                    0.34,
-                    0.2,
-                    0.34,
-                  ),
-                ),
-                'smooth',
-                0.02,
-              );
-        break;
-      }
+    }
+    if (fog0 === fogSources.length) return;
+    // A fog machine's plume climbs well over the rooftops in the open; under a roof or a slab it stops short of that.
+    const lv = p.lv ?? 0,
+      tx = Math.floor(p.x + p.w / 2),
+      tz = Math.floor(p.z + p.d / 2),
+      roofed =
+        isIndoor(floorOf(tx, tz, lv)) ||
+        (lv + 1 < def.levels && floorOf(tx, tz, lv + 1) !== F.NONE);
+    for (let i = fog0; i < fogSources.length; i++) {
+      const cap = roofed ? Math.max(0.6, lv * STOREY + CEIL_H - 0.7 - fogSources[i].y) : 6;
+      fogSources[i].rise = Math.min(fogSources[i].rise, cap);
     }
   }
 

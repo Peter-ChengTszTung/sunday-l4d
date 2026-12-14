@@ -14,7 +14,7 @@ import { faceOpenYaw } from './assembly';
 import type { LookKit } from '../look-kit';
 import type { FogSource } from '../atmo';
 import { trs } from '../geo';
-import { M, tint, type Paint, type V } from '../realism/forge';
+import { M, tint, type Paint, type Point, type V } from '../realism/forge';
 import { Supply, graphite, iron, paper, chalk, rub } from '../realism/supply';
 import { machined } from '../realism/workshop';
 import type { Model, Stock } from '../realism/stock';
@@ -233,6 +233,10 @@ export function surfaceModel(bp: SurfaceBlueprint, skin?: SkinOverride) {
 }
 
 export type Placement = {
+  /** A row of swings and a fallen climbing frame span several authored props. */
+  neighbours?: readonly Prop[];
+  /** Thin non-solid guys or fallen rails, extending between anchors. */
+  spans?: { model: Model; lines: { a: Point; b: Point; r: number; color: number }[] };
   open?: (x: number, z: number) => boolean;
   kit?: LookKit;
   fog?: FogSource[];
@@ -392,6 +396,7 @@ export function placementFor(
           : 'market'
         : style?.dressing,
     );
+    place.neighbours = def.props;
     if (p.type === 'barrier' || p.type === 'pallet')
       place.berth = gates.find((r) => landing(r, cx, place.y, cz));
     if (p.look === 'crane') place.portal = frames.get(p);
@@ -407,6 +412,9 @@ export function placementFor(
           const above = ((lv + 1) * def.H + z) * def.W + x;
           if (isIndoor(floor) || (lv + 1 < def.levels && !def.air[above])) place.height = STOREY;
         }
+    }
+    if (p.look === 'curtain_glass' && isIndoor(place.floor)) {
+      place.height = ceilingUnder(caps[((p.lv ?? 0) * def.H + uz) * def.W + ux]);
     }
     if (p.type === 'pillar') {
       const cover = canopies.find(

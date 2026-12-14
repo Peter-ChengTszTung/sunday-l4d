@@ -167,7 +167,12 @@ function pose(g: Geo, start: number, m: ReturnType<typeof trs>) {
   }
 }
 
-export function manufacture(f: Supply, pt: WorkshopPart, paint: readonly [number, number]) {
+export function manufacture(
+  f: Supply,
+  pt: WorkshopPart,
+  paint: readonly [number, number],
+  frame?: ReturnType<typeof trs>,
+) {
   const { near } = f;
   const [x, y, z] = pt.size;
   const seg = near ? (x > 0.26 ? 24 : 14) : 8;
@@ -274,7 +279,7 @@ export function manufacture(f: Supply, pt: WorkshopPart, paint: readonly [number
       throw Error('Unsupported primitive ' + unknown);
     }
   }
-  pose(f.g, start, trs(...pt.pos, ...pt.rot));
+  pose(f.g, start, frame ?? trs(...pt.pos, ...pt.rot));
 }
 
 export function fabricate(id: string, result: EvalResult, near: boolean, keel = 0): Geo {

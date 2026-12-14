@@ -1,3 +1,4 @@
+import { formwork } from './formwork';
 import * as well from './well';
 import { tabs, lantern as winter, lamp as projector } from './witching';
 import { playhouses, valance, hood, rim } from './proscenium';
@@ -91,6 +92,7 @@ import { placedBlueprint } from './render';
 export function setPiece(p: Placement) {
   return (
     placedBlueprint(p) ||
+    formwork(p) ||
     railcar(p) ||
     carnival(p) ||
     midway(p) ||
@@ -144,7 +146,9 @@ export function setPiece(p: Placement) {
     controlRoom(p) ||
     office(p) ||
     dispatch(p) ||
-    vendor(p)
+    vendor(p) ||
+    // The level viewer can request a user-defined skin for an older kit.
+    placedBlueprint(p, true)
   );
 }
 export interface Exhibit {

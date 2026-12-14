@@ -284,6 +284,7 @@ for (const index of [...Array.from({ length: chapterCount() }, (_, k) => k), TES
 }
 const worst = Array.from(results).sort(([, a], [, b]) => b.worst - a.worst);
 const outstanding = Array.from(skips).sort((a, b) => b[1] - a[1]);
+assert.equal(outstanding.length, 0, 'Missing Realism placement models ' + outstanding.join(', '));
 const dir = 'docs/reviews/realism';
 mkdirSync(dir, { recursive: true });
 writeFileSync(

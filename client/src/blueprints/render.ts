@@ -17,9 +17,10 @@ export { BAG, PRISM, spanMat } from './assembly';
 
 /** Bespoke older meshes still take priority for their eight original kits.
  * Every later authored model uses its precise, evaluated parts and finish. */
-export function placedBlueprint(a: Placement) {
+export function placedBlueprint(a: Placement, preview = false) {
   const { p, stock, chapter, kit, fog, open } = a;
-  if (!p.look || !Object.hasOwn(substrates, p.look)) return false;
+  if (!p.look || (preview ? !BLUEPRINTS.has(p.look) : !Object.hasOwn(substrates, p.look)))
+    return false;
   const bp = BLUEPRINTS.get(p.look);
   if (!bp || !bp.types.includes(p.type))
     throw Error('Unsupported blueprint ' + p.look + ' for ' + p.type);
