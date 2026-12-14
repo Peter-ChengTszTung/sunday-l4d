@@ -222,6 +222,22 @@ for (const tag of tags) {
           hit,
         );
         const metrics = describe(ordered);
+        // Pair sparse OS measurements with actual client timestamps.
+        // Exclude loading, teardown, screenshot readbacks and warmup.
+        // The GPU counters cover the entire host, never an individual pass.
+        const hostSamples = (file.timeline ?? [])
+          .filter((v) => {
+            const stamp = Date.parse(v.utc);
+            return stamp >= s.startEpochMs && stamp < s.startEpochMs + s.ms;
+          })
+          .map((v) => ({
+            utc: v.utc,
+            device: v.gpu['Device Utilization %'],
+            tiler: v.gpu['Tiler Utilization %'],
+            renderer: v.gpu['Renderer Utilization %'],
+            gpuResident: v.gpu['In use system memory'],
+            thermal: v.throttling?.level,
+          }));
         for (const k of ['median', 'p95', 'p99'] as const)
           assert(Math.abs(metrics[k] - s.data.interval[k]) < 0.001, hit + ' ' + k);
         assert(Math.abs(metrics.low1 - s.low1) < 0.02, hit + ' tail');
@@ -233,6 +249,15 @@ for (const tag of tags) {
           name,
           label,
           ...metrics,
+          hostSamples,
+          cpuMs: {
+            median: round(s.data.cpu.median),
+            p95: round(s.data.cpu.p95),
+            p99: round(s.data.cpu.p99),
+          },
+          gpuQueryMs: s.data.gpu
+            ? { median: round(s.data.gpu.median), p95: round(s.data.gpu.p95) }
+            : null,
           worstSecond: worstSecond(ordered),
           trace: true,
           world,
@@ -266,6 +291,9 @@ for (const tag of tags) {
     tag,
     kind,
     rig: [...rigs][0],
+    width,
+    height,
+    query: summary.query ?? '',
     build: [...builds][0],
     runs: summary.runs,
     tracedFrames: count,

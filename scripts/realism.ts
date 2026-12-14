@@ -199,7 +199,7 @@ async function capture(id: string, pose: unknown, page = host, approach?: number
 }
 try {
   const inspect = `
- ${opt('turnover') || opt('revisit') || args.includes('--memory') ? resources : ''}
+ ${opt('turnover') || opt('revisit') || args.includes('--memory') || args.includes('--live-quality') ? resources : ''}
  window.errors=[]; window.programs=[];
  const report=(...a)=>{errors.push(a.join(' '))};
  const oldError=console.error;
@@ -324,6 +324,17 @@ try {
     );
     await finishProfile?.();
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (args.includes('--live-quality')) {
+    const { liveQuality } = await import('./live-quality');
+    const data = await liveQuality(
+      page,
+      url,
+      capture,
+      args.includes('--classic') ? 'classic' : 'realistic',
+      opt('lang', 'en'),
+      Number(opt('cycles', '4')),
+    );
+    writeFileSync(join(dir, 'live-quality.json'), JSON.stringify(data, null, 2) + '\n');
   } else if (args.includes('--reflections')) {
     const { reflectionUi } = await import('./reflection-ui');
     const data = await reflectionUi(page, url, capture, opt('lang', 'en'));

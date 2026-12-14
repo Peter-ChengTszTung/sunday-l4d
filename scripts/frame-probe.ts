@@ -1,12 +1,20 @@
 // Identical canvas dimensions can still hide a different texture filter
 // preset. Read the device and loaded atlas after the first world draw.
-export const displaySettings = `({
+export const displaySettings = `(()=>{
+ const leaves=d.scope.resolve('uHerbarium').getValue();
+ // Chapters without a foliage draw bind the 1x1 blank light map there.
+ const pages=[...d.textures].filter(t=>['Ground','Distant ground','Floor inlays','Upper floors'].includes(t.name));
+ return {
    cap:d.maxPixelRatio,dpr:devicePixelRatio,
    ssr:Array.from(d.scope.resolve('uRayPlan').getValue()??[]),
    samples:g.camera.camera.renderTarget?.samples??d.samples,
    maxAnisotropy:d.maxAnisotropy,
-   foliage:d.scope.resolve('uHerbarium').getValue()?.anisotropy??null
-})`;
+   foliage:leaves && (leaves.width>1||leaves.height>1)?leaves.anisotropy:null,
+   leafSize:leaves?[leaves.width,leaves.height]:null,
+   ground:pages.map(t=>t.anisotropy),
+   lens:Array.from(d.scope.resolve('uLensQuality').getValue()??[]),
+ };
+})()`;
 
 // Inject only in the production benchmark driver. PlayCanvas release builds
 // omit frame.primitives. Count actual submitted instances and multi-draw
@@ -17,6 +25,7 @@ export const frameProbe = (costs: boolean) => `
  const detail=${costs};
  const d=engine.graphicsDevice, gl=d.gl;
  const ext=detail?gl.getExtension('EXT_disjoint_timer_query_webgl2'):null;
+ const slowCalls=[];
  const timer=window.frameProbe={detail, totals:{}, ready:[], pending:[], targets:{}, uploads:window.transferCosts,stalls:[]};
  const totals=timer.totals;
  let name='other',query, triangles=0, ranges=0, draws=0, stageStart=0;
@@ -81,6 +90,25 @@ export const frameProbe = (costs: boolean) => `
      finalized.push([shader.name, performance.now()-t]);
      return ret;
    };
+   // Diagnostic trials only. A first visible mirror may open another
+   // camera, draw a cold material or submit new textures. Attribute slow
+   // native calls separately from Javascript between frame boundaries.
+   const recordCall=(host,method)=>{
+     const fn=host[method];
+     if(!fn)return;
+     host[method]=function(...args){
+       const start=performance.now();
+       const ret=fn.apply(this,args);
+       const elapsed=performance.now()-start;
+       if(elapsed>1.5&&slowCalls.length<32)
+         slowCalls.push([name,d.shader?.name,method,elapsed]);
+       return ret;
+     };
+   };
+   for(const k of ['initRenderTarget','setShader','draw'])recordCall(d,k);
+   for(const k of ['compileShader','getProgramParameter','linkProgram','getShaderParameter','generateMipmap',
+     'bufferData','bufferSubData','texSubImage2D','texImage2D','texStorage2D','renderbufferStorageMultisample',
+     'getQueryParameter','blitFramebuffer'])recordCall(gl,k);
    const open=d.startRenderPass, close=d.endRenderPass;
    // Some passes resolve after the camera has finished. Count the
    // actual WebGL blits and the pixels touched, including that tail.
@@ -202,12 +230,14 @@ export const frameProbe = (costs: boolean) => `
      if(lastEnd&&(timer.follow||delta>50||arrivals.length||totals['system/snapshot']>4||totals.meshIdle>0||totals.newModels>0||totals.newPrograms>0||created.length||finalized.length)&&timer.stalls.length<600){
        const f=engine.stats.frame;
        timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
-         x:m.x,z:m.z,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
+         x:m.x,z:m.z,yaw:m.yaw,slowCalls:slowCalls.slice(),
+         passes:Object.fromEntries(Object.entries(totals).filter(([k,v])=>k.startsWith('passCPU/')&&v>0)),
+         mirrors:g.world.reflectionLayer,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
          received:totals['system/snapshot'],arrivals:arrivals.slice(),
          canvas:totals['layout/canvas'],auto:totals['layout/auto'],rect:totals['layout/rect'],hit:totals['layout/hit'],
          models:totals.newModels,busy:totals.meshBusy,idle:totals.meshIdle,shaders:totals.newPrograms,created:created.slice(),finalized:finalized.slice(),bytes:totals.bufferBytes,upload:totals.bufferTime});
      }
-     created.length=0;finalized.length=0;arrivals.length=0;
+     slowCalls.length=0;created.length=0;finalized.length=0;arrivals.length=0;
      lastEnd=now;lastMeshes=meshes;lastPrograms=programs.length;
    }
    for(const k of Object.keys(totals)){

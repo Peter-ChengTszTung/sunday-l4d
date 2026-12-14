@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { escapeText as esc, href, raw, table, type TableRow } from './files';
 
-type Summary = {
+type Display = { width?: number; height?: number; query?: string };
+type Summary = Display & {
   tag: string;
   runs: number;
   classic: boolean;
@@ -32,7 +33,7 @@ type Summary = {
     number
   >)[];
 };
-type Frames = {
+type Frames = Display & {
   tag: string;
   runs: number;
   kind: string;
@@ -43,6 +44,13 @@ type Frames = {
     name: string;
     label: string;
     trace: boolean;
+    hostSamples?: {
+      utc: string;
+      device?: number;
+      tiler?: number;
+      renderer?: number;
+      thermal?: string;
+    }[];
     world?: Record<string, number>;
     sizes?: Record<string, number>;
   }[];
@@ -63,6 +71,28 @@ function section(tag: string) {
   const dir = 'runs/performance/' + tag + '/';
   const stats = raw<Summary>(dir + 'summary.json');
   const frames = raw<Frames>(dir + 'frames.json');
+  const { width = 1440, height = 810 } = stats;
+  const native = width + '×' + height;
+  assert(['1440×810', '1920×1080'].includes(native));
+  assert.equal(frames.width ?? 1440, width);
+  assert.equal(frames.height ?? 810, height);
+  assert.equal(frames.query ?? '', stats.query ?? '');
+  const host = new Map(frames.rows.flatMap((r) => r.hostSamples ?? []).map((v) => [v.utc, v]));
+  const activity = [...host.values()].flatMap((v) =>
+    typeof v.device === 'number' ? [v.device] : [],
+  );
+  const thermals = [...new Set([...host.values()].flatMap((v) => (v.thermal ? [v.thermal] : [])))];
+  const occupancy = activity.length
+    ? '<p>' +
+      activity.length +
+      ' in-window GPU readings, ' +
+      Math.min(...activity) +
+      '–' +
+      Math.max(...activity) +
+      '% utilisation. ' +
+      (thermals.length ? 'Thermal states observed were ' + esc(thermals.join(', ')) + '.' : '') +
+      '</p>'
+    : '';
   assert.equal(stats.tag, tag);
   assert.equal(frames.tag, tag);
   assert.equal(
@@ -91,7 +121,7 @@ function section(tag: string) {
     }
     assert(sizes.size, r.label);
     const world = [...sizes].sort((a, b) => parseInt(a) - parseInt(b));
-    if (!stats.adaptive) assert.deepEqual(world, ['1440×810']);
+    if (!stats.adaptive) assert.deepEqual(world, [native]);
     const span = world.length === 1 ? world[0] : world[0] + ' – ' + world.at(-1);
     intervals.push([
       esc(r.label),
@@ -134,8 +164,9 @@ function section(tag: string) {
     s.p99,
     s.over50,
   ]);
-  return `<details><summary>${esc(tag)} · ${esc(frames.kind)} · ${stats.runs} run(s) per case</summary>
+  return `<details><summary>${esc(tag)} · ${esc(frames.kind)} · ${native} · ${esc(stats.query || (stats.classic ? 'Classic' : 'build defaults'))} · ${stats.runs} run(s) per case</summary>
   <p>${esc(frames.rig)} · bundle ${esc(frames.build.slice(0, 12))} · ${frames.tracedFrames ? frames.tracedFrames.toLocaleString('en-US') + ' checked intervals' : 'archived summary only, no interval trace'}</p>
+  ${occupancy}
   ${table(['Case', 'FPS', 'FPS range', '1% low', 'p50 ms', 'p95', 'p99', '>50 ms', 'World pixels'], intervals)}
   ${table(['Case', 'CPU ms', 'CPU p95', 'Draws', 'M tris', 'Live', 'Bodies', 'Heap MiB', 'Backing', 'GPU MiB'], costs)}
   ${sustained.length ? '<h4>Sustained sessions</h4>' + table(['Run', 'Seconds', 'FPS', 'First ⅓', 'Last ⅓', '1% low', 'p95 ms', 'p99', '>50 ms'], sustained) : ''}
@@ -149,8 +180,8 @@ export function trialTables(list: string) {
     tags.every((t) => /^[\w-]+$/.test(t)) && new Set(tags).size === tags.length,
     'Supply unique review:frames tags',
   );
-  return `<h3>Production trials at 1440 × 810</h3>
+  return `<h3>Production trials by resolution and settings</h3>
   <p>Each row gives the median across independent trials. FPS range spans all trials. The 1% low uses the average duration of the slowest 1% of frames. World pixels cover all measured resolutions, including brief adaptive changes. The HUD stays native.</p>
-  <p>Party and skirmish measure one renderer with four connected players. Stress runs four renderers on this computer. The other cases run one client. CPU combines PlayCanvas update and rendering. GPU MiB estimates the peak texture and buffer footprint. Live counts active infected and Bodies includes additional rendered rigs such as falls. Both counts are medians.</p>
+  <p>Party and skirmish measure one renderer with four connected players. Stress and Joint run four renderers on this computer. The other cases run one client. CPU combines PlayCanvas update and rendering. GPU MiB estimates the peak texture and buffer footprint. Live counts active infected and Bodies includes additional rendered rigs such as falls. Both counts are medians. In-window GPU utilisation covers the entire machine. Raw GPU query durations in the captures can include driver queueing. Use the paired measurements for individual pass costs.</p>
   ${tags.map(section).join('')}`;
 }

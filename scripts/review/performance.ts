@@ -314,6 +314,12 @@ for (let i = 1; i <= runs; i++)
         assert.equal(d.cap, 2, name + ' requires Sharp');
         assert.equal(d.dpr, 1, name + ' device scale drift');
         if (!flags.includes('--software')) assert.equal(d.samples, 4, name + ' MSAA drift');
+        if (d.ground) {
+          if (d.leafSize?.[0] === 1 && d.leafSize[1] === 1)
+            assert(d.ground.length, name + ' no ground or leaf filtering evidence');
+          for (const value of d.ground)
+            assert.equal(value, Math.min(16, d.maxAnisotropy), name + ' ground filtering drift');
+        }
         if (d.foliage !== null)
           assert.equal(d.foliage, Math.min(16, d.maxAnisotropy), name + ' texture filtering drift');
       }

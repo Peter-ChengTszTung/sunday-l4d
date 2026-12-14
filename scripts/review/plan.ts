@@ -242,6 +242,28 @@ export function commands(task: string, only: string[] = []) {
         );
       break;
     case 'settings':
+      for (const lang of ['en', 'zh-hant']) {
+        for (const mode of ['classic', 'realism'])
+          page(
+            'quality-' + mode + '-' + lang,
+            '--live-quality',
+            '--release',
+            '--width=1920',
+            '--height=1080',
+            '--dpr=1',
+            '--lang=' + lang,
+            ...(mode === 'classic' ? ['--classic'] : []),
+          );
+        page(
+          'rays-' + lang,
+          '--reflections',
+          '--release',
+          '--width=1920',
+          '--height=1080',
+          '--dpr=1',
+          '--lang=' + lang,
+        );
+      }
       for (const lang of ['en', 'zh-hant'])
         for (const mode of ['classic', 'realism'])
           page(

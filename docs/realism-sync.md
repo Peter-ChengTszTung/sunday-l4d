@@ -114,7 +114,28 @@ npm run review:realism -- alarms-classic --classic --views=front,0,64.8,1.48,44.
 
 Both modes call `fitWindow` in `viewport.ts`. PlayCanvas measures the CSS rectangle before the client updates. Reuse that rectangle for waypoint projection and resizing, especially after writing the HUD. A synchronous read of the canvas size during render can force layout once per frame. The device applies the chosen cap and device pixel ratio. The settings group exercises a DPI change at constant window size, a portrait monitor and a return to the original display without reconnecting.
 
-Realism starts at fixed quality. **Adaptive world resolution (60 FPS)** is optional in Graphics. You can toggle it during play. Its local preference (`chibi.realism.adaptive`, `60` or `0`) survives a change of renderer. A browser without durable storage shows the tab-only notice. The settings panel shows the effective world and display dimensions. The existing pixel cap and edge smoothing controls still apply.
+### Display profiles and live targets
+
+`graphics-device.ts` owns the one WebGL2 device, resize callback and viewmodel layer. `quality-levels.ts` holds the preset data. Both menus write through the active `DisplayProfile` in `render-options.ts`. New consumers register a synchronous listener and unregister it when their camera retires. Listeners must accept the previous value during rollback. Settings are recorded after successful application.
+
+Preserve `chibi.scale`, `chibi.realism.scale`, `chibi.aa`, `chibi.stats`, `chibi.realism.adaptive` and `chibi.realism.ssr`. Read extra options from the per-mode `quality.v1` entry. Malformed fields use defaults. The browser history fallback remains local to the tab and does not change invite codes. Fixed profiles have these settings on desktop.
+
+| Preset | Density cap | Scale | MSAA | Filtering | Key shadow | AO samples | Fog samples | Glare divisor |
+| ------ | ----------: | ----: | ---- | --------: | ---------: | ---------: | ----------: | ------------: |
+| Low    |          2× |   75% | Off  |        4× |       1024 |          6 |           8 |             8 |
+| Medium |          2× |   90% | On   |        8× |       1536 |          8 |          13 |             6 |
+| High   |          2× |  100% | On   |       16× |       2048 |         12 |          19 |             4 |
+| Ultra  |          3× |  100% | On   |       16× |       3072 |         20 |          28 |             3 |
+
+Realism uses the corresponding SSR preset. Players can turn SSR off independently. Classic uses the first four display options. Hardware limits still apply. The reset button preserves the existing automatic AA default for touch and high-density screens and follows the density cap for texture filtering. Render scale is relative to the lower of the device ratio and the cap. Resolution drags settle before expensive attachment changes. The onscreen meter shows actual world pixels, display pixels and FPS.
+
+In PlayCanvas 2.24 WebGL2 the browser surface is single-sample. The engine creates a replaceable multisample backbuffer for direct rendering. Its resize adapter is confined to `graphics-device.ts`. The dual-camera Realism compositor can skip that extra resolve. `realism/lens.ts` retains colour and depth textures when swapping MSAA framebuffers. Switching a detail level reuses the shader programs and changes uniforms or target dimensions. Turning off bloom or volumetric fog skips those passes. Distance fog, hit feedback and the native browser HUD stay in place.
+
+Run `npm run check:display` and `npm run check:adaptive` for policy, storage, rollback and budget tests. Run `npm run review:realism -- profile-test --release --live-quality --width=1920 --dpr=1` on a local debug-enabled production server. Repeat with `--classic` or `--lang=zh-hant`. Check the captured sampler values, render targets and GL allocation counts. Repeat this after engine upgrades.
+
+### Adaptive resolution
+
+Realism starts at fixed quality. **Adaptive resolution** is optional in Graphics. Choose 30, 45, 60, 90 or 120 FPS according to the display and device. The default target is 60. This controls the world pixel budget and leaves the simulation clock untouched. You can toggle it during play. Its local preference (`chibi.realism.adaptive`, `60` or `0`) survives a change of renderer. A browser without durable storage shows the tab-only notice. The settings panel shows the effective world and display dimensions. The existing pixel cap and edge smoothing controls still apply.
 
 - `realism/world-scale.ts` measures intervals in the display loop. It ignores hidden-tab gaps and the worst interval of each window. Repeated misses reduce scale, while sustained recovery permits a one-step increase. A failed probe doubles the next wait up to 32 seconds. Exercise jitter, overload and recovery with `npm run check:adaptive`.
 - `realism/adaptive.ts` binds only to the live world camera. The controller can scale the colour, depth and dependent post-processing targets from full size down to two thirds per axis (960 × 540 on a 1440 × 810 display). Smaller canvases have a floor based on their actual dimensions. Keep the original projection aspect and allow the device to render the first-person layer at the full selected display size. DOM text stays at browser resolution. A scale change never adjusts the field of view, world LOD cutoffs, entity population, inputs, network events or any room clock.
@@ -122,7 +143,7 @@ Realism starts at fixed quality. **Adaptive world resolution (60 FPS)** is optio
 
 ### Reflection quality
 
-The independent Screen-Space Reflections (SSR) control is under Advanced graphics in both Realism settings panels. High preserves the original 23 marching and 5 refinement steps. Off uses the surface shader’s sky, sun and local fixture response, including moving water normals. The contact pass returns after the ambient occlusion calculation. It skips the wet mask, ripple lookup and both ray loops.
+Screen-Space Reflections (SSR) appears in both Realism settings panels. Open Advanced graphics to adjust the marching and refinement sliders independently. High preserves the original 23 marching and 5 refinement steps. Off uses the surface shader’s sky, sun and local fixture response, including moving water normals. The contact pass returns after the ambient occlusion calculation. It skips the wet mask, ripple lookup and both ray loops.
 
 | Preset | March | Refine |
 | ------ | ----: | -----: |

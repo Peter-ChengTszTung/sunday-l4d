@@ -3,6 +3,7 @@
 // variants in both directions. No changes to the game or room are saved.
 import assert from 'node:assert/strict';
 import { reflectionTrials, reflectProbe } from './reflect-probe';
+import { lensProbe, lensTrials, loadLens } from './lens-probe';
 import { localFinishes } from './finish-probe';
 import type { Player } from './cooperative';
 
@@ -41,6 +42,7 @@ const install = `
  };
  ${localFinishes}
  ${reflectProbe}
+ ${lensProbe}
  const atlas=d.scope.resolve('uHerbarium').getValue();
  const change=trial=>{
     clean();
@@ -237,6 +239,8 @@ const install = `
           active.push(()=>{m.shaderDesc=desc;m.update()});
           m.shaderDesc={...current,uniqueName:current.uniqueName+mode,fragmentGLSL:code};m.update();
         }
+      }else if(lensTrials.includes(mode)){
+        changeLens(mode);
       }else if(mode.startsWith('ssr')){
         probeSSR(mode);
       }else if(mode.startsWith('local')){
@@ -492,6 +496,7 @@ const install = `
     await raf();
     const pixels=new Uint8Array(bytes);
     engine.render();read(pixels);
+    checkMultisampling(name);
     if(!reference)reference=pixels;
     let max=0,delta=0,changed=0,lit=0;
     for(let i=0;i<bytes;i+=4){
@@ -514,7 +519,7 @@ const install = `
  const animations=document.getAnimations().filter(a=>a.playState==='running');
  for(const a of animations)a.pause();
  q.experiment={image,trial,inventory,dispose(){
-    clean();restoreSSR();reference=null;
+    clean();restoreSSR();disposeLens();reference=null;
     for(const a of animations)if(a.playState==='paused')a.play();
     engine.autoRender=auto;q.frozen=frozen;
     g.net.onMessage=network;
@@ -526,7 +531,7 @@ const install = `
  g.net.onMessage=msg=>{if(msg.t==='s')q.snaps++};
  if(gpu)gpu.enabled=false;
  const value=name=>d.scope.resolve(name).getValue();
- return {lights:lightCameras.map(c=>c.entity.name),msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
+ return {sampleCounts,lights:lightCameras.map(c=>c.entity.name),msaa:roots.map(r=>[r.width,r.height,r.samples]),materials:[...surfaces.values()].map(({desc})=>desc.uniqueName),
    reflectionTrials,reflection:value('uRayPlan')?Array.from(value('uRayPlan')):null,
    lampGroups:{primary:value('uTorchOn'),partners:value('uMateCount'),bursts:value('uHeatCount'),grid:value('uLightCount'),day:value('uClimate')?.[0]},
    leafAniso:atlas?.anisotropy,actors:g.horde?.bodies??0,stockDepth:depthPass.length,combinedResolve:roots.every(r=>!r.autoResolve),
@@ -547,6 +552,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'heldKey',
           'heldPool',
           'heldBeam',
+          ...lensTrials,
           ...Object.keys(reflectionTrials),
           'ssrOriginal',
           'localPartner',
@@ -604,6 +610,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
       );
   for (const id of choices)
     if (id.includes('held')) assert(!id.includes('+'), 'Measure one shadow cache bound at a time');
+  await loadLens(p, choices);
   const setup = await p.call<Record<string, unknown>>(install);
   const blocks: Block[] = [];
   const images: Record<string, Image> = {};
