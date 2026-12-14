@@ -27,7 +27,8 @@ const watch = (collect: boolean) => `
  const read=()=>{
    const camera=g.camera, hud=g.hud.capture();
    const fields={
-     game:g.state(),me:m, camera:[camera.getPosition(),camera.getRotation(),camera.camera.fov],
+     game:g.state(),me:m, camera:[camera.getPosition(),camera.getRotation(),camera.camera.fov,
+        camera.getLocalPosition(),camera.getLocalRotation(),Array.from(camera.getWorldTransform().data)],
      input:[[...g.keys],g.mouse],hands:g.hands.capture(),
      peers:[...g.mates].map(([id,v])=>[id,v.x,v.y,v.z,v.ry,v.tx,v.ty,v.tz,v.hp,v.st,v.gunW,v.anim,v.reviving,v.actT]).sort(),
      infected:[...g.zeds].map(([id,v])=>[id,v.type,v.x,v.y,v.z,v.tx,v.ty,v.tz,v.hp,v.st,v.aux]),
@@ -37,7 +38,7 @@ const watch = (collect: boolean) => `
      sound:[g.sound.muted,g.sound.scene,g.sound.trips,g.sound.nonFinite],
      console:document.getElementById('testpanel').hidden,
    };
-   return Object.fromEntries(Object.entries(fields).map(([name,v])=>[name,clean(v)]));
+   return Object.fromEntries(Object.entries(fields).map(([name,v])=>[name,name==='camera'?JSON.stringify(v):clean(v)]));
  };
  verify();
  const original=g.sound.retireAudio;
@@ -174,7 +175,17 @@ export async function repeated(
   // Exercise rollback *after* a complete candidate scene, including audio,
   // has been built. Then switch in each direction, keeping the same player.
   for (let i = -1; i < 2 * pairs; i++) {
+    // A profiling run is separate from the lifetime baseline. Keep the
+    // browser clock anchor so idle frames and forced collection after a
+    // change cannot be mistaken for time spent replacing the view.
+    const profile = process.argv.includes('--switch-profile');
+    const browser = profile ? await page.pageCosts() : undefined;
+    const stop = profile ? await page.profile() : undefined;
     const r = await change(p, i < 0, true);
+    if (stop && browser) {
+      writeFileSync(join(dir, 'switch-' + i + '.cpuprofile'), JSON.stringify(await stop()));
+      writeFileSync(join(dir, 'switch-' + i + '.json'), JSON.stringify(await browser()));
+    }
     records.push(r);
     writeFileSync(join(dir, 'switches.json'), JSON.stringify({ room, records }, null, 2) + '\n');
     if (process.argv.includes('--retained') && (i === 3 || i === 2 * pairs - 1)) {

@@ -3163,8 +3163,11 @@ function capturePresentation() {
   const host = inGame ? 'pause' : 'lobby';
   const focus = document.activeElement;
   return {
-    position: camera.getPosition().clone(),
-    rotation: camera.getRotation().clone(),
+    // Both camera nodes are direct children of the same app root. Copy
+    // the source transform. Converting the float world matrix back to a
+    // quaternion can shift the aim on every presentation change.
+    position: camera.getLocalPosition().clone(),
+    rotation: camera.getLocalRotation().clone(),
     fov: camera.camera!.fov,
     aa: view.graphics.quality.value.antialias,
     actors: remotes.capture(),
@@ -3244,8 +3247,8 @@ function retireRenderer(previous?: ReturnType<typeof currentBindings>) {
 function installPresentation(next: View, state: PresentationState, fail = false) {
   publishView(next, state.aa);
   camera = createCamera();
-  camera.setPosition(state.position);
-  camera.setRotation(state.rotation);
+  camera.setLocalPosition(state.position);
+  camera.setLocalRotation(state.rotation);
   camera.camera!.fov = state.fov;
   carriage = view.install(camera);
   ({ gunMuzzle, zombieHorde } = view);

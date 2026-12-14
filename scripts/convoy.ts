@@ -109,7 +109,19 @@ export async function convoy(g: Party) {
       x=m.x;z=m.z;
       if(step!==${step})return;
       const now=performance.now();
-      const l=s+${offsets[i]},[tx,tz]=at(l+.84),[,,aimX,aimZ]=at(l+3.6);
+      // During a renderer handoff the server keeps the trucks moving.
+      // Steer along the shoulder when catching up. A long diagonal at
+      // the absent escort's slot can steer directly into the rear truck.
+      const l=s+${offsets[i]};
+      let look=l+.84;
+      for(let j=0;j<80&&look>l-40;j++){
+        const [u,v]=at(look);
+        if(Math.hypot(u-x,v-z)<=2.5)break;
+        const [a,b]=at(look-.5);
+        if(Math.hypot(a-x,b-z)>=Math.hypot(u-x,v-z))break;
+        look-=.5;
+      }
+      const [tx,tz]=at(look),[,,aimX,aimZ]=at(look+2.76);
       const dx=tx-x,dz=tz-z,d=Math.hypot(dx,dz);
       const yaw=Math.atan2(x-aimX,z-aimZ);
       const angle=yaw-m.yaw;
@@ -143,6 +155,8 @@ export async function convoy(g: Party) {
     g.log(id, observations);
     for (const [i, [progress, x, z]] of observations.entries()) {
       const point = carPose(v, progress + offsets[i], 0);
+      if (Math.hypot(x - point.x, z - point.z) >= 8)
+        g.log('missed-shoulder', await g.team[i].call('return q.trail.samples'));
       assert(Math.hypot(x - point.x, z - point.z) < 8, id + ' escort ' + i + ' lost the track');
     }
     await g.capture(id);
