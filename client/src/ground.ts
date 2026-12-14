@@ -53,7 +53,7 @@ const WATER_RUN = 260; // past any chapter's fog: water carved to a map's very e
 // 20 fps, that never happened.
 const LOAD = 12,
   DROP = 16;
-// Slack on the camera-to-chunk distance: metres, and screen pixels (see `update`; half a pixel is the true bound).
+// A metre around the geometry, plus the old angular margin for mip choice.
 const SLACK_M = 1,
   SLACK_PX = 0.75;
 /** Milliseconds of painting a frame may spend on the approach band (a whole chunk took 4-7 ms in one go). */
@@ -478,7 +478,7 @@ export function buildGround(
   // is streamed with the ground around the camera. The decal material is the ground's own shader with the
   // texture's alpha let through, so paint takes the lamps, the torch and the fog exactly as the floor under it.
   {
-    const decalMat = ctx.mat(makeDecal());
+    const decalMat = ctx.mat(makeDecal(true));
     /** A sprite of the atlas: `w` x `h` in authoring units (40 to a tile), at pixel (px, py). */
     interface Sprite {
       w: number;
@@ -656,12 +656,15 @@ export function buildGround(
       mi.visible = false;
       // Blended draws go back to front: paint on the floor is behind everything else that blends, so it goes first.
       mi.calculateSortDistance = () => 4e8;
+      const bounds = mi.mesh!.aabb;
+      const min = bounds.getMin(),
+        max = bounds.getMax();
       chunks.push({
         mi,
-        x0: cx0 * T,
-        z0: cz0 * T,
-        x1: cx1 * T,
-        z1: cz1 * T,
+        x0: Math.min(min.x, cx0 * T),
+        z0: Math.min(min.z, cz0 * T),
+        x1: Math.max(max.x, cx1 * T),
+        z1: Math.max(max.z, cz1 * T),
         tex: null,
         d: Infinity,
         plan,
@@ -746,36 +749,38 @@ export function buildGround(
         if (query.box(mesh.aabb)) query.range(mesh, 0, mesh.primitive[0].count);
     },
     update(camX, camY, camZ) {
-      // With MSAA, a pixel the chunk only partly covers is shaded at the pixel centre, which can lie just
-      // off the chunk: on the ground up to half a pixel nearer the camera, and at a grazing angle a pixel
-      // spans metres. So measure to where a ray SLACK_PX pixels below the chunk's nearest point lands.
-      const h = Math.max(camY, 0.05),
-        angle = pixelAngle(),
-        px = angle * SLACK_PX;
+      // A centre sample at grazing incidence could extrapolate the world
+      // position by hundreds of metres when knocked down. The floor and
+      // inlay shaders now also fade to opaque haze at the covered point.
+      // Horizontal distance bounds it at every height and sample count.
+      const angle = pixelAngle();
       // Keep two texels across a pixel, plus margin for the edge of
       // the frustum. Read the current zoom on every frame. A promoted
       // sheet stays at full resolution until it passes the drop limit.
       const detail =
         mode === '0' || mode === '1' ? Infinity : Math.max(82, (3.2 * T) / (PX * angle));
+      // Preserve the original, more generous detail band. Solve the
+      // grazing ray once for its horizontal intercept at detail + LOAD.
+      const h = Math.max(camY, 0.05);
+      const slope = Math.asin(Math.min(1, h / (detail + LOAD))) - angle * SLACK_PX;
+      const full = slope <= 0 ? Infinity : h / Math.tan(slope);
       let next: Chunk | null = null;
       for (const c of chunks) {
-        const rho =
+        const d = (c.d =
           Math.hypot(Math.max(c.x0 - camX, camX - c.x1, 0), Math.max(c.z0 - camZ, camZ - c.z1, 0)) -
-          SLACK_M;
-        const a = Math.atan2(h, Math.max(rho, 0)) + px;
-        const d = (c.d = rho <= 0 || a >= 1.5 ? 0 : c.upper ? rho : Math.hypot(h / Math.tan(a), h));
+          SLACK_M);
         if (c.tex) {
           if (d > far + DROP) {
             freeTexture(c.tex);
             c.tex = null;
             c.mi.setParameter('uTex', whiteTex);
             if (c.decal) c.mi.visible = false;
-          } else if (c.distant && d < detail + LOAD && d < far && (!next || d < next.d)) next = c;
+          } else if (c.distant && d < full && d < far && (!next || d < next.d)) next = c;
         } else if (d < far) {
           // It can show now: paint it here (or the rest of it, if it was under way).
           const p = job?.c === c ? job.p : c.plan();
           if (job?.c === c) job = null;
-          show(c, paintAll(p), d > detail + LOAD);
+          show(c, paintAll(p), d > full);
         } else if (d < far + LOAD && (!next || d < next.d)) next = c;
       }
       // A chunk that went back out of reach is not worth finishing.
@@ -783,7 +788,7 @@ export function buildGround(
       if (!job && next) job = { c: next, p: next.plan(), done: false };
       if (!job) return;
       if (job.done) {
-        show(job.c, job.p.cv, job.c.d > detail + LOAD);
+        show(job.c, job.p.cv, job.c.d > full);
         job = null;
         return;
       }

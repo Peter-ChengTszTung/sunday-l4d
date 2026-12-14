@@ -32,6 +32,11 @@ export const fogSource = /* glsl */ `
     float low=exp2(-0.125*max(0.0,w.y+view_position.y-3.0));
     float extinction=1.0-exp2(-a*(1.03+low*uClimate.w));
     float cutoff=smoothstep(uFogRange.x,uFogRange.y,d);
+    #ifdef COVERED_GROUND
+      // Only the last fade into opaque haze needs a covered position.
+      // Never move material, lighting or shadow reads at a shared edge.
+      cutoff=max(cutoff,smoothstep(uFogRange.x,uFogRange.y,distance(view_position.xz,vFootprint)));
+    #endif
     return mix(extinction,1.0,cutoff)*uFogOn;
   }
   vec3 fogged(vec3 c,vec3 w) {
@@ -443,6 +448,9 @@ ${foliage ? plantMask : ''}
   ${scenery ? '#define MATERIAL_SCENERY\nvarying vec3 vModelView; varying vec2 vLot;\nuniform sampler2D uImprints; uniform sampler2D uLedger; uniform vec3 uDepot;' : ''}
   ${foliage ? 'varying vec2 vRoot;' : ''}
   varying vec3 vN;
+  #ifdef COVERED_GROUND
+    centroid varying vec2 vFootprint;
+  #endif
   varying vec3 vW;
   varying vec3 vBind;
   varying vec3 vBindNormal;

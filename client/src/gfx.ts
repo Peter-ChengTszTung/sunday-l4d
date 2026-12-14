@@ -238,7 +238,11 @@ const toonVS = (
 ) => /* glsl */ `
   attribute vec3 aPosition; attribute vec3 aNormal; attribute vec4 aColor; ${uv ? 'attribute vec2 aUv; varying vec2 vUv;' : ''}
   uniform mat4 matrix_model; uniform mat4 matrix_view; uniform mat4 matrix_projection; uniform mat3 matrix_normal;
-  varying vec3 vN; varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
+  varying vec3 vN;
+  #ifdef COVERED_GROUND
+    centroid varying vec2 vFootprint;
+  #endif
+  varying vec3 vW; varying vec3 vC; varying vec3 vBind; varying vec3 vBindNormal; flat varying float vSurface;
   ${parts ? 'attribute vec4 aSkin; flat varying vec3 vWear;' : ''}
   ${parts && !horde ? 'uniform float uCondition; uniform float uIdentity;' : ''}
   ${foliage ? 'uniform float uTime; uniform vec3 uTorchPos; varying vec2 vRoot;' : ''}
@@ -394,6 +398,9 @@ const toonVS = (
         : ''
     }
     gl_Position = matrix_projection * (matrix_view * w);
+    #ifdef COVERED_GROUND
+      vFootprint=w.xz;
+    #endif
     ${
       parts
         ? `// All vertices in a removable piece share a code. Collapse a
@@ -805,11 +812,15 @@ export const toonTexMat = new pc.ShaderMaterial({
   fragmentGLSL: toonFS(true),
 });
 planeMaterial(toonTexMat, false);
+// Ground streaming uses the distance to the actual sheet, even when a
+// multisampled pixel has its centre outside the triangle. Keep lighting
+// and UVs centre-sampled, including the original anisotropic derivatives.
+toonTexMat.setDefine('COVERED_GROUND', true);
 toonTexMat.update();
 drawAs(DRAW.FLOOR, toonTexMat);
 /** Shared optical model for worn paint applied to structure and paving.
  * Its alpha is coverage, never the floor’s screen-reflection strength. */
-export function makeDecal() {
+export function makeDecal(onGround = false) {
   const m = new pc.ShaderMaterial({
     uniqueName: 'ToonDecal',
     attributes: ATTR_UV,
@@ -817,6 +828,7 @@ export function makeDecal() {
     fragmentGLSL: surfaceShader(MATE_TORCHES, { uv: true, decal: true }),
   });
   planeMaterial(m, false);
+  if (onGround) m.setDefine('COVERED_GROUND', true);
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
   m.update();
