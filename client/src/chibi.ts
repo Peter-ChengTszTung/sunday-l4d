@@ -82,48 +82,65 @@ const BODY = 0,
 const POSE_AABB = new pc.BoundingBox(new pc.Vec3(0, 0.7, 0), new pc.Vec3(1.14, 1.23, 1.81));
 
 const cache = new Map<string, pc.Mesh>();
-// Worker results wait in CPU memory only until the first actor of this
-// appearance is requested. Earlier play can always win the race.
+// Special actors stay in CPU memory until requested. Stage the twelve
+// common streams a mesh at a time while the browser has spare time.
+// Demand always wins. A queued key never retains a consumed packet.
 const clothes = new Map<string, Garment>();
-export function prepareActor(key: string, packet: Garment) {
-  if (!cache.has(key)) clothes.set(key, packet);
+const common: string[] = [];
+function stageCommon(deadline: IdleDeadline) {
+  if (device.contextLost) {
+    common.length = 0;
+    return;
+  }
+  if (deadline.timeRemaining() >= 5) {
+    const key = common.shift()!;
+    const packet = clothes.get(key);
+    if (packet) installMesh(key, packet, POSE_AABB);
+  }
+  if (common.length) requestIdleCallback(stageCommon);
 }
-/** One merged mesh for a look: [geometry, part index] pairs, each in its part's local space. */
+export function prepareActor(key: string, packet: Garment, stage: boolean) {
+  if (cache.has(key)) return;
+  clothes.set(key, packet);
+  if (!stage || typeof requestIdleCallback === 'undefined') return;
+  common.push(key);
+  if (common.length === 1) requestIdleCallback(stageCommon);
+}
 function cachedChibi(look: ChibiLook, near: boolean, aabb = POSE_AABB): pc.Mesh {
   const key = costumeKey(look, near);
-  let m = cache.get(key);
-  if (!m) {
-    const data = clothes.get(key) ?? costume(look, near);
-    clothes.delete(key);
-    m = new pc.Mesh(device);
-    m.setPositions(data.pos);
-    if (data.nor.length) m.setNormals(data.nor);
-    m.setColors32(data.col);
-    m.setVertexStream(pc.SEMANTIC_TEXCOORD0, data.skin, 4);
-    m.setIndices(data.idx);
-    m.update(pc.PRIMITIVE_TRIANGLES);
-    m.incRefCount();
-    m.aabb = aabb;
-    cache.set(key, m);
-    if (data.middle) {
-      fitExtent(m, data);
-      // Both views are pinned together for the lifetime of the model
-      // cache. Only an index buffer and draw range are additional.
-      const indices = data.middle;
-      const rank = new pc.Mesh(device);
-      rank.vertexBuffer = m.vertexBuffer;
-      rank.indexBuffer[0] = new pc.IndexBuffer(
-        device,
-        indices.BYTES_PER_ELEMENT === 2 ? pc.INDEXFORMAT_UINT16 : pc.INDEXFORMAT_UINT32,
-        indices.length,
-        pc.BUFFER_STATIC,
-        indices.buffer,
-      );
-      rank.primitive[0] = { ...m.primitive[0], count: indices.length };
-      rank.aabb = aabb;
-      rank.incRefCount();
-      cache.set(key + '|rank', rank);
-    }
+  return cache.get(key) ?? installMesh(key, clothes.get(key) ?? costume(look, near), aabb);
+}
+/** One merged mesh for a look. A conservative bound covers every pose. */
+function installMesh(key: string, data: Garment, aabb: pc.BoundingBox) {
+  clothes.delete(key);
+  const m = new pc.Mesh(device);
+  m.setPositions(data.pos);
+  if (data.nor.length) m.setNormals(data.nor);
+  m.setColors32(data.col);
+  m.setVertexStream(pc.SEMANTIC_TEXCOORD0, data.skin, 4);
+  m.setIndices(data.idx);
+  m.update(pc.PRIMITIVE_TRIANGLES, false);
+  m.incRefCount();
+  m.aabb = aabb;
+  cache.set(key, m);
+  if (data.middle) {
+    fitExtent(m, data);
+    // Both views are pinned together for the lifetime of the model
+    // cache. Only an index buffer and draw range are additional.
+    const indices = data.middle;
+    const rank = new pc.Mesh(device);
+    rank.vertexBuffer = m.vertexBuffer;
+    rank.indexBuffer[0] = new pc.IndexBuffer(
+      device,
+      indices.BYTES_PER_ELEMENT === 2 ? pc.INDEXFORMAT_UINT16 : pc.INDEXFORMAT_UINT32,
+      indices.length,
+      pc.BUFFER_STATIC,
+      indices.buffer,
+    );
+    rank.primitive[0] = { ...m.primitive[0], count: indices.length };
+    rank.aabb = aabb;
+    rank.incRefCount();
+    cache.set(key + '|rank', rank);
   }
   return m;
 }

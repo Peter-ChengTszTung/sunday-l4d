@@ -3,7 +3,7 @@ import type { Garment } from './garment';
 
 type Handlers = {
   leaves(art?: ImageBitmap): void;
-  actor(key: string, data: Garment): void;
+  actor(key: string, data: Garment, stage: boolean): void;
 };
 let sink: Handlers | undefined;
 const backlog: Delivery[] = [];
@@ -18,7 +18,7 @@ function route(d: Delivery) {
     return;
   }
   if (d.kind === 'leaves') sink.leaves(d.art);
-  if (d.kind === 'actor') sink.actor(d.key, d.data);
+  if (d.kind === 'actor') sink.actor(d.key, d.data, !d.extra && preparation.stage);
 }
 
 // Both gates are bounded. A browser with no module workers or a late
@@ -40,6 +40,7 @@ export const preparation = {
   delivered: 0,
   extras: 0,
   extended: false,
+  stage: false,
   leaves: false,
   bytes: 0,
   waiting: 0,
@@ -96,6 +97,8 @@ function prepare() {
     (ram === undefined || ram > 4) &&
     !matchMedia('(pointer: coarse)').matches &&
     new URLSearchParams(location.search).get('costumes') !== '0';
+  preparation.stage =
+    preparation.extended && new URLSearchParams(location.search).get('stageCast') !== '0';
   worker.postMessage(preparation.extended);
   // Serve any pending module requests before the long world build.
   // Collect the transferred atlas immediately afterwards.
