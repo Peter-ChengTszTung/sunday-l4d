@@ -1,5 +1,19 @@
-import { hash2 } from '../../../shared/level';
-import { spec, form, ornament, Construction, glass, lit, glow, alloy, timber } from './surfaces';
+import type { Stock } from '../realism/stock';
+import type { LookKit } from '../look-kit';
+import { trs } from '../geo';
+import { hash2, type Deco } from '../../../shared/level';
+import {
+  spec,
+  form,
+  ornament,
+  surfaceModel,
+  Construction,
+  glass,
+  lit,
+  glow,
+  alloy,
+  timber,
+} from './surfaces';
 import { nickel, brushed } from './joinery';
 import { M, tint, mixPaint, mix, type Paint, type V } from '../realism/forge';
 import { ink, iron, graphite, sides } from '../realism/supply';
@@ -868,3 +882,83 @@ export const signalTower = ornament('dispatch', 7.54, 18.93, 7.54, 34, (f) => {
     }
   }
 });
+
+// The support belongs to the landmark. Requiring a square pillar with a
+// certain colour at its centre left the upper storey suspended in Last Stop.
+export function landmark(stock: Stock, d: Deco, kit: LookKit) {
+  const { x, y, z } = d;
+  const w = d.w ?? 2,
+    h = d.h ?? 1;
+  const origin = trs(x, y, z, 0, d.rot ?? 0, 0);
+  const dispatch = d.kind === 'dispatch_tower' || !!d.text;
+  const market = !dispatch && h < 7;
+  const yaw = d.rot ?? 0;
+  if (dispatch) {
+    const sx = w / 4.8,
+      sy = (h + 2.95) / 18.71;
+    stock.place(
+      surfaceModel(signalTower),
+      origin.clone().mul(trs(0, 0, 0, 0, 0, 0, sx, sy, sx)),
+      d.color ?? 0xe3ddc4,
+    );
+    kit.blink(x, y + h + 2.95, z, 3.8, 0xff3344);
+    for (let i = 0; i < 4; i++) {
+      const angle = i * PI * 0.5;
+      const a = angle + yaw;
+      kit.halo?.(
+        x + 2.796 * sx * sin(a),
+        y + 11.848 * sy,
+        z + 2.796 * sx * cos(a),
+        2.074,
+        0xee4021,
+        0.312,
+      );
+      kit.halo?.(
+        x + 3.102 * sx * sin(a + 0.28),
+        y + 14.827 * sy,
+        z + 3.102 * sx * cos(a + 0.28),
+        2.87,
+        0xffce7e,
+        0.237,
+      );
+      // The standard enamel collar is lettered in the generator itself.
+      if (d.text && d.text !== 'DISPATCH')
+        kit.sign(
+          d.text,
+          origin
+            .clone()
+            .mul(trs(2.302 * sx * sin(angle), 11.848 * sy, 2.302 * sx * cos(angle), 0, angle, 0)),
+          4.159 * sx,
+          1.187 * sy,
+          0xffffff,
+          d.color2 ?? 0xe03131,
+          true,
+        );
+    }
+    return;
+  }
+  const height = market ? 5 : 7.844;
+  const foot = Math.max(0, h - height);
+  if (foot > 0)
+    stock.place(
+      surfaceModel(socle),
+      origin.clone().mul(trs(0, 0, 0, 0, 0, 0, 1, (foot + 0.036) / 4.192, 1)),
+      0xa6927b,
+    );
+  const sy = (h - foot) / height;
+  stock.place(
+    surfaceModel(market ? fish : clock),
+    origin.clone().mul(trs(0, foot, 0, 0, 0, 0, 1, sy, 1)),
+  );
+  for (let i = 0; i < 4; i++) {
+    const a = i * PI * 0.5 + yaw;
+    kit.halo?.(
+      x + (w * 0.5 + 0.414) * sin(a),
+      y + h - 2.213 * sy,
+      z + (w * 0.5 + 0.414) * cos(a),
+      market ? 2.04 : 2.64,
+      0xffcf81,
+      0.231,
+    );
+  }
+}

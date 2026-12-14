@@ -154,7 +154,7 @@ function roof(f: Forge, c: Paint, [w, h, d]: V) {
 }
 
 /** Apply the local rigid pose to only the vertices just made by this part. */
-function pose(g: Geo, start: number, m: ReturnType<typeof trs>) {
+export function pose(g: Geo, start: number, m: ReturnType<typeof trs>) {
   const t = m.data;
   for (const a of [g.pos, g.nor]) {
     for (let i = start; i < a.length; i += 3) {
@@ -320,4 +320,22 @@ export function fabricatedModel(id: string, variant: string, result: EvalResult,
     radius: hypot(...hi.map((v, i) => max(Math.abs(lo[i]), Math.abs(v)))) + keel + 0.04,
     build: (near) => fabricate(id, result, near, keel),
   };
+}
+
+/** Separate the unit axes from scale, around an instance's local anchor. */
+export function rigidFrame(m: ReturnType<typeof trs>, origin: V) {
+  const frame = m.clone();
+  const t = frame.data;
+  t[12] -= origin[0];
+  t[13] -= origin[1];
+  t[14] -= origin[2];
+  const size: V = [0, 0, 0];
+  for (let col = 0; col < 3; col++) {
+    const k = 4 * col;
+    size[col] = hypot(t[k], t[k + 1], t[k + 2]);
+    if (size[col] < 1e-6) throw Error('Zero-length structural part');
+    for (let j = 0; j < 3; j++) t[k + j] /= size[col];
+  }
+
+  return { frame, size };
 }

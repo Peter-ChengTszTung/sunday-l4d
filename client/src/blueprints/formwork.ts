@@ -8,7 +8,7 @@ import { drawBasin, drawColumn, drawPropForms, formKind } from '../proplooks';
 import { M, mixPaint, type V } from '../realism/forge';
 import { Supply } from '../realism/supply';
 import type { Placement } from './surfaces';
-import { manufacture } from './fabrication';
+import { manufacture, rigidFrame } from './fabrication';
 
 const { hypot, max, abs, min, cos, sin, PI } = Math;
 type Kind = ReturnType<typeof formKind>;
@@ -181,18 +181,8 @@ export function formwork(a: Placement) {
   const plan = {
     add(g: Geo, colour: number, m: Mat4) {
       const kind = formKind(g);
-      const frame = m.clone();
+      const { frame, size } = rigidFrame(m, [a.x, a.y, a.z]);
       const t = frame.data;
-      t[12] -= a.x;
-      t[13] -= a.y;
-      t[14] -= a.z;
-      const size: V = [0, 0, 0];
-      for (let col = 0; col < 3; col++) {
-        const k = 4 * col;
-        size[col] = hypot(t[k], t[k + 1], t[k + 2]);
-        if (size[col] < 1e-6) throw Error('Zero-length part of ' + name);
-        for (let j = 0; j < 3; j++) t[k + j] /= size[col];
-      }
       if (id === 'climber' && colour === 0x9a98ac && kind === 'cyl') {
         // Place the tilted foot on its lowest rim.
         t[13] = hypot(size[0] * t[1], size[2] * t[9]) + abs(size[1] * t[5]) * 0.5;

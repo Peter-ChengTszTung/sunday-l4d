@@ -1,4 +1,3 @@
-import { socle } from './landmarks';
 import { hash2 } from '../../../shared/level';
 import {
   spec,
@@ -835,10 +834,6 @@ export const bases = [
 export function support(a: Placement) {
   const { p, area, dressing, chapter } = a;
   if (p.type !== 'pillar' || (p.look && p.look !== 'stilt')) return false;
-  if (chapter === 'ch1' && p.w === 2 && p.d === 2 && p.color === 0xd8c8a8) {
-    furnish(a, socle, 0xa6927b);
-    return true;
-  }
   let i = 3;
   switch (p.color) {
     case 0x6f6a5a:

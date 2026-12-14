@@ -1,3 +1,5 @@
+import { infrastructure, strut } from './infrastructure';
+import { siteFabrication } from './blueprints/site-fabrication';
 import { extractor, girder } from './realism/portal';
 import { portal, consignment, dislodge } from './realism/cargo';
 import { buildings } from './realism/buildings';
@@ -72,7 +74,7 @@ import { festivalLights } from './blueprints/strings';
 import { roost } from './blueprints/roost';
 import { webSpan, skylight } from './blueprints/girders';
 import { markerLight, padArt } from './blueprints/landing';
-import { clock, fish as marketClock, signalTower } from './blueprints/landmarks';
+import { landmark } from './blueprints/landmarks';
 import { placementFor, surfaceModel } from './blueprints/surfaces';
 import { shade } from './blueprints/awning';
 import { mixPaint } from './realism/forge';
@@ -450,43 +452,6 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
     signQuads.push({ sp, p, k });
   };
   /** A thin square bar from a to b (any direction), `t` thick. */
-  const strut = (
-    b: Batch,
-    color: number,
-    ax: number,
-    ay: number,
-    az: number,
-    bx: number,
-    by: number,
-    bz: number,
-    t = 0.1,
-    outline: 'box' | 'none' = 'none',
-  ): void => {
-    const dx = bx - ax,
-      dy = by - ay,
-      dz = bz - az,
-      run = Math.hypot(dx, dz),
-      len = Math.hypot(run, dy);
-    if (len < 1e-3) return;
-    // Along local x: tipped up about z, then turned about y (geo.ts `trs` applies Rx Ry Rz).
-    b.add(
-      cube,
-      color,
-      trs(
-        (ax + bx) / 2,
-        (ay + by) / 2,
-        (az + bz) / 2,
-        0,
-        run < 1e-4 ? 0 : Math.atan2(-dz, dx),
-        Math.atan2(dy, run),
-        len,
-        t,
-        t,
-      ),
-      outline,
-      0.02,
-    );
-  };
   const plan = fixtures(ctx);
   const { closedS, caps, areaAt, areas } = plan;
   /** What a prop's look may ask for besides its batch (proplooks.ts): a painted plate, a lamp that flashes. */
@@ -502,6 +467,8 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   /** Billboards with the `moonsign` look: their tubes are two meshes of their own, lit and dead (built further down). */
   const moonTubes: { off: Geo[]; on: Geo[] }[] = [];
   // Props that a vehicle shell took as its nose (areas.ts: the No. 9's bonnet) are the shell's to draw.
+  const structures = siteFabrication(def.id);
+  const additions = infrastructure(ctx, closedS, structures.batch, lookKit, glows, glowSpots);
   const built = buildings(def, closedS);
   const installation = electrics(ctx, stock, glowSpots, plan, sideDoors.openings, suspended, racks);
   if (def.id === 'ch6b') {
@@ -575,6 +542,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   for (const p of def.pickups) if (p.kind === 'obj') objectIds.set(tileID(p.x, p.y, p.z), p.id);
   for (const p of def.props) if (!built.noses.has(p) && !vehicle(stock, p)) drawProp(p);
   for (const d of def.decos) drawDeco(batchFor(d.x, d.z), d);
+  additions.bridgeWork();
+  additions.rooftopSigns();
+  structures.install(stock);
   // Wall blocks that are vehicles and machines (areas.ts `Shell`: Shuttle No. 4, Bertha's cab), dressed on their own faces.
   for (const sh of built.shells)
     drawShell(
@@ -640,6 +610,7 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
   }
   if (glows.length)
     add(meshEntity(mesh(merge(glows)), mat(drawAs(DRAW.GLOW, makeUnlit({ fog: false })))));
+  additions.clearance();
   if (signQuads.length) {
     const list = [...signSprites.values()];
     const { width: aw, height: ah } = signAtlas(list, device.maxTextureSize);
@@ -1296,45 +1267,10 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         }
         break;
       }
-      case 'clocktower': {
-        if (text) {
-          stock.place(surfaceModel(signalTower), f(trs(0, 0, 0)), d.color ?? 0xe3ddc4);
-          const [x, y, z] = pt(0, h + 2.75, 0);
-          blinks.push({ x, y, z, size: 3.4, color: 0xff3344 });
-          for (let i = 0; i < 4; i++) {
-            const a = i * Math.PI * 0.5;
-            halo(2.796 * Math.sin(a), 11.848, 2.796 * Math.cos(a), 2.074, 0xee4021, 0.312);
-            halo(
-              3.102 * Math.sin(a + 0.28),
-              14.827,
-              3.102 * Math.cos(a + 0.28),
-              2.87,
-              0xffce7e,
-              0.237,
-            );
-          }
-        } else {
-          // The island's masonry base belongs to the solid support. The
-          // fish market turret is a single, non-colliding roof ornament.
-          const market = h < 7;
-          stock.place(
-            surfaceModel(market ? marketClock : clock),
-            f(trs(0, market ? 0 : h - 7.844, 0)),
-          );
-          for (let i = 0; i < 4; i++) {
-            const a = i * Math.PI * 0.5;
-            halo(
-              (w * 0.5 + 0.414) * Math.sin(a),
-              h - 2.213,
-              (w * 0.5 + 0.414) * Math.cos(a),
-              market ? 2.04 : 2.64,
-              0xffcf81,
-              0.231,
-            );
-          }
-        }
+      case 'dispatch_tower':
+      case 'clocktower':
+        landmark(stock, d, lookKit);
         break;
-      }
       case 'flatdeck': {
         wagon(stock, d, (x, y, z) => {
           installation.source(x, y, z, 0.812, Source.shop, 0.558, 0, false);
@@ -1344,6 +1280,11 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
       }
       case 'truss':
         webSpan(stock, d, def.id);
+        break;
+      case 'rail':
+      case 'wire':
+      case 'arch':
+        additions.draw(d);
         break;
       case 'hurdle': {
         // Non-colliding Snoozeland equestrian / counting-sheep jumping fence (ch6b Parade Plaza):
@@ -1397,6 +1338,9 @@ export function buildWorld(L: Level, observeDetail?: ObserveDetail): World {
         );
         break;
       }
+      default:
+        d.kind satisfies never;
+        throw Error('Missing scenery for ' + d.kind);
     }
   }
 

@@ -52,6 +52,11 @@ function bay(name: string, h: number) {
             beam(f, c, [s * 0.741, h * 0.5, 0], [s * 0.741, h - chord, 0], 0.036, 0.054);
       }
     }
+    if (bridge) {
+      // The waist rail and crest tie into the portal shoes.
+      f.block(c, [0, 1.05, 0], [3, 0.077, 0.092], f.near ? 0.008 : 0);
+      f.block(shoe, [0, h - 0.035, 0], [3, 0.083, 0.202], f.near ? 0.008 : 0);
+    }
     if (power) {
       f.block(iron, [0, h - 0.112, -0.09], [3, 0.045, 0.052]);
       if (f.near) {
@@ -102,7 +107,7 @@ function bay(name: string, h: number) {
   });
 }
 const spans = [
-  ['viaduct', 1.5],
+  ['viaduct', 2.3],
   ['signals', 0.9],
   ['trestle', 1.56],
   ['underpass', 0.537],
@@ -119,7 +124,9 @@ export function webSpan(stock: Stock, d: Deco, chapter: string) {
   // nominal metre of headroom. Cap the frame just inside the roof skin.
   const key =
     chapter === 'ch1'
-      ? 0
+      ? (d.h ?? 1) > 1.5
+        ? 0
+        : 1
       : chapter === 'ch3'
         ? 1
         : chapter === 'ch6a'
@@ -135,7 +142,17 @@ export function webSpan(stock: Stock, d: Deco, chapter: string) {
     const u = (i + 0.5) / n;
     stock.place(
       g,
-      trs(d.x + u * dx, d.y, d.z + u * dz, 0, Math.atan2(-dz, dx), 0, len / (n * 3), 1, 1),
+      trs(
+        d.x + u * dx,
+        d.y,
+        d.z + u * dz,
+        0,
+        Math.atan2(-dz, dx),
+        0,
+        len / (n * 3),
+        chapter === 'ch1' ? (d.h ?? 1) / spans[key][1] : 1,
+        1,
+      ),
       d.color ?? (key === 0 ? 0x765942 : 0x855643),
     );
   }
