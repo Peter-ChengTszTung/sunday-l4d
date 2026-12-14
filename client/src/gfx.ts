@@ -92,6 +92,7 @@ export { rgb, type V3 };
  *   bucket      tie  what                                                             material
  *   HORDE_DEPTH 251 < crowd cover with a positive depth bias and no colour writes    hordeSurface
  *   ITEM   250  <=   guns in hands, pick-up models, mounted guns (ink in the mesh)    toonInkMat
+ *   SCENERY_DEPTH 241 < biased depth of instanced, opaque scenery only                scenerySurface
  *   SOLID  240  <=   walls, props, slab edges, stairs, clutter: the big occluders     toonMat
  *   DOOR   230  <    doors                                                            a chapter's makeToon
  *   GOO_INK 220 <    the ink hull of a goo glob                                       outlineMat
@@ -137,6 +138,7 @@ export { rgb, type V3 };
 export const DRAW = {
   HORDE_DEPTH: 251,
   ITEM: 250,
+  SCENERY_DEPTH: 241,
   SOLID: 240,
   DOOR: 230,
   GOO_INK: 220,
@@ -602,12 +604,44 @@ const INST_ATTR = {
   aI3: pc.SEMANTIC_ATTR14,
   aITint: pc.SEMANTIC_ATTR15,
 };
+
+// Both passes use the same invariant position calculation, including
+// animated parts. Bias the preliminary surface away by two depth units.
+// The colour draws retain their normal depth tests and tie order.
+function earlyDepth(
+  bucket: number,
+  uniqueName: string,
+  attributes: Record<string, string>,
+  vertexGLSL: string,
+) {
+  const m = new pc.ShaderMaterial({
+    uniqueName,
+    attributes,
+    vertexGLSL,
+    fragmentGLSL: 'void main(void){gl_FragColor=vec4(0.);}',
+  });
+  m.redWrite = m.greenWrite = m.blueWrite = m.alphaWrite = false;
+  m.depthBias = 2;
+  drawAs(bucket, m);
+  m.update();
+  return m;
+}
+
 // Instanced solid scenery keeps its individual baked paint slots. A colour
 // replaces the enamel, dyed linen and hardwood slots, leaving trim and lights alone.
+const sceneryVS = 'invariant gl_Position;\n' + toonVS(false, false, false, true, false, true);
+const sceneryAttributes = { ...ATTR, ...INST_ATTR };
+export const scenerySurface = earlyDepth(
+  DRAW.SCENERY_DEPTH,
+  'SceneryDepth',
+  sceneryAttributes,
+  sceneryVS,
+);
+scenerySurface.setParameter('uNear', NEAR_OFF);
 export const sceneryMat = new pc.ShaderMaterial({
   uniqueName: 'Scenery',
-  attributes: { ...ATTR, ...INST_ATTR },
-  vertexGLSL: toonVS(false, false, false, true, false, true),
+  attributes: sceneryAttributes,
+  vertexGLSL: sceneryVS,
   fragmentGLSL: surfaceShader(MATE_TORCHES, false, false, true, false, false, true),
 });
 sceneryMat.setParameter('uFogOn', 1);
@@ -712,22 +746,12 @@ const hordeVS = 'invariant gl_Position;\n' + toonVS(false, true, false, false, t
 // Position math is invariant across the colour and depth programs. A
 // depth-only draw rejects hidden fragments before skin, wound, cloth,
 // weather, light and shadow evaluation in the expensive material.
-export const hordeSurface = new pc.ShaderMaterial({
-  uniqueName: 'HordeDepth',
-  attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
-  vertexGLSL: hordeVS,
-  fragmentGLSL: 'void main(void){gl_FragColor=vec4(0.);}',
-});
-hordeSurface.redWrite =
-  hordeSurface.greenWrite =
-  hordeSurface.blueWrite =
-  hordeSurface.alphaWrite =
-    false;
-// Bias the preliminary surface away by two depth units. The colour
-// pass keeps strict LESS, including ties with a wall or a teammate.
-hordeSurface.depthBias = 2;
-drawAs(DRAW.HORDE_DEPTH, hordeSurface);
-hordeSurface.update();
+export const hordeSurface = earlyDepth(
+  DRAW.HORDE_DEPTH,
+  'HordeDepth',
+  { ...SKIN_ATTR, ...HORDE_ATTR },
+  hordeVS,
+);
 export const hordeToonMat = new pc.ShaderMaterial({
   uniqueName: 'ToonHorde',
   attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
@@ -1323,6 +1347,7 @@ export function prewarmShaders(): void {
     outlinePartsMat,
     hordeToonMat,
     hordeSurface,
+    scenerySurface,
     toonTexMat,
     flatMat,
     inkLineMat,

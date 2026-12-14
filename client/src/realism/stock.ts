@@ -13,6 +13,7 @@ import {
   INST_FORMAT,
   meshEntity,
   sceneryMat,
+  scenerySurface,
   foliageMat,
   oceanMat,
 } from '../gfx';
@@ -52,7 +53,7 @@ interface SetOfCopies {
   changed?: boolean;
 }
 interface Stream {
-  mi?: pc.MeshInstance;
+  passes: pc.MeshInstance[];
   open(): pc.MeshInstance;
   vb?: pc.VertexBuffer;
   data?: Float32Array;
@@ -135,11 +136,12 @@ export class Stock {
       }
       for (let l = 0; l < (group.model.detail === Infinity ? 1 : 2); l++) {
         const stream: Stream = {
+          passes: [],
           count: 0,
           bounds: new pc.BoundingBox(),
           tris: 0,
           open: () => {
-            if (stream.mi) return stream.mi;
+            if (stream.passes.length) return stream.passes[0];
             const model = group.model;
             const geo = model.build(l === 0);
             const mesh = ctx.mesh(geo);
@@ -151,13 +153,24 @@ export class Stock {
                 model.key + '-' + l,
               ),
             );
-            const mi = entity.render!.meshInstances[0];
-            mi.setInstancing(true, this.optimized);
-            mi.visible = false;
-            stream.mi = mi;
+            const main = entity.render!.meshInstances[0];
+            stream.passes.push(main);
+            // Reuse the exact packed transforms, swept bounds and LOD.
+            // Leave cutouts and moving water to their own shaders. Only
+            // the main entity belongs to the shadow caster layer.
+            if (main.material === sceneryMat) {
+              const depth = ctx.add(
+                meshEntity(mesh, scenerySurface, undefined, entity.name + '-depth'),
+              );
+              stream.passes.push(depth.render!.meshInstances[0]);
+            }
+            for (const mi of stream.passes) {
+              mi.setInstancing(true, this.optimized);
+              mi.visible = false;
+            }
             stream.tris = geo.idx.length / 3;
             this.opened++;
-            return mi;
+            return main;
           },
         };
         if (!cached) {
@@ -284,22 +297,24 @@ export class Stock {
             s.vb = new pc.VertexBuffer(device, INST_FORMAT, list.length, {
               usage: pc.BUFFER_DYNAMIC,
             });
-            s.open().setInstancing(s.vb, this.optimized);
+            s.open();
+            for (const mi of s.passes) mi.setInstancing(s.vb, this.optimized);
             // The default backing store is an ArrayBuffer until setData is called.
             s.data = new Float32Array(s.vb.lock() as ArrayBuffer);
           }
           s.data.set(p.row, s.count++ * INST_FLOATS);
         }
       for (const s of lod) {
-        if (!s.mi) continue;
         if (s.count) {
-          if (this.optimized) s.mi.setCustomAabb(s.bounds);
           // The first unlock initializes the whole store. On subsequent
           // frames only the packed visible prefix needs to cross the bus.
           s.vb!.unlock(0, s.count * INST_FLOATS * Float32Array.BYTES_PER_ELEMENT);
         }
-        s.mi.instancingCount = s.count;
-        s.mi.visible = s.count > 0;
+        for (const mi of s.passes) {
+          if (s.count && this.optimized) mi.setCustomAabb(s.bounds);
+          mi.instancingCount = s.count;
+          mi.visible = s.count > 0;
+        }
       }
     }
   }
@@ -355,7 +370,7 @@ export class Stock {
     this.lastSet = undefined;
     for (const { lod } of this.streams)
       for (const s of lod) {
-        s.mi?.setInstancing(null);
+        for (const mi of s.passes) mi.setInstancing(null);
         s.vb?.destroy();
       }
     this.opened = this.variants = 0;

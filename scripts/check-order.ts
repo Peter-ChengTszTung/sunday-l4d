@@ -6,7 +6,7 @@
 //      on the engine's default bucket: its order by material and mesh alone);
 //   2. checks the order is the table's: no opaque draw of the World layer without a row, no blended draw
 //      with one, and the rows in the table's order down the frame;
-//   3. check the biased crowd depth-only pass separately, then for every pair of colour draws works out which shows where their depths are equal, before (the later
+//   3. check the biased crowd and scenery depth-only passes separately, then for every pair of colour draws work out which shows where their depths are equal, before (the later
 //      one: every depth test was "less or equal") and now (the later one, unless it tests "less": then
 //      the earlier). A pair whose winner changed is an error unless
 //        - both are still geometry of the world: then 4. must find nothing; or
@@ -212,13 +212,24 @@ for (let ch = 0; ch < chapterCount(); ch++) {
     // Prove its order and bias independently: its own unshifted fragment
     // must still be able to pass LESS, as must a wall in the same plane.
     // Leave every comparison between two colour-writing rows intact.
-    for (const { material: m, drawBucket } of now) {
-      if (m !== gfx.hordeSurface && drawBucket !== DRAW.HORDE_DEPTH) continue;
+    const shadows = new Set(gfx.app.scene.layers.getLayerById(gfx.CAST)!.meshInstances);
+    const scenery = new Map(
+      now.filter((mi) => mi.material === gfx.sceneryMat).map((mi) => [mi.mesh, mi]),
+    );
+    let pairsOfProps = 0;
+    for (const mi of now) {
+      const { material: m, drawBucket } = mi;
+      const stock = m === gfx.scenerySurface || drawBucket === DRAW.SCENERY_DEPTH;
+      if (!stock && m !== gfx.hordeSurface && drawBucket !== DRAW.HORDE_DEPTH) continue;
+      const depth = stock ? gfx.scenerySurface : gfx.hordeSurface;
+      const colour = stock ? gfx.sceneryMat : gfx.hordeToonMat;
       if (
-        m !== gfx.hordeSurface ||
-        drawBucket !== DRAW.HORDE_DEPTH ||
-        drawBucket <= DRAW.ITEM ||
-        drawBucket <= DRAW.HORDE ||
+        m !== depth ||
+        (stock
+          ? drawBucket !== DRAW.SCENERY_DEPTH || drawBucket >= DRAW.ITEM || drawBucket <= DRAW.SOLID
+          : drawBucket !== DRAW.HORDE_DEPTH ||
+            drawBucket <= DRAW.ITEM ||
+            drawBucket <= DRAW.HORDE) ||
         !m.depthWrite ||
         !m.depthTest ||
         !less(m) ||
@@ -228,17 +239,36 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         m.greenWrite ||
         m.blueWrite ||
         m.alphaWrite ||
-        !gfx.hordeSurface.shaderDesc?.vertexGLSL ||
-        gfx.hordeSurface.shaderDesc.vertexGLSL !== gfx.hordeToonMat.shaderDesc?.vertexGLSL
+        !depth.shaderDesc?.vertexGLSL?.includes('invariant gl_Position;') ||
+        depth.shaderDesc.vertexGLSL !== colour.shaderDesc?.vertexGLSL ||
+        shadows.has(mi)
       )
-        fail('invalid early crowd depth pass');
+        fail('invalid early depth pass ' + cls(mi));
+      if (stock) {
+        const solid = scenery.get(mi.mesh);
+        if (
+          !solid ||
+          !shadows.has(solid) ||
+          solid.instancingData?.vertexBuffer !== mi.instancingData?.vertexBuffer ||
+          mi.instancingCount !== solid.instancingCount ||
+          mi.visible !== solid.visible ||
+          mi.cull !== solid.cull ||
+          !mi.aabb.center.equals(solid.aabb.center) ||
+          !mi.aabb.halfExtents.equals(solid.aabb.halfExtents)
+        )
+          fail('unmatched scenery depth stream ' + mi.node.name);
+        scenery.delete(mi.mesh);
+        pairsOfProps++;
+      }
     }
+    if (isWorld && !pairsOfProps) fail('no scenery depth streams checked');
     // 3. who wins a colour tie, pair by pair
     const posBefore = new Map(before.map((mi, i) => [mi, i])),
       posNow = new Map(now.map((mi, i) => [mi, i]));
     /** Does the winner of a tie between two draws (or between two triangles of one) differ from before? */
     const changed = (a: MI, b: MI): boolean => {
       if (a.material === gfx.hordeSurface || b.material === gfx.hordeSurface) return false;
+      if (a.material === gfx.scenerySurface || b.material === gfx.scenerySurface) return false;
       if (a === b) return less(a.material);
       const laterBefore = posBefore.get(a)! > posBefore.get(b)! ? a : b,
         later = posNow.get(a)! > posNow.get(b)! ? a : b;
