@@ -376,9 +376,11 @@ ${pile}
         }
       }
     }
+    #ifndef PLANE_CEIL
     ${finishes}
     ${pigment}
     ${ageing}
+    #endif
     #ifdef WOODLAND
     ${screen}
     if(tag==9.){
@@ -452,7 +454,11 @@ ${foliage ? plantMask : ''}
   uniform sampler2D uLightMap;
   uniform vec2 uLightScale;
   uniform vec3 uLightLv;
-  uniform float uCeil;
+  #ifdef PLANE_CEIL
+    const float uCeil=float(PLANE_CEIL);
+  #else
+    uniform float uCeil;
+  #endif
   uniform float uTerrain;
   uniform sampler2D uLoam;
   uniform sampler2D uResidue;
@@ -631,7 +637,9 @@ ${foliage ? plantMask : ''}
       lights=pow(lights,vec2(5.))*smoothstep(vec2(.016),vec2(.19),lm.gb);
       c+=(uLampWarm*lights.x+uLampCool*lights.y)*f*(.92+puddle*1.23);
     }
+    #ifndef PLANE_CEIL
     ${foliage ? transmission : polish}
+    #endif
     c*=shade;
     ${stageLight}
     // Shared player and network beam falloff. Preserve colour and shape cues

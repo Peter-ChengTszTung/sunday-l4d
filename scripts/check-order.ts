@@ -20,6 +20,7 @@
 // by 3.), and how many do within each material.
 // Exit code 1 on errors. Usage: npm run check:order [chapterIndex]
 import type * as PC from 'playcanvas';
+import { TESTROOM_CH } from '../shared/testroom';
 
 await import('./headless');
 const pc = await import('playcanvas');
@@ -147,6 +148,46 @@ fx.update(0.016, new pc.Quat(), at);
     `characters: ${checked} unique meshes, surfaces of one part in one plane (overlapping, same side, differently coloured): ${total}`,
   );
 }
+// Verify the actual GPU inputs of all specialised materials. A new surface
+// family must deliberately opt into the general shader or extend its role.
+function checkPlanes(ch: string) {
+  let floors = 0;
+  for (const mi of gfx.app.scene.layers.getLayerByName('World')!.meshInstances) {
+    const mat = mi.material as PC.ShaderMaterial;
+    if (!mat) continue;
+    const decal = mat.shaderDesc?.uniqueName === 'ToonDecal';
+    const ceiling = mat === gfx.ceilMat;
+    const floor = mat === gfx.toonTexMat;
+    if (!decal && !floor && !ceiling) continue;
+    if (floor) floors++;
+    const role = ceiling ? 'ceiling' : decal ? 'decal' : 'floor';
+    if (
+      mat.defines.get('PLANE_CEIL') !== String(+ceiling) ||
+      mat.defines.get('FIXED_FINISH') !== (ceiling ? undefined : '255')
+    )
+      fail(ch + ' ' + role + ' has the wrong finish program');
+    const mesh = mi.mesh;
+    if (!mesh) {
+      fail(ch + ' missing ' + role + ' mesh');
+      continue;
+    }
+    const rgba = new Uint8Array(mesh.vertexBuffer.numVertices * 4);
+    const n = mesh.getColors(rgba);
+    if (!n || n * 4 !== rgba.length) fail(ch + ' ' + role + ' lost a surface attribute');
+    for (let i = 3; i < rgba.length; i += 4) {
+      const tag = rgba[i];
+      if (
+        ceiling
+          ? tag === 0 || tag === 1 || tag === 2 || tag === 5
+          : tag === 255 || (floor && (tag === 3 || tag === 6))
+      )
+        continue;
+      fail(ch + ' ' + role + ' cannot render tag ' + tag + ' on ' + mi.node.name);
+      break;
+    }
+  }
+  if (!floors) fail(ch + ' no textured floor');
+}
 const inertSfx = new Proxy(function () {}, { get: () => () => undefined }) as never;
 
 for (let ch = 0; ch < chapterCount(); ch++) {
@@ -154,6 +195,7 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   const L = getLevel(ch),
     world = buildWorld(L),
     root = gfx.app.root.findByName('world') as PC.Entity;
+  checkPlanes(L.def.id);
   const mounts = buildMounts(L),
     pieces = buildSetPieces(L, inertSfx, fx, world);
   const inland = !['ch6a', 'ch6b'].includes(L.def.id);
@@ -424,6 +466,12 @@ for (let ch = 0; ch < chapterCount(); ch++) {
   }
   pieces.dispose();
   mounts.dispose();
+  world.dispose();
+}
+if (only === -1 || only === TESTROOM_CH) {
+  const L = getLevel(TESTROOM_CH),
+    world = buildWorld(L);
+  checkPlanes(L.def.id);
   world.dispose();
 }
 process.exit(failed ? 1 : 0);

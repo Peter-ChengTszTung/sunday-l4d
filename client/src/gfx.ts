@@ -787,6 +787,18 @@ hordeInkMat.setParameter('uFogOn', 1);
 hordeInkMat.cull = pc.CULLFACE_FRONT;
 hordeInkMat.update();
 drawAs(DRAW.HORDE_INK, hordeInkMat);
+// The floor, decal and ceiling builders never use prop or character finishes.
+// Keep vSurface live for ground type, wet shores and venue ceiling patterns.
+// check:order reads every mesh to guard these assumptions.
+function planeMaterial(m: pc.ShaderMaterial, ceiling: boolean) {
+  m.setParameter('uTint', [1, 1, 1]);
+  m.setParameter('uFogOn', 1);
+  m.setParameter('uCeil', +ceiling);
+  if (flags.get('planeShader') !== 'all') {
+    m.setDefine('PLANE_CEIL', String(+ceiling));
+    if (!ceiling) m.setDefine('FIXED_FINISH', '255');
+  }
+}
 /** Shared textured toon material: set `uTex` per mesh instance. */
 export const toonTexMat = new pc.ShaderMaterial({
   uniqueName: 'ToonTex',
@@ -794,9 +806,7 @@ export const toonTexMat = new pc.ShaderMaterial({
   vertexGLSL: 'invariant gl_Position;\n' + toonVS(true),
   fragmentGLSL: toonFS(true),
 });
-toonTexMat.setParameter('uTint', [1, 1, 1]);
-toonTexMat.setParameter('uFogOn', 1);
-toonTexMat.setParameter('uCeil', 0);
+planeMaterial(toonTexMat, false);
 toonTexMat.update();
 drawAs(DRAW.FLOOR, toonTexMat);
 /** Shared optical model for worn paint applied to structure and paving.
@@ -808,9 +818,7 @@ export function makeDecal() {
     vertexGLSL: toonVS(true),
     fragmentGLSL: surfaceShader(MATE_TORCHES, true, false, false, false, true),
   });
-  m.setParameter('uTint', [1, 1, 1]);
-  m.setParameter('uFogOn', 1);
-  m.setParameter('uCeil', 0);
+  planeMaterial(m, false);
   m.blendType = pc.BLEND_NORMAL;
   m.depthWrite = false;
   m.update();
@@ -823,9 +831,7 @@ export const ceilMat = new pc.ShaderMaterial({
   vertexGLSL: 'invariant gl_Position;\n' + toonVS(true),
   fragmentGLSL: toonFS(true),
 });
-ceilMat.setParameter('uTint', [1, 1, 1]);
-ceilMat.setParameter('uFogOn', 1);
-ceilMat.setParameter('uCeil', 1);
+planeMaterial(ceilMat, true);
 ceilMat.update();
 drawAs(DRAW.CEIL, ceilMat);
 
