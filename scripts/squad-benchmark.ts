@@ -14,6 +14,7 @@ export async function measureSquad(
   group: Party,
   stage: 'performance' | 'stress' | 'skirmish',
   profile: boolean,
+  compare: string,
 ) {
   assert(['performance', 'stress', 'skirmish'].includes(stage));
   const stress = stage === 'stress',
@@ -23,6 +24,7 @@ export async function measureSquad(
   const monitor = 1; // first Realism client in the alternating lineup
   const observer = clients[monitor];
   const samples: Sample[] = [];
+  const marginal: Record<string, unknown> = {};
   const setup = {
     room: group.room,
     ids: group.ids,
@@ -143,6 +145,17 @@ export async function measureSquad(
         assert(focus.events.zdie > 20, 'not enough attackers replaced');
       }
       assert.equal(focus.cull, 'baked');
+      if (compare && (boss || replenish)) {
+        // Hold the final observed frame only after the last real sample.
+        // The other sockets stay live. Leave the three peer renderers
+        // paused throughout the paired timings on the observer.
+        await group.all((p) =>
+          p.call(`engine.off('update',q.play);
+          g.mouse.left=false;g.keys.delete('KeyW');`),
+        );
+        const { comparePass } = await import('./compare-pass');
+        marginal[scene] = await comparePass(observer, scene, compare);
+      }
     } finally {
       await group.all((p) =>
         p.call(`if(q.play)engine.off('update',q.play);
@@ -169,7 +182,7 @@ export async function measureSquad(
     if (!profile) await group.capture(scene);
     writeFileSync(
       join(group.dir, 'benchmark.json'),
-      JSON.stringify({ startup: setup, samples }, null, 2) + '\n',
+      JSON.stringify({ startup: setup, samples, marginal }, null, 2) + '\n',
     );
   }
   if (finish) {

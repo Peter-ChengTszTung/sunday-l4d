@@ -150,6 +150,8 @@ async function capture(id: string, pose: unknown, page = host, approach?: number
     : undefined;
   const info = await page.eval(`(()=>{
  const d=engine.graphicsDevice,gl=d.canvas.getContext('webgl2'),ext=gl.getExtension('WEBGL_debug_renderer_info');
+ const error=gl.getError();
+ if(error!==gl.NO_ERROR)throw Error('WebGL error '+error+' before capture');
  const failed=programs.filter(p=>gl.isProgram(p)&&!gl.getProgramParameter(p,gl.LINK_STATUS));
  if(gl.isContextLost()||failed.length||errors.length)throw Error([...errors,...failed.map(p=>gl.getProgramInfoLog(p))].join(' ').slice(0,12000));
  return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),browser:navigator.userAgent,version:engineInfo.version,width:d.width,height:d.height,draws:engine.stats.drawCalls.total,vram:d._vram, stock:globalThis.__level?.stats().stock,cull:globalThis.__level?.stats().cull?.mode};
@@ -244,6 +246,7 @@ try {
       opt('lineup', 'mixed'),
       !args.includes('--software'),
       args.includes('--play-costs'),
+      opt('pair-cost'),
     );
   } else if (opt('restore')) {
     const { recover } = await import('./recover');

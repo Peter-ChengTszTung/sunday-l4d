@@ -180,6 +180,7 @@ export async function party(
   lineup: string,
   hardware: boolean,
   profile = false,
+  compare = '',
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
@@ -196,6 +197,11 @@ export async function party(
     return enhanced ? 'realistic' : 'classic';
   });
   const timing = stage === 'performance' || stage === 'stress' || stage === 'skirmish';
+  if (compare)
+    assert(
+      timing && stage !== 'stress' && modes[1] === 'realistic' && !profile,
+      'Use a single measured Realism view for squad comparisons',
+    );
   assert(!profile || timing, 'A squad profile requires a benchmark stage');
   // Match the Sharp cap used in solo trials. Use a 1x device for
   // 1440x810 instead of changing filtering to hit the intended viewport.
@@ -253,7 +259,8 @@ export async function party(
         [...group.ids].sort((a, b) => a - b),
         'join order',
       );
-    if (timing) await (await import('./squad-benchmark')).measureSquad(group, stage, profile);
+    if (timing)
+      await (await import('./squad-benchmark')).measureSquad(group, stage, profile, compare);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')

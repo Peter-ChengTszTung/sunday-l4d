@@ -95,6 +95,35 @@ const install = `
           for(const copy of copies)copy.destroy();
           mat.destroy();
         });
+      }else if(mode==='wholeWalkers'){
+        // Same meshes, bounds, post-cull instance counts and depth passes.
+        // Temporarily draw the whole mesh in the general colour program.
+        const colours=world.meshInstances.filter(mi=>mi.visible&&mi.instancingCount>0&&
+          mi.drawCommands?.has(null)&&surfaces.get(mi.material)?.desc.uniqueName==='ToonHorde');
+        const checks=new Map();
+        for(const mi of colours){
+          const vb=mi.instancingData.vertexBuffer;
+          const cmd=mi.drawCommands.get(null);
+          const audit=checks.get(vb)??{whole:0,total:0,mesh:mi.mesh,n:mi.instancingCount};
+          if(mi.mesh!==audit.mesh||mi.instancingCount!==audit.n)throw Error('Crowd instance drift');
+          for(let i=0;i<cmd.count;i++){
+            if(cmd.impl.glInstanceCounts[i]!==audit.n)throw Error('Crowd prefix drift');
+            audit.total+=cmd.impl.glCounts[i];
+          }
+          if(mi.material.getDefine('FIXED_FINISH')){
+            mi.visible=false;
+            active.push(()=>{mi.visible=true});
+          }else{
+            audit.whole++;
+            const commands=mi.drawCommands;
+            mi.drawCommands=null;
+            active.push(()=>{mi.drawCommands=commands});
+          }
+          checks.set(vb,audit);
+        }
+        if(!checks.size)throw Error('No grouped walkers');
+        for(const {whole,total,mesh} of checks.values())
+          if(whole!==1||total!==mesh.primitive[0].count)throw Error('Crowd colour coverage changed');
       }else if(mode==='fullLeaves'){
         // Hold the same atlas, footprint and cutout. Vary only the channel count.
         const m=[...surfaces.keys()].find(m=>m.shaderDesc.uniqueName==='Canopy');
@@ -214,7 +243,9 @@ const install = `
           const src=desc.fragmentGLSL;
           let code=src;
           if(level==='flat')code='void main(void){gl_FragColor=vec4(.23,.26,.29,1.);}';
-          if(level==='bare')code=src.replace('float tag=floor(vSurface+.5);','const float tag=0.;');
+          if(level==='bare')code=src
+            .replace('float tag=floor(vSurface+.5);','const float tag=0.;')
+            .replace('const float tag=float(FIXED_FINISH);','const float tag=0.;');
           if(level==='finish'||level==='inputs'){
             const at=src.indexOf(level==='finish'?'float day=uClimate.x;':'const float actor=');
             if(at===-1)throw Error('No diagnostic cutoff for '+mode);
@@ -401,6 +432,7 @@ export async function comparePass(p: Player, scene: string, options: string) {
           'structure',
           'pave',
           'fullLeaves',
+          'wholeWalkers',
           'upper',
           'grade',
           'live',

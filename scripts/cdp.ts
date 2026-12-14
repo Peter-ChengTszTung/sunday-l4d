@@ -221,8 +221,18 @@ export async function launchChromium(
         data: string;
         value?: unknown[];
         dataLossOccurred?: boolean;
+        entry?: { level: string; source: string; text: string };
       };
     };
+    if (msg.method === 'Log.entryAdded' && msg.params?.entry) {
+      const { level, source, text } = msg.params.entry;
+      if (
+        (source === 'rendering' || /WebGL|GL_INVALID/.test(text)) &&
+        (level === 'error' || level === 'warning')
+      )
+        console.warn(level, source, text.slice(0, 300));
+      return;
+    }
     if (msg.method === 'Tracing.dataCollected' && tracing) {
       for (const e of msg.params?.value ?? []) tracing.events.push(e);
       return;
@@ -276,6 +286,7 @@ export async function launchChromium(
 
   try {
     await send('Page.enable');
+    if (process.argv.includes('--driver-log')) await send('Log.enable');
     await send('Runtime.enable');
     await send('Emulation.setDeviceMetricsOverride', {
       width,
