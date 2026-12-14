@@ -22,7 +22,7 @@
     "check:adaptive": "tsx scripts/check-adaptive.ts",
     "check:stock": "tsx scripts/stock-catalog.ts",
     "bake:cull": "tsx scripts/bake-cull.ts",
-    "check:horde": "tsx scripts/check-horde.ts",
+    "check:horde": "tsx scripts/check-horde.ts && tsx scripts/check-horde.ts --multi",
     "check:sight": "tsx scripts/check-sight.ts",
     "check:order": "tsx scripts/check-order.ts",
     "check:graphics": "tsx scripts/check-graphics.ts",

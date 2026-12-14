@@ -8,6 +8,7 @@ import { wind } from './realism/silva';
 import { press } from './realism/press';
 import * as pc from 'playcanvas';
 import { M } from './realism/forge';
+import { walkerFinishes } from './realism/surface-runs';
 import { B, BONES, LAYER, LID_LINE } from './realism/skeleton';
 import { type Geo, box, make, merge, toMesh, quatXYZ, trs } from './geo';
 import { cityMaterial } from './realism/city';
@@ -754,17 +755,25 @@ export const hordeSurface = earlyDepth(
   { ...SKIN_ATTR, ...HORDE_ATTR },
   hordeVS,
 );
-export const hordeToonMat = new pc.ShaderMaterial({
-  uniqueName: 'ToonHorde',
-  attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
-  vertexGLSL: hordeVS,
-  fragmentGLSL: toonFS(false, false, false, true),
-});
-hordeToonMat.setParameter('uTint', [1, 1, 1]);
-hordeToonMat.setParameter('uFogOn', 1);
-hordeToonMat.setParameter('uCeil', 0);
-hordeToonMat.update();
-drawAs(DRAW.HORDE, hordeToonMat);
+const hordeFS = toonFS(false, false, false, true);
+function hordeMaterial(tag?: number) {
+  const mat = new pc.ShaderMaterial({
+    uniqueName: 'ToonHorde',
+    attributes: { ...SKIN_ATTR, ...HORDE_ATTR },
+    vertexGLSL: hordeVS,
+    fragmentGLSL: hordeFS,
+  });
+  if (tag !== undefined) mat.setDefine('FIXED_FINISH', String(tag));
+  mat.setParameter('uTint', [1, 1, 1]);
+  mat.setParameter('uFogOn', 1);
+  mat.setParameter('uCeil', 0);
+  mat.update();
+  return drawAs(DRAW.HORDE, mat);
+}
+export const hordeToonMat = hordeMaterial();
+export const hordeFinishes = new Map<number, pc.ShaderMaterial>();
+if (device.supportsMultiDraw && flags.get('walkerShader') !== 'all')
+  for (const tag of walkerFinishes) hordeFinishes.set(tag, hordeMaterial(tag));
 export const hordeInkMat = new pc.ShaderMaterial({
   uniqueName: 'OutlineHorde',
   attributes: { ...ATTR, ...HORDE_ATTR },
@@ -975,6 +984,7 @@ export function setTerrain(kind: 0 | 1 | 2 | 3) {
     sceneryMat,
     toonPartsMat,
     hordeToonMat,
+    ...hordeFinishes.values(),
     foliageMat,
     toonVM,
     toonInkMat,
@@ -1412,6 +1422,7 @@ export function prewarmShaders(): void {
     toonPartsMat,
     outlinePartsMat,
     hordeToonMat,
+    ...hordeFinishes.values(),
     hordeSurface,
     scenerySurface,
     toonTexMat,

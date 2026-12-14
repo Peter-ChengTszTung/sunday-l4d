@@ -1,6 +1,7 @@
 // Local articulated actors. One opaque draw per rig, or a shared horde draw
 // with per-instance bone fetch. Model forward is -Z, positions in metres.
 import * as pc from 'playcanvas';
+import { surfaceRuns, walkerRuns } from './realism/surface-runs';
 import { fitExtent } from './realism/extent';
 import { type Geo, make, merge as mergeGeo, trs, toMesh } from './geo';
 import {
@@ -8,6 +9,7 @@ import {
   draw,
   meshEntity,
   toonPartsMat,
+  hordeFinishes,
   makeUnlit,
   setRot,
   WORLD,
@@ -126,7 +128,12 @@ function installMesh(key: string, data: Garment, aabb: pc.BoundingBox) {
   cache.set(key, m);
   if (data.middle) {
     fitExtent(m, data);
-    cache.set(key + '|rank', pinnedView(m, data.middle));
+    const rank = pinnedView(m, data.middle);
+    cache.set(key + '|rank', rank);
+    if (hordeFinishes.size) {
+      walkerRuns.set(m, surfaceRuns(data.idx, data.skin));
+      walkerRuns.set(rank, surfaceRuns(data.middle, data.skin));
+    }
   }
   return m;
 }

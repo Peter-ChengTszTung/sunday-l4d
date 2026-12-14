@@ -7,12 +7,14 @@
 //   - hiding, pooling (remove) and growing past the first buffer sizes;
 //   - the instanced shaders compile (glslangValidator, if installed).
 // Exit code 1 on errors. Usage: npm run check:horde
+import assert from 'node:assert/strict';
 import type * as PC from 'playcanvas';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const multi = process.argv.includes('--multi');
 // ------------------------------------------------------------------ a browser that draws nothing
 const g = globalThis as Record<string, unknown>;
 const inert = (over: Record<string, unknown> = {}): unknown =>
@@ -40,8 +42,8 @@ function fakeGL(canvas: unknown): unknown {
               : p === 0x8ca6
                 ? null
                 : 4096,
-    getExtension: () => null,
-    getSupportedExtensions: () => [],
+    getExtension: (name: string) => (multi && name === 'WEBGL_multi_draw' ? {} : null),
+    getSupportedExtensions: () => (multi ? ['WEBGL_multi_draw'] : []),
     getShaderPrecisionFormat: () => ({ precision: 23, rangeMin: 127, rangeMax: 127 }),
     getContextAttributes: () => ({ antialias: true, alpha: false, depth: true, stencil: true }),
     checkFramebufferStatus: () => 0x8cd5,
@@ -290,6 +292,74 @@ for (let i = 0; i < N; i++) {
   twins.push({ plain, inst, type, dead: i % 17 === 0 ? 1 : 0 });
 }
 const horde = zombieHorde()!;
+// Inspect the submitted WebGL ranges independently of the worker and
+// surface splitter. Cross-check the actual bytes against the canonical
+// skin attribute of every indexed corner, including mixed triangles.
+const { M } = await import('../client/src/realism/forge');
+const fixed: number[] = [M.infected, M.weave];
+const expectedPasses = multi ? 1 + fixed.length : 1;
+assert.equal(gfx.device.supportsMultiDraw, multi);
+assert.deepEqual([...gfx.hordeFinishes.keys()], multi ? fixed : []);
+const checked = new Set<PC.Mesh>();
+function checkColour(base: PC.MeshInstance) {
+  const n = base.instancingCount,
+    mesh = base.mesh!;
+  const world = gfx.app.scene.layers.getLayerById(gfx.WORLD)!;
+  const shadows = gfx.app.scene.layers.getLayerById(gfx.CAST)!;
+  const group = world.meshInstances.filter(
+    (mi) =>
+      mi.mesh === mesh &&
+      mi.instancingData?.vertexBuffer === base.instancingData?.vertexBuffer &&
+      mi.material !== gfx.hordeSurface,
+  );
+  assert.equal(group.length, expectedPasses);
+  if (!multi) {
+    assert.equal(base.drawCommands, null);
+    return;
+  }
+  const audit = n > 0 && !checked.has(mesh);
+  const indices: number[] = [],
+    skin: number[] = [];
+  if (audit) {
+    mesh.getIndices(indices);
+    mesh.getUvs(0, skin);
+    assert.equal(indices.length, mesh.primitive[0].count);
+    checked.add(mesh);
+  }
+  const hits = new Uint8Array(indices.length / 3);
+  for (const mi of group) {
+    assert.equal(mi.instancingCount, n);
+    assert.equal(mi.visible, n > 0, 'empty multi-draw submitted before its first buffer upload');
+    assert.equal(mi.drawBucket, base.drawBucket);
+    assert(!shadows.meshInstances.includes(mi));
+    const mat = mi.material!;
+    const pose = (m: PC.Material) => (m.getParameter('uPose') as { data: PC.Texture }).data;
+    assert(pose(mat) === pose(gfx.hordeToonMat));
+    const tag = Number(mat.defines.get('FIXED_FINISH') ?? -1);
+    assert(mat === (tag === -1 ? gfx.hordeToonMat : gfx.hordeFinishes.get(tag)));
+    const commands = mi.drawCommands!.get(null)!;
+    assert.equal(commands.count > 0, n > 0);
+    const driver = commands.impl as {
+      glOffsetsBytes: Int32Array;
+      glCounts: Int32Array;
+      glInstanceCounts: Int32Array;
+    };
+    for (let i = 0; i < commands.count; i++) {
+      assert.equal(driver.glInstanceCounts[i], n);
+      if (!audit) continue;
+      const a = driver.glOffsetsBytes[i] / mesh.indexBuffer[0].bytesPerIndex,
+        b = a + driver.glCounts[i];
+      assert(a >= 0 && a % 3 === 0 && b > a && b % 3 === 0 && b <= indices.length);
+      const read = (j: number) => Math.floor(skin[4 * indices[j] + 3] / 32);
+      for (let j = a; j < b; j += 3) {
+        assert.equal(hits[j / 3]++, 0);
+        const t = read(j);
+        assert.equal(tag, fixed.includes(t) && read(j + 1) === t && read(j + 2) === t ? t : -1);
+      }
+    }
+  }
+  assert(hits.every((n) => n === 1));
+}
 const F = gfx.HORDE_FLOATS,
   PF = gfx.POSE_TEXELS * 4;
 const shadowOf = (c: Chibi) => c.group.children.find((n) => n !== c.root)!;
@@ -436,8 +506,12 @@ for (let frame = 0; frame < 40; frame++) {
       (pk.rank.pre?.instancingCount !== middle || pk.rank.pre.mesh !== pk.rank.colour.mesh)
     )
       fail('invalid intermediate z-only draw');
-    if (pk.n) expectDraws++;
-    if (middle) expectDraws++;
+    if (pk.rank) {
+      checkColour(pk.display);
+      checkColour(pk.rank.colour);
+    }
+    if (pk.n) expectDraws += pk.rank ? expectedPasses : 1;
+    if (middle) expectDraws += expectedPasses;
     if (pk.farN) expectDraws++;
     if (pk.farN && !pk.farData) fail(`frame ${frame}: far instances of a look with no far mesh`);
     bodies += pk.n + middle + pk.farN;
@@ -561,6 +635,8 @@ for (let frame = 0; frame < 40; frame++) {
   for (const [mesh, list] of byMesh) {
     const pk = horde.peek(mesh)!;
     if (!pk.rank) continue;
+    checkColour(pk.display);
+    checkColour(pk.rank.colour);
     const expected = new Set(
       list.filter(
         (t) =>
@@ -647,11 +723,55 @@ console.log(
   `far meshes: ${(100 * (1 - farTris / nearTris)).toFixed(0)}% fewer triangles than near (${(nearTris / twins.length).toFixed(0)} -> ${(farTris / twins.length).toFixed(0)} a zombie)`,
 );
 
+if (multi) {
+  // Force a real instance buffer reallocation, then empty it.
+  const { WALKER_LOOKS } = await import('../client/src/cast');
+  const extra = WALKER_LOOKS.map((look) => new Chibi(look, true));
+  const common = [...twins.map((tw) => tw.inst).filter((c) => c.middle), ...extra];
+  camEnt.setPosition(0, 1.5, 0);
+  camEnt.setEulerAngles(0, 0, 0);
+  horde.lod = false;
+  for (const inst of common) {
+    inst.group.setPosition(0, 0, -2);
+    inst.visible = true;
+  }
+  gfx.app.root.syncHierarchy();
+  horde.flush(cam);
+  const unique = new Set(common.map((c) => c.mesh));
+  let largest = 0;
+  for (const mesh of unique) {
+    const pk = horde.peek(mesh)!;
+    checkColour(pk.display);
+    largest = Math.max(largest, pk.n);
+  }
+  assert(largest > 16);
+  assert.equal(unique.size, WALKER_LOOKS.length);
+  horde.lod = true;
+  horde.nearScale = 0;
+  horde.flush(cam);
+  for (const mesh of unique) {
+    const pk = horde.peek(mesh)!;
+    assert.equal(pk.n, 0);
+    assert(pk.rank!.colour.instancingCount > 0);
+    checkColour(pk.display);
+    checkColour(pk.rank!.colour);
+  }
+  for (const c of extra) c.dispose();
+  console.log('Audited colour ranges on', checked.size, 'meshes, up to', largest, 'instances');
+  assert(checked.size >= unique.size * 2);
+}
 // No camera: nothing is drawn.
 horde.flush(null);
 if (horde.stats.draws !== 0 || twins.some((tw) => tw.inst.onScreen))
   fail('with no camera something is still drawn');
 
+for (const { inst } of twins) {
+  const pk = horde.peek(inst.mesh)!;
+  if (pk.rank) {
+    checkColour(pk.display);
+    checkColour(pk.rank.colour);
+  }
+}
 // ------------------------------------------------------------------ shaders
 const HEAD_VS =
   '#version 300 es\n#define attribute in\n#define varying out\n#define texture2D texture\nprecision highp float;\n';
@@ -662,6 +782,7 @@ if (spawnSync('glslangValidator', ['--version']).status === 0) {
   for (const [name, m] of [
     ['hordeDepth', gfx.hordeSurface],
     ['toonHorde', gfx.hordeToonMat],
+    ...Array.from(gfx.hordeFinishes, ([tag, m]) => ['toonHorde' + tag, m] as const),
     ['inkHorde', gfx.hordeInkMat],
     ['toonParts', gfx.toonPartsMat],
     ['inkParts', gfx.outlinePartsMat],
@@ -670,7 +791,14 @@ if (spawnSync('glslangValidator', ['--version']).status === 0) {
     const d = m.shaderDesc!;
     for (const [ext, src] of [
       ['vert', HEAD_VS + d.vertexGLSL],
-      ['frag', HEAD_FS + d.fragmentGLSL],
+      [
+        'frag',
+        HEAD_FS +
+          (m.defines.get('FIXED_FINISH')
+            ? '#define FIXED_FINISH ' + m.defines.get('FIXED_FINISH') + '\n'
+            : '') +
+          d.fragmentGLSL,
+      ],
     ] as const) {
       const f = join(dir, `${name}.${ext}`);
       writeFileSync(f, src);

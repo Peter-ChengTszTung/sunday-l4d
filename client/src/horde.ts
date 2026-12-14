@@ -1,7 +1,8 @@
+import { walkerRuns } from './realism/surface-runs';
 import { outsidePose } from './realism/extent';
 import { fitting } from './realism/identity';
 import { mirrorVolumes } from './realism/reflection';
-// All bodies of the same appearance share a draw at each level of detail.
+// All bodies of the same appearance share the same draws at each level of detail.
 // The world, reflection and depth passes consume the same instance buffer
 // and pose rows. Each frame, just before rendering, write out:
 //   - per look, an instance buffer (HORDE_FORMAT): the root's world matrix and normal matrix, exactly the
@@ -26,6 +27,7 @@ import {
   pixelAngle,
   hordeSurface,
   hordeToonMat,
+  hordeFinishes,
   makeUnlitInst,
   HORDE_FORMAT,
   HORDE_FLOATS,
@@ -62,16 +64,47 @@ export interface HordeItem {
   lod: number;
 }
 
-/** A colour draw, its depth counterpart, and their shared instance buffer. */
+interface ColourPass {
+  draw: pc.MeshInstance;
+  ranges: number[];
+  commands: pc.DrawCommands;
+}
+/** Colour and depth draws on a single instance buffer. */
 interface Draws {
   cap: number;
   vb: pc.VertexBuffer;
   data: Float32Array;
   colour: pc.MeshInstance;
+  passes?: ColourPass[];
   pre?: pc.MeshInstance;
   depth: pc.MeshInstance;
   tris: number;
   castTris: number;
+}
+// Draw each material for the same visible prefix. Shadow-only rows
+// must never leak into the additional colour draws. No per-frame lists.
+function show(D: Draws, n: number) {
+  if (D.colour.instancingCount === n) return;
+  if (!D.passes) {
+    D.colour.instancingCount = n;
+    return;
+  }
+  for (const { draw, commands, ranges } of D.passes) {
+    // PlayCanvas still submits zero-instance draws when a multi-draw
+    // command object exists. Hide empty batches before it tries to bind
+    // an instance buffer which may never have been uploaded.
+    draw.visible = n > 0;
+    draw.instancingCount = n;
+    if (n) {
+      for (let i = 0; i < ranges.length; i += 2) commands.add(i / 2, ranges[i + 1], n, ranges[i]);
+    }
+    commands.update(n ? ranges.length / 2 : 0);
+  }
+}
+function hide(D: Draws) {
+  if (D.pre) D.pre.instancingCount = 0;
+  show(D, 0);
+  D.depth.instancingCount = 0;
 }
 interface Look {
   list: HordeItem[];
@@ -219,6 +252,15 @@ export class Horde {
       tris: trisOf(mesh),
       castTris: trisOf(shadow),
     };
+    const runs = mesh !== shadow && walkerRuns.get(mesh);
+    if (runs && runs.length > 1 && runs[0].tag === -1) {
+      D.passes = runs.map(({ tag, ranges }) => {
+        const draw = tag === -1 ? colour : attach(mesh, [WORLD], hordeFinishes.get(tag)!);
+        const commands = draw.setMultiDraw(null, ranges.length / 2)!;
+        commands.update(0);
+        return { draw, ranges, commands };
+      });
+    }
     this.size(D, 16);
     return D;
   }
@@ -262,9 +304,19 @@ export class Horde {
       D.pre.setInstancing(D.vb);
       D.pre.instancingCount = 0;
     }
-    D.colour.setInstancing(D.vb);
+    if (D.passes) {
+      for (const { draw, commands } of D.passes) {
+        draw.setInstancing(D.vb);
+        draw.visible = false;
+        draw.instancingCount = 0;
+        commands.update(0);
+      }
+    } else {
+      D.colour.setInstancing(D.vb);
+      D.colour.instancingCount = 0;
+    }
     if (D.depth !== D.colour) D.depth.setInstancing(D.vb);
-    D.depth.instancingCount = D.colour.instancingCount = 0;
+    D.depth.instancingCount = 0;
     old?.destroy();
   }
 
@@ -286,6 +338,7 @@ export class Horde {
       levels: [this.pose],
     });
     hordeToonMat.setParameter('uPose', this.poseTex);
+    for (const mat of hordeFinishes.values()) mat.setParameter('uPose', this.poseTex);
     hordeSurface.setParameter('uPose', this.poseTex);
 
     const old = this.shadowVb;
@@ -332,7 +385,7 @@ export class Horde {
     const visible = n - order.clipped;
     if (n) {
       D.vb.setData(data);
-      if (visible) this.stats.draws++;
+      if (visible) this.stats.draws += D.passes?.length ?? 1;
       this.stats.clipped += order.clipped;
       this.stats.tris += visible * D.tris;
       this.stats.casters += n * D.castTris;
@@ -342,7 +395,7 @@ export class Horde {
       if (visible && this.prepass) this.stats.pre++;
     }
     D.depth.instancingCount = n;
-    D.colour.instancingCount = visible;
+    show(D, visible);
     return row;
   }
 
@@ -365,11 +418,9 @@ export class Horde {
     if (!cam) {
       for (const L of this.looks.values()) {
         for (const it of L.list) it.drawn = false;
-        if (L.near.pre) L.near.pre.instancingCount = 0;
-        if (L.middle?.pre) L.middle.pre.instancingCount = 0;
-        L.near.depth.instancingCount = L.near.colour.instancingCount = 0;
-        if (L.middle) L.middle.depth.instancingCount = L.middle.colour.instancingCount = 0;
-        if (L.far) L.far.depth.instancingCount = L.far.colour.instancingCount = 0;
+        hide(L.near);
+        if (L.middle) hide(L.middle);
+        if (L.far) hide(L.far);
       }
       this.shadowDraw.instancingCount = 0;
       return;
