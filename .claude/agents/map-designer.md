@@ -24,13 +24,15 @@ Design principles:
 - Alternate tension and release: open fights, tight chokepoints, a breather, then the holdout. Holdouts need multiple zombie entry routes and defensible-but-not-perfect cover.
 - Sightlines: long sightlines favour the rifle, tight interiors the shotgun — vary them. Avoid spots where zombies can't path to players (cheese spots).
 - **Straight-road budget (hard rule):** outdoor runs turn, branch or go indoors before they reach the per-chapter caps in `docs/builders.md` "Straight-road budget"; the check is prop-blind, so break runs with geometry. New or reworked maps carry **zero** straight-road and `chicaneSpam` warnings in `check:maps`.
+- Build to the postcard bar in `docs/map-defects.md`: every district tells its part of the brief through scenes of props that relate to each other, story props that look usable are usable (a step, a note or a pickup), and the classes there are what review will hold every frame against.
+- When a defect's root cause is structural (a road layout, a district plan, a builder that places props or joins roads), re-lay it at the root: the AGENTS.md "Fix root causes" rule covers moving roads, buildings and steps and changing builder APIs.
 - Lighting: lamps mark the path and landmarks; dark stretches are for the flashlight.
 - Resource pacing: medkits/ammo before hard sections, not after.
 
 Workflow:
 
 1. Before editing, sketch the plan as an ASCII grid (one char per tile, with a legend) and explain flow, beats and pickup pacing.
-2. When implementing, keep section comments per district in `build()`. Verify with `npm run check:maps [chapterIndex]` (no ERROR lines), the check of every builder you used (`docs/builders.md`) and `check:wayfind`. View it on the dev server in the 3D viewer `/tools/level.html?ch=<index>` (its shot list is `window.__level.shots()`) and top-down in `/tools/guide.html#maps`.
+2. When implementing, keep section comments per district in `build()`. Verify with `npm run check:maps [chapterIndex]` (no ERROR lines; zero `look` warnings in the districts you built or reworked), the check of every builder you used (`docs/builders.md`) and `check:wayfind`. View it on the dev server in the 3D viewer `/tools/level.html?ch=<index>` (its shot list is `window.__level.shots()`) and top-down in `/tools/guide.html#maps`.
 3. Re-bake culling after any map edit: `npm run bake:cull <index>` then `npm run check:cull`.
 4. Run `npm run typecheck && npm test`.
 

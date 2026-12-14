@@ -1,5 +1,6 @@
-// Tiny zero-dependency Chromium CDP driver for headless review capture scripts (render-prop, render-prefab, render-review).
-// Uses local `/usr/bin/chromium` + Node 26 native WebSocket & fetch.
+// Tiny zero-dependency Chromium CDP driver for headless review capture scripts (render-prop, render-prefab, render-review,
+// review-sweep). Uses a local Chrome/Chromium (`CHROME_BIN` overrides) + Node 26 native WebSocket & fetch.
+// `gpu: true` renders on the machine's GPU (Metal on macOS) instead of SwiftShader: use it for visual review.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,13 +21,19 @@ function findChromeBin(): string {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/google-chrome-stable',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
   ]) {
     if (existsSync(bin)) return bin;
   }
   return 'google-chrome-stable';
 }
 
-export async function launchChromium(width = 960, height = 540): Promise<CdpPage> {
+export async function launchChromium(
+  width = 960,
+  height = 540,
+  opts: { gpu?: boolean } = {},
+): Promise<CdpPage> {
   const bin = findChromeBin();
   const userDataDir = mkdtempSync(join(tmpdir(), 'sunday-cdp-'));
   const proc: ChildProcess = spawn(
@@ -38,8 +45,12 @@ export async function launchChromium(width = 960, height = 540): Promise<CdpPage
       '--disable-crash-reporter',
       '--disable-breakpad',
       '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
+      ...(opts.gpu
+        ? [
+            process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=default',
+            '--ignore-gpu-blocklist',
+          ]
+        : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
       `--window-size=${width},${height}`,
       `--user-data-dir=${userDataDir}`,
       '--remote-debugging-port=0',

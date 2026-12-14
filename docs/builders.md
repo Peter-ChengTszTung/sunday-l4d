@@ -97,6 +97,8 @@ Non-colliding atmosphere is declarative `DressingKit`s in `client/src/dressing/`
 ## Whole map
 
 `npm run check:maps [index]`: quest reachability per door state, loot/note reachability, safe rooms, stair/Brute
-clearance, `PROP_SIZE`, straight roads, stretch lengths and estimated play time. No ERROR lines. Then re-bake culling
-(`npm run bake:cull <index>`, `npm run check:cull`) and look at the shot list in `/tools/level.html?ch=<index>`
-(`window.__level.shots()`).
+clearance, `PROP_SIZE`, straight roads, stretch lengths, estimated play time, and the `look` warnings (prop
+orientation and fit, props that look usable but aren't, buildings over roads, rough road joins, burst doors that don't
+match their building: `shared/validate-look.ts`). No ERROR lines; new or reworked districts carry zero `look`
+warnings. Then re-bake culling (`npm run bake:cull <index>`, `npm run check:cull`). The visual pass is the
+`map-review` skill's whole-map sweep, held against `docs/map-defects.md`.

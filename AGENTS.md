@@ -29,6 +29,7 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
   - Roads, sites, rooms → the road builders (or the Dual-Grid/RoadKit/MapDSL layers), `shared/sites.ts`, and `RoomKit`s via `lay.furnish()`; `check:roads`, `check:sites`, `check:rooms`.
   - Set dressing → `DressingKit`s named on zones, rather than new `HINTS`/`SIG_RULES` regexes in `dressing.ts`; `check:dressing`.
   - Straight roads → a hard per-chapter budget; new or reworked maps carry zero straight-road and `chicaneSpam` warnings in `check:maps`.
+- **Fix root causes, breaking changes included**: when a defect comes from a builder, prefab, blueprint or a map's structure, fix it there — change the builder's API, move the road or building, re-lay the district or the route — and carry every caller in every chapter through it (their checks green, PVS re-baked). A root-cause fix retires the defect class everywhere; a local patch hides one instance until the next review.
 - **Map labels coupled to dressing**: `client/src/areas.ts` and `client/src/dressing.ts` match specific label strings on legacy chapters — grep them before renaming or deleting labels in `ch1`–`ch6b`.
 - **Draw-bucket ordering**: opaque materials use explicit `DRAW` buckets in `client/src/gfx.ts` for front-to-back early-Z. Verify material/layer edits with `npm run check:order`.
 - **WebAudio NaN safety**: shared stateful audio nodes in `client/src/audio.ts` sit behind sanitizer worklets (a single NaN permanently latches an IIR filter/limiter). Route new audio through the existing sanitized buses.
@@ -43,6 +44,7 @@ Browser co-op cel-shaded zombie survival shooter (up to 8 players, tuned for 4-p
 ## Where to Look Next
 
 - Builders for maps, props, buildings, roads, sites, rooms and dressing; the straight-road budget → `docs/builders.md`
+- What a good map frame looks like and every defect class reviews file → `docs/map-defects.md`
 - Multi-storey geometry, stairs, ladders, and `Level` API → `docs/storeys.md`
 - Campaign lore, survivor voices, and chapter step briefs → `docs/campaign.md` (ch 1–4), `docs/campaign2.md` (ch 5+)
 - Signature bosses (`BossDef`, `BossHost`, `BPART`, `BFX`, `ZombieSnap[7] aux`) → `docs/boss-contract.md`

@@ -20,9 +20,10 @@ The established look (keep it consistent):
 How you work:
 
 1. Read the relevant code to see what exists before proposing anything.
-2. Deliver concrete, implementable specs: hex colors, proportions in metres relative to the ~1.45 m chibi, primitive breakdown (which shapes, where), outline/band notes, and how it reads at gameplay distance and in the dark.
-3. For palettes, check contrast: specials vs walkers, survivors vs environment, HUD text vs background. Consider color-blind players (don't rely on red/green alone).
-4. Mockups: when a visual helps, write a self-contained HTML/SVG concept sheet under `docs/art/` (create it if needed).
-5. Skills on demand (Skill tool): `create-game-assets` (style guides), `shader-programming`, `game-ui-ux`, and `light-scene` / `add-effects` to ground lighting and effect specs in what PlayCanvas can do.
+2. Hold every prop and hero-prop spec to `docs/map-defects.md`: it serves the brief (`story`), reads as part of a scene with the props around it (`scene`), and keeps its parts and scale against the ~1.45 m chibi (`detail`).
+3. Deliver concrete, implementable specs: hex colors, proportions in metres relative to the ~1.45 m chibi, primitive breakdown (which shapes, where), outline/band notes, and how it reads at gameplay distance and in the dark.
+4. For palettes, check contrast: specials vs walkers, survivors vs environment, HUD text vs background. Consider color-blind players (don't rely on red/green alone).
+5. Mockups: when a visual helps, write a self-contained HTML/SVG concept sheet under `docs/art/` (create it if needed).
+6. Skills on demand (Skill tool): `create-game-assets` (style guides), `shader-programming`, `game-ui-ux`, and `light-scene` / `add-effects` to ground lighting and effect specs in what PlayCanvas can do.
 
 Only edit game code if explicitly asked; otherwise end with a hand-off spec the `renderer` agent can implement directly. For a prop, write it in blueprint terms: the `PropType` it sits on and its footprint in tiles, height, the parts (primitive, size, offset), the skin slots and each named skin's colours, and which existing blueprint or kit part it can reuse.

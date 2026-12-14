@@ -9,6 +9,7 @@ code wins. Fix the doc.
 | Doc                                                                                    | What it covers                                                                                    |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | [builders.md](builders.md)                                                             | Composable map/prop/building/road/dressing builders, their checks, the straight-road budget       |
+| [map-defects.md](map-defects.md)                                                       | The postcard bar and every defect class a map review files, with severity and lessons             |
 | [storeys.md](storeys.md)                                                               | Multi-storey grid, stairs, ramps, ladders, the `Level` node API                                   |
 | [boss-contract.md](boss-contract.md)                                                   | Signature bosses and module specials: `BossDef`, `BossHost`, `BPART`, `BFX`, `aux`, adding a boss |
 | [ch5-contract.md](ch5-contract.md)                                                     | Chapter 5 systems: `escort`/`carry`/`split`, Under-Bed, Snorer, Hardhat, Stargazer, two-part maps |

@@ -30,7 +30,7 @@ const EYE = PLAYER.eye;
 const yawTo = (dx: number, dz: number): number => Math.atan2(-dx, -dz);
 
 /** The open tile nearest (x, y, z): walkable, not a door, not stairs; its centre unless the point itself is on one. */
-function stand(
+export function stand(
   L: Level,
   x: number,
   y: number,
@@ -79,7 +79,7 @@ function ahead(L: Level, from: number, to: number, tiles = 6): { x: number; z: n
 }
 
 /** How far the view is clear from (x, y, z) along `yaw` (level), capped at `max`, with the doors of mask `open` open. */
-const clear = (
+export const clear = (
   L: Level,
   x: number,
   y: number,
@@ -90,7 +90,14 @@ const clear = (
 ): number => L.ray(x, y, z, -Math.sin(yaw), 0, -Math.cos(yaw), max, open);
 
 /** `yaw`, or (when that looks into a wall or a shut door) the nearest of 16 bearings with a view. */
-function openYaw(L: Level, x: number, y: number, z: number, yaw: number, open: number): number {
+export function openYaw(
+  L: Level,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  open: number,
+): number {
   if (clear(L, x, y, z, yaw, open) >= 4) return yaw;
   let best = yaw,
     score = -Infinity;
@@ -119,13 +126,20 @@ function slabOver(L: Level, x: number, z: number, lv: number): boolean {
 }
 
 /** Looking straight down on (x, z) from as high as there is room for (14 m at most). */
-function overhead(L: Level, x: number, y: number, z: number, yaw: number): Pose {
+export function overhead(L: Level, x: number, y: number, z: number, yaw: number): Pose {
   const room = L.ray(x, y + 0.5, z, 0, 1, 0, 14, ALL_OPEN);
   return { x, y: y + 0.5 + Math.max(1.5, room - 0.4), z, yaw, pitch: (-89 * Math.PI) / 180 };
 }
 
 /** A raised three-quarter view of floor point (x, y, z), from behind along `yaw`: over the roofs outdoors, under the ceiling indoors. */
-function threeQuarter(L: Level, x: number, y: number, z: number, n: number, yaw: number): Pose {
+export function threeQuarter(
+  L: Level,
+  x: number,
+  y: number,
+  z: number,
+  n: number,
+  yaw: number,
+): Pose {
   const lv = L.lvOf(n),
     covered = isIndoor(L.def.floor[n]) || slabOver(L, x, z, lv),
     back = covered ? 3.6 : 8,
@@ -166,7 +180,7 @@ function threeQuarter(L: Level, x: number, y: number, z: number, n: number, yaw:
 }
 
 /** Something a shot should not stand next to: a tile-aligned box on storey `lv`, in metres. */
-interface Thing {
+export interface Thing {
   x0: number;
   z0: number;
   x1: number;
@@ -181,7 +195,7 @@ const NEAR = 3,
   IDEAL = 6;
 
 /** Every prop, pickup, note and door of the map. */
-function things(L: Level): Thing[] {
+export function things(L: Level): Thing[] {
   const def = L.def,
     out: Thing[] = [];
   for (const p of def.props)
@@ -205,11 +219,11 @@ function things(L: Level): Thing[] {
   return out;
 }
 /** Level distance from (x, z) to the box of `t` (0 inside it). */
-const gap = (t: Thing, x: number, z: number): number =>
+export const gap = (t: Thing, x: number, z: number): number =>
   Math.hypot(Math.max(t.x0 - x, 0, x - t.x1), Math.max(t.z0 - z, 0, z - t.z1));
 
 /** How open the view is from (x, y, z) round `yaw`: the mean clear distance over a 70 degree fan, each ray capped at 30 m. */
-function fan(L: Level, x: number, y: number, z: number, yaw: number, open: number): number {
+export function fan(L: Level, x: number, y: number, z: number, yaw: number, open: number): number {
   let sum = 0;
   for (const off of [-0.6, -0.3, 0, 0.3, 0.6])
     sum += Math.min(30, clear(L, x, y, z, yaw + off, open, 30));

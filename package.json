@@ -36,7 +36,8 @@
     "check:sites": "tsx scripts/check-sites.ts",
     "check:look": "tsx scripts/check-look.ts",
     "format": "oxfmt",
-    "format:check": "oxfmt --check"
+    "format:check": "oxfmt --check",
+    "review:sweep": "tsx scripts/review-sweep.ts"
   },
   "dependencies": {
     "ws": "^8.23.0"

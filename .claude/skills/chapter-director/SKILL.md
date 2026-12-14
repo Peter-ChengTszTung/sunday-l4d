@@ -67,17 +67,15 @@ its owner with the exact failure.
 
 5. **Verify.** Give `verifier` the chapter's check list: the baseline three, `check:maps`, `check:wayfind`,
    `check:cull`, `check:i18n`, and the check of every builder the chapter used (`docs/builders.md`). The map designers
-   baked culling in stage 4, so a stale bake shows up as a `check:cull` failure for the part's owner. Then the **shot list**: open the level viewer
-   (`client/tools/level.html?ch=N`) and capture every shot from `window.__level.shots()`, through `playtester` or
-   yourself in the GPU-backed browser. Look at each frame for floating or sunken props, holes, z-fighting, blocked
-   routes, unreadable signs, wrong time of day, and props that contradict the story
-   (`docs/wayfinding-and-story-props.md` "Story props"). Last, `playtester` plays the chapter in the real game from the start safe
-   room through one checkpoint.
-   *Gate:* all checks green; every shot has a verdict, and every bad shot is fixed by its owner and re-shot.
+   baked culling in stage 4, so a stale bake shows up as a `check:cull` failure for the part's owner. Then run the
+   `map-review` skill on every part: the whole-map sweep, its reviewers, triage into root-cause fixes, and re-sweeps
+   until a round finds no P0 or P1. Last, `playtester` plays the chapter in the real game from the start safe room
+   through one checkpoint.
+   *Gate:* all checks green; each part's last map-review round shows zero P0 and P1 defects; the play-through passes.
 
 6. **Review and hand-off.** Reviewers matching what changed: `netcode-reviewer` (protocol, server),
    `playcanvas-render-reviewer` (new rendering), `perf-optimizer` (hordes, draw calls on the new map). Update the
-   brief so it matches what shipped. Report to the user: what was built, the shot-list frames worth seeing, open
+   brief so it matches what shipped. Report to the user: what was built, the sweep-board sections worth seeing, open
    issues, and the commit plan. Commit only when the user asks.
    *Gate:* the user has the report.
 
@@ -85,10 +83,13 @@ its owner with the exact failure.
 
 - **One owner per file.** Two agents never edit the same file. A change outside an agent's files is a request to
   that file's owner or to you.
-- **The contract decides.** Agents follow the contract; you change it, by agreement, and announce the change.
+- **The contract decides.** Agents follow the contract; you change it, by agreement, and announce the change. A
+  root-cause fix to a builder, prefab or blueprint (AGENTS.md "Fix root causes") is a contract change you land, or
+  assign to one agent, in the same round it is found.
 - **Brief like a peer.** Each agent gets the exact files, the API it builds on, what it must not touch, and the
   checks that define done ([briefs.md](briefs.md)). Model choice follows each agent's definition.
-- **One GPU browser.** Visual checks use the chrome-devtools MCP browser, one tab per agent, never headless
-  SwiftShader. Before any screenshot, the camera stands on open floor (`L.walkable(L.nodeAt(x, y, z))`).
+- **GPU rendering.** Visual checks render on the GPU: the map-review sweep's headless Chrome, or the chrome-devtools
+  MCP browser with one tab per agent; SwiftShader frames don't count. Before any screenshot, the camera stands on open
+  floor (`L.walkable(L.nodeAt(x, y, z))`).
 - **Text in English first.** The map files carry the English verbatim from the brief; the story agent writes the
   zh-hant for exactly that text in `client/src/locales/zh-hant/chN.ts`.
