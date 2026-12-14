@@ -113,6 +113,7 @@ export { rgb, type V3 };
  *   MARK    80  <    objective arrow and beacon, notes                                world.ts
  *   SKY     70  <    the skyline round the map                                        atmo.ts
  *   PIECE   65  <    set pieces (the lift's panel, the tram)                          setpieces.ts
+ *   VM_DEPTH 61 <    the same foreground geometry, biased away, with writes to depth only
  *   VM_SOLID 60 <=   the first-person weapon and hands (their own layer)              toonVM
  *   VM_HULL 50  <    their ink hulls                                                  inkBackVM
  *
@@ -158,6 +159,7 @@ export const DRAW = {
   MARK: 80,
   SKY: 70,
   PIECE: 65,
+  VM_DEPTH: 61,
   VM_SOLID: 60,
   VM_HULL: 50,
 } as const;
@@ -513,7 +515,9 @@ export function makeToon(o: ToonOpts = {}): pc.ShaderMaterial {
   const m = new pc.ShaderMaterial({
     uniqueName: o.firstPerson ? 'FirstPerson' : o.guide ? 'SlidingLeaf' : uv ? 'ToonTex' : 'Toon',
     attributes: uv ? ATTR_UV : ATTR,
-    vertexGLSL: toonVS(uv, false, false, false, false, false, o.guide),
+    vertexGLSL:
+      (o.firstPerson ? 'invariant gl_Position;\n' : '') +
+      toonVS(uv, false, false, false, false, false, o.guide),
     fragmentGLSL: (o.firstPerson ? '#define MATERIAL_HAND\n' : '') + toonFS(uv),
   });
   m.setParameter('uTint', [1, 1, 1]);
@@ -692,6 +696,12 @@ toonInkMat.setParameter('uInk', rgb(INK));
 toonInkMat.update();
 drawAs(DRAW.ITEM, toonInkMat);
 export const toonVM = drawAs(DRAW.VM_SOLID, makeToon({ firstPerson: true, fog: false }));
+export const handSurface = earlyDepth(
+  DRAW.VM_DEPTH,
+  'ForegroundDepth',
+  ATTR,
+  toonVM.shaderDesc!.vertexGLSL!,
+);
 export const outlineMat = drawAs(DRAW.GOO_INK, makeOutline(0.022));
 /** Character materials: one merged mesh per chibi, limbs posed per instance via `uParts` (see chibi.ts). */
 export const toonPartsMat = new pc.ShaderMaterial({
@@ -1137,6 +1147,12 @@ export function meshEntity(
     sceneryMat.setParameter('uLedger', canvasTexture(printLedger));
   }
   const meshInstances = ms.map((m, i) => draw(Array.isArray(mesh) ? mesh[i] : mesh, m));
+  // Keep the colour instance at its original index for hand, kit and
+  // gesture updates. Depth follows its exact mesh and node through every
+  // grip swap. Neither draw enters any world, mirror or shadow layer.
+  if (layer === VM)
+    for (let i = 0; i < ms.length; i++)
+      if (ms[i] === toonVM) meshInstances.push(draw(meshInstances[i].mesh!, handSurface));
   e.addComponent('render', {
     meshInstances,
     castShadows: false,
@@ -1334,6 +1350,7 @@ export function prewarmShaders(): void {
     toonMat,
     toonInkMat,
     toonVM,
+    handSurface,
     outlineMat,
     toonPartsMat,
     outlinePartsMat,

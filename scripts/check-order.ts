@@ -226,19 +226,25 @@ for (let ch = 0; ch < chapterCount(); ch++) {
       now.filter((mi) => mi.material === gfx.sceneryMat).map((mi) => [mi.mesh, mi]),
     );
     let pairsOfProps = 0;
+    const hands = new Set(now.filter((mi) => mi.material === gfx.toonVM));
     for (const mi of now) {
       const { material: m, drawBucket } = mi;
       const stock = m === gfx.scenerySurface || drawBucket === DRAW.SCENERY_DEPTH;
-      if (!stock && m !== gfx.hordeSurface && drawBucket !== DRAW.HORDE_DEPTH) continue;
-      const depth = stock ? gfx.scenerySurface : gfx.hordeSurface;
-      const colour = stock ? gfx.sceneryMat : gfx.hordeToonMat;
+      const hand = m === gfx.handSurface || drawBucket === DRAW.VM_DEPTH;
+      if (!hand && !stock && m !== gfx.hordeSurface && drawBucket !== DRAW.HORDE_DEPTH) continue;
+      const depth = hand ? gfx.handSurface : stock ? gfx.scenerySurface : gfx.hordeSurface;
+      const colour = hand ? gfx.toonVM : stock ? gfx.sceneryMat : gfx.hordeToonMat;
       if (
         m !== depth ||
-        (stock
-          ? drawBucket !== DRAW.SCENERY_DEPTH || drawBucket >= DRAW.ITEM || drawBucket <= DRAW.SOLID
-          : drawBucket !== DRAW.HORDE_DEPTH ||
-            drawBucket <= DRAW.ITEM ||
-            drawBucket <= DRAW.HORDE) ||
+        (hand
+          ? isWorld || drawBucket !== DRAW.VM_DEPTH || drawBucket <= DRAW.VM_SOLID
+          : stock
+            ? drawBucket !== DRAW.SCENERY_DEPTH ||
+              drawBucket >= DRAW.ITEM ||
+              drawBucket <= DRAW.SOLID
+            : drawBucket !== DRAW.HORDE_DEPTH ||
+              drawBucket <= DRAW.ITEM ||
+              drawBucket <= DRAW.HORDE) ||
         !m.depthWrite ||
         !m.depthTest ||
         !less(m) ||
@@ -253,6 +259,12 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         shadows.has(mi)
       )
         fail('invalid early depth pass ' + cls(mi));
+      if (hand) {
+        const solid = [...hands].find((other) => other.mesh === mi.mesh && other.node === mi.node);
+        if (!solid || solid.visible !== mi.visible || solid.cull !== mi.cull || shadows.has(solid))
+          fail('unmatched foreground depth geometry ' + mi.node.name);
+        if (solid) hands.delete(solid);
+      }
       if (stock) {
         const solid = scenery.get(mi.mesh);
         if (
@@ -270,12 +282,14 @@ for (let ch = 0; ch < chapterCount(); ch++) {
         pairsOfProps++;
       }
     }
+    if (hands.size) fail('foreground meshes without a depth pair');
     if (isWorld && !pairsOfProps) fail('no scenery depth streams checked');
     // 3. who wins a colour tie, pair by pair
     const posBefore = new Map(before.map((mi, i) => [mi, i])),
       posNow = new Map(now.map((mi, i) => [mi, i]));
     /** Does the winner of a tie between two draws (or between two triangles of one) differ from before? */
     const changed = (a: MI, b: MI): boolean => {
+      if (a.material === gfx.handSurface || b.material === gfx.handSurface) return false;
       if (a.material === gfx.hordeSurface || b.material === gfx.hordeSurface) return false;
       if (a.material === gfx.scenerySurface || b.material === gfx.scenerySurface) return false;
       if (a === b) return less(a.material);
