@@ -47,10 +47,19 @@ const vans: Record<string, Commercial> = {
 // axis. Project the nearest quarter-turn onto the collision rectangle,
 // then preserve the small parking angles. The mirrors are the outboard
 // limit, so narrow just the track on skewed vehicles, keeping tyres round.
-function parked(p: Prop) {
+export function vehiclePose(p: Prop) {
   const { yaw: angle, skew } = parkingAngle(p);
   const yaw = angle + (p.look === 'car_kit' || p.look === 'van_kit' ? 0 : Math.PI);
   const wide = Math.min(p.w, p.d) > 2;
+  return {
+    yaw,
+    sx: 1 - Math.abs(skew) * (p.type === 'car' ? 0.63 : p.type === 'van' ? 1.88 : 0),
+    sz: wide ? 0.995 : 1,
+  };
+}
+
+function parked(p: Prop) {
+  const { yaw, sx, sz } = vehiclePose(p);
   return trs(
     (p.x + p.w * 0.5) * TILE,
     (p.lv ?? 0) * STOREY,
@@ -58,9 +67,9 @@ function parked(p: Prop) {
     0,
     yaw,
     0,
-    1 - Math.abs(skew) * (p.type === 'car' ? 0.63 : p.type === 'van' ? 1.88 : 0),
+    sx,
     1,
-    wide ? 0.995 : 1,
+    sz,
   );
 }
 function placeLarge(stock: Stock, p: Prop) {
@@ -88,6 +97,11 @@ function placeLarge(stock: Stock, p: Prop) {
   return true;
 }
 
+export function carStyle(p: Prop): CarStyle {
+  const s = hash2(p.x + 953, p.z + 23);
+  return (typeof p.skin === 'string' ? cars[p.skin] : null) ?? (s < 0.37 ? 'hatch' : 'saloon');
+}
+
 // Blueprint slots still select all paint and attachment families. The detailed
 // mesh replaces the old display geometry in both the game and level viewer.
 export function vehicle(stock: Stock, p: Prop) {
@@ -95,10 +109,8 @@ export function vehicle(stock: Stock, p: Prop) {
   if (p.look && p.look !== 'car_kit') return false;
   const bp = BLUEPRINTS.get('car_kit')!;
   const { slots } = resolveSkin(bp, p.skin, p.color);
-  const r = hash2(p.x * 31 + 17, p.z * 47 + 9),
-    s = hash2(p.x + 953, p.z + 23);
-  const style =
-    (typeof p.skin === 'string' ? cars[p.skin] : null) ?? (s < 0.37 ? 'hatch' : 'saloon');
+  const r = hash2(p.x * 31 + 17, p.z * 47 + 9);
+  const style = carStyle(p);
   const brush = lot[Math.floor(r * lot.length)];
   const colour =
     fleet[style] ??

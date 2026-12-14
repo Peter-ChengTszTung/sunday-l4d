@@ -590,6 +590,18 @@ try {
           const pose = await page.eval(
             `({...__level.pose(),chapter:${ch},step:__level.stats().step,fov:__level.camera.camera.fov,width:engine.graphicsDevice.width,height:engine.graphicsDevice.height})`,
           );
+          if (opt('signals')) {
+            for (const state of numbers('signals', '0,2,3')) {
+              const target = await page.eval<Record<string, unknown>>(
+                '__level.signal(' + state + ')',
+              );
+              await capture(v.id + '-signal-' + state, {
+                ...(pose as Record<string, number>),
+                ...target,
+              });
+            }
+            continue;
+          }
           if (opt('stroke')) {
             const range = numbers('stroke', '0,1');
             for (let k = 0; k < range.length; k++) {

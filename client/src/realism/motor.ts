@@ -246,17 +246,16 @@ export function mirror(f: Forge, s: number, p: Point, commercial = false) {
   f.block([0x788787, M.glass], add(q, [0, 0, -0.061]), [w * 0.77, h * 0.76, 0.018], 0.008);
   f.block(paint, add(q, [0, 0.013, 0.026]), [w + 0.006, h * 0.83, 0.106], 0.033);
 }
+const CAR_END = 1.916;
 export type CarStyle = 'saloon' | 'hatch' | 'taxi' | 'patrol' | 'staff' | 'salvage' | 'coach';
-export function motor(style: CarStyle, detail = true): Geo {
-  const f = new Forge();
+/** The same glazing, pillars and lens curves carry the alarm equipment.
+ * Never approximate the hatchback with a saloon window or vice versa. */
+export function carBody(style: CarStyle) {
   const compact = style === 'hatch' || style === 'salvage';
-  const police = style === 'patrol',
-    taxi = style === 'taxi';
-  const end = 1.916,
+  const end = CAR_END,
     front = 1.175,
     rear = -1.183,
     radius = 0.313;
-  const archR = 0.368;
   const roofY = compact ? 1.522 : 1.421;
   const roofFront = 0.303,
     roofRear = compact ? -1.204 : -0.782;
@@ -267,14 +266,107 @@ export function motor(style: CarStyle, detail = true): Geo {
     0.865 -
     0.091 * ease((Math.abs(z) - 1.55) / 0.436) +
     0.025 * ease(1 - Math.min(Math.abs(z - front), Math.abs(z - rear)) / 0.73);
-  const well = (z: number) =>
-    Math.sqrt(Math.max(0, archR * archR - Math.min(Math.abs(z - front), Math.abs(z - rear)) ** 2));
-  const bottom = (z: number) => 0.208 + 0.105 * ease((Math.abs(z) - 1.635) / 0.31);
   const sideX = (z: number, h: number) =>
     width(z) +
     0.014 * Math.sin(h * Math.PI) -
     0.033 * ease(1 - h * 4) -
     0.036 * ease((h - 0.86) * 7);
+  const shoulder = (z: number) =>
+    belt(z) - 0.016 - 0.039 * ease((z - 0.92) / 1.06) - 0.075 * ease((-z - 1.421) / 0.51);
+  // Side glazing and the curved windscreen meet on the same A/C pillar.
+  const span = (dir: number, v: number) => {
+    const z0 = dir > 0 ? cabFront : cabRear,
+      z1 = dir > 0 ? roofFront : roofRear;
+    return z0 + (z1 - z0) * v + dir * 0.045 * Math.sin(Math.PI * v);
+  };
+  const side = (s: number, z: number, v: number, offset = 0): V => {
+    const x = sideX(z, 1),
+      wx = 0.624 + 0.028 * Math.cos(1.7 * z);
+    return [
+      s * (x * (1 - v) + wx * v + 0.034 * Math.sin(v * Math.PI) + offset),
+      (shoulder(z) - 0.012) * (1 - v) + (roofY - 0.061) * v,
+      z,
+    ];
+  };
+  const win = (dir: number, t: number, v: number): V => {
+    const z = span(dir, v);
+    const a = side(1, z, v);
+    return [
+      a[0] * t,
+      a[1] + (0.054 + 0.008 * v) * (1 - t * t),
+      z + dir * (1 - t * t) * (0.071 - 0.059 * v),
+    ];
+  };
+
+  return {
+    compact,
+    end,
+    front,
+    rear,
+    radius,
+    roofY,
+    roofFront,
+    roofRear,
+    cabFront,
+    cabRear,
+    sideX,
+    shoulder,
+    span,
+    side,
+    win,
+  };
+}
+export function projector(s: number, j: number, z: number): V {
+  return [s * (0.469 + 0.143 * j), 0.63 + j * 0.024, CAR_END + z];
+}
+export function lampPoint(
+  s: number,
+  dir: number,
+  x: number,
+  v: number,
+  lo: number,
+  hi: number,
+  d: number,
+): V {
+  const at = (x: number, v: number) => {
+    const t = (x - 0.36) / 0.42;
+    return (
+      0.009 * Math.sin(t * Math.PI) +
+      (dir > 0 ? 0.043 * t : -0.024 * t) +
+      (dir > 0 ? -0.046 * t * v : 0.024 * t * v)
+    );
+  };
+  return [
+    s * (x - 0.037 * ease((x - 0.619) / 0.151)),
+    lo + (hi - lo) * v + at(x, v),
+    dir * (CAR_END + d + 0.004 * Math.sin(v * Math.PI)),
+  ];
+}
+export function motor(style: CarStyle, detail = true): Geo {
+  const f = new Forge();
+  const {
+    compact,
+    end,
+    front,
+    rear,
+    radius,
+    roofY,
+    roofFront,
+    roofRear,
+    cabFront,
+    cabRear,
+    sideX,
+    shoulder,
+    span,
+    side,
+    win,
+  } = carBody(style);
+  const police = style === 'patrol',
+    taxi = style === 'taxi';
+  const archR = 0.368;
+  const well = (z: number) =>
+    Math.sqrt(Math.max(0, archR * archR - Math.min(Math.abs(z - front), Math.abs(z - rear)) ** 2));
+  const bottom = (z: number) => 0.208 + 0.105 * ease((Math.abs(z) - 1.635) / 0.31);
   const stations = [-end, -1.81, -1.66];
   const n = detail ? 14 : 8;
   for (const cz of [rear, front]) {
@@ -288,8 +380,6 @@ export function motor(style: CarStyle, detail = true): Geo {
     const d = Math.min(Math.abs(z - front), Math.abs(z - rear));
     return d <= archR + 1e-5 ? radius + well(z) : bottom(z);
   };
-  const shoulder = (z: number) =>
-    belt(z) - 0.016 - 0.039 * ease((z - 0.92) / 1.06) - 0.075 * ease((-z - 1.421) / 0.51);
   const profile = detail ? [0, 0.08, 0.34, 0.57, 0.702, 0.746, 0.91, 1] : [0, 0.38, 0.88, 1];
   for (const s of signs) {
     // Rolled rocker and wheel well, swept up to the sill line.
@@ -364,30 +454,6 @@ export function motor(style: CarStyle, detail = true): Geo {
     f.block(paint, [0, 0.377, z - 0.057 * dir], [1.638, 0.214, 0.207], 0.067);
   }
 
-  // Side glazing and the curved windscreen meet on the same A/C pillar.
-  const span = (dir: number, v: number) => {
-    const z0 = dir > 0 ? cabFront : cabRear,
-      z1 = dir > 0 ? roofFront : roofRear;
-    return z0 + (z1 - z0) * v + dir * 0.045 * Math.sin(Math.PI * v);
-  };
-  const side = (s: number, z: number, v: number, offset = 0): V => {
-    const x = sideX(z, 1),
-      wx = 0.624 + 0.028 * Math.cos(1.7 * z);
-    return [
-      s * (x * (1 - v) + wx * v + 0.034 * Math.sin(v * Math.PI) + offset),
-      (shoulder(z) - 0.012) * (1 - v) + (roofY - 0.061) * v,
-      z,
-    ];
-  };
-  const win = (dir: number, t: number, v: number): V => {
-    const z = span(dir, v);
-    const a = side(1, z, v);
-    return [
-      a[0] * t,
-      a[1] + (0.054 + 0.008 * v) * (1 - t * t),
-      z + dir * (1 - t * t) * (0.071 - 0.059 * v),
-    ];
-  };
   const rails = detail ? 12 : 6;
   for (const dir of signs) {
     f.surface(glass, rails, detail ? 6 : 3, (u, v) => win(dir, u * 2 - 1, v), { reverse: dir < 0 });
@@ -695,28 +761,9 @@ export function motor(style: CarStyle, detail = true): Geo {
       hi: number,
       d: number,
     ) => {
-      const at = (x: number, v: number) => {
-        const t = (x - 0.36) / 0.42;
-        return (
-          0.009 * Math.sin(t * Math.PI) +
-          (dir > 0 ? 0.043 * t : -0.024 * t) +
-          (dir > 0 ? -0.046 * t * v : 0.024 * t * v)
-        );
-      };
-      f.surface(
-        c,
-        detail ? 8 : 3,
-        2,
-        (u, v) => {
-          const x = a + (b - a) * u;
-          return [
-            s * (x - 0.037 * ease((x - 0.619) / 0.151)),
-            lo + (hi - lo) * v + at(x, v),
-            dir * (end + d + 0.004 * Math.sin(v * Math.PI)),
-          ];
-        },
-        { reverse: s !== dir },
-      );
+      f.surface(c, detail ? 8 : 3, 2, (u, v) => lampPoint(s, dir, a + (b - a) * u, v, lo, hi, d), {
+        reverse: s !== dir,
+      });
     };
     lens(gasket, 1, 0.367, 0.762, 0.511, 0.751, 0.025);
     lens(headlamp, 1, 0.379, 0.756, 0.531, 0.736, 0.033);
@@ -752,7 +799,7 @@ export function motor(style: CarStyle, detail = true): Geo {
         );
         f.lathe(
           j ? diode : [0x737d78, M.glass],
-          [x, 0.63 + j * 0.024, end + 0.053],
+          projector(s, j, 0.053),
           2,
           [
             [0.001, 0.035],
@@ -820,17 +867,25 @@ export function motor(style: CarStyle, detail = true): Geo {
       12,
     );
   }
+  formPanels(style, f.g);
+  return f.g;
+}
+
+/** Shape body, glazing, attached fittings and light origins together.
+ * Pass model-space data once, before placement in the parking bay. */
+export function formPanels(style: CarStyle, g: { pos: number[]; nor?: number[] }) {
   // Blend the body and all trim into the rolled front and rear flanks,
   // and pull the leading tips below the bonnet. Keep the wheel arches round.
-  for (let i = 0; i < f.g.pos.length; i += 3) {
-    const x = f.g.pos[i],
-      z = f.g.pos[i + 2],
+  for (let i = 0; i < g.pos.length; i += 3) {
+    const x = g.pos[i],
+      z = g.pos[i + 2],
       s = Math.sign(z);
     const a = ease((Math.abs(x) - 0.18) / 0.76);
     const b = ease((Math.abs(z) - 1.645) / 0.221);
-    f.g.pos[i + 2] -= s * a * b * (s > 0 ? 0.128 : 0.093);
-    f.g.pos[i + 1] += (s > 0 ? 0.019 : -0.026) * b * a;
-    const n = f.g.nor;
+    g.pos[i + 2] -= s * a * b * (s > 0 ? 0.128 : 0.093);
+    g.pos[i + 1] += (s > 0 ? 0.019 : -0.026) * b * a;
+    const n = g.nor;
+    if (!n) continue;
     const r = unit([
       n[i] +
         (s > 0 ? 0.156 : 0.109) *
@@ -848,7 +903,7 @@ export function motor(style: CarStyle, detail = true): Geo {
   }
   if (style === 'salvage') {
     // Dented panels are continuous across all adjacent fittings.
-    const p = f.g.pos;
+    const p = g.pos;
     for (let i = 0; i < p.length; i += 3) {
       const x = p[i],
         y = p[i + 1],
@@ -859,6 +914,5 @@ export function motor(style: CarStyle, detail = true): Geo {
       p[i] -= t * 0.065;
     }
   }
-  for (let i = 2; i < f.g.pos.length; i += 3) f.g.pos[i] *= 0.984;
-  return f.g;
+  for (let i = 2; i < g.pos.length; i += 3) g.pos[i] *= 0.984;
 }

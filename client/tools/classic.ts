@@ -9,6 +9,7 @@ import { quatYXZ } from '../src/geo';
 import { buildWorld } from '../src/classic/world';
 import { buildMounts } from '../src/classic/mounts';
 import { buildSetPieces } from '../src/classic/setpieces';
+import { previewTrap } from './level-traps';
 import { buildTraps } from '../src/classic/traps';
 import { Ch5View } from '../src/classic/ch5view';
 import { Sfx } from '../src/classic/audio';
@@ -112,6 +113,12 @@ Object.assign(window, {
     set(opts: { torch: boolean }) {
       torch = opts.torch;
       return settled();
+    },
+    async signal(state: number) {
+      const preview = previewTrap(level, traps, fly, state);
+      time = preview.time;
+      await settled();
+      return preview;
     },
     stats: () => ({ step, cull: world.culled() }),
     shots: () => shots.map(({ name }, index) => ({ name, index })),

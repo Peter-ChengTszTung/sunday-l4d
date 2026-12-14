@@ -74,6 +74,17 @@ npm run review:collect -- films
 
 The default squad alternates Classic and Realism in join order. The tests inspect each client's received identifiers, render graph, sockets, audio, settings, visible teammates and actions. Use the same camera, objective, framebuffer, clock and build for comparable images. The team suite includes controlled setups, checkpoint recovery, casualty and final-objective crossings. The enemy sweep requests every type in the Testing Room and checks IDs returned by the server, animated rig matrices and live actions. It compares full and ID-only updates with the decoded state on every client, including summoned actors. The films record browser compositor frames and game audio. Inspect saved images and playback alongside assertions.
 
+### Trap signals
+
+`trap-state.ts` owns transitions, quiet resynchronisation and audio timing. The two small `traps.ts` adapters bind their graphics graph and local art to `trapgfx.ts`. That shared driver looks up the colliding car on the correct floor, places the display, draws the same occlusion fan and owns the meshes until the chapter is released. Classic shapes live in `classic/trapgfx.ts`. Realism uses `realism/alarms.ts` and exactly the same window, projector and panel transforms as `realism/motor.ts`. Apply the final body deformation to the markers, lamps and halo origins. Additive effects must preserve the reflection mask in the colour attachment's alpha channel.
+
+In both level inspectors, `await __level.signal(state)` previews the nearest fixture within eight metres without sending any commands to a room. The script holds the clock for the armed, warning, ringing and spent states. Check the marker from front and back, late sparks, interrupted alarms and the behaviour on reset. For example, use the following close views of a saloon, a hatchback and a wall light with the dev server.
+
+```sh
+npm run review:realism -- alarms --views=front,0,64.8,1.48,44.9,-59,-9+rear,0,61,1.56,78.4,65,-12+lamp,0,368.72,1.29,269.1,-85,-25 --signals=0,1,2,3 --repeat
+npm run review:realism -- alarms-classic --classic --views=front,0,64.8,1.48,44.9,-59,-9+rear,0,61,1.56,78.4,65,-12+lamp,0,368.72,1.29,269.1,-85,-25 --signals=0,1,2,3 --repeat --compare=alarms
+```
+
 ### Classic controls
 
 `--reference` extracts the pinned, unsplit Classic source from Git into temporary storage. `--checkpoint` builds that unmodified production client. `--geometry-control` on the reference viewer independently applies the four explicit corrections in [the fixture](../scripts/review/classic-geometry.patch). This keeps the historic renderer isolated from current imports. The primary sweep compares against the current clients with normal streaming and production visibility. The secondary `--paint-clock` pair holds the canvas paint clock constant inside each frame and uses live visibility on both sides. This isolates which paint or batch boundary produced a difference. Keep the raw evidence, repeat digests and strict pixel thresholds. Do not use a corrected viewer or a paint clock for performance.

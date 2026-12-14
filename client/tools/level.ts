@@ -32,6 +32,7 @@ import { quatYXZ } from '../src/geo';
 import { buildWorld, type World } from '../src/world';
 import { buildSetPieces } from '../src/setpieces';
 import { buildMounts } from '../src/mounts';
+import { previewTrap } from './level-traps';
 import { buildTraps } from '../src/traps';
 import { Chibi, survivorLook } from '../src/chibi';
 import { Ch5View } from '../src/ch5view';
@@ -1182,6 +1183,12 @@ const api = {
     load(id, atStep);
     await settle();
     return api.stats();
+  },
+  async signal(state: number) {
+    const preview = previewTrap(L, traps, fly, state);
+    time = preview.time;
+    await settle();
+    return preview;
   },
   /** Lock the nearest quest handle to a known point along its stroke. */
   async control(position?: number) {

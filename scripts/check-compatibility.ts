@@ -43,6 +43,7 @@ import {
   zombiePose,
 } from '../client/src/actor-motion';
 import { meshContract } from './visual-contract';
+import { trapContract } from './trap-contract';
 import { declaredIds } from './declared-ids';
 
 function exact(ids: string[], expected: string[], label: string) {
@@ -263,6 +264,8 @@ function model(root: Entity, name: string) {
   }
   models++;
 }
+
+await trapContract(maps, model);
 
 // Malformed procedural outputs must fail even if a fallback exists for
 // the player. Keep these corruptions local to copies of the fixtures.

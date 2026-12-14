@@ -9,7 +9,7 @@ const [gfx, cast, items, model, maps, kit, traps, mounts, signs, lens] = await P
   classic ? import('../src/classic/viewmodel') : import('../src/viewmodel'),
   classic ? import('../src/classic/world') : import('../src/world'),
   classic ? import('../src/worldkit') : import('../src/worldkit'),
-  classic ? import('../src/classic/trapgfx') : import('../src/trapgfx'),
+  classic ? import('../src/classic/traps') : import('../src/traps'),
   classic ? import('../src/classic/mounts') : import('../src/mounts'),
   classic ? import('../src/classic/waysigns') : import('../src/waysigns'),
   classic ? null : import('../src/realism/lens'),
