@@ -18,7 +18,7 @@ import { bubble } from './realism/film';
 import { patient } from './realism/patient';
 import { Drapery } from './realism/drapery';
 import { interior } from './realism/obstruction';
-import { shroud } from './realism/ui/shroud';
+import { shroud, warmShroud } from './realism/ui/shroud';
 import { impairment } from './realism/distress';
 import { BRUTE, DROOLER, PSTATUS, ZSTATE, ZT, ZTYPES, isPillow } from '../../shared/constants';
 import {
@@ -641,11 +641,7 @@ export class BossView {
   /** A signature boss (ZT `type`) arrived ('boss' event). main.ts already shows the banner and plays sfx.bossArrive. */
   arrive(type: number, zid: number): void {
     this.arriving.set(zid, type);
-    if (type === ZT.NURSE && !this.dom.sheet.firstChild) {
-      // The earliest throw comes several seconds after arrival.
-      if ('requestIdleCallback' in window)
-        window.requestIdleCallback(() => shroud(this.dom.sheet), { timeout: 1630 });
-    }
+    if (type === ZT.NURSE) warmShroud(this.dom.sheet);
   }
 
   /** A boss effect ('bfx', shared/bosses.ts BFX): see BFX for what (x, y, z), `a` and `b` mean per effect. */

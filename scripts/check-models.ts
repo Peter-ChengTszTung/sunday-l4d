@@ -17,6 +17,8 @@ import { isBossKind } from '../client/src/bossmodels';
 import { slab } from '../client/src/realism/slab';
 import { patient } from '../client/src/realism/patient';
 import { signature, infusion } from '../client/src/realism/signatures';
+import { seedStream } from '../client/src/realism/grain';
+import { linen } from '../client/src/realism/ui/shroud';
 import { infusions, ivBuffers, unbroken } from '../client/src/realism/infusions';
 import { ZT } from '../shared/constants';
 import { BPART, bossParts, packAux } from '../shared/bosses';
@@ -341,6 +343,23 @@ const wardrobe = new Set<number>([
   M.paper,
   M.tape,
 ]);
+// Preserve the hand-off between the procedural fabric and the ink pass.
+// The original single-threaded painter draws the fields, one sample per
+// pixel and then the warp threads in one continuous random stream.
+{
+  const raw = linen();
+  const cloth = structuredClone(raw, { transfer: [raw.data.buffer] });
+  assert.equal(raw.data.byteLength, 0);
+  assert.equal(cloth.data.length, 512 * 316 * 4);
+  assert.equal(
+    createHash('sha256').update(cloth.data).digest('hex'),
+    '99c8fb821e86f02966be5bbc33f9be06fd6067d94403f3f2fafae786df28668b',
+  );
+  const next = seedStream(15192);
+  for (let i = 0; i < 12 ** 2 + 29 ** 2 + 74 ** 2 + 512 * 316; i++) next();
+  const resumed = seedStream(cloth.seed);
+  for (let i = 0; i < 256; i++) assert.equal(resumed(), next());
+}
 // Check both the worker transfer and all live bag combinations. Compare
 // the actual indexed corners against the original separate constructions.
 {

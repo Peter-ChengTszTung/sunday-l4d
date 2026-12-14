@@ -4,12 +4,14 @@ import { isBossKind, SPECIAL_LOOKS, WALKER_LOOKS } from '../cast';
 import { buffers, type Garment } from './garment';
 import { costume, costumeKey } from './costume';
 import { infusions, ivBuffers, type Infusions } from './infusions';
+import { linen, type Linen } from './ui/shroud';
 import { leafBitmap } from './herbarium';
 export type Delivery =
   | { kind: 'begin' }
   | { kind: 'leaves'; art?: ImageBitmap }
   | { kind: 'actor'; key: string; data: Garment; extra: boolean }
   | { kind: 'bags'; data: Infusions }
+  | { kind: 'linen'; data: Linen }
   | { kind: 'done' };
 function deliver(message: Delivery, transfer: Transferable[] = []) {
   globalThis.postMessage(message, { transfer });
@@ -35,5 +37,7 @@ globalThis.onmessage = ({ data }: MessageEvent<boolean>) => {
     const bags = infusions();
     deliver({ kind: 'bags', data: bags }, ivBuffers(bags));
   }
+  const cloth = linen();
+  deliver({ kind: 'linen', data: cloth }, [cloth.data.buffer]);
   deliver({ kind: 'done' });
 };

@@ -4,13 +4,16 @@ export const GRAIN_SIZE = 512;
 const N = GRAIN_SIZE;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 export function seedStream(seed: number) {
-  return () => {
+  const next = () => {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
     let r = Math.imul(seed ^ (seed >>> 15), seed | 1);
     r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
     return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
   };
+  // Continue a procedural painter across a worker boundary.
+  next.state = () => seed;
+  return next;
 }
 const ease = (v: number) => v * v * v * (v * (v * 6 - 15) + 10);
 

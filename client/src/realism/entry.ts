@@ -39,10 +39,11 @@ import { installLens } from './lens';
 import { AdaptiveWorld } from './adaptive';
 import { peerStrike, strike } from './strike';
 import { accept, painting } from './prepare';
+import { prepareLinen } from './ui/shroud';
 import { prepareActor } from '../chibi';
 import { stageLeaves } from './herbarium';
 export { preparation, painting } from './prepare';
-accept({ actor: prepareActor, leaves: stageLeaves, bags: prepareBags });
+accept({ linen: prepareLinen, actor: prepareActor, leaves: stageLeaves, bags: prepareBags });
 if (painting) await painting.before();
 export function survivor(look: number) {
   return new Chibi(survivorLook(look));

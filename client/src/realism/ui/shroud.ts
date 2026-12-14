@@ -3,15 +3,18 @@
 // The canvas never samples a screen, image or asset outside the game.
 import { seedStream } from '../grain';
 const { sin, cos, abs, max, min } = Math;
-export function shroud(sheet: HTMLElement) {
-  if (sheet.firstChild) return;
-  const W = 512,
-    H = 316;
-  const small = document.createElement('canvas');
-  small.height = H;
-  small.width = W;
-  const ctx = small.getContext('2d')!;
-  const img = ctx.createImageData(W, H);
+const W = 512,
+  H = 316;
+export type Linen = { data: Uint8ClampedArray<ArrayBuffer>; seed: number };
+let prepared: Linen | undefined;
+export function prepareLinen(art: Linen) {
+  prepared = art;
+}
+
+// Keep the exact RNG position for the final thread and ink strokes.
+// A browser without workers can prepare a few rows per idle slice.
+function* base() {
+  const data = new Uint8ClampedArray(W * H * 4);
   const r = seedStream(15192);
   // Diffuse mottling at different lengths. Keep the scale irrational
   // relative to the yarn. Never repeat a cell across the entire view.
@@ -63,18 +66,39 @@ export function shroud(sheet: HTMLElement) {
         0.123 * max(0, wrinkle) * glint;
       const pigment = stain * 127 + grit * 13 + 16 * cloud;
       const alb = 197 * k + -stripe * 38 - seam * 52;
-      img.data[j] = alb + 22 - pigment - stripe * 26;
-      img.data[j + 1] = alb + 18 - 1.36 * pigment;
-      img.data[j + 2] = alb * 0.937 + 17 - 1.58 * pigment + stripe * 11;
-      img.data[j + 3] = 255;
+      data[j] = alb + 22 - pigment - stripe * 26;
+      data[j + 1] = alb + 18 - 1.36 * pigment;
+      data[j + 2] = alb * 0.937 + 17 - 1.58 * pigment + stripe * 11;
+      data[j + 3] = 255;
     }
+    if (y % 4 === 3) yield;
   }
-  ctx.putImageData(img, 0, 0);
+  return { data, seed: r.state() };
+}
+export function linen(): Linen {
+  const generator = base();
+  for (;;) {
+    const row = generator.next();
+    if (row.done) return row.value;
+  }
+}
+
+function* cover(sheet: HTMLElement) {
+  prepared ??= yield* base();
+  const { data, seed } = prepared;
+  const small = document.createElement('canvas');
+  small.height = H;
+  small.width = W;
+  const ctx = small.getContext('2d')!;
+  ctx.putImageData(new ImageData(data, W, H), 0, 0);
+  const r = seedStream(seed);
   const canvas = document.createElement('canvas');
   canvas.width = W * 3;
   canvas.height = H * 3;
   const ink = canvas.getContext('2d')!;
   ink.scale(3, 3);
+  // Keep the overlaid threads in a single canvas submission. Partial
+  // flushes can quantise coverage at the crossing of two strands.
   ink.imageSmoothingQuality = 'high';
   ink.drawImage(small, 0, 0);
   // The alternating warp threads pick up light at the top of the fold.
@@ -101,4 +125,34 @@ export function shroud(sheet: HTMLElement) {
   ink.fillStyle = '#44342b39';
   for (let i = 0; i < 4268; i++) ink.fillRect(r() * W, r() * H, 0.116 + 0.85 * r(), 0.64 * r());
   sheet.append(canvas);
+}
+
+// A real throw always finishes the exact pending picture before the
+// overlay becomes visible. Never append a half-painted or second canvas.
+const pending = new WeakMap<HTMLElement, Generator<void>>();
+function next(sheet: HTMLElement) {
+  const generator = pending.get(sheet) ?? cover(sheet);
+  if (sheet.firstChild || generator.next().done) {
+    pending.delete(sheet);
+    return false;
+  }
+  pending.set(sheet, generator);
+  return true;
+}
+export function warmShroud(sheet: HTMLElement) {
+  if (sheet.firstChild || pending.has(sheet) || typeof requestIdleCallback === 'undefined') return;
+  pending.set(sheet, cover(sheet));
+  const paint = (idle: IdleDeadline) => {
+    if (!sheet.isConnected) pending.delete(sheet);
+    if (!pending.has(sheet)) return;
+    const end = performance.now() + Math.min(3, idle.timeRemaining() - 1);
+    do {
+      if (!next(sheet)) return;
+    } while (performance.now() < end);
+    requestIdleCallback(paint, { timeout: 160 });
+  };
+  requestIdleCallback(paint, { timeout: 160 });
+}
+export function shroud(sheet: HTMLElement) {
+  while (next(sheet)) {}
 }
