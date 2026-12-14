@@ -3,7 +3,7 @@
 // this laminate layer, so reflection draws cannot sample their own target.
 import * as pc from 'playcanvas';
 import type { ChapterDef } from '../../../shared/level';
-import { app, device, WORLD, meshEntity } from '../gfx';
+import { app, device, WORLD, meshEntity, whiteTex, warmEffect } from '../gfx';
 import { toMesh } from '../geo';
 import {
   glazing,
@@ -189,7 +189,7 @@ function plate(index: number, width: number, height: number, bodyLayer: number) 
     },
   };
 }
-function mirrors(view: pc.Entity, panes: Pane[]) {
+function mirrors(view: pc.Entity, panes: Pane[], surface: pc.ShaderMaterial) {
   const query = new URLSearchParams(location.search);
   const quality = query.get('mirrors');
   const lite = quality === 'low' || (quality !== 'high' && matchMedia('(pointer: coarse)').matches);
@@ -201,7 +201,6 @@ function mirrors(view: pc.Entity, panes: Pane[]) {
   layers.push(back);
   const camera = view.camera!;
   camera.layers = [...camera.layers, silver.id];
-  const surface = glassMaterial();
   const geometry = toMesh(device, glazing(panes));
   const face = meshEntity(geometry, surface, silver.id, 'Silver glass');
   face.enabled = false;
@@ -246,7 +245,6 @@ function mirrors(view: pc.Entity, panes: Pane[]) {
       if (view.camera) camera.layers = camera.layers.filter((id) => id !== silver.id);
       face.destroy();
       geometry.destroy();
-      surface.destroy();
       layers.removeOpaque(silver);
       layers.remove(back);
     },
@@ -259,13 +257,22 @@ export function house(def: ChapterDef, wall: (x: number, z: number, lv: number) 
     prior: number[] = [];
   const off =
     typeof location === 'undefined' || new URLSearchParams(location.search).get('mirrors') === '0';
+  if (off) return;
+  // First sight can be in the middle of a fight. Prime the laminate with
+  // the other chapter programs, retaining lazy allocation of both cameras
+  // and their colour buffers. Supply complete textures even for the
+  // degenerate warm-up triangle on WebGL implementations that check them.
+  const surface = glassMaterial();
+  surface.setParameter('uPlate0', whiteTex);
+  surface.setParameter('uPlate1', whiteTex);
+  const cancelWarmup = warmEffect(surface);
   return {
     get layer() {
       return live?.layer;
     },
     update(view?: pc.Entity) {
       const c = view?.camera;
-      if (off || !view || !c) {
+      if (!view || !c) {
         live?.update([]);
         return false;
       }
@@ -277,13 +284,15 @@ export function house(def: ChapterDef, wall: (x: number, z: number, lv: number) 
         prior,
         wall,
       );
-      if (visible.length && !live) live = mirrors(view, panes);
+      if (visible.length && !live) live = mirrors(view, panes, surface);
       live?.update(visible);
       prior = visible.slice(0, 2).map((v) => v.pane.id);
       return !!visible.length;
     },
     dispose() {
+      cancelWarmup();
       live?.destroy();
+      surface.destroy();
     },
   };
 }

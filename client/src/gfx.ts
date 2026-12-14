@@ -1364,6 +1364,7 @@ export function inkBox(
 const pendingEffects = new Set<pc.ShaderMaterial>();
 export function warmEffect(material: pc.ShaderMaterial) {
   pendingEffects.add(material);
+  return () => pendingEffects.delete(material);
 }
 
 /**
