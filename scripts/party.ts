@@ -182,6 +182,7 @@ export async function party(
   profile = false,
   compare = '',
   isolate = false,
+  peers: false | 'cpu' | 'audio' = false,
 ) {
   const full = stage === 'capacity';
   const size = full ? MAX_PLAYERS : 4;
@@ -205,6 +206,10 @@ export async function party(
       timing && stage !== 'stress' && stage !== 'joint' && modes[1] === 'realistic' && !profile,
       'Use a single measured Realism view for squad comparisons',
     );
+  assert(
+    !peers || (timing && !compare && !isolate && !profile),
+    'Use --peer-costs alone with a squad benchmark',
+  );
   assert(!profile || timing, 'A squad profile requires a benchmark stage');
   // Match the Sharp cap used in solo trials. Use a 1x device for
   // 1440x810 instead of changing filtering to hit the intended viewport.
@@ -268,7 +273,7 @@ export async function party(
     if (timing)
       await (
         await import('./squad-benchmark')
-      ).measureSquad(group, stage, profile, compare, isolate);
+      ).measureSquad(group, stage, profile, compare, isolate, peers);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'yard') await (await import('./daydream')).daydream(group);
     else if (stage === 'convoy') await (await import('./convoy')).convoy(group);

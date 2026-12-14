@@ -17,6 +17,7 @@ export async function measureSquad(
   profile: boolean,
   compare: string,
   isolate: boolean,
+  peerCosts: false | 'cpu' | 'audio',
 ) {
   assert(['performance', 'stress', 'skirmish', 'joint'].includes(stage));
   const joint = stage === 'joint',
@@ -132,6 +133,9 @@ export async function measureSquad(
         };
         engine.on('update',q.play);`),
       );
+      const endPeers = peerCosts
+        ? await (await import('./peer-work')).peerWork(group, peerCosts === 'audio')
+        : undefined;
       const results = await Promise.all(
         clients.map((p, i) =>
           stress || i === monitor
@@ -149,6 +153,7 @@ export async function measureSquad(
             : null,
         ),
       );
+      if (endPeers) group.log(scene + '-costs', await endPeers());
       const focus = results[monitor]!;
       if (joint) {
         samples.push(...results.filter((r): r is Sample => r !== null));

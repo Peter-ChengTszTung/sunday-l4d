@@ -36,7 +36,7 @@ export interface CdpPage {
   allocations(): Promise<() => Promise<{ bytes: number; sites: [string, number][] }>>;
   profile(): Promise<() => Promise<CPUProfile>>;
   /** Short timeline in this test browser, only for a requested event. */
-  trace(): Promise<() => Promise<unknown[]>>;
+  trace(kind?: 'audio'): Promise<() => Promise<unknown[]>>;
   init(source: string): Promise<void>;
   device(width: number, height: number, ratio: number, touch?: boolean): Promise<void>;
   goto(url: string): Promise<void>;
@@ -307,7 +307,7 @@ export async function launchChromium(
       if (collect) await send('HeapProfiler.collectGarbage');
       return send<HeapUsage>('Runtime.getHeapUsage');
     },
-    async trace() {
+    async trace(kind) {
       if (tracing) throw Error('Trace already recording');
       const events: unknown[] = [];
       let resolve!: () => void;
@@ -317,7 +317,9 @@ export async function launchChromium(
       tracing = { events, resolve };
       await send('Tracing.start', {
         categories:
-          '-*,devtools.timeline,blink.user_timing,v8,toplevel,cc,gpu,viz,disabled-by-default-gpu.service,disabled-by-default-gpu.device,disabled-by-default-v8.gc',
+          kind === 'audio'
+            ? '-*,audio,webaudio,disabled-by-default-audio,disabled-by-default-webaudio'
+            : '-*,devtools.timeline,blink.user_timing,v8,toplevel,cc,gpu,viz,disabled-by-default-gpu.service,disabled-by-default-gpu.device,disabled-by-default-v8.gc',
         transferMode: 'ReportEvents',
       });
       return async () => {
@@ -352,7 +354,13 @@ export async function launchChromium(
         await send('Performance.disable');
         const delta: Record<string, number> = {};
         for (const [key, value] of final) {
-          if (!initial.has(key) || !(/(Duration|Count)$/.test(key) || key === 'Timestamp'))
+          if (
+            !initial.has(key) ||
+            !(
+              /(Duration|Count)$/.test(key) ||
+              ['ThreadTime', 'ProcessTime', 'Timestamp'].includes(key)
+            )
+          )
             continue;
           const count = key.endsWith('Count');
           delta[key + (count ? '' : 'Ms')] = (value - initial.get(key)!) * (count ? 1 : 1000);

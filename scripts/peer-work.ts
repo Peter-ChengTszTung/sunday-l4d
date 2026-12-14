@@ -1,0 +1,140 @@
+// Instrument one live four-client sample. Include all renderer processes,
+// including update-only peers, in this diagnostic. Do not combine with the
+// scored runner, the V8 CPU profiler or alternate render comparisons.
+import assert from 'node:assert/strict';
+import type { Party } from './party';
+
+// Durations include children. Group them by name and process to distinguish
+// the audio service from the renderer. Never add nested durations together.
+function summarise(raw: unknown[]) {
+  const events = raw as {
+    name: string;
+    pid: number;
+    tid: number;
+    dur?: number;
+    tdur?: number;
+    args?: { name?: string };
+  }[];
+  const names = new Map<number, string>();
+  const threads = new Map<string, string>();
+  for (const e of events) {
+    if (e.name === 'process_name') names.set(e.pid, e.args?.name ?? '');
+    if (e.name === 'thread_name') threads.set(e.pid + '/' + e.tid, e.args?.name ?? '');
+  }
+  const work = new Map<string, number[]>();
+  for (const e of events) {
+    if (!e.dur) continue;
+    const id =
+      (names.get(e.pid) ?? e.pid) +
+      ' / ' +
+      (threads.get(e.pid + '/' + e.tid) ?? e.tid) +
+      ' / ' +
+      e.name;
+    const times = work.get(id) ?? [0, 0, 0, 0];
+    times[0]++;
+    times[1] += e.dur;
+    times[2] += e.tdur ?? 0;
+    times[3] = Math.max(times[3], e.dur);
+    work.set(id, times);
+  }
+  const ms = (v: number) => Math.round(v) / 1000;
+  return {
+    events: raw.length,
+    top: [...work]
+      .sort((a, b) => b[1][1] - a[1][1])
+      .slice(0, 50)
+      .map(([label, [calls, total, cpu, max]]) => ({
+        label,
+        calls,
+        ms: ms(total),
+        cpuMs: ms(cpu),
+        max: ms(max),
+      })),
+  };
+}
+
+export async function peerWork(group: Party, audio: boolean) {
+  const stop = audio ? await group.all((p) => p.page.trace('audio')) : undefined;
+  const counters = await group.all((p) => p.page.pageCosts());
+  await group.all((p) =>
+    p.call(`{
+  const proto=BaseAudioContext.prototype;
+  const bins=[],keys=['createBufferSource','createOscillator','createBiquadFilter','createGain','createStereoPanner'];
+  const original=keys.map(k=>proto[k]);
+  const counts=keys.map(()=>0);
+  keys.forEach((k,i)=>{proto[k]=function(...args){counts[i]++;return original[i].apply(this,args)}});
+  const step=engine.update;
+  let renders=0,frames=0,millis=0,peak=0,voices=0;
+  let now=performance.now(),last=now,t=__audio.time,previous=q.snaps;
+  const draw=()=>++renders;
+  engine.on('prerender',draw);
+  const bin=at=>{
+     bins.push({ms:at-last,frames,renders,updateMs:millis,peakMs:peak,voices,nodes:counts.slice(),audioTime:__audio.time-t,snaps:q.snaps-previous});
+     t=__audio.time;last=at;previous=q.snaps;
+     frames=renders=millis=peak=voices=0;
+     counts.fill(0);
+  };
+  engine.update=dt=>{
+    const entry=performance.now();
+    step.call(engine,dt);
+    const end=performance.now();
+    const delta=end-entry;
+    millis+=delta;peak=Math.max(peak,delta);
+    voices=Math.max(voices,__audio.voices);
+    frames++;
+    if(end-last>=1500)bin(end);
+  };
+  q.peerEnd=()=>{
+    engine.update=step;
+    engine.off('prerender',draw);
+    keys.forEach((k,i)=>{proto[k]=original[i]});
+    bin(performance.now());
+    delete q.peerEnd;
+    return {keys,bins,trips:__audio.trips};
+  };
+  }`),
+  );
+  return async () => {
+    const rows = await group.all(async (p, i) => {
+      const { bins, keys, trips } = await p.call<{
+        bins: {
+          ms: number;
+          frames: number;
+          renders: number;
+          updateMs: number;
+          peakMs: number;
+          voices: number;
+          nodes: number[];
+          audioTime: number;
+          snaps: number;
+        }[];
+        keys: string[];
+        trips: number;
+      }>('return q.peerEnd()');
+      const countersMs = await counters[i]();
+      const audioTrace = stop ? summarise(await stop[i]()) : undefined;
+      assert(bins.length > 0 && bins.some((b) => b.snaps > 0 && b.audioTime > 0));
+      assert.equal(trips, 0);
+      const total = bins.reduce((a, b) => a + b.ms, 0);
+      const ratio = (n: number) => Math.round((n * 100) / total);
+      const nodes = keys.map((_, i) =>
+        Math.round((bins.reduce((a, b) => a + b.nodes[i], 0) * 1000) / total),
+      );
+      const summary = {
+        process: ratio(countersMs.ProcessTimeMs),
+        thread: ratio(countersMs.ThreadTimeMs),
+        tasks: ratio(countersMs.TaskDurationMs),
+        updates: ratio(bins.reduce((a, b) => a + b.updateMs, 0)),
+        rate: Math.round((bins.reduce((a, b) => a + b.frames, 0) * 1000) / total),
+        peak: Math.round(Math.max(...bins.map((b) => b.peakMs))),
+        voices: Math.max(...bins.map((b) => b.voices)),
+        nodes,
+      };
+      for (const key of ['ProcessTimeMs', 'ThreadTimeMs', 'TaskDurationMs'])
+        assert(Number.isFinite(countersMs[key]), key);
+      console.log('peer', p.label, JSON.stringify(summary));
+      return { label: p.label, mode: group.modes[i], keys, bins, countersMs, summary, audioTrace };
+    });
+    return rows;
+  };
+}
