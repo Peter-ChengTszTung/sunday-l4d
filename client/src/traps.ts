@@ -1,4 +1,4 @@
-// Booby traps on the client (docs/booby-traps.html; server/traps.ts owns them): each trap's state from
+// Booby traps on the client (docs/traps-and-bursts.html; server/traps.ts owns them): each trap's state from
 // the server ('trap' / 'traps' events, 'w' tr/ton), the sounds it makes, and its look (trapgfx.ts).
 // Purely presentational: nothing here touches the sim.
 import { TRAP, TRAP_ST } from '../../shared/constants';

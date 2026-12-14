@@ -326,7 +326,7 @@ export default {
   "Jam the clapper and he can't ring. Then come to the shed. There are supplies inside.":
     '把鐘舌卡住，他就敲不了鐘。然後到小屋來，裡面有補給。',
   'RANGER CACHE': '巡山員補給箱',
-  // The props revamp (docs/ch4-props-revamp.md): way signs (the neighbours' paint, the school's A-boards, the rangers'
+  // The props revamp (docs/wayfinding-and-story-props.md): way signs (the neighbours' paint, the school's A-boards, the rangers'
   // fingerposts, Harlow's crew, Wren's spray, the lumber yard's boards).
   'FENCE GAP': '圍籬缺口',
   SCHOOL: '學校',

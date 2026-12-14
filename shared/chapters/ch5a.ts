@@ -58,7 +58,7 @@
 // lounge stays in its target length.
 // Tile coordinates: x grows east, z grows south. A yaw (a prop's rot, a way sign's `to`) of 0 points south (+z).
 //
-// Way signs (docs/ch5a-props-revamp.md section 5), by who put them up: the highways authority's green road signs and
+// Way signs (docs/wayfinding-and-story-props.md "Way signs"), by who put them up: the highways authority's green road signs and
 // the roadworks crew's yellow DIVERSION road signs on Route 9 and Flats Road, the crew's survey-orange spray under the
 // deck; the rest stop's neon on its buildings and Marj's sandwich boards on its asphalt; Mo's boards in the depot yard;
 // the tunnel crew's yellow spray at the portal. Slipper trails only down the inside lane, all heading west.
@@ -1624,7 +1624,7 @@ export function build() {
   b.density(TX + 31, 40, TX + 39, 52, 0);
 
   // ------------------------------------------------------------------
-  // 9. Burst rooms (docs/burst-rooms.html): the truck stop office's store in the lorry shed, a site cabin under the deck.
+  // 9. Burst rooms (docs/traps-and-bursts.html, "Burst rooms"): the truck stop office's store in the lorry shed, a site cabin under the deck.
   // ------------------------------------------------------------------
   b.burstRoom({ x0: 160, z0: 13, x1: 166, z1: 17 }, { x0: 162, z0: 12, x1: 163, z1: 12 }, '-z', {
     trigger: 'either',

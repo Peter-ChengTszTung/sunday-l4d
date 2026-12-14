@@ -1,5 +1,5 @@
 // Chapter 1: "Last Stop" — Downtown Mallow Bay, 3:20 a.m. in the rain.
-// Brief: docs/campaign.md, "Chapter 1: Last Stop". Contract: docs/ch1-contract.md.
+// Brief: docs/campaign.md, "Chapter 1: Last Stop". Way signs and story props: docs/wayfinding-and-story-props.md.
 //
 // FUNDAMENTAL REVAMP (240x180x3 storeys — Composable Prefabs, Grounded Bridges, Roofed Tunnels & L4D Flow):
 //   - Built natively on Dual-Grid curved streets (`compileDualCity`) + 7 Ch1 BuildingPrefabs (`pizzeria_corner`,

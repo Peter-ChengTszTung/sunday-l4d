@@ -1,4 +1,4 @@
-// The wayfinder's trail (docs/ch1-contract.md): a wave of lavender "Zzz" that floats along the path from shared/wayfind.ts
+// The wayfinder's trail (docs/wayfinding-and-story-props.md): a wave of lavender "Zzz" that floats along the path from shared/wayfind.ts
 // for WAYFIND.show seconds after Tab. main.ts calls show() with the path and update() every frame; nothing else.
 //
 // One instanced draw: a camera-facing "Z" with its ink edge in the same mesh, an instance per point of the path. The

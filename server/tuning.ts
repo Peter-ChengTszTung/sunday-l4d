@@ -442,7 +442,7 @@ export const DIFFICULTY: Record<
  */
 export const FOCUS = { near: 18, reconsider: 12, margin: 6, block: 2.4, beeline: 32, recheck: 0.3 };
 /**
- * Walk path along the flow field (docs/zombie-walk-path.html). Look-ahead: a zombie follows the
+ * Walk path along the flow field (server/room.ts: the look-ahead chain and the stuck rescue). Look-ahead: a zombie follows the
  * downhill chain up to `ahead` nodes and heads for the furthest one (centre + its offset) its body
  * can walk straight to, re-checked every `recheck` ticks (staggered by id) and when within `reach` m
  * of it; the chain stops at stairs, ladders and storey changes, which are taken one node at a time.
@@ -646,7 +646,7 @@ export const PIN_HELP = { tiles: 15, diffs: ['easy', 'normal'] as const };
  */
 export const PICK = { near: 3 };
 /**
- * Specials' scored position search (Room.posSearch, docs/zombie-walk-path.html C/D). Every `every` s
+ * Specials' scored position search (server/room.ts Room.posSearch). Every `every` s
  * (staggered by id) a kiter (Drooler, Snatcher, Alarm Clock) scores the nodes within `tiles` path tiles
  * on its storey: distance to where its target will be in `lead` s, inside the type's band (minus
  * `inW` per m too close, `outW` per m too far), `cover` per solid neighbour, `travel` per path tile, and `inW` per m the straight way there
@@ -690,7 +690,7 @@ export const POS = {
 };
 
 /**
- * Booby-trap hordes per difficulty (docs/booby-traps.html): an alarm car brings `car` x a full horde
+ * Booby-trap hordes per difficulty (docs/traps-and-bursts.html): an alarm car brings `car` x a full horde
  * (HORDE.base + HORDE.per x survivors, no further difficulty scaling); a nightlight brings `base` + `per`
  * x survivors walkers. Easy: the lure and the wake-up only.
  */
@@ -704,7 +704,7 @@ export const TRAP_HORDE: Record<DifficultyId, { car: number; base: number; per: 
 export const TRAP_TEAM = [2 / 3, 2 / 3, 2 / 3, 5 / 6, 1];
 
 /**
- * Burst rooms (docs/burst-rooms.html, server/bursts.ts). Per run the server makes about `live` of a chapter's
+ * Burst rooms (docs/traps-and-bursts.html, "Burst rooms", server/bursts.ts). Per run the server makes about `live` of a chapter's
  * candidates live (at least one), each at least `apart` m of walk (ChapterData.progress) from the others;
  * an `either` room rolls fuse or behind. Nothing tells a live room from a dud until it bursts.
  * - fuse: a standing survivor within `fuse.near` m of the door (same storey, in sight) lights a fuse of

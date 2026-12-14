@@ -111,7 +111,7 @@ function checkHoldScript(s: Step, where: string, errors: string[], warnings: str
     warnings.push(`${where}: holdScript should end with a 'final' stage (the climax)`);
 }
 
-/** Booby traps (docs/booby-traps.html, "Placement"): two traps closer than this (m, straight line) get a warning. */
+/** Booby traps (docs/traps-and-bursts.html, "Placement"): two traps closer than this (m, straight line) get a warning. */
 export const TRAP_MIN_GAP = 30;
 /**
  * A holdout's arena, for trap placement: the floor within this many path tiles of its stand (a Big Hold
@@ -1247,7 +1247,7 @@ export function validateChapter(L: Level): ChapterReport {
     budget: Math.round(reg.list.reduce((a, r) => a + r.weight, 0)),
   };
 
-  // Way signs (docs/ch1-contract.md): a wall sign stands on open floor with solid wall behind it; a board on open floor.
+  // Way signs (docs/wayfinding-and-story-props.md "Way signs"): a wall sign stands on open floor with solid wall behind it; a board on open floor.
   for (const d of def.decos) {
     if (d.kind !== 'waysign') continue;
     const lv = L.storeyOf(d.y - (waySignStands(d.look) ? 0 : 1)),

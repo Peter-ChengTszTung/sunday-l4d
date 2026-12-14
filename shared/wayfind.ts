@@ -1,4 +1,4 @@
-// The wayfinder (docs/ch1-contract.md): press Tab and a trail of lavender "Zzz" floats along the shortest walk from you
+// The wayfinder (docs/wayfinding-and-story-props.md): press Tab and a trail of lavender "Zzz" floats along the shortest walk from you
 // to the current objective for a few seconds. Pure and client-side: the client already has the map, the door mask and
 // the objective (main.ts waypointTarget), so nothing goes over the wire. The look is client/src/wayview.ts.
 import type { Level } from './level';

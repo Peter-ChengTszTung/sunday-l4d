@@ -41,7 +41,7 @@
 // dock catwalk (ladder + stairs; a rifle perch over the finale).
 // Tile coordinates: x grows east, z grows south. Way-sign yaw 0 points south (+z).
 //
-// Wayfinding (docs/ch2-props-revamp.md section 5): way signs at decision points only, by who put them up.
+// Wayfinding (docs/wayfinding-and-story-props.md "Way signs"): way signs at decision points only, by who put them up.
 // St. Marigold's own blades hung from the ceiling ('hang', mint; soup orange on Floor 2), Dreamwell's lavender
 // neon in the Sleep Clinic, the roof crew's gold stencils on the hut walls, the mall's pink blades, the arcade's
 // magenta neon, Plumley's lemon aisle boards, the cinema's neon, and the police's sky-blue spray and boards over
@@ -72,7 +72,7 @@ const SOUP = '#f2a541',
   SKY = '#8fd8ff';
 const GURNEY = 0xe8f0ee,
   PASTEL = [0xffb3d1, 0xfff1a8, 0xb8f0d8, 0xc9b8ff, 0xffd0a8];
-/** Way-sign colours, by who put the sign up (docs/ch2-props-revamp.md section 5). */
+/** Way-sign colours, by who put the sign up (docs/wayfinding-and-story-props.md "Way signs"). */
 const WS_HOSP = 0x2a9d8f, // St. Marigold's mint
   WS_SOUP = 0xf2a541, // Floor 2
   WS_CLINIC = 0xc9a8ff, // Dreamwell's neon
@@ -1167,7 +1167,7 @@ export function build() {
     b.prop('van', x, z, 3, 1, { look: 'van_kit', skin });
   for (const x of [179, 182, 192, 195, 201, 211])
     b.prop('car', x, 103, 1, 2, { color: PASTEL[(x + 2) % 5] });
-  // One Snoozle alarm car (docs/booby-traps.html) on the run west to the office: the last one on the decks.
+  // One Snoozle alarm car (docs/traps-and-bursts.html) on the run west to the office: the last one on the decks.
   for (const [x, z] of [
     [181, 69],
     [193, 69],
@@ -2409,7 +2409,7 @@ export function build() {
   b.waysign('spray', 54, 21, S, { wall: '+x', text: 'SKYBRIDGE', color: WS_ROOF });
 
   // ==================================================================
-  // BURST ROOMS (docs/burst-rooms.html): side-door pockets, any of which may be live on a run.
+  // BURST ROOMS (docs/traps-and-bursts.html, "Burst rooms"): side-door pockets, any of which may be live on a run.
   // Authored last so no layout above carves over them. Each sits among plain look-alike doors.
   // ==================================================================
   // ------------------------------------------------------------------

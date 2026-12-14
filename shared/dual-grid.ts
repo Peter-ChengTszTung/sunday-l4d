@@ -1,5 +1,5 @@
 // Open-Ground 12 m (6x6t) Macro-Grid + Dual-Grid City Compiler (dependency-free, shared/ module).
-// Implements Route 1 (Dual-Grid 5-Shape Roads) + Building Tiers 1–3 from docs/dual-grid-buildings.zh-hant.html:
+// Implements Route 1 (Dual-Grid 5-Shape Roads) + Building Tiers 1–3 from docs/city-modeling.zh-hant.html:
 //   1. Open-Ground First: starts with open F.GRASS + perimeter treeline (no dungeon-carving from WALL.BUILDING!).
 //   2. Dual-Grid Roads (5 C1-continuous shapes, 0 width adapters): paint 1 cell wide for a 12 m street,
 //      2 cells wide for a 24 m avenue, or 2x2 for a smooth rounded plaza/hub — all flaring seamlessly.

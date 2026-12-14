@@ -1,7 +1,7 @@
 // Chapter 5 and Chapter 6 specials: what server and client share about the Under-Bed (docs/ch5-contract.md) and
 // the Tooth Fairy (docs/ch6-contract.md).
 //
-// File ownership (phase 2): UBACT and TFACT are the contracts. UNDERBED and FAIRY tuning blocks belong to specials-kit.
+// UBACT and TFACT are wire-visible; the UNDERBED and FAIRY tuning blocks are free to tune.
 // (Hardhat and Floatie need nothing here: their rules live in shared/constants.ts and combat/room.)
 
 import type { DifficultyId } from './constants';
@@ -79,7 +79,7 @@ export const UNDERBED = {
 };
 
 /**
- * Tooth Fairy (server/specials/fairy.ts; owner: specials-kit).
+ * Tooth Fairy (server/specials/fairy.ts).
  * Stalks a survivor; at <= `stealDist` m snatches one throwable (`duck -> rattle -> firebomb`) or small med
  * (`espresso -> cocoa -> vitamins -> plaster`, never medkit/guns/melee/armor/carry) and sprints away for
  * `fleeTime` s (`emptyFleeTime` s with a harmless 0-dmg jostle if empty-handed). Shoving her while stalking

@@ -3732,7 +3732,7 @@ export function buildDressing(
     }
 
     // ------------------------------------------------------------ burst rooms
-    // A burst room (docs/burst-rooms.html) is a few tiles with supplies along its back wall, and those keep all
+    // A burst room (docs/traps-and-bursts.html, "Burst rooms") is a few tiles with supplies along its back wall, and those keep all
     // other clutter two tiles off: it stood bare. So each gets up to three things of its chapter against its side
     // walls or beside its door, clear of the supplies and of the lane from the door to the back wall. Seen only
     // once the door is off: nothing here is as tall as the room's walls, and nothing glows.

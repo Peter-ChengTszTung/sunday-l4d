@@ -1,9 +1,8 @@
 // Signature bosses: what server and client share (docs/boss-contract.md). Ids, weak-spot hit parts, the
 // per-zombie `aux` number they send in ZombieSnap[7], the 'bfx' event's effect ids, and each boss's tuning.
 //
-// File ownership (phase 2): the boss-contract section (BOSS_TYPE .. bossParts) is the contract, changed only by
-// agreement. Each boss's tuning block (SNACKER, NURSE, PILLOW, BELL) and its part geometry rows belong to the
-// agent building that boss. Keep this file dependency-free apart from shared/constants.
+// The section BOSS_TYPE .. bossParts is wire-visible: change it together with the client and server. Each boss's
+// tuning block and its part geometry rows are free to tune. Keep this file dependency-free apart from shared/constants.
 // Chapter 5 (docs/ch5-contract.md) adds the Snorer here, and the Under-Bed's effect ids (BFX 50-53; it is a special,
 // but its effects ride the same 'bfx' event).
 import { ZT, ZTYPES } from './constants';
@@ -117,17 +116,17 @@ export interface PartSphere {
 
 /** Every part each type can show (scaled by ZTYPES scale); which are live depends on aux (partOn). */
 const PARTS: Record<number, PartSphere[]> = {
-  // Snacker: the glowing belly, out front under the chest. (Owner: boss agent A.)
+  // Snacker: the glowing belly, out front under the chest.
   [ZT.SNACKER]: [{ part: BPART.BELLY, f: 0.3, r: 0, y: 0.5, rad: 0.42 }],
-  // Nurse: three IV bags on the pole of the cart she pushes ahead of her. (Owner: boss agent A.)
+  // Nurse: three IV bags on the pole of the cart she pushes ahead of her.
   [ZT.NURSE]: [
     { part: BPART.BAG0, f: 0.62, r: -0.16, y: 0.98, rad: 0.11 },
     { part: BPART.BAG1, f: 0.62, r: 0, y: 1.04, rad: 0.11 },
     { part: BPART.BAG2, f: 0.62, r: 0.16, y: 0.98, rad: 0.11 },
   ],
-  // Bell Ringer: the clapper, inside the bell's mouth when it is held up overhead. (Owner: boss agent B.)
+  // Bell Ringer: the clapper, inside the bell's mouth when it is held up overhead.
   [ZT.BELL]: [{ part: BPART.CLAPPER, f: 0.18, r: 0, y: 1.55, rad: 0.16 }],
-  // Snorer: the nose bubble at full size, over his face on the side the team comes from. (Owner: the boss agent.)
+  // Snorer: the nose bubble at full size, over his face on the side the team comes from.
   [ZT.SNORER]: [{ part: BPART.BUBBLE, f: 0.45, r: 0, y: 0.62, rad: 0.2 }],
   // Counting Sheep: no weak-spot PartSphere; ZTYPES[ZT.SHEEP] (hp 1050, speed 5.0, scale 1.15, radius 0.48, fat 1.1)
   // uses whole-body lit/unlit damage scaling via BFLAG.SHEEP_LIT in aux (server/bosses/sheep.ts).
@@ -256,7 +255,7 @@ export const BFX = {
 // ------------------------------------------------------------------ tuning (one block per boss, owned by its agent)
 // Health: ZTYPES `hp` (4 survivors, Normal), scaled by server/bosses/index.ts bossHp like the Brute.
 
-/** Midnight Snacker (boss agent A). Metres, seconds, hp, m/s. */
+/** Midnight Snacker. Metres, seconds, hp, m/s. */
 export const SNACKER = {
   /** Telegraph (s), pull time (s), cone reach (m), cone half-angle (rad, about 29 degrees), drag speed (m/s), cooldown (s). */
   inhaleWindup: 1.2,
@@ -281,7 +280,7 @@ export const SNACKER = {
   /** Cheese guard: after this long with no walkable way to anyone (s), damage taken x stuckMul. */ stuckAfter: 3,
   stuckMul: 0.25,
 };
-/** Night Nurse (boss agent A). */
+/** Night Nurse. */
 export const NURSE = {
   /**
    * Her revives (tucking a dead common back in): seconds between tucks by IV bags popped (index 0..2). Three popped:
@@ -311,7 +310,7 @@ export const NURSE = {
   stuckMul: 0.25,
 };
 /**
- * Pillow Pile (boss agent B). Sizes, speeds and health are ZTYPES pillowL/M/S (4200 / 2100 / 1050 at 4 survivors,
+ * Pillow Pile. Sizes, speeds and health are ZTYPES pillowL/M/S (4200 / 2100 / 1050 at 4 survivors,
  * Normal). A pile splits into two of the next size when it falls to `splitAt` of the health it spawned with, so the
  * whole fight is 2100 + 2 x 1050 + 4 x 1050 = 8400 damage. The smallest die at 0 and release commons.
  */
@@ -333,7 +332,7 @@ export const PILLOW = {
   /** Feathers on hit (BFX.FEATHERS): at most one per pile this often (s). */ featherEvery: 0.25,
   /** Seconds between knee-height line-of-sight checks toward its own survivor (each piece chases a different one). */ losEvery: 0.3,
 };
-/** Bell Ringer (boss agent B). */
+/** Bell Ringer. */
 export const BELL = {
   /** Seconds from one raise to the next, the raise telegraph (clapper out), and the flop after a slam. */ every: 5,
   raise: 1.5,
@@ -357,7 +356,7 @@ export const BELL = {
   sweepDmg: 30,
 };
 /**
- * The Snorer (the boss agent; server/bosses/snorer.ts has the full rules). He lies where Step.bossAt puts him, facing
+ * The Snorer (server/bosses/snorer.ts has the full rules). He lies where Step.bossAt puts him, facing
  * Step.bossYaw down the tunnel, and never walks.
  *
  * - Snore, every `cycle` s: `rest`, an exhale of `exhale` s, an inhale of `inhale` s. The first exhale is `first` s after

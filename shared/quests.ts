@@ -1,8 +1,8 @@
 // Chapter 5 and Chapter 6 quest kinds (docs/ch5-contract.md, docs/ch6-contract.md): `escort`, `carry`, `split`,
 // `quiet` and `ride` (shared/level.ts StepKind), their wire states, escorted vehicle and Ferris wheel geometry, and tuning.
 //
-// File ownership (phase 2): the contract section (VEHICLES .. ridePose) changes only by agreement. The tuning blocks
-// belong to the quests agent (`quests-ch6` for `QUIET` and `RIDE`). Keep this file dependency-free apart from shared/level types.
+// The section VEHICLES .. ridePose is wire-visible: change it together with the client and server. The tuning blocks
+// are free to tune. Keep this file dependency-free apart from shared/level types.
 import type { RideDef, Vehicle, VehicleKind } from './level';
 
 // ------------------------------------------------------------------ contract

@@ -419,7 +419,7 @@ export type PropLook =
   | 'mattress'
   /** A striped beach hut on stilts, on 'cabin' (chapter 5). */
   | 'beachhut'
-  /** Chapter 6 (docs/ch6-look-spec.md): Snoozle parade float on 'bus'. */
+  /** Chapter 6 (docs/ch6-contract.md, Look): Snoozle parade float on 'bus'. */
   | 'float'
   /** Beach lifeguard cabin on 'cabin'. */
   | 'lifeguard'
@@ -575,11 +575,11 @@ export interface Door extends Rect {
 }
 /** What a 'barricade' door is drawn as when it stands for a vehicle (Door.look; client only). */
 export type DoorLook = 'tanker' | 'container' | 'flatbed' | 'float';
-/** When a live burst room goes (docs/burst-rooms.html): `fuse` 0.6–1.4 s after a survivor comes within 4 m of its door, `behind` once the whole team has walked past it, `either`: the server rolls one per run. */
+/** When a live burst room goes (docs/traps-and-bursts.html, "Burst rooms"): `fuse` 0.6–1.4 s after a survivor comes within 4 m of its door, `behind` once the whole team has walked past it, `either`: the server rolls one per run. */
 export type BurstTrigger = 'fuse' | 'behind' | 'either';
 export type BurstSpecial = 'charger' | 'leaper' | 'piggyback';
 /**
- * A burst-room candidate (docs/burst-rooms.html, LevelBuilder.burstRoom): a closed pocket room `room` (tile rect, storey `lv`)
+ * A burst-room candidate (docs/traps-and-bursts.html, "Burst rooms", LevelBuilder.burstRoom): a closed pocket room `room` (tile rect, storey `lv`)
  * behind side door `door` (a Door of kind 'side'), opening toward `face`. The server picks which candidates are live each run
  * and never tells the client until one bursts, so nothing here may differ between a live room and a dud.
  * `size`: zombies for a team of four (the server scales it); `special`: a special that waits inside (counts as 4 of `size`);
@@ -617,7 +617,7 @@ export interface Note {
  * behind the pivot. Its tile stays walkable; a low sandbag ring is drawn around it.
  */
 /**
- * Booby traps (docs/booby-traps.html). `car`: a Snoozle alarm car, also an ordinary 'car' prop on the
+ * Booby traps (docs/traps-and-bursts.html). `car`: a Snoozle alarm car, also an ordinary 'car' prop on the
  * same tiles; shooting it, a blast, fire or a charging Charger sets it off. `light`: a Snoozle nightlight
  * on a wall whose cone of light sets it off when a survivor walks in; one hit breaks it silently.
  */
@@ -725,7 +725,7 @@ export type DecoKind =
   /** A free-standing roof (a fuel-station or toll-plaza canopy): footprint (x, z) to (x1, z1), `y` its underside, `color`. */
   | 'canopy'
   /**
-   * A way sign (docs/ch1-contract.md): an arrow pointing the critical path, at eye height. `look` says what it is:
+   * A way sign (docs/wayfinding-and-story-props.md "Way signs"): an arrow pointing the critical path, at eye height. `look` says what it is:
    * 'spray' paint on a wall, 'neon' a glowing tube arrow on a wall, 'plate' a steel plate on a wall or fence, 'board' a
    * free-standing sandwich board on the floor, and the other free-standing looks of waySignStands ('road', 'post', 'hang').
    * `rot` is the way its face looks (toward the reader), `to` the world yaw its arrow points (0 = +z, PI/2 = +x),
@@ -779,7 +779,7 @@ export type WaySignLook = 'spray' | 'neon' | 'board' | 'plate' | 'road' | 'post'
  * Way-sign looks that stand in the middle of an open tile instead of hanging on a wall: 'board' (a sandwich board),
  * 'road' (a road-sign plate on two posts, clear of car roofs), 'post' (a ranger's timber fingerpost) and 'hang' (a
  * two-sided blade hung from the ceiling of an interior). The others are on a wall: 'spray', 'neon' and 'plate' (a
- * stencilled steel plate wired to a fence, wall or container). docs/revamp-contract.md section 4.
+ * stencilled steel plate wired to a fence, wall or container). docs/wayfinding-and-story-props.md "Way signs".
  */
 export const waySignStands = (look: WaySignLook | undefined): boolean =>
   look === 'board' || look === 'road' || look === 'post' || look === 'hang';
@@ -1269,7 +1269,7 @@ export interface DensityRect extends Rect {
 }
 
 /**
- * What a burst room holds (docs/burst-rooms.html): every room an ammo pile and a med; a fuse room (12 zombies) adds Gummy Vitamins;
+ * What a burst room holds (docs/traps-and-bursts.html, "Burst rooms"): every room an ammo pile and a med; a fuse room (12 zombies) adds Gummy Vitamins;
  * a behind room (16, or `either`) adds Gummy Vitamins and a throwable (Hot Sauce and Rattle Bomb in turn by room id). A room with
  * a special inside has a medkit in place of the plaster.
  */
@@ -1984,7 +1984,7 @@ export class LevelBuilder {
     return this;
   }
   /**
-   * A burst-room candidate on this storey (docs/burst-rooms.html): carves the pocket `room` (inclusive tile rect) as indoor floor,
+   * A burst-room candidate on this storey (docs/traps-and-bursts.html, "Burst rooms"): carves the pocket `room` (inclusive tile rect) as indoor floor,
    * puts a closed 'side' door over `door` (a 2-tile strip in the pocket's wall, opening toward `face`), and stocks the room with
    * BURST_SUPPLIES (all `keep`). The walls round the pocket must already be solid (author them first); scripts/check-bursts.ts
    * checks the room is sealed except through its door. `size` defaults to 12 for a fuse room and 16 otherwise. Returns the id.

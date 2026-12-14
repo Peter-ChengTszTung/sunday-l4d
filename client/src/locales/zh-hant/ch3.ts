@@ -322,7 +322,7 @@ export default {
     '樓梯旁的消防點有火焰瓶！拿了就散開！',
   'FIRE POINT': '消防點',
   "PILLOWS FOR PLUMLEY'S": '普朗利百貨的枕頭',
-  // The props revamp (docs/ch3-props-revamp.md): way signs (the railway's and the port's plates, the Guard's boards and
+  // The props revamp (docs/wayfinding-and-story-props.md): way signs (the railway's and the port's plates, the Guard's boards and
   // spray, the market's neon, the mission's boards) and the boats' name plates. CONTROL ROOM and DETOUR are also keyed
   // in ch5b and ch1, with the same translation.
   'YARD OFFICE': '場長室',

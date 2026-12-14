@@ -48,7 +48,7 @@ const PICK_LETTER: Record<string, string> = {
   vitamins: 'v',
   cocoa: 'c',
 };
-/** Burst rooms (docs/burst-rooms.html), by trigger. */
+/** Burst rooms (docs/traps-and-bursts.html, "Burst rooms"), by trigger. */
 const BURST_COL: Record<string, string> = { fuse: '#e03131', behind: '#b784e0', either: '#f59f00' };
 
 const LAYERS = {

@@ -1,4 +1,4 @@
-// Burst rooms (docs/burst-rooms.html): closed side rooms that may be full of zombies. The chapter lists
+// Burst rooms (docs/traps-and-bursts.html, "Burst rooms"): closed side rooms that may be full of zombies. The chapter lists
 // every candidate (ChapterDef.bursts); each run the server picks which are live and which trigger they
 // use, and keeps both to itself: no snapshot, event or join message differs between a live room and a
 // dud until one bursts. At the burst its side door opens (the normal door bit and 'door' event, with a

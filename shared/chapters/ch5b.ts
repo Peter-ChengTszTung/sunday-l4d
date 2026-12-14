@@ -36,7 +36,7 @@
 // through the dunes' fence and along the toll staff's boardwalk to the staff car park (5.33) → the toll office break
 // room by its back door (checkpoint, 5.34) → the Big Hold On at the fuel island (5.35) → aboard the No. 9 (5.36).
 // Tile coordinates: x grows east, z grows south. Yaw 0 points south (+z), E east, WEST west, N north.
-// Wayfinding (docs/ch5b-props-revamp.md section 5): way signs at decision points only, by who would have put them up
+// Wayfinding (docs/wayfinding-and-story-props.md "Way signs"): way signs at decision points only, by who would have put them up
 // (road signs on the highways and at the tolls, the motel's violet lobby boards, Ma Crumb's cream spray and the Guard's
 // stencils in the scrapyard, olive spray at Junction 12); the sleepers' slipper trails down to the sea are story, and
 // Pell's footprints up the rear lane are the one trail that guides.
@@ -2355,7 +2355,7 @@ export function build() {
   });
 
   // ------------------------------------------------------------------
-  // 13. Burst rooms (docs/burst-rooms.html): closed side rooms, a few live per run, picked by the server, each among
+  // 13. Burst rooms (docs/traps-and-bursts.html, "Burst rooms"): closed side rooms, a few live per run, picked by the server, each among
   //     look-alike doors (fakeDoor) so none stands out. Authored last so every earlier door and pickup keeps its id.
   // ------------------------------------------------------------------
   // The coast road: a store room in the beach-front row, its door on the north verge; it empties onto the road behind

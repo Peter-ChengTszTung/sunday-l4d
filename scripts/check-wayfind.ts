@@ -1,4 +1,4 @@
-// Tab wayfinder check (docs/ch1-contract.md): from each step's place (the start spawn for the first), shared/wayfind.ts
+// Tab wayfinder check (docs/wayfinding-and-story-props.md): from each step's place (the start spawn for the first), shared/wayfind.ts
 // finds a walk to the next step's target with the doors open as they are when that step is current.
 // Usage: npx tsx scripts/check-wayfind.ts [chapter index ...] (default: every chapter).
 import { getLevel, CHAPTERS } from '../shared/chapters/index';

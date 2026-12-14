@@ -362,7 +362,7 @@ export default {
     '她在把殭屍「蓋回去」啦！熄燈護士。快打爆她的點滴袋！',
   'Bags first, then her. And if she throws a sheet, shove it off each other!':
     '先打點滴袋，再打她。她要是丟被單，就互相推一下幫忙扯掉！',
-  // The props revamp (docs/ch2-props-revamp.md): way signs (the hospital's hanging blades, Dreamwell's neon, the roof
+  // The props revamp (docs/wayfinding-and-story-props.md): way signs (the hospital's hanging blades, Dreamwell's neon, the roof
   // crew's spray, the mall's and Plumley's boards, the police's spray and boards) and the plates. STOCKROOM is also keyed
   // in ch5a, with the same translation.
   NURSES: '護理站',

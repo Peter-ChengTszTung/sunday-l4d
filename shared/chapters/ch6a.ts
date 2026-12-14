@@ -1,6 +1,6 @@
 // Chapter 6, part 1: "Daydream" — The Boardwalk. 1:30 p.m., hard coastal sun turning toward offshore sea fog.
 // Brief: docs/campaign2.md, "Part 1: The Boardwalk" (steps 6.1 to 6.15).
-// Look: docs/ch6-look-spec.md. Contract: docs/ch6-contract.md. Floorplan: docs/ch6a-floorplan.html.
+// Contract and look: docs/ch6-contract.md. Floorplan: docs/ch6a-floorplan.html.
 //
 // Three storeys (W = 504, H = 184, levels = 3; 1 tile = 2 m, STOREY = 4.2 m):
 //   Storey 0 (y = 0):   Open coastal bay & N-S Boat Channel (F.WATER), Pillow Point Beach & East Cove (F.DIRT),

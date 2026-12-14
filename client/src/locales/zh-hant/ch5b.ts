@@ -374,7 +374,7 @@ export default {
   'EMERGENCY VEHICLES ONLY': '限緊急車輛',
   'COUNTY LINE': '縣界',
   'TOLL PLAZA': '收費站',
-  // The props revamp (docs/ch5b-props-revamp.md): way signs (the motel's boards, the scrapyard's gate board, the toll
+  // The props revamp (docs/wayfinding-and-story-props.md): way signs (the motel's boards, the scrapyard's gate board, the toll
   // authority's road sign).
   'ROOM 21': '21號房',
   'ROOMS 21-24': '21–24號房',

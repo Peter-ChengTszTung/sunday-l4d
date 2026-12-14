@@ -1,4 +1,4 @@
-// Chapter 6 runtime visuals (docs/ch6-contract.md & docs/ch6-look-spec.md).
+// Chapter 6 runtime visuals (docs/ch6-contract.md, Look section).
 // Renders dynamic Tooth Fairy drops (with real pickup/weapon models + floor rings), waddling Wind-Up Ducks
 // (with rotating dorsal wind-up key, lure pulse rings, expiry flash & feather burst), iridescent soap bubbles
 // floating ZSTATE.BUBBLE zombies, and Pop/Splash/Wash particle & shock-ring bursts.

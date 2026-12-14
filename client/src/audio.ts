@@ -937,7 +937,7 @@ export class Sfx {
   }
 
   /**
-   * Tab wayfinder (docs/ch1-contract.md): the Zzz trail just appeared. A soft, dreamy rising chime (four sine notes of
+   * Tab wayfinder (docs/wayfinding-and-story-props.md): the Zzz trail just appeared. A soft, dreamy rising chime (four sine notes of
    * a major-9 arpeggio, each sliding up a hair, the top one doubled a few cents sharp so it shimmers) over a breathy
    * "zzz" (high bandpassed noise fluttered at a buzz rate, its filter drifting up). Quiet and round-edged so it can be
    * pressed mid-fight without reading as an alarm; about 1.05 s, on the UI bus. Each press shifts the key and the

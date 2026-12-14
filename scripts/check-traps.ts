@@ -1,4 +1,4 @@
-// Dev check for booby traps (docs/booby-traps.html; server/traps.ts), in process, no network: in every
+// Dev check for booby traps (docs/traps-and-bursts.html; server/traps.ts), in process, no network: in every
 // chapter that has traps, for the first alarm car and the first nightlight,
 //   - a pistol shot that stops on the car sets it off (a 'trap' RING by the shooter, a lure, a horde on Normal),
 //     and it is spent when the ring ends;

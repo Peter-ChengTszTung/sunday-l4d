@@ -1,6 +1,6 @@
 // Chapter 6, part 2: "Daydream" — Snoozeland, 2:15 p.m. sea fog rolling ashore.
 // Brief: docs/campaign2.md, "Part 2: Snoozeland" (steps 6.15b to 6.34).
-// Look: docs/ch6-look-spec.md. Contract: docs/ch6-contract.md. Floorplan: docs/ch6b-floorplan.html.
+// Contract and look: docs/ch6-contract.md. Floorplan: docs/ch6b-floorplan.html.
 //
 // Three storeys (504 x 184 x 3):
 //   - Storey 0: Solid 4.2 m park plinth (x <= 347), Carousel ornamental moat, drained curving log-flume trench,

@@ -50,7 +50,7 @@
 // (checkpoint) → siding door → Bertha (Big Hold On: the Guard's Thump Cannon on the flatcar
 // beside her) → cab and flatcar.
 // Tile coordinates: x grows east, z grows south. A way sign's `to` 0 points south (+z).
-// Way signs by who put them up (docs/ch3-props-revamp.md section 5): Mallow Bay Rail and the harbour
+// Way signs by who put them up (docs/wayfinding-and-story-props.md "Way signs"): Mallow Bay Rail and the harbour
 // stencil steel `plate`s; the port and the mission stand `board`s; Dreamwell lights `neon`; the Guard
 // sprays yellow and stands olive boards; the fish market has its own stall neon.
 import { LevelBuilder, F, WALL, type Theme } from '../level';
@@ -464,7 +464,7 @@ export function build() {
   b.walls(88, 73, 91, 73, WALL.BUILDING, STOREY); // block under the back landing
   b.alarmCar(80, 58, 1, 2, { color: 0xc98a3a, rot: N });
   b.prop('van', 99, 57, 1, 3, { rot: N, look: 'van_kit', skin: 'delivery' });
-  // The yardmaster's car has a Snoozle alarm (docs/booby-traps.html): the switch horde's stragglers
+  // The yardmaster's car has a Snoozle alarm (docs/traps-and-bursts.html): the switch horde's stragglers
   // follow the team into the lot. Ammo in its open boot, north side.
   b.pick('ammo', 80, 57);
   b.prop('cabin', 95, 58, 1, 1, { color: 0x2f8f8a });
@@ -2373,7 +2373,7 @@ export function build() {
   b.density(85, 214, 177, 248, 1.3);
 
   // ------------------------------------------------------------------
-  // 18. Burst rooms (docs/burst-rooms.html): closed side rooms along the route, any of which may
+  // 18. Burst rooms (docs/traps-and-bursts.html, "Burst rooms"): closed side rooms along the route, any of which may
   // be packed. The server picks the live ones per run; plain look-alike doors keep them honest.
   // Appended after everything else so the doors above keep their ids.
   // ------------------------------------------------------------------

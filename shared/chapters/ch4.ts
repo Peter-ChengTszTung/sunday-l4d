@@ -50,7 +50,7 @@
 // boom gate, on the army's mounted guns → aboard Dot's No. 9 bus on the far span.
 // Tile coordinates: x grows east, z grows south. Yaw 0 points south (+z) (way signs' `to`, trails, labels).
 //
-// Wayfinding (docs/revamp-contract.md, docs/ch4-props-revamp.md section 5): way signs at decision points only,
+// Wayfinding (docs/wayfinding-and-story-props.md "Way signs"): way signs at decision points only,
 // looked by who put them up: the town's sandwich boards on the streets, the school caretaker's gold boards, the
 // Pinecone Hill ranger service's fingerposts (`post`) from the creek to the hill steps and in the campground,
 // Harlow's crew and Wren in spray, the army's olive boards and stencils on the flats. The sleepwalkers' slippers
@@ -129,7 +129,7 @@ interface LotOpts {
   /** Gap in the side fence into the neighbouring backyard. */ sideGap?: boolean;
   /** Gap in the rear fence. */ rearGap?: boolean;
   /** Car parked on the driveway (paint colour). */ car?: number;
-  /** ...and it has a Snoozle alarm (a booby trap: docs/booby-traps.html). */ alarm?: boolean;
+  /** ...and it has a Snoozle alarm (a booby trap: docs/traps-and-bursts.html). */ alarm?: boolean;
 }
 
 export function build() {
@@ -2319,7 +2319,7 @@ export function build() {
   b.density(132, 148, 158, 192, 0.5);
 
   // ------------------------------------------------------------------
-  // 15. Burst rooms (docs/burst-rooms.html): closed side rooms, a few live per run, picked by the
+  // 15. Burst rooms (docs/traps-and-bursts.html, "Burst rooms"): closed side rooms, a few live per run, picked by the
   //     server. Each candidate sits among plain look-alike doors (fakeDoor) so none stands out.
   //     Authored last so nothing above carves over them; all on the ground storey.
   // ------------------------------------------------------------------

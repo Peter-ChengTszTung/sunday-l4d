@@ -1,4 +1,4 @@
-// The look of booby traps (docs/booby-traps.html, "Feedback"): an alarm car's dash light and flashing
+// The look of booby traps (docs/traps-and-bursts.html, "Feedback"): an alarm car's dash light and flashing
 // headlights, a nightlight's glowing sheep and its cone of light on the floor. The cars themselves are
 // ordinary 'car' props drawn by world.ts; these are small separate entities on top, so the baked world
 // and its culling tables are untouched.

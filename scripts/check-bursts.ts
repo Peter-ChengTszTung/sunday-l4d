@@ -1,4 +1,4 @@
-// Dev check for burst rooms (docs/burst-rooms.html; server/bursts.ts), in process, no network. First on a tiny
+// Dev check for burst rooms (docs/traps-and-bursts.html, "Burst rooms"; server/bursts.ts), in process, no network. First on a tiny
 // level built here with LevelBuilder, then on every chapter that has burst rooms:
 //   static: each room is sealed with its door shut (flood fill), its door is a 'side' door on the room's storey
 //     that opens onto walkable floor the team can reach, it isn't in a safe room, a holdout's area or lanes,
@@ -27,7 +27,7 @@ import { INF } from '../server/tuning';
 import type { Player } from '../server/types';
 import { sideDoorStyle } from '../client/src/sidedoor-style';
 
-/** Least distance (tiles) from a burst-room door to a safe-room door (docs/burst-rooms.html: 25 m). */
+/** Least distance (tiles) from a burst-room door to a safe-room door (docs/traps-and-bursts.html, "Burst rooms": 25 m). */
 const SAFE_GAP = 13;
 let failed = 0;
 const fail = (msg: string) => {

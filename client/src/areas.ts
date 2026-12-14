@@ -891,7 +891,7 @@ const FACADE_RULES: FacadeRule[] = [
     text: 'HOSPITAL SHUTTLE',
     route: '4',
   },
-  // Bertha's cab (docs/ch3-props-revamp.md N1): the 6 x 4 block south-east of her label, cream over cherry. Her hood
+  // Bertha's cab (docs/wayfinding-and-story-props.md "Story props"): the 6 x 4 block south-east of her label, cream over cherry. Her hood
   // is the `bus` prop west of it, so that end is her front (the open end, toward the flatcar, is the gangway).
   {
     ch: 'ch3',
@@ -934,7 +934,7 @@ const FACADE_RULES: FacadeRule[] = [
   },
   // (Wide enough for the compound's five concrete knee walls as well as the shed.)
   { ch: 'ch4', re: /^CONTROL SHED$/, rect: [-14, -12, 16, 9], color: 0x6f7f96, plain: true },
-  // Wren at the reinforced window (docs/ch4-props-revamp.md N4): in the outer room's east wall, two tiles east of the label.
+  // Wren at the reinforced window (docs/wayfinding-and-story-props.md "Story props"): in the outer room's east wall, two tiles east of the label.
   {
     ch: 'ch4',
     re: /^REINFORCED WINDOW$/,
@@ -984,7 +984,7 @@ const FACADE_RULES: FacadeRule[] = [
   { ch: 'ch4', re: /^SAWMILL$/, rect: [-9, 2, 9, 18], color: 0xa5744c, logs: true },
   { ch: 'ch4', re: /^ARMY FIELD POST$/, rect: [-7, -6, 7, 6], color: 0x7a8456, plain: true },
   { ch: 'ch4', re: /^WATCHTOWER$/, rect: [-1, -5, 2, -2], color: 0xb9a878, plain: true, lv: 0 },
-  // The roadworks crane (docs/ch5a-props-revamp.md N1): the 3 x 3 tower under its label is the mast, the open floor
+  // The roadworks crane (docs/wayfinding-and-story-props.md "Story props"): the 3 x 3 tower under its label is the mast, the open floor
   // on top the cab; the hook hangs over the foot of the on-ramp.
   {
     ch: 'ch5a',

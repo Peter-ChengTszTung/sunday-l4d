@@ -132,7 +132,7 @@ export type GameEvent =
   | ['weeper', zid: number, stage: number, pid: number]
   // Survivor `pid` manned mounted gun `mount` (ChapterDef.mounts index), or let go of it (-1). Manning, they stand at its seat.
   | ['mount', pid: number, mount: number]
-  // --- Booby traps (ChapterDef.traps; docs/booby-traps.html). Trap `id` is now in TRAP_ST `state`; `by`: the
+  // --- Booby traps (ChapterDef.traps; docs/traps-and-bursts.html). Trap `id` is now in TRAP_ST `state`; `by`: the
   // survivor who set it off (or broke it), 0 = nobody, -1 = a charging Charger.
   | ['trap', id: number, state: number, by: number]
   // Armed traps are live (1) or dark (0: a holdout or a Brute fight is on and they can't go off).

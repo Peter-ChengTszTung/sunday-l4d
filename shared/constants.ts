@@ -889,7 +889,7 @@ export const ZTYPES: ZombieDef[] = [
   },
   // --- Signature bosses (docs/boss-contract.md; behaviour in server/bosses/, tuning in shared/bosses.ts). One per chapter
   // at a fixed step (Step.boss), never rolled by the director. `hp` is for 4 survivors on Normal (server/bosses/index.ts bossHp).
-  // Each boss agent may tune its own rows here (scale, radius, fat, dmg, range, cd); keep ids and order.
+  // Boss rows are free to tune (scale, radius, fat, dmg, range, cd); keep ids and order.
   // Midnight Snacker: inhales, swallows one survivor (a pin), slaps. `dmg` is the slap.
   {
     id: 'snacker',
@@ -1422,7 +1422,7 @@ export const SPLASH = {
   wetPush: 0.6,
 };
 /**
- * Booby traps (docs/booby-traps.html; shared/level.ts Trap). Car alarm: rings `ring` s, pulling commons
+ * Booby traps (docs/traps-and-bursts.html; shared/level.ts Trap). Car alarm: rings `ring` s, pulling commons
  * within `lureTiles` path tiles to the car and waking sleepers within `wake` m; a shot ending within `pad`
  * m of the car's body (0.2 to `top` m above its floor, so not the pavement beside it) or a blast reaching it sets it off, and so does fire burning
  * on it for `burn` s. Nightlight: a survivor inside its cone (`range` m, `half` rad either side, on its

@@ -25,7 +25,7 @@ The specifics each role tends to miss. The agent's own definition covers the res
   its report with a **Prop requests** list (name, tile position, footprint and height, purpose, stand-in used).
 - **story-writer**: owns the brief's text and the zh-hant locale for the part (`npx tsx scripts/i18n.ts --dump
   <index+1>` lists the strings); reviews feed lines other agents append to `shared.ts`; checks props and signs
-  against the story (the `docs/story-props-audit.md` questions).
+  against the story (`docs/wayfinding-and-story-props.md` "Story props").
 - **zombie-ai-designer / gameplay-tuner**: one scenario per feature in its own `scripts/scenarios/` file; tuning
   numbers in the contract's tuning block, nowhere else.
 - **art-director → renderer**: the art director writes the look spec and hero-prop briefs (silhouette, size in

@@ -376,7 +376,7 @@ export default {
   'SITE TRAFFIC ONLY': '限工程車輛通行',
   CRANE: '吊車',
   'SITE STORE': '工地倉庫',
-  // The props revamp (docs/ch5a-props-revamp.md): way signs (roadworks and highways plates, Marj's boards, Mo's boards,
+  // The props revamp (docs/wayfinding-and-story-props.md): way signs (roadworks and highways plates, Marj's boards, Mo's boards,
   // the tunnel crew's spray) and the lit boxes. ROAD CLOSED (ch1), DEPOT (ch1) and STATION (ch4) are keyed elsewhere.
   SOS: 'SOS',
   'BRIDGE JOINT WORKS': '橋梁伸縮縫施工',

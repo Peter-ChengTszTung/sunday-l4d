@@ -207,7 +207,7 @@ function useLevel(next: Level): void {
 }
 const fx = new FX();
 const sfx = new Sfx();
-/** The Tab wayfinder's trail (client/src/wayview.ts, docs/ch1-contract.md). */
+/** The Tab wayfinder's trail (client/src/wayview.ts, docs/wayfinding-and-story-props.md). */
 const way = createWayView();
 /** performance.now() (ms) from which Tab works again. */
 let wayReadyAt = 0;

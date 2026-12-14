@@ -1,4 +1,4 @@
-// Booby traps (docs/booby-traps.html): Snoozle alarm cars and nightlights, placed by the chapter
+// Booby traps (docs/traps-and-bursts.html): Snoozle alarm cars and nightlights, placed by the chapter
 // (ChapterDef.traps). The server owns every trap's state; clients only show it ('trap' / 'traps' events).
 // A car goes off when shot, blasted, burnt or charged into: it rings, pulls the commons in, wakes the
 // sleepers and brings a horde. A nightlight goes off when a survivor stands in its cone; one hit breaks it.

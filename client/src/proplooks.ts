@@ -3613,7 +3613,7 @@ const flatRing = (inner: number, outer: number): Geo => ring(inner, outer, 20);
 const RING_A = flatRing(0.24, 0.27),
   RING_B = flatRing(0.36, 0.385);
 /**
- * A story trail (docs/ch5b-props-revamp.md N2): a `trail` deco whose `text` names one piece of somebody's trail.
+ * A story trail (docs/wayfinding-and-story-props.md "Trails"): a `trail` deco whose `text` names one piece of somebody's trail.
  * Pell's: `prints` (one bare foot, one slippered), `slipper` (silk, plum and gold), `phone` (ringing), `bottle` (a Pillow
  * Mist spray), `belt` (a dressing-gown belt hung over something `y` up). Lou's: `furrow` (his mattress's drag marks, with
  * feathers and a burst pillow; `soft`: on sand or dirt), `cap`. `props`: the level's, so the belt can find the barrier

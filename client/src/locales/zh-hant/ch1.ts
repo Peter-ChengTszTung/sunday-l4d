@@ -288,7 +288,7 @@ export default {
     '它肚子一鼓起來就要吸氣了。躲到柱子後面。不是櫃台，是柱子。',
   'If it eats somebody, shoot the glowing belly! Returned to sender!':
     '要是它吞了誰，就打那個發光的肚子！退貨退回寄件人！',
-  // The rebuilt map (docs/ch1-contract.md): way signs, shop and vehicle signs. Short, using the names above.
+  // The rebuilt map (docs/wayfinding-and-story-props.md): way signs, shop and vehicle signs. Short, using the names above.
   // ROOF, SIREN and DETOUR are also keyed in ch2, ch3 and ch4 (later files win), so they match those.
   'SNOOZLE PLUSH': '打盹樂玩偶',
   PARKING: '停車場',
@@ -306,7 +306,7 @@ export default {
   DISPATCH: '調度台',
   FERRY: '渡輪',
   JUNCTION: '調車場',
-  // The props revamp (docs/ch1-props-revamp.md): signs, and the critters decos' kind (scripts/i18n.ts collects every
+  // The props revamp (docs/wayfinding-and-story-props.md): signs, and the critters decos' kind (scripts/i18n.ts collects every
   // deco text, though 'duck' and 'pigeon' only pick the bird and are never drawn).
   'BUS STOP': '公車站',
   'SPONSORED BY DREAMWELL': '夢泉贊助',

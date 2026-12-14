@@ -1,4 +1,4 @@
-// The wayfinding scenery (docs/ch1-contract.md section 5, docs/revamp-contract.md section 4), drawn for world.ts `drawDeco`:
+// The wayfinding scenery (docs/wayfinding-and-story-props.md "Way signs", "Trails"), drawn for world.ts `drawDeco`:
 //   - way signs in seven looks, each with an arrow and an optional destination. On a wall: 'spray' (paint straight on
 //     it), 'neon' (tubes on a dark backing, with a halo) and 'plate' (a stencilled steel plate on two bolts). Standing
 //     free in the middle of a tile: 'board' (a cream A-frame sandwich board), 'road' (a road-sign plate on two posts,

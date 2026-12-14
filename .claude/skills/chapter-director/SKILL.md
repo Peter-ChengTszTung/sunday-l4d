@@ -60,8 +60,9 @@ its owner with the exact failure.
    `check:*` map checks, `bake:cull N` then `check:cull`, `check:i18n`). Then the **shot list**: open the level viewer
    (`client/tools/level.html?ch=N`) and capture every shot from `window.__level.shots()`, through `playtester` or
    yourself in the GPU-backed browser. Look at each frame for floating or sunken props, holes, z-fighting, blocked
-   routes, unreadable signs, wrong time of day, and props that contradict the story (the `docs/story-props-audit.md`
-   questions). Last, `playtester` plays the chapter in the real game from the start safe room through one checkpoint.
+   routes, unreadable signs, wrong time of day, and props that contradict the story
+   (`docs/wayfinding-and-story-props.md` "Story props"). Last, `playtester` plays the chapter in the real game from the start safe
+   room through one checkpoint.
    *Gate:* all checks green; every shot has a verdict, and every bad shot is fixed by its owner and re-shot.
 
 6. **Review and hand-off.** Reviewers matching what changed: `netcode-reviewer` (protocol, server),

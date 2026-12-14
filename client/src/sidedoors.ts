@@ -1,4 +1,4 @@
-// Burst-room side doors and their look-alikes (docs/burst-rooms.html). A chapter has a few real ones
+// Burst-room side doors and their look-alikes (docs/traps-and-bursts.html, "Burst rooms"). A chapter has a few real ones
 // (Door.kind 'side', each a BurstRoom candidate) among many FakeDoors, and nothing may tell them apart:
 // both are placed by the one `place()` below, from the same frame and leaf geometry, with the same
 // materials' shading. A fake's leaves are baked into the chunk batches with its frame; a real door's
