@@ -86,14 +86,6 @@ let from = 0,
   view = '',
   wide = false;
 const pad = (n: number) => String(n).padStart(2, '0');
-function fit() {
-  if (card.video || card.audio || !stage.clientWidth || !stage.clientHeight) return;
-  const aspect = card.width / card.height;
-  const w = Math.min(stage.clientWidth, stage.clientHeight * aspect);
-  frame.style.width = w + 'px';
-  frame.style.height = w / aspect + 'px';
-}
-new ResizeObserver(fit).observe(stage);
 function wipe() {
   const x = Number(range.value);
   frame.style.setProperty('--pos', x + '%');
@@ -159,7 +151,7 @@ function show(modeIndex: number, move = false) {
     );
   }
   wipe();
-  fit();
+  frame.style.setProperty('--aspect', String(card.width / card.height));
 }
 first.onchange = () => {
   if (+first.value === to) to = from;

@@ -332,7 +332,14 @@ h1 {
   display: grid;
   place-items: center;
 }
+/* Fit to the actual stage, including when the toolbar wraps. Sizing
+   the image must never feed back into the stage's layout. */
+#stage {
+  container-type: size;
+}
 #frame {
+  width: min(100cqw, calc(100cqh * var(--aspect)));
+  aspect-ratio: var(--aspect);
   position: relative;
   overflow: hidden;
   --pos: 41%;

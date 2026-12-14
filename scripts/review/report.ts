@@ -288,7 +288,7 @@ function validation() {
     }
     total += entries.length;
     logs.push(
-      `<details><summary>${esc(groupNames[section] ?? section)} <span>${entries.length} passed</span></summary><ul>${entries.join('')}</ul></details>`,
+      `<details data-suite="${esc(section)}"><summary>${esc(groupNames[section] ?? section)} <span>${entries.length} passed</span></summary><ul>${entries.join('')}</ul></details>`,
     );
   }
   const rows: TableRow[] = [];
@@ -448,6 +448,8 @@ function validation() {
         workers: string[];
         snaps: number;
         worlds: number;
+        backgroundFrames?: number;
+        styles: string[];
       }[]
     >(dir + '/browser.json');
     assert.deepEqual(
@@ -459,9 +461,11 @@ function validation() {
       assert(
         r.audio === 'running' && r.worlds === 1 && r.shots > 0 && r.movement > 1 && r.linked > 0,
       );
+      assert.deepEqual(r.styles, [r.mode]);
       if (classic) assert.equal(r.workers.length, 0);
       desktop.push([
         engine,
+        r.backgroundFrames ? 'Hidden · ' + r.backgroundFrames + ' timed updates' : 'Browser',
         href(classic ? 'Classic' : 'Realism', dir + '/' + r.mode + '.png'),
         r.screen.join(' × '),
         r.linked,
@@ -473,8 +477,8 @@ function validation() {
       ]);
     }
   }
-  html += `<h3>Desktop engine checks</h3><p>Each client joined a private room, walked, encountered a walker and received its shot event. The PNGs show the WebGL canvas before firing. HTML overlays are absent. The counter in the corner is still warming up. These are compatibility checks. Use the separate performance section for frame times.</p>
-   ${table(['Engine', 'Canvas', 'Size', 'GL programs', 'Workers', 'Snapshots', 'Walk m', 'Shots', 'Audio'], desktop)}`;
+  html += `<h3>Desktop engine checks</h3><p>Each client joined a private room, walked, encountered a walker and received its shot event. The PNGs show the WebGL canvas before firing. HTML overlays are absent. The counter in the corner is still warming up. When a hidden WebKit window receives no animation callbacks, a timer drives the normal PlayCanvas frame at wall time. Those rows check the canvas, network and audio only. These are compatibility checks. Use the separate performance section for frame times.</p>
+   ${table(['Engine', 'Clock', 'Canvas', 'Size', 'GL programs', 'Workers', 'Snapshots', 'Walk m', 'Shots', 'Audio'], desktop)}`;
   const status: TableRow[] = [];
   for (const lang of ['en', 'zh-hant']) {
     const [classic, realism] = ['classic', 'realism'].map((mode) => {

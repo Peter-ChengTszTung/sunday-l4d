@@ -23,6 +23,17 @@ export async function verifyBook(path: string) {
     await page.eval(
       'document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))',
     );
+    assert(
+      await page.eval(`(()=>{
+      if(stage.hidden || !stage.clientWidth) return true;
+      const view=stage.getBoundingClientRect(), image=frame.getBoundingClientRect();
+      const aspect=card.width/card.height;
+      return image.width>0 && image.height>0 &&
+        Math.abs(image.width-Math.min(view.width,view.height*aspect)) < 1 &&
+        Math.abs(image.height-Math.min(view.height,view.width/aspect)) < 1;
+    })()`),
+      'Frame fit at ' + name,
+    );
     writeFileSync(resolve(root, name + '.png'), await page.screenshot());
   };
   const jump = async (key: string) => {
@@ -210,13 +221,19 @@ export async function verifyBook(path: string) {
     if (await page.eval("!!document.querySelector('#report-tests')")) {
       await page.click('#report a[href="#report-tests"]');
       await wait("document.activeElement.id==='report-tests'");
-      assert.equal(
-        await page.eval("document.querySelectorAll('#report details').length"),
-        modes.length,
+      // Performance tables have their own expandable raw captures.
+      // Verify every command in every run group, independently of them.
+      assert.deepEqual(
+        await page.eval(`Array.from(document.querySelectorAll('#report details[data-suite]'),
+          d => [d.dataset.suite, Array.from(d.querySelectorAll('li a'), a => a.getAttribute('href'))])`),
+        modes.map((suite) => [
+          suite,
+          [...commands(suite).keys()].map((name) => `runs/${suite}/${name}.txt`),
+        ]),
       );
-      await page.click('#report details:first-of-type summary');
+      await page.click('#report details[data-suite="check"] summary');
       await wait(
-        `document.querySelectorAll('#report details[open] li a').length===${commands('check').size}`,
+        `document.querySelectorAll('#report details[data-suite="check"][open] li a').length===${commands('check').size}`,
       );
       await snap('logs');
     }
