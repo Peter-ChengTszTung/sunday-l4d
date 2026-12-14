@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import type { Sample } from '../live-benchmark';
 import type { Visit } from '../revisit';
+import type { statusReview } from '../status-review';
+import type { ViewportReading } from '../viewport';
 import type { decodeTakes } from './decoded';
 import {
   href,
@@ -455,6 +457,62 @@ function validation() {
   }
   html += `<h3>Desktop engine checks</h3><p>Each client joined a private room, walked, encountered a walker and received its shot event. The PNGs show the WebGL canvas before firing. HTML overlays are absent. The counter in the corner is still warming up. These are compatibility checks. Use the separate performance section for frame times.</p>
    ${table(['Engine', 'Canvas', 'Size', 'GL programs', 'Workers', 'Snapshots', 'Walk m', 'Shots', 'Audio'], desktop)}`;
+  const status: TableRow[] = [];
+  for (const lang of ['en', 'zh-hant']) {
+    const [classic, realism] = ['classic', 'realism'].map((mode) => {
+      const dir = 'status-' + mode + '-' + lang;
+      const sample = raw<Awaited<ReturnType<typeof statusReview>>>(dir + '/status.json');
+      assert.deepEqual(sample.setup, {
+        presentation: mode === 'classic' ? mode : 'realistic',
+        lang,
+      });
+      assert.deepEqual(sample.check.order, ['Ren', 'Mara', 'Ivo']);
+      assert.equal(Object.keys(sample.states).length, 12);
+      status.push([
+        href(mode === 'classic' ? 'Classic' : 'Realism', dir + '/status.json'),
+        lang,
+        ...['quiet-80', 'cabin', 'stock', 'switches', 'report'].map((id) =>
+          href('View', dir + '/' + id + '-robin.png'),
+        ),
+      ]);
+      // The Classic tick and open circle are text. Realism uses an SVG
+      // mark or the empty state label. Compare the underlying words.
+      for (const state of Object.values(sample.states))
+        state.panels = state.panels.map((label) => label.replace(/^[✔○] /, ''));
+      return { states: sample.states, board: sample.check.board, radio: sample.check.radio };
+    });
+    assert.deepEqual(classic, realism, 'Different signals for ' + lang);
+  }
+  html += `<h3>Objectives, radio and results</h3><p>Twelve controlled HUD states on a live room background, including the 80% noise warning and both switch positions. The runner checks labels, timers, radio playback and stable ranking with tied scores. See the four-player tests for the interactions themselves.</p>
+  ${table(['Log', 'Language', 'Warning', 'Seated', 'Delivery', 'Switches', 'Results'], status)}`;
+  const sizes: TableRow[] = [];
+  for (const mode of ['classic', 'realism']) {
+    const path = 'viewport-' + mode;
+    const rows = raw<ViewportReading[]>(path + '/viewport.json');
+    assert.equal(rows.length, 8);
+    let peak = 0;
+    for (const r of rows) {
+      assert.equal(r.presentation, mode === 'classic' ? 'classic' : 'realistic');
+      assert.deepEqual(r.world, r.canvas);
+      assert.deepEqual(r.rect, r.view.slice(0, 2));
+      assert.equal(r.player, rows[0].player);
+      assert.equal(r.edge[2], 1);
+      assert.equal(r.pin[2], 0);
+      peak = Math.max(peak, Math.hypot(r.pin[0] - r.expected[0], r.pin[1] - r.expected[1]));
+    }
+    assert(peak < 0.51);
+    sizes.push([
+      href(mode === 'classic' ? 'Classic' : 'Realism', path + '/viewport.json'),
+      rows.length,
+      rows.at(-1)!.snaps - rows[0].snaps,
+      peak.toFixed(3),
+      ...[0, 2, 4, 5, 6, 7].map((i) =>
+        href(rows[i].canvas.join(' × '), path + '/viewport-' + i + '-rain.png'),
+      ),
+    ]);
+  }
+  html += `<h3>Changing displays during play</h3><p>Each client stays in one room. The test changes the window, pixel density and scale cap, first aiming the waypoint off screen and then near the crosshair. Error is the largest distance from the camera projection in CSS pixels. Image links give the physical canvas size.</p>
+  ${table(['Client log', 'Changes', 'Snapshots', 'Error px', 'Start', '1.5×', 'Wide', 'Portrait', '75%', 'Return'], sizes)}`;
   const trips: TableRow[] = [];
   for (const [dir, name] of [
     ['coast-sharp', 'Classic'],

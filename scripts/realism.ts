@@ -323,6 +323,30 @@ try {
     );
     await finishProfile?.();
     writeFileSync(join(dir, 'benchmark.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (args.includes('--viewport')) {
+    const { viewport } = await import('./viewport');
+    const data = await viewport(
+      page,
+      url,
+      capture,
+      args.includes('--classic') ? 'classic' : 'realistic',
+    );
+    writeFileSync(join(dir, 'viewport.json'), JSON.stringify(data, null, 2) + '\n');
+  } else if (args.includes('--status')) {
+    const { statusReview } = await import('./status-review');
+    const data = await statusReview(
+      page,
+      url,
+      capture,
+      args.includes('--classic') ? 'classic' : 'realistic',
+      opt('lang', 'en'),
+    );
+    writeFileSync(join(dir, 'status.json'), JSON.stringify(data, null, 2) + '\n');
+    assert.deepEqual(
+      data.check.order,
+      ['Ren', 'Mara', 'Ivo'],
+      'Rendering results reordered player input',
+    );
   } else if (args.includes('--quality')) {
     const { checkQuality } = await import('./quality');
     const result = await checkQuality(
