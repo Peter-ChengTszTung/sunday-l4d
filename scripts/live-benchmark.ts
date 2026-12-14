@@ -44,7 +44,10 @@ export interface Sample {
   spikes: [number, number, number, number, number][];
   memory?: Awaited<ReturnType<CdpPage['heap']>>;
   effective: { width: number; height: number; minimum: number[]; maximum: number[] };
-  settings?: unknown;
+  settings?: { target: number; changes: number; world: number[] };
+  sizes?: [width: number, height: number, frames: number][];
+  foreground?: number[];
+  canvas?: number[];
   snapshots: number;
   data: Record<
     string,
@@ -93,6 +96,7 @@ export async function sample(
       return [rt?.width??device.width,rt?.height??device.height];
     };
     const minimum=[Infinity,Infinity],maximum=[0,0];
+    const sizes=[];
     const start=q.events.length;
     const xz=[m.x,m.z];
     let previous=-1;
@@ -112,12 +116,16 @@ export async function sample(
           if(probe)for(const key of probe.ready)emit(key,probe[key]);
           const rt=g.camera.camera.renderTarget;
           const w=rt?.width??device.width,h=rt?.height??device.height;
+          const lastSize=sizes[sizes.length-1];
+          if(lastSize&&lastSize[0]===w&&lastSize[1]===h)lastSize[2]++;
+          else sizes.push([w,h,1]);
           minimum[0]=Math.min(w,minimum[0]);minimum[1]=Math.min(h,minimum[1]);
           maximum[0]=Math.max(w,maximum[0]);maximum[1]=Math.max(h,maximum[1]);
           emit('width',w);emit('height',h);
           emit('shaders',programs.length);
           emit('vram',s.vram.totalUsed);
-          emit('materials',f.materials);emit('shaderChanges',f.shaders);
+          emit('materials',probe?.materialBinds||f.materials||NaN);
+          emit('shaderChanges',probe?.programChanges||f.shaders||NaN);
           emit('cullTime',f.cullTime);emit('sortTime',f.sortTime);
           emit('update',f.updateTime);emit('render',f.renderTime);
           emit('cpu',f.updateTime+f.renderTime);
@@ -172,9 +180,10 @@ export async function sample(
     const worst=data.interval.slice(-Math.ceil(count*.01));
     const low1=1000*worst.length/worst.reduce((a,b)=>a+b,0);
     const [width,height]=dimensions();
-    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,low1,
+    const near=engine.root.findComponents('camera').find(c=>c.renderTarget?.colorBuffer?.name==='Foreground')?.renderTarget;
+    return {name:${JSON.stringify(name)},frames:count,ms,fps:1000*count/ms,low1,canvas:[device.width,device.height],foreground:near?[near.width,near.height]:undefined,
       spikes:spikes.sort((a,b)=>b[1]-a[1]).slice(0,12),effective:{width,height,minimum,maximum},
-      settings:g.performanceSettings?.(),snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
+      settings:g.performanceSettings?.(),sizes,snapshots:q.snaps-before,events,xz:[...xz,m.x,m.z],over25,over50,data:summary,cull:g.world.culled().mode};
   `);
   v.memory = await p.page.heap();
   const t = v.data;
@@ -222,6 +231,7 @@ export async function benchmark(
   isolate = false,
   field = false,
   pressure = 0,
+  diagnostics: { compare?: string; resize?: string; warmed?: () => Promise<void> } = {},
 ) {
   const p = new Player(page, 'Rain', capture);
   await p.start(url, 'calm&god&' + query, '', chapter);
@@ -279,11 +289,28 @@ export async function benchmark(
         if(!['Ground','Distant ground','Floor inlays','Upper floors'].includes(k))continue;
         const r=surface[k]??={pages:0,bytes:0}; r.pages++;r.bytes+=t.gpuSize;
       }
-      return {surface,spawn:window.spawnTimes,uploads:window.transferCosts,targets:frameProbe.targets,disjoint:frameProbe.disjoint??0,preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}`,
+      return {surface,spawn:window.spawnTimes,stalls:frameProbe.stalls,uploads:window.transferCosts,targets:frameProbe.targets,disjoint:frameProbe.disjoint??0,preparation:g.preparation,stock:g.world.stockStats?.(),gl:window.census?.(),heap:performance.memory?.usedJSHeapSize,vram:{...engine.graphicsDevice._vram},shaders:programs.length}`,
     );
   await log(await sample(p, 'arrival', 120, 32));
   const initial = await memory();
   const marginal: Record<string, unknown> = {};
+  await diagnostics.warmed?.();
+  if (diagnostics.resize) {
+    assert(
+      ['check', 'exercise'].includes(diagnostics.resize),
+      'Use --resize=check or --resize=exercise',
+    );
+    const { resizeReview } = await import('./resize-review');
+    const changes = await resizeReview(p, diagnostics.resize === 'exercise');
+    return { startup, initial, final: await memory(), samples, changes };
+  }
+  if (diagnostics.compare) {
+    assert(!costs && !isolate && !pressure && mode === 'realistic');
+    const { comparePass } = await import('./compare-pass');
+    marginal.arrival = await comparePass(p, 'arrival', diagnostics.compare);
+    if (chapter !== 5 && !field)
+      return { startup, initial, final: await memory(), samples, marginal };
+  }
   if (pressure) {
     assert(chapter === 5 && !field && !isolate, 'Use --soak=SECONDS on --bench=5 separately');
     const { closeQuarters } = await import('./crowd-benchmark');
@@ -297,8 +324,14 @@ export async function benchmark(
   }
   if (field) {
     const { explore } = await import('./field-study');
-    await explore(p, chapter, log);
-    return { startup, initial, final: await memory(), samples };
+    await explore(p, chapter, async (s) => {
+      await log(s);
+      if (diagnostics.compare) {
+        const { comparePass } = await import('./compare-pass');
+        marginal[s.name] = await comparePass(p, s.name, diagnostics.compare);
+      }
+    });
+    return { startup, initial, final: await memory(), samples, marginal };
   }
   if (injury) {
     assert.equal(chapter, 0);
@@ -388,6 +421,10 @@ export async function benchmark(
     assert(samples.at(-1)!.events.shot > 0, 'no combat');
     await p.key('KeyR');
     await log(await sample(p, 'crowd', 151, 48));
+    if (diagnostics.compare) {
+      const { comparePass } = await import('./compare-pass');
+      marginal.crowd = await comparePass(p, 'crowd', diagnostics.compare);
+    }
     if (isolate) {
       const { passCost } = await import('./pass-cost');
       marginal.crowd = await passCost(p, 'crowd');

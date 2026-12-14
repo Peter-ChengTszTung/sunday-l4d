@@ -12,12 +12,12 @@ import { sample, type Sample } from './live-benchmark';
 const routes = [
   [12, 20], // diner and freight bridge
   [18, 16], // food court and footbridge
-  [9, 14], // mixing floor and loading yard
-  [15, 14], // control room and trail
-  [15, 4], // refuge and moving bus
-  [13, 18], // points and convoy
+  [9, 17], // mixing floor and Fish Dock Road
+  [12, 14], // ranger cabin and trail
+  [15, 2], // refuge and viaduct
+  [13, 14], // points and scrapyard
   [15, 9], // aquarium and beach
-  [4, 10], // mirrors and Ferris wheel
+  [4, 2], // mirrors and Main Street
 ] as const;
 
 export async function explore(p: Player, chapter: number, log: (s: Sample) => Promise<void>) {
@@ -32,6 +32,8 @@ export async function explore(p: Player, chapter: number, log: (s: Sample) => Pr
       !raised && isIndoor(L.def.floor[node]) === (i === 0),
       L.def.id + ' stale camera ' + name,
     );
+    const task = L.def.steps[step];
+    assert(!task.boss && !task.ride && task.kind !== 'escort', L.def.id + ' moving encounter');
     await p.call(`q.events.length=0;g.jump(${step});`);
     await p.until(
       `q.events.some(e=>e[0]==='tp' && e[1]===m.id) && g.state().chapter===${chapter}`,

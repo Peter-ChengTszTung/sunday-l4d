@@ -7,9 +7,12 @@ export const frameProbe = (costs: boolean) => `
  const detail=${costs};
  const d=engine.graphicsDevice, gl=d.gl;
  const ext=detail?gl.getExtension('EXT_disjoint_timer_query_webgl2'):null;
- const timer=window.frameProbe={detail, totals:{}, ready:[], pending:[], targets:{}, uploads:window.transferCosts};
+ const timer=window.frameProbe={detail, totals:{}, ready:[], pending:[], targets:{}, uploads:window.transferCosts,stalls:[]};
  const totals=timer.totals;
  let name='other',query, triangles=0, ranges=0, draws=0, stageStart=0;
+ // Release builds run updateBasic only. The detailed per-frame fields
+ // remain zero even while the forward renderer binds many materials.
+ let lastMaterial=engine.renderer._materialSwitches,shader,programChanges=0;
  const bump=(k,t)=>{totals[k]=(totals[k]||0)+t};
  const draw=d.draw;
  d.draw=function(primitive,buffer,n,multi,first,last,base){
@@ -27,6 +30,7 @@ export const frameProbe = (costs: boolean) => `
      count=(n>0?n:1)*(type===4?primitive.count/3:type===5||type===6?Math.max(0,primitive.count-2):0);
    }
    draws++;
+   if(shader!==this.shader){shader=this.shader;programChanges++}
    triangles+=count;
    ranges+=multi?multi.count:1;
    if(detail){
@@ -74,9 +78,15 @@ export const frameProbe = (costs: boolean) => `
      const fn=obj[key];
      obj[key]=function(...a){const before=performance.now();const v=fn.apply(this,a);bump(label,performance.now()-before);return v};
    };
-   for(const [system,obj] of [['world',g.world],['effects',g.fx],['hud',g.hud],['sound',g.sound],['horde',g.hordeView?.()]])wrap(obj,'update','system/'+system);
+   for(const [system,obj] of [['world',g.world],['effects',g.fx],['hud',g.hud],['sound',g.sound]])wrap(obj,'update','system/'+system);
    const seen=new WeakSet();
    engine.on('update',()=>{
+     const horde=g.hordeView?.();
+     if(horde&&!seen.has(horde)){
+       seen.add(horde);
+       wrap(horde,'flush','system/horde');
+       wrap(horde,'add','system/spawn');
+     }
      for (const crew of [g.mates,g.zeds])for (const a of crew.values()){
        const proto=Object.getPrototypeOf(a.chibi);
        if(seen.has(proto))break;
@@ -87,7 +97,13 @@ export const frameProbe = (costs: boolean) => `
  }
  // No waits or readbacks on the drawing path.
  let lastBuffer=timer.uploads?.bytes||0,lastTime=timer.uploads?.ms||0;
+ let lastEnd=0,lastMeshes=0,lastPrograms=0;
  engine.on('frameend',()=>{
+   const current=engine.renderer._materialSwitches;
+   timer.materialBinds=current>=lastMaterial?current-lastMaterial:current;
+   timer.programChanges=programChanges;
+   programChanges=0;
+   lastMaterial=current;
    totals.primitives=triangles;totals.ranges=ranges;totals.submitted=draws;
    triangles=0;ranges=0;draws=0;
    if(detail){
@@ -104,6 +120,17 @@ export const frameProbe = (costs: boolean) => `
      }
      totals.bufferBytes=timer.uploads.bytes-lastBuffer;lastBuffer=timer.uploads.bytes;
      totals.bufferTime=timer.uploads.ms-lastTime;lastTime=timer.uploads.ms;
+     const now=performance.now(),delta=now-lastEnd;
+     const meshes=g.world.stockStats?.().built||0;
+     totals.newModels=meshes-lastMeshes;
+     totals.newPrograms=programs.length-lastPrograms;
+     if(lastEnd&&(delta>50||totals.newModels>0||totals.newPrograms>0)&&timer.stalls.length<600){
+       const f=engine.stats.frame;
+       timer.stalls.push({now,delta,update:f.updateTime,render:f.renderTime,actors:g.zeds.size,
+         x:m.x,z:m.z,world:totals['system/world'],animation:totals['system/animation'],horde:totals['system/horde'],
+         models:totals.newModels,shaders:totals.newPrograms,bytes:totals.bufferBytes,upload:totals.bufferTime});
+     }
+     lastEnd=now;lastMeshes=meshes;lastPrograms=programs.length;
    }
    for(const k of Object.keys(totals)){
      if(!(k in timer))timer.ready.push(k);

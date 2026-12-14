@@ -194,7 +194,7 @@ export async function party(
       lineup === 'realism' || (lineup === 'mixed' && (full ? i % 4 === 2 : i % 2 === 1));
     return enhanced ? 'realistic' : 'classic';
   });
-  const timing = stage === 'performance' || stage === 'stress';
+  const timing = stage === 'performance' || stage === 'stress' || stage === 'skirmish';
   const group = new Party(dir, modes, timing ? modes.map(() => '1') : quality);
   group.log('lineup', modes);
   const opened: CdpPage[] = [];
@@ -248,7 +248,7 @@ export async function party(
         [...group.ids].sort((a, b) => a - b),
         'join order',
       );
-    if (timing) await (await import('./squad-benchmark')).measureSquad(group, stage === 'stress');
+    if (timing) await (await import('./squad-benchmark')).measureSquad(group, stage);
     else if (stage === 'checkpoint') await (await import('./crossing')).checkpoint(group);
     else if (stage === 'casualty') await casualty(group);
     else if (stage === 'campaign')

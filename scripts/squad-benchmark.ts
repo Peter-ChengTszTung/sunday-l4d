@@ -9,7 +9,9 @@ import type { Party } from './party';
 import { sample, type Sample } from './live-benchmark';
 import { frameProbe } from './frame-probe';
 
-export async function measureSquad(group: Party, stress: boolean) {
+export async function measureSquad(group: Party, stage: 'performance' | 'stress' | 'skirmish') {
+  const stress = stage === 'stress',
+    replenish = stage === 'skirmish';
   assert.equal(group.team.length, 4);
   const clients = group.team;
   const monitor = 1; // first Realism client in the alternating lineup
@@ -54,7 +56,7 @@ export async function measureSquad(group: Party, stress: boolean) {
     );
     await group.frames(48);
   };
-  for (const scene of ['squad', 'boss']) {
+  for (const scene of replenish ? ['skirmish'] : ['squad', 'boss']) {
     await reset();
     const boss = scene === 'boss';
     const baseline = await group.all((p) => p.call<number>('q.events.length=0;return q.snaps'));
@@ -76,8 +78,20 @@ export async function measureSquad(group: Party, stress: boolean) {
       await group.all((p, i) =>
         p.call(`
         const start=performance.now();
+        q.renders=0;
+        q.drew=()=>q.renders++;
+        engine.on('prerender',q.drew);
+        let supplied=0,last=0;
         q.play=()=>{
           const sec=(performance.now()-start)*.001;
+          if(${replenish && i === 0} && sec-last>=.35){
+            last=sec;
+            const add=Math.min(6,20-g.zeds.size);
+            for(let j=0;j<add;j++){
+              const k=supplied++%20;
+              g.spawn(0,441+(k>>2)*1.21,90.2+(k%4)*1.22);
+            }
+          }
           const dx=Math.max(4,441-m.x-sec*1.4);
           m.yaw=-Math.PI/2+Math.atan2(m.z-92,dx)+Math.sin(2*sec+${i})*.055;
           m.pitch=${boss ? 0.045 : -0.008};
@@ -88,7 +102,17 @@ export async function measureSquad(group: Party, stress: boolean) {
       );
       const results = await Promise.all(
         clients.map((p, i) =>
-          stress || i === monitor ? sample(p, scene, stress ? 120 : 300, 10) : null,
+          stress || i === monitor
+            ? sample(
+                p,
+                scene,
+                stress ? 120 : replenish ? 0 : 300,
+                10,
+                '',
+                '',
+                replenish ? 15000 : 0,
+              )
+            : null,
         ),
       );
       const focus = results[monitor]!;
@@ -96,21 +120,30 @@ export async function measureSquad(group: Party, stress: boolean) {
       group.log(scene + '-timing', results);
       assert(focus.data.population.peak >= (boss ? 1 : 12));
       assert(focus.events.shot > 0 && focus.snapshots > 0, 'live fire and snapshots');
+      if (replenish) {
+        assert(
+          focus.data.population.median >= 15 && focus.data.bodies.median >= 14,
+          'sustained squad density',
+        );
+        assert(focus.events.zdie > 20, 'not enough attackers replaced');
+      }
       assert.equal(focus.cull, 'baked');
     } finally {
       await group.all((p) =>
         p.call(`if(q.play)engine.off('update',q.play);
+        if(q.drew)engine.off('prerender',q.drew);
         g.mouse.left=false;g.keys.delete('KeyW');engine.autoRender=true;`),
       );
     }
     const peers = await group.all((p, i) =>
-      p.call<{ shots: number[]; snaps: number; bosses: number[] }>(
-        `return {shots:[...new Set(q.events.filter(e=>e[0]==='shot').map(e=>e[1]))].sort(),
+      p.call<{ shots: number[]; snaps: number; bosses: number[]; renders: number }>(
+        `return {renders:q.renders,shots:[...new Set(q.events.filter(e=>e[0]==='shot').map(e=>e[1]))].sort(),
          snaps:q.snaps-${baseline[i]},bosses:q.events.filter(e=>e[0]==='boss').map(e=>e[2])}`,
       ),
     );
     group.log(scene + '-members', peers);
-    for (const peer of peers) {
+    for (const [i, peer] of peers.entries()) {
+      assert.equal(peer.renders > 0, stress || i === monitor, 'unexpected active camera count');
       assert(peer.snaps >= 8);
       assert.deepEqual(peer.shots, [...group.ids].sort());
       if (boss) assert(peer.bosses.length > 0);

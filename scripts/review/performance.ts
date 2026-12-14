@@ -41,6 +41,7 @@ const options = new Map<string, string[]>([
   ['laps', ['--revisit=12']],
   ['close', ['--bench=5', '--soak=' + seconds]],
   ['party', ['--party=performance']],
+  ['skirmish', ['--party=skirmish']],
   ['stress', ['--party=stress']],
 ]);
 for (const { id, index } of CHAPTERS) options.set(id, ['--bench=' + index, '--explore']);
@@ -106,10 +107,11 @@ const metric = (s: Sample): Row => {
     rawGpu: d.gpu?.mean ?? NaN,
     draws: d.draws.mean,
     triangles: d.primitives.mean,
-    materials: d.materials?.mean ?? NaN,
-    shaderChanges: d.shaderChanges?.mean ?? NaN,
+    materials: d.materials?.mean || NaN,
+    shaderChanges: d.shaderChanges?.mean || NaN,
     live: d.population.median,
     drawn: d.bodies.median,
+    withinTen: d.withinTen?.median ?? NaN,
     peak: d.bodies.peak,
     heapMB: s.memory!.usedSize / mb,
     backingMB: s.memory!.backingStorageSize / mb,
@@ -120,6 +122,7 @@ const metric = (s: Sample): Row => {
     minHeight: s.effective.minimum[1],
     maxWidth: s.effective.maximum[0],
     maxHeight: s.effective.maximum[1],
+    changes: (s.sizes?.length ?? 1) - 1,
     frames: s.frames,
     seconds: s.ms / 1000,
     over25: s.over25,
@@ -167,7 +170,7 @@ for (let i = 1; i <= runs; i++)
     const dir = join(root, name);
     const file = join(dir, 'benchmark.json');
     const manifest = join(output, name + '.json');
-    const party = scene === 'party' || scene === 'stress';
+    const party = scene === 'party' || scene === 'stress' || scene === 'skirmish';
     const flagsForRun = [
       ...options.get(scene)!,
       '--release',
@@ -231,8 +234,19 @@ for (let i = 1; i <= runs; i++)
         name + ' invalid ' + s.name,
       );
       if (!adaptive) {
+        assert(!s.settings?.target, 'Unexpected adaptive control during fixed trial');
         assert.deepEqual(s.effective.minimum, [width, height]);
         assert.deepEqual(s.effective.maximum, [width, height]);
+      } else {
+        assert.equal(s.settings?.target, 60, 'Adaptive controller missing or disabled');
+        assert.deepEqual(s.canvas, [width, height], 'Display canvas shrank');
+        assert.deepEqual(s.foreground, [width, height], 'First-person resolution drift');
+        assert.equal(
+          s.sizes?.reduce((n, row) => n + row[2], 0),
+          s.frames,
+        );
+        assert(s.effective.maximum[0] <= width && s.effective.maximum[1] <= height);
+        assert(s.effective.minimum[0] >= 960 && s.effective.minimum[1] >= 540);
       }
       const key = scene + '/' + s.name;
       if (!groups.has(key)) groups.set(key, []);
